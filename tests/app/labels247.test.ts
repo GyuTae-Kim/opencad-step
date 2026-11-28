@@ -1,0 +1,821 @@
+// @vitest-environment jsdom
+/**
+ * 247차(WCAG 3.3.2 Labels or Instructions — 재발 막기): 사용자가 값을 넣는 칸(input·select·textarea·contenteditable·밀대·라디오 묶음·확인 칸)마다
+ * 보이는 이름표나 안내가 있어야 한다(리드가 적어 둔 기준). (가) 칸 곁에 보이는 이름표(label·칸 앞 글·묶음 제목) 또는 늘 보이는 단위·값 글이면 통과 —
+ * 자리 글(placeholder)만이면 실패(치면 사라짐), aria-label만 있고 화면에 글이 없으면 실패(돋보기 아이콘 찾기 칸은 근거와 함께 통과).
+ * (나) 받는 꼴(범위·단위·형식)이 정해진 칸은 넣기 전에 알 수 있어야 함(보이는 글·title·aria-describedby — 242차 오류 글은 넣은 뒤라 근거 아님).
+ * (다) 꼭 넣어야 하는 칸은 그것이 보임 — 이 앱에는 없다(required·aria-required 0).
+ * - 감사 표(ROWS — README 개발 절 247차 문단·.runtime/r247 표): 리드 grep 꼴(`h('input'|'select'|'textarea'`·`createElement('input'…)`·`contenteditable`)의 src 줄 16
+ *   (칸 13 + 화면에 보이지 않는 코드용 선택자 3)과 같다 — 새 줄이면 칸 갈래·근거·판정을 표에 적어야 통과, 없어진 줄도 실패. 줄마다 근거 원문.
+ *   242차 inputerror242의 칸 표 13·241차 labelname241의 옆 이름표(BESIDE)·이름표 없음(BARE) 갈래와 같은지 그 시험 글도 읽어 견준다. placeholder 5줄, radiogroup 4자리.
+ * - 실제 칸(jsdom — 앱 틀·패널 네 탭·분해 막대·단면 막대·그림 저장 본문): 그린 칸마다 표 줄 하나에 들고, 근거 글 칸이 보이는 글을 품으며,
+ *   styles.css의 display:none 규칙(모든 미디어)이 그 글을 숨기면 그것은 표가 적은 휴대폰 규칙뿐이고 늘 보이는 근거가 하나 남는다. (나) 받는 꼴 안내, (다) required 0.
+ * - 247차 결과: 실패 0(고친 것 0 — src 그대로). 근거가 약한 것(보고): 단면 밀대는 제 이름표가 없고 같은 값을 나르는 숫자 칸의 이름표·단위(곁 값 글)로 통과.
+ * src·styles.css·두 시험 글을 소스 글로 읽는다(ci-guard 12번 — 칸·근거 줄을 바꾸면 이 시험도).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { GroupInfo, SectionState, Viewer3d } from 'opencad-viewer3d';
+import { stepToScene, type StepMeta } from '../../src/scene';
+import { createDoc, type PanelTab, type StepDoc } from '../../src/app/doc';
+import type { ParseResult } from '../../src/app/protocol';
+import { Panel, type PanelHost } from '../../src/app/panel';
+import * as TV from '../../src/app/treeview';
+import * as PV from '../../src/app/panelview';
+import * as PHYS from '../../src/app/propsview';
+import { infoView } from '../../src/app/infoview';
+import { pmiView } from '../../src/app/pmiview';
+import { Fmt } from '../../src/app/display';
+import { h, icon } from '../../src/app/dom';
+import { SectionBar } from '../../src/app/sectionbar';
+import { ExplodeControls, type DistField } from '../../src/app/explodebar';
+import { imageDialogBody } from '../../src/app/imagedlg';
+import { StepApp } from '../../src/app/app';
+import { cube, stepString, StepText } from '../stepText';
+
+const ROOT = join(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+const noop = (): void => {};
+
+/** src 아래 파일 전부(`git grep -- src`와 같은 판 — .ts·.css, 저장소 기준 경로, 이름 차례) */
+function files(dir: string): string[] {
+  return readdirSync(join(ROOT, dir))
+    .sort()
+    .flatMap((f) => (statSync(join(ROOT, dir, f)).isDirectory() ? files(`${dir}/${f}`) : [`${dir}/${f}`]));
+}
+const SRC: [file: string, text: string][] = files('src').map((f) => [f, read(f)]);
+const textOf = (file: string): string => SRC.find(([f]) => f === file)?.[1] ?? '';
+/** 리드 grep 꼴(`git grep -n -E "h\('(input|select|textarea)'|createElement\('(input|select|textarea)'\)|contenteditable" -- src`) — 줄마다 */
+const LEAD = /h\('(?:input|select|textarea)'|createElement\('(?:input|select|textarea)'\)|contenteditable/;
+const leadLines = (src: [string, string][]): [file: string, line: string][] =>
+  src.flatMap(([f, t]) => t.split('\n').filter((l) => LEAD.test(l)).map((l): [string, string] => [f, l]));
+
+const APP = 'src/app/app.ts';
+const DIALOG = 'src/app/dialog.ts';
+const DOM = 'src/app/dom.ts';
+const EBAR = 'src/app/explodebar.ts';
+const ETOOL = 'src/app/explodetool.ts';
+const I18N = 'src/app/i18n.ts';
+const PANEL = 'src/app/panel.ts';
+const PVIEW = 'src/app/panelview.ts';
+const PMI = 'src/app/pmiview.ts';
+const PROPS = 'src/app/propsview.ts';
+const SECT = 'src/app/sectionbar.ts';
+const TREE = 'src/app/treeview.ts';
+
+// ───────────────────────── 감사 표 ─────────────────────────
+
+/** pass 통과 · none 셈 밖(칸 아님·숨은 칸·받는 꼴 없음·꼭 넣을 칸 아님) — 실패(fail)는 0 */
+type Mark = 'pass' | 'fail' | 'none';
+/** 근거 갈래: label 감싼 이름표 글 · beside 칸 앞·옆 글 · value 곁 값 글(같은 값 칸의 이름표·단위) · icon 돋보기 찾기 칸 · out 셈 밖 */
+type Basis = 'label' | 'beside' | 'value' | 'icon' | 'out';
+interface Row {
+  id: string;
+  /** 자리(파일:줄 — 247차 main) */
+  at: string;
+  file: string;
+  /** 그 줄이 품는 원문(리드 grep 줄을 가려냄) */
+  line: string;
+  /** 칸 갈래 */
+  kind: string;
+  /** 보이는 이름표(무엇) */
+  seen: string;
+  /** 받는 꼴 안내(무엇) */
+  form: string;
+  ga: Mark;
+  na: Mark;
+  da: Mark;
+  basis: Basis;
+  /** 242차 inputerror242 칸 표 꼴(칸이 아닌 줄은 없음) */
+  site242?: string;
+  /** 그린 칸을 가리는 선택자(코드 줄은 없음) */
+  sel?: string;
+  /** 그리지 않는 칸(고를 때 만듦) */
+  undrawn?: true;
+  /** 근거 글 칸(그린 칸에서) */
+  find?: (el: Element) => (Element | null | undefined)[];
+  /** 근거 글을 숨겨도 되는 휴대폰 규칙 선택자(그때도 늘 보이는 근거가 남음) */
+  phone?: string[];
+  /** 근거 원문(글은 그대로 품는지, 정규식은 맞는지) */
+  proof: [file: string, p: string | RegExp][];
+}
+const ROWS: Row[] = [
+  {
+    id: 'F1',
+    at: 'app.ts:358',
+    file: APP,
+    line: "this.fileInput = h('input', { type: 'file'",
+    kind: '숨은 파일 칸 input[file](파일 열기)',
+    seen: '— hidden·aria-hidden·tabindex −1(「열기」·「파일 열기」 단추가 엶)',
+    form: 'accept(STEP 꼴 — 고르기 창)',
+    ga: 'none',
+    na: 'none',
+    da: 'none',
+    basis: 'out',
+    site242: 'src/app/app.ts input[file]',
+    sel: 'input[type=file]:not(.explode-file)',
+    proof: [
+      [APP, "hidden: true, 'aria-hidden': 'true', tabindex: '-1' });"],
+      [APP, "iconButton('open', '열기'"],
+    ],
+  },
+  {
+    id: 'F2',
+    at: 'app.ts:508',
+    file: APP,
+    line: "this.explodeSlider = h('input', { type: 'range', class: 'explode-slider'",
+    kind: '밀대 input.explode-slider[range] 0~100(분해 정도)',
+    seen: '칸 앞 글 「분해」(.explode-label) + 칸 뒤 값 글 「0%」(.explode-val) — 휴대폰은 「분해」를 숨기고 값 글(단위 %)이 남음',
+    form: '밀대 끝 0~100(min·max), 값 글 %',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'beside',
+    site242: 'src/app/app.ts input.explode-slider[range]',
+    sel: 'input.explode-slider',
+    find: (el) => [el.parentElement?.querySelector(':scope > .explode-label'), el.parentElement?.querySelector(':scope > .explode-val')],
+    phone: ['.explode-label'],
+    proof: [
+      [APP, /h\('span', \{ class: 'explode-label' \}, '분해'\),\s*this\.explodeSlider,\s*this\.explodeValue,/],
+      [APP, "this.explodeValue = h('span', { class: 'explode-val' }, '0%');"],
+      [APP, "const pct = `${Math.round(t * 100)}%`;"],
+    ],
+  },
+  {
+    id: 'F3',
+    at: 'dialog.ts:85',
+    file: DIALOG,
+    line: "const sel = h('select', { class: 'dlg-select'",
+    kind: '고르기 select.dlg-select(selectRow — 표시 설정 셋·그림 저장 셋·속성 탭 재질)',
+    seen: '감싼 label.dlg-row 안 span.dlg-label(이름 글 — aria-label과 같은 원문)',
+    form: '목록 안 값만(받는 꼴 없음), 밑 안내는 aria-describedby(174차)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/dialog.ts select.dlg-select[select]',
+    sel: 'select.dlg-select',
+    find: (el) => [el.closest('label.dlg-row')?.querySelector(':scope > .dlg-label')],
+    proof: [[DIALOG, "return h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null);"]],
+  },
+  {
+    id: 'F4',
+    at: 'dom.ts:90',
+    file: DOM,
+    line: "to.matches('input, textarea, select, [contenteditable]')",
+    kind: '(칸 아님) 알림을 닫을 때 초점 돌려줄 자리를 거르는 선택자',
+    seen: '—',
+    form: '—',
+    ga: 'none',
+    na: 'none',
+    da: 'none',
+    basis: 'out',
+    proof: [],
+  },
+  {
+    id: 'F5',
+    at: 'explodebar.ts:256',
+    file: EBAR,
+    line: "this.distInput = h('input', {",
+    kind: '글 칸 input.explode-num[text](분해 거리 — 끈 뒤·끌지 않고 연 빈 칸)',
+    seen: '감싼 label.explode-distance 안 칸 앞 글 「옮긴 거리」·「옮길 거리」(.explode-distance-key) + 칸 뒤 단위 「mm」(.explode-unit)',
+    form: 'title(「수를 쳐 넣고 Enter…」·「가로; 세로 두 수」·「ΔX; ΔY; ΔZ 세 수」) + 이름(「(가로; 세로)」·「(ΔX; ΔY; ΔZ)」) + 보이는 단위',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/explodebar.ts input.explode-num[text]',
+    sel: 'input.explode-num',
+    find: (el) => {
+      const l = el.closest('label.explode-distance');
+      return [l?.querySelector(':scope > .explode-distance-key'), l?.querySelector(':scope > .explode-unit')];
+    },
+    proof: [
+      [EBAR, "this.distSeg = h('label', { class: 'explode-distance', hidden: true }, this.distKey, this.distInput, this.distUnit, this.distError);"],
+      [EBAR, "const DIST_LABELS = { drag: '옮긴 거리', fresh: '옮길 거리' } as const;"],
+      [EBAR, 'if (this.distInput.title !== title) this.distInput.title = title;'],
+    ],
+  },
+  {
+    id: 'F6',
+    at: 'explodetool.ts:522',
+    file: ETOOL,
+    line: "i = this.input = h('input', { type: 'file'",
+    kind: '숨은 파일 칸 input.explode-file[file](손질 불러오기 — 고를 때 만듦)',
+    seen: '— hidden·aria-hidden·tabindex −1(「손질 불러오기…」 메뉴 항목이 엶)',
+    form: 'accept JSON',
+    ga: 'none',
+    na: 'none',
+    da: 'none',
+    basis: 'out',
+    site242: 'src/app/explodetool.ts input.explode-file[file]',
+    sel: 'input.explode-file',
+    undrawn: true,
+    proof: [
+      [ETOOL, "hidden: true, 'aria-hidden': 'true', tabindex: '-1', class: 'explode-file' });"],
+      [EBAR, "{ label: '손질 불러오기…', run: () => tweak.pickFile?.() },"],
+    ],
+  },
+  {
+    id: 'F7',
+    at: 'i18n.ts:45',
+    file: I18N,
+    line: "const SKIP = '[data-static-languages]",
+    kind: '(칸 아님) 번역층이 건너뛸 선택자',
+    seen: '—',
+    form: '—',
+    ga: 'none',
+    na: 'none',
+    da: 'none',
+    basis: 'out',
+    proof: [],
+  },
+  {
+    id: 'F8',
+    at: 'i18n.ts:102',
+    file: I18N,
+    line: "if (node.matches(SKIP)) { if (node.matches('input, textarea, canvas, [contenteditable]')",
+    kind: '(칸 아님) 번역층이 속성만 옮길 칸 선택자',
+    seen: '—',
+    form: '—',
+    ga: 'none',
+    na: 'none',
+    da: 'none',
+    basis: 'out',
+    proof: [],
+  },
+  {
+    id: 'F9',
+    at: 'panel.ts:363',
+    file: PANEL,
+    line: "const input = h('input', {",
+    kind: '찾기 칸 input.tree-filter[search](이름 거르기)',
+    seen: '감싼 label.tree-search 안 늘 보이는 돋보기 아이콘 + 바로 위 묶음 제목 「모델 트리」 + 자리 글(치면 사라짐 — aria-label과 같은 글). 보이는 이름표 글은 없음 — 돋보기 찾기 칸(근거)',
+    form: '어떤 글도 받음(받는 꼴 없음 — 빈 칸 = 거르지 않음, Esc = 지움)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'icon',
+    site242: 'src/app/panel.ts input.tree-filter[search]',
+    sel: 'input.tree-filter',
+    find: (el) => [el.closest('label.tree-search')?.querySelector(':scope > svg.icon'), el.closest('section.prop-group')?.querySelector(':scope > h3')],
+    proof: [
+      [PANEL, "const search = h('label', { class: 'tree-search' }, icon('search', 15), input);"],
+      [PANEL, "this.body.append(section('모델 트리', search, filterInfo, tools, this.tree?.el ?? null, more));"],
+      [PANEL, /placeholder: tip,\s*'aria-label': tip,/],
+    ],
+  },
+  {
+    id: 'F10',
+    at: 'panelview.ts:109',
+    file: PVIEW,
+    line: "const cb = h('input', { type: 'checkbox', 'aria-label': `${nm} 레이어 보이기` });",
+    kind: '확인 칸 input[checkbox](레이어 보이기)',
+    seen: '같은 줄 이름 단추(레이어 이름 — .link-btn) + 표 머리 「레이어」(감싼 label.cb-hit는 칸만 — 44px 누를 자리)',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'beside',
+    site242: 'src/app/panelview.ts input[checkbox]',
+    sel: 'tr .cb-hit > input[type=checkbox]',
+    find: (el) => [el.closest('tr')?.querySelector('.link-btn')],
+    proof: [
+      [PVIEW, "const cbHit = (cb: HTMLInputElement): HTMLElement => h('label', { class: 'cb-hit' }, cb);"],
+      [PVIEW, "h('td', {}, h('span', { class: 'check' }, cbHit(cb), nameBtn,"],
+      [PVIEW, "h('th', {}, '레이어')"],
+    ],
+  },
+  {
+    id: 'F11',
+    at: 'pmiview.ts:140',
+    file: PMI,
+    line: "const all = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](표현 PMI 모두 보이기)',
+    seen: '감싼 label.all-check 안 「표현 PMI 보이기」',
+    form: '켬·끔(섞임)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/pmiview.ts input[checkbox]',
+    sel: 'label.all-check > input[type=checkbox]',
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [[PMI, "h('label', { class: 'check all-check' }, all, h('span', {}, '표현 PMI 보이기'))"]],
+  },
+  {
+    id: 'F12',
+    at: 'pmiview.ts:158',
+    file: PMI,
+    line: "const cb = h('input', { type: 'checkbox', 'aria-label': `${label} 보이기`, 'data-i18n-ui': '' });",
+    kind: '확인 칸 input[checkbox](표현 PMI 줄 보이기)',
+    seen: '같은 줄 이름 단추(PMI 이름·종류 — .link-btn) + 표 머리 「주석」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'beside',
+    site242: 'src/app/pmiview.ts input[checkbox]',
+    sel: '[role=row] .cb-hit > input[type=checkbox]',
+    find: (el) => [el.closest('[role=row]')?.querySelector('.link-btn')],
+    proof: [
+      [PMI, "h('span', { class: 'check', role: 'cell' }, h('label', { class: 'cb-hit' }, cb), nameBtn)"],
+      [PMI, "['주석', '평면·종류']"],
+    ],
+  },
+  {
+    id: 'F13',
+    at: 'propsview.ts:141',
+    file: PROPS,
+    line: "const inp = h('input', { type: 'number', class: 'dlg-input'",
+    kind: '숫자 칸 input.dlg-input[number](밀도 직접 입력)',
+    seen: '감싼 label.dlg-row 안 span.dlg-label 「밀도 직접 입력(g/cm³)」 + 자리 글 「g/cm³」(이름표가 이미 단위를 품음 — 덧붙임)',
+    form: '보이는 이름표의 단위 g/cm³, type=number·min 0(밀도라 0보다 큰 수 — 뜻으로 뚜렷)',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/propsview.ts input.dlg-input[number]',
+    sel: 'input.dlg-input',
+    find: (el) => [el.closest('label.dlg-row')?.querySelector(':scope > .dlg-label')],
+    proof: [[PROPS, "const custom = h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '밀도 직접 입력(g/cm³)'), inp);"]],
+  },
+  {
+    id: 'F14',
+    at: 'sectionbar.ts:45',
+    file: SECT,
+    line: "this.slider = h('input', { type: 'range', class: 'section-slider'",
+    kind: '밀대 input.section-slider[range] 0~1000(단면 위치)',
+    seen: '제 이름표는 없음(241차 BARE) — 같은 값을 나르는 숫자 칸 묶음(.section-val)의 이름표 「X =」·「위치」 + 단위 「mm」이 밀대 바로 뒤(「X = 10 mm」 — 밀대 aria-valuetext와 같은 글). 휴대폰은 이름표를 숨기고 단위·축 단추가 남음',
+    form: '밀대 끝(장면 안 0~1000), 값은 곁 숫자 칸',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'value',
+    site242: 'src/app/sectionbar.ts input.section-slider[range]',
+    sel: 'input.section-slider',
+    find: (el) => {
+      const v = el.parentElement?.querySelector(':scope > .section-val');
+      return [v?.querySelector(':scope > .section-lbl'), v?.querySelector(':scope > .section-unit')];
+    },
+    phone: ['.section-lbl'],
+    proof: [
+      [SECT, "const value = h('span', { class: 'section-val' }, this.label, this.num, this.unit);"],
+      [SECT, /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, close\)/],
+      [SECT, "this.slider.setAttribute('aria-valuetext',"],
+    ],
+  },
+  {
+    id: 'F15',
+    at: 'sectionbar.ts:52',
+    file: SECT,
+    line: "this.num = h('input', { type: 'number', class: 'section-num'",
+    kind: '숫자 칸 input.section-num[number](단면 위치 숫자)',
+    seen: '칸 앞 이름표 「X =」·「위치」(.section-lbl — 축 단면은 aria-labelledby 241차) + 칸 뒤 단위 「mm」(.section-unit — aria-describedby 174차). 휴대폰은 이름표를 숨기고 단위·축 단추가 남음',
+    form: '보이는 단위 + 설명 이음, type=number(유한한 수 — 범위 밖도 받음)',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'beside',
+    site242: 'src/app/sectionbar.ts input.section-num[number]',
+    sel: 'input.section-num',
+    find: (el) => [el.parentElement?.querySelector(':scope > .section-lbl'), el.parentElement?.querySelector(':scope > .section-unit')],
+    phone: ['.section-lbl'],
+    proof: [
+      [SECT, "'aria-describedby': 'section-unit'"],
+      [SECT, "this.unit = h('span', { class: 'section-unit', id: 'section-unit' });"],
+      [SECT, 'this.unit.textContent = f.unit;'],
+    ],
+  },
+  {
+    id: 'F16',
+    at: 'treeview.ts:556',
+    file: TREE,
+    line: "const cb = h('input', { type: 'checkbox', 'aria-label': `${isolateText(g.name)} 보이기` });",
+    kind: '확인 칸 input[checkbox](부품별 보이기)',
+    seen: '감싼 label.check 안 부품 이름(파일 글) + 표 머리 「부품」·묶음 제목 「부품별 보이기」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/treeview.ts input[checkbox]',
+    sel: 'label.check[role=cell] > input[type=checkbox]',
+    find: (el) => [el.parentElement?.querySelector(':scope > .ftext')],
+    proof: [
+      [TREE, "h('label', { class: 'check', role: 'cell' }, cb, fileSpan(g.name, '', g.name)),"],
+      [PANEL, "this.body.append(section('부품별 보이기', g.el));"],
+    ],
+  },
+];
+
+/** placeholder 줄(`git grep -n placeholder -- src` — 5줄) */
+const PLACEHOLDERS: [file: string, line: string, what: string][] = [
+  [I18N, "for (const name of ['title','aria-label','aria-description','placeholder','alt'])", '번역층이 옮기는 속성 목록(칸 아님)'],
+  [I18N, "attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']", '번역층이 지켜보는 속성(칸 아님)'],
+  [PANEL, 'placeholder: tip,', 'F9 이름 거르기 — 돋보기·묶음 제목과 함께(자리 글만이 아님)'],
+  [PROPS, "placeholder: 'g/cm³' })", 'F13 밀도 — 보이는 이름표가 단위를 이미 품음(덧붙임)'],
+  ['src/app/styles.css', 'input::placeholder {', '자리 글 색(대비 — 칸 아님)'],
+];
+
+// ───────────────────────── 스타일시트(display:none 규칙 — 미디어와 함께) ─────────────────────────
+
+interface Rule {
+  sel: string;
+  body: string;
+  /** 둘러싼 @규칙 머리(없으면 '') */
+  media: string;
+}
+/** 규칙 목록(주석 뺌 — 중첩 @media 안 규칙은 그 머리를 media로) */
+function cssRules(css: string): Rule[] {
+  const t = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const out: Rule[] = [];
+  const stack: { pre: string; at: number }[] = [];
+  let last = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === '{') {
+      stack.push({ pre: t.slice(last, i).trim(), at: i + 1 });
+      last = i + 1;
+    } else if (c === '}') {
+      const b = stack.pop();
+      if (b && !b.pre.startsWith('@')) out.push({ sel: b.pre, body: t.slice(b.at, i), media: stack.map((s) => s.pre).join(' ') });
+      last = i + 1;
+    } else if (c === ';' && !stack.length) last = i + 1;
+  }
+  return out;
+}
+/** 쉼표로 가른 선택자(괄호 안 쉼표는 그대로) */
+function splitSel(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of s) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && !depth) {
+      out.push(cur.trim());
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+interface Hider {
+  sel: string;
+  media: string;
+}
+const hidersOf = (rules: Rule[]): Hider[] =>
+  rules.filter((r) => /display:\s*none/.test(r.body)).flatMap((r) => splitSel(r.sel).filter((s) => !s.includes('::')).map((sel) => ({ sel, media: r.media })));
+const HIDERS = hidersOf(cssRules(read('src/app/styles.css')));
+const PHONE = 'max-width: 759.98px';
+/** jsdom이 읽지 못한 선택자(:has 등 — 근거 칸 갈래 이름이 들지 않아야 함) */
+const skipped = new Set<string>();
+const matchesSafe = (el: Element, sel: string): boolean => {
+  try {
+    return el.matches(sel);
+  } catch {
+    skipped.add(sel);
+    return false;
+  }
+};
+/** el(과 stop 밑 조상)을 숨기는 규칙(display:none·.sr-only) */
+function hiddenBy(el: Element, stop: Element | null, hiders: Hider[] = HIDERS): Hider[] {
+  const out: Hider[] = [];
+  for (let n: Element | null = el; n && n !== stop; n = n.parentElement) {
+    for (const x of hiders) if (matchesSafe(n, x.sel)) out.push(x);
+    if (n.matches('.sr-only')) out.push({ sel: '.sr-only', media: '' });
+  }
+  return out;
+}
+/** 두 마디의 가장 가까운 공통 조상 */
+function common(a: Element, b: Element): Element | null {
+  const up = new Set<Element>();
+  for (let n: Element | null = b; n; n = n.parentElement) up.add(n);
+  for (let n: Element | null = a; n; n = n.parentElement) if (up.has(n)) return n;
+  return null;
+}
+
+// ───────────────────────── 보이는 글 ─────────────────────────
+
+/** 보이는 글에서 빼는 것(아이콘·aria-hidden·숨은 글·숨긴 칸·입력 칸 값 — 241차 labelname241과 같은 꼴) */
+const UNSEEN = 'svg, input, select, textarea, [aria-hidden="true"], [hidden], .sr-only';
+function seenText(n: Node): string {
+  if (n.nodeType === Node.TEXT_NODE) return n.nodeValue ?? '';
+  if (!(n instanceof Element) || n.matches(UNSEEN)) return '';
+  return [...n.childNodes].map(seenText).join('');
+}
+const plain = (s: string): string => s.replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
+const SEARCH = icon('search', 15).innerHTML;
+/** 근거 칸의 보이는 글(돋보기 아이콘이면 「⌕」) */
+const basisText = (e: Element): string =>
+  e instanceof SVGElement ? (e.classList.contains('icon') && e.innerHTML === SEARCH ? '⌕' : '') : plain([...e.childNodes].map(seenText).join(''));
+const tagOf = (el: Element): string => `${el.localName}${[...el.classList].map((c) => `.${c}`).join('')}${el instanceof HTMLInputElement ? `[${el.type}]` : ''}`;
+
+interface Cell {
+  el: Element;
+  row: Row;
+  /** 근거 칸 글(차례대로) */
+  texts: string[];
+  /** 근거 칸이 없음·글이 빔·허락 밖 규칙이 숨김 — 까닭 */
+  bad: string[];
+  /** 모든 너비에서 보이는 근거 칸 수 */
+  always: number;
+  /** 근거를 숨긴 휴대폰 규칙(허락된 것) */
+  phone: string[];
+}
+/** 그린 칸 감사: 칸마다 표 줄 하나, 근거 칸이 보이는 글을 품고 허락 밖 규칙이 숨기지 않으며 늘 보이는 근거가 하나 남는다 */
+function audit(root: ParentNode, hiders: Hider[] = HIDERS): { cells: Cell[]; unknown: string[] } {
+  const cells: Cell[] = [];
+  const unknown: string[] = [];
+  for (const el of root.querySelectorAll('input, select, textarea, [contenteditable]')) {
+    const rows = ROWS.filter((r) => r.sel && el.matches(r.sel));
+    if (rows.length !== 1) {
+      unknown.push(`${tagOf(el)} ×${rows.length}`);
+      continue;
+    }
+    const row = rows[0]!;
+    const cell: Cell = { el, row, texts: [], bad: [], always: 0, phone: [] };
+    cells.push(cell);
+    if (row.basis === 'out') {
+      // 숨은 파일 칸: 숨김·화면 읽기 밖·Tab 밖(단추가 엶)
+      if (!((el as HTMLElement).hidden && el.getAttribute('aria-hidden') === 'true' && el.getAttribute('tabindex') === '-1')) cell.bad.push('숨은 칸이 아님');
+      continue;
+    }
+    for (const e of row.find!(el)) {
+      if (!e) {
+        cell.bad.push('근거 칸 없음');
+        continue;
+      }
+      const text = basisText(e);
+      cell.texts.push(text);
+      if (!text) cell.bad.push(`${tagOf(e)} 글 없음`);
+      const by = hiddenBy(e, common(e, el), hiders);
+      const off = by.filter((x) => !(row.phone?.includes(x.sel) && x.media.includes(PHONE)));
+      if (off.length) cell.bad.push(`${tagOf(e)} 숨김 ${off.map((x) => `${x.media} ${x.sel}`.trim()).join(' / ')}`);
+      if (!by.length) cell.always++;
+      else cell.phone.push(...by.map((x) => x.sel));
+    }
+    if (!cell.always) cell.bad.push('늘 보이는 근거 없음');
+  }
+  return { cells, unknown };
+}
+
+// ───────────────────────── 모형·앱 틀(241차 labelname241 꼴) ─────────────────────────
+
+function model(): Uint8Array {
+  const w = new StepText();
+  const mm = w.context('mm');
+  const root = w.product('asm', [w.ax2([0, 0, 0])], mm, 'SHAPE_REPRESENTATION');
+  const a = cube(w, 10, [0, 0, 0], '');
+  const b = cube(w, 10, [20, 0, 0], '');
+  const app = w.add('APPLICATION_CONTEXT', `'mechanical design'`);
+  const pc = w.add('PRODUCT_CONTEXT', `'',#${app},'mechanical'`);
+  const prod = w.add('PRODUCT', `'','','',(#${pc})`);
+  const form = w.add('PRODUCT_DEFINITION_FORMATION', `'','',#${prod}`);
+  const pdc = w.add('PRODUCT_DEFINITION_CONTEXT', `'part definition',#${app},'design'`);
+  const pd = w.add('PRODUCT_DEFINITION', `'','',#${form},#${pdc}`);
+  const pds = w.add('PRODUCT_DEFINITION_SHAPE', `'','',#${pd}`);
+  const origin = w.ax2([0, 0, 0]);
+  const rep = w.add('ADVANCED_BREP_SHAPE_REPRESENTATION', `'',(#${a.solid},#${b.solid},#${origin}),#${mm}`);
+  w.add('SHAPE_DEFINITION_REPRESENTATION', `#${pds},#${rep}`);
+  w.place(root, { pd, rep, origin }, w.ax2([0, 0, 0]), '');
+  w.place(root, w.product(stepString('블록'), [cube(w, 10, [40, 0, 0], '').solid], mm), w.ax2([0, 0, 0]), '');
+  w.textProperty(pd, '', '', 'ACME', mm);
+  w.add('PRESENTATION_LAYER_ASSIGNMENT', `'','',(#${a.solid})`);
+  w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L1','',(#${b.solid})`);
+  return w.bytes('');
+}
+const BYTES = model();
+const SCENE = stepToScene(BYTES, { name: 'a.stp' });
+const META = SCENE.meta as unknown as StepMeta;
+const GROUPS: GroupInfo[] = [...new Set(SCENE.meshes.map((m) => m.group ?? ''))].map((name) => ({ name, visible: true, count: SCENE.meshes.filter((m) => m.group === name).length }));
+const KEY = `0/${META.products[0]!.children.findIndex((n) => n.name !== '블록')}`;
+
+function stepDoc(): StepDoc {
+  const d = createDoc('a.stp', BYTES.length, { scene: SCENE, ms: 1 });
+  d.density = 7850;
+  d.selKey = KEY;
+  d.expanded = new Set(['0', KEY]);
+  return d;
+}
+/** PMI 탭: 이름 없는 표현 PMI 하나(모두 보이기·줄 보이기 상자), 의미 PMI 하나, 저장된 보기 하나(241차 labelname241 꼴) */
+const PMI_META = {
+  products: [],
+  pmi: {
+    presentations: [{ id: 'pmi1', name: '', type: 'ANNOTATION_OCCURRENCE', stepId: 21 }],
+    semantic: [{ kind: 'dimension', type: 'DIMENSIONAL_SIZE', name: 'D1', value: '10', stepId: 22, faces: [7] }],
+    views: [{ id: 23, name: 'V1', target: [0, 0, 0], dir: [0, 0, 1], up: [0, 1, 0], distance: 10, projection: 'orthographic', height: 10 }],
+  },
+};
+const pmiDoc = (): StepDoc => createDoc('p.stp', 1, { scene: { meshes: [], lines: [], meta: PMI_META }, ms: 1 } as unknown as ParseResult);
+
+function panelOf(d: StepDoc, tab: PanelTab): HTMLElement {
+  const t: Record<string, unknown> = { measuring: false, measureKind: 'points', touch: false, multiPick: false, fmt: new Fmt('mm'), isVisible: () => true, groups: () => GROUPS, setDensity: (v: number | null) => (d.density = v) };
+  const host = new Proxy(t, { get: (o, k) => (k in o ? o[k as string] : () => {}) }) as unknown as PanelHost;
+  const p = Object.assign(new Panel(host), { phys: PHYS, kit: { ...TV, ...PV, infoView, pmiView } });
+  p.show(d);
+  p.setTab(tab);
+  return p.el;
+}
+const SNAP = { snapshotSize: ({ scale = 1 }: { scale?: number } = {}) => ({ width: 800 * scale, height: 600 * scale, scale }) } as unknown as Pick<Viewer3d, 'snapshotSize'>;
+const X_SECTION = { normal: [1, 0, 0], offset: 10, axis: 'x', dir: [1, 0, 0], flip: false, position: 10, min: 0, max: 20, t: 0.5 } as unknown as SectionState;
+
+/** 앱 틀(분해 밀대·숨은 열기 칸) + 분해 거리 칸 넷 + 단면 막대(X) + 패널 네 탭 + 그림 저장 본문 */
+function frame(): HTMLElement {
+  const root = h('div', { id: 'app' });
+  document.body.append(root);
+  new StepApp(root);
+  const extra = h('div', { class: 'extra' });
+  root.append(extra);
+  // 분해 갈래·거리 칸(뷰어 조각 — 앱이 분해 막대 안에 끼운다): 끈 뒤(옮긴 거리)
+  const bound: { f?: DistField } = {};
+  const explode = new ExplodeControls(noop, noop, { bind: (f) => (bound.f = f) });
+  root.querySelector('.explode-opts')!.append(...explode.els);
+  bound.f!.show({ value: '12', unit: 'mm', axis: 'x', live: false });
+  // 끌지 않고 연 빈 칸 셋(축 하나·화면 평면·사방 — 옮길 거리)
+  for (const axis of ['x', 'sp', 'free'] as const) {
+    const more: { f?: DistField } = {};
+    const c = new ExplodeControls(noop, noop, { bind: (f) => (more.f = f) });
+    more.f!.show({ value: '', unit: 'mm', axis, live: false, fresh: true });
+    extra.append(c.els[3]!.querySelector('.explode-distance')!);
+  }
+  const bar = new SectionBar({ viewerRef: null, fmt: new Fmt('mm'), hasDoc: true, setSectionAxis: noop, toast: noop });
+  extra.append(bar.el);
+  bar.sync(X_SECTION);
+  for (const tab of ['tree', 'props', 'layers'] as PanelTab[]) extra.append(panelOf(stepDoc(), tab));
+  extra.append(panelOf(pmiDoc(), 'pmi'));
+  extra.append(...imageDialogBody(SNAP, { scale: 1, transparent: false, overlays: true }, noop));
+  return root;
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+// ───────────────────────── 시험 ─────────────────────────
+
+describe('247차: 입력 칸 감사 표(소스 글)', () => {
+  it('리드 grep 꼴 src 줄 16(12파일)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
+    const lines = leadLines(SRC);
+    expect(lines.length).toBe(16);
+    expect(new Set(lines.map(([f]) => f)).size).toBe(12);
+    const got = lines.map(([f, l]) => {
+      const rs = ROWS.filter((r) => r.file === f && l.includes(r.line));
+      return rs.length === 1 ? rs[0]!.id : `${f}: ${l.trim()} ×${rs.length}`;
+    });
+    expect(got.sort()).toEqual(ROWS.map((r) => r.id).sort());
+    const tally = (k: 'ga' | 'na' | 'da' | 'basis'): Record<string, number> => {
+      const o: Record<string, number> = {};
+      for (const r of ROWS) o[r[k]] = (o[r[k]] ?? 0) + 1;
+      return o;
+    };
+    // (가) 보이는 칸 11 통과 · 숨은 파일 칸 2·코드 선택자 3 셈 밖, (나) 받는 꼴이 정해진 칸 5 통과, (다) 꼭 넣을 칸 0 — 실패 0
+    expect(tally('ga')).toEqual({ pass: 11, none: 5 });
+    expect(tally('na')).toEqual({ pass: 5, none: 11 });
+    expect(tally('da')).toEqual({ none: 16 });
+    expect(tally('basis')).toEqual({ label: 5, beside: 4, value: 1, icon: 1, out: 5 });
+    for (const r of ROWS) {
+      expect(r.na === 'pass' ? r.ga : 'pass', `${r.id} 받는 꼴 안내가 있는 칸은 보이는 이름표도`).toBe('pass');
+      if (r.basis !== 'out') expect([r.sel, r.find, r.site242].every(Boolean), r.id).toBe(true);
+      for (const [file, p] of r.proof) {
+        if (typeof p === 'string') expect(textOf(file), `${r.id} ${file}`).toContain(p);
+        else expect(textOf(file), `${r.id} ${file}`).toMatch(p);
+      }
+    }
+  });
+
+  it('242차 inputerror242 칸 표 13·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 5줄·required 0·라디오 묶음 4자리', () => {
+    // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
+    const t242 = read('tests/app/inputerror242.test.ts');
+    const at = t242.indexOf('const TABLE:');
+    const table242 = [...t242.slice(at, t242.indexOf('\n];', at)).matchAll(/\['(src\/app\/[^']+)', '(\w+)'/g)].map((m) => m[1]!).sort();
+    expect(table242).toHaveLength(13);
+    expect(ROWS.flatMap((r) => (r.site242 ? [r.site242] : [])).sort()).toEqual(table242);
+    // 241차 갈래(그 시험 글을 읽어): 옆 이름표 BESIDE 셋 · 이름표 없음 BARE 둘
+    const t241 = read('tests/app/labelname241.test.ts');
+    const block = (name: string): string[] => {
+      const i = t241.indexOf(`const ${name}:`);
+      return [...t241.slice(i, t241.indexOf('\n];', i)).matchAll(/^\s*\['([^']+)',/gm)].map((m) => m[1]!);
+    };
+    expect(block('BESIDE')).toEqual(['.explode-slider', '.section-num', '.cb-hit > input[type=checkbox]']);
+    expect(block('BARE')).toEqual(['.section-slider', 'input[type=file]']);
+    // placeholder 줄 5(칸에 단 것 둘 — 둘 다 자리 글만이 아님)
+    const ph = SRC.flatMap(([f, t]) => t.split('\n').filter((l) => /placeholder/.test(l)).map((l) => `${f} ${PLACEHOLDERS.filter(([pf, pl]) => pf === f && l.includes(pl)).length}`));
+    expect(ph).toEqual(PLACEHOLDERS.map(([f]) => `${f} 1`).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    // (다) 꼭 넣어야 하는 칸 0
+    expect(SRC.filter(([, t]) => /\brequired\b|aria-required/i.test(t)).map(([f]) => f)).toEqual([]);
+    // 리드 grep 밖 값을 고르는 ARIA 칸: 라디오 묶음 넷(측정 종류·분해 방식·분해 방향·단면 축 — 단추마다 보이는 글, 아래 jsdom it), 다른 값 역할 0
+    const roles = SRC.flatMap(([f, t]) => [...t.matchAll(/role: '(radiogroup|slider|switch|checkbox|spinbutton|textbox|combobox|searchbox|listbox|menuitemcheckbox|menuitemradio)'/g)].map((m) => `${f} ${m[1]}`));
+    expect(roles).toEqual([`${APP} radiogroup`, `${EBAR} radiogroup`, `${EBAR} radiogroup`, `${SECT} radiogroup`]);
+  });
+});
+
+describe('247차: 그린 칸마다 보이는 이름표·안내(jsdom — 앱 틀·패널·분해·단면·그림 저장)', () => {
+  it('(가) 그린 칸은 모두 표 줄 하나에 들고, 근거 칸이 보이는 글을 품으며 숨기는 규칙은 표가 적은 휴대폰 규칙뿐(늘 보이는 근거가 남음) — 241차 갈래와 같고 라디오 단추는 글이 있다', () => {
+    const root = frame();
+    const { cells, unknown } = audit(root);
+    expect(unknown).toEqual([]);
+    expect(cells.filter((c) => c.bad.length).map((c) => `${c.row.id} ${tagOf(c.el)} ${c.bad.join(' · ')}`)).toEqual([]);
+    // 그리는 칸은 모두 그려졌다(고를 때 만드는 손질 파일 칸만 빼고)
+    expect([...new Set(cells.map((c) => c.row.id))].sort()).toEqual(ROWS.filter((r) => r.sel && !r.undrawn).map((r) => r.id).sort());
+    // 근거 글(줄마다 — 파일 글이 드는 확인 칸 줄은 빼고)
+    const said = (id: string): string[] => [...new Set(cells.filter((c) => c.row.id === id).map((c) => c.texts.join(' · ')))].sort();
+    expect(said('F2')).toEqual(['분해 · 0%']);
+    expect(said('F3')).toEqual(['덧그림', '바탕', '재질(밀도가 없는 부품)', '크기']);
+    expect(said('F5')).toEqual(['옮긴 거리 · mm', '옮길 거리 · mm']);
+    expect(said('F9')).toEqual(['⌕ · 모델 트리']);
+    expect(said('F11')).toEqual(['표현 PMI 보이기']);
+    expect(said('F12')).toEqual(['주석']);
+    expect(said('F13')).toEqual(['밀도 직접 입력(g/cm³)']);
+    expect(said('F14')).toEqual(['X = · mm']);
+    expect(said('F15')).toEqual(['X = · mm']);
+    expect(said('F16')).toContain('블록');
+    expect(said('F10')).toContain('L1');
+    // 휴대폰 규칙이 숨기는 근거(분해 「분해」·단면 「X =」)는 표가 적은 것 그대로이고 그 규칙이 스타일시트에 있다(낡은 허락 없음)
+    for (const r of ROWS.filter((x) => x.phone)) {
+      expect([...new Set(cells.filter((c) => c.row === r).flatMap((c) => c.phone))], r.id).toEqual(r.phone);
+      for (const s of r.phone!) expect(HIDERS.some((x) => x.sel === s && x.media.includes(PHONE)), `${r.id} ${s}`).toBe(true);
+    }
+    // jsdom이 읽지 못한 숨김 선택자에 근거 칸 갈래 이름이 들지 않음
+    const BASIS_CLS = /\.(explode-label|explode-val|explode-distance-key|explode-unit|dlg-label|dlg-row|tree-search|prop-group|link-btn|all-check|check|cb-hit|ftext|section-val|section-lbl|section-unit|icon)\b/;
+    expect([...skipped].filter((s) => BASIS_CLS.test(s))).toEqual([]);
+    // 241차 갈래와 같다: 옆 이름표(BESIDE) = 칸 앞·옆 글, 이름표 없음(BARE) = 곁 값 글·숨은 파일 칸
+    const beside = ['.explode-slider', '.section-num', '.cb-hit > input[type=checkbox]'];
+    const bare = ['.section-slider', 'input[type=file]'];
+    for (const c of cells) {
+      expect(beside.some((s) => c.el.matches(s)), `${c.row.id} BESIDE`).toBe(c.row.basis === 'beside');
+      expect(bare.some((s) => c.el.matches(s)), `${c.row.id} BARE`).toBe(c.row.basis === 'value' || c.row.basis === 'out');
+    }
+    // 자리 글을 단 칸은 둘(이름 거르기·밀도) — 둘 다 자리 글 밖의 근거가 있다(자리 글만인 칸 0)
+    const ph = [...root.querySelectorAll('[placeholder]')];
+    expect(ph.map((e) => cells.find((c) => c.el === e)?.row.id)).toEqual(['F9', 'F13']);
+    // 라디오 묶음(측정 종류·분해 방식·분해 방향·단면 축)의 단추마다 보이는 글
+    const radios = [...root.querySelectorAll('[role=radio]')];
+    expect(radios.length).toBeGreaterThan(8);
+    expect(radios.filter((b) => !plain(seenText(b))).map(tagOf)).toEqual([]);
+  });
+
+  it('(나) 받는 꼴이 정해진 칸은 넣기 전에 안내가 있고(단위·title·설명 이음·밀대 끝), 받는 꼴이 없는 칸에는 숨은 제약이 없으며, (다) required 0', () => {
+    const root = frame();
+    const { cells } = audit(root);
+    const of = (id: string): HTMLInputElement[] => cells.filter((c) => c.row.id === id).map((c) => c.el as HTMLInputElement);
+    // 분해 밀대: 끝 0~100, 값 글 %
+    const [es] = of('F2');
+    expect([es!.min, es!.max, es!.step]).toEqual(['0', '100', '1']);
+    expect(root.querySelector('.explode-val')!.textContent).toMatch(/^\d+%$/);
+    // 분해 거리 칸 넷: 받는 꼴은 title(Enter·수)과 이름(화면 평면·사방은 성분 꼴), 보이는 단위
+    const dist = of('F5');
+    expect(dist).toHaveLength(4);
+    for (const d of dist) expect(d.title).toMatch(/수를 쳐 넣고 Enter/);
+    expect(dist.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['옮긴 거리(숫자)', '옮길 거리(ΔX; ΔY; ΔZ)', '옮길 거리(가로; 세로)', '옮길 거리(숫자)']);
+    expect(dist.some((d) => d.title.includes('ΔX; ΔY; ΔZ 세 수'))).toBe(true);
+    expect(dist.some((d) => d.title.includes('가로; 세로 두 수'))).toBe(true);
+    // 밀도: 보이는 이름표에 단위, 수 칸
+    const [den] = of('F13');
+    expect([den!.type, den!.min, den!.closest('label')!.querySelector('.dlg-label')!.textContent]).toEqual(['number', '0', '밀도 직접 입력(g/cm³)']);
+    // 단면 숫자 칸: 설명 이음이 보이는 단위 칸을 가리킴(숨김 아님), 밀대 값 글 = 이름표 + 숫자 칸 값 + 단위
+    const [num] = of('F15');
+    const unit = document.getElementById(num!.getAttribute('aria-describedby')!)!;
+    expect([num!.type, unit.className, unit.textContent, unit.hidden]).toEqual(['number', 'section-unit', 'mm', false]);
+    const [ss] = of('F14');
+    expect([ss!.min, ss!.max]).toEqual(['0', '1000']);
+    expect(ss!.getAttribute('aria-valuetext')).toBe(`${root.querySelector('.section-lbl')!.textContent} ${num!.value} ${unit.textContent}`);
+    // 받는 꼴이 없는 칸(고르기·확인 칸·이름 거르기)에는 숨은 제약 속성이 없다(넣기 전에 알 길 없는 꼴)
+    for (const c of cells.filter((x) => x.row.na === 'none'))
+      expect(['pattern', 'min', 'max', 'minlength', 'maxlength'].filter((a) => c.el.hasAttribute(a)), `${c.row.id} ${tagOf(c.el)}`).toEqual([]);
+    // (다) 꼭 넣어야 하는 칸 0
+    expect(root.querySelectorAll('[required], [aria-required]').length).toBe(0);
+  });
+
+  it('셈이 헛돌지 않는다 — 리드 grep 꼴·스타일시트 미디어·감사(표 밖 칸·자리 글만·숨긴 근거)를 잡는다', () => {
+    expect(leadLines([['a.ts', "h('input', {\nh('button', {\ndocument.createElement('textarea')\n<div contenteditable>\nmatches('input')"]]).map(([, l]) => l)).toEqual([
+      "h('input', {",
+      "document.createElement('textarea')",
+      '<div contenteditable>',
+    ]);
+    const hs = hidersOf(cssRules('/* .x { display: none } */ .a{display:none} @media (max-width: 759.98px) { .b, .c > :is(.d, .e) { display: none } } .f { color: red }'));
+    expect(hs).toEqual([
+      { sel: '.a', media: '' },
+      { sel: '.b', media: '@media (max-width: 759.98px)' },
+      { sel: '.c > :is(.d, .e)', media: '@media (max-width: 759.98px)' },
+    ]);
+    // 표 밖 칸·자리 글만인 칸(이름 거르기 꼴인데 돋보기 없음)·휴대폰 밖에서 숨긴 값 글
+    document.body.innerHTML = [
+      '<input class="new-field" aria-label="새 칸">',
+      '<section class="prop-group"><h3>모델 트리</h3><label class="tree-search"><input type="search" class="tree-filter" placeholder="거르기" aria-label="거르기"></label></section>',
+      '<div><span class="explode-label">분해</span><input type="range" class="explode-slider"><span class="explode-val">0%</span></div>',
+    ].join('');
+    const got = audit(document.body, [
+      { sel: '.explode-label', media: `@media (${PHONE})` },
+      { sel: '.explode-val', media: '@media print' },
+    ]);
+    expect(got.unknown).toEqual(['input.new-field[text] ×0']);
+    expect(got.cells.map((c) => `${c.row.id} ${c.bad.join(' · ')}`)).toEqual(['F9 근거 칸 없음', 'F2 span.explode-val 숨김 @media print .explode-val · 늘 보이는 근거 없음']);
+    // 휴대폰 규칙이 숨긴 근거는 허락(표가 적은 것)이고 늘 보이는 값 글이 남으면 통과
+    document.body.innerHTML = '<div><span class="explode-label">분해</span><input type="range" class="explode-slider"><span class="explode-val">0%</span></div>';
+    const ok = audit(document.body, [{ sel: '.explode-label', media: `@media (${PHONE})` }]);
+    expect(ok.cells.map((c) => [c.row.id, c.bad, c.always, c.phone])).toEqual([['F2', [], 1, ['.explode-label']]]);
+  });
+});
