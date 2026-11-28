@@ -130,10 +130,11 @@ describe('같은 언어 안 겹친 값 — 목록 고정(213차)', () => {
   it('214차: 여는 중 덮개 글은 같은 단계 표 꼴(zh 「正在…」·de 「… wird/werden …」)이고, 「읽는 중」(단계 이름이 빌 때)도 단계 이름 「읽기」와 다른 값', () => {
     const zh = CATALOG['zh-CN'];
     const de = CATALOG.de;
-    // 덮개 글: format.ts STAGES(+ 단계 이름이 빌 때 「읽는 중」)·app.ts 받기 진행·화면에 올리기
+    // 덮개 글: format.ts STAGES(+ 단계 이름이 빌 때 「읽는 중」)·app.ts 화면에 올리기
+    // 251차: 받기 진행 틀 「파일 받는 중 ({0})」은 248차 뒤 쓰는 곳이 없어 네 사전에서 뺐다(받기 단계 글은 단계 이름 「파일 받는 중」 — i18n-unused201 REMOVED)
     expect(readFileSync(join(__dirname, '../../src/app/format.ts'), 'utf8')).toContain(": '읽는 중');");
     expect(readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8')).toContain("stage: '화면에 올리는 중'");
-    const COVER = ['파일 받는 중', '파일 받는 중 ({0})', '압축 푸는 중', '파일 읽는 중', '제품 구조 읽는 중', '곡면 삼각화 중', '결과 넘기는 중', '화면에 올리는 중', '읽는 중'];
+    const COVER = ['파일 받는 중', '압축 푸는 중', '파일 읽는 중', '제품 구조 읽는 중', '곡면 삼각화 중', '결과 넘기는 중', '화면에 올리는 중', '읽는 중'];
     for (const k of COVER) {
       expect(zh[k], k).toMatch(/^正在/);
       expect(de[k], k).toMatch(/\b(wird|Wird|werden)\b/);
