@@ -175,7 +175,8 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     if (current === translate(titleSource,language) || (titleSource.endsWith(originalName) && current === titleSource.slice(0,-originalName.length)+translatedName)) return;
     titleSource=sourceMessage(current);
     if (current.endsWith(originalName)) document.title=current.slice(0,-originalName.length)+translatedName;
-    else document.title=translate(current,language);
+    // 249차(WCAG 2.4.2): 원문으로 옮긴다 — 다른 언어 쪽에서 연 처음 제목(앱 APP_TITLE)은 한글이 없어 그대로 남아, 바꾼 언어와 달라 같은 제목을 끝없이 다시 썼다
+    else document.title=translate(titleSource,language);
   });
   if (title) titleObserver.observe(title,{childList:true,subtree:true,characterData:true});
   observer.observe(presentationRoot,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']});
