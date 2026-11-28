@@ -137,8 +137,9 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   const pick = selectRow('재질(밀도가 없는 부품)', opts, cur, (v) => {
     if (v !== 'custom') host.setDensity(v ? Number(v) : null);
   });
-  // 밀도 직접 넣기(g/cm³)
-  const inp = h('input', { type: 'number', class: 'dlg-input', min: '0', step: '0.01', inputmode: 'decimal', 'aria-label': '밀도 직접 입력(g/cm³)', placeholder: 'g/cm³' }) as HTMLInputElement;
+  // 밀도 직접 넣기(g/cm³). 248차(WCAG 3.3.2): min은 받는 값 가운데 간격 위의 가장 작은 값(= step — 간격 바탕이 min이라 격자 그대로) — 0은 받지 않는데
+  // 전에는 min 0이라 돌림 단추가 0까지 내려가고 브라우저·화면 읽기(돌림 칸 최솟값)도 0을 받는 값으로 봤다
+  const inp = h('input', { type: 'number', class: 'dlg-input', min: '0.01', step: '0.01', inputmode: 'decimal', 'aria-label': '밀도 직접 입력(g/cm³)', placeholder: 'g/cm³' }) as HTMLInputElement;
   const shown = d.density === null ? '' : String(Number((d.density / 1000).toPrecision(6)));
   inp.value = shown;
   // 빈 칸은 밀도 지우기. 155차: 0·음수·읽지 못한 글(브라우저가 빈 글로 돌리고 badInput)은 전처럼 골라 둔 밀도를 말없이 지우지 않고 칸을 되돌려 알림 칸에 까닭(분해 거리 칸 꼴)
