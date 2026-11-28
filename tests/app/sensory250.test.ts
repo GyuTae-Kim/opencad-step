@@ -1,0 +1,418 @@
+/**
+ * 250차(WCAG 1.3.3 Sensory Characteristics·1.3.2 Meaningful Sequence — 재발 막기): 리드가 적어 둔 기준 둘.
+ * (가) 안내 글이 모양·크기·자리·방향·색·소리만으로 대상을 가리키면 실패 — 대상의 보이는 이름(단추 글·탭·패널·묶음 제목·칸 이름표·영역 이름)이 함께 있으면 통과.
+ *   셈 밖: 3D 장면 안 자리·보기 이름(위·앞·오른쪽 보기 — 보기 이름 자체가 방향인 고유 기능), 좌표축 이름, 마우스 단추·키 이름(장치의 이름), 3D 위 덧그림, 모형 형상.
+ *   셈: 화면 글 원문 = 네 사전 열쇠(한국어 원문). 자리·모양·색·소리 낱말 그물(KEY_NET)에 걸리는 열쇠가 표(SENSE — 18줄)와 같은지(새 열쇠면 판정을 적어야 통과,
+ *   없어진 줄도 실패), 줄마다 그 원문이 쓰이는 src·코어 원문 자리, 통과 줄은 보이는 이름 원문을 소스 글로 견준다. src 코드 줄(주석 밖)의 그물 줄 13도 표의 앱 원문과 같다.
+ * (나) 화면의 읽는 차례와 DOM 차례가 뜻을 바꿀 만큼 다르면 실패 — styles.css의 차례·자리 선언(order·grid-area·grid-row·grid-column·grid-template-areas·*-reverse·
+ *   position: absolute|fixed)이 표(SEQ — 38줄)와 같은지(미디어·선택자·선언), 통과 줄은 DOM 차례 근거 원문(app.ts·sectionbar.ts·panel.ts 등)을 견준다.
+ *   셈 밖: 숨긴 이름(1px 꼴)·꾸밈·aria-hidden 덧그림·3D 그림판·알림 칸(DOM 끝이 알림 영역 관례).
+ * - 250차 결과: (가) 통과 5·셈 밖 13·실패 0, (나) 통과 19·셈 밖 19·실패 0 — 고친 것 0(src 그대로). 표·근거는 README 개발 절 250차 문단·.runtime/r250.
+ * src·코어·사이트 키트 원문·styles.css·사전을 소스 글로 읽는다(ci-guard 12번 — 안내 원문·DOM 차례·CSS 차례 규칙을 바꾸면 이 시험도).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+function tsFiles(dir: string): string[] {
+  return readdirSync(join(ROOT, dir))
+    .sort()
+    .flatMap((f) => (statSync(join(ROOT, dir, f)).isDirectory() ? tsFiles(`${dir}/${f}`) : f.endsWith('.ts') ? [`${dir}/${f}`] : []));
+}
+const SRC: [file: string, text: string][] = tsFiles('src').map((f) => [f, read(f)]);
+const texts = new Map<string, string>(SRC);
+const textOf = (file: string): string => {
+  let t = texts.get(file);
+  if (t === undefined) texts.set(file, (t = read(file)));
+  return t;
+};
+const LANGS = ['en', 'ja', 'zh-CN', 'de'] as const;
+const CATALOGS = LANGS.map((l): [string, Record<string, string>] => [l, JSON.parse(read(`site/locales/${l}.json`)) as Record<string, string>]);
+
+const APP = 'src/app/app.ts';
+const DIALOG = 'src/app/dialog.ts';
+const EXTOOL = 'src/app/explodetool.ts';
+const I18N = 'src/app/i18n.ts';
+const KEYSNAP = 'src/app/keysnap.ts';
+const MEASURE = 'src/app/measure.ts';
+const MENU = 'src/app/menu.ts';
+const PANEL = 'src/app/panel.ts';
+const PROPS = 'src/app/propsview.ts';
+const RESIZE = 'src/app/resize.ts';
+const SECT = 'src/app/sectionbar.ts';
+const TOOLBAR = 'src/app/toolbar.ts';
+const TREE = 'src/app/treeview.ts';
+const AIM = 'src/app/aim.ts';
+const CORE_VIEWKEYS = 'node_modules/opencad-viewer3d/src/viewkeys.ts';
+const CORE_VIEWER = 'node_modules/opencad-viewer3d/src/viewer.ts';
+const CORE_KEYSNAP = 'node_modules/opencad-viewer3d/src/keysnap.ts';
+const KIT_LANGMENU = 'node_modules/opencad-site-kit/i18n/language-menu.ts';
+
+// ───────────────────────── (가) 안내 원문 ─────────────────────────
+
+/**
+ * 자리·모양·색·소리 낱말 그물(리드 낱말 오른쪽·왼쪽·위쪽·아래쪽·위의·아래의·옆의·빨간·파란·초록·노란·동그란·네모·세모·아이콘을 + 자리 낱말).
+ * 「위」·「아래」는 앞이 빈칸·괄호·가운뎃점(낱말 처음)이고 뒤가 「의·에서·에 」이거나 빈칸 + 「점」 밖 글자일 때만 — 「단위·범위·하위」와 스냅 이름 「면 위 점」(기하의 위)은 뺀다.
+ */
+const KEY_NET = /오른쪽|왼쪽|위쪽|아래쪽|위아래|좌우|옆의|옆에|(?:^|[ (·])(?:위|아래)(?:의|에서|에 | [^점])|빨간|빨강|파란|파랑|초록|노란|노랑|주황|보라|회색|동그|네모|세모|둥근|아이콘|모양|소리|구석/;
+/** src 코드 줄에서 같은 그물(낱말 처음에 따옴표·백틱도 — 원문이 따옴표로 시작) */
+const SRC_NET = /오른쪽|왼쪽|위쪽|아래쪽|위아래|좌우|옆의|옆에|(?:^|[ (·'`])(?:위|아래)(?:의|에서|에 | [^점])|빨간|빨강|파란|파랑|초록|노란|노랑|주황|보라|회색|동그|네모|세모|둥근|아이콘|모양|소리|구석/;
+
+/** pass 통과(보이는 이름이 함께) · out 셈 밖 — 실패(fail)는 0 */
+type Mark = 'pass' | 'fail' | 'out';
+/** 갈래: name 칸·묶음 이름 · region 영역 이름 · overlay 3D 위 덧그림 · shape 모형 형상 · mouse 마우스 단추 · scene 3D 장면 안 자리 · key 키 이름 · view 보기 이름 */
+type Basis = 'name' | 'region' | 'overlay' | 'shape' | 'mouse' | 'scene' | 'key' | 'view';
+interface Sense {
+  id: string;
+  /** 사전 열쇠(한국어 원문) */
+  key: string;
+  /** 원문이 쓰이는 자리: [파일, 그 파일에 든 글] */
+  at: [file: string, text: string][];
+  mark: Mark;
+  basis: Basis;
+  /** 통과 근거 — 원문에 든 낱말(word)이 보이는 이름 원문(text — 그 파일에 듦)에도 든다 */
+  names?: { word: string; file: string; text: string }[];
+  why: string;
+}
+const SENSE: Sense[] = [
+  {
+    id: 'A1',
+    key: '{0}줄 가운데 처음 {1}줄만 보입니다. 더 보거나, 접거나, 위 칸에서 이름으로 거르십시오.',
+    at: [[PANEL, '줄만 보입니다. 더 보거나, 접거나, 위 칸에서 이름으로 거르십시오.`']],
+    mark: 'pass',
+    basis: 'name',
+    names: [
+      { word: '거르', file: PANEL, text: "const tip = '이름·자리 이름·제품 번호로 거르기'" },
+      { word: '이름', file: PANEL, text: "const tip = '이름·자리 이름·제품 번호로 거르기'" },
+    ],
+    why: '「위 칸」을 무엇을 하는 칸(이름으로 거르기)과 함께 부름 — 칸 이름·자리 글 「…로 거르기」, 「모델 트리」 묶음의 거르기 칸 하나(빠듯 — 보고)',
+  },
+  {
+    id: 'A2',
+    key: '여러 개를 골랐습니다 — 아래 물리 속성은 고른 것의 합입니다.',
+    at: [[PROPS, "'여러 개를 골랐습니다 — 아래 물리 속성은 고른 것의 합입니다.'"]],
+    mark: 'pass',
+    basis: 'name',
+    names: [{ word: '물리 속성', file: PROPS, text: "h('span', {}, '물리 속성')" }],
+    why: '「아래」 묶음을 제목 「물리 속성」으로 함께 부름',
+  },
+  {
+    id: 'A3',
+    key: '파일에 밀도가 없습니다 — 아래에서 재질을 고르면 질량과 관성 모멘트를 보입니다.',
+    at: [[PROPS, "'파일에 밀도가 없습니다 — 아래에서 재질을 고르면 질량과 관성 모멘트를 보입니다.'"]],
+    mark: 'pass',
+    basis: 'name',
+    names: [{ word: '재질', file: PROPS, text: "selectRow('재질(밀도가 없는 부품)'" }],
+    why: '「아래에서」 고를 칸을 이름표 「재질(…)」로 함께 부름',
+  },
+  {
+    id: 'A4',
+    key: '단면 보기: 축(X·Y·Z)에 수직인 평면으로 잘라 봅니다 — 위치 끌기·뒤집기는 3D 보기 위 막대에서',
+    at: [[TOOLBAR, "'단면 보기: 축(X·Y·Z)에 수직인 평면으로 잘라 봅니다 — 위치 끌기·뒤집기는 3D 보기 위 막대에서'"]],
+    mark: 'pass',
+    basis: 'name',
+    names: [
+      { word: '위치', file: SECT, text: "'aria-label': '단면 위치'" },
+      { word: '뒤집기', file: SECT, text: "'aria-label': '잘라 내는 쪽 뒤집기'" },
+      { word: '단면 보기', file: SECT, text: "'aria-label': '단면 보기'" },
+      { word: '3D 보기', file: APP, text: "'aria-label': '3D 보기'" },
+    ],
+    why: '막대 안 칸을 이름 「단면 위치」·「잘라 내는 쪽 뒤집기」의 낱말로, 자리를 영역 이름 「3D 보기」로 부름(막대 = 묶음 「단면 보기」)',
+  },
+  {
+    id: 'A5',
+    key: '두 점 측정에서 가상 커서가 꺼져 있고 마우스가 3D 보기 위에 있으면 화살표는 방향 잠금입니다(→ X축 · ← Y축 · ↑ Z축 · ↓ 지금 방향).',
+    at: [[KEYSNAP, "'두 점 측정에서 가상 커서가 꺼져 있고 마우스가 3D 보기 위에 있으면 화살표는 방향 잠금입니다(→ X축 · ← Y축 · ↑ Z축 · ↓ 지금 방향).'"]],
+    mark: 'pass',
+    basis: 'region',
+    names: [{ word: '3D 보기', file: APP, text: "'aria-label': '3D 보기'" }],
+    why: '마우스 자리(조건)를 영역 이름 「3D 보기」로 부름, 화살표는 키 이름',
+  },
+  {
+    id: 'A6',
+    key: '측정(3D 보기 위 글자 포함)·면 정보·속성·단면 값에 씁니다.',
+    at: [[APP, "'측정(3D 보기 위 글자 포함)·면 정보·속성·단면 값에 씁니다.'"]],
+    mark: 'out',
+    basis: 'overlay',
+    why: '단위가 쓰이는 곳 풀이 — 3D 위 측정 글상자(찾아 누르라는 안내 아님)',
+  },
+  {
+    id: 'A7',
+    key: '곡면을 나누는 삼각형을 촘촘히 해 둥근 면이 매끈해지고 부피·측정 점이 정확해집니다. 바꾸면 연 파일을 다시 삼각화합니다(큰 파일은 오래 걸리고 메모리를 더 씁니다).',
+    at: [[APP, "'곡면을 나누는 삼각형을 촘촘히 해 둥근 면이 매끈해지고 부피·측정 점이 정확해집니다. 바꾸면 연 파일을 다시 삼각화합니다(큰 파일은 오래 걸리고 메모리를 더 씁니다).'"]],
+    mark: 'out',
+    basis: 'shape',
+    why: '「둥근 면」은 모형 곡면 — 화면 칸을 가리키지 않음',
+  },
+  {
+    id: 'A8',
+    key: '끌기 회전 · 오른쪽 끌기 이동 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자',
+    at: [[APP, "'끌기 회전 · 오른쪽 끌기 이동 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자'"]],
+    mark: 'out',
+    basis: 'mouse',
+    why: '「오른쪽 끌기」는 마우스 오른쪽 단추(장치의 이름)',
+  },
+  {
+    id: 'A9',
+    key: '커서 아래 스냅할 점',
+    at: [[APP, "title: '커서 아래 스냅할 점'"]],
+    mark: 'out',
+    basis: 'scene',
+    why: '3D 보기 커서 자리의 점(측정 띠·상태 막대 말풍선)',
+  },
+  {
+    id: 'A10',
+    key: '측정: 모형 위 두 점을 누르십시오(꼭짓점·모서리 중간점·원 중심 가까우면 붙습니다) · 길게 누르면 정밀 조준',
+    at: [[MEASURE, "'측정: 모형 위 두 점을 누르십시오(꼭짓점·모서리 중간점·원 중심 가까우면 붙습니다) · 길게 누르면 정밀 조준'"]],
+    mark: 'out',
+    basis: 'scene',
+    why: '누를 것은 3D 모형 위 점(이름 「모형」)',
+  },
+  {
+    id: 'A11',
+    key: '측정: 모형 위 두 점을 누르십시오(꼭짓점·모서리 중간점·원 중심 가까우면 붙습니다). Esc = 지우기',
+    at: [[MEASURE, "'측정: 모형 위 두 점을 누르십시오(꼭짓점·모서리 중간점·원 중심 가까우면 붙습니다). Esc = 지우기'"]],
+    mark: 'out',
+    basis: 'scene',
+    why: '누를 것은 3D 모형 위 점(이름 「모형」)',
+  },
+  {
+    id: 'A12',
+    key: '패널 높이 바꾸기(끌기·위아래 화살표, 두 번 누르면 기본)',
+    at: [[RESIZE, "'패널 높이 바꾸기(끌기·위아래 화살표, 두 번 누르면 기본)'"]],
+    mark: 'out',
+    basis: 'key',
+    why: '「위아래 화살표」는 키 이름',
+  },
+  {
+    id: 'A13',
+    key: '패널 폭 바꾸기(끌기·좌우 화살표, 두 번 누르면 기본)',
+    at: [[RESIZE, "'패널 폭 바꾸기(끌기·좌우 화살표, 두 번 누르면 기본)'"]],
+    mark: 'out',
+    basis: 'key',
+    why: '「좌우 화살표」는 키 이름',
+  },
+  {
+    id: 'A14',
+    key: '표준 뷰 (1 앞 · 2 뒤 · 3 왼쪽 · 4 오른쪽 · 5 위 · 6 아래 · 7 남동 등각)',
+    at: [
+      [TOOLBAR, '`표준 뷰 (${keyHelp})`'],
+      [CORE_VIEWKEYS, "left: '왼쪽'"],
+    ],
+    mark: 'out',
+    basis: 'view',
+    why: '표준 뷰 말풍선(코어 VIEW_LABELS로 만듦) — 보기 이름이 곧 방향',
+  },
+  { id: 'A15', key: '오른쪽', at: [[CORE_VIEWKEYS, "right: '오른쪽'"]], mark: 'out', basis: 'view', why: '보기 이름(코어 표준 뷰·뷰 큐브)' },
+  { id: 'A16', key: '왼쪽', at: [[CORE_VIEWKEYS, "left: '왼쪽'"]], mark: 'out', basis: 'view', why: '보기 이름(코어 표준 뷰·뷰 큐브)' },
+  {
+    id: 'A17',
+    key: '뷰 큐브: 면·모서리·구석을 누르면 그 방향으로 봅니다',
+    at: [[CORE_VIEWER, "cube.title = '뷰 큐브: 면·모서리·구석을 누르면 그 방향으로 봅니다'"]],
+    mark: 'out',
+    basis: 'view',
+    why: '코어 뷰 큐브(이름 「뷰 큐브」) — 면·구석이 곧 보기 방향',
+  },
+  {
+    id: 'A18',
+    key: '가상 커서 알림 — 잠근 선 위 {0}',
+    at: [
+      [KEYSNAP, "export const KEYED_PREFIX = '가상 커서 알림 — '"],
+      [CORE_KEYSNAP, "lockedKind: '잠근 선 위 {0}'"],
+    ],
+    mark: 'out',
+    basis: 'scene',
+    why: '가상 커서 알림 틀 — 잠근 방향선 위의 점(3D 기하)',
+  },
+];
+
+/** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
+function srcHits(src: [string, string][]): [file: string, line: string][] {
+  return src.flatMap(([f, t]) =>
+    t.split('\n').flatMap((l): [string, string][] => {
+      const m = /^\s*[^*/\s]/.exec(l);
+      return m && SRC_NET.test(l.slice(m[0].length)) ? [[f, l]] : [];
+    }),
+  );
+}
+
+describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 18줄(언어마다 같음), 판정 수 통과 5·셈 밖 13·실패 0', () => {
+    const keys = SENSE.map((r) => r.key).sort();
+    expect(new Set(keys).size).toBe(SENSE.length);
+    expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
+    for (const [lang, cat] of CATALOGS) {
+      expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
+      for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
+    }
+    expect(SENSE.length).toBe(18);
+    const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 13, 0]);
+    const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 1, mouse: 1, scene: 4, key: 2, view: 4 });
+  });
+
+  it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
+    for (const r of SENSE) {
+      expect(r.at.length, r.id).toBeGreaterThan(0);
+      for (const [file, text] of r.at) expect(textOf(file), `${r.id} ${file}`).toContain(text);
+      if (r.mark === 'pass') {
+        expect(r.basis === 'name' || r.basis === 'region', r.id).toBe(true);
+        expect(r.names?.length ?? 0, r.id).toBeGreaterThan(0);
+        for (const n of r.names ?? []) {
+          expect(r.key, `${r.id} ${n.word}`).toContain(n.word);
+          expect(n.text, `${r.id} ${n.word}`).toContain(n.word);
+          expect(textOf(n.file), `${r.id} ${n.file}`).toContain(n.text);
+        }
+      } else expect(r.names, r.id).toBeUndefined();
+      expect(r.why.length, r.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('src 코드 줄의 그물 줄 13 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+    const hits = srcHits(SRC);
+    expect(hits.length).toBe(13);
+    const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
+    for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
+    for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
+  });
+
+  it('셈이 비지 않음 — 그물은 자리·모양·색만으로 부르는 글을 잡고 기하의 「위」·「단위」 꼴은 거르며, 표 밖 원문·주석 밖 줄을 잡는다', () => {
+    for (const s of ['오른쪽 위 버튼을 누르세요', '아래 띠에서 값을 고치십시오', '빨간 칸을 누르십시오', '동그란 아이콘을 누르십시오', '왼쪽의 목록', '위의 칸'])
+      expect(KEY_NET.test(s), s).toBe(true);
+    for (const s of ['면 위 점', '단위 {0}', '하위 조립', '범위 크기', 'X축 위', '부품 색 구분']) expect(KEY_NET.test(s), s).toBe(false);
+    const fake: [string, string][] = [
+      ['src/app/x.ts', "  // 오른쪽 위 주석\n   * 아래 띠 주석\n  h('p', {}, '오른쪽 위 단추를 누르십시오'),\n  title: `아래 띠에서 고르십시오`,"],
+    ];
+    expect(srcHits(fake).map(([, l]) => l.trim())).toEqual(["h('p', {}, '오른쪽 위 단추를 누르십시오'),", 'title: `아래 띠에서 고르십시오`,']);
+  });
+});
+
+// ───────────────────────── (나) CSS 차례·자리 규칙 ─────────────────────────
+
+const CSS = read('src/app/styles.css');
+/** 스타일시트 규칙(주석 뺌 — 감싼 @media 머리·선택자 낱낱·선언 이름과 값 — focusobscured240 꼴) */
+function blocksOf(css: string): { media: string | null; sels: string[]; decl: [string, string][] }[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const out: { media: string | null; sels: string[]; decl: [string, string][] }[] = [];
+  const stack: { head: string; from: number }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/[{}]/g)) {
+    const i = m.index ?? 0;
+    if (m[0] === '{') stack.push({ head: text.slice(last, i).trim(), from: i + 1 });
+    else {
+      const b = stack.pop();
+      if (b && !b.head.startsWith('@'))
+        out.push({
+          media: stack.find((s) => s.head.startsWith('@media'))?.head ?? null,
+          sels: b.head.split(',').map((s) => s.replace(/\s+/g, ' ').trim()),
+          decl: text
+            .slice(b.from, i)
+            .split(';')
+            .map((d) => d.trim())
+            .filter(Boolean)
+            .map((d): [string, string] => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()]),
+        });
+    }
+    last = i + 1;
+  }
+  return out;
+}
+/** 차례·자리를 바꾸는 선언(리드 grep 꼴을 선언 이름으로 — `border:`·`.vgrid-row` 같은 글자 겹침은 빠진다) */
+const ORDER_PROP = /^(?:order|grid-area|grid-row|grid-column|grid-(?:row|column)-(?:start|end)|grid-template-areas)$/;
+const moves = (p: string, v: string): boolean => ORDER_PROP.test(p) || /-reverse\b/.test(v) || (p === 'position' && /^(?:absolute|fixed)\b/.test(v));
+/** `미디어(없으면 —) ⟩ 선택자 ⟩ 선언` 줄 */
+function seqDecls(css: string): string[] {
+  return blocksOf(css).flatMap((b) => b.decl.filter(([p, v]) => moves(p, v)).map(([p, v]) => `${b.media ?? '—'} ⟩ ${b.sels.join(', ')} ⟩ ${p}: ${v}`));
+}
+
+const M760 = '@media (max-width: 759.98px)';
+const MPHONE = '@media (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)';
+const MSHEET = '@media (pointer: coarse) and (max-width: 759.98px)';
+const TREE_GRID = '.prop-group:has(> .tree-tools > .tree-more-btn)';
+/** 보기(3D 보기 section) 자식 DOM 차례 */
+const VIEW_DOM: [string, string] = [APP, 'this.hostEl, this.aimLayer, this.startEl, this.busyEl, this.dropEl, topBars, this.measureBar, this.toasts)'];
+const TREE_DOM: [string, string] = [PANEL, "section('모델 트리', search, filterInfo, tools, this.tree?.el ?? null, more)"];
+const EXPLODE_DOM: [string, string] = [APP, 'this.explodeOpts,\n      explodeOff,\n    );'];
+
+interface Seq {
+  id: string;
+  media: string | null;
+  sel: string;
+  decl: string;
+  mark: Mark;
+  /** DOM 차례 근거 원문(통과 줄은 하나 이상) */
+  dom?: [file: string, text: string][];
+  why: string;
+}
+const HIDDEN_LABEL = '숨긴 이름(1px·clip — 화면 자리 없음, 이름은 그대로 읽힘)';
+const SEQ: Seq[] = [
+  { id: 'S1', media: M760, sel: '.measure-bar.measuring .mb-text', decl: 'order: 3', mark: 'pass', dom: [[APP, "this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }"]], why: '휴대폰 측정 띠: 글 칸(aria-live, Tab 칸 없음)만 둘째 줄 — DOM 종류 → 글 → 단추 = 넓은 화면 차례' },
+  { id: 'S2', media: M760, sel: '.section-slider', decl: 'order: 9', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '휴대폰 단면 막대: 밀대만 둘째 줄 — 밀대와 숫자 칸은 같은 값, DOM = 넓은 화면 차례' },
+  { id: 'S3', media: MSHEET, sel: `${TREE_GRID} > *`, decl: 'grid-column: 1 / -1', mark: 'pass', dom: [TREE_DOM], why: '시트 모델 트리 묶음: 거르기 결과 수(글)와 ⋯ 단추만 자리 바뀜 — Tab(거르기 칸 → ⋯ → 나무) 화면 그대로' },
+  { id: 'S4', media: MSHEET, sel: `${TREE_GRID} > .tree-search`, decl: 'grid-column: 1', mark: 'pass', dom: [TREE_DOM], why: '거르기 칸 왼쪽 칸(같은 줄)' },
+  { id: 'S5', media: MSHEET, sel: `${TREE_GRID} > .tree-tools`, decl: 'grid-column: 2', mark: 'pass', dom: [TREE_DOM], why: '⋯ 단추를 거르기 칸 옆 — DOM에서도 거르기 칸 뒤' },
+  { id: 'S6', media: MSHEET, sel: `${TREE_GRID} > .tree-tools`, decl: 'grid-row: 2', mark: 'pass', dom: [TREE_DOM], why: '〃' },
+  { id: 'S7', media: null, sel: '.dlg-hint', decl: 'grid-column: 1 / -1', mark: 'pass', dom: [[DIALOG, "h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null)"]], why: '대화 상자 줄 풀이를 다음 줄 전체 폭 — 넓이만(자리 바꿈 없음)' },
+  { id: 'S8', media: null, sel: '.explode-bar > .icon-btn', decl: 'order: 1', mark: 'pass', dom: [EXPLODE_DOM], why: '분해 끄기 단추를 맨 뒤 — DOM에서도 맨 뒤' },
+  { id: 'S9', media: MPHONE, sel: '.explode-opts', decl: 'order: 2', mark: 'pass', dom: [EXPLODE_DOM], why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄, 끄기는 윗줄 끝 — 홀로 서는 단추, DOM = 넓은 화면 차례' },
+  { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
+  { id: 'P2', media: null, sel: '.viewer-host', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.hostEl = h('div', { class: 'viewer-host' });"], VIEW_DOM], why: '3D 그림판 감싸개(보기 바탕, DOM 첫째) — 안의 뷰 큐브 등은 코어 몫' },
+  { id: 'P3', media: null, sel: '.aim-layer', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.aimLayer = h('div', { class: 'aim-layer', 'aria-hidden': 'true' });"]], why: '조준 층(aria-hidden 꾸밈)' },
+  { id: 'P4', media: null, sel: '.aim-reticle', decl: 'position: absolute', mark: 'out', dom: [[AIM, "el.className = 'aim-reticle';"]], why: '조준 십자선(조준 층 안 — 꾸밈)' },
+  { id: 'P5', media: null, sel: '.start', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '시작 화면(보기 가운데 — 보기 본문, 문서가 없을 때만)' },
+  { id: 'P6', media: null, sel: '.busy', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '여는 중 카드(보기 가운데)' },
+  { id: 'P7', media: null, sel: '.drop-hint', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.dropEl = h('div', { class: 'drop-hint', hidden: true, 'aria-hidden': 'true' }"]], why: '끌어 놓기 안내(끄는 동안 — aria-hidden)' },
+  { id: 'P8', media: null, sel: '.section-bar', decl: 'position: absolute', mark: 'pass', dom: [[APP, 'this.dropEl.after(bar.el);'], VIEW_DOM], why: '단면 막대(왼쪽 위) — DOM 끌어 놓기 안내 뒤·위 띠 묶음 앞' },
+  { id: 'P9', media: null, sel: '.toasts', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });"], VIEW_DOM], why: '알림 칸 — DOM 끝이 알림 영역 관례(aria-live 알림으로 읽힘)' },
+  { id: 'P10', media: null, sel: '.measure-bar', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '측정 띠(아래) — DOM 위 띠 묶음 뒤' },
+  { id: 'P11', media: null, sel: '.panel-resizer', decl: 'position: absolute', mark: 'pass', dom: [[APP, 'this.panel.el.prepend(this.resizer.el);']], why: '패널 크기 손잡이(패널 왼쪽·위 끝) — DOM 패널 첫째' },
+  { id: 'P12', media: null, sel: '.panel-resizer::after', decl: 'position: absolute', mark: 'out', why: '손잡이 줄 그림(꾸밈)' },
+  { id: 'P13', media: null, sel: '.vlist > *', decl: 'position: absolute', mark: 'pass', dom: [[TREE, 'this.list.insertBefore(el, k < have.length ? this.shown.get(have[k]!)! : null);']], why: '가상 목록 줄(top = 차례 × 줄 높이) — DOM에 차례대로 끼움' },
+  { id: 'P14', media: null, sel: '.menu', decl: 'position: fixed', mark: 'pass', dom: [[MENU, 'document.body.append(el);'], [MENU, "(usable.find((b) => b.classList.contains('checked')) ?? usable[0])?.focus({ preventScroll: true });"]], why: '떠 있는 메뉴(body 끝) — 열면 초점이 메뉴로, Tab·Esc 닫으면 연 단추로(246차)' },
+  { id: 'P15', media: '@media (max-width: 1100px)', sel: '.title-actions .btn.link .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P16', media: '@media (max-width: 1259.98px)', sel: '.toolbar .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P17', media: '@media (max-width: 1299.98px)', sel: ':lang(zh) .toolbar .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P18', media: '@media (max-width: 1559.98px)', sel: ':lang(en) .toolbar .btn-label, :lang(ja) .toolbar .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P19', media: '@media (max-width: 1759.98px)', sel: ':lang(de) .toolbar .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P20', media: M760, sel: '.title-actions .btn:not(.primary) .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P21', media: MPHONE, sel: '.toolbar .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P22', media: null, sel: '.language-control-floating', decl: 'position: fixed', mark: 'pass', dom: [[I18N, "const host = root.querySelector('.titlebar, .topbar, header');"]], why: '언어 단추 — 앱은 제목 막대 안(떠 있는 꼴은 제목 막대가 없을 때만)' },
+  { id: 'P23', media: null, sel: '.language-list', decl: 'position: fixed', mark: 'pass', dom: [[KIT_LANGMENU, 'document.body.append(menu);'], [KIT_LANGMENU, 'items[Math.max(0, index)]?.focus();']], why: '언어 목록(사이트 키트 — body 끝) — 열면 초점이 목록으로' },
+  { id: 'P24', media: '@media (max-width: 767px)', sel: '.titlebar .title-actions .btn-label', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P25', media: '@media (pointer: coarse) and (max-width: 420px)', sel: '.brand b', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P26', media: '@media (max-width: 374.98px)', sel: '.brand b, .brand > span', decl: 'position: absolute', mark: 'out', why: HIDDEN_LABEL },
+  { id: 'P27', media: null, sel: '.top-bars', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '위 띠 묶음(분해·격리 — 위 가운데) — DOM 단면 막대 뒤·측정 띠 앞' },
+  { id: 'P28', media: null, sel: '.explode-dist', decl: 'position: absolute', mark: 'out', dom: [[EXTOOL, "'aria-hidden': 'true' }, ...lines.map(row), ...tip)"]], why: '끄는 동안 옮긴 거리(커서 따라감 — aria-hidden 덧그림)' },
+  { id: 'P29', media: null, sel: '.section-handle', decl: 'position: absolute', mark: 'out', dom: [[SECT, "this.handle = h('div', { class: 'section-handle', title: '끌어서 단면 옮기기', hidden: true, 'aria-hidden': 'true' });"]], why: '단면 손잡이(3D 자리 따라감 — aria-hidden)' },
+];
+const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
+
+describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
+  it('styles.css 차례·자리 선언 = 감사 표 38줄(미디어·선택자·선언), 판정 수 통과 19·셈 밖 19·실패 0', () => {
+    expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
+    expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
+    expect(SEQ.length).toBe(38);
+    const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
+    expect([count('pass'), count('out'), count('fail')]).toEqual([19, 19, 0]);
+    const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
+    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([4, 5, 26, 3, 0]);
+  });
+
+  it('통과 줄은 DOM 차례 근거 원문이 그 파일에 있고, 근거를 둔 셈 밖 줄도 그 원문이 있다', () => {
+    for (const r of SEQ) {
+      if (r.mark === 'pass') expect(r.dom?.length ?? 0, r.id).toBeGreaterThan(0);
+      for (const [file, text] of r.dom ?? []) expect(textOf(file), `${r.id} ${file}`).toContain(text);
+      expect(r.why.length, r.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('셈이 비지 않음 — 선언 가름은 order·grid 자리·-reverse·absolute·fixed를 잡고 border·.vgrid-row·relative·sticky는 거른다', () => {
+    const fake = '.a { border: 0; order: 2 } .vgrid-row { display: grid } @media (x) { .b, .c { flex-direction: row-reverse; grid-area: k } } .d { position: relative } .e { position: sticky } .f { position: fixed }';
+    expect(seqDecls(fake)).toEqual(['— ⟩ .a ⟩ order: 2', '@media (x) ⟩ .b, .c ⟩ flex-direction: row-reverse', '@media (x) ⟩ .b, .c ⟩ grid-area: k', '— ⟩ .f ⟩ position: fixed']);
+  });
+});
