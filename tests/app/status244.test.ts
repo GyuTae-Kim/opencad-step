@@ -9,6 +9,7 @@
  * - 244차 고침: (F1) 이름 거르기 결과 수(「맞는 마디 {0}개 …」·「맞는 마디가 없습니다.」 — 다시 그린 본문의 새 줄이라 알리지 않았다)를 같은 글로 앱 알림 칸
  *   (상태 막대 안 role=status — 53차 「열었습니다」 칸)에 거르기 값이 바뀌어 다시 그렸을 때 한 번, (F2) 처음 화면 읽기 오류 칸은 알림 영역이 아니다(같은 글을 같은 차례 오류 알림
  *   role=alert가 알려 두 번 읽혔다), (F3) 패널 아래 띠(aria-live)는 만든 글이 그대로면 바꾸지 않는다(탭을 바꾸거나 다시 그릴 때마다 같은 고른 것을 다시 넣어 거듭 읽혔다 — 53차 측정 띠 글 칸 꼴).
+ * - 248차: 주소로 받기의 받은 양은 단계 칸 밖 백분율 자리(L3·N5 근거 — 실제 받기 사건 시험은 remain248).
  * - 실제 앱(StepApp — jsdom)·실제 패널(나무 조각): 사건(거르기 칸 input·Esc, 탭 누름, 열기 오류) 뒤 알림 칸에 같은 글이 한 번만 드는지 MutationObserver로 센다.
  * src를 소스 글로 읽는다(ci-guard 12번 — 상태 글을 쓰는 줄·알림 칸 줄을 바꾸면 이 시험도).
  */
@@ -104,13 +105,14 @@ const ROWS: Row[] = [
   },
   {
     id: 'L3',
-    what: '여는 중 덮개 단계 칸(role=status) — 단계가 바뀔 때만, 숨었던 카드는 빈 칸을 그린 뒤 첫 글(157차)',
+    what: '여는 중 덮개 단계 칸(role=status) — 단계가 바뀔 때만, 숨었던 카드는 빈 칸을 그린 뒤 첫 글(157차). 248차: 주소 받기의 받은 양은 단계 글 밖(N5 자리 — 전에는 「파일 받는 중 ({받은 양})」이 80 ms마다 다시 알림)',
     kind: '진행',
     heard: 'status',
     sites: { [`${APP} role`]: 1, [`${APP} children`]: 2 },
     proof: [
       [APP, /this\.busyStage = h\('div', \{ class: 'busy-stage', role: 'status' \}\);/],
       [APP, /if \(this\.busyStage\.dataset\.stage !== l\.stage\) \{/],
+      [APP, /stage: stageLabel\(got \? '받기' : stage\), amount: got \? stage\.slice\(3\) : undefined/],
     ],
   },
   {
@@ -224,11 +226,14 @@ const ROWS: Row[] = [
   },
   {
     id: 'N5',
-    what: '여는 중 덮개 백분율(진행 막대 aria-valuenow)·파일 이름(정적)',
+    what: '여는 중 덮개 백분율·248차 주소 받기의 받은 양(진행 막대 aria-valuenow — 알림 칸 밖)·파일 이름(정적)',
     kind: '진행',
     heard: 'out',
     sites: { [`${APP} text`]: 2 },
-    proof: [[APP, /this\.busyBar\.parentElement\?\.setAttribute\('aria-valuenow'/]],
+    proof: [
+      [APP, /this\.busyBar\.parentElement\?\.setAttribute\('aria-valuenow'/],
+      [APP, /this\.busyPct\.textContent = l\.amount \?\? fmtPercent\(l\.fraction\);/],
+    ],
   },
   {
     id: 'N6',

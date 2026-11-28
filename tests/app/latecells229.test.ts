@@ -394,13 +394,18 @@ async function copyToasts(box: HTMLElement): Promise<void> {
 /** 코어가 던지는 그림 만들기 실패(115차 i18n.test가 코어 원문에서 읽는 글 가운데 하나) */
 const GL_LOST = new Error('3D 보기 문맥이 없어 그림을 만들 수 없습니다');
 
-/** 해석 단계 이름(scene.ts·job.ts progress — 읽기·구조·삼각화·완료·압축 풀기)과 앱이 넣는 단계 글(열기 첫 글·주소 파일 받기 — app.ts load) */
-const BUSY_STAGES = ['파일 읽는 중', `파일 받는 중 (${formatBytes(1.2e6)} / ${formatBytes(3.4e6)})`, `파일 받는 중 (${formatBytes(5e5)})`, ...['읽기', '구조', '삼각화', '완료', '압축 풀기', ''].map(stageLabel)];
+/**
+ * 해석 단계 이름(scene.ts·job.ts progress — 읽기·구조·삼각화·완료·압축 풀기)과 앱이 넣는 단계 글(열기 첫 글·주소 파일 받기 — app.ts load).
+ * 248차: 주소 받기는 단계 글 「파일 받는 중」(단계 이름 「받기」)에 받은 양을 넣지 않고 백분율 자리에 따로(BUSY_AMOUNTS — 단계 칸이 받은 양마다 다시 알리던 것, remain248)
+ */
+const BUSY_STAGES = ['파일 읽는 중', stageLabel('받기'), stageLabel('받기'), ...['읽기', '구조', '삼각화', '완료', '압축 풀기', ''].map(stageLabel)];
+/** 덮개마다 받은 양(주소 받기 둘 — 크기를 앎·모름, 나머지는 없음 — 백분율) */
+const BUSY_AMOUNTS: (string | undefined)[] = [undefined, `${formatBytes(1.2e6)} / ${formatBytes(3.4e6)}`, formatBytes(5e5)];
 /** 여는 중 덮개 하나(생성자 줄 + setLoading — 숨은 카드를 처음 보이는 차례) */
-function busy(stage: string): HTMLElement {
+function busy(stage: string, amount?: string): HTMLElement {
   const self: Record<string, unknown> = { loading: null, doc: null, viewer: null, startOpen: null, updateStatus: () => {}, cancel: () => {} };
   new Function('h', BUSY_MAKE).call(self, h);
-  new Function('l', 'clipText', 'fmtPercent', 'nextPaint', SET_LOADING).call(self, { name: 'a.stp', fraction: 0.42, stage }, clipText, fmtPercent, () => Promise.resolve());
+  new Function('l', 'clipText', 'fmtPercent', 'nextPaint', SET_LOADING).call(self, { name: 'a.stp', fraction: 0.42, stage, amount }, clipText, fmtPercent, () => Promise.resolve());
   return self.busyEl as HTMLElement;
 }
 
@@ -531,7 +536,7 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       sh.ready();
       sh.announce();
       // 230차 (ㄱ): 여는 중 덮개(단계마다 하나 — 숨은 카드를 처음 보이는 차례)
-      views.append(...BUSY_STAGES.map(busy));
+      views.append(...BUSY_STAGES.map((s, i) => busy(s, BUSY_AMOUNTS[i])));
       // 1) 문서를 연 뒤 받는 조각이 그린 칸 — 번역층을 건 뒤(앱 차례)
       for (const tab of ['props', 'layers', 'info'] as const) views.append(panel(tab));
       for (const st of CHECKS) views.append(panel('tree', (d) => (d.interference = st)));
@@ -609,6 +614,8 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       expect(stages).toHaveLength(9);
       expect(stages.every((s) => s.length > 1 && s.endsWith('…'))).toBe(true);
       if (code === 'ko') expect(stages).toEqual(BUSY_STAGES.map((s) => `${s}…`));
+      // 248차: 백분율 자리는 받은 양(주소 받기 둘 — 한글 없는 수 글)이거나 백분율
+      expect([...views.querySelectorAll('.busy:not([hidden]) .busy-pct')].map((s) => s.textContent)).toEqual(BUSY_STAGES.map((_, i) => BUSY_AMOUNTS[i] ?? fmtPercent(0.42)));
       const actLabels = [...box.querySelectorAll('.toast-act')].map((b) => b.textContent);
       expect(actLabels).toHaveLength(13);
       if (code === 'ko') expect(actLabels).toEqual([...[...FAILS, ...GONE].flatMap(() => ['다시 시도', '새로 고침']), '새로 고침']);

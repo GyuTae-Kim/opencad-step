@@ -331,7 +331,7 @@ const ROWS: Row[] = [
     line: "const inp = h('input', { type: 'number', class: 'dlg-input'",
     kind: '숫자 칸 input.dlg-input[number](밀도 직접 입력)',
     seen: '감싼 label.dlg-row 안 span.dlg-label 「밀도 직접 입력(g/cm³)」 + 자리 글 「g/cm³」(이름표가 이미 단위를 품음 — 덧붙임)',
-    form: '보이는 이름표의 단위 g/cm³, type=number·min 0(밀도라 0보다 큰 수 — 뜻으로 뚜렷)',
+    form: '보이는 이름표의 단위 g/cm³, type=number·min 0.01(= step — 248차: 0은 받지 않아 min 0에서 받는 값으로, 밀도라 0보다 큰 수 — 뜻으로 뚜렷)',
     ga: 'pass',
     na: 'pass',
     da: 'none',
@@ -772,9 +772,9 @@ describe('247차: 그린 칸마다 보이는 이름표·안내(jsdom — 앱 틀
     expect(dist.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['옮긴 거리(숫자)', '옮길 거리(ΔX; ΔY; ΔZ)', '옮길 거리(가로; 세로)', '옮길 거리(숫자)']);
     expect(dist.some((d) => d.title.includes('ΔX; ΔY; ΔZ 세 수'))).toBe(true);
     expect(dist.some((d) => d.title.includes('가로; 세로 두 수'))).toBe(true);
-    // 밀도: 보이는 이름표에 단위, 수 칸
+    // 밀도: 보이는 이름표에 단위, 수 칸, 248차: min은 받는 값 가운데 가장 작은 간격 값(전에는 0 — 0은 받지 않음, remain248)
     const [den] = of('F13');
-    expect([den!.type, den!.min, den!.closest('label')!.querySelector('.dlg-label')!.textContent]).toEqual(['number', '0', '밀도 직접 입력(g/cm³)']);
+    expect([den!.type, den!.min, den!.closest('label')!.querySelector('.dlg-label')!.textContent]).toEqual(['number', '0.01', '밀도 직접 입력(g/cm³)']);
     // 단면 숫자 칸: 설명 이음이 보이는 단위 칸을 가리킴(숨김 아님), 밀대 값 글 = 이름표 + 숫자 칸 값 + 단위
     const [num] = of('F15');
     const unit = document.getElementById(num!.getAttribute('aria-describedby')!)!;

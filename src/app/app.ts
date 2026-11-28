@@ -86,6 +86,8 @@ interface Loading {
   name: string;
   fraction: number;
   stage: string;
+  /** 248차: 주소로 받는 동안 받은 양(「1.2 MB / 3.4 MB」) — 단계 칸(알림 칸) 밖 백분율 자리에 */
+  amount?: string;
 }
 
 /** window.opencadApp.state 꼴(자동 확인용) */
@@ -827,7 +829,9 @@ export class StepApp {
     if (!this.viewer) void loadViewerCore().catch(() => undefined);
     try {
       const buf = await read(ac.signal, (fraction, stage) => {
-        if (seq === this.loadSeq) this.setLoading({ name, fraction, stage: stage.startsWith('받기 ') ? `파일 받는 중 (${stage.slice(3)})` : stageLabel(stage) });
+        // 248차(WCAG 4.1.3): 주소 받기의 받은 양(「받기 …」)은 단계 글에 넣지 않는다 — 단계 칸은 알림 칸이라 받은 양이 바뀔 때마다(80 ms) 다시 알렸다
+        const got = stage.startsWith('받기 ');
+        if (seq === this.loadSeq) this.setLoading({ name, fraction, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined });
       });
       if (seq !== this.loadSeq) return false;
       reading = false;
@@ -3224,7 +3228,8 @@ export class StepApp {
           void nextPaint().then(put);
         } else put();
       }
-      this.busyPct.textContent = fmtPercent(l.fraction);
+      // 248차: 받은 양이 있으면 백분율 대신 그 글(알림 칸 밖 — 진행은 막대 aria-valuenow, 크기를 모르는 받기는 늘 「0%」였다)
+      this.busyPct.textContent = l.amount ?? fmtPercent(l.fraction);
       this.busyBar.style.width = `${Math.round(Math.max(0.02, l.fraction) * 1000) / 10}%`;
       this.busyBar.parentElement?.setAttribute('aria-valuenow', String(Math.round(l.fraction * 100)));
     } else delete this.busyStage.dataset.stage;
