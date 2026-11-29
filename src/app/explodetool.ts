@@ -78,6 +78,7 @@ import { stemName } from './files';
 import { fmtCount } from './format';
 import { isTextTarget } from './keys';
 import type { MenuItem } from './menu';
+import { errorText } from './protocol';
 import { cleanEntries, type RecentBackend } from './recent';
 
 /** 앱이 건네는 것 */
@@ -509,7 +510,15 @@ export class ExplodeTweakTool implements TweakHandlers {
     }
     const dirs = Object.keys(f.axes).length;
     const n = Object.values(f.axes).reduce((s, l) => s + l!.length, 0);
-    const how = await this.host.deliver(new Blob([tweakFileText(f)], { type: 'application/json' }), tweakFileName(stemName(d.name)));
+    // 257차: 건네기가 던지면(임시 주소 — 메모리) 앱 내보내기와 같은 실패 알림(전에는 부르는 곳 둘 — 분해 막대 메뉴·보기 링크 알림 단추 — 이 약속을 버려
+    // 처리하지 않은 거절로 아무 알림 없이 끝났다)
+    let how: 'shared' | 'saved' | 'cancelled';
+    try {
+      how = await this.host.deliver(new Blob([tweakFileText(f)], { type: 'application/json' }), tweakFileName(stemName(d.name)));
+    } catch (e) {
+      this.host.toast(`파일로 내보내지 못했습니다: ${errorText(e)}`, 'error');
+      return false;
+    }
     if (how === 'cancelled') return false;
     this.host.toast(how === 'shared' ? `분해 손질 파일을 공유했습니다(방향 ${dirs}개 · 손질 ${n}개).` : `분해 손질을 파일로 내보냈습니다(방향 ${dirs}개 · 손질 ${n}개).`);
     return true;

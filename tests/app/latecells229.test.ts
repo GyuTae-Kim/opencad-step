@@ -362,7 +362,8 @@ const MAKE_FMT = cut(/\n {2}private makeFmt\(\): Fmt \{\n([\s\S]*?)\n {2}\}\n/);
 const RELABEL = cut(/\n {2}private relabelCube\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/\]!/g, ']');
 const TRANSLATE_UI = cut(/\nfunction translateUi\(ko: string\): string \{\n([\s\S]*?)\n\}\n/);
 const IMAGE_FAIL = cut(/\nfunction imageSaveFailed\(e: unknown\): string \{\n([\s\S]*?)\n\}\n/);
-const COPY_TEXT = cut(/\n {2}private async copyText\(text: string, fileName: string, what: string\): Promise<void> \{\n([\s\S]*?)\n {2}\}\n/);
+// 257차: copyText는 건넸는지 돌려준다(Promise<boolean> — 부르는 쪽이 그때만 내보내기 기록)
+const COPY_TEXT = cut(/\n {2}private async copyText\(text: string, fileName: string, what: string\): Promise<boolean> \{\n([\s\S]*?)\n {2}\}\n/);
 /** 복사 알림이 끼우는 낱말(copyMeasureCsv·copyPmiCsv가 copyText에 넘기는 식 그대로) */
 const COPY_WHAT = [...APP.matchAll(/await this\.copyText\([^\n]*, ((?:translateUi\()?'[^']+'\)?)\);/g)].map((m) => m[1]!);
 const EXPORT_ITEMS = cut(/\n {2}exportItems\(\): MenuItem\[\] \{\n([\s\S]*?)\n {2}\}\n/);

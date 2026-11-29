@@ -374,15 +374,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     expect(SRC.filter(([, t]) => /role: [^,}]*'(?:log|marquee|timer)'|setAttribute\('role', '(?:log|marquee|timer)'|'aria-(?:atomic|relevant|busy)'/.test(codeOf(t))).map(([f]) => f)).toEqual([]);
   });
 
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 66(띄우는 자리 62 + 넘기는 자리 4)', () => {
+  // 257차: 파일 내보내기 실패 알림 셋(timing243 E3)을 더해 66 → 69(띄우는 자리 65 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 69(띄우는 자리 65 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(66);
+    expect(n).toBe(69);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([17, 62, 11, 51]);');
+    expect(t243).toContain('.toEqual([17, 65, 11, 54]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });
