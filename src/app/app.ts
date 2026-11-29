@@ -40,7 +40,7 @@ import { EMBED_ACCEPT, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_A
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { formatBytes, fmtCount, fmtPercent, imageFileName, stageLabel } from './format';
-import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, writeLetterKeys } from './keys';
+import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { interferenceLabel, Panel } from './panel';
@@ -3195,7 +3195,7 @@ export class StepApp {
 
   private onKey(ev: KeyboardEvent): void {
     if (ev.defaultPrevented) return;
-    const action = routeKey({ key: ev.key, ctrl: ev.ctrlKey, meta: ev.metaKey, alt: ev.altKey, shift: ev.shiftKey, inText: isTextTarget(ev.target), control: controlOf(ev.target), hasDoc: this.hasDoc, viewOnly: !this.letterKeys && !this.hostEl.contains(ev.target as Node), modal: dialogOpen() });
+    const action = routeKey({ key: shortcutKey(ev), ctrl: ev.ctrlKey, meta: ev.metaKey, alt: ev.altKey, shift: ev.shiftKey, inText: isTextTarget(ev.target), control: controlOf(ev.target), hasDoc: this.hasDoc, viewOnly: !this.letterKeys && !this.hostEl.contains(ev.target as Node), modal: dialogOpen() });
     if (!action) return;
     const v = this.viewer;
     // 부품을 끄는 중 Esc는 그 끌기만 취소한다(앞 자리로)
@@ -3207,6 +3207,13 @@ export class StepApp {
     // 두 점 측정 방향 잠금: 화살표(→·←·↑ 축, ↓ 지금 방향)
     if (action === 'viewer' && this.arrowMeasureLock(ev)) {
       ev.preventDefault();
+      return;
+    }
+    // 263차: 라틴 밖 자판(한글 ㄹ·키릴 а — 입력기가 가로챈 Process도)의 글자 키는 코어 보기 키(F 전체 보기)도 물리 키 글자로 받게 그 글자로 넘긴다
+    // (코어는 적힌 글자만 읽는다 — 3D 보기가 받은 ㄹ도 코어가 막지 않아 여기로 온다. 코어 0.94.0은 객체 키 사건을 받고, 막기는 원래 사건에)
+    const key = shortcutKey(ev);
+    if (action === 'viewer' && key !== ev.key) {
+      v?.handleKey({ key, code: ev.code, target: ev.target, shiftKey: ev.shiftKey, repeat: ev.repeat, preventDefault: () => ev.preventDefault() } as unknown as KeyboardEvent);
       return;
     }
     switch (action) {

@@ -13,7 +13,7 @@ import { h, icon } from './dom';
 import { fileSpan, isolateText } from './ftext';
 import { bodyName, instanceCounts, itemById, nodeItems, selectedBody, wireLabel, type StepDoc } from './doc';
 import { fmtCount } from './format';
-import { isTextTarget } from './keys';
+import { composing, isTextTarget, shortcutKey } from './keys';
 import { openMenu, type MenuItem } from './menu';
 import type { PanelHost } from './panel';
 import { nodeInstances, nodeLabel, nodeVisible, toggleKey, type TreeRow } from './tree';
@@ -198,10 +198,11 @@ let findBound = false;
  * Shift·Alt가 붙은 조합(브라우저·운영 체제의 다른 찾기)은 건드리지 않는다.
  * 51차: 다른 글 칸(단면 위치·분해 거리·대화 상자의 밀도 칸 등 — keys.ts isTextTarget)에 초점이 있으면 가로채지 않는다(쳐 넣던 칸을 떠나면 분해 거리 칸은
  * 그 글로 옮기고 단면 위치 칸은 값을 건다 — 반쯤 친 값이 걸리지 않게, 그 칸에서는 브라우저 찾기). 칸으로 초점이 옮겨지지 않으면(모달 대화 상자가 열려
- * 패널이 inert 등) 기본 동작을 막지 않는다(전에는 막기만 해서 아무 일도 일어나지 않았다)
+ * 패널이 inert 등) 기본 동작을 막지 않는다(전에는 막기만 해서 아무 일도 일어나지 않았다).
+ * 263차: F는 물리 키로도(keys.ts shortcutKey — 러시아 자판 Ctrl+а·한글 ㄹ도 F 자리면, 라틴 자판은 적힌 글자)
  */
 export function findToFilter(ev: KeyboardEvent, f: HTMLInputElement | null = findFilter?.deref() ?? null): boolean {
-  if (!f || ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || (ev.key !== 'f' && ev.key !== 'F')) return false;
+  if (!f || ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || !/^f$/i.test(shortcutKey(ev))) return false;
   if (isTextTarget(ev.target) || !f.isConnected || f.closest('[hidden]')) return false;
   f.focus();
   if (document.activeElement !== f) return false;
@@ -372,6 +373,8 @@ export function treeView(o: TreeOpts): TreeView {
   // 거르기 칸에서 ↓: 첫 줄로(거른 줄이 없으면 그대로)
   o.filter.addEventListener('keydown', (ev) => {
     if (ev.key !== 'ArrowDown') return;
+    // 263차: 입력기 조합 중 ↓는 입력기 몫(변환 후보 고르기) — 칸에 남는다
+    if (composing(ev)) return;
     ev.preventDefault();
     focusAt(0);
   });

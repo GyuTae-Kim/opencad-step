@@ -321,7 +321,8 @@ const ROWS: Row[] = [
     verdict: 'pass',
     sites: { key: { [EBAR]: 1 } },
     proof: [
-      [EBAR, /this\.distInput\.addEventListener\('keydown', \(e\) => \{\s*if \(e\.key === 'Enter'\) \{/],
+      // 263차: 입력기 조합 중 키는 먼저 거른다(keys.ts composing — tests/app/ime263.test.ts)
+      [EBAR, /this\.distInput\.addEventListener\('keydown', \(e\) => \{\s*(?:\/\/[^\n]*\s*)*if \(composing\(e\)\) return;\s*if \(e\.key === 'Enter'\) \{/],
       [EBAR, /if \(e\.key === 'Escape'\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*this\.distInput\.value = this\.distShown;\s*this\.distInput\.blur\(\);/],
     ],
   },
@@ -416,7 +417,8 @@ const ROWS: Row[] = [
     sites: { key: { [TREE]: 1 } },
     proof: [
       [TREE, "window.addEventListener('keydown', (ev) => void findToFilter(ev));"],
-      [TREE, "|| !(ev.ctrlKey || ev.metaKey) || (ev.key !== 'f' && ev.key !== 'F')) return false;"],
+      // 263차: F는 물리 키로도(keys.ts shortcutKey — tests/app/ime263.test.ts)
+      [TREE, '|| !(ev.ctrlKey || ev.metaKey) || !/^f$/i.test(shortcutKey(ev))) return false;'],
     ],
   },
   {
