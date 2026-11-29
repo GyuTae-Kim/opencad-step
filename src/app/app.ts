@@ -2764,24 +2764,40 @@ export class StepApp {
     const head = `OpenCAD STEP viewer - ${d.name} - units ${u}`;
     const x = await this.exporter(() => this.exportMesh(format, which));
     if (!x) return;
-    const blob = format === 'stl' ? new Blob([x.meshesToStl(meshes, head)], { type: 'model/stl' }) : new Blob([x.meshesToObj(meshes, head)], { type: 'model/obj' });
-    const how = await this.deliver(blob, `${stemName(d.name)}${pick ? '-selection' : ''}.${format}`);
-    if (how === 'cancelled') return;
+    // 257차: 아주 큰 모형의 STL 버퍼·OBJ 글(RangeError — 휴대폰은 한도가 작다)이나 임시 주소(메모리)가 실패하면 실패 알림
+    // (전에는 메뉴가 버린 약속의 처리하지 않은 거절로 아무 알림 없이 끝났다)
+    try {
+      const blob = format === 'stl' ? new Blob([x.meshesToStl(meshes, head)], { type: 'model/stl' }) : new Blob([x.meshesToObj(meshes, head)], { type: 'model/obj' });
+      if ((await this.deliver(blob, `${stemName(d.name)}${pick ? '-selection' : ''}.${format}`)) === 'cancelled') return;
+    } catch (e) {
+      this.toast(exportFailed(e), 'error');
+      return;
+    }
     trackExport(format);
     let tris = 0;
     for (const m of meshes) tris += Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
     this.toast(`${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`);
   }
 
-  /** 글을 클립보드로(안 되면 파일로 건넨다) */
-  private async copyText(text: string, fileName: string, what: string): Promise<void> {
+  /**
+   * 글을 클립보드로(안 되면 파일로 건넨다). 257차: 건넸으면 true — 공유를 그만두면 알림 없이, 파일로도 건네지 못하면(임시 주소 — 메모리) 실패 알림과 false
+   * (전에는 처리하지 않은 거절로 아무 알림 없이 끝났고, 그만둔 공유에도 「…파일로 저장했습니다」 알림과 내보내기 기록이 남았다)
+   */
+  private async copyText(text: string, fileName: string, what: string): Promise<boolean> {
     // 230차(WCAG 3.1.2): what은 원문(한국어 앱 낱말) — 앱 글 칸 알림이라 번역층이 틀 값도 옮긴다(전에는 화면 언어로 미리 옮긴 낱말을 끼워, 알림이 떠 있는 동안 언어를 바꾸면 앞 언어 낱말이 남았다)
     try {
       await navigator.clipboard.writeText(text);
       this.toast(`${what}을(를) 클립보드에 복사했습니다.`, 'info', 3500, undefined, false, true);
+      return true;
     } catch {
-      await this.deliver(new Blob([text], { type: fileName.endsWith('.csv') ? 'text/csv' : 'text/plain' }), fileName);
+      try {
+        if ((await this.deliver(new Blob([text], { type: fileName.endsWith('.csv') ? 'text/csv' : 'text/plain' }), fileName)) === 'cancelled') return false;
+      } catch (e) {
+        this.toast(exportFailed(e), 'error');
+        return false;
+      }
       this.toast(`클립보드를 쓸 수 없어 ${what}을(를) 파일로 저장했습니다.`, 'warn', 3500, undefined, false, true);
+      return true;
     }
   }
 
@@ -2792,8 +2808,9 @@ export class StepApp {
     const x = await this.exporter(() => this.copyMeasureCsv());
     if (!x) return;
     const rows = x.measureRows(d.measureLog, this.fmt, (k) => translateUi(k));
-    await this.copyText(`\ufeff${x.toCsv(rows)}`, `${stemName(d.name)}-measure.csv`, '측정 기록 CSV');
-    trackExport('csv');
+    const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, `${stemName(d.name)}-measure.csv`, '측정 기록 CSV');
+    // 257차: 내보내기 기록은 건넸을 때만(공유를 그만두거나 파일로도 건네지 못하면 남기지 않는다)
+    if (ok) trackExport('csv');
   }
 
   /** 의미 PMI 표를 CSV로 복사 */
@@ -2805,8 +2822,8 @@ export class StepApp {
     for (const x of d.pmi.semantic) rows.push([translateUi(this.ent!.semanticLabel(x.type)), x.name, x.value, x.faces?.length ?? 0, x.stepId]);
     const x = await this.exporter(() => this.copyPmiCsv());
     if (!x) return;
-    await this.copyText(`\ufeff${x.toCsv(rows)}`, `${stemName(d.name)}-pmi.csv`, 'PMI 표 CSV');
-    trackExport('csv');
+    const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, `${stemName(d.name)}-pmi.csv`, 'PMI 표 CSV');
+    if (ok) trackExport('csv');
   }
 
   /**
@@ -3628,4 +3645,9 @@ function translateUi(ko: string): string {
  */
 function imageSaveFailed(e: unknown): string {
   return `그림을 저장하지 못했습니다: ${errorText(e)}`;
+}
+
+/** 257차: 파일 내보내기 실패 알림(STL·OBJ·복사 뒤 파일 — 분해 손질 도구도 같은 틀). 까닭은 틀 「파일로 내보내지 못했습니다: {0}」의 자리 값(그림 실패 틀과 같은 꼴) */
+function exportFailed(e: unknown): string {
+  return `파일로 내보내지 못했습니다: ${errorText(e)}`;
 }

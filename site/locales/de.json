@@ -1104,5 +1104,6 @@
   "부품 전체": "Ganzes Teil",
   "선 형상": "Liniengeometrie",
   "점 형상": "Punktgeometrie",
-  "커서 자리 작업 메뉴(겹친 것 고르기… — 목록 줄에 초점을 두면 3D에 미리 강조)": "Aktionen an der Cursorposition (Überlappende auswählen… – ein fokussierter Listeneintrag wird in 3D vorab hervorgehoben)"
+  "커서 자리 작업 메뉴(겹친 것 고르기… — 목록 줄에 초점을 두면 3D에 미리 강조)": "Aktionen an der Cursorposition (Überlappende auswählen… – ein fokussierter Listeneintrag wird in 3D vorab hervorgehoben)",
+  "파일로 내보내지 못했습니다: {0}": "Export als Datei fehlgeschlagen: {0}"
 }
