@@ -87,7 +87,8 @@ const ROWS: Row[] = [
     proof: [
       [APP, /this\.toasts = h\('div', \{ class: 'toasts', 'aria-live': 'polite' \}\);/],
       [APP, /role: kind === 'error' \? 'alert' : 'status'/],
-      [DOM, /failing\.get\(msg\)\?\.\(\);/],
+      // 260차: 닫는 함수는 약하게 쥔다(WeakRef — 떠 있는 동안은 닫기 단추·시계가 쥔다)
+      [DOM, /failing\.get\(msg\)\?\.deref\(\)\?\.\(\);/],
     ],
   },
   {
