@@ -93,11 +93,15 @@ export function recentTimeLabel(time: number, now: number, locale = 'ko'): strin
   }
 }
 
-/** 모양이 맞는 항목만, 바이트 같은 덧붙은 값 없이(분해 손질은 객체일 때만 남긴다 — 분해 조각 explodetool.ts가 같은 것으로 읽고 쓴다) */
+/**
+ * 모양이 맞는 항목만, 바이트 같은 덧붙은 값 없이(분해 손질은 객체일 때만 남긴다 — 분해 조각 explodetool.ts가 같은 것으로 읽고 쓴다).
+ * 256차(깨진 기록): 날짜로 바꿀 수 없는 시각(±8.64e15 ms 밖)은 0 — 전에는 목록 시각 표기(Intl)가 RangeError를 던져 목록째 그리지 못하고 잡히지 않은 거부가 됐다.
+ * 0이면 가장 오래된 것이라 넘치면 먼저 빠지고, 다시 열면 지금 시각이 된다
+ */
 export function cleanEntries(list: readonly RecentEntry[]): RecentEntry[] {
   return list
     .filter((e) => e && typeof e.id === 'string' && typeof e.name === 'string' && Number.isFinite(e.size) && Number.isFinite(e.time))
-    .map(({ id, name, size, time, explode }) => ({ id, name, size, time, ...(explode && typeof explode === 'object' ? { explode } : {}) }));
+    .map(({ id, name, size, time, explode }) => ({ id, name, size, time: Math.abs(time) <= 8.64e15 ? time : 0, ...(explode && typeof explode === 'object' ? { explode } : {}) }));
 }
 
 /**
