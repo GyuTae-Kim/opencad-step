@@ -184,8 +184,11 @@ export function treeToolsMenu(tools: HTMLElement): HTMLButtonElement {
   return b;
 }
 
-/** Ctrl·⌘+F가 옮겨 갈 거르기 칸(가장 최근에 그린 나무의 것 — 탭을 바꾸거나 다시 그리면 DOM에서 빠진다) */
-let findFilter: HTMLInputElement | null = null;
+/**
+ * Ctrl·⌘+F가 옮겨 갈 거르기 칸(가장 최근에 그린 나무의 것 — 탭을 바꾸거나 다시 그리면 DOM에서 빠진다).
+ * 260차: 약하게 쥔다 — 제품 구조가 없는 새 문서를 열면 나무를 그리지 않아 옛 나무의 칸(듣개가 옛 문서를 쥔다 — panel.ts renderTree)이 남았다
+ */
+let findFilter: WeakRef<HTMLInputElement> | null = null;
 let findBound = false;
 
 /**
@@ -197,7 +200,7 @@ let findBound = false;
  * 그 글로 옮기고 단면 위치 칸은 값을 건다 — 반쯤 친 값이 걸리지 않게, 그 칸에서는 브라우저 찾기). 칸으로 초점이 옮겨지지 않으면(모달 대화 상자가 열려
  * 패널이 inert 등) 기본 동작을 막지 않는다(전에는 막기만 해서 아무 일도 일어나지 않았다)
  */
-export function findToFilter(ev: KeyboardEvent, f: HTMLInputElement | null = findFilter): boolean {
+export function findToFilter(ev: KeyboardEvent, f: HTMLInputElement | null = findFilter?.deref() ?? null): boolean {
   if (!f || ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || (ev.key !== 'f' && ev.key !== 'F')) return false;
   if (isTextTarget(ev.target) || !f.isConnected || f.closest('[hidden]')) return false;
   f.focus();
@@ -358,7 +361,7 @@ export function treeView(o: TreeOpts): TreeView {
   // 줄은 이미 그 꼴(고르지 않은 줄도 aria-selected="false" — APG 여러 개 고르는 나무)
   const el = h('div', { class: 'tree', role: 'tree', 'aria-label': '모델 트리', 'aria-multiselectable': 'true' });
   // Ctrl·⌘+F: 이 나무의 거르기 칸으로(창 글쇠는 처음 한 번만 듣는다). 칸에 단축키를 알린다(화면 읽기 프로그램·말풍선)
-  findFilter = o.filter;
+  findFilter = new WeakRef(o.filter);
   o.filter.setAttribute('aria-keyshortcuts', 'Control+F Meta+F');
   o.filter.title = 'Ctrl·⌘+F로 이 칸에 옵니다 — 칸에서 한 번 더 누르면 브라우저 찾기(화면 밖 나무 줄은 브라우저 찾기에 걸리지 않습니다)';
   if (!findBound) {

@@ -157,6 +157,8 @@ export class Panel {
   /** 문서 바꾸기(null이면 비움) */
   show(d: StepDoc | null): void {
     this.doc = d;
+    // 260차: 앞 문서의 물리 속성 묶음(다시 그리는 함수가 그 문서를 쥔다)을 놓는다 — 새 문서의 첫 탭(모델 트리)은 묶음을 다시 만들지 않아 옛 문서가 남았다
+    this.physView = null;
     this.body.scrollTop = 0;
     this.drawnExpanded = null;
     this.render();

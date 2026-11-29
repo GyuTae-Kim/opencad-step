@@ -124,8 +124,12 @@ export function pushToast(box: Element, t: Element, max: number, ms?: number, ho
   return close;
 }
 
-/** 224차: 받지 못한 조각 알림 — 글마다 지금 떠 있는 알림을 닫는 함수(같은 글이면 앞 알림을 떼고 새로) */
-const failing = new Map<string, () => void>();
+/**
+ * 224차: 받지 못한 조각 알림 — 글마다 지금 떠 있는 알림을 닫는 함수(같은 글이면 앞 알림을 떼고 새로).
+ * 260차: 약하게 쥔다 — 떠 있는 동안은 알림의 닫기 단추·시계가 굳게 쥐고, 닫힌 알림의 닫는 함수(알림 → 「다시 시도」 → 옛 문서를 잡는 되살리기 등)는
+ * 같은 글이 다시 실패할 때까지 이 표에 남았다
+ */
+const failing = new Map<string, WeakRef<() => void>>();
 /** 225차: 「다시 시도」를 누른 글(이 문서 동안) — 그 글이 또 받지 못하면 단추가 「새로 고침」 */
 const tried = new Set<string>();
 
@@ -144,8 +148,8 @@ export class ChunkGone extends Error {}
  */
 export function loadFailed(e: unknown, msg: string, retry: () => unknown, show: (msg: string, action: { label: string; run: () => void }) => () => void, reload = () => location.reload()): undefined {
   console.error(e);
-  failing.get(msg)?.();
-  failing.set(msg, show(msg, tried.has(msg) ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) }));
+  failing.get(msg)?.deref()?.();
+  failing.set(msg, new WeakRef(show(msg, tried.has(msg) ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) })));
 }
 
 /**

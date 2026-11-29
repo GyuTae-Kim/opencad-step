@@ -993,6 +993,9 @@ export class StepApp {
     v.setAnnotations(null);
     this.aim?.cancel();
     if (v.measureMode) v.clearMeasure();
+    // 260차: 개체 측정 최소 거리(앞 문서의 측정 짝 d.ent·누른 면의 경계 배열과 그 답을 쥔다)를 멈추고 놓는다 — 새 문서는 새 짝(EntClosest.cancel 「문서 바꾸기」)
+    this.entClosest?.cancel();
+    this.entClosest = null;
     this.doc = doc;
     this.tangents?.reset();
     this.fmt = this.makeFmt();
