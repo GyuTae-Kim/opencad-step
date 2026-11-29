@@ -126,7 +126,8 @@ const ROWS: Row[] = [
     verdict: 'click',
     sites: { [APP]: 1 },
     proof: [
-      [APP, /this\.hostEl\.addEventListener\('pointerdown', \(e\) => \{\n {6}downAt = e\.timeStamp;\n {6}if \(e\.button === 2\) rightDown = \{ x: e\.clientX, y: e\.clientY \};\n {4}\}\);/],
+      // 264차: 오른쪽이 아닌 누름은 옛 오른쪽 누름을 비운다(clockjump264 F1 — contextmenu 글쇠 판정이 걸린 오른쪽 누름을 시간과 상관없이 그 누름의 것으로)
+      [APP, /this\.hostEl\.addEventListener\('pointerdown', \(e\) => \{\n {6}downAt = e\.timeStamp;\n {6}rightDown = e\.button === 2 \? \{ x: e\.clientX, y: e\.clientY \} : null;\n {4}\}\);/],
       [APP, /if \(!d \|\| Math\.hypot\(e\.clientX - d\.x, e\.clientY - d\.y\) > 5\) return;\n {6}this\.contextMenuAt\(e\.clientX, e\.clientY\);/],
       [APP, /this\.hostEl\.addEventListener\('pointerup', \(\) => v\.measureMode && this\.refreshBar\(\)\);/],
     ],

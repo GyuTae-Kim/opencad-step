@@ -144,7 +144,9 @@ export class RecentStore {
       const id = recentId(name, data.size);
       const explode = cleanEntries(await this.backend.entries()).find((e) => e.id === id)?.explode;
       await this.backend.put({ id, name, size: data.size, time: this.now(), ...(explode ? { explode } : {}) }, data);
-      const extra = overflowIds(cleanEntries(await this.backend.entries()));
+      // 264차: 넘친 만큼 지울 때 방금 남긴 것은 빼고 나머지에서 고른다 — 시계를 뒤로 돌렸거나 앞으로 돌린 동안 남긴 기록이 있으면 방금 연 파일이
+      // 가장 오래된 시각이라 곧바로 지워져 목록에 남지 않았다(보통 시계면 전과 같은 것 — 남은 것 가운데 가장 오래된 것)
+      const extra = overflowIds(cleanEntries(await this.backend.entries()).filter((e) => e.id !== id), RECENT_MAX - 1);
       if (extra.length) await this.backend.remove(extra);
       return true;
     } catch {

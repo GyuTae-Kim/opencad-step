@@ -11,6 +11,7 @@ import { addSliverFlux, faceFlux, FLUX, fluxToProps, integrableSurface, lineCurv
 import type { V3 } from './math';
 import type { Surface } from './surfaces';
 import type { FacePolygon, UV } from './tessellate';
+import { workClock } from './workclock';
 
 /** 곡선 모서리의 매개변수: 다각선 점마다 곡선 t(t[0] = 시작, 끝이 작을 수 있다) */
 export interface EdgeParam {
@@ -289,6 +290,8 @@ export class MassPropsJob {
   ms = 0;
   private results: PropsResult[] = [];
   private cur: { flux: Float64Array | null; fbound: Float64Array; facet: Float64Array; curved: Uint8Array; fi: number } | null = null;
+  /** 264차: 한도를 재는 시계 — 걸음(면 하나·입체 끝) 사이 0~1초(workclock.ts — 적분 도중 잠자기·앱을 떠나 멈춘 틈이 한도를 다 쓰지 않게) */
+  private readonly clock = workClock(now);
 
   constructor(
     private readonly items: readonly PropsTarget[],
@@ -313,6 +316,7 @@ export class MassPropsJob {
 
   /** 적분한다: sliceMs가 지나면(면 하나를 끝낸 뒤) 멈춘다. 다 했으면 true */
   run(sliceMs = Infinity): boolean {
+    const now = this.clock;
     const t0 = now();
     const end = t0 + sliceMs;
     try {
