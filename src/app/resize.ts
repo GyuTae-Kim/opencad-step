@@ -127,7 +127,9 @@ export class PanelResizer {
       const w = Number(this.store?.getItem(KEY_W));
       if (w > 0) this.root.style.setProperty('--panel-w', `${clampPanelWidth(w, window.innerWidth)}px`);
       const h = Number(this.store?.getItem(KEY_H));
-      if (h > 0) this.root.style.setProperty('--sheet-h', `${h}px`);
+      // 256차(깨진 값): 높이는 작업 영역을 재기 전(붙이기 앞)이라 여기서 자르지 못한다 — 범위 밖 수(99999·무한대)가 좁은 화면 시트를 작업 영역보다 크게 해
+      // 3D 보기가 0px이 되지 않게 유한한 수만, 그릴 때 3D 보기 120px을 남긴다(clampSheetHeight와 같은 한도 — 폭은 위에서 자른다)
+      if (h > 0 && h < Infinity) this.root.style.setProperty('--sheet-h', `min(${h}px, 100% - 120px)`);
     } catch {
       /* 무시 */
     }
