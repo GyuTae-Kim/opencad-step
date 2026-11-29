@@ -2995,13 +2995,13 @@ export class StepApp {
     ];
   }
 
-  togglePanel(on = !this.panelOpen): void {
+  togglePanel(on = !this.panelOpen, fit = true): void {
     this.panelOpen = on;
     this.panel.setOpen(on);
     this.toolbar.refresh();
     // 고른 부품 카드는 패널이 닫혀 있을 때만(열면 패널 아래 띠가 같은 것을 보인다)
     this.refreshBar();
-    if (this.narrow?.matches && this.viewer) requestAnimationFrame(() => requestAnimationFrame(() => this.viewer?.fit(false)));
+    if (fit && this.narrow?.matches && this.viewer) requestAnimationFrame(() => requestAnimationFrame(() => this.viewer?.fit(false)));
   }
 
   // ───────────────────────── 표시 설정(단위·소수 자리) ─────────────────────────
@@ -3181,10 +3181,13 @@ export class StepApp {
       this.theme = resolveTheme(null, this.systemDark?.matches ?? true);
       this.applyTheme();
     });
-    // 휴대폰 ↔ 넓은 화면을 넘나들면 패널 기본값을 다시 정한다(휴대폰을 세로에서 가로로 돌려도 패널이 저절로 열리지 않게)
+    // 휴대폰 ↔ 넓은 화면을 넘나들면 패널 기본값을 다시 정한다(휴대폰을 세로에서 가로로 돌려도 패널이 저절로 열리지 않게).
+    // 261차: 창 크기가 바뀐 것뿐이라 맞춰 둔 카메라는 그대로 두고(전에는 좁은 화면이 되면 전체 보기로 돌아갔다), 저절로 닫힌 패널 안 초점은 도구 막대 패널 단추로(keynav 구조와 같은 곳)
     this.phone?.addEventListener('change', () => {
       this.viewer?.setViewCubeSize(this.cubeSize());
-      this.togglePanel(!this.phone?.matches);
+      const had = this.panel.el.contains(document.activeElement);
+      this.togglePanel(!this.phone?.matches, false);
+      if (had && !this.panel.open) this.root.querySelector<HTMLElement>('.toolbar [data-tool=panel]')?.focus({ preventScroll: true });
       // 뷰 큐브 크기가 바뀌었다(캔버스 크기가 바뀌면 LabelAvoid가 다시 잰다 — 그대로여도 큐브 자리는 새로)
       this.labelAvoid?.update();
     });
