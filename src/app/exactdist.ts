@@ -525,10 +525,12 @@ export function refineClosest(
   // 더 먼 자리로 갔으면 버린다(keepFarther면 표를 달아 경계까지 본다)
   const farther = !(distance <= c.distance + tiny);
   if (farther && !(keepFarther && Number.isFinite(distance))) return no(`farther ${distance} > ${c.distance}`);
-  // 잘린 면의 경계 안(허용치: 삼각형 답과 곡면 사이만큼의 두 배 — 현이 곡면에서 벗어난 만큼)
-  const mag = Math.max(...ea.P.map(Math.abs), ...eb.P.map(Math.abs));
-  const tolA = 2 * dist(A.ev(A.near(qa) ?? xa)?.P ?? qa, qa) + 1e-6 * (1 + mag);
-  const tolB = 2 * dist(B.ev(B.near(qb) ?? xb)?.P ?? qb, qb) + 1e-6 * (1 + mag);
+  // 잘린 면의 경계 안(허용치: 삼각형 답과 곡면 사이만큼의 두 배 — 현이 곡면에서 벗어난 만큼).
+  // 265차: 좌표 크기는 그 쪽 그물 좌표로(insideFace가 float32 그물 좌표를 본다 — 묶음 원점·자리 변환이 없으면 세계와 같다). 전에는 두 쪽 세계 좌표라
+  // 원점에서 먼 부품(1e9 mm 둘레)은 허용치가 1,000 mm여서 면 밖 곡면 위 점을 받아 실제보다 짧은 거리를 냈다
+  const mag = (G: ExactGeo, P: V3): number => Math.max(...((G.src && toLocal(G.src.mesh, P)?.p) || P).map(Math.abs));
+  const tolA = 2 * dist(A.ev(A.near(qa) ?? xa)?.P ?? qa, qa) + 1e-6 * (1 + mag(A, ea.P));
+  const tolB = 2 * dist(B.ev(B.near(qb) ?? xb)?.P ?? qb, qb) + 1e-6 * (1 + mag(B, eb.P));
   if (!A.inside(xa, tolA)) return no('outside A');
   if (!B.inside(xb, tolB)) return no('outside B');
   return farther ? { a: ea.P, b: eb.P, distance, steps, farther } : { a: ea.P, b: eb.P, distance, steps };

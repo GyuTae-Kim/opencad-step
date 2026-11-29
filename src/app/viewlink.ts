@@ -32,7 +32,14 @@ export interface ViewLink {
 /** 손질 글 꼴(수·낱말 글자만, 길이 한도) */
 const EXM = /^[0-9.e+\-:,/]{1,4000}$/;
 
-const n7 = (v: number) => String(Number(v.toPrecision(7)));
+/**
+ * 수 글(유효 숫자 7자리). 265차: scale(보는 거리)을 주면 값이 그 1,000배를 넘는 자릿수만큼 더 — 원점에서 먼 모형(1e9 mm 둘레 3 mm 부품)의 대상점·단면 위치가
+ * 7자리로는 100 mm 단위로 반올림돼 링크를 연 쪽이 부품 밖을 봤다. 값이 보는 거리의 1,000배 안이면(보통 모형·확대) 전과 같은 글
+ */
+const n7 = (v: number, scale?: number): string => {
+  const k = scale ? Math.ceil(Math.log10(Math.abs(v) / scale)) - 3 : 0;
+  return String(Number(v.toPrecision(k > 0 ? Math.min(17, 7 + k) : 7)));
+};
 /** 분해 방향 낱말(사방은 링크에 적지 않는다) */
 const AXES: ReadonlySet<string> = new Set(['x', 'y', 'z', 'sx', 'sy', 'sp']);
 /** 화면 방향(카메라 각을 함께 적는다) */
@@ -52,9 +59,9 @@ export function encodeViewLink(v: ViewLink): string {
   const parts: string[] = [];
   if (v.cam) {
     const c = v.cam;
-    parts.push(`cam:${[...c.target, c.distance, c.yaw, c.pitch].map(n7).join(',')},${c.projection === 'orthographic' ? 'o' : 'p'}`);
+    parts.push(`cam:${[...c.target.map((x) => n7(x, c.distance)), n7(c.distance), n7(c.yaw), n7(c.pitch)].join(',')},${c.projection === 'orthographic' ? 'o' : 'p'}`);
   }
-  if (v.sec) parts.push(`sec:${[...v.sec.normal, v.sec.offset].map(n7).join(',')}`);
+  if (v.sec) parts.push(`sec:${[...v.sec.normal.map((x) => n7(x)), n7(v.sec.offset, v.cam?.distance)].join(',')}`);
   const sel = okSel(v.sel);
   if (sel) parts.push(`sel:${v.sel!.join(',')}`);
   if (v.iso && sel) parts.push('iso:1');

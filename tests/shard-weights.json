@@ -29,6 +29,7 @@
   "tests/app/explodetweak.test.ts": 166,
   "tests/app/explodetyped.test.ts": 154,
   "tests/app/export.test.ts": 13,
+  "tests/app/extremes265.test.ts": 15632,
   "tests/app/facesnap.test.ts": 582,
   "tests/app/facesnear.test.ts": 18178,
   "tests/app/features.test.ts": 554,

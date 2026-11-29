@@ -542,7 +542,9 @@ export function curveTangents(mesh: Mesh3d, table: StepEdgeTable, e: number, kin
  * known(그 모서리의 끝점·가운데 점·중심 — 앞 차례 앱 점)과 좌표 크기의 1e-6배 안으로 겹치는 접점은 뺀다(그 점 붙잡기가 맡아 예전 차례와 결과가 그대로)
  */
 export function tangentSnapPoints(mesh: Mesh3d, table: StepEdgeTable, e: number, kinds: readonly string[], first: readonly number[], known: readonly SnapPoint[]): SnapPoint[] {
-  const near = (q: readonly number[], p: readonly number[]): boolean => dist(q, p) <= 1e-6 * (1 + Math.max(Math.abs(p[0]!), Math.abs(p[1]!), Math.abs(p[2]!)));
+  // 265차: 좌표 크기는 그물 좌표로(묶음 원점·자리 변환이 없으면 세계와 같다) — 세계 좌표로 재면 원점에서 먼 부품(1e9 mm 둘레)은 1 m 안이 「같은 자리」라
+  // 접점이 모두 끝점·가운데 점·중심과 겹친다고 빠졌다
+  const near = (q: readonly number[], p: readonly number[]): boolean => dist(q, p) <= 1e-6 * (1 + Math.max(...(toLocal(mesh, p)?.p ?? p).map(Math.abs)));
   return curveTangents(mesh, table, e, kinds, first)
     .filter((q) => !known.some((s) => near(q, s.point)))
     .map((q) => ({ point: q, kind: 'tangent' as const, id: mesh.id }));

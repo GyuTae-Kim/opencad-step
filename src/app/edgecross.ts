@@ -112,7 +112,8 @@ export function edgeCrossings(
       pts = crossingsOf(mesh, table, e, meshes, ex, fx, lookup, boxOf, st);
       if (!st.pending) memo.set(key, pts);
     }
-    const near = (q: readonly number[], p: readonly number[]): boolean => dist(q, p) <= 1e-6 * (1 + mag(p));
+    // 265차: 같은 자리 허용치의 좌표 크기는 그물 좌표로(curvesnap tangentSnapPoints와 같은 꼴 — 원점에서 먼 부품은 세계 크기로 1 m였다)
+    const near = (q: readonly number[], p: readonly number[]): boolean => dist(q, p) <= 1e-6 * (1 + mag(toLocal(mesh, p)?.p ?? p));
     return pts.filter((s) => !known.some((k) => near(s.point, k.point)));
   };
 }
@@ -148,7 +149,11 @@ export function crossingsOf(
       eb[1][k] = Math.max(eb[1][k]!, p[k]!);
     }
   const size = 1 + Math.max(mag(eb[0]), mag(eb[1])) + dist(eb[0], eb[1]);
-  const eps = 1e-7 * size;
+  // 265차: 맞닿음·같은 자리·윤곽선 위 허용치는 모서리 그물 좌표 크기(float32 꼭짓점 간격을 덮는다)에 세계 반올림(크기 × 1e-15)을 더한 것 — 전에는 세계 크기라
+  // 원점에서 먼 부품(1e9 mm 둘레)은 100 mm여서 뚫는 점이 모두 「윤곽선 위」로 빠졌다(묶음 원점·자리 변환이 없으면 전과 거의 같다)
+  let lm = 0;
+  for (let k = s0 * 6; k < s1 * 6; k++) lm = Math.max(lm, Math.abs(E[k]!));
+  const eps = 1e-7 * (1 + lm + dist(eb[0], eb[1])) + 1e-15 * size;
   // 그 모서리의 그물부터, 그 뒤 장면 차례
   const order = [mesh, ...meshes.filter((m) => m !== mesh)];
   const hits: { m: Mesh3d; f: number; X: V3; k: number }[] = [];
@@ -293,9 +298,11 @@ function rootNear(A: ExactGeo, B: ExactGeo, X: V3, size: number, reach: number):
   const P: V3 = [(ea.P[0] + eb.P[0]) / 2, (ea.P[1] + eb.P[1]) / 2, (ea.P[2] + eb.P[2]) / 2];
   if (!(dist(P, X) <= reach)) return null;
   // 잘린 면의 경계 안(허용치: X와 곡면 사이만큼의 두 배 — 삼각형이 곡면에서 벗어난 만큼 — refineClosest와 같은 꼴)
+  // 265차: 좌표 크기는 면 그물 좌표로(refineClosest와 같은 꼴 — 원점에서 먼 부품은 세계 크기로 1,000 mm라 잘린 경계 판정이 꺼졌다)
   const q = B.near(X);
   const off = q ? B.ev(q) : null;
-  return B.inside(xb, 2 * (off ? dist(off.P, X) : 0) + 1e-6 * (1 + mag(P))) ? P : null;
+  const lp = B.src ? toLocal(B.src.mesh, P)?.p : null;
+  return B.inside(xb, 2 * (off ? dist(off.P, X) : 0) + 1e-6 * (1 + mag(lp ?? P))) ? P : null;
 }
 
 /**
