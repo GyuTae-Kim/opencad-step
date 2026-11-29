@@ -544,6 +544,8 @@ export class ExplodeTweakTool implements TweakHandlers {
     } catch {
       /* 못 읽은 파일은 꼴이 틀린 것으로 알린다 */
     }
+    // 255차: 읽는 사이 분해를 끄거나 다른 문서를 열었으면 걸지 않는다(옛 문서에 손질을 걸고 앱 분해 방향을 바꿔 새 화면에 손질 알림을 띄웠다)
+    if (this.host.opened() !== d) return false;
     return this.importText(d, text);
   }
 

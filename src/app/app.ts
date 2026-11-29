@@ -154,6 +154,11 @@ export class StepApp {
   private readonly client = new ParseClient();
   loading: Loading | null = null;
   private loadSeq = 0;
+  /**
+   * 255차: 여는 입구(파일·최근 문서·공유 받기·예제·주소)마다 먼저 잡는 차례. loadSeq는 load에서 잡혀, 그 앞 기다림(이름이 STEP이 아닌 파일의 앞부분·
+   * 저장한 파일·최근 목록 읽기) 뒤 늦게 끝난 앞 열기가 그 사이 시작한 새 열기를 버리고 열렸다(NC 239차 꼴). 기다린 뒤 이 차례가 바뀌었으면 그만둔다
+   */
+  private openSeq = 0;
   private abort: AbortController | null = null;
   private lastError: string | null = null;
   /** 마지막 오류의 문장 조각(시작 화면에 조각마다 번역되게) */
@@ -629,6 +634,8 @@ export class StepApp {
    * 앱이 바이트를 따로 두지 않아(잘 연 뒤에야 최근 문서에 남긴다) 없음 — 지금처럼 「다시 여십시오」(load)
    */
   async openFile(file: File, remember = true, again?: () => unknown): Promise<boolean> {
+    // 255차: 여는 입구의 차례(openSeq)
+    const turn = ++this.openSeq;
     const attempt = beginOpen('local', file.name.split('.').pop() ?? 'other');
     // 알림 글 속 파일 이름은 방향을 가두고 번역층이 건드리지 않게(ftext.ts)
     const fname = isolateText(file.name);
@@ -642,10 +649,13 @@ export class StepApp {
       try {
         head = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
       } catch (e) {
+        if (turn !== this.openSeq) return false;
         this.showError([`${fname}: 파일을 읽지 못했습니다.`, friendlyError(errorText(e))]);
         attempt.error('read_error');
         return false;
       }
+      // 255차: 앞부분을 읽는 사이 다른 열기를 시작했으면 그만둔다(늦게 읽힌 이 파일이 새 열기를 덮지 않게 — 실패 알림도)
+      if (turn !== this.openSeq) return false;
       const kind = sniffContainer(head);
       if (kind === 'xml') {
         attempt.error('unsupported');
@@ -706,6 +716,7 @@ export class StepApp {
    * 잠깐 못 읽었으면(저장소 오류 — 휴대폰이 뒤에서 연결을 끊는 등) 항목을 남겨 다시 누를 수 있게 한다
    */
   private async openRecent(r: RecentEntry, back?: () => void): Promise<boolean> {
+    const turn = ++this.openSeq;
     const got = await this.recent.read(r.id);
     if (got.kind === 'missing') {
       this.toast('저장해 둔 파일을 찾지 못해 목록에서 지웠습니다.', 'warn');
@@ -717,6 +728,8 @@ export class StepApp {
       this.toast('저장해 둔 파일을 지금 읽지 못했습니다. 잠시 뒤 다시 눌러 보세요.', 'warn');
       return false;
     }
+    // 255차: 읽는 사이 다른 열기를 시작했으면 그만둔다(위 두 알림은 그 항목에 대한 사실이라 그대로 — 목록에서 지우기도)
+    if (turn !== this.openSeq) return false;
     // 225차: 조각을 받지 못한 오류 알림의 「다시 시도」는 저장한 파일을 다시 읽어 처음부터(load)
     const ok = await this.openFile(got.file, false, () => this.openRecent(r));
     if (ok) void this.recent.touch(r.id).then(() => this.refreshRecent());
@@ -725,7 +738,9 @@ export class StepApp {
 
   /** 최근 문서를 id로 열기(공유 받기 — 서비스 워커가 넣은 파일) */
   private async openRecentId(id: string): Promise<boolean> {
+    const turn = ++this.openSeq;
     const list = await this.recent.list();
+    if (turn !== this.openSeq) return false;
     const r = list.find((x) => x.id === id);
     if (!r) {
       this.toast('공유한 파일을 찾지 못했습니다.', 'warn');
@@ -736,6 +751,8 @@ export class StepApp {
 
   /** 예제 모형 열기 */
   openSample(): Promise<boolean> {
+    // 255차: 입구의 차례 — 그 앞 기다림 중인 열기(파일 앞부분·최근 문서)를 버린다
+    ++this.openSeq;
     // 예제 모형 글쓴이(sample.ts·stepText.ts)는 누를 때 받는다 — 첫 화면 스크립트를 줄이려고(서비스 워커가 미리 담아 오프라인에서도 연다).
     // 224차: 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림 등) 까닭(브라우저 TypeError — 영어 글)은 콘솔에만, 열기 오류 알림은 알기 쉬운 글(ensureViewer 꼴 —
     // 전에는 영어 까닭 글이 알림·시작 화면 오류 줄에 그대로 들어갔다). 다시 열기는 시작 화면·메뉴의 「예제 열기」 그대로
@@ -760,6 +777,7 @@ export class StepApp {
    * 225차: 뷰어 조각을 받지 못한 오류 알림의 「다시 시도」는 주소에서 다시 받기부터(load)
    */
   openUrl(url: string): Promise<boolean> {
+    ++this.openSeq;
     const name = baseName(url) || 'model.stp';
     return this.load(name, async (signal, progress) => {
       const res = await fetch(url, { signal });

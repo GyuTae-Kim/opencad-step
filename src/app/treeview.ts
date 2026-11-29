@@ -276,10 +276,12 @@ function holdStart(ev: PointerEvent, open: (x: number, y: number) => void): void
   if (ev.pointerType !== 'touch' || !ev.isPrimary) return;
   dropHold();
   const { pointerId: id, clientX: x, clientY: y } = ev;
+  // 255차: 누른 줄 — 누르는 동안 나무를 다시 그려(다른 문서를 엶) 그 줄이 빠졌으면 열지 않는다(옛 줄의 열쇠로 새 문서 마디를 고르고 작업 메뉴를 열었다)
+  const row = ev.currentTarget as Element | null;
   const p: NonNullable<typeof hold> = { id, x0: x, y0: y, x, y, open };
   p.timer = setTimeout(() => {
     const f = p.open;
-    if (hold !== p || !f) return;
+    if (hold !== p || !f || !row?.isConnected) return;
     p.open = null;
     f(p.x, p.y);
   }, HOLD_MENU_MS);
