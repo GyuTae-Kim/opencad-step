@@ -68,19 +68,21 @@ const KEY_SITES: Record<string, Record<string, number>> = {
 
 /** 263차 고침 자리 셈(부르는 자리·정의) */
 const COUNTS: [name: string, re: RegExp, want: Record<string, number>][] = [
-  ['shortcutKey(', /\bshortcutKey\(/g, { [KEYS]: 1, [APP]: 2, [TREE]: 1 }],
+  // 263차 리드 검토: keysnap.ts lockKeyOf도 shortcutKey 위에(라틴 밖 글자·Process·Unidentified만 물리 키 — 물리 키 대체는 keys.ts 하나)
+  ['shortcutKey(', /\bshortcutKey\(/g, { [KEYS]: 1, [APP]: 2, [KSNAP]: 1, [TREE]: 1 }],
   ['composing(', /\bcomposing\(/g, { [KEYS]: 1, [EBAR]: 1, [PANEL]: 1, [SECT]: 1, [TREE]: 1 }],
   ["'compositionstart'·'compositionend'", /'composition(?:start|end|update)'/g, { [PANEL]: 2 }],
   ['isComposing·keyCode', /\b(?:isComposing|keyCode)\b/g, { [KEYS]: 4 }],
-  ['물리 키 대체(code.slice)', /\.code\.slice\(3\)/g, { [KEYS]: 1, [KSNAP]: 1 }],
+  ['물리 키 대체(code.slice)', /\.code\.slice\(3\)/g, { [KEYS]: 1 }],
 ];
 
 /** 263차 고침 줄(표 F1~F7) */
 const FIXES: [id: string, what: string, proof: [file: string, p: string | RegExp][]][] = [
-  ['F0', 'keys.ts 도움 함수 — 라틴 a~z가 아니면 물리 키, 조합 판정', [
-    [KEYS, "return /^[a-z]$/i.test(e.key) || !/^Key[A-Z]$/.test(e.code) ? e.key : e.code.slice(3).toLowerCase();"],
+  ['F0', 'keys.ts 도움 함수 — 라틴 밖 글자·Process·Unidentified만 물리 키(리드 검토 — 라틴 자판의 기호·악센트 글자는 적힌 대로), 조합 판정', [
+    [KEYS, 'return (/^(?:Process|Unidentified)$/.test(e.key) || (/^\\p{L}$/u.test(e.key) && !/\\p{Script=Latin}/u.test(e.key))) && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;'],
     [KEYS, 'return e.isComposing || e.keyCode === 229;'],
   ]],
+  ['F8', 'keysnap.ts lockKeyOf — shortcutKey 위에(Dvorak ;(KeyZ)가 Z 잠금이던 것)', [[KSNAP, 'const c = shortcutKey(e).toLowerCase();']]],
   ['F1', '창 글쇠 — routeKey에 물리 키 글자, 바뀐 글자는 코어 보기 키에 그 글자로', [
     [APP, 'const action = routeKey({ key: shortcutKey(ev), '],
     [APP, /const key = shortcutKey\(ev\);\s*if \(action === 'viewer' && key !== ev\.key\) \{\s*v\?\.handleKey\(\{ key, code: ev\.code, target: ev\.target, shiftKey: ev\.shiftKey, repeat: ev\.repeat, preventDefault: \(\) => ev\.preventDefault\(\) \} as unknown as KeyboardEvent\);\s*return;\s*\}/],
@@ -145,6 +147,14 @@ describe('263차 순수: shortcutKey·composing·거리 칸 읽기', () => {
       const c = s(key, code).toLowerCase();
       expect(lockKeyOf({ key, code }), `${key} ${code}`).toBe(c === 'x' || c === 'y' || c === 'z' || c === 'l' ? c : null);
     }
+  });
+
+  it('리드 검토: 라틴 자판의 기호·악센트 글자·죽은 키는 물리 키로 읽지 않는다 — AZERTY ?(Shift+KeyM), Dvorak \'(KeyQ)·,(KeyW)·.(KeyE)·;(KeyZ)는 적힌 대로, 방향 잠금도 Dvorak ;가 Z가 아님', () => {
+    const s = (key: string, code: string): string => shortcutKey({ key, code });
+    expect([s('?', 'KeyM'), s("'", 'KeyQ'), s(',', 'KeyW'), s('.', 'KeyE'), s(';', 'KeyZ'), s('é', 'KeyE'), s('ñ', 'KeyN'), s('Dead', 'KeyE')]).toEqual(['?', "'", ',', '.', ';', 'é', 'ñ', 'Dead']);
+    // 라틴 밖 글자(한글·키릴·그리스·かな)·Process는 그대로 물리 키
+    expect([s('ㄹ', 'KeyF'), s('а', 'KeyF'), s('φ', 'KeyF'), s('は', 'KeyF'), s('Process', 'KeyF')]).toEqual(['f', 'f', 'f', 'f', 'f']);
+    expect([lockKeyOf({ key: ';', code: 'KeyZ' }), lockKeyOf({ key: ',', code: 'KeyX' }), lockKeyOf({ key: 'ㅋ', code: 'KeyZ' })]).toEqual([null, null, 'z']);
   });
 
   it('composing — isComposing, 또는 Safari의 조합을 끝내는 keydown(isComposing false·keyCode 229)', () => {
@@ -425,6 +435,32 @@ describe('263차 실제 앱: 라틴 밖 자판·입력기 조합·전각 숫자�
       undo();
     }
     expect(got).toEqual([[], ['hideSelection'], [], [], [`view:${VIEW_KEYS['1']}`], []]);
+  });
+
+  it('(가) 리드 검토: 라틴 자판의 기호 키는 코어에 적힌 글자 그대로 — AZERTY ?(Shift+KeyM)·Dvorak ,(KeyW)·.(KeyE)는 m·w·e로 바뀌지 않고(이 앱에 ? 단축키는 없어 하는 일 없음 — 지금 그대로), 한글 ㄹ·키릴 а·Process(KeyF)는 그대로 F 전체 보기', () => {
+    blur();
+    const v = app.viewer!;
+    const own = v as unknown as G;
+    const hk = v.handleKey.bind(v);
+    const seen: string[] = [];
+    own.handleKey = (e: KeyboardEvent): boolean => {
+      seen.push(e.key);
+      return hk(e);
+    };
+    const undo = record();
+    let got: [string[], string[]][] = [];
+    try {
+      const keys: KeyboardEventInit[] = [{ key: '?', code: 'KeyM', shiftKey: true }, { key: ',', code: 'KeyW' }, { key: '.', code: 'KeyE' }, { key: 'ㄹ', code: 'KeyF' }, { key: 'а', code: 'KeyF' }, { key: 'Process', code: 'KeyF', keyCode: 229 }];
+      got = keys.map((init): [string[], string[]] => {
+        seen.length = 0;
+        const r = press(document.body, init);
+        return [r.did, [...seen]];
+      });
+    } finally {
+      undo();
+      Reflect.deleteProperty(own, 'handleKey');
+    }
+    expect(got).toEqual([[[], ['?']], [[], [',']], [[], ['.']], [['fit'], ['f']], [['fit'], ['f']], [['fit'], ['f']]]);
   });
 
   it('(나) 나무 거르기 칸: 조합 중 Esc(isComposing·Safari keyCode 229)는 쓴 글을 지우지 않고, 조합 중 ↓는 칸에 남고, 조합 중 글자 키는 창 단축키가 아니다 — 조합 밖 Esc는 지운다', async () => {

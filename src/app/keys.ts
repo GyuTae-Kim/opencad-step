@@ -155,11 +155,13 @@ export function isTextTarget(t: EventTarget | null): boolean {
 }
 
 /**
- * 263차: 한 글자 단축키로 읽을 키 — 적힌 글자(key)가 라틴 a~z면 그것(AZERTY·Dvorak·독일어 자판은 적힌 대로, 대소문자 그대로), 아니면(한글 두벌식 ㄹ·키릴 а·かな は 같은
- * 라틴 밖 자판, 입력기가 가로챈 Process) 물리 키(code KeyA~KeyZ)의 소문자. 그 밖(Esc·F7·숫자·기호 — 프랑스 자판 &·é도)은 key 그대로. keysnap.ts lockKeyOf(216차)와 같은 규칙
+ * 263차: 한 글자 단축키로 읽을 키 — 적힌 글자(key)가 라틴 밖 문자 글자(한글 두벌식 ㄹ·키릴 а·かな は — 라틴 문자가 아닌 글자 하나)이거나 입력기가 가로챈 Process·Unidentified면
+ * 물리 키(code KeyA~KeyZ)의 소문자, 그 밖(라틴 글자 — 악센트 é 포함 —·숫자·기호·이름 키)은 key 그대로(AZERTY·Dvorak·독일어 자판은 적힌 대로, 대소문자 그대로).
+ * 리드 검토: 전에는 「a~z가 아니면 물리 키」라 라틴 자판의 기호 키(AZERTY ?는 Shift+KeyM, Dvorak ' , . ;는 KeyQ·KeyW·KeyE·KeyZ)가 다른 글자로 읽혔다.
+ * keysnap.ts lockKeyOf(216차)가 이 위에 선다
  */
 export function shortcutKey(e: Pick<KeyboardEvent, 'key' | 'code'>): string {
-  return /^[a-z]$/i.test(e.key) || !/^Key[A-Z]$/.test(e.code) ? e.key : e.code.slice(3).toLowerCase();
+  return (/^(?:Process|Unidentified)$/.test(e.key) || (/^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key))) && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
 }
 
 /** 263차: 입력기 조합 중 누른 키인지(isComposing — Safari는 조합을 끝내는 Enter의 keydown이 isComposing false·keyCode 229). 글 칸의 Enter·Esc·화살표는 그때 입력기 몫 */

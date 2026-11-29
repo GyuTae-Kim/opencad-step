@@ -38,6 +38,7 @@ import {
 import { VIEW_KEYS } from 'opencad-viewer3d/viewkeys';
 import type { StepDoc } from './doc';
 import { h } from './dom';
+import { shortcutKey } from './keys';
 import { pickFaceRanges, pickGroup, type PickRowHost } from './picklist';
 import { LOCK_HINTS, lockName, type LockName } from './snap';
 import type { TangentLock } from './tangent';
@@ -127,11 +128,11 @@ const UNLOCKED = '방향 잠금을 풀었습니다';
 
 /**
  * 216차: 방향 잠금 글자(X·Y·Z·L) — 적힌 글자(key 한 글자, 대소문자 무시)가 라틴 글자면 그것(독일어 자판의 Y·Z 자리·AZERTY도 적힌 대로), 아니면(한글 입력기 ㅌ·ㅛ·ㅋ·ㅣ,
- * 조합 중 'Process' 등) 물리 키(code KeyX·KeyY·KeyZ·KeyL). 그 밖은 null
+ * 조합 중 'Process' 등) 물리 키(code KeyX·KeyY·KeyZ·KeyL). 그 밖은 null.
+ * 263차 리드 검토: keys.ts shortcutKey 위에 — 물리 키는 라틴 밖 글자·Process·Unidentified일 때만(전에는 라틴 자판의 기호 키도 — Dvorak ;(KeyZ)가 Z 잠금)
  */
 export function lockKeyOf(e: Pick<KeyboardEvent, 'key' | 'code'>): 'x' | 'y' | 'z' | 'l' | null {
-  const k = e.key.length === 1 ? e.key.toLowerCase() : '';
-  const c = /^[a-z]$/.test(k) ? k : /^Key[XYZL]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
+  const c = shortcutKey(e).toLowerCase();
   return c === 'x' || c === 'y' || c === 'z' || c === 'l' ? c : null;
 }
 
