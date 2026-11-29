@@ -137,8 +137,20 @@ export class ParseClient {
   private ensure(): Worker {
     if (this.worker) return this.worker;
     const w = new Worker(new URL('../worker/parse.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-parse' });
+    // 워커가 멈추면(onerror) — 254차: 주고받는 것을 풀지 못해도(messageerror — 이쪽은 큰 결과를 풀다 메모리가 모자랄 때 등, 워커 쪽은 id 0 오류) 같은 길.
+    // 기다리던 것을 모두 끝내고 워커를 버린다(다음 요청은 새 워커). 이미 버린 워커의 늦은 알림은 지금 요청을 건드리지 않는다
+    const broken = (message?: string): void => {
+      if (this.worker !== w) return;
+      this.fail(new Error(message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
+      this.stopProps();
+      this.lastDone = 0;
+      this.dropSurfaces();
+      w.terminate();
+      this.worker = null;
+    };
     w.onmessage = (ev: MessageEvent<ParseResponse>) => {
       const m = ev.data;
+      if (m.type === 'error' && !m.id) return broken(m.message);
       if (m.type === 'props') {
         const to = this.propsTo;
         if (!to || to.id !== m.id) return;
@@ -167,13 +179,9 @@ export class ParseClient {
     };
     w.onerror = (ev: ErrorEvent) => {
       ev.preventDefault();
-      this.fail(new Error(ev.message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
-      this.stopProps();
-      this.lastDone = 0;
-      this.dropSurfaces();
-      w.terminate();
-      if (this.worker === w) this.worker = null;
+      broken(ev.message);
     };
+    w.onmessageerror = () => broken();
     this.worker = w;
     return w;
   }

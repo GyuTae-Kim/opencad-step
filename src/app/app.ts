@@ -1601,8 +1601,18 @@ export class StepApp {
       return;
     }
     this.checkWorker = w;
+    // 워커가 멈추면(onerror) — 254차: 주고받는 것을 풀지 못하거나(messageerror — 이쪽, 워커 쪽은 id 0 오류) 요청을 보내지 못해도 같은 길로 검사를 끝낸다
+    // (「검사 중」에 남지 않게). 이미 끝낸 워커의 늦은 알림은 버린다
+    const fail = (message?: string): void => {
+      if (this.checkWorker !== w) return;
+      d.interference = { running: false, done: 0, total: 0, error: message || '검사 워커가 멈췄습니다' };
+      w.terminate();
+      this.checkWorker = null;
+      this.panel.onInterference();
+    };
     w.onmessage = (ev: MessageEvent<CheckResponse>) => {
       const m = ev.data;
+      if (m.type === 'error' && !m.id) return fail();
       if (m.id !== id || this.doc !== d) return;
       // 겹친 부피를 구하는 동안(phase 'volume')은 먼저 받은 쌍 목록을 그대로 보인다
       if (m.type === 'progress') d.interference = m.phase && d.interference?.result ? { ...d.interference, done: m.done, total: m.total, phase: m.phase } : { running: true, done: m.done, total: m.total };
@@ -1620,16 +1630,20 @@ export class StepApp {
     };
     w.onerror = (ev) => {
       ev.preventDefault();
-      d.interference = { running: false, done: 0, total: 0, error: ev.message || '검사 워커가 멈췄습니다' };
-      w.terminate();
-      this.panel.onInterference();
+      fail(ev.message);
     };
-    const req: CheckRequest = {
-      id,
-      type: 'interference',
-      meshes: meshes.map((m) => ({ id: m.id, positions: m.positions, ...(m.indices ? { indices: m.indices } : {}), ...(m.matrix ? { matrix: Array.from(m.matrix) } : {}), ...(m.origin ? { origin: [...m.origin] } : {}), ...(m.closed ? { closed: true } : {}) })),
-    };
-    w.postMessage(req);
+    w.onmessageerror = () => fail();
+    try {
+      const req: CheckRequest = {
+        id,
+        type: 'interference',
+        meshes: meshes.map((m) => ({ id: m.id, positions: m.positions, ...(m.indices ? { indices: m.indices } : {}), ...(m.matrix ? { matrix: Array.from(m.matrix) } : {}), ...(m.origin ? { origin: [...m.origin] } : {}), ...(m.closed ? { closed: true } : {}) })),
+      };
+      w.postMessage(req);
+    } catch (e) {
+      // 큰 메시를 복제하다 막히면(DataCloneError — 메모리) 던지고 「검사 중」에 남았다 — 워커를 못 만들 때와 같은 꼴(errorText)
+      fail(errorText(e));
+    }
   }
 
   /** 간섭 검사 멈추기·결과 지우기(겹친 부피를 구하는 중이면 그것만 멈추고 찾은 쌍 목록은 남긴다) */

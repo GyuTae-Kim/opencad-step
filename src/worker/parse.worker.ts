@@ -12,7 +12,7 @@
 /// <reference lib="webworker" />
 import { parseStepFile } from '../app/job';
 import { packSceneNormals } from '../app/normals';
-import { collectTransfers, errorText, type ParseRequest, type ParseResponse, type ParseResult, type PropsRequest, type SurfacesRequest, TRANSFER_MAX } from '../app/protocol';
+import { collectTransfers, errorText, type ParseRequest, type ParseResponse, type ParseResult, type PropsRequest, type PropsValue, type SurfacesRequest, TRANSFER_MAX } from '../app/protocol';
 import { dropFaceSurfaceCaches, type FaceSurfacePayload, packFaceSurfaces } from '../facesurf';
 import type { FaceSurfaceSet, MassPropsJob } from '../scene';
 
@@ -72,9 +72,16 @@ async function integrate(entry: NonNullable<typeof props>): Promise<void> {
       // 적분이 깨지면(드문 경우) 남은 입체는 값 없이 끝낸다 — 화면은 삼각형 값을 쓴다
       finished = true;
     }
-    const results = job.take();
-    const msg: ParseResponse = { id, type: 'props', results, done: job.done, total: job.total, finished, timedOut: job.timedOut, ms: Math.round(job.ms) };
-    post(msg, collectTransfers(results, TRANSFER_MAX));
+    const msg = (results: PropsValue[]): ParseResponse => ({ id, type: 'props', results, done: job.done, total: job.total, finished, timedOut: job.timedOut, ms: Math.round(job.ms) });
+    try {
+      const results = job.take();
+      post(msg(results), collectTransfers(results, TRANSFER_MAX));
+    } catch {
+      // 254차: 값을 꺼내거나 보내지 못해도(드문 경우 — 복제 실패 등) 위와 같이 남은 입체는 값 없이 끝낸다.
+      // 이 함수는 기다리지 않고 부르므로(void) 여기서 던지면 응답 없는 거부가 되어 화면이 「계산 중」에 남았다
+      finished = true;
+      post(msg([]));
+    }
     if (finished) {
       if (props === entry) props = null;
       // 적분이 끝났으니 들고 있는 곡면 정의의 되짚기 캐시를 버린다(화면에 보낼 때·다시 쓸 때 같은 값으로 다시 만든다)
@@ -107,23 +114,27 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRe
   // 앞 문서의 질량 속성 적분은 그만둔다(새 문서를 여는 동안 CPU·메모리를 쓰지 않게)
   props = null;
   surfaces = null;
-  let result: ParseResult;
+  // 254차: 해석 뒤 줄(캐시 버리기·법선 줄이기·복사로 보내기)도 같은 try 안 — 처리기가 async라 try 밖에서 던지면 응답 없는 거부가 되고
+  // 화면의 onerror로도 가지 않아(브라우저는 잡히지 않은 동기 예외만 넘김) 여는 중 덮개가 남았다(「취소」로만 닫힘)
   try {
-    result = await parse(req);
+    const result: ParseResult = await parse(req);
+    // 적분할 입체가 없으면 곡면 정의의 되짚기 캐시를 바로 버린다(있으면 적분이 끝난 뒤). 둘 다 해석 중 되부름이 채운다(위에서 비운 것으로 좁히지 않게)
+    const held = surfaces as { id: number; set: FaceSurfaceSet } | null;
+    const job = props as { id: number } | null;
+    if (held?.id === req.id && job?.id !== req.id) dropFaceSurfaceCaches(held.set);
+    // 법선은 Int8 정점 4값으로 줄여 넘긴다(옮기는 버퍼·화면 쪽 메모리·GPU 버퍼 — normals.ts)
+    packSceneNormals(result.scene);
+    try {
+      post({ id: req.id, type: 'done', result }, collectTransfers(result, TRANSFER_MAX));
+    } catch {
+      // 이전이 막히면(드문 경우) 복사로 보낸다
+      post({ id: req.id, type: 'done', result });
+    }
   } catch (e) {
     post({ id: req.id, type: 'error', message: errorText(e) });
-    return;
-  }
-  // 적분할 입체가 없으면 곡면 정의의 되짚기 캐시를 바로 버린다(있으면 적분이 끝난 뒤). 둘 다 해석 중 되부름이 채운다(위에서 비운 것으로 좁히지 않게)
-  const held = surfaces as { id: number; set: FaceSurfaceSet } | null;
-  const job = props as { id: number } | null;
-  if (held?.id === req.id && job?.id !== req.id) dropFaceSurfaceCaches(held.set);
-  // 법선은 Int8 정점 4값으로 줄여 넘긴다(옮기는 버퍼·화면 쪽 메모리·GPU 버퍼 — normals.ts)
-  packSceneNormals(result.scene);
-  try {
-    post({ id: req.id, type: 'done', result }, collectTransfers(result, TRANSFER_MAX));
-  } catch {
-    // 이전이 막히면(드문 경우) 복사로 보낸다
-    post({ id: req.id, type: 'done', result });
   }
 };
+
+// 254차: 화면이 보낸 것을 풀지 못하면(messageerror — 어느 요청인지 모른다) id 0 오류로 알린다(화면 요청 번호는 1부터).
+// 화면(client.ts)은 이것을 워커가 멈춘 것과 같은 길로 받아 기다리던 요청을 모두 끝낸다
+ctx.onmessageerror = () => post({ id: 0, type: 'error', message: '' });
