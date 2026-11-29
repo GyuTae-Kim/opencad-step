@@ -1131,12 +1131,13 @@ export class StepApp {
       // 조준 중 코어 거리 글상자가 십자선·손가락을 비켜 그린다(코어 0.13.0), 마치면 끈다 — 접선 조각을 받은 뒤에는 화면 요소 자리와 합쳐
       labelAvoid: (a) => (this.labelAvoid ? this.labelAvoid.aim(a) : v.setMeasureLabelAvoid(a)),
     });
-    // 오른쪽 누르기(끌어 이동하지 않았을 때)로 작업 메뉴. 코어는 캔버스의 기본 메뉴만 막는다
+    // 오른쪽 누르기(끌어 이동하지 않았을 때)로 작업 메뉴. 코어는 캔버스의 기본 메뉴만 막는다.
+    // 264차: 오른쪽이 아닌 누름은 옛 오른쪽 누름(창 밖에서 떼어 contextmenu가 오지 않은 것)을 비운다 — 아래 글쇠 판정이 그 누름을 걸린 것으로 보지 않게
     let rightDown: { x: number; y: number } | null = null;
     let downAt = -1e9;
     this.hostEl.addEventListener('pointerdown', (e) => {
       downAt = e.timeStamp;
-      if (e.button === 2) rightDown = { x: e.clientX, y: e.clientY };
+      rightDown = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
     });
     this.hostEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -1145,8 +1146,10 @@ export class StepApp {
       // 터치 길게 누르기의 contextmenu는 TouchAim이 이미 다뤘다
       if ((e as PointerEvent).pointerType === 'touch') return;
       // 누르기 없이 온 것(3D 보기에 초점이 있을 때 메뉴 글쇠·Shift+F10 — 53차, 전에는 버렸다): 고른 것(없으면 빈 자리)의 작업 메뉴를 3D 보기 가운데에.
-      // 그 자리를 고르지는 않는다. 가상 커서를 켠 동안은 그 키를 keysnap.ts가 먼저 받아 커서 자리 메뉴를 연다(64차 — 메뉴로 초점이 옮겨 여기는 건너뛴다)
-      if (e.timeStamp - downAt > 1000 && document.activeElement === v.canvas) {
+      // 그 자리를 고르지는 않는다. 가상 커서를 켠 동안은 그 키를 keysnap.ts가 먼저 받아 커서 자리 메뉴를 연다(64차 — 메뉴로 초점이 옮겨 여기는 건너뛴다).
+      // 264차: 오른쪽 누름이 걸려 있으면 누른 지 1초가 지났어도 그 누름의 것 — Windows는 contextmenu가 단추를 뗄 때 와서, 1초 넘게 오른쪽으로 끌어 옮기거나(코어 이동)
+      // 누른 채 탭을 숨겼다 돌아와 떼면 글쇠로 읽어 3D 보기 가운데 작업 메뉴가 떴다(끌었으면 열지 않음·안 끌었으면 누른 자리 — 아래)
+      if (!d && e.timeStamp - downAt > 1000 && document.activeElement === v.canvas) {
         if (this.doc && !this.loading && !v.measureMode && !this.entMeasuring) {
           const r = v.canvas.getBoundingClientRect();
           this.ctxFace = null;

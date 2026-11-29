@@ -17,6 +17,7 @@
  * (OverlapScratch — 쌍마다 새 배열을 만들지 않는다). 걸린 시간의 대부분은 광선 판정이고 쌍마다 투영 표를 채우는 몫은 7~15%라
  * 그물마다 표를 쌍 사이에 다시 쓰지는 않는다(겹친 상자·광선 방향이 쌍마다 달라, 다시 쓰려면 그물마다 축 셋의 투영 표를 들고 있어야 한다).
  */
+import { workClock } from '../workclock';
 
 /** 겹친 부피를 잴 그물(간섭 검사 그물과 같은 꼴) */
 export interface OverlapMesh {
@@ -363,7 +364,8 @@ export function overlapVolumes(
   pairs: OverlapPair[],
   opts: { budgetMs?: number; n?: number; now?: () => number; onProgress?: (done: number, total: number) => void } = {},
 ): { done: number; left: number; ms: number } {
-  const now = opts.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+  // 264차: 기본 시계는 쌍 하나 사이 0~1초(workclock.ts — 고리 도중 잠자기·앱을 떠나 멈춘 틈이 4초 한도를 다 써 「시간 한도로 …쌍」이 뜨지 않게). 시험이 준 시계는 그대로
+  const now = opts.now ?? workClock(() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
   const t0 = now();
   const budget = opts.budgetMs ?? 4000;
   const byId = new Map(meshes.map((m) => [m.id, m] as const));
