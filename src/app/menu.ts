@@ -180,10 +180,14 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
       if (had) back();
     }
   };
-  // 휴대폰 주소 막대가 숨고 나타날 때(높이만 바뀜)는 닫지 않는다
+  // 휴대폰 주소 막대가 숨고 나타날 때(높이만 바뀜)는 닫지 않는다. 261차: 그때는 새 높이에 다시 놓는다(창 높이·화면 나누기로 줄면 앞 높이 자리라 아래가 화면 밖으로 잘렸다).
+  // 폭이 바뀌어 닫을 때 메뉴 안 초점은 Esc·Tab처럼 연 곳으로(전에는 지운 항목과 함께 문서로 빠졌다)
   const width = innerWidth;
   const onResize = () => {
-    if (innerWidth !== width) closeMenu();
+    if (innerWidth === width) return place();
+    const had = el.contains(document.activeElement);
+    closeMenu();
+    if (had) back();
   };
   const close = () => {
     sized?.disconnect();

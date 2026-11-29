@@ -34,7 +34,8 @@ function setup(narrow: boolean, opts: { stored?: Record<string, string>; hidden?
   workspace.append(panel);
   root.append(workspace);
   document.body.append(root);
-  const px = (k: string, d: number) => parseFloat(root.style.getPropertyValue(k)) || d;
+  // 261차: 시트 높이는 `min(Hpx, 100% - 120px)`(그릴 때 3D 보기 120px을 남김) — 그 앞 수가 손잡이가 정한 높이
+  const px = (k: string, d: number) => parseFloat(root.style.getPropertyValue(k).replace(/^min\(/, '')) || d;
   panel.getBoundingClientRect = () => (panel.hidden ? { width: 0, height: 0 } : { width: px('--panel-w', 320), height: px('--sheet-h', 300) }) as DOMRect;
   workspace.getBoundingClientRect = () => ({ width: 1024, height: 700 }) as DOMRect;
   const m = new Map<string, string>(Object.entries(opts.stored ?? {}));
@@ -146,7 +147,7 @@ describe('173차: 패널·시트 크기 손잡이의 끌지 않는 한 점 대�
     expect(max).toBe(580);
     s.tap(400, 'touch');
     vi.advanceTimersByTime(450);
-    expect(s.val()).toBe('580px');
+    expect(s.val()).toBe('min(580px, 100% - 120px)');
     expect(s.m.get(KEY_H)).toBe('580');
     s.tap(120, 'touch');
     vi.advanceTimersByTime(450);
@@ -237,12 +238,12 @@ describe('186차: 패널·시트 크기 손잡이 값(WCAG 4.1.2 — 초점을 �
     const s = setup(true);
     expect(aria(s.el)).toEqual(['39', '0', '100']);
     key(s.el, 'ArrowUp');
-    expect(s.val()).toBe('316px');
+    expect(s.val()).toBe('min(316px, 100% - 120px)');
     expect(aria(s.el)).toEqual(['43', '0', '100']);
     // 위로 50px 끌기
     s.down(400);
     s.move(350);
-    expect(s.val()).toBe('366px');
+    expect(s.val()).toBe('min(366px, 100% - 120px)');
     expect(aria(s.el)).toEqual(['53', '0', '100']);
     s.up(350);
     expect(aria(s.el)).toEqual(['53', '0', '100']);

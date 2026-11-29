@@ -104,7 +104,8 @@ export class PanelResizer {
   private apply(px: number, save: boolean): void {
     if (this.isNarrow) {
       const h = clampSheetHeight(px, this.workspace.getBoundingClientRect().height);
-      this.root.style.setProperty('--sheet-h', `${h}px`);
+      // 261차: 뒤에 작업 영역이 줄면(휴대폰을 가로로·화면 나누기) 그릴 때 3D 보기 120px을 남긴다 — 되살림(256차)과 같은 꼴(전에는 앞 높이 그대로 3D 보기가 0px)
+      this.root.style.setProperty('--sheet-h', `min(${h}px, 100% - 120px)`);
       if (save) this.save(KEY_H, h);
     } else {
       const w = clampPanelWidth(px, window.innerWidth);

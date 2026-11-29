@@ -1086,10 +1086,12 @@ describe('236차: 누를 자리 42꼴의 키보드 길 — 그린 DOM(넓은 화
       const key = (k: string): boolean => r.el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
       expect([r.el.tabIndex, r.el.getAttribute('role'), r.el.getAttribute('aria-valuenow')]).toEqual([0, 'separator', '0']);
       // jsdom은 배치를 하지 않아 지금 크기 0 — 한 칸 키우면 가장 작은 크기(넓은 화면 240·시트 120)
+      // 261차: 시트 높이는 그릴 때 3D 보기 120px을 남기는 꼴(resize.ts apply)
+      const smallest = narrowOn ? 'min(120px, 100% - 120px)' : '240px';
       expect(key(narrowOn ? 'ArrowUp' : 'ArrowLeft')).toBe(false);
-      expect(root.style.getPropertyValue(prop)).toBe(narrowOn ? '120px' : '240px');
+      expect(root.style.getPropertyValue(prop)).toBe(smallest);
       expect(key('End')).toBe(true);
-      expect(root.style.getPropertyValue(prop)).toBe(narrowOn ? '120px' : '240px');
+      expect(root.style.getPropertyValue(prop)).toBe(smallest);
       expect(key('Home')).toBe(false);
       expect(root.style.getPropertyValue(prop)).toBe('');
     }

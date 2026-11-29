@@ -942,12 +942,13 @@ input::placeholder {
 }
 
 /* ───────────── 패널 ───────────── */
+/* 261차: 끈 폭(--panel-w)은 뒤에 창이 줄어도 창 70% 안(resize.ts clampPanelWidth 상한 — 넓은 화면은 70vw ≥ 532px라 기본 320px 그대로) */
 .panel {
   position: relative;
   display: flex;
   flex-direction: column;
   flex: none;
-  width: var(--panel-w);
+  width: min(var(--panel-w), 70vw);
   min-height: 0;
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
