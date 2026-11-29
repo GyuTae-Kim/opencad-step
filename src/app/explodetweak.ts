@@ -599,7 +599,9 @@ export function decodeTweakLink(s: string, dims: number): [string, number[]][] |
     prev = seg;
     const nums = p.slice(i + 1).split(',').map((x) => (x === '' ? NaN : Number(x)));
     if (nums.length !== dims || !nums.every((v) => Number.isInteger(v) && Math.abs(v) <= 1e9) || isZero(nums)) continue;
-    out.push([k, nums.map((v) => v * q)]);
+    // 258차: 곱한 성분도 손질 파일·최근 문서 길과 같은 한도(okComps — 유한·1e15 밑)만 — 남이 만든 큰 양자(1e300 등)로 Infinity·1e16 mm 이동이 손질 표에 들었다
+    const c = nums.map((v) => v * q);
+    if (okComps(c, dims)) out.push([k, c]);
   }
   return out;
 }

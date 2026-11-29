@@ -40,6 +40,12 @@ const SCREEN: ReadonlySet<string> = new Set(['sx', 'sy', 'sp']);
 /** 나무 자리 낱말 꼴(마디·몸체, 범위) */
 const TOKEN = /^\d+(?:\/\d+)*(?:\.\d+)?(?:-\d+)?$/;
 const okSel = (s: readonly string[] | undefined): s is string[] => !!s?.length && s.length <= 5000 && s.every((t) => TOKEN.test(t));
+/**
+ * 258차: 받은 카메라 대상점·거리와 단면 위치(offset ÷ 법선 길이)의 한도 — 코어 장면 좌표 한도(bounds.ts COORD_LIMIT)와 같은 1e15(이 밖의 좌표는 코어도 깨진 값으로 뺀다).
+ * 코어는 유한하면 큰 값도 받아 거리 1e308은 투영 행렬이 NaN(먼 면이 Infinity), 대상점 1e308은 시점 행렬이 넘쳐 빈 화면이었고, 단면 위치 −1e308은 모두 잘랐다 — 그 값만 버린다
+ */
+const LIMIT = 1e15;
+const inLimit = (x: number): boolean => Math.abs(x) <= LIMIT;
 
 /** 보기 → 해시 글(앞의 # 없이) */
 export function encodeViewLink(v: ViewLink): string {
@@ -82,10 +88,11 @@ export function decodeViewLink(hash: string): ViewLink | null {
     if (key === 'cam') {
       const xs = val.split(',');
       const nums = xs.slice(0, 6).map(Number);
-      if (nums.length === 6 && nums.every(Number.isFinite) && nums[3]! > 0) out.cam = { target: [nums[0]!, nums[1]!, nums[2]!], distance: nums[3]!, yaw: nums[4]!, pitch: nums[5]!, projection: xs[6] === 'o' ? 'orthographic' : 'perspective' };
+      if (nums.length === 6 && nums.every(Number.isFinite) && nums[3]! > 0 && nums.slice(0, 4).every(inLimit)) out.cam = { target: [nums[0]!, nums[1]!, nums[2]!], distance: nums[3]!, yaw: nums[4]!, pitch: nums[5]!, projection: xs[6] === 'o' ? 'orthographic' : 'perspective' };
     } else if (key === 'sec') {
       const nums = val.split(',').map(Number);
-      if (nums.length === 4 && nums.every(Number.isFinite) && Math.hypot(nums[0]!, nums[1]!, nums[2]!) > 0) out.sec = { normal: [nums[0]!, nums[1]!, nums[2]!], offset: nums[3]! };
+      const len = Math.hypot(nums[0]!, nums[1]!, nums[2]!);
+      if (nums.length === 4 && nums.every(Number.isFinite) && len > 0 && len < Infinity && inLimit(nums[3]! / len)) out.sec = { normal: [nums[0]!, nums[1]!, nums[2]!], offset: nums[3]! };
     } else if (key === 'sel') {
       const t = val.split(',');
       if (okSel(t)) out.sel = t;
