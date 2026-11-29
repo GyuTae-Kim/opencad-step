@@ -13,7 +13,7 @@ import { selectRow } from './dialog';
 import { bodyTitle, hasBodies, instanceCounts, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type StepDoc } from './doc';
 import { fmtCount } from './format';
 import { nodePath, partRows, type PropRow } from './partinfo';
-import { accuracyText, inertiaText, MATERIALS, massText, meshNodes, physProps } from './physics';
+import { accuracyText, inertiaText, keepTiny, MATERIALS, massText, meshNodes, physProps } from './physics';
 
 /** 속성 탭의 물리 속성 묶음(질량 속성 적분 진행에 따라 그것만 고친다 — panel.ts onProps) */
 export interface PhysView {
@@ -92,14 +92,18 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   const busy = (k: string) => rows.push(h('div', { class: 'prop-row pending' }, h('dt', { class: 'k' }, k), h('dd', { class: 'v' }, '계산 중…')));
   // 부피·질량·관성: B-rep 곡면 적분이 정확하면 그대로, 아니면 ≈(정확도 줄에 어림 오차)
   const ax = pp.exact ? '' : '≈ ';
+  // 265차: 부피·겉넓이·질량·관성 수는 0이 아닌 값이 반올림으로 「0」이 되면 유효 숫자 셋(keepTiny — 아주 작은 모형). 단위 글은 Fmt.vol·area와 같다
+  const n = keepTiny((v, dg) => f.num(v, dg), f.locale);
+  const vol = (v: number) => `${n(v * f.factor ** 3)}${f.unit ? ` ${f.unit}³` : ''}`;
+  const area = (v: number) => `${n(v * f.factor * f.factor)}${f.unit ? ` ${f.unit}²` : ''}`;
   if (pp.closed) {
     if (waiting) busy('부피');
-    else r('부피', `${ax}${f.vol(pp.volume)}`);
+    else r('부피', `${ax}${vol(pp.volume)}`);
   }
-  r('겉넓이', `${pp.areaExact ? '' : '≈ '}${f.area(pp.area)}`);
+  r('겉넓이', `${pp.areaExact ? '' : '≈ '}${area(pp.area)}`);
   if (pp.mass !== null) {
     if (waiting) busy('질량');
-    else r('질량', `${ax}${massText(pp.mass, (v, dg) => f.num(v, dg))}`);
+    else r('질량', `${ax}${massText(pp.mass, n)}`);
   }
   if (pp.centroid) {
     if (waiting) busy('무게중심');
@@ -109,7 +113,7 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   const it = waiting ? null : pp.inertia;
   if (waiting && pp.inertia) busy('주 관성 모멘트');
   if (it) {
-    const t = (v: number) => inertiaText(v, (x, dg) => f.num(x, dg));
+    const t = (v: number) => inertiaText(v, n);
     r('주 관성 모멘트', `${ax}${it.principal.map(t).join(' · ')}`, `I1 · I2 · I3 (무게중심 기준, 작은 것부터)`);
     r('관성 Ixx · Iyy · Izz', `${ax}${it.tensor.slice(0, 3).map(t).join(' · ')}`);
   }

@@ -239,8 +239,13 @@ export function physProps(
   const from = { file: 0, picked: 0 };
   const m3 = Number.isFinite(opts.sceneMm) ? (opts.sceneMm / 1000) ** 3 : NaN;
   const m2 = Number.isFinite(opts.sceneMm) ? (opts.sceneMm / 1000) ** 2 : NaN;
-  /** 질량 가중 원점 기준 2차 모멘트 Σρ∫x xᵀ dV(kg·장면 단위²) — 행 우선 9개 */
+  /** 질량 가중 q 기준 2차 모멘트 Σρ∫(x − q)(x − q)ᵀ dV(kg·장면 단위²) — 행 우선 9개 */
   const J = new Array<number>(9).fill(0);
+  /**
+   * 265차: J의 기준점 q(질량을 아는 첫 입체의 세계 무게중심). 전에는 세계 원점 기준이라 원점에서 먼 작은 부품(1e9 mm 둘레 3 mm)은 V·t·tᵀ가 값의 1e18배라
+   * 무게중심으로 옮길 때(− m·c·cᵀ) 자릿수를 모두 잃어 주 관성 모멘트가 엉뚱했다(원점에 둔 같은 부품 0.318 g·mm² → 0 · 93.75 g·mm²)
+   */
+  let q: V3 | null = null;
   let bound = 0;
   let boundKnown = true;
   let timedOut = 0;
@@ -294,9 +299,10 @@ export function physProps(
       const mv = lp.moment.map((x) => x * sg) as V3;
       const V0 = lp.volume * sg;
       const A = M ? [M[0]!, M[4]!, M[8]!, M[1]!, M[5]!, M[9]!, M[2]!, M[6]!, M[10]!] : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-      // 모멘트는 ref 기준: x = ref + y → x' = A y + (A ref + t)
+      // 모멘트는 ref 기준: x = ref + y → x' − q = A y + (A ref + t − q)
       const t0: V3 = M ? [M[12]!, M[13]!, M[14]!] : [0, 0, 0];
-      const t: V3 = [0, 1, 2].map((i) => A[i * 3]! * r[0] + A[i * 3 + 1]! * r[1] + A[i * 3 + 2]! * r[2] + t0[i]!) as V3;
+      const qq = (q ??= c);
+      const t: V3 = [0, 1, 2].map((i) => A[i * 3]! * r[0] + A[i * 3 + 1]! * r[1] + A[i * 3 + 2]! * r[2] + t0[i]! - qq[i]!) as V3;
       const Am: V3 = [0, 1, 2].map((i) => A[i * 3]! * mv[0] + A[i * 3 + 1]! * mv[1] + A[i * 3 + 2]! * mv[2]) as V3;
       const ad = Math.abs(det);
       const kk = rho * m3; // kg / 장면 단위³
@@ -311,10 +317,11 @@ export function physProps(
   }
   const useMass = massKnown > 0 && noDensity === 0 && mass > 0;
   const centroid: V3 | null = useMass ? [wm[0] / mass, wm[1] / mass, wm[2] / mass] : volume > 0 ? [wv[0] / volume, wv[1] / volume, wv[2] / volume] : null;
-  // 무게중심 기준으로 옮기고(평행축) 관성 텐서 I = tr(K)·E − K, 단위 kg·m²
+  // 무게중심 기준으로 옮기고(평행축 — q 기준 J에서 m·(c − q)(c − q)ᵀ를 뺀다) 관성 텐서 I = tr(K)·E − K, 단위 kg·m²
   let inertia: Inertia | null = null;
   if (useMass && centroid && Number.isFinite(m2)) {
-    const K = J.map((x, n) => (x - mass * centroid[Math.floor(n / 3)]! * centroid[n % 3]!) * m2);
+    const o = q ?? [0, 0, 0];
+    const K = J.map((x, n) => (x - mass * (centroid[Math.floor(n / 3)]! - o[Math.floor(n / 3)]!) * (centroid[n % 3]! - o[n % 3]!)) * m2);
     const tr = K[0]! + K[4]! + K[8]!;
     const I = K.map((x, n) => (n % 4 === 0 ? tr - x : -x));
     const e = symEigen3(I);
@@ -364,6 +371,17 @@ export function accuracyText(p: Pick<PhysProps, 'exact' | 'volumeBound' | 'volum
   // 유효 숫자 두 자리(지수 표기 없이)
   const d = Math.max(0, Math.min(6, 1 - Math.floor(Math.log10(pct))));
   return { text: `근삿값(±${num(Number(pct.toFixed(d)), d)}%)`, title };
+}
+
+/**
+ * 265차: 수 글 함수 num을 감싸, 0이 아닌 값이 소수 자리 반올림으로 「0」이 되면 유효 숫자 셋(지수 없이, 화면 언어 꼴)으로 — 아주 작은 모형(0.001 mm 정육면체의
+ * 부피 1e-9 mm³·질량 7.85e-15 kg)이 「0 mm³」·「0 g」·「0 g·mm²」로 보였다. 반올림해도 0이 아닌 값·0은 num 그대로
+ */
+export function keepTiny(num: (v: number, digits?: number) => string, locale: string): (v: number, digits?: number) => string {
+  return (v, digits) => {
+    const s = num(v, digits);
+    return s === '0' && v !== 0 && Number.isFinite(v) ? v.toLocaleString(locale, { maximumSignificantDigits: 3 }) : s;
+  };
 }
 
 /** 질량(kg) → "12.3 g" / "1.23 kg" */

@@ -1,0 +1,667 @@
+// @vitest-environment jsdom
+/**
+ * 265차(재발 막기): 끝값 장면 견딤 — 망가지지는 않았지만 끝에 있는 모델(리드가 적어 둔 기준 (1) 빈 모델, (2) 점·선 하나, (3) 아주 작은(0.001 mm)·아주 큰(1e9 mm),
+ * (4) 원점에서 먼 작은 부품(1e9 둘레 3 mm), (5) 부피 0(열린 면)·밀도 0, (6) 부품 하나·같은 자리 둘, (7) 단위 km·µm·inch, (8) 깨진 범위)을 열어도
+ * (가) 잡히지 않은 예외·끝없는 반복·NaN·Infinity가 화면·카메라에 없고, (나) 맞춤 보기·분해·단면·정보 탭·질량 속성·간섭·보기 링크·여는 알림이 0 나눔 없이 쓸 만한 값을 내며,
+ * (다) 아주 큰·작은 값의 글이 읽을 만하고(「1e+…」·0이 아닌 값의 「0」 없음), (라) 원점에서 먼 모델에서 앱 쪽 셈이 정밀도를 잃지 않는다.
+ * - 1부 소스 글: 범위 낱말·while 반복 셈(README·.runtime 표와 같다 — 새 자리면 실패)과 265차 고침 줄.
+ * - 2부 순수: (라) 관성(원점에 둔 것과 1e9에 둔 같은 정육면체), 보기 링크 대상점·단면 위치, 최소 거리 다듬기의 잘린 경계 허용치, 접점·교차점 붙잡기(43차 교차 장면을 통째로
+ *   1e9 옮긴 것), 통과 근거(분해 계획·간섭·겹친 부피·부피 0·고윳값·정확도 글·Fmt 큰 값).
+ * - 3부 실제 앱(StepApp — jsdom, main.ts 차례: 앱 → 번역층 → start, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 같은 해석 함수(parseStepFile — 253·262차 꼴)):
+ *   모델을 StepText로 메모리에서 만들어 열고 맞춤 보기·정보·속성 탭·분해(100%·X축)·단면(X 끝)을 돌며 DOM에 NaN·Infinity·지수 글이 없고 카메라가 유한한지,
+ *   모델마다 기대 글을 단언한다. 보통 크기(예제)는 보기 링크 글이 전(유효 숫자 7자리)과 같다. 반복이 끝남은 시험 시간 한도로.
+ * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저(253~264차와 같은 목록). 13번: 기다림은 마감 안 DOM 조용함뿐(횟수 고리 없음).
+ *   12번: src를 소스 글로 읽는다(아래 파일의 고침 줄·범위 낱말·while을 바꾸면 이 시험도).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Mesh3d, SnapPoint } from 'opencad-viewer3d/types';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { StepApp } from '../../src/app/app';
+import { tangentSnapPoints } from '../../src/app/curvesnap';
+import { closeDialog } from '../../src/app/dialog';
+import { Fmt } from '../../src/app/display';
+import { createDoc, type ProductNode } from '../../src/app/doc';
+import { crossingsOf } from '../../src/app/edgecross';
+import { edgeDetails } from '../../src/app/edges';
+import { type ExactGeo, pointGeo, refineClosest } from '../../src/app/exactdist';
+import { explodeMoves, explodePlan } from '../../src/app/explode';
+import { installLocalization } from '../../src/app/i18n';
+import { findInterference } from '../../src/app/interference';
+import { parseStepFile } from '../../src/app/job';
+import type { LookItem } from '../../src/app/looks';
+import { closeMenu } from '../../src/app/menu';
+import { packSceneNormals } from '../../src/app/normals';
+import { overlapVolume } from '../../src/app/overlap';
+import { accuracyText, physProps, symEigen3 } from '../../src/app/physics';
+import { errorText, type ParseOptions } from '../../src/app/protocol';
+import { decodeViewLink, encodeViewLink } from '../../src/app/viewlink';
+import { stepToSceneDeferred } from '../../src/scene';
+import { cube, type P3, r, StepText } from '../stepText';
+import { crossStep } from './crossscene';
+import { fake2d, fakeGL } from './fakeview';
+
+type V3 = [number, number, number];
+/** 원점에서 먼 자리(mm) */
+const D = 1e9;
+const ROOT = join(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+/** src 아래 .ts 전부(저장소 기준 경로, 이름 차례) */
+function tsFiles(dir: string): string[] {
+  return readdirSync(join(ROOT, dir))
+    .sort()
+    .flatMap((f) => (statSync(join(ROOT, dir, f)).isDirectory() ? tsFiles(`${dir}/${f}`) : f.endsWith('.ts') ? [`${dir}/${f}`] : []));
+}
+const SRC: [file: string, text: string][] = tsFiles('src').map((f) => [f, read(f)]);
+const textOf = (file: string): string => SRC.find(([f]) => f === file)![1];
+
+// ───────────────────────── 1부: 감사 표(소스 글) ─────────────────────────
+
+describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
+  it('범위 낱말(bounds·bbox·boundingBox·extent)이 든 줄 수와 `while (` 줄 수가 파일마다 표와 같다(git grep -c 셈 — 새 자리면 표에 더한다)', () => {
+    const count = (re: RegExp): Record<string, number> => Object.fromEntries(SRC.map(([f, t]): [string, number] => [f, t.split('\n').filter((l) => re.test(l)).length]).filter(([, n]) => n > 0));
+    expect(count(/bounds|bbox|boundingBox|extent/)).toEqual({
+      'src/app/app.ts': 2,
+      'src/app/core.ts': 1,
+      'src/app/explode.ts': 1,
+      'src/app/infoview.ts': 1,
+      'src/app/interference.ts': 4,
+      'src/app/measure.ts': 1,
+      'src/app/opennotice.ts': 3,
+      'src/app/physics.ts': 2,
+      'src/app/propsview.ts': 1,
+      'src/app/stepText.ts': 2,
+      'src/app/viewlink.ts': 1,
+      'src/brep.ts': 3,
+      'src/pmitext.ts': 2,
+      'src/scene.ts': 4,
+    });
+    // 27파일(표 W1~W5 — 글 끝·바이트 끝으로 끝나는 part21·archive·protocol은 셈 밖 근거 한 줄)
+    expect(count(/while \(/)).toEqual({
+      'src/analysis.ts': 2,
+      'src/app/dom.ts': 1,
+      'src/app/edges.ts': 2,
+      'src/app/exactbound.ts': 1,
+      'src/app/explode.ts': 1,
+      'src/app/explodesnap.ts': 1,
+      'src/app/explodetweak.ts': 1,
+      'src/app/faces.ts': 2,
+      'src/app/format.ts': 1,
+      'src/app/overlap.ts': 2,
+      'src/app/protocol.ts': 3,
+      'src/app/selink.ts': 1,
+      'src/app/tangent.ts': 1,
+      'src/app/treeview.ts': 2,
+      'src/archive.ts': 3,
+      'src/edgecurve.ts': 1,
+      'src/glyphtrace.ts': 1,
+      'src/massprops.ts': 4,
+      'src/nurbs.ts': 5,
+      'src/part21.ts': 25,
+      'src/pmi.ts': 2,
+      'src/pmitext.ts': 1,
+      'src/propsjob.ts': 2,
+      'src/scene.ts': 2,
+      'src/tessellate.ts': 7,
+      'src/wire.ts': 1,
+      'src/worker/parse.worker.ts': 1,
+    });
+  });
+
+  it('265차 고침 줄: 관성 기준점(G1)·보기 링크 자릿수(G2)·작은 값 글(G3)·그물 좌표 크기 허용치(G4 — 다듬기·접점·교차점)', () => {
+    const phys = textOf('src/app/physics.ts');
+    const props = textOf('src/app/propsview.ts');
+    const link = textOf('src/app/viewlink.ts');
+    const exact = textOf('src/app/exactdist.ts');
+    const curve = textOf('src/app/curvesnap.ts');
+    const cross = textOf('src/app/edgecross.ts');
+    expect([
+      phys.includes('const qq = (q ??= c);'),
+      phys.includes('+ t0[i]! - qq[i]!) as V3;'),
+      phys.includes('const o = q ?? [0, 0, 0];'),
+      phys.includes('(centroid[Math.floor(n / 3)]! - o[Math.floor(n / 3)]!) * (centroid[n % 3]! - o[n % 3]!)'),
+      phys.includes('export function keepTiny('),
+      phys.includes('v.toLocaleString(locale, { maximumSignificantDigits: 3 })'),
+      props.includes('const n = keepTiny((v, dg) => f.num(v, dg), f.locale);'),
+      props.includes("else r('부피', `${ax}${vol(pp.volume)}`);"),
+      props.includes("r('겉넓이', `${pp.areaExact ? '' : '≈ '}${area(pp.area)}`);"),
+      props.includes("else r('질량', `${ax}${massText(pp.mass, n)}`);"),
+      props.includes('const t = (v: number) => inertiaText(v, n);'),
+      link.includes('const n7 = (v: number, scale?: number): string => {'),
+      link.includes('const k = scale ? Math.ceil(Math.log10(Math.abs(v) / scale)) - 3 : 0;'),
+      link.includes('return String(Number(v.toPrecision(k > 0 ? Math.min(17, 7 + k) : 7)));'),
+      link.includes('...c.target.map((x) => n7(x, c.distance))'),
+      link.includes('n7(v.sec.offset, v.cam?.distance)'),
+      exact.includes('const mag = (G: ExactGeo, P: V3): number => Math.max(...((G.src && toLocal(G.src.mesh, P)?.p) || P).map(Math.abs));'),
+      exact.includes('+ 1e-6 * (1 + mag(A, ea.P));'),
+      exact.includes('+ 1e-6 * (1 + mag(B, eb.P));'),
+      curve.includes('dist(q, p) <= 1e-6 * (1 + Math.max(...(toLocal(mesh, p)?.p ?? p).map(Math.abs)))'),
+      cross.includes('dist(q, p) <= 1e-6 * (1 + mag(toLocal(mesh, p)?.p ?? p))'),
+      cross.includes('for (let k = s0 * 6; k < s1 * 6; k++) lm = Math.max(lm, Math.abs(E[k]!));'),
+      cross.includes('const eps = 1e-7 * (1 + lm + dist(eb[0], eb[1])) + 1e-15 * size;'),
+      cross.includes('1e-6 * (1 + mag(lp ?? P))'),
+    ]).toEqual(Array(24).fill(true));
+  });
+});
+
+// ───────────────────────── 2부: 순수 함수 ─────────────────────────
+
+/** 한 변 a 정육면체 그물(꼭짓점은 묶음 원점 기준 ±a/2 — origin을 주면 그 자리, 삼각형 12, 바깥에서 반시계) */
+function cubeMesh(id: string, a: number, origin?: V3, closed = true): Mesh3d {
+  const h = a / 2;
+  const P = Float32Array.from({ length: 24 }, (_, k) => ((Math.floor(k / 3) >> k % 3) & 1 ? h : -h));
+  const quads = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+  ];
+  const I = Uint32Array.from(quads.flatMap((q) => [q[0]!, q[1]!, q[2]!, q[0]!, q[2]!, q[3]!]));
+  return { id, positions: P, indices: I, color: [1, 1, 1, 1], closed, ...(origin ? { origin } : {}) } as Mesh3d;
+}
+/** 넓이만 있는 판(z = 0, a × a, 열린 메시) */
+function plateMesh(id: string, a: number): Mesh3d {
+  return { id, positions: Float32Array.from([0, 0, 0, a, 0, 0, a, a, 0, 0, a, 0]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), color: [1, 1, 1, 1] } as Mesh3d;
+}
+const node = (name: string, meshIds: string[], children: ProductNode[] = []): ProductNode => ({ name, productId: name, meshIds, children });
+const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
+/** 3D 점(CARTESIAN_POINT 좌표 셋)을 모두 d만큼 옮긴 STEP — 맥락·배치 원점도 함께 옮겨 자리 변환은 그대로, 장면이 통째로 옮겨진다 */
+function shifted(bytes: Uint8Array, d: number): Uint8Array {
+  const text = new TextDecoder()
+    .decode(bytes)
+    .replace(/CARTESIAN_POINT\('([^']*)',\(([^,()]+),([^,()]+),([^,()]+)\)\)/g, (_, n: string, x: string, y: string, z: string) => `CARTESIAN_POINT('${n}',(${[x, y, z].map((v) => r(Number(v) + d)).join(',')}))`);
+  return new TextEncoder().encode(text);
+}
+/** 43차 교차 장면(d만큼 옮김): 장면·모서리·면 표와 제품 이름 → 첫 그물 */
+function crossScene(d: number) {
+  const bytes = shifted(crossStep(), d);
+  const { scene } = stepToSceneDeferred(bytes);
+  const doc = createDoc('cross.stp', bytes.length, { scene, ms: 0 } as never);
+  const byName = (name: string): Mesh3d => {
+    let id: string | undefined;
+    const walk = (n: ProductNode): void => {
+      if (n.name === name && n.meshIds.length) id ??= n.meshIds[0];
+      n.children.forEach(walk);
+    };
+    doc.products.forEach(walk);
+    return scene.meshes.find((m) => m.id === id)!;
+  };
+  return { scene, ex: doc.edges!, fx: doc.faces!, byName };
+}
+
+describe('265차 순수 함수: 원점에서 먼 모델의 셈(라)과 통과 근거', () => {
+  it('(라) 관성: 원점에 둔 3 mm 강철 정육면체와 1e9 둘레에 둔 같은 정육면체의 주 관성 모멘트가 m(a² + a²)/12와 1e-6 안으로 같다(고치기 전 — 세계 원점 기준 J가 자릿수를 잃음)', () => {
+    const m = 7850 * 27e-9;
+    const I = (m * 18e-6) / 12;
+    const at = (o?: V3) => physProps([cubeMesh('c', 3, o)], null, { sceneMm: 1, densityOf: () => 7850 });
+    const near = at();
+    const far = at([D, D, D]);
+    expect([near.inertia!.principal.map((v) => Math.abs(v / I - 1) < 1e-9), far.inertia!.principal.map((v) => Math.abs(v / I - 1) < 1e-6), dist(far.centroid!, [D, D, D]) < 1e-6]).toEqual([
+      [true, true, true],
+      [true, true, true],
+      true,
+    ]);
+  });
+
+  it('(라) 보기 링크: 1e9 둘레 대상점·단면 위치가 보는 거리의 1e-3 안으로 돌아오고, 값이 보는 거리의 1,000배 안인 보통 링크 글은 전(유효 숫자 7자리)과 같다', () => {
+    const cam = { target: [D + 1.2345678, D - 2.5, D + 0.125] as V3, distance: 12.5, yaw: 0.7853981634, pitch: 0.5235987756, projection: 'perspective' as const };
+    const back = decodeViewLink(`#${encodeViewLink({ cam, sec: { normal: [1, 0, 0], offset: D + 1.2345678 } })}`)!;
+    const err = Math.max(...back.cam!.target.map((x, i) => Math.abs(x - cam.target[i]!)), Math.abs(back.sec!.offset - (D + 1.2345678)));
+    const n7 = (v: number): string => String(Number(v.toPrecision(7)));
+    const normal = { target: [10.123456789, -5.5, 2.25] as V3, distance: 50.123456, yaw: 0.7853981634, pitch: -0.25, projection: 'orthographic' as const };
+    const zoom = { ...normal, target: [400.123456789, -0.5, 0] as V3, distance: 1 };
+    expect([
+      err <= cam.distance * 1e-3,
+      encodeViewLink({ cam: normal, sec: { normal: [0, 0, 1], offset: 2.123456789 } }),
+      encodeViewLink({ cam: zoom }),
+    ]).toEqual([
+      true,
+      `view=cam:${[...normal.target, normal.distance, normal.yaw, normal.pitch].map(n7).join(',')},o;sec:0,0,1,${n7(2.123456789)}`,
+      `view=cam:${[...zoom.target, zoom.distance, zoom.yaw, zoom.pitch].map(n7).join(',')},o`,
+    ]);
+  });
+
+  it('(라) 최소 거리 다듬기: 잘린 경계 허용치는 그 쪽 그물 좌표 크기 — 1e9 둘레에서도 면 밖(1 mm 밖 꼴) 점을 받지 않는다(원점 그대로와 같은 null)', () => {
+    const run = (o: V3): unknown => {
+      const mesh = { id: 'm', positions: new Float32Array(9), origin: o } as unknown as Mesh3d;
+      // x축과 나란한 곡선 꼴 개체(평평하지 않다고 둔다 — 다듬기를 탄다). 허용치가 1 mm를 넘을 때만 면 안으로 친다
+      const A: ExactGeo = {
+        dims: 1,
+        flat: false,
+        near: (q) => [q[0] - o[0]],
+        ev: (x) => ({ P: [o[0] + x[0]!, o[1], o[2]], D: [[1, 0, 0]], H: [[0, 0, 0]] }),
+        clamp: (x) => [x[0]!],
+        atBound: () => 0,
+        inside: (_x, tol) => tol >= 1,
+        src: { mesh, face: 0 },
+      };
+      const a: V3 = [o[0] + 2, o[1], o[2]];
+      const b: V3 = [o[0] + 2, o[1] + 3, o[2]];
+      return refineClosest(A, pointGeo(b), { a, b, distance: 3 }, 10);
+    };
+    expect([run([0, 0, 0]), run([D, D, D])]).toEqual([null, null]);
+  });
+
+  it('(라) 붙잡기: 교차 장면을 통째로 1e9 옮겨도 삼각 판 아랫변이 원기둥 옆면을 뚫는 교차점·테두리 원 접점(중심이 앞 차례 점)이 원점 그대로와 같다', () => {
+    const at = (d: number) => {
+      const S = crossScene(d);
+      const tri = S.byName('cross-line');
+      const tt = S.ex.tables[S.ex.tableOf.get(tri.id)!]!;
+      const edges = Array.from({ length: tt.kinds.length }, (_, e) => ({ e, x: edgeDetails(tri, tt, e, S.ex.kinds)! }));
+      const low = edges.find(({ x }) => Math.abs(x.ends[0][2] - (10 + d)) < 1e-3 && Math.abs(x.ends[1][2] - (10 + d)) < 1e-3)!;
+      const cross = crossingsOf(tri, tt, low.e, S.scene.meshes, S.ex, S.fx, null).map((s) => s.point);
+      const rim = S.byName('rim-cylinder');
+      const rt = S.ex.tables[S.ex.tableOf.get(rim.id)!]!;
+      const circle = Array.from({ length: rt.kinds.length }, (_, e) => e).find((e) => {
+        const x = edgeDetails(rim, rt, e, S.ex.kinds);
+        return x?.kind === 'circle' && Math.abs(x.center![2] - (20 + d)) < 1e-3;
+      })!;
+      const known = [{ point: [d, d, 20 + d], kind: 'center' }] as unknown as SnapPoint[];
+      const tangents = tangentSnapPoints(rim, rt, circle, S.ex.kinds, [50 + d, d, 20 + d], known).map((s) => s.point);
+      return { cross, tangents };
+    };
+    const near = at(0);
+    const far = at(D);
+    const moved = (p: readonly number[]): V3 => [p[0]! - D, p[1]! - D, p[2]! - D];
+    expect([near.cross.length, near.tangents.length, near.cross.every((p) => dist(p, [6, -8, 10]) < 1e-9)]).toEqual([1, 2, true]);
+    expect([
+      far.cross.length,
+      far.cross.every((p) => dist(moved(p), [6, -8, 10]) < 1e-3),
+      far.tangents.length,
+      far.tangents.every((p) => near.tangents.some((q) => dist(moved(p), q) < 1e-5)),
+    ]).toEqual([1, true, 2, true]);
+  });
+
+  it('통과 근거: 부품 하나·같은 자리 둘의 분해 계획(사방은 0 이동, X축은 떼기), 같은 자리 두 입체 간섭(안에 듦)·부피 0 쌍 겹친 부피 0, 열린 메시뿐이면 무게중심 없음, 0 행렬 고윳값, 부피 0 정확도 글, 큰·작은 수 글', () => {
+    const a = cubeMesh('a', 3);
+    const b = cubeMesh('b', 3);
+    const items = [a, b] as unknown as LookItem[];
+    const pair = [node('pair', [], [node('a', ['a']), node('b', ['b'])])];
+    const one = explodePlan([a] as unknown as LookItem[], [node('a', ['a'])], 'step');
+    const free = explodePlan(items, pair, 'step');
+    const onX = explodePlan(items, pair, 'step', 'x');
+    const movesX = [...explodeMoves(onX, 1)].map(([id, v]) => [id, v.map((x) => x + 0)]);
+    expect([one.levels, one.steps.size, free.levels, explodeMoves(free, 1).size, onX.stacked, movesX]).toEqual([0, 0, 0, 0, 1, [['b', [3.75, 0, 0]]]]);
+    const hit = findInterference([a, b] as never);
+    expect(hit.pairs.map((p) => [p.a, p.b, p.count, !!p.inside])).toEqual([['a', 'b', 0, true]]);
+    expect(overlapVolume(plateMesh('p', 3), plateMesh('q', 3))).toEqual({ volume: 0, err: 0, rays: 0, skipped: 0 });
+    const flat = physProps([plateMesh('p', 3)], null, { sceneMm: 1, densityOf: () => 7850 });
+    expect([flat.closed, flat.open, flat.volume, flat.centroid, flat.mass, flat.inertia, flat.area]).toEqual([0, 1, 0, null, null, null, 9]);
+    expect(symEigen3([0, 0, 0, 0, 0, 0, 0, 0, 0]).values.every(Number.isFinite)).toBe(true);
+    expect(accuracyText({ exact: false, volumeBound: 0, volume: 0 }).text).toBe('근삿값(화면용 삼각형)');
+    // 큰 값은 Intl 묶음(지수 글 없음 — 21자리 넘는 자리의 수는 엔진 몫이라 꼴만 본다)
+    const f = new Fmt('mm');
+    expect([f.len(1e9), f.len(0.001), /^1(,\d{3}){9} mm³$/.test(f.vol(1e27)), /^1(,\d{3}){7}$/.test(f.num(1e21)), f.pt([D + 1.5, -D, 0])]).toEqual([
+      '1,000,000,000 mm',
+      '0.001 mm',
+      true,
+      true,
+      '1,000,000,001.5, -1,000,000,000, 0',
+    ]);
+  });
+});
+
+// ───────────────────────── 3부: 실제 앱 ─────────────────────────
+
+const enc = new TextEncoder();
+/** 앱이 쓰는 꼴만 가진 파일(jsdom File에는 arrayBuffer가 없다 — 253·262차와 같음) */
+function fileOf(name: string, bytes: Uint8Array): File {
+  return {
+    name,
+    size: bytes.length,
+    type: '',
+    lastModified: 0,
+    arrayBuffer: async () => bytes.slice().buffer,
+    slice: (s?: number, e?: number) => ({ arrayBuffer: async () => bytes.slice(s, e).buffer }),
+  } as unknown as File;
+}
+
+/** 모델 STEP 글: 제품 하나(형상 항목들), 밀도(null이면 없음, 0이면 0), 길이 단위(SI 접두어로 바꾸면 km·µm, inch) */
+function model(name: string, items: (w: StepText) => number[], o: { density?: number | null; si?: string; unit?: 'mm' | 'inch'; rep?: string } = {}): string {
+  const w = new StepText();
+  const ctx = w.context(o.unit ?? 'mm');
+  const p = w.product(name, items(w), ctx, o.rep);
+  if (o.density !== null) w.density(p.pd, o.density ?? 7850, ctx);
+  const t = w.toString(`${name}.stp`);
+  return o.si ? t.replace('SI_UNIT(.MILLI.,.METRE.)', `SI_UNIT(.${o.si}.,.METRE.)`) : t;
+}
+const cubeAt = (a: number, at: P3 = [0, 0, 0]) => (w: StepText) => [cube(w, a, at, 'body').solid];
+/** 평면 판 하나(z = 0, 10 × 10 — 열린 면, FACE_BASED_SURFACE_MODEL) */
+function flatFace(w: StepText): number[] {
+  const P: P3[] = [
+    [0, 0, 0],
+    [10, 0, 0],
+    [10, 10, 0],
+    [0, 10, 0],
+  ];
+  const V = P.map((p) => w.vertex(p));
+  const es = P.map((p, i) => w.edge(V[i]!, V[(i + 1) % 4]!, w.line(p, P[(i + 1) % 4]!)));
+  const face = w.face([w.bound(w.loop(es.map((e) => w.oe(e, true))))], w.plane([0, 0, 0]));
+  return [w.add('FACE_BASED_SURFACE_MODEL', `'',(#${w.add('CONNECTED_FACE_SET', `'',(#${face})`)})`)];
+}
+/** 같은 블록을 같은 자리에 두 번 놓은 조립 */
+function coincident(): string {
+  const w = new StepText();
+  const ctx = w.context('mm');
+  const block = w.product('block', [cube(w, 3, [0, 0, 0], 'body').solid], ctx);
+  w.density(block.pd, 7850, ctx);
+  const g1 = w.ax2([0, 0, 0]);
+  const g2 = w.ax2([0, 0, 0]);
+  const root = w.product('pair', [g1, g2], ctx, 'SHAPE_REPRESENTATION');
+  w.place(root, block, g1, 'block-1');
+  w.place(root, block, g2, 'block-2');
+  return w.toString('pair.stp');
+}
+
+/** 해석 결과의 범위를 깨뜨려 줄 파일 이름(8) */
+const BAD_BOUNDS = 'badbounds.stp';
+
+/** 해석 워커 대신(253·262차 꼴 — 같은 해석 함수). BAD_BOUNDS 이름이면 장면 범위를 NaN으로 */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessageerror: ((ev: unknown) => void) | null = null;
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions }): void {
+    setTimeout(() => {
+      if (m.type === 'parse')
+        void parseStepFile(m.name!, m.bytes!, () => {}, m.options).then(
+          (result) => {
+            packSceneNormals(result.scene);
+            if (m.name === BAD_BOUNDS) result.scene.bounds = { min: [NaN, NaN, NaN], max: [NaN, NaN, NaN] };
+            this.onmessage?.({ data: { id: m.id, type: 'done', result } });
+          },
+          (e: unknown) => this.onmessage?.({ data: { id: m.id, type: 'error', message: errorText(e) } }),
+        );
+      else if (m.type === 'surfaces') this.onmessage?.({ data: { id: m.id, type: 'surfaces', data: null } });
+    }, 0);
+  }
+  terminate(): void {}
+}
+
+/** 앱 안쪽(시험에서만 읽는다) */
+interface Inner {
+  panel: { setTab(t: string): void };
+  startEl: HTMLElement;
+}
+
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+const clip = { text: null as string | null };
+
+describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속성·분해·단면·보기 링크를 돌아도 NaN·Infinity·지수 글·0 나눔이 없다', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  let inner: Inner;
+  let unlocalize: (() => void) | null = null;
+  const saved = {
+    worker: g.Worker,
+    getContext: HTMLCanvasElement.prototype.getContext,
+    rect: Element.prototype.getBoundingClientRect,
+    ro: g.ResizeObserver,
+    mm: g.matchMedia,
+    clipboard: Object.getOwnPropertyDescriptor(navigator, 'clipboard'),
+  };
+  const uncaught: string[] = [];
+  const onRejection = (x: unknown): void => void uncaught.push(`unhandledRejection: ${errorText(x)}`);
+  const onException = (x: unknown): void => void uncaught.push(`uncaughtException: ${errorText(x)}`);
+  const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
+  /** 모델마다 (가) 어긴 것 */
+  const found: string[] = [];
+
+  beforeAll(async () => {
+    // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(253~264차와 같은 목록)
+    await import('opencad-viewer3d/mergegl');
+    await import('opencad-viewer3d/pickpreview');
+    await import('../../src/app/viewerkit');
+    await import('../../src/app/tangent');
+    await import('../../src/app/export');
+    await import('../../src/app/selink');
+    await import('../../src/app/explodebar');
+    await import('../../src/app/sample');
+    await import('../../src/facesurf');
+    process.on('unhandledRejection', onRejection);
+    process.on('uncaughtException', onException);
+    window.addEventListener('error', onWindowError);
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    g.Worker = FakeWorker;
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => ({ writeText: (t: string): Promise<void> => ((clip.text = t), Promise.resolve()) }) });
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    inner = app as unknown as Inner;
+    unlocalize = await installLocalization(root);
+    await app.start();
+    await settle();
+  });
+
+  afterAll(() => {
+    closeMenu();
+    closeDialog();
+    unlocalize?.();
+    root.remove();
+    process.off('unhandledRejection', onRejection);
+    process.off('uncaughtException', onException);
+    window.removeEventListener('error', onWindowError);
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = saved.getContext;
+    Element.prototype.getBoundingClientRect = saved.rect;
+    g.ResizeObserver = saved.ro;
+    g.matchMedia = saved.mm;
+    g.Worker = saved.worker;
+    if (saved.clipboard) Object.defineProperty(navigator, 'clipboard', saved.clipboard);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  const frame = (): Promise<void> => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
+  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~264차와 같음) */
+  async function settle(): Promise<void> {
+    await frame();
+    await frame();
+    let last = Date.now();
+    const end = last + 15_000;
+    const mo = new MutationObserver(() => (last = Date.now()));
+    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    try {
+      while (Date.now() - last < 40 && Date.now() < end) await new Promise((res) => setTimeout(res, 10));
+    } finally {
+      mo.disconnect();
+    }
+    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+  }
+  const body = (): HTMLElement => root.querySelector<HTMLElement>('#panel-body')!;
+  const toasts = (): Element[] => [...root.querySelector('.toasts')!.children];
+  const toastText = (t: Element): string => t.querySelector(':scope > span')?.textContent ?? '';
+  /** 패널 줄(이름 dt → 값 dd)과 안내 글 */
+  const rows = (): Record<string, string> => Object.fromEntries([...body().querySelectorAll('.prop-row')].map((x) => [x.querySelector('dt')?.textContent ?? '', x.querySelector('dd')?.textContent ?? '']));
+  const hints = (): string[] => [...body().querySelectorAll('p.hint')].map((x) => x.textContent ?? '');
+
+  /** (가): 글·말풍선·칸 값에 NaN·Infinity·지수 글(1e+21 꼴)이 없고, 카메라·단면 값이 유한하다 */
+  function bad(label: string): string[] {
+    const out: string[] = [];
+    const BAD = /NaN|Infinity|\d[eE][+-]\d/;
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) if (BAD.test(n.nodeValue ?? '')) out.push(`${label}: 글 ${JSON.stringify((n.nodeValue ?? '').slice(0, 80))}`);
+    for (const el of root.querySelectorAll('*'))
+      for (const a of el.attributes)
+        if (/NaN|Infinity/.test(a.value) || (/^(?:title|aria-label|aria-valuetext|value)$/.test(a.name) && BAD.test(a.value))) out.push(`${label}: @${a.name} ${a.value.slice(0, 80)}`);
+    for (const i of root.querySelectorAll('input')) if (BAD.test(i.value)) out.push(`${label}: 칸 ${i.className} ${i.value}`);
+    const c = app.viewer?.getCamera();
+    if (c && !([...c.target, c.distance, c.yaw, c.pitch].every(Number.isFinite) && c.distance > 0)) out.push(`${label}: 카메라 ${JSON.stringify(c)}`);
+    const st = app.viewer?.section;
+    if (st && ![...st.normal, st.offset, st.position, st.min, st.max].every(Number.isFinite)) out.push(`${label}: 단면 ${JSON.stringify(st)}`);
+    return out;
+  }
+
+  /** 열린 문서 한 바퀴: 맞춤 보기 → 정보 탭 → 속성 탭 → 분해 100%·X축 → 접기 → 단면 X 끝 → 끄기. 정보·속성 줄과 안내 글 */
+  async function tour(label: string): Promise<{ info: Record<string, string>; props: Record<string, string>; notes: string[] }> {
+    app.fit();
+    await settle();
+    found.push(...bad(`${label} 맞춤 보기`));
+    inner.panel.setTab('info');
+    await settle();
+    const info = rows();
+    found.push(...bad(`${label} 정보`));
+    inner.panel.setTab('props');
+    await settle();
+    const props = rows();
+    const notes = hints();
+    found.push(...bad(`${label} 속성`));
+    app.toggleExplode(true);
+    app.setExplode(1);
+    await settle();
+    found.push(...bad(`${label} 분해`));
+    app.setExplodeAxis('x');
+    await settle();
+    found.push(...bad(`${label} 분해 X`));
+    app.setExplodeAxis('free');
+    app.toggleExplode(false);
+    app.setSectionAxis('x');
+    app.setSectionPosition(1);
+    await settle();
+    found.push(...bad(`${label} 단면`));
+    app.setSectionAxis(null);
+    app.fit();
+    await settle();
+    found.push(...bad(`${label} 끝`));
+    process.stderr.write(`[r265] ${label}: 정보 범위 ${info['범위 크기'] ?? '없음'} · 속성 ${JSON.stringify(props)} · 안내 ${notes.length}\n`);
+    return { info, props, notes };
+  }
+  /** 열기(해석·올리기·연 뒤 알림까지) */
+  async function open(name: string, text: string): Promise<boolean> {
+    for (const t of toasts()) t.remove();
+    const ok = await app.openFile(fileOf(name, enc.encode(text)), false);
+    await settle();
+    return ok;
+  }
+  const NO_SOLID = '닫힌 입체가 없어 부피·질량·무게중심을 구하지 못했습니다(열린 면·얇은 판).';
+  // 시험마다 (가) 어긴 것을 새로 모은다(앞 시험의 것이 뒤 시험에 남지 않게)
+  beforeEach(() => void (found.length = 0));
+
+  it('(1) 빈 모델(제품 구조만): 이미 있는 「그릴 형상 …을 찾지 못했습니다」 오류 알림과 시작 화면 오류 줄, 덮개 없이 예제를 열 수 있는 채', async () => {
+    expect(await open('empty.stp', model('empty', () => []))).toBe(false);
+    const errors = toasts().filter((t) => t.classList.contains('error'));
+    const text = errors.map(toastText).join(' ');
+    process.stderr.write(`[r265] (1) 빈 모델 알림: ${text}\n`);
+    expect([app.doc, errors.length, text.includes('그릴 형상(B-rep·삼각형)을 찾지 못했습니다.'), inner.startEl.hidden, app.loading]).toEqual([null, 1, true, false, null]);
+    expect(bad('(1)')).toEqual([]);
+  }, 20_000);
+
+  it('(2) 점 하나·선 하나(범위 상자 크기 0인 축): 열리고 한 바퀴에 NaN·0 나눔이 없으며 속성은 「닫힌 입체가 없어 …」', async () => {
+    expect(await open('point.stp', model('point', (w) => [w.add('GEOMETRIC_SET', `'',(#${w.pt([5, 5, 5])})`)], { rep: 'SHAPE_REPRESENTATION', density: null }))).toBe(true);
+    const p = await tour('(2) 점');
+    const lineItems = (w: StepText): number[] => [w.add('GEOMETRIC_CURVE_SET', `'',(#${w.add('POLYLINE', `'',(#${w.pt([0, 0, 0])},#${w.pt([10, 0, 0])})`)})`)];
+    expect(await open('line.stp', model('line', lineItems, { rep: 'SHAPE_REPRESENTATION', density: null }))).toBe(true);
+    const l = await tour('(2) 선');
+    expect([p.notes.includes(NO_SOLID), l.notes.includes(NO_SOLID), l.info['범위 크기']]).toEqual([true, true, '10 × 0 × 0 mm']);
+    expect(found).toEqual([]);
+  }, 30_000);
+
+  it('(3)·(7) 아주 작은(0.001 mm 정육면체·3 µm 단위)·아주 큰(1e9 mm) 모델: 크기 글이 읽을 만하고 0이 아닌 부피·질량·관성이 「0」으로 뭉개지지 않는다', async () => {
+    const nonzero = (s: string | undefined): boolean => !!s && /[1-9]/.test(s);
+    expect(await open('tiny.stp', model('tiny', cubeAt(0.001)))).toBe(true);
+    const t = await tour('(3) 0.001 mm');
+    expect(await open('micro.stp', model('micro', cubeAt(3), { si: 'MICRO' }))).toBe(true);
+    const u = await tour('(7) 3 µm');
+    expect(await open('huge.stp', model('huge', cubeAt(1e9)))).toBe(true);
+    const h = await tour('(3) 1e9 mm');
+    expect(found).toEqual([]);
+    expect([t.props['외형 크기'], u.props['외형 크기'], h.props['외형 크기']]).toEqual(['≈ 0.001 × 0.001 × 0.001 mm', '≈ 0.003 × 0.003 × 0.003 mm', '≈ 1,000,000,000 × 1,000,000,000 × 1,000,000,000 mm']);
+    expect([t, u, h].map((x) => ['부피', '질량', '주 관성 모멘트'].map((k) => nonzero(x.props[k])))).toEqual([
+      [true, true, true],
+      [true, true, true],
+      [true, true, true],
+    ]);
+  }, 40_000);
+
+  it('(4) 원점에서 먼 작은 부품(1e9 둘레 3 mm): 관성 글이 원점에 둔 같은 부품과 같고, 보기 링크의 대상점·단면 위치가 보는 거리의 1e-3 안으로 돌아온다', async () => {
+    expect(await open('near.stp', model('near', cubeAt(3)))).toBe(true);
+    const near = await tour('(4) 원점 3 mm');
+    expect(await open('far.stp', model('far', cubeAt(3, [D, D, D])))).toBe(true);
+    const far = await tour('(4) 1e9 둘레 3 mm');
+    expect(found).toEqual([]);
+    const keys = ['부피', '질량', '주 관성 모멘트', '관성 Ixx · Iyy · Izz', '외형 크기'];
+    expect(keys.map((k) => far.props[k])).toEqual(keys.map((k) => near.props[k]));
+    // 보기 링크(카메라·단면 — 단면은 X 가운데)
+    app.setSectionAxis('x');
+    await settle();
+    const cam = app.viewer!.getCamera();
+    const st = app.viewer!.section!;
+    clip.text = null;
+    await app.copyViewLink();
+    await settle();
+    const link = decodeViewLink(new URL(clip.text ?? 'http://x/').hash)!;
+    const err = Math.max(...link.cam!.target.map((x, i) => Math.abs(x - cam.target[i]!)), Math.abs(link.sec!.offset - st.offset));
+    process.stderr.write(`[r265] (4) 보기 링크 ${clip.text} · 거리 ${cam.distance} · 오차 ${err}\n`);
+    expect([Math.abs(st.offset - (D + 1.5)) < 1e-6, err <= cam.distance * 1e-3]).toEqual([true, true]);
+    app.setSectionAxis(null);
+    await settle();
+  }, 40_000);
+
+  it('(5)·(6) 열린 면 하나·밀도 0·같은 자리 두 부품: 「닫힌 입체가 없어 …」·「파일에 밀도가 없습니다 …」, 같은 자리 둘은 닫힌 입체 2개 — 분해·단면에 NaN 없음', async () => {
+    expect(await open('flat.stp', model('flat', flatFace, { rep: 'SHAPE_REPRESENTATION' }))).toBe(true);
+    const f = await tour('(5) 열린 면');
+    expect(await open('nodensity.stp', model('nodensity', cubeAt(3), { density: 0 }))).toBe(true);
+    const z = await tour('(5) 밀도 0');
+    expect(await open('pair.stp', coincident())).toBe(true);
+    const p = await tour('(6) 같은 자리 둘');
+    expect(found).toEqual([]);
+    expect([f.notes.includes(NO_SOLID), f.props['닫힌 입체 · 열린 메시'], z.notes.some((x) => x.startsWith('파일에 밀도가 없습니다')), '질량' in z.props, p.props['닫힌 입체 · 열린 메시']]).toEqual([
+      true,
+      '0 · 1',
+      true,
+      false,
+      '2 · 0',
+    ]);
+  }, 40_000);
+
+  it('(7) 단위 km·inch: 환산 뒤 큰 값·인치 글이 읽을 만하다(km 파일은 장면 단위 m — 3 km = 「3,000 m」)', async () => {
+    expect(await open('km.stp', model('km', cubeAt(3), { si: 'KILO' }))).toBe(true);
+    const k = await tour('(7) 3 km');
+    expect(await open('inch.stp', model('inch', cubeAt(3), { unit: 'inch' }))).toBe(true);
+    const i = await tour('(7) 3 in');
+    expect(found).toEqual([]);
+    expect([k.props['외형 크기'], i.props['외형 크기']]).toEqual(['≈ 3,000 × 3,000 × 3,000 m', '≈ 3 × 3 × 3 in']);
+  }, 30_000);
+
+  it('(8) 깨진 범위(NaN): 이미 있는 범위 경고가 정보 탭 경고와 연 뒤 알림에 들고, 정보 탭 범위는 「—」(NaN 글 없음)', async () => {
+    expect(await open(BAD_BOUNDS, model('bad', cubeAt(3)))).toBe(true);
+    const warn = toasts().filter((t) => t.classList.contains('warn')).map(toastText);
+    const b = await tour('(8) NaN 범위');
+    expect(found).toEqual([]);
+    expect([b.info['범위 크기'], (app.doc!.scene.warnings ?? []).includes('3D 보기가 장면 범위를 형상에서 다시 셌다(파일의 범위가 잘못됨)'), warn.some((x) => x.startsWith('해석기 경고'))]).toEqual(['— × — × — mm', true, true]);
+  }, 20_000);
+
+  it('보통 크기(예제): 한 바퀴에 NaN이 없고 보기 링크의 카메라 글은 전(유효 숫자 7자리)과 같다, 처음부터 잡히지 않은 예외가 없다', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    await tour('보통 예제');
+    expect(found).toEqual([]);
+    const c = app.viewer!.getCamera();
+    clip.text = null;
+    await app.copyViewLink();
+    await settle();
+    const n7 = (v: number): string => String(Number(v.toPrecision(7)));
+    const hash = new URL(clip.text ?? 'http://x/').hash;
+    expect(hash).toContain(`cam:${[...c.target, c.distance, c.yaw, c.pitch].map(n7).join(',')},`);
+    expect(uncaught).toEqual([]);
+  }, 30_000);
+});
