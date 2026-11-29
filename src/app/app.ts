@@ -232,6 +232,8 @@ export class StepApp {
   private readonly snapCenters = new WeakMap<StepDoc, SnapPoint[]>();
   /** 주소 해시의 보기 링크(다음에 연 문서에 한 번 적용) */
   private pendingView: ViewLink | null = null;
+  /** 259차: 지금 거는 보기 링크(applyViewLink — 조각을 기다리는 사이 다른 링크가 오면 앞 것은 그만둔다) */
+  private applyingLink: ViewLink | null = null;
   /** 연 문서를 다시 읽을 방법(곡면 품질을 바꿔 다시 삼각화)과 그 문서를 해석한 곡면 품질(177차) */
   private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality'] } | null = null;
   /** 큰 장면을 GPU에 나눠 올리는 중이면 0~1 */
@@ -334,6 +336,10 @@ export class StepApp {
   private readonly recentList = h('ul', { class: 'recent-list' });
   private readonly recentCard = h('section', { class: 'recent', 'aria-labelledby': 'recent-title', hidden: true });
   private recentSeq = 0;
+  /** 259차: 저장한 파일을 읽는 중인 최근 문서 항목(같은 줄을 두 번 누르면 둘째는 버린다) */
+  private recentReading: string | null = null;
+  /** 259차: 끌어 놓은 손질 파일을 차례대로 받는 줄(앞 놓기를 끝까지 마친 뒤 다음) */
+  private tweakDrops: Promise<unknown> = Promise.resolve();
   /** 시작 화면 「파일 열기」(최근 문서를 다 지운 뒤 키보드 초점을 받는다 — 142차) */
   private startOpen: HTMLElement | null = null;
 
@@ -716,8 +722,12 @@ export class StepApp {
    * 잠깐 못 읽었으면(저장소 오류 — 휴대폰이 뒤에서 연결을 끊는 등) 항목을 남겨 다시 누를 수 있게 한다
    */
   private async openRecent(r: RecentEntry, back?: () => void): Promise<boolean> {
+    // 259차: 같은 줄을 읽는 동안 또 누르면(두 번 누름) 둘째는 버린다 — 없음·못 읽음 알림과 목록 지우기가 두 벌이었다(읽기는 던지지 않는다 — recent.ts read)
+    if (this.recentReading === r.id) return false;
+    this.recentReading = r.id;
     const turn = ++this.openSeq;
     const got = await this.recent.read(r.id);
+    if (this.recentReading === r.id) this.recentReading = null;
     if (got.kind === 'missing') {
       this.toast('저장해 둔 파일을 찾지 못해 목록에서 지웠습니다.', 'warn');
       await this.recent.remove(r.id);
@@ -1601,12 +1611,13 @@ export class StepApp {
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
-    this.checkWorker?.terminate();
     const meshes = d.scene.meshes.filter((m) => v.isVisible(m.id));
     if (meshes.length < 2) {
       this.toast('보이는 메시가 둘 이상이어야 간섭을 검사합니다.', 'warn');
       return;
     }
+    // 259차: 앞 검사는 새 검사를 시작할 때만 멈춘다(검사 중 보이는 메시가 하나일 때 다시 누르면 앞 워커만 끝내 「검사 중」이 남았다)
+    this.checkWorker?.terminate();
     const id = ++this.checkSeq;
     d.interference = { running: true, done: 0, total: 0 };
     this.panel.onInterference();
@@ -2902,6 +2913,8 @@ export class StepApp {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
+    // 259차: 조각을 기다리는 사이 다른 링크가 오면(hashchange 둘) 앞 것은 깬 자리에서 그만둔다 — 늦게 깬 앞 링크가 뒤 링크 위에 손질·고른 것·격리를 덮었다
+    this.applyingLink = link;
     let ok = true;
     if (link.cam) {
       v.setProjection(link.cam.projection);
@@ -2925,6 +2938,7 @@ export class StepApp {
       // (같은 받기의 뒤 손잡이라 setExplode → applyLooks 알림을 갈아 끼운다 — 받기 한 번·알림 하나. 전에는 손질이 알림 없이 빠지고 남은 알림의 다시 시도는 손질을 걸지 않았다),
       // 손질이 없으면 applyLooks 알림 그대로(다시 시도 = 벌리기)
       ok = !!(await this.loadExplode().then(() => true, link.exm ? this.fail('분해 보기를 받지 못했습니다.', () => this.applyViewLink(link)) : () => false));
+      if (this.applyingLink !== link) return;
       if (this.doc !== d) return;
       if (ok && link.exm) {
         this.tweakTool?.applyLink(d, link.exm);
@@ -2939,6 +2953,7 @@ export class StepApp {
     }
     // 224차: 낱말 조각을 받지 못하면 알림과 「다시 시도」(링크를 처음부터 다시 적용)만 — 고른 것·격리는 그대로(카메라·단면·분해는 이미 걸었다)
     const sel = await this.linker(() => this.applyViewLink(link));
+    if (this.applyingLink !== link) return;
     if (!sel || this.doc !== d) return;
     const r = sel.resolveTokens(d.products, link.sel);
     if (!r.ids.length) {
@@ -3151,8 +3166,9 @@ export class StepApp {
       // 여러 개를 놓으면 이름으로 열 만한 첫 파일(없으면 첫 파일)
       const files = [...(e.dataTransfer?.files ?? [])];
       const f = files.find((x) => isOpenableName(x.name)) ?? files[0];
-      // 문서를 연 채 놓은 JSON은 분해 손질 파일로 받는다
-      if (f && this.doc && /\.json$/i.test(f.name)) return void this.dropTweaks(f);
+      // 문서를 연 채 놓은 JSON은 분해 손질 파일로 받는다. 259차: 차례대로 — 앞 놓기를 끝까지 마친 뒤(막대 열고 닫기를 그 놓기가 쥔다 — 앞 파일을 읽는 사이 또 놓으면
+      // 앞 것이 막대를 닫아 뒤 것이 알림 없이 버려졌다). 줄은 거절되지 않게 둔다(하나가 던져도 다음 놓기는 받는다 — 까닭은 콘솔에)
+      if (f && this.doc && /\.json$/i.test(f.name)) return void (this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f)).catch(console.error));
       if (f) void this.openFile(f);
       if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
     });
