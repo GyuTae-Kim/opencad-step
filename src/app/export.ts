@@ -71,12 +71,20 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP vi
   return buf;
 }
 
+/**
+ * 262차: OBJ 읽개가 줄을 나누는 글자 — \n·\r와, 글로 읽어 나누는 읽개(Python splitlines 등)가 줄로 보는 U+000B·000C·001C~001E·0085·줄·문단 구분(Zl·Zp)
+ * (문서 이름·메시 이름은 파일 글 — STEP `\N\`·`\X\0A`·`\X\85`로도 들어온다)
+ */
+const LINE_BREAK = /[\n\v\f\r\x1c-\x1e\x85\p{Zl}\p{Zp}]+/gu;
+
 /** OBJ 글(그물마다 o 이름, 정점·면 — 1부터 세는 번호) */
 export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD STEP viewer'): string {
-  const out: string[] = [`# ${comment}`];
+  // 262차: 머리 주석의 줄바꿈은 빈칸으로(전에는 문서 이름의 줄바꿈이 주석 줄을 끊어 뒤 글이 v·f·mtllib 문장으로 읽혔다)
+  const out: string[] = [`# ${comment.replace(LINE_BREAK, ' ')}`];
   let base = 1;
   for (const m of meshes) {
-    out.push(`o ${(m.name || m.id).replace(/\s+/g, '_')}`);
+    // 이름의 빈칸·줄바꿈 꼴은 _로, 끝 역빗금도 _로(262차 — OBJ 줄 이음이라 다음 v 줄이 이름에 붙어 첫 정점이 빠졌다)
+    out.push(`o ${(m.name || m.id).replace(/[\s\x1c-\x1e\x85]+/g, '_').replace(/\\$/, '_')}`);
     const nv = m.positions.length / 3;
     for (let i = 0; i < nv; i++) {
       const p = worldPoint(m, i);

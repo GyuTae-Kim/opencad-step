@@ -14,6 +14,7 @@ import type { Picked, PickedMeasure } from './entpick';
 import type { FacePick } from './faces';
 import type { LockMeet, Refined, TrackMark } from './snap';
 import { formatBytes, formatMs, fmtCount } from './format';
+import { clipText } from './ftext';
 import type { ParseResult, ParseSource, PropsProgress } from './protocol';
 import { Visibility } from './visibility';
 
@@ -772,10 +773,11 @@ export interface StatusItem {
 /** 상태 막대 왼쪽: 형식·스키마·단위·파일 크기·삼각형·부품 수·읽은 시간 */
 export function docStatus(d: StepDoc): StatusItem[] {
   const items: StatusItem[] = [{ text: 'STEP', title: 'ISO 10303-21 교환 구조' }];
-  const schema = schemaSummary(d.info.schema);
-  if (schema) items.push({ text: schema, title: `FILE_SCHEMA: ${d.info.schema.join(', ')}` });
+  // 262차: 모르는 스키마 이름·스키마 목록·길이 단위 이름(CONVERSION_BASED_UNIT)은 파일 글 — 길이 한도·제어 문자 기호(ftext.ts clipText — 전에는 수만 자가 칸·말풍선에 그대로 들었다)
+  const schema = clipText(schemaSummary(d.info.schema));
+  if (schema) items.push({ text: schema, title: `FILE_SCHEMA: ${clipText(d.info.schema.join(', '))}` });
   const u = unitLabel(d.scene.units);
-  items.push({ text: u ? `단위 ${u}` : '단위 모름', title: d.info.lengthUnit ? `파일 길이 단위: ${d.info.lengthUnit}` : '파일에 길이 단위가 없습니다' });
+  items.push({ text: u ? `단위 ${u}` : '단위 모름', title: d.info.lengthUnit ? `파일 길이 단위: ${clipText(d.info.lengthUnit)}` : '파일에 길이 단위가 없습니다' });
   items.push({ text: formatBytes(d.size), title: `파일 크기 ${fmtCount(d.size)} 바이트` });
   const c = sceneCounts(d.scene);
   items.push({ text: `삼각형 ${fmtCount(c.triangles)}`, title: `메시 ${fmtCount(c.meshes)}개` });

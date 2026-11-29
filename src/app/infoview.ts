@@ -7,7 +7,7 @@ import type { Fmt } from './display';
 import { h } from './dom';
 import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
 import { formatBytes, formatMs, fmtCount } from './format';
-import { fileSpan, isolateText } from './ftext';
+import { clipText, fileSpan, isolateText } from './ftext';
 import { warningNodes } from './warnparts';
 
 /** 이름·값 줄: 이름 dt·값 dd(167차 — 묶음마다 줄들을 dl 하나에 넣어 화면 읽기가 짝으로 읽는다, 패널 속성 줄과 같은 꼴) */
@@ -32,7 +32,8 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
   const docRows: HTMLElement[] = [
     fileRow('파일', d.name),
     row('크기', `${formatBytes(d.size)} (${fmtCount(d.size)} 바이트)`),
-    row('형식', `STEP ${schemaSummary(info.schema)}`.trim()),
+    // 262차: 모르는 스키마 이름·길이 단위 이름·경고의 개체 이름은 파일 글 — 길이 한도·제어 문자 기호(clipText — 전에는 수만 자가 dd 글·말풍선에 그대로 들었다)
+    row('형식', clipText(`STEP ${schemaSummary(info.schema)}`.trim())),
     row('읽은 시간', formatMs(d.openMs)),
   ];
   if (d.source) {
@@ -65,7 +66,7 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     if (r.some(Boolean)) out.push(section('파일 머리', h('dl', {}, ...r)));
   }
 
-  out.push(section('단위', h('dl', {}, row('장면 단위', u || '모름'), row('파일 길이 단위', info.lengthUnit || '모름'), row('표시 단위', f.unit || '—'), row('소수 자리', String(f.decimals)))));
+  out.push(section('단위', h('dl', {}, row('장면 단위', u || '모름'), row('파일 길이 단위', clipText(info.lengthUnit) || '모름'), row('표시 단위', f.unit || '—'), row('소수 자리', String(f.decimals)))));
 
   const st = info.stats;
   const statRows: HTMLElement[] = [];
@@ -89,7 +90,7 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     out.push(
       section(
         `경고 ${fmtCount(warns.length)}개`,
-        h('ul', { class: 'warn-list' }, ...warns.slice(0, LIMIT).map((w) => h('li', {}, ...warningNodes(w)))),
+        h('ul', { class: 'warn-list' }, ...warns.slice(0, LIMIT).map((w) => h('li', {}, ...warningNodes(clipText(w))))),
         warns.length > LIMIT ? h('p', { class: 'hint' }, `처음 ${LIMIT}개만 보입니다.`) : null,
       ),
     );
