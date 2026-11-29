@@ -9,6 +9,7 @@
 import type { SectionAxis, SectionState, Viewer3d } from 'opencad-viewer3d';
 import type { Fmt } from './display';
 import { h, icon } from './dom';
+import { composing } from './keys';
 
 export interface SectionBarHost {
   readonly viewerRef: Viewer3d | null;
@@ -52,7 +53,8 @@ export class SectionBar {
     this.num = h('input', { type: 'number', class: 'section-num', id: 'section-pos', step: 'any', 'aria-label': '단면 위치(숫자)', 'aria-describedby': 'section-unit' });
     this.num.addEventListener('change', () => this.applyNumber());
     this.num.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      // 263차: 입력기 조합 중 Enter는 조합을 끝내는 키 — 걸지 않는다(브라우저가 아직 빈 값이면 「읽지 못했습니다」로 되돌렸다)
+      if (e.key === 'Enter' && !composing(e)) {
         e.preventDefault();
         this.applyNumber();
       }

@@ -12,6 +12,7 @@ import type { InterferencePair } from './interference';
 import type { Fmt } from './display';
 import { bodyName, itemById, meshById, nodeItems, type PanelTab, type StepDoc, TREE_LIMIT } from './doc';
 import { fmtCount } from './format';
+import { composing } from './keys';
 import { allExpandableKeys, filterRows, visibleRows } from './tree';
 import type { TreeView, VList } from './treeview';
 import type { PmiView } from './pmiview';
@@ -371,9 +372,13 @@ export class Panel {
       autocomplete: 'off',
     });
     input.value = d.treeFilter;
-    input.addEventListener('input', () => {
+    // 263차: 입력기 조합 중에는 늦춤이 지나도 다시 그리지 않는다(다시 그리기가 이 칸을 새로 만들어 조합이 끊겼다 — 한글 「볼」을 치다 쉬면 「보」가 굳고 ㄹ이 따로).
+    // 조합이 끝나면(compositionend) 마지막 글로 한 번
+    let typing = false;
+    const refilter = (): void => {
       clearTimeout(this.filterTimer);
       this.filterTimer = window.setTimeout(() => {
+        if (typing) return;
         const was = d.treeFilter;
         d.treeFilter = input.value;
         d.treeLimit = TREE_LIMIT;
@@ -381,9 +386,17 @@ export class Panel {
         // 244차(WCAG 4.1.3): 결과 수 줄은 다시 그린 본문의 새 줄이라 알림 영역이 아니다 — 거르기 값이 바뀌었으면 같은 글을 앱 알림 칸으로 한 번(다시 그리기·Esc로 지움은 알리지 않음)
         if (input.value.trim() !== was.trim() && this.doc === d && d.panelTab === 'tree' && this.filterNote) this.host.say?.(this.filterNote);
       }, 160);
+    };
+    input.addEventListener('input', refilter);
+    input.addEventListener('compositionstart', () => (typing = true));
+    input.addEventListener('compositionend', () => {
+      typing = false;
+      refilter();
     });
     // Esc는 거르기를 지운다(↓로 첫 줄, Ctrl·⌘+F로 이 칸에 오기는 나무 조각 — treeview.ts)
     input.addEventListener('keydown', (ev) => {
+      // 263차: 입력기 조합 중 Esc는 조합 취소(입력기 몫) — 쓴 글을 지우지 않는다
+      if (composing(ev)) return;
       if (ev.key === 'Escape' && input.value) {
         ev.preventDefault();
         ev.stopPropagation();

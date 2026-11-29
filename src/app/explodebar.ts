@@ -18,6 +18,7 @@ import type { StepDoc } from './doc';
 import { h, icon } from './dom';
 import { EXPLODE_SCALE, explodeMoves, explodePlan, explodeStage, isScreenAxis, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
 import type { ExplodeTweaks } from './explodetweak';
+import { composing } from './keys';
 import { openMenu } from './menu';
 
 export { ExplodeTweakTool } from './explodetool';
@@ -282,6 +283,8 @@ export class ExplodeControls {
       }
     };
     this.distInput.addEventListener('keydown', (e) => {
+      // 263차: 입력기 조합 중 Enter·Esc는 조합을 끝내는 키(입력기 몫) — 걸거나 칸을 떠나지 않는다(전에는 조합 중 글을 걸어 칸을 떠나거나 쓴 글을 버렸다)
+      if (composing(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         this.distSent = null;

@@ -817,7 +817,8 @@ const KBD: Record<string, Kbd> = {
   // 단면 손잡이는 꾸밈(187차 — aria-hidden), 같은 값을 밀대(#35)·숫자 칸(#23 — Enter 바로 적용)이 나른다
   '#28': kb('alt', 'none', 'none', {
     via: ['.section-slider', '.section-num'],
-    viaEv: [['sectionbar.ts', /this\.num\.addEventListener\('keydown', \(e\) => \{\s*if \(e\.key === 'Enter'\)/]],
+    // 263차: 입력기 조합 중 Enter는 받지 않는다(keys.ts composing — tests/app/ime263.test.ts)
+    viaEv: [['sectionbar.ts', /this\.num\.addEventListener\('keydown', \(e\) => \{\s*(?:\/\/[^\n]*\s*)*if \(e\.key === 'Enter' && !composing\(e\)\)/]],
     drag: '단면 손잡이 끌기',
   }),
   // 끌어다 놓기 칸(div — 누르기만)은 안의 「파일 열기」(#4)·Ctrl·⌘+O가 같은 일
