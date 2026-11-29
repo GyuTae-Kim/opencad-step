@@ -210,15 +210,21 @@ export function indexedDbBackend(): RecentBackend | null {
   const open = () =>
     new Promise<IDBDatabase>((resolve, reject) => {
       const req = idb.open(RECENT_DB, 2);
+      // 266차(같은 앱을 연 다른 탭): 다른 탭의 연결이 판 올리기를 막아(blocked) 거부한 뒤 늦게 열린 연결은 곧 닫는다 — 전에는 탭이 사는 동안 남아
+      // (versionchange 처리기도 없이) 새 판 앱을 연 탭의 판 올리기를 끝없이 막았다. 다음 일은 다시 연다(쉬는 연결은 없다 — 거래마다 닫는다)
+      let blocked = false;
       req.onupgradeneeded = (ev) => {
         const db = req.result;
         if (ev.oldVersion < 2 && db.objectStoreNames.contains(RECENT_STORE)) db.deleteObjectStore(RECENT_STORE);
         if (!db.objectStoreNames.contains(RECENT_STORE)) db.createObjectStore(RECENT_STORE, { keyPath: 'id' });
         if (!db.objectStoreNames.contains(RECENT_DATA_STORE)) db.createObjectStore(RECENT_DATA_STORE);
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => (blocked ? req.result.close() : resolve(req.result));
       req.onerror = () => reject(req.error ?? new Error('IndexedDB'));
-      req.onblocked = () => reject(new Error('IndexedDB blocked'));
+      req.onblocked = () => {
+        blocked = true;
+        reject(new Error('IndexedDB blocked'));
+      };
     });
   /** 거래 하나: fn이 요청을 걸고, 거래가 끝나면(complete — 쓰기는 디스크에 남았을 때) 마지막 요청 결과를 돌려준다 */
   const run = async <T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T | undefined> => {

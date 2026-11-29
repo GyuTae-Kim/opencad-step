@@ -3030,7 +3030,7 @@ export class StepApp {
   setDisplay(next: Partial<DisplaySettings>): void {
     const quality = this.display.quality;
     this.display = { ...this.display, ...next };
-    writeDisplaySettings(safeLocalStorage(), this.display);
+    writeDisplaySettings(safeLocalStorage(), next);
     this.refreshFmt();
     if (this.display.quality !== quality) void this.retessellate();
   }
