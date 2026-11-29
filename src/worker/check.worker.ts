@@ -30,3 +30,7 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest>) => {
     ctx.postMessage({ id: req.id, type: 'error', message: e instanceof Error ? e.message : String(e) } satisfies CheckResponse);
   }
 };
+
+// 254차: 화면이 보낸 것을 풀지 못하면(messageerror — 어느 요청인지 모른다) id 0 오류로 알린다(검사 번호는 1부터).
+// 화면(app.ts runInterference)은 이것을 워커가 멈춘 것과 같은 길로 받아 「검사 중」을 끝낸다
+ctx.onmessageerror = () => ctx.postMessage({ id: 0, type: 'error', message: '' } satisfies CheckResponse);
