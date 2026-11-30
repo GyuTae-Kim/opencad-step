@@ -425,6 +425,7 @@
   "멈추기": "Stop",
   "메모": "Note",
   "메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.": "The file could not be read to the end due to insufficient memory. Close other tabs or try a smaller file.",
+  "메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.": "Not enough memory. Close other tabs and try again.",
   "면": "Face",
   "면 개체 없음": "No face objects",
   "면 고르기": "Select faces",

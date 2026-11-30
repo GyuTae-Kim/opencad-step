@@ -152,7 +152,8 @@ const ROWS: Row[] = [
     proof: [
       [APP, /this\.toast\(imageSaveFailed\(e\), 'error'\);/g, 2],
       [APP, /this\.toast\(exportFailed\(e\), 'error'\);/g, 2],
-      [EXPT, /this\.host\.toast\(`파일로 내보내지 못했습니다: \$\{errorText\(e\)\}`, 'error'\);/],
+      // 267차: 까닭은 failReason(메모리 꼴은 알기 쉬운 메모리 글 — lowmem267)
+      [EXPT, /this\.host\.toast\(`파일로 내보내지 못했습니다: \$\{failReason\(e\)\}`, 'error'\);/],
     ],
   },
   {

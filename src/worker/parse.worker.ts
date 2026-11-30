@@ -131,6 +131,9 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRe
       post({ id: req.id, type: 'done', result });
     }
   } catch (e) {
+    // 267차: 실패한 해석이 되부름으로 남긴 적분 거리·곡면 정의는 버린다(반쯤 만든 것 — 메모리가 모자라 던졌을 때도 쥔 채 다음 해석까지 남았다)
+    if ((props as { id: number } | null)?.id === req.id) props = null;
+    if ((surfaces as { id: number } | null)?.id === req.id) surfaces = null;
     post({ id: req.id, type: 'error', message: errorText(e) });
   }
 };
