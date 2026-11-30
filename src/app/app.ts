@@ -1025,6 +1025,9 @@ export class StepApp {
       this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`);
       return;
     }
+    // 268차: 앞 문서로 연 대화 상자는 닫는다(load의 closeMenu와 같은 꼴 — 연 채 놓은 파일이 뒤에서 열려 「표시 설정」이 앞 문서 단위로 만든 「파일 단위」 칸·안내로 남았다).
+    // 다시 삼각화(위 carry)는 그 상자의 곡면 품질에서 시작하니 닫지 않는다
+    closeDialog();
     // 좁은 화면에서 시트가 보기 높이를 바꾸므로 크기가 정해진 뒤 다시 맞춘다
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -3162,29 +3165,43 @@ export class StepApp {
       this.dropEl.hidden = false;
       this.prepareViewer();
     });
+    // 268차: 파일이 아닌 것(다른 페이지·앱 안의 링크·그림·글)은 글 칸 밖에 놓지 못하게 한다(dropEffect none — 놓을 수 없음 표시). 전에는 막지 않아 브라우저가
+    // 놓은 링크·그림 주소로 옮겨 가 연 모형·분해·측정을 잃었다. 글 칸에 글을 놓는 기본 동작은 그대로
     window.addEventListener('dragover', (e) => {
-      if (!hasFiles(e)) return;
+      const files = hasFiles(e);
+      if (!files && isTextTarget(e.target)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      if (e.dataTransfer) e.dataTransfer.dropEffect = files ? 'copy' : 'none';
     });
     window.addEventListener('dragleave', (e) => {
       if (!hasFiles(e)) return;
       depth = Math.max(0, depth - 1);
       if (!depth) this.dropEl.hidden = true;
     });
+    // 268차: 끌기가 끝난 줄을 놓기와 창 밖 dragleave 셈으로만 알아, 그 dragleave를 잃으면(Esc로 그만둘 때 보내지 않는 브라우저, 끄는 사이 포인터 밑 알림이 닫혀
+    // 빠진 칸의 dragleave는 창에 오지 않음) 덮개가 끌기 뒤에도 남아 3D 보기를 가렸다. 끄는 동안에는 포인터 사건이 오지 않으니 끌기 뒤 첫 움직임에 걷는다
+    window.addEventListener('pointermove', () => {
+      if (!depth) return;
+      depth = 0;
+      this.dropEl.hidden = true;
+    });
     window.addEventListener('drop', (e) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) {
+        if (!isTextTarget(e.target)) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       depth = 0;
       this.dropEl.hidden = true;
       // 여러 개를 놓으면 이름으로 열 만한 첫 파일(없으면 첫 파일)
       const files = [...(e.dataTransfer?.files ?? [])];
       const f = files.find((x) => isOpenableName(x.name)) ?? files[0];
+      // 268차: 여러 개면 무엇을 받는지 먼저 알린다 — 전에는 아래 손질 파일 갈래가 이 알림 앞에서 돌아가, 문서를 연 채 놓은 손질 파일 여럿의 나머지가 알림 없이 버려졌다
+      if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
       // 문서를 연 채 놓은 JSON은 분해 손질 파일로 받는다. 259차: 차례대로 — 앞 놓기를 끝까지 마친 뒤(막대 열고 닫기를 그 놓기가 쥔다 — 앞 파일을 읽는 사이 또 놓으면
       // 앞 것이 막대를 닫아 뒤 것이 알림 없이 버려졌다). 줄은 거절되지 않게 둔다(하나가 던져도 다음 놓기는 받는다 — 까닭은 콘솔에)
       if (f && this.doc && /\.json$/i.test(f.name)) return void (this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f)).catch(console.error));
       if (f) void this.openFile(f);
-      if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
     });
     // 시스템 테마가 바뀌면(사용자가 고르지 않았을 때만) 따라간다
     this.systemDark?.addEventListener('change', () => {
