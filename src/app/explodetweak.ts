@@ -107,7 +107,8 @@ export function parseTypedLengths(s: string, o: { comma: boolean; factor: number
       out.push((v * TYPED_UNITS[m[3].toLowerCase()]!) / o.sceneMm);
     } else out.push(v / (o.factor > 0 ? o.factor : 1));
   }
-  return out;
+  // 269차: 장면 단위로 바꾼 값도 유한해야 — 인치 표시·ft 단위의 1e306 이상이 바꾸며 Infinity로 넘쳐 화면 평면 두 성분이 NaN 이동(끌기 한도 검사를 지남)이 됐다
+  return out.every(Number.isFinite) ? out : null;
 }
 
 /**

@@ -113,7 +113,8 @@ export class SectionBar {
    */
   private applyNumber(): void {
     const s = this.num.value.replace(',', '.');
-    const v = Number(s);
+    // 269차: 장면 단위로 바꾼 값을 본다 — 인치 표시(mm 장면)의 1e308처럼 바꾸며 넘친 Infinity는 코어가 말없이 버려, 걸지 않은 글이 경고 없이 칸에 남았다
+    const v = this.host.fmt.toScene(Number(s));
     const viewer = this.host.viewerRef;
     if (!viewer) return;
     if (!s || !Number.isFinite(v)) {
@@ -121,7 +122,7 @@ export class SectionBar {
       this.host.toast?.('단면 위치를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.', 'warn', 5000);
       return;
     }
-    viewer.setSectionPosition(this.host.fmt.toScene(v), { world: true });
+    viewer.setSectionPosition(v, { world: true });
   }
 
   /** 코어 단면 상태에 맞춘다(null = 꺼짐) */
