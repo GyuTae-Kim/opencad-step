@@ -4,7 +4,7 @@
  * (가) 포인터·초점을 옮기지 않고 닫을 수 있고(Esc — 다른 내용을 가리지 않거나 입력 오류 알림이면 예외), (나) 포인터로 띄운 것은 그 위로 포인터를 옮겨도 남고,
  * (다) 올림·초점이 걷히거나 닫거나 정보가 낡을 때까지 남는다(시간으로 저절로 사라지지 않음). 브라우저 title 말풍선은 사용자 에이전트 몫이라 셈 밖.
  * - 감사 표(HOVERS — README 개발 절 239차 문단): 띄우는 내용 넷(측정 스냅 이름·스냅 표식·측정 고무줄 거리 글상자·겹친 것 고르기 줄 미리 강조)의 판정과 근거 원문,
- *   올림·초점 사건 자리(SITES — src 전체 .ts에서 addEventListener·listen·on(이름 글) 26곳 — 새 자리가 표 밖에 생기면 실패), 시간 닫힘(TIMERS — setTimeout 자리마다 일),
+ *   올림·초점 사건 자리(SITES — src 전체 .ts에서 addEventListener·listen·on(이름 글) 27곳(268차 창 pointermove 하나 더함) — 새 자리가 표 밖에 생기면 실패), 시간 닫힘(TIMERS — setTimeout 자리마다 일),
  *   스타일시트 올림·초점 규칙이 그 칸 자신의 꼴(바탕·글 색·테두리·윤곽·그림자·밝기)만 바꾸는지(보이게 하는 선언이면 표에 — 지금 쌓임 하나).
  * - 포인터 자리 읽기(커서 아래 점의 이름·커서까지 거리): (나)는 「해당 없음 — 포인터가 곧 입력」. 실제 코어로 포인터 밑을 가리지 않음·10분 뒤에도 남음·캔버스를 떠나면 거둠·Esc가 지움을 본다.
  * - 겹친 것 고르기 줄 미리 강조: 줄 초점·마우스로 띄우고, 메뉴 밖으로 나가도·10분 뒤에도 남고, Esc가 메뉴를 닫으며 되돌린다(DOM 사건).
@@ -134,7 +134,7 @@ function sitesOf(text: string): string[] {
 /** 자리마다 하는 일 — row: 표 줄(H4·S2) 또는 toast(알림 멈춤 — 4절)·press(누름·끌기)·none(보이는 내용 없음) */
 const SITES: Record<string, { events: string[]; what: string; row: 'H4' | 'S2' | 'toast' | 'press' | 'none' }> = {
   'src/app/aim.ts': { events: ['pointermove'], what: '손가락 길게 누른 정밀 조준 끌기', row: 'press' },
-  'src/app/app.ts': { events: ['pointermove', 'pointerleave', 'focus', 'blur', 'blur'], what: '화살표 임자·잠금 안내(218차), Shift 뗌 접선 잠금 풀기', row: 'S2' },
+  'src/app/app.ts': { events: ['pointermove', 'pointerleave', 'focus', 'blur', 'blur', 'pointermove'], what: '화살표 임자·잠금 안내(218차), Shift 뗌 접선 잠금 풀기, 끌기 뒤 첫 움직임에 남은 끌어 놓기 덮개 걷기(268차 — 띄우지 않고 걷기만)', row: 'S2' },
   'src/app/ctxmenu.ts': { events: ['focusin', 'pointermove'], what: '겹친 것 고르기 줄 미리 강조', row: 'H4' },
   'src/app/dom.ts': { events: ['focusin', 'pointerenter', 'pointerleave', 'focusin', 'focusout'], what: '알림 — 들어오기 전 초점 기억, 올림·초점이면 닫힘 시간 멈춤(160차)', row: 'toast' },
   'src/app/explodebar.ts': { events: ['focus', 'blur'], what: '분해 거리 칸 — 보낸 값 지움·떼면 보냄', row: 'none' },
@@ -223,14 +223,14 @@ describe('239차: 올림·초점으로 뜨는 내용 감사 표(WCAG 1.4.13)', (
     for (const h of HOVERS.filter((x) => x.b[0] === 'na')) expect(h.b[1], h.id).toMatch(/포인터 자리 읽기|커서 자리 표식|따라 움직임/);
   });
 
-  it('올림·초점 사건 자리: src 전체 26곳이 표와 같다(새 자리가 생기면 표에 더해야 통과), 속성 꼴(.onfocus =·h 속성 onpointer…)은 0', () => {
+  it('올림·초점 사건 자리: src 전체 27곳(268차 창 pointermove 하나 더함)이 표와 같다(새 자리가 생기면 표에 더해야 통과), 속성 꼴(.onfocus =·h 속성 onpointer…)은 0', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const s = sitesOf(t);
       if (s.length) got[f] = s;
     }
     expect(got).toEqual(Object.fromEntries(Object.entries(SITES).map(([f, s]) => [f, s.events])));
-    expect(Object.values(got).flat()).toHaveLength(26);
+    expect(Object.values(got).flat()).toHaveLength(27);
     expect(SRC.filter(([, t]) => /\.on(?:pointer|mouse)(?:enter|over|move|leave|out)\s*=|\.on(?:focus|focusin|focusout|blur)\s*=|\bon(?:pointer|mouse)(?:enter|over|move|leave|out)\s*:/.test(t)).map(([f]) => f)).toEqual([]);
     // 내용을 띄우는 자리는 표 줄 H4(미리 강조)·S2(제자리 안내)뿐 — 나머지는 누름·알림 멈춤·보이는 내용 없음
     expect(Object.entries(SITES).filter(([, s]) => s.row === 'H4' || s.row === 'S2').map(([f]) => f)).toEqual(['src/app/app.ts', 'src/app/ctxmenu.ts']);
