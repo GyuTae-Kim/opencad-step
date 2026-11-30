@@ -47,9 +47,14 @@ export function readDisplaySettings(store: Store): DisplaySettings {
   }
 }
 
-export function writeDisplaySettings(store: Store, s: DisplaySettings): void {
+/**
+ * 표시 설정 쓰기 — 바꾼 칸만. 266차(같은 앱을 연 다른 탭): 쓰기 직전 저장소를 다시 읽어 합친다 — 전에는 이 탭이 읽어 둔 묶음 전체를 써,
+ * 다른 탭이 그 사이 고른 길이 단위·곡면 품질을 옛 값으로 지웠다(이 탭 화면은 다른 탭을 따라가지 않는다 — 다시 열면 합친 값)
+ */
+export function writeDisplaySettings(store: Store, s: Partial<DisplaySettings>): void {
   try {
-    store?.setItem(DISPLAY_KEY, JSON.stringify({ unit: s.unit, decimals: s.decimals, quality: s.quality }));
+    const m = { ...readDisplaySettings(store), ...s };
+    store?.setItem(DISPLAY_KEY, JSON.stringify({ unit: m.unit, decimals: m.decimals, quality: m.quality }));
   } catch {
     /* 저장소를 못 쓰는 환경 */
   }
