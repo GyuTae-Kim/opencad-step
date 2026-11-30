@@ -35,7 +35,7 @@ import { CUBE_FACES } from 'opencad-viewer3d/viewcube';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { stepToScene, type StepMeta } from '../../src/scene';
 import { bodyTitle, createDoc, docStatus, productAt, selectionItemIds, type PanelTab, type StepDoc } from '../../src/app/doc';
-import { errorText, friendlyError, type ParseResult } from '../../src/app/protocol';
+import { failReason, friendlyError, type ParseResult } from '../../src/app/protocol';
 import { nodeLabel } from '../../src/app/tree';
 import { Panel, type PanelHost } from '../../src/app/panel';
 import * as TV from '../../src/app/treeview';
@@ -370,8 +370,8 @@ const EXPORT_ITEMS = cut(/\n {2}exportItems\(\): MenuItem\[\] \{\n([\s\S]*?)\n {
 
 /** app.ts translateUi(파일·캔버스로 나가는 글을 지금 화면 언어로 — 번역층과 같은 사전) */
 const translateUi = new Function('translateCatalog', 'ko', TRANSLATE_UI).bind(null, translateCatalog) as (ko: string) => string;
-/** app.ts imageSaveFailed */
-const imageSaveFailed = (e: unknown): string => new Function('e', 'translateUi', 'errorText', IMAGE_FAIL)(e, translateUi, errorText) as string;
+/** app.ts imageSaveFailed(267차: 까닭은 failReason — 메모리 꼴만 메모리 글, 그 밖은 errorText 그대로) */
+const imageSaveFailed = (e: unknown): string => new Function('e', 'translateUi', 'failReason', IMAGE_FAIL)(e, translateUi, failReason) as string;
 /** app.ts exportItems(고른 것·측정 기록·PMI 표 — 이 문서) */
 function exportItems(d: StepDoc): MenuItem[] {
   return new Function('selectionItemIds', EXPORT_ITEMS).call({ doc: d }, selectionItemIds) as MenuItem[];

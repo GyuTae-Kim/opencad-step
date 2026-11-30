@@ -44,7 +44,7 @@ import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { interferenceLabel, Panel } from './panel';
-import { emptyReason, errorText, friendlyError, sceneHasGeometry, sniffStep } from './protocol';
+import { emptyReason, errorText, failReason, friendlyError, sceneHasGeometry, sniffStep } from './protocol';
 import { recentFocus, recentId, RecentStore, recentTimeLabel, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
 import { arrowLock, circleCenters, type CurveSnap, hoverSnapLabel, isTrackDir, lockMeet, type LockName, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
@@ -845,6 +845,8 @@ export class StepApp {
     let reading = true;
     // 178차: 다 열었는지(finally에서 곡면 품질을 견줄 때)
     let done = false;
+    // 267차: 해석이 워커에 적분 거리·곡면 정의를 남겼는지(그 뒤 화면 쪽에서 실패하면 워커째 버린다)
+    let left = false;
     closeMenu();
     const seq = ++this.loadSeq;
     this.abort?.abort();
@@ -879,6 +881,7 @@ export class StepApp {
         attempt.error('empty');
         throw Object.assign(new Error('그릴 형상(B-rep·삼각형)을 찾지 못했습니다.'), { detail: emptyReason(res.scene) });
       }
+      left = !!(res.props || res.surfaces);
       this.setLoading({ name, fraction: 1, stage: '화면에 올리는 중' });
       await nextPaint();
       if (seq !== this.loadSeq) return false;
@@ -904,6 +907,9 @@ export class StepApp {
       if (seq !== this.loadSeq) return false;
       if (e instanceof ParseCancelled || (e instanceof DOMException && e.name === 'AbortError')) return false;
       attempt.error(reading ? (input === 'url' ? 'fetch_error' : 'read_error') : 'parse_error');
+      // 267차: 해석 뒤 화면 쪽(문서 만들기·3D 보기)에서 실패하면(메모리 등) 그 해석이 워커에 남긴 적분 거리·곡면 정의를 워커째 버린다 —
+      // 전에는 워커가 쥔 채 남아 메모리를 돌려받지 못했고, 앞 문서가 두 점 측정을 켜면 새 파일의 곡면 정의를 받았다(다음 열기는 새 워커)
+      if (left) this.client.dispose();
       // 조각마다 따로 번역되게(파일 이름은 그대로) 문장 단위로 나눠 보인다
       const detail = (e as { detail?: string } | null)?.detail;
       const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e)), ...(detail ? [detail] : [])];
@@ -936,8 +942,9 @@ export class StepApp {
         setTimeout(go, 100);
         return;
       }
-      const ok = this.client.integrateProps((u) => {
-        applyDocProps(doc, u);
+      // 267차: broken — 워커가 멈춰(메모리 등) 그만뒀다(속성 탭 안내가 「다른 파일을 여느라」가 아니게)
+      const ok = this.client.integrateProps((u, broken) => {
+        applyDocProps(doc, u, broken);
         if (this.doc !== doc) return;
         const now = performance.now();
         if (u !== 'stopped' && !u.finished && now - last < 250) return;
@@ -1638,9 +1645,10 @@ export class StepApp {
     this.checkWorker = w;
     // 워커가 멈추면(onerror) — 254차: 주고받는 것을 풀지 못하거나(messageerror — 이쪽, 워커 쪽은 id 0 오류) 요청을 보내지 못해도 같은 길로 검사를 끝낸다
     // (「검사 중」에 남지 않게). 이미 끝낸 워커의 늦은 알림은 버린다
+    // 267차: 메모리 꼴 글(복제 실패·RangeError)은 알기 쉬운 메모리 글로(전에는 영어 그대로 「검사하지 못했습니다: Data cannot be cloned…」)
     const fail = (message?: string): void => {
       if (this.checkWorker !== w) return;
-      d.interference = { running: false, done: 0, total: 0, error: message || '검사 워커가 멈췄습니다' };
+      d.interference = { running: false, done: 0, total: 0, error: message ? failReason(message) : '검사 워커가 멈췄습니다' };
       w.terminate();
       this.checkWorker = null;
       this.panel.onInterference();
@@ -1657,7 +1665,7 @@ export class StepApp {
         const inside = m.result.pairs.filter((p) => p.inside).length;
         this.toast(n ? (inside ? `간섭 ${fmtCount(n)}쌍을 찾았습니다(안에 든 것 ${fmtCount(inside)}쌍 포함).` : `간섭 ${fmtCount(n)}쌍을 찾았습니다.`) : '간섭을 찾지 못했습니다(맞닿음은 간섭으로 치지 않습니다).', n ? 'warn' : 'info');
       } else {
-        d.interference = m.type === 'done' ? { running: false, done: 0, total: 0, result: m.result } : { running: false, done: 0, total: 0, error: m.message };
+        d.interference = m.type === 'done' ? { running: false, done: 0, total: 0, result: m.result } : { running: false, done: 0, total: 0, error: failReason(m.message) };
         w.terminate();
         if (this.checkWorker === w) this.checkWorker = null;
       }
@@ -3673,13 +3681,13 @@ function translateUi(ko: string): string {
 /**
  * 그림 저장 실패 알림. 까닭(코어 Error 글 — 「3D 보기 문맥이 없어 그림을 만들 수 없습니다」 등)은 틀 「그림을 저장하지 못했습니다: {0}」의 자리 값이다.
  * 115차는 번역층이 틀 값을 그대로 두어 끼우기 전에 화면 언어로 옮겼다. 230차(WCAG 3.1.2): 오류 알림은 앱 글 칸(212차)이라 번역층이 틀 값도 옮기므로 원문 그대로 끼운다
- * (미리 옮긴 까닭은 알림이 떠 있는 동안 언어를 바꾸면 앞 언어로 남았다)
+ * (미리 옮긴 까닭은 알림이 떠 있는 동안 언어를 바꾸면 앞 언어로 남았다). 267차: 메모리 꼴 까닭(큰 그림 버퍼·임시 주소)은 알기 쉬운 메모리 글(failReason — 전에는 영어 그대로)
  */
 function imageSaveFailed(e: unknown): string {
-  return `그림을 저장하지 못했습니다: ${errorText(e)}`;
+  return `그림을 저장하지 못했습니다: ${failReason(e)}`;
 }
 
-/** 257차: 파일 내보내기 실패 알림(STL·OBJ·복사 뒤 파일 — 분해 손질 도구도 같은 틀). 까닭은 틀 「파일로 내보내지 못했습니다: {0}」의 자리 값(그림 실패 틀과 같은 꼴) */
+/** 257차: 파일 내보내기 실패 알림(STL·OBJ·복사 뒤 파일 — 분해 손질 도구도 같은 틀). 까닭은 틀 「파일로 내보내지 못했습니다: {0}」의 자리 값(그림 실패 틀과 같은 꼴). 267차: 메모리 꼴은 failReason */
 function exportFailed(e: unknown): string {
-  return `파일로 내보내지 못했습니다: ${errorText(e)}`;
+  return `파일로 내보내지 못했습니다: ${failReason(e)}`;
 }

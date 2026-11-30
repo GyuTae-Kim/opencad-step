@@ -166,7 +166,8 @@ const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ['O14', '손질 파일 글 읽기 뒤', ['고침'], [[EXPT, /text = await file\.text\(\);[\s\S]{0,160}\}\s*\/\/ 255차[^\n]*\n\s*if \(this\.host\.opened\(\) !== d\) return false;\s*return this\.importText\(d, text\);/]]],
   ['O15', '열기 상자·끌어 오기의 뷰어 미리 만들기', ['살아 있음'], [[APP, /if \(!this\.viewer && !this\.doc && !this\.loading\) await this\.ensureViewer\(\);/]]],
   ['P1', '질량 속성 소식', ['살아 있음', '거둠'], [
-    [APP, /applyDocProps\(doc, u\);\s*if \(this\.doc !== doc\) return;/],
+    // 267차: 워커가 멈춰 그만둔 것(broken)도 함께 넘긴다
+    [APP, /applyDocProps\(doc, u, broken\);\s*if \(this\.doc !== doc\) return;/],
     [CLIENT, /if \(!to \|\| to\.id !== m\.id\) return;/],
   ]],
   ['P2', '곡면 정의 받기', ['살아 있음', '거둠'], [

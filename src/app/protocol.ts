@@ -225,12 +225,23 @@ export function emptyReason(s: Pick<Scene3d, 'warnings' | 'meta'>): string | und
   return other[0];
 }
 
+/**
+ * 메모리가 모자란 꼴의 오류 글. 267차: V8의 글 길이·Map/Set 크기 한도, SpiderMonkey(Firefox)·구조적 복제 실패(DataCloneError — Firefox·Safari 글)를 더했다
+ * (전에는 그 글이 영어 그대로 알림에 들어갔다). JavaScriptCore(Safari)는 「Out of memory」
+ */
+const MEMORY = /out of memory|allocation (failed|size)|Invalid (typed )?array length|Invalid string length|array buffer length|maximum size|not be cloned/i;
+
+/** 267차: 메모리가 모자란 오류면 단계를 가리지 않는 알림 글(그림 저장·내보내기·간섭 검사 — 열기 글은 「파일을 끝까지 읽지 못했습니다」라 단계가 틀림), 아니면 errorText */
+export function failReason(e: unknown): string {
+  const m = errorText(e);
+  return MEMORY.test(m) ? '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.' : m;
+}
+
 /** 워커·해석기 오류 글 → 화면에 보일 알기 쉬운 글 */
 export function friendlyError(message: string): string {
   const m = message.trim();
-  if (/out of memory|allocation failed|Array buffer allocation|Invalid array length|Invalid typed array length/i.test(m))
-    return '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
-  if (/Maximum call stack/i.test(m)) return '파일 구조가 너무 깊어 읽지 못했습니다.';
+  if (MEMORY.test(m)) return '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
+  if (/Maximum call stack|too much recursion/i.test(m)) return '파일 구조가 너무 깊어 읽지 못했습니다.';
   if (/WebGL2/i.test(m)) return m;
   if (!m) return '알 수 없는 오류로 파일을 열지 못했습니다.';
   return m;

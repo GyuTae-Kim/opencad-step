@@ -72,6 +72,8 @@ export interface DocProps {
   timedOut: number;
   /** 적분 시간(ms) */
   ms: number;
+  /** 267차: stopped가 워커가 멈춰서(메모리 등 — 다른 파일을 열어서가 아니다) */
+  broken?: boolean;
 }
 
 /** 고른 항목 묶음(레이어·PMI 목록에서 고른 것) */
@@ -237,11 +239,13 @@ export function createDoc(name: string, size: number, res: ParseResult): StepDoc
  * 워커가 보낸 질량 속성 적분 소식을 문서에 넣는다: 값은 면 표(faces.tables[i].props)에, 기다리던 표에서 빼고,
  * 다 했으면 done(시간 한도 수는 정보 탭 통계에도), 'stopped'면 멈춤(남은 표는 삼각형 값)
  */
-export function applyDocProps(d: StepDoc, u: PropsProgress | 'stopped'): void {
+export function applyDocProps(d: StepDoc, u: PropsProgress | 'stopped', broken?: boolean): void {
   const st = d.props;
   if (st.state !== 'running') return;
   if (u === 'stopped') {
     st.state = 'stopped';
+    // 267차: 워커가 멈춰 그만뒀으면 속성 탭 안내가 그 까닭(전에는 「다른 파일을 여느라」)
+    if (broken) st.broken = true;
     return;
   }
   for (const r of u.results) {

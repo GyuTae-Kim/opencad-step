@@ -122,10 +122,11 @@ describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {
 
   it('257차 고침 줄: 실패 알림 틀 「파일로 내보내지 못했습니다: {0}」(STL·OBJ·복사 뒤 파일·분해 손질), 기록은 건넨 뒤·건넸을 때만(표 그대로)', () => {
     const app = textOf(APP);
+    // 267차: 까닭은 failReason(메모리 꼴은 알기 쉬운 메모리 글 — lowmem267, 그 밖은 errorText 그대로)
     expect([
-      app.includes('function exportFailed(e: unknown): string {\n  return `파일로 내보내지 못했습니다: ${errorText(e)}`;'),
+      app.includes('function exportFailed(e: unknown): string {\n  return `파일로 내보내지 못했습니다: ${failReason(e)}`;'),
       app.match(/this\.toast\(exportFailed\(e\), 'error'\);/g)?.length,
-      textOf(TOOL).includes("this.host.toast(`파일로 내보내지 못했습니다: ${errorText(e)}`, 'error');"),
+      textOf(TOOL).includes("this.host.toast(`파일로 내보내지 못했습니다: ${failReason(e)}`, 'error');"),
     ]).toEqual([true, 2, true]);
     expect(app.split('\n').flatMap((l) => (/\btrackExport\(/.test(l) && !/^\s*import /.test(l) ? [l.trim()] : []))).toEqual([
       "trackExport('png');",
@@ -179,6 +180,8 @@ const DENIED = new DOMException('Write permission denied.', 'NotAllowedError');
 /** 가짜 임시 주소: throw — 메모리(던짐), Blob이 아니면 브라우저처럼 TypeError. 만든 것·거둔 것·내려받은 이름을 센다 */
 const urls = { mode: 'ok' as 'ok' | 'throw', made: [] as string[], revoked: [] as string[], n: 0, downloads: [] as string[] };
 const NO_MEMORY = new Error('Out of memory');
+/** 267차: 메모리 꼴 까닭(큰 버퍼·글·임시 주소)의 알림 글 — protocol.ts failReason(전에는 영어 원문 그대로) */
+const MEMORY = '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.';
 const NOT_BLOB = new TypeError("Failed to execute 'createObjectURL' on 'URL': Overload resolution failed.");
 
 /** 앱 안쪽(시험에서만 읽는다) */
@@ -433,7 +436,7 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
     expect(await press(() => menuItem('PNG 그림'))).toEqual(failed(IMAGE_FAIL(TAINTED)));
     shot.mode = 'ok';
     urls.mode = 'throw';
-    expect(await press(() => menuItem('PNG 그림'))).toEqual(failed(IMAGE_FAIL(NO_MEMORY)));
+    expect(await press(() => menuItem('PNG 그림'))).toEqual(failed(['error', `그림을 저장하지 못했습니다: ${MEMORY}`]));
     urls.mode = 'ok';
     // 다시 누르면 된다(다)
     expect(await press(() => menuItem('PNG 그림'))).toEqual({
@@ -484,13 +487,14 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
   it('STL·OBJ(X4): 아주 큰 모형의 STL 버퍼·OBJ 글 RangeError, 임시 주소가 던짐이면 잡히지 않은 거부 없이 「파일로 내보내지 못했습니다: …」 하나·기록 0, 되면 내보냄 알림·기록 stl·주소 거둠', async () => {
     try {
       H.fail.stl = true;
-      expect(await press(() => menuItem('STL — 보이는 것'))).toEqual(failed(['error', '파일로 내보내지 못했습니다: Array buffer allocation failed']));
+      // 267차: 메모리 꼴 까닭은 영어 원문이 아니라 알기 쉬운 메모리 글(failReason)
+      expect(await press(() => menuItem('STL — 보이는 것'))).toEqual(failed(['error', `파일로 내보내지 못했습니다: ${MEMORY}`]));
       H.fail.stl = false;
       H.fail.obj = true;
-      expect(await press(() => menuItem('OBJ — 보이는 것'))).toEqual(failed(['error', '파일로 내보내지 못했습니다: Invalid string length']));
+      expect(await press(() => menuItem('OBJ — 보이는 것'))).toEqual(failed(['error', `파일로 내보내지 못했습니다: ${MEMORY}`]));
       H.fail.obj = false;
       urls.mode = 'throw';
-      expect(await press(() => menuItem('STL — 보이는 것'))).toEqual(failed(['error', '파일로 내보내지 못했습니다: Out of memory']));
+      expect(await press(() => menuItem('STL — 보이는 것'))).toEqual(failed(['error', `파일로 내보내지 못했습니다: ${MEMORY}`]));
     } finally {
       H.fail.stl = H.fail.obj = false;
       urls.mode = 'ok';
@@ -540,7 +544,7 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
       clip.mode = 'denied';
       for (const [label] of CSV) {
         urls.mode = 'throw';
-        expect([label, await press(() => menuItem(label))]).toEqual([label, failed(['error', '파일로 내보내지 못했습니다: Out of memory'])]);
+        expect([label, await press(() => menuItem(label))]).toEqual([label, failed(['error', `파일로 내보내지 못했습니다: ${MEMORY}`])]);
         urls.mode = 'ok';
         // 손가락 기기: 클립보드가 안 되면 공유 시트 — 그만두면(AbortError) 아무것도 건네지 않았다
         inner.coarse = { matches: true };
@@ -599,7 +603,7 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
       urls.mode = 'throw';
       // 메뉴가 부르는 길 그대로(약속은 메뉴가 버린다 — 시험이 받는다)
       const run = (): void => void calls.push(tool.exportFile().then((v) => (ok = v)));
-      expect([await press(run), ok]).toEqual([failed(['error', '파일로 내보내지 못했습니다: Out of memory']), false]);
+      expect([await press(run), ok]).toEqual([failed(['error', `파일로 내보내지 못했습니다: ${MEMORY}`]), false]);
       urls.mode = 'ok';
       ok = undefined;
       expect([await press(run), ok]).toEqual([

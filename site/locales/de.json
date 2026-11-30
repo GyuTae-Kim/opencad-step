@@ -425,6 +425,7 @@
   "멈추기": "Stoppen",
   "메모": "Notiz",
   "메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.": "Die Datei konnte wegen unzureichendem Speicher nicht bis zum Ende gelesen werden. Schließen Sie andere Tabs oder versuchen Sie es mit einer kleineren Datei.",
+  "메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.": "Nicht genügend Speicher. Schließen Sie andere Tabs und versuchen Sie es erneut.",
   "면": "Fläche",
   "면 개체 없음": "Keine Flächenobjekte",
   "면 고르기": "Flächen auswählen",

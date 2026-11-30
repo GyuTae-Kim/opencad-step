@@ -32,8 +32,8 @@ export class ParseClient {
   private pending = new Map<number, Pending>();
   /** 마지막으로 끝낸 해석(워커에 적분 거리가 남은 것) */
   private lastDone = 0;
-  /** 적분 소식을 받을 곳(해석 하나) */
-  private propsTo: { id: number; onUpdate: (u: PropsUpdate) => void } | null = null;
+  /** 적분 소식을 받을 곳(해석 하나). broken: 멈춤이 워커가 멈춰서(267차 — 다른 해석을 시작해서가 아니다) */
+  private propsTo: { id: number; onUpdate: (u: PropsUpdate, broken?: boolean) => void } | null = null;
   /** 마지막으로 끝낸 해석 가운데 워커에 곡면 정의가 남은 것과 그 요청을 기다리는 곳 */
   private lastSurf = 0;
   private surfTo = new Map<number, (d: FaceSurfacePayload | null) => void>();
@@ -93,7 +93,7 @@ export class ParseClient {
    * 마지막으로 끝낸 해석의 질량 속성 적분을 워커에 맡긴다(ParseResult.props가 있을 때 — 문서를 보인 뒤).
    * 진행은 onUpdate로 온다(끝나면 finished). 맡길 것이 없으면(해석 뒤 다른 해석을 시작했거나 워커가 바뀜) false
    */
-  integrateProps(onUpdate: (u: PropsUpdate) => void): boolean {
+  integrateProps(onUpdate: (u: PropsUpdate, broken?: boolean) => void): boolean {
     const w = this.worker;
     const id = this.lastDone;
     if (!w || !id || this.pending.size) return false;
@@ -103,11 +103,11 @@ export class ParseClient {
     return true;
   }
 
-  /** 질량 속성을 기다리는 곳에 멈춤을 알리고 잊는다 */
-  private stopProps(): void {
+  /** 질량 속성을 기다리는 곳에 멈춤을 알리고 잊는다(broken: 워커가 멈춰서 — 267차) */
+  private stopProps(broken = false): void {
     const p = this.propsTo;
     this.propsTo = null;
-    p?.onUpdate('stopped');
+    p?.onUpdate('stopped', broken);
   }
 
   /** 워커를 미리 띄워 둔다(첫 열기 때 모듈 받기·준비 시간을 줄인다) */
@@ -142,7 +142,7 @@ export class ParseClient {
     const broken = (message?: string): void => {
       if (this.worker !== w) return;
       this.fail(new Error(message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
-      this.stopProps();
+      this.stopProps(true);
       this.lastDone = 0;
       this.dropSurfaces();
       w.terminate();

@@ -554,7 +554,8 @@ describe('3부 실제 앱: 워커가 던지거나 풀지 못해도 오류 알림
       mode.postThrows = false;
     }
     const st = app.doc!.interference;
-    expect([thrown, st?.running, st?.error, lastCheck().terminated]).toEqual([undefined, false, CLONE, true]);
+    // 267차: 복제 실패(메모리) 까닭은 영어 원문이 아니라 알기 쉬운 메모리 글(protocol.ts failReason — lowmem267)
+    expect([thrown, st?.running, st?.error, lastCheck().terminated]).toEqual([undefined, false, '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.', true]);
     app.clearInterference();
   });
 
