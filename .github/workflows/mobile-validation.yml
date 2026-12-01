@@ -43,7 +43,10 @@ jobs:
         with:
           name: content-history
           path: site/content-history.json
-      - run: npm run build
+      # 279차(CI 임계 경로 — 278차 뒤 #322에서도 이 작업이 가장 늦게 끝났다, 64초 > 시험 조각 55초): 형 검사(tsc --noEmit — #321 2.8초·#322 4.7초)는
+      # 아래 browser-check가 도구 설치를 기다리는 자리에서 한다. 여기서는 npm run build에서 tsc만 뺀 셋 — 후보 빌드·두 검사·비교·예산은 그대로
+      - name: Build the candidate (vite build, SEO and i18n checks; the type check runs in browser-check)
+        run: npx vite build && npm run check:seo && npm run check:i18n
       - name: Set the candidate build aside
         run: |
           mkdir -p .runtime/performance
@@ -143,6 +146,9 @@ jobs:
         run: |
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund @playwright/cli; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npx vite build
+      # 279차: main으로 가는 PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 도구(글꼴·playwright-cli) 설치를 기다리는 자리에서
+      # (#322 기다림 6초). ci.yml은 그런 PR에서 형 검사를 건너뛰고(그대로), main push는 deploy.yml의 npm run build가 한다
+      - run: npm run typecheck
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
         timeout-minutes: 5
         run: |
