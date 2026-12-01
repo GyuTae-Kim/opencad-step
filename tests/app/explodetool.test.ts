@@ -822,7 +822,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     ]);
   });
 
-  it('막대와 함께(실제 ExplodeControls): 고른 것 옮기기 칸은 빈 칸 — 사방·화면 평면은 글 자판, 축 하나는 숫자 자판. 끌기를 시작하면 닫히고 끄는 동안 막대 줄은 그대로', () => {
+  it('막대와 함께(실제 ExplodeControls): 고른 것 옮기기 칸은 빈 칸 — 사방·화면 평면·축 하나 모두 글 자판(282차). 끌기를 시작하면 닫히고 끄는 동안 막대 줄은 그대로', () => {
     const c = new ExplodeControls(
       () => {},
       () => {},
@@ -838,15 +838,15 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     input.blur();
     axis = 'x';
     c.sync(doc, 'all', true, 'x', null, tool.state(doc, 'x'));
-    // 방향을 바꾸면 연 칸은 닫힌다 — 다시 열면 축 하나라 숫자 자판
+    // 방향을 바꾸면 연 칸은 닫힌다 — 다시 열면 축 하나(282차: 자판은 그대로 글 자판 — 음수(반대쪽)·단위 글, softkeyboard282)
     expect(label.hidden).toBe(true);
     expect(tool.key('Enter', canvas)).toBe(true);
-    expect(input.getAttribute('inputmode')).toBe('decimal');
+    expect(input.getAttribute('inputmode')).toBe('text');
     const b0 = shift('b');
     input.value = '9';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(add(shift('b'), b0.map((v) => -v))[0]).toBeCloseTo(9, 9);
-    expect([label.hidden, input.value, input.getAttribute('inputmode')]).toEqual([false, '9', 'decimal']);
+    expect([label.hidden, input.value, input.getAttribute('inputmode')]).toEqual([false, '9', 'text']);
     // 끌기를 시작하면 칸을 닫고(끄는 동안 쳐 넣기 전에는 숨긴 채), 떼면 그 끌기 거리
     const p0 = dragB(-40.2, 6.6, false);
     expect(label.hidden).toBe(true);

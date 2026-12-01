@@ -28,7 +28,7 @@ const viewKey = (v: ExplodeView | null | undefined) => (v ? `${v.yaw},${v.pitch}
 
 /**
  * 거리 칸 상태(43차): 그 끌기로 옮긴 거리(표시 단위, 점 소수), 단위 글, 분해 방향(받는 꼴 설명), 끄는 중인지.
- * fresh(45차): 끌지 않고 고른 것을 옮기려고 연 빈 칸 — 사방·화면 평면은 성분(쌍반점·음수 기호)을 쳐 넣어야 해 손가락 기기에 숫자 자판 대신 글 자판
+ * fresh(45차): 끌지 않고 고른 것을 옮기려고 연 빈 칸 — 사방·화면 평면은 성분(쌍반점·음수 기호)을 쳐 넣어야 한다(282차부터 칸은 늘 글 자판)
  */
 export interface DistState {
   value: string;
@@ -253,11 +253,15 @@ export class ExplodeControls {
     // 옮기기·되돌리기·모두 되돌리기 칸은 따로 묶어 좁은 막대에서는 다음 줄로 내려간다(긴 번역 — 독일어 등)
     this.undoSeg = h('div', { class: 'seg', hidden: true }, this.undoBtn, this.redoBtn);
     this.resetSeg = h('div', { class: 'seg', hidden: true }, this.resetBtn);
-    // 거리 칸(막 끈 뒤·끄는 동안 쳐 넣기 시작하면): 점 소수 숫자(언어와 상관없이 — 쉼표 소수 언어는 쉼표도 받는다), 손가락 기기는 숫자 자판
+    // 거리 칸(막 끈 뒤·끄는 동안 쳐 넣기 시작하면): 점 소수 숫자(언어와 상관없이 — 쉼표 소수 언어는 쉼표도 받는다).
+    // 282차: 손가락 기기도 글 자판 — 이 칸은 음수(반대쪽)·단위 글(10 mm)·쌍반점 성분을 받는데 소수 자판(decimal)에는 음수 기호·글자·쌍반점이 없다(iOS — 123차 단면 칸 꼴).
+    // 글 자판의 자동 대문자·자동 고침은 끈다(단위 글이 바뀌지 않게)
     this.distInput = h('input', {
       type: 'text',
       class: 'explode-num',
-      inputmode: 'decimal',
+      inputmode: 'text',
+      autocapitalize: 'off',
+      autocorrect: 'off',
       enterkeyhint: 'done',
       autocomplete: 'off',
       spellcheck: 'false',
@@ -391,7 +395,6 @@ export class ExplodeControls {
     if (name !== this.distName) this.distInput.setAttribute('aria-label', (this.distName = name));
     const label = s.fresh ? DIST_LABELS.fresh : DIST_LABELS.drag;
     if (label !== this.distLabel) this.distKey.textContent = this.distLabel = label;
-    this.distInput.setAttribute('inputmode', s.fresh && kind !== 'line' ? 'text' : 'decimal');
   }
 
   /** 문서·방식·방향의 분해 계획(표현 PMI는 제자리). 화면 방향은 view(카메라 각)로 */

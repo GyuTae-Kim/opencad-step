@@ -191,7 +191,8 @@ describe('분해 막대 거리 칸(ExplodeControls)', () => {
     const b = bar();
     expect(b.label.hidden).toBe(true);
     expect(b.label.parentElement).toBe(b.tw);
-    expect(b.input.getAttribute('inputmode')).toBe('decimal');
+    // 282차: 손가락 기기도 글 자판(음수·단위 글·쌍반점 — 소수 자판에는 없다, softkeyboard282)
+    expect(b.input.getAttribute('inputmode')).toBe('text');
     expect(b.label.textContent).toBe('옮긴 거리');
     b.c.sync(null, 'step', true, 'x', null, { on: true, count: 1, undo: true, dist: st('12.5') });
     expect([b.label.hidden, b.input.value, b.unit.textContent, b.unit.hidden]).toEqual([false, '12.5', 'mm', false]);
@@ -261,20 +262,20 @@ describe('분해 막대 거리 칸(ExplodeControls)', () => {
     const name = () => b.input.getAttribute('aria-label');
     const fresh = (axis: DistState['axis']): DistState => ({ ...st('', axis), fresh: true });
     expect(name()).toBe('옮긴 거리(숫자)');
-    // 빈 칸: 사방·화면 평면은 글 자판(성분을 쌍반점으로) — 이름도 그 성분, 축 하나는 숫자 자판에 수 하나
+    // 빈 칸: 사방·화면 평면은 성분(쌍반점) — 이름도 그 성분, 축 하나는 수 하나. 282차: 자판은 모두 글 자판(축 하나도 음수(반대쪽)·단위 글 — softkeyboard282)
     b.field().show(fresh('free'));
     expect([name(), b.input.getAttribute('inputmode')]).toEqual(['옮길 거리(ΔX; ΔY; ΔZ)', 'text']);
     b.field().show(fresh('sp'));
     expect([name(), b.input.getAttribute('inputmode')]).toEqual(['옮길 거리(가로; 세로)', 'text']);
     b.field().show(fresh('x'));
-    expect([name(), b.input.getAttribute('inputmode')]).toEqual(['옮길 거리(숫자)', 'decimal']);
+    expect([name(), b.input.getAttribute('inputmode')]).toEqual(['옮길 거리(숫자)', 'text']);
     // 화면 방향 하나(가로·세로)도 축 하나 꼴
     b.field().show(fresh('sy'));
     expect(name()).toBe('옮길 거리(숫자)');
-    // 끌기 칸(막 끈 뒤·끄는 동안, 한 번 옮긴 빈 칸)은 방향과 상관없이 전 이름·숫자 자판
+    // 끌기 칸(막 끈 뒤·끄는 동안, 한 번 옮긴 빈 칸)은 방향과 상관없이 전 이름(자판은 282차부터 글 자판)
     for (const axis of ['free', 'sp', 'x'] as const) {
       b.field().show(st('12.5', axis));
-      expect([name(), b.input.getAttribute('inputmode')], axis).toEqual(['옮긴 거리(숫자)', 'decimal']);
+      expect([name(), b.input.getAttribute('inputmode')], axis).toEqual(['옮긴 거리(숫자)', 'text']);
     }
     // 이름이 그대로면 다시 걸지 않는다(번역층이 옮긴 이름을 맞추기마다 덮지 않게), 바뀌면 건다. 숨겨도 이름은 그대로
     b.input.setAttribute('aria-label', 'Moved distance (number)');
