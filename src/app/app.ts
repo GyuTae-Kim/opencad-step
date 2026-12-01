@@ -81,6 +81,8 @@ const WIDE_CUBE = 112;
 const NARROW_CUBE = 76;
 /** 화면 방향 분해(가로·세로·평면 — 카메라 각으로 방향을 정한다. explode.ts isScreenAxis와 같다: 첫 화면에 분해 조각을 들이지 않게 따로 둔다) */
 const screenAxis = (a: ExplodeAxis): boolean => a === 'sx' || a === 'sy' || a === 'sp';
+/** 277차(WCAG 3.3.7): 단면이 켜진 동안 축마다 마지막 상태(위치·뒤집기 — StepApp.setSectionAxis가 다시 채운다). 모듈 안 변수(저장소에 쓰지 않음), 꺼져 있던 단면을 켜면 비운다 */
+let secAxes: Partial<Record<SectionAxis, SectionState>> = {};
 
 interface Loading {
   name: string;
@@ -362,7 +364,7 @@ export class StepApp {
     this.storedTheme = readStoredTheme(safeLocalStorage());
     this.display = readDisplaySettings(safeLocalStorage());
     this.fmt = new Fmt('mm', this.display, numberLocale(screenLanguage()));
-    this.theme =resolveTheme(this.storedTheme, this.systemDark?.matches ?? true);
+    this.theme = resolveTheme(this.storedTheme, this.systemDark?.matches ?? true);
     this.panelOpen = !this.phone?.matches;
     this.applyTheme();
 
@@ -1304,14 +1306,20 @@ export class StepApp {
     return this.viewer?.section?.axis ?? null;
   }
 
-  /** 단면 축 고르기(null = 끄기). 같은 축을 다시 고르면 위치·방향을 지키고, 처음이면 가운데(0.5) */
+  /**
+   * 단면 축 고르기(null = 끄기). 같은 축을 다시 고르면 위치·방향을 지키고, 처음이면 가운데(0.5).
+   * 277차(WCAG 3.3.7 중복 입력): 켜진 동안 다른 축을 보고 돌아오면 그 축의 앞 위치·뒤집기(secAxes — 전에는 가운데·+쪽이라 다시 맞춰야 했다). 끄고 다시 켜면 처음
+   */
   setSectionAxis(axis: SectionAxis | null): void {
     const v = this.viewer;
     if (!v || !this.doc) return;
     if (!axis) v.setSection(null);
     else {
       const cur = v.section;
-      v.setSectionAxis(axis, cur?.axis === axis ? cur.t : 0.5);
+      const m = (secAxes = cur ? secAxes : {});
+      if (cur?.axis) m[cur.axis] = cur;
+      const p = m[axis];
+      v.setSectionAxis(axis, p ? p.t : 0.5, { flip: p?.flip });
     }
   }
 

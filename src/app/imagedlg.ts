@@ -16,7 +16,9 @@ export interface ImageOptions {
 }
 
 export function imageDialogBody(v: Pick<Viewer3d, 'snapshotSize'>, cur: ImageOptions, save: (o: ImageOptions) => void): HTMLElement[] {
-  const o = { ...cur };
+  // 277차(WCAG 3.3.7 중복 입력): 고르는 대로 받은 선택(앱이 세션 동안 기억하는 것)에 바로 적는다 — 전에는 사본에 적어 저장하지 않고 닫으면(닫기 단추·Esc·
+  // 바깥 누르기) 고른 크기·바탕·덧그림을 버려, 다시 열면 앞 저장 값으로 돌아가 다시 골라야 했다
+  const o = cur;
   const scale = selectRow(
     '크기',
     [1, 2, 3, 4].map((k): [string, string] => [String(k), imageSizeLabel(k, v.snapshotSize({ scale: k }))]),
