@@ -320,7 +320,8 @@ const CELLS: Cell[] = [
     why: '측정 글 두 줄은 넓혀도 띠 위, 세 줄·넓힌 간격은 239차부터 띠 위 끝을 따라 올라감(labelavoid.ts가 둔 변수 — 겹침 0) — 알림은 저절로 닫힘·✕',
     proof: [
       ['app.ts', /toast\(msg: string \| string\[\], kind: 'info' \| 'warn' \| 'error' = 'info', ms = 3500,/],
-      ['dom.ts', /timer = setTimeout\(close, ms\);/],
+      // 283차: 처음·다시 셈을 arm 하나로(탭 숨김이면 멈춤)
+      ['dom.ts', /timer = over \|\| inside \|\| document\.hidden \? undefined : setTimeout\(close, ms\);/],
     ],
   },
   { sels: ['.measure-bar'], text: '측정 띠(3D 보기 아래)', kind: 'over', why: '높이를 못 박지 않음 — 글 칸 줄 높이 1.3 → 1.5로 커짐' },

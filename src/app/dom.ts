@@ -54,6 +54,8 @@ export function iconButton(name: IconName, label: string, opts: { title?: string
 
 /** 알림 칸마다 그 칸 밖에서 초점이 들어오기 전 자리(들어올 때 relatedTarget — 없었으면 null, 166차) */
 const cameFrom = new WeakMap<Element, HTMLElement | null>();
+/** 283차: 시간으로 닫는 알림마다 문서 visibilitychange 듣개(탭 숨김 — 그 알림 시계를 멈추고 다시 건다)를 떼는 함수 — 알림이 빠질 때(drop) 부른다 */
+const offVisible = new WeakMap<Element, () => void>();
 
 /**
  * 240차(WCAG 2.4.11): 알림 칸(box)이 담는 칸(3D 보기) 아래에서 덮는 높이(담는 칸 아래 끝 − 알림 칸 위 끝)를 담는 칸의 --toast-band로 — 알림이 없으면 지운다.
@@ -84,6 +86,7 @@ export function pushToast(box: Element, t: Element, max: number, ms?: number, ho
     const a = document.activeElement;
     const had = !!a && x.contains(a);
     x.remove();
+    offVisible.get(x)?.();
     markBand(box);
     if (!had) return;
     const to = cameFrom.get(box);
@@ -109,18 +112,25 @@ export function pushToast(box: Element, t: Element, max: number, ms?: number, ho
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
   let inside = false;
+  // 283차(WCAG 2.2.1·4.1.3): 탭이 숨은 동안(다른 탭·앱, 휴대폰 화면 꺼짐)도 멈추고 다시 보이면 처음 시간을 다시 센다 — 숨은 탭에서도 시계는 (늦게라도) 돌아
+  // 숨은 동안 뜬 열기 오류·「다시 시도」·내보내기 결과 알림이 사용자가 돌아오기 전에 닫혔다. 듣개는 알림마다 하나, 알림이 빠질 때(drop) 뗀다
+  const arm = (): void => {
+    clearTimeout(timer);
+    timer = over || inside || document.hidden ? undefined : setTimeout(close, ms);
+  };
   const on = (type: string, set: (e: Event) => void) =>
     t.addEventListener(type, (e) => {
       set(e);
-      clearTimeout(timer);
-      timer = over || inside ? undefined : setTimeout(close, ms);
+      arm();
     });
   on('pointerenter', () => (over = true));
   on('pointerleave', () => (over = false));
   on('focusin', () => (inside = true));
   // 안에서 옮기면(동작 ↔ 닫기) relatedTarget이 안이라 멈춘 채, 밖·창 밖(null)이면 떠남
   on('focusout', (e) => (inside = t.contains((e as FocusEvent).relatedTarget as Node | null)));
-  timer = setTimeout(close, ms);
+  document.addEventListener('visibilitychange', arm);
+  offVisible.set(t, () => document.removeEventListener('visibilitychange', arm));
+  arm();
   return close;
 }
 

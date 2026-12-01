@@ -68,7 +68,8 @@ const PRS = 'src/worker/parse.worker.ts';
 
 /** 시계 자리(줄머리 주석을 뺀 코드의 부름 수): 264차 표 A(rAF 9줄 — 부름 10)·M(performance.now() 18)·D·M11(Date.now() 9 — 대체 7)·B(사건 timeStamp 6) */
 const CLOCKS: [name: string, re: RegExp, want: Record<string, number>][] = [
-  ['requestAnimationFrame(', /\brequestAnimationFrame\(/g, { [APP]: 7, [DOM]: 1, [KSNAP]: 1, [TREE]: 1 }],
+  // 283차: 앱 하나(질량 속성 맡기 미룸을 다음 그림 뒤에 — 숨은 탭에서 시계로 헛돌지 않게, hiddentab283) 7 → 8
+  ['requestAnimationFrame(', /\brequestAnimationFrame\(/g, { [APP]: 8, [DOM]: 1, [KSNAP]: 1, [TREE]: 1 }],
   ['performance.now()', /\bperformance\.now\(\)/g, { [APP]: 6, [EXB]: 1, [EXD]: 2, [INTF]: 2, [JOB]: 2, [OVL]: 1, [PJOB]: 1, [SCENE]: 1, [CHK]: 1, [PRS]: 1 }],
   ['Date.now()', /\bDate\.now\(\)/g, { [APP]: 1, [EXD]: 2, [INTF]: 2, [OVL]: 1, [RECENT]: 1, [PJOB]: 1, [SCENE]: 1 }],
   ['사건 timeStamp', /\b(?:e|up)\.timeStamp\b/g, { [APP]: 2, [EBAR]: 2, [TREE]: 2 }],
