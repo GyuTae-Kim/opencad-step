@@ -125,6 +125,7 @@
   "tests/app/reopen284.test.ts": 5556,
   "tests/app/requality.test.ts": 47,
   "tests/app/resize261.test.ts": 3624,
+  "tests/app/resize293.test.ts": 9300,
   "tests/app/sample.test.ts": 71,
   "tests/app/sensory250.test.ts": 79,
   "tests/app/snap.test.ts": 169,
