@@ -21,13 +21,20 @@ jobs:
     # 278차: 러너 세 대. 277차(휴대폰 검사 도구 기다림 0)·278차(lighthouse 끝 process.exit — 약 −4.4초) 뒤 최근 여섯 PR 어림에서 다섯 번 시험 조각이
     # 가장 늦었다(조각마다 vitest 48~56초 + 준비 6~12초). 같은 무게표로 셋에 나누면 조각 무게 145 → 96초(vitest 약 35초) — 준비가 한 번 더 붙어도
     # 약 46~52초라 휴대폰 검사(약 51~70초) 밑이다. 시험·무게표·나눔 규칙은 그대로
+    # 286차: 러너 네 대. 284·285차(기준 lighthouse를 main 배포로·한글 글꼴 캐시)로 휴대폰 검사가 50초(#329)가 되어 시험 조각(50·41·58초)이 다시 임계다.
+    # 같은 무게표(183파일 — 순서기 나눔을 그대로 셈)를 넷에 나누면 조각 무게 116.1 → 87.2초(×0.75) — vitest 몫 약 46 → 35초에 준비 약 12초를 더해
+    # 가장 늦은 조각 약 58 → 47초, 휴대폰 검사(50초) 밑이다(SKP 287차 같은 바꿈 최대 59 → 54초). 순서기는 조각 수(shard.count)를 따른다 — 무게표·나눔 규칙 그대로
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: test (${{ matrix.shard }}/3)
+        shard: [1, 2, 3, 4]
+    name: test (${{ matrix.shard }}/4)
     steps:
+      # 286차(NC 272·DWG 394차 꼴): 같은 실행 안에서도 러너 CPU가 섞여(AMD EPYC 7763 — 느림·9V45·9V74·Intel Xeon 6975P) 조각 시간이 흔들린다 —
+      # 늦은 조각이 러너 몫인지 무게 몫인지 가르게 CPU 수·모델을 작업 요약에 한 줄
+      - name: Note the runner CPU
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -39,7 +46,7 @@ jobs:
       # 279차: 그 워크플로 안에서 tsc는 browser-check 작업이(도구 기다림 자리), 나머지 셋은 validate-mobile이 한다(형 검사 몫 그대로)
       - run: npm run typecheck
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
-      - run: npx vitest run --shard=${{ matrix.shard }}/3
+      - run: npx vitest run --shard=${{ matrix.shard }}/4
       - run: npm run test:seo
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
       - run: npm run build

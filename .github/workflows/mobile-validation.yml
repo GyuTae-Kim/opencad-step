@@ -25,6 +25,10 @@ jobs:
       # (NC #315: `apt-cache policy`가 찬 목록을 처음 읽느라 9.5초 — 임계 경로). 정확히 맞을 때만 받고(다른 이미지 판의 파일은 받지 않음),
       # 이미지 판이 바뀌면 main 배포(deploy.yml)가 새로 남긴다 — PR 실행이 남긴 캐시는 그 PR(다시 돌리기)에서만 받을 수 있다(기준 빌드 캐시와 같은 까닭 — CI 3차).
       # 이미지 값을 모르면(자체 러너) 캐시를 쓰지 않는다
+      # 286차(NC 272·DWG 394차 꼴): 러너 CPU 수·모델을 작업 요약에 한 줄 — 같은 실행 안에서도 러너가 섞여(AMD EPYC 7763 — 느림·9V45·9V74·Intel Xeon 6975P)
+      # 견줌·확인 시간이 흔들릴 때 러너 몫인지 가르게(재는 조건은 그대로)
+      - name: Note the runner CPU
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
@@ -211,6 +215,9 @@ jobs:
       # 277차: 글꼴 apt(node·npm을 쓰지 않음)는 validate-mobile처럼 작업 첫 단계에서 띄운다(전에는 npm ci 뒤 — 도구 기다림 5~15초). 설치 명령은 그대로
       # 285차(NC 270차): 한글 글꼴은 validate-mobile과 같은 캐시 길(같은 열쇠·같은 스크립트 — 캐시가 없으면 apt). 받기는 checkout 앞, 스크립트는 저장소 파일이라
       # checkout 바로 뒤에 뒤에서. 남기기는 validate-mobile·main 배포만
+      # 286차: 러너 CPU 한 줄(validate-mobile과 같음)
+      - name: Note the runner CPU
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
