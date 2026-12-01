@@ -363,12 +363,15 @@ export class Panel {
     // 이름 거르기. 168차: 화면 읽기 이름은 보이는 자리 글과 같은 글(WCAG 2.5.3 — 감싼 label에는 아이콘뿐이라 보이는 글은 자리 글 하나. 전에는 「모델 트리 이름 거르기」라
     // 그 글을 품지 않아 보이는 글로 부를 수 없었다 — SKP 172차 꼴). 무엇을 거르는지는 바로 위 묶음 제목 「모델 트리」. 이름이 자리 글에만 기대지 않게 aria-label은 둔다
     const tip = '이름·자리 이름·제품 번호로 거르기';
+    // 282차: 화면 자판의 자동 대문자·자동 고침(Safari)을 끈다 — 친 글이 「g1」→「G1」로 바뀌고 이름·번호(M6x20 등)가 다른 낱말로 고쳐져 다른 것을 걸렀다
     const input = h('input', {
       type: 'search',
       class: 'tree-filter',
       placeholder: tip,
       'aria-label': tip,
       spellcheck: 'false',
+      autocapitalize: 'off',
+      autocorrect: 'off',
       autocomplete: 'off',
     });
     input.value = d.treeFilter;

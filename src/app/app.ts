@@ -3248,9 +3248,13 @@ export class StepApp {
     // 275차: 인쇄 동안 쪽 폭으로 다시 잰 질의(브라우저가 인쇄를 시작할 때 돌린다)와 인쇄 뒤 앞 값으로 돌아온 알림은 패널을 여닫지 않는다 — 값이 바뀔 때만
     // (전에는 닫아 둔 패널이 인쇄 뒤 열리고, 열린 패널 안 초점이 인쇄 동안 도구 막대로 옮겨진 채 남았다)
     let was = this.phone?.matches;
+    // 282차: 폭이 그대로이고 글 칸에 초점이 있으면 화면 자판이 높이만 줄인 것(레이아웃 높이까지 줄이는 브라우저 — 앱 안 웹뷰 등, 태블릿 가로가 높이 500px 밑으로) —
+    // 패널 기본값을 바꾸지 않는다(전에는 패널을 닫고 초점을 도구 막대로 옮겨 쓰던 거르기·밀도 칸과 자판이 사라졌다 — 메뉴 261차 「폭이 그대로면 높이만」 꼴)
+    let wide = innerWidth;
     this.phone?.addEventListener('change', () => {
-      if (printing || this.phone?.matches === was) return;
+      if (printing || this.phone?.matches === was || (innerWidth === wide && isTextTarget(document.activeElement))) return;
       was = this.phone?.matches;
+      wide = innerWidth;
       this.viewer?.setViewCubeSize(this.cubeSize());
       const had = this.panel.el.contains(document.activeElement);
       this.togglePanel(!this.phone?.matches, false);

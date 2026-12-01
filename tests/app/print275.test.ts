@@ -123,7 +123,8 @@ describe('275차 감사 표(소스 글): 인쇄에 닿는 자리', () => {
       APP.includes("window.addEventListener('beforeprint', () => {"),
       APP.includes('if (this.doc && this.viewer) unshot = this.ent?.printShot(this.viewer) ?? null;'),
       APP.includes("window.addEventListener('afterprint', unprint);"),
-      APP.includes('if (printing || this.phone?.matches === was) return;'),
+      // 282차: 같은 줄 끝에 화면 자판 거름(폭이 그대로이고 글 칸 초점이면 패널을 여닫지 않음 — softkeyboard282)
+      APP.includes('if (printing || this.phone?.matches === was || (innerWidth === wide && isTextTarget(document.activeElement))) return;'),
       SHOT.includes('const px = v.renderImage();'),
       SHOT.includes('v.canvas.parentElement!.append(c);'),
     ]).toEqual(Array(6).fill(true));
