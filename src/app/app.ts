@@ -835,9 +835,14 @@ export class StepApp {
     this.setLoading(null);
     // 271차: 곡면 품질 설정은 연 문서의 값으로(setDisplay — 기억도, 같은 값이라 다시 삼각화하지 않는다) — 다시 삼각화(곡면 품질 바꿈)를 그만두면 설정만 새 값으로 남아,
     // 같은 값을 다시 골라도 바뀜이 없어 다시 하지 못했다
+    this.keepDocQuality();
+    this.toast('열기를 취소했습니다.');
+  }
+
+  /** 271·286차: 곡면 품질 설정을 연 문서의 값으로(취소·실패 — 연 문서가 없으면 그대로) */
+  private keepDocQuality(): void {
     const q = this.source?.quality;
     if (q && this.display.quality !== q) this.setDisplay({ quality: q });
-    this.toast('열기를 취소했습니다.');
   }
 
   private async load(
@@ -917,6 +922,9 @@ export class StepApp {
     } catch (e) {
       if (seq !== this.loadSeq) return false;
       if (e instanceof ParseCancelled || (e instanceof DOMException && e.name === 'AbortError')) return false;
+      // 286차(취소 — 271차와 같게): 다시 삼각화(곡면 품질 바꿈)나 여는 중 품질을 바꾼 열기가 실패하면 곡면 품질 설정도 남은 연 문서의 값으로 — 전에는 설정만 새 값으로 남아
+      // (설정 상자·저장소) 연 문서와 어긋나고, 같은 값을 다시 골라도 바뀜이 없어 다시 하지 못했다(로컬 파일을 연 뒤 디스크에서 고치면 다시 읽기가 NotReadableError)
+      this.keepDocQuality();
       attempt.error(reading ? (input === 'url' ? 'fetch_error' : 'read_error') : 'parse_error');
       // 267차: 해석 뒤 화면 쪽(문서 만들기·3D 보기)에서 실패하면(메모리 등) 그 해석이 워커에 남긴 적분 거리·곡면 정의를 워커째 버린다 —
       // 전에는 워커가 쥔 채 남아 메모리를 돌려받지 못했고, 앞 문서가 두 점 측정을 켜면 새 파일의 곡면 정의를 받았다(다음 열기는 새 워커)

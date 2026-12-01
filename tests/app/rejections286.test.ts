@@ -1,0 +1,492 @@
+// @vitest-environment jsdom
+/**
+ * 286차(재발 막기): 처리하지 않은 약속 거절·잡히지 않은 오류 전수 감사(리드가 적어 둔 기준 — 224·257·260·267차가 한 곳씩 고친 것을 한 번에 훑음):
+ * (가) 거절될 수 있는 약속(파일 읽기·워커 답·조각 받기·클립보드·공유·IndexedDB·fetch)을 void·then만으로 버려 알림 없이 끝나면 어김,
+ * (나) 오류 뒤 「여는 중」 덮개·진행·바쁨 상태가 남으면 어김, (다) 오류가 반쯤 바뀐 상태(문서·패널·설정·주소·최근 목록 일부만)를 남기면 어김,
+ * (라) 전역 unhandledrejection·error 처리 — 판단: 콘솔만(일반 실패 원문이 사전에 없고, 코어·site-kit이 앱과 같은 조각에 묶여 앱 것만 가릴 수 없다).
+ * - 1부(소스 글): src의 모든 `void 부름(`·`.catch(`·`.then(` 줄이 감사 표(SITES — 파일마다 줄 조각과 그 수)에 든다 — 새 자리는 표에 넣어 판정하게(없으면 실패),
+ *   표의 조각이 그 수만큼 남아 있다. 전역 unhandledrejection·창 error 듣개 0(판단 그대로). 고침 줄(G1·G2).
+ * - 2부(실제 앱 — cancel271 꼴: jsdom·실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 실제 워커 본문으로):
+ *   G1 다시 삼각화(표시 설정 「곡면 품질」)가 파일 다시 읽기 실패(NotReadableError — 연 뒤 디스크에서 고친 로컬 파일)로 끝나면 오류 알림·덮개 닫힘과 함께
+ *   곡면 품질 설정이 연 문서의 값으로 돌아가고(설정 상자·저장소), 같은 값을 다시 고르면 다시 삼각화한다(271차 취소 길과 같게).
+ *   여는 중 품질을 바꾼 뒤 그 열기가 실패해도 같다(앞 문서 그대로).
+ * - 3부(뷰어 조각 EntClosest): 누른 면 모양을 만들다 던지면(큰 면 BVH 메모리 — 약속 전에 던져 .catch에 닿지 않음) 「구하는 중」에 남지 않고 later 한 번(답 없음 —
+ *   누른 점 사이 거리로). 멈춘 짝(cancel)은 그대로 later 없음.
+ * - 처리하지 않은 거절·잡히지 않은 예외 0(process·창).
+ * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저(271차와 같은 목록). 13번: 끝남은 vi.waitFor 상한, 다시 그리기는 마감 안에서 DOM이 조용할 때까지,
+ *   마이크로태스크만 비우는 고리는 예외. 18·19번: 가짜(Worker·캔버스·관찰자·matchMedia)와 듣개는 파일 끝에 되돌린다.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { StepApp } from '../../src/app/app';
+import { closeDialog } from '../../src/app/dialog';
+import { readDisplaySettings } from '../../src/app/display';
+import { EntClosest, type Picked } from '../../src/app/entpick';
+import type { FacePick } from '../../src/app/faces';
+import { installLocalization } from '../../src/app/i18n';
+import { closeMenu } from '../../src/app/menu';
+import { errorText } from '../../src/app/protocol';
+import { sampleStepText } from '../../src/app/sample';
+import { fake2d, fakeGL } from './fakeview';
+
+const ROOT = join(__dirname, '../..');
+const SRC = join(ROOT, 'src');
+const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
+
+// ───────────────────────── 1부: 소스 글 ─────────────────────────
+
+/**
+ * 감사 표(.runtime/r286 progress (A) 표의 id): 파일 → [줄 조각, 줄 수, id]. 줄마다 표 차례대로 처음 맞는 조각에 센다(eq면 앞뒤 빈칸을 뗀 줄 전체가 같아야).
+ * P1~P25는 처리됨·거절 안 됨(근거는 표), K는 약속 아님(값 버림). 새 자리는 표에 판정과 함께 더한다
+ */
+type Site = [needle: string, count: number, id: string, eq?: true];
+const SITES: Record<string, Site[]> = {
+  'src/app/app.ts': [
+    ['void this.recent.clear().then(', 1, 'P2'],
+    ['void this.recent.remove(r.id).then(', 1, 'P2'],
+    ['void this.recent.touch(r.id).then(', 1, 'P2'],
+    ['void this.recent.add(file.name, file).then(', 1, 'P2'],
+    ['void this.refreshRecent()', 6, 'P1'],
+    ['void this.openFile(', 3, 'P3'],
+    ['void this.openSample()', 2, 'P4'],
+    ['void this.openRecent(', 1, 'P6'],
+    ['void loadViewerCore().catch(() => undefined)', 1, 'P7'],
+    ['void loadViewerCore()', 1, 'P7'],
+    ['.then(async () => {', 1, 'P7', true],
+    ['.catch(() => undefined);', 1, 'P7', true],
+    ["await import('./sample').catch(", 1, 'P4'],
+    ['void this.restoreTweaks(d)', 1, 'P15'],
+    ['void this.retessellate()', 2, 'P9'],
+    ["void Promise.all([import('./export'), import('./selink'), this.loadExplode()]).catch(() => {})", 1, 'P10'],
+    ['void this.applyViewLink(link)', 2, 'P11'],
+    ['void loadCurveTangents().then(', 1, 'P12'],
+    ['void v.flyTo(', 3, 'P14'],
+    ["void this.loadExplode().catch(this.fail('분해 보기를 받지 못했습니다.'", 1, 'P15'],
+    ["await this.loadExplode().catch(this.fail('분해 보기를 받지 못했습니다.'", 1, 'P15'],
+    ["import('./explodebar').then(", 1, 'P15'],
+    ['.then(() => this.tweakTool?.restore(d))', 1, 'P15', true],
+    ['.then(', 1, 'P15', true],
+    ['this.recent.list().then((l) => {', 1, 'P15'],
+    ['Promise.all([this.client.faceSurfaces(), loadCurveTangents().then((m) => m.loadFaceSurfaces())]).then(', 1, 'P13'],
+    ['void this.saveImage(o)', 1, 'P17'],
+    ["return import('./export').catch(this.fail('내보내기 기능을 받지 못했습니다.'", 1, 'P17'],
+    ["return import('./selink').catch(this.fail('보기 링크 기능을 받지 못했습니다.'", 1, 'P11'],
+    ['void this.tweakTool?.exportFile(d)', 1, 'P17'],
+    ['await this.loadExplode().then(() => true, ', 1, 'P11'],
+    ['void this.savePng()', 1, 'P17'],
+    ['void this.exportMesh(', 4, 'P17'],
+    ['void this.copyMeasureCsv()', 1, 'P17'],
+    ['void this.copyPmiCsv()', 1, 'P17'],
+    ['void this.copyViewLink()', 1, 'P17'],
+    ['this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f)).catch(console.error)', 1, 'P16'],
+    ['void nextPaint().then(put)', 1, 'P25'],
+    ['void registerServiceWorker(', 1, 'P20'],
+    ['void this.toast(msg, kind, ms)', 1, 'K'],
+    ['void this.contextMenuAt(x, y)', 1, 'K'],
+    ['return void ev.preventDefault()', 1, 'K'],
+  ],
+  'src/app/core.ts': [['p.catch(() => {', 2, 'P8', true]],
+  'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K']],
+  'src/app/entpick.ts': [
+    ['return void setTimeout(res, 0)', 1, 'K'],
+    ['await pickedJob().catch(orNull)', 1, 'P23'],
+    ['await v.closestPointsAsync(A.meshId, B.meshId, opts).catch(orNull)', 1, 'P23'],
+    ['run().then(', 1, 'P23', true],
+  ],
+  'src/app/exactdist.ts': [['p.run.done.then(', 1, 'P24', true]],
+  'src/app/explodetool.ts': [
+    ['void this.enterDistance()', 1, 'K'],
+    ['void this.importFile(f)', 1, 'P18'],
+    ['void storeTweaks(', 1, 'P18'],
+  ],
+  'src/app/i18n.ts': [['void changeLanguage(code)', 1, 'P19']],
+  'src/app/main.ts': [
+    ['void app.start()', 1, 'P20'],
+    ['void installLocalization(', 1, 'P19'],
+  ],
+  'src/app/treeview.ts': [
+    ['void findToFilter(ev)', 1, 'K'],
+    ['return void ev.preventDefault()', 1, 'K'],
+  ],
+  'src/app/upload.ts': [
+    ['void v.whenMerged().then(', 1, 'P21'],
+    ['void kit.preloadMerging()', 1, 'P21'],
+  ],
+  'src/worker/parse.worker.ts': [['void integrate(props)', 1, 'P22']],
+};
+const PROMISE_SITE = /void [A-Za-z_$][\w$.?!]*\(|\.catch\(|\.then\(/;
+const GLOBAL_HANDLER = /unhandledrejection|addEventListener\(\s*['"]error['"]|window\.onerror|self\.onerror|globalThis\.onerror/;
+
+function tsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) out.push(...tsFiles(p));
+    else if (n.endsWith('.ts')) out.push(relative(ROOT, p).split('\\').join('/'));
+  }
+  return out.sort();
+}
+/** 주석이 아닌 줄(앞뒤 빈칸을 뗌)과 줄 번호 */
+function codeLines(rel: string): [number, string][] {
+  return read(rel)
+    .split('\n')
+    .map((l, i): [number, string] => [i + 1, l.trim()])
+    .filter(([, l]) => l && !l.startsWith('//') && !l.startsWith('*') && !l.startsWith('/*'));
+}
+
+describe('286차 1부: 약속 자리 감사 표·전역 처리 판단·고침 줄(소스 글)', () => {
+  it('src의 void 부름·.catch·.then 줄이 모두 감사 표에 들고, 표의 조각이 그 수만큼 남아 있다(새 자리는 표에 판정과 함께)', () => {
+    const bad: string[] = [];
+    const files = tsFiles(SRC);
+    for (const rel of files) {
+      const table = SITES[rel] ?? [];
+      const got = new Map<Site, number>();
+      for (const [n, line] of codeLines(rel)) {
+        if (!PROMISE_SITE.test(line)) continue;
+        const hit = table.find(([needle, , , eq]) => (eq ? line === needle : line.includes(needle)));
+        if (!hit) bad.push(`표에 없는 자리 ${rel}:${n} ${line}`);
+        else got.set(hit, (got.get(hit) ?? 0) + 1);
+      }
+      for (const s of table) if ((got.get(s) ?? 0) !== s[1]) bad.push(`${rel} ${s[2]} 「${s[0]}」 ${s[1]}줄이어야 하는데 ${got.get(s) ?? 0}줄`);
+    }
+    for (const rel of Object.keys(SITES)) if (!files.includes(rel)) bad.push(`표의 파일이 없음 ${rel}`);
+    expect(bad).toEqual([]);
+  });
+
+  it('(라) 전역 unhandledrejection·창 error 듣개는 두지 않는다(콘솔만 — 판단 그대로)', () => {
+    const found = tsFiles(SRC).flatMap((rel) => codeLines(rel).flatMap(([n, l]) => (GLOBAL_HANDLER.test(l) ? [`${rel}:${n} ${l}`] : [])));
+    expect(found).toEqual([]);
+  });
+
+  it('고침 줄: G1 load 실패·취소가 곡면 품질 설정을 연 문서 값으로(메서드 하나), G2 EntClosest가 멈춘 것이 아닌 실패에 바쁨을 푼다', () => {
+    const app = read('src/app/app.ts');
+    const ent = read('src/app/entpick.ts');
+    const bad: string[] = [];
+    if (!/\n {2}private keepDocQuality\(\): void \{\n\s*const q = this\.source\?\.quality;\n\s*if \(q && this\.display\.quality !== q\) this\.setDisplay\(\{ quality: q \}\);\n {2}\}\n/.test(app)) bad.push('G1 keepDocQuality 메서드');
+    if (!/\n {2}cancel\(\): void \{[\s\S]*?this\.setLoading\(null\);[\s\S]*?this\.keepDocQuality\(\);\s*this\.toast\('열기를 취소했습니다\.'\);/.test(app)) bad.push('G1 cancel이 keepDocQuality');
+    if (!/if \(e instanceof ParseCancelled \|\| \(e instanceof DOMException && e\.name === 'AbortError'\)\) return false;[\s\S]{0,600}?this\.keepDocQuality\(\);[\s\S]{0,1500}?\} finally \{/.test(app)) bad.push('G1 load catch가 keepDocQuality');
+    if ((app.match(/this\.keepDocQuality\(\);/g) ?? []).length !== 2) bad.push('G1 부름 둘(cancel·load catch)');
+    if (!/run\(\)\.then\([\s\S]{0,700}?\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(this\.ac !== ac \|\| signal\.aborted\) return;\s*this\.busy = false;\s*later\(\);\s*\},\s*\);/.test(ent)) bad.push('G2 EntClosest 거절 처리기');
+    expect(bad).toEqual([]);
+  });
+});
+
+// ───────────────────────── 2부: 실제 앱 ─────────────────────────
+
+const SAMPLE = new TextEncoder().encode(sampleStepText());
+
+type Msg = { id: number; type: string } & Record<string, unknown>;
+/** 워커 본문이 쓰는 self(가짜 — 받기·보내기) */
+interface Ctx {
+  onmessage: ((ev: { data: unknown }) => unknown) | null;
+  onmessageerror: ((ev: { data: unknown }) => unknown) | null;
+  postMessage: (m: unknown, transfer?: unknown[]) => void;
+}
+const parseCtx: Ctx = { onmessage: null, onmessageerror: null, postMessage: (m) => setTimeout(() => live?.reply(m as Msg), 0) };
+/** 본문이 보낸 것을 받을 가짜 Worker(마지막으로 본문에 건넨 것) */
+let live: FakeWorker | null = null;
+
+/** 가짜 해석 Worker(화면 쪽) — 실제 워커 본문(parse.worker)에 건넨다. 검사 워커는 이 시험에서 만들지 않는다 */
+class FakeWorker {
+  static parses = 0;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessageerror: ((ev: unknown) => void) | null = null;
+  terminated = false;
+  postMessage(m: Msg): void {
+    if (m.type === 'parse') FakeWorker.parses++;
+    setTimeout(() => {
+      if (this.terminated) return;
+      live = this;
+      void parseCtx.onmessage?.({ data: m });
+    }, 0);
+  }
+  /** 끝낸 워커는 건네지 않는다(브라우저 꼴) */
+  reply(data: Msg): void {
+    if (!this.terminated) this.onmessage?.({ data });
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+const saved = { worker: g.Worker };
+
+beforeAll(async () => {
+  // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(271차와 같은 목록)
+  await import('opencad-viewer3d/mergegl');
+  await import('opencad-viewer3d/pickpreview');
+  await import('../../src/app/viewerkit');
+  await import('../../src/app/tangent');
+  await import('../../src/app/export');
+  await import('../../src/app/selink');
+  await import('../../src/app/explodebar');
+  await import('../../src/facesurf');
+  // 워커 본문은 들여올 때 self를 잡는다(254·267·271차 꼴)
+  vi.stubGlobal('self', parseCtx);
+  await import('../../src/worker/parse.worker');
+  vi.unstubAllGlobals();
+  g.Worker = FakeWorker;
+});
+
+afterAll(() => {
+  g.Worker = saved.worker;
+});
+
+/** 앱이 쓰는 꼴만 가진 로컬 파일(jsdom File에는 arrayBuffer가 없다 — 253·271차와 같음). state.broken이면 읽기가 NotReadableError(연 뒤 디스크에서 고친 파일), wait는 읽기를 쥔 약속 */
+function fileOf(name: string, state: { broken: boolean } = { broken: false }, wait?: Promise<void>): File {
+  return {
+    name,
+    size: SAMPLE.length,
+    type: '',
+    lastModified: 0,
+    arrayBuffer: async () => {
+      await wait;
+      if (state.broken) throw new DOMException('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError');
+      return SAMPLE.slice().buffer;
+    },
+    slice: (s?: number, e?: number) => ({ arrayBuffer: async () => SAMPLE.slice(s, e).buffer }),
+  } as unknown as File;
+}
+
+/** 앱 안쪽(시험에서만 읽는다) */
+interface Inner {
+  client: { busy: boolean };
+  source: { name: string; quality: string } | null;
+  busyEl: HTMLElement;
+}
+
+describe('286차 2부 실제 앱: 다시 삼각화·열기 실패 뒤 곡면 품질 설정이 연 문서와 같고 덮개가 닫히며 다시 할 수 있다(G1)', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  let inner: Inner;
+  let unlocalize: (() => void) | null = null;
+  const view = {
+    getContext: HTMLCanvasElement.prototype.getContext,
+    rect: Element.prototype.getBoundingClientRect,
+    ro: g.ResizeObserver,
+    mm: g.matchMedia,
+  };
+  /** A의 읽기 상태(다시 읽기에서 깨뜨린다) */
+  const aState = { broken: false };
+
+  beforeAll(async () => {
+    // jsdom에 없는 ResizeObserver·matchMedia는 하는 일 없는 꼴로(253~285차와 같음 — 넓은 화면: 패널이 열린다)
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    // main.ts와 같은 차례: 앱 → 번역층 → start
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    inner = app as unknown as Inner;
+    unlocalize = await installLocalization(root);
+    await app.start();
+    // 앞 문서 A(예제와 같은 바이트 — 보통 품질)
+    expect(await app.openFile(fileOf('a286.stp', aState))).toBe(true);
+    await until('A 적분 중', () => app.doc?.props.state === 'done');
+    await settle();
+  }, 20_000);
+
+  afterAll(() => {
+    closeMenu();
+    closeDialog();
+    unlocalize?.();
+    root.remove();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = view.getContext;
+    Element.prototype.getBoundingClientRect = view.rect;
+    g.ResizeObserver = view.ro;
+    g.matchMedia = view.mm;
+  });
+
+  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 266~285차 꼴) */
+  async function settle(): Promise<void> {
+    let last = Date.now();
+    const end = last + 15_000;
+    const mo = new MutationObserver(() => (last = Date.now()));
+    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    try {
+      await frame();
+      await frame();
+      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, Math.max(1, 40 - (Date.now() - last))));
+    } finally {
+      mo.disconnect();
+    }
+    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+  }
+  /** 조건이 설 때까지(상한 5 s) */
+  function until(what: string, ok: () => boolean): Promise<void> {
+    return vi.waitFor(
+      () => {
+        if (!ok()) throw new Error(what);
+      },
+      { timeout: 5_000, interval: 10 },
+    );
+  }
+  const toasts = (): HTMLElement => root.querySelector<HTMLElement>('.toasts')!;
+  /** 알림 [종류, 글](차례 그대로) */
+  const shown = (): [string, string][] =>
+    [...toasts().children].map((t) => [['info', 'warn', 'error'].find((k) => t.classList.contains(k)) ?? '?', t.querySelector(':scope > span')?.textContent ?? '']);
+  /** 다 끝남: 여는 중 아님·덮개 닫힘·해석 빔 */
+  const idle = (): boolean => !app.loading && inner.busyEl.hidden && !inner.client.busy;
+  /** 표시 설정 상자의 「곡면 품질」 칸(열어서 읽고 — 고르면 바꾼다) */
+  function pickQuality(value?: string): string | undefined {
+    app.showDisplaySettings();
+    const sel = document.querySelector<HTMLSelectElement>('dialog select[aria-label="곡면 품질"]');
+    const now = sel?.value;
+    if (sel && value !== undefined) {
+      sel.value = value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return now;
+  }
+  /** 곡면 품질을 보통으로 되돌린다(뒤 시험이 같은 출발점에서) */
+  async function backToNormal(): Promise<void> {
+    aState.broken = false;
+    app.setDisplay({ quality: 'normal' });
+    await until('보통 품질로 아직 돌아오지 않음', () => idle() && inner.source?.quality === 'normal');
+    closeDialog();
+    await settle();
+  }
+
+  it('G1(다) 다시 삼각화가 파일 다시 읽기 실패로 끝나면 오류 알림·덮개 닫힘, 곡면 품질 설정이 연 문서 값(보통)으로 — 같은 값을 다시 고르면 다시 삼각화', async () => {
+    const d = app.doc!;
+    expect([d.name, inner.source?.quality, app.displaySettings.quality]).toEqual(['a286.stp', 'normal', 'normal']);
+    toasts().replaceChildren();
+    const bad: string[] = [];
+    const parses = FakeWorker.parses;
+    try {
+      aState.broken = true;
+      // 표시 설정 상자에서 「세밀」을 고른다 → 다시 읽기가 실패
+      pickQuality('fine');
+      if (!app.loading) bad.push('고른 뒤 다시 삼각화가 시작되지 않음');
+      await until('실패한 다시 삼각화가 아직 끝나지 않음', () => idle());
+      await settle();
+      const errors = shown().filter(([k, t]) => k === 'error' && t.includes('파일을 열지 못했습니다.'));
+      if (errors.length !== 1) bad.push(`오류 알림 ${errors.length}개(하나여야): ${JSON.stringify(shown())}`);
+      if (!inner.busyEl.hidden || app.loading) bad.push('「여는 중」 덮개가 남음');
+      if (app.doc !== d) bad.push('연 문서가 바뀜');
+      if (FakeWorker.parses !== parses) bad.push('실패한 읽기 뒤에 해석을 보냄');
+      if (inner.source?.quality !== 'normal') bad.push(`연 문서 품질 ${inner.source?.quality}`);
+      if (app.displaySettings.quality !== 'normal') bad.push(`곡면 품질 설정이 연 문서 값으로 돌아가지 않음: ${app.displaySettings.quality}`);
+      if (readDisplaySettings(localStorage).quality !== 'normal') bad.push(`저장한 곡면 품질 ${readDisplaySettings(localStorage).quality}`);
+      closeDialog();
+      const picked = pickQuality();
+      if (picked !== 'normal') bad.push(`다시 연 설정 상자의 곡면 품질 ${picked}`);
+      // 다시 하기: 파일을 읽을 수 있게 되면 같은 값(세밀)을 다시 골라 다시 삼각화(전에는 설정이 이미 그 값이라 바뀜이 없었다)
+      aState.broken = false;
+      pickQuality('fine');
+      if (!app.loading) bad.push('같은 값(세밀)을 다시 골라도 다시 삼각화하지 않음');
+      else await until('다시 삼각화가 아직 끝나지 않음', () => idle() && inner.source?.quality === 'fine');
+    } finally {
+      await backToNormal();
+    }
+    expect(bad).toEqual([]);
+  }, 30_000);
+
+  it('G1(다) 여는 중 곡면 품질을 바꾼 뒤 그 열기가 읽기 실패로 끝나면 앞 문서 그대로·설정도 앞 문서 값(보통)·덮개 닫힘', async () => {
+    const d = app.doc!;
+    toasts().replaceChildren();
+    const bad: string[] = [];
+    let fail!: (e: unknown) => void;
+    const wait = new Promise<void>((_, rej) => (fail = rej));
+    try {
+      const p = app.openFile(fileOf('b286.stp', { broken: false }, wait));
+      if (!app.loading) bad.push('B 열기가 시작되지 않음');
+      // 여는 중에 「세밀」 — 그때 부른 다시 삼각화는 여는 중이라 돌려보낸다(그 열기의 끝이 견준다 — 178차)
+      app.setDisplay({ quality: 'fine' });
+      fail(new DOMException('The requested file could not be read.', 'NotReadableError'));
+      if ((await p) !== false) bad.push('B 열기가 false가 아님');
+      await until('B 열기가 아직 끝나지 않음', () => idle());
+      await settle();
+      if (!shown().some(([k, t]) => k === 'error' && t.includes('b286.stp') && t.includes('파일을 열지 못했습니다.'))) bad.push(`B 오류 알림 없음: ${JSON.stringify(shown())}`);
+      if (!inner.busyEl.hidden || app.loading) bad.push('「여는 중」 덮개가 남음');
+      if (app.doc !== d || inner.source?.name !== 'a286.stp') bad.push('앞 문서가 바뀜');
+      if (app.displaySettings.quality !== inner.source?.quality) bad.push(`곡면 품질 설정 ${app.displaySettings.quality} ≠ 연 문서 ${inner.source?.quality}`);
+    } finally {
+      await backToNormal();
+    }
+    expect(bad).toEqual([]);
+  }, 30_000);
+});
+
+// ───────────────────────── 3부: 뷰어 조각 EntClosest ─────────────────────────
+
+describe('286차 3부: 개체 측정 최소 거리(EntClosest)가 멈춘 것이 아닌 실패에 「구하는 중」으로 남지 않는다(G2)', () => {
+  /** 마이크로태스크만 비운다(ci-guard 13번 예외 — 이벤트 고리를 넘기지 않음): 던진 run의 거절 처리기까지 */
+  async function microtasks(): Promise<void> {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  }
+  // 면(해석적으로 못 잼 — 곡면)과 다른 그물의 점: 고른 개체 사이·부품 사이 둘 다 찾는 짝. 면 모양은 앱이 만든다(pickedShape — meshOf)
+  const face = { meshId: 'm1', face: 0, stepId: 1, kind: 'b_spline_surface', triStart: 0, triangles: 1, area: 1, perimeter: 1, exact: false, center: [0, 0, 0], boundary: new Float32Array(0) } as FacePick;
+  const A: Picked = { meshId: 'm1', what: 'face', title: '면', entity: null, point: [0, 0, 0], face };
+  const B: Picked = { meshId: 'm2', what: 'point', title: '점', entity: null, point: [1, 0, 0] };
+  const v = { closestPointsAsync: async () => null };
+  /** 큰 면의 BVH를 만들다 메모리가 모자람(코어 closestPart·buildBvh — 동기로 던짐) */
+  const meshOf = (): never => {
+    throw new RangeError('Array buffer allocation failed');
+  };
+
+  it('면 모양을 만들다 던지면 later 한 번·바쁨 풂(다시 물으면 답 없음 — 누른 점 사이 거리로), 멈춘 짝은 later 없음', async () => {
+    const bad: string[] = [];
+    const E = new EntClosest();
+    const key = {};
+    const later = vi.fn();
+    if (E.get(key, A, B, v as never, meshOf, later) !== null) bad.push('처음 물음이 null이 아님(구하기 시작 전)');
+    await microtasks();
+    if (later.mock.calls.length !== 1) bad.push(`later ${later.mock.calls.length}번(한 번이어야 — 「구하는 중」에 남음)`);
+    const near = E.get(key, A, B, v as never, meshOf, later);
+    if (!near) bad.push('다시 물어도 null(바쁨이 남음)');
+    else if (near.closest?.(A, B) !== null || near.parts?.('m1', 'm2') !== null) bad.push('답 없음(null)이 아님');
+    // 멈춘 짝(cancel — 새 짝·지우기·문서 바꾸기): 그대로 later 없음
+    const E2 = new EntClosest();
+    const later2 = vi.fn();
+    E2.get({}, A, B, v as never, meshOf, later2);
+    E2.cancel();
+    await microtasks();
+    if (later2.mock.calls.length) bad.push(`멈춘 짝의 later ${later2.mock.calls.length}번`);
+    expect(bad).toEqual([]);
+  });
+});
+
+// ───────────────────────── 끝: 처리하지 않은 거절·예외 ─────────────────────────
+
+/** 잡히지 않은 약속 거부·예외(process·창) — 파일 처음부터(위 describe의 beforeAll보다 먼저 건다) */
+const uncaught: string[] = [];
+const onRejection = (r: unknown): void => void uncaught.push(`unhandledRejection: ${errorText(r)}`);
+const onException = (e: unknown): void => void uncaught.push(`uncaughtException: ${errorText(e)}`);
+const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
+process.on('unhandledRejection', onRejection);
+process.on('uncaughtException', onException);
+window.addEventListener('error', onWindowError);
+afterAll(() => {
+  process.off('unhandledRejection', onRejection);
+  process.off('uncaughtException', onException);
+  window.removeEventListener('error', onWindowError);
+});
+
+describe('286차 끝', () => {
+  it('처음부터 처리하지 않은 약속 거절·잡히지 않은 예외가 없다', async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    expect(uncaught).toEqual([]);
+  });
+});

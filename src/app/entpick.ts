@@ -253,7 +253,13 @@ export class EntClosest {
         this.busy = false;
         later();
       },
-      () => undefined,
+      () => {
+        // 286차: 멈춘 것(짝이 바뀜·cancel — 신호)이 아닌 실패도 답 없음으로 끝낸다(앞 판처럼 누른 점 사이 거리로) — 누른 면 모양을 만들다 던지면(큰 면 BVH 메모리 등 —
+        // 약속 전에 던져 위 .catch(orNull)에 닿지 않음) 전에는 바쁨이 남아 그 짝의 값이 끝내 뜨지 않았다(누른 개체 이름만)
+        if (this.ac !== ac || signal.aborted) return;
+        this.busy = false;
+        later();
+      },
     );
   }
 }
