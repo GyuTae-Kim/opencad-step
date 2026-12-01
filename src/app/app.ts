@@ -2494,7 +2494,8 @@ export class StepApp {
     if (ev.shiftKey || !ev.key.startsWith('Arrow')) return false;
     const t = ev.target;
     if (t instanceof Element && t !== document.body && t !== document.documentElement && !this.hostEl.contains(t)) return false;
-    return this.lockArrow(ev.key);
+    // 270차: 누르고 있는 되풀이는 받는지만(같은 키로 풀기라 반복마다 잠금 ↔ 풀기가 뒤집혔다 — keysnap.ts lockKey X·Y·Z·L과 같은 hold)
+    return this.lockArrow(ev.key, ev.repeat);
   }
 
   /** 두 점 측정 방향 잠금 키 하나(화살표 이름 — 216차: 가상 커서가 켜진 동안의 X·Y·Z·L도 뷰어 조각 keysnap.ts lockKey가 그 화살표로). 받으면 true, hold(되풀이)면 받는지만 */
@@ -3225,6 +3226,10 @@ export class StepApp {
     if (ev.defaultPrevented) return;
     const action = routeKey({ key: shortcutKey(ev), ctrl: ev.ctrlKey, meta: ev.metaKey, alt: ev.altKey, shift: ev.shiftKey, inText: isTextTarget(ev.target), control: controlOf(ev.target), hasDoc: this.hasDoc, viewOnly: !this.letterKeys && !this.hostEl.contains(ev.target as Node), modal: dialogOpen() });
     if (!action) return;
+    // 270차: 키를 누르고 있으면 브라우저가 같은 키를 되풀이(repeat)로 다시 보낸다 — 켜고 끄기(F7 격자·I 격리)는 반복마다 뒤집혀 뗀 때 상태가 반복 수에 달렸고,
+    // 한 번만 할 일(Ctrl/⌘+O 고르기 창·Home 홈 뷰·Esc 한 단계 — 대화 상자를 닫은 뒤 되풀이가 측정·고르기까지 풀었다)은 반복마다 다시 돌았다. 처음 한 번만 하고
+    // 되풀이는 막기만 한다(Ctrl/⌘+O 되풀이가 브라우저 열기로 새지 않게). 되돌리기·다시 하기와 코어 보기 키(가상 커서 화살표 등 — 되풀이가 맞음)는 그대로
+    if (ev.repeat && !/^(viewer|undo|redo)$/.test(action)) return void ev.preventDefault();
     const v = this.viewer;
     // 부품을 끄는 중 Esc는 그 끌기만 취소한다(앞 자리로)
     if (action === 'escape' && this.tweakTool?.dragging) {

@@ -287,6 +287,8 @@ export class ExplodeControls {
       if (composing(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
+        // 270차: 누르고 있는 Enter 되풀이는 다시 걸지 않는다(못 읽은 글이면 반복마다 경고 알림을 새로 내 알림 칸을 갈아 끼웠다)
+        if (e.repeat) return;
         this.distSent = null;
         send();
       }
