@@ -39,7 +39,7 @@ import { boxIsEmpty } from 'opencad-viewer3d/bounds';
 import { EMBED_ACCEPT, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, stemName, withoutOnceParams } from './files';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
-import { formatBytes, fmtCount, fmtPercent, imageFileName, stageLabel } from './format';
+import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, openMenu, openMenuAt, type MenuItem } from './menu';
@@ -2720,7 +2720,8 @@ export class StepApp {
     if (!v || !d) return;
     try {
       const b = await v.toBlob('image/png');
-      const how = await this.deliver(b, `${stemName(d.name)}.png`);
+      // 279차: 파일 이름은 다듬은 줄기 + 꼴(filename.ts safeFileName — 금지·제어·방향 글자·예약 이름·255바이트·빈 이름; 뷰어 조각 — 뷰어가 있으면 있다)
+      const how = await this.deliver(b, this.ent!.safeFileName(stemName(d.name), '.png'));
       if (how === 'cancelled') return;
       trackExport('png');
       this.toast(how === 'shared' ? '지금 화면 그림을 공유했습니다.' : '지금 화면을 PNG로 저장했습니다.');
@@ -2753,7 +2754,7 @@ export class StepApp {
     try {
       const size = v.snapshotSize({ scale: o.scale });
       const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });
-      const how = await this.deliver(b, imageFileName(stemName(d.name), o));
+      const how = await this.deliver(b, this.ent!.imageFileName(stemName(d.name), o));
       if (how === 'cancelled') return;
       trackExport('png');
       this.toast(how === 'shared' ? `그림을 공유했습니다(${size.width} × ${size.height} 화소).` : `PNG를 저장했습니다(${size.width} × ${size.height} 화소).`);
@@ -2814,7 +2815,7 @@ export class StepApp {
     // (전에는 메뉴가 버린 약속의 처리하지 않은 거절로 아무 알림 없이 끝났다)
     try {
       const blob = format === 'stl' ? new Blob([x.meshesToStl(meshes, head)], { type: 'model/stl' }) : new Blob([x.meshesToObj(meshes, head)], { type: 'model/obj' });
-      if ((await this.deliver(blob, `${stemName(d.name)}${pick ? '-selection' : ''}.${format}`)) === 'cancelled') return;
+      if ((await this.deliver(blob, this.ent!.safeFileName(stemName(d.name), `${pick ? '-selection' : ''}.${format}`))) === 'cancelled') return;
     } catch (e) {
       this.toast(exportFailed(e), 'error');
       return;
@@ -2854,7 +2855,7 @@ export class StepApp {
     const x = await this.exporter(() => this.copyMeasureCsv());
     if (!x) return;
     const rows = x.measureRows(d.measureLog, this.fmt, (k) => translateUi(k));
-    const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, `${stemName(d.name)}-measure.csv`, '측정 기록 CSV');
+    const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, this.ent!.safeFileName(stemName(d.name), '-measure.csv'), '측정 기록 CSV');
     // 257차: 내보내기 기록은 건넸을 때만(공유를 그만두거나 파일로도 건네지 못하면 남기지 않는다)
     if (ok) trackExport('csv');
   }
@@ -2868,7 +2869,7 @@ export class StepApp {
     for (const x of d.pmi.semantic) rows.push([translateUi(this.ent!.semanticLabel(x.type)), x.name, x.value, x.faces?.length ?? 0, x.stepId]);
     const x = await this.exporter(() => this.copyPmiCsv());
     if (!x) return;
-    const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, `${stemName(d.name)}-pmi.csv`, 'PMI 표 CSV');
+    const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, this.ent!.safeFileName(stemName(d.name), '-pmi.csv'), 'PMI 표 CSV');
     if (ok) trackExport('csv');
   }
 

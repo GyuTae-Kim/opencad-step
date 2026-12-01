@@ -105,7 +105,4 @@ export function imageSizeLabel(k: number, s: { width: number; height: number; sc
   return `${k}배 — ${s.width} × ${s.height} 화소${clamped ? '(최대 크기로 줄임)' : ''}`;
 }
 
-/** 그림 파일 이름: 이름@2x-transparent.png */
-export function imageFileName(stem: string, o: { scale: number; transparent: boolean }): string {
-  return `${stem}${o.scale > 1 ? `@${o.scale}x` : ''}${o.transparent ? '-transparent' : ''}.png`;
-}
+/* 그림 파일 이름(imageFileName)은 279차에 filename.ts로 옮겼다(줄기를 다듬는 safeFileName과 함께 — 첫 화면 JS 밖) */

@@ -6,7 +6,8 @@
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
 
-export { imageFileName, imageSizeLabel } from './format';
+export { imageFileName } from './filename';
+export { imageSizeLabel } from './format';
 
 type V3 = [number, number, number];
 
