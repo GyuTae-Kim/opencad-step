@@ -3780,10 +3780,12 @@ export class StepApp {
       if (e.persisted) void this.refreshRecent();
     });
     // 283차: 숨었던 탭이 다시 보일 때도(다른 탭·앱에 갔다 옴·휴대폰 화면 켬 — 그사이 날이 바뀌었거나 다른 탭이 남긴·지운 문서) 같은 까닭으로 다시 읽는다.
-    // 목록 줄에 초점이 있었으면 같은 자리 줄로(142차 recentFocus — 다시 그리면 누른 줄이 빠진다), 목록 밖이면 그대로
+    // 목록 줄에 초점이 있었으면 같은 자리 줄로(142차 recentFocus — 다시 그리면 누른 줄이 빠진다), 목록 밖이면 그대로.
+    // 292차: 숨을 때(다른 탭으로·탭 닫기 — 창 blur가 오지 않을 수 있다)는 누르고 있던 키의 되풀이가 미룬 쓰기(패널 크기·분해 손질)를 한 번(letGo — 291차 keyup·blur와 같은 길)
     document.addEventListener('visibilitychange', () => {
       const a = document.activeElement as HTMLElement;
       if (!document.hidden) void this.refreshRecent().then(this.recentList.contains(a) ? recentFocus(a, this.recentList, this.startOpen) : undefined);
+      else this.letGo();
     });
     const q = parseStartQuery(location.search, location.href);
     if (q.openError) this.showError([q.openError]);
