@@ -1060,12 +1060,14 @@ body.resizing .viewer-host {
 .prop-group {
   padding: 6px 10px 2px;
 }
+/* 273차(WCAG 1.4.10): 묶음 제목에 든 파일 글(물리 속성 · 몸체 이름·레이어·PMI·간섭 쌍 이름)도 줄을 바꾼다 — 빈칸 없는 긴 이름이 패널 폭을 넘어 패널을 옆으로 굴려야 보였다 */
 .prop-group h3 {
   margin: 6px 0 4px;
   color: var(--text-faint);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
 }
 /* 이름·값 줄 묶음(167차 — dl·dt·dd): 기본 여백(dl 위아래 1em) 지움, dd 앞 40px는 .prop-row .v */
 .prop-group dl {
@@ -2683,10 +2685,17 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   gap: 6px;
   margin: 4px 0;
 }
+/* 273차(WCAG 1.4.10): 버튼은 줄 폭 안에서, 긴 보기 이름(파일 글)은 말줄임(말풍선에 전체 — pmiview.ts) — 버튼이 이름 길이만큼 넓어져 패널을 옆으로 굴려야 보였다 */
 .view-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+}
+.view-btn .ftext {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 tr.sel td {
   background: var(--accent-soft);

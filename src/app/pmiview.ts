@@ -243,7 +243,8 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
   if (views.length) {
     const list = h('div', { class: 'view-list' });
     for (const sv of views) {
-      const b = h('button', { type: 'button', class: 'btn small view-btn', title: `${sv.projection === 'perspective' ? '원근' : '평행'} · ${sv.pmiIds?.length ? `PMI ${sv.pmiIds.length}개` : 'PMI 없음'}` }, icon('views', 14), fileSpan(sv.name || `#${sv.id}`));
+      // 273차: 이름은 말줄임 칸(styles.css .view-btn .ftext) — 이름 칸 말풍선에 전체 이름(버튼 말풍선은 투영·PMI 수 그대로)
+      const b = h('button', { type: 'button', class: 'btn small view-btn', title: `${sv.projection === 'perspective' ? '원근' : '평행'} · ${sv.pmiIds?.length ? `PMI ${sv.pmiIds.length}개` : 'PMI 없음'}` }, icon('views', 14), fileSpan(sv.name || `#${sv.id}`, '', sv.name || undefined));
       b.addEventListener('click', () => host.applySavedView(sv));
       list.append(b);
     }
