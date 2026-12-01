@@ -79,7 +79,7 @@ const SITES: Record<string, Site[]> = {
     ['void this.copyMeasureCsv()', 1, 'P17'],
     ['void this.copyPmiCsv()', 1, 'P17'],
     ['void this.copyViewLink()', 1, 'P17'],
-    ['this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f)).catch(console.error)', 1, 'P16'],
+    ['this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f, d)).catch(console.error)', 1, 'P16'],
     ['void nextPaint().then(put)', 1, 'P25'],
     ['void registerServiceWorker(', 1, 'P20'],
     ['void this.toast(msg, kind, ms)', 1, 'K'],

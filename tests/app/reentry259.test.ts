@@ -126,7 +126,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
     [APP, /if \(this\.applyingLink !== link\) return;\s*if \(this\.doc !== d\) return;\s*if \(ok && link\.exm\)/],
     [APP, /const sel = await this\.linker\(\(\) => this\.applyViewLink\(link\)\);\s*if \(this\.applyingLink !== link\) return;\s*if \(!sel \|\| this\.doc !== d\) return;/],
   ]],
-  ['V23', '끌어 놓은 손질 파일은 차례대로(앞 놓기를 끝까지 마친 뒤 — 줄은 거절되지 않게)', [[APP, /return void \(this\.tweakDrops = this\.tweakDrops\.then\(\(\) => this\.dropTweaks\(f\)\)\.catch\(console\.error\)\);/]]],
+  ['V23', '끌어 놓은 손질 파일은 차례대로(앞 놓기를 끝까지 마친 뒤 — 줄은 거절되지 않게)', [[APP, /return void \(this\.tweakDrops = this\.tweakDrops\.then\(\(\) => this\.dropTweaks\(f, d\)\)\.catch\(console\.error\)\);/]]],
   ['X1', '앞 검사는 새 검사를 시작할 때만 멈춤(거절한 둘째는 건드리지 않음)', [
     [APP, /if \(meshes\.length < 2\) \{\s*this\.toast\('보이는 메시가 둘 이상이어야 간섭을 검사합니다\.', 'warn'\);\s*return;\s*\}\s*\/\/ 259차[^\n]*\n\s*this\.checkWorker\?\.terminate\(\);\s*const id = \+\+this\.checkSeq;/],
   ]],

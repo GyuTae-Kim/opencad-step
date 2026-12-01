@@ -47,6 +47,16 @@ export function closeMenu(): boolean {
   return true;
 }
 
+/** 290차: 지금 메뉴가 닫힐 때 초점을 돌려줄 길(openMenu의 back — Esc와 같은 곳) */
+let backTo: (() => unknown) | null = null;
+
+/** 290차: 메뉴를 닫고, 초점이 메뉴 안이었으면 Esc처럼 연 곳으로 — 문서를 바꿀 때(load). 전에는 메뉴를 연 채 끌어 놓은 파일이 열리며 메뉴와 함께 초점이 body로 날아갔다 */
+export function leaveMenu(): void {
+  const back = current?.el.contains(document.activeElement) ? backTo : null;
+  closeMenu();
+  back?.();
+}
+
 /**
  * 화면 점(client 좌표)에 메뉴를 연다(오른쪽 누르기·길게 누르기 작업 메뉴). 보이지 않는 1화소 기준점을 그 자리에 두고 연다.
  * 65차: 연 메뉴 요소를 돌려주고, 닫힐 때(고르기 — 그 명령보다 먼저·Esc·바깥 누르기·바깥 초점·다른 메뉴) onClose를 부른다(겹친 것 목록 미리 강조 되돌리기 — ctxmenu.ts)
@@ -201,12 +211,14 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
     anchor.setAttribute('aria-expanded', 'false');
     el.remove();
     current = null;
+    backTo = null;
   };
   document.addEventListener('pointerdown', onDown, true);
   document.addEventListener('focusin', onDown, true);
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
   current = { el, anchor, close };
+  backTo = back;
   (usable.find((b) => b.classList.contains('checked')) ?? usable[0])?.focus({ preventScroll: true });
   // 287차: 안드로이드 뒤로 단추·뒤로 몸짓은 Esc와 같은 길(닫고 연 곳으로 초점) — 전에는 받는 것이 없어 메뉴를 연 채 앱을 떠났다(dom.ts closeWatch).
   // 메뉴는 한 번에 하나(새 메뉴·하위 메뉴는 앞 메뉴를 먼저 닫음)라 감시도 하나 — 메뉴 위에 연 것이 맨 위. 데스크톱 Esc는 위 onKey가 막아(preventDefault) 닫기 요청이 오지 않는다

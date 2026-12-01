@@ -42,7 +42,7 @@ import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
-import { closeMenu, openMenu, openMenuAt, type MenuItem } from './menu';
+import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { interferenceLabel, Panel } from './panel';
 import { emptyReason, errorText, failReason, friendlyError, sceneHasGeometry, sniffStep } from './protocol';
 import { recentFocus, recentId, RecentStore, recentTimeLabel, type RecentEntry } from './recent';
@@ -401,7 +401,8 @@ export class StepApp {
     const gh = h('a', { class: 'btn link', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'));
     // 276차: 파일 이름이라 브라우저 쪽 번역도 옮기지 않는다(번역층은 .doc-name으로 건너뛰지만 번역기는 translate="no"만 안다)
     this.docNameEl = h('span', { class: 'doc-name', translate: 'no' });
-    const favicon = h('img', { class: 'brand-icon', src: './favicon.svg', alt: '', width: '20', height: '20' });
+    // 290차: 끌리지 않게 — 크롬·파이어폭스는 페이지 그림 끌기에 파일('Files')을 실어, 머리 줄 그림을 잘못 끌면 「놓으면 STEP 파일을 엽니다」 덮개가 뜨고 놓으면 그 그림을 열어 오류 알림이 났다
+    const favicon = h('img', { class: 'brand-icon', src: './favicon.svg', alt: '', width: '20', height: '20', draggable: 'false' });
     // 바로 다음 칸인 도구 막대(role=toolbar — 랜드마크 아님)도 banner가 품는다(175차 — WCAG 1.3.1·2.4.1: 랜드마크로 옮겨 다니면 도구 막대를 건너뛰어 듣지 못했다.
     // DOM·Tab·읽는 차례와 모양은 그대로, 품은 칸은 header 안 칸들 뒤에 읽힌다)
     const title = h(
@@ -862,7 +863,8 @@ export class StepApp {
     let done = false;
     // 267차: 해석이 워커에 적분 거리·곡면 정의를 남겼는지(그 뒤 화면 쪽에서 실패하면 워커째 버린다)
     let left = false;
-    closeMenu();
+    // 290차: 메뉴 안 초점은 연 곳으로(Esc와 같은 끝 — 메뉴를 연 채 끌어 놓은 파일이 열리면 초점이 메뉴와 함께 body로 날아갔다)
+    leaveMenu();
     const seq = ++this.loadSeq;
     this.abort?.abort();
     this.client.cancel();
@@ -2135,8 +2137,7 @@ export class StepApp {
    * 끌어다 놓은 분해 손질 파일 받기: 분해 막대를 열고 받는다(받지 못하면 닫혀 있던 막대는 다시 닫는다).
    * 224차: 분해 조각을 받지 못하면 알림과 「다시 시도」(그 파일로 다시 — 전에는 아무 알림 없이 끝났다)
    */
-  private async dropTweaks(f: File): Promise<void> {
-    const d = this.doc;
+  private async dropTweaks(f: File, d = this.doc): Promise<void> {
     await this.loadExplode().catch(this.fail('분해 보기를 받지 못했습니다.', () => this.dropTweaks(f)));
     const tool = this.tweakTool;
     if (!d || this.doc !== d || !tool) return;
@@ -3246,7 +3247,9 @@ export class StepApp {
       if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
       // 문서를 연 채 놓은 JSON은 분해 손질 파일로 받는다. 259차: 차례대로 — 앞 놓기를 끝까지 마친 뒤(막대 열고 닫기를 그 놓기가 쥔다 — 앞 파일을 읽는 사이 또 놓으면
       // 앞 것이 막대를 닫아 뒤 것이 알림 없이 버려졌다). 줄은 거절되지 않게 둔다(하나가 던져도 다음 놓기는 받는다 — 까닭은 콘솔에)
-      if (f && this.doc && /\.json$/i.test(f.name)) return void (this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f)).catch(console.error));
+      // 290차: 놓을 때의 문서에 건다 — 전에는 차례가 올 때의 문서를 읽어, 앞 손질 파일을 받는 사이 다른 STEP을 놓으면 줄에 선 손질 파일이 새 문서에 걸렸다(분해 막대·손질·알림)
+      const d = this.doc;
+      if (f && d && /\.json$/i.test(f.name)) return void (this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f, d)).catch(console.error));
       if (f) void this.openFile(f);
     });
     // 시스템 테마가 바뀌면(사용자가 고르지 않았을 때만) 따라간다
