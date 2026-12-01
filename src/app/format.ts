@@ -1,7 +1,7 @@
 /**
  * 화면 글 만들기(순수 함수): 크기·시간·수·좌표·진행 단계.
  */
-import { numberLocale } from './display';
+import { numberLocale, screenLanguage } from './display';
 
 /**
  * 232차(WCAG 3.1.2): 셈 수(fmtCount)·수(fmtNum)는 부를 때마다 화면 언어(`<html lang>` — 번역층 metadata()가 languagechange 알림 전에 바꾼다)의 꼴로 쓴다.
@@ -12,7 +12,8 @@ import { numberLocale } from './display';
  */
 const nfs = new Map<string, Intl.NumberFormat>();
 function numberFormat(digits: number, grouping = true): Intl.NumberFormat {
-  const locale = numberLocale(typeof document === 'undefined' ? undefined : document.documentElement.lang);
+  // 276차: 번역층이 고른 화면 언어(브라우저 쪽 번역이 바꾼 `<html lang>`이 아니라)
+  const locale = numberLocale(screenLanguage());
   const key = `${locale} ${digits} ${grouping}`;
   let nf = nfs.get(key);
   if (!nf) {

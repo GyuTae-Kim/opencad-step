@@ -317,10 +317,19 @@ export class Toolbar {
   }
 }
 
-/** 단추 글(과 아이콘) 바꾸기 */
+/** 단추 글 칸마다 마지막에 넣은 원문(276차) */
+const shownLabels = new WeakMap<Element, string>();
+/**
+ * 단추 글(과 아이콘) 바꾸기. 276차: 마지막에 넣은 원문과 견준다 — 화면 글은 번역층·브라우저 쪽 번역이 옮긴 글이라 견주면 늘 달라,
+ * 도구 막대를 다시 그릴 때마다 번역기 글을 지우고 원문을 다시 넣었다(처음 한 번만 화면 글과 견줌)
+ */
 function setLabel(b: HTMLButtonElement, label: string, iconName?: IconName): void {
   const span = b.querySelector('.btn-label');
-  if (span && span.textContent !== label) span.textContent = label;
+  if (span) {
+    const was = shownLabels.get(span) ?? span.textContent;
+    shownLabels.set(span, label);
+    if (was !== label) span.textContent = label;
+  }
   if (iconName && b.dataset.icon !== iconName) {
     b.dataset.icon = iconName;
     const old = b.querySelector('svg.icon');

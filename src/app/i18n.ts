@@ -3,6 +3,7 @@ import { createLanguageMenu } from 'opencad-site-kit/i18n/language-menu';
 import { VIEW_LABELS } from 'opencad-viewer3d/viewkeys';
 /** Localize only presentation DOM. CAD data, input values and command keys stay intact. */
 import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
+import { setScreenLanguage } from './display';
 
 const loaders: Record<string, () => Promise<{default: Record<string,string>}>> = {
   en: () => import('../../site/locales/en.json'), ja: () => import('../../site/locales/ja.json'),
@@ -42,7 +43,9 @@ function uiTranslate(source: string, language: string): string {
   kept.forEach((run, i) => (out = out.split(String.fromCharCode(0xe000 + i)).join(run)));
   return out;
 }
-const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs, .scene-cap, .group-item:not(.opt) .name';
+// 276차: font는 브라우저 쪽 번역(Chrome·Edge)이 글 마디 대신 넣는 칸(앱은 만들지 않는다) — 그 안 번역 글을 다시 옮기면 영어 화면을 한국어로 번역할 때
+// 번역 글(사전 원문과 같음)을 영어로 되돌리고 번역기가 다시 옮기며 끝없이 돌았다. 앱이 그 칸의 글을 갈면(textContent) 새 글 마디라 다시 옮긴다
+const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs, .scene-cap, .group-item:not(.opt) .name, font';
 /**
  * 224차(WCAG 3.3.1·4.1.3): 사전 조각을 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림·네트워크 끊김) failed로 알린다(앱 — 바꾸기 전 화면 언어의 경고 알림과
  * 「다시 시도」 = 그 언어로 바꾸기, 까닭은 콘솔에만). 처음 받기에 실패하면 원문(한국어)으로 세운다(lang·언어 메뉴도 한국어 — 전에는 거절로 끝나 번역층·언어 메뉴가 서지 않았다).
@@ -121,7 +124,9 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
   let titleSource = sourceMessage(document.title);
   function metadata(): void {
     const data = metadataForLanguage(language);
+    // 276차: 앱이 읽는 화면 언어는 따로 둔다(브라우저 쪽 번역이 `<html lang>`을 대상 언어로 바꾼다 — display.ts screenLanguage)
     document.documentElement.lang = language;
+    setScreenLanguage(language);
     const previous = titleSource;
     document.title = translate(previous,language);
     const originalName = metadataForLanguage('ko').siteName;
@@ -184,7 +189,7 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
   // Observe first so those new source strings receive the selected language too.
   root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   return () => {
-    observer.disconnect(); titleObserver.disconnect(); control.dispose();
+    observer.disconnect(); titleObserver.disconnect(); control.dispose(); setScreenLanguage('');
     for (const [view,label] of originalViews) VIEW_LABELS[view as keyof typeof VIEW_LABELS]=label;
   };
 }
