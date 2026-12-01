@@ -1042,7 +1042,7 @@ describe('236차: 누를 자리 42꼴의 키보드 길 — 그린 DOM(넓은 화
     expect(els.filter((el) => reachOf(el) === 'alt').map(tagOf).sort()).toContain('div.section-handle');
   });
 
-  it('원문: Tab 멈춤을 빼거나 옮기는 자리(tabindex·aria-hidden)는 무리·대신·없음 줄뿐이고, tabindex를 쓰는 파일은 일곱, 링크는 모두 href·download가 있다', () => {
+  it('원문: Tab 멈춤을 빼거나 옮기는 자리(tabindex·aria-hidden)는 무리·대신·없음 줄뿐이고, tabindex를 쓰는 파일은 여덟(294차 dialog.ts — 찾기만), 링크는 모두 href·download가 있다', () => {
     const odd = SITES.filter((s) => /\btabindex:|'aria-hidden': 'true'/.test(s.attrs));
     // 나무 눈·패널 탭(roving tabindex)·메뉴 항목(tabindex −1 — 화살표로 옮김)·나무 펼침(줄의 →·←)·숨은 파일 칸 둘
     expect(odd.map((s) => s.key).sort()).toEqual(['button.eye', 'button.menu-item', 'button.tab', 'button.twisty', 'input.explode-file', 'input[type=file]']);
@@ -1052,7 +1052,8 @@ describe('236차: 누를 자리 42꼴의 키보드 길 — 그린 DOM(넓은 화
       for (const t of rows) expect(kbdOf(t)!.reach.some((r) => r !== 'tab'), `${s.at} ${t.name}`).toBe(true);
     }
     // 그 밖의 칸은 기본 Tab 멈춤(무리 칸은 keynav.ts·treeview.ts·panel.ts가 tabIndex를 옮긴다 — resize.ts 손잡이·panel.ts 탭 본문은 0)
-    expect(SRC.filter(([, t]) => /\btabindex\b|\btabIndex\b/.test(t)).map(([f]) => f)).toEqual(['app.ts', 'explodetool.ts', 'keynav.ts', 'menu.ts', 'panel.ts', 'resize.ts', 'treeview.ts']);
+    // 294차: dialog.ts는 연 단추가 그사이 숨었으면 그 도구 막대의 Tab 멈춤([tabindex="0"])을 찾아 초점만 준다(293차 menu.ts back 꼴 — Tab 멈춤을 빼거나 옮기지 않음, doubletap294 A2①)
+    expect(SRC.filter(([, t]) => /\btabindex\b|\btabIndex\b/.test(t)).map(([f]) => f)).toEqual(['app.ts', 'dialog.ts', 'explodetool.ts', 'keynav.ts', 'menu.ts', 'panel.ts', 'resize.ts', 'treeview.ts']);
     expect(SITES.filter((s) => s.key === 'a' || s.key.startsWith('a.')).every((s) => /\b(href|download):/.test(s.attrs))).toBe(true);
   });
 

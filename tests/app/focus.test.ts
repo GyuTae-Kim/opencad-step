@@ -156,7 +156,8 @@ describe('초점 돌려주기(키보드 사용)', () => {
     list.remove();
     // 앱(원문): 이름 버튼은 누를 때 recentFocus를 재 openRecent에 넘기고, 파일이 없으면 지운 뒤 목록을 다시 그린 다음 그 함수를 부른다(142차 ✕ 꼴)
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toMatch(/open\.addEventListener\('click', \(\) => void this\.openRecent\(r, recentFocus\(open, this\.recentList, this\.startOpen\)\)\);/);
+    // 294차: 두 번 누름의 둘째는 버린다(dom.ts once — doubletap294)
+    expect(app).toMatch(/open\.addEventListener\('click', once\(\(\) => void this\.openRecent\(r, recentFocus\(open, this\.recentList, this\.startOpen\)\)\)\);/);
     expect(app).toMatch(/private async openRecent\(r: RecentEntry, back\?: \(\) => void\): Promise<boolean>/);
     expect(app).toMatch(/await this\.recent\.remove\(r\.id\);\s*(\/\/[^\n]*\n\s*)*void this\.refreshRecent\(\)\.then\(back\);\s*return false;/);
   });

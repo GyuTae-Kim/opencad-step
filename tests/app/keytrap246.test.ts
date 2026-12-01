@@ -210,7 +210,8 @@ const ROWS: Row[] = [
     proof: [
       [DIALOG, /if \(typeof el\.showModal === 'function'\) el\.showModal\(\);\s*else el\.setAttribute\('open', ''\);/],
       [DIALOG, "el.addEventListener('cancel', () => done());"],
-      [DIALOG, "if (opener?.isConnected && !document.querySelector('dialog[open]')) opener.focus({ preventScroll: true });"],
+      // 294차: 연 단추가 그사이 숨었으면 그 도구 막대의 Tab 멈춤으로(menu.ts back 꼴 — doubletap294 A2①)
+      [DIALOG, "if (opener?.isConnected && !document.querySelector('dialog[open]')) (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex=\"0\"]') : opener)?.focus({ preventScroll: true });"],
       [KEYS, "if (k.modal && k.key !== 'Escape') return null;"],
       // 291차: 캡처 첫 줄은 Enter 되풀이 막기(대화 상자 안도 — 막기만, 받지 않음), 그 다음이 모달 동안 받지 않기
       [APP, /\(ev\) => \{\s*if \(ev\.repeat && ev\.key === 'Enter' && !isTextTarget\(ev\.target\)\) return void ev\.preventDefault\(\);\s*if \(dialogOpen\(\)\) return;/],

@@ -20,6 +20,7 @@
   "tests/app/curvesnap.test.ts": 109,
   "tests/app/display.test.ts": 1699,
   "tests/app/doc.test.ts": 56,
+  "tests/app/doubletap294.test.ts": 16430,
   "tests/app/dragalt.test.ts": 150,
   "tests/app/dragdrop268.test.ts": 3342,
   "tests/app/dragdrop290.test.ts": 3757,

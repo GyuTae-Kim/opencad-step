@@ -52,6 +52,13 @@ export function iconButton(name: IconName, label: string, opts: { title?: string
   return b;
 }
 
+/**
+ * 294차: 한 번만 할 일 단추의 누르기 — 두 번 누름(마우스 두 번 누르기·손가락 두 번 두드리기)의 둘째부터(누른 횟수 detail 2 이상)는 버린다.
+ * 첫 누름이 단추를 닫거나 다시 그리면(알림·여는 중 덮개·최근 문서 줄·측정 띠) 둘째 누름은 그 자리에 온 칸을 눌러 다른 일을 했다(다음 줄 ✕·다음 알림·밑의 시작 화면).
+ * 키보드(Enter·Space — 0)와 따로 누른 것(1)은 그대로. 나무 줄·레이어·PMI 이름의 「두 번 누르면 맞춰 보기」(detail 2)와 같은 셈이다
+ */
+export const once = (run: () => unknown) => (e: MouseEvent): void => void (e.detail < 2 && run());
+
 /** 알림 칸마다 그 칸 밖에서 초점이 들어오기 전 자리(들어올 때 relatedTarget — 없었으면 null, 166차) */
 const cameFrom = new WeakMap<Element, HTMLElement | null>();
 /** 283차: 시간으로 닫는 알림마다 문서 visibilitychange 듣개(탭 숨김 — 그 알림 시계를 멈추고 다시 건다)를 떼는 함수 — 알림이 빠질 때(drop) 부른다 */

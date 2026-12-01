@@ -89,10 +89,9 @@ export function openMenuAt(x: number, y: number, items: MenuItem[], label: strin
 
 /** anchor 아래에 메뉴를 연다(같은 단추로 다시 누르면 닫는다) */
 export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string): void {
-  if (current?.anchor === anchor) {
-    closeMenu();
-    return;
-  }
+  // 294차: 같은 단추로 닫을 때도 메뉴 안 초점은 연 곳으로(leaveMenu — Esc와 같은 끝). 누를 때 단추에 초점을 주지 않는 브라우저(사파리·맥 파이어폭스)는
+  // 두 번 누름으로 열고 닫으면 열 때 첫 항목에 준 초점이 메뉴와 함께 문서로 빠졌다
+  if (current?.anchor === anchor) return leaveMenu();
   // 닫을 때 초점을 돌려줄 곳: 연 단추(도구 막대 단추는 Tab 멈춤이 아니어도 — keynav.ts), 화면 점 메뉴(보이지 않는 기준점)면 열 때 초점이 있던 것
   // (나무 줄·3D 보기 — 53차, 전에는 초점이 사라진 메뉴 항목과 함께 body로 날아갔다)
   const was = document.activeElement;

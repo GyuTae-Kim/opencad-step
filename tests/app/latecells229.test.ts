@@ -45,7 +45,7 @@ import * as PHYS from '../../src/app/propsview';
 import { infoView } from '../../src/app/infoview';
 import { pmiTypeLabel } from '../../src/app/pmiview';
 import { Fmt, numberLocale, screenLanguage } from '../../src/app/display';
-import { h, icon } from '../../src/app/dom';
+import { h, icon, once } from '../../src/app/dom';
 import { clipText, isolateText } from '../../src/app/ftext';
 import { fmtPercent, formatBytes, stageLabel } from '../../src/app/format';
 import { installLocalization } from '../../src/app/i18n';
@@ -408,7 +408,8 @@ const BUSY_AMOUNTS: (string | undefined)[] = [undefined, `${formatBytes(1.2e6)} 
 /** 여는 중 덮개 하나(생성자 줄 + setLoading — 숨은 카드를 처음 보이는 차례) */
 function busy(stage: string, amount?: string): HTMLElement {
   const self: Record<string, unknown> = { loading: null, doc: null, viewer: null, startOpen: null, updateStatus: () => {}, cancel: () => {} };
-  new Function('h', BUSY_MAKE).call(self, h);
+  // 294차: 「취소」 누르기는 once로 감쌌다(두 번 누름의 둘째는 버림 — doubletap294)
+  new Function('h', 'once', BUSY_MAKE).call(self, h, once);
   new Function('l', 'clipText', 'fmtPercent', 'nextPaint', SET_LOADING).call(self, { name: 'a.stp', fraction: 0.42, stage, amount }, clipText, fmtPercent, () => Promise.resolve());
   return self.busyEl as HTMLElement;
 }

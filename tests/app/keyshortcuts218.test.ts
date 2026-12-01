@@ -455,7 +455,8 @@ describe('말풍선이 단축키를 말하는 버튼의 aria-keyshortcuts = 같�
     expect(lit(/openBtn\.setAttribute\('aria-keyshortcuts', '([^']+)'\);/)).toEqual(routeNames('open').sort());
     // 220차: 격리 풀기 값은 만들 때와 172차 설정을 바꿀 때 keys.ts markKeys로(설정을 끄면 한 글자 키를 뺀다 — 아래 220차 (ㄷ)), 221차: 말풍선도 함께(이름 인자)
     expect(lit(/markKeys\(this\.isoOff, '([^']+)', this\.letterKeys, '격리 풀기'\);/)).toEqual(routeNames('isolate'));
-    expect(APP).toContain("openBtn.addEventListener('click', () => this.pickFile());");
+    // 294차: 누르기는 once로 감쌌다(두 번 누름의 둘째는 버림 — doubletap294), 하는 일은 그대로 pickFile
+    expect(APP).toContain("openBtn.addEventListener('click', once(() => this.pickFile()));");
     expect(appBetween("case 'open':", 'return;')).toContain('this.pickFile();');
     expect(APP).toContain("isoOff.addEventListener('click', () => this.unisolate());");
     expect(appBetween("case 'isolate':", 'break;')).toContain('this.isolateSelection()');
@@ -599,7 +600,8 @@ describe('220차: 말풍선 키 글·시작 화면 파일 열기·메뉴 항목�
   it('(ㄴ) 시작 화면 「파일 열기」(app.ts 원문)·표준 뷰 메뉴(jsdom 도구 막대 메뉴): 값 = 같은 일을 하는 앱 키 — 홈 뷰 Home(routeKey home → goHome), 뷰 1~7(코어 handleKey → setView), 키 글 없는 줄엔 없음', () => {
     expect(found220(/const open = h\('button', \{[^}]*'aria-keyshortcuts': '([^']+)' \}, icon\('open'\), h\('span', \{\}, '파일 열기'\)\);/).split(' ').sort()).toEqual(outsideNames('open', true));
     expect(outsideNames('open', true)).toEqual(['Control+O', 'Meta+O']);
-    expect(appBetween('  private buildStart(): HTMLElement {', 'this.startOpen = open;')).toContain("open.addEventListener('click', () => this.pickFile());");
+    // 294차: once로 감쌈(doubletap294)
+    expect(appBetween('  private buildStart(): HTMLElement {', 'this.startOpen = open;')).toContain("open.addEventListener('click', once(() => this.pickFile()));");
     const core = coreRig();
     const calls: string[] = [];
     const tb = new Toolbar({ ...toolHost(calls), lettersOutside: true });

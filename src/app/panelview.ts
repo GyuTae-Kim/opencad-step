@@ -5,7 +5,7 @@
  * 패널이 이 모듈을 부를 때 조각은 늘 와 있다(받기 실패는 ensureViewer가 알리고 문서를 보이지 않는다 — 「받는 중」 길이 없다, 222차 속성 탭 꼴).
  * 코드는 panel.ts의 것을 글자 그대로 옮겼다(`this.host` → host). 고른 것이 바뀔 때 쌍 버튼 강조만 고치는 길(onSelection)은 패널에 남아 같은 markPair를 쓴다
  */
-import { h, icon } from './dom';
+import { h, icon, once } from './dom';
 import { fileSpan, isolateText } from './ftext';
 import type { Fmt } from './display';
 import { bodyTitle, productAt, type ProductNode, type StepDoc } from './doc';
@@ -39,7 +39,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false): HT
   const st = d.interference!;
   const kids: HTMLElement[] = [];
   const clear = h('button', { type: 'button', class: 'btn small' }, st.running ? '멈추기' : '결과 지우기');
-  clear.addEventListener('click', () => host.clearInterference());
+  // 294차: 두 번 누름의 둘째는 버린다(once) — 겹친 부피를 구하는 중 「멈추기」를 누르면 묶음을 다시 그려 같은 자리가 「결과 지우기」라 둘째 누름이 찾은 쌍을 지웠다
+  clear.addEventListener('click', once(() => host.clearInterference()));
   const count = st.total ? ` ${fmtCount(st.done)} / ${fmtCount(st.total)}` : '';
   if (st.running && !st.result) kids.push(h('p', { class: 'hint' }, h('span', {}, '검사 중…'), count));
   else if (st.error) kids.push(h('p', { class: 'hint', role: fresh && 'alert' }, h('span', {}, '검사하지 못했습니다:'), ` ${st.error}`));

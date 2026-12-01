@@ -25,7 +25,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { ParseCancelled, ParseClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
-import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, pushToast } from './dom';
+import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, once, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
@@ -163,6 +163,8 @@ export class StepApp {
    * 저장한 파일·최근 목록 읽기) 뒤 늦게 끝난 앞 열기가 그 사이 시작한 새 열기를 버리고 열렸다(NC 239차 꼴). 기다린 뒤 이 차례가 바뀌었으면 그만둔다
    */
   private openSeq = 0;
+  /** 294차: 예제 열기가 잡은 입구 차례(openSample — 같은 차례로 여는 동안 다시 누르면 앞 열기 그대로) */
+  private sampleTurn = 0;
   private abort: AbortController | null = null;
   private lastError: string | null = null;
   /** 마지막 오류의 문장 조각(시작 화면에 조각마다 번역되게) */
@@ -382,9 +384,10 @@ export class StepApp {
     const openBtn = iconButton('open', '열기', { title: 'STEP 파일 열기 (Ctrl·⌘+O)', cls: 'primary' });
     // 219차(WCAG 4.1.2): 같은 일을 하는 앱 키(keys.ts open — Ctrl·⌘ 둘)를 단축키로 알린다(218차 캔버스 값과 같은 꼴)
     openBtn.setAttribute('aria-keyshortcuts', 'Control+O Meta+O');
-    openBtn.addEventListener('click', () => this.pickFile());
+    // 294차: 두 번 누름의 둘째는 버린다(once — 크롬은 고르기 창 요청을 줄 세워 첫 창을 닫으면 둘째 창이 떴고, 예제는 열린 것을 처음부터 다시 열었다)
+    openBtn.addEventListener('click', once(() => this.pickFile()));
     const sampleBtn = iconButton('sample', '예제 열기', { title: '예제 조립 모형 열기' });
-    sampleBtn.addEventListener('click', () => void this.openSample());
+    sampleBtn.addEventListener('click', once(() => void this.openSample()));
     this.themeBtn = iconButton('moon', '테마', { title: '', hideLabel: true });
     this.themeBtn.setAttribute('aria-haspopup', 'menu');
     this.themeBtn.setAttribute('aria-expanded', 'false');
@@ -431,7 +434,8 @@ export class StepApp {
     this.busyBar = h('div', { class: 'busy-fill' });
     this.busyPct = h('span', { class: 'busy-pct' });
     const cancel = h('button', { type: 'button', class: 'btn' }, '취소');
-    cancel.addEventListener('click', () => this.cancel());
+    // 294차: 두 번 누름의 둘째가 걷힌 덮개 밑 시작 화면(끌어 놓기 칸·「예제 열기」)을 누르지 않게 — 그 칸들도 once
+    cancel.addEventListener('click', once(() => this.cancel()));
     this.busyEl = h(
       'div',
       { class: 'busy', hidden: true },
@@ -503,12 +507,17 @@ export class StepApp {
       this.toggleMeasureLock();
     });
     this.measureClose = h('button', { type: 'button', class: 'mb-btn icon' }, icon('close', 16));
-    this.measureClose.addEventListener('click', () => {
-      if (this.measuring) this.toggleMeasure(false);
-      else if (this.faceMode) this.toggleFaceMode(false);
-      else if (this.multiPick) this.toggleMultiPick(false);
-      else if (this.clearSelection()) this.selectionChanged();
-    });
+    // 294차: 두 번 누름의 둘째는 버린다(once) — 여러 개 고르기·면 고르기를 끝내면 띠가 고른 부품 카드로 남아(패널을 닫은 휴대폰 꼴) 같은 자리 ✕가 「고르기 풀기」라
+    // 둘째 누름이 모은 것·고른 것까지 풀었다
+    this.measureClose.addEventListener(
+      'click',
+      once(() => {
+        if (this.measuring) this.toggleMeasure(false);
+        else if (this.faceMode) this.toggleFaceMode(false);
+        else if (this.multiPick) this.toggleMultiPick(false);
+        else if (this.clearSelection()) this.selectionChanged();
+      }),
+    );
     this.measureHoverEl = h('span', { class: 'mb-hover', 'aria-hidden': 'true', title: '커서 아래 스냅할 점', hidden: true });
     // 알림은 글 칸(mb-text)만(53차 — 전에는 띠 전체도 status라 겹친 알림 영역이 되고 단추 이름까지 읽혔다)
     this.measureBar = h('div', { class: 'measure-bar', hidden: true }, this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }, this.measureLock, this.measureClear, this.selFit, this.selProps, this.selMulti, this.selMore, this.faceLook, this.faceCut, this.measureClose));
@@ -569,10 +578,11 @@ export class StepApp {
   private buildStart(): HTMLElement {
     // 220차(WCAG 4.1.2): 같은 일을 하는 앱 키(keys.ts open → pickFile — 머리 줄 열기와 같은 값)
     const open = h('button', { type: 'button', class: 'btn primary large', 'aria-keyshortcuts': 'Control+O Meta+O' }, icon('open'), h('span', {}, '파일 열기'));
-    open.addEventListener('click', () => this.pickFile());
+    // 294차: 두 번 누름의 둘째는 버린다(once — 머리 줄 열기와 같은 까닭, 여는 중 「취소」를 두 번 누르면 둘째가 걷힌 덮개 밑 이 칸들을 눌렀다)
+    open.addEventListener('click', once(() => this.pickFile()));
     this.startOpen = open;
     const sample = h('button', { type: 'button', class: 'btn large' }, icon('sample'), h('span', {}, '예제 열기'));
-    sample.addEventListener('click', () => void this.openSample());
+    sample.addEventListener('click', once(() => void this.openSample()));
     const drop = h(
       'div',
       { class: 'dropzone' },
@@ -583,14 +593,18 @@ export class StepApp {
       h('div', { class: 'start-actions' }, open, sample),
     );
     drop.addEventListener('click', (e) => {
-      if (e.target === drop) this.pickFile();
+      // 294차: 두 번 누름의 둘째는 버린다(once와 같은 셈)
+      if (e.target === drop && e.detail < 2) this.pickFile();
     });
     const clearRecent = h('button', { type: 'button', class: 'recent-clear' }, '모두 지우기');
-    clearRecent.addEventListener('click', () => {
-      // 다 지우면 카드째 숨는다 — 키보드로 눌렀으면 초점을 「파일 열기」로(142차, recentFocus)
-      const back = recentFocus(clearRecent, this.recentList, open);
-      void this.recent.clear().then(() => this.refreshRecent()).then(back);
-    });
+    clearRecent.addEventListener(
+      'click',
+      once(() => {
+        // 다 지우면 카드째 숨는다 — 키보드로 눌렀으면 초점을 「파일 열기」로(142차, recentFocus)
+        const back = recentFocus(clearRecent, this.recentList, open);
+        void this.recent.clear().then(() => this.refreshRecent()).then(back);
+      }),
+    );
     this.recentCard.append(
       h('div', { class: 'recent-head' }, h('h3', { id: 'recent-title' }, '최근 문서'), clearRecent),
       this.recentList,
@@ -713,14 +727,18 @@ export class StepApp {
     // 파일 이름은 번역하지 않는다(방향 가둠·길이 한도 — ftext.ts). 238차(WCAG 1.4.12): 말줄임 이름은 말풍선에 전체(글 간격을 넓히면 더 일찍 잘려 다시 볼 곳이 없었다)
     const open = h('button', { type: 'button', class: 'recent-open' }, fileSpan(r.name, 'recent-name', r.name), h('span', { class: 'recent-meta' }, `${formatBytes(r.size)} · ${recentTimeLabel(r.time, now, locale)}`));
     // 저장한 파일이 없어 이 줄을 지우면(openRecent) ✕와 같은 자리로(148차 — 전에는 다시 그린 목록에서 누른 버튼이 빠져 초점이 문서로 빠졌다)
-    open.addEventListener('click', () => void this.openRecent(r, recentFocus(open, this.recentList, this.startOpen)));
+    open.addEventListener('click', once(() => void this.openRecent(r, recentFocus(open, this.recentList, this.startOpen))));
     const del = h('button', { type: 'button', class: 'icon-btn recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${isolateText(r.name)}` });
     del.append(icon('close', 16));
-    del.addEventListener('click', () => {
-      // 다시 그리면 이 줄이 빠진다 — 키보드로 눌렀으면 초점을 그 자리에 온 줄(끝 줄이면 앞 줄)의 열기 버튼, 목록이 비면 「파일 열기」로(142차, recentFocus)
-      const back = recentFocus(del, this.recentList, this.startOpen);
-      void this.recent.remove(r.id).then(() => this.refreshRecent()).then(back);
-    });
+    // 294차: 두 번 누름의 둘째는 버린다(once) — 지우고 다시 그리면 다음 줄이 이 자리로 올라와 둘째 누름이 그 줄 ✕까지 지웠다
+    del.addEventListener(
+      'click',
+      once(() => {
+        // 다시 그리면 이 줄이 빠진다 — 키보드로 눌렀으면 초점을 그 자리에 온 줄(끝 줄이면 앞 줄)의 열기 버튼, 목록이 비면 「파일 열기」로(142차, recentFocus)
+        const back = recentFocus(del, this.recentList, this.startOpen);
+        void this.recent.remove(r.id).then(() => this.refreshRecent()).then(back);
+      }),
+    );
     return h('li', { class: 'recent-row' }, open, del);
   }
 
@@ -768,8 +786,11 @@ export class StepApp {
 
   /** 예제 모형 열기 */
   openSample(): Promise<boolean> {
+    // 294차: 예제를 여는 동안 또 누르면(머리 줄 「예제 열기」 — 시작 화면 것은 여는 중 덮개가 가린다; 반응이 없어 다시 누름) 앞 열기를 그대로 둔다 —
+    // 전에는 앞 해석을 끊고(워커째) 처음부터 다시 읽었다. 그사이 다른 입구가 열기를 시작했으면(차례가 바뀜) 예제를 새로 연다
+    if (this.loading && this.sampleTurn === this.openSeq) return Promise.resolve(false);
     // 255차: 입구의 차례 — 그 앞 기다림 중인 열기(파일 앞부분·최근 문서)를 버린다
-    ++this.openSeq;
+    this.sampleTurn = ++this.openSeq;
     // 예제 모형 글쓴이(sample.ts·stepText.ts)는 누를 때 받는다 — 첫 화면 스크립트를 줄이려고(서비스 워커가 미리 담아 오프라인에서도 연다).
     // 224차: 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림 등) 까닭(브라우저 TypeError — 영어 글)은 콘솔에만, 열기 오류 알림은 알기 쉬운 글(ensureViewer 꼴 —
     // 전에는 영어 까닭 글이 알림·시작 화면 오류 줄에 그대로 들어갔다). 다시 열기는 시작 화면·메뉴의 「예제 열기」 그대로
@@ -3469,11 +3490,15 @@ export class StepApp {
     const act = action ? h('button', { type: 'button', class: 'btn small toast-act' }, action.label) : null;
     const t = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status', 'data-keep': keep }, icon(kind === 'info' ? 'info' : 'warn', 16), h('span', { 'data-i18n-ui': ui }, ...(Array.isArray(msg) ? msg.flatMap((m, i) => (i ? [' ', h('span', {}, ...warningNodes(m))] : [h('span', {}, ...warningNodes(m))])) : [msg])), act, close);
     const remove = pushToast(this.toasts, t, 3, ms, () => (this.doc ? this.viewer?.canvas : this.startOpen));
-    act?.addEventListener('click', () => {
-      remove();
-      action!.run();
-    });
-    close.addEventListener('click', remove);
+    // 294차: 두 번 누름의 둘째는 버린다(once) — 알림 칸은 아래에 붙은 세로 줄이라 닫힌 알림 자리로 위 알림이 내려와 둘째 누름이 그 알림을 닫거나 실행했다
+    act?.addEventListener(
+      'click',
+      once(() => {
+        remove();
+        action!.run();
+      }),
+    );
+    close.addEventListener('click', once(remove));
     return remove;
   }
 

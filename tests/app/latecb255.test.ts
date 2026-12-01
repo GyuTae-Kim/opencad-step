@@ -149,7 +149,8 @@ const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ]],
   ['O3', '공유 받기의 최근 목록 읽기 뒤', ['고침'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(\);\s*if \(turn !== this\.openSeq\) return false;/]]],
   ['O4·O5', '예제·주소 입구도 차례를 잡고, 받기는 load 안(차례 뒤)', ['견줌', '거둠'], [
-    [APP, /openSample\(\): Promise<boolean> \{\s*\/\/ 255차[^\n]*\n\s*\+\+this\.openSeq;/],
+    // 294차: 예제는 여는 동안 다시 누르면 앞 열기 그대로(그 차례를 sampleTurn에 둠 — doubletap294), 차례 잡기는 그대로
+    [APP, /openSample\(\): Promise<boolean> \{\s*(?:\/\/[^\n]*\n\s*)+if \(this\.loading && this\.sampleTurn === this\.openSeq\) return Promise\.resolve\(false\);\s*\/\/ 255차[^\n]*\n\s*this\.sampleTurn = \+\+this\.openSeq;/],
     [APP, /openUrl\(url: string\): Promise<boolean> \{\s*\+\+this\.openSeq;/],
     [APP, /const res = await fetch\(url, \{ signal \}\);/],
     [APP, /if \(seq !== this\.loadSeq\) return false;\s*reading = false;/],
@@ -230,7 +231,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     expect(AWAITS.filter(([, , g]) => g.includes('고침')).map(([id]) => id)).toEqual(['O1', 'O2', 'O3', 'O14']);
     // 여는 입구 다섯이 모두 차례를 먼저 잡는다(openFile·openRecent·openRecentId 셋은 기다린 뒤 견줌)
     const app = textOf(APP);
-    expect([[...app.matchAll(/const turn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/\n\s*\+\+this\.openSeq;/g)].length, [...app.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length]).toEqual([3, 2, 4]);
+    // 294차: 예제 입구는 잡은 차례를 sampleTurn에 둔다(`this.sampleTurn = ++this.openSeq;` — 그대로 다섯째 입구, 주소 입구만 맨 줄)
+    expect([[...app.matchAll(/const turn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/\n\s*\+\+this\.openSeq;/g)].length, [...app.matchAll(/this\.sampleTurn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length]).toEqual([3, 1, 1, 4]);
   });
 });
 
