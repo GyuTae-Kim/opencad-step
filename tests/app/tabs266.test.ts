@@ -47,7 +47,8 @@ describe('266차 감사 표(소스 글): 여러 탭이 함께 쓰는 저장소 �
   it('저장소 이름 줄 셈·storage 사건·BroadcastChannel 0·onversionchange 0·onblocked 1, 묶음(JSON)으로 쓰는 열쇠는 표시 설정 하나, 266차 고침 줄(표시 설정 바꾼 칸만·늦게 열린 연결 닫기)', () => {
     const lines = (re: RegExp): Record<string, number> => Object.fromEntries(SRC.map(([f, t]): [string, number] => [f, t.split('\n').filter((l) => re.test(l)).length]).filter(([, n]) => n > 0));
     expect(lines(/localStorage|sessionStorage|indexedDB|openDB/)).toEqual({ 'src/app/display.ts': 1, 'src/app/recent.ts': 2, 'src/app/theme.ts': 3 });
-    expect([lines(/addEventListener\(\s*'storage'|BroadcastChannel|onversionchange/), lines(/onblocked/), lines(/setItem\(.*JSON\.stringify\(/)]).toEqual([{}, { 'src/app/recent.ts': 1 }, { 'src/app/display.ts': 1 }]);
+    // 285차: storage 사건 듣개 하나(app.ts — 다른 탭이 고른 테마만 따라감, 쓰지 않음: twotabs285). BroadcastChannel·onversionchange는 그대로 0
+    expect([lines(/addEventListener\(\s*'storage'|BroadcastChannel|onversionchange/), lines(/onblocked/), lines(/setItem\(.*JSON\.stringify\(/)]).toEqual([{ 'src/app/app.ts': 1 }, { 'src/app/recent.ts': 1 }, { 'src/app/display.ts': 1 }]);
     expect([
       textOf('src/app/display.ts').includes('const m = { ...readDisplaySettings(store), ...s };'),
       textOf('src/app/app.ts').includes('writeDisplaySettings(safeLocalStorage(), next);'),

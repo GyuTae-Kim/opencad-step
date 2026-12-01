@@ -58,7 +58,7 @@ import { decodeViewLink, viewUrl, type ViewLink } from './viewlink';
 import { triRanges, type CheckRequest, type CheckResponse, type InterferencePair } from './interference';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { PanelResizer } from './resize';
-import { readStoredTheme, resolveTheme, safeLocalStorage, writeStoredTheme, type Theme } from './theme';
+import { readStoredTheme, resolveTheme, safeLocalStorage, THEME_KEY, writeStoredTheme, type Theme } from './theme';
 import { isLineMode, profilesFor, showAxes, Toolbar } from './toolbar';
 import type { LookSync } from './looks';
 import { filterRows, nodeLabel, revealKey, selectFromPick } from './tree';
@@ -3117,9 +3117,10 @@ export class StepApp {
 
   // ───────────────────────── 테마 ─────────────────────────
 
-  setTheme(t: Theme | null): void {
+  /** save: 이 탭이 고를 때만 기억한다(285차 — 다른 탭이 고른 값을 따라갈 때는 쓰지 않는다) */
+  setTheme(t: Theme | null, save = true): void {
     this.storedTheme = t;
-    writeStoredTheme(safeLocalStorage(), t);
+    if (save) writeStoredTheme(safeLocalStorage(), t);
     this.theme = resolveTheme(t, this.systemDark?.matches ?? true);
     this.applyTheme();
   }
@@ -3228,6 +3229,11 @@ export class StepApp {
       if (this.storedTheme) return;
       this.theme = resolveTheme(null, this.systemDark?.matches ?? true);
       this.applyTheme();
+    });
+    // 285차(같은 앱을 연 다른 탭·홈 화면 앱 창): 다른 탭이 고른 테마도 따라간다(storage 사건 — 쓴 탭이 아닌 탭에만 온다). 화면 전체에 걸린 값이라 전에는 다시 열 때까지
+    // 탭마다 다른 테마로 남았다. 읽어 따르기만 하고 쓰지 않는다. 표시 설정·한 글자 키·패널 크기는 다시 열 때 읽는다(쓰기는 바꾼 열쇠만 — 266차, 다른 탭 값을 지우지 않음)
+    window.addEventListener('storage', (e) => {
+      if (e.key === THEME_KEY) this.setTheme(readStoredTheme(e.storageArea), false);
     });
     // 275차: 인쇄(Ctrl+P·브라우저 메뉴) 동안 3D 보기를 지금 화면 그림으로 바꿔 두고 인쇄 뒤 걷는다 — WebGL 캔버스는 코어가 그린 뒤 버퍼를 비우고(코어 설정)
     // 쪽 비율로 늘어나 빈 칸·찌그러진 그림으로 찍힐 수 있었다(그림은 뷰어 조각 imagedlg.ts printShot). beforeprint가 두 번 와도 그림은 하나
