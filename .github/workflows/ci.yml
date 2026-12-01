@@ -24,12 +24,15 @@ jobs:
     # 286차: 러너 네 대. 284·285차(기준 lighthouse를 main 배포로·한글 글꼴 캐시)로 휴대폰 검사가 50초(#329)가 되어 시험 조각(50·41·58초)이 다시 임계다.
     # 같은 무게표(183파일 — 순서기 나눔을 그대로 셈)를 넷에 나누면 조각 무게 116.1 → 87.2초(×0.75) — vitest 몫 약 46 → 35초에 준비 약 12초를 더해
     # 가장 늦은 조각 약 58 → 47초, 휴대폰 검사(50초) 밑이다(SKP 287차 같은 바꿈 최대 59 → 54초). 순서기는 조각 수(shard.count)를 따른다 — 무게표·나눔 규칙 그대로
+    # 290차: 러너 다섯 대. 최근 PR 넷(#330~#333)에서 시험 조각이 다시 가장 늦었고(47~53초 — vitest 36~39초 + 준비 7~13초), 네 번 모두 늦은 조각은
+    # AMD EPYC 7763 러너였다(무게 합은 조각마다 88.3초로 고름 — 러너 몫). 같은 무게표를 다섯에 나누면 조각 무게 88.3 → 70.9초(×0.8) — 가장 늦은 조각
+    # 약 40~46초로 휴대폰 검사(38~45초)와 비슷해져 글꼴 캐시가 맞은 실행의 PR 벽시계가 약 5~7초 준다(ci-guard 14번 — 러너 수로 줄인다). 검사 6 → 7
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    name: test (${{ matrix.shard }}/4)
+        shard: [1, 2, 3, 4, 5]
+    name: test (${{ matrix.shard }}/5)
     steps:
       # 286차(NC 272·DWG 394차 꼴): 같은 실행 안에서도 러너 CPU가 섞여(AMD EPYC 7763 — 느림·9V45·9V74·Intel Xeon 6975P) 조각 시간이 흔들린다 —
       # 늦은 조각이 러너 몫인지 무게 몫인지 가르게 CPU 수·모델을 작업 요약에 한 줄
@@ -46,7 +49,7 @@ jobs:
       # 279차: 그 워크플로 안에서 tsc는 browser-check 작업이(도구 기다림 자리), 나머지 셋은 validate-mobile이 한다(형 검사 몫 그대로)
       - run: npm run typecheck
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
-      - run: npx vitest run --shard=${{ matrix.shard }}/4
+      - run: npx vitest run --shard=${{ matrix.shard }}/5
       - run: npm run test:seo
         if: ${{ matrix.shard == 1 && !(github.event_name == 'pull_request' && github.base_ref == 'main') }}
       - run: npm run build
