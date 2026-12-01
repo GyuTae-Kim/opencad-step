@@ -82,6 +82,7 @@ const ROWS: Row[] = [
   { id: 'W17·W18', file: APP, recv: 'window', n: 2, events: 'beforeprint·afterprint(275차 — 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두고 걷는다)', when: 'app', at: "window.addEventListener('beforeprint', () => {\n      unprint();" },
   { id: 'M1', file: APP, recv: 'this.systemDark', n: 1, events: 'change', when: 'app', at: "this.systemDark?.addEventListener('change', () => {" },
   { id: 'M2', file: APP, recv: 'this.phone', n: 1, events: 'change', when: 'app', at: "this.phone?.addEventListener('change', () => {" },
+  { id: 'M4', file: APP, recv: 'this.coarse', n: 1, events: 'change(278차 — 손가락 ↔ 마우스: 파일 고르기 거르개·측정 안내를 지금 입력 방식으로)', when: 'app', at: "this.coarse?.addEventListener('change', () => {" },
   { id: 'C1', file: APP, recv: 'root', n: 1, events: 'languagechange', when: 'app', at: "constructor(root: HTMLElement) {\n    root.addEventListener('languagechange', () => {" },
   { id: 'C2~6', file: APP, recv: 'this.hostEl', n: 5, events: 'pointerdown·contextmenu·pointerup·pointermove·pointerleave', when: 'app', at: "this.hostEl.addEventListener('pointerleave', () => {" },
   { id: 'C7', file: APP, recv: 'v.canvas', n: 1, events: 'focus·blur', when: 'app', at: "for (const t of ['focus', 'blur']) v.canvas.addEventListener(t, () => this.refreshLock());\n    this.viewer = v;" },
@@ -132,7 +133,7 @@ const count = (file: string, p: string | RegExp): number =>
 
 /** 다는 때 근거: [파일, 원문, 그 수] — 앱 한 번(부르는 곳 하나·??=·한 번만 만든다)과 다시 그릴 때·메뉴·끌기 갈래의 「달기 전에 앞 것을 뗀다」 */
 const WHEN: [file: string, proof: string | RegExp, n: number, why: string][] = [
-  [APP, 'this.bindWindow();', 1, 'W1~8·W15·W17·W18·M1·M2 — 생성자에서만'],
+  [APP, 'this.bindWindow();', 1, 'W1~8·W15·W17·W18·M1·M2·M4 — 생성자에서만'],
   [MAIN, 'void app.start();', 1, 'W9·W16 — main.ts에서만'],
   [MAIN, 'void installLocalization(root,', 1, 'O1·O2 — main.ts에서만'],
   [APP, /this\.viewer = /, 1, 'C2~10·C12·G1·O3 — 뷰어는 ensureViewer 한 곳에서 한 번 만든다'],
@@ -190,11 +191,11 @@ describe('듣기·관찰자 감사 표(소스 글)', () => {
     }
     for (const [f, p, n, why] of WHEN) expect([why, count(f, p)]).toEqual([why, n]);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
-    // 갈래 수: 앱 한 번 22줄(자리 45 — 268차 W15·274차 W16·275차 W17·W18)·다시 그릴 때 2줄(2)·메뉴 3줄(5)·끌기 2줄(6) — 모두 29줄·자리 58
+    // 갈래 수: 앱 한 번 23줄(자리 46 — 268차 W15·274차 W16·275차 W17·W18·278차 M4)·다시 그릴 때 2줄(2)·메뉴 3줄(5)·끌기 2줄(6) — 모두 30줄·자리 59
     const by = (w: When) => ROWS.filter((r) => r.when === w);
     const sites = (rs: Row[]) => rs.reduce((a, r) => a + r.n, 0);
-    expect((['app', 'redraw', 'menu', 'drag'] as When[]).map((w) => [by(w).length, sites(by(w))])).toEqual([[22, 45], [2, 2], [3, 5], [2, 6]]);
-    expect([ROWS.length, sites(ROWS)]).toEqual([29, 58]);
+    expect((['app', 'redraw', 'menu', 'drag'] as When[]).map((w) => [by(w).length, sites(by(w))])).toEqual([[23, 46], [2, 2], [3, 5], [2, 6]]);
+    expect([ROWS.length, sites(ROWS)]).toEqual([30, 59]);
   });
 });
 
