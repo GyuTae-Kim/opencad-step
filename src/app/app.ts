@@ -25,7 +25,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { ParseCancelled, ParseClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
-import { ChunkGone, closeWatch, h, icon, iconButton, loadFailed, nextFrame, pushToast } from './dom';
+import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
@@ -913,7 +913,7 @@ export class StepApp {
       this.lastError = null;
       this.updateAll();
       // 다 열었음을 화면 읽기 프로그램에 알린다(53차 — 단계 알림 뒤 끝을 알리지 않았다. 문장 하나라 번역 사전의 "{0}을(를) 열었습니다."로 옮긴다)
-      this.sayEl.replaceChildren(`${isolateText(name)}을(를) 열었습니다.`);
+      this.say(`${isolateText(name)}을(를) 열었습니다.`);
       this.startProps(doc);
       // 끊긴 파일·조립 자리 상한·그 밖의 경고 알림(뷰어 조각의 opennotice.ts — 58차에 앱 입구에서 옮김)
       const note = this.ent!.openNotice(res.scene.warnings ?? []);
@@ -3471,7 +3471,11 @@ export class StepApp {
    * (다시 그린 본문의 새 줄은 알림 영역이 아니다). 번역층이 칸 글을 옮긴다
    */
   say(text: string): void {
-    this.sayEl.replaceChildren(text);
+    const t = h('span', {}, text);
+    // 288차(WCAG 4.1.3): 같은 글을 다시 알릴 때(같은 파일을 다시 열었음·같은 거르기 결과 수) 그대로 넣으면 칸 글이 바뀌지 않아 읽지 않았다 — 늘 한 번 그린 뒤 더한 글로
+    // (보이지 않는 칸이라 한 그림 늦어도 보이는 것은 같다)
+    hearLate([t]);
+    this.sayEl.replaceChildren(t);
   }
 
   private updateAll(): void {
@@ -3528,6 +3532,8 @@ export class StepApp {
     const v = this.viewer;
     // 여러 개 고르기 중에는 패널(나무)을 열어도 띠를 둔다(무엇을 모았는지와 끝내기 — 넓은 화면도)
     const mode = !d || !v || this.loading ? null : this.measuring ? 'measure' : this.faceMode ? 'face' : this.multiPick ? 'multi' : !this.panelOpen && selectionItemIds(d).length ? 'select' : null;
+    // 288차: 띠가 숨김에서 보이는 차례(아래 hearLate — 띠가 없으면 그 앞에서 돌아감)
+    const shown = this.measureBar.hidden;
     this.measureBar.hidden = !mode;
     // 측정 중에는 넓은 화면에도 띠를 보인다(측정 종류 고르기)
     this.measureBar.classList.toggle('measuring', mode === 'measure');
@@ -3567,6 +3573,8 @@ export class StepApp {
     if (!mode || !d || !v) return;
     const fm = this.fmt;
     const t = h('div');
+    /** 마우스를 따라 바뀌는 잠금 안내(알림 밖 — 아래 lockText 줄) */
+    let hover = '';
     if (mode === 'measure' && this.entMeasuring) {
       this.measureLock.hidden = true;
       // 개체 측정 글(viewerkit 조각 entpick.ts entityBar — 62차에 앱 입구에서 옮김. 개체 측정은 뷰어가 있어야 켠다)
@@ -3582,7 +3590,10 @@ export class StepApp {
       } else t.append(h('span', { class: 'mb-hint' }, measureHint(v.measurePointCount, false, this.touch)));
       // 방향 잠금: 안내는 따로(키보드 기기는 Shift·화살표, 잠갔으면 잠근 방향), 단추는 끝점을 잡는 동안과 잠갔을 때
       const lockText = this.measureLockHint();
-      if (lockText) t.append(h('span', { class: `mb-sub mb-lock-hint${v.measureInferenceLock ? ' on' : ''}` }, lockText));
+      // 288차(WCAG 4.1.3): 잠그지 않고 가상 커서도 아닌 동안의 안내(Shift·화살표 ↔ 화살표)는 마우스가 지나는 자리에 잠글 방향이 있는지를 따라 바뀐다 — 띠 글(알림 칸)에는
+      // 알리지 않는 빈 칸으로 두고 글은 넣은 뒤 그 자리에(244차 스냅 이름 칸 꼴, 상태 막대에 같은 글). 전에는 마우스를 옮기는 동안 띠 글 전체를 초당 여러 번 다시 읽었다
+      if (lockText && !v.measureInferenceLock && !this.cursorArrows()) hover = lockText;
+      if (lockText) t.append(h('span', { class: `mb-sub mb-lock-hint${v.measureInferenceLock ? ' on' : ''}`, 'aria-hidden': !!hover && 'true' }, hover ? '' : lockText));
       const locked = !!v.measureInferenceLock;
       this.measureLock.hidden = !(v.measurePointCount === 1 || locked);
       this.measureLock.setAttribute('aria-pressed', String(locked));
@@ -3615,6 +3626,10 @@ export class StepApp {
       this.barSrc = src;
       this.measureText.replaceChildren(...t.childNodes);
     }
+    // 잠금 안내 칸은 두 점 측정 글의 끝 칸
+    if (hover) this.measureText.lastChild!.textContent = hover;
+    // 288차(WCAG 4.1.3): 띠가 숨김에서 보이는 차례면 넣은 글을 한 번 그린 뒤 읽게 한다(띠와 함께 트리에 새로 생긴 글은 읽지 않아 측정·면 고르기를 켤 때 첫 안내가 빠졌다)
+    if (shown) hearLate(this.measureText.children);
   }
 
   /**

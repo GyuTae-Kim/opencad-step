@@ -8,6 +8,9 @@
 #   files.tar로 묶고 bg/glyph-staged를 남긴다(새로 깐 꾸러미의 dpkg -L 목록 + 설치 뒤 /usr/share/fonts·/etc/fonts·/etc/alternatives에 새로 생긴 파일·링크 —
 #   꾸러미 스크립트가 만든 링크까지, 디렉터리는 뺌). 뒤 단계가 그 파일을 actions/cache/save로 남긴다. 목록 받기 길(새 판일 수 있음)로 깔았으면 남기지 않는다 —
 #   같은 이미지 판의 캐시 길과 apt 길이 같은 판·같은 파일이게. 판은 깐 뒤 dpkg-query로 읽어 기록에만 적는다(앞 단계에서 apt를 부르지 않음 — NC #315 9.5초).
+# - 288차(#331 browser-check 캐시 받기 11초 — 12파일 91 MB): 명조(NotoSerifCJK-Regular·Bold.ttc)는 묶지 않는다(캐시 약 절반). 앱 글은 모두 sans-serif·monospace 길이라
+#   (styles.css --font·--mono, 글꼴 이름 없는 칸은 body를 물려받음) 두 길 모두 NotoSansCJK-Regular·Bold.ttc를 고르고, 설정 70-fonts-noto-cjk.conf는
+#   serif·sans-serif·monospace 규칙이 한 파일이라 둔다. apt 길은 꾸러미째 명조까지 깔지만 쓰는 칸이 없다. 열쇠는 noto-cjk-sans-…(옛 12파일 캐시와 섞이지 않게).
 # 끝 줄 「fonts rc … via cache|image-lists|update in … ms」와 $RUNNER_TEMP/bg/fonts.rc(0 = 됨)는 기다림 단계가 읽는다.
 set -u
 bg="$RUNNER_TEMP/bg"
@@ -48,7 +51,10 @@ else
       while read -r p; do dpkg -L "$p"; done < "$bg/pkgs-new"
       seen | comm -13 "$bg/files-before" -
     } | while read -r f; do
-      if [ -L "$f" ] || [ -f "$f" ]; then echo "$f"; fi
+      case "$f" in
+        *SerifCJK*) ;;
+        *) if [ -L "$f" ] || [ -f "$f" ]; then echo "$f"; fi ;;
+      esac
     done | sort -u > "$bg/glyph-files"
     mkdir -p "$c"
     if [ -s "$bg/glyph-files" ] && tar -cf "$c/files.tar" -T "$bg/glyph-files" 2> "$bg/tar.err"; then
