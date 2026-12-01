@@ -96,7 +96,8 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res.ok && PRECACHE_PATHS.has(url.pathname)) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(new Request(url.origin + url.pathname), copy));
+            // 289차: 저장 공간이 가득하면(QuotaExceededError) 담지 못해도 응답은 그대로 — 거절을 받아 둔다(전에는 처리하지 않은 거절로 남았다)
+            caches.open(CACHE).then((c) => c.put(new Request(url.origin + url.pathname), copy)).catch(() => {});
           }
           return res;
         })
@@ -115,7 +116,7 @@ self.addEventListener('fetch', (event) => {
         fetch(req).then((res) => {
           if (res.ok && res.type === 'basic') {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
           }
           return res;
         }),
