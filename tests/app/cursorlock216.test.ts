@@ -351,7 +351,8 @@ describe('도움말·사전·app.ts 길(216차)', () => {
     const cap = app.slice(i, app.indexOf('ev.stopPropagation();', i));
     expect(cap.indexOf('this.arrowMeasureLock(ev)')).toBeGreaterThan(0);
     expect(cap.indexOf('this.keySnap?.lockKey(ev)')).toBeGreaterThan(cap.indexOf('this.arrowMeasureLock(ev)'));
-    expect(method('private arrowMeasureLock(ev: KeyboardEvent): boolean {')).toContain('return this.lockArrow(ev.key);');
+    // 270차: 화살표도 누르고 있는 되풀이는 받는지만(hold — 아래 X·Y·Z·L과 같은 lockArrow 둘째 인자, keyrepeat270 고침 B)
+    expect(method('private arrowMeasureLock(ev: KeyboardEvent): boolean {')).toContain('return this.lockArrow(ev.key, ev.repeat);');
     const lock = method('lockArrow(key: string, hold = false): boolean {');
     expect(lock).toContain('if (!v?.measureMode || this.entMeasuring) return false;');
     expect(lock).toContain('const want = arrowLock(key, v.measurePointCount, v.measureInferenceLock);');

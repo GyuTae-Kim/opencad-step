@@ -203,6 +203,11 @@ let findBound = false;
  */
 export function findToFilter(ev: KeyboardEvent, f: HTMLInputElement | null = findFilter?.deref() ?? null): boolean {
   if (!f || ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || !/^f$/i.test(shortcutKey(ev))) return false;
+  // 270차: 누르고 있으면 첫 키로 이 칸에 온 뒤 되풀이가 칸(글 칸)에서 와 브라우저 찾기 막대로 넘어갔다 — 브라우저 찾기는 칸에서 한 번 더 누를 때만
+  if (ev.repeat && ev.target === f) {
+    ev.preventDefault();
+    return true;
+  }
   if (isTextTarget(ev.target) || !f.isConnected || f.closest('[hidden]')) return false;
   f.focus();
   if (document.activeElement !== f) return false;
@@ -505,6 +510,8 @@ export function treeView(o: TreeOpts): TreeView {
       const k = ev.key;
       // 눈 단추의 Enter·Space는 단추 그대로(보이기·숨기기), 화살표는 줄처럼
       if (ev.target !== item && (k === 'Enter' || k === ' ')) return;
+      // 270차: 누르고 있는 Enter·Space 되풀이는 막기만(Space는 반복마다 고르기가 뒤집혔고 Enter는 고른 뒤 되풀이가 맞춰 보기로 넘어갔다 — 화살표 옮기기는 되풀이)
+      if (ev.repeat && (k === 'Enter' || k === ' ')) return void ev.preventDefault();
       if (k === 'Enter') {
         // Enter: 고르기, 이미 골랐으면 맞춰 보기
         if (isSel()) fit();
