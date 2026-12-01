@@ -29,7 +29,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { matchesClosest } from './fastclosest';
 import { formatKeySnapMessage, KEY_SNAP_KEYS, keySnapMessages, type GroupInfo, type Pick3d, type SectionState, type Viewer3d } from 'opencad-viewer3d';
 import { CUBE_FACES } from 'opencad-viewer3d/viewcube';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
@@ -503,6 +504,11 @@ beforeEach(async () => {
   vi.resetModules();
   dom = await import('../../src/app/dom');
 });
+// 275차(CI 시간 — 단언 그대로): 이 파일 동안만 closest를 DOM 규칙 그대로의 matches 오르기로(:scope는 원래 것 — fastclosest.ts). CPU 표본에서 번역층
+// MutationObserver(i18n.ts — 글 마디마다 긴 SKIP 선택자로 closest)가 부른 jsdom closest가 선택자를 부를 때마다 다시 풀어 파일 시간의 30%였다
+let unclosest: () => void = () => {};
+beforeAll(() => void (unclosest = matchesClosest()));
+afterAll(() => unclosest());
 
 describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·메뉴를 연 상태·받지 못한 조각 알림·잠금 안내) — 번역층을 먼저 건 뒤 그려 다섯 언어 파일 글 칸 밖 한글 0', () => {
   it('앱 원문에서 읽은 알림·잠금 안내 자리(경고 넷·열기 오류 둘·보기 링크 안내·새 판 알림·잠글 방향 없음 둘·잠금 안내 열 꼴)', () => {
