@@ -97,7 +97,8 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
   // (나무 줄·3D 보기 — 53차, 전에는 초점이 사라진 메뉴 항목과 함께 body로 날아갔다)
   const was = document.activeElement;
   const opener = anchor.tagName === 'BUTTON' || anchor.tabIndex >= 0 ? anchor : was instanceof HTMLElement && was !== document.body && !was.closest('.menu') ? was : null;
-  const back = () => opener?.isConnected && opener.focus({ preventScroll: true });
+  // 293차: 연 단추가 크기 바뀜으로 숨었으면(넓은 화면 전용 「그리기 모드」·「내보내기」 ↔ 좁은 화면 전용 「보기 설정」) 그 도구 막대의 Tab 멈춤(keynav)으로 — 전에는 숨은 단추로 보내 초점이 문서로 빠졌다
+  const back = () => opener?.isConnected && (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex="0"]') : opener)?.focus({ preventScroll: true });
   closeMenu();
   const el = h('div', { class: 'menu', role: 'menu', 'aria-label': label });
   const buttons: HTMLButtonElement[] = [];
@@ -139,13 +140,16 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
   const place = (): void => {
     el.style.maxHeight = '';
     const r = anchor.getBoundingClientRect();
-    const below = innerHeight - r.bottom - 12;
+    // 293차: 기준점이 줄어든 높이 밖이면(아래쪽에서 연 작업 메뉴·겹친 것 고르기 뒤 창 높이·화면 나누기) 화면 아래 끝을 기준으로 — 전에는 앞 자리 위로 펴 아래가 화면 밖으로 잘렸다
+    const vh = innerHeight;
+    const top = Math.min(r.top, vh);
+    const below = vh - Math.min(r.bottom, vh) - 12;
     const mh = el.offsetHeight;
-    const up = mh > below && r.top - 12 > below;
-    const fit = Math.min(mh, up ? r.top - 12 : below);
+    const up = mh > below && top - 12 > below;
+    const fit = Math.min(mh, up ? top - 12 : below);
     if (fit < mh) el.style.maxHeight = `${fit}px`;
     el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
-    el.style.top = `${up ? r.top - 4 - fit : r.bottom + 4}px`;
+    el.style.top = `${up ? top - 4 - fit : r.bottom + 4}px`;
   };
   place();
   // 다른 언어 화면은 번역층(i18n.ts — 문서 변화 관찰, 마이크로태스크)이 붙인 뒤 글을 바꿔 폭이 달라진다(375px 독일어 "App-Einstellungen" 메뉴가
@@ -191,10 +195,11 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
     }
   };
   // 휴대폰 주소 막대가 숨고 나타날 때(높이만 바뀜)는 닫지 않는다. 261차: 그때는 새 높이에 다시 놓는다(창 높이·화면 나누기로 줄면 앞 높이 자리라 아래가 화면 밖으로 잘렸다).
-  // 폭이 바뀌어 닫을 때 메뉴 안 초점은 Esc·Tab처럼 연 곳으로(전에는 지운 항목과 함께 문서로 빠졌다)
+  // 폭이 바뀌어 닫을 때 메뉴 안 초점은 Esc·Tab처럼 연 곳으로(전에는 지운 항목과 함께 문서로 빠졌다).
+  // 293차: 높이만 바뀌어도 연 단추가 숨으면(손가락 기기 높이 500px 경계 — 넓은 화면 전용 ↔ 좁은 화면 전용 도구 단추) 닫는다(전에는 0 상자 자리 — 화면 왼쪽 위에 열린 채)
   const width = innerWidth;
   const onResize = () => {
-    if (innerWidth === width) return place();
+    if (innerWidth === width && anchor.checkVisibility?.() !== false) return place();
     const had = el.contains(document.activeElement);
     closeMenu();
     if (had) back();

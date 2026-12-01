@@ -40,6 +40,8 @@ export class PanelResizer {
   private tap: ReturnType<typeof setTimeout> | null = null;
   /** 291차: 화살표를 누르고 있는 되풀이로 바꾼 크기를 아직 이 브라우저에 쓰지 않았는지(뗄 때·창이 흐려질 때 앱이 flush — app.ts letGo) */
   private held = false;
+  /** 293차: 끌기·화살표 되풀이로 바꿨지만 아직 쓰지 않은 크기(저장소 열쇠·값) — 좁은 ↔ 넓은 꼴이 바뀌면 그 방향 값으로 한 번 쓴다(sync) */
+  private at: [string, number] | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -77,6 +79,14 @@ export class PanelResizer {
 
   /** 방향에 맞는 접근성 속성 */
   private sync(): void {
+    // 293차: 끄는 도중·화살표를 누르고 있는 도중 좁은 ↔ 넓은 꼴이 바뀌면(휴대폰 돌림·창 끌기·화면 나누기) 끌기를 끝내고 아직 쓰지 않은 앞 방향 크기를 한 번 쓴다 —
+    // 전에는 폭으로 시작한 끌기가 세로 자리로 이어져 시트 높이가 튀고, 떼거나 키를 뗄 때 지금 방향 크기(닫힌 시트 0 → 120px)를 시트 높이로 쓰고 끈 폭은 잃었다
+    if (this.drag) {
+      this.drag = null;
+      this.el.classList.remove('active');
+      document.body.classList.remove('resizing');
+    }
+    if (this.at) this.save(...this.at);
     const n = this.isNarrow;
     this.el.setAttribute('aria-orientation', n ? 'horizontal' : 'vertical');
     this.el.setAttribute('aria-label', n ? '패널 높이 바꾸기(끌기·위아래 화살표, 두 번 누르면 기본)' : '패널 폭 바꾸기(끌기·좌우 화살표, 두 번 누르면 기본)');
@@ -109,16 +119,19 @@ export class PanelResizer {
       // 261차: 뒤에 작업 영역이 줄면(휴대폰을 가로로·화면 나누기) 그릴 때 3D 보기 120px을 남긴다 — 되살림(256차)과 같은 꼴(전에는 앞 높이 그대로 3D 보기가 0px)
       this.root.style.setProperty('--sheet-h', `min(${h}px, 100% - 120px)`);
       if (save) this.save(KEY_H, h);
+      else this.at = [KEY_H, h];
     } else {
       const w = clampPanelWidth(px, window.innerWidth);
       this.root.style.setProperty('--panel-w', `${w}px`);
       if (save) this.save(KEY_W, w);
+      else this.at = [KEY_W, w];
     }
     this.value();
   }
 
   private save(k: string, v: number): void {
     this.held = false;
+    this.at = null;
     try {
       this.store?.setItem(k, String(v));
     } catch {
@@ -151,6 +164,7 @@ export class PanelResizer {
   reset(): void {
     this.stopTap();
     this.held = false;
+    this.at = null;
     const n = this.isNarrow;
     this.root.style.removeProperty(n ? '--sheet-h' : '--panel-w');
     try {

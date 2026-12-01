@@ -114,7 +114,8 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
 /** 261차 고침(어김 꼴 셋 — 표 Z1·Z2, Z11·Z12, Z15) */
 const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] = [
   ['F1', '메뉴 — 높이만 바뀌면 새 높이에 다시 놓고, 폭이 바뀌어 닫으면 메뉴 안 초점은 연 곳으로', [
-    [MENU, /const onResize = \(\) => \{\s*if \(innerWidth === width\) return place\(\);\s*const had = el\.contains\(document\.activeElement\);\s*closeMenu\(\);\s*if \(had\) back\(\);\s*\};/],
+    // 293차: 높이만 바뀌어도 연 단추가 숨으면 닫는다(resize293 F3)
+    [MENU, /const onResize = \(\) => \{\s*if \(innerWidth === width && anchor\.checkVisibility\?\.\(\) !== false\) return place\(\);\s*const had = el\.contains\(document\.activeElement\);\s*closeMenu\(\);\s*if \(had\) back\(\);\s*\};/],
   ]],
   ['F2', '끈 시트 높이는 그릴 때 3D 보기 120px을 남기고(256차 되살림 꼴), 패널 폭은 창 70% 안(스타일시트)', [
     [RESIZE, /const h = clampSheetHeight\(px, this\.workspace\.getBoundingClientRect\(\)\.height\);\s*\/\/ 261차[^\n]*\n\s*this\.root\.style\.setProperty\('--sheet-h', `min\(\$\{h\}px, 100% - 120px\)`\);/],

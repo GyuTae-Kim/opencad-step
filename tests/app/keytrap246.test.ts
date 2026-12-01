@@ -104,7 +104,8 @@ const ROWS: Row[] = [
     proof: [
       [MENU, /\} else if \(e\.key === 'Tab'\) \{\s*(?:\/\/[^\n]*\s*)*const had = el\.contains\(document\.activeElement\);\s*closeMenu\(\);\s*if \(had\) back\(\);\s*\}/],
       [MENU, /if \(e\.key === 'Escape'\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*closeMenu\(\);\s*back\(\);/],
-      [MENU, 'const back = () => opener?.isConnected && opener.focus({ preventScroll: true });'],
+      // 293차: 연 단추가 크기 바뀜으로 숨었으면 그 도구 막대의 Tab 멈춤으로(resize293)
+      [MENU, `const back = () => opener?.isConnected && (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex="0"]') : opener)?.focus({ preventScroll: true });`],
       [MENU, "document.addEventListener('keydown', onKey, true);"],
     ],
   },

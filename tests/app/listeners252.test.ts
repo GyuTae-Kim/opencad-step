@@ -155,7 +155,8 @@ const WHEN: [file: string, proof: string | RegExp, n: number, why: string][] = [
   [EDRAG, 'grab(x: number, y: number, pointerId: number): boolean {\n    if (this.active) return false;', 1, 'C11 — 잡은 것이 있으면 다시 달지 않음'],
   [EDRAG, 'private drop(): void {\n    this.unlisten?.();', 1, 'C11 떼기'],
   [ETOOL, /this\.unkeys\?\.\(\);\n\s*this\.unkeys = null;/, 1, 'W10~12 — 끌기 끝(end)에서 뗌'],
-  [MENU, "const back = () => opener?.isConnected && opener.focus({ preventScroll: true });\n  closeMenu();", 1, 'W13·D1~3·R2 — 새 메뉴 전에 앞 메뉴를 닫음'],
+  // 293차: back이 숨은 연 단추 대신 도구 막대 Tab 멈춤으로 가는 줄(resize293) — 새 메뉴 전에 앞 메뉴를 닫는 차례는 그대로
+  [MENU, "?.focus({ preventScroll: true });\n  closeMenu();\n  const el = h('div', { class: 'menu', role: 'menu', 'aria-label': label });", 1, 'W13·D1~3·R2 — 새 메뉴 전에 앞 메뉴를 닫음'],
   [MENU, 'export function closeMenu(): boolean {\n  if (!current) return false;\n  current.close();', 1, '닫는 길은 모두 close'],
   [PANEL, /this\.dropLists\(\);\n\s*this\.body\.innerHTML = '';/, 2, 'C13·R4 — 본문을 비우기 전에 늘 앞 가상 목록을 놓음(render·renderBody)'],
   [PANEL, 'this.tree?.list.dispose();\n    this.groupList?.dispose();\n    this.pmi?.lists.forEach((l) => l.dispose());', 1, '나무·부품별 보이기·PMI 표'],
