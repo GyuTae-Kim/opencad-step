@@ -28,5 +28,8 @@ export default defineConfig({
     testTimeout: 120_000,
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)
     sequence: { sequencer: WeightedSequencer },
+    // 281차(공용 규칙 19번): jsdom 시험 파일이 건 setTimeout·setInterval을 파일 끝에 비우고 그 뒤 울림은 부르지 않는다(tests/file-end-timers.ts) —
+    // 앱을 세우고 파일 끝 시계 정리가 없는 시험(280차 셈 18)이 조각을 옮기거나 main 배포에서 환경이 닫힌 뒤 시계가 울리지 않게
+    setupFiles: ['./tests/file-end-timers.ts'],
   },
 });
