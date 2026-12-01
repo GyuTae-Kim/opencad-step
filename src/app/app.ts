@@ -950,7 +950,8 @@ export class StepApp {
     const go = () => {
       if (this.doc !== doc || doc.props.state !== 'running') return;
       if (this.upload !== null) {
-        setTimeout(go, 100);
+        // 283차: 올리기는 그림(rAF)이 돌아야 끝난다(코어 나눠 올리기·whenMerged) — 다음 그림 뒤에 다시 본다(숨은 탭에서 그림이 멈춘 동안 시계로 헛돌지 않게)
+        requestAnimationFrame(() => setTimeout(go, 100));
         return;
       }
       // 267차: broken — 워커가 멈춰(메모리 등) 그만뒀다(속성 탭 안내가 「다른 파일을 여느라」가 아니게)
@@ -3716,6 +3717,12 @@ export class StepApp {
     // 시각만)이라 날이 바뀐 뒤 돌아오면 어제 시각을 오늘처럼 보였다 — 되살릴 때 다시 읽는다(첫 읽기는 그대로)
     window.addEventListener('pageshow', (e) => {
       if (e.persisted) void this.refreshRecent();
+    });
+    // 283차: 숨었던 탭이 다시 보일 때도(다른 탭·앱에 갔다 옴·휴대폰 화면 켬 — 그사이 날이 바뀌었거나 다른 탭이 남긴·지운 문서) 같은 까닭으로 다시 읽는다.
+    // 목록 줄에 초점이 있었으면 같은 자리 줄로(142차 recentFocus — 다시 그리면 누른 줄이 빠진다), 목록 밖이면 그대로
+    document.addEventListener('visibilitychange', () => {
+      const a = document.activeElement as HTMLElement;
+      if (!document.hidden) void this.refreshRecent().then(this.recentList.contains(a) ? recentFocus(a, this.recentList, this.startOpen) : undefined);
     });
     const q = parseStartQuery(location.search, location.href);
     if (q.openError) this.showError([q.openError]);

@@ -451,7 +451,8 @@ const ROWS: Row[] = [
 const NO_FOCUS: [file: string, from: string, to: string][] = [
   [APP, 'private refreshLock(): void {', 'private dropLockFail(): void {'],
   [APP, "window.addEventListener('blur', () => {", '// 끌어다 놓기'],
-  [DOM, "on('focusout'", 'timer = setTimeout(close, ms);'],
+  // 283차: 처음 시계 줄(timer = setTimeout)이 arm 하나로 — 끝 글은 그 뒤 탭 숨김 듣개 줄
+  [DOM, "on('focusout'", "document.addEventListener('visibilitychange', arm);"],
   [EBAR, "this.distInput.addEventListener('blur', () => {", 'const field: DistField = {'],
   [ETOOL, 'const blur = (): void => this.altTo(false);', 'private altTo(down: boolean): void {'],
 ];

@@ -152,7 +152,7 @@ const SITES: Record<string, { events: string[]; what: string; row: 'H4' | 'S2' |
 const TIMERS: Record<string, [count: number, what: string]> = {
   'src/app/aim.ts': [2, '길게 누름 셈(정밀 조준·메뉴)'],
   'src/app/app.ts': [5, '물리 속성 맡기 미룸 둘·내려받기 주소 거두기·워커 미리 띄우기·덮개 그릴 틈'],
-  'src/app/dom.ts': [2, '알림 닫힘(160차 — 마우스가 오르거나 초점이 안이면 멈추고 떠나면 처음 시간)'],
+  'src/app/dom.ts': [1, '알림 닫힘(160차 — 마우스가 오르거나 초점이 안이면 멈추고 떠나면 처음 시간, 283차 — 탭이 숨은 동안도 멈춤·처음·다시 셈을 arm 하나로)'],
   'src/app/entpick.ts': [1, '나눠 돌리기 쉼'],
   'src/app/exactbound.ts': [1, '시간 조각'],
   'src/app/keynav.ts': [1, '초점 되찾기(다음 차례)'],
@@ -245,7 +245,7 @@ describe('239차: 올림·초점으로 뜨는 내용 감사 표(WCAG 1.4.13)', (
     expect(got).toEqual(Object.fromEntries(Object.entries(TIMERS).map(([f, [n]]) => [f, n])));
     expect(SRC.filter(([, t]) => /\bsetInterval\(/.test(t)).map(([f]) => f)).toEqual([]);
     const dom = textOf('src/app/dom.ts');
-    expect(dom).toMatch(/timer = over \|\| inside \? undefined : setTimeout\(close, ms\);/);
+    expect(dom).toMatch(/timer = over \|\| inside \|\| document\.hidden \? undefined : setTimeout\(close, ms\);/);
     expect(dom).toMatch(/on\('pointerenter', \(\) => \(over = true\)\);/);
     expect(dom).toMatch(/on\('focusin', \(\) => \(inside = true\)\);/);
   });

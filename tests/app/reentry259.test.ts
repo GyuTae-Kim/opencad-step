@@ -63,8 +63,9 @@ const CALLS: Record<string, Record<string, number>> = {
     openFile: 3,
     openRecent: 1,
     openSample: 2,
-    // 274차: 되살린 쪽(pageshow persisted)의 다시 읽기 하나를 더해 5 — 차례 번호(V5·V6 recentSeq)가 지킨다
-    refreshRecent: 5,
+    // 274차: 되살린 쪽(pageshow persisted)의 다시 읽기 하나를 더해 5 — 차례 번호(V5·V6 recentSeq)가 지킨다.
+    // 283차: 숨었던 탭이 보일 때(visibilitychange)의 다시 읽기 하나를 더해 6 — 같은 차례 번호, 초점은 recentFocus(V5·V6 꼴)
+    refreshRecent: 6,
     restoreTweaks: 1,
     retessellate: 2,
     saveImage: 1,
@@ -132,7 +133,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 28(274차 +1)·app.ts 밖 둘', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 29(274차 +1·283차 +1)·app.ts 밖 둘', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -141,7 +142,7 @@ describe('259차: 연타·재진입 감사 표', () => {
       }
     }
     expect(got).toEqual(CALLS);
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(28);
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(29);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

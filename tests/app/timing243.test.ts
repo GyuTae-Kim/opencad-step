@@ -4,7 +4,7 @@
  * (가) 누를 것(동작 단추)이 든 내용은 시간으로 닫지 않거나, 올림·초점이 든 동안 시간을 멈추고 떠난 뒤 처음 시간 이상을 다시 준다(동작을 다른 자리에서도 할 수 있으면 그 근거),
  * (나) 읽기만 하는 내용은 같은 글이 다른 자리에 남거나 올림·초점 동안 멈추면 통과(둘 다 아니고 오류·경고면 고칠 거리), (다) 닫는 데 시간을 쓰지 않는 길(✕·Esc).
  * 일이 끝나면 닫히는 것(여는 중 덮개·진행 막대)과 사건으로 닫히는 것(한도 셋에 밀림·다른 동작에 거둠)은 셈 밖.
- * - 시간으로 닫는 길은 알림 칸 공통 도우미 하나(dom.ts pushToast의 setTimeout(close, ms) 둘 — 처음·다시 셈): 앱 toast가 모든 알림을 그리로 넘기고(160차),
+ * - 시간으로 닫는 길은 알림 칸 공통 도우미 하나(dom.ts pushToast의 setTimeout(close, ms) — 283차부터 처음·다시 셈·탭이 다시 보인 뒤를 arm 하나로): 앱 toast가 모든 알림을 그리로 넘기고(160차),
  *   올림·초점이면 멈추고 둘 다 떠나면 처음 시간을 다시 센다. 감사 표(ROWS — README 개발 절 243차 문단): 갈래 17, 띄우는 자리 62(동작 든 자리 11·읽기만 51), 어기는 것 0.
  * - 띄우는 자리 셈(소스 글): src 전체 .ts에서 알림을 부르는 꼴(this.toast·host.toast·showError·fail·문맥 안내 toast)을 파일마다 세어 ROWS의 자리 수 + 넘기는 자리(PASS)와 같다
  *   — 새 알림 자리가 생기면 갈래에 넣어야 통과. pushToast를 부르는 자리는 앱 toast 하나.
@@ -322,10 +322,8 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
     ['warm', '해석 워커 미리 띄우기(requestIdleCallback 없을 때)', false],
     ['r', '덮개 글 그릴 틈(nextPaint)', false],
   ],
-  [DOM]: [
-    ['close', '알림 닫힘 — 떠난 뒤 처음 시간을 다시(올림·초점이면 멈춤)', true],
-    ['close', '알림 닫힘 — 처음', true],
-  ],
+  // 283차: 처음·떠난 뒤·탭이 다시 보인 뒤를 arm 한 자리로(올림·초점·탭 숨김이면 멈춤)
+  [DOM]: [['close', '알림 닫힘 — 처음·떠난 뒤·탭이 다시 보인 뒤 처음 시간(올림·초점·탭 숨김이면 멈춤)', true]],
   'src/app/entpick.ts': [['res', '나눠 돌리기 쉼', false]],
   'src/app/exactbound.ts': [['step', '시간 조각', false]],
   'src/app/keynav.ts': [['() =>', '초점 되찾기(다음 차례)', false]],
@@ -363,19 +361,20 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(app).toContain("close.addEventListener('click', remove);");
     const dom = textOf(DOM);
     expect(dom).toMatch(/const close = \(\): void => drop\(t, pressed\);/);
-    expect(dom).toMatch(/timer = over \|\| inside \? undefined : setTimeout\(close, ms\);/);
+    // 283차: 올림·초점에 탭 숨김을 더해 멈추고(arm 하나 — 처음·떠난 뒤·탭이 다시 보인 뒤), 탭 숨김 듣개는 알림마다 하나(빠질 때 뗌 — hiddentab283)
+    expect(dom).toMatch(/timer = over \|\| inside \|\| document\.hidden \? undefined : setTimeout\(close, ms\);/);
     expect(dom).toMatch(/on\('pointerenter', \(\) => \(over = true\)\);\s*on\('pointerleave', \(\) => \(over = false\)\);\s*on\('focusin', \(\) => \(inside = true\)\);/);
-    expect(dom).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*timer = setTimeout\(close, ms\);/);
+    expect(dom).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => document\.removeEventListener\('visibilitychange', arm\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 16이 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 둘뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 15(283차 — 알림 둘을 하나로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));
       if (heads.length) got[f] = heads;
     }
     expect(got).toEqual(Object.fromEntries(Object.entries(CLOCKS).map(([f, s]) => [f, s.map(([hd]) => hd)])));
-    expect(Object.entries(CLOCKS).flatMap(([f, s]) => s.filter(([, , c]) => c).map(([hd]) => `${f} ${hd}`))).toEqual([`${DOM} close`, `${DOM} close`]);
+    expect(Object.entries(CLOCKS).flatMap(([f, s]) => s.filter(([, , c]) => c).map(([hd]) => `${f} ${hd}`))).toEqual([`${DOM} close`]);
     // hover239(239차)의 시간 닫힘 표와 같은 수
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
