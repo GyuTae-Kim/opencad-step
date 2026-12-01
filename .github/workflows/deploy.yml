@@ -50,7 +50,7 @@ jobs:
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
-          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-sans-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
           echo "key=$k" >> "$GITHUB_OUTPUT"
           echo "key $k"
       - name: Look up the Korean glyph files for the mobile check
@@ -99,7 +99,7 @@ jobs:
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
-          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-sans-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
           echo "key=$k" >> "$GITHUB_OUTPUT"
           echo "key $k"
       - name: Restore the Korean glyph files of the last install
