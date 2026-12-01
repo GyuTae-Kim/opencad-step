@@ -487,9 +487,10 @@ export class StepApp {
     // 방향 잠금(코어 0.10.0 추론 잠금 — Shift가 없는 손가락 기기): 끝점을 잡는 동안 누르면 지금 방향을 잠그고 다시 누르면 푼다.
     // 정밀 조준 중 다른 손가락으로 누르면 둘째 손가락이라 click이 오지 않으므로 손가락·펜은 누르는 순간에 받는다
     this.measureLock = h('button', { type: 'button', class: 'mb-btn icon mb-lock', title: '지금 방향 잠그기(다시 누르면 풀기)', 'aria-label': '방향 잠금', 'aria-pressed': 'false', hidden: true }, icon('lock', 16));
+    // 278차: 마우스 누름은 앞 손가락·펜 누름의 click 거르기를 거둔다(나무 줄 길게 누르기와 같은 꼴 — 2-in-1 기기에서 손가락으로 누른 1초 안 마우스 click이 버려졌다)
     let lockPressedAt = -Infinity;
     this.measureLock.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
+      if (e.pointerType === 'mouse') return void (lockPressedAt = -Infinity);
       e.preventDefault();
       lockPressedAt = performance.now();
       this.toggleMeasureLock();
@@ -3255,6 +3256,14 @@ export class StepApp {
       if (had && !this.panel.open) this.root.querySelector<HTMLElement>('.toolbar [data-tool=panel]')?.focus({ preventScroll: true });
       // 뷰 큐브 크기가 바뀌었다(캔버스 크기가 바뀌면 LabelAvoid가 다시 잰다 — 그대로여도 큐브 자리는 새로)
       this.labelAvoid?.update();
+    });
+    // 278차: 손가락 ↔ 마우스가 바뀌면(2-in-1 기기에서 키보드를 떼거나 마우스를 꽂음 — 손가락 질의 change) 처음 한 번 정한 파일 고르기 거르개와
+    // 측정·면 고르기 안내(키 설명·길게 누르기 — 띠·상태 막대·패널 아래 띠)를 지금 입력 방식으로. 전에는 다음 측정·고르기 사건 전까지 옛 방식 글이었다
+    this.coarse?.addEventListener('change', () => {
+      if (this.coarse?.matches) this.fileInput.removeAttribute('accept');
+      else this.fileInput.accept = OPEN_ACCEPT;
+      this.updateStatus();
+      this.panel.onMeasure();
     });
   }
 
