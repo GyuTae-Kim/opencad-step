@@ -3,7 +3,7 @@
  * 바깥 누르기·바깥 초점(159차)·Esc·Tab·항목 고르기·창 폭 바뀜에 닫히고, 위아래 화살표로 (쓸 수 있는) 항목을 옮긴다.
  * 항목: 명령(menuitem) · 하나 고르기(checked, menuitemradio) · 켜고 끄기(toggle, menuitemcheckbox), 앞 구분선(sep)·흐리게(disabled), 이름 뒤 파일 글(file).
  */
-import { h } from './dom';
+import { closeWatch, h } from './dom';
 import { fileSpan } from './ftext';
 
 export interface MenuItem {
@@ -189,12 +189,15 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
     closeMenu();
     if (had) back();
   };
+  // 287차: 뒤로 단추·뒤로 몸짓의 닫기 감시(열 때 하나 — 아래 끝에서 만든다, 닫는 길은 모두 여기라 다른 길로 닫으면 거둔다)
+  let watch: { destroy(): void } | null = null;
   const close = () => {
     sized?.disconnect();
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('focusin', onDown, true);
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', onResize);
+    watch?.destroy();
     anchor.setAttribute('aria-expanded', 'false');
     el.remove();
     current = null;
@@ -205,4 +208,10 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
   window.addEventListener('resize', onResize);
   current = { el, anchor, close };
   (usable.find((b) => b.classList.contains('checked')) ?? usable[0])?.focus({ preventScroll: true });
+  // 287차: 안드로이드 뒤로 단추·뒤로 몸짓은 Esc와 같은 길(닫고 연 곳으로 초점) — 전에는 받는 것이 없어 메뉴를 연 채 앱을 떠났다(dom.ts closeWatch).
+  // 메뉴는 한 번에 하나(새 메뉴·하위 메뉴는 앞 메뉴를 먼저 닫음)라 감시도 하나 — 메뉴 위에 연 것이 맨 위. 데스크톱 Esc는 위 onKey가 막아(preventDefault) 닫기 요청이 오지 않는다
+  watch = closeWatch(() => {
+    closeMenu();
+    back();
+  });
 }
