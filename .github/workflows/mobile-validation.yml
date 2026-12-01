@@ -17,22 +17,47 @@ jobs:
       # 277차(CI 임계 경로 — 최근 PR 다섯 가운데 넷에서 이 작업이 가장 늦게 끝났다): node·npm을 쓰지 않는 뒤 설치(한글 글꼴 apt·Chrome 데우기)는
       # 작업 첫 단계에서 띄운다. 전에는 npm ci 뒤에 띄워(뒤 설치 끝 = 띄운 뒤 18~19초) 빌드 뒤 「Wait for mobile audit tools」가 4~8초를 더 기다렸다.
       # 설치·데우기 명령과 비교(lighthouse 판·여섯 번·기준 빌드·예산)는 그대로다
-      - name: Start installing Korean glyphs and warming Chrome in the background
+      # 285차(NC 270차 꼴): #328은 글꼴 apt(목록 받기부터 — 미러 느림)가 「Wait for mobile audit tools」 256초를 물어 이 작업이 322초였다(앞 PR 58초). 글꼴은 지난번 깐
+      # 꾸러미 파일을 캐시로 받아 같은 자리에 푸는 길이 먼저다(.github/korean-glyphs.sh — 같은 판·같은 파일, 캐시가 없으면 apt). 받기 단계는 저장소를 쓰지 않아 checkout 앞,
+      # 푸는 스크립트는 저장소 파일이라 checkout 바로 뒤에 뒤에서(nohup) 시작한다.
+      # 열쇠 = 러너 이미지(ImageOS·CPU·ImageVersion) — 이미지 판이 패키지 목록과 그 후보 판(apt 길이 먼저 까는 판)을 정한다. 앞(foreground) 단계에서 apt를 부르지 않는다
+      # (NC #315: `apt-cache policy`가 찬 목록을 처음 읽느라 9.5초 — 임계 경로). 정확히 맞을 때만 받고(다른 이미지 판의 파일은 받지 않음),
+      # 이미지 판이 바뀌면 main 배포(deploy.yml)가 새로 남긴다 — PR 실행이 남긴 캐시는 그 PR(다시 돌리기)에서만 받을 수 있다(기준 빌드 캐시와 같은 까닭 — CI 3차).
+      # 이미지 값을 모르면(자체 러너) 캐시를 쓰지 않는다
+      - name: Pick the Korean glyph cache key
+        id: glyph-key
+        run: |
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "key $k"
+      - name: Restore the Korean glyph files of the last install
+        id: glyph-cache
+        if: steps.glyph-key.outputs.key != 'none'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/noto-cjk
+          key: ${{ steps.glyph-key.outputs.key }}
+      # 285차(NC 270차): Chrome 데우기는 캐시 받기 뒤로(NC #315: 데우기와 겹친 받기 단계가 2.4초 — 겹치지 않은 쪽은 0.4초). 데우기(10~15초)는 그래도 비교보다 한참 먼저 끝난다
+      - name: Start warming Chrome in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
-          # CI 12차: apt 미러가 잠깐 비면 글꼴 설치가 실패해 휴대폰 검사가 멈췄다(2026-11-28 STEP #256 「E: Unable to locate package fonts-noto-cjk」 —
-          # 같은 러너 이미지의 앞뒤 실행은 통과). 목록 받기·설치를 세 번까지(사이 5초, apt 받기도 세 번까지) 다시 하고, 셋 다 실패해야 실패로 적는다
-          nohup sh -c 'rc=1; for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
           # CI 7차: 비교와 같은 플래그의 headless Chrome을 빈 쪽으로 한 번 띄웠다 꺼서 데운다(글꼴·도구 설치·빌드와 겹침 — 비교 첫 번 baseline-1이
           # Chrome 찬 시작(CI 6차가 찍은 값 1~22초)을 혼자 물던 것). 따로 된 프로필·60초 끊기, 실패해도 비교를 막지 않는다. 비교는 그대로 번마다 새 프로필이다
           nohup sh -c 't=$(date +%s%N); timeout 60 "$(command -v google-chrome-stable || command -v google-chrome)" --headless --no-sandbox --disable-dev-shm-usage --enable-unsafe-swiftshader --user-data-dir="$RUNNER_TEMP/bg/warm-profile" --dump-dom about:blank > /dev/null 2>&1; w=$?; echo "chrome warm-up exit $w in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo 0 > "$RUNNER_TEMP/bg/warm.rc"' > "$RUNNER_TEMP/bg/warm.log" 2>&1 &
       - uses: actions/checkout@v5
+      # CI 12차: apt 미러가 잠깐 비면 글꼴 설치가 실패해 휴대폰 검사가 멈췄다(2026-11-28 STEP #256 「E: Unable to locate package fonts-noto-cjk」 —
+      # 같은 러너 이미지의 앞뒤 실행은 통과). 목록 받기·설치를 세 번까지(사이 5초, apt 받기도 세 번까지) 다시 하고, 셋 다 실패해야 실패로 적는다 — 285차: 스크립트 안에 그대로
+      # (캐시가 없을 때 이미지 목록으로 먼저 — NC 266차 꼴). 캐시를 받지 못했고 이미지 목록으로 깔았으면 깐 파일을 묶어 두고 이 작업 끝에 남긴다
+      - name: Start installing Korean glyphs in the background
+        env:
+          GLYPH_STAGE: ${{ steps.glyph-key.outputs.key != 'none' && steps.glyph-cache.outputs.cache-hit != 'true' && '1' || '0' }}
+        run: nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      # 휴대폰 로딩 비교에 쓰는 한글 글꼴(apt — 위 첫 단계)과 lighthouse(npm)는 빌드·기준 빌드와 함께 뒤에서 설치한다
+      # 휴대폰 로딩 비교에 쓰는 한글 글꼴(캐시나 apt — 위 checkout 뒤 단계)과 lighthouse(npm)는 빌드·기준 빌드와 함께 뒤에서 설치한다
       # (CI 1차 — 전에는 기준 빌드가 끝난 뒤 차례로 설치해 약 15~25초를 더 기다렸다). 비교 바로 앞 단계에서 끝을 기다리고 실패면 멈춘다.
       # 277차: lighthouse 설치는 setup-node가 되살린 npm 캐시·이 판 node로 하도록 npm ci 뒤 그대로 둔다
       - name: Start installing lighthouse in the background
@@ -104,10 +129,13 @@ jobs:
           # 기준 커밋의 node_modules를 이 커밋의 것으로 되돌린다(성능 명령은 공용 사이트 도구 opencad-site-kit에 있다)
           if [ "$same_deps" = 0 ]; then npm ci; fi
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
+        id: audit-tools
         timeout-minutes: 5
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
+          # 285차: 캐시 없이 이미지 목록으로 깔아 파일을 묶었으면 묶은 목록을 보이고 끝 단계가 남긴다
+          if [ -e "$RUNNER_TEMP/bg/glyph-staged" ]; then cat "$RUNNER_TEMP/bg/glyph-files"; echo "glyphs-staged=true" >> "$GITHUB_OUTPUT"; fi
           [ "$(cat "$RUNNER_TEMP/bg/fonts.rc")" = 0 ] && [ "$(cat "$RUNNER_TEMP/bg/audit.rc")" = 0 ]
       - name: Compare cold mobile loads
         timeout-minutes: 8
@@ -161,6 +189,14 @@ jobs:
             .runtime/performance/*.html
             .runtime/performance/*.png
             .runtime/performance/*.txt
+      # 285차(NC 270차): 캐시를 받지 못해 apt로 깐 실행만(처음·꾸러미 판이 바뀜) 묶은 글꼴 파일을 맨 끝에 남긴다 — 이 PR을 다시 돌리면 받는다.
+      # 다른 PR은 main 배포(deploy.yml)가 같은 열쇠로 남긴 것을 받는다
+      - name: Save the Korean glyph files for re-runs
+        if: ${{ !cancelled() && steps.audit-tools.outputs.glyphs-staged == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/noto-cjk
+          key: ${{ steps.glyph-key.outputs.key }}
 
   # CI 17차: 휴대폰 브라우저 확인을 성능 견줌(lighthouse 여섯 번)과 다른 러너에서 겹쳐 돌린다 — 전에는 견줌 뒤에 차례로 약 10초(브라우저 띄우기·올리기·확인)를
   # validate-mobile 끝에 더했다(2026-11-28 #264: lighthouse 여섯 번 33초 뒤 9.6초). 같은 러너에서 겹치면 성능 측정이 흔들리므로 작업을 나눈다.
@@ -170,11 +206,25 @@ jobs:
     timeout-minutes: 15
     steps:
       # 277차: 글꼴 apt(node·npm을 쓰지 않음)는 validate-mobile처럼 작업 첫 단계에서 띄운다(전에는 npm ci 뒤 — 도구 기다림 5~15초). 설치 명령은 그대로
+      # 285차(NC 270차): 한글 글꼴은 validate-mobile과 같은 캐시 길(같은 열쇠·같은 스크립트 — 캐시가 없으면 apt). 받기는 checkout 앞, 스크립트는 저장소 파일이라
+      # checkout 바로 뒤에 뒤에서. 남기기는 validate-mobile·main 배포만
+      - name: Pick the Korean glyph cache key
+        id: glyph-key
+        run: |
+          if [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ]; then k="noto-cjk-$ImageOS-$RUNNER_ARCH-$ImageVersion"; else k=none; fi
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+          echo "key $k"
+      - name: Restore the Korean glyph files of the last install
+        if: steps.glyph-key.outputs.key != 'none'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/noto-cjk
+          key: ${{ steps.glyph-key.outputs.key }}
+      - uses: actions/checkout@v5
       - name: Start installing Korean glyphs in the background
         run: |
           mkdir -p "$RUNNER_TEMP/bg"
-          nohup sh -c 'rc=1; for i in 1 2 3; do if sudo apt-get update -qq -o Acquire::Retries=3 && sudo apt-get install --no-install-recommends -y -o Acquire::Retries=3 fonts-noto-cjk; then rc=0; break; fi; echo "fonts install attempt $i failed"; sleep 5; done; echo $rc > "$RUNNER_TEMP/bg/fonts.rc"' > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
-      - uses: actions/checkout@v5
+          nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
           node-version: 22
