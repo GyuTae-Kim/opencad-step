@@ -152,7 +152,8 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   inp.addEventListener('change', () => {
     const s = inp.value.replace(',', '.');
     const g = Number(s);
-    if (inp.validity.badInput || (s && !(Number.isFinite(g) && g > 0))) {
+    // 269차: kg/m³로 바꾼 값도 유한해야 — 1e306 g/cm³ 이상(MAX_VALUE 꼴)은 × 1000에서 Infinity로 넘쳐 무한 밀도(질량·관성 「—」, 칸은 빈 채)를 받았다
+    if (inp.validity.badInput || (s && !(g > 0 && Number.isFinite(g * 1000)))) {
       inp.value = shown;
       host.toast?.('밀도를 바꾸지 않았습니다 — 0보다 큰 수를 쳐 넣으십시오(g/cm³).', 'warn', 5000);
     } else host.setDensity(s ? g * 1000 : null);
