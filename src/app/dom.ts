@@ -170,3 +170,17 @@ export function nextFrame(prev: number, cb: FrameRequestCallback): number {
   if (prev) cancelAnimationFrame(prev);
   return requestAnimationFrame(cb);
 }
+
+/**
+ * 287차: 자체 칸(메뉴·휴대폰 시트)이 열린 동안 안드로이드 뒤로 단추·뒤로 몸짓(닫기 요청 — 데스크톱은 막지 않은 Esc)으로 그 칸을 닫는다. 전에는 받는 것이 없어
+ * 브라우저가 앞 쪽으로 가 앱을 떠났다(연 문서·고른 것·보기가 사라짐 — 다시 열면 큰 파일을 다시 읽음). 닫기 감시(CloseWatcher — 크롬 120+)가 있을 때만 만들고
+ * 없으면 null(사파리 뒤로 몸짓은 history로만 받아 쓰지 않음). 칸을 다른 길로 닫으면 부르는 쪽이 destroy하고, 겹치면 브라우저가 나중 것(맨 위)부터 닫는다.
+ * 모달 대화 상자(showModal)는 브라우저가 cancel 사건으로 닫는다(dialog.ts). 닫힘은 close 사건으로 듣는다(262차 — 앱 글에 on* 열쇠를 두지 않음)
+ */
+export function closeWatch(close: () => void): { destroy(): void } | null {
+  const W = (globalThis as { CloseWatcher?: new () => EventTarget & { destroy(): void } }).CloseWatcher;
+  if (!W) return null;
+  const w = new W();
+  w.addEventListener('close', close);
+  return w;
+}

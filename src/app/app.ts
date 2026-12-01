@@ -25,7 +25,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { ParseCancelled, ParseClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
-import { ChunkGone, h, icon, iconButton, loadFailed, nextFrame, pushToast } from './dom';
+import { ChunkGone, closeWatch, h, icon, iconButton, loadFailed, nextFrame, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
@@ -83,6 +83,8 @@ const NARROW_CUBE = 76;
 const screenAxis = (a: ExplodeAxis): boolean => a === 'sx' || a === 'sy' || a === 'sp';
 /** 277차(WCAG 3.3.7): 단면이 켜진 동안 축마다 마지막 상태(위치·뒤집기 — StepApp.setSectionAxis가 다시 채운다). 모듈 안 변수(저장소에 쓰지 않음), 꺼져 있던 단면을 켜면 비운다 */
 let secAxes: Partial<Record<SectionAxis, SectionState>> = {};
+/** 287차: 휴대폰 시트(패널)가 열린 동안의 닫기 감시(dom.ts closeWatch — 뒤로 단추·뒤로 몸짓으로 시트를 닫는다). togglePanel이 다시 만들고 거둔다 */
+let sheetWatch: { destroy(): void } | null = null;
 
 interface Loading {
   name: string;
@@ -3043,6 +3045,17 @@ export class StepApp {
     this.toolbar.refresh();
     // 고른 부품 카드는 패널이 닫혀 있을 때만(열면 패널 아래 띠가 같은 것을 보인다)
     this.refreshBar();
+    // 287차: 휴대폰 시트로 보이는 동안 안드로이드 뒤로 단추·뒤로 몸짓은 시트를 닫는다(닫기 단추와 같은 끝 — 시트 안 초점은 도구 막대 패널 단추로, keynav 꼴).
+    // 전에는 받는 것이 없어 시트를 연 채 앱을 떠났다(연 문서·보기가 사라짐). 여닫을 때마다 앞 감시를 거두고, 넓은 화면 옆 패널은 만들지 않는다(데스크톱 Esc 차례 그대로)
+    sheetWatch?.destroy();
+    sheetWatch =
+      on && this.phone?.matches && this.panel.open
+        ? closeWatch(() => {
+            const had = this.panel.el.contains(document.activeElement);
+            this.togglePanel(false);
+            if (had) this.root.querySelector<HTMLElement>('.toolbar [data-tool=panel]')?.focus({ preventScroll: true });
+          })
+        : null;
     if (fit && this.narrow?.matches && this.viewer) requestAnimationFrame(() => requestAnimationFrame(() => this.viewer?.fit(false)));
   }
 
