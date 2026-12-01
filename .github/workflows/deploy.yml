@@ -61,9 +61,12 @@ jobs:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
           lookup-only: true
+      # 285차(공용 규칙 20번): 배포를 깨지 않게 — 스크립트는 늘 0으로 끝나고(되면 fonts.rc 0), 미러가 멈춰도 10분에 끊고 이 작업은 실패로 치지 않는다(올리기는 이미 끝남)
       - name: Install the Korean glyphs to keep them for the mobile check
         id: glyphs
         if: steps.glyph-key.outputs.key != 'none' && steps.glyph-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        continue-on-error: true
         env:
           GLYPH_STAGE: '1'
         run: |
@@ -71,6 +74,7 @@ jobs:
           if [ -e "$RUNNER_TEMP/bg/glyph-staged" ]; then cat "$RUNNER_TEMP/bg/glyph-files"; echo "staged=true" >> "$GITHUB_OUTPUT"; fi
       - name: Save the Korean glyph files for the mobile check
         if: steps.glyphs.outputs.staged == 'true'
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/noto-cjk
@@ -84,7 +88,8 @@ jobs:
   baseline-reports:
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 285차(공용 규칙 20번): 글꼴 기다림 10분 + 기준 세 번 5분 + 앞 단계가 들어가게 10 → 20분
+    timeout-minutes: 20
     continue-on-error: true
     permissions:
       contents: read
@@ -125,8 +130,9 @@ jobs:
           path: dist
           key: mobile-baseline-${{ github.sha }}
           fail-on-cache-miss: true
+      # 285차(공용 규칙 20번 — DWG #451 글꼴 apt 326초로 5분 끊기 실패): 글꼴을 기다리는 단계는 10분
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"

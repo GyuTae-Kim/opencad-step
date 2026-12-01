@@ -11,7 +11,8 @@ concurrency:
 jobs:
   validate-mobile:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 285차(공용 규칙 20번): 글꼴 기다림 10분 + 견줌 8분 + 빌드 앞 단계가 들어가게 20 → 25분
+    timeout-minutes: 25
     # 시험(npm test)은 CI 워크플로(ci.yml)가 같은 PR에서 함께 돌려 여기서는 다시 돌리지 않는다
     steps:
       # 277차(CI 임계 경로 — 최근 PR 다섯 가운데 넷에서 이 작업이 가장 늦게 끝났다): node·npm을 쓰지 않는 뒤 설치(한글 글꼴 apt·Chrome 데우기)는
@@ -128,9 +129,10 @@ jobs:
           git checkout --detach "$GITHUB_SHA"
           # 기준 커밋의 node_modules를 이 커밋의 것으로 되돌린다(성능 명령은 공용 사이트 도구 opencad-site-kit에 있다)
           if [ "$same_deps" = 0 ]; then npm ci; fi
+      # 285차(공용 규칙 20번 — DWG #451이 캐시 없는 첫 실행에 글꼴 apt 326초로 이 단계 5분 끊기에 걸려 실패): 글꼴을 기다리는 단계는 10분(작업 끊기는 그보다 넉넉히)
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         id: audit-tools
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
@@ -203,7 +205,8 @@ jobs:
   # 후보 빌드는 vite build만(dist만 쓴다 — 두 검사는 validate-mobile이 한다), 글꼴·도구는 전처럼 뒤에서 설치한다. 확인 단계·파일은 그대로다
   browser-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 285차(공용 규칙 20번): 글꼴 기다림 10분 + 확인 5분 + 빌드·형 검사가 들어가게 15 → 20분
+    timeout-minutes: 20
     steps:
       # 277차: 글꼴 apt(node·npm을 쓰지 않음)는 validate-mobile처럼 작업 첫 단계에서 띄운다(전에는 npm ci 뒤 — 도구 기다림 5~15초). 설치 명령은 그대로
       # 285차(NC 270차): 한글 글꼴은 validate-mobile과 같은 캐시 길(같은 열쇠·같은 스크립트 — 캐시가 없으면 apt). 받기는 checkout 앞, 스크립트는 저장소 파일이라
@@ -238,8 +241,9 @@ jobs:
       # 279차: main으로 가는 PR의 형 검사(tsc --noEmit — 전에는 validate-mobile의 npm run build 안)를 도구(글꼴·playwright-cli) 설치를 기다리는 자리에서
       # (#322 기다림 6초). ci.yml은 그런 PR에서 형 검사를 건너뛰고(그대로), main push는 deploy.yml의 npm run build가 한다
       - run: npm run typecheck
+      # 285차(공용 규칙 20번 — DWG #451 글꼴 apt 326초로 5분 끊기 실패): 글꼴을 기다리는 단계는 10분
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ]; do sleep 0.5; done
           tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log"
