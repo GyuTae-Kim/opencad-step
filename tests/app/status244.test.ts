@@ -219,11 +219,14 @@ const ROWS: Row[] = [
   },
   {
     id: 'N4',
-    what: '상태 막대·측정 띠 스냅 이름 — 포인터를 따라 바뀜(Tab 돌리기 차례만 L7)',
+    what: '상태 막대·측정 띠 스냅 이름 — 포인터를 따라 바뀜(Tab 돌리기 차례만 L7), 276차: 끄는 동안 옮긴 거리 글의 값 칸(분해 손질 — aria-hidden 덧그림, 값 칸 통째 갈기)',
     kind: '결과',
     heard: 'out',
-    sites: { [`${APP} children`]: 1, [`${APP} text`]: 1 },
-    proof: [[APP, /this\.measureHoverEl = h\('span', \{ class: 'mb-hover', 'aria-hidden': 'true'/]],
+    sites: { [`${APP} children`]: 1, [`${APP} text`]: 1, ['src/app/explodetool.ts text']: 1 },
+    proof: [
+      [APP, /this\.measureHoverEl = h\('span', \{ class: 'mb-hover', 'aria-hidden': 'true'/],
+      ['src/app/explodetool.ts', /'aria-hidden': 'true' \}, \.\.\.lines\.map\(row\), \.\.\.tip\);[\s\S]*lb!\.vals\[i\]!\.textContent = v/],
+    ],
   },
   {
     id: 'N5',
@@ -312,7 +315,8 @@ const ROWS: Row[] = [
     kind: '이름표',
     heard: 'out',
     sites: { ['src/app/toolbar.ts text']: 1 },
-    proof: [['src/app/toolbar.ts', /if \(span && span\.textContent !== label\) span\.textContent = label;/]],
+    // 276차: 마지막에 넣은 원문과 견준다(화면 글은 번역층·브라우저 쪽 번역이 옮긴 글 — pagetranslate276)
+    proof: [['src/app/toolbar.ts', /if \(was !== label\) span\.textContent = label;/]],
   },
   {
     id: 'N15',
@@ -344,7 +348,8 @@ const ROWS: Row[] = [
 const LAUNCH = /(?<![\w.])(?:(?:this\.)?host\.toast(?:\?\.)?\(|this\.toast\(|this\.showError\(|(?:this|app)\.fail\('|toast\(CONTEXT_)/g;
 
 describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
-  it('src의 상태 글 쓰는 꼴 여섯 54자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
+  // 276차: 분해 손질 거리 글 값 칸을 쥔 글 마디 고치기(nodeValue — 셈 꼴 밖)에서 칸 통째 갈기(textContent)로 — N4에 한 자리 더해 54 → 55
+  it('src의 상태 글 쓰는 꼴 여섯 55자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -355,7 +360,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([26, 54]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([26, 55]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],

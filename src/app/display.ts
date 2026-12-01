@@ -71,6 +71,19 @@ export function numberLocale(lang: string | undefined): string {
   return l === 'ko' ? 'ko-KR' : l;
 }
 
+/** 번역층(i18n.ts metadata)이 고른 화면 언어 — 서기 전·거둔 뒤는 빈 글 */
+let screenLang = '';
+export function setScreenLanguage(lang: string): void {
+  screenLang = lang;
+}
+/**
+ * 276차: 앱 화면 언어(수 꼴·캔버스 측정 글·CSV 머리·최근 문서 시각). 브라우저 쪽 번역(Chrome·Edge 「이 페이지 번역」)은 `<html lang>`을 대상 언어(vi·th 등 —
+ * 사전이 없는 언어)로 바꿔, 그 값을 읽던 곳이 한국어 원문·그 언어의 소수점으로 앱 화면과 갈렸다. 번역층이 서기 전(node 시험·첫 그림)만 `<html lang>`
+ */
+export function screenLanguage(): string {
+  return screenLang || (typeof document === 'undefined' ? '' : document.documentElement.lang) || 'ko';
+}
+
 /**
  * 수 꼴 만들기: 장면 단위 값을 표시 단위로 바꾸고, 소수 자리·언어에 맞춰 쓴다.
  * 장면 단위를 모르면(unknown) 단위 없이 값 그대로(바꾸지 않는다).

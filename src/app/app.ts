@@ -27,7 +27,7 @@ import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type Ope
 import type { TouchAim } from './aim';
 import { ChunkGone, h, icon, iconButton, loadFailed, nextFrame, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
-import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, writeDisplaySettings, type DisplaySettings } from './display';
+import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
 import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, snapOnEdge, type EdgePick } from './edges';
@@ -361,8 +361,8 @@ export class StepApp {
     this.coarse = typeof matchMedia === 'function' ? matchMedia(COARSE) : null;
     this.storedTheme = readStoredTheme(safeLocalStorage());
     this.display = readDisplaySettings(safeLocalStorage());
-    this.fmt = new Fmt('mm', this.display, numberLocale(document.documentElement.lang));
-    this.theme = resolveTheme(this.storedTheme, this.systemDark?.matches ?? true);
+    this.fmt = new Fmt('mm', this.display, numberLocale(screenLanguage()));
+    this.theme =resolveTheme(this.storedTheme, this.systemDark?.matches ?? true);
     this.panelOpen = !this.phone?.matches;
     this.applyTheme();
 
@@ -395,7 +395,8 @@ export class StepApp {
     this.applyTheme();
     const tools = h('a', { class: 'btn link', href: TOOLS_URL, target: '_blank', rel: 'noopener', title: 'OpenCAD 도구 모음' }, icon('apps'), h('span', { class: 'btn-label' }, 'OpenCAD 도구'));
     const gh = h('a', { class: 'btn link', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'));
-    this.docNameEl = h('span', { class: 'doc-name' });
+    // 276차: 파일 이름이라 브라우저 쪽 번역도 옮기지 않는다(번역층은 .doc-name으로 건너뛰지만 번역기는 translate="no"만 안다)
+    this.docNameEl = h('span', { class: 'doc-name', translate: 'no' });
     const favicon = h('img', { class: 'brand-icon', src: './favicon.svg', alt: '', width: '20', height: '20' });
     // 바로 다음 칸인 도구 막대(role=toolbar — 랜드마크 아님)도 banner가 품는다(175차 — WCAG 1.3.1·2.4.1: 랜드마크로 옮겨 다니면 도구 막대를 건너뛰어 듣지 못했다.
     // DOM·Tab·읽는 차례와 모양은 그대로, 품은 칸은 header 안 칸들 뒤에 읽힌다)
@@ -697,7 +698,7 @@ export class StepApp {
     const list = await this.recent.list();
     if (seq !== this.recentSeq) return;
     const now = Date.now();
-    const locale = document.documentElement.lang || 'ko';
+    const locale = screenLanguage();
     this.recentList.replaceChildren(...list.map((r) => this.recentRow(r, now, locale)));
     this.recentCard.hidden = !list.length;
   }
@@ -3030,7 +3031,7 @@ export class StepApp {
 
   /** 지금 문서·설정·언어로 수 꼴 만들기 */
   private makeFmt(): Fmt {
-    return new Fmt(this.doc?.scene.units ?? 'mm', this.display, numberLocale(document.documentElement.lang));
+    return new Fmt(this.doc?.scene.units ?? 'mm', this.display, numberLocale(screenLanguage()));
   }
 
   /** 수 꼴을 다시 만들고 숫자가 든 화면(패널·띠·상태 막대·단면 값)을 다시 그린다 */
@@ -3727,9 +3728,12 @@ function logMeasure(d: StepDoc, r: MeasureRecord): void {
   if (d.measureLog.length > 500) d.measureLog.shift();
 }
 
-/** 파일·클립보드로 나가는 글(DOM 밖이라 번역층이 못 바꾼다)을 지금 화면 언어로 */
+/**
+ * 파일·클립보드로 나가는 글(DOM 밖이라 번역층이 못 바꾼다)을 지금 화면 언어로. 276차: 번역층이 고른 언어(screenLanguage) — 브라우저 쪽 번역이 `<html lang>`을
+ * 사전 없는 언어로 바꾸면 캔버스 측정 글·CSV 머리가 한국어 원문이 되었다(캔버스 글은 번역기도 못 옮긴다)
+ */
 function translateUi(ko: string): string {
-  return translateCatalog(ko, document.documentElement.lang || 'ko');
+  return translateCatalog(ko, screenLanguage());
 }
 
 /**

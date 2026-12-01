@@ -204,7 +204,7 @@ export class ExplodeTweakTool implements TweakHandlers {
   /** 손가락 길게 눌러 잡기 안내를 보였는지(이 창에서 한 번) */
   private hinted = false;
   /** 끄는 동안 옮긴 거리 글(값 글 마디는 줄 차례대로), 그 이름 짜임 */
-  private label: { el: HTMLElement; vals: Text[]; key: string } | null = null;
+  private label: { el: HTMLElement; vals: HTMLElement[]; key: string } | null = null;
   /** 손질 파일 고르기 칸(처음 불러올 때 만든다) */
   private input: HTMLInputElement | null = null;
 
@@ -822,13 +822,15 @@ export class ExplodeTweakTool implements TweakHandlers {
     let lb = this.label;
     if (!lb || lb.key !== key || !lb.el.isConnected) {
       lb?.el.remove();
-      const vals: Text[] = [];
+      const vals: HTMLElement[] = [];
       const row = (l: [string, string][]) =>
         h(
           'div',
           {},
           ...l.map(([w, v]) => {
-            const t = document.createTextNode(v);
+            // 276차: 값(수·단위)은 번역하지 않는 칸에 두고 바꿀 때는 칸 글을 통째로 간다 — 브라우저 쪽 번역이 글 마디를 <font>로 바꿔 넣으면
+            // 쥐고 있던 글 마디(전에는 그 nodeValue를 고쳤다)는 DOM에서 떨어져 끄는 동안 값이 멈춘 것처럼 보였다
+            const t = h('span', { translate: 'no' }, v);
             vals.push(t);
             return h('span', { class: 'explode-dist-part' }, h('span', { class: 'explode-dist-key' }, w), ' ', t);
           }),
@@ -837,7 +839,7 @@ export class ExplodeTweakTool implements TweakHandlers {
       const el = h('div', { class: `explode-dist${snap ? ' snapped' : ''}`, 'aria-hidden': 'true' }, ...lines.map(row), ...tip);
       parent.append(el);
       lb = this.label = { el, vals, key };
-    } else lines.flat().forEach(([, v], i) => (lb!.vals[i]!.nodeValue = v));
+    } else lines.flat().forEach(([, v], i) => (lb!.vals[i]!.textContent = v));
     const p = dragLabelSpot(x, y, lb.el.offsetWidth, lb.el.offsetHeight, canvas.clientWidth, canvas.clientHeight, g.touch);
     lb.el.style.transform = `translate(${Math.round(canvas.offsetLeft + p.left)}px, ${Math.round(canvas.offsetTop + p.top)}px)`;
   }

@@ -44,7 +44,7 @@ import * as PV from '../../src/app/panelview';
 import * as PHYS from '../../src/app/propsview';
 import { infoView } from '../../src/app/infoview';
 import { pmiTypeLabel } from '../../src/app/pmiview';
-import { Fmt, numberLocale } from '../../src/app/display';
+import { Fmt, numberLocale, screenLanguage } from '../../src/app/display';
 import { h, icon } from '../../src/app/dom';
 import { clipText, isolateText } from '../../src/app/ftext';
 import { fmtPercent, formatBytes, stageLabel } from '../../src/app/format';
@@ -370,7 +370,8 @@ const COPY_WHAT = [...APP.matchAll(/await this\.copyText\([^\n]*, ((?:translateU
 const EXPORT_ITEMS = cut(/\n {2}exportItems\(\): MenuItem\[\] \{\n([\s\S]*?)\n {2}\}\n/);
 
 /** app.ts translateUi(파일·캔버스로 나가는 글을 지금 화면 언어로 — 번역층과 같은 사전) */
-const translateUi = new Function('translateCatalog', 'ko', TRANSLATE_UI).bind(null, translateCatalog) as (ko: string) => string;
+// 276차: 화면 언어는 번역층이 고른 값(display.ts screenLanguage — 브라우저 쪽 번역이 바꾼 `<html lang>`이 아니라)
+const translateUi = new Function('translateCatalog', 'screenLanguage', 'ko', TRANSLATE_UI).bind(null, translateCatalog, screenLanguage) as (ko: string) => string;
 /** app.ts imageSaveFailed(267차: 까닭은 failReason — 메모리 꼴만 메모리 글, 그 밖은 errorText 그대로) */
 const imageSaveFailed = (e: unknown): string => new Function('e', 'translateUi', 'failReason', IMAGE_FAIL)(e, translateUi, failReason) as string;
 /** app.ts exportItems(고른 것·측정 기록·PMI 표 — 이 문서) */
@@ -454,7 +455,7 @@ function shell(root: HTMLElement, host: HTMLElement, panels: Panel[] = []): Shel
   };
   host.append(h('div', { class: 'viewer-host' }, fv.canvas));
   const self: Record<string, unknown> = { viewer: null, cube: null, keySnap: null, doc: null, display: undefined, entMeasuring: false, panel: { redraw: () => panels.forEach((p) => p.redraw()) }, updateStatus: () => {}, syncSection: () => {}, refreshRecent: async () => {} };
-  self.makeFmt = new Function('Fmt', 'numberLocale', MAKE_FMT).bind(self, Fmt, numberLocale);
+  self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
   self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
   self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
   root.addEventListener('languagechange', new Function(ON_LANG).bind(self) as () => void);
@@ -958,7 +959,7 @@ async function draw231(code: string): Promise<Drawn231> {
   };
   const app = (viewer: object, doc: object): Record<string, unknown> => {
     const self: Record<string, unknown> = { viewer, doc, cube: null, keySnap: null, display: undefined, panel: { redraw: () => {} }, syncSection: () => {}, refreshRecent: async () => {}, updateStatus: () => {} };
-    self.makeFmt = new Function('Fmt', 'numberLocale', MAKE_FMT).bind(self, Fmt, numberLocale);
+    self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
     self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
     self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
     root.addEventListener('languagechange', new Function(ON_LANG).bind(self) as () => void);
@@ -1104,7 +1105,7 @@ async function draw232(code: string): Promise<Drawn232> {
   document.body.append(root);
   const panels: Panel[] = [];
   const self: Record<string, unknown> = { viewer: null, cube: null, keySnap: null, doc: newDoc(), display: undefined, entMeasuring: false, statusDoc, panel: { redraw: () => panels.forEach((p) => p.redraw()) }, syncSection: () => {}, refreshRecent: async () => {} };
-  self.makeFmt = new Function('Fmt', 'numberLocale', MAKE_FMT).bind(self, Fmt, numberLocale);
+  self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
   self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
   self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
   self.updateStatus = new Function('h', 'docStatus', `const d = this.doc;\nthis.statusDoc.innerHTML = '';\n${STATUS_DOC}`).bind(self, h, docStatus);
@@ -1252,7 +1253,7 @@ async function draw233(code: string): Promise<Drawn233> {
   });
   self.sectionBar = bar;
   views.append(bar.el);
-  self.makeFmt = new Function('Fmt', 'numberLocale', MAKE_FMT).bind(self, Fmt, numberLocale);
+  self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
   self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
   self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
   self.updateStatus = new Function('h', 'docStatus', `const d = this.doc;\nthis.statusDoc.innerHTML = '';\n${STATUS_DOC}`).bind(self, h, docStatus);
