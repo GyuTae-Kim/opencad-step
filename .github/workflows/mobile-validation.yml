@@ -38,7 +38,7 @@ jobs:
       - name: Restore the Korean glyph files of the last install
         id: glyph-cache
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -69,7 +69,7 @@ jobs:
         run: |
           nohup sh -c 'npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; echo $? > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npm run test:seo
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: content-history
           path: site/content-history.json
@@ -88,7 +88,7 @@ jobs:
       # 예산 판정(check-performance-budget)은 후보 가운데 값만 보므로 어느 길이든 같다
       - name: Restore the baseline reports measured by the main deploy
         id: baseline-reports
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .runtime/baseline-reports
           key: mobile-baseline-reports-${{ github.event.pull_request.base.sha }}
@@ -109,7 +109,7 @@ jobs:
       - name: Restore the comparison baseline saved by the main deploy
         id: baseline-cache
         if: steps.baseline-measured.outputs.use != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: dist
           key: mobile-baseline-${{ github.event.pull_request.base.sha }}
@@ -185,7 +185,7 @@ jobs:
         shell: bash
         run: node_modules/.bin/opencad-site check-performance-budget .runtime/performance tools/performance-budget.json | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: mobile-validation
@@ -199,7 +199,7 @@ jobs:
       # 다른 PR은 main 배포(deploy.yml)가 같은 열쇠로 남긴 것을 받는다
       - name: Save the Korean glyph files for re-runs
         if: ${{ !cancelled() && steps.audit-tools.outputs.glyphs-staged == 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
@@ -226,7 +226,7 @@ jobs:
           echo "key $k"
       - name: Restore the Korean glyph files of the last install
         if: steps.glyph-key.outputs.key != 'none'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}

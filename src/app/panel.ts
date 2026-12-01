@@ -5,7 +5,7 @@
  * 패널 가장자리를 끌어 폭(시트는 높이)을 바꾼다(resize.ts).
  */
 import type { GroupInfo } from 'opencad-viewer3d';
-import { h, icon } from './dom';
+import { h, hearLate, icon } from './dom';
 import { isolateText } from './ftext';
 import type { StepSavedView } from '../scene';
 import type { InterferencePair } from './interference';
@@ -548,11 +548,14 @@ export class Panel {
     const d = this.doc;
     const f = this.foot;
     const lines = d ? (this.kit?.footView?.(d, this.host) ?? []) : [];
+    // 289차(WCAG 4.1.3 — 288차 판정표 L7): 숨었던 띠가 보이는 차례(처음 고름)면 줄을 한 번 그린 뒤 더한 글로(아래 hearLate) — 띠가 글과 함께 트리에 생겨 처음 고른 것을 읽지 않았다
+    const late = f.hidden;
     // 244차(WCAG 4.1.3): 띠는 알림 영역이라 만든 글(번역 전)이 그대로면 바꾸지 않는다(53차 측정 띠 글 칸 꼴 — 탭을 바꾸거나 다시 그릴 때마다 같은 고른 것을 다시 넣어 거듭 읽혔다)
     const src = lines.map((l) => l.outerHTML).join('');
     if (src === this.footSrc) return;
     this.footSrc = src;
     f.hidden = !lines.length;
     f.replaceChildren(...lines);
+    if (late) hearLate(lines);
   }
 }

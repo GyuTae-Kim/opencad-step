@@ -91,10 +91,10 @@ describe('224차: 조각을 받지 못하면 알림 상자에 글과 「다시 �
     expect(errors).toHaveBeenCalledTimes(1);
     expect(why(errors.mock.calls[0]![0])).toContain(REASON);
     expect((first.querySelector('.toast-act') as HTMLButtonElement).textContent).toBe('다시 시도');
-    // 같은 명령을 다시 눌러도(또 받지 못함) 같은 글 알림은 하나 — 앞 알림을 떼고 새로
+    // 같은 명령을 다시 눌러도(또 받지 못함) 같은 글 알림은 하나 — 289차: 앞 알림이 떠 있으면 그대로(떼고 새로 붙이면 새 알림이라 다시 읽혔다 — 분해 밀대 끄는 동안 거듭)
     expect(await command()).toBeUndefined();
     expect(shown()).toEqual(['내보내기 기능을 받지 못했습니다.']);
-    expect(first.isConnected).toBe(false);
+    expect(first.isConnected).toBe(true);
     expect(errors).toHaveBeenCalledTimes(2);
     // 다시 시도: 이번에는 받는다 — 알림을 닫고 명령이 조각을 받는다
     failing = false;
@@ -112,6 +112,11 @@ describe('224차: 조각을 받지 못하면 알림 상자에 글과 「다시 �
       pushToast(box, h('div', { class: 'toast warn', role: 'status' }, h('span', {}, msg), h('button', { type: 'button', class: 'toast-act' }, action.label)), 3);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const msg of ['분해 보기를 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.']) loadFailed(new TypeError(REASON), msg, () => undefined, show);
+    // 289차: 셋째(같은 글)는 첫 알림이 떠 있어 그대로 — 자리도 그대로
+    expect([...box.children].map((t) => t.querySelector('span')!.textContent)).toEqual(['분해 보기를 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.']);
+    // 닫힌 뒤(문서에서 빠짐) 또 받지 못하면 새 알림(끝에)
+    box.firstElementChild!.remove();
+    loadFailed(new TypeError(REASON), '분해 보기를 받지 못했습니다.', () => undefined, show);
     expect([...box.children].map((t) => t.querySelector('span')!.textContent)).toEqual(['보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.']);
   });
 });
