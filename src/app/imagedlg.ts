@@ -49,3 +49,24 @@ export function imageDialogBody(v: Pick<Viewer3d, 'snapshotSize'>, cur: ImageOpt
   });
   return [scale, bg, ov, h('div', { class: 'dlg-actions' }, btn)];
 }
+
+/**
+ * 275차: 인쇄(Ctrl+P·브라우저 메뉴) 동안 3D 보기를 지금 화면 그림으로 바꿔 둔다 — 코어 WebGL 캔버스는 그린 뒤 버퍼를 비우고(코어 설정) 인쇄 쪽 비율로 늘어나
+ * 빈 칸·찌그러진 그림으로 찍힐 수 있었다. 화면 밖에서 다시 그린 화소(renderImage — 그림 저장과 같은 코어 길, 덧그림 포함·뷰 큐브 제외, 동기라 인쇄 전에 끝난다)를
+ * 2D 캔버스에 담아 코어 감싸개 맨 뒤에 두고(스타일시트 @media print가 비율 그대로 보인다) 걷는 함수를 돌려준다. 그리지 못하면(문맥 잃음 등) null — 인쇄는 그대로
+ */
+export function printShot(v: Pick<Viewer3d, 'canvas' | 'renderImage'>): (() => void) | null {
+  try {
+    const px = v.renderImage();
+    const c = document.createElement('canvas');
+    c.className = 'print-shot';
+    c.setAttribute('aria-hidden', 'true');
+    c.width = px.width;
+    c.height = px.height;
+    c.getContext('2d')!.putImageData(px, 0, 0);
+    v.canvas.parentElement!.append(c);
+    return () => c.remove();
+  } catch {
+    return null;
+  }
+}

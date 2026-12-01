@@ -68,6 +68,8 @@ const ENV_NAMES = Object.keys(ENVS) as Env[];
 
 /** 미디어 조건 하나((이름: 값))가 그 환경에 맞는지 — 이 스타일시트가 쓰는 조건만(모르는 조건이면 멈춘다) */
 function feature(f: string, env: Env): boolean {
+  // 275차: 미디어 종류 — 이 시험의 환경은 모두 화면(인쇄 덩이는 맞지 않는다)
+  if (f.trim() === 'screen' || f.trim() === 'print') return f.trim() === 'screen';
   const m = /^\(\s*([a-z-]+)\s*:\s*([^)]+?)\s*\)$/.exec(f.trim());
   if (!m) throw new Error(`모르는 미디어 조건: ${f}`);
   const e = ENVS[env];

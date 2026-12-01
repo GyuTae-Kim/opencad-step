@@ -44,6 +44,11 @@
   --sheet-h: 44%;
   color-scheme: light;
 }
+/*
+ * 275차: 어두운 테마는 화면에서만 — 인쇄(흰 종이)는 밝은 테마 색이다. 브라우저는 바탕색을 기본으로 찍지 않아 어두운 테마의 밝은 글(1.2~2.6:1)이 종이에서 거의
+ * 안 보였다(바탕까지 찍으면 어두운 바탕에 밝은 글 — 밝은 테마 색은 두 경우 모두 읽힌다). 덩이 선택자는 줄 머리 그대로(대비 시험이 이 덩이를 읽는다)
+ */
+@media screen {
 :root[data-theme='dark'] {
   --bg-app: #1e232a;
   --bg-bar: #232830;
@@ -80,6 +85,7 @@
   --v3d-axis-y: #6ecd6e;
   --v3d-axis-z: #5a96ff;
   color-scheme: dark;
+}
 }
 
 * {
@@ -2819,5 +2825,38 @@ tr.sel td {
 @media (forced-colors: active) and (max-width: 759.98px) {
   .panel-resizer::after {
     background: CanvasText;
+  }
+}
+
+/* ───────────── 인쇄(Ctrl+P·브라우저 메뉴 — 275차) ───────────── */
+/* 인쇄 그림(app.ts beforeprint가 3D 보기 감싸개 맨 뒤에 두는 지금 화면 그림 — 화면에서는 숨김) */
+.print-shot {
+  display: none;
+}
+/*
+ * 인쇄 쪽: 대화 상자·메뉴·알림·끌어 놓기 덮개·여는 중 카드는 찍지 않는다(모형·표 위에 찍혔다). 앱 골격은 쪽 높이 한 쪽(100dvh를 쪽보다 길게 셈하는 브라우저에서
+ * 아래가 잘리지 않게 — 높이를 풀면 3D 보기(안이 절대 자리 하나)가 0px). 3D 보기는 인쇄 그림을 비율 그대로(코어 캔버스는 쪽 비율로 늘어나 그림이 있으면 숨김).
+ * 글 색은 어두운 테마 덩이가 화면에서만이라 밝은 테마 색. 띠·막대·패널 굴림 칸(무엇을 찍을지)은 모양 결정이라 그대로
+ */
+@media print {
+  #app.app {
+    height: 100%;
+  }
+  .menu,
+  .dlg,
+  .toasts,
+  .drop-hint,
+  .busy {
+    display: none !important;
+  }
+  .v3d:has(> .print-shot) > canvas:not(.print-shot) {
+    visibility: hidden;
+  }
+  /* 감싸개(코어 — 절대 자리, 꽉 참) 안 흐름의 유일한 칸이라 자리를 따로 두지 않는다(코어 캔버스는 그 위 절대 자리 — 위 규칙이 숨긴다) */
+  .v3d > .print-shot {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 }
