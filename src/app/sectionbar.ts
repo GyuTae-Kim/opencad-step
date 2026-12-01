@@ -123,6 +123,10 @@ export class SectionBar {
       return;
     }
     viewer.setSectionPosition(v, { world: true });
+    // 292차(숫자 칸 경계값): 받은 글은 앱이 쓰는 값의 글로 칸에 다시 — 전에는 받은 글을 그대로 두어 「1e-400」·「-0」(쓰는 값 0)·붙여 넣은 수천 자 「0.000…1」이
+    // 떠난 뒤에도 칸에 남았다(초점이 칸에 있는 동안의 sync는 칸 글을 건드리지 않는다). Enter·떠날 때의 change 모두 이 길
+    const t = String(Number(s));
+    if (this.num.value !== t) this.num.value = t;
   }
 
   /** 코어 단면 상태에 맞춘다(null = 꺼짐) */
