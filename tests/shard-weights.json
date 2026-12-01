@@ -102,6 +102,7 @@
   "tests/app/merging.test.ts": 8046,
   "tests/app/motion.test.ts": 96,
   "tests/app/normals.test.ts": 5650,
+  "tests/app/numedge292.test.ts": 3025,
   "tests/app/numinput269.test.ts": 4628,
   "tests/app/olddoc260.test.ts": 2489,
   "tests/app/onface.test.ts": 762,
