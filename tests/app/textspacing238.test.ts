@@ -3,7 +3,7 @@
  * 238차(WCAG 1.4.12 글 간격 — 재발 막기): 사용자가 줄 높이를 글자 크기의 1.5배·문단 뒤 간격 2배·글자 간격 0.12em·낱말 간격 0.16em으로 넓혀도
  * 글·기능이 잘리거나 겹치지 않는지. styles.css 규칙을 환경 셋(234차 꼴 — 넓은 화면 1280×800 마우스·좁은 창 320×256 마우스(1280px 창 400%)·휴대폰 390×844 손가락)의
  * 미디어 조건으로 골라 덮어 읽고, 글 간격에 닿는 선언(고정 height·overflow hidden/clip·text-overflow ellipsis·line-clamp·px 줄 높이·max-height·nowrap·absolute/fixed)을 둔
- * 선택자 91을 아래 CELLS 표(README 개발 절 238차 문단)로 가른다.
+ * 선택자 92(273차 — 저장된 보기 이름 말줄임 +1)를 아래 CELLS 표(README 개발 절 238차 문단)로 가른다.
  * - 맞음: 고정 높이 안에 넓힌 한 줄(글자 크기 × 1.5 + 위아래 여백·테두리)이 든다(171차 a11ymedia 「글 간격」 셈을 환경 셋으로 — 그 시험은 그대로).
  * - 따라 큼·굴림: 높이를 못 박지 않거나(최소 높이), 넘치면 칸 안에서 굴린다.
  * - 다른 길: 말줄임·두 줄 자름은 온 글을 얻는 길(말풍선·같은 글이 다른 칸에·고르면 패널 아래 띠)이 원문에 있다 —
@@ -213,6 +213,13 @@ const CELLS: Cell[] = [
   { sels: ['.recent-name'], text: '#19 시작 화면 최근 문서 이름(파일 글)', kind: 'alt', why: '말줄임 — 238차 말풍선(전에는 다시 볼 곳 없음)', proof: [['app.ts', /fileSpan\(r\.name, 'recent-name', r\.name\)/]], fixed: true },
   { sels: ['.busy-name'], text: '여는 중 카드 파일 이름', kind: 'alt', why: '말줄임 — 238차 말풍선(전에는 다시 볼 곳 없음)', proof: [['app.ts', /this\.busyName\.textContent = this\.busyName\.title = clipText\(l\.name\);/]], fixed: true },
   { sels: ['.menu-file'], text: '#11 겹친 것 고르기 메뉴 부품 이름(파일 글, 최대 22em)', kind: 'alt', why: '말줄임 — 238차 말풍선(전에는 3D 미리 강조뿐)', proof: [['menu.ts', /fileSpan\(it\.file, 'menu-file', it\.file\)/]], fixed: true },
+  {
+    sels: ['.view-btn .ftext'],
+    text: 'PMI 탭 저장된 보기 이름(파일 글 — 273차)',
+    kind: 'alt',
+    why: '말줄임 — 이름 칸 말풍선(273차 — 전에는 버튼이 이름 길이만큼 넓어져 패널을 옆으로 굴려야 보였다)',
+    proof: [['pmiview.ts', /fileSpan\(sv\.name \|\| `#\$\{sv\.id\}`, '', sv\.name \|\| undefined\)/]],
+  },
   { sels: ['.iso-text'], text: '격리 띠 이름', kind: 'alt', why: '말줄임 — 말풍선(180차)', proof: [['app.ts', /this\.isoText\.title = this\.isoText\.textContent \?\? '';/]] },
   { sels: ['.mb-name'], text: '고른 부품 카드 이름(두 줄)', kind: 'alt', why: '두 줄 자름 — 말풍선(59차)', proof: [['app.ts', /class: 'mb-value mb-name', title: nm,/]] },
   { sels: ['.status-sel'], text: '상태 막대 고른 것', kind: 'alt', why: '말줄임 — 말풍선(59차)·패널 아래 띠', proof: [PICKED[1]!] },
@@ -387,10 +394,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 91이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 92(273차 저장된 보기 이름 +1)가 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(91);
+    expect(KNOWN.size).toBe(92);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -431,10 +438,10 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
     expect(proofs(CELLS.filter((c) => mainKind(c) === 'over'), SRC)).toEqual([]);
   });
 
-  it('표 요약: 91선택자 — 맞음 11·다른 길 16(고침 3)·따라 큼 14·굴림 4·숨긴 이름 10·글 없음 22·골격 3·위 칸 11', () => {
+  it('표 요약: 92선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 14·굴림 4·숨긴 이름 10·글 없음 22·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 16, grows: 14, scroll: 4, label: 10, notext: 22, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 17, grows: 14, scroll: 4, label: 10, notext: 22, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });
