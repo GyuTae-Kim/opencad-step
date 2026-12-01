@@ -59,36 +59,55 @@ const vtx = (m: Mesh3d, t: number, k: number): V3 => {
 };
 const mix = (a: V3, b: V3, s: number): V3 => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
 
+/** 합성 부품 일곱의 고른 점 하나: 그물·면 표·고른 삼각형·점·그 점의 그물 전수 답(facesNear 번호·묻기 없음) */
+interface SevenPoint {
+  m: Mesh3d;
+  table: { triStart: Uint32Array };
+  t: number;
+  p: V3;
+  all: number[];
+}
+let seven: { c: ReturnType<typeof assembly>; pts: SevenPoint[] } | null = null;
+/**
+ * 64차·68차의 「합성 부품 일곱」 두 it는 같은 조립·같은 고른 삼각형·같은 점 열을 쓴다. 274차(CI 시간 — 단언 그대로): 조립과 점마다 그물 전수 답을 한 번만 만들어
+ * 두 it가 함께 쓴다(CPU 표본에서 그물 전수가 파일 시간의 약 62%였고 두 it가 같은 답을 저마다 다시 셌다 — facesNear는 순수 함수라 셈 차례가 바뀌어도 답이 같다)
+ */
+function sevenParts(): { c: ReturnType<typeof assembly>; pts: SevenPoint[] } {
+  if (seven) return seven;
+  const c = assembly([
+    ['box', (w) => cube(w, 10).solid, [0, 0, 0]],
+    ['cyl', (w) => cylinder(w, 3, 8), [20, 0, 0]],
+    ['ext', (w) => extrudedCylinder(w, 2, 6), [40, 0, 0]],
+    ['sph', (w) => sphere(w, 4), [60, 0, 0]],
+    ['tor', (w) => torus(w, 5, 1.5), [80, 0, 0]],
+    ['plate', (w) => plateWithHole(w), [100, 0, 0]],
+    ['roof', (w) => roofBlock(w, 10, 8), [130, 0, 0]],
+  ]);
+  const fx = c.d.faces!;
+  const out: SevenPoint[] = [];
+  for (const m of c.scene.meshes) {
+    const table = fx.tables[fx.tableOf.get(m.id)!]!;
+    const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
+    // 전수 길이 삼각형마다 그물을 다 훑어(점 × 삼각형) 고르게 120개만
+    const step = Math.max(1, Math.floor(tris / 120));
+    for (let t = 0; t < tris; t += step) {
+      const [a, b, e] = [vtx(m, t, 0), vtx(m, t, 1), vtx(m, t, 2)];
+      const mid: V3 = [(a[0] + b[0] + e[0]) / 3, (a[1] + b[1] + e[1]) / 3, (a[2] + b[2] + e[2]) / 3];
+      const pts: V3[] = [mid, a, b, e, mix(a, b, 0.5), mix(b, e, 0.5), mix(e, a, 0.5), mix(a, b, 0.31), mix(mix(a, b, 0.5), mid, 1e-7), mix(mix(b, e, 0.5), mid, 1e-4)];
+      for (const p of pts) out.push({ m, table, t, p, all: facesNear(m, table, p) });
+    }
+  }
+  return (seven = { c, pts: out });
+}
+
 describe('facesNear 삼각형 번호 길 = 그물 전수(64차)', () => {
   it('합성 부품 일곱(삼각형을 고르게 120개씩): 안쪽·모서리 가운데·꼭짓점·모서리 바로 옆 점에서 면 번호·차례가 같다', () => {
-    const c = assembly([
-      ['box', (w) => cube(w, 10).solid, [0, 0, 0]],
-      ['cyl', (w) => cylinder(w, 3, 8), [20, 0, 0]],
-      ['ext', (w) => extrudedCylinder(w, 2, 6), [40, 0, 0]],
-      ['sph', (w) => sphere(w, 4), [60, 0, 0]],
-      ['tor', (w) => torus(w, 5, 1.5), [80, 0, 0]],
-      ['plate', (w) => plateWithHole(w), [100, 0, 0]],
-      ['roof', (w) => roofBlock(w, 10, 8), [130, 0, 0]],
-    ]);
-    const fx = c.d.faces!;
     let points = 0;
     let multi = 0;
-    for (const m of c.scene.meshes) {
-      const table = fx.tables[fx.tableOf.get(m.id)!]!;
-      const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
-      // 전수 길이 삼각형마다 그물을 다 훑어(점 × 삼각형) 고르게 120개만
-      const step = Math.max(1, Math.floor(tris / 120));
-      for (let t = 0; t < tris; t += step) {
-        const [a, b, e] = [vtx(m, t, 0), vtx(m, t, 1), vtx(m, t, 2)];
-        const mid: V3 = [(a[0] + b[0] + e[0]) / 3, (a[1] + b[1] + e[1]) / 3, (a[2] + b[2] + e[2]) / 3];
-        const pts: V3[] = [mid, a, b, e, mix(a, b, 0.5), mix(b, e, 0.5), mix(e, a, 0.5), mix(a, b, 0.31), mix(mix(a, b, 0.5), mid, 1e-7), mix(mix(b, e, 0.5), mid, 1e-4)];
-        for (const p of pts) {
-          const all = facesNear(m, table, p);
-          expect(facesNear(m, table, p, t), `${m.name} t${t} ${p}`).toEqual(all);
-          points++;
-          if (all.length > 1) multi++;
-        }
-      }
+    for (const { m, table, t, p, all } of sevenParts().pts) {
+      expect(facesNear(m, table, p, t), `${m.name} t${t} ${p}`).toEqual(all);
+      points++;
+      if (all.length > 1) multi++;
     }
     // 시험이 헛돌지 않게: 모서리·꼭짓점 위 점(면이 둘 이상)이 많다
     expect(points).toBeGreaterThan(5000);
@@ -170,42 +189,23 @@ describe('facesNear 코어 점 둘레 묻기(68차 — 코어 0.55.0 trianglesNe
   };
 
   it('합성 부품 일곱: 삼각형 번호가 있을 때·없을 때 모두 그물 전수와 같은 면 번호·차례 — 묻기는 점마다 한두 번, 받은 삼각형은 그물보다 훨씬 적다', () => {
-    const c = assembly([
-      ['box', (w) => cube(w, 10).solid, [0, 0, 0]],
-      ['cyl', (w) => cylinder(w, 3, 8), [20, 0, 0]],
-      ['ext', (w) => extrudedCylinder(w, 2, 6), [40, 0, 0]],
-      ['sph', (w) => sphere(w, 4), [60, 0, 0]],
-      ['tor', (w) => torus(w, 5, 1.5), [80, 0, 0]],
-      ['plate', (w) => plateWithHole(w), [100, 0, 0]],
-      ['roof', (w) => roofBlock(w, 10, 8), [130, 0, 0]],
-    ]);
-    const fx = c.d.faces!;
+    // 조립·점 열·그물 전수 답은 64차 it와 함께 쓴다(sevenParts — 274차)
+    const { c, pts } = sevenParts();
     const { near, stat } = asker(c.scene.meshes);
     let points = 0;
     let multi = 0;
     let tris0 = 0;
-    for (const m of c.scene.meshes) {
-      const table = fx.tables[fx.tableOf.get(m.id)!]!;
-      const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
-      tris0 = Math.max(tris0, tris);
-      const step = Math.max(1, Math.floor(tris / 120));
-      for (let t = 0; t < tris; t += step) {
-        const [a, b, e] = [vtx(m, t, 0), vtx(m, t, 1), vtx(m, t, 2)];
-        const mid: V3 = [(a[0] + b[0] + e[0]) / 3, (a[1] + b[1] + e[1]) / 3, (a[2] + b[2] + e[2]) / 3];
-        const pts: V3[] = [mid, a, b, e, mix(a, b, 0.5), mix(b, e, 0.5), mix(e, a, 0.5), mix(a, b, 0.31), mix(mix(a, b, 0.5), mid, 1e-7), mix(mix(b, e, 0.5), mid, 1e-4)];
-        for (const p of pts) {
-          const all = facesNear(m, table, p);
-          const c0 = stat.calls;
-          expect(facesNear(m, table, p, t, near), `${m.name} t${t} ${p}`).toEqual(all);
-          expect(stat.calls - c0).toBe(1);
-          const c1 = stat.calls;
-          expect(facesNear(m, table, p, undefined, near), `${m.name} 번호 없음 ${p}`).toEqual(all);
-          expect(stat.calls - c1).toBeGreaterThanOrEqual(1);
-          expect(stat.calls - c1).toBeLessThanOrEqual(2);
-          points++;
-          if (all.length > 1) multi++;
-        }
-      }
+    for (const m of c.scene.meshes) tris0 = Math.max(tris0, m.indices ? m.indices.length / 3 : m.positions.length / 9);
+    for (const { m, table, t, p, all } of pts) {
+      const c0 = stat.calls;
+      expect(facesNear(m, table, p, t, near), `${m.name} t${t} ${p}`).toEqual(all);
+      expect(stat.calls - c0).toBe(1);
+      const c1 = stat.calls;
+      expect(facesNear(m, table, p, undefined, near), `${m.name} 번호 없음 ${p}`).toEqual(all);
+      expect(stat.calls - c1).toBeGreaterThanOrEqual(1);
+      expect(stat.calls - c1).toBeLessThanOrEqual(2);
+      points++;
+      if (all.length > 1) multi++;
     }
     expect(points).toBeGreaterThan(5000);
     expect(multi).toBeGreaterThan(500);

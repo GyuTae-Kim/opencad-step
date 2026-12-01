@@ -508,6 +508,8 @@ export function treeView(o: TreeOpts): TreeView {
     item.addEventListener('focusin', () => setActive(i));
     item.addEventListener('keydown', (ev) => {
       const k = ev.key;
+      // 274차: Alt·⌘ + ←·→는 브라우저 뒤로·앞으로 가기(Windows·Linux Alt, macOS ⌘) — 줄 접기·옮기기로 막지 않는다(전에는 나무 줄에 초점이 있으면 뒤로 가기 대신 줄을 접었다)
+      if ((ev.altKey || ev.metaKey) && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
       // 눈 단추의 Enter·Space는 단추 그대로(보이기·숨기기), 화살표는 줄처럼
       if (ev.target !== item && (k === 'Enter' || k === ' ')) return;
       // 270차: 누르고 있는 Enter·Space 되풀이는 막기만(Space는 반복마다 고르기가 뒤집혔고 Enter는 고른 뒤 되풀이가 맞춰 보기로 넘어갔다 — 화살표 옮기기는 되풀이)
