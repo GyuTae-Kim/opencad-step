@@ -829,6 +829,10 @@ export class StepApp {
     this.abort = null;
     this.client.cancel();
     this.setLoading(null);
+    // 271차: 곡면 품질 설정은 연 문서의 값으로(setDisplay — 기억도, 같은 값이라 다시 삼각화하지 않는다) — 다시 삼각화(곡면 품질 바꿈)를 그만두면 설정만 새 값으로 남아,
+    // 같은 값을 다시 골라도 바뀜이 없어 다시 하지 못했다
+    const q = this.source?.quality;
+    if (q && this.display.quality !== q) this.setDisplay({ quality: q });
     this.toast('열기를 취소했습니다.');
   }
 
@@ -853,6 +857,9 @@ export class StepApp {
     this.client.cancel();
     const ac = new AbortController();
     this.abort = ac;
+    // 271차: 해석을 마치고 화면에 올리기 전에 그만두면(취소·다른 열기 — 둘 다 이 신호를 끊는다) 그 해석이 워커에 남긴 적분 거리·곡면 정의를 워커째 버린다(아래 267차 실패 길과 같게 —
+    // 전에는 기다리는 해석이 없어 client.cancel이 돌아가 워커가 쥔 채 남았고, 남은 앞 문서가 두 점 측정을 켜면 그만둔 파일의 곡면 정의를 받을 수 있었다). 읽기·해석 중은 그대로
+    ac.signal.addEventListener('abort', () => left && !done && this.client.dispose());
     const t0 = performance.now();
     this.setLoading({ name, fraction: 0, stage: '파일 읽는 중' });
     // 첫 문서면 3D 뷰어 코어를 읽기·해석과 함께 받기 시작한다(실패는 ensureViewer가 알린다)
