@@ -173,7 +173,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
     });
   });
 
-  it('고침 줄: hearLate는 dom.ts 한 곳(앱 say·측정 띠가 부름), 측정 띠 잠금 안내는 마우스를 따라 바뀌는 동안 알림 밖 빈 칸 + 그 자리 글, 열기 끝 알림도 say', () => {
+  it('고침 줄: hearLate는 dom.ts 한 곳(앱 say·측정 띠·격리 띠, 아래 띠가 부름 — 격리·아래 띠는 289차), 측정 띠 잠금 안내는 마우스를 따라 바뀌는 동안 알림 밖 빈 칸 + 그 자리 글, 열기 끝 알림도 say, 받지 못한 조각 알림은 같은 글이 떠 있으면 그대로(289차)', () => {
     const calls: Record<string, number> = {};
     for (const f of files) {
       const n = codeOf(read(f)).split('hearLate(').length - 1;
@@ -182,18 +182,29 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
     const app = codeOf(read(APP));
     const bar = /\n {2}private refreshBar\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
     const say = /\n {2}say\(text: string\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
+    const iso = /\n {2}private syncIsolate\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
+    const foot = /\n {2}private renderFoot\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(codeOf(read(PANEL)))?.[0] ?? '';
     expect({
       calls,
       define: /\nexport function hearLate\(els: Iterable<Element>\): void \{/.test(read(DOM)),
       hover: [bar.includes("'aria-hidden': !!hover && 'true'"), bar.includes('if (hover) this.measureText.lastChild!.textContent = hover;')],
       barShown: [bar.includes('const shown = this.measureBar.hidden;'), bar.includes('if (shown) hearLate(this.measureText.children);')],
       say: [say.includes('hearLate([t]);'), app.includes('this.say(`${isolateText(name)}을(를) 열었습니다.`);'), app.includes('this.sayEl.replaceChildren(`')],
+      iso: [iso.includes('const late = on && this.isoBar.hidden;'), iso.includes("if (late) for (const c of [this.isoLabel, this.isoText]) hearLate([c.appendChild(h('span', {}, ...c.childNodes))]);")],
+      foot: [foot.includes('const late = f.hidden;'), foot.includes('if (late) hearLate(lines);')],
+      burst:
+        /\n {2}const was = failing\.get\(msg\)\?\.deref\(\);\n {2}const on = was && toastOf\.get\(was\)\?\.parentElement \? actOf\.get\(was\) : undefined;\n {2}if \(on\?\.label === act\.label\) return void \(on\.run = act\.run\);\n {2}failing\.get\(msg\)\?\.deref\(\)\?\.\(\);/.test(
+          codeOf(read(DOM)),
+        ),
     }).toEqual({
-      calls: { [APP]: 2, [DOM]: 1 },
+      calls: { [APP]: 3, [DOM]: 1, [PANEL]: 1 },
       define: true,
       hover: [true, true],
       barShown: [true, true],
       say: [true, true, false],
+      iso: [true, true],
+      foot: [true, true],
+      burst: true,
     });
   });
 });
@@ -569,7 +580,7 @@ describe('288차 실제 앱: 알림 칸 홍수·누락', () => {
     expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
 
-  it('(마) 숨었던 칸이 보이는 차례에는 듣는 글이 비어 있고 한 번 그린 뒤 읽힌다: 측정 띠(측정 켬)·단계 칸(여는 중) — 아래 띠(처음 고름)·격리 띠는 둠(다음 후보 목록 그대로)', async () => {
+  it('(마) 숨었던 칸이 보이는 차례에는 듣는 글이 비어 있고 한 번 그린 뒤 읽힌다: 측정 띠(측정 켬)·단계 칸(여는 중)·아래 띠(처음 고름)·격리 띠(이것만 보기) — 뒤 둘은 289차', async () => {
     await ready();
     const bad: string[] = [];
     /** 트리 밖에서 글이 든 채 나타난 칸(alert는 붙는 순간 알리므로 뺌) */
@@ -584,14 +595,16 @@ describe('288차 실제 앱: 알림 칸 홍수·누락', () => {
     if (hint.length !== 1 || !/잴 시작점/.test(hint[0]!.text)) bad.push(`측정 띠 첫 안내가 한 번 그린 뒤 읽히지 않음: ${list(hint)}`);
     app.toggleMeasure(false);
     await settle();
-    // 아래 띠(패널 — 넓은 화면은 열려 있음): 아무것도 고르지 않았다가 처음 고름 — 판정표 L7 둠(다음 후보: 첫 화면 예산 +150 B를 G1~G3이 씀)
+    // 아래 띠(패널 — 넓은 화면은 열려 있음): 아무것도 고르지 않았다가 처음 고름 — 289차 고침(288차 판정표 L7 둠이던 것)
     app.selectKey(null);
     await settle();
     watch!.take();
     app.selectKey('0');
     watch!.sample();
-    const kept = born(watch!.take()).map((x) => x.split(':')[0]);
+    bad.push(...born(watch!.take()).map((x) => `처음 고름 — ${x}`));
     await settle();
+    const foot = watch!.take().filter((x) => x.who === 'panel-foot');
+    if (foot.length !== 1) bad.push(`아래 띠 첫 글이 한 번 그린 뒤 한 번 읽히지 않음(${foot.length}): ${list(foot)}`);
     // 단계 칸(157차 — 숨었던 카드는 빈 칸을 그린 뒤 첫 단계)
     inner.setLoading({ name: 'a.stp', fraction: 0, stage: '읽기' });
     watch!.sample();
@@ -599,14 +612,63 @@ describe('288차 실제 앱: 알림 칸 홍수·누락', () => {
     await settle();
     inner.setLoading(null);
     await settle();
-    // 격리 띠: 칸(role=status)이 글 마디를 바로 품어 이번에 고치지 않음 — 판정표 L6 둠(다음 후보)
+    // 격리 띠(이것만 보기): 두 칸(role=status)이 띠와 함께 보이는 차례 — 289차 고침(288차 판정표 L6 둠이던 것)
     watch!.take();
     app.isolateSelection();
     watch!.sample();
-    kept.push(...born(watch!.take()).map((x) => x.split(':')[0]));
+    bad.push(...born(watch!.take()).map((x) => `격리 — ${x}`));
+    await settle();
+    const iso = countBy(watch!.take().filter((x) => x.who.startsWith('iso-')));
+    if (Object.keys(iso).length !== 2 || iso['iso-label'] !== 1 || iso['iso-text'] !== 1) bad.push(`격리 띠 두 칸이 한 번 그린 뒤 한 번씩 읽히지 않음: ${JSON.stringify(iso)}`);
     app.unisolate();
     app.selectKey(null);
     await settle();
-    expect([bad, kept, uncaught], bad.join('\n')).toEqual([[], ['panel-foot', 'iso-label', 'iso-text'], []]);
+    expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
+  });
+
+  it('(가) 289차: 분해 조각을 받지 못한 채 분해 밀대를 끄는 동안(input 60번 · 1초) 「분해 보기를 받지 못했습니다」 알림은 한 번만 붙는다 — 전에는 input마다 갈아 끼워(새 알림) 거듭 읽혔다', async () => {
+    await ready();
+    const bad: string[] = [];
+    const a = app as unknown as { explodeUi: unknown; explodeLoad: Promise<unknown> | null };
+    app.toggleExplode(true);
+    await settle();
+    const keep = [a.explodeUi, a.explodeLoad] as const;
+    // 받지 못한 조각(모듈 지도가 실패를 기억 — 다시 받아도 곧 거절)
+    const gone = Promise.reject(new TypeError('Failed to fetch dynamically imported module: https://example.test/assets/explodebar-0.js'));
+    gone.catch(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const box = root.querySelector('.toasts')!;
+    let added = 0;
+    const count = (rs: MutationRecord[]): void => {
+      for (const r of rs) for (const n of r.addedNodes) if (n instanceof Element && n.textContent?.includes('분해 보기를 받지 못했습니다.')) added++;
+    };
+    const mo = new MutationObserver(count);
+    mo.observe(box, { childList: true });
+    a.explodeUi = null;
+    a.explodeLoad = gone;
+    const slider = root.querySelector<HTMLInputElement>('.explode-slider')!;
+    fakeClock();
+    try {
+      for (let i = 1; i <= 60; i++) {
+        slider.value = String(i);
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(17);
+      }
+      count(mo.takeRecords());
+    } finally {
+      vi.useRealTimers();
+      mo.disconnect();
+      a.explodeUi = keep[0];
+      a.explodeLoad = keep[1];
+    }
+    const shown = [...box.children].filter((t) => t.textContent?.includes('분해 보기를 받지 못했습니다.')).length;
+    if (added !== 1 || shown !== 1) bad.push(`끄는 1초 동안 「분해 보기를 받지 못했습니다」 알림이 ${added}번 붙음(남은 것 ${shown}) — 붙을 때마다 읽힘`);
+    if (errors.mock.calls.length < 60) bad.push(`받지 못함이 input마다 나지 않음(${errors.mock.calls.length} — 시험 잘못)`);
+    errors.mockRestore();
+    for (const x of root.querySelectorAll<HTMLButtonElement>('.toasts button.icon-btn[aria-label="알림 닫기"]')) x.click();
+    app.toggleExplode(false);
+    await settle();
+    watch!.take();
+    expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
 });

@@ -56,6 +56,10 @@ export function iconButton(name: IconName, label: string, opts: { title?: string
 const cameFrom = new WeakMap<Element, HTMLElement | null>();
 /** 283차: 시간으로 닫는 알림마다 문서 visibilitychange 듣개(탭 숨김 — 그 알림 시계를 멈추고 다시 건다)를 떼는 함수 — 알림이 빠질 때(drop) 부른다 */
 const offVisible = new WeakMap<Element, () => void>();
+/** 289차: 알림을 닫는 함수 → 그 알림(아직 떠 있는지 — loadFailed가 같은 글 알림을 갈아 끼우지 않게) */
+const toastOf = new WeakMap<() => void, Element>();
+/** 289차: 받지 못한 조각 알림의 닫는 함수 → 그 알림 단추가 할 일(떠 있는 동안 같은 글이 또 나면 할 일만 새로 — 약하게 쥔다, 260차) */
+const actOf = new WeakMap<() => void, { label: string; run: () => void }>();
 
 /**
  * 240차(WCAG 2.4.11): 알림 칸(box)이 담는 칸(3D 보기) 아래에서 덮는 높이(담는 칸 아래 끝 − 알림 칸 위 끝)를 담는 칸의 --toast-band로 — 알림이 없으면 지운다.
@@ -95,6 +99,7 @@ export function pushToast(box: Element, t: Element, max: number, ms?: number, ho
   };
   let pressed = false;
   const close = (): void => drop(t, pressed);
+  toastOf.set(close, t);
   box.append(t);
   t.addEventListener('pointerdown', () => (pressed = true));
   t.addEventListener('keydown', () => (pressed = false));
@@ -158,8 +163,15 @@ export class ChunkGone extends Error {}
  */
 export function loadFailed(e: unknown, msg: string, retry: () => unknown, show: (msg: string, action: { label: string; run: () => void }) => () => void, reload = () => location.reload()): undefined {
   console.error(e);
+  const act = tried.has(msg) ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) };
+  // 289차(WCAG 4.1.3): 같은 글·같은 단추 알림이 아직 떠 있으면 알림은 그대로 두고 단추가 할 일만 새로(같은 받기의 뒤 손잡이 — 225차 보기 링크의 다시 시도는 그 링크).
+  // 전에는 분해 조각을 받지 못한 채 분해 밀대를 끌면 input마다 앞 알림을 떼고 새로 붙여(새 알림 마디) 끄는 동안 거듭 읽혔다. 닫힌 뒤(✕·시간·단추) 또 받지 못하면 새 알림
+  const was = failing.get(msg)?.deref();
+  const on = was && toastOf.get(was)?.parentElement ? actOf.get(was) : undefined;
+  if (on?.label === act.label) return void (on.run = act.run);
   failing.get(msg)?.deref()?.();
-  failing.set(msg, new WeakRef(show(msg, tried.has(msg) ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) })));
+  failing.set(msg, new WeakRef(show(msg, act)));
+  actOf.set(failing.get(msg)!.deref()!, act);
 }
 
 /**

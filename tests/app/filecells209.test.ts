@@ -31,7 +31,7 @@ import * as PV from '../../src/app/panelview';
 // 222차: 패널 phys에 넣는 것은 속성 탭 본문(propsview.ts — panel.ts에서 옮김, 물리 속성 계산 physics.ts를 가져간다)
 import * as PHYS from '../../src/app/propsview';
 import { Fmt } from '../../src/app/display';
-import { h, icon } from '../../src/app/dom';
+import { h, hearLate, icon } from '../../src/app/dom';
 import { isolateText } from '../../src/app/ftext';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
@@ -143,7 +143,8 @@ function iso(label: string): HTMLElement {
   const self: Record<string, unknown> = { unisolate: () => {}, toolbar: { refresh: () => {} }, doc: null };
   new Function('h', 'icon', ISO_MAKE).call(self, h, icon);
   self.doc = { vis: { isolated: new Set(['x']) }, dim: null, isoLabel: label };
-  new Function(ISO_SYNC).call(self);
+  // 289차: 띠가 보이는 차례에 두 칸 글을 span으로 싸 hearLate(앱 모듈의 h·hearLate)
+  new Function('h', 'hearLate', ISO_SYNC).call(self, h, hearLate);
   return self.isoBar as HTMLElement;
 }
 

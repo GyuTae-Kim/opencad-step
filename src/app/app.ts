@@ -1923,9 +1923,13 @@ export class StepApp {
   private syncIsolate(): void {
     const d = this.doc;
     const on = !!d?.vis.isolated || !!d?.dim;
+    // 289차(WCAG 4.1.3 — 288차 판정표 L6): 띠가 숨김에서 보이는 차례면 두 칸의 글을 span 하나로 싸 한 번 그린 뒤 더한 글로(hearLate — 보이는 글·폭 그대로).
+    // 전에는 칸(role=status)이 글과 함께 트리에 생겨 무엇만 보이는지를 읽지 않았다
+    const late = on && this.isoBar.hidden;
     this.isoBar.hidden = !on;
     this.isoLabel.textContent = d?.dim ? '나머지 흐리게' : '이것만 보기';
     this.isoText.textContent = on ? (d!.isoLabel ?? '') : '';
+    if (late) for (const c of [this.isoLabel, this.isoText]) hearLate([c.appendChild(h('span', {}, ...c.childNodes))]);
     // 좁은 띠에서 말줄임된 이름을 말풍선으로(180차 — README 55차 「말풍선에 전체」, 59차 상태 막대 꼴). 209차: 번역하는 칸(전에는 translate=no라 「부품 3개」·「… · 바디 2」가
     // 다른 언어에서 한국어로 남았다) — 파일 글 조각은 selectionName이 FSI…PDI로 가둬 번역층이 그대로 끼운다(고른 부품 카드 이름과 같은 꼴)
     this.isoText.title = this.isoText.textContent ?? '';

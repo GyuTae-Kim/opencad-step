@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { h, icon } from '../../src/app/dom';
+import { h, hearLate, icon } from '../../src/app/dom';
 import { installKeyNav, moveIndex } from '../../src/app/keynav';
 import { controlOf, isTextTarget, routeKey } from '../../src/app/keys';
 import { closeMenu, openMenu, openMenuAt } from '../../src/app/menu';
@@ -454,7 +454,8 @@ describe('패널 탭(APG Tabs)과 본문 다시 그리기', () => {
     let refreshed = 0;
     const self: Record<string, unknown> = { unisolate: () => {}, toolbar: { refresh: () => refreshed++ }, doc: null };
     new Function('h', 'icon', make!).call(self, h, icon);
-    const sync = () => new Function(body!).call(self);
+    // 289차: 띠가 보이는 차례에 두 칸 글을 span으로 싸 hearLate(앱 모듈의 h·hearLate)
+    const sync = () => new Function('h', 'hearLate', body!).call(self, h, hearLate);
     const bar = self.isoBar as HTMLElement;
     const name = self.isoText as HTMLElement;
     const long = '\u{2068}Gehäuseunterteil mit Befestigungslaschen\u{2069} · \u{2068}Exemplar 12\u{2069}';
