@@ -27,6 +27,7 @@ import { productAt, type ProductNode } from './doc';
 import { sceneMm } from './display';
 import { isScreenAxis, type ExplodeAxis, type ExplodePlan, type ExplodeView, type PlanUnit } from './explode';
 import { canonicalTweaks, isTweakToken, tokenOrder, TWEAK_AXES, tweakDims, type Comps, type ExplodeTweaks } from './explodetweak';
+import { safeFileName } from './filename';
 import { recentId } from './recent';
 
 export const TWEAK_FILE_FORMAT = 'opencad-step-explode';
@@ -101,8 +102,8 @@ export function tweakTokenName(products: readonly ProductNode[], token: string):
   return productAt(products, token.replace(/\.0$/, ''))?.name ?? '';
 }
 
-/** 내려받을 파일 이름(문서 이름 줄기 + 꼴) */
-export const tweakFileName = (stem: string): string => `${stem}-explode.json`;
+/** 내려받을 파일 이름(문서 이름 줄기 + 꼴 — 279차: 줄기는 safeFileName이 다듬는다) */
+export const tweakFileName = (stem: string): string => safeFileName(stem, '-explode.json');
 
 const sig4 = (v: number): number => Number(v.toPrecision(4)) + 0;
 

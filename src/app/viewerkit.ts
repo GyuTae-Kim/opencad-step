@@ -42,6 +42,8 @@ export * from 'opencad-viewer3d';
 export { TouchAim } from './aim';
 export { contextAt, contextItems } from './ctxmenu';
 export * from './entpick';
+// 279차: 내려받기·공유 파일 이름(filename.ts — 그림 저장·STL/OBJ·CSV 이름의 줄기 다듬기, 문서가 있어야 만든다 — 첫 화면 JS 밖)
+export { imageFileName, safeFileName } from './filename';
 export { watchGraphicsContext } from './gpucontext';
 export { paintHi } from './hipaint';
 // 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)

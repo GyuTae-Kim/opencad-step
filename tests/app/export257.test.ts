@@ -23,7 +23,7 @@ import { closeDialog } from '../../src/app/dialog';
 import type { ExplodeAxis } from '../../src/app/explode';
 import { tweakFileName } from '../../src/app/explodefile';
 import { SAMPLE_NAME, stemName } from '../../src/app/files';
-import { imageFileName } from '../../src/app/format';
+import { imageFileName } from '../../src/app/filename';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
 import { closeMenu } from '../../src/app/menu';
