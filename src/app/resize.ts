@@ -38,6 +38,8 @@ export class PanelResizer {
   private drag: { id: number; start: number; size: number; set: boolean; again: boolean } | null = null;
   /** 끌지 않고 한 번 누른 뒤 기다리는 크기 바꾸기(173차) */
   private tap: ReturnType<typeof setTimeout> | null = null;
+  /** 291차: 화살표를 누르고 있는 되풀이로 바꾼 크기를 아직 이 브라우저에 쓰지 않았는지(뗄 때·창이 흐려질 때 앱이 flush — app.ts letGo) */
+  private held = false;
 
   constructor(
     private readonly root: HTMLElement,
@@ -116,6 +118,7 @@ export class PanelResizer {
   }
 
   private save(k: string, v: number): void {
+    this.held = false;
     try {
       this.store?.setItem(k, String(v));
     } catch {
@@ -147,6 +150,7 @@ export class PanelResizer {
   /** 기본 크기로 */
   reset(): void {
     this.stopTap();
+    this.held = false;
     const n = this.isNarrow;
     this.root.style.removeProperty(n ? '--sheet-h' : '--panel-w');
     try {
@@ -155,6 +159,11 @@ export class PanelResizer {
       /* 무시 */
     }
     this.value();
+  }
+
+  /** 291차: 화살표 되풀이로 바꾼 크기를 한 번 쓴다(앱이 창 keyup·blur에 — 되풀이마다 쓰지 않는다) */
+  flush(): void {
+    if (this.held) this.apply(this.size(), true);
   }
 
   private down(e: PointerEvent): void {
@@ -208,7 +217,9 @@ export class PanelResizer {
     e.preventDefault();
     e.stopPropagation();
     this.stopTap();
-    if (e.key === 'Home') return this.reset();
-    this.apply(this.size() + (e.key === grow ? 16 : -16), true);
+    // 291차: 누르고 있으면 되풀이(초당 약 30번)마다 크기를 이 브라우저에 쓰고 Home은 지웠다 — Home 되풀이는 막기만, 화살표 되풀이는 크기만 바꾸고 쓰기는 뗄 때(flush)
+    if (e.key === 'Home') return void (e.repeat || this.reset());
+    this.held = e.repeat;
+    this.apply(this.size() + (e.key === grow ? 16 : -16), !e.repeat);
   }
 }

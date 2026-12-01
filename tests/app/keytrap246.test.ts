@@ -151,7 +151,8 @@ const ROWS: Row[] = [
     exit: '—',
     verdict: 'pass',
     sites: { lose: { [APP]: 1 } },
-    proof: [[APP, /window\.addEventListener\('blur', \(\) => \{\s*this\.tangentShift\(false\);\s*this\.scheduleHoverSnap\(\);\s*\}\);/]],
+    // 291차: 창 blur는 누르고 있던 키의 되풀이가 미룬 쓰기도 끝낸다(letGo — 초점을 옮기지 않음)
+    proof: [[APP, /window\.addEventListener\('blur', \(\) => \{\s*this\.letGo\(\);\s*this\.tangentShift\(false\);\s*this\.scheduleHoverSnap\(\);\s*\}\);/]],
   },
   {
     id: 'B3',
@@ -210,7 +211,8 @@ const ROWS: Row[] = [
       [DIALOG, "el.addEventListener('cancel', () => done());"],
       [DIALOG, "if (opener?.isConnected && !document.querySelector('dialog[open]')) opener.focus({ preventScroll: true });"],
       [KEYS, "if (k.modal && k.key !== 'Escape') return null;"],
-      [APP, /\(ev\) => \{\s*if \(dialogOpen\(\)\) return;/],
+      // 291차: 캡처 첫 줄은 Enter 되풀이 막기(대화 상자 안도 — 막기만, 받지 않음), 그 다음이 모달 동안 받지 않기
+      [APP, /\(ev\) => \{\s*if \(ev\.repeat && ev\.key === 'Enter' && !isTextTarget\(ev\.target\)\) return void ev\.preventDefault\(\);\s*if \(dialogOpen\(\)\) return;/],
     ],
   },
   // 3D 보기가 키를 받는 동안(코어 몫은 실제 코어 시험으로 — 아래, V3 코어 걷기는 앱 원문이 없어 progress 표에만)
@@ -290,7 +292,7 @@ const ROWS: Row[] = [
     exit: '—',
     verdict: 'pass',
     sites: { key: { [APP]: 1 } },
-    proof: [[APP, /window\.addEventListener\(\s*'keydown',\s*\(ev\) => \{\s*if \(dialogOpen\(\)\) return;/]],
+    proof: [[APP, /window\.addEventListener\(\s*'keydown',\s*\(ev\) => \{\s*if \(ev\.repeat && ev\.key === 'Enter' && !isTextTarget\(ev\.target\)\) return void ev\.preventDefault\(\);\s*if \(dialogOpen\(\)\) return;/]],
   },
   {
     id: 'K3',
@@ -300,7 +302,8 @@ const ROWS: Row[] = [
     exit: '—',
     verdict: 'out',
     sites: { key: { [APP]: 1 } },
-    proof: [[APP, /window\.addEventListener\('keyup', \(ev\) => \{\s*if \(ev\.key !== 'Shift'\) return;/]],
+    // 291차: keyup 첫 줄은 누르고 있던 키의 되풀이가 미룬 쓰기 끝내기(letGo — 모든 키), 그 다음이 Shift
+    proof: [[APP, /window\.addEventListener\('keyup', \(ev\) => \{\s*this\.letGo\(\);\s*if \(ev\.key !== 'Shift'\) return;/]],
   },
   {
     id: 'K4',

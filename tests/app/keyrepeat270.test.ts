@@ -49,9 +49,12 @@ const TREE = 'src/app/treeview.ts';
 
 /**
  * 키 사건의 repeat를 보는 자리(문자열 되풀이 함수 .repeat( 는 빼고): app.ts 4(코어에 넘김·Shift 잠금 안내·270차 onKey·arrowMeasureLock), explodebar.ts 1(270차 거리 칸 Enter),
- * keysnap.ts 2(216차 X·Y·Z·L — 받기만), tangent.ts 1(122차 Shift), treeview.ts 2(270차 나무 줄 Enter·Space·Ctrl/⌘+F)
+ * keysnap.ts 2(216차 X·Y·Z·L — 받기만), tangent.ts 1(122차 Shift), treeview.ts 2(270차 나무 줄 Enter·Space·Ctrl/⌘+F).
+ * 291차(keyrepeat291 F1~F4): app.ts 4 → 7(창 캡처 Enter 되풀이 막기·분해 손질 되돌리기·다시 하기에 되풀이 넘김), resize.ts 3(패널 손잡이 — Home·쓰기 미룸), keynav.ts 1(탭·라디오 되풀이 막기)
  */
-const REPEAT_SITES: Record<string, number> = { [APP]: 4, [EBAR]: 1, [KSNAP]: 2, [TANG]: 1, [TREE]: 2 };
+const RESIZE = 'src/app/resize.ts';
+const KEYNAV = 'src/app/keynav.ts';
+const REPEAT_SITES: Record<string, number> = { [APP]: 7, [EBAR]: 1, [KEYNAV]: 1, [KSNAP]: 2, [RESIZE]: 3, [TANG]: 1, [TREE]: 2 };
 
 /** 270차 고침 줄(표 고침 A~E) */
 const FIXES: [id: string, what: string, proof: [file: string, p: string | RegExp][]][] = [

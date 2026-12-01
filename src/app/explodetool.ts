@@ -466,19 +466,19 @@ export class ExplodeTweakTool implements TweakHandlers {
     if (on) this.host.toast('부품을 끌어 분해 자리를 옮깁니다 — 빈 곳을 끌면 돌려 봅니다.');
   }
 
-  /** 지금 방향의 손질 한 단계 되돌리기(분해 막대가 열려 있을 때). 되돌렸으면 true */
-  undo(): boolean {
+  /** 지금 방향의 손질 한 단계 되돌리기(분해 막대가 열려 있을 때). 되돌렸으면 true. 291차: hold(누르고 있는 키의 되풀이)면 최근 문서 남기기는 뗄 때(flush) */
+  undo(hold = false): boolean {
     const d = this.host.opened();
     if (!d?.tweaks || this.g || !d.tweaks.undo(this.host.setup().axis)) return false;
-    this.changed(d);
+    this.changed(d, hold);
     return true;
   }
 
-  /** 지금 방향에서 되돌린 손질 한 단계 다시 하기(분해 막대가 열려 있을 때). 다시 했으면 true */
-  redo(): boolean {
+  /** 지금 방향에서 되돌린 손질 한 단계 다시 하기(분해 막대가 열려 있을 때). 다시 했으면 true. 291차: hold는 undo와 같다 */
+  redo(hold = false): boolean {
     const d = this.host.opened();
     if (!d?.tweaks || this.g || !d.tweaks.redo(this.host.setup().axis)) return false;
-    this.changed(d);
+    this.changed(d, hold);
     return true;
   }
 
@@ -638,9 +638,22 @@ export class ExplodeTweakTool implements TweakHandlers {
     if (d.recentKey) void storeTweaks(this.host.recent.backend, d.recentKey, d.tweaks?.toJSON() ?? null);
   }
 
-  private changed(d: StepDoc): void {
+  /** 291차: 누르고 있는 되돌리기·다시 하기의 되풀이가 아직 최근 문서 항목에 남기지 않은 문서 */
+  private held: StepDoc | null = null;
+
+  /** 291차: 되풀이가 미룬 손질 남기기를 한 번(앱이 창 keyup·blur에 — app.ts letGo) */
+  flush(): void {
+    const d = this.held;
+    this.held = null;
+    if (d) this.save(d);
+  }
+
+  private changed(d: StepDoc, hold = false): void {
     this.host.redraw();
-    this.save(d);
+    // 291차: Ctrl/⌘+Z를 누르고 있으면 되풀이(초당 약 30번)마다 최근 문서 항목을 읽고 다시 썼다(IndexedDB) — 되풀이는 다시 걸기만 하고 남기기는 뗄 때 한 번
+    if (this.held !== d) this.flush();
+    this.held = hold ? d : null;
+    if (!hold) this.save(d);
   }
 
   /** 끌기 시작(끌기 손짓에서 — 캔버스 좌표). 끌 것이 없으면 false(코어가 돌려 본다) */

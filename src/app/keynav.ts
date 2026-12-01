@@ -95,6 +95,10 @@ export function installKeyNav(root: HTMLElement): () => void {
     const j = moveIndex(g.kind, e.key, g.items.indexOf(t), g.items.length);
     if (j < 0) return;
     e.preventDefault();
+    // 291차: 탭·라디오는 옮기면 고르는 묶음이라 화살표를 누르고 있으면 되풀이마다 다음 것을 골랐다 — 끝에서 돌아 뗀 때 고른 것이 되풀이 수에 달렸고(두 칸 측정 종류는
+    // 켜고 끄기처럼 뒤집힘), 고를 때마다 일을 다시 했다(측정 종류 → 측정 모드·측정 띠 알림 글, 분해 방식·방향 → 장면 다시 걸기, 패널 탭 → 본문). 처음 한 번만, 되풀이는 막기만.
+    // 도구 막대(초점만 옮김)는 되풀이 그대로
+    if (e.repeat && g.kind !== 'tool') return;
     const to = g.items[j]!;
     if (g.kind === 'tool') {
       lastTool.set(t.parentElement!, to);
