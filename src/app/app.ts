@@ -3217,9 +3217,29 @@ export class StepApp {
       this.theme = resolveTheme(null, this.systemDark?.matches ?? true);
       this.applyTheme();
     });
+    // 275차: 인쇄(Ctrl+P·브라우저 메뉴) 동안 3D 보기를 지금 화면 그림으로 바꿔 두고 인쇄 뒤 걷는다 — WebGL 캔버스는 코어가 그린 뒤 버퍼를 비우고(코어 설정)
+    // 쪽 비율로 늘어나 빈 칸·찌그러진 그림으로 찍힐 수 있었다(그림은 뷰어 조각 imagedlg.ts printShot). beforeprint가 두 번 와도 그림은 하나
+    let printing = false;
+    let unshot: (() => void) | null = null;
+    const unprint = (): void => {
+      printing = false;
+      unshot?.();
+      unshot = null;
+    };
+    window.addEventListener('beforeprint', () => {
+      unprint();
+      printing = true;
+      if (this.doc && this.viewer) unshot = this.ent?.printShot(this.viewer) ?? null;
+    });
+    window.addEventListener('afterprint', unprint);
     // 휴대폰 ↔ 넓은 화면을 넘나들면 패널 기본값을 다시 정한다(휴대폰을 세로에서 가로로 돌려도 패널이 저절로 열리지 않게).
-    // 261차: 창 크기가 바뀐 것뿐이라 맞춰 둔 카메라는 그대로 두고(전에는 좁은 화면이 되면 전체 보기로 돌아갔다), 저절로 닫힌 패널 안 초점은 도구 막대 패널 단추로(keynav 구조와 같은 곳)
+    // 261차: 창 크기가 바뀐 것뿐이라 맞춰 둔 카메라는 그대로 두고(전에는 좁은 화면이 되면 전체 보기로 돌아갔다), 저절로 닫힌 패널 안 초점은 도구 막대 패널 단추로(keynav 구조와 같은 곳).
+    // 275차: 인쇄 동안 쪽 폭으로 다시 잰 질의(브라우저가 인쇄를 시작할 때 돌린다)와 인쇄 뒤 앞 값으로 돌아온 알림은 패널을 여닫지 않는다 — 값이 바뀔 때만
+    // (전에는 닫아 둔 패널이 인쇄 뒤 열리고, 열린 패널 안 초점이 인쇄 동안 도구 막대로 옮겨진 채 남았다)
+    let was = this.phone?.matches;
     this.phone?.addEventListener('change', () => {
+      if (printing || this.phone?.matches === was) return;
+      was = this.phone?.matches;
       this.viewer?.setViewCubeSize(this.cubeSize());
       const had = this.panel.el.contains(document.activeElement);
       this.togglePanel(!this.phone?.matches, false);

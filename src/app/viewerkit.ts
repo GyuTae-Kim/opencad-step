@@ -44,7 +44,8 @@ export { contextAt, contextItems } from './ctxmenu';
 export * from './entpick';
 export { watchGraphicsContext } from './gpucontext';
 export { paintHi } from './hipaint';
-export { imageDialogBody } from './imagedlg';
+// 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)
+export { imageDialogBody, printShot } from './imagedlg';
 export { infoView } from './infoview';
 export { installKeyNav } from './keynav';
 export { installKeySnap, keyHelpBody } from './keysnap';
