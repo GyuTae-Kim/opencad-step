@@ -165,7 +165,8 @@ describe('초점 돌려주기(키보드 사용)', () => {
     // 앱(원문): 창 bubble onKey 판정에 그 상태를 넘기고, 창 캡처 리스너(곡선 접선 Shift·분해 손질 글쇠·3D 보기 화살표)도 맨 앞에서 돌아선다
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
     expect(app).toMatch(/const action = routeKey\(\{ [^\n]*, modal: dialogOpen\(\) \}\);/);
-    expect(app).toMatch(/\(ev\) => \{\n\s*if \(dialogOpen\(\)\) return;\n\s*if \(this\.tangentShift\(ev\) \|\| /);
+    // 291차: 그 앞 한 줄은 Enter 되풀이 막기(막기만 — 대화 상자 안 단추를 브라우저가 되풀이마다 누르지 않게, 받지는 않음)
+    expect(app).toMatch(/\(ev\) => \{\n\s*if \(ev\.repeat && ev\.key === 'Enter' && !isTextTarget\(ev\.target\)\) return void ev\.preventDefault\(\);\n\s*if \(dialogOpen\(\)\) return;\n\s*if \(this\.tangentShift\(ev\) \|\| /);
     const opener = document.createElement('button');
     document.body.append(opener);
     // app.ts onKey와 같은 판정(창 bubble)

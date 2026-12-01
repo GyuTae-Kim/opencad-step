@@ -84,7 +84,8 @@ const SITES: Record<string, Site[]> = {
     ['void registerServiceWorker(', 1, 'P20'],
     ['void this.toast(msg, kind, ms)', 1, 'K'],
     ['void this.contextMenuAt(x, y)', 1, 'K'],
-    ['return void ev.preventDefault()', 1, 'K'],
+    // 291차: 창 캡처의 Enter 되풀이 막기 한 줄을 더해 둘(270차 onKey 되풀이 막기와 같은 꼴 — 약속 아님)
+    ['return void ev.preventDefault()', 2, 'K'],
   ],
   'src/app/core.ts': [['p.catch(() => {', 2, 'P8', true]],
   'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K']],

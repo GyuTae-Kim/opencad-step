@@ -437,8 +437,9 @@ describe('말풍선이 단축키를 말하는 버튼의 aria-keyshortcuts = 같�
     expect(redo.getAttribute('aria-keyshortcuts')?.split(' ').sort()).toEqual(routeNames('redo').sort());
     expect(all.filter((b) => b.hasAttribute('aria-keyshortcuts')).map((b) => b.className)).toEqual(['seg-btn explode-undo', 'seg-btn explode-redo']);
     // 앱: 키 갈래도 같은 손질 도구(막대의 TweakHandlers로 넘긴 ExplodeTweakTool)
-    expect(appBetween("case 'undo':", 'break;')).toContain('this.tweakTool?.undo()');
-    expect(appBetween("case 'redo':", 'break;')).toContain('this.tweakTool?.redo()');
+    // 291차: 키 갈래는 되풀이 여부를 넘긴다(되풀이면 최근 문서 남기기를 뗄 때 — 막대 단추는 인자 없이 그 자리에서)
+    expect(appBetween("case 'undo':", 'break;')).toContain('this.tweakTool?.undo(ev.repeat)');
+    expect(appBetween("case 'redo':", 'break;')).toContain('this.tweakTool?.redo(ev.repeat)');
     expect(APP).toContain('const tool = (this.tweakTool = new m.ExplodeTweakTool({');
     expect(appBetween('this.explodeUi = new m.ExplodeControls(', ');')).toContain('tool,');
   });

@@ -3174,9 +3174,12 @@ export class StepApp {
     // (그 누름 뒤 첫 Shift+Tab은 접선 잠금을 되돌려 코어 Tab 돌리기에 — 받았으면 아래 키를 보지 않음, 다른 키는 되돌리기를 버림).
     // 분해 손질 거리(43차)도: 끄는 동안 숫자 글쇠는 막대의 거리 칸으로(코어의 1~7 표준 뷰 키보다 먼저), 막 끈 뒤 Enter는 그 칸으로.
     // 154차: 모달 대화 상자가 열린 동안은 아무것도 받지 않는다(대화 상자 안 Shift+Tab이 뒤 측정을 접선으로 잠그지 않게 — onKey와 같은 규칙)
+    // 291차: 누르고 있는 Enter는 브라우저가 되풀이마다 초점 단추·링크·메뉴 항목을 다시 눌렀다(켜고 끄는 단추·눈 단추가 반복마다 뒤집히고, 메뉴 단추는 연 메뉴의 항목 →
+    // 연 단추 → 다시 열기를 되풀이) — 글 칸 밖의 Enter 되풀이는 막기만 한다(처음 한 번은 그대로, 대화 상자 안도. 글 칸의 Enter는 그 칸 몫)
     window.addEventListener(
       'keydown',
       (ev) => {
+        if (ev.repeat && ev.key === 'Enter' && !isTextTarget(ev.target)) return void ev.preventDefault();
         if (dialogOpen()) return;
         if (this.tangentShift(ev) || ev.ctrlKey || ev.metaKey || ev.altKey || ev.key === 'Shift') return;
         if (
@@ -3192,13 +3195,16 @@ export class StepApp {
       },
       true,
     );
-    // Shift를 떼거나 창이 흐려지면 코어가 Shift 잠금을 스스로 푼다(앱이 Shift로 건 접선 잠금은 앱이) — 다음 프레임에 잠금 안내를 맞춘다
+    // Shift를 떼거나 창이 흐려지면 코어가 Shift 잠금을 스스로 푼다(앱이 Shift로 건 접선 잠금은 앱이) — 다음 프레임에 잠금 안내를 맞춘다.
+    // 291차: 뗄 때·누른 채 창을 떠날 때 누르고 있던 키의 되풀이가 미룬 쓰기(패널 크기·분해 손질)를 한 번에(letGo)
     window.addEventListener('keyup', (ev) => {
+      this.letGo();
       if (ev.key !== 'Shift') return;
       this.tangentShift(false);
       this.scheduleHoverSnap();
     });
     window.addEventListener('blur', () => {
+      this.letGo();
       this.tangentShift(false);
       this.scheduleHoverSnap();
     });
@@ -3307,6 +3313,12 @@ export class StepApp {
     });
   }
 
+  /** 291차: 누르고 있던 키의 되풀이가 미룬 쓰기 — 패널 크기(resize.ts)·분해 손질(explodetool — 최근 문서 항목)를 한 번(창 keyup·blur가 부른다) */
+  private letGo(): void {
+    this.resizer.flush();
+    this.tweakTool?.flush();
+  }
+
   private onKey(ev: KeyboardEvent): void {
     if (ev.defaultPrevented) return;
     const action = routeKey({ key: shortcutKey(ev), ctrl: ev.ctrlKey, meta: ev.metaKey, alt: ev.altKey, shift: ev.shiftKey, inText: isTextTarget(ev.target), control: controlOf(ev.target), hasDoc: this.hasDoc, viewOnly: !this.letterKeys && !this.hostEl.contains(ev.target as Node), modal: dialogOpen() });
@@ -3358,12 +3370,12 @@ export class StepApp {
         this.goHome();
         break;
       case 'undo':
-        // 분해 손질 한 단계(분해 막대가 열려 있고 되돌릴 것이 있을 때만 — 아니면 브라우저 기본 동작 그대로)
-        if (!this.tweakTool?.undo()) return;
+        // 분해 손질 한 단계(분해 막대가 열려 있고 되돌릴 것이 있을 때만 — 아니면 브라우저 기본 동작 그대로). 291차: 되풀이면 최근 문서 남기기는 뗄 때(letGo)
+        if (!this.tweakTool?.undo(ev.repeat)) return;
         break;
       case 'redo':
         // 되돌린 분해 손질 다시 하기(Ctrl/⌘+Shift+Z·Ctrl+Y — 다시 할 것이 없으면 브라우저 기본 동작 그대로)
-        if (!this.tweakTool?.redo()) return;
+        if (!this.tweakTool?.redo(ev.repeat)) return;
         break;
       case 'escape':
         // 대화 상자·메뉴 닫기 → 해석 취소 → 측정 지우기(점이 있으면 코어가)·끄기 → 고르기 풀기
