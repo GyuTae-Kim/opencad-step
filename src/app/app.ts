@@ -3669,6 +3669,11 @@ export class StepApp {
       if (this.doc && !this.loading) void this.applyViewLink(link);
       else this.pendingView = link;
     });
+    // 274차(뒤로·앞으로 가기): 브라우저가 멈춰 둔 그대로 되살린 쪽(bfcache — persisted)은 떠난 사이 다른 탭이 바꾼 최근 문서를 모르고, 시각 글은 그린 날 기준(같은 날이면
+    // 시각만)이라 날이 바뀐 뒤 돌아오면 어제 시각을 오늘처럼 보였다 — 되살릴 때 다시 읽는다(첫 읽기는 그대로)
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) void this.refreshRecent();
+    });
     const q = parseStartQuery(location.search, location.href);
     if (q.openError) this.showError([q.openError]);
     // 공유 받기(?recent=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게)
