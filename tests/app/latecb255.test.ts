@@ -78,7 +78,8 @@ const CLOCKS: Record<string, number[]> = {
   // 283차: 앱 rAF 하나(R9 — 질량 속성 맡기 미룸을 다음 그림 뒤에) 7 → 8, 알림 시계 두 자리(T8·T9)를 arm 하나로 2 → 1
   [APP]: [5, 0, 8, 0, 1, 5],
   [CLIENT]: [0, 0, 0, 0, 1, 3],
-  [DOM]: [1, 1, 1, 1, 0, 0],
+  // 288차: hearLate(T17·R10 — 알림 칸 마디를 한 번 그린 뒤 알리기) setTimeout 1 → 2·rAF 1 → 2
+  [DOM]: [2, 1, 2, 1, 0, 0],
   [ENTPICK]: [1, 0, 0, 0, 0, 0],
   [EXACTB]: [1, 1, 0, 0, 0, 0],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
@@ -130,6 +131,9 @@ const SITES: Site[] = [
   { id: 'R8', file: TREE, kind: 'requestAnimationFrame', n: 1, what: '가상 목록 굴림', guard: ['거둠', '살아 있음'], proof: [[null, /cancelAnimationFrame\(this\.raf\);/], [null, /this\.raf \|\|= requestAnimationFrame\(\(\) => \{\s*this\.raf = 0;\s*if \(this\.list\.isConnected\) this\.update\(\);/]] },
   // 283차: 올리는 중 질량 속성 맡기 미룸(T3)을 다음 그림 뒤에 — 숨은 탭에서 그림이 멈춘 동안 시계로 헛돌지 않게(hiddentab283)
   { id: 'R9', file: APP, kind: 'requestAnimationFrame', n: 1, what: '질량 속성 맡기 미룸 — 다음 그림 뒤(T3와 같은 go)', guard: ['살아 있음'], proof: [[null, /requestAnimationFrame\(\(\) => setTimeout\(go, 100\)\);/]] },
+  // 288차: 알림 칸에 넣은 마디를 한 번 그린 뒤까지 트리에서 뺐다가 되돌림 — 늦게 울려도 그 마디의 aria-hidden만 걷는다(떨어진 마디면 아무 일 없음)
+  { id: 'T17', file: DOM, kind: 'setTimeout', n: 1, what: 'hearLate — 그린 뒤 알림 칸 마디 되돌리기', guard: ['해 없음'], proof: [[null, /requestAnimationFrame\(\(\) => setTimeout\(\(\) => e\.removeAttribute\('aria-hidden'\)\)\);/]] },
+  { id: 'R10', file: DOM, kind: 'requestAnimationFrame', n: 1, what: 'hearLate(T17과 같은 줄)', guard: ['해 없음'], proof: [[null, /requestAnimationFrame\(\(\) => setTimeout\(\(\) => e\.removeAttribute\('aria-hidden'\)\)\);/]] },
 ];
 
 /** 표 2 — 약속 뒤 길(여는 길·질량 속성·곡면·간섭 검사·조각 받기): 근거 원문 */
@@ -200,14 +204,15 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     }
     expect(got).toEqual(CLOCKS);
     const total = KINDS.map((_, i) => Object.values(CLOCKS).reduce((s, n) => s + n[i]!, 0));
-    expect(total).toEqual([15, 7, 11, 2, 2, 8]);
+    // 288차: dom.ts hearLate setTimeout·rAF 하나씩 — 15·11 → 16·12
+    expect(total).toEqual([16, 7, 12, 2, 2, 8]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));
     expect(timers).toEqual(Object.fromEntries(Object.entries(CLOCKS).filter(([, n]) => n[0]).map(([f, n]) => [f, n[0]])));
   });
 
-  it('자리마다(표 1 — setTimeout 15·rAF 11, 283차) 지키는 꼴의 근거 원문이 있고, 자리 줄이 셈과 같다', () => {
+  it('자리마다(표 1 — setTimeout 16·rAF 12, 288차) 지키는 꼴의 근거 원문이 있고, 자리 줄이 셈과 같다', () => {
     for (const kind of ['setTimeout', 'requestAnimationFrame'] as const) {
       const i = KINDS.findIndex(([k]) => k === kind);
       const want: Record<string, number> = {};

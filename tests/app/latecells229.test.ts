@@ -342,7 +342,8 @@ function status(d: object, lock: string | null): HTMLElement {
 /** 측정 띠 카드 글 칸의 잠금 안내 줄(잠갔으면 on) */
 function strip(lock: string, on: boolean): HTMLElement {
   const t = h('div', { class: 'mb-text' });
-  new Function('t', 'h', 'lockText', 'v', STRIP_LOCK)(t, h, lock, { measureInferenceLock: on ? { kind: 'axis', axis: 'x' } : null });
+  // 288차: hover(마우스를 따라 바뀌는 안내 — 알림 밖 빈 칸)는 비움 — 보이는 글을 그대로 넣는 길
+  new Function('t', 'h', 'lockText', 'v', 'hover', STRIP_LOCK)(t, h, lock, { measureInferenceLock: on ? { kind: 'axis', axis: 'x' } : null }, '');
   return t;
 }
 

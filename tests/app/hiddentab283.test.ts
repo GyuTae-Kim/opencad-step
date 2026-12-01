@@ -64,13 +64,14 @@ const FIXES: [id: string, file: string, line: string][] = [
 // ───────────────────────── 1부: 소스 글 ─────────────────────────
 
 describe('283차 감사 표(소스 글): 탭 숨김 자리', () => {
-  it('숨김 자리 셈(visibilitychange는 알림 시계 듣고 떼기·최근 문서 다시 읽기, document.hidden 둘, visibilityState 0)·rAF 자리(앱 8·dom 1·keysnap 1·나무 1)·setInterval 0, 앱 rAF 콜백은 그림 시각을 받지 않는다(시각 차로 도는 앱 일 0), 283차 고침 줄', () => {
+  it('숨김 자리 셈(visibilitychange는 알림 시계 듣고 떼기·최근 문서 다시 읽기, document.hidden 둘, visibilityState 0)·rAF 자리(앱 8·dom 2·keysnap 1·나무 1)·setInterval 0, 앱 rAF 콜백은 그림 시각을 받지 않는다(시각 차로 도는 앱 일 0), 283차 고침 줄', () => {
     const off: string[] = [];
     const want: [string, RegExp, Record<string, number>][] = [
       ["'visibilitychange'", /'visibilitychange'/g, { [APP]: 1, [DOM]: 2 }],
       ['document.hidden', /\bdocument\.hidden\b/g, { [APP]: 1, [DOM]: 1 }],
       ['visibilityState', /\bvisibilityState\b/g, {}],
-      ['requestAnimationFrame(', /\brequestAnimationFrame\(/g, { [APP]: 8, [DOM]: 1, [KSNAP]: 1, [TREE]: 1 }],
+      // 288차: dom.ts 하나 더(hearLate — 알림 칸 마디를 한 번 그린 뒤 알리기, 그림 시각을 받지 않음) 1 → 2
+      ['requestAnimationFrame(', /\brequestAnimationFrame\(/g, { [APP]: 8, [DOM]: 2, [KSNAP]: 1, [TREE]: 1 }],
       ['setInterval(', /\bsetInterval\(/g, {}],
       // 그림 시각(t)을 받는 rAF 콜백 — 앱에는 없다(움직임은 모두 코어 몫)
       ['rAF 콜백 (t) =>', /\brequestAnimationFrame\(\s*\(?\s*[A-Za-z_$][\w$]*\s*\)?\s*=>/g, {}],

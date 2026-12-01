@@ -96,11 +96,12 @@ const ROWS: Row[] = [
     what: '화면 읽기 전용 칸(상태 막대 안 sr-only role=status) — 「{0}을(를) 열었습니다.」(53차)·앱 say(244차 — 거르기 결과 수)',
     kind: '결과',
     heard: 'status',
-    sites: { [`${APP} role`]: 1, [`${APP} children`]: 2 },
+    // 288차: 열기 끝 알림도 say로(children 2 → 1·say 1), say는 글을 span으로 넣고 한 번 그린 뒤 읽게(dom.ts hearLate — 같은 글을 다시 알려도 읽힘)
+    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 1 },
     proof: [
       [APP, /private readonly sayEl = h\('div', \{ class: 'sr-only', role: 'status' \}\);/],
-      [APP, /this\.sayEl\.replaceChildren\(`\$\{isolateText\(name\)\}을\(를\) 열었습니다\.`\);/],
-      [APP, /\n {2}say\(text: string\): void \{\n {4}this\.sayEl\.replaceChildren\(text\);\n {2}\}\n/],
+      [APP, /this\.say\(`\$\{isolateText\(name\)\}을\(를\) 열었습니다\.`\);/],
+      [APP, /\n {2}say\(text: string\): void \{\n {4}const t = h\('span', \{\}, text\);\n[\s\S]*?\n {4}hearLate\(\[t\]\);\n {4}this\.sayEl\.replaceChildren\(t\);\n {2}\}\n/],
       [APP, /const status = h\('footer', \{ class: 'statusbar' \}, this\.statusDoc, this\.statusSnap, this\.statusSel, this\.sayEl\);/],
     ],
   },
@@ -219,12 +220,13 @@ const ROWS: Row[] = [
   },
   {
     id: 'N4',
-    what: '상태 막대·측정 띠 스냅 이름 — 포인터를 따라 바뀜(Tab 돌리기 차례만 L7), 276차: 끄는 동안 옮긴 거리 글의 값 칸(분해 손질 — aria-hidden 덧그림, 값 칸 통째 갈기)',
+    what: '상태 막대·측정 띠 스냅 이름 — 포인터를 따라 바뀜(Tab 돌리기 차례만 L7), 276차: 끄는 동안 옮긴 거리 글의 값 칸(분해 손질 — aria-hidden 덧그림, 값 칸 통째 갈기), 288차: 측정 띠 잠금 안내(마우스를 따라 바뀌는 동안 — 알림 밖 빈 칸에 그 자리 글)',
     kind: '결과',
     heard: 'out',
-    sites: { [`${APP} children`]: 1, [`${APP} text`]: 1, ['src/app/explodetool.ts text']: 1 },
+    sites: { [`${APP} children`]: 1, [`${APP} text`]: 2, ['src/app/explodetool.ts text']: 1 },
     proof: [
       [APP, /this\.measureHoverEl = h\('span', \{ class: 'mb-hover', 'aria-hidden': 'true'/],
+      [APP, /'aria-hidden': !!hover && 'true' \}, hover \? '' : lockText\)\);[\s\S]*?if \(hover\) this\.measureText\.lastChild!\.textContent = hover;/],
       ['src/app/explodetool.ts', /'aria-hidden': 'true' \}, \.\.\.lines\.map\(row\), \.\.\.tip\);[\s\S]*lb!\.vals\[i\]!\.textContent = v/],
     ],
   },
@@ -349,7 +351,8 @@ const LAUNCH = /(?<![\w.])(?:(?:this\.)?host\.toast(?:\?\.)?\(|this\.toast\(|thi
 
 describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 276차: 분해 손질 거리 글 값 칸을 쥔 글 마디 고치기(nodeValue — 셈 꼴 밖)에서 칸 통째 갈기(textContent)로 — N4에 한 자리 더해 54 → 55
-  it('src의 상태 글 쓰는 꼴 여섯 55자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
+  // 288차: 열기 끝 알림을 say로(L2 children −1·say +1), 측정 띠 잠금 안내 그 자리 글(N4 text +1) — 55 → 56
+  it('src의 상태 글 쓰는 꼴 여섯 56자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -360,7 +363,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([26, 55]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([26, 56]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],

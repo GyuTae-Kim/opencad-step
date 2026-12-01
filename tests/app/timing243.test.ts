@@ -323,7 +323,11 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
     ['r', '덮개 글 그릴 틈(nextPaint)', false],
   ],
   // 283차: 처음·떠난 뒤·탭이 다시 보인 뒤를 arm 한 자리로(올림·초점·탭 숨김이면 멈춤)
-  [DOM]: [['close', '알림 닫힘 — 처음·떠난 뒤·탭이 다시 보인 뒤 처음 시간(올림·초점·탭 숨김이면 멈춤)', true]],
+  // 288차: hearLate — 알림 칸에 넣은 마디를 한 번 그린 뒤 되돌림(보이는 것을 닫지 않음)
+  [DOM]: [
+    ['close', '알림 닫힘 — 처음·떠난 뒤·탭이 다시 보인 뒤 처음 시간(올림·초점·탭 숨김이면 멈춤)', true],
+    ['() =>', 'hearLate — 그린 뒤 알림 칸 마디 되돌리기', false],
+  ],
   'src/app/entpick.ts': [['res', '나눠 돌리기 쉼', false]],
   'src/app/exactbound.ts': [['step', '시간 조각', false]],
   'src/app/keynav.ts': [['() =>', '초점 되찾기(다음 차례)', false]],
@@ -367,7 +371,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(dom).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => document\.removeEventListener\('visibilitychange', arm\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 15(283차 — 알림 둘을 하나로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 16(283차 — 알림 둘을 하나로, 288차 — hearLate 하나)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));

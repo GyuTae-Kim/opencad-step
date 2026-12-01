@@ -172,6 +172,19 @@ export function nextFrame(prev: number, cb: FrameRequestCallback): number {
 }
 
 /**
+ * 288차(WCAG 4.1.3): 알림 칸에 넣은 마디(els)를 한 번 그린 뒤까지 접근성 트리에서 뺀다(aria-hidden — 보이는 글·자리는 그대로) — 그때 칸에 더해진 글로 읽힌다.
+ * 숨었던 칸이 보이는 차례에 넣은 글(칸과 함께 트리에 새로 생겨 읽지 않았다 — 157차 단계 칸 꼴)과 같은 글을 다시 넣을 때(바뀐 것이 없어 읽지 않았다)에 쓴다.
+ * 이미 aria-hidden인 마디(알리지 않는 칸)는 건드리지 않는다
+ */
+export function hearLate(els: Iterable<Element>): void {
+  for (const e of els)
+    if (!e.hasAttribute('aria-hidden')) {
+      e.setAttribute('aria-hidden', 'true');
+      requestAnimationFrame(() => setTimeout(() => e.removeAttribute('aria-hidden')));
+    }
+}
+
+/**
  * 287차: 자체 칸(메뉴·휴대폰 시트)이 열린 동안 안드로이드 뒤로 단추·뒤로 몸짓(닫기 요청 — 데스크톱은 막지 않은 Esc)으로 그 칸을 닫는다. 전에는 받는 것이 없어
  * 브라우저가 앞 쪽으로 가 앱을 떠났다(연 문서·고른 것·보기가 사라짐 — 다시 열면 큰 파일을 다시 읽음). 닫기 감시(CloseWatcher — 크롬 120+)가 있을 때만 만들고
  * 없으면 null(사파리 뒤로 몸짓은 history로만 받아 쓰지 않음). 칸을 다른 길로 닫으면 부르는 쪽이 destroy하고, 겹치면 브라우저가 나중 것(맨 위)부터 닫는다.

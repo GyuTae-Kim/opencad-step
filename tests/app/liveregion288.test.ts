@@ -1,0 +1,612 @@
+// @vitest-environment jsdom
+/**
+ * 288차(재발 막기): 화면 낭독기(VoiceOver·TalkBack·NVDA) 알림 칸 홍수·누락 견딤. 알림 칸(aria-live·role=status·role=alert)이 바뀌면 그 글을 읽는다 —
+ * 리드가 적어 둔 기준: (가) 끌기(측정·밀대·카메라)·재생·진행 동안 알림 칸 글이 초당 여러 번 바뀌면 어김(진행률은 progressbar aria-valuenow, 알림 칸에는 단계가 바뀔 때만),
+ * (나) 같은 글을 다시 알려야 할 때(같은 동작 두 번) 두 번째가 「바뀜」이 아니면 어김, (다) role=alert·assertive는 오류(잃는 일)에만,
+ * (라) 같은 글을 두 알림 칸이 읽으면 어김, (마) 칸이 숨김에서 보이는(트리에 생기는) 차례에 글이 든 채라 처음 알림이 빠지면 어김.
+ * - 1부 정적 글: 알림 칸 자리 표(.runtime/r288 (A) 표·README 288차 문단 — 새 자리면 실패), (다) alert 두 자리와 'error' 알림 자리가 모두 실패 글, 고침 줄.
+ * - 2부 실제 앱(StepApp — jsdom, main.ts 차례: 앱 → 번역층 → start → 예제, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 같은 해석 함수로 — 282·287차 꼴).
+ *   창은 넓은 화면 마우스(1280×800). 알림 칸마다 MutationObserver로 「듣는 글」(칸이 트리 밖이면 null — [hidden]·aria-hidden 조상·aria-live off,
+ *   아니면 aria-hidden 마디를 뺀 글)이 비지 않은 다른 글로 바뀐 때(= 읽힘)를 센다. 안쪽 알림 칸(알림 상자 안 알림마다의 role)은 바깥 칸의 더함으로 본다.
+ *   끌기·진행은 가짜 시계(16.7 ms × 60 = 1초)로 흉내 낸다. 시험은 어긴 것 목록 전체를 메시지로 낸다.
+ * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저(287차와 같은 목록). 13번: 기다림은 마감 안 DOM 조용함·조건뿐.
+ *   18·19번: 이 파일이 건 시계·관찰자·가짜 시계는 파일 끝에 모두 비우고, 가짜(matchMedia·Worker·getContext·뷰어 값 덮어쓰기)는 지운다.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { MeasureResult, Viewer3d } from 'opencad-viewer3d';
+import { StepApp } from '../../src/app/app';
+import { closeDialog } from '../../src/app/dialog';
+import { installLocalization } from '../../src/app/i18n';
+import { parseStepFile } from '../../src/app/job';
+import { closeMenu } from '../../src/app/menu';
+import { packSceneNormals } from '../../src/app/normals';
+import { errorText, type ParseOptions } from '../../src/app/protocol';
+import { fake2d, fakeGL } from './fakeview';
+
+const ROOT = join(__dirname, '../..');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+/** dir 아래 .ts 전부(저장소 기준 경로, 이름 차례) */
+function tsFiles(dir: string): string[] {
+  return readdirSync(join(ROOT, dir))
+    .sort()
+    .flatMap((f) => (statSync(join(ROOT, dir, f)).isDirectory() ? tsFiles(`${dir}/${f}`) : f.endsWith('.ts') ? [`${dir}/${f}`] : []));
+}
+/** 줄머리 주석(/** … *\/·//)을 뺀 코드(252차 listeners252와 같은 꼴) */
+const codeOf = (t: string): string => t.replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/^\s*\/\/.*$/gm, '');
+
+// ───────────────────────── 18번: 이 파일이 건 시계 ─────────────────────────
+
+type Timer = ReturnType<typeof setTimeout>;
+const real = {
+  setTimeout: globalThis.setTimeout,
+  clearTimeout: globalThis.clearTimeout,
+  setInterval: globalThis.setInterval,
+  clearInterval: globalThis.clearInterval,
+  raf: globalThis.requestAnimationFrame,
+  caf: globalThis.cancelAnimationFrame,
+};
+const clocks = { timeouts: new Set<Timer>(), intervals: new Set<Timer>(), frames: new Set<number>() };
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+
+beforeAll(() => {
+  g.setTimeout = (fn: unknown, ms?: number, ...args: unknown[]): Timer => {
+    const id: Timer = real.setTimeout(() => {
+      clocks.timeouts.delete(id);
+      if (typeof fn === 'function') (fn as (...a: unknown[]) => void)(...args);
+    }, ms);
+    clocks.timeouts.add(id);
+    return id;
+  };
+  g.clearTimeout = (id: Timer | undefined): void => {
+    if (id !== undefined) clocks.timeouts.delete(id);
+    real.clearTimeout(id);
+  };
+  g.setInterval = (fn: unknown, ms?: number, ...args: unknown[]): Timer => {
+    const id: Timer = real.setInterval(() => {
+      if (typeof fn === 'function') (fn as (...a: unknown[]) => void)(...args);
+    }, ms);
+    clocks.intervals.add(id);
+    return id;
+  };
+  g.clearInterval = (id: Timer | undefined): void => {
+    if (id !== undefined) clocks.intervals.delete(id);
+    real.clearInterval(id);
+  };
+  if (typeof real.raf === 'function') {
+    g.requestAnimationFrame = (fn: FrameRequestCallback): number => {
+      const id = real.raf.call(globalThis, (t: number) => {
+        clocks.frames.delete(id);
+        fn(t);
+      });
+      clocks.frames.add(id);
+      return id;
+    };
+    g.cancelAnimationFrame = (id: number): void => {
+      clocks.frames.delete(id);
+      real.caf.call(globalThis, id);
+    };
+  }
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  for (const id of clocks.timeouts) real.clearTimeout(id);
+  for (const id of clocks.intervals) real.clearInterval(id);
+  if (typeof real.caf === 'function') for (const id of clocks.frames) real.caf.call(globalThis, id);
+  clocks.timeouts.clear();
+  clocks.intervals.clear();
+  clocks.frames.clear();
+  Object.assign(g, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout, setInterval: real.setInterval, clearInterval: real.clearInterval });
+  if (typeof real.raf === 'function') Object.assign(g, { requestAnimationFrame: real.raf, cancelAnimationFrame: real.caf });
+});
+
+// ───────────────────────── 1부: 정적 글 ─────────────────────────
+
+const APP = 'src/app/app.ts';
+const PANEL = 'src/app/panel.ts';
+const DOM = 'src/app/dom.ts';
+
+/** 알림 칸을 만드는 꼴(aria-live 값·role status/alert·진행 막대)과 쓰지 않는 꼴(assertive·atomic·relevant·busy) */
+const SITE = {
+  live: /'aria-live'/g,
+  role: /role: [^,}\n]*'(?:status|alert)'/g,
+  progress: /'progressbar'/g,
+  never: /assertive|'aria-(?:atomic|relevant|busy)'/g,
+};
+/** 알림 칸 자리 표(파일 → 꼴 → 수, 판정표 id): 새 자리는 .runtime/r288 (A) 표·README 288차 문단에 판정을 적어야 통과 */
+const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]> = {
+  [APP]: [{ live: 2, role: 5, progress: 1 }, 'L1 sayEl·L2 단계 칸·L3 진행 막대·L4 알림 상자와 알림마다 role·L5 측정 띠 글·L6 격리 띠 둘'],
+  [PANEL]: [{ live: 2 }, 'L7 아래 띠(만들 때 polite·footLive 켬끔)'],
+  'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
+  'src/app/panelview.ts': [{ role: 1 }, 'L9 간섭 검사 오류 줄(role=alert — 갈아 끼울 때만)'],
+};
+
+describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
+  const files = tsFiles('src');
+
+  it('(ㄱ) 알림 칸 자리 표: aria-live·role status/alert·진행 막대가 표와 같고, assertive·aria-atomic·relevant·busy는 없다', () => {
+    const got: Record<string, Partial<Record<keyof typeof SITE, number>>> = {};
+    for (const f of files) {
+      const code = codeOf(read(f));
+      for (const [k, re] of Object.entries(SITE) as [keyof typeof SITE, RegExp][]) {
+        const n = [...code.matchAll(re)].length;
+        if (n) (got[f] ??= {})[k] = n;
+      }
+    }
+    expect(got).toEqual(Object.fromEntries(Object.entries(SITES).map(([f, [n]]) => [f, n])));
+  });
+
+  it('(다) role=alert는 오류에만: 알림은 kind error만 alert, 간섭 검사는 오류 줄만 — error 알림 자리는 모두 실패 글(하지 못했습니다·실패 까닭·열기 오류)', () => {
+    const app = codeOf(read(APP));
+    const alerts = files.flatMap((f) =>
+      codeOf(read(f))
+        .split('\n')
+        .filter((l) => /'alert'/.test(l))
+        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'"))] as const),
+    );
+    // 'error' 종류 알림을 띄우는 줄(형 글 — kind?: 'info' | 'warn' | 'error' — 과 알림을 만드는 줄은 뺌)
+    const errorToasts = files.flatMap((f) =>
+      codeOf(read(f))
+        .split('\n')
+        .filter((l) => /toast/.test(l) && /'error'/.test(l) && !/kind\??: |kind === 'error'/.test(l))
+        .map((l) => [f, l.trim()] as const),
+    );
+    const notFailure = errorToasts.filter(([, l]) => !/못했습니다|Failed\(e\)|this\.toast\(parts, 'error', 9000, action\)/.test(l)).map(([f, l]) => `${f}: ${l}`);
+    expect({
+      alerts,
+      errorToasts: errorToasts.map(([f]) => f).sort(),
+      notFailure,
+      // showError(열기 실패)만 parts로 오류 알림
+      showError: /\n {2}private showError\(parts: string\[\], [^\n]*\n[^\n]*\n[^\n]*\n {4}const close = this\.toast\(parts, 'error', 9000, action\);/.test(app),
+    }).toEqual({
+      // 알림(kind error만 alert)·간섭 검사 오류 줄(갈아 끼울 때만) 두 자리뿐
+      alerts: [
+        [APP, true],
+        ['src/app/panelview.ts', true],
+      ],
+      errorToasts: [APP, APP, APP, APP, APP, 'src/app/explodetool.ts', PANEL],
+      notFailure: [],
+      showError: true,
+    });
+  });
+
+  it('고침 줄: hearLate는 dom.ts 한 곳(앱 say·측정 띠가 부름), 측정 띠 잠금 안내는 마우스를 따라 바뀌는 동안 알림 밖 빈 칸 + 그 자리 글, 열기 끝 알림도 say', () => {
+    const calls: Record<string, number> = {};
+    for (const f of files) {
+      const n = codeOf(read(f)).split('hearLate(').length - 1;
+      if (n) calls[f] = n;
+    }
+    const app = codeOf(read(APP));
+    const bar = /\n {2}private refreshBar\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
+    const say = /\n {2}say\(text: string\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
+    expect({
+      calls,
+      define: /\nexport function hearLate\(els: Iterable<Element>\): void \{/.test(read(DOM)),
+      hover: [bar.includes("'aria-hidden': !!hover && 'true'"), bar.includes('if (hover) this.measureText.lastChild!.textContent = hover;')],
+      barShown: [bar.includes('const shown = this.measureBar.hidden;'), bar.includes('if (shown) hearLate(this.measureText.children);')],
+      say: [say.includes('hearLate([t]);'), app.includes('this.say(`${isolateText(name)}을(를) 열었습니다.`);'), app.includes('this.sayEl.replaceChildren(`')],
+    }).toEqual({
+      calls: { [APP]: 2, [DOM]: 1 },
+      define: true,
+      hover: [true, true],
+      barShown: [true, true],
+      say: [true, true, false],
+    });
+  });
+});
+
+// ───────────────────────── 2부: 실제 앱 ─────────────────────────
+
+/** 해석 워커 대신(화면 쪽 — 282·287차 꼴: 같은 해석 함수) */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessageerror: ((ev: unknown) => void) | null = null;
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions }): void {
+    setTimeout(() => {
+      if (m.type === 'parse')
+        void parseStepFile(m.name!, m.bytes!, () => {}, m.options).then(
+          (result) => {
+            packSceneNormals(result.scene);
+            this.onmessage?.({ data: { id: m.id, type: 'done', result } });
+          },
+          (e: unknown) => this.onmessage?.({ data: { id: m.id, type: 'error', message: String(e) } }),
+        );
+      else if (m.type === 'surfaces') this.onmessage?.({ data: { id: m.id, type: 'surfaces', data: null } });
+    }, 0);
+  }
+  terminate(): void {}
+}
+
+/** 넓은 화면 마우스(휴대폰 질의·손가락 거짓) */
+const fakeMatchMedia = (q: string): unknown => ({
+  matches: false,
+  media: q,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => true,
+});
+
+/** 마우스 포인터 사건(jsdom에 PointerEvent가 없으면 MouseEvent에 포인터 칸을 붙인다 — hover239 꼴) */
+function mouse(type: string, x: number, y: number, buttons = 0): MouseEvent {
+  const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons };
+  const e = typeof PointerEvent === 'function' ? new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true }) : new MouseEvent(type, init);
+  if (typeof PointerEvent !== 'function') {
+    Object.defineProperty(e, 'pointerId', { value: 1 });
+    Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+    Object.defineProperty(e, 'isPrimary', { value: true });
+  }
+  return e;
+}
+
+/** 알림 칸(aria-live off도 칸 — 그동안 듣지 않음) */
+const LIVE = '[role=status], [role=alert], [role=log], [aria-live]';
+/** 화면 낭독기가 듣는 글: 칸이 트리 밖([hidden]·aria-hidden 조상·aria-live off·문서 밖)이면 null, 아니면 aria-hidden 마디를 뺀 글 */
+function heard(el: Element): string | null {
+  if (!el.isConnected || el.closest('[hidden], [aria-hidden="true"]') || el.getAttribute('aria-live') === 'off') return null;
+  const walk = (n: Node): string =>
+    n.nodeType === Node.TEXT_NODE ? (n.nodeValue ?? '') : n instanceof Element && n.getAttribute('aria-hidden') === 'true' ? '' : [...n.childNodes].map(walk).join('');
+  return walk(el).replace(/\s+/g, ' ').trim();
+}
+/** 칸 이름(시험 글) */
+const nameOf = (el: Element): string => el.classList[0] ?? el.tagName.toLowerCase();
+
+interface Said {
+  who: string;
+  text: string;
+  /** 앞 듣는 글(null = 트리 밖에서 글이 든 채 나타남 — (마)) */
+  from: string | null;
+  alert: boolean;
+}
+
+/** 바깥 알림 칸마다 듣는 글이 비지 않은 다른 글로 바뀐 때(= 읽힘)를 모은다 */
+class Watch {
+  private readonly said: Said[] = [];
+  private readonly last = new Map<Element, string | null>();
+  private readonly mo: MutationObserver;
+  constructor(private readonly root: Element) {
+    this.mo = new MutationObserver(() => this.sample());
+    this.mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+    this.sample(true);
+  }
+  sample(quiet = false): void {
+    this.mo.takeRecords();
+    const regions = [...this.root.querySelectorAll(LIVE)].filter((el) => !el.parentElement?.closest(LIVE));
+    for (const el of regions) {
+      const now = heard(el);
+      const was = this.last.has(el) ? this.last.get(el)! : null;
+      if (now === was) continue;
+      this.last.set(el, now);
+      if (!quiet && now) this.said.push({ who: nameOf(el), text: now, from: was, alert: el.getAttribute('role') === 'alert' });
+    }
+    for (const el of [...this.last.keys()]) if (!regions.includes(el)) this.last.set(el, null);
+  }
+  take(): Said[] {
+    this.sample();
+    return this.said.splice(0);
+  }
+  stop(): void {
+    this.mo.disconnect();
+  }
+}
+
+/** 시험이 들여다보는 앱 안(비공개 칸·길) */
+interface Inner {
+  viewer: Viewer3d | null;
+  panelOpen: boolean;
+  showHoverSnap(): void;
+  updateStatus(): void;
+  setLoading(l: { name: string; fraction: number; stage: string } | null): void;
+  onMeasure(m: MeasureResult | null): void;
+}
+
+describe('288차 실제 앱: 알림 칸 홍수·누락', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  let inner: Inner;
+  let watch: Watch | null = null;
+  let unlocalize: (() => void) | null = null;
+  const stubbed: string[] = [];
+  const saved = {
+    href: location.href,
+    lang: document.documentElement.lang,
+    worker: g.Worker,
+    getContext: HTMLCanvasElement.prototype.getContext,
+    rect: Element.prototype.getBoundingClientRect,
+    ro: g.ResizeObserver,
+    mm: g.matchMedia,
+  };
+  /** 잡히지 않은 약속 거부·예외(process·창) */
+  const uncaught: string[] = [];
+  const onRejection = (r: unknown): void => void uncaught.push(`unhandledRejection: ${errorText(r)}`);
+  const onException = (e: unknown): void => void uncaught.push(`uncaughtException: ${errorText(e)}`);
+  const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
+
+  beforeAll(async () => {
+    // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(287차와 같은 목록)
+    await import('opencad-viewer3d/mergegl');
+    await import('opencad-viewer3d/pickpreview');
+    await import('../../src/app/viewerkit');
+    await import('../../src/app/tangent');
+    await import('../../src/app/export');
+    await import('../../src/app/selink');
+    await import('../../src/app/explodebar');
+    await import('../../src/app/sample');
+    await import('../../src/facesurf');
+    process.on('unhandledRejection', onRejection);
+    process.on('uncaughtException', onException);
+    window.addEventListener('error', onWindowError);
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = fakeMatchMedia;
+    g.Worker = FakeWorker;
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    // 18·19번: 뷰어 값 덮어쓰기를 걷는다(코어 값으로)
+    const v = inner?.viewer as unknown as Record<string, unknown> | null;
+    for (const k of stubbed.splice(0)) if (v) Reflect.deleteProperty(v, k);
+  });
+
+  afterAll(() => {
+    watch?.stop();
+    vi.useRealTimers();
+    closeMenu();
+    closeDialog();
+    unlocalize?.();
+    root?.remove();
+    process.off('unhandledRejection', onRejection);
+    process.off('uncaughtException', onException);
+    window.removeEventListener('error', onWindowError);
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = saved.getContext;
+    Element.prototype.getBoundingClientRect = saved.rect;
+    g.ResizeObserver = saved.ro;
+    g.matchMedia = saved.mm;
+    g.Worker = saved.worker;
+    history.replaceState(null, '', saved.href);
+    document.documentElement.lang = saved.lang;
+  });
+
+  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 282·287차 꼴) */
+  async function settle(): Promise<void> {
+    let last = Date.now();
+    const end = last + 15_000;
+    const mo = new MutationObserver(() => (last = Date.now()));
+    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    try {
+      await frame();
+      await frame();
+      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, Math.max(1, 40 - (Date.now() - last))));
+    } finally {
+      mo.disconnect();
+    }
+    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+  }
+  /** 넓은 화면 마우스로 앱 → 번역층 → start(main.ts 차례) → 예제 */
+  async function ready(): Promise<void> {
+    if (app?.doc) return;
+    history.replaceState(null, '', '/');
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    inner = app as unknown as Inner;
+    unlocalize = await installLocalization(root);
+    await app.start();
+    await settle();
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    watch = new Watch(root);
+  }
+  /** 뷰어 값 덮어쓰기(이 시험 동안 — afterEach가 걷음) */
+  const stub = (k: string, get: () => unknown): void => {
+    Object.defineProperty(inner.viewer!, k, { configurable: true, get });
+    stubbed.push(k);
+  };
+  /** 가짜 시계(1초 = 60 그림) — 그림·미룸·시각만 */
+  const fakeClock = (): void => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  /** 칸마다 읽힌 수 */
+  const countBy = (s: Said[]): Record<string, number> => s.reduce<Record<string, number>>((o, x) => ((o[x.who] = (o[x.who] ?? 0) + 1), o), {});
+  const list = (s: Said[]): string => s.map((x) => `${x.who}: ${x.text}`).join(' / ');
+  const canvas = (): HTMLCanvasElement => inner.viewer!.canvas;
+
+  it('(가) 두 점 측정 첫 점 뒤 마우스를 옮기는 동안(포인터 사건 60번 · 1초): 측정 띠 글 칸이 커서 아래 잠글 방향을 따라 다시 읽히지 않는다 — 칸마다 1초에 한 번 넘지 않음', async () => {
+    await ready();
+    const bad: string[] = [];
+    app.toggleMeasure(true);
+    await settle();
+    // 코어 값: 첫 점을 찍었고(끝점을 잡는 중) 가상 커서·잠금 없음, 커서 아래 잠글 방향(축·모서리)은 마우스 자리마다
+    let lockable = false;
+    stub('measurePointCount', () => 1);
+    stub('measureHoverLock', () => (lockable ? { kind: 'axis', axis: 'x', direction: [1, 0, 0] } : null));
+    inner.updateStatus();
+    await settle();
+    const hint = root.querySelector('.mb-text')?.textContent ?? '';
+    if (!/끝점을 누르십시오/.test(hint)) bad.push(`첫 점 뒤 띠 글이 아님: ${hint}`);
+    watch!.take();
+    fakeClock();
+    for (let i = 0; i < 60; i++) {
+      lockable = i % 2 === 0;
+      canvas().dispatchEvent(mouse('pointermove', 300 + i * 5, 300));
+      // 코어 미리 보기 알림(onMeasureHoverChange — 커서 아래 붙잡을 점이 바뀐 그림 뒤)
+      inner.showHoverSnap();
+      await vi.advanceTimersByTimeAsync(17);
+      watch!.sample();
+    }
+    const during = watch!.take();
+    await vi.advanceTimersByTimeAsync(1000);
+    const after = watch!.take();
+    vi.useRealTimers();
+    // 보이는 띠 글은 마우스를 따라 그대로 바뀐다(보는 사람 몫 — 상태 막대와 같은 글)
+    const seen = root.querySelector('.mb-text .mb-lock-hint')?.textContent ?? '';
+    for (const [who, n] of Object.entries(countBy(during))) if (n > 1) bad.push(`끄는 1초 동안 ${who} ${n}번 읽힘: ${list(during.filter((x) => x.who === who).slice(0, 4))} …`);
+    for (const [who, n] of Object.entries(countBy(after))) if (n > 1) bad.push(`끝난 뒤 1초에 ${who} ${n}번 읽힘`);
+    if (!/화살표로 축 잠금|Shift·화살표로 방향 잠금/.test(seen)) bad.push(`보이는 잠금 안내가 없음: ${seen}`);
+    app.toggleMeasure(false);
+    await settle();
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  it('(가) 카메라 끌기·분해 밀대 끌기(사건 60번 · 1초)는 알림 칸을 바꾸지 않고, 해석 진행(60번)은 단계 칸만 단계가 바뀔 때 — 진행률은 진행 막대 값', async () => {
+    await ready();
+    const bad: string[] = [];
+    // 카메라 끌기(고르기 모드 — 누른 채 옮김)
+    watch!.take();
+    fakeClock();
+    canvas().dispatchEvent(mouse('pointerdown', 400, 300, 1));
+    for (let i = 1; i <= 60; i++) {
+      canvas().dispatchEvent(mouse('pointermove', 400 + i * 4, 300 + i, 1));
+      await vi.advanceTimersByTimeAsync(17);
+      watch!.sample();
+    }
+    canvas().dispatchEvent(mouse('pointerup', 640, 360));
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+    const cam = watch!.take();
+    if (cam.length) bad.push(`카메라 끌기: ${list(cam)}`);
+    // 분해 밀대 끌기
+    app.toggleExplode(true);
+    await settle();
+    watch!.take();
+    const slider = root.querySelector<HTMLInputElement>('.explode-slider')!;
+    fakeClock();
+    for (let i = 1; i <= 60; i++) {
+      slider.value = String(i);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(17);
+      watch!.sample();
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+    const exp = watch!.take();
+    if (exp.length) bad.push(`분해 밀대: ${list(exp)}`);
+    app.toggleExplode(false);
+    await settle();
+    // 해석 진행: 단계 셋(읽기 10·구조 10·삼각화 40), 진행률은 매번
+    watch!.take();
+    const bar = root.querySelector<HTMLElement>('.busy-bar')!;
+    const values = new Set<string | null>();
+    fakeClock();
+    for (let i = 0; i < 60; i++) {
+      inner.setLoading({ name: 'a.stp', fraction: i / 60, stage: i < 10 ? '읽기' : i < 20 ? '구조' : '삼각화' });
+      values.add(bar.getAttribute('aria-valuenow'));
+      await vi.advanceTimersByTimeAsync(17);
+      watch!.sample();
+    }
+    const prog = watch!.take();
+    inner.setLoading(null);
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.useRealTimers();
+    watch!.take();
+    const stages = prog.filter((x) => x.who === 'busy-stage').map((x) => x.text);
+    if (stages.join('|') !== '읽기…|구조…|삼각화…') bad.push(`단계 칸이 단계마다 한 번이 아님: ${stages.join('|')}`);
+    const other = prog.filter((x) => x.who !== 'busy-stage');
+    if (other.length) bad.push(`진행 중 다른 알림 칸: ${list(other)}`);
+    if (values.size < 50) bad.push(`진행 막대 값이 진행마다 바뀌지 않음(${values.size})`);
+    await settle();
+    expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
+  });
+
+  it('(나)·(라) 같은 동작 두 번: 같은 문서를 다시 열기(열었습니다)·같은 측정값·같은 안내 알림 — 두 번째도 읽히고, 같은 글을 읽는 알림 칸은 하나', async () => {
+    await ready();
+    const bad: string[] = [];
+    // 같은 문서를 다시 열기(다시 읽기·같은 예제·최근 문서 — 열기 끝 알림 글이 같다)
+    watch!.take();
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const reopened = watch!.take().filter((x) => /열었습니다\.$/.test(x.text));
+    if (reopened.length !== 1) bad.push(`다시 연 끝 알림이 한 번이 아님(${reopened.length}): ${list(reopened)}`);
+    else if (reopened[0]!.who !== 'sr-only') bad.push(`열기 끝을 읽는 칸: ${reopened[0]!.who}`);
+    // 같은 측정값을 두 번(코어 차례: 결과 → 새 첫 점(결과 지움) → 같은 결과)
+    app.toggleMeasure(true);
+    await settle();
+    watch!.take();
+    const m = { a: [0, 0, 0], b: [10, 0, 0], distance: 10, dx: 10, dy: 0, dz: 0, snapA: 'vertex', snapB: 'vertex' } as unknown as MeasureResult;
+    inner.onMeasure(m);
+    watch!.sample();
+    inner.onMeasure(null);
+    watch!.sample();
+    inner.onMeasure(m);
+    await settle();
+    const results = watch!.take().filter((x) => /dx 10/.test(x.text));
+    if (results.length !== 2) bad.push(`같은 측정값 두 번이 두 번 읽히지 않음(${results.length}): ${list(results)}`);
+    const readers = new Set(results.map((x) => x.who));
+    if (readers.size !== 1 || !readers.has('mb-text')) bad.push(`측정 결과를 읽는 칸: ${[...readers].join(', ')}`);
+    app.toggleMeasure(false);
+    await settle();
+    // 같은 안내 알림 두 번(고른 것 없이 「이것만 보기」 — 누름 사이에 그림)
+    watch!.take();
+    app.isolateSelection();
+    await settle();
+    app.isolateSelection();
+    await settle();
+    const tips = watch!.take().filter((x) => /먼저 부품을 고르십시오/.test(x.text));
+    if (tips.length !== 2) bad.push(`같은 안내 두 번이 두 번 읽히지 않음(${tips.length})`);
+    for (const x of root.querySelectorAll<HTMLButtonElement>('.toasts button.icon-btn[aria-label="알림 닫기"]')) x.click();
+    await settle();
+    expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
+  });
+
+  it('(마) 숨었던 칸이 보이는 차례에는 듣는 글이 비어 있고 한 번 그린 뒤 읽힌다: 측정 띠(측정 켬)·단계 칸(여는 중) — 아래 띠(처음 고름)·격리 띠는 둠(다음 후보 목록 그대로)', async () => {
+    await ready();
+    const bad: string[] = [];
+    /** 트리 밖에서 글이 든 채 나타난 칸(alert는 붙는 순간 알리므로 뺌) */
+    const born = (s: Said[]): string[] => s.filter((x) => x.from === null && !x.alert).map((x) => `${x.who}: ${x.text}`);
+    // 측정 띠(넓은 화면도 측정 중에는 보임)
+    watch!.take();
+    app.toggleMeasure(true);
+    watch!.sample();
+    bad.push(...born(watch!.take()).map((x) => `측정 켬 — ${x}`));
+    await settle();
+    const hint = watch!.take().filter((x) => x.who === 'mb-text');
+    if (hint.length !== 1 || !/잴 시작점/.test(hint[0]!.text)) bad.push(`측정 띠 첫 안내가 한 번 그린 뒤 읽히지 않음: ${list(hint)}`);
+    app.toggleMeasure(false);
+    await settle();
+    // 아래 띠(패널 — 넓은 화면은 열려 있음): 아무것도 고르지 않았다가 처음 고름 — 판정표 L7 둠(다음 후보: 첫 화면 예산 +150 B를 G1~G3이 씀)
+    app.selectKey(null);
+    await settle();
+    watch!.take();
+    app.selectKey('0');
+    watch!.sample();
+    const kept = born(watch!.take()).map((x) => x.split(':')[0]);
+    await settle();
+    // 단계 칸(157차 — 숨었던 카드는 빈 칸을 그린 뒤 첫 단계)
+    inner.setLoading({ name: 'a.stp', fraction: 0, stage: '읽기' });
+    watch!.sample();
+    bad.push(...born(watch!.take()).map((x) => `여는 중 — ${x}`));
+    await settle();
+    inner.setLoading(null);
+    await settle();
+    // 격리 띠: 칸(role=status)이 글 마디를 바로 품어 이번에 고치지 않음 — 판정표 L6 둠(다음 후보)
+    watch!.take();
+    app.isolateSelection();
+    watch!.sample();
+    kept.push(...born(watch!.take()).map((x) => x.split(':')[0]));
+    app.unisolate();
+    app.selectKey(null);
+    await settle();
+    expect([bad, kept, uncaught], bad.join('\n')).toEqual([[], ['panel-foot', 'iso-label', 'iso-text'], []]);
+  });
+});
