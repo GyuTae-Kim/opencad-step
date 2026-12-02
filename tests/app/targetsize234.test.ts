@@ -192,7 +192,8 @@ const DLG_COL = PANEL_MIN - 20 - 96 - 12;
 /** 단추 폭: 최소 폭과 (좌우 여백 + 테두리 + 내용) 가운데 큰 것, 높이: 높이와 최소 높이 가운데 큰 것 */
 const btnW = (R: Rules, sels: string[], content: number): number => atLeast(pick(R, sels, 'min-width'), padX(R, sels) + 2 * border(R, '.btn') + content);
 const btnH = (R: Rules, sels: string[]): number => atLeast(pick(R, sels, 'height'), pick(R, sels, 'min-height'));
-const box = (R: Rules, sel: string, w = 'width', hh = 'height'): [number, number] => [px(R, sel, w), px(R, sel, hh)];
+// 296차: 높이는 높이와 최소 높이 가운데 큰 것(단면 숫자 칸·분해 거리 칸은 최소 높이 26 — 최소 글꼴로 커진 글을 따라 큼)
+const box = (R: Rules, sel: string, w = 'width', hh = 'height'): [number, number] => [px(R, sel, w), hh === 'height' ? atLeast(px(R, sel, 'height'), px(R, sel, 'min-height')) : px(R, sel, hh)];
 
 /** 작성자가 크기를 둔 선언(브라우저 기본 꼴이면 없어야 한다) */
 const authored = (R: Rules, sels: string[], props: string[]): string[] => sels.flatMap((s) => props.filter((p) => R.get(s)?.[p] !== undefined).map((p) => `${s} ${p}=${R.get(s)![p]}`));
@@ -296,7 +297,7 @@ const TARGETS: Target[] = [
     verdict: 'size',
     size: (R) => [atLeast(px(R, '.seg-btn', 'min-width'), padX(R, ['.mb-kind .seg-btn', '.seg-btn']) + LEAST), pick(R, ['.mb-kind .seg-btn', '.seg-btn'], 'min-height')],
   },
-  { name: '#10 패널 탭', sel: '.tab', keys: ['button.tab'], verdict: 'size', size: (R) => [atLeast(px(R, '.tab', 'min-width'), padX(R, ['.tab']) + LEAST), px(R, '.tab', 'height')] },
+  { name: '#10 패널 탭', sel: '.tab', keys: ['button.tab'], verdict: 'size', size: (R) => [atLeast(px(R, '.tab', 'min-width'), padX(R, ['.tab']) + LEAST), box(R, '.tab')[1]] },
   {
     name: '#11 메뉴 항목',
     sel: '.menu-item',
@@ -325,14 +326,14 @@ const TARGETS: Target[] = [
   { name: '#18 띠 아이콘 단추', sel: '.mb-btn.icon', keys: ['button.mb-btn'], verdict: 'size', size: (R) => [px(R, '.mb-btn.icon', 'width'), px(R, '.mb-btn', 'height')] },
   { name: '#19 최근 문서 줄', sel: '.recent-open', keys: ['button.recent-open'], verdict: 'size', size: (R) => [ROW, px(R, '.recent-open', 'min-height')] },
   { name: '#20 모두 지우기', sel: '.recent-clear', keys: ['button.recent-clear'], verdict: 'size', size: (R) => [padX(R, ['.recent-clear']) + LEAST, px(R, '.recent-clear', 'min-height')] },
-  { name: '#21 이름 거르기 칸', sel: 'label.tree-search', keys: ['label.tree-search'], verdict: 'size', size: (R) => [ROW, px(R, '.tree-search', 'height')] },
+  { name: '#21 이름 거르기 칸', sel: 'label.tree-search', keys: ['label.tree-search'], verdict: 'size', size: (R) => [ROW, box(R, '.tree-search')[1]] },
   {
     name: '#22 이름 거르기 입력',
     sel: '.tree-filter',
     keys: ['input.tree-filter'],
     verdict: 'size',
-    // 칸 안(높이 100% — 감싼 라벨 높이 − 테두리), 폭은 라벨 − 여백 − 돋보기 15 − 틈
-    size: (R) => [ROW - padX(R, ['.tree-search']) - 15 - atLeast(px(R, '.tree-search', 'gap')), px(R, '.tree-search', 'height') - 2 * border(R, '.tree-search')],
+    // 칸 안(감싼 라벨 높이 − 테두리 — 296차부터 높이 100% 대신 늘임: 라벨이 최소 높이라), 폭은 라벨 − 여백 − 돋보기 15 − 틈
+    size: (R) => [ROW - padX(R, ['.tree-search']) - 15 - atLeast(px(R, '.tree-search', 'gap')), box(R, '.tree-search')[1] - 2 * border(R, '.tree-search')],
   },
   { name: '#23 단면 숫자 칸', sel: '.section-num', keys: ['input.section-num'], verdict: 'size', size: sectionNum },
   { name: '#24 분해 거리 칸', sel: '.explode-num', keys: ['input.explode-num'], verdict: 'size', size: (R) => box(R, '.explode-num') },
@@ -642,7 +643,9 @@ describe('234차: 누를 자리 감사 표 — CSS 셈(넓은 화면 1280 마우
     expect(CSS).toMatch(/\nhtml,\nbody \{[^}]*\n {2}font: 13px\/1\.45 var\(--font\);/);
     expect(CSS).toMatch(/\nbutton,\ninput,\nselect \{\n {2}font: inherit;/);
     expect(srcOf('dom.ts')).toMatch(/export function icon\(name: IconName, size = 18\)/);
-    expect(RULES.wide.get('.btn')?.['min-height']).toBeUndefined();
+    // 296차: 단추 높이는 최소 높이(30 — 최소 글꼴로 커진 글을 따라 큼), 손가락 기기는 뒤에 온 44가 이긴다
+    expect(RULES.wide.get('.btn')?.height).toBeUndefined();
+    expect(RULES.wide.get('.btn')?.['min-height']).toBe('30px');
     expect(RULES.phone.get('.btn')?.['min-height']).toBe('44px');
     expect(RULES.narrow.get('.tab')?.['padding-inline']).toBe('8px');
     expect(RULES.wide.get('.tab')?.['padding-inline']).toBeUndefined();
