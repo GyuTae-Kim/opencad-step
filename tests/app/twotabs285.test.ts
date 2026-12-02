@@ -58,7 +58,8 @@ const FIXES: [id: string, file: string, line: string][] = [
   ['266 표시 설정 — 앱은 바꾼 칸(next)만 넘김', APP, 'writeDisplaySettings(safeLocalStorage(), next);'],
   ['266 막힌 뒤 늦게 열린 연결은 곧 닫음', RECENT, 'req.onsuccess = () => (blocked ? req.result.close() : resolve(req.result));'],
   ['285 G1 창 storage 듣개(앱 한 번 — 생성자 bindWindow)', APP, "window.addEventListener('storage', (e) => {"],
-  ['285 G1 테마 열쇠만 — 다른 탭 값을 읽어 따르고 쓰지 않음', APP, 'if (e.key === THEME_KEY) this.setTheme(readStoredTheme(e.storageArea), false);'],
+  // 295차 G2: 다른 탭의 저장소 비우기(key null)도 받고 값은 localStorage에서 다시 읽는다(세션 저장소 비우기 사건은 저장 값 그대로 — 아래 (나) 단언 그대로, theme295)
+  ['285 G1 테마 열쇠만(295 G2 — 비우기도) — 다른 탭 값을 읽어 따르고 쓰지 않음', APP, 'if (e.key === THEME_KEY || e.key === null) this.setTheme(readStoredTheme(safeLocalStorage()), false);'],
   ['285 G1 setTheme 쓰기는 이 탭이 고를 때만', APP, 'if (save) writeStoredTheme(safeLocalStorage(), t);'],
 ];
 

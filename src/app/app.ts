@@ -391,14 +391,19 @@ export class StepApp {
     this.themeBtn = iconButton('moon', '테마', { title: '', hideLabel: true });
     this.themeBtn.setAttribute('aria-haspopup', 'menu');
     this.themeBtn.setAttribute('aria-expanded', 'false');
-    this.themeBtn.addEventListener('click', () => openMenu(this.themeBtn, [
-      { label: this.theme === 'dark' ? '밝은 테마로 바꾸기' : '어두운 테마로 바꾸기', run: () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark') },
-      { label: '표시 설정…', run: () => this.showDisplaySettings() },
-      // 172차(WCAG 2.1.4 문자 키 단축키): 끄면 수식 글쇠 없는 한 글자 키는 3D 보기에 초점이 있을 때만 듣는다(onKey — 음성 입력이 친 글자가 명령으로 돌지 않게)
-      { label: '3D 보기 밖에서도 한 글자 단축키(H·I·F·1~7)', toggle: true, checked: this.letterKeys, run: () => this.setLetterKeys(!this.letterKeys) },
-      // 다른 웹페이지에 넣은 화면(iframe)에서는 방문 통계를 켜지 않으므로 설정 항목도 뺀다
-      ...(isFramed() ? [] : [{ label: '방문 통계 설정', run: showAnalyticsSettings }]),
-    ], '앱 설정'));
+    // 295차: 갈 테마는 열 때 정한다 — 전에는 글(열 때 테마)과 누름(누를 때 테마를 뒤집음)이 따로 읽어, 메뉴를 연 채 다른 탭·시스템이 테마를 바꾸면
+    // 「어두운 테마로 바꾸기」가 밝게 바꿨다(열린 메뉴는 그대로 둔다 — 이미 그 테마면 고름만 기억)
+    this.themeBtn.addEventListener('click', () => {
+      const to: Theme = this.theme === 'dark' ? 'light' : 'dark';
+      openMenu(this.themeBtn, [
+        { label: to === 'light' ? '밝은 테마로 바꾸기' : '어두운 테마로 바꾸기', run: () => this.setTheme(to) },
+        { label: '표시 설정…', run: () => this.showDisplaySettings() },
+        // 172차(WCAG 2.1.4 문자 키 단축키): 끄면 수식 글쇠 없는 한 글자 키는 3D 보기에 초점이 있을 때만 듣는다(onKey — 음성 입력이 친 글자가 명령으로 돌지 않게)
+        { label: '3D 보기 밖에서도 한 글자 단축키(H·I·F·1~7)', toggle: true, checked: this.letterKeys, run: () => this.setLetterKeys(!this.letterKeys) },
+        // 다른 웹페이지에 넣은 화면(iframe)에서는 방문 통계를 켜지 않으므로 설정 항목도 뺀다
+        ...(isFramed() ? [] : [{ label: '방문 통계 설정', run: showAnalyticsSettings }]),
+      ], '앱 설정');
+    });
     this.applyTheme();
     const tools = h('a', { class: 'btn link', href: TOOLS_URL, target: '_blank', rel: 'noopener', title: 'OpenCAD 도구 모음' }, icon('apps'), h('span', { class: 'btn-label' }, 'OpenCAD 도구'));
     const gh = h('a', { class: 'btn link', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'));
@@ -3287,8 +3292,10 @@ export class StepApp {
     });
     // 285차(같은 앱을 연 다른 탭·홈 화면 앱 창): 다른 탭이 고른 테마도 따라간다(storage 사건 — 쓴 탭이 아닌 탭에만 온다). 화면 전체에 걸린 값이라 전에는 다시 열 때까지
     // 탭마다 다른 테마로 남았다. 읽어 따르기만 하고 쓰지 않는다. 표시 설정·한 글자 키·패널 크기는 다시 열 때 읽는다(쓰기는 바꾼 열쇠만 — 266차, 다른 탭 값을 지우지 않음)
+    // 295차: 다른 탭이 저장소를 비우면(clear — key null) 그것도 — 전에는 비운 뒤에도 이 탭이 옛 고름을 쥐어 시스템 바뀜까지 무시했다(새로 고치면 시스템을 따름).
+    // 값은 사건의 저장소가 아니라 테마를 남기는 저장소에서 다시 읽는다(세션 저장소를 비운 사건이면 저장 값 그대로 — 테마 그대로)
     window.addEventListener('storage', (e) => {
-      if (e.key === THEME_KEY) this.setTheme(readStoredTheme(e.storageArea), false);
+      if (e.key === THEME_KEY || e.key === null) this.setTheme(readStoredTheme(safeLocalStorage()), false);
     });
     // 275차: 인쇄(Ctrl+P·브라우저 메뉴) 동안 3D 보기를 지금 화면 그림으로 바꿔 두고 인쇄 뒤 걷는다 — WebGL 캔버스는 코어가 그린 뒤 버퍼를 비우고(코어 설정)
     // 쪽 비율로 늘어나 빈 칸·찌그러진 그림으로 찍힐 수 있었다(그림은 뷰어 조각 imagedlg.ts printShot). beforeprint가 두 번 와도 그림은 하나

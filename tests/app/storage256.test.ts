@@ -66,7 +66,8 @@ const KINDS: [name: string, re: RegExp][] = [
  * theme.ts safeLocalStorage 하나·recent.ts 둘) — 저장소를 인자로 받는 자리(S2~S10: 테마·표시·한 글자 키·패널 크기)는 app.ts가 safeLocalStorage()로 넘긴다
  */
 const STORES: Record<string, number[]> = {
-  [APP]: [0, 0, 0, 7, 0, 0, 0],
+  // 295차: app.ts safeLocalStorage() 7 → 8 — 다른 탭 테마 따라가기(storage 듣개)가 사건의 저장소 대신 테마를 남기는 저장소를 읽는다(저장소 비우기 key null도 — theme295 G2)
+  [APP]: [0, 0, 0, 8, 0, 0, 0],
   [DISPLAY]: [1, 1, 0, 0, 0, 0, 0],
   [KEYS]: [1, 1, 0, 0, 0, 0, 0],
   [RECENT]: [0, 0, 0, 0, 3, 1, 1],
