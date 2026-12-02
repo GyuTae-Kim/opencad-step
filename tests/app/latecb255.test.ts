@@ -78,8 +78,8 @@ const CLOCKS: Record<string, number[]> = {
   // 283차: 앱 rAF 하나(R9 — 질량 속성 맡기 미룸을 다음 그림 뒤에) 7 → 8, 알림 시계 두 자리(T8·T9)를 arm 하나로 2 → 1
   [APP]: [5, 0, 8, 0, 1, 5],
   [CLIENT]: [0, 0, 0, 0, 1, 3],
-  // 288차: hearLate(T17·R10 — 알림 칸 마디를 한 번 그린 뒤 알리기) setTimeout 1 → 2·rAF 1 → 2
-  [DOM]: [2, 1, 2, 1, 0, 0],
+  // 288차: hearLate(T17·R10 — 알림 칸 마디를 한 번 그린 뒤 알리기) setTimeout 1 → 2·rAF 1 → 2. 297차: 알림이 빠질 때 그 시계도 지움 clearTimeout 1 → 2
+  [DOM]: [2, 2, 2, 1, 0, 0],
   [ENTPICK]: [1, 0, 0, 0, 0, 0],
   [EXACTB]: [1, 1, 0, 0, 0, 0],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
@@ -205,8 +205,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     }
     expect(got).toEqual(CLOCKS);
     const total = KINDS.map((_, i) => Object.values(CLOCKS).reduce((s, n) => s + n[i]!, 0));
-    // 288차: dom.ts hearLate setTimeout·rAF 하나씩 — 15·11 → 16·12
-    expect(total).toEqual([16, 7, 12, 2, 2, 8]);
+    // 288차: dom.ts hearLate setTimeout·rAF 하나씩 — 15·11 → 16·12. 297차: dom.ts 알림이 빠질 때 시계 지우기 clearTimeout 7 → 8
+    expect(total).toEqual([16, 8, 12, 2, 2, 8]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

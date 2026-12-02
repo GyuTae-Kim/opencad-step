@@ -369,7 +369,8 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     // 283차: 올림·초점에 탭 숨김을 더해 멈추고(arm 하나 — 처음·떠난 뒤·탭이 다시 보인 뒤), 탭 숨김 듣개는 알림마다 하나(빠질 때 뗌 — hiddentab283)
     expect(dom).toMatch(/timer = over \|\| inside \|\| document\.hidden \? undefined : setTimeout\(close, ms\);/);
     expect(dom).toMatch(/on\('pointerenter', \(\) => \(over = true\)\);\s*on\('pointerleave', \(\) => \(over = false\)\);\s*on\('focusin', \(\) => \(inside = true\)\);/);
-    expect(dom).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => document\.removeEventListener\('visibilitychange', arm\)\);\s*arm\(\);/);
+    // 297차: 떼는 함수가 그 알림 시계도 지운다(일찍 닫은 알림의 시계가 남지 않게 — contextlost297)
+    expect(codeOf(dom)).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);\s*arm\(\);/);
   });
 
   it('시계 자리: setTimeout 16(283차 — 알림 둘을 하나로, 288차 — hearLate 하나)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
