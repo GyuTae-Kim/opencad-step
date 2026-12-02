@@ -3,7 +3,7 @@
  * 238차(WCAG 1.4.12 글 간격 — 재발 막기): 사용자가 줄 높이를 글자 크기의 1.5배·문단 뒤 간격 2배·글자 간격 0.12em·낱말 간격 0.16em으로 넓혀도
  * 글·기능이 잘리거나 겹치지 않는지. styles.css 규칙을 환경 셋(234차 꼴 — 넓은 화면 1280×800 마우스·좁은 창 320×256 마우스(1280px 창 400%)·휴대폰 390×844 손가락)의
  * 미디어 조건으로 골라 덮어 읽고, 글 간격에 닿는 선언(고정 height·overflow hidden/clip·text-overflow ellipsis·line-clamp·px 줄 높이·max-height·nowrap·absolute/fixed)을 둔
- * 선택자 92(273차 — 저장된 보기 이름 말줄임 +1)를 아래 CELLS 표(README 개발 절 238차 문단)로 가른다.
+ * 선택자 90(273차 — 저장된 보기 이름 말줄임 +1, 296차 — px 줄 높이를 숫자로 바꾼 칩·메뉴 키 글 −2)을 아래 CELLS 표(README 개발 절 238차 문단)로 가른다.
  * - 맞음: 고정 높이 안에 넓힌 한 줄(글자 크기 × 1.5 + 위아래 여백·테두리)이 든다(171차 a11ymedia 「글 간격」 셈을 환경 셋으로 — 그 시험은 그대로).
  * - 따라 큼·굴림: 높이를 못 박지 않거나(최소 높이), 넘치면 칸 안에서 굴린다.
  * - 다른 길: 말줄임·두 줄 자름은 온 글을 얻는 길(말풍선·같은 글이 다른 칸에·고르면 패널 아래 띠)이 원문에 있다 —
@@ -255,9 +255,9 @@ const CELLS: Cell[] = [
   { sels: ['.brand > span'], text: '앱 이름 「STEP 뷰어」 조각', kind: { narrow: 'label', phone: 'alt' }, why: '손가락 420 이하 말줄임, 375 미만은 아이콘만 — 쪽 제목·h1 글 전체', proof: APP_TITLE },
 
   // ── 따라 큼: 높이를 못 박지 않음 ──
-  { sels: ['.chip'], text: '나무·PMI 칩 수', kind: 'grows', why: 'px 줄 높이(18px)뿐 — 덮은 1.5배(16.5px)로' },
-  { sels: ['.mb-hover'], text: '측정 띠 스냅 이름', kind: 'grows', why: 'px 줄 높이(20px)·nowrap — 띠가 넓어짐(휴대폰은 줄 바꿈)' },
-  { sels: ['.key-help kbd', '.menu kbd'], text: '키 도움말·메뉴 키 글', kind: 'grows', why: 'font 줄임 꼴 px 줄 높이 — 줄 안 글(18·16.5px)' },
+  // 296차: 칩(.chip)·메뉴 키 글(.menu kbd)은 px 줄 높이를 같은 값의 숫자로 바꿔(최소 글꼴로 커진 글을 따라 큼) 표 밖으로 — 남은 선언 없음
+  { sels: ['.mb-hover'], text: '측정 띠 스냅 이름', kind: 'grows', why: 'nowrap — 띠가 넓어짐(휴대폰은 줄 바꿈), 줄 높이는 296차부터 숫자(1.6667)' },
+  { sels: ['.key-help kbd'], text: '키 도움말 키 글', kind: 'grows', why: 'font 줄임 꼴 px 줄 높이 — 줄 안 글(18px)' },
   {
     sels: ['.section-val', '.explode-distance', '.explode-screen-label', '.explode-stage', '.explode-tweak .seg-btn'],
     text: '단면 값·분해 띠 글',
@@ -363,7 +363,8 @@ function fits(R: Record<Env, Rules>): { errors: string[]; room: number[] } {
     for (const env of ENV_NAMES) {
       if (kindOf(c, env) !== 'fits') continue;
       for (const s of c.sels) {
-        const hh = px(R[env], s, 'height');
+        // 296차: 최소 높이로 바꾼 칸(단추·작은 단추·도구 막대 단추·탭·거르기 칸·숫자 칸)은 그 최소 높이로 셈(넘치면 따라 커져 이 셈보다 너그럽다)
+        const hh = px(R[env], s, 'height') || px(R[env], s, 'min-height');
         if (Number.isNaN(hh)) continue;
         const line = c.font!(R[env]) * 1.5 + padY(R[env], s) + c.border!;
         room.push(hh - line);
@@ -397,10 +398,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 92(273차 저장된 보기 이름 +1)가 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 90(273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(92);
+    expect(KNOWN.size).toBe(90);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -421,7 +422,8 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
 
   it('위 칸: 단면 막대는 넓혀도 위 띠 묶음 위에서 끝나고, 측정 띠 글 두 줄은 알림 바닥 자리 밑 — 세 줄·넓힌 간격은 239차부터 알림이 띠 위 끝을 따라 올라가 겹치지 않는다', () => {
     const W = RULES.wide;
-    const bar = px(W, '.section-bar', 'top') + padY(W, '.section-bar') + 2 + Math.max(px(W, '.seg-btn', 'min-height'), px(W, '.icon-btn', 'height'), px(W, '.section-num', 'height'), size(W, '.section-bar', 13) * 1.5 + padY(W, '.section-face'));
+    // 296차: 단면 숫자 칸은 최소 높이(26 그대로)
+    const bar = px(W, '.section-bar', 'top') + padY(W, '.section-bar') + 2 + Math.max(px(W, '.seg-btn', 'min-height'), px(W, '.icon-btn', 'height'), px(W, '.section-num', 'min-height'), size(W, '.section-bar', 13) * 1.5 + padY(W, '.section-face'));
     expect(bar).toBe(46);
     expect(bar).toBeLessThanOrEqual(px(W, '.view:has(.section-bar:not([hidden])) .top-bars', 'top'));
     // 측정 띠 위 끝(아래에서): 아래 10 + 여백 12 + 테두리 2 + max(단추 38, 글 줄 합) — 값 16px·풀이 12px, 보통 줄 높이 1.3
@@ -441,10 +443,10 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
     expect(proofs(CELLS.filter((c) => mainKind(c) === 'over'), SRC)).toEqual([]);
   });
 
-  it('표 요약: 92선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 14·굴림 4·숨긴 이름 10·글 없음 22·골격 3·위 칸 11', () => {
+  it('표 요약: 90선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 12(296차 −2)·굴림 4·숨긴 이름 10·글 없음 22·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 17, grows: 14, scroll: 4, label: 10, notext: 22, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 17, grows: 12, scroll: 4, label: 10, notext: 22, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });

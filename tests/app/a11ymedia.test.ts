@@ -178,14 +178,15 @@ describe('다시 흐르기(1280px 창 400% — 320×256)와 글만 키우기', (
 describe('마우스 화면 누르는 칸(163차 — WCAG 2.5.8 최소 24×24 CSS px 또는 간격, 손가락 기기 44px는 touch.test.ts)', () => {
   it('보통 규칙의 단추·칸은 24px 이상, 확인 칸 옆 이름 단추는 최소 폭 24px라 이름이 한두 글자여도 두 칸의 24px 원이 겹치지 않는다', () => {
     const n = (sel: string, p: string) => parseFloat(PLAIN.get(sel)?.[p] ?? '');
+    // 296차: 단추·작은 단추·탭·거르기 칸·숫자 칸 둘은 최소 높이(최소 글꼴로 커진 글을 따라 큼 — 기본 크기는 그대로)
     const want: [string, string][] = [
-      ['.btn', 'height'],
-      ['.btn.small', 'height'],
+      ['.btn', 'min-height'],
+      ['.btn.small', 'min-height'],
       ['.icon-btn', 'width'],
       ['.icon-btn', 'height'],
       ['.seg-btn', 'min-width'],
       ['.seg-btn', 'min-height'],
-      ['.tab', 'height'],
+      ['.tab', 'min-height'],
       ['.menu-item', 'min-height'],
       ['.tree-row', 'min-height'],
       ['.twisty', 'width'],
@@ -195,9 +196,9 @@ describe('마우스 화면 누르는 칸(163차 — WCAG 2.5.8 최소 24×24 CSS
       ['.mb-btn', 'height'],
       ['.recent-clear', 'min-height'],
       ['.recent-open', 'min-height'],
-      ['.tree-search', 'height'],
-      ['.section-num', 'height'],
-      ['.explode-num', 'height'],
+      ['.tree-search', 'min-height'],
+      ['.section-num', 'min-height'],
+      ['.explode-num', 'min-height'],
       ['.dlg-select', 'min-height'],
       ['.language-trigger', 'height'],
     ];
@@ -246,7 +247,8 @@ describe('글 간격(171차 — WCAG 1.4.12: 줄 높이를 글자 크기의 1.5�
       [narrow, '.titlebar', 15, 1],
     ];
     const over = boxes.flatMap(([R, sel, inherited, border]) => {
-      const hh = num(R, sel, 'height');
+      // 296차: 최소 높이로 바꾼 칸(단추·작은 단추·도구 막대 단추·탭·거르기 칸·숫자 칸)은 그 최소 높이로 — 넘치면 따라 커지니 이 셈보다 너그럽다
+      const hh = num(R, sel, 'height') || num(R, sel, 'min-height');
       const size = num(R, sel, 'font-size') || num(PLAIN, sel, 'font-size') || inherited;
       const line = size * 1.5 + padY(R, sel) + border;
       return hh >= line ? [] : [`${sel} ${hh}px < ${line}px`];
@@ -292,8 +294,9 @@ describe('다시 흐르기 폭(179차 — WCAG 1.4.10: 폭 320 CSS px = 1280px �
     expect(css).toMatch(/\n\.toasts \{[^}]*\n {2}width: min\(560px, calc\(100% - 24px\)\);/);
     expect(PLAIN.get('.key-help th')?.['white-space']).toBe('nowrap');
     expect(320 - 32 - 2 - 2 * 16).toBeGreaterThanOrEqual(132 + 110);
-    // 대화 상자 줄은 이름 칸 96px부터 이름 폭까지, 값 칸은 남은 폭으로 줄어든다(긴 값은 고르기 칸 안 말줄임 — 목록을 열면 전체)
-    expect(PLAIN.get('.dlg-row')?.['grid-template-columns']).toBe('minmax(96px, auto) minmax(0, 1fr)');
+    // 대화 상자 줄은 이름 칸 96px부터 이름 폭까지, 값 칸은 남은 폭으로 줄어든다(긴 값은 고르기 칸 안 말줄임 — 목록을 열면 전체).
+    // 296차: 값 칸은 48px 밑으로 줄지 않는다(최소 글꼴 24px로 커진 영어·독일어 이름이 값 칸을 0px로 굶겼다 — 96 + 12 + 48 = 156 ≤ 254)
+    expect(PLAIN.get('.dlg-row')?.['grid-template-columns']).toBe('minmax(96px, auto) minmax(48px, 1fr)');
     expect(num(PLAIN, '.dlg-select', 'min-width')).toBe(0);
     expect(PLAIN.get('.dlg-select')?.['max-width']).toBe('100%');
     // 메뉴·언어 목록은 창 폭 − 16px까지(메뉴는 menu.ts가 왼쪽 8px 안으로), 측정 띠는 3D 보기 폭 − 16px, 위 띠 묶음(분해·격리)은 − 104px(뷰 큐브 76px 자리), 단면 띠는 − 100px
