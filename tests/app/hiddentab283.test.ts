@@ -55,7 +55,8 @@ const TREE = 'src/app/treeview.ts';
 const FIXES: [id: string, file: string, line: string][] = [
   ['F1 알림 시계 — 올림·초점·탭 숨김이면 멈춤', DOM, 'timer = over || inside || document.hidden ? undefined : setTimeout(close, ms);'],
   ['F1 알림마다 탭 숨김 듣개', DOM, "document.addEventListener('visibilitychange', arm);"],
-  ['F1 떼는 함수', DOM, "offVisible.set(t, () => document.removeEventListener('visibilitychange', arm));"],
+  // 297차: 떼는 함수가 그 알림 시계도 지운다(contextlost297)
+  ['F1 떼는 함수', DOM, "offVisible.set(t, () => (clearTimeout(timer), document.removeEventListener('visibilitychange', arm)));"],
   ['F1 알림이 빠질 때 뗌', DOM, 'offVisible.get(x)?.();'],
   ['F2 숨었던 탭이 보이면 최근 문서 다시 읽기', APP, "document.addEventListener('visibilitychange', () => {"],
   ['F3 올리는 중 질량 속성 맡기 미룸은 다음 그림 뒤에', APP, 'requestAnimationFrame(() => setTimeout(go, 100));'],

@@ -141,7 +141,8 @@ export function pushToast(box: Element, t: Element, max: number, ms?: number, ho
   // 안에서 옮기면(동작 ↔ 닫기) relatedTarget이 안이라 멈춘 채, 밖·창 밖(null)이면 떠남
   on('focusout', (e) => (inside = t.contains((e as FocusEvent).relatedTarget as Node | null)));
   document.addEventListener('visibilitychange', arm);
-  offVisible.set(t, () => document.removeEventListener('visibilitychange', arm));
+  // 297차: 알림이 빠질 때(닫기·한도·앱이 부르는 닫기) 그 시계도 지운다 — 전에는 일찍 닫은 알림의 시계가 남아 문맥 잃음 안내(24시간)는 되찾을 때마다 하나씩 쌓였다
+  offVisible.set(t, () => (clearTimeout(timer), document.removeEventListener('visibilitychange', arm)));
   arm();
   return close;
 }

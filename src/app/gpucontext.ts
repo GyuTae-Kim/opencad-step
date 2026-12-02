@@ -19,21 +19,25 @@ export const CONTEXT_RESTORED_MESSAGE = '3D 화면을 다시 그렸습니다.';
 
 /**
  * 뷰어의 문맥 잃음·되찾음에 안내를 단다. 잃음이 거듭 와도 안내는 하나이고, 되찾음 알림은 잃음 안내를 띄운 뒤에만 띄운다.
+ * 297차: 떠 있는 안내(잃음이든 되찾음이든)는 늘 하나 — 새 안내 전에 앞 것을 닫는다. 전에는 되찾음 알림을 쥐지 않아 잃고 되찾기가 빠르게 되풀이되면
+ * 「다시 그렸습니다」가 쌓여(알림 칸 한도 셋을 채워 읽던 알림을 밀어내고 거듭 읽힘) 다시 잃은 동안에도 남았다.
  * 돌려준 함수는 듣기를 풀고 남은 안내를 닫는다(뷰어를 없애면 코어가 알림을 모두 푼다)
  */
 export function watchGraphicsContext(v: Pick<Viewer3d, 'onContextLost' | 'onContextRestore'>, toast: ContextToast): () => void {
   let close: (() => void) | null = null;
+  /** 잃음 안내를 띄운 뒤 되찾기 전 */
+  let lost = false;
   const offLost = v.onContextLost(() => {
     close?.();
+    lost = true;
     // 되찾을 때까지 남기는 안내라 잃은 동안 다른 알림(저장 오류 등)이 쌓여도 한도로 빼지 않는다(144차)
     close = toast(CONTEXT_LOST_MESSAGE, 'warn', LOST_MS, true);
   });
   const offRestore = v.onContextRestore(() => {
-    const c = close;
-    if (!c) return;
-    close = null;
-    c();
-    toast(CONTEXT_RESTORED_MESSAGE, 'info', 3500);
+    if (!lost) return;
+    lost = false;
+    close?.();
+    close = toast(CONTEXT_RESTORED_MESSAGE, 'info', 3500);
   });
   return () => {
     offLost();

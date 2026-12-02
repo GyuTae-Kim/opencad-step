@@ -11,6 +11,7 @@
   "tests/app/cancel271.test.ts": 4825,
   "tests/app/clipboard281.test.ts": 2823,
   "tests/app/clockjump264.test.ts": 4377,
+  "tests/app/contextlost297.test.ts": 7300,
   "tests/app/contrast.test.ts": 302,
   "tests/app/core-split.test.ts": 906,
   "tests/app/ctxmenu.test.ts": 129,
