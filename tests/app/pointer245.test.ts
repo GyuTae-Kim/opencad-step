@@ -111,7 +111,8 @@ const ROWS: Row[] = [
     sites: { [APP]: 1 },
     proof: [
       // 278차: 마우스 누름은 앞 손가락·펜 누름의 click 거르기를 거둔다(inputswitch278 — 거르는 것은 같은 누름의 click뿐)
-      [APP, /this\.measureLock\.addEventListener\('pointerdown', \(e\) => \{\n {6}if \(e\.pointerType === 'mouse'\) return void \(lockPressedAt = -Infinity\);\n {6}e\.preventDefault\(\);\n {6}lockPressedAt = performance\.now\(\);\n {6}this\.toggleMeasureLock\(\);/],
+      // 298차: 손가락·펜도 주 누름(button 0)만 — 펜 옆 단추·지우개 누름은 마우스처럼 거르기만 거둔다(buttons298)
+      [APP, /this\.measureLock\.addEventListener\('pointerdown', \(e\) => \{\n {6}if \(e\.pointerType === 'mouse' \|\| e\.button !== 0\) return void \(lockPressedAt = -Infinity\);\n {6}e\.preventDefault\(\);\n {6}lockPressedAt = performance\.now\(\);\n {6}this\.toggleMeasureLock\(\);/],
       [APP, /정밀 조준 중 다른 손가락으로 누르면 둘째 손가락이라 click이 오지 않으므로 손가락·펜은 누르는 순간에 받는다/],
       [APP, /this\.measureLock\.addEventListener\('click', \(\) => \{\n {6}if \(performance\.now\(\) - lockPressedAt < 1000\) return;\n {6}this\.toggleMeasureLock\(\);/],
       [APP, /if \(v\.measureInferenceLock\) this\.unlockMeasure\(v\);\n {4}else if \(!this\.lockNow\(v\)\) this\.lockFailed\(\);/],

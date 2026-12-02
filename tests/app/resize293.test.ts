@@ -47,7 +47,8 @@ describe('293차: 창 크기 바뀜 고침 줄·새 듣개 0', () => {
     const bad = FIXES.filter(([, , file, re]) => !re.test(read(file))).map(([id, what, file, re]) => `${id} ${what} ${file} ${re}`);
     const count = (file: string, re: RegExp): number => read(file).match(re)?.length ?? 0;
     const listen = /addEventListener\(/g;
-    expect([bad, count(MENU, /addEventListener\('resize'/g), count(KEYNAV, /addEventListener\('resize'/g), count(MENU, listen), count(RESIZE, listen), count(MENU, /orientationchange|visualViewport/g), count(RESIZE, /orientationchange|visualViewport|'resize'/g)]).toEqual([[], 1, 1, 5, 7, 0, 0]);
+    // 298차: 메뉴 듣기 5 → 6(메뉴 칸 자신의 contextmenu 막기 — 메뉴와 함께 사라짐, 크기 듣기 아님 — buttons298)
+    expect([bad, count(MENU, /addEventListener\('resize'/g), count(KEYNAV, /addEventListener\('resize'/g), count(MENU, listen), count(RESIZE, listen), count(MENU, /orientationchange|visualViewport/g), count(RESIZE, /orientationchange|visualViewport|'resize'/g)]).toEqual([[], 1, 1, 6, 7, 0, 0]);
   });
 });
 

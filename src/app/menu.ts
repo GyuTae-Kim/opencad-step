@@ -100,6 +100,9 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
   const back = () => opener?.isConnected && (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex="0"]') : opener)?.focus({ preventScroll: true });
   closeMenu();
   const el = h('div', { class: 'menu', role: 'menu', 'aria-label': label });
+  // 298차: 메뉴 안 오른쪽 누름·펜 옆 단추·메뉴 키(Shift+F10)는 브라우저 문맥 메뉴를 막는다 — 전에는 앱 메뉴 위에 브라우저 메뉴가 함께 떴다.
+  // 명령은 하지 않는다(고르기는 주 누름 click·Enter·Space). 메뉴와 함께 사라지는 칸 듣개라 떼지 않는다
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
   const buttons: HTMLButtonElement[] = [];
   for (const it of items) {
     if (it.sep && buttons.length) el.append(h('div', { class: 'menu-sep', role: 'separator' }));
