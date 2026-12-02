@@ -39,7 +39,9 @@ export function readDisplaySettings(store: Store): DisplaySettings {
     if (!raw) return { ...DEFAULT_DISPLAY };
     const o = JSON.parse(raw) as Partial<DisplaySettings>;
     const unit: UnitChoice = o.unit === 'mm' || o.unit === 'in' ? o.unit : 'file';
-    const d = Number(o.decimals);
+    // 299차(손으로 고친 값·다른 판 탭이 쓴 값): 소수 자리는 수만 — 전에는 Number()가 null(NaN을 JSON으로 쓴 꼴)·''·false를 0, true를 1, '4'·[4]를 4로 바꿔
+    // 기본(3) 대신 그 자리 수로 측정·속성 값을 보였다. 수가 아니면 Number.isInteger가 걸러 기본
+    const d = o.decimals ?? NaN;
     const quality: Quality = o.quality === 'fine' || o.quality === 'finest' ? o.quality : 'normal';
     return { unit, decimals: Number.isInteger(d) ? Math.max(0, Math.min(MAX_DECIMALS, d)) : DEFAULT_DISPLAY.decimals, quality };
   } catch {
