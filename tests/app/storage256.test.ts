@@ -104,7 +104,8 @@ describe('256차 감사 표(소스 글): 저장소에 닿는 자리', () => {
   it('256차 고침 줄: 최근 문서 시각이 날짜 범위(±8.64e15 ms) 밖이면 0(I4), 시트 높이 되살리기는 유한한 수만·그릴 때 3D 보기 120px을 남기게(S8)', () => {
     expect([
       textOf(RECENT).includes('time: Math.abs(time) <= 8.64e15 ? time : 0'),
-      textOf(RESIZE).includes("if (h > 0 && h < Infinity) this.root.style.setProperty('--sheet-h', `min(${h}px, 100% - 120px)`);"),
+      // 299차 R1: 아래 끝도(SHEET_MIN — 120보다 작은 수가 시트를 줄이지 않게, storedvalues299)
+      textOf(RESIZE).includes("if (h > 0 && h < Infinity) this.root.style.setProperty('--sheet-h', `min(${Math.max(SHEET_MIN, h)}px, 100% - 120px)`);"),
     ]).toEqual([true, true]);
   });
 });
