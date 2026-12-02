@@ -45,7 +45,9 @@ export function openDialog(title: string, body: (HTMLElement | null)[], opts: { 
     if (current === el) current = null;
     el.remove();
     opts.onClose?.();
-    if (opener?.isConnected && !document.querySelector('dialog[open]')) opener.focus({ preventScroll: true });
+    // 294차: 연 단추가 그사이 크기 바뀜으로 숨었으면(넓은 화면 전용 「내보내기」로 연 그림 저장 상자를 연 채 좁은 화면) 그 도구 막대의 Tab 멈춤으로(293차 menu.ts back 꼴) —
+    // 전에는 숨은 단추로 보내 초점이 문서로 빠졌다
+    if (opener?.isConnected && !document.querySelector('dialog[open]')) (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex="0"]') : opener)?.focus({ preventScroll: true });
   };
   close.addEventListener('click', () => {
     if (current === el) closeDialog();

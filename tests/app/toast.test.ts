@@ -300,8 +300,9 @@ describe('알림이 닫힐 때 초점 — 알림 칸에 들어오기 전 자리�
   it('앱(원문): 알림 함수가 닫는 함수를 pushToast에서 받아 닫기·동작 버튼(닫고 실행)·돌려주는 값에 쓰고, 갈 곳이 없으면 3D 보기(문서 전이면 「파일 열기」)', () => {
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
     expect(app).toContain('const remove = pushToast(this.toasts, t, 3, ms, () => (this.doc ? this.viewer?.canvas : this.startOpen));');
-    expect(app).toMatch(/act\?\.addEventListener\('click', \(\) => \{\s*remove\(\);\s*action!\.run\(\);\s*\}\);/);
-    expect(app).toContain("close.addEventListener('click', remove);");
+    // 294차: 두 누름 모두 once로 감쌌다(두 번 누름의 둘째는 버림 — doubletap294)
+    expect(app).toMatch(/act\?\.addEventListener\(\s*'click',\s*once\(\(\) => \{\s*remove\(\);\s*action!\.run\(\);\s*\}\),\s*\);/);
+    expect(app).toContain("close.addEventListener('click', once(remove));");
     expect(app).not.toContain('const remove = () => t.remove();');
   });
 });

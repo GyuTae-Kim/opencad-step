@@ -128,8 +128,9 @@ describe('169차: 같은 일은 자리마다 같은 이름(WCAG 3.2.4)', () => {
       new RegExp(`this\\.${b} = h\\('button', \\{[^}]*'aria-label': '([^']+)'`).exec(app)?.[1],
       new RegExp(`this\\.${b}\\.addEventListener\\('click', \\(\\) => this\\.(\\w+)\\(`).exec(app)?.[1],
     ]);
-    const close = /this\.measureClose\.addEventListener\('click', \(\) => \{([\s\S]*?)\n {4}\}\);/.exec(app)?.[1] ?? '';
-    bar.push([/mode === 'select' \? '([^']+)'/.exec(app)?.[1], /\n {6}else if \(this\.(\w+)\(\)\) this\.selectionChanged\(\);$/.exec(close)?.[1]]);
+    // 294차: ✕ 처리기는 once로 감쌌다(두 번 누름의 둘째는 버림 — doubletap294) — 몸은 두 칸 더 들여 씀
+    const close = /this\.measureClose\.addEventListener\(\s*'click',\s*once\(\(\) => \{([\s\S]*?)\n {6}\}\),\s*\);/.exec(app)?.[1] ?? '';
+    bar.push([/mode === 'select' \? '([^']+)'/.exec(app)?.[1], /\n {8}else if \(this\.(\w+)\(\)\) this\.selectionChanged\(\);$/.exec(close)?.[1]]);
     expect(bar.map(([name, cmd]) => `${cmd} ${name}`)).toEqual([
       'fitSelection 맞춰 보기', 'showProps 속성', 'toggleMultiPick 여러 개 고르기', 'lookAtFace 정면', 'sectionByFace 자르기', 'clearSelection 고르기 풀기',
     ]);

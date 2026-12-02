@@ -68,8 +68,18 @@ export class VList {
     });
   };
 
+  /** 294차: 지난번 잰 굴림 상자 높이(onResize — 줄어들 때 보이던 탭 멈춤 줄을 다시 보이게) */
+  private viewH = 0;
+
   private readonly onResize = (): void => {
     this.measured = false;
+    // 294차: 창 높이가 줄거나(휴대폰 돌림·화면 나누기·시트 높이) 굴림 상자가 작아져 보이던 탭 멈춤 줄(고른 줄·초점 줄)이 아래로 빠지면 다시 보이게 굴린다 —
+    // 전에는 굴림 자리 그대로라 고른 줄이 화면 밖에 남았다. 사용자가 굴려 그 줄이 이미 안 보이던 자리는 건드리지 않는다(새 듣개 없음 — 있던 크기 관찰자)
+    const vh = this.scroller.clientHeight;
+    const i = this.pinned();
+    const top = i < 0 ? 0 : this.list.getBoundingClientRect().top + i * this.rowH - this.scroller.getBoundingClientRect().top - this.scroller.clientTop;
+    if (i >= 0 && vh < this.viewH && top >= 0 && top + this.rowH <= this.viewH && top + this.rowH > vh) this.reveal(i);
+    this.viewH = vh;
     this.onScroll();
   };
 

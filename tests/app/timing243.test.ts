@@ -362,7 +362,8 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     const app = textOf(APP);
     expect(app).toContain("const close = h('button', { type: 'button', class: 'icon-btn', 'aria-label': '알림 닫기' });");
     expect(app).toContain('const remove = pushToast(this.toasts, t, 3, ms, () => (this.doc ? this.viewer?.canvas : this.startOpen));');
-    expect(app).toContain("close.addEventListener('click', remove);");
+    // 294차: 두 번 누름의 둘째는 버린다(once — 닫힌 알림 자리로 내려온 다음 알림을 닫지 않게, doubletap294)
+    expect(app).toContain("close.addEventListener('click', once(remove));");
     const dom = textOf(DOM);
     expect(dom).toMatch(/const close = \(\): void => drop\(t, pressed\);/);
     // 283차: 올림·초점에 탭 숨김을 더해 멈추고(arm 하나 — 처음·떠난 뒤·탭이 다시 보인 뒤), 탭 숨김 듣개는 알림마다 하나(빠질 때 뗌 — hiddentab283)

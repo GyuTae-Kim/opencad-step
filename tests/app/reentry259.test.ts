@@ -79,8 +79,9 @@ const CALLS: Record<string, Record<string, number>> = {
 type Guard = '차례' | '깃발' | '막음' | '멱등' | '차례대로' | '살아 있음' | '동기';
 const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, re: RegExp][]][] = [
   ['V1·V24·V25', '파일 열기(고르기·끌어 놓기·연결 프로그램) — 입구 차례', ['차례'], [[APP, /const turn = \+\+this\.openSeq;\s*const attempt = beginOpen\('local'/]]],
-  ['V2·V3', '예제 열기 두 번 — 둘째의 load가 차례를 올리고 앞 받기·해석을 버림, 덮개는 마지막 load가 닫음', ['차례'], [
-    [APP, /openSample\(\): Promise<boolean> \{\s*\/\/ 255차[^\n]*\n\s*\+\+this\.openSeq;/],
+  // 294차: 예제를 여는 동안 둘째 누름은 앞 열기 그대로(sampleTurn 깃발 — 앞 해석을 끊고 처음부터 다시 하지 않음, doubletap294). 다른 입구가 그사이 차례를 올렸으면 새로 연다
+  ['V2·V3', '예제 열기 두 번 — 여는 동안 둘째는 앞 열기 그대로(294차), 다른 열기 뒤면 차례를 올리고 앞 받기·해석을 버림, 덮개는 마지막 load가 닫음', ['깃발', '차례'], [
+    [APP, /openSample\(\): Promise<boolean> \{\s*(?:\/\/[^\n]*\n\s*)+if \(this\.loading && this\.sampleTurn === this\.openSeq\) return Promise\.resolve\(false\);\s*\/\/ 255차[^\n]*\n\s*this\.sampleTurn = \+\+this\.openSeq;/],
     [APP, /const seq = \+\+this\.loadSeq;\s*this\.abort\?\.abort\(\);\s*this\.client\.cancel\(\);/],
     [APP, /\} finally \{\s*if \(seq === this\.loadSeq\) \{\s*this\.abort = null;\s*this\.setLoading\(null\);/],
   ]],

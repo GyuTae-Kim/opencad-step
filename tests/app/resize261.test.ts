@@ -101,7 +101,8 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
   ['Z19', '도구 막대 Tab 멈춤 — 창 resize 듣기 하나(앱 한 번, 같은 결과)', [[KEYNAV, /const onResize = \(\): void => \{\s*for \(const tb of root\.querySelectorAll\('\[role=toolbar\]'\)\) syncToolbar\(tb\);\s*\};/]]],
   ['Z20', '나무 가상 목록 — 크기 알림을 rAF 하나로 모음', [
     [TREE, /this\.raf \|\|= requestAnimationFrame\(/],
-    [TREE, /private readonly onResize = \(\): void => \{\s*this\.measured = false;\s*this\.onScroll\(\);/],
+    // 294차: 다시 재기와 rAF 사이에 보이던 탭 멈춤 줄을 줄어든 높이에 다시 보이게(새 듣개 없음 — doubletap294 A2②), 끝은 그대로 onScroll(rAF 하나)
+    [TREE, /private readonly onResize = \(\): void => \{\s*this\.measured = false;[\s\S]{0,900}?this\.viewH = vh;\s*this\.onScroll\(\);\s*\};/],
   ]],
   ['Z24', '코어 캔버스 — 감싸개 크기 관찰자·그릴 때 화소 비율·비율 질의 하나(코어 몫)', [
     [CORE, /this\.ro = new ResizeObserver\(\(entries\) => \{/],
