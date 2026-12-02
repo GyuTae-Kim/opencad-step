@@ -29,4 +29,39 @@ describe('289차 워크플로(소스 글)', () => {
     const job = /\n {2}baseline-reports:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n|$)/.exec(read('deploy.yml'))?.[1] ?? '';
     expect([job.length > 0, /^\s*needs:/m.test(job), job.includes('run: npx vite build'), job.includes('key: mobile-baseline-${{ github.sha }}')]).toEqual([true, false, true, false]);
   });
+
+  it('(295차) 한글 글꼴 캐시: PR 휴대폰 검사 두 작업의 받기만 앞 이미지 판 머리(restore-keys)로도 받고, 그 머리는 열쇠의 앞부분(noto-cjk-sans- — 288차 앞 명조 든 noto-cjk-ubuntu… 묶음은 맞지 않음), 남기기·배포 받기·남기기는 정확한 열쇠만', () => {
+    // 워크플로를 단계로 나눠 noto-cjk 캐시 단계만(단계 앞 주석은 그 앞 단계 몫 — actions/cache 줄이 없는 단계는 빠짐 — NC 283차 시험 꼴)
+    const steps = (f: string): string[] =>
+      read(f)
+        .split(/\n(?=\s*- (?:name|uses):)/)
+        .filter((s) => /noto-cjk/.test(s) && /actions\/cache\/(?:restore|save)@/.test(s));
+    const exact = /key: \$\{\{ steps\.glyph-key\.outputs\.key \}\}/;
+    const bad: string[] = [];
+    const pr = steps('mobile-validation.yml');
+    const restores = pr.filter((s) => /cache\/restore@/.test(s));
+    if (restores.length !== 2 || restores.some((s) => !exact.test(s) || !/restore-keys: \$\{\{ steps\.glyph-key\.outputs\.prefix \}\}/.test(s)))
+      bad.push(`mobile-validation 받기 ${restores.length}곳 — 둘 다 정확한 열쇠 + 앞 머리 restore-keys여야`);
+    for (const s of [...pr.filter((x) => /cache\/save@/.test(x)), ...steps('deploy.yml')])
+      if (/restore-keys/.test(s) || !exact.test(s)) bad.push(`정확한 열쇠만이어야: ${s.trim().split('\n')[0]}`);
+    // 열쇠 단계(두 작업·배포 둘)의 열쇠 = 머리 + 이미지 판: 머리 출력은 PR 두 작업에만, 그 머리는 열쇠 글의 앞부분 그대로(sans 포함)
+    const PREFIX = 'echo "prefix=noto-cjk-sans-${ImageOS:-}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"';
+    const KEY = 'k="noto-cjk-sans-$ImageOS-$RUNNER_ARCH-$ImageVersion"';
+    const mv = read('mobile-validation.yml');
+    const count = (t: string, s: string): number => t.split(s).length - 1;
+    if (count(mv, PREFIX) !== 2 || count(mv, KEY) !== 2) bad.push(`mobile-validation 머리 출력 ${count(mv, PREFIX)}곳·열쇠 ${count(mv, KEY)}곳(둘씩이어야)`);
+    if (count(read('deploy.yml'), 'prefix=') || count(read('deploy.yml'), KEY) !== 2) bad.push('deploy.yml: 머리 출력 없이 같은 열쇠 둘이어야');
+    const head = /prefix=([^"]+)"/.exec(PREFIX)![1]!.replace('${ImageOS:-}', '$ImageOS');
+    const key = /k="([^"]+)"/.exec(KEY)![1]!;
+    if (!key.startsWith(head) || key.slice(head.length) !== '$ImageVersion' || !head.startsWith('noto-cjk-sans-')) bad.push(`머리 ${head}가 열쇠 ${key}의 앞부분(이미지 판 앞)이 아님`);
+    // 288차 앞 옛 열쇠(명조 든 묶음 — 캐시 목록 noto-cjk-ubuntu26-X64-20261122.9.1)는 새 머리로 맞지 않는다
+    if ('noto-cjk-ubuntu26-X64-20261122.9.1'.startsWith(head.replace('$ImageOS', 'ubuntu26').replace('$RUNNER_ARCH', 'X64'))) bad.push('옛 명조 든 열쇠가 머리에 맞음');
+    // 앞 판 파일을 받으면(cache-hit false) 스크립트가 캐시 길 — 묶기(새 열쇠로 남기기 표시)는 받은 파일을 풀지 못한 apt 길 안에만
+    const sh = readFileSync(join(DIR, '../korean-glyphs.sh'), 'utf8');
+    const cacheAt = sh.indexOf('if [ -s "$c/files.tar" ] && sudo tar -xpf "$c/files.tar" -C / && sudo fc-cache -s; then');
+    const elseAt = sh.indexOf('\nelse\n', cacheAt);
+    const stageAt = sh.indexOf(': > "$bg/glyph-staged"');
+    if (!(cacheAt > 0 && elseAt > cacheAt && stageAt > elseAt)) bad.push(`korean-glyphs.sh 캐시 길·묶기 자리: ${cacheAt}·${elseAt}·${stageAt}`);
+    expect(bad).toEqual([]);
+  });
 });
