@@ -71,7 +71,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
       listen: [APP, DOM, DIALOG, MENU, TREE, PANELVIEW].map((f) => count(f, listen)),
       ro: count(TREE, /new ResizeObserver\(/g),
     };
-    expect(got).toEqual({ bad: [], once: [11, 1], listen: [53, 6, 5, 5, 18, 6], ro: 1 });
+    // 298차: menu.ts 듣기 5 → 6(메뉴 칸 자신의 contextmenu 막기 — 메뉴와 함께 사라짐 — buttons298)
+    expect(got).toEqual({ bad: [], once: [11, 1], listen: [53, 6, 5, 6, 18, 6], ro: 1 });
   });
 });
 

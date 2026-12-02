@@ -501,8 +501,9 @@ export class StepApp {
     this.measureLock = h('button', { type: 'button', class: 'mb-btn icon mb-lock', title: '지금 방향 잠그기(다시 누르면 풀기)', 'aria-label': '방향 잠금', 'aria-pressed': 'false', hidden: true }, icon('lock', 16));
     // 278차: 마우스 누름은 앞 손가락·펜 누름의 click 거르기를 거둔다(나무 줄 길게 누르기와 같은 꼴 — 2-in-1 기기에서 손가락으로 누른 1초 안 마우스 click이 버려졌다)
     let lockPressedAt = -Infinity;
+    // 298차: 손가락·펜도 주 누름(button 0)만 — 전에는 펜 옆 단추(오른쪽 누름 2)·지우개(5) 누름에도 잠금이 뒤집혔다(click이 오지 않는 누름, 같은 누름에 브라우저 메뉴)
     this.measureLock.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return void (lockPressedAt = -Infinity);
+      if (e.pointerType === 'mouse' || e.button !== 0) return void (lockPressedAt = -Infinity);
       e.preventDefault();
       lockPressedAt = performance.now();
       this.toggleMeasureLock();
