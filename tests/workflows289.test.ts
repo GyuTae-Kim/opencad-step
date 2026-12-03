@@ -332,6 +332,37 @@ describe('289차 워크플로(소스 글)', () => {
     ]);
     expect(bad, bad.join('\n')).toEqual([]);
   });
+
+  // 313차(단계 시간 흔들림 감사 — NC 302차 꼴): 최근 PR 열 번의 browser-check 확인 단계 6~19초 폭은 playwright-cli open(시스템 Chrome)의 찬 시작이었다(같은 CPU 판에서
+  // 1.9~13.1초). validate-mobile(CI 7차)과 같은 Chrome 데우기 줄을 browser-check에도 — 글꼴 캐시 받기 뒤·checkout 앞(285차 자리), 도구 기다림이 warm.rc까지 기다리고
+  // rc 검사는 글꼴·도구 둘 그대로(데우기 실패가 확인을 막지 않음). 확인 단계 명령·Chrome 설정은 그대로
+  it('(313차) 휴대폰 검사 두 작업은 같은 Chrome 데우기를 뒤에서 띄우고(글꼴 캐시 받기 뒤·checkout 앞), Chrome을 띄우는 단계 앞에서 warm.rc까지 기다린다 — 데우기 실패는 막지 않음', () => {
+    const mv = read('mobile-validation.yml');
+    const job = (name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(mv)?.[1] ?? '';
+    const steps = (j: string): string[] => j.split(/\n(?=\s*- (?:name|uses|run):)/);
+    const WARM = 'Start warming Chrome in the background';
+    const CHROME: Record<string, string> = { 'validate-mobile': 'Compare cold mobile loads', 'browser-check': 'Check the candidate build in a mobile browser' };
+    const bad: string[] = [];
+    const lines: string[] = [];
+    for (const [name, launch] of Object.entries(CHROME)) {
+      const ss = steps(job(name));
+      const names = ss.map((s) => /- name: (.+)/.exec(s)?.[1] ?? /- (?:uses|run): (.+)/.exec(s)?.[1] ?? '');
+      const at = names.indexOf(WARM);
+      if (at < 0 || names.lastIndexOf(WARM) !== at) {
+        bad.push(`${name}: 데우기 단계 ${names.filter((n) => n === WARM).length}개`);
+        continue;
+      }
+      lines.push(/^ +(nohup sh -c .+)$/m.exec(ss[at]!)?.[1] ?? '');
+      if (names[at - 1] !== 'Restore the Korean glyph files of the last install' || names[at + 1] !== 'actions/checkout@v5') bad.push(`${name}: 데우기 자리 ${names[at - 1]} → 데우기 → ${names[at + 1]}`);
+      const wait = ss.findIndex((s) => /until \[[^\n]*"\$RUNNER_TEMP\/bg\/warm\.rc"/.test(s));
+      if (wait < 0 || wait > names.indexOf(launch)) bad.push(`${name}: warm.rc 기다림 ${wait} · Chrome 띄움(${launch}) ${names.indexOf(launch)}`);
+      if (!ss[wait]?.includes('"$RUNNER_TEMP/bg/warm.log"')) bad.push(`${name}: 기다림 단계가 데우기 기록 끝을 찍지 않음`);
+      if (/cat "\$RUNNER_TEMP\/bg\/warm\.rc"/.test(job(name))) bad.push(`${name}: 데우기 rc로 실패를 냄(확인을 막음)`);
+    }
+    if (lines.length !== 2 || lines[0] !== lines[1] || !['timeout 60', '--user-data-dir="$RUNNER_TEMP/bg/warm-profile"', 'echo 0 > "$RUNNER_TEMP/bg/warm.rc"'].every((s) => lines[0]!.includes(s)))
+      bad.push(`데우기 줄이 두 작업에서 다르거나 꼴이 아님: ${lines.join(' ‖ ')}`);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
 });
 
 /** 312차 셸 시험이 만든 임시 폴더(파일 끝에 지움 — ci-guard 18·26번) */
