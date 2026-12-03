@@ -76,6 +76,7 @@
   "tests/app/inputerror242.test.ts": 450,
   "tests/app/inputswitch278.test.ts": 1964,
   "tests/app/interference.test.ts": 4880,
+  "tests/app/interrupt328.test.ts": 9990,
   "tests/app/isolate.test.ts": 1153,
   "tests/app/joins237.test.ts": 376,
   "tests/app/keyface.test.ts": 930,
