@@ -129,6 +129,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'A5',
+    // 314차(undo314): 잘못 누른 최근 문서 ✕·「모두 지우기」 뒤 「되돌리기」 — 읽어 둔 바이트는 이 알림 동안만 쥔다(닫히면 지운 그대로 — 있던 동작)
+    what: '최근 문서 ✕·「모두 지우기」 뒤 「…지웠습니다」(파일 바이트를 읽어 둔 때만)',
+    times: [['info', 10_000]],
+    action: '되돌리기',
+    elsewhere: null,
+    verdict: '가',
+    sites: { [`${APP} toast`]: 1 },
+    proof: [[APP, /undo && this\.toast\(r \? `\$\{isolateText\(r\.name\)\}을\(를\) 최근 문서에서 지웠습니다\.` : '최근 문서를 모두 지웠습니다\.', 'info', 10_000, \{ label: '되돌리기', run: \(\) => void undo\(\)\.then\(\(\) => this\.refreshRecent\(\)\) \}\)/]],
+  },
+  {
     id: 'E1',
     what: '파일 열기 오류(showError — role=alert)',
     times: [['error', 9000]],
@@ -352,13 +363,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 257차: 파일 내보내기 실패 알림 셋(E3)을 더해 62 → 65·읽기만 51 → 54
   // 301차: 간섭 검사 워커 파일을 받지 못함(A2 fail)을 더해 65 → 66·동작 든 자리 11 → 12
   // 302차: 깨진 보기 링크 경고(W7)를 더해 66 → 67·읽기만 54 → 55
-  it('알림을 띄우는 자리 67이 파일·부르는 꼴마다 갈래 17의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 12·읽기만 55, 어기는 것 0', () => {
+  // 314차: 최근 문서 지운 뒤 「되돌리기」(A5)를 더해 갈래 17 → 18·67 → 68·동작 든 자리 12 → 13(undo314)
+  it('알림을 띄우는 자리 68이 파일·부르는 꼴마다 갈래 18의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 13·읽기만 55, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([17, 67, 12, 55]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([18, 68, 13, 55]);
     // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

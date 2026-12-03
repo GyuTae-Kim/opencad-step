@@ -43,8 +43,8 @@ const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 type Site = [needle: string, count: number, id: string, eq?: true];
 const SITES: Record<string, Site[]> = {
   'src/app/app.ts': [
-    ['void this.recent.clear().then(', 1, 'P2'],
-    ['void this.recent.remove(r.id).then(', 1, 'P2'],
+    // 314차: ✕·「모두 지우기」 두 줄을 forgetRecent 한 줄로(keep·remove·clear·refreshRecent·되돌리기 모두 안에서 받아 거절 안 함 — undo314)
+    ['void this.recent.keep(r && [r.id]).then(', 1, 'P2'],
     ['void this.recent.touch(r.id).then(', 1, 'P2'],
     ['void this.recent.add(file.name, file).then(', 1, 'P2'],
     ['void this.refreshRecent()', 6, 'P1'],
