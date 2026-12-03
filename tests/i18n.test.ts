@@ -262,7 +262,8 @@ describe('language URLs and UI presentation', () => {
     // 빈 고르기의 문맥 메뉴에 함께 나오는 두 항목(전체 보기 F · 모두 보이기)은 네 언어 모두 다른 말
     for (const {code} of languages.filter(item => item.code !== 'ko'))
       expect(translate('전체 보기', code), code).not.toBe(translate('모두 보이기', code));
-    expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('전체 보기 (F)', code))).toEqual(['View all (F)', '全体表示 (F)', '缩放到全部 (F)', 'Alles einpassen (F)']);
+    // 321차(WCAG 3.2.4): 일본어 말풍선도 단추·메뉴 「全体を表示」와 같은 말(전에는 「全体表示 (F)」 — consistent321)
+    expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('전체 보기 (F)', code))).toEqual(['View all (F)', '全体を表示 (F)', '缩放到全部 (F)', 'Alles einpassen (F)']);
     expect(translate('그리기 모드: 음영 · 음영+모서리 · 와이어프레임 · X-ray · 숨은선 제거 · 단색, 외곽선·부품 색 구분·분해 보기', 'de')).toMatch(/^Darstellungsmodus: Schattiert · /);
   });
   it('keeps parameters, code names, numbers and brackets where the Korean source has them', () => {
