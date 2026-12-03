@@ -1679,7 +1679,8 @@ export class StepApp {
     }
     const ids = [...ranges.keys()];
     resetSelection(d);
-    d.items = { ids, label };
+    // 318차: 면 범위로 칠한 묶음 — 다시 삼각화는 잇지 않는다(carryDocState)
+    d.items = { ids, label, ranges: true };
     this.paint({ ranges });
     this.selectionChanged();
     v.fitItems(ids);
@@ -1810,7 +1811,7 @@ export class StepApp {
     const v = this.viewer;
     if (!d || !v) return;
     resetSelection(d);
-    d.items = { ids: [p.a, p.b], label: interferenceLabel(d, p) };
+    d.items = { ids: [p.a, p.b], label: interferenceLabel(d, p), ranges: true };
     this.paint(p.inside ? { ids: [p.a] } : { ranges: { [p.a]: triRanges(p.trisA), [p.b]: triRanges(p.trisB) } });
     this.selectionChanged();
     v.fitItems(p.inside ? [p.a] : [p.a, p.b]);
