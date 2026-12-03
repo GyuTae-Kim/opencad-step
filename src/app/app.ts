@@ -622,10 +622,13 @@ export class StepApp {
         this.forgetRecent(back);
       }),
     );
+    // 332차(WCAG 2.2.6): 브라우저가 사이트 자료를 지우면(비공개 창 닫기·Safari 7일·저장 공간 압박) 최근 문서가 말없이 사라지고 빈 카드는 숨어 까닭도 남지 않았다 —
+    // 둘째 안내로 미리 알린다(persist()는 Firefox가 권한 물음 창을 띄워 저절로 부르지 않는다)
     this.recentCard.append(
       h('div', { class: 'recent-head' }, h('h3', { id: 'recent-title' }, '최근 문서'), clearRecent),
       this.recentList,
       h('p', { class: 'recent-note' }, icon('lock', 14), h('span', {}, '파일은 이 기기의 이 브라우저에만 남고 서버로 보내지 않습니다.')),
+      h('p', { class: 'recent-note' }, icon('info', 14), h('span', {}, '브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 열지 않을 때, 저장 공간이 모자랄 때).')),
     );
     return h(
       'div',

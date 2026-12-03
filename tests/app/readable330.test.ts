@@ -98,7 +98,9 @@ const longest = (ko: string): number => Math.max(em(ko), ...LOCALES.map((d) => e
 // 글 원문(앱 코드·첫 화면 소개) — 코드 꼴이 바뀌어 못 찾으면 아래 셈이 실패한다
 const LEAD = /h\('p', \{ class: 'lead' \}, '([^']+)'\)/.exec(APP_TS)?.[1] ?? '';
 const FACTS = [...APP_TS.matchAll(/h\('li', \{[^}]*\}, icon\('\w+', (\d+)\), h\('span', \{[^}]*\}, '([^']+)'\)\)/g)];
-const NOTE = /h\('p', \{ class: 'recent-note' \}, icon\('lock', (\d+)\), h\('span', \{\}, '([^']+)'\)\)/.exec(APP_TS);
+// 332차: 최근 문서 카드 안내 문단 둘(이 브라우저에만 남음 · 브라우저가 지우면 사라짐 — 같은 칸·같은 아이콘 크기) — 문단 틈은 .recent-note 위 바깥 여백
+const NOTES = [...APP_TS.matchAll(/h\('p', \{ class: 'recent-note' \}, icon\('(?:lock|info)', (\d+)\), h\('span', \{\}, '([^']+)'\)\)/g)];
+const NOTE = NOTES[0];
 const TOAST_ICON = Number(/class: `toast \$\{kind\}`[^\n]*?icon\(kind === 'info' \? 'info' : 'warn', (\d+)\)/.exec(APP_TS)?.[1]);
 const BOOT_P = [...INDEX.matchAll(/<p>([^<]+?)<\/p>/g)].map((m) => m[1]!.replace(/\s+/g, ' ').trim());
 /** 측정 띠 안내(두 점·면·여러 개·개체 — 손가락 기기 꼴 포함; 패널 아래 띠 안내는 패널 폭) */
@@ -147,8 +149,8 @@ const BLOCKS: Block[] = [
     box: CARD - sideX(get(APP, '.recent', 'padding')) - border('.recent') - sideX(get(APP, '.recent-note', 'margin')) - Number(NOTE?.[1]) - px(get(APP, '.recent-note', 'gap')),
     font: px(get(APP, '.recent-note', 'font-size')),
     lh: lh('.recent-note'),
-    gap: null,
-    texts: [NOTE?.[2] ?? ''],
+    gap: NOTES.length > 1 ? top(get(APP, '.recent-note', 'margin')) : null,
+    texts: NOTES.map((m) => m[2]!),
   },
   { name: '시작 화면 오류 .start-error', box: CARD - sideX(get(APP, '.start-error', 'padding')) - border('.start-error'), font: FS, lh: lh('.start-error'), gap: null },
   {
@@ -184,8 +186,8 @@ const row = (b: Block): string =>
   `${b.name}: ${fx(line(b), 1)}em(칸 ${Number.isFinite(b.box) ? `${fx(b.box / b.font, 1)}em` : '글 길이'}) · 줄 간격 ${b.lh} · 문단 틈 ${b.gap === null ? '-' : fx(b.gap / (b.lh * b.font), 2)}`;
 
 describe('330차 (A) 긴 글 읽기 꼴(소스 CSS·글 원문 정적 셈)', () => {
-  it('글 원문을 찾는다(시작 화면 소개·알림 줄 넷·최근 문서 안내·첫 화면 소개 두 문단·측정 띠 안내 열넷·알림 아이콘·패널 최대 폭)', () => {
-    expect([!!LEAD, FACTS.length, !!NOTE, BOOT_P.length, HINTS.length, TOAST_ICON, PANEL_MAX]).toEqual([true, 4, true, 2, 14, 16, 720]);
+  it('글 원문을 찾는다(시작 화면 소개·알림 줄 넷·최근 문서 안내 둘(332차)·첫 화면 소개 두 문단·측정 띠 안내 열넷·알림 아이콘·패널 최대 폭)', () => {
+    expect([!!LEAD, FACTS.length, NOTES.length, BOOT_P.length, HINTS.length, TOAST_ICON, PANEL_MAX]).toEqual([true, 4, 2, 2, 14, 16, 720]);
   });
 
   it('글 덩이 표(넓은 화면 1920px — 한 줄 em·줄 간격·문단 틈 ÷ 줄 높이)를 고정한다', () => {
@@ -193,7 +195,7 @@ describe('330차 (A) 긴 글 읽기 꼴(소스 CSS·글 원문 정적 셈)', () 
       '첫 화면 소개 .boot: 48.0em(칸 48.0em) · 줄 간격 1.7 · 문단 틈 0.59',
       '시작 화면 소개 .lead: 40.0em(칸 47.7em) · 줄 간격 1.45 · 문단 틈 -',
       '시작 화면 알림 줄 .start-facts li: 45.8em(칸 45.8em) · 줄 간격 1.45 · 문단 틈 0.32',
-      '최근 문서 안내 .recent-note: 47.2em(칸 47.2em) · 줄 간격 1.45 · 문단 틈 -',
+      '최근 문서 안내 .recent-note: 47.2em(칸 47.2em) · 줄 간격 1.45 · 문단 틈 0.34',
       '시작 화면 오류 .start-error: 45.7em(칸 45.7em) · 줄 간격 1.45 · 문단 틈 -',
       '알림 글 .toast span: 36.9em(칸 36.9em) · 줄 간격 1.45 · 문단 틈 -',
       '측정 띠 안내 .mb-hint: 48.5em(칸 글 길이) · 줄 간격 1.3 · 문단 틈 -',
