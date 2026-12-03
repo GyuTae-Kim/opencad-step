@@ -363,6 +363,52 @@ describe('289차 워크플로(소스 글)', () => {
       bad.push(`데우기 줄이 두 작업에서 다르거나 꼴이 아님: ${lines.join(' ‖ ')}`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
+
+  // 315차(꾸러미 취약점·낡음 감사 — NC 304차 꼴): 앱 번들(dependencies)에 알려진 high 이상 취약점이 생기면 PR 휴대폰 검사 browser-check(임계 경로 밖)가 경고 주석·작업 요약
+  // 한 줄로 알린다 — 알리기만(continue-on-error·2분 끊기·조건 없음), 개발 도구(--omit=dev)는 빼고(315차: jsdom → ws high 1), 판 올리기·npm audit fix는 하지 않는다.
+  // 형 검사 뒤·도구 기다림 앞(설치를 기다리는 틈 — 로컬 0.43초). 단계 셸을 가짜 npm으로 갈래마다 본다 — ci-guard 26번: 요약은 이 시험이 만든 임시 폴더 안 파일
+  it('(315차) browser-check는 형 검사 뒤·도구 기다림 앞에서 앱 번들 취약점만 알린다 — 경고 주석·요약 한 줄, 검사를 막지 않고 꾸러미를 바꾸지 않음', () => {
+    const mv = read('mobile-validation.yml');
+    const job = (name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(mv)?.[1] ?? '';
+    const steps = (j: string): string[] => j.split(/\n(?=\s*- (?:name|uses|run):)/);
+    const NAME = 'Note known vulnerabilities in app dependencies';
+    const bad: string[] = [];
+    const where = FLOWS.flatMap((f) => steps(read(f)).filter((s) => s.includes(`- name: ${NAME}`)).map(() => f));
+    if (JSON.stringify(where) !== JSON.stringify(['mobile-validation.yml'])) bad.push(`알리는 단계 자리: ${JSON.stringify(where)}`);
+    const ss = steps(job('browser-check'));
+    const names = ss.map((s) => /- name: (.+)/.exec(s)?.[1] ?? /- (?:uses|run): (.+)/.exec(s)?.[1] ?? '');
+    const at = names.indexOf(NAME);
+    if (at < 1 || names[at - 1] !== 'npm run typecheck' || names[at + 1] !== 'Wait for browser check tools (Korean glyphs, playwright-cli)') bad.push(`단계 차례: ${names.join(' · ')}`);
+    const note = at < 0 ? '' : ss[at]!;
+    for (const s of ['continue-on-error: true', 'timeout-minutes: 2', 'if out=$(npm audit --omit=dev --audit-level=high 2>&1); then', 'tail -n 1', 'tail -n 20', '::warning title=Vulnerable app dependencies::', '>> "$GITHUB_STEP_SUMMARY"'])
+      if (!note.includes(s)) bad.push(`알리는 단계에 없음: ${s}`);
+    if (/^\s*if:/m.test(note)) bad.push('알리는 단계가 조건부(성공·실패 모두에서 한 번이어야)');
+    if (/audit fix|npm (?:install|i|update|ci)\b/.test(note.replace(/^\s*#.*$/gm, ''))) bad.push('알리는 단계가 꾸러미를 바꿈');
+    // 단계 셸을 가짜 npm으로: 0이면 끝 줄만, 아니면 끝 20줄·경고 주석·요약 한 줄 — 셸은 늘 0으로 끝난다(검사를 막지 않음)
+    const script = /\n {8}run: \|\n((?: {10}.*(?:\n|$))+)/.exec(note)?.[1]?.replace(/^ {10}/gm, '') ?? '';
+    const dir = mkdtempSync(join(tmpdir(), 'step-audit315-'));
+    temps.push(dir);
+    writeFileSync(join(dir, 'step.sh'), script);
+    writeFileSync(join(dir, 'npm'), ['#!/bin/sh', '[ "$*" = "audit --omit=dev --audit-level=high" ] || exit 3', 'printf "%s\\n" "$FAKE_OUT"', 'exit "$FAKE_RC"', ''].join('\n'), { mode: 0o755 });
+    let n = 0;
+    const sh = (fake: Record<string, string>): string => {
+      const sum = join(dir, `summary-${n++}`);
+      writeFileSync(sum, '');
+      const env = { PATH: `${dir}:${process.env.PATH ?? ''}`, GITHUB_STEP_SUMMARY: sum, FAKE_OUT: 'found 0 vulnerabilities', FAKE_RC: '0', ...fake };
+      const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', join(dir, 'step.sh')], { encoding: 'utf8', env, timeout: 20_000 });
+      const out = r.stdout.trim().split('\n');
+      const warn = out.filter((l) => l.startsWith('::warning title=Vulnerable app dependencies::')).length;
+      return `${r.status} 줄 ${out.length} 경고 ${warn} 요약 ${readFileSync(sum, 'utf8').split('\n').filter(Boolean).length} 끝 ${out.at(-1 - warn)}`;
+    };
+    const many = Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n');
+    expect([sh({}), sh({ FAKE_OUT: `${many}\nfound 0 vulnerabilities` }), sh({ FAKE_OUT: 'ws  8.0.0 - 8.22.2\nSeverity: high\n1 high severity vulnerability', FAKE_RC: '1' }), sh({ FAKE_OUT: many, FAKE_RC: '1' })], bad.join('\n')).toEqual([
+      '0 줄 1 경고 0 요약 0 끝 found 0 vulnerabilities',
+      '0 줄 1 경고 0 요약 0 끝 found 0 vulnerabilities',
+      '0 줄 4 경고 1 요약 1 끝 1 high severity vulnerability',
+      '0 줄 21 경고 1 요약 1 끝 line 29',
+    ]);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
 });
 
 /** 312차 셸 시험이 만든 임시 폴더(파일 끝에 지움 — ci-guard 18·26번) */
