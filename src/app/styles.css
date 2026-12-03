@@ -348,6 +348,10 @@ input::placeholder {
   border-bottom: 0;
   opacity: 0.6;
 }
+/* 326차(WCAG 1.4.11): 켠 메뉴 단추(단면·고르기 단위)의 ▾는 강조색 글 × 0.6이면 켠 바탕 위 밝게 2.47·어둡게 2.77:1 — 켠 단추에서만 불투명(5.02·4.82:1) */
+.toolbar .btn.on.has-menu::after {
+  opacity: 1;
+}
 .tool-sep {
   flex: none;
   width: 1px;
@@ -1418,6 +1422,10 @@ span.check input {
 .link-btn.sel {
   background: var(--accent-soft);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+/* 326차(1.4.11): PMI 의미 표 고른 줄(옅은 강조 바탕) 안 고른 이름 단추는 바탕을 두 겹 쌓지 않는다(197차 칩 꼴) — 겹치면 어두운 테마 왼쪽 강조 막대 2.61:1(줄 바탕 위 3.37) */
+.vgrid-row.sel .link-btn.sel {
+  background: transparent;
 }
 /* 끈 줄(옅은 글 — 54차)의 이름 버튼은 마우스·고름 바탕 위에서만 흐린 글로(옅은 글은 밝게 4.43·4.31, 어둡게 4.33·4.00:1 — 198차, 나무 숨긴 마디 꼴) */
 table.grid tr.off .link-btn:hover,
