@@ -104,6 +104,7 @@
   "tests/app/menu.test.ts": 118,
   "tests/app/merging.test.ts": 8046,
   "tests/app/motion.test.ts": 96,
+  "tests/app/nofeature304.test.ts": 5225,
   "tests/app/normals.test.ts": 5650,
   "tests/app/numedge292.test.ts": 3025,
   "tests/app/numinput269.test.ts": 4628,
