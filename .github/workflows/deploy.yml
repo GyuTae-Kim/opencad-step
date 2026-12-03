@@ -68,7 +68,8 @@ jobs:
     needs: [build, test]
     runs-on: ubuntu-latest
     # 307차: 작업 시간 제한(없으면 360분). 최근 실행 10초 × 3 → 최소 10분이지만, 안의 글꼴 깔기 단계(15분 — 이미지 판이 바뀐 첫 실행)보다 넉넉히 20분
-    timeout-minutes: 20
+    # 311차: 20 → 35분 — 글꼴 깔기(15분)와 실제 사이트 확인(15분 — 맨 끝 단계) 둘이 모두 끝까지 가도 앞 단계와 함께 들어가게
+    timeout-minutes: 35
     steps:
       # 글꼴 스크립트(.github/korean-glyphs.sh — 올리기 뒤 글꼴 단계)를 쓰려고
       - uses: actions/checkout@v5
@@ -127,6 +128,34 @@ jobs:
         with:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
+      # 311차(NC 300차 꼴 — 배포 뒤 실제 사이트 확인 감사): 위 올리기는 gh-pages 가지에 밀고 끝나고, 그 가지를 사이트로 내놓는 GitHub Pages 빌드(pages-build-deployment —
+      # 따로 도는 실행)가 실패하거나 멈추면 사이트는 옛 판으로 남는데 이 실행은 성공이었다(아무도 보지 않았다). 이 빌드의 서비스 워커 판 이름(dist/sw.js의 CACHE 줄 —
+      # tools/sw-source.mjs)이 실제 주소(site/metadata.json url)의 sw.js에 보일 때까지 3초마다 받아 본다. 끝 시간 660초 = Pages CDN 수명(cache-control max-age=600 —
+      # 311차 실측) + 60초. 끝내 안 보이면 ::error와 작업 요약 줄로 이 작업을 실패시킨다(310차 PR 휴대폰 검사의 「Note a failed main deploy」가 다음 PR에 알린다).
+      # 실측(311차 — 최근 Pages 빌드 40번 모두 성공): 올린 뒤 Pages 빌드 끝까지 23~47초(가운데 28초) — main 배포가 그만큼 늘고 PR 검사는 그대로.
+      # 몸통을 받아 case로 찾는다(관 잇기 없이 — curl 실패·끊김이 grep 종료 코드에 묻히지 않게). 뒤 배포가 이 실행을 끊으면(concurrency) 확인도 함께 끊긴다(뒤 배포가 제 판을 본다)
+      - name: Confirm the live site serves this build
+        timeout-minutes: 15
+        run: |
+          want=$(grep -m1 '^const CACHE = ' dist/sw.js || true)
+          url="$(jq -r .url site/metadata.json)sw.js"
+          if [ -z "$want" ]; then echo "::error title=Live site check::dist/sw.js has no CACHE line"; exit 1; fi
+          start=$(date +%s)
+          while :; do
+            body=$(curl --fail --silent --max-time 10 "$url" || true)
+            case "$body" in
+              *"$want"*)
+                echo "Live site serves this build after $(( $(date +%s) - start )) s: $url ($want)" >> "$GITHUB_STEP_SUMMARY"
+                echo "live after $(( $(date +%s) - start )) s"
+                exit 0
+                ;;
+            esac
+            if [ $(( $(date +%s) - start )) -ge 660 ]; then break; fi
+            sleep 3
+          done
+          echo "::error title=Live site still old::$url did not serve $want within 660 s — check the pages-build-deployment run"
+          echo "Live site still old after 660 s: $url does not serve $want (check the pages-build-deployment run)" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   # 284차(SKP 285차와 같은 꼴): 휴대폰 검사(mobile-validation.yml)가 PR마다 기준(= 이 main 커밋)의 lighthouse 세 번(282차가 잰 #325 기준 셋 18.8초 —
   # 283차 어림 validate-mobile −17.4초)을 다시 재지 않게, 위에서 남긴 이 커밋의 빌드(mobile-baseline-<커밋>)로 기준만 세 번 재 그 보고서(baseline-1..3.report.json·html)와

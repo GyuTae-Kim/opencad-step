@@ -138,7 +138,8 @@ describe('289차 워크플로(소스 글)', () => {
         'ci.yml test 10',
         'deploy.yml build 10',
         'deploy.yml test 15',
-        'deploy.yml deploy 20',
+        // 311차: 맨 끝 실제 사이트 확인 단계(15분)를 더해 20 → 35(글꼴 깔기 15 + 확인 15 + 앞 단계)
+        'deploy.yml deploy 35',
         'deploy.yml baseline-reports 20',
         'mobile-validation.yml validate-mobile 25',
         'mobile-validation.yml browser-check 20',
@@ -191,6 +192,44 @@ describe('289차 워크플로(소스 글)', () => {
     const names = steps(bc).map((s) => /- name: (.+)/.exec(s)?.[1] ?? /- uses: (\S+)/.exec(s)?.[1] ?? '');
     const at = names.indexOf('Note a failed main deploy');
     if (at < 1 || names[at - 1] !== 'Note the runner CPU' || at > names.indexOf('Note why the browser check failed')) bad.push(`단계 차례: ${names.join(' · ')}`);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  // 311차(배포 뒤 실제 사이트 확인 — NC 300차 꼴): 올리기는 gh-pages 가지에 밀고 끝나 GitHub Pages 빌드(pages-build-deployment)가 실패·멈춰 사이트가 옛 판으로 남아도
+  // main 배포는 성공이었다. deploy 작업 맨 끝 단계가 이 빌드의 서비스 워커 판 줄(dist/sw.js `const CACHE = '…'` — tools/sw-source.mjs)이 실제 주소(site/metadata.json url)의
+  // sw.js에 보일 때까지 3초마다 받아 보고, 660초(CDN max-age 600 실측 + 60) 안에 안 보이면 ::error·작업 요약과 함께 실패한다. 관 잇기 없이 몸통을 받아 찾고(curl 실패가 묻히지 않게),
+  // 조건·continue-on-error 없이(실패가 그 실행 결과 — 310차 PR 경고가 읽는다), 단계 끊기는 끝 시간보다 넉넉히(15분 — 작업 35분, 위 307차 표)
+  it('(311차) main 배포 deploy 작업 맨 끝에서 이 빌드의 판 이름이 실제 주소 sw.js에 보일 때까지 확인하고, 660초 안에 안 보이면 ::error·작업 요약으로 실패한다', () => {
+    const job = /\n {2}deploy:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n|$)/.exec(read('deploy.yml'))?.[1] ?? '';
+    const steps = job.split(/\n(?=\s*- (?:name|uses):)/);
+    const bad: string[] = [];
+    const where = FLOWS.flatMap((f) => read(f).split(/\n(?=\s*- (?:name|uses):)/).filter((s) => s.includes('- name: Confirm the live site serves this build')).map(() => f));
+    if (JSON.stringify(where) !== JSON.stringify(['deploy.yml'])) bad.push(`확인 단계 자리: ${JSON.stringify(where)}`);
+    const last = steps[steps.length - 1] ?? '';
+    if (!last.includes('- name: Confirm the live site serves this build')) bad.push(`deploy 작업 맨 끝 단계가 확인 단계가 아님: ${/- name: (.+)/.exec(last)?.[1]}`);
+    for (const s of [
+      'timeout-minutes: 15',
+      "want=$(grep -m1 '^const CACHE = ' dist/sw.js || true)",
+      'url="$(jq -r .url site/metadata.json)sw.js"',
+      'body=$(curl --fail --silent --max-time 10 "$url" || true)',
+      '*"$want"*)',
+      '-ge 660 ]; then break; fi',
+      'sleep 3',
+      '::error title=Live site still old::',
+      '>> "$GITHUB_STEP_SUMMARY"',
+      'exit 1',
+    ])
+      if (!last.includes(s)) bad.push(`확인 단계에 없음: ${s}`);
+    if (/^\s*(?:if|continue-on-error):/m.test(last)) bad.push('확인 단계가 조건부이거나 실패를 삼킴(continue-on-error)');
+    // 관(|) 하나만 — 「|| true」(실패해도 다음 받기로)는 관이 아니다
+    if (/curl[^\n]*(?<!\|)\|(?!\|)/.test(last)) bad.push('curl 출력을 관으로 넘김(실패가 묻힘)');
+    // 끊기: 단계 15분 > 끝 시간 660초, 작업 35분 > 글꼴 깔기 15 + 확인 15
+    const stepMin = Number(/^\s*timeout-minutes: (\d+)$/m.exec(last)?.[1]);
+    if (!(stepMin * 60 > 660)) bad.push(`단계 끊기 ${stepMin}분이 끝 시간 660초보다 짧음`);
+    // 찾는 판 줄은 서비스 워커 원본이 만들고, 실제 주소는 사이트 정보의 url(끝 「/」) — 둘 중 하나가 바뀌면 이 단계가 늘 실패하거나 엉뚱한 곳을 본다
+    if (!readFileSync(join(DIR, '../../tools/sw-source.mjs'), 'utf8').includes("const CACHE = 'opencad-step-${version}';")) bad.push('tools/sw-source.mjs에 CACHE 줄(판 이름)이 없음');
+    const url = (JSON.parse(readFileSync(join(DIR, '../../site/metadata.json'), 'utf8')) as { url?: string }).url ?? '';
+    if (!/^https:\/\/[^/]+\/.*\/$/.test(url)) bad.push(`site/metadata.json url ${url} — https로 시작하고 「/」로 끝나야`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 });
