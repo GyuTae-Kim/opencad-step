@@ -105,6 +105,7 @@
   "tests/app/merging.test.ts": 8046,
   "tests/app/motion.test.ts": 96,
   "tests/app/motion306.test.ts": 5278,
+  "tests/app/names313.test.ts": 9525,
   "tests/app/nofeature304.test.ts": 5225,
   "tests/app/normals.test.ts": 5650,
   "tests/app/numedge292.test.ts": 3025,

@@ -342,6 +342,8 @@ export class StepApp {
   private readonly recentList = h('ul', { class: 'recent-list' });
   private readonly recentCard = h('section', { class: 'recent', 'aria-labelledby': 'recent-title', hidden: true });
   private recentSeq = 0;
+  /** 313차: 설명 칸 id 셈(알림 글·최근 문서 줄의 크기·때 — 같은 이름 단추를 설명으로 가른다, 문서 안에서 겹치지 않게) */
+  private descIds = 0;
   /** 259차: 저장한 파일을 읽는 중인 최근 문서 항목(같은 줄을 두 번 누르면 둘째는 버린다) */
   private recentReading: string | null = null;
   /** 259차: 끌어 놓은 손질 파일을 차례대로 받는 줄(앞 놓기를 끝까지 마친 뒤 다음) */
@@ -743,10 +745,12 @@ export class StepApp {
 
   private recentRow(r: RecentEntry, now: number, locale: string): HTMLElement {
     // 파일 이름은 번역하지 않는다(방향 가둠·길이 한도 — ftext.ts). 238차(WCAG 1.4.12): 말줄임 이름은 말풍선에 전체(글 간격을 넓히면 더 일찍 잘려 다시 볼 곳이 없었다)
-    const open = h('button', { type: 'button', class: 'recent-open' }, fileSpan(r.name, 'recent-name', r.name), h('span', { class: 'recent-meta' }, `${formatBytes(r.size)} · ${recentTimeLabel(r.time, now, locale)}`));
+    // 313차(WCAG 2.4.6): 이름이 같은 파일 둘(크기가 달라 다른 줄)이면 ✕ 이름도 같아 그 줄의 크기·때 칸을 ✕ 설명으로(줄마다 다른 id)
+    const meta = `recent-meta-${++this.descIds}`;
+    const open = h('button', { type: 'button', class: 'recent-open' }, fileSpan(r.name, 'recent-name', r.name), h('span', { class: 'recent-meta', id: meta }, `${formatBytes(r.size)} · ${recentTimeLabel(r.time, now, locale)}`));
     // 저장한 파일이 없어 이 줄을 지우면(openRecent) ✕와 같은 자리로(148차 — 전에는 다시 그린 목록에서 누른 버튼이 빠져 초점이 문서로 빠졌다)
     open.addEventListener('click', once(() => void this.openRecent(r, recentFocus(open, this.recentList, this.startOpen))));
-    const del = h('button', { type: 'button', class: 'icon-btn recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${isolateText(r.name)}` });
+    const del = h('button', { type: 'button', class: 'icon-btn recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${isolateText(r.name)}`, 'aria-describedby': meta });
     del.append(icon('close', 16));
     // 294차: 두 번 누름의 둘째는 버린다(once) — 지우고 다시 그리면 다음 줄이 이 자리로 올라와 둘째 누름이 그 줄 ✕까지 지웠다
     del.addEventListener(
@@ -3524,6 +3528,13 @@ export class StepApp {
     const act = action ? h('button', { type: 'button', class: 'btn small toast-act' }, action.label) : null;
     const t = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status', 'data-keep': keep }, icon(kind === 'info' ? 'info' : 'warn', 16), h('span', { 'data-i18n-ui': ui }, ...(Array.isArray(msg) ? msg.flatMap((m, i) => (i ? [' ', h('span', {}, ...warningNodes(m))] : [h('span', {}, ...warningNodes(m))])) : [msg])), act, close);
     const remove = pushToast(this.toasts, t, 3, ms, () => (this.doc ? this.viewer?.canvas : this.startOpen));
+    // 313차(WCAG 2.4.6·4.1.2): 알림이 둘 이상 떠 있으면 ✕·동작 단추가 같은 이름(「알림 닫기」·「다시 시도」)이라 그 알림 글 칸을 설명으로(알림마다 다른 id —
+    // 글 칸은 번역층이 옮기는 칸이라 다섯 언어 그대로). 글 칸은 아이콘 다음 둘째 자식
+    const say = t.children[1];
+    if (say) {
+      say.id = `toast-msg-${++this.descIds}`;
+      for (const b of [act, close]) b?.setAttribute('aria-describedby', say.id);
+    }
     // 294차: 두 번 누름의 둘째는 버린다(once) — 알림 칸은 아래에 붙은 세로 줄이라 닫힌 알림 자리로 위 알림이 내려와 둘째 누름이 그 알림을 닫거나 실행했다
     act?.addEventListener(
       'click',

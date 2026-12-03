@@ -307,7 +307,7 @@ const rowsOf = (cs: Cell[], ko: Map<Element, Cell>): string[] =>
 
 /**
  * 이름을 따로 단 칸(236차 KBD 꼴 · 칸 · 보이는 글 · 이름 — 한국어). 다섯 언어 값은 README 개발 절 241차 문단·.runtime/r241 표.
- * 나머지 글이 보이는 칸(도구 막대·제목 막대 글 단추·탭·메뉴 항목·나무 줄·이름 단추·시작 화면·최근 문서·알림 동작·측정 종류·분해 방식·손질 단추·대화 상자 저장 등)은
+ * 나머지 글이 보이는 칸(도구 막대·제목 막대 글 단추·탭·메뉴 항목·이름 단추(313차부터 나무 줄은 표 #14)·시작 화면·최근 문서·알림 동작·측정 종류·분해 방식·손질 단추·대화 상자 저장 등)은
  * 이름이 내용에서 와 늘 품는다(따로 단 이름 없음)
  */
 const TABLE: [form: string, tag: string, text: string, name: string][] = [
@@ -329,6 +329,12 @@ const TABLE: [form: string, tag: string, text: string, name: string][] = [
   ['#24·#25 (사방)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(ΔX; ΔY; ΔZ)'],
   ['#23 단면 숫자 칸(옆 이름표 — 241차 고침)', 'input.section-num[number]', 'X =', 'X = 단면 위치(숫자)'],
   ['#22 이름 거르기 입력(자리 글)', 'input.tree-filter[search]', '이름·자리 이름·제품 번호로 거르기', '이름·자리 이름·제품 번호로 거르기'],
+  // 313차: 나무 줄 이름은 그 줄 이름 칸(aria-labelledby — 안에 든 눈 단추 이름 「… 숨기기」가 섞이지 않게), 보이는 글 = 이름(×n 칩이 있으면 칩도)
+  ['#14 나무 줄(이름 칸 labelledby — 313차)', 'div.tree-row', 'asm', 'asm'],
+  ['#14', 'div.tree-row.sel', `#${PD}`, `#${PD}`],
+  ['#14', 'div.tree-row.body-row', '바디 1', '바디 1'],
+  ['#14', 'div.tree-row.body-row', '바디 2', '바디 2'],
+  ['#14', 'div.tree-row', '블록', '블록'],
   ['#31·#32 부품별 보이기(감싼 이름표 — 파일 글)', 'input[checkbox]', `#${PD}`, `#${PD} 보이기`],
   ['#31·#32', 'input[checkbox]', '블록', '블록 보이기'],
   ['#30·#31 레이어 보이기(줄 이름 단추)', 'input[checkbox]', `#${LAYER}`, `#${LAYER} 레이어 보이기`],
@@ -446,8 +452,8 @@ const NAME_SITES: Record<string, number> = {
   'panel.ts': 5,
   // 레이어 보이기 상자
   'panelview.ts': 1,
-  // PMI 표(labelledby)·줄 보이기 상자
-  'pmiview.ts': 2,
+  // PMI 표(labelledby)·줄 보이기 상자, 313차 이름 없는 의미 PMI 이름 단추(labelledby → 종류·값 칸 — 이름 있는 줄은 달지 않음)
+  'pmiview.ts': 3,
   // 밀도 칸
   'propsview.ts': 1,
   // 패널 크기 손잡이
@@ -455,8 +461,8 @@ const NAME_SITES: Record<string, number> = {
   // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기)
   'sectionbar.ts': 8,
   'toolbar.ts': 1,
-  // 나무 도구·모델 트리·눈·부품별 보이기 표·상자
-  'treeview.ts': 5,
+  // 나무 도구·모델 트리·눈·부품별 보이기 표·상자, 313차 나무 줄(labelledby → 줄 이름 칸·×n 칩)
+  'treeview.ts': 6,
 };
 
 describe('241차: 원문의 이름 다는 자리', () => {

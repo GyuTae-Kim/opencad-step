@@ -202,7 +202,8 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         let nameCell: HTMLElement;
         // 면에 이어진 PMI는 이름을 누르면 그 면을 강조하고 맞춰 본다
         if (x.faces?.length) {
-          const b = h('button', { type: 'button', class: 'link-btn', title: SEM_TAP }, fileSpan(x.name || '—'));
+          // 313차(WCAG 4.1.2·2.4.6): 이름 없는 줄의 단추 글은 「—」뿐이라(기호만 — 여럿이면 같은 이름) 같은 줄 종류·값 칸을 이름으로(보이는 칸 — 종류는 번역층이 옮김)
+          const b = h('button', { type: 'button', class: 'link-btn', title: SEM_TAP, 'aria-labelledby': x.name ? null : `pmi-sem-${i} pmi-sem-${i}-v` }, fileSpan(x.name || '—'));
           // 137차: 두 번 누르기의 둘째 누름(detail 2)은 풀지 않고, 첫 누름이 풀었으면 다시 강조·맞춤 — 두 번 누르기는 표현 PMI 줄처럼 늘 강조된 채 끝난다
           // (전에는 첫 누름이 강조·맞춤, 둘째 누름이 곧 풀었다). 한 번 누르기(Enter·Space는 0)는 다시 누르면 풂, 셋째부터는 받지 않음
           b.addEventListener('click', (ev) => {
@@ -218,7 +219,9 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         } else (nameCell = fileSpan(x.name || '—', '', x.name || undefined)).setAttribute('role', 'cell');
         const value = fileSpan(x.value || '—', 'mono', x.value);
         value.setAttribute('role', 'cell');
-        return h('div', { class: 'vgrid-row', role: 'row' }, h('span', { role: 'cell', title: `${x.type} · #${x.stepId}` }, semanticLabel(x.type)), nameCell, value);
+        // 313차: 종류·값 칸 id(이름 없는 줄 이름 단추의 aria-labelledby — 한 표에서 줄 차례마다 하나)
+        value.id = `pmi-sem-${i}-v`;
+        return h('div', { class: 'vgrid-row', role: 'row' }, h('span', { role: 'cell', title: `${x.type} · #${x.stepId}`, id: `pmi-sem-${i}` }, semanticLabel(x.type)), nameCell, value);
       },
       (row, i) => {
         const on = d.items?.label === labelOf(i);
