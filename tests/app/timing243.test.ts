@@ -121,7 +121,8 @@ const ROWS: Row[] = [
     proof: [
       [APP, /const act = tweakCut \? \{ label: '파일로 내보내기', run: \(\) => void this\.tweakTool\?\.exportFile\(d\) \} : undefined;\s*const ms = tweakCut \? 9000 : cut\.length \? 6000 : 3500;/],
       [APP, /this\.toast\(\['보기 링크를 복사했습니다[^\]]*\], cut\.length \? 'warn' : 'info', ms, act\);/],
-      [APP, /this\.toast\(\['클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다\.', \.\.\.cut\], 'warn', ms, act\);/],
+      // 303차: 넣은 화면(iframe — 주소 막대 없음)이면 같은 알림 자리의 글만 「복사하지 못했습니다」로(embed303)
+      [APP, /this\.toast\(\[framed \? '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다\.' : '클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다\.', \.\.\.cut\], 'warn', ms, act\);/],
       [BAR, /\{ label: '손질 내보내기\(JSON 파일\)', disabled: !this\.anyTweak, run: \(\) => tweak\.exportFile\?\.\(\) \}/],
     ],
   },

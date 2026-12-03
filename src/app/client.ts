@@ -71,7 +71,9 @@ export class ParseClient {
     try {
       w = this.ensure();
     } catch (e) {
-      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+      // 303차: 워커를 만들지 못하면(다른 사이트에 넣은 화면 — sandbox가 출처를 없애 new Worker가 SecurityError, CSP 등) 브라우저 영어 원문
+      // (「Failed to construct 'Worker': … origin 'null'.」)이 열기 오류 알림에 그대로 들어갔다 — 알기 쉬운 글로(까닭은 cause)
+      return Promise.reject(new Error('이 페이지에서는 파일 해석 기능을 시작하지 못했습니다(넣은 페이지가 막았을 수 있습니다).', { cause: e }));
     }
     const id = ++this.seq;
     // 워커는 새 해석을 받으면 앞 문서의 적분을 그만두고 곡면 정의도 버린다

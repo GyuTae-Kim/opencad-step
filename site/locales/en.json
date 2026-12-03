@@ -842,6 +842,8 @@
   "큰 반지름 {0}": "Major radius {0}",
   "클립보드를 쓸 수 없어 {0}을(를) 파일로 저장했습니다.": "The clipboard is unavailable, so {0} was saved as a file.",
   "클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다.": "The clipboard is unavailable, so the view link was put in the address bar.",
+  "클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다.": "The clipboard is unavailable, so the view link could not be copied.",
+  "이 페이지에서는 파일 해석 기능을 시작하지 못했습니다(넣은 페이지가 막았을 수 있습니다).": "The file analysis feature could not start on this page (the embedding page may have blocked it).",
   "타원 모서리": "Elliptical edge",
   "테마": "Theme",
   "통계": "Statistics",

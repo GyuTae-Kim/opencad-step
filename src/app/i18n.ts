@@ -159,7 +159,9 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     }
     language = next;
     control.setLanguage(language);
-    history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    // 303차: 출처 없는 틀(다른 사이트에 넣은 화면 — sandbox)은 경로를 바꾸는 replaceState가 SecurityError(쿼리·해시만 됨) — 전에는 여기서 던져 화면 언어가 절반만 바뀌고
+    // 잡히지 않은 거부였다. 주소만 그대로 둔다(화면은 고른 언어, 새로 고치면 처음 언어)
+    try { history.replaceState(history.state,'',url.pathname+url.search+url.hash); } catch { /* 주소는 그대로 */ }
     metadata(); canvasLabels(); update(presentationRoot);
     mountSelector();
     root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
