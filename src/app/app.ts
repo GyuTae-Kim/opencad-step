@@ -36,7 +36,7 @@ import type { Hi } from './hipaint';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
-import { EMBED_ACCEPT, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, stemName, withoutOnceParams } from './files';
+import { EMBED_ACCEPT, OPEN_SAME_SITE, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
@@ -824,16 +824,23 @@ export class StepApp {
     ++this.openSeq;
     const name = baseName(url) || 'model.stp';
     return this.load(name, async (signal, progress) => {
-      const res = await fetch(url, { signal });
+      // 302차: 받기가 끊기면(오프라인·도중 끊김·넘겨진 곳이 막음 — 브라우저 TypeError 「Failed to fetch」 등 영어 글이 알림에 그대로 들어갔다) 알기 쉬운 글로(까닭은 cause).
+      // 취소·다른 열기(신호 끊김 — AbortError)는 그대로 load가 조용히 거둔다
+      const net = (e: unknown): never => {
+        throw signal.aborted ? e : new Error('주소에서 파일을 받지 못했습니다 — 인터넷 연결을 확인하십시오.', { cause: e });
+      };
+      const res = await fetch(url, { signal }).catch(net);
+      // 302차: 넘겨진(redirect) 끝 주소도 같은 사이트만 — 같은 출처 검사(parseStartQuery)가 첫 주소에만 걸려 다른 사이트로 넘겨진 파일(그쪽이 CORS를 열면)을 열었다
+      if (res.url && !sameOriginUrl(res.url, url)) throw new Error(OPEN_SAME_SITE);
       if (!res.ok) throw new Error(`주소에서 파일을 받지 못했습니다(HTTP ${res.status}).`);
       const total = Number(res.headers.get('content-length')) || 0;
-      if (!res.body) return res.arrayBuffer();
+      if (!res.body) return res.arrayBuffer().catch(net);
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
       let got = 0;
       let last = 0;
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await reader.read().catch(net);
         if (done) break;
         chunks.push(value);
         got += value.length;
@@ -3811,10 +3818,18 @@ export class StepApp {
     consumeLaunchFiles((files) => void this.openFile(files[0]!));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다
     acceptEmbeddedFiles((files) => this.openFile(files[0]!, false), { accept: EMBED_ACCEPT });
-    // 보기 링크(#view=…): 다음에 여는 문서에 적용, 문서가 열린 뒤 바뀌면 바로
-    this.pendingView = decodeViewLink(location.hash);
+    // 보기 링크(#view=…): 다음에 여는 문서에 적용, 문서가 열린 뒤 바뀌면 바로.
+    // 302차: view가 있는데 읽을 칸이 하나도 없으면(잘림·고친 링크 — 깨진 퍼센트·NaN·꼴이 아닌 몸) 한 줄 경고 — 전에는 조용히 지나가(258차) 받은 사람이 링크가 깨진 줄 몰랐다.
+    // 칸 하나라도 읽히면 그 칸만 걸고(나머지는 viewlink.ts가 버림), view가 없는 해시는 그대로 조용히
+    const hashView = (): ViewLink | null => {
+      const h = location.hash;
+      const link = decodeViewLink(h);
+      if (!link && /(?:^#|&)view=/.test(h)) this.toast('주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).', 'warn');
+      return link;
+    };
+    this.pendingView = hashView();
     window.addEventListener('hashchange', () => {
-      const link = decodeViewLink(location.hash);
+      const link = hashView();
       if (!link) return;
       if (this.doc && !this.loading) void this.applyViewLink(link);
       else this.pendingView = link;
@@ -3832,12 +3847,14 @@ export class StepApp {
       if (!document.hidden) void this.refreshRecent().then(this.recentList.contains(a) ? recentFocus(a, this.recentList, this.startOpen) : undefined);
       else this.letGo();
     });
-    const q = parseStartQuery(location.search, location.href);
+    // 302차: 상대 ?open= 주소는 문서 기준 주소(document.baseURI — 언어 쪽은 <base href="../">로 앱 뿌리, sw.js 등록과 같은 꼴)로 푼다. 전에는 페이지 주소 기준이라
+    // 언어를 바꾼 뒤(i18n.ts — ?open=을 그대로 둔 채 /en/로) 새로 고치거나 그 주소를 보내면 ?open=models/a.stp가 /en/models/a.stp로 풀려 받지 못했다
+    const q = parseStartQuery(location.search, document.baseURI);
     if (q.openError) this.showError([q.openError]);
-    // 공유 받기(?recent=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게)
-    if (q.recent || q.shareError) history.replaceState(history.state, '', withoutOnceParams(location.href));
-    if (q.shareError) this.toast(q.shareError === 'too-big' ? '공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.' : '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.', 'warn', 8000);
-    if (q.recent) await this.openRecentId(q.recent);
+    // 공유 받기(?recent=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게). 302차: 빈 값도(이름이 있으면 — 알리고 지운다)
+    if (q.recent !== null || q.shareError !== null) history.replaceState(history.state, '', withoutOnceParams(location.href));
+    if (q.shareError !== null) this.toast(q.shareError === 'too-big' ? '공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.' : '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.', 'warn', 8000);
+    if (q.recent !== null) await this.openRecentId(q.recent);
     else if (q.open) await this.openUrl(q.open);
     else if (q.sample) await this.openSample();
     else {

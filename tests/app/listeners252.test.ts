@@ -78,7 +78,8 @@ interface Row {
 const ROWS: Row[] = [
   { id: 'W1~8', file: APP, recv: 'window', n: 8, events: 'keydown·keydown(캡처)·keyup·blur·dragenter·dragover·dragleave·drop', when: 'app', at: /private bindWindow\(\): void \{\s*window\.addEventListener\('keydown', \(ev\) => this\.onKey\(ev\)\);/ },
   { id: 'W15', file: APP, recv: 'window', n: 1, events: 'pointermove(268차 — 끌기 뒤 첫 움직임에 남은 끌어 놓기 덮개를 걷는다)', when: 'app', at: "window.addEventListener('pointermove', () => {\n      if (!depth) return;" },
-  { id: 'W9', file: APP, recv: 'window', n: 1, events: 'hashchange', when: 'app', at: "this.pendingView = decodeViewLink(location.hash);\n    window.addEventListener('hashchange', () => {" },
+  // 302차: 시작과 해시 바꿈이 같은 hashView(읽을 칸이 없는 보기 링크면 한 줄 경고 — openlink302)를 부른다(듣개는 그대로 하나)
+  { id: 'W9', file: APP, recv: 'window', n: 1, events: 'hashchange', when: 'app', at: "this.pendingView = hashView();\n    window.addEventListener('hashchange', () => {" },
   { id: 'W16', file: APP, recv: 'window', n: 1, events: 'pageshow(274차 — 뒤로·앞으로 가기로 되살린 쪽은 최근 문서를 다시 읽는다)', when: 'app', at: "window.addEventListener('pageshow', (e) => {\n      if (e.persisted) void this.refreshRecent();" },
   { id: 'W17·W18', file: APP, recv: 'window', n: 2, events: 'beforeprint·afterprint(275차 — 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두고 걷는다)', when: 'app', at: "window.addEventListener('beforeprint', () => {\n      unprint();" },
   { id: 'W19', file: APP, recv: 'window', n: 1, events: 'storage(285차 — 같은 앱을 연 다른 탭이 고른 테마를 따라간다, 쓰지 않음; 295차 — 저장소 비우기(key null)도)', when: 'app', at: "window.addEventListener('storage', (e) => {\n      if (e.key === THEME_KEY || e.key === null) this.setTheme(readStoredTheme(safeLocalStorage()), false);" },

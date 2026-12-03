@@ -58,28 +58,33 @@ export function stemName(name: string): string {
 export interface StartQuery {
   /** ?open=<주소>(같은 출처만) — 풀어 둔 절대 주소 */
   open: string | null;
-  /** ?open 값이 있었지만 받아들이지 않은 이유 */
+  /** ?open 값이 있었지만 받아들이지 않은 이유(302차: 빈 값·빈칸도) */
   openError: string | null;
   /** ?sample — 예제 바로 열기 */
   sample: boolean;
-  /** ?recent=<id> — 최근 문서(공유 받기로 넣은 파일) 바로 열기 */
+  /** ?recent=<id> — 최근 문서(공유 받기로 넣은 파일) 바로 열기(302차: 빈 값이면 빈 글 — 없음이 아니다) */
   recent: string | null;
-  /** ?share-error=<까닭> — 공유 받기 실패(no-file·too-big·store) */
+  /** ?share-error=<까닭> — 공유 받기 실패(no-file·too-big·store, 302차: 빈 값이면 빈 글) */
   shareError: string | null;
 }
+
+/** ?open 주소가 다른 사이트일 때(넘겨진 끝 주소도 — app.ts openUrl) */
+export const OPEN_SAME_SITE = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
 
 /**
  * 시작 주소 인자 읽기. `?open=`은 이 페이지와 같은 출처(http·https)의 주소만 받는다
  * (다른 사이트 파일을 몰래 받아 오지 않게). `?sample`은 값과 관계없이 예제를 연다.
+ * 302차: 알아본 이름(open·recent·share-error)은 빈 값도 있는 것으로 — 전에는 없음과 같아 링크가 알림 없이 아무 일도 하지 않았고 한 번 쓰는 인자는 주소에 남았다
  */
 export function parseStartQuery(search: string, pageHref: string): StartQuery {
   const q = new URLSearchParams(search);
-  const out: StartQuery = { open: null, openError: null, sample: q.has('sample'), recent: q.get('recent') || null, shareError: q.get('share-error') || null };
-  const raw = q.get('open');
-  if (raw !== null && raw.trim()) {
-    const url = sameOriginUrl(raw.trim(), pageHref);
+  const out: StartQuery = { open: null, openError: null, sample: q.has('sample'), recent: q.get('recent'), shareError: q.get('share-error') };
+  const raw = q.get('open')?.trim();
+  if (raw === '') out.openError = '?open 주소가 비어 있습니다.';
+  else if (raw) {
+    const url = sameOriginUrl(raw, pageHref);
     if (url) out.open = url;
-    else out.openError = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
+    else out.openError = OPEN_SAME_SITE;
   }
   return out;
 }

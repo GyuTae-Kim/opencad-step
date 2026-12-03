@@ -38,7 +38,7 @@ const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 
 /**
  * 감사 표(.runtime/r286 progress (A) 표의 id): 파일 → [줄 조각, 줄 수, id]. 줄마다 표 차례대로 처음 맞는 조각에 센다(eq면 앞뒤 빈칸을 뗀 줄 전체가 같아야).
- * P1~P25는 처리됨·거절 안 됨(근거는 표), K는 약속 아님(값 버림). 새 자리는 표에 판정과 함께 더한다
+ * P1~P26은 처리됨·거절 안 됨(근거는 표 — P26은 302차), K는 약속 아님(값 버림). 새 자리는 표에 판정과 함께 더한다
  */
 type Site = [needle: string, count: number, id: string, eq?: true];
 const SITES: Record<string, Site[]> = {
@@ -81,6 +81,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.copyViewLink()', 1, 'P17'],
     ['this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f, d)).catch(console.error)', 1, 'P16'],
     ['void nextPaint().then(put)', 1, 'P25'],
+    // 302차: 주소 받기(openUrl)의 fetch·read·arrayBuffer 거절을 알기 쉬운 글로 바꿔 다시 던짐(신호가 끊긴 AbortError는 그대로) — load의 await 안이라 load catch가 받는다(거부 아님)
+    ['.catch(net)', 3, 'P26'],
     ['void registerServiceWorker(', 1, 'P20'],
     ['void this.toast(msg, kind, ms)', 1, 'K'],
     ['void this.contextMenuAt(x, y)', 1, 'K'],

@@ -78,7 +78,8 @@ describe('파일 이름·주소 인자', () => {
     expect(bad.open).toBeNull();
     expect(bad.openError).toMatch(/같은 사이트/);
     expect(parseStartQuery('?open=javascript:alert(1)', page).open).toBeNull();
-    expect(parseStartQuery('?open=', page)).toEqual({ open: null, openError: null, sample: false, recent: null, shareError: null });
+    // 302차: 빈 ?open=은 없음이 아니라 까닭 글(openlink302)
+    expect(parseStartQuery('?open=', page)).toEqual({ open: null, openError: '?open 주소가 비어 있습니다.', sample: false, recent: null, shareError: null });
     // 공유 받기(서비스 워커가 보낸 한 번짜리 인자)
     expect(parseStartQuery('?recent=a.stp%3A12', page).recent).toBe('a.stp:12');
     expect(parseStartQuery('?share-error=too-big', page).shareError).toBe('too-big');

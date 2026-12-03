@@ -108,6 +108,7 @@
   "tests/app/numinput269.test.ts": 4628,
   "tests/app/olddoc260.test.ts": 2489,
   "tests/app/onface.test.ts": 762,
+  "tests/app/openlink302.test.ts": 5755,
   "tests/app/opennotice.test.ts": 177,
   "tests/app/overlap.test.ts": 6626,
   "tests/app/overlappanel.test.ts": 1923,
