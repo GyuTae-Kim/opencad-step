@@ -52,8 +52,9 @@ afterEach(() => {
 
 describe('175차: 앱 화면 영역과 랜드마크', () => {
   it('뿌리 바로 밑 보이는 칸은 모두 랜드마크이거나 랜드마크가 품는다 — 도구 막대(role=toolbar)는 제목 막대(banner)가 품고, 같은 종류 랜드마크 이름은 겹치지 않는다', () => {
-    // 뿌리 차례(DOM·Tab 차례 — 그대로)와 랜드마크 요소
-    expect(APP).toMatch(/root\.replaceChildren\(title, this\.toolbar\.el, workspace, status, this\.fileInput\);/);
+    // 뿌리 차례(DOM·Tab 차례 — 그대로)와 랜드마크 요소. 320차: 맨 앞 「본문으로 건너뛰기」 단추(WCAG 2.4.1 — 영역 밖 쪽 첫 Tab 칸이 관례, 초점 때만 보임 — bypass320)
+    expect(APP).toMatch(/root\.replaceChildren\(skip, title, this\.toolbar\.el, workspace, status, this\.fileInput\);/);
+    expect(APP).toMatch(/const skip = h\('button', \{ type: 'button', class: 'btn skip-link' \}, '본문으로 건너뛰기'\);/);
     expect(APP).toMatch(/const workspace = h\('main', \{ class: 'workspace' \}, this\.viewEl, this\.panel\.el\);/);
     expect(APP).toMatch(/const status = h\('footer', \{ class: 'statusbar' \},/);
     const owns = titleOwns();

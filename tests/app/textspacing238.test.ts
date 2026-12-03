@@ -294,6 +294,14 @@ const CELLS: Cell[] = [
     proof: [ICON_TITLE],
   },
   { sels: ['.brand b'], text: '앱 이름 「OpenCAD」 조각(손가락 420 이하·375 미만)', kind: 'label', why: '앱 아이콘으로 — 쪽 제목·h1 글 전체', proof: APP_TITLE },
+  // 320차(WCAG 2.4.1): 초점이 가면 .btn.skip-link:focus가 크기·자름을 풀어 .btn 꼴 한 줄(최소 높이 — 따라 큼)로 보인다(bypass320)
+  {
+    sels: ['.skip-link'],
+    text: '건너뛰기 단추(초점이 없을 때)',
+    kind: 'label',
+    why: '초점 때만 보이는 칸 — 그때는 크기를 못 박지 않은 .btn 한 줄',
+    proof: [['app.ts', /const skip = h\('button', \{ type: 'button', class: 'btn skip-link' \}, '본문으로 건너뛰기'\);/]],
+  },
 
   // ── 글 없음 ──
   { sels: ['.icon-btn', '.explode-bar > .icon-btn', '.recent .recent-del'], text: '#7 아이콘 단추', kind: 'notext', why: '아이콘 — 이름은 말풍선·aria-label' },
@@ -400,10 +408,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 90(273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 91(273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(90);
+    expect(KNOWN.size).toBe(91);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -445,10 +453,10 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
     expect(proofs(CELLS.filter((c) => mainKind(c) === 'over'), SRC)).toEqual([]);
   });
 
-  it('표 요약: 90선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 12(296차 −2)·굴림 4·숨긴 이름 10·글 없음 22·골격 3·위 칸 11', () => {
+  it('표 요약: 91선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 12(296차 −2)·굴림 4·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 22·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 17, grows: 12, scroll: 4, label: 10, notext: 22, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 17, grows: 12, scroll: 4, label: 11, notext: 22, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });

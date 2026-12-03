@@ -509,6 +509,7 @@
   "보이는 메시가 둘 이상이어야 간섭을 검사합니다.": "At least two visible meshes are needed for an interference check.",
   "보이는 부품끼리 서로 뚫고 지나가거나 한 부품이 다른 부품 안에 든 곳을 찾습니다(맞닿음은 간섭이 아님)": "Finds where visible parts pass through each other or one part lies inside another (touching is not interference)",
   "보통(빠름)": "Normal (fast)",
+  "본문으로 건너뛰기": "Skip to content",
   "부품": "Parts",
   "부품 1개": "1 part",
   "부품 {0}": "Part {0}",

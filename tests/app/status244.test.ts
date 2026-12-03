@@ -326,7 +326,8 @@ const ROWS: Row[] = [
     kind: '정적',
     heard: 'out',
     sites: { [`${APP} text`]: 1, [`${APP} children`]: 2 },
-    proof: [[APP, /root\.replaceChildren\(title, this\.toolbar\.el, workspace, status, this\.fileInput\);/]],
+    // 320차: 맨 앞 건너뛰기 단추(쪽 첫 Tab 칸 — 알림 칸 아님, bypass320)
+    proof: [[APP, /root\.replaceChildren\(skip, title, this\.toolbar\.el, workspace, status, this\.fileInput\);/]],
   },
   {
     id: 'N16',

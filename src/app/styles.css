@@ -297,6 +297,29 @@ input::placeholder {
 .btn.link {
   color: var(--text-dim);
 }
+/*
+ * 320차(WCAG 2.4.1 블록 건너뛰기): 앱 뿌리 맨 앞 「본문으로 건너뛰기」 단추(app.ts) — 초점이 없으면 .sr-only와 같은 1화소 자름, 초점이 가면 제목 막대 왼쪽 위에
+ * .btn 꼴로(위·왼쪽 안전 영역 안, 올려 둬도 바탕이 비치지 않게 .btn 올림 규칙 뒤). z 2: 제목 막대 칸(z 없음 — 단추는 position: relative) 위,
+ * 3D 보기 덮개·띠·알림(3~8)·메뉴(50)·언어 단추·목록 밑(대화 상자는 맨 위 층) — bypass320
+ */
+.skip-link {
+  position: absolute;
+  z-index: 2;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.btn.skip-link:focus {
+  top: calc(4px + env(safe-area-inset-top, 0px));
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  background: var(--bg-panel);
+}
 
 /* ───────────── 보기 도구 막대 ───────────── */
 .toolbar {
