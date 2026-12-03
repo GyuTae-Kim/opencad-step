@@ -231,6 +231,10 @@ jobs:
     runs-on: ubuntu-latest
     # 285차(공용 규칙 20번): 글꼴 기다림 10분 + 확인 5분 + 빌드·형 검사가 들어가게 15 → 20분
     timeout-minutes: 20
+    # 310차: 끝난 main 배포를 읽는 단계(아래 「Note a failed main deploy」)가 actions: read를 쓴다 — 이 작업만(validate-mobile은 워크플로 기본 contents: read 그대로)
+    permissions:
+      contents: read
+      actions: read
     steps:
       # 277차: 글꼴 apt(node·npm을 쓰지 않음)는 validate-mobile처럼 작업 첫 단계에서 띄운다(전에는 npm ci 뒤 — 도구 기다림 5~15초). 설치 명령은 그대로
       # 285차(NC 270차): 한글 글꼴은 validate-mobile과 같은 캐시 길(같은 열쇠·같은 스크립트 — 캐시가 없으면 apt). 받기는 checkout 앞, 스크립트는 저장소 파일이라
@@ -238,6 +242,23 @@ jobs:
       # 286차: 러너 CPU 한 줄(validate-mobile과 같음)
       - name: Note the runner CPU
         run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      # 310차(main 배포 실패가 묻히지 않게 — NC 299차 꼴): 307차 main 배포 47054075836 첫 시도가 시험 조각 흔들림으로 실패해 사이트가 306차 판으로 약 32분 남았는데
+      # PR 검사·작업 요약 어디에도 보이지 않아 다음 차수 작업자가 우연히 볼 때까지 아무도 몰랐다. 끝난 main 배포 하나를 읽어 실패면 검사 주석(경고)·작업 요약에 한 줄 —
+      # 알리기만 하고 PR 검사를 실패로 만들지 않는다(continue-on-error·|| true·1분 끊기). 임계 경로 밖 작업이라 PR 벽시계 그대로(이 작업 약 +1초 — 도구 기다림이 0초라 흡수 없음)
+      - name: Note a failed main deploy
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main --status completed --limit 1 --json conclusion,headSha,url --jq '.[0] | [.conclusion, .headSha[0:8], .url] | @tsv' || true)
+          read -r c sha url <<< "$last" || true
+          case "$c" in
+            failure | timed_out | startup_failure)
+              echo "::warning title=Main deploy failed::The last finished main deploy ($sha) ended with $c, so the site still serves the build before it. Re-run it: $url"
+              echo "Main deploy $sha ended with $c, so the site still serves the build before it. Re-run it: $url" >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "last finished main deploy: ${c:-unknown} ${sha:-}" ;;
+          esac
       - name: Pick the Korean glyph cache key
         id: glyph-key
         run: |
