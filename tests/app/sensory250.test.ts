@@ -6,7 +6,7 @@
  *   없어진 줄도 실패), 줄마다 그 원문이 쓰이는 src·코어 원문 자리, 통과 줄은 보이는 이름 원문을 소스 글로 견준다. src 코드 줄(주석 밖)의 그물 줄 13도 표의 앱 원문과 같다.
  * (나) 화면의 읽는 차례와 DOM 차례가 뜻을 바꿀 만큼 다르면 실패 — styles.css의 차례·자리 선언(order·grid-area·grid-row·grid-column·grid-template-areas·*-reverse·
  *   position: absolute|fixed)이 표(SEQ — 38줄)와 같은지(미디어·선택자·선언), 통과 줄은 DOM 차례 근거 원문(app.ts·sectionbar.ts·panel.ts 등)을 견준다.
- *   셈 밖: 숨긴 이름(1px 꼴)·꾸밈·aria-hidden 덧그림·3D 그림판·알림 칸(DOM 끝이 알림 영역 관례).
+ *   셈 밖: 숨긴 이름(1px 꼴)·꾸밈·aria-hidden 덧그림·3D 그림판(250차는 알림 칸도 「DOM 끝이 알림 영역 관례」로 셈 밖 — 329차에 측정 띠 앞으로 옮겨 통과, navorder329).
  * - 250차 결과: (가) 통과 5·셈 밖 13·실패 0, (나) 통과 19·셈 밖 19·실패 0 — 고친 것 0(src 그대로). 표·근거는 README 개발 절 250차 문단·.runtime/r250.
  * src·코어·사이트 키트 원문·styles.css·사전을 소스 글로 읽는다(ci-guard 12번 — 안내 원문·DOM 차례·CSS 차례 규칙을 바꾸면 이 시험도).
  */
@@ -334,8 +334,8 @@ const M760 = '@media (max-width: 759.98px)';
 const MPHONE = '@media (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)';
 const MSHEET = '@media (pointer: coarse) and (max-width: 759.98px)';
 const TREE_GRID = '.prop-group:has(> .tree-tools > .tree-more-btn)';
-/** 보기(3D 보기 section) 자식 DOM 차례 */
-const VIEW_DOM: [string, string] = [APP, 'this.hostEl, this.aimLayer, this.startEl, this.busyEl, this.dropEl, topBars, this.measureBar, this.toasts)'];
+/** 보기(3D 보기 section) 자식 DOM 차례(329차: 알림 칸이 측정 띠 앞 — 보이는 위아래 차례, navorder329) */
+const VIEW_DOM: [string, string] = [APP, 'this.hostEl, this.aimLayer, this.startEl, this.busyEl, this.dropEl, topBars, this.toasts, this.measureBar)'];
 const TREE_DOM: [string, string] = [PANEL, "section('모델 트리', search, filterInfo, tools, this.tree?.el ?? null, more)"];
 const EXPLODE_DOM: [string, string] = [APP, 'this.explodeOpts,\n      explodeOff,\n    );'];
 
@@ -368,8 +368,9 @@ const SEQ: Seq[] = [
   { id: 'P6', media: null, sel: '.busy', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '여는 중 카드(보기 가운데)' },
   { id: 'P7', media: null, sel: '.drop-hint', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.dropEl = h('div', { class: 'drop-hint', hidden: true, 'aria-hidden': 'true' }"]], why: '끌어 놓기 안내(끄는 동안 — aria-hidden)' },
   { id: 'P8', media: null, sel: '.section-bar', decl: 'position: absolute', mark: 'pass', dom: [[APP, 'this.dropEl.after(bar.el);'], VIEW_DOM], why: '단면 막대(왼쪽 위) — DOM 끌어 놓기 안내 뒤·위 띠 묶음 앞' },
-  { id: 'P9', media: null, sel: '.toasts', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });"], VIEW_DOM], why: '알림 칸 — DOM 끝이 알림 영역 관례(aria-live 알림으로 읽힘)' },
-  { id: 'P10', media: null, sel: '.measure-bar', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '측정 띠(아래) — DOM 위 띠 묶음 뒤' },
+  // 329차(WCAG 3.2.3·2.4.3 — navorder329): 250차는 「DOM 끝이 알림 영역 관례」로 셈 밖이었다 — 측정 띠가 보이면 알림은 늘 그 위에 떠 Tab이 아래 띠 → 위 알림으로 거슬러, 측정 띠 앞으로 옮겨 통과
+  { id: 'P9', media: null, sel: '.toasts', decl: 'position: absolute', mark: 'pass', dom: [[APP, "this.toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });"], VIEW_DOM], why: '알림 칸(아래 가운데 — 측정 띠가 보이면 그 위) — DOM 위 띠 묶음 뒤·측정 띠 앞(aria-live 알림은 자리와 상관없이 읽힘)' },
+  { id: 'P10', media: null, sel: '.measure-bar', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '측정 띠(아래) — DOM 위 띠 묶음·알림 칸 뒤(3D 보기 끝)' },
   { id: 'P11', media: null, sel: '.panel-resizer', decl: 'position: absolute', mark: 'pass', dom: [[APP, 'this.panel.el.prepend(this.resizer.el);']], why: '패널 크기 손잡이(패널 왼쪽·위 끝) — DOM 패널 첫째' },
   { id: 'P12', media: null, sel: '.panel-resizer::after', decl: 'position: absolute', mark: 'out', why: '손잡이 줄 그림(꾸밈)' },
   { id: 'P13', media: null, sel: '.vlist > *', decl: 'position: absolute', mark: 'pass', dom: [[TREE, 'this.list.insertBefore(el, k < have.length ? this.shown.get(have[k]!)! : null);']], why: '가상 목록 줄(top = 차례 × 줄 높이) — DOM에 차례대로 끼움' },
@@ -395,12 +396,12 @@ const SEQ: Seq[] = [
 const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
 
 describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
-  it('styles.css 차례·자리 선언 = 감사 표 39줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1), 판정 수 통과 20·셈 밖 19·실패 0', () => {
+  it('styles.css 차례·자리 선언 = 감사 표 39줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1), 판정 수 통과 21·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
     expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
     expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
     expect(SEQ.length).toBe(39);
     const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([20, 19, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([21, 18, 0]);
     const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
     expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([4, 5, 27, 3, 0]);
   });

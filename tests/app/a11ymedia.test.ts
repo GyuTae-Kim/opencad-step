@@ -569,9 +569,10 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
   it('191차: 휴대폰은 단면 막대와 위 띠 묶음을 3D 보기 흐름에 쌓아 위 띠 묶음이 단면 막대 실제 높이(두 줄·세 줄·가로 한 줄) 아래에 온다 — 넓은 화면·태블릿은 지금 자리(56px)', () => {
     // 3D 보기 자식(app.ts 원문 차례): 단면 막대·위 띠 묶음 밖은 모두 absolute(어느 미디어 조건도 position을 바꾸지 않음) — 흐름에는 둘만, 단면 막대가 앞
     // 226차: 시작 화면은 단면 두 칸이 없는 차례, 뷰어를 만들며 끼운 뒤는 225차까지와 같은 차례
-    expect(start).toEqual(['this.hostEl', 'this.aimLayer', 'this.startEl', 'this.busyEl', 'this.dropEl', 'topBars', 'this.measureBar', 'this.toasts']);
+    // 329차(WCAG 3.2.3·2.4.3 — navorder329): 알림 칸은 측정 띠 앞(보이는 위아래 차례 — 측정 띠가 보이면 알림은 그 위)
+    expect(start).toEqual(['this.hostEl', 'this.aimLayer', 'this.startEl', 'this.busyEl', 'this.dropEl', 'topBars', 'this.toasts', 'this.measureBar']);
     expect([insert?.[1], insert?.[2]]).toEqual(['aimLayer', 'dropEl']);
-    expect(kids).toEqual(['this.hostEl', 'this.aimLayer', 'this.sectionBar.handle', 'this.startEl', 'this.busyEl', 'this.dropEl', 'this.sectionBar.el', 'topBars', 'this.measureBar', 'this.toasts']);
+    expect(kids).toEqual(['this.hostEl', 'this.aimLayer', 'this.sectionBar.handle', 'this.startEl', 'this.busyEl', 'this.dropEl', 'this.sectionBar.el', 'topBars', 'this.toasts', 'this.measureBar']);
     const out = ['.viewer-host', '.aim-layer', '.section-handle', '.start', '.busy', '.drop-hint', '.measure-bar', '.toasts'];
     for (const sel of out) expect(PLAIN.get(sel)?.position, sel).toBe('absolute');
     for (const R of [narrow, coarse, coarseNarrow, phone]) for (const sel of out) expect(R.get(sel)?.position, sel).toBeUndefined();
@@ -616,7 +617,7 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     expect([z('.section-bar'), z('.top-bars'), z('.measure-bar'), z('.toasts'), z('.aim-layer')]).toEqual([6, 6, 4, 7, 8]);
   });
 
-  it('키보드 초점이 든 측정 띠(고른 부품 카드)는 위 띠 묶음 위로(알림 칸은 뒤에 놓여 그 위, 조준 십자선 그대로) — 191차: 단면 막대는 덮이지 않아 초점 z를 두지 않는다', () => {
+  it('키보드 초점이 든 측정 띠(고른 부품 카드)는 위 띠 묶음 위로(알림 칸 z 이하 — 알림은 띠 위로 비킴(239차), 329차부터 DOM은 알림 칸이 앞, 조준 십자선 그대로) — 191차: 단면 막대는 덮이지 않아 초점 z를 두지 않는다', () => {
     const sel = '.measure-bar:has(:focus-visible)';
     expect(z(sel)).toBeGreaterThan(z('.top-bars'));
     expect(z(sel)).toBeLessThanOrEqual(z('.toasts'));

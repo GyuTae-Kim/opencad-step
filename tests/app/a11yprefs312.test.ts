@@ -265,7 +265,8 @@ describe('312차 (나) 투명도 줄이기(prefers-reduced-transparency: reduce)
     // 표가 3D 보기 자식 전부인지(새 칸이 생기면 표에): app.ts 3D 보기 자식 차례와 위 띠 묶음 안 띠 둘
     const app = read('src/app/app.ts');
     const kids = /\n {4}this\.viewEl = h\('section', \{ class: 'view', 'aria-label': '3D 보기' \}, ([^;]*)\);/.exec(app)?.[1]?.split(',').map((x) => x.trim());
-    if (JSON.stringify(kids) !== JSON.stringify(['this.hostEl', 'this.aimLayer', 'this.startEl', 'this.busyEl', 'this.dropEl', 'topBars', 'this.measureBar', 'this.toasts'])) bad.push(`3D 보기 자식: ${JSON.stringify(kids)}`);
+    // 329차: 알림 칸은 측정 띠 앞(보이는 위아래 차례 — navorder329), 칸 목록은 그대로
+    if (JSON.stringify(kids) !== JSON.stringify(['this.hostEl', 'this.aimLayer', 'this.startEl', 'this.busyEl', 'this.dropEl', 'topBars', 'this.toasts', 'this.measureBar'])) bad.push(`3D 보기 자식: ${JSON.stringify(kids)}`);
     if (!app.includes("const topBars = h('div', { class: 'top-bars' }, this.explodeBar, this.isoBar);")) bad.push('위 띠 묶음 줄 없음');
     if (!app.includes("this.dropEl = h('div', { class: 'drop-hint', hidden: true, 'aria-hidden': 'true' }, h('div', {}, icon('upload', 40), h('p', {}, '놓으면 STEP 파일을 엽니다')));")) bad.push('끌어 놓기 안내 줄 없음');
     for (const x of sceneBelow('reduce')) bad.push(`투명도 줄이기: ${x}`);

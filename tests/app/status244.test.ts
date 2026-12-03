@@ -459,7 +459,8 @@ function watch(el: Element): () => number {
 
 describe('244차: 실제 앱 — 알림 칸', () => {
   it('문서 없는 앱의 알림 칸은 일곱(처음 화면 오류 칸은 빠짐 — 244차), 상태 막대 안 화면 읽기 전용 칸이 하나', () => {
-    expect([...root.querySelectorAll<HTMLElement>(LIVE)].map((el) => el.classList[0])).toEqual(['busy-stage', 'iso-label', 'iso-text', 'mb-text', 'toasts', 'panel-foot', 'sr-only']);
+    // 329차(navorder329): 알림 칸(toasts)이 측정 띠(mb-text 든 칸) 앞 — 3D 보기 위 보이는 위아래 차례. 칸 일곱은 그대로
+    expect([...root.querySelectorAll<HTMLElement>(LIVE)].map((el) => el.classList[0])).toEqual(['busy-stage', 'iso-label', 'iso-text', 'toasts', 'mb-text', 'panel-foot', 'sr-only']);
     expect(sayEl().textContent).toBe('');
   });
 

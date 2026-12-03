@@ -565,7 +565,8 @@ export class StepApp {
     );
     const topBars = h('div', { class: 'top-bars' }, this.explodeBar, this.isoBar);
     // 226차: 단면 손잡이(조준 층 뒤)·단면 막대(끌어 놓기 안내 뒤)는 뷰어를 만들 때 이 차례 그대로 끼운다(ensureViewer — 숨은 두 칸이라 시작 화면에 보이는 것은 같다)
-    this.viewEl = h('section', { class: 'view', 'aria-label': '3D 보기' }, this.hostEl, this.aimLayer, this.startEl, this.busyEl, this.dropEl, topBars, this.measureBar, this.toasts);
+    // 329차(WCAG 3.2.3·2.4.3): 알림 칸은 측정 띠 앞 — 측정 띠가 보이면 알림은 늘 그 위에 떠서(styles.css) DOM·Tab도 보이는 위아래대로(둘 다 absolute라 화면 그대로)
+    this.viewEl = h('section', { class: 'view', 'aria-label': '3D 보기' }, this.hostEl, this.aimLayer, this.startEl, this.busyEl, this.dropEl, topBars, this.toasts, this.measureBar);
 
     // ── 상태 막대 ──
     this.statusDoc = h('div', { class: 'status-doc' });
