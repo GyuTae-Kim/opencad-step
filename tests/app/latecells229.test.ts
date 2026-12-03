@@ -1362,15 +1362,15 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
         .filter(([, n]) => n > 0),
     );
     expect(got).toEqual({
-      // 화면 언어 꼴 함수 안의 반올림(글은 Intl.NumberFormat): Fmt.num, fmtNum·크기·시간(233차 plainNum)
-      'display.ts': 1,
+      // 화면 언어 꼴 함수 안의 반올림(글은 Intl.NumberFormat): Fmt.num, fmtNum·크기·시간(233차 plainNum).
+      // 305차: 입력 칸 값 글 fieldNum(display.ts — 단면 위치 칸·분해 거리 칸 plainLength가 함께 쓰는 한 함수, 점 소수·지수 없음 — 기계가 다시 읽는 글)
+      'display.ts': 2,
       'format.ts': 2,
       // 어림 오차 반올림·accuracyText 기본 num(앱은 Fmt.num을 넘김 — propsview)
       'physics.ts': 2,
-      // 입력 칸 값(기계가 읽는 글 — input type=number): 단면 위치(화면 읽기 값 글은 Fmt — 233차)·밀도·분해 거리 칸(plainLength)과 끌기 걸음(수)
-      'sectionbar.ts': 1,
+      // 입력 칸 값(기계가 읽는 글 — input type=number): 밀도 칸과 끌기 걸음(수). 단면 위치 칸·분해 거리 칸은 305차부터 display.ts fieldNum(위)
       'propsview.ts': 1,
-      'explodetweak.ts': 2,
+      'explodetweak.ts': 1,
       // 파일·주소·열쇠(기계): CSV·내보내기, 분해 손질 파일, 보기 링크, 보기 상태 열쇠
       'export.ts': 3,
       'explodefile.ts': 1,

@@ -75,6 +75,15 @@ export function sceneMm(u: Scene3d['units']): number {
   return u === 'mm' ? 1 : u === 'inch' ? 25.4 : u === 'm' ? 1000 : NaN;
 }
 
+/**
+ * 305차: 입력 칸 값 글(단면 위치·분해 거리 — 언어와 상관없이 점 소수·묶음 없음, 다시 읽는 글): 소수 digits 자리 반올림(Fmt.num과 같은 toFixed), −0은 「0」,
+ * 1e21 이상도 지수 없이(전에는 String이 「1e+21」 — 분해 거리 칸은 지수를 받지 않아 다시 읽지 못했다). 화면 언어 꼴인 format.ts plainNum(크기·시간)과 다르다
+ */
+export function fieldNum(v: number, digits: number): string {
+  const r = Number(v.toFixed(digits)) + 0;
+  return Math.abs(r) < 1e21 ? String(r) : r.toLocaleString('en', { useGrouping: false });
+}
+
 /** 화면 언어(lang 속성, 예: ko·en·de·zh-CN) → Intl 로캘 */
 export function numberLocale(lang: string | undefined): string {
   const l = (lang || 'ko').trim();

@@ -12,7 +12,7 @@ import { sceneMm } from './display';
 import { selectRow } from './dialog';
 import { bodyTitle, hasBodies, instanceCounts, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type StepDoc } from './doc';
 import { fmtCount } from './format';
-import { nodePath, partRows, type PropRow } from './partinfo';
+import { densityText, nodePath, partRows, type PropRow } from './partinfo';
 import { accuracyText, inertiaText, keepTiny, MATERIALS, massText, meshNodes, physProps } from './physics';
 
 /** 속성 탭의 물리 속성 묶음(질량 속성 적분 진행에 따라 그것만 고친다 — panel.ts onProps) */
@@ -139,7 +139,9 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   // 재질 고르기(파일에 밀도가 없는 부품에 쓴다)
   const opts: [string, string][] = [['', '고르지 않음'], ...MATERIALS.map(([name, rho]): [string, string] => [String(rho), `${name} · ${f.num(rho / 1000, 2)} g/cm³`])];
   const cur = d.density === null ? '' : MATERIALS.some(([, rho]) => rho === d.density) ? String(d.density) : 'custom';
-  if (cur === 'custom') opts.push(['custom', `${f.num(d.density! / 1000, 3)} g/cm³`]);
+  // 305차: 직접 넣은 밀도 항목은 부품 속성 밀도 글(densityText — 표시 설정 소수 자리, 둘째 자리 밑으로 내리지 않음)과 같은 꼴. 전에는 셋째 자리 고정이라
+  // 소수 여섯째 자리 설정에서 같은 7.851234 g/cm³가 이 항목에만 「7.851」로 보였다(목록 재질은 값이 모두 둘째 자리 안이라 반올림 없음 — 그대로)
+  if (cur === 'custom') opts.push(['custom', densityText(d.density!, f)]);
   const pick = selectRow('재질(밀도가 없는 부품)', opts, cur, (v) => {
     if (v !== 'custom') host.setDensity(v ? Number(v) : null);
   });
