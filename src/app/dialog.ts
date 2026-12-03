@@ -35,7 +35,8 @@ export function openDialog(title: string, body: (HTMLElement | null)[], opts: { 
   const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   const close = h('button', { type: 'button', class: 'icon-btn dlg-close', 'aria-label': '닫기', title: '닫기' });
   close.append(icon('close', 16));
-  const head = h('div', { class: 'dlg-head' }, h('h2', { class: 'dlg-title' }, title), close);
+  // 317차(WCAG 1.3.1): 제목 id — 본문의 표가 이 제목을 표 이름으로 잇는다(키 도움말 표). 상자는 한 번에 하나라 id도 하나
+  const head = h('div', { class: 'dlg-head' }, h('h2', { class: 'dlg-title', id: 'dlg-title' }, title), close);
   const content = h('div', { class: 'dlg-body' }, ...body.filter((x): x is HTMLElement => !!x));
   const el = h('dialog', { class: `dlg${opts.cls ? ` ${opts.cls}` : ''}`, 'aria-label': title }, head, content) as HTMLDialogElement;
   let closed = false;

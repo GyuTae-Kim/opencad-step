@@ -192,9 +192,10 @@ export function keyHelpBody(v: Pick<Viewer3d, 'keyboardSnap'>): HTMLElement[] {
   const rows = ks ? keyHelpRows(ks) : [];
   return [
     h('p', {}, '3D 보기를 Tab으로 고른 뒤 화살표를 누르면 가상 커서가 켜집니다. 마우스처럼 측정 점에 스냅하고 면·모서리를 고르며, 바뀔 때마다 화면 읽기 프로그램에 알립니다.'),
+    // 317차(WCAG 1.3.1): 표 이름은 대화 상자 제목(dialog.ts 제목 id — 새 글 0, 전에는 이름 없는 표). 줄 머리는 키(th scope=row)
     h(
       'table',
-      { class: 'key-help' },
+      { class: 'key-help', 'aria-labelledby': 'dlg-title' },
       h('tbody', {}, ...rows.map(([k, what]) => h('tr', {}, h('th', { scope: 'row' }, h('kbd', { translate: 'no' }, k)), h('td', {}, what)))),
     ),
     h('p', { class: 'hint' }, '두 점 측정에서 가상 커서가 꺼져 있고 마우스가 3D 보기 위에 있으면 화살표는 방향 잠금입니다(→ X축 · ← Y축 · ↑ Z축 · ↓ 지금 방향).'),
