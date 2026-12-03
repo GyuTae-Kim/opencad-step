@@ -36,7 +36,7 @@ import type { Hi } from './hipaint';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
-import { EMBED_ACCEPT, OPEN_SAME_SITE, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
+import { OPEN_SAME_SITE, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
@@ -714,6 +714,16 @@ export class StepApp {
         if (saved) void this.refreshRecent();
       });
     return ok;
+  }
+
+  /**
+   * 여러 파일을 받으면(끌어 놓기·넣은 쪽이 넘김) 이름으로 열 만한 첫 파일(없으면 첫 파일)을 고르고, 하나만 연다고 알린다(268차 끌어 놓기 알림).
+   * 303차: 넣은 쪽이 넘긴 파일도 이 길로 — 전에는 첫 파일만 말없이 열었다
+   */
+  private firstFile(files: File[]): File | undefined {
+    const f = files.find((x) => isOpenableName(x.name)) ?? files[0];
+    if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
+    return f;
   }
 
   // ───────────────────────── 최근 문서 ─────────────────────────
@@ -2991,8 +3001,11 @@ export class StepApp {
       await navigator.clipboard.writeText(url);
       this.toast(['보기 링크를 복사했습니다(카메라·단면·고른 것·분해 — 파일은 담지 않으니 받는 사람도 같은 파일을 여십시오).', ...cut], cut.length ? 'warn' : 'info', ms, act);
     } catch {
-      history.replaceState(history.state, '', url);
-      this.toast(['클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다.', ...cut], 'warn', ms, act);
+      // 303차: 다른 웹페이지에 넣은 화면(iframe — allow 속성에 clipboard-write가 없으면 Chrome이 거절)에는 주소 막대가 없다 — 보이지 않는 틀 주소에 넣고
+      // 「주소 막대에 넣었습니다」라 알려 링크가 조용히 사라졌다. 틀 안이면 주소를 바꾸지 않고 복사하지 못했다고 알린다
+      const framed = isFramed();
+      if (!framed) history.replaceState(history.state, '', url);
+      this.toast([framed ? '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다.' : '클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다.', ...cut], 'warn', ms, act);
     }
   }
 
@@ -3285,11 +3298,9 @@ export class StepApp {
       e.preventDefault();
       depth = 0;
       this.dropEl.hidden = true;
-      // 여러 개를 놓으면 이름으로 열 만한 첫 파일(없으면 첫 파일)
-      const files = [...(e.dataTransfer?.files ?? [])];
-      const f = files.find((x) => isOpenableName(x.name)) ?? files[0];
+      // 여러 개를 놓으면 이름으로 열 만한 첫 파일(없으면 첫 파일 — firstFile)
       // 268차: 여러 개면 무엇을 받는지 먼저 알린다 — 전에는 아래 손질 파일 갈래가 이 알림 앞에서 돌아가, 문서를 연 채 놓은 손질 파일 여럿의 나머지가 알림 없이 버려졌다
-      if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
+      const f = this.firstFile([...(e.dataTransfer?.files ?? [])]);
       // 문서를 연 채 놓은 JSON은 분해 손질 파일로 받는다. 259차: 차례대로 — 앞 놓기를 끝까지 마친 뒤(막대 열고 닫기를 그 놓기가 쥔다 — 앞 파일을 읽는 사이 또 놓으면
       // 앞 것이 막대를 닫아 뒤 것이 알림 없이 버려졌다). 줄은 거절되지 않게 둔다(하나가 던져도 다음 놓기는 받는다 — 까닭은 콘솔에)
       // 290차: 놓을 때의 문서에 건다 — 전에는 차례가 올 때의 문서를 읽어, 앞 손질 파일을 받는 사이 다른 STEP을 놓으면 줄에 선 손질 파일이 새 문서에 걸렸다(분해 막대·손질·알림)
@@ -3805,7 +3816,9 @@ export class StepApp {
     void this.refreshRecent();
     // 홈 화면 앱: 오프라인 서비스 워커와 새 판 알림, 데스크톱 "연결 프로그램"으로 연 파일
     // (공용 도구 — 배포 빌드에서만 등록하고, 앱으로 돌아오면 새 판을 확인한다. 언어 페이지는 <base href="../">라 document.baseURI가 앱 뿌리)
-    if (!import.meta.env.DEV && canUseServiceWorker(location, navigator)) {
+    // 303차: 넣은 화면(iframe)이면 먼저 거른다(canUseServiceWorker도 false — 같은 판정) — 공용 도구가 넣은 화면 판정보다 navigator.serviceWorker를 먼저 읽어, 출처 없는 틀
+    // (sandbox — allow-same-origin 없음)에서 Chrome이 SecurityError를 던져 start가 여기서 끝났다(부모 파일 받기·보기 링크·주소 인자가 모두 빠지고 부모는 준비 글을 기다리다 시간 끝)
+    if (!import.meta.env.DEV && !isFramed() && canUseServiceWorker(location, navigator)) {
       const sw = navigator.serviceWorker as unknown as SwContainer;
       let off: (() => void) | undefined;
       // 301차: 판이 또 바뀌면(A→B→C — 기다리던 B는 버려짐) 앞 알림(버려진 워커에 보냄 — 눌러도 아무 일 없음)을 떼고 하나만. 알린 뒤 다른 탭이 새 판을 골라
@@ -3816,8 +3829,19 @@ export class StepApp {
       }, undefined, { onVisible: whenVisible });
     }
     consumeLaunchFiles((files) => void this.openFile(files[0]!));
-    // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다
-    acceptEmbeddedFiles((files) => this.openFile(files[0]!, false), { accept: EMBED_ACCEPT });
+    // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다.
+    // 303차 (나): 확장자로 거르지 않고(accept — 공용 도구가 STEP이 아닌 것을 부모에게만 unsupported로 돌려 화면에는 아무 글이 없었다) 크기 상한(기본 1 GiB — 말없이 too-large)도 풀어
+    // 독립 앱의 끌어 놓기와 같은 길로(이름으로 열 만한 첫 파일·「한 번에 파일 하나만」·내용으로 가린 오류 글 — 약속 「읽지 못한 파일은 앱 화면이 알린다」).
+    // (마): 부모 페이지에 초점이 있으면(이 틀은 아님) 틀 안에 남은 지난 초점(시작 화면 「파일 열기」·패널 칸·진행 상자 「취소」)을 풀어 둔다 — 틀이 초점을 잃어도
+    // activeElement는 남아, 열기·다시 그리기가 그 자리로 초점을 돌려주며(53·189차) 부모 페이지의 입력·굴림·단축키를 빼앗았다. 틀에 초점이 있으면 그대로
+    acceptEmbeddedFiles(
+      (files) => {
+        if (!document.hasFocus()) (document.activeElement as HTMLElement | null)?.blur();
+        const f = this.firstFile(files)!;
+        return this.openFile(f, false);
+      },
+      { maxBytes: Infinity },
+    );
     // 보기 링크(#view=…): 다음에 여는 문서에 적용, 문서가 열린 뒤 바뀌면 바로.
     // 302차: view가 있는데 읽을 칸이 하나도 없으면(잘림·고친 링크 — 깨진 퍼센트·NaN·꼴이 아닌 몸) 한 줄 경고 — 전에는 조용히 지나가(258차) 받은 사람이 링크가 깨진 줄 몰랐다.
     // 칸 하나라도 읽히면 그 칸만 걸고(나머지는 viewlink.ts가 버림), view가 없는 해시는 그대로 조용히

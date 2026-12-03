@@ -173,7 +173,8 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
     expect(APP).toContain("}, 'url', undefined, null, () => this.openUrl(url));");
     expect(APP).toContain("const ok = await this.load(file.name, () => file.arrayBuffer(), 'local', attempt, null, again);");
     // 셋째 인자(다시 열 길)를 넘기는 openFile은 최근 문서 하나 — 고르기·끌어다 놓기(둘)·연결 프로그램·넣은 쪽 파일은 지금처럼
-    expect(APP.match(/this\.openFile\([^)]*\)/g)).toEqual(['this.openFile(f)', 'this.openFile(got.file, false, ()', 'this.openFile(f)', 'this.openFile(files[0]!)', 'this.openFile(files[0]!, false)']);
+    // (303차: 넣은 쪽 파일은 끌어 놓기와 같은 firstFile로 고른 f)
+    expect(APP.match(/this\.openFile\([^)]*\)/g)).toEqual(['this.openFile(f)', 'this.openFile(got.file, false, ()', 'this.openFile(f)', 'this.openFile(files[0]!)', 'this.openFile(f, false)']);
     expect(APP).toContain('const ok = await this.openFile(got.file, false, () => this.openRecent(r));');
   });
 });

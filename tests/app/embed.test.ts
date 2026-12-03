@@ -65,9 +65,10 @@ describe('넣은 화면에서 파일 받기', () => {
     expect(sent.at(-1)?.message).toEqual({ protocol: 1, type: 'opencad:error', id: 'b', code: 'unsupported' });
   });
 
-  it('앱은 시작할 때 넣은 화면 받기를 켜고 최근 문서에 남기지 않으며, 넣은 화면에서는 방문 통계 메뉴를 뺀다', () => {
+  // 303차: 확장자 거르개(accept)·크기 상한(기본 1 GiB) 없이 끌어 놓기와 같은 길(firstFile)로, 부모에 초점이 있으면 틀 안 지난 초점을 풀고 연다(동작은 embed303)
+  it('앱은 시작할 때 넣은 화면 받기를 켜고(거르개·크기 상한 없이 — 303차) 최근 문서에 남기지 않으며, 넣은 화면에서는 방문 통계 메뉴를 뺀다', () => {
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toMatch(/acceptEmbeddedFiles\(\(files\) => this\.openFile\(files\[0\]!, false\), \{ accept: EMBED_ACCEPT \}\);/);
+    expect(app).toMatch(/acceptEmbeddedFiles\(\s*\(files\) => \{\s*if \(!document\.hasFocus\(\)\) \(document\.activeElement as HTMLElement \| null\)\?\.blur\(\);\s*const f = this\.firstFile\(files\)!;\s*return this\.openFile\(f, false\);\s*\},\s*\{ maxBytes: Infinity \},\s*\);/);
     expect(app).toMatch(/\.\.\.\(isFramed\(\) \? \[\] : \[\{ label: '방문 통계 설정', run: showAnalyticsSettings \}\]\)/);
   });
 });

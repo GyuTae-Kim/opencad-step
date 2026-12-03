@@ -28,6 +28,7 @@
   "tests/app/edgecross.test.ts": 323,
   "tests/app/edges.test.ts": 185,
   "tests/app/embed.test.ts": 14,
+  "tests/app/embed303.test.ts": 6623,
   "tests/app/entclosest.test.ts": 1585,
   "tests/app/entmeasure.test.ts": 27,
   "tests/app/entpick.test.ts": 196,
