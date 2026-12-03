@@ -93,4 +93,28 @@ describe('289차 워크플로(소스 글)', () => {
     if (order.some((x, i) => x < 0 || (i > 0 && x < order[i - 1]!))) bad.push(`deploy 단계 차례(받기 → 올리기 → 글꼴): ${order.join('·')}`);
     expect(bad).toEqual([]);
   });
+
+  // 306차(CI 도구 판 고정 감사): 실행 때 npm으로 까는 도구는 정확한 판(x.y.z) — 범위·latest면 새 판이 나온 날 코드 바뀜 없이 모든 PR의 휴대폰 검사가 깨질 수 있다
+  // (@playwright/cli는 0.x — 명령줄 꼴·출력이 판마다 바뀔 수 있다; 306차 전에는 판 없이 latest — 그날 실행이 깐 0.1.25로 고정). 판을 올릴 때는 이 표도 함께.
+  // npx는 package.json에 든 꾸러미(잠금 파일 판)만 — 없는 꾸러미는 그때 최신을 받는다
+  it('(306차) 실행 때 까는 npm 도구는 정확한 판(lighthouse 13.5.0 둘 · @playwright/cli 0.1.25 하나), npx는 잠금 파일에 든 꾸러미만', () => {
+    const pkg = JSON.parse(readFileSync(join(DIR, '../../package.json'), 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    const local = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
+    const got: string[] = [];
+    const bad: string[] = [];
+    for (const f of FLOWS)
+      read(f)
+        .split('\n')
+        .forEach((ln, i) => {
+          if (/^\s*#/.test(ln)) return;
+          const inst = /npm (?:install|i) ([^;']*)/.exec(ln);
+          if (inst)
+            for (const m of inst[1]!.matchAll(/(?:^|\s)((?:@[a-z0-9-]+\/)?[a-z][a-z0-9.-]*(?:@[^\s;'"]*)?)(?=\s|$)/g)) {
+              got.push(`${f}: ${m[1]}`);
+              if (!/@\d+\.\d+\.\d+$/.test(m[1]!.replace(/^@/, ''))) bad.push(`${f}:${i + 1} 판이 정확하지 않음 — ${m[1]}`);
+            }
+          for (const m of ln.matchAll(/(?:^|[\s(])npx ([^\s;'"]+)/g)) if (!local.has(m[1]!.replace(/@\d[^\s]*$/, ''))) bad.push(`${f}:${i + 1} npx가 package.json 밖 꾸러미를 받음 — ${m[1]}`);
+        });
+    expect([got, bad], bad.join('\n')).toEqual([['deploy.yml: lighthouse@13.5.0', 'mobile-validation.yml: lighthouse@13.5.0', 'mobile-validation.yml: @playwright/cli@0.1.25'], []]);
+  });
 });
