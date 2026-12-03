@@ -97,6 +97,7 @@
   "tests/app/liveregion288.test.ts": 6309,
   "tests/app/loadfail224.test.ts": 383,
   "tests/app/loadfail225.test.ts": 188,
+  "tests/app/location331.test.ts": 5278,
   "tests/app/locktrack.test.ts": 201,
   "tests/app/longname273.test.ts": 6835,
   "tests/app/looks.test.ts": 23,
