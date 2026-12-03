@@ -90,14 +90,19 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect(precacheUrls(['index.html', 'en/index.html', 'en/manifest.webmanifest', 'sitemap.xml'])).toEqual(['./', 'en/', 'en/manifest.webmanifest']);
   });
 
-  it('HTML은 네트워크 먼저(되면 담고, 안 되면 담아 둔 것), 빌드 결과는 담아 둔 것 먼저', async () => {
+  // 301차: 받은 페이지로 캐시를 덮지 않는다(판 이름이 페이지 지문 — 설치 때 담은 것이 이 판의 페이지. 전에는 옛 워커가 새 판 페이지를 옛 캐시에 덮어 새 판 설치가
+  // 끊긴 뒤 오프라인이면 담기지 않은 새 조각을 찾았다 — swupdate301)
+  it('HTML은 네트워크 먼저(받은 것으로 캐시를 덮지 않음), 안 되면 설치 때 담아 둔 것, 빌드 결과는 담아 둔 것 먼저', async () => {
     let online = true;
     const sw = runSw((url) => (online ? new Response(`net ${url}`, { headers: { 'content-type': 'text/html' } }) : Promise.reject(new Error('offline'))));
+    let installing: Promise<unknown> | undefined;
+    sw.listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => (installing = p) });
+    await installing;
     const nav = req('https://x.test/app/?sample', { mode: 'navigate' });
     expect(await (await sw.fire(nav))!.text()).toBe('net https://x.test/app/?sample');
     await new Promise((r) => setTimeout(r, 5));
     online = false;
-    expect(await (await sw.fire(nav))!.text()).toBe('net https://x.test/app/?sample');
+    expect(await (await sw.fire(nav))!.text()).toBe('cached https://x.test/app/');
     // 담아 둔 빌드 결과
     sw.stores.set('opencad-step-v1', new Map([['https://x.test/app/assets/a.js', new Response('cached js')]]));
     expect(await (await sw.fire(req('https://x.test/app/assets/a.js')))!.text()).toBe('cached js');

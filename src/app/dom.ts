@@ -159,6 +159,9 @@ const tried = new Set<string>();
 /** 225차: 열 때 받는 조각(예제 모형·3D 보기)을 받지 못함 — 열기 오류 알림에 「다시 시도」를 다는 표지(app.ts load). cause에 브라우저 까닭 */
 export class ChunkGone extends Error {}
 
+/** 301차: 페이지 다시 읽기 — 받지 못한 조각 알림·새 판 알림의 「새로 고침」이 함께 쓴다(시험이 바꿔 끼운다 — 문서 location은 바꿀 수 없다) */
+export const page = { reload: (): void => location.reload() };
+
 /**
  * 224차(WCAG 3.3.1·4.1.3): 열 때 받는 조각(import())을 받지 못했을 때(오프라인에서 새 판과 옛 캐시가 엇갈림·네트워크 끊김) — 까닭(e — 브라우저 TypeError, 영어 글)은
  * 콘솔에만 남기고 show로 msg 알림과 「다시 시도」(누르면 retry — 그 명령을 처음부터 다시, 또 받지 못하면 그 길이 다시 여기로)를 띄운다. 같은 글 알림은 하나로
@@ -168,10 +171,12 @@ export class ChunkGone extends Error {}
  * 새로 고침은 다시 시도를 부르지 않는다(되풀이 고리 없음). 브라우저가 같은 문서에서 받지 못한 모듈 받기를 기억하면(HTML module map) 다시 시도는 다시 받지 않기 때문.
  * 누른 글은 이 문서 동안 기억한다 — 다시 시도로 받았으면 그 조각은 다시 받지 않아(모듈 지도·explodeLoad·뷰어) 같은 글이 또 나지 않고,
  * 다른 언어 사전만 같은 글로 날 수 있는데 한 번 받지 못한 문서라 그때도 새로 고침이 새 판을 받는 길
+ * 301차: retry가 없으면(다시 열 길이 없는 파일 — 고르기·끌어 놓기·연결 프로그램) 처음부터 「새로 고침」 — 새 판 배포 뒤 옛 조각은 404라 다시 열어도
+ * 또 받지 못했는데 전에는 단추가 없어 같은 글만 되풀이됐다(새로 고친 뒤 파일을 다시 고른다 — 최근 문서에 남은 것은 시작 화면에서)
  */
-export function loadFailed(e: unknown, msg: string, retry: () => unknown, show: (msg: string, action: { label: string; run: () => void }) => () => void, reload = () => location.reload()): undefined {
+export function loadFailed(e: unknown, msg: string, retry: (() => unknown) | undefined, show: (msg: string, action: { label: string; run: () => void }) => () => void, reload = () => page.reload()): undefined {
   console.error(e);
-  const act = tried.has(msg) ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) };
+  const act = tried.has(msg) || !retry ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) };
   // 289차(WCAG 4.1.3): 같은 글·같은 단추 알림이 아직 떠 있으면 알림은 그대로 두고 단추가 할 일만 새로(같은 받기의 뒤 손잡이 — 225차 보기 링크의 다시 시도는 그 링크).
   // 전에는 분해 조각을 받지 못한 채 분해 밀대를 끌면 input마다 앞 알림을 떼고 새로 붙여(새 알림 마디) 끄는 동안 거듭 읽혔다. 닫힌 뒤(✕·시간·단추) 또 받지 못하면 새 알림
   const was = failing.get(msg)?.deref();

@@ -1,7 +1,7 @@
 /**
  * 오프라인용 서비스 워커(sw.js)의 본문. 빌드 끝에 공용 도구(opencad-site-kit/pwa/sw-plugin)가 미리 담을 목록과 판 이름(내용 지문)을 정해
  * 이 함수로 dist/sw.js를 쓴다(설정은 tools/site.mjs의 offline).
- * - HTML(이동 요청)은 네트워크 먼저(배포가 늘 보이게, 안 되면 담아 둔 것 — 담는 것은 미리 담을 목록의 페이지만).
+ * - HTML(이동 요청)은 네트워크 먼저(배포가 늘 보이게, 안 되면 설치 때 담아 둔 미리 담을 목록의 페이지 — 받은 페이지로 덮지 않는다, 301차).
  * - 담아 둔 것 먼저는 미리 담을 목록과 빌드 결과(assets/)뿐이다. 그 밖(?open=으로 받는 STEP 파일 등)과 앱 범위 밖 주소는
  *   손대지 않고 네트워크로 보낸다(바뀐 파일이 옛것으로 열리거나 큰 파일이 캐시에 쌓이지 않게).
  * - 새 판은 기다리다가(skipWaiting 없음) 페이지가 "새로 고침"을 고르면(SKIP_WAITING) 바뀐다.
@@ -89,19 +89,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.method !== 'GET') return;
-  // HTML: 네트워크 먼저(새 배포가 바로 보이게), 안 되면 담아 둔 것
+  // HTML: 네트워크 먼저(새 배포가 바로 보이게), 안 되면 설치 때 담아 둔 것.
+  // 301차: 받은 페이지로 캐시를 덮지 않는다 — 판 이름이 페이지 내용의 지문이라 설치 때 담은 페이지가 곧 이 판의 것이다. 전에는 옛 판 워커가 새 판 페이지를
+  // 옛 판 캐시에 덮어써, 새 판 설치가 끊긴 뒤(용량·흔들리는 네트워크) 오프라인이면 새 판 페이지가 담기지 않은 새 조각(3D 보기·해석 워커)을 찾다 막히고 온전하던 옛 판도 열리지 않았다
   if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok && PRECACHE_PATHS.has(url.pathname)) {
-            const copy = res.clone();
-            // 289차: 저장 공간이 가득하면(QuotaExceededError) 담지 못해도 응답은 그대로 — 거절을 받아 둔다(전에는 처리하지 않은 거절로 남았다)
-            caches.open(CACHE).then((c) => c.put(new Request(url.origin + url.pathname), copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(new Request(url.origin + url.pathname)).then((hit) => hit || caches.match(new URL('./', self.registration.scope).href)).then((hit) => hit || Response.error())),
+      fetch(req).catch(() => caches.match(new Request(url.origin + url.pathname)).then((hit) => hit || caches.match(new URL('./', self.registration.scope).href)).then((hit) => hit || Response.error())),
     );
     return;
   }

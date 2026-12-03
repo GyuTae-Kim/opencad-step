@@ -25,7 +25,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { ParseCancelled, ParseClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
-import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, once, pushToast } from './dom';
+import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, once, page, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
@@ -664,7 +664,7 @@ export class StepApp {
    * 파일 열기. 확장자가 STEP이 아니면 앞부분을 보고 가린다: STEP 글·gzip·ZIP(워커가 푼다)은 열고,
    * STEP-XML(.stpx)과 그 밖의 것은 알기 쉬운 이유로 거절한다. remember면 잘 열었을 때 최근 문서에 남긴다(고르기·끌어다 놓기).
    * again(225차): 받지 못한 조각 오류 알림의 「다시 시도」 — 최근 문서만(저장한 파일을 다시 읽는다). 고르기·끌어다 놓기·연결 프로그램·넣은 쪽이 넘긴 파일은
-   * 앱이 바이트를 따로 두지 않아(잘 연 뒤에야 최근 문서에 남긴다) 없음 — 지금처럼 「다시 여십시오」(load)
+   * 앱이 바이트를 따로 두지 않아(잘 연 뒤에야 최근 문서에 남긴다) 없음 — 「다시 여십시오」, 301차부터 받지 못한 조각이면 「새로 고침」(load·loadFailed)
    */
   async openFile(file: File, remember = true, again?: () => unknown): Promise<boolean> {
     // 255차: 여는 입구의 차례(openSeq)
@@ -964,7 +964,8 @@ export class StepApp {
       const detail = (e as { detail?: string } | null)?.detail;
       const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e)), ...(detail ? [detail] : [])];
       // 225차(WCAG 3.3.1): 조각을 받지 못했고 다시 열 길이 있으면 오류 알림에 「다시 시도」(그 문서 열기를 처음부터 — 또 받지 못하면 「새로 고침」, dom.ts loadFailed)
-      if (again && e instanceof ChunkGone) loadFailed(e, parts.join(' '), again, (_, a) => this.showError(parts, a));
+      // 301차: 다시 열 길이 없는 파일(고르기·끌어 놓기·연결 프로그램)도 받지 못한 조각이면 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — loadFailed)
+      if (e instanceof ChunkGone) loadFailed(e, parts.join(' '), again, (_, a) => this.showError(parts, a));
       else this.showError(parts);
       return false;
     } finally {
@@ -1706,12 +1707,14 @@ export class StepApp {
     // 워커가 멈추면(onerror) — 254차: 주고받는 것을 풀지 못하거나(messageerror — 이쪽, 워커 쪽은 id 0 오류) 요청을 보내지 못해도 같은 길로 검사를 끝낸다
     // (「검사 중」에 남지 않게). 이미 끝낸 워커의 늦은 알림은 버린다
     // 267차: 메모리 꼴 글(복제 실패·RangeError)은 알기 쉬운 메모리 글로(전에는 영어 그대로 「검사하지 못했습니다: Data cannot be cloned…」)
-    const fail = (message?: string): void => {
+    // 301차: 워커 파일을 받지 못했으면(gone — 아래 onerror) 「검사 중」을 거두고 받지 못한 조각 알림(다시 시도 = 검사를 처음부터, 또 받지 못하면 새로 고침 — 224·225차 fail)
+    const fail = (message?: string, gone?: Event): void => {
       if (this.checkWorker !== w) return;
-      d.interference = { running: false, done: 0, total: 0, error: message ? failReason(message) : '검사 워커가 멈췄습니다' };
+      d.interference = gone ? undefined : { running: false, done: 0, total: 0, error: message ? failReason(message) : '검사 워커가 멈췄습니다' };
       w.terminate();
       this.checkWorker = null;
       this.panel.onInterference();
+      if (gone) this.fail('간섭 검사 기능을 받지 못했습니다.', () => this.runInterference())(gone);
     };
     w.onmessage = (ev: MessageEvent<CheckResponse>) => {
       const m = ev.data;
@@ -1733,7 +1736,9 @@ export class StepApp {
     };
     w.onerror = (ev) => {
       ev.preventDefault();
-      fail(ev.message);
+      // 301차: 까닭 글이 없는 error(ErrorEvent가 아닌 Event — 워커 파일을 받지 못함: 새 판 배포 뒤 옛 조각 404) — 전에는 「검사 워커가 멈췄습니다」, 다시 눌러도 같았다
+      if ('message' in ev) fail(ev.message);
+      else fail(undefined, ev);
     };
     w.onmessageerror = () => fail();
     try {
@@ -3793,9 +3798,16 @@ export class StepApp {
     void this.refreshRecent();
     // 홈 화면 앱: 오프라인 서비스 워커와 새 판 알림, 데스크톱 "연결 프로그램"으로 연 파일
     // (공용 도구 — 배포 빌드에서만 등록하고, 앱으로 돌아오면 새 판을 확인한다. 언어 페이지는 <base href="../">라 document.baseURI가 앱 뿌리)
-    if (!import.meta.env.DEV && canUseServiceWorker(location, navigator))
-      void registerServiceWorker(navigator.serviceWorker as unknown as SwContainer, new URL('sw.js', document.baseURI),
-        (apply) => this.toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: apply }), undefined, { onVisible: whenVisible });
+    if (!import.meta.env.DEV && canUseServiceWorker(location, navigator)) {
+      const sw = navigator.serviceWorker as unknown as SwContainer;
+      let off: (() => void) | undefined;
+      // 301차: 판이 또 바뀌면(A→B→C — 기다리던 B는 버려짐) 앞 알림(버려진 워커에 보냄 — 눌러도 아무 일 없음)을 떼고 하나만. 알린 뒤 다른 탭이 새 판을 골라
+      // 이 탭도 넘겨받았으면(맡은 워커가 바뀜 — 기다리는 워커가 없어 apply가 아무 일도 못 함, site-kit 몫) 바로 다시 읽는다
+      void registerServiceWorker(sw, new URL('sw.js', document.baseURI), (apply, was = sw.controller) => {
+        off?.();
+        off = this.toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: () => (sw.controller === was ? apply() : page.reload()) });
+      }, undefined, { onVisible: whenVisible });
+    }
     consumeLaunchFiles((files) => void this.openFile(files[0]!));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다
     acceptEmbeddedFiles((files) => this.openFile(files[0]!, false), { accept: EMBED_ACCEPT });

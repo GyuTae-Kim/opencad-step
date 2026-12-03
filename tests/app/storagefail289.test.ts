@@ -89,12 +89,13 @@ describe('289차 저장 실패(소스 글 — 판정표 바탕)', () => {
     expect(got).toEqual(Object.fromEntries(Object.entries(WIPES).map(([f, [n]]) => [f, n])));
   });
 
-  it('(가) 서비스 워커의 캐시 넣기(페이지·빌드 결과)는 줄마다 거절을 받는다(.catch) — 가득 차면 서비스 워커에 처리하지 않은 거절이 남았다', () => {
+  // 301차: 페이지(네트워크 먼저)는 담지 않는다 — 설치 때 담은 것만(swupdate301 (마)). 남은 넣기는 빌드 결과 하나
+  it('(가) 서비스 워커의 캐시 넣기(빌드 결과)는 줄마다 거절을 받는다(.catch) — 가득 차면 서비스 워커에 처리하지 않은 거절이 남았다', () => {
     const lines = read(SW)
       .split('\n')
       .filter((l) => l.includes('caches.open(CACHE).then((c) => c.put('));
     const bad = lines.filter((l) => !l.includes('.catch(')).map((l) => l.trim());
-    expect([lines.length, bad], bad.join('\n')).toEqual([2, []]);
+    expect([lines.length, bad], bad.join('\n')).toEqual([1, []]);
   });
 });
 
@@ -140,8 +141,8 @@ describe('289차 서비스 워커: 캐시 넣기가 QuotaExceededError로 거절
     };
     const before = uncaught.length;
     const got = [await fire('https://x.test/app/', 'navigate'), await fire('https://x.test/app/assets/b.js', 'no-cors')];
-    // 처리하지 않은 거절은 마이크로태스크가 빈 뒤 알린다 — 조건(넣기 둘)과 짧은 마감 안에서 기다린다
-    await vi.waitFor(() => expect(puts).toBe(2), { timeout: 2000, interval: 5 });
+    // 처리하지 않은 거절은 마이크로태스크가 빈 뒤 알린다 — 조건(넣기 — 301차부터 빌드 결과 하나, 페이지는 담지 않음)과 짧은 마감 안에서 기다린다
+    await vi.waitFor(() => expect(puts).toBe(1), { timeout: 2000, interval: 5 });
     await new Promise((r) => setTimeout(r, 30));
     if (!same(got, ['https://x.test/app/', 'https://x.test/app/assets/b.js'])) bad.push(`응답이 그대로가 아님: ${JSON.stringify(got)}`);
     bad.push(...uncaught.splice(before));

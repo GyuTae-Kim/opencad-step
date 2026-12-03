@@ -113,7 +113,8 @@ describe('225차 (ㄹ): 다시 시도가 또 받지 못하면 같은 글 알림 
 describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 시도」(app.ts load 오류 자리·showError·toast)', () => {
   /** load의 오류 알림 자리(catch — 파일 이름·까닭 조각과 다시 시도) */
   function opener(self: Record<string, unknown>, loadFailed: Dom['loadFailed']) {
-    const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(again && e instanceof ChunkGone\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
+    // 301차: 조각을 받지 못했으면 다시 열 길이 없어도 loadFailed(retry 없음 → 처음부터 새로 고침)
+    const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(e instanceof ChunkGone\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
     const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', body);
     return (name: string, e: unknown, again?: () => unknown) => fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone);
   }
@@ -142,8 +143,10 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
     expect([reload.mock.calls.length, opens, shown()]).toEqual([1, 2, []]);
   });
 
-  it('뷰어 조각을 받지 못하면 다시 열 길(주소·최근 문서)이 있을 때만 다시 시도, 고르기·끌어다 놓은 파일은 지금처럼(버튼 없음), 조각 밖 오류는 다시 열 길이 있어도 버튼 없음', () => {
-    const { self, loadFailed, shown } = fakeApp(vi.fn());
+  // 301차: 고르기·끌어다 놓은 파일도 조각을 받지 못했으면 처음부터 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — 전에는 버튼 없이 같은 글만, swupdate301)
+  it('뷰어 조각을 받지 못하면 다시 열 길(주소·최근 문서)이 있을 때 다시 시도, 고르기·끌어다 놓은 파일은 새로 고침, 조각 밖 오류는 다시 열 길이 있어도 버튼 없음', () => {
+    const reload = vi.fn();
+    const { self, loadFailed, shown, press } = fakeApp(reload);
     const open = opener(self, loadFailed);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const viewer = '3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.';
@@ -152,11 +155,15 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
     open('recent.stp', new Error('그릴 형상(B-rep·삼각형)을 찾지 못했습니다.'), () => undefined);
     expect(shown().map((r) => [r[0], r[3]])).toEqual([
       [`${isolateText('model.stp')}: 파일을 열지 못했습니다. ${viewer}`, '다시 시도'],
-      [`${isolateText('picked.stp')}: 파일을 열지 못했습니다. ${viewer}`, null],
+      [`${isolateText('picked.stp')}: 파일을 열지 못했습니다. ${viewer}`, '새로 고침'],
       [`${isolateText('recent.stp')}: 파일을 열지 못했습니다. 그릴 형상(B-rep·삼각형)을 찾지 못했습니다.`, null],
     ]);
-    // 다시 시도를 단 알림만 loadFailed가 콘솔에 까닭을 남긴다(지금처럼인 둘은 전과 같이 남기지 않음)
-    expect(errors).toHaveBeenCalledTimes(1);
+    // 받지 못한 조각 알림 둘만 loadFailed가 콘솔에 까닭을 남긴다(조각 밖 오류는 전과 같이 남기지 않음)
+    expect(errors).toHaveBeenCalledTimes(2);
+    // 고른 파일 알림의 새로 고침: 다시 열기를 부르지 않고 다시 읽기만(첫 알림 — 다시 시도 — 를 먼저 닫는다)
+    (self.toasts as HTMLElement).firstElementChild!.querySelector<HTMLButtonElement>('button.icon-btn')!.click();
+    press();
+    expect([reload.mock.calls.length, shown().map((r) => r[0])]).toEqual([1, [`${isolateText('recent.stp')}: 파일을 열지 못했습니다. 그릴 형상(B-rep·삼각형)을 찾지 못했습니다.`]]);
   });
 
   it('앱 원문: 예제·뷰어 조각은 표지 오류(ChunkGone — cause에 까닭)로 던지고, 다시 열 길은 예제·주소·최근 문서만 넘긴다', () => {
