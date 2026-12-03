@@ -2312,6 +2312,11 @@ export class StepApp {
     this.viewer?.setView(v);
   }
 
+  /** 315차: 표준 뷰 메뉴 「확대」·「축소」(두 손가락 벌리기의 한 번 누름 길 — 코어 zoomBy, 대상점 쪽) */
+  zoomBy(f: number): void {
+    this.viewer?.zoomBy(f);
+  }
+
   setProjection(p: Projection): void {
     this.viewer?.setProjection(p);
     this.toolbar.refresh();

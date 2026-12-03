@@ -16,7 +16,8 @@
  * 236차(WCAG 2.1.1 키보드·2.4.7 초점 보임·2.5.7 끌기 움직임 — 재발 막기, NC 223차와 같은 일): 같은 42꼴 표의 꼴마다 키보드 길(아래 KBD — README 개발 절 236차 문단).
  * (가) 닿는 길(Tab 멈춤·화살표 무리·감싼 입력 칸·같은 일을 하는 다른 칸과 키 근거)·(나) 키로 누르기(브라우저 기본·앱 keydown 자리와 받는 키·굴림)·(다) 초점 보임(전역 바깥선·안쪽·
  *     바깥선을 끈 세 자리의 대신 표시 — 스타일시트 글)을 그린 DOM 두 꼴의 마디마다 견주고, 원문에서 Tab 멈춤을 빼는 자리·tabindex를 쓰는 파일이 표와 같은지 본다 — 표에 새 줄을 더하면 KBD에도 적어야 통과.
- * (라) 포인터 끌기(DRAGS): src/app에서 pointermove·포인터 붙잡기를 쓰는 파일마다 그 일과 키보드 길·한 점 대안 근거가 있는지, 3D 임의 돌리기·이동·확대는 키가 없다(고르지 않음 — 키를 더하면 표를 고친다).
+ * (라) 포인터 끌기(DRAGS): src/app에서 pointermove·포인터 붙잡기를 쓰는 파일마다 그 일과 키보드 길·한 점 대안 근거가 있는지, 3D 임의 돌리기·이동은 키가 없다(고르지 않음 — 키를 더하면 표를 고친다).
+ *     315차: 3D 확대는 「표준 뷰」 메뉴 「확대」·「축소」(gestures315 — WCAG 2.5.1)로 메뉴 키 길이 생겨 verdict alt.
  * 코어 viewer.ts·theme.ts(캔버스 초점·키)도 소스 글로 읽는다.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -944,7 +945,18 @@ const DRAGS: Drag[] = [
     verdict: 'design',
   },
   { name: '3D 이동', at: [CORE_VIEWER, /'pan'/], key: '정해진 자리만 — F 전체 보기·「고른 부품 보기」·면 정면(임의 이동 키 없음)', keyEv: [[CORE_VIEWER, /if \(e\.key === 'f' \|\| e\.key === 'F'\) this\.fit\(\)/]], tap: '같은 정해진 자리', verdict: 'design' },
-  { name: '3D 확대', at: [CORE_VIEWER, /onWheel/], key: '정해진 배율만 — F·「고른 부품 보기」(임의 배율 키 없음)', keyEv: [[CORE_VIEWER, /if \(e\.key === 'f' \|\| e\.key === 'F'\) this\.fit\(\)/]], tap: '마우스 휠(끌지 않음)', verdict: 'design' },
+  // 315차(WCAG 2.5.1 — 두 손가락 벌리기의 한 번 누름 길): 「표준 뷰」 메뉴 「확대」·「축소」(코어 zoomBy) — 메뉴 화살표·Enter로도 닿아 키보드 길이 생겼다(새 키 배정은 아님)
+  {
+    name: '3D 확대',
+    at: [CORE_VIEWER, /onWheel/],
+    key: '「표준 뷰」 메뉴 「확대」·「축소」(메뉴 화살표·Enter — 315차), 정해진 배율 F·「고른 부품 보기」',
+    keyEv: [
+      ['toolbar.ts', /\{ label: '확대', sep: true, run: \(\) => H\.zoomBy\?\.\(0\.8\) \}/],
+      [CORE_VIEWER, /if \(e\.key === 'f' \|\| e\.key === 'F'\) this\.fit\(\)/],
+    ],
+    tap: '마우스 휠(끌지 않음)·「표준 뷰」 메뉴 「확대」·「축소」(315차)',
+    verdict: 'alt',
+  },
 ];
 /** pointermove·포인터 붙잡기를 쓰는 파일(끌기·누르고 있기·올림 미리 보기를 받는 자리 — 새 파일이 생기면 DRAGS에 적어야 통과) */
 const pointerFiles = (src: [string, string][]): string[] => src.filter(([, t]) => /'pointermove'|setPointerCapture\(|setPointerClaim\(/.test(t)).map(([f]) => f);
@@ -1129,9 +1141,11 @@ describe('236차: 포인터 끌기(WCAG 2.5.7)와 키보드 길', () => {
     for (const [n, k] of Object.entries(KBD)) if (k.drag) expect(DRAGS.map((d) => d.name), n).toContain(k.drag);
   });
 
-  it('3D 임의 돌리기·이동·확대는 키가 없다(고르지 않음 — 새 키 배정, 코어 orbitBy·zoomBy는 있고 화면 이동 함수는 없음): 앱이 그 함수를 부르면 표를 고친다', () => {
-    expect(DRAGS.filter((d) => d.verdict === 'design').map((d) => d.name)).toEqual(['3D 돌리기', '3D 이동', '3D 확대']);
-    expect(SRC.filter(([, t]) => /\.(orbitBy|zoomBy|panBy)\(/.test(t)).map(([f]) => f)).toEqual([]);
+  // 315차: 3D 확대는 「표준 뷰」 메뉴 「확대」·「축소」(app.ts zoomBy → 코어 zoomBy, toolbar.ts 항목)로 표를 고쳤다(verdict alt) — 돌리기·이동은 그대로 키 없음
+  it('3D 임의 돌리기·이동은 키가 없다(고르지 않음 — 새 키 배정, 코어 orbitBy는 있고 화면 이동 함수는 없음), 확대는 315차 메뉴 길: 앱이 그 함수를 부르는 자리가 바뀌면 표를 고친다', () => {
+    expect(DRAGS.filter((d) => d.verdict === 'design').map((d) => d.name)).toEqual(['3D 돌리기', '3D 이동']);
+    // 부르는 자리는 app.ts zoomBy(this.viewer?.zoomBy(f)) 하나 — toolbar.ts 메뉴 항목은 선택 호스트 함수 `H.zoomBy?.(…)`라 이 꼴에 걸리지 않는다(DRAGS keyEv가 그 줄을 본다)
+    expect(SRC.filter(([, t]) => /\.(orbitBy|zoomBy|panBy)\(/.test(t)).map(([f]) => f)).toEqual(['app.ts']);
     const core = read(CORE_VIEWER);
     expect([/\n {2}orbitBy\(dYaw: number, dPitch: number\): void/.test(core), /\n {2}zoomBy\(factor: number\): void/.test(core), /\bpanBy\(/.test(core)]).toEqual([true, true, false]);
   });

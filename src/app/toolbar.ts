@@ -95,6 +95,8 @@ export interface ToolbarHost {
   /** 고른 부품으로 맞춰 보기 */
   fitSelection(): void;
   setView(v: ViewName): void;
+  /** 315차: 대상점 쪽 확대·축소(코어 zoomBy — factor < 1이면 확대) — 두 손가락 벌리기의 한 번 누름 길(표준 뷰 메뉴) */
+  zoomBy?(factor: number): void;
   /** 홈 뷰로, 지금 보기를 홈으로 */
   goHome(): void;
   setHome(): void;
@@ -152,6 +154,9 @@ export class Toolbar {
         [
           // 220차: 키 글이 보이는 항목에 같은 일을 하는 앱 키(Home → goHome, 1~7 → 코어 setView — 끄면 한 글자 키는 뺌)
           { label: '홈 뷰', hint: 'Home', keys: 'Home', run: () => H.goHome() },
+          // 315차(WCAG 2.5.1 몸짓): 임의 배율은 두 손가락 벌리기·오므리기뿐이었다(휴대폰엔 휠·확대 키가 없다) — 한 번 누름 길. 휴대폰에서 굴리지 않고 닿게 위쪽(끝은 277차 키 도움말 자리)
+          { label: '확대', sep: true, run: () => H.zoomBy?.(0.8) },
+          { label: '축소', run: () => H.zoomBy?.(1.25) },
           ...VIEW_MENU.map((v, i): MenuItem => {
             const k = viewKeyOf(v);
             return { label: VIEW_LABELS[v], hint: k, keys: k && outsideKeys(k, H.lettersOutside !== false), sep: i === 0, run: () => H.setView(v) };

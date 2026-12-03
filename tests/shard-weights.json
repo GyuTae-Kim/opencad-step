@@ -56,6 +56,7 @@
   "tests/app/focusobscured240.test.ts": 186,
   "tests/app/fontsize296.test.ts": 83,
   "tests/app/ftext.test.ts": 326,
+  "tests/app/gestures315.test.ts": 7860,
   "tests/app/gpucontext.test.ts": 122,
   "tests/app/guideopen.test.ts": 3110,
   "tests/app/hiddentab283.test.ts": 290,

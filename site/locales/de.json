@@ -944,6 +944,8 @@
   "호 길이": "Bogenlänge",
   "홈": "Startseite",
   "홈 뷰": "Startansicht",
+  "확대": "Vergrößern",
+  "축소": "Verkleinern",
   "화면 바탕": "Bildschirmhintergrund",
   "화면 화소의 몇 배로 다시 그립니다. 선 굵기·글자도 같은 비율로 커지고, 아주 크면 기기 한도(4096 × 4096 화소)에 맞춰 줄입니다.": "Zeichnet mit einem Vielfachen der Bildschirmpixel neu. Linienbreiten und Beschriftungen wachsen mit; sehr große Bilder werden auf die Gerätegrenze (4096 × 4096 px) verkleinert.",
   "화면에 그리는 삼각형으로 잰 외형 크기입니다. 구멍·원기둥의 정확한 지름은 면 고르기로 확인하십시오.": "Außenmaße, gemessen an den auf dem Bildschirm gezeichneten Dreiecken. Genaue Durchmesser von Bohrungen und Zylindern prüfen Sie mit der Flächenauswahl.",
