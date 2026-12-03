@@ -6,7 +6,7 @@
  *
  * 지원: HEADER(FILE_DESCRIPTION·FILE_NAME·FILE_SCHEMA), 여러 DATA 구역, 단순 인스턴스 `#n=ENTITY(…);`,
  * 복합 인스턴스 `#n=(A(…)B(…));`, 문자열 인코딩(`''`, `\\`, `\S\`, `\P?\`, `\X\hh`, `\X2\…\X0\`, `\X4\…\X0\`,
- * 날 UTF-8), 열거 `.T.`, `$`, `*`, 형식 있는 값 `LENGTH_MEASURE(1.)`, 2진 `"…"`, 목록 중첩, 주석 `/* *\/`.
+ * 날 UTF-8, 날 CP949(파일 전체 추정 — 307차), 그 밖의 날 바이트는 Latin-1), 열거 `.T.`, `$`, `*`, 형식 있는 값 `LENGTH_MEASURE(1.)`, 2진 `"…"`, 목록 중첩, 주석 `/* *\/`.
  */
 
 /** 인스턴스 참조 `#n` */
@@ -103,15 +103,99 @@ function isDigit(c: number): boolean {
 const POW10 = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
 
 let utf8Fatal: TextDecoder | null = null;
-function decodeRawBytes(bytes: Uint8Array): string {
+let eucKr: TextDecoder | null | undefined;
+/** 엄격 CP949 풀개(WHATWG euc-kr = CP949 확장 포함, 짝이 아니거나 빈 칸이면 던진다). 없는 브라우저면 null */
+function cp949(): TextDecoder | null {
+  if (eucKr === undefined) {
+    try {
+      eucKr = new TextDecoder('euc-kr', { fatal: true });
+    } catch {
+      eucKr = null;
+    }
+  }
+  return eucKr;
+}
+
+/**
+ * 날 바이트 조각: UTF-8로, 아니면 파일이 CP949로 추정되면(legacy — cp949Guess) CP949로, 그 밖은 Latin-1로 읽는다.
+ * 307차: 전에는 UTF-8이 아니면 늘 Latin-1이라 국내 CAD 도구가 이스케이프 없이 쓴 CP949 부품 이름 「거실」이 「°Å½Ç」로 깨졌다
+ */
+function decodeRawBytes(bytes: Uint8Array, legacy?: () => boolean): string {
   try {
     utf8Fatal ??= new TextDecoder('utf-8', { fatal: true });
     return utf8Fatal.decode(bytes);
   } catch {
+    if (legacy?.())
+      try {
+        return cp949()!.decode(bytes);
+      } catch {
+        /* 아래 Latin-1 */
+      }
     let s = '';
     for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]!);
     return s;
   }
+}
+
+/**
+ * 307차: 날 바이트 글이 CP949(EUC-KR — 국내 CAD 도구·변환기)인지 파일 전체로 한 번 보수적으로 추정한다.
+ * 주석 밖 따옴표 글 가운데 UTF-8로 풀리지 않는 글만 센다(UTF-8 글은 UTF-8로 읽는다): 그 글이 모두 CP949 엄격 풀기로 풀리고,
+ * 풀린 비ASCII 글자(= CP949 짝) 가운데 한글 음절이 절반 이상이며, 잇달아 나온(앞이나 뒤 글자도 한글 음절) 한글 음절이 둘 넘을 때만 참.
+ * Latin-1 글은 대개 짝이 깨지고(Ø5·±0·é·ü — 0xC7 넘는 앞 바이트 뒤 ASCII), 짝이 맞는 °C·µm·ÇÃ도 홀로 나와 거짓 — 예전처럼 Latin-1.
+ * Shift-JIS·GBK는 CP949 짝·한글 칸과 가를 수 없어 추정하지 않는다(그런 파일이 이 문턱을 넘으면 Latin-1 대신 한글로 깨진다 — 전에도 읽을 수 없던 글)
+ */
+function cp949Guess(b: Uint8Array): boolean {
+  const dec = cp949();
+  if (!dec) return false;
+  utf8Fatal ??= new TextDecoder('utf-8', { fatal: true });
+  let pairs = 0;
+  let hangul = 0;
+  let linked = 0;
+  for (let i = 0; i < b.length; i++) {
+    if (b[i] === C_SLASH && b[i + 1] === C_STAR) {
+      for (i += 2; i < b.length && !(b[i] === C_STAR && b[i + 1] === C_SLASH); i++);
+      i++;
+      continue;
+    }
+    if (b[i] !== C_QUOTE) continue;
+    const s = i + 1;
+    let high = false;
+    for (i = s; i < b.length; i++) {
+      if (b[i] === C_QUOTE) {
+        if (b[i + 1] !== C_QUOTE) break;
+        i++;
+      } else if (b[i]! >= 0x80) high = true;
+    }
+    if (!high) continue;
+    const raw = b.subarray(s, i);
+    let t: string;
+    try {
+      utf8Fatal.decode(raw);
+      continue;
+    } catch {
+      /* UTF-8이 아닌 글 */
+    }
+    try {
+      t = dec.decode(raw);
+    } catch {
+      return false;
+    }
+    let run = 0;
+    for (let k = 0; k < t.length; k++) {
+      const u = t.charCodeAt(k);
+      if (u < 0x80) run = 0;
+      else if (u < 0xac00 || u > 0xd7a3) {
+        pairs++;
+        run = 0;
+      } else {
+        pairs++;
+        hangul++;
+        run++;
+        linked += run === 2 ? 2 : run > 2 ? 1 : 0;
+      }
+    }
+  }
+  return pairs > 0 && hangul * 2 >= pairs && linked > 2;
 }
 
 const isoDecoders = new Map<number, TextDecoder | null>();
@@ -140,9 +224,9 @@ function hexVal(c: number): number {
 /**
  * 문자열 본문(따옴표 안쪽 바이트)을 해독한다.
  * `''`→`'`, `\\`→`\`, `\S\c`(현재 ISO 8859 쪽의 c+128), `\P?\`(쪽 바꾸기), `\X\hh`, `\X2\…\X0\`, `\X4\…\X0\`,
- * 그 밖의 8비트 바이트는 UTF-8로(실패하면 Latin-1로) 읽는다.
+ * 그 밖의 8비트 바이트는 UTF-8로(실패하면 Latin-1로 — legacy를 주면(StepFile) 파일이 CP949로 추정될 때 CP949로) 읽는다.
  */
-export function decodeStepString(b: Uint8Array, s: number, e: number): string {
+export function decodeStepString(b: Uint8Array, s: number, e: number, legacy?: () => boolean): string {
   let simple = true;
   for (let i = s; i < e; i++) {
     const c = b[i]!;
@@ -162,7 +246,7 @@ export function decodeStepString(b: Uint8Array, s: number, e: number): string {
   let raw: number[] = [];
   const flushRaw = () => {
     if (raw.length) {
-      out += decodeRawBytes(Uint8Array.from(raw));
+      out += decodeRawBytes(Uint8Array.from(raw), legacy);
       raw = [];
     }
   };
@@ -203,9 +287,9 @@ export function decodeStepString(b: Uint8Array, s: number, e: number): string {
       i += 4;
       continue;
     }
-    if (d === 0x58 /* X */) {
+    if (d === 0x58 /* X */ || d === 0x78 /* x */) {
       const k = b[i + 2];
-      if (k === C_BSL) {
+      if (k === C_BSL && d === 0x58) {
         // \X\hh
         const h1 = hexVal(b[i + 3] ?? 0);
         const h2 = hexVal(b[i + 4] ?? 0);
@@ -217,9 +301,9 @@ export function decodeStepString(b: Uint8Array, s: number, e: number): string {
         }
       } else if ((k === 0x32 || k === 0x34) && b[i + 3] === C_BSL) {
         // \X2\ 또는 \X4\ … \X0\
-        flushRaw();
         const w = k === 0x32 ? 4 : 8;
         let j = i + 4;
+        let wide = '';
         while (j + w <= e) {
           if (b[j] === C_BSL) break;
           let v = 0;
@@ -230,13 +314,20 @@ export function decodeStepString(b: Uint8Array, s: number, e: number): string {
             v = v * 16 + h;
           }
           if (!ok) break;
-          out += w === 4 ? String.fromCharCode(v) : String.fromCodePoint(Math.min(v, 0x10ffff));
+          wide += w === 4 ? String.fromCharCode(v) : String.fromCodePoint(Math.min(v, 0x10ffff));
           j += w;
         }
-        // \X0\ 닫기
-        if (b[j] === C_BSL && b[j + 1] === 0x58 && b[j + 2] === 0x30 && b[j + 3] === C_BSL) j += 4;
-        i = j;
-        continue;
+        // \X0\ 닫기. 307차: 덜 찬 묶음(홀수 자리) 바로 뒤가 닫기면 그 자리만 버리고 닫는다(전에는 「C2E\X0\」가 글에 샜다), 닫기의 X는 소문자도.
+        // 소문자 여는 지시(\x2\·\x4\ — 표준 밖)는 온전한 묶음이 하나 이상이고 닫혔을 때만 푼다(Windows 경로 글 'C:\x2\…'는 그대로)
+        let z = j;
+        for (let q = 1; q < w && hexVal(b[z] ?? 0) >= 0; q++) z++;
+        const closed = b[z] === C_BSL && ((b[z + 1] ?? 0) | 0x20) === 0x78 && b[z + 2] === 0x30 && b[z + 3] === C_BSL;
+        if (d === 0x58 || (closed && wide)) {
+          flushRaw();
+          out += wide;
+          i = closed ? z + 4 : j;
+          continue;
+        }
       }
     }
     if (d === 0x4e /* N */ && b[i + 2] === C_BSL) {
@@ -285,6 +376,9 @@ export class StepFile {
   private cache = new Map<number, StepEntity>();
   private pos = 0;
   private end = 0;
+  /** 307차: 날 바이트 글을 CP949로 읽는지 — UTF-8이 아닌 글을 처음 만날 때(파일 머리 포함) 파일 전체로 한 번 정한다(cp949Guess) */
+  private legacy: boolean | undefined;
+  private readonly isLegacy = (): boolean => (this.legacy ??= cp949Guess(this.bytes));
 
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
@@ -695,7 +789,7 @@ export class StepFile {
         } else j++;
       }
       this.pos = j + 1;
-      return decodeStepString(b, s, j);
+      return decodeStepString(b, s, j, this.isLegacy);
     }
     if (c === C_LP) return this.parseList();
     if (c === C_DOLLAR) {

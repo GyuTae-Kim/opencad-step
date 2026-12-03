@@ -117,4 +117,33 @@ describe('289차 워크플로(소스 글)', () => {
         });
     expect([got, bad], bad.join('\n')).toEqual([['deploy.yml: lighthouse@13.5.0', 'mobile-validation.yml: lighthouse@13.5.0', 'mobile-validation.yml: @playwright/cli@0.1.25'], []]);
   });
+
+  // 307차(작업 시간 제한 감사): 작업 단위 timeout-minutes가 없으면 GitHub 기본 360분 — 새지 않는 시계·워커·lighthouse가 걸리면 PR 검사가 여섯 시간 노란 채로 러너를 쥔다.
+  // 없던 셋(ci.yml test·deploy.yml build·deploy)은 최근 다섯 실행의 가장 긴 시간 × 3 이상(올림, 최소 10분)으로 더했고, 작업 제한은 그 안 단계 제한보다 크다
+  // (deploy의 글꼴 깔기 단계 15분 → 작업 20분 — ci-guard 20번 「작업 끊기는 그보다 넉넉히」). 새 작업을 더하면 이 표에도 값을 더한다
+  it('(307차) 모든 작업에 작업 단위 시간 제한(표) — 그 작업 안 단계 제한보다 크다', () => {
+    const got: string[] = [];
+    const bad: string[] = [];
+    for (const f of FLOWS) {
+      const jobs = read(f).split(/\njobs:\n/)[1] ?? '';
+      for (const m of jobs.matchAll(/^ {2}([a-z][a-z0-9_-]*):\n([\s\S]*?)(?=^ {2}[a-z][a-z0-9_-]*:\n|(?![\s\S]))/gm)) {
+        const job = /^ {4}timeout-minutes: (\d+)$/m.exec(m[2]!)?.[1];
+        const steps = [...m[2]!.matchAll(/^ {8}timeout-minutes: (\d+)$/gm)].map((x) => Number(x[1]));
+        got.push(`${f} ${m[1]} ${job ?? '없음'}`);
+        if (job && steps.some((s) => s >= Number(job))) bad.push(`${f} ${m[1]}: 작업 ${job}분 ≤ 단계 ${Math.max(...steps)}분`);
+      }
+    }
+    expect([got, bad], bad.join('\n')).toEqual([
+      [
+        'ci.yml test 10',
+        'deploy.yml build 10',
+        'deploy.yml test 15',
+        'deploy.yml deploy 20',
+        'deploy.yml baseline-reports 20',
+        'mobile-validation.yml validate-mobile 25',
+        'mobile-validation.yml browser-check 20',
+      ],
+      [],
+    ]);
+  });
 });

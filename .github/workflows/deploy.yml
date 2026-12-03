@@ -20,6 +20,8 @@ jobs:
   # 작업 수 2 → 8(build 1·test 5·deploy 1·baseline-reports 1). 권한은 build·test 읽기만, 쓰기는 deploy만(워크플로 기본값)
   build:
     runs-on: ubuntu-latest
+    # 307차: 작업 시간 제한(없으면 360분). 최근 실행 가장 긴 빌드 22초 × 3 → 최소 10분
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -65,6 +67,8 @@ jobs:
   deploy:
     needs: [build, test]
     runs-on: ubuntu-latest
+    # 307차: 작업 시간 제한(없으면 360분). 최근 실행 10초 × 3 → 최소 10분이지만, 안의 글꼴 깔기 단계(15분 — 이미지 판이 바뀐 첫 실행)보다 넉넉히 20분
+    timeout-minutes: 20
     steps:
       # 글꼴 스크립트(.github/korean-glyphs.sh — 올리기 뒤 글꼴 단계)를 쓰려고
       - uses: actions/checkout@v5
