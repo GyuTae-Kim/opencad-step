@@ -224,6 +224,7 @@
   "개체 측정: 두 번째 면·모서리·꼭짓점을 누르십시오 · Esc 지우기": "Entity measurement: Click the second face, edge or vertex · Esc to clear",
   "개체 측정: 면·모서리·꼭짓점을 누르십시오 · 길게 누르면 정밀 조준": "Entity measurement: Tap a face, edge or vertex · Press and hold to aim precisely",
   "개체 측정: 면·모서리·꼭짓점을 누르십시오(끝점·중간점에 붙습니다)": "Entity measurement: Click a face, edge or vertex (snaps to endpoints and midpoints)",
+  "거르기에 맞음": "Matches the filter",
   "거리": "Distance",
   "거리 {0} {1}": "Distance {0} {1}",
   "거리 {0}{1}": "Distance {0}{1}",
