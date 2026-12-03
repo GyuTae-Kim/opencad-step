@@ -612,7 +612,7 @@ export class StepApp {
       once(() => {
         // 다 지우면 카드째 숨는다 — 키보드로 눌렀으면 초점을 「파일 열기」로(142차, recentFocus)
         const back = recentFocus(clearRecent, this.recentList, open);
-        void this.recent.clear().then(() => this.refreshRecent()).then(back);
+        this.forgetRecent(back);
       }),
     );
     this.recentCard.append(
@@ -758,10 +758,19 @@ export class StepApp {
       once(() => {
         // 다시 그리면 이 줄이 빠진다 — 키보드로 눌렀으면 초점을 그 자리에 온 줄(끝 줄이면 앞 줄)의 열기 버튼, 목록이 비면 「파일 열기」로(142차, recentFocus)
         const back = recentFocus(del, this.recentList, this.startOpen);
-        void this.recent.remove(r.id).then(() => this.refreshRecent()).then(back);
+        this.forgetRecent(back, r);
       }),
     );
     return h('li', { class: 'recent-row' }, open, del);
+  }
+
+  /**
+   * 314차(되돌리기 어려운 일 — 휴대폰에서 옆 단추를 잘못 누른 ✕·「모두 지우기」): 지우기 전에 그 파일 바이트·항목을 읽어 두고(recent.ts keep — r이 없으면 모두),
+   * 지우고 다시 그려 초점을 돌려준 뒤(142차 back) 「…지웠습니다」 알림에 「되돌리기」(10초 — 올림·초점이면 멈춤, 알림 칸이라 화면 낭독기가 읽는다). 누르면 차례·크기·
+   * 마지막 연 때·분해 손질 그대로 다시 넣는다. ✕ 알림 글에 파일 이름(줄 여럿을 지워도 알림끼리 갈린다 — 313차). 합이 한 파일 한도를 넘거나 읽지 못하면 알림 없이 지금처럼
+   */
+  private forgetRecent(back: () => void, r?: RecentEntry): void {
+    void this.recent.keep(r && [r.id]).then((undo) => (r ? this.recent.remove(r.id) : this.recent.clear()).then(() => this.refreshRecent()).then(back).then(() => undo && this.toast(r ? `${isolateText(r.name)}을(를) 최근 문서에서 지웠습니다.` : '최근 문서를 모두 지웠습니다.', 'info', 10_000, { label: '되돌리기', run: () => void undo().then(() => this.refreshRecent()) })));
   }
 
   /**

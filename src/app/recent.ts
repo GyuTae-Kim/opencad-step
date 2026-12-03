@@ -193,6 +193,36 @@ export class RecentStore {
       /* 저장소를 못 쓰는 환경 */
     }
   }
+
+  /**
+   * 314차(잘못 누른 ✕·「모두 지우기」 — 다시 만들 수 없는 파일 바이트): 지우기 전에 그 항목(마지막 연 때·분해 손질 그대로)과 바이트를 읽어 두고
+   * 다시 넣는 함수를 돌려준다(앱 알림 「되돌리기」). ids가 없으면 모두. 바이트 합(항목 크기 — 읽지 않고 셈)이 한 파일 한도를 넘거나 하나라도 읽지 못하면
+   * null — 읽지 않고(여럿을 메모리에 쥐면 휴대폰 탭이 죽는다) 되돌리기 없이 지금처럼 지운다. 다시 넣을 때 그 사이 다른 탭이 같은 파일을 다시 남겼으면
+   * 그 항목은 새것 그대로 둔다(266차 두 탭 — 옛것으로 덮지 않음). 지우기·저장 꼴은 그대로(되돌리기는 put 덧붙임)
+   */
+  async keep(ids?: readonly string[]): Promise<(() => Promise<void>) | null> {
+    const b = this.backend;
+    if (!b) return null;
+    try {
+      const list = cleanEntries(await b.entries()).filter((e) => !ids || ids.includes(e.id));
+      if (!list.length || list.reduce((n, e) => n + e.size, 0) > RECENT_MAX_SIZE) return null;
+      const kept: [RecentEntry, Blob][] = [];
+      for (const e of list) {
+        const d = (await b.data(e.id))!;
+        kept.push([e, new Blob([await d.arrayBuffer()], { type: d.type })]);
+      }
+      return async () => {
+        try {
+          const now = new Set((await b.entries()).map((e) => e.id));
+          for (const [e, data] of kept) if (!now.has(e.id)) await b.put(e, data);
+        } catch {
+          /* 다시 넣지 못하면 지운 그대로 */
+        }
+      };
+    } catch {
+      return null;
+    }
+  }
 }
 
 /**

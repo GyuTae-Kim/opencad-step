@@ -87,11 +87,12 @@ const KINDS: [name: string, re: RegExp][] = [
  * 파일 → [toBlob, clipboard.writeText, createObjectURL, revokeObjectURL, trackExport, deliver, new Blob, share] — 257차 표.
  * 리드 셈은 toBlob·writeText·createObjectURL·trackExport 넷만 셌다 — 파일을 건네는 deliver(정의 하나 + 부름 다섯: PNG·큰 PNG·STL/OBJ·복사 실패 뒤 파일·분해 손질 도구에
  * 넘기는 줄은 `deliver: (b, name) => this.deliver(b, name)`)와 분해 손질 도구의 건네기(explodetool — 꼴 정의 하나 + 부름 하나)도 넣었다. recent.ts의 new Blob은 저장소 읽기(셈 밖)
+ * — 314차: 지우기 전에 읽어 둔 되돌리기용 바이트 사본(keep — undo314)도 저장소 꼴이라 셈 밖(1 → 2)
  */
 const SITES: Record<string, number[]> = {
   [APP]: [2, 2, 1, 1, 5, 6, 3, 1],
   [TOOL]: [0, 0, 0, 0, 0, 2, 1, 0],
-  [RECENT]: [0, 0, 0, 0, 0, 0, 1, 0],
+  [RECENT]: [0, 0, 0, 0, 0, 0, 2, 0],
 };
 
 describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {

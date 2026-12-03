@@ -112,8 +112,10 @@ describe('초점 돌려주기(키보드 사용)', () => {
 
   it('앱(원문): 최근 문서 ✕·「모두 지우기」가 누를 때 recentFocus를 부르고 지운 뒤 다시 그린 다음 돌려준 함수를 부른다(142차)', () => {
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
-    expect(app).toMatch(/const back = recentFocus\(del, this\.recentList, this\.startOpen\);\s*void this\.recent\.remove\(r\.id\)\.then\(\(\) => this\.refreshRecent\(\)\)\.then\(back\);/);
-    expect(app).toMatch(/const back = recentFocus\(clearRecent, this\.recentList, open\);\s*void this\.recent\.clear\(\)\.then\(\(\) => this\.refreshRecent\(\)\)\.then\(back\);/);
+    // 314차: 지우기는 forgetRecent 안으로(지우기 전에 바이트를 읽어 두고 뒤에 「되돌리기」 알림 — undo314) — 누를 때 recentFocus, 지우고 다시 그린 뒤 back은 그대로
+    expect(app).toMatch(/const back = recentFocus\(del, this\.recentList, this\.startOpen\);\s*this\.forgetRecent\(back, r\);/);
+    expect(app).toMatch(/const back = recentFocus\(clearRecent, this\.recentList, open\);\s*this\.forgetRecent\(back\);/);
+    expect(app).toMatch(/\(r \? this\.recent\.remove\(r\.id\) : this\.recent\.clear\(\)\)\.then\(\(\) => this\.refreshRecent\(\)\)\.then\(back\)/);
     expect(app).toMatch(/this\.startOpen = open;/);
   });
 
