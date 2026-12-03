@@ -944,6 +944,8 @@
   "호 길이": "Arc length",
   "홈": "Home",
   "홈 뷰": "Home view",
+  "확대": "Zoom in",
+  "축소": "Zoom out",
   "화면 바탕": "Screen background",
   "화면 화소의 몇 배로 다시 그립니다. 선 굵기·글자도 같은 비율로 커지고, 아주 크면 기기 한도(4096 × 4096 화소)에 맞춰 줄입니다.": "Redraws at a multiple of the screen pixels. Line widths and labels scale too; very large images are reduced to the device limit (4096 × 4096 px).",
   "화면에 그리는 삼각형으로 잰 외형 크기입니다. 구멍·원기둥의 정확한 지름은 면 고르기로 확인하십시오.": "Bounding size measured from the triangles drawn on screen. Check exact hole and cylinder diameters with face picking.",
