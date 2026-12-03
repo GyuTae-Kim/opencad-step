@@ -151,6 +151,8 @@ const WHEN: [file: string, proof: string | RegExp, n: number, why: string][] = [
   [APP, 'this.tangents ??= new m.TangentLock(', 1, 'C9'],
   [APP, 'this.labelAvoid ??= new m.LabelAvoid(v, this.viewEl);', 1, 'R1'],
   [APP, 'this.resizer = new PanelResizer(root,', 1, 'M3·R3 — 생성자'],
+  // 320차: 건너뛰기 단추 click — 생성자에서 한 번 만든 칸 하나에 한 번(앱 사는 동안 — 위 셈 대상(창·문서·오래 사는 칸) 밖, 다른 단추 click과 같은 꼴, bypass320)
+  [APP, "skip.addEventListener('click', () => (this.loading ? cancel : this.doc ? this.viewer?.canvas : this.startOpen)?.focus());", 1, '320차 건너뛰기 — 생성자에서 한 번'],
   [APP, "return (this.explodeLoad ??= import('./explodebar').then(", 1, '분해 조각 한 번'],
   [ETOOL, 'this.drag ??= new ExplodeDrag(viewer, {', 1, 'C11의 끌기 손짓 한 번'],
   [EDRAG, 'grab(x: number, y: number, pointerId: number): boolean {\n    if (this.active) return false;', 1, 'C11 — 잡은 것이 있으면 다시 달지 않음'],

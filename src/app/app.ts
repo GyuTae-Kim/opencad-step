@@ -577,7 +577,12 @@ export class StepApp {
     const workspace = h('main', { class: 'workspace' }, this.viewEl, this.panel.el);
     this.resizer = new PanelResizer(root, this.panel.el, workspace, this.narrow, safeLocalStorage());
     this.panel.el.prepend(this.resizer.el);
-    root.replaceChildren(title, this.toolbar.el, workspace, status, this.fileInput);
+    // 320차(WCAG 2.4.1 블록 건너뛰기): 쪽 첫 Tab 칸 — 화면 낭독기 없이 키보드로 오는 사람은 영역으로 옮겨 다니지 못해 문서마다 제목 막대 여섯·도구 막대 한 칸을 지나야
+    // 본문에 닿았다. 누르면 여는 중이면 「취소」, 문서가 있으면 3D 보기, 없으면 「파일 열기」로(초점이 갈 때만 보인다 — styles.css). 주소 해시는 보기 링크 자리라
+    // 쪽 안 닻 대신 단추(href="#" 링크는 이동하지 않는 가짜 링크 — 새 탭·방문 통계)
+    const skip = h('button', { type: 'button', class: 'btn skip-link' }, '본문으로 건너뛰기');
+    skip.addEventListener('click', () => (this.loading ? cancel : this.doc ? this.viewer?.canvas : this.startOpen)?.focus());
+    root.replaceChildren(skip, title, this.toolbar.el, workspace, status, this.fileInput);
     root.classList.add('app');
 
     this.bindWindow();

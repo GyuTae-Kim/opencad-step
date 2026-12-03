@@ -509,6 +509,7 @@
   "보이는 메시가 둘 이상이어야 간섭을 검사합니다.": "Für die Kollisionsprüfung sind mindestens zwei sichtbare Netze nötig.",
   "보이는 부품끼리 서로 뚫고 지나가거나 한 부품이 다른 부품 안에 든 곳을 찾습니다(맞닿음은 간섭이 아님)": "Sucht Stellen, an denen sichtbare Teile einander durchdringen oder ein Teil in einem anderen liegt (Berührung ist keine Kollision)",
   "보통(빠름)": "Normal (schnell)",
+  "본문으로 건너뛰기": "Zum Inhalt springen",
   "부품": "Teile",
   "부품 1개": "1 Teil",
   "부품 {0}": "Teil {0}",

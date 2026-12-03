@@ -389,18 +389,20 @@ const SEQ: Seq[] = [
   { id: 'P27', media: null, sel: '.top-bars', decl: 'position: absolute', mark: 'pass', dom: [VIEW_DOM], why: '위 띠 묶음(분해·격리 — 위 가운데) — DOM 단면 막대 뒤·측정 띠 앞' },
   { id: 'P28', media: null, sel: '.explode-dist', decl: 'position: absolute', mark: 'out', dom: [[EXTOOL, "'aria-hidden': 'true' }, ...lines.map(row), ...tip)"]], why: '끄는 동안 옮긴 거리(커서 따라감 — aria-hidden 덧그림)' },
   { id: 'P29', media: null, sel: '.section-handle', decl: 'position: absolute', mark: 'out', dom: [[SECT, "this.handle = h('div', { class: 'section-handle', title: '끌어서 단면 옮기기', hidden: true, 'aria-hidden': 'true' });"]], why: '단면 손잡이(3D 자리 따라감 — aria-hidden)' },
+  // 320차(WCAG 2.4.1): 쪽 첫 Tab 칸 — 초점 때 제목 막대 왼쪽 위(화면 첫 자리) = DOM 앱 뿌리 맨 앞(bypass320)
+  { id: 'P30', media: null, sel: '.skip-link', decl: 'position: absolute', mark: 'pass', dom: [[APP, 'root.replaceChildren(skip, title, this.toolbar.el, workspace, status, this.fileInput);']], why: '건너뛰기 단추(초점 때 왼쪽 위) — DOM 앱 뿌리 맨 앞' },
 ];
 const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
 
 describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
-  it('styles.css 차례·자리 선언 = 감사 표 38줄(미디어·선택자·선언), 판정 수 통과 19·셈 밖 19·실패 0', () => {
+  it('styles.css 차례·자리 선언 = 감사 표 39줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1), 판정 수 통과 20·셈 밖 19·실패 0', () => {
     expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
     expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
-    expect(SEQ.length).toBe(38);
+    expect(SEQ.length).toBe(39);
     const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([19, 19, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([20, 19, 0]);
     const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
-    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([4, 5, 26, 3, 0]);
+    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([4, 5, 27, 3, 0]);
   });
 
   it('통과 줄은 DOM 차례 근거 원문이 그 파일에 있고, 근거를 둔 셈 밖 줄도 그 원문이 있다', () => {
