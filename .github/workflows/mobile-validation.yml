@@ -274,6 +274,13 @@ jobs:
           path: ${{ runner.temp }}/noto-cjk
           key: ${{ steps.glyph-key.outputs.key }}
           restore-keys: ${{ steps.glyph-key.outputs.prefix }}
+      # 313차(단계 시간 흔들림 감사 — NC 302차 꼴): 최근 PR 열 번의 확인 단계 6~19초 폭은 거의 모두 playwright-cli open의 Chrome 찬 시작(같은 CPU 판에서 1.9~13.1초)이었다.
+      # validate-mobile과 같은 Chrome 데우기(같은 줄 — 따로 된 프로필·60초 끊기·실패해도 확인을 막지 않음)를 글꼴 캐시 받기 뒤·checkout 앞(285차 자리)에서 띄우고,
+      # 도구 기다림 단계가 warm.rc까지 기다린다. 확인 단계 명령·Chrome 설정·확인 내용은 그대로
+      - name: Start warming Chrome in the background
+        run: |
+          mkdir -p "$RUNNER_TEMP/bg"
+          nohup sh -c 't=$(date +%s%N); timeout 60 "$(command -v google-chrome-stable || command -v google-chrome)" --headless --no-sandbox --disable-dev-shm-usage --enable-unsafe-swiftshader --user-data-dir="$RUNNER_TEMP/bg/warm-profile" --dump-dom about:blank > /dev/null 2>&1; w=$?; echo "chrome warm-up exit $w in $(( ($(date +%s%N) - t) / 1000000 )) ms"; echo 0 > "$RUNNER_TEMP/bg/warm.rc"' > "$RUNNER_TEMP/bg/warm.log" 2>&1 &
       - uses: actions/checkout@v5
       - name: Start installing Korean glyphs in the background
         run: |
@@ -297,8 +304,8 @@ jobs:
       - name: Wait for browser check tools (Korean glyphs, playwright-cli)
         timeout-minutes: 10
         run: |
-          until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ]; do sleep 0.5; done
-          tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log"
+          until [ -e "$RUNNER_TEMP/bg/fonts.rc" ] && [ -e "$RUNNER_TEMP/bg/audit.rc" ] && [ -e "$RUNNER_TEMP/bg/warm.rc" ]; do sleep 0.5; done
+          tail -n 3 "$RUNNER_TEMP/bg/fonts.log" "$RUNNER_TEMP/bg/audit.log" "$RUNNER_TEMP/bg/warm.log"
           [ "$(cat "$RUNNER_TEMP/bg/fonts.rc")" = 0 ] && [ "$(cat "$RUNNER_TEMP/bg/audit.rc")" = 0 ]
       - name: Check the candidate build in a mobile browser
         timeout-minutes: 5
