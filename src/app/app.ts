@@ -3380,6 +3380,7 @@ export class StepApp {
       const had = this.panel.el.contains(document.activeElement);
       this.togglePanel(!this.phone?.matches, false);
       if (had && !this.panel.open) this.root.querySelector<HTMLElement>('.toolbar [data-tool=panel]')?.focus({ preventScroll: true });
+      this.keepFocus();
       // 뷰 큐브 크기가 바뀌었다(캔버스 크기가 바뀌면 LabelAvoid가 다시 잰다 — 그대로여도 큐브 자리는 새로)
       this.labelAvoid?.update();
     });
@@ -3390,7 +3391,20 @@ export class StepApp {
       else this.fileInput.accept = OPEN_ACCEPT;
       this.updateStatus();
       this.panel.onMeasure();
+      this.keepFocus();
     });
+  }
+
+  /**
+   * 325차(WCAG 2.5.6 동시 입력 방식·2.4.3): 휴대폰·손가락 판정이 바뀌어(2-in-1에 키보드·트랙패드를 붙이고 뗌, 창 폭) 초점 칸이 숨으면 — 넓은 화면 마우스 꼴의
+   * 면 고르기·고른 부품 띠(styles.css), 휴대폰 꼴의 넓은 화면 전용 도구 단추, 손가락 휴대폰의 나무 도구 줄 ↔ ⋯ — 도구 막대 Tab 멈춤·패널 고른 탭(보이면),
+   * 아니면 3D 보기로(keynav 되찾기와 같은 곳). 전에는 문서로 빠져 다음 Tab이 처음부터 돌았다(concurrent325)
+   */
+  private keepFocus(): void {
+    const a = document.activeElement as HTMLElement | null;
+    if (a?.checkVisibility?.() !== false || !this.root.contains(a)) return;
+    const to = a.closest('[role=toolbar], .panel')?.querySelector<HTMLElement>('[role=toolbar] > [tabindex="0"], [role=tab][aria-selected=true]');
+    (to?.checkVisibility() ? to : this.viewer?.canvas)?.focus({ preventScroll: true });
   }
 
   /** 291차: 누르고 있던 키의 되풀이가 미룬 쓰기 — 패널 크기(resize.ts)·분해 손질(explodetool — 최근 문서 항목)를 한 번(창 keyup·blur가 부른다) */
