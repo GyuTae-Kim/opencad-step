@@ -165,13 +165,15 @@ describe('289차 워크플로(소스 글)', () => {
     const build = steps(job('validate-mobile')).find((s) => s.includes('- name: Build the candidate'));
     if (!build?.includes('shell: bash') || !build.includes('run: (npx vite build && npm run check:seo && npm run check:i18n) 2>&1 | tee "$RUNNER_TEMP/candidate-build.log"')) bad.push('후보 빌드: 같은 명령의 사본(bash pipefail·tee)이 아님');
     if (!job('validate-mobile').includes('::error title=Candidate build::')) bad.push('후보 빌드 오류 줄을 검사 주석으로 내지 않음');
-    // 새 아티팩트는 실패 때만(성공 실행 시간 그대로)·보존 7일, 늘 올리던 사전 기록·휴대폰 보고서는 그대로
+    // 새 아티팩트는 실패 때만(성공 실행 시간 그대로)·보존 7일, 늘 올리던 사전 기록·휴대폰 보고서는 그대로.
+    // 328차(산출물 올리기 감사): 수정일 기록(content-history)은 받아 쓰는 곳 0(받아 내리는 단계는 주석 아닌 줄에 0)이라 보관만 7일, 휴대폰 보고서는 309차 표의 실패 진단 자리라 기본 그대로
     const uploads = FLOWS.flatMap((f) =>
       steps(read(f))
         .filter((s) => /uses: actions\/upload-artifact@/.test(s))
         .map((s) => [f, /^\s*if: (.+)$/m.exec(s)?.[1] ?? '없음', /name: (\S+)/.exec(s.split('with:')[1] ?? '')?.[1], /retention-days: (\d+)/.exec(s)?.[1] ?? '기본'].join(' ')),
     );
-    expect([uploads, bad], bad.join('\n')).toEqual([['mobile-validation.yml 없음 content-history 기본', 'mobile-validation.yml always() mobile-validation 기본', 'mobile-validation.yml failure() browser-check 7'], []]);
+    const takers = FLOWS.flatMap((f) => read(f).split('\n').filter((l) => !/^\s*#/.test(l) && /download-artifact/.test(l)));
+    expect([uploads, takers, bad], bad.join('\n')).toEqual([['mobile-validation.yml 없음 content-history 7', 'mobile-validation.yml always() mobile-validation 기본', 'mobile-validation.yml failure() browser-check 7'], [], []]);
   });
 
   // 310차(main 배포 실패가 묻히지 않게 — NC 299차 꼴): 307차 main 배포 47054075836 첫 시도가 시험 조각 흔들림으로 실패해 사이트가 306차 판에 약 32분 남았는데

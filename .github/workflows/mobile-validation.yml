@@ -78,10 +78,13 @@ jobs:
         run: |
           nohup sh -c 'for n in 1 2; do timeout -k 5 60 npm install --prefix "$RUNNER_TEMP/mobile-audit" --no-package-lock --no-audit --no-fund lighthouse@13.5.0; rc=$?; [ "$rc" = 0 ] && break; echo "install attempt $n: exit $rc (124 = timed out after 60 s)"; done; echo $rc > "$RUNNER_TEMP/bg/audit.rc"' > "$RUNNER_TEMP/bg/audit.log" 2>&1 &
       - run: npm run test:seo
+      # 328차(산출물 올리기 감사 — NC 317차 꼴): 이 수정일 기록 산출물은 받아 쓰는 곳이 없어(받아 내리는 단계·도구·README·시험 0) 성공 실행마다
+      # 저장소 기본 보관(90일)으로 쌓였다(363개) — 보관만 7일로. 이름·파일·조건 그대로, 지난 것은 지우지 않는다
       - uses: actions/upload-artifact@v6
         with:
           name: content-history
           path: site/content-history.json
+          retention-days: 7
       # 279차(CI 임계 경로 — 278차 뒤 #322에서도 이 작업이 가장 늦게 끝났다, 64초 > 시험 조각 55초): 형 검사(tsc --noEmit — #321 2.8초·#322 4.7초)는
       # 아래 browser-check가 도구 설치를 기다리는 자리에서 한다. 여기서는 npm run build에서 tsc만 뺀 셋 — 후보 빌드·두 검사·비교·예산은 그대로
       # 309차(실패 진단 감사): 출력은 그대로 찍고 사본을 남겨, 실패하면 아래 진단 단계가 까닭 줄(node·npm 오류)을 검사 주석·작업 요약에 붙인다(전에는 주석이
