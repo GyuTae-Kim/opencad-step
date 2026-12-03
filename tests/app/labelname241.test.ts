@@ -447,11 +447,13 @@ const NAME_SITES: Record<string, number> = {
   'explodebar.ts': 7,
   // 번역층(옮기는 속성·언어 단추·목록)
   'i18n.ts': 6,
+  // 317차: 키 도움말 표 이름(labelledby → 대화 상자 제목 — 표라 누를 칸 아님, 보이는 제목 그대로)
+  'keysnap.ts': 1,
   'menu.ts': 1,
   // 탭 줄·닫기·패널·탭 본문(labelledby)·거르기 칸
   'panel.ts': 5,
-  // 레이어 보이기 상자
-  'panelview.ts': 1,
+  // 레이어 보이기 상자, 317차 레이어 표 이름(labelledby → 지금 탭 단추)
+  'panelview.ts': 2,
   // PMI 표(labelledby)·줄 보이기 상자, 313차 이름 없는 의미 PMI 이름 단추(labelledby → 종류·값 칸 — 이름 있는 줄은 달지 않음)
   'pmiview.ts': 3,
   // 밀도 칸

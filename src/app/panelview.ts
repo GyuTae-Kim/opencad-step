@@ -133,7 +133,8 @@ export function layersView(d: StepDoc, host: PanelHost): HTMLElement {
   return section(
     `레이어 ${fmtCount(d.layers.length)}개`,
     tools,
-    h('table', { class: 'grid' }, h('thead', {}, h('tr', {}, h('th', {}, '레이어'), h('th', { class: 'num' }, '항목'))), tbody),
+    // 317차(WCAG 1.3.1): 표 이름은 지금 탭 단추 「레이어 N」(panel.ts 탭 id — 새 글 0, 전에는 이름 없는 표)
+    h('table', { class: 'grid', 'aria-labelledby': 'tab-layers' }, h('thead', {}, h('tr', {}, h('th', {}, '레이어'), h('th', { class: 'num' }, '항목'))), tbody),
     h('p', { class: 'hint' }, 'PRESENTATION_LAYER_ASSIGNMENT로 묶은 형상입니다. 파일이 숨긴 레이어는 처음에 꺼져 있습니다.'),
   );
 }

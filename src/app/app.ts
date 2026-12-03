@@ -339,7 +339,8 @@ export class StepApp {
   tweakTool: ExplodeTweakTool | null = null;
   // ── 최근 문서(시작 화면) ──
   private readonly recent = new RecentStore();
-  private readonly recentList = h('ul', { class: 'recent-list' });
+  // 317차(WCAG 1.3.1): 글머리표를 지운 목록(styles.css list-style: none)은 WebKit·VoiceOver가 목록 뜻을 빼 역할을 밝힌다(시작 화면 안내 줄도)
+  private readonly recentList = h('ul', { class: 'recent-list', role: 'list' });
   private readonly recentCard = h('section', { class: 'recent', 'aria-labelledby': 'recent-title', hidden: true });
   private recentSeq = 0;
   /** 313차: 설명 칸 id 셈(알림 글·최근 문서 줄의 크기·때 — 같은 이름 단추를 설명으로 가른다, 문서 안에서 겹치지 않게) */
@@ -633,7 +634,7 @@ export class StepApp {
         this.recentCard,
         h(
           'ul',
-          { class: 'start-facts' },
+          { class: 'start-facts', role: 'list' },
           h('li', {}, icon('info', 16), h('span', {}, '지원 형식: STEP AP203 · AP214 · AP242 (B-rep·조립·색·단위·레이어·와이어프레임·PMI) — .stp .step .p21, 압축 .stp.gz .stpZ .zip')),
           h('li', {}, icon('lock', 16), h('span', {}, '파일은 이 브라우저 밖으로 나가지 않습니다. 읽기와 그리기를 모두 이 컴퓨터에서 합니다.')),
           h('li', { class: 'fine-only' }, icon('views', 16), h('span', {}, '끌기 회전 · 오른쪽 끌기 이동 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자')),
