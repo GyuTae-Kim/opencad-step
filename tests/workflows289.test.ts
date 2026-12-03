@@ -25,9 +25,11 @@ describe('289차 워크플로(소스 글)', () => {
     expect([FLOWS, uses.every(([, list]) => list.length > 0), bad], bad.join('\n')).toEqual([['ci.yml', 'deploy.yml', 'mobile-validation.yml'], true, []]);
   });
 
-  it('기준 보고서 작업은 배포 작업을 기다리지 않고(needs 없음) 이 커밋을 vite build로 스스로 빌드한다 — 배포 작업이 남기는 빌드 캐시를 받지 않는다', () => {
+  // 301차: 빌드 캐시는 300차부터 build 작업이 남긴다 — 단계 이름·주석의 「배포 작업(deploy job)의 빌드」를 맞췄다(동작 그대로)
+  it('기준 보고서 작업은 다른 작업을 기다리지 않고(needs 없음) 이 커밋을 vite build로 스스로 빌드한다 — build 작업이 남기는 빌드 캐시를 받지 않는다', () => {
     const job = /\n {2}baseline-reports:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n|$)/.exec(read('deploy.yml'))?.[1] ?? '';
     expect([job.length > 0, /^\s*needs:/m.test(job), job.includes('run: npx vite build'), job.includes('key: mobile-baseline-${{ github.sha }}')]).toEqual([true, false, true, false]);
+    expect([job.includes("- name: Build this commit for the baseline (the build job's vite build)"), /deploy job's vite build|배포 작업의 npm run build|배포 작업이 남기는 빌드/.test(read('deploy.yml'))]).toEqual([true, false]);
   });
 
   it('(295차) 한글 글꼴 캐시: PR 휴대폰 검사 두 작업의 받기만 앞 이미지 판 머리(restore-keys)로도 받고, 그 머리는 열쇠의 앞부분(noto-cjk-sans- — 288차 앞 명조 든 noto-cjk-ubuntu… 묶음은 맞지 않음), 남기기·배포 받기·남기기는 정확한 열쇠만', () => {
