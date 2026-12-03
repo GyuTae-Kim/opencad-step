@@ -82,8 +82,11 @@ jobs:
           path: site/content-history.json
       # 279차(CI 임계 경로 — 278차 뒤 #322에서도 이 작업이 가장 늦게 끝났다, 64초 > 시험 조각 55초): 형 검사(tsc --noEmit — #321 2.8초·#322 4.7초)는
       # 아래 browser-check가 도구 설치를 기다리는 자리에서 한다. 여기서는 npm run build에서 tsc만 뺀 셋 — 후보 빌드·두 검사·비교·예산은 그대로
+      # 309차(실패 진단 감사): 출력은 그대로 찍고 사본을 남겨, 실패하면 아래 진단 단계가 까닭 줄(node·npm 오류)을 검사 주석·작업 요약에 붙인다(전에는 주석이
+      # 「Process completed with exit code 1」뿐 — 201차 「content changed」는 단계 로그 끝에만). bash -eo pipefail이라 실패 코드 그대로, 명령·시간 그대로
       - name: Build the candidate (vite build, SEO and i18n checks; the type check runs in browser-check)
-        run: npx vite build && npm run check:seo && npm run check:i18n
+        shell: bash
+        run: (npx vite build && npm run check:seo && npm run check:i18n) 2>&1 | tee "$RUNNER_TEMP/candidate-build.log"
       - name: Set the candidate build aside
         run: |
           mkdir -p .runtime/performance
@@ -191,6 +194,16 @@ jobs:
         if: ${{ !cancelled() && hashFiles('.runtime/performance/comparison.json') != '' }}
         shell: bash
         run: node_modules/.bin/opencad-site check-performance-budget .runtime/performance tools/performance-budget.json | tee -a "$GITHUB_STEP_SUMMARY"
+      # 309차(실패 진단 감사): 실패한 실행만(성공이면 건너뜀 — 덮는 일·측정·시간 그대로) 까닭을 검사 주석·작업 요약에 — 후보 빌드·두 검사가 던진 오류 줄과
+      # 뒤에서 깐 도구(글꼴·lighthouse·Chrome 데우기)·견줌 서버 기록 끝. 도구 기다림 단계는 다 기다린 뒤에만 끝 세 줄을 찍어 시간 끊기(10분)면 아무것도 남지 않았다
+      - name: Note why the mobile check failed
+        if: failure()
+        run: |
+          grep -h -m 3 -E '^(Error|AssertionError|npm error)' "$RUNNER_TEMP/candidate-build.log" 2>/dev/null | sed 's/^/::error title=Candidate build::/' || true
+          for f in "$RUNNER_TEMP/candidate-build.log" "$RUNNER_TEMP"/mobile-*.log "$RUNNER_TEMP"/bg/*.log; do
+            [ -s "$f" ] || continue
+            { printf '\n### %s (last 20 lines)\n\n```\n' "${f##*/}"; tail -n 20 "$f"; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - uses: actions/upload-artifact@v6
         if: always()
@@ -284,3 +297,22 @@ jobs:
           "$cli" -s="$session" upload tools/mobile-sample.stp
           "$cli" -s="$session" run-code "$(cat tools/mobile-browser-check.js)" | tee .runtime/performance/browser.txt
           node tools/check-browser-result.mjs .runtime/performance/browser.txt
+      # 309차(실패 진단 감사): 실패한 실행만(성공이면 둘 다 건너뜀) 확인 출력(browser.txt — playwright-cli 결과·오류)·후보 서버·뒤 도구 기록 끝을 작업 요약에,
+      # 그 파일들을 작은 아티팩트로(7일) — 전에는 아티팩트가 없어 러너와 함께 사라졌다
+      - name: Note why the browser check failed
+        if: failure()
+        run: |
+          for f in .runtime/performance/browser.txt "$RUNNER_TEMP"/browser-*.log "$RUNNER_TEMP"/bg/*.log; do
+            [ -s "$f" ] || continue
+            { printf '\n### %s (last 20 lines)\n\n```\n' "${f##*/}"; tail -n 20 "$f"; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: browser-check
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            .runtime/performance/browser.txt
+            ${{ runner.temp }}/browser-candidate.log
+            ${{ runner.temp }}/bg/*.log

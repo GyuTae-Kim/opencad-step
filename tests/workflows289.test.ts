@@ -146,4 +146,28 @@ describe('289차 워크플로(소스 글)', () => {
       [],
     ]);
   });
+
+  // 309차(실패 진단 감사): 까닭이 작업 요약·검사 주석에 바로 보이지 않던 갈래 — 후보 빌드·두 검사(주석이 「exit code 1」뿐 — 201차), 도구 기다림 시간 끊기(뒤 기록이 사라짐),
+  // 휴대폰 browser-check(아티팩트 없음) — 에 실패한 실행에서만 도는 단계를 더했다. 성공 실행은 건너뛰어 덮는 일·측정·시간 그대로: 새 단계·아티팩트는 if: failure(),
+  // 아티팩트는 보존 7일. 후보 빌드 명령은 그대로 두고 사본만(tee — bash -eo pipefail이라 실패 코드 그대로)
+  it('(309차) 실패 진단: 휴대폰 검사 두 작업은 실패한 실행에서만 까닭(오류 줄·뒤 도구 기록 끝)을 작업 요약에, browser-check는 작은 아티팩트(7일), 후보 빌드는 같은 명령의 사본', () => {
+    const mv = read('mobile-validation.yml');
+    const job = (name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(mv)?.[1] ?? '';
+    const steps = (j: string): string[] => j.split(/\n(?=\s*- (?:name|uses):)/);
+    const bad: string[] = [];
+    for (const name of ['validate-mobile', 'browser-check']) {
+      const diag = steps(job(name)).filter((s) => /^\s*if: failure\(\)$/m.test(s) && /GITHUB_STEP_SUMMARY/.test(s));
+      if (diag.length !== 1 || !diag[0]!.includes('"$RUNNER_TEMP"/bg/*.log') || !diag[0]!.includes('tail -n 20')) bad.push(`${name}: 실패 진단 단계(요약에 뒤 도구 기록 끝) ${diag.length}개`);
+    }
+    const build = steps(job('validate-mobile')).find((s) => s.includes('- name: Build the candidate'));
+    if (!build?.includes('shell: bash') || !build.includes('run: (npx vite build && npm run check:seo && npm run check:i18n) 2>&1 | tee "$RUNNER_TEMP/candidate-build.log"')) bad.push('후보 빌드: 같은 명령의 사본(bash pipefail·tee)이 아님');
+    if (!job('validate-mobile').includes('::error title=Candidate build::')) bad.push('후보 빌드 오류 줄을 검사 주석으로 내지 않음');
+    // 새 아티팩트는 실패 때만(성공 실행 시간 그대로)·보존 7일, 늘 올리던 사전 기록·휴대폰 보고서는 그대로
+    const uploads = FLOWS.flatMap((f) =>
+      steps(read(f))
+        .filter((s) => /uses: actions\/upload-artifact@/.test(s))
+        .map((s) => [f, /^\s*if: (.+)$/m.exec(s)?.[1] ?? '없음', /name: (\S+)/.exec(s.split('with:')[1] ?? '')?.[1], /retention-days: (\d+)/.exec(s)?.[1] ?? '기본'].join(' ')),
+    );
+    expect([uploads, bad], bad.join('\n')).toEqual([['mobile-validation.yml 없음 content-history 기본', 'mobile-validation.yml always() mobile-validation 기본', 'mobile-validation.yml failure() browser-check 7'], []]);
+  });
 });
