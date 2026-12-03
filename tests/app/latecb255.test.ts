@@ -152,7 +152,8 @@ const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, r
     // 294차: 예제는 여는 동안 다시 누르면 앞 열기 그대로(그 차례를 sampleTurn에 둠 — doubletap294), 차례 잡기는 그대로
     [APP, /openSample\(\): Promise<boolean> \{\s*(?:\/\/[^\n]*\n\s*)+if \(this\.loading && this\.sampleTurn === this\.openSeq\) return Promise\.resolve\(false\);\s*\/\/ 255차[^\n]*\n\s*this\.sampleTurn = \+\+this\.openSeq;/],
     [APP, /openUrl\(url: string\): Promise<boolean> \{\s*\+\+this\.openSeq;/],
-    [APP, /const res = await fetch\(url, \{ signal \}\);/],
+    // 302차: 받기 거절(신호가 끊긴 것 말고)은 알기 쉬운 글로 다시 던짐(net — openlink302), 받기는 그대로 load 안
+    [APP, /const res = await fetch\(url, \{ signal \}\)\.catch\(net\);/],
     [APP, /if \(seq !== this\.loadSeq\) return false;\s*reading = false;/],
   ]],
   ['O6~O10', 'load의 해석·그릴 틈·뷰어·catch·finally', ['견줌', '거둠'], [

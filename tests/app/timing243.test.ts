@@ -235,18 +235,20 @@ const ROWS: Row[] = [
     elsewhere: null,
     verdict: '나',
     sites: { [`${APP} toast`]: 1 },
-    proof: [[APP, /if \(q\.shareError\) this\.toast\([^;]*'warn', 8000\);/]],
+    // 302차: 빈 ?share-error=도 공유 실패(이름이 있으면 — openlink302)
+    proof: [[APP, /if \(q\.shareError !== null\) this\.toast\([^;]*'warn', 8000\);/]],
   },
   {
     id: 'W7',
-    what: '경고(기본 시간 — 최근 문서·공유 파일·면 정면/자르기·면 정보·PMI 면·간섭 메시·레이어 꺼짐·내보낼 형상·클립보드 대신 파일·내보낼 손질)',
+    // 302차: 읽을 칸이 없는 보기 링크 경고(app.ts start hashView — openlink302) 하나 더(11 → 12)
+    what: '경고(기본 시간 — 최근 문서·공유 파일·면 정면/자르기·면 정보·PMI 면·간섭 메시·레이어 꺼짐·내보낼 형상·클립보드 대신 파일·내보낼 손질·깨진 보기 링크)',
     times: [['warn', 3500]],
     action: null,
     elsewhere: '레이어 꺼짐은 레이어 탭·최근 문서는 목록에서 빠짐·클립보드 대신 파일은 저장한 파일, 나머지 없음',
     verdict: '나',
-    sites: { [`${APP} toast`]: 11, [`${EXPT} host.toast`]: 1 },
+    sites: { [`${APP} toast`]: 12, [`${EXPT} host.toast`]: 1 },
     proof: [
-      [APP, /, 'warn'\);/g, 10],
+      [APP, /, 'warn'\);/g, 11],
       [APP, /this\.toast\(`클립보드를 쓸 수 없어 \$\{what\}을\(를\) 파일로 저장했습니다\.`, 'warn', 3500, undefined, false, true\);/],
       [EXPT, /this\.host\.toast\('내보낼 분해 손질이 없습니다\.', 'warn'\);/],
     ],
@@ -345,13 +347,14 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
 describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 257차: 파일 내보내기 실패 알림 셋(E3)을 더해 62 → 65·읽기만 51 → 54
   // 301차: 간섭 검사 워커 파일을 받지 못함(A2 fail)을 더해 65 → 66·동작 든 자리 11 → 12
-  it('알림을 띄우는 자리 66이 파일·부르는 꼴마다 갈래 17의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 12·읽기만 54, 어기는 것 0', () => {
+  // 302차: 깨진 보기 링크 경고(W7)를 더해 66 → 67·읽기만 54 → 55
+  it('알림을 띄우는 자리 67이 파일·부르는 꼴마다 갈래 17의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 12·읽기만 55, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([17, 66, 12, 54]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([17, 67, 12, 55]);
     // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

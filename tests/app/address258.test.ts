@@ -4,6 +4,8 @@
  * `?recent=`·`?share-error=`, 파일 이름 — 주소 끝 마디)이 깨졌거나 이상하거나 남이 만든 것이어도 (가) 잡히지 않은 예외·약속 거부 0, (나) 화면이 깨지지 않음(못 쓰는
  * 카메라·단면 값은 버리고 기본 보기, 없는 번호는 건너뜀, 아주 긴 해시·많은 항목은 상한), (다) 남이 만든 글이 HTML로 풀리지 않음, (라) `?open=`이 가리키는 주소를
  * 받을 수 없으면 이미 있는 받기 실패 알림·덮개 없음, (마) 깨진 링크는 조용히 기본 보기(같은 실패를 되풀이 알리지 않음), (바) hashchange도 같은 기준(리드가 적어 둔 기준).
+ * 302차(openlink302 — 리드 기준 「조용히 아무 일도 안 함 = 어김」): (마)를 바꿈 — 읽을 칸이 하나도 없는 보기 링크는 기본 보기 그대로에 한 줄 경고(시작·해시 바꿈마다),
+ * 빈 ?open=은 「비어 있습니다」 오류, 받기 실패(TypeError)는 영어 원문 대신 「인터넷 연결」 글. 칸 하나라도 읽히면 그 칸만 버리는 것은 그대로.
  * - 감사 표(README 개발 절 258차 문단·.runtime 표와 같은 id — U1~U13): src 전체 .ts에서 주소에서 받는 꼴을 파일마다 세어 표(SITES)와 같다 — 표 밖으로 새 자리가
  *   생기면 실패(새 자리는 이 기준으로 먼저 가린다).
  * - 순수 함수: decodeViewLink·decodeTweakLink·parseStartQuery·baseName에 깨진 꼴·큰 수·많은 항목(1 MiB 해시는 한 번 — 메모리에서 만든다).
@@ -64,11 +66,12 @@ const KINDS: [name: string, re: RegExp][] = [
 /**
  * 파일 → [location.hash, location.search, location.href, location.pathname·hostname, URLSearchParams, .searchParams, 'hashchange'·'popstate', decodeURI] — 258차 표.
  * app.ts: 시작 해시(U1)·해시 바꿈(U2 — 듣기 하나·읽기 하나), 시작 물음(U7 — search·href), 한 번 쓰는 인자 지우기(U9 — href), 보기 링크 복사(U13 — href 둘).
+ * 302차: U1·U2는 같은 hashView가 한 번 읽고(hash 2 → 1), U7은 문서 기준 주소 document.baseURI로 상대 ?open=을 푼다(언어 쪽 <base href="../"> — href 4 → 3).
  * files.ts: parseStartQuery(U7)·withoutOnceParams(U9 — searchParams 넷)·baseName(U11). i18n.ts: 언어(site-kit currentLanguage — 경로·?lang=, 바꿀 때 나가는 주소 — site-kit 몫).
  * viewlink.ts: 해시 몸 풀기(U3)
  */
 const SITES: Record<string, number[]> = {
-  [APP]: [2, 1, 4, 0, 0, 0, 1, 0],
+  [APP]: [1, 1, 3, 0, 0, 0, 1, 0],
   [FILES]: [0, 0, 0, 0, 1, 4, 0, 1],
   [I18N]: [0, 0, 2, 3, 0, 0, 0, 0],
   [VIEWLINK]: [0, 0, 0, 0, 0, 0, 0, 1],
@@ -167,12 +170,13 @@ describe('258차 순수: 보기 링크·손질 링크·시작 물음·주소 끝
     expect(decodeTweakLink('1e300+0/1:1,0,0+0/2:0,0,0', 3)).toEqual([]);
   });
 
-  it('시작 물음: ?open=의 javascript:·data:·file:·blob:·다른 출처·//·\\\\ 꼴은 받기 전에 거르고(이미 있는 원문), 빈 값·빈칸은 없음과 같고, 깨진 퍼센트에도 던지지 않는다. ?sample은 값과 상관없이 예제', () => {
+  it('시작 물음: ?open=의 javascript:·data:·file:·blob:·다른 출처·//·\\\\ 꼴은 받기 전에 거르고(이미 있는 원문), 빈 값·빈칸은 「비어 있습니다」(302차 — 전에는 없음과 같음), 깨진 퍼센트에도 던지지 않는다. ?sample은 값과 상관없이 예제', () => {
     const page = 'https://example.test/app/';
     const ERR = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
+    const EMPTY = '?open 주소가 비어 있습니다.';
     const bad = ['javascript:alert(1)', 'data:text/plain,hello', 'file:///etc/passwd', 'blob:https://example.test/x', 'https://other.test/a.stp', '//other.test/a.stp', '\\\\other.test\\a.stp', 'http://example.test@other.test/a.stp'];
     expect(bad.map((x) => [x, parseStartQuery(`?open=${encodeURIComponent(x)}`, page)])).toEqual(bad.map((x) => [x, { open: null, openError: ERR, sample: false, recent: null, shareError: null }]));
-    for (const empty of ['?open=', '?open=%20%20', '?open', '']) expect([empty, parseStartQuery(empty, page).open, parseStartQuery(empty, page).openError]).toEqual([empty, null, null]);
+    for (const empty of ['?open=', '?open=%20%20', '?open', '']) expect([empty, parseStartQuery(empty, page).open, parseStartQuery(empty, page).openError]).toEqual([empty, null, empty ? EMPTY : null]);
     expect(parseStartQuery('?open=models/a.stp&sample=%3Cscript%3E', page)).toEqual({ open: 'https://example.test/app/models/a.stp', openError: null, sample: true, recent: null, shareError: null });
     expect(() => parseStartQuery('?%E0%A4%A=1&open=%E0%A4%A&recent=%E0%A4', page)).not.toThrow();
     expect(parseStartQuery('?open=%E0%A4%A', page).openError).toBeNull();
@@ -193,6 +197,10 @@ const N = SAMPLE.length;
 const LIMIT_MS = 5_000;
 const OPEN_ERR = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
 const APPLIED = '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.';
+/** 302차: 읽을 칸이 하나도 없는 보기 링크의 한 줄 경고(app.ts start hashView) */
+const VIEW_BAD = '주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).';
+/** 302차: 받기 거절(TypeError)의 알기 쉬운 글(app.ts openUrl net) */
+const NET = '주소에서 파일을 받지 못했습니다 — 인터넷 연결을 확인하십시오.';
 /** 남이 만든 글이 HTML로 풀렸다면 생길 요소(앱 머리의 img.brand-icon은 앱이 만든 것 — 셈 밖) */
 const PLANTED = 'img[src="x"], [onerror]';
 /** [loading, 덮개 숨음, 해석 기다림] — 다 끝난 앱 */
@@ -394,7 +402,7 @@ describe('258차 실제 앱: 주소의 값이 깨졌거나 이상하거나 남�
   /** 해시 바꿈 시험의 기준 카메라(쓸 수 있는 링크로 건 것) */
   let ctl: ReturnType<NonNullable<StepApp['viewer']>['getCamera']>;
 
-  it('해시 바꿈(바): 쓸 수 있는 링크는 곧 걸고, 깨진 링크(끊긴 퍼센트·JSON·NaN·Infinity·거리 0·음수·법선 0)는 조용히 지나간다 — 카메라·단면·알림 그대로', () => {
+  it('해시 바꿈(바): 쓸 수 있는 링크는 곧 걸고, 깨진 링크(끊긴 퍼센트·JSON·NaN·Infinity·거리 0·음수·법선 0)는 카메라·단면 그대로 — 302차: 한 줄 경고(view 없는 해시는 조용히)', () => {
     const v = app.viewer!;
     const home = app.doc!.home!;
     // 이 시험은 깨진 꼴만 본다: 앞 시험(시작 링크)이 고치기 전에 남긴 단면을 걷는다(고친 뒤에는 없음 — 그대로)
@@ -406,10 +414,12 @@ describe('258차 실제 앱: 주소의 값이 깨졌거나 이상하거나 남�
     ctl = v.getCamera();
     expect(ctl).toEqual({ ...before, ...decodeViewLink(h)!.cam });
     expect(v.project(home.target)?.onScreen).toBe(true);
-    const toasts = toastList(root).length;
     for (const bad of ['#view=%E0%A4%A', `#view=${encodeURIComponent('{"cam":1}')}`, '#view=cam:NaN,0,0,100,0,0,p', '#view=cam:Infinity,0,0,100,0,0,p', '#view=cam:0,0,0,0,0,0,p', '#view=cam:0,0,0,-5,0,0,p', '#view=sec:0,0,0,1', '#nothing']) {
+      // 새로 뜬 알림만(알림 칸은 셋까지 — 넘치면 오래된 것이 빠져 수로는 못 센다)
+      const seen = new Set(toastsOf(root));
       go(bad);
-      expect([bad, v.getCamera(), v.section, toastList(root).length]).toEqual([bad, ctl, null, toasts]);
+      const fresh = toastsOf(root).filter((t) => !seen.has(t)).map(textOfToast);
+      expect([bad, v.getCamera(), v.section, fresh]).toEqual([bad, ctl, null, bad === '#nothing' ? [] : [VIEW_BAD]]);
     }
     expect(uncaught).toEqual([]);
   });
@@ -459,14 +469,16 @@ describe('258차 실제 앱: 주소의 값이 깨졌거나 이상하거나 남�
 
   it('해시 바꿈(바): 없는 부품 번호 13만 개 1 MiB 해시는 한 번 푸는 데 0.5초 밑·아무것도 바꾸지 않고, 5,000개(상한 안)는 건너뛰어 고른 것 없음', async () => {
     const v = app.viewer!;
-    const before = [v.getCamera(), app.doc!.selKey ?? null, toastList(root).length];
+    const before = [v.getCamera(), app.doc!.selKey ?? null];
+    const seen = new Set(toastsOf(root));
     // 주소 바꾸기(jsdom URL 풀기)는 재지 않고 앱의 hashchange 처리만 잰다
     history.replaceState(history.state, '', `#view=sel:${'0/99999,'.repeat(131_072)}0/99999`);
     expect(location.hash.length).toBeGreaterThan(1 << 20);
     const t0 = performance.now();
     window.dispatchEvent(new Event('hashchange'));
     const ms = performance.now() - t0;
-    expect([ms < 500, v.getCamera(), app.doc!.selKey ?? null, toastList(root).length]).toEqual([true, ...before]);
+    // 302차: 상한을 넘어 읽을 칸이 없는 링크라 한 줄 경고(openlink302) — 그 밖은 그대로
+    expect([ms < 500, v.getCamera(), app.doc!.selKey ?? null, toastsOf(root).filter((t) => !seen.has(t)).map(textOfToast)]).toEqual([true, ...before, [VIEW_BAD]]);
     go(`#view=sel:${Array(5000).fill('0/99999').join(',')}`);
     await settle();
     expect([v.getCamera(), app.doc!.selKey ?? null, !!app.doc!.vis.isolated, idleOf(app)]).toEqual([before[0], null, false, IDLE]);
@@ -484,11 +496,14 @@ describe('258차 실제 앱: 주소의 값이 깨졌거나 이상하거나 남�
     expect([alerts, uncaught]).toEqual([0, []]);
   });
 
-  it('시작 물음: ?open= 빈 값은 없음과 같고, 꺾쇠가 든 ?share-error=는 이미 있는 공유 실패 알림 하나(까닭 글은 넣지 않음)·주소에서 지움, 없는 ?recent=는 「찾지 못했습니다」 하나·주소에서 지움', async () => {
+  it('시작 물음: ?open= 빈 값은 「비어 있습니다」 오류 하나(302차 — 전에는 없음과 같음, 받기 0), 꺾쇠가 든 ?share-error=는 이미 있는 공유 실패 알림 하나(까닭 글은 넣지 않음)·주소에서 지움, 없는 ?recent=는 「찾지 못했습니다」 하나·주소에서 지움', async () => {
     const calls = fetched.length;
     const one = await startAt(`/?open=&share-error=${encodeURIComponent('<img src=x onerror=alert(1)>')}`);
     expect([toastList(one.r), fetched.length - calls, one.a.doc, idleOf(one.a), location.search, document.querySelectorAll(PLANTED).length]).toEqual([
-      [['warn', '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.']],
+      [
+        ['error', '?open 주소가 비어 있습니다.'],
+        ['warn', '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.'],
+      ],
       0,
       null,
       IDLE,
@@ -502,9 +517,9 @@ describe('258차 실제 앱: 주소의 값이 깨졌거나 이상하거나 남�
     expect([alerts, uncaught]).toEqual([0, []]);
   });
 
-  it('받을 수 없는 ?open=(다른 출처로 넘겨짐·끊김 — fetch TypeError, 없는 파일 — 404)은 이미 있는 열기 오류 알림 하나, 덮개·바쁨이 남지 않는다', async () => {
+  it('받을 수 없는 ?open=(다른 출처로 넘겨짐·끊김 — fetch TypeError, 없는 파일 — 404)은 이미 있는 열기 오류 알림 하나, 덮개·바쁨이 남지 않는다 — 302차: TypeError는 영어 원문 대신 「인터넷 연결」 글', async () => {
     for (const [file, why] of [
-      ['net.stp', 'Failed to fetch'],
+      ['net.stp', NET],
       ['missing.stp', '주소에서 파일을 받지 못했습니다(HTTP 404).'],
     ] as const) {
       const calls = fetched.length;
