@@ -56,7 +56,8 @@ export class SectionBar {
       // 263차: 입력기 조합 중 Enter는 조합을 끝내는 키 — 걸지 않는다(브라우저가 아직 빈 값이면 「읽지 못했습니다」로 되돌렸다)
       if (e.key === 'Enter' && !composing(e)) {
         e.preventDefault();
-        this.applyNumber();
+        // 318차: Enter로 거절한 친 글은 칸에 남는다(applyNumber) — 누르고 있는 Enter 되풀이는 다시 걸지 않는다(분해 거리 칸 270차 꼴 — 되풀이마다 경고 알림)
+        if (!e.repeat) this.applyNumber(true);
       }
       // 숫자 칸의 Esc는 칸만(창 Esc 순서로 넘기지 않는다)
       if (e.key === 'Escape') e.stopPropagation();
@@ -109,16 +110,18 @@ export class SectionBar {
 
   /**
    * 숫자 칸 값(표시 단위) → 단면 위치(장면 단위, 기준 방향 위치). 155차: 빈 칸·읽지 못한 글(브라우저가 빈 글로 돌림)은 전처럼 `Number('')` = 0으로
-   * 단면을 0 위치로 말없이 옮기지 않고 칸을 보이던 위치로 되돌려 알림 칸에 까닭(분해 거리 칸 꼴). 범위 밖 수는 코어가 받는 값이라 그대로
+   * 단면을 0 위치로 말없이 옮기지 않고 칸을 보이던 위치로 되돌려 알림 칸에 까닭(분해 거리 칸 꼴). 범위 밖 수는 코어가 받는 값이라 그대로.
+   * 318차(WCAG 3.3.7 — keep: Enter, 칸에 머묾): 거절한 친 글(받지 않는 수·브라우저가 읽지 못한 글 — badInput)은 칸에 남겨 고쳐 다시 Enter하게 한다(전에는 보이던 위치로
+   * 되돌려 다시 쳐야 했다). 빈 칸(친 글 없음)은 앞 값으로 채우고, 떠날 때의 change는 전처럼 되돌린다(292차 (라) — 떠난 뒤 칸 = 쓰는 값; 남긴 글은 바뀐 글이라 브라우저가 change를 낸다)
    */
-  private applyNumber(): void {
+  private applyNumber(keep = false): void {
     const s = this.num.value.replace(',', '.');
     // 269차: 장면 단위로 바꾼 값을 본다 — 인치 표시(mm 장면)의 1e308처럼 바꾸며 넘친 Infinity는 코어가 말없이 버려, 걸지 않은 글이 경고 없이 칸에 남았다
     const v = this.host.fmt.toScene(Number(s));
     const viewer = this.host.viewerRef;
     if (!viewer) return;
     if (!s || !Number.isFinite(v)) {
-      this.num.value = this.shown;
+      if (!keep || !(s || this.num.validity.badInput)) this.num.value = this.shown;
       this.host.toast?.('단면 위치를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.', 'warn', 5000);
       return;
     }
