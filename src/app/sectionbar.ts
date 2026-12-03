@@ -167,10 +167,10 @@ export class SectionBar {
   place(): void {
     const v = this.host.viewerRef;
     const hd = v && this.host.hasDoc && v.section ? v.sectionHandle() : null;
-    const w = v?.canvas.clientWidth ?? 0;
-    const hgt = v?.canvas.clientHeight ?? 0;
-    if (!hd || hd.x < 0 || hd.y < 0 || hd.x > w || hd.y > hgt) {
-      this.handle.hidden = true;
+    // 311차: 손잡이 점이 없으면(단면 없음) 캔버스 크기를 읽지 않고, 이미 숨은 손잡이에는 다시 쓰지 않는다 — 카메라가 움직이는 동안 그림마다(코어 onCameraChange)
+    // 보이지 않는 손잡이의 hidden을 다시 쓰고(속성 바뀜·스타일 다시 셈) 크기 둘을 읽었다(idle311)
+    if (!hd || hd.x < 0 || hd.y < 0 || hd.x > v!.canvas.clientWidth || hd.y > v!.canvas.clientHeight) {
+      if (!this.handle.hidden) this.handle.hidden = true;
       return;
     }
     this.handle.hidden = false;
