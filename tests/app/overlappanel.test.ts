@@ -98,14 +98,14 @@ describe('간섭 검사: 겹친 부피', () => {
     // 멈추기·결과 지우기는 묶음의 맨 끝 단추, 쌍 이름 단추는 그 앞
     const stop = () => [...sec().querySelectorAll<HTMLElement>('button')].at(-1)!;
     const pairs = () => [...sec().querySelectorAll<HTMLElement>('.link-btn')];
-    // 검사 중(쌍 전): 멈추기에 초점 → 진행(100 ms마다)이 묶음을 갈아 끼워도 새 멈추기에
+    // 검사 중(쌍 전): 멈추기에 초점 → 진행(100 ms마다)은 진행 수 글만 고쳐 같은 멈추기에(319차 — 전에는 묶음을 갈아 끼워 새 멈추기로 초점을 옮겼다)
     d.interference = { running: true, done: 0, total: 0 };
     panel.onInterference();
     const first = stop();
     first.focus();
     d.interference = { running: true, done: 3, total: 10 };
     panel.onInterference();
-    expect(stop()).not.toBe(first);
+    expect(stop()).toBe(first);
     expect(document.activeElement).toBe(stop());
     expect(stop().textContent).toBe('멈추기');
     // 쌍이 옴(앞에 쌍 단추 둘이 붙음): 멈추기 그대로
@@ -114,12 +114,12 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.onInterference();
     expect(pairs()).toHaveLength(2);
     expect(document.activeElement).toBe(stop());
-    // 둘째 쌍 단추에 초점 → 겹친 부피 진행에도 그 쌍 단추에
+    // 둘째 쌍 단추에 초점 → 겹친 부피 진행에도 그 쌍 단추에(같은 결과의 진행은 글만 고친다 — 319차)
     const second = pairs()[1]!;
     second.focus();
     d.interference = { running: true, done: 1, total: 2, result: found, phase: 'volume' };
     panel.onInterference();
-    expect(pairs()[1]).not.toBe(second);
+    expect(pairs()[1]).toBe(second);
     expect(document.activeElement).toBe(pairs()[1]);
     expect(pairs()[1]!.textContent).toBe(second.textContent);
     // 겹친 부피 계산 중 멈추기 → 쌍 목록은 남고 같은 단추(이제 결과 지우기)에

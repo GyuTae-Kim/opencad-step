@@ -213,9 +213,10 @@ export class Panel {
     if (err && !(this.open && d?.panelTab === 'tree')) this.host.toast?.(['검사하지 못했습니다:', err], 'error', 9000);
     if (!d || d.panelTab !== 'tree') return;
     // 223차: 묶음은 나무 조각(panelview.ts interferenceView)이 그린다 — 묶음이 그려져 있으면 조각이 있다
-    const el = this.interferenceEl && d.interference ? this.kit?.interferenceView?.(d, this.host, this.open) : undefined;
+    // 319차: 진행 수만 바뀌면 묶음이 그 글만 고쳐 같은 것을 돌려준다(갈아 끼우지 않음 — 「멈추기」 초점이 그 단추에 머문다)
+    const el = this.interferenceEl && d.interference ? this.kit?.interferenceView?.(d, this.host, this.open, this.interferenceEl) : undefined;
     if (this.interferenceEl && el) {
-      this.swap(this.interferenceEl, el);
+      if (el !== this.interferenceEl) this.swap(this.interferenceEl, el);
       this.interferenceEl = el;
       // 아래 부품별 보이기 표의 자리가 바뀌었다 — 보이는 줄을 다시 센다
       this.groupList?.update();
