@@ -984,7 +984,8 @@ export class StepApp {
       const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e)), ...(detail ? [detail] : [])];
       // 225차(WCAG 3.3.1): 조각을 받지 못했고 다시 열 길이 있으면 오류 알림에 「다시 시도」(그 문서 열기를 처음부터 — 또 받지 못하면 「새로 고침」, dom.ts loadFailed)
       // 301차: 다시 열 길이 없는 파일(고르기·끌어 놓기·연결 프로그램)도 받지 못한 조각이면 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — loadFailed)
-      if (e instanceof ChunkGone) loadFailed(e, parts.join(' '), again, (_, a) => this.showError(parts, a));
+      // 310차: 연결이 끊긴 때는 새로 고침 대신(loadFailed) 「연결되면 다시」 조각(n)을 뒤에 — 조각마다 번역
+      if (e instanceof ChunkGone) loadFailed(e, parts.join(' '), again, (_, a, n) => this.showError(n ? [...parts, n] : parts, a));
       else this.showError(parts);
       return false;
     } finally {
@@ -3540,7 +3541,8 @@ export class StepApp {
    * 같은 글 알림은 하나로). retry는 그 명령을 처음부터 다시(또 받지 못하면 같은 길로 알림을 갈아 끼운다). 언어 사전은 main.ts가 이것으로 잇는다(i18n.ts)
    */
   fail(msg: string, retry: () => unknown): (e: unknown) => undefined {
-    return (e) => loadFailed(e, msg, retry, (m, a) => this.toast(m, 'warn', 8000, a));
+    // 310차: 연결이 끊긴 때는 「연결되면 다시」 조각(n)을 글 뒤에(조각마다 번역 — dom.ts loadFailed)
+    return (e) => loadFailed(e, msg, retry, (m, a, n) => this.toast(n ? [m, n] : m, 'warn', 8000, a));
   }
 
   /**

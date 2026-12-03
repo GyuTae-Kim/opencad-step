@@ -170,4 +170,27 @@ describe('289차 워크플로(소스 글)', () => {
     );
     expect([uploads, bad], bad.join('\n')).toEqual([['mobile-validation.yml 없음 content-history 기본', 'mobile-validation.yml always() mobile-validation 기본', 'mobile-validation.yml failure() browser-check 7'], []]);
   });
+
+  // 310차(main 배포 실패가 묻히지 않게 — NC 299차 꼴): 307차 main 배포 47054075836 첫 시도가 시험 조각 흔들림으로 실패해 사이트가 306차 판에 약 32분 남았는데
+  // PR 검사·작업 요약 어디에도 보이지 않았다. PR 휴대폰 검사 browser-check(임계 경로 밖)가 끝난 main 배포 하나를 읽어 실패면 경고 주석·작업 요약 한 줄 — 알리기만(PR 검사를
+  // 막지 않음). actions: read는 그 작업만, 단계는 조건 없이 앞쪽(러너 정보 줄 뒤 — 309차 실패 진단보다 앞)·continue-on-error·1분 끊기·|| true
+  it('(310차) 끝난 main 배포가 실패면 PR 휴대폰 검사(browser-check 하나)가 경고 주석·작업 요약으로 알린다 — actions: read는 그 작업만, PR 검사를 막지 않음', () => {
+    const mv = read('mobile-validation.yml');
+    const job = (name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(mv)?.[1] ?? '';
+    const steps = (j: string): string[] => j.split(/\n(?=\s*- (?:name|uses):)/);
+    const bad: string[] = [];
+    const where = FLOWS.flatMap((f) => steps(read(f)).filter((s) => s.includes('- name: Note a failed main deploy')).map(() => f));
+    if (JSON.stringify(where) !== JSON.stringify(['mobile-validation.yml'])) bad.push(`알리는 단계 자리: ${JSON.stringify(where)}`);
+    const bc = job('browser-check');
+    const note = steps(bc).find((s) => s.includes('- name: Note a failed main deploy')) ?? '';
+    if (!/^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m.test(bc)) bad.push('browser-check 권한이 contents·actions 읽기가 아님');
+    if (!/^permissions:\n {2}contents: read$/m.test(mv) || /actions: read/.test(job('validate-mobile'))) bad.push('actions: read가 browser-check 밖(워크플로 기본값·validate-mobile)에 있음');
+    for (const s of ['continue-on-error: true', 'timeout-minutes: 1', 'GH_TOKEN: ${{ github.token }}', 'gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main --status completed --limit 1 --json conclusion,headSha,url', '|| true)', 'failure | timed_out | startup_failure)', '::warning title=Main deploy failed::', '>> "$GITHUB_STEP_SUMMARY"'])
+      if (!note.includes(s)) bad.push(`알리는 단계에 없음: ${s}`);
+    if (/^\s*if:/m.test(note)) bad.push('알리는 단계가 조건부(성공·실패 모두에서 한 번이어야)');
+    const names = steps(bc).map((s) => /- name: (.+)/.exec(s)?.[1] ?? /- uses: (\S+)/.exec(s)?.[1] ?? '');
+    const at = names.indexOf('Note a failed main deploy');
+    if (at < 1 || names[at - 1] !== 'Note the runner CPU' || at > names.indexOf('Note why the browser check failed')) bad.push(`단계 차례: ${names.join(' · ')}`);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
 });

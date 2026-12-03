@@ -77,12 +77,13 @@ function fakeApp(reload: () => void) {
 describe('225차 (ㄹ): 다시 시도가 또 받지 못하면 같은 글 알림 하나의 단추가 「새로 고침」(dom.ts loadFailed)', () => {
   it('다시 시도 전에 거듭 받지 못하면 다시 시도 그대로, 다시 시도 뒤 또 받지 못하면 새로 고침 — 누르면 reload만(다시 시도를 부르지 않음), 그 글은 이 문서 동안 새로 고침, 다른 글은 따로', () => {
     const box = dom.h('div');
-    const show = (msg: string, action: Action) => {
-      const act = dom.h('button', { type: 'button', class: 'toast-act' }, action.label);
+    // 310차: show의 action은 끊긴 때(다시 열 길 없음)만 없다(offline310) — 이 시험은 온라인(jsdom onLine 참)이라 늘 있다
+    const show = (msg: string, action?: Action) => {
+      const act = dom.h('button', { type: 'button', class: 'toast-act' }, action!.label);
       const close = dom.pushToast(box, dom.h('div', { class: 'toast warn', role: 'status' }, dom.h('span', {}, msg), act), 3);
       act.addEventListener('click', () => {
         close();
-        action.run();
+        action!.run();
       });
       return close;
     };
