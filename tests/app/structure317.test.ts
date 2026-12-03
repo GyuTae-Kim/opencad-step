@@ -300,7 +300,8 @@ describe('317차 표·묶음·목록 구조(jsdom — 앱 틀·패널 탭·대�
  * 다섯 번 모두 돌지 않은 단계(글꼴 캐시가 맞아 깔기를 건너뜀)는 ci-guard 20번이 적은 미러 느린 날 apt 326초로 셈.
  */
 const RECENT: Record<string, { job: number; steps: Record<string, number> }> = {
-  'ci.yml test': { job: 51, steps: {} },
+  // 332차: 끊긴 조각 요약 단계(if: cancelled() — 성공·실패 실행은 건너뛰어 잰 값 없음)는 gh 작업 목록 한 번이라 browser-check 「Note a failed main deploy」(gh 한두 번)의 가장 긴 4초로 셈
+  'ci.yml test': { job: 51, steps: { 'Note why this test shard was cancelled': 4 } },
   'deploy.yml build': { job: 24, steps: {} },
   'deploy.yml test': { job: 51, steps: { 'Check whether a pull request already passed these test shards on this tree': 6 } },
   'deploy.yml deploy': { job: 41, steps: { 'Install the Korean glyphs to keep them for the mobile check': 326, 'Confirm the live site serves this build': 34 } },
