@@ -17,6 +17,7 @@
  *   누른 점이 옮길 세계 이동(밀대에서 보이는 거리 — 끄는 동안 거리 글과 같은 뜻)으로 바꾼다. 막 끈 것은 amend로 같은 되돌리기 단계를 고친다.
  */
 import { basisFromAngles, cameraBasis, computeFrame, screenRay, type CameraState } from 'opencad-viewer3d/camera';
+import { fieldNum } from './display';
 import { unitFraction, type ExplodeAxis, type ExplodePlan, type ExplodeView, type PlanTweak, type PlanUnit } from './explode';
 
 type V3 = [number, number, number];
@@ -153,8 +154,8 @@ export function typedDelta(
 
 /** 거리 칸 수(표시 단위, 언어와 상관없이 점 소수 — 단면 위치 칸과 같다): 장면 단위 길이 v */
 export function plainLength(v: number, f: Pick<LenFormat, 'factor' | 'decimals'>): string {
-  const r = Number((v * (f.factor ?? 1)).toFixed(Math.max(0, Math.min(6, f.decimals ?? 3))));
-  return String(r === 0 ? 0 : r);
+  // 305차: 단면 위치 칸과 같은 함수(fieldNum — −0은 0, 1e21 이상도 지수 없이: 전에는 「1e+21」이라 이 칸이 지수를 받지 않아 다시 읽지 못했다 — 269차가 보고 둔 것)
+  return fieldNum(v * (f.factor ?? 1), Math.max(0, Math.min(6, f.decimals ?? 3)));
 }
 
 /**

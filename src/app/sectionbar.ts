@@ -7,7 +7,7 @@
  *   평면을 법선 방향으로 옮긴다(카메라가 바뀌면 place로 자리를 다시 잡는다).
  */
 import type { SectionAxis, SectionState, Viewer3d } from 'opencad-viewer3d';
-import type { Fmt } from './display';
+import { fieldNum, type Fmt } from './display';
 import { h, icon } from './dom';
 import { composing } from './keys';
 
@@ -147,8 +147,8 @@ export class SectionBar {
       // 보이는 글로 부를 수 없었다(168·193차가 둔 줄). 면 단면 이름표 「위치」는 이름이 이미 품어 aria-label만
       if (st.axis) this.num.setAttribute('aria-labelledby', 'section-lbl section-pos');
       else this.num.removeAttribute('aria-labelledby');
-      // 숫자 칸은 언어와 상관없이 점 소수(input type=number)
-      const n = (this.shown = String(Number((st.position * f.factor).toFixed(f.decimals))));
+      // 숫자 칸은 언어와 상관없이 점 소수(input type=number). 305차: 1e21 이상도 지수 없이(fieldNum — 분해 거리 칸과 같은 함수)
+      const n = (this.shown = fieldNum(st.position * f.factor, f.decimals));
       if (document.activeElement !== this.num) this.num.value = n;
       this.num.step = String(10 ** -Math.min(3, f.decimals));
       this.unit.textContent = f.unit;

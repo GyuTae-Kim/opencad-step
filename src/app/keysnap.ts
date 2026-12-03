@@ -36,6 +36,7 @@ import {
   type Viewer3d,
 } from 'opencad-viewer3d';
 import { VIEW_KEYS } from 'opencad-viewer3d/viewkeys';
+import type { Fmt } from './display';
 import type { StepDoc } from './doc';
 import { h } from './dom';
 import { shortcutKey } from './keys';
@@ -227,8 +228,10 @@ export interface KeySnapHost {
    * 216차: lockArrow(app.ts — 두 점 측정 화살표 잠금 몸통, 화살표 이름을 받는다. 받는 때면 true, hold면 받는지만)도 같은 꼴로 읽는다 — 없으면 lockKey는 받지 않는다
    * 218차: cursorArrows(app.ts — 3D 보기가 받은 화살표가 가상 커서 몫인지: 커서가 켜졌거나, 3D 보기에 초점이 있고 마우스가 밖 — keys.ts arrowOwner)도 —
    * 그동안 lockKey가 X·Y·Z·L을 받는다. 없으면 커서가 켜진 동안만(216차)
+   * 305차: fmt(app.ts의 수 꼴 — 표시 단위·소수 자리·화면 언어, 언어·설정이 바뀌면 새 것)도 같은 꼴로 읽는다 — 있으면 알림 글의 좌표·거리·X·Y·Z 차를 측정 띠·상태 막대와
+   * 같은 글로(코어 0.56.0 formatNumber — 부를 때마다 읽음). 없으면 코어 기본 글(장면 크기 자릿수·점 소수·장면 단위)
    */
-  pick?: PickRowHost & { doc: StepDoc | null; tangents?: Pick<TangentLock, 'locked'> | null; lockArrow?(key: string, hold?: boolean): boolean; cursorArrows?(): boolean };
+  pick?: PickRowHost & { doc: StepDoc | null; tangents?: Pick<TangentLock, 'locked'> | null; lockArrow?(key: string, hold?: boolean): boolean; cursorArrows?(): boolean; fmt?: Pick<Fmt, 'len' | 'lenNum'> };
   /** 묶음 열쇠를 따로 줄 때(시험 — 주면 pick의 열쇠 대신) */
   group?: PickGroupKey;
 }
@@ -280,6 +283,9 @@ export function installKeySnap(
       },
       pickCycle: { throughTranslucent: host.pickThrough(), group, facePreview: true, faceRanges },
       messages,
+      // 305차: 화면 낭독기가 읽는 수를 화면 글과 같은 꼴로 — 전에는 코어 기본 글이라 같은 거리를 측정 띠 「12.345 mm」·알림 「12.3455 mm」(장면 크기 자릿수),
+      // 인치 표시에도 「31.3578 mm」, 독일어 화면에도 점 소수, 1e21이면 「1e+21」로 읽었다. 거리는 단위까지(코어가 붙이지 않는다), 좌표·차는 수만
+      formatNumber: P?.fmt ? (n, c) => (c.kind === 'distance' ? P.fmt!.len(n) : P.fmt!.lenNum(n)) : null,
     });
     const ks = v.keyboardSnap;
     if (ks) v.canvas.setAttribute('aria-keyshortcuts', keyShortcuts(ks.keys));
