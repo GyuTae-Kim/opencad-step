@@ -513,11 +513,22 @@ export function unitLabel(u: Scene3d['units']): string {
   return u === 'mm' ? 'mm' : u === 'inch' ? 'in' : u === 'm' ? 'm' : '';
 }
 
+/**
+ * 300차(INP — 같은 값 다시 셈): 그물 목록·제품 나무는 문서를 만든 뒤 바뀌지 않는다 — 셈을 그 목록·나무마다 쥔다. 전에는 상태 막대(docStatus)를
+ * 그릴 때마다(올리기 걸음·고르기·측정마다) 그물 수·마디 수만큼 다시 훑었다(부품 1만 꼴에서 그림마다 약 1 ms, 올리기 걸음마다 쌓임)
+ */
+const counted = new WeakMap<object, { triangles: number; meshes: number }>();
+const parts = new WeakMap<object, number>();
+
 /** 장면 크기 요약 */
 export function sceneCounts(s: Scene3d): { triangles: number; meshes: number } {
+  const hit = counted.get(s.meshes);
+  if (hit) return hit;
   let triangles = 0;
   for (const m of s.meshes) triangles += (m.indices ? m.indices.length : m.positions.length / 3) / 3;
-  return { triangles: Math.round(triangles), meshes: s.meshes.length };
+  const c = { triangles: Math.round(triangles), meshes: s.meshes.length };
+  counted.set(s.meshes, c);
+  return c;
 }
 
 // ───────────────────────── 제품 나무 ─────────────────────────
@@ -742,6 +753,8 @@ export function multiLabel(roots: readonly ProductNode[], ids: readonly string[]
 
 /** 형상이 바로 놓인 마디(부품 자리) 수 */
 export function partCount(nodes: readonly ProductNode[]): number {
+  const hit = parts.get(nodes);
+  if (hit !== undefined) return hit;
   let n = 0;
   const walk = (list: readonly ProductNode[]) => {
     for (const x of list) {
@@ -750,6 +763,7 @@ export function partCount(nodes: readonly ProductNode[]): number {
     }
   };
   walk(nodes);
+  parts.set(nodes, n);
   return n;
 }
 

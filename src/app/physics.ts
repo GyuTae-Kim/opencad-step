@@ -106,6 +106,31 @@ function triangleProps(mesh: Pick<Mesh3d, 'positions' | 'indices' | 'origin'>): 
   return out;
 }
 
+/**
+ * 300차(INP — 같은 값 다시 셈): 그물 하나의 세계 범위(모든 정점을 origin·matrix로 옮겨 잰 최소·최대)를 그물마다 쥔다 — 그물의 정점·자리는 연 뒤 바뀌지 않는다.
+ * 전에는 속성 탭을 다시 그릴 때마다(고르기 풀기·표시 단위·언어·밀도) 모형 전체 정점을 다시 옮겨 훑었다(정점 200만 꼴에서 그림마다 약 25 ms)
+ */
+const spans = new WeakMap<object, [V3, V3]>();
+function worldSpan(mesh: Pick<Mesh3d, 'positions' | 'origin' | 'matrix'>): [V3, V3] {
+  let s = spans.get(mesh);
+  if (s) return s;
+  const lo: V3 = [Infinity, Infinity, Infinity];
+  const hi: V3 = [-Infinity, -Infinity, -Infinity];
+  const M = mesh.matrix;
+  const P = mesh.positions;
+  const o = mesh.origin ?? [0, 0, 0];
+  for (let i = 0; i + 2 < P.length; i += 3) {
+    const x = P[i]! + o[0], y = P[i + 1]! + o[1], z = P[i + 2]! + o[2];
+    const w: V3 = M ? [M[0]! * x + M[4]! * y + M[8]! * z + M[12]!, M[1]! * x + M[5]! * y + M[9]! * z + M[13]!, M[2]! * x + M[6]! * y + M[10]! * z + M[14]!] : [x, y, z];
+    for (let k = 0; k < 3; k++) {
+      if (w[k]! < lo[k]!) lo[k] = w[k]!;
+      if (w[k]! > hi[k]!) hi[k] = w[k]!;
+    }
+  }
+  spans.set(mesh, (s = [lo, hi]));
+  return s;
+}
+
 /** B-rep 겉넓이(형상 좌표 단위²): 면 표의 모든 면에 넓이가 있으면 합과 정확 여부, 아니면 null */
 export function brepArea(faces: FaceIndex | null, meshId: string): { area: number; exact: boolean } | null {
   const ti = faces?.tableOf.get(meshId);
@@ -258,16 +283,11 @@ export function physProps(
     const ba = brepArea(opts.faces ?? null, mesh.id);
     area += (ba ? ba.area : lp.facetArea) * s2;
     if (!ba?.exact) areaExact = false;
-    // 범위(세계)
-    const P = mesh.positions;
-    const o = mesh.origin ?? [0, 0, 0];
-    for (let i = 0; i + 2 < P.length; i += 3) {
-      const x = P[i]! + o[0], y = P[i + 1]! + o[1], z = P[i + 2]! + o[2];
-      const w: V3 = M ? [M[0]! * x + M[4]! * y + M[8]! * z + M[12]!, M[1]! * x + M[5]! * y + M[9]! * z + M[13]!, M[2]! * x + M[6]! * y + M[10]! * z + M[14]!] : [x, y, z];
-      for (let k = 0; k < 3; k++) {
-        if (w[k]! < lo[k]!) lo[k] = w[k]!;
-        if (w[k]! > hi[k]!) hi[k] = w[k]!;
-      }
+    // 범위(세계 — 그물마다 쥔 최소·최대를 같은 차례로 합친다)
+    const [a, b] = worldSpan(mesh);
+    for (let k = 0; k < 3; k++) {
+      if (a[k]! < lo[k]!) lo[k] = a[k]!;
+      if (b[k]! > hi[k]!) hi[k] = b[k]!;
     }
     if (!mesh.closed || !(Math.abs(lp.volume) > 0)) {
       open++;

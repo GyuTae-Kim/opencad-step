@@ -64,4 +64,31 @@ describe('289차 워크플로(소스 글)', () => {
     if (!(cacheAt > 0 && elseAt > cacheAt && stageAt > elseAt)) bad.push(`korean-glyphs.sh 캐시 길·묶기 자리: ${cacheAt}·${elseAt}·${stageAt}`);
     expect(bad).toEqual([]);
   });
+
+  it('(300차) main 배포: 시험은 PR과 같은 조각(test — ci.yml과 같은 행렬·명령) ∥ 빌드(build) → 올리기(deploy — needs 둘, 같은 커밋 열쇠의 빌드를 받고 없으면 실패), build·test 권한은 읽기만, 글꼴 단계는 올리기 뒤', () => {
+    const job = (f: string, name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(read(f))?.[1] ?? '';
+    const [build, test, deploy, ci] = [job('deploy.yml', 'build'), job('deploy.yml', 'test'), job('deploy.yml', 'deploy'), job('ci.yml', 'test')];
+    const bad: string[] = [];
+    if (!build || !test || !deploy || !ci) bad.push(`작업 없음: build ${!!build} · test ${!!test} · deploy ${!!deploy} · ci test ${!!ci}`);
+    if (!/^ {4}needs: \[build, test\]$/m.test(deploy)) bad.push('deploy가 needs [build, test]가 아님');
+    // 조각: ci.yml과 같은 행렬·같은 명령, 나눔 수 = 행렬 수
+    const list = (j: string): string | undefined => /^\s*shard: (\[[^\]]*\])$/m.exec(j)?.[1];
+    const run = (j: string): string | undefined => /^\s*- run: (npx vitest run --shard=.+)$/m.exec(j)?.[1];
+    const n = list(test)?.split(',').length ?? 0;
+    if (!list(test) || list(test) !== list(ci)) bad.push(`조각 행렬이 다름: deploy ${list(test)} · ci ${list(ci)}`);
+    if (!run(test) || run(test) !== run(ci) || !run(test)!.endsWith(`/${n}`)) bad.push(`시험 명령이 다름: deploy ${run(test)} · ci ${run(ci)} · 조각 ${n}`);
+    if (!/^ {4}timeout-minutes: \d+$/m.test(test) || !test.includes('name: Note the runner CPU')) bad.push('test 조각 작업에 timeout-minutes·러너 정보 줄이 없음');
+    if (/^\s*- run: npm test$/m.test(read('deploy.yml'))) bad.push('deploy.yml에 한 러너 전체 시험(npm test)이 남음');
+    // 빌드 넘기기: build가 남긴 열쇠 = deploy가 받는 열쇠(휴대폰 검사가 받는 그 열쇠 — 없으면 실패)
+    const KEY = 'key: mobile-baseline-${{ github.sha }}';
+    if (!build.includes('uses: actions/cache/save@v5') || !build.includes(KEY)) bad.push('build가 mobile-baseline-<커밋> 열쇠로 남기지 않음');
+    const restore = deploy.split(/\n(?=\s*- (?:name|uses):)/).find((s) => s.includes('uses: actions/cache/restore@v5') && s.includes('path: dist'));
+    if (!restore?.includes(KEY) || !restore.includes('fail-on-cache-miss: true')) bad.push('deploy가 같은 열쇠로 받지 않거나 fail-on-cache-miss가 아님');
+    // 권한: build·test는 읽기만(쓰기는 deploy — 워크플로 기본값 contents: write)
+    for (const [name, j] of [['build', build], ['test', test]] as const) if (!/^ {4}permissions:\n {6}contents: read$/m.test(j) || /write/.test(j)) bad.push(`${name} 권한이 읽기만이 아님`);
+    // 글꼴 캐시 단계는 올리기 뒤(이미지 판이 바뀐 첫 실행의 apt 길이 올리기를 막지 않게 — 289차)
+    const order = ['name: Restore this commit', 'name: Publish dist to gh-pages', 'name: Pick the Korean glyph cache key', 'name: Save the Korean glyph files'].map((s) => deploy.indexOf(s));
+    if (order.some((x, i) => x < 0 || (i > 0 && x < order[i - 1]!))) bad.push(`deploy 단계 차례(받기 → 올리기 → 글꼴): ${order.join('·')}`);
+    expect(bad).toEqual([]);
+  });
 });

@@ -13,8 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # 300차(DWG 409차 꼴 옮기기 — 299차 어림): 배포 쪽 시험을 PR과 같은 조각 다섯(test — ci.yml과 같은 `vitest run --shard=k/5`, 순서기·무게표 그대로)으로 나눠
+  # 빌드(build)와 함께 돌리고, 올리기(deploy)는 둘을 모두 기다린다(needs — 행렬 다섯이 모두 통과해야, 하나라도 실패·취소면 올리지 않는다).
+  # 전에는 한 작업이 빌드 뒤 전체 시험(npm test — 297차 병합 46898410712에서 112초)을 한 러너에서 다시 돌려 올리기까지 약 138초였다(298차 병합 46904637696).
+  # 덮는 시험은 같다(같은 파일 전체). 어림: 조각 작업 약 40~48초(#340~#343) ∥ 빌드 약 23초 → 올리기 약 12초 ≈ 59초(DWG 409 첫 main 실행 453 → 103초).
+  # 작업 수 2 → 8(build 1·test 5·deploy 1·baseline-reports 1). 권한은 build·test 읽기만, 쓰기는 deploy만(워크플로 기본값)
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -25,14 +32,49 @@ jobs:
       # CI 4차: 빌드(tsc --noEmit 포함 — 전에 따로 돌던 typecheck와 같은 일)와 휴대폰 검사 기준 캐시 저장을 시험보다 먼저 한다.
       # 전에는 시험 뒤(앱 약 1분·DWG 약 3분 20초)에 저장해, 병합 바로 뒤 연 PR의 휴대폰 검사가 캐시를 놓쳤다(DWG #364). 시험이 실패하면 전처럼 올리지 않는다
       - run: npm run build
-      # 휴대폰 검사(mobile-validation.yml)가 PR의 기준 커밋(= 이 main 커밋)을 다시 빌드하지 않게, 같은 명령의 이 빌드를 커밋 열쇠로 남긴다(CI 3차)
+      # 휴대폰 검사(mobile-validation.yml)가 PR의 기준 커밋(= 이 main 커밋)을 다시 빌드하지 않게, 같은 명령의 이 빌드를 커밋 열쇠로 남긴다(CI 3차).
+      # 300차: 올리기 작업(deploy)도 이 열쇠로 같은 dist를 받는다
       - name: Save this build as the mobile comparison baseline
         uses: actions/cache/save@v5
         with:
           path: dist
           key: mobile-baseline-${{ github.sha }}
-      - run: npm test
       - run: npm run test:seo
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    name: test (${{ matrix.shard }}/5)
+    steps:
+      # 286차 꼴(ci.yml과 같음): 늦은 조각이 러너 몫인지 무게 몫인지 가르게 CPU 수·모델을 작업 요약에 한 줄
+      - name: Note the runner CPU
+        run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # PR(ci.yml)과 같은 명령·조각 수 — 조각 수를 바꾸면 두 워크플로를 함께(workflows289 시험이 견준다)
+      - run: npx vitest run --shard=${{ matrix.shard }}/5
+  deploy:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    steps:
+      # 글꼴 스크립트(.github/korean-glyphs.sh — 올리기 뒤 글꼴 단계)를 쓰려고
+      - uses: actions/checkout@v5
+      # 300차: build 작업이 남긴 이 커밋의 dist(같은 실행·같은 열쇠 — 없으면 실패해 다른 빌드를 올리지 않는다)
+      - name: Restore this commit's build
+        uses: actions/cache/restore@v5
+        with:
+          path: dist
+          key: mobile-baseline-${{ github.sha }}
+          fail-on-cache-miss: true
       - name: Publish dist to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:
