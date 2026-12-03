@@ -66,7 +66,7 @@ jobs:
         run: nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # 휴대폰 로딩 비교에 쓰는 한글 글꼴(캐시나 apt — 위 checkout 뒤 단계)과 lighthouse(npm)는 빌드·기준 빌드와 함께 뒤에서 설치한다
@@ -312,7 +312,7 @@ jobs:
           nohup sh .github/korean-glyphs.sh > "$RUNNER_TEMP/bg/fonts.log" 2>&1 &
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       # playwright-cli 설치는 setup-node가 되살린 npm 캐시·이 판 node로 하도록 npm ci 뒤 그대로
