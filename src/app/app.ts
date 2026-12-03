@@ -402,6 +402,8 @@ export class StepApp {
         { label: '3D 보기 밖에서도 한 글자 단축키(H·I·F·1~7)', toggle: true, checked: this.letterKeys, run: () => this.setLetterKeys(!this.letterKeys) },
         // 다른 웹페이지에 넣은 화면(iframe)에서는 방문 통계를 켜지 않으므로 설정 항목도 뺀다
         ...(isFramed() ? [] : [{ label: '방문 통계 설정', run: showAnalyticsSettings }]),
+        // 309차: 홈 화면 앱 창에는 새로 고침 단추가 없어(당겨서 새로 고침도 막음 — styles.css) 문서를 연 뒤 시작 화면(최근 문서)으로 돌아갈 길이 없었다 — 그 창에서만
+        ...(standaloneWindow() ? [{ label: '새로 고침', run: () => page.reload() }] : []),
       ], '앱 설정');
     });
     this.applyTheme();
@@ -3002,10 +3004,10 @@ export class StepApp {
       this.toast(['보기 링크를 복사했습니다(카메라·단면·고른 것·분해 — 파일은 담지 않으니 받는 사람도 같은 파일을 여십시오).', ...cut], cut.length ? 'warn' : 'info', ms, act);
     } catch {
       // 303차: 다른 웹페이지에 넣은 화면(iframe — allow 속성에 clipboard-write가 없으면 Chrome이 거절)에는 주소 막대가 없다 — 보이지 않는 틀 주소에 넣고
-      // 「주소 막대에 넣었습니다」라 알려 링크가 조용히 사라졌다. 틀 안이면 주소를 바꾸지 않고 복사하지 못했다고 알린다
-      const framed = isFramed();
-      if (!framed) history.replaceState(history.state, '', url);
-      this.toast([framed ? '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다.' : '클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다.', ...cut], 'warn', ms, act);
+      // 「주소 막대에 넣었습니다」라 알려 링크가 조용히 사라졌다. 틀 안이면 주소를 바꾸지 않고 복사하지 못했다고 알린다. 309차: 홈 화면 앱 창도 주소 막대가 없다
+      const noBar = isFramed() || standaloneWindow();
+      if (!noBar) history.replaceState(history.state, '', url);
+      this.toast([noBar ? '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다.' : '클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다.', ...cut], 'warn', ms, act);
     }
   }
 
@@ -3828,7 +3830,8 @@ export class StepApp {
         off = this.toast('새 버전이 있습니다.', 'info', 60_000, { label: '새로 고침', run: () => (sw.controller === was ? apply() : page.reload()) });
       }, undefined, { onVisible: whenVisible });
     }
-    consumeLaunchFiles((files) => void this.openFile(files[0]!));
+    // 309차: 여럿(한 번에 「연결 프로그램」)이면 끌어 놓기와 같은 firstFile — 전에는 첫 파일만 말없이(STEP이 아니면 그 파일을 열다 실패)
+    consumeLaunchFiles((files) => void this.openFile(this.firstFile(files)!));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다.
     // 확장자 거르개(accept — 준비 글 accept·STEP이 아닌 파일은 부모에게 unsupported)는 넣는 쪽 페이지와의 약속이라 그대로(NC·SKP·DWG와 같음 — 그때 틀 화면은 조용하다, README 남은 일).
     // 303차 (나): 크기 상한(공용 도구 기본 1 GiB — 말없이 too-large)은 푼다(2026-11-02 크기로 거절하지 않음). 여럿이면 끌어 놓기와 같은 길(firstFile — 이름으로 열 만한 첫 파일·
@@ -3927,4 +3930,12 @@ function imageSaveFailed(e: unknown): string {
 /** 257차: 파일 내보내기 실패 알림(STL·OBJ·복사 뒤 파일 — 분해 손질 도구도 같은 틀). 까닭은 틀 「파일로 내보내지 못했습니다: {0}」의 자리 값(그림 실패 틀과 같은 꼴). 267차: 메모리 꼴은 failReason */
 function exportFailed(e: unknown): string {
   return `파일로 내보내지 못했습니다: ${failReason(e)}`;
+}
+
+/**
+ * 309차: 홈 화면에 더한 앱·설치 앱 창(Android·데스크톱 display-mode standalone, iOS navigator.standalone)인지 — 그 창에는 주소창·뒤로·새로 고침이 없다.
+ * 부를 때마다 지금 값(보기 링크 대체 길·앱 설정 메뉴를 열 때)이라 목록·change 듣기를 두지 않는다
+ */
+function standaloneWindow(): boolean {
+  return (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) || (navigator as { standalone?: boolean }).standalone === true;
 }

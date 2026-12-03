@@ -181,9 +181,10 @@ describe('듣기·관찰자 감사 표(소스 글)', () => {
     expect([sum('window'), sum('document'), sum('MutationObserver'), sum('ResizeObserver'), sum('(식)')]).toEqual([20, 10, 3, 4, 0]);
     expect(SRC.reduce((a, [, c]) => a + (c.match(/window\.addEventListener\(/g)?.length ?? 0), 0)).toBe(19);
     // 떼는 자리 18(283차 D9 떼기 +1)·setInterval 0·matchMedia( 4(앱 생성자 — 목록은 한 번 만든다)
+    // 309차: + 독립 창 판정 하나(app.ts standaloneWindow — 부를 때마다 지금 값, 목록·듣기 아님 — standalone309) → 파일 5, 생성자 4 그대로
     expect(SRC.reduce((a, [, c]) => a + (c.match(/removeEventListener\(/g)?.length ?? 0), 0)).toBe(18);
     expect(SRC.filter(([, c]) => /\bsetInterval\(/.test(c)).map(([f]) => f)).toEqual([]);
-    expect(SRC.filter(([, c]) => /\bmatchMedia\(/.test(c)).map(([f, c]) => [f, c.match(/\bmatchMedia\(/g)!.length])).toEqual([[APP, 4]]);
+    expect(SRC.filter(([, c]) => /\bmatchMedia\(/.test(c)).map(([f, c]) => [f, c.match(/\bmatchMedia\(/g)!.length])).toEqual([[APP, 5]]);
     const ctor = codeAt(APP).slice(codeAt(APP).indexOf('constructor(root: HTMLElement) {'), codeAt(APP).indexOf('private buildStart(): HTMLElement {'));
     expect(ctor.match(/\bmatchMedia\(/g)).toHaveLength(4);
     // 셈이 비지 않는지: 표 밖 자리(창·오래 사는 칸·관찰자·괄호 식)를 잡고, 그때 만든 칸 자기 듣기는 셈 밖
