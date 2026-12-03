@@ -34,15 +34,26 @@ const cbHit = (cb: HTMLInputElement): HTMLElement => h('label', { class: 'cb-hit
  * fresh: 워커 알림으로 묶음을 갈아 끼울 때(onInterference). 그때 새로 붙는 오류 줄은 role=alert로 화면 읽기 프로그램이 읽게 한다(143차 — 전에는 role·aria-live 없는 새 줄이라
  * 「검사 중…」 뒤 아무것도 듣지 못했다. 쌍 수는 앱 알림 상자가 알린다). 탭을 다시 그릴 때(나무 펼치기·거르기·보이기)는 같은 오류를 다시 읽히지 않게 role 없이.
  * 패널이 닫혀 있으면 거짓(156차 — 오류는 알림 상자가 알리고, 다시 열 때 숨었던 줄이 한 번 더 읽히지 않게)
+ * old: 앞서 그린 묶음 — 319차(WCAG 2.2.2·4.1.3): 검사 중 진행 수만 바뀌면(같은 결과 — 워커가 100 ms마다 알림) 그 글만 고쳐 old를 돌려준다(질량 속성 「계산 중」
+ * propsview refresh 꼴). 전에는 진행마다 갈아 끼워 Tab으로 간 「멈추기」 초점이 새 단추로 옮겨지고(panel.ts swap — 139차) 화면 낭독기가 검사 내내 「멈추기 단추」를 초당 열 번까지 다시 읽었다
  */
-export function interferenceView(d: StepDoc, host: PanelHost, fresh = false): HTMLElement {
+export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old?: HTMLElement | null): HTMLElement {
   const st = d.interference!;
+  const count = st.total ? ` ${fmtCount(st.done)} / ${fmtCount(st.total)}` : '';
+  const was = old && shownChecks.get(old);
+  if (was && st.running && was[0].result === st.result) {
+    // 진행 수 줄의 끝 칸(수)을 그 자리째 간다 — 쥔 글 마디를 고치지 않는다(276차: 브라우저 번역이 그 칸을 감싸 바꿔 넣었어도 새 수가 보이게)
+    was[1].lastChild?.replaceWith(count);
+    was[0] = st;
+    return old!;
+  }
   const kids: HTMLElement[] = [];
   const clear = h('button', { type: 'button', class: 'btn small' }, st.running ? '멈추기' : '결과 지우기');
   // 294차: 두 번 누름의 둘째는 버린다(once) — 겹친 부피를 구하는 중 「멈추기」를 누르면 묶음을 다시 그려 같은 자리가 「결과 지우기」라 둘째 누름이 찾은 쌍을 지웠다
   clear.addEventListener('click', once(() => host.clearInterference()));
-  const count = st.total ? ` ${fmtCount(st.done)} / ${fmtCount(st.total)}` : '';
-  if (st.running && !st.result) kids.push(h('p', { class: 'hint' }, h('span', {}, '검사 중…'), count));
+  /** 진행 수 줄(검사 중일 때만 — 319차 shownChecks) */
+  let line: HTMLElement | undefined;
+  if (st.running && !st.result) kids.push((line = h('p', { class: 'hint' }, h('span', {}, '검사 중…'), count)));
   else if (st.error) kids.push(h('p', { class: 'hint', role: fresh && 'alert' }, h('span', {}, '검사하지 못했습니다:'), ` ${st.error}`));
   if (st.result) {
     const r = st.result;
@@ -52,7 +63,7 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false): HT
       h('p', { class: 'hint' }, h('span', {}, '범위가 겹친 쌍'), ` ${fmtCount(r.tested)} · `, h('span', {}, '간섭'), ` ${fmtCount(r.pairs.length)}`, ...(inside ? [' · ', h('span', {}, `안에 듦 ${fmtCount(inside)}`)] : []), ` · ${fmtCount(r.ms)} ms`),
     );
     // 쌍을 찾은 뒤 워커가 겹친 부피를 구하는 동안(쌍 목록은 먼저 보인다)
-    if (st.running) kids.push(h('p', { class: 'hint' }, h('span', {}, '겹친 부피 계산 중…'), count));
+    if (st.running) kids.push((line = h('p', { class: 'hint' }, h('span', {}, '겹친 부피 계산 중…'), count)));
     const LIMIT = 200;
     // 151차: 쌍 줄을 목록(role=list·listitem)으로 — 화면 읽기 프로그램이 쌍 수·차례를 읽는다(SKP 156차 꼴, ul·li가 아니라 스타일시트가 들지 않음).
     // 겹친 부피 줄이 없는 쌍은 이름 줄이 곧 항목, 있으면 두 줄을 한 항목 칸에 담는다(묶음은 블록이고 두 줄 선택자는 클래스뿐이라 모양 그대로)
@@ -82,8 +93,13 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false): HT
     if (st.stopped) kids.push(h('p', { class: 'hint' }, '겹친 부피 계산을 멈췄습니다.'));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));
   }
-  return section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));
+  const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));
+  if (line) shownChecks.set(el, [st, line]);
+  return el;
 }
+
+/** 319차: 검사 중에 그린 간섭 묶음마다 그때 상태와 진행 수 줄(interferenceView old — 묶음을 놓으면 함께 놓인다) */
+const shownChecks = new WeakMap<HTMLElement, [NonNullable<StepDoc['interference']>, HTMLElement]>();
 
 /** 레이어 탭 본문(패널이 본문에 붙인다) */
 export function layersView(d: StepDoc, host: PanelHost): HTMLElement {
