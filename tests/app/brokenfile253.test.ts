@@ -13,6 +13,7 @@
  * - 실제 앱(StepApp — main.ts와 같은 차례: 앱 → 번역층 → start, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 워커 본문과 같은 일 — parseStepFile, 오류는 errorText 글로).
  *   jsdom 22의 File에는 arrayBuffer가 없어 앱이 쓰는 꼴(name·size·slice().arrayBuffer()·arrayBuffer())만 가진 파일 꼴로 넘긴다.
  * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저(252차와 같음). 13번: 끝남은 vi.waitFor 상한, 다시 그리기는 마감 안에서 DOM이 조용할 때까지.
+ * - 308차 진단 보강: 시간 넘김 글에 그때 앱 상태·가짜 워커 셈(trace)·확인 사이 가장 긴 틈을 붙인다(307차 main 배포의 한 번 난 5초 넘김 — 까닭을 다음에 가르게).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { crc32 } from '../../src/archive';
@@ -219,20 +220,35 @@ type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
 const saved = { getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, worker: g.Worker, ro: g.ResizeObserver, mm: g.matchMedia };
 
+/**
+ * 308차(307차 main 배포 흔들림 진단): 가짜 워커가 지나간 자리 셈 — 만든 워커 수, 받은 해석 요청, 시계가 울려 해석을 시작한 수, 결과를 보낸 수.
+ * 시간 넘김 글(runCase)에 붙여 앱이 어디서 기다렸는지(요청 전·시계 전·해석 중·해석 뒤 화면 쪽) 가른다
+ */
+const trace = { workers: 0, parseIn: 0, parseStart: 0, parseOut: 0 };
+
 /** 가짜 해석 워커: 워커 본문(parse.worker.ts)과 같은 일 — parseStepFile, 던진 것은 errorText 글로 'error'. CRASH 이름이면 워커가 멈춘 꼴(onerror) */
 class FakeWorker {
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   onerror: ((ev: unknown) => void) | null = null;
+  constructor() {
+    trace.workers++;
+  }
   postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions }): void {
+    if (m.type === 'parse') trace.parseIn++;
     setTimeout(() => {
       if (m.type === 'parse') {
+        trace.parseStart++;
         if (m.name === CRASH) return void this.onerror?.({ message: 'Uncaught RangeError: Array buffer allocation failed', preventDefault() {} });
         void parseStepFile(m.name!, m.bytes!, () => {}, m.options).then(
           (result) => {
             packSceneNormals(result.scene);
+            trace.parseOut++;
             this.onmessage?.({ data: { id: m.id, type: 'done', result } });
           },
-          (e: unknown) => this.onmessage?.({ data: { id: m.id, type: 'error', message: errorText(e) } }),
+          (e: unknown) => {
+            trace.parseOut++;
+            this.onmessage?.({ data: { id: m.id, type: 'error', message: errorText(e) } });
+          },
         );
       } else if (m.type === 'surfaces') this.onmessage?.({ data: { id: m.id, type: 'surfaces', data: null } });
     }, 0);
@@ -375,10 +391,29 @@ async function runCase(c: Case): Promise<void> {
       ms = performance.now() - t0;
     },
   );
-  // (가) 정해진 시간 안에 끝남
+  // (가) 정해진 시간 안에 끝남. 308차(307차 main 배포에서 「⑤잘못된 UTF-8」이 한 번 5초를 넘김 — 다시 돌려 통과, 로그로 까닭을 가리지 못함): 시간 넘김 글에
+  // 그때 앱 상태(여는 중 단계·바쁨 카드 글·해석 손님·가짜 워커 셈·문서)와 기다리는 동안 이 확인 사이 가장 긴 틈(gapMs — 수 초면 해석·화면 쪽이 같은 스레드를 막은
+  // 동기 멈춤, 짧으면 풀리지 않는 약속)을 붙인다. 상한·다시 시도는 그대로
+  let polled = performance.now();
+  let gap = 0;
+  const stateNow = (): string => {
+    const l = app.loading;
+    return JSON.stringify({
+      ms: Math.round(performance.now() - t0),
+      gapMs: Math.round(gap),
+      loading: l ? { stage: l.stage, fraction: l.fraction } : null,
+      busyCard: inner.busyEl.hidden ? null : inner.busyEl.textContent,
+      clientBusy: inner.client.busy,
+      worker: trace,
+      doc: app.doc?.name ?? null,
+    });
+  };
   await vi.waitFor(
     () => {
-      if (ok === undefined && thrown === undefined) throw new Error(`${c.id}: ${LIMIT_MS} ms 안에 끝나지 않음`);
+      const now = performance.now();
+      gap = Math.max(gap, now - polled);
+      polled = now;
+      if (ok === undefined && thrown === undefined) throw new Error(`${c.id}: ${LIMIT_MS} ms 안에 끝나지 않음 — 그때 ${stateNow()}`);
     },
     { timeout: LIMIT_MS, interval: 10 },
   );

@@ -136,6 +136,7 @@
   "tests/app/resize293.test.ts": 9300,
   "tests/app/sample.test.ts": 71,
   "tests/app/sensory250.test.ts": 79,
+  "tests/app/shortcuts308.test.ts": 6433,
   "tests/app/snap.test.ts": 169,
   "tests/app/softkeyboard282.test.ts": 4117,
   "tests/app/status244.test.ts": 592,
