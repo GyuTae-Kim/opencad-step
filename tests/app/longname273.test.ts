@@ -55,6 +55,8 @@ function feature(f: string, env: Env): boolean {
   if (name === 'pointer') return e.pointer === v;
   if (name === 'forced-colors') return v === 'none';
   if (name === 'prefers-reduced-motion') return v === 'no-preference';
+  // 312차: 투명도 줄이기 덩이(바탕만 — 보통 설정 아님)
+  if (name === 'prefers-reduced-transparency') return v === 'no-preference';
   if (name === 'display-mode') return v === 'browser';
   throw new Error(`모르는 미디어 조건: ${f}`);
 }

@@ -5,9 +5,11 @@
  * (289차 — NC 276차 꼴: 전에는 배포 작업이 끝나야 서서 보고서가 밀어 넣은 뒤 12분에 남았다).
  * 워크플로를 글로 읽는다(ci-guard 6번 — 워크플로의 uses·baseline-reports 줄을 바꾸면 이 시험도).
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 const DIR = join(__dirname, '../.github/workflows');
 const FLOWS = readdirSync(DIR)
@@ -232,4 +234,108 @@ describe('289차 워크플로(소스 글)', () => {
     if (!/^https:\/\/[^/]+\/.*\/$/.test(url)) bad.push(`site/metadata.json url ${url} — https로 시작하고 「/」로 끝나야`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
+
+  // 312차(main 배포의 시험 되풀이 감사 — NC 301차 꼴): 스쿼시 병합한 main 트리가 PR 머리 트리와 같고 그 머리에서 PR 시험 조각(ci.yml test (k/5) — 같은 명령·같은 행렬)이
+  // 모두 끝나 통과했으면 main 배포 test 조각은 첫 단계의 판정(proven)으로 나머지(checkout·setup-node·npm ci·vitest)를 건너뛴다. 판정은 push에서만·continue-on-error·
+  // 2분 끊기(판정이 실패하면 전처럼 돈다), 권한은 test 작업에만 checks·pull-requests 읽기. 판정 셸을 가짜 gh로 돌려 갈래마다 본다 — ci-guard 26번: 출력·요약은
+  // 이 시험이 만든 임시 폴더 안 파일(파일 끝에 지움)
+  it('(312차) main 배포 test 조각은 병합 PR 머리가 같은 트리에서 조각 다섯을 모두 통과했을 때만 건너뛰고, 아니면 까닭을 요약에 적고 전처럼 돈다 — PR 조각 이름·명령이 같다', () => {
+    const job = (f: string, name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(read(f))?.[1] ?? '';
+    const steps = (j: string): string[] => j.split(/\n(?=\s*- (?:name|uses|run):)/);
+    const NAME = 'Check whether a pull request already passed these test shards on this tree';
+    const IF = "if: steps.proven.outputs.proven != 'true'";
+    const bad: string[] = [];
+    const where = FLOWS.flatMap((f) => steps(read(f)).filter((s) => s.includes(`- name: ${NAME}`)).map(() => f));
+    if (JSON.stringify(where) !== JSON.stringify(['deploy.yml'])) bad.push(`판정 단계 자리: ${JSON.stringify(where)}`);
+    const test = job('deploy.yml', 'test');
+    const [, first = '', ...rest] = steps(test);
+    if (!first.includes(`- name: ${NAME}`)) bad.push(`deploy test 첫 단계가 판정이 아님: ${/- (?:name|uses|run): (.+)/.exec(first)?.[1]}`);
+    for (const s of [
+      'id: proven',
+      "if: github.event_name == 'push'",
+      'continue-on-error: true',
+      'timeout-minutes: 2',
+      'GH_TOKEN: ${{ github.token }}',
+      'SHARDS: ${{ strategy.job-total }}',
+      `head=$(gh api "$r/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""')`,
+      'tree=$(gh api "$r/git/commits/$GITHUB_SHA" --jq .tree.sha)',
+      'head_tree=$(gh api "$r/git/commits/$head" --jq .tree.sha)',
+      '"$r/commits/$head/check-runs?per_page=100"',
+      'select(.name | startswith("test ("))',
+      'select(.conclusion != null)',
+      'select(.conclusion == "success")',
+      'if [ "$runs" = "$SHARDS $SHARDS" ]; then',
+      'echo "proven=true" >> "$GITHUB_OUTPUT"',
+      'Test shard skipped:',
+      'Test shard runs:',
+    ])
+      if (!first.includes(s)) bad.push(`판정 단계에 없음: ${s}`);
+    // 건너뛰는 넷(받기·노드·설치·시험)은 판정이 참이 아닐 때만, 러너 정보 줄은 그대로
+    for (const want of ['uses: actions/checkout@v5', 'uses: actions/setup-node@v5', '- run: npm ci', '- run: npx vitest run --shard='])
+      if (!rest.some((s) => s.includes(want) && s.includes(IF))) bad.push(`${want}에 ${IF} 없음`);
+    if (rest.filter((s) => s.includes(IF)).length !== 4) bad.push(`판정 조건 단계 ${rest.filter((s) => s.includes(IF)).length}(4여야)`);
+    // 권한: test 작업에만 checks·pull-requests 읽기(쓰기 0 — 300차 it)
+    if (!/^ {4}permissions:\n {6}contents: read\n {6}checks: read\n {6}pull-requests: read$/m.test(test)) bad.push('deploy test 권한이 contents·checks·pull-requests 읽기가 아님');
+    for (const p of ['checks: read', 'pull-requests: read']) if (read('deploy.yml').split(p).length !== 2) bad.push(`deploy.yml ${p}가 test 작업 밖에도 있음`);
+    // PR 머리에 붙는 test (…) 검사는 ci.yml test 조각뿐이고 이름 꼴이 deploy 조각과 같다(휴대폰 검사 두 작업은 이름이 test로 시작하지 않음)
+    const TNAME = 'name: test (${{ matrix.shard }}/5)';
+    if (!job('ci.yml', 'test').includes(TNAME) || !test.includes(TNAME)) bad.push('ci.yml·deploy.yml test 조각 이름 꼴이 다름');
+    for (const f of ['ci.yml', 'mobile-validation.yml']) {
+      const jobs = (read(f).split(/\njobs:\n/)[1] ?? '').split(/\n(?= {2}[a-z][a-z0-9_-]*:\n)/);
+      for (const j of jobs) {
+        const id = /^ {2}([a-z][a-z0-9_-]*):/.exec(j)?.[1] ?? '';
+        const nm = /^ {4}name: (.+)$/m.exec(j)?.[1] ?? id;
+        if (/^test/.test(nm) && !(f === 'ci.yml' && id === 'test')) bad.push(`${f} ${id}: 검사 이름 ${nm}이 test로 시작(판정 셈이 섞임)`);
+      }
+    }
+    // 판정 셸을 가짜 gh로(받는 길마다 값 — 인자 둘째가 API 길)
+    const script = /\n {8}run: \|\n((?: {10}.*(?:\n|$))+)/.exec(first)?.[1]?.replace(/^ {10}/gm, '') ?? '';
+    const dir = mkdtempSync(join(tmpdir(), 'step-proven312-'));
+    temps.push(dir);
+    writeFileSync(join(dir, 'step.sh'), script);
+    writeFileSync(
+      join(dir, 'gh'),
+      [
+        '#!/bin/sh',
+        '[ -n "$FAKE_FAIL" ] && exit 1',
+        'case "$2" in',
+        '  */pulls) echo "$FAKE_HEAD" ;;',
+        '  */git/commits/main-sha) echo "$FAKE_TREE" ;;',
+        '  */git/commits/*) echo "$FAKE_HEAD_TREE" ;;',
+        '  */check-runs*) echo "$FAKE_RUNS" ;;',
+        '  *) exit 2 ;;',
+        'esac',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    let n = 0;
+    const sh = (fake: Record<string, string>): string => {
+      const out = join(dir, `output-${n}`);
+      const sum = join(dir, `summary-${n++}`);
+      writeFileSync(out, '');
+      writeFileSync(sum, '');
+      const env = { PATH: `${dir}:${process.env.PATH ?? ''}`, GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'main-sha', SHARDS: '5', GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: sum, FAKE_HEAD: 'h1', FAKE_TREE: 't1', FAKE_HEAD_TREE: 't1', FAKE_RUNS: '5 5', ...fake };
+      const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', join(dir, 'step.sh')], { encoding: 'utf8', env, timeout: 20_000 });
+      return `${r.status} ${readFileSync(out, 'utf8').trim() || '-'} | ${readFileSync(sum, 'utf8').trim()}`.trim();
+    };
+    expect(
+      [sh({}), sh({ FAKE_HEAD_TREE: 't2' }), sh({ FAKE_HEAD: '' }), sh({ FAKE_RUNS: '5 4' }), sh({ FAKE_RUNS: '4 4' }), sh({ FAKE_FAIL: '1' })],
+      bad.join('\n'),
+    ).toEqual([
+      '0 proven=true | Test shard skipped: pull request head h1 passed all 5 test shards on the same tree t1',
+      '0 - | Test shard runs: tree t1 differs from the pull request head h1 (tree t2)',
+      '0 - | Test shard runs: no pull request merged into main for main-sha',
+      '0 - | Test shard runs: pull request head h1 test checks (completed, success) = 5 4, need 5 5',
+      '0 - | Test shard runs: pull request head h1 test checks (completed, success) = 4 4, need 5 5',
+      '1 - |',
+    ]);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+});
+
+/** 312차 셸 시험이 만든 임시 폴더(파일 끝에 지움 — ci-guard 18·26번) */
+const temps: string[] = [];
+afterAll(() => {
+  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
 });

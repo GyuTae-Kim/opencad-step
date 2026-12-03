@@ -42,28 +42,70 @@ jobs:
           path: dist
           key: mobile-baseline-${{ github.sha }}
       - run: npm run test:seo
+  # 312차(NC 301차 꼴 — main 배포의 시험 되풀이 감사): 리드는 PR을 스쿼시 병합하고 main 트리가 PR 머리 트리와 같은지(TREE_SAME) 본다. 그 머리에서 PR 검사(ci.yml)가
+  # 같은 명령·같은 조각 다섯(test (k/5))을 이미 통과했는데 main 배포가 같은 트리를 다시 돌았다(최근 다섯 실행 #351~#355: 조각 러너 196~227초, deploy가 build 끝 뒤
+  # 21~38초 기다림). 조각마다 첫 단계가 병합 PR 머리·두 트리·머리의 test 검사(끝난 수·성공 수 = 조각 수)를 보고, 모두 맞을 때만 나머지 단계를 건너뛴다(요약
+  # 「Test shard skipped」). 아니면(PR 없는 push·트리 다름·조각 실패·판정 실패 — continue-on-error) 전처럼 돈다(요약 「Test shard runs: 까닭」). workflow_dispatch는
+  # 판정하지 않고 늘 돈다. 빌드(tsc·vite build·두 검사)·test:seo·실제 사이트 확인은 그대로. 잃는 것: 같은 트리의 흔들리는 시험을 main에서 한 번 더 잡던 몫
+  # (307차 main 배포 47054075836 실패가 그것 — 사이트가 33분 옛 판; 흔들림은 고칠 거리이지 배포를 막을 거리가 아니다)
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      checks: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5]
     name: test (${{ matrix.shard }}/5)
     steps:
+      - name: Check whether a pull request already passed these test shards on this tree
+        id: proven
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          r="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$r/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""')
+          if [ -z "$head" ]; then
+            why="no pull request merged into main for $GITHUB_SHA"
+          else
+            tree=$(gh api "$r/git/commits/$GITHUB_SHA" --jq .tree.sha)
+            head_tree=$(gh api "$r/git/commits/$head" --jq .tree.sha)
+            if [ "$tree" != "$head_tree" ]; then
+              why="tree $tree differs from the pull request head $head (tree $head_tree)"
+            else
+              runs=$(gh api "$r/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | startswith("test ("))] | "\([.[] | select(.conclusion != null)] | length) \([.[] | select(.conclusion == "success")] | length)"')
+              if [ "$runs" = "$SHARDS $SHARDS" ]; then
+                echo "proven=true" >> "$GITHUB_OUTPUT"
+                echo "Test shard skipped: pull request head $head passed all $SHARDS test shards on the same tree $tree" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              why="pull request head $head test checks (completed, success) = $runs, need $SHARDS $SHARDS"
+            fi
+          fi
+          echo "Test shard runs: $why" >> "$GITHUB_STEP_SUMMARY"
+          echo "Test shard runs: $why"
       # 286차 꼴(ci.yml과 같음): 늦은 조각이 러너 몫인지 무게 몫인지 가르게 CPU 수·모델을 작업 요약에 한 줄
       - name: Note the runner CPU
         run: echo "runner nproc=$(nproc) $(lscpu | grep 'Model name' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v5
+        if: steps.proven.outputs.proven != 'true'
       - uses: actions/setup-node@v5
+        if: steps.proven.outputs.proven != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.proven.outputs.proven != 'true'
       # PR(ci.yml)과 같은 명령·조각 수 — 조각 수를 바꾸면 두 워크플로를 함께(workflows289 시험이 견준다)
       - run: npx vitest run --shard=${{ matrix.shard }}/5
+        if: steps.proven.outputs.proven != 'true'
   deploy:
     needs: [build, test]
     runs-on: ubuntu-latest

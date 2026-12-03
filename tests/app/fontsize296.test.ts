@@ -51,6 +51,9 @@ function feature(f: string, env: Env): boolean {
       return v === 'none';
     case 'prefers-reduced-motion':
       return v === 'no-preference';
+    // 312차: 투명도 줄이기 덩이(바탕만 — 보통 설정 아님)
+    case 'prefers-reduced-transparency':
+      return v === 'no-preference';
     case 'display-mode':
       return v === 'browser';
   }
