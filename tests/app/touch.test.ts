@@ -135,7 +135,8 @@ describe('손가락 기기 규칙(styles.css)', () => {
   });
 
   it('패널 손잡이: 시트는 24px 띠가 탭을 덮지 않는다(3D 보기 쪽 10px + 탭 위 14px 띠), 옆 패널은 24px 폭', () => {
-    const narrow = all.filter((x) => x.sel === '.panel-resizer' && /max-width:\s*759\.98px/.test(x.media));
+    // 322차: 폭 760 밑 손가락 낮은 시트(휴대폰 가로)는 손잡이를 작업 영역 기준으로 옮긴 덩이가 하나 더(자리·크기 그대로 — orientation322 셈) — 여기는 보통 시트 덩이
+    const narrow = all.filter((x) => x.sel === '.panel-resizer' && /max-width:\s*759\.98px/.test(x.media) && !/max-height/.test(x.media));
     expect(narrow).toHaveLength(1);
     const top = px(narrow[0]!.style.getPropertyValue('top').replace('-', ''));
     const hh = px(narrow[0]!.style.getPropertyValue('height'));
