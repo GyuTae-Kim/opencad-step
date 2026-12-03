@@ -489,12 +489,15 @@ export function treeView(o: TreeOpts): TreeView {
       // 59차: 이름·자리 이름 조각마다 방향을 가두고 길이 한도(ftext.ts — 닫지 않은 RLO가 " · 자리 이름"을 뒤집었다)
       // 130차: 이름·제품 번호 없는 마디 줄의 "(이름 없음)"도 화면 글이라 .tree-name-gen(자리 이름은 fileSpan이라 그대로 건너뛴다)
       bodyId && !bname ? h('span', { class: 'tree-name-gen', id: lid }, name) : h('span', { class: isFile ? 'tree-name' : 'tree-name-gen', translate: bname ? 'no' : null, id: lid }, isFile ? fileSpan(name) : name, instance ? h('span', { class: 'dim' }, ' · ', fileSpan(instance)) : null),
+      // 323차(WCAG 1.1.1): 거르기에 맞은 줄 점(styles.css ::before 빈 생성 글 — 맞은 줄과 맥락으로 펼친 조상 줄을 가름)과 같은 뜻의 글(181차 남은 일).
+      // 숨긴 칸이라 화면은 그대로이고 줄 이름 끝에 든다(보이는 이름이 처음 — 2.5.3). 칩 차례 전에 두어 줄 끝 자식(칩)은 그대로
+      r.match ? h('span', { id: `${lid}-m`, hidden: true }, '거르기에 맞음') : null,
       n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${n}번 놓였습니다` }, `×${n}`) : null,
     );
     // 313차(WCAG 4.1.2 — APG 트리): 줄 이름은 그 줄 이름 칸(+ ×n 칩)만 — 내용에서 세면 안에 든 눈 단추 이름이 앞에 섞여 「블록 숨기기 블록 · 블록-1」로 읽혔다
     // (음성 「블록 숨기기」가 줄과 눈 둘에 걸림). 칩 id는 만든 뒤 줄 끝 자식에(칩 줄은 그대로)
     if (n > 1) item.lastElementChild!.id = `${lid}-n`;
-    item.setAttribute('aria-labelledby', n > 1 ? `${lid} ${lid}-n` : lid);
+    item.setAttribute('aria-labelledby', `${n > 1 ? `${lid} ${lid}-n` : lid}${r.match ? ` ${lid}-m` : ''}`);
     // 이 줄 고르기·맞춰 보기(몸체 줄은 그 몸체 하나, 마디 줄은 그 마디 아래 통째)
     const isSel = () => (bodyId ? selectedBody(d) === bodyId : d.selKey === r.key);
     const select = (on: boolean) => (bodyId ? host.selectBody(on ? bodyId : null) : host.selectKey(on ? r.key : null));

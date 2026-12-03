@@ -224,6 +224,7 @@
   "개체 측정: 두 번째 면·모서리·꼭짓점을 누르십시오 · Esc 지우기": "Elementmessung: Zweites Element (Fläche, Kante oder Eckpunkt) anklicken · Esc löscht",
   "개체 측정: 면·모서리·꼭짓점을 누르십시오 · 길게 누르면 정밀 조준": "Elementmessung: Fläche, Kante oder Eckpunkt antippen · Gedrückt halten für genaues Zielen",
   "개체 측정: 면·모서리·꼭짓점을 누르십시오(끝점·중간점에 붙습니다)": "Elementmessung: Fläche, Kante oder Eckpunkt anklicken (rastet an Endpunkten und Kantenmitten ein)",
+  "거르기에 맞음": "Passt zum Filter",
   "거리": "Abstand",
   "거리 {0} {1}": "Abstand {0} {1}",
   "거리 {0}{1}": "Abstand {0}{1}",
