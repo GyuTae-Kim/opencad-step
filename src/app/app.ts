@@ -36,7 +36,7 @@ import type { Hi } from './hipaint';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
-import { OPEN_SAME_SITE, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
+import { EMBED_ACCEPT, OPEN_SAME_SITE, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
@@ -3830,8 +3830,9 @@ export class StepApp {
     }
     consumeLaunchFiles((files) => void this.openFile(files[0]!));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다.
-    // 303차 (나): 확장자로 거르지 않고(accept — 공용 도구가 STEP이 아닌 것을 부모에게만 unsupported로 돌려 화면에는 아무 글이 없었다) 크기 상한(기본 1 GiB — 말없이 too-large)도 풀어
-    // 독립 앱의 끌어 놓기와 같은 길로(이름으로 열 만한 첫 파일·「한 번에 파일 하나만」·내용으로 가린 오류 글 — 약속 「읽지 못한 파일은 앱 화면이 알린다」).
+    // 확장자 거르개(accept — 준비 글 accept·STEP이 아닌 파일은 부모에게 unsupported)는 넣는 쪽 페이지와의 약속이라 그대로(NC·SKP·DWG와 같음 — 그때 틀 화면은 조용하다, README 남은 일).
+    // 303차 (나): 크기 상한(공용 도구 기본 1 GiB — 말없이 too-large)은 푼다(2026-11-02 크기로 거절하지 않음). 여럿이면 끌어 놓기와 같은 길(firstFile — 이름으로 열 만한 첫 파일·
+    // 「한 번에 파일 하나만」 — 전에는 첫 것만 말없이).
     // (마): 부모 페이지에 초점이 있으면(이 틀은 아님) 틀 안에 남은 지난 초점(시작 화면 「파일 열기」·패널 칸·진행 상자 「취소」)을 풀어 둔다 — 틀이 초점을 잃어도
     // activeElement는 남아, 열기·다시 그리기가 그 자리로 초점을 돌려주며(53·189차) 부모 페이지의 입력·굴림·단축키를 빼앗았다. 틀에 초점이 있으면 그대로
     acceptEmbeddedFiles(
@@ -3840,7 +3841,7 @@ export class StepApp {
         const f = this.firstFile(files)!;
         return this.openFile(f, false);
       },
-      { maxBytes: Infinity },
+      { accept: EMBED_ACCEPT, maxBytes: Infinity },
     );
     // 보기 링크(#view=…): 다음에 여는 문서에 적용, 문서가 열린 뒤 바뀌면 바로.
     // 302차: view가 있는데 읽을 칸이 하나도 없으면(잘림·고친 링크 — 깨진 퍼센트·NaN·꼴이 아닌 몸) 한 줄 경고 — 전에는 조용히 지나가(258차) 받은 사람이 링크가 깨진 줄 몰랐다.

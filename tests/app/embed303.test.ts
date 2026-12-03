@@ -4,7 +4,8 @@
  * Chrome은 navigator.serviceWorker를 읽기만 해도·new Worker·경로를 바꾸는 history.replaceState가 SecurityError), allow 속성 없음(clipboard-write 막힘)을 두고,
  * 부모 페이지가 공용 도구(opencad-site-kit/embed/app) 약속으로 파일·글을 넘긴다. 리드가 적어 둔 기준:
  * (가) 막힌 기능이 많은 틀에서 잡히지 않은 오류 없이 열리고(시작 함수가 중간에 던져 부모 파일 받기가 빠지지 않음) 막힌 기능은 알아듣는 글로(영어 원문·사실과 다른 알림 0),
- * (나) 부모가 넘긴 파일이 STEP이 아님·0바이트·아주 큼·여럿·같은 파일 거듭이면 독립 앱의 파일 열기와 같은 글·같은 차례(크기로 거절하지 않음 — 2026-11-02),
+ * (나) 부모가 넘긴 파일이 0바이트·아주 큼·여럿·같은 파일 거듭이면 독립 앱의 파일 열기와 같은 글·같은 차례(크기로 거절하지 않음 — 2026-11-02). STEP이 아닌 파일(확장자)은
+ *   넣는 쪽 페이지와의 약속(공용 도구 accept — 준비 글 accept·부모에게 unsupported, NC·SKP·DWG와 같음)대로 부모에게만 오류이고 틀 화면은 조용하다(리드 결정 — 바꿀지는 사용자 결정 거리),
  * (다) 이상한 글은 무시하거나 알아듣는 글(잡히지 않은 오류 0 — 거르기는 site-kit 몫), (라) 크기 0 틀에서 열고 나중에 커져도 NaN 카메라·오류 0,
  * (마) 부모 페이지에 초점이 있는 동안 부모가 넘긴 파일을 열어도 틀이 초점을 가져가지 않음(틀에 초점이 있으면 그대로 — 53차).
  * - 실제 앱(StepApp — jsdom, main.ts 차례: 앱 → 번역층 → start, 실제 코어·가짜 WebGL2 — storagefail289·swupdate301 꼴). 틀 흉내: window.top을 다른 값으로,
@@ -21,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StepApp } from '../../src/app/app';
 import { closeDialog } from '../../src/app/dialog';
 import { DEFAULT_DISPLAY } from '../../src/app/display';
+import { EMBED_ACCEPT } from '../../src/app/files';
 import { isolateText } from '../../src/app/ftext';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
@@ -320,6 +322,8 @@ describe('303차 실제 앱: 다른 웹페이지 안(iframe — 막힌 기능이
     if (readies() !== 1) bad.push(`준비 글(opencad:ready) ${readies()}개 — 부모 파일 받기가 서지 않음`);
     const ready = posted.find((p) => p.message.type === 'opencad:ready');
     if (ready && (ready.origin !== '*' || ready.message.protocol !== 1)) bad.push(`준비 글 꼴: ${JSON.stringify(ready)}`);
+    // 넣는 쪽과의 약속: 준비 글에 받는 확장자(<opencad-viewer>가 opencad-ready { accept }로 페이지에 내준다)
+    if (ready && !same(ready.message.accept, EMBED_ACCEPT)) bad.push(`준비 글 accept: ${JSON.stringify(ready.message.accept)} — 바람 ${JSON.stringify(EMBED_ACCEPT)}`);
     if (!document.documentElement.hasAttribute('data-embedded')) bad.push('넣은 화면 표시(data-embedded) 없음');
     if (!root.querySelector<HTMLElement>('section.recent')?.hidden) bad.push('막힌 IndexedDB에서 최근 문서 카드가 보임');
     if (!same(app.displaySettings, DEFAULT_DISPLAY)) bad.push(`막힌 저장소에서 표시 설정이 기본값이 아님: ${JSON.stringify(app.displaySettings)}`);
@@ -383,14 +387,22 @@ describe('303차 실제 앱: 다른 웹페이지 안(iframe — 막힌 기능이
     expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
 
-  it('(나) 부모가 넘긴 STEP 아닌 파일·STEP-XML·확장자 다른 STEP 글·0바이트·아주 큰 파일(크기 2 GiB라 적힌 Blob 꼴)이 독립 앱의 파일 열기와 같은 알림·같은 문서, 여럿이면 이름으로 열 만한 첫 파일과 「한 번에 파일 하나만」, 같은 파일 거듭은 둘 다 done', async () => {
+  it('(나) 부모가 넘긴 0바이트·아주 큰 파일(크기 2 GiB라 적힌 Blob 꼴)이 독립 앱의 파일 열기와 같은 알림·같은 문서, 여럿이면 이름으로 열 만한 첫 파일과 「한 번에 파일 하나만」, 같은 파일 거듭은 둘 다 done — STEP이 아닌 확장자(STEP 아님·STEP-XML·확장자 다른 STEP 글)는 약속 유지: 부모에 unsupported, 틀 화면 글 없음', async () => {
     const bad: string[] = [];
+    // 약속 유지(공용 도구 accept — NC·SKP·DWG와 같음): 확장자가 받는 목록 밖이면 앱에 오지 않고 부모에게 unsupported, 틀 화면·문서·덮개 그대로(리드 결정 — 바꿀지는 사용자 결정 거리)
+    for (const [what, inc] of [
+      ['STEP 아님', { name: 'notes.pdf', data: bytes('%PDF-1.4\n1 0 obj\n') }],
+      ['STEP-XML', { name: 'part.stpx', data: bytes('<?xml version="1.0"?><iso_10303_28/>') }],
+      ['확장자 다른 STEP 글', { name: 'model.txt', data: step() }],
+    ] as [string, Incoming][]) {
+      const doc = inner.doc?.name ?? null;
+      const [t, d, a] = await embedded([inc]);
+      if (a?.type !== 'opencad:error' || a.code !== 'unsupported') bad.push(`${what}: 부모가 받은 답 ${JSON.stringify(a)} — 바람 unsupported(약속 유지)`);
+      if (t.length || d !== doc || app.loading !== null) bad.push(`${what}: 틀 화면이 바뀜(약속 유지면 조용) — 알림 ${JSON.stringify(t)}, 문서 ${d}`);
+    }
     // 큰 파일: 바이트를 실제로 잡지 않고 크기만 2 GiB라 적힌 Blob 꼴(사이트 키트는 꼬리표·size로 본다 — 앱에 오면 File 바이트는 그 글)
     const big = { size: 2 ** 31, type: '', [Symbol.toStringTag]: 'Blob' };
     const cases: [string, Incoming, File][] = [
-      ['STEP 아님', { name: 'notes.pdf', data: bytes('%PDF-1.4\n%âã\n1 0 obj\n') }, new File(['%PDF-1.4\n%âã\n1 0 obj\n'], 'notes.pdf')],
-      ['STEP-XML', { name: 'part.stpx', data: bytes('<?xml version="1.0"?><iso_10303_28/>') }, new File(['<?xml version="1.0"?><iso_10303_28/>'], 'part.stpx')],
-      ['확장자 다른 STEP 글', { name: 'model.txt', data: step() }, new File([SAMPLE], 'model.txt')],
       ['0바이트', { name: 'empty.stp', data: new ArrayBuffer(0) }, new File([], 'empty.stp')],
       ['아주 큼', { name: 'big.stp', data: big }, new File([String(big)], 'big.stp')],
     ];
@@ -400,7 +412,7 @@ describe('303차 실제 앱: 다른 웹페이지 안(iframe — 막힌 기능이
       if (!same([embT, embDoc], [ownT, ownDoc])) bad.push(`${what}: 넘긴 파일 ${JSON.stringify([embT, embDoc])} — 독립 앱 ${JSON.stringify([ownT, ownDoc])}`);
       if (a?.type !== 'opencad:done') bad.push(`${what}: 부모가 받은 답 ${JSON.stringify(a)}`);
     }
-    // 여럿: STEP 아닌 것이 앞에 있어도 이름으로 열 만한 첫 파일(끌어 놓기 268차와 같은 길·같은 글)
+    // 여럿: STEP 아닌 것이 앞에 있어도(공용 도구가 빼고 넘김) 이름으로 열 만한 첫 파일(끌어 놓기 268차와 같은 길·같은 글)
     const [multiT, multiDoc, ma] = await embedded([
       { name: 'notes.pdf', data: bytes('%PDF-1.4') },
       { name: 'first.stp', data: step() },
@@ -424,8 +436,8 @@ describe('303차 실제 앱: 다른 웹페이지 안(iframe — 막힌 기능이
     }
     const errs = toastEls().filter((t) => !before.has(t) && t.classList.contains('error'));
     if (inner.doc?.name !== 'twice.stp' || errs.length) bad.push(`같은 파일 거듭: 문서 ${inner.doc?.name}, 오류 알림 ${errs.map(textOf).join(' / ')}`);
-    const tooLarge = posted.filter((p) => p.message.code === 'too-large' || p.message.code === 'unsupported');
-    if (tooLarge.length) bad.push(`크기·확장자로 부모에게만 돌려보낸 답(앱 화면은 아무 글 없음): ${JSON.stringify(tooLarge.map((p) => p.message))}`);
+    const tooLarge = posted.filter((p) => p.message.code === 'too-large');
+    if (tooLarge.length) bad.push(`크기로 부모에게만 돌려보낸 답(앱 화면은 아무 글 없음 — 크기로 거절하지 않음): ${JSON.stringify(tooLarge.map((p) => p.message))}`);
     expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
 
