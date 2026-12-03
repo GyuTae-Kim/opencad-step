@@ -250,6 +250,9 @@ jobs:
       # 310차(main 배포 실패가 묻히지 않게 — NC 299차 꼴): 307차 main 배포 47054075836 첫 시도가 시험 조각 흔들림으로 실패해 사이트가 306차 판으로 약 32분 남았는데
       # PR 검사·작업 요약 어디에도 보이지 않아 다음 차수 작업자가 우연히 볼 때까지 아무도 몰랐다. 끝난 main 배포 하나를 읽어 실패면 검사 주석(경고)·작업 요약에 한 줄 —
       # 알리기만 하고 PR 검사를 실패로 만들지 않는다(continue-on-error·|| true·1분 끊기). 임계 경로 밖 작업이라 PR 벽시계 그대로(이 작업 약 +1초 — 도구 기다림이 0초라 흡수 없음)
+      # 330차(시간 제한 끊김 드러내기 — NC 319차 꼴): 작업 timeout-minutes에 닿아 끊긴 배포도 결론이 cancelled라 위 갈래에 들지 않고 그룹 취소(잇단 병합)와 섞였다.
+      # cancelled일 때만 그 실행의 작업 목록을 한 번 더 받아(성공·실패 실행은 더 부르지 않음) build·test 조각·deploy가 그 작업 제한(분 — deploy.yml 작업 timeout-minutes를
+      # 되풀이, tests/app/readable330이 견줌)에 30초 안으로 닿았으면 경고·요약 한 줄. 지난 취소 18건은 모두 그룹 취소(시간 제한 0). baseline-reports는 배포를 깨지 않아 셈 밖
       - name: Note a failed main deploy
         continue-on-error: true
         timeout-minutes: 1
@@ -262,6 +265,22 @@ jobs:
             failure | timed_out | startup_failure)
               echo "::warning title=Main deploy failed::The last finished main deploy ($sha) ended with $c, so the site still serves the build before it. Re-run it: $url"
               echo "Main deploy $sha ended with $c, so the site still serves the build before it. Re-run it: $url" >> "$GITHUB_STEP_SUMMARY" ;;
+            cancelled)
+              jobs=$(gh run view "${url##*/}" --repo "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.startedAt != null and .completedAt != null) | [.name, ((.completedAt | fromdate) - (.startedAt | fromdate))] | @tsv' || true)
+              hit=""
+              while IFS=$'\t' read -r job secs; do
+                case "$job" in
+                  build) lim=10 ;;
+                  "test ("*) lim=15 ;;
+                  deploy) lim=35 ;;
+                  *) continue ;;
+                esac
+                if [ "${secs:-0}" -ge $((lim * 60 - 30)) ]; then hit="${hit:+$hit, }$job ${secs}s of $lim min"; fi
+              done <<< "$jobs"
+              if [ -n "$hit" ]; then
+                echo "::warning title=Main deploy timed out::The last finished main deploy ($sha) was cancelled at a job time limit: $hit. Check the site and re-run it: $url"
+                echo "Main deploy $sha was cancelled at a job time limit: $hit. Check the site and re-run it: $url" >> "$GITHUB_STEP_SUMMARY"
+              else echo "last finished main deploy: cancelled ${sha:-} (no job reached its time limit)"; fi ;;
             *) echo "last finished main deploy: ${c:-unknown} ${sha:-}" ;;
           esac
       - name: Pick the Korean glyph cache key
