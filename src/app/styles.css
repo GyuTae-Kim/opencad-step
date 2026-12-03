@@ -2228,6 +2228,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     padding-top: env(safe-area-inset-top, 0px);
     box-shadow: inset 0 env(safe-area-inset-top, 0px) 0 #232830;
   }
+  /* 309차: 대화 상자(모달 — 화면 기준 가운데)도 안전 영역 안 가운데로 — 키 도움말처럼 긴 상자의 머리(닫기)가 상태 막대 밑, 끝이 홈 표시줄 밑에 들었다(아래 .dlg 규칙보다 앞서게 dialog.dlg) */
+  dialog.dlg {
+    top: env(safe-area-inset-top, 0px);
+    bottom: env(safe-area-inset-bottom, 0px);
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* ── 대화 상자(표시 설정 등) ── */

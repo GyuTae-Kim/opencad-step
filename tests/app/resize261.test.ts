@@ -66,7 +66,8 @@ const KINDS: [kind: string, re: RegExp][] = [
 const SITES: Record<string, Record<string, number>> = {
   // 278차: 손가락 질의 change 하나(파일 고르기 거르개·측정 안내를 지금 입력 방식으로 — inputswitch278)
   // 282차: 휴대폰 질의 change의 폭 셋(폭이 그대로이고 글 칸 초점이면 화면 자판 — 패널을 여닫지 않음, softkeyboard282)
-  [APP]: { 'matchMedia(': 4, innerWidth: 3, '목록 change': 3 },
+  // 309차: 독립 창 판정 하나(standaloneWindow — 부를 때마다 지금 값, 목록·change 아님 — 크기 자리 아님, standalone309) 4 → 5
+  [APP]: { 'matchMedia(': 5, innerWidth: 3, '목록 change': 3 },
   [KEYNAV]: { "'resize'": 2 },
   [LAVOID]: { 'new ResizeObserver(': 1 },
   [MENU]: { "'resize'": 2, 'new ResizeObserver(': 1, innerWidth: 3, innerHeight: 1 },
