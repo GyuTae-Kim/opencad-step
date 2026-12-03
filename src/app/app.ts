@@ -480,8 +480,8 @@ export class StepApp {
       this.measureKindBtns.set(k, b);
       this.measureKindSeg.append(b);
     }
-    // 고른 부품 카드(측정·면 고르기가 아닐 때): 맞춰 보기
-    this.selFit = h('button', { type: 'button', class: 'mb-btn', title: '고른 부품 보기', 'aria-label': '맞춰 보기' }, icon('fit', 16), h('span', {}, '맞춰 보기'));
+    // 고른 부품 카드(측정·면 고르기가 아닐 때): 맞춰 보기 — 321차(WCAG 3.2.4): 그림은 같은 일(도구 막대·패널 아래 띠 「고른 부품 보기」)의 focus(전에는 「전체 보기」의 fit)
+    this.selFit = h('button', { type: 'button', class: 'mb-btn', title: '고른 부품 보기', 'aria-label': '맞춰 보기' }, icon('focus', 16), h('span', {}, '맞춰 보기'));
     this.selFit.addEventListener('click', () => this.fitSelection());
     // 고른 부품 카드: 속성(패널 속성 탭을 연다 — 휴대폰은 아래 시트)
     this.selProps = h('button', { type: 'button', class: 'mb-btn', title: '고른 부품의 속성', 'aria-label': '속성' }, icon('info', 16), h('span', {}, '속성'));
