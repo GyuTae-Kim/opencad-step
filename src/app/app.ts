@@ -931,6 +931,9 @@ export class StepApp {
     let left = false;
     // 290차: 메뉴 안 초점은 연 곳으로(Esc와 같은 끝 — 메뉴를 연 채 끌어 놓은 파일이 열리면 초점이 메뉴와 함께 body로 날아갔다)
     leaveMenu();
+    // 328차(WCAG 2.2.4 끼어듦): 덮개가 뜰 때 대화 상자가 열려 있었는지 — 새 문서를 보일 때(showDoc) 그때 열려 있던 상자만 닫는다(268차 — 앞 문서로 만든 칸).
+    // 여는 동안 사용자가 연 상자(「표시 설정」 곡면 품질 바꾸기 — 177·286차)는 그대로(전에는 뒤에서 끝난 열기가 그 상자를 닫아 초점과 하던 자리를 잃었다)
+    const dlg = dialogOpen();
     const seq = ++this.loadSeq;
     this.abort?.abort();
     this.client.cancel();
@@ -975,7 +978,7 @@ export class StepApp {
       if (seq !== this.loadSeq) return false;
       const doc = createDoc(name, size, res);
       if (res.surfaces) this.surfDocs.add(doc);
-      this.showDoc(doc, carry);
+      this.showDoc(doc, carry, dlg);
       this.source = { name, read, input, quality };
       doc.openMs = performance.now() - t0;
       this.lastError = null;
@@ -1051,8 +1054,8 @@ export class StepApp {
     requestAnimationFrame(() => setTimeout(go, 0));
   }
 
-  /** 문서를 뷰어에 올린다(뷰어는 load가 ensureViewer로 먼저 만든다) */
-  private showDoc(doc: StepDoc, carry: StepDoc | null = null): void {
+  /** 문서를 뷰어에 올린다(뷰어는 load가 ensureViewer로 먼저 만든다). dlg: 덮개가 뜰 때 대화 상자가 열려 있었는지(328차 — 그때 연 상자만 닫는다) */
+  private showDoc(doc: StepDoc, carry: StepDoc | null = null, dlg = true): void {
     const v = this.viewer;
     if (!v) throw new Error('3D 보기를 만들지 못했습니다.');
     // 앞 문서의 간섭 검사는 결과를 쓸 곳이 없다 — 워커를 멈춘다(돌던 채로 CPU를 쓰지 않게)
@@ -1118,8 +1121,8 @@ export class StepApp {
       return;
     }
     // 268차: 앞 문서로 연 대화 상자는 닫는다(load의 closeMenu와 같은 꼴 — 연 채 놓은 파일이 뒤에서 열려 「표시 설정」이 앞 문서 단위로 만든 「파일 단위」 칸·안내로 남았다).
-    // 다시 삼각화(위 carry)는 그 상자의 곡면 품질에서 시작하니 닫지 않는다
-    closeDialog();
+    // 다시 삼각화(위 carry)는 그 상자의 곡면 품질에서 시작하니 닫지 않는다. 328차: 덮개가 뜬 뒤(여는 동안) 사용자가 연 상자도 닫지 않는다(load — dlg)
+    if (dlg) closeDialog();
     // 좁은 화면에서 시트가 보기 높이를 바꾸므로 크기가 정해진 뒤 다시 맞춘다
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
