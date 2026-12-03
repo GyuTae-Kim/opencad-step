@@ -59,7 +59,10 @@ const ORIGIN = 'https://x.test';
 const SCOPE = `${ORIGIN}/app/`;
 /** 판 v의 미리 담을 주소: 페이지 하나와 지문 이름 조각 셋(첫 화면·3D 보기·해석 워커 — 뒤 둘은 나눠 받는 조각) */
 const urlsOf = (v: string): string[] => ['./', `assets/index-${v}.js`, `assets/viewerkit-${v}.js`, `assets/parse.worker-${v}.js`];
-const pageOf = (v: string): string => `page ${v}`;
+/** 판 v의 페이지 글 — 빌드처럼 첫 화면 조각만 부른다(뷰어·워커는 나중에 받는 조각) */
+const pageOf = (v: string): string => `<!doctype html><title>page ${v}</title><script type="module" crossorigin src="./assets/index-${v}.js"></script>`;
+/** 페이지 글의 판(없으면 undefined) */
+const versionOf = (page: string): string | undefined => /<title>page (\w)<\/title>/.exec(page)?.[1];
 const OTHERS = ['opencad-nc-0a1b2c3d4e5f', 'opencad-skp-9f8e7d6c5b4a'];
 
 interface Res {
@@ -69,6 +72,7 @@ interface Res {
   url: string;
   body: string;
   clone(): Res;
+  text(): Promise<string>;
 }
 const res = (url: string, status: number, body: string): Res => ({
   ok: status >= 200 && status < 300,
@@ -79,6 +83,7 @@ const res = (url: string, status: number, body: string): Res => ({
   clone() {
     return this;
   },
+  text: async () => body,
 });
 
 /** 한 브라우저(출처 하나): 캐시 저장소·네트워크(배포된 판)·IndexedDB 열기 셈, 그 위에 판마다 서비스 워커를 세운다 */
@@ -271,7 +276,7 @@ describe('301차 1부: 서비스 워커 — 판 A가 맡은 탭이 판 B 배포�
       w.net.offline = true;
       if (how === '새 판 설치 끊김' && (await B.install())) bad.push(`${how}: 끊긴 설치가 성공(시험 잘못)`);
       const page = await A.get('', true);
-      const v = /^page (\w)$/.exec(page)?.[1];
+      const v = versionOf(page);
       if (!v) {
         bad.push(`${how}: 오프라인에서 페이지를 내주지 못함(${page})`);
         continue;
@@ -279,6 +284,49 @@ describe('301차 1부: 서비스 워커 — 판 A가 맡은 탭이 판 B 배포�
       const miss: string[] = [];
       for (const u of urlsOf(v).slice(1)) if ((await A.get(u)) !== `${u} body`) miss.push(u);
       if (miss.length) bad.push(`${how}: 오프라인에서 page ${v}를 내주는데 그 조각이 담겨 있지 않음 — ${miss.join('·')}(모형을 열면 받지 못함, 온전하던 판 A는 열리지 않음)`);
+    }
+    expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
+  });
+
+  // 301차 리드 검토: 받은 페이지를 아예 담지 않으면, 설치(cache: 'reload' — 브라우저 캐시만 건너뜀)가 배포 직후 CDN(max-age 600)의 옛 페이지를 담았을 때 그 판이 끝날 때까지
+  // 고쳐지지 않는다 — 이 판의 빌드 결과만 부르는(또는 부르는 것이 없는) 페이지는 담고, 다른 판 것을 부르는 페이지만 담지 않는다
+  it('(마) 받은 페이지는 이 판의 것일 때만 담는다 — (1) 이 판 페이지는 설치 때 CDN이 준 옛 페이지를 고쳐 넣고 (2) 다른 판 페이지는 넣지 않으며 (3) 빌드 결과를 부르지 않는 페이지는 넣는다', async () => {
+    const bad: string[] = [];
+    const ROOT = new URL('./', SCOPE).href;
+    {
+      // (1) 판 A 설치 동안 CDN이 옛 판 Z 페이지(옛 빌드 결과 이름)를 준다
+      const w = world();
+      w.deploy('A');
+      w.net.deployed.set(ROOT, pageOf('Z'));
+      const A = w.boot('A');
+      if (!(await A.install()) || !(await A.activate())) bad.push('(1) 판 A가 서지 않음(시험 잘못)');
+      w.net.deployed.set(ROOT, pageOf('A'));
+      w.net.offline = true;
+      const stale = await A.get('', true);
+      if (versionOf(stale) !== 'Z') bad.push(`(1) 시험 차림 — 설치 때 담긴 페이지가 판 Z가 아님: ${stale}`);
+      w.net.offline = false;
+      if (versionOf(await A.get('', true)) !== 'A') bad.push('(1) 온라인 페이지가 판 A가 아님(시험 잘못)');
+      w.net.offline = true;
+      const fixed = await A.get('', true);
+      if (versionOf(fixed) !== 'A') bad.push(`(1) 이 판 페이지를 받은 뒤에도 오프라인 페이지가 판 ${versionOf(fixed)} — 그 페이지의 첫 화면 조각(assets/index-Z.js)은 어디에도 없어 열리지 않음`);
+    }
+    {
+      // (2) 판 A 워커가 받은 판 B 페이지
+      const { w, A } = await withA();
+      w.deploy('B');
+      await A.get('', true);
+      w.net.offline = true;
+      const page = await A.get('', true);
+      if (versionOf(page) !== 'A') bad.push(`(2) 다른 판 페이지를 담음 — 오프라인 페이지가 판 ${versionOf(page)}`);
+    }
+    {
+      // (3) 빌드 결과를 부르지 않는 페이지(같은 주소)
+      const { w, A } = await withA();
+      w.net.deployed.set(ROOT, '<!doctype html><title>plain</title>');
+      await A.get('', true);
+      w.net.offline = true;
+      const page = await A.get('', true);
+      if (page !== '<!doctype html><title>plain</title>') bad.push(`(3) 빌드 결과를 부르지 않는 페이지를 담지 않음 — 오프라인 ${page}`);
     }
     expect([bad, uncaught], bad.join('\n')).toEqual([[], []]);
   });
