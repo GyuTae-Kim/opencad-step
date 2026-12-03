@@ -69,38 +69,43 @@ const H = 60 * 60 * 1000;
 const ROWS: Row[] = [
   {
     id: 'A1',
-    what: '새 판 알림(사이트 키트가 같은 워커에 한 번)',
+    // 301차: 판이 또 바뀌면 앞 알림을 떼고 하나만, 다른 탭이 고른 새 판으로 넘겨받았으면 누름이 바로 다시 읽기(swupdate301)
+    what: '새 판 알림(사이트 키트가 같은 워커에 한 번 — 판이 바뀌면 하나만)',
     times: [['info', 60_000]],
     action: '새로 고침',
     elsewhere: null,
     verdict: '가',
     sites: { [`${APP} toast`]: 1 },
-    proof: [[APP, /this\.toast\('새 버전이 있습니다\.', 'info', 60_000, \{ label: '새로 고침', run: apply \}\)/]],
+    proof: [[APP, /off = this\.toast\('새 버전이 있습니다\.', 'info', 60_000, \{ label: '새로 고침', run: \(\) => \(sw\.controller === was \? apply\(\) : page\.reload\(\)\) \}\)/]],
   },
   {
     id: 'A2',
-    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
+    // 301차: 간섭 검사 워커 파일을 받지 못함 하나 더(6 → 7 — swupdate301)
+    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
     times: [['warn', 8000]],
     action: '다시 시도',
-    elsewhere: '같은 명령을 다시(내보내기 메뉴·보기 링크 단추·분해 단추·언어 메뉴)',
+    elsewhere: '같은 명령을 다시(내보내기 메뉴·보기 링크 단추·분해 단추·언어 메뉴·간섭 검사 단추)',
     verdict: '가',
-    sites: { [`${APP} fail`]: 6, [`${MAIN} fail`]: 1 },
+    sites: { [`${APP} fail`]: 7, [`${MAIN} fail`]: 1 },
     proof: [
       [APP, /return \(e\) => loadFailed\(e, msg, retry, \(m, a\) => this\.toast\(m, 'warn', 8000, a\)\);/],
-      [DOM, /tried\.has\(msg\) \? \{ label: '새로 고침', run: reload \} : \{ label: '다시 시도', run: \(\) => \(tried\.add\(msg\), retry\(\)\) \}/],
+      [APP, /if \(gone\) this\.fail\('간섭 검사 기능을 받지 못했습니다\.', \(\) => this\.runInterference\(\)\)\(gone\);/],
+      // 301차: 다시 열 길(retry)이 없으면 처음부터 새로 고침
+      [DOM, /tried\.has\(msg\) \|\| !retry \? \{ label: '새로 고침', run: reload \} : \{ label: '다시 시도', run: \(\) => \(tried\.add\(msg\), retry\(\)\) \}/],
       [MAIN, /app\.fail\('고른 언어를 받지 못했습니다\.', retry\)\(e\)/],
     ],
   },
   {
     id: 'A3',
-    what: '열기 오류 — 예제 모형·3D 보기 조각을 받지 못함(role=alert)',
+    // 301차: 해석 워커 파일도(client.ts ChunkGone), 다시 열 길이 없는 파일은 처음부터 「새로 고침」(swupdate301)
+    what: '열기 오류 — 예제 모형·3D 보기·해석 워커 조각을 받지 못함(role=alert)',
     times: [['error', 9000]],
     action: '다시 시도',
     elsewhere: '문서가 없으면 시작 화면 오류 칸에 같은 글·시작 화면 「파일 열기」·예제 단추',
     verdict: '가',
     sites: { [`${APP} showError`]: 1 },
     proof: [
-      [APP, /if \(again && e instanceof ChunkGone\) loadFailed\(e, parts\.join\(' '\), again, \(_, a\) => this\.showError\(parts, a\)\);/],
+      [APP, /if \(e instanceof ChunkGone\) loadFailed\(e, parts\.join\(' '\), again, \(_, a\) => this\.showError\(parts, a\)\);/],
       [APP, /const close = this\.toast\(parts, 'error', 9000, action\);/],
       [APP, /this\.startError\.hidden = !this\.lastError \|\| !!d;/],
     ],
@@ -339,13 +344,14 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
 
 describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 257차: 파일 내보내기 실패 알림 셋(E3)을 더해 62 → 65·읽기만 51 → 54
-  it('알림을 띄우는 자리 65가 파일·부르는 꼴마다 갈래 17의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 11·읽기만 54, 어기는 것 0', () => {
+  // 301차: 간섭 검사 워커 파일을 받지 못함(A2 fail)을 더해 65 → 66·동작 든 자리 11 → 12
+  it('알림을 띄우는 자리 66이 파일·부르는 꼴마다 갈래 17의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 12·읽기만 54, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([17, 65, 11, 54]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([17, 66, 12, 54]);
     // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

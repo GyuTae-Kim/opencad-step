@@ -7,6 +7,7 @@
  * 진행(PropsProgress)을 받는다. 다른 파일을 해석하기 시작하거나 워커가 멈추면 그 문서의 적분은 멈춘다(onUpdate에 'stopped').
  */
 import type { FaceSurfacePayload } from '../facesurf';
+import { ChunkGone } from './dom';
 import type { ParseOptions, ParseRequest, ParseResponse, ParseResult, PropsProgress, PropsRequest, SurfacesRequest } from './protocol';
 
 /** 질량 속성 적분 소식: 진행(끝낸 입체의 값) 또는 멈춤(다른 파일을 열었거나 워커가 멈춤) */
@@ -139,9 +140,9 @@ export class ParseClient {
     const w = new Worker(new URL('../worker/parse.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-parse' });
     // 워커가 멈추면(onerror) — 254차: 주고받는 것을 풀지 못해도(messageerror — 이쪽은 큰 결과를 풀다 메모리가 모자랄 때 등, 워커 쪽은 id 0 오류) 같은 길.
     // 기다리던 것을 모두 끝내고 워커를 버린다(다음 요청은 새 워커). 이미 버린 워커의 늦은 알림은 지금 요청을 건드리지 않는다
-    const broken = (message?: string): void => {
+    const broken = (message?: string | Error): void => {
       if (this.worker !== w) return;
-      this.fail(new Error(message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
+      this.fail(message instanceof Error ? message : new Error(message || '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'));
       this.stopProps(true);
       this.lastDone = 0;
       this.dropSurfaces();
@@ -179,7 +180,9 @@ export class ParseClient {
     };
     w.onerror = (ev: ErrorEvent) => {
       ev.preventDefault();
-      broken(ev.message);
+      // 301차: 까닭 글이 없는 error(ErrorEvent가 아닌 Event — 브라우저가 워커 파일을 받지 못함: 새 판 배포 뒤 옛 조각 404·오프라인)는 받지 못한 조각(ChunkGone)으로 —
+      // 열기 오류 알림이 「새로 고침」(다시 열 길이 있으면 「다시 시도」 뒤)을 단다. 전에는 「메모리가 모자랄 수 있습니다」였고 다시 열어도 같았다(말없이 죽음 — 빈 ErrorEvent는 그대로)
+      broken('message' in ev ? ev.message : new ChunkGone('파일 해석 기능을 받지 못했습니다.'));
     };
     w.onmessageerror = () => broken();
     this.worker = w;

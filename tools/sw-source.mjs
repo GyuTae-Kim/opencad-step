@@ -1,7 +1,7 @@
 /**
  * 오프라인용 서비스 워커(sw.js)의 본문. 빌드 끝에 공용 도구(opencad-site-kit/pwa/sw-plugin)가 미리 담을 목록과 판 이름(내용 지문)을 정해
  * 이 함수로 dist/sw.js를 쓴다(설정은 tools/site.mjs의 offline).
- * - HTML(이동 요청)은 네트워크 먼저(배포가 늘 보이게, 안 되면 담아 둔 것 — 담는 것은 미리 담을 목록의 페이지만).
+ * - HTML(이동 요청)은 네트워크 먼저(배포가 늘 보이게, 안 되면 담아 둔 것 — 담는 것은 미리 담을 목록의 페이지 가운데 이 판의 빌드 결과만 부르는 것, 301차).
  * - 담아 둔 것 먼저는 미리 담을 목록과 빌드 결과(assets/)뿐이다. 그 밖(?open=으로 받는 STEP 파일 등)과 앱 범위 밖 주소는
  *   손대지 않고 네트워크로 보낸다(바뀐 파일이 옛것으로 열리거나 큰 파일이 캐시에 쌓이지 않게).
  * - 새 판은 기다리다가(skipWaiting 없음) 페이지가 "새로 고침"을 고르면(SKIP_WAITING) 바뀐다.
@@ -17,6 +17,12 @@ const PRECACHE = ${JSON.stringify(urls)};
 const SCOPE = self.registration.scope;
 /** 담아 둔 것 먼저 쓸 경로(미리 담을 목록) */
 const PRECACHE_PATHS = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
+/** 페이지 글이 부르는 빌드 결과(assets/…js·css — 언어 페이지는 <base href="../">라 같은 앱 뿌리 assets/) */
+const ASSET_REF = /assets\\/[\\w./-]+?\\.(?:js|css)(?!\\w)/g;
+/** 301차: 받은 페이지가 이 판의 것인지 — 부르는 빌드 결과가 모두 이 판 목록에 있으면(부르는 것이 없으면) 참 */
+function thisVersion(html) {
+  return (html.match(ASSET_REF) || []).every((a) => PRECACHE_PATHS.has(new URL(a, SCOPE).pathname));
+}
 const RECENT_DB = 'opencad-step';
 const RECENT_MAX_SIZE = 60 * 1024 * 1024;
 
@@ -89,15 +95,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.method !== 'GET') return;
-  // HTML: 네트워크 먼저(새 배포가 바로 보이게), 안 되면 담아 둔 것
+  // HTML: 네트워크 먼저(새 배포가 바로 보이게), 안 되면 담아 둔 것.
+  // 301차: 받은 페이지는 이 판의 것일 때만 담는다(thisVersion — 부르는 빌드 결과가 모두 이 판 목록에 있거나 부르는 것이 없음). 전에는 옛 판 워커가 새 판 페이지를
+  // 옛 판 캐시에 덮어써, 새 판 설치가 끊긴 뒤(용량·흔들리는 네트워크) 오프라인이면 새 판 페이지가 담기지 않은 새 조각(3D 보기·해석 워커)을 찾다 막히고 온전하던 옛 판도 열리지 않았다.
+  // 이 판의 페이지는 그대로 덮는다 — 설치(cache: 'reload'는 브라우저 캐시만 건너뜀)가 배포 직후 CDN(max-age 600)의 옛 페이지를 담았어도 다음 온라인 이동에서 고쳐진다(289차 꼴)
   if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res.ok && PRECACHE_PATHS.has(url.pathname)) {
             const copy = res.clone();
-            // 289차: 저장 공간이 가득하면(QuotaExceededError) 담지 못해도 응답은 그대로 — 거절을 받아 둔다(전에는 처리하지 않은 거절로 남았다)
-            caches.open(CACHE).then((c) => c.put(new Request(url.origin + url.pathname), copy)).catch(() => {});
+            // 289차: 저장 공간이 가득하면(QuotaExceededError) 담지 못해도 응답은 그대로 — 거절을 받아 둔다. 301차: 사본의 사본으로 글을 읽고, 읽지 못하면 담지 않는다
+            Promise.resolve(copy).then((c) => c.clone().text()).then((html) => thisVersion(html) && caches.open(CACHE).then((c) => c.put(new Request(url.origin + url.pathname), copy))).catch(() => {});
           }
           return res;
         })

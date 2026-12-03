@@ -90,11 +90,22 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect(precacheUrls(['index.html', 'en/index.html', 'en/manifest.webmanifest', 'sitemap.xml'])).toEqual(['./', 'en/', 'en/manifest.webmanifest']);
   });
 
-  it('HTML은 네트워크 먼저(되면 담고, 안 되면 담아 둔 것), 빌드 결과는 담아 둔 것 먼저', async () => {
+  // 301차: 받은 페이지는 이 판의 것일 때만 담는다 — 이 판 빌드 결과만 부르거나 부르는 것이 없으면 담고(설치 때 CDN의 옛 페이지가 담겼어도 다음 이동에서 고쳐짐),
+  // 다른 판 빌드 결과를 부르면 담지 않는다(옛 워커가 받은 새 판 페이지 — 새 판 설치가 끊긴 뒤 오프라인이면 담기지 않은 새 조각을 찾았다, swupdate301)
+  it('HTML은 네트워크 먼저(이 판 페이지면 담고 다른 판 빌드 결과를 부르면 담지 않음), 안 되면 담아 둔 것, 빌드 결과는 담아 둔 것 먼저', async () => {
     let online = true;
-    const sw = runSw((url) => (online ? new Response(`net ${url}`, { headers: { 'content-type': 'text/html' } }) : Promise.reject(new Error('offline'))));
+    let page = (url: string): string => `net ${url}`;
+    const sw = runSw((url) => (online ? new Response(page(url), { headers: { 'content-type': 'text/html' } }) : Promise.reject(new Error('offline'))));
+    let installing: Promise<unknown> | undefined;
+    sw.listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => (installing = p) });
+    await installing;
     const nav = req('https://x.test/app/?sample', { mode: 'navigate' });
     expect(await (await sw.fire(nav))!.text()).toBe('net https://x.test/app/?sample');
+    await new Promise((r) => setTimeout(r, 5));
+    // 다른 판 빌드 결과(이 판 목록에 없는 assets/b.js)를 부르는 페이지는 응답만 하고 담지 않는다
+    const other = '<script type="module" src="./assets/b.js"></script>';
+    page = () => other;
+    expect(await (await sw.fire(nav))!.text()).toBe(other);
     await new Promise((r) => setTimeout(r, 5));
     online = false;
     expect(await (await sw.fire(nav))!.text()).toBe('net https://x.test/app/?sample');
