@@ -88,7 +88,8 @@ const ROWS: Row[] = [
     verdict: '가',
     sites: { [`${APP} fail`]: 7, [`${MAIN} fail`]: 1 },
     proof: [
-      [APP, /return \(e\) => loadFailed\(e, msg, retry, \(m, a\) => this\.toast\(m, 'warn', 8000, a\)\);/],
+      // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 같은 알림 글 뒤에(offline310) — 자리·시간·동작 그대로
+      [APP, /return \(e\) => loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\)\);/],
       [APP, /if \(gone\) this\.fail\('간섭 검사 기능을 받지 못했습니다\.', \(\) => this\.runInterference\(\)\)\(gone\);/],
       // 301차: 다시 열 길(retry)이 없으면 처음부터 새로 고침
       [DOM, /tried\.has\(msg\) \|\| !retry \? \{ label: '새로 고침', run: reload \} : \{ label: '다시 시도', run: \(\) => \(tried\.add\(msg\), retry\(\)\) \}/],
@@ -105,7 +106,8 @@ const ROWS: Row[] = [
     verdict: '가',
     sites: { [`${APP} showError`]: 1 },
     proof: [
-      [APP, /if \(e instanceof ChunkGone\) loadFailed\(e, parts\.join\(' '\), again, \(_, a\) => this\.showError\(parts, a\)\);/],
+      // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 오류 글 뒤에(offline310)
+      [APP, /if \(e instanceof ChunkGone\) loadFailed\(e, parts\.join\(' '\), again, \(_, a, n\) => this\.showError\(n \? \[\.\.\.parts, n\] : parts, a\)\);/],
       [APP, /const close = this\.toast\(parts, 'error', 9000, action\);/],
       [APP, /this\.startError\.hidden = !this\.lastError \|\| !!d;/],
     ],
@@ -303,7 +305,8 @@ const PASS: Record<string, [count: number, proof: RegExp[]]> = {
       /core\.watchGraphicsContext\(v, \(msg, kind, ms, keep\) => this\.toast\(msg, kind, ms, undefined, keep\)\);/,
       /toast: \(msg, kind, ms\) => void this\.toast\(msg, kind, ms\),/,
       /const close = this\.toast\(parts, 'error', 9000, action\);/,
-      /loadFailed\(e, msg, retry, \(m, a\) => this\.toast\(m, 'warn', 8000, a\)\)/,
+      // 310차: 끊긴 때 덧붙임 조각(n — offline310)
+      /loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\)\)/,
     ],
   ],
 };

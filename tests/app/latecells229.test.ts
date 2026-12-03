@@ -587,12 +587,13 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       const acts: Act[] = [];
       const show =
         (kind: 'warn' | 'error', parts?: string[]) =>
-        (m: string, a: Act): (() => void) => {
-          acts.push(a);
+        // 310차: show의 action은 끊긴 때(다시 열 길 없음)만 없다(offline310) — 여기는 온라인이라 늘 있다
+        (m: string, a?: Act): (() => void) => {
+          acts.push(a!);
           box.append(toastEl(parts ?? m, kind, a));
           return () => {};
         };
-      const twice = (msg: string, sh: (m: string, a: Act) => () => void): void => {
+      const twice = (msg: string, sh: (m: string, a?: Act) => () => void): void => {
         const e = new TypeError('Failed to fetch dynamically imported module');
         const retry = (): void => void dom.loadFailed(e, msg, retry, sh);
         dom.loadFailed(e, msg, retry, sh);

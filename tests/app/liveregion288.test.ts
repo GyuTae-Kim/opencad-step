@@ -192,8 +192,9 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       say: [say.includes('hearLate([t]);'), app.includes('this.say(`${isolateText(name)}을(를) 열었습니다.`);'), app.includes('this.sayEl.replaceChildren(`')],
       iso: [iso.includes('const late = on && this.isoBar.hidden;'), iso.includes("if (late) for (const c of [this.isoLabel, this.isoText]) hearLate([c.appendChild(h('span', {}, ...c.childNodes))]);")],
       foot: [foot.includes('const late = f.hidden;'), foot.includes('if (late) hearLate(lines);')],
+      // 310차: 끊긴 때 다시 열 길이 없으면 단추(act)가 없다 — 그때는 같은 글 알림을 떼고 새로(act &&, offline310)
       burst:
-        /\n {2}const was = failing\.get\(msg\)\?\.deref\(\);\n {2}const on = was && toastOf\.get\(was\)\?\.parentElement \? actOf\.get\(was\) : undefined;\n {2}if \(on\?\.label === act\.label\) return void \(on\.run = act\.run\);\n {2}failing\.get\(msg\)\?\.deref\(\)\?\.\(\);/.test(
+        /\n {2}const was = failing\.get\(msg\)\?\.deref\(\);\n {2}const on = was && toastOf\.get\(was\)\?\.parentElement \? actOf\.get\(was\) : undefined;\n {2}if \(act && on\?\.label === act\.label\) return void \(on\.run = act\.run\);\n {2}failing\.get\(msg\)\?\.deref\(\)\?\.\(\);/.test(
           codeOf(read(DOM)),
         ),
     }).toEqual({

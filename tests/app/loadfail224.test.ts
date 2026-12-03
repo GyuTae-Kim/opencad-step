@@ -109,8 +109,9 @@ describe('224차: 조각을 받지 못하면 알림 상자에 글과 「다시 �
 
   it('글이 다른 알림은 따로 남고, 같은 글만 하나로(dom.ts loadFailed)', () => {
     const box = h('div');
-    const show = (msg: string, action: { label: string; run: () => void }) =>
-      pushToast(box, h('div', { class: 'toast warn', role: 'status' }, h('span', {}, msg), h('button', { type: 'button', class: 'toast-act' }, action.label)), 3);
+    // 310차: show의 action은 끊긴 때(다시 열 길 없음)만 없다(offline310) — 이 시험은 온라인이라 늘 있다
+    const show = (msg: string, action?: { label: string; run: () => void }) =>
+      pushToast(box, h('div', { class: 'toast warn', role: 'status' }, h('span', {}, msg), h('button', { type: 'button', class: 'toast-act' }, action!.label)), 3);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const msg of ['분해 보기를 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.']) loadFailed(new TypeError(REASON), msg, () => undefined, show);
     // 289차: 셋째(같은 글)는 첫 알림이 떠 있어 그대로 — 자리도 그대로

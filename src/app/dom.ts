@@ -173,18 +173,24 @@ export const page = { reload: (): void => location.reload() };
  * 다른 언어 사전만 같은 글로 날 수 있는데 한 번 받지 못한 문서라 그때도 새로 고침이 새 판을 받는 길
  * 301차: retry가 없으면(다시 열 길이 없는 파일 — 고르기·끌어 놓기·연결 프로그램) 처음부터 「새로 고침」 — 새 판 배포 뒤 옛 조각은 404라 다시 열어도
  * 또 받지 못했는데 전에는 단추가 없어 같은 글만 되풀이됐다(새로 고친 뒤 파일을 다시 고른다 — 최근 문서에 남은 것은 시작 화면에서)
+ * 310차(오프라인): 연결이 끊긴 때(navigator.onLine false)는 「새로 고침」을 권하지 않는다 — 조각을 받지 못한 페이지는 서비스 워커가 맡지 않았을 수 있어(첫 방문 설치가
+ * 끝나기 전·저장소 비움) 다시 읽으면 브라우저의 연결 없음 쪽으로 바뀌어 연 문서와 앱을 잃었다. 다시 열 길이 있으면 「다시 시도」(누를 때 연결돼 있을 때만 누른 글로 친다 —
+ * 끊긴 동안 누른 것은 새로 고침으로 넘기지 않음), 없으면 단추 없이(연결된 뒤 파일을 다시 연다). 글 뒤에 「연결되면 다시」(show의 note — 글에 이미 연결 안내가
+ * 있으면(3D 보기) 없이). 끊김을 듣는 듣개는 두지 않는다(누를 때 다시 받기 — 앱 쪽 약속은 받지 못하면 비운다)
  */
-export function loadFailed(e: unknown, msg: string, retry: (() => unknown) | undefined, show: (msg: string, action: { label: string; run: () => void }) => () => void, reload = () => page.reload()): undefined {
+export const OFFLINE_NOTE = '인터넷 연결이 끊겼습니다 — 연결되면 다시 시도하십시오.';
+export function loadFailed(e: unknown, msg: string, retry: (() => unknown) | undefined, show: (msg: string, action?: { label: string; run: () => void }, note?: string) => () => void, reload = () => page.reload()): undefined {
   console.error(e);
-  const act = tried.has(msg) || !retry ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) };
+  const off = navigator.onLine === false;
+  const act = off ? retry && { label: '다시 시도', run: () => (navigator.onLine && tried.add(msg), retry()) } : tried.has(msg) || !retry ? { label: '새로 고침', run: reload } : { label: '다시 시도', run: () => (tried.add(msg), retry()) };
   // 289차(WCAG 4.1.3): 같은 글·같은 단추 알림이 아직 떠 있으면 알림은 그대로 두고 단추가 할 일만 새로(같은 받기의 뒤 손잡이 — 225차 보기 링크의 다시 시도는 그 링크).
   // 전에는 분해 조각을 받지 못한 채 분해 밀대를 끌면 input마다 앞 알림을 떼고 새로 붙여(새 알림 마디) 끄는 동안 거듭 읽혔다. 닫힌 뒤(✕·시간·단추) 또 받지 못하면 새 알림
   const was = failing.get(msg)?.deref();
   const on = was && toastOf.get(was)?.parentElement ? actOf.get(was) : undefined;
-  if (on?.label === act.label) return void (on.run = act.run);
+  if (act && on?.label === act.label) return void (on.run = act.run);
   failing.get(msg)?.deref()?.();
-  failing.set(msg, new WeakRef(show(msg, act)));
-  actOf.set(failing.get(msg)!.deref()!, act);
+  failing.set(msg, new WeakRef(show(msg, act, off && !msg.includes('연결') ? OFFLINE_NOTE : undefined)));
+  if (act) actOf.set(failing.get(msg)!.deref()!, act);
 }
 
 /**
