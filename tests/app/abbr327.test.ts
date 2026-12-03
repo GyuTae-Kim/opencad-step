@@ -1,0 +1,384 @@
+// @vitest-environment jsdom
+/**
+ * 327차(WCAG 3.1.4 약어 + 3.1.3 낯선 낱말 — 둘 다 AAA라 판단 거리, NC 316·SKP 330차와 같은 주제): 인지 장애·CAD를 처음 쓰는 사람·외국어 사용자는
+ * 「PMI」·「B-rep」·「AP242」 같은 약어를 모르면 화면을 읽지 못한다. 풀이가 화면 어디에도 없던 약어만 작게 고쳤다(.runtime 표 A1~A13·T1~T14).
+ * - 소스 글: 사전 열쇠(한국어 원문)와 사전 밖 UI 글(파일 머리 이름 칸·재료 이름·스키마 판)의 약어 꼴 낱말이 모두 표(ABBR)에 판정과 함께 있다 —
+ *   새 약어가 UI 원문에 들면 풀이 자리를 판정해 표에. 고친 약어의 풀이 원문(S1·S2)은 그 자리 소스에, 지킨 용어의 풀이 원문(TERMS)도 소스에.
+ * - 실제 앱 상태(첫 화면·모형 연 화면·PMI 탭(의미 표)·정보 탭): 고친 약어(PMI·B-rep·AP2xx)가 그 상태에서 처음 보이는 자리마다 풀이 글이
+ *   제 칸·조상의 title·aria-description 또는 <abbr title>로 닿는다. 상태 줄 스키마 칸 「AP214」·정보 탭 「형식 STEP AP…」 값은 판단 거리(풀이는 시작 화면 — JUDGED).
+ * - (라) 다섯 언어: 새 원문 둘의 번역이 사전 넷에 한글 없이, 약어를 남기고 펼친 꼴(FULL)을 품는다.
+ * 327차에 고친 것: PMI 탭 단추 title(= 접근 설명)·정보 탭 PMI 줄 이름 <abbr title> = S1, 시작 화면 「지원 형식」 줄 title = S2(AP·B-rep·PMI).
+ * 셈 밖: 단위·키 이름·GD&T 기호 글자·축 이름·고유 이름(표 'out'), 코어 안(성능 줄·뷰 큐브), site-kit 안, 사용자 문서 글(.ftext·translate=no — 부품·PMI 이름).
+ * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고
+ * 앱 시계는 setupFiles(tests/file-end-timers.ts)가 비운다. 12·17번: src/app 셋(app·panel·infoview)과 사전 넷을 소스 글로 읽는다.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { StepApp } from '../../src/app/app';
+import { parseStepFile } from '../../src/app/job';
+import { packSceneNormals } from '../../src/app/normals';
+import type { PanelTab } from '../../src/app/doc';
+import type { ParseOptions } from '../../src/app/protocol';
+import { fake2d, fakeGL } from './fakeview';
+
+const ROOT = join(__dirname, '../..');
+const LANGS = ['en', 'ja', 'zh-CN', 'de'] as const;
+const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
+
+/** 새 원문 둘(327차) */
+const S1 = 'PMI(제품 제조 정보): 모형에 담은 치수·공차·데이텀·주석';
+const S2 = 'AP203·AP214·AP242: STEP 응용 프로토콜 · B-rep: 경계 표현(면과 모서리로 나타낸 정확한 형상) · PMI: 제품 제조 정보(치수·공차·주석)';
+
+/** 고친 약어: 이름 → [보이는 글에서 찾는 꼴, 풀이 글(한국어 — 다른 언어는 FULL)] */
+const FIXED: Record<string, [RegExp, string]> = {
+  PMI: [/(?<![A-Za-z])PMI(?![A-Za-z])/, '제품 제조 정보'],
+  'B-rep': [/B-rep/, '경계 표현'],
+  AP: [/(?<![A-Za-z])AP2\d\d(?!\d)/, '응용 프로토콜'],
+};
+/** (라) 펼친 꼴(언어마다) */
+const FULL: Record<(typeof LANGS)[number], Record<keyof typeof FIXED, RegExp>> = {
+  en: { PMI: /product and manufacturing information/i, 'B-rep': /boundary representation/i, AP: /application protocols?/i },
+  ja: { PMI: /製品製造情報/, 'B-rep': /境界表現/, AP: /アプリケーションプロトコル/ },
+  'zh-CN': { PMI: /产品制造信息/, 'B-rep': /边界表示/, AP: /应用协议/ },
+  de: { PMI: /Produkt- und Fertigungsinformationen/, 'B-rep': /Begrenzungsfl/, AP: /Anwendungsprotokoll/ },
+};
+
+type Verdict = 'fix' | 'ok' | 'judge' | 'out';
+/** 약어 표: 낱말 → [판정, 풀이 자리·까닭]. fix = 풀이가 화면 어디에도 없어 327차에 고침, ok = 풀이가 둘레 글·말풍선에 있음, judge = 판단 거리(둠), out = 셈 밖 */
+const ABBR: Record<string, [Verdict, string]> = {
+  PMI: ['fix', 'S1 — PMI 탭 단추 title·정보 탭 줄 <abbr>, S2 — 시작 화면'],
+  'B-rep': ['fix', 'S2 — 시작 화면 · 속성 탭은 title 「곡면과 모서리 곡선을 적분해 …」'],
+  AP203: ['fix', 'S2 — 시작 화면 · 정보 탭 형식 줄은 판단 거리'],
+  AP214: ['fix', 'S2 — 시작 화면 · 정보 탭 형식 줄은 판단 거리'],
+  AP242: ['fix', 'S2 — 시작 화면 · 정보 탭 형식 줄은 판단 거리'],
+  AP209: ['judge', '정보 탭 형식 줄(스키마 판) — 갈래 풀이 「STEP 응용 프로토콜」은 시작 화면'],
+  AP238: ['judge', '정보 탭 형식 줄(스키마 판) — 갈래 풀이 「STEP 응용 프로토콜」은 시작 화면'],
+  STEP: ['ok', '형식·앱 이름 — 시작 화면 리드 「STEP(ISO 10303-21) 파일」'],
+  STP: ['ok', '확장자 이름 — 「STEP·STP」로 함께'],
+  'STEP-XML': ['judge', '형식 이름 — 오류 글 안 「ISO 10303-28, .stpx」 곁'],
+  XML: ['judge', '형식 이름 — 오류 글'],
+  PNG: ['judge', '형식 이름 — 「그림」·「저장」 곁'],
+  STL: ['judge', '형식 이름 — 내보내기 메뉴'],
+  OBJ: ['judge', '형식 이름 — 내보내기 메뉴'],
+  CSV: ['judge', '형식 이름 — 「복사」 곁'],
+  ZIP: ['judge', '형식 이름 — 「압축」 곁'],
+  JSON: ['judge', '형식 이름 — 「파일」 곁'],
+  IFC: ['judge', '형식 이름 — 「건축 BIM」 곁'],
+  DWG: ['judge', '다른 OpenCAD 앱 형식 이름'],
+  DXF: ['judge', '다른 OpenCAD 앱 형식 이름'],
+  SKP: ['judge', '다른 OpenCAD 앱 형식 이름'],
+  NC: ['judge', '다른 OpenCAD 앱 형식 이름'],
+  AES: ['judge', '오류 괄호 안 세부 — 「암호」 곁'],
+  CRC: ['judge', '오류 괄호 안 세부 — 「손상되었습니다」 뒤'],
+  HTTP: ['judge', '오류 괄호 안 세부 — 「받지 못했습니다」 뒤'],
+  GPU: ['judge', '오류 글 — 「그림 저장용 … 버퍼」'],
+  WebGL2: ['judge', '기술 이름 — 「3D 보기를 열 수 없습니다」 맥락'],
+  JavaScript: ['judge', '기술 이름 — 요구 사항 글'],
+  DecompressionStream: ['judge', '기술 이름 — 오류 글'],
+  createImageBitmap: ['judge', '기술 이름 — 오류 글'],
+  CAD: ['judge', '널리 쓰는 약어'],
+  BIM: ['judge', '널리 쓰는 약어 — 「건축」 곁'],
+  I1: ['ok', '보이는 이름 「주 관성 모멘트」, title 풀이'],
+  I2: ['ok', '보이는 이름 「주 관성 모멘트」, title 풀이'],
+  I3: ['ok', '보이는 이름 「주 관성 모멘트」, title 풀이'],
+  PA: ['ok', '한국어 재료 이름 「나일론」 곁'],
+  PMMA: ['ok', '한국어 재료 이름 「아크릴」 곁'],
+  ABS: ['judge', '재료 업계 이름이 곧 약어'],
+  PLA: ['judge', '재료 업계 이름이 곧 약어'],
+  FILE_NAME: ['judge', 'STEP 머리 개체 이름 — 머리글 「파일 머리」 맥락(3.1.3)'],
+  FILE_DESCRIPTION: ['judge', 'STEP 머리 개체 이름 — 머리글 「파일 머리」 맥락(3.1.3)'],
+  FILE_SCHEMA: ['judge', 'STEP 머리 개체 이름 — 머리글 「파일 머리」 맥락(3.1.3)'],
+  PRESENTATION_LAYER_ASSIGNMENT: ['ok', '레이어 탭 풀이 문장 안 개체 이름'],
+  INVISIBILITY: ['ok', '숨김 칩 말풍선 「파일이 숨긴 레이어(INVISIBILITY)」'],
+  ANNOTATION_TEXT: ['ok', '경고 문장 안 개체 이름 — 「PMI 글자(…)」'],
+  LINE: ['ok', '경고 문장 안 개체 이름 — 「끝이 없는 곡선(LINE 등)」'],
+  ISO: ['out', '표준 기관 이름(ISO 10303-21)'],
+  'ISO-10303-21': ['out', '파일 머리 글'],
+  'END-ISO-10303-21': ['out', '파일 끝 글'],
+  F7: ['out', '키 이름'],
+  MB: ['out', '단위'],
+  XY: ['out', '축 평면 이름'],
+  YZ: ['out', '축 평면 이름'],
+  ZX: ['out', '축 평면 이름'],
+  OpenCAD: ['out', '고유 이름'],
+  GitHub: ['out', '고유 이름'],
+  SketchUp: ['out', '고유 이름'],
+  MIT: ['out', '라이선스 이름'],
+  CPU: ['out', '코어 성능 줄(코어 안)'],
+};
+/** 사전 밖 UI 글(한글 없음 — 번역하지 않는 이름 칸·재료·스키마 판): 낱말 → 소스 파일 */
+const UI_LITERALS: [string, string][] = [
+  ['FILE_NAME', 'src/app/infoview.ts'],
+  ['FILE_DESCRIPTION', 'src/app/infoview.ts'],
+  ['FILE_SCHEMA', 'src/app/infoview.ts'],
+  ['ABS', 'src/app/physics.ts'],
+  ['PLA', 'src/app/physics.ts'],
+  ['AP209', 'src/app/doc.ts'],
+  ['AP238', 'src/app/doc.ts'],
+];
+/** (나) 풀이가 있는 용어: 용어 → [풀이 원문 조각, 소스 파일] */
+const TERMS: [string, string, string][] = [
+  ['간섭', '보이는 부품끼리 서로 뚫고 지나가거나 한 부품이 다른 부품 안에 든 곳을 찾습니다(맞닿음은 간섭이 아님)', 'src/app/panel.ts'],
+  ['단면', '단면 보기: 축(X·Y·Z)에 수직인 평면으로 잘라 봅니다', 'src/app/toolbar.ts'],
+  ['바디', '바디(한 부품 안의 입체 하나)', 'src/app/toolbar.ts'],
+  ['면·모서리', '면·모서리(종류·넓이·지름·길이', 'src/app/toolbar.ts'],
+  ['와이어프레임', '와이어프레임·곡선 형상(선·점 묶음)', 'src/app/infoview.ts'],
+  ['B-rep 곡면(속성)', '곡면과 모서리 곡선을 적분해 반올림 오차 수준으로 맞는 값입니다.', 'src/app/physics.ts'],
+];
+/** 판단 거리로 둔 처음 자리(상태 · 약어 → 까닭) */
+const JUDGED: Record<string, string> = {
+  '모형 연 화면 · AP': '상태 줄 스키마 칸 「AP214」 — 풀이는 시작 화면 S2(칸 말풍선은 파일 스키마 원문 「FILE_SCHEMA: …」 — 262차·filetext262가 고정, 옆 「STEP」 칸 말풍선이 교환 구조)',
+  'PMI 탭 · AP': '상태 줄 스키마 칸 — 위와 같음',
+  '정보 탭 · AP': '「형식 STEP AP…」 값 칸 — 풀이는 시작 화면 S2(값 칸 title은 말줄임 값 전체라 둠)',
+};
+
+/** 약어 꼴 낱말: 대문자 둘 넘게 든 라틴 낱말·대문자+수(I1·F7)·B-rep */
+function abbrWords(s: string): string[] {
+  return (s.match(/[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*/g) ?? []).filter((w) => (w.match(/[A-Z]/g)?.length ?? 0) >= 2 || /^[A-Z]\d+$/.test(w) || w === 'B-rep');
+}
+
+/** 해석 워커 대신(같은 해석 함수 — linkpurpose324 꼴) */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessageerror: ((ev: unknown) => void) | null = null;
+  terminated = false;
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions }): void {
+    const say = (data: unknown): void => void (!this.terminated && this.onmessage?.({ data }));
+    if (m.type === 'parse')
+      setTimeout(
+        () =>
+          void parseStepFile(m.name!, m.bytes!, () => {}, m.options).then(
+            (result) => {
+              packSceneNormals(result.scene);
+              say({ id: m.id, type: 'done', result });
+            },
+            (e: unknown) => say({ id: m.id, type: 'error', message: String(e) }),
+          ),
+        0,
+      );
+    else if (m.type === 'surfaces') setTimeout(() => say({ id: m.id, type: 'surfaces', data: null }), 0);
+    else if (m.type === 'props') setTimeout(() => say({ id: m.id, type: 'props', results: [], done: 0, total: 0, finished: true, timedOut: 0, ms: 0 }), 0);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, linkpurpose324와 같음) */
+async function settle(): Promise<void> {
+  await frame();
+  await frame();
+  let last = Date.now();
+  const end = last + 15_000;
+  const mo = new MutationObserver(() => (last = Date.now()));
+  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  } finally {
+    mo.disconnect();
+  }
+  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+}
+
+const norm = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
+
+/** 풀이 글이 그 칸에 닿는지: 제 칸·조상의 title·aria-description·aria-describedby 글, 또는 조상 <abbr title> */
+function reaches(el: Element, full: string): boolean {
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    if (`${e.getAttribute('title') ?? ''} ${e.getAttribute('aria-description') ?? ''}`.includes(full)) return true;
+    const by = e.getAttribute('aria-describedby');
+    if (by && by.split(/\s+/).some((id) => document.getElementById(id)?.textContent?.includes(full))) return true;
+  }
+  return false;
+}
+
+interface Hit {
+  abbr: string;
+  text: string;
+  reached: boolean;
+  where: string;
+}
+/** 한 상태에서 고친 약어가 보이는 글 자리(문서 차례 — 코어·site-kit·숨김·사용자 문서 글 뺌) */
+function scan(root: HTMLElement): Hit[] {
+  const hits: Hit[] = [];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement!;
+    if (el.closest('.viewer-host, .language-control, [aria-hidden="true"], [hidden], [translate="no"], .ftext, script, style')) continue;
+    for (const [abbr, [re, full]] of Object.entries(FIXED))
+      if (re.test(n.textContent ?? '')) {
+        const at = el.closest('[id], [class]');
+        hits.push({ abbr, text: norm(el.textContent).slice(0, 60), reached: reaches(el, full), where: `${el.localName}${at?.id ? `#${at.id}` : at ? `.${String(at.className).split(' ')[0]}` : ''}` });
+      }
+  }
+  return hits;
+}
+
+// ───────────────────────── 소스 글·사전 ─────────────────────────
+
+describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용어 풀이(나)·다섯 언어(라)', () => {
+  const cats = LANGS.map((l) => [l, JSON.parse(read(`site/locales/${l}.json`)) as Record<string, string>] as const);
+  const keys = Object.keys(cats[0]![1]);
+
+  it('사전 열쇠와 사전 밖 UI 글의 약어 꼴 낱말이 모두 표(ABBR)에 판정과 함께 — 새 약어는 풀이 자리를 판정해 표에', () => {
+    const words = new Set(keys.flatMap(abbrWords));
+    const bad: string[] = [];
+    for (const [w, f] of UI_LITERALS) {
+      if (!read(f).includes(`'${w}'`)) bad.push(`사전 밖 UI 글 「${w}」가 ${f}에 없음`);
+      words.add(w);
+    }
+    for (const w of words) if (!ABBR[w]) bad.push(`표 밖 약어 「${w}」(${keys.find((k) => abbrWords(k).includes(w)) ?? 'UI 글'}) — 풀이 자리를 판정해 ABBR에`);
+    for (const w of Object.keys(ABBR)) if (!words.has(w)) bad.push(`표의 「${w}」가 원문에 없음 — 표에서 빼기`);
+    const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 59, 5, 11, 30, 13]);
+  });
+
+  it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {
+    const bad: string[] = [];
+    const has = (f: string, s: string, what: string) => void (!read(f).includes(s) && bad.push(`${f}: ${what} 「${s.slice(0, 40)}…」 없음`));
+    has('src/app/panel.ts', `'${S1}'`, 'PMI 탭 title');
+    has('src/app/infoview.ts', `'${S1}'`, '정보 탭 PMI 줄 abbr');
+    has('src/app/infoview.ts', "h('abbr'", '정보 탭 PMI 줄 abbr');
+    has('src/app/app.ts', `title: '${S2}'`, '시작 화면 지원 형식 줄 title');
+    for (const [term, text, f] of TERMS) has(f, text, `용어 「${term}」 풀이`);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  it('(라) 새 원문 둘의 번역: 사전 넷에 한글 없이, 약어를 남기고 펼친 꼴을 품는다(영어·독일어도 약어만 두지 않음)', () => {
+    const bad: string[] = [];
+    for (const [l, cat] of cats)
+      for (const [key, need] of [
+        [S1, ['PMI']],
+        [S2, ['AP203', 'AP214', 'AP242', 'B-rep', 'PMI']],
+      ] as const) {
+        const v = cat[key];
+        if (typeof v !== 'string' || /[가-힣]/.test(v)) {
+          bad.push(`${l}: 「${key.slice(0, 20)}…」 → ${v}`);
+          continue;
+        }
+        for (const a of need) {
+          if (!v.toLowerCase().includes(a.toLowerCase())) bad.push(`${l}: ${a} 약어가 값에 없음 — ${v}`);
+          const name = a.startsWith('AP') ? 'AP' : a;
+          if (!FULL[l][name as keyof typeof FIXED].test(v)) bad.push(`${l}: ${a} 펼친 꼴 ${FULL[l][name as keyof typeof FIXED]} 없음 — ${v}`);
+        }
+      }
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+});
+
+// ───────────────────────── 실제 앱 ─────────────────────────
+
+describe('327차 실제 앱: 고친 약어가 처음 보이는 자리마다 풀이가 닿는다(첫 화면·모형 연 화면·PMI 탭·정보 탭)', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia };
+  const states: [string, Hit[]][] = [];
+  const tabs: Record<string, { name: string; title: string | null }> = {};
+  const panel = (): { setTab(t: PanelTab): void } => (app as unknown as { panel: { setTab(t: PanelTab): void } }).panel;
+
+  beforeAll(async () => {
+    // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(linkpurpose324와 같은 목록)
+    await import('opencad-viewer3d/mergegl');
+    await import('opencad-viewer3d/pickpreview');
+    await import('../../src/app/viewerkit');
+    await import('../../src/app/tangent');
+    await import('../../src/app/export');
+    await import('../../src/app/selink');
+    await import('../../src/app/explodebar');
+    await import('../../src/app/sample');
+    await import('../../src/facesurf');
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    g.Worker = FakeWorker;
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    history.replaceState(null, '', '/');
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    await app.start();
+    await settle();
+    // ① 첫 화면(시작 화면 지원 형식 줄)
+    states.push(['첫 화면', scan(root)]);
+    // ② 모형 연 화면(예제 — PMI 표현·의미 있음) — 나무 탭, ③ PMI 탭(의미 표), ④ 정보 탭
+    if (!(await app.openSample())) throw new Error('예제가 열리지 않음');
+    await settle();
+    for (const [tab, label] of [
+      ['tree', '모형 연 화면'],
+      ['pmi', 'PMI 탭'],
+      ['info', '정보 탭'],
+    ] as [PanelTab, string][]) {
+      panel().setTab(tab);
+      await settle();
+      states.push([label, scan(root)]);
+      const t = document.getElementById('tab-pmi');
+      tabs[label] = { name: norm(t?.textContent), title: t?.getAttribute('title') ?? null };
+    }
+  });
+
+  afterAll(() => {
+    root?.remove();
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = saved.getContext;
+    Element.prototype.getBoundingClientRect = saved.rect;
+    g.ResizeObserver = saved.ro;
+    g.matchMedia = saved.mm;
+    g.Worker = saved.worker;
+  });
+
+  it('상태 넷에서 약어마다 처음 보이는 자리에 풀이가 닿는다(판단 거리 JUDGED만 뺌) — 자리 표 전체를 메시지로', () => {
+    const bad: string[] = [];
+    const table: string[] = [];
+    const firsts: string[] = [];
+    for (const [state, hits] of states) {
+      const seen = new Set<string>();
+      for (const h of hits) {
+        table.push(`${state} · ${h.abbr} · ${h.where} 「${h.text}」 ${h.reached ? '풀이 닿음' : '풀이 없음'}`);
+        if (seen.has(h.abbr)) continue;
+        seen.add(h.abbr);
+        firsts.push(`${state} · ${h.abbr}`);
+        const judged = JUDGED[`${state} · ${h.abbr}`];
+        if (!h.reached && !judged) bad.push(`${state}: ${h.abbr} 처음 자리 ${h.where} 「${h.text}」에 풀이 「${FIXED[h.abbr]![1]}」가 닿지 않음`);
+        if (h.reached && judged) bad.push(`${state}: ${h.abbr} 판단 거리였던 자리에 풀이가 닿음 — JUDGED에서 빼기`);
+      }
+    }
+    expect([bad, firsts], `${bad.join('\n')}\n— 자리 표 —\n${table.join('\n')}`).toEqual([
+      [],
+      ['첫 화면 · PMI', '첫 화면 · B-rep', '첫 화면 · AP', '모형 연 화면 · PMI', '모형 연 화면 · AP', 'PMI 탭 · PMI', 'PMI 탭 · AP', '정보 탭 · PMI', '정보 탭 · AP'],
+    ]);
+  });
+
+  it('PMI 탭 단추: 접근 이름은 보이는 글 「PMI」 그대로(2.5.3), 풀이는 title(= 접근 설명) — 정보 탭 PMI 줄 이름은 <abbr title>', () => {
+    const info = states.find(([s]) => s === '정보 탭')![1].filter((h) => h.abbr === 'PMI' && h.where.startsWith('abbr'));
+    const abbr = [...document.querySelectorAll('.prop-row dt abbr')].map((a) => [norm(a.textContent), a.getAttribute('title')]);
+    expect([Object.values(tabs), abbr, info.length > 0 && info.every((h) => h.reached)]).toEqual([
+      [
+        { name: 'PMI', title: S1 },
+        { name: 'PMI', title: S1 },
+        { name: 'PMI', title: S1 },
+      ],
+      [['PMI', S1]],
+      true,
+    ]);
+  });
+});

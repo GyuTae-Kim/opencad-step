@@ -788,6 +788,8 @@
   "지금 화면을 PNG로 저장했습니다.": "Screen saved as a PNG.",
   "지름 {0}{1}": "Diameter {0}{1}",
   "지원 형식: STEP AP203 · AP214 · AP242 (B-rep·조립·색·단위·레이어·와이어프레임·PMI) — .stp .step .p21, 압축 .stp.gz .stpZ .zip": "Supported Formats: STEP AP203 · AP214 · AP242 (B-rep, assembly, color, units, layers, wireframe, PMI) — .stp, .step, .p21; compressed: .stp.gz, .stpZ, .zip",
+  "AP203·AP214·AP242: STEP 응용 프로토콜 · B-rep: 경계 표현(면과 모서리로 나타낸 정확한 형상) · PMI: 제품 제조 정보(치수·공차·주석)": "AP203·AP214·AP242: STEP application protocols · B-rep: boundary representation (exact shape made of faces and edges) · PMI: product and manufacturing information (dimensions, tolerances, notes)",
+  "PMI(제품 제조 정보): 모형에 담은 치수·공차·데이텀·주석": "PMI (product and manufacturing information): dimensions, tolerances, datums and notes stored in the model",
   "지원하지 않는 개체 {0} {1}개": "Unsupported entity {0} ({1})",
   "지원하지 않는 곡면 {0}": "Unsupported surface {0}",
   "지원하지 않는 면 {0}": "Unsupported face {0}",

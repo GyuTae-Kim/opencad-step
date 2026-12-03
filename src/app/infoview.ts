@@ -11,7 +11,7 @@ import { clipText, fileSpan, isolateText } from './ftext';
 import { warningNodes } from './warnparts';
 
 /** 이름·값 줄: 이름 dt·값 dd(167차 — 묶음마다 줄들을 dl 하나에 넣어 화면 읽기가 짝으로 읽는다, 패널 속성 줄과 같은 꼴) */
-const row = (k: string, v: string, title?: string): HTMLElement =>
+const row = (k: string | Node, v: string, title?: string): HTMLElement =>
   h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), h('dd', { class: 'v', title: title ?? v }, v));
 
 /** 값이 파일 글인 줄. 값 앞에 화면 글(압축 종류)이 붙으면 lead */
@@ -79,7 +79,8 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
   const curveSets = s.lines.filter((l) => !pmiIds.has(l.id)).length + (s.points?.length ?? 0);
   if (curveSets) statRows.push(row('선 형상 묶음', fmtCount(curveSets), '와이어프레임·곡선 형상(선·점 묶음)'));
   if (d.layers.length) statRows.push(row('레이어', fmtCount(d.layers.length)));
-  if (d.pmi.presentations.length || d.pmi.semantic.length) statRows.push(row('PMI', `표현 ${fmtCount(d.pmi.presentations.length)} · 의미 ${fmtCount(d.pmi.semantic.length)}`));
+  // 327차(WCAG 3.1.4 약어 — H28): 이름 칸 「PMI」는 풀이를 단 abbr(PMI 탭 말풍선과 같은 원문)
+  if (d.pmi.presentations.length || d.pmi.semantic.length) statRows.push(row(h('abbr', { title: 'PMI(제품 제조 정보): 모형에 담은 치수·공차·데이텀·주석' }, 'PMI'), `표현 ${fmtCount(d.pmi.presentations.length)} · 의미 ${fmtCount(d.pmi.semantic.length)}`));
   if (info.entityCount !== null) statRows.push(row('엔티티', fmtCount(info.entityCount)));
   if (st) statRows.push(row('구조 읽기', formatMs(st.parseMs)), row('삼각화', formatMs(st.meshMs)), row('해석 전체', formatMs(st.totalMs)));
   if (statRows.length) out.push(section('통계', h('dl', {}, ...statRows)));

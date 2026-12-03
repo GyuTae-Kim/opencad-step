@@ -276,7 +276,8 @@ export class Panel {
     // APG Tabs: Tab 멈춤은 고른 탭 하나(나머지는 ←·→·Home·End — keynav.ts), 탭은 본문을 aria-controls로 가리킨다
     for (const [k, label] of tabs) {
       const on = k === d.panelTab;
-      const b = h('button', { type: 'button', class: `tab${on ? ' active' : ''}`, role: 'tab', 'aria-selected': String(on), 'aria-controls': 'panel-body', tabindex: on ? '0' : '-1', id: `tab-${k}` }, label);
+      // 327차(WCAG 3.1.4 약어): PMI 탭은 약어만이라 풀이를 말풍선(이름은 보이는 글 그대로 — 말풍선은 접근 설명)
+      const b = h('button', { type: 'button', class: `tab${on ? ' active' : ''}`, role: 'tab', 'aria-selected': String(on), 'aria-controls': 'panel-body', tabindex: on ? '0' : '-1', id: `tab-${k}`, title: k === 'pmi' ? 'PMI(제품 제조 정보): 모형에 담은 치수·공차·데이텀·주석' : null }, label);
       b.addEventListener('click', () => this.setTab(k));
       this.tabsEl.append(b);
       if (on && refocus) b.focus({ preventScroll: true });
