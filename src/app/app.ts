@@ -3545,6 +3545,8 @@ export class StepApp {
       this.busyPct.textContent = l.amount ?? fmtPercent(l.fraction);
       this.busyBar.style.width = `${Math.round(Math.max(0.02, l.fraction) * 1000) / 10}%`;
       this.busyBar.parentElement?.setAttribute('aria-valuenow', String(Math.round(l.fraction * 100)));
+      // 342차(WCAG 4.1.2): 막대 값 글은 그 보이는 글 — 크기를 모르는 받기는 값이 늘 0이라 받은 양 대신 「0%」를 읽었다
+      this.busyBar.parentElement?.setAttribute('aria-valuetext', this.busyPct.textContent ?? '');
     } else delete this.busyStage.dataset.stage;
     this.updateStatus();
   }
