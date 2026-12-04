@@ -1,0 +1,143 @@
+/**
+ * 345차 (A) 목록 정렬·이름 비교(NC 334차 꼴): 사람에게 보이는 이름 목록이 사람이 기대하는 차례(숫자는 수로 — 「T2」 < 「T10」)로 서고,
+ * 실행 환경(작업자 로컬 ko_KR·CI 러너 C.UTF-8·사용자 브라우저 UI 언어)에 따라 차례가 달라지지 않는다.
+ * - STEP src 정렬 51줄 가운데 사람에게 보이는 목록을 세우는 자리는 다섯 줄(최근 문서·간섭 쌍·ZIP 안 STEP 항목·경고 둘) — 이름을 견주는 것은 없었다.
+ *   최근 문서만 같은 시각(256차 깨진 기록의 시각 0·같은 ms)이면 저장소 차례(브라우저 저장소 getAll = 열쇠 「이름:크기」 코드 단위 차례)로 서서
+ *   「T10」이 「T2」 앞, 「B」가 「a」 앞, 「é」가 「z」 뒤였다 → recent.ts nameOrder(화면 언어 Collator, numeric — 언어마다 한 번 만듦, 모르는 꼬리표·DOM 없는 곳은 'ko').
+ * - 나머지 넷은 수 열쇠(겹친 수·푼 크기·개수)이고 같으면 파일 차례 — 이름 견줌 0. 제품 나무·나무 거르기·PMI 표·저장된 보기·레이어·겹친 것 고르기는 파일 차례 그대로(정렬 자리 아님 — 결정 거리).
+ * 두 환경: 이 파일만 명령 앞에 LANG=C.UTF-8 LC_ALL=C.UTF-8을 붙여 한 번 더 — 시험 이름에 찍힌 차례가 같다(README 개발 345차).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setScreenLanguage } from '../../src/app/display';
+import { newestFirst, RecentStore, type RecentBackend, type RecentEntry } from '../../src/app/recent';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
+/** dir 아래 .ts 전부(저장소 기준 경로, 이름 차례 — 코드 점) */
+function tsFiles(dir: string): string[] {
+  return readdirSync(join(ROOT, dir))
+    .sort()
+    .flatMap((f) => (statSync(join(ROOT, dir, f)).isDirectory() ? tsFiles(`${dir}/${f}`) : f.endsWith('.ts') ? [`${dir}/${f}`] : []));
+}
+/** 주석 줄을 비운 글(줄 차례 그대로) */
+const code = (text: string): string =>
+  text
+    .split('\n')
+    .map((l) => (/^\s*(?:\/\/|\*|\/\*)/.test(l) ? '' : l))
+    .join('\n');
+const SRC = tsFiles('src').map((f) => [f, code(read(f))] as const);
+
+/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일) */
+const SORT_LINES: Record<string, number> = {
+  'src/app/curvesnap.ts': 3,
+  'src/app/exactdist.ts': 4,
+  'src/app/explode.ts': 4,
+  'src/app/explodefile.ts': 1,
+  'src/app/explodesnap.ts': 2,
+  'src/app/explodetweak.ts': 1,
+  'src/app/facesnap.ts': 2,
+  'src/app/interference.ts': 4,
+  'src/app/overlap.ts': 1,
+  'src/app/physics.ts': 1,
+  'src/app/protocol.ts': 1,
+  'src/app/recent.ts': 1,
+  'src/app/treeview.ts': 2,
+  'src/archive.ts': 1,
+  'src/brep.ts': 3,
+  'src/curves.ts': 2,
+  'src/edgecurve.ts': 2,
+  'src/massprops.ts': 4,
+  'src/scene.ts': 2,
+  'src/tessellate.ts': 10,
+};
+/** 사람에게 보이는 목록을 세우는 정렬(파일·코드 조각·목록·열쇠) — 나머지 46줄은 기하·내부 차례(화면에 안 보임) */
+const SHOWN: [file: string, snip: string, list: string, key: string][] = [
+  ['src/app/recent.ts', 'b.time - a.time || nameOrder(a.name, b.name)', '시작 화면 최근 문서', '마지막으로 연 때(새것 먼저) → 같으면 이름(화면 언어 자연 순서 — 345차)'],
+  ['src/app/interference.ts', 'pairs.sort((x, y) => Number(!!y.inside) - Number(!!x.inside) || y.count - x.count)', '간섭 쌍 목록', '안에 듦 먼저 → 겹친 삼각형 수(같으면 부품 차례)'],
+  ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => b.size - a.size)', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
+  ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
+  ['src/scene.ts', '[...failReasons]', '경고 「삼각화하지 못한 면」 까닭', '개수 큰 것부터(같으면 처음 나온 차례)'],
+];
+
+describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(51줄)와 같고, 사람에게 보이는 목록을 세우는 다섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+    const got: Record<string, number> = {};
+    for (const [f, t] of SRC) {
+      const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
+      if (n) got[f] = n;
+    }
+    expect(got).toEqual(SORT_LINES);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(51);
+    const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
+    expect(lost).toEqual([]);
+  });
+
+  it('이름 견줌은 화면 언어 Collator 한곳(recent.ts nameOrder) — 지역 인자 없는 localeCompare 0·비교 함수 없는 sort() 0·Collator는 recent.ts 하나(numeric)', () => {
+    const where = (re: RegExp): string[] => SRC.filter(([, t]) => re.test(t)).map(([f]) => f);
+    expect(where(/\blocaleCompare\(/)).toEqual([]);
+    expect(where(/\.(?:sort|toSorted)\(\s*\)/)).toEqual([]);
+    expect(where(/\bIntl\.Collator\b/)).toEqual(['src/app/recent.ts']);
+    const recent = SRC.find(([f]) => f === 'src/app/recent.ts')![1];
+    expect([/new Intl\.Collator\(tag, \{ numeric: true \}\)/.test(recent), /Intl\.Collator\.supportedLocalesOf\(lang\)/.test(recent), /screenLanguage\(\)/.test(recent)]).toEqual([true, true, true]);
+  });
+});
+
+const LANGS = ['ko', 'en', 'de', 'ja', 'zh-CN'] as const;
+/** 같은 시각 항목들을 최근 문서 차례로(그 화면 언어에서) */
+function order(lang: string, names: readonly string[], time = 1): string[] {
+  setScreenLanguage(lang);
+  try {
+    return newestFirst(names.map((name, i) => ({ id: `${name}:${i}`, name, size: i + 1, time }))).map((e) => e.name);
+  } finally {
+    setScreenLanguage('');
+  }
+}
+const TS = ['T10', 't3', 'T2'];
+const PARTS = ['part11', 'Part10', 'Part9'];
+const OS = ['O1001', 'O100', 'O99'];
+const MIX = ['あ', 'é', 'B', '나', 'a', '가'];
+afterEach(() => setScreenLanguage(''));
+
+describe('345차 (A) 넣어 봄: 최근 문서 비교(같은 시각)의 차례 — 다섯 화면 언어', () => {
+  for (const lang of LANGS) {
+    it(`${lang}: ${order(lang, TS).join(' < ')} · ${order(lang, PARTS).join(' < ')} · ${order(lang, MIX).join(' < ')}`, () => {
+      expect(order(lang, TS)).toEqual(['T2', 't3', 'T10']);
+      expect(order(lang, PARTS)).toEqual(['Part9', 'Part10', 'part11']);
+      expect(order(lang, OS)).toEqual(['O99', 'O100', 'O1001']);
+      const mix = order(lang, MIX);
+      expect(mix.filter((n) => /[a-zé]/i.test(n))).toEqual(['a', 'B', 'é']);
+      expect(mix.filter((n) => /[가-힣]/.test(n))).toEqual(['가', '나']);
+      // 글자 무리 차례는 언어 관례(ko만 한글 먼저 — NC 334차와 같음)
+      expect(mix.indexOf('가') < mix.indexOf('a')).toBe(lang === 'ko');
+    });
+  }
+
+  it('시각이 먼저(새것 먼저), 모르는 언어 꼬리표·화면 언어 없음(DOM 없는 곳)은 ko 차례, 언어를 바꿔도 같은 입력은 같은 차례', () => {
+    setScreenLanguage('en');
+    expect(newestFirst([{ name: 'a', time: 1 }, { name: 'b', time: 2 }, { name: 'T10', time: 2 }, { name: 'T2', time: 2 }]).map((e) => e.name)).toEqual(['b', 'T2', 'T10', 'a']);
+    expect(() => order('!!', TS)).not.toThrow();
+    expect([order('!!', TS), order('!!', MIX), order('', MIX)]).toEqual([['T2', 't3', 'T10'], order('ko', MIX), order('ko', MIX)]);
+    expect(order('en', MIX)).toEqual(order('en', [...MIX].reverse()));
+  });
+});
+
+describe('345차 (A) 실제 길: RecentStore.list(앱 시작 화면 목록) — 같은 시각 기록이 저장소 열쇠 차례로 서지 않는다', () => {
+  it('브라우저 저장소처럼 열쇠(「이름:크기」) 코드 단위 차례로 돌려주는 저장소에서도 같은 시각 항목은 이름 자연 순서', async () => {
+    const meta = new Map<string, RecentEntry>();
+    const backend: RecentBackend = {
+      // 브라우저 저장소 getAll은 열쇠 차례(코드 단위)로 돌려준다
+      entries: async () => [...meta.values()].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)).map((e) => ({ ...e })),
+      put: async (e) => void meta.set(e.id, { ...e }),
+      touch: async (e) => void meta.set(e.id, { ...e }),
+      data: async () => null,
+      remove: async (ids) => ids.forEach((id) => meta.delete(id)),
+      clear: async () => meta.clear(),
+    };
+    const store = new RecentStore(backend, () => 1_700_000_000_000);
+    for (const [i, n] of ['T10.stp', 't3.stp', 'T2.stp', 'B.stp', 'a.stp'].entries()) expect(await store.add(n, new Blob([new Uint8Array(i + 1)]))).toBe(true);
+    expect((await store.list()).map((e) => e.name)).toEqual(['a.stp', 'B.stp', 'T2.stp', 't3.stp', 'T10.stp']);
+  });
+});
