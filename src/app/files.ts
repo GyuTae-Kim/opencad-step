@@ -1,6 +1,7 @@
 /**
  * 파일 이름·주소 인자 다루기(순수 함수).
  */
+import { kindName } from '../archive';
 
 /** 예제 모형 파일 이름(예제 본문 sample.ts는 누를 때 받으므로 이름만 여기) */
 export const SAMPLE_NAME = 'opencad-sample.stp';
@@ -20,9 +21,9 @@ export const OPEN_ACCEPT = [...STEP_EXTENSIONS, ...PACKED_EXTENSIONS].flatMap((e
 /** 다른 웹페이지에 넣은 화면(iframe)이 부모 페이지에게서 받는 확장자(소문자) — 앱 정보 file_handlers와 같다. .stp.gz는 끝 확장자 .gz로 고른다 */
 export const EMBED_ACCEPT: readonly string[] = [...STEP_EXTENSIONS, ...PACKED_EXTENSIONS];
 
-/** 압축 STEP일 수 있는 이름인지(.stpz·.stp.gz·.zip 등, 대소문자 무시) */
+/** 압축 STEP일 수 있는 이름인지(.stpz·.stp.gz·.zip 등, 대소문자 무시 — 340차: 보이지 않는 글자·끝 빈칸을 뺀 판정 이름 archive.ts kindName으로) */
 export function isPackedStepName(name: string): boolean {
-  const n = name.toLowerCase();
+  const n = kindName(name).toLowerCase();
   return PACKED_EXTENSIONS.some((e) => n.endsWith(e));
 }
 
@@ -31,9 +32,9 @@ export function isOpenableName(name: string): boolean {
   return isStepName(name) || isPackedStepName(name);
 }
 
-/** 확장자가 STEP인지(대소문자 무시) */
+/** 확장자가 STEP인지(대소문자 무시 — 340차: 판정 이름 kindName으로, 여럿 가운데 고르기 firstFile이 쓴다) */
 export function isStepName(name: string): boolean {
-  const n = name.toLowerCase();
+  const n = kindName(name).toLowerCase();
   return STEP_EXTENSIONS.some((e) => n.endsWith(e));
 }
 
