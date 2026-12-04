@@ -215,7 +215,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
               else host.showPmiFaces(x.faces!, label);
             }
           });
-          nameCell = h('span', { class: 'sem-name', role: 'cell' }, b, h('span', { class: 'chip dim-chip', title: '이어진 면 수' }, `${x.faces.length}`));
+          nameCell = h('span', { class: 'sem-name', role: 'cell' }, b, h('span', { class: 'chip dim-chip', title: '이어진 면 수' }, fmtCount(x.faces.length)));
         } else (nameCell = fileSpan(x.name || '—', '', x.name || undefined)).setAttribute('role', 'cell');
         const value = fileSpan(x.value || '—', 'mono', x.value);
         value.setAttribute('role', 'cell');
@@ -247,7 +247,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
     const list = h('div', { class: 'view-list' });
     for (const sv of views) {
       // 273차: 이름은 말줄임 칸(styles.css .view-btn .ftext) — 이름 칸 말풍선에 전체 이름(버튼 말풍선은 투영·PMI 수 그대로)
-      const b = h('button', { type: 'button', class: 'btn small view-btn', title: `${sv.projection === 'perspective' ? '원근' : '평행'} · ${sv.pmiIds?.length ? `PMI ${sv.pmiIds.length}개` : 'PMI 없음'}` }, icon('views', 14), fileSpan(sv.name || `#${sv.id}`, '', sv.name || undefined));
+      const b = h('button', { type: 'button', class: 'btn small view-btn', title: `${sv.projection === 'perspective' ? '원근' : '평행'} · ${sv.pmiIds?.length ? `PMI ${fmtCount(sv.pmiIds.length)}개` : 'PMI 없음'}` }, icon('views', 14), fileSpan(sv.name || `#${sv.id}`, '', sv.name || undefined));
       b.addEventListener('click', () => host.applySavedView(sv));
       list.append(b);
     }

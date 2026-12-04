@@ -4,6 +4,7 @@
  */
 import type { Fmt } from './display';
 import type { ProductNode } from './doc';
+import { fmtCount } from './format';
 import { nodeLabel } from './tree';
 
 export type V3 = [number, number, number];
@@ -114,7 +115,8 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   if (p?.density) rows.push({ k: '밀도', v: `${densityText(p.density, f)}${p.densityText ? ` (${file ? file(p.densityText) : p.densityText})` : ''}`, vData: true });
   // 이름 없는 속성의 자리 이름은 앱 낱말이라 번역하는 칸(208차 — 파일 글 칸에 두어 다른 언어 화면에서 한국어로 남았다)
   for (const [k, v] of p?.items ?? []) rows.push(k ? { k, v, kData: true, vData: true } : { k: '속성', v, vData: true });
-  if (count > 1) rows.push({ k: '놓인 수', v: `×${count}`, vData: true });
+  // 353차(숫자 꼴 ④): 놓인 수는 셈 수 꼴(나무 줄 칩 「×1,008」과 같음)
+  if (count > 1) rows.push({ k: '놓인 수', v: `×${fmtCount(count)}`, vData: true });
   if (node.matrix) {
     const pl = placementOf(node.matrix);
     rows.push({ k: '놓인 위치', v: `${f.pt(pl.origin)}${f.unit ? ` ${f.unit}` : ''}`, vData: true });

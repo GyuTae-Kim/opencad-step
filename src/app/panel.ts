@@ -269,9 +269,10 @@ export class Panel {
       ['tree', '제품'],
       ['props', '속성'],
     ];
-    if (d.layers.length) tabs.push(['layers', `레이어 ${d.layers.length}`]);
+    // 353차(숫자 꼴 ①④): 탭 글의 레이어·경고 수도 본문 머리(「레이어 1,008개」·「경고 1,008개」)와 같은 셈 수 꼴
+    if (d.layers.length) tabs.push(['layers', `레이어 ${fmtCount(d.layers.length)}`]);
     if (d.pmi.presentations.length || d.pmi.semantic.length || d.pmi.views.length) tabs.push(['pmi', 'PMI']);
-    tabs.push(['info', `정보${d.scene.warnings?.length ? ` (경고 ${d.scene.warnings.length})` : ''}`]);
+    tabs.push(['info', `정보${d.scene.warnings?.length ? ` (경고 ${fmtCount(d.scene.warnings.length)})` : ''}`]);
     if (!tabs.some(([k]) => k === d.panelTab)) d.panelTab = 'tree';
     // APG Tabs: Tab 멈춤은 고른 탭 하나(나머지는 ←·→·Home·End — keynav.ts), 탭은 본문을 aria-controls로 가리킨다
     for (const [k, label] of tabs) {

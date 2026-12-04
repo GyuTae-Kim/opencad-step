@@ -469,7 +469,7 @@ export function treeView(o: TreeOpts): TreeView {
       ? r.wire !== undefined
         ? [bname ? `${nn} / ${an}` : `${nn} · ${generic}`, '두 번 누르면 이 선 형상으로 맞춰 봅니다']
         : [bname ? isolateText(found![0].name!) : `${nn} · ${generic}`, '두 번 누르면 이 바디로 맞춰 봅니다']
-      : [r.node.productId ? `제품 번호 ${isolateText(r.node.productId)}` : '', `형상 ${r.node.meshIds.length}개`, lines ? `선 형상 ${lines}개` : '', '두 번 누르면 이 부품으로 맞춰 봅니다'];
+      : [r.node.productId ? `제품 번호 ${isolateText(r.node.productId)}` : '', `형상 ${fmtCount(r.node.meshIds.length)}개`, lines ? `선 형상 ${fmtCount(lines)}개` : '', '두 번 누르면 이 부품으로 맞춰 봅니다'];
     const item = h(
       'div',
       {
@@ -495,7 +495,8 @@ export function treeView(o: TreeOpts): TreeView {
       // 323차(WCAG 1.1.1): 거르기에 맞은 줄 점(styles.css ::before 빈 생성 글 — 맞은 줄과 맥락으로 펼친 조상 줄을 가름)과 같은 뜻의 글(181차 남은 일).
       // 숨긴 칸이라 화면은 그대로이고 줄 이름 끝에 든다(보이는 이름이 처음 — 2.5.3). 칩 차례 전에 두어 줄 끝 자식(칩)은 그대로
       r.match ? h('span', { id: `${lid}-m`, hidden: true }, '거르기에 맞음') : null,
-      n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${n}번 놓였습니다` }, `×${n}`) : null,
+      // 353차(숫자 꼴 ④): 말풍선·칩·줄 말풍선의 수는 셈 수 꼴(같은 나무 탭 「1,234줄 가운데…」·속성 탭 「놓인 수」와 한 꼴)
+      n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${fmtCount(n)}번 놓였습니다` }, `×${fmtCount(n)}`) : null,
     );
     // 313차(WCAG 4.1.2 — APG 트리): 줄 이름은 그 줄 이름 칸(+ ×n 칩)만 — 내용에서 세면 안에 든 눈 단추 이름이 앞에 섞여 「블록 숨기기 블록 · 블록-1」로 읽혔다
     // (음성 「블록 숨기기」가 줄과 눈 둘에 걸림). 칩 id는 만든 뒤 줄 끝 자식에(칩 줄은 그대로)

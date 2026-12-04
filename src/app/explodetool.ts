@@ -520,7 +520,8 @@ export class ExplodeTweakTool implements TweakHandlers {
       return false;
     }
     if (how === 'cancelled') return false;
-    this.host.toast(how === 'shared' ? `분해 손질 파일을 공유했습니다(방향 ${dirs}개 · 손질 ${n}개).` : `분해 손질을 파일로 내보냈습니다(방향 ${dirs}개 · 손질 ${n}개).`);
+    // 353차(숫자 꼴 ①④): 손질 수는 셈 수 꼴 — 같은 기능 알림 「한도 28,672개」와 한 꼴(손질은 방향마다 4,096개까지)
+    this.host.toast(how === 'shared' ? `분해 손질 파일을 공유했습니다(방향 ${fmtCount(dirs)}개 · 손질 ${fmtCount(n)}개).` : `분해 손질을 파일로 내보냈습니다(방향 ${fmtCount(dirs)}개 · 손질 ${fmtCount(n)}개).`);
     return true;
   }
 
@@ -587,7 +588,7 @@ export class ExplodeTweakTool implements TweakHandlers {
     }
     const f = r.file;
     const m = matchTweakFile(f, d, this.host.plan(d));
-    const odd = m.outliers ? [`값이 범위를 벗어난 손질 ${m.outliers}개는 건너뛰었습니다.`] : [];
+    const odd = m.outliers ? [`값이 범위를 벗어난 손질 ${fmtCount(m.outliers)}개는 건너뛰었습니다.`] : [];
     if (!m.taken) {
       this.host.toast([m.same ? '이 파일에는 이 문서에 걸 손질이 없습니다 — 불러오지 않았습니다.' : '다른 문서에서 내보낸 손질이라 이 문서에 맞는 부품이 없습니다 — 불러오지 않았습니다.', ...odd], 'warn', 6000);
       return false;
@@ -597,14 +598,14 @@ export class ExplodeTweakTool implements TweakHandlers {
     for (const [a, list] of m.axes) t.replace(a, list);
     this.host.aim(importedAxis(f, m, this.host.setup().axis), importedView(f, m));
     this.changed(d);
-    const msg = [`분해 손질을 불러왔습니다(방향 ${m.axes.length}개 · 손질 ${m.taken}개).`];
+    const msg = [`분해 손질을 불러왔습니다(방향 ${fmtCount(m.axes.length)}개 · 손질 ${fmtCount(m.taken)}개).`];
     if (!m.same)
       msg.unshift(
         m.fp
           ? '다른 문서(이름·크기가 다름)에서 내보낸 손질이라 자리와 부품(이름·묶음 수·크기)이 맞는 것만 받았습니다.'
           : '다른 문서(이름·크기가 다름)에서 내보낸 손질이라 자리와 부품 이름이 맞는 것만 받았습니다.',
       );
-    if (m.skipped) msg.push(m.same ? `이 문서 나무에 없는 손질 ${m.skipped}개는 건너뛰었습니다.` : `맞지 않는 손질 ${m.skipped}개는 건너뛰었습니다.`);
+    if (m.skipped) msg.push(m.same ? `이 문서 나무에 없는 손질 ${fmtCount(m.skipped)}개는 건너뛰었습니다.` : `맞지 않는 손질 ${fmtCount(m.skipped)}개는 건너뛰었습니다.`);
     msg.push(...odd);
     const plain = m.same && !m.skipped && !m.outliers;
     this.host.toast(msg, plain ? 'info' : 'warn', plain ? 3500 : 7000);
