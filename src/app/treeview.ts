@@ -390,6 +390,8 @@ export function treeView(o: TreeOpts): TreeView {
     if (ev.key !== 'ArrowDown') return;
     // 263차: 입력기 조합 중 ↓는 입력기 몫(변환 후보 고르기) — 칸에 남는다
     if (composing(ev)) return;
+    // 348차: 수식 키 + ↓는 칸 편집(macOS Shift 끝까지 고르기·Option 문단 끝·⌘ 글 끝) — 첫 줄로 가지 않는다
+    if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     ev.preventDefault();
     focusAt(0);
   });
@@ -532,6 +534,8 @@ export function treeView(o: TreeOpts): TreeView {
       const k = ev.key;
       // 274차: Alt·⌘ + ←·→는 브라우저 뒤로·앞으로 가기(Windows·Linux Alt, macOS ⌘) — 줄 접기·옮기기로 막지 않는다(전에는 나무 줄에 초점이 있으면 뒤로 가기 대신 줄을 접었다)
       if ((ev.altKey || ev.metaKey) && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
+      // 348차: Alt+Home은 브라우저 홈페이지(Windows·Linux Chrome·Edge·Firefox) — 맨 위 줄로 막지 않는다(같은 꼴)
+      if (ev.altKey && k === 'Home') return;
       // 눈 단추의 Enter·Space는 단추 그대로(보이기·숨기기), 화살표는 줄처럼
       if (ev.target !== item && (k === 'Enter' || k === ' ')) return;
       // 270차: 누르고 있는 Enter·Space 되풀이는 막기만(Space는 반복마다 고르기가 뒤집혔고 Enter는 고른 뒤 되풀이가 맞춰 보기로 넘어갔다 — 화살표 옮기기는 되풀이)

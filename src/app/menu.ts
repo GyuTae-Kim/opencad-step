@@ -173,6 +173,8 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
     if (!el.contains(t) && !anchor.contains(t) && !(e.type === 'focusin' && t === current?.spot)) closeMenu();
   };
   const onKey = (e: KeyboardEvent) => {
+    // 348차: Alt+Home은 브라우저 홈페이지(Windows·Linux Chrome·Edge·Firefox) — 첫 항목으로 막지 않는다(나무 줄·패널 손잡이와 같은 꼴)
+    if (e.altKey && e.key === 'Home') return;
     const i = usable.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === 'Escape') {
       e.preventDefault();
