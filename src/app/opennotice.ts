@@ -61,5 +61,5 @@ export function openNotice(warnings: readonly string[]): { text: string; ms: num
     const m = /^조립 자리가 (\d+)개를 넘어/.exec(w);
     if (m) return { text: `조립 자리가 ${fmtCount(Number(m[1]))}개를 넘어 앞부분만 보입니다 — 같은 하위 조립을 층마다 거듭 쓴 파일일 수 있습니다(패널의 "정보" 탭).`, ms: 8000 };
   }
-  return warnings.length ? { text: `해석기 경고 ${warnings.length}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, ms: 3500 } : null;
+  return warnings.length ? { text: `해석기 경고 ${fmtCount(warnings.length)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, ms: 3500 } : null;
 }

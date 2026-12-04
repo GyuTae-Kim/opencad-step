@@ -62,7 +62,7 @@ const ONE_OK: Record<string, { why: string; src?: [string, string]; only?: Lang 
     why: '담은 수 < 고른 수일 때만 — {1}은 1,500자 안에 든 나무 자리 낱말(깊이마다 두세 자)이 가리키는 수라 1이려면 나무 깊이가 수백 단계',
     src: ['src/app/selink.ts', 'export const SEL_MAX_CHARS = 1500;'],
   },
-  '이 부품이 모형에 {0}번 놓였습니다': { why: '두 번 이상 놓인 부품의 ×n 칩에만(221차 — 그래서 영어는 복수 꼴 times만, 전에는 time(s))', src: ['src/app/treeview.ts', "n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${n}번 놓였습니다` }"] },
+  '이 부품이 모형에 {0}번 놓였습니다': { why: '두 번 이상 놓인 부품의 ×n 칩에만(221차 — 그래서 영어는 복수 꼴 times만, 전에는 time(s))', src: ['src/app/treeview.ts', "n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${fmtCount(n)}번 놓였습니다` }"] }, // 353차: 수는 셈 수 꼴(fmtCount) — 조건 n > 1 그대로
   '조립 자리가 {0}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)': { why: '상수 MAX_PLACEMENTS', src: ['src/scene.ts', 'export const MAX_PLACEMENTS = 250_000;'] },
   '조립 자리가 {0}개를 넘어 앞부분만 보입니다 — 같은 하위 조립을 층마다 거듭 쓴 파일일 수 있습니다(패널의 "정보" 탭).': {
     why: '경고 글에서 읽은 MAX_PLACEMENTS',

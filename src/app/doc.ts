@@ -727,7 +727,8 @@ export function toggledItems(cur: readonly string[], ids: readonly string[]): st
  * 부품 단위라도 나무 몸체 줄로 부품의 일부 몸체만 골랐으면 그것은 몸체로 센다 — "부품 2개 · 몸체 1개"
  */
 export function multiLabel(roots: readonly ProductNode[], ids: readonly string[], unit: PickUnit = 'part'): string {
-  if (unit === 'body') return `바디 ${ids.length}개`;
+  // 353차(숫자 꼴 ①④): 수는 셈 수 꼴 — 아래 띠가 같은 줄에 「· 1,008개」(fmtCount)를 붙여 「바디 1008개 · 1,008개」였다
+  if (unit === 'body') return `바디 ${fmtCount(ids.length)}개`;
   const owner = new Map<string, [string, number]>();
   const walk = (l: readonly ProductNode[], prefix: string) =>
     l.forEach((n, i) => {
@@ -750,7 +751,7 @@ export function multiLabel(roots: readonly ProductNode[], ids: readonly string[]
   for (const [n, own] of groups.values())
     if (n >= own) parts++;
     else bodies += n;
-  return bodies ? (parts ? `부품 ${parts}개 · 바디 ${bodies}개` : `바디 ${bodies}개`) : `부품 ${parts}개`;
+  return bodies ? (parts ? `부품 ${fmtCount(parts)}개 · 바디 ${fmtCount(bodies)}개` : `바디 ${fmtCount(bodies)}개`) : `부품 ${fmtCount(parts)}개`;
 }
 
 /** 형상이 바로 놓인 마디(부품 자리) 수 */
