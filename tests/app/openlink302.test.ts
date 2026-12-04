@@ -385,7 +385,8 @@ describe('302차 2부 실제 앱: 링크로 열기 — 알아듣는 한 줄·그
     const moved = await startAt(`/?open=${encodeURIComponent('/m/moved.stp')}`);
     const gotMoved = [toastList(moved.r).filter(([k]) => k === 'error'), moved.a.doc?.name ?? null, idleOf(moved.a)];
     moved.r.remove();
-    expect({ away: gotAway, moved: gotMoved }).toEqual({ away: [[openErr('away.stp', OPEN_ERR)], null, IDLE], moved: [[], 'moved.stp', IDLE] });
+    // 352차(주소 열기 ①): 같은 출처로 넘겨진 문서 이름은 넘겨진 끝 주소의 이름(브라우저 내려받기 이름 꼴 — 전에는 준 주소 끝 moved.stp, response352)
+    expect({ away: gotAway, moved: gotMoved }).toEqual({ away: [[openErr('away.stp', OPEN_ERR)], null, IDLE], moved: [[], 'real.stp', IDLE] });
     expect(uncaught).toEqual([]);
   });
 

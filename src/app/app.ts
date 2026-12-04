@@ -36,7 +36,7 @@ import type { Hi } from './hipaint';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
-import { EMBED_ACCEPT, OPEN_SAME_SITE, SAMPLE_NAME, baseName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
+import { EMBED_ACCEPT, OPEN_SAME_SITE, SAMPLE_NAME, downloadName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
@@ -248,7 +248,7 @@ export class StepApp {
   /** 259차: 지금 거는 보기 링크(applyViewLink — 조각을 기다리는 사이 다른 링크가 오면 앞 것은 그만둔다) */
   private applyingLink: ViewLink | null = null;
   /** 연 문서를 다시 읽을 방법(곡면 품질을 바꿔 다시 삼각화)과 그 문서를 해석한 곡면 품질(177차) */
-  private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality'] } | null = null;
+  private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality'] } | null = null;
   /** 큰 장면을 GPU에 나눠 올리는 중이면 0~1 */
   private upload: number | null = null;
   private readonly measureText: HTMLElement;
@@ -865,8 +865,9 @@ export class StepApp {
    */
   openUrl(url: string): Promise<boolean> {
     ++this.openSeq;
-    const name = baseName(url) || 'model.stp';
-    return this.load(name, async (signal, progress) => {
+    // 352차(①): 받기 전 이름은 준 주소의 끝(끝이 빈 주소면 model.stp — 전에는 호스트·폴더 이름) — 받은 뒤 서버 이름·넘겨진 끝 주소로(rename)
+    const name = downloadName(null, url) || 'model.stp';
+    return this.load(name, async (signal, progress, rename) => {
       // 302차: 받기가 끊기면(오프라인·도중 끊김·넘겨진 곳이 막음 — 브라우저 TypeError 「Failed to fetch」 등 영어 글이 알림에 그대로 들어갔다) 알기 쉬운 글로(까닭은 cause).
       // 취소·다른 열기(신호 끊김 — AbortError)는 그대로 load가 조용히 거둔다
       const net = (e: unknown): never => {
@@ -875,8 +876,12 @@ export class StepApp {
       const res = await fetch(url, { signal }).catch(net);
       // 302차: 넘겨진(redirect) 끝 주소도 같은 사이트만 — 같은 출처 검사(parseStartQuery)가 첫 주소에만 걸려 다른 사이트로 넘겨진 파일(그쪽이 CORS를 열면)을 열었다
       if (res.url && !sameOriginUrl(res.url, url)) throw new Error(OPEN_SAME_SITE);
-      if (!res.ok) throw new Error(`주소에서 파일을 받지 못했습니다(HTTP ${res.status}).`);
-      const total = Number(res.headers.get('content-length')) || 0;
+      // 352차(④): 200 아닌 2xx(204·205 빈 몸·206 부분 몸)도 다 받은 파일이 아니다 — 있는 「HTTP n」 글로(전에는 빈 파일·잘린 파일로 해석했다)
+      if (!res.ok || res.status > 203) throw new Error(`주소에서 파일을 받지 못했습니다(HTTP ${res.status}).`);
+      rename(downloadName(res.headers.get('content-disposition'), res.url, url) || name);
+      // 352차(③): 전송 압축(content-encoding)이면 content-length는 압축 크기 — 처음부터 크기 모름 꼴(전에는 몸의 몇 분의 1에서 받기 몫이 다 차고 모름 꼴로 되감겼다)
+      const enc = res.headers.get('content-encoding');
+      const total = enc && enc !== 'identity' ? 0 : Number(res.headers.get('content-length')) || 0;
       if (!res.body) return res.arrayBuffer().catch(net);
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
@@ -927,7 +932,8 @@ export class StepApp {
 
   private async load(
     name: string,
-    read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void) => Promise<ArrayBuffer>,
+    /** 352차: rename — 받은 뒤 문서 이름을 바꿈(주소 열기 — 서버 이름·넘겨진 끝 주소) */
+    read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>,
     input: InputKind = 'local',
     attempt: OpenAttempt = beginOpen(input, name.split('.').pop() ?? 'other'),
     /** 같은 파일을 다시 삼각화할 때(곡면 품질) 앞 문서 — 보기·고르기·보이기를 이어 간다 */
@@ -966,7 +972,7 @@ export class StepApp {
         // 350차(①·③): 받기는 막대 앞 몫에, 크기를 모르는 받기(0 — openUrl)는 모름 꼴
         base = READ_SHARE;
         if (seq === this.loadSeq) this.setLoading({ name, fraction: fraction * base, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined, unknown: !fraction });
-      });
+      }, (n) => (name = n));
       if (seq !== this.loadSeq) return false;
       reading = false;
       const size = buf.byteLength;

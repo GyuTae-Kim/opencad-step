@@ -68,11 +68,12 @@ const KINDS: [name: string, re: RegExp][] = [
  * app.ts: 시작 해시(U1)·해시 바꿈(U2 — 듣기 하나·읽기 하나), 시작 물음(U7 — search·href), 한 번 쓰는 인자 지우기(U9 — href), 보기 링크 복사(U13 — href 둘).
  * 302차: U1·U2는 같은 hashView가 한 번 읽고(hash 2 → 1), U7은 문서 기준 주소 document.baseURI로 상대 ?open=을 푼다(언어 쪽 <base href="../"> — href 4 → 3).
  * files.ts: parseStartQuery(U7)·withoutOnceParams(U9 — searchParams 넷)·baseName(U11). i18n.ts: 언어(site-kit currentLanguage — 경로·?lang=, 바꿀 때 나가는 주소 — site-kit 몫).
+ * 352차: files.ts downloadName의 % 풀기 도우미 decoded(서버가 준 이름 filename*·날 UTF-8 filename — 받은 응답 머리, 깨졌으면 원문·다음 후보 — response352) — decodeURI 1 → 2.
  * viewlink.ts: 해시 몸 풀기(U3)
  */
 const SITES: Record<string, number[]> = {
   [APP]: [1, 1, 3, 0, 0, 0, 1, 0],
-  [FILES]: [0, 0, 0, 0, 1, 4, 0, 1],
+  [FILES]: [0, 0, 0, 0, 1, 4, 0, 2],
   [I18N]: [0, 0, 2, 3, 0, 0, 0, 0],
   [VIEWLINK]: [0, 0, 0, 0, 0, 0, 0, 1],
 };

@@ -49,6 +49,31 @@ export function baseName(path: string): string {
   }
 }
 
+/**
+ * 352차(주소 열기 ①): 받은 파일 이름 — 서버가 준 이름(Content-Disposition의 filename*·filename) > 넘겨진 끝 주소 > 준 주소의 끝(% 풂).
+ * 머리 값은 바이트가 latin1 글자로 오므로 날 UTF-8 filename은 다시 풀고(못 풀면 그대로), 경로 나눔 앞·제어 글자는 걷고,
+ * 끝이 빈 주소(…/ — 전에는 호스트·폴더 이름이 문서 이름)는 다음 후보로. 다 비면 빈 글
+ */
+export function downloadName(disposition: string | null, ...urls: (string | undefined)[]): string {
+  const star = /filename\*\s*=\s*[^']*'[^']*'([^;\s]+)/i.exec(disposition ?? '')?.[1];
+  const m = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(disposition ?? '');
+  const raw = m?.[1]?.replace(/\\(.)/g, '$1') ?? m?.[2]?.trim();
+  for (const n of [star && decoded(star, ''), raw && decoded(escape(raw), raw), ...urls.map((u) => (u && !/\/$/.test(u.split(/[?#]/)[0]!) ? baseName(u) : ''))]) {
+    const v = n?.split(/[\\/]/).pop()!.replace(/[\x00-\x1f\x7f]/g, '').trim();
+    if (v) return v;
+  }
+  return '';
+}
+
+/** % 풀기(깨졌으면 bad) */
+function decoded(s: string, bad: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return bad;
+  }
+}
+
 /** 확장자 뺀 이름(그림 저장 이름 등) */
 export function stemName(name: string): string {
   const b = baseName(name) || name;
