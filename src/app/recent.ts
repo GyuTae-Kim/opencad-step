@@ -13,6 +13,7 @@
  * - 항목에 그 파일의 분해 손질(끌어 옮긴 부품 — 꼴은 분해 조각 explodetweak.ts)을 함께 둔다(explode). 같은 파일을 다시 남겨도 지키고,
  *   항목이 목록에서 빠지면 함께 지워진다. 저장소 판은 그대로다(34차까지의 앱은 그 값을 모르고 건너뛴다 — 그 앱이 순서를 바꾸면 빠진다).
  */
+import { screenLanguage } from './display';
 
 /** 목록에 보일 한 줄(파일 바이트 없음) */
 export interface RecentEntry {
@@ -64,9 +65,29 @@ export function canRemember(size: number): boolean {
   return Number.isFinite(size) && size > 0 && size <= RECENT_MAX_SIZE;
 }
 
-/** 새것부터(마지막으로 연 때가 늦은 것부터) */
-export function newestFirst<T extends { time: number }>(list: readonly T[]): T[] {
-  return [...list].sort((a, b) => b.time - a.time);
+/** 화면 언어마다 하나(숫자는 수로 — 「T2」 < 「T10」). 모르는 언어 꼬리표는 'ko', DOM 없는 곳은 screenLanguage가 'ko' */
+const collators: Record<string, Intl.Collator> = {};
+function nameOrder(a: string, b: string): number {
+  const lang = screenLanguage();
+  let c = collators[lang];
+  if (!c) {
+    let tag = 'ko';
+    try {
+      if (Intl.Collator.supportedLocalesOf(lang).length) tag = lang;
+    } catch {
+      /* 틀린 꼬리표 */
+    }
+    c = collators[lang] = new Intl.Collator(tag, { numeric: true });
+  }
+  return c.compare(a, b);
+}
+
+/**
+ * 새것부터(마지막으로 연 때가 늦은 것부터). 345차: 같은 시각(256차 깨진 기록의 0·같은 ms)은 이름 자연 순서(화면 언어) — 전에는 저장소가 돌려준 차례
+ * (열쇠 「이름:크기」의 코드 단위 차례)라 「T10」이 「T2」 앞·「B」가 「a」 앞이었다
+ */
+export function newestFirst<T extends { time: number; name: string }>(list: readonly T[]): T[] {
+  return [...list].sort((a, b) => b.time - a.time || nameOrder(a.name, b.name));
 }
 
 /** 개수 한계를 넘어 지울 것들(오래된 것부터 넘친 만큼) */
