@@ -51,6 +51,8 @@ export function routeKey(k: KeyInput): KeyAction | null {
   if ((k.control === 'range' || k.control === 'scroll') && RANGE_KEYS.has(k.key)) return null;
   if (k.control === 'radio' && ARROW_KEYS.has(k.key)) return null;
   const mod = !!(k.ctrl || k.meta);
+  // 348차(브라우저 예약 단축키 감사 — NC 337차 꼴): Shift+Ctrl·⌘+O는 Chrome·Edge 북마크(즐겨찾기) 관리자·Firefox 라이브러리 — 도움말(Ctrl·⌘+O)에 없는 조합이라 열기로 막지 않는다
+  if (mod && k.shift && (k.key === 'o' || k.key === 'O')) return null;
   if (mod && !k.alt && (k.key === 'o' || k.key === 'O')) return 'open';
   if (mod && !k.alt && k.hasDoc && (k.key === 'z' || k.key === 'Z')) return k.shift ? 'redo' : 'undo';
   if (k.ctrl && !k.meta && !k.alt && !k.shift && k.hasDoc && (k.key === 'y' || k.key === 'Y')) return 'redo';

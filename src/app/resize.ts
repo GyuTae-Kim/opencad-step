@@ -225,6 +225,8 @@ export class PanelResizer {
   private key(e: KeyboardEvent): void {
     // 274차: Alt·⌘ + ←·→는 브라우저 뒤로·앞으로 가기 — 폭 바꾸기로 막지 않는다(전에는 손잡이에 초점이 있으면 뒤로 가기 대신 패널 폭이 바뀌었다)
     if ((e.altKey || e.metaKey) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    // 348차: Alt+Home은 브라우저 홈페이지(Windows·Linux Chrome·Edge·Firefox) — 기본 크기로 막지 않는다(같은 꼴)
+    if (e.altKey && e.key === 'Home') return;
     const n = this.isNarrow;
     const grow = n ? 'ArrowUp' : 'ArrowLeft';
     const shrink = n ? 'ArrowDown' : 'ArrowRight';
