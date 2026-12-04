@@ -23,6 +23,8 @@ export interface TreeRow {
   body?: number;
   /** 선 형상 몸체 줄이면 마디 선 형상(lineIds) 안의 차례(1부터) */
   wire?: number;
+  /** 349차: 형제 수(줄 수 한도로 잘려 그리지 않은 형제도 센다 — 나무 aria-setsize) */
+  size?: number;
 }
 
 /** 펼칠 것이 있는 마디: 자식 마디나 몸체 줄 */
@@ -51,7 +53,7 @@ export function visibleRows(roots: readonly ProductNode[], expanded: ReadonlySet
     if (rows.length < limit) rows.push(r);
     else truncated = true;
   };
-  const walk = (nodes: readonly ProductNode[], prefix: string, depth: number): void => {
+  const walk = (nodes: readonly ProductNode[], prefix: string, depth: number, size: number): void => {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i]!;
       const key = prefix ? `${prefix}/${i}` : String(i);
@@ -59,14 +61,17 @@ export function visibleRows(roots: readonly ProductNode[], expanded: ReadonlySet
       const open = kids && expanded.has(key);
       total++;
       // 넘친 뒤에는 줄 수만 센다(마디 아래 id 모으기를 하지 않게)
-      if (rows.length < limit) rows.push({ key, node: n, depth, hasChildren: kids, open, meshIds: subtreeMeshIds(n), itemIds: subtreeItemIds(n) });
+      if (rows.length < limit) rows.push({ key, node: n, depth, hasChildren: kids, open, meshIds: subtreeMeshIds(n), itemIds: subtreeItemIds(n), size });
       else truncated = true;
       if (!open) continue;
-      if (hasBodies(n)) for (const r of bodyRows(n, key, depth + 1)) push(r);
-      walk(n.children, key, depth + 1);
+      // 349차: 자식 줄(몸체 줄 + 자식 마디)의 형제 수 — 한도로 잘려도 잘리기 전 수
+      const bodies = hasBodies(n) ? bodyRows(n, key, depth + 1) : [];
+      const sz = bodies.length + n.children.length;
+      for (const r of bodies) push({ ...r, size: sz });
+      walk(n.children, key, depth + 1, sz);
     }
   };
-  walk(roots, '', 0);
+  walk(roots, '', 0, roots.length);
   return { rows, truncated, total };
 }
 
@@ -130,7 +135,7 @@ export function filterRows(
     if (rows.length < limit) rows.push(r);
     else truncated = true;
   };
-  const walk = (nodes: readonly ProductNode[], prefix: string, depth: number, all: boolean): void => {
+  const walk = (nodes: readonly ProductNode[], prefix: string, depth: number, all: boolean, size: number): void => {
     nodes.forEach((n, i) => {
       if (!all && !hit(n)) return;
       const key = prefix ? `${prefix}/${i}` : String(i);
@@ -140,15 +145,18 @@ export function filterRows(
       const kids = expandable(n);
       // 맞은 마디 아래는 보통 나무처럼(펼친 것만), 조상은 맞은 쪽으로 펼친다
       const open = kids && (all || self ? expanded.has(key) || (!all && childHit) : childHit);
-      push({ key, node: n, depth, hasChildren: kids, open, meshIds: subtreeMeshIds(n), itemIds: subtreeItemIds(n), match: self && !all });
+      push({ key, node: n, depth, hasChildren: kids, open, meshIds: subtreeMeshIds(n), itemIds: subtreeItemIds(n), match: self && !all, size });
       if (!open) return;
       const sub = all || (self && !childHit);
       // 몸체 줄: 보통 나무처럼이면 모두, 아니면 맞은 몸체만
-      if (hasBodies(n)) for (const r of bodyRows(n, key, depth + 1, sub ? undefined : (j) => bodyHit(n, j))) push(r);
-      walk(n.children, key, depth + 1, sub);
+      const bodies = hasBodies(n) ? bodyRows(n, key, depth + 1, sub ? undefined : (j) => bodyHit(n, j)) : [];
+      // 349차: 거른 형제 수(몸체 줄 + 보일 자식 마디 — 한도로 잘려도 잘리기 전 수)
+      const sz = bodies.length + (sub ? n.children.length : n.children.filter(hit).length);
+      for (const r of bodies) push({ ...r, size: sz });
+      walk(n.children, key, depth + 1, sub, sz);
     });
   };
-  walk(roots, '', 0, false);
+  walk(roots, '', 0, false, roots.filter(hit).length);
   return { rows, truncated, total, matches };
 }
 

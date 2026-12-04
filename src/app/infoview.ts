@@ -88,10 +88,12 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
   const warns = s.warnings ?? [];
   if (warns.length) {
     const LIMIT = 300;
+    // 349차(WCAG 1.3.1·4.1.2): 자른 목록이면 항목마다 전체 경고 수·자리(화면 읽기가 「300개 목록」이 아니라 「N개 가운데 M번째」로 읽는다)
+    const cut = warns.length > LIMIT;
     out.push(
       section(
         `경고 ${fmtCount(warns.length)}개`,
-        h('ul', { class: 'warn-list' }, ...warns.slice(0, LIMIT).map((w) => h('li', {}, ...warningNodes(clipText(w))))),
+        h('ul', { class: 'warn-list' }, ...warns.slice(0, LIMIT).map((w, i) => h('li', cut ? { 'aria-setsize': String(warns.length), 'aria-posinset': String(i + 1) } : {}, ...warningNodes(clipText(w))))),
         warns.length > LIMIT ? h('p', { class: 'hint' }, `처음 ${LIMIT}개만 보입니다.`) : null,
       ),
     );
