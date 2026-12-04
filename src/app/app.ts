@@ -92,7 +92,12 @@ interface Loading {
   stage: string;
   /** 248차: 주소로 받는 동안 받은 양(「1.2 MB / 3.4 MB」) — 단계 칸(알림 칸) 밖 백분율 자리에 */
   amount?: string;
+  /** 350차(진행 표시 ③): 받는 크기를 모름(content-length 없음·전송 압축) — 막대는 값 없는 모름 꼴(aria-valuenow 없음), 상태 막대도 받은 양 */
+  unknown?: boolean;
 }
+
+/** 350차(진행 표시 ①): 주소 받기가 진행을 알리면 막대 앞 몫(0~30%)이 받기, 해석은 그 뒤(30~100%) — 전에는 받기가 0~100%를 다 쓰고 해석이 0%부터 다시였다 */
+const READ_SHARE = 0.3;
 
 /** window.opencadApp.state 꼴(자동 확인용) */
 export interface AppState {
@@ -952,11 +957,15 @@ export class StepApp {
     this.setLoading({ name, fraction: 0, stage: '파일 읽는 중' });
     // 첫 문서면 3D 뷰어 코어를 읽기·해석과 함께 받기 시작한다(실패는 ensureViewer가 알린다)
     if (!this.viewer) void loadViewerCore().catch(() => undefined);
+    // 350차(진행 표시 ①): 해석 진행이 놓일 자리 — 받기가 진행을 알렸으면 막대 앞 몫(READ_SHARE) 뒤
+    let base = 0;
     try {
       const buf = await read(ac.signal, (fraction, stage) => {
         // 248차(WCAG 4.1.3): 주소 받기의 받은 양(「받기 …」)은 단계 글에 넣지 않는다 — 단계 칸은 알림 칸이라 받은 양이 바뀔 때마다(80 ms) 다시 알렸다
         const got = stage.startsWith('받기 ');
-        if (seq === this.loadSeq) this.setLoading({ name, fraction, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined });
+        // 350차(①·③): 받기는 막대 앞 몫에, 크기를 모르는 받기(0 — openUrl)는 모름 꼴
+        base = READ_SHARE;
+        if (seq === this.loadSeq) this.setLoading({ name, fraction: fraction * base, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined, unknown: !fraction });
       });
       if (seq !== this.loadSeq) return false;
       reading = false;
@@ -967,7 +976,7 @@ export class StepApp {
         name,
         buf,
         (f, stage) => {
-          if (seq === this.loadSeq) this.setLoading({ name, fraction: f, stage: stageLabel(stage) });
+          if (seq === this.loadSeq) this.setLoading({ name, fraction: base + f * (1 - base), stage: stageLabel(stage) });
         },
         QUALITY_OPTIONS[quality],
       );
@@ -1082,7 +1091,8 @@ export class StepApp {
       if (lines.length) doc.scene.warnings = [...(doc.scene.warnings ?? []), ...lines];
     });
     const onProgress = (done: number, total: number) => {
-      this.upload = done < total ? done / Math.max(1, total) : null;
+      // 350차(진행 표시 ③): 묶어 그리기 조각을 기다리는 한 걸음(holdUpload 0/1 — 조각 받기·굽기 1~4초)은 길이를 모른다 — 「0%」 대신 백분율 없이(NaN — updateStatus)
+      this.upload = done < total ? (total > 1 ? done / total : NaN) : null;
       this.updateStatus();
     };
     v.setScene(doc.scene, { keepView: !!carry, ...(budgetMs ? { incremental: this.ent!.uploadOptions(), onProgress } : {}) });
@@ -3524,6 +3534,8 @@ export class StepApp {
     // 189차: 카드를 숨기는 차례(「취소」 누름·Esc·다 열림·실패 — 모두 여기)에 초점이 카드 안(「취소」)이었으면 숨긴 뒤 알림 칸과 같은 곳(166차)으로 — 3D 보기, 문서 전이면 「파일 열기」
     // (WCAG 2.4.3 — 전에는 숨은 버튼과 함께 문서로 빠졌다). 카드 밖이면 그대로(시작 화면에서 연 문서는 앞서 updateAll이 3D 보기로)
     const had = !l && this.busyEl.contains(document.activeElement);
+    // 350차: 앞 여는 중 상태(상태 막대가 지금 보이는 글 — 아래에서 견준다)
+    const was = this.loading;
     this.loading = l;
     this.busyEl.hidden = !l;
     // 346차(긴 작업 취소 — 287차 판정 (나) 꼴): 카드가 떠 있는 동안 안드로이드 뒤로 단추·뒤로 몸짓(닫기 요청)은 「취소」와 같은 길 — 전에는 받는 칸이 없어 브라우저가
@@ -3536,7 +3548,9 @@ export class StepApp {
     if (had) (this.doc ? this.viewer?.canvas : this.startOpen)?.focus({ preventScroll: true });
     if (l) {
       // 238차(WCAG 1.4.12): 말줄임 이름(.busy-name)은 말풍선에 전체 — 글 간격을 넓히면 더 일찍 잘리고 카드가 떠 있는 동안 다시 볼 곳이 없었다
-      this.busyName.textContent = this.busyName.title = clipText(l.name);
+      // 350차(진행 표시 ④): 진행 알림(해석 60 ms·받기 80 ms)마다 같은 값을 다시 쓰지 않는다 — 이름·백분율 자리·막대 폭·값·값 글·상태 막대는 바뀔 때만
+      // (전에는 알릴 때마다 모두 다시 써 정수 백분율이 그대로여도 진행 막대 값이 바뀜으로 났다 — 화면 낭독기의 진행 막대 알림)
+      if (this.busyName.title !== clipText(l.name)) this.busyName.textContent = this.busyName.title = clipText(l.name);
       // Keep stage messages separate from punctuation so every progress stage
       // uses its catalog entry, including worker-provided stage names.
       // 알림 칸이므로 단계가 바뀔 때만 바꾼다(진행할 때마다 같은 글을 다시 넣으면 다시 읽는다)
@@ -3551,13 +3565,26 @@ export class StepApp {
         } else put();
       }
       // 248차: 받은 양이 있으면 백분율 대신 그 글(알림 칸 밖 — 진행은 막대 aria-valuenow, 크기를 모르는 받기는 늘 「0%」였다)
-      this.busyPct.textContent = l.amount ?? fmtPercent(l.fraction);
-      this.busyBar.style.width = `${Math.round(Math.max(0.02, l.fraction) * 1000) / 10}%`;
-      this.busyBar.parentElement?.setAttribute('aria-valuenow', String(Math.round(l.fraction * 100)));
-      // 342차(WCAG 4.1.2): 막대 값 글은 그 보이는 글 — 크기를 모르는 받기는 값이 늘 0이라 받은 양 대신 「0%」를 읽었다
-      this.busyBar.parentElement?.setAttribute('aria-valuetext', this.busyPct.textContent ?? '');
+      const pct = l.amount ?? fmtPercent(l.fraction);
+      const w = `${Math.round(Math.max(0.02, l.fraction) * 1000) / 10}%`;
+      if (this.busyBar.style.width !== w) this.busyBar.style.width = w;
+      const bar = this.busyBar.parentElement;
+      if (bar) {
+        // 350차(③): 크기를 모르는 받기는 값 없는 막대(모름 — aria-valuenow 없음)
+        const now = l.unknown ? null : String(Math.round(l.fraction * 100));
+        if (bar.getAttribute('aria-valuenow') !== now) {
+          if (now === null) bar.removeAttribute('aria-valuenow');
+          else bar.setAttribute('aria-valuenow', now);
+        }
+        // 342차(WCAG 4.1.2): 막대 값 글은 그 보이는 글 — 백분율 자리와 함께 바꾼다(견줌은 값 글로 — 화면 글은 브라우저 번역이 바꿀 수 있다, 276차 (라))
+        if (bar.getAttribute('aria-valuetext') !== pct) {
+          this.busyPct.textContent = pct;
+          bar.setAttribute('aria-valuetext', pct);
+        }
+      }
     } else delete this.busyStage.dataset.stage;
-    this.updateStatus();
+    // 350차(④): 상태 막대 문서 칸은 그 글(이름·백분율 — 크기를 모르면 받은 양)이 바뀔 때만 다시 그린다(카드를 띄우고 거둘 때는 늘)
+    if (!l || !was || l.name !== was.name || (l.unknown ? l.amount : fmtPercent(l.fraction)) !== (was.unknown ? was.amount : fmtPercent(was.fraction))) this.updateStatus();
   }
 
   /**
@@ -3648,9 +3675,10 @@ export class StepApp {
     const d = this.doc;
     this.statusDoc.innerHTML = '';
     if (this.loading) {
-      this.statusDoc.append(h('span', {}, `${isolateText(this.loading.name)} 여는 중… ${fmtPercent(this.loading.fraction)}`));
+      // 350차(진행 표시 ③): 크기를 모르는 받기는 「0%」 대신 받은 양, 묶어 그리기 조각 기다림(NaN — showDoc)은 백분율 없이
+      this.statusDoc.append(h('span', {}, `${isolateText(this.loading.name)} 여는 중… ${this.loading.unknown ? this.loading.amount : fmtPercent(this.loading.fraction)}`));
     } else if (d) {
-      if (this.upload !== null) this.statusDoc.append(h('span', {}, `화면에 올리는 중 ${fmtPercent(this.upload)}`));
+      if (this.upload !== null) this.statusDoc.append(h('span', {}, Number.isNaN(this.upload) ? '화면에 올리는 중' : `화면에 올리는 중 ${fmtPercent(this.upload)}`));
       for (const it of docStatus(d)) this.statusDoc.append(h('span', { title: it.title ?? null }, it.text));
     } else {
       this.statusDoc.append(h('span', {}, 'STEP 파일을 열거나 끌어다 놓으세요'));

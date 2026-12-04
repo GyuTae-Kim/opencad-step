@@ -108,25 +108,26 @@ describe('248차 (1): 주소로 받는 동안 여는 중 단계 칸은 받은 �
     const amount = (got: number): string => `${formatBytes(got)} / ${formatBytes(total)}`;
     // n: 「파일 읽는 중…」 → 「파일 받는 중…」 한 번(받는 동안 조각 넷 — 전에는 조각마다 다른 글이라 네 번).
     // live: 단계 칸은 알림 칸, 받은 양 자리는 알림 칸 밖, 앱 상태의 단계는 단계 이름(받은 양 없이)
+    // 350차(진행 표시 ①): 받기는 막대 앞 몫(0~30% — 해석은 그 뒤)이라 받은 비율 × 0.3(전에는 17·33·57·67 — 받기 뒤 해석이 0%부터 다시)
     expect(await download(total, [500_000, 500_000, 700_000, 300_000])).toEqual({
       n: 1,
       seen: [
-        ['파일 받는 중…', amount(5e5), '17'],
-        ['파일 받는 중…', amount(1e6), '33'],
-        ['파일 받는 중…', amount(1.7e6), '57'],
-        ['파일 받는 중…', amount(2e6), '67'],
+        ['파일 받는 중…', amount(5e5), '5'],
+        ['파일 받는 중…', amount(1e6), '10'],
+        ['파일 받는 중…', amount(1.7e6), '17'],
+        ['파일 받는 중…', amount(2e6), '20'],
       ],
       live: [true, false, '파일 받는 중'],
     });
   });
 
-  it('크기를 모르는 받기(content-length 없음): 단계 칸은 한 번, 받은 양은 백분율 자리에(전에는 늘 「0%」), 막대는 0', async () => {
+  it('크기를 모르는 받기(content-length 없음): 단계 칸은 한 번, 받은 양은 백분율 자리에(전에는 늘 「0%」), 막대는 값 없음(350차 — 모름 꼴, 전에는 0)', async () => {
     expect(await download(null, [400_000, 400_000, 400_000])).toEqual({
       n: 1,
       seen: [
-        ['파일 받는 중…', formatBytes(4e5), '0'],
-        ['파일 받는 중…', formatBytes(8e5), '0'],
-        ['파일 받는 중…', formatBytes(1.2e6), '0'],
+        ['파일 받는 중…', formatBytes(4e5), null],
+        ['파일 받는 중…', formatBytes(8e5), null],
+        ['파일 받는 중…', formatBytes(1.2e6), null],
       ],
       live: [true, false, '파일 받는 중'],
     });

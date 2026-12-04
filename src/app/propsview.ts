@@ -118,10 +118,13 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
     r('관성 Ixx · Iyy · Izz', `${ax}${it.tensor.slice(0, 3).map(t).join(' · ')}`);
   }
   // 정확도(번역되는 글이라 값 칸을 번역층에 맡긴다). 계산 중이면 끝낸 입체 수
+  // 350차(진행 표시 ④): 정확도 줄에 마지막으로 넣은 원문(번역층이 옮긴 글과 견주지 않게) — refresh가 수가 그대로면 다시 쓰지 않는다
+  let said = '';
   if (pp.closed) {
     const acc = waiting
       ? { text: `곡면 적분 계산 중(입체 ${fmtCount(d.props.done)}/${fmtCount(d.props.total)})`, title: '문서를 연 뒤 닫힌 입체의 부피·모멘트를 B-rep 곡면과 모서리 곡선에서 따로 적분하고 있습니다.' }
       : accuracyText(pp, (v, dg) => f.num(v, dg));
+    said = acc.text;
     rows.push(h('div', { class: `prop-row${waiting ? ' pending acc' : ''}` }, h('dt', { class: 'k' }, '정확도'), h('dd', { class: 'v', title: acc.title }, acc.text)));
   }
   const b = pp.bounds;
@@ -182,7 +185,9 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
       const still = propsPendingFor(d, sel) && d.props.state === 'running';
       if (still && waiting) {
         const v = el.querySelector('.prop-row.pending.acc .v');
-        if (v) v.textContent = `곡면 적분 계산 중(입체 ${fmtCount(d.props.done)}/${fmtCount(d.props.total)})`;
+        // 350차(④): 큰 입체 하나를 여러 조각 동안 적분하면 끝낸 입체 수가 그대로인 알림이 잇달아 온다(앱은 250 ms마다) — 수가 바뀔 때만
+        const t = `곡면 적분 계산 중(입체 ${fmtCount(d.props.done)}/${fmtCount(d.props.total)})`;
+        if (v && t !== said) v.textContent = said = t;
         return null;
       }
       // 계산 중이 끝났거나(값이 왔거나 멈춤) 새로 계산 중이 되었을 때만 다시 그린다
