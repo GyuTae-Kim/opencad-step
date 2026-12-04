@@ -430,7 +430,8 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
   const failed = (toast: [string, string]): Pressed => ({ settled: OK, toasts: [toast], tracked: [], downloads: [], urls: [0, 0, 0], idle: IDLE });
 
   it('PNG 그림(X1 — 실제 코어 화면 그림): 캔버스 toBlob이 null·던짐, 임시 주소가 던짐이면 「그림을 저장하지 못했습니다: …」 하나·기록 0, 되면 저장 알림·기록 png·주소를 4초 뒤 거둠', async () => {
-    const IMAGE_FAIL = (e: unknown): [string, string] => ['error', `그림을 저장하지 못했습니다: ${errorText(e)}`];
+    // 336차(WCAG 3.1.2): 틀 끝 자리의 날 오류 글(영어 예외 문구)은 lang="en" 마디 — 앞 글 끝 FSI·마디 뒤 PDI(번역층이 그 자리를 갇힌 값으로 끼움 — warnparts.ts)
+    const IMAGE_FAIL = (e: unknown): [string, string] => ['error', `그림을 저장하지 못했습니다: ${String.fromCharCode(0x2068)}${errorText(e)}${String.fromCharCode(0x2069)}`];
     shot.mode = 'null';
     expect(await press(() => menuItem('PNG 그림'))).toEqual(failed(['error', '그림을 저장하지 못했습니다: 그림을 만들지 못했습니다']));
     shot.mode = 'throw';
@@ -464,7 +465,8 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
       },
     });
     try {
-      expect(await press(bigImage)).toEqual(failed(['error', `그림을 저장하지 못했습니다: ${errorText(NOT_BLOB)}`]));
+      // 336차: 날 오류 글은 lang="en" 마디(앞 글 끝 FSI·마디 뒤 PDI)
+      expect(await press(bigImage)).toEqual(failed(['error', `그림을 저장하지 못했습니다: ${String.fromCharCode(0x2068)}${errorText(NOT_BLOB)}${String.fromCharCode(0x2069)}`]));
       big.mode = 'reject';
       expect(await press(bigImage)).toEqual(failed(['error', '그림을 저장하지 못했습니다: 그림을 만들지 못했습니다(3200×2400)']));
       big.mode = 'throw';

@@ -139,6 +139,7 @@
   "tests/app/physpanel.test.ts": 785,
   "tests/app/picklist.test.ts": 2403,
   "tests/app/pickunit.test.ts": 506,
+  "tests/app/plain336.test.ts": 5555,
   "tests/app/pmiview.test.ts": 1250,
   "tests/app/pointer245.test.ts": 184,
   "tests/app/print275.test.ts": 1526,
