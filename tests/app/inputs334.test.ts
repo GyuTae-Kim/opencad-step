@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+/**
+ * 334차(WCAG 1.3.5 입력 목적 식별 — AA, NC 323차와 같은 주제 — 재발 막기): 손 떨림·한 손·운동 장애 사용자는 휴대폰에서 숫자 칸에 글자 자판이 뜨거나,
+ * 브라우저 자동 완성 목록이 칸을 덮거나, 이름·찾기 칸이 저절로 대문자·자동 고침으로 바뀌면 다시 고치느라 힘이 든다 — 칸마다 type·inputmode·autocomplete·
+ * spellcheck·autocapitalize·autocorrect·enterkeyhint가 그 칸이 받는 값에 맞는지.
+ * - 소스 글: 칸을 만드는 자리 12(SITES — 자판 있는 칸 4: search 1·number 2·text 1, 자판 없는 칸 8: file 2·range 2·checkbox 4), textarea·contenteditable을 만드는 자리 0,
+ *   src의 autocomplete 값은 off뿐(사용자 정보 토큰 0).
+ * - 실제 앱(StepApp — jsdom, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 같은 해석 함수로 — help333 꼴): 예제를 열고 패널 탭 다섯·표시 설정·그림 저장 대화 상자·
+ *   단면·분해·측정 막대에서 앱의 input·textarea·contenteditable을 모두 모아, 자판 있는 칸은 칸 표(FIELDS — README 개발 334차 표)대로인지와 받는 값 갈래 판정
+ *   ((나) 사용자 정보 칸 0 — 1.3.5 지킴, (다) 음수 칸은 decimal·numeric 아님·0 이상 소수 칸은 decimal, (라) 글자를 받는 칸은 자동 대문자·자동 고침·맞춤법 끔,
+ *   (마) id·name이 있는 칸(브라우저가 그 열쇠로 앞선 값을 남겨 목록을 띄움)은 autocomplete off)을, 자판 없는 칸은 type이 file·range·checkbox인지를 본다
+ *   (어긴 것 목록 전체를 메시지로). 334차 고침: 단면 위치 숫자 칸(id section-pos — 241차 고정)에 autocomplete off — 고치기 전 이 시험이 (마)로 실패.
+ * - 판단 거리(표에만): enterkeyhint(거르기는 search라 Enter가 이미 「검색」, 단면 위치·밀도는 change로 걸림), 밀도 칸 autocomplete(id·name 없음 — 목록 열쇠 없음).
+ * 셈 밖: 코어(.viewer-host — 칸 0), site-kit(언어 메뉴), 개발 하네스.
+ * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고
+ * 앱 시계는 setupFiles(tests/file-end-timers.ts)가 비운다. 12·17번: src 전체(.ts)를 소스 글로 읽는다.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { StepApp } from '../../src/app/app';
+import { closeDialog } from '../../src/app/dialog';
+import type { PanelTab } from '../../src/app/doc';
+import { parseStepFile } from '../../src/app/job';
+import { closeMenu } from '../../src/app/menu';
+import { packSceneNormals } from '../../src/app/normals';
+import type { ParseOptions } from '../../src/app/protocol';
+import { fake2d, fakeGL } from './fakeview';
+
+const ROOT = join(__dirname, '../..');
+const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
+/** dir 아래 .ts 전부(저장소 기준 경로, 이름 차례) */
+function tsFiles(dir: string): string[] {
+  return readdirSync(join(ROOT, dir))
+    .sort()
+    .flatMap((f) => (statSync(join(ROOT, dir, f)).isDirectory() ? tsFiles(`${dir}/${f}`) : f.endsWith('.ts') ? [`${dir}/${f}`] : []));
+}
+
+// ───────────────────────── 칸 표(README 개발 334차) ─────────────────────────
+
+/** 칸을 만드는 자리(파일 → type 차례). 새 칸을 만들면 여기와 아래 FIELDS(자판 있는 칸)·KEYLESS(자판 없는 칸)에 받는 값·속성을 적어야 통과 */
+const SITES: Record<string, string[]> = {
+  'src/app/app.ts': ['file', 'range'],
+  'src/app/explodebar.ts': ['text'],
+  'src/app/explodetool.ts': ['file'],
+  'src/app/panel.ts': ['search'],
+  'src/app/panelview.ts': ['checkbox'],
+  'src/app/pmiview.ts': ['checkbox', 'checkbox'],
+  'src/app/propsview.ts': ['number'],
+  'src/app/sectionbar.ts': ['range', 'number'],
+  'src/app/treeview.ts': ['checkbox'],
+};
+
+/** 표 칸 차례: type 다음 이 속성들, 끝은 브라우저 앞선 값 목록 열쇠(id·name — 있으면 'id'·'name', 없으면 '-') */
+const ATTRS = ['inputmode', 'autocomplete', 'spellcheck', 'autocapitalize', 'autocorrect', 'enterkeyhint'] as const;
+/** 자판 있는 칸: 받는 값(minus — 음수, letters — 글자·기호)과 지금 꼴 */
+const FIELDS: Record<string, { value: string; minus?: boolean; letters?: boolean; row: (string | null)[] }> = {
+  '모델 트리 거르기': { value: '찾기 글 — 부품·자리 이름·제품 번호(글자·수·기호, M6x20·g1)', minus: true, letters: true, row: ['search', null, 'off', 'false', 'off', 'off', null, '-'] },
+  '단면 위치(숫자)': { value: '축 좌표 — 음수·소수(123차, 표시 단위)', minus: true, row: ['number', null, 'off', null, null, null, null, 'id'] },
+  '분해 거리': { value: '거리 — 음수(반대쪽)·소수·단위 글(10 mm)·쌍반점 성분', minus: true, letters: true, row: ['text', 'text', 'off', 'false', 'off', 'off', 'done', '-'] },
+  '밀도 직접 입력(g/cm³)': { value: '0보다 큰 소수(g/cm³)', row: ['number', 'decimal', null, null, null, null, null, '-'] },
+};
+/** 자판 없는 칸 type(셈만 — 숨은 파일 고르기·밀대·보이기 상자) */
+const KEYLESS = ['checkbox', 'file', 'range'];
+/** 사용자 자신에 관한 정보의 autocomplete 토큰(HTML 자동 완성 — 1.3.5가 가리키는 목록) */
+const PERSONAL =
+  /^(?:name|honorific-prefix|given-name|additional-name|family-name|honorific-suffix|nickname|username|new-password|current-password|one-time-code|organization-title|organization|street-address|address-line[1-3]|address-level[1-4]|country|country-name|postal-code|cc-[a-z-]+|transaction-[a-z]+|language|bday(?:-[a-z]+)?|sex|url|photo|tel(?:-[a-z-]+)?|email|impp)$/;
+
+/** 어긴 것 목록을 한 번에(비어야 통과) */
+const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+
+describe('334차 칸을 만드는 자리(소스 글)', () => {
+  it('input을 만드는 자리 12(자판 있는 칸 4 — search 1·number 2·text 1, 자판 없는 칸 8 — file 2·range 2·checkbox 4), textarea·contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+    const sites: Record<string, string[]> = {};
+    const editable: string[] = [];
+    const auto = new Set<string>();
+    for (const f of tsFiles('src')) {
+      const t = read(f);
+      for (const m of t.matchAll(/(?:\bh\(|createElement\()\s*'(input|textarea)'/g))
+        (sites[f] ??= []).push(m[1] === 'textarea' ? 'textarea' : (/type:\s*'(\w+)'/.exec(t.slice(m.index, m.index + 400))?.[1] ?? '(type 없음)'));
+      for (const m of t.matchAll(/setAttribute\(\s*'contenteditable'|\.contentEditable\s*=|'contenteditable'\s*:|\bcontenteditable\s*:/gi)) editable.push(`${f}:${t.slice(0, m.index).split('\n').length}`);
+      for (const m of t.matchAll(/\bautocomplete:\s*'([^']*)'/g)) auto.add(m[1]!);
+    }
+    const all = Object.values(sites).flat();
+    const keyed = all.filter((t) => !KEYLESS.includes(t));
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 12, 4, [], ['off']]);
+    // 표: 자판 있는 칸 넷이 FIELDS 넷, 사용자 정보 칸 0
+    expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row.slice(1, 7).some((v) => v && PERSONAL.test(v))).length]).toEqual([4, 0]);
+  });
+});
+
+// ───────────────────────── 실제 앱 ─────────────────────────
+
+/** 해석 워커 대신(같은 해석 함수 — help333 꼴) */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessageerror: ((ev: unknown) => void) | null = null;
+  terminated = false;
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions }): void {
+    const say = (data: unknown): void => void (!this.terminated && this.onmessage?.({ data }));
+    if (m.type === 'parse')
+      setTimeout(
+        () =>
+          void parseStepFile(m.name!, m.bytes!, () => {}, m.options).then(
+            (result) => {
+              packSceneNormals(result.scene);
+              say({ id: m.id, type: 'done', result });
+            },
+            (e: unknown) => say({ id: m.id, type: 'error', message: String(e) }),
+          ),
+        0,
+      );
+    else if (m.type === 'surfaces') setTimeout(() => say({ id: m.id, type: 'surfaces', data: null }), 0);
+    else if (m.type === 'props') setTimeout(() => say({ id: m.id, type: 'props', results: [], done: 0, total: 0, finished: true, timedOut: 0, ms: 0 }), 0);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+/** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
+async function settle(): Promise<void> {
+  await frame();
+  await frame();
+  let last = Date.now();
+  const end = last + 15_000;
+  const mo = new MutationObserver(() => (last = Date.now()));
+  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
+  } finally {
+    mo.disconnect();
+  }
+  if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+}
+/** 넓은 화면 마우스(앱이 듣는 질의 — 모두 아님) */
+function fakeMatchMedia(media: string): unknown {
+  return { media, matches: false, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} };
+}
+
+/** 자판이 뜨는 칸인지(textarea·contenteditable·글 꼴 input) */
+const keyboard = (el: HTMLElement): boolean => !(el instanceof HTMLInputElement) || !['checkbox', 'radio', 'file', 'range', 'color', 'button', 'submit', 'reset', 'image', 'hidden'].includes(el.type);
+/** 칸 표 이름 */
+function nameOf(el: HTMLElement): string {
+  if (el.matches('input.tree-filter')) return '모델 트리 거르기';
+  if (el.matches('input.section-num')) return '단면 위치(숫자)';
+  if (el.matches('input.explode-num')) return '분해 거리';
+  if (el.matches('input.dlg-input')) return el.getAttribute('aria-label') ?? '(이름 없는 대화 칸)';
+  return `${el.tagName.toLowerCase()}${el instanceof HTMLInputElement ? `[${el.type}]` : ''}.${el.className || '-'}`;
+}
+/** 칸 꼴 한 줄(FIELDS row 차례) */
+function rowOf(el: HTMLElement): (string | null)[] {
+  const type = el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase();
+  return [type, ...ATTRS.map((a) => el.getAttribute(a)), el.id ? 'id' : el.getAttribute('name') ? 'name' : '-'];
+}
+/** 받는 값 갈래 판정(어긴 것 글) */
+function judge(name: string, el: HTMLElement): string[] {
+  const f = FIELDS[name];
+  if (!f) return [`${name}: 칸 표에 없는 자판 칸 — 받는 값과 속성을 FIELDS·README 표에`];
+  const out: string[] = [];
+  const at = (a: string): string | null => el.getAttribute(a);
+  const type = el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase();
+  // (나) 1.3.5: 사용자 자신에 관한 정보 칸은 없다 — 생기면 알맞은 토큰을 표에(지금은 그 칸이 없어 지킴)
+  const tokens = (at('autocomplete') ?? '').split(/\s+/).filter(Boolean);
+  if (tokens.some((t) => PERSONAL.test(t)) || ['email', 'tel', 'password', 'url'].includes(type)) out.push(`${name}: 사용자 정보 칸(${type} · ${tokens.join(' ')}) — 표에 없다`);
+  // (다) 숫자 자판: iOS 소수·숫자 자판에는 「−」·글자·쌍반점이 없다
+  const mode = at('inputmode');
+  if (f.minus && (mode === 'decimal' || mode === 'numeric')) out.push(`${name}: 음수를 받는데 inputmode ${mode}`);
+  if (type === 'number' && !f.minus && mode !== 'decimal') out.push(`${name}: 0보다 큰 소수 칸인데 inputmode ${mode}(decimal이어야 — 손가락 기기 소수 자판)`);
+  if (type === 'number' && f.letters) out.push(`${name}: 글자(단위·이름)를 받는데 type number`);
+  // (라) 글자를 받는 칸: 자동 대문자·자동 고침(Safari — spellcheck는 밑줄만)·맞춤법 끔
+  if (f.letters) {
+    if (at('autocapitalize') !== 'off') out.push(`${name}: 자동 대문자가 켜짐(「g1」 → 「G1」)`);
+    if (at('autocorrect') !== 'off') out.push(`${name}: 자동 고침이 켜짐(이름·번호·단위가 다른 낱말로)`);
+    if (at('spellcheck') !== 'false') out.push(`${name}: 맞춤법 검사가 켜짐`);
+  }
+  // (마) id·name이 있으면 브라우저가 그 열쇠로 친 값을 남겨 다음 초점에 앞선 값 목록이 칸 밑(3D 보기·패널)을 덮는다
+  const key = el.id || at('name');
+  if (key && at('autocomplete') !== 'off') out.push(`${name}: 목록 열쇠(${el.id ? `id ${el.id}` : `name ${key}`})가 있는데 autocomplete="off"가 없음 — 앞선 값 목록이 칸 밑을 덮을 수 있음`);
+  return out;
+}
+
+describe('334차 실제 앱: 화면마다 앱의 칸을 모두 모아 받는 값에 맞는 자판·자동 완성·자동 고침 속성인지', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia };
+  const inner = (): { panel: { setTab(t: PanelTab): void } } => app as unknown as { panel: { setTab(t: PanelTab): void } };
+
+  beforeAll(async () => {
+    // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(help333과 같은 목록)
+    await import('opencad-viewer3d/mergegl');
+    await import('opencad-viewer3d/pickpreview');
+    await import('../../src/app/viewerkit');
+    await import('../../src/app/tangent');
+    await import('../../src/app/export');
+    await import('../../src/app/selink');
+    await import('../../src/app/explodebar');
+    await import('../../src/app/sample');
+    await import('../../src/facesurf');
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = fakeMatchMedia;
+    g.Worker = FakeWorker;
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    history.replaceState(null, '', '/');
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    await app.start();
+    await settle();
+    if (!(await app.openSample())) throw new Error('예제가 열리지 않음');
+    await settle();
+  });
+
+  afterAll(() => {
+    closeMenu();
+    closeDialog();
+    root?.remove();
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = saved.getContext;
+    Element.prototype.getBoundingClientRect = saved.rect;
+    g.ResizeObserver = saved.ro;
+    g.matchMedia = saved.mm;
+    g.Worker = saved.worker;
+  });
+
+  it('패널 탭 다섯·표시 설정·그림 저장·단면·분해·측정 화면의 칸이 칸 표대로, 받는 값 갈래 판정에 어긴 것 0', async () => {
+    const bad: string[] = [];
+    /** 자판 있는 칸 이름 → 꼴 한 줄 */
+    const table = new Map<string, (string | null)[]>();
+    /** 자판 없는 칸 type */
+    const keyless = new Set<string>();
+    /** 화면마다 모은 칸 수 */
+    const counts: Record<string, number> = {};
+    let core = 0;
+    const look = (screen: string): void => {
+      const els = [...document.querySelectorAll<HTMLElement>('input, textarea, [contenteditable]:not([contenteditable="false"])')];
+      counts[screen] = els.length;
+      for (const el of els) {
+        if (el.closest('.viewer-host')) {
+          core++;
+          continue;
+        }
+        if (!keyboard(el)) {
+          const t = (el as HTMLInputElement).type;
+          if (!KEYLESS.includes(t)) bad.push(`${screen}: 자판 없는 칸 표에 없는 type ${t}(${nameOf(el)})`);
+          keyless.add(t);
+          continue;
+        }
+        const name = nameOf(el);
+        const row = rowOf(el);
+        const prev = table.get(name);
+        if (prev && JSON.stringify(prev) !== JSON.stringify(row)) bad.push(`${screen} ${name}: 화면마다 꼴이 다름 ${JSON.stringify(prev)} → ${JSON.stringify(row)}`);
+        if (!prev) bad.push(...judge(name, el).map((s) => `${screen} ${s}`));
+        table.set(name, row);
+      }
+    };
+
+    // 패널 탭 다섯(모델 트리 거르기·부품별 보이기·속성 밀도·PMI·레이어·정보)
+    for (const tab of ['tree', 'props', 'pmi', 'layers', 'info'] as PanelTab[]) {
+      inner().panel.setTab(tab);
+      await settle();
+      look(`패널 ${tab}`);
+    }
+    inner().panel.setTab('tree');
+    await settle();
+
+    // 대화 상자(표시 설정·그림 저장 — 고르기 칸뿐, 글 칸 0)
+    app.showDisplaySettings();
+    await settle();
+    look('표시 설정');
+    closeDialog();
+    app.showImageDialog();
+    await settle();
+    look('그림 저장');
+    closeDialog();
+    await settle();
+
+    // 단면(밀대·위치 숫자 칸)
+    app.setSectionAxis('z');
+    await settle();
+    look('단면');
+    app.setSectionAxis(null);
+    await settle();
+
+    // 분해(정도 밀대·거리 칸)
+    app.toggleExplode(true);
+    await settle();
+    look('분해');
+    app.toggleExplode(false);
+    await settle();
+
+    // 측정(종류 라디오·누름 단추뿐 — 글 칸 0)
+    app.toggleMeasure(true);
+    await settle();
+    look('측정');
+    app.toggleMeasure(false);
+    await settle();
+
+    const want = Object.fromEntries(Object.entries(FIELDS).map(([n, f]) => [n, f.row]));
+    const missing = Object.keys(FIELDS).filter((n) => !table.has(n));
+    if (missing.length) bad.push(`화면에서 만나지 못한 칸: ${missing.join('·')}`);
+    expect({ table: Object.fromEntries(table), keyless: [...keyless].sort(), core, bad }, `화면마다 칸 수 ${JSON.stringify(counts)}`).toEqual({
+      table: want,
+      keyless: ['checkbox', 'file', 'range'],
+      core: 0,
+      bad: [],
+    });
+    none(bad);
+  }, 30_000);
+});

@@ -49,8 +49,8 @@ export class SectionBar {
     // 위치 숫자 칸(표시 단위): 바꾸면 그 위치로(Enter·초점 잃기). 123차: 원점을 걸친 장면은 음수 위치를 쳐 넣어야 해 inputmode="decimal"을 두지 않는다
     // (소수 자판은 음수 기호를 약속하지 않음 — 휴대폰·태블릿 자판은 type="number"에 맞춰 브라우저가 고른다)
     // 174차: 옆에 보이는 단위 글(mm·in·m)을 설명으로 잇는다(WCAG 3.3.2 — 이름 뒤에 단위가 들림, 단면 막대는 하나뿐이라 고정 id)
-    // 241차: 이름표·숫자 칸 id도 고정(축 단면이면 이름이 이름표를 품게 — sync)
-    this.num = h('input', { type: 'number', class: 'section-num', id: 'section-pos', step: 'any', 'aria-label': '단면 위치(숫자)', 'aria-describedby': 'section-unit' });
+    // 241차: 이름표·숫자 칸 id도 고정(축 단면이면 이름이 이름표를 품게 — sync). 334차(WCAG 1.3.5 감사): 고정 id는 브라우저가 친 값을 남기는 열쇠라 다음 초점에 앞선 값 목록이 막대 밑 3D 보기를 덮을 수 있었다 — 자동 완성 끔(거르기·분해 거리 칸과 같게)
+    this.num = h('input', { type: 'number', class: 'section-num', id: 'section-pos', step: 'any', 'aria-label': '단면 위치(숫자)', 'aria-describedby': 'section-unit', autocomplete: 'off' });
     this.num.addEventListener('change', () => this.applyNumber());
     this.num.addEventListener('keydown', (e) => {
       // 263차: 입력기 조합 중 Enter는 조합을 끝내는 키 — 걸지 않는다(브라우저가 아직 빈 값이면 「읽지 못했습니다」로 되돌렸다)
