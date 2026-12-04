@@ -278,8 +278,3 @@ export function measureEntities(A: Entity, B: Entity, size = 1): EntityMeasure {
   }
   return { lines, annotations: anns };
 }
-
-/** 개체 하나의 요약(이름표, 덧그림): 원은 중심 점, 그 밖은 기준점 */
-export function entityAnnotation(e: Entity): Annotation {
-  return { kind: 'point', a: anchorOf(e) };
-}

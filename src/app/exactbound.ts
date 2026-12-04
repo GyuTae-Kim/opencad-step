@@ -28,7 +28,7 @@
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
- * 한도는 쉰 틈을 뺀 시계로 보므로 한 번에 돌린 것(certifyConcave)과 같은 일·같은 답이다.
+ * 한도는 쉰 틈을 뺀 시계로 보므로 한 번에 돌린 것(drain)과 같은 일·같은 답이다.
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
 import type { BsplineDef } from '../edgecurve';
@@ -554,21 +554,6 @@ export interface ConcaveCandidate {
   distance: number;
 }
 
-/**
- * 오목한 자리 받기(머리글 규칙): 두 부품 사이 최소 거리가 정말 candidate.distance인지. 두 면이 H에 나란한 오목한 짝이고 모든 면 짝이 그보다 가깝지 않음을
- * 보이면 true. size는 장면 크기(허용치 기준), deadline은 performance.now() 한도(한 번에 끝까지 — certifySteps를 쉬지 않고 돌린다)
- */
-export function certifyConcave(
-  cand: ConcaveCandidate,
-  fx: SnapFaceIndex,
-  ex: SnapEdgeIndex | null,
-  size: number,
-  deadline: number,
-  trace: ((why: string) => void) | null = null,
-): boolean {
-  return drain(certifySteps(cand, fx, ex, size, deadline, trace, clock));
-}
-
 /** 생성기를 쉬지 않고 끝까지 돌린 값 */
 export function drain<T>(g: Generator<void, T, void>): T {
   for (;;) {
@@ -637,7 +622,11 @@ export function sliced<T>(
   };
 }
 
-/** certifyConcave를 쉴 틈(yield)을 주며 — now는 한도를 보는 시계 */
+/**
+ * 오목한 자리 받기(머리글 규칙): 두 부품 사이 최소 거리가 정말 candidate.distance인지. 두 면이 H에 나란한 오목한 짝이고 모든 면 짝이 그보다 가깝지 않음을
+ * 보이면 true. size는 장면 크기(허용치 기준), deadline은 now(한도를 보는 시계)의 한도. 쉴 틈(yield)을 주며 돈다 — 한 번에 끝까지는 drain, 시간 조각은 sliced
+ * (345차: 아무도 부르지 않던 한 번에 돌리는 꼴 certifyConcave를 지웠다)
+ */
 export function* certifySteps(
   cand: ConcaveCandidate,
   fx: SnapFaceIndex,
