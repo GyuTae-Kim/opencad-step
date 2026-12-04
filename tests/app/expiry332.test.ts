@@ -414,7 +414,8 @@ describe('332차 (B) 시험 조각이 작업 시간 제한·취소로 끊기면 
     if ((script.match(/\bgh api\b/g) ?? []).length !== 1 || !script.includes('/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100')) bad.push('작업 목록(이 실행 시도)을 한 번만 받지 않음');
     if (!script.includes('tee -a "$GITHUB_STEP_SUMMARY"')) bad.push('요약에 쓰지 않음');
     if (!/^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m.test(job)) bad.push('test 작업 권한이 contents·actions 읽기가 아님');
-    if (!/^permissions:\n {2}contents: read$/m.test(CI) || CI.split('actions: read').length !== 2) bad.push('actions 읽기가 test 작업 밖(워크플로 기본값)에도 있음');
+    // 337차: 조각 가르기 작업(triage — actions 읽기 하나만, workflows289 337차)에도 하나 — 워크플로 기본값은 그대로 contents 읽기만
+    if (!/^permissions:\n {2}contents: read$/m.test(CI) || CI.split('actions: read').length !== 3) bad.push('actions 읽기가 test·triage 작업 밖(워크플로 기본값)에도 있음');
     none(bad);
   });
 
