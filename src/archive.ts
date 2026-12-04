@@ -445,7 +445,7 @@ export async function zipEntryData(b: Uint8Array, e: ZipEntry, opts: InflateOpti
     const plausible = e.size > 0 && e.size <= maxInflatedSize(raw.length);
     if (plausible && e.size > limit) throw overLimitError(limit);
     out = await inflate(raw, 'deflate-raw', plausible ? { ...opts, sizeHint: e.size } : opts);
-  } else throw new Error(`ZIP 압축 방식 ${e.method}${ZIP_METHODS[e.method] ? `(${ZIP_METHODS[e.method]})` : ''}은 지원하지 않습니다(저장·deflate만). 압축을 푼 .stp 파일을 여십시오.`);
+  } else throw new Error(`ZIP 압축 방식 ${e.method}${ZIP_METHODS[e.method] ? `(${ZIP_METHODS[e.method]})` : ''}은(는) 지원하지 않습니다(저장·deflate만). 압축을 푼 .stp 파일을 여십시오.`);
   if (crc32(out) !== e.crc) throw new Error(`ZIP 항목 ${isolated(e.name)}이(가) 손상되었습니다(CRC 불일치).`);
   return out;
 }

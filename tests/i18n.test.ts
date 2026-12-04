@@ -364,7 +364,7 @@ describe('language URLs and UI presentation', () => {
     // 상태 막대 "읽기 1.25초", 말풍선 "해석 … · 워커 전체 …"(초·분이 틀 자리에 잡혀 한국어로 남던 것), ZIP 설명 꼬리, 내보내기 알림, 정보 탭
     const built = ['읽기 1.25초', '읽기 2분 5초', '읽기 850 ms', '해석 1.25초 · 삼각화 850 ms · 워커 전체 2.5초 · 화면까지 3분 9초', '워커 전체 1분 · 화면까지 1분 2초',
       'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 빈 ZIP입니다.', 'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: a.txt, b.pdf',
-      'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: a, b, c, d, e, f 외 3개', 'ZIP 압축 방식 99(AES 암호)은 지원하지 않습니다(저장·deflate만). 압축을 푼 .stp 파일을 여십시오.',
+      'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: a, b, c, d, e, f 외 3개', 'ZIP 압축 방식 99(AES 암호)은(는) 지원하지 않습니다(저장·deflate만). 압축을 푼 .stp 파일을 여십시오.',
       'STL로 내보냈습니다: 메시 3개 · 삼각형 1,234개 · 단위 모름', '정보 (경고 3)', '정보', '1분 5초', '2.5초'];
     for (const code of ['en', 'ja', 'zh-CN', 'de'])
       for (const text of built) expect(translate(text, code), `${code}: ${text}`).not.toMatch(hangul);
