@@ -480,6 +480,15 @@ export interface Unpacked {
  */
 export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: number) => void): Promise<Unpacked> {
   const out: Unpacked = { bytes, containers: [], packedSize: bytes.length, notes: [] };
+  // 350차(진행 표시 ①): 겹친 압축(ZIP 안 .stp.gz·gzip 안 ZIP)은 겹마다 풀기가 0~1을 다시 알려 진행이 뒤로 갔다(15% → 4%) — 겹마다 남은 몫 안에서.
+  // 다음 겹이 있는 줄 아는 ZIP 안 압축 STEP은 반, 다음 겹을 모른 채 다 쓴 뒤 겹(gzip 안 ZIP)은 그 자리에 머문다
+  let lo = 0;
+  const part = (share: number) => {
+    const from = lo;
+    const span = (1 - from) * share;
+    lo += span;
+    return onProgress && ((f: number) => onProgress(from + f * span));
+  };
   for (let depth = 0; depth < 3; depth++) {
     const kind = sniffContainer(out.bytes.subarray(0, 64 * 1024));
     if (kind === 'xml') {
@@ -489,7 +498,7 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
     if (kind === 'gzip') {
       out.containers.push('gzip');
       try {
-        out.bytes = await inflate(out.bytes, 'gzip', { onProgress, sizeHint: gzipSizeHint(out.bytes), accept: worthUnpacking });
+        out.bytes = await inflate(out.bytes, 'gzip', { onProgress: part(1), sizeHint: gzipSizeHint(out.bytes), accept: worthUnpacking });
       } catch (e) {
         // 앞 64 KiB가 STEP·압축이 아니다: 그 앞부분으로 다음 차례가 거절을 정한다(다 푼 것과 같은 판정·같은 글)
         if (!(e instanceof InflateStopped)) throw e;
@@ -518,7 +527,7 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
     }
     out.entry = pick.name;
     try {
-      out.bytes = await zipEntryData(out.bytes, pick, { onProgress, accept: worthUnpacking });
+      out.bytes = await zipEntryData(out.bytes, pick, { onProgress: part(plain.length ? 1 : 0.5), accept: worthUnpacking });
     } catch (e) {
       if (!(e instanceof InflateStopped)) throw e;
       out.bytes = e.head;

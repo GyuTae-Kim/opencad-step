@@ -236,9 +236,10 @@ const ROWS: Row[] = [
     kind: '진행',
     heard: 'out',
     sites: { [`${APP} text`]: 2 },
+    // 350차(진행 표시 ③④): 값·글은 바뀔 때만 쓰고, 크기를 모르는 받기는 값 없는 막대(progress350)
     proof: [
-      [APP, /this\.busyBar\.parentElement\?\.setAttribute\('aria-valuenow'/],
-      [APP, /this\.busyPct\.textContent = l\.amount \?\? fmtPercent\(l\.fraction\);/],
+      [APP, /if \(bar\.getAttribute\('aria-valuenow'\) !== now\) \{\n\s*if \(now === null\) bar\.removeAttribute\('aria-valuenow'\);\n\s*else bar\.setAttribute\('aria-valuenow', now\);/],
+      [APP, /const pct = l\.amount \?\? fmtPercent\(l\.fraction\);[\s\S]*?if \(bar\.getAttribute\('aria-valuetext'\) !== pct\) \{\n\s*this\.busyPct\.textContent = pct;/],
     ],
   },
   {
@@ -279,7 +280,8 @@ const ROWS: Row[] = [
     kind: '진행',
     heard: 'out',
     sites: { ['src/app/propsview.ts text']: 1 },
-    proof: [['src/app/propsview.ts', /v\.textContent = `곡면 적분 계산 중\(입체/]],
+    // 350차(진행 표시 ④): 끝낸 입체 수가 바뀔 때만(progress350)
+    proof: [['src/app/propsview.ts', /const t = `곡면 적분 계산 중\(입체 [^\n]*\n\s*if \(v && t !== said\) v\.textContent = said = t;/]],
   },
   {
     id: 'N11',
