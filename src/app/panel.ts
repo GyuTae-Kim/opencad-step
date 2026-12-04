@@ -226,7 +226,7 @@ export class Panel {
       const held = this.interferenceEl?.contains(document.activeElement);
       if (held) (document.activeElement as HTMLElement).blur();
       this.renderBody();
-      if (held) this.checkBtn?.focus();
+      if (held) this.checkBtn?.focus({ preventScroll: true });
     }
   }
 
@@ -319,7 +319,7 @@ export class Panel {
     if (refocus) {
       const inp = this.body.querySelector<HTMLInputElement>('.tree-filter');
       if (inp) {
-        inp.focus();
+        inp.focus({ preventScroll: true });
         inp.setSelectionRange(refocus.start, refocus.end);
       }
     } else if (rowKey) this.tree?.focusKey(rowKey, !!active?.classList.contains('eye'));
