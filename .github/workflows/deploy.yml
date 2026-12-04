@@ -49,6 +49,8 @@ jobs:
   # 「Test shard skipped」). 아니면(PR 없는 push·트리 다름·조각 실패·판정 실패 — continue-on-error) 전처럼 돈다(요약 「Test shard runs: 까닭」). workflow_dispatch는
   # 판정하지 않고 늘 돈다. 빌드(tsc·vite build·두 검사)·test:seo·실제 사이트 확인은 그대로. 잃는 것: 같은 트리의 흔들리는 시험을 main에서 한 번 더 잡던 몫
   # (307차 main 배포 47054075836 실패가 그것 — 사이트가 33분 옛 판; 흔들림은 고칠 거리이지 배포를 막을 거리가 아니다)
+  # 347차: 최근 세 배포(344~346차 병합)에서 조각 1~2개의 첫 조회 `commits/{sha}/pulls`가 병합 1~5초 뒤 빈 답(「no pull request merged」)이라 그 조각이 돌아
+  # deploy가 build 끝보다 23~38초 늦었다 — 빈 답이면 병합 커밋 첫 줄의 PR 번호로 `pulls/{번호}`를 읽어 merge_commit_sha가 이 커밋일 때만 머리로 쓴다(기다리거나 다시 묻지 않음)
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -70,9 +72,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHARDS: ${{ strategy.job-total }}
+          # 347차: 병합 커밋 글(파일 글처럼 남이 쓴 글 — 셸에 끼우지 않고 환경 변수로만 읽는다)
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           r="repos/$GITHUB_REPOSITORY"
           head=$(gh api "$r/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""')
+          # 347차: 병합 바로 뒤 몇 초는 위 조회(커밋 → PR 색인)가 빈 답을 줄 수 있다 — 빈 답이면 병합 커밋 첫 줄 끝 「(#번호)」의 PR을 바로 읽고,
+          # 그 PR의 병합 커밋이 이 커밋일 때만 머리로 쓴다(제목은 글일 뿐 — 커밋 SHA로 확인, 아래 트리·검사 판정은 그대로). 못 찾으면 전처럼 돈다
+          if [ -z "$head" ]; then
+            n=$(printf '%s\n' "$HEAD_MESSAGE" | sed -n '1s/.*(#\([0-9][0-9]*\))$/\1/p')
+            if [ -n "$n" ]; then
+              got=$(gh api "$r/pulls/$n" --jq 'select(.merged_at != null and .base.ref == "main") | "\(.merge_commit_sha) \(.head.sha)"' || true)
+              if [ "${got%% *}" = "$GITHUB_SHA" ]; then head=${got#* }; fi
+            fi
+          fi
           if [ -z "$head" ]; then
             why="no pull request merged into main for $GITHUB_SHA"
           else
