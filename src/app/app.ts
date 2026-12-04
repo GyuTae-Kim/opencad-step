@@ -166,6 +166,8 @@ export class StepApp {
   /** 294차: 예제 열기가 잡은 입구 차례(openSample — 같은 차례로 여는 동안 다시 누르면 앞 열기 그대로) */
   private sampleTurn = 0;
   private abort: AbortController | null = null;
+  /** 346차: 여는 중 카드의 닫기 감시(dom.ts closeWatch — 안드로이드 뒤로 단추·뒤로 몸짓 = 「취소」). setLoading이 카드와 같은 수명으로 만들고 거둔다 */
+  private busyWatch: { destroy(): void } | null = null;
   private lastError: string | null = null;
   /** 마지막 오류의 문장 조각(시작 화면에 조각마다 번역되게) */
   private lastErrorParts: string[] = [];
@@ -3524,6 +3526,13 @@ export class StepApp {
     const had = !l && this.busyEl.contains(document.activeElement);
     this.loading = l;
     this.busyEl.hidden = !l;
+    // 346차(긴 작업 취소 — 287차 판정 (나) 꼴): 카드가 떠 있는 동안 안드로이드 뒤로 단추·뒤로 몸짓(닫기 요청)은 「취소」와 같은 길 — 전에는 받는 칸이 없어 브라우저가
+    // 앞 쪽으로 가 앱을 떠났다(여는 파일과 앞 문서·보기를 함께 잃음). 카드를 거두면(다 열림·실패·취소·다른 열기의 끝) 감시도 거둔다(남으면 다음 뒤로 단추 한 번을 먹는다)
+    if (l) this.busyWatch ??= closeWatch(() => this.cancel());
+    else {
+      this.busyWatch?.destroy();
+      this.busyWatch = null;
+    }
     if (had) (this.doc ? this.viewer?.canvas : this.startOpen)?.focus({ preventScroll: true });
     if (l) {
       // 238차(WCAG 1.4.12): 말줄임 이름(.busy-name)은 말풍선에 전체 — 글 간격을 넓히면 더 일찍 잘리고 카드가 떠 있는 동안 다시 볼 곳이 없었다

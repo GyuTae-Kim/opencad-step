@@ -29,7 +29,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchesClosest } from './fastclosest';
 import { formatKeySnapMessage, KEY_SNAP_KEYS, keySnapMessages, type GroupInfo, type Pick3d, type SectionState, type Viewer3d } from 'opencad-viewer3d';
 import { CUBE_FACES } from 'opencad-viewer3d/viewcube';
@@ -45,7 +45,7 @@ import * as PHYS from '../../src/app/propsview';
 import { infoView } from '../../src/app/infoview';
 import { pmiTypeLabel } from '../../src/app/pmiview';
 import { Fmt, numberLocale, screenLanguage } from '../../src/app/display';
-import { h, icon, once } from '../../src/app/dom';
+import { closeWatch, h, icon, once } from '../../src/app/dom';
 import { clipText, isolateText } from '../../src/app/ftext';
 import { fmtPercent, formatBytes, stageLabel } from '../../src/app/format';
 import { installLocalization } from '../../src/app/i18n';
@@ -410,7 +410,8 @@ function busy(stage: string, amount?: string): HTMLElement {
   const self: Record<string, unknown> = { loading: null, doc: null, viewer: null, startOpen: null, updateStatus: () => {}, cancel: () => {} };
   // 294차: 「취소」 누르기는 once로 감쌌다(두 번 누름의 둘째는 버림 — doubletap294)
   new Function('h', 'once', BUSY_MAKE).call(self, h, once);
-  new Function('l', 'clipText', 'fmtPercent', 'nextPaint', SET_LOADING).call(self, { name: 'a.stp', fraction: 0.42, stage, amount }, clipText, fmtPercent, () => Promise.resolve());
+  // 346차: 몸이 여는 중 카드의 닫기 감시를 dom.ts closeWatch로 만든다(jsdom은 닫기 감시가 없어 null) — 범위에 넘긴다
+  new Function('l', 'clipText', 'fmtPercent', 'nextPaint', 'closeWatch', SET_LOADING).call(self, { name: 'a.stp', fraction: 0.42, stage, amount }, clipText, fmtPercent, () => Promise.resolve(), closeWatch);
   return self.busyEl as HTMLElement;
 }
 
@@ -775,6 +776,15 @@ async function switchable(code: string): Promise<Drawn> {
   const sh = shell(root, views, panels);
   views.append(new Toolbar(toolHost(true)).el);
   const dispose = await installLocalization(root);
+  // 346차: 아래 그리기가 던지면 done을 돌려주지 못해 번역층·뿌리가 문서에 남는다 — 그 시험 끝(afterEach)에 거둔다(stranded)
+  const undo = (): void => {
+    closeMenu();
+    dispose();
+    restoreCube();
+    root.remove();
+    history.replaceState(null, '', '/');
+  };
+  stranded.add(undo);
   sh.ready();
   views.append(busy(stageLabel('삼각화')));
   for (const tab of ['props', 'layers', 'info'] as const) views.append(panel(tab, undefined, panels));
@@ -806,19 +816,26 @@ async function switchable(code: string): Promise<Drawn> {
   openMenu(anchor, ctxMenu(CTX[0]!), '작업 메뉴');
   sh.announce();
   await settle();
+  stranded.delete(undo);
   return {
     views,
     sh,
     done: () => {
-      closeMenu();
-      dispose();
-      restoreCube();
+      undo();
       anchor.remove();
-      root.remove();
-      history.replaceState(null, '', '/');
     },
   };
 }
+
+/**
+ * 346차(끝 묶음 일꾼 멈춤 재발 막기): 그리다 던진 switchable이 남긴 번역층·뿌리. setLoading 몸이 새 이름(closeWatch)을 불러 busy()에서 던지자 번역층이 문서에 남은 채
+ * 다음 시험들이 번역층을 새로 걸고 언어를 바꾸다 일꾼이 CPU 100%로 멈췄다(시험 한도도 돌지 못함 — 두 번역층이 문서 제목·글을 서로 되옮긴 것으로 봄) — 던진 시험 끝에 거둔다
+ */
+const stranded = new Set<() => void>();
+afterEach(() => {
+  for (const undo of stranded) undo();
+  stranded.clear();
+});
 
 /** 언어 메뉴의 그 언어를 누르고, 화면 언어가 바뀐 뒤 번역층·앱 다시 그리기가 가라앉을 때까지(마감 5초 — 13번, i18ncollide213 switchTo 꼴) */
 async function switchTo(code: string): Promise<void> {

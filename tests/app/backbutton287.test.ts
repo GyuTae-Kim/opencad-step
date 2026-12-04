@@ -155,7 +155,8 @@ describe('287차 뒤로 단추(정적 글 — 판정표 바탕)', () => {
     });
   });
 
-  it('고침 줄: 닫기 감시는 dom.ts closeWatch 한 곳에서 만들고(없으면 null), 메뉴(열 때 하나·close에서 destroy)와 휴대폰 시트(togglePanel)가 부른다', () => {
+  // 346차(긴 작업 취소): 여는 중 카드(setLoading — 카드를 보일 때 만들고 거둘 때 destroy, 뒤로 단추 = 「취소」)도 부른다 — app.ts 1 → 2(cancel346이 그 짝을 본다)
+  it('고침 줄: 닫기 감시는 dom.ts closeWatch 한 곳에서 만들고(없으면 null), 메뉴(열 때 하나·close에서 destroy)·휴대폰 시트(togglePanel)·여는 중 카드(setLoading — 346차)가 부른다', () => {
     const calls: Record<string, number> = {};
     for (const f of files) {
       const n = codeOf(read(f)).split('closeWatch(').length - 1;
@@ -170,7 +171,7 @@ describe('287차 뒤로 단추(정적 글 — 판정표 바탕)', () => {
       sheet: toggle.includes('closeWatch(') && toggle.includes('this.phone?.matches'),
     }).toEqual({
       watcher: ['src/app/dom.ts'],
-      calls: { [APP]: 1, 'src/app/dom.ts': 1, [MENU]: 1 },
+      calls: { [APP]: 2, 'src/app/dom.ts': 1, [MENU]: 1 },
       menuDestroy: 1,
       sheet: true,
     });
