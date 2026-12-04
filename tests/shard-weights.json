@@ -78,6 +78,7 @@
   "tests/app/idle311.test.ts": 1440,
   "tests/app/idref337.test.ts": 11580,
   "tests/app/ime263.test.ts": 3462,
+  "tests/app/inject347.test.ts": 5330,
   "tests/app/inp300.test.ts": 1337,
   "tests/app/inputerror242.test.ts": 450,
   "tests/app/inputs334.test.ts": 5918,
