@@ -11,8 +11,14 @@ import { collectTransfers } from '../../src/app/protocol';
 import { sampleStepBytes } from '../../src/app/sample';
 import { cylinder, sphere, StepText } from '../stepText';
 
-/** 예제 조립(같은 블록 두 자리 — 법선 배열을 함께 씀)과 겹친 원기둥 둘·구(곡면 법선) */
+/** 352차 (B): 두 모형 해석은 파일에서 한 번(시험에 넘기지 않는다) — 시험마다 깊은 사본(함께 쓰는 법선 배열도 그 사본 안에서 함께) */
+let parsed: Scene3d[] | null = null;
 function scenes(): Scene3d[] {
+  return structuredClone((parsed ??= parseScenes()));
+}
+
+/** 예제 조립(같은 블록 두 자리 — 법선 배열을 함께 씀)과 겹친 원기둥 둘·구(곡면 법선) */
+function parseScenes(): Scene3d[] {
   const w = new StepText();
   const ctx = w.context();
   const cyl = w.product('cyl', [cylinder(w, 4, 10)], ctx);
