@@ -288,10 +288,36 @@ export interface ZipEntry {
 const ZIP_METHODS: Record<number, string> = { 9: 'Deflate64', 12: 'BZIP2', 14: 'LZMA', 93: 'Zstandard', 95: 'XZ', 98: 'PPMd', 99: 'AES 암호' };
 
 /**
- * 212차: 오류·알림 글에 넣는 ZIP 항목 이름(파일 글)을 FSI…PDI로 가둔다(앱 ftext.ts isolateText와 같은 꼴 — 해석기는 DOM 도우미를 가져오지 않아 같은 두 글자를 직접).
- * 앱의 오류 글 칸은 틀이 잡은 앱 글도 옮기는 칸(data-i18n-ui)이라, 갇히지 않은 이름이 사전 열쇠와 같으면(「열기」 등) 옮겨졌다
+ * 339차(WCAG 1.3.2 — 파일 글 방향 가둠): 파일 글의 가둠 글자 짝 맞춤(UAX #9 BD9) — 짝 없는 PDI마다 바로 앞에 FSI(그 PDI는 이 FSI를 닫는다 — 앞 글을 가둠에 넣지
+ * 않는다), 닫지 않은 LRI·RLI·FSI 수만큼 끝에 PDI. 짝이 맞지 않는 이름은 바깥 가둠(FSI…PDI·span.ftext의 unicode-bidi: isolate)을 새어 나갔다 — 닫지 않은 RLI는 바깥 PDI를
+ * 가져가 뒤 앱 글(「 - OpenCAD STEP 뷰어」·「을(를) 열었습니다.」)까지 가두고, 짝 없는 PDI는 바깥 가둠을 먼저 닫아 뒤 덮어쓰기(RLO)가 앱 글을 뒤집었다. 짝이 맞는 글은
+ * 그대로(이름의 방향 글자는 지우지 않고 더하기만). 해석기 오류 글과 앱 ftext.ts clipText가 함께 쓴다(해석기는 DOM 도우미를 가져오지 않는다)
  */
-const isolated = (s: string): string => (s ? String.fromCharCode(0x2068) + s + String.fromCharCode(0x2069) : s);
+export function bidiEdges(s: string): string {
+  let open = 0;
+  let lost = 0;
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 0x2065 && c < 0x2069) open++;
+    else if (c === 0x2069) {
+      if (open) open--;
+      else {
+        lost++;
+        out += s.slice(from, i) + String.fromCharCode(0x2068);
+        from = i;
+      }
+    }
+  }
+  return open || lost ? out + s.slice(from) + String.fromCharCode(0x2069).repeat(open) : s;
+}
+
+/**
+ * 212차: 오류·알림 글에 넣는 ZIP 항목 이름(파일 글)을 FSI…PDI로 가둔다(앱 ftext.ts isolateText와 같은 꼴 — 해석기는 DOM 도우미를 가져오지 않아 같은 두 글자를 직접).
+ * 앱의 오류 글 칸은 틀이 잡은 앱 글도 옮기는 칸(data-i18n-ui)이라, 갇히지 않은 이름이 사전 열쇠와 같으면(「열기」 등) 옮겨졌다. 339차: 짝을 맞춘 뒤 가둔다(bidiEdges)
+ */
+const isolated = (s: string): string => (s ? String.fromCharCode(0x2068) + bidiEdges(s) + String.fromCharCode(0x2069) : s);
 
 function u16(b: Uint8Array, o: number): number {
   return b[o]! | (b[o + 1]! << 8);

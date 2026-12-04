@@ -110,7 +110,8 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   if (p?.version) data('버전', p.version);
   if (p?.definition) data('정의', p.definition);
   if (p?.material) data('재질', p.material);
-  if (p?.density) rows.push({ k: '밀도', v: `${densityText(p.density, f)}${p.densityText ? ` (${p.densityText})` : ''}`, vData: true });
+  // 339차(WCAG 1.3.2): 파일의 밀도 글은 앱 글(수·「g/cm³」·괄호)과 한 칸이라 file로 가둔다 — 전에는 그 글의 덮어쓰기(RLO)가 뒤 「)」를 뒤집었다(말풍선·칸 글)
+  if (p?.density) rows.push({ k: '밀도', v: `${densityText(p.density, f)}${p.densityText ? ` (${file ? file(p.densityText) : p.densityText})` : ''}`, vData: true });
   // 이름 없는 속성의 자리 이름은 앱 낱말이라 번역하는 칸(208차 — 파일 글 칸에 두어 다른 언어 화면에서 한국어로 남았다)
   for (const [k, v] of p?.items ?? []) rows.push(k ? { k, v, kData: true, vData: true } : { k: '속성', v, vData: true });
   if (count > 1) rows.push({ k: '놓인 수', v: `×${count}`, vData: true });

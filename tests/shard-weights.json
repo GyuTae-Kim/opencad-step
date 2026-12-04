@@ -8,6 +8,7 @@
   "tests/app/axistouch.test.ts": 79,
   "tests/app/backbutton287.test.ts": 2207,
   "tests/app/bfcache274.test.ts": 1682,
+  "tests/app/bidi339.test.ts": 7113,
   "tests/app/brokenfile253.test.ts": 3708,
   "tests/app/buttons298.test.ts": 1503,
   "tests/app/cancel271.test.ts": 4825,

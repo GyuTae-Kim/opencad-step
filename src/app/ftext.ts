@@ -9,6 +9,7 @@
  *   요소는 translate="no"로 두고, 화면 글과 섞인 말풍선·스크린 리더 이름은 번역층이 틀({0})로 잡아 파일 글을 그대로 끼운다
  * 제어 문자(C0·DEL — 탭·줄바꿈 빼고)는 보이는 기호(␀ ␛ …, U+2400 묶음)로 바꾼다 — 글에 그대로 두면 보이지 않거나 스크린 리더 이름을 끊는다.
  */
+import { bidiEdges } from '../archive';
 import { h } from './dom';
 
 /** 화면에 넣는 파일 글 한 조각의 최대 길이(UTF-16 단위) */
@@ -17,18 +18,18 @@ export const FILE_TEXT_MAX = 1000;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /**
- * 파일 글 → 화면 글: 제어 문자를 기호로, FILE_TEXT_MAX자를 넘으면 앞부분 + '…'(서로게이트 짝을 가르지 않고, 자른 앞부분에 열린 채 남은 가둠(FSI 등 —
- * 이름 조각마다 가둔 경로 글)은 PDI로 닫는다)
+ * 파일 글 → 화면 글: 제어 문자를 기호로, FILE_TEXT_MAX자를 넘으면 앞부분 + '…'(서로게이트 짝을 가르지 않는다). 339차(WCAG 1.3.2): 가둠 글자 짝을 맞춘다
+ * (archive.ts bidiEdges — 닫지 않은 가둠·짝 없는 PDI가 이 글을 가두는 마디·FSI…PDI를 새어 나가 뒤 앱 글의 차례를 바꿨다; 자른 앞부분에 열린 채 남은 가둠도 PDI로 닫는다)
  */
 export function clipText(s: string, max = FILE_TEXT_MAX): string {
   let t = s;
+  let tail = '';
   if (t.length > max) {
     const c = t.charCodeAt(max - 1);
     t = t.slice(0, c >= 0xd800 && c < 0xdc00 ? max - 1 : max);
-    const open = (t.match(/[\u{2066}-\u{2068}]/gu)?.length ?? 0) - (t.match(/\u{2069}/gu)?.length ?? 0);
-    t = `${t}${'\u{2069}'.repeat(Math.max(0, open))}…`;
+    tail = '…';
   }
-  return t.replace(CONTROL, (x) => String.fromCharCode(x === '\u007f' ? 0x2421 : 0x2400 + x.charCodeAt(0)));
+  return `${bidiEdges(t)}${tail}`.replace(CONTROL, (x) => String.fromCharCode(x === '\u007f' ? 0x2421 : 0x2400 + x.charCodeAt(0)));
 }
 
 /** 화면 글과 한 글 마디·속성에 섞이는 파일 글: clipText를 FSI…PDI로 감싼다(빈 글은 그대로) */
