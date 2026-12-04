@@ -75,6 +75,7 @@
   "tests/app/ime263.test.ts": 3462,
   "tests/app/inp300.test.ts": 1337,
   "tests/app/inputerror242.test.ts": 450,
+  "tests/app/inputs334.test.ts": 5918,
   "tests/app/inputswitch278.test.ts": 1964,
   "tests/app/interference.test.ts": 4880,
   "tests/app/interrupt328.test.ts": 9990,
