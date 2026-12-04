@@ -30,7 +30,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # 338차(로그 잡음 — NC 327차 꼴): npm ci 셋 모두 설치 때 감사·후원 글과 감사 요청 한 번을 끈다(앱 번들 취약점은 PR 휴대폰 검사 browser-check가 따로 — 315차)
+      - run: npm ci --no-audit --no-fund
       # CI 4차: 빌드(tsc --noEmit 포함 — 전에 따로 돌던 typecheck와 같은 일)와 휴대폰 검사 기준 캐시 저장을 시험보다 먼저 한다.
       # 전에는 시험 뒤(앱 약 1분·DWG 약 3분 20초)에 저장해, 병합 바로 뒤 연 PR의 휴대폰 검사가 캐시를 놓쳤다(DWG #364). 시험이 실패하면 전처럼 올리지 않는다
       - run: npm run build
@@ -101,7 +102,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
         if: steps.proven.outputs.proven != 'true'
       # PR(ci.yml)과 같은 명령·조각 수 — 조각 수를 바꾸면 두 워크플로를 함께(workflows289 시험이 견준다)
       - run: npx vitest run --shard=${{ matrix.shard }}/5
@@ -243,7 +244,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       # serve-performance(공용 사이트 도구 opencad-site)와 이 커밋의 빌드(289차)를 쓰려고
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       # 318차(307차 NC #351 — 실행 47129596732 — 뒤 lighthouse 설치가 레지스트리에서 멈추면 기다림 10분 끊기로 실패): PR validate-mobile과 같은 꼴 — 한 번 60초(최근 설치 6~9초 × 6 안팎)·
       # 한 번 다시, 마지막 rc(124 = 끊김)를 audit.rc·기록에(기다림 단계가 0이 아니면 실패 — 이 작업은 배포를 막지 않는다)
       - name: Start installing lighthouse in the background
