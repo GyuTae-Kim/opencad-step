@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { h, hearLate, icon, once } from '../../src/app/dom';
+import { closeWatch, h, hearLate, icon, once } from '../../src/app/dom';
 import { installKeyNav, moveIndex } from '../../src/app/keynav';
 import { controlOf, isTextTarget, routeKey } from '../../src/app/keys';
 import { closeMenu, openMenu, openMenuAt } from '../../src/app/menu';
@@ -699,13 +699,15 @@ describe('157차: 진행 카드 단계 칸의 첫 글은 카드가 빈 칸으로
       paints.splice(0).forEach((r) => r());
       await settle();
     };
+    // 346차: 몸이 여는 중 카드의 닫기 감시를 dom.ts closeWatch로 만든다(jsdom은 닫기 감시가 없어 null) — 범위에 넘긴다
     const set = (st: string | null, fraction = 0) =>
-      new Function('l', 'clipText', 'fmtPercent', 'nextPaint', body!).call(
+      new Function('l', 'clipText', 'fmtPercent', 'nextPaint', 'closeWatch', body!).call(
         self,
         st === null ? null : { name: 'a.step', fraction, stage: st },
         (s: string) => s,
         (f: number) => `${Math.round(f * 100)}%`,
         nextPaint,
+        closeWatch,
       );
     const read = () => [busy.hidden, stage.textContent, paints.length];
     expect(read()).toEqual([true, '', 0]);
@@ -760,12 +762,13 @@ describe('189차: 진행 카드가 숨을 때 「취소」에 있던 초점', ()
     const other = h('button', { type: 'button' }, '열기');
     const self: Record<string, unknown> = { loading: null, updateStatus: () => {}, doc: doc ? {} : null, viewer: { canvas }, startOpen };
     const set = (st: string | null, fraction = 0): void =>
-      new Function('l', 'clipText', 'fmtPercent', 'nextPaint', body!).call(
+      new Function('l', 'clipText', 'fmtPercent', 'nextPaint', 'closeWatch', body!).call(
         self,
         st === null ? null : { name: 'a.step', fraction, stage: st },
         (s: string) => s,
         (f: number) => `${Math.round(f * 100)}%`,
         () => new Promise<void>(() => {}),
+        closeWatch,
       );
     // 「취소」 버튼은 앱 cancel(여는 것을 멈추고 setLoading(null)) — Esc도 같은 cancel
     self.cancel = () => set(null);

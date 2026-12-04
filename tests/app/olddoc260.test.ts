@@ -62,6 +62,8 @@ const FIELDS: Record<string, Verdict> = {
   viewer: '코어',
   loading: '글·수',
   abort: '바뀜',
+  // 346차: 여는 중 카드의 닫기 감시(카드를 거두면 null — 문서·메시를 품지 않음)
+  busyWatch: '바뀜',
   lastError: '글·수',
   lastErrorParts: '글·수',
   theme: '앱',
@@ -178,9 +180,9 @@ const missing = (rows: [id: string, what: string, proof: [file: string, re: RegE
   rows.flatMap(([id, what, proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`));
 
 describe('260차: 옛 문서 메모리 남음 감사 표', () => {
-  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 50)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
+  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 51, 346차 busyWatch 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
     const got = classFields(textOf(APP));
-    expect(got.length).toBe(50);
+    expect(got.length).toBe(51);
     expect([...got].sort()).toEqual(Object.keys(FIELDS).sort());
   });
 

@@ -13,6 +13,7 @@
   "tests/app/brokenfile253.test.ts": 3708,
   "tests/app/buttons298.test.ts": 1503,
   "tests/app/cancel271.test.ts": 4825,
+  "tests/app/cancel346.test.ts": 5580,
   "tests/app/clipboard281.test.ts": 4112,
   "tests/app/clockjump264.test.ts": 4377,
   "tests/app/concurrent325.test.ts": 7085,
