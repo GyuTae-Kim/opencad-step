@@ -72,6 +72,7 @@
   "tests/app/hoversnap.test.ts": 712,
   "tests/app/i18ncollide213.test.ts": 1585,
   "tests/app/idle311.test.ts": 1440,
+  "tests/app/idref337.test.ts": 11580,
   "tests/app/ime263.test.ts": 3462,
   "tests/app/inp300.test.ts": 1337,
   "tests/app/inputerror242.test.ts": 450,
