@@ -68,7 +68,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # 338차(로그 잡음 — NC 327차 꼴): npm ci 넷(기준 커밋 설치 둘 포함) 모두 설치 때 감사·후원 글과 감사 요청 한 번을 끈다 — 앱 번들 취약점은 아래 browser-check
+      # 「Note known vulnerabilities in app dependencies」(315차)가 따로 본다
+      - run: npm ci --no-audit --no-fund
       # 휴대폰 로딩 비교에 쓰는 한글 글꼴(캐시나 apt — 위 checkout 뒤 단계)과 lighthouse(npm)는 빌드·기준 빌드와 함께 뒤에서 설치한다
       # (CI 1차 — 전에는 기준 빌드가 끝난 뒤 차례로 설치해 약 15~25초를 더 기다렸다). 비교 바로 앞 단계에서 끝을 기다리고 실패면 멈춘다.
       # 277차: lighthouse 설치는 setup-node가 되살린 npm 캐시·이 판 node로 하도록 npm ci 뒤 그대로 둔다
@@ -141,13 +143,13 @@ jobs:
           same_deps=0
           if git diff --quiet "$BASE_SHA" "$GITHUB_SHA" -- package.json package-lock.json; then same_deps=1; fi
           git checkout --detach "$BASE_SHA"
-          if [ "$same_deps" = 0 ]; then npm ci; fi
+          if [ "$same_deps" = 0 ]; then npm ci --no-audit --no-fund; fi
           # CI 15차: 기준 커밋은 main에서 이미 tsc·두 검사를 거친 판이고 견주기에는 dist만 쓴다 — vite build만(두 검사는 dist를 읽기만 해 npm run build와 같은 dist)
           npx vite build
           mv dist .runtime/performance/baseline
           git checkout --detach "$GITHUB_SHA"
           # 기준 커밋의 node_modules를 이 커밋의 것으로 되돌린다(성능 명령은 공용 사이트 도구 opencad-site-kit에 있다)
-          if [ "$same_deps" = 0 ]; then npm ci; fi
+          if [ "$same_deps" = 0 ]; then npm ci --no-audit --no-fund; fi
       # 285차(공용 규칙 20번 — DWG #451이 캐시 없는 첫 실행에 글꼴 apt 326초로 이 단계 5분 끊기에 걸려 실패): 글꼴을 기다리는 단계는 10분(작업 끊기는 그보다 넉넉히)
       - name: Wait for mobile audit tools (Korean glyphs, lighthouse)
         id: audit-tools
@@ -314,7 +316,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       # playwright-cli 설치는 setup-node가 되살린 npm 캐시·이 판 node로 하도록 npm ci 뒤 그대로
       # 306차(CI 도구 판 고정): 판 없이 latest였다 — 0.x라 새 판이 명령줄·출력 꼴을 바꾸면 코드 바뀜 없이 모든 PR이 깨질 수 있어, 그날 실행이 깐 판(0.1.25)으로 고정(lighthouse 13.5.0과 같은 꼴)
       # 318차(307차 NC #351 — 실행 47129596732 — 뒤 설치가 레지스트리에서 멈추면 기다림 10분 끊기로 실패): validate-mobile lighthouse 줄과 같은 꼴 — 한 번 60초(최근 다섯 설치 1초 —

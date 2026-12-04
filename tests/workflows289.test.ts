@@ -443,7 +443,8 @@ describe('289차 워크플로(소스 글)', () => {
     const env0 = Object.fromEntries([...tri.matchAll(/^ {10}(SETUP|TEST): (.+)$/gm)].map((m) => [m[1]!, m[2]!.replace(/^'(.*)'$/, '$1')]));
     const named = [...test.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => `Run ${m[1]}`);
     const setup = (env0.SETUP ?? '').split('|');
-    if (setup.length !== 4 || setup[0] !== 'Set up job' || setup.slice(1).some((s) => !named.includes(s))) bad.push(`SETUP ${env0.SETUP} — 작업 준비 + test 작업의 준비 단계 셋이어야(${named.join(' · ')})`);
+    // 338차: 준비 단계는 앞부분 맞춤 — npm ci에 깃발을 붙이면 단계 이름이 「Run npm ci --no-audit --no-fund」(SETUP은 그 앞 조각 「Run npm ci」)
+    if (setup.length !== 4 || setup[0] !== 'Set up job' || setup.slice(1).some((s) => !named.some((n) => n.startsWith(s)))) bad.push(`SETUP ${env0.SETUP} — 작업 준비 + test 작업의 준비 단계 셋(앞 조각)이어야(${named.join(' · ')})`);
     if (!env0.TEST || !named.some((s) => s.startsWith(env0.TEST!) && s.includes('vitest'))) bad.push(`TEST ${env0.TEST} — test 작업 시험 단계의 앞 조각이어야`);
     const dir = mkdtempSync(join(tmpdir(), 'step-triage337-'));
     temps.push(dir);
@@ -460,7 +461,8 @@ describe('289차 워크플로(소스 글)', () => {
       ['Note the runner CPU', 'success'],
       ['Run actions/checkout@v5', 'success'],
       ['Run actions/setup-node@v5', 'success'],
-      ['Run npm ci', 'success'],
+      // 338차: npm ci 깃발을 붙인 실제 단계 이름
+      ['Run npm ci --no-audit --no-fund', 'success'],
     ];
     const J = (name: string, conclusion: string | null, steps: [string, string | null][], runner = 'GitHub Actions 7'): object => ({
       name,
@@ -513,6 +515,8 @@ describe('289차 워크플로(소스 글)', () => {
       sh({ F_JOBS: jobs(J('test (1/5)', 'failure', [...PREP, [VT(1), 'success'], ['Run npm run build', 'failure']])) }),
       // ⑨ 실패·취소 조각 없음(목록에 성공 조각만)
       sh({ F_JOBS: jobs(J('test (1/5)', 'success', [...PREP, [VT(1), 'success']])) }),
+      // ⑩ 338차: 깃발을 붙인 npm ci 단계(Run npm ci --no-audit --no-fund) 실패도 준비 — 앞부분 맞춤(글자 같음이면 그 밖으로 갈렸다). ① 셋째 조각은 깃발 전 이름(옛 실행)
+      sh({ F_JOBS: jobs(J('test (3/5)', 'failure', [...PREP.slice(0, 4), ['Run npm ci --no-audit --no-fund', 'failure']])) }),
     ];
     expect([got, bad], bad.join('\n')).toEqual([
       [
@@ -525,9 +529,36 @@ describe('289차 워크플로(소스 글)', () => {
         "0 경고 1 부름 2 | Failed test shards: this run attempt's job list could not be read (2 calls)",
         '0 경고 0 부름 1 | test (1/5) other',
         "0 경고 0 부름 1 | No failed or cancelled test shard in this run attempt's job list",
+        '0 경고 1 부름 1 | test (3/5) setup',
       ],
       [],
     ]);
+  });
+
+  // 338차(로그 잡음·npm ci 곁일 감사 — NC 327차 꼴): npm ci는 매 실행 레지스트리에 감사 요청 한 번(망 왕복)을 보내고 감사·후원 글(설치마다 빈 줄 섞어 약 10줄)을 남겼다.
+  // 앱 번들 취약점은 browser-check 「Note known vulnerabilities in app dependencies」(315차 npm audit --omit=dev)가 따로 보므로 설치 때 감사는 겹친다. 워크플로 셋의 npm ci 자리
+  // (조건부 if … then npm ci; fi 포함, 주석 줄 빼고)가 모두 --no-audit --no-fund인지, 따로 보는 감사 단계가 남았는지 본다. 워크플로 env NPM_CONFIG_AUDIT 꼴은 쓰지 않는다
+  // (315차 npm audit 명령과 맞물림이 불분명 — NC 꼴)
+  it('(338차) npm ci 자리 여덟(ci 1·deploy 3·mobile-validation 4 — 조건부 둘 포함)이 모두 --no-audit --no-fund, 앱 번들 감사 명령은 browser-check에 그대로 하나, 감사·후원 env 0', () => {
+    const bad: string[] = [];
+    const sites: string[] = [];
+    for (const f of FLOWS)
+      read(f)
+        .split('\n')
+        .forEach((ln, i) => {
+          if (/^\s*#/.test(ln)) return;
+          // 가르기 작업의 준비 단계 이름 조각(SETUP 「Run npm ci」 — 명령 아님)은 뺀다
+          for (const m of ln.matchAll(/(?<!Run )\bnpm ci\b([^;\n]*)/g)) {
+            sites.push(f);
+            if (!/^ --no-audit --no-fund(?:\s|$)/.test(m[1]!)) bad.push(`${f}:${i + 1} npm ci에 --no-audit --no-fund 없음: ${ln.trim()}`);
+          }
+        });
+    const per = Object.fromEntries(FLOWS.map((f) => [f, sites.filter((s) => s === f).length]));
+    if (JSON.stringify(per) !== JSON.stringify({ 'ci.yml': 1, 'deploy.yml': 3, 'mobile-validation.yml': 4 })) bad.push(`npm ci 자리 ${JSON.stringify(per)}`);
+    const audits = FLOWS.flatMap((f) => read(f).split('\n').filter((l) => /^\s*if out=\$\(npm audit --omit=dev --audit-level=high 2>&1\); then$/.test(l)).map(() => f));
+    if (JSON.stringify(audits) !== JSON.stringify(['mobile-validation.yml'])) bad.push(`앱 번들 감사 명령 자리 ${JSON.stringify(audits)}`);
+    for (const f of FLOWS) if (/NPM_CONFIG_(?:AUDIT|FUND)/i.test(read(f))) bad.push(`${f}: NPM_CONFIG_ 감사·후원 env`);
+    expect(bad, bad.join('\n')).toEqual([]);
   });
 });
 
