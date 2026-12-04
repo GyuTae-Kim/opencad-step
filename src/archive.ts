@@ -102,9 +102,16 @@ export function isStepXml(head: Uint8Array): boolean {
   return /10303[-_]28|urn:oid:1\.0\.10303\.28|iso_10303_28/i.test(s);
 }
 
-/** 이름이 STEP-XML 확장자인지 */
+/**
+ * 340차(보이지 않는 글자 — NC 329차 payload.ts kindName 꼴): 형식을 가릴 때만 쓰는 이름 — 보이지 않는 글자(여린 붙임표·아랍 글자 표시·몽골 모음 가름·너비 없는 빈칸·잇개·
+ * 방향 표시·끼움·가둠·낱말 잇개·보이지 않는 연산자·BOM)를 빼고 끝 빈칸을 뺀다. 전에는 `in.stp `·`in.step`+U+200B 같은 항목만 든 ZIP을 「STEP 파일이 없습니다」로 거절하고,
+ * 여러 파일 가운데 그런 이름의 STEP 파일을 고르지 못했다. 문서 이름·최근 문서·저장 이름·ZIP 항목 이름·알림 글은 원문 그대로(판정에만 쓴다)
+ */
+export const kindName = (name: string): string => name.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').trimEnd();
+
+/** 이름이 STEP-XML 확장자인지(340차: 판정 이름 kindName으로) */
 export function isStepXmlName(name: string): boolean {
-  return /\.stpx(z)?$/i.test(name);
+  return /\.stpx(z)?$/i.test(kindName(name));
 }
 
 // ───────────────────────── CRC-32 ─────────────────────────
@@ -493,8 +500,9 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
     if (kind !== 'zip') return out;
     out.containers.push('zip');
     const entries = zipEntries(out.bytes).filter((e) => !isJunk(e.name));
-    const plain = entries.filter((e) => STEP_RE.test(e.name));
-    const packed = entries.filter((e) => PACKED_STEP_RE.test(e.name));
+    // 340차: 항목 이름은 판정 이름(kindName)으로 가린다 — 연 항목 이름(entry)·알림 글은 원문
+    const plain = entries.filter((e) => STEP_RE.test(kindName(e.name)));
+    const packed = entries.filter((e) => PACKED_STEP_RE.test(kindName(e.name)));
     const cands = (plain.length ? plain : packed).slice().sort((a, b) => b.size - a.size);
     if (!cands.length) {
       if (entries.some((e) => isStepXmlName(e.name))) throw new Error(STEP_XML_MESSAGE);
