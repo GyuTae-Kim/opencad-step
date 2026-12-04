@@ -1765,7 +1765,8 @@ export class StepApp {
     try {
       w = new Worker(new URL('../worker/check.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-check' });
     } catch (e) {
-      d.interference = { running: false, done: 0, total: 0, error: errorText(e) };
+      // 356차: 만들지 못한 까닭도 failReason(메모리 꼴·내부 꼴 「모름」 — 전에는 errorText라 「[object Object]」가 간섭 줄에, 빈 글이면 줄 없이 끝났다)
+      d.interference = { running: false, done: 0, total: 0, error: failReason(e) };
       this.panel.onInterference();
       return;
     }

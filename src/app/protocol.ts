@@ -154,10 +154,21 @@ export function sceneHasGeometry(s: Scene3d): boolean {
   );
 }
 
-/** 오류 값 → 사람이 읽는 글 */
+/**
+ * 356차(오류 글의 날 원문 감사 ②): 값을 알 수 없는 내부 꼴 — 「[object Object]」·「undefined」·「null」·빈 글·이름만 남은 「TypeError」·「NotFoundError」
+ * (워커 사건 글의 「Uncaught 」·「uncaught exception: 」 머리 포함). 전에는 오류 알림·시작 화면 칸·간섭 줄·알림 칸에 그대로 들어갔다(336차 lang="en" 마디로)
+ */
+const INTERNAL = /^(uncaught (exception: )?)?(\[object \w*\]|undefined|null|\w*(error|exception):?)?$/i;
+
+/**
+ * 오류 값 → 사람이 읽는 글. 356차: 내부 꼴이면 빈 글(부르는 쪽이 있는 글로 — friendlyError 「알 수 없는 오류로…」·failReason 「모름」), 값은 콘솔에만.
+ * 모르는 날 문장(브라우저·엔진 영어 예외 문구)은 그대로 — 336차 판단(진단에 쓰여 lang="en" 마디로)
+ */
 export function errorText(e: unknown): string {
-  if (e instanceof Error) return e.message || e.name;
-  return String(e);
+  const m = e instanceof Error ? e.message || e.name : String(e);
+  if (!INTERNAL.test(m.trim())) return m;
+  console.warn(e);
+  return '';
 }
 
 export type SniffResult = { ok: true } | { ok: false; reason: string };
@@ -231,10 +242,13 @@ export function emptyReason(s: Pick<Scene3d, 'warnings' | 'meta'>): string | und
  */
 const MEMORY = /out of memory|allocation (failed|size)|Invalid (typed )?array length|Invalid string length|array buffer length|maximum size|not be cloned/i;
 
-/** 267차: 메모리가 모자란 오류면 단계를 가리지 않는 알림 글(그림 저장·내보내기·간섭 검사 — 열기 글은 「파일을 끝까지 읽지 못했습니다」라 단계가 틀림), 아니면 errorText */
+/**
+ * 267차: 메모리가 모자란 오류면 단계를 가리지 않는 알림 글(그림 저장·내보내기·간섭 검사 — 열기 글은 「파일을 끝까지 읽지 못했습니다」라 단계가 틀림), 아니면 errorText.
+ * 356차: 내부 꼴(errorText 빈 글)이면 있는 낱말 「모름」(틀 「…: {0}」의 자리 값 — 전에는 「[object Object]」, 빈 글이면 간섭 실패가 줄·알림 없이 끝났다)
+ */
 export function failReason(e: unknown): string {
   const m = errorText(e);
-  return MEMORY.test(m) ? '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.' : m;
+  return MEMORY.test(m) ? '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.' : m || '모름';
 }
 
 /** 워커·해석기 오류 글 → 화면에 보일 알기 쉬운 글 */
