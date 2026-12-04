@@ -18,6 +18,7 @@ import { pmiTypeLabel } from './pmiview';
 import { snapPair } from './snap';
 import { nodeLabel } from './tree';
 import { NO_LAYER } from './visibility';
+import { warningNodes } from './warnparts';
 
 /** 패널 묶음(panel.ts와 같은 꼴 — 제목 h3) */
 const section = (title: string | (Node | string)[], ...children: (HTMLElement | null)[]): HTMLElement =>
@@ -54,7 +55,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
   /** 진행 수 줄(검사 중일 때만 — 319차 shownChecks) */
   let line: HTMLElement | undefined;
   if (st.running && !st.result) kids.push((line = h('p', { class: 'hint' }, h('span', {}, '검사 중…'), count)));
-  else if (st.error) kids.push(h('p', { class: 'hint', role: fresh && 'alert' }, h('span', {}, '검사하지 못했습니다:'), ` ${st.error}`));
+  // 336차(WCAG 3.1.2): 까닭이 날 오류 글(검사 워커·브라우저의 영어 예외 문구)이면 lang="en" 마디로(warnparts.ts — 알림 상자 조각과 같은 길)
+  else if (st.error) kids.push(h('p', { class: 'hint', role: fresh && 'alert' }, h('span', {}, '검사하지 못했습니다:'), ' ', ...warningNodes(st.error, true)));
   if (st.result) {
     const r = st.result;
     const f = host.fmt;

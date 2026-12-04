@@ -3564,12 +3564,13 @@ export class StepApp {
    * 초점이 있었으면 알림 칸에 들어오기 전 자리로, 없으면 3D 보기(문서 전이면 시작 화면 「파일 열기」)로 돌려준다(166차). 동작은 닫은 뒤라 명령이 옮긴 초점이 남는다.
    * 212차: 오류 글 칸은 앱 글 칸(data-i18n-ui) — 해석 일의 「압축을 풀었지만 STEP 글이 아닙니다. {까닭}」처럼 틀이 잡은 까닭(앱 글)도 옮긴다(파일 이름·ZIP 항목 이름은 갇혀 그대로).
    * 230차: ui면 안내·경고 알림도 앱 글 칸(복사 알림 — 틀이 잡은 앱 낱말을 원문으로 받아 언어를 바꿔도 새 언어로)
+   * 336차(WCAG 3.1.2): 오류 알림 글의 날 오류 글(브라우저·엔진 영어 예외 문구)은 lang="en" 마디로(warnparts.ts warningNodes raw — 시작 화면 오류 칸도)
    */
   toast(msg: string | string[], kind: 'info' | 'warn' | 'error' = 'info', ms = 3500, action?: { label: string; run: () => void }, keep = false, ui = kind === 'error'): () => void {
     const close = h('button', { type: 'button', class: 'icon-btn', 'aria-label': '알림 닫기' });
     close.append(icon('close', 14));
     const act = action ? h('button', { type: 'button', class: 'btn small toast-act' }, action.label) : null;
-    const t = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status', 'data-keep': keep }, icon(kind === 'info' ? 'info' : 'warn', 16), h('span', { 'data-i18n-ui': ui }, ...(Array.isArray(msg) ? msg.flatMap((m, i) => (i ? [' ', h('span', {}, ...warningNodes(m))] : [h('span', {}, ...warningNodes(m))])) : [msg])), act, close);
+    const t = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status', 'data-keep': keep }, icon(kind === 'info' ? 'info' : 'warn', 16), h('span', { 'data-i18n-ui': ui }, ...(Array.isArray(msg) ? msg.flatMap((m, i) => (i ? [' ', h('span', {}, ...warningNodes(m, kind === 'error'))] : [h('span', {}, ...warningNodes(m, kind === 'error'))])) : kind === 'error' ? warningNodes(msg, true) : [msg])), act, close);
     const remove = pushToast(this.toasts, t, 3, ms, () => (this.doc ? this.viewer?.canvas : this.startOpen));
     // 313차(WCAG 2.4.6·4.1.2): 알림이 둘 이상 떠 있으면 ✕·동작 단추가 같은 이름(「알림 닫기」·「다시 시도」)이라 그 알림 글 칸을 설명으로(알림마다 다른 id —
     // 글 칸은 번역층이 옮기는 칸이라 다섯 언어 그대로). 글 칸은 아이콘 다음 둘째 자식
@@ -3620,7 +3621,7 @@ export class StepApp {
     this.hostEl.inert = !d;
     if (fromStart) this.viewer?.canvas.focus({ preventScroll: true });
     this.startError.hidden = !this.lastError || !!d;
-    this.startError.replaceChildren(...(this.lastError ? this.lastErrorParts.flatMap((m, i) => (i ? [' ', h('span', {}, ...warningNodes(m))] : [h('span', {}, ...warningNodes(m))])) : []));
+    this.startError.replaceChildren(...(this.lastError ? this.lastErrorParts.flatMap((m, i) => (i ? [' ', h('span', {}, ...warningNodes(m, true))] : [h('span', {}, ...warningNodes(m, true))])) : []));
     this.docNameEl.textContent = d ? clipText(d.name) : '';
     this.docNameEl.title = d ? clipText(d.name) : '';
     if (!d) document.title = APP_TITLE;
