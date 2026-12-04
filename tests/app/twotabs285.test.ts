@@ -15,7 +15,7 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StepApp } from '../../src/app/app';
 import { closeDialog } from '../../src/app/dialog';
 import { DISPLAY_KEY, writeDisplaySettings, type DisplaySettings } from '../../src/app/display';
@@ -277,6 +277,10 @@ describe('285차 실제 앱: 같은 앱을 연 다른 탭이 설정·최근 문�
     localStorage.clear();
     for (const [k, v] of before) localStorage.setItem(k, v);
   });
+
+  // 351차(시험 격리): 시험마다 빈 저장소에서 — 앞 시험의 다른 탭 사건이 남긴 표시 설정에 뒤 시험이 기대지 않게(차례를 섞으면(seed 351) (나)가 남긴
+  // 단위 in을 (가)의 「보통 — 이 탭 소수 자리」가 읽어 실패했다). 차례대로면 (가)는 beforeAll이 비운 그대로, (나)·(다)는 저장소의 앞 값을 읽지 않는다
+  beforeEach(() => localStorage.clear());
 
   const theme = (): string | undefined => document.documentElement.dataset.theme;
 
