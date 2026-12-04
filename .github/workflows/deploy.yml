@@ -84,6 +84,8 @@ jobs:
             if [ -n "$n" ]; then
               got=$(gh api "$r/pulls/$n" --jq 'select(.merged_at != null and .base.ref == "main") | "\(.merge_commit_sha) \(.head.sha)"' || true)
               if [ "${got%% *}" = "$GITHUB_SHA" ]; then head=${got#* }; fi
+              # 354차: 대체 길이 머리를 줬으면 로그(표준 출력)에 한 줄 — 건너뜀 요약 글은 두 길이 같아 실행 기록으로 대체 길 몫을 셀 수 없었다(요약·출력 파일은 그대로)
+              if [ -n "$head" ]; then echo "Commit list for $GITHUB_SHA was empty; merged pull request #$n from the merge commit title has head $head"; fi
             fi
           fi
           if [ -z "$head" ]; then
