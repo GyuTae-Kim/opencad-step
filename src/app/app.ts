@@ -1765,6 +1765,9 @@ export class StepApp {
       if (gone) this.fail('간섭 검사 기능을 받지 못했습니다.', () => this.runInterference())(gone);
     };
     w.onmessage = (ev: MessageEvent<CheckResponse>) => {
+      // 338차(겹친 일): 끈 워커(결과 지우기·다시 검사·새 문서)가 늦게 보낸 소식은 버린다(오류 길 fail과 같은 꼴) — id는 워커마다 제 검사 번호라 끈 워커의 소식도 통과해
+      // 지운 결과가 다시 열리거나 앞 검사의 「간섭 N쌍」 알림이 새 검사 위에 떴다(브라우저는 끈 워커의 소식을 대개 버린다 — 오류 길과 같게 앱이 스스로)
+      if (this.checkWorker !== w) return;
       const m = ev.data;
       if (m.type === 'error' && !m.id) return fail();
       if (m.id !== id || this.doc !== d) return;

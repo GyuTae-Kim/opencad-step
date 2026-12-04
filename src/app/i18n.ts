@@ -52,8 +52,13 @@ const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], scrip
  * 언어 메뉴로 바꾸다 실패하면 지금 언어 그대로(전에는 아무 알림 없이 끝났다)
  */
 export async function installLocalization(root: HTMLElement, failed?: (e: unknown, retry: () => void) => void): Promise<() => void> {
-  const fail = (e: unknown, code: string): void => failed?.(e, () => void changeLanguage(code));
   let language = currentLanguage(location.href);
+  // 338차(겹친 일): 마지막으로 고른 언어 — 사전을 기다리는 사이 다른 언어를 고르면(받지 못함 알림의 「다시 시도」는 언어 단추를 끄지 않아 메뉴와 겹친다)
+  // 늦게 받은 앞 언어는 화면을 그 언어로 되돌리지 않고, 늦게 실패한 앞 언어는 받지 못함 알림을 띄우지 않는다(전에는 늦게 끝난 쪽이 이겼다)
+  let want = language;
+  const fail = (e: unknown, code: string): void => {
+    if (code === want) failed?.(e, () => void changeLanguage(code));
+  };
   try { await loadLanguage(language); } catch (e) { fail(e, language); language = 'ko'; }
   const originalViews = Object.entries(VIEW_LABELS);
   // View cube face labels (core viewcube module) are relabeled by the app once the viewer chunk is loaded (app.ts relabelCube — 61st round:
@@ -150,7 +155,9 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     }
   }
   async function changeLanguage(next: string): Promise<void> {
+    want = next;
     try { await loadLanguage(next); } catch (e) { fail(e, next); return; }
+    if (next !== want) return;
     const url = new URL(languageUrl(location.href,next));
     // Dev servers use /en/; published apps use /opencad-<format>/en/.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
