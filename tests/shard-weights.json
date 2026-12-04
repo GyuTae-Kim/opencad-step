@@ -165,6 +165,7 @@
   "tests/app/protocol.test.ts": 389,
   "tests/app/putlooks.test.ts": 996,
   "tests/app/race338.test.ts": 3936,
+  "tests/app/rawerror356.test.ts": 8592,
   "tests/app/readable330.test.ts": 114,
   "tests/app/recent.test.ts": 68,
   "tests/app/reentry259.test.ts": 4550,
