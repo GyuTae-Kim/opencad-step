@@ -17,7 +17,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StepApp } from '../../src/app/app';
 import { closeDialog } from '../../src/app/dialog';
 import { DEFAULT_DISPLAY, DISPLAY_KEY, readDisplaySettings, type DisplaySettings } from '../../src/app/display';
@@ -284,6 +284,15 @@ describe('299차 실제 앱: 이상한 저장 값으로 세워도 그 칸만 기
     g.Worker = saved.worker;
     localStorage.clear();
     for (const [k, v] of before) localStorage.setItem(k, v);
+  });
+
+  // 351차(시험 격리): 시험마다 저장소를 처음 넣은 이상한 값 다섯으로 되돌린다 — 앞 시험(표시 설정 바꿈·다른 탭 사건·세우기만 한 앱)이 남긴 값에
+  // 뒤 시험이 기대지 않게(차례를 섞으면(seed 351) (가)(나)·(나)가 앞 시험이 쓴 값을 읽어 실패했다). 차례대로면 (가)(나)·(나)는 처음 값 그대로에서 시작하고,
+  // (라)·(가)(마)는 표시 설정 열쇠 글만 달라진다(둘 다 그 글에 기대지 않음 — (라)는 사건의 옛 값으로만 읽고, (가)(마)는 스스로 비우고 넣는다)
+  beforeEach(() => {
+    localStorage.clear();
+    for (const [k, v] of Object.entries(ODD)) localStorage.setItem(k, v);
+    writes.length = 0;
   });
 
   const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));

@@ -456,6 +456,15 @@ describe('350차 2·3부 실제 앱: 진행 표시는 뒤로 가지 않고, 끝�
 
   it('간섭 검사(가짜 검사 워커): 쌍 찾기·겹친 부피 단계마다 수는 뒤로 가지 않고, 끝 수(N / N) 뒤 진행 줄을 거두며, 같은 수를 다시 쓰지 않고, 단계 글이 맞다', async () => {
     const bad: string[] = [];
+    // 351차(시험 격리): 앞 시험(여는 일 다섯)이 연 문서에 기대지 않게 — 문서가 없으면(이 시험 하나만 돌리거나 차례를 섞으면) 예제를 연다(-t로 이 시험만 돌리면 d가 null이었다)
+    if (!app.doc) {
+      const o = app.openFile(fileOf('check.stp', SAMPLE), false);
+      const p = await nextParse('간섭 준비');
+      const result = await parseStepFile(p.name, SAMPLE.slice());
+      packSceneNormals(result.scene);
+      p.w.emit({ id: p.id, type: 'done', result });
+      expect(await o).toBe(true);
+    }
     const d = app.doc!;
     inner().panel.setTab('tree');
     const ids = d.scene.meshes.slice(0, 2).map((m) => m.id);

@@ -266,6 +266,13 @@ describe('297차 실제 앱: 문맥을 잃은 동안 일이 멈춤·거절 없�
     if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
   }
 
+  /** 351차(시험 격리): 앞 시험이 연 문서에 기대지 않게 — 문서가 없으면(이 시험 하나만 돌리거나 차례를 섞으면) 예제를 연다(차례대로면 앞 시험의 문서 그대로) */
+  async function ensureDoc(): Promise<void> {
+    if (app.viewer && app.hasDoc) return;
+    if (!(await app.openSample())) throw new Error('예제를 열지 못함(시험 차림)');
+    await settle();
+  }
+
   const box = (): Element => root.querySelector('.toasts')!;
   /** 알림 칸의 알림(종류:글) */
   const shown = (): string[] =>
@@ -433,8 +440,9 @@ describe('297차 실제 앱: 문맥을 잃은 동안 일이 멈춤·거절 없�
     expect(bad).toEqual([]);
   });
 
-  it('(다)(라) 잃고 되찾기를 빠르게 세 번 되풀이해도 안내는 하나(마지막 되찾음)이고, 잃음 안내의 24시간 시계·탭 숨김 듣개가 남지 않으며, 다시 잃으면 앞 되찾음 알림은 닫히고, 잃음 없이 되찾음만 오면 띄우지 않는다', () => {
+  it('(다)(라) 잃고 되찾기를 빠르게 세 번 되풀이해도 안내는 하나(마지막 되찾음)이고, 잃음 안내의 24시간 시계·탭 숨김 듣개가 남지 않으며, 다시 잃으면 앞 되찾음 알림은 닫히고, 잃음 없이 되찾음만 오면 띄우지 않는다', async () => {
     const bad: string[] = [];
+    await ensureDoc();
     if (!app.viewer || !app.hasDoc) throw new Error('문서 없음(시험 차림)');
     // 앞 시험이 남긴 알림(그림 저장 오류 9초 등)을 ✕로 닫고, 사용자가 읽던 알림 하나를 둔다 — 되풀이가 알림 칸 한도(셋)로 그것을 밀어내지 않는지
     for (const x of [...box().querySelectorAll<HTMLButtonElement>('.toast > button[aria-label]')]) x.click();
@@ -487,6 +495,7 @@ describe('297차 실제 앱: 문맥을 잃은 동안 일이 멈춤·거절 없�
 
   it('(마) 앱 설정 메뉴·표시 설정 대화 상자가 열린 채 잃고 되찾아도 닫히지 않고 초점이 그대로, 잃음 안내 안에 초점이 있던 채 되찾으면 초점은 문서로 빠지지 않는다', async () => {
     const bad: string[] = [];
+    await ensureDoc();
     if (!app.viewer || !app.hasDoc) throw new Error('문서 없음(시험 차림)');
     // 메뉴
     inner.themeBtn.click();
