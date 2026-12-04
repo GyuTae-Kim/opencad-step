@@ -262,6 +262,11 @@ describe('289차 워크플로(소스 글)', () => {
       'GH_TOKEN: ${{ github.token }}',
       'SHARDS: ${{ strategy.job-total }}',
       `head=$(gh api "$r/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""')`,
+      // 347차: 첫 조회가 빈 답(병합 바로 뒤 색인)이면 병합 커밋 첫 줄 끝 (#번호)의 PR — 그 PR의 병합 커밋이 이 커밋일 때만 머리로(커밋 글은 환경 변수로만)
+      'HEAD_MESSAGE: ${{ github.event.head_commit.message }}',
+      `n=$(printf '%s\\n' "$HEAD_MESSAGE" | sed -n '1s/.*(#\\([0-9][0-9]*\\))$/\\1/p')`,
+      `got=$(gh api "$r/pulls/$n" --jq 'select(.merged_at != null and .base.ref == "main") | "\\(.merge_commit_sha) \\(.head.sha)"' || true)`,
+      'if [ "${got%% *}" = "$GITHUB_SHA" ]; then head=${got#* }; fi',
       'tree=$(gh api "$r/git/commits/$GITHUB_SHA" --jq .tree.sha)',
       'head_tree=$(gh api "$r/git/commits/$head" --jq .tree.sha)',
       '"$r/commits/$head/check-runs?per_page=100"',
@@ -304,6 +309,7 @@ describe('289차 워크플로(소스 글)', () => {
         '[ -n "$FAKE_FAIL" ] && exit 1',
         'case "$2" in',
         '  */pulls) echo "$FAKE_HEAD" ;;',
+        '  */pulls/*) [ -z "$FAKE_PR_FAIL" ] || exit 1; echo "$FAKE_PR" ;;',
         '  */git/commits/main-sha) echo "$FAKE_TREE" ;;',
         '  */git/commits/*) echo "$FAKE_HEAD_TREE" ;;',
         '  */check-runs*) echo "$FAKE_RUNS" ;;',
@@ -319,12 +325,25 @@ describe('289차 워크플로(소스 글)', () => {
       const sum = join(dir, `summary-${n++}`);
       writeFileSync(out, '');
       writeFileSync(sum, '');
-      const env = { PATH: `${dir}:${process.env.PATH ?? ''}`, GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'main-sha', SHARDS: '5', GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: sum, FAKE_HEAD: 'h1', FAKE_TREE: 't1', FAKE_HEAD_TREE: 't1', FAKE_RUNS: '5 5', ...fake };
+      const env = { PATH: `${dir}:${process.env.PATH ?? ''}`, GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'main-sha', SHARDS: '5', GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: sum, FAKE_HEAD: 'h1', FAKE_TREE: 't1', FAKE_HEAD_TREE: 't1', FAKE_RUNS: '5 5', FAKE_PR: 'main-sha h1', ...fake };
       const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', join(dir, 'step.sh')], { encoding: 'utf8', env, timeout: 20_000 });
       return `${r.status} ${readFileSync(out, 'utf8').trim() || '-'} | ${readFileSync(sum, 'utf8').trim()}`.trim();
     };
     expect(
-      [sh({}), sh({ FAKE_HEAD_TREE: 't2' }), sh({ FAKE_HEAD: '' }), sh({ FAKE_RUNS: '5 4' }), sh({ FAKE_RUNS: '4 4' }), sh({ FAKE_FAIL: '1' })],
+      [
+        sh({}),
+        sh({ FAKE_HEAD_TREE: 't2' }),
+        sh({ FAKE_HEAD: '' }),
+        sh({ FAKE_RUNS: '5 4' }),
+        sh({ FAKE_RUNS: '4 4' }),
+        sh({ FAKE_FAIL: '1' }),
+        // 347차: 첫 조회 빈 답 — 병합 커밋 첫 줄 (#12)의 PR 병합 커밋이 이 커밋이면 그 머리로 판정, 다른 커밋·병합 안 됨·조회 실패·첫 줄 밖 번호면 전처럼 돈다
+        sh({ FAKE_HEAD: '', HEAD_MESSAGE: '[fix] 고침(347차) (#12)\n\n본문' }),
+        sh({ FAKE_HEAD: '', HEAD_MESSAGE: 'fix (#12)', FAKE_PR: 'other-sha h1' }),
+        sh({ FAKE_HEAD: '', HEAD_MESSAGE: 'fix (#12)', FAKE_PR: '' }),
+        sh({ FAKE_HEAD: '', HEAD_MESSAGE: 'fix (#12)', FAKE_PR_FAIL: '1' }),
+        sh({ FAKE_HEAD: '', HEAD_MESSAGE: 'title\n\nsee (#12)' }),
+      ],
       bad.join('\n'),
     ).toEqual([
       '0 proven=true | Test shard skipped: pull request head h1 passed all 5 test shards on the same tree t1',
@@ -333,6 +352,11 @@ describe('289차 워크플로(소스 글)', () => {
       '0 - | Test shard runs: pull request head h1 test checks (completed, success) = 5 4, need 5 5',
       '0 - | Test shard runs: pull request head h1 test checks (completed, success) = 4 4, need 5 5',
       '1 - |',
+      '0 proven=true | Test shard skipped: pull request head h1 passed all 5 test shards on the same tree t1',
+      '0 - | Test shard runs: no pull request merged into main for main-sha',
+      '0 - | Test shard runs: no pull request merged into main for main-sha',
+      '0 - | Test shard runs: no pull request merged into main for main-sha',
+      '0 - | Test shard runs: no pull request merged into main for main-sha',
     ]);
     expect(bad, bad.join('\n')).toEqual([]);
   });

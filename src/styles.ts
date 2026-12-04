@@ -9,7 +9,11 @@
 import type { Rgba } from 'opencad-viewer3d/types';
 import { num, refId, refList, text, type StepFile } from './part21';
 
-const PREDEFINED: Record<string, [number, number, number]> = {
+/**
+ * 미리 정한 색 이름(파일 글을 소문자로) → RGB. 347차: 빈 원형(Object.create(null)) — `{}`였을 때 이름이 'constructor'·'__proto__'면
+ * 물려받은 Object 함수·Object.prototype을 색으로 돌려줘 메시·선 색이 [undefined ×3, 1](코어가 「잘못된 색」으로 고쳐 그리고 연 뒤 경고)이었다
+ */
+const PREDEFINED: Record<string, [number, number, number]> = Object.assign(Object.create(null), {
   red: [1, 0, 0],
   green: [0, 1, 0],
   blue: [0, 0, 1],
@@ -18,7 +22,7 @@ const PREDEFINED: Record<string, [number, number, number]> = {
   cyan: [0, 1, 1],
   black: [0, 0, 0],
   white: [1, 1, 1],
-};
+});
 
 export interface StyleInfo {
   /** 대상 개체(면·껍질·입체·사상 항목 등) → 색 */

@@ -93,6 +93,18 @@ function mount(d: StepDoc, groups: GroupInfo[] = []) {
   return { panel, body, calls, tree, rows, row, key, scroll };
 }
 
+/**
+ * 347차 (B): 이름 거르기 늦춤(panel.ts 160 ms)이 본문을 다시 그려 결과 수 줄(.filter-info)이 생길 때까지 — 마감 3 s 안 조건(ci-guard 13번).
+ * 전에는 고정 220 ms를 기다렸다(늦춤보다 60 ms 길게 — 부하에서 늦춤이 더 늦으면 갈리고, 늦춤이 지나도 늘 220 ms)
+ */
+async function filtered(panel: Panel): Promise<void> {
+  const end = Date.now() + 3_000;
+  while (!panel.el.querySelector('.filter-info')) {
+    if (Date.now() > end) throw new Error('기다림 끝: 거르기 결과 줄(.filter-info)이 생기지 않음');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
 describe('형제 차례(aria-setsize·aria-posinset)', () => {
   it('깊이 우선 줄에서 부모·형제 차례·형제 수', () => {
     const { parent, pos, size } = siblingInfo([0, 1, 2, 2, 1, 2, 0].map((depth) => ({ depth })));
@@ -298,7 +310,7 @@ describe('제품 나무 가상 목록', () => {
     input.focus();
     input.value = 'p77';
     input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 220));
+    await filtered(panel);
     expect(panel.el.querySelector('.filter-info')!.textContent).toBe('맞는 마디 40개 (조상 마디와 함께 보입니다)');
     expect(panel.el.querySelector<HTMLElement>('.tree')!.style.height).toBe(`${81 * 28}px`);
     expect(row('0/0')!.getAttribute('aria-setsize')).toBe('40');
@@ -322,7 +334,7 @@ describe('제품 나무 가상 목록', () => {
     input().focus();
     input().value = 'p2';
     input().dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 220));
+    await filtered(panel);
     expect(panel.el.querySelector('.filter-info')).not.toBeNull();
     expect([input().placeholder, input().getAttribute('aria-label')]).toEqual([tip, tip]);
     // 번역층은 두 속성을 같은 사전 열쇠로 옮긴다 — 다른 언어에서도 이름 = 자리 글
