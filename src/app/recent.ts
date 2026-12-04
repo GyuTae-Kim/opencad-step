@@ -137,7 +137,7 @@ export function recentFocus(btn: HTMLElement, list: Element, open: HTMLElement |
     const a = document.activeElement;
     if (!held || (a !== btn && a !== document.body)) return;
     const rows = list.children;
-    ((rows[Math.min(at, rows.length - 1)]?.firstElementChild as HTMLElement | null | undefined) ?? open)?.focus();
+    ((rows[Math.min(at, rows.length - 1)]?.firstElementChild as HTMLElement | null | undefined) ?? open)?.focus({ preventScroll: true });
   };
 }
 

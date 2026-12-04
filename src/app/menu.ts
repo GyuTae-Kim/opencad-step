@@ -64,13 +64,19 @@ export function leaveMenu(): void {
  * (전에는 버튼이 메뉴를 열어도 펼침이 아니었다). 주지 않으면 항목 명령이 다시 연 하위 메뉴는 앞 메뉴의 owner(carry)
  */
 export function openMenuAt(x: number, y: number, items: MenuItem[], label: string, onClose?: () => void, owner: HTMLElement | null = carry): HTMLElement | null {
+  // 354차(WCAG 2.4.3 — NC 343차 꼴): 연 버튼(owner)을 다시 누르면 닫고 메뉴 안 초점은 그 버튼으로(openMenu 294차 leaveMenu와 같은 끝). 전에는 누름이 먼저
+  // 닫고(초점이 문서로) click이 다시 열어, 여러 개 고르기 띠 「작업」은 다시 눌러도 닫히지 않았다
+  if (owner && current?.owner === owner) {
+    leaveMenu();
+    return null;
+  }
   closeMenu();
   // 159차: 그 자리에서 누르면 초점을 받는 칸(배치가 없는 환경은 없음). 기준점은 누르기를 받지 않고 메뉴는 그 자리 4px 아래·위에 놓여 덮지 않는다
   const spot = document.elementFromPoint?.(x, y)?.closest('[tabindex],button');
   const anchor = h('div', { class: 'menu-point', 'aria-hidden': 'true' });
   anchor.style.cssText = `position:fixed;left:${Math.round(x)}px;top:${Math.round(y)}px;width:1px;height:1px;pointer-events:none`;
   document.body.append(anchor);
-  openMenu(anchor, items, label);
+  openMenu(anchor, items, label, owner);
   const c = current as { el: HTMLElement; close: () => void; spot?: Element | null; owner?: HTMLElement | null } | null;
   if (c) {
     c.spot = spot;
@@ -88,14 +94,16 @@ export function openMenuAt(x: number, y: number, items: MenuItem[], label: strin
 }
 
 /** anchor 아래에 메뉴를 연다(같은 단추로 다시 누르면 닫는다) */
-export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string): void {
+export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string, owner?: HTMLElement | null): void {
   // 294차: 같은 단추로 닫을 때도 메뉴 안 초점은 연 곳으로(leaveMenu — Esc와 같은 끝). 누를 때 단추에 초점을 주지 않는 브라우저(사파리·맥 파이어폭스)는
   // 두 번 누름으로 열고 닫으면 열 때 첫 항목에 준 초점이 메뉴와 함께 문서로 빠졌다
   if (current?.anchor === anchor) return leaveMenu();
   // 닫을 때 초점을 돌려줄 곳: 연 단추(도구 막대 단추는 Tab 멈춤이 아니어도 — keynav.ts), 화면 점 메뉴(보이지 않는 기준점)면 열 때 초점이 있던 것
   // (나무 줄·3D 보기 — 53차, 전에는 초점이 사라진 메뉴 항목과 함께 body로 날아갔다)
   const was = document.activeElement;
-  const opener = anchor.tagName === 'BUTTON' || anchor.tabIndex >= 0 ? anchor : was instanceof HTMLElement && was !== document.body && !was.closest('.menu') ? was : null;
+  // 354차: 화면 점 메뉴를 연 버튼(openMenuAt owner — 여러 개 고르기 띠 「작업」)이 있으면 그 버튼으로 — 누름에 초점을 주지 않는 브라우저에서는 열 때 초점이
+  // 버튼이 아니라 앞 칸(3D 보기·문서)이라 Esc·Tab·항목 뒤 초점이 그리로 갔다
+  const opener = owner ?? (anchor.tagName === 'BUTTON' || anchor.tabIndex >= 0 ? anchor : was instanceof HTMLElement && was !== document.body && !was.closest('.menu') ? was : null);
   // 293차: 연 단추가 크기 바뀜으로 숨었으면(넓은 화면 전용 「그리기 모드」·「내보내기」 ↔ 좁은 화면 전용 「보기 설정」) 그 도구 막대의 Tab 멈춤(keynav)으로 — 전에는 숨은 단추로 보내 초점이 문서로 빠졌다
   const back = () => opener?.isConnected && (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex="0"]') : opener)?.focus({ preventScroll: true });
   closeMenu();
@@ -170,6 +178,8 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string):
   // 화면 점 메뉴는 연 자리의 칸(spot)으로 가는 초점만 메뉴 쪽 — 그 칸을 누르면 pointerdown이 먼저 닫고, 길게 누르기를 뗀 손가락의 초점(132차가 뗀 click을 거름)에 방금 연 메뉴가 닫히지 않게
   const onDown = (e: Event) => {
     const t = e.target as Node;
+    // 354차: 화면 점 메뉴를 연 버튼의 누름·초점은 메뉴 쪽 — 다시 누름(click)이 닫는다(openMenuAt). 전에는 누름이 먼저 닫아 click이 다시 열었다
+    if (current?.owner?.contains(t)) return;
     if (!el.contains(t) && !anchor.contains(t) && !(e.type === 'focusin' && t === current?.spot)) closeMenu();
   };
   const onKey = (e: KeyboardEvent) => {
