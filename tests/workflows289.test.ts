@@ -138,6 +138,8 @@ describe('289차 워크플로(소스 글)', () => {
     expect([got, bad], bad.join('\n')).toEqual([
       [
         'ci.yml test 10',
+        // 337차: 조각 가르기(작업 목록 받기 최대 넷 + 기다림 15초 셋 — 1분 안팎) — NC 326차와 같은 5분
+        'ci.yml triage 5',
         'deploy.yml build 10',
         'deploy.yml test 15',
         // 311차: 맨 끝 실제 사이트 확인 단계(15분)를 더해 20 → 35(글꼴 깔기 15 + 확인 15 + 앞 단계)
@@ -410,6 +412,122 @@ describe('289차 워크플로(소스 글)', () => {
       '0 줄 21 경고 1 요약 1 끝 line 29',
     ]);
     expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  // 337차(러너 잃음·배정 없음 가르기 — NC 326차 꼴, 12-04 리드 바로잡음 둘 반영): 조각이 러너를 받지 못하거나(러너 이름 빔) 러너가 보고를 멈춰(실패·취소 단계 없이 cancelled)
+  // 끊기면 조각 안 332차 요약 단계는 돌지 못한다 — ci.yml 끝 작업(sort failed shards)이 조각 하나라도 failure·cancelled일 때만(실행 전체 취소는 cancelled()가 참이라 돌지 않고,
+  // 모두 통과면 건너뜀) 이 실행 시도의 작업 목록을 받아 조각마다 가른다. 작업 목록 API는 끝난 작업의 단계·단계 결론을 늦게 채운다(NC #371 — 시험 실패를 「러너 없음」으로
+  // 잘못 가름): 러너 없음은 러너 이름이 빌 때만, 단계 0(steps not listed yet)·실패 단계 없음(runner lost)은 RETRY_PAUSE 뒤 두 번까지 다시 받는다. 경고(코드 무관 — 실패한 조각만
+  // 다시)는 no runner·runner lost·setup만. 단계 셸을 가짜 gh(부를 때마다 다른 응답 — F_JOBS_<n>, 실패 F_FAIL_<n>)·실제 jq로 돌린다 — ci-guard 26번: 요약은 이 시험이 만든 임시 폴더 안 파일
+  it('(337차) 조각이 실패·취소되면 sort failed shards 작업이 작업 목록으로 조각마다 가른다 — 러너 없음·단계 늦음·러너 잃음·준비·취소·시험·그 밖, 경고는 코드 무관 셋만, 늦은 목록은 두 번까지 다시', () => {
+    const ci = read('ci.yml');
+    const job = (name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z-]+:\\n|$)`).exec(ci)?.[1] ?? '';
+    const [test, tri] = [job('test'), job('triage')];
+    const bad: string[] = [];
+    if (!tri) bad.push('ci.yml에 triage 작업 없음');
+    for (const s of [
+      'name: sort failed shards',
+      'needs: test',
+      "if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}",
+      'runs-on: ubuntu-latest',
+      'timeout-minutes: 5',
+      'continue-on-error: true',
+      'GH_TOKEN: ${{ github.token }}',
+    ])
+      if (!tri.includes(s)) bad.push(`triage에 없음: ${s}`);
+    if (!/^ {4}permissions:\n {6}actions: read\n {4}steps:$/m.test(tri)) bad.push('triage 권한이 actions 읽기만이 아님');
+    if (/^\s*(?:- )?uses:/m.test(tri)) bad.push('triage에 uses(체크아웃 등)가 있음');
+    const script = /\n {8}run: \|\n((?: {10}.*(?:\n|$))+)/.exec(tri)?.[1]?.replace(/^ {10}/gm, '') ?? '';
+    if (!script || /\bnp[mx]\b|checkout/.test(script)) bad.push('run: 블록이 없거나 npm·npx·체크아웃을 부름');
+    // 준비·시험 단계 이름은 test 작업의 실제 단계(uses → 「Run <액션>」, run → 「Run <명령>」 — GitHub가 이름 없는 단계에 붙이는 이름)
+    const env0 = Object.fromEntries([...tri.matchAll(/^ {10}(SETUP|TEST): (.+)$/gm)].map((m) => [m[1]!, m[2]!.replace(/^'(.*)'$/, '$1')]));
+    const named = [...test.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map((m) => `Run ${m[1]}`);
+    const setup = (env0.SETUP ?? '').split('|');
+    if (setup.length !== 4 || setup[0] !== 'Set up job' || setup.slice(1).some((s) => !named.includes(s))) bad.push(`SETUP ${env0.SETUP} — 작업 준비 + test 작업의 준비 단계 셋이어야(${named.join(' · ')})`);
+    if (!env0.TEST || !named.some((s) => s.startsWith(env0.TEST!) && s.includes('vitest'))) bad.push(`TEST ${env0.TEST} — test 작업 시험 단계의 앞 조각이어야`);
+    const dir = mkdtempSync(join(tmpdir(), 'step-triage337-'));
+    temps.push(dir);
+    writeFileSync(join(dir, 'step.sh'), script);
+    writeFileSync(
+      join(dir, 'gh'),
+      ['#!/bin/sh', 'echo "$1 $2" >> "$CALLS"', 'n=$(wc -l < "$CALLS" | tr -d " ")', 'eval "fail=\\${F_FAIL_$n:-}"', '[ -z "$fail" ] || exit 1', 'eval "jobs=\\${F_JOBS_$n:-\\$F_JOBS}"', '[ "$3" = "--jq" ] || exit 2', 'printf "%s\\n" "$jobs" | jq -r "$4"', ''].join('\n'),
+      { mode: 0o755 },
+    );
+    const API = 'api repos/o/r/actions/runs/123/attempts/2/jobs?per_page=100';
+    const VT = (k: number): string => `Run npx vitest run --shard=${k}/5`;
+    const PREP: [string, string | null][] = [
+      ['Set up job', 'success'],
+      ['Note the runner CPU', 'success'],
+      ['Run actions/checkout@v5', 'success'],
+      ['Run actions/setup-node@v5', 'success'],
+      ['Run npm ci', 'success'],
+    ];
+    const J = (name: string, conclusion: string | null, steps: [string, string | null][], runner = 'GitHub Actions 7'): object => ({
+      name,
+      conclusion,
+      runner_name: runner,
+      steps: steps.map(([s, c]) => ({ name: s, status: c === null ? 'in_progress' : 'completed', conclusion: c })),
+    });
+    const jobs = (...j: object[]): string => JSON.stringify({ total_count: j.length, jobs: j });
+    let n = 0;
+    const sh = (fake: Record<string, string>): string => {
+      const sum = join(dir, `summary-${n}`);
+      const calls = join(dir, `calls-${n++}`);
+      writeFileSync(sum, '');
+      writeFileSync(calls, '');
+      const env = { PATH: `${dir}:${process.env.PATH ?? ''}`, ...env0, RETRY_PAUSE: '0', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2', GITHUB_STEP_SUMMARY: sum, CALLS: calls, ...fake };
+      const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', join(dir, 'step.sh')], { encoding: 'utf8', env, timeout: 20_000 });
+      const warns = (r.stdout ?? '').split('\n').filter((l) => l.startsWith('::warning ')).length;
+      const lines = readFileSync(sum, 'utf8').trim().split('\n');
+      const rows = lines.filter((l) => l.startsWith('| test (')).map((l) => l.slice(2, -2).split(' | '));
+      const said = rows.length ? rows.map((c) => `${c[0]} ${c.at(-1)}`).join(', ') : lines.at(-1);
+      const made = readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean);
+      return `${r.status} 경고 ${warns} 부름 ${made.length}${made.every((c) => c === API) ? '' : ' 길 틀림'} | ${said}`;
+    };
+    const fail1 = J('test (1/5)', 'failure', [...PREP, [VT(1), 'failure'], ['Run npm run test:seo', 'skipped']]);
+    const got = [
+      // ① 갈래 넷 한 번에: 시험·러너 없음(러너 이름 빔 — 단계 0이어도)·준비·취소(성공 조각·가르기 작업 자신은 빠짐)
+      sh({
+        F_JOBS: jobs(
+          fail1,
+          J('test (2/5)', 'cancelled', [], ''),
+          J('test (3/5)', 'failure', [...PREP.slice(0, 4), ['Run npm ci', 'failure']]),
+          J('test (4/5)', 'cancelled', [...PREP, [VT(4), 'cancelled']]),
+          J('test (5/5)', 'success', [...PREP, [VT(5), 'success']]),
+          J('sort failed shards', null, [], 'GitHub Actions 9'),
+        ),
+      }),
+      // ② 러너 잃음(시험 단계 success인데 cancelled — 335차 #379 test (2/5) 꼴)이 끝내 그대로: 두 번 더 받고 경고
+      sh({ F_JOBS: jobs(J('test (2/5)', 'cancelled', [...PREP, [VT(2), 'success'], ['Complete job', 'success']])) }),
+      // ③ 단계가 늦게 참(첫 응답 단계 0·러너 이름 있음 → 둘째 시험 단계 failure — NC #371): 시험 실패, 경고 없음
+      sh({ F_JOBS_1: jobs(J('test (1/5)', 'failure', [])), F_JOBS: jobs(fail1) }),
+      // ④ 끝내 단계 0: steps not listed yet — 「not the code」·경고 없음
+      sh({ F_JOBS: jobs(J('test (1/5)', 'failure', [])) }),
+      // ⑤ 단계 결론이 늦게 참(첫 응답 시험 단계 결론 null → 둘째 failure — 리드 덧고침): 시험 실패, 경고 없음
+      sh({ F_JOBS_1: jobs(J('test (1/5)', 'failure', [...PREP, [VT(1), null]])), F_JOBS: jobs(fail1) }),
+      // ⑥ 502 흉내(첫 부름 실패 → 쉬고 한 번 더)
+      sh({ F_FAIL_1: '1', F_JOBS: jobs(fail1) }),
+      // ⑦ 두 번 다 못 받음: 「읽지 못함」 한 줄과 경고
+      sh({ F_FAIL_1: '1', F_FAIL_2: '1', F_JOBS: jobs(fail1) }),
+      // ⑧ 그 밖(시험 뒤 빌드 단계 실패)
+      sh({ F_JOBS: jobs(J('test (1/5)', 'failure', [...PREP, [VT(1), 'success'], ['Run npm run build', 'failure']])) }),
+      // ⑨ 실패·취소 조각 없음(목록에 성공 조각만)
+      sh({ F_JOBS: jobs(J('test (1/5)', 'success', [...PREP, [VT(1), 'success']])) }),
+    ];
+    expect([got, bad], bad.join('\n')).toEqual([
+      [
+        '0 경고 2 부름 1 | test (1/5) test, test (2/5) no runner, test (3/5) setup, test (4/5) cancelled',
+        '0 경고 1 부름 3 | test (2/5) runner lost',
+        '0 경고 0 부름 2 | test (1/5) test',
+        '0 경고 0 부름 3 | test (1/5) steps not listed yet',
+        '0 경고 0 부름 2 | test (1/5) test',
+        '0 경고 0 부름 2 | test (1/5) test',
+        "0 경고 1 부름 2 | Failed test shards: this run attempt's job list could not be read (2 calls)",
+        '0 경고 0 부름 1 | test (1/5) other',
+        "0 경고 0 부름 1 | No failed or cancelled test shard in this run attempt's job list",
+      ],
+      [],
+    ]);
   });
 });
 

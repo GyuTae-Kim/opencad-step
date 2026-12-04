@@ -302,6 +302,8 @@ describe('317차 표·묶음·목록 구조(jsdom — 앱 틀·패널 탭·대�
 const RECENT: Record<string, { job: number; steps: Record<string, number> }> = {
   // 332차: 끊긴 조각 요약 단계(if: cancelled() — 성공·실패 실행은 건너뛰어 잰 값 없음)는 gh 작업 목록 한 번이라 browser-check 「Note a failed main deploy」(gh 한두 번)의 가장 긴 4초로 셈
   'ci.yml test': { job: 51, steps: { 'Note why this test shard was cancelled': 4 } },
+  // 337차: 조각 가르기(조각이 실패·취소된 실행에서만 — 잰 값 없음)는 어림 — 준비 몇 초 + 작업 목록 받기 최대 넷 + 기다림 15초 셋 ≈ 50초(한도 5분 ≥ × 2)
+  'ci.yml triage': { job: 50, steps: {} },
   'deploy.yml build': { job: 24, steps: {} },
   'deploy.yml test': { job: 51, steps: { 'Check whether a pull request already passed these test shards on this tree': 6 } },
   'deploy.yml deploy': { job: 41, steps: { 'Install the Korean glyphs to keep them for the mobile check': 326, 'Confirm the live site serves this build': 34 } },
