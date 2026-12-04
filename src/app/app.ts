@@ -3975,10 +3975,9 @@ function nextPaint(): Promise<void> {
 /** 측정 기록의 개체 측정 한 줄 */
 type EntityRecord = Extract<MeasureRecord, { type: 'entity' }>;
 
-/** 측정 기록에 한 줄(이 문서 동안 500줄까지) */
+/** 측정 기록에 한 줄(이 문서 동안 — 349차: 500줄 넘으면 앞 줄을 버리던 한도를 거둠, 사용자 정책 「자르지 않음」 — 한 줄 수백 바이트) */
 function logMeasure(d: StepDoc, r: MeasureRecord): void {
   d.measureLog.push(r);
-  if (d.measureLog.length > 500) d.measureLog.shift();
 }
 
 /**

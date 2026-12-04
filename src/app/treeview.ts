@@ -476,7 +476,8 @@ export function treeView(o: TreeOpts): TreeView {
         class: `tree-row${bodyId ? ' body-row' : ''}${sel ? ' sel' : part ? ' part-sel' : ''}${visible ? '' : ' hidden-node'}${r.match ? ' match' : ''}`,
         role: 'treeitem',
         'aria-level': String(r.depth + 1),
-        'aria-setsize': String(size[i]),
+        // 349차: 줄 수 한도(「더 보기」)로 잘린 형제도 센 수(tree.ts — 전에는 그린 줄만 세어 끝 줄이 「299개 가운데 299번째」로 더 있음을 몰랐다)
+        'aria-setsize': String(r.size ?? size[i]),
         'aria-posinset': String(pos[i]),
         'aria-selected': String(sel),
         'aria-expanded': r.hasChildren ? String(r.open) : null,

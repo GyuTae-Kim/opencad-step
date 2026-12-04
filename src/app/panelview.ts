@@ -85,6 +85,12 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
         items.push(h('div', { role: 'listitem' }, row, h('div', { class: 'vol-line', title: `겹친 부피 ≈ ${f.vol(p.volume)} ± ${f.vol(p.volumeErr ?? 0)}` }, h('span', {}, '겹친 부피'), ' ', h('span', { class: 'vol-val' }, text))));
       } else items.push(row);
     }
+    // 349차(WCAG 1.3.1·4.1.2): 자른 목록이면 항목마다 전체 쌍 수·자리 — 화면 읽기가 「200개 목록」이 아니라 「N개 가운데 M번째」로 읽는다(NC 338 꼴)
+    if (r.pairs.length > LIMIT)
+      items.forEach((it, i) => {
+        it.setAttribute('aria-setsize', String(r.pairs.length));
+        it.setAttribute('aria-posinset', String(i + 1));
+      });
     if (items.length) kids.push(h('div', { role: 'list' }, ...items));
     // 140차: 자른 목록 밑에 남은 쌍 수(머리 줄의 「간섭」은 온 수 — 전에는 알리지 않았다)
     if (r.pairs.length > LIMIT) kids.push(h('p', { class: 'hint' }, `그 밖 ${fmtCount(r.pairs.length - LIMIT)}쌍은 목록에 넣지 않았습니다.`));
