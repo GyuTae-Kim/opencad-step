@@ -45,14 +45,34 @@ export interface InterferencePair {
 
 /**
  * 검사 워커(src/worker/check.worker.ts) 메시지: progress(간섭 쌍 찾는 중) → pairs(찾은 쌍 — 겹친 부피 없이 먼저 보인다) →
- * progress phase 'volume'(겹친 부피를 구하는 중, done·total은 쌍 수) → done(겹친 부피를 실은 결과)
+ * progress phase 'volume'(겹친 부피를 구하는 중, done·total은 쌍 수) → done(겹친 부피를 실은 결과 — 351차: 강조 삼각형 번호는 싣지 않는다, volumePair·withTris)
  */
 export type CheckRequest = { id: number; type: 'interference'; meshes: InterferenceMesh[] };
 export type CheckResponse =
   | { id: number; type: 'progress'; done: number; total: number; phase?: 'volume' }
   | { id: number; type: 'pairs'; result: InterferenceResult }
-  | { id: number; type: 'done'; result: InterferenceResult }
+  | { id: number; type: 'done'; result: Omit<InterferenceResult, 'pairs'> & { pairs: VolumePair[] } }
   | { id: number; type: 'error'; message: string };
+
+/** 겹친 부피 결과(done)의 쌍: 강조 삼각형 번호(trisA·trisB)가 없어도 된다(351차 — 먼저 보낸 쌍 목록에 있다) */
+export type VolumePair = Omit<InterferencePair, 'trisA' | 'trisB'> & Partial<Pick<InterferencePair, 'trisA' | 'trisB'>>;
+
+/**
+ * 351차(창↔워커 옮김 감사 ③): 검사 워커가 겹친 부피 결과(done)로 보낼 쌍 — 강조 삼각형 번호(쌍마다 많으면 2×limit개 수 배열)는 먼저 보낸 쌍 목록(pairs)에
+ * 이미 있어 다시 싣지 않는다(같은 목록을 두 번 복제해 화면에 두 벌이 생겼다). 화면은 withTris로 잇는다
+ */
+export function volumePair(p: InterferencePair): VolumePair {
+  const q: VolumePair = { ...p };
+  delete q.trisA;
+  delete q.trisB;
+  return q;
+}
+
+/** 351차: 겹친 부피 결과의 쌍에 먼저 받은 쌍 목록(was — 같은 두 그물일 때)의 강조 삼각형을 잇는다. 결과에 들었으면 그것 그대로 */
+export function withTris(p: VolumePair, was?: InterferencePair): InterferencePair {
+  const w = was && was.a === p.a && was.b === p.b ? was : null;
+  return { trisA: w ? w.trisA : [], trisB: w ? w.trisB : [], ...p };
+}
 
 export interface InterferenceResult {
   pairs: InterferencePair[];

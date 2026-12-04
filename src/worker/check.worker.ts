@@ -1,10 +1,10 @@
 /**
  * 검사 워커: 간섭 검사(src/app/interference.ts)를 화면 밖에서 돌린다. 그물(형상 좌표·자리 변환)을 받아 결과를 돌려준다.
- * 간섭 쌍을 찾으면 먼저 보내고(pairs), 두 그물이 모두 닫힌 입체인 쌍의 겹친 부피를 광선 격자로 어림해 다시 보낸다(done —
+ * 간섭 쌍을 찾으면 먼저 보내고(pairs), 두 그물이 모두 닫힌 입체인 쌍의 겹친 부피를 광선 격자로 어림해 다시 보낸다(done — 강조 삼각형 번호는 빼고(351차),
  * src/app/overlap.ts, 쌍 차례대로 4초 한도). 진행률은 100ms에 한 번 이하로 알린다(겹친 부피를 구하는 동안은 phase 'volume').
  */
 /// <reference lib="webworker" />
-import { findInterference, type CheckRequest, type CheckResponse } from '../app/interference';
+import { findInterference, volumePair, type CheckRequest, type CheckResponse } from '../app/interference';
 import { overlapVolumes } from '../app/overlap';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -25,7 +25,8 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest>) => {
     ctx.postMessage({ id: req.id, type: 'pairs', result } satisfies CheckResponse);
     last = 0;
     result.volumes = overlapVolumes(req.meshes, result.pairs, { onProgress: (done, total) => progress(done, total, 'volume') });
-    ctx.postMessage({ id: req.id, type: 'done', result } satisfies CheckResponse);
+    // 351차(옮김 감사 ③): 겹친 부피 결과에는 강조 삼각형 번호를 다시 싣지 않는다 — 화면은 먼저 받은 쌍 목록(pairs)의 것을 잇는다(app.ts withTris)
+    ctx.postMessage({ id: req.id, type: 'done', result: { ...result, pairs: result.pairs.map(volumePair) } } satisfies CheckResponse);
   } catch (e) {
     ctx.postMessage({ id: req.id, type: 'error', message: e instanceof Error ? e.message : String(e) } satisfies CheckResponse);
   }

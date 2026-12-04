@@ -55,7 +55,7 @@ import type { ExplodeControls } from './explodebar';
 import type { ExplodeTweakTool } from './explodetool';
 import type { MeasureRecord } from './export';
 import { decodeViewLink, viewUrl, type ViewLink } from './viewlink';
-import { triRanges, type CheckRequest, type CheckResponse, type InterferencePair } from './interference';
+import { triRanges, withTris, type CheckRequest, type CheckResponse, type InterferencePair } from './interference';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { PanelResizer } from './resize';
 import { readStoredTheme, resolveTheme, safeLocalStorage, THEME_KEY, writeStoredTheme, type Theme } from './theme';
@@ -1791,7 +1791,9 @@ export class StepApp {
         const inside = m.result.pairs.filter((p) => p.inside).length;
         this.toast(n ? (inside ? `간섭 ${fmtCount(n)}쌍을 찾았습니다(안에 든 것 ${fmtCount(inside)}쌍 포함).` : `간섭 ${fmtCount(n)}쌍을 찾았습니다.`) : '간섭을 찾지 못했습니다(맞닿음은 간섭으로 치지 않습니다).', n ? 'warn' : 'info');
       } else {
-        d.interference = m.type === 'done' ? { running: false, done: 0, total: 0, result: m.result } : { running: false, done: 0, total: 0, error: failReason(m.message) };
+        // 351차(옮김 감사 ③): 겹친 부피 결과(done)에는 강조 삼각형이 없다 — 먼저 받은 쌍 목록의 것을 잇는다(검사 워커가 같은 목록을 두 번 복제해 보내지 않게)
+        const was = d.interference?.result?.pairs;
+        d.interference = m.type === 'done' ? { running: false, done: 0, total: 0, result: { ...m.result, pairs: m.result.pairs.map((p, i) => withTris(p, was?.[i])) } } : { running: false, done: 0, total: 0, error: failReason(m.message) };
         w.terminate();
         if (this.checkWorker === w) this.checkWorker = null;
       }
