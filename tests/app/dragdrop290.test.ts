@@ -32,6 +32,8 @@ const LIMIT_MS = 5_000;
 /** 앱 원문(app.ts openFile·bindWindow, explodetool.ts — 코드에서 옮김) */
 const ONLY_STEP = 'STEP 파일(.stp·.step·.p21, 압축 .stp.gz·.stpZ·.zip)만 열 수 있습니다.';
 const BAD_TWEAK = '손질 파일을 읽지 못했습니다 — 이 앱에서 내보낸 분해 손질 JSON이 아닙니다.';
+/** 357차: Files 꼴 빈 목록 놓기 알림(app.ts bindWindow 놓기) */
+const EMPTY_DROP = '놓은 것에서 파일을 받지 못했습니다 — 파일 열기로 여십시오.';
 const oneOnly = (name: string): string => `한 번에 파일 하나만 엽니다 — ${isolateText(name)}을(를) 엽니다.`;
 const FILES = ['Files'];
 /** 다른 탭의 글을 끌 때 */
@@ -396,7 +398,7 @@ describe('290차 실제 앱: 끌어 놓기 — 파일이 아닌 끌기·덮개·
     none(bad);
   }, 30_000);
 
-  it('R1~R4 (라) 폴더·0바이트·빈 목록을 놓아도 던지지 않고 앞 문서 그대로(폴더·0바이트는 있는 실패 알림, 빈 목록은 아무 일 없음), 덮개·여는 중 덮개가 걷힌다', async () => {
+  it('R1~R4 (라) 폴더·0바이트·빈 목록을 놓아도 던지지 않고 앞 문서 그대로(폴더·0바이트는 있는 실패 알림, 빈 목록은 받지 못함 경고 — 357차), 덮개·여는 중 덮개가 걷힌다', async () => {
     const bad: string[] = [];
     const d = app.doc;
     // R1 폴더
@@ -412,11 +414,11 @@ describe('290차 실제 앱: 끌어 놓기 — 파일이 아닌 끌기·덮개·
     await until('R2 알림이 아직 없음', () => errorToasts() > 0 && !app.loading);
     await settle();
     if (app.doc !== d || count(`${isolateText('empty290.stp')}: 파일을 열지 못했습니다.`) !== 1 || !inner.busyEl.hidden) bad.push(`R2 0바이트: ${JSON.stringify(toastTexts())} 문서 ${app.doc?.name} 여는 중 ${!inner.busyEl.hidden}`);
-    // R4 Files 꼴인데 목록이 빔
+    // R4 Files 꼴인데 목록이 빔 — 357차: 전에는 아무 일 없이 끝나 까닭을 몰랐다, 이제 받지 못함 알림 하나(경고 — 오류 알림 0, emptydrop357)
     toasts().replaceChildren();
     const r4 = dropOn(view(), []);
     await settle();
-    if (r4.shownAfterDrop || !r4.drop.defaultPrevented || app.doc !== d || toastTexts().length || app.loading) bad.push(`R4 빈 목록: 덮개 ${r4.shownAfterDrop} 알림 ${JSON.stringify(toastTexts())} 문서 ${app.doc?.name}`);
+    if (r4.shownAfterDrop || !r4.drop.defaultPrevented || app.doc !== d || toastTexts().length !== 1 || count(EMPTY_DROP) !== 1 || errorToasts() || app.loading) bad.push(`R4 빈 목록: 덮개 ${r4.shownAfterDrop} 알림 ${JSON.stringify(toastTexts())} 문서 ${app.doc?.name}`);
     none(bad);
   }, 30_000);
 

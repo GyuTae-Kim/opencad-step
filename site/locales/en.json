@@ -291,6 +291,7 @@
   "공구 경로": "Toolpath",
   "공구 경로 재생(앞에서 몇 선분까지)": "Replay toolpath (up to which segment from the start)",
   "공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.": "The shared file could not be received — open it with Open file.",
+  "놓은 것에서 파일을 받지 못했습니다 — 파일 열기로 여십시오.": "No file could be received from what was dropped — open it with Open file.",
   "공유한 파일을 찾지 못했습니다.": "The shared file was not found.",
   "공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.": "The shared file is larger than 60 MB and could not be received — open it with Open file.",
   "공통 데이텀": "Common datum",
