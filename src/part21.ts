@@ -501,10 +501,20 @@ export class StepFile {
       }
       i = stmtEnd + 1;
     }
-    this.ids = ids.subarray(0, n);
-    this.starts = starts.subarray(0, n);
-    this.ends = ends.subarray(0, n);
-    this.types = types.subarray(0, n);
+    // 360차: 다 읽으면 색인 배열 넷을 개체 수만큼으로 옮겨 미리 잡은 칸을 놓는다 — subarray로 잘라 두면 미리 잡은 버퍼 전체(입력 48바이트마다 한 칸 —
+    // 빈칸·주석이 대부분인 1.5 GiB 글이면 넷에 약 0.5 GB)를 StepFile이 사는 동안(장면 만들기·질량 속성 적분 거리) 쥐었다. 옮길 메모리가 없으면 예전처럼 잘라 둔다
+    const fit = (a: Uint32Array<ArrayBuffer>): Uint32Array<ArrayBuffer> => {
+      if (n === a.length) return a;
+      try {
+        return a.slice(0, n);
+      } catch {
+        return a.subarray(0, n);
+      }
+    };
+    this.ids = ids = fit(ids);
+    this.starts = starts = fit(starts);
+    this.ends = ends = fit(ends);
+    this.types = types = fit(types);
     this.count = n;
     this.skipped = skipped;
     // 끝 표시가 없으면 끊긴 파일(STEP 머리가 아예 없는 글은 해석기 앞에서 걸러진다)
