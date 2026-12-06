@@ -47,6 +47,15 @@ function uiTranslate(source: string, language: string): string {
 // 번역 글(사전 원문과 같음)을 영어로 되돌리고 번역기가 다시 옮기며 끝없이 돌았다. 앱이 그 칸의 글을 갈면(textContent) 새 글 마디라 다시 옮긴다
 const SKIP = '[data-static-languages], [translate="no"], [data-i18n-skip], script, style, [contenteditable]:not([contenteditable="false"]), textarea, input, code, pre, canvas, svg, .anno-layer, .pmi-layer, .docname, .doc-name, .code-list, .cmd-input, .file-name, .tree .name, .tree-name, .boot-recent-list button, .plist .name, .def-cell, .scene-tabs, .scene-cap, .group-item:not(.opt) .name, font';
 /**
+ * 365차(번역층 걷기 — 언어 바꾸기·다시 그리기·CI): 갈래마다 맨 오른쪽 칸(건너뛰는 그 칸)이 꼭 가진 표지 — 태그 이름·[속성]·.class — 를 SKIP 글에서 뽑아 두고,
+ * 요소에 그 하나도 없으면 matches(SKIP)는 늘 거짓이라 부르지 않는다(긴 선택자를 부분 나무 마디·조상마다 풀던 것 — jsdom 표본에서 그 부름의 83%가 표지 없는 요소, 참 0).
+ * 넉넉한 쪽으로만 거른다(:not() 안 표지는 더 부를 뿐; 태그·속성·class 이름 비교는 표준 모드 문서의 선택자 맞춤과 같음 — index.html·언어 쪽 모두 doctype)
+ * — 건너뛰는 칸은 matches(SKIP) 그대로(i18nwalk365 — 갈래마다 결합자는 빈칸뿐·표지 하나 이상)
+ */
+const MARKS = new Set(SKIP.split(',').flatMap((s) => s.split(/\s+/).pop()!.match(/^[a-z][\w-]*|[[.][\w-]+/g) ?? []));
+const skipped = (el: Element): boolean =>
+  (MARKS.has(el.localName) || el.getAttributeNames().some((a) => MARKS.has('[' + a)) || [...el.classList].some((c) => MARKS.has('.' + c))) && el.matches(SKIP);
+/**
  * 224차(WCAG 3.3.1·4.1.3): 사전 조각을 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림·네트워크 끊김) failed로 알린다(앱 — 바꾸기 전 화면 언어의 경고 알림과
  * 「다시 시도」 = 그 언어로 바꾸기, 까닭은 콘솔에만). 처음 받기에 실패하면 원문(한국어)으로 세운다(lang·언어 메뉴도 한국어 — 전에는 거절로 끝나 번역층·언어 메뉴가 서지 않았다).
  * 언어 메뉴로 바꾸다 실패하면 지금 언어 그대로(전에는 아무 알림 없이 끝났다)
@@ -96,8 +105,12 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
   // ui: inside an app-text cell (data-i18n-ui — uiTranslate), handed down the same way
   function update(node: Node, inside?: boolean, ui?: boolean): void {
     if (!inside) {
-      if (node.parentElement?.closest(SKIP)) return;
-      ui = !!node.parentElement?.closest('[data-i18n-ui]');
+      // 365차: 조상 찾기 둘(SKIP·앱 글 칸) 대신 앞거르개로 한 번 오른다(같은 뜻 — 어버이부터 오르며 건너뛸 칸이 있으면 끝, 없으면 앱 글 칸 안인지;
+      // 이 길의 ui는 늘 비어 들어오고 비면 거짓과 같다)
+      for (let up = node.parentElement; up; up = up.parentElement) {
+        if (skipped(up)) return;
+        ui ||= up.hasAttribute('data-i18n-ui');
+      }
     }
     if (node.nodeType === Node.TEXT_NODE) {
       if (!node.parentElement) return;
@@ -107,7 +120,7 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     }
     if (!(node instanceof Element)) return;
     ui ||= node.hasAttribute('data-i18n-ui');
-    if (node.matches(SKIP)) { if (node.matches('input, textarea, canvas, [contenteditable]') && !node.closest('[translate="no"], [data-i18n-skip]')) element(node, ui); return; }
+    if (skipped(node)) { if (node.matches('input, textarea, canvas, [contenteditable]') && !node.closest('[translate="no"], [data-i18n-skip]')) element(node, ui); return; }
     element(node, ui);
     for (const child of [...node.childNodes]) update(child, true, ui);
   }

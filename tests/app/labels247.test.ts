@@ -235,7 +235,7 @@ const ROWS: Row[] = [
     id: 'F8',
     at: 'i18n.ts:102',
     file: I18N,
-    line: "if (node.matches(SKIP)) { if (node.matches('input, textarea, canvas, [contenteditable]')",
+    line: "if (skipped(node)) { if (node.matches('input, textarea, canvas, [contenteditable]')",
     kind: '(칸 아님) 번역층이 속성만 옮길 칸 선택자',
     seen: '—',
     form: '—',
