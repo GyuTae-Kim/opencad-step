@@ -374,7 +374,9 @@ export class Geometry {
       case 'TOROIDAL_SURFACE':
       case 'DEGENERATE_TOROIDAL_SURFACE': {
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) && real(num(a[3])) ? new TorusSurface(f, num(a[2]), num(a[3])) : null;
+        // select_outer(DEGENERATE만 — 거짓이면 방추형의 안쪽 레몬 쪽, 361차; 읽지 못하면 참 — 68차 사과 쪽)
+        const outer = e.type === 'TOROIDAL_SURFACE' || bool(a[4], true);
+        return f && real(num(a[2])) && real(num(a[3])) ? new TorusSurface(f, num(a[2]), num(a[3]), outer) : null;
       }
       case 'SURFACE_OF_REVOLUTION': {
         const c = this.curve(refId(a[1]), true);

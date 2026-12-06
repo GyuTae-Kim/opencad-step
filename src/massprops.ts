@@ -224,7 +224,8 @@ function rotInner(s: CylinderSurface | ConeSurface | SphereSurface | TorusSurfac
   if (s instanceof CylinderSurface) profile = (v) => [s.r, 0, v, 1];
   else if (s instanceof ConeSurface) profile = (v) => [s.r + v * s.t, s.t, v, 1];
   else if (s instanceof SphereSurface) profile = (v) => [s.r * Math.cos(v), -s.r * Math.sin(v), s.r * Math.sin(v), s.r * Math.cos(v)];
-  else profile = (v) => [s.R + s.r * Math.cos(v), -s.r * Math.sin(v), s.r * Math.sin(v), s.r * Math.cos(v)];
+  // 원환: 레몬 쪽(361차)은 v를 거꾸로 센 매개화라 높이가 −r·sin v(TorusSurface.zs)
+  else profile = (v) => [s.R + s.r * Math.cos(v), -s.r * Math.sin(v), s.zs * s.r * Math.sin(v), s.zs * s.r * Math.cos(v)];
   const angularV = s instanceof SphereSurface || s instanceof TorusSurface;
   const W = new Float64Array(NF);
   // 표본 방향(반지름 r_j·접선 t_j)과 u_ref 쪽 몫은 면마다 한 번

@@ -409,10 +409,17 @@ export class SphereSurface extends Surface {
 
 export class TorusSurface extends Surface {
   readonly kind = 'torus';
+  /** 높이 쪽 부호: 사과 쪽·보통 원환 1(ISO 매개화 그대로), 레몬 쪽 −1(v를 거꾸로 센다 — 361차) */
+  readonly zs: 1 | -1 = 1;
+  /**
+   * @param selectOuter DEGENERATE_TOROIDAL_SURFACE의 select_outer(방추형일 때만 뜻이 있다 — 참이면 바깥 사과 쪽, 거짓이면 안쪽 레몬 쪽).
+   *   TOROIDAL_SURFACE는 참(68차 그대로)
+   */
   constructor(
     readonly f: Frame,
     readonly R: number,
     readonly r: number,
+    readonly selectOuter = true,
   ) {
     super();
     this.periodU = TWO_PI;
@@ -422,13 +429,22 @@ export class TorusSurface extends Surface {
       // 68차: 장반지름이 단반지름보다 작은 방추형은 자오선 원이 축을 지나 R + r·cos v = 0인 v(±vp)에서 곡면이 축 위 한 점(꼭짓점)으로 모인다.
       // 바깥 사과 쪽(R + r·cos v > 0 — |v| < vp)만 정의역으로 두고 v 끝 둘을 극점으로(구처럼 — v는 주기가 아니다): 꼭짓점을 지나는 면 고리를
       // 극점에서 펼친다. 예전에는 꼭짓점에서 u가 튀어 한 바퀴 도는 고리로 읽혀 정의역 끝까지 닫혀, 면이 안쪽 레몬 쪽까지 덮었다.
-      // 레몬 쪽(DEGENERATE_TOROIDAL_SURFACE select_outer .F.)은 되짚기가 사과 쪽 매개변수를 내 예전처럼 다루지 못한다
+      // 361차: 레몬 쪽(DEGENERATE_TOROIDAL_SURFACE select_outer .F.)은 ISO 10303-42대로 vp ≤ v ≤ 2π − vp(R + r·cos v < 0 — 점이 축 너머,
+      // 관 중심이 −R인 자오선 원)를 정의역으로. ISO 법선(둘러싼 부피 밖으로)이 ISO 매개화의 ∂u×∂v와 반대라, 안에서는 v를 거꾸로 센 σ(u, 2π − v)를 쓴다
+      // (높이 −r·sin v — 정의역은 같다): 그래야 면 고리가 매개변수 공간에서 반시계로 읽혀 바깥 고리가 된다. 예전에는 select_outer를 읽지 않아
+      // 레몬 쪽 면을 사과 쪽 매개변수로 되짚어 면 안쪽 점을 사과 쪽 곡면(축에서 R + r까지)에 놓았다
       const vp = Math.acos(-R / r);
-      this.v0 = -vp;
-      this.v1 = vp;
+      if (selectOuter) {
+        this.v0 = -vp;
+        this.v1 = vp;
+      } else {
+        this.zs = -1;
+        this.v0 = vp;
+        this.v1 = TWO_PI - vp;
+      }
       this.poles = [
-        { fixed: 1, value: -vp },
-        { fixed: 1, value: vp },
+        { fixed: 1, value: this.v0 },
+        { fixed: 1, value: this.v1 },
       ];
     } else {
       this.periodV = TWO_PI;
@@ -438,7 +454,7 @@ export class TorusSurface extends Surface {
   }
   point(u: number, v: number): V3 {
     const rr = this.R + this.r * Math.cos(v);
-    return framePoint(this.f, rr * Math.cos(u), rr * Math.sin(u), this.r * Math.sin(v));
+    return framePoint(this.f, rr * Math.cos(u), rr * Math.sin(u), this.zs * this.r * Math.sin(v));
   }
   override derivs(u: number, v: number): [V3, V3, V3] {
     const cu = Math.cos(u);
@@ -446,10 +462,11 @@ export class TorusSurface extends Surface {
     const cv = Math.cos(v);
     const sv = Math.sin(v);
     const rr = this.R + this.r * cv;
+    const zr = this.zs * this.r;
     return [
-      framePoint(this.f, rr * cu, rr * su, this.r * sv),
+      framePoint(this.f, rr * cu, rr * su, zr * sv),
       add(scale(this.f.x, -rr * su), scale(this.f.y, rr * cu)),
-      add(add(scale(this.f.x, -this.r * sv * cu), scale(this.f.y, -this.r * sv * su)), scale(this.f.z, this.r * cv)),
+      add(add(scale(this.f.x, -this.r * sv * cu), scale(this.f.y, -this.r * sv * su)), scale(this.f.z, zr * cv)),
     ];
   }
   override hess(u: number, v: number): [V3, V3, V3] {
@@ -461,16 +478,17 @@ export class TorusSurface extends Surface {
     return [
       add(scale(this.f.x, -rr * cu), scale(this.f.y, -rr * su)),
       add(scale(this.f.x, this.r * sv * su), scale(this.f.y, -this.r * sv * cu)),
-      add(add(scale(this.f.x, -this.r * cv * cu), scale(this.f.y, -this.r * cv * su)), scale(this.f.z, -this.r * sv)),
+      add(add(scale(this.f.x, -this.r * cv * cu), scale(this.f.y, -this.r * cv * su)), scale(this.f.z, -this.zs * this.r * sv)),
     ];
   }
   override normal(u: number, v: number): V3 {
     const cu = Math.cos(u);
     const su = Math.sin(u);
     const radial = add(scale(this.f.x, cu), scale(this.f.y, su));
-    const n = add(scale(radial, Math.cos(v)), scale(this.f.z, Math.sin(v)));
+    const n = add(scale(radial, Math.cos(v)), scale(this.f.z, this.zs * Math.sin(v)));
     const rr = this.R + this.r * Math.cos(v);
-    // 방추형(v가 주기가 아님 — 사과 쪽만)은 뒤집지 않는다: 꼭짓점(rr = 0)에서 반올림으로 음수가 되어도 사과 쪽 극한 법선
+    // 방추형(v가 주기가 아님 — 사과 쪽·레몬 쪽)은 뒤집지 않는다: 꼭짓점(rr = 0)에서 반올림으로 부호가 바뀌어도 그 쪽 극한 법선.
+    // 레몬 쪽(361차)은 ISO 법선 그대로(관 중심에서 밖 — 둘러싼 부피 밖으로)이고 v를 거꾸로 센 매개화의 ∂u×∂v와 같은 쪽
     return rr * this.r < 0 && this.periodV > 0 ? scale(n, -1) : n;
   }
   project(p: V3): [number, number] {
@@ -478,6 +496,15 @@ export class TorusSurface extends Surface {
     const x = dot(d, this.f.x);
     const y = dot(d, this.f.y);
     const z = dot(d, this.f.z);
+    if (this.zs < 0) {
+      // 레몬 쪽: 점은 u의 반대쪽(R + r·cos v < 0) — u는 축 너머 각, v는 관 중심(축 너머 −R)에서 본 각을 거꾸로(높이 −r·sin v).
+      // atan2(−z, −ρ − R)는 (π/2, 3π/2) 안(−ρ − R ≤ 0)이라 정의역 vp ~ 2π − vp를 덮는다
+      let u = Math.atan2(-y, -x);
+      if (u < 0) u += TWO_PI;
+      let v = Math.atan2(-z, -Math.hypot(x, y) - this.R);
+      if (v < 0) v += TWO_PI;
+      return [u, v];
+    }
     let u = Math.atan2(y, x);
     if (u < 0) u += TWO_PI;
     let v = Math.atan2(z, Math.hypot(x, y) - this.R);
