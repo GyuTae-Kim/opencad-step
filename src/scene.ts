@@ -756,11 +756,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   /** 표현 하나를 따라가는 동안 모은 선(색·레이어별) → 선 묶음으로 */
   const flushWire = (aggs: Map<string, WireAgg>, name: string, node: StepProductNode) => {
     for (const a of aggs.values()) {
-      // 자리 변환을 거쳐 좌표가 너무 커진 것(깨진 파일의 배율 등)은 뺀다
-      if (!finiteCoords(a.segs) || !finiteCoords(a.pts)) {
-        partErrors++;
-        continue;
-      }
+      // 자리 변환을 거쳐 좌표가 너무 커진 항목은 addWire가 항목마다 이미 뺐다(379차)
       if (a.segs.length) {
         const id = `step-line-${++lineSeq}`;
         const o = originOf(a.segs);
@@ -794,8 +790,17 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const key = `${color ? color.join(',') : ''}|${layer}`;
     let a = aggs.get(key);
     if (!a) aggs.set(key, (a = { segs: [], pts: [], color, layer }));
+    const s0 = a.segs.length;
+    const p0 = a.pts.length;
     appendWorld(a.segs, w.segs, matrix);
     appendWorld(a.pts, w.points, matrix);
+    // 자리 변환(깨진 파일의 배율 등)을 거쳐 좌표가 MAX_COORD 밖이 된 항목은 그 항목만 뺀다 — 묶음 통째로 빼면 같은 표현의
+    // 멀쩡한 선·점까지 안 보였다(379차). 단위 행렬이면 wireOf가 이미 본 좌표 그대로다
+    if (!isIdentity(matrix) && !(finiteCoords(a.segs, undefined, s0) && finiteCoords(a.pts, undefined, p0))) {
+      a.segs.length = s0;
+      a.pts.length = p0;
+      partErrors++;
+    }
   };
 
   const visitedReps = new Set<number>();
@@ -1252,9 +1257,12 @@ function baseName(path: string): string {
   return b.replace(/\.(stp|step|p21)$/i, '');
 }
 
-/** 좌표(와 원점)가 모두 수이고 절댓값이 MAX_COORD 안인지 — 화면은 float32 좌표·경계 상자를 쓰므로 하나라도 넘으면 문서 전체가 안 보인다 */
-function finiteCoords(a: ArrayLike<number>, origin?: readonly number[]): boolean {
-  for (let i = 0; i < a.length; i++) if (!(Math.abs(a[i]!) <= MAX_COORD)) return false;
+/**
+ * 좌표(와 원점)가 모두 수이고 절댓값이 MAX_COORD 안인지 — 화면은 float32 좌표·경계 상자를 쓰므로 하나라도 넘으면 문서 전체가 안 보인다.
+ * from: 이 칸부터만 본다(묶음에 방금 덧붙인 항목 하나만 볼 때)
+ */
+function finiteCoords(a: ArrayLike<number>, origin?: readonly number[], from = 0): boolean {
+  for (let i = from; i < a.length; i++) if (!(Math.abs(a[i]!) <= MAX_COORD)) return false;
   if (origin) for (const v of origin) if (!(Math.abs(v) <= MAX_COORD)) return false;
   return true;
 }
