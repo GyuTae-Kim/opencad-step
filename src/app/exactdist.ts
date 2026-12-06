@@ -171,7 +171,8 @@ function analyticSurface(kind: string, p: ArrayLike<number>): LocalSurface | nul
   const r2 = p[1]!;
   const a = unit([p[2]!, p[3]!, p[4]!]);
   const o: V3 = [p[5]!, p[6]!, p[7]!];
-  if (!a || !(r1 > 0) || !finite(o)) return null;
+  // 원환은 큰 반지름이 음수일 수 있다 — 방추형의 레몬 쪽 면(362차)
+  if (!a || !(r1 > 0 || (kind === 'torus' && r1 < 0)) || !finite(o)) return null;
   const [e1, e2] = frameOf(a);
   const w = (t: number): V3 => add(scale(e1, Math.cos(t)), scale(e2, Math.sin(t)));
   const w1 = (t: number): V3 => add(scale(e1, -Math.sin(t)), scale(e2, Math.cos(t)));
@@ -211,10 +212,13 @@ function analyticSurface(kind: string, p: ArrayLike<number>): LocalSurface | nul
     };
   }
   if (kind === 'torus') {
-    if (!(r2 > 0)) return null;
+    if (!(r2 > 0) || !(r1 > -r2)) return null;
+    // 362차: 레몬 쪽(r1 = −R < 0 — 관 중심이 축 너머)은 361차 매개화 σ(u, 2π − v)(vp ≤ v ≤ 2π − vp)를 u + π · v − π로 옮긴 꼴이라 같은 식이고,
+    // 정의역은 관 위 점이 축에서 0 이상인 몫 |φ| ≤ acos(−r1/r2)(두 끝은 축 위 꼭짓점 — 주기 아님). 예전에는 사과 쪽 관으로 풀어 발이 그 면 밖이었다
+    const lemon = r1 < 0 ? Math.acos(-r1 / r2) : 0;
     return {
       ...inf,
-      periodV: TAU,
+      ...(r1 < 0 ? { v0: -lemon, v1: lemon } : { periodV: TAU }),
       derivs: (t, f) => {
         const R = r1 + r2 * Math.cos(f);
         return [add(add(o, scale(w(t), R)), scale(a, r2 * Math.sin(f))), scale(w1(t), R), add(scale(w(t), -r2 * Math.sin(f)), scale(a, r2 * Math.cos(f)))];

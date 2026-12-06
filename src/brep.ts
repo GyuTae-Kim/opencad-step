@@ -30,6 +30,8 @@ export const FACE_PARAMS = 8;
  * params는 면마다 FACE_PARAMS개(형상 항목 좌표·단위):
  * 평면 — 축 = 바깥 법선(면 방향 반영), 원점 = 평면 위 점 · 원기둥 — r1 반지름, 축·축 위 점 ·
  * 원뿔 — r1 기준 반지름, r2 반각(라디안), 축·꼭짓점 쪽 기준점 · 구 — r1 반지름, 원점 = 중심 · 원환 — r1 큰 반지름, r2 작은 반지름, 축·중심.
+ * 방추형 원환의 안쪽 레몬 쪽 면(DEGENERATE_TOROIDAL_SURFACE select_outer 거짓 — 362차)은 r1 = −R: 관 중심이 축 너머 −R인 자오선 원이라
+ * 관 식 √((ρ − r1)² + h²) = r2가 그대로 그 면(ρ ≥ 0 몫)이다. 사과 쪽·보통 원환은 r1 ≥ 0
  */
 export interface FaceTableData {
   triStart: Uint32Array;
@@ -394,7 +396,8 @@ function surfaceInfo(surf: Surface | null, sameSense: boolean, poly: boolean, in
   } else if (surf instanceof CylinderSurface) put(Math.abs(surf.r), 0, surf.f.z, surf.f.o);
   else if (surf instanceof ConeSurface) put(Math.abs(surf.r), Math.atan(surf.t), surf.f.z, surf.f.o);
   else if (surf instanceof SphereSurface) put(Math.abs(surf.r), 0, surf.f.z, surf.f.o);
-  else if (surf instanceof TorusSurface) put(Math.abs(surf.R), Math.abs(surf.r), surf.f.z, surf.f.o);
+  // 레몬 쪽(361차 zs = −1)은 큰 반지름 −R(362차 — 앱의 면 붙잡기·개체 측정·경계 판정이 같은 관 식으로 레몬 쪽을 푼다)
+  else if (surf instanceof TorusSurface) put(surf.zs < 0 ? -Math.abs(surf.R) : Math.abs(surf.R), Math.abs(surf.r), surf.f.z, surf.f.o);
 }
 
 const SOLID_TYPES = new Set(['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'FACETED_BREP_AND_BREP_WITH_VOIDS']);
