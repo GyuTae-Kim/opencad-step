@@ -4025,7 +4025,12 @@ export class StepApp {
     document.addEventListener('visibilitychange', () => {
       const a = document.activeElement as HTMLElement;
       if (!document.hidden) void this.refreshRecent().then(this.recentList.contains(a) ? recentFocus(a, this.recentList, this.startOpen) : undefined);
-      else this.letGo();
+      else {
+        this.letGo();
+        // 373차: 누른 채 숨으면 그 손가락의 pointercancel·pointerup이 오지 않는다 — 누름 장부(정밀 조준·길게 누르기 aim.ts·나무 줄 길게 누르기)를 비운다
+        this.aim?.release();
+        this.ent?.releaseHold();
+      }
     });
     // 302차: 상대 ?open= 주소는 문서 기준 주소(document.baseURI — 언어 쪽은 <base href="../">로 앱 뿌리, sw.js 등록과 같은 꼴)로 푼다. 전에는 페이지 주소 기준이라
     // 언어를 바꾼 뒤(i18n.ts — ?open=을 그대로 둔 채 /en/로) 새로 고치거나 그 주소를 보내면 ?open=models/a.stp가 /en/models/a.stp로 풀려 받지 못했다

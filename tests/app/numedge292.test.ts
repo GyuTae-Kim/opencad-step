@@ -122,7 +122,8 @@ const FIXES: [id: string, what: string, file: string, p: string | RegExp][] = [
     'F3',
     '탭이 숨을 때도 되풀이가 미룬 쓰기를 한 번(283차 visibilitychange 듣개 — 새 듣개 0)',
     APP,
-    /document\.addEventListener\('visibilitychange', \(\) => \{\s*const a = document\.activeElement as HTMLElement;\s*if \(!document\.hidden\) void this\.refreshRecent\(\)[^\n]*\n\s*else this\.letGo\(\);\s*\}\);/,
+    // 373차: 숨김 갈래가 묶음이 됨(누름 장부 비우기를 뒤에 — hiddenpress373) — letGo는 그 첫 줄 그대로
+    /document\.addEventListener\('visibilitychange', \(\) => \{\s*const a = document\.activeElement as HTMLElement;\s*if \(!document\.hidden\) void this\.refreshRecent\(\)[^\n]*\n\s*else \{\s*this\.letGo\(\);/,
   ],
 ];
 

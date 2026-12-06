@@ -64,7 +64,7 @@ export { pmiTypeLabel, pmiView, semanticLabel } from './pmiview';
 export { propsView } from './propsview';
 export { SectionBar } from './sectionbar';
 export { guideSnapLabel, straightEdgeFilter } from './trackdir';
-export { groupGrid, treeView } from './treeview';
+export { groupGrid, releaseHold, treeView } from './treeview';
 export { holdUpload, sceneUpload, uploadOptions } from './upload';
 // 면 기준 보기·자르기 계산(viewhelp.ts — 63차에 첫 화면 JS에서 옮김: 면을 고른 뒤에만 쓴다)과 저장된 보기 방향 → 각(코어 camera dirToAngles —
 // 첫 화면은 같은 모듈의 뷰 이름·숫자 키 표만 쓴다)

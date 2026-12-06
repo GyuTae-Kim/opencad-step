@@ -158,6 +158,20 @@ export class TouchAim {
     this.hide();
   }
 
+  /**
+   * 373차: 탭이 숨을 때(앱 바꾸기·화면 끔 — 앱의 탭 숨김 듣개가 부른다) 누르고 있던 손가락을 모두 뗀 것으로 친다. 브라우저는 그 손가락의
+   * pointercancel·pointerup을 보내지 않아, 장부에 남은 옛 손가락 탓에 돌아온 뒤 한 손가락 누르기가 둘째 손가락으로 읽혀 조준·길게 누르기가 죽고
+   * (손가락은 누를 때마다 새 번호라 영영) 옛 손가락을 코어에 다시 누른 것으로 알렸으며, 시계는 숨은 동안 울려 십자선·작업 메뉴를 띄웠다.
+   * 그 손가락마다 코어(와 분해 끌기)에도 pointercancel을 보내 잊게 한다
+   */
+  release(): void {
+    this.stopTimer();
+    if (this.aimOn) this.hide();
+    this.heldId = null;
+    for (const [id, p] of this.presses) this.relay('pointercancel', id, p);
+    this.presses.clear();
+  }
+
   dispose(): void {
     this.stopTimer();
     for (const f of this.off) f();
