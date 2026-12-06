@@ -57,7 +57,8 @@ const SORT_LINES: Record<string, number> = {
 const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/recent.ts', 'b.time - a.time || nameOrder(a.name, b.name)', '시작 화면 최근 문서', '마지막으로 연 때(새것 먼저) → 같으면 이름(화면 언어 자연 순서 — 345차)'],
   ['src/app/interference.ts', 'pairs.sort((x, y) => Number(!!y.inside) - Number(!!x.inside) || y.count - x.count)', '간섭 쌍 목록', '안에 듦 먼저 → 겹친 삼각형 수(같으면 부품 차례)'],
-  ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => b.size - a.size)', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
+  // 358차: 견주는 크기는 zipRank — 목록 크기 칸은 압축 크기로 나올 수 있을 때만(저장은 압축 크기), 아니면 압축 크기(tests/app/ziprank358.test.ts)
+  ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
   ['src/scene.ts', '[...failReasons]', '경고 「삼각화하지 못한 면」 까닭', '개수 큰 것부터(같으면 처음 나온 차례)'],
 ];

@@ -475,6 +475,19 @@ export interface Unpacked {
 }
 
 /**
+ * 358차: ZIP 안 STEP 여럿 가운데 「가장 큰」 것을 고를 때 견주는 크기. 목록(중앙 디렉터리)의 풀린 크기 칸은 믿지 않는다 — 0(모름)·깨진 값·덧붙임 없이 잘린
+ * ZIP64(0xFFFFFFFF)이면 전에는 실제로 작은 STEP을 가장 큰 것이라며 열었다. 저장(방식 0)은 실제 바이트인 압축 크기, deflate(방식 8)는 목록 크기가 압축 크기로
+ * 나올 수 있는 값(아래 — 저장 블록 65,535바이트마다 머리 5바이트와 끝 몫을 뺀 압축 크기, 위 — maxInflatedSize)일 때만 그 값, 아니면 압축 크기(풀린 크기의 어림 하한).
+ * 그 밖 방식은 열지 못하므로(지원하지 않음 알림) 전처럼 목록 크기. 고르는 차례만 바꾼다 — 파일 크기로 거절하거나 자르지 않는다
+ */
+function zipRank(e: ZipEntry): number {
+  const c = e.compressedSize;
+  if (e.method === 0) return c;
+  if (e.method !== 8) return e.size;
+  return e.size >= c - 5 * Math.ceil(c / 65535) - 8 && e.size <= maxInflatedSize(c) ? e.size : c;
+}
+
+/**
  * 바이트가 gzip·ZIP이면 풀어 STEP 글을 꺼낸다(압축이 아니면 그대로). STEP-XML이면 STEP_XML_MESSAGE로 거절한다.
  * onProgress는 0~1(압축 바이트 기준).
  */
@@ -512,7 +525,7 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
     // 340차: 항목 이름은 판정 이름(kindName)으로 가린다 — 연 항목 이름(entry)·알림 글은 원문
     const plain = entries.filter((e) => STEP_RE.test(kindName(e.name)));
     const packed = entries.filter((e) => PACKED_STEP_RE.test(kindName(e.name)));
-    const cands = (plain.length ? plain : packed).slice().sort((a, b) => b.size - a.size);
+    const cands = (plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a));
     if (!cands.length) {
       if (entries.some((e) => isStepXmlName(e.name))) throw new Error(STEP_XML_MESSAGE);
       const names = entries.map((e) => e.name);
