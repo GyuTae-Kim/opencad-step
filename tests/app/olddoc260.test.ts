@@ -165,7 +165,8 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
 const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] = [
   ['F1', '받지 못한 조각 알림의 닫는 함수는 약하게(알림이 떠 있는 동안은 닫기 단추·시계가 쥔다) — 닫힌 알림의 「다시 시도」가 옛 문서를 쥐지 않게', [
     [DOM, /const failing = new Map<string, WeakRef<\(\) => void>>\(\);/],
-    [DOM, /failing\.get\(msg\)\?\.deref\(\)\?\.\(\);\s*failing\.set\(msg, new WeakRef\(show\(msg,/],
+    // 371차: 덧붙임을 단 알림을 기억하려고 show가 돌려준 닫는 함수를 close로 받아 쥔다(같은 약한 쥠 — online371)
+    [DOM, /failing\.get\(msg\)\?\.deref\(\)\?\.\(\);[\s\S]{0,120}?const close = show\(msg, act, note\);\s*failing\.set\(msg, new WeakRef\(close\)\);/],
   ]],
   ['F2', '패널은 새 문서에서 앞 문서의 물리 속성 묶음(다시 그리는 함수가 그 문서를 쥔다)을 놓는다', [[PANEL, /show\(d: StepDoc \| null\): void \{\s*this\.doc = d;\s*\/\/ 260차[^\n]*\n\s*this\.physView = null;/]]],
   ['F3', '새 문서에서 개체 측정 최소 거리(앞 문서의 측정 짝과 답)를 멈추고 놓는다', [[APP, /if \(v\.measureMode\) v\.clearMeasure\(\);\s*\/\/ 260차[^\n]*\n\s*this\.entClosest\?\.cancel\(\);\s*this\.entClosest = null;\s*this\.doc = doc;/]]],

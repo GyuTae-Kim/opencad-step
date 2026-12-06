@@ -25,7 +25,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { ParseCancelled, ParseClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
-import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, once, page, pushToast } from './dom';
+import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, OFFLINE_NOTE, offlineNoted, once, page, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
@@ -3414,6 +3414,19 @@ export class StepApp {
       if (this.doc && this.viewer) unshot = this.ent?.printShot(this.viewer) ?? null;
     });
     window.addEventListener('afterprint', unprint);
+    // 371차(SKP 376 꼴): 연결이 돌아오면 끊긴 때 받지 못한 조각 글에 단 「인터넷 연결이 끊겼습니다 — 연결되면 다시 …」(310차 OFFLINE_NOTE)를 뗀다 — 전에는 연결된 뒤에도
+    // 시작 화면 오류 칸은 다음 열기가 될 때까지, 떠 있는 알림은 닫힐 때까지 그 글이었다. 알림은 글 칸(둘째 자식 — 313차)의 끝 조각과 그 앞 빈칸만, 단추는 그대로(누를 때 다시 받기)
+    window.addEventListener('online', () => {
+      for (const t of offlineNoted()) {
+        const n = t.children[1]?.lastElementChild;
+        n?.previousSibling?.remove();
+        n?.remove();
+      }
+      if (!this.lastErrorParts.includes(OFFLINE_NOTE)) return;
+      this.lastErrorParts = this.lastErrorParts.filter((p) => p !== OFFLINE_NOTE);
+      this.lastError = this.lastErrorParts.join(' ');
+      this.updateAll();
+    });
     // 휴대폰 ↔ 넓은 화면을 넘나들면 패널 기본값을 다시 정한다(휴대폰을 세로에서 가로로 돌려도 패널이 저절로 열리지 않게).
     // 261차: 창 크기가 바뀐 것뿐이라 맞춰 둔 카메라는 그대로 두고(전에는 좁은 화면이 되면 전체 보기로 돌아갔다), 저절로 닫힌 패널 안 초점은 도구 막대 패널 단추로(keynav 구조와 같은 곳).
     // 275차: 인쇄 동안 쪽 폭으로 다시 잰 질의(브라우저가 인쇄를 시작할 때 돌린다)와 인쇄 뒤 앞 값으로 돌아온 알림은 패널을 여닫지 않는다 — 값이 바뀔 때만
