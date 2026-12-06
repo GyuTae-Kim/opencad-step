@@ -63,6 +63,11 @@
  * 구 위 최댓값은 ρ′(중심) + r로 닿고 최솟값은 ρ′(중심) − r 이상이다(gaugeRange — 잘린 구면은 예전 삼각형 범위와 겹친 몫). 공 전체가 원뿔 입체 안이고
  * 다듬은 거리가 −(ρ′(중심) + r)일 때만 후보가 맞고(벽 위 발이 잘린 벽 안인지는 exactdist의 면 짝 다듬기가 봄), 나머지 면 짝은 368차 그대로 갈려야 받는다
  *
+ * 377차 — 비스듬히 자른 타원 끝: 원기둥 핀의 끝 평면이 축에 비스듬하면 옆면 테두리가 타원 모서리라 테두리 원이 없었다(「rim edges」). 면 위 ρ·ρ′ 최댓값이 경계 위라는
+ * 논증(모선 위 볼록)은 경계 곡선 꼴과 무관하고, 타원(c + X cos t + Y sin t — X ⊥ Y, 길이가 두 반지름)도 ρ²·F가 2차 삼각 다항식이라 rimRhoMax·rimGaugeMax 셈이 그대로다.
+ * 그래서 원기둥 면 경계의 타원 모서리를 모서리 표의 타원 정의 그대로 테두리로 쓴다 — 타원이 원기둥 위(rimOnCylinder — 축에 수직으로 비춘 중심이 축 위, 비춘 X·Y가
+ * 직교하고 길이 r1)이고 그 모서리의 경계 현 끝 정점이 타원 위(nearRim)일 때만(모두 반올림 안). 원뿔 면의 타원 끝은 테두리로 두지 않는다
+ *
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
@@ -212,7 +217,7 @@ interface FaceData {
   rimRange?: { H: Axis; r: [number, number] | null };
 }
 
-/** 364차: 원호(세계 — 점 c + X cos t + Y sin t, X·Y는 반지름 길이로 서로 수직, t0 ≤ t ≤ t1) — 원기둥 면의 테두리 원 */
+/** 364차: 원호(세계 — 점 c + X cos t + Y sin t, X·Y는 반지름 길이로 서로 수직, t0 ≤ t ≤ t1) — 원기둥 면의 테두리 원(377차: 타원 호도 — X·Y 길이가 두 반지름) */
 export interface Rim {
   c: V3;
   X: V3;
@@ -319,6 +324,29 @@ function capBelow(at: (t: number) => [number, number, number], M3: number, ts: n
     stack.push([l, m], [m, r]);
   }
   return true;
+}
+
+/**
+ * 377차: 점 p가 원호·타원 rim(c + X cos t + Y sin t — X ⊥ Y) 위인지 — p를 틀에 비춘 매개변수 각 t의 rim 점까지 tol 안
+ * (그 점이 rim 위라 p와 곡선 사이 거리의 상한이다)
+ */
+function nearRim(rim: Rim, p: readonly number[], tol: number): boolean {
+  const d = sub(p, rim.c);
+  const t = Math.atan2(dot(d, rim.Y) / dot(rim.Y, rim.Y), dot(d, rim.X) / dot(rim.X, rim.X));
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return norm([d[0] - rim.X[0] * c - rim.Y[0] * s, d[1] - rim.X[1] * c - rim.Y[1] * s, d[2] - rim.X[2] * c - rim.Y[2] * s]) <= tol;
+}
+
+/**
+ * 377차: 타원 rim이 원기둥(축 점 o·단위 축 a·반지름 R) 위인지 — 축에 수직으로 비춘 중심이 축 위이고 비춘 X·Y가 직교하며 길이가 R(모두 tol 안)이면
+ * 비춘 타원은 축 둘레 반지름 R 원이라 rim 위 점의 축 거리는 R에서 tol 몇 배 안이다(아니면 모서리 정의가 면에서 어긋남 — 틀린 점을 후보로 세움)
+ */
+function rimOnCylinder(rim: Rim, o: V3, a: V3, R: number, tol: number): boolean {
+  const proj = (v: readonly number[]): V3 => sub(v, [a[0] * dot(v, a), a[1] * dot(v, a), a[2] * dot(v, a)]);
+  const x = proj(rim.X);
+  const y = proj(rim.Y);
+  return norm(proj(sub(rim.c, o))) <= tol && Math.abs(norm(x) - R) <= tol && Math.abs(norm(y) - R) <= tol && Math.abs(dot(x, y)) <= tol * R;
 }
 
 /** 축 a에 수직인 반지름 r 원(중심 c)을 품는 상자 */
@@ -608,7 +636,7 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
 
   /**
    * 원기둥 면의 테두리 원(세계 — FaceData.rims): 경계 현이 모두 원 모서리이거나, 두 끝이 원 모서리 현의 꼭짓점인 곧은 모서리(이음선 — ρ는 선분 위 볼록이라
-   * 끝에서 가장 크고 그 끝은 원 위)일 때. 다른 모서리가 있거나 원 정의가 없으면 null
+   * 끝에서 가장 크고 그 끝은 원 위)일 때. 다른 모서리가 있거나 원 정의가 없으면 null. 377차: 원기둥 면은 타원 모서리도(원기둥 위이고 정점이 타원 위일 때만)
    */
   function rimsOf(fd: FaceData): Rim[] | null {
     if (!etab || !E) return null;
@@ -623,26 +651,31 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
         lines.push(c);
         continue;
       }
-      const arc = kind === 'circle' ? edgeArc(E, etab, c.e, ex!.kinds) : null;
-      if (!arc?.conic || arc.def.kind !== 'circle') return null;
+      // 377차: 원기둥 면은 타원 모서리도(비스듬히 자른 끝 — 모서리 표의 타원 정의 그대로)
+      const ell = kind === 'ellipse' && fd.kind === 'cylinder';
+      const arc = kind === 'circle' || ell ? edgeArc(E, etab, c.e, ex!.kinds) : null;
+      if (!arc?.conic || arc.def.kind !== (ell ? 'ellipse' : 'circle')) return null;
       ends.add(canon[c.a]!);
       ends.add(canon[c.b]!);
       if (seen.has(c.e)) continue;
       seen.add(c.e);
-      const { X, Y, a: ra } = arc.conic;
+      const { X, Y, a: ra, b: rb } = arc.conic;
       const T0 = arc.param(0);
       const T1 = arc.param(arc.n);
-      // 두 끝 매개변수를 기록에서 받지 못한 원호는 윤곽선 꼭짓점(float32) 각이라 그 반올림만큼 넓힌다(한 바퀴는 그대로)
+      // 두 끝 매개변수를 기록에서 받지 못한 원호는 윤곽선 꼭짓점(float32) 각이라 그 반올림만큼 넓힌다(한 바퀴는 그대로 — 타원은 짧은 반지름으로 나눔)
       const known = arc.def.ta !== undefined && arc.def.tb !== undefined;
-      const wide = known || Math.abs(T1 - T0) >= 2 * Math.PI - 1e-12 ? 0 : (4 * big * 2 ** -24) / ra;
+      const wide = known || Math.abs(T1 - T0) >= 2 * Math.PI - 1e-12 ? 0 : (4 * big * 2 ** -24) / Math.min(ra, rb);
       const ctr = arc.def.center;
-      out.push({
+      const rim: Rim = {
         c: toWorld(mesh, ctr[0], ctr[1], ctr[2]),
         X: linear(mesh, [X[0] * ra, X[1] * ra, X[2] * ra]),
-        Y: linear(mesh, [Y[0] * ra, Y[1] * ra, Y[2] * ra]),
+        Y: linear(mesh, [Y[0] * rb, Y[1] * rb, Y[2] * rb]),
         t0: Math.min(T0, T1) - wide,
         t1: Math.max(T0, T1) + wide,
-      });
+      };
+      // 377차: 타원은 원기둥 위이고(rimOnCylinder) 이 면 경계 현의 끝 정점(그 모서리)이 모두 타원 위(반올림 안)일 때만 — 아니면 모서리 정의와 면·그물이 어긋남
+      if (ell && !(rimOnCylinder(rim, fd.org!, fd.ax!, fd.r1!, round) && fd.chords.every((d) => d.e !== c.e || (nearRim(rim, v(d.a), round) && nearRim(rim, v(d.b), round))))) return null;
+      out.push(rim);
     }
     // 367차: 원뿔은 이음선이 꼭짓점 정점(q에서 반올림 안)에서 끝나도 된다
     const tn = fd.kind === 'cone' ? Math.tan(fd.r2!) : 0;
