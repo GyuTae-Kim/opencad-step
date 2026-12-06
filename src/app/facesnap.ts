@@ -101,11 +101,13 @@ function quadRoots(A: number, B: number, C: number): number[] {
   return roots.filter(Number.isFinite).sort((x, y) => x - y);
 }
 
-/** 해석 곡면 매개변수(면 표 p)의 반지름 둘·단위 축·원점(틀리면 null) */
-function analyticFrame(p: ArrayLike<number>): { r1: number; r2: number; a: V3; o: V3 } | null {
+/**
+ * 해석 곡면 매개변수(면 표 p)의 반지름 둘·단위 축·원점(틀리면 null). 원환은 큰 반지름이 음수일 수 있다 — 방추형의 레몬 쪽 면(362차 — 관 중심이 축 너머 −R)
+ */
+function analyticFrame(p: ArrayLike<number>, kind: string): { r1: number; r2: number; a: V3; o: V3 } | null {
   const r1 = p[0]!;
   const a = unit([p[2]!, p[3]!, p[4]!]);
-  return a && r1 > 0 ? { r1, r2: p[1]!, a, o: [p[5]!, p[6]!, p[7]!] } : null;
+  return a && (r1 > 0 || (kind === 'torus' && r1 < 0)) ? { r1, r2: p[1]!, a, o: [p[5]!, p[6]!, p[7]!] } : null;
 }
 
 /** 이차 곡면(원기둥·구·원뿔)과 직선(w = 직선 시작 − 원점, D 단위)의 이차식 계수 A s² + B s + C. 원환·모르는 곡면이면 null */
@@ -128,7 +130,7 @@ function quadricCoeffs(kind: string, r1: number, r2: number, a: V3, w: V3, D: V3
  * 원기둥 |d⊥| = r, 원뿔 |d⊥| = r1 + h tan r2(h = 축 방향 높이 — 원점이 반지름 r1인 자리), 구 |d| = r는 이차식, 원환 (|d⊥| − R)² + h² = r²는 뉴턴법
  */
 export function analyticHit(kind: string, p: ArrayLike<number>, O: V3, D: V3, P: V3): SurfaceHit | null {
-  const fr = analyticFrame(p);
+  const fr = analyticFrame(p, kind);
   if (!fr) return null;
   const { r1, r2, a, o } = fr;
   const w = sub(O, o);
@@ -177,10 +179,13 @@ function analyticAt(kind: string, fr: { r1: number; r2: number; a: V3; o: V3 }, 
   return n ? { X, n } : null;
 }
 
-/** 원환(큰 반지름 R, 작은 반지름 r, 축 a, w = 직선 시작 − 중심)과 직선의 교점 매개변수: 곡면까지 부호 거리 g(s) = √((ρ − R)² + h²) − r의 뉴턴법(s0에서) */
+/**
+ * 원환(큰 반지름 R, 작은 반지름 r, 축 a, w = 직선 시작 − 중심)과 직선의 교점 매개변수: 곡면까지 부호 거리 g(s) = √((ρ − R)² + h²) − r의 뉴턴법(s0에서).
+ * 방추형의 레몬 쪽 면은 R이 음수(면 표 — 362차)라 같은 식이 레몬 쪽 관(중심이 축 너머)까지의 거리다(예전에는 사과 쪽 관으로 풀었다)
+ */
 function torusRoot(R: number, r: number, a: V3, w: V3, D: V3, s0: number): number | null {
   if (!(r > 0)) return null;
-  const size = R + r;
+  const size = Math.abs(R) + r;
   let s = s0;
   for (let it = 0; it < 40; it++) {
     const d = addK(w, D, s);
@@ -475,7 +480,7 @@ export function refineFaceHit(c: SnapRefineFaceInput, meshes: ReadonlyMap<string
   if (!P || !O || !D) return null;
   let hit: SurfaceHit | null;
   if (c.kind === 'onFace') {
-    const fr = analytic ? analyticFrame(table.params.subarray(f * 8, f * 8 + 8)) : null;
+    const fr = analytic ? analyticFrame(table.params.subarray(f * 8, f * 8 + 8), kind) : null;
     const fs = analytic ? null : lookup!(ti, f);
     if (analytic ? !fr : !fs) return null;
     const retry = analytic ? null : triangleRetry(mesh, c.face.index);

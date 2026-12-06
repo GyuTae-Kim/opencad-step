@@ -396,7 +396,8 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
         if (fd.kind === 'cylinder') surf = Math.max(surf, fd.r1! * g);
         else if (fd.kind === 'cone') surf = Math.max(surf, rmax * g + (rmax - Math.min(...rads)) * g);
         else {
-          // 원환: 큰 원 둘레 각과 관 둘레 각(관 중심 원에서 잰 각)
+          // 원환: 큰 원 둘레 각과 관 둘레 각(관 중심 원에서 잰 각). 방추형의 레몬 쪽 면은 R이 음수(면 표 — 362차: 관 중심이 축 너머)라
+          // 관 각을 그 중심에서 재고 축에서 가장 먼 거리가 R + r(= r − |R|)이다
           const R = fd.r1!;
           const phis = tri.map((x, i) => Math.atan2(dot(sub(x, fd.org!), fd.ax!), rads[i]! - R));
           let dphi = 0;
@@ -525,6 +526,7 @@ function closedRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [n
   if (fd.kind === 'sphere') return [Math.max(0, e - fd.r1), e + fd.r1];
   if (norm(cross(fd.ax, H.a)) > 1e-9) return null;
   if (fd.kind === 'cylinder') return [Math.abs(fd.r1 - e), fd.r1 + e];
+  // 원환: 레몬 쪽 면(큰 반지름 음수 — 362차)은 [0, r − |R|](예전에는 사과 쪽 R + r까지로 잡아 구멍 안 레몬을 받지 못했다)
   if (fd.kind === 'torus') return [Math.max(0, fd.r1 - fd.r2! - e), fd.r1 + fd.r2! + e];
   if (fd.kind === 'cone') {
     // 면 높이 범위(꼭짓점 — 처짐만큼 넓힘)에서 반지름 r1 + h tan(반각)

@@ -221,7 +221,8 @@ export function faceDetails(mesh: Mesh3d, table: StepFaceTable, face: number, ki
     out.radius = p[0]! * sc;
     out.origin = origin;
   } else if (kind === 'torus') {
-    out.radius = p[0]! * sc;
+    // 레몬 쪽 면은 면 표 큰 반지름이 −R(362차) — 보이는 큰 반지름·측정 개체 원(관 중심 원)은 R
+    out.radius = Math.abs(p[0]!) * sc;
     out.minorRadius = p[1]! * sc;
     out.axis = axis;
     out.origin = origin;
