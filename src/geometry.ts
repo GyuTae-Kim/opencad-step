@@ -148,6 +148,13 @@ export class Geometry {
     return null;
   }
 
+  /** 383차: AXIS2_PLACEMENT_3D의 축 방향이 주어졌는데 길이가 0인지(생략 `$`은 기본 (0,0,1)이라 아님) */
+  private zeroAxis(id: number): boolean {
+    const e = this.f.get(id);
+    const z = e?.type === 'AXIS2_PLACEMENT_3D' && e.args[2] instanceof StepRef ? this.direction(e.args[2].id) : null;
+    return !!z && len(z) === 0;
+  }
+
   /**
    * 곡선. forEdge면 TRIMMED_CURVE를 바탕 곡선으로 돌려준다(모서리는 꼭짓점이 구간을 정한다).
    */
@@ -356,8 +363,10 @@ export class Geometry {
     const a = e.args;
     switch (e.type) {
       case 'PLANE': {
+        // 383차: 축 방향이 0 길이면(ISO 10303-42 DIRECTION은 크기가 0이 아님 — 그릴 수 없는 값) 생략(`$`)처럼 (0,0,1)로 채우지 않는다 — ±x·±y
+        // 평면 면이 「경계 없는 면」으로 빠지고 기운 면은 면 표 법선이 틀렸다. 틀을 못 만들면(null) brep.ts가 그 면의 경계 고리로 평면을 다시 구한다
         const f = this.frame(refId(a[1]));
-        return f ? new PlaneSurface(f) : null;
+        return f && !this.zeroAxis(refId(a[1])) ? new PlaneSurface(f) : null;
       }
       case 'CYLINDRICAL_SURFACE': {
         const f = this.frame(refId(a[1]));
