@@ -73,7 +73,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
     };
     // 298차: menu.ts 듣기 5 → 6(메뉴 칸 자신의 contextmenu 막기 — 메뉴와 함께 사라짐 — buttons298)
     // 320차: app.ts 듣기 53 → 54(쪽 첫 칸 건너뛰기 단추 click — 생성자 한 번, 누르면 초점만 옮겨 연타해도 같은 자리 — bypass320·listeners252)
-    expect(got).toEqual({ bad: [], once: [11, 1], listen: [54, 6, 5, 6, 18, 6], ro: 1 });
+    // 371차: app.ts 듣기 54 → 55(창 online — 생성자 bindWindow 한 번, 누르기 아님 — online371·listeners252 W20)
+    expect(got).toEqual({ bad: [], once: [11, 1], listen: [55, 6, 5, 6, 18, 6], ro: 1 });
   });
 });
 

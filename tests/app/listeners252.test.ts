@@ -83,6 +83,7 @@ const ROWS: Row[] = [
   { id: 'W16', file: APP, recv: 'window', n: 1, events: 'pageshow(274차 — 뒤로·앞으로 가기로 되살린 쪽은 최근 문서를 다시 읽는다)', when: 'app', at: "window.addEventListener('pageshow', (e) => {\n      if (e.persisted) void this.refreshRecent();" },
   { id: 'W17·W18', file: APP, recv: 'window', n: 2, events: 'beforeprint·afterprint(275차 — 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두고 걷는다)', when: 'app', at: "window.addEventListener('beforeprint', () => {\n      unprint();" },
   { id: 'W19', file: APP, recv: 'window', n: 1, events: 'storage(285차 — 같은 앱을 연 다른 탭이 고른 테마를 따라간다, 쓰지 않음; 295차 — 저장소 비우기(key null)도)', when: 'app', at: "window.addEventListener('storage', (e) => {\n      if (e.key === THEME_KEY || e.key === null) this.setTheme(readStoredTheme(safeLocalStorage()), false);" },
+  { id: 'W20', file: APP, recv: 'window', n: 1, events: 'online(371차 — 연결이 돌아오면 받기 실패 글에 단 끊김 덧붙임을 뗀다)', when: 'app', at: "window.addEventListener('online', () => {\n      for (const t of offlineNoted()) {" },
   { id: 'D10', file: APP, recv: 'document', n: 1, events: 'visibilitychange(283차 — 숨었던 탭이 보이면 최근 문서를 다시 읽는다)', when: 'app', at: "document.addEventListener('visibilitychange', () => {\n      const a = document.activeElement as HTMLElement;" },
   { id: 'D9', file: DOM, recv: 'document', n: 1, events: 'visibilitychange(283차 — 시간으로 닫는 알림마다: 탭이 숨은 동안 알림 시계를 멈추고 보이면 처음 시간)', when: 'toast', at: "document.addEventListener('visibilitychange', arm);", off: "offVisible.set(t, () => (clearTimeout(timer), document.removeEventListener('visibilitychange', arm)));" },
   { id: 'M1', file: APP, recv: 'this.systemDark', n: 1, events: 'change', when: 'app', at: "this.systemDark?.addEventListener('change', () => {" },
@@ -138,7 +139,7 @@ const count = (file: string, p: string | RegExp): number =>
 
 /** 다는 때 근거: [파일, 원문, 그 수] — 앱 한 번(부르는 곳 하나·??=·한 번만 만든다)과 다시 그릴 때·메뉴·끌기 갈래의 「달기 전에 앞 것을 뗀다」 */
 const WHEN: [file: string, proof: string | RegExp, n: number, why: string][] = [
-  [APP, 'this.bindWindow();', 1, 'W1~8·W15·W17·W18·W19·M1·M2·M4 — 생성자에서만'],
+  [APP, 'this.bindWindow();', 1, 'W1~8·W15·W17·W18·W19·W20·M1·M2·M4 — 생성자에서만'],
   [MAIN, 'void app.start();', 1, 'W9·W16·D10 — main.ts에서만'],
   [DOM, 'offVisible.get(x)?.();', 1, 'D9 — 알림이 빠지는 길(닫기·동작 단추·한도로 빼기·시간·앱이 부르는 닫기)은 모두 drop에서 뗀다'],
   [MAIN, 'void installLocalization(root,', 1, 'O1·O2 — main.ts에서만'],
@@ -178,10 +179,11 @@ describe('듣기·관찰자 감사 표(소스 글)', () => {
     expect(got).toEqual(want);
     // 리드 셈(252차 지시문)과 같다: window. 14 + 앞 없음 1, document. 8, MutationObserver 3, ResizeObserver 4 — 268차: 창 pointermove 하나(W15)를 더해 window. 15,
     // 274차: 창 pageshow 하나(W16)를 더해 window. 16, 275차: 창 beforeprint·afterprint 둘(W17·W18)을 더해 window. 18,
-    // 283차: 문서 visibilitychange 둘(D9 알림마다·D10 앱 한 번)을 더해 document. 10, 285차: 창 storage 하나(W19 — 다른 탭 테마)를 더해 window. 19
+    // 283차: 문서 visibilitychange 둘(D9 알림마다·D10 앱 한 번)을 더해 document. 10, 285차: 창 storage 하나(W19 — 다른 탭 테마)를 더해 window. 19,
+    // 371차: 창 online 하나(W20 — 연결이 돌아오면 끊김 덧붙임을 뗀다)를 더해 window. 20
     const sum = (k: string) => Object.values(got).reduce((a, m) => a + (m[k] ?? 0), 0);
-    expect([sum('window'), sum('document'), sum('MutationObserver'), sum('ResizeObserver'), sum('(식)')]).toEqual([20, 10, 3, 4, 0]);
-    expect(SRC.reduce((a, [, c]) => a + (c.match(/window\.addEventListener\(/g)?.length ?? 0), 0)).toBe(19);
+    expect([sum('window'), sum('document'), sum('MutationObserver'), sum('ResizeObserver'), sum('(식)')]).toEqual([21, 10, 3, 4, 0]);
+    expect(SRC.reduce((a, [, c]) => a + (c.match(/window\.addEventListener\(/g)?.length ?? 0), 0)).toBe(20);
     // 떼는 자리 18(283차 D9 떼기 +1)·setInterval 0·matchMedia( 4(앱 생성자 — 목록은 한 번 만든다)
     // 309차: + 독립 창 판정 하나(app.ts standaloneWindow — 부를 때마다 지금 값, 목록·듣기 아님 — standalone309) → 파일 5, 생성자 4 그대로
     expect(SRC.reduce((a, [, c]) => a + (c.match(/removeEventListener\(/g)?.length ?? 0), 0)).toBe(18);
@@ -202,11 +204,11 @@ describe('듣기·관찰자 감사 표(소스 글)', () => {
     }
     for (const [f, p, n, why] of WHEN) expect([why, count(f, p)]).toEqual([why, n]);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
-    // 갈래 수: 앱 한 번 25줄(자리 48 — 268차 W15·274차 W16·275차 W17·W18·278차 M4·283차 D10·285차 W19)·다시 그릴 때 2줄(2)·메뉴 3줄(5)·끌기 2줄(6)·알림마다 1줄(1 — 283차 D9) — 모두 33줄·자리 62
+    // 갈래 수: 앱 한 번 26줄(자리 49 — 268차 W15·274차 W16·275차 W17·W18·278차 M4·283차 D10·285차 W19·371차 W20)·다시 그릴 때 2줄(2)·메뉴 3줄(5)·끌기 2줄(6)·알림마다 1줄(1 — 283차 D9) — 모두 34줄·자리 63
     const by = (w: When) => ROWS.filter((r) => r.when === w);
     const sites = (rs: Row[]) => rs.reduce((a, r) => a + r.n, 0);
-    expect((['app', 'redraw', 'menu', 'drag', 'toast'] as When[]).map((w) => [by(w).length, sites(by(w))])).toEqual([[25, 48], [2, 2], [3, 5], [2, 6], [1, 1]]);
-    expect([ROWS.length, sites(ROWS)]).toEqual([33, 62]);
+    expect((['app', 'redraw', 'menu', 'drag', 'toast'] as When[]).map((w) => [by(w).length, sites(by(w))])).toEqual([[26, 49], [2, 2], [3, 5], [2, 6], [1, 1]]);
+    expect([ROWS.length, sites(ROWS)]).toEqual([34, 63]);
   });
 });
 

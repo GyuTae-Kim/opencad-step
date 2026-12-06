@@ -146,11 +146,12 @@ describe('310차 1부 소스 글: 늦게 받는 조각 자리와 미리 담기 �
     if (JSON.stringify(dyn) !== JSON.stringify(DYNAMIC)) bad.push(`import() 자리: ${JSON.stringify(dyn)}`);
     if (JSON.stringify(wrk) !== JSON.stringify(WORKERS)) bad.push(`워커 자리: ${JSON.stringify(wrk)}`);
     for (const [f, s] of FAIL_PATHS) if (!read(f).includes(s)) bad.push(`${f}: 받지 못할 때의 길 없음 — ${s}`);
-    // 끊김을 가리는 곳은 받지 못한 조각 알림 한 곳(dom.ts)뿐, online·offline 듣개는 새로 달지 않는다(누를 때 다시 받기 — listeners252)
+    // 끊김을 가리는 곳은 받지 못한 조각 알림 한 곳(dom.ts)뿐, 다시 받기는 누를 때(listeners252). 371차: online 듣개는 앱 한 곳(app.ts — 연결이 돌아오면 끊김 덧붙임만
+    // 떼고 다시 받지 않음, online371), offline 듣개 0
     const reads = tsFiles('src').filter((f) => /navigator\.onLine/.test(codeOf(read(f))));
     if (JSON.stringify(reads) !== JSON.stringify(['src/app/dom.ts'])) bad.push(`navigator.onLine 읽는 파일: ${JSON.stringify(reads)}`);
-    const ears = tsFiles('src').filter((f) => /addEventListener\(\s*'(?:online|offline)'/.test(read(f)));
-    if (ears.length) bad.push(`online·offline 듣개: ${ears.join(', ')}`);
+    const ears = tsFiles('src').flatMap((f) => [...read(f).matchAll(/addEventListener\(\s*'(online|offline)'/g)].map((m) => `${f} ${m[1]}`));
+    if (JSON.stringify(ears) !== JSON.stringify(['src/app/app.ts online'])) bad.push(`online·offline 듣개: ${ears.join(', ')}`);
     expect(bad, bad.join('\n')).toEqual([]);
   });
 

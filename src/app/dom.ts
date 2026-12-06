@@ -67,6 +67,8 @@ const offVisible = new WeakMap<Element, () => void>();
 const toastOf = new WeakMap<() => void, Element>();
 /** 289차: 받지 못한 조각 알림의 닫는 함수 → 그 알림 단추가 할 일(떠 있는 동안 같은 글이 또 나면 할 일만 새로 — 약하게 쥔다, 260차) */
 const actOf = new WeakMap<() => void, { label: string; run: () => void }>();
+/** 371차: 끊김 덧붙임(OFFLINE_NOTE)을 달고 띄운 알림 — 연결이 돌아오면 앱이 offlineNoted로 한 번 받아 그 덧붙임을 뗀다(약하게 쥔다 — 260차) */
+const noted = new Set<WeakRef<Element>>();
 
 /**
  * 240차(WCAG 2.4.11): 알림 칸(box)이 담는 칸(3D 보기) 아래에서 덮는 높이(담는 칸 아래 끝 − 알림 칸 위 끝)를 담는 칸의 --toast-band로 — 알림이 없으면 지운다.
@@ -177,6 +179,7 @@ export const page = { reload: (): void => location.reload() };
  * 끝나기 전·저장소 비움) 다시 읽으면 브라우저의 연결 없음 쪽으로 바뀌어 연 문서와 앱을 잃었다. 다시 열 길이 있으면 「다시 시도」(누를 때 연결돼 있을 때만 누른 글로 친다 —
  * 끊긴 동안 누른 것은 새로 고침으로 넘기지 않음), 없으면 단추 없이(연결된 뒤 파일을 다시 연다). 글 뒤에 「연결되면 다시」(show의 note — 글에 이미 연결 안내가
  * 있으면(3D 보기) 없이). 끊김을 듣는 듣개는 두지 않는다(누를 때 다시 받기 — 앱 쪽 약속은 받지 못하면 비운다)
+ * 371차(SKP 376 꼴): 덧붙임을 단 알림은 기억해 두어(noted) 연결이 돌아오면 앱이 그 덧붙임만 뗀다 — 전에는 연결된 뒤에도 닫힐 때까지 「끊겼습니다」였다(다시 받기는 그대로 누를 때)
  */
 export const OFFLINE_NOTE = '인터넷 연결이 끊겼습니다 — 연결되면 다시 시도하십시오.';
 export function loadFailed(e: unknown, msg: string, retry: (() => unknown) | undefined, show: (msg: string, action?: { label: string; run: () => void }, note?: string) => () => void, reload = () => page.reload()): undefined {
@@ -189,8 +192,19 @@ export function loadFailed(e: unknown, msg: string, retry: (() => unknown) | und
   const on = was && toastOf.get(was)?.parentElement ? actOf.get(was) : undefined;
   if (act && on?.label === act.label) return void (on.run = act.run);
   failing.get(msg)?.deref()?.();
-  failing.set(msg, new WeakRef(show(msg, act, off && !msg.includes('연결') ? OFFLINE_NOTE : undefined)));
-  if (act) actOf.set(failing.get(msg)!.deref()!, act);
+  const note = off && !msg.includes('연결') ? OFFLINE_NOTE : undefined;
+  const close = show(msg, act, note);
+  failing.set(msg, new WeakRef(close));
+  if (act) actOf.set(close, act);
+  const t = note && toastOf.get(close);
+  if (t) noted.add(new WeakRef(t));
+}
+
+/** 371차: 연결이 돌아옴(앱 online 듣개) — 끊김 덧붙임을 달고 아직 떠 있는 알림들을 돌려주고 잊는다 */
+export function offlineNoted(): Element[] {
+  const out = [...noted].flatMap((r) => (r.deref()?.parentElement ? [r.deref()!] : []));
+  noted.clear();
+  return out;
 }
 
 /**
