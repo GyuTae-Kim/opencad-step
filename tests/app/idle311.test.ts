@@ -57,7 +57,8 @@ interface Site {
   n: number;
   start: string;
   stop: string;
-  idle: '한 번' | '일 중 되풀이' | '사건마다 다시 셈';
+  /** 374차: 하루 한 번 — 문서 없이 시작 화면을 켜 둔 동안만 다음 0시에 다시 건다(최근 문서 때 글) */
+  idle: '한 번' | '일 중 되풀이' | '사건마다 다시 셈' | '하루 한 번';
   proof: RegExp[];
 }
 const SITES: Site[] = [
@@ -73,6 +74,7 @@ const SITES: Site[] = [
   { id: 'T4', file: APP, kind: 'setTimeout', n: 1, start: '내려받기 주소 거두기', stop: '한 번', idle: '한 번', proof: [/setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/] },
   { id: 'T5', file: APP, kind: 'setTimeout', n: 1, start: '시작 — 해석 워커 미리 띄우기(requestIdleCallback 없을 때)', stop: '한 번', idle: '한 번', proof: [/if \(idle\) idle\(warm, \{ timeout: 2000 \}\);\s*else setTimeout\(warm, 500\);/] },
   { id: 'I1', file: APP, kind: 'requestIdleCallback', n: 1, start: 'T5와 같은 일', stop: '한 번', idle: '한 번', proof: [/if \(idle\) idle\(warm, \{ timeout: 2000 \}\);/] },
+  { id: 'T16', file: APP, kind: 'setTimeout', n: 1, start: '374차 — 최근 문서 목록을 그릴 때 다음 0시 1초 뒤(그 자리 때 글 다시 쓰기)', stop: '다시 그리면 앞 것을 지움·빈 목록은 걸지 않음·울릴 때 시작 화면이 숨었으면(문서를 연 뒤) 다시 걸지 않음', idle: '하루 한 번', proof: [/clearTimeout\(this\.recentDay\);\s*if \(!rows\.length\) return;\s*this\.recentDay = setTimeout\(\(\) => \{\s*if \(this\.startEl\.hidden\) return;/, /this\.recentDayTurn\(rows, at\);\s*\}, untilNextDay\(now\) \+ 1000\);/] },
   { id: 'T6', file: DOM, kind: 'setTimeout', n: 1, start: '알림 띄움 — 올림·초점·탭 숨김이면 멈추고 그 사건 뒤 처음 시간', stop: '닫힘·한도·떼기(offVisible — 시계와 숨김 듣개를 함께)', idle: '사건마다 다시 셈', proof: [/timer = over \|\| inside \|\| document\.hidden \? undefined : setTimeout\(close, ms\);/, /offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);/] },
   { id: 'R7', file: DOM, kind: 'requestAnimationFrame', n: 1, start: '다음 그림에 한 번(nextFrame — 앞 예약을 지움)', stop: '한 번', idle: '한 번', proof: [/if \(prev\) cancelAnimationFrame\(prev\);\s*return requestAnimationFrame\(cb\);/] },
   { id: 'R8', file: DOM, kind: 'requestAnimationFrame', n: 1, start: '알림 칸 마디를 한 번 그린 뒤 알림(hearLate)', stop: '한 번(이미 aria-hidden이면 걸지 않음)', idle: '한 번', proof: [/if \(!e\.hasAttribute\('aria-hidden'\)\) \{\s*e\.setAttribute\('aria-hidden', 'true'\);\s*requestAnimationFrame\(\(\) => setTimeout\(\(\) => e\.removeAttribute\('aria-hidden'\)\)\);/] },
@@ -96,7 +98,7 @@ const F1_OLD = /const w = v\?\.canvas\.clientWidth \?\? 0;/;
 // ───────────────────────── 1부: 소스 글 ─────────────────────────
 
 describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길', () => {
-  it('rAF 12·setTimeout 16·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷뿐', () => {
+  it('rAF 12·setTimeout 17·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
     const off: string[] = [];
     for (const kind of ['requestAnimationFrame', 'setTimeout', 'requestIdleCallback'] as const) {
       const want: Record<string, number> = {};
@@ -113,6 +115,9 @@ describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길'
     for (const s of SITES) for (const re of s.proof) if (!re.test(codeAt(s.file))) off.push(`${s.id} ${s.file}: 멈춤 길 근거 없음 ${re}`);
     const again = SITES.filter((s) => s.idle === '일 중 되풀이').map((s) => s.id);
     if (again.join() !== 'R1,T1,T10,T11,T15') off.push(`일 중 되풀이 자리: ${again.join()} — R1·T1(같은 줄)·T10·T11·T15여야`);
+    // 374차: 하루 한 번 다시 거는 자리는 최근 문서 때 글 0시 시계 하나 — 문서를 연 뒤(시작 화면 숨김)에는 다시 걸지 않아 모델을 연 채 가만히 있을 때는 0(아래 2부)
+    const daily = SITES.filter((s) => s.idle === '하루 한 번').map((s) => s.id);
+    if (daily.join() !== 'T16') off.push(`하루 한 번 자리: ${daily.join()} — T16(최근 문서 0시)이어야`);
     expect(off).toEqual([]);
   });
 

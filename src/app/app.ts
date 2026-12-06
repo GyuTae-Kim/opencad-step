@@ -45,7 +45,7 @@ import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, 
 import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { interferenceLabel, Panel } from './panel';
 import { emptyReason, errorText, failReason, friendlyError, sceneHasGeometry, sniffStep } from './protocol';
-import { recentFocus, recentId, RecentStore, recentTimeLabel, type RecentEntry } from './recent';
+import { recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
 import { arrowLock, circleCenters, type CurveSnap, hoverSnapLabel, isTrackDir, lockMeet, type LockName, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
 import type { TangentLock } from './tangent';
@@ -350,6 +350,8 @@ export class StepApp {
   private readonly recentList = h('ul', { class: 'recent-list', role: 'list' });
   private readonly recentCard = h('section', { class: 'recent', 'aria-labelledby': 'recent-title', hidden: true });
   private recentSeq = 0;
+  /** 374차: 최근 문서 때 글을 다음 0시에 그 자리에서 다시 쓰는 시계(recentDayTurn — 하나만) */
+  private recentDay: ReturnType<typeof setTimeout> | undefined;
   /** 313차: 설명 칸 id 셈(알림 글·최근 문서 줄의 크기·때 — 같은 이름 단추를 설명으로 가른다, 문서 안에서 겹치지 않게) */
   private descIds = 0;
   /** 259차: 저장한 파일을 읽는 중인 최근 문서 항목(같은 줄을 두 번 누르면 둘째는 버린다) */
@@ -757,15 +759,38 @@ export class StepApp {
     if (seq !== this.recentSeq) return;
     const now = Date.now();
     const locale = screenLanguage();
-    this.recentList.replaceChildren(...list.map((r) => this.recentRow(r, now, locale)));
+    const rows = list.map((r) => this.recentRow(r, now, locale));
+    this.recentList.replaceChildren(...rows);
     this.recentCard.hidden = !list.length;
+    this.recentDayTurn(
+      list.map((r, i) => [r, rows[i]!.querySelector<HTMLElement>('.recent-meta')!] as const),
+      now,
+    );
+  }
+
+  /**
+   * 374차(DWG 484차 꼴): 줄의 때 글(recentTimeLabel — 그린 날 기준: 오늘이면 시각만, 올해면 연도 없이)을 다음 0시(이 기기 시각) 1초 뒤에 그 자리에서 다시 쓴다.
+   * 전에는 시작 화면을 숨기지 않고 켜 둔 채 0시를 넘기면 어제 연 파일이 날짜 없이 시각만(해를 넘기면 연도 없이) 남았다 — 다시 그리는 길이 시작·남김·지움·
+   * 언어 바꿈·되살림(274차)·탭이 다시 보임(283차)뿐이었다. 줄을 새로 만들지 않아 줄의 키보드 초점은 그대로. 그릴 때마다 앞 시계를 거두고 다시 건다(빈 목록은
+   * 걸지 않음). 울릴 때 시작 화면이 숨었으면(문서를 연 뒤) 쓰지도 다시 걸지도 않는다. 잠든 사이 늦게 울리면 울린 때 시각으로 쓴다(탭이 다시 보일 때도 맞춤 — 283차)
+   */
+  private recentDayTurn(rows: readonly (readonly [RecentEntry, HTMLElement])[], now: number): void {
+    clearTimeout(this.recentDay);
+    if (!rows.length) return;
+    this.recentDay = setTimeout(() => {
+      if (this.startEl.hidden) return;
+      const at = Date.now();
+      const locale = screenLanguage();
+      for (const [r, meta] of rows) meta.textContent = recentMeta(r, at, locale);
+      this.recentDayTurn(rows, at);
+    }, untilNextDay(now) + 1000);
   }
 
   private recentRow(r: RecentEntry, now: number, locale: string): HTMLElement {
     // 파일 이름은 번역하지 않는다(방향 가둠·길이 한도 — ftext.ts). 238차(WCAG 1.4.12): 말줄임 이름은 말풍선에 전체(글 간격을 넓히면 더 일찍 잘려 다시 볼 곳이 없었다)
     // 313차(WCAG 2.4.6): 이름이 같은 파일 둘(크기가 달라 다른 줄)이면 ✕ 이름도 같아 그 줄의 크기·때 칸을 ✕ 설명으로(줄마다 다른 id)
     const meta = `recent-meta-${++this.descIds}`;
-    const open = h('button', { type: 'button', class: 'recent-open' }, fileSpan(r.name, 'recent-name', r.name), h('span', { class: 'recent-meta', id: meta }, `${formatBytes(r.size)} · ${recentTimeLabel(r.time, now, locale)}`));
+    const open = h('button', { type: 'button', class: 'recent-open' }, fileSpan(r.name, 'recent-name', r.name), h('span', { class: 'recent-meta', id: meta }, recentMeta(r, now, locale)));
     // 저장한 파일이 없어 이 줄을 지우면(openRecent) ✕와 같은 자리로(148차 — 전에는 다시 그린 목록에서 누른 버튼이 빠져 초점이 문서로 빠졌다)
     open.addEventListener('click', once(() => void this.openRecent(r, recentFocus(open, this.recentList, this.startOpen))));
     const del = h('button', { type: 'button', class: 'icon-btn recent-del', title: '목록에서 지우기', 'aria-label': `최근 문서에서 지우기: ${isolateText(r.name)}`, 'aria-describedby': meta });
@@ -4051,6 +4076,11 @@ export class StepApp {
       else setTimeout(warm, 500);
     }
   }
+}
+
+/** 최근 문서 줄의 「크기 · 때」 글(374차: 그릴 때와 0시에 다시 쓸 때 같은 꼴) */
+function recentMeta(r: RecentEntry, now: number, locale: string): string {
+  return `${formatBytes(r.size)} · ${recentTimeLabel(r.time, now, locale)}`;
 }
 
 /** 덮개 글이 그려질 틈을 준다 */
