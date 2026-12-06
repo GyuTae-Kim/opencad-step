@@ -644,10 +644,30 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const edgeTables: EdgeTableData[] = [];
   const edgeTableOf = new Map<EdgeTableData, number>();
   const meshEdgeTable: number[] = [];
+  /** 378차: 그물 상자(그물마다 한 번 — 단위 배율을 곱한 그물이면 곱한 좌표로) */
+  const meshBox = new Map<ItemMesh, [V3, V3] | null>();
+  /** 그물을 이 행렬로 놓은 세계 좌표(상자 꼭짓점 여덟)가 모두 수이고 MAX_COORD 안인지 */
+  const placedOk = (m: ItemMesh, matrix: M4): boolean => {
+    let bb = meshBox.get(m);
+    if (bb === undefined) meshBox.set(m, (bb = boxOfPositions(m.positions)));
+    if (!bb) return true;
+    const o = m.origin ?? [0, 0, 0];
+    for (let c = 0; c < 8; c++) {
+      const p = transformPoint(matrix, [(c & 1 ? bb[1][0] : bb[0][0]) + o[0], (c & 2 ? bb[1][1] : bb[0][1]) + o[1], (c & 4 ? bb[1][2] : bb[0][2]) + o[2]]);
+      if (!(Math.abs(p[0]) <= MAX_COORD && Math.abs(p[1]) <= MAX_COORD && Math.abs(p[2]) <= MAX_COORD)) return false;
+    }
+    return true;
+  };
   const instance = (item: number, r: RepInfo, matrix: M4, node: StepProductNode, inheritedColor: Rgba | undefined) => {
     if (styles.hidden.has(item)) return;
     const m = getMesh(item, r.units);
     if (!m) return;
+    // 378차: 나올 수 없는 배치·배율(변환 연산자 배율 1E300, 길이 단위 배율 1E300 등)로 세계 좌표가 MAX_COORD 밖인 자리는 놓지 않고 읽지 못한 부분으로 센다.
+    // 행렬 칸은 float64로 유한해 좌표 검사를 지났지만 화면 float32에서 무한이 되고, 경계 상자가 그 값으로 커져 카메라가 맞추면 멀쩡한 다른 부품까지 안 보였다(경고 없이)
+    if (!placedOk(m, matrix)) {
+      partErrors++;
+      return;
+    }
     placed++;
     const id = `step-${++meshSeq}`;
     const itemName = text(f.get(item)?.args[0]);
