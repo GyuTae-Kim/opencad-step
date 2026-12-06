@@ -2838,13 +2838,18 @@ export class StepApp {
     v.setAnnotations(d.ent.picks.length ? E.pickedAnnotations(d.ent.picks, d.ent.result, this.fmt) : null);
   }
 
-  /** 지금 화면을 PNG로(손가락 기기는 공유 시트가 되면 공유, 아니면 내려받기) */
+  /**
+   * 지금 화면을 PNG로(손가락 기기는 공유 시트가 되면 공유, 아니면 내려받기).
+   * 359차: 그림을 기다리는 사이 문서가 바뀌면(다른 파일 열기·곡면 품질 다시 읽기 — showDoc) 떠난 문서의 그림은 건네지 않는다(알림·기록 없이 — 늦게 온 결과 버림).
+   * 큰 그림 저장·STL/OBJ·CSV 둘도 같은 꼴(기다림 바로 뒤 같은 문서 확인)
+   */
   async savePng(): Promise<void> {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
     try {
       const b = await v.toBlob('image/png');
+      if (this.doc !== d) return;
       // 279차: 파일 이름은 다듬은 줄기 + 꼴(filename.ts safeFileName — 금지·제어·방향 글자·예약 이름·255바이트·빈 이름; 뷰어 조각 — 뷰어가 있으면 있다)
       const how = await this.deliver(b, this.ent!.safeFileName(stemName(d.name), '.png'));
       if (how === 'cancelled') return;
@@ -2879,6 +2884,7 @@ export class StepApp {
     try {
       const size = v.snapshotSize({ scale: o.scale });
       const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });
+      if (this.doc !== d) return;
       const how = await this.deliver(b, this.ent!.imageFileName(stemName(d.name), o));
       if (how === 'cancelled') return;
       trackExport('png');
@@ -2936,6 +2942,8 @@ export class StepApp {
     const head = `OpenCAD STEP viewer - ${d.name} - units ${u}`;
     const x = await this.exporter(() => this.exportMesh(format, which));
     if (!x) return;
+    // 359차: 조각을 받는 사이 문서가 바뀌면(다른 파일 열기·다시 읽기) 떠난 문서의 메시는 건네지 않는다(savePng 꼴)
+    if (this.doc !== d) return;
     // 257차: 아주 큰 모형의 STL 버퍼·OBJ 글(RangeError — 휴대폰은 한도가 작다)이나 임시 주소(메모리)가 실패하면 실패 알림
     // (전에는 메뉴가 버린 약속의 처리하지 않은 거절로 아무 알림 없이 끝났다)
     try {
@@ -2979,6 +2987,7 @@ export class StepApp {
     if (!d || !d.measureLog.length) return;
     const x = await this.exporter(() => this.copyMeasureCsv());
     if (!x) return;
+    if (this.doc !== d) return;
     const rows = x.measureRows(d.measureLog, this.fmt, (k) => translateUi(k));
     const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, this.ent!.safeFileName(stemName(d.name), '-measure.csv'), '측정 기록 CSV');
     // 257차: 내보내기 기록은 건넸을 때만(공유를 그만두거나 파일로도 건네지 못하면 남기지 않는다)
@@ -2994,6 +3003,7 @@ export class StepApp {
     for (const x of d.pmi.semantic) rows.push([translateUi(this.ent!.semanticLabel(x.type)), x.name, x.value, x.faces?.length ?? 0, x.stepId]);
     const x = await this.exporter(() => this.copyPmiCsv());
     if (!x) return;
+    if (this.doc !== d) return;
     const ok = await this.copyText(`\ufeff${x.toCsv(rows)}`, this.ent!.safeFileName(stemName(d.name), '-pmi.csv'), 'PMI 표 CSV');
     if (ok) trackExport('csv');
   }

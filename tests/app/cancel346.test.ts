@@ -69,8 +69,9 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L10', '간섭 검사(검사 워커)', '「멈추기」·새 문서', '멈춤', [[APP, 'clearInterference(): void {\n    this.checkWorker?.terminate();']]],
   ['L11', '정확 거리(코어 나눠 돌리기)', 'Esc·다른 짝·새 문서', '멈춤', [[ENTPICK, 'cancel(): void {\n    this.ac?.abort();'], [APP, 'this.entClosest?.cancel();\n    v?.setAnnotations(null);']]],
   ['L12', '오목 자리 받기(일 150 ms 한도)', '다른 짝(그 길은 멈춤)·지우기·새 문서', '결과만 버림', [[EXACTD, 'j?.run?.cancel();'], [EXACTD, 'if (job !== mine) return;']]],
-  ['L13', '그림 저장(1~4배)', '없음', '둠', [[APP, "const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });"]]],
-  ['L14', 'STL·OBJ 내보내기(메인 동기)', '없음', '둠', [[APP, 'x.meshesToStl(meshes, head)']]],
+  // 359차: 그림 저장·STL/OBJ는 기다림(뷰어 그림·조각 받기) 바로 뒤 같은 문서 확인 — 다른 열기·다시 읽기로 문서가 바뀌면 결과만 버림(stale359)
+  ['L13', '그림 저장(1~4배)', '다른 열기·다시 읽기(문서가 바뀌면 — 359차)', '결과만 버림', [[APP, "const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });\n      if (this.doc !== d) return;"]]],
+  ['L14', 'STL·OBJ 내보내기(조각 받기 뒤 메인 동기)', '다른 열기·다시 읽기(조각 받는 사이 — 359차)', '결과만 버림', [[APP, 'x.meshesToStl(meshes, head)'], [APP, '떠난 문서의 메시는 건네지 않는다(savePng 꼴)\n    if (this.doc !== d) return;']]],
   ['L15', '인쇄 준비', '브라우저 인쇄 창 취소', '멈춤', [[APP, "window.addEventListener('afterprint', unprint);"]]],
   ['L16', '언어 사전 받기', '없음(나중 고름이 이김)', '둠', [[I18N, 'if (next !== want) return;']]],
 ];
@@ -88,7 +89,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
     expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 18, 7]);
   });
 
-  it('긴 작업 16마다 판정의 근거 원문이 있다 — 멈춤 8·결과만 버림 5·둠 3', () => {
+  it('긴 작업 16마다 판정의 근거 원문이 있다 — 멈춤 8·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {
     const missing = TASKS.flatMap(([id, , , , proof]) => proof.filter(([f, text]) => !read(f).includes(text)).map(([f, text]) => `${id} ${f} ${JSON.stringify(text)}`));
     expect(missing, `근거 원문이 없는 일 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
@@ -96,8 +97,8 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
       16,
       16,
       ['L1', 'L2', 'L3', 'L8', 'L9', 'L10', 'L11', 'L15'],
-      ['L4', 'L5', 'L6', 'L7', 'L12'],
-      ['L13', 'L14', 'L16'],
+      ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
+      ['L16'],
     ]);
   });
 
