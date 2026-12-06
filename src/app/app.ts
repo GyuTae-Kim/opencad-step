@@ -25,7 +25,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { ParseCancelled, ParseClient } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
-import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, OFFLINE_NOTE, offlineNoted, once, page, pushToast } from './dom';
+import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, OFFLINE_NOTE, offlineBare, offlineNoted, once, page, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
@@ -3421,6 +3421,19 @@ export class StepApp {
         const n = t.children[1]?.lastElementChild;
         n?.previousSibling?.remove();
         n?.remove();
+      }
+      // 372차: 끊긴 때 다시 열 길이 없어 단추 없이 뜬 받기 실패 알림(고른·끌어 놓은 파일의 열기 오류)에 연결된 때와 같은 「새로 고침」(301차 — 310차가 끊긴 때 뺀 까닭은
+      // 끊긴 채 다시 읽기뿐). toast()의 단추와 같은 꼴: 닫기 앞 자리 · 글 칸 설명(313차) · 두 번 누름 버림(294차) · 누르면 닫고 할 일(또 받지 못하면 할 일만 새로 — 289차)
+      for (const [t, close, a] of offlineBare()) {
+        const btn = h('button', { type: 'button', class: 'btn small toast-act', 'aria-describedby': t.children[1]?.id }, a.label);
+        btn.addEventListener(
+          'click',
+          once(() => {
+            close();
+            a.run();
+          }),
+        );
+        t.lastElementChild?.before(btn);
       }
       if (!this.lastErrorParts.includes(OFFLINE_NOTE)) return;
       this.lastErrorParts = this.lastErrorParts.filter((p) => p !== OFFLINE_NOTE);
