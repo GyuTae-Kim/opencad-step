@@ -72,7 +72,8 @@ const CLOCKS: [name: string, re: RegExp, want: Record<string, number>][] = [
   // 288차: dom.ts 하나(hearLate — 알림 칸 마디를 한 번 그린 뒤 알리기: 다음 그림만 기다려 시계 뜀과 무관) 1 → 2
   ['requestAnimationFrame(', /\brequestAnimationFrame\(/g, { [APP]: 8, [DOM]: 2, [KSNAP]: 1, [TREE]: 1 }],
   ['performance.now()', /\bperformance\.now\(\)/g, { [APP]: 6, [EXB]: 1, [EXD]: 2, [INTF]: 2, [JOB]: 2, [OVL]: 1, [PJOB]: 1, [SCENE]: 1, [CHK]: 1, [PRS]: 1 }],
-  ['Date.now()', /\bDate\.now\(\)/g, { [APP]: 1, [EXD]: 2, [INTF]: 2, [OVL]: 1, [RECENT]: 1, [PJOB]: 1, [SCENE]: 1 }],
+  // 374차: 앱 하나(시작 화면을 켜 둔 채 0시를 넘기면 최근 문서 때 글을 다시 쓸 때의 지금 — 시각을 보이는 자리라 벽시계, recentmidnight374) 1 → 2
+  ['Date.now()', /\bDate\.now\(\)/g, { [APP]: 2, [EXD]: 2, [INTF]: 2, [OVL]: 1, [RECENT]: 1, [PJOB]: 1, [SCENE]: 1 }],
   ['사건 timeStamp', /\b(?:e|up)\.timeStamp\b/g, { [APP]: 2, [EBAR]: 2, [TREE]: 2 }],
 ];
 

@@ -342,6 +342,8 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
     ['() =>', '길게 누름 셈 — 작업 메뉴(누르는 동안)', false],
   ],
   [APP]: [
+    // 374차: 시작 화면 최근 문서 때 글을 다음 0시에 그 자리에서 다시 씀(닫지 않음 — recentmidnight374)
+    ['() =>', '최근 문서 때 글 다음 0시(recentDayTurn)', false],
     ['go', '질량 속성 맡기 미룸(올리는 중)', false],
     ['go', '질량 속성 맡기 시작(그린 뒤)', false],
     ['() =>', '내려받기 주소 거두기', false],
@@ -403,7 +405,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(codeOf(dom)).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 16(283차 — 알림 둘을 하나로, 288차 — hearLate 하나)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 17(283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));

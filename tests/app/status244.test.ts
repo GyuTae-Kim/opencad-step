@@ -324,12 +324,15 @@ const ROWS: Row[] = [
   },
   {
     id: 'N15',
-    what: '문서 이름·최근 문서 목록·앱 틀',
+    what: '문서 이름·최근 문서 목록·앱 틀 — 374차: 시작 화면을 켜 둔 채 0시를 넘기면 최근 문서 줄 때 글을 그 자리에서 다시 씀(날짜가 붙을 뿐 — 알리지 않음, recentmidnight374)',
     kind: '정적',
     heard: 'out',
-    sites: { [`${APP} text`]: 1, [`${APP} children`]: 2 },
+    sites: { [`${APP} text`]: 2, [`${APP} children`]: 2 },
     // 320차: 맨 앞 건너뛰기 단추(쪽 첫 Tab 칸 — 알림 칸 아님, bypass320)
-    proof: [[APP, /root\.replaceChildren\(skip, title, this\.toolbar\.el, workspace, status, this\.fileInput\);/]],
+    proof: [
+      [APP, /root\.replaceChildren\(skip, title, this\.toolbar\.el, workspace, status, this\.fileInput\);/],
+      [APP, /for \(const \[r, meta\] of rows\) meta\.textContent = recentMeta\(r, at, locale\);/],
+    ],
   },
   {
     id: 'N16',
@@ -355,7 +358,8 @@ const LAUNCH = /(?<![\w.])(?:(?:this\.)?host\.toast(?:\?\.)?\(|this\.toast\(|thi
 describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 276차: 분해 손질 거리 글 값 칸을 쥔 글 마디 고치기(nodeValue — 셈 꼴 밖)에서 칸 통째 갈기(textContent)로 — N4에 한 자리 더해 54 → 55
   // 288차: 열기 끝 알림을 say로(L2 children −1·say +1), 측정 띠 잠금 안내 그 자리 글(N4 text +1) — 55 → 56
-  it('src의 상태 글 쓰는 꼴 여섯 56자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
+  // 374차: 최근 문서 줄 때 글을 0시에 그 자리에서 다시 씀(N15 text +1) — 56 → 57
+  it('src의 상태 글 쓰는 꼴 여섯 57자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -366,7 +370,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([26, 56]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([26, 57]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],

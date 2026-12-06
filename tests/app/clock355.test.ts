@@ -70,6 +70,8 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C1', APP, 'lockPressedAt = performance.now();', 'mono', '방향 잠금 단추: 손가락·펜으로 누른 때'],
   ['C1', APP, 'if (performance.now() - lockPressedAt < 1000) return;', 'mono', '그 누름의 click 거르기(1초)'],
   ['C2', APP, 'const now = Date.now();', 'wall', '최근 문서 줄 시각 글의 지금(남긴 때와 같은 날·해인지 — 남긴 때가 벽시계)'],
+  // 374차: 시작 화면을 켜 둔 채 0시를 넘기면 줄 때 글을 그 자리에서 다시 쓴다(recentmidnight374) — 울린 때의 지금(잠든 사이 늦게 울려도 그때 시각)
+  ['C2', APP, 'const at = Date.now();', 'wall', '0시 뒤 최근 문서 줄 때 글을 다시 쓸 때의 지금(374차)'],
   ['C3', APP, 'const now = performance.now();', 'mono', '주소 받기 진행 글(248차 받은 양) 80 ms 거르기'],
   ['C3', APP, 'const now = performance.now();', 'mono', '질량 속성 탭 고침 250 ms 거르기(위와 같은 글)'],
   ['C4', APP, 'const t0 = performance.now();', 'mono', '열기 시작'],
@@ -78,6 +80,8 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C5', APP, 'if (!d && e.timeStamp - downAt > 1000', 'event', '누른 지 1초 넘어 온 contextmenu는 글쇠로 읽지 않음'],
   ['C6', RECENT, 'const t = new Date(time);', 'wall', '최근 문서 시각 글: 남긴 때'],
   ['C6', RECENT, 'const n = new Date(now);', 'wall', '최근 문서 시각 글: 지금(같은 날·해 견줌)'],
+  // 374차: 때 글이 바뀌는 경계(다음 0시 — 이 기기 벽 시각이 경계 자체라 벽시계가 맞다; 시계가 뛰어 일찍·늦게 울리면 울린 때 시각으로 다시 쓰고 다시 건다)
+  ['C6', RECENT, 'const next = new Date(now);', 'wall', '최근 문서 때 글이 바뀌는 다음 0시(374차 untilNextDay)'],
   ['C7', RECENT, '() => Date.now(),', 'wall', '최근 문서 남긴 때(IndexedDB에 저장)'],
   ['C8', SW, 'time: Date.now() }', 'wall', '공유 받기(서비스 워커)로 남긴 최근 문서 때 — 앱 C7과 같은 꼴'],
   ['C9', JOB, 'const t0 = performance.now();', 'mono', '해석 시작(워커)'],
@@ -142,9 +146,10 @@ describe('355차 (A) 시계 표(소스 글)', () => {
       if (!ok) bad.push(`${r[0]} ${r[3]} ${f}: ${l}`);
     }
     const kinds = (k: Kind): number => SITES.filter((s) => s[3] === k).length;
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 11, 7, 5, 6]);
-    // 벽시계 자리는 모두 최근 문서(남긴 때·시각 글) — 걸린 시간·한도·간격 자리에 벽시계 0
-    expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C6', 'C6', 'C7', 'C8']);
+    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 11, 7, 7, 6]);
+    // 벽시계 자리는 모두 최근 문서(남긴 때·시각 글·시각 글이 바뀌는 0시) — 걸린 시간·한도·간격 자리에 벽시계 0
+    expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8']);
   });
 
   it('④ Date 대체 7줄은 빌드 목표 es2022(지원 브라우저·워커 모두 performance.now)에서 돌지 않는 길 — 한도 둘(C11·C12)은 workClock으로 뒤로 0·앞으로 1초', () => {
@@ -175,6 +180,7 @@ const ONE_SIDED: Record<string, string> = {
   'tests/app/idle311.test.ts': 'performance만 — 가만둔 동안 그리기 멈춤(rAF·코어 — performance)',
   'tests/app/keyrepeat291.test.ts': 'performance만 — 키 반복 동안 그리기(rAF·코어 — performance)',
   'tests/app/liveregion288.test.ts': 'performance만 — 알림 칸 그림 뒤 알리기(rAF — performance)',
+  'tests/app/recentmidnight374.test.ts': 'Date만 — 최근 문서 때 글을 0시에 다시 씀(앱도 Date: C2·C6 — 374차)',
   'tests/app/motion319.test.ts': 'performance만 — 움직임 줄이기 동안 그리기(rAF·코어 — performance)',
   'tests/app/remain248.test.ts': 'performance만 — 주소 받기 진행 글 80 ms 거르기(앱도 performance: C3)',
   'tests/app/response352.test.ts': 'performance만 — 주소 받기 진행 글 80 ms 거르기(앱도 performance: C3)',

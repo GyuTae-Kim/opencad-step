@@ -152,7 +152,7 @@ const SITES: Record<string, { events: string[]; what: string; row: 'H4' | 'S2' |
 /** setTimeout 자리(파일마다 수와 일) — 시간으로 닫는 보이는 내용은 알림뿐(일로 뜸 — 올림·초점이면 멈춤) */
 const TIMERS: Record<string, [count: number, what: string]> = {
   'src/app/aim.ts': [2, '길게 누름 셈(정밀 조준·메뉴)'],
-  'src/app/app.ts': [5, '물리 속성 맡기 미룸 둘·내려받기 주소 거두기·워커 미리 띄우기·덮개 그릴 틈'],
+  'src/app/app.ts': [6, '물리 속성 맡기 미룸 둘·내려받기 주소 거두기·워커 미리 띄우기·덮개 그릴 틈·374차 최근 문서 때 글 다음 0시(보이는 것을 닫지 않음 — 그 자리 글만 다시 씀)'],
   'src/app/dom.ts': [2, '알림 닫힘(160차 — 마우스가 오르거나 초점이 안이면 멈추고 떠나면 처음 시간, 283차 — 탭이 숨은 동안도 멈춤·처음·다시 셈을 arm 하나로)·288차 hearLate(그린 뒤 알림 칸 마디 되돌리기 — 보이는 것을 닫지 않음)'],
   'src/app/entpick.ts': [1, '나눠 돌리기 쉼'],
   'src/app/exactbound.ts': [1, '시간 조각'],
