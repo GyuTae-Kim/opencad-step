@@ -28,7 +28,8 @@ export interface RawSavedView {
 
 const CAMERA_TYPES = ['CAMERA_MODEL_D3', 'CAMERA_MODEL_D3_MULTI_CLIPPING', 'CAMERA_MODEL_D3_WITH_HLHSR'];
 
-export function readSavedViews(f: StepFile, g: Geometry): RawSavedView[] {
+/** dropped: 카메라 기준계·보기 부피를 읽지 못해 뺀 보기마다 부른다(387차 — 장면이 「읽지 못해 뺀 부분」으로 셈; 전에는 경고 없이 빠짐) */
+export function readSavedViews(f: StepFile, g: Geometry, dropped?: () => void): RawSavedView[] {
   const out: RawSavedView[] = [];
   const seen = new Set<number>();
   for (const uid of f.idsOfType('CAMERA_USAGE')) {
@@ -45,7 +46,10 @@ export function readSavedViews(f: StepFile, g: Geometry): RawSavedView[] {
     const volId = c.parts ? refId(args[1]) : refId(args[2]);
     const fr = g.frame(vrs);
     const vol = f.get(volId);
-    if (!fr || !vol) continue;
+    if (!fr || !vol) {
+      dropped?.();
+      continue;
+    }
     // VIEW_VOLUME(projection_type, projection_point, view_plane_distance, front…, back…, sides_clipping, view_window)
     const parallel = enumOf(vol.args[0]) !== 'CENTRAL';
     const pp = g.point(refId(vol.args[1])) ?? [0, 0, 1];

@@ -979,7 +979,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   if (wantPmi) {
     const anns = guard([], () => findAnnotations(f, (id) => rep(id)?.items ?? null));
     const semantic = guard([], () => semanticPmi(f));
-    const rawViews = guard([], () => readSavedViews(f, geom));
+    const rawViews = guard([], () => readSavedViews(f, geom, () => partErrors++));
     if (anns.length || semantic.length || rawViews.length) {
       pmiMeta = { presentations: [], semantic };
       // 제도 모형 → 놓을 자리(그 모형이 딸린 제품의 첫 자리)와 단위
@@ -1107,8 +1107,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
             const pt = (p: V3): V3 => transformPoint(m, [p[0] * k, p[1] * k, p[2] * k]);
             const dv = (d: V3): V3 => normalize([m[0]! * d[0] + m[4]! * d[1] + m[8]! * d[2], m[1]! * d[0] + m[5]! * d[1] + m[9]! * d[2], m[2]! * d[0] + m[6]! * d[1] + m[10]! * d[2]]);
             const v: StepSavedView = { id: rv.id, name: rv.name, target: pt(rv.target), dir: dv(rv.dir), up: dv(rv.up), distance: rv.distance * k, projection: rv.projection, height: rv.height * k };
-            // 카메라 값이 수가 아니면(깨진 파일) 그 보기는 뺀다 — 화면 카메라가 NaN이 된다
-            if (!finiteCoords([...v.target, ...v.dir, ...v.up, v.distance, v.height])) {
+            // 카메라 값이 수가 아니면(깨진 파일) 그 보기는 뺀다 — 화면 카메라가 NaN이 된다.
+            // 387차: 코어가 쓸 수 있는 값(|값| ≤ VIEW_LIMIT 1e15)만 — 넘으면 그 보기를 고를 때 앱 카메라(대상·거리)가 먼 곳을 본다
+            if (![...v.target, ...v.dir, ...v.up, v.distance, v.height].every((x) => Math.abs(x) <= VIEW_LIMIT)) {
               partErrors++;
               return;
             }
@@ -1266,6 +1267,13 @@ function finiteCoords(a: ArrayLike<number>, origin?: readonly number[], from = 0
   if (origin) for (const v of origin) if (!(Math.abs(v) <= MAX_COORD)) return false;
   return true;
 }
+
+/**
+ * 저장된 보기 카메라 값(대상·방향·위·거리·창 높이) 한도 — 코어 opencad-viewer3d의 좌표 한도 COORD_LIMIT(1e15)와 같은 수
+ * (코어 상수를 해석기 쪽으로 끌어오지 않으려고 수로 둠). 그물·선은 MAX_COORD(1e30) 안이면 놓고 코어가 그 항목만 빼지만(386차),
+ * 카메라는 그 값을 그대로 쓰므로 1e15 밖이면 그 보기만 빼고 「읽지 못해 뺀 부분」으로 센다(387차).
+ */
+const VIEW_LIMIT = 1e15;
 
 /** 선·점 묶음(세계 좌표 xyz…)이 큰 좌표면 묶음 원점(상자 가운데), 아니면 undefined — 기준은 brep.ts needsOrigin */
 function originOf(src: readonly number[]): [number, number, number] | undefined {
