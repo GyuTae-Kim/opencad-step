@@ -349,6 +349,31 @@ function rimOnCylinder(rim: Rim, o: V3, a: V3, R: number, tol: number): boolean 
   return norm(proj(sub(rim.c, o))) <= tol && Math.abs(norm(x) - R) <= tol && Math.abs(norm(y) - R) <= tol && Math.abs(dot(x, y)) <= tol * R;
 }
 
+/**
+ * 380차: 타원 rim이 원뿔(축 점 o·단위 축 a·그 점의 반지름 r1·반각의 탄젠트 tn — 반지름 r = r1 + tn · h, h는 o에서 잰 축 높이) 위인지.
+ * rim 위 d(t) = c − o + X cos t + Y sin t에서 ρ²(t) = |축에 수직으로 비춘 d|²와 r(t)² = (k0 + k1 cos t + k2 sin t)²는 2차 삼각 다항식이라
+ * F = ρ² − r² = A0 + A1 cos t + B1 sin t + A2 cos 2t + B2 sin 2t이고 |F| ≤ |A0| + √(A1² + B1²) + √(A2² + B2²) =: Fmax.
+ * r의 최솟값 rmin = k0 − √(k1² + k2²)가 양수면(한쪽 원뿔 — 꼭짓점을 지나지 않음) |ρ − r| = |F| / (ρ + r) ≤ Fmax / rmin이라, Fmax ≤ tol · rmin이면
+ * rim 위 모든 점의 축 거리가 그 높이의 원뿔 반지름에서 tol 안이다(아니면 모서리 정의가 면에서 어긋남 — 틀린 점을 후보로 세움)
+ */
+function rimOnCone(rim: Rim, o: V3, a: V3, r1: number, tn: number, tol: number): boolean {
+  const proj = (v: readonly number[]): V3 => sub(v, [a[0] * dot(v, a), a[1] * dot(v, a), a[2] * dot(v, a)]);
+  const d = sub(rim.c, o);
+  const u = proj(d);
+  const x = proj(rim.X);
+  const y = proj(rim.Y);
+  const k0 = r1 + tn * dot(d, a);
+  const k1 = tn * dot(rim.X, a);
+  const k2 = tn * dot(rim.Y, a);
+  const A0 = dot(u, u) + (dot(x, x) + dot(y, y)) / 2 - k0 * k0 - (k1 * k1 + k2 * k2) / 2;
+  const A1 = 2 * dot(u, x) - 2 * k0 * k1;
+  const B1 = 2 * dot(u, y) - 2 * k0 * k2;
+  const A2 = (dot(x, x) - dot(y, y)) / 2 - (k1 * k1 - k2 * k2) / 2;
+  const B2 = dot(x, y) - k1 * k2;
+  const rmin = k0 - Math.hypot(k1, k2);
+  return rmin > 0 && Math.abs(A0) + Math.hypot(A1, B1) + Math.hypot(A2, B2) <= tol * rmin;
+}
+
 /** 축 a에 수직인 반지름 r 원(중심 c)을 품는 상자 */
 function circleBox(c: V3, a: V3, r: number): [V3, V3] {
   const e = a.map((x) => r * Math.sqrt(Math.max(0, 1 - x * x))) as V3;
@@ -636,7 +661,7 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
 
   /**
    * 원기둥 면의 테두리 원(세계 — FaceData.rims): 경계 현이 모두 원 모서리이거나, 두 끝이 원 모서리 현의 꼭짓점인 곧은 모서리(이음선 — ρ는 선분 위 볼록이라
-   * 끝에서 가장 크고 그 끝은 원 위)일 때. 다른 모서리가 있거나 원 정의가 없으면 null. 377차: 원기둥 면은 타원 모서리도(원기둥 위이고 정점이 타원 위일 때만)
+   * 끝에서 가장 크고 그 끝은 원 위)일 때. 다른 모서리가 있거나 원 정의가 없으면 null. 377차: 원기둥 면은 타원 모서리도(원기둥 위이고 정점이 타원 위일 때만). 380차: 원뿔 면도(원뿔 위 · 한쪽 원뿔이고 정점이 타원 위일 때만)
    */
   function rimsOf(fd: FaceData): Rim[] | null {
     if (!etab || !E) return null;
@@ -652,7 +677,8 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
         continue;
       }
       // 377차: 원기둥 면은 타원 모서리도(비스듬히 자른 끝 — 모서리 표의 타원 정의 그대로)
-      const ell = kind === 'ellipse' && fd.kind === 'cylinder';
+      // 380차: 원뿔 면도(비스듬히 자른 원뿔대 끝 — 원뿔의 평면 단면 타원)
+      const ell = kind === 'ellipse' && (fd.kind === 'cylinder' || fd.kind === 'cone');
       const arc = kind === 'circle' || ell ? edgeArc(E, etab, c.e, ex!.kinds) : null;
       if (!arc?.conic || arc.def.kind !== (ell ? 'ellipse' : 'circle')) return null;
       ends.add(canon[c.a]!);
@@ -674,7 +700,9 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
         t1: Math.max(T0, T1) + wide,
       };
       // 377차: 타원은 원기둥 위이고(rimOnCylinder) 이 면 경계 현의 끝 정점(그 모서리)이 모두 타원 위(반올림 안)일 때만 — 아니면 모서리 정의와 면·그물이 어긋남
-      if (ell && !(rimOnCylinder(rim, fd.org!, fd.ax!, fd.r1!, round) && fd.chords.every((d) => d.e !== c.e || (nearRim(rim, v(d.a), round) && nearRim(rim, v(d.b), round))))) return null;
+      // 380차: 원뿔 면 타원은 rimOnCone(원뿔 위 · 한쪽 원뿔) — 꼭짓점 판정은 그대로(apexOn은 테두리가 모두 같은 축 원일 때만이라 타원이 끼면 apexAway일 때만 받음)
+      const on = ell && (fd.kind === 'cone' ? rimOnCone(rim, fd.org!, fd.ax!, fd.r1!, Math.tan(fd.r2!), round) : rimOnCylinder(rim, fd.org!, fd.ax!, fd.r1!, round));
+      if (ell && !(on && fd.chords.every((d) => d.e !== c.e || (nearRim(rim, v(d.a), round) && nearRim(rim, v(d.b), round))))) return null;
       out.push(rim);
     }
     // 367차: 원뿔은 이음선이 꼭짓점 정점(q에서 반올림 안)에서 끝나도 된다
