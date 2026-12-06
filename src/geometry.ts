@@ -15,7 +15,7 @@ import {
   SurfaceMappedCurve,
   TrimmedCurve,
 } from './curves';
-import { type Frame, len, makeFrame, normalize, scale, type V3 } from './math';
+import { cross, dot, type Frame, len, makeFrame, normalize, scale, sub, type V3 } from './math';
 import { bezierKnots, expandKnots, MAX_DEGREE, NurbsCurve, NurbsSurface, quasiUniformKnots, uniformKnots } from './nurbs';
 import { bool, enumOf, list, num, numList, partOf, refId, refList, StepRef, StepTyped, type StepEntity, type StepFile, type StepValue } from './part21';
 import {
@@ -41,6 +41,13 @@ export const MAX_COORD = 1e30;
 
 /** 형상에 쓸 수 있는 실수(NaN·무한이 아니고 절댓값이 MAX_COORD 안) — 좌표·반지름·크기·잘림 매개변수 */
 const real = (x: number): boolean => Math.abs(x) <= MAX_COORD;
+
+/** 384차: 경계 원 모서리 하나(중심·축·반지름 — 곡면 축을 다시 구할 때) */
+interface Circle {
+  c: V3;
+  n: V3;
+  r: number;
+}
 
 /**
  * 좌표 목록의 앞 세 수(없으면 0, 수가 아니면 NaN — numList와 같은 값). 앞 셋만 본다: 방향은 캐시하지 않아 좌표틀마다 다시 읽는데,
@@ -153,6 +160,68 @@ export class Geometry {
     const e = this.f.get(id);
     const z = e?.type === 'AXIS2_PLACEMENT_3D' && e.args[2] instanceof StepRef ? this.direction(e.args[2].id) : null;
     return !!z && len(z) === 0;
+  }
+
+  /** 384차: 원기둥·원뿔 곡면 자리의 축 방향이 주어졌는데 0 길이인지 — brep.ts가 그 면 경계 원으로 축을 다시 구할지 가른다 */
+  zeroAxisSurface(id: number): boolean {
+    const e = this.f.get(id);
+    return (e?.type === 'CYLINDRICAL_SURFACE' || e?.type === 'CONICAL_SURFACE') && this.zeroAxis(refId(e.args[1]));
+  }
+
+  /** 384차: 모서리 곡선 개체가 원(CIRCLE — SURFACE_CURVE·SEAM_CURVE·TRIMMED_CURVE 속도)이면 중심·축·반지름. 원 자리의 축도 0 길이거나 읽지 못하면 null */
+  private circleOf(id: number, depth = 0): Circle | null {
+    const e = this.f.get(id);
+    if (!e || depth > 4) return null;
+    if (e.type === 'SURFACE_CURVE' || e.type === 'SEAM_CURVE' || e.type === 'TRIMMED_CURVE') return this.circleOf(refId(e.args[1]), depth + 1);
+    if (e.type !== 'CIRCLE') return null;
+    const ax = refId(e.args[1]);
+    const f = this.frame(ax);
+    const r = num(e.args[2]);
+    return f && !this.zeroAxis(ax) && real(r) && r > 0 ? { c: f.o, n: f.z, r } : null;
+  }
+
+  /**
+   * 384차: 원기둥·원뿔 자리의 축 방향이 0 길이면(ISO 10303-42 DIRECTION은 크기가 0이 아님 — 지금은 생략 `$`처럼 (0,0,1)로 채워 축이 z가 아닌 면을
+   * 빼거나 경고 없이 틀린 모양으로 그렸다) 그 면 경계의 원 모서리 축으로 다시 구한 곡면(383차 평면 꼴 — 경계에서 다시 셀 수 있으면 다시 구함).
+   * 원은 곡면 축에 수직인 평면 위라 원 축 = 곡면 축. 원점·반지름·반각·참조 방향은 파일 값 그대로. 받는 조건: 원이 하나 이상이고 모두 서로 평행하며
+   * 중심이 모두 원점을 지나는 그 축 위, 원 반지름과 경계 점(curvePts — 고리 점·꼭짓점)이 모두 다시 구한 곡면 위(크기의 1e-6 안). 원뿔은 축 부호를
+   * 둘 다 맞춰 보고 하나만 맞을 때만(반지름 R + h·tan(반각) — 꼭짓점 너머는 맞지 않음). 아니면 null — 지금 길((0,0,1) 채움) 그대로
+   */
+  axisFromCircles(id: number, curveIds: number[], curvePts: V3[]): Surface | null {
+    const e = this.f.get(id);
+    if (!e || !this.zeroAxisSurface(id)) return null;
+    const ax = this.f.get(refId(e.args[1]))!;
+    const o = this.point(refId(ax.args[1]));
+    const R = num(e.args[2]);
+    const cone = e.type === 'CONICAL_SURFACE';
+    const ang = cone ? num(e.args[3]) * this.angleFactor : 0;
+    if (!o || !real(R) || !real(ang)) return null;
+    const circles = curveIds.map((c) => this.circleOf(c)).filter((c): c is Circle => !!c);
+    if (!circles.length) return null;
+    const n = normalize(circles[0]!.n);
+    let size = Math.abs(R);
+    for (const c of circles) size = Math.max(size, c.r + len(sub(c.c, o)));
+    for (const p of curvePts) size = Math.max(size, len(sub(p, o)));
+    const tol = 1e-6 * size;
+    if (!(tol > 0) || !Number.isFinite(tol)) return null;
+    for (const c of circles) if (len(cross(normalize(c.n), n)) > 1e-6 || len(cross(sub(c.c, o), n)) > tol) return null;
+    const t = Math.tan(ang);
+    /** 축 z(단위)로 둔 곡면 위에 원·경계 점이 모두 있는지 */
+    const fits = (z: V3): boolean => {
+      for (const c of circles) if (Math.abs(R + dot(sub(c.c, o), z) * t - c.r) > tol) return false;
+      for (const p of curvePts) {
+        const d = sub(p, o);
+        const h = dot(d, z);
+        if (Math.abs(len(sub(d, scale(z, h))) - (R + h * t)) > tol) return false;
+      }
+      return true;
+    };
+    const xd = ax.args[3] instanceof StepRef ? this.direction(ax.args[3].id) : null;
+    if (!cone) return fits(n) ? new CylinderSurface(makeFrame(o, n, xd), R) : null;
+    const neg: V3 = [-n[0], -n[1], -n[2]];
+    const up = fits(n);
+    if (up === fits(neg)) return null;
+    return new ConeSurface(makeFrame(o, up ? n : neg, xd), R, ang);
   }
 
   /**

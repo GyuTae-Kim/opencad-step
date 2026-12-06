@@ -1516,6 +1516,11 @@ export class BrepMesher {
     }
     // 383차: 평면 자리가 그릴 수 없는 값(0 길이·무한 방향, 없는 개체, MAX_COORD 밖 원점)이면 면을 빼거나 「다각형」으로 낮추지 않고 경계 고리로 평면을 다시 구한다
     if (!surf && !poly && surfId && this.f.typeOf(surfId) === 'PLANE') surf = planeFromLoops(loops, sameSense, this.tol.chord);
+    // 384차: 원기둥·원뿔 자리의 축이 0 길이면((0,0,1)로 채워 축이 z가 아닌 면을 빼거나 틀린 모양으로 그렸다) 경계 원 모서리의 축으로 다시 구한다 — 못 구하면 지금 길
+    if (surf && !poly && this.g.zeroAxisSurface(surfId)) {
+      const curves = loopEdges.flat().map((x) => refId(this.f.get(x.eid)?.args[3]));
+      surf = this.g.axisFromCircles(surfId, curves, loops.flat()) ?? surf;
+    }
     if (info) surfaceInfo(surf, sameSense, poly, info);
     // 경계 고리에서 읽지 못한 모서리가 있으면 고리가 끊겨 면 모양을 알 수 없다 — 남은 모서리를 곧게 이어 그리면 틀린 모양이 된다
     // (57차 퍼징 — 중간에 끊긴 파일). 실제 파일의 모서리는 늘 읽힌다(지원하지 않는 곡선도 두 꼭짓점을 잇는 선분으로 읽는다)
