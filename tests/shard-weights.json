@@ -243,6 +243,7 @@
   "tests/isolation351.test.ts": 25,
   "tests/massprops.test.ts": 7480,
   "tests/network349.test.ts": 186,
+  "tests/order369.test.ts": 35,
   "tests/part21.test.ts": 148,
   "tests/pathcase342.test.ts": 9,
   "tests/permissions353.test.ts": 11,
