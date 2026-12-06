@@ -163,7 +163,7 @@ describe('원기둥 구멍 안의 기운 원뿔대 축 — 끝 원–구멍 벽 
     }
   });
 
-  it('받지 않는다: 꼭짓점 있는 기운 원뿔(밑 반지름 0.4·높이 1.5, 40°)은 꼭짓점이 끝 원보다 구멍 축에서 멀어 끝 원 최댓값이 상한이 아니다 — 끝 원 후보도 받기도 서지 않는다', () => {
+  it('받지 않는다: 꼭짓점 있는 기운 원뿔(밑 반지름 0.4·높이 1.5, 40°)은 꼭짓점이 끝 원보다 구멍 축에서 멀어 끝 원 최댓값이 상한이 아니다 — 끝 원 값(틀린 값)은 받지 않는다(367차부터 꼭짓점–벽을 받음)', () => {
     const o: P3 = [10, 5, 0.3];
     const z = lean(40);
     const c = assembly([
@@ -181,11 +181,13 @@ describe('원기둥 구멍 안의 기운 원뿔대 축 — 끝 원–구멍 벽 
     const { tri, ex, why } = measure(c);
     expect(tri.distance).toBeLessThan(wrong - 0.3);
     expect(ex === null || Math.abs(ex.distance - wrong) > 1e-3, why.join(' / ')).toBe(true);
-    expect(why.some((w) => /^rim edges/.test(w)), why.join(' / ')).toBe(true);
-    // 받기에 그 틀린 값을 바로 주어도 원뿔 면의 ρ 범위를 세우지 않아(꼭짓점이 면 안) 받지 않는다
+    // 367차: 꼭짓점이 참 면 위임을 보여(테두리 원 하나 — 일반 모선과 한 번 만남, 극점 정점) 꼭짓점과 구멍 벽 사이 2 − ρ(꼭짓점)을 받는다(tests/app/apexcone367)
+    expect(ex, why.join(' / ')).not.toBeNull();
+    expect(Math.abs(ex!.distance - (2 - rhoHole(tip))), why.join(' / ')).toBeLessThan(1e-9);
+    // 받기에 그 틀린 값을 바로 주면 원뿔 면의 ρ 상한(367차부터 꼭짓점까지)과 맞지 않아 받지 않는다(366차에는 범위를 세우지 않아 「range」)
     const direct = cert(c, 'cone', wrong);
     expect(direct.ok, direct.why.join(' / ')).toBe(false);
-    expect(direct.why.some((w) => /^concave: range/.test(w)), direct.why.join(' / ')).toBe(true);
+    expect(direct.why.some((w) => /^concave: gap/.test(w)), direct.why.join(' / ')).toBe(true);
   });
 
   it('받지 않는다: 넓어지는 원뿔대의 작은 끝 원 최대(전역 최대가 아님)를 후보로 주면 ρ 상한과 맞지 않아 받지 않고, 큰 끝 원의 최대는 받는다', () => {
