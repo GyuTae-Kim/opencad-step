@@ -100,12 +100,19 @@ export class SectionBar {
       if (dx || dy) host.viewerRef?.moveSectionByPixels(dx, dy);
     });
     const end = (e: PointerEvent) => {
-      if (!this.drag || this.drag.id !== e.pointerId) return;
-      this.drag = null;
-      this.handle.classList.remove('dragging');
+      if (this.drag?.id === e.pointerId) this.release();
     };
     this.handle.addEventListener('pointerup', end);
     this.handle.addEventListener('pointercancel', end);
+  }
+
+  /**
+   * 손잡이 끌기를 끝낸다(떼기·취소). 375차(DWG 485차 꼴): 탭이 숨을 때도(앱의 탭 숨김 듣개) — 누른 채 숨으면 떼기·취소가 오지 않아 끌기가 남아,
+   * 돌아와 단추 없이 손잡이 위를 지나기만 해도 단면이 커서를 따라 움직였다(마우스는 늘 같은 포인터 번호)
+   */
+  release(): void {
+    this.drag = null;
+    this.handle.classList.remove('dragging');
   }
 
   /**

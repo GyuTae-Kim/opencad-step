@@ -181,6 +181,15 @@ export class PanelResizer {
     if (this.held) this.apply(this.size(), true);
   }
 
+  /**
+   * 375차(DWG 485차 꼴): 탭이 숨을 때(앱의 탭 숨김 듣개) 끄던 끌기를 끝내고 끈 크기를 한 번 쓴다 — 293차 방향 바뀜과 같은 길(sync). 누른 채 숨으면 떼기·취소가
+   * 오지 않아 끌기가 남았다: 돌아와 단추 없이 손잡이 위를 지나기만 해도 패널 폭·시트 높이가 커서를 따라갔고(마우스는 늘 같은 포인터 번호), body.resizing이 남아
+   * 3D 보기가 누르기를 받지 않았다(손가락도 — 손잡이를 다시 누를 때까지)
+   */
+  release(): void {
+    if (this.drag) this.sync();
+  }
+
   private down(e: PointerEvent): void {
     if (e.button !== 0) return;
     e.preventDefault();
