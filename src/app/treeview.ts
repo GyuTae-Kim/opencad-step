@@ -246,6 +246,11 @@ function dropHold(up?: Event): void {
   hold = null;
 }
 
+/** 373차: 탭이 숨을 때(앱의 탭 숨김 듣개가 부른다) 세던 길게 누르기를 거둔다 — 누른 채 숨으면 떼기가 오지 않아 숨은 동안 시계가 울려 작업 메뉴를 열었다 */
+export function releaseHold(): void {
+  dropHold();
+}
+
 /** 이 click·contextmenu가 길게 누르기의 것인지(거른다). 세는 중인 누름의 contextmenu면 시계를 거두고 false — 그것으로 연다 */
 function holdTaken(e: Event): boolean {
   if (!hold) return heldUp >= 0 && e.timeStamp - heldUp < 800;
