@@ -4055,6 +4055,10 @@ export class StepApp {
         // 373차: 누른 채 숨으면 그 손가락의 pointercancel·pointerup이 오지 않는다 — 누름 장부(정밀 조준·길게 누르기 aim.ts·나무 줄 길게 누르기)를 비운다
         this.aim?.release();
         this.ent?.releaseHold();
+        // 375차(DWG 485차 꼴): 끄던 손잡이(패널 크기·단면)와 마우스로 끄던 분해 부품도 — 돌아와 단추 없이 지나기만 해도 끌기가 이어졌다(분해는 Esc처럼 앞 자리로)
+        this.resizer.release();
+        this.sectionBar?.release();
+        this.tweakTool?.cancel();
       }
     });
     // 302차: 상대 ?open= 주소는 문서 기준 주소(document.baseURI — 언어 쪽은 <base href="../">로 앱 뿌리, sw.js 등록과 같은 꼴)로 푼다. 전에는 페이지 주소 기준이라
