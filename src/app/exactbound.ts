@@ -40,6 +40,13 @@
  * 꼭짓점이 면 밖인지는 처짐으로 본다(참 면은 그 면 삼각형에서 처짐 안 — 꼭짓점이 삼각형 상자 ± 처짐 밖이거나 삼각형마다 처짐보다 멀면 밖). 면 안이면(뾰족한 원뿔)
  * 꼭짓점의 ρ가 더 클 수 있어 테두리 원을 두지 않는다(후보도 받기도 서지 않음). 바깥쪽 구멍 벽은 원기둥만
  *
+ * 367차 — 꼭짓점 있는 기운 원뿔(뾰족한 핀): 모선 토막의 끝은 테두리 원이거나 꼭짓점 q라 면 위 ρ 최댓값 ≤ max(테두리 원 최댓값, ρ(q)). q를 후보로 쓰려면 q가 참 면 위여야
+ * 한다(아니면 틀린 작은 값) — 확실할 때만(apexOn): 테두리 원이 모두 원뿔과 같은 축이고 한쪽 원뿔에만 있으며, 일반 모선(원호 끝·이음선 각이 아닌 각)과 만나는 원 수가
+ * 홀수(면은 유한이라 모선의 먼 끝은 면 밖이고 원을 지날 때마다 안팎이 바뀐다 — 홀수면 q 둘레가 면 안)이고, 면 삼각형 정점 하나가 q(삼각화의 극점)이며,
+ * 테두리 원·곧은 모서리가 아닌 모서리가 면 가까이(처짐 안) 없을 때(삼각화가 극점으로 접은 아주 작은 원이 있으면 홀짝이 틀린다).
+ * 그러면 테두리 원과 q를 함께 상한·후보로 쓴다(이음선은 끝이 테두리 원 정점이거나 q 정점). 면 밖(366차 apexAway)이면 그대로, 둘 다 못 보이면 테두리 원을 두지 않는다(「≈」).
+ * 꼭짓점 정점은 축 둘레 각이 없어(반올림 잡음) 처짐의 덮는 각에서 뺀다 — 예전에는 뾰족한 원뿔 면의 처짐이 무한대(모름)였다
+ *
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
@@ -165,8 +172,13 @@ interface FaceData {
   ends?: [[V3, number], [V3, number]];
   /** 삼각형(처음 쓸 때 만든다 — ④) */
   tris?: Tri[];
-  /** 원기둥·원뿔(366차 — 꼭짓점이 면 밖일 때): 테두리 원(경계가 원 모서리와 이음선뿐일 때 — 364차, 아니면 null) */
+  /** 원기둥·원뿔(366차 — 꼭짓점이 면 밖일 때, 367차 — 면 위임을 보였을 때도): 테두리 원(경계가 원 모서리와 이음선뿐일 때 — 364차, 아니면 null) */
   rims?: Rim[] | null;
+  /**
+   * 367차 원뿔: 꼭짓점이 참 면 위면 그 점(테두리 원과 함께 ρ 상한·후보 — apexOn), 면 밖인지 위인지 가르지 못해 테두리 원을 두지 않았으면 null,
+   * 면 밖(apexAway)이거나 원뿔이 아니면 없음
+   */
+  apex?: V3 | null;
   /** 기운 원기둥·원뿔의 ρ 범위(축 H마다 한 번 — 364차 closedRange) */
   rimRange?: { H: Axis; r: [number, number] | null };
 }
@@ -505,16 +517,17 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
           surf = Math.max(surf, n ? fd.r1! - Math.abs(dot(sub(tri[0]!, fd.org), n)) : 0);
           continue;
         }
-        const span = spanAbout(fd.org, fd.ax, tri);
+        const rads = tri.map((x) => {
+          const d = sub(x, fd.org!);
+          return norm(sub(d, [fd.ax![0] * dot(d, fd.ax!), fd.ax![1] * dot(d, fd.ax!), fd.ax![2] * dot(d, fd.ax!)]));
+        });
+        // 367차: 원뿔 꼭짓점 정점(축 위 — 반올림 안)은 축 둘레 각이 없어(삼각형의 두 변이 거기서 만나는 모선) 덮는 각에서 뺀다 — 예전에는 그 각이 반올림 잡음이라 처짐을 모름
+        const span = spanAbout(fd.org, fd.ax, fd.kind === 'cone' ? tri.filter((_, i) => rads[i]! > round) : tri);
         if (!(span < Math.PI * 0.75)) {
           surf = Infinity;
           break;
         }
         const g = 1 - Math.cos(span / 2);
-        const rads = tri.map((x) => {
-          const d = sub(x, fd.org!);
-          return norm(sub(d, [fd.ax![0] * dot(d, fd.ax!), fd.ax![1] * dot(d, fd.ax!), fd.ax![2] * dot(d, fd.ax!)]));
-        });
         const rmax = Math.max(...rads);
         if (fd.kind === 'cylinder') surf = Math.max(surf, fd.r1! * g);
         else if (fd.kind === 'cone') surf = Math.max(surf, rmax * g + (rmax - Math.min(...rads)) * g);
@@ -585,9 +598,82 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
         t1: Math.max(T0, T1) + wide,
       });
     }
-    if (!out.length || !lines.every((c) => ends.has(canon[c.a]!) && ends.has(canon[c.b]!))) return null;
-    // 366차: 원뿔은 꼭짓점이 면 밖일 때만(모선 토막이 꼭짓점에서 끝나면 그 끝은 경계가 아니다)
-    return fd.kind === 'cone' && !apexAway(fd) ? null : out;
+    // 367차: 원뿔은 이음선이 꼭짓점 정점(q에서 반올림 안)에서 끝나도 된다
+    const tn = fd.kind === 'cone' ? Math.tan(fd.r2!) : 0;
+    const h = tn === 0 ? NaN : -fd.r1! / tn;
+    const q: V3 | null = Number.isFinite(h) ? [fd.org![0] + fd.ax![0] * h, fd.org![1] + fd.ax![1] * h, fd.org![2] + fd.ax![2] * h] : null;
+    const end = (i: number): boolean => ends.has(canon[i]!) || (!!q && norm(sub(v(i), q)) <= round);
+    if (!out.length || !lines.every((c) => end(c.a) && end(c.b))) return null;
+    // 366차: 원뿔은 꼭짓점이 면 밖일 때만(모선 토막이 꼭짓점에서 끝나면 그 끝은 경계가 아니다). 367차: 꼭짓점이 참 면 위임을 보이면 테두리 원과 꼭짓점을 함께
+    if (fd.kind !== 'cone' || apexAway(fd)) return out;
+    fd.apex = q && apexOn(fd, out, seen, ends, lines, q) ? q : null;
+    return fd.apex ? out : null;
+  }
+
+  /**
+   * 367차: 원뿔 면 fd의 꼭짓점 q가 참 면 위인지(확실할 때만 true). 테두리 원(rims)이 모두 원뿔과 같은 축(원 평면이 축에 수직·중심이 축 위·반지름이 그 높이의 원뿔
+   * 반지름)이고 한쪽 원뿔에만 있으면, q에서 나가는 일반 모선(원호 끝·이음선 각이 아닌 각)은 그 각을 덮는 원마다 한 번 가로지른다. 면은 유한이라 모선의 먼 끝은 면 밖이고
+   * 원을 지날 때마다 안팎이 바뀌므로, 끊는 각들 사이 부채꼴 하나에서라도 덮는 원 수가 홀수면 q 둘레의 그 부채꼴이 면 안 — 면은 닫힌 집합이라 q도 면 위다
+   * (반쪽 원뿔 면처럼 부채꼴마다 다를 수 있다). 더해 면 삼각형 정점 하나가 q(반올림 안 — 삼각화의 극점)여야 하고, 테두리 원(rimEdges)·곧은 모서리가 아닌 모서리의
+   * 점(테두리 원 정점 ends는 뺌)이 면 가까이(처짐 + 반올림 안) 오지 않아야 한다(참 면 경계 위 점은 면 삼각형에서 처짐 안 — 삼각화가 아주 작은 원을 극점으로 접어
+   * 경계 현에 없는 모서리가 있으면 홀짝이 틀린다). lines는 이음선 현(모선 — 그 각도 끊는다)
+   */
+  function apexOn(fd: FaceData, rims: Rim[], rimEdges: Set<number>, ends: Set<number>, lines: Chord[], q: V3): boolean {
+    let pole = false;
+    for (let t = fd.t0; t < fd.t1 && !pole; t++) for (let c = 0; c < 3; c++) if (norm(sub(v(I![t * 3 + c]!), q)) <= round) pole = true;
+    const s = fd.sag + round;
+    if (!pole || !Number.isFinite(s) || !etab || !E) return false;
+    for (let e = 0; e + 1 < etab.segStart.length; e++) {
+      if (rimEdges.has(e) || ex!.kinds[etab.kinds[e]!] === 'line') continue;
+      for (let k = etab.segStart[e]! * 6; k < etab.segStart[e + 1]! * 6; k += 3) {
+        const at = seen.get(`${E[k]},${E[k + 1]},${E[k + 2]}`);
+        if (at !== undefined && ends.has(canon[at]!)) continue;
+        const p = toWorld(mesh, E[k]!, E[k + 1]!, E[k + 2]!);
+        if ([0, 1, 2].some((i) => p[i]! < fd.lo[i]! - s || p[i]! > fd.hi[i]! + s)) continue;
+        for (let t = fd.t0; t < fd.t1; t++) if (pointTri(p, v(I![t * 3]!), v(I![t * 3 + 1]!), v(I![t * 3 + 2]!)) <= s) return false;
+      }
+    }
+    const a = fd.ax!;
+    const tn = Math.abs(Math.tan(fd.r2!));
+    const ref = Math.abs(a[0]) < 0.9 ? cross(a, [1, 0, 0]) : cross(a, [0, 1, 0]);
+    const f1 = unit(ref)!;
+    const f2 = cross(a, f1);
+    const ang = (p: readonly number[]): number => Math.atan2(dot(sub(p, q), f2), dot(sub(p, q), f1));
+    const full = (c: Rim): boolean => c.t1 - c.t0 >= 2 * Math.PI - 1e-12;
+    const cuts: number[] = [];
+    let side = 0;
+    for (const c of rims) {
+      const ra = norm(c.X);
+      const d = sub(c.c, q);
+      const h = dot(d, a);
+      const tol = 1e-6 * (ra + Math.abs(h));
+      const n = unit(cross(c.X, c.Y));
+      const off = norm(sub(d, [a[0] * h, a[1] * h, a[2] * h]));
+      if (!n || norm(cross(n, a)) > 1e-6 || off > tol || Math.abs(ra - Math.abs(h) * tn) > tol || Math.abs(norm(c.Y) - ra) > tol || Math.abs(dot(c.X, c.Y)) > tol * ra) return false;
+      // 한쪽 원뿔: 원 중심이 모두 꼭짓점의 같은 쪽
+      const sg = Math.sign(h);
+      if (!sg || (side && sg !== side)) return false;
+      side = sg;
+      if (!full(c)) for (const t of [c.t0, c.t1]) cuts.push(ang([0, 1, 2].map((i) => c.c[i]! + c.X[i]! * Math.cos(t) + c.Y[i]! * Math.sin(t))));
+    }
+    for (const l of lines) for (const i of [l.a, l.b]) if (norm(sub(v(i), q)) > round) cuts.push(ang(v(i)));
+    // 부채꼴마다 가운데 각(끊는 각이 없으면 한 바퀴가 한 부채꼴 — 각 0)
+    const mids: number[] = cuts.length ? [] : [0];
+    cuts.sort((x, y) => x - y);
+    for (let i = 0; i < cuts.length; i++) {
+      const hi = i + 1 < cuts.length ? cuts[i + 1]! : cuts[0]! + 2 * Math.PI;
+      if (hi - cuts[i]! > 1e-6) mids.push((hi + cuts[i]!) / 2);
+    }
+    // 각 th 쪽 원 위 점의 원 매개변수(X·Y는 축에 수직인 같은 길이의 직교 짝)가 원호 안인 원 수가 홀수인 부채꼴이 있는지
+    return mids.some((th) => {
+      const w: V3 = [f1[0] * Math.cos(th) + f2[0] * Math.sin(th), f1[1] * Math.cos(th) + f2[1] * Math.sin(th), f1[2] * Math.cos(th) + f2[2] * Math.sin(th)];
+      let hits = 0;
+      for (const c of rims) {
+        const t = Math.atan2(dot(w, c.Y), dot(w, c.X));
+        if (full(c) || c.t0 + ((((t - c.t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) <= c.t1) hits++;
+      }
+      return hits % 2 === 1;
+    });
   }
 
   /**
@@ -710,7 +796,7 @@ function closedRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [n
   // 363차: 점 잣대(구 소켓 중심)면 구면만 닫힌 꼴 [|e − r|, e + r](소켓 자신은 [R, R]) — 다른 곡면은 삼각형 범위로
   if (!H.a) return fd.kind === 'sphere' ? [Math.abs(e - fd.r1), e + fd.r1] : null;
   if (fd.kind === 'sphere') return [Math.max(0, e - fd.r1), e + fd.r1];
-  // 364차: 기운 원기둥은 테두리 원의 최댓값 상한까지(아래 끝은 예전 길처럼 삼각형 범위 − 처짐). 366차: 기운 원뿔도(테두리 원이 있을 때 — 꼭짓점이 면 밖)
+  // 364차: 기운 원기둥은 테두리 원의 최댓값 상한까지(아래 끝은 예전 길처럼 삼각형 범위 − 처짐). 366차: 기운 원뿔도(테두리 원이 있을 때 — 꼭짓점이 면 밖, 367차: 면 위임을 보였을 때도)
   if (norm(cross(fd.ax, H.a)) > 1e-9) return fd.kind === 'cylinder' || fd.kind === 'cone' ? tiltRange(fd, H, W, I) : null;
   if (fd.kind === 'cylinder') return [Math.abs(fd.r1 - e), fd.r1 + e];
   // 원환: 레몬 쪽 면(큰 반지름 음수 — 362차)은 [0, r − |R|](예전에는 사과 쪽 R + r까지로 잡아 구멍 안 레몬을 받지 못했다)
@@ -738,7 +824,7 @@ function closedRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [n
 
 /**
  * 364차: 축 H에 나란하지 않은 원기둥 면(366차: 원뿔 면도)의 ρ 범위 — [삼각형 ρ 최솟값 − 처짐, 테두리 원마다 보인 최댓값 상한 가운데 가장 큰 것]
- * (ρ는 모선 위에서 볼록이라 면 위 최댓값은 경계 위). 테두리 원·처짐을 모르거나 상한을 못 보이면 null. H마다 한 번 잰다
+ * (ρ는 모선 위에서 볼록이라 면 위 최댓값은 경계 위 — 367차: 꼭짓점이 면 위인 원뿔은 경계와 꼭짓점 위). 테두리 원·처짐을 모르거나 상한을 못 보이면 null. H마다 한 번 잰다
  */
 function tiltRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [number, number] | null {
   if (fd.rimRange?.H === H) return fd.rimRange.r;
@@ -749,6 +835,8 @@ function tiltRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [num
       const m = rimRhoMax(H, c);
       hi = m ? Math.max(hi, m.hi) : NaN;
     }
+    // 367차: 꼭짓점이 참 면 위면 ρ(꼭짓점)도(모선 토막의 끝 — 반올림 몫을 더한 상한)
+    if (fd.apex) hi = Math.max(hi, rho(H, fd.apex) + 1e-12 * (1 + norm(sub(fd.apex, H.o))));
     if (Number.isFinite(hi)) {
       let lo = Infinity;
       const v = (i: number): V3 => [W[i * 3]!, W[i * 3 + 1]!, W[i * 3 + 2]!];
@@ -777,7 +865,8 @@ export function cylAxis(mesh: Mesh3d, fx: SnapFaceIndex, f: number, cone = false
 
 /**
  * 364차 — 기운 축 후보(끝 원–구멍 벽): 안쪽 부품의 원기둥 면(366차: 원뿔 면도) pin과 구멍 벽 bore(원기둥 — 축 H·반지름 R, 축이 나란하지 않음).
- * pin의 테두리 원마다 ρ 최댓값(rimRhoMax) 가운데 가장 큰 v가 R보다 작으면(끝 원 전체가 구멍 원기둥 안) 그 끝 원 위 점 a와 반지름 쪽 구멍 벽 위 발 b, 거리 R − v.
+ * pin의 테두리 원마다 ρ 최댓값(rimRhoMax) 가운데 가장 큰 v가 R보다 작으면(끝 원 전체가 구멍 원기둥 안) 그 끝 원 위 점 a와 반지름 쪽 구멍 벽 위 발 b, 거리 R − v
+ * (367차: 꼭짓점이 참 면 위인 원뿔은 꼭짓점도 — ρ(꼭짓점)이 더 크면 a가 꼭짓점).
  * 아니면 null. 발이 잘린 구멍 면 안인지는 exactdist가, 그 거리가 두 부품의 전역 최소인지는 certifySteps가 본다
  */
 export function* rimSteps(
@@ -795,8 +884,10 @@ export function* rimSteps(
   if (!ca || !cb) return no('kinds');
   if (!(norm(cross(ca.a, cb.a)) > 1e-9)) return no('parallel');
   const pp = yield* partSteps(pin.mesh, fx, ex, deadline, now);
-  const rims = pp?.faces[pin.face]?.rims;
-  if (!rims) return no('edges');
+  const fd = pp?.faces[pin.face];
+  const rims = fd?.rims;
+  // 367차: 원뿔 꼭짓점이 면 밖인지 위인지 가르지 못한 것은 「apex」
+  if (!rims) return no(fd?.apex === null ? 'apex' : 'edges');
   const H: Axis = { o: cb.o, a: cb.a };
   let best: { v: number; p: V3 } | null = null;
   for (const c of rims) {
@@ -804,6 +895,11 @@ export function* rimSteps(
     if (!m) return no('max');
     const p: V3 = [0, 1, 2].map((i) => c.c[i]! + c.X[i]! * Math.cos(m.t) + c.Y[i]! * Math.sin(m.t)) as V3;
     if (!best || m.v > best.v) best = { v: m.v, p };
+  }
+  // 367차: 꼭짓점이 참 면 위면 그 점도 후보(테두리 원보다 구멍 축에서 멀면 꼭짓점과 구멍 벽 사이)
+  if (fd?.apex) {
+    const v = rho(H, fd.apex);
+    if (!best || v > best.v) best = { v, p: [fd.apex[0], fd.apex[1], fd.apex[2]] };
   }
   if (!best || !(best.v < cb.r)) return no('outside');
   const d = sub(best.p, cb.o);
