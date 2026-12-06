@@ -5,6 +5,8 @@
  * STEP은 장면 원점이 없고 묶음 원점은 needsOrigin(묶음 전체가 멀리 작게 있을 때만)이라 먼 좌표 하나가 같은 묶음의 정점을 끌지 않으며,
  * 코어는 그 그물·선분만 빼고(placement·positions) 한도 밖 장면 상자는 버리고 그물에서 다시 센다(bounds). 그래서 MAX_COORD는 그대로 둔다.
  * 이 시험은 그 셈의 최소 재현을 고정한다 — 원점을 장면 하나로 모으거나 묶음 원점 기준을 바꾸면 여기서 걸린다.
+ * 389차: 자리에 놓은 세계 좌표를 보는 검사(그물 상자·선 항목)만 코어 한도와 같은 1e15로 — 1E20 그물·꺾은선 항목은 이제 해석기가
+ * 빼고 「읽지 못해 뺀 부분」에 센다(코어 'placement'·'positions'·'bounds' 경고 없음). 멀쩡한 그물·선이 남는 것은 그대로 본다.
  */
 import { COORD_LIMIT, checkScene, sceneBounds } from 'opencad-viewer3d';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +16,7 @@ import { stepToScene } from '../../src/scene';
 import { cube, StepText } from '../stepText';
 
 const ok = (x: number) => x >= -COORD_LIMIT && x <= COORD_LIMIT;
+const PART = '읽지 못해 뺀 부분 1곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)';
 
 /** 4×4 열 우선 행렬 × 점 */
 function tp(m: ArrayLike<number>, p: readonly number[]): number[] {
@@ -44,7 +47,7 @@ describe('코어 좌표 한도와 해석기 상한 사이 좌표(386차)', () =>
     expect(needsOrigin([1e20, 0, 0], [1e20 + 10, 10, 10])).toBe(true);
   });
 
-  it('배율 1E20으로 사상한 정육면체: 코어는 그 그물만 빼고 멀쩡한 정육면체와 맞춤 상자는 남는다', () => {
+  it('배율 1E20으로 사상한 정육면체: 그 그물만 빠지고(389차 — 해석 경고) 멀쩡한 정육면체와 맞춤 상자는 남는다', () => {
     const w = new StepText();
     const ctx = w.context();
     const o = w.ax2([0, 0, 0]);
@@ -54,8 +57,9 @@ describe('코어 좌표 한도와 해석기 상한 사이 좌표(386차)', () =>
     const mi = w.add('MAPPED_ITEM', `'a',#${map},#${op}`);
     w.product('asm', [mi, cube(w, 1, [5, 0, 0], 'b').solid], ctx, 'SHAPE_REPRESENTATION');
     const s = stepToScene(w.bytes());
-    expect(s.meshes).toHaveLength(2);
-    // 코어 'placement': 묶음 상자 꼭짓점 여덟을 원점·행렬로 옮긴 자리가 하나라도 한도 밖이면 그 묶음 통째로 그리지 않는다
+    // 389차 전에는 그물 둘을 넘겨 코어가 'placement'(묶음 상자 꼭짓점 여덟을 옮긴 자리가 한도 밖)로 하나를 뺐다 — 이제 해석기가 빼고 경고
+    expect(s.meshes).toHaveLength(1);
+    expect(s.warnings ?? []).toContain(PART);
     const whole = s.meshes.map((m) => {
       const n = m.positions.length / 3;
       const lo = [Infinity, Infinity, Infinity];
@@ -73,19 +77,22 @@ describe('코어 좌표 한도와 해석기 상한 사이 좌표(386차)', () =>
       for (let v = 0; v < n; v++) if (drawn(m, v)) d++;
       return !placed ? 'none' : d === n ? 'all' : 'some';
     });
-    expect(whole.sort()).toEqual(['all', 'none']);
+    expect(whole).toEqual(['all']);
     const b = sceneBounds(s as never);
     expect(Math.max(...[...b.min, ...b.max].map(Math.abs))).toBeLessThan(10);
     expect(b.max[0]).toBeGreaterThan(b.min[0]);
-    expect(codes(s)).toEqual(expect.arrayContaining(['placement', 'bounds']));
+    expect(codes(s)).not.toContain('placement');
+    expect(codes(s)).not.toContain('bounds');
   });
 
-  it('꺾은선 점 하나가 1E20: 그 선분만 빠지고 같은 묶음의 멀쩡한 선분은 그대로 그린다', () => {
+  it('꺾은선 점 하나가 1E20: 그 꺾은선 항목만 빠지고(389차 — 해석 경고) 같은 묶음의 멀쩡한 꺾은선은 그대로 그린다', () => {
     const w = new StepText();
     const ctx = w.context();
     const poly = w.add('POLYLINE', `'',(#${w.pt([1e20, 0, 0])},#${w.pt([5, 0, 0])},#${w.pt([5, 5, 0])})`);
+    const near = w.add('POLYLINE', `'',(#${w.pt([0, 0, 0])},#${w.pt([0, 3, 0])})`);
     const set = w.add('GEOMETRIC_CURVE_SET', `'',(#${poly})`);
-    w.product('wire', [set], ctx, 'GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION');
+    const keep = w.add('GEOMETRIC_CURVE_SET', `'',(#${near})`);
+    w.product('wire', [set, keep], ctx, 'GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION');
     const s = stepToScene(w.bytes());
     expect(s.lines).toHaveLength(1);
     const l = s.lines[0]!;
@@ -93,6 +100,9 @@ describe('코어 좌표 한도와 해석기 상한 사이 좌표(386차)', () =>
     let good = 0;
     for (let v = 0; v + 1 < l.positions.length / 3; v += 2) if (drawn(l, v) && drawn(l, v + 1)) good++;
     expect(good).toBe(1);
-    expect(codes(s)).toContain('positions');
+    expect(l.positions.length / 3).toBe(2);
+    expect(s.warnings ?? []).toContain(PART);
+    // 389차 전에는 꺾은선 둘을 넘겨 코어가 'positions'로 그 선분만 뺐다
+    expect(codes(s)).not.toContain('positions');
   });
 });

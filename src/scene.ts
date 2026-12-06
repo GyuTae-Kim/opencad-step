@@ -646,7 +646,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const meshEdgeTable: number[] = [];
   /** 378차: 그물 상자(그물마다 한 번 — 단위 배율을 곱한 그물이면 곱한 좌표로) */
   const meshBox = new Map<ItemMesh, [V3, V3] | null>();
-  /** 그물을 이 행렬로 놓은 세계 좌표(상자 꼭짓점 여덟)가 모두 수이고 MAX_COORD 안인지 */
+  /** 그물을 이 행렬로 놓은 세계 좌표(상자 꼭짓점 여덟)가 모두 수이고 VIEW_LIMIT 안인지(389차 — 전에는 MAX_COORD) */
   const placedOk = (m: ItemMesh, matrix: M4): boolean => {
     let bb = meshBox.get(m);
     if (bb === undefined) meshBox.set(m, (bb = boxOfPositions(m.positions)));
@@ -654,7 +654,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const o = m.origin ?? [0, 0, 0];
     for (let c = 0; c < 8; c++) {
       const p = transformPoint(matrix, [(c & 1 ? bb[1][0] : bb[0][0]) + o[0], (c & 2 ? bb[1][1] : bb[0][1]) + o[1], (c & 4 ? bb[1][2] : bb[0][2]) + o[2]]);
-      if (!(Math.abs(p[0]) <= MAX_COORD && Math.abs(p[1]) <= MAX_COORD && Math.abs(p[2]) <= MAX_COORD)) return false;
+      if (!(Math.abs(p[0]) <= VIEW_LIMIT && Math.abs(p[1]) <= VIEW_LIMIT && Math.abs(p[2]) <= VIEW_LIMIT)) return false;
     }
     return true;
   };
@@ -664,6 +664,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     if (!m) return;
     // 378차: 나올 수 없는 배치·배율(변환 연산자 배율 1E300, 길이 단위 배율 1E300 등)로 세계 좌표가 MAX_COORD 밖인 자리는 놓지 않고 읽지 못한 부분으로 센다.
     // 행렬 칸은 float64로 유한해 좌표 검사를 지났지만 화면 float32에서 무한이 되고, 경계 상자가 그 값으로 커져 카메라가 맞추면 멀쩡한 다른 부품까지 안 보였다(경고 없이)
+    // 389차: 한도를 코어와 같은 VIEW_LIMIT로 — 그 사이 값은 코어가 그 그물만 빼며 3D 보기 경고만 냈다(해석 경고 없이)
     if (!placedOk(m, matrix)) {
       partErrors++;
       return;
@@ -794,9 +795,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const p0 = a.pts.length;
     appendWorld(a.segs, w.segs, matrix);
     appendWorld(a.pts, w.points, matrix);
-    // 자리 변환(깨진 파일의 배율 등)을 거쳐 좌표가 MAX_COORD 밖이 된 항목은 그 항목만 뺀다 — 묶음 통째로 빼면 같은 표현의
-    // 멀쩡한 선·점까지 안 보였다(379차). 단위 행렬이면 wireOf가 이미 본 좌표 그대로다
-    if (!isIdentity(matrix) && !(finiteCoords(a.segs, undefined, s0) && finiteCoords(a.pts, undefined, p0))) {
+    // 자리 변환(깨진 파일의 배율 등)을 거쳐 좌표가 VIEW_LIMIT 밖이 된 항목은 그 항목만 뺀다 — 묶음 통째로 빼면 같은 표현의
+    // 멀쩡한 선·점까지 안 보였다(379차). 389차: 한도를 MAX_COORD에서 코어와 같은 VIEW_LIMIT로 — wireOf는 MAX_COORD만 보므로 단위 행렬 자리도 본다
+    if (!(finiteCoords(a.segs, undefined, s0, VIEW_LIMIT) && finiteCoords(a.pts, undefined, p0, VIEW_LIMIT))) {
       a.segs.length = s0;
       a.pts.length = p0;
       partErrors++;
@@ -1074,7 +1075,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         }
         const segs: number[] = [];
         appendWorld(segs, pl.k === 1 ? raw : raw.map((x) => x * pl.k), pl.m);
-        if (!finiteCoords(segs)) {
+        // 389차: 놓은 세계 좌표는 코어와 같은 VIEW_LIMIT로 — 넘으면 그 주석만 뺀다
+        if (!finiteCoords(segs, undefined, 0, VIEW_LIMIT)) {
           partErrors++;
           return;
         }
@@ -1260,18 +1262,19 @@ function baseName(path: string): string {
 
 /**
  * 좌표(와 원점)가 모두 수이고 절댓값이 MAX_COORD 안인지 — 화면은 float32 좌표·경계 상자를 쓰므로 하나라도 넘으면 문서 전체가 안 보인다.
- * from: 이 칸부터만 본다(묶음에 방금 덧붙인 항목 하나만 볼 때)
+ * from: 이 칸부터만 본다(묶음에 방금 덧붙인 항목 하나만 볼 때). limit: 자리에 놓은 세계 좌표는 VIEW_LIMIT로 본다(389차)
  */
-function finiteCoords(a: ArrayLike<number>, origin?: readonly number[], from = 0): boolean {
-  for (let i = from; i < a.length; i++) if (!(Math.abs(a[i]!) <= MAX_COORD)) return false;
-  if (origin) for (const v of origin) if (!(Math.abs(v) <= MAX_COORD)) return false;
+function finiteCoords(a: ArrayLike<number>, origin?: readonly number[], from = 0, limit = MAX_COORD): boolean {
+  for (let i = from; i < a.length; i++) if (!(Math.abs(a[i]!) <= limit)) return false;
+  if (origin) for (const v of origin) if (!(Math.abs(v) <= limit)) return false;
   return true;
 }
 
 /**
  * 저장된 보기 카메라 값(대상·방향·위·거리·창 높이) 한도 — 코어 opencad-viewer3d의 좌표 한도 COORD_LIMIT(1e15)와 같은 수
- * (코어 상수를 해석기 쪽으로 끌어오지 않으려고 수로 둠). 그물·선은 MAX_COORD(1e30) 안이면 놓고 코어가 그 항목만 빼지만(386차),
- * 카메라는 그 값을 그대로 쓰므로 1e15 밖이면 그 보기만 빼고 「읽지 못해 뺀 부분」으로 센다(387차).
+ * (코어 상수를 해석기 쪽으로 끌어오지 않으려고 수로 둠). 카메라는 그 값을 그대로 쓰므로 1e15 밖이면 그 보기만 빼고
+ * 「읽지 못해 뺀 부분」으로 센다(387차). 자리에 놓은 그물 상자·선·점·PMI 주석의 세계 좌표도 이 한도로 본다(389차 — 전에는
+ * MAX_COORD(1e30) 안이면 놓고 코어가 그 항목만 빼며 3D 보기 경고만 냈다). 점 읽기·잘림 매개변수·반지름은 MAX_COORD 그대로.
  */
 const VIEW_LIMIT = 1e15;
 
