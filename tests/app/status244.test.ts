@@ -390,15 +390,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 301차: 간섭 검사 워커 파일을 받지 못함 알림 하나(timing243 A2 fail)를 더해 69 → 70(띄우는 자리 66 + 넘기는 자리 4)
   // 302차: 깨진 보기 링크 경고 하나(timing243 W7 — app.ts start hashView)를 더해 70 → 71(띄우는 자리 67 + 넘기는 자리 4)
   // 314차: 최근 문서 지운 뒤 「되돌리기」 알림 하나(timing243 A5 — app.ts forgetRecent, undo314)를 더해 71 → 72(띄우는 자리 68 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 72(띄우는 자리 68 + 넘기는 자리 4)', () => {
+  // 357차: 빈 목록 놓기 알림(timing243 W6 — app.ts bindWindow 놓기, emptydrop357)을 더해 72 → 73(띄우는 자리 69 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 73(띄우는 자리 69 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(72);
+    expect(n).toBe(73);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([18, 68, 13, 55]);');
+    expect(t243).toContain('.toEqual([18, 69, 13, 56]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

@@ -291,6 +291,7 @@
   "공구 경로": "Werkzeugweg",
   "공구 경로 재생(앞에서 몇 선분까지)": "Werkzeugweg wiedergeben (bis zu welchem Segment ab Anfang)",
   "공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.": "Die geteilte Datei konnte nicht empfangen werden – öffnen Sie sie über „Datei öffnen“.",
+  "놓은 것에서 파일을 받지 못했습니다 — 파일 열기로 여십시오.": "Aus dem Abgelegten konnte keine Datei empfangen werden – öffnen Sie sie über „Datei öffnen“.",
   "공유한 파일을 찾지 못했습니다.": "Die geteilte Datei wurde nicht gefunden.",
   "공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.": "Die geteilte Datei ist größer als 60 MB und konnte nicht empfangen werden – öffnen Sie sie über „Datei öffnen“.",
   "공통 데이텀": "Gemeinsamer Bezug",
