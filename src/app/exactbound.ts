@@ -25,6 +25,11 @@
  * 이웃 면은 경계 현(그 면 삼각형에서 한 번만 쓰인 변)의 두 끝 좌표(float32 그대로)가 같은 다른 면, 현의 모서리는 그물 윤곽선 토막(같은 좌표)으로 찾는다.
  * 시간 한도를 넘으면 받지 않는다.
  *
+ * 363차 — 구 소켓 안의 공: 바깥쪽 면이 구(소켓 — 중심 C·반지름 R)이고 안쪽 면도 구(공)면 축 대신 점 C까지 거리 δ(x) = |x − C|를 ρ로 쓴다(1-립시츠라 같은 논증).
+ * 구면의 δ 범위는 [|e − r|, e + r](e = 그 구 중심과 C 사이)라 소켓은 [R, R] — 공 전체가 소켓 구 안(e + r < R)이고 다듬은 거리가 R − (e + r)일 때만 후보다.
+ * 다른 곡면은 닫힌 꼴 없이 삼각형 범위 ± 처짐, 평면 밖 판정은 축과 만나는 점 대신 C의 발(그 평면에서 δ가 극소인 유일한 점), 원통 좌표 틈은 δ 범위 틈만(축 방향 없음).
+ * 답 점(C + R·u — u는 C에서 공 중심 쪽)이 잘린 소켓 면 밖이면 다듬기(exactdist)가 면 밖으로 버려 여기에 오지 않는다
+ *
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
@@ -48,21 +53,24 @@ const unit = (a: readonly number[]): V3 | null => {
   return l > 0 && Number.isFinite(l) ? [a[0]! / l, a[1]! / l, a[2]! / l] : null;
 };
 
-/** 축 직선(세계 — 점 o, 단위 방향 a) */
+/** 축 직선(세계 — 점 o, 단위 방향 a). 363차: a가 null이면 점 o 하나(구 소켓의 중심 — ρ는 그 점까지 거리) */
 export interface Axis {
   o: V3;
-  a: V3;
+  a: V3 | null;
 }
 
-/** 점 x와 축 사이 거리 ρ */
+/** 점 x와 축 사이 거리 ρ(점 잣대면 그 점까지) */
 export const rho = (H: Axis, x: readonly number[]): number => {
   const d = sub(x, H.o);
+  if (!H.a) return norm(d);
   return norm(sub(d, [H.a[0] * dot(d, H.a), H.a[1] * dot(d, H.a), H.a[2] * dot(d, H.a)]));
 };
 
-/** 선분 pq와 축 사이 최소 거리(ρ는 볼록 — 선분 위 이차식의 최소) */
+/** 선분 pq와 축 사이 최소 거리(ρ는 볼록 — 선분 위 이차식의 최소). 점 잣대면 점과 선분 사이 거리 */
 export function segRho(H: Axis, p: readonly number[], q: readonly number[]): number {
-  const proj = (v: V3): V3 => sub(v, [H.a[0] * dot(v, H.a), H.a[1] * dot(v, H.a), H.a[2] * dot(v, H.a)]);
+  const a = H.a;
+  if (!a) return segDist(H.o, [p[0]!, p[1]!, p[2]!], [q[0]!, q[1]!, q[2]!]);
+  const proj = (v: V3): V3 => sub(v, [a[0] * dot(v, a), a[1] * dot(v, a), a[2] * dot(v, a)]);
   const u = proj(sub(p, H.o));
   const w = proj(sub(q, p));
   const ww = dot(w, w);
@@ -70,8 +78,9 @@ export function segRho(H: Axis, p: readonly number[], q: readonly number[]): num
   return norm([u[0] + w[0] * t, u[1] + w[1] * t, u[2] + w[2] * t]);
 }
 
-/** 삼각형 abc와 축 사이 최소 거리(축이 삼각형을 지나면 0, 아니면 세 변의 최소) */
+/** 삼각형 abc와 축 사이 최소 거리(축이 삼각형을 지나면 0, 아니면 세 변의 최소). 점 잣대면 점과 삼각형 사이 거리 */
 function triRho(H: Axis, a: V3, b: V3, c: V3): number {
+  if (!H.a) return pointTri(H.o, a, b, c);
   // 축 방향으로 비춘 평면에서 원점(축)이 삼각형 안인지
   const e1 = Math.abs(H.a[0]) < 0.9 ? cross(H.a, [1, 0, 0]) : cross(H.a, [0, 1, 0]);
   const f1 = unit(e1)!;
@@ -523,6 +532,8 @@ function signedRange(p: PartData, fd: FaceData, n: V3, q: V3): [number, number] 
 function closedRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [number, number] | null {
   if (!fd.ax || !fd.org || fd.r1 === undefined) return null;
   const e = rho(H, fd.org);
+  // 363차: 점 잣대(구 소켓 중심)면 구면만 닫힌 꼴 [|e − r|, e + r](소켓 자신은 [R, R]) — 다른 곡면은 삼각형 범위로
+  if (!H.a) return fd.kind === 'sphere' ? [Math.abs(e - fd.r1), e + fd.r1] : null;
   if (fd.kind === 'sphere') return [Math.max(0, e - fd.r1), e + fd.r1];
   if (norm(cross(fd.ax, H.a)) > 1e-9) return null;
   if (fd.kind === 'cylinder') return [Math.abs(fd.r1 - e), fd.r1 + e];
@@ -625,7 +636,7 @@ export function sliced<T>(
 }
 
 /**
- * 오목한 자리 받기(머리글 규칙): 두 부품 사이 최소 거리가 정말 candidate.distance인지. 두 면이 H에 나란한 오목한 짝이고 모든 면 짝이 그보다 가깝지 않음을
+ * 오목한 자리 받기(머리글 규칙): 두 부품 사이 최소 거리가 정말 candidate.distance인지. 두 면이 H에 나란한(363차: 구 소켓 안의 공은 소켓 중심 잣대) 오목한 짝이고 모든 면 짝이 그보다 가깝지 않음을
  * 보이면 true. size는 장면 크기(허용치 기준), deadline은 now(한도를 보는 시계)의 한도. 쉴 틈(yield)을 주며 돈다 — 한 번에 끝까지는 drain, 시간 조각은 sliced
  * (345차: 아무도 부르지 않던 한 번에 돌리는 꼴 certifyConcave를 지웠다)
  */
@@ -647,7 +658,9 @@ export function* certifySteps(
   };
   const ko = kindOf(cand.outer.mesh, cand.outer.face);
   const ki = kindOf(cand.inner.mesh, cand.inner.face);
-  if (!/^(cylinder|cone|torus)$/.test(ko) || !/^(cylinder|cone|torus|sphere)$/.test(ki)) return no('kinds');
+  // 363차: 바깥쪽이 구(소켓)면 안쪽도 구(공)일 때만 — 소켓 중심까지 거리로 가른다
+  const ball = ko === 'sphere' && ki === 'sphere';
+  if (!ball && (!/^(cylinder|cone|torus)$/.test(ko) || !/^(cylinder|cone|torus|sphere)$/.test(ki))) return no('kinds');
   const pi = yield* partSteps(cand.inner.mesh, fx, ex, deadline, now);
   const po = pi ? yield* partSteps(cand.outer.mesh, fx, ex, deadline, now) : null;
   if (!pi || !po) return no('part');
@@ -665,7 +678,7 @@ export function* certifySteps(
   const fo = po.faces[cand.outer.face];
   const fi = pi.faces[cand.inner.face];
   if (!fo?.ax || !fo.org || !fi) return no('faces');
-  const H: Axis = { o: fo.org, a: fo.ax };
+  const H: Axis = { o: fo.org, a: ball ? null : fo.ax };
   const Ii = cand.inner.mesh.indices!;
   const Io = cand.outer.mesh.indices!;
   const ri = closedRange(fi, H, pi.W, Ii);
@@ -721,11 +734,13 @@ export function* certifySteps(
   // 평면: H와 만나는 점 p가 면 밖이고 경계가 모두 K_out 안이면 면도 밖
   function* pOut(fd: FaceData): Generator<void, boolean, void> {
     const n = fd.n;
-    if (!n || Math.abs(dot(n, H.a)) < 1e-6) return false;
+    // 363차: 점 잣대면 C를 지나는 법선 직선 — 그 평면과 만나는 점이 C의 발(그 평면에서 δ가 극소인 유일한 점, 아래 집합은 원판)
+    const ax = H.a ?? n;
+    if (!n || !ax || Math.abs(dot(n, ax)) < 1e-6) return false;
     const q = v(po!, Io[fd.t0 * 3]!);
     const p: V3 = (() => {
-      const s = dot(sub(q, H.o), n) / dot(H.a, n);
-      return [H.o[0] + H.a[0] * s, H.o[1] + H.a[1] * s, H.o[2] + H.a[2] * s];
+      const s = dot(sub(q, H.o), n) / dot(ax, n);
+      return [H.o[0] + ax[0] * s, H.o[1] + ax[1] * s, H.o[2] + ax[2] * s];
     })();
     for (let t = fd.t0; t < fd.t1; t++) {
       if (pointTri(p, v(po!, Io[t * 3]!), v(po!, Io[t * 3 + 1]!), v(po!, Io[t * 3 + 2]!)) <= po!.round + tol) return false;
@@ -776,14 +791,16 @@ export function* certifySteps(
     ranges.set(fd, r);
     return r;
   };
-  /** 면의 축 방향 범위(참 면을 품는 상자의 여덟 꼭짓점을 H에 비춘 것 — 없으면 null) */
+  /** 면의 축 방향 범위(참 면을 품는 상자의 여덟 꼭짓점을 H에 비춘 것 — 없으면 null). 점 잣대는 축 방향이 없어 [0, 0](틈은 ρ 범위로만) */
   const axialOf = (fd: FaceData): [number, number] | null => {
+    const a = H.a;
+    if (!a) return [0, 0];
     const b = fd.cbox;
     if (!b) return null;
     let lo = Infinity;
     let hi = -Infinity;
     for (let c = 0; c < 8; c++) {
-      const h = dot(sub([b[c & 1][0], b[(c >> 1) & 1][1], b[(c >> 2) & 1][2]], H.o), H.a);
+      const h = dot(sub([b[c & 1][0], b[(c >> 1) & 1][1], b[(c >> 2) & 1][2]], H.o), a);
       lo = Math.min(lo, h);
       hi = Math.max(hi, h);
     }

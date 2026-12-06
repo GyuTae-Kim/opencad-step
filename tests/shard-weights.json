@@ -182,6 +182,7 @@
   "tests/app/sensory250.test.ts": 64,
   "tests/app/shortcuts308.test.ts": 3280,
   "tests/app/snap.test.ts": 183,
+  "tests/app/socket363.test.ts": 5500,
   "tests/app/softkeyboard282.test.ts": 4471,
   "tests/app/sort345.test.ts": 41,
   "tests/app/standalone309.test.ts": 1920,
