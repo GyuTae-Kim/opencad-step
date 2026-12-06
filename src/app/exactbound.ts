@@ -59,6 +59,10 @@
  * V + sin α · h > 0이면 ρ′ ≤ V ⟺ cos²α · ρ² − (V + sin α · h)² ≤ 0, 2차 삼각 다항식이라 rimRhoMax와 같은 3차 테일러 상한 나누기). 면 위 ρ′ 최댓값이
  * 테두리 원·꼭짓점 위라는 논증(모선 위 볼록)과 끝 평면(경계가 볼록 K_in 안)은 축 기울기와 무관하므로 exactdist가 기운 핀도 후보로 세운다
  *
+ * 376차 — 원뿔 자리 안의 공(볼 시트): 구면의 ρ′ 범위가 없어(삼각형 범위 ± 처짐) 공–원뿔 벽 정류점이 늘 「gap」이었다. ρ′는 볼록이고 기울기 길이가 어디서나 1이라
+ * 구 위 최댓값은 ρ′(중심) + r로 닿고 최솟값은 ρ′(중심) − r 이상이다(gaugeRange — 잘린 구면은 예전 삼각형 범위와 겹친 몫). 공 전체가 원뿔 입체 안이고
+ * 다듬은 거리가 −(ρ′(중심) + r)일 때만 후보가 맞고(벽 위 발이 잘린 벽 안인지는 exactdist의 면 짝 다듬기가 봄), 나머지 면 짝은 368차 그대로 갈려야 받는다
+ *
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
@@ -993,7 +997,7 @@ function gaugeOf(o: V3, ax: V3, r1: number, r2: number): Axis | null {
 /**
  * 368차: 원뿔 잣대 H로 본 면의 ρ′ 범위. 같은 원뿔 면(구멍 벽 자신·반쪽으로 나뉜 면 — 꼭짓점·축·반각이 같음)은 ρ′ = 0이라 [−어긋남, ∞)
  * (ρ′는 꼭짓점 이동에 1-립시츠, 축·sin·cos 바뀜에는 |x − o|의 2·1·1배 — 면 꼭짓점의 가장 먼 거리 + 처짐으로 어긋남을 잼; 장면 크기의 1e-9배를 넘으면 다른 원뿔),
- * 원기둥·원뿔 면은 테두리 원 상한(tiltRange — 축 방향 상관없이). 그 밖은 null(삼각형 범위로)
+ * 원기둥·원뿔 면은 테두리 원 상한(tiltRange — 축 방향 상관없이), 구면은 중심 ρ′ ± 반지름(376차 — 아래). 그 밖은 null(삼각형 범위로)
  */
 function gaugeRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [number, number] | null {
   const G = fd.kind === 'cone' ? gaugeOf(fd.org!, fd.ax!, fd.r1!, fd.r2!) : null;
@@ -1007,6 +1011,29 @@ function gaugeRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [nu
     const m = 2 * norm(sub(G.a, H.a)) + Math.abs(G.k[0] - H.k[0]) + Math.abs(G.k[1] - H.k[1]);
     const shift = norm(sub(G.o, H.o)) + (m > 0 ? m * (ext + fd.sag) : 0);
     if (shift <= 1e-9 * (1 + ext)) return [-shift, Infinity];
+  }
+  // 376차: 구면(원뿔 자리 안의 공) — ρ′는 볼록이고 기울기 길이가 어디서나 1(축 위 점도 길이 1인 열미분이 있음)이라 구 위 최댓값은 ρ′(중심) + r
+  // (중심에서 그 기울기 쪽 점에서 닿음), 최솟값은 ρ′(중심) − r 이상(1-립시츠). 잘린 구면도 품는 예전 길(꼭짓점 최댓값 + 처짐, 삼각형 하한 − 처짐)과 겹친 몫 —
+  // 둘 다 참 범위를 품어 예전보다 넓어지지 않는다
+  if (fd.kind === 'sphere') {
+    const e = rho(H, fd.org!);
+    let lo = e - fd.r1!;
+    let hi = e + fd.r1!;
+    if (Number.isFinite(fd.sag)) {
+      let tl = Infinity;
+      let th = -Infinity;
+      const v = (i: number): V3 => [W[i * 3]!, W[i * 3 + 1]!, W[i * 3 + 2]!];
+      for (let t = fd.t0; t < fd.t1; t++) {
+        const a = v(I[t * 3]!);
+        const b = v(I[t * 3 + 1]!);
+        const c = v(I[t * 3 + 2]!);
+        tl = Math.min(tl, triRho(H, a, b, c));
+        th = Math.max(th, rho(H, a), rho(H, b), rho(H, c));
+      }
+      lo = Math.max(lo, tl - fd.sag);
+      hi = Math.min(hi, th + fd.sag);
+    }
+    return [lo, hi];
   }
   return fd.kind === 'cylinder' || fd.kind === 'cone' ? tiltRange(fd, H, W, I) : null;
 }
