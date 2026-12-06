@@ -628,6 +628,7 @@
   "압축 풀기": "Entpacken",
   "압축을 푼 크기가 {0} MB를 넘어 열 수 없습니다.": "Datei kann nicht geöffnet werden, da die unkomprimierte Größe {0} MB überschreitet.",
   "압축을 풀었지만 STEP 글이 아닙니다. {0}": "Entpackt, aber keine STEP-Datei. {0}",
+  "압축을 풀지 못했습니다(파일이 손상되었거나 잘렸을 수 있습니다).": "Fehler beim Extrahieren (Datei möglicherweise beschädigt oder abgeschnitten).",
   "압축을 풀지 못했습니다(파일이 손상되었거나 잘렸을 수 있습니다). {0}": "Fehler beim Extrahieren (Datei möglicherweise beschädigt oder abgeschnitten). {0}",
   "앞": "Vorne",
   "앱 설정": "App-Einstellungen",
