@@ -3,7 +3,8 @@
  * 367차까지는 구멍 벽이 원기둥일 때만 끝 원 후보·받기가 있었다 — 원뿔 벽은 잣대 ρ(구멍 축 거리)가 기운 벽까지 참 거리보다 작은 하한이라 늘 「≈」 삼각형 값이었다.
  * - 고친 뒤: 원뿔 구멍 잣대 ρ′ = cos α · ρ − sin α · h(h = 구멍 원뿔 꼭짓점에서 열리는 쪽 축 높이) — 볼록·1-립시츠이고 원뿔 입체 안에서 −ρ′가 벽까지 거리.
  *   핀 테두리 원(과 367차 꼭짓점) 위 ρ′ 최댓값 v가 0보다 작으면 그 점과 벽 위 발(거리 −v)을 후보로, 발이 잘린 벽 안이고 나머지 면이 갈리면 받는다
- * - 받지 않는 것: 핀 아래 끝 원이 원뿔 입체 밖(구멍 아래로 빠져나온 핀), 발이 판 밖(핀 아래 끝이 판 바닥 가까이), 작은 끝 원 값을 받기에 바로 줌, 기운 축(이번 차수 — 「≈」 그대로)
+ * - 받지 않는 것: 핀 아래 끝 원이 원뿔 입체 밖(구멍 아래로 빠져나온 핀), 발이 판 밖(핀 아래 끝이 판 바닥 가까이), 작은 끝 원 값을 받기에 바로 줌,
+ *   기운 축(368차 — 「≈」 그대로였고 369차부터 받음: tests/app/tiltcone369.test.ts)
  */
 import { describe, expect, it } from 'vitest';
 import { buildBvh } from 'opencad-viewer3d/bvh';
@@ -279,10 +280,11 @@ describe('원뿔 구멍(접시 자리) 안의 축이 나란한 핀 — 끝 원·
     expect(good.ok, good.why.join(' / ')).toBe(true);
   });
 
-  it('기운 축(15°)의 원기둥 핀은 이번 차수에 후보를 세우지 않아 「≈」 삼각형 값 그대로(재현 — README 남은 일)', () => {
+  it('기운 축(15°)의 원기둥 핀: 368차에는 후보를 세우지 않아 「≈」였고 369차부터 받는다(기운 끝 원 상한 — 값·점은 tiltcone369가 지킴)', () => {
     const c = assembly([['pin', (w) => cylinder(w, 0.5, 1, 'pin'), [10.1, 5.05, 0.5], lean(15)], plate]);
     const { tri, ex, why } = measure(c);
     expect(tri.distance).toBeGreaterThan(0.1);
-    expect(ex, why.join(' / ')).toBeNull();
+    expect(ex, why.join(' / ')).not.toBeNull();
+    expect(ex!.distance).toBeGreaterThan(tri.distance);
   });
 });
