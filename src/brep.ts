@@ -11,12 +11,12 @@ import { BSplineCurve, CircleCurve, type Curve, EllipseCurve, LineCurve, type To
 import { bsplineRecord, conicRecord, ellipseAxis } from './edgecurve';
 import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
-import { cross, dist, dot, len, sub, type V3 } from './math';
+import { cross, dist, dot, len, makeFrame, sub, type V3 } from './math';
 import { bool, list, numList, refId, refList, type StepFile } from './part21';
 import { ConeSurface, CylinderSurface, PlaneSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
 import type { EdgeParam, FaceFluxJob, ItemPropsJob, LoopEdge } from './propsjob';
-import { distToSegment, type FacePolygon, type MeshOut, tessellateFace, tessellatePlanarLoops } from './tessellate';
+import { distToSegment, type FacePolygon, type MeshOut, newell, tessellateFace, tessellatePlanarLoops } from './tessellate';
 
 /** 면 종류(면 표 kinds의 번호 → 이름) */
 export const FACE_KINDS = ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'revolution', 'extrusion', 'bspline', 'offset', 'polygon', 'triangulated', 'unknown'] as const;
@@ -1509,11 +1509,13 @@ export class BrepMesher {
     }
     const surfId = fe.type === 'FACE' ? 0 : refId(fe.args[2]);
     let sameSense = fe.type === 'FACE' ? true : bool(fe.args[3], true);
-    const surf = surfId ? this.g.surface(surfId) : null;
+    let surf = surfId ? this.g.surface(surfId) : null;
     if (reversed) {
       sameSense = !sameSense;
       for (const l of loops) l.reverse();
     }
+    // 383차: 평면 자리가 그릴 수 없는 값(0 길이·무한 방향, 없는 개체, MAX_COORD 밖 원점)이면 면을 빼거나 「다각형」으로 낮추지 않고 경계 고리로 평면을 다시 구한다
+    if (!surf && !poly && surfId && this.f.typeOf(surfId) === 'PLANE') surf = planeFromLoops(loops, sameSense, this.tol.chord);
     if (info) surfaceInfo(surf, sameSense, poly, info);
     // 경계 고리에서 읽지 못한 모서리가 있으면 고리가 끊겨 면 모양을 알 수 없다 — 남은 모서리를 곧게 이어 그리면 틀린 모양이 된다
     // (57차 퍼징 — 중간에 끊긴 파일). 실제 파일의 모서리는 늘 읽힌다(지원하지 않는 곡선도 두 꼭짓점을 잇는 선분으로 읽는다)
@@ -1927,6 +1929,28 @@ function isPlanar(loops: V3[][], tol: number): boolean {
   const u: V3 = [n[0] / l, n[1] / l, n[2] / l];
   const d0 = dot(u, pts[0]!);
   return pts.every((p) => Math.abs(dot(u, p) - d0) <= tol * 4);
+}
+
+/**
+ * 383차: 평면 자리(축·참조 방향·원점)가 그릴 수 없는 값일 때 그 면의 경계 고리로 다시 구한 평면(SKP 389·390차 꼴 — 평면은 정점에서 다시 셀 수 있는
+ * 덧 자료). 법선 = 가장 큰 고리의 뉴얼 합(고리는 면 법선 둘레 반시계라 same_sense면 그대로, 아니면 반대), 원점 = 그 고리 첫 점, 참조 방향 = 첫 모서리
+ * (makeFrame이 법선에 수직으로 맞춘다). 고리가 한 평면 위가 아니거나 법선이 0 길이·유한하지 않으면 null — 지금 길(곡면 없이 그리거나 빼고 경고)
+ */
+function planeFromLoops(loops: V3[][], sameSense: boolean, tol: number): PlaneSurface | null {
+  if (!isPlanar(loops, tol)) return null;
+  let ring: V3[] | null = null;
+  let n: V3 = [0, 0, 0];
+  for (const r of loops) {
+    if (r.length < 3) continue;
+    const m = newell(r);
+    if (len(m) > len(n)) {
+      n = m;
+      ring = r;
+    }
+  }
+  const l = len(n);
+  if (!ring || !(l > 0) || !Number.isFinite(l)) return null;
+  return new PlaneSurface(makeFrame(ring[0]!, sameSense ? n : [-n[0], -n[1], -n[2]], sub(ring[1]!, ring[0]!)));
 }
 
 function boxOf(pos: number[]): [V3, V3] | null {
