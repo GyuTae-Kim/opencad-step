@@ -671,13 +671,15 @@ function partsFirst(
     return { best };
   }
   // 364차: 기운 축 — 두 점이 놓인 원기둥 면 짝의 축이 나란하지 않으면(반지름이 작은 쪽이 안쪽) 끝 원–구멍 벽 후보(먼 정류점 다음에 본다).
-  // 366차: 안쪽이 원뿔 면이면(원뿔대 핀 — 바깥쪽 구멍 벽은 원기둥만) 반지름을 견주지 않는다
+  // 366차: 안쪽이 원뿔 면이면(원뿔대 핀 — 바깥쪽 구멍 벽은 원기둥만) 반지름을 견주지 않는다.
+  // 368차: 구멍 벽이 원뿔이면(접시 자리 — exactbound 원뿔 잣대) 축이 나란한 원기둥·원뿔 핀만(기운 축은 받기 상한이 넉넉해 후보를 세우지 않음)
   const rims: Far = [];
   if (s.faces)
     for (const [P, Q, flip] of [...As.flatMap((A) => Bs.map((B) => [A, B, false] as const)), ...Bs.flatMap((B) => As.map((A) => [B, A, true] as const))]) {
       const p = P.src && cylAxis(P.src.mesh, s.faces, P.src.face, true);
-      const q = Q.src && cylAxis(Q.src.mesh, s.faces, Q.src.face);
-      if (p && q && (p.cone || p.r < q.r) && norm(cross(p.a, q.a)) > 1e-9) rims.push([P, Q, null, flip]);
+      const q = Q.src && cylAxis(Q.src.mesh, s.faces, Q.src.face, true);
+      const tilt = !!p && !!q && norm(cross(p.a, q.a)) > 1e-9;
+      if (p && q && (q.cone ? !tilt : (p.cone || p.r < q.r) && tilt)) rims.push([P, Q, null, flip]);
     }
   if (!far.length && !rims.length) return { best };
   far.sort((x, y) => x[2].distance - y[2].distance);
@@ -722,7 +724,7 @@ function* certifyFar(
 }
 
 /**
- * 364차 — 기운 축 끝 원–구멍 벽 후보(exactbound.ts rimSteps — P는 안쪽 원기둥 면(366차: 원뿔 면도), Q는 구멍 벽): 구멍 벽 위 발이 그 잘린 면 안일 때만
+ * 364차 — 기운 축 끝 원–구멍 벽 후보(exactbound.ts rimSteps — P는 안쪽 원기둥 면(366차: 원뿔 면도), Q는 구멍 벽(368차: 원뿔 벽도)): 구멍 벽 위 발이 그 잘린 면 안일 때만
  * (허용치는 좌표 크기 몫 — 발은 곡면 위 점). 아니면 null(「≈」 그대로)
  */
 function* rimClosest(P: ExactGeo, Q: ExactGeo, s: ExactScene, until: number, trace: ((why: string) => void) | null, now: Now): Generator<void, ExactClosest | null, void> {

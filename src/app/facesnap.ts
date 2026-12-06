@@ -337,7 +337,8 @@ export function paramHit(fs: FaceSurface, O: V3, D: V3, P: V3, retry: ParamRetry
 
 /**
  * 그물 좌표 점 X(법선 n)가 면 f의 삼각형 안인지: 삼각형마다 X의 접평면에 펼쳐(n에 수직인 두 축으로 내린 2D 좌표) X가 그 안인지(변까지 tol만큼 바깥도 안).
- * X에서 먼 삼각형(가장 가까운 꼭짓점이 가장 긴 변 + tol보다 먼 것)과 접평면에 비스듬한 삼각형(법선 사이 cos < 0.3 — 닫힌 곡면의 뒤쪽 등)은 보지 않는다
+ * X에서 먼 삼각형(가장 가까운 꼭짓점이 가장 긴 변 + tol보다 먼 것)과 접평면에 비스듬한 삼각형(법선 사이 cos < 0.3 — 닫힌 곡면의 뒤쪽 등),
+ * 꼭짓점이 X의 접평면에서 45°보다 가파른 삼각형(맞은쪽 겹 — 368차)은 보지 않는다
  */
 export function insideFace(mesh: Mesh3d, table: Pick<StepFaceTable, 'triStart'>, f: number, X: V3, n: V3, tol: number): boolean {
   const t0 = table.triStart[f];
@@ -365,6 +366,9 @@ export function insideFace(mesh: Mesh3d, table: Pick<StepFaceTable, 'triStart'>,
     const b = sub(B, X);
     const c = sub(C, X);
     if (Math.min(norm(a), norm(b), norm(c)) > reach) continue;
+    // 368차: 꼭짓점이 X의 접평면에서 45°보다 가파르게(높이 > 평면 거리 + tol) 떨어진 삼각형은 X 쪽 겹이 아니다 — 예전에는 원뿔·원기둥 면의 맞은쪽 삼각형이
+    // 접평면에 펼쳐 X를 덮어, 면을 늘인 곡면 위 면 밖 점(구멍 아래로 빠져나온 핀과 원뿔 벽 연장의 교점 — 거리 0)을 면 안으로 보았다
+    if ([a, b, c].some((v) => Math.abs(dot(v, n)) > Math.hypot(dot(v, e1), dot(v, e2)) + tol)) continue;
     const q = [
       [dot(a, e1), dot(a, e2)],
       [dot(b, e1), dot(b, e2)],
