@@ -61,9 +61,12 @@ function staticTable(): { refs: string[]; makes: string[] } {
   return { refs: [...refs].map(([k, n]) => `${k} ${n}`).sort(), makes: [...makes].map(([k, n]) => `${k} ${n}`).sort() };
 }
 
-/** 337차 표: 가리키는 자리 18(aria-labelledby 8·aria-describedby 6·aria-controls 3·aria-owns 1) */
+/**
+ * 337차 표: 가리키는 자리 18(aria-labelledby 8·aria-describedby 6·aria-controls 3·aria-owns 1).
+ * 372차: 19(app.ts aria-describedby 2 → 3 — 연결이 돌아오면 끊긴 때 단추 없이 뜬 알림에 다는 「새로 고침」이 toast() 단추처럼 그 알림 글 칸 toast-msg-N을 가리킴, onlinereload372)
+ */
 const REFS = [
-  'app.ts aria-describedby 2',
+  'app.ts aria-describedby 3',
   'app.ts aria-labelledby 1',
   'app.ts aria-owns 1',
   'dialog.ts aria-describedby 1',
@@ -84,7 +87,7 @@ const REFS = [
 const MAKES = ['app.ts 3', 'dialog.ts 2', 'explodebar.ts 1', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 4'];
 
 describe('337차 (가) id 참조 표(정적 — src/app, 주석 줄 뺌)', () => {
-  it('가리키는 자리 18·만드는 자리 20(그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
+  it('가리키는 자리 19(372차 — 전 18)·만드는 자리 20(그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
     const s = staticTable();
     expect.soft(s.refs, JSON.stringify(s.refs)).toEqual(REFS);
     expect.soft(s.makes, JSON.stringify(s.makes)).toEqual(MAKES);

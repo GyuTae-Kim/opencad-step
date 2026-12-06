@@ -106,10 +106,11 @@ describe('371차: 연결이 돌아오면 받기 실패 글의 끊김 덧붙임�
     ]);
     if (shown() !== offline) bad.push(`끊긴 때(시험 차림): ${shown()}`);
     window.dispatchEvent(new Event('online'));
+    // 372차: 다시 열 길이 없어 끊긴 때 단추 없이 뜬 열기 오류 알림은 online에 연결된 때와 같은 「새로 고침」을 단다(onlinereload372)
     const want = JSON.stringify([
       [head, false],
       [
-        [head, null, 'alert'],
+        [head, '새로 고침', 'alert'],
         [EXPORT, RETRY, 'status'],
         [SELINK, RETRY, 'status'],
       ],
