@@ -30,6 +30,11 @@
  * 다른 곡면은 닫힌 꼴 없이 삼각형 범위 ± 처짐, 평면 밖 판정은 축과 만나는 점 대신 C의 발(그 평면에서 δ가 극소인 유일한 점), 원통 좌표 틈은 δ 범위 틈만(축 방향 없음).
  * 답 점(C + R·u — u는 C에서 공 중심 쪽)이 잘린 소켓 면 밖이면 다듬기(exactdist)가 면 밖으로 버려 여기에 오지 않는다
  *
+ * 364차 — 기운 축(구멍 축 H에 나란하지 않은 원기둥 축): 최소가 축 끝 원(면 경계 모서리) 위라 면 짝 다듬기로는 못 구한다. ρ는 원기둥 모선 위에서 볼록이라
+ * 잘린 원기둥 면 위 ρ의 최댓값은 경계 위 — 경계가 원 모서리(테두리 원)와 두 끝이 그 원 위인 곧은 모서리(이음선)뿐이면 테두리 원마다 1차원(원 매개변수) 최댓값(rimRhoMax —
+ * 원 전체에서 그보다 크지 않음을 보인 상한)이 그 면의 ρ 상한이다(closedRange). 후보(rimSteps)는 가장 큰 값 v의 끝 원 위 점과 반지름 쪽 구멍 벽 위 발, 거리 R − v
+ * (끝 원 전체가 구멍 원기둥 안 — v < R일 때만; 발이 잘린 구멍 면 안인지는 exactdist가 본다). 나머지 면 짝은 45차 그대로 갈려야 받는다
+ *
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
@@ -108,6 +113,8 @@ interface Chord {
   nb: number;
   sag: number;
   dev?: { n?: V3; cp?: V3[] };
+  /** 맞춘 모서리 표 번호(364차 — 테두리 원) */
+  e?: number;
 }
 
 /** 현 c의 참 모서리가 단위 방향 u로 비춘 현 범위([u·A, u·B])에서 벗어날 수 있는 한도(직선 0, 원·타원은 평면 안 처짐의 u 성분, B-스플라인은 조절점) */
@@ -153,6 +160,102 @@ interface FaceData {
   ends?: [[V3, number], [V3, number]];
   /** 삼각형(처음 쓸 때 만든다 — ④) */
   tris?: Tri[];
+  /** 원기둥: 테두리 원(경계가 원 모서리와 이음선뿐일 때 — 364차, 아니면 null) */
+  rims?: Rim[] | null;
+  /** 기운 원기둥의 ρ 범위(축 H마다 한 번 — 364차 closedRange) */
+  rimRange?: { H: Axis; r: [number, number] | null };
+}
+
+/** 364차: 원호(세계 — 점 c + X cos t + Y sin t, X·Y는 반지름 길이로 서로 수직, t0 ≤ t ≤ t1) — 원기둥 면의 테두리 원 */
+export interface Rim {
+  c: V3;
+  X: V3;
+  Y: V3;
+  t0: number;
+  t1: number;
+}
+
+/**
+ * 364차: 원호 위 축 H까지 거리 ρ의 최댓값 — 값 v(그 자리 t)와, 원호 어디서도 그보다 크지 않음을 보인 상한 hi(hi − v는 반올림 남짓). 못 보이면 null(점 잣대도).
+ * 축에 수직으로 비춘 원은 타원이라 ρ² = q(t) = |u + x cos t + y sin t|²는 2차 삼각 다항식이고 3차 도함수 한도가 닫힌 꼴이다
+ * (q‴ = A1 sin t − B1 cos t + 8A2 sin 2t − 8B2 cos 2t → M3 = √(A1² + B1²) + 8√(A2² + B2²)). 이웃보다 작지 않은 표본(한 바퀴 64개)마다 q′ = 0을 뉴턴으로 다듬어
+ * 가장 큰 q*를 잡고, 구간마다 두 끝에서 잰 3차 테일러 상한(q + q′s + q″s²/2 + M3 s³/6의 최댓값 — 작은 쪽)이 q* + ε 아래가 될 때까지 반으로 나눈다
+ */
+export function rimRhoMax(H: Axis, rim: Rim): { v: number; t: number; hi: number } | null {
+  const a = H.a;
+  if (!a) return null;
+  const proj = (v: readonly number[]): V3 => sub(v, [a[0] * dot(v, a), a[1] * dot(v, a), a[2] * dot(v, a)]);
+  const u = proj(sub(rim.c, H.o));
+  const x = proj(rim.X);
+  const y = proj(rim.Y);
+  /** t에서 q, q′, q″(w = u + x cos t + y sin t, w″ = u − w) */
+  const at = (t: number): [number, number, number] => {
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const w: V3 = [u[0] + x[0] * c + y[0] * s, u[1] + x[1] * c + y[1] * s, u[2] + x[2] * c + y[2] * s];
+    const w1: V3 = [y[0] * c - x[0] * s, y[1] * c - x[1] * s, y[2] * c - x[2] * s];
+    return [dot(w, w), 2 * dot(w, w1), 2 * (dot(w1, w1) + dot(w, sub(u, w)))];
+  };
+  const M3 = (Math.hypot(2 * dot(u, x), 2 * dot(u, y)) + 8 * Math.hypot((dot(x, x) - dot(y, y)) / 2, dot(x, y))) * (1 + 1e-9);
+  const S = norm(u) + norm(x) + norm(y);
+  const eps = 1e-12 * S * S;
+  const lo = Math.min(rim.t0, rim.t1);
+  const up = Math.max(rim.t0, rim.t1);
+  if (!(up > lo) || !Number.isFinite(up - lo + M3 + S)) return null;
+  const n = Math.max(8, Math.ceil((64 * (up - lo)) / (2 * Math.PI)));
+  const ts = Array.from({ length: n + 1 }, (_, i) => lo + ((up - lo) * i) / n);
+  const qs = ts.map((t) => at(t)[0]);
+  // 이웃보다 작지 않은 표본마다 뉴턴(q″ < 0일 때만 — 원호 밖으로 가면 끝에 멈춤)
+  let best = -Infinity;
+  let tb = lo;
+  const peaks: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    if ((i > 0 && qs[i - 1]! > qs[i]!) || (i < n && qs[i + 1]! > qs[i]!)) continue;
+    let t = ts[i]!;
+    let [q, g, h] = at(t);
+    for (let k = 0; k < 40 && h < 0 && g !== 0; k++) {
+      const nt = Math.min(up, Math.max(lo, t - g / h));
+      const r = at(nt);
+      if (!(r[0] >= q)) break;
+      const moved = Math.abs(nt - t);
+      t = nt;
+      [q, g, h] = r;
+      if (moved <= 1e-15 * (1 + Math.abs(t))) break;
+    }
+    peaks.push(t);
+    if (q > best) {
+      best = q;
+      tb = t;
+    }
+  }
+  /** 끝 τ에서 s ∈ [0, w]만큼 간 자리의 상한(q + g s + h s²/2 + M3 s³/6의 최댓값 — g는 가는 쪽 기울기) */
+  const from = (q: number, g: number, h: number, w: number): number => {
+    const f = (s: number) => q + g * s + (h * s * s) / 2 + (M3 * s * s * s) / 6;
+    let m = Math.max(q, f(w));
+    const disc = h * h - 2 * M3 * g;
+    const s = M3 > 0 ? (disc >= 0 ? (-h - Math.sqrt(disc)) / M3 : NaN) : h < 0 ? -g / h : NaN;
+    if (s > 0 && s < w) m = Math.max(m, f(s));
+    return m;
+  };
+  const limit = best + eps;
+  const stack: [number, number][] = [];
+  for (let i = 0; i < n; i++) stack.push([ts[i]!, ts[i + 1]!]);
+  for (let k = 0; stack.length; k++) {
+    if (k > 20000) return null;
+    const [l, r] = stack.pop()!;
+    const p = peaks.find((t) => t > l && t < r);
+    if (p !== undefined) {
+      stack.push([l, p], [p, r]);
+      continue;
+    }
+    const [ql, gl, hl] = at(l);
+    const [qr, gr, hr] = at(r);
+    if (Math.min(from(ql, gl, hl, r - l), from(qr, -gr, hr, r - l)) <= limit) continue;
+    const m = (l + r) / 2;
+    if (!(m > l && m < r)) return null;
+    stack.push([l, m], [m, r]);
+  }
+  return { v: Math.sqrt(Math.max(0, best)), t: tb, hi: Math.sqrt(Math.max(0, best + 2 * eps)) };
 }
 
 /** 축 a에 수직인 반지름 r 원(중심 c)을 품는 상자 */
@@ -281,6 +384,7 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
     const L = Math.hypot(P[a * 3]! - P[b * 3]!, P[a * 3 + 1]! - P[b * 3 + 1]!, P[a * 3 + 2]! - P[b * 3 + 2]!);
     const se = segEdge.get(ekey(a, b));
     if (!se || !etab || !E) return miss('nomatch');
+    edge = se[0];
     const kind = ex!.kinds[etab.kinds[se[0]]!] ?? '';
     if (kind === 'line') return 0;
     if (kind !== 'circle' && kind !== 'ellipse' && kind !== 'bspline') return miss(kind);
@@ -305,6 +409,8 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
   };
   /** 마지막 chordSag의 곡선 자리(세계): 원·타원은 곡선 평면 법선(호는 그 평면 안), B-스플라인은 그 토막을 품는 조절점 */
   let dev: { n?: V3; cp?: V3[] } | null = null;
+  /** 마지막 chordSag가 맞춘 모서리 표 번호(못 맞추면 −1 — 364차 테두리 원) */
+  let edge = -1;
   // 면마다 경계 현(그 면 삼각형에서 한 번 쓰인 변)
   const owner = new Map<number, number[]>();
   const faces: FaceData[] = [];
@@ -334,9 +440,12 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
     for (const [kk, [a, b, n]] of count)
       if (n === 1) {
         dev = null;
+        edge = -1;
         const sag = chordSag(a, b) * k;
         const cd = dev as { n?: V3; cp?: V3[] } | null;
-        chords.push(cd ? { a, b, nb: -1, sag, dev: cd } : { a, b, nb: -1, sag });
+        const ch: Chord = cd ? { a, b, nb: -1, sag, dev: cd } : { a, b, nb: -1, sag };
+        if (edge >= 0) ch.e = edge;
+        chords.push(ch);
         const o = owner.get(kk);
         if (o) o.push(f);
         else owner.set(kk, [f]);
@@ -429,7 +538,50 @@ function* partSteps(mesh: Mesh3d, fx: SnapFaceIndex, ex: SnapEdgeIndex | null, d
     fd.cbox = faceBox(fd);
     if (++work % TICK === 0) yield;
   }
+  // 364차: 원기둥 면의 테두리 원
+  for (const fd of faces) if (fd.kind === 'cylinder' && fd.ax) fd.rims = rimsOf(fd);
   return { mesh, W, faces, round, misses };
+
+  /**
+   * 원기둥 면의 테두리 원(세계 — FaceData.rims): 경계 현이 모두 원 모서리이거나, 두 끝이 원 모서리 현의 꼭짓점인 곧은 모서리(이음선 — ρ는 선분 위 볼록이라
+   * 끝에서 가장 크고 그 끝은 원 위)일 때. 다른 모서리가 있거나 원 정의가 없으면 null
+   */
+  function rimsOf(fd: FaceData): Rim[] | null {
+    if (!etab || !E) return null;
+    const out: Rim[] = [];
+    const seen = new Set<number>();
+    const ends = new Set<number>();
+    const lines: Chord[] = [];
+    for (const c of fd.chords) {
+      if (c.e === undefined) return null;
+      const kind = ex!.kinds[etab.kinds[c.e]!] ?? '';
+      if (kind === 'line') {
+        lines.push(c);
+        continue;
+      }
+      const arc = kind === 'circle' ? edgeArc(E, etab, c.e, ex!.kinds) : null;
+      if (!arc?.conic || arc.def.kind !== 'circle') return null;
+      ends.add(canon[c.a]!);
+      ends.add(canon[c.b]!);
+      if (seen.has(c.e)) continue;
+      seen.add(c.e);
+      const { X, Y, a: ra } = arc.conic;
+      const T0 = arc.param(0);
+      const T1 = arc.param(arc.n);
+      // 두 끝 매개변수를 기록에서 받지 못한 원호는 윤곽선 꼭짓점(float32) 각이라 그 반올림만큼 넓힌다(한 바퀴는 그대로)
+      const known = arc.def.ta !== undefined && arc.def.tb !== undefined;
+      const wide = known || Math.abs(T1 - T0) >= 2 * Math.PI - 1e-12 ? 0 : (4 * big * 2 ** -24) / ra;
+      const ctr = arc.def.center;
+      out.push({
+        c: toWorld(mesh, ctr[0], ctr[1], ctr[2]),
+        X: linear(mesh, [X[0] * ra, X[1] * ra, X[2] * ra]),
+        Y: linear(mesh, [Y[0] * ra, Y[1] * ra, Y[2] * ra]),
+        t0: Math.min(T0, T1) - wide,
+        t1: Math.max(T0, T1) + wide,
+      });
+    }
+    return out.length && lines.every((c) => ends.has(canon[c.a]!) && ends.has(canon[c.b]!)) ? out : null;
+  }
 
   /** 참 면을 품는 상자(FaceData.cbox). 원기둥·원뿔은 두 끝 원(FaceData.ends)도 남긴다 */
   function faceBox(fd: FaceData): [V3, V3] | null {
@@ -535,7 +687,8 @@ function closedRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [n
   // 363차: 점 잣대(구 소켓 중심)면 구면만 닫힌 꼴 [|e − r|, e + r](소켓 자신은 [R, R]) — 다른 곡면은 삼각형 범위로
   if (!H.a) return fd.kind === 'sphere' ? [Math.abs(e - fd.r1), e + fd.r1] : null;
   if (fd.kind === 'sphere') return [Math.max(0, e - fd.r1), e + fd.r1];
-  if (norm(cross(fd.ax, H.a)) > 1e-9) return null;
+  // 364차: 기운 원기둥은 테두리 원의 최댓값 상한까지(아래 끝은 예전 길처럼 삼각형 범위 − 처짐)
+  if (norm(cross(fd.ax, H.a)) > 1e-9) return fd.kind === 'cylinder' ? tiltRange(fd, H, W, I) : null;
   if (fd.kind === 'cylinder') return [Math.abs(fd.r1 - e), fd.r1 + e];
   // 원환: 레몬 쪽 면(큰 반지름 음수 — 362차)은 [0, r − |R|](예전에는 사과 쪽 R + r까지로 잡아 구멍 안 레몬을 받지 못했다)
   if (fd.kind === 'torus') return [Math.max(0, fd.r1 - fd.r2! - e), fd.r1 + fd.r2! + e];
@@ -558,6 +711,80 @@ function closedRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [n
     return [e < rlo ? rlo - e : e > rhi ? e - rhi : 0, rhi + e];
   }
   return null;
+}
+
+/**
+ * 364차: 축 H에 나란하지 않은 원기둥 면의 ρ 범위 — [삼각형 ρ 최솟값 − 처짐, 테두리 원마다 보인 최댓값 상한 가운데 가장 큰 것]
+ * (ρ는 모선 위에서 볼록이라 면 위 최댓값은 경계 위). 테두리 원·처짐을 모르거나 상한을 못 보이면 null. H마다 한 번 잰다
+ */
+function tiltRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [number, number] | null {
+  if (fd.rimRange?.H === H) return fd.rimRange.r;
+  let r: [number, number] | null = null;
+  if (fd.rims && Number.isFinite(fd.sag)) {
+    let hi = 0;
+    for (const c of fd.rims) {
+      const m = rimRhoMax(H, c);
+      hi = m ? Math.max(hi, m.hi) : NaN;
+    }
+    if (Number.isFinite(hi)) {
+      let lo = Infinity;
+      const v = (i: number): V3 => [W[i * 3]!, W[i * 3 + 1]!, W[i * 3 + 2]!];
+      for (let t = fd.t0; t < fd.t1; t++) lo = Math.min(lo, triRho(H, v(I[t * 3]!), v(I[t * 3 + 1]!), v(I[t * 3 + 2]!)));
+      r = [Math.max(0, lo - fd.sag), hi];
+    }
+  }
+  fd.rimRange = { H, r };
+  return r;
+}
+
+/** 면 표의 원기둥 면 f(세계 — 축 점 o·단위 방향 a·반지름 r — partSteps와 같은 식). 원기둥이 아니거나 자리 변환이 균등 배율이 아니면 null */
+export function cylAxis(mesh: Mesh3d, fx: SnapFaceIndex, f: number): { o: V3; a: V3; r: number } | null {
+  const ti = fx.tableOf.get(mesh.id);
+  const t = ti === undefined ? undefined : fx.tables[ti];
+  const k = uniformScale(mesh);
+  if (!t || !k || t.kinds[f] === undefined || fx.kinds[t.kinds[f]!] !== 'cylinder') return null;
+  const p = t.params.subarray(f * 8, f * 8 + 8);
+  const a = unit(linear(mesh, [p[2]!, p[3]!, p[4]!]));
+  return a ? { o: toWorld(mesh, p[5]!, p[6]!, p[7]!), a, r: p[0]! * k } : null;
+}
+
+/**
+ * 364차 — 기운 축 후보(끝 원–구멍 벽): 안쪽 부품의 원기둥 면 pin과 구멍 벽 bore(원기둥 — 축 H·반지름 R, 축이 나란하지 않음).
+ * pin의 테두리 원마다 ρ 최댓값(rimRhoMax) 가운데 가장 큰 v가 R보다 작으면(끝 원 전체가 구멍 원기둥 안) 그 끝 원 위 점 a와 반지름 쪽 구멍 벽 위 발 b, 거리 R − v.
+ * 아니면 null. 발이 잘린 구멍 면 안인지는 exactdist가, 그 거리가 두 부품의 전역 최소인지는 certifySteps가 본다
+ */
+export function* rimSteps(
+  pin: { mesh: Mesh3d; face: number },
+  bore: { mesh: Mesh3d; face: number },
+  fx: SnapFaceIndex,
+  ex: SnapEdgeIndex | null,
+  deadline: number,
+  trace: ((why: string) => void) | null,
+  now: Now,
+): Generator<void, { a: V3; b: V3; distance: number } | null, void> {
+  const no = (why: string): null => (trace?.(`rim ${why}`), null);
+  const ca = cylAxis(pin.mesh, fx, pin.face);
+  const cb = cylAxis(bore.mesh, fx, bore.face);
+  if (!ca || !cb) return no('kinds');
+  if (!(norm(cross(ca.a, cb.a)) > 1e-9)) return no('parallel');
+  const pp = yield* partSteps(pin.mesh, fx, ex, deadline, now);
+  const rims = pp?.faces[pin.face]?.rims;
+  if (!rims) return no('edges');
+  const H: Axis = { o: cb.o, a: cb.a };
+  let best: { v: number; p: V3 } | null = null;
+  for (const c of rims) {
+    const m = rimRhoMax(H, c);
+    if (!m) return no('max');
+    const p: V3 = [0, 1, 2].map((i) => c.c[i]! + c.X[i]! * Math.cos(m.t) + c.Y[i]! * Math.sin(m.t)) as V3;
+    if (!best || m.v > best.v) best = { v: m.v, p };
+  }
+  if (!best || !(best.v < cb.r)) return no('outside');
+  const d = sub(best.p, cb.o);
+  const h = dot(d, cb.a);
+  const w = unit(sub(d, [cb.a[0] * h, cb.a[1] * h, cb.a[2] * h]));
+  if (!w) return no('axis');
+  const b: V3 = [cb.o[0] + cb.a[0] * h + w[0] * cb.r, cb.o[1] + cb.a[1] * h + w[1] * cb.r, cb.o[2] + cb.a[2] * h + w[2] * cb.r];
+  return { a: best.p, b, distance: cb.r - best.v };
 }
 
 /** 후보: 다듬은 두 면(안쪽 부품 면 fi·바깥쪽 부품 면 fo)과 그 거리 */

@@ -16,7 +16,7 @@ import type { Mesh3d } from 'opencad-viewer3d/types';
 import { nearestParam } from '../edgecurve';
 import type { StepFaceTable } from '../scene';
 import { edgeArc, toLocal, toWorld } from './curvesnap';
-import { certifySteps, drain, type Now, sliced } from './exactbound';
+import { certifySteps, cylAxis, drain, type Now, rimSteps, sliced } from './exactbound';
 import { faceAt, faceDetails } from './faces';
 import { insideFace, PARAMETRIC_KINDS, type FaceSurface, type FaceSurfaceLookup, type SnapFaceIndex } from './facesnap';
 import type { SnapEdgeIndex } from './snap';
@@ -633,9 +633,15 @@ export function exactParts(
   return p.far ? drain(certifyFar(p.far, r, s, size, boundMs, trace, clock)) : p.best;
 }
 
-type Far = [ExactGeo, ExactGeo, ExactClosest][];
+/**
+ * 받기를 기다리는 것: 다듬은 먼 정류점(45차 — 셋째 칸이 그 답), 기운 축 끝 원 후보(364차 — 셋째 칸 null: 첫 칸이 안쪽 원기둥 면·둘째 칸이 구멍 벽이고
+ * 답은 받기 쪽에서 만든다, 넷째 칸은 안쪽이 B 쪽 부품인지)
+ */
+type Far = [ExactGeo, ExactGeo, ExactClosest | null, boolean?][];
 
-/** exactParts 앞부분(다듬기 — ms 한도): 답이 정해졌으면 best, 더 먼 정류점뿐이면 받기를 기다리는 그것들(far — 가까운 것부터) */
+/**
+ * exactParts 앞부분(다듬기 — ms 한도): 답이 정해졌으면 best, 아니면 받기를 기다리는 것들(far — 더 먼 정류점은 가까운 것부터, 그 뒤 364차 기운 축 끝 원 후보)
+ */
 function partsFirst(
   idA: string,
   idB: string,
@@ -652,7 +658,7 @@ function partsFirst(
   const Bs = mb && clock() < end ? partFaceGeos(mb, s, r.b, r.indexB, r.near) : [];
   if (!As.length || !Bs.length) trace?.(`no geo ${As.length} ${Bs.length}`);
   let best: ExactClosest | null = null;
-  const far: Far = [];
+  const far: [ExactGeo, ExactGeo, ExactClosest][] = [];
   for (const A of As)
     for (const B of Bs) {
       if (clock() > end) return { best };
@@ -660,15 +666,27 @@ function partsFirst(
       if (e?.farther) far.push([A, B, e]);
       else if (e && (!best || e.distance < best.distance)) best = e;
     }
-  if (best || !far.length) {
+  if (best) {
     for (const [, , e] of far) trace?.(`farther ${e.distance} > ${r.distance}`);
     return { best };
   }
+  // 364차: 기운 축 — 두 점이 놓인 원기둥 면 짝의 축이 나란하지 않으면(반지름이 작은 쪽이 안쪽) 끝 원–구멍 벽 후보(먼 정류점 다음에 본다)
+  const rims: Far = [];
+  if (s.faces)
+    for (const [P, Q, flip] of [...As.flatMap((A) => Bs.map((B) => [A, B, false] as const)), ...Bs.flatMap((B) => As.map((A) => [B, A, true] as const))]) {
+      const p = P.src && cylAxis(P.src.mesh, s.faces, P.src.face);
+      const q = Q.src && cylAxis(Q.src.mesh, s.faces, Q.src.face);
+      if (p && q && p.r < q.r && norm(cross(p.a, q.a)) > 1e-9) rims.push([P, Q, null, flip]);
+    }
+  if (!far.length && !rims.length) return { best };
   far.sort((x, y) => x[2].distance - y[2].distance);
-  return { best: null, far };
+  return { best: null, far: [...far, ...rims] };
 }
 
-/** 더 먼 정류점뿐: 가까운 것부터 전역 최소인지 본다(exactbound.ts certifySteps — boundMs는 now로 잰 한도) */
+/**
+ * 받기를 기다리는 것을 차례로(먼 정류점은 가까운 것부터, 그 뒤 364차 기운 축 끝 원 후보 — 여기서 만든다): 전역 최소인지 본다
+ * (exactbound.ts certifySteps — boundMs는 now로 잰 한도). 끝 원 후보는 안쪽(첫 칸 — 축 옆면)·바깥쪽(둘째 칸 — 구멍 벽) 차례로만
+ */
 function* certifyFar(
   far: Far,
   r: { distance: number },
@@ -679,21 +697,44 @@ function* certifyFar(
   now: Now,
 ): Generator<void, ExactClosest | null, void> {
   const until = now() + boundMs;
-  for (const [A, B, e] of far) {
+  for (const [A, B, e0, flip] of far) {
+    const e = e0 ?? (yield* rimClosest(A, B, s, until, trace, now));
+    const pairs: [NonNullable<ExactGeo['src']>, NonNullable<ExactGeo['src']>][] =
+      A.src && B.src
+        ? e0
+          ? [
+              [A.src, B.src],
+              [B.src, A.src],
+            ]
+          : [[A.src, B.src]]
+        : [];
     let ok = false;
-    if (A.src && B.src && s.faces)
-      for (const [inner, outer] of [
-        [A.src, B.src],
-        [B.src, A.src],
-      ] as const)
-        if ((ok = yield* certifySteps({ inner, outer, distance: e.distance }, s.faces, s.edges, size, until, trace, now))) break;
-    if (ok) {
+    if (e && s.faces)
+      for (const [inner, outer] of pairs) if ((ok = yield* certifySteps({ inner, outer, distance: e.distance }, s.faces, s.edges, size, until, trace, now))) break;
+    if (ok && e) {
       delete e.farther;
-      return e;
+      return flip ? { ...e, a: e.b, b: e.a } : e;
     }
-    trace?.(`farther ${e.distance} > ${r.distance}`);
+    if (e0) trace?.(`farther ${e0.distance} > ${r.distance}`);
   }
   return null;
+}
+
+/**
+ * 364차 — 기운 축 끝 원–구멍 벽 후보(exactbound.ts rimSteps — P는 안쪽 원기둥 면, Q는 구멍 벽): 구멍 벽 위 발이 그 잘린 면 안일 때만
+ * (허용치는 좌표 크기 몫 — 발은 곡면 위 점). 아니면 null(「≈」 그대로)
+ */
+function* rimClosest(P: ExactGeo, Q: ExactGeo, s: ExactScene, until: number, trace: ((why: string) => void) | null, now: Now): Generator<void, ExactClosest | null, void> {
+  if (!P.src || !Q.src || !s.faces) return null;
+  const c = yield* rimSteps(P.src, Q.src, s.faces, s.edges, until, trace, now);
+  if (!c) return null;
+  const x = Q.near(c.b);
+  const tol = 1e-6 * (1 + Math.max(...(toLocal(Q.src.mesh, c.b)?.p ?? c.b).map(Math.abs)));
+  if (!x || !Q.inside(x, tol)) {
+    trace?.('rim outside');
+    return null;
+  }
+  return { a: c.a, b: c.b, distance: c.distance, steps: 0 };
 }
 
 /**
