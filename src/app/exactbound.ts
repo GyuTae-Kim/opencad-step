@@ -55,6 +55,10 @@
  * 나머지 면 짝의 원통 좌표 틈은 참 ρ·h로 본다(잣대와 무관한 하한). ρ 길이 맞지 않을 때만 이 잣대로 다시 보아 예전 받기·추적 글은 그대로다.
  * 후보(rimSteps)는 핀 테두리 원·꼭짓점의 ρ′ 최댓값 v < 0인 점과 벽 위 발(점에서 cos α · ŵ − sin α · a 쪽으로 −v), 거리 −v — 축이 나란한 핀만 세운다(exactdist)
  *
+ * 369차 — 원뿔 구멍 안의 기운 축 핀: 기운 끝 원은 원 위에서 h가 바뀌어 368차 상한(ρ 최댓값과 h 최솟값을 따로)이 넉넉했다. 원 위 ρ′ 최댓값을 따로 보인다(rimGaugeMax —
+ * V + sin α · h > 0이면 ρ′ ≤ V ⟺ cos²α · ρ² − (V + sin α · h)² ≤ 0, 2차 삼각 다항식이라 rimRhoMax와 같은 3차 테일러 상한 나누기). 면 위 ρ′ 최댓값이
+ * 테두리 원·꼭짓점 위라는 논증(모선 위 볼록)과 끝 평면(경계가 볼록 K_in 안)은 축 기울기와 무관하므로 exactdist가 기운 핀도 후보로 세운다
+ *
  * 46차 — 시간 조각: 받기는 측정할 때 한 번 150 ms까지 돌아 화면(주 스레드)을 그만큼 멈췄다. 그물·면 표·모서리 표는 화면 쪽에만 있다(해석 워커는 결과를
  * 옮겨 보내 그물을 들고 있지 않다 — 워커로 옮기면 두 부품 그물·면 표·모서리 곡선을 잴 때마다 다시 보내거나 워커가 사본을 들어야 한다). 그래서 같은 계산을
  * 생성기(certifySteps — 일 사이사이 yield)로 두고, 앱은 sliced로 8 ms 남짓씩 돌리며 그 사이 화면을 그린다(먼저 "≈" 값을 보이고 받으면 바꾼다).
@@ -242,8 +246,18 @@ export function rimRhoMax(H: Axis, rim: Rim): { v: number; t: number; hi: number
   if (!(up > lo) || !Number.isFinite(up - lo + M3 + S)) return null;
   const n = Math.max(8, Math.ceil((64 * (up - lo)) / (2 * Math.PI)));
   const ts = Array.from({ length: n + 1 }, (_, i) => lo + ((up - lo) * i) / n);
+  const { peaks, best, tb } = trigPeaks(at, ts, lo, up);
+  if (!capBelow(at, M3, ts, peaks, best + eps)) return null;
+  return { v: Math.sqrt(Math.max(0, best)), t: tb, hi: Math.sqrt(Math.max(0, best + 2 * eps)) };
+}
+
+/**
+ * 364차(369차에 rimRhoMax에서 꺼냄 — 같은 셈): 표본 ts(lo~up) 가운데 이웃보다 작지 않은 것마다 뉴턴(f″ < 0일 때만 — 원호 밖으로 가면 끝에 멈춤)으로 다듬은
+ * 극대 자리들과 가장 큰 값·그 자리. at은 t에서 [f, f′, f″]
+ */
+function trigPeaks(at: (t: number) => [number, number, number], ts: number[], lo: number, up: number): { peaks: number[]; best: number; tb: number } {
+  const n = ts.length - 1;
   const qs = ts.map((t) => at(t)[0]);
-  // 이웃보다 작지 않은 표본마다 뉴턴(q″ < 0일 때만 — 원호 밖으로 가면 끝에 멈춤)
   let best = -Infinity;
   let tb = lo;
   const peaks: number[] = [];
@@ -266,6 +280,14 @@ export function rimRhoMax(H: Axis, rim: Rim): { v: number; t: number; hi: number
       tb = t;
     }
   }
+  return { peaks, best, tb };
+}
+
+/**
+ * 364차(369차에 rimRhoMax에서 꺼냄 — 같은 셈): ts의 처음~끝에서 f ≤ limit임을 보인다 — 구간마다 두 끝에서 잰 3차 테일러 상한(f + f′s + f″s²/2 + M3 s³/6의
+ * 최댓값 — 작은 쪽, M3는 |f‴| 한도)이 limit 아래가 될 때까지 반으로 나눈다(극대 자리 peaks에서 먼저 끊음). 못 보이면 false
+ */
+function capBelow(at: (t: number) => [number, number, number], M3: number, ts: number[], peaks: number[], limit: number): boolean {
   /** 끝 τ에서 s ∈ [0, w]만큼 간 자리의 상한(q + g s + h s²/2 + M3 s³/6의 최댓값 — g는 가는 쪽 기울기) */
   const from = (q: number, g: number, h: number, w: number): number => {
     const f = (s: number) => q + g * s + (h * s * s) / 2 + (M3 * s * s * s) / 6;
@@ -275,11 +297,10 @@ export function rimRhoMax(H: Axis, rim: Rim): { v: number; t: number; hi: number
     if (s > 0 && s < w) m = Math.max(m, f(s));
     return m;
   };
-  const limit = best + eps;
   const stack: [number, number][] = [];
-  for (let i = 0; i < n; i++) stack.push([ts[i]!, ts[i + 1]!]);
+  for (let i = 0; i + 1 < ts.length; i++) stack.push([ts[i]!, ts[i + 1]!]);
   for (let k = 0; stack.length; k++) {
-    if (k > 20000) return null;
+    if (k > 20000) return false;
     const [l, r] = stack.pop()!;
     const p = peaks.find((t) => t > l && t < r);
     if (p !== undefined) {
@@ -290,10 +311,10 @@ export function rimRhoMax(H: Axis, rim: Rim): { v: number; t: number; hi: number
     const [qr, gr, hr] = at(r);
     if (Math.min(from(ql, gl, hl, r - l), from(qr, -gr, hr, r - l)) <= limit) continue;
     const m = (l + r) / 2;
-    if (!(m > l && m < r)) return null;
+    if (!(m > l && m < r)) return false;
     stack.push([l, m], [m, r]);
   }
-  return { v: Math.sqrt(Math.max(0, best)), t: tb, hi: Math.sqrt(Math.max(0, best + 2 * eps)) };
+  return true;
 }
 
 /** 축 a에 수직인 반지름 r 원(중심 c)을 품는 상자 */
@@ -874,20 +895,88 @@ function tiltRange(fd: FaceData, H: Axis, W: Float64Array, I: Uint32Array): [num
 
 /**
  * 368차: 원호 위 잣대 H의 최댓값 — 축 잣대면 rimRhoMax 그대로, 원뿔 잣대면 v = cos α · ρ(t) − sin α · h(t)(t는 ρ 최댓값 자리)와 상한
- * hi = cos α · (ρ 상한) − sin α · (h_c − hypot(X·a, Y·a) — 원호 위 h의 하한) + 반올림 몫. 축에 수직인 원은 h가 일정해 hi − v가 반올림 남짓이고,
- * 기운 원은 넉넉한 상한이라 받기가 gap으로 마다한다
+ * hi = cos α · (ρ 상한) − sin α · (h_c − hypot(X·a, Y·a) — 원호 위 h의 하한) + 반올림 몫. 축에 수직인 원은 h가 일정해 hi − v가 반올림 남짓이다.
+ * 369차: 기운 원(원 위 h의 바뀜 hypot(X·a, Y·a)가 반올림 몫보다 큼 — 위 식은 ρ 최댓값과 h 최솟값을 따로 잡아 넉넉하고 v도 ρ′ 최댓값이 아님)은 rimGaugeMax로
  */
 function rimMax(H: Axis, c: Rim): { v: number; t: number; hi: number } | null {
   const a = H.a;
   if (!H.k || !a) return rimRhoMax(H, c);
-  const m = rimRhoMax({ o: H.o, a }, c);
-  if (!m) return null;
   const [sn, cs] = H.k;
   const hc = dot(sub(c.c, H.o), a);
   const hx = dot(c.X, a);
   const hy = dot(c.Y, a);
+  if (Math.hypot(hx, hy) > 1e-12 * (1 + Math.abs(hc) + norm(c.X))) return rimGaugeMax(H, c);
+  const m = rimRhoMax({ o: H.o, a }, c);
+  if (!m) return null;
   const v = cs * m.v - sn * (hc + hx * Math.cos(m.t) + hy * Math.sin(m.t));
   return { v, t: m.t, hi: cs * m.hi - sn * (hc - Math.hypot(hx, hy)) + 1e-12 * (1 + Math.abs(hc) + norm(c.X)) };
+}
+
+/**
+ * 369차: 원호 위 원뿔 잣대 ρ′(t) = cos α · √q(t) − sin α · h(t)(q = ρ² — 2차 삼각 다항식, h = h_c + X·a cos t + Y·a sin t)의 최댓값 — 기운 원.
+ * 값 v와 그 자리 t는 표본·뉴턴(ρ′의 1·2차 도함수 — 축 위 q = 0에서는 뉴턴 안 함)으로 잡고, 상한 V = v + 반올림 몫을 보인다: 원호 위 V + sin α · h > 0이면
+ * ρ′ ≤ V ⟺ F(t) = cos²α · q(t) − (V + sin α · h(t))² ≤ 0이고, F는 2차 삼각 다항식 A0 + A1 cos t + B1 sin t + A2 cos 2t + B2 sin 2t
+ * (|F‴| ≤ √(A1² + B1²) + 8√(A2² + B2²))라 rimRhoMax와 같은 3차 테일러 상한 나누기(capBelow — F의 극대 자리에서 먼저 끊음)로 F ≤ 0을 보인다.
+ * 표본이 참 최댓값을 놓쳤으면 F > 0인 자리가 있어 여기서 걸린다. 못 보이면 null(후보·받기 「≈」 그대로)
+ */
+function rimGaugeMax(H: Axis, rim: Rim): { v: number; t: number; hi: number } | null {
+  const a = H.a;
+  if (!a || !H.k) return null;
+  const [sn, cs] = H.k;
+  const proj = (v: readonly number[]): V3 => sub(v, [a[0] * dot(v, a), a[1] * dot(v, a), a[2] * dot(v, a)]);
+  const u = proj(sub(rim.c, H.o));
+  const x = proj(rim.X);
+  const y = proj(rim.Y);
+  const hc = dot(sub(rim.c, H.o), a);
+  const hx = dot(rim.X, a);
+  const hy = dot(rim.Y, a);
+  const lo = Math.min(rim.t0, rim.t1);
+  const up = Math.max(rim.t0, rim.t1);
+  const S = norm(u) + norm(x) + norm(y) + Math.abs(hc) + Math.hypot(hx, hy);
+  if (!(up > lo) || !Number.isFinite(up - lo + S)) return null;
+  /** t에서 ρ′, 그 1·2차 도함수(w = u + x cos t + y sin t — rimRhoMax의 q 꼴) */
+  const at = (t: number): [number, number, number] => {
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const w: V3 = [u[0] + x[0] * c + y[0] * s, u[1] + x[1] * c + y[1] * s, u[2] + x[2] * c + y[2] * s];
+    const w1: V3 = [y[0] * c - x[0] * s, y[1] * c - x[1] * s, y[2] * c - x[2] * s];
+    const q = dot(w, w);
+    const q1 = 2 * dot(w, w1);
+    const q2 = 2 * (dot(w1, w1) + dot(w, sub(u, w)));
+    const r = Math.sqrt(q);
+    const h = hc + hx * c + hy * s;
+    return [cs * r - sn * h, (cs * q1) / (2 * r) - sn * (hy * c - hx * s), cs * (q2 / (2 * r) - (q1 * q1) / (4 * q * r)) + sn * (h - hc)];
+  };
+  const n = Math.max(8, Math.ceil((64 * (up - lo)) / (2 * Math.PI)));
+  const ts = Array.from({ length: n + 1 }, (_, i) => lo + ((up - lo) * i) / n);
+  const m = trigPeaks(at, ts, lo, up);
+  if (!Number.isFinite(m.best)) return null;
+  const V = m.best + 1e-11 * (1 + S);
+  // 원호 위 h 최솟값(h = h_c − hypot(hx, hy)인 자리가 원호 안이면 그 값, 아니면 두 끝 가운데 작은 것)
+  const hm = Math.hypot(hx, hy);
+  const tm = Math.atan2(-hy, -hx);
+  const hmin = tm + 2 * Math.PI * Math.ceil((lo - tm) / (2 * Math.PI)) <= up ? hc - hm : Math.min(hc + hx * Math.cos(lo) + hy * Math.sin(lo), hc + hx * Math.cos(up) + hy * Math.sin(up));
+  if (!(V + sn * hmin > 0)) return null;
+  // F = cos²α · q − (g + p cos t + k sin t)²(g = V + sin α · h_c, p = sin α · hx, k = sin α · hy)
+  const c2 = cs * cs;
+  const g = V + sn * hc;
+  const p = sn * hx;
+  const k = sn * hy;
+  const A0 = c2 * (dot(u, u) + (dot(x, x) + dot(y, y)) / 2) - g * g - (p * p + k * k) / 2;
+  const A1 = c2 * 2 * dot(u, x) - 2 * g * p;
+  const B1 = c2 * 2 * dot(u, y) - 2 * g * k;
+  const A2 = c2 * ((dot(x, x) - dot(y, y)) / 2) - (p * p - k * k) / 2;
+  const B2 = c2 * dot(x, y) - p * k;
+  const M3 = (Math.hypot(A1, B1) + 8 * Math.hypot(A2, B2)) * (1 + 1e-9);
+  const F = (t: number): [number, number, number] => {
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const cc = Math.cos(2 * t);
+    const ss = Math.sin(2 * t);
+    return [A0 + A1 * c + B1 * s + A2 * cc + B2 * ss, B1 * c - A1 * s + 2 * (B2 * cc - A2 * ss), -(A1 * c + B1 * s) - 4 * (A2 * cc + B2 * ss)];
+  };
+  if (!capBelow(F, M3, ts, trigPeaks(F, ts, lo, up).peaks, 0)) return null;
+  return { v: m.best, t: m.tb, hi: V };
 }
 
 /** 368차: 원뿔 면 식(축 점 o·단위 축 ax·그 점의 반지름 r1·반각 r2 — 면 표)의 잣대(꼭짓점, 열리는 쪽 축, [sin α, cos α]). 반각이 0이거나 직각이면 null */
