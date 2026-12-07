@@ -497,6 +497,9 @@ export class Geometry {
     // 읽지 못한 조절점이 있으면(끊긴 파일 등) 곡선 전체를 읽지 못한 것으로 본다 — 빼고 이으면 매듭·무게가 어긋난 엉뚱한 곡선이 된다
     if (ctrl.length !== ctrlIds.length || ctrl.length < 2 || !(degree >= 1 && degree <= MAX_DEGREE)) return null;
     const n = ctrl.length;
+    // 414차: 조절점 수 ≥ 차수 + 1(ISO 10303-42 constraints_param_b_spline — up_cp ≥ degree). 모자라면 유효 매듭 구간이 없어(U[p] ≥ U[n])
+    // 한 점·NaN(와이어 묶음의 이웃 선까지 사라짐)으로 그려졌다
+    if (n < degree + 1) return null;
     const U =
       kind === 'knots'
         ? expandKnots(mults!, knots!, degree, n)
@@ -506,8 +509,9 @@ export class Geometry {
             ? uniformKnots(degree, n)
             : quasiUniformKnots(degree, n);
     if (U.length !== n + degree + 1) return null;
-    // 무게는 양의 실수(ISO 10303-42) — 0·음수·NaN이면 동차 좌표를 나눌 때 점이 무한·NaN이 된다
-    if (weights && !weights.every(goodWeight)) return null;
+    // 무게는 양의 실수(ISO 10303-42) — 0·음수·NaN이면 동차 좌표를 나눌 때 점이 무한·NaN이 된다.
+    // 414차: 무게 수 = 조절점 수(rational_b_spline_curve WR1) — 다르면 어느 조절점의 무게인지 알 수 없다(전: 모자란 무게는 1, 넘치는 무게는 버린 추측 곡선)
+    if (weights && (weights.length !== n || !weights.every(goodWeight))) return null;
     return new NurbsCurve(degree, U, ctrl, weights);
   }
 
@@ -663,12 +667,15 @@ export class Geometry {
     const nu = rows.length;
     const nv = rows[0]?.length ?? 0;
     if (unreadable || nu < 2 || nv < 2 || !(du >= 1 && du <= MAX_DEGREE) || !(dv >= 1 && dv <= MAX_DEGREE) || rows.some((r) => r.length !== nv)) return null;
+    // 414차: u·v 조절점 수 ≥ 차수 + 1(constraints_param_b_spline — 곡선과 같은 까닭)
+    if (nu < du + 1 || nv < dv + 1) return null;
     const mk = (deg: number, n: number, m: number[] | null, k: number[] | null) =>
       kind === 'knots' ? expandKnots(m!, k!, deg, n) : kind === 'bezier' ? bezierKnots(deg, n) : kind === 'uniform' ? uniformKnots(deg, n) : quasiUniformKnots(deg, n);
     const U = mk(du, nu, um, uk);
     const V = mk(dv, nv, vm, vk);
     if (U.length !== nu + du + 1 || V.length !== nv + dv + 1) return null;
-    if (w && !w.every((row) => row.every(goodWeight))) return null;
+    // 414차: 무게 줄·칸 수 = 조절점 줄·칸 수(rational_b_spline_surface WR1) — 전: 모자란 무게는 1, 넘치는 무게는 버린 추측 곡면을 그렸다
+    if (w && (w.length !== nu || w.some((row) => row.length !== nv) || !w.every((row) => row.every(goodWeight)))) return null;
     return new NurbsSurface(du, dv, U, V, rows, w);
   }
 }
