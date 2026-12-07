@@ -31,7 +31,12 @@ import {
   TorusSurface,
 } from './surfaces';
 
-const CONICS = new Set(['CIRCLE', 'ELLIPSE', 'PARABOLA', 'HYPERBOLA']);
+/**
+ * 매개변수가 각(plane_angle 단위)인 원뿔 곡선 — ISO 10303-42 circle·ellipse는 λ(u) = C + R(cos u·x + sin u·y)이고 u는 지금 각 단위를 쓴다.
+ * hyperbola(cosh u·sinh u)·parabola(u²·2u)의 u는 길이 없는 수라 각 단위를 곱하지 않는다(413차: 도 파일에서 매개변수로 자른 쌍곡선·포물선이
+ * π/180배로 줄어 거의 한 점으로 그려졌다)
+ */
+const ANGULAR_CONICS = new Set(['CIRCLE', 'ELLIPSE']);
 
 /**
  * 점 좌표 절댓값 상한(모형 단위). 화면은 좌표를 float32(최대 약 3.4e38)로 넘기고 단위 배율·상자 계산을 거치므로
@@ -378,7 +383,7 @@ export class Geometry {
           return null;
         }
         if (forEdge) return basis;
-        const conic = CONICS.has(this.f.typeOf(basisId));
+        const angular = ANGULAR_CONICS.has(this.f.typeOf(basisId));
         /** 파일 매개변수를 그대로 쓴 끝 수(점 투영이 아닌 것) */
         let byPar = 0;
         const trim = (v: StepValue | undefined): number => {
@@ -386,8 +391,8 @@ export class Geometry {
           let pt: V3 | null = null;
           for (const x of list(v)) {
             if (x instanceof StepRef) pt = this.point(x.id);
-            else if (x instanceof StepTyped) par = num(x.value) * (conic ? this.angleFactor : 1);
-            else if (typeof x === 'number') par = x * (conic ? this.angleFactor : 1);
+            else if (x instanceof StepTyped) par = num(x.value) * (angular ? this.angleFactor : 1);
+            else if (typeof x === 'number') par = x * (angular ? this.angleFactor : 1);
           }
           if (pt && (Number.isNaN(par) || enumOf(a[5]) !== 'PARAMETER')) return basis.project(pt);
           byPar++;
