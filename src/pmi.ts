@@ -319,6 +319,8 @@ export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () =>
   };
   // 치수 → 값(공칭·위아래 한계), 공차
   const dimValue = new Map<number, string>();
+  /** 치수 → 화면 값의 단위 기호(공칭, 없으면 한계) — 단위가 다른 ± 공차 한계에 단위를 붙이는 데 씀(418차) */
+  const dimUnit = new Map<number, string>();
   for (const id of f.idsOfType('DIMENSIONAL_CHARACTERISTIC_REPRESENTATION')) {
     const e = f.get(id);
     if (!e) continue;
@@ -328,6 +330,7 @@ export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () =>
     let nominal = '';
     let lower = '';
     let upper = '';
+    let unit = '';
     let lostLimit = false;
     for (const it of items) {
       const m = measure(f, it);
@@ -340,12 +343,19 @@ export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () =>
         continue;
       }
       const t = `${fmt(m.value)}${m.unit ? (m.unit === '°' ? '°' : ` ${m.unit}`) : ''}`;
-      if (n.includes('lower')) lower = t;
-      else if (n.includes('upper')) upper = t;
-      else if (!nominal) nominal = t;
+      if (n.includes('lower') || n.includes('upper')) {
+        if (n.includes('lower')) lower = t;
+        else upper = t;
+        // 화면 값의 단위(418차): 공칭이 없으면 한계의 단위 — 두 한계 단위가 다르면 견줄 단위 없음
+        if (!nominal) unit = lower && upper && unit !== m.unit ? '' : m.unit;
+      } else if (!nominal) {
+        nominal = t;
+        unit = m.unit;
+      }
     }
     const v = nominal || (lostLimit ? '' : lower && upper ? `${lower} ~ ${upper}` : lower || upper);
     if (v) dimValue.set(refId(e.args[0]), v);
+    if (v && unit) dimUnit.set(refId(e.args[0]), unit);
   }
   const dimTol = new Map<number, string>();
   for (const id of f.idsOfType('PLUS_MINUS_TOLERANCE')) {
@@ -358,11 +368,20 @@ export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () =>
       const lo = measure(f, refId(range.args[0]));
       const hi = measure(f, refId(range.args[1]));
       if (lo && hi) {
-        const sign = (v: number) => (v > 0 ? `+${fmt(v)}` : v === 0 ? '0' : fmt(v));
+        // 418차: 두 한계 단위가 서로 다르거나(tolerance_value WR2 밖) 치수 값의 단위와 다르면 한계마다 단위를 붙인다(값은 적힌 그대로 —
+        // 환산 없음). 전에는 수만 보여 인치·µm·rad 공차가 공칭 단위로 읽혔고, 단위가 다른 「+0.1 mm/-0.1 in」도 「±0.1」로 묶었다.
+        const ctx = dimUnit.get(dim) ?? '';
+        const mixed = !!lo.unit && !!hi.unit && lo.unit !== hi.unit;
+        const tag = mixed || (!!ctx && [lo.unit, hi.unit].some((u) => u && u !== ctx));
+        const withUnit = (s: string, u: string) => (tag && u ? (u === '°' ? `${s}°` : `${s} ${u}`) : s);
+        const sign = (m: { value: number; unit: string }) => withUnit(m.value > 0 ? `+${fmt(m.value)}` : m.value === 0 ? '0' : fmt(m.value), m.unit);
         // 수가 아닌 한계·위 < 아래(WR1 밖)는 공차를 빼고 센다 — 위 = 아래(폭 0)는 적힌 그대로 둔다(417차)
         if (!Number.isFinite(lo.value) || !Number.isFinite(hi.value) || hi.value < lo.value) onBad();
         else
-          dimTol.set(dim, hi.value > 0 && Math.abs(hi.value + lo.value) < 1e-12 ? `±${fmt(hi.value)}` : `${sign(hi.value)}/${sign(lo.value)}`);
+          dimTol.set(
+            dim,
+            !mixed && hi.value > 0 && Math.abs(hi.value + lo.value) < 1e-12 ? `±${withUnit(fmt(hi.value), hi.unit || lo.unit)}` : `${sign(hi)}/${sign(lo)}`,
+          );
       }
     } else if (range.type === 'LIMITS_AND_FITS') dimTol.set(dim, `${text(range.args[1])}${text(range.args[2])}`.trim() || text(range.args[0]));
   }
