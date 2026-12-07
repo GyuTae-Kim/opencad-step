@@ -510,19 +510,23 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   /** 배치가 어느 표현의 항목인지 */
   const itemOf = (repIds: number[], item: number) => repIds.some((r) => rep(r)?.items.includes(item));
 
-  /** NAUO 자리의 자식→부모 변환 */
-  const nauoTransform = (nauo: number, parentPd: number, childPd: number): M4 => {
-    const relId = nauoRel.get(nauo);
-    if (!relId) return identity();
-    const rel = f.get(relId);
-    if (!rel) return identity();
+  /**
+   * NAUO 자리의 자식→부모 변환. 405차: 자리 변환 관계(CONTEXT_DEPENDENT_SHAPE_REPRESENTATION)가 있는데 그 표현 관계·변환 연산자·배치를
+   * 읽지 못하면 null(읽지 못한 자리) — 전에는 `identity()`로 놓아 하위 조립이 부모 원점에 말없이 그려졌다(403차 사상 항목 꼴).
+   * 자리 변환 관계가 없는 쓰임·변환 부분이 없는 표현 관계는 그대로 단위 변환(자리 값을 주지 않은 것 — 옛 동작)
+   */
+  const nauoTransform = (nauo: number, parentPd: number, childPd: number): M4 | null => {
+    if (!nauoRel.has(nauo)) return identity();
+    const rel = f.get(nauoRel.get(nauo)!);
+    if (!rel) return null;
     const rr = rel.parts ? (partOf(rel, 'REPRESENTATION_RELATIONSHIP')?.args ?? []) : rel.args;
     const rwt = rel.parts ? partOf(rel, 'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION') : undefined;
+    if (rel.parts ? !rwt : rel.args.length < 5) return identity();
     const r1 = refId(rr[2]);
     const r2 = refId(rr[3]);
     const opId = rwt ? refId(rwt.args[0]) : refId(rel.args[rel.args.length - 1]);
     const op = f.get(opId);
-    if (!op) return identity();
+    if (!op) return null;
     const childReps = repsOfPd(childPd);
     const parentReps = repsOfPd(parentPd);
     const u1 = rep(r1)?.units ?? DEFAULT_UNITS;
@@ -549,11 +553,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       else if (!(i1Child && !i2Child) && !childReps.includes(r1) && (childReps.includes(r2) || parentReps.includes(r1))) swap();
       const mc = placement(childItem, cu);
       const mp = placement(parentItem, pu);
-      if (!mc || !mp) return identity();
+      if (!mc || !mp) return null;
       return mul(mp, invert(mc));
     }
-    const m = placement(opId, childReps.includes(r1) ? u1 : u2);
-    return m ?? identity();
+    return placement(opId, childReps.includes(r1) ? u1 : u2);
   };
 
   // ── 자리별 색 덮어쓰기(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM) ──
@@ -917,6 +920,21 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const path = new Set<number>();
   /** 제품 정의의 첫 자리 세계 변환(PMI를 그 부품 자리에 놓는다) */
   const pdWorld = new Map<number, M4>();
+  /** 자리 변환을 읽지 못한 쓰임 아래의 제품 정의(405차) — 다른 자리에 놓이지 않았으면 PMI·저장된 보기도 원점에 놓지 않는다 */
+  const lostPd = new Set<number>();
+  /** 자리 변환을 읽지 못한 쓰임 아래: 모델 트리 마디(이름)만 만들고 형상은 그리지 않는다(405차) */
+  const visitLost = (pd: number, node: StepProductNode, depth: number) => {
+    if (path.has(pd) || depth > 32) return;
+    path.add(pd);
+    lostPd.add(pd);
+    for (const use of children.get(pd) ?? []) {
+      if (full()) break;
+      const child = makeNode(use.child, use.name);
+      node.children.push(child);
+      visitLost(use.child, child, depth + 1);
+    }
+    path.delete(pd);
+  };
   const visitPd = (pd: number, matrix: M4, node: StepProductNode, depth: number, color: Rgba | undefined) => {
     if (path.has(pd) || depth > 32) return;
     path.add(pd);
@@ -929,6 +947,12 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       const T = nauoTransform(use.nauo, pd, use.child);
       const child = makeNode(use.child, use.name);
       node.children.push(child);
+      // 405차: 자리 변환을 읽지 못한 쓰임은 마디(이름)만 남기고 그 아래 형상은 빼서 「읽지 못해 뺀 부분」에 센다(전: 부모 원점에 말없이)
+      if (!T) {
+        partErrors++;
+        visitLost(use.child, child, depth + 1);
+        continue;
+      }
       // 자리로 가는 길: NAUO와 그 자리 변환 관계(CONTEXT_DEPENDENT_SHAPE_REPRESENTATION의 표현 관계)
       const link = [use.nauo, nauoRel.get(use.nauo) ?? 0];
       pathPush(link);
@@ -1065,7 +1089,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         return 0;
       };
       let dmia: Map<number, number> | null = null;
-      const placeOf = new Map<number, { m: M4; k: number; angle: number; name: string }>();
+      const placeOf = new Map<number, { m: M4 | null; k: number; angle: number; name: string }>();
       const place = (model: number) => {
         let p = placeOf.get(model);
         if (p) return p;
@@ -1089,7 +1113,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         }
         // 제도 모형 개체가 없을 수 있다(깨진 파일 — 57차 퍼징의 TypeError)
         const me = model ? f.get(model) : undefined;
-        p = { m: (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
+        // 405차: 자리 변환을 읽지 못한 쓰임 아래에만 있는 부품이면 원점에 놓지 않는다(m null — 그 주석·보기를 빼고 센다)
+        const lostHere = !!pd && lostPd.has(pd) && !pdWorld.has(pd);
+        p = { m: lostHere ? null : (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
         placeOf.set(model, p);
         return p;
       };
@@ -1109,6 +1135,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         const raw = [...(w?.segs ?? []), ...(txt?.segs ?? [])];
         if (!raw.length) {
           if (!lits.length && (a.type === 'ANNOTATION_TEXT_OCCURRENCE' || (a.item && f.typeOf(a.item).startsWith('TEXT_LITERAL')))) pmiText++;
+          return;
+        }
+        if (!pl.m) {
+          partErrors++;
           return;
         }
         const segs: number[] = [];
@@ -1144,6 +1174,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
             const pl = place(rv.model);
             const k = pl.k;
             const m = pl.m;
+            if (!m) {
+              partErrors++;
+              return;
+            }
             const pt = (p: V3): V3 => transformPoint(m, [p[0] * k, p[1] * k, p[2] * k]);
             const dv = (d: V3): V3 => normalize([m[0]! * d[0] + m[4]! * d[1] + m[8]! * d[2], m[1]! * d[0] + m[5]! * d[1] + m[9]! * d[2], m[2]! * d[0] + m[6]! * d[1] + m[10]! * d[2]]);
             const v: StepSavedView = { id: rv.id, name: rv.name, target: pt(rv.target), dir: dv(rv.dir), up: dv(rv.up), distance: rv.distance * k, projection: rv.projection, height: rv.height * k };
