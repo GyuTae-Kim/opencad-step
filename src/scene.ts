@@ -553,8 +553,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       else if (!(i1Child && !i2Child) && !childReps.includes(r1) && (childReps.includes(r2) || parentReps.includes(r1))) swap();
       const mc = placement(childItem, cu);
       const mp = placement(parentItem, pu);
-      if (!mc || !mp) return null;
-      return mul(mp, invert(mc));
+      // 406차: 자식 쪽 배치의 역행렬이 특이하면(배율이 아주 작거나 커서) 읽지 못한 자리 — 전에는 단위로 보고 부모 쪽 배치에 그렸다
+      const ic = mc && invert(mc);
+      if (!ic || !mp) return null;
+      return mul(mp, ic);
     }
     return placement(opId, childReps.includes(r1) ? u1 : u2);
   };
@@ -873,11 +875,13 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         const mo = placement(refId(src.args[0]), mr.units);
         const mt = placement(refId(mi.args[2]), r.units);
         // 사상 원천·대상 배치를 읽지 못하면 단위 변환(원점)에 놓지 않고 같은 길로 뺀다(403차 — 전에는 `identity()`로 원점에 말없이 그림)
-        if (!mo || !mt) {
+        // 406차: 사상 원천 배치의 역행렬이 특이하면(배율이 아주 작거나 커서) 같은 길로 뺀다 — 전에는 단위로 보고 대상 배치에 배율 1로 그렸다
+        const io = mo && invert(mo);
+        if (!io || !mt) {
           partErrors++;
           continue;
         }
-        const T = mul(mt, invert(mo));
+        const T = mul(mt, io);
         const owner = repOwner.get(mappedRep);
         const use = owner !== undefined ? children.get(pd)?.find((u) => u.child === owner && !consumedNauo.has(u.nauo)) : undefined;
         const col = styles.colors.get(it) ?? color;
