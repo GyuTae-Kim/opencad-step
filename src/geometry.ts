@@ -473,7 +473,10 @@ export class Geometry {
       }
       case 'OFFSET_SURFACE': {
         const b = this.surface(refId(a[1]));
-        return b && real(num(a[2], 0)) ? new OffsetSurface(b, num(a[2], 0)) : null;
+        // 399차: 띄움 거리를 수로 읽지 못하면(`$`·`*`·글자) 0으로 채우지 않는다 — 경계 모서리와 어긋난 바탕 곡면 자리에
+        // 말없이 그려졌다. 곡면 없음이면 면 쪽이 「곡면 OFFSET_SURFACE을(를) 읽지 못함」으로 센다
+        const d = num(a[2]);
+        return b && real(d) ? new OffsetSurface(b, d) : null;
       }
       case 'RECTANGULAR_TRIMMED_SURFACE':
       case 'CURVE_BOUNDED_SURFACE':
