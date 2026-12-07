@@ -356,13 +356,22 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   // ── 제품 구조 ──
   const pdReps = new Map<number, number[]>(); // PRODUCT_DEFINITION → 표현
   const repOwner = new Map<number, number>(); // 표현 → PRODUCT_DEFINITION
+  /** 제품 고리(제품 정의 모양·그 정의)를 읽지 못한 모양 정의 표현의 표현 — 끝에 어느 길로도 그려지지 않았으면 읽지 못해 뺀 부분으로 센다(398차) */
+  const unlinkedReps: number[] = [];
   for (const id of f.idsOfType('SHAPE_DEFINITION_REPRESENTATION')) {
     const e = f.get(id);
     if (!e) continue;
     const pds = f.get(refId(e.args[0]));
     const r = refId(e.args[1]);
-    if (!pds || !r) continue;
+    if (!pds || !r) {
+      if (r) unlinkedReps.push(r);
+      continue;
+    }
     const def = refId(pds.args[2]);
+    if (!f.get(def)) {
+      unlinkedReps.push(r);
+      continue;
+    }
     const dt = f.typeOf(def);
     if (!dt.startsWith('PRODUCT_DEFINITION') || dt.startsWith('PRODUCT_DEFINITION_SHAPE')) continue;
     let l = pdReps.get(def);
@@ -967,6 +976,13 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       visitRep(id, identity(), orphan, 0, 0, undefined);
     }
     if (orphan.meshIds.length || orphan.lineIds?.length) products.push(orphan);
+  }
+  // 제품에 잇지 못한 모양 정의 표현의 형상이 위 어느 길로도 그려지지 않았으면 읽지 못해 뺀 부분으로 센다(398차 — 전에는 말없이 빠짐; 그물이 0이면 아래 홀로 있는 입체 길이 그린다)
+  if (meshes.length && !full()) {
+    for (const r of new Set(unlinkedReps)) {
+      if (visitedReps.has(r)) continue;
+      if (rep(r)?.items.some((it) => isMeshableType(f.typeOf(it)) || f.typeOf(it) === 'MAPPED_ITEM' || (wantCurves && isWireItemType(f, it)))) partErrors++;
+    }
   }
   // 표현 밖에 홀로 있는 입체(표현이 없는 파일)
   if (!meshes.length) {
