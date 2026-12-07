@@ -2050,9 +2050,9 @@ export function splitBridges(xy: number[], rings: readonly (readonly [number, nu
 /**
  * 다리를 떼어 낸 고리들로 삼각화: 바깥 고리(첫 고리)와 같은 쪽으로 도는 고리는 바깥, 반대로 도는 고리는 그것을 품은 가장 작은 바깥의 구멍으로
  * 묶어 따로 triangulateRobust(다리 없이)를 부른다. 묶음마다 넓이가 맞고 넓이 0 삼각형·남는 경계 선분이 없으며, 모두 합친 넓이가
- * 처음 다각형 넓이와 맞을 때만 돌려준다(아니면 null — 처음 결과를 쓴다)
+ * 처음 다각형 넓이와 맞을 때만 돌려준다(아니면 null — 처음 결과를 쓴다). 시험이 함수 단위로 부른다(396차 — 큰 구멍 고리)
  */
-function triangulateBridged(xy: number[], rings: readonly (readonly [number, number])[]): number[] | null {
+export function triangulateBridged(xy: number[], rings: readonly (readonly [number, number])[]): number[] | null {
   const rs = splitBridges(xy, rings);
   if (!rs) return null;
   const areaOf = (r: readonly number[]) => {
@@ -2105,7 +2105,8 @@ function triangulateBridged(xy: number[], rings: readonly (readonly [number, num
     const hIdx: number[] = [];
     for (const h of o.holes) {
       hIdx.push(ids.length);
-      ids.push(...h);
+      // 하나씩(396차) — 펼침 인자(push(...h))는 구멍 고리 점이 Safari 65,536 · V8 십만 남짓을 넘으면 호출 쌓기를 넘친다
+      for (const i of h) ids.push(i);
     }
     const sub: number[] = [];
     for (const i of ids) sub.push(xy[i * 2]!, xy[i * 2 + 1]!);

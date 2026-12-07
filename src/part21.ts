@@ -896,7 +896,11 @@ function latin1(b: Uint8Array, s: number, e: number): string {
     for (let i = s; i < e; i++) r += String.fromCharCode(b[i]!);
     return r;
   }
-  return String.fromCharCode.apply(null, Array.from(b.subarray(s, e)));
+  // 4096자 조각으로(396차) — 통째로 펼치면 이진 글자(`"…"`)·키워드 같은 파일 글이 길 때 인자 수가 엔진 한도
+  // (Safari 65,536 · V8은 호출 쌓기)를 넘어 RangeError: 이진 글자 개체가 조용히 빠지고 키워드는 파일 열기가 멈췄다
+  let r = '';
+  for (let i = s; i < e; i += 4096) r += String.fromCharCode.apply(null, Array.from(b.subarray(i, Math.min(e, i + 4096))));
+  return r;
 }
 
 function strList(v: StepValue | undefined): string[] {
