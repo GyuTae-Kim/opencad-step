@@ -835,12 +835,19 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         pickUnits(r.units);
         instance(it, r, matrix, node, color);
       } else if (t === 'MAPPED_ITEM') {
+        // 사상 원천이나 사상된 표현을 읽지 못하면 그 자리(하위 조립·부품 한 벌)를 빼고 읽지 못한 부분으로 센다(397차 — 전에는 말없이 건너뜀)
         const mi = f.get(it);
         const src = mi ? f.get(refId(mi.args[1])) : undefined;
-        if (!mi || !src) continue;
+        if (!mi || !src) {
+          partErrors++;
+          continue;
+        }
         const mappedRep = refId(src.args[1]);
         const mr = rep(mappedRep);
-        if (!mr) continue;
+        if (!mr) {
+          partErrors++;
+          continue;
+        }
         const mo = placement(refId(src.args[0]), mr.units);
         const mt = placement(refId(mi.args[2]), r.units);
         const T = mo && mt ? mul(mt, invert(mo)) : identity();
