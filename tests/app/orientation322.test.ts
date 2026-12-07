@@ -33,8 +33,10 @@ const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const PHONE_Q = '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)';
 /** 55차 마우스 낮은 창(1280px 창 400% — 쪽 세로 굴림·앱 480px) */
 const FINE_LOW = '(pointer: fine) and (max-height: 320px)';
-/** 322차 손가락 낮은 시트(폭 760 밑 휴대폰을 가로로 — 패널째 굴림) */
+/** 322차 손가락 낮은 시트(폭 760 밑 휴대폰을 가로로) — 392차부터 손가락 손잡이(24px) 자리만 */
 const SHEET_LOW = '(pointer: coarse) and (max-width: 759.98px) and (max-height: 499.98px)';
+/** 392차 낮은 시트(포인터 없음 — 좁고 낮은 마우스 창도: 패널째 굴림·나무 본문 최소 96px·작업 영역 기준 손잡이, shortsheet392) */
+const SHEET_LOW_ANY = '(max-width: 759.98px) and (max-height: 499.98px)';
 /** 모델 트리 본문·패널을 연 3D 보기의 최소 높이(px — NC 311차 낮은 창 몸통 최소와 같은 값, 손가락 44px 줄 둘쯤) */
 const MIN_PX = 96;
 
@@ -240,7 +242,8 @@ const LOW: [string, string[], string][] = [
   [FINE_LOW, [], '55차 마우스 낮은 창(400% 확대) — 쪽 세로 굴림·앱 480px, 숨김 없음(손가락 가로는 셈 밖이라 그대로)'],
   [PHONE_Q, ['.toolbar .wide-only'], '휴대폰 한 줄 도구 막대 — 세로 좁은 화면과 같은 덩이, 넓은 화면 전용 단추는 「보기 설정」 메뉴에 같은 차례'],
   ['(pointer: coarse) and (max-width: 759.98px) and (max-height: 640px)', [], '손가락 시트 처음 높이 60%(51차) — 숨김 없음'],
-  [SHEET_LOW, [], '322차 손가락 낮은 시트 — 패널째 굴림·나무 본문 최소 96px, 숨김 없음'],
+  [SHEET_LOW_ANY, [], '392차 낮은 시트(포인터 없음 — 좁고 낮은 마우스 창도) — 패널째 굴림·나무 본문 최소 96px, 숨김 없음'],
+  [SHEET_LOW, [], '322차 손가락 낮은 시트 — 손가락 손잡이 자리, 숨김 없음'],
   ['(pointer: coarse) and (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)', [], '휴대폰 도구 막대 좌우 틈 — 숨김 없음'],
   [PHONE_Q, ['.explode-label'], '휴대폰 위 띠 — 분해 이름표(밀대 이름은 aria), 세로와 같은 덩이'],
   [PHONE_Q, ['.section-lbl'], '휴대폰 단면 막대 — 「Z =」 이름표(축 단추가 축을 보임), 세로와 같은 덩이'],
@@ -268,7 +271,7 @@ describe('322차 1.3.4 소스 글 표: 방향 묶기·방향 읽기 0, 낮은 �
     expect(bad).toEqual([]);
   });
 
-  it('(나) 낮은 높이 질의 덩이 일곱과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
+  it('(나) 낮은 높이 질의 덩이 여덟(392차 낮은 시트 덩이 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
     const bad: string[] = [];
     const got = mediaBlocks(CSS)
       .filter(([q]) => /max-height/.test(q))
@@ -299,21 +302,25 @@ function blockRules(q: string): Map<string, Record<string, string>> {
 }
 
 describe('322차 낮은 창 CSS 덩이 조건', () => {
-  it('55차 마우스 낮은 창은 쪽 굴림·앱 480px 그대로, 손가락 낮은 시트(폭 760 밑·높이 500 밑)는 패널째 굴림·나무 본문 최소 96px·손잡이는 작업 영역 기준', () => {
+  it('55차 마우스 낮은 창은 쪽 굴림·앱 480px 그대로, 낮은 시트(폭 760 밑·높이 500 밑 — 392차부터 포인터 없음)는 패널째 굴림·나무 본문 최소 96px·손잡이는 작업 영역 기준', () => {
     const F = blockRules(FINE_LOW);
+    const A = blockRules(SHEET_LOW_ANY);
     const S = blockRules(SHEET_LOW);
     expect({
       fine: [F.get('body')?.['overflow-y'], F.get('#app.app')?.['min-height']],
-      panel: S.get('.panel'),
-      body: S.get('.panel-body'),
-      resizer: S.get('.panel-resizer'),
-      // 손잡이 아래 끝(시트 위 끝 + 14px)이 손가락 시트 머리 손잡이 띠와 같다
+      panel: A.get('.panel'),
+      body: A.get('.panel-body'),
+      // 마우스 손잡이(14px) 아래 끝 = 시트 위 끝 + 7px(높은 시트의 top −7px와 같은 자리 — 392차)
+      resizer: A.get('.panel-resizer'),
+      // 손가락 손잡이(24px) 아래 끝(시트 위 끝 + 14px)이 손가락 시트 머리 손잡이 띠와 같다
+      coarse: [...S.keys(), S.get('.panel-resizer')],
       band: blockRules('(pointer: coarse) and (max-width: 759.98px)').get('.panel-head')?.['padding-top'],
     }).toEqual({
       fine: ['auto', '480px'],
       panel: { position: 'static', 'overflow-y': 'auto' },
       body: { 'min-height': `${MIN_PX}px` },
-      resizer: { top: 'auto', bottom: 'calc(var(--sheet-h) - 14px)' },
+      resizer: { top: 'auto', bottom: 'calc(var(--sheet-h) - 7px)' },
+      coarse: ['.panel-resizer', { bottom: 'calc(var(--sheet-h) - 14px)' }],
       band: '14px',
     });
   });
