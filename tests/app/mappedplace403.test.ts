@@ -48,6 +48,27 @@ describe('읽지 못한 사상 항목 자리 값을 원점·기본 축으로 채
     expect(s.bounds!.max[0]).toBeCloseTo(11, 6);
   });
 
+  it('복합 꼴 변환 연산자(부분마다 제 칸 — 대칭 부품 꼴)도 칸을 읽어 (10, 0, 0)에 그리고 경고 0(403차 리드 — 전: 원점·배율 1)', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const o = w.ax2([0, 0, 0]);
+    const rep = w.add('SHAPE_REPRESENTATION', `'a',(#${cube(w, 1).solid},#${o}),#${ctx}`);
+    const map = w.add('REPRESENTATION_MAP', `#${o},#${rep}`);
+    const a1 = w.dir([1, 0, 0]);
+    const a2 = w.dir([0, 1, 0]);
+    const a3 = w.dir([0, 0, 1]);
+    const org = w.pt([10, 0, 0]);
+    const target = w.raw(
+      `(CARTESIAN_TRANSFORMATION_OPERATOR(#${a1},#${a2},#${org},1.)CARTESIAN_TRANSFORMATION_OPERATOR_3D(#${a3})FUNCTIONALLY_DEFINED_TRANSFORMATION('','')GEOMETRIC_REPRESENTATION_ITEM()REPRESENTATION_ITEM(''))`,
+    );
+    const mi = w.add('MAPPED_ITEM', `'a',#${map},#${target}`);
+    w.product('asm', [mi, cube(w, 1, [5, 0, 0], 'b').solid], ctx, 'SHAPE_REPRESENTATION');
+    const s = stepToScene(w.bytes());
+    expect(s.meshes).toHaveLength(2);
+    expect(s.warnings ?? []).not.toContain(PART);
+    expect(s.bounds!.max[0]).toBeCloseTo(11, 6);
+  });
+
   it.each([
     { slot: 'originRef', why: '변환 연산자 local_origin 참조가 끊김(전: 원점)' },
     { slot: 'originNaN', why: '변환 연산자 local_origin 좌표가 수가 아님(전: 원점)' },

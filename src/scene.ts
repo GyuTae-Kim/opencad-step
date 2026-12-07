@@ -482,8 +482,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
     if (e.type.startsWith('CARTESIAN_TRANSFORMATION_OPERATOR')) {
       // 끝에서부터: (… axis1, axis2, local_origin, scale[, axis3])
-      const a = e.args;
-      const is3 = e.type.endsWith('_3D');
+      // 403차(리드): 복합 꼴(대칭 부품 등 — `(CARTESIAN_TRANSFORMATION_OPERATOR(a1,a2,o,s) CARTESIAN_TRANSFORMATION_OPERATOR_3D(a3) …)`)은
+      // 부분마다 제 칸만 적으므로 두 부분의 칸을 이어 단순 꼴과 같은 끝 차례로 읽는다(전에는 칸을 못 읽어 원점·배율 1로 그렸다)
+      const cto3 = e.parts ? partOf(e, 'CARTESIAN_TRANSFORMATION_OPERATOR_3D') : undefined;
+      const a = e.parts ? [...(partOf(e, 'CARTESIAN_TRANSFORMATION_OPERATOR')?.args ?? []), ...(cto3?.args ?? [])] : e.args;
+      const is3 = e.parts ? !!cto3 : e.type.endsWith('_3D');
       const n = a.length;
       // 403차: local_origin(스키마상 꼭 있는 칸)이나 참조로 준 축을 읽지 못하면 원점·기본 축으로 채우지 않고 읽지 못한 배치(null) —
       // 전에는 원점 (0, 0, 0)·기본 축으로 채워 사상 항목이 원점에 말없이 그려졌다(geom.frame 57차 꼴). 생략한 축(`$`)은 스키마 기본 축
