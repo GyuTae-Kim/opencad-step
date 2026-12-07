@@ -1486,9 +1486,13 @@ export class BrepMesher {
       } else if (loop.type === 'POLY_LOOP') {
         if (!poly) this.polyFaces++;
         poly = true;
+        // 400차: 읽지 못한 점(없는 참조·그릴 수 없는 좌표·점 아닌 개체·목록 안 `$`)을 거른 나머지로 그리면 꼭짓점 하나 빠진 사각형이
+        // 말없이 삼각형이 된다 — 모서리 고리처럼 읽지 못한 경계로 세어 면을 「경계 모서리를 읽지 못함」으로 뺀다(되풀이한 끝 점은 아래서 지움)
+        const items = list(loop.args[1]).length;
         pts = refList(loop.args[1])
           .map((p) => this.g.point(p))
           .filter((p): p is V3 => !!p);
+        gaps += items - pts.length;
         if (pts.length > 1 && dist(pts[0]!, pts[pts.length - 1]!) === 0) pts.pop();
       } else if (loop.type === 'VERTEX_LOOP') {
         const p = this.g.point(refId(loop.args[1]));
