@@ -253,12 +253,17 @@ export class Geometry {
         return p && d && len(d) > 0 ? new LineCurve(p, d) : null;
       }
       case 'CIRCLE': {
+        // 408차: 반지름은 0보다 커야 한다(ISO 10303-42 positive_length_measure). 음수를 그대로 쓰면 호가 중심 건너편(점 대칭)에
+        // 그려졌다 — 0·음수는 수가 아닌 반지름처럼 읽지 못한 곡선(모서리는 두 꼭짓점을 잇는 선분, 와이어는 뺀 곡선으로 셈)
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) ? new CircleCurve(f, num(a[2])) : null;
+        const r = num(a[2]);
+        return f && real(r) && r > 0 ? new CircleCurve(f, r) : null;
       }
       case 'ELLIPSE': {
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) && real(num(a[3])) ? new EllipseCurve(f, num(a[2]), num(a[3])) : null;
+        const r1 = num(a[2]);
+        const r2 = num(a[3]);
+        return f && real(r1) && r1 > 0 && real(r2) && r2 > 0 ? new EllipseCurve(f, r1, r2) : null;
       }
       case 'PARABOLA': {
         const f = this.frame(refId(a[1]));
@@ -437,24 +442,32 @@ export class Geometry {
         const f = this.frame(refId(a[1]));
         return f && !this.zeroAxis(refId(a[1])) ? new PlaneSurface(f) : null;
       }
+      // 408차: 원기둥·구·원환 반지름은 0보다 커야 하고(positive_length_measure) 원뿔 밑 반지름은 0 이상이다(0은 꼭짓점 자리 — 맞는 값).
+      // 음수를 그대로 쓰면 면이 축 건너편(점 대칭)에 경고 없이 그려졌다 — 읽지 못한 곡면(null)이면 면 쪽이 「곡면 X을(를) 읽지 못함」으로 센다
       case 'CYLINDRICAL_SURFACE': {
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) ? new CylinderSurface(f, num(a[2])) : null;
+        const r = num(a[2]);
+        return f && real(r) && r > 0 ? new CylinderSurface(f, r) : null;
       }
       case 'CONICAL_SURFACE': {
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) && real(num(a[3])) ? new ConeSurface(f, num(a[2]), num(a[3]) * this.angleFactor) : null;
+        const r = num(a[2]);
+        const ang = num(a[3]);
+        return f && real(r) && r >= 0 && real(ang) ? new ConeSurface(f, r, ang * this.angleFactor) : null;
       }
       case 'SPHERICAL_SURFACE': {
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) ? new SphereSurface(f, num(a[2])) : null;
+        const r = num(a[2]);
+        return f && real(r) && r > 0 ? new SphereSurface(f, r) : null;
       }
       case 'TOROIDAL_SURFACE':
       case 'DEGENERATE_TOROIDAL_SURFACE': {
         const f = this.frame(refId(a[1]));
         // select_outer(DEGENERATE만 — 거짓이면 방추형의 안쪽 레몬 쪽, 361차; 읽지 못하면 참 — 68차 사과 쪽)
         const outer = e.type === 'TOROIDAL_SURFACE' || bool(a[4], true);
-        return f && real(num(a[2])) && real(num(a[3])) ? new TorusSurface(f, num(a[2]), num(a[3]), outer) : null;
+        const R = num(a[2]);
+        const rr = num(a[3]);
+        return f && real(R) && R > 0 && real(rr) && rr > 0 ? new TorusSurface(f, R, rr, outer) : null;
       }
       case 'SURFACE_OF_REVOLUTION': {
         const c = this.curve(refId(a[1]), true);
