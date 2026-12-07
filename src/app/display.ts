@@ -190,6 +190,15 @@ export class Fmt {
     return `${this.num(v)}°`;
   }
 
+  /**
+   * 0보다 큰 값만 그리는 행·칩의 수(394차 — NC 386차 꼴: 부품 정보 회전 각·간섭 오차 칩): 소수 digits 자리(기본은 설정)로 반올림해 「0」이면
+   * 그 값만 첫 유효 자리까지(화면 언어 꼴) — 행이 있는 까닭(값 > 0)과 글이 어긋나지 않게. 반올림해 0이 아니면 num 그대로
+   */
+  posNum(v: number, digits = this.decimals): string {
+    const s = this.num(v, digits);
+    return s === '0' && Number.isFinite(v) && v !== 0 ? v.toLocaleString(this.locale, { maximumSignificantDigits: 1 }) : s;
+  }
+
   /** 표시 단위 값 → 장면 단위(숫자 입력 칸에서 받은 값을 되돌릴 때) */
   toScene(v: number): number {
     return v / this.factor;

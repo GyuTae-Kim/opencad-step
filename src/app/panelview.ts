@@ -81,7 +81,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
       // 겹친 부피(두 그물이 닫힌 입체일 때 — 광선 표본 어림): 이름 아래 줄에, 어림 오차는 부피에 견준 몫을 유효 숫자 두 자리쯤으로(전체 값은 title)
       if (p.volume !== undefined) {
         const rel = p.volume && p.volumeErr ? (100 * p.volumeErr) / p.volume : 0;
-        const text = `≈ ${f.vol(p.volume)}${rel > 0 ? ` ±${f.num(rel, Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(rel)))))}%` : ''}`;
+        // 394차(NC 386차 꼴): 자리 한도 6으로 「±0%」이던 5e-7 % 밑 몫(칸마다 길이가 같아 오차가 부동소수 잡음뿐인 겹침)은 첫 유효 자리까지
+        const text = `≈ ${f.vol(p.volume)}${rel > 0 ? ` ±${f.posNum(rel, Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(rel)))))}%` : ''}`;
         items.push(h('div', { role: 'listitem' }, row, h('div', { class: 'vol-line', title: `겹친 부피 ≈ ${f.vol(p.volume)} ± ${f.vol(p.volumeErr ?? 0)}` }, h('span', {}, '겹친 부피'), ' ', h('span', { class: 'vol-val' }, text))));
       } else items.push(row);
     }
