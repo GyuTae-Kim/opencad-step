@@ -1,0 +1,119 @@
+/**
+ * 403차: 사상 항목(MAPPED_ITEM)의 자리 값(변환 연산자의 원점·축, 사상 원천·대상 배치)을 읽지 못하면 원점·기본 축에 말없이 그리지 않는다(SKP 410·411차 꼴).
+ * 전: scene.ts `placement`가 CARTESIAN_TRANSFORMATION_OPERATOR의 local_origin을 못 읽으면 `?? [0, 0, 0]`(원점), 참조로 준 축을 못 읽으면
+ * 기본 축으로 채웠고, `visitRep`는 사상 원천·대상 배치를 못 읽으면 `identity()`로 놓아 — 부품 한 벌이 원점에 경고 없이 그려졌다.
+ * 후: 그 자리만 빼고 「읽지 못해 뺀 부분」에 센다(397차 사상 항목 길). 생략(`$`)한 축은 스키마 기본 축 그대로 — 경고 0.
+ * 재발 막기: src의 `?? [0, 0, 0]`·`?? [0, 0, 1]`·`|| [0, 0, 0]` 꼴 줄은 허용 목록(줄마다 까닭)에 있어야 한다.
+ * 함수 단위·작은 입력(정육면체 둘) — 로컬 2초 안.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { stepToScene } from '../../src/scene';
+import { cube, StepText } from '../stepText';
+
+const PART = '읽지 못해 뺀 부분 1곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)';
+
+type Slot = 'none' | 'dollar' | 'originRef' | 'originNaN' | 'axis1' | 'axis2' | 'axis3' | 'target' | 'source';
+
+/** 사상 항목으로 (10, 0, 0)에 놓은 정육면체 a(망가뜨릴 칸 slot) + 그대로 둔 정육면체 b(5, 0, 0) */
+function mapped(slot: Slot): Uint8Array {
+  const w = new StepText();
+  const ctx = w.context();
+  const o = w.ax2([0, 0, 0]);
+  const rep = w.add('SHAPE_REPRESENTATION', `'a',(#${cube(w, 1).solid},#${o}),#${ctx}`);
+  const lost = (): number => w.add('AXIS2_PLACEMENT_3D', `'',#99999,$,$`);
+  const map = w.add('REPRESENTATION_MAP', `#${slot === 'source' ? lost() : o},#${rep}`);
+  let target: number;
+  if (slot === 'target') target = lost();
+  else if (slot === 'source') target = w.ax2([10, 0, 0]);
+  else {
+    const ref = (s: Slot, make: () => number): string => (slot === 'dollar' ? '$' : `#${slot === s ? 99999 : make()}`);
+    const a1 = ref('axis1', () => w.dir([1, 0, 0]));
+    const a2 = ref('axis2', () => w.dir([0, 1, 0]));
+    const a3 = ref('axis3', () => w.dir([0, 0, 1]));
+    const org = slot === 'originRef' ? '#99999' : slot === 'originNaN' ? `#${w.add('CARTESIAN_POINT', `'',(NaN,0.,0.)`)}` : `#${w.pt([10, 0, 0])}`;
+    target = w.add('CARTESIAN_TRANSFORMATION_OPERATOR_3D', `'','','',${a1},${a2},${org},1.,${a3}`);
+  }
+  const mi = w.add('MAPPED_ITEM', `'a',#${map},#${target}`);
+  w.product('asm', [mi, cube(w, 1, [5, 0, 0], 'b').solid], ctx, 'SHAPE_REPRESENTATION');
+  return w.bytes();
+}
+
+describe('읽지 못한 사상 항목 자리 값을 원점·기본 축으로 채우지 않는다(403차)', () => {
+  it.each(['none', 'dollar'] satisfies Slot[])('정상 대조 %s: 사상 항목을 (10, 0, 0)에 그리고 경고 0(생략한 축은 기본 축)', (slot) => {
+    const s = stepToScene(mapped(slot));
+    expect(s.meshes).toHaveLength(2);
+    expect(s.warnings ?? []).not.toContain(PART);
+    expect(s.bounds!.max[0]).toBeCloseTo(11, 6);
+  });
+
+  it.each([
+    { slot: 'originRef', why: '변환 연산자 local_origin 참조가 끊김(전: 원점)' },
+    { slot: 'originNaN', why: '변환 연산자 local_origin 좌표가 수가 아님(전: 원점)' },
+    { slot: 'axis1', why: '참조로 준 axis1을 읽지 못함(전: 기본 x축)' },
+    { slot: 'axis2', why: '참조로 준 axis2를 읽지 못함(전: 말없이 무시)' },
+    { slot: 'axis3', why: '참조로 준 axis3을 읽지 못함(전: axis1×axis2)' },
+    { slot: 'target', why: '사상 대상 배치(AXIS2_PLACEMENT_3D)의 원점 참조가 끊김(전: 단위 변환 — 원점)' },
+    { slot: 'source', why: '사상 원천 배치(mapping_origin)의 원점 참조가 끊김(전: 단위 변환 — 원점)' },
+  ] satisfies { slot: Slot; why: string }[])('$slot — $why: 그 자리만 빼고 「읽지 못해 뺀 부분 1곳」, 멀쩡한 정육면체는 그대로', ({ slot }) => {
+    const s = stepToScene(mapped(slot));
+    expect(s.meshes).toHaveLength(1);
+    expect(s.warnings).toContain(PART);
+    expect(s.bounds!.max[0]).toBeCloseTo(6, 6);
+    expect(s.bounds!.min[0]).toBeCloseTo(5, 6);
+  });
+});
+
+/** 허용 목록: 원점·기본 축 기본값 줄마다 까닭(파일에서 읽은 자리·방향 값이 아님, 또는 앞 차수 판단) */
+const ALLOW: [file: string, line: string, why: string][] = [
+  ['src/savedviews.ts', 'const pp = g.point(refId(vol.args[1])) ?? [0, 0, 1];', '387차 판단 — 투영점 기본값 채움은 그대로 둠(평행 투영은 쓰지 않음)'],
+  ['src/edgecurve.ts', 'const o = origin ?? [0, 0, 0];', '함수 인자 — 그리기 원점 옮김(셈 값)'],
+  ['src/edgecurve.ts', 'return [d[0]!, d[1]!, d[2] ?? [0, 0, 0]];', '곡선 2차 도함수 셈 값'],
+  ['src/scene.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/scene.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/scene.ts', 'const o = set.origin ?? [0, 0, 0];', '선 묶음 그리기 원점(셈 값)'],
+  ['src/scene.ts', 'return src && s ? { surfs: s, k: src.k, origin: src.m.origin ?? [0, 0, 0] } : null;', '그물 그리기 원점(셈 값)'],
+  ['src/surfaces.ts', 'return loose ?? [0, 0, 1];', '특이점 법선 셈 값'],
+  ['src/nurbs.ts', 'const c = ctrl[i]![j] ?? [0, 0, 0];', 'geometry.ts가 들쭉날쭉한 조종점 줄을 이미 곡면 읽지 못함(null)으로 — 닿지 않는 길'],
+  ['src/app/export.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/overlap.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/physics.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/physics.ts', 'const o = q ?? [0, 0, 0];', '관성 기준점 셈 값'],
+  ['src/app/edges.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/viewhelp.ts', 'return { ...f, center: add(f.center), ...(f.origin ? { origin: add(f.origin) } : {}), boundaryOrigin: add(f.boundaryOrigin ?? [0, 0, 0]) };', '면 경계 원점(셈 값)'],
+  ['src/app/viewhelp.ts', 'const o = f.boundaryOrigin ?? [0, 0, 0];', '면 경계 원점(셈 값)'],
+  ['src/app/snap.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/curvesnap.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/curvesnap.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/explodesnap.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/explodesnap.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/explodesnap.ts', 'const off = ix.off.get(mi) ?? [0, 0, 0];', '분해 옮김 셈 값(옮기지 않은 부품)'],
+  ['src/app/explodesnap.ts', 'const o = fd.boundaryOrigin ?? [0, 0, 0];', '면 경계 원점(셈 값)'],
+  ['src/app/explodesnap.ts', 'const off = ix.off.get(side.m[k]!) ?? [0, 0, 0];', '분해 옮김 셈 값(옮기지 않은 부품)'],
+  ['src/app/faces.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/interference.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+];
+
+const ROOT = join(__dirname, '../..');
+const walk = (dir: string): string[] =>
+  readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : [];
+  });
+
+describe('원점·기본 축 기본값 줄 허용 목록(403차 재발 막기)', () => {
+  it('src의 `?? [0, 0, 0]`·`?? [0, 0, 1]`·`|| [0, 0, 0]` 꼴 줄은 모두 허용 목록에 있고(까닭 있음), 목록에 남은 옛 줄이 없다', () => {
+    const re = /(\?\?|\|\|) ?\[0, ?0, ?[01]\]/;
+    const hits = walk(join(ROOT, 'src'))
+      .flatMap((p) =>
+        readFileSync(p, 'utf8')
+          .split('\n')
+          .filter((l) => re.test(l))
+          .map((l) => `${relative(ROOT, p).split('\\').join('/')} ${l.trim()}`),
+      )
+      .sort();
+    expect(hits).toEqual(ALLOW.map(([f, l]) => `${f} ${l}`).sort());
+    expect(ALLOW.every(([, , why]) => why.length > 0)).toBe(true);
+  });
+});
