@@ -63,6 +63,8 @@ export class Geometry {
   angleFactor = 1;
   /** 지원하지 않는 형상 개체 종류 → 개수 */
   readonly unsupported = new Map<string, number>();
+  /** 409차: VECTOR 크기를 읽지 못해(수 아님·0 이하) 뺀 「매개변수로 자른 선」(TRIMMED_CURVE id) — 장면이 「읽지 못해 뺀 부분」으로 센다 */
+  readonly badLineScale = new Set<number>();
   private pts = new Map<number, V3 | null>();
   private curves = new Map<number, Curve | null>();
   private edgeCurves = new Map<number, Curve | null>();
@@ -125,6 +127,19 @@ export class Geometry {
     const m = num(e.args[2], 1);
     if (!d || !real(m)) return null;
     return scale(normalize(d), m);
+  }
+
+  /**
+   * 409차: LINE의 VECTOR 크기를 수로 읽었고 0보다 큰지(ISO 10303-42 magnitude ≥ 0 — 0은 점으로 무너진 선). 바탕이 LINE·VECTOR가 아니면 참.
+   * vector()는 크기를 못 읽으면 1로, 음수면 그대로 쓴다 — 모서리(꼭짓점 투영)·점으로 자른 선·돌출 곡면 경계(투영)는 크기가 상쇄되어 맞지만,
+   * 파일 매개변수 t를 그대로 쓰는 선(점 = 시작점 + t·크기·방향)은 틀린 길이·건너편 자리가 되므로 TRIMMED_CURVE가 이것으로 다시 본다
+   */
+  private lineScaleOk(id: number): boolean {
+    const e = this.f.get(id);
+    const v = e?.type === 'LINE' ? this.f.get(refId(e.args[2])) : undefined;
+    if (v?.type !== 'VECTOR') return true;
+    const m = num(v.args[2]);
+    return real(m) && m > 0;
   }
 
   /** AXIS2_PLACEMENT_3D/2D, AXIS1_PLACEMENT → 좌표계 */
@@ -302,9 +317,15 @@ export class Geometry {
       case 'TRIMMED_CURVE': {
         const basisId = refId(a[1]);
         const basis = this.curve(basisId, true);
-        if (!basis) return null;
+        if (!basis) {
+          // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
+          if (!forEdge && !this.lineScaleOk(basisId)) this.badLineScale.add(id);
+          return null;
+        }
         if (forEdge) return basis;
         const conic = CONICS.has(this.f.typeOf(basisId));
+        /** 파일 매개변수를 그대로 쓴 끝 수(점 투영이 아닌 것) */
+        let byPar = 0;
         const trim = (v: StepValue | undefined): number => {
           let par = NaN;
           let pt: V3 | null = null;
@@ -314,12 +335,19 @@ export class Geometry {
             else if (typeof x === 'number') par = x * (conic ? this.angleFactor : 1);
           }
           if (pt && (Number.isNaN(par) || enumOf(a[5]) !== 'PARAMETER')) return basis.project(pt);
+          byPar++;
           return par;
         };
         let t1 = trim(a[2]);
         let t2 = trim(a[3]);
         // 수가 아니거나(NaN·무한) 터무니없는 매개변수(깨진 파일의 1E300 등)는 자르지 않은 바탕 곡선으로
         if (!real(t1) || !real(t2)) return basis;
+        // 409차: 매개변수로 자른 선은 점 = 시작점 + t·크기·방향이라, VECTOR 크기를 못 읽어 1로 채우거나(길이가 틀림) 음수를 그대로 쓰면
+        // (시작점 건너편) 틀린 자리에 말없이 그려졌다 — 읽지 못한 곡선으로 빼고 센다(점으로 자른 끝은 투영이라 크기가 상쇄 — 옛 동작)
+        if (byPar && !this.lineScaleOk(basisId)) {
+          this.badLineScale.add(id);
+          return null;
+        }
         const sense = bool(a[4], true);
         if (basis.period > 0) {
           const P = basis.period;
