@@ -63,8 +63,11 @@ export class Geometry {
   angleFactor = 1;
   /** 지원하지 않는 형상 개체 종류 → 개수 */
   readonly unsupported = new Map<string, number>();
-  /** 409차: VECTOR 크기를 읽지 못해(수 아님·0 이하) 뺀 「매개변수로 자른 선」(TRIMMED_CURVE id) — 장면이 「읽지 못해 뺀 부분」으로 센다 */
-  readonly badLineScale = new Set<number>();
+  /**
+   * 409·410차: 치수 칸을 읽지 못해(수 아님·스키마 밖 — dimsOk) 뺀 와이어 곡선 — 매개변수로 자른 선·쌍곡선·포물선(TRIMMED_CURVE id)과
+   * 자르지 않은 쌍곡선·포물선(곡선 id). 장면이 「읽지 못해 뺀 부분」으로 센다
+   */
+  readonly badDims = new Set<number>();
   private pts = new Map<number, V3 | null>();
   private curves = new Map<number, Curve | null>();
   private edgeCurves = new Map<number, Curve | null>();
@@ -130,12 +133,23 @@ export class Geometry {
   }
 
   /**
-   * 409차: LINE의 VECTOR 크기를 수로 읽었고 0보다 큰지(ISO 10303-42 magnitude ≥ 0 — 0은 점으로 무너진 선). 바탕이 LINE·VECTOR가 아니면 참.
-   * vector()는 크기를 못 읽으면 1로, 음수면 그대로 쓴다 — 모서리(꼭짓점 투영)·점으로 자른 선·돌출 곡면 경계(투영)는 크기가 상쇄되어 맞지만,
-   * 파일 매개변수 t를 그대로 쓰는 선(점 = 시작점 + t·크기·방향)은 틀린 길이·건너편 자리가 되므로 TRIMMED_CURVE가 이것으로 다시 본다
+   * 409·410차: 곡선 치수 칸을 수로 읽었고 스키마 안인지 — LINE의 VECTOR 크기 > 0(ISO 10303-42 magnitude ≥ 0 — 0은 점으로 무너진 선),
+   * HYPERBOLA 두 반축 > 0(positive_length_measure), PARABOLA 초점 거리 ≠ 0(WR1). 그 밖의 바탕은 참.
+   * vector()는 크기를 못 읽으면 1로, 음수면 그대로 쓰고 HYPERBOLA는 둘째 반축 음수를 받는다 — 모서리(꼭짓점 투영)·점으로 자른 곡선·돌출 곡면
+   * 경계(투영)는 크기·부호가 상쇄되어 맞지만, 파일 매개변수 t를 그대로 쓰는 곡선(선 점 = 시작점 + t·크기·방향, 쌍곡선 y = b·sinh t)은
+   * 틀린 길이·건너편 자리가 되므로 TRIMMED_CURVE가 이것으로 다시 본다
    */
-  private lineScaleOk(id: number): boolean {
+  private dimsOk(id: number): boolean {
     const e = this.f.get(id);
+    if (e?.type === 'HYPERBOLA') {
+      const ax = num(e.args[2]);
+      const ay = num(e.args[3]);
+      return real(ax) && ax > 0 && real(ay) && ay > 0;
+    }
+    if (e?.type === 'PARABOLA') {
+      const p = num(e.args[2]);
+      return real(p) && p !== 0;
+    }
     const v = e?.type === 'LINE' ? this.f.get(refId(e.args[2])) : undefined;
     if (v?.type !== 'VECTOR') return true;
     const m = num(v.args[2]);
@@ -281,12 +295,24 @@ export class Geometry {
         return f && real(r1) && r1 > 0 && real(r2) && r2 > 0 ? new EllipseCurve(f, r1, r2) : null;
       }
       case 'PARABOLA': {
+        // 410차: 초점 거리 0(ISO 10303-42 WR1 focal_dist ≠ 0)은 모든 점이 꼭짓점 하나로 무너진다(와이어는 길이 0 선) — 수가 아닌 값처럼
+        // 읽지 못한 곡선. 음수는 스키마가 허용한다(−x쪽으로 열림 — 옛 동작)
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) ? new ParabolaCurve(f, num(a[2])) : null;
+        const p = num(a[2]);
+        const c = f && real(p) && p !== 0 ? new ParabolaCurve(f, p) : null;
+        if (!c && f && !forEdge) this.badDims.add(id);
+        return c;
       }
       case 'HYPERBOLA': {
+        // 410차: 반축은 0보다 커야 한다(positive_length_measure). 첫 반축 0 이하는 다른 가지·y축 위 선, 둘째 반축 0은 x축 위 반직선이라
+        // 읽지 못한 곡선. 둘째 반축 음수는 점 집합이 같아(매개변수만 뒤집힘) 모서리·점으로 자른 곡선은 그대로 두고, 매개변수로 자른 곡선만
+        // TRIMMED_CURVE가 dimsOk로 뺀다(409차 VECTOR 크기 꼴)
         const f = this.frame(refId(a[1]));
-        return f && real(num(a[2])) && real(num(a[3])) ? new HyperbolaCurve(f, num(a[2]), num(a[3])) : null;
+        const ax = num(a[2]);
+        const ay = num(a[3]);
+        const c = f && real(ax) && ax > 0 && real(ay) && ay !== 0 ? new HyperbolaCurve(f, ax, ay) : null;
+        if (!c && f && !forEdge) this.badDims.add(id);
+        return c;
       }
       case 'POLYLINE': {
         const pts = refList(a[1])
@@ -319,7 +345,8 @@ export class Geometry {
         const basis = this.curve(basisId, true);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
-          if (!forEdge && !this.lineScaleOk(basisId)) this.badLineScale.add(id);
+          // 410차: 반축·초점 거리를 읽지 못한 쌍곡선·포물선도
+          if (!forEdge && !this.dimsOk(basisId)) this.badDims.add(id);
           return null;
         }
         if (forEdge) return basis;
@@ -343,9 +370,10 @@ export class Geometry {
         // 수가 아니거나(NaN·무한) 터무니없는 매개변수(깨진 파일의 1E300 등)는 자르지 않은 바탕 곡선으로
         if (!real(t1) || !real(t2)) return basis;
         // 409차: 매개변수로 자른 선은 점 = 시작점 + t·크기·방향이라, VECTOR 크기를 못 읽어 1로 채우거나(길이가 틀림) 음수를 그대로 쓰면
-        // (시작점 건너편) 틀린 자리에 말없이 그려졌다 — 읽지 못한 곡선으로 빼고 센다(점으로 자른 끝은 투영이라 크기가 상쇄 — 옛 동작)
-        if (byPar && !this.lineScaleOk(basisId)) {
-          this.badLineScale.add(id);
+        // (시작점 건너편) 틀린 자리에 말없이 그려졌다 — 읽지 못한 곡선으로 빼고 센다(점으로 자른 끝은 투영이라 크기가 상쇄 — 옛 동작).
+        // 410차: 둘째 반축이 음수인 쌍곡선도 매개변수로 자르면 x축 건너편 — 같은 길
+        if (byPar && !this.dimsOk(basisId)) {
+          this.badDims.add(id);
           return null;
         }
         const sense = bool(a[4], true);
