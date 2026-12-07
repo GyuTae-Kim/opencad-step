@@ -65,7 +65,7 @@ export class Geometry {
   readonly unsupported = new Map<string, number>();
   /**
    * 409·410차: 치수 칸을 읽지 못해(수 아님·스키마 밖 — dimsOk) 뺀 와이어 곡선 — 매개변수로 자른 선·쌍곡선·포물선(TRIMMED_CURVE id)과
-   * 자르지 않은 쌍곡선·포물선(곡선 id). 장면이 「읽지 못해 뺀 부분」으로 센다
+   * 자르지 않은 쌍곡선·포물선(곡선 id). 장면이 「읽지 못해 뺀 부분」으로 센다. 411차: 반지름을 읽지 못한 원·타원도(408차가 null로 바꾼 것)
    */
   readonly badDims = new Set<number>();
   private pts = new Map<number, V3 | null>();
@@ -149,6 +149,16 @@ export class Geometry {
     if (e?.type === 'PARABOLA') {
       const p = num(e.args[2]);
       return real(p) && p !== 0;
+    }
+    // 411차: 원·타원 반지름 > 0(positive_length_measure) — 바탕을 읽지 못한 TRIMMED_CURVE 와이어도 센다
+    if (e?.type === 'CIRCLE') {
+      const r = num(e.args[2]);
+      return real(r) && r > 0;
+    }
+    if (e?.type === 'ELLIPSE') {
+      const r1 = num(e.args[2]);
+      const r2 = num(e.args[3]);
+      return real(r1) && r1 > 0 && real(r2) && r2 > 0;
     }
     const v = e?.type === 'LINE' ? this.f.get(refId(e.args[2])) : undefined;
     if (v?.type !== 'VECTOR') return true;
@@ -284,15 +294,21 @@ export class Geometry {
       case 'CIRCLE': {
         // 408차: 반지름은 0보다 커야 한다(ISO 10303-42 positive_length_measure). 음수를 그대로 쓰면 호가 중심 건너편(점 대칭)에
         // 그려졌다 — 0·음수는 수가 아닌 반지름처럼 읽지 못한 곡선(모서리는 두 꼭짓점을 잇는 선분, 와이어는 뺀 곡선으로 셈)
+        // 411차: 와이어 잎은 곡선이 없으면 말없이 건너뛰어(wire.ts) 원이 경고 없이 빠졌다 — 410차 쌍곡선·포물선처럼 와이어 쪽(!forEdge)은 센다
         const f = this.frame(refId(a[1]));
         const r = num(a[2]);
-        return f && real(r) && r > 0 ? new CircleCurve(f, r) : null;
+        const c = f && real(r) && r > 0 ? new CircleCurve(f, r) : null;
+        if (!c && f && !forEdge) this.badDims.add(id);
+        return c;
       }
       case 'ELLIPSE': {
+        // 411차: 원과 같은 길(두 반지름 positive_length_measure)
         const f = this.frame(refId(a[1]));
         const r1 = num(a[2]);
         const r2 = num(a[3]);
-        return f && real(r1) && r1 > 0 && real(r2) && r2 > 0 ? new EllipseCurve(f, r1, r2) : null;
+        const c = f && real(r1) && r1 > 0 && real(r2) && r2 > 0 ? new EllipseCurve(f, r1, r2) : null;
+        if (!c && f && !forEdge) this.badDims.add(id);
+        return c;
       }
       case 'PARABOLA': {
         // 410차: 초점 거리 0(ISO 10303-42 WR1 focal_dist ≠ 0)은 모든 점이 꼭짓점 하나로 무너진다(와이어는 길이 0 선) — 수가 아닌 값처럼
