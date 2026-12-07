@@ -68,6 +68,14 @@ export class Geometry {
    * 자르지 않은 쌍곡선·포물선(곡선 id). 장면이 「읽지 못해 뺀 부분」으로 센다. 411차: 반지름을 읽지 못한 원·타원도(408차가 null로 바꾼 것)
    */
   readonly badDims = new Set<number>();
+  /**
+   * 412차: 와이어 쪽(!forEdge)에서 곡선을 만들지 못했는데 어느 셈(badDims·지원하지 않는 개체)도 늘지 않은 곡선 id — 배치(틀)·점·방향·곡면·
+   * 표현을 읽지 못한 것, 합성 곡선 토막 실패, 순환 참조·예외. 적기만 하고 세지는 않는다(면 모서리의 합성 곡선 토막·PCURVE 2D 곡선도 이 길이라 —
+   * 모서리는 408차 선분 길 그대로). 선 형상·PMI 잎이면 wire.ts가 badDims로 센다
+   */
+  readonly silent = new Set<number>();
+  /** 412차: miss() 부른 수(지원하지 않는 개체 셈이 늘었는지 보려고) */
+  private missed = 0;
   private pts = new Map<number, V3 | null>();
   private curves = new Map<number, Curve | null>();
   private edgeCurves = new Map<number, Curve | null>();
@@ -87,6 +95,7 @@ export class Geometry {
 
   private miss(type: string): null {
     this.unsupported.set(type, (this.unsupported.get(type) ?? 0) + 1);
+    this.missed++;
     return null;
   }
 
@@ -271,12 +280,15 @@ export class Geometry {
     const hit = cache.get(id);
     if (hit !== undefined) return hit;
     cache.set(id, null); // 순환 참조 막기
+    const mark = this.badDims.size + this.missed;
     let c: Curve | null = null;
     try {
       c = this.buildCurve(id, forEdge);
     } catch {
       c = null;
     }
+    // 412차: 와이어 쪽에서 셈 없이 null이 되면 적어 둔다(안쪽 곡선이 이미 셌으면 — 411차 원 토막 등 — 겹셈하지 않게 빼고)
+    if (!c && !forEdge && this.badDims.size + this.missed === mark) this.silent.add(id);
     cache.set(id, c);
     return c;
   }
@@ -419,7 +431,12 @@ export class Geometry {
         const segs: Curve[] = [];
         for (const sid of refList(a[1])) {
           const s = this.f.get(sid);
-          if (!s) continue;
+          // 412차: 와이어 쪽은 토막 개체가 없으면 앞뒤 토막을 현으로 이어 틈을 가로지르는 선을 그렸다 — 합성 곡선 전체를 읽지 못한 것으로(silent로 셈).
+          // 모서리 쪽은 그대로 건너뛴다(면 모서리 동작은 바꾸지 않음)
+          if (!s) {
+            if (forEdge) continue;
+            return null;
+          }
           // COMPOSITE_CURVE_SEGMENT(transition, same_sense, parent_curve)
           const pc = this.curve(refId(s.args[2]), false);
           if (!pc || !Number.isFinite(pc.t0) || !Number.isFinite(pc.t1)) return null;
