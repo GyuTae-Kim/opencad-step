@@ -157,6 +157,9 @@ export function layersView(d: StepDoc, host: PanelHost): HTMLElement {
   return section(
     `레이어 ${fmtCount(d.layers.length)}개`,
     tools,
+    // 390차: 이름 단추의 누르기 풀이(강조·두 번 누르면 맞춰 보기)는 말풍선뿐이라 손가락 기기에서 볼 길이 없었다 — PMI 표(133차 pmiview.ts tapHint)와 같은 꼴·같은 글로
+    // 손가락 기기에서만 보이는 안내 줄을 표 위에 한 줄(줄이 많으면 표 밑은 끝까지 굴려야 보인다). 새 원문 0
+    h('p', { class: 'hint coarse-only' }, '누르면 강조(두 번 누르면 맞춰 보기)'),
     // 317차(WCAG 1.3.1): 표 이름은 지금 탭 단추 「레이어 N」(panel.ts 탭 id — 새 글 0, 전에는 이름 없는 표)
     h('table', { class: 'grid', 'aria-labelledby': 'tab-layers' }, h('thead', {}, h('tr', {}, h('th', {}, '레이어'), h('th', { class: 'num' }, '항목'))), tbody),
     h('p', { class: 'hint' }, 'PRESENTATION_LAYER_ASSIGNMENT로 묶은 형상입니다. 파일이 숨긴 레이어는 처음에 꺼져 있습니다.'),

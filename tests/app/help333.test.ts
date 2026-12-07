@@ -85,11 +85,13 @@ const KNOWN: [string, string, () => boolean][] = [
   ],
   [
     'J4',
-    '라디오·누름 단추 풀이는 title뿐 — 손가락 기기 안내 줄(.coarse-only)은 시작 화면 둘·PMI 표만',
+    // 390차: 레이어 표 이름 단추에도 PMI 표와 같은 안내 줄(같은 글 — 이름 단추 표는 PMI 표와 같은 꼴, 막대의 라디오·누름 단추는 그대로 title뿐)
+    '라디오·누름 단추 풀이는 title뿐 — 손가락 기기 안내 줄(.coarse-only)은 시작 화면 둘·PMI 표·레이어 표(390차)만',
     () =>
       !read('src/app/sectionbar.ts').includes('coarse-only') &&
       !read('src/app/explodebar.ts').includes('coarse-only') &&
       (read('src/app/app.ts').match(/coarse-only/g) ?? []).length === 2 &&
+      (read('src/app/panelview.ts').match(/coarse-only/g) ?? []).length === 1 &&
       read('src/app/pmiview.ts').includes("const tapHint = (text: string): HTMLElement => h('p', { class: 'hint coarse-only' }, text);"),
   ],
 ];
