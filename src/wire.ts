@@ -95,6 +95,8 @@ type Leaf = { kind: 'curve'; id: number } | { kind: 'edge'; id: number } | { kin
 export class WireSampler {
   /** 끝이 없어 그리지 않은 곡선 수 */
   unbounded = 0;
+  /** 402차: 읽지 못한 점이 있어 그리지 않은 다각 고리(POLY_LOOP) 수 — scene.ts가 「읽지 못해 뺀 부분」에 더한다 */
+  broken = 0;
   /** 집합 안의 곡면 등 그리지 않은 것 → 개수 */
   readonly skipped = new Map<string, number>();
 
@@ -239,9 +241,16 @@ export class WireSampler {
         this.collect(refId(e.args[1]), out, depth + 1, seen);
         return;
       case 'POLY_LOOP': {
+        // 402차: 읽지 못한 점(없는 참조·그릴 수 없는 좌표·점 아닌 개체·목록 안 `$`)을 거른 나머지로 그리면 꼭짓점 하나 빠진
+        // 사각형이 말없이 삼각형이 된다 — 400차 면 쪽 다각 고리처럼 그 고리를 그리지 않고 읽지 못한 부분으로 센다
+        const items = list(e.args[1]).length;
         const pts = refList(e.args[1])
           .map((p) => this.g.point(p))
           .filter((p): p is V3 => !!p);
+        if (pts.length < items) {
+          this.broken++;
+          return;
+        }
         if (pts.length >= 2) out.push({ kind: 'poly', pts, closed: true });
         return;
       }
