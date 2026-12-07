@@ -120,7 +120,8 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   if (node.matrix) {
     const pl = placementOf(node.matrix);
     rows.push({ k: '놓인 위치', v: `${f.pt(pl.origin)}${f.unit ? ` ${f.unit}` : ''}`, vData: true });
-    rows.push(pl.axis ? { k: '회전', v: `${f.deg(pl.angleDeg)} · 축 ${f.dir(pl.axis)}` } : { k: '회전', v: '없음' });
+    // 394차(NC 386차 꼴): 축은 각이 1e-9 rad를 넘을 때만 — 설정 자리로 반올림해 「0°」이던 작은 각(셈 잡음 행렬 포함)은 첫 유효 자리까지
+    rows.push(pl.axis ? { k: '회전', v: `${f.posNum(pl.angleDeg)}° · 축 ${f.dir(pl.axis)}` } : { k: '회전', v: '없음' });
     // 391차(NC 382·383차 꼴): 배율은 파일 값 — 소수 6자리로 반올림하던 때는 줄이 보이는(1과 1e-9 넘게 다른) 1.0000001이 「1」, 4e-7이 「0」이었다.
     // 유효 10자리(해석기 PMI·속성 값 글과 같은 자리 — 셈 잡음은 걸러짐), 화면 언어 꼴
     if (Math.abs(pl.scale - 1) > 1e-9) rows.push({ k: '배율', v: pl.scale.toLocaleString(f.locale, { maximumSignificantDigits: 10 }), vData: true });
