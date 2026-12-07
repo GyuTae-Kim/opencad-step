@@ -165,7 +165,12 @@ export class WireSampler {
     for (const l of leaves) {
       if (l.kind === 'curve') {
         const c = curves.get(l.id);
-        if (!c) continue;
+        if (!c) {
+          // 412차: 408~411차 셈(badDims)·지원하지 않는 개체 밖에서 곡선을 만들지 못한 잎(배치·점·방향·곡면·표현을 읽지 못함, 합성 곡선 토막 실패)은
+          // 말없이 빠졌다 — 「읽지 못해 뺀 부분」으로 센다
+          if (this.g.silent.has(l.id)) this.g.badDims.add(l.id);
+          continue;
+        }
         if (!Number.isFinite(c.t0) || !Number.isFinite(c.t1)) {
           this.unbounded++;
           continue;
