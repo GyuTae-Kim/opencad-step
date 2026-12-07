@@ -495,7 +495,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         return v instanceof StepRef ? (geom.direction(v.id) ?? undefined) : null;
       };
       const ax3 = is3 ? axis(n - 1) : null;
-      const sc = num(a[is3 ? n - 2 : n - 1], 1) || 1;
+      // 407차: 배율 칸이 `$`(생략)·`*`(유도 — DERIVED 기호)면 스키마 기본 1. 0·음수(스키마 규칙은 배율 > 0)·수가 아닌 칸(글·열거·참조)은
+      // 읽지 못한 배치(null) — 전에는 0이나 수가 아닌 칸을 `|| 1`로 1로 바꾸고 음수는 그대로 써서 부품을 배율 1·점 대칭 거울로 말없이 그렸다
+      const sv = a[is3 ? n - 2 : n - 1];
+      const sc = sv == null || typeof sv === 'symbol' ? 1 : num(sv);
+      if (!(sc > 0 && Number.isFinite(sc))) return null;
       const org = geom.point(refId(a[is3 ? n - 3 : n - 2]));
       const ax2 = axis(is3 ? n - 4 : n - 3);
       const ax1 = axis(is3 ? n - 5 : n - 4);
