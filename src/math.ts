@@ -107,8 +107,11 @@ export function mul(a: M4, b: M4): M4 {
   return r;
 }
 
-/** 일반 4×4 역행렬(특이하면 단위 행렬) */
-export function invert(m: M4): M4 {
+/**
+ * 일반 4×4 역행렬. 406차: 특이하거나(행렬식 0 — 아주 작은 배율로 사라진 것 포함) 행렬식·그 역수가 수가 아니면(무한·NaN) null —
+ * 전에는 단위 행렬(무한이면 0·NaN 행렬)을 돌려줘 부르는 곳(사상 원천·조립 자리 배치)이 그 배치를 단위로 보고 틀린 배율·자리에 말없이 그렸다
+ */
+export function invert(m: M4): M4 | null {
   const a = m;
   const r = new Float64Array(16);
   const a00 = a[0]!, a01 = a[1]!, a02 = a[2]!, a03 = a[3]!;
@@ -128,8 +131,8 @@ export function invert(m: M4): M4 {
   const b10 = a21 * a33 - a23 * a31;
   const b11 = a22 * a33 - a23 * a32;
   const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-  if (!det) return identity();
   const id = 1 / det;
+  if (!det || !Number.isFinite(det) || !Number.isFinite(id)) return null;
   r[0] = (a11 * b11 - a12 * b10 + a13 * b09) * id;
   r[1] = (a02 * b10 - a01 * b11 - a03 * b09) * id;
   r[2] = (a31 * b05 - a32 * b04 + a33 * b03) * id;
