@@ -303,8 +303,12 @@ export function aspectFaces(f: StepFile): (aspect: number) => number[] {
   };
 }
 
-/** 의미 PMI 목록(많으면 limit개까지) */
-export function semanticPmi(f: StepFile, limit = 2000): StepPmiSemantic[] {
+/**
+ * 의미 PMI 목록(많으면 limit개까지).
+ * 417차: 규격 밖 값 — 수가 아닌 측정값(`1.E400`·`$` — 전: 「?」로 말없이), 위가 아래보다 작은 ± 공차(tolerance_value WR1 밖 — 전: 「-0.05/+0.1」),
+ * 음수 기하 공차 크기(geometric_tolerance WR1 밖 — 전: 「-0.05 mm」)는 그 값만 빼고(행·이름·면은 둠) onBad로 「읽지 못해 뺀 부분」에 센다.
+ */
+export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () => {}): StepPmiSemantic[] {
   const out: StepPmiSemantic[] = [];
   const facesOf = aspectFaces(f);
   /** 측면들 → 면(빈 것은 빼고) */
@@ -324,16 +328,23 @@ export function semanticPmi(f: StepFile, limit = 2000): StepPmiSemantic[] {
     let nominal = '';
     let lower = '';
     let upper = '';
+    let lostLimit = false;
     for (const it of items) {
       const m = measure(f, it);
       if (!m) continue;
-      const t = `${fmt(m.value)}${m.unit ? (m.unit === '°' ? '°' : ` ${m.unit}`) : ''}`;
       const n = m.name.toLowerCase();
+      if (!Number.isFinite(m.value)) {
+        onBad();
+        // 한계 하나만 빼면 남은 하나가 공칭 값처럼 보이므로 한계는 둘 다 뺀다(417차)
+        if (n.includes('lower') || n.includes('upper')) lostLimit = true;
+        continue;
+      }
+      const t = `${fmt(m.value)}${m.unit ? (m.unit === '°' ? '°' : ` ${m.unit}`) : ''}`;
       if (n.includes('lower')) lower = t;
       else if (n.includes('upper')) upper = t;
       else if (!nominal) nominal = t;
     }
-    const v = nominal || (lower && upper ? `${lower} ~ ${upper}` : lower || upper);
+    const v = nominal || (lostLimit ? '' : lower && upper ? `${lower} ~ ${upper}` : lower || upper);
     if (v) dimValue.set(refId(e.args[0]), v);
   }
   const dimTol = new Map<number, string>();
@@ -348,7 +359,10 @@ export function semanticPmi(f: StepFile, limit = 2000): StepPmiSemantic[] {
       const hi = measure(f, refId(range.args[1]));
       if (lo && hi) {
         const sign = (v: number) => (v > 0 ? `+${fmt(v)}` : v === 0 ? '0' : fmt(v));
-        dimTol.set(dim, hi.value > 0 && Math.abs(hi.value + lo.value) < 1e-12 ? `±${fmt(hi.value)}` : `${sign(hi.value)}/${sign(lo.value)}`);
+        // 수가 아닌 한계·위 < 아래(WR1 밖)는 공차를 빼고 센다 — 위 = 아래(폭 0)는 적힌 그대로 둔다(417차)
+        if (!Number.isFinite(lo.value) || !Number.isFinite(hi.value) || hi.value < lo.value) onBad();
+        else
+          dimTol.set(dim, hi.value > 0 && Math.abs(hi.value + lo.value) < 1e-12 ? `±${fmt(hi.value)}` : `${sign(hi.value)}/${sign(lo.value)}`);
       }
     } else if (range.type === 'LIMITS_AND_FITS') dimTol.set(dim, `${text(range.args[1])}${text(range.args[2])}`.trim() || text(range.args[0]));
   }
@@ -384,7 +398,11 @@ export function semanticPmi(f: StepFile, limit = 2000): StepPmiSemantic[] {
         gt = partOf(e, 'GEOMETRIC_TOLERANCE')?.args ?? [];
         datums = refList(partOf(e, 'GEOMETRIC_TOLERANCE_WITH_DATUM_REFERENCE')?.args[0]);
       } else if (e.args.length >= 5) datums = refList(e.args[4]);
-      const mag = measureText(f, refId(gt[2]));
+      // 417차: 수가 아닌·음수 크기(geometric_tolerance WR1 밖)는 크기만 빼고 센다 — 크기 없음(`$`)은 옛 동작
+      const gm = measure(f, refId(gt[2]));
+      const okMag = !!gm && Number.isFinite(gm.value) && gm.value >= 0;
+      if (gm && !okMag) onBad();
+      const mag = okMag ? measureText(f, refId(gt[2])) : '';
       const letters = datums.map((d) => datumLetters(f, d)).filter(Boolean);
       const value = [mag, ...letters].filter(Boolean).join(' | ');
       const row: StepPmiSemantic = { kind: 'tolerance', type, name: text(gt[0]), value, stepId: id };

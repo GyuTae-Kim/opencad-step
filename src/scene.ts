@@ -1049,7 +1049,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   let pmiText = 0;
   if (wantPmi) {
     const anns = guard([], () => findAnnotations(f, (id) => rep(id)?.items ?? null));
-    const semantic = guard([], () => semanticPmi(f));
+    // 417차: 규격 밖 PMI 값(수 아님·뒤집힌 ± 공차·음수 기하 공차 크기)은 그 값만 빼고 읽지 못해 뺀 부분으로 센다(전: 「?」·뒤집힌 공차를 말없이)
+    const semantic = guard([], () => semanticPmi(f, undefined, () => partErrors++));
     const rawViews = guard([], () => readSavedViews(f, geom, () => partErrors++));
     if (anns.length || semantic.length || rawViews.length) {
       pmiMeta = { presentations: [], semantic };
