@@ -1449,11 +1449,21 @@ export class BrepMesher {
     let gaps = 0;
     /** 같은 모서리를 두 번 넘게 쓴 고리가 있다 */
     let overused = false;
-    for (const bid of refList(fe.args[1])) {
+    // 401차: 끊긴 경계(없는 개체·목록 안 `$`)나 고리가 없는 경계(없는 참조·`$`)를 건너뛰면 구멍 경계가 끊긴 판은 구멍이 말없이
+    // 메워지고, 바깥 경계가 끊긴 면은 구멍 모양이 채운 면으로 그려진다 — 모서리 고리의 없는 모서리처럼 읽지 못한 경계로 센다
+    const bids = refList(fe.args[1]);
+    gaps += list(fe.args[1]).length - bids.length;
+    for (const bid of bids) {
       const bnd = this.f.get(bid);
-      if (!bnd) continue;
+      if (!bnd) {
+        gaps++;
+        continue;
+      }
       const loop = this.f.get(refId(bnd.args[1]));
-      if (!loop) continue;
+      if (!loop) {
+        gaps++;
+        continue;
+      }
       const orient = bool(bnd.args[2], true);
       let pts: V3[] = [];
       const edges: LoopEdge[] = [];
