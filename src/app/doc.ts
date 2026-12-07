@@ -535,17 +535,26 @@ export function sceneCounts(s: Scene3d): { triangles: number; meshes: number } {
 
 // ───────────────────────── 제품 나무 ─────────────────────────
 
+/**
+ * 목록을 끝에 하나씩 붙인다 — 펼침 인자(`out.push(...list)`)는 인자 수가 엔진 한도(Safari 65,536 · V8은 호출 쌓기 —
+ * 25만이면 넘침)를 넘으면 RangeError라, 그물이 수만 개 든 마디(구조 없는 파일의 뿌리 · MAPPED_ITEM 자리)에서 멈췄다(395차)
+ */
+export function pushAll<T>(out: T[], list: readonly T[]): T[] {
+  for (const v of list) out.push(v);
+  return out;
+}
+
 /** 마디와 그 아래 모든 그물 id */
 export function subtreeMeshIds(n: ProductNode, out: string[] = []): string[] {
-  out.push(...n.meshIds);
+  pushAll(out, n.meshIds);
   for (const c of n.children) subtreeMeshIds(c, out);
   return out;
 }
 
 /** 마디와 그 아래 모든 그물·선 묶음 id */
 export function subtreeItemIds(n: ProductNode, out: string[] = []): string[] {
-  out.push(...n.meshIds);
-  if (n.lineIds) out.push(...n.lineIds);
+  pushAll(out, n.meshIds);
+  if (n.lineIds) pushAll(out, n.lineIds);
   for (const c of n.children) subtreeItemIds(c, out);
   return out;
 }

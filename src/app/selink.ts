@@ -9,7 +9,7 @@
  * 마디 아래 형상을 모두 골랐으면 그 마디 하나로 쓰고(위로 올라가며 묶는다), 나무에 없는 항목(표현 PMI 선 등)은 담지 않는다.
  * 너무 길면(기본 1,500자 넘음) 나무 차례로 앞의 것만 담는다 — 받는 쪽 주소 길이 한도(메신저·메일)에 걸리지 않게.
  */
-import { nodeItems, productAt, subtreeItemIds, type ProductNode } from './doc';
+import { nodeItems, productAt, pushAll, subtreeItemIds, type ProductNode } from './doc';
 
 /** 보기 링크의 고른 것 글 길이 한도(낱말과 쉼표) */
 export const SEL_MAX_CHARS = 1500;
@@ -31,12 +31,12 @@ export function selectionTokens(roots: readonly ProductNode[], ids: readonly str
       const r = visit(c, `${key}/${i}`);
       full &&= r.full;
       any ||= r.any;
-      out.push(...r.out);
+      pushAll(out, r.out);
     });
     return full && any ? { full, any, out: [key] } : { full, any, out };
   };
   const tokens: string[] = [];
-  roots.forEach((r, i) => tokens.push(...visit(r, String(i)).out));
+  roots.forEach((r, i) => pushAll(tokens, visit(r, String(i)).out));
   return compress(tokens);
 }
 
