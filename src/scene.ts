@@ -1226,7 +1226,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   // 402차: 읽지 못한 점이 있어 그리지 않은 선 형상·PMI의 다각 고리
   partErrors += wire.broken;
   // 409차: VECTOR 크기를 읽지 못해 뺀 매개변수로 자른 선(와이어·주석·합성 곡선 토막·PCURVE 2D 선)
-  partErrors += geom.badLineScale.size;
+  // 410차: 반축·초점 거리를 읽지 못해(수 아님·스키마 밖) 뺀 와이어 쌍곡선·포물선
+  partErrors += geom.badDims.size;
   if (partErrors) warnings.push(`읽지 못해 뺀 부분 ${partErrors}곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)`);
   if (!meshes.length && !lines.length && !points.length) warnings.push('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)');
 
