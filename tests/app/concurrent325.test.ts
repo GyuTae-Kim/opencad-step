@@ -95,6 +95,8 @@ describe('325차 소스 글: 판정 자리 표·숨김 표·입력 길을 막는
       [
         '(forced-colors: active) and (max-width: 759.98px)',
         '(max-width: 759.98px)',
+        // 392차 낮은 시트(포인터 없음 — 좁고 낮은 마우스 창도 패널째 굴림·본문 최소, 숨김 없음 — shortsheet392)
+        '(max-width: 759.98px) and (max-height: 499.98px)',
         '(max-width: 759.98px), (pointer: coarse)',
         '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)',
         '(pointer: coarse)',
