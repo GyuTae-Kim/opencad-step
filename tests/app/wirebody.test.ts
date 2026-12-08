@@ -98,7 +98,8 @@ describe('선 형상(와이어프레임 곡선) 바디 줄', () => {
     expect(resolveTokens(d.products, ['0/0.1-2', '0/1.2'])).toEqual({ ids: [bracket!.meshIds[0]!, l1!.id, l2!.id], open: ['0/0', '0/1'] });
     // 예전 링크의 입체 낱말은 그대로, 차례를 넘는 낱말은 건너뛴다
     expect(resolveTokens(d.products, ['0/0.1'])).toEqual({ ids: [bracket!.meshIds[0]!], open: ['0/0'], body: bracket!.meshIds[0]! });
-    expect(resolveTokens(d.products, ['0/2.2'])).toEqual({ ids: [], open: [] });
+    // 446차: 건너뛴 낱말은 없는 자리 셈(missing — viewpartial446)
+    expect(resolveTokens(d.products, ['0/2.2'])).toEqual({ ids: [], open: [], missing: 1 });
   });
 
   it('다시 삼각화해도 고른 선 형상 바디를 잇는다(표현 PMI 선은 바디로 잇지 않는다)', () => {

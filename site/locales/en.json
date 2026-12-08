@@ -776,6 +776,7 @@
   "주소에서 파일을 받지 못했습니다 — 인터넷 연결을 확인하십시오.": "Failed to retrieve the file from the address — check your internet connection.",
   "주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.": "Applied the view from the address (camera, section, selection, explode).",
   "주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.": "Applied the view from the address (camera, section, explode). The selection in the link is not in this document.",
+  "주소의 보기(카메라·단면·고른 것 일부·분해)를 적용했습니다. 링크의 고른 것 가운데 일부는 이 문서에 없습니다.": "Applied the view from the address (camera, section, part of the selection, explode). Some of the selection in the link is not in this document.",
   "주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).": "Could not read the view link in the address (the link is cut off or altered).",
   "주철": "Cast iron",
   "중심": "Center",
