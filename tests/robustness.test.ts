@@ -275,10 +275,13 @@ describe('깨진 파일·다른 스키마 안내', () => {
     const ifc = full.replace(/FILE_SCHEMA\(\('[^']*'\)\);/, "FILE_SCHEMA(('IFC4'));");
     expect(headSchemas(enc(ifc))).toEqual(['IFC4']);
     await expect(parseStepFile('building.ifc', enc(ifc))).rejects.toThrow(IFC_MESSAGE);
-    // 알림의 「IFC 뷰어 열기」 단추가 여는 곳: STEP 앱과 같은 언어 쪽
-    expect(ifcViewerUrl('/opencad-step/')).toBe('https://gyutae-kim.github.io/opencad-ifc/');
-    expect(ifcViewerUrl('/opencad-step/zh-CN/')).toBe('https://gyutae-kim.github.io/opencad-ifc/zh-CN/');
-    expect(ifcViewerUrl('/opencad-step/de/index.html')).toBe('https://gyutae-kim.github.io/opencad-ifc/de/');
+    // 알림의 「IFC 뷰어 열기」 단추가 여는 곳: STEP 앱 화면 언어(screenLanguage) 쪽 — 한국어·사전 없는 언어는 뿌리
+    expect(ifcViewerUrl('ko')).toBe('https://gyutae-kim.github.io/opencad-ifc/');
+    expect(ifcViewerUrl('en')).toBe('https://gyutae-kim.github.io/opencad-ifc/en/');
+    expect(ifcViewerUrl('ja')).toBe('https://gyutae-kim.github.io/opencad-ifc/ja/');
+    expect(ifcViewerUrl('zh-CN')).toBe('https://gyutae-kim.github.io/opencad-ifc/zh-CN/');
+    expect(ifcViewerUrl('de')).toBe('https://gyutae-kim.github.io/opencad-ifc/de/');
+    expect(ifcViewerUrl('vi')).toBe('https://gyutae-kim.github.io/opencad-ifc/');
     // 기계 CAD 스키마는 그대로 연다
     expect(headSchemas(enc(full))).toEqual(['AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }']);
     await expect(parseStepFile('block.stp', enc(full))).resolves.toBeDefined();

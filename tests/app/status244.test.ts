@@ -395,15 +395,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 302차: 깨진 보기 링크 경고 하나(timing243 W7 — app.ts start hashView)를 더해 70 → 71(띄우는 자리 67 + 넘기는 자리 4)
   // 314차: 최근 문서 지운 뒤 「되돌리기」 알림 하나(timing243 A5 — app.ts forgetRecent, undo314)를 더해 71 → 72(띄우는 자리 68 + 넘기는 자리 4)
   // 357차: 빈 목록 놓기 알림(timing243 W6 — app.ts bindWindow 놓기, emptydrop357)을 더해 72 → 73(띄우는 자리 69 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 73(띄우는 자리 69 + 넘기는 자리 4)', () => {
+  // IFC 뷰어 단추(PR #502): IFC 안내 오류 알림(timing243 A6 — app.ts load catch의 showError, 「IFC 뷰어 열기」)을 더해 73 → 74(띄우는 자리 70 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 74(띄우는 자리 70 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(73);
+    expect(n).toBe(74);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([18, 69, 13, 56]);');
+    expect(t243).toContain('.toEqual([19, 70, 14, 56]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

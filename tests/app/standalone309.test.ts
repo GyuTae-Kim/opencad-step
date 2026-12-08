@@ -6,7 +6,8 @@
  * 안전 영역, (라) 머리 색·상태 막대·첫 바탕, (마) 새 판·오류 알림이 앱 안 「새로 고침」을 주는지, (바) 고침이 보통 탭을 바꾸지 않는지.
  * README 개발 절 309차 문단·.runtime/r309 표(#1~#26)와 같은 번호. 고치기 전 실패: #5(독립 창에서 「주소 막대에 넣었습니다」·주소 바뀜), #6(처음 화면으로 돌아갈 길 없음 —
  * 「앱 설정」에 「새로 고침」 없음), #9(설치 앱으로 파일 여럿을 열면 첫 파일만 말없이 — STEP이 아니면 그 파일을 열다 실패), #17(대화 상자가 안전 영역 밖까지).
- * - 1부 소스 글: 바깥 링크마다 target·rel, 쪽을 떠나는 길 0, 붙은 띠·고정 요소마다 안전 영역 표, manifest·메타 값, 앱 안 「새로 고침」 자리.
+ * - 1부 소스 글: 바깥 링크마다 target·rel, 쪽을 떠나는 길 0(새 창+noopener window.open은 표 OPENS — IFC 뷰어 단추, PR #502), 붙은 띠·고정 요소마다 안전 영역 표,
+ *   manifest·메타 값, 앱 안 「새로 고침」 자리.
  * - 2부 실제 앱(StepApp — jsdom, main.ts 차례, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker — dragdrop268 꼴): matchMedia `(display-mode: standalone)` 참(Android·데스크톱)·
  *   navigator.standalone 참(iOS)·둘 다 거짓(보통 탭) 세 꼴로 보기 링크 대체 길·앱 설정 메뉴·링크를 보고, launchQueue 가짜로 설치 앱 파일 열기(여럿·둘째·잇달아·주소만)를 본다.
  *   시험은 어긴 것 목록 전체를 메시지로 낸다.
@@ -64,11 +65,18 @@ const LINK_BAR = '클립보드를 쓸 수 없어 주소 막대에 보기 링크�
 const LINK_BLOCKED = '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다.';
 const oneOnly = (name: string): string => `한 번에 파일 하나만 엽니다 — ${isolateText(name)}을(를) 엽니다.`;
 const RELOAD = '새로 고침';
+/**
+ * 새 창 window.open 자리(파일: 부름 — 새 창 '_blank'·'noopener'): 쪽을 떠나지 않고(새 창 링크 target=_blank·rel=noopener와 같은 꼴) 독립 창에서도 앱 창이 남는다.
+ * IFC 뷰어 단추(PR #502): IFC 안내 오류 알림의 동작 단추(알림 동작은 단추 꼴 — 링크가 아님)가 OpenCAD IFC 뷰어를 화면 언어 쪽으로. 그 밖의 window.open은 쪽을 떠나는 길
+ */
+const OPENS = ["src/app/app.ts: window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener')"];
 
 describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영역·머리 색', () => {
-  it('(가) 바깥 링크는 모두 새 창(target=_blank·rel=noopener — 내려받기 a[download]는 셈 밖), 쪽을 떠나는 길(window.open·location 바꿈) 0, 다시 읽기는 dom.ts page 하나', () => {
+  // IFC 뷰어 단추(PR #502): window.open 0 → 새 창+noopener 표(OPENS) — 그 밖의 window.open(같은 창·opener 남김)은 그대로 쪽을 떠나는 길
+  it('(가) 바깥 링크는 모두 새 창(target=_blank·rel=noopener — 내려받기 a[download]는 셈 밖), 쪽을 떠나는 길(새 창이 아닌 window.open·location 바꿈) 0 — 새 창 window.open은 표(IFC 뷰어 단추 하나), 다시 읽기는 dom.ts page 하나', () => {
     const bad: string[] = [];
     const links: string[] = [];
+    const opens: string[] = [];
     for (const f of tsFiles('src'))
       for (const m of read(f).matchAll(/h\('a', \{([^}]*)\}/g)) {
         const attrs = m[1]!;
@@ -78,12 +86,15 @@ describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영�
       }
     for (const f of tsFiles('src')) {
       const t = read(f).replace(/^\s*(?:\/\/|\*).*$/gm, '');
-      for (const re of [/window\.open\(/, /location\.assign\(/, /location\.replace\(/, /location\.href = /])
+      const newTab = [...t.matchAll(/window\.open\([^\n]*?, '_blank', 'noopener'\)/g)].map((m) => `${f}: ${m[0]}`);
+      opens.push(...newTab);
+      if ((t.match(/window\.open\(/g) ?? []).length !== newTab.length) bad.push(`${f}: 쪽을 떠나는 길 — 새 창('_blank'·'noopener')이 아닌 window.open`);
+      for (const re of [/location\.assign\(/, /location\.replace\(/, /location\.href = /])
         if (re.test(t)) bad.push(`${f}: 쪽을 떠나는 길 ${re}`);
       if (/location\.reload\(\)/.test(t) && f !== 'src/app/dom.ts') bad.push(`${f}: page.reload 밖의 다시 읽기`);
     }
     if (!DOM.includes('export const page = { reload: (): void => location.reload() };')) bad.push('dom.ts page.reload 자리 없음');
-    expect([links, bad], bad.join('\n')).toEqual([['src/app/app.ts: TOOLS_URL', 'src/app/app.ts: REPO_URL'], []]);
+    expect([links, opens, bad], bad.join('\n')).toEqual([['src/app/app.ts: TOOLS_URL', 'src/app/app.ts: REPO_URL'], OPENS, []]);
   });
 
   it('(가)(나)(마) 독립 창 판정 하나로 보기 링크 대체 길·앱 설정 「새로 고침」을 가르고, 설치 앱 파일 열기는 끌어 놓기와 같은 firstFile, 새 판·받지 못한 조각 알림은 앱 안 「새로 고침」', () => {
