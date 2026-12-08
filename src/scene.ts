@@ -1093,6 +1093,30 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
     return out;
   };
+  // 442차: 사상 방문이 같은 행렬로 따라가는 제품 고리를 못 읽은 모양 정의 표현(398차) — 사상 원천 무리(원천과 같은 좌표로 이은 표현, 사상 방문과 같은 linkedReps 셈)에 든
+  // unlinkedReps. 원천 무리 안의 사상 항목(자기를 비추는 고리)은 440·441차처럼 세지 않는다. 그런 표현이 없거나 사상 원천이 없으면 훑지 않는다
+  const mappedUnlinkedReps = (): Set<number> => {
+    const out = new Set<number>();
+    if (!unlinkedReps.length || !f.idsOfType('REPRESENTATION_MAP').length) return out;
+    const unlinked = new Set(unlinkedReps);
+    const groups = new Map<number, number[]>();
+    for (const h of f.allIds()) {
+      const ht = f.typeOf(h);
+      if (!ht.endsWith('REPRESENTATION') && ht !== 'COMPLEX') continue;
+      for (const it of rep(h)?.items ?? []) {
+        if (f.typeOf(it) !== 'MAPPED_ITEM') continue;
+        const mi = f.get(it);
+        const map = mi ? f.get(refId(mi.args[1])) : undefined;
+        const r = map ? refId(map.args[1]) : 0;
+        if (!r) continue;
+        let group = groups.get(r);
+        if (!group) groups.set(r, (group = linkedReps([r], repOwner.get(r))));
+        if (group.includes(h)) continue;
+        for (const g of group) if (unlinked.has(g)) out.add(g);
+      }
+    }
+    return out;
+  };
   // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
   if (!meshes.length) {
     const mappedReps = new Set<number>();
@@ -1104,8 +1128,13 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const orphan: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     // 제품 구조에서 선 형상을 하나도 못 찾았으면 구조 밖 선 형상도 찾는다
     const orphanWires = wantCurves && lines.length === 0 && points.length === 0;
-    for (let q = 0; q < f.count; q++) {
-      const id = f.allIds()[q]!;
+    // 442차: 사상 원천 무리에 든 제품 고리를 못 읽은 모양 정의 표현은 끝으로 미룬다(그런 표현이 있으면 개체 차례를 한 번 더 돌며 그것만) — 전에는 그 표현이 사상 항목을
+    // 든 표현보다 먼저 적혔으면 제 좌표에 한 번 그리고 뒤 사상 방문이 사상 자리마다 또 그려, 같은 구조가 개체 번호 차례에 따라 다른 그림이었다. 사상 방문이 놓지
+    // 않았으면(사상 배치를 모두 못 읽음 — 읽지 못해 뺀 부분에 셈) 440차 판단대로 제 좌표에 그린다
+    const later = mappedUnlinkedReps();
+    for (let q = 0; q < (later.size ? 2 : 1) * f.count; q++) {
+      const id = f.allIds()[q % f.count]!;
+      if (later.has(id) !== (q >= f.count)) continue;
       if (visitedReps.has(id) || mappedReps.has(id) || unplacedReps.has(id)) continue;
       if (onlyMapped.has(id)) continue;
       const t = f.typeOf(id);
