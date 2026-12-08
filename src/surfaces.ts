@@ -25,6 +25,11 @@ export abstract class Surface {
   v0 = -Infinity;
   v1 = Infinity;
   planar = false;
+  /**
+   * 곡면이 선·점·원으로 무너져 넓이가 없음(ISO 10303-42 4.5.57 surface IP1 「넓이가 0이 아님」 밖 — 420차). 면 쪽(brep.ts)이 삼각화하기 전에
+   * 「곡면 X을(를) 읽지 못함」으로 센다
+   */
+  collapsed = false;
   poles: Pole[] = [];
   /** 안쪽 나눔에서 한 모서리가 넘지 말아야 할 매개변수 간격 */
   maxStepU = Infinity;
@@ -557,6 +562,8 @@ export class RevolutionSurface extends Surface {
       maxR = Math.max(maxR, len(sub(q, scale(ax, dot(q, ax)))));
     }
     this.onAxis = maxR >= 0 && maxR <= eps;
+    // 420차: 이 곡면을 띄운 OFFSET_SURFACE도 넓이가 없다
+    this.collapsed = this.onAxis;
     // 축에 닿는 곡선 끝은 극점
     for (const t of [c.t0, c.t1]) {
       if (!Number.isFinite(t)) continue;
@@ -633,6 +640,20 @@ function perpendicular(a: V3): V3 {
   return normalize(sub(t, scale(a, dot(t, a))));
 }
 
+/**
+ * 곡선이 한 점인지(420차): 정의역 표본 17점이 모두 첫 점의 허용(좌표 크기 × 1e-9) 안이면 그 사이 64점을 더 본다(419차 축 위 판단과 같은 꼴).
+ * 무한 정의역은 −1~1(LINE은 방향 크기가 0이 아니라 한 점이 될 수 없다)
+ */
+function pointCurve(c: Curve): boolean {
+  const a = Number.isFinite(c.t0) ? c.t0 : -1;
+  const b = Number.isFinite(c.t1) ? c.t1 : 1;
+  const p0 = c.point(a);
+  const eps = 1e-9 * (1 + Math.max(Math.abs(p0[0]), Math.abs(p0[1]), Math.abs(p0[2])));
+  for (let i = 1; i <= 16; i++) if (!(dist(c.point(a + ((b - a) * i) / 16), p0) <= eps)) return false;
+  for (let i = 0; i < 64; i++) if (!(dist(c.point(a + ((b - a) * (i + 0.5)) / 64), p0) <= eps)) return false;
+  return true;
+}
+
 /** 곡선을 한 방향으로 민 곡면: u = 곡선 매개변수, v = 민 길이(벡터 배수) */
 export class ExtrusionSurface extends Surface {
   readonly kind = 'extrusion';
@@ -648,6 +669,10 @@ export class ExtrusionSurface extends Surface {
     this.dn = normalize(d);
     if (c.linear) this.planar = true;
     if (c instanceof BSplineCurve) this.maxStepU = (c.t1 - c.t0) / Math.max(2, c.bp.length - 1);
+    // 420차: 쓸린 곡선이 한 점이면(조절점이 모두 같은 B-스플라인·점이 모두 같은 꺾은선·한 매개변수로 자른 곡선 — ISO 10303-42 4.5.23 curve IP2
+    // 「호 길이 > 0」 밖) 곡면이 민 방향 선으로 무너진다. 경계가 곡면 위에서 넓이 없는 틈이 되어 정의역 전체로 가다 「경계 없는 면(정의역이 무한)」으로
+    // 실제와 다른 까닭을 댔다
+    this.collapsed = pointCurve(c);
   }
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
@@ -847,6 +872,30 @@ export class OffsetSurface extends Surface {
     this.planar = base.planar;
     this.maxStepU = base.maxStepU;
     this.maxStepV = base.maxStepV;
+    // 420차: 띄움 거리가 바탕의 곡률 반지름을 모두 상쇄하면(원기둥·구 거리 = −반지름, 원환 거리 = −관 반지름) 곡면이 축 선·한 점·중심 원으로
+    // 무너진다 — offset_surface에는 값 WHERE가 없어 거리 값은 맞지만 결과가 ISO 10303-42 4.5.57 surface IP1 「넓이가 0이 아님」 밖이다.
+    // 경계 모서리는 그 위에 없어, 원기둥 꼴은 띄움을 무시한 바탕 자리에, 구·원환 꼴은 중심 점·원까지 모이는 뾰족한 삼각형으로 말없이 그려졌다
+    this.collapsed = base.collapsed || (!base.planar && d !== 0 && this.arealess());
+  }
+  /** 정의역 안 5 × 5점에서 넓이 요소(|∂u × ∂v|)가 모두 바탕의 1e-6배 아래인지(바탕이 특이점인 표본은 뺌 — 남은 표본이 없으면 아님) */
+  private arealess(): boolean {
+    const span = (a: number, b: number): [number, number] =>
+      Number.isFinite(a) ? (Number.isFinite(b) ? [a, b] : [a, a + 2]) : Number.isFinite(b) ? [b - 2, b] : [-1, 1];
+    const [ua, ub] = span(this.u0, this.u1);
+    const [va, vb] = span(this.v0, this.v1);
+    let seen = 0;
+    for (let i = 1; i <= 5; i++)
+      for (let j = 1; j <= 5; j++) {
+        const u = ua + ((ub - ua) * i) / 6;
+        const v = va + ((vb - va) * j) / 6;
+        const [, bu, bv] = this.base.derivs(u, v);
+        const area = len(cross(bu, bv));
+        if (!(area > 0 && Number.isFinite(area))) continue;
+        const [, su, sv] = this.derivs(u, v);
+        if (!(len(cross(su, sv)) <= area * 1e-6)) return false;
+        seen++;
+      }
+    return seen > 0;
   }
   point(u: number, v: number): V3 {
     return addScaled(this.base.point(u, v), this.base.normal(u, v), this.d);
