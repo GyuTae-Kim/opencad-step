@@ -1023,6 +1023,16 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     deepBelow.add(pd);
     for (const use of children.get(pd) ?? []) stack.push(use.child);
   }
+  // 430차: 장면 한도에 걸렸으면 제품 구조 안(뿌리에서 닿는) 제품 정의 — 그 가운데 놓인 자리가 없는 것은 한도 밖이라 그 PMI·보기를 원점에 놓지 않는다(장면 한도 경고에 듦)
+  const inTree = new Set<number>();
+  if (capped) {
+    for (const stack = [...roots]; stack.length; ) {
+      const pd = stack.pop()!;
+      if (inTree.has(pd)) continue;
+      inTree.add(pd);
+      for (const use of children.get(pd) ?? []) stack.push(use.child);
+    }
+  }
   // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
   if (!meshes.length) {
     const mappedReps = new Set<number>();
@@ -1054,7 +1064,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   }
   // 표현 밖에 홀로 있는 입체(표현이 없는 파일)
   // 429차: 깊이 상한에서 멈춘 조립이 있으면 타지 않는다 — 그 입체는 멈춘 자리 아래 표현 안에 있어 원점에 그리게 된다(깊이 경고에 셈)
-  if (!meshes.length && !deepCut) {
+  // 430차: 장면 한도에 걸린 파일도 같다 — 그 입체는 한도 밖 부품의 표현 안에 있다(장면 한도 경고에 듦)
+  if (!meshes.length && !deepCut && !capped) {
     const lone: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     const used = new Set<number>();
     for (const t of ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'SHELL_BASED_SURFACE_MODEL', 'TESSELLATED_SOLID']) {
@@ -1120,7 +1131,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         return 0;
       };
       let dmia: Map<number, number> | null = null;
-      const placeOf = new Map<number, { m: M4 | null; deep?: boolean; k: number; angle: number; name: string }>();
+      const placeOf = new Map<number, { m: M4 | null; deep?: boolean; cap?: boolean; k: number; angle: number; name: string }>();
       const place = (model: number) => {
         let p = placeOf.get(model);
         if (p) return p;
@@ -1148,8 +1159,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         const lostHere = !!pd && lostPd.has(pd) && !pdWorld.has(pd);
         // 429차: 깊이 상한에서 멈춘 조립 아래에만 있는 부품도 원점에 놓지 않는다(m null · deep — 그 주석·보기를 빼고 깊이 경고에 센다)
         const deepHere = !!pd && !lostHere && deepBelow.has(pd) && !pdWorld.has(pd);
-        p = { m: lostHere || deepHere ? null : (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
+        // 430차: 장면 한도로 방문하지 못한 부품도 원점에 놓지 않는다(m null · cap — 그 주석·보기는 빼고 장면 한도 경고에 든다)
+        const capHere = !!pd && !lostHere && !deepHere && inTree.has(pd) && !pdWorld.has(pd);
+        p = { m: lostHere || deepHere || capHere ? null : (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
         if (deepHere) p.deep = true;
+        if (capHere) p.cap = true;
         placeOf.set(model, p);
         return p;
       };
@@ -1173,7 +1187,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         }
         if (!pl.m) {
           if (pl.deep) deepCut++;
-          else partErrors++;
+          else if (!pl.cap) partErrors++;
           return;
         }
         const segs: number[] = [];
@@ -1211,7 +1225,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
             const m = pl.m;
             if (!m) {
               if (pl.deep) deepCut++;
-              else partErrors++;
+              else if (!pl.cap) partErrors++;
               return;
             }
             const pt = (p: V3): V3 => transformPoint(m, [p[0] * k, p[1] * k, p[2] * k]);
