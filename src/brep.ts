@@ -13,7 +13,7 @@ import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, len, makeFrame, sub, type V3 } from './math';
 import { bool, list, numList, refId, refList, type StepFile } from './part21';
-import { ConeSurface, CylinderSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
+import { ConeSurface, CylinderSurface, ExtrusionSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
 import type { EdgeParam, FaceFluxJob, ItemPropsJob, LoopEdge } from './propsjob';
 import { distToSegment, type FacePolygon, type MeshOut, newell, tessellateFace, tessellatePlanarLoops } from './tessellate';
@@ -1536,6 +1536,10 @@ export class BrepMesher {
       surf = this.g.axisFromCircles(surfId, curves, loops.flat()) ?? surf;
     }
     if (info) surfaceInfo(surf, sameSense, poly, info);
+    // 422차: 쓸린 곡선이 민 방향을 품는 평면 위인 돌출 곡면(surfaces.ts flat — 평면 조각)은 매개변수 공간에서 곧은 경계가 굽어, 다듬기가
+    // 면 밖(상자 밖 정점·뒤집힌 삼각형)까지 그려 넓이가 25 → 32.4로 늘었다. 면은 곡면의 부분이고 영역은 경계 고리가 정하므로(ISO 10303-42
+    // face_surface) 경계 고리로 구한 평면으로 삼각화한다(면 종류 글은 돌출 그대로 — 위 surfaceInfo). 고리가 한 평면 위가 아니면 지금 길
+    if (!poly && surf instanceof ExtrusionSurface && surf.flat) surf = planeFromLoops(loops, sameSense, this.tol.chord) ?? surf;
     // 경계 고리에서 읽지 못한 모서리가 있으면 고리가 끊겨 면 모양을 알 수 없다 — 남은 모서리를 곧게 이어 그리면 틀린 모양이 된다
     // (57차 퍼징 — 중간에 끊긴 파일). 실제 파일의 모서리는 늘 읽힌다(지원하지 않는 곡선도 두 꼭짓점을 잇는 선분으로 읽는다)
     if (gaps) return '경계 모서리를 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)';
