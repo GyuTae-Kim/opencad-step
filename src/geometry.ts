@@ -455,12 +455,16 @@ export class Geometry {
     }
     if (e.type.includes('B_SPLINE_CURVE') || e.type.includes('BEZIER_CURVE') || e.type.includes('UNIFORM_CURVE') || e.parts) {
       const nc = this.nurbsCurve(e);
-      if (nc) return new BSplineCurve(nc);
+      if (nc instanceof NurbsCurve) return new BSplineCurve(nc);
+      // 450차: 조절점을 읽지 못한 곡선은 모르는 종류가 아니다 — 와이어 쪽은 셈 없이 null(curve()가 silent에 적어 wire.ts가 「읽지 못해 뺀 부분」으로 셈).
+      // 면 모서리는 「지원하지 않는 개체」 그대로(빼면 408차 선분이 경고 없이 남음 — 경고 길 판단 거리, 402차 POLYLINE과 같은 꼴)
+      if (nc === 'unread' && !forEdge) return null;
     }
     return this.miss(e.type);
   }
 
-  private nurbsCurve(e: StepEntity): NurbsCurve | null {
+  /** 450차: 조절점을 읽지 못하면(끊긴 참조·수 아닌 좌표 — 규격 밖 값과 달리 모르는 꼴이 아님) 'unread' */
+  private nurbsCurve(e: StepEntity): NurbsCurve | 'unread' | null {
     let degree: number;
     let ctrlIds: number[];
     let mults: number[] | null = null;
@@ -495,7 +499,8 @@ export class Geometry {
     }
     const ctrl = ctrlIds.map((i) => this.point(i)).filter((p): p is V3 => !!p);
     // 읽지 못한 조절점이 있으면(끊긴 파일 등) 곡선 전체를 읽지 못한 것으로 본다 — 빼고 이으면 매듭·무게가 어긋난 엉뚱한 곡선이 된다
-    if (ctrl.length !== ctrlIds.length || ctrl.length < 2 || !(degree >= 1 && degree <= MAX_DEGREE)) return null;
+    if (ctrl.length !== ctrlIds.length) return 'unread';
+    if (ctrl.length < 2 || !(degree >= 1 && degree <= MAX_DEGREE)) return null;
     const n = ctrl.length;
     // 414차: 조절점 수 ≥ 차수 + 1(ISO 10303-42 constraints_param_b_spline — up_cp ≥ degree). 모자라면 유효 매듭 구간이 없어(U[p] ≥ U[n])
     // 한 점·NaN(와이어 묶음의 이웃 선까지 사라짐)으로 그려졌다
