@@ -36,6 +36,11 @@ export abstract class Surface {
    * 공간으로 옮길 때(tessellate.ts mapLoop) 가로지르는 점을 넣는다
    */
   foldsU: number[] = [];
+  /**
+   * 428차: foldsU의 v 판 — 회전 곡면은 쓸린 곡선의 매개변수가 v라 곡선이 꺾이는 값(curveFolds)에서 곡면이 v = 그 값인 원을 따라 꺾인다.
+   * 다듬기(tessellate.ts faceMetric·refineMesh)가 꺾임 선을 걸쳐 법선 회전율을 재거나 걸친 모서리를 가운데에서 나누지 않게 쓴다
+   */
+  foldsV: number[] = [];
   poles: Pole[] = [];
   /** 안쪽 나눔에서 한 모서리가 넘지 말아야 할 매개변수 간격 */
   maxStepU = Infinity;
@@ -582,6 +587,8 @@ export class RevolutionSurface extends Surface {
     // 420차: 이 곡면을 띄운 OFFSET_SURFACE도 넓이가 없다
     this.collapsed = this.onAxis;
     this.flat = !this.onAxis && normalPlaneCurve(c, ax);
+    // 428차: 쓸린 곡선이 꺾이는 값(꺾은선 꼭짓점·겹친 매듭·이음매)에서 곡면이 v = 그 값인 원을 따라 꺾인다(원기둥 띠 → 원뿔 띠 꼴)
+    if (!this.onAxis) this.foldsV = curveFolds(c);
     // 축에 닿는 곡선 끝은 극점
     for (const t of [c.t0, c.t1]) {
       if (!Number.isFinite(t)) continue;
@@ -723,6 +730,21 @@ function normalPlaneCurve(c: Curve, n: V3): boolean {
   return true;
 }
 
+/**
+ * 곡선 미분이 끊기는(C0) 안쪽 매개변수 값 — 424차 꺾은선(POLYLINE — 꼭짓점이 정수 매개변수) 꼭짓점, 427차 p차 B-스플라인의 겹수 ≥ p인 안쪽 매듭
+ * (1차는 모든 안쪽 매듭)·이은 곡선(COMPOSITE_CURVE — 토막 k가 [k, k+1]) 이음매. 닫힌 곡선은 빈 목록(돌출 곡면 foldsU·428차 회전 곡면 foldsV)
+ */
+function curveFolds(c: Curve): number[] {
+  const out: number[] = [];
+  if (c.period) return out;
+  if (c instanceof PolylineCurve) for (let k = 1; k < c.pts.length - 1; k++) out.push(k);
+  else if (c instanceof BSplineCurve) {
+    const { p, U } = c.nc.basis;
+    return c.bp.slice(1, -1).filter((k) => U.filter((x) => x === k).length >= p);
+  } else if (c instanceof CompositeCurve) for (let k = 1; k < c.segs.length; k++) out.push(k);
+  return out;
+}
+
 /** 곡선을 한 방향으로 민 곡면: u = 곡선 매개변수, v = 민 길이(벡터 배수) */
 export class ExtrusionSurface extends Surface {
   readonly kind = 'extrusion';
@@ -752,14 +774,8 @@ export class ExtrusionSurface extends Surface {
     this.flat = !c.linear && !this.collapsed && planeCurve(c, this.dn);
     // 424차: 꺾은선(POLYLINE — 꼭짓점이 정수 매개변수)·1차 B-스플라인(안쪽 매듭)은 꼭짓점에서 곡선 미분이 끊겨 곡면이 그 민 선에서 꺾인다(닫힌 곡선은 빼고).
     // 427차: p차 B-스플라인은 안쪽 매듭 겹수가 p 이상이면 그 매듭에서 C0(B-스플라인 기저는 겹수 k인 매듭에서 C^(p−k))이라 같은 꼴로 꺾이고
-    // (1차는 모든 안쪽 매듭), 이은 곡선(COMPOSITE_CURVE — 토막 k가 [k, k+1])은 토막 이음매 k에서 매개변수화의 미분이 끊긴다
-    if (!c.period && !this.collapsed) {
-      if (c instanceof PolylineCurve) for (let k = 1; k < c.pts.length - 1; k++) this.foldsU.push(k);
-      else if (c instanceof BSplineCurve) {
-        const { p, U } = c.nc.basis;
-        this.foldsU = c.bp.slice(1, -1).filter((k) => U.filter((x) => x === k).length >= p);
-      } else if (c instanceof CompositeCurve) for (let k = 1; k < c.segs.length; k++) this.foldsU.push(k);
-    }
+    // (1차는 모든 안쪽 매듭), 이은 곡선(COMPOSITE_CURVE — 토막 k가 [k, k+1])은 토막 이음매 k에서 매개변수화의 미분이 끊긴다(curveFolds)
+    if (!this.collapsed) this.foldsU = curveFolds(c);
   }
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
