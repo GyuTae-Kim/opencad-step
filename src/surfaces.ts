@@ -659,10 +659,44 @@ function lineCurve(c: Curve, dn: V3): boolean {
   return true;
 }
 
+/**
+ * 422차: 곡선이 첫 점을 지나고 방향 dn(단위 벡터)을 품는 평면 위에만 있는지 — 정의역 표본 16점 가운데 dn 선에서 가장 먼 점으로 평면을
+ * 정하고, 그 16점과 사이 64점이 모두 평면의 허용(lineCurve와 같은 좌표 크기 × 1e-9) 안이면 참. dn 선 위에만 있는 곡선(lineCurve)과
+ * dn이 0 벡터면 평면을 정하지 못해 거짓. 무한 정의역은 −1~1
+ */
+function planeCurve(c: Curve, dn: V3): boolean {
+  const a = Number.isFinite(c.t0) ? c.t0 : -1;
+  const b = Number.isFinite(c.t1) ? c.t1 : 1;
+  const p0 = c.point(a);
+  const size = 1 + Math.max(Math.abs(p0[0]), Math.abs(p0[1]), Math.abs(p0[2]));
+  let far: V3 = [0, 0, 0];
+  for (let i = 1; i <= 16; i++) {
+    const q = sub(c.point(a + ((b - a) * i) / 16), p0);
+    const off = sub(q, scale(dn, dot(q, dn)));
+    if (len(off) > len(far)) far = off;
+  }
+  const m = cross(dn, far);
+  if (!(len(far) > 1e-9 * size) || !(len(m) > 0)) return false;
+  const n = normalize(m);
+  const near = (t: number): boolean => {
+    const q = sub(c.point(t), p0);
+    return Math.abs(dot(q, n)) <= 1e-9 * (size + len(q));
+  };
+  for (let i = 1; i <= 16; i++) if (!near(a + ((b - a) * i) / 16)) return false;
+  for (let i = 0; i < 64; i++) if (!near(a + ((b - a) * (i + 0.5)) / 64)) return false;
+  return true;
+}
+
 /** 곡선을 한 방향으로 민 곡면: u = 곡선 매개변수, v = 민 길이(벡터 배수) */
 export class ExtrusionSurface extends Surface {
   readonly kind = 'extrusion';
   private dn: V3;
+  /**
+   * 422차: 쓸린 곡선이 민 방향을 품는 평면 위에만 있어(곧은 선 빼고 — 그것은 planar) 곡면이 평면 조각이다. 이 매개변수화는 평면에서
+   * 굽어(원·꺾은선을 민 것) 면의 곧은 경계 모서리가 매개변수 공간에서 굽은 곡선인데, 다듬기가 그 현 위에 넣은 점이 면 밖에 놓였다 —
+   * 면 쪽(brep.ts)이 경계 고리로 구한 평면으로 삼각화한다
+   */
+  readonly flat: boolean;
   constructor(
     readonly c: Curve,
     readonly d: V3,
@@ -679,6 +713,7 @@ export class ExtrusionSurface extends Surface {
     // 실제와 다른 까닭을 댔다. 421차: 쓸린 곡선이 민 방향과 나란한 직선(또는 그 방향 선 위에만 있는 꺾은선·B-스플라인)이어도 같다
     // (4.5.57 surface IP1 「넓이가 0이 아님」 밖)
     this.collapsed = lineCurve(c, this.dn);
+    this.flat = !c.linear && !this.collapsed && planeCurve(c, this.dn);
   }
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
