@@ -517,6 +517,8 @@ export class TorusSurface extends Surface {
 /** 곡선을 축 둘레로 돌린 곡면: u = 회전각, v = 곡선 매개변수 */
 export class RevolutionSurface extends Surface {
   readonly kind = 'revolution';
+  /** 쓸린 곡선이 축 위(곡면이 축 선으로 무너져 넓이가 없음 — 419차) */
+  readonly onAxis: boolean;
   private eRef: V3;
   constructor(
     readonly c: Curve,
@@ -547,6 +549,14 @@ export class RevolutionSurface extends Surface {
       }
     }
     this.eRef = bestR > 0 ? scale(best, 1 / bestR) : perpendicular(ax);
+    // 419차: 곡선이 모두 축 위면(표본이 모두 극점 허용 안 — 곡면이 축 선으로 무너짐, surface_of_revolution 비형식 명제 밖) 넓이가 없다.
+    // 표본 사이에서만 축을 벗어나는 곡선을 놓치지 않게 그때만 64점을 더 본다
+    let maxR = bestR;
+    for (let i = 0; i < 64 && maxR >= 0 && maxR <= eps; i++) {
+      const q = sub(c.point(a + ((b - a) * (i + 0.5)) / 64), a0);
+      maxR = Math.max(maxR, len(sub(q, scale(ax, dot(q, ax)))));
+    }
+    this.onAxis = maxR >= 0 && maxR <= eps;
     // 축에 닿는 곡선 끝은 극점
     for (const t of [c.t0, c.t1]) {
       if (!Number.isFinite(t)) continue;
