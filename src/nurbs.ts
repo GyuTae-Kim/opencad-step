@@ -24,6 +24,22 @@ export function expandKnots(mults: number[], knots: number[], degree: number, nC
     if (!Number.isFinite(knots[i]!) || (i > 0 && knots[i]! < knots[i - 1]!)) return new Float64Array(0);
   }
   if (total > 2 * need + 64 || 2 * total + 64 < need) return new Float64Array(0);
+  // 432차: 안 매듭(배수 > 0인 처음·끝 매듭 값 밖)의 배수 ≤ 차수(ISO 10303-42 constraints_param_b_spline — 같은 값을 되풀이해 적으면 그 합).
+  // 넘으면 곡선이 그 매듭에서 끊기고(차수 + 1을 넘으면 조절점도 건너뜀) 그린 선·면이 끊긴 두 토막을 없는 선분·띠로 이었다 — Open CASCADE도 거절한다
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i < knots.length; i++) {
+    if (Math.round(mults[i] ?? 1) > 0) {
+      if (first < 0) first = i;
+      last = i;
+    }
+  }
+  let run = 0;
+  for (let i = 0; i < knots.length; i++) {
+    const m = Math.max(0, Math.round(mults[i] ?? 1));
+    run = i > 0 && knots[i] === knots[i - 1] ? run + m : m;
+    if (first >= 0 && run > degree && knots[i]! > knots[first]! && knots[i]! < knots[last]!) return new Float64Array(0);
+  }
   const out: number[] = [];
   for (let i = 0; i < knots.length; i++) {
     const m = Math.max(0, Math.round(mults[i] ?? 1));
