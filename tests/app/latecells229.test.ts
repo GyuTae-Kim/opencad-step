@@ -322,7 +322,9 @@ const FAILS = [...new Set([...APP.matchAll(/this\.fail\('([^']+)'/g), ...MAIN.ma
 /** 225차: 열 때 받는 조각(예제 모형·3D 보기)을 받지 못한 열기 오류(ChunkGone 원문) */
 const GONE = [...APP.matchAll(/new ChunkGone\('([^']+)'/g)].map((m) => m[1]!);
 /** 225차: 받은 보기 링크를 다 걸었을 때만 띄우는 안내 */
-const LINK_OK = /this\.toast\('(주소의 보기\([^']+\)를 적용했습니다\.)'\)/.exec(APP)?.[1];
+const LINK_OK = /this\.toast\([^\n]*'(주소의 보기\([^']+\)를 적용했습니다\.)'\)/.exec(APP)?.[1];
+/** 445차: 고른 것이 이 문서에서 풀리지 않은 링크(ok === 'missing')의 안내 — 고른 것을 뺌 */
+const LINK_MISSING = /ok === 'missing' \? '(주소의 보기\([^']+\)를 적용했습니다\. [^']+)' :/.exec(APP)?.[1];
 /** 새 판 알림과 그 버튼(225차 「새로 고침」은 이 버튼의 원문) */
 const SW = /this\.toast\('([^']+)', 'info', 60_000, \{ label: '([^']+)'/.exec(APP);
 /** app.ts showError 첫 조각(문서를 열다 실패 — 파일 이름은 갇힘) */
@@ -520,6 +522,7 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
     expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.'].sort());
     expect(GONE).toEqual(['예제 모형을 받지 못했습니다.', '3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.']);
     expect(LINK_OK).toBe('주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.');
+    expect(LINK_MISSING).toBe('주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.');
     expect(SW?.slice(1)).toEqual(['새 버전이 있습니다.', '새로 고침']);
     expect([false, true].map((touch) => new Function(`return ${LOCK_FAIL}`).call({ touch }) as string).every((s) => s.startsWith('잠글 방향이 없습니다: '))).toBe(true);
     expect(new Set(LOCKS).size).toBe(10);
