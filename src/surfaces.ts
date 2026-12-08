@@ -641,16 +641,21 @@ function perpendicular(a: V3): V3 {
 }
 
 /**
- * 곡선이 한 점인지(420차): 정의역 표본 17점이 모두 첫 점의 허용(좌표 크기 × 1e-9) 안이면 그 사이 64점을 더 본다(419차 축 위 판단과 같은 꼴).
- * 무한 정의역은 −1~1(LINE은 방향 크기가 0이 아니라 한 점이 될 수 없다)
+ * 곡선이 첫 점을 지나는 방향 dn(단위 벡터) 선 위에만 있는지(420차 한 점 → 421차 방향 선): 정의역 표본 17점이 모두 그 선의 허용
+ * (좌표 크기 × 1e-9) 안이면 그 사이 64점을 더 본다(419차 축 위 판단과 같은 꼴). dn이 0 벡터면 한 점인지와 같다.
+ * 무한 정의역은 −1~1
  */
-function pointCurve(c: Curve): boolean {
+function lineCurve(c: Curve, dn: V3): boolean {
   const a = Number.isFinite(c.t0) ? c.t0 : -1;
   const b = Number.isFinite(c.t1) ? c.t1 : 1;
   const p0 = c.point(a);
-  const eps = 1e-9 * (1 + Math.max(Math.abs(p0[0]), Math.abs(p0[1]), Math.abs(p0[2])));
-  for (let i = 1; i <= 16; i++) if (!(dist(c.point(a + ((b - a) * i) / 16), p0) <= eps)) return false;
-  for (let i = 0; i < 64; i++) if (!(dist(c.point(a + ((b - a) * (i + 0.5)) / 64), p0) <= eps)) return false;
+  const size = 1 + Math.max(Math.abs(p0[0]), Math.abs(p0[1]), Math.abs(p0[2]));
+  const near = (t: number): boolean => {
+    const q = sub(c.point(t), p0);
+    return len(sub(q, scale(dn, dot(q, dn)))) <= 1e-9 * (size + len(q));
+  };
+  for (let i = 1; i <= 16; i++) if (!near(a + ((b - a) * i) / 16)) return false;
+  for (let i = 0; i < 64; i++) if (!near(a + ((b - a) * (i + 0.5)) / 64)) return false;
   return true;
 }
 
@@ -671,8 +676,9 @@ export class ExtrusionSurface extends Surface {
     if (c instanceof BSplineCurve) this.maxStepU = (c.t1 - c.t0) / Math.max(2, c.bp.length - 1);
     // 420차: 쓸린 곡선이 한 점이면(조절점이 모두 같은 B-스플라인·점이 모두 같은 꺾은선·한 매개변수로 자른 곡선 — ISO 10303-42 4.5.23 curve IP2
     // 「호 길이 > 0」 밖) 곡면이 민 방향 선으로 무너진다. 경계가 곡면 위에서 넓이 없는 틈이 되어 정의역 전체로 가다 「경계 없는 면(정의역이 무한)」으로
-    // 실제와 다른 까닭을 댔다
-    this.collapsed = pointCurve(c);
+    // 실제와 다른 까닭을 댔다. 421차: 쓸린 곡선이 민 방향과 나란한 직선(또는 그 방향 선 위에만 있는 꺾은선·B-스플라인)이어도 같다
+    // (4.5.57 surface IP1 「넓이가 0이 아님」 밖)
+    this.collapsed = lineCurve(c, this.dn);
   }
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
