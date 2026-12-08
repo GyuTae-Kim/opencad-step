@@ -419,12 +419,15 @@ export class Geometry {
           be = this.f.get(readId);
         }
         // 454차: 끝 바탕이 PCURVE여도(바탕 곡면을 못 읽은 PCURVE가 모서리 쪽에서 「지원하지 않는 개체」로 셌다 — PCURVE는 양쪽이 같은 곡선)
+        // 455차: 3D 곡선 개체가 없는(끊긴 참조) 곡면 위 곡선도 — 모서리 쪽으로 읽으면 곁 형상 PCURVE가 454차 앞 확인을 비켜 바탕 곡면을 못 읽은
+        // 것이 「지원하지 않는 개체」로(곁 형상 평면은 「PLANE」도 — 453차 꼴) 셌다. 3D가 없으면 양쪽 모두 곁 형상 PCURVE라 읽을 수 있으면 같은 곡선
+        const c3 = be && SURFACE_CURVE_TYPES.has(be.type) ? this.f.get(refId(be.args[1])) : undefined;
         const wireBasis =
           !!be &&
           (nurbsLike(be) ||
             COMPOSITE_TYPES.has(be.type) ||
             PCURVE_TYPES.has(be.type) ||
-            (SURFACE_CURVE_TYPES.has(be.type) && nurbsLike(this.f.get(refId(be.args[1])))));
+            (SURFACE_CURVE_TYPES.has(be.type) && (!c3 || nurbsLike(c3))));
         const basis = wireBasis ? this.curve(readId, false) : this.curve(basisId, true);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
@@ -746,7 +749,10 @@ export class Geometry {
     for (let k = 0; e && SURFACE_WRAPS.has(e.type) && k < 8; k++) e = this.f.get(refId(e.args[1]));
     if (!e) return false;
     if (SWEPT_SURFACES.has(e.type)) {
-      const c = this.f.get(refId(e.args[1]));
+      // 455차: 쓸린 곡선이 자른 곡선이면 사슬 끝 바탕을 본다(돌출·회전 곡면은 쓸린 곡선을 모서리 쪽으로 읽어 자른 곡선이 바탕을 그대로
+      // 돌려준다 — 조절점을 못 읽은 B-스플라인 바탕이 「지원하지 않는 개체 B_SPLINE_CURVE_WITH_KNOTS」로 셌다)
+      let c = this.f.get(refId(e.args[1]));
+      for (let k = 0; c?.type === 'TRIMMED_CURVE' && k < 8; k++) c = this.f.get(refId(c.args[1]));
       return !!c && nurbsLike(c) && this.nurbsCurve(c) === 'unread';
     }
     return nurbsSurfaceLike(e) && this.nurbsSurface(e) === 'unread';
