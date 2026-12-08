@@ -764,6 +764,7 @@
   "제품·정보 패널": "Product/Information Panel",
   "제품·정보 패널 열기/닫기": "Open/Close Product/Information Panel",
   "조립 자리가 {0}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)": "More than {0} assembly placements; the rest were not placed (the file may reuse the same subassembly at every level)",
+  "조립 깊이가 32단을 넘는 자리 {0}곳은 놓지 않았다(형상·PMI)": "Assembly placements nested deeper than level 32 that were not placed: {0} (shapes, PMI)",
   "조립 모델 트리와 부품 선택·숨기기": "Selecting/hiding items in the assembly tree",
   "조직": "Organization",
   "종류": "Type",

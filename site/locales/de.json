@@ -764,6 +764,7 @@
   "제품·정보 패널": "Produkt-/Info-Panel",
   "제품·정보 패널 열기/닫기": "Produkt-/Info-Panel öffnen/schließen",
   "조립 자리가 {0}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)": "Mehr als {0} Baugruppenplatzierungen; die übrigen wurden nicht platziert (die Datei verwendet möglicherweise dieselbe Unterbaugruppe auf jeder Stufe)",
+  "조립 깊이가 32단을 넘는 자리 {0}곳은 놓지 않았다(형상·PMI)": "Nicht platzierte Baugruppenplatzierungen tiefer als Stufe 32: {0} (Formen, PMI)",
   "조립 모델 트리와 부품 선택·숨기기": "Produktbaum der Baugruppe, Teile auswählen und ausblenden",
   "조직": "Organisation",
   "종류": "Art",
