@@ -1182,7 +1182,8 @@ export class StepApp {
           this.pendingView = null;
           // 225차(WCAG 3.3.1·4.1.3): 다 건 뒤에만 안내한다 — 고른 것(보기 링크 조각)·분해(분해 조각)를 받지 못했으면 받지 못함 알림과 「다시 시도」가 대신
           // (전에는 걸기 시작하자마자 「적용했습니다」가 떠 뒤따른 받지 못함 알림과 어긋났다)
-          void this.applyViewLink(link).then((ok) => ok && this.toast('주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));
+          // 445차: 고른 것이 이 문서에서 풀리지 않은 링크(다른 파일의 링크 등)는 고른 것을 뺀 안내
+          void this.applyViewLink(link).then((ok) => ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));
         }
       }),
     );
@@ -3107,8 +3108,9 @@ export class StepApp {
   /**
    * 보기 링크 적용(지금 문서에): 카메라·단면·분해는 바로, 고른 것(마디·몸체·여러 개)과 격리는 자리 낱말을 푼 뒤.
    * 225차: 다 걸었으면 true — 고른 것·분해 조각을 받지 못했거나(그 알림과 다시 시도가 대신) 그새 다른 문서면 아니다(주소의 보기 안내는 true일 때만 — showDoc)
+   * 445차: 고른 것이 이 문서에서 풀리지 않았으면(다른 파일의 링크 등) 나머지를 다 걸었을 때 'missing'(주소의 보기 안내가 고른 것을 뺀다)
    */
-  async applyViewLink(link: ViewLink): Promise<boolean | undefined> {
+  async applyViewLink(link: ViewLink): Promise<boolean | 'missing' | undefined> {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
@@ -3157,7 +3159,8 @@ export class StepApp {
     const r = sel.resolveTokens(d.products, link.sel);
     if (!r.ids.length) {
       if (!link.iso) this.unisolate();
-      return ok;
+      // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다)
+      return ok && 'missing';
     }
     // 몸체 낱말이 가리킨 부품을 펼쳐 몸체 줄을 보인다(많으면 앞의 100개만)
     for (const k of r.open.slice(0, 100)) {

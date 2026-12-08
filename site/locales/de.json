@@ -775,6 +775,7 @@
   "주소에서 파일을 받지 못했습니다(HTTP {0}).": "Datei konnte nicht von der Adresse abgerufen werden (HTTP {0}).",
   "주소에서 파일을 받지 못했습니다 — 인터넷 연결을 확인하십시오.": "Datei konnte nicht von der Adresse abgerufen werden – prüfen Sie die Internetverbindung.",
   "주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.": "Ansicht aus der Adresse übernommen (Kamera, Schnitt, Auswahl, Explosion).",
+  "주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.": "Ansicht aus der Adresse übernommen (Kamera, Schnitt, Explosion). Die Auswahl im Link ist in diesem Dokument nicht vorhanden.",
   "주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).": "Der Ansichtslink in der Adresse konnte nicht gelesen werden (Link abgeschnitten oder verändert).",
   "주철": "Gusseisen",
   "중심": "Mittelpunkt",

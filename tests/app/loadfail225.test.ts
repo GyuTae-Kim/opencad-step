@@ -245,7 +245,8 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
 
   function linkApp(opts: { chunk: boolean; sel: boolean }) {
     const app = fakeApp(vi.fn());
-    const run = new AsyncFunction('link', 'screenAxis', 'revealKey', 'multiLabel', cut(/\n {2}async applyViewLink\(link: ViewLink\): Promise<boolean \| undefined> \{\n([\s\S]*?)\n {2}\}\n/));
+    // 445차: 고른 것이 풀리지 않으면 'missing'(viewnotice445) — 서명에 더함
+    const run = new AsyncFunction('link', 'screenAxis', 'revealKey', 'multiLabel', cut(/\n {2}async applyViewLink\(link: ViewLink\): Promise<boolean \| 'missing' \| undefined> \{\n([\s\S]*?)\n {2}\}\n/));
     // app.ts applyLooks의 분해 받기 줄(받지 못하면 같은 분해 알림 — 다시 시도는 applyLooks)
     const looks = new Function('d', 'ui', cut(/\n\s*(if \(d\.explode > 0 && !ui\) void this\.loadExplode\(\)\.catch\(this\.fail\('분해 보기를 받지 못했습니다\.', \(\) => this\.applyLooks\(\)\)\);)\n/));
     const d = { products: tree, vis: { isolated: null as Set<string> | null }, dim: null, explode: 0, expanded: new Set<string>() };
@@ -306,7 +307,8 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
     expect([await good.apply({ sel: ['0/0'] }), await good.apply({ cam: { target: [0, 0, 0], distance: 5, yaw: 0, pitch: 0, projection: 'perspective' } }), good.shown()]).toEqual([true, true, []]);
     expect((good.self.selectKey as ReturnType<typeof vi.fn>).mock.calls).toEqual([['0/0']]);
     // 주소의 보기 안내는 다 건 뒤 true일 때만(한 곳)
-    expect(APP).toContain("void this.applyViewLink(link).then((ok) => ok && this.toast('주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));");
+    // 445차: 고른 것이 풀리지 않은 링크('missing')는 고른 것을 뺀 안내(viewnotice445)
+    expect(APP).toContain("void this.applyViewLink(link).then((ok) => ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));");
     expect(APP.match(/주소의 보기\(카메라·단면·고른 것·분해\)를 적용했습니다\./g)).toHaveLength(1);
   });
 
