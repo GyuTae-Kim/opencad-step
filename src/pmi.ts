@@ -375,8 +375,11 @@ export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () =>
         const tag = mixed || (!!ctx && [lo.unit, hi.unit].some((u) => u && u !== ctx));
         const withUnit = (s: string, u: string) => (tag && u ? (u === '°' ? `${s}°` : `${s} ${u}`) : s);
         const sign = (m: { value: number; unit: string }) => withUnit(m.value > 0 ? `+${fmt(m.value)}` : m.value === 0 ? '0' : fmt(m.value), m.unit);
-        // 수가 아닌 한계·위 < 아래(WR1 밖)는 공차를 빼고 센다 — 위 = 아래(폭 0)는 적힌 그대로 둔다(417차)
-        if (!Number.isFinite(lo.value) || !Number.isFinite(hi.value) || hi.value < lo.value) onBad();
+        // 수가 아닌 한계·위 < 아래(WR1 밖)는 공차를 빼고 센다 — 위 = 아래(폭 0)는 적힌 그대로 둔다(417차).
+        // 419차: 두 한계 단위가 다르면 수를 견주지 않는다(「위 +0.001 in · 아래 +0.01 mm」은 실제로 위가 크다) — 환산 없이 부호로 확실한
+        // 뒤집힘(위 ≤ 0 ≤ 아래, 하나는 엄격)만 빼고, 부호가 같으면 적힌 그대로(한계마다 단위)
+        const reversed = mixed ? (hi.value <= 0 && lo.value > 0) || (hi.value < 0 && lo.value >= 0) : hi.value < lo.value;
+        if (!Number.isFinite(lo.value) || !Number.isFinite(hi.value) || reversed) onBad();
         else
           dimTol.set(
             dim,

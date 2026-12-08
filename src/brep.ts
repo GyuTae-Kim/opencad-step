@@ -13,7 +13,7 @@ import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, len, makeFrame, sub, type V3 } from './math';
 import { bool, list, numList, refId, refList, type StepFile } from './part21';
-import { ConeSurface, CylinderSurface, PlaneSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
+import { ConeSurface, CylinderSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
 import type { EdgeParam, FaceFluxJob, ItemPropsJob, LoopEdge } from './propsjob';
 import { distToSegment, type FacePolygon, type MeshOut, newell, tessellateFace, tessellatePlanarLoops } from './tessellate';
@@ -1565,6 +1565,9 @@ export class BrepMesher {
       if (pj) pj.job = { surf: null, loopEdges, loopOrient, inFace, reversed, sameSense, edgeParams: this.edgeParams };
       return null;
     }
+    // 419차: 쓸린 곡선이 축 위인 회전 곡면(축 선으로 무너져 넓이가 없음)은 경계가 곡면 위에서 넓이 없는 틈이 되어 정의역 전체로 가다가
+    // 무한 선이면 「경계 없는 면(정의역이 무한)」으로 실제와 다른 까닭을 댔고, 유한 곡선이면 축 위 점들로 넓이 0 삼각형을 말없이 그렸다 — 곡면 값이 잘못된 것으로 센다
+    if (surf instanceof RevolutionSurface && surf.onAxis) return '곡면 SURFACE_OF_REVOLUTION을(를) 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)';
     const acc: { area: number; polys?: FacePolygon[]; uv?: number[] } = { area: 0, ...(pj ? { uv: [] } : {}) };
     const r = tessellateFace(surf, loops, sameSense, this.tol, this.eps, b, undefined, info || pj ? acc : undefined, this.faceChords);
     if (r.error) return r.error;
