@@ -661,6 +661,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   /** 장면에 놓은 자리(제품 나무 마디·그물·선 형상) 수 — MAX_PLACEMENTS를 넘으면 더 따라가지 않는다 */
   let placed = 0;
   let capped = false;
+  /** 조립 깊이 상한(32단)에서 멈춘 자리 수와 그 제품 정의(429차 — 전에는 말없이 빠지고 그 부품의 PMI는 원점에 그려졌다) */
+  let deepCut = 0;
+  const deepPd = new Set<number>();
   const full = (): boolean => {
     if (placed < MAX_PLACEMENTS) return false;
     capped = true;
@@ -839,7 +842,12 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   /** 표현 하나의 항목들 */
   const visitRep = (repId: number, matrix: M4, node: StepProductNode, pd: number, depth: number, color: Rgba | undefined) => {
     const r = rep(repId);
-    if (!r || depth > 32 || repPath.has(repId) || full()) return;
+    if (!r || repPath.has(repId)) return;
+    if (depth > 32) {
+      deepCut++;
+      return;
+    }
+    if (full()) return;
     // 표현을 따라가는 것도 자리로 센다 — 끝의 형상을 읽지 못해 그물이 생기지 않는 깨진 조립도 거듭제곱으로 따라가 멈췄다(57차 퍼징 둘째 판)
     placed++;
     repPath.add(repId);
@@ -944,7 +952,12 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     path.delete(pd);
   };
   const visitPd = (pd: number, matrix: M4, node: StepProductNode, depth: number, color: Rgba | undefined) => {
-    if (path.has(pd) || depth > 32) return;
+    if (path.has(pd)) return;
+    if (depth > 32) {
+      deepCut++;
+      deepPd.add(pd);
+      return;
+    }
     path.add(pd);
     if (!pdWorld.has(pd)) pdWorld.set(pd, matrix);
     if (!isIdentity(matrix) && !node.matrix) node.matrix = Array.from(matrix);
@@ -1002,6 +1015,14 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     products.push(node);
     visitPd(pd, identity(), node, 0, undefined);
   }
+  // 429차: 깊이 상한에서 멈춘 제품 정의와 그 아래 제품 정의 — 놓인 자리가 없으니 그 PMI·보기는 원점에 놓지 않고, 그 표현은 구조 밖 형상으로 원점에 그리지 않는다(깊이 경고에 셈)
+  const deepBelow = new Set<number>();
+  for (const stack = [...deepPd]; stack.length; ) {
+    const pd = stack.pop()!;
+    if (deepBelow.has(pd)) continue;
+    deepBelow.add(pd);
+    for (const use of children.get(pd) ?? []) stack.push(use.child);
+  }
   // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
   if (!meshes.length) {
     const mappedReps = new Set<number>();
@@ -1014,7 +1035,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const orphanWires = wantCurves && lines.length === 0 && points.length === 0;
     for (let q = 0; q < f.count; q++) {
       const id = f.allIds()[q]!;
-      if (visitedReps.has(id) || mappedReps.has(id)) continue;
+      if (visitedReps.has(id) || mappedReps.has(id) || deepBelow.has(repOwner.get(id) ?? 0)) continue;
       const t = f.typeOf(id);
       if (!t.endsWith('REPRESENTATION') && t !== 'COMPLEX') continue;
       if (t === 'DRAUGHTING_MODEL' || t === 'MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION') continue;
@@ -1032,7 +1053,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
   }
   // 표현 밖에 홀로 있는 입체(표현이 없는 파일)
-  if (!meshes.length) {
+  // 429차: 깊이 상한에서 멈춘 조립이 있으면 타지 않는다 — 그 입체는 멈춘 자리 아래 표현 안에 있어 원점에 그리게 된다(깊이 경고에 셈)
+  if (!meshes.length && !deepCut) {
     const lone: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     const used = new Set<number>();
     for (const t of ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'SHELL_BASED_SURFACE_MODEL', 'TESSELLATED_SOLID']) {
@@ -1098,7 +1120,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         return 0;
       };
       let dmia: Map<number, number> | null = null;
-      const placeOf = new Map<number, { m: M4 | null; k: number; angle: number; name: string }>();
+      const placeOf = new Map<number, { m: M4 | null; deep?: boolean; k: number; angle: number; name: string }>();
       const place = (model: number) => {
         let p = placeOf.get(model);
         if (p) return p;
@@ -1124,7 +1146,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         const me = model ? f.get(model) : undefined;
         // 405차: 자리 변환을 읽지 못한 쓰임 아래에만 있는 부품이면 원점에 놓지 않는다(m null — 그 주석·보기를 빼고 센다)
         const lostHere = !!pd && lostPd.has(pd) && !pdWorld.has(pd);
-        p = { m: lostHere ? null : (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
+        // 429차: 깊이 상한에서 멈춘 조립 아래에만 있는 부품도 원점에 놓지 않는다(m null · deep — 그 주석·보기를 빼고 깊이 경고에 센다)
+        const deepHere = !!pd && !lostHere && deepBelow.has(pd) && !pdWorld.has(pd);
+        p = { m: lostHere || deepHere ? null : (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
+        if (deepHere) p.deep = true;
         placeOf.set(model, p);
         return p;
       };
@@ -1147,7 +1172,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
           return;
         }
         if (!pl.m) {
-          partErrors++;
+          if (pl.deep) deepCut++;
+          else partErrors++;
           return;
         }
         const segs: number[] = [];
@@ -1184,7 +1210,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
             const k = pl.k;
             const m = pl.m;
             if (!m) {
-              partErrors++;
+              if (pl.deep) deepCut++;
+              else partErrors++;
               return;
             }
             const pt = (p: V3): V3 => transformPoint(m, [p[0] * k, p[1] * k, p[2] * k]);
@@ -1224,6 +1251,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   if (skippedSurf) warnings.push(`선 형상 묶음 안의 곡면 ${skippedSurf}개는 그리지 않았다(경계가 없는 곡면)`);
   if (pmiText) warnings.push(`PMI 글자(ANNOTATION_TEXT 등) ${pmiText}개는 그리지 못했다(글이 비었거나 배치가 없음)`);
   if (capped) warnings.push(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`);
+  // 429차: 조립 깊이 상한(32단)에서 멈춘 자리(제품·사상 항목)와 그 아래 부품의 PMI·저장된 보기 — 전에는 말없이 빠지고 PMI는 원점에 그려졌다
+  if (deepCut) warnings.push(`조립 깊이가 32단을 넘는 자리 ${deepCut}곳은 놓지 않았다(형상·PMI)`);
   // 402차: 읽지 못한 점이 있어 그리지 않은 선 형상·PMI의 다각 고리
   partErrors += wire.broken;
   // 409차: VECTOR 크기를 읽지 못해 뺀 매개변수로 자른 선(와이어·주석·합성 곡선 토막·PCURVE 2D 선)
