@@ -3,7 +3,7 @@
  * 해석 곡면은 닫힌 식으로 되짚고, 그 밖의 곡면은 격자 추정 + 가우스-뉴턴으로 되짚는다.
  */
 import type { Curve } from './curves';
-import { BSplineCurve, PolylineCurve } from './curves';
+import { BSplineCurve, CompositeCurve, PolylineCurve } from './curves';
 import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, len, normalize, scale, sub, type V3 } from './math';
 import type { NurbsSurface } from './nurbs';
 
@@ -750,10 +750,15 @@ export class ExtrusionSurface extends Surface {
     // (4.5.57 surface IP1 「넓이가 0이 아님」 밖)
     this.collapsed = lineCurve(c, this.dn);
     this.flat = !c.linear && !this.collapsed && planeCurve(c, this.dn);
-    // 424차: 꺾은선(POLYLINE — 꼭짓점이 정수 매개변수)·1차 B-스플라인(안쪽 매듭)은 꼭짓점에서 곡선 미분이 끊겨 곡면이 그 민 선에서 꺾인다(닫힌 곡선은 빼고)
+    // 424차: 꺾은선(POLYLINE — 꼭짓점이 정수 매개변수)·1차 B-스플라인(안쪽 매듭)은 꼭짓점에서 곡선 미분이 끊겨 곡면이 그 민 선에서 꺾인다(닫힌 곡선은 빼고).
+    // 427차: p차 B-스플라인은 안쪽 매듭 겹수가 p 이상이면 그 매듭에서 C0(B-스플라인 기저는 겹수 k인 매듭에서 C^(p−k))이라 같은 꼴로 꺾이고
+    // (1차는 모든 안쪽 매듭), 이은 곡선(COMPOSITE_CURVE — 토막 k가 [k, k+1])은 토막 이음매 k에서 매개변수화의 미분이 끊긴다
     if (!c.period && !this.collapsed) {
       if (c instanceof PolylineCurve) for (let k = 1; k < c.pts.length - 1; k++) this.foldsU.push(k);
-      else if (c instanceof BSplineCurve && c.nc.basis.p === 1) this.foldsU = c.bp.slice(1, -1);
+      else if (c instanceof BSplineCurve) {
+        const { p, U } = c.nc.basis;
+        this.foldsU = c.bp.slice(1, -1).filter((k) => U.filter((x) => x === k).length >= p);
+      } else if (c instanceof CompositeCurve) for (let k = 1; k < c.segs.length; k++) this.foldsU.push(k);
     }
   }
   point(u: number, v: number): V3 {
