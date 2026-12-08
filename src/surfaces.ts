@@ -524,6 +524,12 @@ export class RevolutionSurface extends Surface {
   readonly kind = 'revolution';
   /** 쓸린 곡선이 축 위(곡면이 축 선으로 무너져 넓이가 없음 — 419차) */
   readonly onAxis: boolean;
+  /**
+   * 423차: 쓸린 곡선이 축에 수직인 평면 위에만 있어(축에 수직인 직선·그 평면 위 꺾은선·원호 등) 곡면이 평면 조각(원판·고리)이다. 이
+   * 매개변수화(회전각·곡선 매개변수)는 평면에서 굽어 면의 곧은 경계(축을 지나지 않는 현·사각 변)가 매개변수 공간에서 굽은 곡선인데, 다듬기가
+   * 그 현 위에 넣은 점이 면 밖에 놓였다 — 면 쪽(brep.ts)이 422차 돌출 곡면처럼 경계 고리로 구한 평면으로 삼각화한다
+   */
+  readonly flat: boolean;
   private eRef: V3;
   constructor(
     readonly c: Curve,
@@ -564,6 +570,7 @@ export class RevolutionSurface extends Surface {
     this.onAxis = maxR >= 0 && maxR <= eps;
     // 420차: 이 곡면을 띄운 OFFSET_SURFACE도 넓이가 없다
     this.collapsed = this.onAxis;
+    this.flat = !this.onAxis && normalPlaneCurve(c, ax);
     // 축에 닿는 곡선 끝은 극점
     for (const t of [c.t0, c.t1]) {
       if (!Number.isFinite(t)) continue;
@@ -678,6 +685,24 @@ function planeCurve(c: Curve, dn: V3): boolean {
   const m = cross(dn, far);
   if (!(len(far) > 1e-9 * size) || !(len(m) > 0)) return false;
   const n = normalize(m);
+  const near = (t: number): boolean => {
+    const q = sub(c.point(t), p0);
+    return Math.abs(dot(q, n)) <= 1e-9 * (size + len(q));
+  };
+  for (let i = 1; i <= 16; i++) if (!near(a + ((b - a) * i) / 16)) return false;
+  for (let i = 0; i < 64; i++) if (!near(a + ((b - a) * (i + 0.5)) / 64)) return false;
+  return true;
+}
+
+/**
+ * 423차: 곡선이 첫 점을 지나고 단위 벡터 n에 수직인 평면 위에만 있는지 — 정의역 표본 16점과 그 사이 64점이 모두 그 평면의 허용(planeCurve와
+ * 같은 좌표 크기 × 1e-9) 안이면 참. 회전 곡면의 축 방향을 n으로 주면 곡면이 축에 수직인 평면 조각인지가 된다. 무한 정의역은 −1~1
+ */
+function normalPlaneCurve(c: Curve, n: V3): boolean {
+  const a = Number.isFinite(c.t0) ? c.t0 : -1;
+  const b = Number.isFinite(c.t1) ? c.t1 : 1;
+  const p0 = c.point(a);
+  const size = 1 + Math.max(Math.abs(p0[0]), Math.abs(p0[1]), Math.abs(p0[2]));
   const near = (t: number): boolean => {
     const q = sub(c.point(t), p0);
     return Math.abs(dot(q, n)) <= 1e-9 * (size + len(q));
