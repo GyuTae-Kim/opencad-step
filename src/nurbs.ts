@@ -54,6 +54,25 @@ export function expandKnots(mults: number[], knots: number[], degree: number, nC
     if (out.length % 2 === 0) out.pop();
     else out.shift();
   }
+  // 434차: 끝 매듭(처음·끝 값)의 배수 ≤ 차수 + 1(ISO 10303-42 constraints_param_b_spline — 같은 값을 되풀이해 적으면 그 합). 넘으면 첫(끝) 기저 함수가
+  // 늘 0이라 그 조절점을 말없이 건너뛰어 곡선이 첫·끝 조절점에 닿지 않았다 — Open CASCADE도 거절한다. 위 양 끝 맞추기로 정상 벡터가 되면 그대로 두고,
+  // 맞춘 벡터에도 앞·뒤 같은 값이 차수 + 1을 넘게 남을 때만 버린다(파일 끝 배수는 정상인데 늘이기로 생긴 꼴은 배수 합 맞추기 — 결정 거리)
+  if (first >= 0 && knots[last]! > knots[first]!) {
+    let head = 0;
+    let tail = 0;
+    for (let i = 0; i < knots.length; i++) {
+      const m = Math.max(0, Math.round(mults[i] ?? 1));
+      if (knots[i] === knots[first]) head += m;
+      if (knots[i] === knots[last]) tail += m;
+    }
+    if (head > degree + 1 || tail > degree + 1) {
+      let a = 1;
+      while (a < out.length && out[a] === out[0]) a++;
+      let b = 1;
+      while (b < out.length && out[out.length - 1 - b] === out[out.length - 1]) b++;
+      if (a > degree + 1 || b > degree + 1) return new Float64Array(0);
+    }
+  }
   return Float64Array.from(out);
 }
 
