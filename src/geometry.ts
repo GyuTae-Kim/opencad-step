@@ -45,6 +45,15 @@ const COMPOSITE_TYPES = new Set(['COMPOSITE_CURVE', 'COMPOSITE_CURVE_ON_SURFACE'
 /** B-스플라인 꼴 곡선 개체(단순 꼴 · 복합 꼴 — buildCurve 끝 길이 읽음) */
 const nurbsLike = (e: StepEntity | undefined): boolean =>
   !!e && (e.type.includes('B_SPLINE_CURVE') || e.type.includes('BEZIER_CURVE') || e.type.includes('UNIFORM_CURVE') || !!e.parts);
+/** 454차: B-스플라인 꼴 곡면 개체(단순 꼴 · 복합 꼴 — buildSurface 끝 길이 읽음) */
+const nurbsSurfaceLike = (e: StepEntity): boolean =>
+  e.type.includes('B_SPLINE_SURFACE') || e.type.includes('BEZIER_SURFACE') || e.type.includes('UNIFORM_SURFACE') || !!e.parts;
+/** 454차: PCURVE 꼴(곡면 위 2D 곡선 — ISO 10303-42 pcurve: basis_surface · reference_to_curve) */
+const PCURVE_TYPES = new Set(['PCURVE', 'BOUNDED_PCURVE']);
+/** 454차: 바탕 곡면(args[1])을 그대로 읽는 곡면 — 자른 곡면 · 곡선 경계 곡면 · 띄운 곡면 */
+const SURFACE_WRAPS = new Set(['RECTANGULAR_TRIMMED_SURFACE', 'CURVE_BOUNDED_SURFACE', 'OFFSET_SURFACE']);
+/** 454차: 쓸린 곡선(args[1])을 모서리 쪽으로 읽는 곡면 — 돌출 · 회전 */
+const SWEPT_SURFACES = new Set(['SURFACE_OF_LINEAR_EXTRUSION', 'SURFACE_OF_REVOLUTION']);
 
 /**
  * 점 좌표 절댓값 상한(모형 단위). 화면은 좌표를 float32(최대 약 3.4e38)로 넘기고 단위 배율·상자 계산을 거치므로
@@ -89,6 +98,11 @@ export class Geometry {
   readonly silent = new Set<number>();
   /** 412차: miss() 부른 수(지원하지 않는 개체 셈이 늘었는지 보려고) */
   private missed = 0;
+  /**
+   * 454차: 모서리 쪽(forEdge) 곡선을 읽는 겹 수 — 면 모서리의 합성 곡선 토막은 forEdge 없이 읽으므로, 와이어 쪽 PCURVE 길(바탕 곡면을
+   * 못 읽으면 셈 없이 null)을 그 안에서는 쓰지 않는다(면 쪽은 「지원하지 않는 개체」 그대로 — 450차 판단 거리)
+   */
+  private edgeDepth = 0;
   private pts = new Map<number, V3 | null>();
   private curves = new Map<number, Curve | null>();
   private edgeCurves = new Map<number, Curve | null>();
@@ -295,10 +309,13 @@ export class Geometry {
     cache.set(id, null); // 순환 참조 막기
     const mark = this.badDims.size + this.missed;
     let c: Curve | null = null;
+    if (forEdge) this.edgeDepth++;
     try {
       c = this.buildCurve(id, forEdge);
     } catch {
       c = null;
+    } finally {
+      if (forEdge) this.edgeDepth--;
     }
     // 412차: 와이어 쪽에서 셈 없이 null이 되면 적어 둔다(안쪽 곡선이 이미 셌으면 — 411차 원 토막 등 — 겹셈하지 않게 빼고)
     if (!c && !forEdge && this.badDims.size + this.missed === mark) this.silent.add(id);
@@ -378,6 +395,9 @@ export class Geometry {
       }
       case 'PCURVE':
       case 'BOUNDED_PCURVE': {
+        // 454차: 와이어 쪽은 바탕 곡면의 값을 못 읽으면(조절점 — 모르는 종류가 아님) 셈 없이 null(curve()가 silent에 적어 「읽지 못해 뺀
+        // 부분」 — 450차 곡선 꼴). 곡면 읽기(surface())는 면과 함께 쓰므로 부르지 않고 먼저 본다(곡면 캐시·셈 그대로 — 면 쪽은 「지원하지 않는 개체」)
+        if (!forEdge && this.edgeDepth === 0 && this.unreadSurface(refId(a[1]))) return null;
         const s = this.surface(refId(a[1]));
         const rep = this.f.get(refId(a[2]));
         const item = rep ? refList(rep.args[1])[0] : undefined;
@@ -398,8 +418,13 @@ export class Geometry {
           readId = refId(be.args[1]);
           be = this.f.get(readId);
         }
+        // 454차: 끝 바탕이 PCURVE여도(바탕 곡면을 못 읽은 PCURVE가 모서리 쪽에서 「지원하지 않는 개체」로 셌다 — PCURVE는 양쪽이 같은 곡선)
         const wireBasis =
-          !!be && (nurbsLike(be) || COMPOSITE_TYPES.has(be.type) || (SURFACE_CURVE_TYPES.has(be.type) && nurbsLike(this.f.get(refId(be.args[1])))));
+          !!be &&
+          (nurbsLike(be) ||
+            COMPOSITE_TYPES.has(be.type) ||
+            PCURVE_TYPES.has(be.type) ||
+            (SURFACE_CURVE_TYPES.has(be.type) && nurbsLike(this.f.get(refId(be.args[1])))));
         const basis = wireBasis ? this.curve(readId, false) : this.curve(basisId, true);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
@@ -625,9 +650,10 @@ export class Geometry {
       default:
         break;
     }
-    if (e.type.includes('B_SPLINE_SURFACE') || e.type.includes('BEZIER_SURFACE') || e.type.includes('UNIFORM_SURFACE') || e.parts) {
+    if (nurbsSurfaceLike(e)) {
       const ns = this.nurbsSurface(e);
-      if (ns) {
+      // 454차: 조절점을 읽지 못한 곡면('unread')도 여기서는 「지원하지 않는 개체」 그대로(면 쪽 — 와이어 쪽 PCURVE는 unreadSurface로 먼저 거름)
+      if (ns instanceof NurbsSurface) {
         let mn = [Infinity, Infinity, Infinity];
         let mx = [-Infinity, -Infinity, -Infinity];
         for (let i = 0; i < ns.nu; i++)
@@ -643,7 +669,8 @@ export class Geometry {
     return this.miss(e.type);
   }
 
-  private nurbsSurface(e: StepEntity): NurbsSurface | null {
+  /** 454차: 조절점을 읽지 못하면(끊긴 참조·수 아닌 좌표 — 450차 nurbsCurve 꼴) 'unread' */
+  private nurbsSurface(e: StepEntity): NurbsSurface | 'unread' | null {
     let du: number;
     let dv: number;
     let ctrlV: StepValue | undefined;
@@ -694,9 +721,10 @@ export class Geometry {
         return p ?? ([0, 0, 0] as V3);
       }),
     );
+    if (unreadable) return 'unread';
     const nu = rows.length;
     const nv = rows[0]?.length ?? 0;
-    if (unreadable || nu < 2 || nv < 2 || !(du >= 1 && du <= MAX_DEGREE) || !(dv >= 1 && dv <= MAX_DEGREE) || rows.some((r) => r.length !== nv)) return null;
+    if (nu < 2 || nv < 2 || !(du >= 1 && du <= MAX_DEGREE) || !(dv >= 1 && dv <= MAX_DEGREE) || rows.some((r) => r.length !== nv)) return null;
     // 414차: u·v 조절점 수 ≥ 차수 + 1(constraints_param_b_spline — 곡선과 같은 까닭)
     if (nu < du + 1 || nv < dv + 1) return null;
     const mk = (deg: number, n: number, m: number[] | null, k: number[] | null) =>
@@ -707,6 +735,21 @@ export class Geometry {
     // 414차: 무게 줄·칸 수 = 조절점 줄·칸 수(rational_b_spline_surface WR1) — 전: 모자란 무게는 1, 넘치는 무게는 버린 추측 곡면을 그렸다
     if (w && (w.length !== nu || w.some((row) => row.length !== nv) || !w.every((row) => row.every(goodWeight)))) return null;
     return new NurbsSurface(du, dv, U, V, rows, w);
+  }
+
+  /**
+   * 454차: 와이어 쪽 PCURVE의 바탕 곡면이 값을 못 읽은 꼴인지 — 조절점을 읽지 못한 B-스플라인 곡면(자른·곡선 경계·띄운 곡면 안도),
+   * 쓸린 곡선이 조절점을 읽지 못한 B-스플라인인 돌출·회전 곡면. 곡면 캐시·셈(miss)을 건드리지 않는다(규격 밖 값은 옛 길 그대로)
+   */
+  private unreadSurface(id: number): boolean {
+    let e = this.f.get(id);
+    for (let k = 0; e && SURFACE_WRAPS.has(e.type) && k < 8; k++) e = this.f.get(refId(e.args[1]));
+    if (!e) return false;
+    if (SWEPT_SURFACES.has(e.type)) {
+      const c = this.f.get(refId(e.args[1]));
+      return !!c && nurbsLike(c) && this.nurbsCurve(c) === 'unread';
+    }
+    return nurbsSurfaceLike(e) && this.nurbsSurface(e) === 'unread';
   }
 }
 

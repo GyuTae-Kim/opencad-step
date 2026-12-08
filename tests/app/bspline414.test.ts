@@ -240,7 +240,7 @@ describe('조절점 수·무게 수 검사(414차 재발 막기)', () => {
   });
 
   it('nurbsSurface: u·v 조절점 수 ≥ 차수 + 1 · 무게 줄·칸 수 = 조절점 줄·칸 수', () => {
-    const b = body('  private nurbsSurface(e: StepEntity): NurbsSurface | null {');
+    const b = body("  private nurbsSurface(e: StepEntity): NurbsSurface | 'unread' | null {");
     expect(b).toContain('nu < du + 1');
     expect(b).toContain('nv < dv + 1');
     expect(b).toContain('w.length !== nu');
