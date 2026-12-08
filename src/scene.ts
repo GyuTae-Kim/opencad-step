@@ -1096,6 +1096,21 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     // 431차: 자리 변환을 읽지 못한 쓰임 아래 부품의 표현에 든 입체도 원점에 그리지 않는다(읽지 못해 뺀 부분에 셈)
     const unplacedItems = new Set<number>();
     for (const r of unplacedReps) for (const it of rep(r)?.items ?? []) unplacedItems.add(it);
+    // 440차: 사상 항목이 가리키는 사상 원천 표현의 입체는 사상으로만 놓인다 — 그물이 0이면(사상 항목의 배치를 읽지 못해 뺐으면 — 읽지 못해 뺀 부분에 셈)
+    // 제 좌표에 그리지 않는다. 모양 정의 표현으로도 쓰인 원천(제품 정의 모양에 바로 이은 표현 — 제자리로 쓰임)은 건너뛰지 않는다. 전에는 행렬 없이 제 좌표에 그렸다.
+    // 원천 자신 안의 사상 항목(자기를 비추는 고리)은 그 원천을 놓지 못하므로 세지 않는다 — 다른 표현이 비추지 않으면 쓰이지 않는 원천처럼 지금 길대로 그린다
+    const sdrReps = new Set<number>([...repOwner.keys(), ...unlinkedReps]);
+    for (const h of f.allIds()) {
+      const ht = f.typeOf(h);
+      if (!ht.endsWith('REPRESENTATION') && ht !== 'COMPLEX') continue;
+      for (const it of rep(h)?.items ?? []) {
+        if (f.typeOf(it) !== 'MAPPED_ITEM') continue;
+        const mi = f.get(it);
+        const map = mi ? f.get(refId(mi.args[1])) : undefined;
+        const r = map ? refId(map.args[1]) : 0;
+        if (r && r !== h && !sdrReps.has(r)) for (const x of rep(r)?.items ?? []) unplacedItems.add(x);
+      }
+    }
     for (const t of ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'SHELL_BASED_SURFACE_MODEL', 'TESSELLATED_SOLID']) {
       for (const id of f.idsOfType(t)) {
         if (used.has(id) || unplacedItems.has(id)) continue;
