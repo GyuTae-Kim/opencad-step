@@ -1568,6 +1568,8 @@ export class BrepMesher {
     // 419차: 쓸린 곡선이 축 위인 회전 곡면(축 선으로 무너져 넓이가 없음)은 경계가 곡면 위에서 넓이 없는 틈이 되어 정의역 전체로 가다가
     // 무한 선이면 「경계 없는 면(정의역이 무한)」으로 실제와 다른 까닭을 댔고, 유한 곡선이면 축 위 점들로 넓이 0 삼각형을 말없이 그렸다 — 곡면 값이 잘못된 것으로 센다
     if (surf instanceof RevolutionSurface && surf.onAxis) return '곡면 SURFACE_OF_REVOLUTION을(를) 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)';
+    // 420차: 넓이가 없는 다른 곡면(띄움 거리가 반지름을 상쇄한 OFFSET_SURFACE, 쓸린 곡선이 한 점인 돌출 곡면 — surfaces.ts collapsed)도 같은 까닭으로 센다
+    if (surf.collapsed) return `곡면 ${this.f.typeOf(surfId) || '?'}을(를) 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)`;
     const acc: { area: number; polys?: FacePolygon[]; uv?: number[] } = { area: 0, ...(pj ? { uv: [] } : {}) };
     const r = tessellateFace(surf, loops, sameSense, this.tol, this.eps, b, undefined, info || pj ? acc : undefined, this.faceChords);
     if (r.error) return r.error;
