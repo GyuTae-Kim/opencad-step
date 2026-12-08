@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseStepFile } from '../src/app/job';
-import { IFC_MESSAGE, headSchemas } from '../src/app/protocol';
+import { IFC_MESSAGE, headSchemas, ifcViewerUrl } from '../src/app/protocol';
 import { orientFaces, stepToScene, TRUNCATED_WARNING, watertightness, type StepMeta } from '../src/index';
 import { cube, cylinder, r, StepText, type P3 } from './stepText';
 
@@ -275,6 +275,10 @@ describe('깨진 파일·다른 스키마 안내', () => {
     const ifc = full.replace(/FILE_SCHEMA\(\('[^']*'\)\);/, "FILE_SCHEMA(('IFC4'));");
     expect(headSchemas(enc(ifc))).toEqual(['IFC4']);
     await expect(parseStepFile('building.ifc', enc(ifc))).rejects.toThrow(IFC_MESSAGE);
+    // 알림의 「IFC 뷰어 열기」 단추가 여는 곳: STEP 앱과 같은 언어 쪽
+    expect(ifcViewerUrl('/opencad-step/')).toBe('https://gyutae-kim.github.io/opencad-ifc/');
+    expect(ifcViewerUrl('/opencad-step/zh-CN/')).toBe('https://gyutae-kim.github.io/opencad-ifc/zh-CN/');
+    expect(ifcViewerUrl('/opencad-step/de/index.html')).toBe('https://gyutae-kim.github.io/opencad-ifc/de/');
     // 기계 CAD 스키마는 그대로 연다
     expect(headSchemas(enc(full))).toEqual(['AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }']);
     await expect(parseStepFile('block.stp', enc(full))).resolves.toBeDefined();

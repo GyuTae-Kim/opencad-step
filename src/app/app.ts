@@ -44,7 +44,7 @@ import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { interferenceLabel, Panel } from './panel';
-import { emptyReason, errorText, failReason, friendlyError, sceneHasGeometry, sniffStep } from './protocol';
+import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep } from './protocol';
 import { recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
 import { arrowLock, circleCenters, type CurveSnap, hoverSnapLabel, isTrackDir, lockMeet, type LockName, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
@@ -1055,6 +1055,8 @@ export class StepApp {
       // 301차: 다시 열 길이 없는 파일(고르기·끌어 놓기·연결 프로그램)도 받지 못한 조각이면 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — loadFailed)
       // 310차: 연결이 끊긴 때는 새로 고침 대신(loadFailed) 「연결되면 다시」 조각(n)을 뒤에 — 조각마다 번역
       if (e instanceof ChunkGone) loadFailed(e, parts.join(' '), again, (_, a, n) => this.showError(n ? [...parts, n] : parts, a));
+      // IFC(건축 BIM) 파일이면 같은 사이트의 OpenCAD IFC 뷰어를 새 탭으로 여는 단추(파일은 넘기지 않는다 — 그 앱에서 다시 고른다)
+      else if (errorText(e) === IFC_MESSAGE) this.showError(parts, { label: 'IFC 뷰어 열기', run: () => void window.open(ifcViewerUrl(location.pathname), '_blank', 'noopener') });
       else this.showError(parts);
       return false;
     } finally {

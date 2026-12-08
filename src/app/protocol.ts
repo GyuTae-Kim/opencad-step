@@ -209,8 +209,14 @@ export function sniffStep(head: Uint8Array): SniffResult {
   return { ok: true };
 }
 
-/** IFC(건축 BIM) 안내 — Part 21 글이지만 기계 CAD STEP이 아니다 */
-export const IFC_MESSAGE = 'IFC(건축 BIM) 파일입니다. 이 앱은 기계 CAD STEP(AP203·AP214·AP242)만 엽니다 — IFC 뷰어로 여십시오.';
+/** IFC(건축 BIM) 안내 — Part 21 글이지만 기계 CAD STEP이 아니다. 오류 알림에 「IFC 뷰어 열기」 단추가 붙는다(ifcViewerUrl) */
+export const IFC_MESSAGE = 'IFC(건축 BIM) 파일입니다. 이 앱은 기계 CAD STEP(AP203·AP214·AP242)만 엽니다 — OpenCAD IFC 뷰어로 여십시오.';
+
+/** IFC 파일을 받았을 때 여는 OpenCAD IFC 뷰어(같은 사이트의 새 앱). STEP 앱의 언어 쪽(/opencad-step/en/ …)이면 IFC 뷰어도 그 언어 쪽 */
+export function ifcViewerUrl(pathname: string): string {
+  const lang = /^\/[^/]+\/(en|ja|zh-CN|de)(?:\/|$)/.exec(pathname)?.[1];
+  return `https://gyutae-kim.github.io/opencad-ifc/${lang ? `${lang}/` : ''}`;
+}
 
 /** 파일 앞부분 FILE_SCHEMA의 스키마 이름들(대문자, 없으면 빈 배열) */
 export function headSchemas(head: Uint8Array): string[] {
