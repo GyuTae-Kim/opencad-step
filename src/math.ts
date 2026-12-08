@@ -41,16 +41,21 @@ export interface Frame {
   z: V3;
 }
 
-/** z축과 x 참조 방향으로 오른손 좌표계를 만든다(ISO 10303-42 build_axes) */
+/**
+ * z축과 x 참조 방향으로 오른손 좌표계를 만든다(ISO 10303-42 build_axes·first_proj_axis).
+ * x = 참조 방향에서 z 성분을 뺀 투영. 참조 방향이 없거나(생략) 투영이 남긴 길이가 1e-10 이하면(z와 나란함 —
+ * axis2_placement_3d WR 어김이라 first_proj_axis가 값을 정하지 않는 꼴) first_proj_axis의 생략 기본 방향:
+ * (1,0,0), z가 (±1,0,0)이면 (0,1,0). 437차: 전에는 그 자리를 (0,0,1)로 두어 매개변수로 자른 원·타원이 축 둘레로 90° 돌았고,
+ * 거의 나란한 참조 방향(사이각 1.4e-6 rad 안 — 규격으로는 투영이 정해짐)도 기본 방향으로 바꿨다.
+ * 문턱이 정확히 0이 아닌 것은 반올림 잡음(약 1e-16)이 나란한 꼴의 방향을 고르지 않게 하려는 것(1e-10 경계에서 각 오차 약 1e-6 rad).
+ */
 export function makeFrame(o: V3, z: V3 | null, xRef: V3 | null): Frame {
   const zz = z ? normalize(z) : ([0, 0, 1] as V3);
   if (len(zz) === 0) zz[2] = 1;
-  let xr = xRef ? normalize(xRef) : null;
-  if (!xr || len(xr) === 0 || Math.abs(dot(xr, zz)) > 1 - 1e-12) {
-    // 기본 방향: (1,0,0), z가 그와 나란하면 (0,0,1)(first_proj_axis)
-    xr = Math.abs(zz[0]) > 1 - 1e-12 ? [0, 0, 1] : [1, 0, 0];
-  }
-  const x = normalize(sub(xr, scale(zz, dot(xr, zz))));
+  const off = (v: V3): V3 => sub(v, scale(zz, dot(v, zz)));
+  let xp = xRef ? off(normalize(xRef)) : null;
+  if (!xp || !(len(xp) > 1e-10)) xp = off(Math.abs(zz[0]) > 1 - 1e-12 ? [0, 1, 0] : [1, 0, 0]);
+  const x = normalize(xp);
   const y = cross(zz, x);
   return { o, x, y, z: zz };
 }
