@@ -150,6 +150,18 @@ const wireStyled = (): StepText =>
     items.push(red, gone);
   });
 
+/** 선 형상(449차 — 444·446·448차가 생략한 셈): 같은 꺾은선에 선 색 둘(빨강 먼저 · 초록 나중) */
+const curveTwice = (): StepText =>
+  wireModel((w, items) => {
+    const twice = polyline(w, [
+      [0, 0, 70],
+      [1, 0, 70],
+    ]);
+    curveStyle(w, twice, [1, 0, 0]);
+    curveStyle(w, twice, [0, 1, 0]);
+    items.push(twice);
+  });
+
 /** 레이어 · 선 형상: 곡선 묶음에 단 레이어 */
 const layerCurve = (): StepText => wireModel((w, _items, set) => w.add('PRESENTATION_LAYER_ASSIGNMENT', `'Wire','curves',(#${set})`));
 
@@ -273,6 +285,7 @@ interface OrderCase {
 /**
  * 결정 거리(444차 — 덮어쓰기 차례가 규격에 없음): 차례에 따라 결과가 갈리는 꼴의 지금 길을 적어 둔다. 고치지 않았다.
  * 같은 항목에 평범한 STYLED_ITEM 둘 — 나중에 적힌 것이 이김(styles.ts apply · 규격의 덮어쓰기 길은 OVER_RIDING_STYLED_ITEM).
+ * 449차 셈(444·446·448차가 생략): 같은 선 항목에 선 색(CURVE_STYLE) 둘도 나중에 적힌 색이 이김 — 면 색과 같은 꼴(고치지 않음, 같은 결정 거리).
  * 같은 개체가 레이어 둘에 듦 — 먼저 적힌 배정이 이김(layers.ts layerOf · 그물 하나에 레이어 하나), 같은 이름 배정 둘의 설명 — 먼저 적힌 비지 않은 설명.
  * 어느 쪽을 고를지(또는 그물을 레이어 여럿에 넣고 숨김을 어떻게 보일지) 정하면 이 표를 함께 고친다.
  */
@@ -297,6 +310,13 @@ const ORDER_DEPENDENT: OrderCase[] = [
     pick: (r) => r.layers.map((l) => l.split(' · ').slice(0, 2).join(' · ')),
     original: ['L1 · first'],
     flipped: ['L1 · second'],
+  },
+  {
+    what: '선 색 — 같은 꺾은선에 선 색 둘(빨강 먼저 · 초록 나중): 나중에 적힌 색(449차 셈)',
+    build: curveTwice,
+    pick: (r) => r.lines.filter((l) => l.includes('최소 0 0 70')).map((l) => / 색 ([\d. ]+?) ·/.exec(l)?.[1] ?? ''),
+    original: ['0 1 0 1'],
+    flipped: ['1 0 0 1'],
   },
 ];
 
