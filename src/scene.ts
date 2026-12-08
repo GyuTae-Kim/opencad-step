@@ -397,9 +397,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       l.push(b);
     }
   }
-  /** 제품의 표현들(같은 좌표로 이어진 것 포함, 다른 제품의 표현은 넘지 않는다) */
-  const repsOfPd = (pd: number): number[] => {
-    const start = pdReps.get(pd) ?? [];
+  /** 표현들과 같은 좌표로 이어진 표현들(다른 제품의 표현은 넘지 않는다 — pd가 없으면 제품의 표현은 모두 넘지 않음) */
+  const linkedReps = (start: readonly number[], pd: number | undefined): number[] => {
     const seen = new Set<number>(start);
     const queue = [...start];
     while (queue.length) {
@@ -414,6 +413,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
     return [...seen];
   };
+  /** 제품의 표현들(같은 좌표로 이어진 것 포함, 다른 제품의 표현은 넘지 않는다) */
+  const repsOfPd = (pd: number): number[] => linkedReps(pdReps.get(pd) ?? [], pd);
 
   interface Usage {
     nauo: number;
@@ -920,7 +921,12 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
           const child = makeNode(owner, use.name);
           node.children.push(child);
           visitPd(owner, mul(matrix, T), child, depth + 1, col);
-        } else visitRep(mappedRep, mul(matrix, T), node, pd, depth + 1, col);
+        } else if (!repPath.has(mappedRep)) {
+          // 441차: 원천 표현에 같은 좌표로 이은 표현(SRR — 형상을 이은 표현에 둔 꼴)도 같은 행렬로 놓는다(제품 쪽 repsOfPd 꼴 — 다른 제품의 표현은 넘지 않음).
+          // 전에는 원천 표현 하나만 보아 사상 자리마다 형상이 빠졌다. 원천이 지금 길에 있으면(자기·조상을 비추는 고리) 옛 동작대로 통째로 끊는다
+          const M = mul(matrix, T);
+          for (const lr of linkedReps([mappedRep], owner)) visitRep(lr, M, node, pd, depth + 1, col);
+        }
         curOverride = saveOverride;
         pathPop(link);
         curLayer = saveLayer;
@@ -1058,6 +1064,35 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       for (const use of children.get(pd) ?? []) stack.push(use.child);
     }
   }
+  // 440·441차: 사상으로만 놓이는 표현 — 다른 표현의 사상 항목이 가리키는 사상 원천과, 그 원천에 같은 좌표로 이은 표현(441차 — 사상 방문이 같은 행렬로 따라간다).
+  // 그물이 0이면(사상 항목의 배치를 읽지 못해 뺐으면 — 읽지 못해 뺀 부분에 셈) 구조 밖 형상 길·홀로 있는 입체 길이 이것을 제 좌표에 그리지 않는다. 전에는 행렬 없이 제 좌표에 그렸다.
+  // 모양 정의 표현으로도 쓰인 표현(제품 정의 모양에 바로 이은 표현 — 제자리로 쓰임)은 빼고, 그런 원천에 이은 표현도 세지 않는다.
+  // 원천 무리(원천과 이은 표현) 안의 사상 항목(자기를 비추는 고리)은 그 원천을 놓지 못하므로 세지 않는다 — 다른 표현이 비추지 않으면 쓰이지 않는 원천처럼 지금 길대로 그린다
+  let mappedOnly: Set<number> | undefined;
+  const mappedOnlyReps = (): Set<number> => {
+    if (mappedOnly) return mappedOnly;
+    const out = new Set<number>();
+    mappedOnly = out;
+    if (!f.idsOfType('REPRESENTATION_MAP').length) return out;
+    const sdrReps = new Set<number>([...repOwner.keys(), ...unlinkedReps]);
+    const groups = new Map<number, number[]>();
+    for (const h of f.allIds()) {
+      const ht = f.typeOf(h);
+      if (!ht.endsWith('REPRESENTATION') && ht !== 'COMPLEX') continue;
+      for (const it of rep(h)?.items ?? []) {
+        if (f.typeOf(it) !== 'MAPPED_ITEM') continue;
+        const mi = f.get(it);
+        const map = mi ? f.get(refId(mi.args[1])) : undefined;
+        const r = map ? refId(map.args[1]) : 0;
+        if (!r || sdrReps.has(r)) continue;
+        let group = groups.get(r);
+        if (!group) groups.set(r, (group = linkedReps([r], undefined)));
+        if (group.includes(h)) continue;
+        for (const g of group) if (!sdrReps.has(g)) out.add(g);
+      }
+    }
+    return out;
+  };
   // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
   if (!meshes.length) {
     const mappedReps = new Set<number>();
@@ -1065,12 +1100,14 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       const e = f.get(id);
       if (e) mappedReps.add(refId(e.args[1]));
     }
+    const onlyMapped = mappedOnlyReps();
     const orphan: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     // 제품 구조에서 선 형상을 하나도 못 찾았으면 구조 밖 선 형상도 찾는다
     const orphanWires = wantCurves && lines.length === 0 && points.length === 0;
     for (let q = 0; q < f.count; q++) {
       const id = f.allIds()[q]!;
       if (visitedReps.has(id) || mappedReps.has(id) || unplacedReps.has(id)) continue;
+      if (onlyMapped.has(id)) continue;
       const t = f.typeOf(id);
       if (!t.endsWith('REPRESENTATION') && t !== 'COMPLEX') continue;
       if (t === 'DRAUGHTING_MODEL' || t === 'MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION') continue;
@@ -1096,21 +1133,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     // 431차: 자리 변환을 읽지 못한 쓰임 아래 부품의 표현에 든 입체도 원점에 그리지 않는다(읽지 못해 뺀 부분에 셈)
     const unplacedItems = new Set<number>();
     for (const r of unplacedReps) for (const it of rep(r)?.items ?? []) unplacedItems.add(it);
-    // 440차: 사상 항목이 가리키는 사상 원천 표현의 입체는 사상으로만 놓인다 — 그물이 0이면(사상 항목의 배치를 읽지 못해 뺐으면 — 읽지 못해 뺀 부분에 셈)
-    // 제 좌표에 그리지 않는다. 모양 정의 표현으로도 쓰인 원천(제품 정의 모양에 바로 이은 표현 — 제자리로 쓰임)은 건너뛰지 않는다. 전에는 행렬 없이 제 좌표에 그렸다.
-    // 원천 자신 안의 사상 항목(자기를 비추는 고리)은 그 원천을 놓지 못하므로 세지 않는다 — 다른 표현이 비추지 않으면 쓰이지 않는 원천처럼 지금 길대로 그린다
-    const sdrReps = new Set<number>([...repOwner.keys(), ...unlinkedReps]);
-    for (const h of f.allIds()) {
-      const ht = f.typeOf(h);
-      if (!ht.endsWith('REPRESENTATION') && ht !== 'COMPLEX') continue;
-      for (const it of rep(h)?.items ?? []) {
-        if (f.typeOf(it) !== 'MAPPED_ITEM') continue;
-        const mi = f.get(it);
-        const map = mi ? f.get(refId(mi.args[1])) : undefined;
-        const r = map ? refId(map.args[1]) : 0;
-        if (r && r !== h && !sdrReps.has(r)) for (const x of rep(r)?.items ?? []) unplacedItems.add(x);
-      }
-    }
+    // 440·441차: 사상으로만 놓이는 표현(사상 원천과 그 SRR 이은 표현 — 위 mappedOnlyReps)의 입체도 제 좌표에 그리지 않는다
+    for (const r of mappedOnlyReps()) for (const x of rep(r)?.items ?? []) unplacedItems.add(x);
     for (const t of ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'SHELL_BASED_SURFACE_MODEL', 'TESSELLATED_SOLID']) {
       for (const id of f.idsOfType(t)) {
         if (used.has(id) || unplacedItems.has(id)) continue;
