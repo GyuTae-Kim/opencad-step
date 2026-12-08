@@ -41,8 +41,9 @@ describe('보기 링크 고른 것: 나무 자리 낱말', () => {
     expect(resolveTokens(tree, ['0/6.2'])).toEqual({ ids: ['b2'], open: ['0/6'], body: 'b2' });
     expect(resolveTokens(tree, ['0/1-3', '0/6.1-2'])).toEqual({ ids: ['m1', 'm2', 'm3', 'b1', 'b2'], open: ['0/6'] });
     // 범위가 자식·몸체 수를 넘으면 있는 데까지, 없는 마디·몸체 0번은 버린다
-    expect(resolveTokens(tree, ['0/7/1-99', '0/6.3-9', '9/1', '0/6.0', '3'])).toEqual({ ids: ['s1', 'l1', 's2', 'b3'], open: ['0/6'] });
-    expect(resolveTokens(tree, ['5'])).toEqual({ ids: [], open: [] });
+    // 446차: 없는 자리가 든 낱말 수(missing — 범위 일부만 없어도; 0이면 뺀다 — viewpartial446)
+    expect(resolveTokens(tree, ['0/7/1-99', '0/6.3-9', '9/1', '0/6.0', '3'])).toEqual({ ids: ['s1', 'l1', 's2', 'b3'], open: ['0/6'], missing: 5 });
+    expect(resolveTokens(tree, ['5'])).toEqual({ ids: [], open: [], missing: 1 });
     expect(resolveTokens(tree, ['1'])).toEqual({ ids: ['x1'], open: [], key: '1' });
   });
 
@@ -147,7 +148,8 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
     // 224차: 낱말 모듈은 linker(받지 못하면 알림과 「다시 시도」를 띄우고 undefined — loadfail224)로 받는다 — 가짜 this의 linker가 받은 모듈(또는 받지 못함)을 준다
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
     // 225차: 다 걸었으면 true를 돌려준다(주소의 보기 안내는 그때만 — loadfail225). 445차: 고른 것이 풀리지 않으면 'missing'(viewnotice445)
-    const body = /\n {2}async applyViewLink\(link: ViewLink\): Promise<boolean \| 'missing' \| undefined> \{\n([\s\S]*?)\n {2}\}\n/.exec(app)?.[1];
+    // 446차: 고른 것 낱말 일부만 풀리면 'partial'(viewpartial446)
+    const body = /\n {2}async applyViewLink\(link: ViewLink\): Promise<boolean \| 'missing' \| 'partial' \| undefined> \{\n([\s\S]*?)\n {2}\}\n/.exec(app)?.[1];
     expect(body).toContain('const sel = await this.linker(() => this.applyViewLink(link));');
     expect(body).toContain('if (!sel || this.doc !== d) return;');
     expect(body).toContain('const r = sel.resolveTokens(d.products, link.sel);');

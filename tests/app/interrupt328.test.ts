@@ -48,7 +48,8 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
   ['src/app/panelview.ts', "role: fresh && 'alert'", '간섭 검사 실패 줄(워커 알림 때만)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
   ['src/app/app.ts', 'this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`)', '다시 삼각화 끝', 'polite', '✕·시간', '지킴'],
   // 445차: 고른 것이 이 문서에서 풀리지 않은 링크('missing')는 고른 것을 뺀 안내 — 같은 알림 자리·같은 급함
-  ['src/app/app.ts', "ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.')", '보기 링크를 다 건 뒤', 'polite', '✕·시간', '지킴'],
+  // 446차: 고른 것 낱말 일부만 풀린 링크('partial')는 일부가 없다는 안내 — 같은 알림 자리·같은 급함
+  ['src/app/app.ts', "ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : ok === 'partial' ? '주소의 보기(카메라·단면·고른 것 일부·분해)를 적용했습니다. 링크의 고른 것 가운데 일부는 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.')", '보기 링크를 다 건 뒤', 'polite', '✕·시간', '지킴'],
   ['src/app/app.ts', 'else this.showError(parts);', '열기 실패', 'alert', '✕·시간(9초)', '지킴 — 하던 일 실패'],
   ['src/app/app.ts', "(m, a, n) => this.toast(n ? [m, n] : m, 'warn', 8000, a)", '조각 받기 실패', 'polite', '✕·「다시 시도」·시간', '지킴'],
   ['src/app/app.ts', "off = this.toast('새 버전이 있습니다.', 'info', 60_000", '새 판(서비스 워커)', 'polite', '✕·「새로 고침」·60초', '지킴 — 판마다 하나(301차)'],

@@ -76,8 +76,9 @@ export function fitTokens(tokens: readonly string[], max = SEL_MAX_CHARS): { tok
 /**
  * 낱말 → 고를 것: 마디 낱말 하나면 key(나무 마디 고르기), 몸체 낱말 하나면 body(몸체 고르기), 그 밖에는 ids(여러 개 고르기).
  * open은 몸체 낱말이 가리킨 부품 마디(나무에서 펼쳐 몸체 줄을 보인다). 이 문서에 없는 자리는 건너뛴다(모두 없으면 ids가 비었다)
+ * 446차: missing은 이 문서에 없는 자리가 든 낱말 수(범위의 일부만 없어도 — 0이면 뺀다). 받은 링크의 고른 것 가운데 일부만 풀렸다고 알리는 데 쓴다
  */
-export function resolveTokens(roots: readonly ProductNode[], tokens: readonly string[]): { ids: string[]; open: string[]; key?: string; body?: string } {
+export function resolveTokens(roots: readonly ProductNode[], tokens: readonly string[]): { ids: string[]; open: string[]; key?: string; body?: string; missing?: number } {
   const ids: string[] = [];
   const seen = new Set<string>();
   const add = (list: readonly string[]) => {
@@ -89,29 +90,41 @@ export function resolveTokens(roots: readonly ProductNode[], tokens: readonly st
   };
   let key: string | undefined;
   let body: string | undefined;
+  let missing = 0;
   const open: string[] = [];
   for (const t of tokens) {
     const m = /^(?:(\d+(?:\/\d+)*)\.|((?:\d+\/)*))(\d+)(?:-(\d+))?$/.exec(t);
-    if (!m) continue;
+    if (!m) {
+      missing++;
+      continue;
+    }
     const a = Number(m[3]);
     const last = m[4] === undefined ? a : Number(m[4]);
     if (m[1] !== undefined) {
       // 몸체: 마디에 바로 놓인 형상 항목 차례(1부터, 입체 다음 선 형상)
       const node = productAt(roots, m[1]);
-      if (!node || a < 1) continue;
+      if (!node || a < 1) {
+        missing++;
+        continue;
+      }
       const list = nodeItems(node).slice(a - 1, last);
       add(list);
       if (list.length) open.push(m[1]);
+      if (list.length < last - a + 1) missing++;
       if (tokens.length === 1 && a === last && list.length === 1) body = list[0];
     } else {
       // 마디(형제 범위): 부모의 자식 수를 넘는 차례는 버린다
       const prefix = m[2]!;
       const parent = prefix ? productAt(roots, prefix.slice(0, -1)) : null;
-      if (prefix && !parent) continue;
+      if (prefix && !parent) {
+        missing++;
+        continue;
+      }
       const count = parent ? parent.children.length : roots.length;
       for (let i = a; i <= Math.min(last, count - 1); i++) add(subtreeItemIds((parent ? parent.children : roots)[i]!));
+      if (last > count - 1) missing++;
       if (tokens.length === 1 && a === last && a < count) key = `${prefix}${a}`;
     }
   }
-  return { ids, open, ...(key ? { key } : {}), ...(body ? { body } : {}) };
+  return { ids, open, ...(key ? { key } : {}), ...(body ? { body } : {}), ...(missing ? { missing } : {}) };
 }
