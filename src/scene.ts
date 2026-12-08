@@ -1033,6 +1033,20 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       for (const use of children.get(pd) ?? []) stack.push(use.child);
     }
   }
+  // 431차: 놓인 자리가 없는 부품(자리 변환을 읽지 못한 쓰임 아래 — 405차 lostPd, 깊이 상한 아래 — 429차 deepBelow)과 그 아래 부품의 표현 — 같은 좌표로 이은 표현까지.
+  // 그물이 0일 때 아래 구조 밖 형상 길·홀로 있는 입체 길이 그것을 원점에 그리지 않는다(이미 읽지 못해 뺀 부분·깊이 경고에 셈). 전에는 자리 못 읽은 부품의 표현과
+  // 깊이 상한 아래 부품의 이은 표현(제품 정의 모양에 바로 잇지 않은 것)을 원점에 그렸다
+  const unplacedReps = new Set<number>();
+  if (!meshes.length && (lostPd.size || deepBelow.size)) {
+    const seen = new Set<number>();
+    for (const stack = [...lostPd, ...deepBelow]; stack.length; ) {
+      const pd = stack.pop()!;
+      if (seen.has(pd) || pdWorld.has(pd)) continue;
+      seen.add(pd);
+      for (const r of repsOfPd(pd)) unplacedReps.add(r);
+      for (const use of children.get(pd) ?? []) stack.push(use.child);
+    }
+  }
   // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
   if (!meshes.length) {
     const mappedReps = new Set<number>();
@@ -1045,7 +1059,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const orphanWires = wantCurves && lines.length === 0 && points.length === 0;
     for (let q = 0; q < f.count; q++) {
       const id = f.allIds()[q]!;
-      if (visitedReps.has(id) || mappedReps.has(id) || deepBelow.has(repOwner.get(id) ?? 0)) continue;
+      if (visitedReps.has(id) || mappedReps.has(id) || unplacedReps.has(id)) continue;
       const t = f.typeOf(id);
       if (!t.endsWith('REPRESENTATION') && t !== 'COMPLEX') continue;
       if (t === 'DRAUGHTING_MODEL' || t === 'MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION') continue;
@@ -1068,9 +1082,12 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   if (!meshes.length && !deepCut && !capped) {
     const lone: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     const used = new Set<number>();
+    // 431차: 자리 변환을 읽지 못한 쓰임 아래 부품의 표현에 든 입체도 원점에 그리지 않는다(읽지 못해 뺀 부분에 셈)
+    const unplacedItems = new Set<number>();
+    for (const r of unplacedReps) for (const it of rep(r)?.items ?? []) unplacedItems.add(it);
     for (const t of ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'SHELL_BASED_SURFACE_MODEL', 'TESSELLATED_SOLID']) {
       for (const id of f.idsOfType(t)) {
-        if (used.has(id)) continue;
+        if (used.has(id) || unplacedItems.has(id)) continue;
         used.add(id);
         instance(id, { id: 0, type: '', items: [], units: DEFAULT_UNITS }, identity(), lone, undefined);
       }
