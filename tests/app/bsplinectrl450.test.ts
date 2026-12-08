@@ -4,7 +4,7 @@
  * 후: 와이어 쪽은 다른 못 읽는 와이어 곡선(402·412차)처럼 그 곡선만 빼고 「읽지 못해 뺀 부분」으로 센다(이웃 선은 그대로, 겹셈 0).
  * 그대로(대조): 읽을 수 있는 조절점 · 규격 밖 값(조절점 수 < 차수 + 1 — 414차 길, 「지원하지 않는 개체」) · 면 모서리(두 꼭짓점을 잇는 선분 — 408차 길)와
  * B-스플라인 곡면(평면 고리면 평면으로 대신 그림)의 「지원하지 않는 개체」(경고 길을 새로 정해야 함 — 402차 POLYLINE과 같은 판단 거리) ·
- * 매개변수로 자른 B-스플라인 바탕(TRIMMED_CURVE가 바탕을 모서리 쪽 곡선으로 읽어 「지원하지 않는 개체」 — 남은 일).
+ * 매개변수로 자른 B-스플라인 바탕(450차 남은 일 — 451차가 와이어 쪽 바탕으로 읽어 「읽지 못해 뺀 부분」, trimbspline451).
  * 함수 단위·작은 합성 입력(와이어 곡선 둘·면 하나) — 로컬 2초 안.
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
@@ -162,11 +162,11 @@ describe('읽을 수 있는 조절점 · 규격 밖 값 · 면 모서리 · 곡�
     expect(warn(s)).not.toContain('읽지 못해 뺀 부분');
   });
 
-  it('매개변수로 자른 B-스플라인 바탕 조절점 개체 없음: 그 곡선만 빼고 「지원하지 않는 개체」 그대로(TRIMMED_CURVE가 바탕을 모서리 쪽으로 읽음 — 남은 일)', () => {
+  it('매개변수로 자른 B-스플라인 바탕 조절점 개체 없음: 그 곡선만 빼고 「읽지 못해 뺀 부분 1곳」(451차가 와이어 쪽 바탕으로 읽음 — trimbspline451)', () => {
     const s = stepToScene(wires((w) => trimmed(w, simple(w, two(w, MISSING)))));
     expect(wirePoints(s).curve).toEqual([]);
-    expect(warn(s)).toContain('지원하지 않는 개체 B_SPLINE_CURVE_WITH_KNOTS 1개');
-    expect(warn(s)).not.toContain('읽지 못해 뺀 부분');
+    expect(warn(s)).toContain(UNREAD);
+    expect(warn(s)).not.toMatch(UNSUPPORTED_ANY);
   });
 
   it('면 모서리 B-스플라인 조절점 개체 없음: 빠진 면 0 · 「지원하지 않는 개체」 그대로(경고 길 판단 거리)', () => {

@@ -375,7 +375,12 @@ export class Geometry {
       }
       case 'TRIMMED_CURVE': {
         const basisId = refId(a[1]);
-        const basis = this.curve(basisId, true);
+        // 451차: 와이어 쪽의 B-스플라인 바탕은 와이어 쪽으로 읽는다 — 모서리 쪽으로 읽으면 조절점을 못 읽은 바탕이 450차 길을 비켜
+        // 「지원하지 않는 개체」로 셌다(와이어 쪽은 셈 없이 null → silent → 「읽지 못해 뺀 부분」). 다른 바탕은 모서리 쪽 그대로
+        // (원·타원 반지름은 아래 dimsOk가 이 곡선으로 셈 — 바탕도 와이어 쪽이면 겹셈, 자른 곡선 안 자른 곡선은 옛 동작)
+        const be = forEdge ? undefined : this.f.get(basisId);
+        const nurbsBasis = !!be && (be.type.includes('B_SPLINE_CURVE') || be.type.includes('BEZIER_CURVE') || be.type.includes('UNIFORM_CURVE') || !!be.parts);
+        const basis = this.curve(basisId, forEdge || !nurbsBasis);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
           // 410차: 반축·초점 거리를 읽지 못한 쌍곡선·포물선도
