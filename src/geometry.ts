@@ -202,6 +202,18 @@ export class Geometry {
     return real(m) && m > 0;
   }
 
+  /**
+   * 457차: badDims 크기가 `from`이던 뒤로 더한 곡선 id를 거둔다 — 곁 형상 PCURVE로 그린 곡면 위 곡선이 3D 곡선 · 앞 PCURVE를 읽다 남긴 셈.
+   * 거둔 id는 silent로 옮겨, 같은 곡선을 다른 와이어 잎으로 바로 쓰면(곡선 캐시가 null이라 다시 세지 않음) 그 잎은 wire.ts가 센다
+   */
+  private unmark(from: number): void {
+    if (this.badDims.size <= from) return;
+    for (const id of [...this.badDims].slice(from)) {
+      this.badDims.delete(id);
+      this.silent.add(id);
+    }
+  }
+
   /** AXIS2_PLACEMENT_3D/2D, AXIS1_PLACEMENT → 좌표계 */
   frame(id: number): Frame | null {
     const e = this.f.get(id);
@@ -382,6 +394,9 @@ export class Geometry {
       case 'SEAM_CURVE':
       case 'INTERSECTION_CURVE':
       case 'BOUNDED_SURFACE_CURVE': {
+        // 457차: 와이어 쪽은 3D 곡선의 못 읽은 값(원 반지름 등 — 408~411차 셈)·앞 PCURVE의 2D 곡선 셈이 남은 채 곁 형상 PCURVE로 그려
+        // 「읽지 못해 뺀 부분」이 그림과 어긋났다 — 그리면 그동안 더한 셈을 거둔다(면 모서리 안 — edgeDepth — 은 옛 길 그대로)
+        const keep = forEdge || this.edgeDepth > 0 ? -1 : this.badDims.size;
         const c3 = this.curve(refId(a[1]), forEdge);
         if (c3) return c3;
         for (const g of refList(a[2])) {
@@ -389,7 +404,10 @@ export class Geometry {
           // 못 읽은 곡선이 「지원하지 않는 개체 PLANE」으로 셌다. 와이어 쪽은 PCURVE만 읽는다(면 모서리는 경고 길 판단 거리라 그대로)
           if (!forEdge && !this.f.typeOf(g).includes('PCURVE')) continue;
           const pc = this.curve(g, forEdge);
-          if (pc) return pc;
+          if (pc) {
+            if (keep >= 0) this.unmark(keep);
+            return pc;
+          }
         }
         return null;
       }
@@ -435,11 +453,14 @@ export class Geometry {
         let basis: Curve | null;
         if (wireBasis) basis = this.curve(readId, false);
         else if (be && c3 && this.edgeDepth === 0) {
+          // 457차: 앞 PCURVE의 2D 곡선 셈(반지름 음수 원 등)이 남은 채 뒤 PCURVE로 그리면 그 셈을 거둔다(곡면 위 곡선 길과 같음)
+          const keep = this.badDims.size;
           basis = this.unreadChain(c3) ? null : this.curve(refId(be.args[1]), true);
           for (const g of refList(be.args[2])) {
             if (basis) break;
             if (this.f.typeOf(g).includes('PCURVE')) basis = this.curve(g, false);
           }
+          if (basis) this.unmark(keep);
         } else basis = this.curve(basisId, true);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
