@@ -3,7 +3,7 @@
  * 해석 곡면은 닫힌 식으로 되짚고, 그 밖의 곡면은 격자 추정 + 가우스-뉴턴으로 되짚는다.
  */
 import type { Curve } from './curves';
-import { BSplineCurve } from './curves';
+import { BSplineCurve, PolylineCurve } from './curves';
 import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, len, normalize, scale, sub, type V3 } from './math';
 import type { NurbsSurface } from './nurbs';
 
@@ -30,12 +30,23 @@ export abstract class Surface {
    * 「곡면 X을(를) 읽지 못함」으로 센다
    */
   collapsed = false;
+  /**
+   * 424차: 곡면이 꺾이는(C0 — 매개변수화의 미분이 끊기는) u 값. 꺾은선을 민 돌출 곡면의 꼭짓점 선이 그렇다 — 곧은 경계 현이 그 선을
+   * 가로지르면 매개변수 공간에서 꺾인 선인데 고리가 두 끝점만 두어, 다듬기가 그 현 위에 넣은 점이 면 밖에 놓였다. 고리를 매개변수
+   * 공간으로 옮길 때(tessellate.ts mapLoop) 가로지르는 점을 넣는다
+   */
+  foldsU: number[] = [];
   poles: Pole[] = [];
   /** 안쪽 나눔에서 한 모서리가 넘지 말아야 할 매개변수 간격 */
   maxStepU = Infinity;
   maxStepV = Infinity;
   /** 되짚기 결과를 받아들이는 거리(이보다 멀면 격자에서 다시 찾는다) */
   projTol = 1e-6;
+
+  /** 3D 현 a→b가 꺾임 선 u = uk를 가로지르는 점(현 위 비율 t, 그 점의 v) — 현이 그 선에서 lim보다 멀거나 끝점 밖이면 null(foldsU가 있는 곡면만) */
+  foldCross(_uk: number, _a: V3, _b: V3, _lim: number): { t: number; v: number; p: V3 } | null {
+    return null;
+  }
 
   abstract point(u: number, v: number): V3;
 
@@ -739,12 +750,32 @@ export class ExtrusionSurface extends Surface {
     // (4.5.57 surface IP1 「넓이가 0이 아님」 밖)
     this.collapsed = lineCurve(c, this.dn);
     this.flat = !c.linear && !this.collapsed && planeCurve(c, this.dn);
+    // 424차: 꺾은선(POLYLINE — 꼭짓점이 정수 매개변수)·1차 B-스플라인(안쪽 매듭)은 꼭짓점에서 곡선 미분이 끊겨 곡면이 그 민 선에서 꺾인다(닫힌 곡선은 빼고)
+    if (!c.period && !this.collapsed) {
+      if (c instanceof PolylineCurve) for (let k = 1; k < c.pts.length - 1; k++) this.foldsU.push(k);
+      else if (c instanceof BSplineCurve && c.nc.basis.p === 1) this.foldsU = c.bp.slice(1, -1);
+    }
   }
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
   }
   override derivs(u: number, v: number): [V3, V3, V3] {
     return [this.point(u, v), this.c.d1(u), this.d];
+  }
+  /** 현 a + t(b − a)와 꺾임 선 c(uk) + v·d의 가장 가까운 두 점 — 현 안쪽(0 < t < 1)이고 두 점이 lim 안이면 */
+  override foldCross(uk: number, a: V3, b: V3, lim: number): { t: number; v: number; p: V3 } | null {
+    const e = sub(b, a);
+    const w = sub(a, this.c.point(uk));
+    const ee = dot(e, e);
+    const ed = dot(e, this.d);
+    const dd = dot(this.d, this.d);
+    const den = ee * dd - ed * ed;
+    if (!(den > 1e-12 * ee * dd)) return null;
+    const t = (ed * dot(this.d, w) - dd * dot(e, w)) / den;
+    const v = (ee * dot(this.d, w) - ed * dot(e, w)) / den;
+    if (!(t > 1e-9 && t < 1 - 1e-9)) return null;
+    const p = addScaled(a, e, t);
+    return dist(p, this.point(uk, v)) <= lim ? { t, v, p } : null;
   }
   project(p: V3, hint?: readonly [number, number] | null): [number, number] {
     const l2 = dot(this.d, this.d) || 1;
