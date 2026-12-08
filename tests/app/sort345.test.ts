@@ -30,7 +30,7 @@ const code = (text: string): string =>
     .join('\n');
 const SRC = tsFiles('src').map((f) => [f, code(read(f))] as const);
 
-/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일; 367차: exactbound 한 줄 — 원뿔 꼭짓점 둘레 부채꼴을 끊는 각, 기하 내부 차례라 보이는 목록 아님 → 52줄·21파일) */
+/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일; 367차: exactbound 한 줄 — 원뿔 꼭짓점 둘레 부채꼴을 끊는 각, 기하 내부 차례라 보이는 목록 아님 → 52줄·21파일; 424차: tessellate 한 줄 — 경계 현이 곡면 꺾임 선을 가로지르는 점을 현 위 비율 차례로 넣음, 기하 내부 차례라 보이는 목록 아님 → 53줄·21파일) */
 const SORT_LINES: Record<string, number> = {
   'src/app/curvesnap.ts': 3,
   'src/app/exactbound.ts': 1,
@@ -52,9 +52,9 @@ const SORT_LINES: Record<string, number> = {
   'src/edgecurve.ts': 2,
   'src/massprops.ts': 4,
   'src/scene.ts': 2,
-  'src/tessellate.ts': 10,
+  'src/tessellate.ts': 11,
 };
-/** 사람에게 보이는 목록을 세우는 정렬(파일·코드 조각·목록·열쇠) — 나머지 47줄은 기하·내부 차례(화면에 안 보임) */
+/** 사람에게 보이는 목록을 세우는 정렬(파일·코드 조각·목록·열쇠) — 나머지 48줄은 기하·내부 차례(화면에 안 보임) */
 const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/recent.ts', 'b.time - a.time || nameOrder(a.name, b.name)', '시작 화면 최근 문서', '마지막으로 연 때(새것 먼저) → 같으면 이름(화면 언어 자연 순서 — 345차)'],
   ['src/app/interference.ts', 'pairs.sort((x, y) => Number(!!y.inside) - Number(!!x.inside) || y.count - x.count)', '간섭 쌍 목록', '안에 듦 먼저 → 겹친 삼각형 수(같으면 부품 차례)'],
@@ -65,14 +65,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(52줄)와 같고, 사람에게 보이는 목록을 세우는 다섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(53줄)와 같고, 사람에게 보이는 목록을 세우는 다섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(52);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(53);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

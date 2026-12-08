@@ -147,6 +147,23 @@ class FaceDomain {
       hint = [u, v];
       raw.push({ u, v, p, pole: -1 });
     }
+    // 424차: 경계 현이 곡면의 꺾임 선(Surface.foldsU — 꺾은선을 민 돌출 곡면의 꼭짓점 선)을 가로지르면 매개변수 공간에서 꺾인 선이라, 두 끝점만
+    // 두면 다듬기가 그 현 위에 넣은 점이 면 밖에 놓였다(넓이 6 → 7.599) — 가로지르는 점을 넣는다(3D 현 위 점이라 이웃 면과 틈이 생기지 않는다)
+    if (s.foldsU.length && raw.length > 1) {
+      const lim = Math.max(this.eps, this.tol.chord);
+      for (let i = raw.length - 1; i >= 0; i--) {
+        const a = raw[i]!;
+        const b = raw[(i + 1) % raw.length]!;
+        if (a.pole >= 0 || b.pole >= 0) continue;
+        const add: { t: number; q: UV }[] = [];
+        for (const uk of s.foldsU) {
+          if (!(uk > Math.min(a.u, b.u) && uk < Math.max(a.u, b.u))) continue;
+          const x = s.foldCross(uk, a.p, b.p, lim);
+          if (x) add.push({ t: x.t, q: { u: uk, v: x.v, p: x.p, pole: -1 } });
+        }
+        if (add.length) raw.splice(i + 1, 0, ...add.sort((m, n) => m.t - n.t).map((x) => x.q));
+      }
+    }
     // 극점을 스쳐 지나는 경계 토막(표본이 극점에 떨어지지 않은 경우): 가장 가까운 점에 가상 극점을 넣는다
     if (s.poles.length) {
       const poleP = s.poles.map((_, k) => s.polePoint(k));
