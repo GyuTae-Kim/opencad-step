@@ -428,7 +428,19 @@ export class Geometry {
             COMPOSITE_TYPES.has(be.type) ||
             PCURVE_TYPES.has(be.type) ||
             (SURFACE_CURVE_TYPES.has(be.type) && (!c3 || nurbsLike(c3))));
-        const basis = wireBasis ? this.curve(readId, false) : this.curve(basisId, true);
+        // 456차: 3D 곡선이 있지만 B-스플라인이 아닌 곡면 위 곡선도 — 3D 곡선을 못 읽으면(반지름 음수 원 · 크기 0 선 등은 모서리 쪽에서 셈 없이 null)
+        // 모서리 쪽 길이 곁 형상을 모서리 쪽으로 읽어 바탕 곡면을 못 읽은 PCURVE가 「지원하지 않는 개체」로(평면은 「PLANE」도) 셌다. 3D 곡선만
+        // 모서리 쪽으로 읽고(곡면 위 곡선 모서리 쪽 길의 첫 걸음 — 같은 곡선 · 같은 셈; 자른 곡선 사슬 끝이 조절점을 못 읽은 B-스플라인이면 읽지 않음),
+        // 못 읽으면 곁 형상 PCURVE만 와이어 쪽으로(읽을 수 있으면 같은 곡선). 면 모서리 안(합성 곡선 토막 — edgeDepth)은 옛 길 그대로
+        let basis: Curve | null;
+        if (wireBasis) basis = this.curve(readId, false);
+        else if (be && c3 && this.edgeDepth === 0) {
+          basis = this.unreadChain(c3) ? null : this.curve(refId(be.args[1]), true);
+          for (const g of refList(be.args[2])) {
+            if (basis) break;
+            if (this.f.typeOf(g).includes('PCURVE')) basis = this.curve(g, false);
+          }
+        } else basis = this.curve(basisId, true);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
           // 410차: 반축·초점 거리를 읽지 못한 쌍곡선·포물선도
@@ -744,7 +756,7 @@ export class Geometry {
    * 454차: 와이어 쪽 PCURVE의 바탕 곡면이 값을 못 읽은 꼴인지 — 조절점을 읽지 못한 B-스플라인 곡면(자른·곡선 경계·띄운 곡면 안도),
    * 쓸린 곡선이 조절점을 읽지 못한 B-스플라인인 돌출·회전 곡면. 곡면 캐시·셈(miss)을 건드리지 않는다(규격 밖 값은 옛 길 그대로)
    */
-  private unreadSurface(id: number): boolean {
+  private unreadSurface(id: number, depth = 0): boolean {
     let e = this.f.get(id);
     for (let k = 0; e && SURFACE_WRAPS.has(e.type) && k < 8; k++) e = this.f.get(refId(e.args[1]));
     if (!e) return false;
@@ -753,9 +765,28 @@ export class Geometry {
       // 돌려준다 — 조절점을 못 읽은 B-스플라인 바탕이 「지원하지 않는 개체 B_SPLINE_CURVE_WITH_KNOTS」로 셌다)
       let c = this.f.get(refId(e.args[1]));
       for (let k = 0; c?.type === 'TRIMMED_CURVE' && k < 8; k++) c = this.f.get(refId(c.args[1]));
-      return !!c && nurbsLike(c) && this.nurbsCurve(c) === 'unread';
+      if (c && SURFACE_CURVE_TYPES.has(c.type)) {
+        // 456차: 쓸린 곡선이 곡면 위 곡선이면 모서리 쪽 길(3D 곡선 → 곁 형상)대로 — 곁 형상 PCURVE가 없거나(평면 등 곡면 곁 형상은 곡선이
+        // 아님 — 453차) 모두 바탕 곡면을 못 읽은 꼴(겹 4까지)이고, 3D 곡선 개체가 없거나 조절점을 못 읽은 B-스플라인(자른 곡선 사슬 끝도)일 때만.
+        // 읽을 수 있는 PCURVE가 있으면 곡면을 읽으므로 옛 길 그대로
+        if (depth >= 4) return false;
+        for (const g of refList(c.args[2])) {
+          if (!this.f.typeOf(g).includes('PCURVE')) continue;
+          const pc = this.f.get(g);
+          if (!pc || !PCURVE_TYPES.has(pc.type) || !this.unreadSurface(refId(pc.args[1]), depth + 1)) return false;
+        }
+        const c3 = this.f.get(refId(c.args[1]));
+        return !c3 || this.unreadChain(c3);
+      }
+      return this.unreadChain(c);
     }
     return nurbsSurfaceLike(e) && this.nurbsSurface(e) === 'unread';
+  }
+
+  /** 456차: 자른 곡선 사슬(모서리 쪽 길은 끝 바탕을 그대로 돌려줌) 끝이 조절점을 읽지 못한 B-스플라인인지 — 셈 · 캐시를 건드리지 않음 */
+  private unreadChain(e: StepEntity | undefined): boolean {
+    for (let k = 0; e?.type === 'TRIMMED_CURVE' && k < 8; k++) e = this.f.get(refId(e.args[1]));
+    return !!e && nurbsLike(e) && this.nurbsCurve(e) === 'unread';
   }
 }
 
