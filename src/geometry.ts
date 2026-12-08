@@ -38,6 +38,14 @@ import {
  */
 const ANGULAR_CONICS = new Set(['CIRCLE', 'ELLIPSE']);
 
+/** 453차: 곡면 위 곡선 꼴(3D 곡선 · 곁 형상 둘을 품음) */
+const SURFACE_CURVE_TYPES = new Set(['SURFACE_CURVE', 'SEAM_CURVE', 'INTERSECTION_CURVE', 'BOUNDED_SURFACE_CURVE']);
+/** 453차: 합성 곡선 꼴(와이어 쪽은 토막 개체가 없으면 곡선 전체를 읽지 못한 것 — 412차) */
+const COMPOSITE_TYPES = new Set(['COMPOSITE_CURVE', 'COMPOSITE_CURVE_ON_SURFACE', 'BOUNDARY_CURVE', 'OUTER_BOUNDARY_CURVE']);
+/** B-스플라인 꼴 곡선 개체(단순 꼴 · 복합 꼴 — buildCurve 끝 길이 읽음) */
+const nurbsLike = (e: StepEntity | undefined): boolean =>
+  !!e && (e.type.includes('B_SPLINE_CURVE') || e.type.includes('BEZIER_CURVE') || e.type.includes('UNIFORM_CURVE') || !!e.parts);
+
 /**
  * 점 좌표 절댓값 상한(모형 단위). 화면은 좌표를 float32(최대 약 3.4e38)로 넘기고 단위 배율·상자 계산을 거치므로
  * 그보다 넉넉히 작은 1e30을 넘는 좌표는 읽지 못한 점으로 본다(실제 CAD 좌표는 1e7 mm 안쪽 — 깨진 파일의 1E300·1E999 등)
@@ -360,6 +368,9 @@ export class Geometry {
         const c3 = this.curve(refId(a[1]), forEdge);
         if (c3) return c3;
         for (const g of refList(a[2])) {
+          // 453차: 곁 형상은 PCURVE 또는 곡면(ISO 10303-42 pcurve_or_surface) — 와이어 쪽에서 곡면(평면 등)을 곡선으로 읽으면 3D 곡선을
+          // 못 읽은 곡선이 「지원하지 않는 개체 PLANE」으로 셌다. 와이어 쪽은 PCURVE만 읽는다(면 모서리는 경고 길 판단 거리라 그대로)
+          if (!forEdge && !this.f.typeOf(g).includes('PCURVE')) continue;
           const pc = this.curve(g, forEdge);
           if (pc) return pc;
         }
@@ -377,10 +388,19 @@ export class Geometry {
         const basisId = refId(a[1]);
         // 451차: 와이어 쪽의 B-스플라인 바탕은 와이어 쪽으로 읽는다 — 모서리 쪽으로 읽으면 조절점을 못 읽은 바탕이 450차 길을 비켜
         // 「지원하지 않는 개체」로 셌다(와이어 쪽은 셈 없이 null → silent → 「읽지 못해 뺀 부분」). 다른 바탕은 모서리 쪽 그대로
-        // (원·타원 반지름은 아래 dimsOk가 이 곡선으로 셈 — 바탕도 와이어 쪽이면 겹셈, 자른 곡선 안 자른 곡선은 옛 동작)
-        const be = forEdge ? undefined : this.f.get(basisId);
-        const nurbsBasis = !!be && (be.type.includes('B_SPLINE_CURVE') || be.type.includes('BEZIER_CURVE') || be.type.includes('UNIFORM_CURVE') || !!be.parts);
-        const basis = this.curve(basisId, forEdge || !nurbsBasis);
+        // (원·타원 반지름은 아래 dimsOk가 이 곡선으로 셈 — 바탕도 와이어 쪽이면 겹셈)
+        // 453차: 자른 곡선 안 자른 곡선은 모서리 쪽으로 읽으면 끝 바탕을 그대로 돌려주므로(매개변수도 끝 바탕 것) 사슬을 따라 끝 바탕을 보고,
+        // 끝 바탕이 B-스플라인 · 합성 곡선(토막 개체 없음 — 412차) · 3D 곡선이 B-스플라인인 곡면 위 곡선이면 그 끝 바탕을 와이어 쪽으로 읽는다
+        // (읽을 수 있으면 모서리 쪽과 같은 곡선 — 값을 못 읽을 때만 「지원하지 않는 개체」·현 대신 「읽지 못해 뺀 부분」)
+        let readId = basisId;
+        let be = forEdge ? undefined : this.f.get(basisId);
+        for (let k = 0; be?.type === 'TRIMMED_CURVE' && k < 8; k++) {
+          readId = refId(be.args[1]);
+          be = this.f.get(readId);
+        }
+        const wireBasis =
+          !!be && (nurbsLike(be) || COMPOSITE_TYPES.has(be.type) || (SURFACE_CURVE_TYPES.has(be.type) && nurbsLike(this.f.get(refId(be.args[1])))));
+        const basis = wireBasis ? this.curve(readId, false) : this.curve(basisId, true);
         if (!basis) {
           // 409차: 크기 0 VECTOR 선(점으로 무너져 바탕 없음)도 와이어·주석에서 말없이 빼지 않고 센다
           // 410차: 반축·초점 거리를 읽지 못한 쌍곡선·포물선도
