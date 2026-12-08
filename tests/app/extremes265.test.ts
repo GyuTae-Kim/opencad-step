@@ -96,7 +96,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/edgecurve.ts': 1,
       'src/glyphtrace.ts': 1,
       'src/massprops.ts': 4,
-      'src/nurbs.ts': 5,
+      // 434차 +2: expandKnots 끝 매듭 앞·뒤 같은 값 줄 세기(`a < out.length`·`b < out.length`로 끝남)
+      'src/nurbs.ts': 7,
       'src/part21.ts': 25,
       'src/pmi.ts': 2,
       'src/pmitext.ts': 1,
