@@ -506,6 +506,17 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       if (!org || ax1 === undefined || ax2 === undefined || ax3 === undefined) return null;
       const z = ax3 ?? (ax1 && ax2 ? crossV(ax1, ax2) : null);
       const fr = makeFrame([org[0] * k, org[1] * k, org[2] * k], z, ax1);
+      // 438차: y는 규격 base_axis의 second_proj_axis — axis2에서 z·x 성분을 뺀 투영. dim 3 갈래에는 손 방향 맞춤이 없어 axis2가
+      // z × x와 반대 쪽이면 왼손 틀(거울 — 대칭 복사한 부품; 거울 행렬은 코어 법선 행렬·앱 내보내기 감기 뒤집기가 받는다).
+      // 전에는 늘 z × x(makeFrame)라 왼손 연산자를 돌린 꼴로 그렸다. axis2 생략(규격 기본 (0,1,0))과 투영이 0 길이인 꼴
+      // (axis2가 z·x와 나란 — 규격 normalise가 값을 정하지 않음)은 지금 z × x 그대로
+      if (ax2) {
+        const v = normalize(ax2);
+        const dz = v[0] * fr.z[0] + v[1] * fr.z[1] + v[2] * fr.z[2];
+        const dx = v[0] * fr.x[0] + v[1] * fr.x[1] + v[2] * fr.x[2];
+        const py: V3 = [v[0] - dz * fr.z[0] - dx * fr.x[0], v[1] - dz * fr.z[1] - dx * fr.x[1], v[2] - dz * fr.z[2] - dx * fr.x[2]];
+        if (Math.hypot(py[0], py[1], py[2]) > 1e-10) fr.y = normalize(py);
+      }
       const m = frameMatrix(fr, sc);
       return m;
     }
