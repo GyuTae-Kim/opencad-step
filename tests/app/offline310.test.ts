@@ -124,7 +124,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/core.ts', 'if (pending === p) pending = null;'],
   ['src/app/core.ts', 'if (tangents === p) tangents = null;'],
   ['src/app/i18n.ts', 'try { await loadLanguage(next); } catch (e) { fail(e, next); return; }'],
-  ['src/app/main.ts', "app.fail('고른 언어를 받지 못했습니다.', retry)(e)"],
+  // 448차: 받지 못한 언어 코드를 「다시 시도」 기억 열쇠로(langretry448)
+  ['src/app/main.ts', "app.fail('고른 언어를 받지 못했습니다.', retry, code)(e)"],
   ['src/app/client.ts', "new ChunkGone('파일 해석 기능을 받지 못했습니다.')"],
 ];
 

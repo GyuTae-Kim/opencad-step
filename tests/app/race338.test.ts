@@ -96,7 +96,8 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
     ['막음', '고침'],
     [
       [LANGMENU, /close\(true\); trigger\.disabled = true;/],
-      [I18N, /let want = language;\s*const fail = \(e: unknown, code: string\): void => \{\s*if \(code === want\) failed\?\.\(e, \(\) => void changeLanguage\(code\)\);\s*\};/],
+      // 448차: 받지 못한 언어 코드도 넘김(「다시 시도」 기억 열쇠 — langretry448), 그 사이 풀이 한 줄
+      [I18N, /let want = language;\s*(?:\/\/[^\n]*\n\s*)?const fail = \(e: unknown, code: string\): void => \{\s*if \(code === want\) failed\?\.\(e, \(\) => void changeLanguage\(code\), code\);\s*\};/],
       [I18N, /want = next;\s*try \{ await loadLanguage\(next\); \} catch \(e\) \{ fail\(e, next\); return; \}\s*if \(next !== want\) return;/],
     ],
   ],

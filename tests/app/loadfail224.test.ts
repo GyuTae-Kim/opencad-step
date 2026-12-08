@@ -41,7 +41,8 @@ function fakeApp() {
   // 294차: 닫기·동작 버튼은 once로 감쌌다(dom.ts — 두 번 누름의 둘째는 버림)
   const toastFn = new Function('h', 'icon', 'pushToast', 'warningNodes', 'once', 'msg', 'kind', 'ms', 'action', 'keep', 'ui',
     cut(/\n {2}toast\(msg: string \| string\[\], kind[^\n]*\{\n([\s\S]*?)\n {2}\}\n/).replace(/\baction!\./g, 'action.'));
-  const failFn = new Function('loadFailed', 'msg', 'retry', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
+  // 448차: fail의 셋째 인자 key(「다시 시도」 기억 열쇠 — 없으면 글)
+  const failFn = new Function('loadFailed', 'msg', 'retry', 'key', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown, key\?: string\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
   const exporterText = cut(/\n {2}private exporter\(retry: \(\) => unknown\) \{\n([\s\S]*?)\n {2}\}\n/);
   expect(exporterText).toContain("import('./export')");
   const exporterFn = new Function('load', 'retry', exporterText.replace("import('./export')", 'load()'));
@@ -209,7 +210,8 @@ describe('224차: 앱 원문 — 받기 자리마다 같은 길(app.ts·main.ts)
     // 콘솔에는 load가 다시 시도를 달며 loadFailed로 남긴다(loadfail225)
     expect(app).toMatch(/await import\('\.\/sample'\)\.catch\(\(e: unknown\) => \{\n\s*throw new ChunkGone\('예제 모형을 받지 못했습니다\.', \{ cause: e \}\);/);
     // 언어 사전: 앱 입구가 번역층의 실패를 앱 알림으로
-    expect(read('src/app/main.ts')).toContain("void installLocalization(root, (e, retry) => app.fail('고른 언어를 받지 못했습니다.', retry)(e));");
+    // 448차: 받지 못한 언어 코드를 기억 열쇠로(langretry448)
+    expect(read('src/app/main.ts')).toContain("void installLocalization(root, (e, retry, code) => app.fail('고른 언어를 받지 못했습니다.', retry, code)(e));");
     expect(read('src/app/main.ts').match(/installLocalization\(/g)).toHaveLength(1);
   });
 

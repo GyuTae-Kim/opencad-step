@@ -3719,9 +3719,10 @@ export class StepApp {
    * 224차(WCAG 3.3.1·4.1.3): 열 때 받는 조각(export·selink·explodebar·사전)을 받지 못한 길의 catch — 경고 알림과 「다시 시도」(dom.ts loadFailed: 까닭은 콘솔에만,
    * 같은 글 알림은 하나로). retry는 그 명령을 처음부터 다시(또 받지 못하면 같은 길로 알림을 갈아 끼운다). 언어 사전은 main.ts가 이것으로 잇는다(i18n.ts)
    */
-  fail(msg: string, retry: () => unknown): (e: unknown) => undefined {
+  fail(msg: string, retry: () => unknown, key?: string): (e: unknown) => undefined {
     // 310차: 연결이 끊긴 때는 「연결되면 다시」 조각(n)을 글 뒤에(조각마다 번역 — dom.ts loadFailed)
-    return (e) => loadFailed(e, msg, retry, (m, a, n) => this.toast(n ? [m, n] : m, 'warn', 8000, a));
+    // 448차: key — 「다시 시도」를 누른 것의 기억 열쇠(없으면 글 — 언어 사전은 언어 코드, main.ts)
+    return (e) => loadFailed(e, msg, retry, (m, a, n) => this.toast(n ? [m, n] : m, 'warn', 8000, a), undefined, key);
   }
 
   /**

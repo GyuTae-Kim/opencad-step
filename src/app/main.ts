@@ -59,5 +59,6 @@ if (root) {
   };
   void app.start();
   // 224차: 사전 조각을 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림 등) 바꾸기 전 화면 언어로 경고 알림과 「다시 시도」(그 언어로 다시 바꾸기 — i18n.ts)
-  void installLocalization(root, (e, retry) => app.fail('고른 언어를 받지 못했습니다.', retry)(e));
+  // 448차: 「다시 시도」를 누른 기억은 언어마다(code — dom.ts loadFailed key): 한 언어를 다시 시도로 받은 뒤 다른 언어의 첫 실패도 「다시 시도」
+  void installLocalization(root, (e, retry, code) => app.fail('고른 언어를 받지 못했습니다.', retry, code)(e));
 }

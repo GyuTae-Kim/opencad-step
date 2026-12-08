@@ -89,11 +89,12 @@ const ROWS: Row[] = [
     sites: { [`${APP} fail`]: 7, [`${MAIN} fail`]: 1 },
     proof: [
       // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 같은 알림 글 뒤에(offline310) — 자리·시간·동작 그대로
-      [APP, /return \(e\) => loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\)\);/],
+      // 448차: 끝 인자 key(「다시 시도」 기억 열쇠 — 언어 사전은 언어 코드, langretry448)
+      [APP, /return \(e\) => loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\), undefined, key\);/],
       [APP, /if \(gone\) this\.fail\('간섭 검사 기능을 받지 못했습니다\.', \(\) => this\.runInterference\(\)\)\(gone\);/],
       // 301차: 다시 열 길(retry)이 없으면 처음부터 새로 고침
-      [DOM, /tried\.has\(msg\) \|\| !retry \? \{ label: '새로 고침', run: reload \} : \{ label: '다시 시도', run: \(\) => \(tried\.add\(msg\), retry\(\)\) \}/],
-      [MAIN, /app\.fail\('고른 언어를 받지 못했습니다\.', retry\)\(e\)/],
+      [DOM, /tried\.has\(key\) \|\| !retry \? \{ label: '새로 고침', run: reload \} : \{ label: '다시 시도', run: \(\) => \(tried\.add\(key\), retry\(\)\) \}/],
+      [MAIN, /app\.fail\('고른 언어를 받지 못했습니다\.', retry, code\)\(e\)/],
     ],
   },
   {
@@ -320,8 +321,8 @@ const PASS: Record<string, [count: number, proof: RegExp[]]> = {
       /core\.watchGraphicsContext\(v, \(msg, kind, ms, keep\) => this\.toast\(msg, kind, ms, undefined, keep\)\);/,
       /toast: \(msg, kind, ms\) => void this\.toast\(msg, kind, ms\),/,
       /const close = this\.toast\(parts, 'error', 9000, action\);/,
-      // 310차: 끊긴 때 덧붙임 조각(n — offline310)
-      /loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\)\)/,
+      // 310차: 끊긴 때 덧붙임 조각(n — offline310) · 448차: 끝 인자 key(langretry448)
+      /loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\), undefined, key\)/,
     ],
   ],
 };

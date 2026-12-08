@@ -55,7 +55,8 @@ function fakeApp(reload: () => void) {
   // 294차: 닫기·동작 버튼은 once로 감쌌다(dom.ts — 두 번 누름의 둘째는 버림)
   const toastFn = new Function('h', 'icon', 'pushToast', 'warningNodes', 'once', 'msg', 'kind', 'ms', 'action', 'keep', 'ui',
     cut(/\n {2}toast\(msg: string \| string\[\], kind[^\n]*\{\n([\s\S]*?)\n {2}\}\n/).replace(/\baction!\./g, 'action.'));
-  const failFn = new Function('loadFailed', 'msg', 'retry', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
+  // 448차: fail의 셋째 인자 key(「다시 시도」 기억 열쇠 — 없으면 글)
+  const failFn = new Function('loadFailed', 'msg', 'retry', 'key', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown, key\?: string\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
   const showErrorFn = new Function('parts', 'action', cut(/\n {2}private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}\): \(\) => void \{\n([\s\S]*?)\n {2}\}\n/));
   const loadFailed: Dom['loadFailed'] = (e, msg, retry, show) => dom.loadFailed(e, msg, retry, show, reload);
   const self: Record<string, unknown> = { toasts, doc: null, viewer: null, startOpen: null, lastError: null, lastErrorParts: [], updateAll: () => undefined };
