@@ -811,6 +811,12 @@ export class ExtrusionSurface extends Surface {
 /** NURBS 곡면 */
 export class BSplineSurface extends Surface {
   readonly kind = 'bspline';
+  /**
+   * 426차: 조절점이 모두 한 평면 위라(planeNet) 곡면이 평면 조각이다. 이 매개변수화는 평면에서 굽을 수 있어(쌍일차 사다리꼴·매듭에서 속도가
+   * 꺾이는 곡면·2차·유리) 면의 곧은 경계가 매개변수 공간에서 굽은 곡선인데, 다듬기가 그 현 위에 넣은 점이 면 밖에 놓였다 — 면 쪽(brep.ts)이
+   * 422·423차 돌출·회전 곡면처럼 경계 고리로 구한 평면으로 삼각화한다
+   */
+  readonly flat: boolean;
   private grid: Float64Array | null = null;
   private gu = 0;
   private gv = 0;
@@ -859,6 +865,7 @@ export class BSplineSurface extends Surface {
       if (collapsed(1, this.v0)) this.poles.push({ fixed: 1, value: this.v0 });
       if (collapsed(1, this.v1)) this.poles.push({ fixed: 1, value: this.v1 });
     }
+    this.flat = planeNet(ns);
   }
   point(u: number, v: number): V3 {
     if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
@@ -949,6 +956,43 @@ function distinctCount(U: Float64Array, p: number, n: number): number {
     last = U[i]!;
   }
   return c;
+}
+
+/**
+ * 426차: 조절점이 모두 한 평면 위인지 — 첫 조절점에서 가장 먼 조절점의 선과, 그 선에서 가장 먼 조절점으로 평면을 정하고 모든 조절점이 그
+ * 평면의 허용(planeCurve와 같은 좌표 크기 × 1e-9) 안이면 참. 곡면 점은 무게 합으로 나눈 조절점의 아핀 결합(ISO 10303-42
+ * b_spline_surface·rational_b_spline_surface 정의식)이라 무게가 달라도 곡면이 그 평면 위다. 조절점이 한 점·한 선 위(평면을 못 정함)거나
+ * 무게가 양수가 아니면(rational_b_spline_surface WHERE 규칙 weights_positive 밖) 거짓
+ */
+function planeNet(ns: NurbsSurface): boolean {
+  const count = ns.nu * ns.nv;
+  if (count < 3) return false;
+  for (let k = 0; k < count; k++) if (!(ns.cw[k * 4 + 3]! > 0)) return false;
+  const P: V3[] = [];
+  for (let i = 0; i < ns.nu; i++) for (let j = 0; j < ns.nv; j++) P.push(ns.ctrl(i, j));
+  const p0 = P[0]!;
+  const size = 1 + Math.max(Math.abs(p0[0]), Math.abs(p0[1]), Math.abs(p0[2]));
+  let e: V3 = [0, 0, 0];
+  for (const p of P) {
+    const q = sub(p, p0);
+    if (len(q) > len(e)) e = q;
+  }
+  if (!(len(e) > 1e-9 * size)) return false;
+  const dn = normalize(e);
+  let far: V3 = [0, 0, 0];
+  for (const p of P) {
+    const q = sub(p, p0);
+    const off = sub(q, scale(dn, dot(q, dn)));
+    if (len(off) > len(far)) far = off;
+  }
+  const m = cross(dn, far);
+  if (!(len(far) > 1e-9 * size) || !(len(m) > 0)) return false;
+  const n = normalize(m);
+  for (const p of P) {
+    const q = sub(p, p0);
+    if (!(Math.abs(dot(q, n)) <= 1e-9 * (size + len(q)))) return false;
+  }
+  return true;
 }
 
 /** 바탕 곡면을 법선 방향으로 띄운 곡면 */
