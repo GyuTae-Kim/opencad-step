@@ -137,13 +137,13 @@ describe('읽을 수 있는 곡선·이미 센 꼴·면 모서리는 옛 동작 
     expect(warn(s)).toContain('읽지 못해 뺀 부분 1곳');
   });
 
-  it('조절점을 읽지 못한 B-스플라인은 「지원하지 않는 개체」로만 셈(겹셈 0)', () => {
+  it('조절점을 읽지 못한 B-스플라인은 「읽지 못해 뺀 부분」으로 한 번만 셈(겹셈 0 — 450차가 「지원하지 않는 개체」에서 옮김, bsplinectrl450)', () => {
     const s = open(
       wires((w) => w.add('B_SPLINE_CURVE_WITH_KNOTS', `'',1,(#${w.pt([0, 0, 0])},${MISSING}),.UNSPECIFIED.,.F.,.F.,(2,2),(0.,1.),.UNSPECIFIED.`)),
     );
     expect(wirePoints(s).curve).toEqual([]);
-    expect(warn(s)).toContain('지원하지 않는 개체 B_SPLINE_CURVE_WITH_KNOTS 1개');
-    expect(warn(s)).not.toContain('읽지 못해 뺀 부분');
+    expect(warn(s)).toContain('읽지 못해 뺀 부분 1곳');
+    expect(warn(s)).not.toContain('지원하지 않는 개체');
   });
 
   it('자르지 않은 선(읽을 수 있음)은 「끝이 없는 곡선」으로 셈(옛 동작)', () => {

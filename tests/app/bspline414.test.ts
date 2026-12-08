@@ -234,7 +234,7 @@ describe('조절점 수·무게 수 검사(414차 재발 막기)', () => {
   };
 
   it('nurbsCurve: 조절점 수 ≥ 차수 + 1 · 무게 수 = 조절점 수', () => {
-    const b = body('  private nurbsCurve(e: StepEntity): NurbsCurve | null {');
+    const b = body("  private nurbsCurve(e: StepEntity): NurbsCurve | 'unread' | null {");
     expect(b).toContain('n < degree + 1');
     expect(b).toContain('weights.length !== n');
   });
