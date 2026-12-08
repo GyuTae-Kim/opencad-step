@@ -854,6 +854,34 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
   // (투영한 점 — 표본 하나에서 현 높이의 0.0033배 안쪽, 훑기 1,765쌍에서 결과가 바뀐 파일 없음)
   if (far) maxTris = Math.min(maxTris, Math.max(2048, 8 * nRing));
   const offRing = (a: number) => a < nRing && ringOff[a] === 1;
+  // 428차: 곡면의 꺾임 선(foldsU·foldsV — 꺾은선을 민·돌린 곡면) 둘레. 꺾임 위 정점의 법선(곡선 미분이 한쪽 토막 것)은 맞은편 토막으로 가는
+  // 모서리의 끝 법선과 늘 꺾인 각만큼 달라 그 모서리를 현 높이까지 거듭 나눴고, 꺾임을 걸친 모서리는 가운데에서 나눠 꺾임 선을 쫓았다(꺾은선을
+  // 돌린 4분의 1 면 삼각형 4만 5천~5만 5천·곡면에서 30° 넘게 기운 삼각형 7천~9천). 꺾임 위 정점은 모서리 맞은편 쪽으로 조금 옮긴 곳의 법선으로
+  // 견주고, 걸친 모서리는 꺾임 선 위에서 나눈다(splitUV — 꺾임이 그물의 선이 된다)
+  const folded = s.foldsU.length > 0 || s.foldsV.length > 0;
+  const onFold = (x: number, folds: readonly number[]) => folds.some((k) => Math.abs(x - k) <= 1e-9 * (1 + Math.abs(k)));
+  const edgeN = (a: number, b: number): V3 => {
+    if (!folded || !(onFold(vs.u[a]!, s.foldsU) || onFold(vs.v[a]!, s.foldsV))) return vs.N(a);
+    return s.normal(vs.u[a]! + (vs.u[b]! - vs.u[a]!) * 1e-6, vs.v[a]! + (vs.v[b]! - vs.v[a]!) * 1e-6);
+  };
+  /** 모서리를 나눌 매개변수 점 — 꺾임 선을 걸치면 그 선 위(걸친 자리가 끝에서 10% 안이면 가운데 — 나눈 뒤 걸친 모서리에서 가운데 쪽으로 온다) */
+  const splitUV = (a: number, b: number): [number, number] => {
+    const ua = vs.u[a]!;
+    const ub = vs.u[b]!;
+    const va = vs.v[a]!;
+    const vb = vs.v[b]!;
+    if (folded) {
+      for (const k of s.foldsV) {
+        const t = (k - va) / (vb - va);
+        if (t >= 0.1 && t <= 0.9) return [ua + (ub - ua) * t, k];
+      }
+      for (const k of s.foldsU) {
+        const t = (k - ua) / (ub - ua);
+        if (t >= 0.1 && t <= 0.9) return [k, va + (vb - va) * t];
+      }
+    }
+    return [(ua + ub) / 2, (va + vb) / 2];
+  };
   const want = (a: number, b: number): boolean => {
     const Pa = vs.P(a);
     const Pb = vs.P(b);
@@ -867,7 +895,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
     const pm = s.point(um, vm);
     const err = dist(pm, [(Pa[0] + Pb[0]) / 2, (Pa[1] + Pb[1]) / 2, (Pa[2] + Pb[2]) / 2]);
     if (err > tol.chord && !offRing(a) && !offRing(b)) return true;
-    return dot(vs.N(a), vs.N(b)) < cosLim && l > tol.chord;
+    return dot(edgeN(a, b), edgeN(b, a)) < cosLim && l > tol.chord;
   };
   for (let round = 0; round < 14; round++) {
     const ntri = tris.length / 3;
@@ -947,10 +975,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
     if (!splitList.length) break;
     if (ntri + splitList.length * 2 > maxTris) break;
     for (const i of splitList) {
-      const a = edges.lo[i]!;
-      const b = edges.hi[i]!;
-      const um = (vs.u[a]! + vs.u[b]!) / 2;
-      const vm = (vs.v[a]! + vs.v[b]!) / 2;
+      const [um, vm] = splitUV(edges.lo[i]!, edges.hi[i]!);
       splitMid[i] = vs.add(um, vm, s.point(um, vm));
     }
     const mid = (a: number, b: number) => {
@@ -2425,6 +2450,12 @@ export function faceMetric(s: Surface, polys: Polygon[], tol: Tol): [number, num
   const diag = Math.max(dist(lo, hi), tol.chord);
   const hu = Math.max((umax - umin) * 1e-4, 1e-9);
   const hv = Math.max((vmax - vmin) * 1e-4, 1e-9);
+  // 428차: 표본의 법선 차분(±h)이 곡면의 꺾임 선(foldsU·foldsV)을 걸치면 꺾임의 법선 뜀을 곡률로 읽어 그 방향 배율이 터졌다 — 꺾은선을 돌린
+  // 곡면(v 0~2, 꺾임 1)은 가운데 표본이 꺾임 위라 길쭉함 상한 1:50의 가는 가로 삼각형(Schwarz 등롱 꼴)으로 넓이 +5.2%. 걸치는 표본은 꺾임에서 2h 비켜 잰다
+  const offFold = (t: number, folds: readonly number[], h: number): number => {
+    for (const k of folds) if (Math.abs(t - k) <= h) return t < k ? k - 2 * h : k + 2 * h;
+    return t;
+  };
   let rateU = 0; // 매개변수당 법선 회전(라디안)
   let rateV = 0;
   let lenU = 0; // 매개변수당 3D 길이
@@ -2433,8 +2464,8 @@ export function faceMetric(s: Surface, polys: Polygon[], tol: Tol): [number, num
   const N = 5;
   for (let i = 0; i < N; i++)
     for (let j = 0; j < N; j++) {
-      const u = umin + ((umax - umin) * (i + 0.5)) / N;
-      const v = vmin + ((vmax - vmin) * (j + 0.5)) / N;
+      const u = offFold(umin + ((umax - umin) * (i + 0.5)) / N, s.foldsU, hu);
+      const v = offFold(vmin + ((vmax - vmin) * (j + 0.5)) / N, s.foldsV, hv);
       const [, du, dv] = s.derivs(u, v);
       const a = len(du);
       const b = len(dv);
