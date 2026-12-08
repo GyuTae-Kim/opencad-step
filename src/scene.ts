@@ -1094,12 +1094,15 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     return out;
   };
   // 442차: 사상 방문이 같은 행렬로 따라가는 제품 고리를 못 읽은 모양 정의 표현(398차) — 사상 원천 무리(원천과 같은 좌표로 이은 표현, 사상 방문과 같은 linkedReps 셈)에 든
-  // unlinkedReps. 원천 무리 안의 사상 항목(자기를 비추는 고리)은 440·441차처럼 세지 않는다. 그런 표현이 없거나 사상 원천이 없으면 훑지 않는다
-  const mappedUnlinkedReps = (): Set<number> => {
-    const out = new Set<number>();
+  // unlinkedReps. 원천 무리 안의 사상 항목(자기를 비추는 고리)은 440·441차처럼 세지 않는다. 그런 표현이 없거나 사상 원천이 없으면 훑지 않는다.
+  // 값은 구조 밖 형상 길에서 그 표현을 도는 차례(1부터 — 443차)
+  const mappedUnlinkedReps = (): Map<number, number> => {
+    const out = new Map<number, number>();
     if (!unlinkedReps.length || !f.idsOfType('REPRESENTATION_MAP').length) return out;
     const unlinked = new Set(unlinkedReps);
     const groups = new Map<number, number[]>();
+    /** 사상 항목을 든 표현 → 그 사상이 놓는 원천 무리의 표현 */
+    const placesInto: [number, number][] = [];
     for (const h of f.allIds()) {
       const ht = f.typeOf(h);
       if (!ht.endsWith('REPRESENTATION') && ht !== 'COMPLEX') continue;
@@ -1112,9 +1115,28 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         let group = groups.get(r);
         if (!group) groups.set(r, (group = linkedReps([r], repOwner.get(r))));
         if (group.includes(h)) continue;
-        for (const g of group) if (unlinked.has(g)) out.add(g);
+        for (const g of group) {
+          if (unlinked.has(g)) out.set(g, 1);
+          placesInto.push([h, g]);
+        }
       }
     }
+    // 443차: 미룬 표현이 사상으로(가운데 사상 원천을 거쳐도) 다른 미룬 표현을 놓으면 놓이는 쪽은 놓는 쪽 다음 차례 — 전에는 미룬 표현을 모두 한 차례에서 개체 차례로 돌아,
+    // 놓이는 쪽이 먼저 적혔고 놓는 쪽의 바깥 사상 배치를 못 읽었으면 놓이는 쪽을 제 좌표에 그린 뒤 사상 자리에 또 그렸다(같은 구조가 번호 차례에 따라 다른 그림).
+    // 서로 놓는 고리(깨진 파일)는 미룬 표현 수 + 33번 돌고 멈춘다
+    const rank = new Map<number, number>(out);
+    for (let round = 0, moved = out.size > 0; moved && round < out.size + 33; round++) {
+      moved = false;
+      for (const [h, g] of placesInto) {
+        const from = rank.get(h);
+        if (from === undefined) continue;
+        const to = from + (out.has(g) ? 1 : 0);
+        if (to <= (rank.get(g) ?? 0)) continue;
+        rank.set(g, to);
+        moved = true;
+      }
+    }
+    for (const g of out.keys()) out.set(g, rank.get(g)!);
     return out;
   };
   // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
@@ -1128,13 +1150,25 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const orphan: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     // 제품 구조에서 선 형상을 하나도 못 찾았으면 구조 밖 선 형상도 찾는다
     const orphanWires = wantCurves && lines.length === 0 && points.length === 0;
-    // 442차: 사상 원천 무리에 든 제품 고리를 못 읽은 모양 정의 표현은 끝으로 미룬다(그런 표현이 있으면 개체 차례를 한 번 더 돌며 그것만) — 전에는 그 표현이 사상 항목을
-    // 든 표현보다 먼저 적혔으면 제 좌표에 한 번 그리고 뒤 사상 방문이 사상 자리마다 또 그려, 같은 구조가 개체 번호 차례에 따라 다른 그림이었다. 사상 방문이 놓지
+    // 442차: 사상 원천 무리에 든 제품 고리를 못 읽은 모양 정의 표현은 끝으로 미룬다(개체 차례를 한 번 돈 뒤 꼬리로 — 443차: 차례 값이 작은 것부터, 같은 값은 개체 차례로) — 전에는
+    // 그 표현이 사상 항목을 든 표현보다 먼저 적혔으면 제 좌표에 한 번 그리고 뒤 사상 방문이 사상 자리마다 또 그려, 같은 구조가 개체 번호 차례에 따라 다른 그림이었다. 사상 방문이 놓지
     // 않았으면(사상 배치를 모두 못 읽음 — 읽지 못해 뺀 부분에 셈) 440차 판단대로 제 좌표에 그린다
     const later = mappedUnlinkedReps();
-    for (let q = 0; q < (later.size ? 2 : 1) * f.count; q++) {
-      const id = f.allIds()[q % f.count]!;
-      if (later.has(id) !== (q >= f.count)) continue;
+    const byRank = new Map<number, number[]>();
+    let lastRank = 0;
+    for (const id of later.size ? f.allIds() : []) {
+      const k = later.get(id);
+      if (k === undefined) continue;
+      let l = byRank.get(k);
+      if (!l) byRank.set(k, (l = []));
+      l.push(id);
+      lastRank = Math.max(lastRank, k);
+    }
+    const tail: number[] = [];
+    for (let k = 1; k <= lastRank; k++) for (const id of byRank.get(k) ?? []) tail.push(id);
+    for (let q = 0; q < f.count + tail.length; q++) {
+      const id = q < f.count ? f.allIds()[q]! : tail[q - f.count]!;
+      if (q < f.count && later.has(id)) continue;
       if (visitedReps.has(id) || mappedReps.has(id) || unplacedReps.has(id)) continue;
       if (onlyMapped.has(id)) continue;
       const t = f.typeOf(id);
