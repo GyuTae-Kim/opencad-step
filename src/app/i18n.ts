@@ -60,13 +60,14 @@ const skipped = (el: Element): boolean =>
  * 「다시 시도」 = 그 언어로 바꾸기, 까닭은 콘솔에만). 처음 받기에 실패하면 원문(한국어)으로 세운다(lang·언어 메뉴도 한국어 — 전에는 거절로 끝나 번역층·언어 메뉴가 서지 않았다).
  * 언어 메뉴로 바꾸다 실패하면 지금 언어 그대로(전에는 아무 알림 없이 끝났다)
  */
-export async function installLocalization(root: HTMLElement, failed?: (e: unknown, retry: () => void) => void): Promise<() => void> {
+export async function installLocalization(root: HTMLElement, failed?: (e: unknown, retry: () => void, code: string) => void): Promise<() => void> {
   let language = currentLanguage(location.href);
   // 338차(겹친 일): 마지막으로 고른 언어 — 사전을 기다리는 사이 다른 언어를 고르면(받지 못함 알림의 「다시 시도」는 언어 단추를 끄지 않아 메뉴와 겹친다)
   // 늦게 받은 앞 언어는 화면을 그 언어로 되돌리지 않고, 늦게 실패한 앞 언어는 받지 못함 알림을 띄우지 않는다(전에는 늦게 끝난 쪽이 이겼다)
   let want = language;
+  // 448차: 받지 못한 언어 코드도 넘긴다(main.ts — 「다시 시도」를 누른 기억을 언어마다: 한 언어를 다시 시도로 받은 뒤 다른 언어의 첫 실패가 「새로 고침」이던 것)
   const fail = (e: unknown, code: string): void => {
-    if (code === want) failed?.(e, () => void changeLanguage(code));
+    if (code === want) failed?.(e, () => void changeLanguage(code), code);
   };
   try { await loadLanguage(language); } catch (e) { fail(e, language); language = 'ko'; }
   const originalViews = Object.entries(VIEW_LABELS);
