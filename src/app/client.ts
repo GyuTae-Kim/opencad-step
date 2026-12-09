@@ -5,10 +5,12 @@
  *
  * 질량 속성: 해석 결과에 기다리는 면 표가 있으면(ParseResult.props) 화면이 문서를 보인 뒤 integrateProps로 적분을 맡기고
  * 진행(PropsProgress)을 받는다. 다른 파일을 해석하기 시작하거나 워커가 멈추면 그 문서의 적분은 멈춘다(onUpdate에 'stopped').
+ *
+ * 삼각형 파일(mesh — STEP STL 변환 쪽): 파일을 넘기면 워커가 해석해 STL·OBJ 바이트만 돌려준다(장면·적분 거리·곡면 정의는 남지 않는다).
  */
 import type { FaceSurfacePayload } from '../facesurf';
 import { ChunkGone } from './dom';
-import type { ParseOptions, ParseRequest, ParseResponse, ParseResult, PropsProgress, PropsRequest, SurfacesRequest } from './protocol';
+import type { MeshFormat, MeshRequest, MeshResult, ParseOptions, ParseRequest, ParseResponse, ParseResult, PropsProgress, PropsRequest, SurfacesRequest } from './protocol';
 
 /** 질량 속성 적분 소식: 진행(끝낸 입체의 값) 또는 멈춤(다른 파일을 열었거나 워커가 멈춤) */
 export type PropsUpdate = PropsProgress | 'stopped';
@@ -22,7 +24,8 @@ export class ParseCancelled extends Error {
 }
 
 interface Pending {
-  resolve: (r: ParseResult) => void;
+  /** 해석(parse)은 ParseResult, 삼각형 파일(mesh)은 MeshResult */
+  resolve: (r: ParseResult & MeshResult) => void;
   reject: (e: Error) => void;
   progress?: (fraction: number, stage: string) => void;
 }
@@ -83,6 +86,33 @@ export class ParseClient {
     return new Promise<ParseResult>((resolve, reject) => {
       this.pending.set(id, { resolve, reject, progress });
       const req: ParseRequest = { id, type: 'parse', name, bytes: data, ...(options ? { options } : {}) };
+      try {
+        w.postMessage(req, [data]);
+      } catch (e) {
+        this.pending.delete(id);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      }
+    });
+  }
+
+  /**
+   * 파일 하나를 해석해 워커 안에서 STL(이진)·OBJ 바이트로(STEP STL 변환 쪽 — data는 이전되어 비워진다). 장면은 넘어오지 않고 워커에도 남지 않는다.
+   * 오류·취소·워커 멈춤은 parse와 같은 길(앞 해석의 적분·곡면 정의도 parse처럼 끝난다)
+   */
+  mesh(name: string, data: ArrayBuffer, format: MeshFormat, progress?: (fraction: number, stage: string) => void, options?: ParseOptions): Promise<MeshResult> {
+    let w: Worker;
+    try {
+      w = this.ensure();
+    } catch (e) {
+      return Promise.reject(new Error('이 페이지에서는 파일 해석 기능을 시작하지 못했습니다(넣은 페이지가 막았을 수 있습니다).', { cause: e }));
+    }
+    const id = ++this.seq;
+    this.stopProps();
+    this.lastDone = 0;
+    this.dropSurfaces();
+    return new Promise<MeshResult>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, progress });
+      const req: MeshRequest = { id, type: 'mesh', name, bytes: data, format, ...(options ? { options } : {}) };
       try {
         w.postMessage(req, [data]);
       } catch (e) {
@@ -178,8 +208,9 @@ export class ParseClient {
       if (m.type === 'done') {
         if (m.result.props) this.lastDone = m.id;
         if (m.result.surfaces) this.lastSurf = m.id;
-        p.resolve(m.result);
-      } else p.reject(new Error(m.message));
+        p.resolve(m.result as ParseResult & MeshResult);
+      } else if (m.type === 'mesh') p.resolve(m.result as ParseResult & MeshResult);
+      else p.reject(new Error(m.message));
     };
     w.onerror = (ev: ErrorEvent) => {
       ev.preventDefault();

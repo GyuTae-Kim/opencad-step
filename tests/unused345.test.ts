@@ -99,9 +99,11 @@ const KEEP_SCRIPTS: Record<string, string> = {
   'test:watch': '개발자 지켜보기(vitest 기본 꼴) — package.json은 이번 차수에 바꾸지 않음(판단 거리)',
 };
 
+// 쪽 HTML 둘: 앱 뿌리(index.html → src/app/main.ts)와 앱 안 도구 쪽(STEP STL 변환 step-stl-converter/index.html → src/convert/main.ts) — 입구 스크립트를 가리킨다
+const PAGES = ['index.html', 'step-stl-converter/index.html'];
 const FILES = new Map(
-  [...walk('src'), ...walk('tests'), ...walk('scripts'), ...walk('tools'), 'vite.config.ts', 'index.html']
-    .filter((f) => f !== SELF && (f === 'index.html' || (/\.(?:ts|mts|mjs|js)$/.test(f) && !/\.d\.m?ts$/.test(f))))
+  [...walk('src'), ...walk('tests'), ...walk('scripts'), ...walk('tools'), 'vite.config.ts', ...PAGES]
+    .filter((f) => f !== SELF && (PAGES.includes(f) || (/\.(?:ts|mts|mjs|js)$/.test(f) && !/\.d\.m?ts$/.test(f))))
     .map((f) => [f, read(f)] as const),
 );
 

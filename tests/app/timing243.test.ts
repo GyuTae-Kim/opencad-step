@@ -379,6 +379,8 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
   'src/app/resize.ts': [['() =>', '손잡이 한 번·두 번 누르기 가르기', false]],
   'src/app/treeview.ts': [['() =>', '나무 길게 누름 셈', false]],
   'src/worker/parse.worker.ts': [['r', '해석 쉼', false]],
+  // STEP STL 변환 쪽: 내려받기 임시 주소 거두기(앱 내려받기와 같은 일 — 닫지 않음)
+  'src/convert/tool.ts': [['() =>', '내려받기 주소 거두기(STEP STL 변환 쪽)', false]],
 };
 
 describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {

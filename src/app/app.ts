@@ -659,6 +659,8 @@ export class StepApp {
           h('li', { class: 'fine-only' }, icon('views', 16), h('span', {}, '끌기 회전 · 오른쪽 끌기 이동 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자')),
           h('li', { class: 'coarse-only' }, icon('views', 16), h('span', {}, '한 손가락 끌기 회전 · 두 손가락 이동·확대 · 측정·면 고르기는 길게 눌러 정밀 조준')),
         ),
+        // 앱 안 도구 쪽(site/pages.mjs — STEP STL 변환). 앱 뿌리 기준 주소라 번역층이 언어 쪽마다 그 언어 도구 주소(step-stl-converter/en/ …)로 바꾼다(index.html 첫 화면 줄과 같다)
+        h('p', { class: 'start-tools' }, '도구: ', h('a', { href: 'step-stl-converter/' }, 'STEP STL 변환')),
       ),
     );
   }

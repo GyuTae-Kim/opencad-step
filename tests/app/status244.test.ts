@@ -350,6 +350,42 @@ const ROWS: Row[] = [
     sites: { ['src/app/i18n.ts text']: 1 },
     proof: [['src/app/i18n.ts', /graph\.textContent=JSON\.stringify\(existing\)/]],
   },
+  // ── STEP STL 변환 쪽(step-stl-converter/index.html — 앱 밖 다른 쪽, src/convert). 칸의 역할은 쪽 HTML에 있다(#cv-status role=status·#cv-alert role=alert)
+  {
+    id: 'S1',
+    what: 'STEP STL 변환 쪽 상태 칸(#cv-status role=status, 처음부터 빈 채 붙어 있음) — 변환 시작·끝 묶음(파일마다 알리지 않음)·ZIP 만드는 중·비움·고른 언어 받기 실패',
+    kind: '결과',
+    heard: 'status',
+    sites: { ['src/convert/tool.ts text']: 1, ['src/convert/main.ts text']: 1 },
+    proof: [
+      ['src/convert/tool.ts', /const announce = \(text: string\) => \{\n {4}status\.textContent = text;/],
+      ['src/convert/main.ts', /if \(status\) status\.textContent = '고른 언어를 받지 못했습니다\.';/],
+    ],
+  },
+  {
+    id: 'S2',
+    what: 'STEP STL 변환 쪽 오류 칸(#cv-alert role=alert) — ZIP을 만들지 못함(4GB·메모리·그 밖), 새로 넣기·ZIP·비우기 때 비움',
+    kind: '오류',
+    heard: 'alert',
+    sites: { ['src/convert/tool.ts text']: 4 },
+    proof: [['src/convert/tool.ts', /alert\.textContent = e instanceof Error && e\.message === ZIP_TOO_LARGE \? ZIP_TOO_LARGE/]],
+  },
+  {
+    id: 'S3',
+    what: 'STEP STL 변환 쪽 결과 줄(파일마다 기다림·진행 막대·완료·실패와 그 안내·요약·크기·내려받기) — 줄은 알리지 않고 끝에 상태 칸(S1)이 수로 묶어 알림(작은 파일 여럿이면 몰린다)',
+    kind: '결과',
+    heard: 'same',
+    sites: { ['src/convert/tool.ts text']: 1, ['src/convert/tool.ts children']: 7 },
+    proof: [['src/convert/tool.ts', /announce\(`파일 \$\{n\}개를 모두 변환했습니다\.`\)/]],
+  },
+  {
+    id: 'S4',
+    what: 'STEP STL 변환 쪽 결과 칸 제목(고른 형식·곡면 품질 이름)',
+    kind: '이름표',
+    heard: 'out',
+    sites: { ['src/convert/tool.ts children']: 1 },
+    proof: [['src/convert/tool.ts', /title\.replaceChildren\(\.\.\.spec\.title\(queue\.target\)\);/]],
+  },
 ];
 
 /** 알림 칸을 띄우는 꼴(243차 timing243 LAUNCH와 같은 꼴) */
@@ -359,7 +395,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 276차: 분해 손질 거리 글 값 칸을 쥔 글 마디 고치기(nodeValue — 셈 꼴 밖)에서 칸 통째 갈기(textContent)로 — N4에 한 자리 더해 54 → 55
   // 288차: 열기 끝 알림을 say로(L2 children −1·say +1), 측정 띠 잠금 안내 그 자리 글(N4 text +1) — 55 → 56
   // 374차: 최근 문서 줄 때 글을 0시에 그 자리에서 다시 씀(N15 text +1) — 56 → 57
-  it('src의 상태 글 쓰는 꼴 여섯 57자리가 파일·꼴마다 표 26줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 9·같은 글을 다른 칸이 3·둔 것 1·셈 밖 13', () => {
+  // STEP STL 변환 쪽(src/convert): 상태 칸·오류 칸·결과 줄·결과 칸 제목(S1~S4)을 더해 57 → 72·표 26 → 30
+  it('src의 상태 글 쓰는 꼴 여섯 72자리가 파일·꼴마다 표 30줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 11·같은 글을 다른 칸이 4·둔 것 1·셈 밖 14', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -370,16 +407,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([26, 57]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([30, 72]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
-      ['L2', 'L3', 'L5', 'N1'],
-      ['L8'],
+      ['L2', 'L3', 'L5', 'N1', 'S1'],
+      ['L8', 'S2'],
       ['L4', 'L6', 'L7'],
-      ['L9', 'N2', 'N8'],
+      ['L9', 'N2', 'N8', 'S3'],
       ['N7'],
-      13,
+      14,
     ]);
     expect(ROWS.filter((r) => r.fix).map((r) => [r.id, r.fix])).toEqual([
       ['L6', 'F3'],

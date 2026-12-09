@@ -1,0 +1,26 @@
+{
+  "title": "STEP STL 변환 — STP 파일을 STL·OBJ로 무료 변환 | OpenCAD",
+  "description": "STEP·STP 3D CAD 파일을 3D 프린팅용 STL(이진)이나 OBJ로 바꾸는 무료 웹 도구입니다. 여러 파일을 한 번에 바꿔 ZIP으로 받을 수 있고, 곡면 품질을 고를 수 있으며, 파일은 서버로 보내지 않고 브라우저에서 변환합니다.",
+  "application": {
+    "name": "OpenCAD STEP STL 변환",
+    "alternateName": "STEP STL 변환기",
+    "applicationCategory": "DesignApplication",
+    "applicationSubCategory": "STEP STL 변환 도구",
+    "operatingSystem": "Web browser",
+    "browserRequirements": "JavaScript 지원 브라우저",
+    "isAccessibleForFree": true,
+    "license": "https://github.com/GyuTae-Kim/opencad-step/blob/main/LICENSE",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "KRW"
+    },
+    "featureList": [
+      "STEP·STP 파일을 STL(이진)로 변환",
+      "STEP·STP 파일을 OBJ로 변환",
+      "곡면 품질 고르기(보통·세밀)",
+      "여러 파일을 차례로 변환하고 ZIP으로 받기"
+    ],
+    "sameAs": "https://github.com/GyuTae-Kim/opencad-step"
+  }
+}
