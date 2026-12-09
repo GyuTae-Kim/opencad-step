@@ -59,7 +59,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.restoreTweaks(d)', 1, 'P15'],
     ['void this.retessellate()', 2, 'P9'],
     ["void Promise.all([import('./export'), import('./selink'), this.loadExplode()]).catch(() => {})", 1, 'P10'],
-    ['void this.applyViewLink(link)', 2, 'P11'],
+    // 462차: 문서를 연 뒤·hashchange 두 줄이 안내 메서드 applyAddressView 한 줄로(그 안 then이 받음 — 거절 안 함, hashnotice462)
+    ['void this.applyViewLink(link)', 1, 'P11'],
     ['void loadCurveTangents().then(', 1, 'P12'],
     ['void v.flyTo(', 3, 'P14'],
     ["void this.loadExplode().catch(this.fail('분해 보기를 받지 못했습니다.'", 1, 'P15'],

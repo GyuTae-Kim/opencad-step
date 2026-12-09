@@ -1189,7 +1189,8 @@ export class StepApp {
           // 225차(WCAG 3.3.1·4.1.3): 다 건 뒤에만 안내한다 — 고른 것(보기 링크 조각)·분해(분해 조각)를 받지 못했으면 받지 못함 알림과 「다시 시도」가 대신
           // (전에는 걸기 시작하자마자 「적용했습니다」가 떠 뒤따른 받지 못함 알림과 어긋났다)
           // 445차: 고른 것이 이 문서에서 풀리지 않은 링크(다른 파일의 링크 등)는 고른 것을 뺀 안내
-          void this.applyViewLink(link).then((ok) => ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : ok === 'partial' ? '주소의 보기(카메라·단면·고른 것 일부·분해)를 적용했습니다. 링크의 고른 것 가운데 일부는 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));
+          // 462차: 안내 줄은 applyAddressView 한 곳(열린 문서에서 해시만 바뀐 링크도 같은 안내 — hashchange)
+          this.applyAddressView(link);
         }
       }),
     );
@@ -3185,6 +3186,14 @@ export class StepApp {
     return ok && (r.missing ? 'partial' : true);
   }
 
+  /**
+   * 주소의 보기 링크를 걸고 다 건 뒤 결과대로 안내(225차 — 받지 못함·그새 다른 링크면 안내 없음 · 445차 고른 것 없음 · 446차 일부만).
+   * 462차: 문서를 연 뒤(showDoc)와 열린 문서에서 해시만 바뀐 때(hashchange)가 함께 쓴다 — 전에는 hashchange 길이 돌려준 값을 보지 않았다
+   */
+  private applyAddressView(link: ViewLink): void {
+    void this.applyViewLink(link).then((ok) => ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : ok === 'partial' ? '주소의 보기(카메라·단면·고른 것 일부·분해)를 적용했습니다. 링크의 고른 것 가운데 일부는 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));
+  }
+
   /** 내보내기 메뉴 항목(도구 막대·휴대폰 보기 설정) */
   exportItems(): MenuItem[] {
     const d = this.doc;
@@ -4048,7 +4057,8 @@ export class StepApp {
     window.addEventListener('hashchange', () => {
       const link = hashView();
       if (!link) return;
-      if (this.doc && !this.loading) void this.applyViewLink(link);
+      // 462차: 열린 문서면 처음 여는 길과 같은 안내까지(전에는 돌려준 값을 보지 않아 고른 것이 없거나 일부만 있어도 알림이 없었다)
+      if (this.doc && !this.loading) this.applyAddressView(link);
       else this.pendingView = link;
     });
     // 274차(뒤로·앞으로 가기): 브라우저가 멈춰 둔 그대로 되살린 쪽(bfcache — persisted)은 떠난 사이 다른 탭이 바꾼 최근 문서를 모르고, 시각 글은 그린 날 기준(같은 날이면
