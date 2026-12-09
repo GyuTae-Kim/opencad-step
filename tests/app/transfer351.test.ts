@@ -43,6 +43,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'done', result }, collectTransfers(result, TRANSFER_MAX));", true, 'T2 장면 — 옮김(4,096개 넘는 작은 버퍼만 복제 — 48차 측정)'],
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'done', result });", false, 'T2 이전이 막힌 드문 길 — 복사로'],
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'error', message: errorText(e) });", false, '오류 글'],
+  ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'mesh', result }, result.data.byteLength ? [result.data] : []);", true, 'T12 STEP STL 변환 쪽 STL·OBJ 바이트 — 옮김(워커에 남기지 않음, 빈 결과는 목록 없음)'],
   ['src/worker/parse.worker.ts', "post({ id: 0, type: 'error', message: '' })", false, '풀지 못함 알림'],
   ['src/app/app.ts', 'w.postMessage(req);', false, 'T7 둠 — 간섭 검사 그물(positions·indices)은 문서가 그리기·고르기·측정·단면·내보내기에 계속 쓴다(옮기면 떼어짐)'],
   ['src/worker/check.worker.ts', "type: 'progress', done, total", false, 'T8 진행 — 수'],

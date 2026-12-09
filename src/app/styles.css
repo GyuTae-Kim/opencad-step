@@ -488,14 +488,6 @@ input::placeholder {
   flex: none;
   margin-top: 2px;
 }
-/* 앱 안 도구 쪽 줄(STEP STL 변환 — 시작 화면 끝, 안내 줄과 같은 옅은 글) */
-.start-tools {
-  margin: 10px 0 0;
-  color: var(--text-dim);
-}
-.start-tools a {
-  color: var(--accent-fg);
-}
 /* 최근 문서(이 브라우저에 남긴 파일): 누르면 다시 열고 ✕로 목록에서 지운다 */
 .recent {
   margin-top: 14px;

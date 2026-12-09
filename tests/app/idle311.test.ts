@@ -89,6 +89,8 @@ const SITES: Site[] = [
   { id: 'T13', file: 'src/app/panel.ts', kind: 'setTimeout', n: 1, start: '나무 거르기 칸 입력(늦춤)', stop: '한 번(앞 것을 지움)', idle: '한 번', proof: [/clearTimeout\(this\.filterTimer\);\s*this\.filterTimer = window\.setTimeout\(\(\) => \{/] },
   { id: 'T14', file: 'src/app/resize.ts', kind: 'setTimeout', n: 1, start: '패널 손잡이 한 번·두 번 누르기 가르기', stop: '한 번·stopTap', idle: '한 번', proof: [/this\.tap = setTimeout\(\(\) => \{\s*this\.tap = null;/, /if \(t !== null\) clearTimeout\(t\);/] },
   { id: 'T15', file: 'src/worker/parse.worker.ts', kind: 'setTimeout', n: 1, start: '해석·질량 속성 적분 조각 사이 쉼(워커 안)', stop: '적분 끝(finished — props 비움)·새 해석', idle: '일 중 되풀이', proof: [/const pause = \(\) => new Promise<void>\(\(r\) => setTimeout\(r, 0\)\);/, /if \(finished\) \{\s*if \(props === entry\) props = null;/] },
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 내려받기·ZIP 저장마다 임시 주소 거두기 한 번(앱 내려받기와 같은 꼴)
+  { id: 'T17', file: 'src/convert/tool.ts', kind: 'setTimeout', n: 1, start: 'STEP STL 변환 쪽 내려받기 임시 주소 거두기', stop: '한 번(4초 뒤 거둠)', idle: '한 번', proof: [/setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/] },
 ];
 
 /** 311차 고침 줄(F1 — sectionbar.ts place) */
@@ -98,7 +100,7 @@ const F1_OLD = /const w = v\?\.canvas\.clientWidth \?\? 0;/;
 // ───────────────────────── 1부: 소스 글 ─────────────────────────
 
 describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길', () => {
-  it('rAF 12·setTimeout 17·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
+  it('rAF 12·setTimeout 18(STEP STL 변환 쪽 하나 더함)·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
     const off: string[] = [];
     for (const kind of ['requestAnimationFrame', 'setTimeout', 'requestIdleCallback'] as const) {
       const want: Record<string, number> = {};

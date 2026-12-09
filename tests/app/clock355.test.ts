@@ -100,6 +100,8 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C19', EBAR, 'e.timeStamp - touched < 800', 'event', '그 누름의 click 거르기(0.8초)'],
   ['C20', TREE, 'heldUp = up.timeStamp;', 'event', '나무 줄 길게 누름을 뗀 때'],
   ['C20', TREE, 'e.timeStamp - heldUp < 800', 'event', '길게 누름 뒤 click 거르기(0.8초)'],
+  // STEP STL 변환 쪽 「모두 ZIP으로 받기」: 항목마다 만든 때를 DOS 날짜·시각으로 남긴다(시각을 남기는 자리 — 벽시계가 맞음)
+  ['C21', 'src/convert/zip.ts', 'dosTime(e.modified ?? new Date())', 'wall', 'ZIP 항목에 남기는 만든 때(STEP STL 변환 쪽)'],
 ];
 /** 시계 읽기(진짜 시계·사건 시각 — clockjump264 감사 표와 같은 꼴에 new Date(를 더함) */
 const CLOCK = /\bperformance\.now\(\)|\bDate\.now\(\)|\bnew Date\(|\b(?:e|up)\.timeStamp\b/;
@@ -146,10 +148,10 @@ describe('355차 (A) 시계 표(소스 글)', () => {
       if (!ok) bad.push(`${r[0]} ${r[3]} ${f}: ${l}`);
     }
     const kinds = (k: Kind): number => SITES.filter((s) => s[3] === k).length;
-    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 11, 7, 7, 6]);
-    // 벽시계 자리는 모두 최근 문서(남긴 때·시각 글·시각 글이 바뀌는 0시) — 걸린 시간·한도·간격 자리에 벽시계 0
-    expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8']);
+    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 11, 7, 8, 6]);
+    // 벽시계 자리는 모두 남기는 시각(최근 문서 남긴 때·시각 글·시각 글이 바뀌는 0시, ZIP 항목 만든 때) — 걸린 시간·한도·간격 자리에 벽시계 0
+    expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C21']);
   });
 
   it('④ Date 대체 7줄은 빌드 목표 es2022(지원 브라우저·워커 모두 performance.now)에서 돌지 않는 길 — 한도 둘(C11·C12)은 workClock으로 뒤로 0·앞으로 1초', () => {

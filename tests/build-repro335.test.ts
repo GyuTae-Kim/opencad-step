@@ -63,7 +63,8 @@ describe('335차 빌드 재현성: 빌드가 읽는 설정·도구 글에 빌드
     expect(read('vite.config.ts')).not.toMatch(/\bdefine\s*:/);
     const scripts = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts;
     expect(scripts.build).toBe('tsc --noEmit && vite build && npm run check:seo && npm run check:i18n');
-    expect(scripts['update:content-dates']).toMatch(/^vite build && opencad-site update-content-dates$/);
+    // STEP STL 변환 쪽: 공용 명령이 도구 쪽도 기록하게 사이트 설정 모듈을 넘긴다(--site tools/site.mjs — 날짜·환경 끼우기 아님)
+    expect(scripts['update:content-dates']).toMatch(/^vite build && opencad-site update-content-dates --site tools\/site\.mjs$/);
   });
 
   it('지문 셈(site-kit): assets의 JS·CSS를 이름 차례로(소스 맵·sw.js·언어 쪽 페이지는 빠짐), 문서 지문은 날짜 칸을 뺀다 — 바뀌면 이 감사를 다시', () => {

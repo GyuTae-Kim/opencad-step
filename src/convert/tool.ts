@@ -230,7 +230,7 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
   }
 
   function paintActions(): void {
-    zip.disabled = zipping || queue.busy || !queue.jobs.some((j) => j.state === 'done');
+    zip.disabled = zipping || queue.active || !queue.jobs.some((j) => j.state === 'done');
   }
 
   function download(job: Job<R>): void {
@@ -268,13 +268,11 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
   function addFiles(files: File[]): void {
     if (!files.length) return;
     alert.textContent = '';
-    const first = !queue.jobs.length;
     // 목록이 비었으면 지금 고른 설정으로 시작한다(목록이 있으면 그 설정 — 바꾸려면 「다시 …」)
-    if (first) queue.target = spec.selected();
-    const running = queue.busy;
+    if (!queue.jobs.length) queue.target = spec.selected();
+    const running = queue.active;
     queue.add(files);
     announce(running ? `파일 ${files.length}개를 더 넣었습니다.` : `파일 ${files.length}개를 변환합니다.`);
-    if (first) results.scrollIntoView?.({ block: 'nearest' });
   }
 
   // ---- 사건
@@ -286,7 +284,6 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
     // 돌던 해석은 멈춘다(그 결과는 차례가 이미 버렸다 — 다음 파일은 새 설정으로)
     spec.abort?.();
     announce(`파일 ${queue.jobs.length}개를 변환합니다.`);
-    results.scrollIntoView?.({ block: 'nearest' });
     // 단추가 사라지니 초점을 결과 제목 옆 단추로(초점이 문서 처음으로 가지 않게)
     change.focus();
   });
@@ -304,9 +301,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
   });
   on(change, 'click', () => {
     // 고른 설정 단추로(첫 고르기 묶음 — 없으면 첫 칸)
-    const r = spec.inputs.find((x) => x.checked) ?? spec.inputs[0];
-    r?.closest('fieldset')?.scrollIntoView?.({ block: 'nearest' });
-    r?.focus();
+    // 초점을 옮기면 브라우저가 그 칸을 보이는 곳으로 굴린다(앱처럼 따로 굴리지 않는다 — 282차 화면 자판)
+    (spec.inputs.find((x) => x.checked) ?? spec.inputs[0])?.focus();
   });
   on(zip, 'click', () => void zipAll());
   on(clear, 'click', () => {

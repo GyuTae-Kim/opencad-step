@@ -1,7 +1,7 @@
 /**
  * STEP STL 변환 쪽의 번역(DWG 앱 도구 쪽 tests/convert/i18n.test.ts 꼴): 쪽 HTML(step-stl-converter/index.html)의 정적 글(제목·안내·자주 묻는 질문)과
  * 도구 쪽 사이트 정보(site/pages/step-stl-converter.json), 화면 코드(src/convert)의 글이 네 사전에서 한국어 없이 옮겨진다.
- * 앱 뿌리 첫 화면(index.html)과 앱 시작 화면(app.ts)의 「도구:」 줄은 언어 쪽마다 그 언어 도구 주소로 간다.
+ * 앱 뿌리 첫 화면(index.html)의 「도구:」 줄은 언어 쪽마다 그 언어 도구 주소로 간다.
  * - 정적 글은 공용 번역기(localizeHtml — 빌드가 dist/step-stl-converter/<언어>/index.html을 만드는 것)가 글 마디·속성마다 빈칸을 모은 글을 열쇠로 옮긴다.
  *   check:i18n은 빌드 뒤에만 보므로 빌드 없이 먼저 본다.
  * - 화면 코드의 한국어 글(따옴표·틀 글)은 ${…} 자리에 값을 넣어 옮겼을 때 한국어가 남지 않는다(틀 열쇠 「…{0}…」로 잡힌다).
@@ -151,7 +151,7 @@ describe('공용 설정(opencad-site-kit 프리셋)과 시작 화면 도구 줄'
     for (const r of roots) expect(OPENCAD_SITE.routes.apps, r).toContain(r);
   });
 
-  it('앱 뿌리 첫 화면(index.html)의 「도구:」 줄은 언어 쪽마다 그 언어 도구 주소로, 글은 네 언어로 — 앱 시작 화면(app.ts)에도 같은 줄', () => {
+  it('앱 뿌리 첫 화면(index.html — 앱이 서기 전·검색 로봇이 읽는 소개)의 「도구:」 줄은 언어 쪽마다 그 언어 도구 주소로, 글은 네 언어로', () => {
     const html = read('index.html');
     const built = html.replace('<!-- site-metadata -->', `<!-- localized-metadata:start -->${site.renderMetadata('ko')}<!-- localized-metadata:end -->`);
     for (const l of ['ko', ...LANGS]) {
@@ -160,6 +160,5 @@ describe('공용 설정(opencad-site-kit 프리셋)과 시작 화면 도구 줄'
       expect(link.getAttribute('href'), l).toBe(`${APP}${PATH}${l === 'ko' ? '' : `${l}/`}`);
       if (l !== 'ko') expect(link.parentElement!.textContent, l).not.toMatch(HANGUL);
     }
-    expect(read('src/app/app.ts')).toContain(`h('p', { class: 'start-tools' }, '도구: ', h('a', { href: '${PATH}' }, 'STEP STL 변환'))`);
   });
 });

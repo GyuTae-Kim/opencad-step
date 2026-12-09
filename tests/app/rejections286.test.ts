@@ -109,6 +109,12 @@ const SITES: Record<string, Site[]> = {
     ['void app.start()', 1, 'P20'],
     ['void installLocalization(', 1, 'P19'],
   ],
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 번역층(P19와 같음 — 사전을 받지 못하면 failed로 알림), 변환기 받기(P27 — 거절은 MakerGone으로 그 파일 실패 안내),
+  // 차례 돌리기(P28 — run이 거르기·읽기·일 오류를 모두 잡는다), ZIP 만들기(P29 — try·catch·finally로 오류 칸)
+  'src/convert/main.ts': [['void installLocalization(', 1, 'P19']],
+  'src/convert/page.ts': [['const w = await (ready ??= load().then(', 1, 'P27']],
+  'src/convert/queue.ts': [['void this.pump();', 2, 'P28']],
+  'src/convert/tool.ts': [["on(zip, 'click', () => void zipAll());", 1, 'P29']],
   'src/app/treeview.ts': [
     ['void findToFilter(ev)', 1, 'K'],
     ['return void ev.preventDefault()', 1, 'K'],

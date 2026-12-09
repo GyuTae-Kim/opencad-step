@@ -53,7 +53,7 @@ export class FileQueue<T, R> {
   ) {}
 
   /** 돌고 있는가(기다리거나 도는 파일이 있다) */
-  get busy(): boolean {
+  get active(): boolean {
     return this.running || this.jobs.some((j) => j.state === 'waiting' || j.state === 'working');
   }
 

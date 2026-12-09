@@ -33,8 +33,12 @@ export function lazyWork(load: () => Promise<MeshWork>): MeshWork {
       ));
       return w.make(file, data, target, progress);
     },
-    cancel: () => work?.cancel(),
-    release: () => work?.release(),
+    cancel() {
+      work?.cancel();
+    },
+    release() {
+      work?.release();
+    },
   };
 }
 

@@ -70,6 +70,19 @@ export class ParseClient {
 
   /** 파일 해석(data는 이전되어 비워진다) */
   parse(name: string, data: ArrayBuffer, progress?: (fraction: number, stage: string) => void, options?: ParseOptions): Promise<ParseResult> {
+    return this.send<ParseResult>({ type: 'parse', name, bytes: data, ...(options ? { options } : {}) }, progress);
+  }
+
+  /**
+   * 파일 하나를 해석해 워커 안에서 STL(이진)·OBJ 바이트로(STEP STL 변환 쪽 — data는 이전되어 비워진다). 장면은 넘어오지 않고 워커에도 남지 않는다.
+   * 오류·취소·워커 멈춤은 parse와 같은 길(앞 해석의 적분·곡면 정의도 parse처럼 끝난다)
+   */
+  mesh(name: string, data: ArrayBuffer, format: MeshFormat, progress?: (fraction: number, stage: string) => void, options?: ParseOptions): Promise<MeshResult> {
+    return this.send<MeshResult>({ type: 'mesh', name, bytes: data, format, ...(options ? { options } : {}) }, progress);
+  }
+
+  /** 파일 바이트를 넘기는 요청 하나(해석·삼각형 파일 — 바이트는 이전되어 비워진다) */
+  private send<R>(body: Omit<ParseRequest, 'id'> | Omit<MeshRequest, 'id'>, progress?: (fraction: number, stage: string) => void): Promise<R> {
     let w: Worker;
     try {
       w = this.ensure();
@@ -83,36 +96,10 @@ export class ParseClient {
     this.stopProps();
     this.lastDone = 0;
     this.dropSurfaces();
-    return new Promise<ParseResult>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, progress });
-      const req: ParseRequest = { id, type: 'parse', name, bytes: data, ...(options ? { options } : {}) };
-      try {
-        w.postMessage(req, [data]);
-      } catch (e) {
-        this.pending.delete(id);
-        reject(e instanceof Error ? e : new Error(String(e)));
-      }
-    });
-  }
-
-  /**
-   * 파일 하나를 해석해 워커 안에서 STL(이진)·OBJ 바이트로(STEP STL 변환 쪽 — data는 이전되어 비워진다). 장면은 넘어오지 않고 워커에도 남지 않는다.
-   * 오류·취소·워커 멈춤은 parse와 같은 길(앞 해석의 적분·곡면 정의도 parse처럼 끝난다)
-   */
-  mesh(name: string, data: ArrayBuffer, format: MeshFormat, progress?: (fraction: number, stage: string) => void, options?: ParseOptions): Promise<MeshResult> {
-    let w: Worker;
-    try {
-      w = this.ensure();
-    } catch (e) {
-      return Promise.reject(new Error('이 페이지에서는 파일 해석 기능을 시작하지 못했습니다(넣은 페이지가 막았을 수 있습니다).', { cause: e }));
-    }
-    const id = ++this.seq;
-    this.stopProps();
-    this.lastDone = 0;
-    this.dropSurfaces();
-    return new Promise<MeshResult>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, progress });
-      const req: MeshRequest = { id, type: 'mesh', name, bytes: data, format, ...(options ? { options } : {}) };
+    return new Promise<R>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, progress });
+      const req = { id, ...body } as ParseRequest | MeshRequest;
+      const data = body.bytes;
       try {
         w.postMessage(req, [data]);
       } catch (e) {

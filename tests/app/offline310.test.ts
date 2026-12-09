@@ -106,6 +106,8 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/core.ts': ['./tangent', './viewerkit'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   'src/app/tangent.ts': ['../facesurf'],
+  // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
+  'src/convert/main.ts': ['./make'],
 };
 /** 워커 파일(new Worker(new URL('…'))) 자리 표 */
 const WORKERS: Record<string, string[]> = {
@@ -127,6 +129,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   // 448차: 받지 못한 언어 코드를 「다시 시도」 기억 열쇠로(langretry448)
   ['src/app/main.ts', "app.fail('고른 언어를 받지 못했습니다.', retry, code)(e)"],
   ['src/app/client.ts', "new ChunkGone('파일 해석 기능을 받지 못했습니다.')"],
+  // STEP STL 변환 쪽: 변환기를 받지 못하면 그 파일은 「변환 기능을 받지 못했습니다…」로 끝나고 약속을 비워 다음 파일에서 다시 받는다
+  ['src/convert/page.ts', 'ready = undefined;\n          throw new MakerGone(e);'],
 ];
 
 /** 받는 이름 → 빌드 결과 이름 머리(./export → export, ../worker/parse.worker.ts → parse.worker, …/en.json → en) */

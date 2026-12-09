@@ -255,8 +255,6 @@ const MATCH_MEDIA = [
   'src/app/app.ts: PHONE',
   'src/app/app.ts: COARSE',
   "src/app/app.ts: '(display-mode: standalone)'",
-  // STEP STL 변환 쪽 입구: 저장한 테마가 없을 때 시스템 테마(앱 app.ts 첫 줄과 같은 질의 — 방향과 상관없음)
-  "src/convert/main.ts: '(prefers-color-scheme: dark)'",
 ];
 
 describe('322차 1.3.4 소스 글 표: 방향 묶기·방향 읽기 0, 낮은 높이 질의 = 감사 표', () => {
@@ -273,7 +271,7 @@ describe('322차 1.3.4 소스 글 표: 방향 묶기·방향 읽기 0, 낮은 �
     expect(bad).toEqual([]);
   });
 
-  it('(나) 낮은 높이 질의 덩이 여덟(392차 낮은 시트 덩이 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 여섯(STEP STL 변환 쪽 테마 하나 더함) — 어긴 것 0', () => {
+  it('(나) 낮은 높이 질의 덩이 여덟(392차 낮은 시트 덩이 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
     const bad: string[] = [];
     const got = mediaBlocks(CSS)
       .filter(([q]) => /max-height/.test(q))
