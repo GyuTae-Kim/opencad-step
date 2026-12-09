@@ -44,7 +44,7 @@ type Kind = '보임' | '값' | '셈 밖';
 /** 표(README 개발 336차): 파일 · 줄을 가리는 조각 · 갈래 · 보이는 자리(조건) · 판정 */
 const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['app.ts', '파일을 읽지 못했습니다.`, friendlyError(errorText(e))', '보임', '오류 알림·시작 화면 오류 칸 — STEP 이름이 아닌 파일의 앞부분 읽기 실패(NotReadableError)'],
-  ['app.ts', '파일을 열지 못했습니다.`, friendlyError(errorText(e))', '보임', '오류 알림·시작 화면 오류 칸 — 읽기·해석·압축·워커 실패(client.ts 넷이 이 길)'],
+  ['app.ts', '파일을 열지 못했습니다.`, friendlyError(errorText(e), shown)', '보임', '오류 알림·시작 화면 오류 칸 — 읽기·해석·압축·워커 실패(client.ts 넷이 이 길 · 464차: 해석 뒤 올리기 단계 표시 shown)'],
   ['app.ts', 'error: failReason(e) }', '보임', '간섭 줄·알림 상자 — 검사 워커를 만들지 못함(356차: failReason — 내부 꼴은 「모름」)'],
   ['app.ts', 'error: message ? failReason(message)', '보임', '간섭 줄·알림 상자 — 워커 ErrorEvent 글(메모리 꼴이 아니면 그대로)'],
   ['app.ts', 'error: failReason(m.message)', '보임', '간섭 줄·알림 상자 — 검사 오류 응답'],

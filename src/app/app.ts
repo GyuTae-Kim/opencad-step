@@ -974,6 +974,8 @@ export class StepApp {
     let done = false;
     // 267차: 해석이 워커에 적분 거리·곡면 정의를 남겼는지(그 뒤 화면 쪽에서 실패하면 워커째 버린다)
     let left = false;
+    // 464차: 해석을 마치고 화면에 올리는 단계인지 — 그 단계의 메모리 꼴 실패는 열기 단계 글(「…끝까지 읽지 못했습니다」 — 파일은 다 읽었다)이 아니라 단계를 가리지 않는 글(friendlyError)
+    let shown = false;
     // 290차: 메뉴 안 초점은 연 곳으로(Esc와 같은 끝 — 메뉴를 연 채 끌어 놓은 파일이 열리면 초점이 메뉴와 함께 body로 날아갔다)
     leaveMenu();
     // 328차(WCAG 2.2.4 끼어듦): 덮개가 뜰 때 대화 상자가 열려 있었는지 — 새 문서를 보일 때(showDoc) 그때 열려 있던 상자만 닫는다(268차 — 앞 문서로 만든 칸).
@@ -1020,6 +1022,7 @@ export class StepApp {
         throw Object.assign(new Error('그릴 형상(B-rep·삼각형)을 찾지 못했습니다.'), { detail: emptyReason(res.scene) });
       }
       left = !!(res.props || res.surfaces);
+      shown = true;
       this.setLoading({ name, fraction: 1, stage: '화면에 올리는 중' });
       await nextPaint();
       if (seq !== this.loadSeq) return false;
@@ -1053,7 +1056,7 @@ export class StepApp {
       if (left) this.client.dispose();
       // 조각마다 따로 번역되게(파일 이름은 그대로) 문장 단위로 나눠 보인다
       const detail = (e as { detail?: string } | null)?.detail;
-      const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e)), ...(detail ? [detail] : [])];
+      const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e), shown), ...(detail ? [detail] : [])];
       // 225차(WCAG 3.3.1): 조각을 받지 못했고 다시 열 길이 있으면 오류 알림에 「다시 시도」(그 문서 열기를 처음부터 — 또 받지 못하면 「새로 고침」, dom.ts loadFailed)
       // 301차: 다시 열 길이 없는 파일(고르기·끌어 놓기·연결 프로그램)도 받지 못한 조각이면 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — loadFailed)
       // 310차: 연결이 끊긴 때는 새로 고침 대신(loadFailed) 「연결되면 다시」 조각(n)을 뒤에 — 조각마다 번역
