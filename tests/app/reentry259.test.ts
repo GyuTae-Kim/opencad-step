@@ -59,10 +59,13 @@ const CALLS: Record<string, Record<string, number>> = {
     copyMeasureCsv: 1,
     copyPmiCsv: 1,
     copyViewLink: 1,
+    // 파일 주소로 열기(openurl): 내보내기 메뉴 「파일 링크 복사」·「주소로 열기」 상자의 열기(V28·V29)
+    copyFileLink: 1,
     exportMesh: 4,
     loadExplode: 1,
     openFile: 3,
     openRecent: 1,
+    openUrl: 1,
     openSample: 2,
     // 274차: 되살린 쪽(pageshow persisted)의 다시 읽기 하나를 더해 5 — 차례 번호(V5·V6 recentSeq)가 지킨다.
     // 283차: 숨었던 탭이 보일 때(visibilitychange)의 다시 읽기 하나를 더해 6 — 같은 차례 번호, 초점은 recentFocus(V5·V6 꼴)
@@ -118,6 +121,12 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ]],
   ['X4', '언어 바꾸기 — 고르는 동안 언어 단추를 막고 finally에서 풂(site-kit)', ['막음'], [[LANGMENU, /close\(true\); trigger\.disabled = true;\s*try \{ await choose\(option\.code\); \} finally \{ trigger\.disabled = false;/]]],
   ['X5', '취소 두 번 — 여는 것이 없으면 돌아감', ['멱등'], [[APP, /cancel\(\): void \{\s*if \(!this\.loading\) return;/]]],
+  // 파일 주소로 열기(openurl): 상자는 열기 앞에서 닫혀 둘째 누름이 없고(모달), 주소 입구도 차례를 잡는다(다른 열기와 겹치면 load 차례가 앞 받기를 버림)
+  ['V28', '「주소로 열기」 상자의 열기 — 상자를 닫은 뒤 openUrl(입구 차례)', ['막음', '차례'], [
+    [APP, /box\.close\(\);\s*void this\.openUrl\(input\.value\);/],
+    [APP, /\+\+this\.openSeq;\s*\/\/ 352차\(①\)/],
+  ]],
+  ['V29', '파일 링크 복사 — 같은 링크 글을 다시 쓸 뿐', ['멱등'], [[APP, /const url = openUrlLink\(location\.href, link\);/]]],
   ['Q1', 'STEP STL 변환 쪽 차례 — 파일 넣기·다시 변환이 겹쳐도 하나씩(돌고 있으면 돌려보내고 도는 고리가 새 파일까지 돈다), 다시 변환·비우기는 차례 번호로 늦은 결과를 버림', ['깃발', '차례'], [
     ['src/convert/queue.ts', /private async pump\(\): Promise<void> \{\s*if \(this\.running\) return;\s*this\.running = true;/],
     ['src/convert/queue.ts', /const live = \(\) => round === this\.round;/],
@@ -141,7 +150,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 28(274차 +1·283차 +1·462차 −1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 30(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -150,7 +159,8 @@ describe('259차: 연타·재진입 감사 표', () => {
       }
     }
     expect(got).toEqual(CALLS);
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(28);
+    // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(30);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

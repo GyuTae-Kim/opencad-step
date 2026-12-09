@@ -40,7 +40,8 @@ function tsFiles(dir: string): string[] {
 
 /** 칸을 만드는 자리(파일 → type 차례). 새 칸을 만들면 여기와 아래 FIELDS(자판 있는 칸)·KEYLESS(자판 없는 칸)에 받는 값·속성을 적어야 통과 */
 const SITES: Record<string, string[]> = {
-  'src/app/app.ts': ['file', 'range'],
+  // 파일 주소로 열기(openurl): 「주소로 열기」 상자의 주소 칸(url)
+  'src/app/app.ts': ['file', 'range', 'url'],
   'src/app/explodebar.ts': ['text'],
   'src/app/explodetool.ts': ['file'],
   'src/app/panel.ts': ['search'],
@@ -59,7 +60,11 @@ const FIELDS: Record<string, { value: string; minus?: boolean; letters?: boolean
   '단면 위치(숫자)': { value: '축 좌표 — 음수·소수(123차, 표시 단위)', minus: true, row: ['number', null, 'off', null, null, null, null, 'id'] },
   '분해 거리': { value: '거리 — 음수(반대쪽)·소수·단위 글(10 mm)·쌍반점 성분', minus: true, letters: true, row: ['text', 'text', 'off', 'false', 'off', 'off', 'done', '-'] },
   '밀도 직접 입력(g/cm³)': { value: '0보다 큰 소수(g/cm³)', row: ['number', 'decimal', null, null, null, null, null, '-'] },
+  // 파일 주소로 열기(openurl): 주소 자판(type url — 사양), 사용자 자신의 정보가 아니라 autocomplete off(1.3.5 토큰 없음), 글자 칸 꼴(자동 대문자·고침·맞춤법 끔)
+  '파일 주소': { value: '파일 주소 — https 주소·GitHub 파일 쪽 주소·같은 사이트 상대 경로(글자·기호)', letters: true, row: ['url', 'url', 'off', 'false', 'off', 'off', 'go', '-'] },
 };
+/** 받는 값이 주소지만 사용자 자신의 정보가 아닌 칸(type url — 판정 (나)의 사용자 정보 칸에서 뺌): 파일 주소로 열기의 공개 파일 주소 */
+const NOT_PERSONAL_URL = new Set(['파일 주소']);
 /** 자판 없는 칸 type(셈만 — 숨은 파일 고르기·밀대·보이기 상자) */
 const KEYLESS = ['checkbox', 'file', 'range'];
 /** 사용자 자신에 관한 정보의 autocomplete 토큰(HTML 자동 완성 — 1.3.5가 가리키는 목록) */
@@ -70,7 +75,7 @@ const PERSONAL =
 const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
 
 describe('334차 칸을 만드는 자리(소스 글)', () => {
-  it('input을 만드는 자리 12(자판 있는 칸 4 — search 1·number 2·text 1, 자판 없는 칸 8 — file 2·range 2·checkbox 4), textarea·contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+  it('input을 만드는 자리 13(자판 있는 칸 5 — search 1·number 2·text 1·url 1, 자판 없는 칸 8 — file 2·range 2·checkbox 4), textarea·contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
     const sites: Record<string, string[]> = {};
     const editable: string[] = [];
     const auto = new Set<string>();
@@ -83,9 +88,9 @@ describe('334차 칸을 만드는 자리(소스 글)', () => {
     }
     const all = Object.values(sites).flat();
     const keyed = all.filter((t) => !KEYLESS.includes(t));
-    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 12, 4, [], ['off']]);
-    // 표: 자판 있는 칸 넷이 FIELDS 넷, 사용자 정보 칸 0
-    expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row.slice(1, 7).some((v) => v && PERSONAL.test(v))).length]).toEqual([4, 0]);
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 13, 5, [], ['off']]);
+    // 표: 자판 있는 칸 다섯이 FIELDS 다섯(파일 주소로 열기 +1), 사용자 정보 칸 0 — inputmode 값 url은 PERSONAL 토큰 꼴이라 autocomplete 칸만 본다
+    expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row[2] && PERSONAL.test(f.row[2])).length]).toEqual([5, 0]);
   });
 });
 
@@ -150,7 +155,8 @@ function nameOf(el: HTMLElement): string {
   if (el.matches('input.tree-filter')) return '모델 트리 거르기';
   if (el.matches('input.section-num')) return '단면 위치(숫자)';
   if (el.matches('input.explode-num')) return '분해 거리';
-  if (el.matches('input.dlg-input')) return el.getAttribute('aria-label') ?? '(이름 없는 대화 칸)';
+  // 파일 주소로 열기(openurl): 감싼 이름표(label.dlg-row > .dlg-label)로 이름을 받는 대화 칸도
+  if (el.matches('input.dlg-input')) return el.getAttribute('aria-label') ?? el.closest('label.dlg-row')?.querySelector(':scope > .dlg-label')?.textContent ?? '(이름 없는 대화 칸)';
   return `${el.tagName.toLowerCase()}${el instanceof HTMLInputElement ? `[${el.type}]` : ''}.${el.className || '-'}`;
 }
 /** 칸 꼴 한 줄(FIELDS row 차례) */
@@ -167,7 +173,7 @@ function judge(name: string, el: HTMLElement): string[] {
   const type = el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase();
   // (나) 1.3.5: 사용자 자신에 관한 정보 칸은 없다 — 생기면 알맞은 토큰을 표에(지금은 그 칸이 없어 지킴)
   const tokens = (at('autocomplete') ?? '').split(/\s+/).filter(Boolean);
-  if (tokens.some((t) => PERSONAL.test(t)) || ['email', 'tel', 'password', 'url'].includes(type)) out.push(`${name}: 사용자 정보 칸(${type} · ${tokens.join(' ')}) — 표에 없다`);
+  if (tokens.some((t) => PERSONAL.test(t)) || ['email', 'tel', 'password', 'url'].filter((t) => !(t === 'url' && NOT_PERSONAL_URL.has(name))).includes(type)) out.push(`${name}: 사용자 정보 칸(${type} · ${tokens.join(' ')}) — 표에 없다`);
   // (다) 숫자 자판: iOS 소수·숫자 자판에는 「−」·글자·쌍반점이 없다
   const mode = at('inputmode');
   if (f.minus && (mode === 'decimal' || mode === 'numeric')) out.push(`${name}: 음수를 받는데 inputmode ${mode}`);
@@ -293,6 +299,12 @@ describe('334차 실제 앱: 화면마다 앱의 칸을 모두 모아 받는 값
     app.showImageDialog();
     await settle();
     look('그림 저장');
+    closeDialog();
+    await settle();
+    // 파일 주소로 열기(openurl): 시작 화면 「주소로 열기」 상자(주소 칸 하나)
+    app.showOpenAddress();
+    await settle();
+    look('주소로 열기');
     closeDialog();
     await settle();
 

@@ -50,6 +50,8 @@ const RECENT = 'src/app/recent.ts';
 /** preventScroll 없이 쓰는 focus 자리 — [파일, 그 줄 글, 수, 까닭]: 여는 자리(보여야 함)·화살표 이동만 */
 const ALLOW: [file: string, line: string, n: number, why: string][] = [
   ['src/app/app.ts', "skip.addEventListener('click', () => (this.loading ? cancel : this.doc ? this.viewer?.canvas : this.startOpen)?.focus());", 1, '쪽 첫 칸 건너뛰기 링크(320차) — 옮겨 간 칸을 보이게(여는 자리)'],
+  // 파일 주소로 열기(openurl): 「주소로 열기」 상자를 열 때·받지 않는 주소를 낸 뒤 그 칸으로(상자 안 칸 — 보여야 함)
+  ['src/app/app.ts', 'input.focus();', 2, '「주소로 열기」 상자의 주소 칸(열 때·까닭 글 뒤) — 여는 자리'],
   ['src/app/explodebar.ts', 'this.distInput.focus();', 2, '분해 거리 칸에 들어가기(첫 글자·Enter) — 여는 자리'],
   ['src/app/explodetool.ts', 'return f.focus();', 1, '거리 칸에 들어가기(작업 메뉴 「거리로 옮기기…」·Enter) — 여는 자리'],
   ['src/app/keynav.ts', 'to.focus();', 1, '화살표로 탭·라디오·도구 단추 옮기기'],
@@ -71,7 +73,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', () => {
-  it('src/app의 focus 부름 30줄 가운데 preventScroll 없는 9줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 21줄은 모두 { preventScroll: true }', () => {
+  it('src/app의 focus 부름 32줄 가운데 preventScroll 없는 11줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 21줄은 모두 { preventScroll: true }', () => {
     const got = new Map<string, number>();
     let all = 0;
     let kept = 0;
@@ -85,7 +87,8 @@ describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', ()
     const want = new Map(ALLOW.map(([f, l, n]) => [`${f} ${l}`, n]));
     const diff = [...new Set([...got.keys(), ...want.keys()])].filter((k) => got.get(k) !== want.get(k)).map((k) => `${k} — 셈 ${got.get(k) ?? 0}, 표 ${want.get(k) ?? 0}`);
     expect(diff, `표와 다른 자리 ${diff.length}:\n${diff.join('\n')}`).toEqual([]);
-    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([30, 21, 0]);
+    // 파일 주소로 열기(openurl): 주소 칸 여는 자리 둘(30 → 32, preventScroll 21 그대로)
+    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([32, 21, 0]);
   });
 
   it('354차 고침 줄이 있다(연 버튼 다시 누름·돌려줄 곳·preventScroll 셋)', () => {

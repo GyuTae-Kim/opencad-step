@@ -42,6 +42,8 @@ const NEW_WINDOW = ['OpenCAD 도구', 'GitHub 소스 코드'];
  */
 const BUTTON_OPENS: Record<string, [href: string, why: string]> = {
   'IFC 뷰어 열기': ['https://gyutae-kim.github.io/opencad-ifc/', 'IFC 안내 오류 알림의 동작 단추(app.ts load catch) — 화면 언어 쪽(protocol.ts ifcViewerUrl)'],
+  // 파일 주소로 열기(openurl): 다른 사이트에서 받지 못한 오류 알림의 동작 단추 — 가는 곳은 받은 링크에 적힌 파일 주소(그 사이트에서 내려받아 직접 연다)
+  '원래 주소 열기': ['(받은 링크의 파일 주소)', '다른 사이트 받기 실패 알림의 동작 단추(app.ts load catch — SiteFetchFailed page)'],
 };
 /** 글만으로 가는 곳을 모르는 낱말(다섯 언어) */
 const VAGUE = /^(?:여기|이곳|이리|자세히(?: 보기)?|더 ?보기|링크|클릭|바로 ?가기|이동|보기|열기|click(?: here)?|here|more|read more|learn more|details|link|this|go|hier|mehr|weiter|ここ|詳細|リンク|もっと見る|这里|更多|链接|详情)$/i;

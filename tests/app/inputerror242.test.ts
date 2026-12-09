@@ -34,6 +34,8 @@ const noop = (): void => {};
 /** 판정: error 받지 못한 글이 칸에 남음(칸에 오류를 잇는다) · revert 보이던 값으로 되돌리고 알림 · any 어떤 값도 받음 · none 받을 수 없는 값을 넣을 길 없음 · out 숨은 파일 칸(값을 치지 않음) */
 type Verdict = 'error' | 'revert' | 'any' | 'none' | 'out';
 const TABLE: [site: string, verdict: Verdict, what: string][] = [
+  // 파일 주소로 열기(openurl): 받지 않는 주소는 글이 칸에 남은 채 aria-invalid + 상자 안 까닭 글(role=alert) 설명, 칸으로 초점(분해 거리 칸과 같은 꼴)
+  ['src/app/app.ts input.dlg-input[url]', 'error', '「주소로 열기」 주소 칸 — 받지 않는 주소(빈 값·http·https 밖·다른 사이트 http·사용자 이름·암호)는 aria-invalid + 까닭 글 설명, 상자 그대로'],
   ['src/app/explodebar.ts input.explode-num[text]', 'error', '분해 거리 칸 — 받지 못한 글이 칸에 남는 동안 aria-invalid + 알림 글 설명(242차), 떠나면 되돌림 + 알림'],
   ['src/app/sectionbar.ts input.section-num[number]', 'revert', '단면 위치 숫자 칸 — 빈 칸·읽지 못한 글은 보이던 위치로 되돌리고 경고 알림(155차), 범위 밖 수는 코어가 받는 값'],
   ['src/app/propsview.ts input.dlg-input[number]', 'revert', '밀도 직접 입력 — 0·음수·읽지 못한 글은 보이던 값으로 되돌리고 경고 알림(155차)'],
@@ -50,6 +52,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
 ];
 /** 오류 글·맞춤 칸의 처리 코드(그대로인지) */
 const PROOF: [file: string, re: RegExp][] = [
+  ['src/app/app.ts', /say\.textContent = OPEN_REFUSED\[t\.reason\];\s*say\.hidden = false;\s*input\.setAttribute\('aria-invalid', 'true'\);\s*input\.setAttribute\('aria-describedby', `\$\{hintId\} \$\{errorId\}`\);/],
   ['src/app/explodebar.ts', /this\.distInput\.setAttribute\('aria-invalid', 'true'\);\s*this\.distInput\.setAttribute\('aria-describedby', this\.distError\.id\)/],
   ['src/app/explodetool.ts', /this\.host\.toast\(msg, 'warn', 5000\);\s*(?:\/\/[^\n]*\n\s*)*this\.field\?\.invalid\?\.\(msg\)/],
   ['src/app/sectionbar.ts', /this\.num\.value = this\.shown;\s*this\.host\.toast\?\.\('단면 위치를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오\.'/],
@@ -91,8 +94,8 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     }
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
-    // 셈이 비지 않음: 쳐 넣는 칸 넷(오류 글 하나·맞춤 둘·모두 받음 하나)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'revert', 'revert', 'any']);
+    // 셈이 비지 않음: 쳐 넣는 칸 다섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 둘·모두 받음 하나)
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

@@ -610,10 +610,10 @@ export class StepApp {
     this.startOpen = open;
     const sample = h('button', { type: 'button', class: 'btn large' }, icon('sample'), h('span', {}, '예제 열기'));
     sample.addEventListener('click', once(() => void this.openSample()));
-    // 파일 주소로 열기(포럼·메신저·GitHub의 공개 파일 주소를 붙여 넣기 — opencad-site-kit/open-url 규칙): 두 단추 밑에 작게. 같은 상자를 다시 열 수 있어 once 아님
-    // (상자가 열린 동안은 모달이라 밑 단추를 다시 누를 수 없다)
+    // 파일 주소로 열기(포럼·메신저·GitHub의 공개 파일 주소를 붙여 넣기 — opencad-site-kit/open-url 규칙): 두 단추 밑에 작게.
+    // 두 번 누름의 둘째는 버린다(once — 둘째가 막 뜬 모달 상자의 배경을 눌러 상자를 닫았다)
     const byUrl = h('button', { type: 'button', class: 'btn small', 'aria-haspopup': 'dialog' }, '주소로 열기');
-    byUrl.addEventListener('click', () => this.showOpenAddress());
+    byUrl.addEventListener('click', once(() => this.showOpenAddress()));
     const drop = h(
       'div',
       { class: 'dropzone' },
@@ -973,11 +973,15 @@ export class StepApp {
         ],
         { onClose: () => resolve(ok) },
       );
-      go.addEventListener('click', () => {
-        ok = true;
-        box.close();
-      });
-      stop.addEventListener('click', () => box.close());
+      // 두 번 누름의 둘째는 버린다(once — 닫힌 상자 밑 시작 화면 칸을 누르지 않게)
+      go.addEventListener(
+        'click',
+        once(() => {
+          ok = true;
+          box.close();
+        }),
+      );
+      stop.addEventListener('click', once(() => box.close()));
     });
   }
 
@@ -986,14 +990,17 @@ export class StepApp {
    * 사용자가 직접 넣은 주소라 다른 사이트 확인 창은 띄우지 않는다. 받지 않는 주소는 상자 안에 까닭 글(?open=과 같은 글 — OPEN_REFUSED)을 보이고 칸으로 초점을 돌려준다
    */
   showOpenAddress(): void {
-    const id = `open-url-${++this.descIds}`;
-    const input = h('input', { type: 'url', class: 'dlg-input', name: 'url', inputmode: 'url', autocomplete: 'url', spellcheck: 'false', placeholder: 'https://', 'aria-describedby': `${id}-hint` }) as HTMLInputElement;
-    const say = h('p', { class: 'dlg-error', id: `${id}-error`, role: 'alert', 'data-i18n-ui': '', hidden: true });
+    // 안내·까닭 글 칸 id(313차 descIds 셈 — 상자를 열 때마다 새로)
+    const hintId = `open-url-hint-${++this.descIds}`;
+    const errorId = `open-url-error-${this.descIds}`;
+    // 받는 값은 파일 주소(글자·기호 — 사용자 자신의 정보가 아님): 주소 자판(type·inputmode url), 앞선 값 목록·자동 대문자·자동 고침·맞춤법 끔(334차 칸 표 꼴)
+    const input = h('input', { type: 'url', class: 'dlg-input', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', enterkeyhint: 'go', placeholder: 'https://', 'aria-describedby': hintId }) as HTMLInputElement;
+    const say = h('p', { class: 'dlg-error', id: errorId, role: 'alert', 'data-i18n-ui': '', hidden: true });
     const form = h(
       'form',
       { class: 'dlg-form', novalidate: '' },
-      h('label', { class: 'dlg-field' }, h('span', { class: 'dlg-label' }, '파일 주소'), input),
-      h('span', { class: 'dlg-hint', id: `${id}-hint` }, 'GitHub 파일 주소도 됩니다.'),
+      h('label', { class: 'dlg-row dlg-field' }, h('span', { class: 'dlg-label' }, '파일 주소'), input),
+      h('span', { class: 'dlg-hint', id: hintId }, 'GitHub 파일 주소도 됩니다.'),
       say,
       h('div', { class: 'dlg-actions' }, h('button', { type: 'submit', class: 'btn primary' }, '열기')),
     );
@@ -1005,7 +1012,7 @@ export class StepApp {
         say.textContent = OPEN_REFUSED[t.reason];
         say.hidden = false;
         input.setAttribute('aria-invalid', 'true');
-        input.setAttribute('aria-describedby', `${id}-hint ${id}-error`);
+        input.setAttribute('aria-describedby', `${hintId} ${errorId}`);
         input.focus();
         return;
       }

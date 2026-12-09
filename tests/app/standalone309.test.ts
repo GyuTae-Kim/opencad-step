@@ -62,6 +62,8 @@ const SAMPLE = new TextEncoder().encode(sampleStepText());
 const LIMIT_MS = 5_000;
 /** 앱 원문(app.ts copyViewLink·firstFile) */
 const LINK_BAR = '클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다.';
+/** 파일 주소로 열기(openurl): 파일 링크 복사의 같은 대체 길(보기 링크와 같은 독립 창 판정) */
+const FILE_LINK_BAR = '클립보드를 쓸 수 없어 주소 막대에 파일 링크를 넣었습니다.';
 const LINK_BLOCKED = '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다.';
 const oneOnly = (name: string): string => `한 번에 파일 하나만 엽니다 — ${isolateText(name)}을(를) 엽니다.`;
 const RELOAD = '새로 고침';
@@ -69,7 +71,8 @@ const RELOAD = '새로 고침';
  * 새 창 window.open 자리(파일: 부름 — 새 창 '_blank'·'noopener'): 쪽을 떠나지 않고(새 창 링크 target=_blank·rel=noopener와 같은 꼴) 독립 창에서도 앱 창이 남는다.
  * IFC 뷰어 단추(PR #502): IFC 안내 오류 알림의 동작 단추(알림 동작은 단추 꼴 — 링크가 아님)가 OpenCAD IFC 뷰어를 화면 언어 쪽으로. 그 밖의 window.open은 쪽을 떠나는 길
  */
-const OPENS = ["src/app/app.ts: window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener')"];
+// 파일 주소로 열기(openurl): 다른 사이트 받기 실패 알림의 「원래 주소 열기」(받은 링크의 주소 — 새 창+noopener)
+const OPENS = ["src/app/app.ts: window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener')", "src/app/app.ts: window.open(e.page, '_blank', 'noopener')"];
 /**
  * 같은 창으로 옮기는 자리(파일: 부름 — 앱 범위 안): 규격 부품 CAD 쪽(standard-parts/ — 앱 안 도구 쪽)의 「3D 뷰어에서 보기」 단추가 만든 STEP을 최근 문서 저장소에 넣은 뒤
  * 앱 뿌리(쪽 HTML의 뷰어 링크 — 그 언어 앱 주소) + ?recent=<id>로(앱 공유 받기와 같은 길). 도구 쪽과 앱 뿌리는 같은 앱 범위(manifest scope)라 독립 창에서도 앱 창 그대로 —
@@ -114,6 +117,8 @@ describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영�
       ['판정 함수', /function standaloneWindow\(\): boolean \{\s*return \(typeof matchMedia === 'function' && matchMedia\('\(display-mode: standalone\)'\)\.matches\) \|\| \(navigator as \{ standalone\?: boolean \}\)\.standalone === true;\s*\}/],
       // #5 주소 막대가 없는 창(넣은 화면·독립 창)은 주소를 바꾸지 않고 「복사하지 못했습니다」
       ['보기 링크 대체 길', /const noBar = isFramed\(\) \|\| standaloneWindow\(\);\s*if \(!noBar\) history\.replaceState\(history\.state, '', url\);\s*this\.toast\(\[noBar \? '클립보드를 쓸 수 없어 보기 링크를 복사하지 못했습니다\.' : '클립보드를 쓸 수 없어 주소 막대에 보기 링크를 넣었습니다\.', \.\.\.cut\], 'warn', ms, act\);/],
+      // 파일 주소로 열기(openurl): 파일 링크 복사도 같은 판정
+      ['파일 링크 대체 길', /const noBar = isFramed\(\) \|\| standaloneWindow\(\);\s*if \(!noBar\) history\.replaceState\(history\.state, '', url\);\s*this\.toast\(noBar \? '클립보드를 쓸 수 없어 파일 링크를 복사하지 못했습니다\.' : '클립보드를 쓸 수 없어 주소 막대에 파일 링크를 넣었습니다\.', 'warn'\);/],
       // #6 처음 화면(최근 문서)으로 돌아갈 길·다시 읽기 — 독립 창에서만
       ['앱 설정 새로 고침', /\.\.\.\(standaloneWindow\(\) \? \[\{ label: '새로 고침', run: \(\) => page\.reload\(\) \}\] : \[\]\),\s*\], '앱 설정'\);/],
       // #9 설치 앱 파일 열기
@@ -125,7 +130,8 @@ describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영�
     if (!/\{ label: '새로 고침', run: reload \} : \{ label: '다시 시도'/.test(DOM)) bad.push('dom.ts: 받지 못한 조각 알림의 「새로 고침」 없음');
     // 「주소 막대」 원문은 보기 링크 대체 길 한 자리뿐(위 판정 뒤), 「새로 고치」·「주소창」을 시키는 글 0
     const bars = tsFiles('src').flatMap((f) => [...read(f).matchAll(/'[^'\n]*(?:주소 막대|주소창|새로 고치|뒤로 가기 단추)[^'\n]*'/g)].map((m) => `${f}: ${m[0]}`));
-    if (bars.length !== 1 || !bars[0]!.includes(LINK_BAR)) bad.push(`띠를 말하는 원문: ${JSON.stringify(bars)}`);
+    // 파일 주소로 열기(openurl): 파일 링크 대체 길 한 자리 더(둘 다 위 판정 뒤)
+    if (bars.length !== 2 || !bars[0]!.includes(LINK_BAR) || !bars[1]!.includes(FILE_LINK_BAR)) bad.push(`띠를 말하는 원문: ${JSON.stringify(bars)}`);
     // #25 그래픽 문맥 잃음은 스스로 되찾는다 — 새로 고침을 시키지 않음
     if (/새로 고/.test(CONTEXT_LOST_MESSAGE)) bad.push(`문맥 잃음 안내가 새로 고침을 시킴: ${CONTEXT_LOST_MESSAGE}`);
     // manifest: 독립 창·파일 열기·공유 받기·이미 열린 창으로
