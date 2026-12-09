@@ -36,9 +36,10 @@ import type { Hi } from './hipaint';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
-import { EMBED_ACCEPT, OPEN_SAME_SITE, SAMPLE_NAME, downloadName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, sameOriginUrl, stemName, withoutOnceParams } from './files';
+import { EMBED_ACCEPT, OPEN_REFUSED, OPEN_SAME_SITE, SAMPLE_NAME, downloadName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, stemName, withoutOnceParams } from './files';
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
+import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
@@ -609,6 +610,10 @@ export class StepApp {
     this.startOpen = open;
     const sample = h('button', { type: 'button', class: 'btn large' }, icon('sample'), h('span', {}, '예제 열기'));
     sample.addEventListener('click', once(() => void this.openSample()));
+    // 파일 주소로 열기(포럼·메신저·GitHub의 공개 파일 주소를 붙여 넣기 — opencad-site-kit/open-url 규칙): 두 단추 밑에 작게. 같은 상자를 다시 열 수 있어 once 아님
+    // (상자가 열린 동안은 모달이라 밑 단추를 다시 누를 수 없다)
+    const byUrl = h('button', { type: 'button', class: 'btn small', 'aria-haspopup': 'dialog' }, '주소로 열기');
+    byUrl.addEventListener('click', () => this.showOpenAddress());
     const drop = h(
       'div',
       { class: 'dropzone' },
@@ -617,6 +622,7 @@ export class StepApp {
       h('p', { class: 'dim fine-only' }, '또는'),
       h('p', { class: 'drop-title coarse-only' }, 'STEP 파일을 골라 여세요'),
       h('div', { class: 'start-actions' }, open, sample),
+      h('p', { class: 'start-url' }, byUrl),
     );
     drop.addEventListener('click', (e) => {
       // 294차: 두 번 누름의 둘째는 버린다(once와 같은 셈)
@@ -655,7 +661,7 @@ export class StepApp {
           { class: 'start-facts', role: 'list' },
           // 327차(WCAG 3.1.4 약어): 이 줄의 약어 셋(AP·B-rep·PMI) 풀이를 말풍선에 — 보이는 글 그대로
           h('li', {}, icon('info', 16), h('span', { title: 'AP203·AP214·AP242: STEP 응용 프로토콜 · B-rep: 경계 표현(면과 모서리로 나타낸 정확한 형상) · PMI: 제품 제조 정보(치수·공차·주석)' }, '지원 형식: STEP AP203 · AP214 · AP242 (B-rep·조립·색·단위·레이어·와이어프레임·PMI) — .stp .step .p21, 압축 .stp.gz .stpZ .zip')),
-          h('li', {}, icon('lock', 16), h('span', {}, '파일은 이 브라우저 밖으로 나가지 않습니다. 읽기와 그리기를 모두 이 컴퓨터에서 합니다.')),
+          h('li', {}, icon('lock', 16), h('span', {}, '파일은 이 브라우저 밖으로 나가지 않습니다. 읽기와 그리기를 모두 이 컴퓨터에서 하고, 주소로 여는 파일도 OpenCAD 서버를 거치지 않고 그 사이트에서 바로 받습니다.')),
           h('li', { class: 'fine-only' }, icon('views', 16), h('span', {}, '끌기 회전 · 오른쪽 끌기 이동 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자')),
           h('li', { class: 'coarse-only' }, icon('views', 16), h('span', {}, '한 손가락 끌기 회전 · 두 손가락 이동·확대 · 측정·면 고르기는 길게 눌러 정밀 조준')),
         ),
@@ -885,25 +891,37 @@ export class StepApp {
   }
 
   /**
-   * 같은 출처 주소의 파일 열기(?open=). 받는 동안 진행률(크기를 모르면 받은 양)을 보인다.
+   * 주소의 파일 열기(?open=·시작 화면 「주소로 열기」·자동화 API). 주소는 opencad-site-kit/open-url 규칙(resolveOpenUrl — 문서 기준 주소로 풂)으로 본다:
+   * 받지 않는 주소(빈 값·http·https 밖·다른 사이트의 http·사용자 이름·암호가 든 주소)는 까닭 글 오류 알림. 다른 사이트 파일은 쿠키·보낸 쪽 주소 없이(openUrlInit) 받는다.
+   * 다른 사이트 확인 창은 부르는 쪽(start — ?open=)이 먼저 띄운다 — 주소로 열기는 사용자가 직접 넣은 주소라 묻지 않는다. 받는 동안 진행률(크기를 모르면 받은 양)을 보인다.
+   * 잘 열면 문서에 받은 주소(link — 「파일 링크 복사」)를 남긴다.
    * 225차: 뷰어 조각을 받지 못한 오류 알림의 「다시 시도」는 주소에서 다시 받기부터(load)
    */
-  openUrl(url: string): Promise<boolean> {
+  async openUrl(url: string): Promise<boolean> {
+    const target = resolveOpenUrl(url, document.baseURI);
+    if (!target.ok) {
+      this.showError([OPEN_REFUSED[target.reason]]);
+      return false;
+    }
     ++this.openSeq;
     // 352차(①): 받기 전 이름은 준 주소의 끝(끝이 빈 주소면 model.stp — 전에는 호스트·폴더 이름) — 받은 뒤 서버 이름·넘겨진 끝 주소로(rename)
-    const name = downloadName(null, url) || 'model.stp';
-    return this.load(name, async (signal, progress, rename) => {
+    const name = downloadName(null, target.url) || 'model.stp';
+    const ok = await this.load(name, async (signal, progress, rename) => {
       // 302차: 받기가 끊기면(오프라인·도중 끊김·넘겨진 곳이 막음 — 브라우저 TypeError 「Failed to fetch」 등 영어 글이 알림에 그대로 들어갔다) 알기 쉬운 글로(까닭은 cause).
+      // 다른 사이트에서 응답을 받기 전에 끊기면(CORS 막힘과 연결 끊김을 브라우저가 가르지 않는다) 그 사이트 이름 글과 「원래 주소 열기」(load — SiteFetchFailed).
       // 취소·다른 열기(신호 끊김 — AbortError)는 그대로 load가 조용히 거둔다
+      let answered = false;
       const net = (e: unknown): never => {
-        throw signal.aborted ? e : new Error('주소에서 파일을 받지 못했습니다 — 인터넷 연결을 확인하십시오.', { cause: e });
+        throw signal.aborted ? e : target.crossOrigin && !answered ? new SiteFetchFailed(target.host, new URL(url, document.baseURI).href, e) : new Error('주소에서 파일을 받지 못했습니다 — 인터넷 연결을 확인하십시오.', { cause: e });
       };
-      const res = await fetch(url, { signal }).catch(net);
-      // 302차: 넘겨진(redirect) 끝 주소도 같은 사이트만 — 같은 출처 검사(parseStartQuery)가 첫 주소에만 걸려 다른 사이트로 넘겨진 파일(그쪽이 CORS를 열면)을 열었다
-      if (res.url && !sameOriginUrl(res.url, url)) throw new Error(OPEN_SAME_SITE);
+      const res = await fetch(target.url, { signal, ...openUrlInit(target) }).catch(net);
+      answered = true;
+      // 302차: 넘겨진(redirect) 끝 주소도 본다(openUrlFinalAllowed) — 같은 사이트에서 시작했으면 같은 사이트만(확인 창 없이 다른 사이트로 새지 않게),
+      // 다른 사이트에서 시작했으면 https만(GitHub 릴리스 파일처럼 파일 서버로 넘기는 곳이 흔하다)
+      if (!openUrlFinalAllowed(res.url, target, document.baseURI)) throw new Error(target.crossOrigin ? OPEN_REFUSED.insecure : OPEN_SAME_SITE);
       // 352차(④): 200 아닌 2xx(204·205 빈 몸·206 부분 몸)도 다 받은 파일이 아니다 — 있는 「HTTP n」 글로(전에는 빈 파일·잘린 파일로 해석했다)
       if (!res.ok || res.status > 203) throw new Error(`주소에서 파일을 받지 못했습니다(HTTP ${res.status}).`);
-      rename(downloadName(res.headers.get('content-disposition'), res.url, url) || name);
+      rename(downloadName(res.headers.get('content-disposition'), res.url, target.url) || name);
       // 352차(③): 전송 압축(content-encoding)이면 content-length는 압축 크기 — 처음부터 크기 모름 꼴(전에는 몸의 몇 분의 1에서 받기 몫이 다 차고 모름 꼴로 되감겼다)
       const enc = res.headers.get('content-encoding');
       const total = enc && enc !== 'identity' ? 0 : Number(res.headers.get('content-length')) || 0;
@@ -933,6 +951,68 @@ export class StepApp {
       }
       return out.buffer;
     }, 'url', undefined, null, () => this.openUrl(url));
+    if (ok && this.doc) this.doc.link = target.url;
+    return ok;
+  }
+
+  /**
+   * 다른 사이트의 파일 열기 확인(?open= — 받기 전에): 사이트 이름과 주소 전체(고정폭, 길면 줄바꿈)를 보이고 「열기」면 true,
+   * 「취소」·Esc(dialog cancel)·닫기·바깥 누르기면 false(onClose 하나가 받는다 — 상자를 닫는 길이 모두 그리로 온다)
+   */
+  confirmSite(host: string, url: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      let ok = false;
+      const go = h('button', { type: 'button', class: 'btn primary' }, '열기');
+      const stop = h('button', { type: 'button', class: 'btn' }, '취소');
+      const box = openDialog(
+        '다른 사이트의 파일 열기',
+        [
+          h('p', { class: 'dlg-text' }, `${isolateText(host)}에서 파일을 받아 이 브라우저에서 엽니다. 파일은 OpenCAD 서버를 거치지 않지만, 그 사이트에는 이 기기의 인터넷 주소(IP)가 전해집니다.`),
+          h('code', { class: 'dlg-url', translate: 'no', dir: 'ltr' }, clipText(url)),
+          h('div', { class: 'dlg-actions' }, stop, go),
+        ],
+        { onClose: () => resolve(ok) },
+      );
+      go.addEventListener('click', () => {
+        ok = true;
+        box.close();
+      });
+      stop.addEventListener('click', () => box.close());
+    });
+  }
+
+  /**
+   * 시작 화면 「주소로 열기」 상자: 파일 주소(type=url — 붙여 넣기 안내 「GitHub 파일 주소도 됩니다」)를 받아 openUrl과 같은 흐름으로 연다.
+   * 사용자가 직접 넣은 주소라 다른 사이트 확인 창은 띄우지 않는다. 받지 않는 주소는 상자 안에 까닭 글(?open=과 같은 글 — OPEN_REFUSED)을 보이고 칸으로 초점을 돌려준다
+   */
+  showOpenAddress(): void {
+    const id = `open-url-${++this.descIds}`;
+    const input = h('input', { type: 'url', class: 'dlg-input', name: 'url', inputmode: 'url', autocomplete: 'url', spellcheck: 'false', placeholder: 'https://', 'aria-describedby': `${id}-hint` }) as HTMLInputElement;
+    const say = h('p', { class: 'dlg-error', id: `${id}-error`, role: 'alert', 'data-i18n-ui': '', hidden: true });
+    const form = h(
+      'form',
+      { class: 'dlg-form', novalidate: '' },
+      h('label', { class: 'dlg-field' }, h('span', { class: 'dlg-label' }, '파일 주소'), input),
+      h('span', { class: 'dlg-hint', id: `${id}-hint` }, 'GitHub 파일 주소도 됩니다.'),
+      say,
+      h('div', { class: 'dlg-actions' }, h('button', { type: 'submit', class: 'btn primary' }, '열기')),
+    );
+    const box = openDialog('주소로 열기', [form]);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = resolveOpenUrl(input.value, document.baseURI);
+      if (!t.ok) {
+        say.textContent = OPEN_REFUSED[t.reason];
+        say.hidden = false;
+        input.setAttribute('aria-invalid', 'true');
+        input.setAttribute('aria-describedby', `${id}-hint ${id}-error`);
+        input.focus();
+        return;
+      }
+      box.close();
+      void this.openUrl(input.value);
+    });
+    input.focus();
   }
 
   /** 열고 있는 것을 멈춘다 */
@@ -1064,6 +1144,8 @@ export class StepApp {
       // IFC(건축 BIM) 파일이면 같은 사이트의 OpenCAD IFC 뷰어를 새 탭으로 여는 단추(파일은 넘기지 않는다 — 그 앱에서 다시 고른다). 까닭 조각(parts[1] — friendlyError는
       // IFC 안내를 그대로 둔다)으로 가린다(오류 값을 다시 글로 풀면 내부 꼴 값이 콘솔에 두 번). 언어 쪽은 화면 언어(screenLanguage — 번역층이 고른 언어)
       else if (parts[1] === IFC_MESSAGE) this.showError(parts, { label: 'IFC 뷰어 열기', run: () => window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener') });
+      // 다른 사이트에서 받지 못함(CORS 막힘·연결 끊김): 그 사이트의 원래 주소(사용자가 받은 링크의 파일 주소 — GitHub 파일 쪽이면 그 쪽)를 새 창으로 — 거기서 내려받아 직접 연다
+      else if (e instanceof SiteFetchFailed) this.showError(parts, { label: '원래 주소 열기', run: () => window.open(e.page, '_blank', 'noopener') });
       else this.showError(parts);
       return false;
     } finally {
@@ -3117,6 +3199,24 @@ export class StepApp {
   }
 
   /**
+   * 주소로 연 파일의 공유 링크(앱 주소 + ?open=<받은 주소> — opencad-site-kit/open-url openUrlLink: 지금 언어 주소 그대로, 다른 인자·해시는 뺌)를 클립보드에.
+   * 받는 사람이 누르면 이 앱이 같은 파일을 연다(다른 사이트 파일이면 받기 전에 확인 창). 클립보드를 쓸 수 없으면 보기 링크와 같은 길(주소 막대 — 틀 안·홈 화면 앱 창은 못 함)
+   */
+  async copyFileLink(): Promise<void> {
+    const link = this.doc?.link;
+    if (!link) return;
+    const url = openUrlLink(location.href, link);
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast('파일 링크를 복사했습니다(받는 사람이 누르면 이 앱에서 같은 파일을 엽니다).');
+    } catch {
+      const noBar = isFramed() || standaloneWindow();
+      if (!noBar) history.replaceState(history.state, '', url);
+      this.toast(noBar ? '클립보드를 쓸 수 없어 파일 링크를 복사하지 못했습니다.' : '클립보드를 쓸 수 없어 주소 막대에 파일 링크를 넣었습니다.', 'warn');
+    }
+  }
+
+  /**
    * 보기 링크 적용(지금 문서에): 카메라·단면·분해는 바로, 고른 것(마디·몸체·여러 개)과 격리는 자리 낱말을 푼 뒤.
    * 225차: 다 걸었으면 true — 고른 것·분해 조각을 받지 못했거나(그 알림과 다시 시도가 대신) 그새 다른 문서면 아니다(주소의 보기 안내는 true일 때만 — showDoc)
    * 445차: 고른 것이 이 문서에서 풀리지 않았으면(다른 파일의 링크 등) 나머지를 다 걸었을 때 'missing'(주소의 보기 안내가 고른 것을 뺀다)
@@ -3212,6 +3312,8 @@ export class StepApp {
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '보기 링크 복사', sep: true, run: () => void this.copyViewLink() },
+      // 주소로 연 파일(?open=·주소로 열기)만 — 끌어 놓기·파일 고르기로 연 파일은 주소가 없다
+      ...(d?.link ? [{ label: '파일 링크 복사', run: () => void this.copyFileLink() }] : []),
     ];
   }
 
@@ -4095,7 +4197,10 @@ export class StepApp {
     if (q.recent !== null || q.shareError !== null) history.replaceState(history.state, '', withoutOnceParams(location.href));
     if (q.shareError !== null) this.toast(q.shareError === 'too-big' ? '공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.' : '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.', 'warn', 8000);
     if (q.recent !== null) await this.openRecentId(q.recent);
-    else if (q.open) await this.openUrl(q.open);
+    // 다른 사이트 파일(opencad-site-kit/open-url — 포럼·메신저의 「이 파일 보기」 링크)은 받기 전에 확인 창. 취소하면 시작 화면 그대로, ?open은 한 번 쓰는 인자처럼 지운다
+    // (새로 고쳐도 같은 창이 다시 뜨지 않게). 열면 ?open은 남긴다(같은 사이트처럼 새로 고침·북마크가 다시 연다 — 다시 묻는다)
+    else if (q.open && q.openSite && !(await this.confirmSite(q.openSite, q.open))) history.replaceState(history.state, '', withoutOnceParams(location.href, ['open']));
+    else if (q.open) await this.openUrl(q.openPage ?? q.open);
     else if (q.sample) await this.openSample();
     else {
       // 첫 화면이 그려진 뒤 해석 워커를 미리 띄운다. 3D 뷰어 코어는 첫 화면 JS를 줄이려고 여기서 받지 않고
@@ -4111,6 +4216,20 @@ export class StepApp {
 /** 최근 문서 줄의 「크기 · 때」 글(374차: 그릴 때와 0시에 다시 쓸 때 같은 꼴) */
 function recentMeta(r: RecentEntry, now: number, locale: string): string {
   return `${formatBytes(r.size)} · ${recentTimeLabel(r.time, now, locale)}`;
+}
+
+/**
+ * 다른 사이트에서 파일을 받지 못함(?open=·주소로 열기 — CORS 막힘과 연결 끊김을 브라우저가 가르지 않는다, TypeError): 그 사이트 이름 글.
+ * load가 오류 알림에 「원래 주소 열기」(page — 받은 링크의 파일 주소, 새 창)를 단다. 까닭은 cause
+ */
+class SiteFetchFailed extends Error {
+  constructor(
+    host: string,
+    readonly page: string,
+    cause: unknown,
+  ) {
+    super(`${isolateText(host)}에서 파일을 받지 못했습니다. 그 사이트가 다른 사이트의 파일 읽기를 막았거나 인터넷 연결이 끊겼습니다. 파일을 내려받아 직접 여십시오.`, { cause });
+  }
 }
 
 /** 덮개 글이 그려질 틈을 준다 */

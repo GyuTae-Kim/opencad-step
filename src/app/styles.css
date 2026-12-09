@@ -2374,6 +2374,51 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   gap: 8px;
 }
 
+/* 파일 주소로 열기(opencad-site-kit/open-url): 다른 사이트 확인 창의 글·주소 전체(고정폭 — 긴 주소는 아무 자리에서나 줄을 바꿔 가로로 넘치지 않는다)와
+   「주소로 열기」 상자의 칸·까닭 글 */
+.dlg-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.dlg-url {
+  display: block;
+  max-height: 8.5em;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-input);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.dlg-form {
+  display: grid;
+  gap: 8px;
+}
+.dlg-field {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.dlg-field .dlg-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.dlg-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dlg-error[hidden] {
+  display: none;
+}
+
 /* ── 3D 보기 위 가운데 띠들(분해·격리 — 이것만 보기·나머지 흐리게): 위에서 차례로 쌓는다 ── */
 .top-bars {
   position: absolute;

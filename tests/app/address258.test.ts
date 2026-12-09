@@ -22,7 +22,7 @@ import { StepApp } from '../../src/app/app';
 import { closeDialog } from '../../src/app/dialog';
 import type { ExplodeAxis } from '../../src/app/explode';
 import { decodeTweakLink } from '../../src/app/explodetweak';
-import { baseName, parseStartQuery, SAMPLE_NAME } from '../../src/app/files';
+import { baseName, OPEN_REFUSED, parseStartQuery, SAMPLE_NAME } from '../../src/app/files';
 import { clipText } from '../../src/app/ftext';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
@@ -70,10 +70,13 @@ const KINDS: [name: string, re: RegExp][] = [
  * files.ts: parseStartQuery(U7)·withoutOnceParams(U9 — searchParams 넷)·baseName(U11). i18n.ts: 언어(site-kit currentLanguage — 경로·?lang=, 바꿀 때 나가는 주소 — site-kit 몫).
  * 352차: files.ts downloadName의 % 풀기 도우미 decoded(서버가 준 이름 filename*·날 UTF-8 filename — 받은 응답 머리, 깨졌으면 원문·다음 후보 — response352) — decodeURI 1 → 2.
  * viewlink.ts: 해시 몸 풀기(U3)
+ * 파일 주소로 열기(opencad-site-kit/open-url): app.ts href 3 → 5 — 다른 사이트 파일 열기를 취소하면 ?open을 지우는 주소(U9와 같은 withoutOnceParams 길)·
+ * 「파일 링크 복사」의 앱 주소(openUrlLink — 다른 인자·해시를 빼고 ?open=<받은 주소>, U13 보기 링크 복사와 같은 꼴). files.ts searchParams 4 → 3 —
+ * withoutOnceParams가 지울 이름 목록을 돌며 지운다(?recent·?share-error 그대로, 취소한 ?open). ?open 값 풀기는 site-kit resolveOpenUrl(같은 URL 풀기 — 셈 밖)
  */
 const SITES: Record<string, number[]> = {
-  [APP]: [1, 1, 3, 0, 0, 0, 1, 0],
-  [FILES]: [0, 0, 0, 0, 1, 4, 0, 2],
+  [APP]: [1, 1, 5, 0, 0, 0, 1, 0],
+  [FILES]: [0, 0, 0, 0, 1, 3, 0, 2],
   [I18N]: [0, 0, 2, 3, 0, 0, 0, 0],
   [VIEWLINK]: [0, 0, 0, 0, 0, 0, 0, 1],
 };
@@ -171,14 +174,23 @@ describe('258차 순수: 보기 링크·손질 링크·시작 물음·주소 끝
     expect(decodeTweakLink('1e300+0/1:1,0,0+0/2:0,0,0', 3)).toEqual([]);
   });
 
-  it('시작 물음: ?open=의 javascript:·data:·file:·blob:·다른 출처·//·\\\\ 꼴은 받기 전에 거르고(이미 있는 원문), 빈 값·빈칸은 「비어 있습니다」(302차 — 전에는 없음과 같음), 깨진 퍼센트에도 던지지 않는다. ?sample은 값과 상관없이 예제', () => {
+  it('시작 물음: ?open=의 javascript:·data:·file:·blob:·사용자 이름이 든 꼴은 받기 전에 그 까닭 글로 거르고, 다른 출처 https·//·\\\\ 꼴은 사이트 이름(받기 전 확인 창 — 파일 주소로 열기), 빈 값·빈칸은 「비어 있습니다」(302차 — 전에는 없음과 같음), 깨진 퍼센트에도 던지지 않는다. ?sample은 값과 상관없이 예제', () => {
     const page = 'https://example.test/app/';
-    const ERR = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
     const EMPTY = '?open 주소가 비어 있습니다.';
-    const bad = ['javascript:alert(1)', 'data:text/plain,hello', 'file:///etc/passwd', 'blob:https://example.test/x', 'https://other.test/a.stp', '//other.test/a.stp', '\\\\other.test\\a.stp', 'http://example.test@other.test/a.stp'];
-    expect(bad.map((x) => [x, parseStartQuery(`?open=${encodeURIComponent(x)}`, page)])).toEqual(bad.map((x) => [x, { open: null, openError: ERR, sample: false, recent: null, shareError: null }]));
+    const none = { open: null, openSite: null, openPage: null, sample: false, recent: null, shareError: null };
+    const bad: [string, string][] = [
+      ['javascript:alert(1)', OPEN_REFUSED.scheme],
+      ['data:text/plain,hello', OPEN_REFUSED.scheme],
+      ['file:///etc/passwd', OPEN_REFUSED.scheme],
+      ['blob:https://example.test/x', OPEN_REFUSED.scheme],
+      ['http://example.test@other.test/a.stp', OPEN_REFUSED.credentials],
+      ['http://other.test/a.stp', OPEN_REFUSED.insecure],
+    ];
+    expect(bad.map(([x]) => [x, parseStartQuery(`?open=${encodeURIComponent(x)}`, page)])).toEqual(bad.map(([x, why]) => [x, { ...none, openError: why }]));
+    const cross = ['https://other.test/a.stp', '//other.test/a.stp', '\\\\other.test\\a.stp'];
+    expect(cross.map((x) => [x, parseStartQuery(`?open=${encodeURIComponent(x)}`, page)])).toEqual(cross.map((x) => [x, { ...none, open: 'https://other.test/a.stp', openSite: 'other.test', openPage: 'https://other.test/a.stp', openError: null }]));
     for (const empty of ['?open=', '?open=%20%20', '?open', '']) expect([empty, parseStartQuery(empty, page).open, parseStartQuery(empty, page).openError]).toEqual([empty, null, empty ? EMPTY : null]);
-    expect(parseStartQuery('?open=models/a.stp&sample=%3Cscript%3E', page)).toEqual({ open: 'https://example.test/app/models/a.stp', openError: null, sample: true, recent: null, shareError: null });
+    expect(parseStartQuery('?open=models/a.stp&sample=%3Cscript%3E', page)).toEqual({ open: 'https://example.test/app/models/a.stp', openSite: null, openPage: null, openError: null, sample: true, recent: null, shareError: null });
     expect(() => parseStartQuery('?%E0%A4%A=1&open=%E0%A4%A&recent=%E0%A4', page)).not.toThrow();
     expect(parseStartQuery('?open=%E0%A4%A', page).openError).toBeNull();
   });
@@ -196,7 +208,6 @@ const SAMPLE = new TextEncoder().encode(sampleStepText());
 const N = SAMPLE.length;
 /** 끝나야 하는 상한(ms) */
 const LIMIT_MS = 5_000;
-const OPEN_ERR = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
 const APPLIED = '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.';
 /** 302차: 읽을 칸이 하나도 없는 보기 링크의 한 줄 경고(app.ts start hashView) */
 const VIEW_BAD = '주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).';
@@ -486,12 +497,21 @@ describe('258차 실제 앱: 주소의 값이 깨졌거나 이상하거나 남�
     expect(uncaught).toEqual([]);
   });
 
-  it('시작 물음: ?open=의 javascript:·data:·file:·다른 출처·// 꼴은 받지 않고(fetch 0) 이미 있는 오류 알림 하나·시작 화면 오류 줄, 문서·덮개 없음', async () => {
-    for (const x of ['javascript:alert(1)', 'data:text/plain,hello', 'file:///etc/passwd', 'https://other.example/a.stp', '//other.example/a.stp']) {
+  // 파일 주소로 열기(opencad-site-kit/open-url): 다른 출처의 https 파일은 받기 전에 확인 창(그 길은 openurl 시험) — 여기는 받지 않는 꼴만, 까닭마다 그 글.
+  // 이 쪽(jsdom)은 http://localhost:3000이라 // 꼴은 다른 사이트의 http(https만 받음)
+  it('시작 물음: ?open=의 javascript:·data:·file:·다른 출처 http·// 꼴은 받지 않고(fetch 0) 까닭 글 오류 알림 하나·시작 화면 오류 줄, 문서·덮개 없음', async () => {
+    const cases: [string, string][] = [
+      ['javascript:alert(1)', OPEN_REFUSED.scheme],
+      ['data:text/plain,hello', OPEN_REFUSED.scheme],
+      ['file:///etc/passwd', OPEN_REFUSED.scheme],
+      ['http://other.example/a.stp', OPEN_REFUSED.insecure],
+      ['//other.example/a.stp', OPEN_REFUSED.insecure],
+    ];
+    for (const [x, why] of cases) {
       const calls = fetched.length;
       const { a, r } = await startAt(`/?open=${encodeURIComponent(x)}`);
       const i = a as unknown as Inner;
-      expect([x, toastList(r), fetched.length - calls, a.doc, idleOf(a), i.startError.hidden, i.startError.textContent]).toEqual([x, [['error', OPEN_ERR]], 0, null, IDLE, false, OPEN_ERR]);
+      expect([x, toastList(r), fetched.length - calls, a.doc, idleOf(a), i.startError.hidden, i.startError.textContent]).toEqual([x, [['error', why]], 0, null, IDLE, false, why]);
       r.remove();
     }
     expect([alerts, uncaught]).toEqual([0, []]);

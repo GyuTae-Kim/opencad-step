@@ -62,7 +62,7 @@ type Verdict = '멈춤' | '결과만 버림' | '둠';
 const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [file: string, text: string][]][] = [
   ['L1', 'STEP 해석(해석 워커)', '단추·Esc·뒤로·다른 열기', '멈춤', [[CLIENT, 'this.worker?.terminate();\n    this.worker = null;\n    this.fail(new ParseCancelled());'], [APP, 'const seq = ++this.loadSeq;\n    this.abort?.abort();\n    this.client.cancel();']]],
   ['L2', 'ZIP·gzip 풀기(해석 워커 — 해석과 한 요청)', 'L1과 같음', '멈춤', [[WORKER, "import { parseStepFile } from '../app/job';"], [JOB, 'unpackStep']]],
-  ['L3', '주소 받기', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'const res = await fetch(url, { signal }).catch(net);']]],
+  ['L3', '주소 받기', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'const res = await fetch(target.url, { signal, ...openUrlInit(target) }).catch(net);']]],
   ['L4', '로컬 파일 읽기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "const ok = await this.load(file.name, () => file.arrayBuffer(), 'local', attempt, null, again);"], [APP, 'if (seq !== this.loadSeq) return false;\n      reading = false;']]],
   ['L5', '예제 받기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "await import('./sample').catch((e: unknown) => {"]]],
   ['L6', '최근 문서 읽기', '다른 열기(차례)', '결과만 버림', [[APP, 'const got = await this.recent.read(r.id);']]],
