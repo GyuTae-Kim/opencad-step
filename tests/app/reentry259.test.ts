@@ -75,6 +75,8 @@ const CALLS: Record<string, Record<string, number>> = {
     saveImage: 1,
     // 공유용 HTML로 저장(sharehtml): 내보내기 메뉴 항목(V30)
     saveShareHtml: 1,
+    // 위챗 알림(wechat): 시작·언어 바꿈(V31 — 차례 번호로 마지막 것만 띠를 넣음)
+    showWeChat: 2,
     savePng: 1,
     toast: 1,
   },
@@ -131,6 +133,7 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ['V29', '파일 링크 복사 — 같은 링크 글을 다시 쓸 뿐', ['멱등'], [[APP, /const url = openUrlLink\(location\.href, link\);/]]],
   // 공유용 HTML로 저장(sharehtml): 메뉴가 명령 앞에서 닫히고(V14~V21과 같은 메뉴), 두 번 고르면 같은 파일을 한 번 더 건넬 뿐 — 기다린 뒤 같은 문서인지 본다
   ['V30', '공유용 HTML로 저장 — 메뉴가 닫힌 뒤 시작, 같은 문서일 때만 건넴', ['막음', '살아 있음'], [[APP, /if \(!share \|\| this\.doc !== d\) return;/]]],
+  ['V31', '위챗 알림 띠 — 시작·언어 바꿈이 겹쳐도 마지막 차례만 띠 하나(앞 띠는 걷고 갈아 끼움)', ['차례'], [[APP, /if \(!m \|\| turn !== this\.wechatSeq\) return;/], [APP, /this\.wechatBar\?\.remove\(\);\s*this\.wechatBar = bar;/]]],
   ['Q1', 'STEP STL 변환 쪽 차례 — 파일 넣기·다시 변환이 겹쳐도 하나씩(돌고 있으면 돌려보내고 도는 고리가 새 파일까지 돈다), 다시 변환·비우기는 차례 번호로 늦은 결과를 버림', ['깃발', '차례'], [
     ['src/convert/queue.ts', /private async pump\(\): Promise<void> \{\s*if \(this\.running\) return;\s*this\.running = true;/],
     ['src/convert/queue.ts', /const live = \(\) => round === this\.round;/],
@@ -154,7 +157,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 31(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 33(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -163,8 +166,8 @@ describe('259차: 연타·재진입 감사 표', () => {
       }
     }
     expect(got).toEqual(CALLS);
-    // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(31);
+    // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(33);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

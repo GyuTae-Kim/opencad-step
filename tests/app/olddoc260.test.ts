@@ -110,6 +110,8 @@ const FIELDS: Record<string, Verdict> = {
   recentDay: '글·수',
   tweakDrops: '앱',
   startOpen: 'DOM',
+  // 위챗 알림(wechat): 시작 화면 맨 위 띠(위챗 안에서만 — 문서 자료 없음, 언어를 바꾸면 갈아 끼움)
+  wechatBar: 'DOM',
   checkWorker: '바뀜',
   entClosest: '고침',
 };
@@ -183,9 +185,9 @@ const missing = (rows: [id: string, what: string, proof: [file: string, re: RegE
   rows.flatMap(([id, what, proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`));
 
 describe('260차: 옛 문서 메모리 남음 감사 표', () => {
-  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 52, 346차 busyWatch·374차 recentDay 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
+  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 53, 346차 busyWatch·374차 recentDay·위챗 wechatBar 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
     const got = classFields(textOf(APP));
-    expect(got.length).toBe(52);
+    expect(got.length).toBe(53);
     expect([...got].sort()).toEqual(Object.keys(FIELDS).sort());
   });
 

@@ -41,6 +41,7 @@ import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVis
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
 import type { ShareLanguage } from 'opencad-site-kit/share-html';
+import type { WeChatLanguage } from 'opencad-site-kit/wechat';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
@@ -369,6 +370,9 @@ export class StepApp {
   private tweakDrops: Promise<unknown> = Promise.resolve();
   /** 시작 화면 「파일 열기」(최근 문서를 다 지운 뒤 키보드 초점을 받는다 — 142차) */
   private startOpen: HTMLElement | null = null;
+  /** 위챗 안 브라우저 알림 띠(시작 화면 맨 위 — showWeChat)와 그 차례(언어를 바꾸는 사이 늦게 받은 앞 띠를 넣지 않게) */
+  private wechatBar: HTMLElement | null = null;
+  private wechatSeq = 0;
 
   constructor(root: HTMLElement) {
     root.addEventListener('languagechange', () => {
@@ -380,6 +384,8 @@ export class StepApp {
       this.refreshFmt();
       // 키보드 붙잡기 알림 글 틀도(62차)
       this.keySnap?.sync();
+      // 위챗 안 브라우저 알림 띠도 새 언어로(위챗 밖이면 아무것도 하지 않는다)
+      void this.showWeChat();
     });
     this.root = root;
     this.systemDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -4167,9 +4173,30 @@ export class StepApp {
     };
   }
 
+  /**
+   * 위챗 안 브라우저 알림 띠(opencad-site-kit/wechat — 유입 ⑤): 위챗(MicroMessenger) 안에서만 그 모듈을 나눠 받아(첫 화면 JS 밖) 시작 화면 맨 위에
+   * 「저장·내보내기는 ··· → 브라우저에서 열기 뒤에」 띠와 안내 쪽 링크를 넣는다. 다른 웹페이지에 넣은 화면(iframe)에서는 띄우지 않는다.
+   * 화면 언어를 바꾸면 그 언어 띠로 갈아 끼운다 — 띠 글은 site-kit 글(앱 사전 밖)이라 앱 번역층이 건너뛰게(data-i18n-skip). 닫으면 그 탭에서는 다시 만들지 않고(site-kit이 탭 저장소에 적음),
+   * 모듈을 받지 못하면 조용히 둔다(보태는 안내일 뿐 — 하던 일과 상관없음)
+   */
+  private async showWeChat(): Promise<void> {
+    if (isFramed() || !/MicroMessenger/i.test(navigator.userAgent)) return;
+    const turn = ++this.wechatSeq;
+    const m = await import('opencad-site-kit/wechat').catch(() => null);
+    if (!m || turn !== this.wechatSeq) return;
+    const lang = screenLanguage();
+    const bar = m.weChatNotice({ lang: (['en', 'ja', 'zh-CN', 'de'].includes(lang) ? lang : 'ko') as WeChatLanguage });
+    this.wechatBar?.remove();
+    this.wechatBar = bar;
+    if (!bar) return;
+    bar.setAttribute('data-i18n-skip', '');
+    this.startEl.querySelector('.start-card')?.prepend(bar);
+  }
+
   /** 시작 주소 인자(?open=·?sample) 처리 */
   async start(): Promise<void> {
     void this.refreshRecent();
+    void this.showWeChat();
     // 홈 화면 앱: 오프라인 서비스 워커와 새 판 알림, 데스크톱 "연결 프로그램"으로 연 파일
     // (공용 도구 — 배포 빌드에서만 등록하고, 앱으로 돌아오면 새 판을 확인한다. 언어 페이지는 <base href="../">라 document.baseURI가 앱 뿌리)
     // 303차: 넣은 화면(iframe)이면 먼저 거른다(canUseServiceWorker도 false — 같은 판정) — 공용 도구가 넣은 화면 판정보다 navigator.serviceWorker를 먼저 읽어, 출처 없는 틀

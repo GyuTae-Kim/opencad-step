@@ -102,8 +102,8 @@ afterAll(() => {
 
 /** src의 나눠 받는 조각(import('…') — 타입 자리 typeof import 빼고) 자리 표: 파일 → 원문 차례의 받는 이름 */
 const DYNAMIC: Record<string, string[]> = {
-  // 공유용 HTML로 저장(sharehtml): 공유 모듈(요소 원문을 품어 큼)은 누를 때 받는다
-  'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './selink', 'opencad-site-kit/share-html'],
+  // 공유용 HTML로 저장(sharehtml): 공유 모듈(요소 원문을 품어 큼)은 누를 때 받는다. 위챗 알림(wechat): 위챗 안에서만 시작 화면 띠 모듈을 받는다
+  'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './selink', 'opencad-site-kit/share-html', 'opencad-site-kit/wechat'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   'src/app/tangent.ts': ['../facesurf'],
@@ -123,6 +123,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "return import('./selink').catch(this.fail('보기 링크 기능을 받지 못했습니다.', retry));"],
   // 공유용 HTML로 저장(sharehtml): 받지 못하면 알림과 「다시 시도」(그 명령을 처음부터 — 내보내기 조각과 같은 꼴)
   ['src/app/app.ts', "await import('opencad-site-kit/share-html').catch(this.fail('공유용 HTML 기능을 받지 못했습니다.', () => this.saveShareHtml()));"],
+  // 위챗 알림(wechat): 보태는 안내 띠라 받지 못하면 조용히 둔다(하던 일과 상관없음 — 다음 언어 바꿈·새로 고침에 다시 받는다)
+  ['src/app/app.ts', "const m = await import('opencad-site-kit/wechat').catch(() => null);"],
   ['src/app/app.ts', 'this.explodeLoad = null;'],
   ['src/app/app.ts', "throw new ChunkGone('3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.', { cause: e });"],
   ['src/app/app.ts', "if (gone) this.fail('간섭 검사 기능을 받지 못했습니다.', () => this.runInterference())(gone);"],
