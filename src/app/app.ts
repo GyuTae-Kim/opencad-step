@@ -1808,9 +1808,10 @@ export class StepApp {
     // (「검사 중」에 남지 않게). 이미 끝낸 워커의 늦은 알림은 버린다
     // 267차: 메모리 꼴 글(복제 실패·RangeError)은 알기 쉬운 메모리 글로(전에는 영어 그대로 「검사하지 못했습니다: Data cannot be cloned…」)
     // 301차: 워커 파일을 받지 못했으면(gone — 아래 onerror) 「검사 중」을 거두고 받지 못한 조각 알림(다시 시도 = 검사를 처음부터, 또 받지 못하면 새로 고침 — 224·225차 fail)
+    // 463차: 말없이 죽으면(워커 쪽 id 0 빈 오류·messageerror·빈 ErrorEvent) 해석 워커(client.ts broken)와 같은 꼴로 메모리 짐작을 함께(전에는 「검사 워커가 멈췄습니다」뿐)
     const fail = (message?: string, gone?: Event): void => {
       if (this.checkWorker !== w) return;
-      d.interference = gone ? undefined : { running: false, done: 0, total: 0, error: message ? failReason(message) : '검사 워커가 멈췄습니다' };
+      d.interference = gone ? undefined : { running: false, done: 0, total: 0, error: message ? failReason(message) : '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)' };
       w.terminate();
       this.checkWorker = null;
       this.panel.onInterference();

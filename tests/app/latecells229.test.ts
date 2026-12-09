@@ -177,8 +177,8 @@ const CHECKS: NonNullable<StepDoc['interference']>[] = [
   { running: false, done: 0, total: 0, result: { pairs: [P1, P2], tested: 3, ms: 4, volumes: { done: 1, left: 1, ms: 2 } } },
   { running: true, done: 1, total: 3 },
   { running: true, done: 1, total: 2, phase: 'volume', result: { pairs: [P1], tested: 3, ms: 4 } },
-  // app.ts 검사 워커 오류 글(워커가 멈춤)
-  { running: false, done: 0, total: 0, error: '검사 워커가 멈췄습니다' },
+  // app.ts 검사 워커 오류 글(워커가 말없이 멈춤 — 463차: 해석 워커와 같은 꼴로 메모리 짐작을 함께)
+  { running: false, done: 0, total: 0, error: '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)' },
   { running: false, done: 0, total: 0, result: { pairs: [], tested: 2, ms: 1 } },
   { running: false, done: 0, total: 0, stopped: true, result: { pairs: [P1], tested: 3, ms: 4, volumes: { done: 0, left: 1, ms: 9 } } },
 ];

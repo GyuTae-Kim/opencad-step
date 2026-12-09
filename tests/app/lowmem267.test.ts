@@ -71,7 +71,8 @@ const MEMORY_OPEN = '메모리가 모자라 파일을 끝까지 읽지 못했습
 const MEMORY_ANY = '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.';
 const DEEP = '파일 구조가 너무 깊어 읽지 못했습니다.';
 const STOPPED = '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
-const CHECK_STOPPED = '검사 워커가 멈췄습니다';
+/** 463차: 검사 워커가 말없이 죽으면 해석 워커(STOPPED)와 같은 꼴로 메모리 짐작을 함께(전에는 「검사 워커가 멈췄습니다」뿐) */
+const CHECK_STOPPED = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
 const OPEN_FAIL = '파일을 열지 못했습니다.';
 const READ_FAIL = '파일을 읽지 못했습니다.';
 /** 다른 파일을 열어 적분을 멈춘 안내(propsview.ts — 워커가 멈춘 것과 다른 까닭) */
