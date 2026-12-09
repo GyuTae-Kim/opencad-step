@@ -1100,14 +1100,14 @@ export class StepApp {
         base = READ_SHARE;
         if (seq === this.loadSeq) this.setLoading({ name, fraction: fraction * base, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined, unknown: !fraction });
       }, (n) => (name = n));
+      // 공유용 HTML로 저장(saveShareHtml)이 품을 원본: 해석에 넘기면 바이트가 비워지므로(워커로 이전) 예제·주소로 받은 바이트는 그 전에 Blob으로 둔다.
+      // 고른 파일(local)은 openFile이 그 File을 둔다(바이트를 두 벌 들지 않게). 다시 삼각화는 앞 문서의 것을 잇는다(carryDocState)
+      const kept = input !== 'local' && buf.byteLength <= SHARE_LIMIT ? new Blob([buf]) : undefined;
       if (seq !== this.loadSeq) return false;
       reading = false;
       const size = buf.byteLength;
       // 177차: 해석에 쓰는 곡면 품질 — 다 열면 source에 남겨, 끝(finally — 178차)에서 그새 바뀐 설정과 견준다(retessellate)
       const quality = this.display.quality;
-      // 공유용 HTML로 저장(saveShareHtml)이 품을 원본: 해석에 넘기면 바이트가 비워지므로(워커로 이전) 예제·주소로 받은 바이트는 그 전에 Blob으로 둔다.
-      // 고른 파일(local)은 openFile이 그 File을 둔다(바이트를 두 벌 들지 않게). 다시 삼각화는 앞 문서의 것을 잇는다(carryDocState)
-      const kept = input !== 'local' && size <= SHARE_LIMIT ? new Blob([buf]) : undefined;
       const res = await this.client.parse(
         name,
         buf,
