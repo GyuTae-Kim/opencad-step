@@ -939,6 +939,9 @@ export class StepApp {
   cancel(): void {
     if (!this.loading) return;
     this.loadSeq++;
+    // 461차: 그 전에 시작해 아직 기다리는 여는 입구(최근 문서 읽기·공유 받기 목록·이름이 STEP이 아닌 파일 앞부분 — 255차 차례)도 버린다(말없이 — 알림은 아래 하나).
+    // 전에는 덮개의 열기만 멈춰 그 사이 누른 최근 문서가 읽은 뒤 열렸다. 덮개가 없으면(위 줄) 「취소」 단추·Esc·뒤로 단추가 여기 오지 않아 입구 기다림은 그대로
+    this.openSeq++;
     this.abort?.abort();
     this.abort = null;
     this.client.cancel();
