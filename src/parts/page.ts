@@ -6,7 +6,8 @@
  * - 「3D 뷰어에서 보기」: 만든 STEP을 앱의 최근 문서 저장소(recent.ts — IndexedDB)에 넣고 앱을 ?recent=<id>로 연다(앱 공유 받기와 같은 길).
  *   저장소를 못 쓰면(비공개 창 등) 상태 칸에 알리고 「STEP 받기」를 권한다.
  * - 화면 글은 한국어 원문이고 번역층(app/i18n.ts)이 화면 언어로 옮긴다. 호칭·파일 이름은 옮기지 않는 글이다.
- * - 방문 통계는 DXF 내려받기만 형식으로 센다(trackExport — 공용 통계의 내보내기 형식에 STEP이 없다). 호칭·파일 이름은 보내지 않는다.
+ * - 방문 통계는 STEP·DXF 내려받기를 형식으로 센다(trackExport — site-kit #41부터 공용 형식에 step이 있다). 「3D 뷰어에서 보기」는 내려받기가 아니라 세지 않는다.
+ *   호칭·파일 이름은 보내지 않는다.
  */
 import { trackExport } from 'opencad-site-kit/analytics';
 import { RecentStore, recentId } from '../app/recent';
@@ -138,6 +139,7 @@ export function mountStandardParts(root: HTMLElement, deps: PartsDeps = {}): Par
   stepBtn.addEventListener('click', () => {
     const { m, blob } = stepFile();
     save(blob, m.fileName);
+    trackExport('step');
     say(MADE(m.fileName));
   });
   dxfBtn.addEventListener('click', () => {

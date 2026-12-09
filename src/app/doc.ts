@@ -181,6 +181,11 @@ export interface StepDoc {
   recentKey?: string;
   /** 주소로 연 파일(?open=·주소로 열기)의 받은 주소 — 내보내기 메뉴 「파일 링크 복사」(opencad-site-kit/open-url openUrlLink). 다시 삼각화도 잇는다(carryDocState) */
   link?: string;
+  /**
+   * 연 원본 파일 — 내보내기 메뉴 「공유용 HTML로 저장」이 그대로 품는다(opencad-site-kit/share-html). 고르기·끌어 놓기·최근 문서·공유 받기·연결 프로그램·넣은 쪽이 넘긴 파일은
+   * 그 File/Blob(바이트를 따로 들고 있지 않음), 예제·주소로 연 파일은 열 때 받은 바이트의 Blob(200 MB 넘는 주소 파일은 두지 않음 — 공유용 HTML 한도). 다시 삼각화도 잇는다
+   */
+  original?: Blob;
   /** 홈 뷰(처음 맞춘 보기 또는 "지금 보기를 홈으로") */
   home?: CameraState;
   /** 측정 기록(거리·고른 면 — CSV 복사용) */
@@ -841,6 +846,7 @@ export function carryDocState(from: StepDoc, to: StepDoc): void {
   to.measureLog = from.measureLog;
   if (from.isoLabel) to.isoLabel = from.isoLabel;
   if (from.link) to.link = from.link;
+  if (from.original && !to.original) to.original = from.original;
   const ids = new Set([...to.scene.meshes.map((m) => m.id), ...to.scene.lines.map((l) => l.id), ...(to.scene.points ?? []).map((p) => p.id)]);
   // 318차(WCAG 3.3.7): 여러 개 고르기·레이어·PMI 목록에서 고른 묶음과 「더 보기」로 늘린 나무 줄 수도 잇는다 — 전에는 곡면 품질을 바꾸면 풀려 다시 골라야 했다.
   // 같은 파일이라 그물·선 id가 같다(없어진 id는 뺀다). 삼각형 범위로 칠한 묶음(ranges)은 새 삼각형에서 범위가 달라 잇지 않는다

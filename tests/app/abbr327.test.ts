@@ -58,6 +58,8 @@ const ABBR: Record<string, [Verdict, string]> = {
   STP: ['ok', '확장자 이름 — 「STEP·STP」로 함께'],
   // 파일 주소로 열기(openurl): 다른 사이트 확인 창 본문 「인터넷 주소(IP)」 — 풀이가 바로 앞
   IP: ['ok', '다른 사이트 확인 창 「이 기기의 인터넷 주소(IP)」 — 풀이가 곁'],
+  // 공유용 HTML로 저장(sharehtml): 파일 형식 이름 — 메뉴 항목 말풍선이 무엇을 만드는지(브라우저에서 바로 보는 파일 하나) 풀이
+  HTML: ['ok', '내보내기 메뉴 「공유용 HTML로 저장」 — 말풍선 「…브라우저에서 바로 보는 HTML 파일 하나로…」가 풀이'],
   'STEP-XML': ['judge', '형식 이름 — 오류 글 안 「ISO 10303-28, .stpx」 곁'],
   XML: ['judge', '형식 이름 — 오류 글'],
   PNG: ['judge', '형식 이름 — 「그림」·「저장」 곁'],
@@ -263,8 +265,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     for (const w of Object.keys(ABBR)) if (!words.has(w)) bad.push(`표의 「${w}」가 원문에 없음 — 표에서 빼기`);
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
-    // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 83, 5, 18, 31, 29]);
+    // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 84, 5, 19, 31, 29]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

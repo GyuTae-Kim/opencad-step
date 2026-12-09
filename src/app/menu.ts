@@ -27,6 +27,8 @@ export interface MenuItem {
   more?: boolean;
   /** 이름 뒤에 붙일 파일 글(64차 겹친 것 고르기 목록의 부품 이름 — 번역하지 않는다, ftext.ts fileSpan) */
   file?: string;
+  /** 항목 말풍선(짧은 안내 — 「공유용 HTML로 저장」이 무엇을 만드는지. 화면 읽기에는 설명으로 읽힌다) */
+  title?: string;
   run: () => void;
 }
 
@@ -117,7 +119,7 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string, 
     const role = it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio';
     const b = h(
       'button',
-      { type: 'button', class: `menu-item${it.checked ? ' checked' : ''}`, role, 'aria-checked': it.checked === undefined ? null : String(it.checked), 'aria-keyshortcuts': it.keys, disabled: !!it.disabled, tabindex: '-1' },
+      { type: 'button', class: `menu-item${it.checked ? ' checked' : ''}`, role, 'aria-checked': it.checked === undefined ? null : String(it.checked), 'aria-keyshortcuts': it.keys, disabled: !!it.disabled, tabindex: '-1', title: it.title },
       h('span', { class: `menu-check${it.toggle ? ' tick' : ''}`, 'aria-hidden': 'true' }, it.checked ? (it.toggle ? '✓' : '●') : ''),
       h('span', { class: 'menu-label' }, it.label),
       // 238차(WCAG 1.4.12): 말줄임 부품 이름(.menu-file)은 말풍선에 전체 — 글 간격을 넓히면 더 일찍 잘리고, 앞부분이 같은 이름은 3D 미리 강조로만 갈렸다

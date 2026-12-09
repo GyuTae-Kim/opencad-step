@@ -102,7 +102,8 @@ afterAll(() => {
 
 /** src의 나눠 받는 조각(import('…') — 타입 자리 typeof import 빼고) 자리 표: 파일 → 원문 차례의 받는 이름 */
 const DYNAMIC: Record<string, string[]> = {
-  'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './selink'],
+  // 공유용 HTML로 저장(sharehtml): 공유 모듈(요소 원문을 품어 큼)은 누를 때 받는다
+  'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './selink', 'opencad-site-kit/share-html'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   'src/app/tangent.ts': ['../facesurf'],
@@ -120,6 +121,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "void Promise.all([import('./export'), import('./selink'), this.loadExplode()]).catch(() => {});"],
   ['src/app/app.ts', "return import('./export').catch(this.fail('내보내기 기능을 받지 못했습니다.', retry));"],
   ['src/app/app.ts', "return import('./selink').catch(this.fail('보기 링크 기능을 받지 못했습니다.', retry));"],
+  // 공유용 HTML로 저장(sharehtml): 받지 못하면 알림과 「다시 시도」(그 명령을 처음부터 — 내보내기 조각과 같은 꼴)
+  ['src/app/app.ts', "await import('opencad-site-kit/share-html').catch(this.fail('공유용 HTML 기능을 받지 못했습니다.', () => this.saveShareHtml()));"],
   ['src/app/app.ts', 'this.explodeLoad = null;'],
   ['src/app/app.ts', "throw new ChunkGone('3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.', { cause: e });"],
   ['src/app/app.ts', "if (gone) this.fail('간섭 검사 기능을 받지 못했습니다.', () => this.runInterference())(gone);"],
