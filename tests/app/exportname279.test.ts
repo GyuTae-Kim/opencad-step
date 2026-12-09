@@ -212,12 +212,13 @@ describe('279차 1부: safeFileName(줄기, 꼴)', () => {
           // 부르는 줄만(정의·분해 손질 도구에 넘기는 `deliver: (b, name) =>`·copyText 안에서 받은 이름을 그대로 건네는 줄은 뺀다)
           if (!/\b(this|host)\.(deliver|copyText)\(/.test(l) || /deliver: \(/.test(l) || /new Blob\(\[text\]/.test(l)) return;
           sites.push(`${f}:${i + 1}`);
-          if (!/\b(safeFileName|imageFileName|tweakFileName)\(/.test(l)) bad.push(`${f}:${i + 1} ${l.trim()}`);
+          if (!/\b(safeFileName|imageFileName|tweakFileName|shareHtmlName)\(/.test(l)) bad.push(`${f}:${i + 1} ${l.trim()}`);
         });
     }
     expect(bad).toEqual([]);
     // 그림 저장 둘·STL/OBJ·CSV 둘·분해 손질 — 새 자리가 생기면 이 표와 README 279차 표를 함께
-    expect(sites.length).toBe(6);
+    // 공유용 HTML로 저장(sharehtml): 공유 모듈의 shareHtmlName(원본 이름 + .html — 경로·금지 글자를 빼는 공용 규칙)을 거친 이름 하나 더(6 → 7)
+    expect(sites.length).toBe(7);
     expect([
       /export function imageFileName\(stem: string, o: \{ scale: number; transparent: boolean \}\): string \{\n\s+return safeFileName\(stem, /.test(read('src/app/filename.ts')),
       /export const tweakFileName = \(stem: string\): string => safeFileName\(stem, '-explode\.json'\);/.test(read('src/app/explodefile.ts')),

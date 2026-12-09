@@ -484,15 +484,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 357차: 빈 목록 놓기 알림(timing243 W6 — app.ts bindWindow 놓기, emptydrop357)을 더해 72 → 73(띄우는 자리 69 + 넘기는 자리 4)
   // IFC 뷰어 단추(PR #502): IFC 안내 오류 알림(timing243 A6 — app.ts load catch의 showError, 「IFC 뷰어 열기」)을 더해 73 → 74(띄우는 자리 70 + 넘기는 자리 4)
   // 파일 주소로 열기(openurl): 받지 않는 주소·「원래 주소 열기」·파일 링크 복사 안내·대체 길 경고(timing243 E1·A7·I2·W7)를 더해 74 → 78(띄우는 자리 74 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 78(띄우는 자리 74 + 넘기는 자리 4)', () => {
+  // 공유용 HTML로 저장(sharehtml): 공유 모듈 받지 못함·까닭 글·저장 안내(timing243 A2·E3·I2)를 더해 78 → 81(띄우는 자리 77 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 81(띄우는 자리 77 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(78);
+    expect(n).toBe(81);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([20, 74, 15, 59]);');
+    expect(t243).toContain('.toEqual([20, 77, 16, 61]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

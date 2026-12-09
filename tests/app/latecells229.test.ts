@@ -371,6 +371,8 @@ const COPY_TEXT = cut(/\n {2}private async copyText\(text: string, fileName: str
 /** 복사 알림이 끼우는 낱말(copyMeasureCsv·copyPmiCsv가 copyText에 넘기는 식 그대로) */
 const COPY_WHAT = [...APP.matchAll(/await this\.copyText\([^\n]*, ((?:translateUi\()?'[^']+'\)?)\);/g)].map((m) => m[1]!);
 const EXPORT_ITEMS = cut(/\n {2}exportItems\(\): MenuItem\[\] \{\n([\s\S]*?)\n {2}\}\n/);
+/** app.ts 「공유용 HTML로 저장」 말풍선(공유용 HTML — 내보내기 메뉴 항목 title) */
+const SHARE_HINT = /\nconst SHARE_HINT = '([^']+)';/.exec(APP)![1]!;
 
 /** app.ts translateUi(파일·캔버스로 나가는 글을 지금 화면 언어로 — 번역층과 같은 사전) */
 // 276차: 화면 언어는 번역층이 고른 값(display.ts screenLanguage — 브라우저 쪽 번역이 바꾼 `<html lang>`이 아니라)
@@ -379,7 +381,8 @@ const translateUi = new Function('translateCatalog', 'screenLanguage', 'ko', TRA
 const imageSaveFailed = (e: unknown): string => new Function('e', 'translateUi', 'failReason', IMAGE_FAIL)(e, translateUi, failReason) as string;
 /** app.ts exportItems(고른 것·측정 기록·PMI 표 — 이 문서) */
 function exportItems(d: StepDoc): MenuItem[] {
-  return new Function('selectionItemIds', EXPORT_ITEMS).call({ doc: d }, selectionItemIds) as MenuItem[];
+  // 공유용 HTML로 저장(sharehtml): 그 항목 말풍선 상수(SHARE_HINT — 앱 원문의 글 그대로)도 넘긴다
+  return new Function('selectionItemIds', 'SHARE_HINT', EXPORT_ITEMS).call({ doc: d }, selectionItemIds, SHARE_HINT) as MenuItem[];
 }
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...a: string[]) => (...b: unknown[]) => Promise<void>;
 /** app.ts copyText(클립보드 됨·안 됨) — 알림은 app.ts toast 몸통으로 */
@@ -519,7 +522,8 @@ afterAll(() => unclosest());
 describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·메뉴를 연 상태·받지 못한 조각 알림·잠금 안내) — 번역층을 먼저 건 뒤 그려 다섯 언어 파일 글 칸 밖 한글 0', () => {
   it('앱 원문에서 읽은 알림·잠금 안내 자리(경고 넷·열기 오류 둘·보기 링크 안내·새 판 알림·잠글 방향 없음 둘·잠금 안내 열 꼴)', () => {
     // 301차: 간섭 검사 워커 파일을 받지 못함 하나 더(경고 다섯 — 아래 알림 수 21 → 23·단추 13 → 15)
-    expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.'].sort());
+    // 공유용 HTML로 저장(sharehtml): 공유 모듈을 받지 못함 하나 더(경고 여섯 — 아래 알림 수 23 → 25)
+    expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '공유용 HTML 기능을 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.'].sort());
     expect(GONE).toEqual(['예제 모형을 받지 못했습니다.', '3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.']);
     expect(LINK_OK).toBe('주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.');
     expect(LINK_MISSING).toBe('주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.');
@@ -616,14 +620,14 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       await copyToasts(box);
       box.append(toastEl(imageSaveFailed(GL_LOST), 'error'));
       await settle();
-      // 그린 것이 비지 않았다(간섭 쌍 버튼 넷, 단면 막대 셋, 분해 손질 칸 셋, 도구 막대 둘, 잠금 안내 열씩, 알림 스물셋·버튼 열다섯(301차 — 경고 하나 더), 시작 화면 오류 줄 둘, 여는 중 덮개 아홉)
+      // 그린 것이 비지 않았다(간섭 쌍 버튼 넷, 단면 막대 셋, 분해 손질 칸 셋, 도구 막대 둘, 잠금 안내 열씩, 알림 스물다섯·버튼 열일곱(301차·공유용 HTML — 경고 하나씩 더), 시작 화면 오류 줄 둘, 여는 중 덮개 아홉)
       expect(views.querySelectorAll('[data-pair]').length).toBe(4);
       expect(views.querySelectorAll('.section-bar:not([hidden])').length).toBe(3);
       expect(views.querySelectorAll('.explode-tweak').length).toBe(3);
       expect(views.querySelectorAll('nav.toolbar').length).toBe(2);
       expect(views.querySelectorAll('.status-sel .st-lock').length).toBe(10);
       expect(views.querySelectorAll('.mb-lock-hint').length).toBe(10);
-      expect(views.querySelectorAll('.toast').length).toBe(23);
+      expect(views.querySelectorAll('.toast').length).toBe(25);
       expect(views.querySelectorAll('.start-error').length).toBe(2);
       // 덮개 단계 글은 늦게 넣은 뒤(157차) 글 마디 둘 — 단계와 「…」
       const stages = [...views.querySelectorAll('.busy:not([hidden]) .busy-stage')].map((s) => s.textContent ?? '');
@@ -633,7 +637,8 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       // 248차: 백분율 자리는 받은 양(주소 받기 둘 — 한글 없는 수 글)이거나 백분율
       expect([...views.querySelectorAll('.busy:not([hidden]) .busy-pct')].map((s) => s.textContent)).toEqual(BUSY_STAGES.map((_, i) => BUSY_AMOUNTS[i] ?? fmtPercent(0.42)));
       const actLabels = [...box.querySelectorAll('.toast-act')].map((b) => b.textContent);
-      expect(actLabels).toHaveLength(15);
+      // 공유용 HTML로 저장(sharehtml): 받지 못함 알림의 「다시 시도」·「새로 고침」 둘 더(15 → 17)
+      expect(actLabels).toHaveLength(17);
       if (code === 'ko') expect(actLabels).toEqual([...[...FAILS, ...GONE].flatMap(() => ['다시 시도', '새로 고침']), '새로 고침']);
       found.push(...leaks(views, code));
       // 230차 (ㄴ): 캔버스 글(번역층이 비키는 칸 — 앱이 넣기 전에 옮김). 한국어 화면은 원문 그대로라 다른 언어만 센다

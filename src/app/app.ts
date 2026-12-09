@@ -40,6 +40,7 @@ import { EMBED_ACCEPT, OPEN_REFUSED, OPEN_SAME_SITE, SAMPLE_NAME, downloadName, 
 import { canUseServiceWorker, consumeLaunchFiles, registerServiceWorker, whenVisible, type SwContainer } from 'opencad-site-kit/pwa/client';
 import { acceptEmbeddedFiles, isFramed } from 'opencad-site-kit/embed/app';
 import { openUrlFinalAllowed, openUrlInit, openUrlLink, resolveOpenUrl } from 'opencad-site-kit/open-url';
+import type { ShareLanguage } from 'opencad-site-kit/share-html';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
@@ -75,6 +76,13 @@ const PHONE = `${NARROW}, (pointer: coarse) and (max-height: 499.98px)`;
 const COARSE = '(pointer: coarse)';
 const TOOLS_URL = 'https://gyutae-kim.github.io/opencad';
 const REPO_URL = 'https://github.com/GyuTae-Kim/opencad-step';
+/**
+ * 공유용 HTML에 넣을 수 있는 가장 큰 파일 — opencad-site-kit/share-html의 SHARE_HTML_MAX_BYTES와 같은 값(시험이 견준다). 그 모듈은 요소 원문을 품어 커서
+ * 누를 때 나눠 받으므로 값만 여기 둔다. 이보다 큰 예제·주소 파일은 열 때 바이트를 붙잡아 두지 않는다(load)
+ */
+const SHARE_LIMIT = 200 * 1024 * 1024;
+/** 「공유용 HTML로 저장」 말풍선 — 무엇을 만드는지와 파일이 그대로 든다는 것(개인정보 안내 한 줄). OpenCAD IFC 뷰어와 같은 글 */
+const SHARE_HINT = '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다. 파일이 그대로 들어가므로 받는 사람이 원본 파일도 꺼낼 수 있습니다.';
 // The initial title comes from the shared site metadata generated into HTML.
 const APP_TITLE = document.title;
 /** 뷰 큐브 한 변(CSS 화소): 넓은 화면은 코어 기본, 좁은 화면(760px 미만)은 작게 */
@@ -737,6 +745,8 @@ export class StepApp {
     const d = ok ? this.doc : null;
     if (d) {
       d.recentKey = recentId(file.name, file.size);
+      // 공유용 HTML로 저장이 품을 원본(고른·끌어 놓은·최근 문서·공유 받기·넣은 쪽이 넘긴 그 파일 — 바이트를 따로 들지 않는다)
+      d.original = file;
       void this.restoreTweaks(d);
     }
     if (ok && remember)
@@ -1090,6 +1100,9 @@ export class StepApp {
         base = READ_SHARE;
         if (seq === this.loadSeq) this.setLoading({ name, fraction: fraction * base, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined, unknown: !fraction });
       }, (n) => (name = n));
+      // 공유용 HTML로 저장(saveShareHtml)이 품을 원본: 해석에 넘기면 바이트가 비워지므로(워커로 이전) 예제·주소로 받은 바이트는 그 전에 Blob으로 둔다.
+      // 고른 파일(local)은 openFile이 그 File을 둔다(바이트를 두 벌 들지 않게). 다시 삼각화는 앞 문서의 것을 잇는다(carryDocState)
+      const kept = input !== 'local' && buf.byteLength <= SHARE_LIMIT ? new Blob([buf]) : undefined;
       if (seq !== this.loadSeq) return false;
       reading = false;
       const size = buf.byteLength;
@@ -1116,6 +1129,7 @@ export class StepApp {
       await this.ensureViewer();
       if (seq !== this.loadSeq) return false;
       const doc = createDoc(name, size, res);
+      if (kept) doc.original = kept;
       if (res.surfaces) this.surfDocs.add(doc);
       this.showDoc(doc, carry, dlg);
       this.source = { name, read, input, quality };
@@ -3206,6 +3220,33 @@ export class StepApp {
   }
 
   /**
+   * 공유용 HTML로 저장(opencad-site-kit/share-html): 받는 사람이 설치 없이 아무 브라우저에서 이 앱으로 모형을 보는 HTML 한 파일 — 연 원본 바이트 그대로
+   * (문서의 original — 고른 파일·최근 문서는 그 File, 예제·주소로 연 파일은 열 때 받은 바이트), 이름은 원본 이름 + .html, 언어는 지금 화면 언어.
+   * 공유 모듈은 요소 원문을 품어 커서 누를 때 나눠 받는다(받지 못하면 알림과 「다시 시도」 — fail). 건네기는 앱 deliver — 손가락 기기는 공유 시트, 그 밖은 내려받기.
+   * 빈 파일·200 MB 넘는 파일은 그 까닭 글, 그 밖 실패는 내보내기 실패 글. 다 건네면(취소 아님) 방문 통계 내보내기 html(export_complete — 파일 이름·내용은 보내지 않음)
+   */
+  async saveShareHtml(): Promise<void> {
+    const d = this.doc;
+    if (!d) return;
+    const share = await import('opencad-site-kit/share-html').catch(this.fail('공유용 HTML 기능을 받지 못했습니다.', () => this.saveShareHtml()));
+    // 조각을 받는 사이 문서가 바뀌면(다른 파일 열기·다시 읽기) 떠난 문서는 건네지 않는다(359차 꼴)
+    if (!share || this.doc !== d) return;
+    const lang = screenLanguage();
+    // 원본이 없는 문서는 200 MB 넘는 주소 파일뿐(load가 두지 않음) — 그 까닭 글로
+    try {
+      if (!d.original) throw new share.ShareHtmlError('too-large');
+      const html = await share.shareHtml({ app: 'step', name: d.name, data: d.original, lang: (['en', 'ja', 'zh-CN', 'de'].includes(lang) ? lang : 'ko') as ShareLanguage });
+      if (this.doc !== d) return;
+      if ((await this.deliver(html, share.shareHtmlName(d.name))) === 'cancelled') return;
+      trackExport('html');
+      this.toast('공유용 HTML로 저장했습니다. 받는 사람이 원본 파일도 꺼낼 수 있습니다.');
+    } catch (e) {
+      const code = e instanceof share.ShareHtmlError ? e.code : null;
+      this.toast(code === 'empty' ? '빈 파일은 공유용 HTML로 만들 수 없습니다.' : code === 'too-large' ? '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.' : exportFailed(e), 'error');
+    }
+  }
+
+  /**
    * 주소로 연 파일의 공유 링크(앱 주소 + ?open=<받은 주소> — opencad-site-kit/open-url openUrlLink: 지금 언어 주소 그대로, 다른 인자·해시는 뺌)를 클립보드에.
    * 받는 사람이 누르면 이 앱이 같은 파일을 연다(다른 사이트 파일이면 받기 전에 확인 창). 클립보드를 쓸 수 없으면 보기 링크와 같은 길(주소 막대 — 틀 안·홈 화면 앱 창은 못 함)
    */
@@ -3321,6 +3362,8 @@ export class StepApp {
       { label: '보기 링크 복사', sep: true, run: () => void this.copyViewLink() },
       // 주소로 연 파일(?open=·주소로 열기)만 — 끌어 놓기·파일 고르기로 연 파일은 주소가 없다
       ...(d?.link ? [{ label: '파일 링크 복사', run: () => void this.copyFileLink() }] : []),
+      // 공유용 HTML(opencad-site-kit/share-html): 연 문서가 있을 때만 — 말풍선은 무엇을 만드는지(파일이 그대로 든다는 것까지)
+      ...(d ? [{ label: '공유용 HTML로 저장', title: SHARE_HINT, sep: true, run: () => void this.saveShareHtml() }] : []),
     ];
   }
 

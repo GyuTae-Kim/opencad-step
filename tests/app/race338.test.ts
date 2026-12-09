@@ -51,7 +51,7 @@ const textOf = (f: string): string => TS.find(([p]) => p === f)?.[1] ?? read(f);
 const WAIT = /await import\(|await this\.|fetch\(|postMessage|onmessage|onerror|\.then\(/;
 /** 파일 → 기다림 줄 수(338차 표 — 79줄·8파일, 주석 줄 7: app 둘·client 하나·protocol 넷) */
 const WAITS: Record<string, number> = {
-  [APP]: 50,
+  [APP]: 52,
   [CLIENT]: 7,
   [ENTPICK]: 3,
   [EXACTD]: 1,
@@ -80,6 +80,9 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['A10', ['막음', '지금 상태로'], [[APP, /\{ onClose: \(\) => resolve\(ok\) \},/], [APP, /if \(dlg\) closeDialog\(\);/]]],
   // 파일 주소로 열기(openurl): 주소 열기가 끝난 뒤 받은 주소(link)를 문서에 — load가 true면 그 문서를 막 보인 차례(그 사이 다른 일 없음)
   ['A11', ['차례'], [[APP, /\}, 'url', undefined, null, \(\) => this\.openUrl\(url\)\);\s*if \(ok && this\.doc\) this\.doc\.link = target\.url;/]]],
+  // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기·HTML 만들기 사이에 다른 파일을 열면 떠난 문서는 건네지 않는다(359차 꼴), 건넨 뒤에는 기록·알림만(그 일에 대한 사실)
+  ['A12', ['살아 있음'], [[APP, /if \(!share \|\| this\.doc !== d\) return;/], [APP, /const html = await share\.shareHtml\([^\n]*\n\s*if \(this\.doc !== d\) return;/]]],
+  ['A13', ['사실'], [[APP, /if \(\(await this\.deliver\(html, share\.shareHtmlName\(d\.name\)\)\) === 'cancelled'\) return;\s*trackExport\('html'\);/]]],
   ['R1', ['차례', '살아 있음'], [[APP, /const seq = \+\+this\.recentSeq;\s*const list = await this\.recent\.list\(\);\s*if \(seq !== this\.recentSeq\) return;/], [RECENT, /if \(!held \|\| \(a !== btn && a !== document\.body\)\) return;/]]],
   ['R2', ['사실'], [[APP, /this\.toast\('저장해 둔 파일을 찾지 못해 목록에서 지웠습니다\.', 'warn'\);\s*await this\.recent\.remove\(r\.id\);/]]],
   ['D1', ['살아 있음'], [[APP, /applyDocProps\(doc, u, broken\);\s*if \(this\.doc !== doc\) return;/], [CLIENT, /if \(!to \|\| to\.id !== m\.id\) return;/]]],
@@ -119,19 +122,20 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
 
 describe('338차 1부: 겹치는 일 표(소스 글)', () => {
   // 파일 주소로 열기(openurl): app.ts 기다림 줄 둘 더(다른 사이트 확인 창 — A10, 주소 열기 끝 — A11) 79 → 81
-  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 81줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
+  // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기(A12)·건네기(A13) 둘 더 81 → 83
+  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 83줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of TS) {
       const n = t.split('\n').filter((l) => WAIT.test(l)).length;
       if (n) got[f] = n;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 81]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 83]);
   });
 
-  it('사이에 다른 일을 할 수 있는 자리 37(파일 주소로 열기 A10·A11 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
+  it('사이에 다른 일을 할 수 있는 자리 39(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
     const missing = SITES.flatMap(([id, , proof]) => proof.filter(([f, re]) => !re.test(textOf(f))).map(([f, re]) => `${id} ${f} ${re}`));
     expect(missing, `근거 원문이 없는 자리 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
-    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([37, 37, ['W1', 'L1'], ['C4']]);
+    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([39, 39, ['W1', 'L1'], ['C4']]);
   });
 
   it('워커 같음 확인은 모두 엄격 — 「지금 워커가 있을 때만」 버리는 느슨한 꼴(this.x && this.x !== w — NC 327차 어김) 0, 간섭 검사 워커 둘(소식·오류)·해석 워커 하나', () => {

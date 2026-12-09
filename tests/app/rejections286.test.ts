@@ -84,6 +84,9 @@ const SITES: Record<string, Site[]> = {
     // 받기·해석 실패는 load catch가 받는다: 거절 안 함)
     ['void this.copyFileLink()', 1, 'P17'],
     ['void this.openUrl(input.value)', 1, 'P31'],
+    // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기는 내보내기 조각과 같은 꼴(P17 — 받지 못하면 알림과 다시 시도, 약속은 undefined로 풀림), 메뉴 항목 부름도 P17(안은 try·catch)
+    ["const share = await import('opencad-site-kit/share-html').catch(this.fail('공유용 HTML 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['void this.saveShareHtml()', 1, 'P17'],
     ['this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f, d)).catch(console.error)', 1, 'P16'],
     ['void nextPaint().then(put)', 1, 'P25'],
     // 302차: 주소 받기(openUrl)의 fetch·read·arrayBuffer 거절을 알기 쉬운 글로 바꿔 다시 던짐(신호가 끊긴 AbortError는 그대로) — load의 await 안이라 load catch가 받는다(거부 아님)

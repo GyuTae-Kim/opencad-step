@@ -169,7 +169,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         [APP, true],
         ['src/app/panelview.ts', true],
       ],
-      errorToasts: [APP, APP, APP, APP, APP, 'src/app/explodetool.ts', PANEL],
+      // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글
+      errorToasts: [APP, APP, APP, APP, APP, APP, 'src/app/explodetool.ts', PANEL],
       notFailure: [],
       showError: true,
     });
