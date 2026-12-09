@@ -74,6 +74,8 @@ export interface DocProps {
   ms: number;
   /** 267차: stopped가 워커가 멈춰서(메모리 등 — 다른 파일을 열어서가 아니다) */
   broken?: boolean;
+  /** 466차: 적분이 깨져(워커 소식 failed) 끝났다 — done이어도 값을 받지 못한 면 표는 pending에 남는다(그 입체는 화면용 삼각형 값, 속성 탭 안내) */
+  failed?: boolean;
 }
 
 /** 고른 항목 묶음(레이어·PMI 목록에서 고른 것) */
@@ -261,7 +263,9 @@ export function applyDocProps(d: StepDoc, u: PropsProgress | 'stopped', broken?:
   st.ms = u.ms;
   if (u.finished) {
     st.state = 'done';
-    st.pending.clear();
+    // 466차: 적분이 깨져 끝났으면 값을 받지 못한 표는 남긴다(고른 것에 그 입체가 있으면 속성 탭이 까닭을 알린다 — propsPendingFor)
+    if (u.failed) st.failed = true;
+    else st.pending.clear();
     if (d.info.stats && u.timedOut) d.info.stats.propsTimedOut = u.timedOut;
   }
 }

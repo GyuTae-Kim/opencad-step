@@ -158,7 +158,8 @@ export class ParseClient {
         const to = this.propsTo;
         if (!to || to.id !== m.id) return;
         if (m.finished) this.propsTo = null;
-        to.onUpdate({ results: m.results, done: m.done, total: m.total, finished: m.finished, timedOut: m.timedOut, ms: m.ms });
+        // 466차: 적분이 깨졌으면 그 칸도(속성 탭 안내)
+        to.onUpdate({ results: m.results, done: m.done, total: m.total, finished: m.finished, timedOut: m.timedOut, ms: m.ms, ...(m.failed ? { failed: true } : {}) });
         return;
       }
       if (m.type === 'surfaces') {
