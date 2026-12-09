@@ -52,6 +52,8 @@ export interface PropsProgress {
   finished: boolean;
   timedOut: number;
   ms: number;
+  /** 466차: 적분이 깨져(던짐·값을 보내지 못함) 남은 입체를 값 없이 끝냈다 — 그 입체는 화면용 삼각형으로 잰다(깨지지 않았으면 칸 없음) */
+  failed?: boolean;
 }
 
 /** 삼각화 선택: 크기 대비 현 높이(기본 0.001)와 이웃 법선 사이 최대 각(도, 기본 20) */

@@ -136,6 +136,8 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   if (pp.closed && pp.mass === null) notes.push(h('p', { class: 'hint' }, '파일에 밀도가 없습니다 — 아래에서 재질을 고르면 질량과 관성 모멘트를 보입니다.'));
   else if (pp.noDensity) notes.push(h('p', { class: 'hint' }, '밀도를 모르는 입체가 있어 질량에서 뺐습니다 — 재질을 고르면 함께 더합니다.'));
   if (pp.timedOut) notes.push(h('p', { class: 'hint' }, '파일이 커서 시간 한도를 넘은 입체는 곡면 적분 대신 화면용 삼각형으로 구했습니다.'));
+  // 466차: 적분이 깨져(워커 소식 failed) 끝나 고른 것에 값을 받지 못한 입체가 있으면 그 까닭(시간 한도 글 꼴 — 전에는 정확도 줄의 근삿값뿐)
+  if (missing && d.props.failed) notes.push(h('p', { class: 'hint' }, '곡면 적분이 중간에 멈춰 남은 입체는 화면용 삼각형으로 구했습니다(메모리가 모자랄 수 있습니다).'));
   // 267차: 워커가 멈춰(메모리 등) 그만뒀으면 그 까닭(이미 있는 해석 워커 멈춤 글 — 전에는 다른 파일을 열지 않았는데도 「다른 파일을 여느라」). 적분하지 못한 값은 정확도 줄이 근삿값으로 알린다
   if (missing && d.props.state === 'stopped')
     notes.push(h('p', { class: 'hint' }, d.props.broken ? '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)' : '다른 파일을 여느라 곡면 적분을 멈췄습니다 — 적분하지 못한 입체는 화면용 삼각형으로 잰 근삿값입니다. 이 파일을 다시 열면 다시 구합니다.'));

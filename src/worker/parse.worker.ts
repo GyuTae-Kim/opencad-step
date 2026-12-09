@@ -66,13 +66,16 @@ async function integrate(entry: NonNullable<typeof props>): Promise<void> {
   const { id, job } = entry;
   while (props === entry) {
     let finished: boolean;
+    // 466차: 아래 두 catch로 끝냈는지 — 소식의 failed 칸으로 알린다(속성 탭이 그 까닭을 한 줄로; 전에는 남은 입체가 말없이 삼각형 값)
+    let failed = false;
     try {
       finished = job.run(PROPS_SLICE_MS);
     } catch {
-      // 적분이 깨지면(드문 경우) 남은 입체는 값 없이 끝낸다 — 화면은 삼각형 값을 쓴다
+      // 적분이 깨지면(드문 경우 — 메모리가 모자라는 등) 남은 입체는 값 없이 끝낸다 — 화면은 삼각형 값을 쓴다
       finished = true;
+      failed = true;
     }
-    const msg = (results: PropsValue[]): ParseResponse => ({ id, type: 'props', results, done: job.done, total: job.total, finished, timedOut: job.timedOut, ms: Math.round(job.ms) });
+    const msg = (results: PropsValue[]): ParseResponse => ({ id, type: 'props', results, done: job.done, total: job.total, finished, timedOut: job.timedOut, ms: Math.round(job.ms), ...(failed ? { failed } : {}) });
     try {
       const results = job.take();
       post(msg(results), collectTransfers(results, TRANSFER_MAX));
@@ -80,6 +83,7 @@ async function integrate(entry: NonNullable<typeof props>): Promise<void> {
       // 254차: 값을 꺼내거나 보내지 못해도(드문 경우 — 복제 실패 등) 위와 같이 남은 입체는 값 없이 끝낸다.
       // 이 함수는 기다리지 않고 부르므로(void) 여기서 던지면 응답 없는 거부가 되어 화면이 「계산 중」에 남았다
       finished = true;
+      failed = true;
       post(msg([]));
     }
     if (finished) {
