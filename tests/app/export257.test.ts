@@ -93,6 +93,11 @@ const SITES: Record<string, number[]> = {
   [APP]: [2, 2, 1, 1, 5, 6, 3, 1],
   [TOOL]: [0, 0, 0, 0, 0, 2, 1, 0],
   [RECENT]: [0, 0, 0, 0, 0, 0, 2, 0],
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 결과 Blob(make.ts — 워커가 준 STL·OBJ 바이트), 내려받기·ZIP 저장(tool.ts — 임시 주소 만들고 거둠·trackExport 둘: 파일 하나·ZIP),
+  // ZIP 쓰기(zip.ts — deflate에 넘길 Blob·조각을 묶은 ZIP Blob)
+  'src/convert/make.ts': [0, 0, 0, 0, 0, 0, 1, 0],
+  'src/convert/tool.ts': [0, 0, 1, 1, 2, 0, 0, 0],
+  'src/convert/zip.ts': [0, 0, 0, 0, 0, 0, 2, 0],
 };
 
 describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {

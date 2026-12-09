@@ -89,6 +89,8 @@ const CLOCKS: Record<string, number[]> = {
   [RESIZE]: [1, 1, 0, 0, 0, 0],
   [TREE]: [1, 2, 1, 1, 0, 0],
   [WORKER]: [1, 0, 0, 0, 0, 0],
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 내려받기 임시 주소 거두기(T19)
+  'src/convert/tool.ts': [1, 0, 0, 0, 0, 0],
 };
 
 /** 지키는 꼴 — 거둠: 끝날 때 거둔다, 살아 있음: 콜백 머리에서 본다, 해 없음, 앱 한 번·셈 밖, 견줌: 부르는 쪽이 차례를 견준다, 고침: 255차가 더한 살아 있음 보기 */
@@ -137,6 +139,8 @@ const SITES: Site[] = [
   { id: 'R10', file: DOM, kind: 'requestAnimationFrame', n: 1, what: 'hearLate(T17과 같은 줄)', guard: ['해 없음'], proof: [[null, /requestAnimationFrame\(\(\) => setTimeout\(\(\) => e\.removeAttribute\('aria-hidden'\)\)\);/]] },
   // 374차: 시작 화면 최근 문서 때 글을 다음 0시에 다시 씀 — 다시 그릴 때마다 앞 것을 지우고(그린 줄이 바뀌면 옛 줄을 쓰지 않음), 울릴 때 시작 화면이 숨었으면(문서를 연 뒤) 그만둠
   { id: 'T18', file: APP, kind: 'setTimeout', n: 1, what: '최근 문서 때 글 다음 0시(recentDayTurn)', guard: ['거둠', '살아 있음'], proof: [[null, /clearTimeout\(this\.recentDay\);\s*if \(!rows\.length\) return;\s*this\.recentDay = setTimeout\(\(\) => \{\s*if \(this\.startEl\.hidden\) return;/], [null, /this\.recentList\.replaceChildren\(\.\.\.rows\);\s*this\.recentCard\.hidden = !list\.length;\s*this\.recentDayTurn\(/]] },
+  // STEP STL 변환 쪽: 내려받기·ZIP 저장 뒤 임시 주소 거두기 — 늦게 울려도 그 주소만 거두고 떨어진 링크를 지울 뿐(화면 글 없음)
+  { id: 'T19', file: 'src/convert/tool.ts', kind: 'setTimeout', n: 1, what: 'STEP STL 변환 쪽 내려받기 임시 주소 거두기', guard: ['해 없음'], proof: [[null, /a\.click\(\);\s*a\.remove\(\);\s*setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/]] },
 ];
 
 /** 표 2 — 약속 뒤 길(여는 길·질량 속성·곡면·간섭 검사·조각 받기): 근거 원문 */
@@ -210,15 +214,15 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     expect(got).toEqual(CLOCKS);
     const total = KINDS.map((_, i) => Object.values(CLOCKS).reduce((s, n) => s + n[i]!, 0));
     // 288차: dom.ts hearLate setTimeout·rAF 하나씩 — 15·11 → 16·12. 297차: dom.ts 알림이 빠질 때 시계 지우기 clearTimeout 7 → 8
-    // 374차: app.ts 최근 문서 때 글 0시 시계(T18)와 그 지움 — 16·8 → 17·9
-    expect(total).toEqual([17, 9, 12, 2, 2, 8]);
+    // 374차: app.ts 최근 문서 때 글 0시 시계(T18)와 그 지움 — 16·8 → 17·9. STEP STL 변환 쪽 내려받기 주소 거두기(T19) 17 → 18
+    expect(total).toEqual([18, 9, 12, 2, 2, 8]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));
     expect(timers).toEqual(Object.fromEntries(Object.entries(CLOCKS).filter(([, n]) => n[0]).map(([f, n]) => [f, n[0]])));
   });
 
-  it('자리마다(표 1 — setTimeout 17·rAF 12, 288·374차) 지키는 꼴의 근거 원문이 있고, 자리 줄이 셈과 같다', () => {
+  it('자리마다(표 1 — setTimeout 18·rAF 12, 288·374차·STEP STL 변환 쪽) 지키는 꼴의 근거 원문이 있고, 자리 줄이 셈과 같다', () => {
     for (const kind of ['setTimeout', 'requestAnimationFrame'] as const) {
       const i = KINDS.findIndex(([k]) => k === kind);
       const want: Record<string, number> = {};

@@ -106,6 +106,10 @@ const ABBR: Record<string, [Verdict, string]> = {
   SketchUp: ['out', '고유 이름'],
   MIT: ['out', '라이선스 이름'],
   CPU: ['out', '코어 성능 줄(코어 안)'],
+  // STEP STL 변환 쪽 안내(step-stl-converter/index.html)·ZIP 실패 알림
+  MTL: ['ok', '「색·재질 파일(MTL)」 — 풀이가 바로 앞(STEP STL 변환 쪽 안내)'],
+  PrusaSlicer: ['out', '고유 이름(슬라이서 제품 — STEP STL 변환 쪽 안내)'],
+  GB: ['out', '단위(ZIP 4GB 한도 알림)'],
 };
 /** 사전 밖 UI 글(한글 없음 — 번역하지 않는 이름 칸·재료·스키마 판): 낱말 → 소스 파일 */
 const UI_LITERALS: [string, string][] = [
@@ -235,7 +239,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     for (const w of words) if (!ABBR[w]) bad.push(`표 밖 약어 「${w}」(${keys.find((k) => abbrWords(k).includes(w)) ?? 'UI 글'}) — 풀이 자리를 판정해 ABBR에`);
     for (const w of Object.keys(ABBR)) if (!words.has(w)) bad.push(`표의 「${w}」가 원문에 없음 — 표에서 빼기`);
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 59, 5, 11, 30, 13]);
+    // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 62, 5, 12, 30, 15]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

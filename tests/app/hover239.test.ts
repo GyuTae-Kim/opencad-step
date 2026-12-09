@@ -161,6 +161,8 @@ const TIMERS: Record<string, [count: number, what: string]> = {
   'src/app/resize.ts': [1, '한 번 누르기·두 번 누르기 가르기'],
   'src/app/treeview.ts': [1, '길게 누르기 셈'],
   'src/worker/parse.worker.ts': [1, '해석 쉼'],
+  // STEP STL 변환 쪽: 내려받기 임시 주소 거두기(app.ts 내려받기와 같은 일 — 보이는 것을 닫지 않음)
+  'src/convert/tool.ts': [1, '내려받기 주소 거두기(STEP STL 변환 쪽)'],
 };
 
 // ───────────────────────── 스타일시트 ─────────────────────────

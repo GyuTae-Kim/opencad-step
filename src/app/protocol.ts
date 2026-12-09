@@ -62,12 +62,51 @@ export interface ParseOptions {
   angleTolerance?: number;
 }
 
+/** 삼각형 파일 형식(STEP STL 변환 쪽 — 앱 내보내기 export.ts meshesToStl·meshesToObj와 같은 꼴) */
+export type MeshFormat = 'stl' | 'obj';
+
+/**
+ * 삼각형 파일 요청(STEP STL 변환 쪽 — src/convert): 파일을 해석해 워커 안에서 STL(이진)·OBJ 바이트로 바꿔 그 바이트만 돌려받는다.
+ * 장면은 화면으로 넘기지 않고, 질량 속성 적분 거리·곡면 정의도 워커에 남기지 않는다(앞 해석이 남긴 것도 버린다 — 파일마다 한 벌만)
+ */
+export interface MeshRequest {
+  id: number;
+  type: 'mesh';
+  /** 파일 이름(STL 머리·OBJ 주석에 적는다) */
+  name: string;
+  /** 파일 바이트(이전된다) */
+  bytes: ArrayBuffer;
+  format: MeshFormat;
+  /** 삼각화 선택(곡면 품질) */
+  options?: ParseOptions;
+}
+
+/** 삼각형 파일 결과 */
+export interface MeshResult {
+  /** STL·OBJ 바이트(이전된다). 삼각형이 없으면 빈 버퍼 */
+  data: ArrayBuffer;
+  /** 넣은 삼각형 수(0이면 바꿀 면이 없다 — empty) */
+  triangles: number;
+  /** 넣은 그물 수(OBJ의 o 묶음 수) */
+  meshes: number;
+  /** 장면 단위(Scene3d.units — STL에는 단위가 없어 머리 글에만 적는다) */
+  units: string;
+  /**
+   * 삼각형이 없을 때(triangles 0): geometry — 그릴 형상(선·점)은 있다(면이 없거나 파일이 숨긴 레이어에만 있음), reason — 그릴 형상이 아예 없는 까닭
+   * (emptyReason — 없으면 빈 글)
+   */
+  empty?: { geometry: boolean; reason: string };
+  /** 압축을 풀어 열었으면 그 내력 */
+  source?: ParseSource;
+}
+
 export type ParseResponse =
   | { id: number; type: 'progress'; fraction: number; stage: string }
   | { id: number; type: 'done'; result: ParseResult }
   | { id: number; type: 'error'; message: string }
   | ({ id: number; type: 'props' } & PropsProgress)
-  | { id: number; type: 'surfaces'; data: FaceSurfacePayload | null };
+  | { id: number; type: 'surfaces'; data: FaceSurfacePayload | null }
+  | { id: number; type: 'mesh'; result: MeshResult };
 
 export interface ParseResult {
   scene: Scene3d;
@@ -252,8 +291,8 @@ export function emptyReason(s: Pick<Scene3d, 'warnings' | 'meta'>): string | und
  */
 const MEMORY = /out of memory|allocation (failed|size)|Invalid (typed )?array length|Invalid string length|array buffer length|maximum size|not be cloned/i;
 
-/** 267차: 단계를 가리지 않는 메모리 글(failReason) — 464차: 해석 뒤 화면에 올리는 단계의 열기 실패(friendlyError shown)도 이 글 */
-const MEMORY_ANY = '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.';
+/** 267차: 단계를 가리지 않는 메모리 글(failReason) — 464차: 해석 뒤 화면에 올리는 단계의 열기 실패(friendlyError shown)도 이 글. STEP STL 변환 쪽 ZIP 실패도 */
+export const MEMORY_ANY = '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.';
 
 /**
  * 267차: 메모리가 모자란 오류면 단계를 가리지 않는 알림 글(그림 저장·내보내기·간섭 검사 — 열기 글은 「파일을 끝까지 읽지 못했습니다」라 단계가 틀림), 아니면 errorText.

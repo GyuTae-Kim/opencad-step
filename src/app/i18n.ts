@@ -59,8 +59,10 @@ const skipped = (el: Element): boolean =>
  * 224차(WCAG 3.3.1·4.1.3): 사전 조각을 받지 못하면(오프라인에서 새 판과 옛 캐시가 엇갈림·네트워크 끊김) failed로 알린다(앱 — 바꾸기 전 화면 언어의 경고 알림과
  * 「다시 시도」 = 그 언어로 바꾸기, 까닭은 콘솔에만). 처음 받기에 실패하면 원문(한국어)으로 세운다(lang·언어 메뉴도 한국어 — 전에는 거절로 끝나 번역층·언어 메뉴가 서지 않았다).
  * 언어 메뉴로 바꾸다 실패하면 지금 언어 그대로(전에는 아무 알림 없이 끝났다)
+ * options.page: 앱 안 도구 쪽(opencad-site-kit 「도구 쪽」 — resolvePages가 다듬은 쪽, step-stl-converter/). 언어를 바꿀 때 머리 정보(설명·대표 주소·og·구조화 자료)를
+ * 앱 뿌리가 아니라 그 쪽의 것으로 쓰고, 개발 서버에서도 주소를 그 쪽 언어 주소(languageUrl — 번역기가 개발 서버의 /step-stl-converter/en/도 안다)로 둔다
  */
-export async function installLocalization(root: HTMLElement, failed?: (e: unknown, retry: () => void, code: string) => void): Promise<() => void> {
+export async function installLocalization(root: HTMLElement, failed?: (e: unknown, retry: () => void, code: string) => void, options: { page?: { metadata: { url: string } } } = {}): Promise<() => void> {
   let language = currentLanguage(location.href);
   // 338차(겹친 일): 마지막으로 고른 언어 — 사전을 기다리는 사이 다른 언어를 고르면(받지 못함 알림의 「다시 시도」는 언어 단추를 끄지 않아 메뉴와 겹친다)
   // 늦게 받은 앞 언어는 화면을 그 언어로 되돌리지 않고, 늦게 실패한 앞 언어는 받지 못함 알림을 띄우지 않는다(전에는 늦게 끝난 쪽이 이겼다)
@@ -142,7 +144,7 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
   }
   let titleSource = sourceMessage(document.title);
   function metadata(): void {
-    const data = metadataForLanguage(language);
+    const data = metadataForLanguage(language, options.page?.metadata);
     // 276차: 앱이 읽는 화면 언어는 따로 둔다(브라우저 쪽 번역이 `<html lang>`을 대상 언어로 바꾼다 — display.ts screenLanguage)
     document.documentElement.lang = language;
     setScreenLanguage(language);
@@ -173,8 +175,8 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     try { await loadLanguage(next); } catch (e) { fail(e, next); return; }
     if (next !== want) return;
     const url = new URL(languageUrl(location.href,next));
-    // Dev servers use /en/; published apps use /opencad-<format>/en/.
-    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+    // Dev servers use /en/; published apps use /opencad-<format>/en/. 도구 쪽은 번역기가 개발 서버 주소(/step-stl-converter/en/)도 알아 languageUrl 그대로
+    if (!options.page && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       const base = location.pathname.match(/^\/(?:2dcad-viewer|opencad-(?:dwgdxf|skp|step|nc))\//)?.[0] ?? '/';
       url.pathname = base + (next === 'ko' ? '' : next + '/');
     }

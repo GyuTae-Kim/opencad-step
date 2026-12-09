@@ -226,6 +226,13 @@ const SENSE: Sense[] = [
     basis: 'scene',
     why: '가상 커서 알림 틀 — 잠근 방향선 위의 점(3D 기하)',
   },
+  // STEP STL 변환 쪽(step-stl-converter/index.html 정적 안내): 「둥근 면」은 모형 곡면(A7과 같은 꼴 — 화면 칸을 가리키지 않음)
+  ...[
+    '둥근 면을 나누는 삼각형의 촘촘함입니다. 세밀할수록 매끈하지만 파일이 커지고 오래 걸립니다.',
+    '둥근 면을 더 촘촘히 나눠 매끈하게 만듭니다',
+    '둥근 면이 각져 보여요.',
+    '원통·구·자유 곡면은 삼각형 여러 개로 나눠 근사합니다. 곡면 품질에서 「세밀(각 10°)」을 고르면 둥근 면을 더 촘촘히 나눠 매끈해지지만 삼각형이 늘어 파일이 커집니다. STEP 뷰어 화면에 보이는 삼각형과 같은 것입니다.',
+  ].map((key, i): Sense => ({ id: `C${i + 1}`, key, at: [['step-stl-converter/index.html', key]], mark: 'out', basis: 'shape', why: '「둥근 면」은 모형 곡면(STEP STL 변환 쪽 안내) — 화면 칸을 가리키지 않음' })),
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -239,7 +246,8 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 }
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 18줄(언어마다 같음), 판정 수 통과 5·셈 밖 13·실패 0', () => {
+  // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 22줄(언어마다 같음), 판정 수 통과 5·셈 밖 17·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -247,11 +255,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(18);
+    expect(SENSE.length).toBe(22);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 13, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 17, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 1, mouse: 1, scene: 4, key: 2, view: 4 });
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 5, mouse: 1, scene: 4, key: 2, view: 4 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {

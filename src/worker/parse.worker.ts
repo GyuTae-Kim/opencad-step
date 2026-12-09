@@ -8,11 +8,15 @@
  * 면 단위로 나눠(PROPS_SLICE_MS마다 쉬며) 적분해 끝낸 입체의 값을 'props'로 보낸다. 새 해석 요청이 오면 앞 문서의 적분은 그만둔다.
  * 면 표에 식이 없는 곡면(B-스플라인 등)은 다음 해석까지 들고 있다가 화면이 측정을 켜며 'surfaces'를 보내면 복사해 보낸다(facesurf.ts).
  * 들고 있는 동안은 되짚기 캐시(B-스플라인 첫 짐작 격자)를 버린 꼴로 둔다 — 질량 속성 적분이 끝난 뒤(적분 거리가 없으면 해석 뒤 바로).
+ *
+ * 'mesh'(STEP STL 변환 쪽 — src/convert): 파일을 해석해 이 워커 안에서 STL·OBJ 바이트로 바꿔 그것만 보낸다(convert/meshjob.ts). 장면은 보내지 않고
+ * 앞 문서의 적분 거리·곡면 정의도 버린다 — 끝나면 워커에 남는 문서가 없다(큰 조립 여럿을 차례로 넣어도 한 벌만).
  */
 /// <reference lib="webworker" />
 import { parseStepFile } from '../app/job';
 import { packSceneNormals } from '../app/normals';
-import { collectTransfers, errorText, type ParseRequest, type ParseResponse, type ParseResult, type PropsRequest, type PropsValue, type SurfacesRequest, TRANSFER_MAX } from '../app/protocol';
+import { collectTransfers, errorText, type MeshRequest, type ParseRequest, type ParseResponse, type ParseResult, type PropsRequest, type PropsValue, type SurfacesRequest, TRANSFER_MAX } from '../app/protocol';
+import { stepToMeshFile } from '../convert/meshjob';
 import { dropFaceSurfaceCaches, type FaceSurfacePayload, packFaceSurfaces } from '../facesurf';
 import type { FaceSurfaceSet, MassPropsJob } from '../scene';
 
@@ -31,18 +35,22 @@ function post(msg: ParseResponse, transfer: Transferable[] = []): void {
   ctx.postMessage(msg, transfer);
 }
 
-function parse(req: ParseRequest): Promise<ParseResult> {
-  const id = req.id;
+/** 요청 id의 진행 알림: 단계가 바뀌면 바로, 아니면 60ms에 한 번 */
+function progressFor(id: number): (fraction: number, stage: string) => void {
   let last = 0;
   let lastStage = '';
-  const progress = (fraction: number, stage: string): void => {
+  return (fraction, stage) => {
     const now = performance.now();
-    // 단계가 바뀌면 바로, 아니면 60ms에 한 번
     if (fraction < 1 && stage === lastStage && now - last < 60) return;
     last = now;
     lastStage = stage;
     post({ id, type: 'progress', fraction: Math.max(0, Math.min(1, fraction)), stage });
   };
+}
+
+function parse(req: ParseRequest): Promise<ParseResult> {
+  const id = req.id;
+  const progress = progressFor(id);
   return parseStepFile(
     req.name,
     req.bytes,
@@ -96,9 +104,21 @@ async function integrate(entry: NonNullable<typeof props>): Promise<void> {
   }
 }
 
-ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRequest>) => {
+ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRequest | MeshRequest>) => {
   const req = ev.data;
   if (!req) return;
+  if (req.type === 'mesh') {
+    // 앞 문서의 적분 거리·곡면 정의는 버린다(이 요청은 아무것도 남기지 않는다 — 'parse'와 같은 차례)
+    props = null;
+    surfaces = null;
+    try {
+      const result = await stepToMeshFile(req.name, req.bytes, req.format, req.options, progressFor(req.id));
+      post({ id: req.id, type: 'mesh', result }, result.data.byteLength ? [result.data] : []);
+    } catch (e) {
+      post({ id: req.id, type: 'error', message: errorText(e) });
+    }
+    return;
+  }
   if (req.type === 'props') {
     if (props && props.id === req.id) void integrate(props);
     return;

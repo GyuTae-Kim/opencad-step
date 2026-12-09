@@ -74,6 +74,8 @@ const CALLS: Record<string, Record<string, number>> = {
     toast: 1,
   },
   [EXPT]: { enterDistance: 1, importFile: 1 },
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 파일을 넣거나 다시 변환할 때 차례 돌리기(Q1 — 돌고 있으면 돌려보냄)
+  'src/convert/queue.ts': { pump: 2 },
 };
 
 /** 지키는 꼴 — 차례: 차례 번호, 깃발: 바쁨 깃발로 둘째 거절, 막음: 누른 메뉴·상자가 명령 앞에서 닫힘·단추 disabled, 멱등, 차례대로, 살아 있음, 동기(셈 밖) */
@@ -116,6 +118,10 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ]],
   ['X4', '언어 바꾸기 — 고르는 동안 언어 단추를 막고 finally에서 풂(site-kit)', ['막음'], [[LANGMENU, /close\(true\); trigger\.disabled = true;\s*try \{ await choose\(option\.code\); \} finally \{ trigger\.disabled = false;/]]],
   ['X5', '취소 두 번 — 여는 것이 없으면 돌아감', ['멱등'], [[APP, /cancel\(\): void \{\s*if \(!this\.loading\) return;/]]],
+  ['Q1', 'STEP STL 변환 쪽 차례 — 파일 넣기·다시 변환이 겹쳐도 하나씩(돌고 있으면 돌려보내고 도는 고리가 새 파일까지 돈다), 다시 변환·비우기는 차례 번호로 늦은 결과를 버림', ['깃발', '차례'], [
+    ['src/convert/queue.ts', /private async pump\(\): Promise<void> \{\s*if \(this\.running\) return;\s*this\.running = true;/],
+    ['src/convert/queue.ts', /const live = \(\) => round === this\.round;/],
+  ]],
 ];
 
 /** 259차 고침(어김 꼴 넷 — 표 V7·V9·V27·V23·X1) */
@@ -135,7 +141,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 28(274차 +1·283차 +1·462차 −1)·app.ts 밖 둘', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 28(274차 +1·283차 +1·462차 −1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {

@@ -42,7 +42,7 @@ const codeOf = (t: string): string => t.replace(/^\s*\/\*[\s\S]*?\*\//gm, '').re
 const WIDGET = /\btype: '(?:range|number)'|\brole: '(?:progressbar|slider|spinbutton|meter|scrollbar)'|setAttribute\('role', '(?:progressbar|slider|spinbutton|meter|scrollbar|separator)'\)|\bh\('(?:progress|meter)'/g;
 /** 값 글을 두는 꼴 */
 const VALUETEXT = /setAttribute\('aria-valuetext'|'aria-valuetext':/g;
-/** 값 위젯 표(342차 — 자리 6): [id, 파일, 무엇, 꼴, 값 글] */
+/** 값 위젯 표(342차 — 자리 6, STEP STL 변환 쪽 진행 막대 하나를 더해 7): [id, 파일, 무엇, 꼴, 값 글] */
 const WIDGETS: [id: string, file: string, what: string, kind: string, text: string][] = [
   ['V1', 'src/app/sectionbar.ts', '단면 위치', 'range 0~1000 step 1', 'aria-valuetext 「X = 12.5 mm」(146·233차 — 화면 언어 수 꼴)'],
   ['V2', 'src/app/sectionbar.ts', '단면 위치(숫자)', 'number step 10^-자리', '값 + 설명 단위(174차) — J2 step'],
@@ -50,10 +50,12 @@ const WIDGETS: [id: string, file: string, what: string, kind: string, text: stri
   ['V4', 'src/app/app.ts', '해석 진행률', 'progressbar 0~100', 'aria-valuetext = 보이는 백분율·받은 양(342차 고침)'],
   ['V5', 'src/app/resize.ts', '패널 폭·시트 높이', 'separator 0~100', 'aria-valuenow 정수만(186차) — J1 값 글·J3 End·Page'],
   ['V6', 'src/app/propsview.ts', '밀도 직접 입력(g/cm³)', 'number 0.01~ step 0.01', '이름에 단위'],
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 결과 줄마다 진행(바뀔 때 알리지 않음 — 시작·끝은 상태 칸이 알림)
+  ['V7', 'src/convert/tool.ts', 'STEP STL 변환 쪽 파일 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 = 파일 이름(aria-labelledby) — 따로 둔 값 글 없음'],
 ];
 
 describe('342차 값 위젯 표(소스 글)', () => {
-  it('src의 값 위젯 자리 6이 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
+  it('src의 값 위젯 자리 7이 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
     const count = (re: RegExp): Record<string, number> =>
       Object.fromEntries(
         tsFiles('src').flatMap((f) => {

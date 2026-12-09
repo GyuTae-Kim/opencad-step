@@ -50,8 +50,11 @@ const WORKER = 'src/worker/parse.worker.ts';
 
 /** 멈춤 줄(리드 grep과 같은 꼴 — 줄 단위, 주석 줄 포함) */
 const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
-/** 파일 → 멈춤 줄 수(346차 표 — 18줄·3파일) */
-const STOPS: Record<string, number> = { [APP]: 10, [CLIENT]: 3, [ENTPICK]: 5 };
+/**
+ * 파일 → 멈춤 줄 수(346차 표 — 18줄·3파일). STEP STL 변환 쪽 tool.ts 둘(화면을 거둘 때 듣개를 한꺼번에 떼는 AbortController·abort() — 일 멈춤은 L17의
+ * 해석 워커 멈춤이 client.ts L1 길을 그대로 쓴다)을 더해 20줄·4파일
+ */
+const STOPS: Record<string, number> = { [APP]: 10, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';
@@ -74,10 +77,12 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L14', 'STL·OBJ 내보내기(조각 받기 뒤 메인 동기)', '다른 열기·다시 읽기(조각 받는 사이 — 359차)', '결과만 버림', [[APP, 'x.meshesToStl(meshes, head)'], [APP, '떠난 문서의 메시는 건네지 않는다(savePng 꼴)\n    if (this.doc !== d) return;']]],
   ['L15', '인쇄 준비', '브라우저 인쇄 창 취소', '멈춤', [[APP, "window.addEventListener('afterprint', unprint);"]]],
   ['L16', '언어 사전 받기', '없음(나중 고름이 이김)', '둠', [[I18N, 'if (next !== want) return;']]],
+  // STEP STL 변환 쪽: 파일마다 해석 워커 mesh 요청 — 목록을 비우거나 설정을 바꿔 다시 변환하면 돌던 해석을 L1과 같은 길(ParseClient.cancel — 워커 끝냄)로 멈춘다
+  ['L17', 'STEP STL 변환(해석 워커 mesh — 파일마다)', '「목록 비우기」·「이 설정으로 다시 변환」', '멈춤', [['src/convert/tool.ts', 'queue.clear();\n    spec.abort?.();'], ['src/convert/make.ts', 'cancel(): void {\n    this.client.cancel();']]],
 ];
 
 describe('346차 1부: 긴 작업 표(소스 글)', () => {
-  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 18줄·3파일, src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
+  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 20줄·4파일, src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
     const got: Record<string, number> = {};
     let esc = 0;
     for (const f of tsFiles('src')) {
@@ -86,17 +91,17 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
       if (n) got[f] = n;
       if (f.startsWith('src/app/')) esc += lines.filter((l) => l.includes("'Escape'")).length;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 18, 7]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 20, 7]);
   });
 
-  it('긴 작업 16마다 판정의 근거 원문이 있다 — 멈춤 8·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {
+  it('긴 작업 17마다 판정의 근거 원문이 있다 — 멈춤 9(STEP STL 변환 쪽 L17 더함)·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {
     const missing = TASKS.flatMap(([id, , , , proof]) => proof.filter(([f, text]) => !read(f).includes(text)).map(([f, text]) => `${id} ${f} ${JSON.stringify(text)}`));
     expect(missing, `근거 원문이 없는 일 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
     expect([TASKS.length, new Set(TASKS.map(([id]) => id)).size, by('멈춤'), by('결과만 버림'), by('둠')]).toEqual([
-      16,
-      16,
-      ['L1', 'L2', 'L3', 'L8', 'L9', 'L10', 'L11', 'L15'],
+      17,
+      17,
+      ['L1', 'L2', 'L3', 'L8', 'L9', 'L10', 'L11', 'L15', 'L17'],
       ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
       ['L16'],
     ]);
