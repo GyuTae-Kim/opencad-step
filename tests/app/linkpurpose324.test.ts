@@ -7,7 +7,8 @@
  * - (나) 같은 이름 · 다른 곳 0(상태를 가로질러), (다) target=_blank면 rel에 noopener(빠짐은 보안), 새 창 예고 없음은 3.2.5(AAA) 판단 거리(316차가 올린 사용자 결정 거리 —
  *   「새 창」 원문이 사전에 없음) — 표 NEW_WINDOW에 적어 둔 링크만 새 창, (라) 링크처럼 쓰는 단추·단추처럼 쓰는 링크: href="#"·javascript:·role=link·href 없는 a 0,
  *   건너뛰기(320차)·링크 꼴 단추(.link-btn — 쪽 안 강조)는 button.
- * - 소스 글: src/app의 `h('a'` 자리 표·`target: '_blank'`마다 `rel: 'noopener'`·window.open 0, index.html 정적 소개 링크(같은 창·목적 글·같은 글 같은 곳).
+ * - 소스 글: src/app의 `h('a'` 자리 표·`target: '_blank'`마다 `rel: 'noopener'`·role link 0·window.open은 표(BUTTON_OPENS — 알림 동작 단추, IFC 뷰어 단추 PR #502)뿐,
+ *   index.html 정적 소개 링크(같은 창·목적 글·같은 글 같은 곳).
  * - (마) 다섯 언어: 링크 이름·말풍선·정적 링크 글의 번역이 사전 넷에 한글 없이, 목적 없는 낱말이 아니고, 보이는 글(GitHub)이 옮긴 이름 앞에.
  * 324차 판정: 어긴 것 0(고침 없음 — 시험만). 셈 밖: site-kit 안(.language-control·방문 통계 상자), 모형 안 글, 내려받기 임시 링크(app.ts — 붙였다 곧 click·remove).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고
@@ -21,7 +22,7 @@ import { closeDialog } from '../../src/app/dialog';
 import { parseStepFile } from '../../src/app/job';
 import { packSceneNormals } from '../../src/app/normals';
 import type { PanelTab } from '../../src/app/doc';
-import type { ParseOptions } from '../../src/app/protocol';
+import { ifcViewerUrl, type ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
 
 const ROOT = join(__dirname, '../..');
@@ -34,6 +35,14 @@ const LINKS: Record<string, [href: string, newWindow: boolean, title: string, wh
 };
 /** (다) 새 창으로 가는 링크 — 예고 없음은 3.2.5(AAA) 판단 거리(316차 사용자 결정 거리: 「새 창」 원문이 사전에 없어 새 원문이 든다) */
 const NEW_WINDOW = ['OpenCAD 도구', 'GitHub 소스 코드'];
+/**
+ * 링크가 아닌 단추가 새 탭으로 여는 바깥 앱(window.open — 새 탭+noopener): 단추 이름 → [가는 곳(앞부분 — 화면 언어 쪽 주소로 바뀔 수 있음), 판정].
+ * IFC 뷰어 단추(PR #502): 알림의 동작은 단추 하나 꼴(toast action — 「다시 시도」·「새로 고침」과 같은 자리)이라 a가 아니다. 단추 이름이 동작과 가는 곳(IFC 뷰어)을,
+ * 알림 글이 「OpenCAD IFC 뷰어로 여십시오」를 말하고, 새 탭+noopener(쪽을 떠나지 않음 — standalone309 OPENS), 새 창 예고 없음은 (다)와 같은 3.2.5(AAA) 판단 거리
+ */
+const BUTTON_OPENS: Record<string, [href: string, why: string]> = {
+  'IFC 뷰어 열기': ['https://gyutae-kim.github.io/opencad-ifc/', 'IFC 안내 오류 알림의 동작 단추(app.ts load catch) — 화면 언어 쪽(protocol.ts ifcViewerUrl)'],
+};
 /** 글만으로 가는 곳을 모르는 낱말(다섯 언어) */
 const VAGUE = /^(?:여기|이곳|이리|자세히(?: 보기)?|더 ?보기|링크|클릭|바로 ?가기|이동|보기|열기|click(?: here)?|here|more|read more|learn more|details|link|this|go|hier|mehr|weiter|ここ|詳細|リンク|もっと見る|这里|更多|链接|详情)$/i;
 
@@ -251,12 +260,26 @@ describe('324차 소스 글·사전: 링크 자리 표·새 창 rel·정적 소�
   const boot = [...html.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map((m) => [m[1]!, norm(m[2])] as const);
   const cats = LANGS.map((l) => [l, JSON.parse(readFileSync(join(ROOT, 'site/locales', `${l}.json`), 'utf8')) as Record<string, string>] as const);
 
-  it("src/app의 h('a' 자리 = 표(제목 막대 둘·내려받기 임시 하나), target '_blank'마다 rel 'noopener', window.open·role link 0", () => {
+  // IFC 뷰어 단추(PR #502): window.open 0 → 표(BUTTON_OPENS)의 알림 동작 단추 자리만 — 새 탭+noopener, 단추 이름이 표에, 언어 쪽 모두 표의 가는 곳 아래
+  it("src/app의 h('a' 자리 = 표(제목 막대 둘·내려받기 임시 하나), target '_blank'마다 rel 'noopener', role link 0, window.open은 표(알림 동작 단추 — IFC 뷰어 하나)·새 탭+noopener", () => {
     const calls = src.flatMap(([f, s]) => [...s.matchAll(/h\('a', \{[^}]*\}/g)].map((m) => [f, m[0]] as const));
     const kinds = calls.map(([f, c]) => `${f}:${/download:/.test(c) ? '내려받기' : /target: '_blank'/.test(c) ? (/rel: 'noopener'/.test(c) ? '새 창+noopener' : '새 창 rel 없음') : '같은 창'}`);
     const blank = src.reduce((n, [, s]) => n + (s.match(/target: '_blank'/g) ?? []).length, 0);
-    const other = src.filter(([, s]) => /window\.open\(|role: 'link'|createElement\('a'\)/.test(s)).map(([f]) => f);
-    expect([kinds.sort(), blank, other]).toEqual([['app.ts:내려받기', 'app.ts:새 창+noopener', 'app.ts:새 창+noopener'], 2, []]);
+    const other = src.filter(([, s]) => /role: 'link'|createElement\('a'\)/.test(s)).map(([f]) => f);
+    const opens = src.flatMap(([f, s]) =>
+      s
+        .split('\n')
+        .filter((l) => l.includes('window.open('))
+        .map((l) => `${f}:${/label: '([^']*)'/.exec(l)?.[1]}:${/window\.open\([^\n]*?, '_blank', 'noopener'\)/.test(l) ? '새 탭+noopener' : '그 밖'}`),
+    );
+    const far = ['ko', ...LANGS].map((l) => ifcViewerUrl(l)).filter((u) => !u.startsWith(BUTTON_OPENS['IFC 뷰어 열기']![0]));
+    expect([kinds.sort(), blank, other, opens, far]).toEqual([
+      ['app.ts:내려받기', 'app.ts:새 창+noopener', 'app.ts:새 창+noopener'],
+      2,
+      [],
+      Object.keys(BUTTON_OPENS).map((n) => `app.ts:${n}:새 탭+noopener`),
+      [],
+    ]);
   });
 
   it('index.html 정적 소개 링크: 같은 창(target 없음)·목적 글·같은 글 같은 곳, 글마다 사전 넷 번역', () => {
@@ -273,8 +296,14 @@ describe('324차 소스 글·사전: 링크 자리 표·새 창 rel·정적 소�
     expect([bad, boot.length], bad.join('\n')).toEqual([[], 6]);
   });
 
-  it('(마) 앱 링크 이름·말풍선의 번역이 사전 넷에 한글 없이·목적 있게, 보이는 글 「GitHub」가 옮긴 이름 앞(2.5.3)', () => {
+  // IFC 뷰어 단추(PR #502): 새 탭으로 여는 단추 이름(BUTTON_OPENS)도 같은 셈
+  it('(마) 앱 링크 이름·말풍선·새 탭 단추 이름의 번역이 사전 넷에 한글 없이·목적 있게, 보이는 글 「GitHub」가 옮긴 이름 앞(2.5.3)', () => {
     const bad: string[] = [];
+    for (const key of Object.keys(BUTTON_OPENS))
+      for (const [l, cat] of cats) {
+        const v = cat[key];
+        if (typeof v !== 'string' || /[가-힣]/.test(v) || vague(v)) bad.push(`${l}: 「${key}」 → ${v}`);
+      }
     for (const [name, [, , title]] of Object.entries(LINKS))
       for (const key of new Set([name, title]))
         for (const [l, cat] of cats) {

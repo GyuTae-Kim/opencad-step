@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProductNode } from '../../src/app/doc';
 import { multiLabel } from '../../src/app/doc';
 import { isolateText } from '../../src/app/ftext';
-import { errorText, friendlyError } from '../../src/app/protocol';
+import { errorText, friendlyError, IFC_MESSAGE, ifcViewerUrl } from '../../src/app/protocol';
 import { resolveTokens } from '../../src/app/selink';
 import { revealKey } from '../../src/app/tree';
 import type { ViewLink } from '../../src/app/viewlink';
@@ -113,12 +113,14 @@ describe('225차 (ㄹ): 다시 시도가 또 받지 못하면 같은 글 알림 
 });
 
 describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 시도」(app.ts load 오류 자리·showError·toast)', () => {
-  /** load의 오류 알림 자리(catch — 파일 이름·까닭 조각과 다시 시도) */
-  function opener(self: Record<string, unknown>, loadFailed: Dom['loadFailed']) {
+  /** load의 오류 알림 자리(catch — 파일 이름·까닭 조각과 다시 시도). lang은 화면 언어(display.ts screenLanguage 대신 — 기본 한국어) */
+  function opener(self: Record<string, unknown>, loadFailed: Dom['loadFailed'], lang = (): string => 'ko') {
     // 301차: 조각을 받지 못했으면 다시 열 길이 없어도 loadFailed(retry 없음 → 처음부터 새로 고침)
-    const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(e instanceof ChunkGone\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
-    const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', body);
-    return (name: string, e: unknown, again?: () => unknown) => fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone);
+    // IFC 뷰어 단추(PR #502): ChunkGone 갈래 다음에 IFC 안내 갈래(「IFC 뷰어 열기」) 한 줄 — 앞 주석 줄은 셈 밖
+    const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(e instanceof ChunkGone\)[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*else if \(parts\[1\] === IFC_MESSAGE\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
+    const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', 'IFC_MESSAGE', 'ifcViewerUrl', 'screenLanguage', body);
+    return (name: string, e: unknown, again?: () => unknown) =>
+      fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone, IFC_MESSAGE, ifcViewerUrl, lang);
   }
 
   it('예제 조각을 받지 못하면 열기 오류 알림(role=alert)에 「다시 시도」 — 누르면 예제 열기를 처음부터, 또 받지 못하면 같은 글 하나에 「새로 고침」(까닭은 콘솔에만)', () => {
@@ -166,6 +168,25 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
     (self.toasts as HTMLElement).firstElementChild!.querySelector<HTMLButtonElement>('button.icon-btn')!.click();
     press();
     expect([reload.mock.calls.length, shown().map((r) => r[0])]).toEqual([1, [`${isolateText('recent.stp')}: 파일을 열지 못했습니다. 그릴 형상(B-rep·삼각형)을 찾지 못했습니다.`]]);
+  });
+
+  // IFC 뷰어 단추(PR #502): IFC 안내(job.ts IFC_MESSAGE — 다 읽기 전에 거절)면 같은 오류 알림에 「IFC 뷰어 열기」 하나 — 다시 열어도 IFC라 다시 시도는 없다
+  it('IFC 안내 오류는 다시 열 길이 있어도 「IFC 뷰어 열기」 단추 하나 — 누르면 알림을 닫고 화면 언어 쪽 OpenCAD IFC 뷰어를 새 탭(noopener)으로, 콘솔 0', () => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const text = `${isolateText('house.ifc')}: 파일을 열지 못했습니다. ${IFC_MESSAGE}`;
+    for (const [lang, url] of [
+      ['ko', 'https://gyutae-kim.github.io/opencad-ifc/'],
+      ['de', 'https://gyutae-kim.github.io/opencad-ifc/de/'],
+    ] as const) {
+      opened.mockClear();
+      const { self, loadFailed, shown, press } = fakeApp(vi.fn());
+      opener(self, loadFailed, () => lang)('house.ifc', new Error(IFC_MESSAGE), () => undefined);
+      expect([shown(), self.lastError]).toEqual([[[text, 'toast error', 'alert', 'IFC 뷰어 열기']], text]);
+      press();
+      expect([opened.mock.calls, shown()]).toEqual([[[url, '_blank', 'noopener']], []]);
+    }
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('앱 원문: 예제·뷰어 조각은 표지 오류(ChunkGone — cause에 까닭)로 던지고, 다시 열 길은 예제·주소·최근 문서만 넘긴다', () => {
