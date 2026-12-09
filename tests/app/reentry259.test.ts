@@ -53,7 +53,8 @@ const LANGMENU = 'node_modules/opencad-site-kit/i18n/language-menu.ts';
 /** 파일 → `void this.<이름>(` 이름마다 부르는 수(259차 표 — 리드 셈 app.ts 28줄, 259차 V23이 끌어 놓은 손질 파일을 차례대로 잇는 줄로 바꿔 27 + app.ts 밖 둘) */
 const CALLS: Record<string, Record<string, number>> = {
   [APP]: {
-    applyViewLink: 2,
+    // 462차: 문서를 연 뒤·hashchange 두 부름이 안내 메서드 applyAddressView 안 한 줄로(V27 — 늦게 깬 앞 링크는 그대로 applyingLink로 그만둠, hashnotice462)
+    applyViewLink: 1,
     contextMenuAt: 1,
     copyMeasureCsv: 1,
     copyPmiCsv: 1,
@@ -134,7 +135,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 29(274차 +1·283차 +1)·app.ts 밖 둘', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 28(274차 +1·283차 +1·462차 −1)·app.ts 밖 둘', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -143,7 +144,7 @@ describe('259차: 연타·재진입 감사 표', () => {
       }
     }
     expect(got).toEqual(CALLS);
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(29);
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(28);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {
