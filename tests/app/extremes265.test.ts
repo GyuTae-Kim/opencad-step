@@ -74,6 +74,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/viewlink.ts': 1,
       'src/brep.ts': 3,
       'src/pmitext.ts': 2,
+      // 규격 부품 CAD 쪽 도면 범위(drawing.ts bounds — 자료 치수로 그린 유한 좌표만 · DXF 머리 범위와 SVG viewBox)
+      'src/parts/drawing.ts': 2,
       'src/scene.ts': 4,
     });
     // 27파일(표 W1~W5 — 글 끝·바이트 끝으로 끝나는 part21·archive·protocol은 셈 밖 근거 한 줄)

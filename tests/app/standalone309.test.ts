@@ -70,13 +70,20 @@ const RELOAD = '새로 고침';
  * IFC 뷰어 단추(PR #502): IFC 안내 오류 알림의 동작 단추(알림 동작은 단추 꼴 — 링크가 아님)가 OpenCAD IFC 뷰어를 화면 언어 쪽으로. 그 밖의 window.open은 쪽을 떠나는 길
  */
 const OPENS = ["src/app/app.ts: window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener')"];
+/**
+ * 같은 창으로 옮기는 자리(파일: 부름 — 앱 범위 안): 규격 부품 CAD 쪽(standard-parts/ — 앱 안 도구 쪽)의 「3D 뷰어에서 보기」 단추가 만든 STEP을 최근 문서 저장소에 넣은 뒤
+ * 앱 뿌리(쪽 HTML의 뷰어 링크 — 그 언어 앱 주소) + ?recent=<id>로(앱 공유 받기와 같은 길). 도구 쪽과 앱 뿌리는 같은 앱 범위(manifest scope)라 독립 창에서도 앱 창 그대로 —
+ * 그 밖의 location 바꿈은 그대로 쪽을 떠나는 길
+ */
+const MOVES = ['src/parts/page.ts: location.assign(url)'];
 
 describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영역·머리 색', () => {
   // IFC 뷰어 단추(PR #502): window.open 0 → 새 창+noopener 표(OPENS) — 그 밖의 window.open(같은 창·opener 남김)은 그대로 쪽을 떠나는 길
-  it('(가) 바깥 링크는 모두 새 창(target=_blank·rel=noopener — 내려받기 a[download]는 셈 밖), 쪽을 떠나는 길(새 창이 아닌 window.open·location 바꿈) 0 — 새 창 window.open은 표(IFC 뷰어 단추 하나), 다시 읽기는 dom.ts page 하나', () => {
+  it('(가) 바깥 링크는 모두 새 창(target=_blank·rel=noopener — 내려받기 a[download]는 셈 밖), 쪽을 떠나는 길(새 창이 아닌 window.open·location 바꿈) 0 — 새 창 window.open은 표(IFC 뷰어 단추 하나), 같은 앱 범위 안 옮기기는 표(MOVES — 규격 부품 CAD 쪽 「3D 뷰어에서 보기」 하나), 다시 읽기는 dom.ts page 하나', () => {
     const bad: string[] = [];
     const links: string[] = [];
     const opens: string[] = [];
+    const moved: string[] = [];
     for (const f of tsFiles('src'))
       for (const m of read(f).matchAll(/h\('a', \{([^}]*)\}/g)) {
         const attrs = m[1]!;
@@ -89,12 +96,15 @@ describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영�
       const newTab = [...t.matchAll(/window\.open\([^\n]*?, '_blank', 'noopener'\)/g)].map((m) => `${f}: ${m[0]}`);
       opens.push(...newTab);
       if ((t.match(/window\.open\(/g) ?? []).length !== newTab.length) bad.push(`${f}: 쪽을 떠나는 길 — 새 창('_blank'·'noopener')이 아닌 window.open`);
-      for (const re of [/location\.assign\(/, /location\.replace\(/, /location\.href = /])
+      const moves = [...t.matchAll(/location\.assign\([^)\n]*\)/g)].map((m) => `${f}: ${m[0]}`);
+      for (const m of moves) if (!MOVES.includes(m)) bad.push(`${m}: 쪽을 떠나는 길(표 밖 — 같은 앱 범위 안 옮기기는 MOVES에)`);
+      for (const re of [/location\.replace\(/, /location\.href = /])
         if (re.test(t)) bad.push(`${f}: 쪽을 떠나는 길 ${re}`);
+      moved.push(...moves);
       if (/location\.reload\(\)/.test(t) && f !== 'src/app/dom.ts') bad.push(`${f}: page.reload 밖의 다시 읽기`);
     }
     if (!DOM.includes('export const page = { reload: (): void => location.reload() };')) bad.push('dom.ts page.reload 자리 없음');
-    expect([links, opens, bad], bad.join('\n')).toEqual([['src/app/app.ts: TOOLS_URL', 'src/app/app.ts: REPO_URL'], OPENS, []]);
+    expect([links, opens, moved, bad], bad.join('\n')).toEqual([['src/app/app.ts: TOOLS_URL', 'src/app/app.ts: REPO_URL'], OPENS, MOVES, []]);
   });
 
   it('(가)(나)(마) 독립 창 판정 하나로 보기 링크 대체 길·앱 설정 「새로 고침」을 가르고, 설치 앱 파일 열기는 끌어 놓기와 같은 firstFile, 새 판·받지 못한 조각 알림은 앱 안 「새로 고침」', () => {

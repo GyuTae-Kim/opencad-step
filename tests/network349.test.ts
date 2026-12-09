@@ -80,13 +80,14 @@ describe('349차 (B) 시험 중 바깥 망 요청(정적)', () => {
   });
 
   // STEP STL 변환 쪽: 도구 쪽 입구(src/convert/main.ts)도 방문 통계를 연다(앱 step으로 센다 — 쪽 HTML의 입구, 앱 입구와 같은 판정). 시험은 두 입구 모두 가져오지 않는다
-  it('앱의 망 길: src의 fetch 부름은 주소로 열기 하나(app.ts), 방문 통계 시작은 두 입구(앱 main.ts·도구 쪽 convert/main.ts)만이고 시험은 입구를 가져오지 않는다, XHR·비컨·그림·소켓 0, vite 시험 설정은 jsdom 자원 받기 없음', () => {
+  // 규격 부품 CAD 쪽: 셋째 입구(src/parts/main.ts) — 같은 판정(앱 step으로 센다), 시험은 가져오지 않는다
+  it('앱의 망 길: src의 fetch 부름은 주소로 열기 하나(app.ts), 방문 통계 시작은 세 입구(앱 main.ts·도구 쪽 convert/main.ts·parts/main.ts)만이고 시험은 입구를 가져오지 않는다, XHR·비컨·그림·소켓 0, vite 시험 설정은 jsdom 자원 받기 없음', () => {
     const src = walk('src').filter((f) => /\.ts$/.test(f));
     const at = (re: RegExp) => src.flatMap((f) => code(read(f)).split('\n').filter((l) => re.test(l)).map(() => f));
     expect(at(/\bfetch\(/)).toEqual(['src/app/app.ts']);
-    expect(at(/\binitAnalytics\(/)).toEqual(['src/app/main.ts', 'src/convert/main.ts']);
+    expect(at(/\binitAnalytics\(/)).toEqual(['src/app/main.ts', 'src/convert/main.ts', 'src/parts/main.ts']);
     expect(at(/\bXMLHttpRequest\b|\bsendBeacon\(|\bnew Image\(|\bnew (?:WebSocket|EventSource)\(|\bimportScripts\(/)).toEqual([]);
-    const importsMain = /from\s+['"][^'"]*src\/(?:app|convert)\/main['"]|import\(\s*['"][^'"]*src\/(?:app|convert)\/main['"]\s*\)/;
+    const importsMain = /from\s+['"][^'"]*src\/(?:app|convert|parts)\/main['"]|import\(\s*['"][^'"]*src\/(?:app|convert|parts)\/main['"]\s*\)/;
     expect(TESTS.filter((f) => importsMain.test(code(read(f))))).toEqual([]);
     expect(/environmentOptions|resources:/.test(read('vite.config.ts'))).toBe(false);
   });

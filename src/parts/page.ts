@@ -29,7 +29,6 @@ export interface PartsDeps {
 export interface PartsPage {
   /** 지금 고른 부품 */
   choice(): PartChoice;
-  dispose(): void;
 }
 
 /** 상태 칸 글(번역 사전 열쇠와 같은 원문) */
@@ -74,16 +73,10 @@ function need<T extends Element>(root: ParentNode, selector: string): T {
   return el;
 }
 
-/** select의 항목을 바꾼다(값·글) */
+/** select의 항목을 바꾼다(값·글 — 옮기지 않는 글) */
 function fillSelect(select: HTMLSelectElement, items: readonly (readonly [value: string, label: string])[], value: string): void {
-  select.replaceChildren(
-    ...items.map(([v, label]) => {
-      const o = select.ownerDocument.createElement('option');
-      o.value = v;
-      o.textContent = label;
-      return o;
-    }),
-  );
+  select.length = 0;
+  for (const [v, label] of items) select.add(new Option(label, v));
   select.value = value;
 }
 
@@ -98,15 +91,17 @@ export function mountStandardParts(root: HTMLElement, deps: PartsDeps = {}): Par
   const preview = need<HTMLElement>(root, '#sp-preview');
   const caption = need<HTMLElement>(root, '#sp-caption');
   const status = need<HTMLElement>(root, '#sp-status');
-  // 앱 뿌리(빌드 번역기가 언어 쪽마다 그 언어 앱 주소로 바꾼 링크)
+  // 앱 뿌리(빌드 번역기가 언어 쪽마다 그 언어 앱 주소로 바꾼 링크 — 인자·조각 없는 주소)
   const app = need<HTMLAnchorElement>(root, '.sp-viewer-link');
   const save = deps.save ?? saveBlob;
   const remember = deps.remember ?? rememberRecent;
   const go = deps.go ?? ((url: string) => location.assign(url));
 
   let current = defaultChoice('iso4762');
-  const ac = new AbortController();
-  const on = (el: HTMLElement, type: string, fn: () => void) => el.addEventListener(type, fn, { signal: ac.signal });
+  /** 상태 칸(role=status, 처음부터 빈 채 붙어 있음): 만든 파일·뷰어로 넘기기·넘기지 못함, 고르기를 바꾸면 비운다 */
+  const say = (text: string): void => {
+    status.textContent = text;
+  };
 
   /** 고르기 칸을 current에 맞게 채우고 미리보기를 그린다 */
   const show = (): void => {
@@ -115,62 +110,62 @@ export function mountStandardParts(root: HTMLElement, deps: PartsDeps = {}): Par
       sizesOf(current.kind).map((s) => [s, sizeLabel(current.kind, s)]),
       current.size,
     );
-    const ls = lengthsOf(current.kind, current.size);
     lengthField.hidden = !hasLength(current.kind);
     fillSelect(
       lengthSel,
-      ls.map((l) => [String(l), num(l)]),
+      lengthsOf(current.kind, current.size).map((l) => [String(l), num(l)]),
       current.length === undefined ? '' : String(current.length),
     );
     kindSel.value = current.kind;
-    const svg = drawingSvg(partDrawing(current), root.ownerDocument, caption.id);
-    preview.replaceChildren(svg);
+    preview.replaceChildren(drawingSvg(partDrawing(current), root.ownerDocument, caption.id));
     caption.textContent = designation(current);
   };
 
   const pick = (kind: PartKind, size?: string, length?: number): void => {
     current = defaultChoice(kind, size, length);
-    status.textContent = '';
+    say('');
     show();
   };
-  on(kindSel, 'change', () => pick(KINDS.find((k) => k === kindSel.value) ?? 'iso4762', current.size, current.length));
-  on(sizeSel, 'change', () => pick(current.kind, sizeSel.value, current.length));
-  on(lengthSel, 'change', () => pick(current.kind, current.size, Number(lengthSel.value)));
+  // 고른 값은 목록의 차례로 읽는다(목록은 자료에서 채운 것 — 글을 수로 풀지 않는다)
+  kindSel.addEventListener('change', () => pick(KINDS[kindSel.selectedIndex] ?? 'iso4762', current.size, current.length));
+  sizeSel.addEventListener('change', () => pick(current.kind, sizesOf(current.kind)[sizeSel.selectedIndex], current.length));
+  lengthSel.addEventListener('change', () => pick(current.kind, current.size, lengthsOf(current.kind, current.size)[lengthSel.selectedIndex]));
 
-  on(stepBtn, 'click', () => {
+  const stepFile = () => {
     const m = partModel(current);
-    save(new Blob([m.text], { type: 'model/step' }), m.fileName);
-    status.textContent = MADE(m.fileName);
+    return { m, blob: new Blob([m.text], { type: 'model/step' }) };
+  };
+  stepBtn.addEventListener('click', () => {
+    const { m, blob } = stepFile();
+    save(blob, m.fileName);
+    say(MADE(m.fileName));
   });
-  on(dxfBtn, 'click', () => {
+  dxfBtn.addEventListener('click', () => {
     const name = `${fileStem(current)}.dxf`;
     save(new Blob([drawingToDxf(partDrawing(current))], { type: 'application/dxf' }), name);
     trackExport('dxf');
-    status.textContent = MADE(name);
+    say(MADE(name));
   });
-  on(viewBtn, 'click', () => {
-    const m = partModel(current);
+  /** 최근 문서에 넣고 앱으로(앱 공유 받기와 같은 ?recent= 길). 넣지 못하면(저장소 오류 포함) 옮기지 않고 알린다 */
+  const openViewer = async (): Promise<void> => {
+    const { m, blob } = stepFile();
     viewBtn.disabled = true;
-    void remember(m.fileName, new Blob([m.text], { type: 'model/step' }))
-      .catch(() => null)
-      .then((id) => {
-        viewBtn.disabled = false;
-        if (!id) {
-          status.textContent = NOT_STORED;
-          return;
-        }
-        status.textContent = OPENING(m.name);
-        const url = new URL(app.href);
-        url.searchParams.set('recent', id);
-        go(url.href);
-      });
-  });
+    let id: string | null = null;
+    try {
+      id = await remember(m.fileName, blob);
+    } catch {
+      id = null;
+    } finally {
+      viewBtn.disabled = false;
+    }
+    if (!id) return say(NOT_STORED);
+    say(OPENING(m.name));
+    go(`${app.href}?recent=${encodeURIComponent(id)}`);
+  };
+  viewBtn.addEventListener('click', () => void openViewer());
 
   show();
   // 쪽 HTML은 스크립트가 붙기 전까지 고르기·단추를 꺼 둔다(스크립트 없이는 치수 표만)
   for (const el of [kindSel, sizeSel, lengthSel, stepBtn, dxfBtn, viewBtn]) el.disabled = false;
-  return {
-    choice: () => ({ ...current }),
-    dispose: () => ac.abort(),
-  };
+  return { choice: () => ({ ...current }) };
 }

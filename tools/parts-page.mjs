@@ -2,12 +2,11 @@
 // 자료는 site/parts/*.json(파일마다 출처·대조 결과 — tests/parts/data.test.ts가 꼴을 지킨다). 쪽 HTML의 자리 셋을 정적 HTML로 바꾼다 —
 // 검색에 잡히게(「M10 볼트 치수」·「6205 베어링 치수」) 스크립트 없이 보이고, 다른 언어 쪽은 공용 빌드 번역기(localizeHtml)가 글·aria-label을 사전으로,
 // 링크를 그 언어 주소로 옮긴다(치수 칸은 수라 그대로).
-//  - <!-- standard-parts:count -->: 실린 크기 수(부품 여섯 갈래의 표 줄 합)
 //  - <!-- standard-parts:pick -->: 고르기 칸의 크기·길이 select 첫 항목(기본 고르기 ISO 4762 M10×30 — 스크립트가 붙으면 다시 채운다)
 //  - <!-- standard-parts:tables -->: 부품 목록(쪽 안 링크)과 부품마다 치수 표(줄 id — #iso4762-m10·#bearing-6205·#key-8x7), 표준 길이, 출처
 // 쪽 안 링크는 ./#id 꼴: 공용 번역기는 #만 쓴 링크를 앱 뿌리 언어 주소로 풀므로 그 쪽 주소에서 풀리는 상대 꼴로 둔다(언어 쪽은 그 쪽 언어 주소 + #id).
 
-const PLACE = /<!-- standard-parts:(count|pick|tables) -->/g;
+const PLACE = /<!-- standard-parts:(pick|tables) -->/g;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** 수 글(소수 둘째 자리까지 — src/parts/catalog.ts num과 같다) */
@@ -78,7 +77,7 @@ export function partSections(data) {
     {
       id: 'key',
       title: '평행 키 A형(KS B 1311, DIN 6885-1, ISO/R 773)',
-      lead: '양끝이 둥근 묻힘 평행 키입니다. 축 지름에 맞는 키를 고르고 축에는 깊이 t1, 보스(허브)에는 깊이 t2로 키 홈을 냅니다.',
+      lead: '양끝이 반원인 묻힘 평행 키입니다. 축 지름에 맞는 키를 고르고 축에는 깊이 t1, 보스(허브)에는 깊이 t2로 키 홈을 냅니다.',
       head: ['키 b×h', '축 지름(초과~이하)', '축 키 홈 깊이 t1', '보스 키 홈 깊이 t2', '길이 l'],
       rows: keys.rows.map((r) => [r.size.replace('x', '×'), range(r.over, r.upTo), num(r.t1), num(r.t2), range(r.lMin, r.lMax)]),
       lengths: keys.lengths,
@@ -88,7 +87,7 @@ export function partSections(data) {
   ];
 }
 
-/** 크기 수(표 줄 합) */
+/** 크기 수(표 줄 합 — 시험이 부품 목록과 견준다) */
 export function sizeCount(data) {
   return partSections(data).reduce((n, s) => n + (s.groups ? s.groups.reduce((m, g) => m + g.rows.length, 0) : s.rows.length), 0);
 }
@@ -145,7 +144,7 @@ function pick(data) {
 
 /** 쪽 HTML의 자리를 자료로 채운다(자리가 없는 HTML은 그대로) */
 export function renderPartsPage(html, data) {
-  return html.replace(PLACE, (_, place) => (place === 'count' ? String(sizeCount(data)) : place === 'pick' ? pick(data) : tables(data)));
+  return html.replace(PLACE, (_, place) => (place === 'pick' ? pick(data) : tables(data)));
 }
 
 /** Vite 플러그인: 개발 서버·빌드 모두 쪽 HTML을 번역기·검색 정보보다 먼저 채운다(order pre — 언어 쪽은 채운 쪽을 옮긴다) */

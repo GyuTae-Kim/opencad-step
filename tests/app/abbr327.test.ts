@@ -110,6 +110,27 @@ const ABBR: Record<string, [Verdict, string]> = {
   MTL: ['ok', '「색·재질 파일(MTL)」 — 풀이가 바로 앞(STEP STL 변환 쪽 안내)'],
   PrusaSlicer: ['out', '고유 이름(슬라이서 제품 — STEP STL 변환 쪽 안내)'],
   GB: ['out', '단위(ZIP 4GB 한도 알림)'],
+  // 규격 부품 CAD 쪽(standard-parts/index.html 정적 안내·치수 표 출처·사이트 정보)
+  KS: ['out', '표준 기관 이름(KS B 1003·KS B 1311 — ISO와 같은 꼴)'],
+  DIN: ['out', '표준 기관 이름(DIN 6885-1)'],
+  M3: ['out', '나사 호칭(미터 보통 나사 — 규격 기호, 치수 표 첫 칸과 같은 꼴)'],
+  M10: ['out', '나사 호칭(위와 같음 — 「M10 볼트」)'],
+  M24: ['out', '나사 호칭(위와 같음 — 「M3~M24」)'],
+  R12: ['judge', 'DXF 판 이름 — 「DXF 도면은 R12 형식」 곁(AP209·AP238 형식 줄과 같은 판단 거리)'],
+  OUTLINE: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「외형선 OUTLINE」)'],
+  HIDDEN: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「숨은선 HIDDEN」)'],
+  CENTER: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「중심선 CENTER」)'],
+  THIN: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「가는 실선 THIN」)'],
+  DIM: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「치수 DIM」)'],
+  AutoCAD: ['out', '고유 이름(캐드 제품)'],
+  LibreCAD: ['out', '고유 이름(캐드 제품)'],
+  DraftSight: ['out', '고유 이름(캐드 제품)'],
+  SolidWorks: ['out', '고유 이름(캐드 제품)'],
+  CATIA: ['out', '고유 이름(캐드 제품)'],
+  FreeCAD: ['out', '고유 이름(캐드 제품)'],
+  SKF: ['out', '고유 이름(베어링 제조사 — 치수 출처)'],
+  NSK: ['out', '고유 이름(베어링 제조사 — 치수 출처)'],
+  JTEKT: ['out', '고유 이름(베어링 제조사 — 치수 출처, 「JTEKT(Koyo)」)'],
 };
 /** 사전 밖 UI 글(한글 없음 — 번역하지 않는 이름 칸·재료·스키마 판): 낱말 → 소스 파일 */
 const UI_LITERALS: [string, string][] = [
@@ -239,8 +260,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     for (const w of words) if (!ABBR[w]) bad.push(`표 밖 약어 「${w}」(${keys.find((k) => abbrWords(k).includes(w)) ?? 'UI 글'}) — 풀이 자리를 판정해 ABBR에`);
     for (const w of Object.keys(ABBR)) if (!words.has(w)) bad.push(`표의 「${w}」가 원문에 없음 — 표에서 빼기`);
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
-    // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 62, 5, 12, 30, 15]);
+    // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 82, 5, 17, 31, 29]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

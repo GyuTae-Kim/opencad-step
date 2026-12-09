@@ -86,8 +86,8 @@ function loopOf(w: StepText, g: Ring, forward: boolean): number {
  */
 export function cap(w: StepText, outer: Ring, holes: readonly Ring[], up: boolean): number {
   const z = outer.z;
-  const bounds = [w.bound(loopOf(w, outer, up)), ...holes.map((g) => w.bound(loopOf(w, g, !up), false))];
-  return w.face(bounds, w.plane([0, 0, z], [0, 0, up ? 1 : -1], [1, 0, 0]));
+  const loops = [w.bound(loopOf(w, outer, up)), ...holes.map((g) => w.bound(loopOf(w, g, !up), false))];
+  return w.face(loops, w.plane([0, 0, z], [0, 0, up ? 1 : -1], [1, 0, 0]));
 }
 
 /**

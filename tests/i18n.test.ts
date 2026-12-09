@@ -64,7 +64,9 @@ describe('language URLs and UI presentation', () => {
         expect(value, `${code}: ${key}`).not.toMatch(/ストック|製品木|頭の情報/);
         // 34차: 면(face)을 솜·얼굴로, 고른(selected)을 고른(even)으로, 단면(section)을 한 면(single-sided)으로, 머리(header)를 머리(head)로,
         // 평면도(flatness)를 평면도(plan view)로, 흔들림(runout)을 떨림으로, 데이텀(datum)을 날짜로, 나무(tree)를 나무(trees)로, "다룹니다"를 1인칭으로 옮긴 말
-        expect(value, `${code}: ${key}`).not.toMatch(/綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|頭部|头部|\bhead\b|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/);
+        // 규격 부품 CAD 쪽: 볼트 머리(머리 지름·머리 높이·육각 머리 — 나사 부품의 head)는 업계 용어 그대로(head·頭部·头部). 머리(header)를 head로 옮긴 말은 그 밖 열쇠에서 그대로 막는다
+        const screwHead = /볼트|머리 지름|머리 높이|원통 머리|육각 머리|머리 밑/.test(key);
+        expect(value, `${code}: ${key}`).not.toMatch(screwHead ? /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/ : /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|頭部|头部|\bhead\b|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/);
         // 독일어 Datum은 날짜다(데이텀은 Bezug), Draufsicht(위에서 본 모습)는 윗면 보기에만, Abschnitt(토막)는 구간에만(단면은 Schnitt)
         if (code === 'de') expect(value, `${code}: ${key}`).not.toMatch(/\bDatum\b/);
         if (code === 'de' && /Draufsicht/.test(value)) expect(key, value).toBe('윗면 보기');

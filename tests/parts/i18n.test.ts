@@ -53,13 +53,11 @@ describe('규격 부품 CAD 쪽 번역', () => {
   const own = JSON.parse(read(`site/pages/${PATH.replace('/', '')}.json`));
   const metaTexts = [PAGE.metadata.title, PAGE.metadata.description, PAGE.name, ...JSON.stringify(PAGE.metadata).match(/"(?:[^"\\]|\\.)*"/g)!.map((q) => JSON.parse(q) as string)].filter((t) => HANGUL.test(t));
 
-  it('정적 글 마디·속성(치수 표 머리·출처 포함)과 도구 쪽 사이트 정보는 네 사전의 열쇠다(크기 수를 끼운 소개는 틀 열쇠 {0})', () => {
+  it('정적 글 마디·속성(치수 표 머리·출처 포함)과 도구 쪽 사이트 정보는 네 사전의 통째 열쇠다(틀·조각 나누기에 기대지 않는다)', () => {
     expect(messages.length).toBeGreaterThan(80);
     for (const m of ['규격 부품 CAD 생성기', '부품과 크기 고르기', '호칭', '머리 지름 dk', '육각 구멍 맞변 s', '호칭 번호', '축 키 홈 깊이 t1', '표준 길이 l(mm):', '자주 묻는 질문', 'STEP 뷰어 열기'])
       expect(messages).toContain(m);
-    const intro = normalize(TEMPLATE.match(/<p class="sp-intro">([\s\S]*?)<\/p>/)![1]!.replace('<!-- standard-parts:count -->', '{0}'));
-    const keyOf = (m: string) => (m.includes('크기 94가지') ? intro : m);
-    const missing = LANGS.flatMap((l) => [...new Set([...messages, ...metaTexts].map(keyOf))].filter((m) => !load(l)[normalize(m)]).map((m) => `${l}: ${m}`));
+    const missing = LANGS.flatMap((l) => [...new Set([...messages, ...metaTexts])].filter((m) => !load(l)[normalize(m)]).map((m) => `${l}: ${m}`));
     expect(missing).toEqual([]);
     expect(Object.keys(own).sort()).toEqual(['application', 'description', 'title']);
     expect(PAGE.metadata.title).toMatch(/규격 부품 CAD 생성기.*STEP·DXF 무료 다운로드/);

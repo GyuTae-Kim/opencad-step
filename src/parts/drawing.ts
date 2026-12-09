@@ -16,7 +16,7 @@ export type Entity =
   /** 호: start에서 end까지 반시계(도) */
   | { type: 'arc'; layer: Layer; c: XY; r: number; start: number; end: number }
   /** 글: at이 글 가운데, angle은 도(0 또는 90) */
-  | { type: 'text'; layer: Layer; at: XY; h: number; text: string; angle: number };
+  | { type: 'label'; layer: Layer; at: XY; h: number; text: string; angle: number };
 
 export interface Drawing {
   entities: Entity[];
@@ -53,7 +53,7 @@ class Pen {
     this.out.push({ type: 'arc', layer, c, r, start, end });
   }
   text(at: XY, text: string, angle = 0): void {
-    this.out.push({ type: 'text', layer: 'DIM', at, h: this.th, text, angle });
+    this.out.push({ type: 'label', layer: 'DIM', at, h: this.th, text, angle });
   }
   /** 가로·세로 중심선(형체 밖으로 글 높이만큼) */
   centerH(y: number, x0: number, x1: number): void {
@@ -159,7 +159,7 @@ function boltShank(p: Pen, c: PartChoice, d: number, P: number): void {
 }
 
 /** 치수 글 높이: 도면 크기(정면도의 큰 쪽)에 맞춰 0.7~5 mm */
-const textHeightFor = (extent: number): number => Math.min(5, Math.max(0.7, extent / 25));
+const textHeightFor = (size: number): number => Math.min(5, Math.max(0.7, size / 25));
 
 function capScrew(c: PartChoice): Pen {
   const { d, P, dk, k, s, t, b } = rowOf('iso4762', c.size);

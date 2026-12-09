@@ -91,7 +91,7 @@ describe('부품마다 도면', () => {
       // 도형 범위(머리 $EXTMIN·$EXTMAX)
       const inside = (x: number, y: number) => x >= d.min[0] - 1e-9 && x <= d.max[0] + 1e-9 && y >= d.min[1] - 1e-9 && y <= d.max[1] + 1e-9;
       for (const e of d.entities) {
-        const pts: (readonly [number, number])[] = e.type === 'line' ? [e.a, e.b] : e.type === 'text' ? [e.at] : [[e.c[0] - e.r, e.c[1] - e.r], [e.c[0] + e.r, e.c[1] + e.r]];
+        const pts: (readonly [number, number])[] = e.type === 'line' ? [e.a, e.b] : e.type === 'label' ? [e.at] : [[e.c[0] - e.r, e.c[1] - e.r], [e.c[0] + e.r, e.c[1] + e.r]];
         if (!pts.every((q) => inside(q[0], q[1]))) bad.push(`${tag}: 범위 밖 ${e.type}`);
       }
       const dxf = drawingToDxf(d);
@@ -148,7 +148,7 @@ describe('부품마다 도면', () => {
     const thinYs = (d: Drawing) => [...new Set(d.entities.filter((e) => e.type === 'line' && e.layer === 'THIN').flatMap((e) => (e.type === 'line' ? [Math.abs(e.a[1])] : [])))];
     const full = partDrawing({ kind: 'iso4762', size: 'M10', length: 30 });
     expect(thinYs(full).map((y) => y.toFixed(4))).toEqual([(minorExternal(10, 1.5) / 2).toFixed(4)]);
-    const texts = (d: Drawing) => d.entities.flatMap((e) => (e.type === 'text' ? [e.text] : []));
+    const texts = (d: Drawing) => d.entities.flatMap((e) => (e.type === 'label' ? [e.text] : []));
     expect(texts(full).sort()).toEqual(['10', '30', '8', 'M10', 'Ø16'].sort());
     const partial = partDrawing({ kind: 'iso4762', size: 'M10', length: 60 });
     expect(texts(partial)).toContain('(32)');
@@ -167,7 +167,7 @@ describe('부품마다 도면', () => {
     expect(d.entities.filter((e) => e.layer === 'THIN').length).toBe(4);
     const radii = d.entities.flatMap((e) => (e.type === 'circle' ? [e.r] : [])).sort((a, b) => a - b);
     expect(radii).toEqual([12.5, 13.5, 25, 26]);
-    expect(d.entities.flatMap((e) => (e.type === 'text' ? [e.text] : [])).sort()).toEqual(['15', 'Ø25', 'Ø52'].sort());
+    expect(d.entities.flatMap((e) => (e.type === 'label' ? [e.text] : [])).sort()).toEqual(['15', 'Ø25', 'Ø52'].sort());
   });
 
   it('치수 글 높이는 도면 크기에 맞춰 0.7~5 mm, DXF 선 무늬 길이도 그 높이에 맞춘다', () => {

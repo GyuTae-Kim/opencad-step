@@ -115,6 +115,9 @@ const SITES: Record<string, Site[]> = {
   'src/convert/page.ts': [['const w = await (ready ??= load().then(', 1, 'P27']],
   'src/convert/queue.ts': [['void this.pump();', 2, 'P28']],
   'src/convert/tool.ts': [["on(zip, 'click', () => void zipAll());", 1, 'P29']],
+  // 규격 부품 CAD 쪽(앱 밖 다른 쪽): 번역층(P19와 같음), 「3D 뷰어에서 보기」(P30 — openViewer가 저장소 거절을 try·catch로 잡아 「넘기지 못했습니다」, 그 뒤는 던지지 않는 글쓰기·주소 옮기기)
+  'src/parts/main.ts': [['void installLocalization(', 1, 'P19']],
+  'src/parts/page.ts': [['void openViewer()', 1, 'P30']],
   'src/app/treeview.ts': [
     ['void findToFilter(ev)', 1, 'K'],
     ['return void ev.preventDefault()', 1, 'K'],

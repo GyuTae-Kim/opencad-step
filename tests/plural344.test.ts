@@ -97,8 +97,8 @@ describe('344차 (A) 수에 따른 말 꼴 — 한국어 조사·영어·독일�
       expect(MOVED.filter((k) => !c[k]).map((k) => `${code}: ${k}`)).toEqual([]);
       expect(Object.keys(c).filter((k) => PARTICLE.test(k)), code).toEqual(Object.keys(NAME_SLOTS));
     }
-    // 두 꼴(「{0}을(를)」·「{0}이(가)」·「{0}{1}은(는)」)은 그대로 둔다 — 이 앱 343차까지 9, 344차 +2
-    expect(Object.keys(EN).filter((k) => /\{\d+\}(?:\([^)]*\))?(?:은|는|이|가|을|를|와|과)\(/.test(k)).length).toBe(11);
+    // 두 꼴(「{0}을(를)」·「{0}이(가)」·「{0}{1}은(는)」)은 그대로 둔다 — 이 앱 343차까지 9, 344차 +2, 규격 부품 CAD 쪽 상태 글 「{0}을(를) STEP 뷰어에서 엽니다.」 +1
+    expect(Object.keys(EN).filter((k) => /\{\d+\}(?:\([^)]*\))?(?:은|는|이|가|을|를|와|과)\(/.test(k)).length).toBe(12);
   });
 
   it('src: 틀 자리 바로 뒤 한 꼴 받침 조사는 이름·고정 끝 글 자리 표뿐이다(주석 빼고)', () => {

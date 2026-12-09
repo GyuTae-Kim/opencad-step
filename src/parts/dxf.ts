@@ -24,7 +24,7 @@ function f(x: number): string {
 const pairs = (...kv: (string | number)[]): string[] => kv.map(String);
 
 function entity(e: Entity): string[] {
-  const head = ['0', e.type === 'text' ? 'TEXT' : e.type.toUpperCase(), '8', e.layer];
+  const head = ['0', e.type === 'label' ? 'TEXT' : e.type.toUpperCase(), '8', e.layer];
   switch (e.type) {
     case 'line':
       return [...head, ...pairs(10, f(e.a[0]), 20, f(e.a[1]), 30, '0.0', 11, f(e.b[0]), 21, f(e.b[1]), 31, '0.0')];
@@ -32,7 +32,7 @@ function entity(e: Entity): string[] {
       return [...head, ...pairs(10, f(e.c[0]), 20, f(e.c[1]), 30, '0.0', 40, f(e.r))];
     case 'arc':
       return [...head, ...pairs(10, f(e.c[0]), 20, f(e.c[1]), 30, '0.0', 40, f(e.r), 50, f(e.start), 51, f(e.end))];
-    case 'text':
+    case 'label':
       // 가운데 맞춤(72 = 1 가운데, 73 = 2 가운데): 맞춤 점 11·21이 글 가운데
       return [...head, ...pairs(10, f(e.at[0]), 20, f(e.at[1]), 30, '0.0', 40, f(e.h), 1, e.text.replace(/Ø/g, '%%c'), 50, f(e.angle), 72, 1, 73, 2, 11, f(e.at[0]), 21, f(e.at[1]), 31, '0.0')];
   }

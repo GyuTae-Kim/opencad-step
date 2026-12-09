@@ -97,6 +97,8 @@ const ROWS: Row[] = [
   { id: 'U1', kind: 'URL', when: '동작마다', file: APP, at: "const a = h('a', { href: URL.createObjectURL(blob), download: name });", off: [APP, 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);'] },
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 내려받기·ZIP 저장마다 임시 주소 — 앱 U1과 같은 거둠
   { id: 'U2', kind: 'URL', when: '동작마다', file: 'src/convert/tool.ts', at: "const a = h('a', { href: URL.createObjectURL(blob), download: name, hidden: true });", off: ['src/convert/tool.ts', 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);'] },
+  // 규격 부품 CAD 쪽(앱 밖 다른 쪽): STEP·DXF 받기마다 임시 주소 — U2와 같은 거둠
+  { id: 'U3', kind: 'URL', when: '동작마다', file: 'src/parts/page.ts', at: 'a.href = URL.createObjectURL(blob);', off: ['src/parts/page.ts', 'setTimeout(() => URL.revokeObjectURL(a.href), 4000);'] },
   { id: 'O1', kind: '관찰자', when: '앱 평생', file: I18N, at: 'const titleObserver = new MutationObserver(() => {', off: [I18N, 'observer.disconnect(); titleObserver.disconnect();'] },
   { id: 'O2', kind: '관찰자', when: '앱 평생', file: KEYNAV, at: 'const mo = new MutationObserver(', off: [KEYNAV, 'mo.disconnect();'] },
   { id: 'O3', kind: '관찰자', when: '동작마다', file: MENU, at: 'const sized = typeof ResizeObserver', off: [MENU, 'sized?.disconnect();'] },
@@ -133,8 +135,8 @@ describe('284차 감사 표(소스 글): 문서마다·동작마다 거는 것�
     const want: [string, RegExp, Record<string, number>][] = [
       // 워커: 해석 하나(다시 씀)·간섭 검사(검사마다)
       ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1 }],
-      ['createObjectURL(', /\bcreateObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1 }],
-      ['revokeObjectURL(', /\brevokeObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1 }],
+      ['createObjectURL(', /\bcreateObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
+      ['revokeObjectURL(', /\brevokeObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['new ResizeObserver(', /\bnew ResizeObserver\(/g, { [LAVOID]: 1, [MENU]: 1, [RESIZE]: 1, [TREE]: 1 }],
       ['new MutationObserver(', /\bnew MutationObserver\(/g, { [I18N]: 2, [KEYNAV]: 1 }],
       ['setInterval(', /\bsetInterval\(/g, {}],
