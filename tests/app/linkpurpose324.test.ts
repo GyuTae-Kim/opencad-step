@@ -293,8 +293,8 @@ describe('324차 소스 글·사전: 링크 자리 표·새 창 rel·정적 소�
       byText.set(text, href);
       for (const [l, cat] of cats) if (typeof cat[text] !== 'string' || /[가-힣]/.test(cat[text]!) || vague(cat[text]!)) bad.push(`${l}: 「${text}」 번역 없음·한글·목적 없음`);
     }
-    // STEP STL 변환 쪽: 앱 안 도구 쪽 링크 줄 「도구: STEP STL 변환」을 더해 6 → 7(같은 창 — 같은 앱 안 쪽)
-    expect([bad, boot.length], bad.join('\n')).toEqual([[], 7]);
+    // STEP STL 변환 쪽: 앱 안 도구 쪽 링크 줄 「도구: STEP STL 변환」을 더해 6 → 7(같은 창 — 같은 앱 안 쪽). 규격 부품 CAD 쪽 링크를 같은 줄에 7 → 8
+    expect([bad, boot.length], bad.join('\n')).toEqual([[], 8]);
   });
 
   // IFC 뷰어 단추(PR #502): 새 탭으로 여는 단추 이름(BUTTON_OPENS)도 같은 셈

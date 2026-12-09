@@ -1,0 +1,27 @@
+{
+  "title": "규격 부품 CAD 생성기 — 볼트·너트·와셔·베어링·키 STEP·DXF 무료 다운로드 | OpenCAD",
+  "description": "ISO·KS 규격 볼트, 너트, 와셔, 깊은 홈 볼 베어링, 평행 키를 호칭 치수로 골라 3D STEP 파일과 2D DXF 도면을 무료로 받습니다. M3~M24 볼트와 너트, 6000·6200·6300 베어링 치수 표도 함께 싣고, 파일은 브라우저에서 바로 만듭니다.",
+  "application": {
+    "name": "OpenCAD 규격 부품 CAD 생성기",
+    "alternateName": "규격 부품 CAD",
+    "applicationCategory": "DesignApplication",
+    "applicationSubCategory": "규격 부품 CAD 생성 도구",
+    "operatingSystem": "Web browser",
+    "browserRequirements": "JavaScript 지원 브라우저",
+    "isAccessibleForFree": true,
+    "license": "https://github.com/GyuTae-Kim/opencad-step/blob/main/LICENSE",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "KRW"
+    },
+    "featureList": [
+      "육각 구멍붙이 볼트(ISO 4762)와 육각 볼트(ISO 4017) M3~M24 STEP·DXF",
+      "육각 너트(ISO 4032)와 평와셔(ISO 7089) STEP·DXF",
+      "깊은 홈 볼 베어링 6000·6200·6300 계열 외형 모형",
+      "평행 키 A형(KS B 1311, DIN 6885-1) STEP·DXF",
+      "부품마다 치수 표와 도면 미리보기"
+    ],
+    "sameAs": "https://github.com/GyuTae-Kim/opencad-step"
+  }
+}

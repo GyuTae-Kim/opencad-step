@@ -381,6 +381,8 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
   'src/worker/parse.worker.ts': [['r', '해석 쉼', false]],
   // STEP STL 변환 쪽: 내려받기 임시 주소 거두기(앱 내려받기와 같은 일 — 닫지 않음)
   'src/convert/tool.ts': [['() =>', '내려받기 주소 거두기(STEP STL 변환 쪽)', false]],
+  // 규격 부품 CAD 쪽: STEP·DXF 내려받기 임시 주소 거두기(닫지 않음)
+  'src/parts/page.ts': [['() =>', '내려받기 주소 거두기(규격 부품 CAD 쪽)', false]],
 };
 
 describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
@@ -424,7 +426,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(codeOf(dom)).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 17(283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 17(283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));

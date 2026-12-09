@@ -386,6 +386,42 @@ const ROWS: Row[] = [
     sites: { ['src/convert/tool.ts children']: 1 },
     proof: [['src/convert/tool.ts', /title\.replaceChildren\(\.\.\.spec\.title\(queue\.target\)\);/]],
   },
+  // ── 규격 부품 CAD 쪽(standard-parts/index.html — 앱 밖 다른 쪽, src/parts). 상태 칸의 역할은 쪽 HTML에 있다(#sp-status role=status)
+  {
+    id: 'S5',
+    what: '규격 부품 CAD 쪽 상태 칸(#sp-status role=status, 처음부터 빈 채 붙어 있음) — 만든 파일(STEP·DXF)·STEP 뷰어로 넘기기·넘기지 못함, 고르기를 바꾸면 비움, 고른 언어 받기 실패',
+    kind: '결과',
+    heard: 'status',
+    sites: { ['src/parts/page.ts text']: 1, ['src/parts/main.ts text']: 1 },
+    proof: [
+      ['src/parts/page.ts', /const say = \(text: string\): void => \{\n {4}status\.textContent = text;/],
+      ['src/parts/main.ts', /if \(status\) status\.textContent = '고른 언어를 받지 못했습니다\.';/],
+    ],
+  },
+  {
+    id: 'S6',
+    what: '규격 부품 CAD 쪽 도면 미리보기 제목(figcaption — 고른 부품의 호칭, SVG 그림의 이름). 고른 값은 초점이 있는 고르기 칸이 읽힌다',
+    kind: '이름표',
+    heard: 'out',
+    sites: { ['src/parts/page.ts text']: 1 },
+    proof: [['src/parts/page.ts', /caption\.textContent = designation\(current\);/]],
+  },
+  {
+    id: 'S7',
+    what: '규격 부품 CAD 쪽 도면 미리보기 갈기(role=img SVG — 이름은 제목 칸 S6)',
+    kind: '정적',
+    heard: 'out',
+    sites: { ['src/parts/page.ts children']: 1 },
+    proof: [['src/parts/page.ts', /preview\.replaceChildren\(drawingSvg\(partDrawing\(current\), root\.ownerDocument, caption\.id\)\);/]],
+  },
+  {
+    id: 'S8',
+    what: '규격 부품 CAD 쪽 도면 SVG 안의 치수 글(role=img 그림 안 — 하나씩 읽히지 않는다)',
+    kind: '정적',
+    heard: 'out',
+    sites: { ['src/parts/svg.ts text']: 1 },
+    proof: [['src/parts/svg.ts', /t\.textContent = e\.text;/]],
+  },
 ];
 
 /** 알림 칸을 띄우는 꼴(243차 timing243 LAUNCH와 같은 꼴) */
@@ -396,7 +432,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 288차: 열기 끝 알림을 say로(L2 children −1·say +1), 측정 띠 잠금 안내 그 자리 글(N4 text +1) — 55 → 56
   // 374차: 최근 문서 줄 때 글을 0시에 그 자리에서 다시 씀(N15 text +1) — 56 → 57
   // STEP STL 변환 쪽(src/convert): 상태 칸·오류 칸·결과 줄·결과 칸 제목(S1~S4)을 더해 57 → 72·표 26 → 30
-  it('src의 상태 글 쓰는 꼴 여섯 72자리가 파일·꼴마다 표 30줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 11·같은 글을 다른 칸이 4·둔 것 1·셈 밖 14', () => {
+  // 규격 부품 CAD 쪽(src/parts): 상태 칸·미리보기 제목·미리보기 그림·그림 안 치수 글(S5~S8)을 더해 72 → 77·표 30 → 34
+  it('src의 상태 글 쓰는 꼴 여섯 77자리가 파일·꼴마다 표 34줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 12·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -407,16 +444,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([30, 72]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([34, 77]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
-      ['L2', 'L3', 'L5', 'N1', 'S1'],
+      ['L2', 'L3', 'L5', 'N1', 'S1', 'S5'],
       ['L8', 'S2'],
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3'],
       ['N7'],
-      14,
+      17,
     ]);
     expect(ROWS.filter((r) => r.fix).map((r) => [r.id, r.fix])).toEqual([
       ['L6', 'F3'],

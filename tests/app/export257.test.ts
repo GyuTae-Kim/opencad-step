@@ -98,6 +98,9 @@ const SITES: Record<string, number[]> = {
   'src/convert/make.ts': [0, 0, 0, 0, 0, 0, 1, 0],
   'src/convert/tool.ts': [0, 0, 1, 1, 2, 0, 0, 0],
   'src/convert/zip.ts': [0, 0, 0, 0, 0, 0, 2, 0],
+  // 규격 부품 CAD 쪽(앱 밖 다른 쪽): 내려받기(saveBlob — STEP STL 변환 쪽과 같은 꼴: 임시 주소 만들고 거둠), DXF 받기 trackExport('dxf') 하나(공용 통계 형식에 STEP 없음),
+  // 만든 글을 담는 Blob 둘(STEP — 받기·3D 뷰어 넘기기가 함께 쓰는 stepFile, DXF)
+  'src/parts/page.ts': [0, 0, 1, 1, 1, 0, 2, 0],
 };
 
 describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {

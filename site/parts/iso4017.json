@@ -1,0 +1,33 @@
+{
+  "id": "iso4017",
+  "standard": "ISO 4017:2022",
+  "checked": "2026-12-10",
+  "units": "mm",
+  "sources": [
+    "ISO 4017:2022 공개 미리보기(표 1·표 3, 제품 등급 A 길이 범위) — https://cdn.standards.iteh.ai/samples/72585/1179998ddd594550a909d6e13c416f3e/ISO-4017-2022.pdf",
+    "ISO 4017:2011 공개 미리보기(같은 치수, 등급 A/B 경계 점선) — https://cdn.standards.iteh.ai/samples/56449/d8c34087db8a46c18ebf50bfd03b81a5/ISO-4017-2011.pdf",
+    "ISO 4017:2014 공개 미리보기(M3~M6) — https://cdn.standards.iteh.ai/samples/63206/dd63a69c4be3432aac1914bccda73b2c/ISO-4017-2014.pdf",
+    "fasten.it DIN EN ISO 4017 — https://fasten.it/norms/norm/din_en_iso_4017",
+    "fasteners.eu ISO 4017 — https://www.fasteners.eu/standards/ISO/4017/",
+    "Westfield Fasteners ISO 4017 사양 — https://westfieldfasteners.co.uk/Standards/ScrewBolt-HexHd4017-M-THRfull.pdf"
+  ],
+  "notes": [
+    "s는 맞변 호칭(최대), k는 머리 높이 호칭, e는 제품 등급 A의 맞모서리 최소값입니다.",
+    "길이 l 범위는 제품 등급 A 범위입니다(2022판 표 1, 2011판의 등급 경계와 같음). 그보다 긴 등급 B 길이(M16~M24의 160~200)는 한 자료에서만 확인해 넣지 않았습니다.",
+    "옛 DIN 933은 M10 맞변 17, M12 맞변 19라 ISO 값(16·18)과 다릅니다. 이 표는 ISO 값입니다.",
+    "s·k·e·P는 ISO 판 셋과 유통사 자료 셋이 같았습니다(fasten.it의 M20 등급 B e 32.85는 오기, fasteners.eu의 M5 피치 0,38은 오기로 보고 ISO 원문을 따랐습니다)."
+  ],
+  "lengths": [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150],
+  "rows": [
+    { "size": "M3", "d": 3, "P": 0.5, "s": 5.5, "k": 2, "e": 6.01, "lMin": 6, "lMax": 30 },
+    { "size": "M4", "d": 4, "P": 0.7, "s": 7, "k": 2.8, "e": 7.66, "lMin": 8, "lMax": 40 },
+    { "size": "M5", "d": 5, "P": 0.8, "s": 8, "k": 3.5, "e": 8.79, "lMin": 10, "lMax": 50 },
+    { "size": "M6", "d": 6, "P": 1, "s": 10, "k": 4, "e": 11.05, "lMin": 12, "lMax": 60 },
+    { "size": "M8", "d": 8, "P": 1.25, "s": 13, "k": 5.3, "e": 14.38, "lMin": 16, "lMax": 80 },
+    { "size": "M10", "d": 10, "P": 1.5, "s": 16, "k": 6.4, "e": 17.77, "lMin": 20, "lMax": 100 },
+    { "size": "M12", "d": 12, "P": 1.75, "s": 18, "k": 7.5, "e": 20.03, "lMin": 25, "lMax": 120 },
+    { "size": "M16", "d": 16, "P": 2, "s": 24, "k": 10, "e": 26.75, "lMin": 30, "lMax": 150 },
+    { "size": "M20", "d": 20, "P": 2.5, "s": 30, "k": 12.5, "e": 33.53, "lMin": 40, "lMax": 150 },
+    { "size": "M24", "d": 24, "P": 3, "s": 36, "k": 15, "e": 39.98, "lMin": 50, "lMax": 150 }
+  ]
+}
