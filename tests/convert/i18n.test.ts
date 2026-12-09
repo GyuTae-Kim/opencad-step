@@ -146,7 +146,8 @@ describe('STEP STL 변환 쪽 번역', () => {
 describe('공용 설정(opencad-site-kit 프리셋)과 시작 화면 도구 줄', () => {
   it('도구 쪽이 방문 통계 쪽(주소·「OpenCAD | 쪽 이름」 — 앱 step으로 센다)과 번역기의 주소 규칙 뿌리에 있다', () => {
     const roots = site.pages.map((p) => new URL(p.url).pathname);
-    expect(roots).toEqual(['/opencad-step/step-stl-converter/']);
+    // 규격 부품 CAD 쪽(standard-parts/)이 둘째 도구 쪽 — 그 쪽 번역은 tests/parts/i18n.test.ts
+    expect(roots).toEqual(['/opencad-step/step-stl-converter/', '/opencad-step/standard-parts/']);
     expect(OPENCAD_ANALYTICS.apps.step!.pages).toEqual(site.pages.map((p) => ({ path: new URL(p.url).pathname, title: `OpenCAD | ${p.name}` })));
     for (const r of roots) expect(OPENCAD_SITE.routes.apps, r).toContain(r);
   });
