@@ -61,7 +61,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('294차: 연타 고침 줄·새 듣개 0', () => {
-  it('고침 줄이 있고, 한 번만 누르기 열하나(app.ts)·하나(panelview.ts), 듣개 수는 그대로', () => {
+  it('고침 줄이 있고, 한 번만 누르기 열다섯(app.ts)·하나(panelview.ts), 듣개 수는 그대로', () => {
     const bad = FIXES.filter(([, , file, re]) => !re.test(read(file))).map(([id, what, file, re]) => `${id} ${what} ${file} ${re}`);
     const count = (file: string, re: RegExp): number => read(file).match(re)?.length ?? 0;
     const listen = /addEventListener\(/g;
@@ -75,7 +75,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
     // 320차: app.ts 듣기 53 → 54(쪽 첫 칸 건너뛰기 단추 click — 생성자 한 번, 누르면 초점만 옮겨 연타해도 같은 자리 — bypass320·listeners252)
     // 371차: app.ts 듣기 54 → 55(창 online — 생성자 bindWindow 한 번, 누르기 아님 — online371·listeners252 W20)
     // 372차: app.ts 듣기 55 → 56 · 한 번만 누르기 11 → 12(online에 끊긴 때 단추 없이 뜬 알림에 다는 「새로 고침」 click — toast() 단추와 같이 once, 알림과 함께 사라짐 — onlinereload372)
-    expect(got).toEqual({ bad: [], once: [12, 1], listen: [56, 6, 5, 6, 18, 6], ro: 1 });
+    // 파일 주소로 열기(openurl): app.ts 듣기 56 → 60 · 한 번만 누르기 12 → 15(시작 화면 「주소로 열기」·확인 창 「열기」「취소」 click — once, 「주소로 열기」 상자의 form submit — 단추·Enter 한 길)
+    expect(got).toEqual({ bad: [], once: [15, 1], listen: [60, 6, 5, 6, 18, 6], ro: 1 });
   });
 });
 

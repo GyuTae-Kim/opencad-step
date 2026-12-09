@@ -118,7 +118,8 @@ const SITE = {
 };
 /** 알림 칸 자리 표(파일 → 꼴 → 수, 판정표 id): 새 자리는 .runtime/r288 (A) 표·README 288차 문단에 판정을 적어야 통과 */
 const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]> = {
-  [APP]: [{ live: 2, role: 5, progress: 1 }, 'L1 sayEl·L2 단계 칸·L3 진행 막대·L4 알림 상자와 알림마다 role·L5 측정 띠 글·L6 격리 띠 둘'],
+  // L10 파일 주소로 열기: 「주소로 열기」 상자의 까닭 글(role=alert — 받지 않는 주소를 낼 때만 글을 넣는 오류 칸, 상자 안이라 알림 칸 대신)
+  [APP]: [{ live: 2, role: 6, progress: 1 }, 'L1 sayEl·L2 단계 칸·L3 진행 막대·L4 알림 상자와 알림마다 role·L5 측정 띠 글·L6 격리 띠 둘·L10 주소로 열기 까닭 글'],
   [PANEL]: [{ live: 2 }, 'L7 아래 띠(만들 때 polite·footLive 켬끔)'],
   'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
   'src/app/panelview.ts': [{ role: 1 }, 'L9 간섭 검사 오류 줄(role=alert — 갈아 끼울 때만)'],
@@ -145,7 +146,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       codeOf(read(f))
         .split('\n')
         .filter((l) => /'alert'/.test(l))
-        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'"))] as const),
+        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
     );
     // 'error' 종류 알림을 띄우는 줄(형 글 — kind?: 'info' | 'warn' | 'error' — 과 알림을 만드는 줄은 뺌)
     const errorToasts = files.flatMap((f) =>
@@ -162,8 +163,9 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       // showError(열기 실패)만 parts로 오류 알림
       showError: /\n {2}private showError\(parts: string\[\], [^\n]*\n[^\n]*\n[^\n]*\n {4}const close = this\.toast\(parts, 'error', 9000, action\);/.test(app),
     }).toEqual({
-      // 알림(kind error만 alert)·간섭 검사 오류 줄(갈아 끼울 때만) 두 자리뿐
+      // 알림(kind error만 alert)·주소로 열기 상자 까닭 글(받지 않는 주소일 때만 글)·간섭 검사 오류 줄(갈아 끼울 때만) 세 자리뿐
       alerts: [
+        [APP, true],
         [APP, true],
         ['src/app/panelview.ts', true],
       ],

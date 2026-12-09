@@ -188,6 +188,18 @@ const ROWS: Row[] = [
       [APP, /const close = this\.toast\(parts, 'error', 9000, action\);\s*this\.updateAll\(\);/],
     ],
   },
+  // 파일 주소로 열기(openurl): 「주소로 열기」 상자의 까닭 글 칸(role=alert — 받지 않는 주소를 낼 때만 글을 넣음, 상자 안이라 알림 칸 대신)
+  {
+    id: 'L10',
+    what: '「주소로 열기」 상자 까닭 글(p.dlg-error role=alert — 받지 않는 주소를 낸 때만 글, 칸에 aria-invalid·설명 이음)',
+    kind: '오류',
+    heard: 'alert',
+    sites: { [`${APP} text`]: 1, [`${APP} role`]: 1 },
+    proof: [
+      [APP, /const say = h\('p', \{ class: 'dlg-error', id: errorId, role: 'alert', 'data-i18n-ui': '', hidden: true \}\);/],
+      [APP, /say\.textContent = OPEN_REFUSED\[t\.reason\];/],
+    ],
+  },
   {
     id: 'N1',
     what: '이름 거르기 결과 수(「맞는 마디 {0}개 (조상 마디와 함께 보입니다)」·1개 열쇠·「맞는 마디가 없습니다.」) — 244차: 같은 글을 L2로(거르기 값이 바뀌어 다시 그렸을 때 한 번)',
@@ -433,7 +445,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 374차: 최근 문서 줄 때 글을 0시에 그 자리에서 다시 씀(N15 text +1) — 56 → 57
   // STEP STL 변환 쪽(src/convert): 상태 칸·오류 칸·결과 줄·결과 칸 제목(S1~S4)을 더해 57 → 72·표 26 → 30
   // 규격 부품 CAD 쪽(src/parts): 상태 칸·미리보기 제목·미리보기 그림·그림 안 치수 글(S5~S8)을 더해 72 → 77·표 30 → 34
-  it('src의 상태 글 쓰는 꼴 여섯 77자리가 파일·꼴마다 표 34줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 12·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
+  // 파일 주소로 열기(openurl): 「주소로 열기」 상자 까닭 글(L10 — role·글 한 자리씩)을 더해 77 → 79·표 34 → 35
+  it('src의 상태 글 쓰는 꼴 여섯 79자리가 파일·꼴마다 표 35줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -444,12 +457,12 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([34, 77]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([35, 79]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
       ['L2', 'L3', 'L5', 'N1', 'S1', 'S5'],
-      ['L8', 'S2'],
+      ['L8', 'L10', 'S2'],
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3'],
       ['N7'],
@@ -470,15 +483,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 314차: 최근 문서 지운 뒤 「되돌리기」 알림 하나(timing243 A5 — app.ts forgetRecent, undo314)를 더해 71 → 72(띄우는 자리 68 + 넘기는 자리 4)
   // 357차: 빈 목록 놓기 알림(timing243 W6 — app.ts bindWindow 놓기, emptydrop357)을 더해 72 → 73(띄우는 자리 69 + 넘기는 자리 4)
   // IFC 뷰어 단추(PR #502): IFC 안내 오류 알림(timing243 A6 — app.ts load catch의 showError, 「IFC 뷰어 열기」)을 더해 73 → 74(띄우는 자리 70 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 74(띄우는 자리 70 + 넘기는 자리 4)', () => {
+  // 파일 주소로 열기(openurl): 받지 않는 주소·「원래 주소 열기」·파일 링크 복사 안내·대체 길 경고(timing243 E1·A7·I2·W7)를 더해 74 → 78(띄우는 자리 74 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 78(띄우는 자리 74 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(74);
+    expect(n).toBe(78);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([19, 70, 14, 56]);');
+    expect(t243).toContain('.toEqual([20, 74, 15, 59]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

@@ -408,6 +408,28 @@ const ROWS: Row[] = [
       [PANEL, "this.body.append(section('부품별 보이기', g.el));"],
     ],
   },
+  // 파일 주소로 열기(openurl): 시작 화면 「주소로 열기」 상자의 주소 칸(눌러 열 때 만듦 — 그린 화면 밖)
+  {
+    id: 'F17',
+    at: 'app.ts showOpenAddress',
+    file: APP,
+    line: "const input = h('input', { type: 'url', class: 'dlg-input'",
+    kind: '주소 칸 input.dlg-input[url](파일 주소로 열기)',
+    seen: '감싼 label.dlg-row 안 span.dlg-label 「파일 주소」 + 밑 안내 「GitHub 파일 주소도 됩니다.」',
+    form: '안내 글(aria-describedby — GitHub 파일 쪽 주소도 받음) + 자리 글 「https://」(덧붙임), 받지 않는 주소는 aria-invalid·까닭 글 설명 이음',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/app.ts input.dlg-input[url]',
+    sel: 'input.dlg-input[type=url]',
+    undrawn: true,
+    find: (el) => [el.closest('label.dlg-row')?.querySelector(':scope > .dlg-label'), document.getElementById(el.getAttribute('aria-describedby') ?? '')],
+    proof: [
+      [APP, "h('label', { class: 'dlg-row dlg-field' }, h('span', { class: 'dlg-label' }, '파일 주소'), input),"],
+      [APP, "h('span', { class: 'dlg-hint', id: hintId }, 'GitHub 파일 주소도 됩니다.'),"],
+    ],
+  },
 ];
 
 /** placeholder 줄(`git grep -n placeholder -- src` — 5줄) */
@@ -416,6 +438,7 @@ const PLACEHOLDERS: [file: string, line: string, what: string][] = [
   [I18N, "attributeFilter:['title','aria-label','aria-description','placeholder','alt','href']", '번역층이 지켜보는 속성(칸 아님)'],
   [PANEL, 'placeholder: tip,', 'F9 이름 거르기 — 돋보기·묶음 제목과 함께(자리 글만이 아님)'],
   [PROPS, "placeholder: 'g/cm³' })", 'F13 밀도 — 보이는 이름표가 단위를 이미 품음(덧붙임)'],
+  [APP, "placeholder: 'https://'", 'F17 파일 주소 — 보이는 이름표·안내 글이 따로(자리 글만이 아님)'],
   ['src/app/styles.css', 'input::placeholder {', '자리 글 색(대비 — 칸 아님)'],
 ];
 
@@ -657,9 +680,9 @@ afterEach(() => {
 // ───────────────────────── 시험 ─────────────────────────
 
 describe('247차: 입력 칸 감사 표(소스 글)', () => {
-  it('리드 grep 꼴 src 줄 16(12파일)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
+  it('리드 grep 꼴 src 줄 17(12파일 — 파일 주소로 열기 F17 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
     const lines = leadLines(SRC);
-    expect(lines.length).toBe(16);
+    expect(lines.length).toBe(17);
     expect(new Set(lines.map(([f]) => f)).size).toBe(12);
     const got = lines.map(([f, l]) => {
       const rs = ROWS.filter((r) => r.file === f && l.includes(r.line));
@@ -672,10 +695,11 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
       return o;
     };
     // (가) 보이는 칸 11 통과 · 숨은 파일 칸 2·코드 선택자 3 셈 밖, (나) 받는 꼴이 정해진 칸 5 통과, (다) 꼭 넣을 칸 0 — 실패 0
-    expect(tally('ga')).toEqual({ pass: 11, none: 5 });
-    expect(tally('na')).toEqual({ pass: 5, none: 11 });
-    expect(tally('da')).toEqual({ none: 16 });
-    expect(tally('basis')).toEqual({ label: 5, beside: 4, value: 1, icon: 1, out: 5 });
+    // 파일 주소로 열기(openurl): F17(감싼 이름표·안내 글 — 통과)을 더해 보이는 칸 12·받는 꼴 6·17줄
+    expect(tally('ga')).toEqual({ pass: 12, none: 5 });
+    expect(tally('na')).toEqual({ pass: 6, none: 11 });
+    expect(tally('da')).toEqual({ none: 17 });
+    expect(tally('basis')).toEqual({ label: 6, beside: 4, value: 1, icon: 1, out: 5 });
     for (const r of ROWS) {
       expect(r.na === 'pass' ? r.ga : 'pass', `${r.id} 받는 꼴 안내가 있는 칸은 보이는 이름표도`).toBe('pass');
       if (r.basis !== 'out') expect([r.sel, r.find, r.site242].every(Boolean), r.id).toBe(true);
@@ -686,12 +710,13 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표 13·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 5줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표 14·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 6줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');
     const table242 = [...t242.slice(at, t242.indexOf('\n];', at)).matchAll(/\['(src\/app\/[^']+)', '(\w+)'/g)].map((m) => m[1]!).sort();
-    expect(table242).toHaveLength(13);
+    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14)
+    expect(table242).toHaveLength(14);
     expect(ROWS.flatMap((r) => (r.site242 ? [r.site242] : [])).sort()).toEqual(table242);
     // 241차 갈래(그 시험 글을 읽어): 옆 이름표 BESIDE 셋 · 이름표 없음 BARE 둘
     const t241 = read('tests/app/labelname241.test.ts');

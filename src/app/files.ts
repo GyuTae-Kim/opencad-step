@@ -1,6 +1,7 @@
 /**
  * 파일 이름·주소 인자 다루기(순수 함수).
  */
+import { resolveOpenUrl, type OpenUrlRefusal } from 'opencad-site-kit/open-url';
 import { kindName } from '../archive';
 
 /** 예제 모형 파일 이름(예제 본문 sample.ts는 누를 때 받으므로 이름만 여기) */
@@ -82,8 +83,12 @@ export function stemName(name: string): string {
 }
 
 export interface StartQuery {
-  /** ?open=<주소>(같은 출처만) — 풀어 둔 절대 주소 */
+  /** ?open=<주소> — 받아들인 절대 주소(opencad-site-kit/open-url resolveOpenUrl: 같은 사이트, 또는 다른 사이트의 https — GitHub 파일 쪽은 원본 파일 주소) */
   open: string | null;
+  /** 다른 사이트 파일이면 그 사이트 이름(host — 받기 전에 확인 창으로 보인다), 같은 사이트면 null */
+  openSite: string | null;
+  /** 다른 사이트 파일이면 링크에 적힌 파일 주소(절대 — GitHub 파일 쪽 주소면 그 쪽): 받지 못했을 때 「원래 주소 열기」가 연다. 같은 사이트면 null */
+  openPage: string | null;
   /** ?open 값이 있었지만 받아들이지 않은 이유(302차: 빈 값·빈칸도) */
   openError: string | null;
   /** ?sample — 예제 바로 열기 */
@@ -94,46 +99,48 @@ export interface StartQuery {
   shareError: string | null;
 }
 
-/** ?open 주소가 다른 사이트일 때(넘겨진 끝 주소도 — app.ts openUrl) */
+/** 같은 사이트에서 시작한 ?open 주소가 다른 사이트로 넘겨졌을 때(app.ts openUrl — 넘겨진 끝 주소 검사 openUrlFinalAllowed) */
 export const OPEN_SAME_SITE = '?open 주소는 이 페이지와 같은 사이트의 파일만 열 수 있습니다.';
 
 /**
- * 시작 주소 인자 읽기. `?open=`은 이 페이지와 같은 출처(http·https)의 주소만 받는다
- * (다른 사이트 파일을 몰래 받아 오지 않게). `?sample`은 값과 관계없이 예제를 연다.
+ * 파일 주소를 받지 않은 까닭 글(?open=과 시작 화면 「주소로 열기」가 같은 글 — 빈 값만 입구마다 다르다: ?open은 「비어 있습니다」, 주소로 열기는 「넣으십시오」).
+ * 다른 사이트의 http 주소(insecure)는 https만, 주소 안 사용자 이름·암호(credentials)는 받지 않는다(opencad-site-kit/open-url)
+ */
+export const OPEN_REFUSED: Record<OpenUrlRefusal, string> = {
+  empty: '파일 주소를 넣으십시오.',
+  invalid: '파일 주소를 읽지 못했습니다.',
+  scheme: 'http·https 주소의 파일만 열 수 있습니다.',
+  insecure: '다른 사이트의 파일은 https 주소만 열 수 있습니다.',
+  credentials: '사용자 이름·암호가 든 주소는 열 수 없습니다.',
+};
+
+/**
+ * 시작 주소 인자 읽기. `?open=`은 opencad-site-kit/open-url 규칙(resolveOpenUrl): 같은 사이트 파일은 지금처럼 바로 열고, 다른 사이트의 https 파일은
+ * openSite(사이트 이름)를 두어 앱이 받기 전에 확인 창으로 묻는다(사용자가 고른 뒤에만 받는다). `?sample`은 값과 관계없이 예제를 연다.
  * 302차: 알아본 이름(open·recent·share-error)은 빈 값도 있는 것으로 — 전에는 없음과 같아 링크가 알림 없이 아무 일도 하지 않았고 한 번 쓰는 인자는 주소에 남았다
  */
 export function parseStartQuery(search: string, pageHref: string): StartQuery {
   const q = new URLSearchParams(search);
-  const out: StartQuery = { open: null, openError: null, sample: q.has('sample'), recent: q.get('recent'), shareError: q.get('share-error') };
-  const raw = q.get('open')?.trim();
-  if (raw === '') out.openError = '?open 주소가 비어 있습니다.';
-  else if (raw) {
-    const url = sameOriginUrl(raw, pageHref);
-    if (url) out.open = url;
-    else out.openError = OPEN_SAME_SITE;
-  }
+  const out: StartQuery = { open: null, openSite: null, openPage: null, openError: null, sample: q.has('sample'), recent: q.get('recent'), shareError: q.get('share-error') };
+  const raw = q.get('open');
+  if (raw === null) return out;
+  const t = resolveOpenUrl(raw, pageHref);
+  if (t.ok) {
+    out.open = t.url;
+    if (t.crossOrigin) {
+      out.openSite = t.host;
+      out.openPage = new URL(raw.trim(), pageHref).href;
+    }
+  } else out.openError = t.reason === 'empty' ? '?open 주소가 비어 있습니다.' : OPEN_REFUSED[t.reason];
   return out;
 }
 
-/** 상대·절대 주소를 풀어 같은 출처(http·https)면 절대 주소, 아니면 null */
-export function sameOriginUrl(raw: string, pageHref: string): string | null {
-  let page: URL;
-  let url: URL;
-  try {
-    page = new URL(pageHref);
-    url = new URL(raw, page);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  if (url.origin !== page.origin) return null;
-  return url.href;
-}
-
-/** 한 번 쓰고 지울 시작 인자(?recent·?share-error)를 뺀 주소 */
-export function withoutOnceParams(href: string): string {
+/**
+ * 한 번 쓰고 지울 시작 인자(?recent·?share-error)를 뺀 주소. names를 주면 그 인자들을 — 다른 사이트 파일 열기를 취소하면 ?open도 지운다
+ * (새로 고쳐도 같은 확인 창이 다시 뜨지 않게, 앱의 한 번 쓰는 인자 규칙과 같은 길)
+ */
+export function withoutOnceParams(href: string, names: readonly string[] = ['recent', 'share-error']): string {
   const u = new URL(href);
-  u.searchParams.delete('recent');
-  u.searchParams.delete('share-error');
+  for (const n of names) u.searchParams.delete(n);
   return u.pathname + (u.searchParams.toString() ? `?${u.searchParams}` : '') + u.hash;
 }

@@ -80,6 +80,10 @@ const SITES: Record<string, Site[]> = {
     ['void this.copyMeasureCsv()', 1, 'P17'],
     ['void this.copyPmiCsv()', 1, 'P17'],
     ['void this.copyViewLink()', 1, 'P17'],
+    // 파일 주소로 열기(openurl): 파일 링크 복사(P17 꼴 — writeText는 try 안, catch는 알림만)·「주소로 열기」 상자의 열기(P31 — openUrl은 받지 않는 주소를 기다림 없이 알리고,
+    // 받기·해석 실패는 load catch가 받는다: 거절 안 함)
+    ['void this.copyFileLink()', 1, 'P17'],
+    ['void this.openUrl(input.value)', 1, 'P31'],
     ['this.tweakDrops = this.tweakDrops.then(() => this.dropTweaks(f, d)).catch(console.error)', 1, 'P16'],
     ['void nextPaint().then(put)', 1, 'P25'],
     // 302차: 주소 받기(openUrl)의 fetch·read·arrayBuffer 거절을 알기 쉬운 글로 바꿔 다시 던짐(신호가 끊긴 AbortError는 그대로) — load의 await 안이라 load catch가 받는다(거부 아님)
@@ -178,7 +182,8 @@ describe('286차 1부: 약속 자리 감사 표·전역 처리 판단·고침 �
     const bad: string[] = [];
     if (!/\n {2}private keepDocQuality\(\): void \{\n\s*const q = this\.source\?\.quality;\n\s*if \(q && this\.display\.quality !== q\) this\.setDisplay\(\{ quality: q \}\);\n {2}\}\n/.test(app)) bad.push('G1 keepDocQuality 메서드');
     if (!/\n {2}cancel\(\): void \{[\s\S]*?this\.setLoading\(null\);[\s\S]*?this\.keepDocQuality\(\);\s*this\.toast\('열기를 취소했습니다\.'\);/.test(app)) bad.push('G1 cancel이 keepDocQuality');
-    if (!/if \(e instanceof ParseCancelled \|\| \(e instanceof DOMException && e\.name === 'AbortError'\)\) return false;[\s\S]{0,600}?this\.keepDocQuality\(\);[\s\S]{0,1500}?\} finally \{/.test(app)) bad.push('G1 load catch가 keepDocQuality');
+    // 파일 주소로 열기(openurl): catch 끝 갈래에 다른 사이트 받기 실패(SiteFetchFailed — 「원래 주소 열기」) 한 줄이 더해져 catch 몸 상한 1500 → 2000
+    if (!/if \(e instanceof ParseCancelled \|\| \(e instanceof DOMException && e\.name === 'AbortError'\)\) return false;[\s\S]{0,600}?this\.keepDocQuality\(\);[\s\S]{0,2000}?\} finally \{/.test(app)) bad.push('G1 load catch가 keepDocQuality');
     if ((app.match(/this\.keepDocQuality\(\);/g) ?? []).length !== 2) bad.push('G1 부름 둘(cancel·load catch)');
     if (!/run\(\)\.then\([\s\S]{0,700}?\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(this\.ac !== ac \|\| signal\.aborted\) return;\s*this\.busy = false;\s*later\(\);\s*\},\s*\);/.test(ent)) bad.push('G2 EntClosest 거절 처리기');
     expect(bad).toEqual([]);

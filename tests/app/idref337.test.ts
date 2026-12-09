@@ -64,9 +64,10 @@ function staticTable(): { refs: string[]; makes: string[] } {
 /**
  * 337차 표: 가리키는 자리 18(aria-labelledby 8·aria-describedby 6·aria-controls 3·aria-owns 1).
  * 372차: 19(app.ts aria-describedby 2 → 3 — 연결이 돌아오면 끊긴 때 단추 없이 뜬 알림에 다는 「새로 고침」이 toast() 단추처럼 그 알림 글 칸 toast-msg-N을 가리킴, onlinereload372)
+ * 파일 주소로 열기(openurl): 21(app.ts aria-describedby 3 → 5 — 「주소로 열기」 주소 칸이 안내 글을, 받지 않는 주소를 내면 안내·까닭 글 둘을 가리킴 — 같은 상자 안 칸)
  */
 const REFS = [
-  'app.ts aria-describedby 3',
+  'app.ts aria-describedby 5',
   'app.ts aria-labelledby 1',
   'app.ts aria-owns 1',
   'dialog.ts aria-describedby 1',
@@ -83,11 +84,11 @@ const REFS = [
   'treeview.ts aria-describedby 1',
   'treeview.ts aria-labelledby 1',
 ];
-/** 만드는 자리 20(번호 꼴: app descIds·dialog hints·explodebar distErrors, 차례 꼴: tree-label·pmi-sem) */
-const MAKES = ['app.ts 3', 'dialog.ts 2', 'explodebar.ts 1', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 4'];
+/** 만드는 자리 22(번호 꼴: app descIds·dialog hints·explodebar distErrors, 차례 꼴: tree-label·pmi-sem) — 파일 주소로 열기: 주소 칸 안내·까닭 글(app descIds 꼴) 둘 더 */
+const MAKES = ['app.ts 5', 'dialog.ts 2', 'explodebar.ts 1', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 4'];
 
 describe('337차 (가) id 참조 표(정적 — src/app, 주석 줄 뺌)', () => {
-  it('가리키는 자리 19(372차 — 전 18)·만드는 자리 20(그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
+  it('가리키는 자리 21(372차 — 전 18, 파일 주소로 열기 +2)·만드는 자리 22(그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
     const s = staticTable();
     expect.soft(s.refs, JSON.stringify(s.refs)).toEqual(REFS);
     expect.soft(s.makes, JSON.stringify(s.makes)).toEqual(MAKES);

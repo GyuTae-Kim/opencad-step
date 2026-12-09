@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, isStepName, parseStartQuery, sameOriginUrl, STEP_ACCEPT, stemName, withoutOnceParams } from '../../src/app/files';
+import { baseName, isStepName, OPEN_REFUSED, parseStartQuery, STEP_ACCEPT, stemName, withoutOnceParams } from '../../src/app/files';
 import { fmtCount, fmtNum, fmtPercent, fmtPt, formatBytes, formatMs, stageLabel } from '../../src/app/format';
 import { VIEW_KEYS, viewKeyOf } from 'opencad-viewer3d/viewkeys';
 import { controlOf, isTextTarget, routeKey, VIEW_MENU } from '../../src/app/keys';
@@ -69,23 +69,26 @@ describe('파일 이름·주소 인자', () => {
     expect(stemName('.hidden')).toBe('.hidden');
   });
 
-  it('parseStartQuery: ?sample, 같은 출처 ?open만', () => {
+  it('parseStartQuery: ?sample, ?open은 같은 사이트 그대로·다른 사이트 https는 사이트 이름(확인 창)·그 밖은 까닭 글(opencad-site-kit/open-url)', () => {
     const page = 'https://gyutae-kim.github.io/opencad-step/?open=x';
-    expect(parseStartQuery('?sample', page)).toEqual({ open: null, openError: null, sample: true, recent: null, shareError: null });
+    expect(parseStartQuery('?sample', page)).toEqual({ open: null, openSite: null, openPage: null, openError: null, sample: true, recent: null, shareError: null });
     expect(parseStartQuery('?open=models/a.stp', page).open).toBe('https://gyutae-kim.github.io/opencad-step/models/a.stp');
     expect(parseStartQuery('?open=/x/b.step', page).open).toBe('https://gyutae-kim.github.io/x/b.step');
-    const bad = parseStartQuery('?open=https://evil.example/a.stp', page);
-    expect(bad.open).toBeNull();
-    expect(bad.openError).toMatch(/같은 사이트/);
-    expect(parseStartQuery('?open=javascript:alert(1)', page).open).toBeNull();
+    expect(parseStartQuery('?open=//gyutae-kim.github.io/a.stp', page)).toMatchObject({ open: 'https://gyutae-kim.github.io/a.stp', openSite: null });
+    // 다른 사이트 https: 받아들이되 사이트 이름을 두어 앱이 받기 전에 묻는다
+    expect(parseStartQuery('?open=https://files.example/a.stp', page)).toMatchObject({ open: 'https://files.example/a.stp', openSite: 'files.example', openPage: 'https://files.example/a.stp', openError: null });
+    // GitHub 파일 쪽 주소: 받는 곳은 원본 파일 주소(사이트 이름도 그쪽), 링크에 적힌 쪽 주소는 「원래 주소 열기」로
+    expect(parseStartQuery('?open=https://github.com/o/r/blob/main/a.stp', page)).toMatchObject({ openPage: 'https://github.com/o/r/blob/main/a.stp', openError: null });
+    expect(parseStartQuery('?open=http://files.example/a.stp', page)).toMatchObject({ open: null, openSite: null, openError: OPEN_REFUSED.insecure });
+    expect(parseStartQuery('?open=javascript:alert(1)', page)).toMatchObject({ open: null, openError: OPEN_REFUSED.scheme });
     // 302차: 빈 ?open=은 없음이 아니라 까닭 글(openlink302)
-    expect(parseStartQuery('?open=', page)).toEqual({ open: null, openError: '?open 주소가 비어 있습니다.', sample: false, recent: null, shareError: null });
+    expect(parseStartQuery('?open=', page)).toEqual({ open: null, openSite: null, openPage: null, openError: '?open 주소가 비어 있습니다.', sample: false, recent: null, shareError: null });
     // 공유 받기(서비스 워커가 보낸 한 번짜리 인자)
     expect(parseStartQuery('?recent=a.stp%3A12', page).recent).toBe('a.stp:12');
     expect(parseStartQuery('?share-error=too-big', page).shareError).toBe('too-big');
     expect(withoutOnceParams('https://x.test/app/?recent=a&sample&share-error=x#view=sel:0')).toBe('/app/?sample=#view=sel:0');
-    expect(sameOriginUrl('//gyutae-kim.github.io/a.stp', page)).toBe('https://gyutae-kim.github.io/a.stp');
-    expect(sameOriginUrl('a.stp', 'not a url')).toBeNull();
+    // 다른 사이트 파일 열기를 취소하면 ?open만 지운다
+    expect(withoutOnceParams('https://x.test/app/en/?open=https%3A%2F%2Ff.example%2Fa.stp&sample#view=sel:0', ['open'])).toBe('/app/en/?sample=#view=sel:0');
   });
 });
 

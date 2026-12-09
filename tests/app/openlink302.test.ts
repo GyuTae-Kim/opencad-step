@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StepApp } from '../../src/app/app';
 import { closeDialog } from '../../src/app/dialog';
-import { parseStartQuery, withoutOnceParams } from '../../src/app/files';
+import { OPEN_REFUSED, parseStartQuery, withoutOnceParams } from '../../src/app/files';
 import { isolateText } from '../../src/app/ftext';
 import { parseStepFile } from '../../src/app/job';
 import { closeMenu } from '../../src/app/menu';
@@ -45,7 +45,7 @@ describe('302차 1부 순수: 시작 물음·한 번 쓰는 인자 지우기·�
   it('parseStartQuery — 알아본 이름의 빈 값은 「없음」이 아니라 알림 거리(?open 빈 값은 까닭 글, 빈 ?recent=·?share-error=는 빈 글), 모르는 이름(대소문자 다름)은 건너뜀', () => {
     const page = 'https://example.test/app/';
     type Q = ReturnType<typeof parseStartQuery>;
-    const q = (o: Partial<Q>): Q => ({ open: null, openError: null, sample: false, recent: null, shareError: null, ...o });
+    const q = (o: Partial<Q>): Q => ({ open: null, openSite: null, openPage: null, openError: null, sample: false, recent: null, shareError: null, ...o });
     const table: [search: string, want: Q][] = [
       ['', q({})],
       ['?open=', q({ openError: OPEN_EMPTY })],
@@ -53,8 +53,9 @@ describe('302차 1부 순수: 시작 물음·한 번 쓰는 인자 지우기·�
       ['?open', q({ openError: OPEN_EMPTY })],
       ['?open=&sample', q({ openError: OPEN_EMPTY, sample: true })],
       ['?open=models/a.stp&open=b.stp', q({ open: 'https://example.test/app/models/a.stp' })],
-      ['?open=javascript:alert(1)', q({ openError: OPEN_ERR })],
-      ['?open=%2F%2Fother.test%2Fa.stp', q({ openError: OPEN_ERR })],
+      // 파일 주소로 열기(opencad-site-kit/open-url): http·https 밖은 그 까닭 글, 다른 사이트 https(// 꼴은 이 쪽 https)는 받아들이되 사이트 이름(받기 전 확인 창)
+      ['?open=javascript:alert(1)', q({ openError: OPEN_REFUSED.scheme })],
+      ['?open=%2F%2Fother.test%2Fa.stp', q({ open: 'https://other.test/a.stp', openSite: 'other.test', openPage: 'https://other.test/a.stp' })],
       ['?open=a%20b.stp', q({ open: 'https://example.test/app/a%20b.stp' })],
       ['?recent=', q({ recent: '' })],
       ['?recent', q({ recent: '' })],

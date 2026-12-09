@@ -119,7 +119,7 @@ afterAll(() => {
 // ───────────────────────── 1부: 정적 글 ─────────────────────────
 
 describe('281차 클립보드(정적 글)', () => {
-  it('(가)(나)(다) 클립보드 쓰기는 app.ts 두 자리(성공 알림은 writeText를 기다린 다음 줄, catch는 대체 길 알림)뿐, 붙여 넣기·복사 사건 듣개·고름 지우기·다른 클립보드 API 0 — 어긴 것 0', () => {
+  it('(가)(나)(다) 클립보드 쓰기는 app.ts 세 자리(성공 알림은 writeText를 기다린 다음 줄, catch는 대체 길 알림)뿐, 붙여 넣기·복사 사건 듣개·고름 지우기·다른 클립보드 API 0 — 어긴 것 0', () => {
     const bad: string[] = [];
     let writes = 0;
     for (const f of tsFiles('src')) {
@@ -140,7 +140,8 @@ describe('281차 클립보드(정적 글)', () => {
     // 성공 알림은 writeText가 풀린 다음 줄에만(전에 뜨면 (가) 어김), 거절·없음(TypeError)은 같은 try의 catch에서 대체 길 알림
     const after = [...app.matchAll(/await navigator\.clipboard\.writeText\(\w+\);\n[^\n]*this\.toast\([^\n]*복사했습니다/g)].length;
     const fallback = [...app.matchAll(/navigator\.clipboard\.writeText\(\w+\);[\s\S]{0,400}?\} catch \{[\s\S]{0,700}?클립보드를 쓸 수 없어/g)].length;
-    expect([writes, after, fallback, bad]).toEqual([2, 2, 2, []]);
+    // 파일 주소로 열기: 「파일 링크 복사」(copyFileLink — 주소로 연 파일의 ?open= 링크)가 셋째 자리, 보기 링크 복사와 같은 꼴(성공 알림은 다음 줄·catch는 주소 막대 대체 길)
+    expect([writes, after, fallback, bad]).toEqual([3, 3, 3, []]);
   });
 
   it('(다) routeKey: Ctrl/⌘ + C·X·V·A는 받지 않고(null), 글 칸이면 C·X·V·A·Z·Shift+Z·Y 모두 넘긴다 — 글 칸 밖 Ctrl/⌘+Z·Shift+Z·Ctrl+Y만 앱 되돌리기·다시 하기(K2 — 읽기 전용 글에는 브라우저 되돌리기가 없음)', () => {

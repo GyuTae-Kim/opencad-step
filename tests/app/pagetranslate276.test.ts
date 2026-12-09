@@ -234,7 +234,8 @@ describe('276차 감사 표(소스 글): 브라우저 쪽 번역에 닿는 자�
     if (!textOf(ETOOL).includes("const t = h('span', { translate: 'no' }, v);")) bad.push('(다) explodetool.ts: 분해 띠 값(수·단위) 칸이 translate="no" 칸이 아님');
     bad.push(
       ...differ("(다) translate: 'no'", tally(/translate: [^,}]*'no'/g), {
-        'src/app/app.ts': 2,
+        // 파일 주소로 열기(openurl): 다른 사이트 확인 창의 주소 전체(code — 남이 준 주소 글) 하나 더(2 → 3)
+        'src/app/app.ts': 3,
         [ETOOL]: 1,
         'src/app/ftext.ts': 1,
         'src/app/keysnap.ts': 1,

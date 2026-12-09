@@ -117,11 +117,12 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
   function opener(self: Record<string, unknown>, loadFailed: Dom['loadFailed'], lang = (): string => 'ko') {
     // 301차: 조각을 받지 못했으면 다시 열 길이 없어도 loadFailed(retry 없음 → 처음부터 새로 고침)
     // IFC 뷰어 단추(PR #502): ChunkGone 갈래 다음에 IFC 안내 갈래(「IFC 뷰어 열기」) 한 줄 — 앞 주석 줄은 셈 밖
-    const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(e instanceof ChunkGone\)[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*else if \(parts\[1\] === IFC_MESSAGE\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
+    // 파일 주소로 열기(openurl): IFC 갈래 다음에 다른 사이트 받기 실패 갈래(SiteFetchFailed — 「원래 주소 열기」) 한 줄 — 이 시험의 오류는 그 꼴이 아니라 빈 꼴을 넘긴다
+    const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(e instanceof ChunkGone\)[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*else if \(parts\[1\] === IFC_MESSAGE\)[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*else if \(e instanceof SiteFetchFailed\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
     // 464차: shown — 해석 뒤 화면에 올리는 단계인지(메모리 꼴 글만 가름 — 이 시험의 조각 받기 실패·IFC 안내는 어느 단계든 같은 글이라 false)
-    const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', 'IFC_MESSAGE', 'ifcViewerUrl', 'screenLanguage', 'shown', body);
+    const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', 'IFC_MESSAGE', 'ifcViewerUrl', 'screenLanguage', 'shown', 'SiteFetchFailed', body);
     return (name: string, e: unknown, again?: () => unknown) =>
-      fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone, IFC_MESSAGE, ifcViewerUrl, lang, false);
+      fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone, IFC_MESSAGE, ifcViewerUrl, lang, false, class {});
   }
 
   it('예제 조각을 받지 못하면 열기 오류 알림(role=alert)에 「다시 시도」 — 누르면 예제 열기를 처음부터, 또 받지 못하면 같은 글 하나에 「새로 고침」(까닭은 콘솔에만)', () => {

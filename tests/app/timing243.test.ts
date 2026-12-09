@@ -156,13 +156,29 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'A7',
+    // 파일 주소로 열기(openurl): 다른 사이트에서 받지 못함(CORS 막힘·끊김) 오류 알림의 「원래 주소 열기」(받은 링크의 주소를 새 창 — 거기서 내려받아 직접 연다).
+    // 같은 동작이 남는 다른 자리는 없다(시작 화면 오류 칸은 글만) — 올림·초점이면 멈춤(가)
+    what: '열기 오류 — 다른 사이트에서 파일을 받지 못함(role=alert) — 원래 주소를 새 창으로',
+    times: [['error', 9000]],
+    action: '원래 주소 열기',
+    elsewhere: null,
+    verdict: '가',
+    sites: { [`${APP} showError`]: 1 },
+    proof: [
+      [APP, /else if \(e instanceof SiteFetchFailed\) this\.showError\(parts, \{ label: '원래 주소 열기', run: \(\) => window\.open\(e\.page, '_blank', 'noopener'\) \}\);/],
+      [APP, /const close = this\.toast\(parts, 'error', 9000, action\);/],
+    ],
+  },
+  {
     id: 'E1',
+    // 파일 주소로 열기(openurl): 받지 않는 주소의 까닭 글(openUrl — OPEN_REFUSED) 하나 더(6 → 7)
     what: '파일 열기 오류(showError — role=alert)',
     times: [['error', 9000]],
     action: null,
     elsewhere: '문서가 없으면 시작 화면 오류 칸(같은 글) — 문서를 연 채면 알림뿐',
     verdict: '나',
-    sites: { [`${APP} showError`]: 6 },
+    sites: { [`${APP} showError`]: 7 },
     proof: [[APP, /private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}\): \(\) => void \{\s*this\.lastErrorParts = parts;/]],
   },
   {
@@ -280,9 +296,10 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: '레이어 꺼짐은 레이어 탭·최근 문서는 목록에서 빠짐·클립보드 대신 파일은 저장한 파일, 나머지 없음',
     verdict: '나',
-    sites: { [`${APP} toast`]: 12, [`${EXPT} host.toast`]: 1 },
+    // 파일 주소로 열기(openurl): 파일 링크 복사의 클립보드 대신 주소 막대·못 함 경고(보기 링크와 같은 꼴) 하나 더(12 → 13)
+    sites: { [`${APP} toast`]: 13, [`${EXPT} host.toast`]: 1 },
     proof: [
-      [APP, /, 'warn'\);/g, 11],
+      [APP, /, 'warn'\);/g, 12],
       [APP, /this\.toast\(`클립보드를 쓸 수 없어 \$\{what\}을\(를\) 파일로 저장했습니다\.`, 'warn', 3500, undefined, false, true\);/],
       [EXPT, /this\.host\.toast\('내보낼 분해 손질이 없습니다\.', 'warn'\);/],
     ],
@@ -307,7 +324,8 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: '결과가 화면·파일·클립보드·단추 상태에 남음(152차)',
     verdict: '나',
-    sites: { [`${APP} toast`]: 13, [`${EXPT} host.toast`]: 3, [`${GPU} toast`]: 1 },
+    // 파일 주소로 열기(openurl): 「파일 링크를 복사했습니다」 하나 더(13 → 14)
+    sites: { [`${APP} toast`]: 14, [`${EXPT} host.toast`]: 3, [`${GPU} toast`]: 1 },
     proof: [
       [APP, /toast\(msg: string \| string\[\], kind: 'info' \| 'warn' \| 'error' = 'info', ms = 3500,/],
       [GPU, /toast\(CONTEXT_RESTORED_MESSAGE, 'info', 3500\);/],
@@ -392,13 +410,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 314차: 최근 문서 지운 뒤 「되돌리기」(A5)를 더해 갈래 17 → 18·67 → 68·동작 든 자리 12 → 13(undo314)
   // 357차: 빈 목록 놓기 알림(W6)을 더해 68 → 69·읽기만 55 → 56(emptydrop357)
   // IFC 뷰어 단추(PR #502): IFC 안내 오류 알림의 「IFC 뷰어 열기」(A6 — app.ts load catch의 showError)를 더해 갈래 18 → 19·69 → 70·동작 든 자리 13 → 14
-  it('알림을 띄우는 자리 70이 파일·부르는 꼴마다 갈래 19의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 14·읽기만 56, 어기는 것 0', () => {
+  // 파일 주소로 열기(openurl): 「원래 주소 열기」(A7)·받지 않는 주소(E1)·파일 링크 복사 안내(I2)·대체 길 경고(W7)를 더해 갈래 19 → 20·70 → 74·동작 든 자리 14 → 15·읽기만 56 → 59
+  it('알림을 띄우는 자리 74가 파일·부르는 꼴마다 갈래 20의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 15·읽기만 59, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([19, 70, 14, 56]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 74, 15, 59]);
     // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
@@ -494,6 +513,7 @@ function launch(r: Row, kind: Kind, ms: number): HTMLElement {
   if (r.id === 'A2') app.fail('내보내기 기능을 받지 못했습니다.', run)(new TypeError('Failed to fetch dynamically imported module'));
   else if (r.id === 'A3') (app as unknown as AppPrivate).showError(['예제 모형을 받지 못했습니다.'], { label: r.action!, run });
   else if (r.id === 'A6') (app as unknown as AppPrivate).showError(['house.ifc: 파일을 열지 못했습니다.', IFC_MESSAGE], { label: r.action!, run });
+  else if (r.id === 'A7') (app as unknown as AppPrivate).showError(['part.stp: 파일을 열지 못했습니다.', 'files.example에서 파일을 받지 못했습니다.'], { label: r.action!, run });
   else if (r.id === 'E1') (app as unknown as AppPrivate).showError(['a.stp: 파일을 읽지 못했습니다.', '파일이 비어 있습니다.']);
   else app.toast(`${r.id} ${r.what}`, kind, ms, r.action ? { label: r.action, run } : undefined);
   return latest();
