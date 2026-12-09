@@ -197,14 +197,15 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.onInterference();
     expect(err()).toBeUndefined();
     expect(alerts()).toBe(0);
-    d.interference = { running: false, done: 0, total: 0, error: '검사 워커가 멈췄습니다' };
+    // 463차: 워커가 말없이 죽은 글은 해석 워커와 같은 꼴(메모리 짐작 — app.ts runInterference fail)
+    d.interference = { running: false, done: 0, total: 0, error: '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)' };
     panel.onInterference();
-    expect(err()!.textContent).toBe('검사하지 못했습니다: 검사 워커가 멈췄습니다');
+    expect(err()!.textContent).toBe('검사하지 못했습니다: 검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
     expect(err()!.getAttribute('role')).toBe('alert');
     expect(alerts()).toBe(1);
     // 탭을 다시 그리면(표시 단위·나무 펼치기·보이기 등) 같은 글, 다시 읽히지 않게 role 없음
     panel.redraw();
-    expect(err()!.textContent).toBe('검사하지 못했습니다: 검사 워커가 멈췄습니다');
+    expect(err()!.textContent).toBe('검사하지 못했습니다: 검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
     expect(err()!.getAttribute('role')).toBeNull();
     // 다시 검사: 진행 줄은 알림이 아님(쌍 수는 앱 알림 상자가 알림)
     d.interference = { running: true, done: 3, total: 10 };
@@ -330,15 +331,15 @@ describe('간섭 검사: 겹친 부피', () => {
     // 패널이 열린 제품 탭: 줄만 알린다(143차), 알림 상자는 없음
     panel.setOpen(true);
     run();
-    fail('검사 워커가 멈췄습니다');
+    fail('검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
     expect(err()!.getAttribute('role')).toBe('alert');
     expect(toasts).toEqual([]);
     // 검사 중 패널을 닫음(휴대폰은 아래 시트): 알림 상자 오류 한 번(글 조각 둘 — 번역층이 조각마다 옮김), 숨은 줄은 글 그대로·role 없음 — 다시 열어도 한 번 더 읽히지 않음
     run();
     panel.setOpen(false);
-    fail('검사 워커가 멈췄습니다');
-    expect(toasts).toEqual([[['검사하지 못했습니다:', '검사 워커가 멈췄습니다'], 'error', 9000]]);
-    expect(err()!.textContent).toBe('검사하지 못했습니다: 검사 워커가 멈췄습니다');
+    fail('검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
+    expect(toasts).toEqual([[['검사하지 못했습니다:', '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'], 'error', 9000]]);
+    expect(err()!.textContent).toBe('검사하지 못했습니다: 검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
     expect(err()!.getAttribute('role')).toBeNull();
     panel.setOpen(true);
     expect(alerts()).toBe(0);
@@ -357,8 +358,8 @@ describe('간섭 검사: 겹친 부피', () => {
     d.interference = { running: false, done: 0, total: 0, result: findInterference(d.scene.meshes) };
     panel.onInterference();
     expect(toasts).toHaveLength(2);
-    // 알림 상자의 두 조각은 사전에 있는 글(새 글 없음)
-    expect(['검사하지 못했습니다:', '검사 워커가 멈췄습니다'].map((m) => translate(m, 'en'))).toEqual(['Could not check:', 'The check worker stopped']);
+    // 알림 상자의 두 조각은 사전에 있는 글(463차: 워커가 말없이 죽은 글은 메모리 짐작을 함께 — 열쇠를 바꿈)
+    expect(['검사하지 못했습니다:', '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)'].map((m) => translate(m, 'en'))).toEqual(['Could not check:', 'The check worker stopped (possibly due to insufficient memory)']);
     panel.el.remove();
   });
 

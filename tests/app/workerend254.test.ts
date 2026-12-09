@@ -38,7 +38,8 @@ vi.mock('../../src/app/normals', async (importOriginal) => {
 /** 끝나야 하는 상한(ms) */
 const LIMIT_MS = 3_000;
 const STOPPED = '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
-const CHECK_STOPPED = '검사 워커가 멈췄습니다';
+/** 463차: 해석 워커(STOPPED)와 같은 꼴로 메모리 짐작을 함께(전에는 「검사 워커가 멈췄습니다」뿐) */
+const CHECK_STOPPED = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
 const MEMORY = '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
 const OPEN_FAIL = '파일을 열지 못했습니다.';
 /** 큰 것을 복제하다 막힌 꼴(DataCloneError) */
