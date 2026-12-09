@@ -4176,7 +4176,7 @@ export class StepApp {
   /**
    * 위챗 안 브라우저 알림 띠(opencad-site-kit/wechat — 유입 ⑤): 위챗(MicroMessenger) 안에서만 그 모듈을 나눠 받아(첫 화면 JS 밖) 시작 화면 맨 위에
    * 「저장·내보내기는 ··· → 브라우저에서 열기 뒤에」 띠와 안내 쪽 링크를 넣는다. 다른 웹페이지에 넣은 화면(iframe)에서는 띄우지 않는다.
-   * 화면 언어를 바꾸면 그 언어 띠로 갈아 끼운다 — 띠 글은 site-kit 글(앱 사전 밖)이라 앱 번역층이 건너뛰게(data-i18n-skip). 닫으면 그 탭에서는 다시 만들지 않고(site-kit sessionStorage),
+   * 화면 언어를 바꾸면 그 언어 띠로 갈아 끼운다 — 띠 글은 site-kit 글(앱 사전 밖)이라 앱 번역층이 건너뛰게(data-i18n-skip). 닫으면 그 탭에서는 다시 만들지 않고(site-kit이 탭 저장소에 적음),
    * 모듈을 받지 못하면 조용히 둔다(보태는 안내일 뿐 — 하던 일과 상관없음)
    */
   private async showWeChat(): Promise<void> {

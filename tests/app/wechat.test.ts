@@ -92,10 +92,12 @@ describe('위챗 2부 실제 앱: 시작 화면 띠', () => {
     return { a, r };
   }
   const barOf = (r: HTMLElement): HTMLElement | null => r.querySelector<HTMLElement>('.start-card > .opencad-wechat-notice');
+  /** 띠 넣기가 끝나기를(고정 대기 대신 — 앱 안 함수를 한 번 더 불러 끝까지 기다림: 같은 일을 다시 하므로 결과는 같다) */
+  const settled = (a: StepApp): Promise<void> => (a as unknown as { showWeChat(): Promise<void> }).showWeChat();
 
   it('위챗 밖이면 띠가 없고 모듈도 받지 않는다', async () => {
-    const { r } = await launch();
-    await new Promise((res) => setTimeout(res, 50));
+    const { a, r } = await launch();
+    await settled(a);
     expect([barOf(r), loaded.n]).toEqual([null, 0]);
     r.remove();
   });
@@ -139,7 +141,8 @@ describe('위챗 2부 실제 앱: 시작 화면 띠', () => {
     // 닫은 뒤 언어를 바꿔도 다시 생기지 않는다
     r.dispatchEvent(new CustomEvent('languagechange', { detail: 'ko' }));
     const again = await launch();
-    await new Promise((res) => setTimeout(res, 50));
+    await settled(again.a);
+    await settled(a);
     expect([barOf(r), barOf(again.r), a.doc]).toEqual([null, null, null]);
   });
 });

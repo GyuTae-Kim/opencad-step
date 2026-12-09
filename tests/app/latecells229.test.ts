@@ -360,6 +360,7 @@ const TOAST_SIG = cut(/\n {2}toast\((msg: string \| string\[\], [^\n]*)\): \(\) 
 const BUSY_MAKE = cut(/\n(\s*this\.busyName = h\('div', \{ class: 'busy-name'[\s\S]*?\n\s*\);)\n\s*this\.dropEl = /);
 const SET_LOADING = cut(/\n {2}private setLoading\(l: Loading \| null\): void \{\n([\s\S]*?)\n {2}\}\n/);
 // 생성자의 언어 알림 처리기(뷰 큐브 면 글·최근 문서·수 꼴·가상 커서 알림 틀)와 그것이 부르는 것
+// 위챗 알림(wechat): 언어를 바꾸면 위챗 안 띠도 그 언어로(showWeChat — 위챗 밖이면 아무것도 하지 않음, 가짜 this에는 빈 함수)
 const ON_LANG = cut(/\n\s*root\.addEventListener\('languagechange', \(\) => \{\n([\s\S]*?)\n {4}\}\);\n/);
 const REFRESH_FMT = cut(/\n {2}refreshFmt\(\): void \{\n([\s\S]*?)\n {2}\}\n/);
 const MAKE_FMT = cut(/\n {2}private makeFmt\(\): Fmt \{\n([\s\S]*?)\n {2}\}\n/);
@@ -462,7 +463,7 @@ function shell(root: HTMLElement, host: HTMLElement, panels: Panel[] = []): Shel
     setViewCubeSize: () => {},
   };
   host.append(h('div', { class: 'viewer-host' }, fv.canvas));
-  const self: Record<string, unknown> = { viewer: null, cube: null, keySnap: null, doc: null, display: undefined, entMeasuring: false, panel: { redraw: () => panels.forEach((p) => p.redraw()) }, updateStatus: () => {}, syncSection: () => {}, refreshRecent: async () => {} };
+  const self: Record<string, unknown> = { viewer: null, cube: null, keySnap: null, doc: null, display: undefined, entMeasuring: false, panel: { redraw: () => panels.forEach((p) => p.redraw()) }, updateStatus: () => {}, syncSection: () => {}, refreshRecent: async () => {}, showWeChat: async () => {} };
   self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
   self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
   self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
@@ -987,7 +988,7 @@ async function draw231(code: string): Promise<Drawn231> {
     return f;
   };
   const app = (viewer: object, doc: object): Record<string, unknown> => {
-    const self: Record<string, unknown> = { viewer, doc, cube: null, keySnap: null, display: undefined, panel: { redraw: () => {} }, syncSection: () => {}, refreshRecent: async () => {}, updateStatus: () => {} };
+    const self: Record<string, unknown> = { viewer, doc, cube: null, keySnap: null, display: undefined, panel: { redraw: () => {} }, syncSection: () => {}, refreshRecent: async () => {}, showWeChat: async () => {}, updateStatus: () => {} };
     self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
     self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
     self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
@@ -1133,7 +1134,7 @@ async function draw232(code: string): Promise<Drawn232> {
   const root = h('div', {}, views);
   document.body.append(root);
   const panels: Panel[] = [];
-  const self: Record<string, unknown> = { viewer: null, cube: null, keySnap: null, doc: newDoc(), display: undefined, entMeasuring: false, statusDoc, panel: { redraw: () => panels.forEach((p) => p.redraw()) }, syncSection: () => {}, refreshRecent: async () => {} };
+  const self: Record<string, unknown> = { viewer: null, cube: null, keySnap: null, doc: newDoc(), display: undefined, entMeasuring: false, statusDoc, panel: { redraw: () => panels.forEach((p) => p.redraw()) }, syncSection: () => {}, refreshRecent: async () => {}, showWeChat: async () => {} };
   self.makeFmt = new Function('Fmt', 'numberLocale', 'screenLanguage', MAKE_FMT).bind(self, Fmt, numberLocale, screenLanguage);
   self.refreshFmt = new Function('measureLabelLines', 'translateUi', REFRESH_FMT).bind(self, measureLabelLines, translateUi);
   self.relabelCube = new Function('translateUi', RELABEL).bind(self, translateUi);
@@ -1269,6 +1270,7 @@ async function draw233(code: string): Promise<Drawn233> {
     panel: { redraw: () => panels.forEach((p) => p.redraw()) },
     toolbar: { refresh: () => {} },
     refreshRecent: async () => {},
+    showWeChat: async () => {},
   };
   // 앱 자신이 막대의 host(this.fmt — refreshFmt가 새로 만든 꼴을 sync가 읽는다)
   const bar = new SectionBar({
