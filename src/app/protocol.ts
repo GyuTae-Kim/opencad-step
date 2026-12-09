@@ -250,19 +250,26 @@ export function emptyReason(s: Pick<Scene3d, 'warnings' | 'meta'>): string | und
  */
 const MEMORY = /out of memory|allocation (failed|size)|Invalid (typed )?array length|Invalid string length|array buffer length|maximum size|not be cloned/i;
 
+/** 267차: 단계를 가리지 않는 메모리 글(failReason) — 464차: 해석 뒤 화면에 올리는 단계의 열기 실패(friendlyError shown)도 이 글 */
+const MEMORY_ANY = '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.';
+
 /**
  * 267차: 메모리가 모자란 오류면 단계를 가리지 않는 알림 글(그림 저장·내보내기·간섭 검사 — 열기 글은 「파일을 끝까지 읽지 못했습니다」라 단계가 틀림), 아니면 errorText.
  * 356차: 내부 꼴(errorText 빈 글)이면 있는 낱말 「모름」(틀 「…: {0}」의 자리 값 — 전에는 「[object Object]」, 빈 글이면 간섭 실패가 줄·알림 없이 끝났다)
  */
 export function failReason(e: unknown): string {
   const m = errorText(e);
-  return MEMORY.test(m) ? '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.' : m || '모름';
+  return MEMORY.test(m) ? MEMORY_ANY : m || '모름';
 }
 
-/** 워커·해석기 오류 글 → 화면에 보일 알기 쉬운 글 */
-export function friendlyError(message: string): string {
+/**
+ * 워커·해석기 오류 글 → 화면에 보일 알기 쉬운 글.
+ * 464차: shown — 해석을 마치고 화면에 올리는 단계(3D 보기·문서 만들기·보이기)의 실패면 메모리 꼴은 단계를 가리지 않는 글(MEMORY_ANY) —
+ * 전에는 그 단계도 열기 글 「…끝까지 읽지 못했습니다」(파일은 이미 다 읽었다). 그 밖 꼴은 단계와 상관없이 같다
+ */
+export function friendlyError(message: string, shown = false): string {
   const m = message.trim();
-  if (MEMORY.test(m)) return '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
+  if (MEMORY.test(m)) return shown ? MEMORY_ANY : '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
   if (/Maximum call stack|too much recursion/i.test(m)) return '파일 구조가 너무 깊어 읽지 못했습니다.';
   if (/WebGL2/i.test(m)) return m;
   if (!m) return '알 수 없는 오류로 파일을 열지 못했습니다.';

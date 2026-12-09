@@ -67,7 +67,7 @@ const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const LIMIT_MS = 5_000;
 /** 열기(파일 읽기·해석) 단계의 메모리 글 — protocol.ts friendlyError */
 const MEMORY_OPEN = '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
-/** 267차: 단계를 가리지 않는 메모리 글(그림 저장·내보내기·간섭 검사) — protocol.ts failReason */
+/** 267차: 단계를 가리지 않는 메모리 글(그림 저장·내보내기·간섭 검사 · 464차부터 해석 뒤 화면에 올리기) — protocol.ts failReason */
 const MEMORY_ANY = '메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.';
 const DEEP = '파일 구조가 너무 깊어 읽지 못했습니다.';
 const STOPPED = '해석 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
@@ -145,8 +145,9 @@ const LIMITS: [file: string, name: string, value: string][] = [
 describe('1부 순수 함수·소스 글: 메모리 꼴 글을 알림 글로 모은다, 한도 값은 그대로', () => {
   it('열기 알림(friendlyError): 엔진마다 다른 메모리 꼴 글은 모두 열기 단계의 메모리 글, 쌓기 넘침(Firefox 꼴 포함)은 구조 글, 메모리가 아닌 글은 그대로', () => {
     expect(MEMORY_FORMS.map((m) => [m, friendlyError(m)])).toEqual(MEMORY_FORMS.map((m) => [m, MEMORY_OPEN]));
-    expect(['Maximum call stack size exceeded', 'Maximum call stack size exceeded.', 'too much recursion'].map(friendlyError)).toEqual([DEEP, DEEP, DEEP]);
-    expect(OTHER_FORMS.map(friendlyError)).toEqual(OTHER_FORMS);
+    // 464차: friendlyError의 둘째 인자(shown — 올리기 단계)에 map의 자리 번호가 들지 않게 글 하나만 넘긴다
+    expect(['Maximum call stack size exceeded', 'Maximum call stack size exceeded.', 'too much recursion'].map((m) => friendlyError(m))).toEqual([DEEP, DEEP, DEEP]);
+    expect(OTHER_FORMS.map((m) => friendlyError(m))).toEqual(OTHER_FORMS);
   });
 
   it('단계를 가리지 않는 알림(failReason): 메모리 꼴 오류(RangeError·DataCloneError·글)는 「메모리가 모자랍니다…」, 메모리가 아닌 것은 errorText 그대로', () => {
@@ -545,7 +546,8 @@ describe('3부 실제 앱: 문서를 연 채 메모리 꼴로 실패해도 알�
     } finally {
       H.createThrows = false;
     }
-    expectKept(C, 'd.stp', OPEN_FAIL, MEMORY_OPEN);
+    // 464차: 해석 뒤 화면에 올리는 단계의 메모리 꼴은 단계를 가리지 않는 글(전에는 열기 단계 글 MEMORY_OPEN — 파일은 다 읽었다, showmem464)
+    expectKept(C, 'd.stp', OPEN_FAIL, MEMORY_ANY);
     expect([parsedBy('d.stp')!.terminated, inner.client.lastDone, inner.client.lastSurf, await inner.client.faceSurfaces()]).toEqual([true, 0, 0, null]);
     // 다시 열기 됨
     expect(await open('e.stp')).toBe(true);
