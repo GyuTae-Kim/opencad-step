@@ -57,8 +57,6 @@ const WRITTEN: Record<string, string[]> = {
   'explodebar.ts': [
     'Control+Shift+Z Meta+Shift+Z Control+Y',
     'Control+Z Meta+Z',
-    REDO_TIP,
-    '손질 한 단계 되돌리기 (Ctrl·⌘+Z)',
     '스냅 켬: 끄는 부품이 다른 부품 면에 닿거나 같은 높이가 되는 자리에 붙습니다 — 눌러서 끄기(마우스는 끄는 동안 Alt/⌥를 누르고 있으면 잠시 풉니다)',
     '옮긴 거리 — 수를 쳐 넣고 Enter를 누르면 이번 끌기를 그 거리로 맞춥니다(가로; 세로 두 수도 됩니다)',
     '옮긴 거리 — 수를 쳐 넣고 Enter를 누르면 이번 끌기를 그 거리로 맞춥니다(음수는 반대쪽)',
@@ -67,7 +65,8 @@ const WRITTEN: Record<string, string[]> = {
     '옮길 거리 — 가로; 세로 두 수를 쳐 넣고 Enter를 누르면 고른 것을 그만큼 옮깁니다',
     '옮길 거리 — 수를 쳐 넣고 Enter를 누르면 고른 것을 지금 분해 방향으로 그만큼 옮깁니다(음수는 반대쪽)',
   ],
-  'explodetool.ts': ['Alt/⌥로 풀기', 'Control+Shift+Z Meta+Shift+Z Control+Y', 'Control+Z Meta+Z', 'Ctrl·⌘+Shift+Z·Ctrl+Y', 'Ctrl·⌘+Z', 'Enter'],
+  // 474차: 분해 막대 말풍선 원문 둘은 explodetool.ts 상수(UNDO_TIP·REDO_TIP — explodebar.ts title이 가져다 씀), 메뉴 키 글은 그 원문 끝 괄호의 화면 언어 꼴(tipKeys — 원문 글 0)
+  'explodetool.ts': ['Alt/⌥로 풀기', 'Control+Shift+Z Meta+Shift+Z Control+Y', 'Control+Z Meta+Z', 'Enter', REDO_TIP, '손질 한 단계 되돌리기 (Ctrl·⌘+Z)'],
   'keysnap.ts': [
     '3D 보기를 Tab으로 고른 뒤 화살표를 누르면 가상 커서가 켜집니다. 마우스처럼 측정 점에 스냅하고 면·모서리를 고르며, 바뀔 때마다 화면 읽기 프로그램에 알립니다.',
     'Shift+F10',

@@ -34,7 +34,8 @@
  * 쳐 넣은 거리는 붙잡지 않고 그 거리 그대로다.
  */
 import type { Pick3d, Viewer3d } from 'opencad-viewer3d';
-import { sceneMm } from './display';
+import { translate as translateCatalog } from '../../site/i18n-core.mjs';
+import { sceneMm, screenLanguage } from './display';
 import { selectionItemIds, type StepDoc } from './doc';
 import { h } from './dom';
 import { EXPLODE_SCALE, explodeMoves, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
@@ -82,6 +83,16 @@ import { failReason } from './protocol';
 import { cleanEntries, type RecentBackend } from './recent';
 
 /** 앱이 건네는 것 */
+/** 474차: 분해 막대 손질 되돌리기·다시 하기 말풍선 원문(explodebar.ts 버튼 title — 사전 열쇠). 작업 메뉴의 같은 항목 키 글도 이 원문에서(tipKeys) */
+export const UNDO_TIP = '손질 한 단계 되돌리기 (Ctrl·⌘+Z)';
+export const REDO_TIP = '되돌린 손질 한 단계 다시 하기 (Ctrl·⌘+Shift+Z·Ctrl+Y)';
+const keysIn = (s: string): string | undefined => /\(([^()]*)\)$/.exec(s)?.[1];
+/**
+ * 474차: 말풍선 끝 괄호의 키 글을 지금 화면 언어로(app.ts translateUi와 같은 길 — 번역층이 고른 언어의 사전). 메뉴 키 글은 한글이 없어 사전 밖(kbd translate="no")이라
+ * 전에는 다른 언어 화면에서도 원문 꼴 「Ctrl·⌘+Z」로 남아, 같은 화면의 같은 키 말풍선(en·ja·zh 「Ctrl/⌘+Z」·de 「Strg/⌘+Z」, 갈래 or·・·或·oder)과 꼴이 달랐다
+ */
+const tipKeys = (tip: string): string => keysIn(translateCatalog(tip, screenLanguage())) ?? keysIn(tip)!;
+
 export interface TweakHost {
   /** 손질할 수 있을 때 그 문서·뷰어(분해 막대가 열렸고 벌렸으며, 측정·면 고르기·여는 중이 아님) */
   live(): { doc: StepDoc; viewer: Viewer3d } | null;
@@ -309,9 +320,9 @@ export class ExplodeTweakTool implements TweakHandlers {
     return st.undo || st.redo
       ? [
           // 220차(WAI-ARIA): 같은 일을 하는 앱 키(keys.ts undo·redo — 같은 손질 도구 함수, 분해 막대 버튼과 같은 값).
-          // 221차: 키 글도 분해 막대 말풍선 꼴(값과 같은 키 — 전에는 Ctrl+Z·Ctrl+Shift+Z로 ⌘·Ctrl+Y가 없었다)
-          { label: '손질 되돌리기', hint: 'Ctrl·⌘+Z', keys: 'Control+Z Meta+Z', sep: true, disabled: !st.undo, run: () => this.undo() },
-          { label: '손질 다시 하기', hint: 'Ctrl·⌘+Shift+Z·Ctrl+Y', keys: 'Control+Shift+Z Meta+Shift+Z Control+Y', disabled: !st.redo, run: () => this.redo() },
+          // 221차: 키 글도 분해 막대 말풍선 꼴(값과 같은 키 — 전에는 Ctrl+Z·Ctrl+Shift+Z로 ⌘·Ctrl+Y가 없었다). 474차: 그 말풍선의 화면 언어 꼴(tipKeys)
+          { label: '손질 되돌리기', hint: tipKeys(UNDO_TIP), keys: 'Control+Z Meta+Z', sep: true, disabled: !st.undo, run: () => this.undo() },
+          { label: '손질 다시 하기', hint: tipKeys(REDO_TIP), keys: 'Control+Shift+Z Meta+Shift+Z Control+Y', disabled: !st.redo, run: () => this.redo() },
         ]
       : [];
   }
