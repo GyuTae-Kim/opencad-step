@@ -1567,7 +1567,9 @@ export class StepApp {
     if (!axis) v.setSection(null);
     else {
       const cur = v.section;
-      const m = (secAxes = cur ? secAxes : {});
+      // 470차: 기억은 단면이 켜져 있는 동안만 — 꺼지면(어느 길로든·새 문서) syncSection이 비운다. 전에는 여기서 꺼진 채 축 단추로 켤 때만 비워,
+      // 면으로 자르기처럼 다른 길로 켠 뒤 축을 고르면 끄기 전·앞 파일의 위치·뒤집기가 걸렸다
+      const m = secAxes;
       if (cur?.axis) m[cur.axis] = cur;
       const p = m[axis];
       v.setSectionAxis(axis, p ? p.t : 0.5, { flip: p?.flip });
@@ -1581,6 +1583,8 @@ export class StepApp {
 
   /** 단면 막대·손잡이·도구 막대를 단면 상태에 맞춘다(코어 onSectionChange 알림에서 — 코어가 버린 측정 미리 보기의 스냅 이름은 코어 미리 보기 알림이 읽는다) */
   private syncSection(st: SectionState | null): void {
+    // 470차: 단면이 꺼지면 축 기억도 비운다(277차 「끄고 다시 켜면 처음」을 켜는 길과 상관없이 — 새 문서도 setScene이 단면을 꺼 여기로)
+    if (!st) secAxes = {};
     this.sectionBar?.sync(st);
     this.toolbar.refresh();
   }
