@@ -50,6 +50,7 @@
   "tests/app/curvesnap.test.ts": 109,
   "tests/app/deepasm429.test.ts": 258,
   "tests/app/degentorus435.test.ts": 348,
+  "tests/app/dialogburst483.test.ts": 5050,
   "tests/app/display.test.ts": 1831,
   "tests/app/doc.test.ts": 54,
   "tests/app/doubletap294.test.ts": 8670,
