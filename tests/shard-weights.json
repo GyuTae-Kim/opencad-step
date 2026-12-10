@@ -131,6 +131,7 @@
   "tests/app/invisible340.test.ts": 3936,
   "tests/app/isolate.test.ts": 1155,
   "tests/app/joins237.test.ts": 368,
+  "tests/app/keyenter472.test.ts": 16225,
   "tests/app/keyface.test.ts": 862,
   "tests/app/keynav.test.ts": 432,
   "tests/app/keyrepeat270.test.ts": 2791,
