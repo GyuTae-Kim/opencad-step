@@ -45,7 +45,7 @@ const count = (re: RegExp, list: [string, string][] = SRC): Record<string, numbe
 // ───────────────────────── 1부: 감사 표(소스 글) ─────────────────────────
 
 describe('274차 감사 표(소스 글): 떠남·되살림·기록 자리', () => {
-  it('pageshow 듣기는 앱 하나, pagehide·unload·beforeunload·popstate 듣기와 pushState 0, replaceState 여섯(보기 링크·파일 링크 주소 막대·공유 받기 한 번 인자·다른 사이트 열기 취소·언어 바꿈·새 문서의 주소 줄 문서 인자 맞추기), hashchange 듣기 하나, 열린 채 남는 연결 0 — 사이트 설정에 no-store·unload 0, 274차 고침 줄(되살릴 때 최근 문서 다시 읽기·나무 줄과 패널 손잡이의 Alt·⌘ + ←·→)', () => {
+  it('pageshow 듣기는 앱 하나, pagehide·unload·beforeunload·popstate 듣기와 pushState 0, replaceState 다섯(보기 링크·파일 링크 주소 막대·공유 받기 한 번 인자·다른 사이트 열기 취소·언어 바꿈), hashchange 듣기 하나, 열린 채 남는 연결 0 — 사이트 설정에 no-store·unload 0, 274차 고침 줄(되살릴 때 최근 문서 다시 읽기·나무 줄과 패널 손잡이의 Alt·⌘ + ←·→)', () => {
     expect([
       count(/addEventListener\('pageshow'/),
       count(/addEventListener\('(?:pagehide|unload|beforeunload|popstate|freeze|resume)'|\bon(?:pagehide|pageshow|unload|beforeunload|popstate)\s*=/),
@@ -54,8 +54,7 @@ describe('274차 감사 표(소스 글): 떠남·되살림·기록 자리', () =
       count(/addEventListener\('hashchange'/),
       count(/\bnew (?:BroadcastChannel|WebSocket|EventSource)\(/),
       // 파일 주소로 열기(openurl): replaceState 둘 더 — 다른 사이트 파일 열기를 취소하면 ?open 지우기(공유 받기 한 번 인자와 같은 길)·파일 링크 복사의 클립보드 대신 주소 막대(보기 링크와 같은 길)
-      // 484차(startparam484): 하나 더 — 새 문서를 열 때 주소 줄의 문서 인자(?open·?sample)가 그 문서를 가리키지 않으면 지움(fitStartParams — 같은 withoutOnceParams 길, pushState 0 그대로)
-    ]).toEqual([{ 'src/app/app.ts': 1 }, {}, {}, { 'src/app/app.ts': 5, 'src/app/i18n.ts': 1 }, { 'src/app/app.ts': 1 }, {}]);
+    ]).toEqual([{ 'src/app/app.ts': 1 }, {}, {}, { 'src/app/app.ts': 4, 'src/app/i18n.ts': 1 }, { 'src/app/app.ts': 1 }, {}]);
     // 사이트 설정·서비스 워커 원본·쪽 글: bfcache를 막는 머리(Cache-Control: no-store)·unload 듣기 0(GitHub Pages는 머리를 바꿀 수 없다 — 쪽 글 meta만)
     const site: [string, string][] = ['index.html', ...files('site', /\.(?:html|json|js|mjs|webmanifest)$/), ...files('public', /\.(?:html|json|js|mjs|webmanifest|txt)$/), ...files('tools', /\.(?:mjs|js|json)$/)].map((f) => [f, read(f)]);
     expect([site.length > 5, count(/no-store|http-equiv=["']?cache-control|'unload'|beforeunload/i, site)]).toEqual([true, {}]);

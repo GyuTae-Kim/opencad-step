@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
- * 484차: 주소 줄의 문서 인자(?open=·?sample)는 그 인자가 가리키는 문서가 보이는 동안만 — 다른 길로 새 문서를 열면 지운다.
- * 「보기 링크 복사」(viewUrl — 주소 줄을 그대로 쓰고 해시만 바꿈)·새로 고침·북마크가 주소 줄을 그대로 써, 전에는 ?open=A(또는 ?sample)로 연 뒤
- * 고르기·끌어 놓기·「주소로 열기」로 B를 열어도 주소 줄에 그 인자가 남아 B의 보기 링크가 `?open=A#view=…` — 받는 사람의 앱은 A(예제)를 받아 B의 보기를 얹었다.
+ * 484차: 「보기 링크 복사」는 주소 줄의 문서 인자(?open=·?sample)가 지금 문서를 가리킬 때만 담는다.
+ * 보기 링크(viewUrl)는 주소 줄을 그대로 쓰고 해시만 바꿔, 전에는 ?open=A(또는 ?sample)로 연 뒤 고르기·「주소로 열기」의 다른 주소로 B를 열고
+ * 보기 링크를 복사하면 `?open=A#view=…` — 알림은 「파일은 담지 않으니 받는 사람도 같은 파일을 여십시오」인데 받는 사람의 앱은 A(예제)를 받아 B의 보기를 얹었다.
+ * 주소 줄은 그대로 둔다 — 「다른 파일을 연 뒤에도 주소에 남은 ?open=이 새로 고침에서 그 링크 파일을 다시 여는 것」은 302차 사용자 결정 거리(링크가 북마크).
  * - 진짜 앱(StepApp — jsdom, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 같은 해석 함수로 — openurl.test 틀): 가짜 fetch·클립보드.
- * - 대조(그대로): ?open=으로 연 문서가 보이는 동안은 주소 줄·보기 링크에 ?open이 남는다(받는 사람이 같은 파일을 받음 — 「열면 ?open은 남긴다」), 같은 주소를 다시 열어도 그대로.
+ * - 대조(그대로): ?open=으로 연 문서가 보이는 동안 보기 링크는 ?open을 담는다(받는 사람이 같은 파일을 받음), 같은 주소를 다시 열어도 그대로. 받지 않는 ?open=은 오류 알림.
  * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함·vi.waitFor뿐. 18번: 가짜·주소는 파일 끝에 되돌림.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -71,14 +72,14 @@ const A_CROSS = 'https://files.example/m/a.stp';
 const C_CROSS = 'https://files.example/m/c.stp';
 const REFUSED = 'http://files.example/a.stp';
 
-/** [시작 꼴, 시작 주소, 처음 문서(없으면 null), 처음 문서가 보이는 동안 주소 줄 검색 인자(그대로), 고르기로 b.stp를 연 뒤 검색 인자] */
-const AFTER_PICK: [label: string, start: string, first: string | null, before: string, after: string][] = [
+/** [시작 꼴, 시작 주소, 처음 문서(없으면 null), 주소 줄 검색 인자(B를 연 뒤에도 그대로 — 302차 결정 거리), 고르기로 b.stp를 연 뒤 보기 링크의 검색 인자] */
+const AFTER_PICK: [label: string, start: string, first: string | null, bar: string, link: string][] = [
   ['같은 사이트 ?open=', `/?ref=forum&open=${encodeURIComponent(A_SAME)}#keep`, 'a.stp', `?ref=forum&open=${encodeURIComponent(A_SAME)}`, '?ref=forum'],
   ['?sample', '/?sample#keep', SAMPLE_NAME, '?sample', ''],
   ['받지 않는 ?open=(다른 사이트 http)', `/?open=${encodeURIComponent(REFUSED)}#keep`, null, `?open=${encodeURIComponent(REFUSED)}`, ''],
 ];
 
-describe('484차 실제 앱: 주소 줄의 문서 인자(?open·?sample)는 그 문서가 보이는 동안만', () => {
+describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문서 인자(?open·?sample)만 담는다 — 주소 줄은 그대로', () => {
   const saved = {
     href: location.href,
     worker: g.Worker,
@@ -180,10 +181,11 @@ describe('484차 실제 앱: 주소 줄의 문서 인자(?open·?sample)는 그 
     const a = new StepApp(r);
     return { a, r, started: a.start() };
   }
-  /** 보기 링크 복사 → 복사한 주소의 검색 인자 */
-  async function viewLinkSearch(a: StepApp): Promise<string> {
+  /** 보기 링크 복사 → 복사한 주소의 [검색 인자, 해시에 보기 링크가 있는지] */
+  async function viewLink(a: StepApp): Promise<[string, boolean]> {
     await a.copyViewLink();
-    return new URL(clip.at(-1)!).search;
+    const u = new URL(clip.at(-1)!);
+    return [u.search, /(?:^#|&)view=/.test(u.hash)];
   }
   /** 고르기로 연 파일(최근 문서에 남기지 않음 — jsdom File에는 arrayBuffer가 없어 progress350 fileOf 꼴) */
   const pickB = (a: StepApp): Promise<boolean> =>
@@ -199,49 +201,54 @@ describe('484차 실제 앱: 주소 줄의 문서 인자(?open·?sample)는 그 
       false,
     );
 
-  it.each(AFTER_PICK)('%s로 시작한 뒤 고르기로 다른 파일(b.stp)을 열면 주소 줄의 그 문서 인자를 지운다 — 보기 링크·새로 고침이 앞 문서를 열지 않게(다른 인자·해시 그대로)', async (_label, start, first, before, after) => {
+  it.each(AFTER_PICK)('%s로 시작한 뒤 고르기로 다른 파일(b.stp)을 열면 보기 링크에서 그 문서 인자를 뺀다(다른 인자·해시 그대로) — 주소 줄은 그대로', async (_label, start, first, bar, link) => {
     const { a, r, started } = launch(start);
     await started;
     await settle();
-    // 처음 문서가 보이는 동안은 그대로(대조)
-    expect([a.doc?.name ?? null, location.search]).toEqual([first, before]);
+    expect([a.doc?.name ?? null, location.search]).toEqual([first, bar]);
     expect(await pickB(a)).toBe(true);
     await settle();
-    expect([a.doc?.name, location.search, location.hash, await viewLinkSearch(a), uncaught]).toEqual(['b.stp', after, '#keep', after, []]);
+    expect([a.doc?.name, location.search, location.hash, await viewLink(a), uncaught]).toEqual(['b.stp', bar, '#keep', [link, true], []]);
     r.remove();
   });
 
-  it('다른 사이트 ?open=을 확인하고 연 뒤 「주소로 열기」로 다른 주소(c.stp)를 열면 ?open=A를 지운다(넣은 주소는 주소 줄에 넣지 않음 — 그대로)', async () => {
+  it('다른 사이트 ?open=을 확인하고 연 뒤 「주소로 열기」로 다른 주소(c.stp)를 열면 보기 링크에서 ?open=A를 뺀다(넣은 주소를 담지는 않음) — 주소 줄은 그대로', async () => {
     const { a, r, started } = launch(`/?open=${encodeURIComponent(A_CROSS)}#keep`);
     await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 5_000, interval: 10 });
     [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === '열기')!.click();
     await started;
     await settle();
-    expect([a.doc?.name, a.doc?.link, location.search]).toEqual(['a.stp', A_CROSS, `?open=${encodeURIComponent(A_CROSS)}`]);
+    const bar = `?open=${encodeURIComponent(A_CROSS)}`;
+    expect([a.doc?.name, a.doc?.link, location.search]).toEqual(['a.stp', A_CROSS, bar]);
     expect(await a.openUrl(C_CROSS)).toBe(true);
     await settle();
-    expect([a.doc?.name, a.doc?.link, location.search, location.hash, await viewLinkSearch(a), fetched.at(-1), uncaught]).toEqual(['c.stp', C_CROSS, '', '#keep', '', C_CROSS, []]);
+    expect([a.doc?.name, a.doc?.link, location.search, await viewLink(a), fetched.at(-1), uncaught]).toEqual(['c.stp', C_CROSS, bar, ['', true], C_CROSS, []]);
     r.remove();
   });
 
-  it('대조(그대로): ?open=으로 연 문서가 보이는 동안 보기 링크는 ?open을 담고(받는 사람이 같은 파일을 받음), 같은 주소를 다시 열어도 주소 줄 그대로', async () => {
+  it('대조(그대로): ?open=으로 연 문서가 보이는 동안 보기 링크는 ?open을 담고(받는 사람이 같은 파일을 받음), 같은 주소를 다시 열어도 그대로', async () => {
     const { a, r, started } = launch(`/?open=${encodeURIComponent(A_SAME)}`);
     await started;
     await settle();
     const bar = `?open=${encodeURIComponent(A_SAME)}`;
-    expect([a.doc?.name, location.search, await viewLinkSearch(a)]).toEqual(['a.stp', bar, bar]);
+    expect([a.doc?.name, location.search, await viewLink(a)]).toEqual(['a.stp', bar, [bar, true]]);
     expect(await a.openUrl(A_SAME)).toBe(true);
     await settle();
-    expect([a.doc?.name, location.search, await viewLinkSearch(a), uncaught]).toEqual(['a.stp', bar, bar, []]);
+    expect([a.doc?.name, location.search, await viewLink(a), uncaught]).toEqual(['a.stp', bar, [bar, true], []]);
     r.remove();
   });
 
-  it('대조(그대로): 받지 않는 ?open=은 시작 때 까닭 글 오류 알림(다른 문서를 열기 전에는 주소 줄 그대로)', async () => {
+  it('대조(그대로): ?sample로 연 예제의 보기 링크는 ?sample을 담고, 받지 않는 ?open=은 시작 때 까닭 글 오류 알림', async () => {
+    const s = launch('/?sample');
+    await s.started;
+    await settle();
+    expect([s.a.doc?.name, await viewLink(s.a)]).toEqual([SAMPLE_NAME, ['?sample', true]]);
+    s.r.remove();
     const { a, r, started } = launch(`/?open=${encodeURIComponent(REFUSED)}`);
     await started;
     await settle();
-    const errs = [...r.querySelectorAll<HTMLElement>('.toasts > .toast.error > span')].map((s) => s.textContent);
-    expect([a.doc, errs, location.search]).toEqual([null, [OPEN_REFUSED.insecure], `?open=${encodeURIComponent(REFUSED)}`]);
+    const errs = [...r.querySelectorAll<HTMLElement>('.toasts > .toast.error > span')].map((t) => t.textContent);
+    expect([a.doc, errs, location.search, uncaught]).toEqual([null, [OPEN_REFUSED.insecure], `?open=${encodeURIComponent(REFUSED)}`, []]);
     r.remove();
   });
 });
