@@ -65,6 +65,7 @@ function staticTable(): { refs: string[]; makes: string[] } {
  * 337차 표: 가리키는 자리 18(aria-labelledby 8·aria-describedby 6·aria-controls 3·aria-owns 1).
  * 372차: 19(app.ts aria-describedby 2 → 3 — 연결이 돌아오면 끊긴 때 단추 없이 뜬 알림에 다는 「새로 고침」이 toast() 단추처럼 그 알림 글 칸 toast-msg-N을 가리킴, onlinereload372)
  * 파일 주소로 열기(openurl): 21(app.ts aria-describedby 3 → 5 — 「주소로 열기」 주소 칸이 안내 글을, 받지 않는 주소를 내면 안내·까닭 글 둘을 가리킴 — 같은 상자 안 칸)
+ * 478차: 22(explodebar.ts aria-labelledby 0 → 1 — 분해 거리 칸 이름이 제 aria-label과 칸 뒤 단위 글 explode-unit-N을 가리킴, unitname478)
  */
 const REFS = [
   'app.ts aria-describedby 5',
@@ -72,6 +73,7 @@ const REFS = [
   'app.ts aria-owns 1',
   'dialog.ts aria-describedby 1',
   'explodebar.ts aria-describedby 1',
+  'explodebar.ts aria-labelledby 1',
   'keysnap.ts aria-labelledby 1',
   'panel.ts aria-controls 1',
   'panel.ts aria-labelledby 1',
@@ -84,11 +86,14 @@ const REFS = [
   'treeview.ts aria-describedby 1',
   'treeview.ts aria-labelledby 1',
 ];
-/** 만드는 자리 22(번호 꼴: app descIds·dialog hints·explodebar distErrors, 차례 꼴: tree-label·pmi-sem) — 파일 주소로 열기: 주소 칸 안내·까닭 글(app descIds 꼴) 둘 더 */
-const MAKES = ['app.ts 5', 'dialog.ts 2', 'explodebar.ts 1', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 4'];
+/**
+ * 만드는 자리 22(번호 꼴: app descIds·dialog hints·explodebar distErrors, 차례 꼴: tree-label·pmi-sem) — 파일 주소로 열기: 주소 칸 안내·까닭 글(app descIds 꼴) 둘 더.
+ * 478차: 23(explodebar.ts 1 → 2 — 단위 글 explode-unit-N h() 줄; 거리 칸 id explode-num-N은 여러 줄 h() 자료라 셈 밖, 같은 distErrors 번호)
+ */
+const MAKES = ['app.ts 5', 'dialog.ts 2', 'explodebar.ts 2', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 4'];
 
 describe('337차 (가) id 참조 표(정적 — src/app, 주석 줄 뺌)', () => {
-  it('가리키는 자리 21(372차 — 전 18, 파일 주소로 열기 +2)·만드는 자리 22(그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
+  it('가리키는 자리 22(478차 — 전 21, 분해 거리 칸 이름 +1)·만드는 자리 23(478차 +1 — 그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
     const s = staticTable();
     expect.soft(s.refs, JSON.stringify(s.refs)).toEqual(REFS);
     expect.soft(s.makes, JSON.stringify(s.makes)).toEqual(MAKES);
@@ -295,11 +300,13 @@ const [META, UNIT, EYE] = ['aria-describedby → recent-meta-N', 'aria-described
 const [RECENT, ROW, CHIP, SEC] = ['aria-labelledby → recent-title', 'aria-labelledby → tree-label-N', 'aria-labelledby → tree-label-N-n', ['aria-labelledby → section-lbl', 'aria-labelledby → section-pos']] as const;
 const HINT = 'aria-describedby → dlg-hint-N';
 const tab = (k: string): string => `aria-labelledby → tab-${k}`;
+/** 478차: 분해 거리 칸 이름(칸 자신 · 단위 글) — 분해 막대는 문서와 함께 생기고 거리 칸은 끄는 동안만 보여 대상은 숨은 대상 */
+const EXP = ['aria-labelledby → explode-num-N', 'aria-labelledby → explode-unit-N'] as const;
 /** 문서를 연 뒤(제품 탭 — 나무 줄 이름·눈 설명·×n 칩, 단면 막대의 단위 설명은 뷰어와 함께 생김) */
-const TREE = S(KIT, PANEL, BODY, META, UNIT, EYE, RECENT, tab('tree'), ROW, CHIP, OWNS);
+const TREE = S(KIT, PANEL, BODY, META, UNIT, EYE, RECENT, tab('tree'), ROW, CHIP, OWNS, ...EXP);
 /** 단면을 한 번 켠 뒤(끈 뒤에도 숨은 막대의 숫자 칸 이름이 남음 — 대상도 그 막대 안이라 숨은 대상) */
 const CUT = S(...TREE, ...SEC);
-const other = (k: string, ...more: string[]): string[] => S(KIT, PANEL, BODY, META, UNIT, RECENT, tab(k), OWNS, ...more);
+const other = (k: string, ...more: string[]): string[] => S(KIT, PANEL, BODY, META, UNIT, RECENT, tab(k), OWNS, ...EXP, ...more);
 
 /**
  * 상태 → 가리키는 꼴(알림 글 칸 toast-msg-N은 시간에 따라 사라져 뺌 — 알림 상태는 SHAPES로). 최근 문서 줄(recent-meta)은 숨은 시작 화면 카드에 남는다.
@@ -332,7 +339,7 @@ const PER: Record<string, string[]> = {
   '패널 닫힘': CUT,
   '예제 다시 엶(나무·패널 되만들기)': CUT,
 };
-/** 모든 상태에서 본 가리키는 꼴 23(정적 표의 자리 18 가운데 16자리 — pmiview 206·explodebar 324는 예제에서 닿지 않음) */
+/** 모든 상태에서 본 가리키는 꼴 23(정적 표의 자리 18 가운데 16자리 — pmiview 206·explodebar 324는 예제에서 닿지 않음). 478차: 25(분해 거리 칸 이름 EXP 둘) */
 const SHAPES = S(
   ...CUT,
   ...['props', 'pmi', 'layers', 'info'].map(tab),
@@ -343,8 +350,8 @@ const SHAPES = S(
   'aria-labelledby → pmi-sem-title',
   'aria-labelledby → tree-label-N-m',
 );
-/** 숨은 대상 꼴 13(⑥ — 어김 아님: 닫힌 언어 목록·닫힌 패널·숨은 최근 문서 카드·끈 단면 막대·거르기에 맞음 칸) */
-const HIDDEN = S(KIT, PANEL, BODY, META, UNIT, EYE, RECENT, ...SEC, tab('tree'), ROW, 'aria-labelledby → tree-label-N-m', CHIP);
+/** 숨은 대상 꼴 13(⑥ — 어김 아님: 닫힌 언어 목록·닫힌 패널·숨은 최근 문서 카드·끈 단면 막대·거르기에 맞음 칸). 478차: 15(숨은 분해 거리 칸 EXP 둘) */
+const HIDDEN = S(KIT, PANEL, BODY, META, UNIT, EYE, RECENT, ...SEC, tab('tree'), ROW, 'aria-labelledby → tree-label-N-m', CHIP, ...EXP);
 
 describe('337차 (나) 실제 앱: 상태마다 같은 id 0·가리키는 id마다 요소 하나·activedescendant·owns·label·되만들기·site-kit 겹침', () => {
   let root: HTMLElement;
