@@ -967,8 +967,22 @@ export class StepApp {
       }
       return out.buffer;
     }, 'url', undefined, null, () => this.openUrl(url));
-    if (ok && this.doc) this.doc.link = target.url;
+    if (ok && this.doc) {
+      this.doc.link = target.url;
+      this.fitStartParams(target.url, false);
+    }
     return ok;
+  }
+
+  /**
+   * 484차: 주소 줄의 문서 인자(?open·?sample)는 그 인자가 가리키는 문서가 보이는 동안만 둔다 — 다른 길(고르기·끌어 놓기·최근 문서·예제·주소로 열기의 다른 주소)로
+   * 새 문서를 열면 지운다(새 문서를 주소 줄에 넣지는 않는다). 보기 링크(viewUrl — 주소 줄 그대로)·새로 고침·북마크가 주소 줄을 써, 전에는 앞 문서(주소의 파일·예제)를 열었다.
+   * link: 지금 문서를 받은 주소(주소로 연 문서만), sample: 지금 문서가 예제인지
+   */
+  private fitStartParams(link: string | null, sample: boolean): void {
+    const q = parseStartQuery(location.search, document.baseURI);
+    const drop = [...((q.open !== null || q.openError !== null) && (!link || q.open !== link) ? ['open'] : []), ...(q.sample && !sample ? ['sample'] : [])];
+    if (drop.length) history.replaceState(history.state, '', withoutOnceParams(location.href, drop));
   }
 
   /**
@@ -1139,6 +1153,8 @@ export class StepApp {
       if (res.surfaces) this.surfDocs.add(doc);
       this.showDoc(doc, carry, dlg);
       this.source = { name, read, input, quality };
+      // 484차: 주소 줄의 문서 인자를 이 문서에 맞춘다(주소로 연 문서는 openUrl이 받은 주소를 둔 뒤)
+      if (input !== 'url') this.fitStartParams(null, input === 'sample');
       doc.openMs = performance.now() - t0;
       this.lastError = null;
       this.updateAll();

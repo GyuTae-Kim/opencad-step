@@ -73,9 +73,11 @@ const KINDS: [name: string, re: RegExp][] = [
  * 파일 주소로 열기(opencad-site-kit/open-url): app.ts href 3 → 5 — 다른 사이트 파일 열기를 취소하면 ?open을 지우는 주소(U9와 같은 withoutOnceParams 길)·
  * 「파일 링크 복사」의 앱 주소(openUrlLink — 다른 인자·해시를 빼고 ?open=<받은 주소>, U13 보기 링크 복사와 같은 꼴). files.ts searchParams 4 → 3 —
  * withoutOnceParams가 지울 이름 목록을 돌며 지운다(?recent·?share-error 그대로, 취소한 ?open). ?open 값 풀기는 site-kit resolveOpenUrl(같은 URL 풀기 — 셈 밖)
+ * 484차(startparam484): app.ts search 1 → 2·href 5 → 6 — 새 문서를 열 때 주소 줄의 문서 인자(?open·?sample)가 그 문서를 가리키지 않으면 지우는 fitStartParams
+ * (시작 물음 U7과 같은 parseStartQuery로 읽고, U9와 같은 withoutOnceParams 길로 지움)
  */
 const SITES: Record<string, number[]> = {
-  [APP]: [1, 1, 5, 0, 0, 0, 1, 0],
+  [APP]: [1, 2, 6, 0, 0, 0, 1, 0],
   [FILES]: [0, 0, 0, 0, 1, 3, 0, 2],
   [I18N]: [0, 0, 2, 3, 0, 0, 0, 0],
   [VIEWLINK]: [0, 0, 0, 0, 0, 0, 0, 1],
