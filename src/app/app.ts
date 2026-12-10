@@ -3232,9 +3232,11 @@ export class StepApp {
     // 손질을 담지 못했으면 손질 파일로 건네는 길(알림 단추 — 분해 조각의 손질 도구)
     const act = tweakCut ? { label: '파일로 내보내기', run: () => void this.tweakTool?.exportFile(d) } : undefined;
     const ms = tweakCut ? 9000 : cut.length ? 6000 : 3500;
+    // 485차: 링크가 지금 문서의 ?open·?sample을 담으면(484차 viewBase) 받는 사람의 앱이 그 파일을 받는다 — 전에는 그때도 「파일은 담지 않으니」라 했다
+    const q = parseStartQuery(new URL(url).search, document.baseURI);
     try {
       await navigator.clipboard.writeText(url);
-      this.toast(['보기 링크를 복사했습니다(카메라·단면·고른 것·분해 — 파일은 담지 않으니 받는 사람도 같은 파일을 여십시오).', ...cut], cut.length ? 'warn' : 'info', ms, act);
+      this.toast([q.open !== null || q.sample ? '보기 링크를 복사했습니다(카메라·단면·고른 것·분해 — 받는 사람이 누르면 이 앱에서 같은 파일을 열고 이 보기로 맞춥니다).' : '보기 링크를 복사했습니다(카메라·단면·고른 것·분해 — 파일은 담지 않으니 받는 사람도 같은 파일을 여십시오).', ...cut], cut.length ? 'warn' : 'info', ms, act);
     } catch {
       // 303차: 다른 웹페이지에 넣은 화면(iframe — allow 속성에 clipboard-write가 없으면 Chrome이 거절)에는 주소 막대가 없다 — 보이지 않는 틀 주소에 넣고
       // 「주소 막대에 넣었습니다」라 알려 링크가 조용히 사라졌다. 틀 안이면 주소를 바꾸지 않고 복사하지 못했다고 알린다. 309차: 홈 화면 앱 창도 주소 막대가 없다
