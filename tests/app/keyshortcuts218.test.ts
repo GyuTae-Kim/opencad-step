@@ -660,9 +660,9 @@ describe('220차: 말풍선 키 글·시작 화면 파일 열기·메뉴 항목�
       expect(m, String(re)).not.toBeNull();
       return m![1]!.split(' ').sort();
     };
-    // 221차: 키 글은 분해 막대 말풍선 꼴(아래 221차 (ㄱ)) — 여기서는 값만
-    expect(tw(/\{ label: '손질 되돌리기', hint: '[^']+', keys: '([^']+)', [^}]*run: \(\) => this\.undo\(\) \}/)).toEqual(outsideNames('undo', true));
-    expect(tw(/\{ label: '손질 다시 하기', hint: '[^']+', keys: '([^']+)', [^}]*run: \(\) => this\.redo\(\) \}/)).toEqual(outsideNames('redo', true));
+    // 221차: 키 글은 분해 막대 말풍선 꼴(아래 221차 (ㄱ)) — 여기서는 값만. 474차: 키 글은 말풍선 원문(UNDO_TIP·REDO_TIP)의 화면 언어 꼴(tipKeys)
+    expect(tw(/\{ label: '손질 되돌리기', hint: tipKeys\(UNDO_TIP\), keys: '([^']+)', [^}]*run: \(\) => this\.undo\(\) \}/)).toEqual(outsideNames('undo', true));
+    expect(tw(/\{ label: '손질 다시 하기', hint: tipKeys\(REDO_TIP\), keys: '([^']+)', [^}]*run: \(\) => this\.redo\(\) \}/)).toEqual(outsideNames('redo', true));
     // Enter는 routeKey 밖(창 캡처 tweakTool.key — 메뉴 항목의 Enter는 그 항목 누르기)이라 달지 않는다
     expect(EXT).toMatch(/\{ label: '거리로 옮기기…', hint: 'Enter', run: /);
     expect(outsideNames('viewer', true)).toContain('Enter');
@@ -737,10 +737,13 @@ describe('221차: 메뉴 키 글 = 말풍선 꼴, 172차 설정을 끄면 3D 보
       expect(b, cls).toBeDefined();
       return /\(([^()]+)\)$/.exec(b!.title)![1]!;
     };
+    // 474차: 키 글은 말풍선 원문 상수(UNDO_TIP·REDO_TIP — explodebar.ts title과 한 원문)의 끝 괄호를 화면 언어로(tipKeys) — 한국어 화면(이 시험)은 원문 끝 괄호
     const item = (label: string): [string, string] => {
-      const m = new RegExp(`\\{ label: '${label}', hint: '([^']+)', keys: '([^']+)', `).exec(EXT);
+      const m = new RegExp(`\\{ label: '${label}', hint: tipKeys\\((\\w+)\\), keys: '([^']+)', `).exec(EXT);
       expect(m, label).not.toBeNull();
-      return [m![1]!, m![2]!];
+      const src = new RegExp(`export const ${m![1]} = '([^']+)';`).exec(EXT);
+      expect(src, m![1]).not.toBeNull();
+      return [/\(([^()]*)\)$/.exec(src![1]!)![1]!, m![2]!];
     };
     const pairs = [
       ['손질 되돌리기', 'explode-undo', 'undo'],

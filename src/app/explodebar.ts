@@ -17,6 +17,7 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import type { StepDoc } from './doc';
 import { h, icon } from './dom';
 import { EXPLODE_SCALE, explodeMoves, explodePlan, explodeStage, isScreenAxis, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
+import { REDO_TIP, UNDO_TIP } from './explodetool';
 import type { ExplodeTweaks } from './explodetweak';
 import { composing } from './keys';
 import { openMenu } from './menu';
@@ -243,10 +244,10 @@ export class ExplodeControls {
       ),
     );
     // 219차(WCAG 4.1.2): 같은 일을 하는 앱 키(keys.ts undo·redo — 같은 손질 도구 함수)를 단축키로 알린다(Ctrl·⌘ 둘, 다시 하기는 Windows 꼴 Ctrl+Y도 — 218차 캔버스 값과 같은 꼴).
-    // 220차: 말풍선 키 글도 그 값과 같게(⌘·Ctrl+Y — 앱 말풍선 다수 꼴 「Ctrl·⌘+」)
-    this.undoBtn = h('button', { type: 'button', class: 'seg-btn explode-undo', title: '손질 한 단계 되돌리기 (Ctrl·⌘+Z)', 'aria-keyshortcuts': 'Control+Z Meta+Z', hidden: true }, icon('reset', 14), h('span', {}, '되돌리기'));
+    // 220차: 말풍선 키 글도 그 값과 같게(⌘·Ctrl+Y — 앱 말풍선 다수 꼴 「Ctrl·⌘+」). 474차: 원문은 explodetool.ts(작업 메뉴 키 글과 한 원문)
+    this.undoBtn = h('button', { type: 'button', class: 'seg-btn explode-undo', title: UNDO_TIP, 'aria-keyshortcuts': 'Control+Z Meta+Z', hidden: true }, icon('reset', 14), h('span', {}, '되돌리기'));
     this.undoBtn.addEventListener('click', () => tweak.undo?.());
-    this.redoBtn = h('button', { type: 'button', class: 'seg-btn explode-redo', title: '되돌린 손질 한 단계 다시 하기 (Ctrl·⌘+Shift+Z·Ctrl+Y)', 'aria-keyshortcuts': 'Control+Shift+Z Meta+Shift+Z Control+Y', hidden: true }, icon('reset', 14), h('span', {}, '다시 하기'));
+    this.redoBtn = h('button', { type: 'button', class: 'seg-btn explode-redo', title: REDO_TIP, 'aria-keyshortcuts': 'Control+Shift+Z Meta+Shift+Z Control+Y', hidden: true }, icon('reset', 14), h('span', {}, '다시 하기'));
     this.redoBtn.addEventListener('click', () => tweak.redo?.());
     this.resetBtn = h('button', { type: 'button', class: 'seg-btn explode-reset', title: '손질을 모두 지우고 계획 자리로', hidden: true }, '모두 되돌리기');
     this.resetBtn.addEventListener('click', () => tweak.reset?.());

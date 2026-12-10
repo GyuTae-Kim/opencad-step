@@ -178,6 +178,7 @@
   "tests/app/measuretangent.test.ts": 388,
   "tests/app/measuretangentpoint.test.ts": 184,
   "tests/app/menu.test.ts": 131,
+  "tests/app/menukeys474.test.ts": 6275,
   "tests/app/merging.test.ts": 7706,
   "tests/app/motion.test.ts": 110,
   "tests/app/motion306.test.ts": 1652,
