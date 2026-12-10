@@ -258,6 +258,7 @@
   "tests/app/sort345.test.ts": 37,
   "tests/app/spreadargs395.test.ts": 721,
   "tests/app/stale359.test.ts": 44,
+  "tests/app/stalestate470.test.ts": 5100,
   "tests/app/standalone309.test.ts": 2095,
   "tests/app/status244.test.ts": 563,
   "tests/app/storage256.test.ts": 4161,
