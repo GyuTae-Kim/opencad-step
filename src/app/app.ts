@@ -3909,10 +3909,10 @@ export class StepApp {
 
   /**
    * 244차(WCAG 4.1.3): 화면 읽기 프로그램에만 알리는 칸(상태 막대 안 role=status — 53차 「열었습니다」)에 글 하나. 패널(PanelHost say)이 이름 거르기 결과 수를 넘긴다
-   * (다시 그린 본문의 새 줄은 알림 영역이 아니다). 번역층이 칸 글을 옮긴다
+   * (다시 그린 본문의 새 줄은 알림 영역이 아니다). 번역층이 칸 글을 옮긴다. 475차: 띠 글 조각(조각마다 번역 — refreshBar)도
    */
-  say(text: string): void {
-    const t = h('span', {}, text);
+  say(text: string | Node[]): void {
+    const t = h('span', {}, ...(typeof text === 'string' ? [text] : text));
     // 288차(WCAG 4.1.3): 같은 글을 다시 알릴 때(같은 파일을 다시 열었음·같은 거르기 결과 수) 그대로 넣으면 칸 글이 바뀌지 않아 읽지 않았다 — 늘 한 번 그린 뒤 더한 글로
     // (보이지 않는 칸이라 한 그림 늦어도 보이는 것은 같다)
     hearLate([t]);
@@ -4063,11 +4063,15 @@ export class StepApp {
         );
     }
     // 글 칸은 알림 영역이라 만든 글(번역 전)이 그대로면 바꾸지 않는다(53차 — 띠를 맞출 때마다 같은 결과를 다시 넣어 두 번 읽었다). 띠 종류가 바뀌면 다시 넣는다
+    const was = this.barSrc;
     const src = t.innerHTML;
     if (src !== this.barSrc) {
       this.barSrc = src;
       this.measureText.replaceChildren(...t.childNodes);
     }
+    // 475차(WCAG 4.1.3): 넓은 화면·마우스에서 패널을 닫으면 띠 글 칸(숨은 띠 — styles.css)도 패널 아래 띠(숨은 패널)도 읽지 않아 고른 면·부품 결과가 상태 막대에만 보였다 —
+    // 상태 막대 알림 칸(say)이 띠 글 칸과 같은 글을 그 칸처럼 만든 글이 바뀔 때만 알린다(상태 막대에 보이는 고른 결과만 — 면 고르기 안내 글은 뺌)
+    if (this.barSrc !== was && !this.panelOpen && !this.narrow?.matches && !this.touch && (mode === 'select' || (mode === 'face' && !!(d.face || d.edge)))) this.say([...this.measureText.cloneNode(true).childNodes]);
     // 잠금 안내 칸은 두 점 측정 글의 끝 칸
     if (hover) this.measureText.lastChild!.textContent = hover;
     // 288차(WCAG 4.1.3): 띠가 숨김에서 보이는 차례면 넣은 글을 한 번 그린 뒤 읽게 한다(띠와 함께 트리에 새로 생긴 글은 읽지 않아 측정·면 고르기를 켤 때 첫 안내가 빠졌다)

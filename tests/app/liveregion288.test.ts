@@ -184,7 +184,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
     }
     const app = codeOf(read(APP));
     const bar = /\n {2}private refreshBar\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
-    const say = /\n {2}say\(text: string\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
+    // 475차: say가 띠 글 조각(노드)도 받는다(refreshBar — 넓은 화면·패널 닫힘의 고른 결과, selectlive475)
+    const say = /\n {2}say\(text: string \| Node\[\]\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
     const iso = /\n {2}private syncIsolate\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
     const foot = /\n {2}private renderFoot\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(codeOf(read(PANEL)))?.[0] ?? '';
     expect({

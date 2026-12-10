@@ -253,6 +253,7 @@
   "tests/app/scale391.test.ts": 36,
   "tests/app/sdrskip398.test.ts": 91,
   "tests/app/seamextrude427.test.ts": 93,
+  "tests/app/selectlive475.test.ts": 7150,
   "tests/app/sensory250.test.ts": 73,
   "tests/app/shortcuts308.test.ts": 2889,
   "tests/app/shortsheet392.test.ts": 131,
