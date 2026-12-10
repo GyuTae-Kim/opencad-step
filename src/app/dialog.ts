@@ -36,8 +36,12 @@ export function closeDialog(): boolean {
 export function dialogSay(node: Node): boolean {
   const slot = current?.querySelector(':scope > .dlg-say');
   if (!slot) return false;
+  // 483차(WCAG 4.1.3): 칸이 하나라 같은 그림 안에 잇달아 든 글(열기 끝 「열었습니다」 뒤 끊긴 파일 경고 등)은 뒤 글이 아직 읽히기 전의 앞 글을 갈아 끼웠다
+  // (상자 밖은 상태 막대 칸·알림 상자가 각자 칸이라 둘 다 읽혔다) — 아직 숨은 앞 마디(hearLate가 드러내기 전)는 남기고 덧붙인다.
+  // 드러난 뒤의 새 글은 전처럼 갈아 끼우고(쌓이지 않음), 상자가 닫히면 상자째 지운다
+  const keep = [...slot.children].filter((c) => c.getAttribute('aria-hidden') === 'true');
   if (node instanceof Element) hearLate([node]);
-  slot.replaceChildren(node);
+  slot.replaceChildren(...keep, node);
   return true;
 }
 
