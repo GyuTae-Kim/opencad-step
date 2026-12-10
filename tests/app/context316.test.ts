@@ -12,7 +12,8 @@
  *   보이는 칸마다 focus를 보내 문서·여는 중·패널 탭·메뉴·대화 상자·고른 것·분해·단면·측정·주소·창 열기·카메라 함수 부름·초점 자리가 그대로인지,
  *   나무·도구 막대·메뉴 화살표는 초점만 옮기고 탭·라디오 화살표는 그 칸만 고르는지(카메라·문서 그대로), 고르는 칸마다 change·input 뒤 대화 상자·탭·카메라·초점이
  *   그대로인지(곡면 품질은 예고대로 다시 삼각화 — 보기·탭·초점 그대로), click·Enter로는 지금처럼 되는지. 어긴 것 목록 전체를 메시지로.
- * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함·vi.waitFor(조건·상한)뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고
+ * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함·vi.waitFor(조건·상한)·카메라 멈춤(479차 camStill — 코어 끝 알림이
+ *   모두 풀리고 그림 한 번 사이 두 자리가 같음; 카메라 자리를 잡기 전에)뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고
  *   앱 시계는 setupFiles(tests/file-end-timers.ts)가 비운다. 12번: src를 소스 글로 읽는다(src/app 파일의 초점·값 듣개 줄을 바꾸면 이 시험도).
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -194,6 +195,8 @@ describe('316차 실제 앱: 초점만·값만으로 문서·보기·탭·초점
   const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia, open: window.open };
   /** 카메라 함수 부름(차례) */
   const camCalls: string[] = [];
+  /** 479차: 아직 풀리지 않은 코어 끝 알림(0.49.0 — 카메라 함수가 돌려준 Promise는 끝 자리에 닿거나 끊기면 풀림) */
+  const moving = new Set<Promise<unknown>>();
   /** 창 열기 부름 수 */
   let opened = 0;
 
@@ -272,7 +275,13 @@ describe('316차 실제 앱: 초점만·값만으로 문서·보기·탭·초점
       const f = v[k]!.bind(v);
       v[k] = (...a: unknown[]) => {
         camCalls.push(k);
-        return f(...a);
+        const r = f(...a);
+        if (r instanceof Promise) {
+          moving.add(r);
+          const off = (): void => void moving.delete(r);
+          void r.then(off, off);
+        }
+        return r;
       };
     }
   }
@@ -312,12 +321,28 @@ describe('316차 실제 앱: 초점만·값만으로 문서·보기·탭·초점
       (el) => !el.closest('[hidden], [inert], [aria-hidden="true"]') && !(el as HTMLButtonElement).disabled && !(el.localName === 'input' && (el as HTMLInputElement).type === 'file'),
     );
   const camNow = (): string => JSON.stringify(app.viewer?.getCamera() ?? null);
+  /**
+   * 479차: 카메라가 멈춘 자리(마감 LIMIT_MS 안 조건 — ci-guard 13번). settle()은 DOM 조용함만 기다려, 앞 단계가 건 코어 카메라 움직임(그림마다 자리만 바뀜 —
+   * DOM 바뀜 0)이 부하로 덜 끝났어도 지나간다(478차 혼자 돌림에서 「길이 단위: 카메라 자리」 한 번). 조건: 코어 끝 알림이 모두 풀렸고 그림 한 번을 사이에 둔 두 자리가 같음.
+   * 견주는 허용 폭은 그대로(자리 글이 같아야).
+   */
+  async function camStill(): Promise<string> {
+    const end = Date.now() + LIMIT_MS;
+    let prev = camNow();
+    while (Date.now() < end) {
+      await frame();
+      const now = camNow();
+      if (!moving.size && now === prev) return now;
+      prev = now;
+    }
+    throw new Error(`기다림 끝: 카메라가 멈추지 않음(풀리지 않은 끝 알림 ${moving.size})`);
+  }
   const tool = (name: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`.toolbar [data-tool="${name}"]`)!;
   const key = (k: string): void => void document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 
   /** (가) 칸마다 focus만 보내고 상태·초점 자리를 견준다 */
   async function sweep(state: string, scope: ParentNode, bad: string[], n: { c: number }): Promise<void> {
-    const cam0 = camNow();
+    const cam0 = await camStill();
     for (const el of controls(scope)) {
       if (!el.isConnected) continue;
       const a = snap();
@@ -515,10 +540,10 @@ describe('316차 실제 앱: 초점만·값만으로 문서·보기·탭·초점
     /** 칸에 초점 → 값 → 사건 → 기다림, 상태·초점 견줌(allow = 그 칸이 바꾸는 같은 자리) */
     const change = async (what: string, el: HTMLInputElement | HTMLSelectElement | null, value: string | null, type: 'change' | 'input' | 'click', allow: (keyof Snap)[], wait?: () => boolean): Promise<void> => {
       if (!el) return void bad.push(`${what}: 칸 없음`);
+      const cam0 = await camStill();
       el.focus();
       const label = el.getAttribute('aria-label');
       const a = snap();
-      const cam0 = camNow();
       if (type === 'click') el.click();
       else {
         if (value !== null) el.value = value;
