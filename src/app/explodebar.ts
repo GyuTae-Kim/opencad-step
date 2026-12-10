@@ -257,9 +257,14 @@ export class ExplodeControls {
     // 거리 칸(막 끈 뒤·끄는 동안 쳐 넣기 시작하면): 점 소수 숫자(언어와 상관없이 — 쉼표 소수 언어는 쉼표도 받는다).
     // 282차: 손가락 기기도 글 자판 — 이 칸은 음수(반대쪽)·단위 글(10 mm)·쌍반점 성분을 받는데 소수 자판(decimal)에는 음수 기호·글자·쌍반점이 없다(iOS — 123차 단면 칸 꼴).
     // 글 자판의 자동 대문자·자동 고침은 끈다(단위 글이 바뀌지 않게)
+    // 478차(WCAG 1.3.1·3.3.2): 이름 = 제 aria-label + 칸 뒤에 보이는 단위 글(「mm」 — 표시 단위를 따라 바뀌는 그 글) — 단면 칸 241차 꼴(칸 자신 · 곁 글을 aria-labelledby로).
+    // 전에는 이름·설명 어디에도 단위가 없어 「옮길 거리(숫자), 12」로 읽혔다. 설명(aria-describedby)으로 잇지 않는다 — 설명은 그것이 있으면 title(받는 꼴 안내)을
+    // 쓰지 않는다(HTML-AAM §4.2). 칸·단위·오류 글 id는 막대마다 같은 번호(242차 셈 수)
+    const n = ++distErrors;
     this.distInput = h('input', {
       type: 'text',
       class: 'explode-num',
+      id: `explode-num-${n}`,
       inputmode: 'text',
       autocapitalize: 'off',
       autocorrect: 'off',
@@ -267,11 +272,12 @@ export class ExplodeControls {
       autocomplete: 'off',
       spellcheck: 'false',
       'aria-label': DIST_NAME,
+      'aria-labelledby': `explode-num-${n} explode-unit-${n}`,
       title: DIST_TITLES.free,
     });
-    this.distUnit = h('span', { class: 'explode-unit' });
+    this.distUnit = h('span', { class: 'explode-unit', id: `explode-unit-${n}` });
     this.distKey = h('span', { class: 'explode-distance-key' }, DIST_LABELS.drag);
-    this.distError = h('span', { class: 'explode-error', id: `explode-error-${++distErrors}`, hidden: true });
+    this.distError = h('span', { class: 'explode-error', id: `explode-error-${n}`, hidden: true });
     this.distSeg = h('label', { class: 'explode-distance', hidden: true }, this.distKey, this.distInput, this.distUnit, this.distError);
     const send = (): void => {
       const text = this.distInput.value;

@@ -323,10 +323,11 @@ const TABLE: [form: string, tag: string, text: string, name: string][] = [
   ['#8 갈래 단추(분해 화면 방향)', 'button.seg-btn', '가로', '화면 가로'],
   ['#8', 'button.seg-btn', '세로', '화면 세로'],
   ['#8', 'button.seg-btn', '가로세로', '가로세로(화면 평면)'],
-  ['#24·#25 분해 거리 칸(감싼 이름표 — 끈 뒤)', 'input.explode-num[text]', '옮긴 거리', '옮긴 거리(숫자)'],
-  ['#24·#25 (끌지 않고 연 빈 칸 — 축 하나)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(숫자)'],
-  ['#24·#25 (화면 평면)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(가로; 세로)'],
-  ['#24·#25 (사방)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(ΔX; ΔY; ΔZ)'],
+  // 478차: 이름 뒤에 칸 뒤 단위 글(aria-labelledby — 칸 자신 · 단위 글, unitname478)
+  ['#24·#25 분해 거리 칸(감싼 이름표 — 끈 뒤)', 'input.explode-num[text]', '옮긴 거리', '옮긴 거리(숫자) mm'],
+  ['#24·#25 (끌지 않고 연 빈 칸 — 축 하나)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(숫자) mm'],
+  ['#24·#25 (화면 평면)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(가로; 세로) mm'],
+  ['#24·#25 (사방)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(ΔX; ΔY; ΔZ) mm'],
   ['#23 단면 숫자 칸(옆 이름표 — 241차 고침)', 'input.section-num[number]', 'X =', 'X = 단면 위치(숫자)'],
   ['#22 이름 거르기 입력(자리 글)', 'input.tree-filter[search]', '이름·자리 이름·제품 번호로 거르기', '이름·자리 이름·제품 번호로 거르기'],
   // 313차: 나무 줄 이름은 그 줄 이름 칸(aria-labelledby — 안에 든 눈 단추 이름 「… 숨기기」가 섞이지 않게), 보이는 글 = 이름(×n 칩이 있으면 칩도)
@@ -443,8 +444,8 @@ const NAME_SITES: Record<string, number> = {
   'dialog.ts': 3,
   // 아이콘만 단추(hideLabel)
   'dom.ts': 1,
-  // 방식·방향 묶음·화면 방향 셋·손질 파일·손질 묶음·거리 칸 둘
-  'explodebar.ts': 7,
+  // 방식·방향 묶음·화면 방향 셋·손질 파일·손질 묶음·거리 칸 둘 + 478차 거리 칸 이름(labelledby — 칸 자신 · 단위 글)
+  'explodebar.ts': 8,
   // 번역층(옮기는 속성·언어 단추·목록)
   'i18n.ts': 6,
   // 317차: 키 도움말 표 이름(labelledby → 대화 상자 제목 — 표라 누를 칸 아님, 보이는 제목 그대로)

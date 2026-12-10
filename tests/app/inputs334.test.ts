@@ -58,7 +58,8 @@ const ATTRS = ['inputmode', 'autocomplete', 'spellcheck', 'autocapitalize', 'aut
 const FIELDS: Record<string, { value: string; minus?: boolean; letters?: boolean; row: (string | null)[] }> = {
   '모델 트리 거르기': { value: '찾기 글 — 부품·자리 이름·제품 번호(글자·수·기호, M6x20·g1)', minus: true, letters: true, row: ['search', null, 'off', 'false', 'off', 'off', null, '-'] },
   '단면 위치(숫자)': { value: '축 좌표 — 음수·소수(123차, 표시 단위)', minus: true, row: ['number', null, 'off', null, null, null, null, 'id'] },
-  '분해 거리': { value: '거리 — 음수(반대쪽)·소수·단위 글(10 mm)·쌍반점 성분', minus: true, letters: true, row: ['text', 'text', 'off', 'false', 'off', 'off', 'done', '-'] },
+  // 478차: id explode-num-N(이름이 칸 자신 · 단위 글을 aria-labelledby로 가리킴 — unitname478) — 앞선 값 목록 열쇠가 생겼지만 autocomplete off((마) 그대로)
+  '분해 거리': { value: '거리 — 음수(반대쪽)·소수·단위 글(10 mm)·쌍반점 성분', minus: true, letters: true, row: ['text', 'text', 'off', 'false', 'off', 'off', 'done', 'id'] },
   '밀도 직접 입력(g/cm³)': { value: '0보다 큰 소수(g/cm³)', row: ['number', 'decimal', null, null, null, null, null, '-'] },
   // 파일 주소로 열기(openurl): 주소 자판(type url — 사양), 사용자 자신의 정보가 아니라 autocomplete off(1.3.5 토큰 없음), 글자 칸 꼴(자동 대문자·고침·맞춤법 끔)
   '파일 주소': { value: '파일 주소 — https 주소·GitHub 파일 쪽 주소·같은 사이트 상대 경로(글자·기호)', letters: true, row: ['url', 'url', 'off', 'false', 'off', 'off', 'go', '-'] },
