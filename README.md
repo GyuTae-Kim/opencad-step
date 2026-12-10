@@ -10700,7 +10700,8 @@ SwiftShader 헤드리스(렌더러 이름 확인)로 main(0.67.0) 빌드와 올�
     MutationObserver 기록([지운 글, 넣은 글])으로 셌습니다 — 6개 모두 통과. 변환 진행 · 고르기 칸 바꿈은 상태 칸을 쓰지 않고(진행은 줄 칸 `setText` — 같은 글이면 안 씀),
     같은 동작을 다시 하면(도는 동안 하나씩 더 넣기 · 「STEP 받기」 두 번 · 뷰어로 넘기지 못함 두 번) 동작마다 한 번 알립니다 — 리드 원칙(12-10: 사용자 동작의 결과는
     알리고 계속 바뀌는 값은 알리지 않음)대로 지금 동작을 굳혔습니다(앱 코드 0).
-  - 시험: `tests/convert/zipnames486.test.ts`(10개) · `tests/convert/statusrepeat486.test.ts`(6개 — 진짜 쪽 모듈). 둘 합 0.2초 밑이라 무게표 0.
+  - 시험: `tests/convert/zipnames486.test.ts`(10개) · `tests/convert/statusrepeat486.test.ts`(6개 — 진짜 쪽 모듈). 둘 합 0.2초 밑이지만 무게 없는 시험이 13(상한 12 —
+    `weights348`)이 되어 무게표에 넣음(로컬 ms × 2.5: statusrepeat486 178 ms → 445 · zipnames486 1 ms → 3) — 무게 없는 시험 11.
   - 크기: 첫 화면 조각 index 167.74 kB(raw 167,737 B — 차이 0; 도구 쪽 step-stl-converter 조각만 바뀜).
 
 **법선 놓기를 재 본 것(코어 0.25.0 `release: { normals: true }`)**: 로컬 표본에서 가장 큰 조립 다섯 개(그물 94~161개, 그리는 삼각형 12만~61만 개 —

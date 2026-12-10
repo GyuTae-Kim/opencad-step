@@ -332,6 +332,8 @@
   "tests/convert/meshjob.test.ts": 182,
   "tests/convert/page.test.ts": 510,
   "tests/convert/rules.test.ts": 154,
+  "tests/convert/statusrepeat486.test.ts": 445,
+  "tests/convert/zipnames486.test.ts": 3,
   "tests/curved-face-gaps.test.ts": 1235,
   "tests/edgecurve.test.ts": 182,
   "tests/face-loops.test.ts": 109,
