@@ -40,6 +40,7 @@
   "tests/app/core-split.test.ts": 885,
   "tests/app/corelimit386.test.ts": 69,
   "tests/app/ctoaxes438.test.ts": 304,
+  "tests/app/ctobase488.test.ts": 118,
   "tests/app/ctononuniform439.test.ts": 186,
   "tests/app/ctoscale407.test.ts": 348,
   "tests/app/ctxmenu.test.ts": 102,
