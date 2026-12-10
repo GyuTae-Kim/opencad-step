@@ -4,7 +4,8 @@
  * 고치기 전 코드로 돌린 첫 셈: PMI 경고 0인 채로 화면 글이 「25 mm -0.05/+0.1」(위·아래 뒤집힌 공차), 「-0.05 mm」(음수 기하 공차 크기),
  * 「? mm」·「+0.1/?」·「24.9 mm ~ ? mm」·「?°」(수 아닌 값 6경우)였다 — 「NaN」·「Infinity」 글은 없었다(fmt가 「?」로).
  * 이제 그 값만 빼고(행·이름은 둠) 「읽지 못해 뺀 부분」에 센다. 수 아닌 한계 하나가 있으면 남은 한계가 공칭 값처럼 보이지 않게 한계 둘 다 뺀다.
- * 옛 동작 가드: 위 = 아래 공차(폭 0)·음수 공칭·음수 각도·단위 없음·뒤집힌 한계(WHERE 없음)는 적힌 그대로(단위가 다른 공차 한계는 418차부터 한계마다 단위).
+ * 옛 동작 가드: 음수 공칭·음수 각도·단위 없음·뒤집힌 한계(WHERE 없음)는 적힌 그대로(단위가 다른 공차 한계는 418차부터 한계마다 단위).
+ * 489차: 위 = 아래 공차(폭 0 — 「+0.1/+0.1」·「0/0」)는 WR1이 엄밀히 큼(`ubvc > lbvc`)이라 가드에서 규격 밖 표로 옮김(tests/app/wrbound489.test.ts).
  * 함수 단위·작은 합성 입력(형상 없는 부품 하나에 의미 PMI만) — 로컬 2초 안.
  */
 import { describe, expect, it } from 'vitest';
@@ -90,6 +91,8 @@ describe('규격 밖 PMI 값은 그 값만 빼고 「읽지 못해 뺀 부분」
     { what: '기하 공차 크기 음수(WR1 밖 — 전: 「-0.05 mm」)', o: { gt: '-0.05' }, values: ['flat='] },
     { what: '기하 공차 크기 1E400(전: 「? mm」)', o: { gt: '1.E400' }, values: ['flat='] },
     { what: '각도 1E400(전: 「?°」)', o: { angle: '1.E400' }, values: ['angle='] },
+    { what: '± 공차 위 = 아래(WR1 엄밀히 밖 — 489차; 전: 「25 mm +0.1/+0.1」)', o: { nominal: NOM, lo: '0.1', hi: '0.1' }, values: ['diameter=25 mm'] },
+    { what: '± 공차 둘 다 0(WR1 엄밀히 밖 — 489차; 전: 「25 mm 0/0」)', o: { nominal: NOM, lo: '0.', hi: '0.' }, values: ['diameter=25 mm'] },
   ])('$what → 1곳', ({ o, values }) => {
     const r = model(o);
     expect(r.values).toEqual(values);
@@ -108,8 +111,6 @@ describe('규격 안 값과 옛 동작은 그대로(가드, 417차)', () => {
   it.each<{ what: string; o: Opt; values: string[] }>([
     { what: '공칭 + 공차', o: { nominal: NOM, lo: '-0.05', hi: '0.1' }, values: ['diameter=25 mm +0.1/-0.05'] },
     { what: '± 대칭', o: { nominal: NOM, lo: '-0.1', hi: '0.1' }, values: ['diameter=25 mm ±0.1'] },
-    { what: '위 = 아래(폭 0 — 적힌 그대로)', o: { nominal: NOM, lo: '0.1', hi: '0.1' }, values: ['diameter=25 mm +0.1/+0.1'] },
-    { what: '공차 둘 다 0', o: { nominal: NOM, lo: '0.', hi: '0.' }, values: ['diameter=25 mm 0/0'] },
     // 418차부터 두 한계 단위가 다르면(WR2 밖) 한계마다 단위를 붙인다(전: 「25 mm +0.1/-0.001」 — tests/app/tolunit418.test.ts)
     { what: '공차 한계 단위가 다름(418차 — 한계마다 단위)', o: { nominal: NOM, lo: '-0.001', hi: '0.1', loUnit: 'inch' }, values: ['diameter=25 mm +0.1 mm/-0.001 in'] },
     { what: '공칭 음수(length_measure 부호 규칙 없음)', o: { nominal: 'LENGTH_MEASURE(-25.)' }, values: ['diameter=-25 mm'] },

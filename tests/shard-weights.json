@@ -321,6 +321,7 @@
   "tests/app/wireloop402.test.ts": 30,
   "tests/app/workerend254.test.ts": 2525,
   "tests/app/workerwarn385.test.ts": 28,
+  "tests/app/wrbound489.test.ts": 83,
   "tests/app/ziprank358.test.ts": 45,
   "tests/app/zoominput280.test.ts": 1759,
   "tests/archive.test.ts": 245,

@@ -134,7 +134,7 @@ describe('크기가 그림을 바꾸지 않는 갈래는 옛 동작 그대로(�
     expect(yh).toBeLessThan(5 + 1e-6);
   });
 
-  it.each(['$', '-2.', '2.'])('반원기둥 옆면 돌출 곡면 VECTOR 크기 %s: 경계 점 투영이라 빠진 면 0·경고 0, y 0~5', (mag) => {
+  it.each(['$', '2.'])('반원기둥 옆면 돌출 곡면 VECTOR 크기 %s: 경계 점 투영이라 빠진 면 0·경고 0, y 0~5', (mag) => {
     const s = open(halfCylinder(undefined, mag));
     expect(failedFaces(s)).toBe(0);
     expect(s.warnings ?? []).toEqual([]);
@@ -142,6 +142,14 @@ describe('크기가 그림을 바꾸지 않는 갈래는 옛 동작 그대로(�
     expect(yl).toBeGreaterThan(-1e-6);
     expect(yh).toBeGreaterThan(4.9);
     expect(yh).toBeLessThan(5 + 1e-6);
+  });
+
+  // 489차: 돌출 곡면 VECTOR 크기 음수(vector WR1 밖)는 크기 0과 같이 읽지 못한 곡면 — 전에는 방향 × 음수 크기로 법선이 뒤집힌 면을
+  // 말없이 그렸다(경계 자리는 투영이라 같았음; tests/app/wrbound489.test.ts)
+  it('반원기둥 옆면 돌출 곡면 VECTOR 크기 -2.(489차): 그 면만 빼고 「곡면 SURFACE_OF_LINEAR_EXTRUSION을(를) 읽지 못함」', () => {
+    const s = open(halfCylinder(undefined, '-2.'));
+    expect(failedFaces(s)).toBe(1);
+    expect((s.warnings ?? []).join('\n')).toContain('곡면 SURFACE_OF_LINEAR_EXTRUSION을(를) 읽지 못함');
   });
 });
 
