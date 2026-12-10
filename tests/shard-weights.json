@@ -266,6 +266,7 @@
   "tests/app/stalestate470.test.ts": 5100,
   "tests/app/standalone309.test.ts": 2095,
   "tests/app/status244.test.ts": 563,
+  "tests/app/statuslive476.test.ts": 8400,
   "tests/app/storage256.test.ts": 4161,
   "tests/app/storagefail289.test.ts": 2498,
   "tests/app/storedvalues299.test.ts": 1524,
