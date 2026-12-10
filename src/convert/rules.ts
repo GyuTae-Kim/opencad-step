@@ -89,18 +89,20 @@ export function outputName(name: string, format: MeshFormat): string {
 
 /**
  * ZIP 안 이름: 경로 나눔(/ \)과 제어 글자는 「_」로(폴더가 생기지 않게), 같은 이름(대소문자 무시 — Windows·macOS 기본 파일 시스템)은
- * 둘째부터 「이름(2).확장자」
+ * 둘째부터 「이름(2).확장자」. 견줄 때는 유니코드 정규화도 맞춘다(486차 — macOS가 넘기는 NFD 「가」와 NFC 「가」는 보기에 같은 이름) —
+ * 이름 글자는 받은 그대로 둔다
  */
 export function zipEntryNames(names: readonly string[]): string[] {
   const taken = new Set<string>();
+  const key = (s: string) => s.normalize('NFC').toLowerCase();
   return names.map((name) => {
     const safe = name.replace(/[\\/\u0000-\u001f\u007f]/g, '_') || 'model';
     const dot = safe.lastIndexOf('.');
     const stem = dot > 0 ? safe.slice(0, dot) : safe;
     const ext = dot > 0 ? safe.slice(dot) : '';
     let out = safe;
-    for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${stem}(${i})${ext}`;
-    taken.add(out.toLowerCase());
+    for (let i = 2; taken.has(key(out)); i++) out = `${stem}(${i})${ext}`;
+    taken.add(key(out));
     return out;
   });
 }
