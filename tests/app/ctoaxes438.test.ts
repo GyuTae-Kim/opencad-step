@@ -5,7 +5,8 @@
  * axis2가 z × x와 반대 쪽이면 틀이 왼손(행렬식 −1 — 거울, 대칭 복사한 부품)이다.
  * 전: scene.ts `placement`가 y를 늘 z × x로 셈해 왼손 연산자를 오른손 틀로 바꿔 그렸다 — 대칭 부품이 거울이 아니라 돌린 자리에.
  * 후: axis2가 있고 그 투영이 0 길이가 아니면 그 방향이 y. 거울 행렬은 이미 받는 길(코어 법선 행렬·면 버리기 끔, 앱 내보내기 감기 뒤집기)로.
- * axis3 생략(z = axis1 × axis2 — 지금 길)·axis2 생략(y = z × x — 지금 길)은 규격 기본값과 달라도 그대로 — 결정 거리(README 남은 일).
+ * axis3 생략(z = axis1 × axis2)·axis2 생략(y = z × x)은 438차에 결정 거리로 두었다가 488차에 규격 기본값((0,0,1)·(0,1,0)의 투영)대로
+ * 고침(tests/app/ctobase488.test.ts) — 규격이 값을 정하지 않는 꼴(투영 0 길이)만 옛 길.
  * 함수 단위·작은 합성 입력(정육면체 하나) — 로컬 2초 안.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
@@ -48,12 +49,14 @@ const FIXED: Case[] = [
   { what: '왼손 −X·Y·Z(x 거울)', a1: NX, a2: Y, a3: Z, u: [NX, Y, Z] },
   { what: '왼손 Y·X·Z(x·y 맞바꿈)', a1: Y, a2: X, a3: Z, u: [Y, X, Z] },
   { what: '왼손 axis2 비스듬 X·(1,−1,0)·Z(투영 — −Y)', a1: X, a2: [1, -1, 0], a3: Z, u: [X, NY, Z] },
+  // 488차: 438차가 결정 거리로 둔 생략 축 둘을 규격 base_axis 기본값대로 고침(전에는 z = axis1 × axis2 = −Z로 [X, −Y, −Z],
+  // y = z × x = −Y로 [−X, −Y, Z] — 돌린 꼴). 더 많은 판은 tests/app/ctobase488.test.ts
+  { what: 'axis3 생략 X·−Y·$ — 규격 z = (0,0,1)이라 거울', a1: X, a2: NY, a3: null, u: [X, NY, Z] },
+  { what: 'axis2 생략 −X·$·Z — 규격 y = (0,1,0)의 투영이라 거울', a1: NX, a2: null, a3: Z, u: [NX, Y, Z] },
 ];
 
-/** 규격 기본값과 다른 지금 길 — 결정 거리라 그대로(바꾸면 이 표도 바꾼다) */
+/** 규격이 값을 정하지 않는 꼴(투영이 0 길이 — 규격 밖 파일)은 옛 길 그대로(488차까지 같음) */
 const KEPT: Case[] = [
-  { what: 'axis3 생략 X·−Y·$ — z = axis1 × axis2 = −Z(규격 (0,0,1)이면 거울 [X, −Y, Z])', a1: X, a2: NY, a3: null, u: [X, NY, NZ] },
-  { what: 'axis2 생략 −X·$·Z — y = z × x = −Y(규격 (0,1,0)이면 거울 [−X, Y, Z])', a1: NX, a2: null, a3: Z, u: [NX, NY, Z] },
   { what: 'axis2가 z와 나란 X·Z·Z — 투영 0 길이라 y = z × x', a1: X, a2: Z, a3: Z, u: [X, Y, Z] },
   // (나) 437차가 바꾼 축 ±X 기본 방향(전 (0,0,1) → 지금 (0,1,0))을 쓰는 자리. 규격 second_proj_axis는 여기서 0 길이(정해지지 않음)
   { what: '$·$·X — x = 축 X 기본 방향 (0,1,0)·y = z × x', a1: null, a2: null, a3: X, u: [Y, Z, X] },
@@ -179,7 +182,7 @@ describe('변환 연산자 축 — 왼손(거울) 연산자를 돌린 꼴로 그
   });
 });
 
-describe('변환 연산자 축 — 규격 기본값과 다른 지금 길은 그대로(결정 거리, 438차)', () => {
+describe('변환 연산자 축 — 규격이 값을 정하지 않는 꼴은 옛 길 그대로(438차 · 488차)', () => {
   it.each(KEPT_CASES)('$where $what', ({ build, inv, ...c }) => {
     expectPlaced(stepToScene(build(c)), c.u, inv);
   });
