@@ -187,7 +187,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
     const app = codeOf(read(APP));
     const bar = /\n {2}private refreshBar\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
     // 475차: say가 띠 글 조각(노드)도 받는다(refreshBar — 넓은 화면·패널 닫힘의 고른 결과, selectlive475)
-    const say = /\n {2}say\(text: string \| Node\[\]\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
+    // 482차: say의 둘째 인자 dlg(모달 상자가 열렸으면 상자 안 알림 칸에도 사본 — 다시 삼각화는 거짓, dialogsay482)
+    const say = /\n {2}say\(text: string \| Node\[\], dlg = true\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
     const iso = /\n {2}private syncIsolate\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(app)?.[0] ?? '';
     const foot = /\n {2}private renderFoot\(\): void \{\n[\s\S]*?\n {2}\}\n/.exec(codeOf(read(PANEL)))?.[0] ?? '';
     expect({
@@ -195,7 +196,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       define: /\nexport function hearLate\(els: Iterable<Element>\): void \{/.test(read(DOM)),
       hover: [bar.includes("'aria-hidden': !!hover && 'true'"), bar.includes('if (hover) this.measureText.lastChild!.textContent = hover;')],
       barShown: [bar.includes('const shown = this.measureBar.hidden;'), bar.includes('if (shown) hearLate(this.measureText.children);')],
-      say: [say.includes('hearLate([t]);'), app.includes('this.say(`${isolateText(name)}을(를) 열었습니다.`);'), app.includes('this.sayEl.replaceChildren(`')],
+      say: [say.includes('hearLate([t]);'), app.includes('this.say(`${isolateText(name)}을(를) 열었습니다.`, !carry);'), app.includes('this.sayEl.replaceChildren(`')],
       iso: [iso.includes('const late = on && this.isoBar.hidden;'), iso.includes("if (late) for (const c of [this.isoLabel, this.isoText]) hearLate([c.appendChild(h('span', {}, ...c.childNodes))]);")],
       foot: [foot.includes('const late = f.hidden;'), foot.includes('if (late) hearLate(lines);')],
       // 310차: 끊긴 때 다시 열 길이 없으면 단추(act)가 없다 — 그때는 같은 글 알림을 떼고 새로(act &&, offline310)

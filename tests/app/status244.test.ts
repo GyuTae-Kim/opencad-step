@@ -104,8 +104,9 @@ const ROWS: Row[] = [
     sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 2 },
     proof: [
       [APP, /private readonly sayEl = h\('div', \{ class: 'sr-only', role: 'status' \}\);/],
-      [APP, /this\.say\(`\$\{isolateText\(name\)\}을\(를\) 열었습니다\.`\);/],
-      [APP, /\n {2}say\(text: string \| Node\[\]\): void \{\n {4}const t = h\('span', \{\}, \.\.\.\(typeof text === 'string' \? \[text\] : text\)\);\n[\s\S]*?\n {4}hearLate\(\[t\]\);\n {4}this\.sayEl\.replaceChildren\(t\);\n {2}\}\n/],
+      // 482차: say 둘째 인자 dlg — 모달 상자가 열렸으면 상자 안 알림 칸(dialog.ts dialogSay)에도 사본, 다시 삼각화 열기 끝은 거짓(알림 상자 사본 하나만 — dialogsay482)
+      [APP, /this\.say\(`\$\{isolateText\(name\)\}을\(를\) 열었습니다\.`, !carry\);/],
+      [APP, /\n {2}say\(text: string \| Node\[\], dlg = true\): void \{\n {4}const t = h\('span', \{\}, \.\.\.\(typeof text === 'string' \? \[text\] : text\)\);\n[\s\S]*?\n {4}if \(dlg && dialogOpen\(\)\) dialogSay\(t\.cloneNode\(true\)\);\n[\s\S]*?\n {4}hearLate\(\[t\]\);\n {4}this\.sayEl\.replaceChildren\(t\);\n {2}\}\n/],
       [APP, /if \(this\.barSrc !== was && !this\.panelOpen && !this\.narrow\?\.matches && !this\.touch && \(mode === 'select' \|\| \(mode === 'face' && !!\(d\.face \|\| d\.edge\)\)\)\) this\.say\(\[\.\.\.this\.measureText\.cloneNode\(true\)\.childNodes\]\);/],
       [APP, /const status = h\('footer', \{ class: 'statusbar' \}, this\.statusDoc, this\.statusSnap, this\.statusSel, this\.sayEl\);/],
     ],

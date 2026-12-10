@@ -1143,7 +1143,7 @@ export class StepApp {
       this.lastError = null;
       this.updateAll();
       // 다 열었음을 화면 읽기 프로그램에 알린다(53차 — 단계 알림 뒤 끝을 알리지 않았다. 문장 하나라 번역 사전의 "{0}을(를) 열었습니다."로 옮긴다)
-      this.say(`${isolateText(name)}을(를) 열었습니다.`);
+      this.say(`${isolateText(name)}을(를) 열었습니다.`, !carry);
       this.startProps(doc);
       // 끊긴 파일·조립 자리 상한·그 밖의 경고 알림(뷰어 조각의 opennotice.ts — 58차에 앱 입구에서 옮김)
       const note = this.ent!.openNotice(res.scene.warnings ?? []);
@@ -3913,8 +3913,11 @@ export class StepApp {
    * 244차(WCAG 4.1.3): 화면 읽기 프로그램에만 알리는 칸(상태 막대 안 role=status — 53차 「열었습니다」)에 글 하나. 패널(PanelHost say)이 이름 거르기 결과 수를 넘긴다
    * (다시 그린 본문의 새 줄은 알림 영역이 아니다). 번역층이 칸 글을 옮긴다. 475차: 띠 글 조각(조각마다 번역 — refreshBar)도
    */
-  say(text: string | Node[]): void {
+  say(text: string | Node[], dlg = true): void {
     const t = h('span', {}, ...(typeof text === 'string' ? [text] : text));
+    // 482차(WCAG 4.1.3 — 481차 toast 꼴): 모달 상자가 열린 동안(여는 동안 연 「표시 설정」 — 328차) 이 칸은 상자 밖(inert)이라 사본을 상자 안 알림 칸에도.
+    // dlg 거짓: 같은 동작의 알림 상자가 이미 상자 안에 알렸을 때(다시 삼각화 — 같은 칸을 덮지 않게 하나만)
+    if (dlg && dialogOpen()) dialogSay(t.cloneNode(true));
     // 288차(WCAG 4.1.3): 같은 글을 다시 알릴 때(같은 파일을 다시 열었음·같은 거르기 결과 수) 그대로 넣으면 칸 글이 바뀌지 않아 읽지 않았다 — 늘 한 번 그린 뒤 더한 글로
     // (보이지 않는 칸이라 한 그림 늦어도 보이는 것은 같다)
     hearLate([t]);
