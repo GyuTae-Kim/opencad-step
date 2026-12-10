@@ -123,6 +123,8 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   [PANEL]: [{ live: 2 }, 'L7 아래 띠(만들 때 polite·footLive 켬끔)'],
   'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
   'src/app/panelview.ts': [{ role: 1 }, 'L9 간섭 검사 오류 줄(role=alert — 갈아 끼울 때만)'],
+  // 481차: 모달 상자가 열린 동안 상자 밖 알림은 읽히지 않아(inert) 알림 글 사본을 넣는 상자 안 칸(dialogSay — 상태 막대 sayEl 꼴, README 개발 481차 문단)
+  'src/app/dialog.ts': [{ role: 1 }, 'L11 대화 상자 안 알림 칸(role=status — 상자가 열린 동안의 알림 사본)'],
 };
 
 describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
@@ -202,7 +204,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
           codeOf(read(DOM)),
         ),
     }).toEqual({
-      calls: { [APP]: 3, [DOM]: 1, [PANEL]: 1 },
+      // 481차: 대화 상자 안 알림 칸(dialog.ts dialogSay)도 같은 글을 다시 알릴 때 읽게 한 그림 뒤에
+      calls: { [APP]: 3, [DOM]: 1, [PANEL]: 1, 'src/app/dialog.ts': 1 },
       define: true,
       hover: [true, true],
       barShown: [true, true],

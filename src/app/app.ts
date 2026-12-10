@@ -28,7 +28,7 @@ import type { TouchAim } from './aim';
 import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, OFFLINE_NOTE, offlineBare, offlineNoted, once, page, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
-import { closeDialog, dialogOpen, openDialog, selectRow } from './dialog';
+import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
 import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
@@ -3881,6 +3881,8 @@ export class StepApp {
     // 313차(WCAG 2.4.6·4.1.2): 알림이 둘 이상 떠 있으면 ✕·동작 단추가 같은 이름(「알림 닫기」·「다시 시도」)이라 그 알림 글 칸을 설명으로(알림마다 다른 id —
     // 글 칸은 번역층이 옮기는 칸이라 다섯 언어 그대로). 글 칸은 아이콘 다음 둘째 자식
     const say = t.children[1];
+    // 481차(WCAG 4.1.3): 모달 상자가 열린 동안(표시 설정에서 바꾼 다시 삼각화의 끝·실패 등) 상자 밖 알림은 읽히지 않아(inert) 글 칸 사본을 상자 안 알림 칸에도 — id를 붙이기 전에
+    if (say && dialogOpen()) dialogSay(say.cloneNode(true));
     if (say) {
       say.id = `toast-msg-${++this.descIds}`;
       for (const b of [act, close]) b?.setAttribute('aria-describedby', say.id);
