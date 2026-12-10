@@ -3168,12 +3168,26 @@ export class StepApp {
   }
 
   /**
+   * 484차: 보기 링크의 바탕 주소 — 주소 줄의 문서 인자는 지금 문서를 가리킬 때만 담는다(?open은 지금 문서를 받은 주소일 때, ?sample은 예제일 때).
+   * 주소 줄은 그대로(302차 결정 거리 — 다른 파일을 연 뒤에도 남은 ?open이 새로 고침에서 그 링크 파일을 다시 엶). 전에는 ?open=A(·?sample)로 연 뒤 B를 열고
+   * 보기 링크를 복사하면 `?open=A#view=…` — 받는 사람의 앱은 A(예제)를 받아 B의 보기를 얹었다
+   */
+  private viewBase(): string {
+    const here = location.href;
+    const q = parseStartQuery(new URL(here).search, document.baseURI);
+    const link = this.doc?.link;
+    const drop = [...((q.open !== null || q.openError !== null) && (!link || q.open !== link) ? ['open'] : []), ...(q.sample && this.source?.input !== 'sample' ? ['sample'] : [])];
+    return drop.length ? new URL(withoutOnceParams(here, drop), here).href : here;
+  }
+
+  /**
    * 지금 보기(카메라·단면·고른 것 — 나무 마디·몸체·여러 개, 분해 정도·방식)를 담은 주소 — 파일은 담지 않는다.
    * 나무 마디 하나가 아닌 고른 것은 자리 낱말 모듈(sel — selink.ts)로 바꾸고, 글 한도를 넘으면 앞의 것만 담아 담은·고른 형상 수를 함께 돌려준다
    */
   viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean } {
     const v = this.viewer;
     const d = this.doc;
+    const base = this.viewBase();
     const link: ViewLink = {};
     if (v) {
       const c = v.getCamera();
@@ -3195,11 +3209,11 @@ export class StepApp {
       const a = this.explodeAxis;
       link.exp = { t: d.explode, mode: this.explodeMode, ...(a !== 'free' ? { axis: a } : {}), ...(screenAxis(a) && this.explodeView ? { view: this.explodeView } : {}) };
       // 끌어 옮긴 손질(지금 방향 것): 링크 전체를 2,000자 안쪽으로 — 남은 자리(1,500자까지)를 넘으면 담지 않고 알린다
-      const s = this.tweakTool?.link(d, 1995 - viewUrl(location.href, link).length);
+      const s = this.tweakTool?.link(d, 1995 - viewUrl(base, link).length);
       if (s) link.exm = s;
       tweakCut = s === null;
     }
-    return { url: viewUrl(location.href, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}) };
+    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}) };
   }
 
   async copyViewLink(): Promise<void> {
