@@ -270,7 +270,9 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
     alert.textContent = '';
     // 목록이 비었으면 지금 고른 설정으로 시작한다(목록이 있으면 그 설정 — 바꾸려면 「다시 …」)
     if (!queue.jobs.length) queue.target = spec.selected();
-    const running = queue.active;
+    // 「더」는 돌고 있는 목록에 더할 때만 — 「목록 비우기」 뒤 앞 파일의 멈춘 일(바이트 읽기·변환기 받기 — cancel이 닿지 않음)이
+    // 아직 풀리지 않아 차례가 돌아도 빈 목록에 넣은 것이다(487차)
+    const running = queue.jobs.length > 0 && queue.active;
     queue.add(files);
     announce(running ? `파일 ${files.length}개를 더 넣었습니다.` : `파일 ${files.length}개를 변환합니다.`);
   }
