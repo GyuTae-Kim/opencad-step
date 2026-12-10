@@ -308,6 +308,7 @@
   "tests/app/vector409.test.ts": 182,
   "tests/app/viewhelp.test.ts": 7,
   "tests/app/viewlink.test.ts": 103,
+  "tests/app/viewlinktoast485.test.ts": 4800,
   "tests/app/viewnotice445.test.ts": 55,
   "tests/app/viewpartial446.test.ts": 55,
   "tests/app/viewtitle382.test.ts": 26,
