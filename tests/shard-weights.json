@@ -88,6 +88,7 @@
   "tests/app/fetchreason449.test.ts": 52,
   "tests/app/file-end-timers281.test.ts": 24,
   "tests/app/filecells209.test.ts": 2081,
+  "tests/app/fileswitch471.test.ts": 9825,
   "tests/app/filetext262.test.ts": 3378,
   "tests/app/flatbspline426.test.ts": 107,
   "tests/app/flatrevolve423.test.ts": 518,
