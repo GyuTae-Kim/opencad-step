@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dialogOpen, dialogSay } from '../../src/app/dialog';
 import { h, icon, loadFailed, once, pushToast } from '../../src/app/dom';
 import { warningNodes } from '../../src/app/warnparts';
 
@@ -39,7 +40,8 @@ function fakeApp() {
   document.body.append(toasts);
   // 230차: toast의 여섯째 인자 ui(앱 글 칸 — 기본은 오류 알림)도 넘긴다
   // 294차: 닫기·동작 버튼은 once로 감쌌다(dom.ts — 두 번 누름의 둘째는 버림)
-  const toastFn = new Function('h', 'icon', 'pushToast', 'warningNodes', 'once', 'msg', 'kind', 'ms', 'action', 'keep', 'ui',
+  // 481차: 모달 상자가 열린 동안 글 칸 사본을 상자 안 알림 칸에도(dialog.ts dialogOpen·dialogSay — 이 시험은 상자를 열지 않아 넣지 않음)
+  const toastFn = new Function('h', 'icon', 'pushToast', 'warningNodes', 'once', 'dialogOpen', 'dialogSay', 'msg', 'kind', 'ms', 'action', 'keep', 'ui',
     cut(/\n {2}toast\(msg: string \| string\[\], kind[^\n]*\{\n([\s\S]*?)\n {2}\}\n/).replace(/\baction!\./g, 'action.'));
   // 448차: fail의 셋째 인자 key(「다시 시도」 기억 열쇠 — 없으면 글)
   const failFn = new Function('loadFailed', 'msg', 'retry', 'key', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown, key\?: string\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
@@ -48,7 +50,7 @@ function fakeApp() {
   const exporterFn = new Function('load', 'retry', exporterText.replace("import('./export')", 'load()'));
   const self: Record<string, unknown> = { toasts, doc: null, viewer: null, startOpen: null };
   self.toast = function (this: unknown, msg: string, kind = 'info', ms = 3500, action?: unknown, keep = false, ui = kind === 'error') {
-    return toastFn.call(this, h, icon, pushToast, warningNodes, once, msg, kind, ms, action, keep, ui);
+    return toastFn.call(this, h, icon, pushToast, warningNodes, once, dialogOpen, dialogSay, msg, kind, ms, action, keep, ui);
   };
   self.fail = function (this: unknown, msg: string, retry: () => unknown) {
     return failFn.call(this, loadFailed, msg, retry);

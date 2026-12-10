@@ -80,13 +80,16 @@ interface Row {
 const ROWS: Row[] = [
   {
     id: 'L1',
-    what: '알림 칸(.toasts aria-live polite — 알림마다 오류 role=alert·그 밖 role=status) — 띄우는 자리 62(243차 17갈래)',
+    what: '알림 칸(.toasts aria-live polite — 알림마다 오류 role=alert·그 밖 role=status) — 띄우는 자리 62(243차 17갈래). 모달 상자가 열린 동안(상자 밖 inert)은 글 칸 사본을 상자 안 칸(dialog.ts dlg-say role=status)에도(481차)',
     kind: '결과',
     heard: 'toast',
-    sites: { [`${APP} live`]: 1, [`${APP} role`]: 1 },
+    // 481차: 상자 안 알림 칸(role 1·dialogSay의 replaceChildren 1 — dialoglive481)
+    sites: { [`${APP} live`]: 1, [`${APP} role`]: 1, ['src/app/dialog.ts role']: 1, ['src/app/dialog.ts children']: 1 },
     proof: [
       [APP, /this\.toasts = h\('div', \{ class: 'toasts', 'aria-live': 'polite' \}\);/],
       [APP, /role: kind === 'error' \? 'alert' : 'status'/],
+      [APP, /if \(say && dialogOpen\(\)\) dialogSay\(say\.cloneNode\(true\)\);/],
+      ['src/app/dialog.ts', /const say = h\('div', \{ class: 'sr-only dlg-say', role: 'status' \}\);/],
       // 260차: 닫는 함수는 약하게 쥔다(WeakRef — 떠 있는 동안은 닫기 단추·시계가 쥔다)
       [DOM, /failing\.get\(msg\)\?\.deref\(\)\?\.\(\);/],
     ],
@@ -449,7 +452,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 규격 부품 CAD 쪽(src/parts): 상태 칸·미리보기 제목·미리보기 그림·그림 안 치수 글(S5~S8)을 더해 72 → 77·표 30 → 34
   // 파일 주소로 열기(openurl): 「주소로 열기」 상자 까닭 글(L10 — role·글 한 자리씩)을 더해 77 → 79·표 34 → 35
   // 475차: 넓은 화면·패널 닫힘의 고른 결과를 say로(L2 say +1) — 79 → 80·표 35 그대로
-  it('src의 상태 글 쓰는 꼴 여섯 80자리가 파일·꼴마다 표 35줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
+  // 481차: 모달 상자 안 알림 칸(L1 — dialog.ts role +1·children +1) — 80 → 82·표 35 그대로
+  it('src의 상태 글 쓰는 꼴 여섯 82자리가 파일·꼴마다 표 35줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -460,7 +464,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([35, 80]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([35, 82]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],

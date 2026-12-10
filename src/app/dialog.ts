@@ -2,7 +2,7 @@
  * 작은 대화 상자(<dialog>, 모달): 제목·본문·닫기 단추. Esc·바깥 누르기·닫기로 닫고, 닫힐 때 onClose를 부른다.
  * showModal이 없는 환경(오래된 브라우저·시험)에서는 open 속성으로 띄운다. 한 번에 하나만 연다.
  */
-import { h, icon } from './dom';
+import { h, hearLate, icon } from './dom';
 
 let current: HTMLDialogElement | null = null;
 
@@ -29,6 +29,18 @@ export function closeDialog(): boolean {
   return true;
 }
 
+/**
+ * 481차(WCAG 2.2 SC 4.1.3): 모달 상자(showModal)가 열린 동안 상자 밖은 inert라 알림 상자·상태 막대 알림 칸의 글이 화면 읽기 프로그램에 닿지 않는다 —
+ * 열린 상자 안 보이지 않는 알림 칸(openDialog가 둠)에 같은 글을 넣는다(넣었으면 true). 같은 글을 다시 알릴 때도 읽게 한 그림 뒤에(app say 288차 꼴)
+ */
+export function dialogSay(node: Node): boolean {
+  const slot = current?.querySelector(':scope > .dlg-say');
+  if (!slot) return false;
+  if (node instanceof Element) hearLate([node]);
+  slot.replaceChildren(node);
+  return true;
+}
+
 export function openDialog(title: string, body: (HTMLElement | null)[], opts: { onClose?: () => void; cls?: string } = {}): DialogHandle {
   closeDialog();
   // 닫으면 연 자리(단추)로 초점을 돌려준다(그 사이 사라졌으면 그대로)
@@ -38,7 +50,9 @@ export function openDialog(title: string, body: (HTMLElement | null)[], opts: { 
   // 317차(WCAG 1.3.1): 제목 id — 본문의 표가 이 제목을 표 이름으로 잇는다(키 도움말 표). 상자는 한 번에 하나라 id도 하나
   const head = h('div', { class: 'dlg-head' }, h('h2', { class: 'dlg-title', id: 'dlg-title' }, title), close);
   const content = h('div', { class: 'dlg-body' }, ...body.filter((x): x is HTMLElement => !!x));
-  const el = h('dialog', { class: `dlg${opts.cls ? ` ${opts.cls}` : ''}`, 'aria-label': title }, head, content) as HTMLDialogElement;
+  // 481차: 상자 안 보이지 않는 알림 칸(dialogSay — 모달이 열린 동안 상자 밖 알림은 읽히지 않음). 상태 막대 알림 칸(app sayEl)과 같은 꼴
+  const say = h('div', { class: 'sr-only dlg-say', role: 'status' });
+  const el = h('dialog', { class: `dlg${opts.cls ? ` ${opts.cls}` : ''}`, 'aria-label': title }, head, content, say) as HTMLDialogElement;
   let closed = false;
   const done = () => {
     if (closed) return;
