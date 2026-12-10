@@ -93,15 +93,17 @@ const ROWS: Row[] = [
   },
   {
     id: 'L2',
-    what: '화면 읽기 전용 칸(상태 막대 안 sr-only role=status) — 「{0}을(를) 열었습니다.」(53차)·앱 say(244차 — 거르기 결과 수)',
+    what: '화면 읽기 전용 칸(상태 막대 안 sr-only role=status) — 「{0}을(를) 열었습니다.」(53차)·앱 say(244차 — 거르기 결과 수)·띠도 패널 아래 띠도 읽지 않는 넓은 화면·패널 닫힘의 고른 결과(475차)',
     kind: '결과',
     heard: 'status',
     // 288차: 열기 끝 알림도 say로(children 2 → 1·say 1), say는 글을 span으로 넣고 한 번 그린 뒤 읽게(dom.ts hearLate — 같은 글을 다시 알려도 읽힘)
-    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 1 },
+    // 475차: refreshBar가 띠 글 조각(노드)을 say로(say 1 → 2 — 넓은 화면·마우스·패널 닫힘의 고른 면·부품 결과, 만든 글이 바뀔 때만 — selectlive475)
+    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 2 },
     proof: [
       [APP, /private readonly sayEl = h\('div', \{ class: 'sr-only', role: 'status' \}\);/],
       [APP, /this\.say\(`\$\{isolateText\(name\)\}을\(를\) 열었습니다\.`\);/],
-      [APP, /\n {2}say\(text: string\): void \{\n {4}const t = h\('span', \{\}, text\);\n[\s\S]*?\n {4}hearLate\(\[t\]\);\n {4}this\.sayEl\.replaceChildren\(t\);\n {2}\}\n/],
+      [APP, /\n {2}say\(text: string \| Node\[\]\): void \{\n {4}const t = h\('span', \{\}, \.\.\.\(typeof text === 'string' \? \[text\] : text\)\);\n[\s\S]*?\n {4}hearLate\(\[t\]\);\n {4}this\.sayEl\.replaceChildren\(t\);\n {2}\}\n/],
+      [APP, /if \(this\.barSrc !== was && !this\.panelOpen && !this\.narrow\?\.matches && !this\.touch && \(mode === 'select' \|\| \(mode === 'face' && !!\(d\.face \|\| d\.edge\)\)\)\) this\.say\(\[\.\.\.this\.measureText\.cloneNode\(true\)\.childNodes\]\);/],
       [APP, /const status = h\('footer', \{ class: 'statusbar' \}, this\.statusDoc, this\.statusSnap, this\.statusSel, this\.sayEl\);/],
     ],
   },
@@ -446,7 +448,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // STEP STL 변환 쪽(src/convert): 상태 칸·오류 칸·결과 줄·결과 칸 제목(S1~S4)을 더해 57 → 72·표 26 → 30
   // 규격 부품 CAD 쪽(src/parts): 상태 칸·미리보기 제목·미리보기 그림·그림 안 치수 글(S5~S8)을 더해 72 → 77·표 30 → 34
   // 파일 주소로 열기(openurl): 「주소로 열기」 상자 까닭 글(L10 — role·글 한 자리씩)을 더해 77 → 79·표 34 → 35
-  it('src의 상태 글 쓰는 꼴 여섯 79자리가 파일·꼴마다 표 35줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
+  // 475차: 넓은 화면·패널 닫힘의 고른 결과를 say로(L2 say +1) — 79 → 80·표 35 그대로
+  it('src의 상태 글 쓰는 꼴 여섯 80자리가 파일·꼴마다 표 35줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -457,7 +460,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([35, 79]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([35, 80]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
