@@ -1424,7 +1424,6 @@ export class StepApp {
       if (!d && e.timeStamp - downAt > 1000 && document.activeElement === v.canvas) {
         if (this.doc && !this.loading && !v.measureMode && !this.entMeasuring) {
           const r = v.canvas.getBoundingClientRect();
-          this.ctxFace = null;
           this.openContextMenu(r.left + r.width / 2, r.top + r.height / 2);
         }
         return;
@@ -2437,9 +2436,11 @@ export class StepApp {
   /**
    * 작업 메뉴 열기(화면 점, 나무 줄에서도 쓴다). 항목은 뷰어 조각의 ctxmenu.ts가 만든다(52차 — 뷰어가 있어야 열리므로 첫 화면 JS 밖,
    * 손가락 기기에서 고른 것이 있으면 덜 쓰는 항목을 "그 밖의 작업…"으로 접는다). owner는 메뉴를 연 메뉴 버튼(183차 — 그 펼침을 함께, menu.ts openMenuAt)
+   * 469차: 화면 점이 아닌 메뉴(나무 줄·여러 개 띠 「작업」·메뉴 키)는 고른 면(d.face)만 — 전에는 마지막 3D 오른쪽 누름의 면(ctxFace)을 넘겨, 다른 파일을 연 뒤나
+   * 다른 부품의 나무 줄 메뉴가 그 면으로 정면 보기·자르기를 했다(3D 화면 점 메뉴는 ctxmenu.ts contextAt이 그 자리 면으로 — 그대로)
    */
   openContextMenu(clientX: number, clientY: number, owner?: HTMLElement): void {
-    const items = this.ent?.contextItems(this, this.ctxFace, { x: clientX, y: clientY }) ?? [];
+    const items = this.ent?.contextItems(this, null, { x: clientX, y: clientY }) ?? [];
     if (items.length) openMenuAt(clientX, clientY, items, '작업 메뉴', undefined, owner);
   }
 
