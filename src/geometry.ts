@@ -670,6 +670,10 @@ export class Geometry {
       }
       case 'SURFACE_OF_LINEAR_EXTRUSION': {
         const c = this.curve(refId(a[1]), true);
+        // 489차: VECTOR 크기 음수는 vector WR1(magnitude ≥ 0) 밖 — 크기 0과 같이 읽지 못한 곡면(전: 방향 × 음수 크기로 법선이 뒤집힌
+        // 곡면을 말없이 그렸다). vector()는 그대로(409차 — 모서리 LINE은 꼭짓점 투영이라 상쇄, 자른 LINE은 dimsOk가 셈)
+        const ve = this.f.get(refId(a[2]));
+        if (ve?.type === 'VECTOR' && num(ve.args[2]) < 0) return null;
         const v = this.vector(refId(a[2]));
         return c && v && len(v) > 0 ? new ExtrusionSurface(c, v) : null;
       }

@@ -7,8 +7,8 @@
  * - 돌출 VECTOR 크기 0·비유한·방향 0 길이, 회전 축 방향 0 길이·비유한, 띄움 거리 비유한 → 「곡면 X을(를) 읽지 못함」 한 번.
  * - 회전 쓸린 곡선이 축 위(곡면이 선으로 무너짐) → 「삼각화하지 못한 면」(삼각형 0 · NaN 0).
  * - RECTANGULAR_TRIMMED_SURFACE u1 = u2·v1 = v2·비유한, CURVE_BOUNDED_SURFACE → 바탕 곡면 + 면 경계 그대로(경고 0).
- * - 돌출 VECTOR 크기 음수(vector WR1 밖) → 방향 × 크기로 읽음(규격 안 「방향 뒤집고 크기 양수」와 같은 그림 — 옛 동작;
- *   크기 절댓값으로 읽을지·읽지 못한 곡면으로 볼지는 결정 거리).
+ * - 돌출 VECTOR 크기 음수(vector WR1 밖) → 416차엔 방향 × 크기로 읽었음(규격 안 「방향 뒤집고 크기 양수」와 같은 그림 — 결정 거리);
+ *   489차부터 크기 0과 같이 읽지 못한 곡면(규격 밖 — 그림을 지어내지 않음, tests/app/wrbound489.test.ts) — 아래 표로 옮김.
  * - PCURVE 2D 곡선의 v는 돌출 VECTOR 크기를 곱한다(ISO σ(u,v) = C(u) + v·V — 410·411차가 미룬 갈래).
  * 함수 단위·작은 합성 입력(열린 껍질 면 하나·와이어 곡선 하나) — 로컬 2초 안.
  */
@@ -172,15 +172,19 @@ describe('잘림 매개변수는 그림에 쓰지 않음 — 면 경계대로 �
   });
 });
 
-describe('돌출 VECTOR 크기 음수(vector WR1 밖) — 방향 × 크기로 읽는 옛 동작(가드, 416차)', () => {
-  it.each(['-1.', '-5.'])('크기 %s: 자리는 같고 법선은 규격 안 「방향 (0,0,-1)·크기 1」과 같음 · 경고 0', (mag) => {
+describe('돌출 VECTOR 크기 음수(vector WR1 밖) — 489차부터 크기 0과 같이 읽지 못한 곡면(416차엔 방향 × 크기로 그린 옛 동작)', () => {
+  it.each(['-1.', '-5.'])('크기 %s: 그리지 않고 「곡면 SURFACE_OF_LINEAR_EXTRUSION을(를) 읽지 못함」 한 번', (mag) => {
     const l = tube((w) => extr(w, mag));
+    expect(l.tris).toBe(0);
+    expect(l.warn).toContain('삼각화하지 못한 면 1개 / 1개');
+    expect(l.warn.split('곡면 SURFACE_OF_LINEAR_EXTRUSION을(를) 읽지 못함').length).toBe(2);
+  });
+
+  it('규격 안 「방향 (0,0,-1)·크기 1」은 그대로 안쪽 법선으로 그림(대조)', () => {
     const down = tube((w) => extr(w, '1.', `#${w.dir([0, 0, -1])}`));
-    onTube(l);
-    expect(l.tris).toBe(down.tris);
-    expect(l.inn).toBe(down.inn);
-    expect(l.inn).toBe(l.tris);
-    expect(l.warn).toBe('');
+    onTube(down);
+    expect(down.inn).toBe(down.tris);
+    expect(down.warn).toBe('');
   });
 });
 
