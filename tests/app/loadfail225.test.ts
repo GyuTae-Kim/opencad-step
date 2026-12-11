@@ -59,7 +59,8 @@ function fakeApp(reload: () => void) {
     cut(/\n {2}toast\(msg: string \| string\[\], kind[^\n]*\{\n([\s\S]*?)\n {2}\}\n/).replace(/\baction!\./g, 'action.'));
   // 448차: fail의 셋째 인자 key(「다시 시도」 기억 열쇠 — 없으면 글)
   const failFn = new Function('loadFailed', 'msg', 'retry', 'key', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown, key\?: string\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
-  const showErrorFn = new Function('parts', 'action', cut(/\n {2}private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}\): \(\) => void \{\n([\s\S]*?)\n {2}\}\n/));
+  // 504차: showError 셋째 인자 ms(기본 9초 — 같은 일을 할 다른 길이 없는 단추면 load가 24시간을 넘김, soleaction504)
+  const showErrorFn = new Function('parts', 'action', 'ms = 9000', cut(/\n {2}private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}, ms = 9000\): \(\) => void \{\n([\s\S]*?)\n {2}\}\n/));
   const loadFailed: Dom['loadFailed'] = (e, msg, retry, show) => dom.loadFailed(e, msg, retry, show, reload);
   const self: Record<string, unknown> = { toasts, doc: null, viewer: null, startOpen: null, lastError: null, lastErrorParts: [], updateAll: () => undefined };
   self.toast = function (this: unknown, msg: string | string[], kind = 'info', ms = 3500, action?: Action, keep = false, ui = kind === 'error') {
@@ -68,8 +69,8 @@ function fakeApp(reload: () => void) {
   self.fail = function (this: unknown, msg: string, retry: () => unknown) {
     return failFn.call(this, loadFailed, msg, retry);
   };
-  self.showError = function (this: unknown, parts: string[], action?: Action) {
-    return showErrorFn.call(this, parts, action);
+  self.showError = function (this: unknown, parts: string[], action?: Action, ms?: number) {
+    return showErrorFn.call(this, parts, action, ms);
   };
   const shown = () =>
     [...toasts.children].map((t) => [t.querySelector('span')?.textContent, t.className, t.getAttribute('role'), t.querySelector('.toast-act')?.textContent ?? null]);
@@ -122,9 +123,10 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
     // 파일 주소로 열기(openurl): IFC 갈래 다음에 다른 사이트 받기 실패 갈래(SiteFetchFailed — 「원래 주소 열기」) 한 줄 — 이 시험의 오류는 그 꼴이 아니라 빈 꼴을 넘긴다
     const body = cut(/\n\s*(const parts = \[`\$\{isolateText\(name\)\}: 파일을 열지 못했습니다\.`[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(e instanceof ChunkGone\)[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*else if \(parts\[1\] === IFC_MESSAGE\)[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*else if \(e instanceof SiteFetchFailed\)[^\n]*\n\s*else this\.showError\(parts\);)\n/);
     // 464차: shown — 해석 뒤 화면에 올리는 단계인지(메모리 꼴 글만 가름 — 이 시험의 조각 받기 실패·IFC 안내는 어느 단계든 같은 글이라 false)
-    const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', 'IFC_MESSAGE', 'ifcViewerUrl', 'screenLanguage', 'shown', 'SiteFetchFailed', body);
+    // 504차: IFC·다른 사이트 갈래가 알림 시간 SOLE_ACTION_MS(24시간 — app.ts 상수)를 넘긴다
+    const fn = new Function('name', 'e', 'detail', 'again', 'isolateText', 'friendlyError', 'errorText', 'loadFailed', 'ChunkGone', 'IFC_MESSAGE', 'ifcViewerUrl', 'screenLanguage', 'shown', 'SiteFetchFailed', 'SOLE_ACTION_MS', body);
     return (name: string, e: unknown, again?: () => unknown) =>
-      fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone, IFC_MESSAGE, ifcViewerUrl, lang, false, class {});
+      fn.call(self, name, e, undefined, again, isolateText, friendlyError, errorText, loadFailed, dom.ChunkGone, IFC_MESSAGE, ifcViewerUrl, lang, false, class {}, 24 * 60 * 60 * 1000);
   }
 
   it('예제 조각을 받지 못하면 열기 오류 알림(role=alert)에 「다시 시도」 — 누르면 예제 열기를 처음부터, 또 받지 못하면 같은 글 하나에 「새로 고침」(까닭은 콘솔에만)', () => {

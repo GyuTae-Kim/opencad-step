@@ -157,13 +157,14 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         .filter((l) => /toast/.test(l) && /'error'/.test(l) && !/kind\??: |kind === 'error'/.test(l))
         .map((l) => [f, l.trim()] as const),
     );
-    const notFailure = errorToasts.filter(([, l]) => !/못했습니다|Failed\(e\)|this\.toast\(parts, 'error', 9000, action\)/.test(l)).map(([f, l]) => `${f}: ${l}`);
+    // 504차: showError 몸의 오류 알림 줄은 시간 인자 ms(기본 9초)를 넘긴다
+    const notFailure = errorToasts.filter(([, l]) => !/못했습니다|Failed\(e\)|this\.toast\(parts, 'error', ms, action\)/.test(l)).map(([f, l]) => `${f}: ${l}`);
     expect({
       alerts,
       errorToasts: errorToasts.map(([f]) => f).sort(),
       notFailure,
       // showError(열기 실패)만 parts로 오류 알림
-      showError: /\n {2}private showError\(parts: string\[\], [^\n]*\n[^\n]*\n[^\n]*\n {4}const close = this\.toast\(parts, 'error', 9000, action\);/.test(app),
+      showError: /\n {2}private showError\(parts: string\[\], [^\n]*\n[^\n]*\n[^\n]*\n {4}const close = this\.toast\(parts, 'error', ms, action\);/.test(app),
     }).toEqual({
       // 알림(kind error만 alert)·주소로 열기 상자 까닭 글(받지 않는 주소일 때만 글)·간섭 검사 오류 줄(갈아 끼울 때만) 세 자리뿐
       alerts: [

@@ -111,7 +111,9 @@ const ROWS: Row[] = [
     proof: [
       // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 오류 글 뒤에(offline310)
       [APP, /if \(e instanceof ChunkGone\) loadFailed\(e, parts\.join\(' '\), again, \(_, a, n\) => this\.showError\(n \? \[\.\.\.parts, n\] : parts, a\)\);/],
-      [APP, /const close = this\.toast\(parts, 'error', 9000, action\);/],
+      // 504차: showError가 시간 인자(기본 9초)를 받아 넘긴다 — 다시 시도는 기본값(다른 길이 있음)
+      [APP, /private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}, ms = 9000\): \(\) => void \{/],
+      [APP, /const close = this\.toast\(parts, 'error', ms, action\);/],
       [APP, /this\.startError\.hidden = !this\.lastError \|\| !!d;/],
     ],
   },
@@ -150,30 +152,33 @@ const ROWS: Row[] = [
   {
     id: 'A6',
     // IFC 뷰어 단추(PR #502): IFC(건축 BIM) 파일 열기 오류 알림에 「IFC 뷰어 열기」(새 탭 — 파일은 넘기지 않음). 같은 동작이 남는 다른 자리는 없다(시작 화면 오류 칸은 글만)
+    // 504차(soleaction504): 다른 길이 없어(elsewhere null) WCAG 2.2.1이 그 알림에 걸림 — 9초 → 24시간(503차 A5와 같은 20 Hour Exception 값 → keep)
     what: '열기 오류 — IFC(건축 BIM) 파일(role=alert) — OpenCAD IFC 뷰어를 새 탭으로',
-    times: [['error', 9000]],
+    times: [['error', 24 * H]],
     action: 'IFC 뷰어 열기',
     elsewhere: null,
-    verdict: '가',
+    verdict: 'keep',
     sites: { [`${APP} showError`]: 1 },
     proof: [
-      [APP, /else if \(parts\[1\] === IFC_MESSAGE\) this\.showError\(parts, \{ label: 'IFC 뷰어 열기', run: \(\) => window\.open\(ifcViewerUrl\(screenLanguage\(\)\), '_blank', 'noopener'\) \}\);/],
-      [APP, /const close = this\.toast\(parts, 'error', 9000, action\);/],
+      [APP, /else if \(parts\[1\] === IFC_MESSAGE\) this\.showError\(parts, \{ label: 'IFC 뷰어 열기', run: \(\) => window\.open\(ifcViewerUrl\(screenLanguage\(\)\), '_blank', 'noopener'\) \}, SOLE_ACTION_MS\);/],
+      [APP, /const SOLE_ACTION_MS = RECENT_UNDO_MS;/],
+      [APP, /const close = this\.toast\(parts, 'error', ms, action\);/],
     ],
   },
   {
     id: 'A7',
     // 파일 주소로 열기(openurl): 다른 사이트에서 받지 못함(CORS 막힘·끊김) 오류 알림의 「원래 주소 열기」(받은 링크의 주소를 새 창 — 거기서 내려받아 직접 연다).
-    // 같은 동작이 남는 다른 자리는 없다(시작 화면 오류 칸은 글만) — 올림·초점이면 멈춤(가)
+    // 같은 동작이 남는 다른 자리는 없다(시작 화면 오류 칸은 글만) — 504차(soleaction504): 올림·초점 멈춤(가) 대신 24시간(A6과 같은 값 → keep)
     what: '열기 오류 — 다른 사이트에서 파일을 받지 못함(role=alert) — 원래 주소를 새 창으로',
-    times: [['error', 9000]],
+    times: [['error', 24 * H]],
     action: '원래 주소 열기',
     elsewhere: null,
-    verdict: '가',
+    verdict: 'keep',
     sites: { [`${APP} showError`]: 1 },
     proof: [
-      [APP, /else if \(e instanceof SiteFetchFailed\) this\.showError\(parts, \{ label: '원래 주소 열기', run: \(\) => window\.open\(e\.page, '_blank', 'noopener'\) \}\);/],
-      [APP, /const close = this\.toast\(parts, 'error', 9000, action\);/],
+      [APP, /else if \(e instanceof SiteFetchFailed\) this\.showError\(parts, \{ label: '원래 주소 열기', run: \(\) => window\.open\(e\.page, '_blank', 'noopener'\) \}, SOLE_ACTION_MS\);/],
+      [APP, /const SOLE_ACTION_MS = RECENT_UNDO_MS;/],
+      [APP, /const close = this\.toast\(parts, 'error', ms, action\);/],
     ],
   },
   {
@@ -185,7 +190,8 @@ const ROWS: Row[] = [
     elsewhere: '문서가 없으면 시작 화면 오류 칸(같은 글) — 문서를 연 채면 알림뿐',
     verdict: '나',
     sites: { [`${APP} showError`]: 7 },
-    proof: [[APP, /private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}\): \(\) => void \{\s*this\.lastErrorParts = parts;/]],
+    // 504차: 동작 없는 오류는 시간 인자 기본값(9초)
+    proof: [[APP, /private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}, ms = 9000\): \(\) => void \{\s*this\.lastErrorParts = parts;/]],
   },
   {
     id: 'E2',
@@ -370,7 +376,7 @@ const PASS: Record<string, [count: number, proof: RegExp[]]> = {
     [
       /core\.watchGraphicsContext\(v, \(msg, kind, ms, keep\) => this\.toast\(msg, kind, ms, undefined, keep\)\);/,
       /toast: \(msg, kind, ms\) => void this\.toast\(msg, kind, ms\),/,
-      /const close = this\.toast\(parts, 'error', 9000, action\);/,
+      /const close = this\.toast\(parts, 'error', ms, action\);/,
       // 310차: 끊긴 때 덧붙임 조각(n — offline310) · 448차: 끝 인자 key(langretry448)
       /loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\), undefined, key\)/,
     ],
@@ -441,7 +447,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
     expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 81, 16, 65]);
-    // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
+    // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
     expect(SRC.flatMap(([f, t]) => [...codeOf(t).matchAll(/(?<!function )\bpushToast\(/g)].map(() => f))).toEqual([APP]);
