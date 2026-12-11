@@ -108,6 +108,11 @@ interface Loading {
 
 /** 350차(진행 표시 ①): 주소 받기가 진행을 알리면 막대 앞 몫(0~30%)이 받기, 해석은 그 뒤(30~100%) — 전에는 받기가 0~100%를 다 쓰고 해석이 0%부터 다시였다 */
 const READ_SHARE = 0.3;
+/**
+ * 503차(WCAG 2.2.1 — 지운 최근 문서를 되살리는 길은 그 알림의 「되돌리기」뿐이라 알림 시간이 기준에 걸림): 「…지웠습니다」 알림은 20시간 넘게 남긴다
+ * (20 Hour Exception — 문맥 잃음 안내와 같은 24시간, setTimeout 한도 안). 전에는 10초 — 올림·초점·숨은 탭이면 멈췄지만 끄기·고치기·늘이기가 아니었다
+ */
+const RECENT_UNDO_MS = 24 * 60 * 60 * 1000;
 
 /** window.opencadApp.state 꼴(자동 확인용) */
 export interface AppState {
@@ -839,7 +844,7 @@ export class StepApp {
    * 마지막 연 때·분해 손질 그대로 다시 넣는다. ✕ 알림 글에 파일 이름(줄 여럿을 지워도 알림끼리 갈린다 — 313차). 합이 한 파일 한도를 넘거나 읽지 못하면 알림 없이 지금처럼
    */
   private forgetRecent(back: () => void, r?: RecentEntry): void {
-    void this.recent.keep(r && [r.id]).then((undo) => (r ? this.recent.remove(r.id) : this.recent.clear()).then(() => this.refreshRecent()).then(back).then(() => undo && this.toast(r ? `${isolateText(r.name)}을(를) 최근 문서에서 지웠습니다.` : '최근 문서를 모두 지웠습니다.', 'info', 10_000, { label: '되돌리기', run: () => void undo().then(() => this.refreshRecent()) })));
+    void this.recent.keep(r && [r.id]).then((undo) => (r ? this.recent.remove(r.id) : this.recent.clear()).then(() => this.refreshRecent()).then(back).then(() => undo && this.toast(r ? `${isolateText(r.name)}을(를) 최근 문서에서 지웠습니다.` : '최근 문서를 모두 지웠습니다.', 'info', RECENT_UNDO_MS, { label: '되돌리기', run: () => void undo().then(() => this.refreshRecent()) })));
   }
 
   /**

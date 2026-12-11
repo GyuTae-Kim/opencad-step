@@ -135,13 +135,17 @@ const ROWS: Row[] = [
   {
     id: 'A5',
     // 314차(undo314): 잘못 누른 최근 문서 ✕·「모두 지우기」 뒤 「되돌리기」 — 읽어 둔 바이트는 이 알림 동안만 쥔다(닫히면 지운 그대로 — 있던 동작)
+    // 503차(remain503): 되살리는 다른 길이 없어(elsewhere null) WCAG 2.2.1이 그 알림에 걸림 — 멈춤은 끄기·고치기·늘이기가 아니라 10초 → 24시간(20 Hour Exception → keep)
     what: '최근 문서 ✕·「모두 지우기」 뒤 「…지웠습니다」(파일 바이트를 읽어 둔 때만)',
-    times: [['info', 10_000]],
+    times: [['info', 24 * H]],
     action: '되돌리기',
     elsewhere: null,
-    verdict: '가',
+    verdict: 'keep',
     sites: { [`${APP} toast`]: 1 },
-    proof: [[APP, /undo && this\.toast\(r \? `\$\{isolateText\(r\.name\)\}을\(를\) 최근 문서에서 지웠습니다\.` : '최근 문서를 모두 지웠습니다\.', 'info', 10_000, \{ label: '되돌리기', run: \(\) => void undo\(\)\.then\(\(\) => this\.refreshRecent\(\)\) \}\)/]],
+    proof: [
+      [APP, /const RECENT_UNDO_MS = 24 \* 60 \* 60 \* 1000;/],
+      [APP, /undo && this\.toast\(r \? `\$\{isolateText\(r\.name\)\}을\(를\) 최근 문서에서 지웠습니다\.` : '최근 문서를 모두 지웠습니다\.', 'info', RECENT_UNDO_MS, \{ label: '되돌리기', run: \(\) => void undo\(\)\.then\(\(\) => this\.refreshRecent\(\)\) \}\)/],
+    ],
   },
   {
     id: 'A6',
@@ -437,8 +441,8 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
     expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 81, 16, 65]);
-    // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
-    for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
+    // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
+    for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
     expect(SRC.flatMap(([f, t]) => [...codeOf(t).matchAll(/(?<!function )\bpushToast\(/g)].map(() => f))).toEqual([APP]);
   });
