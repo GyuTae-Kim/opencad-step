@@ -38,8 +38,8 @@ export interface ContextUnits {
 
 export const DEFAULT_UNITS: ContextUnits = { lengthMm: 1, angleRad: 1, lengthName: 'mm', uncertainty: NaN, known: false };
 
-/** 단위 개체 → (종류, SI 기본 단위 기준 배율, 이름) */
-function unitFactor(f: StepFile, id: number, depth = 0): { kind: 'length' | 'angle' | 'other'; factor: number; name: string } | null {
+/** 단위 개체 → (종류, SI 기본 단위 기준 배율, 이름) — 490차: PMI 공차 두 한계의 환산(pmi.ts)도 이것을 쓴다 */
+export function unitFactor(f: StepFile, id: number, depth = 0): { kind: 'length' | 'angle' | 'other'; factor: number; name: string } | null {
   if (depth > 8) return null;
   const e = f.get(id);
   if (!e) return null;

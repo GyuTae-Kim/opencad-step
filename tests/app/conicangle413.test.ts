@@ -3,7 +3,8 @@
  * 스키마 근거(ISO 10303-42 geometry_schema):
  * - conical_surface: `semi_angle : plane_angle_measure` — WHERE 규칙은 `radius >= 0` 하나뿐. 꼴 σ(u,v) = C + (R + v·tan α)(cos u·x + sin u·y) + v·z.
  *   α = 0(원기둥)·음수·|α| > 90°도 tan이 정해져 꼴이 정해진 곡면이다(옛 동작 그대로 — 대조, 틀린 그림 0). tan이 무한인 α ≡ 90°는
- *   꼴이 정해지지 않는데, 지금은 극한 평면으로 바르게 그리지만 작은 고리 면 하나에 3~32초가 걸려 여기서 돌리지 않는다(README 남은 일 — 결정 거리).
+ *   꼴이 정해지지 않는데, 그때는 극한 평면으로 바르게 그리지만 작은 고리 면 하나에 3~32초가 걸려 여기서 돌리지 않았다 — 490차가 읽지 못한
+ *   곡면으로 풀었다(경계 고리가 한 평면이면 평면 다각형으로 같은 고리 — tests/app/specrule490.test.ts).
  * - circle·ellipse: λ(u) = C + R(cos u·x + sin u·y) — u는 지금 plane_angle 단위(각 단위를 곱하는 것이 맞음).
  * - hyperbola: λ(u) = C + R1·cosh u·x + R2·sinh u·y, parabola: λ(u) = C + F(u²·x + 2u·y) — u는 길이 없는 수(각 단위 문장 없음).
  *   도(°) 단위 파일에서 쌍곡선·포물선 TRIMMED_CURVE 매개변수에 π/180을 곱하면 자른 곡선이 거의 한 점으로 줄어 그려졌다.

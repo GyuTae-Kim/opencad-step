@@ -109,7 +109,8 @@ describe('매개변수로 자른 원 와이어 — 옛 동작과 같은 판(대�
 });
 
 describe('매개변수로 자른 원 와이어 — 축 ±X·거의 나란한 기준 방향에서 돌지 않음(437차)', () => {
-  // 나란한 꼴(WR 어김)도 알림 없이 기본 방향으로 그린다 — 알림을 둘지는 결정 거리(README 남은 일)
+  // 나란한 꼴(WR 어김)도 알림 없이 기본 방향으로 그린다 — 490차 결정(그대로): 규격 first_proj_axis가 이 꼴에서 `RETURN (?)`(x 정해지지
+  // 않음)라 488차 원칙대로 규격 값이 없는 꼴은 옛 길, 규격은 읽는 쪽 알림을 정하지 않음(새 원문 0)
   it.each(FIXED)('$what: 끝점 2x·2y·경고 0', ({ axis, ref, x, y }) => {
     const s = stepToScene(arcWire(axis, ref));
     expectQuarter(wirePoints(s), x, y);
