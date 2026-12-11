@@ -75,8 +75,12 @@ export function encodeViewLink(v: ViewLink): string {
   return parts.length ? `view=${parts.join(';')}` : '';
 }
 
-/** 해시 글(# 있어도 됨) → 보기, 아니면 null */
-export function decodeViewLink(hash: string): ViewLink | null {
+/**
+ * 해시 글(# 있어도 됨) → 보기, 아니면 null.
+ * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
+ * 앱이 「일부를 읽지 못했습니다」를 알린다(NN/g 오류 메시지 「Concisely and precisely describe the issue」). 앞 판이 모르는 열쇠·빈 조각은 담지 않는다
+ */
+export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | null {
   const h = hash.replace(/^#/, '');
   const m = /(?:^|&)view=([^&]*)/.exec(h);
   if (!m) return null;
@@ -89,20 +93,26 @@ export function decodeViewLink(hash: string): ViewLink | null {
   const out: ViewLink = {};
   for (const part of body.split(';')) {
     const i = part.indexOf(':');
-    if (i < 0) continue;
+    if (i < 0) {
+      if (part) dropped?.push('');
+      continue;
+    }
     const key = part.slice(0, i);
     const val = part.slice(i + 1);
     if (key === 'cam') {
       const xs = val.split(',');
       const nums = xs.slice(0, 6).map(Number);
       if (nums.length === 6 && nums.every(Number.isFinite) && nums[3]! > 0 && nums.slice(0, 4).every(inLimit)) out.cam = { target: [nums[0]!, nums[1]!, nums[2]!], distance: nums[3]!, yaw: nums[4]!, pitch: nums[5]!, projection: xs[6] === 'o' ? 'orthographic' : 'perspective' };
+      else dropped?.push(key);
     } else if (key === 'sec') {
       const nums = val.split(',').map(Number);
       const len = Math.hypot(nums[0]!, nums[1]!, nums[2]!);
       if (nums.length === 4 && nums.every(Number.isFinite) && len > 0 && len < Infinity && inLimit(nums[3]! / len)) out.sec = { normal: [nums[0]!, nums[1]!, nums[2]!], offset: nums[3]! };
+      else dropped?.push(key);
     } else if (key === 'sel') {
       const t = val.split(',');
       if (okSel(t)) out.sel = t;
+      else dropped?.push(key);
     }
     else if (key === 'iso') out.iso = val === '1';
     else if (key === 'exp') {
@@ -114,8 +124,11 @@ export function decodeViewLink(hash: string): ViewLink | null {
         // 화면 방향의 카메라 각(없거나 수가 아니면 받는 쪽이 링크의 카메라로 정한다)
         const w = [yaw, pitch].map((x) => (x ? Number(x) : NaN));
         if (axis && SCREEN.has(axis) && w.every(Number.isFinite)) out.exp.view = { yaw: w[0]!, pitch: w[1]! };
-      }
-    } else if (key === 'exm' && EXM.test(val)) out.exm = val;
+      } else dropped?.push(key);
+    } else if (key === 'exm') {
+      if (EXM.test(val)) out.exm = val;
+      else dropped?.push(key);
+    }
   }
   if (out.iso && !out.sel) delete out.iso;
   if (out.exm && !out.exp) delete out.exm;

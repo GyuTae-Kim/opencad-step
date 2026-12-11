@@ -75,11 +75,18 @@ export function visibleRows(roots: readonly ProductNode[], expanded: ReadonlySet
   return { rows, truncated, total };
 }
 
-/** 이름 거르기 글이 마디에 맞는지(이름·자리 이름·제품 번호, 대소문자 무시) */
+/**
+ * 500차: 이름 거르기 견줌 글 — 대소문자를 접은 뒤 NFC(W3C Character Model: String Matching § 2.2.1 정준 같은 꼴은 같게,
+ * § 3.2.2.3 「any Unicode case fold needs to be followed by Unicode normalization」). NFD로 쓴 이름(macOS 등)도 NFC 찾기 글(한글 입력기)로 걸린다 —
+ * 보이는 이름 글자는 그대로
+ */
+const fold = (s: string): string => s.toLowerCase().normalize('NFC');
+
+/** 이름 거르기 글이 마디에 맞는지(이름·자리 이름·제품 번호, 대소문자·NFC/NFD 무시) */
 export function nodeMatches(n: ProductNode, query: string): boolean {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return true;
-  return n.name.toLowerCase().includes(q) || (n.instance ?? '').toLowerCase().includes(q) || n.productId.toLowerCase().includes(q);
+  return fold(n.name).includes(q) || fold(n.instance ?? '').includes(q) || fold(n.productId).includes(q);
 }
 
 /**
@@ -98,8 +105,8 @@ export function filterRows(
   let truncated = false;
   let total = 0;
   let matches = 0;
-  const q = query.trim().toLowerCase();
-  const bodyHit = (n: ProductNode, i: number) => !!q && !!bodyName?.(n, i).toLowerCase().includes(q);
+  const q = fold(query.trim());
+  const bodyHit = (n: ProductNode, i: number) => !!q && !!bodyName && fold(bodyName(n, i)).includes(q);
   // 1) 마디마다 스스로 맞는지(SELF)·아래에 맞는 것이 있는지(HIT)·맞은 몸체가 있는지(BODY). 마디 객체로 적고 열쇠 글은 줄을 만들 마디에만 만든다
   //    (58차 — 같은 부품 8만 자리에서 마디마다 열쇠 글을 두 번 만들고 Map에 넣으며 이름을 두 번 견주던 것. 같은 객체가 두 자리에 있어도 아래만 보는 값이라 같다)
   const SELF = 1;
@@ -109,7 +116,7 @@ export function filterRows(
   const mark = (nodes: readonly ProductNode[]): boolean => {
     let any = false;
     for (const n of nodes) {
-      let f = !q || n.name.toLowerCase().includes(q) || (n.instance ?? '').toLowerCase().includes(q) || n.productId.toLowerCase().includes(q) ? SELF : 0;
+      let f = !q || fold(n.name).includes(q) || fold(n.instance ?? '').includes(q) || fold(n.productId).includes(q) ? SELF : 0;
       if (f) matches++;
       if (hasBodies(n) && bodyName) {
         const items = nodeItems(n);
