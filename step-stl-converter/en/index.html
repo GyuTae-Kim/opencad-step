@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">STEP to STL Converter — Convert STP Files to STL or OBJ for Free | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-step/sitemap.xml">
+    <meta name="description" content="A free web tool that converts STEP/STP 3D CAD files into STL (binary) for 3D printing or into OBJ. Convert several files at once and download them as a ZIP, choose the surface quality, and keep your files private: they are converted in your browser and never sent to a server.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="STEP to STL Converter — Convert STP Files to STL or OBJ for Free | OpenCAD">
+    <meta name="twitter:description" content="A free web tool that converts STEP/STP 3D CAD files into STL (binary) for 3D printing or into OBJ. Convert several files at once and download them as a ZIP, choose the surface quality, and keep your files private: they are converted in your browser and never sent to a server.">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD STEP Viewer">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="STEP to STL Converter — Convert STP Files to STL or OBJ for Free | OpenCAD">
+    <meta property="og:description" content="A free web tool that converts STEP/STP 3D CAD files into STL (binary) for 3D printing or into OBJ. Convert several files at once and download them as a ZIP, choose the surface quality, and keep your files private: they are converted in your browser and never sent to a server.">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCAD's DWG·DXF, STEP, SketchUp, NC free viewer screen">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/#app","name":"OpenCAD STEP to STL Converter","alternateName":"STEP STL converter","applicationCategory":"DesignApplication","applicationSubCategory":"STEP to STL conversion tool","operatingSystem":"Web browser","browserRequirements":"Browsers with JavaScript support","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-step/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["Convert STEP/STP files to STL (binary)","Convert STEP/STP files to OBJ","Choose the surface quality (normal or fine)","Convert several files in turn and download them as a ZIP"],"sameAs":"https://github.com/GyuTae-Kim/opencad-step","url":"https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/","description":"A free web tool that converts STEP/STP 3D CAD files into STL (binary) for 3D printing or into OBJ. Convert several files at once and download them as a ZIP, choose the surface quality, and keep your files private: they are converted in your browser and never sent to a server.","inLanguage":"en","image":"https://gyutae-kim.github.io/assets/i18n/en/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/en/"},"dateModified":"2026-12-11T13:08:21Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/en/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/en/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD STEP Viewer","item":"https://gyutae-kim.github.io/opencad-step/en/"},{"@type":"ListItem","position":4,"name":"STEP to STL converter","item":"https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#ffffff" />
+    <!-- 첫 그림 전 테마: 앱과 같은 저장 값(opencad-step.theme — src/app/theme.ts), 없으면 시스템 설정이 어두우면 어두운 테마 -->
+    <script>try{var t=localStorage.getItem('opencad-step.theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.dataset.theme='dark';document.querySelector('meta[name="theme-color"]').content='#232830'}}catch(e){}</script>
+    <!-- 앱 뿌리의 파일(도구 쪽은 앱 뿌리 아래 한 단계 — 언어 쪽은 빌드가 넣는 base가 이 폴더를 가리킨다). 홈 화면 앱 정보는 앱 것을 그대로 쓴다 -->
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="manifest" href="../en/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="STEP Viewer" />
+    <script type="module" crossorigin src="../assets/step-stl-converter-Cwt39E6J.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/analytics-ql2W7MtE.js">
+    <link rel="modulepreload" crossorigin href="../assets/convert-DgBc2ODC.js">
+    <link rel="modulepreload" crossorigin href="../assets/protocol-Cb8NfqUm.js">
+    <link rel="modulepreload" crossorigin href="../assets/filename-RJK3j4XZ.js">
+    <link rel="stylesheet" crossorigin href="../assets/convert-usQHBcaV.css">
+  </head>
+  <body>
+    <div id="app" class="cv-app">
+      <!-- 앱 뿌리(STEP 뷰어) 링크는 절대 주소: 빌드 번역기는 상대 주소를 앱 뿌리 기준으로 풀어(../ → 사이트 뿌리) 언어 쪽 링크가 포트폴리오로 갔다 -->
+      <header class="cv-top">
+        <nav class="cv-crumbs" aria-label="Breadcrumb">
+          <a class="cv-brand" href="https://gyutae-kim.github.io/opencad-step/en/">OpenCAD STEP Viewer</a>
+          <span class="cv-sep" aria-hidden="true">›</span>
+          <span aria-current="page">STL converter</span>
+        </nav>
+        <a class="btn cv-viewer-link" href="https://gyutae-kim.github.io/opencad-step/en/">Open STEP Viewer</a>
+      </header>
+      <main class="cv-main"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/en/" lang="en" hreflang="en" aria-current="true">English</a> · <a href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>STEP to STL converter</h1>
+        <p class="cv-lead">Convert STEP/STP 3D CAD files into STL or OBJ mesh files. Use them directly in 3D printer slicers or other 3D programs, and convert several files at once. It is free, needs no installation or sign-up, and your files are never sent to a server: everything happens in this browser.</p>
+
+        <section class="cv-card cv-tool" aria-label="STL conversion settings and files">
+          <fieldset class="cv-formats">
+            <legend>Output format</legend>
+            <div class="cv-options">
+              <label class="cv-option"><input type="radio" name="format" value="stl" checked /><span class="cv-option-text"><b>STL (binary)</b><span>The format 3D printer slicers read directly; small files</span></span></label>
+              <label class="cv-option"><input type="radio" name="format" value="obj" /><span class="cv-option-text"><b>OBJ</b><span>Holds a named group for each part, handy for handling parts separately in 3D programs</span></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="cv-formats" aria-describedby="cv-quality-hint">
+            <legend>Surface quality</legend>
+            <p class="cv-hint" id="cv-quality-hint">How densely round faces are divided into triangles. Finer is smoother, but files get larger and take longer.</p>
+            <div class="cv-options">
+              <label class="cv-option"><input type="radio" name="quality" value="normal" checked /><span class="cv-option-text"><b>Normal (fast)</b><span>The STEP Viewer default; enough for most 3D printing</span></span></label>
+              <label class="cv-option"><input type="radio" name="quality" value="fine" /><span class="cv-option-text"><b>Fine (10° angle)</b><span>Divides round faces more densely for a smoother result</span></span></label>
+            </div>
+            <p class="cv-rerun" id="cv-rerun-box" hidden><button type="button" class="btn primary" id="cv-rerun">Convert again with these settings</button></p>
+          </fieldset>
+
+          <div class="cv-drop" id="cv-drop">
+            <p class="cv-drop-title">Drag and drop your STEP file here</p>
+            <p class="cv-drop-sub">You can add several files at once. One STL or OBJ file is created for each file, in this browser.</p>
+            <button type="button" class="btn primary" id="cv-pick" disabled>Choose files</button>
+            <input type="file" id="cv-input" accept=".stp,.STP,.step,.STEP,.p21,.P21,.stpz,.STPZ,.gz,.GZ,.zip,.ZIP" multiple hidden />
+          </div>
+          <p class="cv-status" id="cv-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="cv-card cv-results" id="cv-results" aria-labelledby="cv-results-title" hidden>
+          <div class="cv-results-head">
+            <h2 id="cv-results-title"></h2>
+            <button type="button" class="btn" id="cv-change">Change settings</button>
+          </div>
+          <ul class="cv-files" id="cv-files"></ul>
+          <p class="cv-alert" id="cv-alert" role="alert"></p>
+          <div class="cv-actions">
+            <button type="button" class="btn primary" id="cv-zip" disabled>Download all as ZIP</button>
+            <button type="button" class="btn" id="cv-more">Add more files</button>
+            <button type="button" class="btn" id="cv-clear">Clear list</button>
+          </div>
+          <p class="cv-hint">To export only some parts to STL or OBJ, open the file in the STEP Viewer, select the parts and use the Export menu.</p>
+        </section>
+
+        <ul class="cv-facts">
+          <li>Accepts STEP AP203·AP214·AP242 files (.stp·.step·.p21) and compressed STEP (.stp.gz·.stpZ·.zip).</li>
+          <li>STL has no units. Coordinates are written in the STEP file's own unit (usually mm), and the results list shows that unit.</li>
+          <li>Uses the same triangles as the STL/OBJ export of the STEP Viewer.</li>
+        </ul>
+        <div class="cv-ad" id="cv-ad"></div>
+
+        <section class="cv-guide" aria-labelledby="cv-diff-title">
+          <h2 id="cv-diff-title">How STEP differs from STL and OBJ</h2>
+          <p>STEP (ISO 10303-21) is the exact-geometry format that CAD programs exchange. It stores faces and edges as mathematical surfaces such as planes, cylinders and B-spline surfaces, together with the assembly structure, part names, colors, units and PMI (dimension and tolerance annotations).</p>
+          <p>STL and OBJ describe shapes as a collection of small triangles (a mesh). 3D printer slicers, rendering and game engines, and mesh editors usually cannot read STEP but do read STL and OBJ, so to use a STEP model in such programs it has to be converted into a triangle mesh.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-print-title">
+          <h2 id="cv-print-title">Using it for 3D printing</h2>
+          <p>Load the STL file as is into a slicer such as Cura, PrusaSlicer or Bambu Studio. STL has no units, so slicers read the numbers as mm. Scale STEP models made in inches up by 25.4 in the slicer.</p>
+          <p>An assembly model goes into one file with every part in place. To print parts separately, select them in the STEP Viewer and export them one at a time.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-approx-title">
+          <h2 id="cv-approx-title">Curved surfaces are approximated by triangles</h2>
+          <p>Cylinders, spheres and freeform surfaces are approximated by many triangles. Choosing “Fine (10° angle)” under Surface quality divides round faces more densely for a smoother result, but adds triangles and makes the file larger. These are the same triangles you see in the STEP Viewer.</p>
+          <p>The exact geometry (mathematical faces and precise dimensions) exists only in the original STEP file. Use the original STEP for redesign or for creating machining data. Converting an STL made with this tool back to STEP does not bring back the original exact geometry.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-lost-title">
+          <h2 id="cv-lost-title">What STL and OBJ leave out</h2>
+          <p>STL holds triangle faces only. Part colors, the assembly structure, part names, PMI (dimension and tolerance annotations), layers and shapes made only of lines and points (wireframes) are not included.</p>
+          <p>OBJ holds a named group (an o line) for each part, so parts can be selected separately in 3D programs. No color or material file (MTL) is created. Shapes on layers that the file hides are left out, just as when the file is first opened in the STEP Viewer.</p>
+        </section>
+
+        <section class="cv-guide" aria-labelledby="cv-faq-title">
+          <h2 id="cv-faq-title">Frequently asked questions</h2>
+          <details>
+            <summary>How do I convert a STEP file to STL?</summary>
+            <p>Pick .stp or .step files with “Choose files”, or drag them onto this page, and an STL is created for each file. When it is done, press “Download file”. You do not need a CAD program.</p>
+          </details>
+          <details>
+            <summary>Are STP files different from STEP files?</summary>
+            <p>.stp and .step are both extensions of the same STEP (ISO 10303-21) format. Both are accepted, as are .p21 and compressed .stp.gz·.stpZ·.zip files.</p>
+          </details>
+          <details>
+            <summary>What unit does the STL file use?</summary>
+            <p>STL has no units. This tool writes the coordinates in the STEP file's own unit (usually mm). Slicers normally read them as mm, so models made in mm keep their size. The original unit is shown in the results list.</p>
+          </details>
+          <details>
+            <summary>Should I choose STL or OBJ?</summary>
+            <p>For 3D printing, STL (binary) is the most widely used and gives small files. For 3D programs where parts are handled separately (such as Blender), OBJ is handier because it holds a named group for each part.</p>
+          </details>
+          <details>
+            <summary>Are colors and the assembly structure converted too?</summary>
+            <p>No. STL and OBJ hold only triangle faces; colors, the assembly structure and PMI are not included (OBJ keeps only the named part groups). To see colors and the assembly structure, open the file in the STEP Viewer.</p>
+          </details>
+          <details>
+            <summary>Round faces look faceted.</summary>
+            <p>That is because curved surfaces are approximated by triangles. Choose “Fine (10° angle)” under Surface quality and press “Convert again with these settings” to recreate the files more smoothly.</p>
+          </details>
+          <details>
+            <summary>Are my STEP files uploaded to a server?</summary>
+            <p>No. Reading and converting both happen in the browser you are using, and STEP files are never sent to a server.</p>
+          </details>
+          <details>
+            <summary>Can I convert several files at once?</summary>
+            <p>Yes. Add several files together and they are converted one after another. Download them one by one, or all at once with “Download all as ZIP”. File names stay the same; only the extension changes to .stl or .obj.</p>
+          </details>
+        </section>
+      </main>
+      <footer class="cv-foot">
+        <nav aria-label="Site navigation"><a href="https://gyutae-kim.github.io/opencad-step/en/">Open STEP Viewer</a> · <a href="https://gyutae-kim.github.io/en/opencad">OpenCAD Tool List</a> · <a href="https://gyutae-kim.github.io/en/">Developer Portfolio</a> · <a href="https://github.com/GyuTae-Kim/opencad-step" target="_blank" rel="noopener noreferrer">Source code (MIT)</a></nav>
+        <p>A personal open-source project (MIT).</p>
+      </footer>
+    </div>
+    <noscript>This converter requires JavaScript.</noscript>
+  </body>
+</html>
