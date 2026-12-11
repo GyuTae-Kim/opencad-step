@@ -32,20 +32,32 @@ export const MAX_DECIMALS = 6;
 
 type Store = Pick<Storage, 'getItem' | 'setItem'> | null;
 
+/** 497차: 이 판이 아는 표시 설정 칸(그 밖은 모르는 칸 — 다른 판 탭이 더한 것) */
+const DISPLAY_FIELDS: ReadonlySet<string> = new Set(['unit', 'decimals', 'quality']);
+
 /** 기억한 표시 설정(없거나 꼴이 틀리면 기본) */
 export function readDisplaySettings(store: Store): DisplaySettings {
+  return readStored(store).known;
+}
+
+/**
+ * 497차: 저장 읽기 한 곳 — 아는 칸(꼴이 틀리면 기본)과 모르는 칸(이 판보다 새 판 탭이 더한 칸 — 다시 쓸 때 그대로 낸다, `__proto__`는 빼고 원형을 바꾸지 않게).
+ * SKP 486·488 꼴(Protocol Buffers 「Unknown Fields」). 전에는 아는 칸만 돌려줘 writeDisplaySettings가 새 판 칸을 지웠다
+ */
+function readStored(store: Store): { known: DisplaySettings; rest: Record<string, unknown> } {
   try {
     const raw = store?.getItem(DISPLAY_KEY);
-    if (!raw) return { ...DEFAULT_DISPLAY };
+    if (!raw) return { known: { ...DEFAULT_DISPLAY }, rest: {} };
     const o = JSON.parse(raw) as Partial<DisplaySettings>;
     const unit: UnitChoice = o.unit === 'mm' || o.unit === 'in' ? o.unit : 'file';
     // 299차(손으로 고친 값·다른 판 탭이 쓴 값): 소수 자리는 수만 — 전에는 Number()가 null(NaN을 JSON으로 쓴 꼴)·''·false를 0, true를 1, '4'·[4]를 4로 바꿔
     // 기본(3) 대신 그 자리 수로 측정·속성 값을 보였다. 수가 아니면 Number.isInteger가 걸러 기본
     const d = o.decimals ?? NaN;
     const quality: Quality = o.quality === 'fine' || o.quality === 'finest' ? o.quality : 'normal';
-    return { unit, decimals: Number.isInteger(d) ? Math.max(0, Math.min(MAX_DECIMALS, d)) : DEFAULT_DISPLAY.decimals, quality };
+    const rest = typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([k]) => !DISPLAY_FIELDS.has(k) && k !== '__proto__')) : {};
+    return { known: { unit, decimals: Number.isInteger(d) ? Math.max(0, Math.min(MAX_DECIMALS, d)) : DEFAULT_DISPLAY.decimals, quality }, rest };
   } catch {
-    return { ...DEFAULT_DISPLAY };
+    return { known: { ...DEFAULT_DISPLAY }, rest: {} };
   }
 }
 
@@ -61,12 +73,24 @@ export function writeDisplaySettings(store: Store, s: Partial<DisplaySettings>):
   if (!store) return;
   s = { ...unsaved.get(store), ...s };
   try {
-    const m = { ...readDisplaySettings(store), ...s };
-    store.setItem(DISPLAY_KEY, JSON.stringify({ unit: m.unit, decimals: m.decimals, quality: m.quality }));
+    const { known, rest } = readStored(store);
+    const m = { ...known, ...s };
+    // 497차: 모르는 칸(rest)도 그대로 낸다 — 다시 쓸 수 없을 만큼 깊으면(JSON.stringify RangeError — 299차 깊은 중첩 견딤) 모르는 칸만 빼고 쓴다(설정 저장이 막히지 않게)
+    store.setItem(DISPLAY_KEY, JSON.stringify({ ...(writable(rest) ? rest : {}), unit: m.unit, decimals: m.decimals, quality: m.quality }));
     unsaved.delete(store);
   } catch {
     /* 저장소를 못 쓰는 환경 — 다음 쓰기에 함께 */
     unsaved.set(store, s);
+  }
+}
+
+/** 497차: 다시 쓸 수 있는 모르는 칸인지(깊게 겹쳐 JSON.stringify가 던지면 아님) */
+function writable(rest: Record<string, unknown>): boolean {
+  try {
+    JSON.stringify(rest);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -106,11 +130,12 @@ export function screenLanguage(): string {
 /**
  * 496차: 단축키 칩 글(메뉴 키 글·도움말 키 표 kbd — 번역층 밖 translate="no", 한글 없는 글은 사전에 둘 수 없음). 독일어 화면은 독일어 자판 낱말 —
  * Microsoft 독일어 바로 가기 표 「STRG」·「UMSCHALT」·「EINGABE」(SKP 481 꼴 — 같은 화면 풀이 글(de 사전 Strg·Umschalt·Eingabetaste)과 한 갈래).
- * 조합(+)·목록(·) 안 키 이름마다 바꾸고, 다른 언어는 라틴 이름 그대로
+ * 조합(+)·목록(·) 안 키 이름마다 바꾸고, 다른 언어는 라틴 이름 그대로.
+ * 497차: Home → Pos1(독일어 자판의 키 이름 — 독일어 바로 가기 글이 「Strg+Pos1」 꼴; 칩에 든 키만 — End·Bild는 칩에 없음)
  */
-const DE_KEYS: Readonly<Record<string, string>> = { Ctrl: 'Strg', Shift: 'Umschalt', Enter: 'Eingabe' };
+const DE_KEYS: Readonly<Record<string, string>> = { Ctrl: 'Strg', Shift: 'Umschalt', Enter: 'Eingabe', Home: 'Pos1' };
 export function chipText(k: string, lang = screenLanguage()): string {
-  return /^de(-|$)/i.test(lang) ? k.replace(/\b(?:Ctrl|Shift|Enter)\b/g, (m) => DE_KEYS[m] ?? m) : k;
+  return /^de(-|$)/i.test(lang) ? k.replace(/\b(?:Ctrl|Shift|Enter|Home)\b/g, (m) => DE_KEYS[m] ?? m) : k;
 }
 
 /**

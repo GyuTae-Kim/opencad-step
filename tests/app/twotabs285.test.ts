@@ -54,7 +54,8 @@ const THEME = 'src/app/theme.ts';
 
 /** 고침 줄: 266차 둘(표시 설정 바꾼 칸만·늦게 열린 연결 닫기)과 285차 G1(다른 탭이 고른 테마 따라가기 — 되돌려 쓰지 않음) */
 const FIXES: [id: string, file: string, line: string][] = [
-  ['266 표시 설정 — 쓰기 직전 다시 읽어 바꾼 칸만 합침', DISPLAY, 'const m = { ...readDisplaySettings(store), ...s };'],
+  // 497차: 다시 읽기는 읽기 한 곳 readStored(아는 칸 + 모르는 칸 — keepfields497)
+  ['266 표시 설정 — 쓰기 직전 다시 읽어 바꾼 칸만 합침', DISPLAY, 'const { known, rest } = readStored(store);\n    const m = { ...known, ...s };'],
   ['266 표시 설정 — 앱은 바꾼 칸(next)만 넘김', APP, 'writeDisplaySettings(safeLocalStorage(), next);'],
   ['266 막힌 뒤 늦게 열린 연결은 곧 닫음', RECENT, 'req.onsuccess = () => (blocked ? req.result.close() : resolve(req.result));'],
   ['285 G1 창 storage 듣개(앱 한 번 — 생성자 bindWindow)', APP, "window.addEventListener('storage', (e) => {"],
