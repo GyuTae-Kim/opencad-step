@@ -261,7 +261,8 @@ const ROWS: Row[] = [
     sel: 'input.tree-filter',
     find: (el) => [el.closest('label.tree-search')?.querySelector(':scope > svg.icon'), el.closest('section.prop-group')?.querySelector(':scope > h2')],
     proof: [
-      [PANEL, "const search = h('label', { class: 'tree-search' }, icon('search', 15), input);"],
+      // 505차: 감싼 label은 그대로, 그 밖을 search 랜드마크(div[role=search] — label은 역할을 못 받음)가 감쌈
+      [PANEL, "const search = h('div', { class: 'tree-find', role: 'search' }, h('label', { class: 'tree-search' }, icon('search', 15), input));"],
       [PANEL, "this.body.append(section('모델 트리', search, filterInfo, tools, this.tree?.el ?? null, more));"],
       [PANEL, /placeholder: tip,\s*'aria-label': tip,/],
     ],

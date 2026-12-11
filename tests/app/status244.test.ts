@@ -532,7 +532,8 @@ beforeAll(() => {
 afterAll(() => root.remove());
 afterEach(() => {
   for (const x of [...root.querySelectorAll<HTMLButtonElement>('.toasts button.icon-btn[aria-label="알림 닫기"]')]) x.click();
-  document.body.querySelectorAll(':scope > aside.panel').forEach((p) => p.remove());
+  // 505차: 패널은 이름 있는 section(전에는 aside)
+  document.body.querySelectorAll(':scope > section.panel').forEach((p) => p.remove());
   vi.useRealTimers();
 });
 

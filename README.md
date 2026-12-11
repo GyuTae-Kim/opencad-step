@@ -11003,6 +11003,21 @@ SwiftShader 헤드리스(렌더러 이름 확인)로 main(0.67.0) 빌드와 올�
     `status244` L9 · `liveregion288` · `loadfail225`(showError 머리 · catch 몸 Function 인자). 334 · 335차 줄 가드는 이미 있는 `inputs334` · `landmarks335`.
   - 크기: 첫 화면 조각 index 168,681 B(+16 B, gzip 58.47 kB) · 스타일시트 40,628 B 그대로 · 모바일 예산 셈 82,857 B / 90,112 B(+1 B).
   - 바뀐 동작: IFC 파일 · 다른 사이트에서 받지 못한 주소의 열기 오류 알림이 9초가 아니라 단추 · ✕를 누르거나 알림 셋에 밀릴 때까지(길어야 24시간) 남는다.
+- 505차(리드 결정 12-11 — 497차 「남음」 스물한째부터 셋(335 · 336 · 337차 줄)):
+  - 근거(검색 결과 주소의 글): WAI-ARIA APG Landmark Regions — 「complementary landmarks should be top level landmarks (e.g. not contained within any other landmarks)」 ·
+    「A contentinfo landmark is a way to identify common information at the bottom of each page」 · 「A search landmark contains a collection of items and objects that,
+    as a whole, combine to create search functionality」 · MDN `<search>` — 「form controls or other content related to performing a search or filtering operation」
+    (JS만으로 거르는 예도 `<search>`로 감쌈) · AccName 2B 덧말(가리킨 마디가 숨어도 이름에 씀 — 「broadly implemented across browsers」) · WPT 탐색 시험 주석
+    「the navigate algorithm synchronously cancels ongoing non-mature navigations」. 다른 앱 인용: SKP 498(패널 aside → 이름 있는 section · 상태 줄 contentinfo 같음).
+  - 335차 줄: 패널 aside(complementary)가 main 안 → **다름 → 고침**(이름 있는 section = region 「제품·정보 패널」, 새 원문 0) · 상태 줄 contentinfo는 **풀림 — 같음** ·
+    search 랜드마크 없음 → **다름 → 고침**(모델 트리 거르기 칸 묶음을 `div[role=search]`로 감쌈 — label은 역할을 못 받아 그대로 두고 밖에서; 나무 줄 · 도구 단추는 밖,
+    좁은 화면 격자 줄 선택자는 감싼 칸 `.tree-find`로). 336차 줄 단면을 끈 뒤 숨은 숫자 칸의 aria-labelledby는 **풀림 — 같음(어김 아님 — 칸 · 대상 모두 숨은 막대 안)**,
+    337차 줄 보기 링크 복사 · 겹친 열기는 **풀림 — 같음(나중 사용자 동작이 이김 — `race338` ① · `cancel271` 고침 A가 지킴)**.
+  - 시험: `tests/app/landmark505.test.ts`(9개 — 실제 앱: 최상위 넷의 겹침 · 패널 역할 · 랜드마크 표 · 상태 줄 · 거르기 칸 search(나무 줄 · 도구 밖) · 속성 탭 search 0 ·
+    단면 켬 · 끔 · 다시 켬의 이름 참조; 고치기 전 4 실패, 무게표 4050). 옛 기대 맞춤: `landmarks335`(나무 탭 화면에 `search ⊂ region 「제품·정보 패널」`) · `landmarks` ·
+    `status244` · `resize293` · `labels247` · `sensory250` · `touch` · `consistent321`.
+  - 크기: 첫 화면 조각 index 168,726 B(+45 B, gzip 58.48 kB) · 스타일시트 40,626 B(−2 B) · 모바일 예산 셈 82,859 B / 90,112 B(+2 B).
+  - 바뀐 동작: 화면 읽기 프로그램의 랜드마크 목록에서 패널이 보조 영역(complementary) 대신 영역 「제품·정보 패널」로, 모델 트리 탭에는 검색(search) 랜드마크가 하나 더 읽힌다(화면 모양 그대로).
 
 **법선 놓기를 재 본 것(코어 0.25.0 `release: { normals: true }`)**: 로컬 표본에서 가장 큰 조립 다섯 개(그물 94~161개, 그리는 삼각형 12만~61만 개 —
 같은 부품의 자리는 배열을 함께 씀)를 헤드리스 Chrome에서 열고 GPU 올리기·질량 속성이 끝난 뒤 GC를 두 번 하고 `Runtime.getHeapUsage`로 쟀습니다(두 번씩 번갈아, load average 16~22).
@@ -12719,6 +12734,9 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   — 도구 막대 DOM 넣기는 **결정(12-11 — 원칙: MDN `aria-owns` 「The only reason to include `aria-owns` is to expose a parent/child contextual relationship to assistive
   technology when the DOM's construction can't provide that relationship」 — 도구 막대는 제목 막대와 다른 격자 칸의 형제라 DOM으로 옮기면 배치 · Tab 차례를 다시 짜야 해 그대로,
   품은 칸은 DOM 아이 뒤에 읽힘 = 175차 꼴, `tests/app/landmarks335.test.ts`; 504차)**.
+  — 패널 complementary가 main 안은 **풀림(505차 — APG Landmark Regions 「complementary landmarks should be top level landmarks」 → 이름 있는 section = region
+  「제품·정보 패널」, SKP 498과 같은 꼴)**, 상태 줄 contentinfo는 **풀림 — 같음(505차 — APG 「common information at the bottom of each page」, SKP 498 인용)**,
+  search 랜드마크 없음은 **풀림(505차 — MDN `<search>` 「search or filtering operation」 → 거르기 칸 묶음 `div[role=search]`, label 그대로; `tests/app/landmark505.test.ts`)**.
   CI 판단 — 같은 커밋 두 빌드 dist 56파일 같음·main 배포와 로컬 산출물 같음(흔들림 0)이라 빌드 설정은 바꾸지 않고 빌드 입력 글 정적 검사 시험만 더함(335차).
   336차 감사(쉬운 말·날 오류 글 — 위 개발 절 336차 문단, `tests/app/plain336.test.ts`가 지킴): 열기 실패·간섭 검사 실패·그림 저장·내보내기 오류 글의 날 영어 예외 문구가 화면 언어 글에
   lang 없이 섞이던 것(WCAG 3.1.2)은 **풀림(336차 — `lang="en"` 파일 글 마디, 새 원문 0)**. 335차 CI 결과: PR 검사 일곱 통과.
@@ -12727,12 +12745,16 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   CI 판단 — 환경에 기대는 시험 여섯이 로컬 기본(KST)과 `TZ=UTC LANG=C.UTF-8`에서 같아 고친 시험 0·`test.env` 안 둠(336차 — 표·판단만).
   337차 감사(id 참조 무결성 — 위 개발 절 337차 문단, `tests/app/idref337.test.ts`가 지킴): 스물다섯 상태에서 없는 id·겹치는 id·되만들기 겹침·사이트 도구 겹침 0이라 고친 것 없음.
   336차 CI 결과: PR 검사 일곱 통과. 남은 것 — 단면을 끈 뒤 숨은 숫자 칸에 남는 aria-labelledby(대상도 숨은 막대 안)는 판단 거리, 이름 없는 의미 PMI 단추·분해 거리 칸 오류는 예제에서 닿지 않아 정적 표로만.
+  — 숨은 숫자 칸의 aria-labelledby는 **풀림 — 같음(505차 — AccName 2B 덧말: 가리킨 마디가 숨어도 이름에 씀(「broadly implemented across browsers」) ·
+  칸도 막대째 숨어 접근성 나무 밖 — 어김 아님; 다시 켜면 같은 이름, `tests/app/landmark505.test.ts`)**.
   실기 확인 거리 — VoiceOver·TalkBack으로 대화 상자 칸(표시 설정·그림 저장 고르기 칸)의 이름·설명과 알림 ✕의 설명이 읽히는지.
   CI 판단 — 지난 30일 성공 아닌 다섯(빌드·검사 셋·시험 하나·그룹 취소 하나)에 러너 없음·러너 잃음 0이지만, 조각이 끊기면 ci.yml 끝 「sort failed shards」가 작업 목록으로 갈라 요약·경고(337차);
   다음 CI 실패 때 가르기 요약이 맞는지(실기 확인 거리).
   338차 감사(겹친 비동기 일 — 위 개발 절 338차 문단, `tests/app/race338.test.ts`가 지킴): 간섭 검사를 다시 누르거나 결과를 지운 뒤 끈 검사 워커의 늦은 소식이 결과·알림을 다시 띄우던 것과
   언어를 잇달아 바꿀 때(받지 못함 알림의 「다시 시도」와 언어 메뉴가 겹침) 늦게 받은 앞 언어가 화면을 되돌리거나 늦게 실패한 앞 언어가 알림을 띄우던 것은 **풀림(338차)**. 337차 CI 결과: PR 검사 일곱 통과.
   남은 것 — 보기 링크 복사가 낱말 조각을 기다린 뒤 지금 문서를 읽음(미리 받아 겹칠 틈 없음)·해석 워커가 하나라 겹친 열기는 앞 해석을 끊음은 판단 거리.
+  — 둘 다 **풀림 — 같음(505차 — WPT 탐색 시험 주석 「the navigate algorithm synchronously cancels ongoing non-mature navigations」: 끝나지 않은 앞 일을 나중
+  사용자 동작이 끊는 것은 브라우저 탐색과 같은 꼴 · 보기 링크는 쓰는 때의 지금 문서(조각은 미리 받음); `tests/app/race338.test.ts` ① · `tests/app/cancel271.test.ts` 고침 A)**.
   실기 확인 거리 — 느린 망에서 모형 둘을 빠르게 이어 열기, 언어를 빠르게 두 번 바꾸기.
   CI 판단 — `npm ci` 여덟 자리에 `--no-audit --no-fund`(설치마다 로그 10줄·감사 요청 한 번 — 앱 번들 감사는 browser-check가 따로, 338차); 효과(단계 시간)는 다음 PR 실행에서.
   339차 감사(파일 글 방향 가둠 — 위 개발 절 339차 문단, `tests/app/bidi339.test.ts`가 지킴): 가둠 글자 짝이 맞지 않는 파일 이름(닫지 않은 RLI·짝 없는 PDI 뒤 RLO)이 마디·속성·제목·알림의
@@ -13176,8 +13198,15 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   **풀림(504차 — WCAG 2.2.1: 같은 일을 할 다른 길이 앱 안에 없는 알림 → 24시간, 20 Hour Exception — `SOLE_ACTION_MS`)**, 334차 줄 Enter 자판 글 · 밀도 칸 자동 완성은
   **풀림 — 같음(MDN `enterkeyhint` · `autocomplete`)**, 335차 줄 도구 막대 DOM 넣기는 **결정(12-11 — aria-owns가 맞는 쓰임)** — 그 줄마다 덧말. 남음 39.
   남은 것(505차 후보): 497차 셈 목록 스물한째부터(497차 번호 12548 — 335차 줄 「패널 complementary가 main 안 · 상태 줄 contentinfo · search 랜드마크 없음」; 지금은 밀림) ·
+  **(505차 풂 — 스물셋째 337차 줄까지)** ·
   제목 막대 「OpenCAD 도구」 허브에 IFC 칸이 있으면 A6은 2.2.1 밖(다른 길)이었음 — 허브 자료는 포트폴리오 저장소(리드 확인 거리) · 공용 도구 첫 설치 끝 알림(site-kit) ·
   다른 앱 오류 알림의 같은 꼴(다른 길 없는 단추 — SKP · NC · DWG 앱 사이 맞춤).
+  505차(497차 「남음」 스물한째~스물셋째 — 위 개발 절 505차 문단, `tests/app/landmark505.test.ts`가 지킴): 335차 줄 패널 complementary가 main 안은
+  **풀림(505차 — APG 「complementary landmarks should be top level landmarks」 → region 「제품·정보 패널」)** · 상태 줄 contentinfo는 **풀림 — 같음** ·
+  search 랜드마크 없음은 **풀림(505차 — MDN `<search>` 「search or filtering operation」 → 거르기 칸 묶음 search 랜드마크)**, 336차 줄 숨은 숫자 칸 aria-labelledby는
+  **풀림 — 같음(AccName 2B — 어김 아님)**, 337차 줄 보기 링크 복사 · 겹친 열기는 **풀림 — 같음(나중 동작이 이김 — WPT 탐색 시험 주석)** — 그 줄마다 덧말. 남음 36.
+  남은 것(506차 후보): 497차 셈 목록 스물넷째부터(497차 번호 12568 — 지금은 밀림) · 335차 CI 줄 「남은 것」(다음 할 일이 없는 오류 글 · 풀이 없는 기술 낱말 —
+  497차 셈 CI 열 갈래) · 다른 앱 거르기 칸 search 랜드마크 · 패널 랜드마크 맞춤(SKP · NC · DWG — 앱 사이 맞춤) · 공용 도구 첫 설치 끝 알림(site-kit).
   371차(연결이 돌아와도 남던 끊김 글 — 위 개발 절 371차 문단, `tests/app/online371.test.ts` · `tests/app/offline310.test.ts`가 지킴): 끊긴 때 받지 못한 조각 글에 단
   「인터넷 연결이 끊겼습니다 — 연결되면 다시 시도하십시오.」가 연결된 뒤에도 시작 화면 오류 칸(다음 열기까지)·떠 있는 알림(닫힐 때까지)에 남던 것은 **풀림(371차 — 창 online에 그 덧붙임만 뗌)**.
   남은 것이던 끊긴 때 다시 열 길이 없어 단추 없이 뜬 열기 오류 알림(고른 · 끌어 놓은 파일)이 연결된 뒤에도 단추가 없던 것은 **풀림(372차 — 아래 줄)**.

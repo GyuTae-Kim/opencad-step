@@ -184,7 +184,8 @@ describe('손가락 기기 규칙(styles.css)', () => {
     const get = (sel: string) => sheet.find((x) => x.sel === sel)?.style;
     expect(get('.tree-tools:has(> .tree-more-btn) > .btn:not(.tree-more-btn)')?.getPropertyValue('display')).toBe('none');
     expect(get('.tree-tools > .tree-more-btn')?.getPropertyValue('display')).toBe('inline-flex');
-    expect(get('.prop-group:has(> .tree-tools > .tree-more-btn) > .tree-search')?.getPropertyValue('grid-column')).toBe('1');
+    // 505차: 격자 칸은 거르기 칸을 감싼 search 랜드마크(.tree-find)
+    expect(get('.prop-group:has(> .tree-tools > .tree-more-btn) > .tree-find')?.getPropertyValue('grid-column')).toBe('1');
     const tools = get('.prop-group:has(> .tree-tools > .tree-more-btn) > .tree-tools');
     expect([tools?.getPropertyValue('grid-column'), tools?.getPropertyValue('grid-row')]).toEqual(['2', '2']);
     // 간섭 검사 묶음의 .tree-tools("⋯" 없음)는 건드리지 않는다 — 규칙마다 "⋯"가 있을 때만

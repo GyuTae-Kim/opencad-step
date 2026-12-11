@@ -1936,7 +1936,8 @@ table.grid td.mono {
   .prop-group:has(> .tree-tools > .tree-more-btn) > * {
     grid-column: 1 / -1;
   }
-  .prop-group:has(> .tree-tools > .tree-more-btn) > .tree-search {
+  /* 505차: 격자 칸은 거르기 칸을 감싼 search 랜드마크(.tree-find — 안의 .tree-search 그대로) */
+  .prop-group:has(> .tree-tools > .tree-more-btn) > .tree-find {
     grid-column: 1;
   }
   .prop-group:has(> .tree-tools > .tree-more-btn) > .tree-tools {
