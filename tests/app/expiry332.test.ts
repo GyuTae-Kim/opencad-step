@@ -10,6 +10,7 @@
  * - 고친 것(새 원문 1 — 사전 넷): 최근 문서는 브라우저가 사이트 자료를 지우면(비공개 창 닫기·Safari 7일·저장 공간 압박) 말없이 사라지고 카드는 비면 숨어 까닭도
  *   남지 않았다(카드 안내는 「이 브라우저에만 남음」뿐) → 카드 안내 아래 문단 하나로 미리 알린다.
  * - 판단 거리(지금 꼴 고정): 되돌리기 알림 10초에 남은 시간 글이 없다 — 올림·초점이 그 안이면·탭이 숨으면 멈추고 돌아오면 처음 시간을 다시 센다(지킴).
+ *   503차: 되살리는 다른 길이 없는 알림이라 WCAG 2.2.1(A)에 걸려 10초 → 24시간(20 Hour Exception — remain503) — 남은 시간 글은 그대로 없음.
  *   기억한 설정(표시·테마·한 글자 키·패널 폭)이 지워지면 기본값 — 그 메뉴 칸에 보인다. 개수 8·한 파일 60MB 한도는 화면 글 없이 README만.
  * - 실제 앱(StepApp — jsdom, main.ts 차례: 앱 → 번역층 → start, undo314 꼴): 최근 문서는 메모리 저장(RecentBackend — 일은 마이크로태스크로만).
  * - (B) CI(NC 321차 꼴): 시험 조각(ci.yml test)이 작업 시간 제한(timeout)·취소로 끊기면 결론이 cancelled라 작업 요약에 러너 CPU 줄뿐이었다 — 맨 끝 단계
@@ -325,12 +326,14 @@ describe('332차 실제 앱: 최근 문서 카드가 브라우저 지움을 미�
     none(bad);
   });
 
-  it('(다) 되돌리기 알림(10초): 남은 시간 글은 없고(판단 거리) — 초점이 그 안이면 멈추고, 탭이 숨으면 멈추며, 돌아오면 처음 10초를 다시 센다(가짜 시계)', async () => {
+  // 503차(WCAG 2.2.1 — 되살리는 다른 길이 없는 알림): 10초 → 24시간(20 Hour Exception, remain503) — 멈춤·처음 시간 다시 셈은 그대로
+  const DAY = 24 * 60 * 60 * 1000;
+  it('(다) 되돌리기 알림(24시간): 남은 시간 글은 없고 — 초점이 그 안이면 멈추고, 탭이 숨으면 멈추며, 돌아오면 처음 24시간을 다시 센다(가짜 시계)', async () => {
     const bad: string[] = [];
     await reset();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      // 초점: 「되돌리기」에 초점이 든 동안 멈춤 → 알림 밖(「파일 열기」)으로 나가면 처음 10초
+      // 초점: 「되돌리기」에 초점이 든 동안 멈춤 → 알림 밖(「파일 열기」)으로 나가면 처음 24시간
       const t = await deleteOne(FIX[0]![0]);
       if (!t) bad.push('✕ 뒤 「되돌리기」 알림이 없음');
       else {
@@ -340,10 +343,10 @@ describe('332차 실제 앱: 최근 문서 카드가 브라우저 지움을 미�
         vi.advanceTimersByTime(20_000);
         if (!t.isConnected) bad.push('초점이 「되돌리기」에 있는데 20초 안에 닫힘');
         root.querySelector<HTMLButtonElement>('.start .btn.primary')!.focus();
-        vi.advanceTimersByTime(9_999);
-        if (!t.isConnected) bad.push('초점이 나간 뒤 10초 전에 닫힘');
+        vi.advanceTimersByTime(DAY - 1);
+        if (!t.isConnected) bad.push('초점이 나간 뒤 24시간 전에 닫힘');
         vi.advanceTimersByTime(1);
-        if (t.isConnected) bad.push('초점이 나간 뒤 10초가 지나도 남음');
+        if (t.isConnected) bad.push('초점이 나간 뒤 24시간이 지나도 남음');
       }
     } finally {
       vi.useRealTimers();
@@ -351,7 +354,7 @@ describe('332차 실제 앱: 최근 문서 카드가 브라우저 지움을 미�
     await reset();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      // 숨은 탭: 숨은 동안(다른 탭·화면 꺼짐) 멈춤 → 다시 보이면 처음 10초
+      // 숨은 탭: 숨은 동안(다른 탭·화면 꺼짐) 멈춤 → 다시 보이면 처음 24시간
       const t = await deleteOne(FIX[1]![0]);
       if (!t) bad.push('둘째 ✕ 뒤 「되돌리기」 알림이 없음');
       else {
@@ -361,10 +364,10 @@ describe('332차 실제 앱: 최근 문서 카드가 브라우저 지움을 미�
         if (!t.isConnected) bad.push('탭이 숨은 동안 닫힘');
         Reflect.deleteProperty(document, 'hidden');
         document.dispatchEvent(new Event('visibilitychange'));
-        vi.advanceTimersByTime(9_999);
-        if (!t.isConnected) bad.push('다시 보인 뒤 10초 전에 닫힘');
+        vi.advanceTimersByTime(DAY - 1);
+        if (!t.isConnected) bad.push('다시 보인 뒤 24시간 전에 닫힘');
         vi.advanceTimersByTime(1);
-        if (t.isConnected) bad.push('다시 보인 뒤 10초가 지나도 남음');
+        if (t.isConnected) bad.push('다시 보인 뒤 24시간이 지나도 남음');
       }
     } finally {
       Reflect.deleteProperty(document, 'hidden');
