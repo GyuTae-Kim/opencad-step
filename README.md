@@ -11047,6 +11047,19 @@ SwiftShader 헤드리스(렌더러 이름 확인)로 main(0.67.0) 빌드와 올�
     고치기 전 2 실패 — 윈도 둘, 로컬 59 ms — 무게표 148). 옛 기대 맞춤 0(keytrap246 · ime263 · listeners252가 고정한 줄 · 키 사건 글자 셈 그대로). 342차 줄 넷은 `valuetext342`가 지킴.
   - 크기: 첫 화면 조각 index 168,738 B 그대로(gzip 58.49 kB — explodetool은 나중 조각) · 스타일시트 40,626 B 그대로 · 모바일 예산 셈 82,887 B / 90,112 B(−5 B).
   - 바뀐 동작: 윈도에서 분해 끄는 동안 AltGr를 멈춘 채 누르면 그 자리에서 붙잡기가 풀리고 떼면 다시 붙는다(왼쪽 Alt와 같게). 리눅스 AltGr · 왼쪽 Alt · Mac Option은 전과 같다.
+- 508차(리드 결정 12-11 — 패널 크기 손잡이 Home 뜻 · 497차 「남음」 스물아홉째(343차 줄 머리글) · CI 열 나머지(346차 CI 결과 줄 CSP)):
+  - 근거(검색 결과 주소의 글): WAI-ARIA APG Window Splitter 「Home (Optional): Moves splitter to the position that gives the primary pane its smallest allowed size.」 — 선택 표시는
+    Home · End · F6뿐, Enter는 표시 없이 「collapses the pane」 · WCAG 기법 H42 시험 절차 2 「Check that heading markup is not used when content is not a heading」 ·
+    web.dev CSP 「we recommend using report-only mode to evaluate the state of your app」 · `<meta>`로는 Report-Only · `report-uri` · `frame-ancestors`를 줄 수 없음.
+  - 손잡이 Home은 **결정(12-11 — 원칙: 키보드로 처음 크기에 닿는 길이 Home 하나 — WCAG 2.1.1 키보드 길이 APG 선택 키 뜻보다 앞섬; 가장 작은 크기는 화살표로)**: `resize.ts`는
+    화살표 둘 · Home만 받고(Enter · Space · End · Page 0) 처음 크기의 포인터 길은 두 번 누르기 — Home을 가장 작은 크기로 바꾸면 키보드 사용자가 처음 크기로 돌아갈 길이 없다.
+    다른 앱 인용: SKP는 손잡이 Enter가 크기 단계(가장 작음 · 처음 · 480)를 돈다(`layout.ts` `PANEL_WIDTH_STEPS` — Home 처리 자리는 읽지 못함).
+  - 343차 줄: 끌어 놓기 칸 안내 문장은 **풀림 — 같음(H42 — 할 일 한 문장, 카드 머리는 h2)**, 「지원 형식」 묶음 머리는 **결정(12-11 — 2.4.10은 AAA)**, 머리글 단계 뜀은 **491차 풀림 인용**.
+    346차 CI 결과 줄 CSP `<meta>`는 CI 거리가 아님 — **결정(12-11 — report-only로 잴 수 없는 `<meta>`가 다섯 앱 공용 통계 · 광고 스크립트(site-kit 몫)를 말없이 깨뜨릴 수 있고
+    앱은 파일 글을 HTML · 코드로 풀지 않음(347차) — 그대로, site-kit 후보)**.
+  - 시험: `tests/app/remain508.test.ts`(13개 — 실제 `PanelResizer`: 넓은 · 좁은 화면 × Home · Enter · Space · End · Page 키 표 10 · 줄이는 화살표로 가장 작게(240 · 120 px, 값 0) 2 ·
+    두 번 누르기 대조 1; 고치기 전 실패 0 — 결정 가드, 로컬 12 ms — 무게표 30). 343차 줄은 `headings343`이 이미 지킴(새 가드 0).
+  - 크기: 앱 코드 0 — 첫 화면 차이 0(index 168,738 B · 스타일시트 40,626 B · 모바일 예산 셈 82,887 B / 90,112 B 그대로).
 
 **법선 놓기를 재 본 것(코어 0.25.0 `release: { normals: true }`)**: 로컬 표본에서 가장 큰 조립 다섯 개(그물 94~161개, 그리는 삼각형 12만~61만 개 —
 같은 부품의 자리는 배열을 함께 씀)를 헤드리스 Chrome에서 열고 GPU 올리기·질량 속성이 끝난 뒤 GC를 두 번 하고 `Runtime.getHeapUsage`로 쟀습니다(두 번씩 번갈아, load average 16~22).
@@ -12832,6 +12845,9 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   343차 감사(보이는 머리글 — 위 개발 절 343차 문단, `tests/app/headings343.test.ts`가 지킴): 머리글 요소 10자리·머리 꼴 칸 18 판정에서 보이는 머리 꼴 칸이 머리글이 아닌 것·
   누르는 칸 안 머리글·값 글 머리글·빈 머리글은 0(고치기 전부터). 342차 CI 결과: PR 검사 일곱 통과.
   남은 것 — 끌어 놓기 칸 할 일 안내 문장(굵고 큼 — 머리글 아님으로 둠)·시작 화면 「지원 형식」 줄 묶음 머리(2.4.10 — 새 원문)는 판단 거리, 머리글 단계 뜀(h1 → 패널 h3)은 결정 거리(사용자).
+  — 끌어 놓기 칸 할 일 안내 문장은 **풀림 — 같음(508차 — 근거: WCAG 기법 H42 시험 절차 2 「Check that heading markup is not used when content is not a heading」 —
+  단추 둘 위 할 일 한 문장이고 카드 머리는 바로 위 h2 「STEP 3D 모델 보기」, `tests/app/headings343.test.ts` `'p.drop-title': 'KEEP'`)**, 「지원 형식」 줄 묶음 머리는
+  **결정(12-11 — 원칙: 2.4.10 Section Headings는 AAA — 502차 WCAG 2.2 5.2.1 Note 2 결정과 같은 꼴, 그대로)**, 머리글 단계 뜀은 **491차 풀림 인용(패널 묶음 제목 h3 → h2, headings343)**.
   실기 확인 거리 — VoiceOver 로터·NVDA H 키로 PMI·정보 판 묶음 머리글(표현 PMI·의미 PMI·저장된 보기, 문서·파일 머리·단위·통계·경고)을 옮겨 다닐 수 있는지.
   CI 판단 — 시험 중 콘솔 잡음: 조각 로그 1,589줄 중 시험이 찍는 줄 135(8.5% — 콘솔 묶음 12·직접 쓰기 123, 모두 일부러 남기는 측정 줄 — 앱 console.error 0), 긴 표(numedge292 60줄)를
   실패 글에만 둘지·받기만 하는 console.error 21자리를 단언으로 바꿀지는 판단 거리(343차).
@@ -12856,6 +12872,10 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   347차 감사(파일 글이 마크업·코드로 풀리는 길 — 위 개발 절 347차 문단, `tests/app/inject347.test.ts`가 지킴): HTML 자리 11·href·src·style 5에 파일 글 0, 글 열쇠 표 17 가운데
   파일 글로 찾는 것 1, 파일 글로 만드는 정규식·eval·new Function 0 — 미리 정한 색 이름 `constructor`·`__proto__`가 물려받은 값을 색으로 돌려줘 「잘못된 색」 경고가 나던 것은 **풀림(347차 — 빈 원형 표)**.
   346차 CI 결과: PR 검사 일곱 통과. 남은 것 — CSP `<meta>` 더하기는 결정 거리(사용자).
+  — (508차 — CI 결과 줄의 「남은 것」이지만 CI 거리가 아님: 워크플로 · 러너 · 저장소 설정 몫 0이라 「사용자 몫」 아님) **결정(12-11 — 원칙: 근거 web.dev CSP 「we recommend using
+  report-only mode to evaluate the state of your app」 · `<meta>`로는 Report-Only 정책 · `report-uri` · `frame-ancestors`를 줄 수 없음 · 제3자 위젯은 「usually load a script and one or more
+  frames」라 밝혀 허락해야 함 — 정적 배포는 `<meta>`만 되어 재 보지 못한 채 다섯 앱이 함께 쓰는 통계 · 광고 스크립트(site-kit 몫)를 말없이 깨뜨릴 수 있고, 앱은 파일 글을 HTML · 코드로
+  풀지 않음(347차 감사 0) — 그대로, site-kit 후보)**.
   실기 확인 거리 — 태그 꼴 이름(`<b>…</b>`·`<img …>`)의 STEP을 휴대폰에서 열어 모델 트리·제목에 글로만 보이는지.
   CI 판단 — 시험 속 고정 대기: 조건 밖 고정 15자리 2,115 ms 가운데 나무 거르기 둘을 조건으로(1,675 ms), 남은 100 ms 이상 여섯은 「일어나지 않음」 대기·사람 속도 흉내 —
   `tests/sleeps347.test.ts`가 새 긴 고정 대기·횟수 고리 대기·예산 1,700 ms 넘음을 막음, `tests/i18n.test.ts` 0 ms 네 번 고리 둘은 판단 거리. main 배포 조각 판정 빈 답은 병합 커밋 첫 줄의
@@ -13266,8 +13286,14 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   **결정(12-11 — Alt 판정은 이벤트의 Alt 수식 상태 하나; 고침: 윈도 AltGr를 멈춘 채 누르고 떼도 바뀜)**, 335차 CI 줄 「남은 것」(CI 거리 아님)의 압축 풀기 실패 글은
   **풀림 — 같음(WCAG 3.3.3 — 까닭을 이미 알림)** · 나머지 오류 글 다섯은 **결정(12-11 — 고칠 제안이 알려진 입력 오류에만)** · 기술 낱말은 **결정(12-11 — 3.1.3은 AAA)**,
   342차 줄 손잡이 값 글 · End · Page는 **풀림 — 같음(APG Window Splitter)** · 단면 숫자 칸 걸음은 **결정(12-11 — 보이는 마지막 자리)** · 크기 모르는 받기 막대는 **풀림(350차)** — 그 줄마다 덧말. 남음 30.
-  남은 것(508차 후보): 497차 셈 목록 스물아홉째부터(497차 번호 12585 — 343차 줄 머리글 남은 것; 지금은 밀림) · 497차 셈 CI 열 갈래 나머지 ·
-  패널 크기 손잡이 Home 뜻(APG 「Home (Optional)」은 가장 작은 크기 — STEP은 처음 크기로 되돌림, 셈만) · 다른 앱 끄는 동안 Alt 글쇠 길의 AltGraph(SKP · NC · DWG — 앱 사이 맞춤) · 위 506차 남은 것.
+  남은 것(508차 후보): 497차 셈 목록 스물아홉째부터(497차 번호 12585 — 343차 줄 머리글 남은 것; 지금은 밀림) **(508차 풂 — 스물아홉째)** · 497차 셈 CI 열 갈래 나머지 **(508차 풂 — 346차 CI 결과 줄 CSP)** ·
+  패널 크기 손잡이 Home 뜻(APG 「Home (Optional)」은 가장 작은 크기 — STEP은 처음 크기로 되돌림, 셈만) **(508차 풂)** · 다른 앱 끄는 동안 Alt 글쇠 길의 AltGraph(SKP · NC · DWG — 앱 사이 맞춤) · 위 506차 남은 것.
+  508차(패널 크기 손잡이 Home 뜻 · 497차 「남음」 스물아홉째 · CI 열 나머지 — 위 개발 절 508차 문단, `tests/app/remain508.test.ts`가 지킴): 손잡이 Home(처음 크기로)은
+  **결정(12-11 — 원칙: 키보드로 처음 크기에 닿는 길이 Home 하나(Enter · Space · End · Page 받지 않음, 포인터는 두 번 누르기) — APG Window Splitter의 Home은 「(Optional)」 선택 키이고
+  WCAG 2.1.1 키보드 길이 앞섬, 가장 작은 크기는 줄이는 화살표로 닿음; 그대로)**, 343차 줄 끌어 놓기 칸 안내 문장은 **풀림 — 같음(H42 시험 2)** · 「지원 형식」 묶음 머리는
+  **결정(12-11 — 2.4.10은 AAA)** · 머리글 단계 뜀은 **491차 풀림 인용**, 346차 CI 결과 줄 CSP `<meta>`(CI 거리 아님)는 **결정(12-11 — report-only로 잴 수 없는 `<meta>`, 그대로 · site-kit 후보)**
+  — 그 줄마다 덧말. 앱 코드 0. 남음 28. 남은 것(509차 후보): 497차 셈 목록 서른째부터(497차 번호 12591 — 지금은 밀림) · 손잡이 Enter(APG 표시 없는 키 「collapses the pane」 —
+  STEP은 받지 않음, 셈만) · CSP 정책(site-kit — 다섯 앱 함께) · 다른 앱 손잡이 Home 뜻(SKP · NC · DWG — 앱 사이 맞춤).
   371차(연결이 돌아와도 남던 끊김 글 — 위 개발 절 371차 문단, `tests/app/online371.test.ts` · `tests/app/offline310.test.ts`가 지킴): 끊긴 때 받지 못한 조각 글에 단
   「인터넷 연결이 끊겼습니다 — 연결되면 다시 시도하십시오.」가 연결된 뒤에도 시작 화면 오류 칸(다음 열기까지)·떠 있는 알림(닫힐 때까지)에 남던 것은 **풀림(371차 — 창 online에 그 덧붙임만 뗌)**.
   남은 것이던 끊긴 때 다시 열 길이 없어 단추 없이 뜬 열기 오류 알림(고른 · 끌어 놓은 파일)이 연결된 뒤에도 단추가 없던 것은 **풀림(372차 — 아래 줄)**.
