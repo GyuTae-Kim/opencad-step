@@ -52,6 +52,7 @@
   "tests/app/curvecross.test.ts": 72,
   "tests/app/curvedaxis384.test.ts": 496,
   "tests/app/curvesnap.test.ts": 109,
+  "tests/app/decided499.test.ts": 13,
   "tests/app/deepasm429.test.ts": 258,
   "tests/app/degentorus435.test.ts": 348,
   "tests/app/dialogburst483.test.ts": 5050,
