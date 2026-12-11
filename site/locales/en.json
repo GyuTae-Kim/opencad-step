@@ -897,6 +897,7 @@
   "주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.": "Applied the view from the address (camera, section, explode). The selection in the link is not in this document.",
   "주소의 보기(카메라·단면·고른 것 일부·분해)를 적용했습니다. 링크의 고른 것 가운데 일부는 이 문서에 없습니다.": "Applied the view from the address (camera, section, part of the selection, explode). Some of the selection in the link is not in this document.",
   "주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).": "Could not read the view link in the address (the link is cut off or altered).",
+  "주소의 보기 링크 일부를 읽지 못했습니다(잘렸거나 바뀐 링크) — 읽은 칸만 적용합니다.": "Could not read part of the view link in the address (the link is cut off or altered) — only the parts that were read are applied.",
   "주철": "Cast iron",
   "중심": "Center",
   "중심 {0}": "Center {0}",

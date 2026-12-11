@@ -335,7 +335,9 @@ describe('302차 2부 실제 앱: 링크로 열기 — 알아듣는 한 줄·그
     expect(uncaught).toEqual([]);
   });
 
-  it('(가) 읽을 칸이 없는 보기 링크(잘림·깨진 퍼센트·빈 view=)는 시작·해시 바꿈마다 한 줄 경고, view가 없는 해시와 칸 하나라도 읽히는 링크는 경고 없음', async () => {
+  // 500차(NN/g 오류 메시지 「Concisely and precisely describe the issue」 — README 남은 일 302차 줄 「칸 일부만 버린 보기 링크에도 「적용했습니다」」):
+  // 칸 하나라도 읽히는 링크도 버린 칸이 있으면 같은 자리에서 「일부를 읽지 못했습니다 … 읽은 칸만 적용합니다」 한 줄(전에는 경고 없음 — tests/app/remain500.test.ts)
+  it('(가) 읽을 칸이 없는 보기 링크(잘림·깨진 퍼센트·빈 view=)는 시작·해시 바꿈마다 한 줄 경고, view가 없는 해시는 경고 없음, 칸 일부만 읽히는 링크는 일부 경고(500차)', async () => {
     const { r } = await startAt('/#view=cam:1,2,3');
     const seen: [string, string[]][] = [['시작 #view=cam:1,2,3', toastList(r).map(([k, t]) => `${k} ${t}`)]];
     for (const h of ['#view=%E0%A4%A', '#view=', '#nothing', '#view=cam:NaN,0,0,1,0,0,p;sec:0,0,1,5', '#view=cam:0,0,0,-1e308,0,0,p']) {
@@ -350,7 +352,7 @@ describe('302차 2부 실제 앱: 링크로 열기 — 알아듣는 한 줄·그
       ['#view=%E0%A4%A', [w]],
       ['#view=', [w]],
       ['#nothing', []],
-      ['#view=cam:NaN,0,0,1,0,0,p;sec:0,0,1,5', []],
+      ['#view=cam:NaN,0,0,1,0,0,p;sec:0,0,1,5', ['warn 주소의 보기 링크 일부를 읽지 못했습니다(잘렸거나 바뀐 링크) — 읽은 칸만 적용합니다.']],
       ['#view=cam:0,0,0,-1e308,0,0,p', [w]],
     ]);
     r.remove();

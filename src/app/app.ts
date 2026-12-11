@@ -4286,8 +4286,10 @@ export class StepApp {
     // 칸 하나라도 읽히면 그 칸만 걸고(나머지는 viewlink.ts가 버림), view가 없는 해시는 그대로 조용히
     const hashView = (): ViewLink | null => {
       const h = location.hash;
-      const link = decodeViewLink(h);
-      if (!link && /(?:^#|&)view=/.test(h)) this.toast('주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).', 'warn');
+      // 500차(NN/g 오류 메시지 「Concisely and precisely describe the issue」): 남은 칸만 걸 때 버린 칸이 있으면 같은 자리 경고 — 전에는 말없이 빼고 「적용했습니다」만
+      const dropped: string[] = [];
+      const link = decodeViewLink(h, dropped);
+      if (link ? dropped.length : /(?:^#|&)view=/.test(h)) this.toast(link ? '주소의 보기 링크 일부를 읽지 못했습니다(잘렸거나 바뀐 링크) — 읽은 칸만 적용합니다.' : '주소의 보기 링크를 읽지 못했습니다(잘렸거나 바뀐 링크).', 'warn');
       return link;
     };
     this.pendingView = hashView();
