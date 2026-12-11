@@ -287,6 +287,10 @@ export class ExplodeTweakTool implements TweakHandlers {
       this.emit();
       return f.seed(key);
     }
+    // 492차(WAI-ARIA APG 「Developing a Keyboard Interface」 — 초점 자리는 하나이고 동작은 그 자리에서, 고르기는 Enter): 가상 커서를 켠 3D 보기의 Enter는
+    // 커서 자리 고르기(코어 몫)라 거리 칸으로 가로채지 않는다 — 커서가 꺼져 있으면 지금처럼 거리 칸(전에는 분해 + 고른 것이면 커서 고르기가 되지 않았다)
+    const v = this.host.live()?.viewer;
+    if (key === 'Enter' && v?.keyboardCursor && target === v.canvas) return false;
     return key === 'Enter' && !usesEnter(target) && this.enterDistance();
   }
 

@@ -70,10 +70,14 @@ const insecure = (): DOMException => new DOMException('The operation is insecure
 
 /** 저장한 것을 지우는 꼴: localStorage removeItem, IndexedDB 저장소 delete·clear·deleteObjectStore·deleteDatabase, Cache Storage delete, 최근 문서 저장소 remove·clear */
 const WIPE = /\.removeItem\(|(?:objectStore\([^)]*\)|caches)\.delete\(|objectStore\([^)]*\)\.clear\(\)|deleteObjectStore\(|deleteDatabase\(|\.(?:backend\??|recent)\.(?:remove|clear)\(/g;
-/** 지우는 자리 표(파일 → [수, 판정표 id·까닭]) — 새 자리는 .runtime/r289 (A) 표에 판정을 적어야 통과. 저장 실패 때 자리를 내려고 지우는 길은 두지 않는다(영구 삭제는 사용자 확인 몫) */
+/**
+ * 지우는 자리 표(파일 → [수, 판정표 id·까닭]) — 새 자리는 .runtime/r289 (A) 표에 판정을 적어야 통과. 저장 실패 때 자리를 내려고 지우는 길은 두지 않았다(영구 삭제는 사용자 확인 몫) —
+ * 492차 풀림(하나만): 최근 문서 넣기가 QuotaExceededError면 앱이 쥔 옛 사본(가장 오래된 최근 문서 — 사용자 원본 파일 아님)을 지워 자리를 낸다(MDN Storage quotas and
+ * eviction criteria 「Freeing up space by deleting data before storing new data is also recommended.」 — tests/app/resolve492.test.ts). 다른 저장 실패는 그대로 지우지 않는다
+ */
 const WIPES: Record<string, [number, string]> = {
   'src/app/app.ts': [3, 'I8 ✕·모두 지우기(사용자) · I7 저장한 바이트가 없는 항목(찾지 못함 알림 뒤)'],
-  'src/app/recent.ts': [8, 'I8 remove·clear 몸 넷 · I5 넘침(RECENT_MAX — 있던 동작, 사용자 결정 거리) · I2 판 1 → 2 올림'],
+  'src/app/recent.ts': [9, 'I8 remove·clear 몸 넷 · I5 넘침(RECENT_MAX — 있던 동작) · I2 판 1 → 2 올림 · 492차 가득 참이면 가장 오래된 최근 문서부터 지워 자리를 냄(MDN 권고)'],
   'src/app/resize.ts': [1, 'S10 손잡이 두 번 누름(기본 크기 — 사용자)'],
   'src/app/theme.ts': [1, 'S2 「시스템 설정 따름」 고름(사용자)'],
   [SW]: [2, 'C4 새 판 활성 때 옛 판 캐시 · I10 공유 받기 판 1 → 2 올림'],

@@ -347,7 +347,8 @@ describe('297차 실제 앱: 문맥을 잃은 동안 일이 멈춤·거절 없�
     const l = watching(lose);
     if (l.writes || l.parses || l.sets.length) bad.push(`잃음: 저장소 쓰기 ${l.writes}·해석 ${l.parses}·뷰어 set [${l.sets.join(', ')}] — 바람 0`);
     if (JSON.stringify(ctx()) !== JSON.stringify([LOST])) bad.push(`잃음 안내: ${JSON.stringify(ctx())} — 바람 [잃음 하나]`);
-    const holders = [...root.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent === CONTEXT_LOST_MESSAGE);
+    // 492차: 화면 읽기에서 뺀 인쇄용 줄(gpucontext.ts .gl-print-note — aria-hidden, 화면 CSS 숨김)은 읽히지 않으므로 셈 밖(resolve492가 그 줄을 따로 셈)
+    const holders = [...root.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent === CONTEXT_LOST_MESSAGE && !e.closest('[aria-hidden="true"]'));
     if (holders.length !== 1 || !holders[0]!.closest('[aria-live]')) bad.push(`잃음 글 마디 ${holders.length}개(알림 영역 안 ${holders.filter((e) => e.closest('[aria-live]')).length}) — 바람 1(같은 글이 두 곳에서 읽히지 않게)`);
     if (inner.sayEl.textContent !== sayBefore) bad.push(`잃음: 알림 영역(sayEl) 「${inner.sayEl.textContent}」 — 바람 그대로`);
 

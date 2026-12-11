@@ -57,7 +57,8 @@ const WAITS: Record<string, number> = {
   [EXACTD]: 1,
   [EXPT]: 1,
   'src/app/protocol.ts': 4,
-  [RECENT]: 14,
+  // 492차: 최근 문서 넣기가 가득 차 거절되면 가장 오래된 것을 지우고 다시 넣는 줄 하나 더(같은 add 안 차례 — 두 탭은 266차처럼 저장소 거래가 가림) 14 → 15
+  [RECENT]: 15,
   [UPLOAD]: 1,
 };
 
@@ -124,14 +125,14 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
 
 describe('338차 1부: 겹치는 일 표(소스 글)', () => {
   // 파일 주소로 열기(openurl): app.ts 기다림 줄 둘 더(다른 사이트 확인 창 — A10, 주소 열기 끝 — A11) 79 → 81
-  // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기(A12)·건네기(A13) 둘 더 81 → 83. 위챗 알림(wechat): 띠 모듈 받기(A14) 83 → 84
-  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 84줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
+  // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기(A12)·건네기(A13) 둘 더 81 → 83. 위챗 알림(wechat): 띠 모듈 받기(A14) 83 → 84. 492차 최근 문서 자리 내기 84 → 85
+  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 85줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of TS) {
       const n = t.split('\n').filter((l) => WAIT.test(l)).length;
       if (n) got[f] = n;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 84]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 85]);
   });
 
   it('사이에 다른 일을 할 수 있는 자리 40(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
