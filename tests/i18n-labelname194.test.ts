@@ -24,7 +24,8 @@ const FILE_NAME = '\u{2068}Part-7\u{2069}';
 const PAIRS: [visible: string, name: string][] = [
   ['여러 개', '여러 개 고르기'], // 고른 부품 카드 버튼(app.ts selMulti)
   ['작업', '작업 메뉴'], // 고른 부품 카드 버튼(selMore)
-  ['GitHub', 'GitHub 소스 코드'], // 머리 막대 링크
+  ['GitHub', 'GitHub 소스 코드 (새 창)'], // 머리 막대 링크(494차 — 새 창 예고 G201: 이름 끝 「(새 창)」)
+  ['OpenCAD 도구', 'OpenCAD 도구 (새 창)'], // 머리 막대 링크(494차 — 전에는 이름 = 보이는 글이라 짝 밖)
   ['가로', '화면 가로'], // 분해 방향 버튼(explodebar sx)
   ['세로', '화면 세로'], // sy
   ['가로세로', '가로세로(화면 평면)'], // sp(193차)
@@ -105,7 +106,8 @@ describe('번역 뒤에도 화면 읽기 이름이 보이는 글을 품는다(19
     const bar = src('explodebar.ts');
     expect(app).toContain("'aria-label': '여러 개 고르기' }, icon('multi', 16), h('span', {}, '여러 개'))");
     expect(app).toContain("'aria-label': '작업 메뉴', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon('more', 16), h('span', {}, '작업'))");
-    expect(app).toContain("'aria-label': 'GitHub 소스 코드' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'))");
+    expect(app).toContain("'aria-label': 'GitHub 소스 코드 (새 창)' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'))");
+    expect(app).toContain("'aria-label': 'OpenCAD 도구 (새 창)' }, icon('apps'), h('span', { class: 'btn-label' }, 'OpenCAD 도구'))");
     expect(app).toContain("'aria-label': '분해 정도' })");
     expect(app).toContain("h('span', { class: 'explode-label' }, '분해')");
     expect(bar).toMatch(/\['sx', '가로', `[^`]+`, '화면 가로', screen\]/);

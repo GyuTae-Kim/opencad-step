@@ -311,7 +311,9 @@ const rowsOf = (cs: Cell[], ko: Map<Element, Cell>): string[] =>
  * 이름이 내용에서 와 늘 품는다(따로 단 이름 없음)
  */
 const TABLE: [form: string, tag: string, text: string, name: string][] = [
-  ['#1 제목 막대 단추', 'a.btn.link', 'GitHub', 'GitHub 소스 코드'],
+  // 494차(새 창 예고 — G201): 제목 막대 링크 둘은 이름 끝에 「(새 창)」 — 도구 모음 링크도 이름을 따로 담(보이는 글이 이름 앞머리)
+  ['#1 제목 막대 단추', 'a.btn.link', 'GitHub', 'GitHub 소스 코드 (새 창)'],
+  ['#1 제목 막대 단추', 'a.btn.link', 'OpenCAD 도구', 'OpenCAD 도구 (새 창)'],
   ['#17 띠 단추(측정 띠)', 'button.mb-btn', '다시 재기', '다시 재기'],
   ['#17 띠 단추(고른 부품 카드)', 'button.mb-btn', '맞춰 보기', '맞춰 보기'],
   ['#17', 'button.mb-btn', '속성', '속성'],
@@ -439,7 +441,8 @@ describe('241차: 단면 막대 숫자 칸 — 축 단면은 보이는 이름표
 /** src/app 파일마다 이름 다는 글자('aria-label'·'aria-labelledby' 자리) 수 — 새 자리가 생기면 그 칸이 보이는 글을 품는지 보고 늘린다 */
 const NAME_SITES: Record<string, number> = {
   // 제목 막대 GitHub·여는 중 진행 막대·측정 띠(다시 재기·측정 종류·카드 다섯·방향 잠금)·분해 밀대·끄기·막대·3D 보기·최근 문서 묶음·✕·테마·알림 ✕·끝내기 ✕
-  'app.ts': 20,
+  // + 494차 제목 막대 도구 모음 링크(「OpenCAD 도구 (새 창)」 — 보이는 글이 이름 앞머리)
+  'app.ts': 21,
   // 닫기·대화 상자·고르기 줄
   'dialog.ts': 3,
   // 아이콘만 단추(hideLabel)

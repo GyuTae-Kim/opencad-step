@@ -4,8 +4,8 @@
  * 쪽을 훑는다. 「여기」·「자세히」처럼 글만으로 어디로 가는지 모르는 링크는 쓸모가 없고, 말없이 새 창·바깥 사이트로 가면 길을 잃는다.
  * - (가) 실제 앱 상태(첫 화면·문서 연 화면 — 나무·정보·레이어·PMI 탭·키 도움말)의 a[href]마다 접근 이름이 비지 않고 목적 없는 낱말만이 아니며 표(LINKS)에 있다
  *   (새 링크는 가는 곳·새 창을 판정해 표에). 보이는 글이 이름 안에(2.5.3 — labelname241과 같은 규칙).
- * - (나) 같은 이름 · 다른 곳 0(상태를 가로질러), (다) target=_blank면 rel에 noopener(빠짐은 보안), 새 창 예고 없음은 3.2.5(AAA) 판단 거리(316차가 올린 사용자 결정 거리 —
- *   「새 창」 원문이 사전에 없음) — 표 NEW_WINDOW에 적어 둔 링크만 새 창, (라) 링크처럼 쓰는 단추·단추처럼 쓰는 링크: href="#"·javascript:·role=link·href 없는 a 0,
+ * - (나) 같은 이름 · 다른 곳 0(상태를 가로질러), (다) target=_blank면 rel에 noopener(빠짐은 보안), 새 창 예고는 3.2.5(AAA) — 494차 풀림(G201: 접근 이름 끝
+ *   「(새 창)」 — newwindow494) — 표 NEW_WINDOW에 적어 둔 링크만 새 창, (라) 링크처럼 쓰는 단추·단추처럼 쓰는 링크: href="#"·javascript:·role=link·href 없는 a 0,
  *   건너뛰기(320차)·링크 꼴 단추(.link-btn — 쪽 안 강조)는 button.
  * - 소스 글: src/app의 `h('a'` 자리 표·`target: '_blank'`마다 `rel: 'noopener'`·role link 0·window.open은 표(BUTTON_OPENS — 알림 동작 단추, IFC 뷰어 단추 PR #502)뿐,
  *   index.html 정적 소개 링크(같은 창·목적 글·같은 글 같은 곳).
@@ -30,11 +30,11 @@ const LANGS = ['en', 'ja', 'zh-CN', 'de'] as const;
 
 /** 앱 안 링크 표: 접근 이름 → [가는 곳(앞부분 — 언어 쪽 주소로 바뀔 수 있음), 새 창, 말풍선, 판정] */
 const LINKS: Record<string, [href: string, newWindow: boolean, title: string, why: string]> = {
-  'OpenCAD 도구': ['https://gyutae-kim.github.io/opencad', true, 'OpenCAD 도구 모음', '제목 막대 — 보이는 글이 가는 곳(도구 모음 쪽)'],
-  'GitHub 소스 코드': ['https://github.com/GyuTae-Kim/opencad-step', true, 'GitHub 소스 코드', '제목 막대 — 이 앱 소스 저장소(보이는 글 「GitHub」가 이름 앞)'],
+  'OpenCAD 도구 (새 창)': ['https://gyutae-kim.github.io/opencad', true, 'OpenCAD 도구 모음', '제목 막대 — 보이는 글이 가는 곳(도구 모음 쪽)'],
+  'GitHub 소스 코드 (새 창)': ['https://github.com/GyuTae-Kim/opencad-step', true, 'GitHub 소스 코드', '제목 막대 — 이 앱 소스 저장소(보이는 글 「GitHub」가 이름 앞)'],
 };
-/** (다) 새 창으로 가는 링크 — 예고 없음은 3.2.5(AAA) 판단 거리(316차 사용자 결정 거리: 「새 창」 원문이 사전에 없어 새 원문이 든다) */
-const NEW_WINDOW = ['OpenCAD 도구', 'GitHub 소스 코드'];
+/** (다) 새 창으로 가는 링크 — 494차 풀림(3.2.5 AAA · 기법 G201 보기 1 — NC 497·SKP 483과 같은 꼴): 접근 이름 끝에 「(새 창)」(통째 원문 둘 — newwindow494) */
+const NEW_WINDOW = ['OpenCAD 도구 (새 창)', 'GitHub 소스 코드 (새 창)'];
 /**
  * 링크가 아닌 단추가 새 탭으로 여는 바깥 앱(window.open — 새 탭+noopener): 단추 이름 → [가는 곳(앞부분 — 화면 언어 쪽 주소로 바뀔 수 있음), 판정].
  * IFC 뷰어 단추(PR #502): 알림의 동작은 단추 하나 꼴(toast action — 「다시 시도」·「새로 고침」과 같은 자리)이라 a가 아니다. 단추 이름이 동작과 가는 곳(IFC 뷰어)을,
@@ -312,7 +312,7 @@ describe('324차 소스 글·사전: 링크 자리 표·새 창 rel·정적 소�
         for (const [l, cat] of cats) {
           const v = cat[key];
           if (typeof v !== 'string' || /[가-힣]/.test(v) || vague(v)) bad.push(`${l}: 「${key}」 → ${v}`);
-          if (key === 'GitHub 소스 코드' && !v?.startsWith('GitHub')) bad.push(`${l}: 「${key}」 → ${v} — 보이는 글 GitHub가 이름 앞이 아님`);
+          if (key.startsWith('GitHub 소스 코드') && !v?.startsWith('GitHub')) bad.push(`${l}: 「${key}」 → ${v} — 보이는 글 GitHub가 이름 앞이 아님`);
         }
     expect(bad, bad.join('\n')).toEqual([]);
   });

@@ -283,8 +283,13 @@ const CELLS: Cell[] = [
     sels: ['.title-actions .btn.link .btn-label', '.title-actions .btn:not(.primary) .btn-label', '.titlebar .title-actions .btn-label'],
     text: '#1 제목 막대 단추 이름표(좁은 창)',
     kind: 'label',
+    // 494차: 제목 막대 링크 둘은 접근 이름 끝에 「(새 창)」(G201 — 보이는 글이 이름 앞머리, 말풍선 그대로)
     why: '아이콘만 — 이름은 말풍선',
-    proof: [ICON_TITLE, ['app.ts', /rel: 'noopener', title: 'OpenCAD 도구 모음' \}/], ['app.ts', /rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드' \}/]],
+    proof: [
+      ICON_TITLE,
+      ['app.ts', /rel: 'noopener', title: 'OpenCAD 도구 모음', 'aria-label': 'OpenCAD 도구 \(새 창\)' \}/],
+      ['app.ts', /rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드 \(새 창\)' \}/],
+    ],
   },
   {
     sels: ['.toolbar .btn-label', ':lang(zh) .toolbar .btn-label', ':lang(en) .toolbar .btn-label', ':lang(ja) .toolbar .btn-label', ':lang(de) .toolbar .btn-label'],

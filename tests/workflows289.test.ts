@@ -17,14 +17,29 @@ const FLOWS = readdirSync(DIR)
   .sort();
 const read = (f: string): string => readFileSync(join(DIR, f), 'utf8');
 
-/** node24로 도는 판(289차 확인: cache@v5의 restore·save, upload-artifact@v6(v5는 node20), checkout·setup-node@v5, actions-gh-pages@v4) */
-const NODE24 = new Set(['actions/checkout@v5', 'actions/setup-node@v5', 'actions/cache/restore@v5', 'actions/cache/save@v5', 'actions/upload-artifact@v6', 'peaceiris/actions-gh-pages@v4']);
+/**
+ * node24로 도는 판(289차 확인: cache@v5의 restore·save, upload-artifact@v6(v5는 node20), checkout·setup-node@v5, actions-gh-pages@v4).
+ * 494차: 제3자 액션 actions-gh-pages는 v4(= v4.1.0) 태그가 가리키는 전체 커밋 SHA로 고정(같은 커밋 — node24 그대로; 아래 THIRD_PARTY)
+ */
+const NODE24 = new Set(['actions/checkout@v5', 'actions/setup-node@v5', 'actions/cache/restore@v5', 'actions/cache/save@v5', 'actions/upload-artifact@v6', 'peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453']);
+/**
+ * 494차(README 362차 표 — SHA 고정은 리드 결정 거리였음): GitHub 문서 「Secure use reference」 · 「Using third-party actions」 — 「Pin references to actions to a commit SHA
+ * in your workflow files」(태그는 옮기거나 지울 수 있음)·SHA는 그 액션 저장소의 것인지 확인. 제3자(GitHub 소유 `actions/*` 밖) uses는 전체 40자 SHA + 판 덧말(`# vX.Y.Z`)만 —
+ * 표: 액션 → [SHA, 판](494차 `gh api` — tags·git/ref/tags/v4.1.0(주석 태그)·git/tags → commit, v4와 같은 커밋). actions/*는 주판 태그 그대로(362차 표 — 서비스와 짝)
+ */
+const THIRD_PARTY: [action: string, sha: string, version: string][] = [['peaceiris/actions-gh-pages', '84c30a85c19949d7eee79c4ff27748b70285e453', 'v4.1.0']];
 
 describe('289차 워크플로(소스 글)', () => {
   it('uses는 모두 node24 판 — Node.js 20 판(cache@v4·upload-artifact@v4·v5 등)이나 표 밖 액션이 들어오면 실패(새 액션은 runs.using을 보고 표에)', () => {
     const uses = FLOWS.map((f) => [f, [...read(f).matchAll(/^\s*(?:- )?uses: (\S+)/gm)].map((m) => m[1]!)] as const);
     const bad = uses.flatMap(([f, list]) => list.filter((u) => !NODE24.has(u)).map((u) => `${f}: ${u}`));
     expect([FLOWS, uses.every(([, list]) => list.length > 0), bad], bad.join('\n')).toEqual([['ci.yml', 'deploy.yml', 'mobile-validation.yml'], true, []]);
+  });
+
+  it.each(THIRD_PARTY)('494차 제3자 액션 %s — 전체 커밋 SHA %s로 고정·뒤에 판 덧말 %s(태그·주판 꼴 0)', (action, sha, version) => {
+    const lines = FLOWS.flatMap((f) => read(f).split('\n').filter((l) => l.includes(`uses: ${action}@`)).map((l) => `${f}: ${l.trim()}`));
+    const others = FLOWS.flatMap((f) => [...read(f).matchAll(/^\s*(?:- )?uses: (\S+)/gm)].map((m) => m[1]!)).filter((u) => !u.startsWith('actions/') && !THIRD_PARTY.some(([a]) => u.startsWith(`${a}@`)));
+    expect([lines.length > 0, lines.filter((l) => !l.endsWith(`uses: ${action}@${sha} # ${version}`)), /^[0-9a-f]{40}$/.test(sha), others]).toEqual([true, [], true, []]);
   });
 
   // 301차: 빌드 캐시는 300차부터 build 작업이 남긴다 — 단계 이름·주석의 「배포 작업(deploy job)의 빌드」를 맞췄다(동작 그대로)
