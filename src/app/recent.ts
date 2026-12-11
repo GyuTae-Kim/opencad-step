@@ -125,14 +125,30 @@ export function untilNextDay(now: number): number {
 }
 
 /**
- * 모양이 맞는 항목만, 바이트 같은 덧붙은 값 없이(분해 손질은 객체일 때만 남긴다 — 분해 조각 explodetool.ts가 같은 것으로 읽고 쓴다).
+ * 모양이 맞는 항목만(분해 손질은 객체일 때만 남긴다 — 분해 조각 explodetool.ts가 같은 것으로 읽고 쓴다). 파일 바이트는 판 2부터 따로 저장소라 항목에 없다.
  * 256차(깨진 기록): 날짜로 바꿀 수 없는 시각(±8.64e15 ms 밖)은 0 — 전에는 목록 시각 표기(Intl)가 RangeError를 던져 목록째 그리지 못하고 잡히지 않은 거부가 됐다.
- * 0이면 가장 오래된 것이라 넘치면 먼저 빠지고, 다시 열면 지금 시각이 된다
+ * 0이면 가장 오래된 것이라 넘치면 먼저 빠지고, 다시 열면 지금 시각이 된다.
+ * 498차(읽기 한 곳): 이 판이 모르는 칸(more — 새 판 앱이 더한 칸)도 지녀(restOf), 이 항목으로 다시 쓰는 길(다시 열기 touch·같은 파일 다시 남기기·지우기 되돌리기·
+ * 분해 손질 남기기)이 그 칸을 그대로 낸다 — 전에는 아는 칸만 새 객체로 만들어 다른 판의 칸을 지웠다(497차 표시 설정과 같은 꼴)
  */
 export function cleanEntries(list: readonly RecentEntry[]): RecentEntry[] {
   return list
     .filter((e) => e && typeof e.id === 'string' && typeof e.name === 'string' && Number.isFinite(e.size) && Number.isFinite(e.time))
-    .map(({ id, name, size, time, explode }) => ({ id, name, size, time: Math.abs(time) <= 8.64e15 ? time : 0, ...(explode && typeof explode === 'object' ? { explode } : {}) }));
+    .map(({ id, name, size, time, explode, ...more }) => ({ ...restOf(more), id, name, size, time: Math.abs(time) <= 8.64e15 ? time : 0, ...(explode && typeof explode === 'object' ? { explode } : {}) }));
+}
+
+/**
+ * 498차: 항목의 모르는 칸 — `__proto__`는 빼고(원형을 바꾸지 않게), 다시 담지 못하면(structuredClone이 던짐 — 함수 값·깊은 중첩; IndexedDB put도 같은 복제로 던진다)
+ * 모르는 칸만 뺀다(쓰기가 막히지 않게). 497차 display.ts readStored·writable과 같은 꼴(Protocol Buffers 「Unknown Fields」 — SKP 486·488)
+ */
+function restOf(more: object): Record<string, unknown> {
+  const rest = Object.fromEntries(Object.entries(more).filter(([k]) => k !== '__proto__'));
+  try {
+    if (Object.keys(rest).length && typeof structuredClone === 'function') structuredClone(rest);
+    return rest;
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -174,8 +190,8 @@ export class RecentStore {
     try {
       const id = recentId(name, data.size);
       const list = cleanEntries(await this.backend.entries());
-      const explode = list.find((e) => e.id === id)?.explode;
-      const entry = { id, name, size: data.size, time: this.now(), ...(explode ? { explode } : {}) };
+      // 498차: 같은 파일의 앞 항목(분해 손질·모르는 칸 — cleanEntries가 지님)은 그대로, 아는 칸만 새로 — 전에는 손질만 옮겨 다른 판의 칸을 지웠다
+      const entry = { ...list.find((e) => e.id === id), id, name, size: data.size, time: this.now() };
       // 492차: 저장 공간이 차 넣기가 QuotaExceededError로 거절되면 같은 파일 밖 가장 오래된 항목부터 하나씩 지우고 다시 넣는다(MDN Storage quotas and
       // eviction criteria — 「새것을 넣기 전에 지워 자리를 냄」 권고; 전에는 남기지 않고 옛 항목 그대로). 옛 항목을 다 지워도 새 파일 크기에 못 미치거나
       // 다른 오류면 지우지 않고 전처럼 남기지 않는다(지우고도 못 남기는 꼴 0)

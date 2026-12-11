@@ -48,7 +48,7 @@ import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, 
 import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { interferenceLabel, Panel } from './panel';
 import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep } from './protocol';
-import { recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
+import { RECENT_MAX_SIZE, recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
 import { arrowLock, circleCenters, type CurveSnap, hoverSnapLabel, isTrackDir, lockMeet, type LockName, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
 import type { TangentLock } from './tangent';
@@ -756,6 +756,9 @@ export class StepApp {
       d.original = file;
       void this.restoreTweaks(d);
     }
+    // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일은 그 열기에 한 번 알린다(NN/g 「Visibility of system status」 — 결과가 있는 일을 알리지 않고 하지 않음;
+    // 전에는 말없이 빠져 목록에서 찾지 못함). 저장소가 없으면(비공개 창 등) 최근 문서가 없으니 알리지 않는다
+    if (ok && remember && this.recent.backend && file.size > RECENT_MAX_SIZE) this.toast('60 MB가 넘는 파일은 최근 문서에 남기지 않습니다.');
     if (ok && remember)
       void this.recent.add(file.name, file).then((saved) => {
         if (saved) void this.refreshRecent();
