@@ -775,10 +775,15 @@ export class ExplodeTweakTool implements TweakHandlers {
     return snapIndex(meshes, d.faces, a, moving, (id) => !d.vis.pmiIds.has(id) && !(d.dim && !d.dim.has(id)) && seen(id), off, plan.size);
   }
 
-  /** 끄는 동안 Alt(⌥) 글쇠를 듣는다(누르고 떼면 마지막 포인터 자리에서 다시 본다 — 메뉴 막대가 뜨지 않게 기본 동작을 막는다). 창이 흐려지면 뗀 것으로 */
+  /**
+   * 끄는 동안 Alt(⌥) 글쇠를 듣는다(누르고 떼면 마지막 포인터 자리에서 다시 본다 — 메뉴 막대가 뜨지 않게 기본 동작을 막는다). 창이 흐려지면 뗀 것으로.
+   * 507차: AltGr 글쇠(key 'AltGraph')는 그 사건의 Alt 수식 상태(altKey)로 — 포인터 길(움직임의 altKey)과 같은 값. 윈도는 AltGr를 Ctrl+Alt로 보내
+   * 누르면 풀리고 떼면 붙고(전에는 움직여야 바뀜), 리눅스 AltGr(Alt 수식 없음 — ISO 3단 Shift)는 Alt가 아님. 막기는 'Alt'만(메뉴 막대 몫)
+   */
   private listenAlt(): void {
     this.unkeys?.();
     const key = (ev: KeyboardEvent): void => {
+      if (ev.key === 'AltGraph' && this.g) return this.altTo(ev.altKey);
       if (ev.key !== 'Alt' || !this.g) return;
       ev.preventDefault();
       this.altTo(ev.type === 'keydown');
