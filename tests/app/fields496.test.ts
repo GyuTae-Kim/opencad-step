@@ -226,9 +226,9 @@ const MENU: MenuItem[] = [
   { label: '작업 메뉴', hint: 'Shift+F10', run: () => {} },
   { label: '다시 하기', hint: 'Ctrl+Y', run: () => {} },
 ];
-/** [화면 언어, 메뉴 칩 글] */
+/** [화면 언어, 메뉴 칩 글] — 497차: 독일어 Home 칩은 Pos1(독일어 자판 이름 — keepfields497) */
 const MENU_CHIPS: [string, string[]][] = [
-  ['de', ['Eingabe', 'Home', 'Umschalt+F10', 'Strg+Y']],
+  ['de', ['Eingabe', 'Pos1', 'Umschalt+F10', 'Strg+Y']],
   ['en', ['Enter', 'Home', 'Shift+F10', 'Ctrl+Y']],
   ['ja', ['Enter', 'Home', 'Shift+F10', 'Ctrl+Y']],
   ['zh-CN', ['Enter', 'Home', 'Shift+F10', 'Ctrl+Y']],

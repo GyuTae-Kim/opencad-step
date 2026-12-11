@@ -50,7 +50,8 @@ describe('266차 감사 표(소스 글): 여러 탭이 함께 쓰는 저장소 �
     // 285차: storage 사건 듣개 하나(app.ts — 다른 탭이 고른 테마만 따라감, 쓰지 않음: twotabs285). BroadcastChannel·onversionchange는 그대로 0
     expect([lines(/addEventListener\(\s*'storage'|BroadcastChannel|onversionchange/), lines(/onblocked/), lines(/setItem\(.*JSON\.stringify\(/)]).toEqual([{ 'src/app/app.ts': 1 }, { 'src/app/recent.ts': 1 }, { 'src/app/display.ts': 1 }]);
     expect([
-      textOf('src/app/display.ts').includes('const m = { ...readDisplaySettings(store), ...s };'),
+      // 497차: 쓰기 직전 다시 읽기는 읽기 한 곳 readStored(아는 칸 + 모르는 칸) — 바꾼 칸만 합침은 그대로
+      textOf('src/app/display.ts').includes('const { known, rest } = readStored(store);\n    const m = { ...known, ...s };'),
       textOf('src/app/app.ts').includes('writeDisplaySettings(safeLocalStorage(), next);'),
       textOf('src/app/recent.ts').includes('req.onsuccess = () => (blocked ? req.result.close() : resolve(req.result));'),
       textOf('src/app/recent.ts').includes('blocked = true;'),
