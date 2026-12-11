@@ -20,9 +20,9 @@ import { nodeLabel } from './tree';
 import { NO_LAYER } from './visibility';
 import { warningNodes } from './warnparts';
 
-/** 패널 묶음(panel.ts와 같은 꼴 — 제목 h3) */
+/** 패널 묶음(panel.ts와 같은 꼴 — 제목 h2, 491차 h3에서 — h1 다음 단계) */
 const section = (title: string | (Node | string)[], ...children: (HTMLElement | null)[]): HTMLElement =>
-  h('section', { class: 'prop-group' }, h('h3', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
+  h('section', { class: 'prop-group' }, h('h2', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
 
 /**
  * 표 줄의 보이기 확인 칸을 라벨로 감싼다: 손가락 기기에서 라벨이 44×44 누르는 자리가 된다(styles.css `.cb-hit`).

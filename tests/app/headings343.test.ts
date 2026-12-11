@@ -3,7 +3,7 @@
  * 343차(WCAG 1.3.1 정보와 관계 — 보이는 머리글, 2.4.6 머리글·이름(AA)·2.4.10 마디 머리(AAA — 판단 거리)와 맞물림; NC 332차와 같은 주제 — 재발 막기):
  * 눈에 머리글로 보이는 글(판 머리·묶음 이름·대화 상자 제목)이 화면 낭독기의 머리글 이동(VoiceOver 로터·NVDA H 키)에도 머리글로 드러나는지,
  * 머리글이 아닌 글(단추 글·값 글)이 머리글로 매겨지지 않았는지.
- * - (가) 소스 글: src/app의 머리글 요소 자리(파일마다 — h1 1·h2 2·h3 6), `role: 'heading'` 0, `'aria-level'`은 나무 줄(treeview.ts)에만, index.html은 앱 준비 전 안내 h1 하나.
+ * - (가) 소스 글: src/app의 머리글 요소 자리(파일마다 — h1 1·h2 7·h3 1 — 491차 패널 묶음 제목 h3 다섯 → h2), `role: 'heading'` 0, `'aria-level'`은 나무 줄(treeview.ts)에만, index.html은 앱 준비 전 안내 h1 하나.
  *   새 머리글 자리를 더하면 이 표와 README 개발 343차 표를 함께 고친다.
  * - (나) 실제 앱(StepApp — jsdom, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 같은 해석 함수로 — landmarks335 꼴): 시작 화면·최근 문서 있음·예제 연 뒤·패널 탭 다섯·
  *   패널 닫힘(고른 부품 카드)·단면·분해·격리 띠·측정 띠·펼친 메뉴·대화 상자 셋마다 ① 닿는 머리글 목록(hidden·aria-hidden·inert·닫힌 상자 밖 — 모달이 열렸으면 상자 안만;
@@ -12,7 +12,8 @@
  *   잇단 같은 글을 센다(어긴 것 목록 전체를 메시지로 — 상태·글·마크업). ⑤ 대화 상자 이름이 머리글을 가리키는지·머리글 글과 같은지는 표(MODALS)에만.
  *   머리 꼴 칸 판정은 표(KINDS)로 고정하고, KEEP 표의 칸이 모두 어느 상태에서 보이는지도 본다(낡은 KEEP 줄이 남지 않게).
  * - 스스로 확인: 작은 문서(굵은 묶음 이름 div·b만 든 묶음 이름·단추 안 머리글·수만 든 머리글·빈 머리글·잇단 같은 머리글·숨은 칸·역할 머리글)로 검사기가 어김을 잡는지.
- * 셈 밖: 코어 안(.viewer-host), site-kit 안(언어 단추·목록·방문 통계 상자). 343차 고친 것 0(시험만). 머리글 단계 뜀(h1 → h3 — 패널 묶음)은 사용자 결정 거리라 표에만.
+ * 셈 밖: 코어 안(.viewer-host), site-kit 안(언어 단추·목록·방문 통계 상자). 343차 고친 것 0(시험만). 머리글 단계 뜀(h1 → h3 — 패널 묶음)은
+ * 491차에 풀림 — W3C WAI 자습서 Headings(「Skipping heading ranks can be confusing and should be avoided where possible」)대로 패널 묶음 제목을 h2로(꼴은 CSS가 지킴).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함·조건뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고
  * 앱 시계는 setupFiles(tests/file-end-timers.ts)가 비운다.
  */
@@ -135,15 +136,15 @@ function survey(doc: Document): Survey {
 const none = (bad: string[], table: string): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}\n— 표 —\n${table}`).toEqual([]);
 
 describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
-  /** 파일 → 머리글 요소 수(README 개발 343차 표 — h1 1·h2 2·h3 6) */
+  /** 파일 → 머리글 요소 수(README 개발 343차 표 — h1 1·h2 2·h3 6; 491차 패널 묶음 제목 다섯 h3 → h2라 h1 1·h2 7·h3 1) */
   const SRC: Record<string, string> = {
     'app.ts': 'h1 1 · h2 1 · h3 1',
     'dialog.ts': 'h2 1',
-    'infoview.ts': 'h3 1',
-    'panel.ts': 'h3 1',
-    'panelview.ts': 'h3 1',
-    'pmiview.ts': 'h3 1',
-    'propsview.ts': 'h3 1',
+    'infoview.ts': 'h2 1',
+    'panel.ts': 'h2 1',
+    'panelview.ts': 'h2 1',
+    'pmiview.ts': 'h2 1',
+    'propsview.ts': 'h2 1',
   };
   it('src/app 머리글 요소는 파일마다 표대로, role heading 0, aria-level은 나무 줄에만, index.html은 앱 준비 전 안내 h1 하나', () => {
     const got: Record<string, string> = {};
@@ -278,17 +279,17 @@ async function settle(): Promise<void> {
 // ───────────────────────── 머리글 표(README 개발 343차 — 실제 앱에서 한 번 뽑은 목록) ─────────────────────────
 
 const H1 = 'h1 「OpenCAD STEP 뷰어」';
-const TREE = [H1, 'h3 「모델 트리」', 'h3 「부품별 보이기」'];
-/** 상태 → 닿는 머리글(패널 묶음 h3은 h1 → h3 뜀 — 사용자 결정 거리, 표에만; 모달은 상자 안만) */
+const TREE = [H1, 'h2 「모델 트리」', 'h2 「부품별 보이기」'];
+/** 상태 → 닿는 머리글(패널 묶음 제목은 491차부터 h2 — 단계 뜀 0; 시작 화면 「최근 문서」 h3은 시작 카드 h2 밑; 모달은 상자 안만) */
 const STATES: Record<string, string[]> = {
   '시작 화면': [H1, 'h2 「STEP 3D 모델 보기」'],
   '시작 화면(최근 문서 있음)': [H1, 'h2 「STEP 3D 모델 보기」', 'h3 「최근 문서」'],
   '모형 연 화면': TREE,
   '패널 트리': TREE,
-  '패널 속성': [H1, 'h3 「속성」', 'h3 「모형 전체 물리 속성」'],
-  '패널 PMI': [H1, 'h3 「표현 PMI 3개」', 'h3 「의미 PMI 4개」', 'h3 「저장된 보기 1개」'],
-  '패널 레이어': [H1, 'h3 「레이어 3개」'],
-  '패널 정보': [H1, 'h3 「문서」', 'h3 「파일 머리」', 'h3 「단위」', 'h3 「통계」', 'h3 「경고」'],
+  '패널 속성': [H1, 'h2 「속성」', 'h2 「모형 전체 물리 속성」'],
+  '패널 PMI': [H1, 'h2 「표현 PMI 3개」', 'h2 「의미 PMI 4개」', 'h2 「저장된 보기 1개」'],
+  '패널 레이어': [H1, 'h2 「레이어 3개」'],
+  '패널 정보': [H1, 'h2 「문서」', 'h2 「파일 머리」', 'h2 「단위」', 'h2 「통계」', 'h2 「경고」'],
   '패널 닫힘(고른 부품 카드)': [H1],
   '단면': TREE,
   '분해': TREE,

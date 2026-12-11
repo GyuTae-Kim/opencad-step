@@ -116,7 +116,7 @@ function measure(n: number, full: number, which: 'big' | 'full'): Record<string,
   if (which === 'big') {
     out['모델 트리'] = [nodes(q('.tree')), items(q('.tree'), '[role=treeitem]')];
     out['부품별 보이기 표'] = [nodes(q('.vgrid[aria-label="부품별 보이기"]')), items(q('.vgrid[aria-label="부품별 보이기"]'), '.vgrid-row:not(.vgrid-head)')];
-    const list = [...panel.el.querySelectorAll('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사')?.querySelector('[role=list]');
+    const list = [...panel.el.querySelectorAll('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사')?.querySelector('[role=list]');
     out['간섭 쌍'] = [nodes(list), items(list, '[role=listitem]')];
     panel.setTab('pmi');
     const grids = panel.el.querySelectorAll('.pmi-grid');

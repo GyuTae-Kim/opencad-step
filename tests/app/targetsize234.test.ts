@@ -394,7 +394,7 @@ const TARGETS: Target[] = [
     check: (R) => {
       const reach = 12 - LINE / 2;
       const below = margin(R, '.all-check')[2];
-      const above = Math.max(margin(R, '.all-check')[0], margin(R, '.prop-group h3')[2]);
+      const above = Math.max(margin(R, '.all-check')[0], margin(R, '.prop-group h2')[2]);
       return reach <= below && reach <= above ? [] : [`넘는 ${reach} · 아래 ${below} · 위 ${above}`];
     },
   },

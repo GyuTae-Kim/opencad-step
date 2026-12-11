@@ -337,15 +337,20 @@ const ROWS: Row[] = [
   },
   {
     id: 'K1',
-    what: '그래픽 문맥 잃음(data-keep — 되찾으면 닫음)',
-    times: [['warn', 24 * H]],
+    // 491차: 잃은 뒤 10초 안에 되찾지 못하면 할 일 안내(info · data-keep — 되찾거나 풀면 닫음, stuckcontext491)를 더해 자리 1 → 2
+    what: '그래픽 문맥 잃음·끝내 못 되찾을 때 할 일 안내(data-keep — 되찾으면 닫음)',
+    times: [
+      ['warn', 24 * H],
+      ['info', 24 * H],
+    ],
     action: null,
     elsewhere: null,
     verdict: 'keep',
-    sites: { [`${GPU} toast`]: 1 },
+    sites: { [`${GPU} toast`]: 2 },
     proof: [
       [GPU, /const LOST_MS = 24 \* 60 \* 60 \* 1000;/],
       [GPU, /close = toast\(CONTEXT_LOST_MESSAGE, 'warn', LOST_MS, true\);/],
+      [GPU, /if \(lost\) closeHint = toast\(CONTEXT_STUCK_MESSAGE, 'info', LOST_MS, true\);/],
       [APP, /core\.watchGraphicsContext\(v, \(msg, kind, ms, keep\) => this\.toast\(msg, kind, ms, undefined, keep\)\);/],
     ],
   },
@@ -395,6 +400,8 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
     ['() =>', 'hearLate — 그린 뒤 알림 칸 마디 되돌리기', false],
   ],
   'src/app/entpick.ts': [['res', '나눠 돌리기 쉼', false]],
+  // 491차: 문맥을 잃은 뒤 10초 — 되찾지 못했으면 할 일 안내를 띄움(닫지 않음 — 되찾음·풂이 시계와 안내를 거둠, stuckcontext491)
+  [GPU]: [['() =>', '문맥 잃은 뒤 10초 할 일 안내(잃을 때마다 새 시계)', false]],
   'src/app/exactbound.ts': [['step', '시간 조각', false]],
   'src/app/keynav.ts': [['() =>', '초점 되찾기(다음 차례)', false]],
   [PANEL]: [['() =>', '거르기 칸 늦춤(친 글로 다시 그림)', false]],
@@ -416,13 +423,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // IFC 뷰어 단추(PR #502): IFC 안내 오류 알림의 「IFC 뷰어 열기」(A6 — app.ts load catch의 showError)를 더해 갈래 18 → 19·69 → 70·동작 든 자리 13 → 14
   // 파일 주소로 열기(openurl): 「원래 주소 열기」(A7)·받지 않는 주소(E1)·파일 링크 복사 안내(I2)·대체 길 경고(W7)를 더해 갈래 19 → 20·70 → 74·동작 든 자리 14 → 15·읽기만 56 → 59
   // 공유용 HTML로 저장(sharehtml): 공유 모듈 받지 못함(A2)·까닭 글(E3)·저장 안내(I2)를 더해 74 → 77·동작 든 자리 15 → 16·읽기만 59 → 61
-  it('알림을 띄우는 자리 77이 파일·부르는 꼴마다 갈래 20의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 16·읽기만 61, 어기는 것 0', () => {
+  // 491차: 문맥을 끝내 못 되찾을 때 할 일 안내(K1)를 더해 77 → 78·읽기만 61 → 62
+  it('알림을 띄우는 자리 78이 파일·부르는 꼴마다 갈래 20의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 16·읽기만 62, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 77, 16, 61]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 78, 16, 62]);
     // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
@@ -450,7 +458,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(codeOf(dom)).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 17(283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 18(283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나, 491차 — 문맥 10초 안내 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));

@@ -181,7 +181,7 @@ describe('모델 트리: 여러 개 고르기 모드와 바디 일부 고름 표
     d.selKey = null;
     panel.show(d);
     panel.setTab('props');
-    const heads = [...panel.el.querySelectorAll('h3, .sec-title, .section-title')].map((e) => e.textContent);
+    const heads = [...panel.el.querySelectorAll('h2, .sec-title, .section-title')].map((e) => e.textContent);
     expect(heads).toContain('부품 속성');
     // 몸체 이름(파일 글)은 FSI…PDI로 갇힌다(59차 — ftext.ts)
     expect(heads).toContain('물리 속성 · \u{2068}multibody / body-B\u{2069}');
@@ -333,7 +333,7 @@ describe('모델 트리 바디 줄', () => {
     d.items = null;
     d.body = c!.id;
     panel.setTab('props');
-    const heads = [...panel.el.querySelectorAll('h3')].map((e) => e.textContent);
+    const heads = [...panel.el.querySelectorAll('h2')].map((e) => e.textContent);
     expect(heads).toEqual(expect.arrayContaining(['부품 속성', '물리 속성 · \u{2068}multibody\u{2069} · 바디 3']));
     const vol = [...panel.el.querySelectorAll('.prop-row')].find((r) => r.querySelector('.k')?.textContent === '부피')!.querySelector('.v')!.textContent!;
     expect(vol).toMatch(/^216/);
@@ -362,7 +362,7 @@ describe('간섭 검사 결과: 안에 든 쌍', () => {
     const inner = { a: o!, b: a!, count: 0, trisA: [], trisB: [], inside: true as const };
     d.interference = { running: false, done: 0, total: 0, result: { pairs: [inner, { a: a!, b: o!, count: 12, trisA: [1], trisB: [2] }], tested: 3, ms: 5 } };
     panel.show(d);
-    const sec = [...panel.el.querySelectorAll('section')].find((x) => x.querySelector('h3')?.textContent === '간섭 검사')!;
+    const sec = [...panel.el.querySelectorAll('section')].find((x) => x.querySelector('h2')?.textContent === '간섭 검사')!;
     expect(sec.querySelector('.hint')!.textContent).toBe('범위가 겹친 쌍 3 · 간섭 2 · 안에 듦 1 · 5 ms');
     const rows = [...sec.querySelectorAll('.prop-row')];
     expect(rows.map((r) => r.querySelector('.chip')!.textContent)).toEqual(['안에 듦', '12']);

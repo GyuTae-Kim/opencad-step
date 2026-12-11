@@ -7,7 +7,8 @@
  * 설명(aria-describedby → title)을 셈해 어긴 것 목록 전체를 메시지로 낸다(모달 대화 상자가 열리면 그 안만 — 나머지는 inert).
  * (가) 같은 이름의 칸이 여럿이면 설명으로라도 갈려야 한다(같은 명령 두 길은 설명이 달라 셈 밖 — 「예제 열기」·「고른 부품 보기」)
  * (나) 이름 없음·기호만(「—」·「✕」)·클래스·파일 이름 조각만이면 어김, 나무 줄 이름 = 그 줄 이름 칸 글(눈 단추 이름이 섞이지 않음)·차례(aria-level·posinset·setsize)·펼침
- * (다) 제목 차례가 뛰면 어김 — 패널 묶음 제목 h1 → h3(시작 화면 h2가 숨은 동안)은 사용자 결정 거리(h3에 aria-level 불가 — ARIA in HTML, 태그를 바꾸면 CSS·시험)라 그 하나만 둔다.
+ * (다) 제목 차례가 뛰면 어김 — 패널 묶음 제목 h1 → h3(시작 화면 h2가 숨은 동안)은 사용자 결정 거리였다가 491차에 풀림(W3C WAI 자습서 Headings — 단계를
+ *     건너뛰지 않음: 패널 묶음 제목을 h2로, 꼴은 CSS가 지킴) — 이제 뜀 0.
  *     같은 수준 같은 글 제목·같은 역할 영역의 이름 없음·겹침도 어김. 문서의 id는 겹치지 않는다(줄마다·알림마다 셈)
  * (라) 영어 화면에서 이름·aria-describedby 설명에 한국어가 남지 않는다(파일 글 — translate="no"·방향 가둠 — 은 뺌)
  * (마) 상태가 바뀌면 이름이 따라간다 — 토글(눈·격자·패널)은 이름 그대로·눌림만 바뀌고(APG), 단면·분해·격리 띠는 켜고 끔을 따른다
@@ -392,7 +393,7 @@ describe('313차 실제 앱: 이름이 하는 일을 알려 주는지(상태마�
   const tool = (name: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`[data-tool="${name}"]`)!;
   const pressedName = (b: Element): string => `${nameOf(b)}·${b.getAttribute('aria-pressed')}`;
 
-  it('(가)(나)(다) 상태 열넷: 같은 이름은 설명으로 갈리고, 이름 없음·기호만 0, 나무 줄 이름 = 줄 글, 제목 차례(패널 h1 → h3 하나만 — 사용자 결정 거리)·영역 이름·id 겹침 0', async () => {
+  it('(가)(나)(다) 상태 열넷: 같은 이름은 설명으로 갈리고, 이름 없음·기호만 0, 나무 줄 이름 = 줄 글, 제목 차례(뜀 0 — 491차 패널 묶음 h2)·영역 이름·id 겹침 0', async () => {
     const bad: string[] = [];
     const jumps: string[] = [];
     const t: Tally = { states: [], controls: 0, heads: 0, marks: 0, rows: 0 };
@@ -459,12 +460,8 @@ describe('313차 실제 앱: 이름이 하는 일을 알려 주는지(상태마�
     audit('알림 둘', bad, jumps, t);
     const sum = `상태 ${t.states.length} · 칸 ${t.controls} · 제목 ${t.heads} · 영역 ${t.marks} · 나무 줄 ${t.rows}`;
     expect(bad, `${sum}\n${bad.join('\n')}`).toEqual([]);
-    // (다) 사용자 결정 거리: 문서를 연 상태(대화 상자 밖)마다 패널 첫 묶음 제목 h1 → h3 하나씩(시작 화면·대화 상자는 0)
-    const docStates = t.states.filter((s) => s !== '시작 화면' && !s.includes('대화 상자'));
-    expect(
-      jumps.map((j) => j.replace(/ 「[^」]*」$/, '')),
-      jumps.join('\n'),
-    ).toEqual(docStates.map((s) => `${s} (다): h1 → h3`));
+    // (다) 491차: 패널 묶음 제목이 h2라 문서를 연 상태에서도 h1 → h3 뜀 0(전에는 문서를 연 상태마다 하나 — 사용자 결정 거리로 두었음)
+    expect(jumps, jumps.join('\n')).toEqual([]);
     expect([t.states.length, t.controls > 300, t.rows > 20]).toEqual([14, true, true]);
   });
 

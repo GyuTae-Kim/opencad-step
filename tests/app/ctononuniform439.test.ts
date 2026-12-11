@@ -7,8 +7,9 @@
  * 지금 길:
  * - 단순 꼴: 형 이름이 `_3D`로 끝나지 않아 끝에서부터 읽는 칸이 어긋나 배치를 읽지 못한다(null) — 그 자리 형상만 빼고
  *   「읽지 못해 뺀 부분 1곳」으로 센다(407차 쓸 수 없는 배율과 같은 길 — 멀쩡한 b는 그대로).
- * - 복합 꼴: CTO·CTO_3D 부분만 이어 읽어 고른 배율 scale로 그리고, 모르는 부분(scale2·scale3)은 읽지 않는다(알림 0).
- * IFC 개체를 받을지·복합 꼴의 모르는 부분에 알림을 낼지는 결정 거리(README 남은 일) — 바꾸면 이 표도 바꾼다.
+ * - 복합 꼴: CTO·CTO_3D 부분을 이어 읽어 고른 배율 scale로 그린다(알림 0) — 491차부터는 축마다 배율 부분의 Scl2·Scl3
+ *   (IFC4 — NVL(scale2·scale3, Scl))이 Scl과 같을 때만(생략·같은 값). 다르거나 0 이하면 그 자리만 뺀다(tests/app/ctononuniform491.test.ts).
+ * IFC 개체를 축마다 배율로 그리기는 결정(12-11 — README 남은 일): STEP 스키마에 없는 하위 형이라 그림을 짓지 않는다.
  * 함수 단위·작은 합성 입력(정육면체 하나·둘) — 로컬 2초 안.
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
@@ -131,8 +132,11 @@ describe('축마다 배율 하위 형 — 단순 꼴은 배치를 읽지 못해 
   });
 });
 
-describe('축마다 배율 하위 형 — 복합 꼴은 고른 배율 scale로 그린다(가드, 439차)', () => {
-  it.each(CASES)('$where $what', ({ build, inv, where: _w, ...o }) => {
+/** 491차: 복합 꼴을 고른 배율로 그리는 것은 Scl2·Scl3이 Scl과 같은 꼴만(축마다 다른 꼴은 491차 시험이 「뺌」으로 지킴) */
+const COMPLEX_KEPT = CASES.filter((c) => (c.s2 ?? c.s) === c.s && (c.s3 ?? c.s) === c.s);
+
+describe('축마다 배율 하위 형 — 복합 꼴은 Scl2·Scl3이 같으면 고른 배율 scale로 그린다(가드, 439차 · 491차)', () => {
+  it.each(COMPLEX_KEPT)('$where $what', ({ build, inv, where: _w, ...o }) => {
     expectUniform(stepToScene(build((w) => complex(w, o))), o.s, inv);
   });
 });

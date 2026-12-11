@@ -1145,6 +1145,7 @@
   "점 형상 {0} 보이기": "Punktgeometrie {0} anzeigen",
   "그래픽 장치가 다시 시작되어 3D 화면을 잠시 그리지 못합니다 — 되찾으면 바로 다시 그립니다.": "Das Grafikgerät wurde neu gestartet, daher kann die 3D-Ansicht kurz nicht zeichnen – sobald es wieder bereit ist, wird sie neu gezeichnet.",
   "3D 화면을 다시 그렸습니다.": "Die 3D-Ansicht wurde neu gezeichnet.",
+  "3D 화면을 아직 되찾지 못했습니다 — 계속 이대로면 페이지를 새로 고친 뒤 파일을 다시 여십시오.": "Die 3D-Ansicht ist noch nicht zurück – wenn das so bleibt, laden Sie die Seite neu und öffnen Sie die Datei erneut.",
   "분해 손질": "Explosionsanpassungen",
   "옮기기": "Verschieben",
   "옮기기: 켜면 부품을 끌어 분해 자리를 손질합니다(손가락은 켜지 않아도 길게 누른 채 끕니다)": "Verschieben: wenn aktiv, Teile ziehen, um ihre Explosionsposition anzupassen (per Touch geht das auch ohne Aktivieren: Teil gedrückt halten und ziehen)",

@@ -332,7 +332,7 @@ describe('319차 실제 앱: 저절로 움직이는 것 0, 진행은 단계만 �
     await settle();
     app.runInterference();
     const w = FakeWorker.check!;
-    const sec = (): HTMLElement | undefined => [...root.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사');
+    const sec = (): HTMLElement | undefined => [...root.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사');
     const stop = (): HTMLButtonElement => [...sec()!.querySelectorAll<HTMLButtonElement>('button')].at(-1)!;
     const send = (data: Record<string, unknown>): void => w.onmessage!({ data: { id: w.lastId, ...data } });
     let moves = 0;

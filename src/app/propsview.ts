@@ -33,9 +33,9 @@ export interface PhysView {
 const propRow = (r: PropRow): HTMLElement =>
   h('div', { class: 'prop-row' }, r.kData ? fileSpan(r.k, 'k', undefined, 'dt') : h('dt', { class: 'k' }, r.k), r.vData ? fileSpan(r.v, 'v', r.v, 'dd') : h('dd', { class: 'v', title: r.v }, r.v));
 
-/** 패널 묶음(panel.ts와 같은 꼴 — 제목 h3) */
+/** 패널 묶음(panel.ts와 같은 꼴 — 제목 h2, 491차 h3에서 — h1 다음 단계) */
 const section = (title: string | (Node | string)[], ...children: (HTMLElement | null)[]): HTMLElement =>
-  h('section', { class: 'prop-group' }, h('h3', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
+  h('section', { class: 'prop-group' }, h('h2', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
 
 /** 속성을 보일 나무 마디 열쇠: 나무에서 고른 마디, 아니면 3D에서 고른 그물(나무에서 고른 몸체)의 마디 */
 function propsKey(d: StepDoc): string | null {

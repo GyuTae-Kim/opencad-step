@@ -19,7 +19,7 @@ const fileRow = (k: string, v: string, lead = ''): HTMLElement =>
   h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), lead ? h('dd', { class: 'v', title: `${lead}${isolateText(v)}` }, lead, fileSpan(v)) : fileSpan(v, 'v', v, 'dd'));
 
 const section = (title: string, ...children: (HTMLElement | null)[]): HTMLElement =>
-  h('section', { class: 'prop-group' }, h('h3', {}, title), ...children.filter((c): c is HTMLElement => !!c));
+  h('section', { class: 'prop-group' }, h('h2', {}, title), ...children.filter((c): c is HTMLElement => !!c));
 
 /** 정보 탭 묶음들(패널 본문에 차례로 붙인다) */
 export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
