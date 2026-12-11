@@ -9,7 +9,7 @@
  * (라) 자판 배치: 라틴 자판은 적힌 글자(key — 독일어 QWERTZ·프랑스어 AZERTY의 Z·Y), 라틴 밖 글자(한글 두벌식·키릴)는 물리 키(code — 263차 shortcutKey)
  * (마) 다섯 언어 키 이름: 독일어 Shift·Umschalt, Ctrl(번역하지 않는 키 글)·Strg 섞임은 사용자 결정 거리 — 지금 목록을 고정(새 섞임이면 실패)
  * (바) 키 동작은 바꾸지 않았다 — 분해 막대가 열리고 고른 것이 있으면 3D 보기 Enter가 거리 칸(README 445)이라 가상 커서 Enter(도움말 「찍기·고르기」)가 되지 않는 겹침은
- *      사용자 결정 거리로 지금 동작을 고정한다(바꾸면 이 기대도 바꾼다)
+ *      사용자 결정 거리로 지금 동작을 고정했다 → 492차 풀림(WAI-ARIA APG 초점 자리): 가상 커서를 켠 3D 보기 Enter는 커서 자리 고르기, 꺼져 있으면 거리 칸 그대로
  * - 키 글이 적힌 곳(src/app 줄머리 주석 밖 — 한글 화면 글 가운데 키 이름이 든 것, 메뉴 키 글 hint, aria-keyshortcuts 값, 도움말 표 줄)이 표(WRITTEN)와 같다 — 새 자리면 표와 대조에 더한다
  * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 vi.waitFor(조건·상한)·마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다
  */
@@ -476,15 +476,16 @@ describe('308차 실제 앱: 적힌 키를 보내면 적힌 일을 한다(Window
       typed.done();
       press(inp, 'Escape', { code: 'Escape' });
     }
-    // (바) 사용자 결정 거리 — 가상 커서를 켠 3D 보기에서도 분해 + 고른 것이면 Enter는 거리 칸(도움말 표 「Enter 찍기(측정)·고르기」가 되지 않음 — 지금 동작 고정)
+    // (바) 492차 풀림(WAI-ARIA APG — 초점 자리는 하나이고 고르기는 그 자리의 Enter): 가상 커서를 켠 3D 보기에서는 분해 + 고른 것이어도 Enter는 커서 자리 고르기
+    // (도움말 표 「Enter 찍기(측정)·고르기」 그대로 — 거리 칸으로 가지 않음). 308~491차는 거리 칸으로 가는 겹침을 결정 거리로 고정했다(꼴마다 tests/app/resolve492.test.ts)
     const v = app.viewer!;
     const picks = spy(app, 'onPick');
     try {
       v.canvas.focus();
       press(v.canvas, 'ArrowUp', { code: 'ArrowUp' });
       const cursor = !!v.keyboardCursor;
-      const e = press(v.canvas, 'Enter', { code: 'Enter' });
-      want('(바) 결정 거리: 분해 + 고른 것 + 가상 커서 Enter → 거리 칸(고르기 없음)', [cursor, e.defaultPrevented, picks.calls.length, document.activeElement === inp], [true, true, 0, true]);
+      press(v.canvas, 'Enter', { code: 'Enter' });
+      want('(바) 492차: 분해 + 고른 것 + 가상 커서 Enter → 커서 자리 고르기(거리 칸 아님)', [cursor, picks.calls.length, document.activeElement === inp], [true, 1, false]);
     } finally {
       picks.done();
       press(inp, 'Escape', { code: 'Escape' });

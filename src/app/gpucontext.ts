@@ -27,13 +27,32 @@ export const CONTEXT_STUCK_MESSAGE = '3D 화면을 아직 되찾지 못했습니
  * 491차: WebGL 규격의 되돌림 단계(「Await a restorable drawing buffer」)에는 기한이 없어 되찾음이 끝내 오지 않을 수 있다 — 잃은 뒤 10초 안에
  * 되찾지 못하면 할 일 안내(info — 잃음 경고는 그대로 둠)를 더하고, 잃을 때마다 새 시계·되찾거나 듣기를 풀면 시계와 안내를 거둔다.
  * 전에는 되찾음이 오지 않으면 「되찾으면 바로 다시 그립니다」만 남아 할 일을 알 수 없었다.
- * 돌려준 함수는 듣기를 풀고 남은 안내를 닫는다(뷰어를 없애면 코어가 알림을 모두 푼다)
+ * 492차(리드 결정 12-11 — 앱 사이 판단 맞춤, SKP 481과 같은 꼴): 잃은 동안만 3D 캔버스 바로 앞에 인쇄용 한 줄(잃음 글, 10초 뒤엔 할 일 글 — 알림과 같은 원문,
+ * 화면 읽기에는 알림이 있어 aria-hidden). 화면에서는 숨기고 인쇄 때만 그 줄을 찍고 뒤의 빈 캔버스를 숨긴다(styles.css .gl-print-note — MDN beforeprint:
+ * 인쇄에 낼 것은 @media print 규칙으로). 전에는 알림이 종이에서 빠져(275차) 잃은 동안 인쇄하면 빈 3D 칸만 찍혀 까닭을 알 수 없었다.
+ * 돌려준 함수는 듣기를 풀고 남은 안내·인쇄용 줄을 거둔다(뷰어를 없애면 코어가 알림을 모두 푼다)
  */
-export function watchGraphicsContext(v: Pick<Viewer3d, 'onContextLost' | 'onContextRestore'>, toast: ContextToast): () => void {
+export function watchGraphicsContext(v: Pick<Viewer3d, 'onContextLost' | 'onContextRestore'> & { readonly canvas?: HTMLCanvasElement }, toast: ContextToast): () => void {
   let close: (() => void) | null = null;
   /** 할 일 안내 닫기와 그 10초 시계(491차) */
   let closeHint: (() => void) | null = null;
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 잃은 동안 캔버스 바로 앞의 인쇄용 한 줄(492차) */
+  let note: HTMLElement | null = null;
+  /** 인쇄용 줄 글을 바꾸거나(캔버스 바로 앞에 하나) null이면 거둔다 */
+  const printNote = (text: string | null): void => {
+    const cv = v.canvas;
+    if (!text || !cv?.parentElement) {
+      note?.remove();
+      note = null;
+      return;
+    }
+    note ??= document.createElement('p');
+    note.className = 'gl-print-note';
+    note.setAttribute('aria-hidden', 'true');
+    note.textContent = text;
+    if (note.nextElementSibling !== cv) cv.before(note);
+  };
   const dropHint = (): void => {
     clearTimeout(hintTimer);
     hintTimer = undefined;
@@ -48,15 +67,18 @@ export function watchGraphicsContext(v: Pick<Viewer3d, 'onContextLost' | 'onCont
     lost = true;
     // 되찾을 때까지 남기는 안내라 잃은 동안 다른 알림(저장 오류 등)이 쌓여도 한도로 빼지 않는다(144차)
     close = toast(CONTEXT_LOST_MESSAGE, 'warn', LOST_MS, true);
+    printNote(CONTEXT_LOST_MESSAGE);
     hintTimer = setTimeout(() => {
       hintTimer = undefined;
       if (lost) closeHint = toast(CONTEXT_STUCK_MESSAGE, 'info', LOST_MS, true);
+      if (lost) printNote(CONTEXT_STUCK_MESSAGE);
     }, STUCK_MS);
   });
   const offRestore = v.onContextRestore(() => {
     if (!lost) return;
     lost = false;
     dropHint();
+    printNote(null);
     close?.();
     close = toast(CONTEXT_RESTORED_MESSAGE, 'info', 3500);
   });
@@ -64,6 +86,7 @@ export function watchGraphicsContext(v: Pick<Viewer3d, 'onContextLost' | 'onCont
     offLost();
     offRestore();
     dropHint();
+    printNote(null);
     close?.();
     close = null;
   };

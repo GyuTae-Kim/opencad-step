@@ -173,8 +173,23 @@ export class RecentStore {
     if (!this.backend || !canRemember(data.size)) return false;
     try {
       const id = recentId(name, data.size);
-      const explode = cleanEntries(await this.backend.entries()).find((e) => e.id === id)?.explode;
-      await this.backend.put({ id, name, size: data.size, time: this.now(), ...(explode ? { explode } : {}) }, data);
+      const list = cleanEntries(await this.backend.entries());
+      const explode = list.find((e) => e.id === id)?.explode;
+      const entry = { id, name, size: data.size, time: this.now(), ...(explode ? { explode } : {}) };
+      // 492차: 저장 공간이 차 넣기가 QuotaExceededError로 거절되면 같은 파일 밖 가장 오래된 항목부터 하나씩 지우고 다시 넣는다(MDN Storage quotas and
+      // eviction criteria — 「새것을 넣기 전에 지워 자리를 냄」 권고; 전에는 남기지 않고 옛 항목 그대로). 옛 항목을 다 지워도 새 파일 크기에 못 미치거나
+      // 다른 오류면 지우지 않고 전처럼 남기지 않는다(지우고도 못 남기는 꼴 0)
+      const old = newestFirst(list.filter((e) => e.id !== id));
+      const room = old.reduce((n, e) => n + e.size, 0) >= data.size;
+      for (;;) {
+        try {
+          await this.backend.put(entry, data);
+          break;
+        } catch (e) {
+          if ((e as { name?: unknown } | null)?.name !== 'QuotaExceededError' || !room || !old.length) throw e;
+          await this.backend.remove([old.pop()!.id]);
+        }
+      }
       // 264차: 넘친 만큼 지울 때 방금 남긴 것은 빼고 나머지에서 고른다 — 시계를 뒤로 돌렸거나 앞으로 돌린 동안 남긴 기록이 있으면 방금 연 파일이
       // 가장 오래된 시각이라 곧바로 지워져 목록에 남지 않았다(보통 시계면 전과 같은 것 — 남은 것 가운데 가장 오래된 것)
       const extra = overflowIds(cleanEntries(await this.backend.entries()).filter((e) => e.id !== id), RECENT_MAX - 1);

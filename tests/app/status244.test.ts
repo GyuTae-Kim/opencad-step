@@ -440,6 +440,15 @@ const ROWS: Row[] = [
     sites: { ['src/parts/svg.ts text']: 1 },
     proof: [['src/parts/svg.ts', /t\.textContent = e\.text;/]],
   },
+  {
+    // 492차(리드 결정 12-11 — SKP 481과 같은 꼴): 문맥을 잃은 동안 3D 캔버스 바로 앞 인쇄용 한 줄 — 같은 글을 알림 칸(L1 toast)이 읽고 이 줄은 aria-hidden(종이용)
+    id: 'N16',
+    what: '문맥을 잃은 동안의 인쇄용 까닭 줄(gpucontext.ts .gl-print-note — 화면에서는 숨김, 인쇄 때만)',
+    kind: '안내',
+    heard: 'same',
+    sites: { ['src/app/gpucontext.ts text']: 1 },
+    proof: [['src/app/gpucontext.ts', /note\.setAttribute\('aria-hidden', 'true'\);\s*note\.textContent = text;/]],
+  },
 ];
 
 /** 알림 칸을 띄우는 꼴(243차 timing243 LAUNCH와 같은 꼴) */
@@ -454,7 +463,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 파일 주소로 열기(openurl): 「주소로 열기」 상자 까닭 글(L10 — role·글 한 자리씩)을 더해 77 → 79·표 34 → 35
   // 475차: 넓은 화면·패널 닫힘의 고른 결과를 say로(L2 say +1) — 79 → 80·표 35 그대로
   // 481차: 모달 상자 안 알림 칸(L1 — dialog.ts role +1·children +1) — 80 → 82·표 35 그대로
-  it('src의 상태 글 쓰는 꼴 여섯 82자리가 파일·꼴마다 표 35줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 4·둔 것 1·셈 밖 17', () => {
+  // 492차: 문맥 잃은 동안 인쇄용 한 줄(N16 — gpucontext.ts text +1, 같은 글은 알림 칸이) — 82 → 83·표 35 → 36
+  it('src의 상태 글 쓰는 꼴 여섯 83자리가 파일·꼴마다 표 36줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 5·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -465,14 +475,14 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([35, 82]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([36, 83]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
       ['L2', 'L3', 'L5', 'N1', 'S1', 'S5'],
       ['L8', 'L10', 'S2'],
       ['L4', 'L6', 'L7'],
-      ['L9', 'N2', 'N8', 'S3'],
+      ['L9', 'N2', 'N8', 'S3', 'N16'],
       ['N7'],
       17,
     ]);

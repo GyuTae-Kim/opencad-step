@@ -2988,4 +2988,17 @@ tr.sel td {
     height: 100%;
     object-fit: contain;
   }
+  /* 492차: 문맥을 잃은 동안의 인쇄용 한 줄(아래 .gl-print-note)을 찍고 뒤의 빈 캔버스를 숨긴다(그릴 화소가 없어 빈 칸만 찍혔다 — SKP 481과 같은 꼴) */
+  .v3d > .gl-print-note {
+    display: block;
+    margin: 0;
+    padding: 1em;
+  }
+  .v3d > .gl-print-note + canvas {
+    visibility: hidden;
+  }
+}
+/* 492차: 그래픽 문맥을 잃은 동안 gpucontext.ts가 3D 캔버스 바로 앞에 두는 인쇄용 까닭 한 줄 — 화면에서는 숨김(알림이 같은 글을 읽힘) */
+.gl-print-note {
+  display: none;
 }
