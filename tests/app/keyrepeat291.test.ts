@@ -109,16 +109,18 @@ const RESIZE = 'src/app/resize.ts';
 const SBAR = 'src/app/sectionbar.ts';
 const TANG = 'src/app/tangent.ts';
 const TREE = 'src/app/treeview.ts';
+const PROPS = 'src/app/propsview.ts';
 
 /**
  * 키 사건 듣개 자리(표 R1~R20의 듣개): keydown 15 — app 2(창 onKey·창 캡처), dom 1(알림), explodebar 1(거리 칸), explodetool 1(끄는 동안 Alt), keynav 2(묶음·초점 되찾기),
  * keysnap 1(캔버스 Shift+F10), menu 1(메뉴 열린 동안), panel 1(거르기 칸 Esc), resize 1(패널 손잡이), sectionbar 1(단면 숫자 칸), treeview 3(창 Ctrl·⌘+F·거르기 칸 ↓·나무 줄).
+ * 501차: propsview 1(밀도 칸 Enter — 거절한 글을 남기고 되풀이는 다시 알리지 않음, 단면 칸 꼴).
  * keyup 2 — app 1(Shift·291차 letGo), explodetool 1(Alt). 새 자리면 그 자리의 되풀이를 (가)~(마)로 보고 표에
  */
-const KEYDOWN: Record<string, number> = { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 1, [KEYNAV]: 2, [KSNAP]: 1, [MENU]: 1, [PANEL]: 1, [RESIZE]: 1, [SBAR]: 1, [TREE]: 3 };
+const KEYDOWN: Record<string, number> = { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 1, [KEYNAV]: 2, [KSNAP]: 1, [MENU]: 1, [PANEL]: 1, [PROPS]: 1, [RESIZE]: 1, [SBAR]: 1, [TREE]: 3 };
 const KEYUP: Record<string, number> = { [APP]: 1, [ETOOL]: 1 };
-/** 키 사건의 repeat를 보는 자리(문자열 되풀이 함수 .repeat( 는 빼고) — keyrepeat270 REPEAT_SITES와 같다(291차: app 4 → 7 — F1·F3 둘, resize 3 — F2, keynav 1 — F4; 318차: sectionbar 1 — 단면 숫자 칸 Enter 되풀이) */
-const REPEAT_SITES: Record<string, number> = { [APP]: 7, [EBAR]: 1, [KEYNAV]: 1, [KSNAP]: 2, [RESIZE]: 3, [SBAR]: 1, [TANG]: 1, [TREE]: 2 };
+/** 키 사건의 repeat를 보는 자리(문자열 되풀이 함수 .repeat( 는 빼고) — keyrepeat270 REPEAT_SITES와 같다(291차: app 4 → 7 — F1·F3 둘, resize 3 — F2, keynav 1 — F4; 318차: sectionbar 1 — 단면 숫자 칸 Enter 되풀이; 501차: propsview 1 — 밀도 칸 Enter 되풀이) */
+const REPEAT_SITES: Record<string, number> = { [APP]: 7, [EBAR]: 1, [KEYNAV]: 1, [KSNAP]: 2, [PROPS]: 1, [RESIZE]: 3, [SBAR]: 1, [TANG]: 1, [TREE]: 2 };
 
 /** 291차 고침 줄(표 고침 F1~F4) */
 const FIXES: [id: string, what: string, proof: [file: string, p: string | RegExp][]][] = [
@@ -171,7 +173,7 @@ describe('291차: 키 누르고 있기 감사 표(소스 글)', () => {
     if (JSON.stringify(rep) !== JSON.stringify(REPEAT_SITES)) bad.push(`repeat 자리 ${JSON.stringify(rep)}`);
     const k270 = read('tests/app/keyrepeat270.test.ts').match(/const REPEAT_SITES: Record<string, number> = \{([^}]*)\};/)?.[1] ?? '';
     const t270 = Object.fromEntries([...k270.matchAll(/\[(\w+)\]: (\d+)/g)].map((m) => [m[1]!, Number(m[2])]));
-    const NAMES: Record<string, string> = { APP, EBAR, KEYNAV, KSNAP, RESIZE, SBAR, TANG, TREE };
+    const NAMES: Record<string, string> = { APP, EBAR, KEYNAV, KSNAP, PROPS, RESIZE, SBAR, TANG, TREE };
     if (JSON.stringify(Object.fromEntries(Object.entries(t270).map(([k, n]) => [NAMES[k] ?? k, n]))) !== JSON.stringify(REPEAT_SITES)) bad.push(`keyrepeat270 표 ${JSON.stringify(t270)}`);
     for (const [id, what, proof] of FIXES) for (const [file, p] of proof) if (!has(file, p)) bad.push(`${id} ${what} — ${file} ${p}`);
     expect(bad, bad.join('\n')).toEqual([]);

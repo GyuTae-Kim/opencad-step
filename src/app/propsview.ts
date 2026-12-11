@@ -12,6 +12,7 @@ import { sceneMm } from './display';
 import { selectRow } from './dialog';
 import { bodyTitle, hasBodies, instanceCounts, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type StepDoc } from './doc';
 import { fmtCount } from './format';
+import { composing } from './keys';
 import { densityText, nodePath, partRows, type PropRow } from './partinfo';
 import { accuracyText, inertiaText, keepTiny, MATERIALS, massText, meshNodes, physProps } from './physics';
 
@@ -160,18 +161,36 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   const shown = d.density === null ? '' : String(Number((d.density / 1000).toPrecision(15)));
   inp.value = shown;
   // 빈 칸은 밀도 지우기. 155차: 0·음수·읽지 못한 글(브라우저가 빈 글로 돌리고 badInput)은 전처럼 골라 둔 밀도를 말없이 지우지 않고 칸을 되돌려 알림 칸에 까닭(분해 거리 칸 꼴)
-  inp.addEventListener('change', () => {
+  /** 받지 않는 까닭(0 = 받음 · 1 = 0 이하·읽지 못함 · 2 = 받는 끝 밖) — 떠날 때의 change·Enter 두 길이 같은 판정 */
+  const refused = (): 0 | 1 | 2 => {
     const s = inp.value.replace(',', '.');
     const g = Number(s);
     // 269차: kg/m³로 바꾼 값도 유한해야 — 1e306 g/cm³ 이상(MAX_VALUE 꼴)은 × 1000에서 Infinity로 넘쳐 무한 밀도(질량·관성 「—」, 칸은 빈 채)를 받았다
-    if (inp.validity.badInput || (s && !(g > 0 && Number.isFinite(g * 1000)))) {
-      inp.value = shown;
+    if (inp.validity.badInput || (s && !(g > 0 && Number.isFinite(g * 1000)))) return 1;
+    return g > 100 ? 2 : 0;
+  };
+  /** keep(501차 — Enter): 거절한 친 글을 칸에 남긴다. 아니면(떠날 때의 change) 전처럼 앞 밀도 글로 되돌리고, 받는 글은 건다 */
+  const apply = (keep: boolean): void => {
+    const why = refused();
+    if (why === 1) {
+      if (!keep) inp.value = shown;
       host.toast?.('밀도를 바꾸지 않았습니다 — 0보다 큰 수를 쳐 넣으십시오(g/cm³).', 'warn', 5000);
-    } else if (g > 100) {
+    } else if (why === 2) {
       // 496차: 받는 끝(max) 밖 — 앞 밀도를 지키고 끝을 알린다
-      inp.value = shown;
+      if (!keep) inp.value = shown;
       host.toast?.('밀도를 바꾸지 않았습니다 — 100 g/cm³ 이하인 수를 쳐 넣으십시오.', 'warn', 5000);
-    } else host.setDensity(s ? g * 1000 : null);
+    } else if (!keep) {
+      const s = inp.value.replace(',', '.');
+      host.setDensity(s ? Number(s) * 1000 : null);
+    }
+  };
+  inp.addEventListener('change', () => apply(false));
+  // 501차(NN/g 「Preserve the user's input」 — 318차 결정 거리): Enter로 거절한 친 글은 칸에 남겨 고쳐 다시 Enter하게 한다(단면 칸 318차 꼴 — 전에는 Enter의
+  // change가 친 글을 지웠다). 받는 글의 Enter는 막지 않아 전처럼 change가 걸고, 떠날 때의 change는 전처럼 되돌린다(292차 (라)). 입력기 조합 중 Enter·누르고 있는 되풀이는 알리지 않는다
+  inp.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || composing(e) || !refused()) return;
+    e.preventDefault();
+    if (!e.repeat) apply(true);
   });
   const custom = h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '밀도 직접 입력(g/cm³)'), inp);
   const el = section(

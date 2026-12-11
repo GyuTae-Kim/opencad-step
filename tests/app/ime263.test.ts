@@ -54,15 +54,16 @@ const KEYS = 'src/app/keys.ts';
 const KSNAP = 'src/app/keysnap.ts';
 const MENU = 'src/app/menu.ts';
 const PANEL = 'src/app/panel.ts';
+const PROPS = 'src/app/propsview.ts';
 const RESIZE = 'src/app/resize.ts';
 const SECT = 'src/app/sectionbar.ts';
 const TREE = 'src/app/treeview.ts';
 
 // ───────────────────────── 감사 표 ─────────────────────────
 
-/** 키 사건 자리(따옴표 사건 이름 — 다는 줄·떼는 줄·사건 꼴 견줌): 263차 표 K1~K16(리드 셈 keydown 20줄 — 다는 자리 15·떼는 줄 4·견줌 1, keyup 3줄) */
+/** 키 사건 자리(따옴표 사건 이름 — 다는 줄·떼는 줄·사건 꼴 견줌): 263차 표 K1~K16(리드 셈 keydown 20줄 — 다는 자리 15·떼는 줄 4·견줌 1, keyup 3줄) · 501차 밀도 칸 Enter(조합 중이면 걸지 않음) +1 */
 const KEY_SITES: Record<string, Record<string, number>> = {
-  keydown: { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 3, [KEYNAV]: 4, [KSNAP]: 1, [MENU]: 2, [PANEL]: 1, [RESIZE]: 1, [SECT]: 1, [TREE]: 3 },
+  keydown: { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 3, [KEYNAV]: 4, [KSNAP]: 1, [MENU]: 2, [PANEL]: 1, [PROPS]: 1, [RESIZE]: 1, [SECT]: 1, [TREE]: 3 },
   keyup: { [APP]: 1, [ETOOL]: 2 },
 };
 
@@ -70,7 +71,8 @@ const KEY_SITES: Record<string, Record<string, number>> = {
 const COUNTS: [name: string, re: RegExp, want: Record<string, number>][] = [
   // 263차 리드 검토: keysnap.ts lockKeyOf도 shortcutKey 위에(라틴 밖 글자·Process·Unidentified만 물리 키 — 물리 키 대체는 keys.ts 하나)
   ['shortcutKey(', /\bshortcutKey\(/g, { [KEYS]: 1, [APP]: 2, [KSNAP]: 1, [TREE]: 1 }],
-  ['composing(', /\bcomposing\(/g, { [KEYS]: 1, [EBAR]: 1, [PANEL]: 1, [SECT]: 1, [TREE]: 1 }],
+  // 501차: 밀도 칸 Enter(propsview — 단면 칸 꼴)
+  ['composing(', /\bcomposing\(/g, { [KEYS]: 1, [EBAR]: 1, [PANEL]: 1, [PROPS]: 1, [SECT]: 1, [TREE]: 1 }],
   ["'compositionstart'·'compositionend'", /'composition(?:start|end|update)'/g, { [PANEL]: 2 }],
   ['isComposing·keyCode', /\b(?:isComposing|keyCode)\b/g, { [KEYS]: 4 }],
   ['물리 키 대체(code.slice)', /\.code\.slice\(3\)/g, { [KEYS]: 1 }],

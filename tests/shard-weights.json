@@ -216,6 +216,7 @@
   "tests/app/overlap.test.ts": 6964,
   "tests/app/overlappanel.test.ts": 1788,
   "tests/app/pagetranslate276.test.ts": 1760,
+  "tests/app/pan501.test.ts": 295,
   "tests/app/parallelextrude421.test.ts": 96,
   "tests/app/pcurvebasis454.test.ts": 95,
   "tests/app/pcurvechain455.test.ts": 88,

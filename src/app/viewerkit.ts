@@ -68,7 +68,7 @@ export { groupGrid, releaseHold, treeView } from './treeview';
 export { holdUpload, sceneUpload, uploadOptions } from './upload';
 // 면 기준 보기·자르기 계산(viewhelp.ts — 63차에 첫 화면 JS에서 옮김: 면을 고른 뒤에만 쓴다)과 저장된 보기 방향 → 각(코어 camera dirToAngles —
 // 첫 화면은 같은 모듈의 뷰 이름·숫자 키 표만 쓴다)
-export { cameraBack, cameraLooking, faceBox, faceSectionPlane, faceViewDir, movedFace } from './viewhelp';
+export { cameraBack, cameraLooking, faceBox, faceSectionPlane, faceViewDir, movedFace, panView } from './viewhelp';
 export { dirToAngles } from 'opencad-viewer3d/camera';
 
 // 74차(코어 0.60.0): 이 조각은 문서를 열 것 같을 때(열기 상자·끌어 오기) 또는 열기 시작할 때 받으므로, 들어오면 곧 묶어 그리기 조각도 받기 시작한다 — 파일 읽기·워커 해석과 겹쳐

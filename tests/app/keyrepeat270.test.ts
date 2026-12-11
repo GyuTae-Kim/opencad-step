@@ -52,11 +52,13 @@ const TREE = 'src/app/treeview.ts';
  * keysnap.ts 2(216차 X·Y·Z·L — 받기만), tangent.ts 1(122차 Shift), treeview.ts 2(270차 나무 줄 Enter·Space·Ctrl/⌘+F).
  * 291차(keyrepeat291 F1~F4): app.ts 4 → 7(창 캡처 Enter 되풀이 막기·분해 손질 되돌리기·다시 하기에 되풀이 넘김), resize.ts 3(패널 손잡이 — Home·쓰기 미룸), keynav.ts 1(탭·라디오 되풀이 막기)
  * 318차(reentry318): sectionbar.ts 1(단면 숫자 칸 Enter — 거절한 글이 칸에 남으니 되풀이는 다시 걸지 않음, 거리 칸 E와 같은 꼴)
+ * 501차(pan501): propsview.ts 1(밀도 칸 Enter — 단면 칸과 같은 꼴, 되풀이는 다시 알리지 않음)
  */
 const RESIZE = 'src/app/resize.ts';
 const KEYNAV = 'src/app/keynav.ts';
 const SBAR = 'src/app/sectionbar.ts';
-const REPEAT_SITES: Record<string, number> = { [APP]: 7, [EBAR]: 1, [KEYNAV]: 1, [KSNAP]: 2, [RESIZE]: 3, [SBAR]: 1, [TANG]: 1, [TREE]: 2 };
+const PROPS = 'src/app/propsview.ts';
+const REPEAT_SITES: Record<string, number> = { [APP]: 7, [EBAR]: 1, [KEYNAV]: 1, [KSNAP]: 2, [PROPS]: 1, [RESIZE]: 3, [SBAR]: 1, [TANG]: 1, [TREE]: 2 };
 
 /** 270차 고침 줄(표 고침 A~E) */
 const FIXES: [id: string, what: string, proof: [file: string, p: string | RegExp][]][] = [

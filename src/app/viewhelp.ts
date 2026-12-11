@@ -5,7 +5,7 @@
  * - 카메라를 부드럽게 옮기기는 61차부터 코어 flyTo(0.32초 — 뷰어를 animate 'auto'로 만들어 움직임 줄이기 설정을 코어가 따른다).
  */
 import type { CameraState } from 'opencad-viewer3d';
-import { basisFromAngles, dirToAngles, fitCamera } from 'opencad-viewer3d/camera';
+import { basisFromAngles, cameraBasis, dirToAngles, fitCamera } from 'opencad-viewer3d/camera';
 import type { Box3 } from 'opencad-viewer3d/types';
 import type { FacePick } from './faces';
 
@@ -73,6 +73,18 @@ export function faceSectionPlane(f: Pick<FacePick, 'normal' | 'axis' | 'origin' 
 /** 지금 카메라의 눈 방향(대상 → 눈) */
 export function cameraBack(c: Pick<CameraState, 'yaw' | 'pitch'>): V3 {
   return basisFromAngles(c.yaw, c.pitch).back;
+}
+
+/**
+ * 501차(WCAG 2.5.7 끄는 동작 — 임의 화면 이동은 끌기뿐이었다): 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 옮긴 카메라.
+ * 대상점(눈도 함께)을 화면 축(코어 cameraBasis — 굴림 포함)의 반대쪽으로 옮긴다 — 끌기(코어 panCamera)와 같은 방향, 보는 방향·거리·굴림은 그대로.
+ * 화면 높이 = 2·distance·tan(fovY/2)(원근은 대상점 깊이에서, 평행은 화면 그대로 — 코어 CameraState 주석)
+ */
+export function panView(c: CameraState, dx: number, dy: number): CameraState {
+  const { right, up } = cameraBasis(c);
+  const h = 2 * c.distance * Math.tan(c.fovY / 2);
+  const t = c.target;
+  return { ...c, target: [t[0] - (right[0] * dx + up[0] * dy) * h, t[1] - (right[1] * dx + up[1] * dy) * h, t[2] - (right[2] * dx + up[2] * dy) * h] };
 }
 
 /** 눈 방향(대상 → 눈)과 맞출 범위로 카메라 */
