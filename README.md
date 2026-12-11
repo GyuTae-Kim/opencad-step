@@ -10991,6 +10991,18 @@ SwiftShader 헤드리스(렌더러 이름 확인)로 main(0.67.0) 빌드와 올�
     `timing243` A5(판정 keep — 20시간 넘음이 동작 든 갈래보다 먼저); 고치기 전 실제 앱 셈은 undo314 (나) · expiry332 (다)가 10초에 닫혀 실패.
   - 크기: 첫 화면 조각 index 168,665 B(+14 B, gzip 58.47 kB) · 스타일시트 40,628 B 그대로 · 모바일 예산 셈 82,856 B / 90,112 B(+19 B).
   - 바뀐 동작: 최근 문서 ✕ · 「모두 지우기」 뒤 「…지웠습니다 · 되돌리기」 알림이 10초가 아니라 닫거나 되돌리거나 알림 셋에 밀릴 때까지(길어야 24시간) 남고, 그동안 읽어 둔 바이트(합 60 MB 아래)를 쥔다.
+- 504차(리드 결정 12-11 — 503차가 넘긴 timing243 A6 · A7 2.2.1 셈 + 497차 「남음」 열아홉째부터 둘(334 · 335차 줄)):
+  - 근거: 503차가 읽은 WCAG 2.2 Understanding 2.2.1(인용만 — 같은 일을 할 다른 길이 없으면 그 알림이 기준에 걸림 · 20 Hour Exception) · MDN `enterkeyhint`(없으면 UA가
+    `inputmode` · `type` · `pattern`으로 알맞은 글) · MDN `autocomplete`(자동 완성은 `name` · `id` · `<form>`을 바랄 수 있음) · MDN `aria-owns`(DOM 구성이 관계를 줄 수 없을 때만).
+  - A6 「IFC 뷰어 열기」 · A7 「원래 주소 열기」: 같은 일을 할 다른 길이 앱 안에 없음(시작 화면 오류 칸은 글만 — IFC 안내 · 사이트 이름뿐; 제목 막대 「OpenCAD 도구」 허브에
+    IFC 칸이 있는지는 검색 둘로 확인 못 함) → **다름 → 고침**: 두 알림 시간을 9초(올림 · 초점이면 멈춤 — 끄기 · 고치기 · 늘이기 아님)에서 `SOLE_ACTION_MS`(= `RECENT_UNDO_MS` 24시간 —
+    같은 셈 한 곳)로. `showError` 셋째 인자 `ms`(기본 9000 — 다시 시도 · 동작 없는 오류는 그대로).
+    334차 줄 Enter 자판 글 · 밀도 칸 자동 완성은 **풀림 — 같음**, 335차 줄 도구 막대 DOM 넣기는 **결정(12-11 — aria-owns가 맞는 쓰임)**.
+  - 시험: `tests/app/soleaction504.test.ts`(4개 — 실제 앱 · 가짜 시계: 다른 사이트 받기 실패 · IFC 파일 알림이 10초 · 20시간 뒤 남고 24시간 넘어 닫힘, 대조 같은 사이트 받기 실패 ·
+    받지 않는 주소 9초; 고치기 전 2 실패 — 두 알림 모두 10초 뒤 닫힘, 로컬 76 ms — 무게표 190). 옛 기대 맞춤: `timing243` A6 · A7(24시간 · keep) · A3 · E1 · PASS proof ·
+    `status244` L9 · `liveregion288` · `loadfail225`(showError 머리 · catch 몸 Function 인자). 334 · 335차 줄 가드는 이미 있는 `inputs334` · `landmarks335`.
+  - 크기: 첫 화면 조각 index 168,681 B(+16 B, gzip 58.47 kB) · 스타일시트 40,628 B 그대로 · 모바일 예산 셈 82,857 B / 90,112 B(+1 B).
+  - 바뀐 동작: IFC 파일 · 다른 사이트에서 받지 못한 주소의 열기 오류 알림이 9초가 아니라 단추 · ✕를 누르거나 알림 셋에 밀릴 때까지(길어야 24시간) 남는다.
 
 **법선 놓기를 재 본 것(코어 0.25.0 `release: { normals: true }`)**: 로컬 표본에서 가장 큰 조립 다섯 개(그물 94~161개, 그리는 삼각형 12만~61만 개 —
 같은 부품의 자리는 배열을 함께 씀)를 헤드리스 Chrome에서 열고 GPU 올리기·질량 속성이 끝난 뒤 GC를 두 번 하고 `Runtime.getHeapUsage`로 쟀습니다(두 번씩 번갈아, load average 16~22).
@@ -12696,11 +12708,17 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   블록 안 `sh -c '…'` 따옴표 글은 셈 밖(다음 거리).
   334차 감사(입력 칸 꼴 — 위 개발 절 334차 문단, `tests/app/inputs334.test.ts`가 지킴): 고정 id 단면 위치 숫자 칸에 브라우저 앞선 값 목록이 뜰 수 있던 것은 **풀림(334차 — 자동 완성 끔)**.
   333차 CI 결과: PR 검사 일곱 통과. 사용자 정보 칸 0(1.3.5 지킴). 남은 것 — Enter 자판 글(단면 위치·밀도)·밀도 칸 자동 완성(목록 열쇠 없음)은 판단 거리.
+  — 둘 다 **풀림 — 같음(504차 — 근거: MDN `enterkeyhint` 「If no `enterkeyhint` attribute is provided, the user agent might use contextual information from the `inputmode`,
+  `type`, or `pattern` attributes to display a suitable enter key label」 · MDN `autocomplete` 「user-agents might require … elements to: Have a `name` and/or `id` attribute」 ·
+  「Be descendants of a `<form>` element」 — 밀도 칸은 id · name · form이 없어 목록이 서지 않고 단면 위치는 334차 off, `tests/app/inputs334.test.ts`)**.
   실기 확인 거리 — iOS·Android 자판에서 모델 트리 거르기 칸이 첫 글자를 대문자로 바꾸거나 자동 고침하지 않는지, 단면 위치(음수 기호)·밀도(소수 자판) 숫자 칸 자판.
   CI 판단 — 지난 실패 실행에서 한 단계 error 주석이 10을 넘은 일 0(최다 3)이라 JSON 보고기·출력 받기 단계는 더하지 않음(334차 — 표·판단만).
   335차 감사(랜드마크 — 위 개발 절 335차 문단, `tests/app/landmarks335.test.ts`가 지킴): 모달 밖 모든 상태에서 main 하나·이름 없는 같은 역할 0·랜드마크 밖 내용 0이라 고친 것 없음.
   334차 CI 결과: PR 검사 일곱 통과. 남은 것 — 도구 막대는 aria-owns로만 banner 안(DOM으로 넣기는 사용자 결정 거리), 패널 complementary가 main 안·상태 줄이 contentinfo·search 랜드마크 없음
   (거르기 칸을 label이 감쌈)은 판단 거리. 실기 확인 거리 — VoiceOver 로터·NVDA D 키로 랜드마크(제목 막대·3D 보기·패널·상태 줄)를 건너다니기, aria-owns로 품은 도구 막대가 banner 안에 읽히는지.
+  — 도구 막대 DOM 넣기는 **결정(12-11 — 원칙: MDN `aria-owns` 「The only reason to include `aria-owns` is to expose a parent/child contextual relationship to assistive
+  technology when the DOM's construction can't provide that relationship」 — 도구 막대는 제목 막대와 다른 격자 칸의 형제라 DOM으로 옮기면 배치 · Tab 차례를 다시 짜야 해 그대로,
+  품은 칸은 DOM 아이 뒤에 읽힘 = 175차 꼴, `tests/app/landmarks335.test.ts`; 504차)**.
   CI 판단 — 같은 커밋 두 빌드 dist 56파일 같음·main 배포와 로컬 산출물 같음(흔들림 0)이라 빌드 설정은 바꾸지 않고 빌드 입력 글 정적 검사 시험만 더함(335차).
   336차 감사(쉬운 말·날 오류 글 — 위 개발 절 336차 문단, `tests/app/plain336.test.ts`가 지킴): 열기 실패·간섭 검사 실패·그림 저장·내보내기 오류 글의 날 영어 예외 문구가 화면 언어 글에
   lang 없이 섞이던 것(WCAG 3.1.2)은 **풀림(336차 — `lang="en"` 파일 글 마디, 새 원문 0)**. 335차 CI 결과: PR 검사 일곱 통과.
@@ -13151,9 +13169,15 @@ JS 예산(90,112 B)에 어림 19.9 kB 여유입니다(Lighthouse 중앙값은 �
   503차(497차 「남음」 열여섯째~열여덟째 — 위 개발 절 503차 문단, `tests/app/remain503.test.ts`가 지킴): 331차 줄의 판단 거리 넷은 **풀림 — 같음(WCAG 2.4.8 「available」)** ·
   빵 부스러기 줄은 **결정(12-11 — AAA)**, 332차 줄의 되돌리기 알림 10초는 **풀림(503차 — WCAG 2.2.1: 되살리는 다른 길이 없는 알림 → 24시간, 20 Hour Exception)** ·
   기억한 설정 · 개수 8 · `persist()`는 **풀림 — 같음**(web.dev 「critical site data」), 333차 줄 「소수 자리」 · 거르기 칸은 **풀림 — 같음(3.3.5 — 이름이 넉넉함)** ·
-  성분 꼴 · 풍선 글뿐인 풀이는 **결정(12-11 — AAA)** — 그 줄마다 덧말. 남음 41. 남은 것(504차 후보): 497차 셈 목록 열아홉째부터(497차 번호 12543 — 지금은 밀림) ·
-  같은 2.2.1 근거로 시간 닫힘 알림 가운데 같은 일을 할 다른 길이 없는 동작 든 알림(timing243 A6 「IFC 뷰어 열기」 · A7 「원래 주소 열기」 — elsewhere 없음) 셈 ·
-  공용 도구 첫 설치 끝 알림(site-kit) · 다른 앱 최근 문서 되돌리기 알림 시간(SKP · NC · DWG — 앱 사이 맞춤).
+  성분 꼴 · 풍선 글뿐인 풀이는 **결정(12-11 — AAA)** — 그 줄마다 덧말. 남음 41. 남은 것(504차 후보): 497차 셈 목록 열아홉째부터(497차 번호 12543 — 지금은 밀림)
+  **(504차 풂 — 스무째 335차 도구 막대 줄까지)** · 같은 2.2.1 근거로 시간 닫힘 알림 가운데 같은 일을 할 다른 길이 없는 동작 든 알림(timing243 A6 「IFC 뷰어 열기」 ·
+  A7 「원래 주소 열기」 — elsewhere 없음) 셈 **(504차 풂)** · 공용 도구 첫 설치 끝 알림(site-kit) · 다른 앱 최근 문서 되돌리기 알림 시간(SKP · NC · DWG — 앱 사이 맞춤).
+  504차(503차 넘김 A6 · A7과 497차 「남음」 열아홉째 · 스무째 — 위 개발 절 504차 문단, `tests/app/soleaction504.test.ts`가 지킴): 「IFC 뷰어 열기」 · 「원래 주소 열기」 알림 9초는
+  **풀림(504차 — WCAG 2.2.1: 같은 일을 할 다른 길이 앱 안에 없는 알림 → 24시간, 20 Hour Exception — `SOLE_ACTION_MS`)**, 334차 줄 Enter 자판 글 · 밀도 칸 자동 완성은
+  **풀림 — 같음(MDN `enterkeyhint` · `autocomplete`)**, 335차 줄 도구 막대 DOM 넣기는 **결정(12-11 — aria-owns가 맞는 쓰임)** — 그 줄마다 덧말. 남음 39.
+  남은 것(505차 후보): 497차 셈 목록 스물한째부터(497차 번호 12548 — 335차 줄 「패널 complementary가 main 안 · 상태 줄 contentinfo · search 랜드마크 없음」; 지금은 밀림) ·
+  제목 막대 「OpenCAD 도구」 허브에 IFC 칸이 있으면 A6은 2.2.1 밖(다른 길)이었음 — 허브 자료는 포트폴리오 저장소(리드 확인 거리) · 공용 도구 첫 설치 끝 알림(site-kit) ·
+  다른 앱 오류 알림의 같은 꼴(다른 길 없는 단추 — SKP · NC · DWG 앱 사이 맞춤).
   371차(연결이 돌아와도 남던 끊김 글 — 위 개발 절 371차 문단, `tests/app/online371.test.ts` · `tests/app/offline310.test.ts`가 지킴): 끊긴 때 받지 못한 조각 글에 단
   「인터넷 연결이 끊겼습니다 — 연결되면 다시 시도하십시오.」가 연결된 뒤에도 시작 화면 오류 칸(다음 열기까지)·떠 있는 알림(닫힐 때까지)에 남던 것은 **풀림(371차 — 창 online에 그 덧붙임만 뗌)**.
   남은 것이던 끊긴 때 다시 열 길이 없어 단추 없이 뜬 열기 오류 알림(고른 · 끌어 놓은 파일)이 연결된 뒤에도 단추가 없던 것은 **풀림(372차 — 아래 줄)**.
