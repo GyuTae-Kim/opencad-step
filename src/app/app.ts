@@ -1418,10 +1418,10 @@ export class StepApp {
     });
     this.hostEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      // 494차: 오른쪽 누름 없이 와도 마우스·펜의 것이면 누른 자리(맥 Ctrl+누르기·Windows 펜 누르고 있기) — Pointer Events 4 §3.3.12: contextmenu는 PointerEvent,
-      // pointerType은 그 누름의 것·글쇠면 ''. Firefox·Safari는 MouseEvent(pointerType 없음 — MDN)라 아래 옛 길
+      // 494차: 오른쪽 누름 없이 와도 가리키는 장치(마우스·펜)의 것이면 누른 자리(맥 Ctrl+누르기·Windows 펜 누르고 있기 — e.x·y = clientX·Y) — Pointer Events 4
+      // §3.3.12: contextmenu는 PointerEvent, pointerType은 그 누름의 것·글쇠면 ''(손가락은 아래에서 돌아감). Firefox·Safari는 MouseEvent(pointerType 없음 — MDN)라 아래 옛 길
       const pt = (e as PointerEvent).pointerType;
-      const d = rightDown ?? (pt === 'mouse' || pt === 'pen' ? { x: e.clientX, y: e.clientY } : null);
+      const d = rightDown ?? (pt ? e : null);
       rightDown = null;
       // 터치 길게 누르기의 contextmenu는 TouchAim이 이미 다뤘다
       if (pt === 'touch') return;
