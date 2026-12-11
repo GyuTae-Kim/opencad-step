@@ -234,23 +234,27 @@ async function settle(): Promise<void> {
 // ───────────────────────── 랜드마크 표(README 개발 335차) ─────────────────────────
 
 const START = ['banner', 'main', 'region 「3D 보기」 ⊂ main', 'contentinfo'];
-const DOC = ['banner', 'main', 'region 「3D 보기」 ⊂ main', 'complementary 「제품·정보 패널」 ⊂ main', 'contentinfo'];
+// 505차: 패널은 이름 있는 section(region — APG 「complementary landmarks should be top level landmarks」, 전에는 main 안 complementary),
+// 나무 탭의 거르기 칸 묶음은 search 랜드마크(HTML `search` — 「search or filtering operation」) — landmark505가 지킴
+const DOC = ['banner', 'main', 'region 「3D 보기」 ⊂ main', 'region 「제품·정보 패널」 ⊂ main', 'contentinfo'];
+/** 나무 탭이 보이는 화면(새 문서의 처음 탭도 나무) */
+const TREE = ['banner', 'main', 'region 「3D 보기」 ⊂ main', 'region 「제품·정보 패널」 ⊂ main', 'search ⊂ region 「제품·정보 패널」', 'contentinfo'];
 /** 상태 → 랜드마크 표(모달은 대화 상자 안 랜드마크 — 0이 맞음) */
 const STATES: Record<string, string[]> = {
   '시작 화면': START,
   '시작 화면(최근 문서 있음)': ['banner', 'main', 'region 「3D 보기」 ⊂ main', 'region 「최근 문서」 ⊂ region 「3D 보기」', 'contentinfo'],
-  '모형 연 화면': DOC,
-  '패널 트리': DOC,
+  '모형 연 화면': TREE,
+  '패널 트리': TREE,
   '패널 속성': DOC,
   '패널 PMI': DOC,
   '패널 레이어': DOC,
   '패널 정보': DOC,
   '패널 닫힘(고른 부품 카드)': START,
-  '단면': DOC,
-  '분해': DOC,
-  '격리 띠': DOC,
-  '측정 띠': DOC,
-  '펼친 메뉴(앱 설정)': DOC,
+  '단면': TREE,
+  '분해': TREE,
+  '격리 띠': TREE,
+  '측정 띠': TREE,
+  '펼친 메뉴(앱 설정)': TREE,
   '대화 상자 표시 설정': [],
   '대화 상자 키 도움말': [],
   '대화 상자 그림 저장': [],
@@ -438,7 +442,7 @@ describe('335차 실제 앱: 상태마다 랜드마크 목록·규칙·랜드마
     none(bad, Object.entries(table).map(([k, v]) => `${k}: ${v.join(' · ')}`).join('\n'));
 
     // (마) 다섯 언어: 이름이 사전 넷에 있고 같은 역할끼리 겹치지 않음, 실제 앱을 English로 바꾸면 이름이 따라옴
-    const names = { region: ['3D 보기', '최근 문서'], complementary: ['제품·정보 패널'], dialog: MODALS };
+    const names = { region: ['3D 보기', '최근 문서', '제품·정보 패널'], dialog: MODALS };
     const dict = Object.fromEntries(LANGS.map((l) => [l, JSON.parse(read(`site/locales/${l}.json`)) as Record<string, string>]));
     const lang: string[] = [];
     for (const l of LANGS)
@@ -449,7 +453,7 @@ describe('335차 실제 앱: 상태마다 랜드마크 목록·규칙·랜드마
       }
     expect(lang).toEqual([]);
     const en = dict.en!;
-    const want = ['banner', 'main', `region 「${en['3D 보기']}」 ⊂ main`, `complementary 「${en['제품·정보 패널']}」 ⊂ main`, 'contentinfo'];
+    const want = ['banner', 'main', `region 「${en['3D 보기']}」 ⊂ main`, `region 「${en['제품·정보 패널']}」 ⊂ main`, `search ⊂ region 「${en['제품·정보 패널']}」`, 'contentinfo'];
     (document.querySelector('.language-list [data-language="en"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect([document.documentElement.lang, survey(document).marks]).toEqual(['en', want]), { timeout: 10_000, interval: 20 });
     await settle();

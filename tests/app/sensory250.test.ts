@@ -366,7 +366,8 @@ const SEQ: Seq[] = [
   { id: 'S1', media: M760, sel: '.measure-bar.measuring .mb-text', decl: 'order: 3', mark: 'pass', dom: [[APP, "this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }"]], why: '휴대폰 측정 띠: 글 칸(aria-live, Tab 칸 없음)만 둘째 줄 — DOM 종류 → 글 → 단추 = 넓은 화면 차례' },
   { id: 'S2', media: M760, sel: '.section-slider', decl: 'order: 9', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '휴대폰 단면 막대: 밀대만 둘째 줄 — 밀대와 숫자 칸은 같은 값, DOM = 넓은 화면 차례' },
   { id: 'S3', media: MSHEET, sel: `${TREE_GRID} > *`, decl: 'grid-column: 1 / -1', mark: 'pass', dom: [TREE_DOM], why: '시트 모델 트리 묶음: 거르기 결과 수(글)와 ⋯ 단추만 자리 바뀜 — Tab(거르기 칸 → ⋯ → 나무) 화면 그대로' },
-  { id: 'S4', media: MSHEET, sel: `${TREE_GRID} > .tree-search`, decl: 'grid-column: 1', mark: 'pass', dom: [TREE_DOM], why: '거르기 칸 왼쪽 칸(같은 줄)' },
+  // 505차: 격자 칸은 거르기 칸을 감싼 search 랜드마크(.tree-find — 안의 label.tree-search 그대로)
+  { id: 'S4', media: MSHEET, sel: `${TREE_GRID} > .tree-find`, decl: 'grid-column: 1', mark: 'pass', dom: [TREE_DOM], why: '거르기 칸 왼쪽 칸(같은 줄)' },
   { id: 'S5', media: MSHEET, sel: `${TREE_GRID} > .tree-tools`, decl: 'grid-column: 2', mark: 'pass', dom: [TREE_DOM], why: '⋯ 단추를 거르기 칸 옆 — DOM에서도 거르기 칸 뒤' },
   { id: 'S6', media: MSHEET, sel: `${TREE_GRID} > .tree-tools`, decl: 'grid-row: 2', mark: 'pass', dom: [TREE_DOM], why: '〃' },
   { id: 'S7', media: null, sel: '.dlg-hint', decl: 'grid-column: 1 / -1', mark: 'pass', dom: [[DIALOG, "h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null)"]], why: '대화 상자 줄 풀이를 다음 줄 전체 폭 — 넓이만(자리 바꿈 없음)' },

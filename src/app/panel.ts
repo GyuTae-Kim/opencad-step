@@ -152,7 +152,8 @@ export class Panel {
     this.body = h('div', { class: 'panel-body', role: 'tabpanel', id: 'panel-body' });
     this.foot = h('div', { class: 'panel-foot', 'aria-live': 'polite', hidden: true });
     // 187차: id는 크기 손잡이(resize.ts — 패널 첫 자식)가 aria-controls로 가리킨다(APG 창 가르개 — 손잡이는 주 패널을 가리킴)
-    this.el = h('aside', { class: 'panel', 'aria-label': '제품·정보 패널', id: 'panel', hidden: true }, h('div', { class: 'panel-head' }, this.tabsEl, close), this.body, this.foot);
+    // 505차: 패널은 main 안이라 이름 있는 section(region) — APG 「complementary landmarks should be top level landmarks」(전에는 main 안 aside)
+    this.el = h('section', { class: 'panel', 'aria-label': '제품·정보 패널', id: 'panel', hidden: true }, h('div', { class: 'panel-head' }, this.tabsEl, close), this.body, this.foot);
   }
 
   /** 문서 바꾸기(null이면 비움) */
@@ -411,7 +412,8 @@ export class Panel {
         this.renderBody();
       }
     });
-    const search = h('label', { class: 'tree-search' }, icon('search', 15), input);
+    // 505차: 거르기 칸 묶음은 search 랜드마크(HTML `search` — 「search or filtering operation」). label은 역할을 못 받아(ARIA in HTML) 밖에서 감싼다
+    const search = h('div', { class: 'tree-find', role: 'search' }, h('label', { class: 'tree-search' }, icon('search', 15), input));
     this.filterNote = filtering ? (res.matches ? `맞는 마디 ${fmtCount(res.matches)}개 (조상 마디와 함께 보입니다)` : '맞는 마디가 없습니다.') : '';
     const filterInfo = this.filterNote ? h('p', { class: 'hint filter-info' }, this.filterNote) : null;
 

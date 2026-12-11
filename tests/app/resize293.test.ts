@@ -104,7 +104,8 @@ function rectOf(el: Element): DOMRect {
     if (el.classList.contains('menu-point')) return box(parseFloat(el.style.left), parseFloat(el.style.top), 1, 1);
     if (el.classList.contains('menu')) return box(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0, el.offsetWidth, el.offsetHeight);
     if (el.closest('.toolbar')) return visible(el) ? box(100, 40, 36, 36) : box(0, 0, 0, 0);
-    if (el.matches('aside.panel')) {
+    // 505차: 패널은 이름 있는 section(전에는 aside)
+    if (el.matches('section.panel')) {
       if (!visible(el)) return box(0, 0, 0, 0);
       const px = (k: string): number => parseFloat((appRoot?.style.getPropertyValue(k) ?? '').replace(/^min\(/, ''));
       if (isNarrow()) {

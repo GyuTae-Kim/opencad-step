@@ -74,12 +74,13 @@ describe('175차: 앱 화면 영역과 랜드마크', () => {
       shown.filter((o) => landmark(o) && !!k.id && (o.getAttribute('aria-owns') ?? '').split(/\s+/).includes(k.id)).map(landmark);
     expect(shown.filter((k) => !landmark(k) && owners(k).length === 0).map((k) => k.className)).toEqual([]);
     expect(owners(tb.el)).toEqual(['banner']);
-    // 같은 종류 랜드마크 이름(banner·main·contentinfo는 하나씩이라 이름 없음): region 「3D 보기」·「최근 문서」, complementary 「제품·정보 패널」
+    // 같은 종류 랜드마크 이름(banner·main·contentinfo는 하나씩이라 이름 없음): region 「3D 보기」·「최근 문서」·「제품·정보 패널」
+    // (505차: 패널은 main 안이라 complementary가 아닌 이름 있는 section — APG 「complementary landmarks should be top level landmarks」)
     expect(APP).toMatch(/h\('section', \{ class: 'view', 'aria-label': '3D 보기' \}/);
     expect(APP).toMatch(/h\('section', \{ class: 'recent', 'aria-labelledby': 'recent-title'/);
     expect(APP).toMatch(/h\('h3', \{ id: 'recent-title' \}, '최근 문서'\)/);
-    expect(PANEL).toMatch(/h\('aside', \{ class: 'panel', 'aria-label': '제품·정보 패널'/);
-    const regions = ['3D 보기', '최근 문서'];
+    expect(PANEL).toMatch(/h\('section', \{ class: 'panel', 'aria-label': '제품·정보 패널'/);
+    const regions = ['3D 보기', '최근 문서', '제품·정보 패널'];
     expect(new Set(regions).size).toBe(regions.length);
   });
 

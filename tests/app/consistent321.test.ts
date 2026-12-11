@@ -379,7 +379,7 @@ describe('321차 실제 앱: 같은 일은 같은 이름·그림(가), 같은 �
       glyph: 'cube|sample',
       member: (c) => c.el === root.querySelector('.title-actions')?.children[1] || c.el === root.querySelector('.start-actions')?.children[1],
     },
-    { id: 'close-window', core: ['닫기'], glyph: 'close', member: (c) => c.el.matches('.dlg-close, .toast > .icon-btn') || c.el === root.querySelector('aside .icon-btn[aria-label="패널 닫기"]') },
+    { id: 'close-window', core: ['닫기'], glyph: 'close', member: (c) => c.el.matches('.dlg-close, .toast > .icon-btn') || c.el === root.querySelector('section.panel .icon-btn[aria-label="패널 닫기"]') }, // 505차: 패널은 이름 있는 section(전에는 aside)
     { id: 'unisolate', core: ['격리 풀기'], glyph: 'eye', member: (c) => c.el === field('isoOff') || (c.menu === '작업 메뉴' && c.keys === 'I') },
     { id: 'props', core: ['속성'], glyph: 'info', member: (c) => c.el === field('selProps') || (c.menu === '작업 메뉴' && c.name === '속성') },
     { id: 'multi', core: ['여러 개 고르기'], glyph: 'multi', member: (c) => c.el === field('selMulti') || (c.menu === '작업 메뉴' && c.el.getAttribute('role') === 'menuitemcheckbox') },
