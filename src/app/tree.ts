@@ -4,6 +4,7 @@
  * 형상 항목(입체·선 형상 묶음)이 둘 이상인 부품은 펼치면 자식 마디 앞에 몸체 줄을 둔다 — 열쇠 "마디 열쇠.차례"("0/2.3" = 그 부품의 셋째 형상 항목,
  * 입체 다음 선 형상 차례 — doc.ts nodeItems).
  */
+import { kindName } from '../archive';
 import { hasBodies, nodeItems, productAt, productCountKey, productKeyOf, subtreeItemIds, subtreeMeshIds, type ProductNode } from './doc';
 
 export interface TreeRow {
@@ -78,9 +79,12 @@ export function visibleRows(roots: readonly ProductNode[], expanded: ReadonlySet
 /**
  * 500차: 이름 거르기 견줌 글 — 대소문자를 접은 뒤 NFC(W3C Character Model: String Matching § 2.2.1 정준 같은 꼴은 같게,
  * § 3.2.2.3 「any Unicode case fold needs to be followed by Unicode normalization」). NFD로 쓴 이름(macOS 등)도 NFC 찾기 글(한글 입력기)로 걸린다 —
- * 보이는 이름 글자는 그대로
+ * 보이는 이름 글자는 그대로.
+ * 506차: 견주기 전에 보이지 않는 글자(archive.ts kindName의 340차 표 — 여린 붙임표·너비 없는 빈칸·잇개·방향 표시·가둠·낱말 잇개·BOM 등)를 뺀다
+ * (W3C Character Model § 2.6 「matches that ought to succeed to mysteriously fail」 — 찾기는 보이는 글자로). 전에는 `Bra`+U+200B+`cket` 이름이
+ * 「bracket」에 걸리지 않았다
  */
-const fold = (s: string): string => s.toLowerCase().normalize('NFC');
+const fold = (s: string): string => kindName(s).toLowerCase().normalize('NFC');
 
 /** 이름 거르기 글이 마디에 맞는지(이름·자리 이름·제품 번호, 대소문자·NFC/NFD 무시) */
 export function nodeMatches(n: ProductNode, query: string): boolean {

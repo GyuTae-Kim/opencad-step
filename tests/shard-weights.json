@@ -256,6 +256,7 @@
   "tests/app/remain500.test.ts": 28,
   "tests/app/remain502.test.ts": 33,
   "tests/app/remain503.test.ts": 45,
+  "tests/app/remain506.test.ts": 103,
   "tests/app/reopen284.test.ts": 4276,
   "tests/app/repeatknot433.test.ts": 357,
   "tests/app/requality.test.ts": 38,
