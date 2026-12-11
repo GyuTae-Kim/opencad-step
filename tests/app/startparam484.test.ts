@@ -3,7 +3,8 @@
  * 484차: 「보기 링크 복사」는 주소 줄의 문서 인자(?open=·?sample)가 지금 문서를 가리킬 때만 담는다.
  * 보기 링크(viewUrl)는 주소 줄을 그대로 쓰고 해시만 바꿔, 전에는 ?open=A(또는 ?sample)로 연 뒤 고르기·「주소로 열기」의 다른 주소로 B를 열고
  * 보기 링크를 복사하면 `?open=A#view=…` — 알림은 「파일은 담지 않으니 받는 사람도 같은 파일을 여십시오」인데 받는 사람의 앱은 A(예제)를 받아 B의 보기를 얹었다.
- * 주소 줄은 그대로 둔다 — 「다른 파일을 연 뒤에도 주소에 남은 ?open=이 새로 고침에서 그 링크 파일을 다시 여는 것」은 302차 사용자 결정 거리(링크가 북마크).
+ * 484차는 주소 줄을 그대로 뒀다(302차 사용자 결정 거리 — 링크가 북마크). 493차(리드 결정 12-11 — 12-10 결정 고침, SKP 483 꼴 · addressfit493): 다른 파일을 열면
+ * 주소 줄에서도 같은 판정(viewBase)으로 앞 문서 인자를 뺀다 — 아래 B를 연 뒤 주소 줄 기대는 보기 링크의 검색 인자와 같다(보기 아닌 해시 #keep 그대로).
  * - 진짜 앱(StepApp — jsdom, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker가 같은 해석 함수로 — openurl.test 틀): 가짜 fetch·클립보드.
  * - 대조(그대로): ?open=으로 연 문서가 보이는 동안 보기 링크는 ?open을 담는다(받는 사람이 같은 파일을 받음), 같은 주소를 다시 열어도 그대로. 받지 않는 ?open=은 오류 알림.
  * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함·vi.waitFor뿐. 18번: 가짜·주소는 파일 끝에 되돌림.
@@ -72,14 +73,14 @@ const A_CROSS = 'https://files.example/m/a.stp';
 const C_CROSS = 'https://files.example/m/c.stp';
 const REFUSED = 'http://files.example/a.stp';
 
-/** [시작 꼴, 시작 주소, 처음 문서(없으면 null), 주소 줄 검색 인자(B를 연 뒤에도 그대로 — 302차 결정 거리), 고르기로 b.stp를 연 뒤 보기 링크의 검색 인자] */
+/** [시작 꼴, 시작 주소, 처음 문서(없으면 null), 처음 주소 줄 검색 인자, 고르기로 b.stp를 연 뒤 보기 링크의 검색 인자(493차: 주소 줄도 같음)] */
 const AFTER_PICK: [label: string, start: string, first: string | null, bar: string, link: string][] = [
   ['같은 사이트 ?open=', `/?ref=forum&open=${encodeURIComponent(A_SAME)}#keep`, 'a.stp', `?ref=forum&open=${encodeURIComponent(A_SAME)}`, '?ref=forum'],
   ['?sample', '/?sample#keep', SAMPLE_NAME, '?sample', ''],
   ['받지 않는 ?open=(다른 사이트 http)', `/?open=${encodeURIComponent(REFUSED)}#keep`, null, `?open=${encodeURIComponent(REFUSED)}`, ''],
 ];
 
-describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문서 인자(?open·?sample)만 담는다 — 주소 줄은 그대로', () => {
+describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문서 인자(?open·?sample)만 담는다 — 493차부터 주소 줄도 같은 판정', () => {
   const saved = {
     href: location.href,
     worker: g.Worker,
@@ -201,18 +202,18 @@ describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문�
       false,
     );
 
-  it.each(AFTER_PICK)('%s로 시작한 뒤 고르기로 다른 파일(b.stp)을 열면 보기 링크에서 그 문서 인자를 뺀다(다른 인자·해시 그대로) — 주소 줄은 그대로', async (_label, start, first, bar, link) => {
+  it.each(AFTER_PICK)('%s로 시작한 뒤 고르기로 다른 파일(b.stp)을 열면 보기 링크에서 그 문서 인자를 뺀다(다른 인자·해시 그대로) — 493차: 주소 줄도', async (_label, start, first, bar, link) => {
     const { a, r, started } = launch(start);
     await started;
     await settle();
     expect([a.doc?.name ?? null, location.search]).toEqual([first, bar]);
     expect(await pickB(a)).toBe(true);
     await settle();
-    expect([a.doc?.name, location.search, location.hash, await viewLink(a), uncaught]).toEqual(['b.stp', bar, '#keep', [link, true], []]);
+    expect([a.doc?.name, location.search, location.hash, await viewLink(a), uncaught]).toEqual(['b.stp', link, '#keep', [link, true], []]);
     r.remove();
   });
 
-  it('다른 사이트 ?open=을 확인하고 연 뒤 「주소로 열기」로 다른 주소(c.stp)를 열면 보기 링크에서 ?open=A를 뺀다(넣은 주소를 담지는 않음) — 주소 줄은 그대로', async () => {
+  it('다른 사이트 ?open=을 확인하고 연 뒤 「주소로 열기」로 다른 주소(c.stp)를 열면 보기 링크에서 ?open=A를 뺀다(넣은 주소를 담지는 않음) — 493차: 주소 줄도', async () => {
     const { a, r, started } = launch(`/?open=${encodeURIComponent(A_CROSS)}#keep`);
     await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 5_000, interval: 10 });
     [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === '열기')!.click();
@@ -222,7 +223,7 @@ describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문�
     expect([a.doc?.name, a.doc?.link, location.search]).toEqual(['a.stp', A_CROSS, bar]);
     expect(await a.openUrl(C_CROSS)).toBe(true);
     await settle();
-    expect([a.doc?.name, a.doc?.link, location.search, await viewLink(a), fetched.at(-1), uncaught]).toEqual(['c.stp', C_CROSS, bar, ['', true], C_CROSS, []]);
+    expect([a.doc?.name, a.doc?.link, location.search, await viewLink(a), fetched.at(-1), uncaught]).toEqual(['c.stp', C_CROSS, '', ['', true], C_CROSS, []]);
     r.remove();
   });
 

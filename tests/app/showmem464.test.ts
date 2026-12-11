@@ -94,6 +94,8 @@ async function run(f: Fail): Promise<unknown[]> {
       return () => undefined;
     },
     retessellate: async () => undefined,
+    // 493차: 연 뒤 주소 줄 맞추기(fitAddress — 가짜 this는 주소를 다루지 않음)
+    fitAddress: () => undefined,
   };
   const read = async (): Promise<ArrayBuffer> => {
     if (f.read) throw f.read;

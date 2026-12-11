@@ -968,6 +968,8 @@ export class StepApp {
       return out.buffer;
     }, 'url', undefined, null, () => this.openUrl(url));
     if (ok && this.doc) this.doc.link = target.url;
+    // 493차: 받은 주소를 둔 뒤 주소 줄을 맞춘다(같은 링크면 그대로, 다른 주소면 앞 ?open을 뺌 — fitAddress)
+    if (ok) this.fitAddress();
     return ok;
   }
 
@@ -1139,6 +1141,8 @@ export class StepApp {
       if (res.surfaces) this.surfDocs.add(doc);
       this.showDoc(doc, carry, dlg);
       this.source = { name, read, input, quality };
+      // 493차: 주소 줄의 문서 인자를 새 문서에 맞춘다(주소로 연 문서는 받은 주소를 둔 뒤 openUrl이)
+      if (input !== 'url') this.fitAddress();
       doc.openMs = performance.now() - t0;
       this.lastError = null;
       this.updateAll();
@@ -3169,8 +3173,8 @@ export class StepApp {
 
   /**
    * 484차: 보기 링크의 바탕 주소 — 주소 줄의 문서 인자는 지금 문서를 가리킬 때만 담는다(?open은 지금 문서를 받은 주소일 때, ?sample은 예제일 때).
-   * 주소 줄은 그대로(302차 결정 거리 — 다른 파일을 연 뒤에도 남은 ?open이 새로 고침에서 그 링크 파일을 다시 엶). 전에는 ?open=A(·?sample)로 연 뒤 B를 열고
-   * 보기 링크를 복사하면 `?open=A#view=…` — 받는 사람의 앱은 A(예제)를 받아 B의 보기를 얹었다
+   * 전에는 ?open=A(·?sample)로 연 뒤 B를 열고 보기 링크를 복사하면 `?open=A#view=…` — 받는 사람의 앱은 A(예제)를 받아 B의 보기를 얹었다.
+   * 493차: 주소 줄도 이 판정 한 곳으로 맞춘다(fitAddress)
    */
   private viewBase(): string {
     const here = location.href;
@@ -3178,6 +3182,19 @@ export class StepApp {
     const link = this.doc?.link;
     const drop = [...((q.open !== null || q.openError !== null) && (!link || q.open !== link) ? ['open'] : []), ...(q.sample && this.source?.input !== 'sample' ? ['sample'] : [])];
     return drop.length ? new URL(withoutOnceParams(here, drop), here).href : here;
+  }
+
+  /**
+   * 493차(리드 결정 12-11 — 12-10 결정 고침, SKP 483과 같은 꼴): 새로 연 문서가 주소의 링크 파일(?open)·예제(?sample)가 아니면 주소 줄에서 그 인자만 뺀다
+   * (판정은 viewBase 한 곳 — 근거 MDN History replaceState: 지금 기록 항목을 고침, 주소는 지금 상태). 전에는 ?open=A로 연 뒤 B를 열어도 주소가 A를 가리켜
+   * 새로 고침·북마크가 A를 열었다. 그 링크 문서에 이미 건 보기 해시(#view= — 이 문서에 걸 보기가 아님)도 view만 뺀다(남기면 새로 고친 뒤 여는 문서에 앞 문서 보기를 얹음).
+   * 링크 문서를 보는 동안·같은 링크를 다시 열 때·열기 실패는 주소 그대로(부르는 자리가 성공한 새 문서 뒤뿐). 던지면 주소 그대로(303차 i18n.ts — 열기 성공 길을 깨지 않게)
+   */
+  private fitAddress(): void {
+    const here = location.href;
+    const base = this.viewBase();
+    if (base === here) return;
+    try { history.replaceState(history.state, '', this.pendingView ? base : viewUrl(base, {})); } catch { /* 주소는 그대로 */ }
   }
 
   /**
