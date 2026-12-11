@@ -113,6 +113,11 @@ const READ_SHARE = 0.3;
  * (20 Hour Exception — 문맥 잃음 안내와 같은 24시간, setTimeout 한도 안). 전에는 10초 — 올림·초점·숨은 탭이면 멈췄지만 끄기·고치기·늘이기가 아니었다
  */
 const RECENT_UNDO_MS = 24 * 60 * 60 * 1000;
+/**
+ * 504차(WCAG 2.2.1 — 503차와 같은 근거): 열기 오류 알림의 「IFC 뷰어 열기」·「원래 주소 열기」도 같은 일을 할 다른 길이 앱 안에 없어(시작 화면 오류 칸은 글만)
+ * 같은 20 Hour Exception 값으로 남긴다(같은 셈 한 곳). 전에는 9초 — 올림·초점이면 멈췄지만 끄기·고치기·늘이기가 아니었다. 동작 없는 오류 알림은 9초 그대로
+ */
+const SOLE_ACTION_MS = RECENT_UNDO_MS;
 
 /** window.opencadApp.state 꼴(자동 확인용) */
 export interface AppState {
@@ -1183,9 +1188,10 @@ export class StepApp {
       if (e instanceof ChunkGone) loadFailed(e, parts.join(' '), again, (_, a, n) => this.showError(n ? [...parts, n] : parts, a));
       // IFC(건축 BIM) 파일이면 같은 사이트의 OpenCAD IFC 뷰어를 새 탭으로 여는 단추(파일은 넘기지 않는다 — 그 앱에서 다시 고른다). 까닭 조각(parts[1] — friendlyError는
       // IFC 안내를 그대로 둔다)으로 가린다(오류 값을 다시 글로 풀면 내부 꼴 값이 콘솔에 두 번). 언어 쪽은 화면 언어(screenLanguage — 번역층이 고른 언어)
-      else if (parts[1] === IFC_MESSAGE) this.showError(parts, { label: 'IFC 뷰어 열기', run: () => window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener') });
+      else if (parts[1] === IFC_MESSAGE) this.showError(parts, { label: 'IFC 뷰어 열기', run: () => window.open(ifcViewerUrl(screenLanguage()), '_blank', 'noopener') }, SOLE_ACTION_MS);
       // 다른 사이트에서 받지 못함(CORS 막힘·연결 끊김): 그 사이트의 원래 주소(사용자가 받은 링크의 파일 주소 — GitHub 파일 쪽이면 그 쪽)를 새 창으로 — 거기서 내려받아 직접 연다
-      else if (e instanceof SiteFetchFailed) this.showError(parts, { label: '원래 주소 열기', run: () => window.open(e.page, '_blank', 'noopener') });
+      // 504차: 두 단추는 같은 일을 할 다른 길이 없어 알림을 24시간 남긴다(SOLE_ACTION_MS — WCAG 2.2.1 20 Hour Exception)
+      else if (e instanceof SiteFetchFailed) this.showError(parts, { label: '원래 주소 열기', run: () => window.open(e.page, '_blank', 'noopener') }, SOLE_ACTION_MS);
       else this.showError(parts);
       return false;
     } finally {
@@ -3906,11 +3912,12 @@ export class StepApp {
   /**
    * 오류 알림: 문장 조각(번역층이 조각마다 옮긴다 — 한 글로 이으면 뒤 조각이 변수로 잡혀 한국어로 남는다).
    * 225차: action이면 알림에 단추(받지 못한 조각의 「다시 시도」·「새로 고침」 — load), 닫는 함수를 돌려준다(같은 글 알림 하나 — dom.ts loadFailed)
+   * 504차: ms — 같은 일을 할 다른 길이 없는 단추면 SOLE_ACTION_MS(load의 IFC·다른 사이트 갈래), 그 밖은 9초
    */
-  private showError(parts: string[], action?: { label: string; run: () => void }): () => void {
+  private showError(parts: string[], action?: { label: string; run: () => void }, ms = 9000): () => void {
     this.lastErrorParts = parts;
     this.lastError = parts.join(' ');
-    const close = this.toast(parts, 'error', 9000, action);
+    const close = this.toast(parts, 'error', ms, action);
     this.updateAll();
     return close;
   }
