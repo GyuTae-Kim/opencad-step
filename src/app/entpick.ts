@@ -307,8 +307,11 @@ export function measurePicked(
   return { lines, annotations, approx: lines.some((l) => l.approx) };
 }
 
-/** 덧그림 색: 부품 사이 최소 거리는 흐린 색 */
-const PARTS_COLOR = '#8a94a6';
+/**
+ * 덧그림 색: 부품 사이 최소 거리는 흐린 색(코어가 선·점·글상자 테두리에 씀 — 글은 코어 글 색). 495차(WCAG 1.4.11 그래픽 3:1): 옛 #8a94a6은 밝은 테마 3D 바탕과
+ * 2.80:1이라 두 테마 바탕 모두 3:1 넘는 한 값(밝게 3.66·어둡게 3.73:1, 글상자 바탕 위도 넘음)
+ */
+const PARTS_COLOR = '#76808f';
 
 /**
  * 코어 덧그림(setAnnotations): 결과가 있으면 그 거리·각 선과 값 글, 원 개체는 중심 점.
