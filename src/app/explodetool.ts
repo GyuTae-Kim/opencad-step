@@ -138,7 +138,9 @@ export async function storeTweaks(b: RecentBackend | null, id: string, data: unk
   try {
     const e = b ? cleanEntries(await b.entries()).find((x) => x.id === id) : undefined;
     if (!b || !e) return false;
-    const base = { id: e.id, name: e.name, size: e.size, time: e.time };
+    // 498차: 모르는 칸(cleanEntries가 지님 — 새 판 앱이 더한 칸)도 그대로 — 전에는 아는 칸 넷만 다시 써 다른 판의 칸을 지웠다
+    const base = { ...e };
+    delete base.explode;
     await b.touch(data && typeof data === 'object' ? { ...base, explode: data } : base);
     return true;
   } catch {
