@@ -434,8 +434,9 @@ export class StepApp {
       ], '앱 설정');
     });
     this.applyTheme();
-    const tools = h('a', { class: 'btn link', href: TOOLS_URL, target: '_blank', rel: 'noopener', title: 'OpenCAD 도구 모음' }, icon('apps'), h('span', { class: 'btn-label' }, 'OpenCAD 도구'));
-    const gh = h('a', { class: 'btn link', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'));
+    // 494차(WCAG 3.2.5 — 기법 G201 보기 1, NC 497·SKP 483과 같은 꼴): 새 창으로 가는 링크는 접근 이름 끝에 「(새 창)」(보이는 글이 이름 앞머리 — 2.5.3)
+    const tools = h('a', { class: 'btn link', href: TOOLS_URL, target: '_blank', rel: 'noopener', title: 'OpenCAD 도구 모음', 'aria-label': 'OpenCAD 도구 (새 창)' }, icon('apps'), h('span', { class: 'btn-label' }, 'OpenCAD 도구'));
+    const gh = h('a', { class: 'btn link', href: REPO_URL, target: '_blank', rel: 'noopener', title: 'GitHub 소스 코드', 'aria-label': 'GitHub 소스 코드 (새 창)' }, icon('code'), h('span', { class: 'btn-label' }, 'GitHub'));
     // 276차: 파일 이름이라 브라우저 쪽 번역도 옮기지 않는다(번역층은 .doc-name으로 건너뛰지만 번역기는 translate="no"만 안다)
     this.docNameEl = h('span', { class: 'doc-name', translate: 'no' });
     // 290차: 끌리지 않게 — 크롬·파이어폭스는 페이지 그림 끌기에 파일('Files')을 실어, 머리 줄 그림을 잘못 끌면 「놓으면 STEP 파일을 엽니다」 덮개가 뜨고 놓으면 그 그림을 열어 오류 알림이 났다
@@ -1417,10 +1418,13 @@ export class StepApp {
     });
     this.hostEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      const d = rightDown;
+      // 494차: 오른쪽 누름 없이 와도 마우스·펜의 것이면 누른 자리(맥 Ctrl+누르기·Windows 펜 누르고 있기) — Pointer Events 4 §3.3.12: contextmenu는 PointerEvent,
+      // pointerType은 그 누름의 것·글쇠면 ''. Firefox·Safari는 MouseEvent(pointerType 없음 — MDN)라 아래 옛 길
+      const pt = (e as PointerEvent).pointerType;
+      const d = rightDown ?? (pt === 'mouse' || pt === 'pen' ? { x: e.clientX, y: e.clientY } : null);
       rightDown = null;
       // 터치 길게 누르기의 contextmenu는 TouchAim이 이미 다뤘다
-      if ((e as PointerEvent).pointerType === 'touch') return;
+      if (pt === 'touch') return;
       // 누르기 없이 온 것(3D 보기에 초점이 있을 때 메뉴 글쇠·Shift+F10 — 53차, 전에는 버렸다): 고른 것(없으면 빈 자리)의 작업 메뉴를 3D 보기 가운데에.
       // 그 자리를 고르지는 않는다. 가상 커서를 켠 동안은 그 키를 keysnap.ts가 먼저 받아 커서 자리 메뉴를 연다(64차 — 메뉴로 초점이 옮겨 여기는 건너뛴다).
       // 264차: 오른쪽 누름이 걸려 있으면 누른 지 1초가 지났어도 그 누름의 것 — Windows는 contextmenu가 단추를 뗄 때 와서, 1초 넘게 오른쪽으로 끌어 옮기거나(코어 이동)
