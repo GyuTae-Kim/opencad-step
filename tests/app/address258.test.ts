@@ -75,9 +75,11 @@ const KINDS: [name: string, re: RegExp][] = [
  * withoutOnceParams가 지울 이름 목록을 돌며 지운다(?recent·?share-error 그대로, 취소한 ?open). ?open 값 풀기는 site-kit resolveOpenUrl(같은 URL 풀기 — 셈 밖)
  * 484차(startparam484): app.ts href 5 → 4 — 보기 링크 복사(U13)의 두 자리가 바탕 주소 viewBase 하나로(지금 문서를 가리키지 않는 ?open·?sample을 뺌 —
  * 시작 물음 U7과 같은 parseStartQuery로 읽고 U9와 같은 withoutOnceParams로 뺌, 주소 줄은 그대로)
+ * 493차(addressfit493): app.ts href 4 → 5 — 다른 파일을 연 뒤 주소 줄 맞추기(fitAddress — viewBase 판정 한 곳을 지금 주소와 견줘 다르면 replaceState,
+ * 리드 결정 12-11: 12-10 결정 고침)
  */
 const SITES: Record<string, number[]> = {
-  [APP]: [1, 1, 4, 0, 0, 0, 1, 0],
+  [APP]: [1, 1, 5, 0, 0, 0, 1, 0],
   [FILES]: [0, 0, 0, 0, 1, 3, 0, 2],
   [I18N]: [0, 0, 2, 3, 0, 0, 0, 0],
   [VIEWLINK]: [0, 0, 0, 0, 0, 0, 0, 1],
