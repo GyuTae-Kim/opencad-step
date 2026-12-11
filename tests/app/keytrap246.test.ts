@@ -412,6 +412,17 @@ const ROWS: Row[] = [
     sites: { key: { [SECT]: 1 } },
     proof: [[SECT, "if (e.key === 'Escape') e.stopPropagation();"]],
   },
+  // 501차(pan501): 밀도 칸도 단면 칸(318차) 꼴 — Enter로 거절한 친 글을 칸에 남김(받는 글의 Enter·다른 키는 그대로 넘김)
+  {
+    id: 'K17',
+    at: 'propsview.ts:192',
+    keys: '받지 않는 글의 Enter(밀도 직접 입력 칸)',
+    what: '걸지 않고 친 글을 남겨 알림(받는 글은 막지 않아 change가 걺)',
+    exit: 'Tab 그대로',
+    verdict: 'pass',
+    sites: { key: { [PROPS]: 1 } },
+    proof: [[PROPS, "if (e.key !== 'Enter' || composing(e) || !refused()) return;"]],
+  },
   {
     id: 'K14',
     at: 'treeview.ts:364',
@@ -469,7 +480,8 @@ const sitesOf = (f: Fam): Record<string, number> => {
 };
 
 describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
-  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 23) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
+  // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter)
+  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 24) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
     for (const f of FAMS) {
       const got: Record<string, number> = {};
       for (const [file, t] of SRC) {
@@ -478,11 +490,11 @@ describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
       }
       expect([f, got]).toEqual([f, sitesOf(f)]);
     }
-    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 23]);
-    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([29, 11]);
+    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 24]);
+    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([30, 12]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
     expect(by('out')).toEqual(['T3', 'K3', 'K4']);
-    expect(by('pass')).toHaveLength(26);
+    expect(by('pass')).toHaveLength(27);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
   });
 

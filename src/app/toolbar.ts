@@ -97,6 +97,8 @@ export interface ToolbarHost {
   setView(v: ViewName): void;
   /** 315차: 대상점 쪽 확대·축소(코어 zoomBy — factor < 1이면 확대) — 두 손가락 벌리기의 한 번 누름 길(표준 뷰 메뉴) */
   zoomBy?(factor: number): void;
+  /** 501차: 모형을 화면에서 오른쪽(dx > 0)·위(dy > 0)로 화면 높이의 dx·dy배 — 끌기로만 되던 화면 이동의 한 번 누름 길(표준 뷰 메뉴, WCAG 2.5.7) */
+  panBy?(dx: number, dy: number): void;
   /** 홈 뷰로, 지금 보기를 홈으로 */
   goHome(): void;
   setHome(): void;
@@ -157,6 +159,11 @@ export class Toolbar {
           // 315차(WCAG 2.5.1 몸짓): 임의 배율은 두 손가락 벌리기·오므리기뿐이었다(휴대폰엔 휠·확대 키가 없다) — 한 번 누름 길. 휴대폰에서 굴리지 않고 닿게 위쪽(끝은 277차 키 도움말 자리)
           { label: '확대', sep: true, run: () => H.zoomBy?.(0.8) },
           { label: '축소', run: () => H.zoomBy?.(1.25) },
+          // 501차(WCAG 2.5.7 끄는 동작): 임의 화면 이동은 끌기뿐이었다 — 한 번 누름 길(모형이 그쪽으로, 끌기와 같은 방향 · 화면 높이의 1/5씩)
+          { label: '모형을 왼쪽으로', run: () => H.panBy?.(-0.2, 0) },
+          { label: '모형을 오른쪽으로', run: () => H.panBy?.(0.2, 0) },
+          { label: '모형을 위로', run: () => H.panBy?.(0, 0.2) },
+          { label: '모형을 아래로', run: () => H.panBy?.(0, -0.2) },
           ...VIEW_MENU.map((v, i): MenuItem => {
             const k = viewKeyOf(v);
             return { label: VIEW_LABELS[v], hint: k, keys: k && outsideKeys(k, H.lettersOutside !== false), sep: i === 0, run: () => H.setView(v) };

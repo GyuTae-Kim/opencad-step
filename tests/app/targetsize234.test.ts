@@ -944,7 +944,19 @@ const DRAGS: Drag[] = [
     tap: '뷰 큐브 누르기 26방향·「표준 뷰」 메뉴',
     verdict: 'design',
   },
-  { name: '3D 이동', at: [CORE_VIEWER, /'pan'/], key: '정해진 자리만 — F 전체 보기·「고른 부품 보기」·면 정면(임의 이동 키 없음)', keyEv: [[CORE_VIEWER, /if \(e\.key === 'f' \|\| e\.key === 'F'\) this\.fit\(\)/]], tap: '같은 정해진 자리', verdict: 'design' },
+  // 501차(WCAG 2.5.7 — 끌기로만 되던 임의 화면 이동의 한 번 누름 길): 「표준 뷰」 메뉴 「모형을 왼쪽으로」·「오른쪽으로」·「위로」·「아래로」(app.ts panBy → viewhelp panView → 코어 setCamera) —
+  // 메뉴 화살표·Enter로도 닿아 키보드 길이 생겼다(새 키 배정은 아님 — 315차 확대 꼴)
+  {
+    name: '3D 이동',
+    at: [CORE_VIEWER, /'pan'/],
+    key: '「표준 뷰」 메뉴 「모형을 왼쪽으로」 등 넷(메뉴 화살표·Enter — 501차), 정해진 자리 F 전체 보기·「고른 부품 보기」·면 정면',
+    keyEv: [
+      ['toolbar.ts', /\{ label: '모형을 왼쪽으로', run: \(\) => H\.panBy\?\.\(-0\.2, 0\) \}/],
+      [CORE_VIEWER, /if \(e\.key === 'f' \|\| e\.key === 'F'\) this\.fit\(\)/],
+    ],
+    tap: '「표준 뷰」 메뉴 「모형을 왼쪽으로」·「오른쪽으로」·「위로」·「아래로」(501차)',
+    verdict: 'alt',
+  },
   // 315차(WCAG 2.5.1 — 두 손가락 벌리기의 한 번 누름 길): 「표준 뷰」 메뉴 「확대」·「축소」(코어 zoomBy) — 메뉴 화살표·Enter로도 닿아 키보드 길이 생겼다(새 키 배정은 아님)
   {
     name: '3D 확대',
@@ -1141,9 +1153,10 @@ describe('236차: 포인터 끌기(WCAG 2.5.7)와 키보드 길', () => {
     for (const [n, k] of Object.entries(KBD)) if (k.drag) expect(DRAGS.map((d) => d.name), n).toContain(k.drag);
   });
 
-  // 315차: 3D 확대는 「표준 뷰」 메뉴 「확대」·「축소」(app.ts zoomBy → 코어 zoomBy, toolbar.ts 항목)로 표를 고쳤다(verdict alt) — 돌리기·이동은 그대로 키 없음
-  it('3D 임의 돌리기·이동은 키가 없다(고르지 않음 — 새 키 배정, 코어 orbitBy는 있고 화면 이동 함수는 없음), 확대는 315차 메뉴 길: 앱이 그 함수를 부르는 자리가 바뀌면 표를 고친다', () => {
-    expect(DRAGS.filter((d) => d.verdict === 'design').map((d) => d.name)).toEqual(['3D 돌리기', '3D 이동']);
+  // 315차: 3D 확대는 「표준 뷰」 메뉴 「확대」·「축소」(app.ts zoomBy → 코어 zoomBy, toolbar.ts 항목)로 표를 고쳤다(verdict alt) — 돌리기는 그대로 키 없음
+  // 501차: 3D 이동은 「표준 뷰」 메뉴 넷(app.ts panBy → viewhelp panView → 코어 setCamera)으로 verdict alt — 코어에 화면 이동 함수는 여전히 없음
+  it('3D 임의 돌리기는 키가 없다(고르지 않음 — 새 키 배정, 코어 orbitBy는 있음), 확대는 315차·이동은 501차 메뉴 길: 앱이 그 함수를 부르는 자리가 바뀌면 표를 고친다', () => {
+    expect(DRAGS.filter((d) => d.verdict === 'design').map((d) => d.name)).toEqual(['3D 돌리기']);
     // 부르는 자리는 app.ts zoomBy(this.viewer?.zoomBy(f)) 하나 — toolbar.ts 메뉴 항목은 선택 호스트 함수 `H.zoomBy?.(…)`라 이 꼴에 걸리지 않는다(DRAGS keyEv가 그 줄을 본다)
     expect(SRC.filter(([, t]) => /\.(orbitBy|zoomBy|panBy)\(/.test(t)).map(([f]) => f)).toEqual(['app.ts']);
     const core = read(CORE_VIEWER);

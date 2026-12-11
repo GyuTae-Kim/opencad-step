@@ -2518,6 +2518,12 @@ export class StepApp {
     this.viewer?.zoomBy(f);
   }
 
+  /** 501차(WCAG 2.5.7): 표준 뷰 메뉴 「모형을 왼쪽으로」 등(끌기로만 되던 화면 이동의 한 번 누름 길 — 계산은 나눠 받는 조각 viewhelp panView) */
+  panBy(dx: number, dy: number): void {
+    const v = this.viewer;
+    if (v && this.ent) v.setCamera(this.ent.panView(v.getCamera(), dx, dy));
+  }
+
   setProjection(p: Projection): void {
     this.viewer?.setProjection(p);
     this.toolbar.refresh();
