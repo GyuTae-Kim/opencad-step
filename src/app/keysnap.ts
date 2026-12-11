@@ -36,7 +36,7 @@ import {
   type Viewer3d,
 } from 'opencad-viewer3d';
 import { VIEW_KEYS } from 'opencad-viewer3d/viewkeys';
-import type { Fmt } from './display';
+import { chipText, type Fmt } from './display';
 import type { StepDoc } from './doc';
 import { h } from './dom';
 import { shortcutKey } from './keys';
@@ -196,7 +196,8 @@ export function keyHelpBody(v: Pick<Viewer3d, 'keyboardSnap'>): HTMLElement[] {
     h(
       'table',
       { class: 'key-help', 'aria-labelledby': 'dlg-title' },
-      h('tbody', {}, ...rows.map(([k, what]) => h('tr', {}, h('th', { scope: 'row' }, h('kbd', { translate: 'no' }, k)), h('td', {}, what)))),
+      // 496차: 독일어 화면은 키 칸도 Umschalt·Eingabe(chipText — 같은 상자의 풀이 글과 한 갈래)
+      h('tbody', {}, ...rows.map(([k, what]) => h('tr', {}, h('th', { scope: 'row' }, h('kbd', { translate: 'no' }, chipText(k))), h('td', {}, what)))),
     ),
     h('p', { class: 'hint' }, '두 점 측정에서 가상 커서가 꺼져 있고 마우스가 3D 보기 위에 있으면 화살표는 방향 잠금입니다(→ X축 · ← Y축 · ↑ Z축 · ↓ 지금 방향).'),
     // 116차: 마우스 미리 보기 Tab 후보 돌리기(코어 0.116.0 tabCycle — measureSnapOptions가 켠다)

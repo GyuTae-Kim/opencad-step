@@ -218,11 +218,14 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: '칸 — 분해 거리는 aria-invalid·설명(242차), 단면·밀도는 보이던 값으로 되돌림(155차)',
     verdict: '나',
-    sites: { [`${EXPT} host.toast`]: 1, [`${SECT} host.toast`]: 1, [`${PROPS} host.toast`]: 1 },
+    // 496차: 받는 끝 밖(단면 위치 — 장면 범위, 밀도 — 100 g/cm³ 넘음) 경고 둘을 더함(같은 warn·5초, 칸 되돌림 — fields496)
+    sites: { [`${EXPT} host.toast`]: 1, [`${SECT} host.toast`]: 2, [`${PROPS} host.toast`]: 2 },
     proof: [
       [EXPT, /this\.host\.toast\(msg, 'warn', 5000\);\s*\/\/[^\n]*\n\s*this\.field\?\.invalid\?\.\(msg\);/],
       [SECT, /this\.host\.toast\?\.\('단면 위치를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오\.', 'warn', 5000\);/],
+      [SECT, /this\.host\.toast\?\.\('단면 위치가 모형 범위 밖입니다 — 모형 안의 위치를 쳐 넣으십시오\.', 'warn', 5000\);/],
       [PROPS, /host\.toast\?\.\('밀도를 바꾸지 않았습니다 — 0보다 큰 수를 쳐 넣으십시오\(g\/cm³\)\.', 'warn', 5000\);/],
+      [PROPS, /host\.toast\?\.\('밀도를 바꾸지 않았습니다 — 100 g\/cm³ 이하인 수를 쳐 넣으십시오\.', 'warn', 5000\);/],
     ],
   },
   {
@@ -424,13 +427,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 파일 주소로 열기(openurl): 「원래 주소 열기」(A7)·받지 않는 주소(E1)·파일 링크 복사 안내(I2)·대체 길 경고(W7)를 더해 갈래 19 → 20·70 → 74·동작 든 자리 14 → 15·읽기만 56 → 59
   // 공유용 HTML로 저장(sharehtml): 공유 모듈 받지 못함(A2)·까닭 글(E3)·저장 안내(I2)를 더해 74 → 77·동작 든 자리 15 → 16·읽기만 59 → 61
   // 491차: 문맥을 끝내 못 되찾을 때 할 일 안내(K1)를 더해 77 → 78·읽기만 61 → 62
-  it('알림을 띄우는 자리 78이 파일·부르는 꼴마다 갈래 20의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 16·읽기만 62, 어기는 것 0', () => {
+  // 496차: 숫자 칸 받는 끝 밖 경고 둘(W1 — 단면 위치·밀도, fields496)을 더해 78 → 80·읽기만 62 → 64
+  it('알림을 띄우는 자리 80이 파일·부르는 꼴마다 갈래 20의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 16·읽기만 64, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 78, 16, 62]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 80, 16, 64]);
     // 판정: 동작이 든 갈래는 (가), 읽기만은 (나), 20시간 넘는 것만 keep — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.action ? '가' : r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

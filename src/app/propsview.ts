@@ -152,7 +152,9 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   });
   // 밀도 직접 넣기(g/cm³). 248차(WCAG 3.3.2): min은 받는 값 가운데 간격 위의 가장 작은 값(= step — 간격 바탕이 min이라 격자 그대로) — 0은 받지 않는데
   // 전에는 min 0이라 돌림 단추가 0까지 내려가고 브라우저·화면 읽기(돌림 칸 최솟값)도 0을 받는 값으로 봤다
-  const inp = h('input', { type: 'number', class: 'dlg-input', min: '0.01', step: '0.01', inputmode: 'decimal', 'aria-label': '밀도 직접 입력(g/cm³)', placeholder: 'g/cm³' }) as HTMLInputElement;
+  // 496차(HTML max · WCAG 3.3.1·3.3.3 — 결정(12-11 — 원칙: 물리적으로 뜻 있는 넉넉한 끝)): max 100 g/cm³(가장 무거운 원소 오스뮴 22.59의 네 배 넘게) —
+  // 전에는 끝이 없어 99999999999 g/cm³ 같은 수를 말없이 받았다
+  const inp = h('input', { type: 'number', class: 'dlg-input', min: '0.01', max: '100', step: '0.01', inputmode: 'decimal', 'aria-label': '밀도 직접 입력(g/cm³)', placeholder: 'g/cm³' }) as HTMLInputElement;
   // 292차(숫자 칸 경계값): 받은 밀도를 유효 열다섯 자리로 다시 보인다 — 여섯 자리라 99999999999 g/cm³가 「100000000000」으로 보여 칸 글과 쓰는 값이 달랐다
   // (× 1000 ÷ 1000 찌꺼기는 열다섯 자리에서도 숨는다 — 2.5·10·7.85는 같은 글)
   const shown = d.density === null ? '' : String(Number((d.density / 1000).toPrecision(15)));
@@ -165,6 +167,10 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
     if (inp.validity.badInput || (s && !(g > 0 && Number.isFinite(g * 1000)))) {
       inp.value = shown;
       host.toast?.('밀도를 바꾸지 않았습니다 — 0보다 큰 수를 쳐 넣으십시오(g/cm³).', 'warn', 5000);
+    } else if (g > 100) {
+      // 496차: 받는 끝(max) 밖 — 앞 밀도를 지키고 끝을 알린다
+      inp.value = shown;
+      host.toast?.('밀도를 바꾸지 않았습니다 — 100 g/cm³ 이하인 수를 쳐 넣으십시오.', 'warn', 5000);
     } else host.setDensity(s ? g * 1000 : null);
   });
   const custom = h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '밀도 직접 입력(g/cm³)'), inp);
