@@ -8,8 +8,11 @@ import type { RangeSelection, Viewer3d } from 'opencad-viewer3d';
 import type { EdgePick } from './edges';
 import type { FacePick } from './faces';
 
-/** 고른 면 경계 색(청록 — 부품 강조색과 다르게) */
-const FACE_EDGE = [0.05, 0.8, 0.95, 1] as const;
+/**
+ * 고른 면 경계 색(청록 — 부품 강조색과 다르게). 495차(WCAG 1.4.11 그래픽 3:1): 옛 밝은 청록 [0.05, 0.8, 0.95]은 밝은 테마 3D 바탕(#f4f5f7)과 1.76:1이라
+ * 같은 색상에서 어둡게 — 두 테마 바탕 모두 3:1 넘는 한 값(밝게 3.71·어둡게 3.68:1; 테마마다 나누지 않아 테마가 바뀌어도 다시 넘길 일 없음)
+ */
+const FACE_EDGE = [0, 0.54, 0.66, 1] as const;
 
 /** 3D에 그릴 강조: 면·모서리가 있으면 그것만(구간 + 선), 아니면 항목 강조 ids와 구간 ranges */
 export interface Hi {

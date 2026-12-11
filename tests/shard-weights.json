@@ -38,6 +38,7 @@
   "tests/app/context316.test.ts": 10994,
   "tests/app/contextlost297.test.ts": 3048,
   "tests/app/contrast.test.ts": 252,
+  "tests/app/contrast495.test.ts": 63,
   "tests/app/core-split.test.ts": 885,
   "tests/app/corelimit386.test.ts": 69,
   "tests/app/ctoaxes438.test.ts": 304,
