@@ -92,7 +92,7 @@ const treeNames = (d: StepDoc) => {
 const want = (n: Record<string, string>) => [n['~R~'], n['~P1~'], n['~I1~'], n['~P1~'], n['~P2~'], n['~I2~'], n['~P2~'], n['~P3~'], n['~I3~'], n['~P3~']];
 /** 파일 정보 탭 「파일 머리」 줄(이름 → 값) */
 function headRows(d: StepDoc): Record<string, string> {
-  const sec = infoView(d, new Fmt('mm')).find((s) => s.querySelector('h3')?.textContent === '파일 머리');
+  const sec = infoView(d, new Fmt('mm')).find((s) => s.querySelector('h2')?.textContent === '파일 머리');
   return Object.fromEntries([...(sec?.querySelectorAll('.prop-row') ?? [])].map((r) => [r.querySelector('dt')!.textContent!, r.querySelector('dd')!.textContent!]));
 }
 const diff = (bad: string[], what: string, got: unknown, exp: unknown) => {

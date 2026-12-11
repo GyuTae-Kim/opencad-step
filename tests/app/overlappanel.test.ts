@@ -94,7 +94,7 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.kit = PV;
     document.body.append(panel.el);
     panel.show(d);
-    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사')!;
+    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사')!;
     // 멈추기·결과 지우기는 묶음의 맨 끝 단추, 쌍 이름 단추는 그 앞
     const stop = () => [...sec().querySelectorAll<HTMLElement>('button')].at(-1)!;
     const pairs = () => [...sec().querySelectorAll<HTMLElement>('.link-btn')];
@@ -152,7 +152,7 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.kit = PV;
     document.body.append(panel.el);
     panel.show(d);
-    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사');
+    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사');
     const last = () => [...sec()!.querySelectorAll<HTMLElement>('button')].at(-1)!;
     const check = () => [...panel.el.querySelectorAll<HTMLElement>('.tree-tools .btn')].find((b) => b.textContent === '간섭 검사')!;
     // 결과 뒤 「결과 지우기」: 묶음이 빠지고 초점은 그 위 나무 도구 줄의 「간섭 검사」로(전에는 53차 차례가 빠진 묶음 뒤 칸으로 — 여기서는 칸이 없어 body)
@@ -225,7 +225,7 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.kit = PV;
     document.body.append(panel.el);
     panel.show(d);
-    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사')!;
+    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사')!;
     // 200쌍: 모두 보이고 안내 없음
     d.interference = { running: false, done: 0, total: 0, result: many(200) };
     panel.onInterference();
@@ -264,7 +264,7 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.kit = PV;
     document.body.append(panel.el);
     panel.show(d);
-    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사')!;
+    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사')!;
     const lists = () => [...sec().querySelectorAll<HTMLElement>('[role=list]')];
     const names = (el: Element) => [...el.querySelectorAll('.link-btn')].map((b) => b.textContent);
     // 겹친 부피 계산 중: 이름 줄 자신이 항목(감싸지 않음)
@@ -384,7 +384,7 @@ describe('간섭 검사: 겹친 부피', () => {
     document.body.append(panel.el);
     d.interference = { running: false, done: 0, total: 0, result };
     panel.show(d);
-    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h3')?.textContent === '간섭 검사')!;
+    const sec = () => [...panel.el.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '간섭 검사')!;
     const pairs = () => [...sec().querySelectorAll<HTMLElement>('.link-btn')];
     const marks = () => pairs().map((b) => [b.classList.contains('sel'), b.getAttribute('aria-current')]);
     const none = [

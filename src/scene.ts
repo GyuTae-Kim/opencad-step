@@ -501,6 +501,16 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       const sv = a[is3 ? n - 2 : n - 1];
       const sc = sv == null || typeof sv === 'symbol' ? 1 : num(sv);
       if (!(sc > 0 && Number.isFinite(sc))) return null;
+      // 491차: 복합 꼴에 축마다 배율 부분(CARTESIAN_TRANSFORMATION_OPERATOR_3D_NON_UNIFORM — STEP 스키마 밖, IFC 개체)이 들면 IFC 뜻
+      // (Scl2 := NVL(scale2, Scl)·Scl3 := NVL(scale3, Scl), WR Scl2·Scl3 > 0)대로 셈해 고른 배율과 다르거나 0 이하면 읽지 못한 배치(null) —
+      // 전에는 그 부분을 읽지 않아 축마다 늘여야 할 모양을 고른 배율로 말없이 그렸다. 생략·같은 값은 IFC 뜻도 고른 배율이라 그대로
+      const nu = e.parts ? partOf(e, 'CARTESIAN_TRANSFORMATION_OPERATOR_3D_NON_UNIFORM')?.args : undefined;
+      if (nu) {
+        const [sv2, sv3] = nu;
+        const s2 = sv2 == null || typeof sv2 === 'symbol' ? sc : num(sv2);
+        const s3 = sv3 == null || typeof sv3 === 'symbol' ? sc : num(sv3);
+        if (!(Math.abs(s2 - sc) <= 1e-10 * sc && Math.abs(s3 - sc) <= 1e-10 * sc)) return null;
+      }
       const org = geom.point(refId(a[is3 ? n - 3 : n - 2]));
       const ax2 = axis(is3 ? n - 4 : n - 3);
       const ax1 = axis(is3 ? n - 5 : n - 4);

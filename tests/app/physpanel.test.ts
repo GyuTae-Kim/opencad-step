@@ -247,7 +247,7 @@ describe('167차: 이름·값 줄은 묶음마다 dl 하나 안의 dt(이름)·d
     };
   };
   const OK = { dls: 1, inDl: true, onlyRows: true, cells: ['dt.k dd.v'] };
-  const titled = (root: Element, t: string) => [...root.querySelectorAll<HTMLElement>('section.prop-group')].find((s) => s.querySelector('h3')?.textContent === t)!;
+  const titled = (root: Element, t: string) => [...root.querySelectorAll<HTMLElement>('section.prop-group')].find((s) => s.querySelector('h2')?.textContent === t)!;
 
   it('속성 탭: 부품 속성(파일 글 값 포함)·물리 속성(계산 중·정확도 줄 포함), 안내 글·재질 칸은 dl 밖. 정보 탭 묶음마다도. 스타일은 dl·dd 기본 여백을 지운다', () => {
     const def = stepToSceneDeferred(twoParts(), { name: 'a.stp' });
@@ -272,14 +272,14 @@ describe('167차: 이름·값 줄은 묶음마다 dl 하나 안의 dt(이름)·d
     // 계산 중 줄·정확도 줄도 같은 dl 안(줄 클래스 그대로 — onProps가 '.prop-row.pending.acc .v'로 찾는다)
     expect(phys.querySelector('dl > .prop-row.pending.acc > dd.v')!.textContent).toBe('곡면 적분 계산 중(입체 0/2)');
     expect(rows(phys)['부피']).toBe('계산 중…');
-    expect([...phys.children].map((c) => c.tagName)).toEqual(['H3', 'DL', 'LABEL', 'LABEL', 'P']);
+    expect([...phys.children].map((c) => c.tagName)).toEqual(['H2', 'DL', 'LABEL', 'LABEL', 'P']);
     panel.el.remove();
     // 정보 탭(뷰어 조각): 줄이 있는 묶음마다 dl 하나, 경고 묶음은 dl 없음
     const inline = createDoc('a.stp', 1, { scene: stepToScene(twoParts(), { name: 'a.stp' }), ms: 1 });
     const secs = infoView(inline, new Fmt('mm'));
     const withRows = secs.filter((s) => s.querySelector('.prop-row'));
-    expect(withRows.map((s) => s.querySelector('h3')!.textContent)).toEqual(expect.arrayContaining(['문서', '단위', '통계']));
-    for (const s of withRows) expect(shape(s), s.querySelector('h3')!.textContent!).toEqual(OK);
+    expect(withRows.map((s) => s.querySelector('h2')!.textContent)).toEqual(expect.arrayContaining(['문서', '단위', '통계']));
+    for (const s of withRows) expect(shape(s), s.querySelector('h2')!.textContent!).toEqual(OK);
     expect(secs.filter((s) => !s.querySelector('.prop-row')).every((s) => !s.querySelector('dl'))).toBe(true);
     const file = withRows[0]!.querySelector('dd')!;
     expect([file.className, file.getAttribute('translate'), file.textContent]).toEqual(['ftext v', 'no', 'a.stp']);

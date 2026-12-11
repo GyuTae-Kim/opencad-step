@@ -435,7 +435,7 @@ const CELLS: Cell[] = [
   { id: 'N14', sel: '.panel-foot', what: '패널 아래 띠', mode: 'wrap' },
   { id: 'N15', sel: '.prop-row .k', what: '사용자 속성 이름', mode: 'wrap' },
   { id: 'N16', sel: '.prop-row .v', what: '속성·정보 탭 값', mode: 'wrap' },
-  { id: 'N17', sel: '.prop-group h3', what: '물리 속성 묶음 제목(몸체 이름·묶음 이름표)', mode: 'wrap' },
+  { id: 'N17', sel: '.prop-group h2', what: '물리 속성 묶음 제목(몸체 이름·묶음 이름표 — 491차 h3 → h2)', mode: 'wrap' },
   { id: 'N18', sel: '.warn-list li', what: '정보 탭 경고(개체 이름)', mode: 'wrap' },
   { id: 'N21', sel: '.view-btn', what: '저장된 보기 버튼', mode: 'ellipsis' },
   { id: 'N22', sel: '.menu-file', what: '겹친 것 고르기 이름', mode: 'ellipsis' },

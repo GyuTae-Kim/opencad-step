@@ -93,6 +93,8 @@ const SITES: Site[] = [
   { id: 'T17', file: 'src/convert/tool.ts', kind: 'setTimeout', n: 1, start: 'STEP STL 변환 쪽 내려받기 임시 주소 거두기', stop: '한 번(4초 뒤 거둠)', idle: '한 번', proof: [/setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/] },
   // 규격 부품 CAD 쪽(앱 밖 다른 쪽): STEP·DXF 받기마다 임시 주소 거두기 한 번(STEP STL 변환 쪽 T17과 같은 꼴)
   { id: 'T20', file: 'src/parts/page.ts', kind: 'setTimeout', n: 1, start: '규격 부품 CAD 쪽 내려받기 임시 주소 거두기', stop: '한 번(4초 뒤 거둠)', idle: '한 번', proof: [/setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/] },
+  // 491차: 그래픽 문맥을 잃을 때마다 10초 시계 하나(되찾지 못했으면 할 일 안내) — 되찾음·다음 잃음·듣기 풂이 지운다(dropHint, stuckcontext491)
+  { id: 'T21', file: 'src/app/gpucontext.ts', kind: 'setTimeout', n: 1, start: '문맥 잃음 — 10초 뒤 할 일 안내', stop: '한 번(울림)·되찾음·다음 잃음·풂(dropHint의 clearTimeout)', idle: '한 번', proof: [/hintTimer = setTimeout\(\(\) => \{/, /const dropHint = \(\): void => \{\s*clearTimeout\(hintTimer\);/] },
 ];
 
 /** 311차 고침 줄(F1 — sectionbar.ts place) */
@@ -102,7 +104,7 @@ const F1_OLD = /const w = v\?\.canvas\.clientWidth \?\? 0;/;
 // ───────────────────────── 1부: 소스 글 ─────────────────────────
 
 describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길', () => {
-  it('rAF 12·setTimeout 19(STEP STL 변환 쪽·규격 부품 CAD 쪽 하나씩 더함)·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
+  it('rAF 12·setTimeout 20(STEP STL 변환 쪽·규격 부품 CAD 쪽 하나씩 더함, 491차 문맥 10초 안내 하나)·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
     const off: string[] = [];
     for (const kind of ['requestAnimationFrame', 'setTimeout', 'requestIdleCallback'] as const) {
       const want: Record<string, number> = {};

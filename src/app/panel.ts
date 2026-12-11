@@ -103,7 +103,7 @@ export function interferenceLabel(d: StepDoc, p: InterferencePair): string {
 const FOCUSABLE = 'button, input, select, a[href]';
 
 const section = (title: string | (Node | string)[], ...children: (HTMLElement | null)[]): HTMLElement =>
-  h('section', { class: 'prop-group' }, h('h3', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
+  h('section', { class: 'prop-group' }, h('h2', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
 
 /**
  * 간섭 쌍 버튼 강조: 고른 묶음 이름표가 그 쌍 이름표(data-pair)이면 `.sel`과 `aria-current="true"`(184차 — 쌍 목록에서 지금 3D 보기에 강조한 쌍.

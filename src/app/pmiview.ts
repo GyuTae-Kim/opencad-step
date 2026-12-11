@@ -77,7 +77,7 @@ export interface PmiView {
 export type PmiHost = Pick<PanelHost, 'setPmiVisible' | 'selectItems' | 'showPmiFaces' | 'applySavedView'>;
 
 const section = (id: string, title: string, ...children: (HTMLElement | null)[]): HTMLElement =>
-  h('section', { class: 'prop-group' }, h('h3', { id }, title), ...children.filter((c): c is HTMLElement => !!c));
+  h('section', { class: 'prop-group' }, h('h2', { id }, title), ...children.filter((c): c is HTMLElement => !!c));
 
 /** 의미 PMI 이름 단추(면에 이어진 줄)의 누르기 풀이 — 말풍선과 손가락 기기 안내 줄이 같은 글(같은 사전 항목) */
 const SEM_TAP = '누르면 이 PMI가 가리키는 면을 강조하고 맞춰 봅니다';

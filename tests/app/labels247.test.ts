@@ -259,7 +259,7 @@ const ROWS: Row[] = [
     basis: 'icon',
     site242: 'src/app/panel.ts input.tree-filter[search]',
     sel: 'input.tree-filter',
-    find: (el) => [el.closest('label.tree-search')?.querySelector(':scope > svg.icon'), el.closest('section.prop-group')?.querySelector(':scope > h3')],
+    find: (el) => [el.closest('label.tree-search')?.querySelector(':scope > svg.icon'), el.closest('section.prop-group')?.querySelector(':scope > h2')],
     proof: [
       [PANEL, "const search = h('label', { class: 'tree-search' }, icon('search', 15), input);"],
       [PANEL, "this.body.append(section('모델 트리', search, filterInfo, tools, this.tree?.el ?? null, more));"],
@@ -829,7 +829,7 @@ describe('247차: 그린 칸마다 보이는 이름표·안내(jsdom — 앱 틀
     // 표 밖 칸·자리 글만인 칸(이름 거르기 꼴인데 돋보기 없음)·휴대폰 밖에서 숨긴 값 글
     document.body.innerHTML = [
       '<input class="new-field" aria-label="새 칸">',
-      '<section class="prop-group"><h3>모델 트리</h3><label class="tree-search"><input type="search" class="tree-filter" placeholder="거르기" aria-label="거르기"></label></section>',
+      '<section class="prop-group"><h2>모델 트리</h2><label class="tree-search"><input type="search" class="tree-filter" placeholder="거르기" aria-label="거르기"></label></section>',
       '<div><span class="explode-label">분해</span><input type="range" class="explode-slider"><span class="explode-val">0%</span></div>',
     ].join('');
     const got = audit(document.body, [

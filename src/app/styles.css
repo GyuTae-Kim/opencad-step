@@ -1095,8 +1095,9 @@ body.resizing .viewer-host {
 .prop-group {
   padding: 6px 10px 2px;
 }
-/* 273차(WCAG 1.4.10): 묶음 제목에 든 파일 글(물리 속성 · 몸체 이름·레이어·PMI·간섭 쌍 이름)도 줄을 바꾼다 — 빈칸 없는 긴 이름이 패널 폭을 넘어 패널을 옆으로 굴려야 보였다 */
-.prop-group h3 {
+/* 273차(WCAG 1.4.10): 묶음 제목에 든 파일 글(물리 속성 · 몸체 이름·레이어·PMI·간섭 쌍 이름)도 줄을 바꾼다 — 빈칸 없는 긴 이름이 패널 폭을 넘어 패널을 옆으로 굴려야 보였다
+   491차: 제목 단계 h3 → h2(h1 다음 단계를 건너뛰지 않음 — W3C WAI Headings); 크기·여백·굵기를 모두 여기서 정해 꼴은 그대로 */
+.prop-group h2 {
   margin: 6px 0 4px;
   color: var(--text-faint);
   font-size: 11px;
