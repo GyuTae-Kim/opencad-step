@@ -4,6 +4,8 @@
  * 빼서 「읽지 못해 뺀 부분」에 셌다(417차 판단 + 418차 한계마다 단위 붙임 사이의 빈틈).
  * 이제 두 한계 단위가 다르면 환산 없이 부호로만 판단한다 — 위 ≤ 0 ≤ 아래(하나는 엄격)는 어느 단위든 뒤집힘이라 옛 동작대로 빼고,
  * 부호가 같으면 견줄 수 없으므로 적힌 그대로(418차 꼴로 한계마다 단위) 보인다. 같은 단위는 417차대로 수로 견준다.
+ * 490차: 두 한계 단위의 배율(SI 접두 · CONVERSION_BASED_UNIT conversion_factor)이 같은 바탕 단위로 구해지면 환산해 견준다 — 아래 KEEP의
+ * 「위 +0.01 mm · 아래 +0.001 in」만 뺌으로 바뀌고 나머지 판정은 환산해도 같다(배율을 모르면 위 부호 길 그대로 — tests/app/specrule490.test.ts).
  * 함수 단위·작은 합성 입력(형상 없는 부품 하나에 의미 PMI만) — 로컬 2초 안.
  */
 import { describe, expect, it } from 'vitest';
@@ -74,14 +76,15 @@ const KEEP: Case[] = [
   { what: '단위 다름 · 위 양수 · 아래 음수(418차 꼴)', nominal: NOM, hi: '0.1', lo: '-0.001', hiUnit: 'mm', loUnit: 'inch', value: '25 mm +0.1 mm/-0.001 in', lost: 0 },
   { what: '단위 다름 · 부호 같고 수로도 위 > 아래(위 +0.1 mm · 아래 +0.001 in)', nominal: NOM, hi: '0.1', lo: '0.001', hiUnit: 'mm', loUnit: 'inch', value: '25 mm +0.1 mm/+0.001 in', lost: 0 },
   {
-    what: '단위 다름 · 부호 같음 · 환산하면 위 < 아래(위 +0.01 mm · 아래 +0.001 in — 환산 없이는 견줄 수 없어 적힌 그대로)',
+    // 490차: 전에는 환산 없이 견줄 수 없다며 적힌 그대로(「25 mm +0.01 mm/+0.001 in」) — 이제 conversion_factor로 환산해 위 < 아래(WR1 밖)라 뺀다
+    what: '단위 다름 · 부호 같음 · 환산하면 위 < 아래(위 +0.01 mm · 아래 +0.001 in — 490차부터 환산해 뺌)',
     nominal: NOM,
     hi: '0.01',
     lo: '0.001',
     hiUnit: 'mm',
     loUnit: 'inch',
-    value: '25 mm +0.01 mm/+0.001 in',
-    lost: 0,
+    value: '25 mm',
+    lost: 1,
   },
 ];
 

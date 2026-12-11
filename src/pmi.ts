@@ -11,6 +11,7 @@
  * 기하 공차(GEOMETRIC_TOLERANCE 아형 — 크기와 데이텀 글자), 데이텀(DATUM).
  */
 import { enumOf, isA, num, partOf, refId, refList, StepRef, StepTyped, text, type StepEntity, type StepFile, type StepValue } from './part21';
+import { unitFactor } from './units';
 
 /** 표현 PMI 주석 자리 하나 */
 export interface AnnotationRef {
@@ -170,7 +171,7 @@ function fmt(v: number): string {
 }
 
 /** 측정값(…_MEASURE_WITH_UNIT, MEASURE_REPRESENTATION_ITEM — 단순·복합) → { 값, 단위, 이름 } */
-function measure(f: StepFile, id: number): { value: number; unit: string; name: string } | null {
+function measure(f: StepFile, id: number): { value: number; unit: string; name: string; uid: number } | null {
   const e = f.get(id);
   if (!e) return null;
   let args: StepValue[] | undefined;
@@ -185,7 +186,7 @@ function measure(f: StepFile, id: number): { value: number; unit: string; name: 
   if (!args) return null;
   const v = args[0];
   const value = v instanceof StepTyped ? num(v.value) : num(v);
-  return { value, unit: unitSymbol(f, refId(args[1])), name };
+  return { value, unit: unitSymbol(f, refId(args[1])), name, uid: refId(args[1]) };
 }
 
 function measureText(f: StepFile, id: number): string {
@@ -379,7 +380,16 @@ export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () =>
         // 전에는 「+0.1/+0.1」·「0/0」을 적힌 그대로 보였다).
         // 419차: 두 한계 단위가 다르면 수를 견주지 않는다(「위 +0.001 in · 아래 +0.01 mm」은 실제로 위가 크다) — 환산 없이 부호로 확실한
         // 위 ≤ 아래(위 ≤ 0 ≤ 아래 — 둘 다 0도, 489차)만 빼고, 부호가 같으면 적힌 그대로(한계마다 단위)
-        const reversed = mixed ? hi.value <= 0 && lo.value >= 0 : hi.value <= lo.value;
+        // 490차: 두 한계 단위가 다르면 conversion_factor로 같은 바탕 단위에 옮겨 견준다(ISO 10303-41 conversion_based_unit — 전에는
+        // 「위 +0.01 mm · 아래 +0.001 in」(위 < 아래)을 적힌 그대로 보였다). 배율을 모르거나 종류(길이 · 각)가 다르면 위 419차 부호 길 그대로
+        const sh = mixed ? unitFactor(f, hi.uid) : null;
+        const sl = mixed ? unitFactor(f, lo.uid) : null;
+        const both = sh && sl && sh.kind === sl.kind && sh.kind !== 'other' && sh.factor > 0 && sl.factor > 0 ? [hi.value * sh.factor, lo.value * sl.factor] : null;
+        const reversed = !mixed
+          ? hi.value <= lo.value
+          : both
+            ? both[0]! - both[1]! <= 1e-9 * (Math.abs(both[0]!) + Math.abs(both[1]!))
+            : hi.value <= 0 && lo.value >= 0;
         if (!Number.isFinite(lo.value) || !Number.isFinite(hi.value) || reversed) onBad();
         else
           dimTol.set(

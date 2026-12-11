@@ -641,8 +641,11 @@ export class Geometry {
       case 'CONICAL_SURFACE': {
         const f = this.frame(refId(a[1]));
         const r = num(a[2]);
-        const ang = num(a[3]);
-        return f && real(r) && r >= 0 && real(ang) ? new ConeSurface(f, r, ang * this.angleFactor) : null;
+        const ang = num(a[3]) * this.angleFactor;
+        // 490차: 반각 ≡ ±90°는 tan이 무한이라 꼴 σ = C + (R + v·tan α)(…) + v·z가 없다(평면으로 퇴화) — 곡면을 지어내지 않고 읽지 못한 곡면
+        // (경계 고리가 한 평면이면 brep.ts가 그 평면 다각형으로 그림 — 전에는 극한 평면을 원뿔 꼴로 다듬느라 작은 고리 면 하나에 4~36초 · 삼각형
+        // 30만). 꼴이 정해진 반각(0 · 음수 · 90° 넘음)은 그대로(413차)
+        return f && real(r) && r >= 0 && real(ang) && Math.abs(Math.cos(ang)) > 1e-12 ? new ConeSurface(f, r, ang) : null;
       }
       case 'SPHERICAL_SURFACE': {
         const f = this.frame(refId(a[1]));
