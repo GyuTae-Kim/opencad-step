@@ -3,6 +3,7 @@
  * 바깥 누르기·바깥 초점(159차)·Esc·Tab·항목 고르기·창 폭 바뀜에 닫히고, 위아래 화살표로 (쓸 수 있는) 항목을 옮긴다.
  * 항목: 명령(menuitem) · 하나 고르기(checked, menuitemradio) · 켜고 끄기(toggle, menuitemcheckbox), 앞 구분선(sep)·흐리게(disabled), 이름 뒤 파일 글(file).
  */
+import { chipText } from './display';
 import { closeWatch, h } from './dom';
 import { fileSpan } from './ftext';
 
@@ -124,7 +125,8 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string, 
       h('span', { class: 'menu-label' }, it.label),
       // 238차(WCAG 1.4.12): 말줄임 부품 이름(.menu-file)은 말풍선에 전체 — 글 간격을 넓히면 더 일찍 잘리고, 앞부분이 같은 이름은 3D 미리 강조로만 갈렸다
       it.file ? fileSpan(it.file, 'menu-file', it.file) : null,
-      it.hint && it.keys !== null ? h('kbd', { translate: 'no' }, it.hint) : null,
+      // 496차: 독일어 화면은 칩도 Strg·Umschalt·Eingabe(display.ts chipText — SKP 481 꼴)
+      it.hint && it.keys !== null ? h('kbd', { translate: 'no' }, chipText(it.hint)) : null,
     );
     b.addEventListener('click', () => {
       // 항목을 고르면 메뉴가 사라지므로 초점을 연 단추로 돌려준다(키보드로 고른 뒤 초점이 문서 처음으로 날아가지 않게,

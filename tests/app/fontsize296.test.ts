@@ -337,7 +337,8 @@ describe('296차: 실제 칸 꼴(셈의 바탕)', () => {
   });
 
   it('키 도움말 키 글은 th 안 줄 안 칸, 대화 상자 줄은 label.dlg-row > 이름 + 고르기(격자 두 칸)', () => {
-    expect(src('keysnap.ts')).toMatch(/h\('th', \{ scope: 'row' \}, h\('kbd', \{ translate: 'no' \}, k\)\)/);
+    // 496차: 키 글은 chipText(k)(독일어 화면 Umschalt·Eingabe — 칸 꼴은 그대로 th 안 kbd)
+    expect(src('keysnap.ts')).toMatch(/h\('th', \{ scope: 'row' \}, h\('kbd', \{ translate: 'no' \}, chipText\(k\)\)\)/);
     const row = selectRow('길이 단위', [['mm', 'mm']], 'mm', () => {});
     document.body.append(row);
     expect([...row.children].map((e) => `${e.tagName.toLowerCase()}.${e.className}`)).toEqual(['span.dlg-label', 'select.dlg-select']);

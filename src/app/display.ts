@@ -104,6 +104,16 @@ export function screenLanguage(): string {
 }
 
 /**
+ * 496차: 단축키 칩 글(메뉴 키 글·도움말 키 표 kbd — 번역층 밖 translate="no", 한글 없는 글은 사전에 둘 수 없음). 독일어 화면은 독일어 자판 낱말 —
+ * Microsoft 독일어 바로 가기 표 「STRG」·「UMSCHALT」·「EINGABE」(SKP 481 꼴 — 같은 화면 풀이 글(de 사전 Strg·Umschalt·Eingabetaste)과 한 갈래).
+ * 조합(+)·목록(·) 안 키 이름마다 바꾸고, 다른 언어는 라틴 이름 그대로
+ */
+const DE_KEYS: Readonly<Record<string, string>> = { Ctrl: 'Strg', Shift: 'Umschalt', Enter: 'Eingabe' };
+export function chipText(k: string, lang = screenLanguage()): string {
+  return /^de(-|$)/i.test(lang) ? k.replace(/\b(?:Ctrl|Shift|Enter)\b/g, (m) => DE_KEYS[m] ?? m) : k;
+}
+
+/**
  * 수 꼴 만들기: 장면 단위 값을 표시 단위로 바꾸고, 소수 자리·언어에 맞춰 쓴다.
  * 장면 단위를 모르면(unknown) 단위 없이 값 그대로(바꾸지 않는다).
  */

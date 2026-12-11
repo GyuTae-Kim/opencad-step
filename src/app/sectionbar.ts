@@ -32,6 +32,9 @@ export class SectionBar {
   private readonly flipBtn: HTMLButtonElement;
   /** 숫자 칸에 보인 지금 위치 글(받지 않는 값이면 되돌린다 — 155차) */
   private shown = '';
+  /** 496차: 숫자 칸이 받는 끝(표시 단위 — sync가 칸 min·max와 함께 둔다) */
+  private lo = -Infinity;
+  private hi = Infinity;
   private drag: { id: number; x: number; y: number } | null = null;
 
   constructor(private readonly host: SectionBarHost) {
@@ -132,6 +135,14 @@ export class SectionBar {
       this.host.toast?.('단면 위치를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.', 'warn', 5000);
       return;
     }
+    // 496차(HTML min·max · WCAG 3.3.1·3.3.3 — 결정(12-11 — 원칙: 물리적으로 뜻 있는 넉넉한 끝)): 받는 끝(sync — 장면 범위를 칸 간격으로 바깥쪽) 밖이면
+    // 걸지 않고 위와 같은 꼴(떠나면 앞 위치로 되돌림 · Enter면 친 글을 남김). 전에는 코어가 받는 유한한 수라 모형을 지나지 않는 자리로 말없이 옮겼다
+    const typed = Number(s);
+    if (typed < this.lo || typed > this.hi) {
+      if (!keep) this.num.value = this.shown;
+      this.host.toast?.('단면 위치가 모형 범위 밖입니다 — 모형 안의 위치를 쳐 넣으십시오.', 'warn', 5000);
+      return;
+    }
     viewer.setSectionPosition(v, { world: true });
     // 292차(숫자 칸 경계값): 받은 글은 앱이 쓰는 값의 글로 칸에 다시 — 전에는 받은 글을 그대로 두어 「1e-400」·「-0」(쓰는 값 0)·붙여 넣은 수천 자 「0.000…1」이
     // 떠난 뒤에도 칸에 남았다(초점이 칸에 있는 동안의 sync는 칸 글을 건드리지 않는다). Enter·떠날 때의 change 모두 이 길
@@ -160,7 +171,13 @@ export class SectionBar {
       // 숫자 칸은 언어와 상관없이 점 소수(input type=number). 305차: 1e21 이상도 지수 없이(fieldNum — 분해 거리 칸과 같은 함수)
       const n = (this.shown = fieldNum(st.position * f.factor, f.decimals));
       if (document.activeElement !== this.num) this.num.value = n;
-      this.num.step = String(10 ** -Math.min(3, f.decimals));
+      const step = 10 ** -Math.min(3, f.decimals);
+      this.num.step = String(step);
+      // 496차: 받는 끝 = 장면 범위(코어 min·max — 밀대 0~1과 같은 끝, 지금 위치도 품음)를 칸 간격으로 바깥쪽 반올림(보인 끝 글을 쳐도 받게)
+      this.num.min = fieldNum(Math.floor((Math.min(st.min, st.position) * f.factor) / step) * step, f.decimals);
+      this.num.max = fieldNum(Math.ceil((Math.max(st.max, st.position) * f.factor) / step) * step, f.decimals);
+      this.lo = Number(this.num.min);
+      this.hi = Number(this.num.max);
       this.unit.textContent = f.unit;
       // 146차: 0~1000 막대가 속 수 대신 옆 값 글(「X = 10 mm」)을 읽게(NC 140차 꼴). 번역층이 옮기지 않는 속성이라 낱말(면 단면 「위치」)은 빼고, 끄는 동안에도 지금 상태로
       // 233차: 읽는 글이라 수는 화면 언어 꼴(Fmt — 독일어 「X = 12,5 mm」, 같은 반올림), 숫자 칸 값 n은 점 소수 그대로

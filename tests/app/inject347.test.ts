@@ -132,6 +132,7 @@ function leaked(v: unknown, at = 'scene', seen = new Set<object>()): string[] {
 const TABLE_RE = /^(?:export )?(?:const|let) (\w+): (?:Readonly<)?Record<string,/gm;
 /** 「파일 표 이름」 → 열쇠 출처(347차 판정 — README 개발 347차 (A) 표) */
 const TABLES: Record<string, string> = {
+  'src/app/display.ts DE_KEYS': '우리 칩 글 — 정규식(Ctrl|Shift|Enter)이 고른 낱말로만 찾음(496차 chipText)',
   'src/app/edges.ts EDGE_LABELS': '우리 이름 — 해석기 모서리 종류 표 번호 → 종류 이름',
   'src/app/explodetweak.ts TYPED_UNITS': '사용자가 친 단위 — TYPED_NUM 정규식이 표의 단위만 받음',
   'src/app/faces.ts FACE_LABELS': '우리 이름 — 해석기 면 종류 표 번호 → 종류 이름',

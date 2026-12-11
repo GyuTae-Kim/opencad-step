@@ -462,7 +462,8 @@ describe('269차 실제 앱: 분해 거리·단면 위치·밀도 칸이 숫자 
       num.focus();
       pos.length = 0;
       change(num, seen);
-      expect([got, kept, okPos, seen, pos, app.viewer!.section?.position]).toEqual([bad.map(() => ['', 1, true]), 0, [-12.5, 10, 0.5, 0], '-7.25', [-7.25], -7.25]);
+      // 496차: -12.5는 예제 모형 x 범위 밖이라 걸지 않는다(범위 경고 — fields496). 칸 밖에서 옮긴 -7.25는 지금 위치라 다시 받는다
+      expect([got, kept, okPos, seen, pos, app.viewer!.section?.position]).toEqual([bad.map(() => ['', 1, true]), 0, [10, 0.5, 0], '-7.25', [-7.25], -7.25]);
     } finally {
       undo();
       num.blur();
@@ -477,15 +478,16 @@ describe('269차 실제 앱: 분해 거리·단면 위치·밀도 칸이 숫자 
     const { pos, num, undo } = await openSection();
     try {
       num.focus();
-      change(num, '1');
+      // 496차: 예제 모형 x 범위 안 0.2 in(= 5.08 mm — 전에는 1 in = 25.4 mm였는데 범위 밖이라 이제 걸지 않음, fields496)
+      change(num, '0.2');
       await settle();
       const inch = [...pos];
       pos.length = 0;
       change(num, '1e308');
       const r = [pos.length, sectionWarned(), num.value];
       expect(inch.length).toBe(1);
-      expect(inch[0] as number).toBeCloseTo(25.4, 9);
-      expect(r).toEqual([0, 1, '1']);
+      expect(inch[0] as number).toBeCloseTo(5.08, 9);
+      expect(r).toEqual([0, 1, '0.2']);
     } finally {
       undo();
       num.blur();

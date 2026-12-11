@@ -523,7 +523,8 @@ describe('292차 실제 앱: 숫자 칸 셋이 경계값에서 멈추거나 틀�
         return out;
       });
       for (const r of rows) {
-        const warned = r.said.filter((t) => t.includes('단면 위치를 읽지 못했습니다')).length;
+        // 496차: 장면 범위 밖 수(예제 모형 x 범위 밖 음수 -5·아주 큰 수)도 거절 — 범위 경고(fields496). 거절 길의 확인((나))은 같다
+        const warned = r.said.filter((t) => t.includes('단면 위치를 읽지 못했습니다') || t.includes('단면 위치가 모형 범위 밖입니다')).length;
         if (!Number.isFinite(r.now)) bad.push(`단면 ${r.id}: 위치 ${r.now} — (가)`);
         if (warned) {
           // 거절: 위치 그대로·칸은 앞 글

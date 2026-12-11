@@ -8,6 +8,7 @@
  * (다) Ctrl·⌘ 표기 = 받는 꾸밈 키(앱은 운영 체제를 가르지 않는다 — 둘 다 보내 본다, Ctrl+Y만 Ctrl 하나)
  * (라) 자판 배치: 라틴 자판은 적힌 글자(key — 독일어 QWERTZ·프랑스어 AZERTY의 Z·Y), 라틴 밖 글자(한글 두벌식·키릴)는 물리 키(code — 263차 shortcutKey)
  * (마) 다섯 언어 키 이름: 독일어 Shift·Umschalt, Ctrl(번역하지 않는 키 글)·Strg 섞임은 사용자 결정 거리 — 지금 목록을 고정(새 섞임이면 실패)
+ *      → 496차 풀림(Microsoft 독일어 바로 가기 표 STRG·UMSCHALT·EINGABE — SKP 481 꼴): 풀이 글은 Umschalt·Strg 한 갈래, 칩은 display.ts chipText
  * (바) 키 동작은 바꾸지 않았다 — 분해 막대가 열리고 고른 것이 있으면 3D 보기 Enter가 거리 칸(README 445)이라 가상 커서 Enter(도움말 「찍기·고르기」)가 되지 않는 겹침은
  *      사용자 결정 거리로 지금 동작을 고정했다 → 492차 풀림(WAI-ARIA APG 초점 자리): 가상 커서를 켠 3D 보기 Enter는 커서 자리 고르기, 꺼져 있으면 거리 칸 그대로
  * - 키 글이 적힌 곳(src/app 줄머리 주석 밖 — 한글 화면 글 가운데 키 이름이 든 것, 메뉴 키 글 hint, aria-keyshortcuts 값, 도움말 표 줄)이 표(WRITTEN)와 같다 — 새 자리면 표와 대조에 더한다
@@ -165,13 +166,14 @@ describe('308차: 키 글이 적힌 곳·실제로 받는 키(소스 글)', () =
     expect({ bad, need }).toEqual({ bad: [], need: [] });
   });
 
-  it('(마) 다섯 언어 키 이름: 영·일·중은 Latin 키 이름 하나, 독일어 Shift·Umschalt·Strg 섞임은 결정 거리 목록 그대로(새 섞임이면 실패)', () => {
+  // 496차 풀림(근거: Microsoft 독일어 바로 가기 표 STRG·UMSCHALT·EINGABE — SKP 481 인용): 독일어 풀이 글의 Shift 셋을 Umschalt로(칩은 display.ts chipText — fields496)
+  it('(마) 다섯 언어 키 이름: 영·일·중은 Latin 키 이름 하나, 독일어는 Umschalt·Strg 한 갈래(Shift·Ctrl 0 — 496차)', () => {
     const cat = (l: string): Record<string, string> => JSON.parse(read(`site/locales/${l}.json`)) as Record<string, string>;
     const with_ = (c: Record<string, string>, re: RegExp): string[] => Object.entries(c).filter(([, v]) => re.test(v)).map(([k]) => k).sort();
     const de = cat('de');
     expect({ shift: with_(de, /Shift/), umschalt: with_(de, /Umschalt/), ctrl: with_(de, /Ctrl/), strg: with_(de, /Strg/).length }).toEqual({
-      shift: [MEASURE_TIP, LOCK_HINT, TAB_HINT].sort(),
-      umschalt: [PICK_TIP, PROPS_TIP, REDO_TIP].sort(),
+      shift: [],
+      umschalt: [MEASURE_TIP, LOCK_HINT, TAB_HINT, PICK_TIP, PROPS_TIP, REDO_TIP].sort(),
       ctrl: [],
       strg: 6,
     });
