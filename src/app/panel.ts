@@ -271,7 +271,8 @@ export class Panel {
       ['props', '속성'],
     ];
     // 353차(숫자 꼴 ①④): 탭 글의 레이어·경고 수도 본문 머리(「레이어 1,008개」·「경고 1,008개」)와 같은 셈 수 꼴
-    if (d.layers.length) tabs.push(['layers', `레이어 ${fmtCount(d.layers.length)}`]);
+    // 509차(CLDR 복수 — en·de 3은 other): 「레이어 N」은 이름 자리 열쇠(「Layer {0}」)라 「Layer 3」으로 이름처럼 읽혔다 — 본문 머리와 같은 셈 열쇠(「3 layers」)
+    if (d.layers.length) tabs.push(['layers', `레이어 ${fmtCount(d.layers.length)}개`]);
     if (d.pmi.presentations.length || d.pmi.semantic.length || d.pmi.views.length) tabs.push(['pmi', 'PMI']);
     tabs.push(['info', `정보${d.scene.warnings?.length ? ` (경고 ${fmtCount(d.scene.warnings.length)})` : ''}`]);
     if (!tabs.some(([k]) => k === d.panelTab)) d.panelTab = 'tree';
