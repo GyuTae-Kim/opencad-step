@@ -240,7 +240,10 @@ describe('간섭 검사: 겹친 부피', () => {
     const list = rows[199]!.closest('[role=list]')!;
     expect(list.children).toHaveLength(200);
     expect(list.lastElementChild).toBe(rows[199]);
-    const note = list.nextElementSibling!;
+    // 511차: 안내는 「200줄 더 보기」와 한 칸(모델 트리 .tree-more 꼴)에
+    const tail = list.nextElementSibling!;
+    expect([tail.className, tail.lastElementChild!.textContent]).toEqual(['tree-more', '200줄 더 보기']);
+    const note = tail.firstElementChild!;
     expect(note.classList.contains('hint')).toBe(true);
     expect(note.textContent).toBe('그 밖 1,034쌍은 목록에 넣지 않았습니다.');
     // 네 언어 사전(수 자리 그대로, 영어·독일어는 1쌍도 단수·복수 없는 꼴)

@@ -69,9 +69,16 @@ export class Visibility {
     }
   }
 
-  /** PMI 하나 켜고 끄기 */
+  /** PMI 하나가 켜져 있는지(PMI 탭 상자 — 511차: 「숨기기」(H·작업 메뉴)로 숨긴 것도 꺼짐. 전에는 상자가 켜진 채 보이지 않았다) */
+  pmiOn(id: string): boolean {
+    return !this.pmiHidden.has(id) && !this.userHidden.has(id);
+  }
+
+  /** PMI 하나 켜고 끄기(511차: 켜면 「숨기기」로 숨긴 것도 푼다 — 전에는 상자·「표현 PMI 보이기」·저장된 보기로 되돌릴 수 없었다) */
   setPmi(id: string, on: boolean): void {
-    if (on) this.pmiHidden.delete(id);
-    else this.pmiHidden.add(id);
+    if (on) {
+      this.pmiHidden.delete(id);
+      this.userHidden.delete(id);
+    } else this.pmiHidden.add(id);
   }
 }

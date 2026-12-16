@@ -1404,9 +1404,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   for (const m of [geom.unsupported, mesher.unsupported]) for (const [k, v] of m) unsupported.set(k, (unsupported.get(k) ?? 0) + v);
   for (const [k, v] of [...unsupported].sort((a, b) => b[1] - a[1])) warnings.push(`지원하지 않는 개체 ${k} ${v}개`);
   if (failedFaces) {
+    // 511차(자르지 말 것): 까닭은 모두 — 전에는 많은 넷만 적어 개수의 합이 못 한 면 수보다 적은데도 더 있다는 말이 없었다
     const why = [...failReasons]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
       .map(([k, v]) => `${k} ${v}`)
       .join(', ');
     warnings.push(`삼각화하지 못한 면 ${failedFaces}개 / ${faces}개 (${why})`);

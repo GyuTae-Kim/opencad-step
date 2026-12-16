@@ -300,8 +300,11 @@ describe('350차 2·3부 실제 앱: 진행 표시는 뒤로 가지 않고, 끝�
     const f = feed(total);
     vi.stubGlobal('fetch', vi.fn(async () => f.res));
     const opened = app.openUrl(`files/${rec.job.length}.stp`);
-    await until(`${rec.job}: 받기 고리가 첫 조각을 기다리지 않음`, () => q('.busy-stage').textContent === '파일 읽는 중…' && f.ready());
-    rec.step('보임', '파일 읽는 중');
+    await until(`${rec.job}: 받기 고리가 첫 조각을 기다리지 않음`, () => !!q('.busy-stage').textContent && f.ready());
+    // 511차: 첫 응답 전에도 받는 중 — 모름 꼴(값·값 글·백분율 자리 없음, 상태 막대는 단계 글만). 전에는 「파일 읽는 중」 0%에 멈춰 있었다
+    const s = rec.step('보임', '파일 받는 중');
+    const unknown = [s.now, s.text, s.pct, s.status];
+    if (JSON.stringify(unknown) !== JSON.stringify([null, null, '', '파일 받는 중'])) rec.bad.push(`⑤ ${rec.job} 첫 응답 전: ${JSON.stringify(unknown)} — 모름 꼴이어야(511차)`);
     let t = performance.now();
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => (t += 100));
     for (const n of chunks) {

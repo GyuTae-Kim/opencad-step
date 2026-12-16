@@ -1109,7 +1109,8 @@ export class StepApp {
     // 전에는 기다리는 해석이 없어 client.cancel이 돌아가 워커가 쥔 채 남았고, 남은 앞 문서가 두 점 측정을 켜면 그만둔 파일의 곡면 정의를 받을 수 있었다). 읽기·해석 중은 그대로
     ac.signal.addEventListener('abort', () => left && !done && this.client.dispose());
     const t0 = performance.now();
-    this.setLoading({ name, fraction: 0, stage: '파일 읽는 중' });
+    // 511차(350차 남은 것 — NC와 같은 글): 주소 열기는 첫 응답 전에도 받는 중 — 얼마나 걸릴지 모르니 모름 꼴(전에는 「파일 읽는 중」 0%에 멈춰 있었다)
+    this.setLoading(input === 'url' ? { name, fraction: 0, stage: stageLabel('받기'), unknown: true } : { name, fraction: 0, stage: '파일 읽는 중' });
     // 첫 문서면 3D 뷰어 코어를 읽기·해석과 함께 받기 시작한다(실패는 ensureViewer가 알린다)
     if (!this.viewer) void loadViewerCore().catch(() => undefined);
     // 350차(진행 표시 ①): 해석 진행이 놓일 자리 — 받기가 진행을 알렸으면 막대 앞 몫(READ_SHARE) 뒤
@@ -1737,7 +1738,8 @@ export class StepApp {
       const d = this.doc;
       d.face = null;
       d.edge = null;
-      this.paint({ ids: d.pick ? [d.pick.id] : null });
+      // 511차: 고른 것은 부품(selKey)이니 강조도 그 부품 통째 — 전에는 누른 바디 하나만 남아 숨기기·격리·맞춰 보기가 쓰는 것과 달랐다(onPick 부품 단위와 같게)
+      this.paint({ ids: d.pick ? selectionItemIds(d) : null });
       this.selectionChanged();
     }
     this.toolbar.refresh();

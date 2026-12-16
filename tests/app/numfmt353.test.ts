@@ -232,7 +232,6 @@ const RAW_OK: Record<string, string> = {
   'src/app/exactbound.ts ch.filter((c) => c.nb < 0).length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/exactbound.ts ch.filter((c) => !Number.isFinite(c.sag)).length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/pmiview.ts heads.length': 'CSS 클래스 이름 cols-N(글 아님)',
-  'src/app/infoview.ts LIMIT': '상수 300(천 밑 — i18n-plural215 ONE_OK가 소스 글로 고정)',
 };
 
 describe('353차 (A) 소스 글 — 셈 수 틀 자리', () => {

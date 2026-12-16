@@ -197,7 +197,7 @@ describe('342차 실제 앱: 값 위젯이 사람이 읽는 값을 주고 값이
     const bar = q('.busy-bar')!;
     const pct = q('.busy-pct')!;
     // 숨었던 카드는 빈 단계 칸을 한 번 그린 뒤 첫 글(157차), 받기 고리가 첫 조각을 기다림
-    await vi.waitFor(() => expect([q('.busy-stage')?.textContent, f.ready()]).toEqual(['파일 읽는 중…', true]), WAIT);
+    await vi.waitFor(() => expect([q('.busy-stage')?.textContent, f.ready()]).toEqual(['파일 받는 중…', true]), WAIT);
     // 받기 고리는 앞 진행에서 80 ms가 지나야 다음 진행을 넘긴다 — 시계를 부를 때마다 100 ms씩(remain248 꼴)
     let t = performance.now();
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => (t += 100));
