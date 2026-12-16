@@ -9,7 +9,7 @@
  * - 띄우는 자리 셈(소스 글): src 전체 .ts에서 알림을 부르는 꼴(this.toast·host.toast·showError·fail·문맥 안내 toast)을 파일마다 세어 ROWS의 자리 수 + 넘기는 자리(PASS)와 같다
  *   — 새 알림 자리가 생기면 갈래에 넣어야 통과. pushToast를 부르는 자리는 앱 toast 하나.
  * - 시계 자리(CLOCKS — setTimeout 자리마다 일, hover239 TIMERS와 같은 셈이어야 함 — 이 시험이 그 표도 읽어 견준다): 보이는 내용을 닫는 것은 pushToast 둘뿐,
- *   setInterval·animationend·transitionend·@keyframes 0, requestIdleCallback은 해석 워커 미리 띄우기 하나, 스타일시트 전환은 진행 막대 폭·손잡이 색뿐.
+ *   setInterval·animationend·transitionend·@keyframes는 모름 꼴 막대 하나(510차), requestIdleCallback은 해석 워커 미리 띄우기 하나, 스타일시트 전환은 진행 막대 폭·손잡이 색뿐.
  * - 실제 앱 알림(StepApp toast·fail·showError·문맥 안내, jsdom·가짜 시계): 갈래·시간마다 끝 무렵에 올리거나 동작 단추(없으면 ✕)에 초점을 두면 10분이 지나도 남고(동작 단추도),
  *   떠나면 처음 시간을 다시 준 뒤 닫히며, ✕는 시간을 쓰지 않고 곧 닫는다. 받기 실패의 둘째 단추(새로 고침)도, 문맥 잃음 안내는 20시간이 지나도 남는다.
  * src를 소스 글로 읽는다(ci-guard 12번 — 알림 부르는 줄·시계 줄을 바꾸면 이 시험도).
@@ -492,11 +492,12 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(textOf(APP)).toMatch(/const warm = \(\) => this\.client\.warm\(\);[\s\S]{0,300}if \(idle\) idle\(warm, \{ timeout: 2000 \}\);\s*else setTimeout\(warm, 500\);/);
   });
 
-  it('스타일시트: 시간으로 숨기는 움직임 없음(@keyframes 0, 전환은 진행 막대 폭·손잡이 색뿐 — 움직임 줄이기면 0초), 알림은 올릴 수 있다(알림 칸만 pointer-events: none)', () => {
+  it('스타일시트: 시간으로 숨기는 움직임 없음(@keyframes는 여는 중 모름 꼴 막대 하나 — 510차, 전환은 진행 막대 폭·손잡이 색뿐 — 움직임 줄이기면 0초), 알림은 올릴 수 있다(알림 칸만 pointer-events: none)', () => {
     const css = read('src/app/styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).not.toMatch(/@keyframes/);
+    expect([...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1])).toEqual(['busy-slide']);
     expect([...css.matchAll(/(?:^|[{;\s])((?:transition|animation)[\w-]*)\s*:\s*([^;{}]+);/g)].map((m) => [m[1], m[2]!.trim()])).toEqual([
       ['transition', 'width 0.15s ease-out'],
+      ['animation', 'busy-slide 1.2s ease-in-out infinite alternate'],
       ['transition', 'background 0.12s'],
       ['transition-duration', '0s !important'],
       ['animation-duration', '0s !important'],

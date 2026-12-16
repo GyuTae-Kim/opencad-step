@@ -258,7 +258,7 @@ const ROWS: Row[] = [
     // 350차(진행 표시 ③④): 값·글은 바뀔 때만 쓰고, 크기를 모르는 받기는 값 없는 막대(progress350)
     proof: [
       [APP, /if \(bar\.getAttribute\('aria-valuenow'\) !== now\) \{\n\s*if \(now === null\) bar\.removeAttribute\('aria-valuenow'\);\n\s*else bar\.setAttribute\('aria-valuenow', now\);/],
-      [APP, /const pct = l\.amount \?\? fmtPercent\(l\.fraction\);[\s\S]*?if \(bar\.getAttribute\('aria-valuetext'\) !== pct\) \{\n\s*this\.busyPct\.textContent = pct;/],
+      [APP, /const pct = l\.amount \?\? \(l\.unknown \? '' : fmtPercent\(l\.fraction\)\);[\s\S]*?if \(\(bar\.getAttribute\('aria-valuetext'\) \?\? ''\) !== pct\) \{\n\s*this\.busyPct\.textContent = pct;/],
     ],
   },
   {

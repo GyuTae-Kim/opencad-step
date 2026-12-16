@@ -1145,7 +1145,9 @@ export class StepApp {
       }
       left = !!(res.props || res.surfaces);
       shown = true;
-      this.setLoading({ name, fraction: 1, stage: '화면에 올리는 중' });
+      // 510차(Apple HIG Progress indicators — SKP 504차와 같게): 첫 문서가 3D 보기 코어를 아직 받는 중이면 얼마나 걸릴지 모르므로 모름 꼴.
+      // 전에는 받는 동안 100%에 멈춰 있어 다 열렸는데 나오지 않는 것처럼 보였다
+      this.setLoading({ name, fraction: 1, stage: '화면에 올리는 중', unknown: !this.viewer });
       await nextPaint();
       if (seq !== this.loadSeq) return false;
       await this.ensureViewer();
@@ -3887,8 +3889,9 @@ export class StepApp {
         } else put();
       }
       // 248차: 받은 양이 있으면 백분율 대신 그 글(알림 칸 밖 — 진행은 막대 aria-valuenow, 크기를 모르는 받기는 늘 「0%」였다)
-      const pct = l.amount ?? fmtPercent(l.fraction);
-      const w = `${Math.round(Math.max(0.02, l.fraction) * 1000) / 10}%`;
+      // 510차: 받은 양도 모르면(코어 기다림) 백분율 자리는 빈칸 — 단계 글만
+      const pct = l.amount ?? (l.unknown ? '' : fmtPercent(l.fraction));
+      const w = `${Math.round(Math.max(0.02, l.unknown ? 0 : l.fraction) * 1000) / 10}%`;
       if (this.busyBar.style.width !== w) this.busyBar.style.width = w;
       const bar = this.busyBar.parentElement;
       if (bar) {
@@ -3899,9 +3902,10 @@ export class StepApp {
           else bar.setAttribute('aria-valuenow', now);
         }
         // 342차(WCAG 4.1.2): 막대 값 글은 그 보이는 글 — 백분율 자리와 함께 바꾼다(견줌은 값 글로 — 화면 글은 브라우저 번역이 바꿀 수 있다, 276차 (라))
-        if (bar.getAttribute('aria-valuetext') !== pct) {
+        if ((bar.getAttribute('aria-valuetext') ?? '') !== pct) {
           this.busyPct.textContent = pct;
-          bar.setAttribute('aria-valuetext', pct);
+          if (pct) bar.setAttribute('aria-valuetext', pct);
+          else bar.removeAttribute('aria-valuetext');
         }
       }
     } else delete this.busyStage.dataset.stage;
@@ -4005,7 +4009,9 @@ export class StepApp {
     this.statusDoc.innerHTML = '';
     if (this.loading) {
       // 350차(진행 표시 ③): 크기를 모르는 받기는 「0%」 대신 받은 양, 묶어 그리기 조각 기다림(NaN — showDoc)은 백분율 없이
-      this.statusDoc.append(h('span', {}, `${isolateText(this.loading.name)} 여는 중… ${this.loading.unknown ? this.loading.amount : fmtPercent(this.loading.fraction)}`));
+      // 510차: 받은 양도 모르면(첫 문서의 코어 기다림) 단계 글만(있는 원문 — 문서 이름은 여는 중 카드에)
+      const l = this.loading;
+      this.statusDoc.append(h('span', {}, l.unknown && !l.amount ? l.stage : `${isolateText(l.name)} 여는 중… ${l.unknown ? l.amount : fmtPercent(l.fraction)}`));
     } else if (d) {
       if (this.upload !== null) this.statusDoc.append(h('span', {}, Number.isNaN(this.upload) ? '화면에 올리는 중' : `화면에 올리는 중 ${fmtPercent(this.upload)}`));
       for (const it of docStatus(d)) this.statusDoc.append(h('span', { title: it.title ?? null }, it.text));
