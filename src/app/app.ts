@@ -3274,12 +3274,14 @@ export class StepApp {
     }
     // 512차: 격리한 것이 지금 고른 것과 다르면(격리한 뒤 다른 것을 고르거나 고르기를 풂) 격리한 것을 따로 담는다 — 전에는 받는 쪽이 고른 것을 격리하거나(다른 그림)
     // 고른 것이 없으면 격리가 빠졌다. 같으면 전과 같은 iso:1
-    const iso = d?.vis.isolated;
+    // 513차: 「나머지 흐리게」도(dim: — 전에는 담기지 않아 받는 쪽이 모두 불투명하게 봤다)
+    const iso = d?.vis.isolated ?? d?.dim;
+    const way = d?.vis.isolated ? 'iso' : 'dim';
     let isoCut = false;
-    if (iso && link.sel && !this.isoApart(d!)) link.iso = true;
+    if (iso && link.sel && !this.isoApart(d!)) link[way] = true;
     else if (iso && sel) {
       const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length);
-      if (t) link.iso = t;
+      if (t) link[way] = t;
       else isoCut = true;
     }
     let tweakCut = false;
@@ -3294,9 +3296,9 @@ export class StepApp {
     return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}) };
   }
 
-  /** 격리 중이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차) */
+  /** 격리 중(이것만 보기 · 나머지 흐리게)이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차) */
   private isoApart(d: StepDoc): boolean {
-    const iso = d.vis.isolated;
+    const iso = d.vis.isolated ?? d.dim;
     const ids = selectionItemIds(d);
     return !!iso && (ids.length !== iso.size || !ids.every((id) => iso.has(id)));
   }
@@ -3421,7 +3423,9 @@ export class StepApp {
     } else if (d.explode || this.explodeOpen) this.toggleExplode(false);
     this.toolbar.refresh();
     // 링크에 격리가 없으면 고른 것이 없거나 이 문서에서 풀리지 않아도 앞서 한 격리를 푼다(149차 — README 보기 링크. 전에는 아래 격리 줄 앞에서 돌아가 남았다)
-    const isoTokens = Array.isArray(link.iso) ? link.iso : null;
+    const iso = link.dim || link.iso;
+    const mode = link.dim ? 'dim' : 'hide';
+    const isoTokens = Array.isArray(iso) ? iso : null;
     if (!link.sel && !isoTokens) {
       this.unisolate();
       return ok;
@@ -3448,9 +3452,9 @@ export class StepApp {
       this.panel.onSelection(true);
     }
     // 격리는 링크대로: 열린 문서에서 해시만 바뀌어도 앞서 한 격리를 풀고 링크의 고른 것으로 다시
-    if (own || r?.ids.length || !link.iso) this.unisolate();
-    if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }));
-    else if (link.iso === true && r?.ids.length) this.isolateSelection();
+    if (own || r?.ids.length || !iso) this.unisolate();
+    if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }), mode);
+    else if (iso === true && r?.ids.length) this.isolateSelection(mode);
     // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다)
     if ((r ?? own)?.ids.length === 0) return ok && 'missing';
     // 446차: 낱말 일부가 이 문서에 없으면(전에는 true라 고른 것을 다 걸었다고 했다)

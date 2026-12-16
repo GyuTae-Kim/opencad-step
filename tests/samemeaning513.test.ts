@@ -1,0 +1,351 @@
+/**
+ * 513차(리드가 정한 주제 — 「뜻이 같으면 결과도 같아야 한다」로 해석기 결함 찾기): 같은 형상을 다른 꼴로 쓴 합성 STEP 글이 같은 장면으로 읽히는지 견준다.
+ * 견주는 것: 그물 · 면 수, 못 그린 면, 경고, 닫힘, 삼각형 부피 · 넓이(1%), 질량 속성 부피(1e-6), 면 표 넓이(1e-4), 상자, 무게중심, 감김과 법선, 제품 나무, 색.
+ * ① 한 면의 적는 꼴: 단위 · 각 단위 · same_sense · 모서리와 고리 방향 · 차례 · 배치 생략 · 곡선 꼴 · 곡면 꼴(해석 · 회전 · 돌출 · 유리 B-스플라인 · 자름 · 띄움) · 껍질 묶음
+ * ② 축에 닿는 면(원뿔 꼭짓점 · 극점 · 축에 중심을 둔 원을 돌린 구 띠)을 회전 곡면 · 유리 B-스플라인으로
+ * ③ 글 꼴: 번호 · 차례 · 빈칸 · 줄바꿈 · 주석 · 실수 꼴 · 복합 조각 차례 · DATA 구역 · 글자 이스케이프 · 스키마 이름
+ * ④ 조립: 자리 변환을 부모 · 자식에 나눔 · 배치 짝 · 관계 차례 · 단위 섞음 · 사상 항목 · 좌표에 바로  ⑤ 다면체 넷  ⑥ 색을 다는 자리
+ * ⑦ 원뿔 꼭짓점 둘레의 헛 다듬기(곡면 점을 구한 수).
+ * 전(고치기 전 — 513차에 셈): 원뿔 옆면을 선을 돌린 회전 곡면으로 쓰면 면이 빠지고(한 바퀴 도는 경계 하나로는 닫을 수 없는 면), 축에 중심을 둔 원(호)을 돌린 구 조각은
+ * 건너편까지 그려졌으며(구 띠 넓이 87.8 → 916), 극점에서 극점까지 가는 유리 B-스플라인 구 조각은 접혔다(반쪽 둘 부피 112.7 → 72.4). 밑 원 하나로 닫힌 원뿔 면은
+ * 결과는 맞지만 버릴 삼각형을 30만 개까지 나눴다(면 하나에 0.5~1.9초).
+ * 견준 짝에서 뺀 것: 꼭짓점까지 가는 원뿔을 띄운 OFFSET_SURFACE(접혀 그려짐 — 513차 남은 것), 2^32를 넘는 개체 번호(문법 오류로 셈).
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { stepToScene } from '../src/index';
+import { ConeSurface } from '../src/surfaces';
+import { BASE, diff, type Form, type M, mulMM, PROFILE, read, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
+import { cube, r, StepText, type P3 } from './stepText';
+
+const TURNS: readonly Turn[] = ['seam', 'halves', 'quarters'];
+/** 다른 짝만 「이름: 다른 점」으로 */
+const differ = (list: [string, string[]][]): string[] => list.filter(([, d]) => d.length).map(([n, d]) => `${n}: ${d.join(' ; ')}`);
+
+describe('513차 ① 같은 회전체를 다른 꼴로', () => {
+  const FORMS: [string, Partial<Form>, { open?: boolean }?][] = [
+    ...(['cm', 'm', 'inch', 'foot'] as const).map((unit): [string, Partial<Form>] => [`단위 ${unit}`, { unit }]),
+    ['각 단위 도', { deg: true }],
+    ['인치 · 도', { unit: 'inch', deg: true, curve: 'trimParam' }],
+    ['곡면 same_sense 거꾸로(축 반대)', { flipSurf: true }],
+    ['곡선 거꾸로 · 모서리 same_sense .F.', { flipCurve: true }],
+    ['모서리 시작 · 끝 바꿈', { flipEdge: true }],
+    ['모서리 둘 다', { flipEdge: true, flipCurve: true }],
+    ['고리 거꾸로 · 경계 방향 .F.', { flipBound: true }],
+    ['구멍 경계 먼저', { swap: true }],
+    ['고리를 둘째 모서리부터 · LINE 시작점 다름', { rotate: 1 }],
+    ['고리를 넷째 모서리부터', { rotate: 3 }],
+    ['배치 축 · 참조 방향 생략', { omit: true }],
+    ['이음선 자리 30°', { phase: Math.PI / 6 }],
+    ['FACE_SURFACE', { faceType: 'FACE_SURFACE' }],
+    ['ORIENTED_CLOSED_SHELL', { wrap: 'orientedShell' }],
+    ['빈 곳 없는 BREP_WITH_VOIDS', { wrap: 'voidsNone' }],
+    ['SHELL_BASED_SURFACE_MODEL(닫힌 껍질)', { wrap: 'shells' }, { open: true }],
+    ['SHELL_BASED_SURFACE_MODEL(열린 껍질)', { wrap: 'openShell' }, { open: true }],
+    ['FACE_BASED_SURFACE_MODEL', { wrap: 'faceSet' }, { open: true }],
+    ...(['nurbs', 'trimParam', 'trimPoint', 'surfaceCurve', 'composite', 'polyline'] as const).map((curve): [string, Partial<Form>] => [`곡선 ${curve}`, { curve }]),
+    ['곡선 nurbs 거꾸로', { curve: 'nurbs', flipCurve: true }],
+    ...(['revolve', 'nurbs', 'extrude', 'trimmed'] as const).flatMap((surf): [string, Partial<Form>][] => [
+      [`곡면 ${surf}`, { surf }],
+      [`곡면 ${surf} 거꾸로 · 곡선 nurbs`, { surf, flipSurf: true, curve: 'nurbs' }],
+    ]),
+    ['곡면 revolve 자른 곡선을 돌림', { surf: 'revolve', curve: 'trimParam' }],
+    ['곡면 revolve · 축 생략 · 이음선 30°', { surf: 'revolve', omit: true, phase: Math.PI / 6 }],
+    ['곡면 revolve 열린 껍질', { surf: 'revolve', wrap: 'openShell' }, { open: true }],
+    // 띄운 곡면은 곡면 적분 대신 삼각형이라(massprops 시험) 정밀 부피는 보지 않는다
+    ['곡면 offset', { surf: 'offset' }, { open: true }],
+  ];
+  it.each(TURNS)('%s', (turn) => {
+    const ref = read(turnedText(PROFILE, { turn }));
+    expect([ref.failed, ref.closed, ref.warnings, ref.faces]).toEqual([0, '닫힘', [], { seam: 10, halves: 17, quarters: 31 }[turn]]);
+    expect(Math.abs(ref.exact / VOLUME - 1)).toBeLessThan(1e-12);
+    expect(differ(FORMS.map(([n, f, o]) => [n, diff(ref, read(turnedText(PROFILE, { turn, ...f })), o)]))).toEqual([]);
+  }, 60_000);
+});
+
+describe('513차 ② 축에 닿는 면을 회전 곡면 · 유리 B-스플라인으로', () => {
+  const h = Math.sqrt(8);
+  const BODY: Record<string, Seg[]> = {
+    원뿔: [{ a: [0, 0], b: [3, 0] }, { a: [3, 0], b: [0, 5] }],
+    '거꾸로 선 원뿔': [{ a: [0, 0], b: [3, 5] }, { a: [3, 5], b: [0, 5] }],
+    '꼭짓점 둘': [{ a: [0, 0], b: [3, 5] }, { a: [3, 5], b: [0, 8] }],
+    '반쪽 구': [{ a: [0, 0], b: [3, 0] }, { a: [3, 0], b: [0, 3], c: [0, 0] }],
+    구: [{ a: [0, -3], b: [0, 3], c: [0, 0] }],
+    '구 띠(극점 없음)': [{ a: [0, -1], b: [h, -1] }, { a: [h, -1], b: [h, 1], c: [0, 0] }, { a: [h, 1], b: [0, 1] }],
+  };
+  it.each(Object.keys(BODY))('%s', (name) => {
+    const p = BODY[name]!;
+    const list: [string, string[]][] = [];
+    for (const turn of TURNS) {
+      const ref = read(turnedText(p, { turn }));
+      expect([ref.failed, ref.closed, ref.warnings], turn).toEqual([0, '닫힘', []]);
+      for (const surf of ['revolve', 'nurbs'] as const)
+        for (const flipSurf of [false, true])
+          for (const curve of ['basic', 'nurbs', 'trimParam'] as const) {
+            if (surf === 'nurbs' && curve === 'trimParam') continue;
+            list.push([`${turn} ${surf}${flipSurf ? ' 거꾸로' : ''} 곡선 ${curve}`, diff(ref, read(turnedText(p, { turn, surf, flipSurf, curve, phase: curve === 'nurbs' ? 0.5 : 0 })))]);
+          }
+    }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+});
+
+// ───────────────────────── 글 꼴 ─────────────────────────
+
+/** [머리(DATA; 까지), 개체 줄, 꼬리] */
+const cut = (t: string): [string[], string[], string[]] => {
+  const l = t.split('\n');
+  const a = l.indexOf('DATA;') + 1;
+  const b = l.indexOf('ENDSEC;', a);
+  return [l.slice(0, a), l.slice(a, b), l.slice(b)];
+};
+/** 개체 줄마다, 문자열('…') 밖만 */
+const each = (t: string, f: (x: string) => string): string => {
+  const [h, d, e] = cut(t);
+  return [...h, ...d.map((x) => x.split(/('(?:[^']|'')*')/).map((y, i) => (i & 1 ? y : f(y))).join('')), ...e].join('\n');
+};
+const ids = (t: string, f: (n: number, count: number) => string): string => each(t, (x) => x.replace(/#(\d+)/g, (_m, n: string) => `#${f(Number(n), cut(t)[1].length)}`));
+const schema = (t: string, s: string): string => t.replace(/FILE_SCHEMA\(\(.*?\)\)/, `FILE_SCHEMA(('${s}'))`);
+/** 복합 인스턴스의 조각(괄호 깊이 0) */
+const partsOf = (b: string): string[] => {
+  const out: string[] = [];
+  let d = 0;
+  let s = 0;
+  for (let i = 0; i < b.length; i++) {
+    if (b[i] === '(') d++;
+    else if (b[i] === ')' && --d === 0) {
+      out.push(b.slice(s, i + 1).trim());
+      s = i + 1;
+    }
+  }
+  return out;
+};
+const TEXT: Record<string, (t: string) => string> = {
+  '번호를 뒤집음': (t) => ids(t, (n, c) => String(c + 1 - n)),
+  // 소수 1,000,003을 법으로 한 곱이라 겹치지 않는다
+  '번호를 띄엄띄엄 뒤섞음': (t) => ids(t, (n) => String((n * 7919) % 1_000_003)),
+  '큰 번호(40억)': (t) => ids(t, (n) => String(4_000_000_000 + n)),
+  '번호 앞 0': (t) => ids(t, (n) => String(n).padStart(8, '0')),
+  '개체 차례를 뒤집음(참조가 모두 앞을 가리킴)': (t) => {
+    const [h, d, e] = cut(t);
+    return [...h, ...d.reverse(), ...e].join('\n');
+  },
+  'CRLF': (t) => t.replace(/\n/g, '\r\n'),
+  'CR': (t) => t.replace(/\n/g, '\r'),
+  '줄바꿈 없음': (t) => t.replace(/\n/g, ''),
+  '쉼표마다 줄바꿈': (t) => each(t, (x) => x.replace(/,/g, ',\r\n  ')),
+  '기호마다 빈칸 · 탭': (t) => each(t, (x) => x.replace(/([(),=;])/g, ' $1\t')),
+  '주석(안에 문장 · 따옴표 꼴)': (t) => each(t, (x) => `/* #1=CARTESIAN_POINT('x',(9.,9.,9.)); */${x.replace(/([(,=])/g, "$1/* it's */")}`),
+  '실수를 지수 꼴로': (t) => each(t, (x) => x.replace(/(?<![#\w.])(-?\d+\.\d*)(?![\dE])/g, (m) => (Number(m) === 0 ? '0.E0' : Number(m).toExponential().replace(/^(-?\d)e/, '$1.e').replace('e', 'E')))),
+  '양수에 + 부호 · 0.0E+00': (t) => each(t, (x) => x.replace(/(?<=[(,])(\d+\.\d*)/g, '+$1').replace(/(?<=[(,])\+0\.(?=[,)])/g, '0.0000000000000000E+00')),
+  '좌표를 정수로': (t) => each(t, (x) => (/^#\d+=(CARTESIAN_POINT|DIRECTION)/.test(x) || /^,\(/.test(x) ? x.replace(/(\d+)\.(?=[,)])/g, '$1') : x)),
+  '복합 조각 차례를 뒤집음': (t) => {
+    const [h, d, e] = cut(t);
+    return [...h, ...d.map((x) => x.replace(/^(#\d+=)\((.*)\);$/, (_m, n: string, b: string) => `${n}(${partsOf(b).reverse().join('\n')});`)), ...e].join('\n');
+  },
+  'DATA 구역 둘(제3판)': (t) => {
+    const [h, d, e] = cut(t);
+    const k = d.length >> 1;
+    return [...h.slice(0, -1), "DATA('A',('AUTOMOTIVE_DESIGN'));", ...d.slice(0, k), 'ENDSEC;', "DATA('B',('AUTOMOTIVE_DESIGN'));", ...d.slice(k), ...e].join('\n');
+  },
+  '이름을 \\X2\\ · \\X\\로': (t) => t.replace(/'part'/g, "'\\X2\\00700061\\X0\\\\X\\72t'"),
+  'AP203': (t) => schema(t, 'CONFIG_CONTROL_DESIGN'),
+  'AP203 제2판': (t) => schema(t, 'AP203_CONFIGURATION_CONTROLLED_3D_DESIGN_OF_MECHANICAL_PARTS_AND_ASSEMBLIES_MIM_LF { 1 0 10303 403 2 1 2 }'),
+  'AP242': (t) => schema(t, 'AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF { 1 0 10303 442 1 1 4 }'),
+};
+
+// ───────────────────────── 조립 ─────────────────────────
+
+const T1 = rot(2, 30, [40, 5, -3]);
+const T2 = mulMM(rot(0, 90, [-30, 0, 12]), rot(2, 20));
+const back = (m: M): M => {
+  const R = [0, 1, 2].map((i) => [m.R[0][i]!, m.R[1][i]!, m.R[2][i]!]) as M['R'];
+  return { R, t: [0, 1, 2].map((i) => -(R[i]![0]! * m.t[0] + R[i]![1]! * m.t[1] + R[i]![2]! * m.t[2])) as P3 };
+};
+const col = (m: M, j: number): P3 => [m.R[0][j]!, m.R[1][j]!, m.R[2][j]!];
+/** 자리 변환을 AXIS2_PLACEMENT_3D로(k = 단위의 mm) */
+const ax = (w: StepText, m: M, k = 1): number => w.ax2(m.t.map((x) => x / k) as P3, col(m, 2), col(m, 0));
+
+/** 부품 하나를 두 자리에 놓은 조립을 적는 꼴 */
+type Asm = 'direct' | 'origin' | 'swap' | 'two' | 'three' | 'inchPart' | 'inchAssembly' | 'metrePart';
+function assembly(form: Asm): string {
+  const W = new Writer({ ...BASE, turn: 'halves', unit: form === 'inchPart' ? 'inch' : form === 'metrePart' ? 'm' : 'mm' });
+  const w = W.w;
+  const c = W.context();
+  const part = w.product('part', W.body(W.turned(PROFILE)), c);
+  const own = form === 'inchAssembly' ? w.context('inch') : form === 'inchPart' || form === 'metrePart' ? w.context() : c;
+  const sub = (name: string): ReturnType<StepText['product']> => w.product(name, [], own, 'SHAPE_REPRESENTATION');
+  const root = sub('root');
+  for (const [T, n] of [[T1, '1'], [T2, '2']] as const) {
+    if (form === 'origin') {
+      // 자식 쪽 배치가 원점이 아님(T = B·A⁻¹)
+      const A = rot(0, 40, [3, 2, 1]);
+      w.place(root, { ...part, origin: ax(w, A) }, ax(w, mulMM(T, A)), n);
+    } else if (form === 'swap') {
+      // 관계의 두 표현과 변환의 두 배치를 함께 바꿈
+      const idt = w.add('ITEM_DEFINED_TRANSFORMATION', `'','',#${ax(w, T)},#${part.origin}`);
+      const rel = w.raw(`(REPRESENTATION_RELATIONSHIP('','',#${root.rep},#${part.rep}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#${idt}) SHAPE_REPRESENTATION_RELATIONSHIP())`);
+      const nauo = w.add('NEXT_ASSEMBLY_USAGE_OCCURRENCE', `'${n}','${n}','',#${root.pd},#${part.pd},$`);
+      w.add('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION', `#${rel},#${w.add('PRODUCT_DEFINITION_SHAPE', `'','',#${nauo}`)}`);
+    } else if (form === 'two' || form === 'three') {
+      // 자리 변환을 하위 조립과 나눔
+      const A = rot(1, 50, [7, -8, 9]);
+      const s = sub(`s${n}`);
+      w.place(root, s, ax(w, A), `s${n}`);
+      const rest = mulMM(back(A), T);
+      if (form === 'two') w.place(s, part, ax(w, rest), n);
+      else {
+        const B = rot(2, -70, [1, 2, 3]);
+        const s2 = sub(`t${n}`);
+        w.place(s, s2, ax(w, B), `t${n}`);
+        w.place(s2, part, ax(w, mulMM(back(B), rest)), n);
+      }
+    } else w.place(root, part, ax(w, T, form === 'inchAssembly' ? 25.4 : 1), n);
+  }
+  return w.toString();
+}
+/** 같은 두 자리를 사상 항목으로(대상이 배치 · 변환 연산자), 또는 좌표에 바로 */
+function flatAssembly(form: 'map' | 'operator' | 'baked'): string {
+  if (form === 'baked') {
+    const W = new Writer({ ...BASE, turn: 'halves', bake: T1 });
+    const c = W.context();
+    const a = W.body(W.turned(PROFILE));
+    (W as { f: Form }).f = { ...W.f, bake: T2 };
+    W.w.product('root', [...a, ...W.body(W.turned(PROFILE))], c);
+    return W.w.toString();
+  }
+  const W = new Writer({ ...BASE, turn: 'halves' });
+  const w = W.w;
+  const c = W.context();
+  const rep = w.add('ADVANCED_BREP_SHAPE_REPRESENTATION', `'part',(${W.body(W.turned(PROFILE)).map((x) => `#${x}`).join(',')},#${w.ax2([0, 0, 0])}),#${c}`);
+  const map = w.add('REPRESENTATION_MAP', `#${w.ax2([0, 0, 0])},#${rep}`);
+  const items = [T1, T2].map((T) => {
+    const to = form === 'map' ? ax(w, T) : w.add('CARTESIAN_TRANSFORMATION_OPERATOR_3D', `'','',#${w.dir(col(T, 0))},#${w.dir(col(T, 1))},#${w.pt(T.t)},1.,#${w.dir(col(T, 2))}`);
+    return w.add('MAPPED_ITEM', `'',#${map},#${to}`);
+  });
+  w.product('root', items, c, 'SHAPE_REPRESENTATION');
+  return w.toString();
+}
+
+describe('513차 ③ 글 꼴 · ④ 조립', () => {
+  it('③ 유리 B-스플라인 부품과 조립 파일을 글 꼴마다', () => {
+    const part = turnedText(PROFILE, { turn: 'halves', surf: 'nurbs', curve: 'nurbs' });
+    const asm = assembly('direct');
+    const [p0, a0] = [read(part), read(asm)];
+    const list: [string, string[]][] = [];
+    for (const [n, f] of Object.entries(TEXT)) {
+      for (const t of [part, asm]) expect(f(t), n).not.toBe(t);
+      list.push([`부품 ${n}`, diff(p0, read(f(part)))], [`조립 ${n}`, diff(a0, read(f(asm)), { tree: !n.startsWith('개체 차례') })]);
+    }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+
+  it('④ 자리 변환을 나누고 · 바꾸고 · 단위를 섞어도 같은 자리', () => {
+    const ref = read(assembly('direct'));
+    expect([ref.meshes, ref.tree, Math.abs(ref.exact / (2 * VOLUME) - 1) < 1e-9]).toEqual([2, ['root//0', ' part/1/1', ' part/2/1'], true]);
+    const deep = (n: number): string[] => ['1', '2'].flatMap((k) => [...['s', 't'].slice(0, n).map((s, i) => `${' '.repeat(i + 1)}${s}${k}/${s}${k}/0`), `${' '.repeat(n + 1)}part/${k}/1`]);
+    const list: [string, string[]][] = (['origin', 'swap', 'inchPart', 'inchAssembly', 'metrePart'] as const).map((f) => [f, diff(ref, read(assembly(f)))]);
+    for (const [f, n] of [['two', 1], ['three', 2]] as const) {
+      const g = read(assembly(f));
+      list.push([f, diff(ref, g, { tree: false })]);
+      expect(g.tree, f).toEqual(['root//0', ...deep(n)]);
+    }
+    for (const f of ['map', 'operator', 'baked'] as const) {
+      const g = read(flatAssembly(f));
+      list.push([f, diff(ref, g, { tree: false, faces: f !== 'baked' })]);
+      expect(g.tree, f).toEqual(['root//2']);
+    }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+});
+
+// ───────────────────────── 다면체 · 색 ─────────────────────────
+
+const CORNER = (i: number): P3 => [i & 1 ? 10 : 0, i & 2 ? 10 : 0, i & 4 ? 10 : 0];
+const QUADS: [number[], P3][] = [[[0, 2, 3, 1], [0, 0, -1]], [[4, 5, 7, 6], [0, 0, 1]], [[0, 1, 5, 4], [0, -1, 0]], [[2, 6, 7, 3], [0, 1, 0]], [[0, 4, 6, 2], [-1, 0, 0]], [[1, 3, 7, 5], [1, 0, 0]]];
+function box(kind: 'edges' | 'face' | 'facePlane' | 'triangles'): string {
+  const w = new StepText();
+  const c = w.context();
+  if (kind === 'edges') w.product('part', [cube(w, 10).solid], c);
+  else if (kind === 'triangles') {
+    const list = w.add('COORDINATES_LIST', `'',8,(${Array.from({ length: 8 }, (_, i) => `(${CORNER(i).map(r).join(',')})`).join(',')})`);
+    const faces = QUADS.map(([q, n]) => w.add('TRIANGULATED_FACE', `'',#${list},8,((${n.map(r).join(',')})),$,(),((${q[0]! + 1},${q[1]! + 1},${q[2]! + 1}),(${q[0]! + 1},${q[2]! + 1},${q[3]! + 1}))`));
+    w.product('part', [w.add('TESSELLATED_SOLID', `'body',(${faces.map((f) => `#${f}`).join(',')}),$`)], c, 'TESSELLATED_SHAPE_REPRESENTATION');
+  } else {
+    const p = Array.from({ length: 8 }, (_, i) => w.pt(CORNER(i)));
+    const faces = QUADS.map(([q, n]) => {
+      const b = w.bound(w.add('POLY_LOOP', `'',(${q.map((i) => `#${p[i]}`).join(',')})`));
+      return kind === 'face' ? w.add('FACE', `'',(#${b})`) : w.add('FACE_SURFACE', `'',(#${b}),#${w.plane(CORNER(q[0]!), n, n[0] ? [0, 1, 0] : [1, 0, 0])},.T.`);
+    });
+    w.product('part', [w.add('FACETED_BREP', `'body',#${w.add('CLOSED_SHELL', `'',(${faces.map((f) => `#${f}`).join(',')})`)}`)], c, 'FACETED_BREP_SHAPE_REPRESENTATION');
+  }
+  return w.toString();
+}
+/** 빨간 정육면체 — 색을 다는 자리와 적는 꼴 */
+function painted(at: 'solid' | 'shell' | 'faces' | 'mapped' | 'solidAndFaces' | 'predefined' | 'front' | 'extraStyle'): string {
+  const w = new StepText();
+  const c = w.context();
+  const RED: P3 = [1, 0, 0];
+  const front = at === 'front' ? w.raw(`/* 색이 형상보다 먼저 */COLOUR_RGB('',1.,0.,0.)`) : 0;
+  const { solid, faces } = cube(w, 10);
+  const style = (item: number, colour: number, side: string): number => {
+    const area = w.add('SURFACE_STYLE_FILL_AREA', `#${w.add('FILL_AREA_STYLE', `'',(#${w.add('FILL_AREA_STYLE_COLOUR', `'',#${colour}`)})`)}`);
+    const usage = w.add('SURFACE_STYLE_USAGE', `${side},#${w.add('SURFACE_SIDE_STYLE', `'',(#${area})`)}`);
+    const line = at === 'extraStyle' ? `,#${w.add('CURVE_STYLE', `'',#${w.add('DRAUGHTING_PRE_DEFINED_CURVE_FONT', `'continuous'`)},POSITIVE_LENGTH_MEASURE(0.1),#${w.add('COLOUR_RGB', `'',0.,0.,0.`)}`)}` : '';
+    return w.add('STYLED_ITEM', `'color',(#${w.add('PRESENTATION_STYLE_ASSIGNMENT', `(#${usage}${line})`)}),#${item}`);
+  };
+  if (at === 'solid') w.color(solid, RED);
+  else if (at === 'shell') w.color(solid - 1, RED);
+  else if (at === 'faces') for (const f of faces) w.color(f, RED);
+  else if (at === 'solidAndFaces') {
+    w.color(solid, [0, 1, 0]);
+    for (const f of faces) w.color(f, RED);
+  } else if (at === 'predefined') style(solid, w.add('DRAUGHTING_PRE_DEFINED_COLOUR', `'red'`), '.BOTH.');
+  else if (at === 'front') style(solid, front, '.POSITIVE.');
+  else if (at === 'extraStyle') style(solid, w.add('COLOUR_RGB', `'red',1.,0.,0.`), '.BOTH.');
+  if (at === 'mapped') {
+    const map = w.add('REPRESENTATION_MAP', `#${w.ax2([0, 0, 0])},#${w.add('ADVANCED_BREP_SHAPE_REPRESENTATION', `'',(#${solid}),#${c}`)}`);
+    const item = w.add('MAPPED_ITEM', `'',#${map},#${w.ax2([0, 0, 0])}`);
+    w.color(item, RED);
+    w.product('part', [item], c, 'SHAPE_REPRESENTATION');
+  } else w.product('part', [solid], c);
+  return w.toString();
+}
+
+describe('513차 ⑤ 다면체 · ⑥ 색 · ⑦ 원뿔 꼭짓점', () => {
+  it('⑤ 정육면체를 모서리 · 다각 고리(평면 있음 · 없음) · 삼각형으로', () => {
+    const ref = read(box('edges'));
+    expect([ref.volume, ref.area, ref.faces]).toEqual([1000, 600, 6]);
+    expect(differ((['face', 'facePlane', 'triangles'] as const).map((k) => [k, diff(ref, read(box(k)))]))).toEqual([]);
+  });
+
+  it('⑥ 색을 입체 · 껍질 · 면마다 · 사상 항목에, RGB · 미리 정한 색으로', () => {
+    const ref = read(painted('solid'));
+    expect(ref.colors).toBe('1 0 0 1: 600');
+    expect(differ((['shell', 'faces', 'mapped', 'solidAndFaces', 'predefined', 'front', 'extraStyle'] as const).map((k) => [k, diff(ref, read(painted(k)))]))).toEqual([]);
+  });
+
+  it('⑦ 밑 원 하나로 닫힌 원뿔 면은 버릴 삼각형을 나누지 않는다(꼭짓점 고리 있음 · 없음 · 이음선)', () => {
+    const spy = vi.spyOn(ConeSurface.prototype, 'point');
+    const count: Record<string, number> = {};
+    for (const [rad, deg] of [[2.5, 59], [2.5, 60], [4, 70], [10, 59], [10, 60]] as const)
+      for (const form of ['고리 하나', '꼭짓점 고리', '이음선'] as const) {
+        const w = new StepText();
+        const c = w.context();
+        const half = (deg * Math.PI) / 180;
+        const tip: P3 = [0, 0, rad / Math.tan(half)];
+        const V = w.vertex([rad, 0, 0]);
+        const B = w.edge(V, V, w.circle([0, 0, 0], rad));
+        const seam = form === '이음선' ? w.edge(V, w.vertex(tip), w.line([rad, 0, 0], tip)) : 0;
+        const bounds = [w.bound(w.loop([w.oe(B, true), ...(seam ? [w.oe(seam, true), w.oe(seam, false)] : [])]))];
+        if (form === '꼭짓점 고리') bounds.push(w.bound(w.add('VERTEX_LOOP', `'',#${w.vertex(tip)}`), false));
+        const side = w.face(bounds, w.add('CONICAL_SURFACE', `'',#${w.ax2([0, 0, 0], [0, 0, -1])},${r(rad)},${r(half)}`));
+        w.product('cone', [w.solid([w.face([w.bound(w.loop([w.oe(B, false)]))], w.plane([0, 0, 0], [0, 0, -1])), side])], c);
+        spy.mockClear();
+        const s = stepToScene(w.bytes(), { props: false });
+        expect([s.meshes[0]!.closed, s.warnings], `${rad} ${deg} ${form}`).toEqual([true, []]);
+        count[`${rad} ${deg}° ${form}`] = spy.mock.calls.length;
+      }
+    spy.mockRestore();
+    expect(Object.entries(count).filter(([, n]) => n > 40_000)).toEqual([]);
+  }, 60_000);
+});

@@ -291,11 +291,11 @@ export function propsPendingFor(d: Pick<StepDoc, 'props' | 'faces' | 'scene'>, i
 
 /** 문서의 보이기 상태: 파일이 숨긴 레이어는 처음부터 끈다 */
 export function createVisibility(layers: readonly DocLayer[], pmi: DocPmi): Visibility {
-  const layerOf = new Map<string, number>();
+  const layersOf = new Map<string, number[]>();
   layers.forEach((l, i) => {
-    for (const id of l.itemIds) if (!layerOf.has(id)) layerOf.set(id, i);
+    for (const id of l.itemIds) layersOf.get(id)?.push(i) ?? layersOf.set(id, [i]);
   });
-  const v = new Visibility(layerOf, new Set(pmi.presentations.map((p) => p.id)), layers.length > 0);
+  const v = new Visibility(layersOf, new Set(pmi.presentations.map((p) => p.id)), layers.length > 0);
   layers.forEach((l, i) => {
     if (!l.visible) v.layerHidden.add(i);
   });

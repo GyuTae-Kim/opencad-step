@@ -4,7 +4,7 @@
  *
  * #view=cam:tx,ty,tz,distance,yaw,pitch,p|o;sec:nx,ny,nz,offset;sel:0/2/1,0/3.2;iso:1;exp:60,step
  * iso:1은 고른 것(sel)을 격리한 것, 격리한 것이 고른 것과 다르면 sel과 같은 낱말로 iso:0/0,0/3(512차 — 수 하나뿐인 뿌리 마디는 iso:1과 헷갈리지 않게 1-1.
- * 511차까지의 앱은 1이 아닌 iso를 건너뛰어 격리 없이 연다).
+ * 511차까지의 앱은 1이 아닌 iso를 건너뛰어 격리 없이 연다). dim은 「나머지 흐리게」로 격리한 것 — iso와 같은 꼴(513차, 512차까지의 앱은 건너뛴다).
  * (수는 유효 숫자 7자리, 각은 라디안, p = 원근·o = 평행)
  * sel은 나무 자리 낱말을 쉼표로 이은 것(마디·몸체·이웃 범위 — 만들고 푸는 것은 selink.ts). 예전 링크의 마디 하나(sel:0/2/1)도 같은 꼴이다.
  * exp는 분해 정도(1~100%)와 방식(step = 조립 단계별, all = 한꺼번에 — 방식이 없으면 step), 방향을 고르면 셋째 값으로 그 방향
@@ -25,12 +25,16 @@ export interface ViewLink {
   sel?: string[];
   /** 격리: true = 고른 것(sel)만 보기, 낱말 = 고른 것과 다른 격리(512차) */
   iso?: boolean | string[];
+  /** 나머지 흐리게(513차 — iso와 같은 꼴, 둘 가운데 하나만) */
+  dim?: boolean | string[];
   /** 분해 보기: 정도(0~1, 링크에는 1~100%)와 방식, 방향을 고르면 그 방향(없으면 사방), 화면 방향이면 그 방향을 정한 카메라 각 */
   exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free'>; view?: ExplodeView };
   /** 분해 손질(exp의 방향에서 끌어 옮긴 부품 — explodetweak.ts 꼴의 글) */
   exm?: string;
 }
 
+/** 격리 두 꼴의 열쇠(이것만 보기 · 나머지 흐리게) */
+const ISO = ['iso', 'dim'] as const;
 /** 손질 글 꼴(수·낱말 글자만, 길이 한도) */
 const EXM = /^[0-9.e+\-:,/]{1,4000}$/;
 
@@ -66,9 +70,12 @@ export function encodeViewLink(v: ViewLink): string {
   if (v.sec) parts.push(`sec:${[...v.sec.normal.map((x) => n7(x)), n7(v.sec.offset, v.cam?.distance)].join(',')}`);
   const sel = okSel(v.sel);
   if (sel) parts.push(`sel:${v.sel!.join(',')}`);
-  if (Array.isArray(v.iso)) {
-    if (okSel(v.iso)) parts.push(`iso:${/^\d+$/.test(v.iso.join()) ? `${v.iso[0]}-${v.iso[0]}` : v.iso.join()}`);
-  } else if (v.iso && sel) parts.push('iso:1');
+  for (const k of ISO) {
+    const i = v[k];
+    if (Array.isArray(i)) {
+      if (okSel(i)) parts.push(`${k}:${/^\d+$/.test(i.join()) ? `${i[0]}-${i[0]}` : i.join()}`);
+    } else if (i && sel) parts.push(`${k}:1`);
+  }
   if (v.exp && v.exp.t > 0) {
     const a = v.exp.axis;
     const w = v.exp.view;
@@ -118,10 +125,10 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
       if (okSel(t)) out.sel = t;
       else dropped?.push(key);
     }
-    else if (key === 'iso') {
+    else if (key === 'iso' || key === 'dim') {
       const t = val.split(',');
-      if (/^\d+$/.test(val) || !okSel(t)) out.iso = val === '1';
-      else out.iso = t;
+      if (/^\d+$/.test(val) || !okSel(t)) out[key] = val === '1';
+      else out[key] = t;
     }
     else if (key === 'exp') {
       const [pct, mode, axis, yaw, pitch] = val.split(',');
@@ -138,9 +145,9 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
       else dropped?.push(key);
     }
   }
-  if (out.iso === true && !out.sel) delete out.iso;
+  for (const k of ISO) if (out[k] === true && !out.sel) delete out[k];
   if (out.exm && !out.exp) delete out.exm;
-  return out.cam || out.sec || out.sel || out.exp || Array.isArray(out.iso) ? out : null;
+  return out.cam || out.sec || out.sel || out.exp || ISO.some((k) => Array.isArray(out[k])) ? out : null;
 }
 
 /** 지금 주소에 보기 해시를 붙인 공유 주소(다른 해시 인자는 남기고 view만 바꾼다) */

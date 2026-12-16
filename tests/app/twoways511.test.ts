@@ -10,6 +10,7 @@
  *    PMI(상자 · 모두 · 저장된 보기 · 레이어) × 까닭 넷: 켜면 보이거나 까닭을 알린다(말없이 아무 일도 없는 짝 0).
  * ④ 눈은 격리 중이면 그 부품을 격리에 더하고, 부품별로 끈 이름은 그 자리만 켠다 — 조립 줄의 눈을 껐다 켜도 격리는 그대로. 부품별로 끈 것은 다시 삼각화해도 꺼짐.
  * ⑤ 보기 링크: 격리한 것이 고른 것과 달라도 받는 쪽이 같은 격리 · 같은 고른 것, 접힌 조립 안의 마디도 나무에 보인다(3D에서 누른 것과 같게).
+ * 513차 ⑦ 레이어 둘에 든 형상은 어느 레이어 상자를 꺼도 숨고 든 레이어가 모두 켜져야 보인다(전에는 먼저 적힌 레이어 상자만 들었다).
  * ⑥ 1,000자에서 잘리는 파일 글: 자리마다 「전체 값 보기」가 원래 글 전체를 읽기 전용 글 칸으로.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
@@ -413,6 +414,29 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     expect(await round(() => iso('0/1')), '격리한 뒤 다른 것을 고름').toEqual(['sel:0/1;iso:0/0', [A, ['step-2']], [A, ['step-2']]]);
     expect(await round(() => iso(null)), '격리한 뒤 고르기를 풂').toEqual(['iso:0/0', [A, []], [A, []]]);
     expect(root.querySelector('.iso-text')!.textContent).toContain('받침판');
+    // 513차: 나머지 흐리게도 같은 꼴로(dim:) — 전에는 링크에 담기지 않아 받는 쪽이 모두 불투명하게 봤다
+    const dim = async (then: string | null): Promise<[string, string[] | null, boolean, string]> => {
+      await reset();
+      app.selectKey('0/0');
+      app.isolateSelection('dim');
+      app.selectKey(then);
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      await reset();
+      expect(d.dim).toBeNull();
+      await app.applyViewLink(decodeViewLink(hash)!);
+      await settle();
+      return [decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, ''), d.dim && [...d.dim], d.vis.isolated === null, root.querySelector('.iso-label')?.textContent ?? ''];
+    };
+    expect(await dim('0/0')).toEqual(['sel:0/0;dim:1', A, true, '나머지 흐리게']);
+    expect(await dim('0/1')).toEqual(['sel:0/1;dim:0/0', A, true, '나머지 흐리게']);
+    expect(await dim(null)).toEqual(['dim:0/0', A, true, '나머지 흐리게']);
+    // 흐리게 보던 문서에 격리 링크 · 격리 없는 링크가 오면 링크대로
+    await app.applyViewLink({ sel: ['0/1'], iso: true });
+    expect([d.dim, d.vis.isolated && [...d.vis.isolated]]).toEqual([null, ['step-2']]);
+    await app.applyViewLink({ sel: ['0/1'], dim: true });
+    expect([d.dim && [...d.dim], d.vis.isolated]).toEqual([['step-2'], null]);
+    await app.applyViewLink({ sel: ['0/1'] });
+    expect([d.dim, d.vis.isolated]).toEqual([null, null]);
     // 일부만 담으면 받는 쪽이 다른 그림을 보므로 다 들지 않으면 담지 않는다
     expect([selink.isoTokens(d.products, ['step-1', 'step-3'], 7), selink.isoTokens(d.products, ['step-1', 'step-3'], 6)]).toEqual([['0/0', '0/2'], null]);
     // 뿌리 마디 하나는 iso:1과 헷갈리지 않게, 511차까지의 글은 그대로
@@ -433,6 +457,56 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       await settle();
       expect(row(), name).toEqual(['0/3/0', '0/3/0']);
     }
+    await reset();
+  }, 60_000);
+
+  it('⑦ 레이어 둘에 든 형상: 든 레이어가 모두 켜져야 보이고, 표의 수·안내 줄·알림·모두 켜기·모두 보이기가 같은 규칙', async () => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    const [a, b, c] = [cube(w, 10).solid, cube(w, 5, [20, 0, 0]).solid, cube(w, 5, [40, 0, 0]).solid];
+    w.product('three', [a, b, c], mm);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L1','',(#${a},#${b})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L2','',(#${b},#${c})`);
+    const hidden = w.add('PRESENTATION_LAYER_ASSIGNMENT', `'HIDE','',(#${c})`);
+    w.add('INVISIBILITY', `(#${hidden})`);
+    expect(await app.openFile(fileOf('layers.stp', w.bytes()), false)).toBe(true);
+    await settle();
+    const d = app.doc!;
+    const [A, B, C] = d.scene.meshes.map((m) => m.id) as [string, string, string];
+    const shown = (): string => [A, B, C].map((id) => (app.viewer!.isVisible(id) ? '●' : '○')).join('');
+    const RULE = '여러 레이어에 든 형상은 그 레이어가 모두 켜져 있어야 보입니다.';
+    await tab('layers');
+    const rows = (): string[] => [...root.querySelectorAll('table.grid tbody tr')].map((r) => `${r.querySelector('.link-btn')!.textContent} ${r.querySelector('.num')!.textContent}`.replace(/[\u2068\u2069]/g, ''));
+    expect(rows()).toEqual(['L1 2', 'L2 2', 'HIDE 1']);
+    expect([...root.querySelectorAll('.hint')].map((x) => x.textContent)).toContain(RULE);
+    const seen = [`처음 ${shown()}`];
+    const press1 = async (name: string): Promise<void> => {
+      root.querySelectorAll('.toast').forEach((t) => t.remove());
+      await press(layer(name));
+      seen.push(`${name} ${layer(name).checked ? '켬' : '끔'} ${shown()}${toasts().some((t) => t.includes(RULE)) ? ' 알림' : ''}`);
+    };
+    for (const n of ['L2', 'L1', 'L2', 'L1', 'HIDE', 'L2', 'L2']) await press1(n);
+    // 파일이 숨긴 레이어에도 든 C는 그 레이어까지 켜야 보인다. 켠 레이어의 것이 꺼진 다른 레이어 때문에 숨은 채면 규칙을 알린다
+    expect(seen).toEqual(['처음 ●●○', 'L2 끔 ●○○', 'L1 끔 ○○○', 'L2 켬 ○○○ 알림', 'L1 켬 ●●○', 'HIDE 켬 ●●●', 'L2 끔 ●○○', 'L2 켬 ●●●']);
+    // 모두 보이기는 레이어를 건드리지 않고 까닭을 알리며, 모두 켜기는 모두 보인다
+    await press(layer('L2'));
+    app.showAll();
+    await settle();
+    expect([shown(), toasts().some((t) => t.includes('레이어가 꺼져 있어'))]).toEqual(['●○○', true]);
+    app.setAllLayersVisible(true);
+    await settle();
+    expect(shown()).toBe('●●●');
+    // 어느 레이어 이름을 눌러도 그 형상을 강조한다
+    for (const n of ['L1', 'L2']) {
+      [...root.querySelectorAll<HTMLButtonElement>('table.grid .link-btn')].find((x) => x.textContent!.includes(n))!.click();
+      await settle();
+      expect(selectionItemIds(d), n).toContain(B);
+    }
+    // 레이어 하나에만 든 파일에는 안내 줄이 없다
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    await tab('layers');
+    expect([...root.querySelectorAll('.hint')].map((x) => x.textContent)).not.toContain(RULE);
     await reset();
   }, 60_000);
 

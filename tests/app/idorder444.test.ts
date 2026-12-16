@@ -249,6 +249,7 @@ const SAME: Case[] = [
   { what: '색 — 사상 항목 하나에 단 색', build: colorMapped, branch: 'meshes', sign: '1 1 0 1' },
   { what: '레이어 — 직접 · 껍질 · 양식 항목 · 같은 이름 둘 · 숨긴 레이어', build: layerMix, branch: 'layers', sign: 'Hidden' },
   { what: '레이어 — 사상 항목 하나에 단 레이어', build: layerMapped, branch: 'layers', sign: 'L2' },
+  { what: '레이어 — 같은 입체가 레이어 둘(513차: 두 레이어 모두에 듦)', build: layerTwice, branch: 'layers', sign: 'L2' },
   { what: '레이어 — 곡선 묶음에 단 레이어', build: layerCurve, branch: 'layers', sign: 'Wire' },
   { what: '선 형상 — 곡선 묶음(꺾은선 · 원 · 잘린 원 · B-스플라인 · 점 · 끝없는 직선)', build: () => wireModel(), branch: 'points' },
   { what: '선 형상 — 선 색 둘(숨긴 선 하나)', build: wireStyled, branch: 'lines', sign: '1 0 0 1' },
@@ -286,8 +287,8 @@ interface OrderCase {
  * 결정 거리(444차 — 덮어쓰기 차례가 규격에 없음): 차례에 따라 결과가 갈리는 꼴의 지금 길을 적어 둔다. 고치지 않았다.
  * 같은 항목에 평범한 STYLED_ITEM 둘 — 나중에 적힌 것이 이김(styles.ts apply · 규격의 덮어쓰기 길은 OVER_RIDING_STYLED_ITEM).
  * 449차 셈(444·446·448차가 생략): 같은 선 항목에 선 색(CURVE_STYLE) 둘도 나중에 적힌 색이 이김 — 면 색과 같은 꼴(고치지 않음, 같은 결정 거리).
- * 같은 개체가 레이어 둘에 듦 — 먼저 적힌 배정이 이김(layers.ts layerOf · 그물 하나에 레이어 하나), 같은 이름 배정 둘의 설명 — 먼저 적힌 비지 않은 설명.
- * 어느 쪽을 고를지(또는 그물을 레이어 여럿에 넣고 숨김을 어떻게 보일지) 정하면 이 표를 함께 고친다.
+ * 같은 이름 배정 둘의 설명 — 먼저 적힌 비지 않은 설명. (같은 개체가 레이어 둘에 듦 — 513차에 두 레이어 모두에 들어 차례와 상관없어짐: SAME 표)
+ * 어느 쪽을 고를지 정하면 이 표를 함께 고친다.
  */
 const ORDER_DEPENDENT: OrderCase[] = [
   {
@@ -296,13 +297,6 @@ const ORDER_DEPENDENT: OrderCase[] = [
     pick: (r) => r.meshes.map((m) => / 색 ([\d. ]+?) ·/.exec(m)?.[1] ?? ''),
     original: ['0 1 0 1'],
     flipped: ['1 0 0 1'],
-  },
-  {
-    what: '레이어 — 같은 입체가 레이어 둘(L1 먼저 · L2 나중): 먼저 적힌 레이어',
-    build: layerTwice,
-    pick: (r) => r.layers.map((l) => `${l.split(' · ')[0]} 그물 ${(l.match(/이동 /g) ?? []).length}`),
-    original: ['L1 그물 2'],
-    flipped: ['L1 그물 1', 'L2 그물 1'],
   },
   {
     what: '레이어 — 같은 이름 배정 둘의 설명(first 먼저 · second 나중): 먼저 적힌 설명',

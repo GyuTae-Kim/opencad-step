@@ -13,15 +13,20 @@ export interface LayerDef {
 
 export interface LayerIndex {
   layers: LayerDef[];
-  /** 개체(형상 항목·표현·사상 항목·양식 대상) → 레이어 번호(처음 배정된 것) */
-  layerOf: Map<number, number>;
+  /** 개체(형상 항목·표현·사상 항목·양식 대상) → 그 개체가 든 레이어 번호들(파일 차례 — 513차: 한 개체가 여러 레이어에 들 수 있다, 전에는 처음 배정된 것 하나) */
+  layerOf: Map<number, number[]>;
 }
 
 const STYLED = new Set(['STYLED_ITEM', 'OVER_RIDING_STYLED_ITEM', 'CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM']);
 
 export function readLayers(f: StepFile): LayerIndex {
   const layers: LayerDef[] = [];
-  const layerOf = new Map<number, number>();
+  const layerOf = new Map<number, number[]>();
+  const put = (it: number, li: number): void => {
+    const own = layerOf.get(it);
+    if (own) own.push(li);
+    else layerOf.set(it, [li]);
+  };
   const ids = f.idsOfType('PRESENTATION_LAYER_ASSIGNMENT');
   if (!ids.length) return { layers, layerOf };
   const byName = new Map<string, number>();
@@ -39,14 +44,16 @@ export function readLayers(f: StepFile): LayerIndex {
     } else if (!layers[li]!.description) layers[li]!.description = text(e.args[1]);
     assignmentLayer.set(id, li);
     for (const it of refList(e.args[2])) {
-      if (!layerOf.has(it)) layerOf.set(it, li);
+      put(it, li);
       const t = f.typeOf(it);
       if (STYLED.has(t)) {
         const target = refId(f.get(it)?.args[2]);
-        if (target && !layerOf.has(target)) layerOf.set(target, li);
+        if (target) put(target, li);
       }
     }
   }
+  // 양식 항목과 그 대상이 함께 들거나 이름이 같은 배정 둘에 들면 같은 레이어가 겹친다
+  for (const [it, own] of layerOf) if (own.length > 1) layerOf.set(it, [...new Set(own)]);
   for (const id of f.idsOfType('INVISIBILITY')) {
     const e = f.get(id);
     if (!e) continue;

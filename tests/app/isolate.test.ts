@@ -6,7 +6,7 @@ import { Visibility } from '../../src/app/visibility';
 
 describe('격리(이것만 보기)·숨기기 키', () => {
   it('격리하면 그 항목만 보이고 다른 켜고 끄기와 함께 따진다', () => {
-    const v = new Visibility(new Map([['a', 0]]), new Set(['pmi']), true);
+    const v = new Visibility(new Map([['a', [0]]]), new Set(['pmi']), true);
     v.isolated = new Set(['a', 'b']);
     expect(v.visible('a')).toBe(true);
     expect(v.visible('c')).toBe(false);

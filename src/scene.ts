@@ -105,7 +105,7 @@ export interface StepProductNode {
   matrix?: number[];
 }
 
-/** 레이어(PRESENTATION_LAYER_ASSIGNMENT, 이름이 같으면 합친다) */
+/** 레이어(PRESENTATION_LAYER_ASSIGNMENT, 이름이 같으면 합친다). 한 형상이 여러 레이어에 들면 그 레이어 모두의 목록에 있다(513차) */
 export interface StepLayer {
   name: string;
   description: string;
@@ -314,19 +314,20 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const hasLayers = layerIdx.layers.length > 0;
   const layerMeshes: string[][] = layerIdx.layers.map(() => []);
   const layerLines: string[][] = layerIdx.layers.map(() => []);
-  /** 지금 따라가는 표현·사상 항목에서 물려받은 레이어(-1 = 없음) */
-  let curLayer = -1;
-  /** 형상 항목의 레이어: 항목 → 껍질·첫 면(몇 단계) → 물려받은 것 */
-  const itemLayer = (item: number): number => {
-    if (!hasLayers) return -1;
+  /** 지금 따라가는 표현·사상 항목에서 물려받은 레이어들(빈 목록 = 없음) */
+  const noLayer: readonly number[] = [];
+  let curLayer = noLayer;
+  /** 형상 항목이 든 레이어들: 항목 → 껍질·첫 면(몇 단계) → 물려받은 것 가운데 배정이 있는 가장 가까운 단계의 것 모두(513차 — 전에는 처음 하나) */
+  const itemLayer = (item: number): readonly number[] => {
+    if (!hasLayers) return noLayer;
     const direct = layerOf.get(item);
-    if (direct !== undefined) return direct;
+    if (direct) return direct;
     let cur = f.get(item);
     for (let hop = 0; hop < 2 && cur && !cur.parts; hop++) {
       const next = refId(cur.args[1]) || refList(cur.args[1])[0] || 0;
       if (!next) break;
       const l = layerOf.get(next);
-      if (l !== undefined) return l;
+      if (l) return l;
       cur = f.get(next);
     }
     return curLayer;
@@ -762,8 +763,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     meshes.push(mesh);
     node.meshIds.push(id);
     if (hasLayers) {
-      const li = itemLayer(item);
-      if (li >= 0) layerMeshes[li]!.push(id);
+      for (const li of itemLayer(item)) layerMeshes[li]!.push(id);
     }
     let ti = -1;
     if (wantFaces && m.faceTable) {
@@ -816,7 +816,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     segs: number[];
     pts: number[];
     color: Rgba | undefined;
-    layer: number;
+    layers: readonly number[];
   }
   /** 표현 하나를 따라가는 동안 모은 선(색·레이어별) → 선 묶음으로 */
   const flushWire = (aggs: Map<string, WireAgg>, name: string, node: StepProductNode) => {
@@ -830,7 +830,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         if (a.color) ls.color = a.color;
         lines.push(ls);
         (node.lineIds ??= []).push(id);
-        if (a.layer >= 0) layerLines[a.layer]!.push(id);
+        for (const li of a.layers) layerLines[li]!.push(id);
       }
       if (a.pts.length) {
         const id = `step-point-${++lineSeq}`;
@@ -840,7 +840,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         if (a.color) ps.color = a.color;
         points.push(ps);
         (node.lineIds ??= []).push(id);
-        if (a.layer >= 0) layerLines[a.layer]!.push(id);
+        for (const li of a.layers) layerLines[li]!.push(id);
       }
     }
   };
@@ -851,10 +851,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     placed++;
     pickUnits(r.units);
     const color = styles.curveColors.get(item);
-    const layer = itemLayer(item);
-    const key = `${color ? color.join(',') : ''}|${layer}`;
+    const layers = itemLayer(item);
+    const key = `${color ? color.join(',') : ''}|${layers.join()}`;
     let a = aggs.get(key);
-    if (!a) aggs.set(key, (a = { segs: [], pts: [], color, layer }));
+    if (!a) aggs.set(key, (a = { segs: [], pts: [], color, layers }));
     const s0 = a.segs.length;
     const p0 = a.pts.length;
     appendWorld(a.segs, w.segs, matrix);
@@ -1356,8 +1356,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         if (col) ls.color = col;
         lines.push(ls);
         if (hasLayers) {
-          const li = layerOf.get(a.id) ?? layerOf.get(a.item);
-          if (li !== undefined) layerLines[li]!.push(id);
+          for (const li of layerOf.get(a.id) ?? layerOf.get(a.item) ?? noLayer) layerLines[li]!.push(id);
         }
         const pres: StepPmiPresentation = { id, name: a.name, type: a.type, stepId: a.id };
         if (a.plane) pres.plane = a.plane;

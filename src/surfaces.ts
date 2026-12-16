@@ -3,7 +3,7 @@
  * 해석 곡면은 닫힌 식으로 되짚고, 그 밖의 곡면은 격자 추정 + 가우스-뉴턴으로 되짚는다.
  */
 import type { Curve } from './curves';
-import { BSplineCurve, CompositeCurve, PolylineCurve } from './curves';
+import { BSplineCurve, CompositeCurve, LineCurve, PolylineCurve } from './curves';
 import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, len, normalize, scale, sub, type V3 } from './math';
 import type { NurbsSurface } from './nurbs';
 
@@ -104,8 +104,9 @@ export abstract class Surface {
     if (regular(du, dv, n)) return scale(n, 1 / len(n));
     const su = Number.isFinite(this.u1 - this.u0) ? this.u1 - this.u0 : 1;
     const sv = Number.isFinite(this.v1 - this.v0) ? this.v1 - this.v0 : 1;
-    const cu = Number.isFinite(this.u0 + this.u1) ? (this.u0 + this.u1) / 2 : u;
-    const cv = Number.isFinite(this.v0 + this.v1) ? (this.v0 + this.v1) / 2 : v;
+    // 정의역 안쪽으로(한쪽만 무한하면 그쪽 — 513차 회전 곡면 side: 꼭짓점 너머로 옮기면 건너편 원뿔의 거꾸로 선 법선)
+    const cu = this.u0 === -Infinity && this.u1 === Infinity ? u : (this.u0 + this.u1) / 2;
+    const cv = this.v0 === -Infinity && this.v1 === Infinity ? v : (this.v0 + this.v1) / 2;
     /** 특이점 판정은 넘지 못했지만 0은 아닌 첫 외적(모든 자리가 특이점이면 예전처럼 이것) */
     let loose: V3 | null = null;
     for (const k of [1e-6, 1e-4, 1e-2]) {
@@ -547,28 +548,30 @@ export class RevolutionSurface extends Surface {
    */
   readonly flat: boolean;
   private eRef: V3;
+  private readonly part: boolean;
+  /** range(513차 side): 쓸린 곡선에서 쓰는 매개변수 구간 — 끝이 축 위면 극점 */
   constructor(
     readonly c: Curve,
     readonly a0: V3,
     readonly ax: V3,
     eps: number,
+    range?: readonly [number, number],
   ) {
     super();
     this.periodU = TWO_PI;
     this.u0 = 0;
     this.u1 = TWO_PI;
-    this.v0 = c.t0;
-    this.v1 = c.t1;
-    this.periodV = c.period;
+    this.part = !!range;
+    [this.v0, this.v1] = range ?? [c.t0, c.t1];
+    this.periodV = range ? 0 : c.period;
     if (c instanceof BSplineCurve) this.maxStepV = (c.t1 - c.t0) / Math.max(2, c.bp.length - 1);
     // 곡선이 놓인 반평면의 지름 방향
     let best: V3 = [0, 0, 0];
     let bestR = -1;
-    const a = Number.isFinite(c.t0) ? c.t0 : -1;
-    const b = Number.isFinite(c.t1) ? c.t1 : 1;
+    const a = Number.isFinite(this.v0) ? this.v0 : range ? range[1] - Math.max(1, Math.abs(range[1])) : -1;
+    const b = Number.isFinite(this.v1) ? this.v1 : range ? a + Math.max(1, Math.abs(a)) : 1;
     for (let i = 0; i <= 16; i++) {
-      const q = sub(c.point(a + ((b - a) * i) / 16), a0);
-      const radial = sub(q, scale(ax, dot(q, ax)));
+      const radial = this.radial(a + ((b - a) * i) / 16);
       const r = len(radial);
       if (r > bestR) {
         bestR = r;
@@ -580,8 +583,7 @@ export class RevolutionSurface extends Surface {
     // 표본 사이에서만 축을 벗어나는 곡선을 놓치지 않게 그때만 64점을 더 본다
     let maxR = bestR;
     for (let i = 0; i < 64 && maxR >= 0 && maxR <= eps; i++) {
-      const q = sub(c.point(a + ((b - a) * (i + 0.5)) / 64), a0);
-      maxR = Math.max(maxR, len(sub(q, scale(ax, dot(q, ax)))));
+      maxR = Math.max(maxR, len(this.radial(a + ((b - a) * (i + 0.5)) / 64)));
     }
     this.onAxis = maxR >= 0 && maxR <= eps;
     // 420차: 이 곡면을 띄운 OFFSET_SURFACE도 넓이가 없다
@@ -590,11 +592,74 @@ export class RevolutionSurface extends Surface {
     // 428차: 쓸린 곡선이 꺾이는 값(꺾은선 꼭짓점·겹친 매듭·이음매)에서 곡면이 v = 그 값인 원을 따라 꺾인다(원기둥 띠 → 원뿔 띠 꼴)
     if (!this.onAxis) this.foldsV = curveFolds(c);
     // 축에 닿는 곡선 끝은 극점
-    for (const t of [c.t0, c.t1]) {
-      if (!Number.isFinite(t)) continue;
-      const q = sub(c.point(t), a0);
-      if (len(sub(q, scale(ax, dot(q, ax)))) <= eps) this.poles.push({ fixed: 1, value: t });
+    for (const t of [this.v0, this.v1]) if (Number.isFinite(t) && len(this.radial(t)) <= eps) this.poles.push({ fixed: 1, value: t });
+  }
+  /** 쓸린 곡선의 점에서 축까지(축에 수직인 벡터) */
+  private radial(t: number): V3 {
+    const q = sub(this.c.point(t), this.a0);
+    return sub(q, scale(this.ax, dot(q, this.ax)));
+  }
+  /**
+   * 513차: 쓸린 곡선이 정의역 안에서 축을 가로지르면(축에 중심을 둔 원 — 구 · 축과 만나는 끝없는 선 — 원뿔 · 꼭짓점이 축 위인 포물선) 그 사이 조각 가운데
+   * 면의 경계 점 pts가 놓인 것 하나만으로 된 곡면(끝은 극점), 아니면 이 곡면 그대로. ISO 10303-42 surface_of_revolution IP1 「The surface shall not self-intersect」라
+   * 축을 가로지르는 곡선은 자른 곡선(v 범위 = 쓸린 곡선의 것)으로 적지만, 모서리처럼 바탕 곡선으로 읽어(자른 끝이 짧은 파일도 그리게) 곡면이 두 겹이고 극점이
+   * 없었다 — 원뿔 옆면은 빠지고 구 면은 건너편까지 그려졌다(넓이 87.8 → 916). 조각 둘이 똑같이 맞으면(구) 자른 구간 가운데 mid가 든 것, 없으면 곡선 시작 바로 다음이 든 것
+   */
+  side(pts: readonly V3[], tol: number, mid?: () => number | undefined): RevolutionSurface {
+    const { c } = this;
+    const P = c.period;
+    const cuts: number[] = [];
+    const add1 = (t0: number): void => {
+      let t = t0;
+      // 축까지 거리의 가우스–뉴턴
+      for (let i = 0; i < 20; i++) {
+        const d = c.d1(t);
+        const e = sub(d, scale(this.ax, dot(d, this.ax)));
+        const l2 = dot(e, e);
+        // 축과 나란하면(반올림만큼 기운 원기둥의 선 — 1e-12) 만나지 않는 것으로 본다
+        if (!(l2 > 1e-24 * dot(d, d))) return;
+        const step = dot(this.radial(t), e) / l2;
+        t -= step;
+        if (Math.abs(step) <= 1e-15 * (1 + Math.abs(t))) break;
+      }
+      if (P) t = c.wrap(t);
+      if (!(len(this.radial(t)) <= tol) || !(t >= this.v0 && t <= this.v1)) return;
+      // 정의역 끝은 이미 극점(열린 곡선), 시작 = 끝(주기)은 하나로
+      const near = (x: number): boolean => dist(c.point(x), c.point(t)) <= tol;
+      if ((!P && (near(this.v0) || near(this.v1))) || cuts.some(near)) return;
+      cuts.push(t);
+    };
+    if (c instanceof LineCurve) add1(0);
+    else {
+      const a = Number.isFinite(c.t0) ? c.t0 : -16;
+      const b = Number.isFinite(c.t1) ? c.t1 : 16;
+      const n = 64;
+      const at = (i: number): number => a + ((b - a) * i) / n;
+      let last = 0;
+      for (let i = 0; i <= n; i++) {
+        const s = dot(this.radial(at(i)), this.eRef);
+        if (Math.sign(s) * last < 0) add1(at(i - 0.5));
+        if (Math.abs(s) > tol) last = Math.sign(s);
+      }
+      // 시작이 축 위인 닫힌 곡선(극에서 시작한 원)
+      if (P && len(this.radial(a)) <= tol) add1(a);
     }
+    if (P ? cuts.length < 2 : !cuts.length) return this;
+    cuts.sort((x, y) => x - y);
+    const ends = P ? [...cuts, cuts[0]! + P] : [this.v0, ...cuts, this.v1];
+    const off = pts.filter((p) => len(cross(sub(p, this.a0), this.ax)) > tol * 10);
+    const some = off.filter((_, i) => i % Math.ceil(off.length / 12) === 0);
+    const start = (P ? mid?.() : undefined) ?? (Number.isFinite(c.t0) ? c.t0 : 0) + 1e-6;
+    let best: RevolutionSurface = this;
+    let bestD = Infinity;
+    for (let i = 0; i + 1 < ends.length; i++) {
+      const [lo, hi] = [ends[i]!, ends[i + 1]!];
+      const s = new RevolutionSurface(c, this.a0, this.ax, tol, [lo, hi]);
+      const m = P ? start + Math.ceil((lo - start) / P) * P : start;
+      const d = some.reduce((x, p) => Math.max(x, dist(s.point(...s.project(p)), p)), 0) + (m >= lo && m <= hi ? 0 : tol);
+      if (d < bestD) [best, bestD] = [s, d];
+    }
+    return best;
   }
   private rot(q: V3, u: number): V3 {
     const par = scale(this.ax, dot(q, this.ax));
@@ -622,9 +687,17 @@ export class RevolutionSurface extends Surface {
     const radial = sub(d, scale(this.ax, h));
     const rho = len(radial);
     const q = add(add(this.a0, scale(this.ax, h)), scale(this.eRef, rho));
-    const v = this.c.project(q, hint ? hint[1] : undefined);
-    const cq = sub(this.c.point(v), this.a0);
-    const cr = sub(cq, scale(this.ax, dot(cq, this.ax)));
+    let v = this.c.project(q, hint ? hint[1] : undefined);
+    if (this.part) {
+      // 조각(side): 닫힌 곡선의 매개변수를 조각 안으로, 밖이면 가까운 끝
+      const P = this.c.period;
+      if (P) {
+        v = this.v0 + ((((v - this.v0) % P) + P) % P);
+        if (v > this.v1 && v - this.v1 > this.v0 + P - v) v = this.v0;
+      }
+      v = this.clampV(v);
+    }
+    const cr = this.radial(v);
     let u = 0;
     if (len(cr) > 0 && rho > 0) {
       u = Math.atan2(dot(cross(cr, radial), this.ax), dot(cr, radial));
@@ -938,12 +1011,15 @@ export class BSplineSurface extends Surface {
       }
     this.grid = g;
   }
-  private gridGuess(p: V3): [number, number] {
+  /** inner: 극선 위 격자 점(그 줄이 모두 한 점)은 건너뛴다 */
+  private gridGuess(p: V3, inner = false): [number, number] {
     if (!this.grid) this.buildGrid();
     const g = this.grid!;
     let best = 0;
     let bestD = Infinity;
+    const skip = inner ? this.poles.map((k) => [k.fixed, (k.fixed ? k.value === this.v0 : k.value === this.u0) ? 0 : (k.fixed ? this.gv : this.gu) - 1] as const) : [];
     for (let q = 0; q < g.length; q += 3) {
+      if (skip.some(([d, i]) => (d ? (q / 3) % this.gv : Math.floor(q / 3 / this.gv)) === i)) continue;
       const x = g[q]! - p[0];
       const y = g[q + 1]! - p[1];
       const z = g[q + 2]! - p[2];
@@ -964,6 +1040,13 @@ export class BSplineSurface extends Surface {
       const g = this.gridGuess(p);
       const r2 = this.refineUV(p, g[0], g[1]);
       if (!res || r2[2] < res[2]) res = r2;
+      // 513차: 극점 가까운 점은 가장 가까운 격자 점이 극점이라 극선 위 아무 값에서 시작해 한 변이 0인 미분으로 제자리에 머물렀다(반쪽 구의 먼 자오선 점이
+      // 극점 (0, 0)으로 — 면이 접혀 구 부피 112.7 → 72.4) — 극선 밖 가장 가까운 격자 점에서 다시
+      if (res[2] > this.projTol && this.poles.length) {
+        const i = this.gridGuess(p, true);
+        const r3 = this.refineUV(p, i[0], i[1]);
+        if (r3[2] < res[2]) res = r3;
+      }
     }
     return this.canon(res[0], res[1]);
   }
