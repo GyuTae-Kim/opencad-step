@@ -139,7 +139,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
     // 168차: 이름은 감싼 이름표의 보이는 글 「표현 PMI 보이기」(aria-label 「표현 PMI 모두 보이기」가 그 글을 앞서 이름이 보이는 글을 품지 않았다 — WCAG 2.5.3)
     const all = h('input', { type: 'checkbox' });
     all.addEventListener('change', () => {
-      if (all.checked) for (const id of [...v.pmiHidden]) v.setPmi(id, true);
+      if (all.checked) for (const id of v.pmiIds) v.setPmi(id, true);
       host.setPmiVisible(null, all.checked);
     });
     /** 이름 단추 하나만 고른 것(누르면 고르기 풀기) */
@@ -169,7 +169,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
       },
       (row, i) => {
         const p = pres[i]!;
-        const on = !v.pmiHidden.has(p.id);
+        const on = v.pmiOn(p.id);
         row.classList.toggle('off', !on || v.pmiOff);
         const cb = row.querySelector<HTMLInputElement>('input[type=checkbox]')!;
         cb.checked = on;
@@ -180,7 +180,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
     lists.push(g.list);
     patches.push(() => {
       // 섞임이면 checked를 꺼 두어 누르기(Space)가 켜기 — 모두 보이기가 된다
-      const mixed = !v.pmiOff && v.pmiHidden.size > 0;
+      const mixed = !v.pmiOff && pres.some((p) => !v.pmiOn(p.id));
       all.checked = !v.pmiOff && !mixed;
       all.indeterminate = mixed;
       g.patch();

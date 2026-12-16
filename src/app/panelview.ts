@@ -12,6 +12,7 @@ import { bodyTitle, productAt, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
 import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
+import type { InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
 import { interferenceLabel, markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
@@ -29,6 +30,52 @@ const section = (title: string | (Node | string)[], ...children: (HTMLElement | 
  * 이름은 옆의 이름 단추(강조)가 따로 누르므로 라벨에 넣지 않고, 칸의 이름은 칸의 aria-label 그대로
  */
 const cbHit = (cb: HTMLInputElement): HTMLElement => h('label', { class: 'cb-hit' }, cb);
+
+/**
+ * 511차(사용자 원칙 2026-11-02 「크기로 자르지 말 것」 — SKP 505차 속성 열쇠·재질과 같은 꼴): 긴 목록은 step줄씩 그리고, 남으면 목록 밑에 안내(hint — 지금 그린 줄 수)와
+ * 「N줄 더 보기」(모델 트리와 같은 글·꼴 — panel.ts)로 끝까지 잇는다. 전에는 간섭 쌍 200·정보 탭 경고 300 밖은 안내 글뿐이라 볼 길이 없었다.
+ * 늘린 줄 수는 문서마다 shown에 남겨 다시 그려도(탭 오가기·겹친 부피 끝·표시 단위) 그대로다. 단추에 초점이 있었으면 새로 보인 첫 줄로(단추는 이은 줄 아래로 밀린다).
+ * 349차(WCAG 1.3.1·4.1.2 — NC 338 꼴): step을 넘는 목록이면 항목마다 전체 수·자리 — 화면 읽기가 「200개 목록」이 아니라 「N개 가운데 M번째」로 읽는다
+ */
+export function growList<T>(d: StepDoc, shown: WeakMap<StepDoc, number>, step: number, all: readonly T[], list: HTMLElement, row: (x: T) => HTMLElement, hint: (n: number) => string): HTMLElement[] {
+  const add = (to: number): HTMLElement | undefined => {
+    const from = list.childElementCount;
+    for (const [i, x] of all.slice(from, to).entries()) {
+      const el = row(x);
+      if (all.length > step) {
+        el.setAttribute('aria-setsize', String(all.length));
+        el.setAttribute('aria-posinset', String(from + i + 1));
+      }
+      list.append(el);
+    }
+    return list.children[from] as HTMLElement | undefined;
+  };
+  add(Math.max(step, shown.get(d) ?? 0));
+  const more = (): HTMLElement | null => {
+    const n = list.childElementCount;
+    if (n >= all.length) return null;
+    const b = h('button', { type: 'button', class: 'btn small' }, `${fmtCount(Math.min(step, all.length - n))}줄 더 보기`);
+    const el = h('div', { class: 'tree-more' }, h('p', { class: 'hint' }, hint(n)), b);
+    b.addEventListener('click', () => {
+      const had = document.activeElement === b;
+      shown.set(d, n + step);
+      const first = add(n + step);
+      const next = more();
+      if (next) el.replaceWith(next);
+      else el.remove();
+      if (!had || !first) return;
+      const to = first.querySelector<HTMLElement>('button') ?? first;
+      if (to === first) to.tabIndex = -1;
+      to.focus({ preventScroll: true });
+    });
+    return el;
+  };
+  const tail = more();
+  return tail ? [list, tail] : [list];
+}
+
+/** 511차: 문서마다 「더 보기」로 늘린 간섭 쌍 줄 수(새 검사를 시작하면 처음으로) */
+const pairsShown = new WeakMap<StepDoc, number>();
 
 /**
  * 제품 탭의 간섭 검사 묶음(panel.ts — 탭을 그릴 때와 진행·결과가 바뀔 때 갈아 끼운다).
@@ -57,7 +104,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
   if (st.running && !st.result) kids.push((line = h('p', { class: 'hint' }, h('span', {}, '검사 중…'), count)));
   // 336차(WCAG 3.1.2): 까닭이 날 오류 글(검사 워커·브라우저의 영어 예외 문구)이면 lang="en" 마디로(warnparts.ts — 알림 상자 조각과 같은 길)
   else if (st.error) kids.push(h('p', { class: 'hint', role: fresh && 'alert' }, h('span', {}, '검사하지 못했습니다:'), ' ', ...warningNodes(st.error, true)));
-  if (st.result) {
+  if (!st.result) pairsShown.delete(d);
+  else {
     const r = st.result;
     const f = host.fmt;
     const inside = r.pairs.filter((p) => p.inside).length;
@@ -66,11 +114,9 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     );
     // 쌍을 찾은 뒤 워커가 겹친 부피를 구하는 동안(쌍 목록은 먼저 보인다)
     if (st.running) kids.push((line = h('p', { class: 'hint' }, h('span', {}, '겹친 부피 계산 중…'), count)));
-    const LIMIT = 200;
     // 151차: 쌍 줄을 목록(role=list·listitem)으로 — 화면 읽기 프로그램이 쌍 수·차례를 읽는다(SKP 156차 꼴, ul·li가 아니라 스타일시트가 들지 않음).
     // 겹친 부피 줄이 없는 쌍은 이름 줄이 곧 항목, 있으면 두 줄을 한 항목 칸에 담는다(묶음은 블록이고 두 줄 선택자는 클래스뿐이라 모양 그대로)
-    const items: HTMLElement[] = [];
-    for (const p of r.pairs.slice(0, LIMIT)) {
+    const item = (p: InterferencePair): HTMLElement => {
       const label = interferenceLabel(d, p);
       const b = h('button', { type: 'button', class: 'link-btn', 'data-pair': label, title: p.inside ? '누르면 안쪽 부품을 강조하고 그것으로 맞춰 봅니다' : '누르면 교차하는 삼각형을 강조하고 두 부품으로 맞춰 봅니다' }, h('span', { translate: 'no' }, label));
       markPair(b, d.items?.label);
@@ -79,22 +125,15 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
       const chip = p.inside ? h('span', { class: 'chip dim-chip', title: '앞 부품이 뒤 부품 안에 통째로 들었습니다(겉면은 만나지 않음)' }, '안에 듦') : h('span', { class: 'chip dim-chip', title: '교차하는 삼각형 쌍 수' }, fmtCount(p.count));
       const row = h('div', { class: `prop-row${p.volume === undefined ? '' : ' has-vol'}`, role: p.volume === undefined && 'listitem' }, b, chip);
       // 겹친 부피(두 그물이 닫힌 입체일 때 — 광선 표본 어림): 이름 아래 줄에, 어림 오차는 부피에 견준 몫을 유효 숫자 두 자리쯤으로(전체 값은 title)
-      if (p.volume !== undefined) {
-        const rel = p.volume && p.volumeErr ? (100 * p.volumeErr) / p.volume : 0;
-        // 394차(NC 386차 꼴): 자리 한도 6으로 「±0%」이던 5e-7 % 밑 몫(칸마다 길이가 같아 오차가 부동소수 잡음뿐인 겹침)은 첫 유효 자리까지
-        const text = `≈ ${f.vol(p.volume)}${rel > 0 ? ` ±${f.posNum(rel, Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(rel)))))}%` : ''}`;
-        items.push(h('div', { role: 'listitem' }, row, h('div', { class: 'vol-line', title: `겹친 부피 ≈ ${f.vol(p.volume)} ± ${f.vol(p.volumeErr ?? 0)}` }, h('span', {}, '겹친 부피'), ' ', h('span', { class: 'vol-val' }, text))));
-      } else items.push(row);
-    }
-    // 349차(WCAG 1.3.1·4.1.2): 자른 목록이면 항목마다 전체 쌍 수·자리 — 화면 읽기가 「200개 목록」이 아니라 「N개 가운데 M번째」로 읽는다(NC 338 꼴)
-    if (r.pairs.length > LIMIT)
-      items.forEach((it, i) => {
-        it.setAttribute('aria-setsize', String(r.pairs.length));
-        it.setAttribute('aria-posinset', String(i + 1));
-      });
-    if (items.length) kids.push(h('div', { role: 'list' }, ...items));
-    // 140차: 자른 목록 밑에 남은 쌍 수(머리 줄의 「간섭」은 온 수 — 전에는 알리지 않았다)
-    if (r.pairs.length > LIMIT) kids.push(h('p', { class: 'hint' }, `그 밖 ${fmtCount(r.pairs.length - LIMIT)}쌍은 목록에 넣지 않았습니다.`));
+      if (p.volume === undefined) return row;
+      const rel = p.volume && p.volumeErr ? (100 * p.volumeErr) / p.volume : 0;
+      // 394차(NC 386차 꼴): 자리 한도 6으로 「±0%」이던 5e-7 % 밑 몫(칸마다 길이가 같아 오차가 부동소수 잡음뿐인 겹침)은 첫 유효 자리까지
+      const text = `≈ ${f.vol(p.volume)}${rel > 0 ? ` ±${f.posNum(rel, Math.min(6, Math.max(1, 1 - Math.floor(Math.log10(rel)))))}%` : ''}`;
+      return h('div', { role: 'listitem' }, row, h('div', { class: 'vol-line', title: `겹친 부피 ≈ ${f.vol(p.volume)} ± ${f.vol(p.volumeErr ?? 0)}` }, h('span', {}, '겹친 부피'), ' ', h('span', { class: 'vol-val' }, text)));
+    };
+    // 140차: 다 그리지 않았으면 목록 밑에 남은 쌍 수(머리 줄의 「간섭」은 온 수), 511차부터 「N줄 더 보기」로 끝까지
+    const LIMIT = 200;
+    if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, h('div', { role: 'list' }), item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
     if (inside) kids.push(h('p', { class: 'hint' }, '안에 든 부품은 바깥 부품에 가려 보이지 않을 수 있습니다 — X-ray 그리기나 나머지 흐리게로 보십시오.'));
     if (r.volumes?.done)
       kids.push(h('p', { class: 'hint' }, '겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값이고, ±는 어림 오차입니다.'));

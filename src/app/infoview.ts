@@ -8,7 +8,11 @@ import { h } from './dom';
 import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText, fileSpan, isolateText } from './ftext';
+import { growList } from './panelview';
 import { warningNodes } from './warnparts';
+
+/** 511차: 문서마다 「더 보기」로 늘린 경고 줄 수 */
+const warnsShown = new WeakMap<StepDoc, number>();
 
 /** 이름·값 줄: 이름 dt·값 dd(167차 — 묶음마다 줄들을 dl 하나에 넣어 화면 읽기가 짝으로 읽는다, 패널 속성 줄과 같은 꼴) */
 const row = (k: string | Node, v: string, title?: string): HTMLElement =>
@@ -88,13 +92,11 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
   const warns = s.warnings ?? [];
   if (warns.length) {
     const LIMIT = 300;
-    // 349차(WCAG 1.3.1·4.1.2): 자른 목록이면 항목마다 전체 경고 수·자리(화면 읽기가 「300개 목록」이 아니라 「N개 가운데 M번째」로 읽는다)
-    const cut = warns.length > LIMIT;
+    // 511차: 다 그리지 않았으면 「처음 N개만 보입니다.」와 「N줄 더 보기」로 끝까지(panelview.ts growList — 항목마다 전체 수·자리도, 349차)
     out.push(
       section(
         `경고 ${fmtCount(warns.length)}개`,
-        h('ul', { class: 'warn-list' }, ...warns.slice(0, LIMIT).map((w, i) => h('li', cut ? { 'aria-setsize': String(warns.length), 'aria-posinset': String(i + 1) } : {}, ...warningNodes(clipText(w))))),
-        warns.length > LIMIT ? h('p', { class: 'hint' }, `처음 ${LIMIT}개만 보입니다.`) : null,
+        ...growList(d, warnsShown, LIMIT, warns, h('ul', { class: 'warn-list' }), (w) => h('li', {}, ...warningNodes(clipText(w))), (n) => `처음 ${fmtCount(n)}개만 보입니다.`),
       ),
     );
   } else out.push(section('경고', h('p', { class: 'hint' }, '해석기 경고가 없습니다.')));

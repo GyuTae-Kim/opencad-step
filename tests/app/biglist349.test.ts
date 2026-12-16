@@ -198,7 +198,8 @@ describe('349차 큰 목록 DOM 크기', () => {
 
   it('② ③ 줄 수 한도로 잘린 모델 트리(「더 보기」 꼴): 형제 수는 잘리기 전 수, End는 불러온 끝 줄(그 자리·전체 수), 안내와 「더 보기」, 더 보면 진짜 끝까지', () => {
     const n = FULL[0];
-    const { d } = bigDoc(n, 10);
+    // 511차: 간섭 쌍·경고도 200·300을 넘으면 같은 꼴(.tree-more) — 나무만 세게 쌍은 10
+    const { d } = bigDoc(n, 10, 10);
     d.treeLimit = 300;
     const { panel, row, key } = mount(d);
     const aria = (el: Element | null) => ['aria-posinset', 'aria-setsize'].map((a) => el?.getAttribute(a));
@@ -220,7 +221,7 @@ describe('349차 큰 목록 DOM 크기', () => {
 
   it('② ③ ④ 줄 수 한도로 잘린 이름 거르기 결과: 맞은 수는 한도 없이 세고, 형제 수는 거른 형제 전체(잘리기 전), End는 불러온 끝 줄', () => {
     const n = FULL[0];
-    const { d } = bigDoc(n, 10);
+    const { d } = bigDoc(n, 10, 10);
     // part-1·part-10…19·part-100…199·part-1000 = 112
     d.treeFilter = 'part-1';
     d.treeLimit = 50;
@@ -258,6 +259,62 @@ describe('349차 큰 목록 DOM 크기', () => {
     expect(li).toHaveLength(300);
     expect(li.map((e) => [e.getAttribute('aria-posinset'), e.getAttribute('aria-setsize')]).filter(([pos, size], i) => pos !== String(i + 1) || size !== String(n))).toEqual([]);
     expect(panel.el.textContent).toContain('처음 300개만 보입니다.');
+  });
+
+  // 511차(사용자 원칙 2026-11-02 「크기로 자르지 말 것」 — SKP 505차 꼴): 전에는 안내 글뿐이라 200쌍·300개 밖을 볼 길이 없었다
+  it.each([
+    ['간섭 쌍', 'tree', '[role=list] > [role=listitem]', 200, '.link-btn', (n: number, all: number) => `그 밖 ${(all - n).toLocaleString('ko-KR')}쌍은 목록에 넣지 않았습니다.`],
+    ['정보 탭 경고', 'info', '.warn-list > li', 300, null, (n: number) => `처음 ${n.toLocaleString('ko-KR')}개만 보입니다.`],
+  ] as const)('③ 511차 %s: 「N줄 더 보기」로 끝까지 — 안내·단추의 수, 항목 자리·전체 수, 초점은 새 첫 줄, 탭을 오가도 늘린 만큼', (_, tab, sel, step, inner, hint) => {
+    const all = 1234;
+    const { d } = bigDoc(all, 10);
+    const { panel } = mount(d);
+    panel.setTab(tab);
+    const rows = () => [...panel.el.querySelectorAll<HTMLElement>(sel)];
+    const tail = () => panel.el.querySelector<HTMLElement>('.tree-more');
+    const more = () => tail()!.querySelector('button')!;
+    const seen: [number, string, string][] = [];
+    for (let guard = 0; tail() && guard < 10; guard++) {
+      const n = rows().length;
+      seen.push([n, tail()!.querySelector('.hint')!.textContent!, more().textContent!]);
+      // 키보드로 누름: 초점은 새로 보인 첫 줄(쌍은 그 이름 단추, 경고는 그 줄)로
+      more().focus();
+      more().click();
+      const first = rows()[n]!;
+      expect(document.activeElement).toBe(inner ? first.querySelector(inner) : first);
+      // 탭을 오가면(다시 그림) 늘린 만큼 그대로
+      const now = rows().length;
+      panel.setTab('layers');
+      panel.setTab(tab);
+      expect(rows()).toHaveLength(now);
+    }
+    const want: [number, string, string][] = [];
+    for (let n: number = step; n < all; n += step) want.push([n, hint(n, all), `${Math.min(step, all - n)}줄 더 보기`]);
+    expect(seen).toEqual(want);
+    expect(rows()).toHaveLength(all);
+    expect(rows().filter((e, i) => e.getAttribute('aria-posinset') !== String(i + 1) || e.getAttribute('aria-setsize') !== String(all))).toEqual([]);
+    expect(rows().at(-1)!.textContent).toContain(tab === 'tree' ? `m${all - 1}` : `X_${all - 1}`);
+  });
+
+  it('③ 511차 간섭 쌍: 겹친 부피가 끝나 묶음을 갈아 끼워도 늘린 만큼·초점 그대로, 새 검사를 시작하면 처음 200쌍부터', () => {
+    const { d } = bigDoc(10, 10, 1000);
+    const { panel } = mount(d);
+    const pairs = d.interference!.result!;
+    const rows = () => [...panel.el.querySelectorAll<HTMLElement>('[role=list] > [role=listitem]')];
+    d.interference = { running: true, done: 0, total: 0, result: pairs, phase: 'volume' };
+    panel.onInterference();
+    panel.el.querySelector<HTMLButtonElement>('.tree-more button')!.click();
+    expect(rows()).toHaveLength(400);
+    rows()[250]!.querySelector('button')!.focus();
+    d.interference = { running: false, done: 0, total: 0, result: { ...pairs, pairs: pairs.pairs.map((p) => ({ ...p })) } };
+    panel.onInterference();
+    expect(rows()).toHaveLength(400);
+    expect(document.activeElement).toBe(rows()[250]!.querySelector('button'));
+    d.interference = { running: true, done: 0, total: 0 };
+    panel.onInterference();
+    d.interference = { running: false, done: 0, total: 0, result: pairs };
+    panel.onInterference();
+    expect(rows()).toHaveLength(200);
   });
 
   it('④ 자료를 자르는 한도 없음: 측정 기록(CSV 복사용)은 앞 줄을 버리지 않고, 간섭 검사 워커는 쌍 수를 자르지 않는다', () => {

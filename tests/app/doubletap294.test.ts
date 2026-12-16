@@ -76,7 +76,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
     // 371차: app.ts 듣기 54 → 55(창 online — 생성자 bindWindow 한 번, 누르기 아님 — online371·listeners252 W20)
     // 372차: app.ts 듣기 55 → 56 · 한 번만 누르기 11 → 12(online에 끊긴 때 단추 없이 뜬 알림에 다는 「새로 고침」 click — toast() 단추와 같이 once, 알림과 함께 사라짐 — onlinereload372)
     // 파일 주소로 열기(openurl): app.ts 듣기 56 → 60 · 한 번만 누르기 12 → 15(시작 화면 「주소로 열기」·확인 창 「열기」「취소」 click — once, 「주소로 열기」 상자의 form submit — 단추·Enter 한 길)
-    expect(got).toEqual({ bad: [], once: [15, 1], listen: [60, 6, 5, 6, 18, 6], ro: 1 });
+    // 511차: panelview.ts 6 → 7(긴 목록 「N줄 더 보기」 — 누를 때마다 새 단추라 두 번 누름의 둘째는 다음 줄들, 잃는 것 없음)
+    expect(got).toEqual({ bad: [], once: [15, 1], listen: [60, 6, 5, 6, 18, 7], ro: 1 });
   });
 });
 

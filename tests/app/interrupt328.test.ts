@@ -72,6 +72,7 @@ const FOCUS: Record<string, [number, string]> = {
   'src/app/treeview.ts': [3, '나무 줄·거르기(사용자)·같은 줄 되찾기'],
   'src/app/ctxmenu.ts': [1, '작업 메뉴(사용자)'],
   'src/app/explodetool.ts': [1, '분해 숫자 칸 바로 가기(사용자)'],
+  'src/app/panelview.ts': [1, '긴 목록 「N줄 더 보기」를 누른 뒤 새로 보인 첫 줄(사용자 — 511차)'],
 };
 
 describe('328차 소스 글: 뒤에서 뜨는 알림 자리(가)·(다), 스스로 초점을 주는 자리(라), 고침 줄', () => {
