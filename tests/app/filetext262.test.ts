@@ -134,8 +134,9 @@ describe('262차 감사 표(소스 글): 파일 글을 HTML·속성으로 넣는
       doc.includes('const schema = clipText(schemaSummary(d.info.schema));'),
       doc.includes("title: `FILE_SCHEMA: ${clipText(d.info.schema.join(', '))}`"),
       doc.includes('`파일 길이 단위: ${clipText(d.info.lengthUnit)}`'),
-      info.includes("row('형식', clipText(`STEP ${schemaSummary(info.schema)}`.trim()))"),
-      info.includes("row('파일 길이 단위', clipText(info.lengthUnit) || '모름')"),
+      // 512차: 두 줄은 clipRow(자르고 「전체 값 보기」) 한 길로
+      info.includes("clipRow('형식', `STEP ${schemaSummary(info.schema)}`.trim())") && info.includes('row(k, clipText(v), undefined, fullText(v, k))'),
+      info.includes("clipRow('파일 길이 단위', info.lengthUnit || '모름')"),
       info.includes('...warningNodes(clipText(w))'),
       exp.includes('const LINE_BREAK = /[\\n\\v\\f\\r\\x1c-\\x1e\\x85\\p{Zl}\\p{Zp}]+/gu;'),
       exp.includes("[`# ${comment.replace(LINE_BREAK, ' ')}`]"),

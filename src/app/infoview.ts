@@ -8,19 +8,23 @@ import { h } from './dom';
 import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText, fileSpan, isolateText } from './ftext';
+import { fileValue, fullText } from './fulltext';
 import { growList } from './panelview';
 import { warningNodes } from './warnparts';
 
 /** 511차: 문서마다 「더 보기」로 늘린 경고 줄 수 */
 const warnsShown = new WeakMap<StepDoc, number>();
 
-/** 이름·값 줄: 이름 dt·값 dd(167차 — 묶음마다 줄들을 dl 하나에 넣어 화면 읽기가 짝으로 읽는다, 패널 속성 줄과 같은 꼴) */
-const row = (k: string | Node, v: string, title?: string): HTMLElement =>
-  h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), h('dd', { class: 'v', title: title ?? v }, v));
+/** 이름·값 줄: 이름 dt·값 dd(167차 — 묶음마다 줄들을 dl 하나에 넣어 화면 읽기가 짝으로 읽는다, 패널 속성 줄과 같은 꼴). more는 값 뒤 「전체 값 보기」(512차) */
+const row = (k: string | Node, v: string, title?: string, more?: HTMLElement | null): HTMLElement =>
+  h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), h('dd', { class: 'v', title: title ?? v }, v, more));
 
-/** 값이 파일 글인 줄. 값 앞에 화면 글(압축 종류)이 붙으면 lead */
+/** 앱 글에 파일 글이 섞이는 줄(스키마·길이 단위): 길이 한도와 「전체 값 보기」 */
+const clipRow = (k: string, v: string): HTMLElement => row(k, clipText(v), undefined, fullText(v, k));
+
+/** 값이 파일 글인 줄(잘리면 「전체 값 보기」 — 512차). 값 앞에 화면 글(압축 종류)이 붙으면 lead */
 const fileRow = (k: string, v: string, lead = ''): HTMLElement =>
-  h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), lead ? h('dd', { class: 'v', title: `${lead}${isolateText(v)}` }, lead, fileSpan(v)) : fileSpan(v, 'v', v, 'dd'));
+  h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), lead ? h('dd', { class: 'v', title: `${lead}${isolateText(v)}` }, lead, fileSpan(v), fullText(v, k)) : fileValue(v, k));
 
 const section = (title: string, ...children: (HTMLElement | null)[]): HTMLElement =>
   h('section', { class: 'prop-group' }, h('h2', {}, title), ...children.filter((c): c is HTMLElement => !!c));
@@ -37,7 +41,7 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     fileRow('파일', d.name),
     row('크기', `${formatBytes(d.size)} (${fmtCount(d.size)} 바이트)`),
     // 262차: 모르는 스키마 이름·길이 단위 이름·경고의 개체 이름은 파일 글 — 길이 한도·제어 문자 기호(clipText — 전에는 수만 자가 dd 글·말풍선에 그대로 들었다)
-    row('형식', clipText(`STEP ${schemaSummary(info.schema)}`.trim())),
+    clipRow('형식', `STEP ${schemaSummary(info.schema)}`.trim()),
     row('읽은 시간', formatMs(d.openMs)),
   ];
   if (d.source) {
@@ -70,7 +74,7 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     if (r.some(Boolean)) out.push(section('파일 머리', h('dl', {}, ...r)));
   }
 
-  out.push(section('단위', h('dl', {}, row('장면 단위', u || '모름'), row('파일 길이 단위', clipText(info.lengthUnit) || '모름'), row('표시 단위', f.unit || '—'), row('소수 자리', String(f.decimals)))));
+  out.push(section('단위', h('dl', {}, row('장면 단위', u || '모름'), clipRow('파일 길이 단위', info.lengthUnit || '모름'), row('표시 단위', f.unit || '—'), row('소수 자리', String(f.decimals)))));
 
   const st = info.stats;
   const statRows: HTMLElement[] = [];
@@ -96,7 +100,7 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     out.push(
       section(
         `경고 ${fmtCount(warns.length)}개`,
-        ...growList(d, warnsShown, LIMIT, warns, h('ul', { class: 'warn-list' }), (w) => h('li', {}, ...warningNodes(clipText(w))), (n) => `처음 ${fmtCount(n)}개만 보입니다.`),
+        ...growList(d, warnsShown, LIMIT, warns, h('ul', { class: 'warn-list' }), (w) => h('li', {}, ...warningNodes(clipText(w)), fullText(w, '경고')), (n) => `처음 ${fmtCount(n)}개만 보입니다.`),
       ),
     );
   } else out.push(section('경고', h('p', { class: 'hint' }, '해석기 경고가 없습니다.')));

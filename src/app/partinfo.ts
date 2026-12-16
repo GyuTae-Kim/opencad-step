@@ -90,6 +90,8 @@ export interface PropRow {
   v: string;
   kData?: boolean;
   vData?: boolean;
+  /** 512차: v가 원래 글과 다르면(경로·밀도 — 조각마다 가두고 자름) 「전체 값 보기」가 보일 원래 글 */
+  full?: string;
 }
 
 /**
@@ -104,7 +106,7 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   const l = nodeLabel(node);
   data('이름', l.name);
   if (l.instance) data('자리 이름', l.instance);
-  if (path.length > 1) data('경로', pathText(path, file));
+  if (path.length > 1) rows.push({ k: '경로', v: pathText(path, file), vData: true, full: pathText(path) });
   if (node.productId && node.productId !== l.name) data('제품 번호', node.productId);
   const p = node.props;
   if (p?.description) data('설명', p.description);
@@ -112,7 +114,10 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   if (p?.definition) data('정의', p.definition);
   if (p?.material) data('재질', p.material);
   // 339차(WCAG 1.3.2): 파일의 밀도 글은 앱 글(수·「g/cm³」·괄호)과 한 칸이라 file로 가둔다 — 전에는 그 글의 덮어쓰기(RLO)가 뒤 「)」를 뒤집었다(말풍선·칸 글)
-  if (p?.density) rows.push({ k: '밀도', v: `${densityText(p.density, f)}${p.densityText ? ` (${file ? file(p.densityText) : p.densityText})` : ''}`, vData: true });
+  if (p?.density) {
+    const v = (t?: string) => `${densityText(p.density!, f)}${t ? ` (${t})` : ''}`;
+    rows.push({ k: '밀도', v: v(p.densityText && file ? file(p.densityText) : p.densityText), vData: true, full: v(p.densityText) });
+  }
   // 이름 없는 속성의 자리 이름은 앱 낱말이라 번역하는 칸(208차 — 파일 글 칸에 두어 다른 언어 화면에서 한국어로 남았다)
   for (const [k, v] of p?.items ?? []) rows.push(k ? { k, v, kData: true, vData: true } : { k: '속성', v, vData: true });
   // 353차(숫자 꼴 ④): 놓인 수는 셈 수 꼴(나무 줄 칩 「×1,008」과 같음)

@@ -63,7 +63,7 @@ import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { PanelResizer } from './resize';
 import { readStoredTheme, resolveTheme, safeLocalStorage, THEME_KEY, writeStoredTheme, type Theme } from './theme';
 import { isLineMode, profilesFor, showAxes, Toolbar } from './toolbar';
-import type { LookSync } from './looks';
+import type { LookSync, PartGroup } from './looks';
 import { filterRows, nodeLabel, revealKey, selectFromPick } from './tree';
 import { warningNodes } from './warnparts';
 
@@ -988,7 +988,7 @@ export class StepApp {
   }
 
   /**
-   * 다른 사이트의 파일 열기 확인(?open= — 받기 전에): 사이트 이름과 주소 전체(고정폭, 길면 줄바꿈)를 보이고 「열기」면 true,
+   * 다른 사이트의 파일 열기 확인(?open= — 받기 전에): 사이트 이름과 주소 전체(고정폭, 길면 줄바꿈 — 512차부터 1,000자에서 자르지 않음: 10만 자도 7 ms)를 보이고 「열기」면 true,
    * 「취소」·Esc(dialog cancel)·닫기·바깥 누르기면 false(onClose 하나가 받는다 — 상자를 닫는 길이 모두 그리로 온다)
    */
   confirmSite(host: string, url: string): Promise<boolean> {
@@ -1000,7 +1000,7 @@ export class StepApp {
         '다른 사이트의 파일 열기',
         [
           h('p', { class: 'dlg-text' }, `${isolateText(host)}에서 파일을 받아 이 브라우저에서 엽니다. 파일은 OpenCAD 서버를 거치지 않지만, 그 사이트에는 이 기기의 인터넷 주소(IP)가 전해집니다.`),
-          h('code', { class: 'dlg-url', translate: 'no', dir: 'ltr' }, clipText(url)),
+          h('code', { class: 'dlg-url', translate: 'no', dir: 'ltr' }, url),
           h('div', { class: 'dlg-actions' }, stop, go),
         ],
         { onClose: () => resolve(ok) },
@@ -1910,6 +1910,7 @@ export class StepApp {
       d.vis.pmiOff = false;
       for (const id of d.vis.pmiIds) d.vis.setPmi(id, show.has(id));
       this.applyVisibility([...d.vis.pmiIds]);
+      this.hiddenNote(view.pmiIds);
       this.panel.onVisibility();
     }
     this.toolbar.refresh();
@@ -2071,21 +2072,32 @@ export class StepApp {
     this.ent!.putVisibility(v, d.vis, d.scene, ids);
   }
 
-  setItemsVisible(ids: readonly string[], on: boolean): void {
+  /**
+   * 눈·「숨기기」·부품별 보이기로 켜고 끄기. 512차: 켜면 실제로 보인다 — 격리 중이면 격리에 더하고(격리 띠 이름은 「부품 2개」 꼴로) 레이어가 꺼졌으면 알린다.
+   * 전에는 격리 밖·부품별로 끈 부품의 눈을 켜도 아무 일도 없고 안내도 없었다. all = 하나하나 모두 보이게(부품별), 아니면 마디가 켜질 만큼(visibility.ts show any)
+   */
+  setItemsVisible(ids: readonly string[], on: boolean, all = false): void {
     const d = this.doc;
     if (!d) return;
-    d.vis.setUser(ids, on);
-    this.applyVisibility(ids);
-    if (on) {
-      const blocked = ids.find((id) => d.vis.hiddenBy(id) === 'layer');
-      if (blocked) this.toast('레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.', 'warn');
+    if (!on) d.vis.setUser(ids, false);
+    else if (d.vis.show(ids, !all)) {
+      d.isoLabel = multiLabel(d.products, [...d.vis.isolated!].filter((id) => !d.vis.pmiIds.has(id)));
+      this.syncIsolate();
     }
+    this.applyVisibility(ids);
+    if (on) this.hiddenNote(ids);
     this.panel.onVisibility();
   }
 
+  /** 켰는데 보이지 않는 까닭을 알린다(looks.ts hiddenNote — 512차: 눈뿐 아니라 부품별·PMI 상자·저장된 보기·모두 보이기·격리·레이어도) */
+  private hiddenNote(ids?: readonly string[] | null, layer?: number | null): void {
+    const d = this.doc!;
+    const t = this.ent!.hiddenNote(d.vis, d.scene, ids, layer);
+    if (t) this.toast(t, 'warn');
+  }
+
   setGroupVisible(group: string, on: boolean): void {
-    this.viewer?.setGroupVisible(group, on);
-    this.panel.onVisibility();
+    this.setItemsVisible(this.groups().find((g) => g.name === group)?.ids ?? [], on, true);
   }
 
   /** 레이어 켜고 끄기(NO_LAYER = 레이어 없음) */
@@ -2094,6 +2106,7 @@ export class StepApp {
     if (!d) return;
     d.vis.setLayer(layer, on);
     this.applyVisibility();
+    if (on) this.hiddenNote(null, layer);
     this.panel.onVisibility();
   }
 
@@ -2103,6 +2116,7 @@ export class StepApp {
     d.layers.forEach((_, i) => d.vis.setLayer(i, on));
     d.vis.setLayer(-1, on);
     this.applyVisibility();
+    if (on) this.hiddenNote(null, null);
     this.panel.onVisibility();
   }
 
@@ -2113,6 +2127,7 @@ export class StepApp {
     if (id === null) d.vis.pmiOff = !on;
     else d.vis.setPmi(id, on);
     this.applyVisibility(id === null ? [...d.vis.pmiIds] : [id]);
+    if (on) this.hiddenNote(id === null ? [...d.vis.pmiIds] : [id]);
     this.panel.onVisibility();
   }
 
@@ -2121,13 +2136,13 @@ export class StepApp {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
-    for (const g of v.groups()) if (!g.visible) v.setGroupVisible(g.name, true);
     const ids = [...d.vis.userHidden];
     d.vis.userHidden.clear();
     if (d.vis.isolated) {
       d.vis.isolated = null;
       this.applyVisibility();
     } else this.applyVisibility(ids);
+    this.hiddenNote();
     if (d.dim) {
       d.dim = null;
       this.applyLooks();
@@ -2171,7 +2186,16 @@ export class StepApp {
       this.toast('먼저 부품을 고르십시오(3D에서 누르거나 모델 트리에서).');
       return false;
     }
-    d.isoLabel = this.selectionName(d);
+    this.isolate(ids, this.selectionName(d), mode);
+    return true;
+  }
+
+  /** 격리 걸기(고른 것 — isolateSelection, 보기 링크가 담은 것 — applyViewLink) */
+  private isolate(ids: readonly string[], label: string, mode: 'hide' | 'dim' = 'hide'): void {
+    const d = this.doc!;
+    // 512차: 숨긴 것을 모델 트리·보기 링크·간섭 쌍에서 골라 격리하면 빈 화면이었다 — 격리할 것이 하나도 보이지 않으면 보이게(레이어로 꺼졌으면 알림)
+    if (!ids.some((id) => d.vis.visible(id))) this.setItemsVisible(ids, true);
+    d.isoLabel = label;
     if (mode === 'dim') {
       d.dim = new Set(ids);
       this.applyLooks();
@@ -2181,7 +2205,6 @@ export class StepApp {
     }
     this.syncIsolate();
     this.panel.onVisibility();
-    return true;
   }
 
   /** 격리 풀기(이것만 보기·나머지 흐리게 모두) */
@@ -2478,8 +2501,9 @@ export class StepApp {
     return this.viewer?.isVisible(id) ?? true;
   }
 
-  groups() {
-    return this.viewer?.groups() ?? [];
+  groups(): PartGroup[] {
+    const d = this.doc;
+    return d && this.ent ? this.ent.partGroups(d.scene, d.vis) : [];
   }
 
   // ───────────────────────── 보기 명령(도구 막대) ─────────────────────────
@@ -3229,7 +3253,7 @@ export class StepApp {
    * 지금 보기(카메라·단면·고른 것 — 나무 마디·몸체·여러 개, 분해 정도·방식)를 담은 주소 — 파일은 담지 않는다.
    * 나무 마디 하나가 아닌 고른 것은 자리 낱말 모듈(sel — selink.ts)로 바꾸고, 글 한도를 넘으면 앞의 것만 담아 담은·고른 형상 수를 함께 돌려준다
    */
-  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean } {
+  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean } {
     const v = this.viewer;
     const d = this.doc;
     const base = this.viewBase();
@@ -3248,7 +3272,16 @@ export class StepApp {
       if (fit.tokens.length) link.sel = fit.tokens;
       if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length;
     }
-    if (link.sel && d?.vis.isolated) link.iso = true;
+    // 512차: 격리한 것이 지금 고른 것과 다르면(격리한 뒤 다른 것을 고르거나 고르기를 풂) 격리한 것을 따로 담는다 — 전에는 받는 쪽이 고른 것을 격리하거나(다른 그림)
+    // 고른 것이 없으면 격리가 빠졌다. 같으면 전과 같은 iso:1
+    const iso = d?.vis.isolated;
+    let isoCut = false;
+    if (iso && link.sel && !this.isoApart(d!)) link.iso = true;
+    else if (iso && sel) {
+      const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length);
+      if (t) link.iso = t;
+      else isoCut = true;
+    }
     let tweakCut = false;
     if (d && d.explode > 0) {
       const a = this.explodeAxis;
@@ -3258,20 +3291,28 @@ export class StepApp {
       if (s) link.exm = s;
       tweakCut = s === null;
     }
-    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}) };
+    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}) };
+  }
+
+  /** 격리 중이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차) */
+  private isoApart(d: StepDoc): boolean {
+    const iso = d.vis.isolated;
+    const ids = selectionItemIds(d);
+    return !!iso && (ids.length !== iso.size || !ids.every((id) => iso.has(id)));
   }
 
   async copyViewLink(): Promise<void> {
     const d = this.doc;
     if (!d) return;
     // 나무 마디 하나는 기다리지 않고(클립보드 쓰기는 누른 직후여야 하는 브라우저가 있다), 그 밖의 고른 것은 낱말 모듈(문서를 열 때 미리 받음)을 받아
-    const sel = !d.selKey && selectionItemIds(d).length ? await this.linker(() => this.copyViewLink()) : null;
+    const sel = (!d.selKey && selectionItemIds(d).length) || this.isoApart(d) ? await this.linker(() => this.copyViewLink()) : null;
     // 224차: 낱말 조각을 받지 못했으면(알림과 다시 시도는 linker) 고른 것을 뺀 링크를 복사하지 않는다
     if (sel === undefined) return;
-    const { url, kept, total, tweakCut } = this.viewLinkUrl(sel);
+    const { url, kept, total, tweakCut, isoCut } = this.viewLinkUrl(sel);
     // 고른 것이 많아 일부만 담았거나 손질을 담지 못했으면 알림에 덧붙인다(조각마다 따로 번역되게)
     const cut = [
       ...(kept < total ? [`고른 것이 많아 형상 ${fmtCount(total)}개 가운데 ${fmtCount(kept)}개만 담았습니다.`] : []),
+      ...(isoCut ? ['격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.'] : []),
       ...(tweakCut ? ['끌어 옮긴 부품이 많아 손질은 링크에 담지 못했습니다 — 받는 쪽은 손질 없이 벌립니다.'] : []),
     ];
     // 손질을 담지 못했으면 손질 파일로 건네는 길(알림 단추 — 분해 조각의 손질 도구)
@@ -3380,7 +3421,8 @@ export class StepApp {
     } else if (d.explode || this.explodeOpen) this.toggleExplode(false);
     this.toolbar.refresh();
     // 링크에 격리가 없으면 고른 것이 없거나 이 문서에서 풀리지 않아도 앞서 한 격리를 푼다(149차 — README 보기 링크. 전에는 아래 격리 줄 앞에서 돌아가 남았다)
-    if (!link.sel) {
+    const isoTokens = Array.isArray(link.iso) ? link.iso : null;
+    if (!link.sel && !isoTokens) {
       this.unisolate();
       return ok;
     }
@@ -3388,26 +3430,31 @@ export class StepApp {
     const sel = await this.linker(() => this.applyViewLink(link));
     if (this.applyingLink !== link) return;
     if (!sel || this.doc !== d) return;
-    const r = sel.resolveTokens(d.products, link.sel);
-    if (!r.ids.length) {
-      if (!link.iso) this.unisolate();
-      // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다)
-      return ok && 'missing';
+    const r = link.sel ? sel.resolveTokens(d.products, link.sel) : null;
+    // 512차: 고른 것과 따로 담긴 격리(iso:낱말) — 고른 것이 이 문서에 없어도 격리는 링크대로
+    const own = isoTokens && sel.resolveTokens(d.products, isoTokens);
+    if (r?.ids.length) {
+      // 몸체 낱말이 가리킨 부품을 펼쳐 몸체 줄을 보인다(많으면 앞의 100개만)
+      for (const k of r.open.slice(0, 100)) {
+        d.expanded = revealKey(d.expanded, k);
+        d.expanded.add(k);
+      }
+      // 512차: 접힌 조립 안의 마디 하나도 펼쳐 그 줄을 보인다(3D에서 누른 것과 같게 — 전에는 고른 것이 나무에 보이지 않았다)
+      if (r.key) {
+        d.expanded = revealKey(d.expanded, r.key);
+        this.selectKey(r.key);
+      } else if (r.body) this.selectBody(r.body);
+      else this.selectItems(r.ids, multiLabel(d.products, r.ids));
+      this.panel.onSelection(true);
     }
-    // 몸체 낱말이 가리킨 부품을 펼쳐 몸체 줄을 보인다(많으면 앞의 100개만)
-    for (const k of r.open.slice(0, 100)) {
-      d.expanded = revealKey(d.expanded, k);
-      d.expanded.add(k);
-    }
-    if (r.key) this.selectKey(r.key);
-    else if (r.body) this.selectBody(r.body);
-    else this.selectItems(r.ids, multiLabel(d.products, r.ids));
-    this.panel.onSelection(true);
     // 격리는 링크대로: 열린 문서에서 해시만 바뀌어도 앞서 한 격리를 풀고 링크의 고른 것으로 다시
-    if (d.vis.isolated || d.dim) this.unisolate();
-    if (link.iso) this.isolateSelection();
+    if (own || r?.ids.length || !link.iso) this.unisolate();
+    if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }));
+    else if (link.iso === true && r?.ids.length) this.isolateSelection();
+    // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다)
+    if ((r ?? own)?.ids.length === 0) return ok && 'missing';
     // 446차: 낱말 일부가 이 문서에 없으면(전에는 true라 고른 것을 다 걸었다고 했다)
-    return ok && (r.missing ? 'partial' : true);
+    return ok && (r?.missing || own?.missing ? 'partial' : true);
   }
 
   /**

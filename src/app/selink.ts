@@ -73,6 +73,12 @@ export function fitTokens(tokens: readonly string[], max = SEL_MAX_CHARS): { tok
   return { tokens: tokens.slice(0, n), dropped: tokens.length - n };
 }
 
+/** 512차: 격리한 것의 낱말(고른 것과 다를 때 iso:에 — 일부만 담으면 받는 쪽이 다른 그림을 보므로 max자에 다 들지 않으면 null) */
+export function isoTokens(roots: readonly ProductNode[], ids: readonly string[], max: number): string[] | null {
+  const fit = fitTokens(selectionTokens(roots, ids), max);
+  return fit.dropped ? null : fit.tokens;
+}
+
 /**
  * 낱말 → 고를 것: 마디 낱말 하나면 key(나무 마디 고르기), 몸체 낱말 하나면 body(몸체 고르기), 그 밖에는 ids(여러 개 고르기).
  * open은 몸체 낱말이 가리킨 부품 마디(나무에서 펼쳐 몸체 줄을 보인다). 이 문서에 없는 자리는 건너뛴다(모두 없으면 ids가 비었다)

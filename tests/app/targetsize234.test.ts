@@ -344,7 +344,8 @@ const TARGETS: Target[] = [
   {
     name: '#26 고르기·숫자 칸',
     sel: '.dlg-select, .dlg-input',
-    keys: ['select.dlg-select', 'input.dlg-input'],
+    // 512차: 「전체 값 보기」가 연 글 칸(textarea.dlg-input.full-text — 여덟 줄, 같은 최소 높이)
+    keys: ['select.dlg-select', 'input.dlg-input', 'textarea.dlg-input'],
     verdict: 'size',
     size: (R) => [DLG_COL, Math.min(px(R, '.dlg-select', 'min-height'), px(R, '.dlg-input', 'min-height'))],
   },

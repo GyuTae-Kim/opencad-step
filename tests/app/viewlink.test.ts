@@ -152,7 +152,7 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
     const body = /\n {2}async applyViewLink\(link: ViewLink\): Promise<boolean \| 'missing' \| 'partial' \| undefined> \{\n([\s\S]*?)\n {2}\}\n/.exec(app)?.[1];
     expect(body).toContain('const sel = await this.linker(() => this.applyViewLink(link));');
     expect(body).toContain('if (!sel || this.doc !== d) return;');
-    expect(body).toContain('const r = sel.resolveTokens(d.products, link.sel);');
+    expect(body).toContain('const r = link.sel ? sel.resolveTokens(d.products, link.sel) : null;');
     type Run = (this: object, link: ViewLink | null, screenAxis: () => boolean, reveal: typeof revealKey, label: typeof multiLabel) => Promise<void>;
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => Run;
     const run = new AsyncFunction('link', 'screenAxis', 'revealKey', 'multiLabel', body!);

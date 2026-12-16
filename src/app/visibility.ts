@@ -1,7 +1,7 @@
 /**
  * 보이기 상태(순수, DOM 없음): 나무의 눈 단추(사용자가 숨긴 항목)·레이어 켜고 끄기·PMI 켜고 끄기를 함께 따져
  * 항목(그물·선 묶음) 하나가 보이는지 정한다. 격리(이것만 보기)는 그 밖의 항목을 모두 숨긴다. 뷰어에는 결과만 setItemVisible로 넘긴다
- * ("부품별 보이기"는 뷰어의 묶음(group) 보이기를 그대로 쓰므로 여기서 다루지 않는다).
+ * 512차: "부품별 보이기"도 여기서 — 같은 이름 부품의 눈을 한꺼번에 켜고 끄는 것과 같다(전에는 뷰어의 묶음(group) 보이기라 눈으로 켜도 보이지 않았다).
  */
 
 /** 레이어에 들지 않은 항목의 가짜 레이어 번호("레이어 없음") */
@@ -69,16 +69,33 @@ export class Visibility {
     }
   }
 
-  /** PMI 하나가 켜져 있는지(PMI 탭 상자 — 511차: 「숨기기」(H·작업 메뉴)로 숨긴 것도 꺼짐. 전에는 상자가 켜진 채 보이지 않았다) */
-  pmiOn(id: string): boolean {
-    return !this.pmiHidden.has(id) && !this.userHidden.has(id);
+  /**
+   * 항목 하나가 켜져 있는지(PMI 탭·부품별 보이기 상자 — 511차: 「숨기기」(H·작업 메뉴)로 숨긴 것도 꺼짐. 전에는 상자가 켜진 채 보이지 않았다).
+   * 512차: 격리 중이면 격리에 든 것만 켜짐. 레이어·PMI 모두 끄기는 제 칸이 따로 있어 보지 않는다
+   */
+  on(id: string): boolean {
+    return !this.userHidden.has(id) && !this.pmiHidden.has(id) && (!this.isolated || this.isolated.has(id));
+  }
+
+  /**
+   * 512차: 사용자가 켠 것(눈·부품별·PMI 상자·저장된 보기·숨긴 것의 격리)을 보이게 한다 — 숨김과 PMI 끔을 풀고, 격리 중이면 격리에 더한다(격리가 늘었으면 true).
+   * any(모델 트리 눈 — 마디는 하나라도 보이면 켜짐): 하나라도 격리에 들었으면 더하지 않는다(조립 줄의 눈을 껐다 켜도 격리는 그대로). 끈 레이어는 그대로(알림)
+   */
+  show(ids: readonly string[], any = false): boolean {
+    for (const id of ids) {
+      this.userHidden.delete(id);
+      this.pmiHidden.delete(id);
+    }
+    const iso = this.isolated;
+    if (!iso || (any && ids.some((id) => iso.has(id)))) return false;
+    const n = iso.size;
+    for (const id of ids) iso.add(id);
+    return iso.size > n;
   }
 
   /** PMI 하나 켜고 끄기(511차: 켜면 「숨기기」로 숨긴 것도 푼다 — 전에는 상자·「표현 PMI 보이기」·저장된 보기로 되돌릴 수 없었다) */
   setPmi(id: string, on: boolean): void {
-    if (on) {
-      this.pmiHidden.delete(id);
-      this.userHidden.delete(id);
-    } else this.pmiHidden.add(id);
+    if (on) this.show([id]);
+    else this.pmiHidden.add(id);
   }
 }
