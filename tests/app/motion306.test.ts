@@ -77,7 +77,9 @@ function cssMotion(text: string): { blocks: string[]; nested: number; outside: D
  * 306차 표: styles.css 블록 밖 움직임(선택자 · 속성) — 모두 위 블록이 덮는다. 새 전환·애니메이션을 더하면 (가)를 보고(진행 표시처럼 뜻이 있으면 움직이지 않는
  * 꼴로 남는지) 여기에 더한다
  */
-const CSS_TABLE = ['.busy-fill · transition', '.panel-resizer::after · transition'];
+const CSS_TABLE = ['.busy-fill · transition', '@media (prefers-reduced-motion: no-preference) { .busy-bar:not([aria-valuenow]) .busy-fill · animation', '.panel-resizer::after · transition'];
+/** 따로 본 키프레임(510차): 여는 중 카드의 모름 꼴 막대 — 불러오는 동안만(WCAG 2.2.2 Note 4 essential), 줄이기를 켜지 않은 묶음(no-preference) 안에만 있고 줄이기 블록에도 덮인다 */
+const LOOKED = /@media \(prefers-reduced-motion: no-preference\) \{\s*\.busy-bar:not\(\[aria-valuenow\]\) \.busy-fill \{[^}]*\}\s*@keyframes busy-slide \{\s*to \{[^}]*\}\s*\}\s*\}/;
 
 /** 306차 표: src의 requestAnimationFrame 자리 수(파일마다) — 모두 다음 그림에 한 번 부르기(화면을 옮기는 고리 없음). 새 자리는 (나)를 보고 더한다 */
 const RAF_TABLE: Record<string, number> = { 'app/app.ts': 8, 'app/dom.ts': 2, 'app/keysnap.ts': 1, 'app/treeview.ts': 1 };
@@ -93,7 +95,7 @@ const SCRIPT_BAD: [RegExp, string][] = [
 ];
 
 describe('306차 움직임 줄이기(소스 글 표)', () => {
-  it('(가)(라) styles.css: 전환·애니메이션·굴림 선언마다 맨 위 움직임 줄이기 블록이 덮고(블록 밖 !important 0), 키프레임 애니메이션 0', () => {
+  it('(가)(라) styles.css: 전환·애니메이션·굴림 선언마다 맨 위 움직임 줄이기 블록이 덮고(블록 밖 !important 0), 키프레임 애니메이션은 따로 본 모름 꼴 막대 하나(510차)', () => {
     const css = cssMotion(read(join(SRC, 'app/styles.css')));
     const all = css.blocks.join('\n');
     const bad: string[] = [];
@@ -109,7 +111,7 @@ describe('306차 움직임 줄이기(소스 글 표)', () => {
     for (const [re, what] of need) if (!re.test(all)) bad.push(`블록에 ${what} 없음`);
     // 블록 밖 선언에 !important가 붙으면 블록(* — 선택자 무게 0)이 진다
     for (const d of css.outside) if (/!important/.test(d.value)) bad.push(`styles.css:${d.line} ${d.sel} { ${d.prop}: ${d.value} } — 블록이 덮지 못함(!important)`);
-    for (const l of css.keyframes) bad.push(`styles.css:${l} @keyframes — 표에 없는 키프레임 애니메이션(스스로 움직임 — (가)(라)를 보고 표에)`);
+    if (css.keyframes.length !== 1 || !LOOKED.test(read(join(SRC, 'app/styles.css')))) bad.push(`styles.css:${css.keyframes.join(' · ')} @keyframes — 따로 본 busy-slide 하나가 아님(스스로 움직임 — (가)(라)를 보고 표에)`);
     const table = css.outside.map((d) => `${d.sel} · ${d.prop}`);
     if (JSON.stringify(table) !== JSON.stringify(CSS_TABLE))
       bad.push(`블록 밖 움직임 표가 다름(새 것은 (가)를 보고 CSS_TABLE에): ${css.outside.map((d) => `styles.css:${d.line} ${d.sel} { ${d.prop}: ${d.value} }`).join(' / ')}`);

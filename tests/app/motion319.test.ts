@@ -41,7 +41,7 @@ function tsFiles(dir: string): string[] {
 // ───────────────────────── 소스 글 ─────────────────────────
 
 describe('319차 소스 글: 스스로 켜고 끄는 깜박임·되풀이 움직임 길 0', () => {
-  it('styles.css·index.html에 @keyframes·animation 선언 0(움직임 줄이기 덩이의 끄기 줄만), 전환은 모두 1초 안, src에 setInterval·Web Animations(.animate) 0', () => {
+  it('styles.css·index.html에 @keyframes·animation 선언은 여는 중 모름 꼴 막대(busy-slide — 510차) 하나(그 밖은 움직임 줄이기 덩이의 끄기 줄만), 전환은 모두 1초 안, src에 setInterval·Web Animations(.animate) 0', () => {
     const bad: string[] = [];
     // 주석은 같은 자리 빈칸(줄 번호 그대로)
     const css = read('src/app/styles.css').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
@@ -58,7 +58,10 @@ describe('319차 소스 글: 스스로 켜고 끄는 깜박임·되풀이 움직
         }
       }
     const inBlock = (at: number): boolean => at > start && at < end;
-    for (const m of css.matchAll(/@keyframes|(?:^|[\s;{])animation(?:-[a-z-]+)?\s*:\s*[^;}]+/g)) if (!inBlock(m.index!)) bad.push(`styles.css:${line(m.index!)} ${m[0].trim()}`);
+    for (const m of css.matchAll(/@keyframes|(?:^|[\s;{])animation(?:-[a-z-]+)?\s*:\s*[^;}]+/g)) if (!inBlock(m.index!) && !/^(?:@keyframes$|animation: busy-slide )/.test(m[0].trim())) bad.push(`styles.css:${line(m.index!)} ${m[0].trim()}`);
+    // 510차: 키프레임은 busy-slide 하나 — 옆으로 오가기만 하고(깜박임 아님) 한 번에 1.2초
+    const frames = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]);
+    if (frames.join() !== 'busy-slide') bad.push(`styles.css: 키프레임 ${frames.join(' · ') || '없음'}`);
     for (const m of css.matchAll(/(?:^|[\s;{])transition(?:-duration)?\s*:\s*([^;}]+)/g)) {
       if (inBlock(m.index!)) continue;
       for (const t of m[1]!.matchAll(/(\d*\.?\d+)(ms|s)\b/g)) {

@@ -85,7 +85,7 @@ describe('350차 1부 소스 글: 진행 꼴 자리(리드 셈)와 고침 근거
       ['P3 ③ 크기 모름', APP, /fraction: fraction \* base, stage: stageLabel\(got \? '받기' : stage\), amount: got \? stage\.slice\(3\) : undefined, unknown: !fraction/],
       ['P3 ③ 값 없는 막대', APP, /const now = l\.unknown \? null : String\(Math\.round\(l\.fraction \* 100\)\);/],
       ['P1 ④ 값이 바뀔 때만', APP, /if \(bar\.getAttribute\('aria-valuenow'\) !== now\) \{/],
-      ['P1 ④ 백분율 자리는 값 글과 함께(화면 글과 견주지 않음 — pagetranslate276 (라))', APP, /if \(bar\.getAttribute\('aria-valuetext'\) !== pct\) \{\n\s*this\.busyPct\.textContent = pct;/],
+      ['P1 ④ 백분율 자리는 값 글과 함께(화면 글과 견주지 않음 — pagetranslate276 (라))', APP, /if \(\(bar\.getAttribute\('aria-valuetext'\) \?\? ''\) !== pct\) \{\n\s*this\.busyPct\.textContent = pct;/],
       ['P1 ④ 상태 막대', APP, /if \(!l \|\| !was \|\| l\.name !== was\.name \|\| \(l\.unknown \? l\.amount : fmtPercent\(l\.fraction\)\) !== \(was\.unknown \? was\.amount : fmtPercent\(was\.fraction\)\)\) this\.updateStatus\(\);/],
       ['P9 ③ 조각 기다림', APP, /Number\.isNaN\(this\.upload\) \? '화면에 올리는 중' :/],
       ['P5 ① 겹친 압축', 'src/archive.ts', /onProgress: part\(plain\.length \? 1 : 0\.5\)/],
@@ -266,7 +266,9 @@ describe('350차 2·3부 실제 앱: 진행 표시는 뒤로 가지 않고, 끝�
       }
       const shown = this.seq.filter((e) => !e.hidden);
       const end = this.rows.at(-1)?.s;
-      if (!end?.hidden || shown.at(-1)?.now !== '100') out.push(`② ${this.job}: 마지막으로 보인 값 ${shown.at(-1)?.now ?? '(없음)'} · 덮개 거둠 ${end?.hidden}`);
+      // 510차: 끝의 코어 기다림은 값 없는 모름 꼴이라 마지막으로 보인 「값」을 본다
+      const last = shown.filter((e) => e.now !== null).at(-1)?.now;
+      if (!end?.hidden || last !== '100') out.push(`② ${this.job}: 마지막으로 보인 값 ${last ?? '(없음)'} · 덮개 거둠 ${end?.hidden}`);
       return [...out, ...this.same];
     }
   }
@@ -384,7 +386,7 @@ describe('350차 2·3부 실제 앱: 진행 표시는 뒤로 가지 않고, 끝�
       [1, '완료'],
     ];
 
-    // J1 로컬 파일 — 첫 문서: 해석이 끝난 뒤 코어 조각이 5,000 ms 늦게 오면 그동안 100%·「화면에 올리는 중」에 머문다(판단 거리 — 길이를 적음)
+    // J1 로컬 파일 — 첫 문서: 해석이 끝난 뒤 코어 조각이 5,000 ms 늦게 오면 그동안 값 없는 「화면에 올리는 중」(510차)
     let release = (): void => {};
     hooks.hold = new Promise<void>((r) => (release = r));
     const c0 = hooks.calls;
@@ -399,7 +401,10 @@ describe('350차 2·3부 실제 앱: 진행 표시는 뒤로 가지 않고, 끝�
     await vi.advanceTimersByTimeAsync(5_000);
     const stay = j1.step('코어 조각 기다림 5,000 ms(가짜 시계)', '화면에 올리는 중');
     vi.useRealTimers();
-    if (stay.hidden || stay.now !== '100') bad.push(`② J1 머묾: 5,000 ms 뒤 숨김 ${stay.hidden} · 값 ${stay.now} — 100%에 머물러야(판단 거리)`);
+    // 510차: 코어를 받는 동안은 모름 꼴(값·값 글·백분율 자리 없음, 상태 막대는 단계 글만) — 전에는 100%에 머물렀다
+    const bar = q('.busy-bar');
+    const unknown = [stay.hidden, stay.now, bar.getAttribute('aria-valuetext'), q('.busy-pct').textContent, q('.busy-fill').style.width, q('.status-doc').textContent];
+    if (JSON.stringify(unknown) !== JSON.stringify([false, null, null, '', '2%', '화면에 올리는 중'])) bad.push(`② J1 코어 기다림: ${JSON.stringify(unknown)} — 모름 꼴이어야(510차)`);
     hooks.hold = null;
     release();
     await ended(j1);
