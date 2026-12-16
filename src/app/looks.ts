@@ -14,6 +14,7 @@ import type { LineSet3d, Mesh3d, PointSet3d, Rgba } from 'opencad-viewer3d/types
 /** 겉모습을 거는 묶음(그물·선·점) */
 export type LookItem = Mesh3d | LineSet3d | PointSet3d;
 import type { ProductNode } from './doc';
+import type { Visibility } from './visibility';
 
 /** 흐리게 할 때 불투명도 */
 export const DIM_ALPHA = 0.12;
@@ -214,6 +215,42 @@ export class LookSync {
     }
     return this.moveMap;
   }
+}
+
+/** 512차: 「부품별 보이기」 줄 — 같은 이름 부품(해석기가 단 group)의 항목과 켜짐(visible = 하나라도, mixed = 일부만) */
+export interface PartGroup {
+  name: string;
+  count: number;
+  visible: boolean;
+  mixed?: boolean;
+  ids: readonly string[];
+}
+
+/** 부품별 보이기 줄(처음 나온 차례 — 코어 groups()와 같음). 켜짐은 문서의 보이기 상태(visibility.ts on)에서 — 눈·「숨기기」·격리와 같은 상태다 */
+export function partGroups(scene: { meshes: readonly Grouped[]; lines: readonly Grouped[]; points?: readonly Grouped[] }, vis: { on(id: string): boolean }): PartGroup[] {
+  const out = new Map<string, string[]>();
+  for (const x of [...scene.meshes, ...scene.lines, ...(scene.points ?? [])]) {
+    if (x.group === undefined) continue;
+    const ids = out.get(x.group);
+    if (ids) ids.push(x.id);
+    else out.set(x.group, [x.id]);
+  }
+  return [...out].map(([name, ids]) => {
+    const n = ids.filter((id) => vis.on(id)).length;
+    return { name, count: ids.length, visible: n > 0, mixed: n > 0 && n < ids.length, ids };
+  });
+}
+type Grouped = { id: string; group?: string };
+
+/**
+ * 512차: 켠 뒤에도 보이지 않는 것이 있으면 그 까닭 글(없으면 null). layer가 없으면 켠 항목(ids, 없으면 장면 모두) 가운데 레이어로 꺼진 것이 있는지,
+ * layer(null = 모두 켜기)면 켠 레이어의 것이 하나도 보이지 않는지(숨김·격리·PMI 끔)
+ */
+export function hiddenNote(vis: Pick<Visibility, 'hiddenBy' | 'visible' | 'layer'>, scene: Parameters<typeof putVisibility>[2], ids?: readonly string[] | null, layer?: number | null): string | null {
+  const all = ids ?? [...scene.meshes, ...scene.lines, ...(scene.points ?? [])].map((x) => x.id);
+  if (layer === undefined) return all.some((id) => vis.hiddenBy(id) === 'layer') ? '레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.' : null;
+  const own = all.filter((id) => layer === null || vis.layer(id) === layer);
+  return own.length && !own.some((id) => vis.visible(id)) ? '켠 레이어의 형상을 숨겼거나 격리해 보이지 않습니다 — 모델 트리의 「모두 보이기」(PMI는 PMI 탭)로 보이십시오.' : null;
 }
 
 /**

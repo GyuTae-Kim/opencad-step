@@ -591,9 +591,9 @@ export function treeView(o: TreeOpts): TreeView {
 }
 
 /**
- * 부품별 보이기 표(가상 목록, ARIA table): 같은 이름의 부품 자리를 한꺼번에 숨기고 보인다. 이름이 길면 말줄임(말풍선에 전체 이름)
+ * 부품별 보이기 표(가상 목록, ARIA table): 같은 이름의 부품 자리를 한꺼번에 숨기고 보인다(512차: 눈으로 일부만 끈 이름은 섞임 — 누르면 모두 켜기). 이름이 길면 말줄임(말풍선에 전체 이름)
  */
-export function groupGrid(groups: readonly GroupInfo[], scroller: HTMLElement, onToggle: (name: string, on: boolean) => void): { el: HTMLElement; list: VList } {
+export function groupGrid(groups: readonly (GroupInfo & { mixed?: boolean })[], scroller: HTMLElement, onToggle: (name: string, on: boolean) => void): { el: HTMLElement; list: VList } {
   const body = h('div', { role: 'rowgroup' });
   const el = h(
     'div',
@@ -604,7 +604,8 @@ export function groupGrid(groups: readonly GroupInfo[], scroller: HTMLElement, o
   const make = (i: number): HTMLElement => {
     const g = groups[i]!;
     const cb = h('input', { type: 'checkbox', 'aria-label': `${isolateText(g.name)} 보이기` });
-    cb.checked = g.visible;
+    cb.checked = g.visible && !g.mixed;
+    cb.indeterminate = !!g.mixed;
     cb.addEventListener('change', () => onToggle(g.name, cb.checked));
     return h(
       'div',

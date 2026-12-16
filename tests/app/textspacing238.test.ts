@@ -275,6 +275,7 @@ const CELLS: Cell[] = [
   { sels: ['.toolbar'], text: '도구 막대', kind: 'scroll', scroller: ['.toolbar', 'overflow-x', 'auto'], why: '세로는 자르고 가로로 굴림 — 단추 높이는 맞음' },
   { sels: ['.panel-foot'], text: '패널 아래 띠', kind: 'scroll', scroller: ['.panel-foot', 'overflow', 'auto'], why: '최대 높이 34% 안 굴림' },
   { sels: ['.dlg'], text: '대화 상자', kind: 'scroll', scroller: ['.dlg-body', 'overflow-y', 'auto'], why: '최대 높이 안 본문 굴림' },
+  { sels: ['.full-text'], text: '「전체 값 보기」가 연 읽기 전용 글 칸(512차)', kind: 'scroll', scroller: ['.full-text', 'overflow-y', 'auto'], why: '화면 높이 40%까지 — 글은 칸 안에서 굴림(아래로 끌어 키움)' },
   { sels: ['.key-help th'], text: '키 도움말 키 칸', kind: 'scroll', scroller: ['.dlg-body', 'overflow-y', 'auto'], why: 'nowrap — 대화 상자 본문이 옆으로도 굴림' },
 
   // ── 숨긴 이름: 화면 읽기 전용 1px·clip ──
@@ -413,10 +414,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 91(273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 92(512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(91);
+    expect(KNOWN.size).toBe(92);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -458,10 +459,10 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
     expect(proofs(CELLS.filter((c) => mainKind(c) === 'over'), SRC)).toEqual([]);
   });
 
-  it('표 요약: 91선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 12(296차 −2)·굴림 4·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 22·골격 3·위 칸 11', () => {
+  it('표 요약: 92선택자 — 맞음 11·다른 길 17(238차 고침 3, 273차 +1)·따라 큼 12(296차 −2)·굴림 5(512차 긴 글 칸 +1)·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 22·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 17, grows: 12, scroll: 4, label: 11, notext: 22, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 17, grows: 12, scroll: 5, label: 11, notext: 22, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });

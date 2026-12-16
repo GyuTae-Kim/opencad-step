@@ -44,6 +44,8 @@ const SITES: Record<string, string[]> = {
   'src/app/app.ts': ['file', 'range', 'url'],
   'src/app/explodebar.ts': ['text'],
   'src/app/explodetool.ts': ['file'],
+  // 512차: 「전체 값 보기」가 여는 읽기 전용 글 칸(자판 없음 — KEYLESS)
+  'src/app/fulltext.ts': ['textarea'],
   'src/app/panel.ts': ['search'],
   'src/app/panelview.ts': ['checkbox'],
   'src/app/pmiview.ts': ['checkbox', 'checkbox'],
@@ -66,8 +68,8 @@ const FIELDS: Record<string, { value: string; minus?: boolean; letters?: boolean
 };
 /** 받는 값이 주소지만 사용자 자신의 정보가 아닌 칸(type url — 판정 (나)의 사용자 정보 칸에서 뺌): 파일 주소로 열기의 공개 파일 주소 */
 const NOT_PERSONAL_URL = new Set(['파일 주소']);
-/** 자판 없는 칸 type(셈만 — 숨은 파일 고르기·밀대·보이기 상자) */
-const KEYLESS = ['checkbox', 'file', 'range'];
+/** 자판 없는 칸 type(셈만 — 숨은 파일 고르기·밀대·보이기 상자·읽기 전용 글 칸 512차) */
+const KEYLESS = ['checkbox', 'file', 'range', 'textarea'];
 /** 사용자 자신에 관한 정보의 autocomplete 토큰(HTML 자동 완성 — 1.3.5가 가리키는 목록) */
 const PERSONAL =
   /^(?:name|honorific-prefix|given-name|additional-name|family-name|honorific-suffix|nickname|username|new-password|current-password|one-time-code|organization-title|organization|street-address|address-line[1-3]|address-level[1-4]|country|country-name|postal-code|cc-[a-z-]+|transaction-[a-z]+|language|bday(?:-[a-z]+)?|sex|url|photo|tel(?:-[a-z-]+)?|email|impp)$/;
@@ -76,7 +78,7 @@ const PERSONAL =
 const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
 
 describe('334차 칸을 만드는 자리(소스 글)', () => {
-  it('input을 만드는 자리 13(자판 있는 칸 5 — search 1·number 2·text 1·url 1, 자판 없는 칸 8 — file 2·range 2·checkbox 4), textarea·contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+  it('칸을 만드는 자리 14(자판 있는 칸 5 — search 1·number 2·text 1·url 1, 자판 없는 칸 9 — file 2·range 2·checkbox 4·읽기 전용 textarea 1), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
     const sites: Record<string, string[]> = {};
     const editable: string[] = [];
     const auto = new Set<string>();
@@ -89,7 +91,7 @@ describe('334차 칸을 만드는 자리(소스 글)', () => {
     }
     const all = Object.values(sites).flat();
     const keyed = all.filter((t) => !KEYLESS.includes(t));
-    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 13, 5, [], ['off']]);
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 14, 5, [], ['off']]);
     // 표: 자판 있는 칸 다섯이 FIELDS 다섯(파일 주소로 열기 +1), 사용자 정보 칸 0 — inputmode 값 url은 PERSONAL 토큰 꼴이라 autocomplete 칸만 본다
     expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row[2] && PERSONAL.test(f.row[2])).length]).toEqual([5, 0]);
   });

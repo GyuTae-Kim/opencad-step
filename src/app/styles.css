@@ -1167,6 +1167,25 @@ body.resizing .viewer-host {
   overflow-wrap: anywhere;
 }
 
+/* 512차: 잘린 파일 글의 「전체 값 보기」 단추와 그 자리의 읽기 전용 글 칸(fulltext.ts — SKP 47차 꼴, 칸 꼴은 .dlg-input) */
+.btn.full-btn {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 4px;
+  white-space: normal;
+}
+.full-text {
+  display: block;
+  width: 100%;
+  max-height: 40vh;
+  margin-top: 4px;
+  padding: 4px 6px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
 /* 제품 나무 */
 .tree-tools {
   display: flex;

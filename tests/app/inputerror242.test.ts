@@ -3,8 +3,8 @@
  * 242차(WCAG 3.3.1 Error Identification·3.3.3 Error Suggestion — 재발 막기): 사용자가 값을 넣는 칸에 받을 수 없는 값을 넣으면
  * (가) 오류가 글로 알려지고(색·모양만이 아니라), (나) 그 칸에 이어지며(aria-invalid·aria-describedby 등), (다) 고칠 길(받는 꼴·범위)이 제안된다.
  * 받지 못한 값을 보이던 값으로 되돌리고 그 값이 칸에 보이면 오류가 아닌 것 — 그때는 되돌렸다는 것이 화면 읽기에도 들리는지(알림 칸 role=status)만 본다.
- * - 표(README 개발 절 242차 문단·.runtime/r242 표): src에서 값을 받는 칸을 만드는 자리(h('input'|'select'|'textarea', …)) 13 — 파일 · 칸 꼴(type·class)마다 판정.
- *   표 밖에 새 칸이 생기면 실패한다(그 칸의 받을 수 없는 값 처리를 보고 표에 더한다). textarea·contenteditable·createElement 입력 칸·index.html 입력 칸은 0.
+ * - 표(README 개발 절 242차 문단·.runtime/r242 표): src에서 값을 받는 칸을 만드는 자리(h('input'|'select'|'textarea', …)) 15 — 파일 · 칸 꼴(type·class)마다 판정.
+ *   표 밖에 새 칸이 생기면 실패한다(그 칸의 받을 수 없는 값 처리를 보고 표에 더한다). contenteditable·createElement 입력 칸·index.html 입력 칸은 0(textarea는 읽기 전용 하나 — 512차).
  *   오류 글·맞춤 칸은 그 처리 코드가 그대로인지 소스 글로 본다(ci-guard 12번 — 그 줄을 바꾸면 이 시험도).
  * - 242차에 고친 것: 분해 거리 칸(explodebar.ts — 43·45차)은 받지 못한 글을 Enter로 걸면 경고 알림(까닭·받는 꼴)을 내고 칸에 그 글을 그대로 두어(고름) 다시 쳐 넣게 하는데,
  *   칸에는 오류 표시가 없어(aria-invalid·설명 이음 없음) 알림이 5초 뒤 사라지면 칸으로 돌아와도 무엇이 틀렸는지 다시 들을 길이 없었다
@@ -47,6 +47,8 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/pmiview.ts input[checkbox]', 'none', '표현 PMI 모두 보이기'],
   ['src/app/pmiview.ts input[checkbox]', 'none', '표현 PMI 줄 보이기'],
   ['src/app/treeview.ts input[checkbox]', 'none', '부품 보이기'],
+  // 512차: 잘린 파일 글의 「전체 값 보기」가 여는 글 칸(fulltext.ts)
+  ['src/app/fulltext.ts textarea[textarea]', 'none', '긴 파일 글 전체(읽기 전용 — 고르고 복사만, 넣는 값 없음)'],
   ['src/app/app.ts input[file]', 'out', '파일 열기(숨은 칸 — 열지 못한 파일은 오류 알림)'],
   ['src/app/explodetool.ts input.explode-file[file]', 'out', '손질 불러오기(숨은 칸 — 받지 못한 파일은 경고 알림)'],
 ];
@@ -84,7 +86,7 @@ function fieldSites(): string[] {
 }
 
 describe('242차: 값을 받는 칸 표(소스 글)', () => {
-  it('src에서 값을 받는 칸을 만드는 자리가 표와 같다(새 칸이면 받을 수 없는 값 처리를 보고 표에) — 다른 길(textarea·contenteditable·createElement·innerHTML·index.html)은 0', () => {
+  it('src에서 값을 받는 칸을 만드는 자리가 표와 같다(새 칸이면 받을 수 없는 값 처리를 보고 표에) — 다른 길(contenteditable·createElement·innerHTML·index.html)은 0', () => {
     expect(fieldSites()).toEqual(TABLE.map(([s]) => s).sort());
     const other: string[] = [];
     for (const [f, t] of SOURCES) {

@@ -1359,5 +1359,10 @@
   "부품마다 치수 표와 도면 미리보기": "Maßtabelle und Zeichnungsvorschau für jedes Teil",
   "{0} 파일을 만들었습니다.": "{0} wurde erstellt.",
   "{0}을(를) STEP 뷰어에서 엽니다.": "{0} wird im STEP-Viewer geöffnet.",
-  "이 브라우저에 파일을 담지 못해 STEP 뷰어로 넘기지 못했습니다. 「STEP 받기」로 내려받아 STEP 뷰어에서 여십시오.": "Dieser Browser konnte die Datei nicht ablegen, daher wurde sie nicht an den STEP-Viewer übergeben. Laden Sie sie mit „STEP herunterladen“ herunter und öffnen Sie sie im STEP-Viewer."
+  "이 브라우저에 파일을 담지 못해 STEP 뷰어로 넘기지 못했습니다. 「STEP 받기」로 내려받아 STEP 뷰어에서 여십시오.": "Dieser Browser konnte die Datei nicht ablegen, daher wurde sie nicht an den STEP-Viewer übergeben. Laden Sie sie mit „STEP herunterladen“ herunter und öffnen Sie sie im STEP-Viewer.",
+  "전체 값 보기({0}자)": "Ganzen Wert anzeigen ({0} Zeichen)",
+  "{0} 전체 값": "Ganzer Wert von {0}",
+  "제도 모형": "Zeichnungsmodell",
+  "켠 레이어의 형상을 숨겼거나 격리해 보이지 않습니다 — 모델 트리의 「모두 보이기」(PMI는 PMI 탭)로 보이십시오.": "Die Geometrie auf dem eingeschalteten Layer ist ausgeblendet oder durch die Isolierung verdeckt – zeigen Sie sie mit „Alle anzeigen“ im Produktbaum an (PMI auf der Registerkarte „PMI“).",
+  "격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.": "Zu viele Teile isoliert – die Isolierung passt nicht in den Link; der Empfänger sieht alle Teile."
 }

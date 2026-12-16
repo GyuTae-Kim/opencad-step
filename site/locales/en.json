@@ -1359,5 +1359,10 @@
   "부품마다 치수 표와 도면 미리보기": "Dimension table and drawing preview for every part",
   "{0} 파일을 만들었습니다.": "Created {0}.",
   "{0}을(를) STEP 뷰어에서 엽니다.": "Opening {0} in the STEP Viewer.",
-  "이 브라우저에 파일을 담지 못해 STEP 뷰어로 넘기지 못했습니다. 「STEP 받기」로 내려받아 STEP 뷰어에서 여십시오.": "This browser could not hold the file, so it was not passed to the STEP Viewer. Use “Download STEP” and open the file in the STEP Viewer."
+  "이 브라우저에 파일을 담지 못해 STEP 뷰어로 넘기지 못했습니다. 「STEP 받기」로 내려받아 STEP 뷰어에서 여십시오.": "This browser could not hold the file, so it was not passed to the STEP Viewer. Use “Download STEP” and open the file in the STEP Viewer.",
+  "전체 값 보기({0}자)": "Show full value ({0} characters)",
+  "{0} 전체 값": "Full value of {0}",
+  "제도 모형": "Drafting model",
+  "켠 레이어의 형상을 숨겼거나 격리해 보이지 않습니다 — 모델 트리의 「모두 보이기」(PMI는 PMI 탭)로 보이십시오.": "The geometry on the layer you turned on is hidden or isolated out — use “Show all” in the Product Tree (for PMI, the PMI tab) to see it.",
+  "격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.": "Too many parts are isolated to fit the isolation in the link — the recipient will see all parts."
 }

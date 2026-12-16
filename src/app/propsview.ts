@@ -7,10 +7,11 @@
  */
 import { h } from './dom';
 import { fileSpan, isolateText } from './ftext';
+import { fileValue, fullText } from './fulltext';
 import type { PanelHost } from './panel';
 import { sceneMm } from './display';
 import { selectRow } from './dialog';
-import { bodyTitle, hasBodies, instanceCounts, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type StepDoc } from './doc';
+import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type StepDoc } from './doc';
 import { fmtCount } from './format';
 import { composing } from './keys';
 import { densityText, nodePath, partRows, type PropRow } from './partinfo';
@@ -29,10 +30,19 @@ export interface PhysView {
 
 /**
  * 속성 줄(파일 글은 번역하지 않는다 — 59차: 방향 가둠·길이 한도도). 167차: 이름 dt·값 dd — 묶음마다 줄들을 dl 하나에 넣어 화면 읽기가 이름과 값을
- * 짝으로 읽는다(WCAG 1.3.1, H40 — 전에는 span 둘이라 짝 없는 두 글). 줄 칸 div.prop-row·클래스는 그대로(dl 안 div 묶음은 HTML이 허용)
+ * 짝으로 읽는다(WCAG 1.3.1, H40 — 전에는 span 둘이라 짝 없는 두 글). 줄 칸 div.prop-row·클래스는 그대로(dl 안 div 묶음은 HTML이 허용).
+ * 512차: 잘린 이름·값은 「전체 값 보기」(fulltext.ts)
  */
-const propRow = (r: PropRow): HTMLElement =>
-  h('div', { class: 'prop-row' }, r.kData ? fileSpan(r.k, 'k', undefined, 'dt') : h('dt', { class: 'k' }, r.k), r.vData ? fileSpan(r.v, 'v', r.v, 'dd') : h('dd', { class: 'v', title: r.v }, r.v));
+const propRow = (r: PropRow): HTMLElement => {
+  const name = r.kData ? isolateText(r.k) : r.k;
+  const long = r.kData && fullText(r.k, '이름');
+  return h(
+    'div',
+    { class: 'prop-row' },
+    !r.kData ? h('dt', { class: 'k' }, r.k) : long ? h('dt', { class: 'k' }, fileSpan(r.k), long) : fileSpan(r.k, 'k', undefined, 'dt'),
+    r.vData ? fileValue(r.v, name, r.full) : h('dd', { class: 'v', title: r.v }, r.v),
+  );
+};
 
 /** 패널 묶음(panel.ts와 같은 꼴 — 제목 h2, 491차 h3에서 — h1 다음 단계) */
 const section = (title: string | (Node | string)[], ...children: (HTMLElement | null)[]): HTMLElement =>
@@ -61,6 +71,10 @@ export function propsView(d: StepDoc, host: PanelHost): { els: HTMLElement[]; ph
   const pid = selectedBody(d);
   const all = node ? subtreeMeshIds(node) : null;
   const body = pid && all && all.length > 1 && all.includes(pid) ? meshById(d.scene, pid) : undefined;
+  // 512차: 바디 이름은 나무 줄·제목뿐이라(한 줄 칸) 잘리면 볼 자리가 없다 — 여기에 전체
+  const own = pid && node ? bodyName(node, itemById(d.scene, pid)?.[0], !node.meshIds.includes(pid)) : '';
+  const long = fullText(own, '바디');
+  if (long) els.push(section('바디', long));
   let phys: PhysView | null = null;
   if (body) phys = physSection(d, host, [body.id], bodyTitle(d.products, d.scene, body.id, isolateText));
   else if (pid && node?.lineIds?.includes(pid) && hasBodies(node))

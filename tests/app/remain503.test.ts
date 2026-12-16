@@ -30,7 +30,7 @@ const H = 60 * 60 * 1000;
 /** 근거가 기대는 지금 동작(소스 글): [무엇, 파일, 꼴, 수] */
 const GUARDS: [string, string, RegExp, number][] = [
   ['① 모델 트리 줄 깊이 — aria-level', 'src/app/treeview.ts', /'aria-level': String\(r\.depth \+ 1\)/, 1],
-  ['① 속성 탭 「경로」 줄(조립 › 하위 조립 › 부품)', 'src/app/partinfo.ts', /if \(path\.length > 1\) data\('경로', pathText\(path, file\)\);/, 1],
+  ['① 속성 탭 「경로」 줄(조립 › 하위 조립 › 부품)', 'src/app/partinfo.ts', /if \(path\.length > 1\) rows\.push\(\{ k: '경로', v: pathText\(path, file\), vData: true, full: pathText\(path\) \}\);/, 1],
   ['② 되돌리기 알림 시간 상수 — 24시간', APP, /const RECENT_UNDO_MS = 24 \* 60 \* 60 \* 1000;/, 1],
   ['② 되돌리기 알림이 그 상수를 씀', APP, /'최근 문서를 모두 지웠습니다\.', 'info', RECENT_UNDO_MS, \{ label: '되돌리기', run: \(\) => void undo\(\)\.then\(\(\) => this\.refreshRecent\(\)\) \}\)/, 1],
   ['② 옛 10초 되돌리기 알림 0', APP, /10_000, \{ label: '되돌리기'/, 0],

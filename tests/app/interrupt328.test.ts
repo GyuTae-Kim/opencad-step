@@ -72,6 +72,7 @@ const FOCUS: Record<string, [number, string]> = {
   'src/app/treeview.ts': [3, '나무 줄·거르기(사용자)·같은 줄 되찾기'],
   'src/app/ctxmenu.ts': [1, '작업 메뉴(사용자)'],
   'src/app/explodetool.ts': [1, '분해 숫자 칸 바로 가기(사용자)'],
+  'src/app/fulltext.ts': [1, '「전체 값 보기」를 누른 자리에 연 글 칸(사용자 — 512차)'],
   'src/app/panelview.ts': [1, '긴 목록 「N줄 더 보기」를 누른 뒤 새로 보인 첫 줄(사용자 — 511차)'],
 };
 

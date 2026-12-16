@@ -11,6 +11,7 @@ import type { StepDoc } from './doc';
 import { fmtCount } from './format';
 import { fileSpan, isolateText } from './ftext';
 import type { PanelHost } from './panel';
+import { longTexts, type LongText } from './panelview';
 import { VList } from './treeview';
 
 // 226차: 표현·의미 PMI 종류 이름 표와 이름 함수는 panel.ts(첫 화면 JS)에서 글자 그대로 옮겼다 — 이 모듈(PMI 표)·아래 띠(panelview.ts)와 앱의 상태 막대 고른 PMI·
@@ -75,6 +76,9 @@ export interface PmiView {
 
 /** 패널이 부르는 앱 쪽 기능 가운데 PMI 탭이 쓰는 것 */
 export type PmiHost = Pick<PanelHost, 'setPmiVisible' | 'selectItems' | 'showPmiFaces' | 'applySavedView'>;
+
+/** 512차: 문서마다 「더 보기」로 늘린 긴 글 줄 수(표현·의미 PMI·저장된 보기) */
+const longShown = [0, 1, 2].map(() => new WeakMap<StepDoc, number>());
 
 const section = (id: string, title: string, ...children: (HTMLElement | null)[]): HTMLElement =>
   h('section', { class: 'prop-group' }, h('h2', { id }, title), ...children.filter((c): c is HTMLElement => !!c));
@@ -169,7 +173,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
       },
       (row, i) => {
         const p = pres[i]!;
-        const on = v.pmiOn(p.id);
+        const on = v.on(p.id);
         row.classList.toggle('off', !on || v.pmiOff);
         const cb = row.querySelector<HTMLInputElement>('input[type=checkbox]')!;
         cb.checked = on;
@@ -180,12 +184,14 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
     lists.push(g.list);
     patches.push(() => {
       // 섞임이면 checked를 꺼 두어 누르기(Space)가 켜기 — 모두 보이기가 된다
-      const mixed = !v.pmiOff && pres.some((p) => !v.pmiOn(p.id));
-      all.checked = !v.pmiOff && !mixed;
+      // 512차: 켜진 것이 하나도 없으면(모두 줄마다 끔·격리 밖) 섞임이 아니라 꺼짐
+      const n = v.pmiOff ? 0 : pres.filter((p) => v.on(p.id)).length;
+      const mixed = n > 0 && n < pres.length;
+      all.checked = n === pres.length;
       all.indeterminate = mixed;
       g.patch();
     });
-    el.append(section('pmi-pres-title', `표현 PMI ${fmtCount(pres.length)}개`, h('label', { class: 'check all-check' }, all, h('span', {}, '표현 PMI 보이기')), tapHint('누르면 강조(두 번 누르면 맞춰 보기)'), g.el));
+    el.append(section('pmi-pres-title', `표현 PMI ${fmtCount(pres.length)}개`, h('label', { class: 'check all-check' }, all, h('span', {}, '표현 PMI 보이기')), tapHint('누르면 강조(두 번 누르면 맞춰 보기)'), g.el, ...longTexts(d, longShown[0]!, pres.flatMap((p): LongText[] => [[`#${p.stepId}`, '이름', p.name], [`#${p.stepId}`, '평면', p.plane], [`#${p.stepId}`, '제도 모형', p.model]]))));
   }
 
   const sem = d.pmi.semantic;
@@ -237,6 +243,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         `의미 PMI ${fmtCount(sem.length)}개`,
         sem.some((x) => x.faces?.length) ? tapHint(SEM_TAP) : null,
         g.el,
+        ...longTexts(d, longShown[1]!, sem.flatMap((x): LongText[] => [[`#${x.stepId}`, '이름', x.name], [`#${x.stepId}`, '값', x.value]])),
         h('p', { class: 'hint' }, '치수(값·± 공차), 기하 공차(크기 | 데이텀), 데이텀을 STEP 의미 PMI에서 읽었습니다.'),
       ),
     );
@@ -251,7 +258,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
       b.addEventListener('click', () => host.applySavedView(sv));
       list.append(b);
     }
-    el.append(section('pmi-view-title', `저장된 보기 ${fmtCount(views.length)}개`, list, h('p', { class: 'hint' }, '누르면 그 보기의 카메라로 옮기고 그 보기에 든 표현 PMI만 보입니다(PMI 모두 보이기로 되돌립니다).')));
+    el.append(section('pmi-view-title', `저장된 보기 ${fmtCount(views.length)}개`, list, ...longTexts(d, longShown[2]!, views.map((v): LongText => [`#${v.id}`, '이름', v.name])), h('p', { class: 'hint' }, '누르면 그 보기의 카메라로 옮기고 그 보기에 든 표현 PMI만 보입니다(PMI 모두 보이기로 되돌립니다).')));
   }
   if (!pres.length && !sem.length && !views.length) el.append(h('p', { class: 'empty' }, '이 파일에는 PMI가 없습니다.'));
   const patch = () => patches.forEach((p) => p());

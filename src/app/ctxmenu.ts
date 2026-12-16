@@ -25,7 +25,7 @@ import { PICK_LIST_MAX, pickGroup, pickItems, pickRows, rowEvent, rowHi, type Pi
 /** 작업 메뉴가 부르는 앱 */
 export type CtxHost = Pick<
   StepApp,
-  | 'doc' | 'touch' | 'faceMode' | 'multiPick' | 'explodeOpen' | 'explodeAxis' | 'tweakTool' | 'groups' | 'lettersOutside'
+  | 'doc' | 'touch' | 'faceMode' | 'multiPick' | 'explodeOpen' | 'explodeAxis' | 'tweakTool' | 'lettersOutside'
   | 'fit' | 'fitSelection' | 'hideSelection' | 'isolateSelection' | 'unisolate' | 'showProps' | 'lookAtFace' | 'sectionByFace'
   | 'toggleMultiPick' | 'showAll' | 'resetOpacity' | 'clearSelection' | 'setSelectionOpacity'
 >;
@@ -123,7 +123,7 @@ export function contextItems(H: CtxHost, face: FacePick | null, at: { x: number;
   }
   // 손가락 기기에서 여러 개 고르기를 켜는 길(길게 누르기 → 메뉴). 켜 있으면 끄기
   if (!H.faceMode) items.push({ label: '여러 개 고르기', checked: H.multiPick, toggle: true, sep: true, more: true, run: () => H.toggleMultiPick() });
-  items.push({ label: '모두 보이기', sep: true, more: true, disabled: !iso && !d.vis.userHidden.size && !H.groups().some((g) => !g.visible), run: () => H.showAll() });
+  items.push({ label: '모두 보이기', sep: true, more: true, disabled: !iso && !d.vis.userHidden.size, run: () => H.showAll() });
   if (d.opacity.size) items.push({ label: '불투명도 모두 되돌리기', more: true, run: () => H.resetOpacity() });
   if (has) items.push({ label: '고르기 풀기', more: true, run: () => void H.clearSelection() });
   if (has && H.touch) items = foldMenu(items, (rest) => openMenuAt(at.x, at.y, rest, '그 밖의 작업'));

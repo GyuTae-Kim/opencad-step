@@ -53,7 +53,7 @@ export { installKeyNav } from './keynav';
 export { installKeySnap, keyHelpBody } from './keysnap';
 // 66차: 부품 겉모습 걸기(looks.ts LookSync — 불투명도·흐리게·부품 색·분해 행렬, 뷰어가 있어야 건다 — 첫 화면 JS에서 옮김).
 // 106차: 보이기 걸기(putVisibility — 앱 applyVisibility의 고리)도 같은 모듈에서
-export { LookSync, putVisibility } from './looks';
+export { hiddenNote, LookSync, partGroups, putVisibility } from './looks';
 export { openNotice, sceneIssueLines } from './opennotice';
 export { footView, interferenceView, layersView } from './panelview';
 export { pickGroup } from './picklist';

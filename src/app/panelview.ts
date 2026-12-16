@@ -6,7 +6,8 @@
  * 코드는 panel.ts의 것을 글자 그대로 옮겼다(`this.host` → host). 고른 것이 바뀔 때 쌍 버튼 강조만 고치는 길(onSelection)은 패널에 남아 같은 markPair를 쓴다
  */
 import { h, icon, once } from './dom';
-import { fileSpan, isolateText } from './ftext';
+import { clipText, FILE_TEXT_MAX, fileSpan, isolateText } from './ftext';
+import { fullText } from './fulltext';
 import type { Fmt } from './display';
 import { bodyTitle, productAt, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
@@ -73,6 +74,22 @@ export function growList<T>(d: StepDoc, shown: WeakMap<StepDoc, number>, step: n
   const tail = more();
   return tail ? [list, tail] : [list];
 }
+
+/** 512차: 한 줄 칸의 파일 글 [가리킬 글(#번호·짧은 이름), 무엇(이름·값 …), 글] */
+export type LongText = readonly [ref: string, field: string, text: string | undefined];
+
+/**
+ * 512차: PMI 표(26px 가상 목록 줄)·레이어 이름 단추·저장된 보기 단추는 한 줄 말줄임이라 「전체 값 보기」를 둘 자리가 없다 — 그 글 가운데 잘린 것만 목록 바로 밑에
+ * 「#번호 값」 줄로 모아 단추(fulltext.ts)를 둔다. 잘린 것이 없으면(보통) 아무것도 그리지 않는다. 100줄씩 잇는다(growList)
+ */
+export function longTexts(d: StepDoc, shown: WeakMap<StepDoc, number>, items: readonly LongText[]): HTMLElement[] {
+  const long = items.filter((x) => x[2] && x[2].length > FILE_TEXT_MAX);
+  const row = ([ref, field, text]: LongText): HTMLElement => h('div', { class: 'prop-row', role: 'listitem' }, h('span', { class: 'k' }, ref, ' ', h('span', {}, field)), h('span', { class: 'v' }, fullText(text!, ref)));
+  return long.length ? growList(d, shown, 100, long, h('div', { role: 'list' }), row, (n) => `처음 ${fmtCount(n)}개만 보입니다.`) : [];
+}
+
+/** 512차: 문서마다 「더 보기」로 늘린 긴 레이어 글 줄 수 */
+const longLayers = new WeakMap<StepDoc, number>();
 
 /** 511차: 문서마다 「더 보기」로 늘린 간섭 쌍 줄 수(새 검사를 시작하면 처음으로) */
 const pairsShown = new WeakMap<StepDoc, number>();
@@ -202,6 +219,7 @@ export function layersView(d: StepDoc, host: PanelHost): HTMLElement {
     h('p', { class: 'hint coarse-only' }, '누르면 강조(두 번 누르면 맞춰 보기)'),
     // 317차(WCAG 1.3.1): 표 이름은 지금 탭 단추 「레이어 N」(panel.ts 탭 id — 새 글 0, 전에는 이름 없는 표)
     h('table', { class: 'grid', 'aria-labelledby': 'tab-layers' }, h('thead', {}, h('tr', {}, h('th', {}, '레이어'), h('th', { class: 'num' }, '항목'))), tbody),
+    ...longTexts(d, longLayers, d.layers.flatMap((l): LongText[] => [[isolateText(clipText(l.name, 40)), '이름', l.name], [isolateText(clipText(l.name, 40)), '설명', l.description]])),
     h('p', { class: 'hint' }, 'PRESENTATION_LAYER_ASSIGNMENT로 묶은 형상입니다. 파일이 숨긴 레이어는 처음에 꺼져 있습니다.'),
   );
 }

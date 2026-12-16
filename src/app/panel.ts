@@ -64,7 +64,8 @@ export interface PanelHost {
   setGroupVisible(group: string, on: boolean): void;
   showAll(): void;
   isVisible(id: string): boolean;
-  groups(): GroupInfo[];
+  /** 부품별 보이기 줄(mixed = 자리 일부만 켜짐 — 512차) */
+  groups(): (GroupInfo & { mixed?: boolean })[];
   togglePanel(on?: boolean): void;
   /** 레이어 켜고 끄기(NO_LAYER = 레이어 없음) */
   setLayerVisible(layer: number, on: boolean): void;

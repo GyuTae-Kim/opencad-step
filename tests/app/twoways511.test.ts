@@ -5,6 +5,12 @@
  *    모두 같은 부품을 고른 것(selectionItemIds)이라 3D 강조도 그 부품의 바디 모두 — 전에는 면 고르기를 끈 길만 누른 바디 하나를 칠해, 숨기기·격리가 쓰는 것과 달랐다.
  * ② 표현 PMI 숨기기: PMI 탭 상자 · 「숨기기」(H·작업 메뉴). 어느 길로 숨겨도 상자는 꺼짐·「표현 PMI 보이기」는 섞임이고, 상자 · 「표현 PMI 보이기」 · 저장된 보기로
  *    되돌아온다 — 전에는 H로 숨기면 상자가 켜진 채였고 세 길 모두 되돌리지 못했다(모델 트리 「모두 보이기」만).
+ * 512차(같은 물음을 보이기·격리·보기 링크로):
+ * ③ 보이기를 켜는 길 아홉(눈 · 부품별 보이기 · 레이어 상자 · 레이어 모두 켜기 · 모두 보이기 · 이것만 보기 · 나머지 흐리게 · 격리 링크 · 간섭 쌍 격리) × 숨긴 까닭 여덟과
+ *    PMI(상자 · 모두 · 저장된 보기 · 레이어) × 까닭 넷: 켜면 보이거나 까닭을 알린다(말없이 아무 일도 없는 짝 0).
+ * ④ 눈은 격리 중이면 그 부품을 격리에 더하고, 부품별로 끈 이름은 그 자리만 켠다 — 조립 줄의 눈을 껐다 켜도 격리는 그대로. 부품별로 끈 것은 다시 삼각화해도 꺼짐.
+ * ⑤ 보기 링크: 격리한 것이 고른 것과 달라도 받는 쪽이 같은 격리 · 같은 고른 것, 접힌 조립 안의 마디도 나무에 보인다(3D에서 누른 것과 같게).
+ * ⑥ 1,000자에서 잘리는 파일 글: 자리마다 「전체 값 보기」가 원래 글 전체를 읽기 전용 글 칸으로.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,6 +19,7 @@ import { StepApp } from '../../src/app/app';
 import { selectionItemIds } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
+import { decodeViewLink, encodeViewLink } from '../../src/app/viewlink';
 import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { PanelTab } from '../../src/app/doc';
@@ -220,5 +227,277 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     boxes()[0]!.click();
     await settle();
     expect(state()).toEqual(on);
+  }, 60_000);
+
+  const tab = async (t: PanelTab): Promise<void> => {
+    inner().panel.setTab(t);
+    await settle();
+  };
+  const press = async (el: HTMLElement): Promise<void> => {
+    el.click();
+    await settle();
+  };
+  const eye = (k: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`.tree-row[data-key="${k}"] .eye`)!;
+  const group = (n: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('.vgrid[aria-label="부품별 보이기"] input')].find((i) => i.closest('label')!.textContent === n)!;
+  const layer = (n: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('table.grid input')].find((i) => i.closest('tr')!.textContent!.includes(n))!;
+  const toasts = (): string[] => [...root.querySelectorAll('.toast')].map((t) => t.textContent ?? '');
+  /** 모두 켜고 격리·고르기를 푼다 */
+  const clear = (): void => {
+    app.selectKey(null);
+    app.showAll();
+    app.setAllLayersVisible(true);
+    for (const id of app.doc!.vis.pmiIds) app.setPmiVisible(id, true);
+    app.setPmiVisible(null, true);
+  };
+  const reset = async (): Promise<void> => {
+    clear();
+    await settle();
+    root.querySelectorAll('.toast').forEach((t) => t.remove());
+  };
+  const isolate = async (k: string): Promise<void> => {
+    app.selectKey(k);
+    expect(app.isolateSelection()).toBe(true);
+    app.selectKey(null);
+    await settle();
+  };
+
+  it('③ 보이기를 켜면 보이거나 까닭을 알린다(켜는 길 × 숨긴 까닭 — 말없이 아무 일도 없는 짝 0)', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const d = app.doc!;
+    const v = app.viewer!;
+    const go = (t: PanelTab): void => inner().panel.setTab(t);
+    /** 상자를 켠다(이미 켜졌으면 껐다 켠다). 칸은 누를 때마다 새로 찾는다(패널이 다시 그린다) */
+    const on = (get: () => HTMLInputElement): void => {
+      if (get().checked) get().click();
+      get().click();
+    };
+    const iso = (): void => (app.selectKey('0/0'), void app.isolateSelection(), app.selectKey(null));
+    const start = (): void => {
+      clear();
+      root.querySelectorAll('.toast').forEach((t) => t.remove());
+    };
+    const [B1, B2, P] = ['step-2', 'step-3', 'step-pmi-1'];
+    const off: Record<string, () => void> = {
+      눈: () => (go('tree'), eye('0/1').click()),
+      숨기기: () => (app.selectKey('0/1'), void app.hideSelection()),
+      부품별: () => (go('tree'), group('블록').click()),
+      레이어: () => (go('layers'), layer('본체').click()),
+      격리: iso,
+      '눈 + 격리': () => (off.눈!(), iso()),
+      '레이어 + 격리': () => (off.레이어!(), iso()),
+      '부품별 + 격리': () => (off.부품별!(), iso()),
+    };
+    /** 고른 것을 격리한다(I는 격리 중이면 풀기라 먼저 푼다) */
+    const only = (pick: () => void, mode: 'hide' | 'dim' = 'hide'): void => (app.unisolate(), pick(), void app.isolateSelection(mode));
+    const pair = { a: B1, b: B2, count: 1, trisA: [0], trisB: [0] } as unknown as Parameters<StepApp['showInterference']>[0];
+    /** 켜는 길 → [그 길이 켠 것(하나라도 보여야), 켜기] */
+    const ways: Record<string, [readonly string[], () => unknown]> = {
+      눈: [[B1], () => (go('tree'), eye('0/1').click())],
+      '부품별 보이기': [[B1], () => (go('tree'), on(() => group('블록')))],
+      '레이어 상자': [d.layers[0]!.itemIds, () => (go('layers'), on(() => layer('본체')))],
+      '레이어 모두 켜기': [d.layers[0]!.itemIds, () => app.setAllLayersVisible(true)],
+      '모두 보이기': [[B1], () => app.showAll()],
+      '이것만 보기': [[B1], () => only(() => app.selectKey('0/1'))],
+      '나머지 흐리게': [[B1], () => only(() => app.selectKey('0/1'), 'dim')],
+      '격리 링크': [[B1], () => app.applyViewLink({ sel: ['0/1'], iso: true })],
+      // 고른 것이 여럿이면 하나라도 보이면 그대로(조립 안에 일부러 숨긴 것을 되살리지 않는다)
+      '간섭 쌍 격리': [[B1, B2], () => only(() => app.showInterference(pair))],
+    };
+    const box = (): HTMLInputElement => root.querySelector<HTMLInputElement>('.pmi-grid .vgrid-row input[type=checkbox]')!;
+    const pmiOff: Record<string, () => void> = {
+      'PMI 상자': () => (go('pmi'), box().click()),
+      'PMI 숨기기': () => (app.selectItems([P], 'PMI'), void app.hideSelection()),
+      'PMI 레이어': () => (go('layers'), layer('PMI 주석').click()),
+      'PMI 격리': iso,
+    };
+    const pmiWays: typeof ways = {
+      상자: [[P], () => (go('pmi'), on(box))],
+      '표현 PMI 보이기': [[P], () => (go('pmi'), on(() => root.querySelector<HTMLInputElement>('.all-check input')!))],
+      '저장된 보기': [[P], () => app.applySavedView(d.pmi.views[0]!)],
+    };
+    // 레이어를 켰는데 그 레이어의 것이 모두 숨김·격리 밖·PMI 끔
+    const layerOff: Record<string, () => void> = {
+      '숨김 → 체결 부품': () => (app.selectKey('0/3'), app.hideSelection(), go('layers')),
+      '격리 → 체결 부품': () => (iso(), go('layers')),
+      'PMI 끔 → PMI 주석': () => (app.setPmiVisible(null, false), go('layers')),
+    };
+    const silent: string[] = [];
+    const none = (ids: readonly string[]): boolean => !ids.some((id) => v.isVisible(id));
+    for (const [id, hides, shows] of [[B1, off, ways], [P, pmiOff, pmiWays]] as const)
+      for (const [why, hide] of Object.entries(hides))
+        for (const [way, [ids, show]] of Object.entries(shows)) {
+          start();
+          hide();
+          expect(none([id]), why).toBe(true);
+          await show();
+          if (none(ids) && !toasts().length) silent.push(`${why} → ${way}`);
+        }
+    for (const [why, hide] of Object.entries(layerOff)) {
+      start();
+      hide();
+      on(() => layer(why.split('→ ')[1]!));
+      if (!toasts().some((t) => t.includes('모두 보이기'))) silent.push(why);
+    }
+    expect(silent).toEqual([]);
+    // 대조: 보이는 것을 껐다 켠 길은 알리지 않는다
+    start();
+    for (const t of [() => (go('tree'), eye('0/1').click(), eye('0/1').click()), () => (go('layers'), layer('본체').click(), layer('본체').click()), () => (go('pmi'), box().click(), box().click()), () => app.showAll()]) t();
+    expect([toasts(), none([B1]), none([P])]).toEqual([[], false, false]);
+    await reset();
+  }, 60_000);
+
+  it('④ 눈은 격리 중이면 그 부품을 격리에 더하고, 부품별로 끈 이름은 그 자리만 — 부품별 상자는 섞임, 다시 삼각화해도 그대로', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const v = app.viewer!;
+    const shown = (): string[] => app.doc!.scene.meshes.map((m) => m.id).filter((id) => v.isVisible(id));
+    const bar = (): string => [root.querySelector('.iso-bar')!.hasAttribute('hidden') ? '숨음' : '보임', root.querySelector('.iso-text')!.textContent].join(' ');
+    await tab('tree');
+    await isolate('0/0');
+    expect([shown(), bar()]).toEqual([['step-1'], '보임 \u2068받침판\u2069 · \u2068받침판-1\u2069']);
+    await press(eye('0/1'));
+    expect([shown(), bar(), eye('0/1').getAttribute('aria-pressed')]).toEqual([['step-1', 'step-2'], '보임 부품 2개', 'false']);
+    // 조립 줄의 눈: 껐다 켜면 격리한 것만 돌아온다(격리 밖까지 켜지 않음)
+    await press(eye('0'));
+    expect(shown()).toEqual([]);
+    await press(eye('0'));
+    expect([shown(), bar()]).toEqual([['step-1', 'step-2'], '보임 부품 2개']);
+    app.unisolate();
+    await settle();
+    expect([shown().length, bar().slice(0, 2)]).toEqual([5, '숨음']);
+    // 부품별로 끄고 눈 하나만: 그 자리만 보이고 상자는 섞임, 상자를 누르면 모두
+    const box = (): [boolean, boolean] => [group('블록').checked, group('블록').indeterminate];
+    await press(group('블록'));
+    expect([shown(), box()]).toEqual([['step-1', 'step-4', 'step-5'], [false, false]]);
+    await press(eye('0/1'));
+    expect([shown(), box()]).toEqual([['step-1', 'step-2', 'step-4', 'step-5'], [false, true]]);
+    await press(group('블록'));
+    expect([shown().length, box()]).toEqual([5, [true, false]]);
+    // 곡면 품질을 바꿔 다시 삼각화해도 부품별로 끈 것은 꺼진 채(전에는 뷰어의 묶음 보이기라 새 장면에서 풀렸다)
+    await press(group('블록'));
+    const was = app.doc;
+    app.setDisplay({ quality: 'fine' });
+    for (const end = Date.now() + 15_000; (app.doc === was || app.loading) && Date.now() < end; ) await settle();
+    await settle();
+    expect(app.doc).not.toBe(was);
+    expect([shown(), box()]).toEqual([['step-1', 'step-4', 'step-5'], [false, false]]);
+    app.setDisplay({ quality: 'normal' });
+    await settle();
+    await reset();
+  }, 60_000);
+
+  it('⑤ 보기 링크: 격리한 것이 고른 것과 달라도 받는 쪽이 같은 격리·고른 것, 접힌 조립 안의 마디도 나무에 보인다', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const d = app.doc!;
+    const selink = await import('../../src/app/selink');
+    const state = (): unknown[] => [d.vis.isolated && [...d.vis.isolated], selectionItemIds(d)];
+    const round = async (make: () => void): Promise<[string, unknown[], unknown[]]> => {
+      await reset();
+      make();
+      const sent = state();
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      await reset();
+      await app.applyViewLink(decodeViewLink(hash)!);
+      await settle();
+      return [decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, ''), sent, state()];
+    };
+    const iso = (then: string | null): void => {
+      app.selectKey('0/0');
+      app.isolateSelection();
+      app.selectKey(then);
+    };
+    const A = ['step-1'];
+    expect(await round(() => iso('0/0')), '고른 것을 격리').toEqual(['sel:0/0;iso:1', [A, A], [A, A]]);
+    expect(await round(() => iso('0/1')), '격리한 뒤 다른 것을 고름').toEqual(['sel:0/1;iso:0/0', [A, ['step-2']], [A, ['step-2']]]);
+    expect(await round(() => iso(null)), '격리한 뒤 고르기를 풂').toEqual(['iso:0/0', [A, []], [A, []]]);
+    expect(root.querySelector('.iso-text')!.textContent).toContain('받침판');
+    // 일부만 담으면 받는 쪽이 다른 그림을 보므로 다 들지 않으면 담지 않는다
+    expect([selink.isoTokens(d.products, ['step-1', 'step-3'], 7), selink.isoTokens(d.products, ['step-1', 'step-3'], 6)]).toEqual([['0/0', '0/2'], null]);
+    // 뿌리 마디 하나는 iso:1과 헷갈리지 않게, 511차까지의 글은 그대로
+    expect(encodeViewLink({ iso: ['1'] })).toBe('view=iso:1-1');
+    expect([decodeViewLink('view=iso:1-1'), decodeViewLink('view=iso:1'), decodeViewLink('view=sel:0;iso:0')]).toEqual([{ iso: ['1-1'] }, null, { sel: ['0'], iso: false }]);
+    // 접힌 하위 조립 안의 핀
+    await reset();
+    await tab('tree');
+    const row = (): (string | null)[] => [root.querySelector('.tree-row[aria-selected=true]')?.getAttribute('data-key') ?? null, d.selKey];
+    const ways: [string, () => unknown][] = [
+      ['3D', () => app.onPick({ kind: 'mesh', id: 'step-4', index: 0, point: [0, 0, 0] } as unknown as Pick3d)],
+      ['링크', () => app.applyViewLink({ sel: ['0/3/0'] })],
+    ];
+    for (const [name, run] of ways) {
+      app.selectKey(null);
+      d.expanded = new Set(['0']);
+      await run();
+      await settle();
+      expect(row(), name).toEqual(['0/3/0', '0/3/0']);
+    }
+    await reset();
+  }, 60_000);
+
+  it('⑥ 1,000자에서 잘리는 파일 글: 자리마다 「전체 값 보기」가 원래 글 전체를 읽기 전용 글 칸으로, 짧은 글에는 없다', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const d = app.doc!;
+    const full = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.full-btn')];
+    for (const t of ['tree', 'props', 'layers', 'pmi', 'info'] as const) {
+      await tab(t);
+      expect(full().length, t).toBe(0);
+    }
+    /** 자리마다 다른 2,500자 글 */
+    const long = (tag: string): string => `${tag} `.repeat(1250).slice(0, 2498) + '끝';
+    const L = (tag: string): string => (long(tag) + '.').slice(0, 2500).padEnd(2500, '.');
+    const plate = d.products[0]!.children[0]!;
+    Object.assign(plate, { name: L('이'), instance: L('자') });
+    plate.props = { ...plate.props, description: L('설'), densityText: L('밀'), items: [['Finish', L('속')], [L('열'), '짧은 값']] };
+    Object.assign(d.scene.meshes[0]!, { name: `${plate.name} / ${L('바')}` });
+    Object.assign(d, { name: L('파'), source: { containers: ['zip'], entry: L('압'), size: 1, packedSize: 1 } });
+    d.info.header!.author = [L('작')];
+    d.info.header!.originatingSystem = L('프');
+    (d.info as { lengthUnit: string }).lengthUnit = L('단');
+    d.info.schema.splice(0, d.info.schema.length, L('S'));
+    d.scene.warnings = ['짧은 경고', L('경')];
+    Object.assign(d.pmi.presentations[0]!, { name: L('표'), plane: L('평'), model: L('모') });
+    Object.assign(d.pmi.semantic[0]!, { name: L('의'), value: L('값') });
+    Object.assign(d.pmi.views[0]!, { name: L('보') });
+    Object.assign(d.layers[0]!, { name: L('레'), description: L('층') });
+    const want: [PanelTab, string[]][] = [
+      ['props', ['이', '자', '설', '밀', '속', '열']],
+      ['layers', ['레', '층']],
+      ['pmi', ['표', '평', '모', '의', '값', '보']],
+      ['info', ['파', '압', 'S', '작', '프', '단', '경']],
+    ];
+    inner().panel.setTab('tree');
+    app.selectKey('0/0');
+    for (const [t, tags] of want) {
+      await tab(t);
+      const btns = full();
+      const got: string[] = [];
+      for (const b of btns) {
+        expect(b.closest('[translate=no]'), `${t} 단추 글은 번역한다`).toBeNull();
+        expect(b.textContent).toMatch(/^전체 값 보기\([\d,]+자\)$/);
+        b.click();
+        const box = document.activeElement as HTMLTextAreaElement;
+        expect([box.localName, box.readOnly, /전체 값$/.test(box.getAttribute('aria-label')!)], t).toEqual(['textarea', true, true]);
+        got.push(box.value);
+      }
+      for (const tag of tags) expect(got.filter((x) => x.includes(L(tag))).length, `${t} ${tag}`).toBeGreaterThan(0);
+      // 경로(이름 · 자리 이름을 이은 글)까지 — 더 없다
+      expect(got.length, t).toBe(tags.length + (t === 'props' ? 1 : 0));
+      expect(full().length, t).toBe(0);
+    }
+    // 바디 줄을 고르면 그 이름 전체(나무 줄은 한 줄 칸)
+    app.selectBody('step-1');
+    await tab('props');
+    const b = full().find((x) => x.closest('section')!.querySelector('h2')!.textContent === '바디')!;
+    b.click();
+    expect((document.activeElement as HTMLTextAreaElement).value).toBe(L('바'));
+    // 받기 전 확인 상자의 주소는 자르지 않는다
+    const url = `https://example.com/${'a'.repeat(2000)}.stp`;
+    const answer = app.confirmSite('example.com', url);
+    expect(document.querySelector('.dlg-url')!.textContent).toBe(url);
+    document.querySelector<HTMLButtonElement>('.dlg-close')!.click();
+    expect(await answer).toBe(false);
   }, 60_000);
 });
