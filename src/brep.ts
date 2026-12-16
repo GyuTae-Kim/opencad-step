@@ -461,6 +461,8 @@ export class BrepMesher {
   private readonly edgeRefine = new Map<number, number>();
   /** 70차: 띠 맞춤 나눔으로 모서리 곡선에 더 넣는 매개변수(모서리 → 곡선 t들 — 항목 하나 동안, bandSplits) */
   private readonly edgeBreaks = new Map<number, number[]>();
+  /** 513차: 쓸린 곡선의 한쪽만 쓴 회전 곡면(면 → 그 곡면 — RevolutionSurface.side) */
+  private readonly sides = new Map<number, Surface>();
 
   constructor(
     readonly f: StepFile,
@@ -1101,7 +1103,7 @@ export class BrepMesher {
   private faceSurface(faceId: number): Surface | null {
     const fe = this.f.get(faceId);
     if (!fe || fe.type === 'FACE' || !FACE_TYPES.has(fe.type)) return null;
-    return this.g.surface(refId(fe.args[2]));
+    return this.sides.get(faceId) ?? this.g.surface(refId(fe.args[2]));
   }
 
   private isPlanarFace(faceId: number): boolean {
@@ -1534,6 +1536,11 @@ export class BrepMesher {
     if (surf && !poly && this.g.zeroAxisSurface(surfId)) {
       const curves = loopEdges.flat().map((x) => refId(this.f.get(x.eid)?.args[3]));
       surf = this.g.axisFromCircles(surfId, curves, loops.flat()) ?? surf;
+    }
+    // 513차: 쓸린 곡선이 축을 가로지르는 회전 곡면(구 · 원뿔 · 포물면)은 이 면이 놓인 쪽만 쓴다(surfaces.ts side)
+    if (surf instanceof RevolutionSurface && !poly && !surf.onAxis && !surf.flat) {
+      const s = surf.side(loops.flat(), this.eps, () => this.g.sweptMid(surfId));
+      if (s !== surf) this.sides.set(fe.id, (surf = s));
     }
     if (info) surfaceInfo(surf, sameSense, poly, info);
     // 422차: 쓸린 곡선이 민 방향을 품는 평면 위인 돌출 곡면(surfaces.ts flat — 평면 조각)은 매개변수 공간에서 곧은 경계가 굽어, 다듬기가

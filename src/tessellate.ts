@@ -1326,7 +1326,9 @@ export function tessellateFace(
       let fins = sep < POLE_NEEDLE * eps ? 0 : poleFins(s, m.vs, m.tris, m.pole);
       if (sep < POLE_NEEDLE * eps || fins > 0) {
         const capped = poleCaps(s, pg, tol, eps);
-        const alt = capped ? meshPolygon(s, { outer: capped.outer, holes: pg.holes }, tol, su, sv, maxTris, capped.caps) : null;
+        // 513차: 캡이 면을 다 덮으면(밑 원 하나로 닫힌 원뿔 옆면 — 경계 빛살 끝 A·B가 밑 원 위라 Γ가 그 원과 겹친다) 남은 고리가 넓이 없는 띠다. 그 띠를
+        // 다듬느라 삼각형 30만 개까지 나눴다가 버렸다(원뿔 면 하나에 0.5~1.9초 — 180꼴 가운데 41) — 캡을 만들 수 없는 것과 같게 본다
+        const alt = capped && (pg.holes.length || !isSlit(capped.outer, signedArea(capped.outer))) ? meshPolygon(s, { outer: capped.outer, holes: pg.holes }, tol, su, sv, maxTris, capped.caps) : null;
         if (alt) {
           const altSep = poleSeparation(alt.vs, alt.tris, alt.pole);
           const altFins = fins ? poleFins(s, alt.vs, alt.tris, alt.pole) : 0;

@@ -1,11 +1,14 @@
 /**
  * 보이기 상태(순수, DOM 없음): 나무의 눈 단추(사용자가 숨긴 항목)·레이어 켜고 끄기·PMI 켜고 끄기를 함께 따져
  * 항목(그물·선 묶음) 하나가 보이는지 정한다. 격리(이것만 보기)는 그 밖의 항목을 모두 숨긴다. 뷰어에는 결과만 setItemVisible로 넘긴다
+ * 513차: 한 항목이 여러 레이어에 들 수 있다(ISO 10303-46) — 든 레이어가 모두 켜져야 보인다(하나라도 끄면 숨김: 같은 규격 invisibility 「elements assigned to a layer … shall not be
+ * presented」, Creo 「even if they are also on the displayed layers」). 전에는 처음 배정된 레이어 하나로만 켜고 꺼져 다른 레이어 상자는 아무 일도 하지 않았다
  * 512차: "부품별 보이기"도 여기서 — 같은 이름 부품의 눈을 한꺼번에 켜고 끄는 것과 같다(전에는 뷰어의 묶음(group) 보이기라 눈으로 켜도 보이지 않았다).
  */
 
 /** 레이어에 들지 않은 항목의 가짜 레이어 번호("레이어 없음") */
 export const NO_LAYER = -1;
+const LOOSE: readonly number[] = [NO_LAYER];
 
 export class Visibility {
   /** 나무 눈 단추로 숨긴 항목 */
@@ -20,24 +23,29 @@ export class Visibility {
   isolated: Set<string> | null = null;
 
   constructor(
-    /** 항목 → 레이어 번호 */
-    readonly layerOf: ReadonlyMap<string, number>,
+    /** 항목 → 든 레이어 번호들 */
+    readonly layersOf: ReadonlyMap<string, readonly number[]>,
     /** PMI 선 묶음 id */
     readonly pmiIds: ReadonlySet<string>,
     /** 레이어가 있는 문서인지(없으면 레이어 끄기를 따지지 않는다) */
     readonly hasLayers: boolean,
   ) {}
 
-  /** 항목의 레이어 번호(없으면 NO_LAYER) */
-  layer(id: string): number {
-    return this.layerOf.get(id) ?? NO_LAYER;
+  /** 항목이 든 레이어 번호들(없으면 NO_LAYER 하나) */
+  layers(id: string): readonly number[] {
+    return this.layersOf.get(id) ?? LOOSE;
+  }
+
+  /** 든 레이어 가운데 꺼진 것이 있는지 */
+  private layerOff(id: string): boolean {
+    return this.hasLayers && this.layerHidden.size > 0 && this.layers(id).some((l) => this.layerHidden.has(l));
   }
 
   /** 항목이 보이는지(눈 단추·레이어·PMI 모두) */
   visible(id: string): boolean {
     if (this.isolated && !this.isolated.has(id)) return false;
     if (this.userHidden.has(id)) return false;
-    if (this.hasLayers && this.layerHidden.size && this.layerHidden.has(this.layer(id))) return false;
+    if (this.layerOff(id)) return false;
     if (this.pmiIds.has(id) && (this.pmiOff || this.pmiHidden.has(id))) return false;
     return true;
   }
@@ -46,7 +54,7 @@ export class Visibility {
   hiddenBy(id: string): 'user' | 'layer' | 'pmi' | 'isolate' | null {
     if (this.isolated && !this.isolated.has(id)) return 'isolate';
     if (this.userHidden.has(id)) return 'user';
-    if (this.hasLayers && this.layerHidden.has(this.layer(id))) return 'layer';
+    if (this.layerOff(id)) return 'layer';
     if (this.pmiIds.has(id) && (this.pmiOff || this.pmiHidden.has(id))) return 'pmi';
     return null;
   }

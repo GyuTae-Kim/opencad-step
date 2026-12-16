@@ -366,13 +366,27 @@ const onPlane = (O: V3, D: V3, A: V3, pn: V3): V3 => {
   return [O[0] + s * D[0], O[1] + s * D[1], O[2] + s * D[2]];
 };
 
+/**
+ * 되짚기가 극점 둘레(극점이 가장 가까운 격자 점인 u < 1/16)에서 극점에 머무는 돔 — 512차까지의 되짚기. 513차부터는 곡면 되짚기가 극선 밖 격자 점에서
+ * 다시 풀어 이 돔에서는 머물지 않으므로(아래 now = 0), 다시 풀기 길은 이것으로 지킨다
+ */
+function stuckDome(): BSplineSurface {
+  const s = dome();
+  s.project = (p, hint) => {
+    const q = BSplineSurface.prototype.project.call(s, p, hint);
+    return q[0] < 1 / 16 ? [0, 0] : q;
+  };
+  return s;
+}
+
 describe('극점 둘레 다시 풀기(paramHit retry — 삼각형 꼭짓점·매개변수 격자)', () => {
   it('돔 꼭대기 둘레: 코어 점(극점 부채꼴 삼각형 위)의 되짚기가 극점으로 가 수렴하지 않던 자리를 다시 풀어 곡면 위(1e-9), 잘못된 근 없음', () => {
     const surf = dome();
     expect(surf.poles).toEqual([{ fixed: 0, value: 0 }]);
-    const fs = { surf, k: 1, origin: [0, 0, 0] as const };
+    const fs = { surf: stuckDome(), k: 1, origin: [0, 0, 0] as const };
     const A = surf.point(0, 0);
     let before = 0;
+    let now = 0;
     let n = 0;
     for (const u of [0.002, 0.01, 0.03, 0.06])
       for (const v of [0.1, 0.5, 0.9])
@@ -384,6 +398,9 @@ describe('극점 둘레 다시 풀기(paramHit retry — 삼각형 꼭짓점·�
             const C = surf.point(0.08, Math.min(1, v + 0.15));
             const P = onPlane(O, D, A, cross3(sub3(B, A), sub3(C, A)));
             const plain = paramHit(fs, O, D, P);
+            const direct = paramHit({ ...fs, surf }, O, D, P);
+            if (!direct) now++;
+            else close(direct.X, X, 1e-9);
             if (!plain) before++;
             else close(plain.X, X, 1e-9);
             const reach = Math.max(len3(sub3(B, A)), len3(sub3(C, A)), len3(sub3(C, B)));
@@ -396,10 +413,11 @@ describe('극점 둘레 다시 풀기(paramHit retry — 삼각형 꼭짓점·�
     expect(n).toBe(108);
     // 다시 풀기 전에는 꼭대기 둘레 상당수가 수렴하지 않았다(코어 점 되짚기가 극점)
     expect(before).toBeGreaterThan(30);
+    expect(now).toBe(0);
   });
 
   it('먼 근·비켜 가는 직선: 코어 점에서 reach 밖의 근은 받지 않고(코어 점 둘레 근을 격자에서 찾는다), 교점이 없으면 null', () => {
-    const surf = dome();
+    const surf = stuckDome();
     const fs = { surf, k: 1, origin: [0, 0, 0] as const };
     // 돔 위 두 점 X1(꼭대기 둘레)·X2를 지나는 직선 — 곡면과 두 번 만난다. 코어 점은 X1 옆이고 되짚으면 극점이라 그대로는 풀리지 않는다
     const X1 = surf.point(0.02, 0.5);
@@ -419,7 +437,7 @@ describe('극점 둘레 다시 풀기(paramHit retry — 삼각형 꼭짓점·�
   });
 
   it('refineFaceHit: 꼭대기 둘레 부채꼴 삼각형 위 코어 점 — 그 삼각형 꼭짓점에서 다시 풀어 곡면 위(1e-9), 면 경계 안', () => {
-    const surf = dome();
+    const surf = stuckDome();
     // 그물: 꼭대기와 u = 0.08, 0.2 두 둘레(v = j/8)로 나눈 삼각형 — 부채꼴 8개, 사다리 16개
     const pos: number[] = [...surf.point(0, 0)];
     for (const u of [0.08, 0.2]) for (let j = 0; j <= 8; j++) pos.push(...surf.point(u, j / 8));

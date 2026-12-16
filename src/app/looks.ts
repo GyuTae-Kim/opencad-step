@@ -242,14 +242,18 @@ export function partGroups(scene: { meshes: readonly Grouped[]; lines: readonly 
 }
 type Grouped = { id: string; group?: string };
 
+/** 513차: 레이어 여럿에 든 형상의 규칙(레이어 탭 안내 줄·알림 — visibility.ts 머리) */
+export const MANY_LAYERS = '여러 레이어에 든 형상은 그 레이어가 모두 켜져 있어야 보입니다.';
+
 /**
  * 512차: 켠 뒤에도 보이지 않는 것이 있으면 그 까닭 글(없으면 null). layer가 없으면 켠 항목(ids, 없으면 장면 모두) 가운데 레이어로 꺼진 것이 있는지,
- * layer(null = 모두 켜기)면 켠 레이어의 것이 하나도 보이지 않는지(숨김·격리·PMI 끔)
+ * layer(null = 모두 켜기)면 켠 레이어의 것이 하나도 보이지 않는지(숨김·격리·PMI 끔). 513차: 켠 레이어의 것 가운데 꺼진 다른 레이어에도 들어 보이지 않는 것이 있으면 그 규칙(MANY_LAYERS)
  */
-export function hiddenNote(vis: Pick<Visibility, 'hiddenBy' | 'visible' | 'layer'>, scene: Parameters<typeof putVisibility>[2], ids?: readonly string[] | null, layer?: number | null): string | null {
+export function hiddenNote(vis: Pick<Visibility, 'hiddenBy' | 'visible' | 'layers'>, scene: Parameters<typeof putVisibility>[2], ids?: readonly string[] | null, layer?: number | null): string | null {
   const all = ids ?? [...scene.meshes, ...scene.lines, ...(scene.points ?? [])].map((x) => x.id);
   if (layer === undefined) return all.some((id) => vis.hiddenBy(id) === 'layer') ? '레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.' : null;
-  const own = all.filter((id) => layer === null || vis.layer(id) === layer);
+  const own = all.filter((id) => layer === null || vis.layers(id).includes(layer));
+  if (own.some((id) => vis.hiddenBy(id) === 'layer')) return MANY_LAYERS;
   return own.length && !own.some((id) => vis.visible(id)) ? '켠 레이어의 형상을 숨겼거나 격리해 보이지 않습니다 — 모델 트리의 「모두 보이기」(PMI는 PMI 탭)로 보이십시오.' : null;
 }
 

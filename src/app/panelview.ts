@@ -15,6 +15,7 @@ import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
 import type { InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
+import { MANY_LAYERS } from './looks';
 import { interferenceLabel, markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
 import { snapPair } from './snap';
@@ -221,6 +222,7 @@ export function layersView(d: StepDoc, host: PanelHost): HTMLElement {
     h('table', { class: 'grid', 'aria-labelledby': 'tab-layers' }, h('thead', {}, h('tr', {}, h('th', {}, '레이어'), h('th', { class: 'num' }, '항목'))), tbody),
     ...longTexts(d, longLayers, d.layers.flatMap((l): LongText[] => [[isolateText(clipText(l.name, 40)), '이름', l.name], [isolateText(clipText(l.name, 40)), '설명', l.description]])),
     h('p', { class: 'hint' }, 'PRESENTATION_LAYER_ASSIGNMENT로 묶은 형상입니다. 파일이 숨긴 레이어는 처음에 꺼져 있습니다.'),
+    d.layers.reduce((n, l) => n + l.itemIds.length, 0) > inLayer.size ? h('p', { class: 'hint' }, MANY_LAYERS) : null,
   );
 }
 

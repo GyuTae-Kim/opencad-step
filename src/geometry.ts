@@ -606,6 +606,13 @@ export class Geometry {
     return new NurbsCurve(degree, U, ctrl, weights);
   }
 
+  /** 513차: 회전 곡면의 쓸린 곡선이 자른 곡선(TRIMMED_CURVE)이면 자른 구간 가운데의 바탕 매개변수(RevolutionSurface.side가 고를 조각) */
+  sweptMid(surfId: number): number | undefined {
+    const id = refId(this.f.get(surfId)?.args[1]);
+    const c = this.f.typeOf(id) === 'TRIMMED_CURVE' ? this.curve(id, false) : null;
+    return c instanceof TrimmedCurve ? (c.ta + c.tb) / 2 : undefined;
+  }
+
   surface(id: number): Surface | null {
     const hit = this.surfs.get(id);
     if (hit !== undefined) return hit;

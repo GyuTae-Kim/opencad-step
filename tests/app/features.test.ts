@@ -69,7 +69,7 @@ describe('제품 나무 이름 거르기·줄 수', () => {
 
 describe('보이기 상태', () => {
   it('눈 단추·레이어(레이어 없음 포함)·PMI를 함께 따진다', () => {
-    const v = new Visibility(new Map([['m1', 0], ['p1', 1]]), new Set(['p1', 'p2']), true);
+    const v = new Visibility(new Map([['m1', [0]], ['p1', [1]]]), new Set(['p1', 'p2']), true);
     expect(['m1', 'm2', 'p1', 'p2'].map((id) => v.visible(id))).toEqual([true, true, true, true]);
     v.setLayer(0, false);
     expect(v.visible('m1')).toBe(false);
