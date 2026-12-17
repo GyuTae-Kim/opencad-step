@@ -87,6 +87,22 @@ describe('내보내기: STL·OBJ·CSV', () => {
     expect(rows[0]!.slice(9)).toEqual(['넓이 (mm²)', '둘레 (mm)']);
     expect(measureRows([], { factor: 1, unit: '' })[0]!.slice(9)).toEqual(['넓이', '둘레']);
   });
+
+  it('525차 모서리 줄: 종류 칸에 측정 띠의 타원 짧은 반지름(「r…」)과 원호의 호 각(「…°」)도, 값 칸은 그대로 길이(표시 단위)', () => {
+    const rows = measureRows(
+      [
+        { type: 'edge', kind: 'ellipse', stepId: 1, length: 25.4, radius: 25.4, minorRadius: 12.7 },
+        { type: 'edge', kind: 'circle', stepId: 2, length: 50.8, radius: 25.4, sweepDeg: 99.99999999999999 },
+        { type: 'edge', kind: 'circle', stepId: 3, length: 50.8, radius: 25.4 },
+      ],
+      { factor: 1 / 25.4, unit: 'in' },
+    );
+    expect(rows.slice(1).map((r) => r.slice(1, 4))).toEqual([
+      ['모서리 ellipse #1 R1 r0.5', 1, 'in'],
+      ['모서리 circle #2 R1 100°', 2, 'in'],
+      ['모서리 circle #3 R1', 2, 'in'],
+    ]);
+  });
 });
 
 describe('큰·투명 그림 저장', () => {

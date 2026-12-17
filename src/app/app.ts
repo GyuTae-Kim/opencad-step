@@ -30,7 +30,7 @@ import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
 import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
-import { edgeAt, edgeDetails, snapOnEdge, type EdgePick } from './edges';
+import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
@@ -1535,7 +1535,12 @@ export class StepApp {
         const { radius, minorRadius, halfAngleDeg } = d.face;
         logMeasure(d, { type: 'face', kind: d.face.kind, stepId: d.face.stepId, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), area: d.face.area, perimeter: d.face.perimeter, exact: d.face.exact });
       }
-      if (d.edge) logMeasure(d, { type: 'edge', kind: d.edge.kind, stepId: d.edge.stepId, length: d.edge.length, ...(d.edge.radius !== undefined ? { radius: d.edge.radius } : {}) });
+      // 525차: 타원 짧은 반지름 · 원호(한 바퀴가 아닌 원)의 호 각도(측정 기록 CSV 모서리 줄의 종류 칸이 측정 띠 measure.ts edgeSummary와 같게)
+      if (d.edge) {
+        const { radius, minorRadius, sweepDeg } = d.edge;
+        const arc = sweepDeg !== undefined && !isFullCircle(d.edge);
+        logMeasure(d, { type: 'edge', kind: d.edge.kind, stepId: d.edge.stepId, length: d.edge.length, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(arc ? { sweepDeg } : {}) });
+      }
     }
     // 면·모서리를 골랐으면 그것만(나무에서는 부품이 골라져 있다), 부품 단위는 숨기기·격리·맞춰 보기가 쓰는 것(그 마디 아래 몸체 모두 — 몸체가 여럿인 부품도 통째로)
     this.paint(d.face || d.edge ? { face: d.face, edge: d.edge } : { ids: p ? (d.selKey && !wantFace ? selectionItemIds(d) : [p.id]) : null });
