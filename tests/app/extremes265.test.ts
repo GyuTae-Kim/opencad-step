@@ -3,7 +3,8 @@
  * 265차(재발 막기): 끝값 장면 견딤 — 망가지지는 않았지만 끝에 있는 모델(리드가 적어 둔 기준 (1) 빈 모델, (2) 점·선 하나, (3) 아주 작은(0.001 mm)·아주 큰(1e9 mm),
  * (4) 원점에서 먼 작은 부품(1e9 둘레 3 mm), (5) 부피 0(열린 면)·밀도 0, (6) 부품 하나·같은 자리 둘, (7) 단위 km·µm·inch, (8) 깨진 범위)을 열어도
  * (가) 잡히지 않은 예외·끝없는 반복·NaN·Infinity가 화면·카메라에 없고, (나) 맞춤 보기·분해·단면·정보 탭·질량 속성·간섭·보기 링크·여는 알림이 0 나눔 없이 쓸 만한 값을 내며,
- * (다) 아주 큰·작은 값의 글이 읽을 만하고(「1e+…」·0이 아닌 값의 「0」 없음), (라) 원점에서 먼 모델에서 앱 쪽 셈이 정밀도를 잃지 않는다.
+ * (다) 아주 큰·작은 값의 글이 읽을 만하고(「1e+…」·0이 아닌 값의 「0」 없음), (라) 원점에서 먼 모델에서 앱 쪽 셈이 정밀도를 잃지 않는다
+ * (515차: STL 내보내기도 — 원점 가까이로 옮겨 담고 옮긴 거리를 알린다).
  * - 1부 소스 글: 범위 낱말·while 반복 셈(README·.runtime 표와 같다 — 새 자리면 실패)과 265차 고침 줄.
  * - 2부 순수: (라) 관성(원점에 둔 것과 1e9에 둔 같은 정육면체), 보기 링크 대상점·단면 위치, 최소 거리 다듬기의 잘린 경계 허용치, 접점·교차점 붙잡기(43차 교차 장면을 통째로
  *   1e9 옮긴 것), 통과 근거(분해 계획·간섭·겹친 부피·부피 0·고윳값·정확도 글·Fmt 큰 값).
@@ -599,7 +600,7 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
     ]);
   }, 40_000);
 
-  it('(4) 원점에서 먼 작은 부품(1e9 둘레 3 mm): 관성 글이 원점에 둔 같은 부품과 같고, 보기 링크의 대상점·단면 위치가 보는 거리의 1e-3 안으로 돌아온다', async () => {
+  it('(4) 원점에서 먼 작은 부품(1e9 둘레 3 mm): 관성 글이 원점에 둔 같은 부품과 같고, 보기 링크의 대상점·단면 위치가 보는 거리의 1e-3 안으로 돌아오며, STL은 3 mm 그대로(515차)', async () => {
     expect(await open('near.stp', model('near', cubeAt(3)))).toBe(true);
     const near = await tour('(4) 원점 3 mm');
     expect(await open('far.stp', model('far', cubeAt(3, [D, D, D])))).toBe(true);
@@ -621,6 +622,32 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
     expect([Math.abs(st.offset - (D + 1.5)) < 1e-6, err <= cam.distance * 1e-3]).toEqual([true, true]);
     app.setSectionAxis(null);
     await settle();
+    // 515차: 「STL — 보이는 것」은 원점 가까이로 옮겨 담아 3 mm 그대로이고 알림이 옮긴 거리를 말한다(전에는 32비트 좌표라 1e9 둘레 64 mm 눈금 — 크기 0).
+    // OBJ는 원래 자리(소수 4자리) 그대로. 변환 쪽과 같은 함수(tests/convert/meshjob.test.ts 515차)
+    const got: Record<string, Blob> = {};
+    const own = app as unknown as { deliver: (b: Blob, name: string) => Promise<string> };
+    own.deliver = async (b, name) => ((got[name.split('.').pop()!] = b), 'saved');
+    try {
+      for (const t of toasts()) t.remove();
+      await app.exportMesh('stl', 'visible');
+      await app.exportMesh('obj', 'visible');
+    } finally {
+      delete (own as { deliver?: unknown }).deliver;
+    }
+    const bytes = (b: Blob): Promise<ArrayBuffer> => new Promise((ok) => {
+      const r = new FileReader();
+      r.onload = () => ok(r.result as ArrayBuffer);
+      r.readAsArrayBuffer(b);
+    });
+    const dv = new DataView(await bytes(got.stl!));
+    const xs = Array.from({ length: dv.getUint32(80, true) * 9 }, (_, i) => dv.getFloat32(84 + Math.floor(i / 9) * 50 + 12 + (i % 9) * 4, true));
+    const span = (vs: number[]): number[] => [0, 1, 2].map((k) => Math.max(...vs.filter((_, i) => i % 3 === k)) - Math.min(...vs.filter((_, i) => i % 3 === k)));
+    const v = new TextDecoder().decode(await bytes(got.obj!)).split('\n').filter((l) => l.startsWith('v ')).flatMap((l) => l.slice(2).split(' ').map(Number));
+    expect([span(xs).map((s) => Math.abs(s - 3) < 1e-4), Math.max(...xs) < 1e4, span(v).map((s) => Math.abs(s - 3) < 1e-4), Math.min(...v) === D]).toEqual([[true, true, true], true, [true, true, true], true]);
+    expect(toasts().map(toastText)).toEqual([
+      'STL로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm 원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X -1,000,000,000 · Y -1,000,000,000 · Z -1,000,000,000만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.',
+      'OBJ로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm',
+    ]);
   }, 40_000);
 
   it('(5)·(6) 열린 면 하나·밀도 0·같은 자리 두 부품: 「닫힌 입체가 없어 …」·「파일에 밀도가 없습니다 …」, 같은 자리 둘은 닫힌 입체 2개 — 분해·단면에 NaN 없음', async () => {

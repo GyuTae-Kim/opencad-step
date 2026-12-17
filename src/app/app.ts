@@ -3153,8 +3153,10 @@ export class StepApp {
     if (this.doc !== d) return;
     // 257차: 아주 큰 모형의 STL 버퍼·OBJ 글(RangeError — 휴대폰은 한도가 작다)이나 임시 주소(메모리)가 실패하면 실패 알림
     // (전에는 메뉴가 버린 약속의 처리하지 않은 거절로 아무 알림 없이 끝났다)
+    // 515차: 원점에서 1 km 넘게 먼 모형의 STL은 원점 가까이로 옮겨 담고 알린다(export.ts farShift — 전에는 32비트 좌표라 1e7 mm 둘레에서 1 mm 눈금으로 뭉개졌다)
+    const shift = format === 'stl' ? x.farShift(meshes, u) : null;
     try {
-      const blob = format === 'stl' ? new Blob([x.meshesToStl(meshes, head)], { type: 'model/stl' }) : new Blob([x.meshesToObj(meshes, head)], { type: 'model/obj' });
+      const blob = format === 'stl' ? new Blob([x.meshesToStl(meshes, head, shift!)], { type: 'model/stl' }) : new Blob([x.meshesToObj(meshes, head)], { type: 'model/obj' });
       if ((await this.deliver(blob, this.ent!.safeFileName(stemName(d.name), `${pick ? '-selection' : ''}.${format}`))) === 'cancelled') return;
     } catch (e) {
       this.toast(exportFailed(e), 'error');
@@ -3163,7 +3165,9 @@ export class StepApp {
     trackExport(format);
     let tris = 0;
     for (const m of meshes) tris += Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
-    this.toast(`${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`);
+    const done = `${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`;
+    const far = shift && x.farNote(shift);
+    this.toast(far ? [done, far] : done, far ? 'warn' : 'info', far ? 9000 : 3500);
   }
 
   /**
@@ -3253,7 +3257,7 @@ export class StepApp {
    * 지금 보기(카메라·단면·고른 것 — 나무 마디·몸체·여러 개, 분해 정도·방식)를 담은 주소 — 파일은 담지 않는다.
    * 나무 마디 하나가 아닌 고른 것은 자리 낱말 모듈(sel — selink.ts)로 바꾸고, 글 한도를 넘으면 앞의 것만 담아 담은·고른 형상 수를 함께 돌려준다
    */
-  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean } {
+  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean; hidCut?: boolean } {
     const v = this.viewer;
     const d = this.doc;
     const base = this.viewBase();
@@ -3272,6 +3276,9 @@ export class StepApp {
       if (fit.tokens.length) link.sel = fit.tokens;
       if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length;
     }
+    // 515차: 끈 레이어(파일 처음과 다를 때만) — 전에는 담지 않아 받는 쪽이 보낸 쪽이 끈 레이어를 보거나 켠 레이어(파일이 숨긴 것)를 보지 못했다
+    const lay = d && this.layersOff(d);
+    if (lay) link.lay = lay;
     // 512차: 격리한 것이 지금 고른 것과 다르면(격리한 뒤 다른 것을 고르거나 고르기를 풂) 격리한 것을 따로 담는다 — 전에는 받는 쪽이 고른 것을 격리하거나(다른 그림)
     // 고른 것이 없으면 격리가 빠졌다. 같으면 전과 같은 iso:1
     // 513차: 「나머지 흐리게」도(dim: — 전에는 담기지 않아 받는 쪽이 모두 불투명하게 봤다)
@@ -3284,6 +3291,13 @@ export class StepApp {
       if (t) link[way] = t;
       else isoCut = true;
     }
+    // 515차: 숨긴 것(눈·숨기기·부품별 보이기)도 — 격리처럼 다 들어가야 담는다(일부만 담으면 받는 쪽이 다른 그림)
+    let hidCut = false;
+    if (d?.vis.userHidden.size && sel) {
+      const t = sel.isoTokens(d.products, [...d.vis.userHidden], 1940 - viewUrl(base, link).length);
+      if (t) link.hid = t;
+      else hidCut = true;
+    }
     let tweakCut = false;
     if (d && d.explode > 0) {
       const a = this.explodeAxis;
@@ -3293,7 +3307,27 @@ export class StepApp {
       if (s) link.exm = s;
       tweakCut = s === null;
     }
-    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}) };
+    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}), ...(hidCut ? { hidCut } : {}) };
+  }
+
+  /** 515차: 끈 레이어 번호(레이어 없음 −1이 앞, 레이어 탭 차례), 레이어가 없거나 파일 처음과 같으면 null(보기 링크에 담지 않는다) */
+  private layersOff(d: StepDoc): number[] | null {
+    const off = [-1, ...d.layers.keys()].filter((i) => d.vis.layerHidden.has(i));
+    return d.layers.length && off.join() !== this.layersFirst(d).join() ? off : null;
+  }
+
+  /** 파일이 처음 끈 레이어 번호(createVisibility와 같음) */
+  private layersFirst(d: StepDoc): number[] {
+    return d.layers.flatMap((l, i) => (l.visible ? [] : [i]));
+  }
+
+  /** 515차: 받은 링크의 숨긴 것(userHidden — 눈·숨기기·부품별) · 끈 레이어(layerHidden)를 링크대로(같으면 그대로) */
+  private putVis<T>(set: Set<T>, want: readonly T[]): void {
+    if (set.size === new Set(want).size && want.every((x) => set.has(x))) return;
+    set.clear();
+    for (const x of want) set.add(x);
+    this.applyVisibility();
+    this.panel.onVisibility();
   }
 
   /** 격리 중(이것만 보기 · 나머지 흐리게)이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차) */
@@ -3307,14 +3341,15 @@ export class StepApp {
     const d = this.doc;
     if (!d) return;
     // 나무 마디 하나는 기다리지 않고(클립보드 쓰기는 누른 직후여야 하는 브라우저가 있다), 그 밖의 고른 것은 낱말 모듈(문서를 열 때 미리 받음)을 받아
-    const sel = (!d.selKey && selectionItemIds(d).length) || this.isoApart(d) ? await this.linker(() => this.copyViewLink()) : null;
+    const sel = (!d.selKey && selectionItemIds(d).length) || this.isoApart(d) || d.vis.userHidden.size ? await this.linker(() => this.copyViewLink()) : null;
     // 224차: 낱말 조각을 받지 못했으면(알림과 다시 시도는 linker) 고른 것을 뺀 링크를 복사하지 않는다
     if (sel === undefined) return;
-    const { url, kept, total, tweakCut, isoCut } = this.viewLinkUrl(sel);
+    const { url, kept, total, tweakCut, isoCut, hidCut } = this.viewLinkUrl(sel);
     // 고른 것이 많아 일부만 담았거나 손질을 담지 못했으면 알림에 덧붙인다(조각마다 따로 번역되게)
     const cut = [
       ...(kept < total ? [`고른 것이 많아 형상 ${fmtCount(total)}개 가운데 ${fmtCount(kept)}개만 담았습니다.`] : []),
       ...(isoCut ? ['격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.'] : []),
+      ...(hidCut ? ['숨긴 부품이 많아 숨김은 링크에 담지 못했습니다 — 받는 쪽은 숨긴 부품도 봅니다.'] : []),
       ...(tweakCut ? ['끌어 옮긴 부품이 많아 손질은 링크에 담지 못했습니다 — 받는 쪽은 손질 없이 벌립니다.'] : []),
     ];
     // 손질을 담지 못했으면 손질 파일로 건네는 길(알림 단추 — 분해 조각의 손질 도구)
@@ -3422,12 +3457,15 @@ export class StepApp {
       }
     } else if (d.explode || this.explodeOpen) this.toggleExplode(false);
     this.toolbar.refresh();
+    // 515차: 끈 레이어는 링크대로(없으면 파일 처음 — 낱말 조각 없이 바로). 이 문서에 없는 번호는 건너뛴다
+    this.putVis(d.vis.layerHidden, link.lay ? link.lay.filter((i) => i < d.layers.length) : this.layersFirst(d));
     // 링크에 격리가 없으면 고른 것이 없거나 이 문서에서 풀리지 않아도 앞서 한 격리를 푼다(149차 — README 보기 링크. 전에는 아래 격리 줄 앞에서 돌아가 남았다)
     const iso = link.dim || link.iso;
     const mode = link.dim ? 'dim' : 'hide';
     const isoTokens = Array.isArray(iso) ? iso : null;
-    if (!link.sel && !isoTokens) {
+    if (!link.sel && !isoTokens && !link.hid) {
       this.unisolate();
+      this.putVis(d.vis.userHidden, []);
       return ok;
     }
     // 224차: 낱말 조각을 받지 못하면 알림과 「다시 시도」(링크를 처음부터 다시 적용)만 — 고른 것·격리는 그대로(카메라·단면·분해는 이미 걸었다)
@@ -3437,6 +3475,9 @@ export class StepApp {
     const r = link.sel ? sel.resolveTokens(d.products, link.sel) : null;
     // 512차: 고른 것과 따로 담긴 격리(iso:낱말) — 고른 것이 이 문서에 없어도 격리는 링크대로
     const own = isoTokens && sel.resolveTokens(d.products, isoTokens);
+    // 515차: 숨긴 것도 링크대로(없으면 숨긴 것 없음) — 격리 앞에(격리할 것이 모두 숨었는지를 링크의 숨김으로 본다)
+    const hid = link.hid ? sel.resolveTokens(d.products, link.hid).ids : [];
+    this.putVis(d.vis.userHidden, hid);
     if (r?.ids.length) {
       // 몸체 낱말이 가리킨 부품을 펼쳐 몸체 줄을 보인다(많으면 앞의 100개만)
       for (const k of r.open.slice(0, 100)) {
@@ -3455,6 +3496,8 @@ export class StepApp {
     if (own || r?.ids.length || !iso) this.unisolate();
     if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }), mode);
     else if (iso === true && r?.ids.length) this.isolateSelection(mode);
+    // 격리할 것이 모두 숨어 격리가 보이게 했어도 링크의 숨김대로(보낸 쪽이 격리한 뒤 숨겼다)
+    this.putVis(d.vis.userHidden, hid);
     // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다)
     if ((r ?? own)?.ids.length === 0) return ok && 'missing';
     // 446차: 낱말 일부가 이 문서에 없으면(전에는 true라 고른 것을 다 걸었다고 했다)

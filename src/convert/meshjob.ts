@@ -6,10 +6,11 @@
  *   선·점(와이어프레임·PMI)은 삼각형이 아니라 넣지 않는다.
  * - 질량 속성은 적분하지 않는다(해석기의 미룬 길 stepToSceneDeferred로 열고 적분 거리·곡면 정의는 버린다 — 이 요청이 끝나면 워커에 남는 것이 없다).
  * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 앱 내보내기와 같은 꼴 「OpenCAD STEP viewer - 이름 - units 단위」.
+ * - 원점에서 1 km 넘게 떨어진 모형의 STL은 원점 가까이로 옮겨 담고 뺀 거리를 결과(shift)에 담는다(515차 — STL 좌표는 32비트 수, 앱 내보내기와 같은 farShift). OBJ는 원래 자리 그대로.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { createVisibility, stepLayers } from '../app/doc';
-import { meshesToObj, meshesToStl } from '../app/export';
+import { farShift, meshesToObj, meshesToStl } from '../app/export';
 import { parseStepFile } from '../app/job';
 import { emptyReason, sceneHasGeometry, type MeshFormat, type MeshResult, type ParseOptions } from '../app/protocol';
 
@@ -51,11 +52,14 @@ export async function stepToMeshFile(
   progress(1 - WRITE_SHARE, format);
   const head = `OpenCAD STEP viewer - ${name} - units ${units}`;
   let bytes: ArrayBuffer;
-  if (format === 'stl') bytes = meshesToStl(meshes, head);
-  else {
+  let shift: [number, number, number] | null = null;
+  if (format === 'stl') {
+    shift = farShift(meshes, units);
+    bytes = meshesToStl(meshes, head, shift);
+  } else {
     // OBJ 글 → UTF-8(이름에 한글이 있을 수 있다). 옮길 버퍼가 바이트 길이와 꼭 맞게(남는 몫이 있으면 잘라 복사)
     const u = new TextEncoder().encode(meshesToObj(meshes, head));
     bytes = u.byteLength === u.buffer.byteLength ? (u.buffer as ArrayBuffer) : u.slice().buffer;
   }
-  return { ...base, data: bytes, triangles: count };
+  return { ...base, data: bytes, triangles: count, ...(shift?.some((v) => v) ? { shift } : {}) };
 }
