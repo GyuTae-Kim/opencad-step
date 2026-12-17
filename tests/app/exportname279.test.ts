@@ -264,11 +264,14 @@ const SAMPLE = new TextEncoder().encode(sampleStepText());
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 /** 앱이 붙이는 꼴 — 아래 내보내기 차례(PNG·큰 PNG 2배 투명·STL 보이는 것·측정 CSV·PMI CSV·분해 손질) */
 const TAILS = ['.png', '@2x-transparent.png', '.stl', '-measure.csv', '-pmi.csv', '-explode.json'];
-/** 나쁜 문서 이름: Windows 금지 글자·주소 꼴 %2F·%5C(stemName이 풀어 / \가 됨)·제어 글자·방향 바꿈 글자로 「gnp.exe」를 뒤집어 보이게 */
+/**
+ * 나쁜 문서 이름: Windows 금지 글자·주소 꼴 %2F·%5C·제어 글자·방향 바꿈 글자로 「gnp.exe」를 뒤집어 보이게.
+ * 523차: 문서 이름은 파일 이름이라 %를 풀지 않는다(전에는 stemName이 풀어 / \가 됨 — % 는 운영 체제가 받는 글자, STL 변환 쪽 저장 이름과 같다)
+ */
 const BAD = `bad<1>:"|*%2F%5C${ch(1, 0x7f, 0x200f, 0x2066, 0x202e)}gnp.exe.step`;
 /** [이름표, 문서 이름, 꼴 → 바라는 이름] */
 const DOCS: [label: string, name: string, want: (tail: string) => string][] = [
-  ['금지·제어·방향 글자', BAD, (t) => `bad_1${'_'.repeat(12)}gnp.exe${t}`],
+  ['금지·제어·방향 글자', BAD, (t) => `bad_1${'_'.repeat(5)}%2F%5C${'_'.repeat(5)}gnp.exe${t}`],
   ['예약 이름', 'COM1.step', (t) => (t === '.png' || t === '.stl' ? `_COM1${t}` : `COM1${t}`)],
   ['한글 84자(252바이트)', `${'가'.repeat(84)}.step`, (t) => '가'.repeat(Math.floor((255 - bytes(t)) / 3)) + t],
   ['점뿐', '...', (t) => `model${t}`],

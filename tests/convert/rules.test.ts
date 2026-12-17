@@ -68,7 +68,9 @@ describe('설정·이름', () => {
     expect(outputName('a<b>.stp', 'stl')).toBe('a_b_.stl');
     expect(outputName('con.stp', 'stl')).toBe('_con.stl');
     expect(outputName('.stp', 'stl')).toBe('model.stl');
-    expect(outputName('notes.txt', 'stl')).toBe('notes.txt.stl');
+    // 523차: 앱 내보내기와 같은 함수(app/files.ts stemName) — STEP이 아닌 확장자도 운영 체제가 보는 확장자 하나를 바꾼다(전에는 이 쪽만 「notes.txt.stl」)
+    expect(outputName('notes.txt', 'stl')).toBe('notes.stl');
+    expect(['Bracket#2.stp.gz', 'My%20Part.step', 'a?b.p21'].map((n) => outputName(n, 'obj'))).toEqual(['Bracket#2.obj', 'My%20Part.obj', 'a_b.obj']);
   });
 
   it('ZIP 안 이름: 같은 이름(대소문자 무시)은 「이름(2)」, 경로 나눔·제어 글자는 _, 묶음 이름은 형식·품질', () => {

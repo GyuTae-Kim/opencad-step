@@ -3,6 +3,7 @@
  * STEP STL 변환 쪽 화면(src/convert/page.ts·tool.ts·queue.ts)을 쪽 HTML(step-stl-converter/index.html)의 정적 틀에 붙여 가짜 변환기로 돌린다:
  * 파일 넣기(고르기·끌어 놓기)·차례·결과 줄(삼각형 수·단위·크기)·내려받기·「모두 ZIP으로 받기」·설정 바꿔 다시 변환·목록 비우기(돌던 해석 멈춤)·
  * 다 돌면 워커 놓기·읽기 전 거르기(STEP이 아닌 파일)·빈 결과·변환 조각을 받지 못함(다음 파일에서 다시 받음)·큰 파일 안내.
+ * 523차: STEP 여럿 든 ZIP의 알림(앱 열기가 정보 탭 경고로 알리는 글 — 고른 이름 · 나머지 이름 모두)을 결과 줄 밑에 자르지 않고 보인다.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,7 +23,14 @@ function fileOf(name: string, bytes: Uint8Array = STEP_HEAD, size = bytes.length
 /** 결과 Blob 꼴(크기·바이트) */
 const blobOf = (size: number): Blob => ({ size, type: 'model/stl', arrayBuffer: async () => new Uint8Array(size).buffer }) as unknown as Blob;
 
-/** 가짜 변환기: 이름이 empty로 시작하면 빈 결과, hold면 끝나지 않음 */
+/** 523차: STEP 여럿 든 ZIP의 알림(src/archive.ts unpackStep — 이름은 가둠 글자 U+2068 · U+2069로 감싼다) */
+const ZIP_NOTE = (n: number): string => {
+  const q = (x: string) => `\u2068${x}\u2069`;
+  const rest = Array.from({ length: n - 1 }, (_, i) => q(`부품-${i + 2}.stp`)).join(', ');
+  return `ZIP 안 STEP 파일 ${n}개 가운데 가장 큰 ${q('부품-1.stp')}을(를) 열었습니다. 나머지: ${rest}`;
+};
+
+/** 가짜 변환기: 이름이 empty로 시작하면 빈 결과, hold면 끝나지 않음, many면 ZIP 알림(STEP 이백 개) */
 class FakeWork implements MeshWork {
   calls: [string, MeshTarget][] = [];
   cancels = 0;
@@ -32,7 +40,7 @@ class FakeWork implements MeshWork {
     progress(0.5);
     if (file.name.startsWith('empty')) throw new MeshEmpty({ geometry: true, reason: '' });
     if (file.name.startsWith('hold')) return new Promise<MeshFile>(() => {});
-    return { blob: blobOf(1234), name: outputName(file.name, t.format), triangles: 1234, meshes: 2, units: t.quality === 'fine' ? 'inch' : 'mm' };
+    return { blob: blobOf(1234), name: outputName(file.name, t.format), triangles: 1234, meshes: 2, units: t.quality === 'fine' ? 'inch' : 'mm', ...(file.name.startsWith('many') ? { notes: [ZIP_NOTE(200)] } : {}) };
   }
   cancel(): void {
     this.cancels++;
@@ -112,6 +120,21 @@ describe('STEP STL 변환 쪽 화면', () => {
     catchSaves();
     press(t.root.querySelector('.cv-file-action button')!);
     expect(saved).toEqual(['a.stl']);
+    t.page.dispose();
+  });
+
+  it('523차 STEP 여럿 든 ZIP: 결과 줄 밑에 앱 열기와 같은 알림 글(고른 이름 · 나머지 이름 모두 — 자르지 않음), 알림 없는 파일은 그대로', async () => {
+    const work = new FakeWork();
+    const t = mount(work);
+    t.add(fileOf('many.zip'), fileOf('one.zip'));
+    await until(() => work.releases === 1, '다 돎');
+    expect(t.rows()).toEqual([
+      ['many.zip', `삼각형 1,234 · 단위 mm · ${formatBytes(1234)}`, '완료', '내려받기', ZIP_NOTE(200)],
+      ['one.zip', `삼각형 1,234 · 단위 mm · ${formatBytes(1234)}`, '완료', '내려받기', ''],
+    ]);
+    // 알림은 결과 줄 밑 안내 마디 하나(옮기는 글 — 번역층이 「…열었습니다. 나머지: {2}」 틀로 옮긴다)
+    const note = t.root.querySelector('.cv-file-extra p')!;
+    expect([note.className, note.getAttribute('translate'), note.textContent!.length > 2000, (note.textContent!.match(/부품-\d+\.stp/g) ?? []).length]).toEqual(['cv-file-note', null, true, 200]);
     t.page.dispose();
   });
 

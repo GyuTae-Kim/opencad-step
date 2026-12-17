@@ -11,7 +11,7 @@ import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../a
 import { QUALITY_OPTIONS } from '../app/display';
 import { safeFileName } from '../app/filename';
 import { fmtCount } from '../app/format';
-import { isStepName } from '../app/files';
+import { isStepName, stemName } from '../app/files';
 import { errorText, friendlyError, sniffStep, type MeshFormat, type ParseOptions } from '../app/protocol';
 
 export type MeshQuality = 'normal' | 'fine';
@@ -44,6 +44,8 @@ export interface MeshFile {
   units: string;
   /** 515차: 원점에서 먼 모형이라 STL에서 뺀 거리(장면 단위 — 옮기지 않았으면 없음) */
   shift?: [number, number, number];
+  /** 523차: 압축을 풀며 남긴 알림(ZIP 안 STEP 여럿 가운데 가장 큰 것만 바꿈 — 앱 열기 정보 탭 경고와 같은 글, protocol.ts ParseSource.notes). 결과 줄 밑에 보인다 */
+  notes?: string[];
 }
 
 /** 결과 줄의 단위 글(앱 내보내기 알림과 같은 꼴 — 인치는 in, 모르면 「단위 모름」) */
@@ -87,12 +89,12 @@ export function qualityOptions(q: MeshQuality): ParseOptions {
 /** 내려받을 파일의 MIME(앱 내보내기와 같다) */
 export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj' };
 
-/** STEP·압축 STEP 확장자(끝 빈칸·보이지 않는 글자까지 — 판정 이름 archive.ts kindName과 같은 글자). .stp.gz는 둘을 함께 뗀다 */
-const STEP_EXT = /(?:\.(?:stp|step|p21)(?:\.gz)?|\.stpz|\.gz|\.zip)[\s­؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]*$/i;
-
-/** 저장 이름: 원래 이름에서 STEP 확장자를 떼고 고른 형식의 확장자(앱 내보내기와 같은 다듬기 — 바꿀 글자는 _, 비면 model) */
+/**
+ * 저장 이름: 원래 이름에서 STEP · 압축 STEP 확장자를 떼고 고른 형식의 확장자 — 앱 내보내기와 같은 함수(app/files.ts stemName · safeFileName — 바꿀 글자는 _, 비면 model).
+ * 523차: 앱과 같은 함수로(전에는 이 쪽만 떼던 꼴이 따로 있어 「Bracket#2.stp.gz」가 여기서는 「Bracket#2.stl」, 앱에서는 「Bracket.stl」)
+ */
 export function outputName(name: string, format: MeshFormat): string {
-  return safeFileName(name.replace(/^.*[\\/]/, '').replace(STEP_EXT, ''), `.${format}`);
+  return safeFileName(stemName(name), `.${format}`);
 }
 
 /**

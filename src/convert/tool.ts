@@ -42,6 +42,8 @@ export interface ToolSpec<T, R extends ToolResult> {
   summary?(result: R): string;
   /** 결과 줄의 옮기지 않는 글(크기 — 화면 언어 꼴이라 언어를 바꾸면 다시 쓴다) */
   meta(result: R): string;
+  /** 523차: 결과 줄 밑 알림(옮기는 글 — 줄마다 안내 마디 하나, 자르지 않는다). 없으면 빈 배열 */
+  notes?(result: R): readonly string[];
   /** 「모두 ZIP으로 받기」 파일 이름 */
   zipName(target: T): string;
   /** 방문 통계의 내보낸 형식 */
@@ -208,6 +210,8 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       // 큰 파일은 미리 알린다(크기로 막지 않는다). 글은 아래에서 쓴다
       if ((job.state === 'waiting' || job.state === 'working') && job.file.size > BIG_FILE_BYTES) extra.push((row.note = h('p', { class: 'cv-file-note' })));
       if (job.state === 'failed' && job.failure) extra.push(...failureLines(job.failure));
+      // 523차: 다 바꾼 파일의 알림(STEP 여럿 든 ZIP — 앱 열기 정보 탭 경고와 같은 글)
+      if (job.state === 'done' && job.result) for (const n of spec.notes?.(job.result) ?? []) extra.push(h('p', { class: 'cv-file-note' }, n));
       row.extra.replaceChildren(...extra);
     }
     if (row.note) setText(row.note, `큰 파일(${formatBytes(job.file.size)})이라 변환하는 데 시간이 걸리고 메모리를 많이 씁니다. 다른 탭을 닫아 두면 좋습니다.`);

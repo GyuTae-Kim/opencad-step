@@ -131,6 +131,11 @@ export interface ParseSource {
   containers: ('gzip' | 'zip')[];
   /** ZIP 안에서 연 항목 이름 */
   entry?: string;
+  /**
+   * 523차: 풀면서 남긴 알림(ZIP 안 STEP이 여럿이라 가장 큰 하나만 연 것 — 고른 이름 · 나머지 이름 모두, archive.ts unpackStep). 앱은 장면 경고 맨 앞(정보 탭)으로 보이고
+   * STL 변환 쪽은 결과 줄 밑에 보인다(전에는 변환 쪽에 오지 않아 나머지 STEP을 말없이 건너뛰었다). 없으면 빈칸
+   */
+  notes?: string[];
   /** 압축된 파일 크기(바이트) */
   packedSize: number;
   /** 풀어 낸 STEP 글 크기(바이트) */
