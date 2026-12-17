@@ -9,12 +9,14 @@
  * 전(고치기 전 — 513차에 셈): 원뿔 옆면을 선을 돌린 회전 곡면으로 쓰면 면이 빠지고(한 바퀴 도는 경계 하나로는 닫을 수 없는 면), 축에 중심을 둔 원(호)을 돌린 구 조각은
  * 건너편까지 그려졌으며(구 띠 넓이 87.8 → 916), 극점에서 극점까지 가는 유리 B-스플라인 구 조각은 접혔다(반쪽 둘 부피 112.7 → 72.4). 밑 원 하나로 닫힌 원뿔 면은
  * 결과는 맞지만 버릴 삼각형을 30만 개까지 나눴다(면 하나에 0.5~1.9초).
- * 견준 짝에서 뺀 것: 꼭짓점까지 가는 원뿔을 띄운 OFFSET_SURFACE(접혀 그려짐 — 513차 남은 것), 2^32를 넘는 개체 번호(문법 오류로 셈).
+ * 견준 짝에서 뺀 것: 2^32를 넘는 개체 번호(문법 오류로 셈).
+ * 514차: 꼭짓점까지 가는 원뿔을 띄운 OFFSET_SURFACE(바탕 꼭짓점을 극점으로 써 접혔다) · 거꾸로 자른 쓸린 곡선과 u · v 가운데 하나만 거꾸로 자른
+ * RECTANGULAR_TRIMMED_SURFACE(곡면 방향을 보지 않아 법선이 뒤집혔다)를 쓴 글을 고쳐(sameForms.ts offsetInward · reverseSwept · reverseTrim …) 견준다.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { stepToScene } from '../src/index';
 import { ConeSurface } from '../src/surfaces';
-import { BASE, diff, type Form, type M, mulMM, PROFILE, read, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
+import { BASE, diff, type Form, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
 import { cube, r, StepText, type P3 } from './stepText';
 
 const TURNS: readonly Turn[] = ['seam', 'halves', 'quarters'];
@@ -347,5 +349,73 @@ describe('513차 ⑤ 다면체 · ⑥ 색 · ⑦ 원뿔 꼭짓점', () => {
       }
     spy.mockRestore();
     expect(Object.entries(count).filter(([, n]) => n > 40_000)).toEqual([]);
+  }, 60_000);
+});
+
+// ───────────────────────── 514차 ─────────────────────────
+
+describe('514차 ① 원뿔을 띄운 곡면 · ② 거꾸로 자른 곡선 · 한쪽만 거꾸로 자른 곡면', () => {
+  const al = Math.atan2(3, 5);
+  const top = 5 - Math.cos(al) / Math.tan(al);
+  const CONE: Record<string, Seg[]> = {
+    원뿔: [{ a: [0, 0], b: [3, 0] }, { a: [3, 0], b: [0, 5] }],
+    '거꾸로 선 원뿔': [{ a: [0, 0], b: [3, 5] }, { a: [3, 5], b: [0, 5] }],
+    '꼭짓점 둘': [{ a: [0, 0], b: [3, 5] }, { a: [3, 5], b: [0, 8] }],
+  };
+  const h = Math.sqrt(8);
+  const TURNED: Record<string, Seg[]> = {
+    단면: PROFILE,
+    ...CONE,
+    '반쪽 구': [{ a: [0, 0], b: [3, 0] }, { a: [3, 0], b: [0, 3], c: [0, 0] }],
+    '구 띠(극점 없음)': [{ a: [0, -1], b: [h, -1] }, { a: [h, -1], b: [h, 1], c: [0, 0] }, { a: [h, 1], b: [0, 1] }],
+  };
+  const WRAPS = ['openShell', 'solid'] as const;
+
+  // 전: 바탕 꼭짓점을 띄운 곡면의 극점으로 써 그 너머(축을 넘어 접힌 띠)까지 그렸다 — 원뿔 넓이 83.2 → 104.3 · 위 끝 5 → 6.43(이음선 꼴)
+  it.each(Object.keys(CONE))('① %s: 큰 원뿔을 안으로 띄운 OFFSET_SURFACE', (name) => {
+    const list: [string, string[]][] = [];
+    for (const turn of TURNS) {
+      const t = turnedText(CONE[name]!, { turn });
+      const ref = read(t);
+      const got = read(offsetInward(t));
+      list.push([turn, [...diff(ref, got, { open: true }), ...(got.closed === ref.closed ? [] : [`닫힘 ${got.closed}`])]]);
+      // 한쪽만 거꾸로 자른 원뿔(법선이 안쪽)을 +1 띄움 — 띄우는 쪽도 그 법선을 따른다
+      for (const wrap of WRAPS) {
+        const tr = reverseTrim(turnedText(CONE[name]!, { turn, surf: 'trimmed', wrap }), 'u');
+        list.push([`${turn} ${wrap} 자른 곡면 u 거꾸로 +1`, diff(ref, read(offsetTrimmed(tr)), { open: true })]);
+      }
+    }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+
+  it('① 밖으로 띄운 원뿔(바탕 꼭짓점이 반지름 cos α인 윗 원 — 극점 아님)과 꼭짓점이 없는 단면', () => {
+    const cut: Seg[] = [{ a: [0, 0], b: [3, 0] }, { a: [3, 0], b: [Math.cos(al), top] }, { a: [Math.cos(al), top], b: [0, top] }];
+    const list: [string, string[]][] = [];
+    for (const turn of TURNS)
+      for (const [name, p, f] of [['자른 원뿔 +1', cut, offsetOutward], ['단면 −1', PROFILE, offsetInward], ['단면 +1', PROFILE, offsetOutward]] as const) {
+        const t = turnedText(p, { turn });
+        const ref = read(t);
+        const got = read(f(t));
+        list.push([`${name} ${turn}`, [...diff(ref, got, { open: true }), ...(got.closed === ref.closed ? [] : [`닫힘 ${got.closed}`])]]);
+      }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+
+  // 전: 쓸린 곡선의 sense_agreement · 자른 곡면의 usense · vsense를 보지 않아 열린 껍질이 뒤집혀 그려지고(부피 부호 반대), 닫힌 껍질도
+  // 구 · 꼭짓점 둘 등에서 면이 건너편으로 가거나 뒤집혔다(반쪽 구 넓이 84.7 → 197.7)
+  it.each(Object.keys(TURNED))('② %s: 쓸린 곡선을 거꾸로 자름', (name) => {
+    const list: [string, string[]][] = [];
+    for (const turn of TURNS)
+      for (const wrap of WRAPS) {
+        const t = turnedText(TURNED[name]!, { turn, surf: 'revolve', curve: 'trimParam', wrap });
+        list.push([`${turn} ${wrap} 회전`, diff(read(t), read(reverseSwept(t, 'SURFACE_OF_REVOLUTION')), { open: true })]);
+        if (name !== '단면') continue;
+        const e = turnedText(TURNED[name]!, { turn, surf: 'extrude', wrap });
+        list.push([`${turn} ${wrap} 돌출`, diff(read(e), read(reverseSwept(e, 'SURFACE_OF_LINEAR_EXTRUSION')), { open: true })]);
+        const tr = turnedText(TURNED[name]!, { turn, surf: 'trimmed', wrap });
+        const ref = read(tr);
+        for (const k of ['u', 'v', 'uv'] as const) list.push([`${turn} ${wrap} 자른 곡면 ${k} 거꾸로`, diff(ref, read(reverseTrim(tr, k)), { open: true })]);
+      }
+    expect(differ(list)).toEqual([]);
   }, 60_000);
 });

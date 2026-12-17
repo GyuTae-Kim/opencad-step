@@ -613,6 +613,37 @@ export class Geometry {
     return c instanceof TrimmedCurve ? (c.ta + c.tb) / 2 : undefined;
   }
 
+  /**
+   * 514차: 곡면 개체의 매개변수 방향이 surface()가 돌려준 곡면과 반대라 법선이 뒤집혔는지 — 면 same_sense는 파일이 적은 곡면의 법선에 대한 것이다.
+   * 자른 곡면은 u · v 가운데 하나만 거꾸로면(usense ≠ vsense — 「the direction of the first parameter of the trimmed surface agrees with or opposes」),
+   * 쓸린 곡면은 쓸린 곡선이 거꾸로 자른 곡선이면(sense_agreement .F. — 매개변수 s = t2 − t, 바탕과 반대로 감) 뒤집힌다. surface()는 바탕 곡면 · 바탕 곡선을 쓴다.
+   * 띄운 곡면 · 경계로 자른 곡면은 바탕의 법선을 잇는다
+   */
+  reversedSurface(id: number, depth = 0): boolean {
+    const e = this.f.get(id);
+    if (!e || depth > 8) return false;
+    switch (e.type) {
+      case 'RECTANGULAR_TRIMMED_SURFACE':
+        return (bool(e.args[6], true) !== bool(e.args[7], true)) !== this.reversedSurface(refId(e.args[1]), depth + 1);
+      case 'CURVE_BOUNDED_SURFACE':
+      case 'OFFSET_SURFACE':
+        return this.reversedSurface(refId(e.args[1]), depth + 1);
+      case 'SURFACE_OF_REVOLUTION':
+      case 'SURFACE_OF_LINEAR_EXTRUSION': {
+        // curve(…, true)처럼 자른 곡선 · 곡면 위 곡선을 따라 바탕까지 — 거꾸로 자른 곡선마다 방향이 바뀐다
+        let flip = false;
+        let c = this.f.get(refId(e.args[1]));
+        for (let k = 0; c && (c.type === 'TRIMMED_CURVE' || SURFACE_CURVE_TYPES.has(c.type)) && k < 8; k++) {
+          if (c.type === 'TRIMMED_CURVE' && !bool(c.args[4], true)) flip = !flip;
+          c = this.f.get(refId(c.args[1]));
+        }
+        return flip;
+      }
+      default:
+        return false;
+    }
+  }
+
   surface(id: number): Surface | null {
     const hit = this.surfs.get(id);
     if (hit !== undefined) return hit;
@@ -692,7 +723,8 @@ export class Geometry {
         // 399차: 띄움 거리를 수로 읽지 못하면(`$`·`*`·글자) 0으로 채우지 않는다 — 경계 모서리와 어긋난 바탕 곡면 자리에
         // 말없이 그려졌다. 곡면 없음이면 면 쪽이 「곡면 OFFSET_SURFACE을(를) 읽지 못함」으로 센다
         const d = num(a[2]);
-        return b && real(d) ? new OffsetSurface(b, d) : null;
+        // 514차: 바탕 법선이 읽은 곡면과 반대면(reversedSurface) 띄우는 쪽도 반대
+        return b && real(d) ? new OffsetSurface(b, this.reversedSurface(refId(a[1])) ? -d : d) : null;
       }
       case 'RECTANGULAR_TRIMMED_SURFACE':
       case 'CURVE_BOUNDED_SURFACE':

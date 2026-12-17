@@ -1526,6 +1526,8 @@ export class BrepMesher {
     const surfId = fe.type === 'FACE' ? 0 : refId(fe.args[2]);
     let sameSense = fe.type === 'FACE' ? true : bool(fe.args[3], true);
     let surf = surfId ? this.g.surface(surfId) : null;
+    // 514차: 한쪽만 거꾸로 자른 곡면 · 거꾸로 자른 곡선을 쓴 곡면은 읽은 곡면과 법선이 반대 — 열린 껍질이 뒤집혀 그려졌다(geometry.ts reversedSurface)
+    if (surf && this.g.reversedSurface(surfId)) sameSense = !sameSense;
     if (reversed) {
       sameSense = !sameSense;
       for (const l of loops) l.reverse();
