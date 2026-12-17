@@ -75,6 +75,8 @@ export interface StepHeader {
 }
 
 const COMPLEX = 0xffffffff;
+/** 517차: 이 앱이 읽는 개체 번호의 한도(32비트 색인 — 4,294,967,295, scene.ts 경고 글과 같은 수). 규격은 구현이 밝히게 둔다(ISO 10303-21 셋째 판 부록 D.4) */
+export const ID_LIMIT = 0xffffffff;
 
 const C_HASH = 0x23; // #
 const C_EQ = 0x3d; // =
@@ -359,6 +361,11 @@ export class StepFile {
   readonly count: number;
   /** 문법 오류로 건너뛴 문장 수 */
   readonly skipped: number;
+  /**
+   * 517차: 개체 번호가 이 앱의 한도(ID_LIMIT)를 넘어 건너뛴 문장 수 — 규격(ISO 10303-21 셋째 판 5.4)은 자릿수 한도가 없고 부록 D.4가 번호 최댓값을
+   * 구현이 밝힐 한도로 둔다. 전에는 skipped에 함께 세어 「문법 오류」로 알렸다
+   */
+  readonly overLimit: number;
   /** 파일이 끝(END-ISO-10303-21)까지 있지 않거나 마지막 문장이 ;로 끝나지 않았다 — 내려받기·복사가 덜 된 파일 */
   readonly truncated: boolean;
   /** 형식 이름 표(번호 → 이름) */
@@ -389,6 +396,7 @@ export class StepFile {
     let types = new Uint32Array(cap);
     let n = 0;
     let skipped = 0;
+    let overLimit = 0;
     let maxId = 0;
     const header: StepHeader = {
       description: [],
@@ -427,9 +435,14 @@ export class StepFile {
         while (j < len && (isSpace(b[j]!) || (b[j] === C_SLASH && b[j + 1] === C_STAR))) j = isSpace(b[j]!) ? j + 1 : this.skipComment(j);
         const stmtEnd = this.scanToSemicolon(j);
         if (stmtEnd >= len) cut = true;
-        // 번호는 32비트 색인에 담는다 — 2^32을 넘는 번호(깨진 파일)는 다른 번호로 접혀 엉뚱한 개체를 가리키므로 문법 오류로 건너뛴다
-        if (b[j] !== C_EQ || j === i + 1 || id > 0xffffffff) {
+        if (b[j] !== C_EQ || j === i + 1) {
           skipped++;
+          i = stmtEnd + 1;
+          continue;
+        }
+        // 번호는 32비트 색인에 담는다 — 한도를 넘는 번호는 다른 번호로 접혀 엉뚱한 개체를 가리키므로 건너뛴다. 517차: 문법은 맞는 문장이라 따로 센다
+        if (id > ID_LIMIT) {
+          overLimit++;
           i = stmtEnd + 1;
           continue;
         }
@@ -517,6 +530,7 @@ export class StepFile {
     this.types = types = fit(types);
     this.count = n;
     this.skipped = skipped;
+    this.overLimit = overLimit;
     // 끝 표시가 없으면 끊긴 파일(STEP 머리가 아예 없는 글은 해석기 앞에서 걸러진다)
     this.truncated = cut || (!ended && n > 0);
     this.header = header;

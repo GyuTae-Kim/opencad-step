@@ -15,6 +15,8 @@
  * 515차 ⑧ 보기 링크: 숨긴 부품(눈 · 숨기기 · 부품별)과 켜고 끈 레이어(파일이 숨긴 레이어 · 레이어 없음까지)를 받는 쪽이 같은 상태로 — 막 연 쪽 · 다른 것을 숨긴 쪽 모두
  *    (전에는 링크에 담기지 않아 스무 짝 가운데 열아홉이 달랐다).
  * 516차 ⑨ 보기 링크: 표현 PMI 켜고 끄기(상자 · 「표현 PMI 보이기」 · PMI 「숨기기」)도 받는 쪽이 같은 상태로(전에는 열네 짝 가운데 열셋이 달랐다).
+ * 517차 ⑩ 보기 링크: 고르거나 격리한 표현 PMI(나무에 없어 sel · iso 낱말에 들지 않음)도 받는 쪽이 같은 상태로 — 전에는 PMI만 격리하면 격리가 빠져 받는 쪽이 모두 봤고,
+ *    부품과 함께면 받는 쪽이 그 PMI를 숨겼다(여덟 길 × 받는 쪽 둘이 모두 달랐다).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -736,6 +738,91 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     d.vis.pmiHidden.clear();
     d.pmi.presentations.splice(ids.length);
     expect([cut.pmiCut, decodeURIComponent(cut.url).includes('pmi:'), cut.url.length < 2000]).toEqual([true, false, true]);
+    await reset();
+  }, 120_000);
+  it('⑩ 보기 링크: 고르거나 격리한 표현 PMI(PMI만 · 부품과 함께, 이것만 보기 · 나머지 흐리게)를 받는 쪽이 같게 본다 — 막 연 쪽 · 다른 것을 격리한 쪽 모두', async () => {
+    const selink = await import('../../src/app/selink');
+    const open = async (): Promise<void> => {
+      expect(await app.openSample()).toBe(true);
+      await settle();
+    };
+    await open();
+    const ids = app.doc!.pmi.presentations.map((p) => p.id);
+    expect(ids).toHaveLength(3);
+    const name = (x: string): string => (ids.includes(x) ? `P${ids.indexOf(x)}` : x);
+    /** [3D 보임(PMI · 부품), 흐리게 둔 것, 격리한 것, 고른 것, 격리 띠 이름] */
+    const state = (): string => {
+      const d = app.doc!;
+      return [
+        ids.map((id) => (app.viewer!.isVisible(id) ? '●' : '○')).join(''),
+        d.scene.meshes.map((m) => (app.viewer!.isVisible(m.id) ? '●' : '○')).join(''),
+        `흐리게 ${d.dim ? [...d.dim].map(name).join(',') : '-'}`,
+        `격리 ${d.vis.isolated ? [...d.vis.isolated].map(name).join(',') : '-'}`,
+        `고름 ${selectionItemIds(d).map(name).join(',') || '-'}`,
+        root.querySelector('.iso-text')?.textContent ?? '',
+      ].join(' ');
+    };
+    /** PMI 탭에서 이름을 눌러 고름(PMI 탭 꼴 이름표 「PMI 이름」) */
+    const pmiRow = async (i: number): Promise<void> => {
+      await tab('pmi');
+      await press(root.querySelectorAll<HTMLButtonElement>('.pmi-grid .vgrid-row .link-btn')[i]!);
+    };
+    const ways: [string, () => Promise<unknown> | unknown][] = [
+      ['PMI 하나 격리', async () => (await pmiRow(0), app.isolateSelection())],
+      ['PMI 하나 격리 뒤 고르기 풂', async () => (await pmiRow(0), app.isolateSelection(), app.selectKey(null))],
+      ['PMI 둘 격리', async () => (await pmiRow(0), app.toggleInSelection([ids[1]!]), app.isolateSelection())],
+      ['PMI 하나 흐리게', async () => (await pmiRow(2), app.isolateSelection('dim'))],
+      ['부품과 PMI 격리', () => (app.selectKey('0/0'), app.toggleInSelection([ids[0]!]), app.isolateSelection())],
+      ['부품과 PMI 흐리게', () => (app.selectKey('0/0'), app.toggleInSelection([ids[0]!]), app.isolateSelection('dim'))],
+      ['PMI 격리 뒤 부품을 고름', async () => (await pmiRow(1), app.isolateSelection(), app.selectKey('0/1'))],
+      ['부품 격리 뒤 PMI를 고름', async () => (app.selectKey('0/0'), app.isolateSelection(), await pmiRow(1))],
+    ];
+    /** 받는 쪽이 이미 다른 부품을 흐리게 보던 채(열린 문서에서 해시만 바뀜 — 고른 것이 없는 링크는 받는 쪽 고른 것을 그대로 두므로 고르기는 풂) */
+    const dirty = async (): Promise<void> => {
+      app.selectKey('0/2');
+      app.isolateSelection('dim');
+      app.selectKey(null);
+      await settle();
+    };
+    const got: string[] = [];
+    const want: string[] = [];
+    const links: Record<string, string> = {};
+    for (const [way, make] of ways) {
+      await open();
+      await make();
+      await settle();
+      const sent = state();
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      links[way] = decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, '');
+      for (const before of [null, dirty]) {
+        await open();
+        await before?.();
+        await app.applyViewLink(decodeViewLink(hash)!);
+        await settle();
+        got.push(`${way}${before ? '(다른 것을 흐리게 본 쪽)' : ''}: ${state()}`);
+        want.push(`${way}${before ? '(다른 것을 흐리게 본 쪽)' : ''}: ${sent}`);
+      }
+    }
+    expect(got).toEqual(want);
+    // 링크 글: 고른 · 격리한 PMI는 PMI 탭 차례 번호(516차 pmi:와 같은 꼴), 격리가 고른 것과 같으면 iso:1 · dim:1
+    expect(links).toEqual({
+      'PMI 하나 격리': 'iso:1;psel:0',
+      'PMI 하나 격리 뒤 고르기 풂': 'piso:0',
+      'PMI 둘 격리': 'iso:1;psel:0-1',
+      'PMI 하나 흐리게': 'dim:1;psel:2',
+      '부품과 PMI 격리': 'sel:0/0;iso:1;psel:0',
+      '부품과 PMI 흐리게': 'sel:0/0;dim:1;psel:0',
+      'PMI 격리 뒤 부품을 고름': 'sel:0/1;piso:1',
+      '부품 격리 뒤 PMI를 고름': 'iso:0/0;psel:1',
+    });
+    // 이 문서에 없는 PMI 번호: 하나도 없으면 「고른 것은 이 문서에 없습니다」, 일부면 「일부」(446차 · 445차 안내와 같은 규칙)
+    await open();
+    expect([await app.applyViewLink(decodeViewLink('#view=psel:7')!), await app.applyViewLink(decodeViewLink('#view=psel:0,7')!), await app.applyViewLink(decodeViewLink('#view=piso:5-9')!), await app.applyViewLink(decodeViewLink('#view=psel:2;iso:1')!)]).toEqual([
+      'missing',
+      'partial',
+      'missing',
+      true,
+    ]);
     await reset();
   }, 120_000);
 });

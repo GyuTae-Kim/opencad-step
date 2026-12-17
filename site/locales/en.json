@@ -335,6 +335,7 @@
   "같은 형상을 여러 번 놓아도 한 번만 센 삼각형 수": "Even if the same shape is placed multiple times, the number of triangles is counted only once.",
   "개발자 포트폴리오": "Developer Portfolio",
   "개체": "Entities",
+  "개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 {0}개": "Statements skipped because the entity number exceeds this app's limit (4,294,967,295): {0}",
   "개체 측정": "Entity measurement",
   "개체 측정: 두 번째 면·모서리·꼭짓점을 누르십시오": "Entity measurement: Tap the second face, edge or vertex",
   "개체 측정: 두 번째 면·모서리·꼭짓점을 누르십시오 · Esc 지우기": "Entity measurement: Click the second face, edge or vertex · Esc to clear",
