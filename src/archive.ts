@@ -528,9 +528,10 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
     const cands = (plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a));
     if (!cands.length) {
       if (entries.some((e) => isStepXmlName(e.name))) throw new Error(STEP_XML_MESSAGE);
-      const names = entries.map((e) => e.name);
-      const list = names.slice(0, 6).map(isolated).join(', ') + (names.length > 6 ? ` 외 ${names.length - 6}개` : '');
-      throw new Error(`ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다.${names.length ? ` 들어 있는 파일: ${list}` : ' 빈 ZIP입니다.'}`);
+      // 522차: 이름을 모두 — 전에는 여섯 뒤를 「외 N개」로 줄여 일곱째부터의 이름은 볼 길이 없었다(「크기로 자르지 말 것」). 오류 알림·시작 화면 오류 칸은
+      // 1,000자에서 자르고 「전체 값 보기」로 끝까지 보인다(warnparts.ts errorNodes — 정보 탭 경고 줄과 같은 꼴). 목록은 문장 틀 끝 자리(사전 넷 모두 끝)라 잘린 줄도 틀이 맞는다
+      const list = entries.map((e) => isolated(e.name)).join(', ');
+      throw new Error(`ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다.${entries.length ? ` 들어 있는 파일: ${list}` : ' 빈 ZIP입니다.'}`);
     }
     const pick = cands[0]!;
     if (cands.length > 1) {

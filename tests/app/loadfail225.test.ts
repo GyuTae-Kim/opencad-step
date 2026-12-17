@@ -20,7 +20,7 @@ import { errorText, friendlyError, IFC_MESSAGE, ifcViewerUrl } from '../../src/a
 import { resolveTokens } from '../../src/app/selink';
 import { revealKey } from '../../src/app/tree';
 import type { ViewLink } from '../../src/app/viewlink';
-import { warningNodes } from '../../src/app/warnparts';
+import { errorNodes, warningNodes } from '../../src/app/warnparts';
 
 type Dom = typeof import('../../src/app/dom');
 type Action = { label: string; run: () => void };
@@ -55,7 +55,7 @@ function fakeApp(reload: () => void) {
   // 230차: toast의 여섯째 인자 ui(앱 글 칸 — 기본은 오류 알림)도 넘긴다
   // 294차: 닫기·동작 버튼은 once로 감쌌다(dom.ts — 두 번 누름의 둘째는 버림)
   // 481차: 모달 상자가 열린 동안 글 칸 사본을 상자 안 알림 칸에도(dialog.ts dialogOpen·dialogSay — 이 시험은 상자를 열지 않아 넣지 않음)
-  const toastFn = new Function('h', 'icon', 'pushToast', 'warningNodes', 'once', 'dialogOpen', 'dialogSay', 'msg', 'kind', 'ms', 'action', 'keep', 'ui',
+  const toastFn = new Function('h', 'icon', 'pushToast', 'warningNodes', 'errorNodes', 'once', 'dialogOpen', 'dialogSay', 'msg', 'kind', 'ms', 'action', 'keep', 'ui',
     cut(/\n {2}toast\(msg: string \| string\[\], kind[^\n]*\{\n([\s\S]*?)\n {2}\}\n/).replace(/\baction!\./g, 'action.'));
   // 448차: fail의 셋째 인자 key(「다시 시도」 기억 열쇠 — 없으면 글)
   const failFn = new Function('loadFailed', 'msg', 'retry', 'key', cut(/\n {2}fail\(msg: string, retry: \(\) => unknown, key\?: string\): \(e: unknown\) => undefined \{\n([\s\S]*?)\n {2}\}\n/));
@@ -64,7 +64,7 @@ function fakeApp(reload: () => void) {
   const loadFailed: Dom['loadFailed'] = (e, msg, retry, show) => dom.loadFailed(e, msg, retry, show, reload);
   const self: Record<string, unknown> = { toasts, doc: null, viewer: null, startOpen: null, lastError: null, lastErrorParts: [], updateAll: () => undefined };
   self.toast = function (this: unknown, msg: string | string[], kind = 'info', ms = 3500, action?: Action, keep = false, ui = kind === 'error') {
-    return toastFn.call(this, dom.h, dom.icon, dom.pushToast, warningNodes, dom.once, dialogOpen, dialogSay, msg, kind, ms, action, keep, ui);
+    return toastFn.call(this, dom.h, dom.icon, dom.pushToast, warningNodes, errorNodes, dom.once, dialogOpen, dialogSay, msg, kind, ms, action, keep, ui);
   };
   self.fail = function (this: unknown, msg: string, retry: () => unknown) {
     return failFn.call(this, loadFailed, msg, retry);
