@@ -467,8 +467,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   let lengthUnit = '';
   const pickUnits = (u: ContextUnits) => {
     if (sceneUnits !== 'unknown' || !u.known) return;
-    if (u.lengthMm === 1 || u.lengthMm === 25.4 || u.lengthMm === 1000) sceneUnits = sceneUnitOf(u.lengthMm);
-    else sceneUnits = u.lengthMm > 100 ? 'm' : u.lengthMm > 10 ? 'inch' : 'mm';
+    sceneUnits = sceneUnitOf(u.lengthMm);
     sceneMm = sceneUnitMm(sceneUnits);
     lengthUnit = u.lengthName;
   };

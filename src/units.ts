@@ -102,11 +102,19 @@ export function contextUnits(f: StepFile, ctxId: number): ContextUnits {
   return out;
 }
 
-/** 길이 배율(mm) → 장면 단위 이름 */
+/**
+ * 길이 배율(mm) → 장면 단위 이름. 519차: 파일이 적은 단위의 갈래를 따른다 — 미터 갈래(10의 거듭제곱 — 접두 SI · 센티미터 꼴 환산)는 1 m 이상이면 m, 아니면 mm,
+ * 인치 갈래(1/1000 인치의 정수배 — 밀 · 인치 · 피트 · 야드 · 마일)는 inch. 그 밖의 배율만 전처럼 크기로 짐작한다.
+ * 전에는 1 · 25.4 · 1000 mm 밖을 모두 크기로 짐작해 데시미터 파일이 inch, 피트 파일이 m였다(표시 「파일 단위」 · 측정 · STL · OBJ 머리가 그 단위)
+ */
 export function sceneUnitOf(mm: number): 'mm' | 'inch' | 'm' {
-  if (Math.abs(mm - 25.4) < 1e-6 || Math.abs(mm - 304.8) < 1e-4) return 'inch';
-  if (Math.abs(mm - 1000) < 1e-6) return 'm';
-  return 'mm';
+  if (mm > 0 && Number.isFinite(mm)) {
+    const p = Math.round(Math.log10(mm));
+    if (Math.abs(Math.log10(mm) - p) < 1e-9) return p >= 3 ? 'm' : 'mm';
+    const thou = (mm / 25.4) * 1000;
+    if (thou >= 1 && thou <= 1e9 && Math.abs(thou - Math.round(thou)) < 1e-6) return 'inch';
+  }
+  return mm > 100 ? 'm' : mm > 10 ? 'inch' : 'mm';
 }
 
 /** 장면 단위 이름 → mm 배율 */

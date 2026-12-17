@@ -2495,9 +2495,10 @@ export function faceMetric(s: Surface, polys: Polygon[], tol: Tol): [number, num
   const stV = stepOf(rateV, lenV);
   const ku = Number.isFinite(stU) ? 1 / stU : lenU / diag;
   const kv = Number.isFinite(stV) ? 1 / stV : lenV / diag;
-  // 한쪽만 굽었으면 곧은 쪽도 너무 작아지지 않게(길쭉함 제한 1:50)
-  const mx = Math.max(ku, kv);
-  return [Math.max(ku, mx / 50), Math.max(kv, mx / 50)];
+  // 한쪽만 굽었으면 곧은 쪽도 너무 작아지지 않게(길쭉함 제한 1:50). 519차: 3D 걸음 길이로 견준다(배율 ÷ 매개변수당 3D 길이) — 전에는 배율을 그대로 견줘
+  // u가 라디안 · v가 길이인 곡면(원뿔 · 원기둥 · 돌출)은 수가 큰 파일(마이크로미터 · 1,000배 큰 mm)에서 3D로 길쭉해져 잘게 나뉘고 접혔다(원뿔 면 671 → 17,735)
+  const mx = Math.max(ku / lenU, kv / lenV);
+  return [Math.max(ku, (mx / 50) * lenU), Math.max(kv, (mx / 50) * lenV)];
 }
 
 function angleBetween(a: V3, b: V3): number {

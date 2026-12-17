@@ -446,6 +446,8 @@ export interface Got {
   agree: number;
   /** 색마다 넓이 */
   colors: string;
+  /** 519차: 삼각형 수(diff는 보지 않는다 — 크기만 다른 같은 모형을 견줄 때) */
+  triangles: number;
 }
 
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -517,6 +519,7 @@ export function read(text: string): Got {
     tree,
     agree: ok / g.area,
     colors: [...tint].map(([c, a]) => `${c}: ${a.toFixed(0)}`).sort().join(' | '),
+    triangles: meta.stats.triangles,
   };
 }
 

@@ -13,13 +13,17 @@ export const DEFAULT_TEXT_HEIGHT = 2.5;
 
 const CONTAINERS = ['COMPOSITE_TEXT', 'COMPOSITE_TEXT_WITH_EXTENT', 'COMPOSITE_TEXT_WITH_ASSOCIATED_CURVES', 'COMPOSITE_TEXT_WITH_BLANKING_BOX', 'COMPOSITE_TEXT_WITH_DELINEATION'];
 
-/** 항목 아래(글 묶음·기하 집합·주석 글)에서 TEXT_LITERAL을 모은다(너비 우선, 몇 단계만) */
-export function textLiterals(f: StepFile, root: number, limit = 256): number[] {
+/**
+ * 항목 아래(글 묶음·기하 집합·주석 글)에서 TEXT_LITERAL을 모은다(너비 우선 — 들른 개체는 다시 보지 않는다).
+ * 519차: 수로 멈추지 않는다 — 전에는 글 256개 · 들른 개체 1,024개에서 멈춰 글이 256개 넘는 복합 글은 나머지 글이, 선이 1,023개 넘는 기하 집합은
+ * 그 뒤 글이 경고 없이 빠졌다. 앞에서 빼는 shift 대신 차례 번호로 돈다(518차 aspectFaces 꼴)
+ */
+export function textLiterals(f: StepFile, root: number): number[] {
   const out: number[] = [];
   const seen = new Set<number>([root]);
   const queue = [root];
-  while (queue.length && out.length < limit && seen.size < limit * 4) {
-    const id = queue.shift()!;
+  for (let qi = 0; qi < queue.length; qi++) {
+    const id = queue[qi]!;
     const e = f.get(id);
     if (!e) continue;
     // TEXT_LITERAL과 아형(…_WITH_EXTENT·_WITH_BLANKING_BOX·_WITH_ASSOCIATED_CURVES·_WITH_DELINEATION — 단순 인스턴스면 형식 이름이 다르다)

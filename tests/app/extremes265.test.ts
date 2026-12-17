@@ -104,7 +104,7 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/part21.ts': 25,
       // 518차 −1: aspectFaces 측면 탐색이 측면 256개 한도의 while 대신 차례 번호 for 고리(큐 끝까지 — 끝값에 기대지 않음)
       'src/pmi.ts': 1,
-      'src/pmitext.ts': 1,
+      // 519차 pmitext.ts −1(0이라 뺌): textLiterals가 글 256개 · 들른 개체 1,024개 한도의 while 대신 차례 번호 for 고리
       'src/propsjob.ts': 2,
       'src/scene.ts': 2,
       'src/tessellate.ts': 7,
@@ -675,6 +675,23 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
     const i = await tour('(7) 3 in');
     expect(found).toEqual([]);
     expect([k.props['외형 크기'], i.props['외형 크기']]).toEqual(['≈ 3,000 × 3,000 × 3,000 m', '≈ 3 × 3 × 3 in']);
+  }, 30_000);
+
+  it('(7) 519차 단위 데시미터 · 피트: 장면 단위가 파일 단위의 갈래(데시미터 → mm, 피트 → in — 전에는 크기 짐작으로 in · m)', async () => {
+    expect(await open('dm.stp', model('dm', cubeAt(3), { si: 'DECI' }))).toBe(true);
+    const d = await tour('(7) 3 dm');
+    const foot = model('foot', cubeAt(3), { unit: 'inch' }).replace("CONVERSION_BASED_UNIT('INCH'", "CONVERSION_BASED_UNIT('FOOT'").replace('LENGTH_MEASURE(25.4)', 'LENGTH_MEASURE(304.8)');
+    expect(await open('foot.stp', foot)).toBe(true);
+    const f = await tour('(7) 3 ft');
+    expect(found).toEqual([]);
+    expect([d.info['장면 단위'], d.info['파일 길이 단위'], d.props['외형 크기'], f.info['장면 단위'], f.info['파일 길이 단위'], f.props['외형 크기']]).toEqual([
+      'mm',
+      'decimetre',
+      '≈ 300 × 300 × 300 mm',
+      'in',
+      'foot',
+      '≈ 36 × 36 × 36 in',
+    ]);
   }, 30_000);
 
   it('(8) 깨진 범위(NaN): 이미 있는 범위 경고가 정보 탭 경고와 연 뒤 알림에 들고, 정보 탭 범위는 「—」(NaN 글 없음)', async () => {
