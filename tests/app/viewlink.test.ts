@@ -212,6 +212,8 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
         // 517차: 받은 링크의 고른 · 격리한 표현 PMI(이 시험 밖 — twoways511 ⑩)
         pmiAt: () => [],
         pickLabel: () => '',
+        // 518차: 고른 것이 없거나 하나도 풀리지 않은 링크는 앞서 고른 것을 푼다(이 시험 밖 — twoways511 ⑪)
+        clearSelection: () => false,
         // 앱 unisolate처럼 격리가 없으면 아무것도 하지 않는다
         unisolate: () => {
           if (!d.vis.isolated && !d.dim) return;

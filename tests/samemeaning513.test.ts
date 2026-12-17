@@ -16,7 +16,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stepToScene } from '../src/index';
 import { ConeSurface } from '../src/surfaces';
-import { BASE, diff, type Form, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
+import { BASE, diff, type Form, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, PROJ, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
 import { cube, r, StepText, type P3 } from './stepText';
 
 const TURNS: readonly Turn[] = ['seam', 'halves', 'quarters'];
@@ -283,7 +283,8 @@ function box(kind: 'edges' | 'face' | 'facePlane' | 'triangles'): string {
   return w.toString();
 }
 /** 빨간 정육면체 — 색을 다는 자리와 적는 꼴 */
-function painted(at: 'solid' | 'shell' | 'faces' | 'mapped' | 'solidAndFaces' | 'predefined' | 'front' | 'extraStyle'): string {
+type Paint = 'solid' | 'shell' | 'faces' | 'mapped' | 'solidAndFaces' | 'predefined' | 'front' | 'extraStyle' | 'mdgpr' | 'overriding' | 'overridingFaces' | 'overChain' | 'rendering' | 'byContext';
+function painted(at: Paint): string {
   const w = new StepText();
   const c = w.context();
   const RED: P3 = [1, 0, 0];
@@ -295,7 +296,29 @@ function painted(at: 'solid' | 'shell' | 'faces' | 'mapped' | 'solidAndFaces' | 
     const line = at === 'extraStyle' ? `,#${w.add('CURVE_STYLE', `'',#${w.add('DRAUGHTING_PRE_DEFINED_CURVE_FONT', `'continuous'`)},POSITIVE_LENGTH_MEASURE(0.1),#${w.add('COLOUR_RGB', `'',0.,0.,0.`)}`)}` : '';
     return w.add('STYLED_ITEM', `'color',(#${w.add('PRESENTATION_STYLE_ASSIGNMENT', `(#${usage}${line})`)}),#${item}`);
   };
+  /** 518차: 면 양식 쓰임(w.color와 같은 사슬 — 채움 영역, 또는 그리기 양식 render) */
+  const usage = (rgb: P3, render = false): number => {
+    const c = w.add('COLOUR_RGB', `'',${rgb.map(r).join(',')}`);
+    const el = render
+      ? w.add('SURFACE_STYLE_RENDERING_WITH_PROPERTIES', `.NORMAL_SHADING.,#${c},()`)
+      : w.add('SURFACE_STYLE_FILL_AREA', `#${w.add('FILL_AREA_STYLE', `'',(#${w.add('FILL_AREA_STYLE_COLOUR', `'',#${c}`)})`)}`);
+    return w.add('SURFACE_STYLE_USAGE', `.BOTH.,#${w.add('SURFACE_SIDE_STYLE', `'',(#${el})`)}`);
+  };
+  const psa = (rgb: P3, render = false): number => w.add('PRESENTATION_STYLE_ASSIGNMENT', `(#${usage(rgb, render)})`);
+  /** 518차: over를 덮어쓰는 OVER_RIDING_STYLED_ITEM(이름, 양식, 항목, 덮어쓴 양식 항목) */
+  const over = (item: number, rgb: P3, overridden: number): number => w.add('OVER_RIDING_STYLED_ITEM', `'color',(#${psa(rgb)}),#${item},#${overridden}`);
+  const GREEN: P3 = [0, 1, 0];
   if (at === 'solid') w.color(solid, RED);
+  else if (at === 'mdgpr') w.add('MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION', `'',(#${w.color(solid, RED)}),#${c}`);
+  else if (at === 'overriding') over(solid, RED, w.color(solid, GREEN));
+  else if (at === 'overridingFaces') {
+    const g = w.color(solid, GREEN);
+    for (const f of faces) over(f, RED, g);
+  } else if (at === 'overChain') over(solid, RED, over(solid, [0, 0, 1], w.color(solid, GREEN)));
+  // 채움 영역 없이 그리기 양식(SURFACE_STYLE_RENDERING_WITH_PROPERTIES)의 색만
+  else if (at === 'rendering') w.add('STYLED_ITEM', `'color',(#${psa(RED, true)}),#${solid}`);
+  // 양식 배정을 맥락(그 입체)이 있는 PRESENTATION_STYLE_BY_CONTEXT로
+  else if (at === 'byContext') w.add('STYLED_ITEM', `'color',(#${w.add('PRESENTATION_STYLE_BY_CONTEXT', `(#${usage(RED)}),#${solid}`)}),#${solid}`);
   else if (at === 'shell') w.color(solid - 1, RED);
   else if (at === 'faces') for (const f of faces) w.color(f, RED);
   else if (at === 'solidAndFaces') {
@@ -418,4 +441,45 @@ describe('514차 ① 원뿔을 띄운 곡면 · ② 거꾸로 자른 곡선 · �
       }
     expect(differ(list)).toEqual([]);
   }, 60_000);
+});
+
+// ───────────────────────── 518차 ─────────────────────────
+
+describe('518차 ⑧ 단위 · 자리 생략 · 색 지정의 아직 견주지 않은 꼴', () => {
+  it.each(TURNS)('⑧ 단위: 접두 SI(데시) · 미터로 적은 인치 · 인치로 적은 피트(환산의 환산) · 복합 꼴 환산 측정값 — %s', (turn) => {
+    const ref = read(turnedText(PROFILE, { turn }));
+    // 마이크로미터(um)는 뺌: 삼각화가 파일 단위의 수 크기에 기대 이음선 꼴 원뿔 면이 1,000배 큰 mm 모형과 같이 잘게 나뉘고(삼각형 671 → 17,735) 넓이 0.12%가
+    // 거꾸로 감김 — 단위가 아닌 크기 몫이라 다음 차수 후보(README 남은 일 518차)
+    const units = ['dm', 'inchM', 'footInch', 'inchComplex'] as const;
+    expect(differ(units.map((unit) => [unit, diff(ref, read(turnedText(PROFILE, { turn, unit })))]))).toEqual([]);
+  }, 60_000);
+
+  it.each(TURNS)('⑧ 자리 생략: 기울인 축의 참조 방향을 `$`로(first_proj_axis) — %s', (turn) => {
+    const list: [string, string[]][] = [];
+    const dollars: Record<string, number> = {};
+    for (const surf of ['analytic', 'trimmed', 'nurbs'] as const)
+      for (const curve of ['basic', 'trimParam'] as const) {
+        if (surf === 'nurbs' && curve === 'trimParam') continue;
+        const o = { turn, surf, curve, bake: PROJ };
+        const t = turnedText(PROFILE, { ...o, omit: true });
+        // 생략한 참조 방향 수(축은 기울어 생략하지 않음) — 0이면 견준 것이 없다
+        dollars[`${surf} ${curve}`] = (t.match(/AXIS2_PLACEMENT_3D\('',#\d+,#\d+,\$\)/g) ?? []).length;
+        list.push([`${surf} ${curve}`, diff(read(turnedText(PROFILE, o)), read(t))]);
+      }
+    expect(differ(list)).toEqual([]);
+    expect(Object.entries(dollars).filter(([, n]) => n < 2)).toEqual([]);
+  }, 60_000);
+
+  it('⑨ 색: MDGPR 안 · OVER_RIDING_STYLED_ITEM(입체 · 면마다 · 덮어쓴 것을 덮어씀) · 그리기 양식만 · 맥락 있는 양식 배정, 개체 번호 · 차례를 바꿔도', () => {
+    const ref = read(painted('solid'));
+    expect(ref.colors).toBe('1 0 0 1: 600');
+    const list: [string, string[]][] = [];
+    for (const k of ['mdgpr', 'overriding', 'overridingFaces', 'overChain', 'rendering', 'byContext'] as const) {
+      const t = painted(k);
+      list.push([k, diff(ref, read(t))]);
+      // 덮어쓰기는 파일의 개체 차례 · 번호와 상관없이 덮어쓴 것 뒤에
+      for (const n of ['번호를 뒤집음', '번호를 띄엄띄엄 뒤섞음', '개체 차례를 뒤집음(참조가 모두 앞을 가리킴)'] as const) list.push([`${k} ${n}`, diff(ref, read(TEXT[n]!(t)))]);
+    }
+    expect(differ(list)).toEqual([]);
+  });
 });

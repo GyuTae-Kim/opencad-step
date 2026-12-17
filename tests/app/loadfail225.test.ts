@@ -303,6 +303,8 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
       // 517차: 받은 링크의 고른 · 격리한 표현 PMI(이 시험 밖 — twoways511 ⑩)
       pmiAt: () => [],
       pickLabel: () => '',
+      // 518차: 고른 것이 없거나 하나도 풀리지 않은 링크는 앞서 고른 것을 푼다(이 시험 밖 — twoways511 ⑪)
+      clearSelection: () => false,
       selectKey: vi.fn(),
       selectBody: () => {},
       selectItems: () => {},

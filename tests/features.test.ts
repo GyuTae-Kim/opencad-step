@@ -338,6 +338,45 @@ describe('PMI', () => {
     ]);
   });
 
+  it('518차: 의미 PMI가 2,000개를 넘어도 모두(뒤의 공차 · 데이텀까지), 구성 측면이 255개를 넘는 복합 측면도 그 면을 잇는다', () => {
+    /** 치수 dims개 + 구성 측면 members개짜리 구멍 무리(COMPOSITE_GROUP_SHAPE_ASPECT — 측면마다 정육면체 면 하나)의 치수 + 공차 · 데이텀 하나씩 */
+    const model = (dims: number, members: number): Uint8Array => {
+      const w = new StepText();
+      const ctx = w.context();
+      const { solid, faces } = cube(w, 10);
+      const part = w.product('part', [solid], ctx);
+      const mm = w.raw(`(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))`);
+      const pds = w.add('PRODUCT_DEFINITION_SHAPE', `'','',#${part.pd}`);
+      const sa = w.add('SHAPE_ASPECT', `'hole','',#${pds},.T.`);
+      for (let i = 0; i < dims; i++) w.add('DIMENSIONAL_SIZE', `#${sa},'d${i}'`);
+      const group = w.add('COMPOSITE_GROUP_SHAPE_ASPECT', `'pattern','',#${pds},.T.`);
+      for (let i = 0; i < members; i++) {
+        const m = w.add('SHAPE_ASPECT', `'h${i}','',#${pds},.T.`);
+        w.add('SHAPE_ASPECT_RELATIONSHIP', `'','',#${group},#${m}`);
+        w.add('GEOMETRIC_ITEM_SPECIFIC_USAGE', `'','',#${m},#${part.rep},#${faces[i % faces.length]}`);
+      }
+      w.add('DIMENSIONAL_SIZE', `#${group},'pattern'`);
+      w.add('FLATNESS_TOLERANCE', `'flat','',#${w.add('LENGTH_MEASURE_WITH_UNIT', `LENGTH_MEASURE(0.05),#${mm}`)},#${sa}`);
+      w.add('DATUM', `'A','',#${pds},.F.,'A'`);
+      return w.bytes();
+    };
+    /** [종류마다 수, 구멍 무리 치수에 이어진 면 수] */
+    const got = (dims: number, members: number): [Record<string, number>, number | string] => {
+      const sem = meta(stepToScene(model(dims, members))).pmi!.semantic;
+      const kinds: Record<string, number> = {};
+      for (const x of sem) kinds[x.kind] = (kinds[x.kind] ?? 0) + 1;
+      const p = sem.find((x) => x.name === 'pattern');
+      return [kinds, p ? (p.faces?.length ?? 0) : '없음'];
+    };
+    // 전: 2,000개에서 멈춰 [{ dimension: 2000 }, '없음'](뒤의 치수 · 공차 · 데이텀이 없음), 구성 측면 255개부터 이어진 면 0(측면 256개에서 탐색이 멈춤)
+    expect([got(2100, 4), got(5, 254), got(5, 255), got(5, 300)]).toEqual([
+      [{ dimension: 2101, tolerance: 1, datum: 1 }, 4],
+      [{ dimension: 6, tolerance: 1, datum: 1 }, 6],
+      [{ dimension: 6, tolerance: 1, datum: 1 }, 6],
+      [{ dimension: 6, tolerance: 1, datum: 1 }, 6],
+    ]);
+  });
+
   it('INVISIBILITY 주석은 빼고, pmi:false면 PMI 없음', () => {
     const s = stepToScene(pmiModel({ hideSecond: true }).bytes());
     expect(meta(s).pmi!.presentations).toHaveLength(1);

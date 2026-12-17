@@ -14,7 +14,8 @@ type Curve = 'basic' | 'nurbs' | 'trimParam' | 'trimPoint' | 'surfaceCurve' | 'c
 type Wrap = 'solid' | 'shells' | 'openShell' | 'faceSet' | 'orientedShell' | 'voidsNone';
 /** 같은 형상을 적는 꼴 하나(BASE에서 바꿀 것만 준다) */
 export interface Form {
-  unit: 'mm' | 'cm' | 'm' | 'inch' | 'foot';
+  /** 518차: dm · um(접두 SI), inchM(미터로 적은 인치), footInch(인치로 적은 피트 — 환산 단위의 환산), inchComplex(환산 측정값을 복합 꼴로) */
+  unit: 'mm' | 'cm' | 'm' | 'inch' | 'foot' | 'dm' | 'um' | 'inchM' | 'footInch' | 'inchComplex';
   /** 각 단위가 도 */
   deg: boolean;
   turn: Turn;
@@ -44,7 +45,7 @@ export interface Form {
 /** 회전 행(3×3 행 우선) + 이동 */
 export interface M { R: [P3, P3, P3]; t: P3 }
 export const BASE: Form = { unit: 'mm', deg: false, turn: 'seam', surf: 'analytic', curve: 'basic', flipSurf: false, flipCurve: false, flipEdge: false, flipBound: false, rotate: 0, omit: false, wrap: 'solid', faceType: 'ADVANCED_FACE', bake: null, phase: 0, swap: false };
-const UNIT = { mm: 1, cm: 10, m: 1000, inch: 25.4, foot: 304.8 };
+const UNIT = { mm: 1, cm: 10, m: 1000, inch: 25.4, foot: 304.8, dm: 100, um: 0.001, inchM: 25.4, footInch: 304.8, inchComplex: 25.4 };
 
 const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mulM = (m: M, p: P3): P3 => [0, 1, 2].map((i) => m.R[i]![0] * p[0] + m.R[i]![1] * p[1] + m.R[i]![2] * p[2]) as P3;
@@ -60,6 +61,23 @@ export const mulMM = (a: M, b: M): M => {
   const R = [0, 1, 2].map((i) => [0, 1, 2].map((j) => a.R[i]![0] * b.R[0]![j]! + a.R[i]![1] * b.R[1]![j]! + a.R[i]![2] * b.R[2]![j]!)) as [P3, P3, P3];
   return { R, t: add(mulM(a, b.t), a.t) };
 };
+/** 518차: 생략한 참조 방향의 규격 값(ISO 10303-42 first_proj_axis — (1,0,0), z가 (±1,0,0)이면 (0,1,0)을 z에 수직으로 투영) */
+export const firstProj = (z: P3): P3 => {
+  const v: P3 = Math.abs(z[0]) === 1 && !z[1] && !z[2] ? [0, 1, 0] : [1, 0, 0];
+  const d = v[0] * z[0] + v[1] * z[1] + v[2] * z[2];
+  const x = add(v, z, -d);
+  const l = Math.hypot(...x);
+  return x.map((c) => c / l) as P3;
+};
+/** 518차: z축 둘레로 기울인 자리 — x축이 firstProj(z)라 이 자리로 옮긴 배치의 참조 방향은 모두 생략(`$`)할 수 있다 */
+export const PROJ: M = (() => {
+  const z0: P3 = [0.3, -0.5, 0.81];
+  const l = Math.hypot(...z0);
+  const z = z0.map((c) => c / l) as P3;
+  const x = firstProj(z);
+  const y: P3 = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return { R: [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]], t: [5, -7, 3] };
+})();
 
 /** 단면(r, z): 곧은 줄 또는 원호(가운데·반지름) */
 export type Seg = { a: [number, number]; b: [number, number]; c?: [number, number] };
@@ -96,6 +114,14 @@ export class Writer {
   ang(x: number): string { return r(this.f.deg ? (x * 180) / Math.PI : x); }
   pt(p: P3): number { return this.w.pt(this.P(p)); }
   ax(o: P3, z: P3, x: P3): number {
+    if (this.f.omit && this.f.bake) {
+      // 518차: 옮긴 자리에서도 규격 기본값과 같은 축 · 참조 방향(first_proj_axis)이면 `$`
+      const Z = this.D(z);
+      const X = this.D(x);
+      const near = (a: P3, b: P3): boolean => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-12;
+      const zDefault = near(Z, [0, 0, 1]);
+      return this.w.add('AXIS2_PLACEMENT_3D', `'',#${this.pt(o)},${zDefault ? '$' : `#${this.w.dir(Z)}`},${near(X, firstProj(zDefault ? [0, 0, 1] : Z)) ? '$' : `#${this.w.dir(X)}`}`);
+    }
     const om = this.f.omit && !this.f.bake;
     const dz = om && z[2] === 1 ? '$' : `#${this.w.dir(this.D(z))}`;
     const dx = om && x[0] === 1 ? '$' : `#${this.w.dir(this.D(x))}`;
@@ -357,10 +383,24 @@ export class Writer {
   context(): number {
     const { w, f } = this;
     if (f.unit === 'mm' || f.unit === 'inch') return w.context(f.unit, f.deg ? 'deg' : 'rad');
-    const len = f.unit === 'm' ? w.raw(`(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.))`) : f.unit === 'cm' ? w.raw(`(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.))`) : (() => {
-      const m = w.add('LENGTH_MEASURE_WITH_UNIT', `LENGTH_MEASURE(0.3048),#${w.raw(`(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.))`)}`);
-      return w.raw(`(CONVERSION_BASED_UNIT('FOOT',#${m}) LENGTH_UNIT() NAMED_UNIT(#${w.add('DIMENSIONAL_EXPONENTS', `1.,0.,0.,0.,0.,0.,0.`)}))`);
-    })();
+    const si = (prefix: string): number => w.raw(`(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(${prefix},.METRE.))`);
+    /** 환산 단위(이름, 바탕 단위의 몇 배) — 측정값은 단순 꼴, complex면 복합 꼴 */
+    const conv = (name: string, k: number, base: number, complex = false): number => {
+      const m = complex
+        ? w.raw(`(LENGTH_MEASURE_WITH_UNIT() MEASURE_WITH_UNIT(LENGTH_MEASURE(${r(k)}),#${base}))`)
+        : w.add('LENGTH_MEASURE_WITH_UNIT', `LENGTH_MEASURE(${r(k)}),#${base}`);
+      return w.raw(`(CONVERSION_BASED_UNIT('${name}',#${m}) LENGTH_UNIT() NAMED_UNIT(#${w.add('DIMENSIONAL_EXPONENTS', `1.,0.,0.,0.,0.,0.,0.`)}))`);
+    };
+    const len = {
+      m: () => si('$'),
+      cm: () => si('.CENTI.'),
+      dm: () => si('.DECI.'),
+      um: () => si('.MICRO.'),
+      foot: () => conv('FOOT', 0.3048, si('$')),
+      inchM: () => conv('INCH', 0.0254, si('$')),
+      footInch: () => conv('FOOT', 12, conv('INCH', 25.4, si('.MILLI.'))),
+      inchComplex: () => conv('INCH', 25.4, si('.MILLI.'), true),
+    }[f.unit]();
     const rad = w.raw(`(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))`);
     const unc = w.add('UNCERTAINTY_MEASURE_WITH_UNIT', `LENGTH_MEASURE(${r(1e-5 / this.k)}),#${len},'distance_accuracy_value',''`);
     return w.raw(`(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#${len},#${rad})) REPRESENTATION_CONTEXT('',''))`);
