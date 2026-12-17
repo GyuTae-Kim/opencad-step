@@ -19,6 +19,9 @@
  * 받는 쪽은 링크대로(없으면 모두 켬 — 파일 처음). 전에는 담지 않아 받는 쪽이 보낸 쪽이 끈 PMI를 봤다. 515차까지의 앱은 건너뛴다.
  * 517차: psel은 고른 표현 PMI, piso · pdim은 「이것만 보기」 · 「나머지 흐리게」로 격리한 표현 PMI(pmi와 같은 PMI 탭 차례 번호 · 범위 — 나무에 없어 sel · iso · dim 낱말에 들지 않는다).
  * iso:1 · dim:1은 sel과 psel을 합한 고른 것을 격리한 것. 전에는 PMI만 고르거나 격리하면 고른 것 · 격리가 빠지고, 부품과 함께면 받는 쪽이 그 PMI를 숨겼다. 516차까지의 앱은 건너뛴다.
+ * 520차: unit은 카메라 · 단면 · 손질 값을 적은 장면 단위(mm · inch · m) — 519차 앞 판과 장면 단위가 다른 문서(데시미터 · 밀 · 피트 · 야드 · 마일 등 — doc oldUnits)에서만 담는다.
+ * unit이 없는 링크는 받는 문서의 519차 앞 단위로 적힌 것으로 읽고(그 판들이 만든 링크), 다르면 앱이 scaleViewLink · 손질 도구로 이 문서 단위로 바꾼다.
+ * 전에는 519차가 그 파일들의 장면 단위를 바꿔 옛 링크가 25.4배 · 39.37배 다른 크기로 걸렸다. 519차까지의 앱은 건너뛴다.
  */
 import type { CameraState } from 'opencad-viewer3d';
 import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
@@ -48,6 +51,8 @@ export interface ViewLink {
   exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free'>; view?: ExplodeView };
   /** 분해 손질(exp의 방향에서 끌어 옮긴 부품 — explodetweak.ts 꼴의 글) */
   exm?: string;
+  /** 520차: 값을 적은 장면 단위(519차 앞 판과 단위가 다른 문서에서만 — 없으면 받는 문서의 519차 앞 단위) */
+  unit?: 'mm' | 'inch' | 'm';
 }
 
 /** 격리 두 꼴의 열쇠(이것만 보기 · 나머지 흐리게) */
@@ -56,6 +61,8 @@ const ISO = ['iso', 'dim'] as const;
 const PMI_SETS = ['psel', 'piso', 'pdim'] as const;
 /** 손질 글 꼴(수·낱말 글자만, 길이 한도) */
 const EXM = /^[0-9.e+\-:,/]{1,4000}$/;
+/** 520차: 장면 단위 낱말(unit) */
+const UNITS: ReadonlySet<string> = new Set(['mm', 'inch', 'm']);
 
 /**
  * 수 글(유효 숫자 7자리). 265차: scale(보는 거리)을 주면 값이 그 1,000배를 넘는 자릿수만큼 더 — 원점에서 먼 모형(1e9 mm 둘레 3 mm 부품)의 대상점·단면 위치가
@@ -126,12 +133,13 @@ export function encodeViewLink(v: ViewLink): string {
     parts.push(`exp:${Math.max(1, Math.min(100, Math.round(v.exp.t * 100)))},${v.exp.mode === 'all' ? 'all' : 'step'}${ax}`);
     if (v.exm && EXM.test(v.exm)) parts.push(`exm:${v.exm}`);
   }
+  if (parts.length && v.unit && UNITS.has(v.unit)) parts.push(`unit:${v.unit}`);
   return parts.length ? `view=${parts.join(';')}` : '';
 }
 
 /**
  * 해시 글(# 있어도 됨) → 보기, 아니면 null.
- * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm·515차 hid·lay·516차 pmi·517차 psel·piso·pdim)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
+ * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm·515차 hid·lay·516차 pmi·517차 psel·piso·pdim·520차 unit)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
  * 앱이 「일부를 읽지 못했습니다」를 알린다(NN/g 오류 메시지 「Concisely and precisely describe the issue」). 앞 판이 모르는 열쇠·빈 조각은 담지 않는다
  */
 export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | null {
@@ -201,11 +209,35 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
     } else if (key === 'exm') {
       if (EXM.test(val)) out.exm = val;
       else dropped?.push(key);
+    } else if (key === 'unit') {
+      if (UNITS.has(val)) out.unit = val as ViewLink['unit'];
+      else dropped?.push(key);
     }
   }
   for (const k of ISO) if (out[k] === true && !out.sel && !out.psel) delete out[k];
   if (out.exm && !out.exp) delete out.exm;
   return out.cam || out.sec || out.sel || out.exp || out.hid || out.lay || out.pmi || PMI_SETS.some((k) => out[k]) || ISO.some((k) => Array.isArray(out[k])) ? out : null;
+}
+
+/**
+ * 520차: 받는 문서 단위로 바꾼 링크 — k(링크 단위 → 문서 단위 배율, display.ts savedScale)배로 카메라 대상점 · 거리와 단면 위치를 바꾼다
+ * (각 · 투영 · 법선은 그대로, 손질 글은 손질 도구가 같은 k로). 바꾼 값이 받을 때의 한도(LIMIT) 밖이면 그 칸을 뺀다. k가 1이면 그대로
+ */
+export function scaleViewLink(v: ViewLink, k: number): ViewLink {
+  if (k === 1 || !(k > 0) || !Number.isFinite(k)) return v;
+  const out: ViewLink = { ...v };
+  if (v.cam) {
+    const target = v.cam.target.map((x) => x * k) as typeof v.cam.target;
+    const distance = v.cam.distance * k;
+    if (distance > 0 && [...target, distance].every(inLimit)) out.cam = { ...v.cam, target, distance };
+    else delete out.cam;
+  }
+  if (v.sec) {
+    const offset = v.sec.offset * k;
+    if (inLimit(offset / Math.hypot(...v.sec.normal))) out.sec = { ...v.sec, offset };
+    else delete out.sec;
+  }
+  return out;
 }
 
 /** 지금 주소에 보기 해시를 붙인 공유 주소(다른 해시 인자는 남기고 view만 바꾼다) */

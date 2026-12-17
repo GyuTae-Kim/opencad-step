@@ -114,6 +114,14 @@ export function sceneUnitOf(mm: number): 'mm' | 'inch' | 'm' {
     const thou = (mm / 25.4) * 1000;
     if (thou >= 1 && thou <= 1e9 && Math.abs(thou - Math.round(thou)) < 1e-6) return 'inch';
   }
+  return oldSceneUnitOf(mm);
+}
+
+/**
+ * 520차: 519차 앞 판의 장면 단위 — 길이 배율을 크기로만 짐작했다(그때 따로 본 1 · 25.4 · 1000 mm도 이 규칙과 같은 답).
+ * 단위 낱말 없이 남은 옛 보기 링크 · 최근 문서 분해 손질은 이 단위로 적혀 있다(scene.ts가 지금 단위와 다를 때만 meta.oldUnits로 남긴다)
+ */
+export function oldSceneUnitOf(mm: number): 'mm' | 'inch' | 'm' {
   return mm > 100 ? 'm' : mm > 10 ? 'inch' : 'mm';
 }
 

@@ -117,7 +117,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['S1', ['살아 있음'], [[APP, /const put = \(\) => this\.busyStage\.dataset\.stage === st &&/]]],
   ['T1', ['살아 있음'], [[EXPT, /if \(this\.host\.opened\(\) !== d\) return false;/]]],
   ['T2', ['사실'], [[EXPT, /how = await this\.host\.deliver\(/]]],
-  ['T3', ['해 없음'], [[EXPT, /return !!data && this\.of\(d\)\.absorb\(data\);/]]],
+  ['T3', ['해 없음'], [[EXPT, /return !!data && this\.of\(d\)\.absorb\(data, /]]],
   ['M1', ['살아 있음'], [[ENTPICK, /if \(this\.ac !== ac\) return;/]]],
   ['M2', ['살아 있음'], [[EXACTD, /if \(job !== mine\) return;/]]],
   ['U1', ['해 없음'], [[UPLOAD, /if \(result !== 'disposed'\) onProgress\(1, 1\);/]]],

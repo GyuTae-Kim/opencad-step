@@ -176,6 +176,15 @@ describe('보기 링크 글(#view=…;sel:…)', () => {
       expect([r?.[key], !!r?.cam, dropped], bad).toEqual([undefined, true, [key]]);
     }
   });
+
+  it('520차: 값을 적은 장면 단위(unit:mm · inch · m)를 다른 칸 뒤에 담고 되읽는다, 다른 칸 없이는 담지 않고 그 칸만으로는 링크가 아니며, 모르는 값은 그 칸만 버린다', () => {
+    const v: ViewLink = { cam: { target: [1, 2, 3], distance: 50, yaw: 0.5, pitch: -0.25, projection: 'perspective' }, unit: 'mm' };
+    expect(encodeViewLink(v)).toBe('view=cam:1,2,3,50,0.5,-0.25,p;unit:mm');
+    expect(decodeViewLink('#view=cam:1,2,3,50,0.5,-0.25,p;unit:mm')).toEqual(v);
+    expect([encodeViewLink({ unit: 'inch' }), decodeViewLink('#view=unit:m')]).toEqual(['', null]);
+    const dropped: string[] = [];
+    expect([decodeViewLink('#view=sec:0,0,1,5;unit:ft', dropped), dropped]).toEqual([{ sec: { normal: [0, 0, 1], offset: 5 } }, ['unit']]);
+  });
 });
 
 describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보기 링크」 — 링크에 격리가 없으면 앞서 한 격리를 풉니다)', () => {
@@ -214,6 +223,8 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
         pickLabel: () => '',
         // 518차: 고른 것이 없거나 하나도 풀리지 않은 링크는 앞서 고른 것을 푼다(이 시험 밖 — twoways511 ⑪)
         clearSelection: () => false,
+        // 520차: 받은 링크를 이 문서 단위로(이 시험 밖 — extremes265 (7) 520차)
+        linkInUnits: (_d: unknown, l: ViewLink) => ({ at: l, k: 1 }),
         // 앱 unisolate처럼 격리가 없으면 아무것도 하지 않는다
         unisolate: () => {
           if (!d.vis.isolated && !d.dim) return;

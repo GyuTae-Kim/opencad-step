@@ -535,8 +535,10 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
     const pick = cands[0]!;
     if (cands.length > 1) {
       const rest = cands.slice(1).map((e) => isolated(e.name));
-      // 다섯 개 넘는 나머지는 "… +N"(언어와 무관한 꼴 — 다른 언어 화면에서 문장 틀만 옮기고 자리 값은 그대로 두므로)
-      out.notes.push(`ZIP 안 STEP 파일 ${cands.length}개 가운데 가장 큰 ${isolated(pick.name)}을(를) 열었습니다(나머지: ${rest.slice(0, 5).join(', ')}${rest.length > 5 ? `, … +${rest.length - 5}` : ''}).`);
+      // 520차: 나머지 이름을 모두 — 전에는 다섯 개 뒤를 「, … +N」으로 줄여 여섯째부터의 이름은 어디서도 볼 수 없었다(「크기로 자르지 말 것」).
+      // 정보 탭 경고는 1,000자에서 자르고 「전체 값 보기」로 끝까지 보인다(349차 fullText). 이름 목록을 문장 틀 끝 자리에 두어(사전 넷 모두 끝) 잘린 줄도 틀이 맞는다 —
+      // 끝에 「).」가 있던 틀은 잘린 줄이 맞지 않아 다른 언어 화면에서 한국어로 남았다
+      out.notes.push(`ZIP 안 STEP 파일 ${cands.length}개 가운데 가장 큰 ${isolated(pick.name)}을(를) 열었습니다. 나머지: ${rest.join(', ')}`);
     }
     out.entry = pick.name;
     try {

@@ -35,7 +35,7 @@
  */
 import type { Pick3d, Viewer3d } from 'opencad-viewer3d';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
-import { sceneMm, screenLanguage } from './display';
+import { savedScale, sceneMm, screenLanguage } from './display';
 import { selectionItemIds, type StepDoc } from './doc';
 import { h } from './dom';
 import { EXPLODE_SCALE, explodeMoves, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
@@ -636,24 +636,32 @@ export class ExplodeTweakTool implements TweakHandlers {
     return t?.count(axis) ? encodeTweakLink(t.moves(axis), tweakQuantum(this.host.plan(d).size), Math.min(max, TWEAK_LINK_MAX)) : '';
   }
 
-  /** 보기 링크의 손질 받기: 이 문서 나무의 낱말로 맞춰 지금 방향의 손질을 바꾼다(되돌리기 한 단계 — 저장은 손질할 때) */
-  applyLink(d: StepDoc, s: string): void {
+  /**
+   * 보기 링크의 손질 받기: 이 문서 나무의 낱말로 맞춰 지금 방향의 손질을 바꾼다(되돌리기 한 단계 — 저장은 손질할 때).
+   * 520차: k는 링크 단위 → 이 문서 단위 배율(app.ts applyViewLink — 카메라 · 단면과 같은 savedScale)
+   */
+  applyLink(d: StepDoc, s: string, k = 1): void {
     const axis = this.host.setup().axis;
-    const entries = decodeTweakLink(s, tweakDims(axis));
+    const entries = decodeTweakLink(s, tweakDims(axis), k);
     if (!entries) return;
     this.cancel();
     this.of(d).replace(axis, canonicalTweaks(this.host.plan(d), entries));
   }
 
-  /** 최근 문서 항목에 남긴 손질 받기(손질·되돌리기가 없는 방향만 — 링크로 이미 받은 것은 그대로). 받았으면 true */
+  /**
+   * 최근 문서 항목에 남긴 손질 받기(손질·되돌리기가 없는 방향만 — 링크로 이미 받은 것은 그대로). 받았으면 true.
+   * 520차: 단위 낱말(unit)이 없으면 519차 앞 판의 장면 단위로 남긴 것 — 이 문서 단위로 바꿔 받는다(전에는 데시미터 · 피트 등 파일에서 25.4배 · 39.37배 다른 크기)
+   */
   async restore(d: StepDoc): Promise<boolean> {
     const data = d.recentKey ? await storedTweaks(this.host.recent.backend, d.recentKey) : null;
-    return !!data && this.of(d).absorb(data);
+    return !!data && this.of(d).absorb(data, savedScale((data as { unit?: unknown }).unit, d.info?.oldUnits, d.scene.units));
   }
 
-  /** 손질을 최근 문서 항목에 남긴다(파일 고르기·끌어다 놓기·최근 문서로 연 것 — 항목이 없으면 하지 않는다) */
+  /** 손질을 최근 문서 항목에 남긴다(파일 고르기·끌어다 놓기·최근 문서로 연 것 — 항목이 없으면 하지 않는다). 520차: 519차 앞 판과 단위가 다른 문서는 단위 낱말 unit도 */
   save(d: StepDoc): void {
-    if (d.recentKey) void storeTweaks(this.host.recent.backend, d.recentKey, d.tweaks?.toJSON() ?? null);
+    const j = d.tweaks?.toJSON() ?? null;
+    const unit = d.scene.units;
+    if (d.recentKey) void storeTweaks(this.host.recent.backend, d.recentKey, j && d.info?.oldUnits && unit !== 'unknown' ? { ...j, unit } : j);
   }
 
   /** 291차: 누르고 있는 되돌리기·다시 하기의 되풀이가 아직 최근 문서 항목에 남기지 않은 문서 */

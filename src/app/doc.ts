@@ -92,6 +92,8 @@ export interface StepInfo {
   header: StepHeader | null;
   /** 원래 파일의 길이 단위 이름(예: millimetre), 모르면 '' */
   lengthUnit: string;
+  /** 520차: 519차 앞 판의 장면 단위(지금 단위와 다를 때만 — 단위 낱말 없는 옛 보기 링크 · 최근 문서 손질을 이 단위로 읽는다) */
+  oldUnits?: 'mm' | 'inch' | 'm';
   entityCount: number | null;
   stats: StepMeta['stats'] | null;
   productCounts: StepMeta['productCounts'];
@@ -498,6 +500,7 @@ export function stepInfo(scene: Scene3d): StepInfo {
     schema: strList(m.schema),
     header,
     lengthUnit: str(m.lengthUnit),
+    ...(m.oldUnits === 'mm' || m.oldUnits === 'inch' || m.oldUnits === 'm' ? { oldUnits: m.oldUnits } : {}),
     entityCount: numOrNull(m.entityCount),
     stats,
     productCounts,

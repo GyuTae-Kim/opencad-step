@@ -305,6 +305,8 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
       pickLabel: () => '',
       // 518차: 고른 것이 없거나 하나도 풀리지 않은 링크는 앞서 고른 것을 푼다(이 시험 밖 — twoways511 ⑪)
       clearSelection: () => false,
+      // 520차: 받은 링크를 이 문서 단위로(이 시험 밖 — extremes265 (7) 520차)
+      linkInUnits: (_d: unknown, l: unknown) => ({ at: l, k: 1 }),
       selectKey: vi.fn(),
       selectBody: () => {},
       selectItems: () => {},
@@ -382,7 +384,7 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const ok = linkApp({ chunk: true, sel: true });
     expect(await ok.apply({ exp: { t: 0.6, mode: 'step' }, exm: 'tweaks' })).toBe(true);
-    expect([(ok.self.tweakTool as { applyLink: ReturnType<typeof vi.fn> }).applyLink.mock.calls, (ok.self.redrawExplode as ReturnType<typeof vi.fn>).mock.calls.length, ok.state.attempts, ok.d.explode, ok.shown()]).toEqual([[[ok.d, 'tweaks']], 1, 1, 0.6, []]);
+    expect([(ok.self.tweakTool as { applyLink: ReturnType<typeof vi.fn> }).applyLink.mock.calls, (ok.self.redrawExplode as ReturnType<typeof vi.fn>).mock.calls.length, ok.state.attempts, ok.d.explode, ok.shown()]).toEqual([[[ok.d, 'tweaks', 1]], 1, 1, 0.6, []]);
     const plain = linkApp({ chunk: false, sel: true });
     expect(await plain.apply({ exp: { t: 0.4, mode: 'all' } })).toBeFalsy();
     expect(plain.shown().map((r) => [r[0], r[3]])).toEqual([[EXPLODE, '다시 시도']]);

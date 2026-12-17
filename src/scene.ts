@@ -27,7 +27,7 @@ import type { GlyphSource } from './strokefont';
 import { readProductProps, type StepProductProps } from './props';
 import { readSavedViews } from './savedviews';
 import { type ContextColor, readStyles } from './styles';
-import { type ContextUnits, contextUnits, DEFAULT_UNITS, sceneUnitMm, sceneUnitOf } from './units';
+import { type ContextUnits, contextUnits, DEFAULT_UNITS, oldSceneUnitOf, sceneUnitMm, sceneUnitOf } from './units';
 import { isWireItemType, type WireGeom, WireSampler } from './wire';
 
 export type { StepPmiSemantic } from './pmi';
@@ -182,6 +182,8 @@ export interface StepMeta {
   };
   /** 길이 단위 이름(원래 파일) */
   lengthUnit: string;
+  /** 520차: 519차 앞 판의 장면 단위(지금 단위와 다를 때만 — units.ts oldSceneUnitOf) */
+  oldUnits?: 'mm' | 'inch' | 'm';
   /** 레이어(있을 때만) */
   layers?: StepLayer[];
   /** PMI(있을 때만) */
@@ -465,11 +467,15 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   let sceneUnits: 'mm' | 'inch' | 'm' | 'unknown' = 'unknown';
   let sceneMm = 1;
   let lengthUnit = '';
+  let oldUnits: StepMeta['oldUnits'];
   const pickUnits = (u: ContextUnits) => {
     if (sceneUnits !== 'unknown' || !u.known) return;
     sceneUnits = sceneUnitOf(u.lengthMm);
     sceneMm = sceneUnitMm(sceneUnits);
     lengthUnit = u.lengthName;
+    // 520차: 519차 앞 판의 장면 단위가 지금과 다르면(데시미터 · 밀 · 피트 · 야드 · 마일 등) 남긴다 — 단위 낱말 없는 옛 보기 링크 · 최근 문서 손질을 그 단위로 읽게
+    const old = oldSceneUnitOf(u.lengthMm);
+    if (old !== sceneUnits) oldUnits = old;
   };
 
   // ── 변환 ──
@@ -1479,6 +1485,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       totalMs: Math.round(now() - t0),
     },
     lengthUnit: lengthUnit || (sceneUnits === 'unknown' ? '' : sceneUnits),
+    ...(oldUnits ? { oldUnits } : {}),
   };
   if (hasLayers) {
     const layers: StepLayer[] = [];

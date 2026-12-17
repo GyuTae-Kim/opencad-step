@@ -100,6 +100,17 @@ export function sceneMm(u: Scene3d['units']): number {
 }
 
 /**
+ * 520차: 남겨 둔 장면 좌표 값(보기 링크 카메라 · 단면 · 손질, 최근 문서 손질)을 지금 문서 단위로 바꾸는 배율 — 적은 단위는 낱말 unit이 있으면 그것,
+ * 없으면 그 값을 쓴 519차 앞 판의 장면 단위(old — 지금과 다를 때만 있음), 그도 없으면 지금 단위(1). 둘 다 알 때만, 아니면 1.
+ * 519차가 데시미터 · 밀 · 피트 · 야드 · 마일 파일의 장면 단위를 바꿔, 옛 판이 만든 링크 · 손질이 25.4배 · 39.37배 다른 크기로 걸렸다
+ */
+export function savedScale(unit: unknown, old: Scene3d['units'] | undefined, now: Scene3d['units']): number {
+  const a = sceneMm((typeof unit === 'string' ? unit : (old ?? now)) as Scene3d['units']);
+  const b = sceneMm(now);
+  return Number.isFinite(a) && Number.isFinite(b) ? a / b : 1;
+}
+
+/**
  * 305차: 입력 칸 값 글(단면 위치·분해 거리 — 언어와 상관없이 점 소수·묶음 없음, 다시 읽는 글): 소수 digits 자리 반올림(Fmt.num과 같은 toFixed), −0은 「0」,
  * 1e21 이상도 지수 없이(전에는 String이 「1e+21」 — 분해 거리 칸은 지수를 받지 않아 다시 읽지 못했다). 화면 언어 꼴인 format.ts plainNum(크기·시간)과 다르다
  */

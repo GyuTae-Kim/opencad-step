@@ -13,6 +13,7 @@
  * - 보기 링크(exm): `양자+낱말:정수[,정수…]+…`. 양자는 조립 대각선의 2⁻¹²(유효 숫자 3자리), 정수는 성분 ÷ 양자. 낱말은 나무 차례로 늘어놓고
  *   앞 낱말의 끝 k마디를 바꾼 것은 `/`를 k번 앞세워 줄인다(`0/3/12/4/7` 다음 `0/3/12/4/8`은 `/8`). TWEAK_LINK_MAX자를 넘으면 담지 않는다(null).
  * - 파일별 저장(최근 문서 항목에 같이 — recent.ts): { v: 1, axes: { 방향: [[낱말, 성분…], …] } }. 되돌리기 단계는 남기지 않는다.
+ *   520차: 519차 앞 판과 장면 단위가 다른 문서는 성분을 적은 장면 단위 unit('mm' · 'inch' · 'm')도 — 없으면 519차 앞 단위로 남긴 것(explodetool.ts restore가 배율을 준다).
  * - 쳐 넣은 거리(43차 — SketchUp 값 상자처럼 끄는 동안이나 막 끈 뒤): parseTypedLengths가 글을 장면 단위 수로 읽고, typedDelta가 이번 끌기로
  *   누른 점이 옮길 세계 이동(밀대에서 보이는 거리 — 끄는 동안 거리 글과 같은 뜻)으로 바꾼다. 막 끈 것은 amend로 같은 되돌리기 단계를 고친다.
  */
@@ -334,6 +335,8 @@ function applyStep(s: TweakSet, step: Step): Step {
 export interface StoredTweaks {
   v: 1;
   axes: Partial<Record<ExplodeAxis, [string, ...number[]][]>>;
+  /** 520차: 성분의 장면 단위(519차 앞 판과 단위가 다른 문서만) */
+  unit?: 'mm' | 'inch' | 'm';
 }
 
 const same = (a: Comps | null | undefined, b: Comps | null | undefined): boolean => (!a || !b ? !a && !b : a.length === b.length && a.every((v, i) => v === b[i]));
@@ -511,8 +514,8 @@ export class ExplodeTweaks {
     return any ? { v: 1, axes } : null;
   }
 
-  /** 저장해 둔 손질 받기: 손질도 되돌리기·다시 하기 단계도 없는 방향만 채운다(링크로 이미 받았거나 끈 것은 그대로). 채웠으면 true */
-  absorb(data: unknown): boolean {
+  /** 저장해 둔 손질 받기: 손질도 되돌리기·다시 하기 단계도 없는 방향만 채운다(링크로 이미 받았거나 끈 것은 그대로). 채웠으면 true. 520차: 성분은 k배(남긴 단위 → 이 문서 단위) */
+  absorb(data: unknown, k = 1): boolean {
     const axes = (data as { v?: unknown; axes?: unknown } | null)?.v === 1 ? (data as StoredTweaks).axes : null;
     if (!axes || typeof axes !== 'object') return false;
     let got = false;
@@ -522,7 +525,7 @@ export class ExplodeTweaks {
       const s = this.setOf(a);
       for (const e of list) {
         if (!Array.isArray(e) || !isTweakToken(e[0])) continue;
-        const c = e.slice(1);
+        const c = k === 1 ? e.slice(1) : e.slice(1).map((v) => (typeof v === 'number' ? v * k : v));
         if (okComps(c, tweakDims(a)) && !isZero(c)) s.moves.set(e[0], c);
       }
       got ||= s.moves.size > 0;
@@ -578,8 +581,8 @@ export function encodeTweakLink(moves: ReadonlyMap<string, Comps>, quantum: numb
   return s.length <= max ? s : null;
 }
 
-/** 보기 링크 글(exm 값) → [낱말, 성분](성분 수가 dims가 아니거나 꼴이 틀린 항목은 건너뛴다). 양자가 틀리면 null */
-export function decodeTweakLink(s: string, dims: number): [string, number[]][] | null {
+/** 보기 링크 글(exm 값) → [낱말, 성분](성분 수가 dims가 아니거나 꼴이 틀린 항목은 건너뛴다). 양자가 틀리면 null. 520차: 성분은 scale배(링크 단위 → 문서 단위) */
+export function decodeTweakLink(s: string, dims: number, scale = 1): [string, number[]][] | null {
   const parts = s.split('+');
   const q = Number(parts[0]);
   if (!parts[0] || !(q > 0) || !Number.isFinite(q)) return null;
@@ -602,7 +605,7 @@ export function decodeTweakLink(s: string, dims: number): [string, number[]][] |
     const nums = p.slice(i + 1).split(',').map((x) => (x === '' ? NaN : Number(x)));
     if (nums.length !== dims || !nums.every((v) => Number.isInteger(v) && Math.abs(v) <= 1e9) || isZero(nums)) continue;
     // 258차: 곱한 성분도 손질 파일·최근 문서 길과 같은 한도(okComps — 유한·1e15 밑)만 — 남이 만든 큰 양자(1e300 등)로 Infinity·1e16 mm 이동이 손질 표에 들었다
-    const c = nums.map((v) => v * q);
+    const c = nums.map((v) => v * q * scale);
     if (okComps(c, dims)) out.push([k, c]);
   }
   return out;

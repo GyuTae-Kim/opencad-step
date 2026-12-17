@@ -5,6 +5,7 @@
  * (가) 잡히지 않은 예외·끝없는 반복·NaN·Infinity가 화면·카메라에 없고, (나) 맞춤 보기·분해·단면·정보 탭·질량 속성·간섭·보기 링크·여는 알림이 0 나눔 없이 쓸 만한 값을 내며,
  * (다) 아주 큰·작은 값의 글이 읽을 만하고(「1e+…」·0이 아닌 값의 「0」 없음), (라) 원점에서 먼 모델에서 앱 쪽 셈이 정밀도를 잃지 않는다
  * (515차: STL 내보내기도 — 원점 가까이로 옮겨 담고 옮긴 거리를 알린다).
+ * 520차: (7)의 데시미터 · 피트 파일에서 옛 판(519차 앞 — 장면 단위 in · m)이 만든 보기 링크와 최근 문서 분해 손질이 같은 크기로 걸린다(단위 낱말 u).
  * - 1부 소스 글: 범위 낱말·while 반복 셈(README·.runtime 표와 같다 — 새 자리면 실패)과 265차 고침 줄.
  * - 2부 순수: (라) 관성(원점에 둔 것과 1e9에 둔 같은 정육면체), 보기 링크 대상점·단면 위치, 최소 거리 다듬기의 잘린 경계 허용치, 접점·교차점 붙잡기(43차 교차 장면을 통째로
  *   1e9 옮긴 것), 통과 근거(분해 계획·간섭·겹친 부피·부피 0·고윳값·정확도 글·Fmt 큰 값).
@@ -35,6 +36,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import { overlapVolume } from '../../src/app/overlap';
 import { accuracyText, physProps, symEigen3 } from '../../src/app/physics';
+import type { RecentBackend, RecentEntry } from '../../src/app/recent';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { decodeViewLink, encodeViewLink } from '../../src/app/viewlink';
 import { stepToSceneDeferred } from '../../src/scene';
@@ -359,6 +361,19 @@ function coincident(): string {
   w.place(root, block, g1, 'block-1');
   w.place(root, block, g2, 'block-2');
   return w.toString('pair.stp');
+}
+
+/** 520차: 블록 둘(둘째는 X로 5 옮김) 조립 — 길이 단위는 SI 접두어 si(분해 손질 낱말 0/0 · 0/1) */
+function pairText(name: string, si: string): string {
+  const w = new StepText();
+  const ctx = w.context('mm');
+  const block = w.product('block', [cube(w, 3, [0, 0, 0], 'body').solid], ctx);
+  const g1 = w.ax2([0, 0, 0]);
+  const g2 = w.ax2([5, 0, 0]);
+  const root = w.product(name, [g1, g2], ctx, 'SHAPE_REPRESENTATION');
+  w.place(root, block, g1, 'block-1');
+  w.place(root, block, g2, 'block-2');
+  return w.toString(`${name}.stp`).replace('SI_UNIT(.MILLI.,.METRE.)', `SI_UNIT(.${si}.,.METRE.)`);
 }
 
 /** 해석 결과의 범위를 깨뜨려 줄 파일 이름(8) */
@@ -693,6 +708,110 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
       '≈ 36 × 36 × 36 in',
     ]);
   }, 30_000);
+
+  it('(7) 520차 옛 보기 링크 · 최근 문서 손질(단위 낱말 없음): 519차 앞 장면 단위(3 dm은 in, 3 ft는 m)로 적힌 값으로 읽어 같은 크기로 건다, 새 링크 · 손질은 낱말 unit을 담는다', async () => {
+    const IN = 25.4;
+    const viewer = () => app.viewer!;
+    /** 카메라 대상점 · 거리와 단면 위치를 기준(ref)에 견준 비(소수 4자리) */
+    const ratios = (ref: number[]): number[] => {
+      const c = viewer().getCamera();
+      return [...c.target, c.distance, viewer().section?.offset ?? NaN].map((x, i) => Number((x / ref[i]!).toFixed(4)));
+    };
+    /** 옛 판이 지금 보기와 X 단면(위치 off)을 담았을 링크(값 ÷ k — 옛 단위로) */
+    const oldLink = (k: number, off: number): string => {
+      const c = viewer().getCamera();
+      return `#${encodeViewLink({ cam: { target: c.target.map((x) => x / k) as V3, distance: c.distance / k, yaw: c.yaw, pitch: c.pitch, projection: c.projection }, sec: { normal: [1, 0, 0], offset: off / k } })}`;
+    };
+    const copied = async (): Promise<string> => {
+      clip.text = null;
+      await app.copyViewLink();
+      await settle();
+      return new URL(clip.text ?? 'http://x/').hash;
+    };
+    const got: Record<string, unknown> = {};
+    // 3 dm 정육면체(지금 mm · 옛 in): 옛 링크(in 값)를 걸면 카메라 · 단면이 맞춤 보기와 같은 크기
+    expect(await open('dm.stp', model('dm', cubeAt(3), { si: 'DECI' }))).toBe(true);
+    app.fit();
+    await settle();
+    const c0 = viewer().getCamera();
+    const ref = [...c0.target, c0.distance, 150];
+    await app.applyViewLink(decodeViewLink(oldLink(IN, 150))!);
+    await settle();
+    got.dmOld = ratios(ref);
+    // 새 링크는 unit:mm을 담고, 되걸면 같은 자리
+    app.fit();
+    await settle();
+    app.setSectionAxis('x');
+    app.setSectionPosition(0.5);
+    await settle();
+    const fresh = await copied();
+    got.dmNewU = /[;=]unit:mm(?:;|$)/.test(fresh);
+    app.setSectionAxis(null);
+    viewer().setCamera({ ...viewer().getCamera(), distance: c0.distance * 7, target: [0, 0, 0] });
+    await app.applyViewLink(decodeViewLink(fresh)!);
+    await settle();
+    got.dmNew = ratios(ref);
+    // 3 ft 정육면체(지금 in · 옛 m): 옛 링크(m 값)
+    const foot = model('foot', cubeAt(3), { unit: 'inch' }).replace("CONVERSION_BASED_UNIT('INCH'", "CONVERSION_BASED_UNIT('FOOT'").replace('LENGTH_MEASURE(25.4)', 'LENGTH_MEASURE(304.8)');
+    expect(await open('foot.stp', foot)).toBe(true);
+    app.fit();
+    await settle();
+    const f0 = viewer().getCamera();
+    await app.applyViewLink(decodeViewLink(oldLink(1000 / IN, 18))!);
+    await settle();
+    got.ftOld = ratios([...f0.target, f0.distance, 18]);
+    // mm 파일은 낱말 없이 전과 같은 링크
+    expect(await open('mm.stp', model('mm', cubeAt(3)))).toBe(true);
+    got.mmU = (await copied()).includes('unit:');
+    // 최근 문서 손질: 옛 판이 남긴 손질(in 값 1)과 옛 링크 손질(in 값 2)을 블록 둘 dm 조립에 — 받으면 mm 25.4 · 50.8,
+    // 되돌린 뒤 남긴 손질은 unit: 'mm'을 담고 다시 열면 그대로
+    const store = new Map<string, RecentEntry>();
+    const mem: RecentBackend = {
+      entries: async () => [...store.values()].map((e) => ({ ...e })),
+      put: async (e) => void store.set(e.id, { ...e }),
+      touch: async (e) => void store.set(e.id, { ...e }),
+      data: async () => null,
+      remove: async (ids) => ids.forEach((id) => store.delete(id)),
+      clear: async () => store.clear(),
+    };
+    // 앱과 분해 손질 도구가 함께 든 최근 문서 저장소의 백엔드만 이 시험 동안 메모리로(jsdom은 IndexedDB 없음 — null)
+    const own = (app as unknown as { recent: { backend: RecentBackend | null } }).recent;
+    const keep = own.backend;
+    own.backend = mem;
+    try {
+      const pair = pairText('pairdm', 'DECI');
+      const id = `pairdm.stp:${enc.encode(pair).length}`;
+      store.set(id, { id, name: 'pairdm.stp', size: enc.encode(pair).length, time: 1, explode: { v: 1, axes: { x: [['0/1', 1]] } } });
+      const moved = (): number | undefined => app.doc?.tweaks?.moves('x').get('0/1')?.[0];
+      expect(await open('pairdm.stp', pair)).toBe(true);
+      await settle();
+      got.recentOld = moved();
+      await app.applyViewLink(decodeViewLink('#view=exp:100,step,x;exm:0.01+0/1:200')!);
+      await settle();
+      got.linkOld = moved();
+      app.tweakTool!.undo();
+      await settle();
+      got.saved = store.get(id)?.explode;
+      expect(await open('pairdm.stp', pair)).toBe(true);
+      await settle();
+      got.recentNew = moved();
+    } finally {
+      own.backend = keep;
+    }
+    process.stderr.write(`[r520] ${JSON.stringify(got)}\n`);
+    expect(found).toEqual([]);
+    expect(got).toEqual({
+      dmOld: [1, 1, 1, 1, 1],
+      dmNewU: true,
+      dmNew: [1, 1, 1, 1, 1],
+      ftOld: [1, 1, 1, 1, 1],
+      mmU: false,
+      recentOld: 25.4,
+      linkOld: 50.8,
+      saved: { v: 1, axes: { x: [['0/1', 25.4]] }, unit: 'mm' },
+      recentNew: 25.4,
+    });
+  }, 40_000);
 
   it('(8) 깨진 범위(NaN): 이미 있는 범위 경고가 정보 탭 경고와 연 뒤 알림에 들고, 정보 탭 범위는 「—」(NaN 글 없음)', async () => {
     expect(await open(BAD_BOUNDS, model('bad', cubeAt(3)))).toBe(true);
