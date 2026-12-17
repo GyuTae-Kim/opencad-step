@@ -87,6 +87,8 @@ function fake(o: Opts = {}): Fake {
     pickLabel: () => '',
     // 518차: 고른 것이 없거나 하나도 풀리지 않은 링크는 앞서 고른 것을 푼다(이 시험 밖 — twoways511 ⑪)
     clearSelection: () => false,
+    // 520차: 받은 링크를 이 문서 단위로(이 시험 밖 — extremes265 (7) 520차)
+    linkInUnits: (_d: unknown, l: unknown) => ({ at: l, k: 1 }),
     selectKey: (k: string) => void picked.push(`key:${k}`),
     selectBody: (b: string) => void picked.push(`body:${b}`),
     selectItems: (ids: string[]) => void picked.push(...ids),

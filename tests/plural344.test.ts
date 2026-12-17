@@ -55,7 +55,7 @@ const templates = Object.keys(EN).filter((k) => /\{\d+\} ?(?:개|쌍|곳|줄|번
 const fill = (key: string, n: number): string => key.replace(/\{\d+\}/g, String(n));
 /** 코드가 1을 넣지 않는 수 틀(코드 근거는 i18n-plural215 ONE_OK가 소스 글로 고정) — 영어·독일어 모두 */
 const NOT_ONE: Record<string, string> = {
-  'ZIP 안 STEP 파일 {0}개 가운데 가장 큰 {1}을(를) 열었습니다(나머지: {2}{3}).': '후보가 둘 이상일 때만(archive.ts cands.length > 1)',
+  'ZIP 안 STEP 파일 {0}개 가운데 가장 큰 {1}을(를) 열었습니다. 나머지: {2}': '후보가 둘 이상일 때만(archive.ts cands.length > 1)',
   '{0} ({1} 바이트)': '정보 탭의 연 STEP 파일 크기 — 형상 든 파일이라 늘 수백 바이트 넘음',
   '{0}줄 가운데 처음 {1}줄만 보입니다. 더 보거나, 접거나, 위 칸에서 이름으로 거르십시오.': '줄이 잘렸을 때만 — {1}은 TREE_LIMIT 50,000의 배수',
   '고른 것이 많아 형상 {0}개 가운데 {1}개만 담았습니다.': '담은 수 < 고른 수일 때만({0} ≥ 2, {1}은 SEL_MAX_CHARS 1,500자 안의 수)',

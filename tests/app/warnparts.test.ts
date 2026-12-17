@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { translate } from '../../site/i18n.mjs';
+import { clipText, FILE_TEXT_MAX, isolateText } from '../../src/app/ftext';
 import { warningNodes, warningPieces } from '../../src/app/warnparts';
 import { stepToScene } from '../../src/index';
 import { cylinder, StepText } from '../stepText';
@@ -77,13 +78,19 @@ describe('해석기 경고 안의 까닭 조각', () => {
     }
   });
 
-  it('ZIP에서 고른 파일 안내는 다섯 개 넘는 나머지를 언어와 무관한 꼴(… +N)로 적어 네 언어에서 한국어가 남지 않는다', () => {
-    const note = 'ZIP 안 STEP 파일 8개 가운데 가장 큰 a.stp을(를) 열었습니다(나머지: b.stp, c.stp, d.stp, e.stp, f.stp, … +2).';
-    for (const lang of LANGS) {
-      const out = translate(note, lang);
-      expect(out, lang).not.toMatch(hangul);
-      expect(out).toContain('f.stp, … +2');
-    }
+  it('ZIP에서 고른 파일 안내는 나머지 이름을 모두 문장 끝 자리에 담아(520차) 정보 탭이 1,000자에서 자른 줄도 네 언어에서 한국어가 남지 않는다', () => {
+    // 520차: 전에는 다섯 개 뒤를 「, … +N」으로 줄였다(여섯째부터의 이름은 볼 길이 없음). 틀 끝이 「).」이던 꼴은 자른 줄(clipText — 끝 「…」)이 틀에 맞지 않아 한국어로 남았다
+    const names = Array.from({ length: 200 }, (_, i) => isolateText(`part-${i}.stp`));
+    const note = `ZIP 안 STEP 파일 201개 가운데 가장 큰 ${isolateText('a.stp')}을(를) 열었습니다. 나머지: ${names.join(', ')}`;
+    const cut = clipText(note);
+    expect([note.length > FILE_TEXT_MAX, cut.endsWith('…')]).toEqual([true, true]);
+    for (const lang of LANGS)
+      for (const w of [note, cut]) {
+        const out = translate(w, lang);
+        expect(out, lang).not.toMatch(hangul);
+        expect(out).toContain(names[0]);
+      }
+    expect(translate(note, 'en').endsWith(names[199]!)).toBe(true);
   });
 
   it('화면 노드: 한국어 조각만 따로 감싸고(다국어 층이 조각마다 옮기게) 글은 그대로', () => {

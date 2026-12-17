@@ -48,7 +48,8 @@ describe('움직임 줄이기(61차 — 코어 animate auto·flyTo)', () => {
     expect(app.match(/void v\.flyTo\(/g)).toHaveLength(3);
     expect(app).not.toMatch(/animateCamera|reducedMotion/);
     // 링크로 연 보기는 바로(움직이지 않는다)
-    expect(app).toMatch(/v\.setCamera\(\{ \.\.\.v\.getCamera\(\), \.\.\.link\.cam/);
+    // 520차: 받은 링크를 이 문서 단위로 바꾼 at(linkInUnits)의 카메라
+    expect(app).toMatch(/v\.setCamera\(\{ \.\.\.v\.getCamera\(\), \.\.\.at\.cam/);
     expect(existsSync(join(__dirname, '../../src/app/motion.ts'))).toBe(false);
   });
 

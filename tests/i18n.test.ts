@@ -322,7 +322,7 @@ describe('language URLs and UI presentation', () => {
     const jaFullColonKnown = [
       '3D 셰이더 연결 실패: {0}',
       '3D 셰이더 컴파일 실패: {0}',
-      'ZIP 안 STEP 파일 {0}개 가운데 가장 큰 {1}을(를) 열었습니다(나머지: {2}{3}).',
+      'ZIP 안 STEP 파일 {0}개 가운데 가장 큰 {1}을(를) 열었습니다. 나머지: {2}',
       '{0}: STEP 파일(.stp·.step·.p21, 압축 .stp.gz·.stpZ·.zip)만 열 수 있습니다.',
       '{0}: 파일을 열지 못했습니다.',
       '문법 오류로 건너뛴 문장 {0}개',

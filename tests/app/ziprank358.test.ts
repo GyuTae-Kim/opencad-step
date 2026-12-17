@@ -22,7 +22,7 @@ function cubeStep(): Uint8Array {
 const big = cubeStep();
 const tiny = enc('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n');
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
-const note = `ZIP 안 STEP 파일 2개 가운데 가장 큰 ${isolateText('big.stp')}을(를) 열었습니다(나머지: ${isolateText('tiny.stp')}).`;
+const note = `ZIP 안 STEP 파일 2개 가운데 가장 큰 ${isolateText('big.stp')}을(를) 열었습니다. 나머지: ${isolateText('tiny.stp')}`;
 
 describe('ZIP 안 STEP 여럿 — 가장 큰 것을 목록 크기 칸만 믿지 않고 고른다(358차)', () => {
   it('저장(방식 0) 항목의 목록 크기가 0(모름)이면 실제 바이트(압축 크기)로 견준다', async () => {

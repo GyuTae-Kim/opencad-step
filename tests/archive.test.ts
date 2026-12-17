@@ -78,7 +78,14 @@ describe('inflate·unpackStep', () => {
     expect(u.notes[0]).toMatch(/STEP 파일 2개 가운데 가장 큰/);
     // 212차: 항목 이름(파일 글)은 FSI…PDI로 갇힌다(앱 글 칸 — 오류 칸 detail·경고 목록에서 이름이 사전 열쇠와 같아도 그대로, isolateText와 같은 꼴)
     const other = want === 'dir/big.stp' ? 'dir/small.STEP' : 'dir/big.stp';
-    expect(u.notes[0]).toContain(`가장 큰 ${isolateText(want)}을(를) 열었습니다(나머지: ${isolateText(other)}).`);
+    expect(u.notes[0]).toContain(`가장 큰 ${isolateText(want)}을(를) 열었습니다. 나머지: ${isolateText(other)}`);
+  });
+
+  it('520차 ZIP 안 STEP 여덟: 알림이 나머지 일곱 이름을 모두 담는다(전에는 다섯 뒤 「, … +2」 — 여섯째부터의 이름은 어디서도 볼 수 없었다)', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x) => `part-${x}.stp`);
+    const z = makeZip([{ name: 'main.stp', data: step }, ...names.map((name) => ({ name, data: enc('ISO-10303-21;'), method: 0 as const }))]);
+    const u = await unpackStep(z);
+    expect([u.entry, u.notes]).toEqual(['main.stp', [`ZIP 안 STEP 파일 8개 가운데 가장 큰 ${isolateText('main.stp')}을(를) 열었습니다. 나머지: ${names.map(isolateText).join(', ')}`]]);
   });
 
   it('ZIP64 끝 목록과 ZIP 안의 .stp.gz', async () => {

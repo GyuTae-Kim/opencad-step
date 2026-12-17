@@ -175,9 +175,8 @@ function joinCounts(files: [string, string][]): Record<string, number> {
  * 237차에 고친 것: app.ts 상태 막대 piece `': '` 둘(이름 없는 PMI·고른 묶음 — 중국어 화면에서 같은 칸·말풍선의 「：」과 갈림) → 있는 틀 하나로(아래 (나)).
  */
 const JOINS: Record<string, number> = {
-  // 뺌: ZIP 안 파일 이름 목록(열기 오류 알림·ZIP 안내의 자리 값)과 그 끝 「, … +N」
+  // 뺌: ZIP 안 파일 이름 목록(열기 오류 알림·ZIP 안내의 자리 값). 520차: ZIP 안내가 나머지 이름을 모두 담아 그 끝 「, … +N」(tmpl ', ') 하나가 빠짐
   "archive.ts join ', '": 2,
-  "archive.ts tmpl ', '": 1,
   // 뺌: PMI 값 글(공차 | 데이텀 — 파일 자료)
   "pmi.ts join ' | '": 1,
   // 뺌: STEP 속성 값 목록(파일 글)
@@ -280,11 +279,12 @@ const JOINS: Record<string, number> = {
 describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', () => {
   // STEP STL 변환 쪽: 결과 칸 제목·결과 줄 조각 넷(piece 2·tmpl 2)을 더해 92 → 96. 규격 부품 CAD 쪽: 크기 고르기 글 셋·STEP 파일 설명 하나(tmpl 4) 96 → 100
   // 515차: 먼 모형의 STL 옮김 알림 틀 둘 · 변환 쪽 결과 줄 하나 · 그 조각 틀 둘(tmpl 5) 100 → 105
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 105자리(piece 22·join 19·tmpl 64), 새 자리는 판정과 함께 표에', () => {
+  // 520차: ZIP 안내의 「, … +N」 틀 하나를 뺌(나머지 이름을 모두 담음 — tmpl 1) 105 → 104
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 104자리(piece 22·join 19·tmpl 63), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 19, 64]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 19, 63]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

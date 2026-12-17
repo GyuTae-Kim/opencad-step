@@ -27,7 +27,7 @@ import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type Ope
 import type { TouchAim } from './aim';
 import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, OFFLINE_NOTE, offlineBare, offlineNoted, once, page, pushToast } from './dom';
 import { clipText, fileSpan, isolateText } from './ftext';
-import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
+import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
 import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, snapOnEdge, type EdgePick } from './edges';
@@ -57,7 +57,7 @@ import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
 import type { ExplodeControls } from './explodebar';
 import type { ExplodeTweakTool } from './explodetool';
 import type { MeasureRecord } from './export';
-import { decodeViewLink, viewUrl, type ViewLink } from './viewlink';
+import { decodeViewLink, scaleViewLink, viewUrl, type ViewLink } from './viewlink';
 import { triRanges, withTris, type CheckRequest, type CheckResponse, type InterferencePair } from './interference';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { PanelResizer } from './resize';
@@ -3268,6 +3268,9 @@ export class StepApp {
       const st = v.section;
       if (st) link.sec = { normal: st.normal, offset: st.offset };
     }
+    // 520차: 519차 앞 판과 장면 단위가 다른 문서(데시미터 · 피트 등)면 값의 단위 낱말(unit) — 받는 쪽이 낱말 없는 링크를 그 옛 단위로 읽는다
+    const units = d?.scene.units;
+    if (d?.info.oldUnits && units && units !== 'unknown') link.unit = units;
     const ids = d ? selectionItemIds(d) : [];
     let kept = ids.length;
     // 517차: 고른 표현 PMI(나무에 없어 sel 낱말에 들지 않는다 — PMI 탭 차례 번호로). 전에는 담지 않아 PMI만 고르면 받는 쪽이 아무것도 고르지 않았다
@@ -3493,11 +3496,13 @@ export class StepApp {
     // 259차: 조각을 기다리는 사이 다른 링크가 오면(hashchange 둘) 앞 것은 깬 자리에서 그만둔다 — 늦게 깬 앞 링크가 뒤 링크 위에 손질·고른 것·격리를 덮었다
     this.applyingLink = link;
     let ok = true;
-    if (link.cam) {
-      v.setProjection(link.cam.projection);
-      v.setCamera({ ...v.getCamera(), ...link.cam, target: [...link.cam.target] });
+    // 520차: 링크 값을 이 문서 단위로(linkInUnits — 손질은 아래 applyLink에 같은 배율)
+    const { at, k } = this.linkInUnits(d, link);
+    if (at.cam) {
+      v.setProjection(at.cam.projection);
+      v.setCamera({ ...v.getCamera(), ...at.cam, target: [...at.cam.target] });
     }
-    if (link.sec) v.setSection(link.sec);
+    if (at.sec) v.setSection(at.sec);
     // 분해는 링크대로(방식·방향과 정도 — 분해 조각을 아직 받지 않았으면 받은 뒤 걸린다, 방향이 없는 링크는 사방), 링크에 없으면 접는다.
     // 화면 방향은 링크에 담긴 카메라 각으로(없으면 위에서 맞춘 링크의 카메라 — 곧 지금 카메라로)
     if (link.exp) {
@@ -3518,7 +3523,7 @@ export class StepApp {
       if (this.applyingLink !== link) return;
       if (this.doc !== d) return;
       if (ok && link.exm) {
-        this.tweakTool?.applyLink(d, link.exm);
+        this.tweakTool?.applyLink(d, link.exm, k);
         this.redrawExplode();
       }
     } else if (d.explode || this.explodeOpen) this.toggleExplode(false);
@@ -3579,6 +3584,15 @@ export class StepApp {
     // 446차: 낱말 일부가 이 문서에 없으면(전에는 true라 고른 것을 다 걸었다고 했다). 517차: 이 문서에 없는 PMI 번호도(범위가 가리킨 수보다 적게 풀림)
     const lost = [link.psel, pmiIsoSpans].some((s, i) => (s ?? []).reduce((n, [a, b]) => n + b - a + 1, 0) > ([pmiSel, pmiIso][i]?.length ?? 0));
     return ok && (r?.missing || own?.missing || lost ? 'partial' : true);
+  }
+
+  /**
+   * 520차: 받은 보기 링크를 이 문서 단위로 — 단위 낱말(unit)이 없으면 519차 앞 판의 장면 단위(doc oldUnits)로 적힌 것. 카메라 · 단면은 바꾼 링크(at)로, 손질은 배율 k로.
+   * 전에는 519차가 장면 단위를 바꾼 데시미터 · 밀 · 피트 · 야드 · 마일 파일에서 옛 판이 만든 링크가 25.4배 · 39.37배 다른 크기로 걸렸다
+   */
+  private linkInUnits(d: StepDoc, link: ViewLink): { at: ViewLink; k: number } {
+    const k = savedScale(link.unit, d.info.oldUnits, d.scene.units);
+    return { at: scaleViewLink(link, k), k };
   }
 
   /**
