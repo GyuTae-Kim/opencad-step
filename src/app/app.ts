@@ -3484,6 +3484,7 @@ export class StepApp {
    * 225차: 다 걸었으면 true — 고른 것·분해 조각을 받지 못했거나(그 알림과 다시 시도가 대신) 그새 다른 문서면 아니다(주소의 보기 안내는 true일 때만 — showDoc)
    * 445차: 고른 것이 이 문서에서 풀리지 않았으면(다른 파일의 링크 등) 나머지를 다 걸었을 때 'missing'(주소의 보기 안내가 고른 것을 뺀다)
    * 446차: 고른 것 낱말 가운데 일부만 풀렸으면(풀린 것만 고른다) 'partial'(안내가 빠진 고른 것이 있다고 알린다)
+   * 518차: 고른 것이 없거나 이 문서에서 하나도 풀리지 않으면 앞서 고른 것을 푼다(고른 것도 링크대로)
    */
   async applyViewLink(link: ViewLink): Promise<boolean | 'missing' | 'partial' | undefined> {
     const v = this.viewer;
@@ -3534,9 +3535,11 @@ export class StepApp {
     const pmiSel = this.pmiAt(d, link.psel);
     const pmiIsoSpans = mode === 'dim' ? link.pdim : link.piso;
     const pmiIso = this.pmiAt(d, pmiIsoSpans);
+    // 518차: 고른 것도 링크대로 — 고른 것이 없는 링크는 받는 쪽이 앞서 고른 것(부품 · PMI · 여러 개 · 면)을 푼다(전에는 격리 · 숨김 · 레이어 · PMI만 링크대로 바뀌고 고른 것은 남았다)
     if (!link.sel && !isoTokens && !link.hid && !link.psel && !pmiIsoSpans) {
       this.unisolate();
       this.putVis(d.vis.userHidden, []);
+      this.clearSelection();
       return ok;
     }
     // 224차: 낱말 조각을 받지 못하면 알림과 「다시 시도」(링크를 처음부터 다시 적용)만 — 고른 것·격리는 그대로(카메라·단면·분해는 이미 걸었다)
@@ -3563,7 +3566,7 @@ export class StepApp {
       } else if (r?.body && !pmiSel.length) this.selectBody(r.body);
       else this.selectItems(picks, this.pickLabel(d, picks));
       this.panel.onSelection(true);
-    }
+    } else this.clearSelection(); // 518차: 링크에 고른 것이 없거나 이 문서에서 하나도 풀리지 않음 — 앞서 고른 것을 남기지 않는다
     // 격리는 링크대로: 열린 문서에서 해시만 바뀌어도 앞서 한 격리를 풀고 링크의 고른 것으로 다시
     if (own || pmiIsoSpans || picks.length || !iso) this.unisolate();
     if (pmiIso.length) this.isolate([...(own?.ids ?? []), ...pmiIso], this.pickLabel(d, [...(own?.ids ?? []), ...pmiIso]), mode);

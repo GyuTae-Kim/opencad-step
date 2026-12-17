@@ -151,8 +151,8 @@ export function readStyles(f: StepFile): StyleInfo {
     }
     return { rgb, alpha, curve };
   };
-  const apply = (type: string) => {
-    for (const id of f.idsOfType(type)) {
+  const apply = (ids: readonly number[]) => {
+    for (const id of ids) {
       const e = f.get(id);
       if (!e || e.parts) continue;
       const item = refId(e.args[2]);
@@ -166,8 +166,33 @@ export function readStyles(f: StepFile): StyleInfo {
       }
     }
   };
-  apply('STYLED_ITEM');
-  apply('OVER_RIDING_STYLED_ITEM');
+  apply(f.idsOfType('STYLED_ITEM'));
+  // 518차: 덮어쓰기는 덮어쓴 양식 항목(over_ridden_style) 뒤에 — 덮어쓴 것이 또 덮어쓰기면 그 사슬 차례대로(ISO 10303-46 over_riding_styled_item),
+  // 파일의 개체 차례 · 번호와 상관없이. 전에는 파일 차례대로 걸어, 덮어쓴 것을 다시 덮어쓴 항목이 앞에 적히면 가운데 색이 남았다(같은 뜻 다른 꼴 — samemeaning513 ⑨)
+  const rank = new Map<number, number>();
+  const rankOf = (id: number): number => {
+    const path: number[] = [];
+    const onPath = new Set<number>();
+    let x = id;
+    let base = 0;
+    for (;;) {
+      const known = rank.get(x);
+      if (known !== undefined) {
+        base = known;
+        break;
+      }
+      const e = f.get(x);
+      // 사슬 끝(덮어쓰기가 아닌 양식 항목 · 없는 번호)이나 깨진 파일의 순환은 0
+      if (!e || e.parts || e.type !== 'OVER_RIDING_STYLED_ITEM' || onPath.has(x)) break;
+      path.push(x);
+      onPath.add(x);
+      x = refId(e.args[3]);
+    }
+    for (let i = path.length - 1; i >= 0; i--) rank.set(path[i]!, ++base);
+    return rank.get(id) ?? 0;
+  };
+  // 같은 차례끼리는 파일 차례 그대로(안정 정렬)
+  apply([...f.idsOfType('OVER_RIDING_STYLED_ITEM')].sort((a, b) => rankOf(a) - rankOf(b)));
   // 자리(인스턴스)별 덮어쓰기: (이름, 양식, 항목, 덮어쓸 양식, style_context) — 항목 전체가 아니라 그 자리에서만 쓴다
   const contextColors: ContextColor[] = [];
   for (const id of f.idsOfType('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM')) {

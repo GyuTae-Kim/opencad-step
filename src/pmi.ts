@@ -286,8 +286,10 @@ export function aspectFaces(f: StepFile): (aspect: number) => number[] {
     const out = new Set<number>();
     const seen = new Set<number>([aspect]);
     const queue = [aspect];
-    while (queue.length && seen.size < 256) {
-      const x = queue.shift()!;
+    // 518차: 들른 측면 수로 멈추지 않는다 — 전에는 256개에서 멈춰 구성 측면이 255개 넘는 복합 측면(구멍 무리 등)은 첫 걸음에서 멈춰 면을 하나도 잇지 못했다
+    // (이름 단추 · 이어진 면 수가 없음). 들른 것은 seen으로 한 번만, 같은 측면은 cache로 한 번만이라 그 측면에서 닿는 측면 수에 비례(앞에서 빼는 shift 대신 차례 번호)
+    for (let qi = 0; qi < queue.length; qi++) {
+      const x = queue[qi]!;
       for (const it of direct.get(x) ?? []) if (isFace(it)) out.add(it);
       // 복합 측면 → 구성 측면, 데이텀 → 데이텀 형체(데이텀을 가리키는 관계의 반대쪽)
       const xe = f.get(x);
@@ -305,11 +307,13 @@ export function aspectFaces(f: StepFile): (aspect: number) => number[] {
 }
 
 /**
- * 의미 PMI 목록(많으면 limit개까지).
+ * 의미 PMI 목록(limit을 주면 그 수까지 — 앱은 주지 않아 모두).
+ * 518차: 기본 한도 2,000을 뺐다 — 치수가 2,000개를 넘으면 나머지 치수와 공차 · 데이텀이 통째로 빠져 PMI 탭 · 정보 탭 수 · PMI 표 CSV에 말없이 없었다
+ * (PMI 탭은 보이는 줄만 그린다 — 54차).
  * 417차: 규격 밖 값 — 수가 아닌 측정값(`1.E400`·`$` — 전: 「?」로 말없이), 위가 아래보다 작은 ± 공차(tolerance_value WR1 밖 — 전: 「-0.05/+0.1」),
  * 음수 기하 공차 크기(geometric_tolerance WR1 밖 — 전: 「-0.05 mm」)는 그 값만 빼고(행·이름·면은 둠) onBad로 「읽지 못해 뺀 부분」에 센다.
  */
-export function semanticPmi(f: StepFile, limit = 2000, onBad: () => void = () => {}): StepPmiSemantic[] {
+export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = () => {}): StepPmiSemantic[] {
   const out: StepPmiSemantic[] = [];
   const facesOf = aspectFaces(f);
   /** 측면들 → 면(빈 것은 빼고) */

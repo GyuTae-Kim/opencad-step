@@ -17,6 +17,8 @@
  * 516차 ⑨ 보기 링크: 표현 PMI 켜고 끄기(상자 · 「표현 PMI 보이기」 · PMI 「숨기기」)도 받는 쪽이 같은 상태로(전에는 열네 짝 가운데 열셋이 달랐다).
  * 517차 ⑩ 보기 링크: 고르거나 격리한 표현 PMI(나무에 없어 sel · iso 낱말에 들지 않음)도 받는 쪽이 같은 상태로 — 전에는 PMI만 격리하면 격리가 빠져 받는 쪽이 모두 봤고,
  *    부품과 함께면 받는 쪽이 그 PMI를 숨겼다(여덟 길 × 받는 쪽 둘이 모두 달랐다).
+ * 518차 ⑪ 보기 링크: 고른 것이 없는 링크(여섯 길)와 이 문서에 없는 고른 것은 받는 쪽이 앞서 고른 것(부품 · PMI · 여러 개 · 면)을 푼다 — 전에는 격리 · 숨김 · PMI는 링크대로
+ *    바뀌는데 고른 것만 남아 스물여섯 짝이 모두 달랐다(보낸 쪽은 고른 것이 없는데 받는 쪽은 강조된 부품을 봄 — 격리 밖 숨은 부품을 고른 채인 짝도).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -777,7 +779,7 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       ['PMI 격리 뒤 부품을 고름', async () => (await pmiRow(1), app.isolateSelection(), app.selectKey('0/1'))],
       ['부품 격리 뒤 PMI를 고름', async () => (app.selectKey('0/0'), app.isolateSelection(), await pmiRow(1))],
     ];
-    /** 받는 쪽이 이미 다른 부품을 흐리게 보던 채(열린 문서에서 해시만 바뀜 — 고른 것이 없는 링크는 받는 쪽 고른 것을 그대로 두므로 고르기는 풂) */
+    /** 받는 쪽이 이미 다른 부품을 흐리게 보던 채(열린 문서에서 해시만 바뀜 — 앞서 고른 것을 남긴 받는 쪽은 518차 ⑪이 따로 봄) */
     const dirty = async (): Promise<void> => {
       app.selectKey('0/2');
       app.isolateSelection('dim');
@@ -825,4 +827,86 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     ]);
     await reset();
   }, 120_000);
+
+  it('⑪ 보기 링크: 고른 것이 없는 링크(그대로 · 숨김 · 격리 · PMI 격리 · PMI 끔)와 이 문서에 없는 고른 것은 받는 쪽이 앞서 고른 것(부품 · PMI · 여러 개 · 면)을 푼다', async () => {
+    const selink = await import('../../src/app/selink');
+    const open = async (): Promise<void> => {
+      expect(await app.openSample()).toBe(true);
+      await settle();
+    };
+    await open();
+    const ids = app.doc!.pmi.presentations.map((p) => p.id);
+    const name = (x: string): string => (ids.includes(x) ? `P${ids.indexOf(x)}` : x);
+    /** [고른 것, 면 · 모서리, 3D 강조, 3D 보임(PMI · 부품), 격리, 흐리게] */
+    const state = (): string => {
+      const d = app.doc!;
+      const hi = inner().hi as { ids?: readonly string[] | null; face?: unknown; edge?: unknown };
+      return [
+        `고름 ${selectionItemIds(d).map(name).join(',') || '-'}`,
+        `면 ${d.face || d.edge ? '있음' : '-'}`,
+        `강조 ${hi.ids?.length ?? 0}${hi.face || hi.edge ? '+면' : ''}`,
+        ids.map((id) => (app.viewer!.isVisible(id) ? '●' : '○')).join(''),
+        d.scene.meshes.map((m) => (app.viewer!.isVisible(m.id) ? '●' : '○')).join(''),
+        `격리 ${d.vis.isolated ? [...d.vis.isolated].map(name).join(',') : '-'}`,
+        `흐리게 ${d.dim ? [...d.dim].map(name).join(',') : '-'}`,
+      ].join(' ');
+    };
+    const pmiRow = async (i: number): Promise<void> => {
+      await tab('pmi');
+      await press(root.querySelectorAll<HTMLButtonElement>('.pmi-grid .vgrid-row .link-btn')[i]!);
+    };
+    // 보낸 쪽: 모두 고른 것 없이 링크를 복사
+    const ways: [string, () => Promise<unknown> | unknown][] = [
+      ['그대로', () => {}],
+      ['숨김', () => (app.selectKey('0/1'), app.hideSelection())],
+      ['격리 뒤 고르기 풂', () => (app.selectKey('0/0'), app.isolateSelection(), app.selectKey(null))],
+      ['흐리게 뒤 고르기 풂', () => (app.selectKey('0/2'), app.isolateSelection('dim'), app.selectKey(null))],
+      ['PMI 격리 뒤 고르기 풂', async () => (await pmiRow(0), app.isolateSelection(), app.selectKey(null))],
+      ['PMI 끔', () => app.setPmiVisible(ids[1]!, false)],
+    ];
+    // 받는 쪽: 열린 문서에서 무엇을 고른 채 해시만 바뀜
+    const mesh = (): string => app.doc!.scene.meshes[0]!.id;
+    const pickers: [string, () => Promise<unknown> | unknown][] = [
+      ['부품을 고른 쪽', () => app.selectKey('0/1')],
+      ['PMI를 고른 쪽', () => pmiRow(2)],
+      ['여러 개를 고른 쪽', () => (app.selectKey('0/0'), app.toggleInSelection([ids[1]!]))],
+      ['면을 고른 쪽', () => (app.toggleFaceMode(true), app.onPick({ kind: 'mesh', id: mesh(), index: 0, point: [0, 0, 0] } as unknown as Pick3d))],
+    ];
+    const got: string[] = [];
+    const want: string[] = [];
+    const links: Record<string, string> = {};
+    for (const [way, make] of ways) {
+      await open();
+      await make();
+      await settle();
+      expect(selectionItemIds(app.doc!), way).toEqual([]);
+      const sent = state();
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      links[way] = decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, '');
+      for (const [who, pick] of pickers) {
+        await open();
+        await pick();
+        await settle();
+        expect(selectionItemIds(app.doc!).length, `${way} · ${who}`).toBeGreaterThan(0);
+        await app.applyViewLink(decodeViewLink(hash)!);
+        await settle();
+        got.push(`${way}(${who}): ${state()}`);
+        want.push(`${way}(${who}): ${sent}`);
+        app.toggleFaceMode(false);
+      }
+    }
+    expect(links).toEqual({ 그대로: '', 숨김: 'hid:0/1', '격리 뒤 고르기 풂': 'iso:0/0', '흐리게 뒤 고르기 풂': 'dim:0/2', 'PMI 격리 뒤 고르기 풂': 'piso:0', 'PMI 끔': 'pmi:1' });
+    // 이 문서에 없는 고른 것(다른 파일의 링크): 안내는 「이 문서에 없습니다」 · 「일부」(445 · 446차) — 받는 쪽은 앞서 고른 것이 아니라 링크의 고른 것 가운데 풀린 것만
+    const missing: string[] = [];
+    for (const h of ['#view=sel:9/9', '#view=psel:7', '#view=sel:9/9;psel:1']) {
+      await open();
+      app.selectKey('0/1');
+      await settle();
+      const r = await app.applyViewLink(decodeViewLink(h)!);
+      await settle();
+      missing.push(`${h} ${String(r)} 고름 ${selectionItemIds(app.doc!).map(name).join(',') || '-'}`);
+    }
+    expect([got, missing]).toEqual([want, ['#view=sel:9/9 missing 고름 -', '#view=psel:7 missing 고름 -', '#view=sel:9/9;psel:1 partial 고름 P1']]);
+    await reset();
+  }, 180_000);
 });
