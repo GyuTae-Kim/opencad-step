@@ -507,3 +507,132 @@ export function diff(a: Got, b: Got, o: { open?: boolean; tree?: boolean; faces?
   same('색 수', a.colors.split(' | ').map((c) => c.split(':')[0]), b.colors.split(' | ').map((c) => c.split(':')[0]));
   return out;
 }
+
+// ───────────────────────── 514차: 쓴 글을 같은 뜻의 다른 꼴로 고치기 ─────────────────────────
+
+/** 괄호 깊이 0의 쉼표로 나눈 인자(따옴표 글 안은 그대로) */
+const splitArgs = (s: string): string[] => {
+  const out: string[] = [];
+  let d = 0;
+  let q = false;
+  let st = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "'") q = !q;
+    if (q) continue;
+    if (c === '(') d++;
+    else if (c === ')') d--;
+    else if (c === ',' && d === 0) {
+      out.push(s.slice(st, i));
+      st = i + 1;
+    }
+  }
+  out.push(s.slice(st));
+  return out;
+};
+const ENT = /^#(\d+)=([A-Z_0-9]+)\((.*)\);$/;
+type Ent = { i: number; id: string; type: string; a: string[] };
+/** 한 줄 개체(`#n=TYPE(…);`)를 고치는 도우미 — 새 개체는 DATA 바로 뒤에 큰 번호로 */
+class Rewrite {
+  readonly lines: string[];
+  private extra: string[] = [];
+  private next = 900_000;
+  constructor(t: string) { this.lines = t.split('\n'); }
+  get(ref: string): Ent | null {
+    const id = ref.replace(/^#/, '');
+    const i = this.lines.findIndex((l) => l.startsWith(`#${id}=`));
+    const m = ENT.exec(this.lines[i] ?? '');
+    return m ? { i, id, type: m[2]!, a: splitArgs(m[3]!) } : null;
+  }
+  put(e: Ent, type = e.type): void { this.lines[e.i] = `#${e.id}=${type}(${e.a.join(',')});`; }
+  add(type: string, a: string[]): string { const id = this.next++; this.extra.push(`#${id}=${type}(${a.join(',')});`); return `#${id}`; }
+  all(type: string): Ent[] {
+    const out: Ent[] = [];
+    this.lines.forEach((l, i) => {
+      const m = ENT.exec(l);
+      if (m?.[2] === type) out.push({ i, id: m[1]!, type, a: splitArgs(m[3]!) });
+    });
+    return out;
+  }
+  /** 이 곡면을 쓴 면의 same_sense를 뒤집는다 */
+  flipFaces(surf: string): void { for (const f of this.all('ADVANCED_FACE')) if (f.a[2] === `#${surf}`) { f.a[3] = f.a[3] === '.T.' ? '.F.' : '.T.'; this.put(f); } }
+  toString(): string { const k = this.lines.indexOf('DATA;'); return [...this.lines.slice(0, k + 1), ...this.extra, ...this.lines.slice(k + 1)].join('\n'); }
+}
+const coords = (s: string): number[] => /\((.*)\)/.exec(s)![1]!.split(',').map(Number);
+
+/** 원뿔 면을 d만큼 큰 원뿔을 안으로(−d) 띄운 OFFSET_SURFACE로(꼭짓점까지 가는 면이면 띄운 곡면이 바탕 반지름 d·cos α에서 축에 닿음) */
+export const offsetInward = (t: string, d = 1): string => {
+  const x = new Rewrite(t);
+  for (const c of x.all('CONICAL_SURFACE')) {
+    const b = x.add('CONICAL_SURFACE', [c.a[0]!, c.a[1]!, r(Number(c.a[2]) + d / Math.cos(Number(c.a[3]))), c.a[3]!]);
+    c.a = ["''", b, r(-d), '.F.'];
+    x.put(c, 'OFFSET_SURFACE');
+  }
+  return x.toString();
+};
+/** 원뿔 면을 d만큼 작은 원뿔을 밖으로(+d) 띄운 꼴로 — 그 자리의 바탕 반지름이 음수면 자리를 원뿔이 벌어지는 쪽으로 옮긴다 */
+export const offsetOutward = (t: string, d = 1): string => {
+  const x = new Rewrite(t);
+  for (const c of x.all('CONICAL_SURFACE')) {
+    const al = Number(c.a[3]);
+    let R = Number(c.a[2]) - d / Math.cos(al);
+    let ax = c.a[1]!;
+    if (R < 0) {
+      const A = x.get(ax)!;
+      const o = coords(x.get(A.a[1]!)!.a[1]!);
+      const z = coords(x.get(A.a[2]!)!.a[1]!);
+      const s = -R / Math.tan(al) + 0.5;
+      ax = x.add('AXIS2_PLACEMENT_3D', ["''", x.add('CARTESIAN_POINT', ["''", `(${o.map((v, k) => r(v + z[k]! * s)).join(',')})`]), A.a[2]!, A.a[3]!]);
+      R += s * Math.tan(al);
+    }
+    c.a = ["''", x.add('CONICAL_SURFACE', [c.a[0]!, ax, r(R), c.a[3]!]), r(d), '.F.'];
+    x.put(c, 'OFFSET_SURFACE');
+  }
+  return x.toString();
+};
+/**
+ * 쓸린 곡면(type)의 쓸린 곡선을 거꾸로 자른 곡선(sense_agreement .F.)으로 — 자른 곡선은 끝을 바꾸고, 원 · 선은 온 구간을 거꾸로 자른 곡선으로 감싼다.
+ * 곡선 매개변수가 거꾸로라 곡면 법선이 뒤집히므로 면 same_sense도 뒤집는다
+ */
+export const reverseSwept = (t: string, type: 'SURFACE_OF_REVOLUTION' | 'SURFACE_OF_LINEAR_EXTRUSION'): string => {
+  const x = new Rewrite(t);
+  for (const s of x.all(type)) {
+    const c = x.get(s.a[1]!)!;
+    if (c.type === 'TRIMMED_CURVE') {
+      c.a = [c.a[0]!, c.a[1]!, c.a[3]!, c.a[2]!, c.a[4] === '.T.' ? '.F.' : '.T.', c.a[5]!];
+      x.put(c);
+    } else {
+      // 선(LINE)은 VECTOR 크기가 단면 길이라 매개변수 0 → 1이 그 줄
+      const end = c.type === 'CIRCLE' ? r(2 * Math.PI) : '1.';
+      s.a[1] = x.add('TRIMMED_CURVE', ["''", s.a[1]!, `(PARAMETER_VALUE(${end}))`, '(PARAMETER_VALUE(0.))', '.F.', '.PARAMETER.']);
+      x.put(s);
+    }
+    x.flipFaces(s.id);
+  }
+  return x.toString();
+};
+/** 자른 곡면의 u · v(또는 둘 다)를 거꾸로(끝을 바꾸고 sense .F.) — 하나만 거꾸로면 법선이 뒤집히므로 면 same_sense도 뒤집는다 */
+export const reverseTrim = (t: string, which: 'u' | 'v' | 'uv'): string => {
+  const x = new Rewrite(t);
+  for (const s of x.all('RECTANGULAR_TRIMMED_SURFACE')) {
+    const a = s.a;
+    if (which !== 'v') [a[2], a[3], a[6]] = [a[3]!, a[2]!, '.F.'];
+    if (which !== 'u') [a[4], a[5], a[7]] = [a[5]!, a[4]!, '.F.'];
+    x.put(s);
+    if (which !== 'uv') x.flipFaces(s.id);
+  }
+  return x.toString();
+};
+/** 원뿔을 자른 곡면을 OFFSET_SURFACE(+d)로 감싸고 바탕 원뿔을 d만큼 키운다 — 자른 곡면 법선이 안쪽(u만 거꾸로)이어야 같은 원뿔 */
+export const offsetTrimmed = (t: string, d = 1): string => {
+  const x = new Rewrite(t);
+  for (const s of x.all('RECTANGULAR_TRIMMED_SURFACE')) {
+    const b = x.get(s.a[1]!)!;
+    if (b.type !== 'CONICAL_SURFACE') continue;
+    b.a[2] = r(Number(b.a[2]) + d / Math.cos(Number(b.a[3])));
+    x.put(b);
+    s.a = ["''", x.add('RECTANGULAR_TRIMMED_SURFACE', s.a), r(d), '.F.'];
+    x.put(s, 'OFFSET_SURFACE');
+  }
+  return x.toString();
+};

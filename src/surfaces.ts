@@ -1117,6 +1117,14 @@ export class OffsetSurface extends Surface {
     this.planar = base.planar;
     this.maxStepU = base.maxStepU;
     this.maxStepV = base.maxStepV;
+    // 514차: 원뿔을 안으로 띄우면(d < 0) 바탕 꼭짓점이 아니라 바탕 반지름이 |d|·cos α인 원에서 축에 닿는다(법선의 지름 성분이 cos α) — 거기가 극점이고
+    // 그 너머(바탕 꼭짓점까지)는 축을 넘어 접힌 곡면이다. 바탕 꼭짓점을 극점으로 쓰면 꼭짓점까지 가는 면이 접혀 넓이 83.2 → 104.3으로 그려졌다
+    if (base instanceof ConeSurface && base.poles.length && d < 0) {
+      const vp = (-d / Math.hypot(1, base.t) - base.r) / base.t;
+      if (base.t > 0) this.v0 = vp;
+      else this.v1 = vp;
+      this.poles = [{ fixed: 1, value: vp }];
+    }
     // 420차: 띄움 거리가 바탕의 곡률 반지름을 모두 상쇄하면(원기둥·구 거리 = −반지름, 원환 거리 = −관 반지름) 곡면이 축 선·한 점·중심 원으로
     // 무너진다 — offset_surface에는 값 WHERE가 없어 거리 값은 맞지만 결과가 ISO 10303-42 4.5.57 surface IP1 「넓이가 0이 아님」 밖이다.
     // 경계 모서리는 그 위에 없어, 원기둥 꼴은 띄움을 무시한 바탕 자리에, 구·원환 꼴은 중심 점·원까지 모이는 뾰족한 삼각형으로 말없이 그려졌다
