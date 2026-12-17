@@ -17,6 +17,8 @@
  * 받는 쪽은 둘 다 링크대로(없으면 숨긴 것 없음 · 파일 처음 레이어 — 격리와 같음). 전에는 담지 않아 받는 쪽이 보낸 쪽이 숨긴 것을 보거나 켠 레이어를 보지 못했다. 514차까지의 앱은 건너뛴다.
  * 516차: pmi는 끈 표현 PMI(PMI 탭 차례 번호, 0부터 — 이웃은 범위 2-5, 상자 · 「숨기기」로 끈 것 모두), 「표현 PMI 보이기」를 껐으면 맨 앞에 off — 꺼진 것이 있을 때만(pmi:off,1 · pmi:0-1).
  * 받는 쪽은 링크대로(없으면 모두 켬 — 파일 처음). 전에는 담지 않아 받는 쪽이 보낸 쪽이 끈 PMI를 봤다. 515차까지의 앱은 건너뛴다.
+ * 517차: psel은 고른 표현 PMI, piso · pdim은 「이것만 보기」 · 「나머지 흐리게」로 격리한 표현 PMI(pmi와 같은 PMI 탭 차례 번호 · 범위 — 나무에 없어 sel · iso · dim 낱말에 들지 않는다).
+ * iso:1 · dim:1은 sel과 psel을 합한 고른 것을 격리한 것. 전에는 PMI만 고르거나 격리하면 고른 것 · 격리가 빠지고, 부품과 함께면 받는 쪽이 그 PMI를 숨겼다. 516차까지의 앱은 건너뛴다.
  */
 import type { CameraState } from 'opencad-viewer3d';
 import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
@@ -37,6 +39,11 @@ export interface ViewLink {
   lay?: number[];
   /** 표현 PMI(516차): off = 「표현 PMI 보이기」 끔, hid = 끈 PMI 번호 범위들([처음, 끝] — PMI 탭 차례). 없으면 모두 켬 */
   pmi?: { off: boolean; hid: [number, number][] };
+  /** 고른 표현 PMI(517차 — PMI 탭 차례 번호 범위들) */
+  psel?: [number, number][];
+  /** 「이것만 보기」 · 「나머지 흐리게」로 격리한 표현 PMI(517차 — 같은 꼴, iso · dim과 같은 쪽 하나만). 격리가 고른 것과 같으면 iso:1 · dim:1 */
+  piso?: [number, number][];
+  pdim?: [number, number][];
   /** 분해 보기: 정도(0~1, 링크에는 1~100%)와 방식, 방향을 고르면 그 방향(없으면 사방), 화면 방향이면 그 방향을 정한 카메라 각 */
   exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free'>; view?: ExplodeView };
   /** 분해 손질(exp의 방향에서 끌어 옮긴 부품 — explodetweak.ts 꼴의 글) */
@@ -45,6 +52,8 @@ export interface ViewLink {
 
 /** 격리 두 꼴의 열쇠(이것만 보기 · 나머지 흐리게) */
 const ISO = ['iso', 'dim'] as const;
+/** 517차: 고른 · 격리한 표현 PMI의 열쇠 */
+const PMI_SETS = ['psel', 'piso', 'pdim'] as const;
 /** 손질 글 꼴(수·낱말 글자만, 길이 한도) */
 const EXM = /^[0-9.e+\-:,/]{1,4000}$/;
 
@@ -67,6 +76,16 @@ const okSel = (s: readonly string[] | undefined): s is string[] => !!s?.length &
 const LAY = /^(?:(?:-1|\d{1,6})(?:,(?:-1|\d{1,6})){0,4999})?$/;
 /** 끈 표현 PMI 글(516차 — 맨 앞 off, 번호 · 범위를 쉼표로, 빈 글은 모두 켬) */
 const PMI = /^(?:(?:off|\d{1,6}(?:-\d{1,6})?)(?:,\d{1,6}(?:-\d{1,6})?){0,4999})?$/;
+/** 고른 · 격리한 표현 PMI 글(517차 — 번호 · 범위를 쉼표로, 빈 글은 없음) */
+const SPANS = /^\d{1,6}(?:-\d{1,6})?(?:,\d{1,6}(?:-\d{1,6})?){0,4999}$/;
+/** PMI 번호 범위들 → 글(이웃은 2-5 — 516차 pmi:와 같은 꼴) */
+const spanText = (r: readonly [number, number][]): string => r.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join();
+/** 글 → PMI 번호 범위들(꼴은 부르는 쪽이 본다) */
+const spansOf = (t: readonly string[]): [number, number][] =>
+  t.map((x): [number, number] => {
+    const [a, b] = x.split('-').map(Number);
+    return [a!, b ?? a!];
+  });
 /**
  * 258차: 받은 카메라 대상점·거리와 단면 위치(offset ÷ 법선 길이)의 한도 — 코어 장면 좌표 한도(bounds.ts COORD_LIMIT)와 같은 1e15(이 밖의 좌표는 코어도 깨진 값으로 뺀다).
  * 코어는 유한하면 큰 값도 받아 거리 1e308은 투영 행렬이 NaN(먼 면이 Infinity), 대상점 1e308은 시점 행렬이 넘쳐 빈 화면이었고, 단면 위치 −1e308은 모두 잘랐다 — 그 값만 버린다
@@ -88,12 +107,17 @@ export function encodeViewLink(v: ViewLink): string {
     const i = v[k];
     if (Array.isArray(i)) {
       if (okSel(i)) parts.push(`${k}:${/^\d+$/.test(i.join()) ? `${i[0]}-${i[0]}` : i.join()}`);
-    } else if (i && sel) parts.push(`${k}:1`);
+    } else if (i && (sel || v.psel?.length)) parts.push(`${k}:1`);
+  }
+  // 517차: 고른 · 격리한 표현 PMI(앱이 PMI 탭 차례로 만든 범위 — 길이는 앱이 본다)
+  for (const k of PMI_SETS) {
+    const t = v[k]?.length ? spanText(v[k]!) : '';
+    if (SPANS.test(t)) parts.push(`${k}:${t}`);
   }
   if (okSel(v.hid)) parts.push(`hid:${v.hid.join()}`);
   if (v.lay && LAY.test(v.lay.join())) parts.push(`lay:${v.lay.join()}`);
   // 앱이 PMI 탭 차례로 만든 범위라 꼴은 늘 맞다 — 길이는 앱이 본다(링크 2,000자에 들지 않으면 빼고 알림)
-  const pmi = v.pmi && [...(v.pmi.off ? ['off'] : []), ...v.pmi.hid.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`))].join();
+  const pmi = v.pmi && [...(v.pmi.off ? ['off'] : []), ...(v.pmi.hid.length ? [spanText(v.pmi.hid)] : [])].join();
   if (pmi) parts.push(`pmi:${pmi}`);
   if (v.exp && v.exp.t > 0) {
     const a = v.exp.axis;
@@ -107,7 +131,7 @@ export function encodeViewLink(v: ViewLink): string {
 
 /**
  * 해시 글(# 있어도 됨) → 보기, 아니면 null.
- * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm·515차 hid·lay·516차 pmi)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
+ * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm·515차 hid·lay·516차 pmi·517차 psel·piso·pdim)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
  * 앱이 「일부를 읽지 못했습니다」를 알린다(NN/g 오류 메시지 「Concisely and precisely describe the issue」). 앞 판이 모르는 열쇠·빈 조각은 담지 않는다
  */
 export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | null {
@@ -154,11 +178,10 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
     } else if (key === 'pmi') {
       // 맨 앞 off, 그 뒤 번호 · 범위(처음-끝)
       const t = val ? val.split(',') : [];
-      const hid = t.filter((x) => x !== 'off').map((x): [number, number] => {
-        const [a, b] = x.split('-').map(Number);
-        return [a!, b ?? a!];
-      });
-      if (PMI.test(val)) out.pmi = { off: t[0] === 'off', hid };
+      if (PMI.test(val)) out.pmi = { off: t[0] === 'off', hid: spansOf(t.filter((x) => x !== 'off')) };
+      else dropped?.push(key);
+    } else if (key === 'psel' || key === 'piso' || key === 'pdim') {
+      if (SPANS.test(val)) out[key] = spansOf(val.split(','));
       else dropped?.push(key);
     } else if (key === 'iso' || key === 'dim') {
       const t = val.split(',');
@@ -180,9 +203,9 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
       else dropped?.push(key);
     }
   }
-  for (const k of ISO) if (out[k] === true && !out.sel) delete out[k];
+  for (const k of ISO) if (out[k] === true && !out.sel && !out.psel) delete out[k];
   if (out.exm && !out.exp) delete out.exm;
-  return out.cam || out.sec || out.sel || out.exp || out.hid || out.lay || out.pmi || ISO.some((k) => Array.isArray(out[k])) ? out : null;
+  return out.cam || out.sec || out.sel || out.exp || out.hid || out.lay || out.pmi || PMI_SETS.some((k) => out[k]) || ISO.some((k) => Array.isArray(out[k])) ? out : null;
 }
 
 /** 지금 주소에 보기 해시를 붙인 공유 주소(다른 해시 인자는 남기고 view만 바꾼다) */

@@ -155,6 +155,11 @@ describe('수 틀의 1 — 영어·독일어 단·복수(215차)', () => {
     expect([translate('제품 1종, 놓인 형상 1개', 'en'), translate('제품 1종, 놓인 형상 1개', 'de')]).toEqual(['Product types: 1, placed instances: 1', 'Produkte: 1, platzierte Formen: 1']);
     expect([translate('형상 1개', 'de'), translate('형상 3개', 'de')]).toEqual(['Geometrien: 1', 'Geometrien: 3']);
     expect(translate('문법 오류로 건너뛴 문장 1개', 'en')).toBe('Statements skipped due to syntax errors: 1');
+    // 517차: 한도를 넘은 개체 번호(수 끝 꼴 — 한도 수는 원문 그대로)
+    expect([translate('개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 1개', 'en'), translate('개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 2개', 'de')]).toEqual([
+      "Statements skipped because the entity number exceeds this app's limit (4,294,967,295): 1",
+      'Übersprungene Anweisungen, deren Entitätsnummer die Grenze dieser App (4.294.967.295) überschreitet: 2',
+    ]);
   });
 
   it('코어 장면 알림 경고 글(sceneIssueLines 직접 부르기): 정점·삼각형·같은 id가 1개·2개일 때 영어·독일어', () => {

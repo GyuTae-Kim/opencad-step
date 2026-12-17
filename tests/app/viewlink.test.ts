@@ -157,6 +157,25 @@ describe('보기 링크 글(#view=…;sel:…)', () => {
       expect([r?.pmi, !!r?.cam, dropped], bad).toEqual([undefined, true, ['pmi']]);
     }
   });
+  it('517차: 고른 · 격리한 표현 PMI(psel · piso · pdim) — PMI 탭 차례 번호 · 범위를 담고 되읽는다, iso:1 · dim:1은 고른 PMI만으로도, 꼴이 틀리면 그 칸만 버린다', () => {
+    const v: ViewLink = { iso: true, psel: [[0, 0], [2, 5]] };
+    expect(encodeViewLink(v)).toBe('view=iso:1;psel:0,2-5');
+    expect(decodeViewLink('#view=iso:1;psel:0,2-5')).toEqual(v);
+    // 고른 것과 다른 격리: 나무 낱말과 PMI 번호를 함께, PMI만이면 PMI 칸만
+    expect(encodeViewLink({ sel: ['0/1'], iso: ['0/0'], piso: [[1, 1]] })).toBe('view=sel:0/1;iso:0/0;piso:1');
+    expect(decodeViewLink('#view=pdim:3-4')).toEqual({ pdim: [[3, 4]] });
+    expect(decodeViewLink('#view=sel:0/0;dim:1;psel:0')).toEqual({ sel: ['0/0'], dim: true, psel: [[0, 0]] });
+    // 고른 것이 없는 iso:1은 예전처럼 버린다
+    expect(decodeViewLink('#view=cam:1,2,3,50,0.5,-0.25,p;iso:1')?.iso).toBeUndefined();
+    // 빈 범위는 담지 않는다
+    expect(encodeViewLink({ psel: [], piso: [] })).toBe('');
+    for (const bad of ['psel:', 'psel:off', 'piso:-1', 'pdim:a', 'psel:1,', 'piso:1--2']) {
+      const dropped: string[] = [];
+      const r = decodeViewLink(`#view=cam:1,2,3,50,0.5,-0.25,p;${bad}`, dropped);
+      const key = bad.slice(0, bad.indexOf(':')) as 'psel' | 'piso' | 'pdim';
+      expect([r?.[key], !!r?.cam, dropped], bad).toEqual([undefined, true, [key]]);
+    }
+  });
 });
 
 describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보기 링크」 — 링크에 격리가 없으면 앞서 한 격리를 풉니다)', () => {
@@ -190,6 +209,9 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
         layersFirst: () => [],
         // 516차: 받은 링크의 표현 PMI 켜고 끄기 걸기(이 시험 밖 — twoways511 ⑨)
         putPmi: () => {},
+        // 517차: 받은 링크의 고른 · 격리한 표현 PMI(이 시험 밖 — twoways511 ⑩)
+        pmiAt: () => [],
+        pickLabel: () => '',
         // 앱 unisolate처럼 격리가 없으면 아무것도 하지 않는다
         unisolate: () => {
           if (!d.vis.isolated && !d.dim) return;

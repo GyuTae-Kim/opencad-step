@@ -275,6 +275,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const warnings: string[] = [];
   if (f.truncated) warnings.push(TRUNCATED_WARNING);
   if (f.skipped) warnings.push(`문법 오류로 건너뛴 문장 ${f.skipped}개`);
+  // 517차: 문법은 맞지만 개체 번호가 이 앱의 한도(part21.ts ID_LIMIT)를 넘은 문장 — 전에는 위 「문법 오류」에 함께 세었다
+  if (f.overLimit) warnings.push(`개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 ${f.overLimit}개`);
   /**
    * 덧붙은 부분(색·레이어·제품 속성·PMI·형상 항목 하나·선 형상 하나)을 읽다가 오류가 나면 그 부분만 빼고 나머지는 연다.
    * 깨진 파일에서 한 곳의 예외가 파일 전체를 못 열게 했다(57차 퍼징) — 뺀 곳 수는 경고로 남긴다

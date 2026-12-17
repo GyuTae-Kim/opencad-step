@@ -16,6 +16,8 @@ function generic(text: string): string {
 const WARNING_CODES: [RegExp, string | ((m: RegExpExecArray) => string)][] = [
   [/^지원하지 않는 개체 (\S+) \d+개/, (m) => `unsupported:${m[1]}`],
   [/^문법 오류로 건너뛴 문장/, 'syntax-skipped'],
+  // 517차: 개체 번호가 이 앱의 한도를 넘어 건너뛴 문장(전에는 위 문법 오류에 함께 세었다)
+  [/^개체 번호가 이 앱의 한도/, 'id-over-limit'],
   [/^삼각화하지 못한 면/, 'failed-faces'],
   [/^끝이 없는 곡선/, 'unbounded-curves'],
   [/^선 형상 묶음 안의 곡면/, 'wire-surfaces-skipped'],

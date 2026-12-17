@@ -51,6 +51,8 @@ describe('훑기: 분류 코드', () => {
     expect(warningCode('지원하지 않는 개체 OFFSET_SURFACE 3개')).toBe('unsupported:OFFSET_SURFACE');
     expect(warningCode('삼각화하지 못한 면 2개 / 10개 (지원하지 않는 곡면 2)')).toBe('failed-faces');
     expect(warningCode('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)')).toBe('no-geometry');
+    // 517차: 한도를 넘은 개체 번호는 문법 오류와 따로
+    expect([warningCode('개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 3개'), warningCode('문법 오류로 건너뛴 문장 2개')]).toEqual(['id-over-limit', 'syntax-skipped']);
     expect(warningCode('새 경고 12개와 3.5')).toBe('other:새 경고 N개와 N');
     expect(warningCode('읽지 못해 뺀 부분 3곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)')).toBe('parts-dropped');
     expect(warningCode(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`)).toBe('placements-capped');

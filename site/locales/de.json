@@ -335,6 +335,7 @@
   "같은 형상을 여러 번 놓아도 한 번만 센 삼각형 수": "Auch wenn dieselbe Form mehrmals platziert wird, wird die Anzahl der Dreiecke nur einmal gezählt.",
   "개발자 포트폴리오": "Entwicklerportfolio",
   "개체": "Elemente",
+  "개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 {0}개": "Übersprungene Anweisungen, deren Entitätsnummer die Grenze dieser App (4.294.967.295) überschreitet: {0}",
   "개체 측정": "Elementmessung",
   "개체 측정: 두 번째 면·모서리·꼭짓점을 누르십시오": "Elementmessung: Zweites Element (Fläche, Kante oder Eckpunkt) antippen",
   "개체 측정: 두 번째 면·모서리·꼭짓점을 누르십시오 · Esc 지우기": "Elementmessung: Zweites Element (Fläche, Kante oder Eckpunkt) anklicken · Esc löscht",

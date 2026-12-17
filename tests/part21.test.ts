@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeStepString, DERIVED, StepEnum, StepFile, StepRef, StepTyped } from '../src/index';
+import { ID_LIMIT } from '../src/part21';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -103,6 +104,12 @@ describe('Part 21 읽기', () => {
     expect(bad.count).toBe(2);
     expect(bad.skipped).toBe(1);
     expect(bad.get(3)!.args[1]).toEqual([1, 0, 0]);
+  });
+
+  it('517차: 개체 번호가 이 앱의 한도(ID_LIMIT = 4,294,967,295)를 넘는 문장은 문법 오류와 따로 센다 — 한도 번호까지는 읽는다', () => {
+    // ISO 10303-21 셋째 판 5.4: 번호는 자릿수 한도가 없고 부록 D.4가 최댓값을 구현이 밝힐 한도로 둔다 — 넘는 문장은 문법이 맞다
+    const f = new StepFile(enc("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#4294967295=CARTESIAN_POINT('',(0.,0.,0.));\n#4294967296=CARTESIAN_POINT('',(1.,0.,0.));\n#99999999999999999999=DIRECTION('',(1.,0.,0.));\n#2 GARBAGE;\n#=DIRECTION('',(0.,1.,0.));\nENDSEC;\nEND-ISO-10303-21;\n"));
+    expect([ID_LIMIT, f.count, f.overLimit, f.skipped, f.get(ID_LIMIT)?.type]).toEqual([4294967295, 1, 2, 2, 'CARTESIAN_POINT']);
   });
 
   it('큰 파일 색인(5만 인스턴스)', () => {

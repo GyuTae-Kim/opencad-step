@@ -3270,11 +3270,20 @@ export class StepApp {
     }
     const ids = d ? selectionItemIds(d) : [];
     let kept = ids.length;
+    // 517차: 고른 표현 PMI(나무에 없어 sel 낱말에 들지 않는다 — PMI 탭 차례 번호로). 전에는 담지 않아 PMI만 고르면 받는 쪽이 아무것도 고르지 않았다
+    const pickedPmi = d ? ids.filter((id) => d.vis.pmiIds.has(id)) : [];
     if (d?.selKey) link.sel = [d.selKey];
     else if (d && ids.length && sel) {
       const fit = sel.fitTokens(sel.selectionTokens(d.products, ids));
       if (fit.tokens.length) link.sel = fit.tokens;
-      if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length;
+      if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length + pickedPmi.length;
+    }
+    if (d && pickedPmi.length) {
+      link.psel = this.pmiSpans(d, new Set(pickedPmi));
+      if (viewUrl(base, link).length > 1940) {
+        delete link.psel;
+        kept -= pickedPmi.length;
+      }
     }
     // 515차: 끈 레이어(파일 처음과 다를 때만) — 전에는 담지 않아 받는 쪽이 보낸 쪽이 끈 레이어를 보거나 켠 레이어(파일이 숨긴 것)를 보지 못했다
     const lay = d && this.layersOff(d);
@@ -3285,11 +3294,20 @@ export class StepApp {
     const iso = d?.vis.isolated ?? d?.dim;
     const way = d?.vis.isolated ? 'iso' : 'dim';
     let isoCut = false;
-    if (iso && link.sel && !this.isoApart(d!)) link[way] = true;
+    if (iso && (link.sel || link.psel) && !this.isoApart(d!)) link[way] = true;
     else if (iso && sel) {
       const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length);
-      if (t) link[way] = t;
-      else isoCut = true;
+      if (t?.length) link[way] = t;
+      // 517차: 격리한 표현 PMI도(나무 낱말에 들지 않는다 — 전에는 PMI만 격리하면 격리가 빠지고, 부품과 함께면 받는 쪽이 그 PMI를 숨겼다). 다 들어가야 담는다
+      const pk = way === 'iso' ? 'piso' : 'pdim';
+      if (t && [...iso].some((id) => d!.vis.pmiIds.has(id))) {
+        link[pk] = this.pmiSpans(d!, iso);
+        if (viewUrl(base, link).length > 1940) {
+          delete link[way];
+          delete link[pk];
+          isoCut = true;
+        }
+      } else if (!t) isoCut = true;
     }
     // 515차: 숨긴 것(눈·숨기기·부품별 보이기)도 — 격리처럼 다 들어가야 담는다(일부만 담으면 받는 쪽이 다른 그림)
     let hidCut = false;
@@ -3322,21 +3340,38 @@ export class StepApp {
 
   /** 516차: 끈 표현 PMI(PMI 탭 차례 번호, 이웃은 범위 — 상자 · 「숨기기」로 끈 것)와 「표현 PMI 보이기」 끔, 모두 켜져 있으면 null(보기 링크에 담지 않는다) */
   private pmiOffs(d: StepDoc): ViewLink['pmi'] | null {
-    const hid: [number, number][] = [];
-    d.pmi.presentations.forEach((p, i) => {
-      if (!d.vis.userHidden.has(p.id) && !d.vis.pmiHidden.has(p.id)) return;
-      const r = hid[hid.length - 1];
-      if (r?.[1] === i - 1) r[1] = i;
-      else hid.push([i, i]);
-    });
+    const hid = this.pmiSpans(d, { has: (id) => d.vis.userHidden.has(id) || d.vis.pmiHidden.has(id) });
     return d.vis.pmiOff || hid.length ? { off: d.vis.pmiOff, hid } : null;
+  }
+
+  /** 517차: 표현 PMI 가운데 set에 든 것의 PMI 탭 차례 번호(0부터, 이웃은 범위 하나 — 516차 끈 PMI · 517차 고른 · 격리한 PMI) */
+  private pmiSpans(d: StepDoc, set: Pick<ReadonlySet<string>, 'has'>): [number, number][] {
+    const out: [number, number][] = [];
+    d.pmi.presentations.forEach((p, i) => {
+      if (!set.has(p.id)) return;
+      const r = out[out.length - 1];
+      if (r?.[1] === i - 1) r[1] = i;
+      else out.push([i, i]);
+    });
+    return out;
+  }
+
+  /** 517차: 링크로 받은 고른 것 · 격리한 것의 이름 — 표현 PMI 하나는 PMI 탭에서 누른 것과 같은 「PMI 이름」, 그 밖은 여러 개 고르기와 같은 multiLabel */
+  private pickLabel(d: StepDoc, ids: readonly string[]): string {
+    const p = ids.length === 1 ? d.pmi.presentations.find((x) => x.id === ids[0]) : undefined;
+    return p ? `PMI ${p.name ? isolateText(p.name) : this.ent!.pmiTypeLabel(p.type)}` : multiLabel(d.products, ids);
+  }
+
+  /** 517차: PMI 번호 범위들 → 이 문서의 표현 PMI id(없는 번호는 건너뛴다 — 516차 putPmi와 같음) */
+  private pmiAt(d: StepDoc, spans: readonly [number, number][] | undefined): string[] {
+    return (spans ?? []).flatMap(([a, b]) => d.pmi.presentations.slice(a, b + 1).map((x) => x.id));
   }
 
   /** 516차: 받은 링크의 표현 PMI 켜고 끄기를 링크대로(없으면 모두 켬 — 파일 처음). 「숨기기」로 끈 PMI도 PMI 끔으로 받는다(숨긴 것은 hid가 정한다). 이 문서에 없는 번호는 건너뛴다 */
   private putPmi(d: StepDoc, p: ViewLink['pmi']): void {
     const was = d.vis.pmiOff;
     d.vis.pmiOff = !!p?.off;
-    this.putVis(d.vis.pmiHidden, (p?.hid ?? []).flatMap(([a, b]) => d.pmi.presentations.slice(a, b + 1).map((x) => x.id)), was !== d.vis.pmiOff);
+    this.putVis(d.vis.pmiHidden, this.pmiAt(d, p?.hid), was !== d.vis.pmiOff);
   }
 
   /** 515차: 끈 레이어 번호(레이어 없음 −1이 앞, 레이어 탭 차례), 레이어가 없거나 파일 처음과 같으면 null(보기 링크에 담지 않는다) */
@@ -3493,9 +3528,13 @@ export class StepApp {
     this.putPmi(d, link.pmi);
     // 링크에 격리가 없으면 고른 것이 없거나 이 문서에서 풀리지 않아도 앞서 한 격리를 푼다(149차 — README 보기 링크. 전에는 아래 격리 줄 앞에서 돌아가 남았다)
     const iso = link.dim || link.iso;
-    const mode = link.dim ? 'dim' : 'hide';
+    const mode = link.dim || link.pdim ? 'dim' : 'hide';
     const isoTokens = Array.isArray(iso) ? iso : null;
-    if (!link.sel && !isoTokens && !link.hid) {
+    // 517차: 고른 · 격리한 표현 PMI(PMI 탭 차례 번호 — 이 문서에 없는 번호는 건너뛴다)
+    const pmiSel = this.pmiAt(d, link.psel);
+    const pmiIsoSpans = mode === 'dim' ? link.pdim : link.piso;
+    const pmiIso = this.pmiAt(d, pmiIsoSpans);
+    if (!link.sel && !isoTokens && !link.hid && !link.psel && !pmiIsoSpans) {
       this.unisolate();
       this.putVis(d.vis.userHidden, []);
       return ok;
@@ -3505,35 +3544,38 @@ export class StepApp {
     if (this.applyingLink !== link) return;
     if (!sel || this.doc !== d) return;
     const r = link.sel ? sel.resolveTokens(d.products, link.sel) : null;
+    const picks = [...(r?.ids ?? []), ...pmiSel];
     // 512차: 고른 것과 따로 담긴 격리(iso:낱말) — 고른 것이 이 문서에 없어도 격리는 링크대로
     const own = isoTokens && sel.resolveTokens(d.products, isoTokens);
     // 515차: 숨긴 것도 링크대로(없으면 숨긴 것 없음) — 격리 앞에(격리할 것이 모두 숨었는지를 링크의 숨김으로 본다)
     const hid = link.hid ? sel.resolveTokens(d.products, link.hid).ids : [];
     this.putVis(d.vis.userHidden, hid);
-    if (r?.ids.length) {
+    if (picks.length) {
       // 몸체 낱말이 가리킨 부품을 펼쳐 몸체 줄을 보인다(많으면 앞의 100개만)
-      for (const k of r.open.slice(0, 100)) {
+      for (const k of r?.open.slice(0, 100) ?? []) {
         d.expanded = revealKey(d.expanded, k);
         d.expanded.add(k);
       }
       // 512차: 접힌 조립 안의 마디 하나도 펼쳐 그 줄을 보인다(3D에서 누른 것과 같게 — 전에는 고른 것이 나무에 보이지 않았다)
-      if (r.key) {
+      if (r?.key && !pmiSel.length) {
         d.expanded = revealKey(d.expanded, r.key);
         this.selectKey(r.key);
-      } else if (r.body) this.selectBody(r.body);
-      else this.selectItems(r.ids, multiLabel(d.products, r.ids));
+      } else if (r?.body && !pmiSel.length) this.selectBody(r.body);
+      else this.selectItems(picks, this.pickLabel(d, picks));
       this.panel.onSelection(true);
     }
     // 격리는 링크대로: 열린 문서에서 해시만 바뀌어도 앞서 한 격리를 풀고 링크의 고른 것으로 다시
-    if (own || r?.ids.length || !iso) this.unisolate();
-    if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }), mode);
-    else if (iso === true && r?.ids.length) this.isolateSelection(mode);
+    if (own || pmiIsoSpans || picks.length || !iso) this.unisolate();
+    if (pmiIso.length) this.isolate([...(own?.ids ?? []), ...pmiIso], this.pickLabel(d, [...(own?.ids ?? []), ...pmiIso]), mode);
+    else if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }), mode);
+    else if (iso === true && picks.length) this.isolateSelection(mode);
     // 격리할 것이 모두 숨어 격리가 보이게 했어도 링크의 숨김대로(보낸 쪽이 격리한 뒤 숨겼다)
     this.putVis(d.vis.userHidden, hid);
-    // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다)
-    if ((r ?? own)?.ids.length === 0) return ok && 'missing';
-    // 446차: 낱말 일부가 이 문서에 없으면(전에는 true라 고른 것을 다 걸었다고 했다)
-    return ok && (r?.missing || own?.missing ? 'partial' : true);
+    // 445차: 고른 것을 걸지 못함 — 안내가 고른 것을 빼게(전에는 true라 「고른 것」까지 적용했다고 했다). 517차: 고른 · 격리한 표현 PMI도 함께 센다
+    if (r || link.psel ? !picks.length : (own || pmiIsoSpans) && !own?.ids.length && !pmiIso.length) return ok && 'missing';
+    // 446차: 낱말 일부가 이 문서에 없으면(전에는 true라 고른 것을 다 걸었다고 했다). 517차: 이 문서에 없는 PMI 번호도(범위가 가리킨 수보다 적게 풀림)
+    const lost = [link.psel, pmiIsoSpans].some((s, i) => (s ?? []).reduce((n, [a, b]) => n + b - a + 1, 0) > ([pmiSel, pmiIso][i]?.length ?? 0));
+    return ok && (r?.missing || own?.missing || lost ? 'partial' : true);
   }
 
   /**

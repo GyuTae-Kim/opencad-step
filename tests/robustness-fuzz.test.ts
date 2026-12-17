@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parseStepFile } from '../src/app/job';
 import { BrepMesher } from '../src/brep';
 import { MAX_COORD } from '../src/geometry';
+import { ID_LIMIT } from '../src/part21';
 import { MAX_DEGREE } from '../src/nurbs';
 import { MAX_PLACEMENTS, partErrorHook, stepToScene, type StepMeta } from '../src/scene';
 import { cube, type P3, r, StepText } from './stepText';
@@ -191,9 +192,12 @@ describe('극값 숫자·터무니없는 크기', () => {
     expect(finite(s)).toBe(true);
   });
 
-  it('번호가 2^32를 넘는 문장은 문법 오류로 건너뛴다(32비트 색인에서 다른 번호로 접히지 않게)', () => {
+  it('번호가 2^32를 넘는 문장은 건너뛴다(32비트 색인에서 다른 번호로 접히지 않게) — 517차: 「문법 오류」가 아니라 이 앱의 한도로 알린다', () => {
     const s = stepToScene(enc(cubeText().replace(/#(\d+)=/g, (_, d) => `#${BigInt(d) + 4294967296n}=`)));
-    expect(s.warnings?.[0]).toMatch(/^문법 오류로 건너뛴 문장 \d+개$/);
+    expect(s.warnings?.[0]).toMatch(/^개체 번호가 이 앱의 한도\(4,294,967,295\)를 넘어 건너뛴 문장 \d+개$/);
+    expect(s.warnings?.some((w) => w.startsWith('문법 오류'))).toBe(false);
+    // 경고 글의 한도는 해석기 한도와 같은 수
+    expect(s.warnings?.[0]).toContain(`(${ID_LIMIT.toLocaleString('en-US')})`);
     expect(s.meshes).toHaveLength(0);
   });
 
