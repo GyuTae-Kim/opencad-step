@@ -7,12 +7,12 @@
  * TRIANGULATED_SURFACE_SET·COMPLEX_TRIANGULATED_SURFACE_SET)은 있는 삼각형을 그대로 쓴다.
  */
 import type { Rgba } from 'opencad-viewer3d/types';
-import { BSplineCurve, CircleCurve, type Curve, EllipseCurve, LineCurve, type Tol } from './curves';
+import { BSplineCurve, CircleCurve, type Curve, EllipseCurve, LineCurve, type Tol, TrimmedCurve } from './curves';
 import { bsplineRecord, conicRecord, ellipseAxis } from './edgecurve';
 import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, len, makeFrame, sub, type V3 } from './math';
-import { bool, list, numList, refId, refList, type StepFile } from './part21';
+import { bool, list, numList, refId, refList, type StepFile, type StepValue } from './part21';
 import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
 import type { EdgeParam, FaceFluxJob, ItemPropsJob, LoopEdge } from './propsjob';
@@ -413,6 +413,29 @@ const TESS_TYPES = new Set([
 ]);
 const SURFACE_MODEL_TYPES = new Set(['SHELL_BASED_SURFACE_MODEL', 'FACE_BASED_SURFACE_MODEL']);
 
+/** 527차: 곡선 경계 곡면(ISO 10303-42 curve_bounded_surface — 바탕 곡면 · 경계 곡선 · implicit_outer) */
+const CBS = 'CURVE_BOUNDED_SURFACE';
+/** 527차: 곡선 경계 곡면의 경계(boundary_curve · outer_boundary_curve — composite_curve_on_surface, 토막의 parent_curve가 곡면 위 곡선) */
+const BOUND_CURVES = new Set(['BOUNDARY_CURVE', 'OUTER_BOUNDARY_CURVE', 'COMPOSITE_CURVE_ON_SURFACE']);
+
+/**
+ * 527차: 형상 묶음(GEOMETRIC_SET — 안 묶음도 여덟 겹까지) 안의 곡선 경계 곡면. GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION이 곡면을 이렇게 담는다 —
+ * 전에는 선 그림 쪽이 「선 형상 묶음 안의 곡면」으로 빼고 그리지 않았다. 장면이 이 묶음을 그물로도 그린다(BrepMesher — 경계 곡선으로 자른 바탕 곡면)
+ */
+export function boundedSurfaces(f: StepFile, setId: number): number[] {
+  const out: number[] = [];
+  const seen = new Set<number>();
+  const walk = (id: number, depth: number): void => {
+    if (depth > 8 || seen.has(id)) return;
+    seen.add(id);
+    const t = f.typeOf(id);
+    if (t === CBS) out.push(id);
+    else if (t === 'GEOMETRIC_SET') for (const c of refList(f.get(id)?.args[1])) walk(c, depth + 1);
+  };
+  if (f.typeOf(setId) === 'GEOMETRIC_SET') walk(setId, 0);
+  return out;
+}
+
 /** 그물로 만들 수 있는 형상 항목인지 */
 export function isMeshableType(t: string): boolean {
   return SOLID_TYPES.has(t) || SHELL_TYPES.has(t) || FACE_TYPES.has(t) || TESS_TYPES.has(t) || SURFACE_MODEL_TYPES.has(t);
@@ -463,6 +486,8 @@ export class BrepMesher {
   private readonly edgeBreaks = new Map<number, number[]>();
   /** 513차: 쓸린 곡선의 한쪽만 쓴 회전 곡면(면 → 그 곡면 — RevolutionSurface.side) */
   private readonly sides = new Map<number, Surface>();
+  /** 527차: 곡선 경계 곡면 경계 토막의 곡선 번호(모서리 캐시에 함께 둔다 — edgePolyline이 boundPolyline으로) */
+  private readonly boundCurves = new Set<number>();
 
   constructor(
     readonly f: StepFile,
@@ -549,6 +574,7 @@ export class BrepMesher {
       for (const sid of refList(e.args[1])) addShell(sid, false, solidColor);
       closed = false;
     } else if (FACE_TYPES.has(e.type)) faces.push({ id: itemId, reversed: false });
+    else if (e.type === 'GEOMETRIC_SET') for (const id of boundedSurfaces(this.f, itemId)) faces.push({ id, reversed: false });
     else return null;
     if (!faces.length) return null;
 
@@ -569,7 +595,7 @@ export class BrepMesher {
       let fe = this.f.get(fr.id);
       if (fe && fe.type === 'ORIENTED_FACE') fe = this.f.get(refId(fe.args[2]));
       if (!fe || fe.type === 'FACE') continue;
-      const sf = this.g.surface(refId(fe.args[2]));
+      const sf = this.g.surface(fe.type === CBS ? fe.id : refId(fe.args[2]));
       if (sf) surfSize = Math.max(surfSize, sf.size());
       if (diag > 0 && surfSize > 0) break;
     }
@@ -1102,15 +1128,15 @@ export class BrepMesher {
   /** 면 개체(ORIENTED_FACE를 벗긴 것 — 면 표 stepIds)의 곡면(없으면 null) */
   private faceSurface(faceId: number): Surface | null {
     const fe = this.f.get(faceId);
-    if (!fe || fe.type === 'FACE' || !FACE_TYPES.has(fe.type)) return null;
-    return this.sides.get(faceId) ?? this.g.surface(refId(fe.args[2]));
+    if (!fe || fe.type === 'FACE' || !(FACE_TYPES.has(fe.type) || fe.type === CBS)) return null;
+    return this.sides.get(faceId) ?? this.g.surface(fe.type === CBS ? faceId : refId(fe.args[2]));
   }
 
   private isPlanarFace(faceId: number): boolean {
     let fe = this.f.get(faceId);
     if (fe && fe.type === 'ORIENTED_FACE') fe = this.f.get(refId(fe.args[2]));
     if (!fe || fe.type === 'FACE') return true;
-    const surf = this.g.surface(refId(fe.args[2]));
+    const surf = this.g.surface(fe.type === CBS ? fe.id : refId(fe.args[2]));
     return !surf || surf.planar;
   }
 
@@ -1283,6 +1309,11 @@ export class BrepMesher {
     let fe = this.f.get(faceId);
     if (fe && fe.type === 'ORIENTED_FACE') fe = this.f.get(refId(fe.args[2]));
     if (!fe) return out;
+    // 527차: 곡선 경계 곡면은 경계 토막의 곡선(boundPolyline — 모서리처럼 다시 나눈다)
+    if (fe.type === CBS) {
+      for (const bid of refList(fe.args[2])) for (const sid of refList(this.f.get(bid)?.args[1])) out.push(refId(this.f.get(sid)?.args[2]));
+      return out.filter((x) => x > 0);
+    }
     for (const bid of refList(fe.args[1])) {
       const loop = this.f.get(refId(this.f.get(bid)?.args[1]));
       if (!loop || loop.type !== 'EDGE_LOOP') continue;
@@ -1299,6 +1330,14 @@ export class BrepMesher {
     let fe = this.f.get(faceId);
     if (fe && fe.type === 'ORIENTED_FACE') fe = this.f.get(refId(fe.args[2]));
     if (!fe) return;
+    // 527차: 곡선 경계 곡면은 꼭짓점이 없다 — 경계 토막 곡선의 다섯 점(크기 → 허용 오차)
+    if (fe.type === CBS) {
+      for (const cid of this.faceEdgeIds(faceId)) {
+        const c = this.g.curve(cid, false);
+        if (c && Number.isFinite(c.t0) && Number.isFinite(c.t1)) for (let i = 0; i <= 4; i++) cb(c.point(c.t0 + ((c.t1 - c.t0) * i) / 4));
+      }
+      return;
+    }
     for (const bid of refList(fe.args[1])) {
       const bnd = this.f.get(bid);
       if (!bnd) continue;
@@ -1328,6 +1367,7 @@ export class BrepMesher {
   edgePolyline(edgeId: number, depth = 0): V3[] | null {
     const hit = this.edgeCache.get(edgeId);
     if (hit) return hit;
+    if (this.boundCurves.has(edgeId)) return this.boundPolyline(edgeId);
     const e = this.f.get(edgeId);
     if (!e) return null;
     if (e.type === 'ORIENTED_EDGE') {
@@ -1372,13 +1412,7 @@ export class BrepMesher {
       }
       const ts: number[] = [];
       if (Number.isFinite(t1) && Number.isFinite(t2) && t1 !== t2) {
-        const k = this.edgeRefine.get(edgeId);
-        c.sample(t1, t2, k ? { chord: this.tol.chord / k, angle: this.tol.angle } : this.tol, ts);
-        const extra = this.edgeBreaks.get(edgeId);
-        if (extra) {
-          ts.push(...extra);
-          ts.sort((p, q) => (t2 > t1 ? p - q : q - p));
-        }
+        this.sampleEdge(edgeId, c, t1, t2, ts);
         // 넓이·길이 적분용(나눔 점 사이마다 가우스) — 꼭짓점이 곡선 위에 있을 때만(멀면 다각선 그대로 잰다)
         const tol = Math.max(this.tol.chord, this.eps * 10);
         if (dist(c.point(t1), P1) <= tol && dist(c.point(t2), P2) <= tol) this.edgeParams.set(edgeId, { c, t: [t1, ...ts, t2] });
@@ -1389,6 +1423,40 @@ export class BrepMesher {
     }
     this.edgeCache.set(edgeId, poly);
     return poly;
+  }
+
+  /**
+   * 527차: 곡선 경계 곡면 경계 토막의 곡선(합성 곡선 토막 parent_curve — 곡면 위 곡선이면 3D 곡선) 다각선, 곡선 방향 그대로. 이웃 곡면의 경계가
+   * 같은 토막 곡선을 쓰면(곡면 위 곡선의 associated_geometry 둘) 같은 점이라 틈이 없다. 자른 곡선은 바탕 곡선 매개변수로 남겨 모서리 표가 원 · 타원 · 직선을 알아본다
+   */
+  private boundPolyline(cid: number): V3[] | null {
+    const hit = this.edgeCache.get(cid);
+    if (hit) return hit;
+    this.boundCurves.add(cid);
+    const read = this.g.curve(cid, false);
+    if (!read || !Number.isFinite(read.t0) || !Number.isFinite(read.t1)) return null;
+    const trimmed = read instanceof TrimmedCurve;
+    const c = trimmed ? read.basis : read;
+    const t1 = trimmed ? read.ta : read.t0;
+    const t2 = trimmed ? read.tb : read.t1;
+    if (!(t1 !== t2)) return null;
+    const ts: number[] = [];
+    if (!c.linear) this.sampleEdge(cid, c, t1, t2, ts);
+    this.edgeParams.set(cid, { c, t: [t1, ...ts, t2] });
+    const poly = [c.point(t1), ...ts.map((t) => c.point(t)), c.point(t2)];
+    this.edgeCache.set(cid, poly);
+    return poly;
+  }
+
+  /** 모서리(곡선 경계 곡면 경계 토막도) 곡선을 t1 → t2로 나눈 매개변수를 ts에 — 접힌 면 때문에 더 잘게 나눈 나눗수와 띠 맞춤 점(70차)을 넣어 */
+  private sampleEdge(id: number, c: Curve, t1: number, t2: number, ts: number[]): void {
+    const k = this.edgeRefine.get(id);
+    c.sample(t1, t2, k ? { chord: this.tol.chord / k, angle: this.tol.angle } : this.tol, ts);
+    const extra = this.edgeBreaks.get(id);
+    if (extra) {
+      ts.push(...extra);
+      ts.sort((p, q) => (t2 > t1 ? p - q : q - p));
+    }
   }
 
   /** 모서리 길이: 곡선이면 |c'(t)| 적분, 아니면 다각선 길이(이음 꼭짓점을 넣어도 같다) */
@@ -1425,6 +1493,79 @@ export class BrepMesher {
     return s;
   }
 
+  /**
+   * 527차: 곡선 경계 곡면의 경계 곡선 → 고리(합성 곡선 토막마다 boundPolyline을 토막 방향으로). 읽지 못한 경계 · 토막 수를 돌려주고,
+   * 같은 토막 곡선을 두 번 넘게 쓴 고리가 있으면 null(B-rep 고리의 같은 모서리 셈과 같음).
+   * 토막은 앞 토막 끝에서 이어진다(파일의 composite_curve_segment transition_code .CONTINUOUS.). 적힌 방향(same_sense)으로
+   * 이어지지 않고 뒤집으면 이어지는 토막은 뒤집는다 — 실제 파일(한 CAD)은 sense_agreement 거짓으로 자른 원 토막의 방향을 반대로 적어(파일 둘 · 뒤집은 토막 431개 — 원 423개),
+   * 고리가 그 자리에서 되돌아가 면 하나가 삼각형 수십만 개로 접혔다. 첫 토막을 그대로 · 뒤집어 둘 다 이어 보고 틈 합이 작은 쪽(같으면 적힌 대로)
+   */
+  private boundLoops(boundaries: StepValue | undefined, loops: V3[][], loopEdges: LoopEdge[][], loopOuter: boolean[], loopOrient: boolean[], inFace: Map<number, number>): number | null {
+    const bids = refList(boundaries);
+    let gaps = list(boundaries).length - bids.length + (bids.length ? 0 : 1);
+    for (const bid of bids) {
+      const bnd = this.f.get(bid);
+      if (!bnd || !BOUND_CURVES.has(bnd.type)) {
+        gaps++;
+        continue;
+      }
+      const segs: { cid: number; pl: V3[]; same: boolean }[] = [];
+      const sids = list(bnd.args[1]);
+      if (!sids.length) gaps++;
+      for (const sv of sids) {
+        const s = this.f.get(refId(sv));
+        const cid = refId(s?.args[2]);
+        const pl = cid ? this.boundPolyline(cid) : null;
+        if (!s || !pl) {
+          gaps++;
+          continue;
+        }
+        const uses = (inFace.get(cid) ?? 0) + 1;
+        inFace.set(cid, uses);
+        if (uses > 2) return null;
+        segs.push({ cid, pl, same: bool(s.args[1], true) });
+      }
+      const ends = (k: number, same: boolean): [V3, V3] => {
+        const pl = segs[k]!.pl;
+        return same ? [pl[0]!, pl[pl.length - 1]!] : [pl[pl.length - 1]!, pl[0]!];
+      };
+      const chain = (flip0: boolean): { same: boolean[]; gap: number } => {
+        const same: boolean[] = [];
+        let gap = 0;
+        for (let k = 0; k < segs.length; k++) {
+          let sk = segs[k]!.same !== (k === 0 && flip0);
+          if (k > 0) {
+            const end = ends(k - 1, same[k - 1]!)[1];
+            const [a, z] = ends(k, sk);
+            if (dist(end, z) < dist(end, a)) sk = !sk;
+            gap += Math.min(dist(end, a), dist(end, z));
+          }
+          same.push(sk);
+        }
+        if (segs.length) gap += dist(ends(segs.length - 1, same[segs.length - 1]!)[1], ends(0, same[0]!)[0]);
+        return { same, gap };
+      };
+      let pick = chain(false);
+      if (segs.length > 1) {
+        const other = chain(true);
+        if (other.gap < pick.gap) pick = other;
+      }
+      const pts: V3[] = [];
+      const edges: LoopEdge[] = [];
+      segs.forEach(({ cid, pl }, k) => {
+        const same = pick.same[k]!;
+        edges.push({ eid: cid, poly: pl, dir: same ? 1 : -1 });
+        const seq = same ? pl : pl.slice().reverse();
+        for (let i = 0; i < seq.length - 1; i++) pts.push(seq[i]!);
+      });
+      loops.push(pts);
+      loopEdges.push(edges);
+      loopOuter.push(bnd.type === 'OUTER_BOUNDARY_CURVE');
+      loopOrient.push(true);
+    }
+    return gaps;
+  }
+
   /** 면 하나(실패하면 이유) */
   private meshFace(fr: FaceRef, b: Builder, edgeUse: Map<number, number>, seams: Set<number>, info: FaceInfo | null, pj: { job: FaceFluxJob | null } | null = null): string | null {
     let fe = this.f.get(fr.id);
@@ -1435,7 +1576,9 @@ export class BrepMesher {
     }
     if (!fe) return '면 개체 없음';
     if (info) info.stepId = fe.id;
-    if (!FACE_TYPES.has(fe.type)) {
+    const cbs = fe.type === CBS;
+    // 527차: 바깥 경계가 바탕 곡면의 제 경계인 곡선 경계 곡면(implicit_outer 참 — 실제 표본 없음)은 아직 그리지 않는다
+    if (!FACE_TYPES.has(fe.type) && !(cbs && !bool(fe.args[3], false))) {
       this.miss(fe.type);
       return `지원하지 않는 면 ${fe.type}`;
     }
@@ -1453,8 +1596,13 @@ export class BrepMesher {
     let overused = false;
     // 401차: 끊긴 경계(없는 개체·목록 안 `$`)나 고리가 없는 경계(없는 참조·`$`)를 건너뛰면 구멍 경계가 끊긴 판은 구멍이 말없이
     // 메워지고, 바깥 경계가 끊긴 면은 구멍 모양이 채운 면으로 그려진다 — 모서리 고리의 없는 모서리처럼 읽지 못한 경계로 센다
-    const bids = refList(fe.args[1]);
-    gaps += list(fe.args[1]).length - bids.length;
+    const bids = cbs ? [] : refList(fe.args[1]);
+    gaps += cbs ? 0 : list(fe.args[1]).length - bids.length;
+    if (cbs) {
+      const g = this.boundLoops(fe.args[2], loops, loopEdges, loopOuter, loopOrient, inFace);
+      if (g === null) overused = true;
+      else gaps += g;
+    }
     for (const bid of bids) {
       const bnd = this.f.get(bid);
       if (!bnd) {
@@ -1523,8 +1671,9 @@ export class BrepMesher {
       edgeUse.set(eid, (edgeUse.get(eid) ?? 0) + 1);
       if (n >= 2) seams.add(eid);
     }
-    const surfId = fe.type === 'FACE' ? 0 : refId(fe.args[2]);
-    let sameSense = fe.type === 'FACE' ? true : bool(fe.args[3], true);
+    // 527차: 곡선 경계 곡면은 바탕 곡면(args[1])의 법선 쪽 — 영역은 경계 곡선 접선 T와 곡면 법선 N의 N × T 쪽(고리 방향 참인 면 경계와 같은 약속)
+    const surfId = fe.type === 'FACE' ? 0 : refId(fe.args[cbs ? 1 : 2]);
+    let sameSense = fe.type === 'FACE' || cbs ? true : bool(fe.args[3], true);
     let surf = surfId ? this.g.surface(surfId) : null;
     // 514차: 한쪽만 거꾸로 자른 곡면 · 거꾸로 자른 곡선을 쓴 곡면은 읽은 곡면과 법선이 반대 — 열린 껍질이 뒤집혀 그려졌다(geometry.ts reversedSurface)
     if (surf && this.g.reversedSurface(surfId)) sameSense = !sameSense;
@@ -1592,7 +1741,7 @@ export class BrepMesher {
     // 420차: 넓이가 없는 다른 곡면(띄움 거리가 반지름을 상쇄한 OFFSET_SURFACE, 쓸린 곡선이 한 점인 돌출 곡면 — surfaces.ts collapsed)도 같은 까닭으로 센다
     if (surf.collapsed) return `곡면 ${this.f.typeOf(surfId) || '?'}을(를) 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)`;
     const acc: { area: number; polys?: FacePolygon[]; uv?: number[] } = { area: 0, ...(pj ? { uv: [] } : {}) };
-    const r = tessellateFace(surf, loops, sameSense, this.tol, this.eps, b, undefined, info || pj ? acc : undefined, this.faceChords);
+    const r = tessellateFace(surf, loops, sameSense, this.tol, this.eps, b, undefined, info || pj ? acc : undefined, this.faceChords, cbs);
     if (r.error) return r.error;
     if (r.reversed) this.faceReversed = true;
     if (!r.triangles) return '삼각형 없음';

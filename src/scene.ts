@@ -11,7 +11,7 @@
  * LineSet3d), 표현 PMI 선과 의미 PMI 목록(pmi.ts), 면 표(그물 삼각형 → B-rep 면, 면 단위 고르기용).
  */
 import type { Box3, LineSet3d, Mesh3d, PointSet3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
-import { BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableData, FACE_KINDS, FACE_PARAMS, type FaceTableData, isMeshableType, isTessellatedType, type ItemMesh, needsOrigin, relativeFloat32 } from './brep';
+import { boundedSurfaces, BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableData, FACE_KINDS, FACE_PARAMS, type FaceTableData, isMeshableType, isTessellatedType, type ItemMesh, needsOrigin, relativeFloat32 } from './brep';
 import { scaleCurveRecords } from './edgecurve';
 import { Geometry, MAX_COORD } from './geometry';
 import { readLayers } from './layers';
@@ -958,8 +958,13 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         curOverride = saveOverride;
         pathPop(link);
         curLayer = saveLayer;
-      } else if (wantCurves && isWireItemType(f, it)) {
-        addWire((wires ??= new Map()), it, r, matrix);
+      } else {
+        // 527차: 형상 묶음 안의 곡선 경계 곡면(GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION)은 그물로 — 묶음의 곡선 · 점은 아래 선 그림 그대로(선 그림은 그 곡면을 건너뜀)
+        if (t === 'GEOMETRIC_SET' && boundedSurfaces(f, it).length) {
+          pickUnits(r.units);
+          instance(it, r, matrix, node, color);
+        }
+        if (wantCurves && isWireItemType(f, it)) addWire((wires ??= new Map()), it, r, matrix);
       }
     }
     if (wires) flushWire(wires, text(f.get(repId)?.args[0]) || node.name, node);
@@ -1202,6 +1207,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       const t = f.typeOf(id);
       if (!t.endsWith('REPRESENTATION') && t !== 'COMPLEX') continue;
       if (t === 'DRAUGHTING_MODEL' || t === 'MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION') continue;
+      // 527차: PCURVE의 정의 표현(ISO 10303-43 definitional_representation — 문맥이 parametric_representation_context)은 곡면의 매개변수(u, v) 공간 2D 곡선이다.
+      // 제품에 잇지 않은 표현으로 읽혀 z = 0 평면에 모형 좌표 선으로 그려졌다(곡선 경계 곡면 파일의 선 408개 점이 모두 z = 0)
+      if (t === 'DEFINITIONAL_REPRESENTATION') continue;
       const r = rep(id);
       if (!r || !r.items.some((it) => isMeshableType(f.typeOf(it)) || f.typeOf(it) === 'MAPPED_ITEM' || (orphanWires && isWireItemType(f, it)))) continue;
       visitRep(id, identity(), orphan, 0, 0, undefined);
