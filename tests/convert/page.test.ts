@@ -4,6 +4,7 @@
  * 파일 넣기(고르기·끌어 놓기)·차례·결과 줄(삼각형 수·단위·크기)·내려받기·「모두 ZIP으로 받기」·설정 바꿔 다시 변환·목록 비우기(돌던 해석 멈춤)·
  * 다 돌면 워커 놓기·읽기 전 거르기(STEP이 아닌 파일)·빈 결과·변환 조각을 받지 못함(다음 파일에서 다시 받음)·큰 파일 안내.
  * 523차: STEP 여럿 든 ZIP의 알림(앱 열기가 정보 탭 경고로 알리는 글 — 고른 이름 · 나머지 이름 모두)을 결과 줄 밑에 자르지 않고 보인다.
+ * 524차: 해석기 경고(끊긴 파일 · 삼각화하지 못한 면 등 — 앱 열기 정보 탭과 같은 줄)도 결과 줄 밑에 줄마다 하나, 까닭 목록은 정보 탭처럼 조각마다 마디(네 사전이 한국어 없이 옮긴다).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +12,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { formatBytes } from '../../src/app/format';
 import { lazyWork, type MeshWork, mountStlConverter } from '../../src/convert/page';
 import { BIG_FILE_BYTES, LOAD_FAILED_HINT, MeshEmpty, type MeshFile, type MeshTarget, NO_FACES, ONLY_STEP, outputName } from '../../src/convert/rules';
+import { TRUNCATED_WARNING } from '../../src/messages';
+import { translate } from '../../site/i18n.mjs';
 
 const ROOT = join(__dirname, '../..');
 const BODY = /<body>([\s\S]*)<\/body>/.exec(readFileSync(join(ROOT, 'step-stl-converter/index.html'), 'utf8'))![1]!.replace(/<script\b[\s\S]*?<\/script>/g, '');
@@ -30,7 +33,10 @@ const ZIP_NOTE = (n: number): string => {
   return `ZIP 안 STEP 파일 ${n}개 가운데 가장 큰 ${q('부품-1.stp')}을(를) 열었습니다. 나머지: ${rest}`;
 };
 
-/** 가짜 변환기: 이름이 empty로 시작하면 빈 결과, hold면 끝나지 않음, many면 ZIP 알림(STEP 이백 개) */
+/** 524차: 삼각화하지 못한 면의 경고(src/scene.ts — 까닭 목록, 앱 정보 탭은 warnparts.ts warningNodes로 조각마다 옮긴다) */
+const FACES_NOTE = '삼각화하지 못한 면 2개 / 8개 (경계 모서리를 읽지 못함(가리키는 개체가 없거나 값이 잘못됨) 1, 경계 없는 면(정의역이 무한) 1)';
+
+/** 가짜 변환기: 이름이 empty로 시작하면 빈 결과, hold면 끝나지 않음, many면 ZIP 알림(STEP 이백 개), cut이면 해석기 경고 둘 */
 class FakeWork implements MeshWork {
   calls: [string, MeshTarget][] = [];
   cancels = 0;
@@ -40,7 +46,7 @@ class FakeWork implements MeshWork {
     progress(0.5);
     if (file.name.startsWith('empty')) throw new MeshEmpty({ geometry: true, reason: '' });
     if (file.name.startsWith('hold')) return new Promise<MeshFile>(() => {});
-    return { blob: blobOf(1234), name: outputName(file.name, t.format), triangles: 1234, meshes: 2, units: t.quality === 'fine' ? 'inch' : 'mm', ...(file.name.startsWith('many') ? { notes: [ZIP_NOTE(200)] } : {}) };
+    return { blob: blobOf(1234), name: outputName(file.name, t.format), triangles: 1234, meshes: 2, units: t.quality === 'fine' ? 'inch' : 'mm', ...(file.name.startsWith('many') ? { notes: [ZIP_NOTE(200)] } : file.name.startsWith('cut') ? { notes: [TRUNCATED_WARNING, FACES_NOTE] } : {}) };
   }
   cancel(): void {
     this.cancels++;
@@ -135,6 +141,29 @@ describe('STEP STL 변환 쪽 화면', () => {
     // 알림은 결과 줄 밑 안내 마디 하나(옮기는 글 — 번역층이 「…열었습니다. 나머지: {2}」 틀로 옮긴다)
     const note = t.root.querySelector('.cv-file-extra p')!;
     expect([note.className, note.getAttribute('translate'), note.textContent!.length > 2000, (note.textContent!.match(/부품-\d+\.stp/g) ?? []).length]).toEqual(['cv-file-note', null, true, 200]);
+    t.page.dispose();
+  });
+
+  it('524차 해석기 경고: 결과 줄 밑에 줄마다 안내 마디 하나(앱 정보 탭과 같은 글), 까닭 목록은 조각마다 마디라 네 사전이 한국어 없이 옮긴다', async () => {
+    const work = new FakeWork();
+    const t = mount(work);
+    t.add(fileOf('cut.stp'));
+    await until(() => work.releases === 1, '다 돎');
+    expect(t.rows()).toEqual([['cut.stp', `삼각형 1,234 · 단위 mm · ${formatBytes(1234)}`, '완료', '내려받기', TRUNCATED_WARNING + FACES_NOTE]]);
+    const notes = [...t.root.querySelectorAll('.cv-file-extra p')];
+    expect(notes.map((p) => [p.className, p.textContent])).toEqual([
+      ['cv-file-note', TRUNCATED_WARNING],
+      ['cv-file-note', FACES_NOTE],
+    ]);
+    // 글 마디마다(번역층이 옮기는 단위) 옮겼을 때 한국어가 남지 않는다 — 한 마디로 두면 틀 「…({2})」의 자리 값(까닭 목록)이 한국어로 남는다
+    const pieces = notes.flatMap((p) => {
+      const out: string[] = [];
+      const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/[가-힣]/.test(n.nodeValue ?? '')) out.push(n.nodeValue!);
+      return out;
+    });
+    expect(pieces.length).toBe(4);
+    expect((['en', 'de', 'ja', 'zh-CN'] as const).flatMap((l) => pieces.filter((x) => /[가-힣]/.test(translate(x, l))).map((x) => `${l}: ${x}`))).toEqual([]);
     t.page.dispose();
   });
 

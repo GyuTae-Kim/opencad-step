@@ -22,6 +22,10 @@
  * 523차 ⑫ STL · OBJ 변환 쪽(step-stl-converter — 워커 안 일 stepToMeshFile)과 앱(열기 → 「내보내기」 보이는 것): 같은 파일에서 같은 바이트(삼각형 · 단위 · 파일이 숨긴 레이어 ·
  *    숨긴 형상)와 같은 저장 이름, STEP 여럿 든 ZIP은 같은 알림 글(고른 이름 · 나머지 이름 모두) — 전에는 앱 이름만 「#」 · 「?」 뒤를 떼고 %를 풀고 「.stp.gz」의 「.stp」를 남겼고
  *    (「Bracket#2.stp.gz」 → 「Bracket.stl」), 변환 쪽은 ZIP 알림을 버렸다.
+ * 524차 ⑬ 해석기 경고: 앱 열기(정보 탭 경고)와 변환 쪽(변환기 MeshMaker 결과 notes — 결과 줄 밑 알림)이 같은 파일에서 같은 줄 — 전에는 변환 쪽이 ZIP 알림만 넘겨
+ *    끊긴 파일(앞 80 %만 — 정육면체 둘 가운데 하나만 든 STL) · 조립 자리 상한 · 문법 오류 · 삼각화하지 못한 면을 「완료」로만 보였다(경고 열 줄 가운데 한 줄만).
+ * 524차 ⑭ 측정 기록 CSV를 다시 읽어(RFC 4180) 고른 면 줄을 측정 띠와 견준다: 값 · 단위 칸은 띠의 주요 치수(원기둥 · 구 Ø, 원환 R과 작은 반지름, 원뿔 반각), 넓이 · 둘레는
+ *    머리 칸의 단위로 — 전에는 원뿔(띠에 없는 놓인 자리 반지름의 「Ø」) · 원환(큰 반지름 두 배의 「Ø」)이 띠와 달랐고 넓이 · 둘레 단위가 CSV 어디에도 없었다.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -36,10 +40,11 @@ import { decodeViewLink, encodeViewLink } from '../../src/app/viewlink';
 import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { PanelTab } from '../../src/app/doc';
-import type { ParseOptions } from '../../src/app/protocol';
+import type { MeshFormat, ParseOptions } from '../../src/app/protocol';
+import { MeshMaker } from '../../src/convert/make';
 import { stepToMeshFile } from '../../src/convert/meshjob';
 import { outputName } from '../../src/convert/rules';
-import { cube, StepText } from '../stepText';
+import { cone, cube, cylinder, sphere, StepText, torus } from '../stepText';
 import { makeZip } from '../zipText';
 import { fake2d, fakeGL } from './fakeview';
 
@@ -49,7 +54,7 @@ class FakeWorker {
   onerror: ((ev: unknown) => void) | null = null;
   onmessageerror: ((ev: unknown) => void) | null = null;
   terminated = false;
-  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions }): void {
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: ParseOptions; format?: MeshFormat }): void {
     const say = (data: unknown): void => void (!this.terminated && this.onmessage?.({ data }));
     if (m.type === 'parse')
       setTimeout(
@@ -59,6 +64,16 @@ class FakeWorker {
               packSceneNormals(result.scene);
               say({ id: m.id, type: 'done', result });
             },
+            (e: unknown) => say({ id: m.id, type: 'error', message: String(e) }),
+          ),
+        0,
+      );
+    // 524차: 변환 쪽 요청(워커 'mesh' — parse.worker.ts와 같은 함수)
+    else if (m.type === 'mesh')
+      setTimeout(
+        () =>
+          void stepToMeshFile(m.name!, m.bytes!, m.format!, m.options).then(
+            (result) => say({ id: m.id, type: 'mesh', result }),
             (e: unknown) => say({ id: m.id, type: 'error', message: String(e) }),
           ),
         0,
@@ -982,5 +997,162 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     // 알림 글에는 고른 이름과 나머지 여덟 이름이 모두(자르지 않음)
     const note = app.doc!.scene.warnings!.find((x) => x.startsWith('ZIP 안 STEP 파일'))!;
     expect(many.every((f) => note.includes(f.name))).toBe(true);
+  }, 60_000);
+  it('⑬ 524차 해석기 경고: 앱 열기 정보 탭 경고와 변환 쪽 결과 줄 밑 알림(MeshMaker notes)이 같은 파일에서 같은 줄 — 끊긴 파일 · 조립 자리 상한 · 문법 오류 · 삼각화하지 못한 면 · ZIP', async () => {
+    const enc = (x: string): Uint8Array => new TextEncoder().encode(x);
+    /** 정육면체 둘(둘째는 X로 20) — 글 */
+    const two = (): string => {
+      const w = new StepText();
+      const mm = w.context('mm');
+      w.product('pair', [cube(w, 10, [0, 0, 0], 'a').solid, cube(w, 10, [20, 0, 0], 'b').solid], mm);
+      return w.toString('pair.stp');
+    };
+    const full = two();
+    const endless = full.replace(/ENDSEC;\nEND-ISO-10303-21;\n$/, '');
+    // 면 둘을 읽지 못하는 입체(없는 경계 고리 · 지원하지 않는 곡면) — 삼각화하지 못한 면의 까닭 목록
+    const broken = (() => {
+      const w = new StepText();
+      const c = cube(w, 10, [0, 0, 0], 'a');
+      const f1 = w.face([w.bound(99999)], w.plane([0, 0, 0]));
+      const f2 = w.face([w.bound(c.faces[0]!)], w.add('OFFSET_SURFACE', `'',#${w.plane([0, 0, 0])},1.,.F.`));
+      w.product('bad', [w.solid([...c.faces, f1, f2])], w.context('mm'));
+      return w.bytes('bad.stp');
+    })();
+    // 조립 자리 상한: 형상 없는 하위 조립을 층마다 8벌씩 6층(약 30만 자리 — capped430 꼴) + 앞에 부품 하나
+    const capped = (() => {
+      const w = new StepText();
+      const ctx = w.context();
+      const root = w.product('asm', [], ctx, 'SHAPE_REPRESENTATION');
+      w.place(root, w.product('b', [cube(w, 1, [0, 0, 0], 'b').solid], ctx), w.ax2([-3, 0, 0]), 'b');
+      let sub = w.product('e', [], ctx, 'SHAPE_REPRESENTATION');
+      for (let d = 0; d < 6; d++) {
+        const p = w.product(`p${d}`, [], ctx, 'SHAPE_REPRESENTATION');
+        for (let j = 0; j < 8; j++) w.place(p, sub, w.ax2([0, 0, 0]), `u${d}_${j}`);
+        sub = p;
+      }
+      w.place(root, sub, w.ax2([0, 0, 0]), 'big');
+      return w.bytes('asm.stp');
+    })();
+    const files: [string, Uint8Array][] = [
+      ['clean.stp', enc(full)],
+      ['mid.stp', enc(full.slice(0, Math.floor(full.length * 0.8)))],
+      ['cut.stp.gz', new Uint8Array(gzipSync(enc(endless)))],
+      ['syntax.stp', enc(full.replace('ENDSEC;\nEND-ISO-10303-21;', '#99999 FOO(1);\nENDSEC;\nEND-ISO-10303-21;'))],
+      ['bad.stp', broken],
+      ['asm.stp', capped],
+      ['cut.zip', makeZip([{ name: 'a.stp', data: enc(endless) }, { name: 'b.stp', data: enc(full.slice(0, 900)) }])],
+    ];
+    const maker = new MeshMaker();
+    const counts: string[] = [];
+    const diff: string[] = [];
+    try {
+      for (const [name, bytes] of files) {
+        expect(await app.openFile(fileOf(name, bytes), false), name).toBe(true);
+        await settle();
+        // 앱: 정보 탭 경고 줄(infoview.ts — 장면 경고 모두, 압축 풀기 알림이 맨 앞)
+        const shown = app.doc!.scene.warnings ?? [];
+        // 변환 쪽: 변환기(MeshMaker — 해석 워커 'mesh')가 결과 줄 몫으로 넘기는 알림
+        const out = await maker.make(fileOf(name, bytes), bytes.slice().buffer, { format: 'stl', quality: 'normal' }, () => {});
+        counts.push(`${name} 삼각형 ${out.triangles} 경고 ${shown.length}`);
+        if (JSON.stringify(out.notes ?? []) !== JSON.stringify(shown)) diff.push(`${name}: 앱 ${JSON.stringify(shown)} · 변환 ${JSON.stringify(out.notes ?? [])}`);
+      }
+    } finally {
+      maker.release();
+    }
+    expect(diff).toEqual([]);
+    // 끊긴 파일(앞 80 %)은 정육면체 하나만(삼각형 12) — 결과 줄 밑 경고가 그것을 알린다
+    expect(counts).toEqual(['clean.stp 삼각형 24 경고 0', 'mid.stp 삼각형 12 경고 1', 'cut.stp.gz 삼각형 24 경고 1', 'syntax.stp 삼각형 24 경고 1', 'bad.stp 삼각형 12 경고 2', 'asm.stp 삼각형 12 경고 1', 'cut.zip 삼각형 24 경고 2']);
+  }, 60_000);
+  it('⑭ 524차 측정 기록 CSV를 다시 읽으면 고른 면 줄이 측정 띠와 같다: 값 · 단위 칸은 띠의 주요 치수(Ø · R과 작은 반지름 · 반각), 넓이 · 둘레는 머리 칸 단위로(mm · in)', async () => {
+    const w = new StepText();
+    // 원뿔 반각 30°(밑면 반지름 4, 높이 4√3), 정육면체는 옆에(X 40)
+    w.product('faces', [cylinder(w, 6, 10), cone(w, 4, 4 * Math.sqrt(3)), sphere(w, 5), torus(w, 20, 3), cube(w, 10, [40, 0, 0], 'box').solid], w.context('mm'));
+    const bytes = w.bytes('faces.stp');
+    const kinds = ['cylinder', 'cone', 'sphere', 'torus', 'plane'];
+    const got: string[] = [];
+    const own = app as unknown as { deliver?: (b: Blob, name: string) => Promise<string>; fmt: { num(v: number): string } };
+    const csvs: string[] = [];
+    // jsdom Blob에는 text()가 없다 — FileReader로(⑫ read와 같은 꼴)
+    own.deliver = (blob) =>
+      new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => (csvs.push(r.result as string), ok('saved'));
+        r.onerror = () => no(r.error);
+        r.readAsText(blob);
+      });
+    /** RFC 4180 읽기(따옴표 · 쉼표 · 줄바꿈 든 칸) */
+    const readCsv = (text: string): string[][] => {
+      const rows: string[][] = [];
+      let row: string[] = [];
+      let cell = '';
+      let quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i]!;
+        if (quoted) {
+          if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
+          else if (c === '"') quoted = false;
+          else cell += c;
+        } else if (c === '"') quoted = true;
+        else if (c === ',') row.push(cell), (cell = '');
+        else if (c === '\r' && text[i + 1] === '\n') row.push(cell), rows.push(row), (row = []), (cell = ''), i++;
+        else cell += c;
+      }
+      return rows;
+    };
+    try {
+      for (const unit of ['mm', 'in'] as const) {
+        expect(await app.openFile(fileOf('faces.stp', bytes), false)).toBe(true);
+        await settle();
+        app.setDisplay({ unit });
+        await settle();
+        app.toggleFaceMode(true);
+        // 종류마다 그 면의 삼각형 하나(앱이 누른 삼각형에서 면을 찾는 findFace로 — 누르기는 아래에서 종류마다 한 번)
+        const at = new Map<string, [string, number]>();
+        for (const m of app.doc!.scene.meshes)
+          for (let t = 0; t < (m.indices?.length ?? 0) / 3; ) {
+            const fp = app.findFace(app.doc!, { kind: 'mesh', id: m.id, index: t, point: [0, 0, 0] } as unknown as Pick3d);
+            if (fp && !at.has(fp.kind)) at.set(fp.kind, [m.id, t]);
+            // 면의 삼각형은 이어진 범위(triStart부터 triangles개) — 다음 면으로 건너뛴다
+            t = Math.max(t + 1, fp ? fp.triStart + fp.triangles : 0);
+          }
+        expect([...at.keys()].sort()).toEqual([...kinds].sort());
+        const band: string[] = [];
+        for (const k of kinds) {
+          const [id, t] = at.get(k)!;
+          app.onPick({ kind: 'mesh', id, index: t, point: [0, 0, 0] } as unknown as Pick3d);
+          await settle();
+          band.push(root.querySelector('.mb-text')!.textContent!);
+        }
+        csvs.length = 0;
+        await app.copyMeasureCsv();
+        const rows = readCsv(csvs[0]!.replace(/^\ufeff/, ''));
+        const head = rows[0]!;
+        if (rows.length !== kinds.length + 1 || rows.some((r) => r.length !== head.length)) got.push(`${unit}: 줄 ${rows.length} · 칸 ${rows.map((r) => r.length).join(',')}`);
+        const unitOf = (i: number): string => /\(([^)]*)\)$/.exec(head[i]!)?.[1] ?? '';
+        // 띠에 보이는 치수(주요 치수 Ø · R, 반각, 작은 반지름, 넓이, 둘레 — 없으면 「-」)와 CSV 줄을 같은 꼴로 옮긴 것
+        const facts = (s: string): string[] =>
+          [/(Ø|R)[\d.,]+ (mm|in)/, /반각 [\d.,]+°/, /작은 반지름 [\d.,]+ (mm|in)/, /넓이 (≈ )?[\d.,]+ (mm|in)²/, /둘레 (≈ )?[\d.,]+ (mm|in)/].map((re) => re.exec(s)?.[0] ?? '-');
+        const n = (cell: string): string => `${cell.startsWith('≈') ? '≈ ' : ''}${own.fmt.num(Number(cell.replace('≈', '')))}`;
+        rows.slice(1).forEach((r, i) => {
+          const shown = facts(band[i]!);
+          const [value, u] = [r[2]!, r[3]!];
+          const mark = /^(.*) \((Ø|R)\)$/.exec(u);
+          const minor = / r(\S+)$/.exec(r[1]!)?.[1];
+          const csv = [
+            mark && value ? `${mark[2]}${n(value)} ${mark[1]}` : '-',
+            u === '°' ? `반각 ${n(value)}°` : '-',
+            minor ? `작은 반지름 ${n(minor)} ${unit}` : '-',
+            `넓이 ${n(r[9]!)} ${unitOf(9)}`,
+            // 띠는 주요 치수가 없는 면(평면 · 곡면)만 둘레를 보인다 — CSV 둘레 칸은 늘
+            shown[4] === '-' ? '-' : `둘레 ${n(r[10]!)} ${unitOf(10)}`,
+          ];
+          if (JSON.stringify(csv) !== JSON.stringify(shown)) got.push(`${unit} ${kinds[i]}: 띠 ${shown.join(' | ')} · CSV ${csv.join(' | ')}`);
+        });
+        app.toggleFaceMode(false);
+      }
+    } finally {
+      delete own.deliver;
+    }
+    expect(got).toEqual([]);
   }, 60_000);
 });

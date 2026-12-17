@@ -100,6 +100,8 @@ export interface MeshResult {
   source?: ParseSource;
   /** 515차: 원점에서 먼 모형이라 STL에서 뺀 거리(장면 단위 — export.ts farShift, 옮기지 않았으면 없음) */
   shift?: [number, number, number];
+  /** 524차: 해석기 경고(앱 열기 정보 탭과 같은 줄 — 압축 풀기 알림이 맨 앞, job.ts). 없으면 없음 */
+  warnings?: string[];
 }
 
 export type ParseResponse =

@@ -44,7 +44,10 @@ export interface MeshFile {
   units: string;
   /** 515차: 원점에서 먼 모형이라 STL에서 뺀 거리(장면 단위 — 옮기지 않았으면 없음) */
   shift?: [number, number, number];
-  /** 523차: 압축을 풀며 남긴 알림(ZIP 안 STEP 여럿 가운데 가장 큰 것만 바꿈 — 앱 열기 정보 탭 경고와 같은 글, protocol.ts ParseSource.notes). 결과 줄 밑에 보인다 */
+  /**
+   * 결과 줄 밑에 보이는 알림 — 앱 열기 정보 탭 경고와 같은 줄(protocol.ts MeshResult.warnings). 523차: 압축을 풀며 남긴 알림(ZIP 안 STEP 여럿 가운데 가장 큰 것만 바꿈),
+   * 524차: 해석기 경고 모두(끊긴 파일 · 조립 자리 상한 등 — 일부만 든 결과를 말없이 「완료」로 두지 않는다)
+   */
   notes?: string[];
 }
 

@@ -1530,7 +1530,11 @@ export class StepApp {
       if (p.kind === 'mesh' && wantFace && !p.section) d.face = this.findFace(d, p);
       // 윤곽선(모서리)을 눌렀으면(면 고르기 중에만 코어가 고른다) 그 B-rep 모서리
       if (p.kind === 'edge' && wantFace) d.edge = this.findEdge(d, p);
-      if (d.face) logMeasure(d, { type: 'face', kind: d.face.kind, stepId: d.face.stepId, ...(d.face.radius !== undefined ? { radius: d.face.radius } : {}), area: d.face.area, perimeter: d.face.perimeter, exact: d.face.exact });
+      // 524차: 원환 작은 반지름 · 원뿔 반각도(측정 기록 CSV의 값 칸이 측정 띠의 주요 치수와 같게 — export.ts measureRows)
+      if (d.face) {
+        const { radius, minorRadius, halfAngleDeg } = d.face;
+        logMeasure(d, { type: 'face', kind: d.face.kind, stepId: d.face.stepId, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), area: d.face.area, perimeter: d.face.perimeter, exact: d.face.exact });
+      }
       if (d.edge) logMeasure(d, { type: 'edge', kind: d.edge.kind, stepId: d.edge.stepId, length: d.edge.length, ...(d.edge.radius !== undefined ? { radius: d.edge.radius } : {}) });
     }
     // 면·모서리를 골랐으면 그것만(나무에서는 부품이 골라져 있다), 부품 단위는 숨기기·격리·맞춰 보기가 쓰는 것(그 마디 아래 몸체 모두 — 몸체가 여럿인 부품도 통째로)
