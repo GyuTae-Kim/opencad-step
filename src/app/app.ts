@@ -3257,7 +3257,7 @@ export class StepApp {
    * 지금 보기(카메라·단면·고른 것 — 나무 마디·몸체·여러 개, 분해 정도·방식)를 담은 주소 — 파일은 담지 않는다.
    * 나무 마디 하나가 아닌 고른 것은 자리 낱말 모듈(sel — selink.ts)로 바꾸고, 글 한도를 넘으면 앞의 것만 담아 담은·고른 형상 수를 함께 돌려준다
    */
-  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean; hidCut?: boolean } {
+  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean; hidCut?: boolean; pmiCut?: boolean } {
     const v = this.viewer;
     const d = this.doc;
     const base = this.viewBase();
@@ -3298,6 +3298,16 @@ export class StepApp {
       if (t) link.hid = t;
       else hidCut = true;
     }
+    // 516차: 끈 표현 PMI(상자 · 「숨기기」 · 「표현 PMI 보이기」 — 나무에 없어 hid에 들지 않는다)도 — 전에는 담지 않아 받는 쪽이 보낸 쪽이 끈 PMI를 봤다. 숨김처럼 다 들어가야 담는다
+    let pmiCut = false;
+    const pmi = d && this.pmiOffs(d);
+    if (pmi) {
+      link.pmi = pmi;
+      if (viewUrl(base, link).length > 1940) {
+        delete link.pmi;
+        pmiCut = true;
+      }
+    }
     let tweakCut = false;
     if (d && d.explode > 0) {
       const a = this.explodeAxis;
@@ -3307,7 +3317,26 @@ export class StepApp {
       if (s) link.exm = s;
       tweakCut = s === null;
     }
-    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}), ...(hidCut ? { hidCut } : {}) };
+    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}), ...(hidCut ? { hidCut } : {}), ...(pmiCut ? { pmiCut } : {}) };
+  }
+
+  /** 516차: 끈 표현 PMI(PMI 탭 차례 번호, 이웃은 범위 — 상자 · 「숨기기」로 끈 것)와 「표현 PMI 보이기」 끔, 모두 켜져 있으면 null(보기 링크에 담지 않는다) */
+  private pmiOffs(d: StepDoc): ViewLink['pmi'] | null {
+    const hid: [number, number][] = [];
+    d.pmi.presentations.forEach((p, i) => {
+      if (!d.vis.userHidden.has(p.id) && !d.vis.pmiHidden.has(p.id)) return;
+      const r = hid[hid.length - 1];
+      if (r?.[1] === i - 1) r[1] = i;
+      else hid.push([i, i]);
+    });
+    return d.vis.pmiOff || hid.length ? { off: d.vis.pmiOff, hid } : null;
+  }
+
+  /** 516차: 받은 링크의 표현 PMI 켜고 끄기를 링크대로(없으면 모두 켬 — 파일 처음). 「숨기기」로 끈 PMI도 PMI 끔으로 받는다(숨긴 것은 hid가 정한다). 이 문서에 없는 번호는 건너뛴다 */
+  private putPmi(d: StepDoc, p: ViewLink['pmi']): void {
+    const was = d.vis.pmiOff;
+    d.vis.pmiOff = !!p?.off;
+    this.putVis(d.vis.pmiHidden, (p?.hid ?? []).flatMap(([a, b]) => d.pmi.presentations.slice(a, b + 1).map((x) => x.id)), was !== d.vis.pmiOff);
   }
 
   /** 515차: 끈 레이어 번호(레이어 없음 −1이 앞, 레이어 탭 차례), 레이어가 없거나 파일 처음과 같으면 null(보기 링크에 담지 않는다) */
@@ -3321,9 +3350,9 @@ export class StepApp {
     return d.layers.flatMap((l, i) => (l.visible ? [] : [i]));
   }
 
-  /** 515차: 받은 링크의 숨긴 것(userHidden — 눈·숨기기·부품별) · 끈 레이어(layerHidden)를 링크대로(같으면 그대로) */
-  private putVis<T>(set: Set<T>, want: readonly T[]): void {
-    if (set.size === new Set(want).size && want.every((x) => set.has(x))) return;
+  /** 515차: 받은 링크의 숨긴 것(userHidden — 눈·숨기기·부품별) · 끈 레이어(layerHidden) · 516차 끈 PMI(pmiHidden)를 링크대로(같으면 그대로 — force면 다시 그림) */
+  private putVis<T>(set: Set<T>, want: readonly T[], force = false): void {
+    if (!force && set.size === new Set(want).size && want.every((x) => set.has(x))) return;
     set.clear();
     for (const x of want) set.add(x);
     this.applyVisibility();
@@ -3344,12 +3373,13 @@ export class StepApp {
     const sel = (!d.selKey && selectionItemIds(d).length) || this.isoApart(d) || d.vis.userHidden.size ? await this.linker(() => this.copyViewLink()) : null;
     // 224차: 낱말 조각을 받지 못했으면(알림과 다시 시도는 linker) 고른 것을 뺀 링크를 복사하지 않는다
     if (sel === undefined) return;
-    const { url, kept, total, tweakCut, isoCut, hidCut } = this.viewLinkUrl(sel);
+    const { url, kept, total, tweakCut, isoCut, hidCut, pmiCut } = this.viewLinkUrl(sel);
     // 고른 것이 많아 일부만 담았거나 손질을 담지 못했으면 알림에 덧붙인다(조각마다 따로 번역되게)
     const cut = [
       ...(kept < total ? [`고른 것이 많아 형상 ${fmtCount(total)}개 가운데 ${fmtCount(kept)}개만 담았습니다.`] : []),
       ...(isoCut ? ['격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.'] : []),
       ...(hidCut ? ['숨긴 부품이 많아 숨김은 링크에 담지 못했습니다 — 받는 쪽은 숨긴 부품도 봅니다.'] : []),
+      ...(pmiCut ? ['끈 PMI가 많아 PMI 켜고 끄기는 링크에 담지 못했습니다 — 받는 쪽은 모든 PMI를 봅니다.'] : []),
       ...(tweakCut ? ['끌어 옮긴 부품이 많아 손질은 링크에 담지 못했습니다 — 받는 쪽은 손질 없이 벌립니다.'] : []),
     ];
     // 손질을 담지 못했으면 손질 파일로 건네는 길(알림 단추 — 분해 조각의 손질 도구)
@@ -3459,6 +3489,8 @@ export class StepApp {
     this.toolbar.refresh();
     // 515차: 끈 레이어는 링크대로(없으면 파일 처음 — 낱말 조각 없이 바로). 이 문서에 없는 번호는 건너뛴다
     this.putVis(d.vis.layerHidden, link.lay ? link.lay.filter((i) => i < d.layers.length) : this.layersFirst(d));
+    // 516차: 표현 PMI 켜고 끄기도 링크대로(없으면 모두 켬)
+    this.putPmi(d, link.pmi);
     // 링크에 격리가 없으면 고른 것이 없거나 이 문서에서 풀리지 않아도 앞서 한 격리를 푼다(149차 — README 보기 링크. 전에는 아래 격리 줄 앞에서 돌아가 남았다)
     const iso = link.dim || link.iso;
     const mode = link.dim ? 'dim' : 'hide';

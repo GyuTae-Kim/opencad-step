@@ -140,6 +140,23 @@ describe('보기 링크 글(#view=…;sel:…)', () => {
     // 카메라와 함께(카메라를 돌린 뒤 복사한 링크도 분해 방향은 담긴 각 그대로)
     expect(decodeViewLink('#view=cam:1,2,3,50,1,0.2,p;exp:70,step,sp,-0.5,0.25')).toMatchObject({ cam: { yaw: 1, pitch: 0.2 }, exp: { t: 0.7, mode: 'step', axis: 'sp', view: { yaw: -0.5, pitch: 0.25 } } });
   });
+
+  it('516차: 끈 표현 PMI(pmi:) — 맨 앞 off와 PMI 탭 차례 번호 · 범위를 담고 되읽는다, 빈 값은 모두 켬, 꼴이 틀리면 그 칸만 버린다', () => {
+    const v: ViewLink = { pmi: { off: true, hid: [[0, 0], [2, 5]] } };
+    expect(encodeViewLink(v)).toBe('view=pmi:off,0,2-5');
+    expect(decodeViewLink('#view=pmi:off,0,2-5')).toEqual(v);
+    expect(decodeViewLink('#view=pmi:3')).toEqual({ pmi: { off: false, hid: [[3, 3]] } });
+    expect(decodeViewLink('#view=pmi:off')).toEqual({ pmi: { off: true, hid: [] } });
+    expect(decodeViewLink('#view=pmi:')).toEqual({ pmi: { off: false, hid: [] } });
+    // 모두 켜져 있으면 담지 않는다(받는 쪽은 pmi가 없으면 모두 켬)
+    expect(encodeViewLink({ pmi: { off: false, hid: [] } })).toBe('');
+    // off는 맨 앞만, 음수 · 글자 · 빈 조각 · 틀린 범위는 꼴이 틀림 — 버린 칸 pmi(앱이 「일부를 읽지 못했습니다」), 다른 칸은 그대로
+    for (const bad of ['pmi:1,off', 'pmi:-1', 'pmi:a', 'pmi:1,', 'pmi:1--2', 'pmi:off,off']) {
+      const dropped: string[] = [];
+      const r = decodeViewLink(`#view=cam:1,2,3,50,0.5,-0.25,p;${bad}`, dropped);
+      expect([r?.pmi, !!r?.cam, dropped], bad).toEqual([undefined, true, ['pmi']]);
+    }
+  });
 });
 
 describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보기 링크」 — 링크에 격리가 없으면 앞서 한 격리를 풉니다)', () => {
@@ -171,6 +188,8 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
         // 515차: 받은 링크의 숨김 · 끈 레이어 걸기(이 시험 밖 — twoways511 ⑧)
         putVis: () => {},
         layersFirst: () => [],
+        // 516차: 받은 링크의 표현 PMI 켜고 끄기 걸기(이 시험 밖 — twoways511 ⑨)
+        putPmi: () => {},
         // 앱 unisolate처럼 격리가 없으면 아무것도 하지 않는다
         unisolate: () => {
           if (!d.vis.isolated && !d.dim) return;

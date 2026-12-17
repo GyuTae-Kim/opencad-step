@@ -14,6 +14,7 @@
  * ⑥ 1,000자에서 잘리는 파일 글: 자리마다 「전체 값 보기」가 원래 글 전체를 읽기 전용 글 칸으로.
  * 515차 ⑧ 보기 링크: 숨긴 부품(눈 · 숨기기 · 부품별)과 켜고 끈 레이어(파일이 숨긴 레이어 · 레이어 없음까지)를 받는 쪽이 같은 상태로 — 막 연 쪽 · 다른 것을 숨긴 쪽 모두
  *    (전에는 링크에 담기지 않아 스무 짝 가운데 열아홉이 달랐다).
+ * 516차 ⑨ 보기 링크: 표현 PMI 켜고 끄기(상자 · 「표현 PMI 보이기」 · PMI 「숨기기」)도 받는 쪽이 같은 상태로(전에는 열네 짝 가운데 열셋이 달랐다).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -653,6 +654,88 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       '숨기고 격리': 'iso:0/0;hid:0/3',
       '격리한 것을 숨김': 'iso:0/1;hid:0/1',
     });
+    await reset();
+  }, 120_000);
+
+  it('⑨ 보기 링크: 표현 PMI 켜고 끄기(상자 · 「표현 PMI 보이기」 · PMI 「숨기기」)를 받는 쪽이 같게 본다 — 막 연 쪽 · 다른 PMI를 끈 쪽 모두', async () => {
+    const selink = await import('../../src/app/selink');
+    const open = async (): Promise<void> => {
+      expect(await app.openSample()).toBe(true);
+      await settle();
+    };
+    await open();
+    const ids = app.doc!.pmi.presentations.map((p) => p.id);
+    expect(ids).toHaveLength(3);
+    const box = (i: number): HTMLInputElement => root.querySelectorAll<HTMLInputElement>('.pmi-grid .vgrid-row input[type=checkbox]')[i]!;
+    const all = (): HTMLInputElement => root.querySelector<HTMLInputElement>('.all-check input')!;
+    /** [3D 보임, PMI 탭 상자, 「표현 PMI 보이기」, 숨긴 부품] */
+    const state = (): string => {
+      const d = app.doc!;
+      return [
+        ids.map((id) => (app.viewer!.isVisible(id) ? '●' : '○')).join(''),
+        ids.map((id) => (d.vis.on(id) ? '■' : '□')).join(''),
+        d.vis.pmiOff ? '모두 끔' : '켬',
+        d.scene.meshes.map((m) => (app.viewer!.isVisible(m.id) ? '●' : '○')).join(''),
+      ].join(' ');
+    };
+    const ways: [string, () => Promise<unknown> | unknown][] = [
+      ['그대로', () => {}],
+      ['상자', async () => (await tab('pmi'), await press(box(0)))],
+      ['상자 둘', async () => (await tab('pmi'), await press(box(0)), await press(box(1)))],
+      ['표현 PMI 보이기', async () => (await tab('pmi'), await press(all()))],
+      ['숨기기', () => (app.selectItems([ids[2]!], 'PMI'), app.hideSelection())],
+      // 「표현 PMI 보이기」를 끈 뒤 PMI 탭 이름으로 골라 숨김(섞임에서 상자를 누르면 모두 켜기라 이 길로만 「모두 끔 + 하나 끔」)
+      ['모두 끄고 숨기기', async () => (await tab('pmi'), await press(all()), app.selectItems([ids[1]!], 'PMI'), app.hideSelection())],
+      ['PMI와 부품을 숨김', () => (app.selectItems([ids[1]!], 'PMI'), app.hideSelection(), app.selectKey('0/0'), app.hideSelection())],
+    ];
+    /** 받는 쪽이 이미 다른 PMI를 끄고 숨긴 채(열린 문서에서 해시만 바뀜) */
+    const dirty = async (): Promise<void> => {
+      app.setPmiVisible(ids[0]!, false);
+      app.selectItems([ids[1]!], 'PMI');
+      app.hideSelection();
+      app.setPmiVisible(null, false);
+      await settle();
+    };
+    const got: string[] = [];
+    const want: string[] = [];
+    const links: Record<string, string> = {};
+    for (const [name, make] of ways) {
+      await open();
+      await make();
+      await settle();
+      const sent = state();
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      links[name] = decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, '');
+      for (const before of [null, dirty]) {
+        await open();
+        await before?.();
+        await app.applyViewLink(decodeViewLink(hash)!);
+        await settle();
+        got.push(`${name}${before ? '(다른 PMI를 끈 쪽)' : ''}: ${state()}`);
+        want.push(`${name}${before ? '(다른 PMI를 끈 쪽)' : ''}: ${sent}`);
+      }
+    }
+    expect(got).toEqual(want);
+    // 링크 글: 끈 PMI는 PMI 탭 차례 번호(0부터, 이웃은 범위), 「표현 PMI 보이기」를 껐으면 앞에 off — 모두 켜져 있으면 담지 않는다
+    expect(links).toEqual({
+      그대로: '',
+      상자: 'pmi:0',
+      '상자 둘': 'pmi:0-1',
+      '표현 PMI 보이기': 'pmi:off',
+      숨기기: 'pmi:2',
+      '모두 끄고 숨기기': 'pmi:off,1',
+      'PMI와 부품을 숨김': 'hid:0/0;pmi:1',
+    });
+    // 링크 2,000자에 들지 않으면(끈 PMI가 흩어져 아주 많음) 담지 않고 알린다 — 일부만 담으면 받는 쪽이 다른 그림(숨김 · 격리와 같음)
+    await open();
+    const d = app.doc!;
+    const many = Array.from({ length: 1200 }, (_, i) => ({ id: `many-pmi-${i}`, name: '', type: 'ANNOTATION_CURVE_OCCURRENCE', stepId: 9000 + i })) as typeof d.pmi.presentations;
+    d.pmi.presentations.push(...many);
+    many.forEach((p, i) => i % 2 && d.vis.pmiHidden.add(p.id));
+    const cut = app.viewLinkUrl(selink);
+    d.vis.pmiHidden.clear();
+    d.pmi.presentations.splice(ids.length);
+    expect([cut.pmiCut, decodeURIComponent(cut.url).includes('pmi:'), cut.url.length < 2000]).toEqual([true, false, true]);
     await reset();
   }, 120_000);
 });

@@ -68,6 +68,8 @@ async function notices(hash: string): Promise<{ shown: string[]; picked: string[
     // 515차: 받은 링크의 숨김 · 끈 레이어 걸기(이 시험 밖 — twoways511 ⑧)
     putVis: () => {},
     layersFirst: () => [],
+    // 516차: 받은 링크의 표현 PMI 켜고 끄기 걸기(이 시험 밖 — twoways511 ⑨)
+    putPmi: () => {},
     selectKey: (k: string) => void picked.push(`key:${k}`),
     selectBody: (b: string) => void picked.push(`body:${b}`),
     selectItems: (ids: string[]) => void picked.push(...ids),

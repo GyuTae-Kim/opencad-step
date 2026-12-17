@@ -1366,6 +1366,7 @@
   "켠 레이어의 형상을 숨겼거나 격리해 보이지 않습니다 — 모델 트리의 「모두 보이기」(PMI는 PMI 탭)로 보이십시오.": "The geometry on the layer you turned on is hidden or isolated out — use “Show all” in the Product Tree (for PMI, the PMI tab) to see it.",
   "격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.": "Too many parts are isolated to fit the isolation in the link — the recipient will see all parts.",
   "숨긴 부품이 많아 숨김은 링크에 담지 못했습니다 — 받는 쪽은 숨긴 부품도 봅니다.": "Too many parts are hidden to fit the hidden parts in the link — the recipient will also see the hidden parts.",
+  "끈 PMI가 많아 PMI 켜고 끄기는 링크에 담지 못했습니다 — 받는 쪽은 모든 PMI를 봅니다.": "Too many PMI are turned off to fit PMI visibility in the link — the recipient will see all PMI.",
   "원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X {0} · Y {1} · Z {2}만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.": "This model is far from the origin, so the STL was moved close to it (by X {0} · Y {1} · Z {2}). If you need the original position, export as OBJ.",
   "원점 가까이로 옮김(X {0}, Y {1}, Z {2})": "Moved close to the origin (X {0}, Y {1}, Z {2})",
   "여러 레이어에 든 형상은 그 레이어가 모두 켜져 있어야 보입니다.": "Geometry on more than one layer is shown only while all of its layers are on."
