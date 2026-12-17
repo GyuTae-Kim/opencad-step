@@ -14,9 +14,11 @@
  * RECTANGULAR_TRIMMED_SURFACE(곡면 방향을 보지 않아 법선이 뒤집혔다)를 쓴 글을 고쳐(sameForms.ts offsetInward · reverseSwept · reverseTrim …) 견준다.
  * 519차: 크기만 다른 같은 모형(마이크로미터 파일 · 1,000배 큰 mm 파일)과 장면 단위(파일 단위의 갈래)를 견준다(⑩ · ⑪). 전에는 면 배율(tessellate.ts faceMetric)의
  * 길쭉함 제한 1:50이 라디안과 길이를 그대로 견줘, 수가 큰 파일은 원뿔 면이 26배 잘게 나뉘고 넓이 0.12%가 거꾸로 감겼다(다각선 꼴은 삼각형 29배 · 넓이 +13.7%).
+ * 521차: 온 둘레로 자른 쓸린 원(거꾸로 2π → 0 · 바로 0 → 2π)과 크기만 다른 B-스플라인 모형을 견준다(⑫ · ⑬). 전에는 구 조각을 원 건너편으로 골라
+ * 삼각형이 수십 배 · 넓이 3%가 거꾸로 감겼고(geometry.ts sweptMid), 걸음 한도와 딱 같은 간격이 반올림으로 갈려 삼각형 수가 단위마다 3.6%까지 달랐다(tessellate.ts refineMesh).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { stepToScene } from '../src/index';
+import { stepToScene, type StepMeta } from '../src/index';
 import { ConeSurface } from '../src/surfaces';
 import { BASE, diff, type Form, type Got, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, PROJ, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
 import { cube, r, StepText, type P3 } from './stepText';
@@ -517,4 +519,66 @@ describe('519차 ⑩ 크기만 다른 같은 모형 · ⑪ 장면 단위는 파�
     const scene = Object.fromEntries(units.map((unit) => [unit, stepToScene(new TextEncoder().encode(turnedText(PROFILE, { unit }))).units]));
     expect(scene).toEqual({ mm: 'mm', cm: 'mm', dm: 'mm', um: 'mm', m: 'm', inch: 'inch', inchM: 'inch', inchComplex: 'inch', foot: 'inch', footInch: 'inch' });
   });
+});
+
+// ───────────────────────── 521차 ─────────────────────────
+
+describe('521차 ⑫ 온 둘레로 자른 쓸린 원 · ⑬ 크기만 다른 B-스플라인 모형', () => {
+  // 전: 자른 구간 가운데(π)로 구의 조각을 골라(geometry.ts sweptMid) 원 건너편 조각(법선 반대)이 되어 mm 파일도 모양이 틀렸고(반쪽 둘레 부피 1,206 → 982 ·
+  // 넓이 799 → 911 · 삼각형 5,674 → 8,974, 이음선 꼴 부피 1,207 → 870), 0.001배 · 1,000배 글은 삼각형 21만 · 60만 개에 넓이 2.4~3%가 거꾸로 감겼다. 바로 자른 온 원(0 → 2π)도 같은 길
+  it.each(TURNS)('⑫ 자르지 않은 원을 거꾸로(2π → 0, .F.) · 바로(0 → 2π, .T.) 온 둘레로 자른 회전 곡면이 같은 삼각형 · 감김 — %s', (turn) => {
+    const list: [string, string[]][] = [];
+    for (const flipSurf of [false, true])
+      for (const unit of ['mm', 'm', 'um'] as const) {
+        const t = turnedText(PROFILE, { turn, surf: 'revolve', unit, flipSurf });
+        const ref = read(t);
+        const back = reverseSwept(t, 'SURFACE_OF_REVOLUTION');
+        for (const [n, x] of [['거꾸로', back], ['바로', reverseSwept(back, 'SURFACE_OF_REVOLUTION')]] as const) {
+          const got = read(x);
+          const more = [...(got.triangles === ref.triangles ? [] : [`삼각형 ${ref.triangles} → ${got.triangles}`]), ...(Math.abs(got.agree - ref.agree) < 1e-9 ? [] : [`감김 ${got.agree.toFixed(6)}`])];
+          list.push([`${unit}${flipSurf ? ' 곡면 뒤집음' : ''} ${n}`, [...diff(ref, got), ...more]]);
+        }
+      }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+
+  /** 면마다 삼각형 수(글에 적은 면 차례) */
+  const perFace = (text: string): number[] => {
+    const meta = stepToScene(new TextEncoder().encode(text)).meta as unknown as StepMeta;
+    return (meta.faceTables ?? []).flatMap((tb) => Array.from(tb.stepIds, (_, i) => tb.triStart[i + 1]! - tb.triStart[i]!));
+  };
+  const BSPLINE: [string, Partial<Form>][] = [
+    ['B-스플라인 곡면', { surf: 'nurbs' }],
+    ['B-스플라인 곡면 · 곡선', { surf: 'nurbs', curve: 'nurbs' }],
+    ['B-스플라인 곡선을 돌린 곡면', { surf: 'revolve', curve: 'nurbs' }],
+  ];
+  // 전: 정의역 끝(0 · 1)을 반으로 나눈 모서리가 걸음 한도(maxStep 0.5)와 딱 같은데 투영한 경계 점의 1e-16 흔들림으로 어느 것은 한도를 넘은 것이 되어
+  // (tessellate.ts refineMesh) 삼각형 수가 mm 글과 견줘 3.6%까지(B-스플라인 곡선을 돌린 곡면 4분의 1 둘레 6,562 → µm 6,324), 한 파일의 같은 원기둥 두 반쪽도 146 · 162개로 달랐다
+  it.each(TURNS)('⑬ 단위만 다른 글(m · µm · cm · inch)이 mm 글과 면마다 같은 삼각형 수, 한 파일의 같은 면 조각끼리도 같다(구 면은 극점 둘레라 합 0.2% 안) — %s', (turn) => {
+    const N = turn === 'seam' ? 1 : turn === 'halves' ? 2 : 4;
+    const sphere = N; // 단면 끝(축에 닿는 구 면) — 글의 마지막 면 N개
+    const list: [string, string[]][] = [];
+    for (const [n, f] of BSPLINE) {
+      const ref = perFace(turnedText(PROFILE, { turn, ...f }));
+      const body = (x: number[]): number[] => x.slice(0, x.length - sphere);
+      const sum = (x: number[]): number => x.reduce((a, b) => a + b, 0);
+      // 한 파일의 같은 단면 줄을 돌린 조각(평면 줄은 면 하나)
+      const groups: number[][] = [];
+      let k = 0;
+      for (const s of PROFILE.slice(0, -1)) {
+        const m = s.a[1] === s.b[1] ? 1 : N;
+        groups.push(ref.slice(k, k + m));
+        k += m;
+      }
+      list.push([`${n} 조각`, groups.filter((g) => new Set(g).size > 1).map((g) => g.join(' · '))]);
+      for (const unit of ['m', 'um', 'cm', 'inch'] as const) {
+        const got = perFace(turnedText(PROFILE, { turn, ...f, unit }));
+        const out: string[] = [];
+        if (body(got).join() !== body(ref).join()) out.push(`면마다 ${body(ref).join(' ')} → ${body(got).join(' ')}`);
+        if (Math.abs(sum(got) / sum(ref) - 1) > 0.002) out.push(`합 ${sum(ref)} → ${sum(got)}`);
+        list.push([`${n} ${unit}`, out]);
+      }
+    }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
 });

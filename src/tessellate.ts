@@ -888,7 +888,10 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
     const l = dist(Pa, Pb);
     const du = Math.abs(vs.u[a]! - vs.u[b]!);
     const dv = Math.abs(vs.v[a]! - vs.v[b]!);
-    if (du > s.maxStepU || dv > s.maxStepV) return l > tol.chord * 0.5;
+    // 521차: 걸음 한도와 같은 간격은 한도 안이다(1 + 1e-9). 정의역 끝(0 · 1)을 반으로 나눈 모서리가 한도 0.5와 딱 같은데, 경계 점의 u · v는 곡면 투영이라
+    // 1e-16만큼 흔들려 어느 모서리는 한도를 넘은 것(현 높이의 반보다 길면 나눔)으로 갔다 — 크기만 다른 같은 B-스플라인 모형의 삼각형이 3.6%까지,
+    // 한 파일의 같은 원기둥 두 반쪽도 146 · 162개로 달랐다
+    if (du > s.maxStepU * (1 + 1e-9) || dv > s.maxStepV * (1 + 1e-9)) return l > tol.chord * 0.5;
     if (l <= tol.chord * 0.25) return false;
     const um = (vs.u[a]! + vs.u[b]!) / 2;
     const vm = (vs.v[a]! + vs.v[b]!) / 2;

@@ -606,11 +606,18 @@ export class Geometry {
     return new NurbsCurve(degree, U, ctrl, weights);
   }
 
-  /** 513차: 회전 곡면의 쓸린 곡선이 자른 곡선(TRIMMED_CURVE)이면 자른 구간 가운데의 바탕 매개변수(RevolutionSurface.side가 고를 조각) */
+  /**
+   * 513차: 회전 곡면의 쓸린 곡선이 자른 곡선(TRIMMED_CURVE)이면 자른 구간 가운데의 바탕 매개변수(RevolutionSurface.side가 고를 조각).
+   * 521차: 주기 곡선을 온 둘레로 자르면(거꾸로 2π → 0 · .F., 바로 0 → 2π · .T.) 점 모임이 자르지 않은 곡선과 같아 가운데(π)가 고를 조각을 정하지 않는다 —
+   * 자르지 않은 곡선처럼 undefined(side가 바탕 곡선 시작 바로 다음을 고름). 전에는 원 건너편 조각(법선 반대)을 골라 구 면이 틀려, 반쪽 둘레 mm 입체가
+   * 부피 1,206 → 982 · 삼각형 5,674 → 8,974개, 0.001배 · 1,000배 글은 삼각형 21만 개에 넓이 3%가 거꾸로 감겼다(4분의 1 둘레 µm 60만 개)
+   */
   sweptMid(surfId: number): number | undefined {
     const id = refId(this.f.get(surfId)?.args[1]);
     const c = this.f.typeOf(id) === 'TRIMMED_CURVE' ? this.curve(id, false) : null;
-    return c instanceof TrimmedCurve ? (c.ta + c.tb) / 2 : undefined;
+    if (!(c instanceof TrimmedCurve)) return undefined;
+    const P = c.basis.period;
+    return P > 0 && Math.abs(c.tb - c.ta) >= P * (1 - 1e-9) ? undefined : (c.ta + c.tb) / 2;
   }
 
   /**
