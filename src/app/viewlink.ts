@@ -15,6 +15,8 @@
  * 34차까지의 앱은 모르는 열쇠라 건너뛰어 손질 없이 계획대로 벌린다.
  * 515차: hid는 숨긴 것(눈·숨기기·부품별 보이기 — sel과 같은 낱말), lay는 끈 레이어 번호(레이어 없음은 −1)를 쉼표로 — 파일 처음 켜고 끄기와 다를 때만(모두 켜면 빈 값 lay:).
  * 받는 쪽은 둘 다 링크대로(없으면 숨긴 것 없음 · 파일 처음 레이어 — 격리와 같음). 전에는 담지 않아 받는 쪽이 보낸 쪽이 숨긴 것을 보거나 켠 레이어를 보지 못했다. 514차까지의 앱은 건너뛴다.
+ * 516차: pmi는 끈 표현 PMI(PMI 탭 차례 번호, 0부터 — 이웃은 범위 2-5, 상자 · 「숨기기」로 끈 것 모두), 「표현 PMI 보이기」를 껐으면 맨 앞에 off — 꺼진 것이 있을 때만(pmi:off,1 · pmi:0-1).
+ * 받는 쪽은 링크대로(없으면 모두 켬 — 파일 처음). 전에는 담지 않아 받는 쪽이 보낸 쪽이 끈 PMI를 봤다. 515차까지의 앱은 건너뛴다.
  */
 import type { CameraState } from 'opencad-viewer3d';
 import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
@@ -33,6 +35,8 @@ export interface ViewLink {
   hid?: string[];
   /** 끈 레이어 번호(515차 — NO_LAYER는 −1, 빈 배열은 모두 켬). 없으면 파일 처음 켜고 끄기 */
   lay?: number[];
+  /** 표현 PMI(516차): off = 「표현 PMI 보이기」 끔, hid = 끈 PMI 번호 범위들([처음, 끝] — PMI 탭 차례). 없으면 모두 켬 */
+  pmi?: { off: boolean; hid: [number, number][] };
   /** 분해 보기: 정도(0~1, 링크에는 1~100%)와 방식, 방향을 고르면 그 방향(없으면 사방), 화면 방향이면 그 방향을 정한 카메라 각 */
   exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free'>; view?: ExplodeView };
   /** 분해 손질(exp의 방향에서 끌어 옮긴 부품 — explodetweak.ts 꼴의 글) */
@@ -61,6 +65,8 @@ const TOKEN = /^\d+(?:\/\d+)*(?:\.\d+)?(?:-\d+)?$/;
 const okSel = (s: readonly string[] | undefined): s is string[] => !!s?.length && s.length <= 5000 && s.every((t) => TOKEN.test(t));
 /** 끈 레이어 글(515차 — 번호를 쉼표로, 레이어 없음 −1, 빈 글은 모두 켬) */
 const LAY = /^(?:(?:-1|\d{1,6})(?:,(?:-1|\d{1,6})){0,4999})?$/;
+/** 끈 표현 PMI 글(516차 — 맨 앞 off, 번호 · 범위를 쉼표로, 빈 글은 모두 켬) */
+const PMI = /^(?:(?:off|\d{1,6}(?:-\d{1,6})?)(?:,\d{1,6}(?:-\d{1,6})?){0,4999})?$/;
 /**
  * 258차: 받은 카메라 대상점·거리와 단면 위치(offset ÷ 법선 길이)의 한도 — 코어 장면 좌표 한도(bounds.ts COORD_LIMIT)와 같은 1e15(이 밖의 좌표는 코어도 깨진 값으로 뺀다).
  * 코어는 유한하면 큰 값도 받아 거리 1e308은 투영 행렬이 NaN(먼 면이 Infinity), 대상점 1e308은 시점 행렬이 넘쳐 빈 화면이었고, 단면 위치 −1e308은 모두 잘랐다 — 그 값만 버린다
@@ -86,6 +92,9 @@ export function encodeViewLink(v: ViewLink): string {
   }
   if (okSel(v.hid)) parts.push(`hid:${v.hid.join()}`);
   if (v.lay && LAY.test(v.lay.join())) parts.push(`lay:${v.lay.join()}`);
+  // 앱이 PMI 탭 차례로 만든 범위라 꼴은 늘 맞다 — 길이는 앱이 본다(링크 2,000자에 들지 않으면 빼고 알림)
+  const pmi = v.pmi && [...(v.pmi.off ? ['off'] : []), ...v.pmi.hid.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`))].join();
+  if (pmi) parts.push(`pmi:${pmi}`);
   if (v.exp && v.exp.t > 0) {
     const a = v.exp.axis;
     const w = v.exp.view;
@@ -98,7 +107,7 @@ export function encodeViewLink(v: ViewLink): string {
 
 /**
  * 해시 글(# 있어도 됨) → 보기, 아니면 null.
- * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm·515차 hid·lay)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
+ * 500차: dropped를 주면 꼴이 아니라 버린 칸의 열쇠(cam·sec·sel·exp·exm·515차 hid·lay·516차 pmi)와 쌍점 없는 조각(잘린 끝 — 빈 열쇠 '')을 담는다 — 남은 칸만 걸 때
  * 앱이 「일부를 읽지 못했습니다」를 알린다(NN/g 오류 메시지 「Concisely and precisely describe the issue」). 앞 판이 모르는 열쇠·빈 조각은 담지 않는다
  */
 export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | null {
@@ -142,6 +151,15 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
     } else if (key === 'lay') {
       if (LAY.test(val)) out.lay = val ? val.split(',').map(Number) : [];
       else dropped?.push(key);
+    } else if (key === 'pmi') {
+      // 맨 앞 off, 그 뒤 번호 · 범위(처음-끝)
+      const t = val ? val.split(',') : [];
+      const hid = t.filter((x) => x !== 'off').map((x): [number, number] => {
+        const [a, b] = x.split('-').map(Number);
+        return [a!, b ?? a!];
+      });
+      if (PMI.test(val)) out.pmi = { off: t[0] === 'off', hid };
+      else dropped?.push(key);
     } else if (key === 'iso' || key === 'dim') {
       const t = val.split(',');
       if (/^\d+$/.test(val) || !okSel(t)) out[key] = val === '1';
@@ -164,7 +182,7 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
   }
   for (const k of ISO) if (out[k] === true && !out.sel) delete out[k];
   if (out.exm && !out.exp) delete out.exm;
-  return out.cam || out.sec || out.sel || out.exp || out.hid || out.lay || ISO.some((k) => Array.isArray(out[k])) ? out : null;
+  return out.cam || out.sec || out.sel || out.exp || out.hid || out.lay || out.pmi || ISO.some((k) => Array.isArray(out[k])) ? out : null;
 }
 
 /** 지금 주소에 보기 해시를 붙인 공유 주소(다른 해시 인자는 남기고 view만 바꾼다) */

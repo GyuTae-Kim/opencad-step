@@ -70,6 +70,36 @@ describe('레이어', () => {
     w2.product('p', [cube(w2, 1).solid], w2.context());
     expect(meta(stepToScene(w2.bytes())).layers).toBeUndefined();
   });
+
+  // 516차(고치지 않음 — 지키는 시험): 표현(부품) · 사상 항목과 그 안 형상에 레이어가 따로 배정되면 형상 쪽(가까운 단계)이 앞선다. STEP 쪽 단계 사이 규칙은 찾지 못했고(검색 둘 · 읽기 둘),
+  // 같은 레이어 배정 꼴을 쓰는 IFC가 「항목의 레이어 배정이 표현의 배정을 덮는다」로 정했다(IfcRepresentation · IfcPresentationLayerAssignment — 검색 요지). 배정이 없는 형상만 위 단계를 물려받는다
+  it('516차: 표현 · 사상 항목과 그 안 형상에 따로 배정된 레이어는 형상 쪽이 앞서고, 배정 없는 형상만 위 단계(표현 · 껍질)를 물려받는다', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    // 부품 part: 입체 a(레이어 S) · b(배정 없음), 그 표현은 레이어 R
+    const a = cube(w, 10, [0, 0, 0], 'a').solid;
+    const b = cube(w, 10, [20, 0, 0], 'b').solid;
+    const part = w.product('part', [a, b], ctx);
+    // 조립 asm: 사상 항목 m(레이어 M) → 원천 표현 src(레이어 R2)의 입체 c(레이어 S)
+    const c = cube(w, 5, [0, 0, 0], 'c').solid;
+    const src = w.add('ADVANCED_BREP_SHAPE_REPRESENTATION', `'src',(#${c},#${w.ax2([0, 0, 0])}),#${ctx}`);
+    const m = w.add('MAPPED_ITEM', `'m',#${w.add('REPRESENTATION_MAP', `#${w.ax2([0, 0, 0])},#${src}`)},#${w.ax2([40, 0, 0])}`);
+    w.product('asm', [m], ctx, 'SHAPE_REPRESENTATION');
+    // 입체 d: 배정 없이 껍질만 레이어 X(입체의 껍질 · 첫 면 단계 — 전과 같이 물려받음), 표현은 R
+    const d = cube(w, 10, [60, 0, 0], 'd').solid;
+    const pd = w.product('pd', [d], ctx);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'R','',(#${part.rep},#${pd.rep})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'S','',(#${a},#${c})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'R2','',(#${src})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'M','',(#${m})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'X','',(#${d - 1})`);
+    const s = stepToScene(w.bytes());
+    const names = new Map(s.meshes.map((x, i) => [x.id, ['a', 'b', 'c', 'd'][i]!]));
+    expect(s.meshes.map((x) => x.group)).toEqual(['part', 'part', 'asm', 'pd']);
+    const L = meta(s).layers!;
+    // R2 · M은 든 형상이 모두 제 배정(S)으로 덮여 보일 것이 없다 — 레이어 탭에 나오지 않는다(형상 없는 레이어와 같음)
+    expect(Object.fromEntries(L.map((l) => [l.name, l.meshIds.map((id) => names.get(id)).sort().join('')]))).toEqual({ R: 'b', S: 'ac', X: 'd' });
+  });
 });
 
 describe('와이어프레임·곡선 형상', () => {

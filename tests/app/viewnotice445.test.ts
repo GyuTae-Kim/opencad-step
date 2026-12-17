@@ -64,6 +64,8 @@ async function notices(hash: string, linkerOk = true): Promise<string[]> {
     // 515차: 받은 링크의 숨김 · 끈 레이어 걸기(이 시험 밖 — twoways511 ⑧)
     putVis: () => {},
     layersFirst: () => [],
+    // 516차: 받은 링크의 표현 PMI 켜고 끄기 걸기(이 시험 밖 — twoways511 ⑨)
+    putPmi: () => {},
     selectKey: () => {},
     selectBody: () => {},
     selectItems: () => {},

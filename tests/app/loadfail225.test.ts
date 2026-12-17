@@ -298,6 +298,8 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
       // 515차: 받은 링크의 숨김 · 끈 레이어 걸기(이 시험 밖 — twoways511 ⑧)
       putVis: () => {},
       layersFirst: () => [],
+      // 516차: 받은 링크의 표현 PMI 켜고 끄기 걸기(이 시험 밖 — twoways511 ⑨)
+      putPmi: () => {},
       selectKey: vi.fn(),
       selectBody: () => {},
       selectItems: () => {},
