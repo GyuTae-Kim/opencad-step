@@ -656,7 +656,7 @@ class FaceDomain {
     return false;
   }
 
-  private reverseInfo(l: LoopInfo): LoopInfo {
+  reverseInfo(l: LoopInfo): LoopInfo {
     const pts = l.pts.slice().reverse();
     return { pts, wrapDim: l.wrapDim, wrapSign: -l.wrapSign, area: -l.area };
   }
@@ -1208,16 +1208,23 @@ export type FacePolygon = Polygon;
  * 면 경계 고리 → 곡면 매개변수 공간 다각형들(실패하면 이유 문자열).
  * 고리는 면 경계 방향(면 법선 쪽에서 볼 때 면이 왼쪽)이 반영된 3D 점이다.
  */
-export function faceDomain(s: Surface, loops: V3[][], sameSense: boolean, tol: Tol, eps: number, flags?: { reversed: boolean }): FacePolygon[] | string {
+export function faceDomain(s: Surface, loops: V3[][], sameSense: boolean, tol: Tol, eps: number, flags?: { reversed: boolean }, unoriented = false): FacePolygon[] | string {
   const dom = new FaceDomain(s, tol, eps);
   s.projTol = Math.max(eps, tol.chord * 0.05);
-  const infos: LoopInfo[] = [];
+  let infos: LoopInfo[] = [];
   for (const l of loops) {
     if (l.length < 2) continue;
     const pts3 = sameSense ? l : l.slice().reverse();
     const uv = dom.mapLoop(pts3);
     if (!uv || uv.length < 3) continue;
     infos.push(dom.classify(uv));
+  }
+  // 527차: 방향을 믿을 수 없는 경계(곡선 경계 곡면 — 실제 파일의 바깥 경계가 매개변수 공간에서 반시계 · 시계 반반)는 닫힌 고리만이면 가장 넓은 고리를
+  // 바깥(반시계), 나머지를 구멍(시계)으로 — 곡면 위 영역을 경계가 둘러싼 쪽으로. 전에는 시계로 돈 바깥 경계가 닫힌 곡면(구 · 원환)에서
+  // 「구멍만 있는 면」이 되어 곡면 전체에서 그 영역을 뺀 나머지로 그려졌다. 한 바퀴 도는 고리가 있으면(극을 두른 구 모자 등) 파일 방향 그대로
+  if (unoriented && infos.length && infos.every((l) => l.wrapDim < 0)) {
+    const big = infos.reduce((m, l) => (Math.abs(l.area) > Math.abs(m.area) ? l : m), infos[0]!);
+    infos = infos.map((l) => ((l === big ? l.area < 0 : l.area > 0) ? dom.reverseInfo(l) : l));
   }
   const out = infos.length ? dom.build(infos) : dom.fullDomain();
   if (flags) flags.reversed = dom.reversed;
@@ -1316,9 +1323,11 @@ export function tessellateFace(
   acc?: { area: number; polys?: FacePolygon[]; uv?: number[] },
   /** 69차: 경계 현에 붙은 접힌 삼각형도 푼다(unfoldBoundaryChords — BrepMesher가 경계를 더 나눠도 접힘이 남은 면을 다시 삼각화할 때만) */
   chords = false,
+  /** 527차: 경계 방향을 믿지 않는다(곡선 경계 곡면 — faceDomain unoriented) */
+  unoriented = false,
 ): FaceResult {
   const flags = { reversed: false };
-  const polys = faceDomain(s, loops, sameSense, tol, eps, flags);
+  const polys = faceDomain(s, loops, sameSense, tol, eps, flags, unoriented);
   if (typeof polys === 'string') return { triangles: 0, error: polys };
   if (acc) acc.polys = polys;
 

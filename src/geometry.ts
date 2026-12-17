@@ -50,6 +50,17 @@ const nurbsSurfaceLike = (e: StepEntity): boolean =>
   e.type.includes('B_SPLINE_SURFACE') || e.type.includes('BEZIER_SURFACE') || e.type.includes('UNIFORM_SURFACE') || !!e.parts;
 /** 454차: PCURVE 꼴(곡면 위 2D 곡선 — ISO 10303-42 pcurve: basis_surface · reference_to_curve) */
 const PCURVE_TYPES = new Set(['PCURVE', 'BOUNDED_PCURVE']);
+/**
+ * 527차: 복합 인스턴스 곡면 위 곡선 · PCURVE(`(BOUNDED_CURVE() CURVE() … SURFACE_CURVE(#3d,(#pc,#pc),.PCURVE_S1.))` — 곡선 경계 곡면의 경계 토막,
+ * OCCT StepGeom_SurfaceCurveAndBoundedCurve 「bounded_curve + surface_curve needed for curve_bounded_surfaces」)를 단순 인스턴스 꼴로.
+ * 복합 꼴은 부분마다 제 속성만 적으므로(이름은 REPRESENTATION_ITEM 부분) 이름 자리를 앞에 채운다. 그런 부분이 없으면 그대로
+ */
+const simpleCurveOf = (e: StepEntity): StepEntity => {
+  const sc = partOf(e, 'SURFACE_CURVE');
+  if (sc?.args.length) return { id: e.id, type: 'SURFACE_CURVE', args: ['', ...sc.args] };
+  const pc = partOf(e, 'PCURVE');
+  return pc?.args.length ? { id: e.id, type: 'PCURVE', args: ['', ...pc.args] } : e;
+};
 /** 454차: 바탕 곡면(args[1])을 그대로 읽는 곡면 — 자른 곡면 · 곡선 경계 곡면 · 띄운 곡면 */
 const SURFACE_WRAPS = new Set(['RECTANGULAR_TRIMMED_SURFACE', 'CURVE_BOUNDED_SURFACE', 'OFFSET_SURFACE']);
 /** 454차: 쓸린 곡선(args[1])을 모서리 쪽으로 읽는 곡면 — 돌출 · 회전 */
@@ -336,8 +347,9 @@ export class Geometry {
   }
 
   private buildCurve(id: number, forEdge: boolean): Curve | null {
-    const e = this.f.get(id);
-    if (!e) return null;
+    const e0 = this.f.get(id);
+    if (!e0) return null;
+    const e = e0.parts ? simpleCurveOf(e0) : e0;
     const a = e.args;
     switch (e.type) {
       case 'LINE': {

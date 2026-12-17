@@ -277,6 +277,8 @@ export class WireSampler {
       default:
         break;
     }
+    // 527차: 형상 묶음 안의 곡선 경계 곡면은 장면이 그물로 그린다(brep.ts boundedSurfaces) — 「그리지 않은 곡면」으로 세지 않는다
+    if (t === 'CURVE_BOUNDED_SURFACE') return;
     if (TRI_SET_TYPES.has(t)) {
       const segs = this.triangleOutline(e);
       if (segs.length) out.push({ kind: 'segs', segs });

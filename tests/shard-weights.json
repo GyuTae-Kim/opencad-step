@@ -350,6 +350,7 @@
   "tests/archive.test.ts": 245,
   "tests/band-fold.test.ts": 591,
   "tests/build-repro335.test.ts": 7,
+  "tests/cbsurface527.test.ts": 300,
   "tests/chord-fold.test.ts": 134,
   "tests/clock339.test.ts": 169,
   "tests/conditions350.test.ts": 10,
