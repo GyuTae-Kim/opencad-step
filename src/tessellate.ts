@@ -43,6 +43,12 @@ export interface UV {
 
 const coord = (q: UV, d: number) => (d === 0 ? q.u : q.v);
 const withCoord = (q: UV, d: number, val: number): UV => (d === 0 ? { ...q, u: val } : { ...q, v: val });
+/**
+ * 522차: 극선 · 정의역 끝 줄을 걸음 각(tol.angle)으로 나눌 수 — 걸음 각과 같은 걸음은 한도 안이다(1 + 1e-9, 521차 refineMesh 걸음 한도와 같은 여유).
+ * 반 둘레(π)는 기본 20°로 딱 9걸음인데, 줄 끝 u는 경계 점을 곡면에 투영한 값이라 1e-16쯤 흔들려 어느 면은 10걸음이 되었다 —
+ * 한 파일의 같은 반쪽 구 면 둘(B-스플라인 곡선을 돌린 곡면)의 극선 점이 10 · 11개로 갈려 삼각형이 654 · 702개, 단위마다도 달랐다
+ */
+const angleSteps = (span: number, angle: number): number => Math.ceil(Math.abs(span) / Math.max(angle, 1e-3) / (1 + 1e-9));
 
 function wrapHalf(x: number, P: number): number {
   return x - Math.round(x / P) * P;
@@ -307,7 +313,7 @@ class FaceDomain {
       if (!prev || !next) continue;
       const a = coord(prev, fd);
       const b = coord(next, fd);
-      const steps = Math.max(1, Math.min(64, Math.ceil(Math.abs(b - a) / Math.max(this.tol.angle, 1e-3))));
+      const steps = Math.max(1, Math.min(64, angleSteps(b - a, this.tol.angle)));
       for (let k = 0; k <= steps; k++) {
         const t = a + ((b - a) * k) / steps;
         out.push(fd === 0 ? { u: t, v: q.v, p: q.p, pole: q.pole } : { u: q.u, v: t, p: q.p, pole: q.pole });
@@ -570,7 +576,7 @@ class FaceDomain {
         const cut = this.cutSamples(first, c0);
         // 극선(또는 정의역 끝) 위: lastQ 쪽에서 first 쪽으로
         const line: UV[] = [];
-        const steps = Math.max(1, Math.min(256, Math.ceil(Math.abs(sh) / Math.max(this.tol.angle, 1e-3))));
+        const steps = Math.max(1, Math.min(256, angleSteps(sh, this.tol.angle)));
         for (let k = 1; k < steps; k++) {
           const r = withCoord(c1, d, coord(c1, d) - (sh * k) / steps);
           line.push(poleK >= 0 ? { ...r, p: c1.p } : { ...r, p: this.s.point(r.u, r.v) });
@@ -707,7 +713,7 @@ class FaceDomain {
   private edgeSamples(a: UV, b: UV): UV[] {
     if (a.pole >= 0 && a.pole === b.pole) {
       const out: UV[] = [];
-      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.u - a.u), Math.abs(b.v - a.v)) / Math.max(this.tol.angle, 1e-3)));
+      const steps = Math.max(1, angleSteps(Math.max(Math.abs(b.u - a.u), Math.abs(b.v - a.v)), this.tol.angle));
       for (let k = 1; k < steps; k++) out.push({ u: a.u + ((b.u - a.u) * k) / steps, v: a.v + ((b.v - a.v) * k) / steps, p: a.p, pole: a.pole });
       return out;
     }
@@ -967,7 +973,9 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
         [b, c, dist(Pb, Pc)],
         [c, a, dist(Pc, Pa)],
       ];
-      es.sort((x, y) => y[2] - x[2]);
+      // 522차: 길이가 같은(1e-9 안) 모서리는 적힌 차례(ab · bc · ca)대로 — 이등변 삼각형의 같은 두 변은 3D 점의 1e-16 흔들림(곡면 점 · 수 크기)으로 갈려,
+      // 한 파일의 같은 반쪽 구 면 둘이 615 · 613개, 크기만 다른 같은 모형의 극점에 닿는 구 면이 단위마다 달랐다(earcut · 뒤집기 결과는 같고 여기서만 갈림)
+      es.sort((x, y) => (Math.abs(y[2] - x[2]) <= 1e-9 * Math.max(x[2], y[2]) ? 0 : y[2] - x[2]));
       for (const [x, y, l] of es) {
         if (count[edges.find(x, y)] === 2) {
           if (!(minSplit > 0 && l <= minSplit)) mark(x, y);

@@ -49,7 +49,6 @@ const ONE_OK: Record<string, { why: string; src?: [string, string]; only?: Lang 
   'PMI {0}개': { why: '약어 PMI — 「{0} PMI」는 단·복수 같음' },
   '표현 PMI {0}개': { why: '약어 PMI — 「{0} presentation PMI」·「{0} Darstellungs-PMI」' },
   '의미 PMI {0}개': { why: '약어 PMI — 「{0} semantic PMI」(221차 — 같은 탭 형제 머리 「{0} presentation PMI」 꼴, 전에는 PMI(s))·「{0} semantische PMI」' },
-  'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: {0} 외 {1}개': { why: '「and {1} more」·「und {1} weitere」 — 단·복수 같음' },
   '외 {0}개': { why: '「Plus {0} more」·「und {0} weitere」 — 단·복수 같음' },
   'ZIP 안 STEP 파일 {0}개 가운데 가장 큰 {1}을(를) 열었습니다. 나머지: {2}': { why: '후보가 둘 이상일 때만', src: ['src/archive.ts', 'if (cands.length > 1) {'] },
   '{0} ({1} 바이트)': { why: '정보 탭의 연 STEP 파일 크기 — 머리만으로도 1바이트를 넘음', src: ['src/app/infoview.ts', '(${fmtCount(d.size)} 바이트)'] },

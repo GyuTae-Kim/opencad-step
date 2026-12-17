@@ -88,7 +88,8 @@ const ROWS: Row[] = [
     proof: [
       [APP, /this\.toasts = h\('div', \{ class: 'toasts', 'aria-live': 'polite' \}\);/],
       [APP, /role: kind === 'error' \? 'alert' : 'status'/],
-      [APP, /if \(say && dialogOpen\(\)\) dialogSay\(say\.cloneNode\(true\)\);/],
+      // 522차: 사본에서는 「전체 값 보기」 단추를 뺀다(보이지 않는 칸 — Tab이 닿지 않게)
+      [APP, /if \(say && dialogOpen\(\)\) \{\n {6}const copy = say\.cloneNode\(true\);\n {6}if \(copy instanceof Element\) for \(const b of copy\.querySelectorAll\('button'\)\) b\.remove\(\);\n {6}dialogSay\(copy\);\n {4}\}/],
       ['src/app/dialog.ts', /const say = h\('div', \{ class: 'sr-only dlg-say', role: 'status' \}\);/],
       // 260차: 닫는 함수는 약하게 쥔다(WeakRef — 떠 있는 동안은 닫기 단추·시계가 쥔다)
       [DOM, /failing\.get\(msg\)\?\.deref\(\)\?\.\(\);/],

@@ -50,7 +50,7 @@ import { clipText, isolateText } from '../../src/app/ftext';
 import { fmtPercent, formatBytes, stageLabel } from '../../src/app/format';
 import { installLocalization } from '../../src/app/i18n';
 import { measureLabelLines } from '../../src/app/measure';
-import { warningNodes } from '../../src/app/warnparts';
+import { errorNodes, warningNodes } from '../../src/app/warnparts';
 import { SectionBar } from '../../src/app/sectionbar';
 import { ExplodeControls, type TweakState } from '../../src/app/explodebar';
 import type { ExplodeAxis } from '../../src/app/explode';
@@ -351,7 +351,7 @@ function strip(lock: string, on: boolean): HTMLElement {
 
 /** 알림 하나(app.ts toast 몸통 — 알림 칸에 넣기 전까지). 230차: ui = 앱 글 칸(toast의 기본은 오류 알림 — TOAST_SIG로 본다) */
 function toastEl(msg: string | string[], kind: 'info' | 'warn' | 'error', action?: Act, ui = kind === 'error'): HTMLElement {
-  return new Function('h', 'icon', 'warningNodes', 'msg', 'kind', 'keep', 'action', 'ui', `${TOAST_BODY}\nreturn t;`)(h, icon, warningNodes, msg, kind, false, action, ui) as HTMLElement;
+  return new Function('h', 'icon', 'warningNodes', 'errorNodes', 'msg', 'kind', 'keep', 'action', 'ui', `${TOAST_BODY}\nreturn t;`)(h, icon, warningNodes, errorNodes, msg, kind, false, action, ui) as HTMLElement;
 }
 
 // ── 230차: 여는 중 덮개·캔버스 글·언어 알림·복사 알림·그림 저장 실패·내보내기 메뉴(app.ts 원문을 잘라 돌린다) ──
@@ -501,7 +501,7 @@ function pickLists(): { rows: PickRow[]; multi: boolean }[] {
 /** 처음 화면 읽기 오류(app.ts startError 만들기·채우기 줄 — showError가 남긴 글 조각) */
 function startError(parts: string[]): HTMLElement {
   const self: { startError?: HTMLElement; lastError: string; lastErrorParts: string[] } = { lastError: parts.join(' '), lastErrorParts: parts };
-  new Function('h', 'warningNodes', `${START_MAKE}\n${START_FILL}`).call(self, h, warningNodes);
+  new Function('h', 'warningNodes', 'errorNodes', `${START_MAKE}\n${START_FILL}`).call(self, h, warningNodes, errorNodes);
   return self.startError!;
 }
 

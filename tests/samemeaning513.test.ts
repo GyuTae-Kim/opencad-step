@@ -16,6 +16,8 @@
  * 길쭉함 제한 1:50이 라디안과 길이를 그대로 견줘, 수가 큰 파일은 원뿔 면이 26배 잘게 나뉘고 넓이 0.12%가 거꾸로 감겼다(다각선 꼴은 삼각형 29배 · 넓이 +13.7%).
  * 521차: 온 둘레로 자른 쓸린 원(거꾸로 2π → 0 · 바로 0 → 2π)과 크기만 다른 B-스플라인 모형을 견준다(⑫ · ⑬). 전에는 구 조각을 원 건너편으로 골라
  * 삼각형이 수십 배 · 넓이 3%가 거꾸로 감겼고(geometry.ts sweptMid), 걸음 한도와 딱 같은 간격이 반올림으로 갈려 삼각형 수가 단위마다 3.6%까지 달랐다(tessellate.ts refineMesh).
+ * 522차: ⑬에 해석 곡면과 극점에 닿는 구 면을 더해 면마다 같은 수를 본다. 전에는 극선 점 수(걸음 각과 딱 같은 걸음 — tessellate.ts angleSteps)와 다듬기가 나눌 가장 긴 모서리
+ * (이등변 삼각형의 같은 두 변 — refineMesh)가 1e-16 흔들림으로 갈려 한 파일의 같은 반쪽 구 면 둘이 654 · 702개 · 615 · 613개였고 단위마다도 달랐다.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { stepToScene, type StepMeta } from '../src/index';
@@ -548,35 +550,34 @@ describe('521차 ⑫ 온 둘레로 자른 쓸린 원 · ⑬ 크기만 다른 B-�
     return (meta.faceTables ?? []).flatMap((tb) => Array.from(tb.stepIds, (_, i) => tb.triStart[i + 1]! - tb.triStart[i]!));
   };
   const BSPLINE: [string, Partial<Form>][] = [
+    // 522차: 해석 곡면도(반쪽 둘레의 같은 구 면 두 조각이 615 · 613개, 단위마다도 달랐다)
+    ['해석 곡면', {}],
     ['B-스플라인 곡면', { surf: 'nurbs' }],
     ['B-스플라인 곡면 · 곡선', { surf: 'nurbs', curve: 'nurbs' }],
     ['B-스플라인 곡선을 돌린 곡면', { surf: 'revolve', curve: 'nurbs' }],
   ];
   // 전: 정의역 끝(0 · 1)을 반으로 나눈 모서리가 걸음 한도(maxStep 0.5)와 딱 같은데 투영한 경계 점의 1e-16 흔들림으로 어느 것은 한도를 넘은 것이 되어
-  // (tessellate.ts refineMesh) 삼각형 수가 mm 글과 견줘 3.6%까지(B-스플라인 곡선을 돌린 곡면 4분의 1 둘레 6,562 → µm 6,324), 한 파일의 같은 원기둥 두 반쪽도 146 · 162개로 달랐다
-  it.each(TURNS)('⑬ 단위만 다른 글(m · µm · cm · inch)이 mm 글과 면마다 같은 삼각형 수, 한 파일의 같은 면 조각끼리도 같다(구 면은 극점 둘레라 합 0.2% 안) — %s', (turn) => {
+  // (tessellate.ts refineMesh) 삼각형 수가 mm 글과 견줘 3.6%까지(B-스플라인 곡선을 돌린 곡면 4분의 1 둘레 6,562 → µm 6,324), 한 파일의 같은 원기둥 두 반쪽도 146 · 162개로 달랐다.
+  // 522차 전: 극점에 닿는 구 면만 남았다 — 반 둘레(π)를 걸음 각 20°로 나눈 극선 점 수가 투영 흔들림으로 9 · 10걸음으로 갈리고(tessellate.ts angleSteps — B-스플라인 곡선을
+  // 돌린 곡면 반쪽 둘이 654 · 702개), 다듬기가 나눌 가장 긴 모서리를 이등변 삼각형의 같은 두 변 가운데 흔들림으로 골랐다(refineMesh — 해석 곡면 반쪽 둘 615 · 613개,
+  // B-스플라인 곡면 이음선 꼴 µm 3,041 → 3,037)
+  it.each(TURNS)('⑬ 단위만 다른 글(m · µm · cm · inch)이 mm 글과 면마다 같은 삼각형 수, 한 파일의 같은 면 조각끼리도 같다(522차: 극점에 닿는 구 면 · 해석 곡면도) — %s', (turn) => {
     const N = turn === 'seam' ? 1 : turn === 'halves' ? 2 : 4;
-    const sphere = N; // 단면 끝(축에 닿는 구 면) — 글의 마지막 면 N개
     const list: [string, string[]][] = [];
     for (const [n, f] of BSPLINE) {
       const ref = perFace(turnedText(PROFILE, { turn, ...f }));
-      const body = (x: number[]): number[] => x.slice(0, x.length - sphere);
-      const sum = (x: number[]): number => x.reduce((a, b) => a + b, 0);
-      // 한 파일의 같은 단면 줄을 돌린 조각(평면 줄은 면 하나)
+      // 한 파일의 같은 단면 줄을 돌린 조각(평면 줄은 면 하나) — 단면 끝(축에 닿는 구 면) 조각도
       const groups: number[][] = [];
       let k = 0;
-      for (const s of PROFILE.slice(0, -1)) {
+      for (const s of PROFILE) {
         const m = s.a[1] === s.b[1] ? 1 : N;
         groups.push(ref.slice(k, k + m));
         k += m;
       }
-      list.push([`${n} 조각`, groups.filter((g) => new Set(g).size > 1).map((g) => g.join(' · '))]);
+      list.push([`${n} 조각`, [...(k === ref.length ? [] : [`면 ${ref.length}개(단면 조각 ${k}개여야)`]), ...groups.filter((g) => new Set(g).size > 1).map((g) => g.join(' · '))]]);
       for (const unit of ['m', 'um', 'cm', 'inch'] as const) {
         const got = perFace(turnedText(PROFILE, { turn, ...f, unit }));
-        const out: string[] = [];
-        if (body(got).join() !== body(ref).join()) out.push(`면마다 ${body(ref).join(' ')} → ${body(got).join(' ')}`);
-        if (Math.abs(sum(got) / sum(ref) - 1) > 0.002) out.push(`합 ${sum(ref)} → ${sum(got)}`);
-        list.push([`${n} ${unit}`, out]);
+        list.push([`${n} ${unit}`, got.join() === ref.join() ? [] : [`면마다 ${ref.join(' ')} → ${got.join(' ')}`]]);
       }
     }
     expect(differ(list)).toEqual([]);

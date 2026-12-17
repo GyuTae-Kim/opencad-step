@@ -4,7 +4,8 @@
  * 까닭을 조각으로 떼어 각각 따로 감싸면 다국어 층이 조각마다(사전 열쇠로) 옮긴다. 개수·쉼표·괄호는 그대로 둔다.
  */
 import { h } from './dom';
-import { fileSpan } from './ftext';
+import { clipText, fileSpan } from './ftext';
+import { fullText } from './fulltext';
 
 const FAILED_FACES = /^(삼각화하지 못한 면 \d+개 \/ \d+개) \((.*)\)$/;
 /**
@@ -45,4 +46,20 @@ export function warningNodes(w: string, raw = false): (string | HTMLElement)[] {
   const pieces = warningPieces(w);
   if (pieces.length === 1) return [w];
   return pieces.map((p) => (/[가-힣]/.test(p) ? h('span', {}, p) : p));
+}
+
+/**
+ * 522차: 오류 글(조각들 — 조각마다 번역하게 span, 사이 빈칸) → 오류 알림·시작 화면 오류 칸의 마디. 조각마다 1,000자(FILE_TEXT_MAX)에서 자르고(clipText) 잘린 조각은
+ * 끝에 「전체 값 보기(N자)」(fulltext.ts — 정보 탭 경고 줄과 같은 꼴: 누르면 그 자리가 원래 조각을 통째로 담은 읽기 전용 글 칸, 높이는 40vh까지 굴림). 전에는 자르지도
+ * 전체 보기도 없어 긴 글을 만드는 쪽이 줄였다 — STEP 없는 ZIP의 「들어 있는 파일」은 여섯 이름 뒤 「외 N개」라 일곱째부터는 볼 길이 없었다(archive.ts).
+ * 날 오류 글은 전처럼 lang="en" 마디(warningNodes raw — 336차)
+ */
+export function errorNodes(msg: string | readonly string[]): (string | HTMLElement)[] {
+  const parts = typeof msg === 'string' ? [msg] : msg;
+  const out = typeof msg === 'string' ? warningNodes(clipText(msg), true) : parts.flatMap((m, i) => [...(i ? [' '] : []), h('span', {}, ...warningNodes(clipText(m), true))]);
+  for (const m of parts) {
+    const more = fullText(m, '오류');
+    if (more) out.push(more);
+  }
+  return out;
 }

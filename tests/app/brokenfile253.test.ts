@@ -14,6 +14,8 @@
  *   jsdom 22의 File에는 arrayBuffer가 없어 앱이 쓰는 꼴(name·size·slice().arrayBuffer()·arrayBuffer())만 가진 파일 꼴로 넘긴다.
  * - ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저(252차와 같음). 13번: 끝남은 vi.waitFor 상한, 다시 그리기는 마감 안에서 DOM이 조용할 때까지.
  * - 308차 진단 보강: 시간 넘김 글에 그때 앱 상태·가짜 워커 셈(trace)·확인 사이 가장 긴 틈을 붙인다(307차 main 배포의 한 번 난 5초 넘김 — 까닭을 다음에 가르게).
+ * - 522차: STEP 없는 ZIP의 「들어 있는 파일」 — 아홉 개 든 ZIP(1부 ⑦)은 이름을 모두 담고, 이백 개 든 ZIP은 오류 알림 · 시작 화면 오류 칸이 1,000자에서 자르고 「전체 값 보기」를
+ *   누르면 이백 이름을 모두 담은 글 칸에 초점(전에는 여섯 뒤 「외 N개」라 일곱째부터의 이름은 볼 길이 없었다 — archive.ts · warnparts.ts errorNodes).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { crc32 } from '../../src/archive';
@@ -23,9 +25,11 @@ import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
 import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
+import { fmtCount } from '../../src/app/format';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { TRUNCATED_WARNING } from '../../src/messages';
+import { makeZip } from '../zipText';
 import { fake2d, fakeGL } from './fakeview';
 
 /** 경우마다 열기가 끝나야 하는 상한(ms) */
@@ -168,6 +172,9 @@ interface Case {
 }
 
 const failText = (name: string, ...why: string[]) => [`${I(name)}: ${OPEN_FAIL}`, ...why].join(' ');
+/** 522차: STEP 없는 ZIP에 든 파일 이름(아홉 — 짧은 글, 이백 — 1,000자 넘는 글) */
+const DOCS = Array.from({ length: 9 }, (_, i) => `doc-${i + 1}.pdf`);
+const MANY = Array.from({ length: 200 }, (_, i) => `scan-${String(i + 1).padStart(3, '0')}.pdf`);
 /** 1부: 문서가 없는 시작 화면에서 — 모두 오류로 끝난다(글은 코드에서 읽은 그대로) */
 const PART1: Case[] = [
   { id: '①빈 파일', name: 'empty.stp', bytes: () => new Uint8Array(0), want: { kind: 'error', text: failText('empty.stp', '빈 파일입니다.') } },
@@ -186,6 +193,13 @@ const PART1: Case[] = [
     name: 'parts.zip',
     bytes: () => storedZip('readme.txt', enc.encode('hello')),
     want: { kind: 'error', text: failText('parts.zip', `ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: ${I('readme.txt')}`) },
+  },
+  {
+    // 522차: 들어 있는 파일 아홉 — 전에는 여섯 뒤 「외 3개」라 일곱째부터의 이름은 볼 길이 없었다
+    id: '⑦STEP 없는 ZIP(항목 아홉)',
+    name: 'docs.zip',
+    bytes: () => makeZip(DOCS.map((n) => ({ name: n, data: enc.encode(n), method: 0 }))),
+    want: { kind: 'error', text: failText('docs.zip', `ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: ${DOCS.map(I).join(', ')}`) },
   },
   {
     id: '⑦망가진 ZIP',
@@ -502,6 +516,47 @@ describe('경우 만들기(메모리 안 — 예제를 바꾼 꼴)', () => {
 describe('실제 앱: 망가진·잘린 파일을 열어도 정해진 시간 안에 끝나고, 알아볼 오류·경고 알림을 보이며, 그 뒤에도 쓸 수 있다', () => {
   it.each(PART1)('1부(시작 화면) $id', async (c) => runCase(c), 15_000);
 
+  it('522차 STEP 없는 ZIP(항목 이백 — 오류 글 3,000자 남짓): 오류 알림·시작 화면 오류 칸이 1,000자에서 자르고 「전체 값 보기」를 누르면 이백 이름을 모두 담은 글 칸', async () => {
+    expect(app.doc).toBeNull();
+    toasts().replaceChildren();
+    const why = `ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: ${MANY.map(I).join(', ')}`;
+    const head = `${I('many.zip')}: ${OPEN_FAIL}`;
+    void app.openFile(fileOf('many.zip', makeZip(MANY.map((n) => ({ name: n, data: enc.encode(n), method: 0 })))));
+    await vi.waitFor(
+      () => {
+        if (app.loading || !root.querySelector('.toast.error')) throw new Error('오류 알림이 아직 없음');
+      },
+      { timeout: LIMIT_MS, interval: 10 },
+    );
+    await settle();
+    // 칸마다: 단추 밖 글(보이는 이름 수·1,000자에서 자르고 「…」), 단추 글, 단추를 누른 뒤 글 칸 값이 오류 글 조각 그대로인지·초점·담은 이름 수
+    const audit = (box: HTMLElement) => {
+      const copy = box.cloneNode(true) as HTMLElement;
+      for (const b of copy.querySelectorAll('button')) b.remove();
+      const shown = copy.textContent ?? '';
+      const btn = box.querySelector<HTMLButtonElement>('button.full-btn');
+      btn?.click();
+      const area = box.querySelector<HTMLTextAreaElement>('textarea.full-text');
+      return {
+        seen: MANY.filter((n) => shown.includes(I(n))).length,
+        clipped: shown.startsWith(`${head} ${why.slice(0, 900)}`) && shown.endsWith('…') && shown.length <= head.length + 1 + 1_002,
+        button: btn?.textContent ?? null,
+        value: area?.value === why,
+        focus: !!area && document.activeElement === area,
+        all: MANY.filter((n) => area?.value.includes(I(n))).length,
+      };
+    };
+    const errs = [...toasts().children].filter((t) => t.classList.contains('error'));
+    expect(errs).toHaveLength(1);
+    expect([startError().hidden, startError().textContent!.startsWith(`${head} ZIP 안에`)]).toEqual([false, true]);
+    const toast = audit(errs[0]!.querySelector<HTMLElement>(':scope > span')!);
+    const start = audit(startError());
+    rows.push({ id: '522차 항목 이백', toast, start });
+    // 자른 줄에도 이름이 여섯보다 많이 보이고(1,000자 안에서), 「전체 값 보기」가 이백 이름을 모두 담은 글 칸을 연다
+    const want = { seen: expect.any(Number), clipped: true, button: `전체 값 보기(${fmtCount(why.length)}자)`, value: true, focus: true, all: MANY.length };
+    expect({ toast, start, more: [toast.seen > 6, start.seen > 6] }).toEqual({ toast: want, start: want, more: [true, true] });
+  }, 15_000);
+
   it('1부 뒤: 시작 화면 「예제 열기」로 예제가 열린다(워커가 멈춘 뒤에도 새 워커로)', async () => {
     expect(app.doc).toBeNull();
     await openSampleBy(button('.start .start-actions button', '예제 열기'));
@@ -512,7 +567,8 @@ describe('실제 앱: 망가진·잘린 파일을 열어도 정해진 시간 안
 
   it('2부 뒤: 머리 줄 「예제 열기」로 예제가 다시 열리고, 잡히지 않은 예외·약속 거부는 처음부터 없다', async () => {
     await openSampleBy(button('.title-actions button', '예제 열기'));
-    expect(rows).toHaveLength(PART1.length + PART2.length);
+    // 522차: 항목 이백 경우 한 줄을 더(runCase 밖)
+    expect(rows).toHaveLength(PART1.length + PART2.length + 1);
     expect(uncaught).toEqual([]);
   }, 15_000);
 });

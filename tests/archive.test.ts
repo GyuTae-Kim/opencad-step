@@ -88,6 +88,12 @@ describe('inflate·unpackStep', () => {
     expect([u.entry, u.notes]).toEqual(['main.stp', [`ZIP 안 STEP 파일 8개 가운데 가장 큰 ${isolateText('main.stp')}을(를) 열었습니다. 나머지: ${names.map(isolateText).join(', ')}`]]);
   });
 
+  it('522차 STEP 없는 ZIP 아홉: 오류 글이 들어 있는 파일 아홉 이름을 모두 담는다(전에는 여섯 뒤 「외 3개」 — 일곱째부터의 이름은 볼 길이 없었다)', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((x) => `doc-${x}.pdf`);
+    const z = makeZip(names.map((name) => ({ name, data: enc(name), method: 0 as const })));
+    await expect(unpackStep(z)).rejects.toThrow(new Error(`ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: ${names.map(isolateText).join(', ')}`));
+  });
+
   it('ZIP64 끝 목록과 ZIP 안의 .stp.gz', async () => {
     const z = makeZip([{ name: 'part.stp.gz', data: new Uint8Array(gzipSync(step)), method: 0 }], { zip64: true });
     const u = await unpackStep(z);
