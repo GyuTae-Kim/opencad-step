@@ -134,4 +134,37 @@ describe('PMI 글자(TEXT_LITERAL)·의미 PMI ↔ 면·저장된 보기', () =>
       expect([a, ...seen]).toEqual([a, `${dx},${dy},0`]);
     }
   });
+
+  it('519차: 글이 256개 넘는 복합 글 · 선이 1,023개 넘는 기하 집합 뒤의 글도 끝까지 그린다(전: 글 256개 · 들른 개체 1,024개에서 멈춰 경고 없이 빠짐)', () => {
+    /** 글 n개(각 「HI」)를 담은 주석 하나 — set이면 GEOMETRIC_CURVE_SET에 선 lines개 뒤 글 */
+    const file = (n: number, lines = -1): Uint8Array => {
+      const w = new StepText();
+      const ctx = w.context();
+      const part = w.product('p', [cube(w, 10).solid], ctx);
+      const font = w.add('DRAUGHTING_PRE_DEFINED_TEXT_FONT', `'ISO 3098'`);
+      const lits = Array.from({ length: n }, (_, i) => w.add('TEXT_LITERAL', `'','HI',#${w.ax2([0, i * 5, 10])},'baseline left',.RIGHT.,#${font}`));
+      const ref = (ids: number[]) => ids.map((x) => `#${x}`).join(',');
+      const occ =
+        lines < 0
+          ? w.add('ANNOTATION_TEXT_OCCURRENCE', `'n',(),#${w.add('COMPOSITE_TEXT', `'',(${ref(lits)})`)}`)
+          : w.add('ANNOTATION_OCCURRENCE', `'n',(),#${w.add('GEOMETRIC_CURVE_SET', `'',(${ref([...Array.from({ length: lines }, (_, i) => w.add('POLYLINE', `'',(#${w.pt([i, 0, 0])},#${w.pt([i, 1, 0])})`)), ...lits])})`)}`);
+      w.add('SHAPE_REPRESENTATION_RELATIONSHIP', `'','',#${w.add('DRAUGHTING_MODEL', `'dm',(#${occ}),#${ctx}`)},#${part.rep}`);
+      return w.bytes();
+    };
+    /** 주석 선분 수와 경고 */
+    const segs = (b: Uint8Array): [number, string[]] => {
+      const s = stepToScene(b);
+      const m = s.meta as unknown as StepMeta;
+      return [(s.lines.find((l) => l.id === m.pmi!.presentations[0]!.id)?.positions.length ?? 0) / 6, s.warnings ?? []];
+    };
+    const one = segs(file(1))[0];
+    expect(one).toBeGreaterThan(0);
+    // 복합 글 300 · 1,000개, 선 1,100 · 2,000개 뒤 글 1 · 2개
+    expect([segs(file(300)), segs(file(1000)), segs(file(1, 1100)), segs(file(2, 2000))]).toEqual([
+      [300 * one, []],
+      [1000 * one, []],
+      [1100 + one, []],
+      [2000 + 2 * one, []],
+    ]);
+  });
 });

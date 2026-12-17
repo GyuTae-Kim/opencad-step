@@ -12,11 +12,13 @@
  * 견준 짝에서 뺀 것: 2^32를 넘는 개체 번호(문법 오류로 셈).
  * 514차: 꼭짓점까지 가는 원뿔을 띄운 OFFSET_SURFACE(바탕 꼭짓점을 극점으로 써 접혔다) · 거꾸로 자른 쓸린 곡선과 u · v 가운데 하나만 거꾸로 자른
  * RECTANGULAR_TRIMMED_SURFACE(곡면 방향을 보지 않아 법선이 뒤집혔다)를 쓴 글을 고쳐(sameForms.ts offsetInward · reverseSwept · reverseTrim …) 견준다.
+ * 519차: 크기만 다른 같은 모형(마이크로미터 파일 · 1,000배 큰 mm 파일)과 장면 단위(파일 단위의 갈래)를 견준다(⑩ · ⑪). 전에는 면 배율(tessellate.ts faceMetric)의
+ * 길쭉함 제한 1:50이 라디안과 길이를 그대로 견줘, 수가 큰 파일은 원뿔 면이 26배 잘게 나뉘고 넓이 0.12%가 거꾸로 감겼다(다각선 꼴은 삼각형 29배 · 넓이 +13.7%).
  */
 import { describe, expect, it, vi } from 'vitest';
 import { stepToScene } from '../src/index';
 import { ConeSurface } from '../src/surfaces';
-import { BASE, diff, type Form, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, PROJ, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
+import { BASE, diff, type Form, type Got, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, PROJ, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
 import { cube, r, StepText, type P3 } from './stepText';
 
 const TURNS: readonly Turn[] = ['seam', 'halves', 'quarters'];
@@ -446,11 +448,10 @@ describe('514차 ① 원뿔을 띄운 곡면 · ② 거꾸로 자른 곡선 · �
 // ───────────────────────── 518차 ─────────────────────────
 
 describe('518차 ⑧ 단위 · 자리 생략 · 색 지정의 아직 견주지 않은 꼴', () => {
-  it.each(TURNS)('⑧ 단위: 접두 SI(데시) · 미터로 적은 인치 · 인치로 적은 피트(환산의 환산) · 복합 꼴 환산 측정값 — %s', (turn) => {
+  it.each(TURNS)('⑧ 단위: 접두 SI(데시 · 마이크로) · 미터로 적은 인치 · 인치로 적은 피트(환산의 환산) · 복합 꼴 환산 측정값 — %s', (turn) => {
     const ref = read(turnedText(PROFILE, { turn }));
-    // 마이크로미터(um)는 뺌: 삼각화가 파일 단위의 수 크기에 기대 이음선 꼴 원뿔 면이 1,000배 큰 mm 모형과 같이 잘게 나뉘고(삼각형 671 → 17,735) 넓이 0.12%가
-    // 거꾸로 감김 — 단위가 아닌 크기 몫이라 다음 차수 후보(README 남은 일 518차)
-    const units = ['dm', 'inchM', 'footInch', 'inchComplex'] as const;
+    // 519차: 마이크로미터(um)를 다시 넣음 — 518차에는 삼각화가 수 크기에 기대 이음선 꼴 원뿔 면이 잘게 나뉘고(삼각형 671 → 17,735) 넓이 0.12%가 거꾸로 감겨 뺐다(아래 ⑩)
+    const units = ['dm', 'um', 'inchM', 'footInch', 'inchComplex'] as const;
     expect(differ(units.map((unit) => [unit, diff(ref, read(turnedText(PROFILE, { turn, unit })))]))).toEqual([]);
   }, 60_000);
 
@@ -481,5 +482,39 @@ describe('518차 ⑧ 단위 · 자리 생략 · 색 지정의 아직 견주지 �
       for (const n of ['번호를 뒤집음', '번호를 띄엄띄엄 뒤섞음', '개체 차례를 뒤집음(참조가 모두 앞을 가리킴)'] as const) list.push([`${k} ${n}`, diff(ref, read(TEXT[n]!(t)))]);
     }
     expect(differ(list)).toEqual([]);
+  });
+});
+
+// ───────────────────────── 519차 ─────────────────────────
+
+describe('519차 ⑩ 크기만 다른 같은 모형 · ⑪ 장면 단위는 파일 단위의 갈래', () => {
+  /** 곡선 꼴 — 고치기 전 마이크로미터 파일에서 달랐던 꼴(basic · trimParam · composite · polyline)과 곡면 꼴 둘 */
+  const FORMS: [string, Partial<Form>][] = [
+    ['해석 곡면', {}],
+    ['곡선 trimParam', { curve: 'trimParam' }],
+    ['곡선 composite', { curve: 'composite' }],
+    ['곡선 polyline', { curve: 'polyline' }],
+    ['곡면 extrude', { surf: 'extrude' }],
+    ['곡면 trimmed', { surf: 'trimmed' }],
+  ];
+  it.each(TURNS)('⑩ 마이크로미터 파일 · 1,000배 큰 mm 파일: 모양 · 감김이 mm 파일과 같고 삼각형 수가 1% 안 — %s', (turn) => {
+    const list: [string, string[]][] = [];
+    for (const [n, f] of FORMS) {
+      const ref = read(turnedText(PROFILE, { turn, ...f }));
+      const um = turnedText(PROFILE, { turn, ...f, unit: 'um' });
+      const got = read(um);
+      // 같은 수를 mm로 읽은 1,000배 큰 모형 — 모양은 mm로 견줄 수 없어 감김 · 삼각형 수만
+      const big = read(um.replace('SI_UNIT(.MICRO.,.METRE.)', 'SI_UNIT(.MILLI.,.METRE.)'));
+      const tris = (g: Got, k: string): string[] => (Math.abs(g.triangles / ref.triangles - 1) > 0.01 ? [`${k} 삼각형 ${ref.triangles} → ${g.triangles}`] : []);
+      list.push([`${n} µm`, [...diff(ref, got), ...tris(got, 'µm')]]);
+      list.push([`${n} 1,000배`, [...(big.agree < 1 - 1e-6 ? [`감김 ${big.agree.toFixed(4)}`] : []), ...tris(big, '1,000배')]]);
+    }
+    expect(differ(list)).toEqual([]);
+  }, 60_000);
+
+  it('⑪ 장면 단위: 미터 갈래(접두 SI)는 mm · m, 인치 갈래(인치 · 피트 — 환산의 환산 · 복합 꼴 포함)는 inch', () => {
+    const units = ['mm', 'cm', 'dm', 'um', 'm', 'inch', 'inchM', 'inchComplex', 'foot', 'footInch'] as const;
+    const scene = Object.fromEntries(units.map((unit) => [unit, stepToScene(new TextEncoder().encode(turnedText(PROFILE, { unit }))).units]));
+    expect(scene).toEqual({ mm: 'mm', cm: 'mm', dm: 'mm', um: 'mm', m: 'm', inch: 'inch', inchM: 'inch', inchComplex: 'inch', foot: 'inch', footInch: 'inch' });
   });
 });
