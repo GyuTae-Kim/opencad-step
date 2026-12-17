@@ -66,8 +66,10 @@ const doc = (name: string) => ({
   pmi: { semantic: [{ type: 'dimension', name: 'D1', value: '10', faces: [1], stepId: 7 }] },
 });
 
-/** 가짜 내보내기 조각(앱이 부르는 넷) */
+/** 가짜 내보내기 조각(앱이 부르는 여섯 — 515차 먼 모형의 STL 옮김 둘 더함) */
 const XMOD = {
+  farShift: (): [number, number, number] => [0, 0, 0],
+  farNote: (): null => null,
   meshesToStl: (): ArrayBuffer => new ArrayBuffer(84),
   meshesToObj: (): string => '# obj',
   measureRows: (): string[][] => [['a', 'b']],

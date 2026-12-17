@@ -12,6 +12,8 @@
  * ⑤ 보기 링크: 격리한 것이 고른 것과 달라도 받는 쪽이 같은 격리 · 같은 고른 것, 접힌 조립 안의 마디도 나무에 보인다(3D에서 누른 것과 같게).
  * 513차 ⑦ 레이어 둘에 든 형상은 어느 레이어 상자를 꺼도 숨고 든 레이어가 모두 켜져야 보인다(전에는 먼저 적힌 레이어 상자만 들었다).
  * ⑥ 1,000자에서 잘리는 파일 글: 자리마다 「전체 값 보기」가 원래 글 전체를 읽기 전용 글 칸으로.
+ * 515차 ⑧ 보기 링크: 숨긴 부품(눈 · 숨기기 · 부품별)과 켜고 끈 레이어(파일이 숨긴 레이어 · 레이어 없음까지)를 받는 쪽이 같은 상태로 — 막 연 쪽 · 다른 것을 숨긴 쪽 모두
+ *    (전에는 링크에 담기지 않아 스무 짝 가운데 열아홉이 달랐다).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -574,4 +576,83 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     document.querySelector<HTMLButtonElement>('.dlg-close')!.click();
     expect(await answer).toBe(false);
   }, 60_000);
+
+  it('⑧ 보기 링크: 숨긴 부품(눈 · 숨기기 · 부품별)과 켜고 끈 레이어(파일이 숨긴 레이어 · 레이어 없음까지)를 받는 쪽이 같게 본다 — 막 연 쪽 · 다른 것을 숨긴 쪽 모두', async () => {
+    // 부품 다섯 자리(Q는 두 번 놓음): P·Q·Q는 L1, R은 L2, S는 레이어 없음, T는 파일이 숨긴 레이어 HIDE
+    const w = new StepText();
+    const mm = w.context('mm');
+    const asm = w.product('asm', [w.ax2([0, 0, 0])], mm, 'SHAPE_REPRESENTATION');
+    const s = [10, 6, 6, 6, 6].map((a) => cube(w, a).solid) as [number, number, number, number, number];
+    const parts = ['P', 'Q', 'R', 'S', 'T'].map((n, i) => w.product(n, [s[i]!], mm));
+    [0, 1, 1, 2, 3, 4].forEach((p, i) => w.place(asm, parts[p]!, w.ax2([i * 30, 0, 0]), `n${i}`));
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L1','',(#${s[0]},#${s[1]})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L2','',(#${s[2]})`);
+    w.add('INVISIBILITY', `(#${w.add('PRESENTATION_LAYER_ASSIGNMENT', `'HIDE','',(#${s[4]})`)})`);
+    const file = fileOf('link515.stp', w.bytes());
+    const selink = await import('../../src/app/selink');
+    /** [3D 보임, 숨긴 것(눈), 끈 레이어, 격리] */
+    const state = (): string => {
+      const d = app.doc!;
+      const sorted = (x: Iterable<unknown>): string => [...x].map(String).sort().join(',');
+      return [d.scene.meshes.map((m) => (app.viewer!.isVisible(m.id) ? '●' : '○')).join(''), sorted(d.vis.userHidden), sorted(d.vis.layerHidden), d.vis.isolated ? sorted(d.vis.isolated) : '-'].join(' ');
+    };
+    const open = async (): Promise<void> => {
+      expect(await app.openFile(file, false)).toBe(true);
+      await settle();
+    };
+    const ways: [string, () => Promise<unknown> | unknown][] = [
+      ['그대로', () => {}],
+      ['눈', async () => (await tab('tree'), await press(eye('0/0')))],
+      ['숨기기', () => (app.selectKey('0/3'), app.hideSelection())],
+      ['부품별', async () => (await tab('tree'), await press(group('Q')))],
+      ['레이어 끔', async () => (await tab('layers'), await press(layer('L1')))],
+      ['파일이 숨긴 레이어 켬', async () => (await tab('layers'), await press(layer('HIDE')))],
+      ['레이어 없음 끔', async () => (await tab('layers'), await press(layer('(레이어 없음)')))],
+      ['레이어 모두 끔', () => app.setAllLayersVisible(false)],
+      ['숨기고 격리', () => (app.selectKey('0/3'), app.hideSelection(), app.selectKey('0/0'), app.isolateSelection(), app.selectKey(null))],
+      ['격리한 것을 숨김', () => (app.selectKey('0/1'), app.isolateSelection(), app.hideSelection())],
+    ];
+    /** 받는 쪽이 이미 다른 것을 숨기고 레이어를 바꾼 채(열린 문서에서 해시만 바뀜) */
+    const dirty = async (): Promise<void> => {
+      app.selectKey('0/4');
+      app.hideSelection();
+      app.setLayerVisible(1, false);
+      app.setLayerVisible(2, true);
+      await settle();
+    };
+    const got: string[] = [];
+    const want: string[] = [];
+    const links: Record<string, string> = {};
+    for (const [name, make] of ways) {
+      await open();
+      await make();
+      await settle();
+      const sent = state();
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      links[name] = decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, '');
+      for (const before of [null, dirty]) {
+        await open();
+        await before?.();
+        await app.applyViewLink(decodeViewLink(hash)!);
+        await settle();
+        got.push(`${name}${before ? '(다른 것을 숨긴 쪽)' : ''}: ${state()}`);
+        want.push(`${name}${before ? '(다른 것을 숨긴 쪽)' : ''}: ${sent}`);
+      }
+    }
+    expect(got).toEqual(want);
+    // 링크 글: 숨긴 것은 고른 것과 같은 나무 자리 낱말, 레이어는 파일 처음과 다를 때만 끈 레이어 번호(레이어 없음은 -1, 모두 켜면 빈 값)
+    expect(links).toEqual({
+      그대로: '',
+      눈: 'hid:0/0',
+      숨기기: 'hid:0/3',
+      부품별: 'hid:0/1-2',
+      '레이어 끔': 'lay:0,2',
+      '파일이 숨긴 레이어 켬': 'lay:',
+      '레이어 없음 끔': 'lay:-1,2',
+      '레이어 모두 끔': 'lay:-1,0,1,2',
+      '숨기고 격리': 'iso:0/0;hid:0/3',
+      '격리한 것을 숨김': 'iso:0/1;hid:0/1',
+    });
+    await reset();
+  }, 120_000);
 });

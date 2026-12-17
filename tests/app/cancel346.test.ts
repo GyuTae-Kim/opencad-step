@@ -74,7 +74,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L12', '오목 자리 받기(일 150 ms 한도)', '다른 짝(그 길은 멈춤)·지우기·새 문서', '결과만 버림', [[EXACTD, 'j?.run?.cancel();'], [EXACTD, 'if (job !== mine) return;']]],
   // 359차: 그림 저장·STL/OBJ는 기다림(뷰어 그림·조각 받기) 바로 뒤 같은 문서 확인 — 다른 열기·다시 읽기로 문서가 바뀌면 결과만 버림(stale359)
   ['L13', '그림 저장(1~4배)', '다른 열기·다시 읽기(문서가 바뀌면 — 359차)', '결과만 버림', [[APP, "const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });\n      if (this.doc !== d) return;"]]],
-  ['L14', 'STL·OBJ 내보내기(조각 받기 뒤 메인 동기)', '다른 열기·다시 읽기(조각 받는 사이 — 359차)', '결과만 버림', [[APP, 'x.meshesToStl(meshes, head)'], [APP, '떠난 문서의 메시는 건네지 않는다(savePng 꼴)\n    if (this.doc !== d) return;']]],
+  ['L14', 'STL·OBJ 내보내기(조각 받기 뒤 메인 동기)', '다른 열기·다시 읽기(조각 받는 사이 — 359차)', '결과만 버림', [[APP, 'x.meshesToStl(meshes, head, shift!)'], [APP, '떠난 문서의 메시는 건네지 않는다(savePng 꼴)\n    if (this.doc !== d) return;']]],
   ['L15', '인쇄 준비', '브라우저 인쇄 창 취소', '멈춤', [[APP, "window.addEventListener('afterprint', unprint);"]]],
   ['L16', '언어 사전 받기', '없음(나중 고름이 이김)', '둠', [[I18N, 'if (next !== want) return;']]],
   // STEP STL 변환 쪽: 파일마다 해석 워커 mesh 요청 — 목록을 비우거나 설정을 바꿔 다시 변환하면 돌던 해석을 L1과 같은 길(ParseClient.cancel — 워커 끝냄)로 멈춘다

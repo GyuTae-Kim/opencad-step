@@ -212,6 +212,8 @@ const JOINS: Record<string, number> = {
   "app/explodetool.ts tmpl ', '": 1,
   // 뺌: 측정 기록 CSV 파일 글
   "app/export.ts tmpl ' ('": 2,
+  // 사전 안: 먼 모형의 STL 옮김 알림 틀 「…(X {0} · Y {1} · Z {2}만큼)…」(통째 열쇠 — 515차)
+  "app/export.ts tmpl ' · '": 2,
   // 뺌: 압축 꼴 「ZIP → gzip」(코드 이름)·파일 머리 값(파일 글), 사전 안: 크기 「{0} ({1} 바이트)」(zh·ja 「（」), 둠: 압축 칸 「ZIP · 항목 이름」
   "app/infoview.ts join ' → '": 1,
   "app/infoview.ts join ', '": 2,
@@ -261,8 +263,11 @@ const JOINS: Record<string, number> = {
   "app/warnparts.ts piece ')'": 1,
   // STEP STL 변환 쪽(src/convert): 결과 칸 제목 「STL로 변환 · 곡면 품질 보통(빠름)」의 옮긴 마디 사이·결과 줄 「삼각형 n · 단위 mm」(번역기가 「 · 」 조각마다 옮긴다 —
   // 앱 treeview 「· #n · 삼각형 n」 꼴)·옮긴 요약과 옮기지 않는 크기 사이 — 가운뎃점은 다섯 언어 그대로
+  // 515차: 결과 줄 끝 「 · 원점 가까이로 옮김(…)」(같은 「 · 」 조각 — 그 조각은 아래 rules.ts 틀)
   "convert/page.ts piece ' · '": 1,
-  "convert/page.ts tmpl ' · '": 1,
+  "convert/page.ts tmpl ' · '": 2,
+  // 사전 안: 결과 줄 조각 틀 「원점 가까이로 옮김(X {0}, Y {1}, Z {2})」(통째 열쇠 — 결과 줄이 「 · 」로 갈리니 성분 사이는 쉼표, 515차)
+  "convert/rules.ts tmpl ', '": 2,
   "convert/tool.ts piece ' · '": 1,
   // 셈 밖 꼴: 쪽 HTML과 어긋난 개발 오류 글(「step-stl-converter: missing #cv-…」 — 화면 글이 아니다)
   "convert/tool.ts tmpl ': '": 1,
@@ -274,11 +279,12 @@ const JOINS: Record<string, number> = {
 
 describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', () => {
   // STEP STL 변환 쪽: 결과 칸 제목·결과 줄 조각 넷(piece 2·tmpl 2)을 더해 92 → 96. 규격 부품 CAD 쪽: 크기 고르기 글 셋·STEP 파일 설명 하나(tmpl 4) 96 → 100
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 100자리(piece 22·join 19·tmpl 59), 새 자리는 판정과 함께 표에', () => {
+  // 515차: 먼 모형의 STL 옮김 알림 틀 둘 · 변환 쪽 결과 줄 하나 · 그 조각 틀 둘(tmpl 5) 100 → 105
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 105자리(piece 22·join 19·tmpl 64), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 19, 59]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 19, 64]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

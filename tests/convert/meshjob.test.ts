@@ -4,6 +4,7 @@
  * - STL: 80바이트 머리(앱 내보내기와 같은 「OpenCAD STEP viewer - 이름 - units 단위」)·삼각형 수·길이 84 + 50n, 바이트가 앱 내보내기 길과 같다
  * - OBJ: 머리 주석·o 묶음·v·f 수, 곡면 품질 「세밀」은 삼각형이 늘어난다, 압축 STEP·예제 STEP(tools/mobile-sample.stp)도 삼각형 > 0
  * - 워커는 'mesh' 뒤 앞 문서의 적분 거리·곡면 정의를 버리고 문서를 남기지 않는다(파일마다 한 벌만)
+ * - 515차: 원점에서 1 km보다 먼 모형의 STL은 그 축만 원점 가까이로 옮겨 담아 모양이 그대로(뺀 거리는 결과 shift), OBJ는 원래 자리를 소수 4자리로 — SKP 509차와 같은 판단
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,12 +13,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { ParseClient } from '../../src/app/client';
 import { QUALITY_OPTIONS } from '../../src/app/display';
-import { meshesToStl } from '../../src/app/export';
+import { farNote, meshesToStl } from '../../src/app/export';
 import { parseStepFile } from '../../src/app/job';
 import type { MeshResult, ParseResponse } from '../../src/app/protocol';
 import { MeshMaker } from '../../src/convert/make';
 import { shownMeshes, stepToMeshFile } from '../../src/convert/meshjob';
-import { MeshEmpty } from '../../src/convert/rules';
+import { MeshEmpty, movedText } from '../../src/convert/rules';
 import { cube, cylinder, StepText } from '../stepText';
 
 const ROOT = join(__dirname, '../..');
@@ -87,6 +88,83 @@ describe('워커 안 일: STEP → STL·OBJ', () => {
     const mesh = (id: string) => ({ id, positions: new Float32Array(9), color: [1, 1, 1, 1] as [number, number, number, number] });
     const scene = { meshes: [mesh('a'), mesh('b'), mesh('c')], lines: [], units: 'mm', meta: { layers: [{ name: 'hidden', visible: false, meshIds: ['a'] }, { name: 'shown', visible: true, meshIds: ['a', 'b'] }] } } as unknown as Scene3d;
     expect(shownMeshes(scene).map((m) => m.id)).toEqual(['b', 'c']);
+  });
+
+  it('515차 원점에서 먼 모형: STL은 1 km보다 먼 축만 원점 가까이로 옮겨 담아 모양이 그대로(옮긴 거리는 결과에), OBJ는 원래 자리 — SKP 509차와 같은 판단', async () => {
+    /** 이진 STL·OBJ → [범위 아래, 범위 크기, 넓이, 부피](부피는 첫 점 기준 — 견주는 셈이 자릿수를 잃지 않게) */
+    const measure = (tris: number[][][]): [number[], number[], number, number] => {
+      const all = tris.flat();
+      const lo = [0, 1, 2].map((k) => Math.min(...all.map((p) => p[k]!)));
+      const hi = [0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]!)));
+      const c = all[0]!;
+      let area = 0;
+      let vol = 0;
+      for (const t of tris) {
+        const [a, b, d] = t.map((p) => p.map((v, k) => v - c[k]!)) as [number[], number[], number[]];
+        const u = [0, 1, 2].map((k) => b[k]! - a[k]!);
+        const w = [0, 1, 2].map((k) => d[k]! - a[k]!);
+        area += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+        vol += (a[0]! * (b[1]! * d[2]! - b[2]! * d[1]!) - a[1]! * (b[0]! * d[2]! - b[2]! * d[0]!) + a[2]! * (b[0]! * d[1]! - b[1]! * d[0]!)) / 6;
+      }
+      return [lo, hi.map((v, k) => v - lo[k]!), area, vol];
+    };
+    const stl = (buf: ArrayBuffer): number[][][] => {
+      const dv = new DataView(buf);
+      return Array.from({ length: dv.getUint32(80, true) }, (_, t) => [0, 1, 2].map((p) => [0, 1, 2].map((k) => dv.getFloat32(84 + t * 50 + 12 + p * 12 + k * 4, true))));
+    };
+    const obj = (buf: ArrayBuffer): number[][][] => {
+      const ls = text(buf).split('\n');
+      const v = ls.filter((l) => l.startsWith('v ')).map((l) => l.slice(2).split(' ').map(Number));
+      return ls.filter((l) => l.startsWith('f ')).map((l) => l.slice(2).split(' ').map((i) => v[Number(i) - 1]!));
+    };
+    const A = 2.3;
+    const bad: string[] = [];
+    // [단위, 놓은 자리(장면 단위), STL에서 빼야 할 거리(장면 단위 — 1 km 넘게 먼 축만 1 m(인치 파일은 1,000 in) 배수, 0이면 그대로)]
+    const cases: ['mm' | 'inch' | 'm', [number, number, number], [number, number, number]][] = [
+      ['mm', [0.3, 0.7, 0.1], [0, 0, 0]],
+      ['mm', [1e5 + 0.3, 0.7, 0.1], [0, 0, 0]],
+      ['mm', [1e6 - 10.3, -1e6 + 10.7, 0.1], [0, 0, 0]],
+      ['mm', [1e7 + 0.3, -5e6 + 0.7, 0.1], [1e7, -5e6, 0]],
+      ['mm', [2.5e7 + 0.3, 0.7, 0.1], [2.5e7, 0, 0]],
+      ['mm', [2e8 + 0.3, 5.5e8 + 0.7, -3e5 + 0.1], [2e8, 5.5e8, 0]],
+      ['mm', [-5e8 + 0.3, 0.7, 0.1], [-5e8, 0, 0]],
+      ['inch', [4e6 + 0.3, 0.7, 0.1], [4e6, 0, 0]],
+      ['m', [1e4 + 0.3, 0.7, 0.1], [1e4, 0, 0]],
+    ];
+    for (const [unit, at, want] of cases) {
+      const w = new StepText();
+      w.product('far', [cube(w, A, at).solid], w.context(unit === 'inch' ? 'inch' : 'mm'));
+      const bytes = unit === 'm' ? new TextEncoder().encode(text(w.bytes('far.stp').slice().buffer as ArrayBuffer).replace('SI_UNIT(.MILLI.,.METRE.)', 'SI_UNIT($,.METRE.)')) : w.bytes('far.stp');
+      const name = `${unit} ${at.join(',')}`;
+      const mm = unit === 'inch' ? 25.4 : unit === 'm' ? 1000 : 1;
+      // 담긴 좌표가 1e4 mm 안이면 크기 0.01 mm · 넓이 · 부피 상대 1e-5 안, 더 멀면(옮기지 않는 1 km 안) 크기만 1 km의 32비트 눈금(1/16 mm) 안 — SKP 509차 판단(전에는 1e7 mm면 1 mm 눈금)
+      const shape = (m: ReturnType<typeof measure>, what: string, strict: boolean): void => {
+        const off = m[1].some((s) => Math.abs(s - A) * mm > (strict ? 0.01 : 1 / 16)) || (strict && (Math.abs(m[2] / (6 * A * A) - 1) > 1e-5 || Math.abs(m[3] / A ** 3 - 1) > 1e-5));
+        if (off) bad.push(`${name} ${what}: 크기 ${m[1].map((s) => s.toFixed(4))} 넓이 ${m[2].toFixed(4)} 부피 ${m[3].toFixed(4)}`);
+      };
+      const s = await stepToMeshFile('far.stp', bytes.slice(), 'stl');
+      const ms = measure(stl(s.data));
+      const strict = Math.max(...ms[0].map((v, k) => Math.abs(v) + ms[1][k]!)) * mm < 1e4;
+      shape(ms, 'STL', strict);
+      const shift = s.shift ?? [0, 0, 0];
+      if (shift.join() !== want.join()) bad.push(`${name} STL 뺀 거리 ${shift.join()} (기대 ${want.join()})`);
+      // 뺀 거리를 다시 더하면 원래 자리(0.01 mm 안)
+      if (ms[0].some((v, k) => Math.abs(v + shift[k]! - at[k]!) * mm > (strict ? 0.01 : 1 / 16))) bad.push(`${name} STL 자리 ${ms[0].map((v, k) => v + shift[k]!).join()}`);
+      const o = await stepToMeshFile('far.stp', bytes.slice(), 'obj');
+      const mo = measure(obj(o.data));
+      shape(mo, 'OBJ', true);
+      if (o.shift || mo[0].some((v, k) => Math.abs(v - at[k]!) * mm > 0.01)) bad.push(`${name} OBJ 자리 ${mo[0].join()}${o.shift ? ' 옮김' : ''}`);
+    }
+    expect(bad).toEqual([]);
+    // 가까운 모형의 STL은 바이트까지 앱 내보내기 길 그대로(옮김 없음)
+    const near = await stepToMeshFile('cube.stp', CUBE.slice(), 'stl');
+    expect(near.shift).toBeUndefined();
+    // 변환 쪽 결과 줄 조각(옮긴 거리 = 뺀 거리의 반대)과 앱 알림 덧글
+    expect([movedText([1e7, -5e6, 0]), farNote([0, 0, 0]), farNote([1e7, -5e6, 0])]).toEqual([
+      '원점 가까이로 옮김(X -10,000,000, Y 5,000,000, Z 0)',
+      null,
+      '원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X -10,000,000 · Y 5,000,000 · Z 0만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.',
+    ]);
   });
 });
 

@@ -168,6 +168,9 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
         selectKey: (k: string) => log.push(`마디 ${k}`),
         selectBody: (b: string) => log.push(`몸체 ${b}`),
         selectItems: (ids: string[]) => log.push(`여러 개 ${ids.join(',')}`),
+        // 515차: 받은 링크의 숨김 · 끈 레이어 걸기(이 시험 밖 — twoways511 ⑧)
+        putVis: () => {},
+        layersFirst: () => [],
         // 앱 unisolate처럼 격리가 없으면 아무것도 하지 않는다
         unisolate: () => {
           if (!d.vis.isolated && !d.dim) return;

@@ -98,6 +98,8 @@ export interface MeshResult {
   empty?: { geometry: boolean; reason: string };
   /** 압축을 풀어 열었으면 그 내력 */
   source?: ParseSource;
+  /** 515차: 원점에서 먼 모형이라 STL에서 뺀 거리(장면 단위 — export.ts farShift, 옮기지 않았으면 없음) */
+  shift?: [number, number, number];
 }
 
 export type ParseResponse =

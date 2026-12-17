@@ -1399,8 +1399,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 입력 칸 값(기계가 읽는 글 — input type=number): 밀도 칸과 끌기 걸음(수). 단면 위치 칸·분해 거리 칸은 305차부터 display.ts fieldNum(위)
       'propsview.ts': 1,
       'explodetweak.ts': 1,
-      // 파일·주소·열쇠(기계): CSV·내보내기, 분해 손질 파일, 보기 링크, 보기 상태 열쇠
-      'export.ts': 3,
+      // 파일·주소·열쇠(기계): CSV·내보내기(515차 OBJ 좌표 글 coord 둘 — 10만부터 소수 4자리), 분해 손질 파일, 보기 링크, 보기 상태 열쇠
+      'export.ts': 5,
       'explodefile.ts': 1,
       'viewlink.ts': 1,
       'looks.ts': 2,

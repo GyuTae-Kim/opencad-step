@@ -10,6 +10,7 @@
 import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../archive';
 import { QUALITY_OPTIONS } from '../app/display';
 import { safeFileName } from '../app/filename';
+import { fmtCount } from '../app/format';
 import { isStepName } from '../app/files';
 import { errorText, friendlyError, sniffStep, type MeshFormat, type ParseOptions } from '../app/protocol';
 
@@ -41,11 +42,18 @@ export interface MeshFile {
   meshes: number;
   /** 장면 단위(mm·inch·m·unknown) */
   units: string;
+  /** 515차: 원점에서 먼 모형이라 STL에서 뺀 거리(장면 단위 — 옮기지 않았으면 없음) */
+  shift?: [number, number, number];
 }
 
 /** 결과 줄의 단위 글(앱 내보내기 알림과 같은 꼴 — 인치는 in, 모르면 「단위 모름」) */
 export function unitText(units: string): string {
   return units === 'unknown' || !units ? '단위 모름' : `단위 ${units === 'inch' ? 'in' : units}`;
+}
+
+/** 515차: 원점에서 먼 모형의 STL을 옮긴 거리(뺀 거리의 반대 — 단위는 결과 줄의 단위 글) */
+export function movedText(shift: readonly number[]): string {
+  return `원점 가까이로 옮김(X ${fmtCount(0 - shift[0]!)}, Y ${fmtCount(0 - shift[1]!)}, Z ${fmtCount(0 - shift[2]!)})`;
 }
 
 /** 해석은 됐지만 넣을 삼각형이 없다(워커 결과의 empty) — 화면이 emptyFailure로 알린다 */

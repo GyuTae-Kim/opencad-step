@@ -1,12 +1,13 @@
 /**
  * STEP STL 변환 쪽 화면: step-stl-converter/index.html의 정적 틀에 몸(tool.ts — 파일 넣기·차례·결과 목록·ZIP·알림)을 붙인다.
- * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ)과 곡면 품질(name=quality — 보통(빠름)·세밀(각 10°)) 고르기, 결과 줄의 「삼각형 n · 단위 · 크기」.
+ * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ)과 곡면 품질(name=quality — 보통(빠름)·세밀(각 10°)) 고르기, 결과 줄의 「삼각형 n · 단위 · 크기」
+ * (515차: 원점에서 먼 모형의 STL은 그 사이에 옮긴 거리 — 「원점 가까이로 옮김(X …, Y …, Z …)」).
  */
 import { h } from '../app/dom';
 import { fmtCount, formatBytes } from '../app/format';
 import type { MeshMaker } from './make';
 import { FileQueue } from './queue';
-import { admitFile, DEFAULT_TARGET, FORMAT_TITLE, MakerGone, type MeshFile, meshFailure, type MeshTarget, meshTarget, QUALITY_LABEL, unitText, zipFileName } from './rules';
+import { admitFile, DEFAULT_TARGET, FORMAT_TITLE, MakerGone, type MeshFile, meshFailure, type MeshTarget, meshTarget, movedText, QUALITY_LABEL, unitText, zipFileName } from './rules';
 import { type FileTool, mountFileTool } from './tool';
 
 export type StlPage = FileTool<MeshTarget, MeshFile>;
@@ -56,7 +57,7 @@ export function mountStlConverter(root: HTMLElement, maker: MeshWork): StlPage {
     inputs: [...formats, ...qualities],
     // 옮길 낱말(형식 글·곡면 품질 이름)은 마디를 나눈다 — 한 글로 이으면 번역층이 이름까지 틀 자리 값으로 남긴다
     title: (t) => [h('span', {}, FORMAT_TITLE[t.format]), ' · ', h('span', {}, '곡면 품질'), ' ', h('span', {}, QUALITY_LABEL[t.quality])],
-    summary: (r) => `삼각형 ${fmtCount(r.triangles)} · ${unitText(r.units)}`,
+    summary: (r) => `삼각형 ${fmtCount(r.triangles)} · ${unitText(r.units)}${r.shift ? ` · ${movedText(r.shift)}` : ''}`,
     meta: (r) => formatBytes(r.blob.size),
     zipName: zipFileName,
     format: (t) => t.format,

@@ -2,9 +2,12 @@
  * 내보내기(순수, DOM 없음): 화면용 삼각형을 STL(이진)·OBJ로, 측정 기록·의미 PMI 표를 CSV로.
  * 좌표는 세계 좌표(자리 변환 matrix·묶음 원점 origin 반영), 단위는 장면 단위 그대로(STL은 단위가 없어 머리에 적는다).
  * 화면용 삼각형이라 곡면은 면을 현으로 근사한 것이다(3D 프린트·미리 보기용 — 정밀 형상은 STEP 원본).
+ * 515차: 원점에서 먼 모형의 정밀도 — STL은 빼낼 거리(farShift), OBJ는 자릿수(coord). SKP 뷰어 509차(같은 저작자 opencad-skp src/convert/meshfile.ts — 이 파일에서 옮겨 간 사본)의 판단 그대로.
  * 앱은 내보낼 때 import()로 받는다(첫 화면 JS 밖 — 문서를 열면 미리 받아 둔다). 그림 저장 크기 글·파일 이름은 format.ts.
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
+
+import { fmtCount } from './format';
 
 export { imageFileName } from './filename';
 export { imageSizeLabel } from './format';
@@ -34,8 +37,42 @@ function triCount(m: Mesh3d): number {
   return Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
 }
 
-/** 이진 STL(80바이트 머리 + 삼각형 수 + 삼각형마다 법선·세 점·속성 2바이트) */
-export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP viewer'): ArrayBuffer {
+/** 515차: 이보다(mm) 먼 자리의 STL 좌표(32비트 수)는 눈금이 1/16 mm를 넘는다 — 1e7 mm(10 km)면 1 mm, 5e8 mm면 64 mm(SKP 509차 STL_FAR와 같은 값) */
+export const STL_FAR_MM = 1e6;
+
+/**
+ * 515차: 축마다 모형 전체가 원점에서 1 km(STL_FAR_MM)보다 멀면 STL에서 빼낼 거리(장면 단위), 아니면 0 — 전에는 그대로 담아 1e7 mm 둘레의 2.3 mm 정육면체가 3 × 2.5 mm로 뭉개졌다.
+ * 근거는 SKP 509차와 같다: 이진 STL은 좌표를 32비트 수로 적고(Wikipedia 「STL (file format)」 — 「Each triangle is described by twelve 32-bit floating-point numbers」)
+ * 단위·자리 뜻이 없다. 빼는 거리는 1 m의 배수(SKP와 같음 — mm 파일 1,000 · m 파일 1). 인치 파일은 1 m가 둥근 수가 아니라 1,000 in의 배수(결정(12-17 — 원칙: 알린 거리를 사람이 그대로 다시 더할 수 있게) — SKP는 늘 mm로 써 이 경우가 없다).
+ * 유한한 좌표만 본다(SKP는 묶음 원점이 모두 있을 때만 보지만 이 앱의 묶음 원점은 크기 비례라 — brep.ts needsOrigin — 큰 먼 모형에는 없을 수 있다)
+ */
+export function farShift(meshes: readonly Mesh3d[], units = 'mm'): V3 {
+  const mm = units === 'inch' ? 25.4 : units === 'm' ? 1000 : 1;
+  const far = STL_FAR_MM / mm;
+  const step = mm >= 1000 ? 1 : 1000;
+  const lo: V3 = [Infinity, Infinity, Infinity];
+  const hi: V3 = [-Infinity, -Infinity, -Infinity];
+  for (const m of meshes) {
+    if (!triCount(m)) continue;
+    for (let i = 0, n = m.positions.length / 3; i < n; i++) {
+      const p = worldPoint(m, i);
+      for (let a = 0; a < 3; a++)
+        if (Number.isFinite(p[a])) {
+          if (p[a]! < lo[a]!) lo[a] = p[a]!;
+          if (p[a]! > hi[a]!) hi[a] = p[a]!;
+        }
+    }
+  }
+  return lo.map((v, a) => (Number.isFinite(v) && (v > far || hi[a]! < -far) ? Math.floor(v / step) * step : 0)) as V3;
+}
+
+/** 515차: STL을 옮겨 담았으면 앱 내보내기 알림의 덧글(옮긴 거리 = 뺀 거리의 반대, 단위는 앞 글의 단위), 아니면 null — 첫 화면 밖 조각에 둔다 */
+export function farNote(shift: V3): string | null {
+  return shift.some((v) => v) ? `원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X ${fmtCount(0 - shift[0])} · Y ${fmtCount(0 - shift[1])} · Z ${fmtCount(0 - shift[2])}만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.` : null;
+}
+
+/** 이진 STL(80바이트 머리 + 삼각형 수 + 삼각형마다 법선·세 점·속성 2바이트). 515차: shift만큼 빼서 담는다(farShift) */
+export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP viewer', shift: V3 = [0, 0, 0]): ArrayBuffer {
   let n = 0;
   for (const m of meshes) n += triCount(m);
   const buf = new ArrayBuffer(84 + n * 50);
@@ -43,6 +80,10 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP vi
   const head = new TextEncoder().encode(header.slice(0, 79));
   new Uint8Array(buf, 0, 80).set(head.subarray(0, 80));
   dv.setUint32(80, n, true);
+  const at = (m: Mesh3d, i: number): V3 => {
+    const p = worldPoint(m, i);
+    return [p[0] - shift[0], p[1] - shift[1], p[2] - shift[2]];
+  };
   let off = 84;
   for (const m of meshes) {
     const I = m.indices;
@@ -52,9 +93,9 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP vi
       let ib = I ? I[t * 3 + 1]! : t * 3 + 1;
       let ic = I ? I[t * 3 + 2]! : t * 3 + 2;
       if (flip) [ib, ic] = [ic, ib];
-      const a = worldPoint(m, ia);
-      const b = worldPoint(m, ib);
-      const c = worldPoint(m, ic);
+      const a = at(m, ia);
+      const b = at(m, ib);
+      const c = at(m, ic);
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       const nx = u[1]! * w[2]! - u[2]! * w[1]!;
@@ -89,7 +130,7 @@ export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD STEP v
     const nv = m.positions.length / 3;
     for (let i = 0; i < nv; i++) {
       const p = worldPoint(m, i);
-      out.push(`v ${num(p[0])} ${num(p[1])} ${num(p[2])}`);
+      out.push(`v ${coord(p[0])} ${coord(p[1])} ${coord(p[2])}`);
     }
     const I = m.indices;
     const flip = mirrored(m);
@@ -106,6 +147,14 @@ export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD STEP v
 
 function num(v: number): string {
   return Number.isFinite(v) ? String(Number(v.toPrecision(9))) : '0';
+}
+
+/**
+ * OBJ 좌표 글: 유효 숫자 9자리, 515차: 10만(mm면 100 m)부터는 소수 4자리 — 먼 자리의 그물은 묶음 원점(배정밀도)을 따로 두어 9자리로 자르면 5e8 mm에서 1 mm 눈금이 되었다
+ * (SKP 509차 meshfile.ts num과 같음). 10만 안은 전과 같은 글
+ */
+function coord(v: number): string {
+  return Number.isFinite(v) ? String(Number(Math.abs(v) < 1e5 ? v.toPrecision(9) : v.toFixed(4))) : '0';
 }
 
 /** 표 프로그램이 수식으로 읽는 첫 글자 */
