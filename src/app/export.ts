@@ -181,7 +181,8 @@ export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
 export type MeasureRecord =
   | { type: 'distance'; a: V3; b: V3; distance: number; dx: number; dy: number; dz: number }
   | { type: 'face'; kind: string; stepId: number; radius?: number; minorRadius?: number; halfAngleDeg?: number; area: number; perimeter: number; exact: boolean }
-  | { type: 'edge'; kind: string; stepId: number; length: number; radius?: number }
+  /** 525차: minorRadius = 타원 짧은 반지름, sweepDeg = 원호(한 바퀴가 아닌 원)의 호 각(도) — 측정 띠에 보이는 것 */
+  | { type: 'edge'; kind: string; stepId: number; length: number; radius?: number; minorRadius?: number; sweepDeg?: number }
   /** 개체 측정 한 줄: 이름표(번역 글)·값(길이는 장면 단위, 각은 도)·두 개체 이름 */
   | { type: 'entity'; label: string; unit: 'length' | 'angle'; value: number; approx?: boolean; a: string; b: string };
 
@@ -190,6 +191,8 @@ export type MeasureRecord =
  * 524차(다시 읽어 측정 띠와 견줌): 고른 면 줄의 값 · 단위 칸은 띠의 주요 치수(measure.ts faceSummary)와 같게 — 원기둥 · 구는 지름(Ø), 원환은 큰 반지름(R — 작은 반지름은
  * 종류 칸 끝 「r…」, 모서리 줄의 「R…」 꼴), 원뿔은 반각(°). 전에는 반지름이 있으면 모두 두 배를 「Ø」로 적어 원뿔은 띠에 없는 놓인 자리 반지름의 지름, 원환은 큰 반지름의
  * 두 배였고 반각 · 작은 반지름은 없었다. 넓이 · 둘레 칸은 단위 칸이 없어 머리에 단위(「넓이 (mm²)」 — 띠는 「넓이 12 mm²」)
+ * 525차(모서리 줄을 같은 꼴로 견줌): 종류 칸에 띠의 타원 짧은 반지름(「r…」 — 원환 면 줄 꼴)과 원호의 호 각(「…°」)도 — 전에는 반지름 하나뿐이라 타원은 짧은 반지름이
+ * 없고 원호는 호 각이 없어 한 바퀴 원과 가를 수 없었다(값 칸은 그대로 길이 — 띠의 둘레 · 호 길이 · 길이)
  */
 export function measureRows(records: readonly MeasureRecord[], f: { factor: number; unit: string }, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = f.unit;
@@ -210,8 +213,11 @@ export function measureRows(records: readonly MeasureRecord[], f: { factor: numb
       const value = dia ? sc(R * 2) : ring ? sc(R) : cone ? deg(r.halfAngleDeg!) : '';
       rows.push([i + 1, `${label('면')} ${r.kind} #${r.stepId}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
     } else if (r.type === 'entity') rows.push([i + 1, `${label(r.label)} (${label(r.a)} ↔ ${label(r.b)})${r.approx ? ' ≈' : ''}`, r.unit === 'angle' ? deg(r.value) : sc(r.value), r.unit === 'angle' ? '°' : u, '', '', '', '', '', '', '']);
-    // 모서리: 값 = 길이, 원·원호면 종류 칸에 반지름
-    else rows.push([i + 1, `${label('모서리')} ${r.kind} #${r.stepId}${r.radius !== undefined ? ` R${num(sc(r.radius))}` : ''}`, sc(r.length), u, '', '', '', '', '', '', '']);
+    // 모서리: 값 = 길이, 원·원호·타원이면 종류 칸에 반지름(타원은 긴 반지름 R과 짧은 반지름 r), 원호는 호 각
+    else {
+      const ring = `${r.radius !== undefined ? ` R${num(sc(r.radius))}` : ''}${r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : ''}${r.sweepDeg !== undefined ? ` ${num(deg(r.sweepDeg))}°` : ''}`;
+      rows.push([i + 1, `${label('모서리')} ${r.kind} #${r.stepId}${ring}`, sc(r.length), u, '', '', '', '', '', '', '']);
+    }
   });
   return rows;
 }

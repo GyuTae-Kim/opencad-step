@@ -26,6 +26,11 @@
  *    끊긴 파일(앞 80 %만 — 정육면체 둘 가운데 하나만 든 STL) · 조립 자리 상한 · 문법 오류 · 삼각화하지 못한 면을 「완료」로만 보였다(경고 열 줄 가운데 한 줄만).
  * 524차 ⑭ 측정 기록 CSV를 다시 읽어(RFC 4180) 고른 면 줄을 측정 띠와 견준다: 값 · 단위 칸은 띠의 주요 치수(원기둥 · 구 Ø, 원환 R과 작은 반지름, 원뿔 반각), 넓이 · 둘레는
  *    머리 칸의 단위로 — 전에는 원뿔(띠에 없는 놓인 자리 반지름의 「Ø」) · 원환(큰 반지름 두 배의 「Ø」)이 띠와 달랐고 넓이 · 둘레 단위가 CSV 어디에도 없었다.
+ * 525차 ⑮ 측정 기록 CSV의 모서리 줄을 같은 꼴로 측정 띠와 견준다(한 바퀴 원 · 원호 · 타원 · 직선 · B-스플라인 × mm · in): 반지름 · 짧은 반지름 · 호 각 · 길이 —
+ *    전에는 종류 칸에 반지름 하나뿐이라 타원은 띠의 짧은 반지름이, 원호는 띠의 호 각이 CSV 어디에도 없었다(원호는 한 바퀴 원과 가를 수도 없었다).
+ * 525차 ⑯ 같은 파일(이름에 한글 · 빈칸 · 「#」 · %)을 여는 길 아홉(고르기 · 끌어 놓기 · 최근 문서 · 공유용 HTML 받는 쪽 · 주소 셋 · ZIP · gzip)이 같은 문서
+ *    (부품 · 레이어 · PMI · 경고 · 단위 · 처음 카메라 · 이름)를 열고, 앞 문서를 숨김 · 격리 · 고른 면 · 단면 · 분해로 바꾼 뒤 어느 길로 다시 열어도 그 상태가 남지 않는다
+ *    (셈만 — 고치기 전에도 다른 것 0).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -44,8 +49,10 @@ import type { MeshFormat, ParseOptions } from '../../src/app/protocol';
 import { MeshMaker } from '../../src/convert/make';
 import { stepToMeshFile } from '../../src/convert/meshjob';
 import { outputName } from '../../src/convert/rules';
+import { RecentStore, type RecentEntry } from '../../src/app/recent';
 import { cone, cube, cylinder, sphere, StepText, torus } from '../stepText';
 import { makeZip } from '../zipText';
+import { bsplinePlate, ellipsePlate } from './curvescene';
 import { fake2d, fakeGL } from './fakeview';
 
 /** 해석 워커 대신(같은 해석 함수 — menukeys474 꼴) */
@@ -103,6 +110,26 @@ async function settle(): Promise<void> {
     mo.disconnect();
   }
   if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+}
+
+/** RFC 4180 읽기(따옴표 · 쉼표 · 줄바꿈 든 칸 — ⑭ · ⑮) */
+function readCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') row.push(cell), (cell = '');
+    else if (c === '\r' && text[i + 1] === '\n') row.push(cell), rows.push(row), (row = []), (cell = ''), i++;
+    else cell += c;
+  }
+  return rows;
 }
 
 describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
@@ -1080,25 +1107,6 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
         r.onerror = () => no(r.error);
         r.readAsText(blob);
       });
-    /** RFC 4180 읽기(따옴표 · 쉼표 · 줄바꿈 든 칸) */
-    const readCsv = (text: string): string[][] => {
-      const rows: string[][] = [];
-      let row: string[] = [];
-      let cell = '';
-      let quoted = false;
-      for (let i = 0; i < text.length; i++) {
-        const c = text[i]!;
-        if (quoted) {
-          if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
-          else if (c === '"') quoted = false;
-          else cell += c;
-        } else if (c === '"') quoted = true;
-        else if (c === ',') row.push(cell), (cell = '');
-        else if (c === '\r' && text[i + 1] === '\n') row.push(cell), rows.push(row), (row = []), (cell = ''), i++;
-        else cell += c;
-      }
-      return rows;
-    };
     try {
       for (const unit of ['mm', 'in'] as const) {
         expect(await app.openFile(fileOf('faces.stp', bytes), false)).toBe(true);
@@ -1155,4 +1163,251 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     }
     expect(got).toEqual([]);
   }, 60_000);
+
+  it('⑮ 525차 측정 기록 CSV를 다시 읽으면 모서리 줄이 측정 띠와 같다: 반지름 · 짧은 반지름(타원) · 호 각(원호) · 길이(한 바퀴 원 · 원호 · 타원 · 직선 · B-스플라인 × mm · in)', async () => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    // 원호 판: 중심 (0, -30, 0), 반지름 5, 0° → 100° 원호와 중심을 잇는 직선 둘
+    const C: [number, number, number] = [0, -30, 0];
+    const A0: [number, number, number] = [C[0] + 5, C[1], 0];
+    const A1: [number, number, number] = [C[0] + 5 * Math.cos((100 * Math.PI) / 180), C[1] + 5 * Math.sin((100 * Math.PI) / 180), 0];
+    const [v0, v1, vc] = [w.vertex(A0), w.vertex(A1), w.vertex(C)];
+    const arc = w.edge(v0, v1, w.circle(C, 5));
+    const arcFace = w.face([w.bound(w.loop([w.oe(arc, true), w.oe(w.edge(v1, vc, w.line(A1, C)), true), w.oe(w.edge(vc, v0, w.line(C, A0)), true)]))], w.plane(C));
+    const shell = w.add('FACE_BASED_SURFACE_MODEL', `'',(#${w.add('CONNECTED_FACE_SET', `'',(#${arcFace})`)})`);
+    const top = w.product('edges', [w.ax2([0, 0, 0])], mm, 'SHAPE_REPRESENTATION');
+    w.place(top, w.product('cylinder', [cylinder(w, 6, 10)], mm), w.ax2([0, 0, 0]), 'c-1');
+    w.place(top, w.product('ellipse-plate', [ellipsePlate(w)], mm, 'SHAPE_REPRESENTATION'), w.ax2([0, 0, 0]), 'e-1');
+    w.place(top, w.product('bspline-plate', [bsplinePlate(w)], mm, 'SHAPE_REPRESENTATION'), w.ax2([0, 0, 0]), 'b-1');
+    w.place(top, w.product('arc-plate', [shell], mm, 'SHAPE_REPRESENTATION'), w.ax2([0, 0, 0]), 'a-1');
+    const bytes = w.bytes('edges.stp');
+    const kinds = ['full', 'arc', 'ellipse', 'line', 'bspline'];
+    const got: string[] = [];
+    const own = app as unknown as { deliver?: (b: Blob, name: string) => Promise<string>; fmt: { num(v: number): string } };
+    const csvs: string[] = [];
+    own.deliver = (blob) =>
+      new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => (csvs.push(r.result as string), ok('saved'));
+        r.onerror = () => no(r.error);
+        r.readAsText(blob);
+      });
+    try {
+      for (const unit of ['mm', 'in'] as const) {
+        expect(await app.openFile(fileOf('edges.stp', bytes), false)).toBe(true);
+        await settle();
+        app.setDisplay({ unit });
+        await settle();
+        app.toggleFaceMode(true);
+        // 갈래마다 그 모서리의 첫 선분(앱이 누른 선분에서 모서리를 찾는 길 — 누르기는 아래에서 갈래마다 한 번)
+        const d = app.doc!;
+        const at = new Map<string, [string, number]>();
+        for (const m of d.scene.meshes) {
+          const ti = d.edges?.tableOf.get(m.id);
+          const t = ti === undefined ? undefined : d.edges!.tables[ti];
+          for (let e = 0; t && e + 1 < t.segStart.length; e++) {
+            if (t.segStart[e + 1]! <= t.segStart[e]!) continue;
+            app.onPick({ kind: 'edge', id: m.id, index: t.segStart[e]!, point: [0, 0, 0] } as unknown as Pick3d);
+            const ep = app.doc!.edge;
+            const k = ep && (ep.kind === 'circle' ? ((ep.sweepDeg ?? 0) >= 359.9 ? 'full' : 'arc') : ep.kind);
+            if (k && !at.has(k)) at.set(k, [m.id, t.segStart[e]!]);
+          }
+        }
+        expect([...at.keys()].sort()).toEqual([...kinds].sort());
+        d.measureLog.length = 0;
+        const band: [string, string][] = [];
+        for (const k of kinds) {
+          const [id, seg] = at.get(k)!;
+          app.onPick({ kind: 'edge', id, index: seg, point: [0, 0, 0] } as unknown as Pick3d);
+          await settle();
+          band.push([root.querySelector('.mb-text .mb-value')!.textContent!, root.querySelector('.mb-text .mb-sub')?.textContent ?? '']);
+        }
+        csvs.length = 0;
+        await app.copyMeasureCsv();
+        const rows = readCsv(csvs[0]!.replace(/^\ufeff/, ''));
+        if (rows.length !== kinds.length + 1) got.push(`${unit}: 줄 ${rows.length}`);
+        const n = (cell: string): string => own.fmt.num(Number(cell));
+        // 띠에 보이는 것(반지름 · 짧은 반지름 · 호 각 · 길이 — 없으면 「-」): 반지름은 원의 「반지름」 · 원호의 「R」 · 타원의 「긴 반지름」, 길이는 둘레 · 호 길이 · 길이(직선 · 곡선은 주요 치수)
+        const shown = ([value, sub]: [string, string]): string[] => [
+          /(?:^|· )(?:긴 )?반지름 ([\d.,]+ \S+)/.exec(sub)?.[1] ?? / R([\d.,]+ \S+)$/.exec(value)?.[1] ?? '-',
+          /짧은 반지름 ([\d.,]+ \S+)/.exec(sub)?.[1] ?? '-',
+          /호 각 ([\d.,]+°)/.exec(sub)?.[1] ?? '-',
+          /(?:둘레|호 길이|길이) ([\d.,]+ \S+)/.exec(sub)?.[1] ?? (/[ØR]/.test(value) ? '-' : (/([\d.,]+ \S+)$/.exec(value)?.[1] ?? '-')),
+        ];
+        rows.slice(1).forEach((r, i) => {
+          const [kind, value, u] = [r[1]!, r[2]!, r[3]!];
+          const csv = [/ R(\S+)/.exec(kind), / r(\S+)/.exec(kind), / (\S+)°/.exec(kind)].map((m, j) => (m ? (j === 2 ? `${n(m[1]!)}°` : `${n(m[1]!)} ${u}`) : '-'));
+          csv.push(`${n(value)} ${u}`);
+          const b = shown(band[i]!);
+          if (JSON.stringify(csv) !== JSON.stringify(b)) got.push(`${unit} ${kinds[i]}: 띠 ${b.join(' | ')} · CSV ${csv.join(' | ')}`);
+        });
+        app.toggleFaceMode(false);
+      }
+    } finally {
+      delete own.deliver;
+    }
+    expect(got).toEqual([]);
+  }, 60_000);
+
+  it('⑯ 525차 같은 파일을 여는 길 아홉이 같은 문서를 열고, 앞 문서의 숨김 · 격리 · 고른 면 · 단면 · 분해를 다시 열기에 남기지 않는다(이름에 한글 · 빈칸 · 「#」 · %)', async () => {
+    const { sampleStepBytes } = await import('../../src/app/sample');
+    const bytes = new Uint8Array(sampleStepBytes());
+    const NAME = '한글 부품 #2 100%.stp';
+    const own = app as unknown as Record<string, unknown> & { viewer: { isVisible(id: string): boolean; getCamera(): unknown; section: unknown }; fmt: { unit: string } };
+    const mem = new Map<string, { e: RecentEntry; data: Blob }>();
+    const savedRecent = own.recent;
+    own.recent = new RecentStore({
+      entries: async () => [...mem.values()].map((x) => ({ ...x.e })),
+      put: async (e, data) => void mem.set(e.id, { e: { ...e }, data }),
+      touch: async (e) => void (mem.has(e.id) && (mem.get(e.id)!.e = { ...e })),
+      data: async (id) => mem.get(id)?.data ?? null,
+      remove: async (ids) => ids.forEach((i) => mem.delete(i)),
+      clear: async () => mem.clear(),
+    });
+    // jsdom Blob에 없는 arrayBuffer(앱이 파일을 읽는 길 — bfcache274 꼴), 주소 열기의 가짜 fetch(주소 → 바이트 · Content-Disposition)
+    const savedAB = Object.getOwnPropertyDescriptor(Blob.prototype, 'arrayBuffer');
+    if (!savedAB)
+      Object.defineProperty(Blob.prototype, 'arrayBuffer', {
+        configurable: true,
+        writable: true,
+        value(this: Blob): Promise<ArrayBuffer> {
+          return new Promise((ok, no) => {
+            const fr = new FileReader();
+            fr.onload = () => ok(fr.result as ArrayBuffer);
+            fr.onerror = () => no(fr.error);
+            fr.readAsArrayBuffer(this);
+          });
+        },
+      });
+    const savedFetch = g.fetch;
+    const served = new Map<string, string | null>([
+      [`https://files.test/m/${encodeURIComponent(NAME)}`, null],
+      [`/models/${encodeURIComponent(NAME)}`, null],
+      ['https://files.test/dl?id=7', `attachment; filename*=UTF-8''${encodeURIComponent(NAME)}`],
+    ]);
+    g.fetch = (input: unknown) => {
+      const key = [...served.keys()].find((k) => String(input).endsWith(k));
+      const data = key ? bytes : new Uint8Array();
+      return Promise.resolve({
+        ok: !!key,
+        status: key ? 200 : 404,
+        url: '',
+        headers: { get: (h: string) => (h === 'content-length' ? String(data.length) : h === 'content-disposition' && key ? served.get(key)! : null) },
+        body: new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(data.slice());
+            c.close();
+          },
+        }),
+      });
+    };
+    // 사건으로 여는 길(고르기 · 끌어 놓기 · 최근 문서 줄)의 열기 약속을 받아 둔다(그 일이 끝날 때까지 — 고정 대기 없이)
+    let opening: Promise<unknown> = Promise.resolve();
+    const openFile = app.openFile.bind(app);
+    const openRecent = (own.openRecent as (...a: unknown[]) => Promise<boolean>).bind(app);
+    own.openFile = (...a: Parameters<StepApp['openFile']>) => (opening = openFile(...a));
+    own.openRecent = (...a: unknown[]) => (opening = openRecent(...a));
+    const fileInput = own.fileInput as HTMLInputElement;
+    const pickFile = (f: File): void => {
+      Object.defineProperty(fileInput, 'files', { value: [f], configurable: true });
+      fileInput.dispatchEvent(new Event('change'));
+    };
+    const drop = (f: File): void => {
+      const ev = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'dataTransfer', { value: { types: ['Files'], files: [f], dropEffect: 'copy', effectAllowed: 'all' } });
+      window.dispatchEvent(ev);
+    };
+    const stem = NAME.replace(/\.stp$/, '');
+    const ways: [string, () => unknown, string][] = [
+      ['고르기', () => pickFile(new File([bytes], NAME)), NAME],
+      ['끌어 놓기', () => drop(new File([bytes], NAME)), NAME],
+      ['최근 문서', () => root.querySelector<HTMLButtonElement>('.recent-open')!.click(), NAME],
+      // 공유용 HTML 받는 쪽: 넣은 화면(iframe)이 부모(<opencad-viewer>.open)에게서 받은 그 이름의 파일을 여는 길(acceptEmbeddedFiles → firstFile → openFile(f, false))
+      ['공유용 HTML 받는 쪽', () => (opening = openFile(new File([bytes], NAME, { type: 'application/octet-stream' }), false)), NAME],
+      ['주소(다른 사이트)', () => (opening = app.openUrl(`https://files.test/m/${encodeURIComponent(NAME)}`)), NAME],
+      ['주소(같은 사이트)', () => (opening = app.openUrl(`models/${encodeURIComponent(NAME)}`)), NAME],
+      ['주소(Content-Disposition 이름)', () => (opening = app.openUrl('https://files.test/dl?id=7')), NAME],
+      // 압축은 문서 이름이 연 파일(압축) 이름 — 정보 탭이 든 항목 이름을 보인다
+      ['ZIP', () => pickFile(new File([new Uint8Array(makeZip([{ name: NAME, data: bytes }]))], `${stem}.zip`)), `${stem}.zip`],
+      ['gzip', () => pickFile(new File([gzipSync(bytes)], `${NAME}.gz`)), `${NAME}.gz`],
+    ];
+    const r6 = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => (typeof x === 'number' ? Number(x.toPrecision(6)) : x));
+    const count = (ns: readonly { children: readonly unknown[] }[]): number => ns.reduce((k, c) => k + 1 + count(c.children as never), 0);
+    /** 연 문서(이름 · 부품 · 레이어 · PMI · 경고 · 단위 · 처음 카메라 · 홈 뷰) */
+    const look = (): Record<string, unknown> => {
+      const d = app.doc!;
+      return {
+        name: d.name,
+        title: document.title.includes(d.name),
+        entry: d.source?.entry ?? NAME,
+        nodes: count(d.products as never),
+        items: `${d.scene.meshes.length}/${d.scene.lines.length}`,
+        layers: d.layers.map((l) => `${l.name}${l.visible ? '' : '(꺼짐)'}`).join(','),
+        pmi: `${d.pmi.presentations.length}/${d.pmi.semantic.length}/${d.pmi.views.length}`,
+        warnings: (d.scene.warnings ?? []).join(' / '),
+        unit: own.fmt.unit,
+        camera: r6(own.viewer.getCamera()),
+        home: r6(d.home),
+      };
+    };
+    /** 화면에 남는 문서 상태(숨김 · 고른 것 · 격리 · 단면 · 분해 · 띠 글 — 숨은 띠의 글은 보이지 않아 뺀다) */
+    const state = (): Record<string, unknown> => {
+      const d = app.doc!;
+      return {
+        hidden: d.scene.meshes.filter((m) => !own.viewer.isVisible(m.id)).length,
+        hi: JSON.stringify(own.hi),
+        section: r6(own.viewer.section),
+        explode: `${d.explode}|${own.explodeOpen}|${root.querySelector<HTMLElement>('.explode-bar')?.hidden}`,
+        iso: `${!!d.dim}|${root.querySelector<HTMLElement>('.iso-bar')?.hidden}`,
+        band: root.querySelector<HTMLElement>('.measure-bar')!.hidden ? '' : root.querySelector('.mb-text')?.textContent,
+        status: root.querySelector('.status-sel')?.textContent,
+        sel: `${d.selKey}|${!!d.pick}|${!!d.face}|${!!d.edge}|${d.body}|${!!d.items}|${d.measureLog.length}`,
+      };
+    };
+    const got: string[] = [];
+    try {
+      let first: Record<string, unknown> | null = null;
+      let fresh: Record<string, unknown> | null = null;
+      for (const [way, go, name] of ways) {
+        go();
+        await opening;
+        await settle();
+        const l = look();
+        expect(l.name, way).toBe(name);
+        first ??= l;
+        fresh ??= state();
+        for (const k of Object.keys(first)) if (k !== 'name' && r6(l[k]) !== r6(first[k])) got.push(`${way} ${k}: ${String(l[k])} ≠ ${String(first[k])}`);
+      }
+      // 다시 열기: 앞 문서를 바꾼 뒤(부품 숨김 · 다른 부품 나머지 흐리게 · 면 고르기로 고른 면 · X 단면 · 분해 — 분해는 면 고르기를 끈다) 길마다 다시 연다
+      for (const [way, go] of ways) {
+        app.selectKey('0/0');
+        app.hideSelection();
+        app.selectKey('0/1');
+        app.isolateSelection('dim');
+        await settle();
+        app.toggleFaceMode(true);
+        const d = app.doc!;
+        const m = d.scene.meshes.find((x) => own.viewer.isVisible(x.id) && d.faces?.tableOf.has(x.id))!;
+        app.onPick({ kind: 'mesh', id: m.id, index: 0, point: [0, 0, 0] } as unknown as Pick3d);
+        app.setSectionAxis('x');
+        app.toggleExplode(true);
+        await settle();
+        const dirty = state();
+        const changed = Object.keys(fresh!).filter((k) => dirty[k] !== fresh![k]);
+        if (changed.length < 7) got.push(`${way}: 바꾼 상태가 ${changed.join(',')}뿐`);
+        go();
+        await opening;
+        await settle();
+        const now = state();
+        for (const k of Object.keys(fresh!)) if (now[k] !== fresh![k]) got.push(`다시 ${way} ${k}: ${String(now[k])} ≠ ${String(fresh![k])}`);
+      }
+    } finally {
+      delete own.openFile;
+      delete own.openRecent;
+      own.recent = savedRecent;
+      g.fetch = savedFetch;
+      if (!savedAB) Reflect.deleteProperty(Blob.prototype, 'arrayBuffer');
+    }
+    expect(got).toEqual([]);
+  }, 90_000);
 });
