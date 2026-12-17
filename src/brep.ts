@@ -1544,6 +1544,11 @@ export class BrepMesher {
       const s = surf.side(loops.flat(), this.eps, () => this.g.sweptMid(surfId));
       if (s !== surf) this.sides.set(fe.id, (surf = s));
     }
+    // 526차: 경계가 모두 꼭짓점 건너편에 놓인 원뿔 면은 그쪽 원뿔로(surfaces.ts ConeSurface.side — 면 표도 그 원뿔: 꼭짓점 · 반지름 0 · 축 반대)
+    if (surf instanceof ConeSurface && !poly) {
+      const s = surf.side(loops.flat(), this.eps);
+      if (s !== surf) this.sides.set(fe.id, (surf = s));
+    }
     if (info) surfaceInfo(surf, sameSense, poly, info);
     // 422차: 쓸린 곡선이 민 방향을 품는 평면 위인 돌출 곡면(surfaces.ts flat — 평면 조각)은 매개변수 공간에서 곧은 경계가 굽어, 다듬기가
     // 면 밖(상자 밖 정점·뒤집힌 삼각형)까지 그려 넓이가 25 → 32.4로 늘었다. 면은 곡면의 부분이고 영역은 경계 고리가 정하므로(ISO 10303-42
