@@ -67,6 +67,9 @@ describe('파일 이름·주소 인자', () => {
     expect(baseName('/bad/%E0%A4%A.stp')).toBe('%E0%A4%A.stp');
     expect(stemName('part.v2.step')).toBe('part.v2');
     expect(stemName('.hidden')).toBe('.hidden');
+    // 523차: 문서 이름은 파일 이름 — 주소로 읽지 않고(「#」 · 「?」 뒤를 떼지 않고 %를 풀지 않음), STEP · 압축 STEP 확장자는 함께 뗀다(STL 변환 쪽 저장 이름과 같다)
+    const names = ['Bracket#2.step', 'a?b.stp', 'My%20Part.stp', '50%25.p21', 'a.stp.gz', 'A.STEP.GZ', 'a.p21.gz', 'a.stpZ', 'a.zip', 'a.step.zip', 'C:\\w\\핀.stp', 'a.stp \u200b', 'a.stp.gz\u200b', '.stp', 'x.dxf'];
+    expect(names.map(stemName)).toEqual(['Bracket#2', 'a?b', 'My%20Part', '50%25', 'a', 'A', 'a', 'a', 'a', 'a.step', '핀', 'a', 'a', '', 'x']);
   });
 
   it('parseStartQuery: ?sample, ?open은 같은 사이트 그대로·다른 사이트 https는 사이트 이름(확인 창)·그 밖은 까닭 글(opencad-site-kit/open-url)', () => {

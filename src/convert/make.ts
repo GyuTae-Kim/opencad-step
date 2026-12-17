@@ -13,7 +13,16 @@ export class MeshMaker {
   async make(file: File, data: ArrayBuffer, t: MeshTarget, progress: (fraction: number) => void): Promise<MeshFile> {
     const r = await this.client.mesh(file.name, data, t.format, (f) => progress(f), qualityOptions(t.quality));
     if (!r.triangles) throw new MeshEmpty(r.empty ?? { geometry: false, reason: '' });
-    return { blob: new Blob([r.data], { type: MESH_MIME[t.format] }), name: outputName(file.name, t.format), triangles: r.triangles, meshes: r.meshes, units: r.units, ...(r.shift ? { shift: r.shift } : {}) };
+    const notes = r.source?.notes;
+    return {
+      blob: new Blob([r.data], { type: MESH_MIME[t.format] }),
+      name: outputName(file.name, t.format),
+      triangles: r.triangles,
+      meshes: r.meshes,
+      units: r.units,
+      ...(r.shift ? { shift: r.shift } : {}),
+      ...(notes?.length ? { notes } : {}),
+    };
   }
 
   /** 돌던 해석을 멈춘다(워커를 끝낸다 — 다음 파일은 새 워커) */

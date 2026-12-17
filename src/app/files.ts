@@ -75,9 +75,18 @@ function decoded(s: string, bad: string): string {
   }
 }
 
-/** 확장자 뺀 이름(그림 저장 이름 등) */
+/** STEP · 압축 STEP 확장자(끝 빈칸 · 보이지 않는 글자까지 — 판정 이름 archive.ts kindName이 빼는 글자). .stp.gz는 둘을 함께 */
+const STEP_TAIL = /(?:\.(?:stp|step|p21)(?:\.gz)?|\.stpz|\.gz|\.zip)[\s\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]*$/i;
+
+/**
+ * 확장자 뺀 이름(그림 저장 · STL · OBJ · CSV · 분해 손질 파일 이름 — 문서 이름에서, STL 변환 쪽 저장 이름 convert/rules.ts outputName도).
+ * 523차: 문서 이름은 파일 이름이라(주소로 연 문서도 downloadName이 이미 푼 끝 이름) 주소로 읽지 않는다 — 전에는 baseName이 「#」 · 「?」 뒤를 떼고 %를 풀어
+ * 「Bracket#2.step」이 「Bracket.stl」, 「My%20Part.stp」가 「My Part.stl」로 나갔다(변환 쪽은 원래 이름 그대로). STEP · 압축 STEP 확장자는 함께 뗀다(「a.stp.gz」 → 「a」 —
+ * 전에는 「a.stp.stl」). 경로 나눔(/ \) 앞은 뗀다
+ */
 export function stemName(name: string): string {
-  const b = baseName(name) || name;
+  const b = name.replace(/^.*[\\/]/, '');
+  if (STEP_TAIL.test(b)) return b.replace(STEP_TAIL, '');
   const i = b.lastIndexOf('.');
   return i > 0 ? b.slice(0, i) : b;
 }

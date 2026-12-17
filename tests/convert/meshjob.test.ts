@@ -5,6 +5,7 @@
  * - OBJ: 머리 주석·o 묶음·v·f 수, 곡면 품질 「세밀」은 삼각형이 늘어난다, 압축 STEP·예제 STEP(tools/mobile-sample.stp)도 삼각형 > 0
  * - 워커는 'mesh' 뒤 앞 문서의 적분 거리·곡면 정의를 버리고 문서를 남기지 않는다(파일마다 한 벌만)
  * - 515차: 원점에서 1 km보다 먼 모형의 STL은 그 축만 원점 가까이로 옮겨 담아 모양이 그대로(뺀 거리는 결과 shift), OBJ는 원래 자리를 소수 4자리로 — SKP 509차와 같은 판단
+ * - 523차: STEP 여럿 든 ZIP은 앱 열기가 정보 탭 경고로 알리는 글(가장 큰 것을 열었고 나머지 이름 모두)을 결과(source.notes)에 담고 변환기가 결과 줄 몫(notes)으로 넘긴다
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +21,7 @@ import { MeshMaker } from '../../src/convert/make';
 import { shownMeshes, stepToMeshFile } from '../../src/convert/meshjob';
 import { MeshEmpty, movedText } from '../../src/convert/rules';
 import { cube, cylinder, StepText } from '../stepText';
+import { makeZip } from '../zipText';
 
 const ROOT = join(__dirname, '../..');
 
@@ -245,6 +247,23 @@ describe("해석 워커 'mesh' 요청과 변환기", () => {
     await until(() => sent.length > before, '곡면 정의 대답');
     expect(sent.slice(before).map((m) => [m.type, (m as { data?: unknown }).data])).toEqual([['surfaces', null]]);
     client.dispose();
+  });
+
+  it('523차 STEP 여럿 든 ZIP: 결과(source.notes)와 변환기 결과(notes)에 앱 열기의 정보 탭 경고와 같은 글(가장 큰 것 · 나머지 이름 모두), STEP 하나뿐인 ZIP · gzip은 없음', async () => {
+    const zip = makeZip([{ name: 'cube.stp', data: CUBE }, { name: 'sub/cyl.step', data: CYL }, { name: 'readme.txt', data: new TextEncoder().encode('hi') }, { name: 'more/cube2.p21', data: CUBE }]);
+    // 앱 열기(해석 워커 'parse'와 같은 해석) — 정보 탭 경고 맨 앞
+    const app = await parseStepFile('parts.zip', zip.slice(), () => {}, {}, () => {}, () => {});
+    const want = (app.scene.warnings ?? []).filter((w) => w.startsWith('ZIP 안 STEP 파일'));
+    expect(want).toHaveLength(1);
+    expect(['cube.stp', 'sub/cyl.step', 'more/cube2.p21'].every((n) => want[0]!.includes(n))).toBe(true);
+    expect((await stepToMeshFile('parts.zip', zip.slice(), 'stl')).source?.notes).toEqual(want);
+    const maker = new MeshMaker();
+    const out = await maker.make(new File([zip.slice() as BlobPart], 'parts.zip'), zip.slice().buffer, { format: 'stl', quality: 'normal' }, () => {});
+    const single = makeZip([{ name: 'cube.stp', data: CUBE }]);
+    const one = await maker.make(new File([single.slice() as BlobPart], 'one.zip'), single.slice().buffer, { format: 'obj', quality: 'normal' }, () => {});
+    const gz = await maker.make(new File([], 'cube.stp.gz'), new Uint8Array(gzipSync(CUBE)).buffer, { format: 'stl', quality: 'normal' }, () => {});
+    expect([out.notes, one.notes, gz.notes, out.name, one.name, gz.name]).toEqual([want, undefined, undefined, 'parts.stl', 'one.obj', 'cube.stl']);
+    maker.release();
   });
 
   it('MeshMaker: 결과는 Blob(앱 내보내기와 같은 MIME)·저장 이름·삼각형 수, 삼각형이 없으면 MeshEmpty, release는 워커를 놓는다', async () => {

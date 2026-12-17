@@ -43,6 +43,7 @@ export async function parseStepFile(
       sceneName = u.entry.replace(/^.*[\\/]/, '');
     } else sceneName = sceneName.replace(/\.gz$/i, '').replace(/\.stpz$/i, '.stp');
     notes = u.notes;
+    if (notes.length) source.notes = notes;
     bytes = u.bytes;
     base = UNPACK_SHARE;
   }

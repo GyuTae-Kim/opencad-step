@@ -19,11 +19,16 @@
  *    부품과 함께면 받는 쪽이 그 PMI를 숨겼다(여덟 길 × 받는 쪽 둘이 모두 달랐다).
  * 518차 ⑪ 보기 링크: 고른 것이 없는 링크(여섯 길)와 이 문서에 없는 고른 것은 받는 쪽이 앞서 고른 것(부품 · PMI · 여러 개 · 면)을 푼다 — 전에는 격리 · 숨김 · PMI는 링크대로
  *    바뀌는데 고른 것만 남아 스물여섯 짝이 모두 달랐다(보낸 쪽은 고른 것이 없는데 받는 쪽은 강조된 부품을 봄 — 격리 밖 숨은 부품을 고른 채인 짝도).
+ * 523차 ⑫ STL · OBJ 변환 쪽(step-stl-converter — 워커 안 일 stepToMeshFile)과 앱(열기 → 「내보내기」 보이는 것): 같은 파일에서 같은 바이트(삼각형 · 단위 · 파일이 숨긴 레이어 ·
+ *    숨긴 형상)와 같은 저장 이름, STEP 여럿 든 ZIP은 같은 알림 글(고른 이름 · 나머지 이름 모두) — 전에는 앱 이름만 「#」 · 「?」 뒤를 떼고 %를 풀고 「.stp.gz」의 「.stp」를 남겼고
+ *    (「Bracket#2.stp.gz」 → 「Bracket.stl」), 변환 쪽은 ZIP 알림을 버렸다.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pick3d } from 'opencad-viewer3d';
 import { StepApp } from '../../src/app/app';
+import { QUALITY_OPTIONS } from '../../src/app/display';
 import { selectionItemIds } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
@@ -32,7 +37,10 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { PanelTab } from '../../src/app/doc';
 import type { ParseOptions } from '../../src/app/protocol';
+import { stepToMeshFile } from '../../src/convert/meshjob';
+import { outputName } from '../../src/convert/rules';
 import { cube, StepText } from '../stepText';
+import { makeZip } from '../zipText';
 import { fake2d, fakeGL } from './fakeview';
 
 /** 해석 워커 대신(같은 해석 함수 — menukeys474 꼴) */
@@ -909,4 +917,70 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     expect([got, missing]).toEqual([want, ['#view=sel:9/9 missing 고름 -', '#view=psel:7 missing 고름 -', '#view=sel:9/9;psel:1 partial 고름 P1']]);
     await reset();
   }, 180_000);
+  it('⑫ 523차 STL · OBJ 변환 쪽과 앱 「내보내기」(보이는 것): 같은 파일에서 같은 바이트 · 같은 저장 이름, STEP 여럿 든 ZIP은 같은 알림 글(고른 이름 · 나머지 이름 모두)', async () => {
+    /** 정육면체 둘(둘째는 X로 20) — hide: 둘째를 파일이 숨긴 레이어에(layer) · 숨긴 형상으로(item) */
+    const pair = (name: string, hide?: 'layer' | 'item'): Uint8Array => {
+      const w = new StepText();
+      const mm = w.context('mm');
+      const a = cube(w, 10, [0, 0, 0], 'a').solid;
+      const b = cube(w, 10, [20, 0, 0], 'b').solid;
+      w.product(name, [a, b], mm);
+      if (hide === 'layer') w.add('INVISIBILITY', `(#${w.add('PRESENTATION_LAYER_ASSIGNMENT', `'off','',(#${b})`)})`);
+      if (hide === 'item') w.add('INVISIBILITY', `(#${w.color(b, [1, 0, 0])})`);
+      return w.bytes(`${name}.stp`);
+    };
+    const one = (name: string, size: number): Uint8Array => {
+      const w = new StepText();
+      w.product(name, [cube(w, size).solid], w.context('inch'));
+      return w.bytes(`${name}.stp`);
+    };
+    // ZIP 안 STEP 아홉(가장 큰 것은 이름이 가장 긴 것 — 나머지 여덟 이름이 모두 알림에)
+    const many = Array.from({ length: 9 }, (_, i) => ({ name: `part-${'x'.repeat(i)}${i}.stp`, data: one(`p${'x'.repeat(i * 40)}`, 1 + i) }));
+    const files: [string, Uint8Array][] = [
+      ['layers.stp', pair('layers', 'layer')],
+      ['hidden.step', pair('hidden', 'item')],
+      ['Bracket#2.stp.gz', new Uint8Array(gzipSync(pair('bracket')))],
+      ['My%20Part 50%25?.p21', pair('part')],
+      ['parts.zip', makeZip(many)],
+    ];
+    const got: { name: string; blob: Blob }[] = [];
+    const own = app as unknown as { deliver?: (b: Blob, name: string) => Promise<string> };
+    own.deliver = async (blob, name) => (got.push({ name, blob }), 'saved');
+    const read = (b: Blob): Promise<Uint8Array> =>
+      new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(new Uint8Array(r.result as ArrayBuffer));
+        r.onerror = () => no(r.error);
+        r.readAsArrayBuffer(b);
+      });
+    const same: string[] = [];
+    const diff: string[] = [];
+    try {
+      for (const [name, bytes] of files) {
+        expect(await app.openFile(fileOf(name, bytes), false), name).toBe(true);
+        await settle();
+        for (const format of ['stl', 'obj'] as const) {
+          got.length = 0;
+          await app.exportMesh(format, 'visible');
+          // 변환 쪽은 처음 고른 곡면 품질 「보통」 — 앱 표시 설정의 처음 값과 같다
+          const conv = await stepToMeshFile(name, bytes.slice(), format, QUALITY_OPTIONS.normal);
+          const mine = await read(got[0]!.blob);
+          const tris = format === 'stl' ? new DataView(mine.buffer, mine.byteOffset).getUint32(80, true) : -1;
+          if (Buffer.from(mine).equals(Buffer.from(conv.data))) same.push(`${name} ${format}${format === 'stl' ? ` ${tris}` : ''}`);
+          else diff.push(`${name} ${format}: 바이트 앱 ${mine.length} · 변환 ${conv.data.byteLength}`);
+          if (got[0]!.name !== outputName(name, format)) diff.push(`${name} ${format}: 이름 앱 ${got[0]!.name} · 변환 ${outputName(name, format)}`);
+          // 앱이 정보 탭 경고에 든 압축 풀기 알림(ZIP 안 STEP 여럿) = 변환 결과의 알림(결과 줄에 보인다 — tests/convert/page.test.ts 523차)
+          const zipNotes = (app.doc!.scene.warnings ?? []).filter((x) => x.startsWith('ZIP 안 STEP 파일'));
+          if (JSON.stringify(conv.source?.notes ?? []) !== JSON.stringify(zipNotes)) diff.push(`${name} ${format}: 알림 앱 ${JSON.stringify(zipNotes)} · 변환 ${JSON.stringify(conv.source?.notes)}`);
+        }
+      }
+    } finally {
+      delete own.deliver;
+    }
+    // 숨긴 레이어 · 숨긴 형상은 둘 다 빼고(삼각형 12), 나머지는 둘 다(24 — ZIP은 가장 큰 정육면체 하나)
+    expect([diff, same]).toEqual([[], files.flatMap(([n]) => [`${n} stl ${/^(layers|hidden|parts)/.test(n) ? 12 : 24}`, `${n} obj`])]);
+    // 알림 글에는 고른 이름과 나머지 여덟 이름이 모두(자르지 않음)
+    const note = app.doc!.scene.warnings!.find((x) => x.startsWith('ZIP 안 STEP 파일'))!;
+    expect(many.every((f) => note.includes(f.name))).toBe(true);
+  }, 60_000);
 });

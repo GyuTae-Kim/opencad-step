@@ -1,7 +1,7 @@
 /**
  * STEP STL 변환 쪽 화면: step-stl-converter/index.html의 정적 틀에 몸(tool.ts — 파일 넣기·차례·결과 목록·ZIP·알림)을 붙인다.
  * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ)과 곡면 품질(name=quality — 보통(빠름)·세밀(각 10°)) 고르기, 결과 줄의 「삼각형 n · 단위 · 크기」
- * (515차: 원점에서 먼 모형의 STL은 그 사이에 옮긴 거리 — 「원점 가까이로 옮김(X …, Y …, Z …)」).
+ * (515차: 원점에서 먼 모형의 STL은 그 사이에 옮긴 거리 — 「원점 가까이로 옮김(X …, Y …, Z …)」), 523차: 줄 밑에 압축 풀기 알림(STEP 여럿 든 ZIP — 고른 이름 · 나머지 이름).
  */
 import { h } from '../app/dom';
 import { fmtCount, formatBytes } from '../app/format';
@@ -59,6 +59,8 @@ export function mountStlConverter(root: HTMLElement, maker: MeshWork): StlPage {
     title: (t) => [h('span', {}, FORMAT_TITLE[t.format]), ' · ', h('span', {}, '곡면 품질'), ' ', h('span', {}, QUALITY_LABEL[t.quality])],
     summary: (r) => `삼각형 ${fmtCount(r.triangles)} · ${unitText(r.units)}${r.shift ? ` · ${movedText(r.shift)}` : ''}`,
     meta: (r) => formatBytes(r.blob.size),
+    // 523차: STEP 여럿 든 ZIP은 가장 큰 것만 바꿨다는 알림(앱 열기 정보 탭 경고와 같은 글 — 고른 이름 · 나머지 이름 모두)
+    notes: (r) => r.notes ?? [],
     zipName: zipFileName,
     format: (t) => t.format,
     abort: () => maker.cancel(),
