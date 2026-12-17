@@ -180,22 +180,36 @@ export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
 /** 측정 기록 한 줄(장면 단위 값 — CSV를 만들 때 표시 단위로 바꾼다) */
 export type MeasureRecord =
   | { type: 'distance'; a: V3; b: V3; distance: number; dx: number; dy: number; dz: number }
-  | { type: 'face'; kind: string; stepId: number; radius?: number; area: number; perimeter: number; exact: boolean }
+  | { type: 'face'; kind: string; stepId: number; radius?: number; minorRadius?: number; halfAngleDeg?: number; area: number; perimeter: number; exact: boolean }
   | { type: 'edge'; kind: string; stepId: number; length: number; radius?: number }
   /** 개체 측정 한 줄: 이름표(번역 글)·값(길이는 장면 단위, 각은 도)·두 개체 이름 */
   | { type: 'entity'; label: string; unit: 'length' | 'angle'; value: number; approx?: boolean; a: string; b: string };
 
-/** 측정 기록 → CSV 줄(머리 줄 포함). f는 표시 단위로 바꾸는 배율과 단위 글, label은 이름표 번역 */
+/**
+ * 측정 기록 → CSV 줄(머리 줄 포함). f는 표시 단위로 바꾸는 배율과 단위 글, label은 이름표 번역.
+ * 524차(다시 읽어 측정 띠와 견줌): 고른 면 줄의 값 · 단위 칸은 띠의 주요 치수(measure.ts faceSummary)와 같게 — 원기둥 · 구는 지름(Ø), 원환은 큰 반지름(R — 작은 반지름은
+ * 종류 칸 끝 「r…」, 모서리 줄의 「R…」 꼴), 원뿔은 반각(°). 전에는 반지름이 있으면 모두 두 배를 「Ø」로 적어 원뿔은 띠에 없는 놓인 자리 반지름의 지름, 원환은 큰 반지름의
+ * 두 배였고 반각 · 작은 반지름은 없었다. 넓이 · 둘레 칸은 단위 칸이 없어 머리에 단위(「넓이 (mm²)」 — 띠는 「넓이 12 mm²」)
+ */
 export function measureRows(records: readonly MeasureRecord[], f: { factor: number; unit: string }, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = f.unit;
   // 단위 배율에서 생기는 끝자리 오차(0.9999999999999999)를 지운다
   const k0 = f.factor;
   const sc = (x: number) => Number((x * k0).toPrecision(12));
-  const rows: (string | number)[][] = [[label('순번'), label('종류'), label('값'), label('단위'), 'dx', 'dy', 'dz', label('점 A'), label('점 B'), label('넓이'), label('둘레')]];
+  // 각(도 — 단위 배율 없음): 개체 측정 각 · 원뿔 반각
+  const deg = (x: number) => Number(x.toPrecision(12));
+  const rows: (string | number)[][] = [[label('순번'), label('종류'), label('값'), label('단위'), 'dx', 'dy', 'dz', label('점 A'), label('점 B'), `${label('넓이')}${u ? ` (${u}²)` : ''}`, `${label('둘레')}${u ? ` (${u})` : ''}`]];
   records.forEach((r, i) => {
     if (r.type === 'distance') rows.push([i + 1, label('거리'), sc(r.distance), u, sc(r.dx), sc(r.dy), sc(r.dz), r.a.map((x) => num(sc(x))).join(' '), r.b.map((x) => num(sc(x))).join(' '), '', '']);
-    else if (r.type === 'face') rows.push([i + 1, `${label('면')} ${r.kind} #${r.stepId}`, r.radius !== undefined ? sc(r.radius * 2) : '', r.radius !== undefined ? `${u} (Ø)` : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
-    else if (r.type === 'entity') rows.push([i + 1, `${label(r.label)} (${label(r.a)} ↔ ${label(r.b)})${r.approx ? ' ≈' : ''}`, r.unit === 'angle' ? Number(r.value.toPrecision(12)) : sc(r.value), r.unit === 'angle' ? '°' : u, '', '', '', '', '', '', '']);
+    else if (r.type === 'face') {
+      const R = r.radius;
+      const ring = r.kind === 'torus' && R !== undefined;
+      const dia = (r.kind === 'cylinder' || r.kind === 'sphere') && R !== undefined;
+      const cone = r.kind === 'cone' && r.halfAngleDeg !== undefined;
+      const minor = ring && r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : '';
+      const value = dia ? sc(R * 2) : ring ? sc(R) : cone ? deg(r.halfAngleDeg!) : '';
+      rows.push([i + 1, `${label('면')} ${r.kind} #${r.stepId}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
+    } else if (r.type === 'entity') rows.push([i + 1, `${label(r.label)} (${label(r.a)} ↔ ${label(r.b)})${r.approx ? ' ≈' : ''}`, r.unit === 'angle' ? deg(r.value) : sc(r.value), r.unit === 'angle' ? '°' : u, '', '', '', '', '', '', '']);
     // 모서리: 값 = 길이, 원·원호면 종류 칸에 반지름
     else rows.push([i + 1, `${label('모서리')} ${r.kind} #${r.stepId}${r.radius !== undefined ? ` R${num(sc(r.radius))}` : ''}`, sc(r.length), u, '', '', '', '', '', '', '']);
   });

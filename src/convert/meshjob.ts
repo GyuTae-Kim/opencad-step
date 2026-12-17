@@ -7,6 +7,9 @@
  * - 질량 속성은 적분하지 않는다(해석기의 미룬 길 stepToSceneDeferred로 열고 적분 거리·곡면 정의는 버린다 — 이 요청이 끝나면 워커에 남는 것이 없다).
  * - 머리 글(STL 80바이트 머리·OBJ 첫 줄 주석)은 앱 내보내기와 같은 꼴 「OpenCAD STEP viewer - 이름 - units 단위」.
  * - 원점에서 1 km 넘게 떨어진 모형의 STL은 원점 가까이로 옮겨 담고 뺀 거리를 결과(shift)에 담는다(515차 — STL 좌표는 32비트 수, 앱 내보내기와 같은 farShift). OBJ는 원래 자리 그대로.
+ * - 524차: 해석기 경고(끊긴 파일 · 조립 자리 상한 · 문법 오류로 건너뛴 문장 · 삼각화하지 못한 면 등 — 앱 열기 정보 탭과 같은 줄, 압축 풀기 알림이 맨 앞)를 결과(warnings)에 담는다.
+ *   전에는 압축 풀기 알림만 넘겨 앞부분만 든 STL도 결과 줄이 말없이 「완료」였다. SKP 변환 쪽(opencad-skp src/convert/meshjob.ts)과 같은 판단 —
+ *   「알림은 앱 열기와 같은 것: … 일부만 읽은 파일은 결과와 함께」.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { createVisibility, stepLayers } from '../app/doc';
@@ -46,7 +49,7 @@ export async function stepToMeshFile(
   const meshes = shownMeshes(scene).filter((m) => triangles(m) > 0);
   let count = 0;
   for (const m of meshes) count += triangles(m);
-  const base = { meshes: meshes.length, units, ...(res.source ? { source: res.source } : {}) };
+  const base = { meshes: meshes.length, units, ...(res.source ? { source: res.source } : {}), ...(scene.warnings?.length ? { warnings: scene.warnings } : {}) };
   if (!count) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0, empty: { geometry: sceneHasGeometry(scene), reason: emptyReason(scene) ?? '' } };
   // 단계 이름은 화면에 보이지 않는다(변환 쪽은 진행 막대만 — 워커가 단계가 바뀌면 바로 알린다)
   progress(1 - WRITE_SHARE, format);

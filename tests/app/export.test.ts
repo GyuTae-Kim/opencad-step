@@ -65,6 +65,28 @@ describe('내보내기: STL·OBJ·CSV', () => {
     expect(rows[6]!.slice(0, 4)).toEqual([6, '면 사이 각 (평면 ↔ 평면)', 45, '°']);
     expect(rows[7]!.slice(0, 4)).toEqual([7, '최소 거리 (곡면 ↔ 평면) ≈', 1, 'in']);
   });
+
+  it('524차 고른 면 줄: 값 · 단위 칸은 측정 띠의 주요 치수(원기둥 · 구 Ø, 원환 R과 종류 칸 「r」, 원뿔 반각 °), 넓이 · 둘레 머리에 단위(단위 모름은 그대로)', () => {
+    const face = { area: 10, perimeter: 4, exact: true } as const;
+    const rows = measureRows(
+      [
+        { type: 'face', kind: 'sphere', stepId: 1, radius: 5, ...face },
+        { type: 'face', kind: 'torus', stepId: 2, radius: 20, minorRadius: 3, ...face },
+        { type: 'face', kind: 'cone', stepId: 3, radius: 4, halfAngleDeg: 30.000000000000004, ...face },
+        { type: 'face', kind: 'plane', stepId: 4, ...face },
+      ],
+      { factor: 1, unit: 'mm' },
+    );
+    expect(rows.map((r) => r.slice(1, 4))).toEqual([
+      ['종류', '값', '단위'],
+      ['면 sphere #1', 10, 'mm (Ø)'],
+      ['면 torus #2 r3', 20, 'mm (R)'],
+      ['면 cone #3', 30, '°'],
+      ['면 plane #4', '', ''],
+    ]);
+    expect(rows[0]!.slice(9)).toEqual(['넓이 (mm²)', '둘레 (mm)']);
+    expect(measureRows([], { factor: 1, unit: '' })[0]!.slice(9)).toEqual(['넓이', '둘레']);
+  });
 });
 
 describe('큰·투명 그림 저장', () => {

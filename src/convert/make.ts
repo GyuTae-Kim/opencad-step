@@ -13,7 +13,8 @@ export class MeshMaker {
   async make(file: File, data: ArrayBuffer, t: MeshTarget, progress: (fraction: number) => void): Promise<MeshFile> {
     const r = await this.client.mesh(file.name, data, t.format, (f) => progress(f), qualityOptions(t.quality));
     if (!r.triangles) throw new MeshEmpty(r.empty ?? { geometry: false, reason: '' });
-    const notes = r.source?.notes;
+    // 524차: 해석기 경고 모두(앱 열기 정보 탭과 같은 줄 — 523차 압축 풀기 알림이 맨 앞)
+    const notes = r.warnings;
     return {
       blob: new Blob([r.data], { type: MESH_MIME[t.format] }),
       name: outputName(file.name, t.format),
