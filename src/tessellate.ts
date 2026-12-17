@@ -173,7 +173,10 @@ class FaceDomain {
     // 극점을 스쳐 지나는 경계 토막(표본이 극점에 떨어지지 않은 경우): 가장 가까운 점에 가상 극점을 넣는다
     if (s.poles.length) {
       const poleP = s.poles.map((_, k) => s.polePoint(k));
-      const lim = Math.max(this.eps, this.tol.chord);
+      // 526차: 극점이 현에서 떨어질 수 있는 거리는 현 높이와 함께 현 길이의 절반도 넘지 않는다 — 두 표본 사이 곡선은 최대 각(90° 아래)만큼만 꺾이므로
+      // 현에서 벗어난 높이가 (현 길이 / 2)·tan(각 / 2) 아래다(curves.ts arcSegments · adaptive — adaptive는 현 높이의 5%보다 긴 토막). 현 높이는 항목 크기로 정해 큰 부품의 작은 구 면(반지름 1 · 현 높이 1.7)에서는
+      // 곡면보다 커, 적도 현마다 반대쪽 극점을 넣어 팔분면이 구 전체를 덮는 접힌 삼각형이 되고(넓이 1.57 → 23 · 접힘 63%) 다시 나누느라 파일 하나에 10초 걸렸다
+      const limOf = (l2: number): number => Math.max(this.eps, Math.min(this.tol.chord, Math.sqrt(l2) / 2));
       // 68차: 방추형 원환의 꼭짓점은 u(축 둘레 각)가 반 바퀴 넘게 뒤집히는 토막만 지난다 — 꼭짓점 둘레를 도는 경계(꼭짓점 위 오목한 데의 둘레 원 등 —
       // 장반지름이 현 높이보다 작으면 꼭짓점이 그 현에서 현 높이 안이다)를 꼭짓점을 지나는 것으로 읽지 않게. 구·원뿔·B-스플라인은 예전대로
       const spindle = s instanceof TorusSurface;
@@ -189,7 +192,7 @@ class FaceDomain {
           const t = dot(sub(poleP[k]!, a.p), d) / l2;
           if (t <= 0 || t >= 1) continue;
           const m: V3 = [a.p[0] + d[0] * t, a.p[1] + d[1] * t, a.p[2] + d[2] * t];
-          if (dist(m, poleP[k]!) > lim) continue;
+          if (dist(m, poleP[k]!) > limOf(l2)) continue;
           const pl = s.poles[k]!;
           raw.splice(i + 1, 0, { u: pl.fixed === 0 ? pl.value : NaN, v: pl.fixed === 1 ? pl.value : NaN, p: m, pole: k });
           break;

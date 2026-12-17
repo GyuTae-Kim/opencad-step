@@ -367,6 +367,24 @@ export class ConeSurface extends Surface {
   override size(): number {
     return Math.abs(this.r) * 2;
   }
+  /**
+   * 526차: 꼴 σ(u,v) = C + (R + v·tan α)(cos u·x + sin u·y) + v·z의 정의역은 −∞ < v < ∞라(ISO 10303-42 conical_surface) 꼭짓점 건너편
+   * (R + v·tan α < 0)도 곡면이다. 이 곡면은 정의역을 꼭짓점 이쪽에 두므로 면의 경계 점 pts가 모두 건너편이면(tol 안의 꼭짓점은 어느 쪽이든)
+   * 그쪽을 같은 점 · 같은 법선으로 덮는 원뿔 — 꼭짓점에 둔 반지름 0, 축 반대 — 을, 아니면 이 곡면 그대로. 전에는 경계를 이쪽에 되짚어
+   * 꼭짓점 하나로 모아 면을 「경계 없는 면(정의역이 무한)」으로 뺐다(실제 파일 3개 · 면 168개 — 45° 원뿔의 꼭짓점 건너편 띠)
+   */
+  side(pts: readonly V3[], tol: number): ConeSurface {
+    if (!(Math.abs(this.t) > 1e-12)) return this;
+    let across = false;
+    for (const p of pts) {
+      const rr = this.r + dot(sub(p, this.f.o), this.f.z) * this.t;
+      if (rr > tol) return this;
+      if (rr < -tol) across = true;
+    }
+    if (!across) return this;
+    const apex = addScaled(this.f.o, this.f.z, -this.r / this.t);
+    return new ConeSurface({ o: apex, x: this.f.x, y: scale(this.f.y, -1), z: scale(this.f.z, -1) }, 0, Math.atan(this.t));
+  }
 }
 
 export class SphereSurface extends Surface {
