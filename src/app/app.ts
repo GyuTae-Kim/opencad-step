@@ -670,6 +670,9 @@ export class StepApp {
       h('p', { class: 'recent-note' }, icon('lock', 14), h('span', {}, '파일은 이 기기의 이 브라우저에만 남고 서버로 보내지 않습니다.')),
       h('p', { class: 'recent-note' }, icon('info', 14), h('span', {}, '브라우저가 사이트 자료를 지우면 사라집니다(비공개 창을 닫을 때, Safari에서 7일 동안 열지 않을 때, 저장 공간이 모자랄 때).')),
     );
+    // 시작 페이지 안내(site/start-guide.html — 예제로 따라 하기·결과 읽는 법·자주 보는 알림): 빌드가 최초 HTML에 넣은 절을 시작 화면 카드 끝으로 옮긴다
+    // (앱이 뿌리를 갈기 전이라 아직 있다 — 언어 쪽은 이미 그 언어, 언어를 바꾸면 화면 번역층이 원문을 거꾸로 찾아 옮긴다). 없으면(시험·개발) 빈 자리
+    const guide = document.getElementById('start-guide');
     return h(
       'div',
       { class: 'start' },
@@ -690,6 +693,7 @@ export class StepApp {
           h('li', { class: 'fine-only' }, icon('views', 16), h('span', {}, '끌기 회전 · 오른쪽 끌기 이동 · 휠 확대 · F 전체 보기 · 1~7 표준 뷰 · F7 격자')),
           h('li', { class: 'coarse-only' }, icon('views', 16), h('span', {}, '한 손가락 끌기 회전 · 두 손가락 이동·확대 · 측정·면 고르기는 길게 눌러 정밀 조준')),
         ),
+        guide,
       ),
     );
   }
