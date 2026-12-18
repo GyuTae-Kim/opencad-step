@@ -1,0 +1,28 @@
+<section id="start-guide" class="start-guide" aria-labelledby="start-guide-title">
+<h2 id="start-guide-title">예제로 따라 하기: 조립 트리에서 부품을 골라 치수 확인하기</h2>
+<p>앱에 들어 있는 예제 조립으로 STEP 파일의 조립 구조와 부품 치수를 확인하는 순서입니다. 예제는 이 브라우저에서 만들어 열리므로 파일을 고르거나 올릴 필요가 없습니다.</p>
+<p class="sg-open"><a href="?sample">예제 조립 열기</a></p>
+<ol class="sg-steps">
+<li><b>예제 열기</b> 「예제 조립 열기」 링크나 시작 화면의 「예제 열기」 단추를 누릅니다. 부품 5개로 된 예제 조립이 열립니다.</li>
+<li><b>조립 트리 보기</b> 패널의 「제품」 탭에 조립 트리가 나옵니다. 받침판, 블록 둘, 핀과 고리를 품은 「핀 묶음」 하위 조립이 보입니다.</li>
+<li><b>부품 고르기</b> 트리에서 「받침판 · 받침판-1」을 누릅니다. 받침판이 강조되고 상태 줄에 「고른 것」이 나옵니다.</li>
+<li><b>치수 확인</b> 「속성」 탭을 엽니다. 외형 크기 ≈ 20 × 10 × 2 mm, 재질 Aluminium 6061, 부피 374.867 mm³, 질량 1.012 g이 나옵니다.</li>
+<li><b>설계 치수 보기</b> 「PMI」 탭에서 파일에 담긴 설계 치수를 봅니다. 받침판의 폭은 20 mm ±0.1, 구멍 지름은 4 mm +0.05/0입니다.</li>
+</ol>
+<figure class="sg-figure"><img src="guide-sample-assembly-720.webp" width="720" height="450" loading="lazy" decoding="async" alt="예제 조립을 연 화면: 받침판과 블록 둘, 핀과 고리가 보이고 「제품」 탭에 조립 트리가 있다"><figcaption>예제 조립을 연 화면. 「제품」 탭에 조립 트리와 부품별 개수가 있습니다.</figcaption></figure>
+<h3>결과 읽는 법</h3>
+<ul class="sg-list">
+<li>외형 크기의 ≈ 표시는 화면에 그린 삼각형으로 잰 값이라는 뜻입니다. 부피, 질량, 무게중심은 B-rep 곡면을 적분해 구합니다.</li>
+<li>트리의 ×2는 같은 부품이 조립에 두 번 쓰였다는 뜻입니다. 「블록 · 블록-1」은 ≈ 3 × 3 × 3 mm이고, 45° 돌려 놓은 「블록 · 블록-2」는 ≈ 4.243 × 4.243 × 3 mm입니다. 외형 크기는 놓인 방향 그대로 재므로 돌린 부품은 더 크게 나옵니다.</li>
+<li>상태 줄에는 STEP 응용 프로토콜(예제는 AP214), 파일의 길이 단위(예제는 mm), 부품 수가 나옵니다.</li>
+<li>두 점 사이를 재려면 도구 막대의 「측정」을 씁니다. 결과에 dx·dy·dz도 함께 나옵니다.</li>
+</ul>
+<h3>열 수 있는 파일과 자주 보는 알림</h3>
+<ul class="sg-list">
+<li>STEP AP203·AP214·AP242 파일(.stp·.step·.p21)과 압축 파일(.stp.gz·.stpZ·.zip)을 엽니다.</li>
+<li>「STEP 파일이 아닙니다(ISO-10303-21 머리가 없습니다).」는 확장자만 STEP인 다른 형식의 파일입니다. CAD 프로그램에서 STEP으로 다시 내보냅니다.</li>
+<li>STEP-XML(.stpx) 파일은 지원하지 않습니다. STEP Part 21 형식(.stp·.step)으로 다시 내보내 엽니다.</li>
+<li>「파일에 길이 단위가 없습니다」가 나오면 치수의 단위를 알 수 없습니다. 원래 CAD 프로그램에서 단위를 넣어 다시 내보냅니다.</li>
+</ul>
+<p class="sg-more">더 알아보기: <a href="https://gyutae-kim.github.io/opencad/guides/open-step-stp">무료 온라인 뷰어로 STEP·STP 파일 열고 치수 재기</a> · <a href="https://gyutae-kim.github.io/opencad/projects/step-viewer">OpenCAD STEP 뷰어 사용법·지원 범위</a></p>
+</section>

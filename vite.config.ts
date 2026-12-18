@@ -1,6 +1,9 @@
 import { siteLocalization } from 'opencad-site-kit/i18n/localization-plugin';
 import { siteInputs, siteMetadata } from 'opencad-site-kit/seo/site-plugin';
 import { serviceWorker } from 'opencad-site-kit/pwa/sw-plugin';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { WeightedSequencer } from './tests/weighted-sequencer';
 import { offline, site } from './tools/site.mjs';
@@ -14,9 +17,24 @@ import { partsData } from './site/parts.mjs';
  * 언어 페이지·검색 정보·언어별 앱 정보와 빌드 끝의 오프라인 서비스 워커(dist/sw.js)는 공용 도구(opencad-site-kit)가 tools/site.mjs 설정으로 만든다.
  * 규격 부품 CAD 쪽의 치수 표(standard-parts/index.html의 자리 — site/parts/*.json)는 번역기·검색 정보보다 먼저 채운다(tools/parts-page.mjs).
  */
+/** 시작 페이지 안내(site/start-guide.html)를 index.html의 <!-- start-guide --> 자리에 넣는다 — 번역(post)보다 먼저라 언어 쪽도 사전으로 옮긴다 */
+const startGuide = (): Plugin => {
+  let root = '.';
+  return {
+    name: 'opencad-step-start-guide',
+    configResolved: (config) => {
+      root = config.root;
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html.replace('<!-- start-guide -->', () => readFileSync(join(root, 'site/start-guide.html'), 'utf8').trim()),
+    },
+  };
+};
+
 export default defineConfig({
   base: './',
-  plugins: [partsPage(partsData), siteLocalization(site), siteMetadata(site), serviceWorker(offline)],
+  plugins: [startGuide(), partsPage(partsData), siteLocalization(site), siteMetadata(site), serviceWorker(offline)],
   build: {
     target: 'es2022',
     sourcemap: true,
