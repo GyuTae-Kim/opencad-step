@@ -716,7 +716,11 @@ export class Geometry {
         const outer = e.type === 'TOROIDAL_SURFACE' || bool(a[4], true);
         const R = num(a[2]);
         const rr = num(a[3]);
-        return f && real(R) && R > 0 && real(rr) && rr > 0 ? new TorusSurface(f, R, rr, outer) : null;
+        // 528차: 큰 반지름이 음수이고 |R| < r인 TOROIDAL_SURFACE는 방추형 원환의 안쪽 레몬 쪽이다 — 같은 식 σ에 R < 0을 넣으면 관 중심이 축 너머(−R)인
+        // 자오선 원의 축 이쪽 활꼴이고(σ(u, v) = 레몬 쪽 매개화(u + π, v + π) — 점 · 법선이 같다), OCCT도 |R|로 읽는다. 실제 파일(경첩 두 파일 7면)의
+        // 꼭짓점은 모두 레몬 쪽 위였다. 나머지 0 · 음수(|R| ≥ r인 음수 R, 작은 반지름)는 408차대로 읽지 못한 곡면
+        const lemon = e.type === 'TOROIDAL_SURFACE' && real(R) && R < 0 && real(rr) && -R < rr;
+        return f && real(R) && (R > 0 || lemon) && real(rr) && rr > 0 ? new TorusSurface(f, Math.abs(R), rr, outer && !lemon) : null;
       }
       case 'SURFACE_OF_REVOLUTION': {
         const c = this.curve(refId(a[1]), true);

@@ -829,9 +829,10 @@ export class EdgeHash {
 /**
  * 곡면 오차·법선 각·매개변수 간격으로 안쪽 모서리를 나누는 되풀이.
  * minSplit > 0이면 삼각형 단위 나누기(곡면에서 먼 삼각형·접힌 삼각형의 가장 긴 안쪽 모서리)는 그 모서리가 이보다 길 때만 한다
- * (극점 둘레를 따로 나눈 면 — 폭이 0으로 모이는 곳에서 짧은 모서리를 거듭 나눠 점이 겹치지 않게)
+ * (극점 둘레를 따로 나눈 면 — 폭이 0으로 모이는 곳에서 짧은 모서리를 거듭 나눠 점이 겹치지 않게).
+ * ringFold가 참이면 고리 점 하나에 닿은 접힌 삼각형도 나눈다(528차 — 경계를 더 나눠도 접힘이 남은 면을 다시 삼각화하는 번만)
  */
-function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSplit = 0): number[] {
+function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSplit = 0, ringFold = false): number[] {
   const s = vs.s;
   const cosLim = Math.cos(tol.angle);
   // 접힘 판정: 곡면 법선은 ∂u×∂v 쪽(Surface.normal 약속)이라 반시계(uv) 삼각형의 3D 법선은 정점 법선과 같은 쪽이어야 한다
@@ -965,9 +966,12 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
       const flat: V3 = [(Pa[0] + Pb[0] + Pc[0]) / 3, (Pa[1] + Pb[1] + Pc[1]) / 3, (Pa[2] + Pb[2] + Pc[2]) / 3];
       // 접힌 삼각형(3D 법선이 곡면 법선과 반대 — 굽은 띠에서 현 높이 안의 긴 안쪽 모서리가 맞은편 줄을 넘어간 것)도 나눈다.
       // 세 정점이 모두 안쪽 점일 때만: 경계 현 때문에 접힌 것은 안쪽을 나눠도 풀리지 않고 경계 가까이 점만 늘린다
-      // (그런 면은 BrepMesher가 경계 모서리를 더 잘게 나눠 다시 삼각화한다)
+      // (그런 면은 BrepMesher가 경계 모서리를 더 잘게 나눠 다시 삼각화한다).
+      // 528차: 그래도 접힘이 남은 면(ringFold)은 고리 점 하나에 닿은 것도 — 관 반지름이 현 높이보다 가는 원환 필렛(큰 반지름 2.6 · 관 0.1 mm, 부품 대각선
+      // 1.7 m)에서 고리 점 하나와 u로 30° 떨어진 안쪽 점 둘의 삼각형이 u 방향 처짐(0.09 mm)이 v 쪽 높이 차보다 커 뒤집혔다. 그 삼각형에는 경계 현이 없어 안쪽 모서리를 나누면 풀린다
       const off = dist(s.point(uc, vc), flat) > tol.chord && !offRing(a) && !offRing(b) && !offRing(c);
-      if (!off && (a < nRing || b < nRing || c < nRing || foldDot(Pa, Pb, Pc, vs.N(a), vs.N(b), vs.N(c)) * sign >= 0)) {
+      const ringIn = (a < nRing ? 1 : 0) + (b < nRing ? 1 : 0) + (c < nRing ? 1 : 0);
+      if (!off && (ringIn >= (ringFold ? 2 : 1) || foldDot(Pa, Pb, Pc, vs.N(a), vs.N(b), vs.N(c)) * sign >= 0)) {
         triOk[t] = 1;
         continue;
       }
@@ -1414,8 +1418,9 @@ function meshPolygon(s: Surface, pg: Polygon, tol: Tol, su: number, sv: number, 
   if (!s.planar) {
     lawson(tris, vs.xy, 2);
     const nRing = vs.u.length;
-    tris = refineMesh(vs, tris, tol, maxTris, caps ? tol.chord * 0.25 : 0);
-    if (chords && !caps && !poleIdx.length) tris = unfoldBoundaryChords(vs, tris, nRing, tol);
+    const unfold = chords && !caps && !poleIdx.length;
+    tris = refineMesh(vs, tris, tol, maxTris, caps ? tol.chord * 0.25 : 0, unfold);
+    if (unfold) tris = unfoldBoundaryChords(vs, tris, nRing, tol);
   }
   if (caps && index) for (const cap of caps) capTriangles(vs, cap, index, tris, poleIdx);
   const pole = new Uint8Array(vs.u.length);
