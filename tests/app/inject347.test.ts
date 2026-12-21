@@ -161,8 +161,11 @@ describe('347차 정적: 이름 열쇠 표·열거 값·정규식·eval 자리',
   });
 
   it('열거 값은 한 곳에서 toUpperCase로만 만든다(대문자 열쇠 표가 안전한 근거) — Object.prototype 열쇠에는 대문자만인 이름이 없다', () => {
-    const enums = [...read('src/part21.ts').matchAll(/new StepEnum\(([^;\n]*)\)/g)].map((m) => m[1]);
-    expect(enums).toEqual(['latin1(b, s, j).toUpperCase()']);
+    // 533차: 열거 값은 값마다 객체 하나를 함께 쓴다 — 만드는 자리는 그대로 한 곳이고, 그 이름은 바로 위 줄에서 대문자로 바꾼 글(name)
+    const src = read('src/part21.ts');
+    const enums = [...src.matchAll(/new StepEnum\(([^;\n]*)\)/g)].map((m) => m[1]);
+    expect(enums).toEqual(['name']);
+    expect(src).toContain('const name = latin1(b, s, j).toUpperCase();\n      let v = this.enums.get(name);\n      if (!v) {\n        v = new StepEnum(name);');
     expect(Object.getOwnPropertyNames(Object.prototype).filter((k) => k === k.toUpperCase())).toEqual([]);
   });
 
