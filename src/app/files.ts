@@ -56,14 +56,28 @@ export function baseName(path: string): string {
  * 끝이 빈 주소(…/ — 전에는 호스트·폴더 이름이 문서 이름)는 다음 후보로. 다 비면 빈 글
  */
 export function downloadName(disposition: string | null, ...urls: (string | undefined)[]): string {
-  const star = /filename\*\s*=\s*[^']*'[^']*'([^;\s]+)/i.exec(disposition ?? '')?.[1];
+  const ext = /filename\*\s*=\s*([^']*)'[^']*'([^;\s]+)/i.exec(disposition ?? '');
   const m = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(disposition ?? '');
   const raw = m?.[1]?.replace(/\\(.)/g, '$1') ?? m?.[2]?.trim();
-  for (const n of [star && decoded(star, ''), raw && decoded(escape(raw), raw), ...urls.map((u) => (u && !/\/$/.test(u.split(/[?#]/)[0]!) ? baseName(u) : ''))]) {
+  for (const n of [ext && extValue(ext[1]!, ext[2]!), raw && decoded(escape(raw), raw), ...urls.map((u) => (u && !/\/$/.test(u.split(/[?#]/)[0]!) ? baseName(u) : ''))]) {
     const v = n?.split(/[\\/]/).pop()!.replace(/[\x00-\x1f\x7f]/g, '').trim();
     if (v) return v;
   }
   return '';
+}
+
+/**
+ * 531차: filename*(RFC 8187 ext-value — 문자 집합 ' 언어 ' %바이트)를 그 문자 집합 이름대로 푼다. 전에는 이름을 보지 않고 UTF-8로만 풀어 ISO-8859-1 이름(RFC 5987 3.2는 받는 쪽이
+ * 반드시, 그것을 대신한 RFC 8187 3.2.2는 옛 코드와 맞추려고 권함)은 버리고 ISO-8859-1이라 적은 UTF-8 바이트는 UTF-8로 읽었다. 이름은 브라우저가 아는 문자 집합 이름
+ * (TextDecoder — ISO-8859-1은 windows-1252)으로 읽고, 모르는 이름 · 문법 밖(따옴표로 싼 값 · 빈 이름) · 깨진 % · 못 푸는 바이트면 버린다(RFC 8187 3.2.1 — 버림도 받아들일 수 있는 처리)
+ */
+function extValue(charset: string, value: string): string {
+  if (/%(?![0-9a-f]{2})|[^\x00-\xff]/i.test(value)) return '';
+  try {
+    return new TextDecoder(charset, { fatal: true }).decode(Uint8Array.from(unescape(value), (c) => c.charCodeAt(0)));
+  } catch {
+    return '';
+  }
 }
 
 /** % 풀기(깨졌으면 bad) */
