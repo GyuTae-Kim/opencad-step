@@ -262,6 +262,88 @@ describe('535차 1부 실제 앱: WebGL2가 없으면 끝까지 읽고 해석하
       [],
     ]);
   }, 60_000);
+
+  /**
+   * 537차(535차가 남긴 판단 거리 — 셈만, 고치지 않음): 예제를 연 뒤 둘째 파일의 해석을 붙잡은 채 도구 막대 측정 단추를 누르면 단추 눌림 · 측정 상태 · 상태 막대 ·
+   * 패널 아래 띠(띠가 숨은 동안 알림 칸)가 모두 측정 중이고 측정 띠만 숨는다 — 띠는 3D 보기 위(z 4)라 여는 중 덮개(z 5)가 덮는 자리이고, 면 고르기 · 여러 개 고르기 ·
+   * 고른 부품 카드 띠도 여는 동안 숨는 같은 규칙(refreshBar). 다 열면 · 「취소」하면 · 실패하면 띠가 보이고 단추 · 상태 막대와 맞는다(여는 동안 끈 측정은 다 연 뒤에도 꺼짐)
+   */
+  it('537차 둘째 파일을 여는 동안 켜고 끈 측정: 단추 · 상태 막대 · 패널 아래 띠는 늘 같고, 측정 띠는 여는 동안만 숨었다가 다 열기 · 취소 · 실패 뒤 보인다', async () => {
+    noGl = false;
+    await fresh();
+    Object.assign(W, { hold: false });
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const q = <T extends HTMLElement>(sel: string): T => root!.querySelector<T>(sel)!;
+    /** [여는 중, 측정(종류), 측정 단추 눌림, 상태 막대 고른 것 칸, 패널 아래 띠가 측정 안내, 측정 띠(보이면 글)] */
+    const bar = (): unknown[] => {
+      const s = app.snapshot();
+      const b = q<HTMLElement>('.measure-bar');
+      return [
+        s.loading,
+        s.measuring ? s.measureKind : '-',
+        q('.toolbar button[data-tool="measure"]').getAttribute('aria-pressed'),
+        q('.status-sel').textContent,
+        /측정/.test(q('.panel-foot').textContent ?? ''),
+        b.hidden ? '숨음' : q('.mb-text').textContent,
+      ];
+    };
+    const press = async (): Promise<void> => {
+      q<HTMLButtonElement>('.toolbar button[data-tool="measure"]').click();
+      await settle();
+    };
+    const rows: [string, unknown][] = [];
+    /** 측정 종류 · 켬을 맞춘 뒤 둘째 파일을 해석을 붙잡은 채 열고 그동안 측정 단추를 눌러 바꾼 다음 end(해석을 풂 · 「취소」)로 끝냄 */
+    const during = async (name: string, bytes: Uint8Array, kind: 'points' | 'entities', on: boolean, end: 'release' | 'cancel'): Promise<void> => {
+      app.setMeasureKind(kind);
+      app.toggleMeasure(on);
+      await settle();
+      reset();
+      const open = app.openFile(fileOf(name, bytes), false);
+      await settle();
+      await press();
+      rows.push([`${name}: 여는 동안 단추`, bar()]);
+      if (end === 'cancel') app.cancel();
+      else release();
+      rows.push([`${name}: 열기 결과`, await open]);
+      await settle();
+      rows.push([`${name}: 끝`, bar()]);
+    };
+    const BROKEN = new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=FOO(;\nENDSEC;\nEND-ISO-10303-21;');
+    await during('b537.stp', sampleStepBytes(), 'points', false, 'release');
+    await during('c537.stp', sampleStepBytes(), 'points', false, 'cancel');
+    await during('d537.stp', sampleStepBytes(), 'points', true, 'release');
+    await during('e537.stp', sampleStepBytes(), 'entities', false, 'release');
+    await during('broken537.stp', BROKEN, 'points', false, 'release');
+    app.toggleMeasure(false);
+    W.hold = false;
+    const M = '측정: 두 점을 누르십시오';
+    const BAR = '측정: 잴 시작점을 누르십시오';
+    const ENT = '개체 측정: 면·모서리·꼭짓점을 누르십시오(끝점·중간점에 붙습니다)';
+    expect([rows, uncaught]).toEqual([
+      [
+        ['b537.stp: 여는 동안 단추', [true, 'points', 'true', M, true, '숨음']],
+        ['b537.stp: 열기 결과', true],
+        ['b537.stp: 끝', [false, 'points', 'true', M, true, BAR]],
+        // 「취소」: 앞 문서 그대로 측정 중
+        ['c537.stp: 여는 동안 단추', [true, 'points', 'true', M, true, '숨음']],
+        ['c537.stp: 열기 결과', false],
+        ['c537.stp: 끝', [false, 'points', 'true', M, true, BAR]],
+        // 측정 중에 열고 여는 동안 끔: 다 연 뒤에도 꺼짐
+        ['d537.stp: 여는 동안 단추', [true, '-', 'false', '', false, '숨음']],
+        ['d537.stp: 열기 결과', true],
+        ['d537.stp: 끝', [false, '-', 'false', '', false, '숨음']],
+        ['e537.stp: 여는 동안 단추', [true, 'entities', 'true', '개체 측정', true, '숨음']],
+        ['e537.stp: 열기 결과', true],
+        ['e537.stp: 끝', [false, 'entities', 'true', '개체 측정', true, ENT]],
+        // 깨진 파일: 열기 오류 뒤 앞 문서 그대로 측정 중
+        ['broken537.stp: 여는 동안 단추', [true, 'points', 'true', M, true, '숨음']],
+        ['broken537.stp: 열기 결과', false],
+        ['broken537.stp: 끝', [false, 'points', 'true', M, true, BAR]],
+      ],
+      [],
+    ]);
+  }, 60_000);
 });
 
 // ───────────────────────── 2부: load를 가짜 this로 ─────────────────────────

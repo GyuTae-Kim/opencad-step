@@ -4399,6 +4399,9 @@ export class StepApp {
       return `${node.name || node.productId ? isolateText(n.name) : n.name}${n.instance ? ` · ${isolateText(n.instance)}` : ''}`;
     }
     const id = d.pick?.id ?? d.body;
+    // 537차: 3D에서 누른 표현 PMI는 PMI 탭에서 누른 것 · 받은 보기 링크와 같은 「PMI 이름」(이름 없으면 종류 — pickLabel). 전에는 선 형상 이름(「폭 20」 · 이름 없으면 「PMI」)이라
+    // 격리 띠 · 고른 것 카드가 길마다 달랐고 격리한 보기 링크의 받는 쪽 이름과도 달랐다
+    if (id && d.vis.pmiIds.has(id)) return this.pickLabel(d, [id]);
     if (id) return bodyTitle(d.products, d.scene, id, isolateText);
     return d.items?.label ?? '';
   }

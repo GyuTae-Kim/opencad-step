@@ -18,6 +18,7 @@
  *   (영어·독일어 짝 여섯 꼴마다 12글 — 칸의 글 마디는 짝 이름이 마디마다라 옮겨진다. 공용 번역기는 「 · 」·「 | 」·「 — 」·줄바꿈만 가른다). 그 밖 0.
  * 고친 꼴: 번역층의 앱 글 칸(uiTranslate — 상태 막대 고른 것 칸은 211차 data-i18n-ui)이 통째로 옮기고도 한글이 남으면 「 → 」 조각마다 옮겨 다시 잇는다
  *   (한글이 덜 남을 때만 — 공용 번역기의 줄마다 옮기기 꼴). 새 원문·사전 열쇠 0.
+ * 537차: 같은 셈을 일본어·중국어 화면에도(상태 언어마다 70 · 변환 쪽 파일 다섯 — 남는 자리 0, 고치지 않음 · 셈만).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각·사전은 beforeAll에서 먼저. 13번: 기다림은 vi.waitFor(조건·상한)·마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를
  * 되돌리고 앱 시계는 setupFiles(tests/file-end-timers.ts)가 비운다.
  */
@@ -44,6 +45,8 @@ import type { MassPropsJob } from '../../src/scene';
 import { fake2d, fakeGL } from './fakeview';
 
 const HANGUL = /[가-힣]/;
+/** 셀 화면 언어(537차: 536차의 영어 · 독일어에 일본어 · 중국어 — 고치기 전에도 남은 자리 0, 셈만) */
+const LANGS = ['en', 'de', 'ja', 'zh-CN'];
 
 // ───────────────────────── 파일 글 ─────────────────────────
 
@@ -263,7 +266,8 @@ beforeAll(async () => {
   await import('../../src/app/selink');
   await import('../../src/app/explodebar');
   await import('../../src/facesurf');
-  await Promise.all([import('../../site/locales/en.json'), import('../../site/locales/de.json')]);
+  // 537차: 일본어 · 중국어도(536차 셈은 영어 · 독일어)
+  await Promise.all([import('../../site/locales/en.json'), import('../../site/locales/de.json'), import('../../site/locales/ja.json'), import('../../site/locales/zh-CN.json')]);
   g.ResizeObserver = class {
     observe(): void {}
     unobserve(): void {}
@@ -362,7 +366,7 @@ const SNAPS: object[] = [
   { snapA: null, snapB: 'tangent' },
 ];
 
-describe('536차 1부 실제 앱: 영어·독일어 화면의 상태마다 문서 전체·클립보드·내려받기·캔버스 글에 앱 한국어가 남지 않는다', () => {
+describe('536차 1부 실제 앱: 영어·독일어(537차 일본어·중국어) 화면의 상태마다 문서 전체·클립보드·내려받기·캔버스 글에 앱 한국어가 남지 않는다', () => {
   let root: HTMLElement;
   let app: StepApp;
   let inner: Inner;
@@ -569,10 +573,10 @@ describe('536차 1부 실제 앱: 영어·독일어 화면의 상태마다 문�
     await settle();
   }
 
-  it('영어·독일어: 남은 자리 0, 상태 막대 말풍선 = 보이는 글, 셈이 비지 않음(클립보드·내려받기·캔버스 글을 모음)', async () => {
+  it('영어·독일어·일본어·중국어: 남은 자리 0, 상태 막대 말풍선 = 보이는 글, 셈이 비지 않음(클립보드·내려받기·캔버스 글을 모음)', async () => {
     const all: Tally[] = [];
     const tips: string[] = [];
-    for (const lang of ['en', 'de']) {
+    for (const lang of LANGS) {
       await switchTo(lang);
       const t = newTally();
       await walk(lang, t, tips);
@@ -613,10 +617,10 @@ class FakeWork implements MeshWork {
   release(): void {}
 }
 
-describe('536차 2부 STEP STL 변환 쪽: 영어·독일어로 파일 다섯을 넣고 내려받기·ZIP까지 — 앱 한국어가 남지 않는다', () => {
+describe('536차 2부 STEP STL 변환 쪽: 영어·독일어(537차 일본어·중국어)로 파일 다섯을 넣고 내려받기·ZIP까지 — 앱 한국어가 남지 않는다', () => {
   it('남은 자리 0(내려받기 이름 셋 + ZIP 하나)', async () => {
     const hits: string[] = [];
-    for (const lang of ['en', 'de']) {
+    for (const lang of LANGS) {
       history.replaceState(null, '', `/?lang=${lang}`);
       document.body.innerHTML = BODY;
       const root = document.getElementById('app')!;
