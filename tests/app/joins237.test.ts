@@ -7,6 +7,7 @@
  *     적어야 통과 — 236차 DRAGS 꼴). 코드 쌍점 조각(piece·join `': '`)은 0이다(중국어 쌍점은 모든 묶음에서 「：」 — 235차). 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록(warnparts.ts)뿐.
  * (나) 고친 자리: 상태 막대의 이름 없는 PMI·고른 묶음은 있는 틀 「고른 PMI: {0}」·「고른 것: {0}」 하나로(새 열쇠 0 — 상태 막대는 앱 글 칸(211차)이라 잡은 종류·이름표도 옮김).
  *     다섯 언어에서 글이 그 틀 값 꼴이고 막대 말풍선(통째 글)과 같으며, 한국어 글은 조각을 이은 글과 바이트까지 같다(app.ts 원문을 잘라 돌림 — filecells209·latecells229 꼴).
+ *     538차: 3D에서 누른 이름 없는 PMI도 「고른 것: {0}」 + 고른 PMI 이름표(selectionName → 537차 pickLabel 「PMI 종류」) — PMI 탭 길의 묶음 이름표와 같은 글(틀 「고른 PMI: {0}」은 뺌).
  * (다) 사전 값만 고친 것(일본어): 사전 안 틀 ` · ` 둘(PMI 표 이름 버튼 말풍선 「{0}・＃{1}{2}・…」·아래 띠 「・{0}個」 — 사전 다수 ` · `), 「距離{0}」 둘(같은 측정의
  *     3D 보기 위 글 「距離 …」과 상태 막대가 갈림 — 이름 + 빈칸 + 값 32 : 2), 가상 커서 도움말 「…をTabで…」(키 이름 앞뒤 빈칸 15 : 1).
  * src의 모든 .ts를 소스 글로 읽는다(ci-guard 12번 — 화면 글을 이어 붙이는 줄을 바꾸면 이 시험도). 상태 막대 조각은 app.ts selectionText·updateStatus 고른 것 칸 줄을 자른다.
@@ -322,7 +323,8 @@ const STATUS_TITLE = cut(/\n\s*(this\.statusSel\.title = this\.statusSel\.textCo
 
 /** 상태 막대 고른 것 칸(앱이 만드는 칸 — data-i18n-ui·selectionText 조각·막대 말풍선) */
 function status(d: object): HTMLElement {
-  const self = { fmt: new Fmt('mm'), entMeasuring: false, measuring: false, ent: { pmiTypeLabel }, selectionName: () => '' };
+  // 538차: 3D에서 누른 PMI는 selectionName(537차 pickLabel — 이름 없으면 「PMI 종류」)으로 — 아래 첫 칸만 부른다
+  const self = { fmt: new Fmt('mm'), entMeasuring: false, measuring: false, ent: { pmiTypeLabel }, selectionName: () => `PMI ${pmiTypeLabel(PMI_KIND)}` };
   const sel = new Function('d', 'h', 'productAt', 'isolateText', SEL_TEXT).call(self, d, h, productAt, isolateText) as (Node | string)[];
   const bar: { statusSel?: HTMLElement } = {};
   new Function('h', STATUS_MAKE).call(bar, h);
@@ -337,7 +339,7 @@ const PMI_KIND = 'ANNOTATION_CURVE_OCCURRENCE';
 const GROUPS = ['부품 2개', 'PMI 곡선 주석', `레이어 ${isolateText('L1')}`];
 const doc = (o: object) => ({ measure: null, selKey: null, products: [], pick: null, pmi: { presentations: [] }, items: null, body: null, ...o });
 
-describe('237차: 상태 막대 이름 없는 PMI·고른 묶음은 있는 틀 하나로(다섯 언어)', () => {
+describe('237차: 상태 막대 이름 없는 PMI·고른 묶음은 있는 틀 하나로(다섯 언어) — 538차: 3D에서 누른 PMI도 「고른 것: {0}」', () => {
   it.each(['ko', 'en', 'ja', 'zh-CN', 'de'])('%s: 글은 틀 값 꼴이고 막대 말풍선과 같다(한국어 글은 그대로)', async (code) => {
     const cells = [
       status(doc({ pick: { id: 'p1', kind: 'line', point: [0, 0, 0] }, pmi: { presentations: [{ id: 'p1', name: '', type: PMI_KIND }] } })),
@@ -350,10 +352,9 @@ describe('237차: 상태 막대 이름 없는 PMI·고른 묶음은 있는 틀 �
     try {
       const kind = pmiTypeLabel(PMI_KIND);
       expect(kind).toBe('곡선 주석');
-      const want =
-        code === 'ko'
-          ? [`고른 PMI: ${kind}`, ...GROUPS.map((g) => `고른 것: ${g}`)]
-          : [fill(catalogs[code]!['고른 PMI: {0}']!, catalogs[code]![kind]!), ...GROUPS.map((g) => fill(catalogs[code]!['고른 것: {0}']!, translate(g, code)))];
+      // 538차: 첫 칸(3D에서 누른 이름 없는 PMI)은 PMI 탭 길의 묶음 이름표(GROUPS[1] 「PMI 곡선 주석」)와 같은 글
+      const want = [`PMI ${kind}`, ...GROUPS].map((g) => (code === 'ko' ? `고른 것: ${g}` : fill(catalogs[code]!['고른 것: {0}']!, translate(g, code))));
+      expect(want[0]).toBe(want[2]);
       expect(cells.map((c) => c.textContent)).toEqual(want);
       // 막대 말풍선(번역 전 글 통째 — 211차)과 같은 꼴: 전에는 중국어 글만 조각 사이 반각 「: 」, 말풍선은 틀 값 「：」
       expect(cells.map((c) => c.title)).toEqual(want);
