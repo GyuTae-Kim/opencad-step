@@ -379,9 +379,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
     const dt = f.typeOf(def);
     if (!dt.startsWith('PRODUCT_DEFINITION') || dt.startsWith('PRODUCT_DEFINITION_SHAPE')) continue;
-    let l = pdReps.get(def);
-    if (!l) pdReps.set(def, (l = []));
-    l.push(r);
+    // 533차: 표현 하나인 제품(대개)은 꼭 맞는 배열 — 빈 배열에 push하면 칸 17개를 잡아 부품마다 장면을 만드는 동안 쥐었다
+    const l = pdReps.get(def);
+    if (l) l.push(r);
+    else pdReps.set(def, [r]);
     if (!repOwner.has(r)) repOwner.set(r, def);
   }
   const srrLinks = new Map<number, number[]>();

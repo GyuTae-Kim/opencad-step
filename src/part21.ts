@@ -348,6 +348,8 @@ export function decodeStepString(b: Uint8Array, s: number, e: number, legacy?: (
 
 /** 지연 해석 캐시 상한(개체 수). 넘으면 비운다 */
 const CACHE_LIMIT = 400_000;
+/** 533차: 목록 쌓개를 개체 사이에 쥐어 두는 칸 수 — 이보다 큰 목록(점이 많은 삼각형 면 등)을 읽은 뒤에는 놓는다 */
+const STACK_KEEP = 4096;
 
 export class StepParseError extends Error {}
 
@@ -380,6 +382,18 @@ export class StepFile {
   private typeLookup = new Map<string, number>();
   private byType: Map<number, number[]> | null = null;
   private complexParts: Map<number, string[]> | null = null;
+  /** 533차: 복합 인스턴스의 부분 이름 목록과 이은 형식 이름('A+B')을 같은 꼴끼리 함께 쓴다(이은 이름 → 목록 · 이름) */
+  private complexLists = new Map<string, string[]>();
+  private complexTypes = new Map<string, string>();
+  /** 533차: 열거 값은 값마다 하나를 함께 쓴다(.T. · .F. 등 — 전에는 값마다 새 객체) */
+  private enums = new Map<string, StepEnum>();
+  /**
+   * 533차: 목록 값을 모으는 함께 쓰는 쌓개 — 목록을 다 읽으면 꼭 맞는 크기로 떼어 낸다(slice). 전에는 목록마다 빈 배열에 push해
+   * 값이 둘 · 셋인 목록도 칸 17개(heap 스냅숏 152 B — Node)를 잡아, 캐시에 든 개체가 목록마다 100여 바이트를 더 쥐었다.
+   * 쌓개는 top까지만 쓰고 길이는 큰 목록(STACK_KEEP 넘게) 뒤에만 줄인다
+   */
+  private stack: StepValue[] = [];
+  private top = 0;
   private cache = new Map<number, StepEntity>();
   private pos = 0;
   private end = 0;
@@ -503,6 +517,7 @@ export class StepFile {
         try {
           this.pos = k;
           this.end = stmtEnd;
+          this.top = 0;
           this.skipWs();
           if (b[this.pos] === C_LP) {
             const args = this.parseList();
@@ -630,7 +645,8 @@ export class StepFile {
     for (let q = 0; q < this.count; q++) {
       let t = this.types[q]!;
       if (t === COMPLEX) {
-        const names = this.complexNames(q);
+        // 533차: 같은 부분 이름 목록은 하나를 함께 쓴다 — 전에는 복합 인스턴스마다 새 글자열 · 배열을 문서가 사는 동안 쥐었다
+        const names = this.complexList(this.complexNames(q));
         cp.set(this.ids[q]!, names);
         for (const nm of names) {
           t = this.intern(nm);
@@ -683,6 +699,14 @@ export class StepFile {
     return names;
   }
 
+  /** 533차: 부분 이름 목록 → 같은 꼴이면 처음 것(이름은 형식 이름 표의 글자열) */
+  private complexList(names: string[]): string[] {
+    const key = names.join('+');
+    let l = this.complexLists.get(key);
+    if (!l) this.complexLists.set(key, (l = names.map((nm) => this.typeNames[this.intern(nm)]!)));
+    return l;
+  }
+
   /** 개체 이름(복합 인스턴스의 부분 이름 포함)으로 인스턴스 번호 목록 */
   idsOfType(name: string): number[] {
     const idx = this.typeIndex();
@@ -716,14 +740,16 @@ export class StepFile {
     } catch {
       return undefined;
     }
-    if (this.cache.size >= CACHE_LIMIT) this.cache.clear();
+    if (this.cache.size >= CACHE_LIMIT) this.clearCache();
     this.cache.set(id, ent);
     return ent;
   }
 
-  /** 캐시를 비운다(큰 파일에서 단계 사이에) */
+  /** 캐시를 비운다(큰 파일에서 단계 사이에). 533차: 함께 쓰는 열거 값 · 이은 형식 이름도 캐시처럼 비운다(깨진 파일의 다른 이름이 끝없이 쌓이지 않게) */
   clearCache(): void {
     this.cache.clear();
+    this.enums.clear();
+    this.complexTypes.clear();
   }
 
   private parseAt(q: number): StepEntity {
@@ -732,6 +758,8 @@ export class StepFile {
     this.end = this.ends[q]!;
     const t = this.types[q]!;
     const b = this.bytes;
+    // 앞 개체를 읽다 던졌으면 쌓개에 남은 값은 덮어 쓴다
+    this.top = 0;
     if (t !== COMPLEX) {
       while (this.pos < this.end && isKeyChar(b[this.pos]!)) this.pos++;
       this.skipWs();
@@ -747,12 +775,16 @@ export class StepFile {
       const s = this.pos;
       while (this.pos < this.end && isKeyChar(b[this.pos]!)) this.pos++;
       if (this.pos === s) throw new StepParseError(`#${id}: 복합 인스턴스 문법`);
-      const name = latin1(b, s, this.pos).toUpperCase();
+      // 533차: 부분 이름은 형식 이름 표의 글자열을, 이은 이름은 같은 꼴끼리 하나를 쓴다(전에는 캐시에 든 복합 개체마다 새 글자열)
+      const name = this.typeNames[this.internBytes(s, this.pos)]!;
       this.skipWs();
       const args = b[this.pos] === C_LP ? this.parseList() : [];
       parts.push({ type: name, args });
     }
-    return { id, type: parts.map((p) => p.type).join('+'), args: [], parts };
+    const joined = parts.map((p) => p.type).join('+');
+    let type = this.complexTypes.get(joined);
+    if (type === undefined) this.complexTypes.set(joined, (type = joined));
+    return { id, type, args: [], parts: parts.slice() };
   }
 
   private skipWs(): void {
@@ -770,14 +802,17 @@ export class StepFile {
     const b = this.bytes;
     if (b[this.pos] !== C_LP) throw new StepParseError('( 가 필요하다');
     this.pos++;
-    const out: StepValue[] = [];
     this.skipWs();
     if (b[this.pos] === C_RP) {
       this.pos++;
-      return out;
+      return [];
     }
+    // 533차: 값은 함께 쓰는 쌓개에 모으고 다 읽으면 꼭 맞는 크기로 떼어 낸다(안쪽 목록은 이 목록 칸 뒤에 쌓였다가 제 칸으로 접힌다)
+    const stack = this.stack;
+    const base = this.top;
     for (;;) {
-      out.push(this.parseValue());
+      const v = this.parseValue();
+      stack[this.top++] = v;
       this.skipWs();
       const c = b[this.pos];
       if (c === C_COMMA) {
@@ -786,6 +821,9 @@ export class StepFile {
       }
       if (c === C_RP) {
         this.pos++;
+        const out = stack.slice(base, this.top);
+        this.top = base;
+        if (base === 0 && stack.length > STACK_KEEP) stack.length = 0;
         return out;
       }
       throw new StepParseError(`예상하지 못한 바이트 ${c} @${this.pos}`);
@@ -829,7 +867,13 @@ export class StepFile {
       let j = s;
       while (j < this.end && b[j] !== C_DOT) j++;
       this.pos = j + 1;
-      return new StepEnum(latin1(b, s, j).toUpperCase());
+      const name = latin1(b, s, j).toUpperCase();
+      let v = this.enums.get(name);
+      if (!v) {
+        v = new StepEnum(name);
+        this.enums.set(name, v);
+      }
+      return v;
     }
     if (c === C_DQUOTE) {
       const s = this.pos + 1;
@@ -957,10 +1001,12 @@ export function num(v: StepValue | undefined, dflt = NaN): number {
 export function list(v: StepValue | undefined): StepValue[] {
   return Array.isArray(v) ? v : [];
 }
-/** 참조 목록 */
+/** 참조 목록. 533차: 모두 참조면(대개) 꼭 맞는 크기로 — 표현 캐시 등이 문서가 사는 동안 쥔다 */
 export function refList(v: StepValue | undefined): number[] {
+  const src = list(v);
+  if (src.every((x) => x instanceof StepRef)) return src.map((x) => (x as StepRef).id);
   const out: number[] = [];
-  for (const x of list(v)) if (x instanceof StepRef) out.push(x.id);
+  for (const x of src) if (x instanceof StepRef) out.push(x.id);
   return out;
 }
 /** 숫자 목록 */

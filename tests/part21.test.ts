@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeStepString, DERIVED, StepEnum, StepFile, StepRef, StepTyped } from '../src/index';
-import { ID_LIMIT } from '../src/part21';
+import { ID_LIMIT, refList } from '../src/part21';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -110,6 +110,61 @@ describe('Part 21 읽기', () => {
     // ISO 10303-21 셋째 판 5.4: 번호는 자릿수 한도가 없고 부록 D.4가 최댓값을 구현이 밝힐 한도로 둔다 — 넘는 문장은 문법이 맞다
     const f = new StepFile(enc("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#4294967295=CARTESIAN_POINT('',(0.,0.,0.));\n#4294967296=CARTESIAN_POINT('',(1.,0.,0.));\n#99999999999999999999=DIRECTION('',(1.,0.,0.));\n#2 GARBAGE;\n#=DIRECTION('',(0.,1.,0.));\nENDSEC;\nEND-ISO-10303-21;\n"));
     expect([ID_LIMIT, f.count, f.overLimit, f.skipped, f.get(ID_LIMIT)?.type]).toEqual([4294967295, 1, 2, 2, 'CARTESIAN_POINT']);
+  });
+
+  it('533차: 목록은 함께 쓰는 쌓개에서 개체마다 제 배열로 떼어 내고, 같은 꼴의 복합 부분 이름 · 열거 값은 하나를 함께 쓴다', () => {
+    const g = new StepFile(
+      enc(
+        [
+          'ISO-10303-21;HEADER;ENDSEC;DATA;',
+          "#1=FOO('',(1.,(2.,%)),(3.));",
+          "#2=LIST_TEST((1,(2,(3,4)),()),('a',(.T.,.t.)),5.5);",
+          "#3=DIRECTION('',(1.,0.,0.));",
+          "#4=DIRECTION('',(1.,0.,0.));",
+          '#5=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));',
+          '#6=(length_unit() NAMED_UNIT(*) SI_UNIT($,.METRE.));',
+          '#7=(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.));',
+          "#8=ORIENTED_EDGE('',*,*,#3,.T.);",
+          "#9=REPRESENTATION('',(#3,#4,'x',#8),$);",
+          'ENDSEC;END-ISO-10303-21;',
+        ].join('\n'),
+      ),
+    );
+    // 안쪽 목록에서 던진 개체 뒤에도 쌓개에 남은 값이 다음 개체로 새지 않는다
+    expect(g.get(1)).toBeUndefined();
+    const l = g.get(2)!;
+    expect(l.args).toEqual([[1, [2, [3, 4]], []], ['a', [new StepEnum('T'), new StepEnum('T')]], 5.5]);
+    // 개체마다 제 배열 — 한 개체의 목록을 바꿔도 다른 개체는 그대로
+    const [d3, d4] = [g.get(3)!, g.get(4)!];
+    expect(d3.args[1]).not.toBe(d4.args[1]);
+    (d3.args[1] as number[])[0] = 9;
+    expect(d4.args[1]).toEqual([1, 0, 0]);
+    // 같은 열거 값은 같은 객체(소문자로 적어도)
+    const tt = (l.args[1] as [string, StepEnum[]])[1];
+    expect(tt[0]).toBe(tt[1]);
+    expect(g.get(8)!.args[4]).toBe(tt[0]);
+    // 같은 꼴의 복합 인스턴스: 부분 이름 목록 · 이은 형식 이름은 함께, 부분 · 인자는 제 것
+    const [u5, u6, u7] = [g.get(5)!, g.get(6)!, g.get(7)!];
+    expect(u6.type).toBe('LENGTH_UNIT+NAMED_UNIT+SI_UNIT');
+    expect(u5.type).toBe(u6.type);
+    expect(u7.type).toBe('NAMED_UNIT+PLANE_ANGLE_UNIT+SI_UNIT');
+    expect(u5.parts).not.toBe(u6.parts);
+    expect(u5.parts![2]!.args).toEqual([new StepEnum('MILLI'), new StepEnum('METRE')]);
+    expect(u6.parts![2]!.args).toEqual([null, new StepEnum('METRE')]);
+    expect(g.partNames(5)).toEqual(['LENGTH_UNIT', 'NAMED_UNIT', 'SI_UNIT']);
+    expect(g.partNames(6)).toBe(g.partNames(5));
+    expect(g.partNames(7)).toEqual(['NAMED_UNIT', 'PLANE_ANGLE_UNIT', 'SI_UNIT']);
+    expect(g.idsOfType('SI_UNIT')).toEqual([5, 6, 7]);
+    expect(g.idsOfType('LENGTH_UNIT')).toEqual([5, 6]);
+    // 캐시를 비우면 함께 쓰던 열거 값도 새로 — 값은 같다
+    g.clearCache();
+    expect(g.get(8)!.args[4]).not.toBe(tt[0]);
+    expect(g.get(8)!.args[4]).toEqual(new StepEnum('T'));
+    // 참조 목록: 모두 참조면 그대로, 섞였으면 참조만
+    expect(refList(g.get(9)!.args[1])).toEqual([3, 4, 8]);
+    expect(refList([new StepRef(3), new StepRef(4)])).toEqual([3, 4]);
+    expect(refList([])).toEqual([]);
+    expect(refList(undefined)).toEqual([]);
   });
 
   it('큰 파일 색인(5만 인스턴스)', () => {
