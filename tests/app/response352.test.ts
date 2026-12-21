@@ -42,7 +42,8 @@ describe('352차 1부 순수: downloadName — 서버 이름 > 끝 주소 > 준 
       ['filename*(UTF-8)가 filename보다 앞', `attachment; filename*=UTF-8''%EB%B6%80%ED%92%88.stp; filename="fallback.stp"`, [U], '부품.stp'],
       ['날 UTF-8 filename(latin1 글자) → 다시 풂', `attachment; filename="${latin1('브래킷.stp')}"`, [U], '브래킷.stp'],
       ['진짜 latin1 filename(UTF-8로 못 풂) → 그대로', `attachment; filename="caf${String.fromCharCode(0xe9)}.stp"`, [U], `caf${String.fromCharCode(0xe9)}.stp`],
-      ['비 UTF-8 filename*(못 풂) → filename', `attachment; filename*=ISO-8859-1''caf%E9.stp; filename="cafe.stp"`, [U], 'cafe.stp'],
+      // 531차: 전에는 이름을 보지 않고 UTF-8로만 풀어 버리고 filename(「cafe.stp」) — 이제 ISO-8859-1 이름대로(아래 531차 표)
+      ['ISO-8859-1 filename*가 filename보다 앞', `attachment; filename*=ISO-8859-1''caf%E9.stp; filename="cafe.stp"`, [U], `caf${String.fromCharCode(0xe9)}.stp`],
       ['경로 나눔(/) 앞 걷음', 'attachment; filename="../../etc/x.stp"', [U], 'x.stp'],
       ['따옴표 안 역빗금 풂 뒤 경로 나눔(\\) 앞 걷음', 'attachment; filename="a\\\\b.stp"', [U], 'b.stp'],
       ['따옴표 없는 filename·뒤 매개변수', 'attachment; filename=plain.stp; size=3', [U], 'plain.stp'],
@@ -60,6 +61,37 @@ describe('352차 1부 순수: downloadName — 서버 이름 > 끝 주소 > 준 
     ];
     const bad = table.flatMap(([why, d, urls, want]) => {
       const got = downloadName(d, ...urls);
+      return got === want ? [] : [`${why}: ${JSON.stringify(got)} (기대 ${JSON.stringify(want)})`];
+    });
+    expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
+  });
+
+  /**
+   * 531차: filename*(RFC 8187 ext-value — 문자 집합 ' 언어 ' %바이트)는 그 문자 집합 이름대로 푼다. 전에는 이름을 보지 않고 UTF-8로만 풀어 ISO-8859-1 이름은 버리고
+   * (filename이 없으면 주소 끝 「dl」) ISO-8859-1이라 적은 UTF-8 바이트는 UTF-8로 읽었다. RFC 5987 3.2는 받는 쪽이 ISO-8859-1 · UTF-8을 반드시 지원한다고, 그것을 대신한
+   * RFC 8187 3.2.2는 옛 코드와 맞추려고 ISO-8859-1도 지원하기를 권한다고 적는다. 이름은 브라우저가 아는 문자 집합 이름(TextDecoder — ISO-8859-1은 windows-1252)으로 읽고,
+   * 모르는 이름 · 문법 밖(따옴표로 싼 값 · 빈 이름) · 깨진 % · 그 문자 집합으로 못 푸는 바이트면 그 매개변수를 버린다(RFC 8187 3.2.1 — 버림도 받아들일 수 있는 처리)
+   */
+  it('531차 표: filename*는 문자 집합 이름대로 — ISO-8859-1 · 대소문자 · 언어 칸, 모르는 이름 · 문법 밖이면 버리고 다음 후보', () => {
+    const U = 'https://h.test/m/dl?id=7';
+    const e = (n: number): string => String.fromCharCode(n);
+    const table: [why: string, disposition: string, want: string][] = [
+      ['ISO-8859-1(filename 없음) → 주소 끝이 아니라 그 이름', `attachment; filename*=ISO-8859-1''Geh%E4use.stp`, `Geh${e(0xe4)}use.stp`],
+      ['소문자 이름 · 언어 칸', `attachment; filename*=iso-8859-1'en'%A3%20rates.stp`, `${e(0xa3)} rates.stp`],
+      ['ISO-8859-1이라 적은 UTF-8 바이트는 적힌 이름대로(바이트 하나가 글자 하나)', `attachment; filename*=ISO-8859-1''%C3%A4.stp`, `${e(0xc3)}${e(0xa4)}.stp`],
+      ['ISO-8859-1의 0x80은 브라우저 라벨대로 windows-1252(€)', `attachment; filename*=ISO-8859-1''%80uro.stp`, `${e(0x20ac)}uro.stp`],
+      ['ISO-8859-1의 깨진 % → filename', `attachment; filename*=ISO-8859-1''a%E.stp; filename="b.stp"`, 'b.stp'],
+      ['ISO-8859-1의 %u 꼴(ext-value 밖) → filename', `attachment; filename*=ISO-8859-1''a%u00E4.stp; filename="b.stp"`, 'b.stp'],
+      ['모르는 문자 집합 이름 → filename', `attachment; filename*=x-unknown''a.stp; filename="b.stp"`, 'b.stp'],
+      ['따옴표로 싼 filename*(문법 밖) → filename', `attachment; filename*="UTF-8''q.stp"; filename="r.stp"`, 'r.stp'],
+      ['문자 집합 이름 없음(문법 밖) → 주소 끝', `attachment; filename*=''a.stp`, 'dl'],
+      ['UTF-8 그대로 · 언어 칸', `attachment; filename*=utf-8'en'%E2%82%AC%20rates.stp`, `${e(0x20ac)} rates.stp`],
+      ['UTF-8로 못 푸는 바이트 → filename(전과 같음)', `attachment; filename*=UTF-8''%FF.stp; filename="c.stp"`, 'c.stp'],
+      ['UTF-8의 깨진 % → filename(전과 같음)', `attachment; filename*=UTF-8''a%.stp; filename="c.stp"`, 'c.stp'],
+      ['푼 뒤 경로 나눔 앞 · 제어 글자 걷음(전과 같음)', `attachment; filename*=ISO-8859-1''..%2F%E4%0A.stp`, `${e(0xe4)}.stp`],
+    ];
+    const bad = table.flatMap(([why, d, want]) => {
+      const got = downloadName(d, U);
       return got === want ? [] : [`${why}: ${JSON.stringify(got)} (기대 ${JSON.stringify(want)})`];
     });
     expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
@@ -121,6 +153,9 @@ function route(path: string): Response | 'offline' {
       return reply(SAMPLE.slice(), cd(`attachment; filename*=UTF-8''%EB%B6%80%ED%92%88.stp; filename="part.stp"`));
     case '/m/get':
       return reply(SAMPLE.slice(), cd(`attachment; filename="${latin1('브래킷.stp')}"`));
+    // 531차: ISO-8859-1 filename*(filename 없음 — 전에는 주소 끝 「latin」)
+    case '/m/latin?id=1':
+      return reply(SAMPLE.slice(), cd(`attachment; filename*=iso-8859-1''Geh%E4use.stp`));
     case '/m/x':
       return reply(SAMPLE.slice(), cd('attachment; filename="../../etc/핀.stp"'.replace('핀', latin1('핀'))));
     case '/m/latest':
@@ -262,12 +297,13 @@ describe('352차 2부 실제 앱: 주소로 열기 응답 — 이름·HTML·전�
   const openErr = (name: string, why: string): string => `${isolateText(name)}: 파일을 열지 못했습니다. ${why}`;
   const at = (p: string): string => `${location.origin}${p}`;
 
-  it('① 문서 이름·제목·저장 이름 줄기: 서버 이름(filename*·날 UTF-8 filename·경로 나눔 걷음) > 넘겨진 끝 주소 > 준 주소 끝(% 풂), 끝이 빈 주소는 model.stp — 오류 0·최근 문서 넣기 0', async () => {
+  it('① 문서 이름·제목·저장 이름 줄기: 서버 이름(filename* — 531차 ISO-8859-1도·날 UTF-8 filename·경로 나눔 걷음) > 넘겨진 끝 주소 > 준 주소 끝(% 풂), 끝이 빈 주소는 model.stp — 오류 0·최근 문서 넣기 0', async () => {
     const { a, r, adds } = await fresh();
     const cases: [path: string, name: string][] = [
       ['/m/%ED%95%9C%EA%B8%80.stp', '한글.stp'],
       ['/m/download?id=7', '부품.stp'],
       ['/m/get', '브래킷.stp'],
+      ['/m/latin?id=1', `Geh${String.fromCharCode(0xe4)}use.stp`],
       ['/m/x', '핀.stp'],
       ['/m/latest', 'real.stp'],
       ['/m/', 'model.stp'],
