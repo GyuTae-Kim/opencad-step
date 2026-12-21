@@ -786,8 +786,13 @@ export class StepApp {
    */
   private firstFile(files: File[]): File | undefined {
     const f = files.find((x) => isOpenableName(x.name)) ?? files[0];
-    if (files.length > 1) this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(f?.name ?? '')}을(를) 엽니다.`);
+    if (files.length > 1) this.oneOfMany(f?.name ?? '');
     return f;
+  }
+
+  /** 여럿 가운데 하나만 연다는 알림(firstFile — 530차: 공유 받기 ?files=도, 서비스 워커가 같은 규칙으로 고른 파일) */
+  private oneOfMany(name: string): void {
+    this.toast(`한 번에 파일 하나만 엽니다 — ${isolateText(name)}을(를) 엽니다.`);
   }
 
   // ───────────────────────── 최근 문서 ─────────────────────────
@@ -850,7 +855,8 @@ export class StepApp {
   /**
    * 314차(되돌리기 어려운 일 — 휴대폰에서 옆 단추를 잘못 누른 ✕·「모두 지우기」): 지우기 전에 그 파일 바이트·항목을 읽어 두고(recent.ts keep — r이 없으면 모두),
    * 지우고 다시 그려 초점을 돌려준 뒤(142차 back) 「…지웠습니다」 알림에 「되돌리기」(10초 — 올림·초점이면 멈춤, 알림 칸이라 화면 낭독기가 읽는다). 누르면 차례·크기·
-   * 마지막 연 때·분해 손질 그대로 다시 넣는다. ✕ 알림 글에 파일 이름(줄 여럿을 지워도 알림끼리 갈린다 — 313차). 합이 한 파일 한도를 넘거나 읽지 못하면 알림 없이 지금처럼
+   * 마지막 연 때·분해 손질 그대로 다시 넣는다. ✕ 알림 글에 파일 이름(줄 여럿을 지워도 알림끼리 갈린다 — 313차). 합이 한 파일 한도를 넘거나 읽지 못하면 알림 없이 지금처럼.
+   * 530차: 한 파일 한도를 넘는 공유 받기 항목을 연 뒤 목록에서 뺄 때도(openRecent — 한도를 넘어 바이트를 읽지 않고 알림 없이, back은 할 일 없음)
    */
   private forgetRecent(back: () => void, r?: RecentEntry): void {
     void this.recent.keep(r && [r.id]).then((undo) => (r ? this.recent.remove(r.id) : this.recent.clear()).then(() => this.refreshRecent()).then(back).then(() => undo && this.toast(r ? `${isolateText(r.name)}을(를) 최근 문서에서 지웠습니다.` : '최근 문서를 모두 지웠습니다.', 'info', RECENT_UNDO_MS, { label: '되돌리기', run: () => void undo().then(() => this.refreshRecent()) })));
@@ -880,13 +886,21 @@ export class StepApp {
     // 255차: 읽는 사이 다른 열기를 시작했으면 그만둔다(위 두 알림은 그 항목에 대한 사실이라 그대로 — 목록에서 지우기도)
     if (turn !== this.openSeq) return false;
     // 225차: 조각을 받지 못한 오류 알림의 「다시 시도」는 저장한 파일을 다시 읽어 처음부터(load)
-    const ok = await this.openFile(got.file, false, () => this.openRecent(r));
-    if (ok) void this.recent.touch(r.id).then(() => this.refreshRecent());
+    // 530차: 한 파일 한도(60 MB)를 넘는 항목 — 공유 받기가 넘기려고 넣어 둔 것(서비스 워커는 크기로 거절하지 않는다 — 2026-11-02 원칙)은 고르기·끌어 놓기처럼 연다
+    // (remember — 한도를 넘어 남기지 않고 같은 알림 「60 MB가 넘는 파일은 최근 문서에 남기지 않습니다.」). 잘 열면 목록에서 뺀다(✕와 같은 forgetRecent — 한도를 넘어
+    // 바이트를 읽지 않고 되돌리기 없이). 열지 못하면 작은 파일처럼 남겨 다시 누를 수 있게
+    const big = r.size > RECENT_MAX_SIZE;
+    const ok = await this.openFile(got.file, big, () => this.openRecent(r));
+    if (ok && big) this.forgetRecent(() => undefined, r);
+    else if (ok) void this.recent.touch(r.id).then(() => this.refreshRecent());
     return ok;
   }
 
-  /** 최근 문서를 id로 열기(공유 받기 — 서비스 워커가 넣은 파일) */
-  private async openRecentId(id: string): Promise<boolean> {
+  /**
+   * 최근 문서를 id로 열기(공유 받기 — 서비스 워커가 넣은 파일). 530차: files는 공유 시트가 넘긴 파일 수(?files= — 서비스 워커가 끌어 놓기와 같은 규칙으로 하나만 넣었다):
+   * 둘 이상이면 끌어 놓기와 같은 「한 번에 파일 하나만」 알림(전에는 첫 파일만 말없이 — STEP이 아니면 그 파일을 열다 실패)
+   */
+  private async openRecentId(id: string, files = 1): Promise<boolean> {
     const turn = ++this.openSeq;
     const list = await this.recent.list();
     if (turn !== this.openSeq) return false;
@@ -895,6 +909,7 @@ export class StepApp {
       this.toast('공유한 파일을 찾지 못했습니다.', 'warn');
       return false;
     }
+    if (files > 1) this.oneOfMany(r.name);
     return this.openRecent(r);
   }
 
@@ -4558,8 +4573,9 @@ export class StepApp {
     if (q.openError) this.showError([q.openError]);
     // 공유 받기(?recent=·?share-error=)는 한 번만: 주소에서 지운다(다시 읽어도 또 열지 않게). 302차: 빈 값도(이름이 있으면 — 알리고 지운다)
     if (q.recent !== null || q.shareError !== null) history.replaceState(history.state, '', withoutOnceParams(location.href));
+    // 530차: 이 판 서비스 워커는 크기로 거절하지 않는다(too-big은 새 판으로 바뀌기 전 옛 워커가 보낸 것 — 그 글 그대로)
     if (q.shareError !== null) this.toast(q.shareError === 'too-big' ? '공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.' : '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.', 'warn', 8000);
-    if (q.recent !== null) await this.openRecentId(q.recent);
+    if (q.recent !== null) await this.openRecentId(q.recent, q.files);
     // 다른 사이트 파일(opencad-site-kit/open-url — 포럼·메신저의 「이 파일 보기」 링크)은 받기 전에 확인 창. 취소하면 시작 화면 그대로, ?open은 한 번 쓰는 인자처럼 지운다
     // (새로 고쳐도 같은 창이 다시 뜨지 않게). 열면 ?open은 남긴다(같은 사이트처럼 새로 고침·북마크가 다시 연다 — 다시 묻는다)
     else if (q.open && q.openSite && !(await this.confirmSite(q.openSite, q.open))) history.replaceState(history.state, '', withoutOnceParams(location.href, ['open']));

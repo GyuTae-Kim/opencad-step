@@ -104,8 +104,10 @@ export interface StartQuery {
   sample: boolean;
   /** ?recent=<id> — 최근 문서(공유 받기로 넣은 파일) 바로 열기(302차: 빈 값이면 빈 글 — 없음이 아니다) */
   recent: string | null;
-  /** ?share-error=<까닭> — 공유 받기 실패(no-file·too-big·store, 302차: 빈 값이면 빈 글) */
+  /** ?share-error=<까닭> — 공유 받기 실패(no-file·store, 302차: 빈 값이면 빈 글; too-big은 530차 앞 판 서비스 워커만 — 이제 크기로 거절하지 않음) */
   shareError: string | null;
+  /** ?files=<수> — 530차: 공유 받기로 넘긴 파일 수(서비스 워커가 여럿 가운데 하나만 넣고 붙인다 — 둘 이상인 정수일 때만 있음) */
+  files?: number;
 }
 
 /** 같은 사이트에서 시작한 ?open 주소가 다른 사이트로 넘겨졌을 때(app.ts openUrl — 넘겨진 끝 주소 검사 openUrlFinalAllowed) */
@@ -131,6 +133,8 @@ export const OPEN_REFUSED: Record<OpenUrlRefusal, string> = {
 export function parseStartQuery(search: string, pageHref: string): StartQuery {
   const q = new URLSearchParams(search);
   const out: StartQuery = { open: null, openSite: null, openPage: null, openError: null, sample: q.has('sample'), recent: q.get('recent'), shareError: q.get('share-error') };
+  const files = Number(q.get('files'));
+  if (Number.isSafeInteger(files) && files > 1) out.files = files;
   const raw = q.get('open');
   if (raw === null) return out;
   const t = resolveOpenUrl(raw, pageHref);
@@ -145,10 +149,10 @@ export function parseStartQuery(search: string, pageHref: string): StartQuery {
 }
 
 /**
- * 한 번 쓰고 지울 시작 인자(?recent·?share-error)를 뺀 주소. names를 주면 그 인자들을 — 다른 사이트 파일 열기를 취소하면 ?open도 지운다
+ * 한 번 쓰고 지울 시작 인자(?recent·?share-error, 530차 ?files)를 뺀 주소. names를 주면 그 인자들을 — 다른 사이트 파일 열기를 취소하면 ?open도 지운다
  * (새로 고쳐도 같은 확인 창이 다시 뜨지 않게, 앱의 한 번 쓰는 인자 규칙과 같은 길)
  */
-export function withoutOnceParams(href: string, names: readonly string[] = ['recent', 'share-error']): string {
+export function withoutOnceParams(href: string, names: readonly string[] = ['recent', 'share-error', 'files']): string {
   const u = new URL(href);
   for (const n of names) u.searchParams.delete(n);
   return u.pathname + (u.searchParams.toString() ? `?${u.searchParams}` : '') + u.hash;

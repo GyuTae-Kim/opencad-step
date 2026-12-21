@@ -6,6 +6,8 @@
  *   손대지 않고 네트워크로 보낸다(바뀐 파일이 옛것으로 열리거나 큰 파일이 캐시에 쌓이지 않게).
  * - 새 판은 기다리다가(skipWaiting 없음) 페이지가 "새로 고침"을 고르면(SKIP_WAITING) 바뀐다.
  * - Android 공유 받기(share_target, POST …/share-target): 파일을 최근 문서 IndexedDB(opencad-step, 판 2)에 넣고 ?recent=<id>로 연다.
+ *   530차: 크기로 거절하지 않는다(2026-11-02 원칙 — 고르기·끌어 놓기처럼 연다. 60 MB가 넘으면 앱이 연 뒤 최근 문서에서 뺀다 — 넘기려고 잠깐 넣어 둘 뿐).
+ *   여럿이면 앱 끌어 놓기와 같이 이름으로 열 만한 첫 파일(없으면 첫 파일) 하나를 넣고 수를 붙인다(&files=n — 앱이 「한 번에 파일 하나만」 알림).
  * 돌려주는 글(첫 줄 주석 포함)은 sw.js에 그대로 들어간다 — 바꾸면 판 이름도 바뀐다.
  */
 
@@ -24,7 +26,9 @@ function thisVersion(html) {
   return (html.match(ASSET_REF) || []).every((a) => PRECACHE_PATHS.has(new URL(a, SCOPE).pathname));
 }
 const RECENT_DB = 'opencad-step';
-const RECENT_MAX_SIZE = 60 * 1024 * 1024;
+/** 530차: 이름으로 열 만한 파일(앱 files.ts isOpenableName — STEP·압축 STEP 확장자, 판정 이름은 archive.ts kindName처럼 보이지 않는 글자·끝 빈칸을 뺌) */
+const OPENABLE = /\\.(?:stp|step|p21|stpz|gz|zip)$/i;
+const INVISIBLE = /[\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]/g;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(new URL(u, self.registration.scope), { cache: 'reload' })))));
@@ -74,10 +78,13 @@ async function shareTarget(request) {
   const page = new URL('./', request.url);
   try {
     const form = await request.formData();
-    const file = form.getAll('file').find((f) => f && typeof f === 'object' && 'size' in f);
+    const files = form.getAll('file').filter((f) => f && typeof f === 'object' && 'size' in f);
+    const file = files.find((f) => OPENABLE.test(String(f.name).replace(INVISIBLE, '').trimEnd())) || files[0];
     if (!file) page.searchParams.set('share-error', 'no-file');
-    else if (file.size > RECENT_MAX_SIZE) page.searchParams.set('share-error', 'too-big');
-    else page.searchParams.set('recent', await putRecent(file));
+    else {
+      page.searchParams.set('recent', await putRecent(file));
+      if (files.length > 1) page.searchParams.set('files', String(files.length));
+    }
   } catch (e) {
     page.searchParams.set('share-error', 'store');
   }
