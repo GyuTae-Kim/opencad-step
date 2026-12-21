@@ -14,7 +14,7 @@ import type { PanelHost } from './panel';
 import { longTexts, type LongText } from './panelview';
 import { VList } from './treeview';
 
-// 226차: 표현·의미 PMI 종류 이름 표와 이름 함수는 panel.ts(첫 화면 JS)에서 글자 그대로 옮겼다 — 이 모듈(PMI 표)·아래 띠(panelview.ts)와 앱의 상태 막대 고른 PMI·
+// 226차: 표현·의미 PMI 종류 이름 표와 이름 함수는 panel.ts(첫 화면 JS)에서 글자 그대로 옮겼다 — 이 모듈(PMI 표)·아래 띠(panelview.ts)와 앱의 고른 PMI 이름표(pickLabel — 538차부터 상태 막대도)·
 // PMI 표 CSV(app.ts — 뷰어 조각에서 this.ent!)가 쓴다. 모두 문서가 있어야 부르고 문서는 뷰어(= 이 조각)를 만든 뒤에만 있다(app.ts showDoc)
 
 const PMI_TYPE: Record<string, string> = {

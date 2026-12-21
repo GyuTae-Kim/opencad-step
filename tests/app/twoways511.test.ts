@@ -35,6 +35,8 @@
  *    개체 측정 줄(「축 사이 거리 (원기둥 면 ↔ 원기둥 면)」)과 이름이 달랐다.
  * 537차 ⑩ · ⑱ 표현 PMI의 이름표: 3D에서 누른 것 · PMI 탭에서 누른 것 · 받은 보기 링크가 같은 「PMI 이름」(이름 없는 PMI는 「PMI 종류」 — 격리 띠 · 고른 것 카드) —
  *    전에는 3D에서 누른 길만 선 형상 이름(「폭 20」 · 이름 없으면 「PMI」)이라 격리한 보기 링크의 보낸 쪽 · 받는 쪽 격리 띠 이름이 달랐다(518차 남은 것).
+ * 538차 ⑲ 표현 PMI를 고른 상태 막대: 세 길이 같은 「고른 것: PMI 이름」 — 전에는 3D에서 누른 길만 틀 「고른 PMI: {0}」(「고른 PMI: 폭 20」)이라 여섯 PMI 모두 달랐다(537차 남은 것).
+ *    ⑳ 셈만: 간섭 쌍의 한쪽 · 둘 다를 검사 뒤 숨기고 쌍을 누르기 — 여러 개 고르기와 같은 512차 규칙(고르기는 숨김 그대로, 이것만 보기는 하나도 보이지 않을 때만 보임). 어긋남 0.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -1410,6 +1412,86 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       `이름 없는 파일 PMI 0: 3D ${same(`PMI ${I('폭 20')}`, 'iso:1;psel:0')} / 탭 ${same(`PMI ${I('폭 20')}`, 'iso:1;psel:0')} / 받은 링크 PMI ${I('폭 20')}`,
       `이름 없는 파일 PMI 1: 3D ${same(`PMI ${I('구멍 지름 4')}`, 'iso:1;psel:1')} / 탭 ${same(`PMI ${I('구멍 지름 4')}`, 'iso:1;psel:1')} / 받은 링크 PMI ${I('구멍 지름 4')}`,
       `이름 없는 파일 PMI 2: 3D ${same('PMI 글 주석', 'iso:1;psel:2')} / 탭 ${same('PMI 글 주석', 'iso:1;psel:2')} / 받은 링크 PMI 글 주석`,
+    ]);
+    await reset();
+  }, 60_000);
+
+  it('⑲ 538차 표현 PMI를 고른 상태 막대: 3D에서 누른 것 · PMI 탭에서 누른 것 · 받은 보기 링크(psel)가 같은 글 「고른 것: PMI 이름」(이름 없는 PMI는 「PMI 종류」), 막대 말풍선도 같음', async () => {
+    const { sampleStepText } = await import('../../src/app/sample');
+    // ⑱과 같은 두 파일(예제 · 글 주석 이름을 비운 예제)
+    const files = [sampleStepText(), sampleStepText().replace(/ANNOTATION_TEXT_OCCURRENCE\('[^']*'/, "ANNOTATION_TEXT_OCCURRENCE(''")];
+    /** 상태 막대 고른 것 칸(말풍선이 글과 다르면 함께 적는다) */
+    const bar = (): string => {
+      const s = root.querySelector<HTMLElement>('.status-sel')!;
+      return s.title === s.textContent ? s.textContent! : `${s.textContent} (말풍선 ${s.title})`;
+    };
+    const after = async (pick: () => Promise<unknown> | unknown): Promise<string> => {
+      app.selectKey(null);
+      await settle();
+      await pick();
+      await settle();
+      return bar();
+    };
+    const rows: string[] = [];
+    for (const [f, text] of files.entries()) {
+      expect(await app.openFile(fileOf(f ? 'noname.stp' : 'sample.stp', new TextEncoder().encode(text)), false)).toBe(true);
+      await settle();
+      for (const [i, p] of app.doc!.pmi.presentations.entries()) {
+        const three = await after(() => app.onPick({ kind: 'line', id: p.id, index: 0, point: [0, 0, 0] } as unknown as Pick3d));
+        const tabbed = await after(async () => (await tab('pmi'), await press(root.querySelectorAll<HTMLButtonElement>('.pmi-grid .vgrid-row .link-btn')[i]!)));
+        const linked = await after(() => app.applyViewLink(decodeViewLink(`#view=psel:${i}`)!));
+        rows.push(`${f ? '이름 없는 파일' : '예제'} PMI ${i}: ${[three, tabbed, linked].join(' | ')}`);
+      }
+    }
+    const I = (s: string): string => String.fromCharCode(0x2068) + s + String.fromCharCode(0x2069);
+    const all = (s: string): string => [s, s, s].join(' | ');
+    // 고치기 전: 3D 길만 「고른 PMI: 폭 20」(이름은 FSI · PDI로 갇힘) · 이름 없는 PMI는 「고른 PMI: 글 주석」(210 · 237차 틀) — 여섯 줄 모두 달랐다
+    expect(rows).toEqual([
+      `예제 PMI 0: ${all(`고른 것: PMI ${I('폭 20')}`)}`,
+      `예제 PMI 1: ${all(`고른 것: PMI ${I('구멍 지름 4')}`)}`,
+      `예제 PMI 2: ${all(`고른 것: PMI ${I('메모')}`)}`,
+      `이름 없는 파일 PMI 0: ${all(`고른 것: PMI ${I('폭 20')}`)}`,
+      `이름 없는 파일 PMI 1: ${all(`고른 것: PMI ${I('구멍 지름 4')}`)}`,
+      `이름 없는 파일 PMI 2: ${all('고른 것: PMI 글 주석')}`,
+    ]);
+    await reset();
+  }, 60_000);
+
+  it('⑳ 538차 셈만: 간섭 쌍의 한쪽 · 둘 다를 검사 뒤 숨기고 쌍을 누르면 여러 개 고르기와 같은 규칙 — 고르기는 숨김을 그대로, 이것만 보기는 하나도 보이지 않을 때만 보인다(512차)', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const v = app.viewer!;
+    const [B1, B2] = ['step-2', 'step-3'];
+    const pair = { a: B1, b: B2, count: 1, trisA: [0], trisB: [0] } as unknown as Parameters<StepApp['showInterference']>[0];
+    const shown = (): string => [B1, B2].map((id) => (v.isVisible(id) ? '●' : '○')).join('');
+    /** 숨긴 것(모델 트리 마디 — B1 0/1 · B2 0/2) → 고르는 길 */
+    const hides: Record<string, string[]> = { '한쪽(B2)': ['0/2'], '둘 다': ['0/1', '0/2'] };
+    const ways: Record<string, () => void> = { '간섭 쌍': () => app.showInterference(pair), '여러 개 고르기': () => app.toggleInSelection([B1, B2]) };
+    const rows: string[] = [];
+    for (const [why, keys] of Object.entries(hides))
+      for (const [way, pick] of Object.entries(ways)) {
+        await reset();
+        for (const k of keys) {
+          app.selectKey(k);
+          expect(app.hideSelection()).toBe(true);
+        }
+        app.selectKey(null);
+        await settle();
+        const before = shown();
+        pick();
+        await settle();
+        const picked = shown();
+        expect(app.isolateSelection()).toBe(true);
+        await settle();
+        rows.push(`${why} ${way}: ${before} → 고름 ${picked} → 이것만 보기 ${shown()}`);
+        app.unisolate();
+      }
+    // 두 길이 같은 줄(어긋남 0): 한쪽만 숨겼으면 숨긴 쪽은 그대로(조립 안에 일부러 숨긴 것을 되살리지 않음), 둘 다면 이것만 보기가 둘을 보인다
+    expect(rows).toEqual([
+      '한쪽(B2) 간섭 쌍: ●○ → 고름 ●○ → 이것만 보기 ●○',
+      '한쪽(B2) 여러 개 고르기: ●○ → 고름 ●○ → 이것만 보기 ●○',
+      '둘 다 간섭 쌍: ○○ → 고름 ○○ → 이것만 보기 ●●',
+      '둘 다 여러 개 고르기: ○○ → 고름 ○○ → 이것만 보기 ●●',
     ]);
     await reset();
   }, 60_000);
