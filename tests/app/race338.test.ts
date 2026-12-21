@@ -74,8 +74,8 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['A6', ['차례'], [[APP, /await nextPaint\(\);\s*if \(seq !== this\.loadSeq\) return false;\s*await this\.ensureViewer\(\);\s*if \(seq !== this\.loadSeq\) return false;/]]],
   ['A7', ['차례', '깃발'], [[APP, /if \(this\.recentReading === r\.id\) return false;\s*this\.recentReading = r\.id;\s*const turn = \+\+this\.openSeq;/]]],
   ['A8', ['차례'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(\);\s*if \(turn !== this\.openSeq\) return false;/]]],
-  // 파일 주소로 열기(openurl): ?open 갈래 앞에 다른 사이트 확인 창 갈래(A10) — 차례는 그대로
-  ['A9', ['차례'], [[APP, /if \(q\.recent !== null\) await this\.openRecentId\(q\.recent\);\s*(?:\/\/[^\n]*\n\s*)*else if \(q\.open && q\.openSite && !\(await this\.confirmSite\(q\.openSite, q\.open\)\)\) history\.replaceState\([^\n]*\n\s*else if \(q\.open\) await this\.openUrl\(q\.openPage \?\? q\.open\);\s*else if \(q\.sample\) await this\.openSample\(\);/]]],
+  // 파일 주소로 열기(openurl): ?open 갈래 앞에 다른 사이트 확인 창 갈래(A10) — 차례는 그대로. 530차: 공유 받기 파일 수(q.files — 「한 번에 파일 하나만」 알림)를 함께 넘김
+  ['A9', ['차례'], [[APP, /if \(q\.recent !== null\) await this\.openRecentId\(q\.recent, q\.files\);\s*(?:\/\/[^\n]*\n\s*)*else if \(q\.open && q\.openSite && !\(await this\.confirmSite\(q\.openSite, q\.open\)\)\) history\.replaceState\([^\n]*\n\s*else if \(q\.open\) await this\.openUrl\(q\.openPage \?\? q\.open\);\s*else if \(q\.sample\) await this\.openSample\(\);/]]],
   // 파일 주소로 열기(openurl): 다른 사이트 확인 창을 기다리는 동안 — 모달(밑 화면을 누를 수 없음)이고, 그새 끌어 놓은 파일이 열리면 그 열기가 상자를 닫아(load dlg·showDoc closeDialog)
   // 「취소」와 같은 길(받기 없이 ?open만 지움)
   ['A10', ['막음', '지금 상태로'], [[APP, /\{ onClose: \(\) => resolve\(ok\) \},/], [APP, /if \(dlg\) closeDialog\(\);/]]],

@@ -277,6 +277,7 @@
   "tests/app/seamextrude427.test.ts": 93,
   "tests/app/selectlive475.test.ts": 7150,
   "tests/app/sensory250.test.ts": 73,
+  "tests/app/share530.test.ts": 5600,
   "tests/app/shortcuts308.test.ts": 2889,
   "tests/app/shortsheet392.test.ts": 131,
   "tests/app/snap.test.ts": 144,

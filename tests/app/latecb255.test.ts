@@ -160,7 +160,8 @@ const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ]],
   ['O2', '최근 문서의 저장한 파일 읽기 뒤', ['고침'], [
     [APP, /const turn = \+\+this\.openSeq;\s*const got = await this\.recent\.read\(r\.id\);/],
-    [APP, /if \(turn !== this\.openSeq\) return false;\s*\/\/ 225차[^\n]*\n\s*const ok = await this\.openFile\(got\.file, false, \(\) => this\.openRecent\(r\)\);/],
+    // 530차: 한 파일 한도를 넘는 항목(공유 받기)은 고르기처럼 연다(remember = big — 그 사이 풀이 주석 줄과 big 한 줄)
+    [APP, /if \(turn !== this\.openSeq\) return false;\s*\/\/ 225차[^\n]*\n\s*(?:\/\/[^\n]*\n\s*)*const big = r\.size > RECENT_MAX_SIZE;\s*const ok = await this\.openFile\(got\.file, big, \(\) => this\.openRecent\(r\)\);/],
   ]],
   ['O3', '공유 받기의 최근 목록 읽기 뒤', ['고침'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(\);\s*if \(turn !== this\.openSeq\) return false;/]]],
   ['O4·O5', '예제·주소 입구도 차례를 잡고, 받기는 load 안(차례 뒤)', ['견줌', '거둠'], [

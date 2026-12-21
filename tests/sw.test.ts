@@ -137,7 +137,8 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect([...sw.stores.values()].flatMap((m) => [...m.keys()]).some((k) => k.includes('extra.html'))).toBe(false);
   });
 
-  it('공유 받기: 파일을 최근 문서 저장소에 넣고 ?recent=<id>로 보낸다, 60MB 넘으면 까닭을 붙인다', async () => {
+  // 530차: 크기로 거절하지 않는다(2026-11-02 원칙 — 전에는 60MB 넘으면 ?share-error=too-big), 여럿이면 이름으로 열 만한 첫 파일과 ?files=<수>(앱 동작은 tests/app/share530)
+  it('공유 받기: 파일을 최근 문서 저장소에 넣고 ?recent=<id>로 보낸다, 60MB 넘어도 넣고(530차), 여럿이면 열 만한 첫 파일과 ?files=<수>', async () => {
     const sw = runSw(() => new Response(''));
     const form = new FormData();
     form.append('file', new File(['ISO-10303-21;'], 'part.stp'));
@@ -146,8 +147,17 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect(res.headers.get('location')).toBe('https://x.test/app/en/?recent=part.stp%3A13');
     expect((sw.db['recent'] as Map<string, { name: string }>).get('part.stp:13')!.name).toBe('part.stp');
     expect(sw.db['recent-data']!.get('part.stp:13')).toBeInstanceOf(File);
-    const big = { size: 61 * 1024 * 1024, name: 'big.stp' };
-    const res2 = (await sw.fire(req('https://x.test/app/share-target', { method: 'POST', formData: async () => ({ getAll: () => [big] }) })))!;
-    expect(res2.headers.get('location')).toBe('https://x.test/app/?share-error=too-big');
+    // 넣기마다 새 워커(가짜 IndexedDB는 처음 여는 판만 흉내 낸다)
+    const shareTo = async (files: { size: number; name: string }[]) => {
+      const w = runSw(() => new Response(''));
+      const res = (await w.fire(req('https://x.test/app/share-target', { method: 'POST', formData: async () => ({ getAll: () => files }) })))!;
+      return [res.headers.get('location'), [...((w.db['recent'] as Map<string, unknown> | undefined)?.keys() ?? [])]];
+    };
+    expect(await shareTo([{ size: 61 * 1024 * 1024, name: 'big.stp' }])).toEqual(['https://x.test/app/?recent=big.stp%3A63963136', ['big.stp:63963136']]);
+    // 이름 판정은 앱 kindName처럼 보이지 않는 글자·끝 빈칸을 뺀다(「b.STP」 + U+200B + 빈칸) — 넣는 것은 그 하나
+    const b = 'b.STP\u200b ';
+    expect(await shareTo([{ size: 3, name: 'a.txt' }, { size: 4, name: b }, { size: 5, name: 'c.stp' }])).toEqual([`https://x.test/app/?${new URLSearchParams({ recent: `${b}:4`, files: '3' })}`, [`${b}:4`]]);
+    expect(await shareTo([{ size: 3, name: 'a.txt' }, { size: 4, name: 'b.txt' }])).toEqual(['https://x.test/app/?recent=a.txt%3A3&files=2', ['a.txt:3']]);
+    expect(await shareTo([])).toEqual(['https://x.test/app/?share-error=no-file', []]);
   });
 });
