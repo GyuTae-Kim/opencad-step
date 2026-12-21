@@ -51,8 +51,10 @@ const SITES: Record<string, Site[]> = {
     ['void this.openFile(', 3, 'P3'],
     ['void this.openSample()', 2, 'P4'],
     ['void this.openRecent(', 1, 'P6'],
-    ['void loadViewerCore().catch(() => undefined)', 1, 'P7'],
-    ['void loadViewerCore()', 1, 'P7'],
+    // 535차: 첫 문서 load의 코어 받기는 then의 둘째 인자로 거절을 받고(전과 같음 — 끝의 ensureViewer가 알림) 받으면 3D 보기를 만들어 본다 —
+    // 그 거절은 바로 뒤 catch가 받아 열기를 끊는다(거절 안 함). prepareViewer와 둘
+    ['void loadViewerCore()', 2, 'P7'],
+    ['this.ensureViewer().catch((e: unknown) => {', 1, 'P7'],
     ['.then(async () => {', 1, 'P7', true],
     ['.catch(() => undefined);', 1, 'P7', true],
     ["await import('./sample').catch(", 1, 'P4'],

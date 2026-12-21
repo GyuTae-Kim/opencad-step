@@ -1130,8 +1130,24 @@ export class StepApp {
     const t0 = performance.now();
     // 511차(350차 남은 것 — NC와 같은 글): 주소 열기는 첫 응답 전에도 받는 중 — 얼마나 걸릴지 모르니 모름 꼴(전에는 「파일 읽는 중」 0%에 멈춰 있었다)
     this.setLoading(input === 'url' ? { name, fraction: 0, stage: stageLabel('받기'), unknown: true } : { name, fraction: 0, stage: '파일 읽는 중' });
-    // 첫 문서면 3D 뷰어 코어를 읽기·해석과 함께 받기 시작한다(실패는 ensureViewer가 알린다)
-    if (!this.viewer) void loadViewerCore().catch(() => undefined);
+    // 첫 문서면 3D 뷰어 코어를 읽기·해석과 함께 받기 시작한다(실패는 ensureViewer가 알린다).
+    // 535차: 받으면 3D 보기도 그때 만든다 — 만들지 못하면(WebGL2 없음 등) 받기를 끊고 해석을 그만둬 그 까닭을 바로 알린다(전에는 큰 파일도 끝까지 읽고 해석한 뒤
+    // 올리는 단계에서야 알렸다). 받지 못한 조각(ChunkGone)과 올리는 단계에 든 뒤의 실패는 전처럼 아래 ensureViewer가 알린다
+    let noView: unknown = null;
+    if (!this.viewer)
+      void loadViewerCore().then(
+        () =>
+          this.ensureViewer().catch((e: unknown) => {
+            if (seq !== this.loadSeq || shown || e instanceof ChunkGone) return;
+            // 알림 글·기록은 올리는 단계의 실패와 같게(464차 글 · 'parse_error' — 전에 끝에서 알리던 그대로)
+            noView = e;
+            reading = false;
+            shown = true;
+            ac.abort();
+            this.client.cancel();
+          }),
+        () => undefined,
+      );
     // 350차(진행 표시 ①): 해석 진행이 놓일 자리 — 받기가 진행을 알렸으면 막대 앞 몫(READ_SHARE) 뒤
     let base = 0;
     try {
@@ -1142,6 +1158,8 @@ export class StepApp {
         base = READ_SHARE;
         if (seq === this.loadSeq) this.setLoading({ name, fraction: fraction * base, stage: stageLabel(got ? '받기' : stage), amount: got ? stage.slice(3) : undefined, unknown: !fraction });
       }, (n) => (name = n));
+      // 535차: 읽는 동안 3D 보기를 만들지 못했으면 해석하지 않는다(끊지 못하는 읽기 — 고른 파일. 그사이 다른 열기를 시작했으면 catch가 말없이 끝낸다)
+      if (noView) throw noView;
       // 공유용 HTML로 저장(saveShareHtml)이 품을 원본: 해석에 넘기면 바이트가 비워지므로(워커로 이전) 예제·주소로 받은 바이트는 그 전에 Blob으로 둔다.
       // 고른 파일(local)은 openFile이 그 File을 둔다(바이트를 두 벌 들지 않게). 다시 삼각화는 앞 문서의 것을 잇는다(carryDocState)
       const kept = input !== 'local' && buf.byteLength <= SHARE_LIMIT ? new Blob([buf]) : undefined;
@@ -1193,6 +1211,8 @@ export class StepApp {
       return true;
     } catch (e) {
       if (seq !== this.loadSeq) return false;
+      // 535차: 3D 보기를 만들지 못해 끊은 열기(받기 끊음 · 해석 그만둠)는 그 까닭으로
+      if (noView) e = noView;
       if (e instanceof ParseCancelled || (e instanceof DOMException && e.name === 'AbortError')) return false;
       // 286차(취소 — 271차와 같게): 다시 삼각화(곡면 품질 바꿈)나 여는 중 품질을 바꾼 열기가 실패하면 곡면 품질 설정도 남은 연 문서의 값으로 — 전에는 설정만 새 값으로 남아
       // (설정 상자·저장소) 연 문서와 어긋나고, 같은 값을 다시 골라도 바뀜이 없어 다시 하지 못했다(로컬 파일을 연 뒤 디스크에서 고치면 다시 읽기가 NotReadableError)
