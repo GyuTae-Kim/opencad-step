@@ -54,7 +54,8 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
  * 파일 → 멈춤 줄 수(346차 표 — 18줄·3파일). STEP STL 변환 쪽 tool.ts 둘(화면을 거둘 때 듣개를 한꺼번에 떼는 AbortController·abort() — 일 멈춤은 L17의
  * 해석 워커 멈춤이 client.ts L1 길을 그대로 쓴다)을 더해 20줄·4파일
  */
-const STOPS: Record<string, number> = { [APP]: 10, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2 };
+// 535차: 첫 문서를 여는 동안 3D 보기를 만들지 못하면 그 열기의 받기를 끊는 줄(ac.abort() — L1·L3과 같은 길, 해석은 client.cancel) 하나 더해 21줄
+const STOPS: Record<string, number> = { [APP]: 11, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';
@@ -82,7 +83,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
 ];
 
 describe('346차 1부: 긴 작업 표(소스 글)', () => {
-  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 20줄·4파일, src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
+  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 21줄·4파일, src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
     const got: Record<string, number> = {};
     let esc = 0;
     for (const f of tsFiles('src')) {
@@ -91,7 +92,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
       if (n) got[f] = n;
       if (f.startsWith('src/app/')) esc += lines.filter((l) => l.includes("'Escape'")).length;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 20, 7]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 21, 7]);
   });
 
   it('긴 작업 17마다 판정의 근거 원문이 있다 — 멈춤 9(STEP STL 변환 쪽 L17 더함)·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {
