@@ -12,6 +12,7 @@ const loaders: Record<string, () => Promise<{default: Record<string,string>}>> =
 async function loadLanguage(language: string): Promise<void> { if (loaders[language]) registerCatalog(language,(await loaders[language]()).default); }
 
 type RecordValue = { source: string; rendered: string };
+const hangulCount = (s: string): number => s.match(/[가-힣]/g)?.length ?? 0;
 /**
  * 211차(WCAG 3.1.2): 앱 글 칸(data-i18n-ui — 상태 막대 고른 것·묶음 이름표 칸·PMI 표 이름 버튼)은 틀이 잡은 값도 옮긴다(「고른 것: {0}」이 끼운 「부품 2개」·PMI 종류는
  * 앱 글인데 그대로 끼워 다른 언어에서 한국어로 남았다). 그 칸의 파일 글은 FSI…PDI로 갇혀 있으니(ftext.ts isolateText) 바깥 가둠 하나째(겹쳐 가둔 경로 글도 하나로)를
@@ -40,6 +41,16 @@ function uiTranslate(source: string, language: string): string {
   if (depth) keep(source.length);
   else masked += source.slice(from);
   let out = translate(masked, language, true);
+  // 536차: 「A → B」(상태 막대 고른 것 칸의 말풍선 — 두 점 측정의 붙잡은 종류 짝 「꼭짓점 → 끝점」을 칸 글 통째로 가진다)는 공용 번역기가 가르는 조각(「 · 」·「 | 」·「 — 」·
+  // 줄바꿈)이 아니라 사전 열쇠·틀에 맞지 않아 짝이 한국어로 남았다(칸의 글 마디는 짝 이름이 마디마다라 옮겨짐). 통째로 옮기고도 한글이 남으면 화살표 조각마다 옮겨
+  // 다시 잇는다(한글이 덜 남을 때만 — 공용 번역기의 줄마다 옮기기 꼴)
+  if (hangulCount(out) && masked.includes(' → ')) {
+    const parts = masked
+      .split(' → ')
+      .map((p) => translate(p, language, true))
+      .join(' → ');
+    if (hangulCount(parts) < hangulCount(out)) out = parts;
+  }
   kept.forEach((run, i) => (out = out.split(String.fromCharCode(0xe000 + i)).join(run)));
   return out;
 }
