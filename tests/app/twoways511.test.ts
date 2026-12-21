@@ -33,6 +33,8 @@
  *    (셈만 — 고치기 전에도 다른 것 0).
  * 529차 ⑭ · ⑮ 종류 칸 이름도 띠 머리의 이름(「원기둥 면」 · 「원 모서리」)과 견준다 — 전에는 「면 cylinder #12」 · 「모서리 circle #9」(해석기 낱말)라 띠 · 같은 CSV의
  *    개체 측정 줄(「축 사이 거리 (원기둥 면 ↔ 원기둥 면)」)과 이름이 달랐다.
+ * 537차 ⑩ · ⑱ 표현 PMI의 이름표: 3D에서 누른 것 · PMI 탭에서 누른 것 · 받은 보기 링크가 같은 「PMI 이름」(이름 없는 PMI는 「PMI 종류」 — 격리 띠 · 고른 것 카드) —
+ *    전에는 3D에서 누른 길만 선 형상 이름(「폭 20」 · 이름 없으면 「PMI」)이라 격리한 보기 링크의 보낸 쪽 · 받는 쪽 격리 띠 이름이 달랐다(518차 남은 것).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -830,6 +832,9 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       ['부품과 PMI 흐리게', () => (app.selectKey('0/0'), app.toggleInSelection([ids[0]!]), app.isolateSelection('dim'))],
       ['PMI 격리 뒤 부품을 고름', async () => (await pmiRow(1), app.isolateSelection(), app.selectKey('0/1'))],
       ['부품 격리 뒤 PMI를 고름', async () => (app.selectKey('0/0'), app.isolateSelection(), await pmiRow(1))],
+      // 537차: 3D에서 누른 PMI(전에는 보낸 쪽 격리 띠가 선 형상 이름 「폭 20」, 받는 쪽은 「PMI 폭 20」)
+      ['3D에서 누른 PMI 격리', () => (app.onPick({ kind: 'line', id: ids[0]!, index: 0, point: [0, 0, 0] } as unknown as Pick3d), app.isolateSelection())],
+      ['3D에서 누른 PMI 흐리게', () => (app.onPick({ kind: 'line', id: ids[2]!, index: 0, point: [0, 0, 0] } as unknown as Pick3d), app.isolateSelection('dim'))],
     ];
     /** 받는 쪽이 이미 다른 부품을 흐리게 보던 채(열린 문서에서 해시만 바뀜 — 앞서 고른 것을 남긴 받는 쪽은 518차 ⑪이 따로 봄) */
     const dirty = async (): Promise<void> => {
@@ -868,6 +873,8 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       '부품과 PMI 흐리게': 'sel:0/0;dim:1;psel:0',
       'PMI 격리 뒤 부품을 고름': 'sel:0/1;piso:1',
       '부품 격리 뒤 PMI를 고름': 'iso:0/0;psel:1',
+      '3D에서 누른 PMI 격리': 'iso:1;psel:0',
+      '3D에서 누른 PMI 흐리게': 'dim:1;psel:2',
     });
     // 이 문서에 없는 PMI 번호: 하나도 없으면 「고른 것은 이 문서에 없습니다」, 일부면 「일부」(446차 · 445차 안내와 같은 규칙)
     await open();
@@ -1345,6 +1352,66 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       app.togglePanel(was.panel);
     }
     expect(got).toEqual([]);
+  }, 60_000);
+
+  it('⑱ 537차 표현 PMI의 이름표: 3D에서 누른 것 · PMI 탭에서 누른 것 · 받은 보기 링크가 같은 「PMI 이름」(격리 띠 · 고른 것 카드), 이름 없는 PMI는 「PMI 종류」', async () => {
+    const { sampleStepText } = await import('../../src/app/sample');
+    const selink = await import('../../src/app/selink');
+    // 예제와 글 주석 이름을 비운 예제(이름 없는 PMI — 해석기는 선 형상 이름을 「PMI」로 둔다)
+    const files = [sampleStepText(), sampleStepText().replace(/ANNOTATION_TEXT_OCCURRENCE\('[^']*'/, "ANNOTATION_TEXT_OCCURRENCE(''")];
+    const was = app.snapshot().panelOpen;
+    /** 고른 것 카드 제목(패널을 닫으면 띠에 — 147차 넓은 화면은 띠 글 칸이 숨지만 글은 같다) · 이것만 보기 격리 띠 이름 · 그 보기 링크 */
+    const labels = async (pick: () => Promise<unknown> | unknown): Promise<string[]> => {
+      app.togglePanel(true);
+      app.selectKey(null);
+      await settle();
+      await pick();
+      await settle();
+      app.togglePanel(false);
+      await settle();
+      const card = root.querySelector('.measure-bar .mb-name')?.textContent ?? '';
+      app.togglePanel(true);
+      expect(app.isolateSelection()).toBe(true);
+      await settle();
+      const iso = root.querySelector('.iso-text')?.textContent ?? '';
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      app.unisolate();
+      app.selectKey(null);
+      await settle();
+      return [card, iso, decodeURIComponent(hash).replace(/^#view=cam:[^;]*;?/, '')];
+    };
+    const rows: string[] = [];
+    for (const [f, text] of files.entries()) {
+      expect(await app.openFile(fileOf(f ? 'noname.stp' : 'sample.stp', new TextEncoder().encode(text)), false)).toBe(true);
+      await settle();
+      const pres = app.doc!.pmi.presentations;
+      expect(pres.map((p) => !!p.name)).toEqual(f ? [true, true, false] : [true, true, true]);
+      for (const [i, p] of pres.entries()) {
+        const three = await labels(() => app.onPick({ kind: 'line', id: p.id, index: 0, point: [0, 0, 0] } as unknown as Pick3d));
+        const tabbed = await labels(async () => (await tab('pmi'), await press(root.querySelectorAll<HTMLButtonElement>('.pmi-grid .vgrid-row .link-btn')[i]!)));
+        // 받는 쪽: 3D 길의 링크를 열린 문서에 건다
+        await app.applyViewLink(decodeViewLink(`#view=${three[2]}`)!);
+        await settle();
+        const got = root.querySelector('.iso-text')?.textContent ?? '';
+        app.unisolate();
+        app.selectKey(null);
+        await settle();
+        rows.push(`${f ? '이름 없는 파일' : '예제'} PMI ${i}: 3D ${three.join(' | ')} / 탭 ${tabbed.join(' | ')} / 받은 링크 ${got}`);
+      }
+    }
+    app.togglePanel(was);
+    await settle();
+    const I = (s: string): string => String.fromCharCode(0x2068) + s + String.fromCharCode(0x2069);
+    const same = (label: string, link: string): string => `${label} | ${label} | ${link}`;
+    expect(rows).toEqual([
+      `예제 PMI 0: 3D ${same(`PMI ${I('폭 20')}`, 'iso:1;psel:0')} / 탭 ${same(`PMI ${I('폭 20')}`, 'iso:1;psel:0')} / 받은 링크 PMI ${I('폭 20')}`,
+      `예제 PMI 1: 3D ${same(`PMI ${I('구멍 지름 4')}`, 'iso:1;psel:1')} / 탭 ${same(`PMI ${I('구멍 지름 4')}`, 'iso:1;psel:1')} / 받은 링크 PMI ${I('구멍 지름 4')}`,
+      `예제 PMI 2: 3D ${same(`PMI ${I('메모')}`, 'iso:1;psel:2')} / 탭 ${same(`PMI ${I('메모')}`, 'iso:1;psel:2')} / 받은 링크 PMI ${I('메모')}`,
+      `이름 없는 파일 PMI 0: 3D ${same(`PMI ${I('폭 20')}`, 'iso:1;psel:0')} / 탭 ${same(`PMI ${I('폭 20')}`, 'iso:1;psel:0')} / 받은 링크 PMI ${I('폭 20')}`,
+      `이름 없는 파일 PMI 1: 3D ${same(`PMI ${I('구멍 지름 4')}`, 'iso:1;psel:1')} / 탭 ${same(`PMI ${I('구멍 지름 4')}`, 'iso:1;psel:1')} / 받은 링크 PMI ${I('구멍 지름 4')}`,
+      `이름 없는 파일 PMI 2: 3D ${same('PMI 글 주석', 'iso:1;psel:2')} / 탭 ${same('PMI 글 주석', 'iso:1;psel:2')} / 받은 링크 PMI 글 주석`,
+    ]);
+    await reset();
   }, 60_000);
 
   it('⑯ 525차 같은 파일을 여는 길 아홉이 같은 문서를 열고, 앞 문서의 숨김 · 격리 · 고른 면 · 단면 · 분해를 다시 열기에 남기지 않는다(이름에 한글 · 빈칸 · 「#」 · %)', async () => {
