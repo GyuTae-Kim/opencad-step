@@ -7,7 +7,9 @@
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
 
+import { faceKindLabel } from './faces';
 import { fmtCount } from './format';
+import { edgeTitle } from './measure';
 
 export { imageFileName } from './filename';
 export { imageSizeLabel } from './format';
@@ -193,6 +195,8 @@ export type MeasureRecord =
  * 두 배였고 반각 · 작은 반지름은 없었다. 넓이 · 둘레 칸은 단위 칸이 없어 머리에 단위(「넓이 (mm²)」 — 띠는 「넓이 12 mm²」)
  * 525차(모서리 줄을 같은 꼴로 견줌): 종류 칸에 띠의 타원 짧은 반지름(「r…」 — 원환 면 줄 꼴)과 원호의 호 각(「…°」)도 — 전에는 반지름 하나뿐이라 타원은 짧은 반지름이
  * 없고 원호는 호 각이 없어 한 바퀴 원과 가를 수 없었다(값 칸은 그대로 길이 — 띠의 둘레 · 호 길이 · 길이)
+ * 529차: 고른 면 · 모서리 줄의 종류 칸 이름은 측정 띠 · 고르기 목록과 같은 이름(faces.ts faceKindLabel · measure.ts edgeTitle — 「원기둥 면 #12」 · 「원 모서리 #9」, 화면 언어로).
+ * 전에는 「면 cylinder #12」 · 「모서리 circle #9」처럼 해석기 낱말이라 같은 CSV의 개체 측정 줄(「축 사이 거리 (원기둥 면 ↔ 원기둥 면)」)과도 달랐고 다른 언어에서도 영어 낱말로 남았다
  */
 export function measureRows(records: readonly MeasureRecord[], f: { factor: number; unit: string }, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = f.unit;
@@ -211,12 +215,14 @@ export function measureRows(records: readonly MeasureRecord[], f: { factor: numb
       const cone = r.kind === 'cone' && r.halfAngleDeg !== undefined;
       const minor = ring && r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : '';
       const value = dia ? sc(R * 2) : ring ? sc(R) : cone ? deg(r.halfAngleDeg!) : '';
-      rows.push([i + 1, `${label('면')} ${r.kind} #${r.stepId}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
+      rows.push([i + 1, `${label(faceKindLabel(r.kind))} #${r.stepId}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
     } else if (r.type === 'entity') rows.push([i + 1, `${label(r.label)} (${label(r.a)} ↔ ${label(r.b)})${r.approx ? ' ≈' : ''}`, r.unit === 'angle' ? deg(r.value) : sc(r.value), r.unit === 'angle' ? '°' : u, '', '', '', '', '', '', '']);
     // 모서리: 값 = 길이, 원·원호·타원이면 종류 칸에 반지름(타원은 긴 반지름 R과 짧은 반지름 r), 원호는 호 각
     else {
       const ring = `${r.radius !== undefined ? ` R${num(sc(r.radius))}` : ''}${r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : ''}${r.sweepDeg !== undefined ? ` ${num(deg(r.sweepDeg))}°` : ''}`;
-      rows.push([i + 1, `${label('모서리')} ${r.kind} #${r.stepId}${ring}`, sc(r.length), u, '', '', '', '', '', '', '']);
+      // 기록의 원은 호 각이 없으면 한 바퀴(app.ts는 한 바퀴가 아닌 원만 sweepDeg를 남긴다 — 띠의 「원 모서리」 · 「원호 모서리」와 같은 판정)
+      const title = edgeTitle({ kind: r.kind, sweepDeg: r.kind === 'circle' ? (r.sweepDeg ?? 360) : r.sweepDeg });
+      rows.push([i + 1, `${label(title)} #${r.stepId}${ring}`, sc(r.length), u, '', '', '', '', '', '', '']);
     }
   });
   return rows;

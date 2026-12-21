@@ -31,6 +31,8 @@
  * 525차 ⑯ 같은 파일(이름에 한글 · 빈칸 · 「#」 · %)을 여는 길 아홉(고르기 · 끌어 놓기 · 최근 문서 · 공유용 HTML 받는 쪽 · 주소 셋 · ZIP · gzip)이 같은 문서
  *    (부품 · 레이어 · PMI · 경고 · 단위 · 처음 카메라 · 이름)를 열고, 앞 문서를 숨김 · 격리 · 고른 면 · 단면 · 분해로 바꾼 뒤 어느 길로 다시 열어도 그 상태가 남지 않는다
  *    (셈만 — 고치기 전에도 다른 것 0).
+ * 529차 ⑭ · ⑮ 종류 칸 이름도 띠 머리의 이름(「원기둥 면」 · 「원 모서리」)과 견준다 — 전에는 「면 cylinder #12」 · 「모서리 circle #9」(해석기 낱말)라 띠 · 같은 CSV의
+ *    개체 측정 줄(「축 사이 거리 (원기둥 면 ↔ 원기둥 면)」)과 이름이 달랐다.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -1090,7 +1092,7 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     // 끊긴 파일(앞 80 %)은 정육면체 하나만(삼각형 12) — 결과 줄 밑 경고가 그것을 알린다
     expect(counts).toEqual(['clean.stp 삼각형 24 경고 0', 'mid.stp 삼각형 12 경고 1', 'cut.stp.gz 삼각형 24 경고 1', 'syntax.stp 삼각형 24 경고 1', 'bad.stp 삼각형 12 경고 2', 'asm.stp 삼각형 12 경고 1', 'cut.zip 삼각형 24 경고 2']);
   }, 60_000);
-  it('⑭ 524차 측정 기록 CSV를 다시 읽으면 고른 면 줄이 측정 띠와 같다: 값 · 단위 칸은 띠의 주요 치수(Ø · R과 작은 반지름 · 반각), 넓이 · 둘레는 머리 칸 단위로(mm · in)', async () => {
+  it('⑭ 524차 측정 기록 CSV를 다시 읽으면 고른 면 줄이 측정 띠와 같다: 값 · 단위 칸은 띠의 주요 치수(Ø · R과 작은 반지름 · 반각), 넓이 · 둘레는 머리 칸 단위로(mm · in), 529차 종류 칸 이름은 띠의 면 이름', async () => {
     const w = new StepText();
     // 원뿔 반각 30°(밑면 반지름 4, 높이 4√3), 정육면체는 옆에(X 40)
     w.product('faces', [cylinder(w, 6, 10), cone(w, 4, 4 * Math.sqrt(3)), sphere(w, 5), torus(w, 20, 3), cube(w, 10, [40, 0, 0], 'box').solid], w.context('mm'));
@@ -1125,11 +1127,14 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
           }
         expect([...at.keys()].sort()).toEqual([...kinds].sort());
         const band: string[] = [];
+        // 529차: 띠 머리의 종류 이름(measure.ts faceSummary kind — 「원기둥 면」)
+        const names: string[] = [];
         for (const k of kinds) {
           const [id, t] = at.get(k)!;
           app.onPick({ kind: 'mesh', id, index: t, point: [0, 0, 0] } as unknown as Pick3d);
           await settle();
           band.push(root.querySelector('.mb-text')!.textContent!);
+          names.push(root.querySelector('.mb-text .mb-value > span')!.textContent!);
         }
         csvs.length = 0;
         await app.copyMeasureCsv();
@@ -1155,6 +1160,9 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
             shown[4] === '-' ? '-' : `둘레 ${n(r[10]!)} ${unitOf(10)}`,
           ];
           if (JSON.stringify(csv) !== JSON.stringify(shown)) got.push(`${unit} ${kinds[i]}: 띠 ${shown.join(' | ')} · CSV ${csv.join(' | ')}`);
+          // 529차: 종류 칸은 「띠 이름 #STEP 번호…」(전에는 「면 cylinder #12」 — 해석기 낱말)
+          const name = r[1]!.replace(/ #\d+( .*)?$/, '');
+          if (name !== names[i]) got.push(`${unit} ${kinds[i]}: 띠 이름 ${names[i]} · CSV 종류 ${r[1]}`);
         });
         app.toggleFaceMode(false);
       }
@@ -1164,7 +1172,7 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     expect(got).toEqual([]);
   }, 60_000);
 
-  it('⑮ 525차 측정 기록 CSV를 다시 읽으면 모서리 줄이 측정 띠와 같다: 반지름 · 짧은 반지름(타원) · 호 각(원호) · 길이(한 바퀴 원 · 원호 · 타원 · 직선 · B-스플라인 × mm · in)', async () => {
+  it('⑮ 525차 측정 기록 CSV를 다시 읽으면 모서리 줄이 측정 띠와 같다: 반지름 · 짧은 반지름(타원) · 호 각(원호) · 길이(한 바퀴 원 · 원호 · 타원 · 직선 · B-스플라인 × mm · in), 529차 종류 칸 이름은 띠의 모서리 이름', async () => {
     const w = new StepText();
     const mm = w.context('mm');
     // 원호 판: 중심 (0, -30, 0), 반지름 5, 0° → 100° 원호와 중심을 잇는 직선 둘
@@ -1216,11 +1224,14 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
         expect([...at.keys()].sort()).toEqual([...kinds].sort());
         d.measureLog.length = 0;
         const band: [string, string][] = [];
+        // 529차: 띠 머리의 모서리 이름(measure.ts edgeTitle — 「원 모서리」 · 「원호 모서리」)
+        const names: string[] = [];
         for (const k of kinds) {
           const [id, seg] = at.get(k)!;
           app.onPick({ kind: 'edge', id, index: seg, point: [0, 0, 0] } as unknown as Pick3d);
           await settle();
           band.push([root.querySelector('.mb-text .mb-value')!.textContent!, root.querySelector('.mb-text .mb-sub')?.textContent ?? '']);
+          names.push(root.querySelector('.mb-text .mb-value > span')!.textContent!);
         }
         csvs.length = 0;
         await app.copyMeasureCsv();
@@ -1240,6 +1251,8 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
           csv.push(`${n(value)} ${u}`);
           const b = shown(band[i]!);
           if (JSON.stringify(csv) !== JSON.stringify(b)) got.push(`${unit} ${kinds[i]}: 띠 ${b.join(' | ')} · CSV ${csv.join(' | ')}`);
+          const name = kind.replace(/ #\d+( .*)?$/, '');
+          if (name !== names[i]) got.push(`${unit} ${kinds[i]}: 띠 이름 ${names[i]} · CSV 종류 ${kind}`);
         });
         app.toggleFaceMode(false);
       }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell, imageFileName, imageSizeLabel, measureRows, meshesToObj, meshesToStl, toCsv } from '../../src/app/export';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { csvCell, imageFileName, imageSizeLabel, measureRows, meshesToObj, meshesToStl, toCsv, type MeasureRecord } from '../../src/app/export';
+import { faceKindLabel } from '../../src/app/faces';
+import { edgeTitle } from '../../src/app/measure';
 import { decodeViewLink, encodeViewLink, viewUrl } from '../../src/app/viewlink';
 
 const tri = (extra: Record<string, unknown> = {}) => ({ id: 't', name: 'part a', positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]), color: [1, 1, 1, 1] as [number, number, number, number], ...extra });
@@ -57,9 +61,9 @@ describe('내보내기: STL·OBJ·CSV', () => {
     expect(rows[1]!.slice(0, 5)).toEqual([1, '거리', 1, 'in', 1]);
     expect(rows[2]![2]).toBeCloseTo(4 / 25.4, 9);
     expect(String(rows[2]![9]).startsWith('≈')).toBe(true);
-    // 모서리: 값은 길이, 원은 종류 칸에 반지름(표시 단위)
-    expect(rows[3]!.slice(0, 4)).toEqual([3, '모서리 circle #9 R1', 2, 'in']);
-    expect(rows[4]!.slice(0, 4)).toEqual([4, '모서리 line #11', 0.5, 'in']);
+    // 모서리: 값은 길이, 원은 종류 칸에 반지름(표시 단위). 529차: 종류 이름은 측정 띠와 같은 이름(호 각이 없는 원 기록은 한 바퀴 — 「원 모서리」)
+    expect(rows[3]!.slice(0, 4)).toEqual([3, '원 모서리 #9 R1', 2, 'in']);
+    expect(rows[4]!.slice(0, 4)).toEqual([4, '직선 모서리 #11', 0.5, 'in']);
     // 개체 측정: 이름표(두 개체), 길이는 표시 단위·각은 도, 근삿값은 ≈
     expect(rows[5]!.slice(0, 4)).toEqual([5, '축 사이 거리 (원기둥 면 ↔ 원기둥 면)', 2, 'in']);
     expect(rows[6]!.slice(0, 4)).toEqual([6, '면 사이 각 (평면 ↔ 평면)', 45, '°']);
@@ -79,10 +83,10 @@ describe('내보내기: STL·OBJ·CSV', () => {
     );
     expect(rows.map((r) => r.slice(1, 4))).toEqual([
       ['종류', '값', '단위'],
-      ['면 sphere #1', 10, 'mm (Ø)'],
-      ['면 torus #2 r3', 20, 'mm (R)'],
-      ['면 cone #3', 30, '°'],
-      ['면 plane #4', '', ''],
+      ['구 면 #1', 10, 'mm (Ø)'],
+      ['원환 면 #2 r3', 20, 'mm (R)'],
+      ['원뿔 면 #3', 30, '°'],
+      ['평면 #4', '', ''],
     ]);
     expect(rows[0]!.slice(9)).toEqual(['넓이 (mm²)', '둘레 (mm)']);
     expect(measureRows([], { factor: 1, unit: '' })[0]!.slice(9)).toEqual(['넓이', '둘레']);
@@ -98,10 +102,42 @@ describe('내보내기: STL·OBJ·CSV', () => {
       { factor: 1 / 25.4, unit: 'in' },
     );
     expect(rows.slice(1).map((r) => r.slice(1, 4))).toEqual([
-      ['모서리 ellipse #1 R1 r0.5', 1, 'in'],
-      ['모서리 circle #2 R1 100°', 2, 'in'],
-      ['모서리 circle #3 R1', 2, 'in'],
+      ['타원 모서리 #1 R1 r0.5', 1, 'in'],
+      ['원호 모서리 #2 R1 100°', 2, 'in'],
+      ['원 모서리 #3 R1', 2, 'in'],
     ]);
+  });
+
+  it('529차 종류 칸 이름은 측정 띠 · 고르기 목록과 같은 이름(faceKindLabel · edgeTitle)이고 화면 언어 사전으로 옮겨진다 — 해석기 낱말(cylinder · circle)이 남지 않는다', () => {
+    const face = { area: 1, perimeter: 1, exact: true } as const;
+    const faceKinds = ['plane', 'cylinder', 'cone', 'sphere', 'torus', 'revolution', 'extrusion', 'bspline', 'offset', 'polygon', 'triangulated', 'unknown'];
+    const records: MeasureRecord[] = [
+      ...faceKinds.map((kind, i): MeasureRecord => ({ type: 'face', kind, stepId: i + 1, ...face })),
+      { type: 'edge', kind: 'line', stepId: 21, length: 1 },
+      { type: 'edge', kind: 'circle', stepId: 22, length: 1, radius: 1 },
+      { type: 'edge', kind: 'circle', stepId: 23, length: 1, radius: 1, sweepDeg: 90 },
+      { type: 'edge', kind: 'ellipse', stepId: 24, length: 1, radius: 2, minorRadius: 1 },
+      { type: 'edge', kind: 'bspline', stepId: 25, length: 1 },
+      { type: 'edge', kind: 'other', stepId: 26, length: 1 },
+    ];
+    const names = measureRows(records, { factor: 1, unit: 'mm' })
+      .slice(1)
+      .map((r) => String(r[1]));
+    // 띠 · 고르기 목록이 쓰는 이름 그대로(앱의 모서리 기록은 한 바퀴 원에 호 각을 남기지 않는다 — 띠의 「원 모서리」)
+    const band = [...faceKinds.map((k) => faceKindLabel(k)), ...['line', 'circle', 'circle', 'ellipse', 'bspline', 'other'].map((kind, i) => edgeTitle({ kind, sweepDeg: kind === 'circle' ? (i === 1 ? 360 : 90) : undefined }))];
+    expect(names.map((n) => n.replace(/ #\d+.*$/, ''))).toEqual(band);
+    expect(names.slice(12)).toEqual(['직선 모서리 #21', '원 모서리 #22 R1', '원호 모서리 #23 R1 90°', '타원 모서리 #24 R2 r1', 'B-스플라인 모서리 #25', '곡선 모서리 #26']);
+    // 사전 넷(en · de · ja · zh-CN)에 이름이 모두 있고, 옮긴 종류 칸은 띠 이름의 번역 그대로(해석기 낱말 · 한국어가 남지 않는다)
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
+      const dict = JSON.parse(readFileSync(join(__dirname, `../../site/locales/${lang}.json`), 'utf8')) as Record<string, string>;
+      const missing = [...new Set(band)].filter((k) => !dict[k]);
+      expect(missing, lang).toEqual([]);
+      const shown = measureRows(records, { factor: 1, unit: 'mm' }, (k) => dict[k] ?? k)
+        .slice(1)
+        .map((r) => String(r[1]));
+      expect(shown.map((n) => n.replace(/ #\d+.*$/, '')), lang).toEqual(band.map((k) => dict[k]));
+      if (lang === 'en') expect(shown.slice(0, 2)).toEqual(['Plane #1', 'Cylindrical surface #2']);
+    }
   });
 });
 

@@ -66,7 +66,8 @@ const APP: Record<string, string[]> = {
   ],
   // 223차: 아래 띠 줄(고른 면·모서리·두 점 거리)은 panel.ts에서 뷰어 조각의 panelview.ts로 옮겨 원문도 그 파일에(아래 틀 글도)
   'panelview.ts': ['거리 ', '고른 모서리 ', '고른 면 ', '큰 반지름', '반지름', '중심', '축 위 점', '화면용 삼각형으로 잰 근삿값입니다(B-스플라인 등).'],
-  'export.ts': ['순번', '종류', '값', '단위', '점 A', '점 B', '넓이', '둘레', '거리', '면', '모서리'],
+  // 529차: CSV 고른 면 · 모서리 줄의 종류 이름은 띠와 같은 faces.ts faceKindLabel · measure.ts edgeTitle(BUNDLE) — export.ts에 「면」 · 「모서리」 원문이 없다
+  'export.ts': ['순번', '종류', '값', '단위', '점 A', '점 B', '넓이', '둘레', '거리'],
 };
 /** 앱 쪽 틀 글(앞머리가 원문 파일에 있는지)과 실제 꼴 값을 끼운 글 */
 const FILLED: [file: string, head: string, texts: string[]][] = [
