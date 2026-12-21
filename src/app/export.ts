@@ -7,6 +7,7 @@
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
 
+import { MAX_DECIMALS } from './display';
 import { faceKindLabel } from './faces';
 import { fmtCount } from './format';
 import { edgeTitle } from './measure';
@@ -147,8 +148,13 @@ export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD STEP v
   return `${out.join('\n')}\n`;
 }
 
+/**
+ * CSV 수 칸: 유효 숫자 9자리. 532차: 1,000부터는 소수 MAX_DECIMALS(6)자리 — 화면(측정 띠 · 상태 막대 · 패널)은 정수 자리를 모두 보이고 설정 소수 자리(기본 3, 6까지)를 붙이는데,
+ * 9자리로 자르면 1 m²(1,000,000 mm²)부터 면 넓이의 끝 소수를, 10억 mm²부터는 정수 끝자리까지(띠 2,086,563,033.022 → CSV 2086563030) 잃었고, 소수 6자리 설정에서는
+ * 1,000 mm부터 길이 · 거리의 끝 소수가 띠와 달랐다(다시 읽어 화면 수 꼴로 견줌 — 1,000 안은 9자리가 이미 소수 6자리를 넘는다)
+ */
 function num(v: number): string {
-  return Number.isFinite(v) ? String(Number(v.toPrecision(9))) : '0';
+  return Number.isFinite(v) ? String(Number(Math.abs(v) < 1e3 ? v.toPrecision(9) : v.toFixed(MAX_DECIMALS))) : '0';
 }
 
 /**
@@ -200,9 +206,9 @@ export type MeasureRecord =
  */
 export function measureRows(records: readonly MeasureRecord[], f: { factor: number; unit: string }, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = f.unit;
-  // 단위 배율에서 생기는 끝자리 오차(0.9999999999999999)를 지운다
+  // 단위 배율에서 생기는 끝자리 오차(0.9999999999999999)를 지운다 — 532차: 유효 숫자 15자리(12자리는 소수 3자리 설정에서 10억 mm, 6자리 설정에서 100만 mm부터 화면에 보이는 끝 소수를 잘랐다)
   const k0 = f.factor;
-  const sc = (x: number) => Number((x * k0).toPrecision(12));
+  const sc = (x: number) => Number((x * k0).toPrecision(15));
   // 각(도 — 단위 배율 없음): 개체 측정 각 · 원뿔 반각
   const deg = (x: number) => Number(x.toPrecision(12));
   const rows: (string | number)[][] = [[label('순번'), label('종류'), label('값'), label('단위'), 'dx', 'dy', 'dz', label('점 A'), label('점 B'), `${label('넓이')}${u ? ` (${u}²)` : ''}`, `${label('둘레')}${u ? ` (${u})` : ''}`]];

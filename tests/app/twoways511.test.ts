@@ -39,7 +39,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pick3d } from 'opencad-viewer3d';
 import { StepApp } from '../../src/app/app';
-import { QUALITY_OPTIONS } from '../../src/app/display';
+import { QUALITY_OPTIONS, type DisplaySettings } from '../../src/app/display';
 import { selectionItemIds } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
@@ -1258,6 +1258,91 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       }
     } finally {
       delete own.deliver;
+    }
+    expect(got).toEqual([]);
+  }, 60_000);
+
+  it('⑰ 532차 큰 값(1 m² 넘는 면 넓이 · 1,000 mm 넘는 길이 · 2×10⁹ mm² 면)은 측정 띠 · 상태 막대 · 질량 속성 패널과 측정 기록 CSV(다시 읽어 화면 수 꼴로)가 같은 자리 수(소수 3 · 6자리)', async () => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    // 한 변 1234.567891 mm(면 넓이 1,524,157.… mm² — 정수 일곱 자리)와 45678.912345 mm(면 넓이 2,086,…,… mm² — 정수 열 자리) 정육면체
+    const S = [1234.567891, 45678.912345];
+    const top = w.product('big', [w.ax2([0, 0, 0])], mm, 'SHAPE_REPRESENTATION');
+    w.place(top, w.product('a', [cube(w, S[0]!).solid], mm), w.ax2([0, 0, 0]), 'a-1');
+    w.place(top, w.product('b', [cube(w, S[1]!, [5000, 0, 0]).solid], mm), w.ax2([0, 0, 0]), 'b-1');
+    const bytes = w.bytes('big.stp');
+    const own = app as unknown as { deliver?: (b: Blob, name: string) => Promise<string>; fmt: { num(v: number): string }; onMeasure(m: unknown): void; display: DisplaySettings };
+    // 앞 시험의 표시 설정 · 패널을 끝에 되돌린다
+    const was = { display: { ...own.display }, panel: app.snapshot().panelOpen };
+    const csvs: string[] = [];
+    own.deliver = (blob) =>
+      new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => (csvs.push(r.result as string), ok('saved'));
+        r.onerror = () => no(r.error);
+        r.readAsText(blob);
+      });
+    const got: string[] = [];
+    const text = (sel: string): string => root.querySelector(sel)?.textContent ?? '';
+    try {
+      for (const decimals of [3, 6]) {
+        expect(await app.openFile(fileOf('big.stp', bytes), false)).toBe(true);
+        await settle();
+        app.setDisplay({ unit: 'mm', decimals });
+        await settle();
+        const d = app.doc!;
+        d.measureLog.length = 0;
+        const n = (cell: string): string => own.fmt.num(Number(cell.replace('≈', '')));
+        // 고른 면(평면 — 띠의 넓이 · 둘레)과 모서리(직선 — 띠 · 상태 막대의 길이): 정육면체마다 하나
+        const shown: { band: string; status: string }[] = [];
+        app.toggleFaceMode(true);
+        for (const [k, kind] of [0, 1].flatMap((i) => [[i, 'mesh'] as const, [i, 'edge'] as const])) {
+          const m = d.scene.meshes.find((x) => d.products[0]!.children[k]!.meshIds.includes(x.id))!;
+          const index = kind === 'mesh' ? 0 : d.edges!.tables[d.edges!.tableOf.get(m.id)!]!.segStart[0]!;
+          app.onPick({ kind, id: m.id, index, point: [0, 0, 0] } as unknown as Pick3d);
+          await settle();
+          shown.push({ band: text('.mb-text'), status: text('.status-sel') });
+        }
+        app.toggleFaceMode(false);
+        // 두 점 거리(코어 측정 결과 — liveregion288 꼴): 1,000 mm 넘는 거리 · dx · dy · dz
+        app.toggleMeasure(true);
+        await settle();
+        own.onMeasure({ a: [0, 0, 0], b: [98765.4321987, 54321.98765432, -12345.678901234], distance: Math.hypot(98765.4321987, 54321.98765432, 12345.678901234), dx: 98765.4321987, dy: 54321.98765432, dz: -12345.678901234, snapA: 'vertex', snapB: 'vertex' });
+        await settle();
+        const dist = { value: text('.mb-text .mb-value'), axes: text('.mb-text .mb-sub') };
+        app.toggleMeasure(false);
+        await settle();
+        csvs.length = 0;
+        await app.copyMeasureCsv();
+        const rows = readCsv(csvs[0]!.replace(/^\ufeff/, '')).slice(1);
+        expect(rows).toHaveLength(5);
+        rows.slice(0, 4).forEach((r, i) => {
+          const { band, status } = shown[i]!;
+          // 면 줄: 넓이 · 둘레 칸, 모서리 줄: 값 칸(길이)
+          const want = i % 2 === 0 ? [`넓이 ${n(r[9]!)} mm²`, `둘레 ${n(r[10]!)} mm`] : [` ${n(r[2]!)} mm`];
+          for (const x of want) if (!band.includes(x)) got.push(`${decimals}자리 ${r[1]}: 띠 「${band}」에 CSV 「${x.trim()}」 없음`);
+          if (i % 2 === 1 && !status.includes(want[0]!)) got.push(`${decimals}자리 ${r[1]}: 상태 막대 「${status}」에 CSV 「${want[0]!.trim()}」 없음`);
+        });
+        const r = rows[4]!;
+        const csv = { value: `${n(r[2]!)} mm`, axes: `dx ${n(r[4]!)} · dy ${n(r[5]!)} · dz ${n(r[6]!)}` };
+        if (JSON.stringify(csv) !== JSON.stringify(dist)) got.push(`${decimals}자리 거리: 띠 ${dist.value} | ${dist.axes} · CSV ${csv.value} | ${csv.axes}`);
+        // 질량 속성 패널의 외형 크기와 고른 부품 카드(패널을 닫은 띠)의 외형 크기 — 같은 값
+        app.selectKey('0/1');
+        app.togglePanel(true);
+        inner().panel.setTab('props');
+        await settle();
+        const row = [...root.querySelectorAll('.prop-row')].find((x) => x.querySelector('dt')?.textContent === '외형 크기');
+        const panel = row?.querySelector('dd')?.textContent ?? '';
+        app.togglePanel(false);
+        await settle();
+        const card = [...root.querySelectorAll('.mb-text .mb-sub')].map((x) => x.textContent ?? '').find((x) => x.startsWith('외형 크기')) ?? '';
+        if (!panel || card.replace('외형 크기 ', '') !== panel) got.push(`${decimals}자리 외형 크기: 패널 「${panel}」 · 카드 「${card}」`);
+        app.selectKey(null);
+      }
+    } finally {
+      delete own.deliver;
+      app.setDisplay(was.display);
+      app.togglePanel(was.panel);
     }
     expect(got).toEqual([]);
   }, 60_000);
