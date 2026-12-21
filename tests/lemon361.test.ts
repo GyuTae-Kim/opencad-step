@@ -6,6 +6,8 @@
  *   놓여 레몬 대신 사과 꼴을 그렸고 넓이·부피도 사과 쪽 값이었다.
  * - 고친 뒤: 레몬 쪽 정의역(안에서는 v를 거꾸로 세어 ∂u×∂v가 ISO 법선과 같은 쪽)·꼭짓점 극점 — 정점은 모두 축 너머 중심(−R)의 자오선 원 위,
  *   넓이·부피·곡면 적분 질량 속성이 레몬 값. 사과 쪽(.T.)은 TOROIDAL_SURFACE와 같은 삼각형 그대로
+ * 528차: 큰 반지름이 음수이고 |R| < r인 TOROIDAL_SURFACE(실제 파일 — 경첩 두 파일 7면, 꼭짓점이 모두 레몬 쪽 위)는 같은 레몬 쪽이다
+ * (σ(u, v)가 레몬 쪽 매개화(u + π, v + π) — 점 · 법선이 같다, OCCT StepToGeom도 |R|로 읽음). 고치기 전에는 408차대로 읽지 못한 곡면이라 면이 빠졌다
  */
 import { describe, expect, it } from 'vitest';
 import type { Mesh3d } from 'opencad-viewer3d/types';
@@ -184,5 +186,44 @@ describe('방추형 원환의 레몬 쪽 면(361차 — select_outer 거짓)', (
     const vp = Math.acos(-R / rr);
     const t = (a.meta as unknown as StepMeta).faceTables![0]!;
     for (const i of [0, 1]) expect(Math.abs(t.area![i]! / (Math.PI * rr * (R * vp + rr * Math.sin(vp))) - 1)).toBeLessThan(1e-3);
+  });
+});
+
+describe('큰 반지름이 음수인 TOROIDAL_SURFACE(528차 — |R| < r면 레몬 쪽)', () => {
+  // 덜 뾰족한 꼴과 실제 파일 꼴(R −0.388 · r 3.6, R −10.71 · r 12.54)
+  for (const [R, rr] of [
+    [1, 3],
+    [0.388, 3.6],
+    [10.7111478093673, 12.5419962659864],
+  ] as const)
+    it(`R −${R} · r ${rr}: DEGENERATE_TOROIDAL_SURFACE(R, r, .F.)와 같은 레몬 쪽 삼각형 · 면 표, 빠진 면 · 경고 0`, () => {
+      const neg = stepToScene(cap(R, rr, true, toroidal(-R, rr)));
+      const deg = stepToScene(cap(R, rr, true, degenerate(R, rr, false)));
+      const meta = neg.meta as unknown as StepMeta;
+      // 고치기 전: 원환 면 둘이 「곡면 TOROIDAL_SURFACE을(를) 읽지 못함」으로 빠져 밑 평면만
+      expect(meta.stats.failedFaces).toBe(0);
+      expect(neg.warnings).toEqual([]);
+      const m = neg.meshes[0]!;
+      const d = deg.meshes[0]!;
+      expect(Array.from(m.positions)).toEqual(Array.from(d.positions));
+      expect(Array.from(m.indices!)).toEqual(Array.from(d.indices!));
+      expect(m.closed).toBe(true);
+      const c = sides(m, R, rr);
+      expect({ apple: c.apple, off: c.off }).toEqual({ apple: 0, off: 0 });
+      expect(windingAgainstNormals(m)).toBe(0);
+      const t = meta.faceTables![0]!;
+      const td = (deg.meta as unknown as StepMeta).faceTables![0]!;
+      expect(Array.from(t.area!)).toEqual(Array.from(td.area!));
+      expect(Array.from(t.params!)).toEqual(Array.from(td.params!));
+      expect(t.props![14]).toBe(PROPS_BREP);
+      expect(Array.from(t.props!)).toEqual(Array.from(td.props!));
+    });
+
+  it('|R| ≥ r인 음수 큰 반지름 · 음수 작은 반지름 · DEGENERATE의 음수 큰 반지름은 그대로 읽지 못한 곡면(408차)', () => {
+    for (const surf of [toroidal(-3, 3), toroidal(-5, 1.5), (w: StepText, ax: number) => w.add('TOROIDAL_SURFACE', `'',#${ax},${r(1)},${r(-3)}`), degenerate(-1, 3, false)]) {
+      const sc = stepToScene(cap(1, 3, true, surf));
+      expect((sc.meta as unknown as StepMeta).stats.failedFaces).toBe(2);
+      expect((sc.warnings ?? []).join('\n')).toMatch(/곡면 (DEGENERATE_)?TOROIDAL_SURFACE을\(를\) 읽지 못함/);
+    }
   });
 });
