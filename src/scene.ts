@@ -11,7 +11,7 @@
  * LineSet3d), 표현 PMI 선과 의미 PMI 목록(pmi.ts), 면 표(그물 삼각형 → B-rep 면, 면 단위 고르기용).
  */
 import type { Box3, LineSet3d, Mesh3d, PointSet3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
-import { boundedSurfaces, BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableData, FACE_KINDS, FACE_PARAMS, type FaceTableData, isMeshableType, isTessellatedType, type ItemMesh, needsOrigin, relativeFloat32 } from './brep';
+import { boundedSurfaces, BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableData, FACE_KINDS, FACE_PARAMS, type FaceTableData, isMeshableType, isTessellatedType, type ItemMesh, needsOrigin, packTable, relativeFloat32 } from './brep';
 import { scaleCurveRecords } from './edgecurve';
 import { Geometry, MAX_COORD } from './geometry';
 import { readLayers } from './layers';
@@ -1602,7 +1602,7 @@ function appendWorld(out: number[], src: readonly number[], m: M4): void {
   }
 }
 
-/** 단위를 바꾼 그물의 면 표(길이 매개변수만 배율, 원뿔 반각은 그대로) */
+/** 단위를 바꾼 그물의 면 표(길이 매개변수만 배율, 원뿔 반각은 그대로) — 배율을 곱하지 않은 칸까지 새 버퍼 하나에(534차 packTable) */
 function scaleFaceTable(t: FaceTableData, k: number): FaceTableData {
   const params = new Float64Array(t.params);
   const cone = FACE_KINDS.indexOf('cone');
@@ -1616,11 +1616,11 @@ function scaleFaceTable(t: FaceTableData, k: number): FaceTableData {
   if (t.area) out.area = t.area.map((a) => a * k * k);
   if (t.perimeter) out.perimeter = t.perimeter.map((x) => x * k);
   if (t.props) out.props = scaleProps(t.props, k);
-  return out;
+  return packTable(out);
 }
 
 
-/** 단위를 바꾼 그물의 모서리 표(반지름·중심·길이에 배율) */
+/** 단위를 바꾼 그물의 모서리 표(반지름·중심·길이에 배율) — 배율을 곱하지 않은 칸까지 새 버퍼 하나에(534차 packTable) */
 function scaleEdgeTable(t: EdgeTableData, k: number): EdgeTableData {
   const params = new Float64Array(t.params);
   for (let i = 0; i < t.kinds.length; i++) {
@@ -1631,7 +1631,7 @@ function scaleEdgeTable(t: EdgeTableData, k: number): EdgeTableData {
   }
   const out: EdgeTableData = { ...t, params, length: t.length.map((x) => x * k) };
   if (t.curveStart && t.curves) out.curves = scaleCurveRecords(t.curveStart, t.curves, t.kinds, EDGE_KINDS, k);
-  return out;
+  return packTable(out);
 }
 
 function hasGeometricLink(f: StepFile, id: number): boolean {

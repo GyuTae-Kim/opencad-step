@@ -350,6 +350,18 @@ export function decodeStepString(b: Uint8Array, s: number, e: number, legacy?: (
 const CACHE_LIMIT = 400_000;
 /** 533차: 목록 쌓개를 개체 사이에 쥐어 두는 칸 수 — 이보다 큰 목록(점이 많은 삼각형 면 등)을 읽은 뒤에는 놓는다 */
 const STACK_KEEP = 4096;
+/** 534차: 수만 든 목록을 수 배열(double 칸)로 떼어 내는 칸 수 상한 — 더 긴 목록(대개 정수 색인 — 정수는 칸에 바로 든다)은 쌓개 조각 그대로 */
+const NUM_LIST_MAX = 4096;
+
+/**
+ * 534차: 쌓개의 수만 든 조각 → 꼭 맞는 크기의 새 수 배열. 쌓개는 값이 섞인 배열이라 그대로 떼어 내면(slice) 정수가 아닌 수마다
+ * heap 수 객체(Node 16 B)를 따로 두고 칸이 그것을 가리켰다 — 좌표 (x,y,z) 하나가 88 B(533차 뒤). 새 배열에 수로 넣으면 V8이 수를 칸에 바로 담는다(40 B)
+ */
+function numberSlice(s: readonly StepValue[], from: number, to: number): number[] {
+  const out = new Array<number>(to - from);
+  for (let i = from; i < to; i++) out[i - from] = s[i] as number;
+  return out;
+}
 
 export class StepParseError extends Error {}
 
@@ -810,8 +822,10 @@ export class StepFile {
     // 533차: 값은 함께 쓰는 쌓개에 모으고 다 읽으면 꼭 맞는 크기로 떼어 낸다(안쪽 목록은 이 목록 칸 뒤에 쌓였다가 제 칸으로 접힌다)
     const stack = this.stack;
     const base = this.top;
+    let nums = true;
     for (;;) {
       const v = this.parseValue();
+      if (typeof v !== 'number') nums = false;
       stack[this.top++] = v;
       this.skipWs();
       const c = b[this.pos];
@@ -821,7 +835,7 @@ export class StepFile {
       }
       if (c === C_RP) {
         this.pos++;
-        const out = stack.slice(base, this.top);
+        const out = nums && this.top - base <= NUM_LIST_MAX ? numberSlice(stack, base, this.top) : stack.slice(base, this.top);
         this.top = base;
         if (base === 0 && stack.length > STACK_KEEP) stack.length = 0;
         return out;

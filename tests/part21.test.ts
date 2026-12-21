@@ -167,6 +167,42 @@ describe('Part 21 읽기', () => {
     expect(refList(undefined)).toEqual([]);
   });
 
+  it('534차: 수만 든 목록은 꼭 맞는 새 수 배열로(값 · 차례 그대로) — 섞인 목록 · 안쪽 목록 · 4,096칸 넘는 목록 · 빈 목록, 개체마다 제 배열', () => {
+    const long = (n: number) => Array.from({ length: n }, (_, i) => `${i}.25`).join(',');
+    const g = new StepFile(
+      enc(
+        [
+          'ISO-10303-21;HEADER;ENDSEC;DATA;',
+          "#1=CARTESIAN_POINT('',(1.5,-0.,2.E-3));",
+          "#2=CARTESIAN_POINT('',(1.5,-0.,2.E-3));",
+          "#3=MIXED((1,2.5,'a',#1),((0.5,1),(.T.,7)),());",
+          `#4=LONG((${long(4096)}),(${long(4097)}));`,
+          "#5=INTS('',(1,2,3,-4));",
+          'ENDSEC;END-ISO-10303-21;',
+        ].join('\n'),
+      ),
+    );
+    const p1 = g.get(1)!.args[1] as number[];
+    expect(p1).toEqual([1.5, -0, 0.002]);
+    expect(Object.is(p1[1], -0)).toBe(true);
+    expect(p1).toHaveLength(3);
+    // 개체마다 제 배열 — 한 개체의 목록을 바꿔도 다른 개체는 그대로
+    const p2 = g.get(2)!.args[1] as number[];
+    expect(p2).not.toBe(p1);
+    p1[0] = 9;
+    expect(p2).toEqual([1.5, -0, 0.002]);
+    // 섞인 목록은 그대로 섞이고, 그 안의 수만 든 목록만 수 배열
+    expect(g.get(3)!.args).toEqual([[1, 2.5, 'a', new StepRef(1)], [[0.5, 1], [new StepEnum('T'), 7]], []]);
+    // 상한(4,096칸)과 그 너머 목록 모두 값 · 차례 그대로
+    const [a, b] = g.get(4)!.args as number[][];
+    expect([a!.length, b!.length, a![0], a![4095], b![4096]]).toEqual([4096, 4097, 0.25, 4095.25, 4096.25]);
+    expect(b!.every((v, i) => v === i + 0.25)).toBe(true);
+    expect(g.get(5)!.args[1]).toEqual([1, 2, 3, -4]);
+    // 캐시를 비우고 다시 읽어도 같다
+    g.clearCache();
+    expect(g.get(1)!.args[1]).toEqual([1.5, -0, 0.002]);
+  });
+
   it('큰 파일 색인(5만 인스턴스)', () => {
     const parts = ['ISO-10303-21;HEADER;ENDSEC;DATA;'];
     for (let i = 1; i <= 50000; i++) parts.push(`#${i}=CARTESIAN_POINT('',(${i}.,${-i}.5,0.));`);

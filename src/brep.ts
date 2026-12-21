@@ -101,6 +101,35 @@ export interface EdgeTableData {
 /** 모서리 표 접선 개수(모서리마다): 시작 접선 xyz, 끝 접선 xyz */
 export const EDGE_TANGENTS = 6;
 
+/** 표(면 표·모서리 표)가 담는 형식 배열 */
+type TableArray = Float64Array | Float32Array | Uint32Array | Uint8Array;
+
+/**
+ * 534차: 표 하나(면 표·모서리 표)의 형식 배열을 버퍼 하나에 옮겨 담는다 — 칸 이름 · 차례 · 형식 · 값은 그대로, 배열이 아닌 칸도 그대로.
+ * 전에는 배열마다 제 버퍼라 작은 입체 그물 하나가 버퍼를 19개(그물 넷 · 면 표 일곱 · 모서리 표 일곱 · 자리 행렬) 쥐었고, 버퍼마다 든 객체와
+ * 버퍼 바깥 기록이 담은 값보다 컸다(정육면체 2만 개 파일 — 그물 하나 약 7.5 KB 가운데 값은 2.7 KB). 이제 표마다 버퍼 하나.
+ * 원소가 큰 배열부터 놓아 맞춤 빈칸이 없다. 구조적 복제(워커 → 화면)는 한 버퍼를 함께 쓰는 배열들을 그대로 함께 쓰게 옮긴다.
+ * 표의 배열은 만든 뒤 고치지 않는다(단위 배율은 scene.ts가 새 표로 — 그것도 이것으로 담는다)
+ */
+export function packTable<T extends object>(t: T): T {
+  const rec = t as Record<string, unknown>;
+  const keys = Object.keys(rec).filter((k) => ArrayBuffer.isView(rec[k]) && !(rec[k] instanceof DataView));
+  keys.sort((a, b) => (rec[b] as TableArray).BYTES_PER_ELEMENT - (rec[a] as TableArray).BYTES_PER_ELEMENT);
+  let size = 0;
+  for (const k of keys) size += (rec[k] as TableArray).byteLength;
+  const buf = new ArrayBuffer(size);
+  const out: Record<string, unknown> = { ...rec };
+  let at = 0;
+  for (const k of keys) {
+    const a = rec[k] as TableArray;
+    const v = new (a.constructor as new (b: ArrayBuffer, o: number, n: number) => TableArray)(buf, at, a.length);
+    v.set(a);
+    out[k] = v;
+    at += a.byteLength;
+  }
+  return out as T;
+}
+
 /**
  * 곡선 c를 매개변수 ta → tb로 지날 때 ta에서의 진행 방향 단위 접선(1차 도함수, tb < ta면 뒤집는다). 도함수가 0이면(끝 조절점이 겹친
  * B-스플라인 등) ta에서 tb 쪽으로 조금 간 점까지의 방향. 못 구하면 null
@@ -988,9 +1017,9 @@ export class BrepMesher {
       closed,
       bbox: Number.isFinite(lo[0]) ? [lo, hi] : boxOf(b.positions),
       failures,
-      faceTable: table ? { triStart, stepIds, kinds, params, area: areas, perimeter: perimeters, exact } : undefined,
+      faceTable: table ? packTable({ triStart, stepIds, kinds, params, area: areas, perimeter: perimeters, exact }) : undefined,
       edgeTable: table
-        ? {
+        ? packTable({
             segStart: Uint32Array.from(eStart),
             stepIds: Uint32Array.from(eIds),
             kinds: Uint8Array.from(eKinds),
@@ -999,7 +1028,7 @@ export class BrepMesher {
             sweep: Float64Array.from(eSweep),
             tangents: Float32Array.from(eTan),
             ...(eCurves.length ? { curveStart: Uint32Array.from([...eCurveStart, eCurves.length]), curves: Float64Array.from(eCurves) } : {}),
-          }
+          })
         : undefined,
     };
     if (solid) out.solid = true;
@@ -2000,7 +2029,7 @@ export class BrepMesher {
       faceTable:
         this.opts.faceTable === false
           ? undefined
-          : {
+          : packTable({
               triStart: Uint32Array.from([...triStart, b.indices.length / 3]),
               stepIds: Uint32Array.from(stepIds),
               kinds: new Uint8Array(stepIds.length).fill(KIND_INDEX.get('triangulated')!),
@@ -2009,7 +2038,7 @@ export class BrepMesher {
               area: Float64Array.from(stepIds.map((_, i) => facetRange(b, triStart[i]! * 3, (triStart[i + 1] ?? b.indices.length / 3) * 3))),
               perimeter: new Float64Array(stepIds.length).fill(NaN),
               exact: new Uint8Array(stepIds.length).fill(1),
-            },
+            }),
     };
     // 삼각형 입체(TESSELLATED_SOLID)는 파일의 삼각형이 정말 닫혔을 때만
     if (closed && isClosedMesh(positions, indices)) out.solid = true;

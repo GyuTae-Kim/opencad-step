@@ -3,6 +3,8 @@ import type { LineSet3d, Scene3d } from 'opencad-viewer3d/types';
 import { stepToScene, type StepMeta } from '../src/index';
 import { isClosedMesh } from '../src/analysis';
 import { FACE_KINDS, FACE_PARAMS } from '../src/scene';
+import { packTable } from '../src/brep';
+import { collectTransfers } from '../src/app/protocol';
 import { cube, cylinder, plateWithHole, r, StepText, type P3 } from './stepText';
 
 const meta = (s: Scene3d) => s.meta as unknown as StepMeta;
@@ -441,6 +443,70 @@ describe('면 표', () => {
     const off = meta(stepToScene(w.bytes(), { faceTable: false }));
     expect(off.faceTables).toBeUndefined();
     expect(off.meshFaceTable).toBeUndefined();
+  });
+});
+
+describe('534차: 면 표 · 모서리 표는 표마다 버퍼 하나', () => {
+  /** 표의 형식 배열이 모두 한 버퍼를 함께 쓰고, 버퍼 크기가 배열 바이트 합과 같은지(맞춤 빈칸 없음) — 그 버퍼 */
+  const oneBuffer = (t: object): ArrayBufferLike => {
+    const arrays = Object.values(t).filter((v): v is Uint8Array => ArrayBuffer.isView(v));
+    const buf = arrays[0]!.buffer;
+    expect(arrays.every((a) => a.buffer === buf)).toBe(true);
+    expect(buf.byteLength).toBe(arrays.reduce((n, a) => n + a.byteLength, 0));
+    return buf;
+  };
+  const plain = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? [x.constructor.name, ...Array.from(x as Float64Array, String)] : x));
+
+  it('packTable: 칸 이름 · 차례 · 형식 · 값 그대로, 원소가 큰 배열부터 놓고, 배열이 아닌 칸 · 빈 배열도 그대로', () => {
+    const t = { a: new Uint8Array([1, 2, 3]), n: 5, b: new Float64Array([1.5, NaN]), c: new Uint32Array([7]), e: new Float32Array(0), f: new Float32Array([0.5]), s: 'x' };
+    const p = packTable(t);
+    expect(Object.keys(p)).toEqual(Object.keys(t));
+    expect(plain(p)).toBe(plain(t));
+    expect([p.b.byteOffset, p.c.byteOffset, p.e.byteOffset, p.f.byteOffset, p.a.byteOffset]).toEqual([0, 16, 20, 20, 24]);
+    expect(oneBuffer(p).byteLength).toBe(27);
+    // 옮겨 담은 것이라 원래 배열과 따로
+    p.a[0] = 9;
+    expect(t.a[0]).toBe(1);
+  });
+
+  it('B-rep 정육면체 · 단위가 다른 원기둥(배율 표) · 삼각형 입체: 표마다 버퍼 하나 · 표끼리 따로, 구조적 복제(워커 → 화면)도 함께 씀을 지킨다', () => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    const inch = w.context('inch');
+    const box = w.product('box', [cube(w, 10).solid], mm);
+    const pin = w.product('pin', [cylinder(w, 1, 2)], inch);
+    const coords = w.add('COORDINATES_LIST', `'',4,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.),(0.,0.,1.))`);
+    const f1 = w.add('TRIANGULATED_FACE', `'',#${coords},4,(),$,(),((1,3,2),(1,2,4))`);
+    const f2 = w.add('COMPLEX_TRIANGULATED_FACE', `'',#${coords},4,(),$,(),((2,3,4,1)),()`);
+    const tet = w.product('tet', [w.add('TESSELLATED_SOLID', `'tet',(#${f1},#${f2}),$`)], mm, 'TESSELLATED_SHAPE_REPRESENTATION');
+    const at = w.ax2([0, 0, 0]);
+    const root = w.product('asm', [at], mm, 'SHAPE_REPRESENTATION');
+    w.place(root, box, at, 'box-1');
+    w.place(root, pin, w.ax2([30, 0, 0]), 'pin-1');
+    w.place(root, tet, w.ax2([60, 0, 0]), 'tet-1');
+    const s = stepToScene(w.bytes());
+    const m = meta(s);
+    expect(m.faceTables).toHaveLength(3);
+    expect(m.edgeTables).toHaveLength(2);
+    // 닫힌 입체의 질량 속성(props)은 표를 담은 뒤 따로 붙는다(stepToScene은 바로 적분 — 앱은 화면이 뒤에 받아 붙인다)
+    const bufs = [...m.faceTables!.map(({ props: _p, ...r }) => r), ...m.edgeTables!].map(oneBuffer);
+    expect(new Set(bufs).size).toBe(5);
+    expect(Object.keys(m.faceTables![0]!)).toEqual(['triStart', 'stepIds', 'kinds', 'params', 'area', 'perimeter', 'exact', 'props']);
+    expect(Object.keys(m.edgeTables![0]!).slice(0, 7)).toEqual(['segStart', 'stepIds', 'kinds', 'params', 'length', 'sweep', 'tangents']);
+    // 배율 표(인치 원기둥 → mm)는 새 버퍼 하나에 장면 단위 값
+    const pt = m.faceTables![m.meshFaceTable![1]!]!;
+    expect(Array.from(pt.kinds).map((k) => FACE_KINDS[k])).toEqual(['plane', 'plane', 'cylinder']);
+    expect(pt.params[2 * FACE_PARAMS]).toBeCloseTo(25.4, 4);
+    for (const x of m.faceTables!) expect(x.props!.buffer).not.toBe(x.triStart.buffer);
+    // 워커 → 화면: 같은 이전 목록으로 복제해도 값 · 함께 씀이 같다(버퍼 수 = 그물(위치 · 법선 · 색인 · 모서리 선 — 삼각형 입체는 모서리 선 없음) ·
+    // 자리 행렬 둘 · 표 다섯 · 질량 속성 셋 · 그물 → 표 번호 둘)
+    const before = plain(m);
+    const t = collectTransfers(s);
+    expect(t).toHaveLength(4 + 4 + 3 + 2 + 5 + 3 + 2);
+    const copy = structuredClone(s, { transfer: t });
+    const cm = meta(copy);
+    expect(plain(cm)).toBe(before);
+    for (const x of [...cm.faceTables!.map(({ props: _p, ...r }) => r), ...cm.edgeTables!]) oneBuffer(x);
   });
 });
 
