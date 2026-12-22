@@ -46,18 +46,27 @@ function runSw(network: (url: string) => Response | Promise<Response>) {
             names.add(n);
             db[n] = new Map();
           },
-          deleteObjectStore: (n: string) => delete db[n],
+          deleteObjectStore: (n: string) => names.delete(n) && delete db[n],
           transaction() {
+            let full = false;
             const t: Record<string, unknown> = {
-              objectStore: (n: string) => ({ put: (v: unknown, k?: unknown) => db[n]!.set(k ?? (v as { id: string }).id, v) }),
+              objectStore: (n: string) => ({
+                // 이름이 full…이면 저장 공간이 모자란 것으로(넣기를 되돌린다)
+                put: (v: unknown, k?: unknown) => (/^full/.test((v as { name: string }).name) ? (full = true) : db[n]!.set(k ?? (v as { id: string }).id, v)),
+                get: (k: unknown) => {
+                  const r: { onsuccess?: (e: unknown) => void } = {};
+                  queueMicrotask(() => r.onsuccess?.({ target: { result: db[n]!.get(k) } }));
+                  return r;
+                },
+              }),
             };
-            setTimeout(() => (t.oncomplete as () => void)?.(), 0);
+            setTimeout(() => (t[full ? 'onabort' : 'oncomplete'] as () => void)?.(), 0);
             return t;
           },
           close() {},
         };
         req.result = dbo;
-        (req.onupgradeneeded as (e: unknown) => void)?.({ oldVersion: 0 });
+        (req.onupgradeneeded as (e: unknown) => void)?.({ oldVersion: Object.keys(db).length ? 2 : 0 });
         (req.onsuccess as () => void)?.();
       }, 0);
       return req;
@@ -137,8 +146,9 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect([...sw.stores.values()].flatMap((m) => [...m.keys()]).some((k) => k.includes('extra.html'))).toBe(false);
   });
 
-  // 530차: 크기로 거절하지 않는다(2026-11-02 원칙 — 전에는 60MB 넘으면 ?share-error=too-big), 여럿이면 이름으로 열 만한 첫 파일과 ?files=<수>(앱 동작은 tests/app/share530)
-  it('공유 받기: 파일을 최근 문서 저장소에 넣고 ?recent=<id>로 보낸다, 60MB 넘어도 넣고(530차), 여럿이면 열 만한 첫 파일과 ?files=<수>', async () => {
+  // 530차: 크기로 거절하지 않는다(2026-11-02 원칙 — 전에는 60MB 넘으면 ?share-error=too-big), 여럿이면 ?files=<수>(앱 동작은 tests/app/share530).
+  // 556차: 이름으로 열 만한 것이 여럿이면 모두(조립과 부품 파일 — 전에는 첫 파일만), 없으면 첫 파일
+  it('공유 받기: 파일을 최근 문서 저장소에 넣고 ?recent=<id>로 보낸다, 60MB 넘어도 넣고(530차), 여럿이면 열 만한 것 모두와 ?files=<수>', async () => {
     const sw = runSw(() => new Response(''));
     const form = new FormData();
     form.append('file', new File(['ISO-10303-21;'], 'part.stp'));
@@ -147,17 +157,23 @@ describe('오프라인 서비스 워커(sw.js)', () => {
     expect(res.headers.get('location')).toBe('https://x.test/app/en/?recent=part.stp%3A13');
     expect((sw.db['recent'] as Map<string, { name: string }>).get('part.stp:13')!.name).toBe('part.stp');
     expect(sw.db['recent-data']!.get('part.stp:13')).toBeInstanceOf(File);
-    // 넣기마다 새 워커(가짜 IndexedDB는 처음 여는 판만 흉내 낸다)
     const shareTo = async (files: { size: number; name: string }[]) => {
       const w = runSw(() => new Response(''));
       const res = (await w.fire(req('https://x.test/app/share-target', { method: 'POST', formData: async () => ({ getAll: () => files }) })))!;
       return [res.headers.get('location'), [...((w.db['recent'] as Map<string, unknown> | undefined)?.keys() ?? [])]];
     };
     expect(await shareTo([{ size: 61 * 1024 * 1024, name: 'big.stp' }])).toEqual(['https://x.test/app/?recent=big.stp%3A63963136', ['big.stp:63963136']]);
-    // 이름 판정은 앱 kindName처럼 보이지 않는 글자·끝 빈칸을 뺀다(「b.STP」 + U+200B + 빈칸) — 넣는 것은 그 하나
+    // 이름 판정은 앱 kindName처럼 보이지 않는 글자·끝 빈칸을 뺀다(「b.STP」 + U+200B + 빈칸) — 넣는 것은 열 만한 것들
     const b = 'b.STP\u200b ';
-    expect(await shareTo([{ size: 3, name: 'a.txt' }, { size: 4, name: b }, { size: 5, name: 'c.stp' }])).toEqual([`https://x.test/app/?${new URLSearchParams({ recent: `${b}:4`, files: '3' })}`, [`${b}:4`]]);
+    expect(await shareTo([{ size: 3, name: 'a.txt' }, { size: 4, name: b }, { size: 5, name: 'c.stp' }])).toEqual([`https://x.test/app/?${new URLSearchParams([['recent', `${b}:4`], ['recent', 'c.stp:5'], ['files', '3']])}`, [`${b}:4`, 'c.stp:5']]);
     expect(await shareTo([{ size: 3, name: 'a.txt' }, { size: 4, name: 'b.txt' }])).toEqual(['https://x.test/app/?recent=a.txt%3A3&files=2', ['a.txt:3']]);
     expect(await shareTo([])).toEqual(['https://x.test/app/?share-error=no-file', []]);
+    // 556차: 자리가 모자라 하나를 넣지 못해도 나머지는(모두 못 넣으면 까닭), 이미 있는 항목은 그대로 · 새로 넣은 것은 연 적 없는 것(time 0)
+    expect(await shareTo([{ size: 4, name: 'full.stp' }, { size: 5, name: 'c.stp' }])).toEqual(['https://x.test/app/?recent=c.stp%3A5&files=2', ['c.stp:5']]);
+    expect(await shareTo([{ size: 4, name: 'full.stp' }, { size: 5, name: 'full2.stp' }])).toEqual(['https://x.test/app/?share-error=store', []]);
+    const both = { formData: async () => ({ getAll: () => [{ size: 13, name: 'part.stp' }, { size: 5, name: 'c.stp' }] }), method: 'POST' };
+    const before = sw.db['recent']!.get('part.stp:13');
+    await sw.fire(req('https://x.test/app/share-target', both));
+    expect([sw.db['recent']!.get('part.stp:13') === before, (before as { time: number }).time > 0, sw.db['recent']!.get('c.stp:5')]).toEqual([true, true, { id: 'c.stp:5', name: 'c.stp', size: 5, time: 0 }]);
   });
 });

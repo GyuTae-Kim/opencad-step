@@ -125,9 +125,9 @@ type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
 
 describe('461차 소스 꼴: cancel은 덮개가 있을 때만, 여는 차례(loadSeq)와 함께 여는 입구 차례(openSeq)도 올린다', () => {
-  it('cancel 몸 — 첫 줄 돌아감(덮개 없음) 뒤 loadSeq·openSeq를 함께 올리고, 입구 셋의 견줌 줄은 그대로(넷)', () => {
+  it('cancel 몸 — 첫 줄 돌아감(덮개 없음) 뒤 loadSeq·openSeq를 함께 올리고, 입구 넷의 견줌 줄은 그대로(다섯 — 556차 함께 공유한 파일 하나 더)', () => {
     expect(/\n {2}cancel\(\): void \{\s*if \(!this\.loading\) return;\s*this\.loadSeq\+\+;\s*(?:\/\/[^\n]*\n\s*)+this\.openSeq\+\+;\s*this\.abort\?\.abort\(\);/.test(APP_TEXT)).toBe(true);
-    expect([...APP_TEXT.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length).toBe(4);
+    expect([...APP_TEXT.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length).toBe(5);
   });
 });
 

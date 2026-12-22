@@ -144,7 +144,7 @@ export function readExternalFiles(f: StepFile, ownerOf: (rep: number) => number 
 
 const isolated = (s: string): string => `\u2068${bidiEdges(s)}\u2069`;
 
-/** 부품마다 파일 이름 → 경고 한 줄(이름은 모두 — 정보 탭이 길면 「전체 값 보기」로) */
+/** 부품마다 파일 이름 → 경고 한 줄(이름은 모두 — 정보 탭이 길면 「전체 값 보기」로). 556차: 목록이 글의 끝 — 뒤에 다른 문장을 잇지 않는다(끝 파일 이름에 붙어 읽힌다) */
 export function outsideWarning(parts: readonly { name: string; files: readonly ExternalFile[] }[]): string {
-  return `${OUTSIDE}${parts.length}종은 그리지 못했습니다 — 그 파일을 따로 여십시오. 부품 → 파일: ${parts.map((p) => `${isolated(p.name)} → ${p.files.map((x) => isolated(x.name)).join(' · ')}`).join(', ')}`;
+  return `${OUTSIDE}${parts.length}종은 그리지 못했습니다 — 조립과 부품 파일을 함께 열면(또는 한 ZIP으로) 제자리에 놓습니다. 부품 → 파일: ${parts.map((p) => `${isolated(p.name)} → ${p.files.map((x) => isolated(x.name)).join(' · ')}`).join(', ')}`;
 }

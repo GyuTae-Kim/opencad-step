@@ -12,11 +12,13 @@ import { bundleStep } from '../../src/app/bundle';
 import { ParseCancelled } from '../../src/app/client';
 import { stepFaceIndex, stepPmi } from '../../src/app/doc';
 import { entityOf, idText } from '../../src/app/entityid';
+import { stepEntries } from '../../src/archive';
 import { parseStepFile } from '../../src/app/job';
 import { stepToMeshFile } from '../../src/convert/meshjob';
 import { openNotice } from '../../src/app/opennotice';
 import type { StepMeta, StepProductNode } from '../../src/scene';
 import { translate } from '../../site/i18n.mjs';
+import { asm, assembly, away, part } from '../asmText';
 import { cube, StepText } from '../stepText';
 import { makeZip } from '../zipText';
 
@@ -25,8 +27,6 @@ vi.stubGlobal('Blob', NodeBlob);
 vi.stubGlobal('File', NodeFile);
 afterAll(() => vi.unstubAllGlobals());
 
-type Part = { pd: number; rep: number; origin: number };
-type V3 = [number, number, number];
 const SR = 'SHAPE_REPRESENTATION';
 const F = (s: string): string => `\u2068${s}\u2069`;
 
@@ -46,35 +46,6 @@ function boundsOf(meshes: readonly Mesh3d[]): number[] {
   const r = (x: number) => Math.round(x * 1000) / 1000 + 0;
   return [...lo.map(r), ...hi.map((x, k) => r(x - lo[k]!))];
 }
-/** 부품 하나짜리 파일 */
-const part = (name: string, size: number, unit: 'mm' | 'inch' = 'mm', touch: (w: StepText, p: Part, ctx: number) => void = () => {}): StepText => {
-  const w = new StepText();
-  const c = w.context(unit);
-  touch(w, w.product(name, [cube(w, size).solid], c), c);
-  return w;
-};
-/** 형상 없이 파일만 가리키는 부품 */
-const away = (w: StepText, ctx: number, name: string, file: string, at = file): Part => {
-  const p = w.product(name, [], ctx, SR);
-  const doc = w.add('DOCUMENT_FILE', `'${file}','','',#${w.add('DOCUMENT_TYPE', `''`)},'',$`);
-  w.add('APPLIED_EXTERNAL_IDENTIFICATION_ASSIGNMENT', `'${file}',#${w.add('IDENTIFICATION_ROLE', `'external document id and location',$`)},#${w.add('EXTERNAL_SOURCE', `IDENTIFIER('${at}')`)},(#${doc})`);
-  w.add('PROPERTY_DEFINITION_REPRESENTATION', `#${w.add('PROPERTY_DEFINITION', `'external definition','',#${doc}`)},#${p.rep}`);
-  w.add('APPLIED_DOCUMENT_REFERENCE', `#${doc},'',(#${p.pd})`);
-  return p;
-};
-/** 부품들을 자리에 놓은 조립. 자리는 원점과 x축(z는 위) */
-const assembly = (w: StepText, ctx: number, name: string, parts: readonly [Part, V3, V3?][]): Part => {
-  const at = parts.map(([, o, x]) => (x ? w.add('AXIS2_PLACEMENT_3D', `'',#${w.pt(o)},#${w.dir([0, 0, 1])},#${w.dir(x)}`) : w.ax2(o)));
-  const root = w.product(name, at, ctx, SR);
-  parts.forEach(([p], i) => w.place(root, p, at[i]!, `${name}-${i + 1}`));
-  return { ...root, origin: w.ax2([0, 0, 0]) };
-};
-const asm = (name: string, make: (w: StepText, ctx: number) => readonly [Part, V3, V3?][], unit: 'mm' | 'inch' = 'mm'): StepText => {
-  const w = new StepText();
-  const c = w.context(unit);
-  assembly(w, c, name, make(w, c));
-  return w;
-};
 type Entry = [name: string, step: StepText | string | Uint8Array];
 const bytes = (x: Entry[1]): Uint8Array => (x instanceof Uint8Array ? x : new TextEncoder().encode(typeof x === 'string' ? x : x.toString()));
 const zip = (list: readonly Entry[]): Uint8Array => makeZip(list.map(([name, x]) => ({ name, data: bytes(x) })));
@@ -178,7 +149,7 @@ describe('555차 조립과 부품 파일 잇기: 이름 맞추기', () => {
     expect(got.warnings).toEqual([
       `이 조립이 쓰지 않은 파일 1개: ${F('part.stp')}`,
       `STEP 형상을 읽지 못해 잇지 않은 파일 2개: ${F('글.stp')}, ${F('wall.stp')}`,
-      `형상이 다른 파일에 있는 부품 3종은 그리지 못했습니다 — 그 파일을 따로 여십시오. 부품 → 파일: ${F('너트')} → ${F('nut.stp')}, ${F('원본')} → ${F('part.prt')}, ${F('벽')} → ${F('wall.stp')}`,
+      `형상이 다른 파일에 있는 부품 3종은 그리지 못했습니다 — 조립과 부품 파일을 함께 열면(또는 한 ZIP으로) 제자리에 놓습니다. 부품 → 파일: ${F('너트')} → ${F('nut.stp')}, ${F('원본')} → ${F('part.prt')}, ${F('벽')} → ${F('wall.stp')}`,
     ]);
     for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) for (const w of got.warnings) expect(translate(w, lang)).not.toMatch(/파일|조립|부품/);
   });
@@ -315,6 +286,25 @@ describe('555차 함께 고른 파일들(app/bundle.ts · app.ts openFiles)', ()
     const got = (await bundleStep([file('a.stp', two()), file('bolt.stp', part('볼트', 3)), file('bolt.stp', part('볼트', 4)), file('nut.stp', part('너트', 2))]))!;
     expect(got.notes).toHaveLength(1);
     expect((await parseStepFile(got.name, new Uint8Array(await got.blob.arrayBuffer()))).scene.meshes).toHaveLength(2);
+  });
+
+  it('556차 부품 파일 더하기: 연 조립(파일 · 묶은 ZIP)에 모자란 것만 잇고, 더한 것이 더 큰 조립이어도 바꿔 열지 않는다. 이을 것이 없으면 null', async () => {
+    const names = async (z: Blob): Promise<string[]> => stepEntries(new Uint8Array(await z.arrayBuffer())).map((e) => e.name);
+    const first = (await bundleStep([file('a.stp', two()), file('bolt.stp', part('볼트', 3))], undefined, true))!;
+    expect([first.name, await names(first.blob), first.notes]).toEqual(['a.zip', ['a.stp', 'bolt.stp'], []]);
+    // 주소로 연 것처럼 이름에 .zip이 없어도 이미 이은 부품은 그대로
+    for (const name of ['a.zip', 'download']) {
+      const got = (await bundleStep([new File([first.blob], name), file('nut.stp', part('너트', 2))], undefined, true))!;
+      expect([got.name, await names(got.blob)]).toEqual(['a.zip', ['a.stp', 'bolt.stp', 'nut.stp']]);
+      expect((await parseStepFile(got.name, new Uint8Array(await got.blob.arrayBuffer()))).scene.meshes).toHaveLength(2);
+    }
+    // 이 조립을 부품으로 놓은 더 큰 조립을 함께 골라도
+    const top = file('공장.stp', asm('공장', (w, c) => [[away(w, c, '기계', 'a.stp'), [0, 0, 0]], [away(w, c, '너트', 'nut.stp'), [9, 0, 0]]]));
+    const kept = (await bundleStep([file('a.stp', two()), top, file('nut.stp', part('너트', 2))], undefined, true))!;
+    expect([kept.name, kept.notes]).toEqual(['a.zip', [`이 조립이 쓰지 않은 파일 1개: ${F('공장.stp')}`]]);
+    expect((await bundleStep([file('a.stp', two()), top, file('nut.stp', part('너트', 2))]))!.name).toBe('공장.zip');
+    // 이미 이은 것 · 상관없는 것 · STEP이 아닌 것
+    expect(await bundleStep([new File([first.blob], 'a.zip'), file('x.stp', part('x', 1)), file('y.txt', '글')], undefined, true)).toBeNull();
   });
 
   it('화면: 조립이면 묶은 ZIP을 알림과 함께 열고, 아니면 하나만, 읽지 못하면 까닭을 말하고 다른 것을 열지 않는다', async () => {

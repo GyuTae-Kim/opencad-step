@@ -43,6 +43,9 @@ export const OUTSIDE_NOTE = '형상이 다른 파일에 있는 부품이 있습�
 /** 마디들과 그 아래에 형상이 다른 파일에 있는 부품이 있는지 */
 export const outside = (nodes: readonly ProductNode[]): boolean => nodes.some((n) => !!n.files || outside(n.children));
 
+/** 556차: 마디들 아래의 부품이 형상을 둔 다른 파일 이름들(되풀이 없이) */
+export const outsideFiles = (nodes: readonly ProductNode[]): string[] => [...new Set(nodes.flatMap((n) => [...(n.files ?? []).map((x) => x.name), ...outsideFiles(n.children)]))];
+
 /** 554차: 마디들 아래에서 3D · 물리 속성 · 간섭 검사 · 내보내기에 들지 않은 것의 안내들(파일이 숨긴 형상 · 다른 파일에 있는 형상) */
 export const leftOut = (d: Pick<StepDoc, 'hiddenShown' | 'products'>, nodes: readonly ProductNode[] = d.products): string[] => {
   const gone = fileHiddenNote(d, nodes);

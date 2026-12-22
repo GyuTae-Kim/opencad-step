@@ -11,6 +11,7 @@ import { fileValue, fullText } from './fulltext';
 import type { PanelHost } from './panel';
 import { keepTiny, sceneMm } from './display';
 import { selectRow } from './dialog';
+import { partsButton } from './infoview';
 import { FILE_SHOWN_NOTE, fileHidden, fileHiddenNote, outside, OUTSIDE_NOTE, SHOW_FILE_HIDDEN } from './looks';
 import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type ProductNode, type StepDoc } from './doc';
 import { fmtCount } from './format';
@@ -192,7 +193,7 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   }
   // 554차: 형상이 다른 파일에 있는 부품이 고른 마디(없으면 모형) 아래에 있으면 — 전에는 그 부품을 골라도 「닫힌 입체가 없어 …(열린 면·얇은 판)」이었다
   const away = !!nodes && outside(nodes);
-  if (away) notes.push(h('p', { class: 'hint' }, OUTSIDE_NOTE));
+  if (away) notes.push(h('p', { class: 'hint' }, OUTSIDE_NOTE), partsButton(() => host.pickParts()));
   if (!pp.closed && !((gone || away) && !pp.open)) notes.push(h('p', { class: 'hint' }, '닫힌 입체가 없어 부피·질량·무게중심을 구하지 못했습니다(열린 면·얇은 판).'));
   else if (pp.closed && pp.open) notes.push(h('p', { class: 'hint' }, '열린 메시(닫히지 않은 면)는 부피·질량에서 뺐습니다.'));
   if (pp.closed && pp.mass === null) notes.push(h('p', { class: 'hint' }, '파일에 밀도가 없습니다 — 아래에서 재질을 고르면 질량과 관성 모멘트를 보입니다.'));

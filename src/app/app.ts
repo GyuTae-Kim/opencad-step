@@ -33,7 +33,7 @@ import { applyDocProps, bodyTitle, carryDocState, docStatus, fileLayers, itemByI
 import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
-import { OUTSIDE, TOGETHER } from '../messages';
+import { ADD_PARTS, OUTSIDE } from '../messages';
 import { entityId, entityOf, joinedParts } from './entityid';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
@@ -49,7 +49,7 @@ import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { Panel } from './panel';
-import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep } from './protocol';
+import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep, type MeshFormat } from './protocol';
 import { RECENT_MAX_SIZE, recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
 import { arrowLock, circleCenters, type CurveSnap, hoverSnapLabel, isTrackDir, lockMeet, type LockName, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
@@ -86,10 +86,14 @@ const REPO_URL = 'https://github.com/GyuTae-Kim/opencad-step';
 const SHARE_LIMIT = 200 * 1024 * 1024;
 /** 「공유용 HTML로 저장」 말풍선 — 무엇을 만드는지와 파일이 그대로 든다는 것(개인정보 안내 한 줄). OpenCAD IFC 뷰어와 같은 글 */
 const SHARE_HINT = '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다. 파일이 그대로 들어가므로 받는 사람이 원본 파일도 꺼낼 수 있습니다.';
+/** 556차: 내보내기 메뉴 GLB 두 줄의 말풍선 */
+const GLB_HINT = '부품의 색·투명도와 조립 구조·이름까지 한 파일에 담습니다(glTF 2.0, 단위 m). 모서리 선과 PMI는 넣지 않습니다.';
 // The initial title comes from the shared site metadata generated into HTML.
 const APP_TITLE = document.title;
 /** 555차: 함께 고른 파일 여럿을 묶은 ZIP(openFiles)의 읽기 → 다시 읽어도(곡면 품질 등) 이어 갈 알림(쓰지 않은 파일 이름 등) */
 const readNotes = new WeakMap<object, string[]>();
+/** 556차: 부품 파일을 더할 조립 — 이름과 다시 읽는 길(source의 두 칸) */
+type PartsOf = Pick<NonNullable<StepApp['source']>, 'name' | 'read'>;
 /** 뷰 큐브 한 변(CSS 화소): 넓은 화면은 코어 기본, 좁은 화면(760px 미만)은 작게 */
 const WIDE_CUBE = 112;
 const NARROW_CUBE = 76;
@@ -275,6 +279,8 @@ export class StepApp {
   private applyingLink: ViewLink | null = null;
   /** 연 문서를 다시 읽을 방법(곡면 품질을 바꿔 다시 삼각화)과 그 문서를 해석한 곡면 품질(177차) */
   private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality']; hidden: boolean } | null = null;
+  /** 556차: 부품 파일을 더할 조립(「부품 파일 더하기」로 고르기 상자를 연 동안 — 상자는 「파일 열기」와 하나를 함께 쓴다) */
+  private addTo: PartsOf | null = null;
   /** 큰 장면을 GPU에 나눠 올리는 중이면 0~1 */
   private upload: number | null = null;
   private readonly measureText: HTMLElement;
@@ -422,7 +428,9 @@ export class StepApp {
     this.fileInput.addEventListener('change', () => {
       const files = [...(this.fileInput.files ?? [])];
       this.fileInput.value = '';
-      if (files.length) void this.openFiles(files);
+      const to = this.addTo;
+      this.addTo = null;
+      if (files.length) void this.openFiles(files, !(to && isFramed()), to);
     });
     // 220차: 말풍선 키 글을 단축키 값과 같게(⌘ — 앱 말풍선 다수 꼴 「Ctrl·⌘+」)
     const openBtn = iconButton('open', '열기', { title: 'STEP 파일 열기 (Ctrl·⌘+O)', cls: 'primary' });
@@ -707,8 +715,14 @@ export class StepApp {
 
   // ───────────────────────── 열기 ─────────────────────────
 
+  /** 556차: 연 조립에 모자란 부품 파일을 골라 잇는다(to — 부품이 모두 다른 파일에 있어 열지 못한 조립) */
+  pickParts(to: PartsOf | null = this.source): void {
+    this.pickFile(to);
+  }
+
   /** 열기 상자(고르는 동안 3D 뷰어 코어를 받아 뷰어를 미리 만든다) */
-  pickFile(): void {
+  pickFile(to: PartsOf | null = null): void {
+    this.addTo = to;
     this.fileInput.click();
     this.prepareViewer();
   }
@@ -791,29 +805,44 @@ export class StepApp {
 
   /**
    * 555차: 함께 받은 파일들(고르기 · 끌어 놓기 · 연결 프로그램 · 넣은 쪽). 이름으로 열 만한 것이 여럿이면 워커가 조립과 그 부품 파일을 찾아 묶고(bundle.ts), 그 묶음을 연다 —
-   * 형상이 다른 파일에 있는 부품이 제자리에 놓인다. 조립이 없으면 전처럼 하나만(firstFile)
+   * 형상이 다른 파일에 있는 부품이 제자리에 놓인다. 조립이 없으면 전처럼 하나만(firstFile).
+   * 556차: to면 그 조립(연 문서)에 files를 더한다 — 다른 워커에서 잇는다(연 문서의 적분 · 곡면 정의를 쥔 워커는 그대로). 이을 것이 없으면 연 문서를 두고 까닭만 알린다
    */
-  async openFiles(files: File[], remember = true): Promise<boolean> {
-    const many = files.filter((x) => isOpenableName(x.name));
-    if (many.length > 1) {
-      const name = many[0]!.name;
+  async openFiles(files: File[], remember = true, to: PartsOf | null = null): Promise<boolean> {
+    const many = to ? files : files.filter((x) => isOpenableName(x.name));
+    if (to || many.length > 1) {
+      const name = to?.name ?? many[0]!.name;
       const turn = ++this.openSeq;
       const seq = ++this.loadSeq;
       this.abort?.abort();
       this.client.cancel();
       const show = (fraction: number, stage: string) => seq === this.loadSeq && this.setLoading({ name, fraction, stage: stageLabel(stage) });
       show(0, '파일 읽는 중');
+      const client = to ? new ParseClient() : this.client;
+      const ac = (this.abort = new AbortController());
+      if (to) ac.signal.addEventListener('abort', () => client.dispose());
       try {
-        const got = await this.client.bundle(many, show);
+        const own = to && [new File([(to === this.source && this.doc?.original) || (await to.read(ac.signal, () => {}, () => {}))], name)];
+        if (seq !== this.loadSeq) return false;
+        const got = await client.bundle(own ? [...own, ...many] : many, show, !!to);
         // 기다리는 사이 다른 것을 열기 시작했으면(255차 차례) 버린다
         if (seq !== this.loadSeq || turn !== this.openSeq) return false;
-        if (got) return await this.openFile(new File([got.blob], got.name), remember, undefined, got.notes);
+        if (got) {
+          // 누른 패널 단추는 새 문서에 없다 — 초점은 3D 보기로(패널 새 본문의 같은 차례 칸, 곧 부품 찾기 글 칸으로 가지 않게)
+          if (this.panel?.el.contains(document.activeElement)) this.viewer?.canvas.focus({ preventScroll: true });
+          return await this.openFile(new File([got.blob], got.name), remember, undefined, got.notes);
+        }
       } catch (e) {
         if (seq !== this.loadSeq || e instanceof ParseCancelled) return false;
         this.showError([`${isolateText(name)}: 함께 고른 파일을 읽지 못했습니다.`, friendlyError(errorText(e))]);
         return false;
       } finally {
+        if (to) client.dispose();
         if (seq === this.loadSeq) this.setLoading(null);
+      }
+      if (to) {
+        this.toast('고른 파일 가운데 이 조립에 모자란 부품 파일이 없습니다 — 조립이 가리키는 이름과 같은 STEP 파일을 고르십시오.', 'warn', 8000);
+        return false;
       }
     }
     const f = this.firstFile(files);
@@ -942,7 +971,7 @@ export class StepApp {
    */
   private async openRecentId(id: string, files = 1): Promise<boolean> {
     const turn = ++this.openSeq;
-    const list = await this.recent.list();
+    const list = await this.recent.list(Infinity);
     if (turn !== this.openSeq) return false;
     const r = list.find((x) => x.id === id);
     if (!r) {
@@ -951,6 +980,25 @@ export class StepApp {
     }
     if (files > 1) this.oneOfMany(r.name);
     return this.openRecent(r);
+  }
+
+  /**
+   * 556차: 함께 공유한 파일 여럿(서비스 워커가 모두 넣었다) — 함께 고른 것처럼(openFiles: 조립과 부품 파일이면 잇고 아니면 하나만). 넘기려고만 넣은 항목은 연 뒤 최근 문서에서
+   * 빼고, 열지 못했으면 첫 파일만 남겨 다시 누를 수 있게
+   */
+  private async openShared(ids: string[]): Promise<boolean> {
+    const turn = ++this.openSeq;
+    const files = (await Promise.all(ids.map((id) => this.recent.read(id)))).flatMap((x) => (x.kind === 'ok' ? [x.file] : []));
+    if (turn !== this.openSeq) return false;
+    if (!files.length) {
+      this.toast('공유한 파일을 찾지 못했습니다.', 'warn');
+      return false;
+    }
+    const ok = await this.openFiles(files);
+    if (!ok) await this.recent.touch(ids[0]!);
+    await this.recent.dropPassed(ids, ok ? this.doc?.recentKey : undefined);
+    await this.refreshRecent();
+    return ok;
   }
 
   /** 예제 모형 열기 */
@@ -1253,7 +1301,7 @@ export class StepApp {
       this.startProps(doc);
       // 끊긴 파일·조립 자리 상한·그 밖의 경고 알림(뷰어 조각의 opennotice.ts — 58차에 앱 입구에서 옮김)
       const note = this.ent!.openNotice(res.scene.warnings ?? [], joinedParts(res.scene));
-      if (note) this.toast(note.more ? [note.text, note.more] : note.text, note.kind ?? 'warn', note.ms);
+      if (note) this.toast(note.text, note.kind ?? 'warn', note.ms, note.parts && { label: ADD_PARTS, run: () => this.pickParts() });
       attempt.success();
       done = true;
       return true;
@@ -1271,7 +1319,7 @@ export class StepApp {
       if (left) this.client.dispose();
       // 조각마다 따로 번역되게(파일 이름은 그대로) 문장 단위로 나눠 보인다
       const detail = (e as { detail?: string } | null)?.detail;
-      const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e), shown), ...(detail ? [detail] : []), ...(detail?.startsWith(OUTSIDE) ? [TOGETHER] : [])];
+      const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e), shown), ...(detail ? [detail] : [])];
       // 225차(WCAG 3.3.1): 조각을 받지 못했고 다시 열 길이 있으면 오류 알림에 「다시 시도」(그 문서 열기를 처음부터 — 또 받지 못하면 「새로 고침」, dom.ts loadFailed)
       // 301차: 다시 열 길이 없는 파일(고르기·끌어 놓기·연결 프로그램)도 받지 못한 조각이면 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — loadFailed)
       // 310차: 연결이 끊긴 때는 새로 고침 대신(loadFailed) 「연결되면 다시」 조각(n)을 뒤에 — 조각마다 번역
@@ -1282,6 +1330,8 @@ export class StepApp {
       // 다른 사이트에서 받지 못함(CORS 막힘·연결 끊김): 그 사이트의 원래 주소(사용자가 받은 링크의 파일 주소 — GitHub 파일 쪽이면 그 쪽)를 새 창으로 — 거기서 내려받아 직접 연다
       // 504차: 두 단추는 같은 일을 할 다른 길이 없어 알림을 24시간 남긴다(SOLE_ACTION_MS — WCAG 2.2.1 20 Hour Exception)
       else if (e instanceof SiteFetchFailed) this.showError(parts, { label: '원래 주소 열기', run: () => window.open(e.page, '_blank', 'noopener') }, SOLE_ACTION_MS);
+      // 556차: 부품이 모두 다른 파일에 있는 조립 — 이 파일에 그 부품 파일들을 더해 연다
+      else if (detail?.startsWith(OUTSIDE)) this.showError(parts, { label: ADD_PARTS, run: () => this.pickParts({ name, read }) }, SOLE_ACTION_MS);
       else this.showError(parts);
       return false;
     } finally {
@@ -3280,8 +3330,8 @@ export class StepApp {
     return import('./export').catch(this.fail('내보내기 기능을 받지 못했습니다.', retry));
   }
 
-  /** 보이는(또는 고른 것 가운데 보이는) 그물을 STL·OBJ로 */
-  async exportMesh(format: 'stl' | 'obj', which: 'visible' | 'selected'): Promise<void> {
+  /** 보이는(또는 고른 것 가운데 보이는) 그물을 STL·OBJ·GLB(556차 — 색 · 제품 나무까지)로 */
+  async exportMesh(format: MeshFormat, which: 'visible' | 'selected'): Promise<void> {
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
@@ -3301,21 +3351,23 @@ export class StepApp {
     // (전에는 메뉴가 버린 약속의 처리하지 않은 거절로 아무 알림 없이 끝났다)
     // 515차: 원점에서 1 km 넘게 먼 모형의 STL은 원점 가까이로 옮겨 담고 알린다(export.ts farShift — 전에는 32비트 좌표라 1e7 mm 둘레에서 1 mm 눈금으로 뭉개졌다)
     const shift = format === 'stl' ? x.farShift(meshes, u) : null;
+    const glb = format === 'glb';
     try {
-      const blob = format === 'stl' ? new Blob([x.meshesToStl(meshes, head, shift!)], { type: 'model/stl' }) : new Blob([x.meshesToObj(meshes, head)], { type: 'model/obj' });
+      const blob = new Blob(glb ? x.meshesToGlb(meshes, d.products, stemName(d.name), u).parts : [shift ? x.meshesToStl(meshes, head, shift) : x.meshesToObj(meshes, head)], { type: glb ? 'model/gltf-binary' : `model/${format}` });
       if ((await this.deliver(blob, this.ent!.safeFileName(stemName(d.name), `${pick ? '-selection' : ''}.${format}`))) === 'cancelled') return;
     } catch (e) {
       this.toast(exportFailed(e), 'error');
       return;
     }
-    trackExport(format);
+    // 방문 통계에는 GLB 갈래가 없다(opencad-site-kit ExportFormat)
+    if (format !== 'glb') trackExport(format);
     let tris = 0;
     for (const m of meshes) tris += Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
-    const done = `${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`;
+    const done = `${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${glb ? 'm' : u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`;
     const far = shift && x.farNote(shift);
     // 551차: 내보낸 범위(모두 · 고른 부품)에 파일이 숨긴 형상이 있으면 뺐다고(격리 중이거나 여러 개를 고른 것이면 고른 만큼이라 말하지 않는다)
     const at = pick && d.selKey ? productAt(d.products, d.selKey) : null;
-    const notes = [...(far ? [far] : []), ...x.viewNotes(!!v.section, d.explode > 0), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
+    const notes = [...(far ? [far] : []), ...(glb ? x.glbNotes(u) : []), ...x.viewNotes(!!v.section, d.explode > 0, glb && (this.partColors || translucentView(d))), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
     this.toast(notes.length ? [done, ...notes] : done, far ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
@@ -3829,6 +3881,8 @@ export class StepApp {
       { label: 'STL — 고른 것', disabled: !sel, run: () => void this.exportMesh('stl', 'selected') },
       { label: 'OBJ — 보이는 것', run: () => void this.exportMesh('obj', 'visible') },
       { label: 'OBJ — 고른 것', disabled: !sel, run: () => void this.exportMesh('obj', 'selected') },
+      { label: 'GLB — 보이는 것', title: GLB_HINT, run: () => void this.exportMesh('glb', 'visible') },
+      { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },
@@ -4763,7 +4817,7 @@ export class StepApp {
     if (q.recent !== null || q.shareError !== null) history.replaceState(history.state, '', withoutOnceParams(location.href));
     // 530차: 이 판 서비스 워커는 크기로 거절하지 않는다(too-big은 새 판으로 바뀌기 전 옛 워커가 보낸 것 — 그 글 그대로)
     if (q.shareError !== null) this.toast(q.shareError === 'too-big' ? '공유한 파일이 60MB보다 커서 받지 못했습니다 — 파일 열기로 여십시오.' : '공유한 파일을 받지 못했습니다 — 파일 열기로 여십시오.', 'warn', 8000);
-    if (q.recent !== null) await this.openRecentId(q.recent, q.files);
+    if (q.recent !== null) await (q.recents ? this.openShared(q.recents) : this.openRecentId(q.recent, q.files));
     // 다른 사이트 파일(opencad-site-kit/open-url — 포럼·메신저의 「이 파일 보기」 링크)은 받기 전에 확인 창. 취소하면 시작 화면 그대로, ?open은 한 번 쓰는 인자처럼 지운다
     // (새로 고쳐도 같은 창이 다시 뜨지 않게). 열면 ?open은 남긴다(같은 사이트처럼 새로 고침·북마크가 다시 연다 — 다시 묻는다)
     else if (q.open && q.openSite && !(await this.confirmSite(q.openSite, q.open))) history.replaceState(history.state, '', withoutOnceParams(location.href, ['open']));

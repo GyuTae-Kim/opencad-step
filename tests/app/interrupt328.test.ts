@@ -43,7 +43,7 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
   ['src/app/app.ts', "this.busyStage = h('div', { class: 'busy-stage', role: 'status' })", '해석 워커 단계(읽기 진척)', 'polite', '「취소」·Esc', '판단 거리 — 단계가 바뀔 때만(진척률은 진행 막대 값), 작은 파일은 단계가 잇달아'],
   // 482차: 둘째 인자 !carry — 모달 상자가 열렸으면 상자 안 알림 칸에도 사본(다시 삼각화는 알림 상자 사본 하나만 — dialogsay482)
   ['src/app/app.ts', 'this.say(`${isolateText(name)}을(를) 열었습니다.`, !carry)', '열기 끝', 'polite', '— (한 줄)', '지킴 — 끝날 때 한 번'],
-  ['src/app/app.ts', "if (note) this.toast(note.more ? [note.text, note.more] : note.text, note.kind ?? 'warn', note.ms)", '열기 끝 경고(끊긴 파일 등) · 555차 이은 조립 알림(info)', 'polite', '✕·시간', '지킴'],
+  ['src/app/app.ts', "if (note) this.toast(note.text, note.kind ?? 'warn', note.ms, note.parts && { label: ADD_PARTS, run: () => this.pickParts() })", '열기 끝 경고(끊긴 파일 등) · 555차 이은 조립 알림(info)', 'polite', '✕·시간', '지킴'],
   ['src/app/app.ts', "'간섭을 찾지 못했습니다(맞닿음은 간섭으로 치지 않습니다).', n ? 'warn' : 'info')", '간섭 검사 워커가 쌍을 찾음', 'polite', '✕·시간', '지킴 — 진척은 알림 밖(319차)'],
   ['src/app/panel.ts', "this.host.toast?.(['검사하지 못했습니다:', err], 'error', 9000)", '간섭 검사 실패(패널 닫힘)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
   ['src/app/panelview.ts', "role: fresh && 'alert'", '간섭 검사 실패 줄(워커 알림 때만)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
@@ -61,7 +61,7 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
 /** (라) 스스로 초점을 주는 자리(주석 뺀 코드의 `.focus(`) — 파일마다 수와 판정. 뒤에서 끝난 일이 부르는 길은 「숨거나 빠지는 칸 안 초점일 때만」이면 지킴 */
 const FOCUS: Record<string, [number, string]> = {
   // 파일 주소로 열기(openurl): 「주소로 열기」 상자의 주소 칸 둘(사용자가 연 상자·사용자가 낸 주소의 까닭 글 뒤 — 뒤에서 끝난 일이 아님)
-  'src/app/app.ts': [9, '건너뛰기·키보드 고르기·시트 뒤로(사용자), 휴대폰 판정·keepFocus(숨는 칸 안만 — 325차), 덮개 닫힘(덮개 안만 — 189차), 연 뒤(시작 화면 안만 — 53차), 주소로 열기 상자 주소 칸(사용자): NC 317차 꼴 없음'],
+  'src/app/app.ts': [10, '건너뛰기·키보드 고르기·시트 뒤로(사용자), 휴대폰 판정·keepFocus(숨는 칸 안만 — 325차), 덮개 닫힘(덮개 안만 — 189차), 연 뒤(시작 화면 안만 — 53차), 주소로 열기 상자 주소 칸(사용자), 부품 파일을 더해 연 뒤(누른 패널 단추 안만 — 556차): NC 317차 꼴 없음'],
   'src/app/dom.ts': [2, '빠지는 알림 안 초점만 들어오기 전 자리로(166차) — 한도(셋)로 빠질 때는 판단 거리'],
   'src/app/panel.ts': [5, '간섭 묶음이 빠질 때 그 안만(142차)·탭(사용자)·다시 그린 본문·갈아 끼운 묶음의 같은 칸(53·139차)'],
   'src/app/recent.ts': [1, '다시 그린 목록의 같은 자리 줄(그 안만 — 142·283차)'],

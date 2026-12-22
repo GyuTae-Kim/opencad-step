@@ -25,8 +25,8 @@ function checkStep(bytes: Uint8Array, packed: boolean): Uint8Array {
 }
 
 /** 555차: 함께 받은 파일들에서 조립을 찾아 잇는다(join.ts — STEP이 아닌 파일은 읽지 못한 것으로) */
-export const joinFiles = (list: StepSource[], onProgress?: (fraction: number) => void): Promise<Assembly | null> =>
-  joinStep(list.map((s) => ({ ...s, read: async () => checkStep(await s.read(), false) })), onProgress);
+export const joinFiles = (list: StepSource[], onProgress?: (fraction: number) => void, own?: number): Promise<Assembly | null> =>
+  joinStep(list.map((s) => ({ ...s, read: async () => checkStep(await s.read(), false) })), onProgress, own);
 
 /**
  * 파일 하나 해석. progress(0~1, 단계 이름)를 부른다. 압축 STEP(gzip·ZIP)은 '압축 풀기' 단계로 먼저 푼다.

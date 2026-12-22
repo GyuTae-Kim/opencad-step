@@ -94,13 +94,14 @@ const KINDS: [name: string, re: RegExp][] = [
  * 553차 부품표 CSV(saveBomCsv): 기록 · 건네기 · Blob 하나씩(6 → 7, 7 → 8, 4 → 5)
  */
 const SITES: Record<string, number[]> = {
-  [APP]: [2, 3, 1, 1, 7, 8, 5, 1],
+  // 556차: STL·OBJ·GLB의 Blob을 한 줄에서(5 → 4)
+  [APP]: [2, 3, 1, 1, 7, 8, 4, 1],
   [TOOL]: [0, 0, 0, 0, 0, 2, 1, 0],
   [RECENT]: [0, 0, 0, 0, 0, 0, 2, 0],
-  // STEP STL 변환 쪽(앱 밖 다른 쪽): 결과 Blob(make.ts — 워커가 준 STL·OBJ 바이트), 내려받기·ZIP 저장(tool.ts — 임시 주소 만들고 거둠·trackExport 둘: 파일 하나·ZIP),
+  // STEP STL 변환 쪽(앱 밖 다른 쪽): 결과 Blob(make.ts — 워커가 준 STL·OBJ 바이트), 내려받기·ZIP 저장(tool.ts — 임시 주소 만들고 거둠·trackExport 하나: 파일 하나·ZIP이 함께 쓰는 track — 556차, 통계에 갈래가 없는 GLB는 남기지 않는다),
   // ZIP 쓰기(zip.ts — deflate에 넘길 Blob·조각을 묶은 ZIP Blob)
   'src/convert/make.ts': [0, 0, 0, 0, 0, 0, 1, 0],
-  'src/convert/tool.ts': [0, 0, 1, 1, 2, 0, 0, 0],
+  'src/convert/tool.ts': [0, 0, 1, 1, 1, 0, 0, 0],
   'src/convert/zip.ts': [0, 0, 0, 0, 0, 0, 2, 0],
   // 규격 부품 CAD 쪽(앱 밖 다른 쪽): 내려받기(saveBlob — STEP STL 변환 쪽과 같은 꼴: 임시 주소 만들고 거둠), STEP·DXF 받기 trackExport('step')·('dxf') 둘(site-kit #41부터 공용 형식에 step),
   // 만든 글을 담는 Blob 둘(STEP — 받기·3D 뷰어 넘기기가 함께 쓰는 stepFile, DXF)
@@ -146,7 +147,8 @@ describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {
     expect(app.split('\n').flatMap((l) => (/\btrackExport\(/.test(l) && !/^\s*import /.test(l) ? [l.trim()] : []))).toEqual([
       "trackExport('png');",
       "trackExport('png');",
-      'trackExport(format);',
+      // 556차: GLB는 통계의 공용 형식에 없어 남기지 않는다
+      "if (format !== 'glb') trackExport(format);",
       "if (ok) trackExport('csv');",
       "if (ok) trackExport('csv');",
       // 553차 부품표 CSV: 건넨 뒤(취소 아님)

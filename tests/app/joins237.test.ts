@@ -238,7 +238,10 @@ const JOINS: Record<string, number> = {
   "app/export.ts tmpl ' · '": 2,
   // 뺌: 압축 꼴 「ZIP → gzip」(코드 이름)·파일 머리 값(파일 글), 사전 안: 크기 「{0} ({1} 바이트)」(zh·ja 「（」), 둠: 압축 칸 「ZIP · 항목 이름」
   "app/infoview.ts join ' → '": 1,
-  "app/infoview.ts join ', '": 3,
+  // 556차: 모자란 부품 파일 이름 나열 하나 더(3 → 4)
+  "app/infoview.ts join ', '": 4,
+  // 556차: 장면 그물 이름(「부품 / 형상」)에서 부품 이름을 떼는 견줌 글 — 화면 글이 아니다
+  "app/glb.ts tmpl ' / '": 1,
   "app/infoview.ts tmpl ' ('": 1,
   "app/infoview.ts tmpl ' · '": 1,
   // 사전 안: 말풍선 「전체 보기 (F)」·「격리 풀기 (I)」(통째 열쇠 — 키 글 「 (…)」 227·228차 꼴)
@@ -315,11 +318,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 553차: 부품표 CSV의 머리 줄 단위 괄호(bom.ts — tmpl 4) 118 → 122
   // 554차: 형상이 다른 파일에 있는 부품의 파일 이름 — 경고 · ZIP 조립 이름 · 나무 줄 · 부품표 비고(piece 1 · join 5 · tmpl 2) 122 → 130
   // 555차: 이은 조립의 파일 이름 나열(알림 · 정보 탭 — join.ts 2 · infoview 1, archive −1)과 번호 뒤 파일 이름 「#12 (bolt.stp)」(화면 · 측정 기록 · PMI CSV — tmpl 3), 맴도는 참조 「A → B」(tmpl 1) 130 → 136
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 136자리(piece 24·join 29·tmpl 83), 새 자리는 판정과 함께 표에', () => {
+  // 556차: 정보 탭의 모자란 부품 파일 나열(join 1) · GLB가 그물 이름에서 부품 이름을 떼는 자리(tmpl 1) 136 → 138
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 138자리(piece 24·join 30·tmpl 84), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([24, 29, 83]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([24, 30, 84]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

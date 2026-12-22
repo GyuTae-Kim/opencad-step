@@ -1,6 +1,6 @@
 /**
  * STEP STL 변환 쪽 화면: step-stl-converter/index.html의 정적 틀에 몸(tool.ts — 파일 넣기·차례·결과 목록·ZIP·알림)을 붙인다.
- * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ)과 곡면 품질(name=quality — 보통(빠름)·세밀(각 10°)) 고르기, 552차: 숨긴 형상도 넣기(name=hidden), 결과 줄의 「삼각형 n · 단위 · 크기」
+ * 이 쪽 것: 저장 형식(name=format — STL(이진)·OBJ, 556차 GLB)과 곡면 품질(name=quality — 보통(빠름)·세밀(각 10°)) 고르기, 552차: 숨긴 형상도 넣기(name=hidden), 결과 줄의 「삼각형 n · 단위 · 크기」
  * (515차: 원점에서 먼 모형의 STL은 그 사이에 옮긴 거리 — 「원점 가까이로 옮김(X …, Y …, Z …)」), 523차: 줄 밑에 압축 풀기 알림(STEP 여럿 든 ZIP — 고른 이름 · 나머지 이름),
  * 524차: 해석기 경고도(끊긴 파일 · 조립 자리 상한 등 — 앱 열기 정보 탭과 같은 줄).
  */
@@ -64,7 +64,8 @@ export function mountStlConverter(root: HTMLElement, maker: MeshWork): StlPage {
     // 523차: STEP 여럿 든 ZIP은 가장 큰 것만 바꿨다는 알림(고른 이름 · 나머지 이름 모두), 524차: 해석기 경고 모두 — 앱 열기 정보 탭 경고와 같은 줄
     notes: (r) => r.notes ?? [],
     zipName: zipFileName,
-    format: (t) => t.format,
+    // 방문 통계에는 GLB 갈래가 없다(opencad-site-kit ExportFormat)
+    format: (t) => (t.format === 'glb' ? null : t.format),
     abort: () => maker.cancel(),
     idle: () => maker.release(),
   });

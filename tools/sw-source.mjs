@@ -7,7 +7,8 @@
  * - 새 판은 기다리다가(skipWaiting 없음) 페이지가 "새로 고침"을 고르면(SKIP_WAITING) 바뀐다.
  * - Android 공유 받기(share_target, POST …/share-target): 파일을 최근 문서 IndexedDB(opencad-step, 판 2)에 넣고 ?recent=<id>로 연다.
  *   530차: 크기로 거절하지 않는다(2026-11-02 원칙 — 고르기·끌어 놓기처럼 연다. 60 MB가 넘으면 앱이 연 뒤 최근 문서에서 뺀다 — 넘기려고 잠깐 넣어 둘 뿐).
- *   여럿이면 앱 끌어 놓기와 같이 이름으로 열 만한 첫 파일(없으면 첫 파일) 하나를 넣고 수를 붙인다(&files=n — 앱이 「한 번에 파일 하나만」 알림).
+ *   여럿이면 앱 끌어 놓기와 같이 이름으로 열 만한 것(없으면 첫 파일)을 넣고 수를 붙인다(&files=n — 앱이 「한 번에 파일 하나만」 알림).
+ *   556차: 열 만한 것이 둘 이상이면 모두 넣고 ?recent=을 그 수만큼 — 앱이 조립과 부품 파일을 함께 고른 것처럼 잇는다(전에는 첫 파일만 넣어 부품이 빠졌다).
  * 돌려주는 글(첫 줄 주석 포함)은 sw.js에 그대로 들어간다 — 바꾸면 판 이름도 바뀐다.
  */
 
@@ -44,8 +45,8 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
-/** 최근 문서 저장소(판 2: 목록 recent keyPath id, 바이트 recent-data)에 파일 넣기 — 앱 recent.ts와 같은 꼴 */
-function putRecent(file) {
+/** 최근 문서 저장소(판 2: 목록 recent keyPath id, 바이트 recent-data)에 파일 넣기 — 앱 recent.ts와 같은 꼴. pass: 여럿을 앱에 넘기려고만 — 이미 있는 항목은 그대로, 없으면 연 적 없는 것(time 0)으로(앱이 연 뒤 뺀다) */
+function putRecent(file, pass) {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(RECENT_DB, 2);
     req.onupgradeneeded = (ev) => {
@@ -60,7 +61,10 @@ function putRecent(file) {
       const id = file.name + ':' + file.size;
       const t = db.transaction(['recent', 'recent-data'], 'readwrite');
       t.objectStore('recent-data').put(file, id);
-      t.objectStore('recent').put({ id, name: file.name, size: file.size, time: Date.now() });
+      const list = t.objectStore('recent');
+      const put = () => list.put({ id, name: file.name, size: file.size, time: pass ? 0 : Date.now() });
+      if (pass) list.get(id).onsuccess = (ev) => ev.target.result || put();
+      else put();
       t.oncomplete = () => {
         db.close();
         resolve(id);
@@ -79,10 +83,20 @@ async function shareTarget(request) {
   try {
     const form = await request.formData();
     const files = form.getAll('file').filter((f) => f && typeof f === 'object' && 'size' in f);
-    const file = files.find((f) => OPENABLE.test(String(f.name).replace(INVISIBLE, '').trimEnd())) || files[0];
-    if (!file) page.searchParams.set('share-error', 'no-file');
+    const opens = files.filter((f) => OPENABLE.test(String(f.name).replace(INVISIBLE, '').trimEnd()));
+    const list = opens.length ? opens : files.slice(0, 1);
+    if (!list.length) page.searchParams.set('share-error', 'no-file');
     else {
-      page.searchParams.set('recent', await putRecent(file));
+      // 자리가 모자라 넣지 못한 것이 있어도 넣은 것은 연다(모자란 부품은 앱이 이름으로 알린다)
+      let error = null;
+      for (const f of list) {
+        try {
+          page.searchParams.append('recent', await putRecent(f, list.length > 1));
+        } catch (e) {
+          error = e;
+        }
+      }
+      if (!page.searchParams.has('recent')) throw error;
       if (files.length > 1) page.searchParams.set('files', String(files.length));
     }
   } catch (e) {

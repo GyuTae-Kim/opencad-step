@@ -12,12 +12,14 @@
  *   「알림은 앱 열기와 같은 것: … 일부만 읽은 파일은 결과와 함께」.
  * - 551차: 파일이 숨긴 형상(INVISIBILITY)이나 숨긴 레이어의 그물을 뺐으면 그것도 warnings에 — 전에는 부품이 빠진 STL이 말없이 「완료」였다.
  *   555차: 조립과 부품 파일이 함께 든 ZIP은 이은 조립을 바꾸고 그렇게 알린다.
+ *   556차: GLB(glb.ts)는 같은 그물에 색 · 제품 나무를 더 담고 좌표는 m다(결과의 units도 m).
  *   형상을 모두 숨긴 파일은 앱 열기처럼 숨긴 형상을 그대로 바꾸고 그렇게 알린다(job.ts). 552차: options.hidden(「숨긴 형상도 넣기」)이면 숨긴 형상 · 레이어의 그물도 넣는다.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { createVisibility, stepLayers, stepProducts } from '../app/docmake';
-import { farShift, meshesToObj, meshesToStl } from '../app/export';
+import { farShift, glbNotes, meshesToGlb, meshesToObj, meshesToStl } from '../app/export';
 import { joinedNote, joinedParts } from '../app/entityid';
+import { stemName } from '../app/files';
 import { parseStepFile } from '../app/job';
 import { fileHidden } from '../app/looks';
 import { emptyReason, sceneHasGeometry, type MeshFormat, type MeshResult, type ParseOptions } from '../app/protocol';
@@ -58,8 +60,9 @@ export async function stepToMeshFile(
   for (const m of meshes) count += triangles(m);
   const left = !options.hidden && (meshes.length < solid(scene.meshes).length || (!(scene.meta as { hiddenShown?: string } | undefined)?.hiddenShown && fileHidden(stepProducts(scene)) !== null));
   const parts = joinedParts(scene);
-  const warnings = [...(parts ? [joinedNote(parts)] : []), ...(scene.warnings ?? []), ...(left ? [HIDDEN_LEFT_OUT] : [])];
-  const base = { meshes: meshes.length, units, ...(res.source ? { source: res.source } : {}), ...(warnings.length ? { warnings } : {}) };
+  const glb = format === 'glb';
+  const warnings = [...(glb ? glbNotes(units) : []), ...(parts ? [joinedNote(parts)] : []), ...(scene.warnings ?? []), ...(left ? [HIDDEN_LEFT_OUT] : [])];
+  const base = { meshes: meshes.length, units: glb ? 'm' : units, ...(res.source ? { source: res.source } : {}), ...(warnings.length ? { warnings } : {}) };
   if (!count) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0, empty: { geometry: sceneHasGeometry(scene), reason: emptyReason(scene) ?? '' } };
   // 단계 이름은 화면에 보이지 않는다(변환 쪽은 진행 막대만 — 워커가 단계가 바뀌면 바로 알린다)
   progress(1 - WRITE_SHARE, format);
@@ -69,6 +72,15 @@ export async function stepToMeshFile(
   if (format === 'stl') {
     shift = farShift(meshes, units);
     bytes = meshesToStl(meshes, head, shift);
+  } else if (glb) {
+    const { parts: list, size } = meshesToGlb(meshes, stepProducts(scene), stemName(name), units);
+    const all = new Uint8Array(size);
+    let at = 0;
+    for (const p of list) {
+      all.set(p, at);
+      at += p.length;
+    }
+    bytes = all.buffer;
   } else {
     // OBJ 글 → UTF-8(이름에 한글이 있을 수 있다). 옮길 버퍼가 바이트 길이와 꼭 맞게(남는 몫이 있으면 잘라 복사)
     const u = new TextEncoder().encode(meshesToObj(meshes, head));

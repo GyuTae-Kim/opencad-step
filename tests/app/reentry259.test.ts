@@ -61,7 +61,8 @@ const CALLS: Record<string, Record<string, number>> = {
     copyViewLink: 1,
     // 파일 주소로 열기(openurl): 내보내기 메뉴 「파일 링크 복사」·「주소로 열기」 상자의 열기(V28·V29)
     copyFileLink: 1,
-    exportMesh: 4,
+    // 556차: GLB 둘(보이는 것 · 고른 것 — STL·OBJ와 같은 메뉴) 4 → 6
+    exportMesh: 6,
     loadExplode: 1,
     openFile: 1,
     // 555차: 고르기 · 끌어 놓기 · 연결 프로그램은 함께 받은 파일을 보는 openFiles로(openFile 3 → 1 + 3) — 차례 번호(openSeq · loadSeq)가 지킨다
@@ -118,7 +119,7 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
     [EXPT, /enterDistance\(\): boolean \{/],
   ]],
   ['V13', '그림 저장 대화 상자 — 저장 앞에서 닫힘', ['막음'], [[IMAGEDLG, /closeDialog\(\);\s*save\(\{ \.\.\.o \}\);/]]],
-  ['V14~V21', '내보내기 메뉴(PNG·STL·OBJ·CSV·보기 링크) — 고르면 명령 앞에서 메뉴가 닫힘', ['막음'], [[MENU, /closeMenu\(\);\s*if \(hadFocus\) back\(\);[\s\S]{0,500}it\.run\(\);/]]],
+  ['V14~V21', '내보내기 메뉴(PNG·STL·OBJ·GLB·CSV·보기 링크) — 고르면 명령 앞에서 메뉴가 닫힘', ['막음'], [[MENU, /closeMenu\(\);\s*if \(hadFocus\) back\(\);[\s\S]{0,500}it\.run\(\);/]]],
   ['E2', '손질 파일 고르기 — 읽은 뒤 그 문서인지', ['살아 있음'], [[EXPT, /if \(this\.host\.opened\(\) !== d\) return false;\s*return this\.importText\(d, text\);/]]],
   ['X1', '간섭 검사 두 번 — 새 차례, 앞 워커 소식은 버림', ['차례'], [
     [APP, /const id = \+\+this\.checkSeq;/],
@@ -165,7 +166,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 36(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 38(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -175,7 +176,7 @@ describe('259차: 연타·재진입 감사 표', () => {
     }
     expect(got).toEqual(CALLS);
     // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33. 551차 숨긴 형상도 보이기 33 → 34. 553차 부품표 CSV 34 → 35. 555차 함께 놓은 파일 35 → 36
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(36);
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(38);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

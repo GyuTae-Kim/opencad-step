@@ -78,7 +78,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
     // 파일 주소로 열기(openurl): app.ts 듣기 56 → 60 · 한 번만 누르기 12 → 15(시작 화면 「주소로 열기」·확인 창 「열기」「취소」 click — once, 「주소로 열기」 상자의 form submit — 단추·Enter 한 길)
     // 511차: panelview.ts 6 → 7(긴 목록 「N줄 더 보기」 — 누를 때마다 새 단추라 두 번 누름의 둘째는 다음 줄들, 잃는 것 없음)
     // 548차: panelview.ts 7 → 8(간섭 쌍 목록 keydown — ↑↓·Home·End가 초점만 옮김, 누르기 아님)
-    expect(got).toEqual({ bad: [], once: [15, 1], listen: [60, 6, 5, 6, 18, 8], ro: 1 });
+    // 556차: app.ts 듣기 60 → 61(부품 파일 더하기의 멈춤 신호 abort — 따로 띄운 워커를 끝냄, 누르기 아님)
+    expect(got).toEqual({ bad: [], once: [15, 1], listen: [61, 6, 5, 6, 18, 8], ro: 1 });
   });
 });
 

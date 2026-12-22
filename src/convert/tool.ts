@@ -47,8 +47,8 @@ export interface ToolSpec<T, R extends ToolResult> {
   notes?(result: R): readonly string[];
   /** 「모두 ZIP으로 받기」 파일 이름 */
   zipName(target: T): string;
-  /** 방문 통계의 내보낸 형식 */
-  format(target: T): ExportFormat;
+  /** 방문 통계의 내보낸 형식(통계에 갈래가 없는 형식이면 null — 남기지 않는다) */
+  format(target: T): ExportFormat | null;
   /** 다시 처리·목록 비우기로 돌던 일을 버릴 때(워커의 해석을 멈춘다 — 결과는 차례가 이미 버린다) */
   abort?(): void;
   /** 기다리는 파일을 다 돌았을 때(워커를 놓는다) */
@@ -239,10 +239,15 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
     zip.disabled = zipping || queue.active || !queue.jobs.some((j) => j.state === 'done');
   }
 
+  const track = (t: T): void => {
+    const f = spec.format(t);
+    if (f) trackExport(f);
+  };
+
   function download(job: Job<R>): void {
     if (!job.result) return;
     saveBlob(job.result.blob, job.result.name);
-    trackExport(spec.format(queue.target));
+    track(queue.target);
   }
 
   async function zipAll(): Promise<void> {
@@ -259,7 +264,7 @@ export function mountFileTool<T, R extends ToolResult>(root: HTMLElement, spec: 
       // 하나씩 읽는다(Blob을 한꺼번에 풀지 않는다)
       for (const [i, j] of done.entries()) entries.push({ name: names[i]!, data: new Uint8Array(await j.result.blob.arrayBuffer()) });
       saveBlob(await buildZip(entries), spec.zipName(target));
-      trackExport(spec.format(target));
+      track(target);
       announce('ZIP 파일을 만들었습니다.');
     } catch (e) {
       announce('');

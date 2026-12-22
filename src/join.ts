@@ -113,8 +113,9 @@ function looseReps(f: StepFile): number[] {
 /**
  * 함께 받은 파일들에서 조립을 찾아 잇는다(조립이 없으면 null — 부르는 쪽은 전처럼 하나만 연다). 모든 파일을 한 번 훑는다: 조립은 대개 작은 파일이라 작은 것부터,
  * 훑은 글은 가장 큰 파일 하나만큼까지만 쥐고 나머지는 이을 때 다시 읽는다(무관한 파일 묶음을 여는 데 전보다 메모리를 많이 쓰지 않게)
+ * own(556차 부품 파일 더하기): 앞의 own개는 이미 연 문서의 파일 — 여는 조립은 그 가운데서만 고르고(더한 파일이 더 큰 조립이어도 바꿔 열지 않는다), 더한 파일을 하나도 잇지 못하면 null
  */
-export async function joinStep(sources: readonly StepSource[], onProgress: (fraction: number) => void = () => {}): Promise<Assembly | null> {
+export async function joinStep(sources: readonly StepSource[], onProgress: (fraction: number) => void = () => {}, own = sources.length): Promise<Assembly | null> {
   if (sources.length < 2) return null;
   const byKey = new Map<string, number[]>();
   sources.forEach((s, k) => {
@@ -177,14 +178,16 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
   }
   if (!links.size) return null;
   // 여는 조립: 다른 조립의 부품이 아닌 것 가운데 닿는 파일이 가장 많은 것(같으면 큰 것)
-  const reach = (k: number): number => {
+  const reach = (k: number, end = sources.length): number => {
     const seen = new Set([k]);
-    for (const q of seen) for (const m of links.get(q) ?? []) seen.add(m);
+    for (const q of seen) for (const m of links.get(q) ?? []) if (m < end) seen.add(m);
     return seen.size;
   };
-  const inner = new Set([...links.values()].flatMap((s) => [...s]));
-  const tops = [...links.keys()].filter((k) => !inner.has(k));
-  const main = (tops.length ? tops : [...links.keys()]).sort((a, b) => reach(b) - reach(a) || sources[b]!.size - sources[a]!.size || a - b)[0]!;
+  const mine = [...links.keys()].filter((k) => k < own);
+  const inner = new Set(mine.flatMap((k) => [...links.get(k)!]));
+  const tops = mine.filter((k) => !inner.has(k));
+  const main = (tops.length ? tops : mine).sort((a, b) => reach(b, own) - reach(a, own) || reach(b) - reach(a) || sources[b]!.size - sources[a]!.size || a - b)[0];
+  if (main === undefined) return null;
 
   // ── 잇기 ──
   const used: number[] = [];
@@ -274,7 +277,7 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
   onProgress(1);
   // 형상도 구조도 얻지 못한 파일은 이은 것이 아니다
   const parts = used.filter((k) => !empty.has(k));
-  if (parts.length < 2) return null;
+  if (parts.length < 2 || (own < sources.length && !parts.some((k) => k >= own))) return null;
 
   // ── 번호 옮기기 ──
   const starts = new Map<number, number>();

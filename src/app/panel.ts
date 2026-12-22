@@ -64,6 +64,8 @@ export interface PanelHost {
   showAll(): void;
   /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그려 보이기 · 다시 숨기기(같은 파일을 다시 해석한다) */
   showFileHidden(on: boolean): unknown;
+  /** 556차: 연 조립에 모자란 부품 파일을 골라 잇기 */
+  pickParts(): unknown;
   isVisible(id: string): boolean;
   /** 부품별 보이기 줄(mixed = 자리 일부만 켜짐 — 512차) */
   groups(): (GroupInfo & { mixed?: boolean })[];
@@ -543,7 +545,7 @@ export class Panel {
 
   /** 정보 탭 본문은 나무 조각(infoview.ts — 59차에 첫 화면 JS에서 옮김)이 그린다. 조각이 아직 없으면 비운다(나무·PMI 탭과 같다) */
   private renderInfo(d: StepDoc): void {
-    if (this.kit?.infoView) this.body.append(...this.kit.infoView(d, this.host.fmt));
+    if (this.kit?.infoView) this.body.append(...this.kit.infoView(d, this.host.fmt, () => this.host.pickParts()));
   }
 
   // ───────────────────────── 아래 띠 ─────────────────────────

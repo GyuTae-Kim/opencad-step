@@ -1,7 +1,7 @@
 /**
  * STEP STL 변환 쪽(step-stl-converter/)의 저장 형식·곡면 품질·이름·실패 안내 — 화면 없이 시험하는 순수 함수(쪽 첫 화면이 받는 가벼운 몫).
  *
- * - 저장 형식: STL(이진 — 기본) 또는 OBJ. 바이트는 앱 「내보내기」와 같은 함수(app/export.ts meshesToStl·meshesToObj)가 워커 안에서 만든다(meshjob.ts).
+ * - 저장 형식: STL(이진 — 기본) · OBJ, 556차 GLB(색 · 조립 구조까지). 바이트는 앱 「내보내기」와 같은 함수(app/export.ts meshesToStl·meshesToObj)가 워커 안에서 만든다(meshjob.ts).
  * - 곡면 품질: 앱 「표시 설정」의 곡면 품질 가운데 보통(앱 기본)·세밀(각 10°)과 같은 삼각화 값(app/display.ts QUALITY_OPTIONS).
  * - 저장 이름은 원래 이름에서 STEP·압축 확장자를 떼고 .stl·.obj(앱 내보내기와 같은 이름 다듬기 — app/filename.ts safeFileName).
  *   ZIP 안에서는 같은 이름(대소문자 무시)을 「이름(2).확장자」로 나눈다.
@@ -28,11 +28,11 @@ export const DEFAULT_TARGET: MeshTarget = { format: 'stl', quality: 'normal' };
 
 /** 고르기 단추 값 → 설정(모르는 값은 처음 값) */
 export function meshTarget(format: string | undefined, quality: string | undefined, hidden = false): MeshTarget {
-  return { format: format === 'obj' ? 'obj' : 'stl', quality: quality === 'fine' ? 'fine' : 'normal', ...(hidden ? { hidden } : {}) };
+  return { format: format === 'obj' || format === 'glb' ? format : 'stl', quality: quality === 'fine' ? 'fine' : 'normal', ...(hidden ? { hidden } : {}) };
 }
 
 /** 결과 칸 제목의 형식 글과 곡면 품질 이름(앱 「표시 설정」 곡면 품질과 같은 이름 — 사전에 있는 원문) */
-export const FORMAT_TITLE: Readonly<Record<MeshFormat, string>> = { stl: 'STL로 변환', obj: 'OBJ로 변환' };
+export const FORMAT_TITLE: Readonly<Record<MeshFormat, string>> = { stl: 'STL로 변환', obj: 'OBJ로 변환', glb: 'GLB로 변환' };
 export const QUALITY_LABEL: Readonly<Record<MeshQuality, string>> = { normal: '보통(빠름)', fine: '세밀(각 10°)' };
 
 /** 변환한 파일 하나(차례가 쥐는 결과) */
@@ -42,7 +42,7 @@ export interface MeshFile {
   name: string;
   triangles: number;
   meshes: number;
-  /** 장면 단위(mm·inch·m·unknown) */
+  /** 파일에 적은 좌표의 단위(mm·inch·m·unknown — STL·OBJ는 장면 단위, GLB는 늘 m) */
   units: string;
   /** 515차: 원점에서 먼 모형이라 STL에서 뺀 거리(장면 단위 — 옮기지 않았으면 없음) */
   shift?: [number, number, number];
@@ -97,7 +97,7 @@ export function qualityOptions(q: MeshQuality): ParseOptions {
 export const targetOptions = (t: MeshTarget): ParseOptions => (t.hidden ? { ...qualityOptions(t.quality), hidden: true } : qualityOptions(t.quality));
 
 /** 내려받을 파일의 MIME(앱 내보내기와 같다) */
-export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj' };
+export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj', glb: 'model/gltf-binary' };
 
 /**
  * 저장 이름: 원래 이름에서 STEP · 압축 STEP 확장자를 떼고 고른 형식의 확장자 — 앱 내보내기와 같은 함수(app/files.ts stemName · safeFileName — 바꿀 글자는 _, 비면 model).
@@ -151,9 +151,9 @@ export interface Failure {
 export const OPEN_FAILED = '파일을 열지 못했습니다.';
 /** 그릴 형상이 없을 때(app.ts load와 같은 글) */
 export const NO_GEOMETRY = '그릴 형상(B-rep·삼각형)을 찾지 못했습니다.';
-/** 선·점은 있고 면이 없을 때(STL·OBJ는 삼각형만 담는다) */
+/** 선·점은 있고 면이 없을 때(STL·OBJ·GLB에는 삼각형만 넣는다) */
 export const NO_FACES = '바꿀 면이 없습니다.';
-export const NO_FACES_HINT = '이 파일에는 선·점만 있거나 면이 파일이 숨긴 레이어에만 있습니다. STL·OBJ에는 면(삼각형)만 들어갑니다 — STEP 뷰어로 열어 확인하십시오.';
+export const NO_FACES_HINT = '이 파일에는 선·점만 있거나 면이 파일이 숨긴 레이어에만 있습니다. STL·OBJ·GLB에는 면(삼각형)만 들어갑니다 — STEP 뷰어로 열어 확인하십시오.';
 /** 변환 조각(첫 파일에서 받는 몫)을 받지 못했을 때 */
 export const LOAD_FAILED_HINT = '변환 기능을 받지 못했습니다. 인터넷 연결을 확인하고 페이지를 새로 고친 뒤 다시 넣으십시오.';
 

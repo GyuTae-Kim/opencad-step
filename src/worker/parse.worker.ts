@@ -125,7 +125,7 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRe
   if (req.type === 'bundle') {
     try {
       const progress = progressFor(req.id);
-      post({ id: req.id, type: 'bundle', result: await bundleStep(req.files, (f) => progress(f, '파일 읽는 중')) });
+      post({ id: req.id, type: 'bundle', result: await bundleStep(req.files, (f) => progress(f, '파일 읽는 중'), req.add) });
     } catch (e) {
       post({ id: req.id, type: 'error', message: errorText(e) });
     }

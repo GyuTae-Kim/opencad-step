@@ -137,6 +137,7 @@ const TABLES: Record<string, string> = {
   'src/app/explodetweak.ts TYPED_UNITS': '사용자가 친 단위 — TYPED_NUM 정규식이 표의 단위만 받음',
   'src/app/faces.ts FACE_LABELS': '우리 이름 — 해석기 면 종류 표 번호 → 종류 이름',
   'src/app/format.ts STAGES': '우리 글 — 워커 단계 이름',
+  'src/app/glb.ts METERS': '장면 단위 — units.ts sceneUnitOf가 만든 mm · inch · m(모르면 빈 글)',
   'src/app/i18n.ts loaders': '화면 언어 — 사이트 키트가 고른 지원 언어',
   'src/app/pmiview.ts PMI_TYPE': '파일 개체 이름 — part21이 대문자로만 만듦',
   'src/app/pmiview.ts SEMANTIC_TYPE': '파일 개체 이름 — part21이 대문자로만 만듦',

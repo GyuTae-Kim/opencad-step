@@ -82,7 +82,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.tweakTool?.exportFile(d)', 1, 'P17'],
     ['await this.loadExplode().then(() => true, ', 1, 'P11'],
     ['void this.savePng()', 1, 'P17'],
-    ['void this.exportMesh(', 4, 'P17'],
+    // 556차: GLB 둘 더(4 → 6)
+    ['void this.exportMesh(', 6, 'P17'],
     ['void this.copyMeasureCsv()', 1, 'P17'],
     ['void this.copyPmiCsv()', 1, 'P17'],
     // 553차: 부품표 CSV — 조각 받기는 exporter가 알림으로 받고, 건네기는 try·catch 안(exportFailed)
@@ -198,8 +199,8 @@ describe('286차 1부: 약속 자리 감사 표·전역 처리 판단·고침 �
     const bad: string[] = [];
     if (!/\n {2}private keepDocQuality\(\): void \{\n\s*const q = this\.source\?\.quality;\n\s*if \(q && this\.display\.quality !== q\) this\.setDisplay\(\{ quality: q \}\);\n {2}\}\n/.test(app)) bad.push('G1 keepDocQuality 메서드');
     if (!/\n {2}cancel\(\): void \{[\s\S]*?this\.setLoading\(null\);[\s\S]*?this\.keepDocQuality\(\);\s*this\.toast\('열기를 취소했습니다\.'\);/.test(app)) bad.push('G1 cancel이 keepDocQuality');
-    // 파일 주소로 열기(openurl): catch 끝 갈래에 다른 사이트 받기 실패(SiteFetchFailed — 「원래 주소 열기」) 한 줄이 더해져 catch 몸 상한 1500 → 2000
-    if (!/if \(e instanceof ParseCancelled \|\| \(e instanceof DOMException && e\.name === 'AbortError'\)\) return false;[\s\S]{0,600}?this\.keepDocQuality\(\);[\s\S]{0,2000}?\} finally \{/.test(app)) bad.push('G1 load catch가 keepDocQuality');
+    // 파일 주소로 열기(openurl): catch 끝 갈래에 다른 사이트 받기 실패(SiteFetchFailed — 「원래 주소 열기」) 한 줄이 더해져 catch 몸 상한 1500 → 2000. 556차: 부품이 모두 다른 파일에 있는 조립의 갈래(「부품 파일 더하기」) 두 줄 2000 → 2400
+    if (!/if \(e instanceof ParseCancelled \|\| \(e instanceof DOMException && e\.name === 'AbortError'\)\) return false;[\s\S]{0,600}?this\.keepDocQuality\(\);[\s\S]{0,2400}?\} finally \{/.test(app)) bad.push('G1 load catch가 keepDocQuality');
     if ((app.match(/this\.keepDocQuality\(\);/g) ?? []).length !== 2) bad.push('G1 부름 둘(cancel·load catch)');
     if (!/run\(\)\.then\([\s\S]{0,700}?\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(this\.ac !== ac \|\| signal\.aborted\) return;\s*this\.busy = false;\s*later\(\);\s*\},\s*\);/.test(ent)) bad.push('G2 EntClosest 거절 처리기');
     expect(bad).toEqual([]);

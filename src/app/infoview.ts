@@ -3,6 +3,7 @@
  * 문서(파일·크기·압축·형식·읽은 시간·범위·삼각형), 파일 머리(FILE_NAME·만든 때·작성자·조직 … — 파일 글), 단위, 통계, 경고.
  * 파일 글 값(파일·압축 항목 이름·파일 머리)은 번역하지 않고 방향을 가두며 길이 한도(ftext.ts)
  */
+import { ADD_PARTS } from '../messages';
 import type { Fmt } from './display';
 import { h } from './dom';
 import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
@@ -10,7 +11,7 @@ import { joinedParts } from './entityid';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { fileValue, fullText } from './fulltext';
-import { FILE_HIDDEN, FILE_SHOWN_NOTE, fileHidden } from './looks';
+import { FILE_HIDDEN, FILE_SHOWN_NOTE, fileHidden, outsideFiles } from './looks';
 import { growList } from './panelview';
 import { warningNodes } from './warnparts';
 
@@ -31,8 +32,15 @@ const fileRow = (k: string, v: string, lead = ''): HTMLElement =>
 const section = (title: string, ...children: (HTMLElement | null)[]): HTMLElement =>
   h('section', { class: 'prop-group' }, h('h2', {}, title), ...children.filter((c): c is HTMLElement => !!c));
 
-/** 정보 탭 묶음들(패널 본문에 차례로 붙인다) */
-export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
+/** 556차: 그 부품 파일을 골라 잇는 단추 줄(속성 탭 안내 · 정보 탭) */
+export const partsButton = (pick: () => unknown): HTMLElement => {
+  const b = h('button', { type: 'button', class: 'btn small' }, ADD_PARTS);
+  b.addEventListener('click', () => pick());
+  return h('div', { class: 'tree-tools' }, b);
+};
+
+/** 정보 탭 묶음들(패널 본문에 차례로 붙인다). addParts: 모자란 부품 파일을 골라 잇기(556차) */
+export function infoView(d: StepDoc, f: Fmt, addParts?: () => unknown): HTMLElement[] {
   const out: HTMLElement[] = [];
   const s = d.scene;
   const info = d.info;
@@ -53,6 +61,13 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
   // 555차: 이은 부품 파일(조립 파일은 위 「압축」 줄)
   const parts = joinedParts(s)?.slice(1).map((x) => x.name);
   if (parts) docRows.push(fileRow('이은 부품 파일', parts.join(', ')));
+  // 556차: 아직 없는 부품 파일과 그것을 더하는 단추(여는 알림이 닫힌 뒤에도)
+  const lacking = outsideFiles(d.products);
+  if (lacking.length) {
+    const r = fileRow('모자란 부품 파일', lacking.join(', '));
+    if (addParts) r.lastElementChild!.append(partsButton(addParts));
+    docRows.push(r);
+  }
   if (b) {
     docRows.push(row('범위 크기', `${f.lenNum(b.max[0] - b.min[0])} × ${f.lenNum(b.max[1] - b.min[1])} × ${f.lenNum(b.max[2] - b.min[2])} ${f.unit}`.trim()));
     docRows.push(row('최소', f.pt(b.min)), row('최대', f.pt(b.max)));

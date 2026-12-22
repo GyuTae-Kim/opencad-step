@@ -182,6 +182,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'A9',
+    // 556차: 부품이 모두 다른 파일에 있어 그릴 것이 없는 조립 — 그 파일에 부품 파일들을 더해 연다. 문서가 없어 정보 탭이 없으므로 같은 동작이 남는 다른 자리가 없다(A6·A7과 같은 24시간)
+    what: '열기 오류 — 부품이 모두 다른 파일에 있는 조립(role=alert) — 부품 파일을 골라 잇기',
+    times: [['error', 24 * H]],
+    action: '부품 파일 더하기',
+    elsewhere: null,
+    verdict: 'keep',
+    sites: { [`${APP} showError`]: 1 },
+    proof: [[APP, /else if \(detail\?\.startsWith\(OUTSIDE\)\) this\.showError\(parts, \{ label: ADD_PARTS, run: \(\) => this\.pickParts\(\{ name, read \}\) \}, SOLE_ACTION_MS\);/]],
+  },
+  {
     id: 'E1',
     // 파일 주소로 열기(openurl): 받지 않는 주소의 까닭 글(openUrl — OPEN_REFUSED) 하나 더(6 → 7). 555차: 함께 고른 파일을 읽지 못한 까닭(openFiles) 하나 더(7 → 8)
     what: '파일 열기 오류(showError — role=alert)',
@@ -282,16 +293,19 @@ const ROWS: Row[] = [
       ['warn', 3500],
       ['warn', 6000],
       ['warn', 8000],
+      ['warn', 10000],
     ],
-    action: null,
-    elsewhere: '패널 「정보」 탭 해석기 경고 목록',
-    verdict: '나',
+    // 556차: 모자란 부품이 있으면(10초) 그 파일을 골라 잇는 단추
+    action: '부품 파일 더하기',
+    elsewhere: '패널 「정보」 탭 해석기 경고 목록 · 「모자란 부품 파일」 줄의 같은 단추(속성 탭 안내 밑에도)',
+    verdict: '가',
     sites: { [`${APP} toast`]: 1 },
     proof: [
-      [APP, /if \(note\) this\.toast\(note\.more \? \[note\.text, note\.more\] : note\.text, note\.kind \?\? 'warn', note\.ms\);/],
+      [APP, /if \(note\) this\.toast\(note\.text, note\.kind \?\? 'warn', note\.ms, note\.parts && \{ label: ADD_PARTS, run: \(\) => this\.pickParts\(\) \}\);/],
       [NOTICE, /ms: 6000 \}/],
       [NOTICE, /ms: 8000 \}/],
       [NOTICE, /ms: 3500 \}/],
+      [NOTICE, /ms: 10000, \.\.\.\(names\.startsWith\(OUTSIDE\) \? \{ parts: true \} : \{\}\) \}/],
     ],
   },
   {
@@ -312,11 +326,13 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: null,
     verdict: '나',
-    sites: { [`${APP} toast`]: 2 },
+    sites: { [`${APP} toast`]: 3 },
     // 302차: 빈 ?share-error=도 공유 실패(이름이 있으면 — openlink302)
     proof: [
       [APP, /if \(q\.shareError !== null\) this\.toast\([^;]*'warn', 8000\);/],
       [APP, /if \(!files\.length\) \{\s*this\.toast\('놓은 것에서 파일을 받지 못했습니다 — 파일 열기로 여십시오\.', 'warn', 8000\);\s*return;\s*\}/],
+      // 556차: 부품 파일 더하기로 고른 것에 이 조립의 모자란 부품이 없음(연 문서는 그대로)
+      [APP, /if \(to\) \{\s*this\.toast\('고른 파일 가운데 이 조립에 모자란 부품 파일이 없습니다 — [^']+', 'warn', 8000\);\s*return false;\s*\}/],
     ],
   },
   {
@@ -328,10 +344,10 @@ const ROWS: Row[] = [
     elsewhere: '레이어 꺼짐은 레이어 탭·최근 문서는 목록에서 빠짐·클립보드 대신 파일은 저장한 파일, 나머지 없음',
     verdict: '나',
     // 파일 주소로 열기(openurl): 파일 링크 복사의 클립보드 대신 주소 막대·못 함 경고(보기 링크와 같은 꼴) 하나 더(12 → 13)
-    // 551차: PMI 면 · 레이어 꺼짐 경고 둘을 toastHidden 하나로(13 → 12 — 숨긴 형상 안내가 들면 A8)
-    sites: { [`${APP} toast`]: 12, [`${EXPT} host.toast`]: 1 },
+    // 551차: PMI 면 · 레이어 꺼짐 경고 둘을 toastHidden 하나로(13 → 12 — 숨긴 형상 안내가 들면 A8). 556차: 함께 공유한 파일을 찾지 못함(openShared) 하나 더(12 → 13)
+    sites: { [`${APP} toast`]: 13, [`${EXPT} host.toast`]: 1 },
     proof: [
-      [APP, /, 'warn'\);/g, 11],
+      [APP, /, 'warn'\);/g, 12],
       [APP, /this\.toast\(`클립보드를 쓸 수 없어 \$\{what\}을\(를\) 파일로 저장했습니다\.`, 'warn', 3500, undefined, false, true\);/],
       [EXPT, /this\.host\.toast\('내보낼 분해 손질이 없습니다\.', 'warn'\);/],
     ],
@@ -477,13 +493,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 551차: 숨긴 형상 안내(A8)를 더해 갈래 20 → 21·81 → 82·동작 든 자리 16 → 17(읽기만은 W7 −1 · I2 +1)
   // 553차: 부품표 CSV의 기다림·저장 안내(I3)와 건네지 못함(E3)을 더해 갈래 21 → 22·82 → 85·읽기만 65 → 68
   // 555차: 함께 고른 파일을 읽지 못한 까닭(E1)을 더해 85 → 86·읽기만 68 → 69
-  it('알림을 띄우는 자리 86이 파일·부르는 꼴마다 갈래 22의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 17·읽기만 69, 어기는 것 0', () => {
+  // 556차: 부품이 모두 다른 파일에 있는 조립(A9)·고른 파일에 모자란 부품이 없음(W6)·함께 공유한 파일을 찾지 못함(W7)을 더하고 열기 경고(W4)에 단추가 들어 갈래 22 → 23·86 → 89·동작 든 자리 17 → 19·읽기만 69 → 70
+  it('알림을 띄우는 자리 89가 파일·부르는 꼴마다 갈래 23의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 19·읽기만 70, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([22, 86, 17, 69]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([23, 89, 19, 70]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

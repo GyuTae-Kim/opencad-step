@@ -110,6 +110,7 @@
   "tests/app/fontsize296.test.ts": 83,
   "tests/app/ftext.test.ts": 291,
   "tests/app/gestures315.test.ts": 3431,
+  "tests/app/glb556.test.ts": 1500,
   "tests/app/gpucontext.test.ts": 102,
   "tests/app/guideopen.test.ts": 2851,
   "tests/app/headings343.test.ts": 3292,
