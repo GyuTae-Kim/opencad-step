@@ -436,3 +436,73 @@ describe('559차 단면 윤곽 DXF: 놓인 자리 · 단위 · 반올림 · 다�
     expect(e.map((x) => [x.type, x.c.get(70), x.at.length])).toEqual([['LWPOLYLINE', [0], 4]]);
   });
 });
+
+/** 아무 자세로 돌려 놓고 소수 셋째 자리로 반올림해 적은 파일 — 끝점이 곡면에서 0.001 mm까지 벗어난다 */
+describe('559차 단면 윤곽 DXF: 돌려 놓고 반올림한 부품', () => {
+  const turn = (a: number, b: number): ((p: readonly number[]) => V3) => {
+    const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+    return ([x, y, z]) => [ca * (cb * x! + sb * z!) - sa * y!, sa * (cb * x! + sb * z!) + ca * y!, cb * z! - sb * x!];
+  };
+  class Posed extends Rounded {
+    constructor(
+      private to: (p: readonly number[]) => V3,
+      at = 3,
+      way = 6,
+      private move: V3 = [0, 0, 0],
+    ) {
+      super(at, way);
+    }
+    override pt(p: P3): number {
+      return super.pt(this.to(p).map((v, i) => v + this.move[i]!) as V3);
+    }
+    override dir(p: P3): number {
+      return super.dir(this.to(p));
+    }
+  }
+  const poses = [[0.3, 0.7], [1.1, 0.4], [2.3, 1.2], [4, 0.9], [5.2, 0.2]] as const;
+
+  it('축을 거의 담은 평면으로 자른 원뿔은 곧은 변으로 — 두 접선이 나란해도 엉뚱한 쪽으로 뻗지 않는다', () => {
+    // 거의 곧은 원뿔(0.01 mm 벌어짐)과 5° 원뿔
+    const prof = pts([0, 0], [11.181, 0], [11.181, 54.351], [13.121, 54.351], [13.131, 64.056], [18, 64.056], [16.273, 82.774], [0, 82.774]);
+    const flat = 2 * (11.181 * 54.351 + ((13.121 + 13.131) / 2) * 9.705 + ((18 + 16.273) / 2) * 18.718);
+    for (const [a, b] of poses) {
+      const to = turn(a, b);
+      const d = one((w) => revolve(w, prof), new Posed(to));
+      for (const tilt of [0, 1e-6, 1e-5, 1e-4, 1e-3])
+        for (const c of [0.4, 2, 3.9]) {
+          const n = to(unit([Math.cos(c), Math.sin(c), tilt]));
+          const r = save(d, n, 0.05);
+          expect([a, tilt, c, r.kinds, r.notes.length]).toEqual([a, tilt, c, ['OUTLINE LWPOLYLINE'], 1]);
+          expect(Math.abs(r.net / flat - 1)).toBeLessThan(1e-3);
+          expect(Math.hypot(...r.size)).toBeLessThan(Math.hypot(82.774, 36) * 1.42);
+        }
+    }
+  });
+
+  it('둥글림이 끝나는 면에 꼭 놓인 평면은 CIRCLE', () => {
+    const prof: Seg[] = [{ p: [0, 0] }, { p: [18.727, 0] }, { p: [18.727, 31.698], arc: [17.333, 31.698, true] }, { p: [17.333, 33.092] }, { p: [12, 33.092] }, { p: [12, 45.722] }, { p: [0, 45.722] }];
+    for (const [a, b] of poses) {
+      const to = turn(a, b);
+      const d = one((w) => revolve(w, prof), new Posed(to, 12, 14));
+      for (const k of [1, -1]) {
+        const r = save(d, to([0, 0, k]), 33.092 * k);
+        expect([a, k, r.kinds]).toEqual([a, k, ['OUTLINE CIRCLE']]);
+        // 남는 쪽의 테두리: 위를 잘라 내면 둥글림 끝, 아래를 잘라 내면 그 위의 축
+        expect(r.dxf.entities[0]!.c.get(40)![0]).toBeCloseTo(k > 0 ? 17.333 : 12, 3);
+      }
+    }
+  });
+
+  it('극 가까이를 지나 자른 구는 온전한 CIRCLE 하나 — 화면 삼각형이 극에서 어긋나도 끊기지 않는다', () => {
+    // 반올림한 이음선의 끝과 극이 갈라져 극 둘레의 화면 삼각형이 어긋나는 자세
+    const [r0, to, move] = [8.4755417, turn(6.08, 2.1), [61.137, -48.52, 105.9] as V3];
+    const d = one((w) => sphere(w, r0), new Posed(to, 3, 6, move));
+    for (const off of [0, 0.004, 0.03, 0.13, 0.3])
+      for (let c = 0; c < 6.28; c += 0.2) {
+        const n = to([Math.cos(c), Math.sin(c), 0]);
+        const r = save(d, n, off + n[0] * move[0] + n[1] * move[1] + n[2] * move[2]);
+        expect([off, c, r.kinds, r.notes.length]).toEqual([off, c, ['OUTLINE CIRCLE'], 1]);
+        expect(r.dxf.entities[0]!.c.get(40)![0]).toBeCloseTo(Math.sqrt(r0 * r0 - off * off), 3);
+      }
+  });
+});

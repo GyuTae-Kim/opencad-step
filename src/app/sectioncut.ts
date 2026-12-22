@@ -76,6 +76,19 @@ const angleOn = (s: Pick<Arc3, 'c' | 'u' | 'v'>, p: V3): number => {
   const d = sub(p, s.c);
   return Math.atan2(dot(d, s.v) / dot(s.v, s.v), dot(d, s.u) / dot(s.u, s.u));
 };
+/** 곡선에서 p에 가장 가까운 점의 각. 축을 거의 담은 평면의 타원은 아주 길어, 가운데서 본 각으로는 반올림만큼 벗어난 끝점이 긴 축을 따라 0.1 mm 넘게 밀린다 */
+function angleNear(s: Arc3, p: V3): number {
+  let t = angleOn(s, p);
+  let off = apart(p, at3(s, t));
+  for (let i = 0; i < 6 && off > 0; i++) {
+    const g = along(s.v.map((v) => v * Math.cos(t)), s.u, -Math.sin(t));
+    const next = t + dot(sub(p, at3(s, t)), g) / dot(g, g);
+    const now = apart(p, at3(s, next));
+    if (!(now < off)) break;
+    [t, off] = [next, now];
+  }
+  return t;
+}
 /** [lo, hi]에서 부호가 바뀌는 자리 */
 function root(f: (t: number) => number, lo: number, hi: number): number {
   const up = f(hi) > 0;
@@ -139,6 +152,13 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
       verts.push(a, b, c);
     }
   if (!verts.length) return null;
+  /** 면마다 추린 삼각형의 [처음, 끝) */
+  const trisOf = new Map<number, [number, number]>();
+  faceOf.forEach((f, t) => {
+    const r = trisOf.get(f);
+    if (r) r[1] = t + 1;
+    else trisOf.set(f, [t, t + 1]);
+  });
   const spots = new Points(verts.length + 1);
   const ids = verts.map((v) => spots.id(P, v * 3, true));
   const N = spots.n;
@@ -301,8 +321,9 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
     if (k === 'torus') {
       if (len(cross(a, n)) * (Math.abs(r1) + r2) <= flatness * 0.1) {
         const z = h / c;
-        const w = r2 * r2 - z * z;
-        return w > 0 ? [r1 + Math.sqrt(w), r1 - Math.sqrt(w)].filter((r) => r > 0).map((r) => ring(along(o, a, z), r)) : [];
+        // 둥글림이 끝나는 면에 꼭 놓인 평면은 셈의 반올림으로 조금 벗어나도 관의 꼭대기 원이다
+        const w = Math.abs(z) <= r2 + tol ? Math.max(r2 * r2 - z * z, 0) : -1;
+        return w >= 0 ? [r1 + Math.sqrt(w), r1 - Math.sqrt(w)].filter((r) => r > 0).map((r) => ring(along(o, a, z), r)) : [];
       }
       if (Math.abs(c) * (Math.abs(r1) + r2) <= flatness * 0.1 && Math.abs(h) <= flatness * 0.1) return [1, -1].map((w) => ring(along(o, unit(cross(n, a)), w * r1), r2));
       return [];
@@ -317,16 +338,16 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
     const on = foot(field, hint!, size);
     return on ? [ring(centre, apart(on, centre))] : [];
   };
-  /** 거의 곧은 긴 타원 토막은 직선으로 */
-  const straighten = (c: Arc3): Seg3 => {
-    const [a, b, m] = [at3(c, c.t0), at3(c, c.t1), at3(c, (c.t0 + c.t1) / 2)];
+  /** 거의 곧은 긴 타원 토막은 두 점을 잇는 직선으로 */
+  const straighten = (c: Arc3, a: V3, b: V3): Seg3 => {
+    const m = at3(c, (c.t0 + c.t1) / 2);
     return Math.max(len(c.u), len(c.v)) > 30 * Math.min(len(c.u), len(c.v)) && Math.abs(c.t1 - c.t0) < 1 && len(cross(sub(m, a), unit(sub(b, a)))) <= flatness ? { kind: 'line', a, b } : c;
   };
   /** 두 점 사이를 도는 토막: way는 도는 쪽(1 반시계) */
   const arc = (c: Arc3, a: V3, b: V3, way: number): Seg3 => {
-    const t0 = angleOn(c, a);
-    const turn = (((angleOn(c, b) - t0) * way) % TURN + TURN) % TURN;
-    return straighten({ ...c, t0, t1: t0 + way * turn });
+    const t0 = angleNear(c, a);
+    const turn = (((angleNear(c, b) - t0) * way) % TURN + TURN) % TURN;
+    return straighten({ ...c, t0, t1: t0 + way * turn }, a, b);
   };
 
   /** 길이 곡선 둘레를 돈 각 */
@@ -371,24 +392,32 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
     // 원환의 두 동심원은 꼭대기에서 맞닿으니 길의 자리가 아니라 도는 쪽으로 가른다(재료를 왼쪽에 두면 바깥 원은 반시계)
     if (twins(list)) list = [list[swept(path, list[0]!) * bulge(f) > 0 ? 0 : 1]!];
     for (const c of list) {
-      const off = path.reduce((m, p) => Math.max(m, apart(p, at3(c, angleOn(c, p)))), 0);
+      const off = path.reduce((m, p) => Math.max(m, apart(p, at3(c, angleNear(c, p)))), 0);
       if (off <= miss) [best, miss] = [c, off];
     }
     if (best) {
       const all = swept(path, best);
-      const t0 = angleOn(best, a);
-      const turn = near0(angleOn(best, b) - t0);
+      const t0 = angleNear(best, a);
+      const turn = near0(angleNear(best, b) - t0);
       const t1 = t0 + turn + TURN * Math.round((all - turn) / TURN);
-      if (closed ? around(all) : Math.abs(t1 - t0) <= TURN + 1e-9) return closed ? [{ ...best, t0, t1: t0 + TURN * Math.sign(all) }] : [straighten({ ...best, t0, t1 })];
+      if (closed ? around(all) : Math.abs(t1 - t0) <= TURN + 1e-9) return closed ? [{ ...best, t0, t1: t0 + TURN * Math.sign(all) }] : [straighten({ ...best, t0, t1 }, a, b)];
     }
     const field = fieldOf(f);
     // 포물선 · 쌍곡선: 두 끝의 접선이 만나는 점과 가운데 점으로 정해지는 유리 2차 곡선
     if (k === 'cone' && !closed && field) {
-      const [ta, tb] = [cross(n, field(a).g), cross(n, field(b).g)];
+      // 축을 거의 담은 평면의 쌍곡선은 거의 곧아 두 접선이 나란하다 — 끝점의 반올림이 만나는 점을 멀리 보내지 않게 곡면 위로 옮긴 두 점에서 센다
+      const [a1, b1] = [a, b].map((p) => foot(field, p, tol * 10) ?? p) as [V3, V3];
+      const bow = [0.25, 0.5, 0.75].map((x) => {
+        const p = along(a1, sub(b1, a1), x);
+        const on = foot(field, p, apart(a1, b1));
+        return on ? apart(on, p) : Infinity;
+      });
+      if (bow.every((v) => v <= flatness)) return line;
+      const [ta, tb] = [cross(n, field(a1).g), cross(n, field(b1).g)];
       const den = dot(cross(ta, tb), n);
       if (Math.abs(den) > 1e-9) {
-        const q = along(a, ta, dot(cross(sub(b, a), tb), n) / den);
-        const m = mid3(a, b);
+        const q = along(a1, ta, dot(cross(sub(b1, a1), tb), n) / den);
+        const m = mid3(a1, b1);
         const f0 = field(m).d;
         if (f0 * field(q).d < 0) {
           const t = root((x) => field(along(m, sub(q, m), x)).d * -Math.sign(f0), 0, 1);
@@ -579,6 +608,7 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
   }
 
   // ── 면마다 그물을 따라 잇기 ──
+  let rims: Map<number, { ev: number; start: boolean; own: boolean }[]> | null = null;
   const pieces: Piece[] = [];
   for (let t = 0; t < faceOf.length; ) {
     const f = faceOf[t]!;
@@ -616,9 +646,9 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
         path.push(chord(...last.to));
       }
       if (closed) {
-      runs.push({ a: -1, b: -1, path, closed, mesh });
-      return;
-    }
+        runs.push({ a: -1, b: -1, path, closed, mesh });
+        return;
+      }
       const [a, b] = [evOf(first.from), evOf(last.to)];
       if (a >= 0) path[0] = at[a]!;
       if (b >= 0) path[path.length - 1] = at[b]!;
@@ -628,6 +658,13 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
     for (const k of [...next.keys()]) if (next.has(k)) walk(k, true);
 
     const extra = grazes.get(f);
+    if (kindOf(f) === 'sphere' && (runs.some((r) => !r.closed && (r.a < 0 || r.b < 0)) || rimOf(f).some((u) => u.own))) {
+      const pairs = mend(f, runs.map((r) => r.path), extra ?? [], [t0, t]);
+      if (pairs) {
+        for (const p of pairs) pieces.push(p);
+        continue;
+      }
+    }
     if (extra) {
       // 면을 왼쪽에 두고 돌 때 아래로 가는 점에서 들어가고 위로 가는 점에서 나온다
       const uses = [
@@ -666,7 +703,7 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
   }
   /** 원기둥 · 원뿔 · 구 · 원환 면의 바깥이 축(구는 중심, 원환은 관의 중심)에서 멀어지는 쪽인지(1), 그쪽을 보는지(-1) */
   function bulge(f: number): 1 | -1 {
-    const [t0, t1] = [faceOf.indexOf(f), faceOf.lastIndexOf(f) + 1];
+    const [t0, t1] = trisOf.get(f)!;
     const { r1, a, o } = params(f);
     const k = kindOf(f);
     let sum = 0;
@@ -677,6 +714,48 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
       sum += dot(cross(sub(y, x), sub(z, x)), k === 'sphere' ? w : k === 'torus' ? along(w, unit(out), -r1) : out);
     }
     return sum < 0 ? -1 : 1;
+  }
+  /** 면 f가 테두리에서 자른 점들. own은 다른 면이 쓰지 않는 변(껍질의 열린 가장자리 · 화면 삼각형의 틈) */
+  function rimOf(f: number): { ev: number; start: boolean; own: boolean }[] {
+    if (!rims) {
+      rims = new Map();
+      for (const list of hits.values())
+        for (const h of list)
+          for (const u of h.uses) {
+            const x = { ev: h.ev, start: up[u.a] === 1, own: h.uses.every((y) => y.f === u.f) };
+            const mine = rims.get(u.f);
+            if (mine) mine.push(x);
+            else rims.set(u.f, [x]);
+          }
+    }
+    return rims.get(f) ?? [];
+  }
+  /** 파일의 반올림으로 극의 화면 삼각형이 서로 어긋난 구는 그물을 따라간 길이 그 틈에서 끊긴다. 끊긴 길들이 원을 다 덮으면 온전한 원이고, 아니면 맞닿은 두 점의 틈을 지우고 남은 점으로 잇는다 */
+  function mend(f: number, paths: readonly V3[][], extra: readonly { first: number; second: number; bump: boolean }[], tris: [number, number]): Piece[] | null {
+    const c = conicsOf(f, null)[0];
+    if (!c) return null;
+    const uses = [...rimOf(f)];
+    if (!extra.length && uses.every((u) => u.own)) {
+      const spans = paths.map((p): [number, number] => {
+        const [x, w] = [angleOn(c, p[0]!), swept(p, c)];
+        const from = ((Math.min(x, x + w) % TURN) + TURN) % TURN;
+        return [from, from + Math.abs(w)];
+      });
+      let [end, gap] = [spans.reduce((m, [, e]) => Math.max(m, e), 0) - TURN, 0];
+      for (const [from, to] of spans.sort((p, q) => p[0] - q[0])) {
+        gap = Math.max(gap, from - end);
+        end = Math.max(end, to);
+      }
+      if (gap < 0.1) return [{ a: -1, b: -1, segs: [{ ...c, t0: 0, t1: TURN * bulge(f) }] }];
+    }
+    for (const u of uses.filter((x) => x.own && x.start)) {
+      const i = uses.findIndex((x) => x.own && !x.start && apart(at[x.ev]!, at[u.ev]!) <= tol * 2);
+      if (i < 0) continue;
+      uses.splice(i, 1);
+      uses.splice(uses.indexOf(u), 1);
+    }
+    const left = [...uses, ...extra.flatMap((g) => [{ ev: g.first, start: !g.bump }, { ev: g.second, start: g.bump }])];
+    return left.length ? pairUp(f, left, tris) : null;
   }
   /** 한 면의 자른 점을 곡선 위 차례로 짝짓는다(들어감 → 나옴). 차례가 맞지 않거나 곡선이 하나로 정해지지 않으면 null */
   function pairUp(f: number, uses: readonly { ev: number; start: boolean }[], tris: [number, number]): Piece[] | null {
