@@ -19,7 +19,7 @@ import { physProps } from '../../src/app/physics';
 import * as PHYS from '../../src/app/propsview';
 import { emptyReason, sceneHasGeometry } from '../../src/app/protocol';
 import * as TV from '../../src/app/treeview';
-import { TOGETHER } from '../../src/messages';
+import { ADD_PARTS } from '../../src/messages';
 import { StepFile } from '../../src/part21';
 import { translate } from '../../site/i18n.mjs';
 import { stepToScene, type StepMeta, type StepProductNode } from '../../src/scene';
@@ -30,7 +30,7 @@ type V3 = [number, number, number];
 const SR = 'SHAPE_REPRESENTATION';
 /** 가둔 파일 글(FSI…PDI) */
 const F = (s: string): string => `\u2068${s}\u2069`;
-const LEAD = (n: number): string => `형상이 다른 파일에 있는 부품 ${n}종은 그리지 못했습니다 — 그 파일을 따로 여십시오. 부품 → 파일: `;
+const LEAD = (n: number): string => `형상이 다른 파일에 있는 부품 ${n}종은 그리지 못했습니다 — 조립과 부품 파일을 함께 열면(또는 한 ZIP으로) 제자리에 놓습니다. 부품 → 파일: `;
 
 /** 부품들을 20씩 띄워 놓은 조립 */
 const assembly = (w: StepText, ctx: number, parts: readonly Part[], name = '조립'): Part => {
@@ -157,18 +157,19 @@ describe('554차 해석기: 형상이 다른 파일에 있는 부품', () => {
 describe('554차 화면: 여는 알림 · ZIP · 나무 · 속성 탭 · 정보 탭 · 부품표', () => {
   it('여는 알림은 부품과 파일 이름을 바로 적고(긴 목록은 자르고 정보 탭에), 네 언어로 옮겨진다', () => {
     const w = `${LEAD(1)}${F('볼트')} → ${F('bolt.stp')}`;
-    // 555차: 뒤에 함께 고르면 놓인다는 조각
-    expect(openNotice(['다른 경고', w])).toEqual({ text: w, ms: 10000, more: TOGETHER });
-    for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) expect(translate(TOGETHER, lang)).not.toMatch(/조립|부품/);
+    // 556차: 파일 목록이 글의 끝(전에는 뒤 문장이 끝 파일 이름에 붙어 읽혔다), 뒤에는 부품 파일을 더하는 단추
+    expect(openNotice(['다른 경고', w])).toEqual({ text: w, ms: 10000, parts: true });
+    for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) expect(translate(ADD_PARTS, lang)).not.toMatch(/부품/);
     expect(openNotice([LEAD(99) + 'x'.repeat(999)])!.text.length).toBeLessThan(310);
     for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) expect(translate(w, lang)).toMatch(/^(?!.*(형상이|부품 →)).*볼트.*bolt\.stp/);
   });
 
   const doc = (w: StepText): StepDoc => createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp' }), ms: 1 });
+  const picked: string[] = [];
   const panelFor = (d: StepDoc): Panel => {
-    const base: Record<string, unknown> = { measuring: false, measureKind: 'points', touch: false, fmt: new Fmt('mm'), isVisible: () => true, groups: () => [] };
+    const base: Record<string, unknown> = { pickParts: () => void picked.push('부품'), measuring: false, measureKind: 'points', touch: false, fmt: new Fmt('mm'), isVisible: () => true, groups: () => [] };
     const host = new Proxy(base, { get: (t, k) => (k in t ? t[k as string] : () => {}) }) as unknown as PanelHost;
-    const p = Object.assign(new Panel(host), { phys: PHYS, kit: { ...TV, ...PV } });
+    const p = Object.assign(new Panel(host), { phys: PHYS, kit: { ...TV, ...PV, infoView } });
     document.body.append(p.el);
     p.show(d);
     return p;
@@ -192,6 +193,14 @@ describe('554차 화면: 여는 알림 · ZIP · 나무 · 속성 탭 · 정보 
     const NOTE = '형상이 다른 파일에 있는 부품이 있습니다 — 3D에 없고 물리 속성 · 간섭 검사 · 내보내기에도 들지 않습니다.';
     expect(at('0/1')).toEqual(['bolt.stp', 'https://example.com/bolt.stp', [NOTE]]);
     expect(p.el.querySelector('a')).toBeNull();
+    // 556차: 안내 뒤와 정보 탭에 부품 파일을 더하는 단추
+    const add = () => [...p.el.querySelectorAll('button')].filter((x) => x.textContent === '부품 파일 더하기');
+    expect(add()).toHaveLength(1);
+    add()[0]!.click();
+    p.setTab('info');
+    expect([...p.el.querySelectorAll('.prop-row')].map((r) => r.textContent).filter((t) => t!.startsWith('모자란'))).toEqual(['모자란 부품 파일bolt.stp부품 파일 더하기']);
+    add()[0]!.click();
+    expect(picked).toEqual(['부품', '부품']);
     expect(at('0/0')).toEqual([undefined, undefined, []]);
     // 그린 형상이 없는 부품에 「겉넓이 0」 줄을 두지 않는다(전에는 0 mm²)
     const labels = (key: string) => (at(key), [...p.el.querySelectorAll('.prop-row .k')].map((x) => x.textContent));

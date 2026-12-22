@@ -511,15 +511,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 551차: 숨긴 형상 안내의 「숨긴 형상도 보이기」(timing243 A8 — app.ts toastHidden)를 더하고 경고 둘을 그 메서드로 모으고, 다시 해석의 끝 알림이 갈려 85 → 86(띄우는 자리 82 + 넘기는 자리 4)
   // 553차: 부품표 CSV의 기다림·저장 안내·건네지 못함(timing243 I3·E3 — app.ts saveBomCsv)을 더해 86 → 89(띄우는 자리 85 + 넘기는 자리 4)
   // 555차: 함께 고른 파일을 읽지 못한 까닭(timing243 E1 — app.ts openFiles)을 더해 89 → 90(띄우는 자리 86 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 90(띄우는 자리 86 + 넘기는 자리 4)', () => {
+  // 556차: 부품이 모두 다른 파일에 있는 조립 · 모자란 부품이 아닌 파일 · 함께 공유한 파일을 찾지 못함(timing243 A9·W6·W7)을 더해 90 → 93(띄우는 자리 89 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 93(띄우는 자리 89 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(90);
+    expect(n).toBe(93);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([22, 86, 17, 69]);');
+    expect(t243).toContain('.toEqual([23, 89, 19, 70]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

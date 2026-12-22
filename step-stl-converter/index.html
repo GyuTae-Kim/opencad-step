@@ -29,7 +29,7 @@
       </header>
       <main class="cv-main">
         <h1>STEP STL 변환</h1>
-        <p class="cv-lead">STEP·STP 3D CAD 파일을 STL·OBJ 메시 파일로 바꿉니다. 3D 프린터 슬라이서나 3D 프로그램에서 바로 쓸 수 있고, 여러 파일을 한 번에 바꿀 수 있습니다. 무료이며 설치·회원가입 없이, 파일은 서버로 보내지 않고 이 브라우저 안에서만 처리합니다.</p>
+        <p class="cv-lead">STEP·STP 3D CAD 파일을 STL·OBJ·GLB 메시 파일로 바꿉니다. 3D 프린터 슬라이서나 3D 프로그램에서 바로 쓸 수 있고, 여러 파일을 한 번에 바꿀 수 있습니다. 무료이며 설치·회원가입 없이, 파일은 서버로 보내지 않고 이 브라우저 안에서만 처리합니다.</p>
 
         <section class="cv-card cv-tool" aria-label="STL 변환 설정과 파일">
           <fieldset class="cv-formats">
@@ -37,6 +37,7 @@
             <div class="cv-options">
               <label class="cv-option"><input type="radio" name="format" value="stl" checked /><span class="cv-option-text"><b>STL(이진)</b><span>3D 프린터 슬라이서가 바로 읽는 형식, 파일이 작습니다</span></span></label>
               <label class="cv-option"><input type="radio" name="format" value="obj" /><span class="cv-option-text"><b>OBJ</b><span>부품마다 이름 묶음이 들어가 3D 프로그램에서 나눠 다루기 좋습니다</span></span></label>
+              <label class="cv-option"><input type="radio" name="format" value="glb" /><span class="cv-option-text"><b>GLB</b><span>부품의 색·투명도와 조립 구조·이름까지 한 파일에 들어갑니다(모서리 선 제외)</span></span></label>
             </div>
           </fieldset>
           <fieldset class="cv-formats" aria-describedby="cv-quality-hint">
@@ -54,7 +55,7 @@
 
           <div class="cv-drop" id="cv-drop">
             <p class="cv-drop-title">STEP 파일을 여기에 끌어다 놓으세요</p>
-            <p class="cv-drop-sub">여러 파일을 한 번에 넣을 수 있습니다. 파일마다 STL·OBJ 파일 한 개를 이 브라우저에서 만듭니다.</p>
+            <p class="cv-drop-sub">여러 파일을 한 번에 넣을 수 있습니다. 파일마다 고른 형식의 파일 한 개를 이 브라우저에서 만듭니다.</p>
             <button type="button" class="btn primary" id="cv-pick" disabled>파일 고르기</button>
             <input type="file" id="cv-input" accept=".stp,.STP,.step,.STEP,.p21,.P21,.stpz,.STPZ,.gz,.GZ,.zip,.ZIP" multiple hidden />
           </div>
@@ -73,13 +74,14 @@
             <button type="button" class="btn" id="cv-more">파일 더 넣기</button>
             <button type="button" class="btn" id="cv-clear">목록 비우기</button>
           </div>
-          <p class="cv-hint">일부 부품만 STL·OBJ로 받으려면 STEP 뷰어에서 열어 부품을 고른 뒤 내보내기 메뉴를 쓰세요.</p>
+          <p class="cv-hint">일부 부품만 받으려면 STEP 뷰어에서 열어 부품을 고른 뒤 내보내기 메뉴를 쓰세요.</p>
         </section>
 
         <ul class="cv-facts">
           <li>STEP AP203·AP214·AP242 파일(.stp·.step·.p21)과 압축한 STEP(.stp.gz·.stpZ·.zip)을 넣을 수 있습니다.</li>
           <li>STL에는 단위가 없습니다. 좌표는 STEP 파일의 단위(대개 mm) 그대로 넣고, 결과 줄에 그 단위를 보여 줍니다.</li>
-          <li>STEP 뷰어의 STL·OBJ 내보내기와 같은 삼각형을 씁니다.</li>
+          <li>GLB는 glTF 2.0 규격대로 m 단위이고 Y축이 높이 방향입니다. 규격을 따르는 프로그램에서는 배율이나 축을 따로 맞추지 않아도 됩니다.</li>
+          <li>STEP 뷰어의 STL·OBJ·GLB 내보내기와 같은 삼각형을 씁니다.</li>
         </ul>
         <div class="cv-ad" id="cv-ad"></div>
 
@@ -107,6 +109,12 @@
           <p>OBJ에는 부품마다 이름 묶음(o 줄)이 들어가 3D 프로그램에서 부품을 나눠 고를 수 있습니다. 색·재질 파일(MTL)은 만들지 않습니다. 파일이 숨긴 형상과 레이어는 STEP 뷰어에서 처음 열었을 때처럼 넣지 않으며, 「숨긴 형상도 넣기」를 켜면 함께 넣습니다.</p>
         </section>
 
+        <section class="cv-guide" aria-labelledby="cv-glb-title">
+          <h2 id="cv-glb-title">GLB에 들어가는 것</h2>
+          <p>GLB에는 삼각형과 함께 부품 색(면마다 칠한 색 포함)과 투명도, 조립·하위 조립·부품 이름의 구조가 들어갑니다. 같은 부품을 여러 자리에 놓은 조립은 형상을 한 번만 담아 파일이 작습니다.</p>
+          <p>모서리 선, PMI(치수·공차 주석), 레이어, 재질·밀도 같은 속성은 넣지 않습니다. 파일이 숨긴 형상은 STL·OBJ처럼 빼고 알립니다.</p>
+        </section>
+
         <section class="cv-guide" aria-labelledby="cv-faq-title">
           <h2 id="cv-faq-title">자주 묻는 질문</h2>
           <details>
@@ -122,12 +130,12 @@
             <p>STL에는 단위가 없습니다. 이 도구는 STEP 파일의 단위(대개 mm) 그대로 좌표를 넣습니다. 슬라이서는 보통 mm로 읽으므로 mm로 만든 모델은 크기가 그대로입니다. 원본 단위는 결과 줄에서 볼 수 있습니다.</p>
           </details>
           <details>
-            <summary>STL과 OBJ 가운데 무엇을 골라야 하나요?</summary>
-            <p>3D 프린팅에는 STL(이진)이 가장 널리 쓰이고 파일도 작습니다. 부품을 나눠 다뤄야 하는 3D 프로그램(Blender 등)에는 부품마다 이름 묶음이 들어가는 OBJ가 편합니다.</p>
+            <summary>STL·OBJ·GLB 가운데 무엇을 골라야 하나요?</summary>
+            <p>3D 프린팅에는 STL(이진)이 가장 널리 쓰이고 파일도 작습니다. 부품을 나눠 다뤄야 하는 3D 프로그램(Blender 등)에는 부품마다 이름 묶음이 들어가는 OBJ가 편합니다. 색과 조립 구조까지 옮기거나 웹·렌더링에 쓰려면 GLB를 고르세요.</p>
           </details>
           <details>
             <summary>색이나 조립 구조도 함께 바뀌나요?</summary>
-            <p>아니요. STL·OBJ에는 삼각형 면만 들어가고 색·조립 구조·PMI는 들어가지 않습니다(OBJ에는 부품 이름 묶음만 남습니다). 색과 조립 구조는 STEP 뷰어에서 여세요.</p>
+            <p>GLB로 바꾸면 색과 조립 구조가 함께 들어갑니다. STL·OBJ에는 삼각형 면만 들어갑니다(OBJ에는 부품 이름 묶음만 남습니다). PMI는 어느 형식에도 넣지 않습니다.</p>
           </details>
           <details>
             <summary>둥근 면이 각져 보여요.</summary>
@@ -139,7 +147,7 @@
           </details>
           <details>
             <summary>여러 파일을 한 번에 바꿀 수 있나요?</summary>
-            <p>네. 여러 파일을 함께 넣으면 하나씩 차례로 바꿉니다. 하나씩 내려받거나 「모두 ZIP으로 받기」로 한 번에 받을 수 있습니다. 파일 이름은 그대로 두고 확장자만 .stl·.obj로 바꿉니다.</p>
+            <p>네. 여러 파일을 함께 넣으면 하나씩 차례로 바꿉니다. 하나씩 내려받거나 「모두 ZIP으로 받기」로 한 번에 받을 수 있습니다. 파일 이름은 그대로 두고 확장자만 .stl·.obj·.glb로 바꿉니다.</p>
           </details>
         </section>
       </main>

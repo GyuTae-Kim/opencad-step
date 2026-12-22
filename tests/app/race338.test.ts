@@ -53,14 +53,16 @@ const WAIT = /await import\(|await this\.|fetch\(|postMessage|onmessage|onerror|
 const WAITS: Record<string, number> = {
   // 535차: 첫 문서 load가 코어를 받으면 3D 보기를 만들어 보는 줄(A15) 53 → 54. 551차: 숨긴 형상도 보이기(A16) 54 → 55. 553차: 부품표 CSV의 조각 받기(C5)·건네기(C6) 55 → 57
   // 555차: 함께 고른 파일 묶기(A17)와 묶은 것 열기(openFile이 제 차례를 잡는다) 57 → 59
-  [APP]: 59,
+  // 556차: 함께 공유한 파일 읽기 · 열기 · 정리(A19) 59 → 61
+  [APP]: 61,
   [CLIENT]: 7,
   [ENTPICK]: 3,
   [EXACTD]: 1,
   [EXPT]: 1,
   'src/app/protocol.ts': 4,
   // 492차: 최근 문서 넣기가 가득 차 거절되면 가장 오래된 것을 지우고 다시 넣는 줄 하나 더(같은 add 안 차례 — 두 탭은 266차처럼 저장소 거래가 가림) 14 → 15
-  [RECENT]: 15,
+  // 556차: 넘기려고만 넣은 항목 빼기(dropPassed — 한 줄에 하나씩 차례로) 15 → 16
+  [RECENT]: 16,
   [UPLOAD]: 1,
 };
 
@@ -71,14 +73,18 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['A1', ['살아 있음'], [[APP, /if \(!this\.viewer && !this\.doc && !this\.loading\) await this\.ensureViewer\(\);/]]],
   ['A2', ['차례'], [[APP, /if \(turn !== this\.openSeq\) return false;\s*const kind = sniffContainer\(head\);/]]],
   ['A3', ['차례'], [[APP, /const ok = await this\.load\(file\.name, read, 'local', attempt, null, again\);\s*(?:\/\/[^\n]*\n\s*)*const d = ok \? this\.doc : null;/]]],
-  ['A17', ['차례'], [[APP, /const got = await this\.client\.bundle\(many, show\);\s*\/\/[^\n]*\n\s*if \(seq !== this\.loadSeq \|\| turn !== this\.openSeq\) return false;/]]],
+  ['A17', ['차례'], [[APP, /const got = await client\.bundle\(own \? \[\.\.\.own, \.\.\.many\] : many, show, !!to\);\s*\/\/[^\n]*\n\s*if \(seq !== this\.loadSeq \|\| turn !== this\.openSeq\) return false;/]]],
+  // 556차: 부품 파일 더하기 — 연 조립의 원본을 읽는 사이 다른 것을 열거나 그만두면 묶기를 시작하지 않는다. 함께 공유한 파일들 — 최근 문서에서 읽는 사이 다른 것을 열면 버리고,
+  // 연 뒤의 정리(넘기려고만 넣은 항목 빼기)는 그 id들에 대한 일이라 지금 문서와 상관없다
+  ['A18', ['차례'], [[APP, /await to\.read\(ac\.signal, \(\) => \{\}, \(\) => \{\}\)\)\], name\)\];\s*if \(seq !== this\.loadSeq\) return false;/]]],
+  ['A19', ['차례', '사실'], [[APP, /\(x\.kind === 'ok' \? \[x\.file\] : \[\]\)\);\s*if \(turn !== this\.openSeq\) return false;/], [APP, /await this\.recent\.dropPassed\(ids, ok \? this\.doc\?\.recentKey : undefined\);/]]],
   ['A4', ['차례'], [[APP, /const seq = \+\+this\.loadSeq;\s*this\.abort\?\.abort\(\);\s*this\.client\.cancel\(\);\s*const ac = new AbortController\(\);/]]],
   ['A5', ['차례'], [[APP, /QUALITY_OPTIONS\[quality\], hidden \},\s*\);\s*if \(seq !== this\.loadSeq\) return false;/]]],
   ['A6', ['차례'], [[APP, /await nextPaint\(\);\s*if \(seq !== this\.loadSeq\) return false;\s*await this\.ensureViewer\(\);\s*if \(seq !== this\.loadSeq\) return false;/]]],
   ['A7', ['차례', '깃발'], [[APP, /if \(this\.recentReading === r\.id\) return false;\s*this\.recentReading = r\.id;\s*const turn = \+\+this\.openSeq;/]]],
-  ['A8', ['차례'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(\);\s*if \(turn !== this\.openSeq\) return false;/]]],
+  ['A8', ['차례'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(Infinity\);\s*if \(turn !== this\.openSeq\) return false;/]]],
   // 파일 주소로 열기(openurl): ?open 갈래 앞에 다른 사이트 확인 창 갈래(A10) — 차례는 그대로. 530차: 공유 받기 파일 수(q.files — 「한 번에 파일 하나만」 알림)를 함께 넘김
-  ['A9', ['차례'], [[APP, /if \(q\.recent !== null\) await this\.openRecentId\(q\.recent, q\.files\);\s*(?:\/\/[^\n]*\n\s*)*else if \(q\.open && q\.openSite && !\(await this\.confirmSite\(q\.openSite, q\.open\)\)\) history\.replaceState\([^\n]*\n\s*else if \(q\.open\) await this\.openUrl\(q\.openPage \?\? q\.open\);\s*else if \(q\.sample\) await this\.openSample\(\);/]]],
+  ['A9', ['차례'], [[APP, /if \(q\.recent !== null\) await \(q\.recents \? this\.openShared\(q\.recents\) : this\.openRecentId\(q\.recent, q\.files\)\);\s*(?:\/\/[^\n]*\n\s*)*else if \(q\.open && q\.openSite && !\(await this\.confirmSite\(q\.openSite, q\.open\)\)\) history\.replaceState\([^\n]*\n\s*else if \(q\.open\) await this\.openUrl\(q\.openPage \?\? q\.open\);\s*else if \(q\.sample\) await this\.openSample\(\);/]]],
   // 파일 주소로 열기(openurl): 다른 사이트 확인 창을 기다리는 동안 — 모달(밑 화면을 누를 수 없음)이고, 그새 끌어 놓은 파일이 열리면 그 열기가 상자를 닫아(load dlg·showDoc closeDialog)
   // 「취소」와 같은 길(받기 없이 ?open만 지움)
   ['A10', ['막음', '지금 상태로'], [[APP, /\{ onClose: \(\) => resolve\(ok\) \},/], [APP, /if \(dlg\) closeDialog\(\);/]]],
@@ -137,19 +143,19 @@ describe('338차 1부: 겹치는 일 표(소스 글)', () => {
   // 파일 주소로 열기(openurl): app.ts 기다림 줄 둘 더(다른 사이트 확인 창 — A10, 주소 열기 끝 — A11) 79 → 81
   // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기(A12)·건네기(A13) 둘 더 81 → 83. 위챗 알림(wechat): 띠 모듈 받기(A14) 83 → 84. 492차 최근 문서 자리 내기 84 → 85.
   // 535차: 첫 문서 load의 코어 받기 뒤 3D 보기 만들기(A15) 85 → 86. 551차: 숨긴 형상도 보이기(A16) 86 → 87. 553차: 부품표 CSV(C5·C6) 87 → 89
-  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 91줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
+  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 94줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of TS) {
       const n = t.split('\n').filter((l) => WAIT.test(l)).length;
       if (n) got[f] = n;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 91]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 94]);
   });
 
-  it('사이에 다른 일을 할 수 있는 자리 45(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14, 535차 A15, 551차 A16, 553차 C5·C6, 555차 A17 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
+  it('사이에 다른 일을 할 수 있는 자리 47(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14, 535차 A15, 551차 A16, 553차 C5·C6, 555차 A17, 556차 A18·A19 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
     const missing = SITES.flatMap(([id, , proof]) => proof.filter(([f, re]) => !re.test(textOf(f))).map(([f, re]) => `${id} ${f} ${re}`));
     expect(missing, `근거 원문이 없는 자리 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
-    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([45, 45, ['W1', 'L1'], ['C4']]);
+    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([47, 47, ['W1', 'L1'], ['C4']]);
   });
 
   it('워커 같음 확인은 모두 엄격 — 「지금 워커가 있을 때만」 버리는 느슨한 꼴(this.x && this.x !== w — NC 327차 어김) 0, 간섭 검사 워커 둘(소식·오류)·해석 워커 하나', () => {

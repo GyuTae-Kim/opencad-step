@@ -163,7 +163,7 @@ const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, r
     // 530차: 한 파일 한도를 넘는 항목(공유 받기)은 고르기처럼 연다(remember = big — 그 사이 풀이 주석 줄과 big 한 줄)
     [APP, /if \(turn !== this\.openSeq\) return false;\s*\/\/ 225차[^\n]*\n\s*(?:\/\/[^\n]*\n\s*)*const big = r\.size > RECENT_MAX_SIZE;\s*const ok = await this\.openFile\(got\.file, big, \(\) => this\.openRecent\(r\)\);/],
   ]],
-  ['O3', '공유 받기의 최근 목록 읽기 뒤', ['고침'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(\);\s*if \(turn !== this\.openSeq\) return false;/]]],
+  ['O3', '공유 받기의 최근 목록 읽기 뒤', ['고침'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(Infinity\);\s*if \(turn !== this\.openSeq\) return false;/]]],
   ['O4·O5', '예제·주소 입구도 차례를 잡고, 받기는 load 안(차례 뒤)', ['견줌', '거둠'], [
     // 294차: 예제는 여는 동안 다시 누르면 앞 열기 그대로(그 차례를 sampleTurn에 둠 — doubletap294), 차례 잡기는 그대로
     [APP, /openSample\(\): Promise<boolean> \{\s*(?:\/\/[^\n]*\n\s*)+if \(this\.loading && this\.sampleTurn === this\.openSeq\) return Promise\.resolve\(false\);\s*\/\/ 255차[^\n]*\n\s*this\.sampleTurn = \+\+this\.openSeq;/],
@@ -249,11 +249,11 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
   it('약속 뒤 길마다(표 2) 지키는 꼴의 근거 원문 — 여는 앞 기다림 셋(O1~O3)·손질 파일 읽기(O14)는 255차 고침', () => {
     expect(AWAITS.flatMap(([id, what, , proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`))).toEqual([]);
     expect(AWAITS.filter(([, , g]) => g.includes('고침')).map(([id]) => id)).toEqual(['O1', 'O2', 'O3', 'O14']);
-    // 555차: 함께 고른 파일(openFiles)이 여섯째 입구 — 묶은 뒤 loadSeq와 함께 견준다(race338 A17)
-    // 여는 입구 다섯이 모두 차례를 먼저 잡는다(openFile·openRecent·openRecentId 셋은 기다린 뒤 견줌)
+    // 555차: 함께 고른 파일(openFiles)이 여섯째 입구 — 묶은 뒤 loadSeq와 함께 견준다(race338 A17). 556차: 함께 공유한 파일(openShared)이 일곱째(race338 A19)
+    // 여는 입구가 모두 차례를 먼저 잡는다(openFile·openRecent·openRecentId·openShared는 기다린 뒤 견줌)
     const app = textOf(APP);
     // 294차: 예제 입구는 잡은 차례를 sampleTurn에 둔다(`this.sampleTurn = ++this.openSeq;` — 그대로 다섯째 입구, 주소 입구만 맨 줄)
-    expect([[...app.matchAll(/const turn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/\n\s*\+\+this\.openSeq;/g)].length, [...app.matchAll(/this\.sampleTurn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length]).toEqual([4, 1, 1, 4]);
+    expect([[...app.matchAll(/const turn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/\n\s*\+\+this\.openSeq;/g)].length, [...app.matchAll(/this\.sampleTurn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length]).toEqual([5, 1, 1, 5]);
   });
 });
 

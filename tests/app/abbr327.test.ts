@@ -65,6 +65,9 @@ const ABBR: Record<string, [Verdict, string]> = {
   PNG: ['judge', '형식 이름 — 「그림」·「저장」 곁'],
   STL: ['judge', '형식 이름 — 내보내기 메뉴'],
   OBJ: ['judge', '형식 이름 — 내보내기 메뉴'],
+  // 556차: 새 내보내기 형식 — 무엇을 담는지가 메뉴 말풍선과 변환 쪽 선택지에 있다
+  GLB: ['ok', '메뉴 말풍선 「부품의 색·투명도와 조립 구조·이름까지 한 파일에 …」 · 변환 쪽 선택지 바로 밑 같은 풀이'],
+  glTF: ['judge', '형식 규격 이름 — GLB 풀이 안(판 번호와 함께)'],
   CSV: ['judge', '형식 이름 — 「복사」 곁'],
   ZIP: ['judge', '형식 이름 — 「압축」 곁'],
   JSON: ['judge', '형식 이름 — 「파일」 곁'],
@@ -266,7 +269,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
     // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 84, 5, 19, 31, 29]);
+    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 86, 5, 20, 32, 29]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

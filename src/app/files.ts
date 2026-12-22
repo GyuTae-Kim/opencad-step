@@ -118,9 +118,11 @@ export interface StartQuery {
   sample: boolean;
   /** ?recent=<id> — 최근 문서(공유 받기로 넣은 파일) 바로 열기(302차: 빈 값이면 빈 글 — 없음이 아니다) */
   recent: string | null;
+  /** ?recent=<id>를 여럿 — 556차: 공유 받기로 함께 넘긴 파일들(둘 이상일 때만 있음 — 조립과 부품 파일이면 잇는다) */
+  recents?: string[];
   /** ?share-error=<까닭> — 공유 받기 실패(no-file·store, 302차: 빈 값이면 빈 글; too-big은 530차 앞 판 서비스 워커만 — 이제 크기로 거절하지 않음) */
   shareError: string | null;
-  /** ?files=<수> — 530차: 공유 받기로 넘긴 파일 수(서비스 워커가 여럿 가운데 하나만 넣고 붙인다 — 둘 이상인 정수일 때만 있음) */
+  /** ?files=<수> — 530차: 공유 받기로 넘긴 파일 수(서비스 워커가 여럿이면 붙인다 — 둘 이상인 정수일 때만 있음) */
   files?: number;
 }
 
@@ -147,6 +149,8 @@ export const OPEN_REFUSED: Record<OpenUrlRefusal, string> = {
 export function parseStartQuery(search: string, pageHref: string): StartQuery {
   const q = new URLSearchParams(search);
   const out: StartQuery = { open: null, openSite: null, openPage: null, openError: null, sample: q.has('sample'), recent: q.get('recent'), shareError: q.get('share-error') };
+  const recents = q.getAll('recent');
+  if (recents.length > 1) out.recents = recents;
   const files = Number(q.get('files'));
   if (Number.isSafeInteger(files) && files > 1) out.files = files;
   const raw = q.get('open');

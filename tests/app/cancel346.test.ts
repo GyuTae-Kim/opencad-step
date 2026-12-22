@@ -55,7 +55,8 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
  * 해석 워커 멈춤이 client.ts L1 길을 그대로 쓴다)을 더해 20줄·4파일
  */
 // 535차: 첫 문서를 여는 동안 3D 보기를 만들지 못하면 그 열기의 받기를 끊는 줄(ac.abort() — L1·L3과 같은 길, 해석은 client.cancel) 하나 더해 21줄
-const STOPS: Record<string, number> = { [APP]: 12, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2 };
+// 556차: openFiles의 멈춤 신호(부품 파일 더하기가 띄운 워커를 끝낸다 — L18) 하나 더해 23줄
+const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';
@@ -63,8 +64,8 @@ type Verdict = '멈춤' | '결과만 버림' | '둠';
 const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [file: string, text: string][]][] = [
   ['L1', 'STEP 해석(해석 워커)', '단추·Esc·뒤로·다른 열기', '멈춤', [[CLIENT, 'this.worker?.terminate();\n    this.worker = null;\n    this.fail(new ParseCancelled());'], [APP, 'const seq = ++this.loadSeq;\n    this.abort?.abort();\n    this.client.cancel();']]],
   ['L2', 'ZIP·gzip 풀기(해석 워커 — 해석과 한 요청)', 'L1과 같음', '멈춤', [[WORKER, "import { parseStepFile } from '../app/job';"], [JOB, 'unpackStep']]],
-  // 555차: 함께 고른 파일에서 조립 찾기 · 묶기 — 같은 해석 워커라 L1과 같은 길(ParseClient.cancel — 워커 끝냄)로 멈춘다
-  ['L18', '함께 고른 파일 잇기(해석 워커 bundle)', 'L1과 같음', '멈춤', [[APP, 'const got = await this.client.bundle(many, show);'], [WORKER, 'await bundleStep(req.files,']]],
+  // 555차: 함께 고른 파일에서 조립 찾기 · 묶기 — 같은 해석 워커라 L1과 같은 길(ParseClient.cancel — 워커 끝냄)로 멈춘다. 556차 부품 파일 더하기는 따로 띄운 워커 — 같은 신호로 끝낸다
+  ['L18', '함께 고른 파일 잇기(해석 워커 bundle)', 'L1과 같음', '멈춤', [[APP, 'const got = await client.bundle(own ? [...own, ...many] : many, show, !!to);'], [WORKER, 'await bundleStep(req.files,'], [APP, "if (to) ac.signal.addEventListener('abort', () => client.dispose());"]]],
   ['L3', '주소 받기', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'const res = await fetch(target.url, { signal, ...openUrlInit(target) }).catch(net);']]],
   ['L4', '로컬 파일 읽기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "const read = () => file.arrayBuffer();"], [APP, "const ok = await this.load(file.name, read, 'local', attempt, null, again);"], [APP, 'if (seq !== this.loadSeq) return false;\n      reading = false;']]],
   ['L5', '예제 받기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "await import('./sample').catch((e: unknown) => {"]]],
@@ -77,7 +78,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L12', '오목 자리 받기(일 150 ms 한도)', '다른 짝(그 길은 멈춤)·지우기·새 문서', '결과만 버림', [[EXACTD, 'j?.run?.cancel();'], [EXACTD, 'if (job !== mine) return;']]],
   // 359차: 그림 저장·STL/OBJ는 기다림(뷰어 그림·조각 받기) 바로 뒤 같은 문서 확인 — 다른 열기·다시 읽기로 문서가 바뀌면 결과만 버림(stale359)
   ['L13', '그림 저장(1~4배)', '다른 열기·다시 읽기(문서가 바뀌면 — 359차)', '결과만 버림', [[APP, "const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });\n      if (this.doc !== d) return;"]]],
-  ['L14', 'STL·OBJ 내보내기(조각 받기 뒤 메인 동기)', '다른 열기·다시 읽기(조각 받는 사이 — 359차)', '결과만 버림', [[APP, 'x.meshesToStl(meshes, head, shift!)'], [APP, '떠난 문서의 메시는 건네지 않는다(savePng 꼴)\n    if (this.doc !== d) return;']]],
+  ['L14', 'STL·OBJ·GLB 내보내기(조각 받기 뒤 메인 동기)', '다른 열기·다시 읽기(조각 받는 사이 — 359차)', '결과만 버림', [[APP, 'x.meshesToStl(meshes, head, shift)'], [APP, '떠난 문서의 메시는 건네지 않는다(savePng 꼴)\n    if (this.doc !== d) return;']]],
   ['L15', '인쇄 준비', '브라우저 인쇄 창 취소', '멈춤', [[APP, "window.addEventListener('afterprint', unprint);"]]],
   ['L16', '언어 사전 받기', '없음(나중 고름이 이김)', '둠', [[I18N, 'if (next !== want) return;']]],
   // STEP STL 변환 쪽: 파일마다 해석 워커 mesh 요청 — 목록을 비우거나 설정을 바꿔 다시 변환하면 돌던 해석을 L1과 같은 길(ParseClient.cancel — 워커 끝냄)로 멈춘다
@@ -85,7 +86,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
 ];
 
 describe('346차 1부: 긴 작업 표(소스 글)', () => {
-  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 22줄·4파일(555차 openFiles +1), src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
+  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 23줄·4파일(555차 openFiles +1, 556차 +1), src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
     const got: Record<string, number> = {};
     let esc = 0;
     for (const f of tsFiles('src')) {
@@ -94,7 +95,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
       if (n) got[f] = n;
       if (f.startsWith('src/app/')) esc += lines.filter((l) => l.includes("'Escape'")).length;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 22, 7]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 23, 7]);
   });
 
   it('긴 작업 18마다 판정의 근거 원문이 있다 — 멈춤 10(STEP STL 변환 쪽 L17 · 555차 파일 잇기 L18 더함)·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {

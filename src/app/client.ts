@@ -82,8 +82,8 @@ export class ParseClient {
   }
 
   /** 555차: 함께 고른 파일들 → 조립과 부품 파일을 담은 ZIP(조립이 없으면 null) */
-  bundle(files: readonly File[], progress?: (fraction: number, stage: string) => void): Promise<BundleResult | null> {
-    return this.send<BundleResult | null>({ type: 'bundle', files }, progress);
+  bundle(files: readonly File[], progress?: (fraction: number, stage: string) => void, add = false): Promise<BundleResult | null> {
+    return this.send<BundleResult | null>({ type: 'bundle', files, ...(add ? { add } : {}) }, progress);
   }
 
   /** 파일 바이트를 넘기는 요청 하나(해석·삼각형 파일 — 바이트는 이전되어 비워진다) */

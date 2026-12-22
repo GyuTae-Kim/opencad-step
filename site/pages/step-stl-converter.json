@@ -18,6 +18,7 @@
     "featureList": [
       "STEP·STP 파일을 STL(이진)로 변환",
       "STEP·STP 파일을 OBJ로 변환",
+      "STEP·STP 파일을 GLB(glTF 2.0)로 변환 — 색·조립 구조 포함",
       "곡면 품질 고르기(보통·세밀)",
       "여러 파일을 차례로 변환하고 ZIP으로 받기"
     ],

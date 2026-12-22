@@ -174,11 +174,11 @@ export class RecentStore {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
-  /** 새것부터 최대 8개. 못 읽으면 빈 목록(파일 바이트는 읽지 않는다) */
-  async list(): Promise<RecentEntry[]> {
+  /** 새것부터 최대 max개. 못 읽으면 빈 목록(파일 바이트는 읽지 않는다) */
+  async list(max = RECENT_MAX): Promise<RecentEntry[]> {
     if (!this.backend) return [];
     try {
-      return newestFirst(cleanEntries(await this.backend.entries())).slice(0, RECENT_MAX);
+      return newestFirst(cleanEntries(await this.backend.entries())).slice(0, max);
     } catch {
       return [];
     }
@@ -246,6 +246,11 @@ export class RecentStore {
     } catch {
       /* 저장소를 못 쓰는 환경 */
     }
+  }
+
+  /** 556차: 서비스 워커가 함께 공유한 파일들을 앱에 넘기려고만 넣은 항목(연 적 없음 — time 0)을 뺀다. 전부터 있던 항목과 keep은 그대로 */
+  async dropPassed(ids: readonly string[], keep?: string): Promise<void> {
+    for (const e of await this.list(Infinity)) if (!e.time && e.id !== keep && ids.includes(e.id)) await this.remove(e.id);
   }
 
   async clear(): Promise<void> {

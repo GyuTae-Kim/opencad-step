@@ -21,5 +21,5 @@ export const OUTSIDE = '형상이 다른 파일에 있는 부품 ';
 export const UNUSED = '이 조립이 쓰지 않은 파일 ';
 export const UNREAD = 'STEP 형상을 읽지 못해 잇지 않은 파일 ';
 
-/** 555차: 형상이 다른 파일에 있는 부품을 놓는 길(여는 알림 · 열지 못한 까닭 · 속성 탭 안내의 뒤) */
-export const TOGETHER = '조립과 부품 파일을 함께 골라 열면(또는 한 ZIP으로) 제자리에 놓습니다.';
+/** 556차: 형상이 다른 파일에 있는 부품의 파일을 연 조립에 잇는 단추(여는 알림 · 열지 못한 까닭 · 정보 탭 · 속성 탭 — app.ts pickParts) */
+export const ADD_PARTS = '부품 파일 더하기';

@@ -374,6 +374,7 @@ const COPY_WHAT = [...APP.matchAll(/await this\.copyText\([^\n]*, ((?:translateU
 const EXPORT_ITEMS = cut(/\n {2}exportItems\(\): MenuItem\[\] \{\n([\s\S]*?)\n {2}\}\n/);
 /** app.ts 「공유용 HTML로 저장」 말풍선(공유용 HTML — 내보내기 메뉴 항목 title) */
 const SHARE_HINT = /\nconst SHARE_HINT = '([^']+)';/.exec(APP)![1]!;
+const GLB_HINT = /\nconst GLB_HINT = '([^']+)';/.exec(APP)![1]!;
 
 /** app.ts translateUi(파일·캔버스로 나가는 글을 지금 화면 언어로 — 번역층과 같은 사전) */
 // 276차: 화면 언어는 번역층이 고른 값(display.ts screenLanguage — 브라우저 쪽 번역이 바꾼 `<html lang>`이 아니라)
@@ -382,8 +383,8 @@ const translateUi = new Function('translateCatalog', 'screenLanguage', 'ko', TRA
 const imageSaveFailed = (e: unknown): string => new Function('e', 'translateUi', 'failReason', IMAGE_FAIL)(e, translateUi, failReason) as string;
 /** app.ts exportItems(고른 것·측정 기록·PMI 표 — 이 문서) */
 function exportItems(d: StepDoc): MenuItem[] {
-  // 공유용 HTML로 저장(sharehtml): 그 항목 말풍선 상수(SHARE_HINT — 앱 원문의 글 그대로)도 넘긴다
-  return new Function('selectionItemIds', 'SHARE_HINT', EXPORT_ITEMS).call({ doc: d }, selectionItemIds, SHARE_HINT) as MenuItem[];
+  // 공유용 HTML로 저장(sharehtml): 그 항목 말풍선 상수(SHARE_HINT, 556차 GLB_HINT — 앱 원문의 글 그대로)도 넘긴다
+  return new Function('selectionItemIds', 'SHARE_HINT', 'GLB_HINT', EXPORT_ITEMS).call({ doc: d }, selectionItemIds, SHARE_HINT, GLB_HINT) as MenuItem[];
 }
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...a: string[]) => (...b: unknown[]) => Promise<void>;
 /** app.ts copyText(클립보드 됨·안 됨) — 알림은 app.ts toast 몸통으로 */
@@ -1404,6 +1405,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 553차: 부품표 — 같은 형상 견줌 열쇠 하나, CSV 수 칸(밀도·부피·554차 겉넓이)의 이진 꼬리 떨기 셋(수로 되돌려 csvCell이 점 소수로)
       'bom.ts': 4,
       'explodefile.ts': 1,
+      // 556차: GLB(기계) — 재질 색의 선형 값 하나, 노드 행렬의 이진 꼬리 떨기 둘(수로 되돌려 JSON으로)
+      'glb.ts': 3,
       'viewlink.ts': 1,
       'looks.ts': 2,
     });

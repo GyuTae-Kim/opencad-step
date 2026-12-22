@@ -64,8 +64,8 @@ export interface ParseOptions {
   hidden?: boolean;
 }
 
-/** 삼각형 파일 형식(STEP STL 변환 쪽 — 앱 내보내기 export.ts meshesToStl·meshesToObj와 같은 꼴) */
-export type MeshFormat = 'stl' | 'obj';
+/** 삼각형 파일 형식(앱 내보내기와 STEP STL 변환 쪽 — export.ts meshesToStl·meshesToObj, 556차 glb.ts meshesToGlb) */
+export type MeshFormat = 'stl' | 'obj' | 'glb';
 
 /**
  * 삼각형 파일 요청(STEP STL 변환 쪽 — src/convert): 파일을 해석해 워커 안에서 STL(이진)·OBJ 바이트로 바꿔 그 바이트만 돌려받는다.
@@ -88,6 +88,8 @@ export interface BundleRequest {
   id: number;
   type: 'bundle';
   files: readonly File[];
+  /** 556차: 첫 파일(연 조립)에 나머지를 더한다 */
+  add?: boolean;
 }
 
 /** 묶은 ZIP. notes: 그 ZIP을 다시 열어서는 나오지 않는 알림(쓰지 않은 파일 등) */

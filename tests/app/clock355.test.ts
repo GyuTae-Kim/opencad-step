@@ -83,7 +83,7 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   // 374차: 때 글이 바뀌는 경계(다음 0시 — 이 기기 벽 시각이 경계 자체라 벽시계가 맞다; 시계가 뛰어 일찍·늦게 울리면 울린 때 시각으로 다시 쓰고 다시 건다)
   ['C6', RECENT, 'const next = new Date(now);', 'wall', '최근 문서 때 글이 바뀌는 다음 0시(374차 untilNextDay)'],
   ['C7', RECENT, '() => Date.now(),', 'wall', '최근 문서 남긴 때(IndexedDB에 저장)'],
-  ['C8', SW, 'time: Date.now() }', 'wall', '공유 받기(서비스 워커)로 남긴 최근 문서 때 — 앱 C7과 같은 꼴'],
+  ['C8', SW, 'time: pass ? 0 : Date.now() }', 'wall', '공유 받기(서비스 워커)로 남긴 최근 문서 때 — 앱 C7과 같은 꼴'],
   ['C9', JOB, 'const t0 = performance.now();', 'mono', '해석 시작(워커)'],
   ['C9', JOB, 'ms: performance.now() - t0', 'mono', '해석 걸린 시간(워커 전체 — 말풍선)'],
   ['C10', SCENE, 'return typeof performance', 'fallback', '해석·삼각화·전체 걸린 시간(정보 탭 통계)·질량 속성 한도 몫'],
