@@ -15,6 +15,8 @@ import { edgeTitle } from './measure';
 export { imageFileName } from './filename';
 // 558차: 고른 평평한 면의 윤곽 DXF
 export { faceDxf } from './facedxf';
+// 559차: 켜 둔 단면의 자른 자리 윤곽 DXF
+export { sectionDxf } from './sectiondxf';
 // 556차: GLB(색 · 조립 구조까지)
 export { glbNotes, meshesToGlb } from './glb';
 export { imageSizeLabel } from './format';
@@ -220,11 +222,20 @@ export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
 /** 측정 기록 한 줄(장면 단위 값 — CSV를 만들 때 표시 단위로 바꾼다) */
 export type MeasureRecord =
   | { type: 'distance'; a: V3; b: V3; distance: number; dx: number; dy: number; dz: number }
-  | { type: 'face'; kind: string; stepId: number; file?: string; radius?: number; minorRadius?: number; halfAngleDeg?: number; area: number; perimeter: number; exact: boolean }
+  | { type: 'face'; kind: string; stepId: number; file?: string; radius?: number; minorRadius?: number; halfAngleDeg?: number; endRadii?: [number, number]; area: number; perimeter: number; exact: boolean }
   /** 525차: minorRadius = 타원 짧은 반지름, sweepDeg = 원호(한 바퀴가 아닌 원)의 호 각(도) — 측정 띠에 보이는 것 */
   | { type: 'edge'; kind: string; stepId: number; file?: string; length: number; radius?: number; minorRadius?: number; sweepDeg?: number }
   /** 개체 측정 한 줄: 이름표(번역 글)·값(길이는 장면 단위, 각은 도)·두 개체 이름 */
-  | { type: 'entity'; label: string; unit: 'length' | 'angle'; value: number; approx?: boolean; a: string; b: string };
+  | { type: 'entity'; label: string; unit: 'length' | 'angle'; value: number; approx?: boolean; a: string; b: string }
+  /** 559차: 고른 두 면 사이 값(두께 · 벽 두께 · 반지름 차이 · 평행 면 거리 — facefacts.ts pairFact) */
+  | { type: 'pair'; label: string; value: number; approx?: boolean; faces: [FaceRef, FaceRef] };
+
+/** 측정 기록 줄이 가리키는 면 */
+export interface FaceRef {
+  kind: string;
+  stepId: number;
+  file?: string;
+}
 
 /**
  * 측정 기록 → CSV 줄(머리 줄 포함). f는 표시 단위로 바꾸는 배율과 단위 글, label은 이름표 번역.
@@ -235,6 +246,7 @@ export type MeasureRecord =
  * 없고 원호는 호 각이 없어 한 바퀴 원과 가를 수 없었다(값 칸은 그대로 길이 — 띠의 둘레 · 호 길이 · 길이)
  * 529차: 고른 면 · 모서리 줄의 종류 칸 이름은 측정 띠 · 고르기 목록과 같은 이름(faces.ts faceKindLabel · measure.ts edgeTitle — 「원기둥 면 #12」 · 「원 모서리 #9」, 화면 언어로).
  * 전에는 「면 cylinder #12」 · 「모서리 circle #9」처럼 해석기 낱말이라 같은 CSV의 개체 측정 줄(「축 사이 거리 (원기둥 면 ↔ 원기둥 면)」)과도 달랐고 다른 언어에서도 영어 낱말로 남았다
+ * 559차: 원뿔 면 줄의 종류 칸 끝에 띠와 같은 전체 각과 양 끝 지름, 고른 두 면 사이 값은 한 줄로(「두께 (평면 #12 ↔ 평면 #15)」)
  */
 export function measureRows(records: readonly MeasureRecord[], f: { factor: number; unit: string }, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = f.unit;
@@ -254,9 +266,11 @@ export function measureRows(records: readonly MeasureRecord[], f: { factor: numb
       const dia = (r.kind === 'cylinder' || r.kind === 'sphere') && R !== undefined;
       const cone = r.kind === 'cone' && r.halfAngleDeg !== undefined;
       const minor = ring && r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : '';
+      const taper = cone ? ` ${label('전체 각')} ${num(deg(r.halfAngleDeg! * 2))}°${r.endRadii ? ` ${r.endRadii.map((x) => `Ø${num(sc(x * 2))}`).join(' – ')}` : ''}` : '';
       const value = dia ? sc(R * 2) : ring ? sc(R) : cone ? deg(r.halfAngleDeg!) : '';
-      rows.push([i + 1, `${label(faceKindLabel(r.kind))} ${id(r)}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
+      rows.push([i + 1, `${label(faceKindLabel(r.kind))} ${id(r)}${minor}${taper}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
     } else if (r.type === 'entity') rows.push([i + 1, `${label(r.label)} (${label(r.a)} ↔ ${label(r.b)})${r.approx ? ' ≈' : ''}`, r.unit === 'angle' ? deg(r.value) : sc(r.value), r.unit === 'angle' ? '°' : u, '', '', '', '', '', '', '']);
+    else if (r.type === 'pair') rows.push([i + 1, `${label(r.label)} (${r.faces.map((x) => `${label(faceKindLabel(x.kind))} ${id(x)}`).join(' ↔ ')})${r.approx ? ' ≈' : ''}`, sc(r.value), u, '', '', '', '', '', '', '']);
     // 모서리: 값 = 길이, 원·원호·타원이면 종류 칸에 반지름(타원은 긴 반지름 R과 짧은 반지름 r), 원호는 호 각
     else {
       const ring = `${r.radius !== undefined ? ` R${num(sc(r.radius))}` : ''}${r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : ''}${r.sweepDeg !== undefined ? ` ${num(deg(r.sweepDeg))}°` : ''}`;

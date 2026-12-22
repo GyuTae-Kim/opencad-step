@@ -205,6 +205,8 @@ export interface StepDoc {
   original?: Blob;
   /** 홈 뷰(처음 맞춘 보기 또는 "지금 보기를 홈으로") */
   home?: CameraState;
+  /** 559차: 홈 뷰를 사용자가 정했는지(「지금 보기를 홈으로」) — 부품 파일을 더해도 그대로 둔다 */
+  homeSet?: boolean;
   /** 측정 기록(거리·고른 면 — CSV 복사용) */
   measureLog: MeasureRecord[];
   /**
@@ -635,6 +637,7 @@ export function carryDocState(from: StepDoc, to: StepDoc): void {
   to.treeFilter = from.treeFilter;
   to.density = from.density;
   if (from.home) to.home = from.home;
+  if (from.homeSet) to.homeSet = true;
   to.measureLog = from.measureLog;
   if (from.isoLabel) to.isoLabel = from.isoLabel;
   if (from.isoAs) to.isoAs = from.isoAs;

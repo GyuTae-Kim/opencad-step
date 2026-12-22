@@ -301,7 +301,7 @@ const ROWS: Row[] = [
     verdict: '가',
     sites: { [`${APP} toast`]: 1 },
     proof: [
-      [APP, /if \(note\) this\.toast\(note\.text, note\.kind \?\? 'warn', note\.ms, note\.parts && \{ label: ADD_PARTS, run: \(\) => this\.pickParts\(\) \}\);/],
+      [APP, /if \(note\) this\.errorCloses\.push\(this\.toast\(note\.text, note\.kind \?\? 'warn', note\.ms, note\.parts && \{ label: ADD_PARTS, run: \(\) => this\.pickParts\(\) \}\)\);/],
       [NOTICE, /ms: 6000 \}/],
       [NOTICE, /ms: 8000 \}/],
       [NOTICE, /ms: 3500 \}/],
@@ -397,7 +397,7 @@ const ROWS: Row[] = [
     verdict: '나',
     sites: { [`${APP} toast`]: 5 },
     proof: [
-      [APP, /if \(!r\.text\) this\.toast\(r\.notes, 'warn', 6000\);\s*else if \(await this\.saveText\([^\n]*\) this\.toast\(r\.notes, 'info', r\.notes\.length > 1 \? 9000 : 5000\);/],
+      [APP, /if \(!text\) this\.toast\(notes, 'warn', 6000\);\s*else if \(await this\.saveText\([^\n]*\) this\.toast\(notes, 'info', notes\.length > 1 \? 9000 : 5000\);/],
       [APP, /const close = this\.toast\('부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다\.', 'info', 9000\);/],
       [APP, /, \.\.\.notes\], cut \? 'warn' : 'info', notes\.length \? 9000 : 3500\);/],
     ],

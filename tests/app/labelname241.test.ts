@@ -336,6 +336,8 @@ const TABLE: [form: string, tag: string, text: string, name: string][] = [
   ['#24·#25 (화면 평면)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(가로; 세로) mm'],
   ['#24·#25 (사방)', 'input.explode-num[text]', '옮길 거리', '옮길 거리(ΔX; ΔY; ΔZ) mm'],
   ['#23 단면 숫자 칸(옆 이름표 — 241차 고침)', 'input.section-num[number]', 'X =', 'X = 단면 위치(숫자)'],
+  // 559차: 단면 막대의 「DXF」 — 이름이 보이는 글을 품는다
+  ['#23 단면 막대 DXF 단추', 'button.icon-btn.section-dxf', 'DXF', '단면 윤곽 DXF로 저장'],
   ['#22 이름 거르기 입력(자리 글)', 'input.tree-filter[search]', '이름·자리 이름·제품 번호로 거르기', '이름·자리 이름·제품 번호로 거르기'],
   // 313차: 나무 줄 이름은 그 줄 이름 칸(aria-labelledby — 안에 든 눈 단추 이름 「… 숨기기」가 섞이지 않게), 보이는 글 = 이름(×n 칩이 있으면 칩도)
   ['#14 나무 줄(이름 칸 labelledby — 313차)', 'div.tree-row', 'asm', 'asm'],
@@ -473,8 +475,8 @@ const NAME_SITES: Record<string, number> = {
   'propsview.ts': 1,
   // 패널 크기 손잡이
   'resize.ts': 1,
-  // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기)
-  'sectionbar.ts': 8,
+  // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기), 559차 「DXF」(이름 「단면 윤곽 DXF로 저장」이 보이는 글을 품음)
+  'sectionbar.ts': 9,
   'toolbar.ts': 1,
   // 나무 도구·모델 트리·눈·부품별 보이기 표·상자, 313차 나무 줄(labelledby → 줄 이름 칸·×n 칩)
   'treeview.ts': 6,

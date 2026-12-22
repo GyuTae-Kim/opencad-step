@@ -22,7 +22,7 @@ export type Seg =
   | { kind: 'poly'; pts: P2[]; exact?: true }
   | { kind: 'conic'; c: P2; u: P2; v: P2; t0: number; t1: number }
   | { kind: 'spline'; degree: number; knots: number[]; ctrl: [number, number, number][] };
-type Conic = Extract<Seg, { kind: 'conic' }>;
+export type Conic = Extract<Seg, { kind: 'conic' }>;
 type Spline = Extract<Seg, { kind: 'spline' }>;
 
 export interface Loop {
@@ -84,7 +84,7 @@ const len2 = (a: P2): number => Math.hypot(a[0], a[1]);
 
 // ───────────────────────── 토막 ─────────────────────────
 
-const onConic = (s: Conic, t: number): P2 => [s.c[0] + Math.cos(t) * s.u[0] + Math.sin(t) * s.v[0], s.c[1] + Math.cos(t) * s.u[1] + Math.sin(t) * s.v[1]];
+export const onConic = (s: Conic, t: number): P2 => [s.c[0] + Math.cos(t) * s.u[0] + Math.sin(t) * s.v[0], s.c[1] + Math.cos(t) * s.u[1] + Math.sin(t) * s.v[1]];
 
 export function segStart(s: Seg): P2 {
   if (s.kind === 'line') return s.a;
@@ -101,7 +101,7 @@ export function segEnd(s: Seg): P2 {
   return [q[0], q[1]];
 }
 
-function flip(s: Seg): Seg {
+export function flip(s: Seg): Seg {
   if (s.kind === 'line') return { kind: 'line', a: s.b, b: s.a };
   if (s.kind === 'poly') return { ...s, pts: s.pts.slice().reverse() };
   if (s.kind === 'conic') return { ...s, t0: s.t1, t1: s.t0 };
@@ -116,8 +116,23 @@ const curveOf = (s: Spline): NurbsCurve => new NurbsCurve(s.degree, Float64Array
 const GX = [0.1834346424956498, 0.525532409916329, 0.7966664774136267, 0.9602898564975363];
 const GW = [0.362683783378362, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
 
+/**
+ * 559차: 거의 꺾인 유리 2차 베지에(원뿔 꼭짓점 곁을 자른 쌍곡선 — 가운데 무게가 크다)는 매개변수가 두 끝에 몰려 고른 표본으로 셀 수 없다. 어깨점에서 반씩 나눠 무게를 1 가까이로.
+ * 나눌 것이 없으면 null
+ */
+function halves(s: Spline): [Spline, Spline] | null {
+  const [a, m, b] = s.ctrl as [[number, number, number], [number, number, number], [number, number, number]];
+  if (s.degree !== 2 || s.ctrl.length !== 3 || a[2] !== 1 || b[2] !== 1 || !(m[2] > 1.5)) return null;
+  const w = m[2];
+  const part = (p: number[], q: number[], v: number): P2 => [(p[0]! + v * q[0]!) / (1 + v), (p[1]! + v * q[1]!) / (1 + v)];
+  const [l, r] = [part(a, m, w), part(b, m, w)];
+  const top: [number, number, number] = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, 1];
+  const v = Math.sqrt((1 + w) / 2);
+  return [{ ...s, ctrl: [a, [...l, v], top] }, { ...s, ctrl: [top, [...r, v], b] }];
+}
+
 /** ½∮(x dy − y dx)의 한 토막 몫(시작 → 끝) */
-function green(s: Seg): number {
+export function green(s: Seg): number {
   if (s.kind === 'line') return x2(s.a, s.b) / 2;
   if (s.kind === 'poly') return s.pts.slice(1).reduce((n, p, i) => n + x2(s.pts[i]!, p), 0) / 2;
   if (s.kind === 'conic') {
@@ -125,6 +140,8 @@ function green(s: Seg): number {
     const b = segEnd(s);
     return (x2(s.u, s.v) * (s.t1 - s.t0) + x2(s.c, [b[0] - a[0], b[1] - a[1]])) / 2;
   }
+  const two = halves(s);
+  if (two) return green(two[0]) + green(two[1]);
   const c = curveOf(s);
   let sum = 0;
   // 유리 곡선은 다항식이 아니라 매듭 구간을 넷으로 더 나눈다
@@ -152,7 +169,7 @@ function span(s: Seg): number {
 }
 
 /** 토막이 차지한 범위에 드는 점들(축 방향 극점까지) */
-function extremes(s: Seg): P2[] {
+export function extremes(s: Seg): P2[] {
   if (s.kind === 'line') return [s.a, s.b];
   if (s.kind === 'poly') return s.pts;
   if (s.kind === 'conic') {
@@ -165,6 +182,8 @@ function extremes(s: Seg): P2[] {
     }
     return out;
   }
+  const two = halves(s);
+  if (two) return two.flatMap(extremes);
   const c = curveOf(s);
   const out: P2[] = [];
   const at = (t: number): P2 => c.evalDerivs(t, 0)[0]!.slice(0, 2) as P2;
@@ -193,7 +212,7 @@ function extremes(s: Seg): P2[] {
   return out;
 }
 
-function shift(s: Seg, dx: number, dy: number): Seg {
+export function shift(s: Seg, dx: number, dy: number): Seg {
   const m = (p: P2): P2 => [p[0] - dx, p[1] - dy];
   if (s.kind === 'line') return { kind: 'line', a: m(s.a), b: m(s.b) };
   if (s.kind === 'poly') return { ...s, pts: s.pts.map(m) };
@@ -496,6 +515,18 @@ function chain(list: readonly Piece[]): Piece[][] | null {
   return out;
 }
 
+/** 이어지는 같은 원 · 타원의 호를 하나로(반원 둘로 적은 구멍은 원 하나). 같은 곡선이 아니면 null */
+export function joinConics(a: Seg, b: Seg, near: (r: number) => number): Conic | null {
+  if (a.kind !== 'conic' || b.kind !== 'conic') return null;
+  const r = len2(a.u);
+  const e = near(r);
+  if (far(a.c, b.c) > e || Math.abs(r - len2(b.u)) > e || Math.abs(len2(a.v) - len2(b.v)) > e) return null;
+  if (Math.abs(r - len2(a.v)) > r * 1e-9 && Math.abs(x2(a.u, b.u)) > r * e) return null;
+  const way = Math.sign(a.t1 - a.t0);
+  const wb = Math.sign(b.t1 - b.t0) * Math.sign(x2(b.u, b.v)) * Math.sign(x2(a.u, a.v));
+  return way === wb && Math.abs(a.t1 - a.t0) + Math.abs(b.t1 - b.t0) <= TURN * (1 + 1e-4) ? { ...a, t1: a.t1 + way * Math.abs(b.t1 - b.t0) } : null;
+}
+
 /** 한 고리의 토막 다듬기: 꺾은선을 모으고, 직선 · 꺾은선의 끝을 이웃 곡선에 붙이고, 한 원 · 타원을 나눠 적은 것을 하나로 */
 function finish(loop: readonly Piece[], near: (r: number) => number): { segs: Seg[]; rough: Seg[]; gap: number } {
   const n = loop.length;
@@ -510,22 +541,9 @@ function finish(loop: readonly Piece[], near: (r: number) => number): { segs: Se
     else segs.push(p.soft && p.seg.kind === 'line' ? { kind: 'poly', pts: [p.seg.a, p.seg.b] } : p.seg);
     run = p.soft;
   }
-  const same = (a: Conic, b: Conic): boolean => {
-    const r = len2(a.u);
-    const e = near(r);
-    if (far(a.c, b.c) > e || Math.abs(r - len2(b.u)) > e || Math.abs(len2(a.v) - len2(b.v)) > e) return false;
-    return Math.abs(r - len2(a.v)) <= r * 1e-9 || Math.abs(x2(a.u, b.u)) <= r * e;
-  };
-  // 이어지는 같은 원 · 타원의 호는 하나로(반원 둘로 적은 구멍은 원 하나)
-  const join = (a: Seg, b: Seg): Conic | null => {
-    if (a.kind !== 'conic' || b.kind !== 'conic' || !same(a, b)) return null;
-    const way = Math.sign(a.t1 - a.t0);
-    const wb = Math.sign(b.t1 - b.t0) * Math.sign(x2(b.u, b.v)) * Math.sign(x2(a.u, a.v));
-    return way === wb && Math.abs(a.t1 - a.t0) + Math.abs(b.t1 - b.t0) <= TURN * (1 + 1e-4) ? { ...a, t1: a.t1 + way * Math.abs(b.t1 - b.t0) } : null;
-  };
   for (let i = 0; segs.length > 1 && i < segs.length; ) {
     const k = (i + 1) % segs.length;
-    const one = join(segs[i]!, segs[k]!);
+    const one = joinConics(segs[i]!, segs[k]!, near);
     if (one) {
       segs[i] = one;
       segs.splice(k, 1);

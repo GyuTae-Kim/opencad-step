@@ -8,6 +8,7 @@ import type { StepApp } from './app';
 import type { CurveSnap } from './snap';
 import type { Fmt } from './display';
 import type { StepDoc } from './doc';
+import type { FaceRef, MeasureRecord } from './export';
 import { h, icon } from './dom';
 import { edgeAt, edgeDetails, isFullCircle, type EdgePick } from './edges';
 import { entityId, entityOf } from './entityid';
@@ -52,8 +53,8 @@ export function findEdge(d: StepDoc, p: Pick3d, curves: CurveSnap | null): EdgeP
 export function logPick(d: StepDoc): void {
   // 524차: 원환 작은 반지름 · 원뿔 반각도(측정 기록 CSV의 값 칸이 측정 띠의 주요 치수와 같게 — export.ts measureRows)
   if (d.face) {
-    const { kind, radius, minorRadius, halfAngleDeg, area, perimeter, exact } = d.face;
-    d.measureLog.push({ type: 'face', kind, ...entityId(d.face), ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), area, perimeter, exact });
+    const { kind, radius, minorRadius, halfAngleDeg, endRadii, area, perimeter, exact } = d.face;
+    d.measureLog.push({ type: 'face', kind, ...entityId(d.face), ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), ...(endRadii ? { endRadii } : {}), area, perimeter, exact });
   }
   // 525차: 타원 짧은 반지름 · 원호(한 바퀴가 아닌 원)의 호 각도(측정 기록 CSV 모서리 줄의 종류 칸이 측정 띠 measure.ts edgeSummary와 같게)
   if (d.edge) {
@@ -61,6 +62,15 @@ export function logPick(d: StepDoc): void {
     const arc = sweepDeg !== undefined && !isFullCircle(d.edge);
     d.measureLog.push({ type: 'edge', kind, ...entityId(d.edge), length, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(arc ? { sweepDeg } : {}) });
   }
+}
+
+/** 559차: 고른 두 면 사이 값(두께 등)을 측정 기록에. 같은 두 면의 줄이 있으면 더 적지 않는다(셋째 면을 더했다 뺀 때) */
+function logPair(d: StepDoc, faces: readonly FacePick[]): void {
+  const fact = pairFact(d.scene.meshes, faces, MM[d.scene.units]);
+  if (!fact) return;
+  const row: MeasureRecord = { type: 'pair', label: fact.label, value: fact.value, ...(fact.approx ? { approx: true } : {}), faces: faces.map((f) => ({ kind: f.kind, ...entityId(f) })) as [FaceRef, FaceRef] };
+  const key = JSON.stringify(row);
+  if (!d.measureLog.some((r) => r.type === 'pair' && JSON.stringify(r) === key)) d.measureLog.push(row);
 }
 
 const same = (a: FacePick, b: FacePick): boolean => a.meshId === b.meshId && a.face === b.face;
@@ -167,6 +177,7 @@ export class FaceBar {
     if (last?.face !== face) d.measureLog.length = n;
     if (next.length < 2) return;
     d.faceSel = next;
+    logPair(d, next.map((x) => x.face));
     this.host.paint({ face: last!.face, faces: next.map((x) => x.face) });
     this.host.selectionChanged();
   }

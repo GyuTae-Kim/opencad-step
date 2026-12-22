@@ -102,7 +102,8 @@ describe('557차 구멍 찾기: 손으로 아는 답', () => {
     for (const form of ['돌출', '회전', 'B-스플라인'] as const) {
       const w = new FreeText();
       w.form = form;
-      expect(find(() => drilled(w, [30, 30, 10], [[15, 15, THROUGH(3)]]), w), form).toEqual([[], ['free']]);
+      // 559차: 다른 꼴로 적었어도 원기둥이면 센다(식을 모르는 벽은 holes559)
+      expect(find(() => drilled(w, [30, 30, 10], [[15, 15, THROUGH(3)]]), w), form).toEqual([['Ø6 관통 10'], []]);
     }
   });
 
@@ -193,14 +194,14 @@ describe('557차 구멍 찾기: 손으로 아는 답', () => {
     expect(got).toEqual([['Ø6 관통 20', 'Ø6 관통 20'], []]);
   });
 
-  it('겹쳐 뚫은 두 구멍과 키 홈이 난 구멍은 벽이 한 바퀴가 아니라 세지 않고 알린다', () => {
+  it('겹쳐 뚫은 두 구멍은 세지 않고 알리고, 키 홈이 난 구멍은 센다(559차)', () => {
     // 반지름 3, 중심 거리 4: 만나는 점은 (0, ±√5)
     const h5 = Math.sqrt(5);
     const eight: Seg[] = rev([{ p: [0, -h5], arc: [2, 0, true] }, { p: [0, h5], arc: [-2, 0, true] }]);
     expect(find((w) => extrude(w, [rect(-20, -10, 20, 10), eight], 0, 8))).toEqual([[], ['side', 'side']]);
     const y = Math.sqrt(24);
     const keyed: Seg[] = rev([{ p: [-1, y], arc: [0, 0, true] }, { p: [1, y] }, { p: [1, 6.5] }, { p: [-1, 6.5] }]);
-    expect(find((w) => extrude(w, [rect(-20, -10, 20, 10), keyed], 0, 8))).toEqual([[], ['side']]);
+    expect(find((w) => extrude(w, [rect(-20, -10, 20, 10), keyed], 0, 8))).toEqual([['Ø10 관통 8 | key Ø2'], []]);
   });
 
   it('구멍이 많은 판도 하나씩(400개)', () => {
@@ -281,13 +282,16 @@ describe('557차 구멍 표: 자리마다 세기', () => {
     const { d, results, of } = model();
     const rows = holeRows(holeTable(d, results, of, () => true), { factor: 1 / 25.4, unit: 'in' });
     expect(rows).toEqual([
-      ['순번', '이름', '제품 번호', '종류', '지름 (in)', '깊이 (in)', '카운터보어 지름 (in)', '카운터보어 깊이 (in)', '접시 자리 지름 (in)', '접시 자리 각 (°)', '안쪽 홈 지름 (in)', '안쪽 홈 너비 (in)', '바닥 모양', '바닥 각 (°)', '부품당 개수', '부품 수', '전체 개수', '비고'],
-      [1, '판', '판', '막힘', 0.196850393701, 0.236220472441, '', '', '', '', '', '', '평평한 바닥', '', 1, 3, 3, ''],
-      [2, '판', '판', '관통', 0.236220472441, 0.393700787402, '', '', '', '', '', '', '', '', 2, 3, 6, ''],
+      ['순번', '이름', '제품 번호', '종류', '지름 (in)', '깊이 (in)', '카운터보어 지름 (in)', '카운터보어 깊이 (in)', '접시 자리 지름 (in)', '접시 자리 각 (°)', '안쪽 홈 지름 (in)', '안쪽 홈 너비 (in)', '키 홈 폭 (in)', '바닥 모양', '바닥 각 (°)', '부품당 개수', '부품 수', '전체 개수', '비고'],
+      [1, '판', '판', '막힘', 0.196850393701, 0.236220472441, '', '', '', '', '', '', '', '평평한 바닥', '', 1, 3, 3, ''],
+      [2, '판', '판', '관통', 0.236220472441, 0.393700787402, '', '', '', '', '', '', '', '', '', 2, 3, 6, ''],
     ]);
     results[of.get(d.scene.meshes[0]!.id)!]!.holes[0]!.steps = [{ kind: 'sink', d: 8, angle: 90 }, { kind: 'sink', d: 9, angle: 120.00000000000001 }];
     const two = holeRows(holeTable(d, results, of, () => true), { factor: 1, unit: 'mm' }).slice(1).find((r) => r[8])!;
     expect(two.slice(8, 10)).toEqual(['8; 9', '90; 120']);
+    // 559차: 폭이 같은 키 홈 둘
+    results[of.get(d.scene.meshes[0]!.id)!]!.holes[0]!.steps = [{ kind: 'key', d: 6, n: 2 }];
+    expect(holeRows(holeTable(d, results, of, () => true), { factor: 1, unit: 'mm' }).slice(1).find((r) => r[12])![12]).toBe('6; 6');
   });
 });
 

@@ -4,7 +4,7 @@
  * 뼈대(CLASSES · TABLES · BLOCKS · OBJECTS의 칸과 차례)는 같은 저작자의 OpenCAD IFC 뷰어 층 평면 DXF(src/app/dxf.ts — DXF Reference R2000과 OpenCAD DWG 앱 새 도면의 꼴)를
  * 옮겼다. 배치 둘 · 출력 모양 사전까지 두는 것은 그것들이 빠진 R2000 파일을 받지 않는 읽개가 있어서다
  */
-import type { P2, Outline, Seg } from './outline';
+import { type Loop, type P2, type Seg, segEnd } from './outline';
 
 export type DxfUnits = 'mm' | 'inch' | 'm' | 'unknown';
 /** 장면 단위 → $INSUNITS(0 = 단위 없음) */
@@ -29,7 +29,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-export function outlineDxf(o: Pick<Outline, 'loops' | 'size'>, units: DxfUnits): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 꺾은선으로 적은 곡선의 오차) */
+export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size: P2 }, units: DxfUnits, remark?: string): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -179,9 +180,9 @@ export function outlineDxf(o: Pick<Outline, 'loops' | 'size'>, units: DxfUnits):
           real(20, y);
         }
       };
-      // 직선 · 꺾은선만의 고리는 닫힌 한 도형으로(끝점은 다음 토막의 시작점)
+      // 직선 · 꺾은선만의 고리는 닫힌 한 도형으로(끝점은 다음 토막의 시작점). 끝까지 이어지지 않은 윤곽(559차 단면)은 열린 채
       if (loop.segs.every((s) => s.kind === 'line' || s.kind === 'poly')) {
-        poly(loop.segs.flatMap((s) => (s.kind === 'line' ? [s.a] : s.kind === 'poly' ? s.pts.slice(0, -1) : [])), true);
+        poly(loop.segs.flatMap((s) => (s.kind === 'line' ? [s.a] : s.kind === 'poly' ? s.pts.slice(0, -1) : [])).concat(loop.open ? [segEnd(loop.segs[loop.segs.length - 1]!)] : []), !loop.open);
         continue;
       }
       for (const s of loop.segs) draw(s, entity, poly);
@@ -343,5 +344,5 @@ export function outlineDxf(o: Pick<Outline, 'loops' | 'size'>, units: DxfUnits):
     put(9, '$HANDSEED');
     put(5, next.toString(16).toUpperCase());
   });
-  return [...body, ...rest].join('\r\n') + '\r\n';
+  return [...(remark ? ['999', remark] : []), ...body, ...rest].join('\r\n') + '\r\n';
 }

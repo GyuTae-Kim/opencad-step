@@ -749,6 +749,13 @@ input::placeholder {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 559차: 그림 대신 글인 단추 */
+.section-dxf {
+  width: auto;
+  min-width: 26px;
+  padding: 0 5px;
+  font: 600 11px var(--font);
+}
 .section-bar .icon-btn.on {
   background: var(--accent-soft);
   color: var(--accent-fg);
@@ -1939,15 +1946,17 @@ table.grid td.mono {
     min-width: 0;
     font-size: 11px;
   }
+  /* 559차: 밀대 줄에 DXF 단추가 더 들어 밀대의 줄 바꿈 폭을 120 → 96px로 — 360px에서도 「뒤집기」 · DXF · 「단면 끄기」와 한 줄 */
   /* 단면 막대: 슬라이더는 둘째 줄(축·값·단추가 뷰 큐브 밑으로 넘치지 않게). 543차: 끄기 단추도 그 줄 끝 — 전에는 둘째 줄에 혼자 서고 슬라이더가 셋째 줄이라 막대가 세 줄이었다 */
   .section-bar {
     row-gap: 2px;
   }
   .section-slider {
     order: 9;
-    flex: 1 1 120px;
+    flex: 1 1 96px;
     width: auto;
   }
+  .section-dxf,
   .section-bar > .icon-btn:last-child {
     order: 10;
   }

@@ -92,6 +92,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.saveBomCsv()', 1, 'P17'],
     // 558차: 윤곽 DXF — 조각 받기는 exporter, 건네기는 saveText의 try·catch(면 띠 단추 · 작업 메뉴 · 내보내기 메뉴)
     ['void this.saveFaceDxf()', 1, 'P17'],
+    // 559차: 단면 윤곽 DXF — 같은 길(곡면 정의는 받지 못해도 풀리는 약속 surfWait로 기다린다)
+    ['void this.saveSectionDxf()', 1, 'P17'],
     ['void this.copyViewLink()', 1, 'P17'],
     // 파일 주소로 열기(openurl): 파일 링크 복사(P17 꼴 — writeText는 try 안, catch는 알림만)·「주소로 열기」 상자의 열기(P31 — openUrl은 받지 않는 주소를 기다림 없이 알리고,
     // 받기·해석 실패는 load catch가 받는다: 거절 안 함)
@@ -118,6 +120,7 @@ const SITES: Record<string, Site[]> = {
   'src/app/core.ts': [['p.catch(() => {', 2, 'P8', true]],
   'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K'], ['void H.saveFaceDxf(chosenFaces(d, f))', 1, 'P17']],
   'src/app/facepick.ts': [['void host.saveFaceDxf()', 1, 'P17']],
+  'src/app/sectionbar.ts': [['void host.saveSectionDxf?.()', 1, 'P17']],
   'src/app/entpick.ts': [
     ['return void setTimeout(res, 0)', 1, 'K'],
     ['await pickedJob().catch(orNull)', 1, 'P23'],

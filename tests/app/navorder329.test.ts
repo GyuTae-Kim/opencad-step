@@ -85,7 +85,7 @@ const ORDER: { rule: string; mark: '지킴' | '결정 거리'; why: string }[] =
     mark: '결정 거리',
     why: '휴대폰 단면 막대: 밀대만 둘째 줄 — Tab은 축 → 밀대(아랫줄) → 숫자(윗줄) → 뒤집기·끄기(아랫줄 끝 — 543차 · 546차). DOM을 화면에 맞추면 넓은 화면 밀대가 막대 끝으로, CSS를 DOM에 맞추면 휴대폰 막대가 세 줄(250차 S2 「같은 값 칸」 지킴 판정)',
   },
-  { rule: `${NARROW_M} ⟩ .section-bar > .icon-btn:last-child ⟩ order: 10`, mark: '지킴', why: '543차 휴대폰 단면 끄기: DOM에서도 막대 맨 끝이고 보이는 자리도 밀대 줄 끝(맨 끝) — 전에는 밀대 앞 줄에 혼자 섰다' },
+  { rule: `${NARROW_M} ⟩ .section-dxf, .section-bar > .icon-btn:last-child ⟩ order: 10`, mark: '지킴', why: '543차 휴대폰 단면 끄기: DOM에서도 막대 맨 끝이고 보이는 자리도 밀대 줄 끝(맨 끝) — 전에는 밀대 앞 줄에 혼자 섰다. 559차 「DXF」는 DOM에서도 바로 그 앞' },
   {
     rule: '@media (min-width: 360px) and (max-width: 599.98px) ⟩ .section-bar .icon-btn ⟩ order: 10',
     mark: '지킴',

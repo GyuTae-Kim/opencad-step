@@ -3,8 +3,12 @@
  * 나무는 같은 조립 파일의 것이라 자리(열쇠)가 그대로지만, 그물 id는 해석 순서로 붙은 번호라 사이에 부품이 들어오면 밀린다 — 나무의 같은 자리끼리 짝지어
  * 앞 문서의 상태를 새 번호로 바꾼 것을 돌려준다(doc.ts carryDocState가 그것을 새 문서에 건다).
  */
+import type { Viewer3d } from 'opencad-viewer3d';
+import { fitCamera } from 'opencad-viewer3d/camera';
 import type { ProductNode, StepDoc } from './doc';
 import { itemById, selectedBody } from './doc';
+import { putVisibility } from './looks';
+import { Visibility } from './visibility';
 
 /** PMI 선 묶음을 「이름과 그 이름의 몇째」로 */
 function pmiKeys(d: StepDoc): [key: string, id: string][] {
@@ -54,4 +58,17 @@ export function addedTo(from: StepDoc, to: StepDoc): StepDoc {
     original: undefined,
     recentKey: undefined,
   };
+}
+
+/**
+ * 559차: 처음 맞춘 홈 뷰를 더한 부품까지 담게(보는 방향은 그대로). 전에는 더하기 전의 범위라 「홈」을 눌러도 더한 부품이 화면 밖에 있었다. 사용자가 정한 홈은 그대로 둔다.
+ * 처음 열 때처럼 끈 레이어만 빼고 맞춘다 — 숨긴 부품과 격리는 잠깐 푼다(부르는 쪽이 바로 뒤에 문서의 보이기를 건다)
+ */
+export function growHome(v: Viewer3d, d: StepDoc): void {
+  if (!d.home || d.homeSet) return;
+  const all = new Visibility(d.vis.layersOf, d.vis.pmiIds, d.vis.hasLayers);
+  for (const l of d.vis.layerHidden) all.setLayer(l, false);
+  putVisibility(v, all, d.scene);
+  const { width, height } = v.canvas.getBoundingClientRect();
+  if (width > 0 && height > 0) d.home = fitCamera(d.home, v.fitBounds, width / height);
 }

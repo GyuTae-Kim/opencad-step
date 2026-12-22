@@ -41,6 +41,8 @@ export interface FaceTableData {
   /** FACE_KINDS 번호 */
   kinds: Uint8Array;
   params: Float64Array;
+  /** 559차: 식이 다른 꼴로 적힌 평면 · 원기둥 · 원뿔 · 구 · 원환(quadric.ts)이면 그 FACE_KINDS 번호 + 1, 아니면 0 — params가 그 종류의 식이다. 그런 면이 없으면 칸이 없다 */
+  like?: Uint8Array;
   /**
    * B-rep에서 구한 면 넓이(형상 항목 단위²). 평면은 경계 곡선을 따라 그린 정리로, 원기둥·원뿔·구·원환은 매개변수 영역 적분으로 구한다.
    * 못 구했으면 NaN(화면이 삼각형 넓이를 쓴다). 없으면(옛 결과) 모두 NaN으로 친다

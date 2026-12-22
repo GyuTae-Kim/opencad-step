@@ -2,7 +2,7 @@
  * 단면 막대(3D 보기 왼쪽 위)와 3D 보기 위 단면 손잡이.
  *
  * - 막대: 축(X·Y·Z — 면으로 자른 단면이면 어느 축도 켜지지 않고 "면"), 위치 슬라이더(장면 범위 0~1), 위치 숫자 칸(표시 단위,
- *   축 단면은 그 축 좌표, 면 단면은 법선 방향 위치), 뒤집기, 끄기. 표시는 코어 onSectionChange 알림(sync)으로만 맞춘다.
+ *   축 단면은 그 축 좌표, 면 단면은 법선 방향 위치), 뒤집기, 자른 자리 윤곽 DXF(559차), 끄기. 표시는 코어 onSectionChange 알림(sync)으로만 맞춘다.
  * - 손잡이: 코어 sectionHandle()이 주는 화면 점(평면 위 장면 가운데)에 법선 방향 화살표를 그리고, 끌면 moveSectionByPixels로
  *   평면을 법선 방향으로 옮긴다(카메라가 바뀌면 place로 자리를 다시 잡는다).
  */
@@ -16,6 +16,8 @@ export interface SectionBarHost {
   readonly fmt: Fmt;
   readonly hasDoc: boolean;
   setSectionAxis(axis: SectionAxis | null): void;
+  /** 자른 자리의 윤곽을 DXF 파일로(559차) */
+  saveSectionDxf?(): Promise<void>;
   /** 알림 칸(155차 — 숫자 칸이 받지 않는 값) */
   toast?(msg: string, kind: 'warn', ms: number): void;
 }
@@ -69,11 +71,13 @@ export class SectionBar {
     this.flipBtn = h('button', { type: 'button', class: 'icon-btn', title: '잘라 내는 쪽 뒤집기', 'aria-label': '잘라 내는 쪽 뒤집기', 'aria-pressed': 'false' });
     this.flipBtn.append(icon('flip', 16));
     this.flipBtn.addEventListener('click', () => host.viewerRef?.flipSection());
+    const dxf = h('button', { type: 'button', class: 'icon-btn section-dxf', title: '자른 자리의 윤곽을 실제 크기 DXF로 저장', 'aria-label': '단면 윤곽 DXF로 저장' }, 'DXF');
+    dxf.addEventListener('click', () => void host.saveSectionDxf?.());
     const close = h('button', { type: 'button', class: 'icon-btn', title: '단면 끄기', 'aria-label': '단면 끄기' });
     close.append(icon('close', 16));
     close.addEventListener('click', () => host.setSectionAxis(null));
     const value = h('span', { class: 'section-val' }, this.label, this.num, this.unit);
-    this.el = h('div', { class: 'section-bar', role: 'group', 'aria-label': '단면 보기', hidden: true }, icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close);
+    this.el = h('div', { class: 'section-bar', role: 'group', 'aria-label': '단면 보기', hidden: true }, icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close);
 
     // 3D 보기 위 손잡이: 끌어 평면을 법선 방향으로 옮긴다. 187차(WCAG 4.1.2): 키도 Tab 멈춤도 없이 끌기만 받아 값 없는 조작 못 하는 slider로 읽혔다 —
     // 같은 값은 위 밀대(키·이름·값 글 — 146차)·숫자 칸이 나르니 끌기 덧그림(조준 십자선·분해 거리 글상자 꼴)처럼 꾸밈으로 숨기고 초점도 받지 않는다

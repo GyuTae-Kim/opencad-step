@@ -95,6 +95,8 @@ const FIELDS: Record<string, Verdict> = {
   labelAvoid: '앱',
   curveSnaps: '약함',
   faceSurfs: '약함',
+  // 559차: 마지막 곡면 정의 받기가 끝나는 때(값 없는 약속 — 받은 정의는 faceSurfs에만)
+  surfWait: '글·수',
   barMode: '글·수',
   lookSync: '바뀜',
   pickCb: '앱',
@@ -192,9 +194,9 @@ const missing = (rows: [id: string, what: string, proof: [file: string, re: RegE
   rows.flatMap(([id, what, proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`));
 
 describe('260차: 옛 문서 메모리 남음 감사 표', () => {
-  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 57, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses·556차 addTo·558차 faceBar 더함, 558차 faceLook·faceCut 뺌)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
+  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 58, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses·556차 addTo·558차 faceBar 더함, 558차 faceLook·faceCut 뺌, 559차 surfWait 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
     const got = classFields(textOf(APP));
-    expect(got.length).toBe(57);
+    expect(got.length).toBe(58);
     expect([...got].sort()).toEqual(Object.keys(FIELDS).sort());
   });
 

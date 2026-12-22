@@ -598,8 +598,9 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     // 한 줄(가로) = 테두리·위아래 여백 + 밀대 줄, 두 줄(360~414px — 543차 브라우저로 잰 375·390px 106) = 첫 줄(축 갈래 44 + 테두리 2) + 줄 틈 + 밀대 줄,
     // 세 줄(320px — 숫자 칸·「뒤집기」가 둘째 줄) = + 줄 틈 + 버튼 44. 543차 전에는 끄기가 밀대 앞 줄에 남아 360~414px도 세 줄이었다
     expect(PLAIN.get('.section-bar')?.['flex-wrap']).toBe('wrap');
-    expect([narrow.get('.section-slider')?.['order'], narrow.get('.section-bar > .icon-btn:last-child')?.['order']]).toEqual(['9', '10']);
-    expect(val(narrow, '.section-slider', 'flex', 'flex-basis')).toContain('120px');
+    // 559차: 「DXF」 단추도 끄기와 같은 차례 10(적힌 차례대로 밀대 · DXF · 끄기) — 끝줄이 세 칸이라 밀대 기준 폭을 120 → 96px로(320px 화면에서도 끝줄 한 줄)
+    expect([narrow.get('.section-slider')?.['order'], narrow.get('.section-dxf')?.['order'], narrow.get('.section-bar > .icon-btn:last-child')?.['order']]).toEqual(['9', '10', '10']);
+    expect(val(narrow, '.section-slider', 'flex', 'flex-basis')).toContain('96px');
     const [padT, , padB] = pad(PLAIN, '.section-bar');
     const b = line(PLAIN, '.section-bar');
     const row1 = Math.max(px(coarse, '.seg-btn', 'min-height') + 2 * line(PLAIN, '.seg'), px(coarse, '.section-num', 'height'), px(coarse, '.icon-btn', 'height'));
