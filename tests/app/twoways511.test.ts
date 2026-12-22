@@ -45,6 +45,8 @@
  *    하나뿐인 부품의 바디를 받은 링크는 부품을 골랐다(539차 남은 것).
  * 541차 ㉒에 조립 하나의 부품을 모두 고른 것 · 바디 단위로 바디 둘을 더함 — 전에는 링크 낱말이 조립까지 묶여 받은 쪽이 「부품 2개」 대신 그 조립을 골랐고, PMI와 함께 고른
  *    하나뿐인 바디는 「부품 1개 · PMI 1개」였다(540차 남은 것). 이제 낱말은 이름표가 센 단위(부품 · 바디)까지만 묶는다.
+ * 543차 ㉒에 격리한 뒤 같은 형상을 다른 길로 다시 고른 보기 링크를 더함 — 전에는 iso:1(고른 것)이라 받는 쪽 격리 띠가 「부품 2개」 대신 고른 것의 이름(「핀 묶음 · 핀 묶음-1」)이었다.
+ *    고르기 단위 알림은 지금 단위 것 하나만 — 전에는 앞 단위 알림이 면 고르기 안내와 함께 남거나 셋까지 쌓였다.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -1719,6 +1721,53 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       old.push(bare(root.querySelector('.iso-text')!.textContent!));
     }
     expect(old).toEqual(['핀 묶음 · 핀 묶음-1', 'OpenCAD 예제 조립', '블록 · 블록-1', '부품 2개']);
+    // 543차: 격리한 뒤 같은 형상을 다른 길로 다시 고른 링크 — 받는 쪽도 [격리 띠, 고른 것]이 보낸 쪽과 같다. 길이 같으면 전과 같은 iso:1, 낱말 모듈이 없으면(조각 받기 전) iso:1로 물러난다
+    const re: string[] = [];
+    const two = (): void => pins.forEach((id) => app.toggleInSelection([id]));
+    const reMixes: [string, 'hide' | 'dim', () => void, () => void][] = [
+      ['부품 둘 → 조립 줄', 'hide', two, () => app.selectKey('0/3')],
+      ['조립 줄 → 부품 둘', 'hide', () => app.selectKey('0/3'), () => (app.clearSelection(), two())],
+      ['바디 → 부품 줄', 'dim', () => (app.setPickUnit('body'), app.selectBody('step-2')), () => app.selectKey('0/1')],
+      ['부품 줄 → 바디', 'hide', () => app.selectKey('0/1'), () => (app.setPickUnit('body'), app.selectBody('step-2'))],
+      ['부품 줄 → 그 줄 다시', 'hide', () => app.selectKey('0/1'), () => (app.selectKey(null), app.selectKey('0/1'))],
+    ];
+    for (const [name, mode, first, then] of reMixes) {
+      await reset();
+      app.setPickUnit('part');
+      first();
+      expect(app.isolateSelection(mode)).toBe(true);
+      then();
+      await settle();
+      const band = (): string => [bare(root.querySelector('.iso-text')!.textContent!), bare(root.querySelector('.status-sel')!.textContent!)].join(' | ');
+      const words = (sel: typeof selink | null): string => decodeURIComponent(new URL(app.viewLinkUrl(sel).url).hash.replace(/^#view=cam:[^;]*;?/, ''));
+      const sent = band();
+      const [full, bareWords] = [words(selink), words(null)];
+      const link = decodeViewLink(new URL(app.viewLinkUrl(selink).url).hash)!;
+      app.setPickUnit('part');
+      await reset();
+      await app.applyViewLink(link);
+      await settle();
+      const got = band();
+      re.push(`${name}: ${sent} ${full}${/(iso|dim):1$/.test(bareWords) || !bareWords.includes('sel:') ? '' : ` ↔ 낱말 없이 ${bareWords}`}${got === sent ? '' : ` ↔ 받은 쪽 ${got}`}`);
+    }
+    // 고치기 전: 앞 넷이 iso:1·dim:1이고 받은 쪽 격리 띠가 고른 것의 이름
+    expect(re).toEqual([
+      '부품 둘 → 조립 줄: 부품 2개 | 고른 것: 핀 묶음 · 핀 묶음-1 sel:0/3;iso:0/3/0-1',
+      '조립 줄 → 부품 둘: 핀 묶음 · 핀 묶음-1 | 고른 것: 부품 2개 sel:0/3/0-1;iso:0/3',
+      '바디 → 부품 줄: 블록 | 고른 것: 블록 · 블록-1 sel:0/1;dim:0/1.1',
+      '부품 줄 → 바디: 블록 · 블록-1 | 고른 것: 블록 sel:0/1.1;iso:0/1',
+      '부품 줄 → 그 줄 다시: 블록 · 블록-1 | 고른 것: 블록 · 블록-1 sel:0/1;iso:1',
+    ]);
+    // 543차: 고르기 단위 알림은 지금 단위 것 하나만 — 고치기 전에는 바디 → 면 뒤에도 「바디 단위로 …」가 남고, 거푸 바꾸면 셋이 쌓였다
+    await reset();
+    app.setPickUnit('part');
+    const units = (): string[] => [...root.querySelectorAll('.toasts .toast span')].map((e) => e.textContent!.slice(0, 5)).filter((t) => t.endsWith('단위'));
+    const said: string[] = [];
+    for (const u of ['body', 'face', 'part', 'body', 'part'] as const) {
+      app.setPickUnit(u);
+      said.push(`${u}: ${units().join(', ')}`);
+    }
+    expect(said).toEqual(['body: 바디 단위', 'face: ', 'part: 부품 단위', 'body: 바디 단위', 'part: 부품 단위']);
     const roots = app.doc!.products;
     expect([selink.isoTokens(roots, pins, 7, 'part'), selink.isoTokens(roots, pins, 6, 'part'), selink.isoTokens(roots, pins, 2, 'part'), selink.isoTokens(roots, pins, 3, '0/3')]).toEqual([['0/3/0-1'], ['0/3'], null, ['0/3']]);
     await reset();

@@ -1743,8 +1743,11 @@ export class StepApp {
     const changed = this.bodyPick !== (u === 'body');
     this.bodyPick = u === 'body';
     if (this.faceMode) this.toggleFaceMode(false);
+    // 543차: 단위 알림은 지금 단위 것 하나만 — 전에는 앞 단위 알림이 3.5초를 채워 거푸 바꾸면 서로 다른 단위의 알림이 셋까지 쌓였다(375px은 맨 위 것이 3D 보기 위로 잘림)
+    this.unitSaid?.();
+    this.unitSaid = undefined;
     // 고른 것은 그대로 두고(이미 고른 부품·몸체), 다음 누르기부터 새 단위로 고른다
-    if (changed) this.toast(u === 'body' ? '바디 단위로 고릅니다 — 바디가 여럿인 부품에서 누른 바디 하나만 고릅니다.' : '부품 단위로 고릅니다.');
+    if (changed) this.unitSaid = this.toast(u === 'body' ? '바디 단위로 고릅니다 — 바디가 여럿인 부품에서 누른 바디 하나만 고릅니다.' : '부품 단위로 고릅니다.');
     // 66차: 켜진 가상 커서의 후보 묶음도 새 단위로(여러 개 고르기 묶음 열쇠 — 부품·몸체)
     if (changed) this.keySnap?.sync();
     this.toolbar.refresh();
@@ -1769,9 +1772,14 @@ export class StepApp {
     this.refreshBar();
   }
 
+  /** 543차: 떠 있는 고르기 단위 알림을 닫는 함수(setPickUnit) — 단위를 또 바꾸거나 면 고르기를 켜면 부른다(이미 닫혔으면 아무 일도 하지 않음) */
+  private unitSaid?: () => void;
+
   /** 면 고르기 모드 켜고 끄기 */
   toggleFaceMode(on = !this.faceMode): void {
     if (on !== this.faceMode) this.aim?.cancel();
+    // 543차: 면 고르기를 켜면 앞 「바디 단위로 고릅니다」 알림을 닫는다 — 전에는 면을 고르는 동안 「면 고르기: 면을 누르면 …」 안내와 함께 남아 말이 서로 달랐다
+    if (on) this.unitSaid?.();
     if (on && this.multiPick) {
       this.multiPick = false;
       this.panel.onSelection();
@@ -3352,10 +3360,13 @@ export class StepApp {
     // 512차: 격리한 것이 지금 고른 것과 다르면(격리한 뒤 다른 것을 고르거나 고르기를 풂) 격리한 것을 따로 담는다 — 전에는 받는 쪽이 고른 것을 격리하거나(다른 그림)
     // 고른 것이 없으면 격리가 빠졌다. 같으면 전과 같은 iso:1
     // 513차: 「나머지 흐리게」도(dim: — 전에는 담기지 않아 받는 쪽이 모두 불투명하게 봤다)
+    // 543차: 형상은 같아도 격리할 때와 다른 길로 골랐으면(부품 둘을 격리한 뒤 나무에서 그 조립 줄을 누름 등) 따로 담는다 — 전에는 iso:1이라 받는 쪽 격리 띠가 「부품 2개」 대신
+    // 고른 것의 이름(「핀 묶음 · 핀 묶음-1」)이었다. 다 들지 않으면 전처럼 iso:1(그림은 같다)
     const iso = d?.vis.isolated ?? d?.dim;
     const way = d?.vis.isolated ? 'iso' : 'dim';
     let isoCut = false;
-    if (iso && (link.sel || link.psel) && !this.isoApart(d!)) link[way] = true;
+    const same = !!iso && !!(link.sel || link.psel) && !this.isoApart(d!, false);
+    if (same && (!sel || !this.isoApart(d!))) link[way] = true;
     else if (iso && sel) {
       const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length, d!.isoAs);
       if (t?.length) link[way] = t;
@@ -3369,6 +3380,7 @@ export class StepApp {
           isoCut = true;
         }
       } else if (!t) isoCut = true;
+      if (isoCut && same) isoCut = !(link[way] = true);
     }
     // 515차: 숨긴 것(눈·숨기기·부품별 보이기)도 — 격리처럼 다 들어가야 담는다(일부만 담으면 받는 쪽이 다른 그림)
     let hidCut = false;
@@ -3463,11 +3475,11 @@ export class StepApp {
     return d.selKey ?? (!d.items || d.items.bodies ? 'body' : 'part');
   }
 
-  /** 격리 중(이것만 보기 · 나머지 흐리게)이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차) */
-  private isoApart(d: StepDoc): boolean {
+  /** 격리 중(이것만 보기 · 나머지 흐리게)이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차). byName이면 형상이 같아도 고른 단위(이름)가 다르면 참(543차) */
+  private isoApart(d: StepDoc, byName = true): boolean {
     const iso = d.vis.isolated ?? d.dim;
     const ids = selectionItemIds(d);
-    return !!iso && (ids.length !== iso.size || !ids.every((id) => iso.has(id)));
+    return !!iso && (ids.length !== iso.size || !ids.every((id) => iso.has(id)) || (byName && !!d.isoAs && d.isoAs !== this.pickedAs(d)));
   }
 
   async copyViewLink(): Promise<void> {

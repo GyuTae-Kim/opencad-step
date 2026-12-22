@@ -68,6 +68,8 @@ const PHONE_M = '@media (max-width: 759.98px), (pointer: coarse) and (max-height
 const ORDERS: [string, string, string, boolean][] = [
   [NARROW_M, '.measure-bar.measuring .mb-text', '3', false],
   [NARROW_M, '.section-slider', '9', true],
+  // 543차: 끄기 단추는 DOM에서도 끝 — 밀대와 같은 줄 끝에(전에는 밀대 앞 줄에 혼자 섰다)
+  [NARROW_M, '.section-bar > .icon-btn:last-child', '10', true],
   ['—', '.explode-bar > .icon-btn', '1', true],
   [PHONE_M, '.explode-opts', '2', true],
 ];
@@ -85,7 +87,7 @@ describe('502차 ①: 약어 풀이는 첫 나옴(시작 화면)·말풍선은 t
 });
 
 describe('502차 ②: 보이는 차례 ≠ Tab 차례 둘은 2.4.3 어김 아님 — 소스 차례가 논리 차례 · 양수 tabindex 0 · order는 좁은 화면 덩이 안', () => {
-  it('order 선언 = ORDERS 표 넷, 초점 받는 칸에 덩이 밖 order는 끄기 하나(DOM에서도 끝) · *-reverse 0', () => {
+  it('order 선언 = ORDERS 표 다섯, 초점 받는 칸에 덩이 밖 order는 끄기 하나(DOM에서도 끝) · *-reverse 0', () => {
     const found = DECLS.filter((d) => d.prop === 'order').map((d) => `${d.media} | ${d.sel} | ${d.val}`);
     expect(found.sort()).toEqual(ORDERS.map(([m, s, v]) => `${m} | ${s} | ${v}`).sort());
     expect(DECLS.filter((d) => /-reverse\b/.test(d.val))).toEqual([]);

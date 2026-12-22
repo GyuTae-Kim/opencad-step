@@ -677,6 +677,8 @@ input::placeholder {
   top: 10px;
   left: 10px;
   display: flex;
+  /* 543차: 폭이 모자라면 줄을 바꾼다 — 전에는 태블릿 세로(820px — 3D 보기 500px)에서 뒤집기 · 끄기 단추가 막대 밖 뷰 큐브 위로 나갔다 */
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   max-width: calc(100% - 160px);
@@ -1335,6 +1337,10 @@ table.grid th,
   font-size: 11px;
   font-weight: 600;
 }
+/* 543차: 개수 칸 이름은 낱말 안에서 끊지 않는다 — 이름 칸이 남은 폭을 다 가져가 「항목」이 한 글자씩 두 줄로 갈라졌다 */
+table.grid th.num {
+  word-break: keep-all;
+}
 table.grid .num,
 .vgrid .num {
   text-align: right;
@@ -1883,15 +1889,17 @@ table.grid td.mono {
     min-width: 0;
     font-size: 11px;
   }
-  /* 단면 막대: 슬라이더는 둘째 줄 전체 폭(축·값·단추가 뷰 큐브 밑으로 넘치지 않게) */
+  /* 단면 막대: 슬라이더는 둘째 줄(축·값·단추가 뷰 큐브 밑으로 넘치지 않게). 543차: 끄기 단추도 그 줄 끝 — 전에는 둘째 줄에 혼자 서고 슬라이더가 셋째 줄이라 막대가 세 줄이었다 */
   .section-bar {
-    flex-wrap: wrap;
     row-gap: 2px;
   }
   .section-slider {
     order: 9;
-    flex: 1 1 100%;
+    flex: 1 1 120px;
     width: auto;
+  }
+  .section-bar > .icon-btn:last-child {
+    order: 10;
   }
   .start-card h2 {
     font-size: 19px;
@@ -2507,8 +2515,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+  /* 543차: 끄기 단추는 늘 첫 줄 오른쪽 끝(--x = 단추 폭만큼 비워 둠) — 전에는 줄 끝을 따라가 1280px 독일어는 셋째 줄, 태블릿 세로는 일곱째 줄에 혼자 섰다 */
+  --x: 26px;
+  position: relative;
   max-width: 100%;
   padding: 4px 4px 4px 10px;
+  padding-right: calc(var(--x) + 10px);
   border: 1px solid var(--border-soft);
   border-radius: 8px;
   background: var(--card);
@@ -2535,19 +2547,23 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 .explode-val {
   flex: none;
   min-width: 40px;
+  /* 543차: 첫 줄을 끄기 단추(26px)만큼 높게 */
+  padding: 4px 0;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-/* 분해 방식(단계별·한꺼번에)·방향(사방·X·Y·Z | 화면 가로·세로·가로세로)과 지금 단계 — 닫기 단추는 줄 끝
-   (휴대폰은 둘째 줄로 내리고, 좁으면 방향을 셋째 줄로, 화면 방향 칸은 그다음 줄로) */
+/* 분해 방식(단계별·한꺼번에)·방향(사방·X·Y·Z | 화면 가로·세로·가로세로)과 지금 단계
+   (휴대폰은 둘째 줄로 내리고, 좁으면 방향을 셋째 줄로, 화면 방향 칸은 그다음 줄로).
+   543차: 막대가 한 줄이 못 되는 폭(안쪽 760px 밑)이면 둘째 줄부터 끄기 단추 밑까지 쓴다(오른쪽 여백을 되돌림). 끝의 -100%는 막대 폭을 셈할 때(백분율 = 0) 0이 되게 */
 .explode-opts {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
-  max-width: 100%;
+  max-width: calc(100% + var(--x) + 6px);
+  margin-right: min(0px, max(-6px - var(--x), (100% - 760px) * 999, -100%));
 }
 .explode-axes {
   display: flex;
@@ -2569,6 +2585,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   white-space: nowrap;
 }
 .explode-bar > .icon-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
   order: 1;
 }
 .explode-stage {
@@ -2678,6 +2697,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 @media (pointer: coarse) {
   /* 손가락 기기: 밀대·방식·닫기를 44px로(50차 — 위 손가락 기기 규칙) */
+  .explode-bar {
+    --x: 44px;
+  }
   .explode-slider {
     height: 44px;
   }
@@ -2695,6 +2717,25 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .explode-num {
     height: 44px;
     font-size: 16px;
+  }
+}
+@media (min-width: 760px) and (max-width: 969.98px) {
+  /* 543차: 좁은 창 · 태블릿 세로 — 단면 막대가 두 줄이 되면 위 띠 묶음을 그 아래로 차례로 쌓고(휴대폰 191차 꼴), 분해 밀대는 값(50%)과 한 줄에 들게 줄인다 */
+  .view:has(> .section-bar:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+  .section-bar {
+    position: relative;
+    width: fit-content;
+  }
+  .view:has(.section-bar:not([hidden])) .top-bars {
+    position: relative;
+    top: 16px;
+    align-self: flex-start;
+  }
+  .explode-slider {
+    flex: 1 1 80px;
   }
 }
 .iso-bar {
@@ -2758,9 +2799,18 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
     flex: 1 1 100px;
     width: 100px;
   }
+  /* 543차: 휴대폰은 밀대가 첫 줄을 채워 끄기 단추가 그 줄 끝에 흐름대로 선다 */
+  .explode-bar {
+    padding-right: 4px;
+  }
+  .explode-bar > .icon-btn {
+    position: static;
+  }
   .explode-opts {
     order: 2;
     flex-basis: 100%;
+    max-width: 100%;
+    margin-right: 0;
   }
   /* 196차(WCAG 1.4.10): 띠 안보다 넓은 갈래 묶음·화면 방향 칸(긴 번역 — 독일어 손질 등)은 버튼을 다음 줄로(위 띠 묶음 안 가로 굴림 없이), 줄 바꾼 버튼은 줄을 채운다 */
   .explode-bar .seg,

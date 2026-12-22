@@ -303,16 +303,26 @@ const FLOATS: Float[] = [
     why: 'z 2 — 제목 막대 칸 위, 3D 보기 덮개·띠·알림·메뉴·언어 목록 밑(덮는 칸이 이것을 가리지 않고, 이것이 덮는 칸에는 그동안 초점이 없음)',
     proof: [['src/app/styles.css', /\.skip-link \{\n {2}position: absolute;\n {2}z-index: 2;\n {2}width: 1px;\n {2}height: 1px;/]],
   },
+  {
+    // 543차: 분해 막대 안 첫 줄 오른쪽 끝에 못 박은 끄기 단추(휴대폰은 static)
+    id: 'F25',
+    name: '분해 끄기 단추(막대 안 첫 줄 오른쪽 끝)',
+    sels: ['.explode-bar > .icon-btn'],
+    under: '없음 — 막대 오른쪽 안 여백(--x + 10px)이 첫 줄 자리를 비워 두고, 둘째 줄부터는 단추 밑(브라우저로 다섯 언어 × 폭 일곱에서 겹친 칸 0)',
+    verdict: 'none',
+    why: '제 막대 밖으로 나가지 않고 다른 칸을 덮지 않음',
+    proof: [['src/app/styles.css', /\n {2}padding-right: calc\(var\(--x\) \+ 10px\);\n/]],
+  },
 ];
 
 describe('240차: 떠 있는 칸 감사 표(WCAG 2.4.11 — 표 밖 새 떠 있는 칸이면 실패)', () => {
-  it('스타일시트의 떠 있는 칸 선택자(position fixed·absolute·sticky·z-index·scroll-padding·scroll-margin) 33(320차 건너뛰기 단추 +1)이 표와 같고, 앱 인라인 자리·코어 칸도 표에 든다', () => {
+  it('스타일시트의 떠 있는 칸 선택자(position fixed·absolute·sticky·z-index·scroll-padding·scroll-margin) 34(320차 건너뛰기 단추 +1, 543차 분해 끄기 +1)가 표와 같고, 앱 인라인 자리·코어 칸도 표에 든다', () => {
     const got = new Set<string>();
     for (const b of BLOCKS) if (b.decl.some(([p, v]) => floating(p, v))) for (const s of b.sels) got.add(s);
     const table = FLOATS.flatMap((f) => f.sels);
     expect(new Set(table).size).toBe(table.length);
     expect([...got].sort()).toEqual([...table].sort());
-    expect(got.size).toBe(33);
+    expect(got.size).toBe(34);
     // 앱 원문 인라인 자리(cssText·style.position·zIndex): 메뉴 닻 하나(F19)
     const inline = SRC.flatMap(([f, t]) => (t.match(/position:\s*(?:fixed|absolute|sticky)|\.style\.position\s*=|\bzIndex\b/g) ?? []).map(() => f));
     expect(inline).toEqual(['src/app/menu.ts']);
@@ -321,13 +331,13 @@ describe('240차: 떠 있는 칸 감사 표(WCAG 2.4.11 — 표 밖 새 떠 있�
     expect(read(CORE_VIEWER)).not.toMatch(/cube\.tabIndex|cube\.setAttribute\('tabindex'/);
   });
 
-  it('칸마다 판정 근거 원문 — 통째 2(고침 있음)·일부 6·예외 5·없음 7(320차 건너뛰기 단추 +1)·대상 아님 4', () => {
+  it('칸마다 판정 근거 원문 — 통째 2(고침 있음)·일부 6·예외 5·없음 8(320차 건너뛰기 단추 +1, 543차 분해 끄기 +1)·대상 아님 4', () => {
     for (const f of FLOATS) for (const [file, re] of f.proof) expect(textOf(file), `${f.id} ${file}`).toMatch(re);
     const count = (v: Verdict) => FLOATS.filter((f) => f.verdict === v).map((f) => f.id);
     expect(count('fixed')).toEqual(['F10', 'F13']);
     expect(count('partial')).toEqual(['F2', 'F3', 'F5', 'F9', 'F11', 'F15']);
     expect(count('user')).toEqual(['F7', 'F14', 'F18', 'F20', 'F23']);
-    expect(count('none')).toEqual(['F1', 'F4', 'F6', 'F8', 'F12', 'F21', 'F24']);
+    expect(count('none')).toEqual(['F1', 'F4', 'F6', 'F8', 'F12', 'F21', 'F24', 'F25']);
     expect(count('layout')).toEqual(['F16', 'F17', 'F19', 'F22']);
     // 비침·누르기 없음 칸(F4·F8): 층은 바탕 없음, 끌어다 놓기는 강조색 12% 물들임
     expect([val('.aim-layer', 'pointer-events'), val('.aim-layer', 'background'), val('.drop-hint', 'pointer-events')]).toEqual(['none', undefined, 'none']);

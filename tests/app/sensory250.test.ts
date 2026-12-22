@@ -373,6 +373,7 @@ const SEQ: Seq[] = [
   { id: 'S7', media: null, sel: '.dlg-hint', decl: 'grid-column: 1 / -1', mark: 'pass', dom: [[DIALOG, "h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null)"]], why: '대화 상자 줄 풀이를 다음 줄 전체 폭 — 넓이만(자리 바꿈 없음)' },
   { id: 'S8', media: null, sel: '.explode-bar > .icon-btn', decl: 'order: 1', mark: 'pass', dom: [EXPLODE_DOM], why: '분해 끄기 단추를 맨 뒤 — DOM에서도 맨 뒤' },
   { id: 'S9', media: MPHONE, sel: '.explode-opts', decl: 'order: 2', mark: 'pass', dom: [EXPLODE_DOM], why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄, 끄기는 윗줄 끝 — 홀로 서는 단추, DOM = 넓은 화면 차례' },
+  { id: 'S10', media: M760, sel: '.section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝' },
   { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
   { id: 'P2', media: null, sel: '.viewer-host', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.hostEl = h('div', { class: 'viewer-host' });"], VIEW_DOM], why: '3D 그림판 감싸개(보기 바탕, DOM 첫째) — 안의 뷰 큐브 등은 코어 몫' },
   { id: 'P3', media: null, sel: '.aim-layer', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.aimLayer = h('div', { class: 'aim-layer', 'aria-hidden': 'true' });"]], why: '조준 층(aria-hidden 꾸밈)' },
@@ -405,18 +406,19 @@ const SEQ: Seq[] = [
   { id: 'P29', media: null, sel: '.section-handle', decl: 'position: absolute', mark: 'out', dom: [[SECT, "this.handle = h('div', { class: 'section-handle', title: '끌어서 단면 옮기기', hidden: true, 'aria-hidden': 'true' });"]], why: '단면 손잡이(3D 자리 따라감 — aria-hidden)' },
   // 320차(WCAG 2.4.1): 쪽 첫 Tab 칸 — 초점 때 제목 막대 왼쪽 위(화면 첫 자리) = DOM 앱 뿌리 맨 앞(bypass320)
   { id: 'P30', media: null, sel: '.skip-link', decl: 'position: absolute', mark: 'pass', dom: [[APP, 'root.replaceChildren(skip, title, this.toolbar.el, workspace, status, this.fileInput);']], why: '건너뛰기 단추(초점 때 왼쪽 위) — DOM 앱 뿌리 맨 앞' },
+  { id: 'P31', media: null, sel: '.explode-bar > .icon-btn', decl: 'position: absolute', mark: 'pass', dom: [EXPLODE_DOM], why: '543차 분해 끄기: 첫 줄 오른쪽 끝(닫기 단추의 보통 자리) — 홀로 서는 단추, DOM 맨 끝(휴대폰은 static으로 S9 그대로)' },
 ];
 const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
 
 describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
-  it('styles.css 차례·자리 선언 = 감사 표 39줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1), 판정 수 통과 21·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
+  it('styles.css 차례·자리 선언 = 감사 표 41줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1, 543차 단면·분해 끄기 +2), 판정 수 통과 23·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
     expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
     expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
-    expect(SEQ.length).toBe(39);
+    expect(SEQ.length).toBe(41);
     const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([21, 18, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([23, 18, 0]);
     const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
-    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([4, 5, 27, 3, 0]);
+    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([5, 5, 28, 3, 0]);
   });
 
   it('통과 줄은 DOM 차례 근거 원문이 그 파일에 있고, 근거를 둔 셈 밖 줄도 그 원문이 있다', () => {

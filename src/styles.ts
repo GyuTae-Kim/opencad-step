@@ -137,6 +137,17 @@ export function readStyles(f: StepFile): StyleInfo {
         // (name, curve_font, curve_width, curve_colour)
         out.curve = colour(refId(e.args[3]));
         break;
+      // 543차: 글 주석(ANNOTATION_TEXT_OCCURRENCE)의 색 — text_style.character_appearance → text_style_for_defined_font.text_colour(ISO 10303-46). 전에는 읽지 않아
+      // 파일이 정한 글 색 대신 앱의 기본 선 색으로 그렸다(예제의 「DEBURR ALL EDGES 0.2」 — 치수 선은 빨강인데 글만 어두운 색)
+      case 'TEXT_STYLE':
+      case 'TEXT_STYLE_WITH_BOX_CHARACTERISTICS':
+      case 'TEXT_STYLE_WITH_MIRROR':
+      case 'TEXT_STYLE_WITH_SPACING':
+        merge(surfaceStyle(refId(e.args[1]), depth + 1));
+        break;
+      case 'TEXT_STYLE_FOR_DEFINED_FONT':
+        out.curve = colour(refId(e.args[0]));
+        break;
       case 'SURFACE_STYLE_RENDERING':
       case 'SURFACE_STYLE_RENDERING_WITH_PROPERTIES': {
         const c = colour(refId(e.args[1]));

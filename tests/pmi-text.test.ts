@@ -43,6 +43,26 @@ describe('PMI 글자(TEXT_LITERAL)·의미 PMI ↔ 면·저장된 보기', () =>
     expect(s.warnings ?? []).toEqual([]);
   });
 
+  it('543차: 글 주석의 색은 파일의 글 양식 색(text_style → text_style_for_defined_font) — 치수 선과 같은 빨강, 색이 없거나 읽지 못하면 앱 기본 색', () => {
+    const text = new TextDecoder().decode(sampleStepBytes());
+    const noteColor = (from: string | RegExp, to: string): number[] | null => {
+      const src = text.replace(from, to);
+      if (from !== '') expect(src).not.toBe(text);
+      const s = stepToScene(new TextEncoder().encode(src));
+      const note = (s.meta as unknown as StepMeta).pmi!.presentations.find((p) => p.type === 'ANNOTATION_TEXT_OCCURRENCE')!;
+      const c = s.lines.find((l) => l.id === note.id)!.color;
+      return c ? [...c].map((x) => Math.round(x * 100) / 100) : null;
+    };
+    const RED = [0.85, 0.2, 0.15, 1];
+    // 고치기 전: 넷 모두 null(기본 선 색 — 치수 선은 빨강인데 글만 어두운 색)
+    expect([
+      noteColor('', ''),
+      noteColor(/TEXT_STYLE_WITH_BOX_CHARACTERISTICS\('',(#\d+),\(.*?\)\)\)/, "TEXT_STYLE('',$1)"),
+      noteColor(/TEXT_STYLE_WITH_BOX_CHARACTERISTICS\('',(#\d+),\(.*?\)\)\)/, "TEXT_STYLE_WITH_SPACING('',$1,DESCRIPTIVE_MEASURE('0'))"),
+      noteColor(/TEXT_STYLE_FOR_DEFINED_FONT\(#\d+\)/, 'TEXT_STYLE_FOR_DEFINED_FONT(#999999)'),
+    ]).toEqual([RED, RED, RED, null]);
+  });
+
   it('의미 PMI 면 → 그물 삼각형 범위(모든 자리)', () => {
     const s = stepToScene(sampleStepBytes());
     const doc = createDoc('s.stp', 1, { scene: s, ms: 0 });
