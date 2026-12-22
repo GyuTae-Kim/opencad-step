@@ -114,6 +114,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/explodesnap.ts', 'const off = ix.off.get(side.m[k]!) ?? [0, 0, 0];', '분해 옮김 셈 값(옮기지 않은 부품)'],
   ['src/app/faces.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/interference.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
+  ['src/app/interference.ts', 'const o = w.mesh!.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 546차 면 표의 원점을 세계 좌표로)'],
 ];
 
 const ROOT = join(__dirname, '../..');

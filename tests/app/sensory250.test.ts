@@ -373,6 +373,7 @@ const SEQ: Seq[] = [
   { id: 'S7', media: null, sel: '.dlg-hint', decl: 'grid-column: 1 / -1', mark: 'pass', dom: [[DIALOG, "h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null)"]], why: '대화 상자 줄 풀이를 다음 줄 전체 폭 — 넓이만(자리 바꿈 없음)' },
   { id: 'S8', media: null, sel: '.explode-bar > .icon-btn', decl: 'order: 1', mark: 'pass', dom: [EXPLODE_DOM], why: '분해 끄기 단추를 맨 뒤 — DOM에서도 맨 뒤' },
   { id: 'S9', media: MPHONE, sel: '.explode-opts', decl: 'order: 2', mark: 'pass', dom: [EXPLODE_DOM], why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄, 끄기는 윗줄 끝 — 홀로 서는 단추, DOM = 넓은 화면 차례' },
+  { id: 'S12', media: '@media (min-width: 360px) and (max-width: 599.98px)', sel: '.section-bar .icon-btn', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '546차 휴대폰 단면 「뒤집기」: 밀대 줄의 끄기 앞 — DOM에서도 끄기 바로 앞(둘은 같은 10)' },
   { id: 'S10', media: M760, sel: '.section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝' },
   { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', 'this.els = [seg, axes, this.stage, tw];']], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
   { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
@@ -412,14 +413,14 @@ const SEQ: Seq[] = [
 const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
 
 describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
-  it('styles.css 차례·자리 선언 = 감사 표 42줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1, 543차 단면·분해 끄기 +2, 544차 분해 단계 글 +1), 판정 수 통과 24·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
+  it('styles.css 차례·자리 선언 = 감사 표 43줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1, 543차 단면·분해 끄기 +2, 544차 분해 단계 글 +1, 546차 단면 뒤집기 +1), 판정 수 통과 25·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
     expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
     expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
-    expect(SEQ.length).toBe(42);
+    expect(SEQ.length).toBe(43);
     const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([24, 18, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([25, 18, 0]);
     const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
-    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([6, 5, 28, 3, 0]);
+    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([7, 5, 28, 3, 0]);
   });
 
   it('통과 줄은 DOM 차례 근거 원문이 그 파일에 있고, 근거를 둔 셈 밖 줄도 그 원문이 있다', () => {

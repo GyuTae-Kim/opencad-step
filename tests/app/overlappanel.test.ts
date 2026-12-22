@@ -71,7 +71,10 @@ describe('간섭 검사: 겹친 부피', () => {
     expect(c[0]!.text).toMatch(/^≈ 26\d\.\d+ mm³ ±0\.0*[1-9]\d?%$/);
     expect(c[0]!.title).toMatch(/^겹친 부피 ≈ 26\d\.\d+ mm³ ± 0\.\d+ mm³$/);
     const hs = hints(panel.el);
-    expect(hs.some((t) => t?.startsWith('겹친 부피(≈)는'))).toBe(true);
+    // 546차: ±에 곡면을 삼각형으로 나눈 오차가 들지 않는다는 것을 알린다(전에는 그냥 「어림 오차」 — 구 · 원기둥은 참값이 ± 밖이다), 네 언어도
+    const about = hs.find((t) => t?.startsWith('겹친 부피(≈)는'))!;
+    expect(about).toContain('곡면을 삼각형으로 나눈 오차는 들지 않습니다');
+    for (const code of ['en', 'ja', 'zh-CN', 'de']) expect(translate(about, code), code).not.toMatch(/[가-힣]/);
     expect(hs.some((t) => t?.includes('계산 중'))).toBe(false);
     // 시간 한도로 못 구한 쌍, 멈춤
     d.interference = { running: false, done: 0, total: 0, result: { ...result, volumes: { done: 1, left: 1, ms: 4000 } }, stopped: true };
@@ -447,5 +450,16 @@ describe('간섭 검사: 겹친 부피', () => {
     ]);
     expect(pairs().map((b) => b.textContent)).toEqual(labels);
     panel.el.remove();
+  });
+
+  it('546차: 쌍 줄의 칩(교차 수 · 「안에 듦」)은 줄 높이로 늘어나지 않는다 — 손가락 화면에서 이름 단추가 44px이라 칩도 44px 상자가 되고 글이 위에 붙었다', () => {
+    const css = readFileSync(join(__dirname, '../../src/app/styles.css'), 'utf8');
+    expect(css).toMatch(/\.prop-row \.chip \{\s*align-self: center;\s*\}/);
+    const d = doc();
+    d.interference = { running: false, done: 0, total: 0, result: findInterference(d.scene.meshes) };
+    const panel = new Panel(host());
+    panel.kit = PV;
+    panel.show(d);
+    expect(panel.el.querySelectorAll('.prop-row > .link-btn + .chip')).toHaveLength(2);
   });
 });

@@ -83,9 +83,14 @@ const ORDER: { rule: string; mark: '지킴' | '결정 거리'; why: string }[] =
   {
     rule: `${NARROW_M} ⟩ .section-slider ⟩ order: 9`,
     mark: '결정 거리',
-    why: '휴대폰 단면 막대: 밀대만 둘째 줄 — Tab은 축 → 밀대(아랫줄) → 숫자·뒤집기(윗줄) → 끄기(아랫줄 끝 — 543차). DOM을 화면에 맞추면 넓은 화면 밀대가 막대 끝으로, CSS를 DOM에 맞추면 휴대폰 막대가 세 줄(250차 S2 「같은 값 칸」 지킴 판정)',
+    why: '휴대폰 단면 막대: 밀대만 둘째 줄 — Tab은 축 → 밀대(아랫줄) → 숫자(윗줄) → 뒤집기·끄기(아랫줄 끝 — 543차 · 546차). DOM을 화면에 맞추면 넓은 화면 밀대가 막대 끝으로, CSS를 DOM에 맞추면 휴대폰 막대가 세 줄(250차 S2 「같은 값 칸」 지킴 판정)',
   },
   { rule: `${NARROW_M} ⟩ .section-bar > .icon-btn:last-child ⟩ order: 10`, mark: '지킴', why: '543차 휴대폰 단면 끄기: DOM에서도 막대 맨 끝이고 보이는 자리도 밀대 줄 끝(맨 끝) — 전에는 밀대 앞 줄에 혼자 섰다' },
+  {
+    rule: '@media (min-width: 360px) and (max-width: 599.98px) ⟩ .section-bar .icon-btn ⟩ order: 10',
+    mark: '지킴',
+    why: '546차 휴대폰 단면 「뒤집기」: DOM에서도 끄기 바로 앞이고 보이는 자리도 밀대 줄의 끄기 앞(둘은 같은 10 — DOM 차례). Tab은 축 → 밀대(아랫줄) → 숫자(윗줄) → 뒤집기 · 끄기(아랫줄)로 줄을 오가는 횟수가 전과 같다',
+  },
   { rule: '— ⟩ .explode-bar > .icon-btn ⟩ order: 1', mark: '지킴', why: '분해 끄기는 DOM에서도 막대 맨 끝 — 혼자서는 차례를 바꾸지 않음(250차 S8). 543차: 자리는 첫 줄 오른쪽 끝에 못 박음(닫기 단추의 보통 자리 — 막대가 두 줄이면 Tab은 휴대폰처럼 갈래(아랫줄) → 끄기)' },
   {
     rule: `${PHONE_M} ⟩ .explode-axes, .explode-tweak ⟩ order: 1`,
@@ -132,7 +137,7 @@ describe('329차 스타일시트: 차례 바꿈 규칙 표(라)·손으로 옮�
     const found = DECLS.filter((d) => d.prop === 'order' || /-reverse\b/.test(d.val)).map(line);
     expect(found.sort(), found.join('\n')).toEqual(ORDER.map((r) => r.rule).sort());
     expect(found.filter((l) => /-reverse/.test(l))).toEqual([]);
-    expect(ORDER.map((r) => r.mark)).toEqual(['지킴', '결정 거리', '지킴', '지킴', '지킴', '결정 거리']);
+    expect(ORDER.map((r) => r.mark)).toEqual(['지킴', '결정 거리', '지킴', '지킴', '지킴', '지킴', '결정 거리']);
     for (const r of ORDER) expect(r.why.length, r.rule).toBeGreaterThan(20);
   });
 

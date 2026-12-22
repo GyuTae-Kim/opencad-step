@@ -9,6 +9,11 @@
  *    바깥 입체 안인지 +x 광선이 지나는 삼각형 수의 홀짝으로 보고 과반이면 "안에 듦"(inside)으로 알린다 — 통째로 들어간 부품,
  *    같은 자리에 겹쳐 놓인 부품. 빈 곳(BREP_WITH_VOIDS) 안에 든 부품은 홀짝이 짝수라 안에 들지 않은 것으로 친다.
  *    점은 안쪽 입체의 넓은 삼각형 가운데에서 바깥 법선 반대로 조금 들인 자리라 맞닿은 면 위에 놓이지 않는다. 열린 면 모형은 건너뛴다.
+ * 5. 546차: 안에 들지도 않은 닫힌 쌍이면 같은 평면에 놓이고 바깥쪽이 같은 두 삼각형이 넓이를 가지고 겹치는지 본다(coplanarOverlap) —
+ *    폭이 같은 막대 둘이 길이로 겹친 것처럼 옆면이 모두 같은 평면이면 서로 뚫는 삼각형이 없지만, 그 자리에서 두 입체는 같은 쪽에 있어 겹쳤다
+ *    (바깥쪽이 반대면 맞닿음). 강조 삼각형은 그 겹친 면이다.
+ * 6. 546차: 면 표가 있으면(faces) 곡면을 삼각형으로 나눈 현 때문에 생긴 교차만 있는 닫힌 쌍은 간섭으로 치지 않는다(onlyFacets) — 지름이 같거나
+ *    조금 가는 축과 구멍은 실제로는 맞닿거나 떨어져 있지만, 각진 구멍이 원보다 안쪽으로 나와 축의 꼭짓점과 엇갈린다.
  *
  * 그물 하나가 여러 쌍에 들므로 삼각형마다의 범위 상자와 평면(법선·길이·원점 거리)은 그물마다 처음 쓸 때 한 번 구해 쌍 사이에 다시 쓰고,
  * 삼각형 쌍 시험은 새 배열을 만들지 않는다. 시험하는 삼각형 쌍과 그 차례·셈은 쌍마다 꼭짓점을 다시 읽어 고르던 때와 같아
@@ -23,14 +28,25 @@ export interface InterferenceMesh {
   indices?: Uint32Array;
   matrix?: ArrayLike<number>;
   origin?: readonly number[];
-  /** 닫힌 입체(안에 듦을 볼 때만 쓴다 — 열린 면은 안팎이 없다) */
+  /** 닫힌 입체(안에 듦·같은 평면 겹침·곡면 현 거르기에 쓴다 — 열린 면은 안팎이 없다) */
   closed?: boolean;
+  /** 546차: 면 표(형상 항목 좌표 — 원기둥·원뿔·구·원환의 식으로 현 때문에 생긴 교차를 가른다). 없으면 거르지 않는다 */
+  faces?: FitFaces;
+}
+
+/** 면 표에서 읽는 것(brep.ts FaceTableData·장면 meta.faceKinds) */
+export interface FitFaces {
+  triStart: Uint32Array;
+  kinds: Uint8Array;
+  params: Float64Array;
+  /** 종류 번호 → 이름 */
+  names: readonly string[];
 }
 
 export interface InterferencePair {
   a: string;
   b: string;
-  /** 교차하는 삼각형 쌍 수 */
+  /** 교차하는 삼각형 쌍 수(546차: 뚫은 곳 없이 같은 평면에서 겹친 쌍이면 그 겹친 삼각형 쌍 수) */
   count: number;
   /** 강조할 삼각형 번호(그물마다, 많으면 앞의 limit개) */
   trisA: number[];
@@ -97,6 +113,11 @@ interface World {
   plane?: Float64Array;
   /** 같은 삼각형을 한 번만 시험하는 표(시험 차례 번호) */
   mark?: Uint32Array;
+  /** 부피 부호(1이면 삼각형 법선이 바깥쪽 — 거울 자리 변환이면 −1. 처음 쓸 때 구한다) */
+  sign?: 1 | -1;
+  mesh: InterferenceMesh | null;
+  /** 오목한 해석 곡면들(처음 쓸 때 구한다 — hollows) */
+  hollow?: Hollow[];
 }
 
 function toWorld(m: InterferenceMesh): World {
@@ -121,7 +142,7 @@ function toWorld(m: InterferenceMesh): World {
     }
   }
   const idx = m.indices ?? null;
-  return { id: m.id, p, idx, tris: Math.floor((idx ? idx.length : n) / 3), lo, hi, closed: !!m.closed };
+  return { id: m.id, p, idx, tris: Math.floor((idx ? idx.length : n) / 3), lo, hi, closed: !!m.closed, mesh: m };
 }
 
 /** 삼각형 t의 c번째 꼭짓점이 w.p에서 시작하는 자리 */
@@ -196,7 +217,7 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 
 /** 두 삼각형이 서로의 평면을 eps보다 깊이 지나며 교차하는지(맞닿음·같은 평면은 아님) */
 export function trianglesCross(a: [V3, V3, V3], b: [V3, V3, V3], eps: number): boolean {
-  const one = (t: [V3, V3, V3]): World => ({ id: '', p: new Float64Array(t.flat()), idx: null, tris: 1, lo: [0, 0, 0], hi: [0, 0, 0], closed: false });
+  const one = (t: [V3, V3, V3]): World => ({ id: '', p: new Float64Array(t.flat()), idx: null, tris: 1, lo: [0, 0, 0], hi: [0, 0, 0], closed: false, mesh: null });
   return crossAt(one(a), 0, one(b), 0, eps);
 }
 
@@ -272,6 +293,205 @@ function crossAt(A: World, s: number, B: World, t: number, eps: number): boolean
   return Math.min(hi, spanHi) - Math.max(lo, spanLo) > eps;
 }
 
+/** 닫힌 그물의 부피 부호: 삼각형 법선이 바깥쪽이면 1, 안쪽이면(거울 자리 변환·뒤집힌 감기) −1 */
+function outward(w: World): 1 | -1 {
+  if (w.sign) return w.sign;
+  const pl = triPlanes(w);
+  // 그물 상자 구석 기준 사면체 부피 합의 부호(큰 좌표에서 자릿수를 잃지 않게)
+  let v = 0;
+  for (let t = 0; t < w.tris; t++) v += pl[t * 5 + 4]! - pl[t * 5]! * w.lo[0] - pl[t * 5 + 1]! * w.lo[1] - pl[t * 5 + 2]! * w.lo[2];
+  return (w.sign = v < 0 ? -1 : 1);
+}
+
+/** 볼록 다각형(poly)을 삼각형 tri의 변(법선 n 기준 안쪽)으로 차례로 자른다 — 같은 평면에 놓인 두 삼각형의 겹친 자리 */
+function clip(poly: V3[], tri: readonly V3[], n: V3): V3[] {
+  let out = poly;
+  for (let i = 0; i < 3 && out.length; i++) {
+    const m = cross(n, sub(tri[(i + 1) % 3]!, tri[i]!));
+    const d = out.map((p) => dot(m, sub(p, tri[i]!)));
+    const next: V3[] = [];
+    out.forEach((p, k) => {
+      const j = (k + 1) % out.length;
+      if (d[k]! >= 0) next.push(p);
+      if ((d[k]! > 0 && d[j]! < 0) || (d[k]! < 0 && d[j]! > 0)) {
+        const s = d[k]! / (d[k]! - d[j]!);
+        next.push([0, 1, 2].map((q) => p[q]! + (out[j]![q]! - p[q]!) * s) as V3);
+      }
+    });
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * 546차: 닫힌 A·B의 삼각형 s·t가 같은 평면(eps 안)에 놓이고 바깥쪽이 같으며 eps보다 넓게 겹치면 그 겹친 다각형, 아니면 null.
+ * 바깥쪽이 같으면 그 자리에서 두 입체가 같은 쪽에 있으므로 겹쳤고, 반대면 맞닿은 면이다
+ */
+function coplanarOverlap(A: World, s: number, B: World, t: number, eps: number): V3[] | null {
+  const PA = triPlanes(A);
+  const PB = triPlanes(B);
+  const l1 = PA[s * 5 + 3]!;
+  const l2 = PB[t * 5 + 3]!;
+  if (!(l1 > 0) || !(l2 > 0)) return null;
+  const n1: V3 = [PA[s * 5]!, PA[s * 5 + 1]!, PA[s * 5 + 2]!];
+  const c = (n1[0] * PB[t * 5]! + n1[1] * PB[t * 5 + 1]! + n1[2] * PB[t * 5 + 2]!) / (l1 * l2);
+  if (!(c * outward(A) * outward(B) > 0.99)) return null;
+  const b = [vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)];
+  if (b.some((p) => Math.abs(dot(n1, p) - PA[s * 5 + 4]!) > eps * l1)) return null;
+  const a = [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)];
+  const poly = clip(b, a, n1);
+  // 넓이 ÷ 둘레의 반 = 폭쯤: 변만 닿았거나 반올림만큼 겹친 것은 뺀다
+  let area: V3 = [0, 0, 0];
+  let edge = 0;
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length]!;
+    const k = cross(sub(p, poly[0]!), sub(q, poly[0]!));
+    area = [area[0] + k[0], area[1] + k[1], area[2] + k[2]];
+    edge += Math.hypot(...sub(q, p));
+  });
+  return Math.hypot(...area) > eps * edge ? poly : null;
+}
+
+/** 교차하는(crossAt) 두 삼각형이 만난 선분의 두 끝 */
+function crossPoints(A: World, s: number, B: World, t: number): V3[] {
+  const ends = (P: World, p: number, Q: World, q: number): V3[] => {
+    const pl = triPlanes(Q);
+    const n: V3 = [pl[q * 5]!, pl[q * 5 + 1]!, pl[q * 5 + 2]!];
+    const v = [vtx(P, p, 0), vtx(P, p, 1), vtx(P, p, 2)];
+    const d = v.map((x) => dot(n, x) - pl[q * 5 + 4]!);
+    const out: V3[] = [];
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3;
+      if (d[i] === 0) out.push(v[i]!);
+      else if (d[i]! * d[j]! < 0) out.push([0, 1, 2].map((k) => v[i]![k]! + ((v[j]![k]! - v[i]![k]!) * d[i]!) / (d[i]! - d[j]!)) as V3);
+    }
+    return out;
+  };
+  // 네 점은 한 직선 위에 있다: 가장 길게 벌어진 축으로 늘어놓은 가운데 둘이 겹친 구간의 끝
+  const all = [...ends(A, s, B, t), ...ends(B, t, A, s)];
+  const wide = [0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]!)) - Math.min(...all.map((p) => p[k]!)));
+  const ax = wide.indexOf(Math.max(...wide));
+  all.sort((p, q) => p[ax]! - q[ax]!);
+  const m = all.length >> 1;
+  return all.slice(m - 1, m + 1);
+}
+
+/** 나눈 삼각형이 빈 쪽으로 나올 수 있는 해석 곡면 하나 — 오목한 면(구멍·둥근 홈·소켓·원환 홈 벽)과 원환(고리·둥글린 구멍 입구의 안쪽) — 세계 좌표 */
+interface Hollow {
+  /** 빈 쪽으로 벽에서 떨어진 거리(재료 쪽이면 음수) */
+  gap: (p: V3) => number;
+  /** 볼록한 원환이면 점 p와 같은 자오면의 관 중심(빈 쪽이 볼록하지 않아 삼각형에서 그 중심에 가장 가까운 점으로 닿는지 본다) */
+  hub?: (p: V3) => V3;
+  /** 벽을 나눈 삼각형이 빈 쪽으로 나온 가장 큰 깊이(현) */
+  sag: number;
+  lo: V3;
+  hi: V3;
+}
+
+/** 삼각형 v에서 점 p에 가장 가까운 점 */
+function nearest(v: readonly V3[], p: V3): V3 {
+  const n = cross(sub(v[1]!, v[0]!), sub(v[2]!, v[0]!));
+  const at = (a: V3, d: V3, s: number): V3 => [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s];
+  const foot = at(p, n, -dot(n, sub(p, v[0]!)) / (dot(n, n) || 1));
+  let best: V3 | null = null;
+  let near = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const a = v[i]!;
+    const e = sub(v[(i + 1) % 3]!, a);
+    if (dot(cross(n, e), sub(foot, a)) >= 0) continue;
+    const q = at(a, e, Math.max(0, Math.min(1, dot(e, sub(p, a)) / (dot(e, e) || 1))));
+    const d = Math.hypot(...sub(q, p));
+    if (d < near) [best, near] = [q, d];
+  }
+  return best ?? foot;
+}
+
+/** 그물에서 나눈 삼각형이 빈 쪽으로 나올 수 있는 해석 곡면들(면 표가 있는 닫힌 그물마다 한 번 — 오목한 원기둥·원뿔·구, 원환) */
+function hollows(w: World): Hollow[] {
+  if (w.hollow) return w.hollow;
+  const out: Hollow[] = (w.hollow = []);
+  const F = w.closed ? w.mesh?.faces : undefined;
+  if (!F) return out;
+  const M = w.mesh!.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const o = w.mesh!.origin ?? [0, 0, 0];
+  const dir = (x: number, y: number, z: number): V3 => [0, 1, 2].map((k) => M[k]! * x + M[4 + k]! * y + M[8 + k]! * z) as V3;
+  const sc = Math.cbrt(Math.abs(dot(dir(1, 0, 0), cross(dir(0, 1, 0), dir(0, 0, 1)))));
+  const pl = triPlanes(w);
+  const sg = outward(w);
+  for (let f = 0; f < F.kinds.length; f++) {
+    const kind = F.names[F.kinds[f]!];
+    if (kind !== 'cylinder' && kind !== 'cone' && kind !== 'sphere' && kind !== 'torus') continue;
+    const q = F.params.subarray(f * 8, f * 8 + 8);
+    const c = dir(q[5]! + o[0]!, q[6]! + o[1]!, q[7]! + o[2]!).map((v, k) => v + M[12 + k]!) as V3;
+    const d = dir(q[2]!, q[3]!, q[4]!);
+    const l = Math.hypot(...d) || 1;
+    const r1 = q[0]! * sc;
+    const r2 = q[1]! * sc;
+    const tan = Math.tan(q[1]!);
+    const cos = Math.cos(q[1]!);
+    const gap = (p: V3): number => {
+      const v = sub(p, c);
+      if (kind === 'sphere') return r1 - Math.hypot(...v);
+      const h = dot(v, d) / l;
+      const rho = Math.hypot(...v.map((x, k) => x - (h * d[k]!) / l));
+      return kind === 'cylinder' ? r1 - rho : kind === 'cone' ? (r1 + h * tan - rho) * cos : r2 - Math.hypot(rho - r1, h);
+    };
+    const lo: V3 = [Infinity, Infinity, Infinity];
+    const hi: V3 = [-Infinity, -Infinity, -Infinity];
+    let side = 0;
+    let sag = 0;
+    let low = 0;
+    for (let t = F.triStart[f]!; t < Math.min(F.triStart[f + 1]!, w.tris); t++) {
+      const v = [vtx(w, t, 0), vtx(w, t, 1), vtx(w, t, 2)];
+      for (const p of v)
+        for (let k = 0; k < 3; k++) {
+          lo[k] = Math.min(lo[k]!, p[k]!);
+          hi[k] = Math.max(hi[k]!, p[k]!);
+        }
+      const mid = (i: number, j: number): V3 => [0, 1, 2].map((k) => (v[i]![k]! + v[j]![k]!) / 2) as V3;
+      const g: V3 = [0, 1, 2].map((k) => (v[0]![k]! + v[1]![k]! + v[2]![k]!) / 3) as V3;
+      const g0 = gap(g);
+      const at = [g0, gap(mid(0, 1)), gap(mid(1, 2)), gap(mid(2, 0))];
+      sag = Math.max(sag, ...at);
+      low = Math.min(low, ...at);
+      // 바깥 법선으로 조금 나가면 빈 쪽 거리가 느는지(오목) 주는지(볼록)
+      const n = (sg * r1 * 1e-3) / (pl[t * 5 + 3]! || 1);
+      side += (gap([g[0] + pl[t * 5]! * n, g[1] + pl[t * 5 + 1]! * n, g[2] + pl[t * 5 + 2]! * n]) - g0) * pl[t * 5 + 3]!;
+    }
+    if (side > 0) out.push({ gap, sag, lo, hi });
+    else if (kind === 'torus') {
+      const hub = (p: V3): V3 => {
+        const v = sub(p, c);
+        const h = dot(v, d) / l;
+        const u = v.map((x, k) => x - (h * d[k]!) / l) as V3;
+        const rho = Math.hypot(...u) || 1;
+        return [0, 1, 2].map((k) => c[k]! + (u[k]! * r1) / rho) as V3;
+      };
+      out.push({ gap: (p) => -gap(p), hub, sag: Math.max(0, -low), lo, hi });
+    }
+  }
+  return out;
+}
+
+/**
+ * 546차: 삼각형 tri(다른 입체의 것)와 w의 그물이 만난 자리 at이 곡면을 나눈 현 때문에 생긴 것인지 — at이 모두 w의 오목한 해석 곡면을 나눈 삼각형이
+ * 빈 쪽으로 나온 얇은 자리 안이고, tri가 통째로 그 곡면의 빈 쪽에 있으면(실제 벽에는 닿기만 하거나 떨어졌으면) 참.
+ * 원기둥·원뿔·구의 빈 쪽은 볼록해 tri의 꼭짓점(원환 홈이면 변 가운데도)으로 충분하고, 볼록한 원환은 만난 자리의 관 중심에 가장 가까운 tri의 점으로 본다
+ */
+function inFacetGap(w: World, tri: readonly V3[], at: readonly V3[], eps: number): boolean {
+  const mids = [0, 1, 2].map((i) => [0, 1, 2].map((k) => (tri[i]![k]! + tri[(i + 1) % 3]![k]!) / 2) as V3);
+  return hollows(w).some(
+    (h) =>
+      at.every((p) => [0, 1, 2].every((k) => p[k]! >= h.lo[k]! - h.sag - eps && p[k]! <= h.hi[k]! + h.sag + eps) && h.gap(p) <= h.sag + eps) &&
+      (h.hub ? at.every((p) => h.gap(nearest(tri, h.hub!(p))) >= -eps) : [...tri, ...mids].every((p) => h.gap(p) >= -eps)),
+  );
+}
+
+/** 두 삼각형이 만난 자리가 어느 쪽이든 곡면을 나눈 현 때문에 생긴 것인지(inFacetGap) */
+function onlyFacets(A: World, s: number, B: World, t: number, at: readonly V3[], eps: number): boolean {
+  return inFacetGap(B, [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)], at, eps) || inFacetGap(A, [vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)], at, eps);
+}
+
 /** 칸 열쇠(32비트 정수 — 쌍마다 칸 격자를 Map에 담던 때의 열쇠) */
 const cellKey = (x: number, y: number, z: number): number => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
 
@@ -341,10 +561,12 @@ export function findInterference(
     const A = W[ia]!;
     const B = W[ib]!;
     // 겉면이 만나지 않았을 때: 한쪽이 다른 쪽 안에 통째로 들었는지(상자가 든 쪽만, 둘 다 닫힌 입체)
-    const contained = () => {
+    const contained = (): boolean => {
       const inBoxOf = (P: World, Q: World) => [0, 1, 2].every((k) => P.lo[k]! >= Q.lo[k]! - eps && P.hi[k]! <= Q.hi[k]! + eps);
       const [inner, outer] = inBoxOf(A, B) ? [A, B] : inBoxOf(B, A) ? [B, A] : [null, null];
-      if (inner && outer && inner.closed && outer.closed && solidInside(inner, outer, size, grids)) pairs.push({ a: inner.id, b: outer.id, count: 0, trisA: [], trisB: [], inside: true });
+      const is = !!inner && !!outer && inner.closed && outer.closed && solidInside(inner, outer, size, grids);
+      if (is) pairs.push({ a: inner!.id, b: outer!.id, count: 0, trisA: [], trisB: [], inside: true });
+      return is;
     };
     // 겹친 상자
     const lo: V3 = [Math.max(A.lo[0], B.lo[0]) - eps, Math.max(A.lo[1], B.lo[1]) - eps, Math.max(A.lo[2], B.lo[2]) - eps];
@@ -352,7 +574,10 @@ export function findInterference(
     const ta = trisInBox(A, lo, hi);
     const tb = trisInBox(B, lo, hi);
     // 겹친 상자에 한쪽 삼각형이 없으면(깊이 든 작은 부품 둘레에 바깥 벽이 없음) 교차는 없다
-    if (!ta.length || !tb.length) return contained();
+    if (!ta.length || !tb.length) {
+      contained();
+      return;
+    }
     // 격자: 겹친 상자를 칸 수 ≈ 삼각형 수로 나눈다
     const ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
     const cells = Math.max(1, Math.min(64, Math.round(Math.cbrt(ta.length + tb.length))));
@@ -389,6 +614,12 @@ export function findInterference(
     const hitA = new Set<number>();
     const hitB = new Set<number>();
     let count = 0;
+    // 546차: 둘 다 닫힌 입체일 때 — real은 현 때문이 아닌 교차를 만났는지(만나면 더 가르지 않는다), flat은 같은 평면에서 같은 쪽으로 겹친 삼각형 쌍
+    const solid = A.closed && B.closed;
+    let real = !solid;
+    let flat = 0;
+    const flatA = new Set<number>();
+    const flatB = new Set<number>();
     const seen = (A.mark ??= new Uint32Array(A.tris));
     for (const t of tb) {
       bounds(boxB, t);
@@ -405,12 +636,20 @@ export function findInterference(
                 count++;
                 if (hitA.size < limit) hitA.add(s);
                 if (hitB.size < limit) hitB.add(t);
+                real ||= !onlyFacets(A, s, B, t, crossPoints(A, s, B, t), eps);
+              } else if (!real) {
+                const p = coplanarOverlap(A, s, B, t, eps);
+                if (!p || onlyFacets(A, s, B, t, p, eps)) continue;
+                flat++;
+                if (flatA.size < limit) flatA.add(s);
+                if (flatB.size < limit) flatB.add(t);
               }
             }
           }
     }
-    if (count) pairs.push({ a: A.id, b: B.id, count, trisA: [...hitA].sort((x, y) => x - y), trisB: [...hitB].sort((x, y) => x - y) });
-    else contained();
+    const put = (n: number, a: Set<number>, b: Set<number>) => pairs.push({ a: A.id, b: B.id, count: n, trisA: [...a].sort((x, y) => x - y), trisB: [...b].sort((x, y) => x - y) });
+    if (count && real) put(count, hitA, hitB);
+    else if (!contained() && flat) put(flat, flatA, flatB);
   });
   opts.onProgress?.(cand.length, cand.length);
   // 안에 든 쌍(3D에서 가려 보이지 않는다) 먼저, 그다음 교차 삼각형이 많은 차례

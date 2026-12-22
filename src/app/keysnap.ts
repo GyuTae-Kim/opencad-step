@@ -41,7 +41,7 @@ import type { StepDoc } from './doc';
 import { h } from './dom';
 import { shortcutKey } from './keys';
 import { pickFaceRanges, pickGroup, type PickRowHost } from './picklist';
-import { LOCK_HINTS, lockName, type LockName } from './snap';
+import { LOCK_HINTS, lockName, type LockName, type SnapEdgeIndex } from './snap';
 import type { TangentLock } from './tangent';
 import { snapNameOf } from './trackdir';
 
@@ -84,11 +84,12 @@ export function keySnapMessagesFor(tr: Tr): Partial<Record<KeySnapMessageKey, st
  * 125차: 모든 측정 후보와 찍은 첫 점 — 이름은 상태 막대와 같은 규칙(trackdir.ts snapNameOf), 바꿀 글은 코어가 그 후보로 만든 종류 글(코어 snapKindText — 「X축」·
  * 「스냅하지 않은 점」·「잠근 선 위 나란한 선」 등, 같은 틀). tangent = 코어 잠금이 앱 곡선 접선 잠금인지(installKeySnap이 앱 고르기 호스트에서 읽는다).
  * 찍기 알림은 첫 점 글(「첫 점을 찍었습니다. {종류}: {점}」)의 찍은 점(a.point)만 — 둘째 점 글(측정 결과)·찍을 점 없음에는 종류 이름이 없다.
+ * 546차: ex(문서의 모서리 표)가 있으면 곡선을 나눈 안쪽 꼭짓점은 「끝점」 대신 「곡선 위 점」(상태 막대와 같은 trackdir.ts isCurveSplit)
  * 켜기·첫 점 글은 틀의 앞 글({0} 앞) 뒤에서 찾는다(앞 글에 같은 낱말이 있어도 — 앱이 옮긴 틀). 끄기·고르기는 코어 글 그대로
  */
-export function keySnapAnnounceText(a: KeyboardSnapAnnouncement, msgs: Partial<Record<KeySnapMessageKey, string>>, tr: Tr, tangent = false): string {
+export function keySnapAnnounceText(a: KeyboardSnapAnnouncement, msgs: Partial<Record<KeySnapMessageKey, string>>, tr: Tr, tangent = false, ex: SnapEdgeIndex | null = null): string {
   const s = a.mode !== 'measure' || a.reason === 'end' ? null : a.reason === 'commit' ? (a.measurement ? null : a.point) : a.snap;
-  const name = s ? snapNameOf(s, tangent) : null;
+  const name = s ? snapNameOf(s, tangent, ex) : null;
   if (!s || !name) return a.text;
   const M = keySnapMessages(msgs);
   const kind = snapKindText(s.snap, s.axis, s.locked, M);
@@ -278,7 +279,7 @@ export function installKeySnap(
       announce: (a) => {
         // 117·124·125차: 측정 후보·찍은 첫 점의 이름은 상태 막대와 같은 이름(코어 글은 「수직점」·「나란한 선」·「X축」·「스냅하지 않은 점」·「잠근 선 위 …」),
         // 코어 잠금이 앱 곡선 접선 잠금이면 「접선 방향 · 잠금」(앱 고르기 호스트의 tangents)
-        const t = keySnapAnnounceText(a, messages, host.tr, !!P?.tangents?.locked(v));
+        const t = keySnapAnnounceText(a, messages, host.tr, !!P?.tangents?.locked(v), P?.doc?.edges);
         live.textContent = lead && a.reason === 'refresh' ? lead + gap + t : t;
         lead = '';
         host.announced?.(a);

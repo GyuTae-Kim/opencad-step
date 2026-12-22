@@ -616,6 +616,13 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     // 543차: 좁은 창·태블릿 세로(760~969px — 3D 보기가 좁아 막대가 두 줄이 될 수 있는 폭)도 단면 막대가 보이면 흐름에 차례로 쌓는다
     const mid = rules('(min-width: 760px) and (max-width: 969.98px)');
     expect([mid.get('.view:has(> .section-bar:not([hidden]))')?.['flex-direction'], mid.get('.section-bar')?.position, mid.get(STACK)?.position, mid.get(STACK)?.top]).toEqual(['column', 'relative', 'relative', '16px']);
+    // 546차: 위치 숫자 칸 안쪽이 소수 세 자리 좌표(「-120.622」 — 손가락 화면 16px에서 브라우저로 잰 59.6px)보다 넓다 — 전에는 60px 칸(안쪽 46px)이라 「-120.6」으로 잘렸다.
+    // 360 ~ 599px은 「뒤집기」가 밀대 줄로 내려가 첫 줄이 축 · 위치 칸뿐이고 남은 폭을 칸이 쓴다(줄 바꿈 셈은 전과 같은 60px). 나머지 휴대폰 폭은 88px로 못 박는다
+    const [, side] = pad(PLAIN, '.section-num');
+    expect(px(phone, '.section-num', 'width') - 2 * (side! + line(PLAIN, '.section-num'))).toBeGreaterThanOrEqual(60);
+    const tall = rules('(min-width: 360px) and (max-width: 599.98px)');
+    expect([val(tall, '.section-val', 'flex', 'flex-grow'), val(tall, '.section-num', 'flex', 'flex-grow')].map((f) => f?.trim()[0])).toEqual(['1', '1']);
+    expect([px(tall, '.section-num', 'width'), tall.get('.section-bar .icon-btn')?.['order']]).toEqual([60, '10']);
     // 고치기 전(56px)은 세 줄 막대(8~160)의 둘째 줄(61~105 — 「뒤집기」·「단면 끄기」)·밀대 줄(107~155)이 위 띠 묶음 안에 들었다 — 이제 위 띠 묶음은 168px부터
     expect([top + three, three + stack]).toEqual([160, 168]);
     // 옆: 위 띠 묶음은 단면 막대와 같은 왼쪽 8px(흐름 자리 0에서 옮김)

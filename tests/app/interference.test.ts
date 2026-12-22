@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { stepToScene } from '../../src/index';
 import { findInterference, trianglesCross, triRanges, type InterferenceMesh } from '../../src/app/interference';
 import { sampleStepBytes } from '../../src/app/sample';
-import { cube, cylinder, sphere, StepText } from '../stepText';
+import { stepFaceIndex } from '../../src/app/doc';
+import { checkMeshes } from '../../src/app/panelview';
+import { cube, cylinder, plateWithHole, sphere, StepText, torus, type P3 } from '../stepText';
 
 type V3 = [number, number, number];
 
@@ -132,6 +134,74 @@ describe('간섭 검사: 한 부품이 다른 부품 안에 통째로 든 경우
     const name = new Map(s.meshes.map((m) => [m.id, m.group]));
     const r = findInterference(s.meshes);
     expect(r.pairs.map((p) => `${name.get(p.a)}${p.inside ? ' in ' : ' x '}${name.get(p.b)}`).sort()).toEqual(['ball in box', 'pin in box']);
+  });
+});
+
+describe('546차: 옆면이 같은 평면인 겹침과 곡면을 나눈 현 때문에 생긴 교차', () => {
+  it('폭이 같은 막대가 길이로 겹치면(옆면이 모두 같은 평면) 간섭 — 겹친 면을 강조한다. 나란히 맞닿은 것·이어 붙은 것은 아니다', () => {
+    const a = mesh('a', [box([0, 0, 0], [10, 10, 10])]);
+    const r = findInterference([a, mesh('b', [box([8, 0, 0], [18, 10, 10])])]).pairs;
+    expect(r.map((p) => [p.a, p.b, p.inside])).toEqual([['a', 'b', undefined]]);
+    expect(r[0]!.count).toBeGreaterThan(0);
+    expect(r[0]!.trisA.length).toBeGreaterThan(0);
+    expect(r[0]!.trisB.length).toBeGreaterThan(0);
+    // 두 축으로 함께 어긋난 겹침(윗면·아랫면만 같은 평면)은 전처럼 교차로
+    expect(summary([a, mesh('c', [box([8, 8, 0], [18, 18, 10])])])).toEqual(['a x c']);
+    // 끝 면이 맞닿은 막대(네 옆면은 같은 평면이고 바깥쪽도 같지만 변만 닿음), 위아래로 쌓은 것, 구석만 닿은 것
+    expect(summary([a, mesh('d', [box([10, 0, 0], [20, 10, 10])])])).toEqual([]);
+    expect(summary([a, mesh('e', [box([2, 2, 10], [8, 8, 20])])])).toEqual([]);
+    expect(summary([a, mesh('f', [box([10, 10, 0], [20, 20, 10])])])).toEqual([]);
+    // 거꾸로 감긴 그물·거울 자리 변환에서도 바깥쪽으로 가른다
+    expect(summary([a, mesh('g', [box([8, 0, 0], [18, 10, 10], true)])])).toEqual(['a x g']);
+    const mirror = (x: number): number[] => [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
+    expect(summary([a, { ...mesh('h', [box([0, 0, 0], [10, 10, 10])]), matrix: mirror(18) }])).toEqual(['a x h']);
+    expect(summary([a, { ...mesh('i', [box([0, 0, 0], [10, 10, 10])]), matrix: mirror(20) }])).toEqual([]);
+    // 같은 자리 두 부품은 전처럼 안에 듦, 열린 면은 안팎을 몰라 넣지 않는다
+    expect(findInterference([a, mesh('j', [box([0, 0, 0], [10, 10, 10])])]).pairs[0]!.inside).toBe(true);
+    expect(summary([a, mesh('k', [box([8, 0, 0], [18, 10, 10])], false)])).toEqual([]);
+  });
+
+  /** 한 문서에 [이름, 만들기, 자리, Z, X]를 놓고 면 표와 함께(앱이 워커에 보내는 꼴) 검사한 쌍 이름 */
+  const pairsOf = (unit: 'mm' | 'inch', items: [string, (w: StepText) => number, P3, P3?, P3?][], faces = true): string[] => {
+    const w = new StepText();
+    const ctx = w.context(unit);
+    const at = items.map(([, , o, z, x]) => w.ax2(o, z, x));
+    const parts = items.map(([n, make]) => w.product(n, [make(w)], ctx));
+    const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+    items.forEach(([n], i) => w.place(root, parts[i]!, at[i]!, n));
+    const s = stepToScene(w.bytes());
+    const name = new Map(s.meshes.map((m) => [m.id, m.group]));
+    return findInterference(checkMeshes(s.meshes, faces ? stepFaceIndex(s) : null)).pairs.map((p) => [name.get(p.a), name.get(p.b)].sort().join('+')).sort();
+  };
+  const plate = (w: StepText): number => plateWithHole(w, '');
+  const pin = (rad: number, h: number) => (w: StepText): number => cylinder(w, rad, h, '');
+  /** 축을 조금 돌려 구멍과 축의 나눈 자리가 어긋나게 */
+  const turn: [P3, P3] = [[0, 0, 1], [Math.cos(0.17), Math.sin(0.17), 0]];
+
+  it.each(['mm', 'inch'] as const)('구멍 반지름 2에 든 축(%s): 같은 지름·조금 가는 것·한쪽으로 닿은 것·면 높이가 같은 것은 간섭 아님, 굵은 것·벽을 파고든 것은 간섭', (unit) => {
+    const fit: [string, (w: StepText) => number, P3, P3?, P3?][] = [
+      ['p1', plate, [0, 0, 0]], ['same', pin(2, 6), [10, 5, -2], ...turn],
+      ['p2', plate, [0, 30, 0]], ['loose', pin(1.99, 6), [10, 35, -2], ...turn],
+      ['p3', plate, [0, 60, 0]], ['lean', pin(1.9, 6), [10.1, 65, -2], ...turn],
+      ['p4', plate, [0, 90, 0]], ['flush', pin(2, 2), [10, 95, 0], ...turn],
+    ];
+    expect(pairsOf(unit, fit)).toEqual([]);
+    // 면 표가 없으면(옛 결과) 가르지 못한다 — 나눈 삼각형이 엇갈린 그대로
+    expect(pairsOf(unit, fit, false)).not.toEqual([]);
+    expect(
+      pairsOf(unit, [
+        ['q1', plate, [0, 0, 0]], ['tight', pin(2.02, 6), [10, 5, -2], ...turn],
+        ['q2', plate, [0, 30, 0]], ['shift', pin(1.9, 6), [10.3, 35, -2], ...turn],
+        ['q3', plate, [0, 60, 0]], ['buried', pin(2.05, 1), [10, 65, 0.5], ...turn], // 두께 안에 묻혀 구멍 벽하고만 만난다
+        ['q4', plate, [0, 90, 0]], ['key', (w) => cube(w, 1).solid, [11.5, 94.5, 0.5]],
+      ]),
+    ).toEqual(['buried+q3', 'key+q4', 'q1+tight', 'q2+shift']);
+  });
+
+  it('원환 안쪽에 꼭 맞는 축은 간섭 아님, 조금 굵으면 간섭', () => {
+    const ring = (w: StepText): number => torus(w, 4, 1, '');
+    expect(pairsOf('mm', [['ring', ring, [0, 0, 0]], ['pin', pin(3, 6), [0, 0, -3], ...turn]])).toEqual([]);
+    expect(pairsOf('mm', [['ring', ring, [0, 0, 0]], ['pin', pin(3.1, 6), [0, 0, -3], ...turn]])).toEqual(['pin+ring']);
   });
 });
 

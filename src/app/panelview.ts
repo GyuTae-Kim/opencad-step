@@ -5,15 +5,16 @@
  * 패널이 이 모듈을 부를 때 조각은 늘 와 있다(받기 실패는 ensureViewer가 알리고 문서를 보이지 않는다 — 「받는 중」 길이 없다, 222차 속성 탭 꼴).
  * 코드는 panel.ts의 것을 글자 그대로 옮겼다(`this.host` → host). 고른 것이 바뀔 때 쌍 버튼 강조만 고치는 길(onSelection)은 패널에 남아 같은 markPair를 쓴다
  */
+import type { Mesh3d } from 'opencad-viewer3d/types';
 import { h, icon, once } from './dom';
 import { clipText, FILE_TEXT_MAX, fileSpan, isolateText } from './ftext';
 import { fullText } from './fulltext';
 import type { Fmt } from './display';
-import { bodyTitle, productAt, productKeyOf, type ProductNode, type StepDoc } from './doc';
+import { bodyTitle, productAt, productKeyOf, type FaceIndex, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
 import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
-import type { InterferencePair } from './interference';
+import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
 import { MANY_LAYERS } from './looks';
 import { interferenceLabel, markPair, type PanelHost } from './panel';
@@ -92,6 +93,26 @@ export function longTexts(d: StepDoc, shown: WeakMap<StepDoc, number>, items: re
 /** 512차: 문서마다 「더 보기」로 늘린 긴 레이어 글 줄 수 */
 const longLayers = new WeakMap<StepDoc, number>();
 
+/**
+ * 검사 워커(check.worker.ts)에 보낼 그물(앱 입구 runInterference에서 옮김 — 546차). 546차: 닫힌 입체는 면 표도 함께 — 워커가 구멍·축을 나눈 현 때문에
+ * 생긴 교차를 가른다(interference.ts onlyFacets). 같은 부품을 여러 자리에 놓았으면 면 표 하나를 함께 가리켜 복제도 한 번이다
+ */
+export function checkMeshes(meshes: readonly Mesh3d[], faces: FaceIndex | null): InterferenceMesh[] {
+  const fits = new Map<number, FitFaces>();
+  const fit = (id: string): FitFaces | undefined => {
+    const i = faces?.tableOf.get(id);
+    const t = i === undefined ? undefined : faces!.tables[i];
+    if (!t) return undefined;
+    let f = fits.get(i!);
+    if (!f) fits.set(i!, (f = { triStart: t.triStart, kinds: t.kinds, params: t.params, names: faces!.kinds }));
+    return f;
+  };
+  return meshes.map((m) => {
+    const f = m.closed ? fit(m.id) : undefined;
+    return { id: m.id, positions: m.positions, ...(m.indices ? { indices: m.indices } : {}), ...(m.matrix ? { matrix: Array.from(m.matrix) } : {}), ...(m.origin ? { origin: [...m.origin] } : {}), ...(m.closed ? { closed: true } : {}), ...(f ? { faces: f } : {}) };
+  });
+}
+
 /** 511차: 문서마다 「더 보기」로 늘린 간섭 쌍 줄 수(새 검사를 시작하면 처음으로) */
 const pairsShown = new WeakMap<StepDoc, number>();
 
@@ -154,7 +175,7 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, h('div', { role: 'list' }), item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
     if (inside) kids.push(h('p', { class: 'hint' }, '안에 든 부품은 바깥 부품에 가려 보이지 않을 수 있습니다 — X-ray 그리기나 나머지 흐리게로 보십시오.'));
     if (r.volumes?.done)
-      kids.push(h('p', { class: 'hint' }, '겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값이고, ±는 어림 오차입니다.'));
+      kids.push(h('p', { class: 'hint' }, '겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값입니다. ±는 광선 어림의 오차이고, 곡면을 삼각형으로 나눈 오차는 들지 않습니다.'));
     if (r.volumes?.left) kids.push(h('p', { class: 'hint' }, `시간 한도로 ${fmtCount(r.volumes.left)}쌍은 겹친 부피를 구하지 못했습니다.`));
     if (st.stopped) kids.push(h('p', { class: 'hint' }, '겹친 부피 계산을 멈췄습니다.'));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));

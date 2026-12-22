@@ -45,7 +45,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'error', message: errorText(e) });", false, '오류 글'],
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'mesh', result }, result.data.byteLength ? [result.data] : []);", true, 'T12 STEP STL 변환 쪽 STL·OBJ 바이트 — 옮김(워커에 남기지 않음, 빈 결과는 목록 없음)'],
   ['src/worker/parse.worker.ts', "post({ id: 0, type: 'error', message: '' })", false, '풀지 못함 알림'],
-  ['src/app/app.ts', 'w.postMessage(req);', false, 'T7 둠 — 간섭 검사 그물(positions·indices)은 문서가 그리기·고르기·측정·단면·내보내기에 계속 쓴다(옮기면 떼어짐)'],
+  ['src/app/app.ts', 'w.postMessage(req);', false, 'T7 둠 — 간섭 검사 그물(positions·indices)과 면 표(546차)는 문서가 그리기·고르기·측정·단면·내보내기에 계속 쓴다(옮기면 떼어짐)'],
   ['src/worker/check.worker.ts', "type: 'progress', done, total", false, 'T8 진행 — 수'],
   ['src/worker/check.worker.ts', "type: 'pairs', result", false, 'T9 쌍 목록 — 수 배열(옮길 버퍼 없음)'],
   ['src/worker/check.worker.ts', "type: 'done', result", false, 'T9 겹친 부피 — 351차: 강조 삼각형은 다시 싣지 않음(③)'],
@@ -392,19 +392,22 @@ describe('351차 2부 실제 앱: 옮김은 그대로 옮기고, 떼어진 버�
     const surf = of(flow, 'parse→화면', 'surfaces');
     if (surf.length !== 1 || surf[0]!.moved || !surf[0]!.copied) bad.push(`① F1 곡면 정의: ${fmt(surf)} — 복제(둠 T4)여야`);
 
-    // F1 계산 켜기 ③ — 간섭 검사: 보이는 그물의 positions·indices를 한 번 복제(둠 T7 — 문서가 계속 씀), 쌍 목록의 강조 삼각형은 한 번만(③), 문서 그물은 그대로
+    // F1 계산 켜기 ③ — 간섭 검사: 보이는 그물의 positions·indices와 면 표(546차)를 한 번 복제(둠 T7 — 문서가 계속 씀), 쌍 목록의 강조 삼각형은 한 번만(③), 문서 그물은 그대로
     flow = 'F1 간섭 검사';
     const meshBufs = new Set<ArrayBuffer>();
     for (const m of d1.scene.meshes) {
       meshBufs.add(m.positions.buffer as ArrayBuffer);
       if (m.indices) meshBufs.add(m.indices.buffer as ArrayBuffer);
+      // 546차: 닫힌 입체는 면 표의 삼각형 범위·종류·식도(같은 부품의 자리끼리는 하나 — 워커가 곡면을 나눈 현 때문에 생긴 교차를 가른다)
+      const t = m.closed ? d1.faces?.tables[d1.faces.tableOf.get(m.id) ?? -1] : undefined;
+      if (t) for (const a of [t.triStart, t.kinds, t.params]) meshBufs.add(a.buffer as ArrayBuffer);
     }
     const meshBytes = [...meshBufs].reduce((n, b) => n + b.byteLength, 0);
     const before = d1.scene.meshes.map((m) => Array.from(m.positions));
     app.runInterference();
     await until('F1 간섭 검사 끝', () => d1.interference?.running === false).catch(() => bad.push(`F1 간섭 검사가 끝나지 않음: 상태 ${JSON.stringify(d1.interference)?.slice(0, 200)} · 지금 문서 ${app.doc === d1} · 보이는 그물 ${d1.scene.meshes.filter((m) => app.viewerRef?.isVisible(m.id)).length}/${d1.scene.meshes.length} · 메시지 ${fmt(log.filter((w) => w.flow === flow))}`));
     const req = of(flow, '화면→check', 'interference');
-    if (req.length !== 1 || req[0]!.moved || req[0]!.copied !== meshBytes) bad.push(`① F1 간섭 요청: ${fmt(req)} — 보이는 그물 버퍼 ${meshBytes} B 한 번 복제(둠 T7)여야`);
+    if (req.length !== 1 || req[0]!.moved || req[0]!.copied !== meshBytes) bad.push(`① F1 간섭 요청: ${fmt(req)} — 보이는 그물(과 546차 면 표) 버퍼 ${meshBytes} B 한 번 복제(둠 T7)여야`);
     if (JSON.stringify(d1.scene.meshes.map((m) => Array.from(m.positions))) !== JSON.stringify(before)) bad.push('② F1 간섭: 문서 그물 좌표가 바뀜(떼어짐) — 그리기·내보내기가 계속 쓴다');
     const [pairs] = of(flow, 'check→화면', 'pairs');
     const [done] = of(flow, 'check→화면', 'done');
