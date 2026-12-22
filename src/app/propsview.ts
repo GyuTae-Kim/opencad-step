@@ -62,7 +62,11 @@ export function propsView(d: StepDoc, host: PanelHost): { els: HTMLElement[]; ph
   const path = key ? nodePath(d.products, key) : [];
   const node = path[path.length - 1];
   if (!node && !d.items && !pid) els.push(section('속성', h('p', { class: 'hint' }, '부품을 고르면(3D에서 누르거나 모델 트리에서) 그 부품의 속성을 보입니다. Ctrl·⌘·Shift를 누른 채 누르거나 "여러 개 고르기"를 켜면 여러 개를 고릅니다.')));
-  else if (!node && !pid) els.push(section('속성', h('p', { class: 'hint' }, '여러 개를 골랐습니다 — 아래 물리 속성은 고른 것의 합입니다.')));
+  else if (!node && !pid) {
+    // 545차: 면이 여러 바디에 걸친 의미 PMI 하나(app.ts showPmiFaces) — 전에는 하나를 골라도 「여러 개를 골랐습니다」였다
+    const pmi = d.items?.ranges && d.items.label.startsWith('PMI ');
+    els.push(section('속성', h('p', { class: 'hint' }, pmi ? '이 PMI가 가리키는 면이 여러 바디에 걸쳐 있습니다 — 물리 속성은 그 바디들의 합입니다.' : '여러 개를 골랐습니다 — 아래 물리 속성은 고른 것의 합입니다.')));
+  }
   else if (node) {
     const count = instanceCounts(d.info).get(productCountKey(node.name, node.productId)) ?? 1;
     els.push(section('부품 속성', h('dl', {}, ...partRows(path, host.fmt, count, isolateText).map(propRow))));

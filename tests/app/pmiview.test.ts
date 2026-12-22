@@ -358,6 +358,14 @@ describe('속성 탭: 하나만 든 묶음은 그 하나(544차)', () => {
     expect(has(text([a]))).toEqual([false, true, true, false]);
     expect(has(text([pmi]))).toEqual([false, false, true, true]);
     expect(has(text([a, b]))).toEqual([true, false, true, false]);
+    // 545차: 의미 PMI 하나의 면이 바디 둘에 걸쳤으면(showPmiFaces — ranges) 하나를 골랐으므로 그렇게 말하고, 물리 속성은 합. 간섭 쌍(ranges)은 전처럼 여러 개
+    const span = (label: string): string => {
+      d.items = { ids: [a, b], label, ranges: true };
+      return propsView(d, host).els.map((e) => e.textContent).join(' ');
+    };
+    expect(has(span('PMI 폭'))).toEqual([false, false, true, false]);
+    expect(span('PMI 폭')).toContain('이 PMI가 가리키는 면이 여러 바디에 걸쳐 있습니다');
+    expect(has(span('A ↔ B'))).toEqual([true, false, true, false]);
     d.items = null;
     expect(propsView(d, host).els[0]!.textContent).toContain('부품을 고르면');
   });

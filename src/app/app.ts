@@ -1560,7 +1560,7 @@ export class StepApp {
     if (!d) return;
     if (this.viewer?.measureMode) return;
     resetSelection(d);
-    d.pick = p;
+    d.pick = p && (this.lookSync?.atRest(p) ?? p);
     if (p) {
       const isPmi = d.vis.pmiIds.has(p.id);
       // 몸체 단위: 나무 마디(부품 통째) 대신 누른 형상 항목 하나 — 나무에서는 그 부품을 펼쳐 몸체 줄을 고름으로(부품 줄은 일부 고름) 표시한다

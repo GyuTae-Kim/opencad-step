@@ -7,7 +7,7 @@ import { edgeDetails, type EdgePick } from '../../src/app/edges';
 import { armSize, edgeEntity, faceEntity, measurePicked, pickedAnnotations, pickedClosest, pickedEdge, pickedFace, pickedPoint, pickedSection, type Picked } from '../../src/app/entpick';
 import { faceDetails, type FacePick } from '../../src/app/faces';
 import { lineValue } from '../../src/app/measure';
-import { cube, cylinder, StepText } from '../stepText';
+import { cube, cylinder, sphere, StepText } from '../stepText';
 
 const MM = new Fmt('mm');
 
@@ -96,6 +96,15 @@ describe('개체 측정: 누른 면·모서리 → 개체 → 두 개 사이', (
     const other = edges(s, 0).find((e) => e !== line && Math.abs(e.ends[0][2] - 10) < 1e-9 && Math.abs((e.ends[1][0] - e.ends[0][0]) * (line.ends[1][1] - line.ends[0][1]) - (e.ends[1][1] - e.ends[0][1]) * (line.ends[1][0] - line.ends[0][0])) < 1e-9)!;
     const pl = measurePicked(pickedEdge(line, line.mid), pickedEdge(other, other.mid), { size: 10 });
     expect(pl.lines[0]!.label).toBe('평행 모서리 거리');
+  });
+
+  it('545차 구 면 – 구 면: 값은 두 중심 사이라 「중심 거리」(전에는 「거리」)', () => {
+    const s = twoParts((w) => sphere(w, 5), [0, 0, 0], [30, 40, 0]);
+    const [a, b] = [0, 1].map((i) => pickedFace(faces(s, i).find((f) => f.kind === 'sphere')!, [0, 0, 0])) as [Picked, Picked];
+    expect(a.entity).toMatchObject({ type: 'point', center: true });
+    const r = measurePicked(a, b, { size: 100 });
+    expect(r!.lines[0]!.label).toBe('중심 거리');
+    expect(r!.lines[0]!.value).toBeCloseTo(50, 6);
   });
 
   it('해석적으로 못 잴 때: 고른 면 삼각형 사이 최소 거리(≈)와 다른 부품이면 부품 사이 최소 거리', () => {
