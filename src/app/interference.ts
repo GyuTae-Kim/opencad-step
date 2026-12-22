@@ -14,6 +14,7 @@
  *    (바깥쪽이 반대면 맞닿음). 강조 삼각형은 그 겹친 면이다.
  * 6. 546차: 면 표가 있으면(faces) 곡면을 삼각형으로 나눈 현 때문에 생긴 교차만 있는 닫힌 쌍은 간섭으로 치지 않는다(onlyFacets) — 지름이 같거나
  *    조금 가는 축과 구멍은 실제로는 맞닿거나 떨어져 있지만, 각진 구멍이 원보다 안쪽으로 나와 축의 꼭짓점과 엇갈린다.
+ *    547차: 만난 삼각형을 그 면이 있는 자리로 잘라 실제 곡면끼리 견주고(장원 키·필렛·카운터싱크·고리 홈), 4의 점도 그 얇은 자리에 놓이면 안으로 세지 않는다.
  *
  * 그물 하나가 여러 쌍에 들므로 삼각형마다의 범위 상자와 평면(법선·길이·원점 거리)은 그물마다 처음 쓸 때 한 번 구해 쌍 사이에 다시 쓰고,
  * 삼각형 쌍 시험은 새 배열을 만들지 않는다. 시험하는 삼각형 쌍과 그 차례·셈은 쌍마다 꼭짓점을 다시 읽어 고르던 때와 같아
@@ -118,6 +119,8 @@ interface World {
   mesh: InterferenceMesh | null;
   /** 오목한 해석 곡면들(처음 쓸 때 구한다 — hollows) */
   hollow?: Hollow[];
+  /** 면 번호 → 그 면의 해석 곡면(처음 쓸 때 구한다 — fitOf) */
+  fits?: Map<number, Fit | null>;
 }
 
 function toWorld(m: InterferenceMesh): World {
@@ -214,6 +217,8 @@ let markStamp = 0;
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const along = (a: V3, d: V3, s: number): V3 => [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s];
+const unit = (a: V3): V3 => along([0, 0, 0], a, 1 / (Math.hypot(...a) || 1));
 
 /** 두 삼각형이 서로의 평면을 eps보다 깊이 지나며 교차하는지(맞닿음·같은 평면은 아님) */
 export function trianglesCross(a: [V3, V3, V3], b: [V3, V3, V3], eps: number): boolean {
@@ -303,22 +308,27 @@ function outward(w: World): 1 | -1 {
   return (w.sign = v < 0 ? -1 : 1);
 }
 
+/** 볼록 다각형에서 side가 0 이상인 쪽만 남긴다(side는 평면까지 부호 거리 꼴) */
+function cut(poly: readonly V3[], side: (p: V3) => number): V3[] {
+  const d = poly.map(side);
+  const next: V3[] = [];
+  poly.forEach((p, k) => {
+    const j = (k + 1) % poly.length;
+    if (d[k]! >= 0) next.push(p);
+    if ((d[k]! > 0 && d[j]! < 0) || (d[k]! < 0 && d[j]! > 0)) {
+      const s = d[k]! / (d[k]! - d[j]!);
+      next.push([0, 1, 2].map((q) => p[q]! + (poly[j]![q]! - p[q]!) * s) as V3);
+    }
+  });
+  return next;
+}
+
 /** 볼록 다각형(poly)을 삼각형 tri의 변(법선 n 기준 안쪽)으로 차례로 자른다 — 같은 평면에 놓인 두 삼각형의 겹친 자리 */
 function clip(poly: V3[], tri: readonly V3[], n: V3): V3[] {
   let out = poly;
   for (let i = 0; i < 3 && out.length; i++) {
     const m = cross(n, sub(tri[(i + 1) % 3]!, tri[i]!));
-    const d = out.map((p) => dot(m, sub(p, tri[i]!)));
-    const next: V3[] = [];
-    out.forEach((p, k) => {
-      const j = (k + 1) % out.length;
-      if (d[k]! >= 0) next.push(p);
-      if ((d[k]! > 0 && d[j]! < 0) || (d[k]! < 0 && d[j]! > 0)) {
-        const s = d[k]! / (d[k]! - d[j]!);
-        next.push([0, 1, 2].map((q) => p[q]! + (out[j]![q]! - p[q]!) * s) as V3);
-      }
-    });
-    out = next;
+    out = cut(out, (p) => dot(m, sub(p, tri[i]!)));
   }
   return out;
 }
@@ -376,12 +386,29 @@ function crossPoints(A: World, s: number, B: World, t: number): V3[] {
   return all.slice(m - 1, m + 1);
 }
 
-/** 나눈 삼각형이 빈 쪽으로 나올 수 있는 해석 곡면 하나 — 오목한 면(구멍·둥근 홈·소켓·원환 홈 벽)과 원환(고리·둥글린 구멍 입구의 안쪽) — 세계 좌표 */
-interface Hollow {
-  /** 빈 쪽으로 벽에서 떨어진 거리(재료 쪽이면 음수) */
+/** 면 표의 해석 곡면 하나 — 원기둥·원뿔·구·원환(세계 좌표) */
+interface Fit {
+  torus: boolean;
+  /** 곡면에서 축·중심·관 중심 쪽으로 떨어진 거리(바깥이면 음수) */
   gap: (p: V3) => number;
   /** 점 p와 같은 높이의 축 위 점(원기둥·원뿔)·중심(구)·같은 자오면의 관 중심(원환) */
   hub: (p: V3) => V3;
+  /** hub에서 점 p 쪽으로 곡면 위에 놓은 자리(삼각형 안쪽 점 → 나누기 전 실제 곡면) */
+  snap: (p: V3) => V3;
+  /** 기준 반지름 */
+  r: number;
+  /** 관 반지름(원환) */
+  tube: number;
+  /** 축 방향(단위 길이, 구는 0) */
+  d: V3;
+  c: V3;
+}
+
+/** 나눈 삼각형이 빈 쪽으로 나올 수 있는 해석 곡면 하나 — 오목한 면(구멍·둥근 홈·소켓·원환 홈 벽)과 원환(고리·둥글린 구멍 입구의 안쪽) — 세계 좌표 */
+interface Hollow {
+  fit: Fit;
+  /** 빈 쪽으로 벽에서 떨어진 거리(재료 쪽이면 음수) */
+  gap: (p: V3) => number;
   /** 볼록한 원환(빈 쪽이 볼록하지 않다) */
   convex?: true;
   /** 이 면의 삼각형 번호 범위 */
@@ -389,26 +416,92 @@ interface Hollow {
   to: number;
   /** 벽을 나눈 삼각형이 빈 쪽으로 나온 가장 큰 깊이(현) */
   sag: number;
-  lo: V3;
-  hi: V3;
+  /** 547차: 이 면이 실제로 있는 자리 — 면 방향에 맞춘 상자의 축 셋마다 [방향, 최소, 최대] */
+  span: [V3, number, number][];
 }
 
 /** 삼각형 v에서 점 p에 가장 가까운 점 */
 function nearest(v: readonly V3[], p: V3): V3 {
   const n = cross(sub(v[1]!, v[0]!), sub(v[2]!, v[0]!));
-  const at = (a: V3, d: V3, s: number): V3 => [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s];
-  const foot = at(p, n, -dot(n, sub(p, v[0]!)) / (dot(n, n) || 1));
+  const foot = along(p, n, -dot(n, sub(p, v[0]!)) / (dot(n, n) || 1));
   let best: V3 | null = null;
   let near = Infinity;
   for (let i = 0; i < 3; i++) {
     const a = v[i]!;
     const e = sub(v[(i + 1) % 3]!, a);
     if (dot(cross(n, e), sub(foot, a)) >= 0) continue;
-    const q = at(a, e, Math.max(0, Math.min(1, dot(e, sub(p, a)) / (dot(e, e) || 1))));
+    const q = along(a, e, Math.max(0, Math.min(1, dot(e, sub(p, a)) / (dot(e, e) || 1))));
     const d = Math.hypot(...sub(q, p));
     if (d < near) [best, near] = [q, d];
   }
   return best ?? foot;
+}
+
+/** 면 f의 해석 곡면(세계 좌표 — 평면·자유 곡면이거나 면 표가 없으면 null) */
+function fitOf(w: World, f: number): Fit | null {
+  const fits = (w.fits ??= new Map<number, Fit | null>());
+  const was = fits.get(f);
+  if (was !== undefined) return was;
+  const F = w.mesh!.faces!;
+  const kind = F.names[F.kinds[f]!];
+  if (kind !== 'cylinder' && kind !== 'cone' && kind !== 'sphere' && kind !== 'torus') {
+    fits.set(f, null);
+    return null;
+  }
+  const M = w.mesh!.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const o = w.mesh!.origin ?? [0, 0, 0];
+  const dir = (x: number, y: number, z: number): V3 => [0, 1, 2].map((k) => M[k]! * x + M[4 + k]! * y + M[8 + k]! * z) as V3;
+  const sc = Math.cbrt(Math.abs(dot(dir(1, 0, 0), cross(dir(0, 1, 0), dir(0, 0, 1)))));
+  const q = F.params.subarray(f * 8, f * 8 + 8);
+  const c = dir(q[5]! + o[0]!, q[6]! + o[1]!, q[7]! + o[2]!).map((v, k) => v + M[12 + k]!) as V3;
+  const ax = kind === 'sphere' ? ([0, 0, 0] as V3) : dir(q[2]!, q[3]!, q[4]!);
+  const l = Math.hypot(...ax) || 1;
+  const d = ax.map((x) => x / l) as V3;
+  const r1 = q[0]! * sc;
+  const r2 = q[1]! * sc;
+  const tan = Math.tan(q[1]!);
+  const cos = Math.cos(q[1]!);
+  const hub = (p: V3): V3 => {
+    if (kind === 'sphere') return c;
+    const v = sub(p, c);
+    const h = dot(v, d);
+    if (kind !== 'torus') return along(c, d, h);
+    const u = along(v, d, -h);
+    return along(c, u, r1 / (Math.hypot(...u) || 1));
+  };
+  /** hub에서 잰 곡면의 반지름(원뿔은 점 높이의 것) */
+  const rad = (p: V3): number => (kind === 'cone' ? r1 + dot(sub(p, c), d) * tan : kind === 'torus' ? r2 : r1);
+  const fit: Fit = {
+    torus: kind === 'torus',
+    gap: (p) => (rad(p) - Math.hypot(...sub(p, hub(p)))) * (kind === 'cone' ? cos : 1),
+    hub,
+    snap: (p) => {
+      const h = hub(p);
+      const v = sub(p, h);
+      const n = Math.hypot(...v);
+      return n > 0 ? along(h, v, rad(p) / n) : p;
+    },
+    r: r1,
+    tube: r2,
+    d,
+    c,
+  };
+  fits.set(f, fit);
+  return fit;
+}
+
+/** 삼각형 t가 든 면의 해석 곡면(없으면 null) */
+function fitAt(w: World, t: number): Fit | null {
+  const F = w.closed ? w.mesh?.faces : undefined;
+  if (!F) return null;
+  let lo = 0;
+  let hi = F.kinds.length;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (F.triStart[m]! <= t) lo = m;
+    else hi = m;
+  }
+  return lo < F.kinds.length ? fitOf(w, lo) : null;
 }
 
 /** 그물에서 나눈 삼각형이 빈 쪽으로 나올 수 있는 해석 곡면들(면 표가 있는 닫힌 그물마다 한 번 — 오목한 원기둥·원뿔·구, 원환) */
@@ -417,90 +510,116 @@ function hollows(w: World): Hollow[] {
   const out: Hollow[] = (w.hollow = []);
   const F = w.closed ? w.mesh?.faces : undefined;
   if (!F) return out;
-  const M = w.mesh!.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  const o = w.mesh!.origin ?? [0, 0, 0];
-  const dir = (x: number, y: number, z: number): V3 => [0, 1, 2].map((k) => M[k]! * x + M[4 + k]! * y + M[8 + k]! * z) as V3;
-  const sc = Math.cbrt(Math.abs(dot(dir(1, 0, 0), cross(dir(0, 1, 0), dir(0, 0, 1)))));
   const pl = triPlanes(w);
   const sg = outward(w);
   for (let f = 0; f < F.kinds.length; f++) {
-    const kind = F.names[F.kinds[f]!];
-    if (kind !== 'cylinder' && kind !== 'cone' && kind !== 'sphere' && kind !== 'torus') continue;
-    const q = F.params.subarray(f * 8, f * 8 + 8);
-    const c = dir(q[5]! + o[0]!, q[6]! + o[1]!, q[7]! + o[2]!).map((v, k) => v + M[12 + k]!) as V3;
-    const d = dir(q[2]!, q[3]!, q[4]!);
-    const l = Math.hypot(...d) || 1;
-    const r1 = q[0]! * sc;
-    const r2 = q[1]! * sc;
-    const tan = Math.tan(q[1]!);
-    const cos = Math.cos(q[1]!);
-    const gap = (p: V3): number => {
-      const v = sub(p, c);
-      if (kind === 'sphere') return r1 - Math.hypot(...v);
-      const h = dot(v, d) / l;
-      const rho = Math.hypot(...v.map((x, k) => x - (h * d[k]!) / l));
-      return kind === 'cylinder' ? r1 - rho : kind === 'cone' ? (r1 + h * tan - rho) * cos : r2 - Math.hypot(rho - r1, h);
-    };
-    const hub = (p: V3): V3 => {
-      if (kind === 'sphere') return c;
-      const v = sub(p, c);
-      const h = dot(v, d) / l;
-      if (kind !== 'torus') return c.map((x, k) => x + (h * d[k]!) / l) as V3;
-      const u = v.map((x, k) => x - (h * d[k]!) / l) as V3;
-      const rho = Math.hypot(...u) || 1;
-      return c.map((x, k) => x + (u[k]! * r1) / rho) as V3;
-    };
+    const fit = fitOf(w, f);
+    if (!fit) continue;
+    const gap = fit.gap;
     const from = F.triStart[f]!;
     const to = Math.min(F.triStart[f + 1]!, w.tris);
-    const lo: V3 = [Infinity, Infinity, Infinity];
-    const hi: V3 = [-Infinity, -Infinity, -Infinity];
     let side = 0;
     let sag = 0;
     let low = 0;
+    /** 축에서 가장 먼 꼭짓점 거리(구는 중심에서) */
+    let far = 0;
+    /** 벽이 놓인 쪽(넓이로 고른 평균) */
+    let way: V3 = [0, 0, 0];
     for (let t = from; t < to; t++) {
       const v = [vtx(w, t, 0), vtx(w, t, 1), vtx(w, t, 2)];
-      for (const p of v)
-        for (let k = 0; k < 3; k++) {
-          lo[k] = Math.min(lo[k]!, p[k]!);
-          hi[k] = Math.max(hi[k]!, p[k]!);
-        }
+      for (const p of v) {
+        const m = sub(p, fit.c);
+        far = Math.max(far, Math.hypot(...along(m, fit.d, -dot(m, fit.d))));
+      }
       const mid = (i: number, j: number): V3 => [0, 1, 2].map((k) => (v[i]![k]! + v[j]![k]!) / 2) as V3;
       const g: V3 = [0, 1, 2].map((k) => (v[0]![k]! + v[1]![k]! + v[2]![k]!) / 3) as V3;
       const g0 = gap(g);
       const at = [g0, gap(mid(0, 1)), gap(mid(1, 2)), gap(mid(2, 0))];
-      sag = Math.max(sag, ...at);
+      // 547차: 축·중심에 가장 가까운 점도(가운데 점들만 보면 구의 현이 조금 얕게 나온다)
+      sag = Math.max(sag, gap(nearest(v, fit.hub(g))), ...at);
       low = Math.min(low, ...at);
+      const l = pl[t * 5 + 3]!;
+      const m = sub(g, fit.c);
+      way = along(way, along(m, fit.d, -dot(m, fit.d)), l);
       // 바깥 법선으로 조금 나가면 빈 쪽 거리가 느는지(오목) 주는지(볼록)
-      const n = (sg * r1 * 1e-3) / (pl[t * 5 + 3]! || 1);
-      side += (gap([g[0] + pl[t * 5]! * n, g[1] + pl[t * 5 + 1]! * n, g[2] + pl[t * 5 + 2]! * n]) - g0) * pl[t * 5 + 3]!;
+      const n = (sg * Math.abs(fit.r) * 1e-3) / (l || 1);
+      side += (gap([g[0] + pl[t * 5]! * n, g[1] + pl[t * 5 + 1]! * n, g[2] + pl[t * 5 + 2]! * n]) - g0) * l;
     }
-    if (side > 0) out.push({ gap, hub, sag, lo, hi, from, to });
-    else if (kind === 'torus') out.push({ gap: (p) => -gap(p), hub, convex: true, sag: Math.max(0, -low), lo, hi, from, to });
+    const convex = !(side > 0);
+    if (convex && !fit.torus) continue;
+    // 면 방향에 맞춘 상자: 벽 쪽 평균 방향 · 축(구는 그에 수직인 아무 방향) · 나머지 하나. 한 바퀴 면은 평균이 0에 가까워 어느 방향이든 같다
+    const e: V3 = Math.hypot(...way) > 0 ? way : cross(fit.d, Math.abs(fit.d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+    const u = unit(e);
+    const z = fit.d.some((x) => x) ? fit.d : unit(cross(u, Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+    const span = [z, u, cross(z, u)].map((n): [V3, number, number] => [n, Infinity, -Infinity]);
+    for (let t = from; t < to; t++)
+      for (let c = 0; c < 3; c++)
+        for (const x of span) {
+          const v = dot(x[0], vtx(w, t, c));
+          x[1] = Math.min(x[1], v);
+          x[2] = Math.max(x[2], v);
+        }
+    // 벽이 상자 끝에 닿는 쪽(나눈 꼭짓점이 현 깊이쯤 안 — 원뿔은 반지름 방향으로 더 깊다)은 끝을 두지 않는다: 벽 너머까지 이어지는 삼각형은 벽을 뚫은 것이라 거기서 자르면 놓친다.
+    // 끝을 두는 것은 면이 끊긴 쪽(원기둥·원뿔의 축 방향 끝, 한 바퀴가 아닌 벽의 트인 쪽)뿐이다
+    const deep = convex ? Math.max(0, -low) : sag;
+    span.forEach((x, k) => {
+      const round = k || !fit.d.some((y) => y) ? far : fit.torus ? fit.tube : 0;
+      const c = dot(x[0], fit.c);
+      if (!round) return;
+      if (x[1] - 3 * deep <= c - round) x[1] = -Infinity;
+      if (x[2] + 3 * deep >= c + round) x[2] = Infinity;
+    });
+    out.push({ fit, gap: convex ? (p) => -gap(p) : gap, ...(convex ? { convex } : {}), sag: deep, from, to, span });
   }
   return out;
 }
 
+/** 점 p가 h의 면이 실제로 있는 자리(여유 m) 안인지 */
+const inSpan = (h: Hollow, p: V3, m: number): boolean => h.span.every(([n, a, b]) => dot(n, p) >= a - m && dot(n, p) <= b + m);
+
+/** 점 p가 h의 벽을 나눈 삼각형이 빈 쪽으로 나올 수 있는 얇은 자리(벽에서 현 깊이 안)에 있거나 재료 쪽인지 */
+const nearWall = (h: Hollow, p: V3, eps: number): boolean => inSpan(h, p, h.sag + eps) && h.gap(p) <= h.sag + eps;
+
 /**
- * 546차: 삼각형 tri(다른 입체의 것)와 w의 삼각형 own이 만난 자리 at이 곡면을 나눈 현 때문에 생긴 것인지 — at이 모두 w의 오목한 해석 곡면을 나눈 삼각형이
- * 빈 쪽으로 나온 얇은 자리 안이고, tri가 통째로 그 곡면의 빈 쪽에 있으면(실제 벽에는 닿기만 하거나 떨어졌으면) 참.
+ * 546차: o의 삼각형 t와 w의 삼각형 own이 만난 자리 at이 곡면을 나눈 현 때문에 생긴 것인지 — at이 모두 w의 오목한 해석 곡면을 나눈 삼각형이
+ * 빈 쪽으로 나온 얇은 자리 안이고, t가 그 면이 있는 자리에서 모두 곡면의 빈 쪽에 있으면(실제 벽에는 닿기만 하거나 떨어졌으면) 참.
  * own은 그 곡면의 삼각형이거나, 구멍 입구 면처럼 곡면 바깥쪽에 붙어 현만큼만 빈 쪽으로 나온 것이어야 한다 — 막힌 구멍의 바닥·단은 빈 쪽을 가로막는
  * 실제 면이라, 지름이 같은 핀이 뚫으면 만난 자리가 모두 벽 바로 옆이어도 간섭이다.
- * 원기둥·원뿔·구의 빈 쪽은 볼록해 tri의 꼭짓점(원환 홈이면 변 가운데도)으로 충분하고, 볼록한 원환은 만난 자리의 관 중심에 가장 가까운 tri의 점으로 본다
+ * 547차: t는 그 면이 있는 자리(span)로 잘라 본다 — 전에는 통째로 보아, 장원 홈에 든 키의 윗면(다른 쪽 끝이 이쪽 끝 원기둥 밖)·필렛에 맞춘 블록의 옆면·
+ * 카운터싱크에 든 나사 머리(몸 구멍의 원기둥 밖)가 꼭 맞아도 간섭이라 했다. t도 곡면을 나눈 것이면 잘린 점을 그 곡면 위로 옮겨(snap) 실제 곡면끼리 본다
+ * (고리의 안쪽처럼 말안장 꼴인 면은 나눈 삼각형이 제 곡면 바깥으로도 나온다).
+ * 원기둥·원뿔·구의 빈 쪽은 볼록해 잘린 꼭짓점(원환 홈이면 변 가운데도)으로 충분하고, 볼록한 원환은 만난 자리의 관 중심에 가장 가까운 t의 점으로 본다
  */
-function inFacetGap(w: World, own: number, tri: readonly V3[], at: readonly V3[], eps: number): boolean {
-  const mids = [0, 1, 2].map((i) => [0, 1, 2].map((k) => (tri[i]![k]! + tri[(i + 1) % 3]![k]!) / 2) as V3);
+function inFacetGap(w: World, own: number, o: World, t: number, at: readonly V3[], eps: number): boolean {
+  const tri = [vtx(o, t, 0), vtx(o, t, 1), vtx(o, t, 2)];
   const mine = [vtx(w, own, 0), vtx(w, own, 1), vtx(w, own, 2)];
-  return hollows(w).some(
-    (h) =>
-      at.every((p) => [0, 1, 2].every((k) => p[k]! >= h.lo[k]! - h.sag - eps && p[k]! <= h.hi[k]! + h.sag + eps) && h.gap(p) <= h.sag + eps) &&
-      ((own >= h.from && own < h.to) || (!h.convex && at.every((p) => h.gap(nearest(mine, h.hub(p))) <= h.sag + eps))) &&
-      (h.convex ? at.every((p) => h.gap(nearest(tri, h.hub(p))) >= -eps) : [...tri, ...mids].every((p) => h.gap(p) >= -eps)),
-  );
+  const fit = fitAt(o, t);
+  // 자른 자리·옮긴 자리의 반올림 몫
+  const tol = 3 * eps;
+  return hollows(w).some((h) => {
+    if (!(own >= h.from && own < h.to) && (h.convex || !at.every((p) => nearWall(h, p, eps) && h.gap(nearest(mine, h.fit.hub(p))) <= h.sag + eps))) return false;
+    if (h.convex) return at.every((p) => h.gap(nearest(tri, h.fit.hub(p))) >= -eps);
+    let part: V3[] = tri;
+    for (const [n, a, b] of h.span) {
+      // 끝에 닿기만 한 몫은 뺀다(끝 밖에서 벽보다 넓어지는 모양이 꼭 맞을 수 있다). 끝 면에 놓인 삼각형(면 높이가 같은 핀)은 닿은 채로
+      const to = (m: number): V3[] => cut(cut(part, (p) => dot(n, p) - a - m), (p) => b - m - dot(n, p));
+      const inner = to(eps);
+      part = inner.length ? inner : to(-eps);
+    }
+    if (h.fit.torus) part = part.flatMap((p, i) => [p, along(p, sub(part[(i + 1) % part.length]!, p), 0.5)]);
+    return (
+      part.length > 0 &&
+      part.every((p) => {
+        const q = fit ? fit.snap(p) : p;
+        return h.gap(inSpan(h, q, tol) ? q : p) >= -tol;
+      })
+    );
+  });
 }
 
 /** 두 삼각형이 만난 자리가 어느 쪽이든 곡면을 나눈 현 때문에 생긴 것인지(inFacetGap) */
 function onlyFacets(A: World, s: number, B: World, t: number, at: readonly V3[], eps: number): boolean {
-  return inFacetGap(B, t, [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)], at, eps) || inFacetGap(A, s, [vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)], at, eps);
+  return inFacetGap(B, t, A, s, at, eps) || inFacetGap(A, s, B, t, at, eps);
 }
 
 /** 칸 열쇠(32비트 정수 — 쌍마다 칸 격자를 Map에 담던 때의 열쇠) */
@@ -760,7 +879,8 @@ function solidInside(inner: World, outer: World, sceneSize: number, grids: Map<W
     const p: V3 = [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3 - (n[k]! / area) * d) as V3;
     p[1] += Math.abs(d) * 0.3183;
     p[2] += Math.abs(d) * 0.2718;
-    if (pointInside(outer, g, p)) inside++;
+    // 547차: 구멍에 꼭 맞게 든 핀은 점이 구멍 벽을 나눈 삼각형이 빈 쪽으로 나온 얇은 자리에 놓인다 — 실제로는 구멍 속이라 안에 든 것이 아니다
+    if (pointInside(outer, g, p) && !hollows(outer).some((h) => h.gap(p) > 0 && h.gap(p) <= h.sag && inSpan(h, p, 0))) inside++;
   }
   return inside * 2 > Math.min(K, best.length);
 }

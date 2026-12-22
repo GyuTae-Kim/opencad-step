@@ -4,6 +4,7 @@ import { findInterference, trianglesCross, triRanges, type InterferenceMesh } fr
 import { sampleStepBytes } from '../../src/app/sample';
 import { stepFaceIndex } from '../../src/app/doc';
 import { checkMeshes } from '../../src/app/panelview';
+import { extrude, pts, rect, rev, revolve, slot, type Seg } from '../solids';
 import { cube, cylinder, plateWithHole, sphere, StepText, torus, type P3 } from '../stepText';
 
 type V3 = [number, number, number];
@@ -251,6 +252,131 @@ describe('546차: 옆면이 같은 평면인 겹침과 곡면을 나눈 현 때�
     expect(summary([step, rod('on-step', 3, 5, 14)])).toEqual([]);
     expect(summary([step, rod('through-step', 3, 4, 14)])).toEqual(['step x through-step']);
   });
+});
+
+describe('547차: 같은 모양끼리의 끼움(꼭 맞음 → 아님, 0.05 mm 파고듦 → 간섭)', () => {
+  type Make = (w: StepText) => number;
+  const turned = (prof: Seg[]): Make => (w) => revolve(w, prof);
+  const cut = (loops: Seg[][], z0: number, z1: number): Make => (w) => extrude(w, loops, z0, z1);
+  const rod = (r: number, z0: number, z1: number): Make => turned(pts([0, z0], [r, z0], [r, z1], [0, z1]));
+  const D = 0.05;
+  /** 세계 자리 둘: 그대로와, 기울이고 x를 뒤집은 거울 자리(감기가 거꾸로 된다) */
+  const [c, s] = [Math.cos(0.7), Math.sin(0.7)];
+  const mirrored = [-1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 3, -7, 11, 1];
+  const times = (a: readonly number[], b: readonly number[]): number[] =>
+    Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((q, k) => q + a[k * 4 + (i % 4)]! * b[Math.floor(i / 4) * 4 + k]!, 0));
+  /** 짝마다 두 자리에서 앱이 워커에 보내는 꼴로 검사해, 답과 다른 것만 「이름: 나온 답」으로 */
+  const wrong = (want: boolean, cases: Record<string, [Make, Make, P3?, P3?, P3?]>): string[] =>
+    Object.entries(cases).flatMap(([name, [a, b, at = [0, 0, 0], z = [0, 0, 1], x]]) => {
+      const w = new StepText();
+      const ctx = w.context('mm');
+      const parts = [w.product('a', [a(w)], ctx), w.product('b', [b(w)], ctx)];
+      const places = [w.ax2([0, 0, 0]), w.ax2(at as P3, z as P3, x ?? (z[2] ? [1, 0, 0] : [0, 0, 1]))];
+      const root = w.product('asm', places, ctx, 'SHAPE_REPRESENTATION');
+      parts.forEach((p, i) => w.place(root, p, places[i]!, 'ab'[i]!));
+      const scene = stepToScene(w.bytes());
+      if (scene.meshes.length !== 2 || scene.meshes.some((m) => !m.closed)) return [`${name}: 닫힌 그물 둘이 아님`];
+      const ms = checkMeshes(scene.meshes, stepFaceIndex(scene));
+      const there = ms.map((m) => ({ ...m, matrix: times(mirrored, m.matrix ? Array.from(m.matrix) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) }));
+      return [ms, there].flatMap((q, i) => {
+        const r = findInterference(q).pairs;
+        return r.length > 0 === want ? [] : [`${name}${i ? '(거울)' : ''}: ${r.length ? `간섭${r[0]!.inside ? '(안에 듦)' : ''}` : '아님'}`];
+      });
+    });
+  /** 돌린 부품끼리는 나눈 자리가 어긋나게 9.7° 돌려 놓는다 */
+  const spin: [P3, P3, P3] = [[0, 0, 0], [0, 0, 1], [Math.cos(0.17), Math.sin(0.17), 0]];
+  const down = (d: number): [P3, P3, P3] => [[0, 0, -d], spin[1], spin[2]];
+
+  // 카운터보어(반지름 3 · 5.5, 턱 z = 6)와 카운터싱크(반지름 3 → 6, z = 7 → 10)
+  const bore = turned(pts([3, 0], [10, 0], [10, 10], [5.5, 10], [5.5, 6], [3, 6]));
+  const screw = turned(pts([0, -2], [3, -2], [3, 6], [5.5, 6], [5.5, 10], [0, 10]));
+  const sink = turned(pts([3, 0], [10, 0], [10, 10], [6, 10], [3, 7]));
+  const flat = turned(pts([0, -2], [3, -2], [3, 7], [6, 10], [0, 10]));
+  const flatThin = turned(pts([0, -2], [2.8, -2], [2.8, 6.8], [6, 10], [0, 10]));
+  // 3° 원뿔 끼움
+  const wide = 5 + 20 * Math.tan((3 * Math.PI) / 180);
+  const socket = turned(pts([5, 0], [12, 0], [12, 20], [wide, 20]));
+  const plug = turned(pts([0, 0], [5, 0], [wide, 20], [0, 20]));
+  // 볼 소켓(반지름 5, 입구 z = 2)
+  const cupOf: Make = turned([{ p: [0, -8] }, { p: [9, -8] }, { p: [9, 2] }, { p: [Math.sqrt(21), 2], arc: [0, 0, false] }, { p: [0, -5] }]);
+  const ball = (r: number): Make => (w) => sphere(w, r, '');
+  // 장원 구멍 판(반지름 4, 곧은 길이 16, 두께 6)과 키
+  const slotted = cut([rect(-20, -10, 20, 10), rev(slot(16, 4))], 0, 6);
+  const key = (r: number, z0: number, z1: number, l = 16): Make => cut([slot(l, r)], z0, z1);
+  // 안쪽 모서리를 반지름 2로 둥글린 ㄴ 받침과, 모서리를 r로 둥글린(0이면 각진) 토막
+  const ell = cut([[{ p: [-5, -5] }, { p: [20, -5] }, { p: [20, 0] }, { p: [2, 0], arc: [2, 2, false] }, { p: [0, 2] }, { p: [0, 20] }, { p: [-5, 20] }]], 0, 10);
+  const block = (r: number, z0 = 1, z1 = 9): Make => cut([r ? [{ p: [0, r], arc: [r, r, true] }, ...pts([r, 0], [15, 0], [15, 15], [0, 15])] : rect(0, 0, 15, 15)], z0, z1);
+  // 어깨를 반지름 1로 둥글린 축과 입구를 r로 둥글린 허브
+  const shoulder = turned([...pts([0, 0], [10, 0], [10, 5]), { p: [6, 5], arc: [6, 6, false] }, ...pts([5, 6], [5, 20], [0, 20])]);
+  const hub = (r: number): Make => turned(r ? [...pts([5 + r, 5], [9, 5], [9, 15], [5, 15]), { p: [5, 5 + r], arc: [5 + r, 5 + r, true] }] : pts([5, 5], [9, 5], [9, 15], [5, 15]));
+  // 반원 홈(반지름 1) 있는 축
+  const groove = turned([...pts([0, 0], [5, 0]), { p: [5, 4], arc: [5, 5, false] }, ...pts([5, 6], [5, 10], [0, 10])]);
+  const ring = (r: number): Make => (w) => torus(w, 5, r, '');
+  // 관(안 반지름 3)과 막힌 구멍(반지름 3, 바닥 z = 5)
+  const pipe = turned(pts([3, 0], [8, 0], [8, 10], [3, 10]));
+  const blind = turned(pts([0, 0], [10, 0], [10, 10], [3, 10], [3, 5], [0, 5]));
+
+  it('꼭 맞거나 조금 헐거우면 간섭 아님: 나사 머리 · 원뿔 · 볼 · 장원 키 · 필렛 · 어깨 · 고리', () => {
+    expect(
+      wrong(false, {
+        카운터보어: [bore, screw, ...spin],
+        카운터싱크: [sink, flat, ...spin],
+        '카운터싱크 가는 몸': [sink, flatThin, ...spin],
+        '원뿔 끼움': [socket, plug, ...spin],
+        '볼 소켓': [cupOf, ball(5), ...spin],
+        '장원 키 묻힘': [slotted, key(4, 1, 5)],
+        '장원 키 면 높이 같음': [slotted, key(4, 0, 6)],
+        '장원 키 위로 나옴': [slotted, key(4, 2, 9)],
+        '장원 키 조금 작음': [slotted, key(3.98, 1, 5)],
+        '필렛에 같은 필렛': [ell, block(2)],
+        '필렛에 같은 필렛 면 높이 같음': [ell, block(2, 0, 10)],
+        '어깨에 같은 둥글림': [shoulder, hub(1), ...spin],
+        '반원 홈 고리': [groove, ring(1), [0, 0, 5], spin[1], spin[2]],
+        '구멍 모서리에 얹힌 볼': [pipe, ball(5), [0, 0, 14], spin[1], spin[2]],
+        '구멍 속에 다 든 핀': [blind, rod(3, 6, 9), ...spin],
+      }),
+    ).toEqual([]);
+  }, 30_000);
+
+  it('0.05 mm 파고들면 간섭: 축 방향 · 굵기 · 길이 · 옆으로, 각진 모서리와 작은 둥글림은 필렛을 파고든다', () => {
+    expect(
+      wrong(true, {
+        '카운터보어 깊음': [bore, screw, ...down(D)],
+        '카운터싱크 깊음': [sink, flat, ...down(D)],
+        '카운터싱크 가는 몸 깊음': [sink, flatThin, ...down(D)],
+        '원뿔 끼움 더 들어감': [socket, plug, ...down(D)],
+        '볼 소켓에 큰 볼': [cupOf, ball(5 + D), ...spin],
+        '볼 소켓 내려감': [cupOf, ball(5), ...down(D)],
+        '장원 키 굵음': [slotted, key(4 + D, 1, 5)],
+        '장원 키 김': [slotted, key(4, 1, 5, 16 + 2 * D)],
+        '장원 키 옆으로': [slotted, key(4, 1, 5), [D, 0, 0]],
+        '필렛에 각진 모서리': [ell, block(0)],
+        '필렛에 작은 둥글림': [ell, block(2 - D)],
+        '필렛에 대각으로': [ell, block(2), [-D, -D, 0]],
+        '어깨에 각진 구멍': [shoulder, hub(0), ...spin],
+        '어깨에 더 들어감': [shoulder, hub(1), ...down(D)],
+        '반원 홈 고리 위로': [groove, ring(1), [0, 0, 5 + D], spin[1], spin[2]],
+        '반원 홈 고리 굵음': [groove, ring(1 + D), [0, 0, 5], spin[1], spin[2]],
+        '구멍 모서리 볼 내려감': [pipe, ball(5), [0, 0, 14 - D], spin[1], spin[2]],
+        '막힌 구멍 바닥': [blind, rod(3, 5 - D, 14), ...spin],
+      }),
+    ).toEqual([]);
+  }, 30_000);
+
+  it('곡면 벽을 뚫는 가는 침과 뚫지 않은 곳에 박은 부시는 간섭(현 거르기가 진짜를 지우지 않는다), 벽에 닿지 않은 침은 아님', () => {
+    const out: P3 = [1, 0, 0];
+    const needles = (r: number): Record<string, [Make, Make, P3?, P3?, P3?]> => ({
+      [`장원 끝 벽 ${r}`]: [slotted, rod(r, 0, 9), [5, 0, 3], out],
+      [`막힌 구멍 벽 ${r}`]: [blind, rod(r, 0, 5), [0, 0, 7], out],
+      [`카운터싱크 벽 ${r}`]: [sink, rod(r, 0, 5), [2, 0, 8.5], out],
+      [`볼 소켓 바닥 ${r}`]: [cupOf, rod(r, 0, 6), [0, 0, 0], [0, 0, -1]],
+      [`필렛 ${r}`]: [ell, rod(r, 0, 4), [2, 2, 5], [-Math.SQRT1_2, -Math.SQRT1_2, 0]],
+      [`반원 홈 바닥 ${r}`]: [groove, rod(r, 0, 3), [6, 0, 5], [-1, 0, 0]],
+    });
+    const bush = turned(pts([3, 2], [5, 2], [5, 9], [3, 9]));
+    expect(wrong(true, { ...needles(0.004), ...needles(0.03), ...needles(0.5), '뚫지 않은 곳의 부시': [pipe, bush, ...spin] })).toEqual([]);
+    expect(wrong(false, { '떠 있는 침': [blind, rod(0.03, 0, 2.8), [0, 0, 7], out] })).toEqual([]);
+  }, 30_000);
 });
 
 // ───────────── 그물마다 다시 쓰기(12차) 전·후 같은 결과 ─────────────

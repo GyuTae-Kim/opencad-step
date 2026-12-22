@@ -74,6 +74,14 @@ export function farNote(shift: V3): string | null {
   return shift.some((v) => v) ? `원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X ${fmtCount(0 - shift[0])} · Y ${fmtCount(0 - shift[1])} · Z ${fmtCount(0 - shift[2])}만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.` : null;
 }
 
+/**
+ * 547차: 화면과 다르게 담은 것을 말하는 덧글 — 단면(cut)은 보기만 자르고 분해(spread)는 보기만 벌리므로 STL·OBJ에는 자르지 않은 부품이 조립 자리로 들어간다.
+ * 전에는 「보이는 것」을 골라 반으로 잘린 화면에서 내보내도 온전한 부품이 나간다는 말이 없었다
+ */
+export function viewNotes(cut: boolean, spread: boolean): string[] {
+  return [...(cut ? ['단면은 보기만 자르므로 자르지 않은 온전한 부품을 담았습니다.'] : []), ...(spread ? ['분해해 벌린 자리가 아니라 원래 조립 자리로 담았습니다.'] : [])];
+}
+
 /** 이진 STL(80바이트 머리 + 삼각형 수 + 삼각형마다 법선·세 점·속성 2바이트). 515차: shift만큼 빼서 담는다(farShift) */
 export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP viewer', shift: V3 = [0, 0, 0]): ArrayBuffer {
   let n = 0;
