@@ -9,7 +9,7 @@ import { h, icon, once } from './dom';
 import { clipText, FILE_TEXT_MAX, fileSpan, isolateText } from './ftext';
 import { fullText } from './fulltext';
 import type { Fmt } from './display';
-import { bodyTitle, productAt, type ProductNode, type StepDoc } from './doc';
+import { bodyTitle, productAt, productKeyOf, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
 import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
@@ -238,29 +238,31 @@ export function footView(d: StepDoc, host: PanelHost): HTMLElement[] {
     b.addEventListener('click', () => host.fitSelection());
     return b;
   };
+  const node = d.selKey ? productAt(d.products, d.selKey) : null;
+  // 539차: 머리는 고른 길이 아니라 고른 것의 종류(제품 · PMI · 바디) — 3D에서 누른 것 · 나무 · PMI 탭 · 받은 보기 링크가 같은 줄이고, 누른 자리(점 · 법선 · 면)만 3D 길에 더 붙는다.
+  // 전에는 3D 길이 「고른 것」(PMI는 「고른 PMI 폭 20 · 곡선 주석」), 나무 · 링크가 「고른 제품」 · 「고른 바디」, PMI 탭 · 링크가 「고른 것 PMI 폭 20 · 1개」였다.
+  // 묶음 이름표가 「PMI 」로 시작하는 항목 하나(PMI 탭 · 링크 · 여러 개 고르기로 하나)만 그 PMI로 본다 — PMI 하나만 든 레이어는 레이어
+  const one = p?.id ?? d.body ?? (d.items?.ids.length === 1 && d.items.label.startsWith('PMI ') ? d.items.ids[0] : undefined);
+  const pm = d.pmi.presentations.find((x) => x.id === one);
+  if (node) lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 제품 '), ...nodeNames(node)), fitBtn()));
+  else if (pm) {
+    // 이름은 파일 글(ftext.ts), 종류는 화면 글(이름 없는 PMI는 종류만 — 전에는 3D 길이 종류를 두 번 적었다)
+    const kind = h('span', {}, pmiTypeLabel(pm.type));
+    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 PMI '), ...(pm.name ? [fileSpan(pm.name), h('span', { class: 'dim' }, ' · ', kind)] : [kind])), fitBtn()));
+  } else if (d.items) {
+    // 묶음 이름표의 파일 글(레이어·PMI·간섭 쌍 이름)은 FSI…PDI로 갇혀 번역층이 틀 그대로 끼운다(ftext.ts) — 길이 한도는 이름표를 만들 때
+    // 211차: 이름표는 앱 글 칸(i18n.ts uiTranslate — 「PMI {0}」 틀이 의미 PMI 종류도 옮김)
+    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 것 '), h('span', { 'data-i18n-ui': '' }, d.items.label), h('span', { class: 'dim' }, ` · ${fmtCount(d.items.ids.length)}개`)), fitBtn()));
+  } else if (one) {
+    // 나무에 없는 형상(제품에 이어지지 않음)은 바디라 하지 않는다
+    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, productKeyOf(d.products, one) ? '고른 바디 ' : '고른 것 '), h('span', {}, bodyTitle(d.products, d.scene, one, isolateText))), fitBtn()));
+  }
   if (p) {
-    const node = d.selKey ? productAt(d.products, d.selKey) : null;
-    // 윤곽선(모서리) 고르기의 id는 그물 id
-    const item = p.kind === 'mesh' || p.kind === 'edge' ? d.scene.meshes.find((m) => m.id === p.id) : p.kind === 'line' ? d.scene.lines.find((l) => l.id === p.id) : d.scene.points?.find((x) => x.id === p.id);
-    const pm = d.pmi.presentations.find((x) => x.id === p.id);
-    const what = pm ? '고른 PMI ' : '고른 것 ';
-    // 이름·자리 이름은 파일 글(ftext.ts), PMI 종류는 화면 글
-    const name = pm ? [pm.name ? fileSpan(pm.name) : h('span', {}, pmiTypeLabel(pm.type)), h('span', { class: 'dim' }, ' · ', h('span', {}, pmiTypeLabel(pm.type)))] : node ? nodeNames(node) : [item ? h('span', {}, bodyTitle(d.products, d.scene, p.id, isolateText)) : fileSpan(p.id)];
-    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, what), ...name), fitBtn()));
     // 점·법선 조각을 따로 번역되게 나눈다
     const at = `${p.section ? '단면(자른 면) 위 점' : p.kind === 'edge' ? '모서리 위 점' : '점'} ${fm.pt(p.point)} ${u}`.trim();
     lines.push(h('div', { class: 'dim' }, h('span', {}, at), ...(p.normal ? [' · ', h('span', {}, `법선 ${fm.dir(p.normal)}`)] : [])));
     if (d.face) lines.push(...faceLines(d.face, fm));
     else if (d.edge) lines.push(...edgeLines(d.edge, fm));
-  } else if (d.selKey) {
-    const node = productAt(d.products, d.selKey);
-    if (node) lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 제품 '), ...nodeNames(node)), fitBtn()));
-  } else if (d.items) {
-    // 묶음 이름표의 파일 글(레이어·PMI·간섭 쌍 이름)은 FSI…PDI로 갇혀 번역층이 틀 그대로 끼운다(ftext.ts) — 길이 한도는 이름표를 만들 때
-    // 211차: 이름표는 앱 글 칸(i18n.ts uiTranslate — 「PMI {0}」 틀이 의미 PMI 종류도 옮김)
-    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 것 '), h('span', { 'data-i18n-ui': '' }, d.items.label), h('span', { class: 'dim' }, ` · ${fmtCount(d.items.ids.length)}개`)), fitBtn()));
-  } else if (d.body) {
-    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 바디 '), h('span', {}, bodyTitle(d.products, d.scene, d.body, isolateText))), fitBtn()));
   }
   if (host.measuring && host.measureKind === 'entities') lines.push(...entityLines(d, fm, host.touch));
   else if (d.measure) {

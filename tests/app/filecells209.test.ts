@@ -13,6 +13,7 @@
  * 212차: 표지 없는 칸에서 틀이 앱 글 값을 잡는 자리를 앱 전체에서 센 뒤 남은 열기 오류 글 칸(오류 알림·처음 화면 읽기 오류)과 그 칸의 ZIP 항목 이름, 의미 PMI 이름표 통째 열쇠(맨 아래 describe).
  * 231차: 210차 PMI 표에서 이름 없는 줄의 보이기 상자 이름 = 「{그 줄 이름 버튼의 종류 이름} 보이기」(다섯 언어 — 전에는 STEP 형식 이름).
  * 538차: 3D에서 누른 이름 없는 PMI의 상태 막대도 PMI 탭 길과 같은 글 「고른 것: PMI {종류}」(selectionName → 537차 pickLabel — app.ts 원문을 잘라 돌림, 다섯 언어 글 · 말풍선 같음).
+ * 539차: 그 두 길의 아래 띠 첫 줄도 같다(「고른 PMI {종류}」 — 다섯 언어).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -131,9 +132,9 @@ const CARD = cut(/const nm = this\.selectionName\(d\);\n\s*(t\.append\(h\('b', \
 const ISO_MAKE = cut(/(this\.isoText = h\([\s\S]*?this\.isoBar = h\([^\n]*\n)/);
 const ISO_SYNC = cut(/\n {2}private syncIsolate\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/\bd!\./g, 'd.');
 // 537차: 고른 것이 표현 PMI면 selectionName이 부르는 pickLabel(「PMI 이름」, 이름 없으면 「PMI 종류」 — 종류 이름은 뷰어 조각 this.ent)도 app.ts 원문을 잘라 가짜 this에
-const PICK = cut(/\n {2}private pickLabel\(d: StepDoc, ids: readonly string\[\]\): string \{\n([\s\S]*?)\n {2}\}\n/).replace(/(\w)!\./g, '$1.');
-const pickLabel = new Function('d', 'ids', 'isolateText', 'multiLabel', PICK) as (this: object, d: object, ids: readonly string[], ...fns: unknown[]) => string;
-const nameSelf = { ent: { pmiTypeLabel }, pickLabel(d: object, ids: readonly string[]): string { return pickLabel.call(nameSelf, d, ids, isolateText, multiLabel); } };
+const PICK = cut(/\n {2}private pickLabel\(d: StepDoc, ids: readonly string\[\], unit\?: PickUnit\): string \{\n([\s\S]*?)\n {2}\}\n/).replace(/(\w)!\./g, '$1.');
+const pickLabel = new Function('d', 'ids', 'unit', 'isolateText', 'multiLabel', PICK) as (this: object, d: object, ids: readonly string[], unit: string | undefined, ...fns: unknown[]) => string;
+const nameSelf = { ent: { pmiTypeLabel }, pickLabel(d: object, ids: readonly string[]): string { return pickLabel.call(nameSelf, d, ids, undefined, isolateText, multiLabel); } };
 const nameFn = new Function('d', 'productAt', 'nodeLabel', 'isolateText', 'bodyTitle', NAME) as (this: object, d: object, ...fns: unknown[]) => string;
 const selectionName = (d: object, ...fns: unknown[]): string => nameFn.call(nameSelf, d, ...fns);
 
@@ -311,7 +312,13 @@ describe('210차: 이름 없는 표현 PMI 묶음 이름표(다섯 언어 — �
       p.onSelection();
       views.append(card(nm), iso(nm), status(sel), foot.cloneNode(true) as HTMLElement);
       // 3D에서 그 PMI를 누름(상태 막대 — 538차부터 PMI 탭 길과 같은 「고른 것: PMI {종류}」, 전에는 「고른 PMI: {종류}」)
-      views.append(status({ ...d, items: null, pick: { id: pres[i]!.id, kind: 'line', point: [0, 0, 0] } }));
+      const pick = { id: pres[i]!.id, kind: 'line', point: [0, 0, 0] } as unknown as NonNullable<StepDoc['pick']>;
+      views.append(status({ ...d, items: null, pick }));
+      // 539차: 3D 길의 아래 띠(첫 줄은 PMI 탭 길과 같은 「고른 PMI {종류}」, 그 밑에 누른 점 줄)
+      Object.assign(d, { items: null, pick });
+      p.onSelection();
+      views.append(foot.cloneNode(true) as HTMLElement);
+      d.pick = null;
     });
     d.items = null;
     p.onSelection();
@@ -321,7 +328,10 @@ describe('210차: 이름 없는 표현 PMI 묶음 이름표(다섯 언어 — �
       expect(views.querySelectorAll('.mb-name').length).toBe(9);
       expect(views.querySelectorAll('.iso-bar:not([hidden])').length).toBe(9);
       expect(views.querySelectorAll('.status-sel').length).toBe(18);
-      expect(views.querySelectorAll('.panel-foot .foot-sel').length).toBe(9);
+      // 539차: 아래 띠 첫 줄은 두 길이 같고 종류는 한 번(전에는 PMI 탭 길 「고른 것 PMI {종류} · 1개」, 3D 길 「고른 PMI {종류} · {종류}」), 머리 · 종류는 다섯 언어 사전 값
+      const feet = [...views.querySelectorAll<HTMLElement>('.panel-foot .foot-sel > span')].map((x) => x.textContent);
+      const t = (k: string): string => (code === 'ko' ? k : CAT[code]![k]!);
+      expect(feet).toEqual(PMI_KINDS.flatMap(([, kind]) => Array<string>(2).fill(`${t('고른 PMI')} ${t(kind)}`)));
       // 한국어 화면의 상태 막대 글은 원문 그대로(조각으로 나눠도 바이트 같음)
       if (code === 'ko') expect([...views.querySelectorAll('.status-sel')].map((s) => s.textContent)).toEqual(picked.flatMap((label) => [`고른 것: ${label}`, `고른 것: ${label}`]));
       // 538차: 다섯 언어 모두 PMI 탭 길(앞) · 3D 길(뒤) 상태 막대 글 · 말풍선이 같다(전에는 3D 길만 틀 「고른 PMI: {0}」 — 「Selected PMI: Curve annotation」 ↔ 「Selected: PMI Curve annotation」 꼴)

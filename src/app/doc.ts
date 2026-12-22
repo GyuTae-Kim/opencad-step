@@ -747,9 +747,13 @@ export function toggledItems(cur: readonly string[], ids: readonly string[]): st
 
 /**
  * 여러 개 고른 항목의 이름표: 서로 다른 부품 자리(형상이 바로 놓인 마디) 수 — "부품 3개", 몸체 단위면 항목 수 — "몸체 3개".
- * 부품 단위라도 나무 몸체 줄로 부품의 일부 몸체만 골랐으면 그것은 몸체로 센다 — "부품 2개 · 몸체 1개"
+ * 부품 단위라도 나무 몸체 줄로 부품의 일부 몸체만 골랐으면 그것은 몸체로 센다 — "부품 2개 · 몸체 1개".
+ * 539차: 표현 PMI(pmi — 나무에 없음)는 부품 · 바디가 아니라 PMI로 센다 — "부품 1개 · PMI 2개"(전에는 PMI 둘이 "부품 2개")
  */
-export function multiLabel(roots: readonly ProductNode[], ids: readonly string[], unit: PickUnit = 'part'): string {
+export function multiLabel(roots: readonly ProductNode[], ids: readonly string[], unit: PickUnit = 'part', pmi?: ReadonlySet<string>): string {
+  const own = pmi ? ids.filter((id) => !pmi.has(id)) : ids;
+  const n = ids.length - own.length;
+  if (n) return `${own.length ? `${multiLabel(roots, own, unit)} · ` : ''}PMI ${fmtCount(n)}개`;
   // 353차(숫자 꼴 ①④): 수는 셈 수 꼴 — 아래 띠가 같은 줄에 「· 1,008개」(fmtCount)를 붙여 「바디 1008개 · 1,008개」였다
   if (unit === 'body') return `바디 ${fmtCount(ids.length)}개`;
   const owner = new Map<string, [string, number]>();

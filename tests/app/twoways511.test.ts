@@ -37,6 +37,10 @@
  *    전에는 3D에서 누른 길만 선 형상 이름(「폭 20」 · 이름 없으면 「PMI」)이라 격리한 보기 링크의 보낸 쪽 · 받는 쪽 격리 띠 이름이 달랐다(518차 남은 것).
  * 538차 ⑲ 표현 PMI를 고른 상태 막대: 세 길이 같은 「고른 것: PMI 이름」 — 전에는 3D에서 누른 길만 틀 「고른 PMI: {0}」(「고른 PMI: 폭 20」)이라 여섯 PMI 모두 달랐다(537차 남은 것).
  *    ⑳ 셈만: 간섭 쌍의 한쪽 · 둘 다를 검사 뒤 숨기고 쌍을 누르기 — 여러 개 고르기와 같은 512차 규칙(고르기는 숨김 그대로, 이것만 보기는 하나도 보이지 않을 때만 보임). 어긋남 0.
+ * 539차 ㉑ 패널 아래 띠 첫 줄: 같은 것을 고른 길이 같은 줄(「고른 제품」 · 「고른 바디」 · 「고른 PMI」 — 머리는 종류, 누른 자리 줄만 3D 길에 더) — 전에는 3D 길이 「고른 것 …」,
+ *    PMI 탭 · 받은 링크가 「고른 것 PMI 폭 20 · 1개」로 여덟 대상 모두 길마다 갈렸다(538차 남은 것).
+ *    ㉒ 여러 개 고르기에 든 표현 PMI는 PMI로 센다 — 전에는 PMI 하나 · 둘이 「부품 1개」 · 「부품 2개」(받은 링크는 「PMI 폭 20」).
+ *    ㉓ 셈만: 숨긴 쪽이 있는 간섭 쌍을 누른 카메라 — 여러 개로 골라 「맞춰 보기」한 것과 같음(보이는 쪽, 없으면 전체 보기). 어긋남 0.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -301,6 +305,8 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     el.click();
     await settle();
   };
+  /** 파일 글을 가둔 방향 글자(FSI · PDI)를 뗀 화면 글(㉑ · ㉒) */
+  const bare = (s: string): string => s.replace(/[\u2068\u2069]/g, '');
   const eye = (k: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`.tree-row[data-key="${k}"] .eye`)!;
   const group = (n: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('.vgrid[aria-label="부품별 보이기"] input')].find((i) => i.closest('label')!.textContent === n)!;
   const layer = (n: string): HTMLInputElement => [...root.querySelectorAll<HTMLInputElement>('table.grid input')].find((i) => i.closest('tr')!.textContent!.includes(n))!;
@@ -1493,6 +1499,189 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       '둘 다 간섭 쌍: ○○ → 고름 ○○ → 이것만 보기 ●●',
       '둘 다 여러 개 고르기: ○○ → 고름 ○○ → 이것만 보기 ●●',
     ]);
+    await reset();
+  }, 60_000);
+
+  it('㉑ 539차 패널 아래 띠 머리: 같은 것을 고른 길(3D · 면 고르기 · 모델 트리 · PMI 탭 · 받은 보기 링크)이 같은 첫 줄 — 머리는 고른 길이 아니라 종류(제품 · 바디 · PMI), 누른 자리 줄만 3D 길에 더', async () => {
+    const { sampleStepText } = await import('../../src/app/sample');
+    const selink = await import('../../src/app/selink');
+    /** 아래 띠 첫 줄(고른 것) · 그 밑의 줄 수(누른 자리 · 면) */
+    const foot = (): [string, number] => {
+      const el = root.querySelector<HTMLElement>('.panel-foot')!;
+      return [bare(el.querySelector('.foot-sel > span')?.textContent ?? '(없음)'), el.children.length - 1];
+    };
+    const hit = (id: string, kind = 'mesh'): Pick3d => ({ kind, id, index: 0, point: [0, 0, 0], normal: [0, 0, 1] }) as unknown as Pick3d;
+    const unit = (u: 'part' | 'body' | 'face', id: string, kind?: string): void => (app.setPickUnit(u), app.onPick(hit(id, kind)));
+    const rows: string[] = [];
+    /**
+     * 길마다 첫 줄과 밑 줄 수를 적고, 마지막 길로 고른 것을 담은 링크를 받은 쪽도 적는다. 길 사이에는 조립을 골라 둔다 — 띠가 보이는 채면 줄이 그 자리에서 바뀌어
+     * (처음 나타날 때만 한 번 그린 뒤 — 289차) 길마다 기다리지 않는다
+     */
+    const target = async (name: string, ways: Record<string, () => Promise<unknown> | unknown>): Promise<void> => {
+      const got = new Map<string, string[]>();
+      const put = (way: string): void => {
+        const [line, more] = foot();
+        got.set(line, [...(got.get(line) ?? []), more ? `${way}(+${more})` : way]);
+      };
+      let hash = '';
+      for (const [way, pick] of Object.entries(ways)) {
+        app.setPickUnit('part');
+        app.selectKey('0');
+        await pick();
+        put(way);
+        hash = new URL(app.viewLinkUrl(selink).url).hash;
+      }
+      app.setPickUnit('part');
+      app.selectKey('0');
+      await app.applyViewLink(decodeViewLink(hash)!);
+      put('받은 링크');
+      for (const [line, from] of got) rows.push(`${name}: ${line} ← ${from.join(' · ')}`);
+    };
+    for (const [f, text] of [sampleStepText(), sampleStepText().replace(/ANNOTATION_TEXT_OCCURRENCE\('[^']*'/, "ANNOTATION_TEXT_OCCURRENCE(''")].entries()) {
+      expect(await app.openFile(fileOf(f ? 'noname.stp' : 'sample.stp', new TextEncoder().encode(text)), false)).toBe(true);
+      await tab('pmi');
+      app.selectKey('0');
+      await settle();
+      const P = app.doc!.pmi.presentations;
+      for (const [i, p] of P.entries())
+        if (!f || !p.name)
+          await target(`${f ? '이름 없는 ' : ''}PMI ${i}`, {
+            '3D': () => app.onPick(hit(p.id, 'line')),
+            '여러 개로 하나': () => (app.selectKey(null), app.toggleInSelection([p.id]), settle()),
+            'PMI 탭': () => root.querySelectorAll<HTMLButtonElement>('.pmi-grid .vgrid-row .link-btn')[i]!.click(),
+          });
+      // PMI 하나만 든 레이어는 그 레이어 그대로(레이어 탭 이름 버튼이 넘기는 이름표)
+      if (!f) {
+        app.selectItems([P[0]!.id], '레이어 주석');
+        rows.push(`레이어: ${foot()[0]}`);
+      }
+    }
+    // 바디 셋(입체 둘 · 이름 없는 선 형상)인 부품과 하나뿐인 부품
+    const w = new StepText();
+    const mm = w.context('mm');
+    const asm = w.product('asm', [w.ax2([0, 0, 0])], mm, 'SHAPE_REPRESENTATION');
+    w.place(asm, w.product('bracket', [cube(w, 10, [0, 0, 0], 'A').solid, cube(w, 4, [0, 0, 20], 'B').solid, w.add('GEOMETRIC_CURVE_SET', `'',(#${w.circle([5, 5, 12], 3)})`)], mm), w.ax2([0, 0, 0]), 'bracket-1');
+    w.place(asm, w.product('other', [cube(w, 8, [0, 40, 0], 'C').solid], mm), w.ax2([0, 0, 0]), 'other-1');
+    expect(await app.openFile(fileOf('bodies.stp', w.bytes()), false)).toBe(true);
+    app.selectKey('0');
+    await settle();
+    const [bracket, other] = app.doc!.products[0]!.children;
+    const [solid, wire, only] = [bracket!.meshIds[1]!, bracket!.lineIds![0]!, other!.meshIds[0]!];
+    await target('부품(바디 셋)', { '3D': () => unit('part', solid), '면 고르기': () => unit('face', solid), 나무: () => app.selectKey('0/0') });
+    await target('부품(바디 하나)', { '3D': () => unit('part', only), '면 고르기': () => unit('face', only), 나무: () => app.selectKey('0/1') });
+    await target('입체', { '3D 바디 단위': () => unit('body', solid), '나무 바디 줄': () => app.selectBody(solid) });
+    await target('선 형상', { '3D 바디 단위': () => unit('body', wire, 'line'), '나무 바디 줄': () => app.selectBody(wire) });
+    // 고치기 전: 3D 길은 부품 · 바디 모두 「고른 것 …」, PMI 탭 · 링크는 「고른 것 PMI 폭 20 · 1개」, 여러 개로 고른 PMI 하나는 「고른 것 부품 1개 · 1개」, 이름 없는 PMI의 3D 길은 「고른 PMI 글 주석 · 글 주석」
+    expect(rows).toEqual([
+      'PMI 0: 고른 PMI 폭 20 · 곡선 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
+      'PMI 1: 고른 PMI 구멍 지름 4 · 곡선 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
+      'PMI 2: 고른 PMI 메모 · 글 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
+      '레이어: 고른 것 레이어 주석 · 1개',
+      '이름 없는 PMI 2: 고른 PMI 글 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
+      '부품(바디 셋): 고른 제품 bracket · bracket-1 ← 3D(+1) · 면 고르기(+4) · 나무 · 받은 링크',
+      '부품(바디 하나): 고른 제품 other · other-1 ← 3D(+1) · 면 고르기(+4) · 나무 · 받은 링크',
+      '입체: 고른 바디 bracket / B ← 3D 바디 단위(+1) · 나무 바디 줄 · 받은 링크',
+      '선 형상: 고른 바디 bracket · 선 형상 1 ← 3D 바디 단위(+1) · 나무 바디 줄 · 받은 링크',
+    ]);
+    await reset();
+  }, 90_000);
+
+  it('㉒ 539차 표현 PMI가 든 여러 개 고르기: PMI는 부품 · 바디가 아니라 PMI로 센다(상태 막대 · 아래 띠 · 격리 띠), 받은 보기 링크도 같은 이름', async () => {
+    const selink = await import('../../src/app/selink');
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const [p0, p1] = app.doc!.pmi.presentations.map((p) => p.id);
+    /** [상태 막대, 아래 띠 첫 줄, 이것만 보기 격리 띠](격리 띠는 처음 나타나는 띠라 한 번 그린 뒤 — 289차) */
+    const read = async (): Promise<string> => {
+      const st = bare(root.querySelector('.status-sel')!.textContent!);
+      const line = bare(root.querySelector('.panel-foot .foot-sel > span')!.textContent!);
+      if (app.doc!.vis.isolated) app.unisolate();
+      expect(app.isolateSelection()).toBe(true);
+      await settle();
+      return [st, line, bare(root.querySelector('.iso-text')!.textContent!)].join(' | ');
+    };
+    const rows: string[] = [];
+    const mixes: Record<string, () => void> = {
+      'PMI 하나': () => app.toggleInSelection([p0!]),
+      'PMI 둘': () => (app.toggleInSelection([p0!]), app.toggleInSelection([p1!])),
+      '부품 하나 + PMI 둘': () => (app.selectKey('0/0'), app.toggleInSelection([p0!]), app.toggleInSelection([p1!])),
+      '바디 단위로 바디 하나 + PMI 하나': () => (app.setPickUnit('body'), app.selectBody('step-2'), app.toggleInSelection([p0!])),
+    };
+    for (const [name, pick] of Object.entries(mixes)) {
+      await reset();
+      pick();
+      await settle();
+      const sent = await read();
+      const hash = new URL(app.viewLinkUrl(selink).url).hash;
+      app.setPickUnit('part');
+      await reset();
+      await app.applyViewLink(decodeViewLink(hash)!);
+      await settle();
+      const got = await read();
+      rows.push(`${name}: ${sent}${got === sent ? '' : ` ↔ 받은 링크 ${got}`}`);
+    }
+    // 격리한 채 눈으로 부품을 더 켜면 격리 띠가 더한 것까지(512차), PMI도 그대로 센다
+    await reset();
+    mixes['부품 하나 + PMI 둘']!();
+    app.isolateSelection();
+    app.selectKey(null);
+    await tab('tree');
+    await press(eye('0/1'));
+    rows.push(`격리 중 눈: ${bare(root.querySelector('.iso-text')!.textContent!)}`);
+    // 고치기 전: 「부품 1개」 · 「부품 2개」 · 「부품 3개」 · 「바디 2개」, 격리 중 눈은 「부품 2개」(PMI를 뺌)
+    expect(rows).toEqual([
+      'PMI 하나: 고른 것: PMI 폭 20 | 고른 PMI 폭 20 · 곡선 주석 | PMI 폭 20',
+      'PMI 둘: 고른 것: PMI 2개 | 고른 것 PMI 2개 · 2개 | PMI 2개',
+      '부품 하나 + PMI 둘: 고른 것: 부품 1개 · PMI 2개 | 고른 것 부품 1개 · PMI 2개 · 3개 | 부품 1개 · PMI 2개',
+      // 받는 쪽은 바디가 하나뿐인 부품을 부품으로 받는다(보기 링크 낱말 — 149차)
+      '바디 단위로 바디 하나 + PMI 하나: 고른 것: 바디 1개 · PMI 1개 | 고른 것 바디 1개 · PMI 1개 · 2개 | 바디 1개 · PMI 1개 ↔ 받은 링크 고른 것: 부품 1개 · PMI 1개 | 고른 것 부품 1개 · PMI 1개 · 2개 | 부품 1개 · PMI 1개',
+      '격리 중 눈: 부품 2개 · PMI 2개',
+    ]);
+    await reset();
+  }, 60_000);
+
+  it('㉓ 539차 셈만: 간섭 쌍의 한쪽 · 둘 다를 검사 뒤 숨기고 쌍을 누르면 카메라가 같은 둘을 여러 개로 골라 「맞춰 보기」한 것과 같다 — 보이는 쪽, 하나도 보이지 않으면 전체 보기(빈 화면 0)', async () => {
+    expect(await app.openSample()).toBe(true);
+    await settle();
+    const v = app.viewer!;
+    const [B1, B2] = ['step-2', 'step-3'];
+    const pair = { a: B1, b: B2, count: 1, trisA: [0], trisB: [0] } as unknown as Parameters<StepApp['showInterference']>[0];
+    // 코어 맞춰 보기를 움직임 없이(곧 끝 카메라)
+    const fitItems = v.fitItems.bind(v);
+    const own = v as unknown as { fitItems?: unknown };
+    own.fitItems = (ids: readonly string[]) => fitItems(ids, false);
+    const at = (): string => {
+      const c = v.getCamera();
+      return [...c.target, c.distance].map((x) => x.toFixed(3)).join(',');
+    };
+    try {
+      const rows: string[] = [];
+      for (const [why, keys] of Object.entries({ '숨김 없음': [], '한쪽(B2)': ['0/2'], '한쪽(B1)': ['0/1'], '둘 다': ['0/1', '0/2'] } as Record<string, string[]>)) {
+        clear();
+        for (const k of keys) {
+          app.selectKey(k);
+          expect(app.hideSelection()).toBe(true);
+        }
+        app.selectKey(null);
+        const cams: Record<string, string> = {};
+        const go = (name: string, run: () => void): void => {
+          void v.fit(false);
+          run();
+          cams[name] = at();
+        };
+        go('전체 보기', () => {});
+        go('B1만', () => fitItems([B1], false));
+        go('B2만', () => fitItems([B2], false));
+        go('간섭 쌍', () => app.showInterference(pair));
+        app.selectKey(null);
+        go('여러 개 + 맞춰 보기', () => (app.toggleInSelection([B1, B2]), app.fitSelection()));
+        const same = (n: string): string => ['전체 보기', ...(keys.includes('0/1') ? [] : ['B1만']), ...(keys.includes('0/2') ? [] : ['B2만'])].find((k) => cams[k] === cams[n]) ?? '둘';
+        rows.push(`${why}: 간섭 쌍 ${same('간섭 쌍')} · 여러 개 ${same('여러 개 + 맞춰 보기')}${cams['간섭 쌍'] === cams['여러 개 + 맞춰 보기'] ? '' : ' (카메라 다름)'}`);
+      }
+      expect(rows).toEqual(['숨김 없음: 간섭 쌍 둘 · 여러 개 둘', '한쪽(B2): 간섭 쌍 B1만 · 여러 개 B1만', '한쪽(B1): 간섭 쌍 B2만 · 여러 개 B2만', '둘 다: 간섭 쌍 전체 보기 · 여러 개 전체 보기']);
+    } finally {
+      delete own.fitItems;
+    }
     await reset();
   }, 60_000);
 
