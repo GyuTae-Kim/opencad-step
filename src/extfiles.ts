@@ -102,21 +102,6 @@ function documents(f: StepFile) {
   return { ids, propsOf, repsOf, read, push };
 }
 
-/** 파일이 가리키는 문서 파일 이름 모두(ZIP 안에서 조립 파일을 가리는 데 쓴다 — job.ts) */
-export function documentFileNames(f: StepFile): string[] {
-  const d = documents(f);
-  const out = new Set<string>();
-  for (const id of d?.ids ?? []) {
-    const x = d!.read(id, true);
-    if (x) out.add(x.name);
-  }
-  for (const uri of f.references.values()) {
-    const x = uriFile(uri);
-    if (x) out.add(x.name);
-  }
-  return [...out];
-}
-
 /** 제품 정의 → 형상이 든 파일들. ownerOf는 표현이 어느 제품 정의의 것인지(같은 좌표로 이은 표현도) */
 export function readExternalFiles(f: StepFile, ownerOf: (rep: number) => number | undefined): Map<number, ExternalFile[]> {
   const out = new Map<number, ExternalFile[]>();

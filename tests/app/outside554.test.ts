@@ -10,7 +10,6 @@ import { Fmt } from '../../src/app/display';
 import { createDoc, stepFaceIndex, stepProducts, type StepDoc } from '../../src/app/doc';
 import { meshesToStl } from '../../src/app/export';
 import { infoView } from '../../src/app/infoview';
-import { parseStepFile } from '../../src/app/job';
 import { leftOut } from '../../src/app/looks';
 import { openNotice } from '../../src/app/opennotice';
 import { Panel, type PanelHost } from '../../src/app/panel';
@@ -20,11 +19,11 @@ import { physProps } from '../../src/app/physics';
 import * as PHYS from '../../src/app/propsview';
 import { emptyReason, sceneHasGeometry } from '../../src/app/protocol';
 import * as TV from '../../src/app/treeview';
+import { TOGETHER } from '../../src/messages';
 import { StepFile } from '../../src/part21';
 import { translate } from '../../site/i18n.mjs';
 import { stepToScene, type StepMeta, type StepProductNode } from '../../src/scene';
 import { cone, cube, StepText } from '../stepText';
-import { makeZip } from '../zipText';
 
 type Part = { pd: number; rep: number; origin: number };
 type V3 = [number, number, number];
@@ -158,32 +157,11 @@ describe('554차 해석기: 형상이 다른 파일에 있는 부품', () => {
 describe('554차 화면: 여는 알림 · ZIP · 나무 · 속성 탭 · 정보 탭 · 부품표', () => {
   it('여는 알림은 부품과 파일 이름을 바로 적고(긴 목록은 자르고 정보 탭에), 네 언어로 옮겨진다', () => {
     const w = `${LEAD(1)}${F('볼트')} → ${F('bolt.stp')}`;
-    expect(openNotice(['다른 경고', w])).toEqual({ text: w, ms: 10000 });
+    // 555차: 뒤에 함께 고르면 놓인다는 조각
+    expect(openNotice(['다른 경고', w])).toEqual({ text: w, ms: 10000, more: TOGETHER });
+    for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) expect(translate(TOGETHER, lang)).not.toMatch(/조립|부품/);
     expect(openNotice([LEAD(99) + 'x'.repeat(999)])!.text.length).toBeLessThan(310);
     for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) expect(translate(w, lang)).toMatch(/^(?!.*(형상이|부품 →)).*볼트.*bolt\.stp/);
-  });
-
-  it('조립과 부품이 함께 든 ZIP: 가장 큰 부품을 열되 어느 것이 조립인지 말하고, 서로 무관한 STEP 묶음에서는 말하지 않는다', async () => {
-    const enc = (w: StepText) => w.bytes();
-    const w = new StepText();
-    const c = w.context();
-    const bolt = w.product('Bolt', [], c, SR);
-    assembly(w, c, [bolt, bolt]);
-    ext(w, bolt, 'Bolt.stp');
-    const big = new StepText();
-    big.product('Bolt', [0, 20, 40, 60].map((x) => cube(big, 10, [x, 0, 0]).solid), big.context());
-    const lone = new StepText();
-    lone.product('딴 부품', [cube(lone, 3).solid], lone.context());
-    const zip = (list: [string, StepText][]) => makeZip(list.map(([name, x]) => ({ name, data: enc(x) })));
-    const open = async (list: [string, StepText][]) => (await parseStepFile('a.zip', zip(list))).scene.warnings ?? [];
-    const asm = '지금 연 것은 조립의 부품 하나일 수 있습니다 — ZIP 안에 다른 파일을 부품으로 놓은 조립 파일이 있습니다: ';
-    const got = await open([['p/asm.stp', w], ['p/bolt.stp', big], ['p/lone.stp', lone]]);
-    expect(got[0]).toMatch(/가장 큰 .bolt|가장 큰 .p\/bolt\.stp/);
-    expect(got[1]).toBe(`${asm}${F('p/asm.stp')}`);
-    expect(openNotice(got)!.text).toBe(got[1]);
-    // 가리킨 파일이 이 ZIP에 없거나 조립이 없으면
-    expect((await open([['asm.stp', w], ['big.stp', big]])).some((x) => x.startsWith(asm))).toBe(false);
-    expect((await open([['lone.stp', lone], ['big.stp', big]])).some((x) => x.startsWith(asm))).toBe(false);
   });
 
   const doc = (w: StepText): StepDoc => createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp' }), ms: 1 });
@@ -377,18 +355,50 @@ describe('554차: 앞뒤 색이 다른 곡면의 한쪽만 덮은 양식', () =>
   const sides = (w: StepText) => stepToScene(w.bytes()).meshes.map((m) => [[...(m.colors ? m.colors.slice(0, 4) : m.color!)], m.backColor ? [...m.backColor] : null]);
   const [RED, GREEN, BLUE, YELLOW] = [[1, 0, 0, 1], [0, 1, 0, 1], [0, 0, 1, 1], [1, 1, 0, 1]];
 
-  it('자리별 덮어쓰기: 앞면만 · 뒷면만이면 다른 쪽은 그대로, 두 쪽을 달리 적으면 저마다, 양쪽(.BOTH.)이면 한 색', () => {
-    const { w, ctx, set, part, usage, psa, base } = build();
+  it.each(['묶음', '묶음 안의 곡면(555차)'])('자리별 덮어쓰기 — %s: 앞면만 · 뒷면만이면 다른 쪽은 그대로, 두 쪽을 달리 적으면 저마다, 양쪽(.BOTH.)이면 한 색', (what) => {
+    const { w, ctx, surf, set, part, usage, psa, base } = build();
+    const to = what === '묶음' ? set : surf;
     const at = [0, 1, 2, 3, 4, 5].map((i) => w.ax2([i * 20, 0, 0]));
     const root = w.product('조립', at, ctx, SR);
     const u = at.map((a, i) => w.place(root, part, a, `u${i}`));
-    const over = (i: number, ...st: number[]) => w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${psa(...st)}),#${set},#${base},(#${u[i]})`);
+    const over = (i: number, ...st: number[]) => w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${psa(...st)}),#${to},#${base},(#${u[i]})`);
     over(1, usage('POSITIVE', [0, 0, 1]));
     over(2, usage('NEGATIVE', [0, 0, 1]));
     over(3, usage('POSITIVE', [0, 0, 1]), usage('NEGATIVE', [1, 1, 0]));
     over(4, usage('BOTH', [0, 0, 1]));
     over(5, usage('POSITIVE', null, 0.5));
     expect(sides(w)).toEqual([[RED, GREEN], [BLUE, GREEN], [RED, BLUE], [BLUE, YELLOW], [BLUE, null], [[1, 0, 0, 0.5], GREEN]]);
+  });
+
+  it('555차: 묶음의 곡면 둘 가운데 하나에 건 자리별 색은 그 곡면만, 앞뒤 색이 다른 묶음이면 앞면만(묶음에 건 색은 전처럼 모두)', () => {
+    for (const two of [false, true]) {
+      const w = new StepText();
+      const ctx = w.context();
+      const face = (z: number) => {
+        const seg = w.add('COMPOSITE_CURVE_SEGMENT', `.CONTINUOUS.,.T.,#${w.add('POLYLINE', `'',(${([[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]] as [number, number][]).map(([x, y]) => `#${w.pt([x, y, z])}`).join()})`)}`);
+        return w.add('CURVE_BOUNDED_SURFACE', `'',#${w.plane([0, 0, z])},(#${w.add('BOUNDARY_CURVE', `'',(#${seg}),.F.`)}),.F.`);
+      };
+      const [a, b] = [face(0), face(5)];
+      const set = w.add('GEOMETRIC_SET', `'',(#${a},#${b})`);
+      const part = w.product('겉', [set], ctx, 'GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION');
+      const psa = (...sides: [string, V3][]) =>
+        w.add('PRESENTATION_STYLE_ASSIGNMENT', `(${sides.map(([side, rgb]) => `#${w.add('SURFACE_STYLE_USAGE', `.${side}.,#${w.add('SURFACE_SIDE_STYLE', `'',(#${w.add('SURFACE_STYLE_FILL_AREA', `#${w.add('FILL_AREA_STYLE', `'',(#${w.add('FILL_AREA_STYLE_COLOUR', `'',#${w.add('COLOUR_RGB', `'',${rgb.map((x) => x.toFixed(1)).join()}`)}`)})`)}`)})`)}`)}`).join()})`);
+      const base = [a, b].map((x) => w.add('STYLED_ITEM', `'',(#${two ? psa(['POSITIVE', [1, 0, 0]], ['NEGATIVE', [0, 1, 0]]) : psa(['BOTH', [1, 0, 0]])}),#${x}`))[0]!;
+      const at = [0, 1, 2, 3].map((i) => w.ax2([i * 20, 0, 0]));
+      const root = w.product('조립', at, ctx, SR);
+      const u = at.map((x, i) => w.place(root, part, x, `u${i}`));
+      const over = (i: number, to: number, side: string) => w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${psa([side, [0, 0, 1]])}),#${to},#${base},(#${u[i]})`);
+      over(1, b, 'POSITIVE');
+      over(2, set, 'BOTH');
+      over(3, b, 'NEGATIVE');
+      const got = stepToScene(w.bytes()).meshes.map((m) => {
+        const c = m.colors ? [...m.colors] : Array.from({ length: m.positions.length / 3 }, () => [...m.color!]).flat();
+        const zs = [0, 5].map((z) => [...Array(c.length / 4).keys()].filter((v) => m.positions[v * 3 + 2]! + (m.origin?.[2] ?? 0) === z));
+        return [...zs.map((vs) => [...new Set(vs.map((v) => c.slice(v * 4, v * 4 + 4).join()))].join(' / ')), m.backColor ? [...m.backColor].join() : '-'];
+      });
+      const [R, B, G] = ['1,0,0,1', '0,0,1,1', two ? '0,1,0,1' : '-'];
+      expect(got).toEqual([[R, R, G], [R, B, G], [B, B, '-'], [R, two ? R : B, G]]);
+    }
   });
 
   it('모든 자리에 거는 덮어쓰기(OVER_RIDING_STYLED_ITEM)도', () => {

@@ -122,7 +122,7 @@ describe('309차 소스 글: 독립 창에서 띠에 기대는 길·안전 영�
       // #6 처음 화면(최근 문서)으로 돌아갈 길·다시 읽기 — 독립 창에서만
       ['앱 설정 새로 고침', /\.\.\.\(standaloneWindow\(\) \? \[\{ label: '새로 고침', run: \(\) => page\.reload\(\) \}\] : \[\]\),\s*\], '앱 설정'\);/],
       // #9 설치 앱 파일 열기
-      ['launchQueue firstFile', /consumeLaunchFiles\(\(files\) => void this\.openFile\(this\.firstFile\(files\)!\)\);/],
+      ['launchQueue openFiles(555차 — 조립과 부품 파일, 아니면 firstFile)', /consumeLaunchFiles\(\(files\) => void this\.openFiles\(files\)\);/],
       // #23·#24(301차 — 지킴)
       ['새 판 알림 새로 고침', /\{ label: '새로 고침', run: \(\) => \(sw\.controller === was \? apply\(\) : page\.reload\(\)\) \}/],
     ];

@@ -16,6 +16,7 @@ import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, pro
 import { fmtCount } from './format';
 import { composing } from './keys';
 import { densityText, nodePath, partRows, type PropRow } from './partinfo';
+import { compared, comparedPoint, placed } from './validation';
 import { accuracyText, inertiaText, MATERIALS, massText, meshNodes, physProps } from './physics';
 
 /** 속성 탭의 물리 속성 묶음(질량 속성 적분 진행에 따라 그것만 고친다 — panel.ts onProps) */
@@ -167,6 +168,27 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
       b.addEventListener('click', () => host.showFileHidden(!d.hiddenShown));
       notes.push(h('div', { class: 'tree-tools' }, b));
     }
+  }
+  // 555차: 파일이 적은 형상 검증 값(그 제품 전체의 것 — 마디 하나를 고르거나 뿌리가 하나인 모형)을 셈한 값과 견준다. 그리지 않은 형상이 있으면 셈한 값이 전체가 아니라 견주지 않는다
+  const only = nodes?.length === 1 ? nodes[0]! : null;
+  const check = only?.props?.check;
+  const mm = sceneMm(d.scene.units);
+  if (check && Number.isFinite(mm)) {
+    const k = 1000 / mm;
+    const why = gone !== null ? '파일이 숨긴 형상이 빠져 견주지 않음' : outside(nodes!) ? '형상이 다른 파일에 있어 견주지 않음' : null;
+    const num = (v: number, dg: number) => f.num(v, dg);
+    const line = (name: string, v: string, verdict: string) =>
+      rows.push(h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, name), h('dd', { class: 'v' }, h('span', { translate: 'no' }, v), h('br'), h('span', { class: 'hint' }, why ?? verdict))));
+    const solid = !pp.closed ? '닫힌 입체가 없어 견주지 않음' : waiting ? '계산 중…' : null;
+    if (check.volume) line('파일이 적은 부피', vol(check.volume * k ** 3), solid ?? compared(check.volume * k ** 3, pp.volume, pp.volumeBound, num));
+    if (check.area)
+      line('파일이 적은 겉넓이', area(check.area * k * k), !(pp.closed + pp.open) ? '그린 면이 없어 견주지 않음' : pp.closed && pp.open ? '닫힌 입체와 열린 면이 섞여 견주지 않음' : compared(check.area * k * k, pp.area, pp.areaExact ? 0 : null, num));
+    if (check.center) {
+      const c = placed(check.center.map((v) => v * k), only!.matrix);
+      const gap = pp.middle ? Math.hypot(...c.map((v, i) => v - pp.middle![i]!)) : 0;
+      line('파일이 적은 무게중심', `${c.map(len).join(f.sep)}${u}`, solid ?? comparedPoint(gap, size, pp.exact, `${len(gap)}${u}`));
+    }
+    notes.push(h('p', { class: 'hint' }, '「파일이 적은」 값은 이 파일을 만든 프로그램이 함께 적은 검증 값입니다. 차가 0.01%(무게중심은 외형 크기의 0.01%)와 셈한 값의 어림 오차 안이면 같음으로 봅니다.'));
   }
   // 554차: 형상이 다른 파일에 있는 부품이 고른 마디(없으면 모형) 아래에 있으면 — 전에는 그 부품을 골라도 「닫힌 입체가 없어 …(열린 면·얇은 판)」이었다
   const away = !!nodes && outside(nodes);

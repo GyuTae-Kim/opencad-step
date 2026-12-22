@@ -160,6 +160,8 @@ export interface PhysProps {
   areaExact: boolean;
   /** 무게중심(질량이 있으면 질량, 아니면 부피 가중 — 장면 좌표), 닫힌 그물이 없으면 null */
   centroid: V3 | null;
+  /** 555차: 밀도와 상관없는 무게중심(부피 가중 — 파일이 적은 형상 검증 값과 견준다) */
+  middle: V3 | null;
   /** 질량(kg) — 밀도를 아는 닫힌 그물이 하나도 없으면 null */
   mass: number | null;
   /** 밀도를 몰라 질량에서 빠진 닫힌 그물 수 */
@@ -336,7 +338,8 @@ export function physProps(
     } else noDensity++;
   }
   const useMass = massKnown > 0 && noDensity === 0 && mass > 0;
-  const centroid: V3 | null = useMass ? [wm[0] / mass, wm[1] / mass, wm[2] / mass] : volume > 0 ? [wv[0] / volume, wv[1] / volume, wv[2] / volume] : null;
+  const middle: V3 | null = volume > 0 ? [wv[0] / volume, wv[1] / volume, wv[2] / volume] : null;
+  const centroid: V3 | null = useMass ? [wm[0] / mass, wm[1] / mass, wm[2] / mass] : middle;
   // 무게중심 기준으로 옮기고(평행축 — q 기준 J에서 m·(c − q)(c − q)ᵀ를 뺀다) 관성 텐서 I = tr(K)·E − K, 단위 kg·m²
   let inertia: Inertia | null = null;
   if (useMass && centroid && Number.isFinite(m2)) {
@@ -353,6 +356,7 @@ export function physProps(
     area,
     areaExact: areaExact && meshes.length > 0,
     centroid,
+    middle,
     mass: massKnown ? mass : null,
     noDensity,
     closed,

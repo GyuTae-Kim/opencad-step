@@ -16,6 +16,8 @@ export interface EdgePick {
   edge: number;
   /** EDGE_CURVE STEP 번호 */
   stepId: number;
+  /** 555차: 이은 문서면 그 번호의 파일 */
+  file?: string;
   /** line·circle·ellipse·bspline·other */
   kind: string;
   /** 윤곽선 선분 범위(Viewer3d.highlightRanges의 edges) */

@@ -7,7 +7,9 @@
  * 61차: 코어가 장면을 받을 때 깨진 입력을 빼거나 고쳐 그린 알림(코어 0.50.0 onSceneIssues)도 경고 목록에 한 줄씩(sceneIssueLines — 종류마다 묶어서)
  */
 import type { SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
-import { ALL_SHOWN, OUTSIDE, TRUNCATED_WARNING, ZIP_ASSEMBLY } from '../messages';
+import { ALL_SHOWN, OUTSIDE, TOGETHER, TRUNCATED_WARNING, UNREAD, UNUSED } from '../messages';
+import type { JoinedPart } from '../part21';
+import { joinedNote } from './entityid';
 import { fmtCount } from './format';
 import { clipText } from './ftext';
 
@@ -55,17 +57,19 @@ export function sceneIssueLines(issues: readonly SceneIssue[]): string[] {
   return out;
 }
 
-/** 알림 글과 보이는 시간(ms). 경고가 없으면 null */
-export function openNotice(warnings: readonly string[]): { text: string; ms: number } | null {
+/** 알림 글과 보이는 시간(ms), 뒤에 따로 번역되는 조각(more) · 경고가 아닌 알림의 꼴(kind). 경고가 없으면 null */
+export function openNotice(warnings: readonly string[], joined?: readonly JoinedPart[]): { text: string; ms: number; more?: string; kind?: 'info' } | null {
   if (warnings.includes(TRUNCATED_WARNING)) return { text: '파일이 중간에 끊긴 것 같습니다 — 읽은 데까지만 보입니다. 파일을 다시 받아 여십시오.', ms: 6000 };
   for (const w of warnings) {
     const m = /^조립 자리가 (\d+)개를 넘어/.exec(w);
     if (m) return { text: `조립 자리가 ${fmtCount(Number(m[1]))}개를 넘어 앞부분만 보입니다 — 같은 하위 조립을 층마다 거듭 쓴 파일일 수 있습니다(패널의 "정보" 탭).`, ms: 8000 };
   }
-  // 554차: 형상이 다른 파일에 있는 부품 · ZIP 안에 따로 있는 조립 파일은 수가 아니라 이름까지 — 전에는 말없이 빠지거나 부품 하나만 열렸다. 긴 목록의 나머지는 정보 탭에
-  const names = [OUTSIDE, ZIP_ASSEMBLY].map((s) => warnings.find((w) => w.startsWith(s))).find((w) => w);
-  if (names) return { text: clipText(names, 300), ms: 10000 };
+  // 554차: 형상이 다른 파일에 있는 부품은 수가 아니라 이름까지 — 전에는 말없이 빠졌다. 긴 목록의 나머지는 정보 탭에.
+  // 555차: 부품 파일을 이어 연 조립은 모자란 부품, 그다음 읽지 못한 파일 · 쓰지 않은 파일. 알릴 것이 없으면 이었다는 것(경고가 아니다)
+  const names = [OUTSIDE, UNREAD, UNUSED].map((s) => warnings.find((w) => w.startsWith(s))).find((w) => w);
+  if (names) return { text: clipText(names, 300), ms: 10000, ...(names.startsWith(OUTSIDE) ? { more: TOGETHER } : {}) };
   // 551차: 숨긴 형상만 든 파일을 그대로 보인 것은 수가 아니라 그 글로
   if (warnings.includes(ALL_SHOWN)) return { text: ALL_SHOWN, ms: 8000 };
+  if (!warnings.length && joined) return { text: joinedNote(joined), ms: 5000, kind: 'info' };
   return warnings.length ? { text: `해석기 경고 ${fmtCount(warnings.length)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, ms: 3500 } : null;
 }

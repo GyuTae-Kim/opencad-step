@@ -33,6 +33,8 @@ import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, fileLaye
 import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
+import { OUTSIDE, TOGETHER } from '../messages';
+import { entityId, entityOf, joinedParts } from './entityid';
 import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
@@ -86,6 +88,8 @@ const SHARE_LIMIT = 200 * 1024 * 1024;
 const SHARE_HINT = '받는 사람이 설치 없이 브라우저에서 바로 보는 HTML 파일 하나로 저장합니다. 보기 화면은 인터넷에서 OpenCAD 앱을 불러옵니다. 파일이 그대로 들어가므로 받는 사람이 원본 파일도 꺼낼 수 있습니다.';
 // The initial title comes from the shared site metadata generated into HTML.
 const APP_TITLE = document.title;
+/** 555차: 함께 고른 파일 여럿을 묶은 ZIP(openFiles)의 읽기 → 다시 읽어도(곡면 품질 등) 이어 갈 알림(쓰지 않은 파일 이름 등) */
+const readNotes = new WeakMap<object, string[]>();
 /** 뷰 큐브 한 변(CSS 화소): 넓은 화면은 코어 기본, 좁은 화면(760px 미만)은 작게 */
 const WIDE_CUBE = 112;
 const NARROW_CUBE = 76;
@@ -413,11 +417,12 @@ export class StepApp {
 
     // ── 제목 막대 ──
     // 휴대폰은 accept의 확장자(.stp 등)를 시스템 형식으로 못 바꾸면 파일을 흐리게 해 못 고르게 한다(iOS) — 거르지 않고 고른 뒤 앞부분을 보고 가린다
-    this.fileInput = h('input', { type: 'file', accept: this.coarse?.matches ? null : OPEN_ACCEPT, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+    // 555차: 여럿을 함께 고를 수 있다(조립과 부품 파일 — openFiles)
+    this.fileInput = h('input', { type: 'file', multiple: true, accept: this.coarse?.matches ? null : OPEN_ACCEPT, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
     this.fileInput.addEventListener('change', () => {
-      const f = this.fileInput.files?.[0];
+      const files = [...(this.fileInput.files ?? [])];
       this.fileInput.value = '';
-      if (f) void this.openFile(f);
+      if (files.length) void this.openFiles(files);
     });
     // 220차: 말풍선 키 글을 단축키 값과 같게(⌘ — 앱 말풍선 다수 꼴 「Ctrl·⌘+」)
     const openBtn = iconButton('open', '열기', { title: 'STEP 파일 열기 (Ctrl·⌘+O)', cls: 'primary' });
@@ -727,7 +732,7 @@ export class StepApp {
    * again(225차): 받지 못한 조각 오류 알림의 「다시 시도」 — 최근 문서만(저장한 파일을 다시 읽는다). 고르기·끌어다 놓기·연결 프로그램·넣은 쪽이 넘긴 파일은
    * 앱이 바이트를 따로 두지 않아(잘 연 뒤에야 최근 문서에 남긴다) 없음 — 「다시 여십시오」, 301차부터 받지 못한 조각이면 「새로 고침」(load·loadFailed)
    */
-  async openFile(file: File, remember = true, again?: () => unknown): Promise<boolean> {
+  async openFile(file: File, remember = true, again?: () => unknown, notes?: string[]): Promise<boolean> {
     // 255차: 여는 입구의 차례(openSeq)
     const turn = ++this.openSeq;
     const attempt = beginOpen('local', file.name.split('.').pop() ?? 'other');
@@ -763,7 +768,9 @@ export class StepApp {
         return false;
       }
     }
-    const ok = await this.load(file.name, () => file.arrayBuffer(), 'local', attempt, null, again);
+    const read = () => file.arrayBuffer();
+    if (notes) readNotes.set(read, notes);
+    const ok = await this.load(file.name, read, 'local', attempt, null, again);
     // 최근 문서 항목(같은 이름·크기)에 남긴 분해 손질을 받고, 이 문서에서 끌어 옮긴 것을 그 항목에 남긴다
     const d = ok ? this.doc : null;
     if (d) {
@@ -780,6 +787,37 @@ export class StepApp {
         if (saved) void this.refreshRecent();
       });
     return ok;
+  }
+
+  /**
+   * 555차: 함께 받은 파일들(고르기 · 끌어 놓기 · 연결 프로그램 · 넣은 쪽). 이름으로 열 만한 것이 여럿이면 워커가 조립과 그 부품 파일을 찾아 묶고(bundle.ts), 그 묶음을 연다 —
+   * 형상이 다른 파일에 있는 부품이 제자리에 놓인다. 조립이 없으면 전처럼 하나만(firstFile)
+   */
+  async openFiles(files: File[], remember = true): Promise<boolean> {
+    const many = files.filter((x) => isOpenableName(x.name));
+    if (many.length > 1) {
+      const name = many[0]!.name;
+      const turn = ++this.openSeq;
+      const seq = ++this.loadSeq;
+      this.abort?.abort();
+      this.client.cancel();
+      const show = (fraction: number, stage: string) => seq === this.loadSeq && this.setLoading({ name, fraction, stage: stageLabel(stage) });
+      show(0, '파일 읽는 중');
+      try {
+        const got = await this.client.bundle(many, show);
+        // 기다리는 사이 다른 것을 열기 시작했으면(255차 차례) 버린다
+        if (seq !== this.loadSeq || turn !== this.openSeq) return false;
+        if (got) return await this.openFile(new File([got.blob], got.name), remember, undefined, got.notes);
+      } catch (e) {
+        if (seq !== this.loadSeq || e instanceof ParseCancelled) return false;
+        this.showError([`${isolateText(name)}: 함께 고른 파일을 읽지 못했습니다.`, friendlyError(errorText(e))]);
+        return false;
+      } finally {
+        if (seq === this.loadSeq) this.setLoading(null);
+      }
+    }
+    const f = this.firstFile(files);
+    return !!f && this.openFile(f, remember);
   }
 
   /**
@@ -1187,6 +1225,8 @@ export class StepApp {
         attempt.error('empty');
         throw Object.assign(new Error('그릴 형상(B-rep·삼각형)을 찾지 못했습니다.'), { detail: emptyReason(res.scene) });
       }
+      // 555차: 함께 고른 파일을 묶은 것이면 묶음에 담지 않은 파일의 알림도
+      res.scene.warnings?.unshift(...(readNotes.get(read) ?? []));
       left = !!(res.props || res.surfaces);
       shown = true;
       // 510차(Apple HIG Progress indicators — SKP 504차와 같게): 첫 문서가 3D 보기 코어를 아직 받는 중이면 얼마나 걸릴지 모르므로 모름 꼴.
@@ -1212,8 +1252,8 @@ export class StepApp {
       this.say(`${isolateText(name)}을(를) 열었습니다.`, !carry);
       this.startProps(doc);
       // 끊긴 파일·조립 자리 상한·그 밖의 경고 알림(뷰어 조각의 opennotice.ts — 58차에 앱 입구에서 옮김)
-      const note = this.ent!.openNotice(res.scene.warnings ?? []);
-      if (note) this.toast(note.text, 'warn', note.ms);
+      const note = this.ent!.openNotice(res.scene.warnings ?? [], joinedParts(res.scene));
+      if (note) this.toast(note.more ? [note.text, note.more] : note.text, note.kind ?? 'warn', note.ms);
       attempt.success();
       done = true;
       return true;
@@ -1231,7 +1271,7 @@ export class StepApp {
       if (left) this.client.dispose();
       // 조각마다 따로 번역되게(파일 이름은 그대로) 문장 단위로 나눠 보인다
       const detail = (e as { detail?: string } | null)?.detail;
-      const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e), shown), ...(detail ? [detail] : [])];
+      const parts = [`${isolateText(name)}: 파일을 열지 못했습니다.`, friendlyError(errorText(e), shown), ...(detail ? [detail] : []), ...(detail?.startsWith(OUTSIDE) ? [TOGETHER] : [])];
       // 225차(WCAG 3.3.1): 조각을 받지 못했고 다시 열 길이 있으면 오류 알림에 「다시 시도」(그 문서 열기를 처음부터 — 또 받지 못하면 「새로 고침」, dom.ts loadFailed)
       // 301차: 다시 열 길이 없는 파일(고르기·끌어 놓기·연결 프로그램)도 받지 못한 조각이면 「새로 고침」(새 판 배포 뒤 옛 조각은 다시 열어도 또 404 — loadFailed)
       // 310차: 연결이 끊긴 때는 새로 고침 대신(loadFailed) 「연결되면 다시」 조각(n)을 뒤에 — 조각마다 번역
@@ -1582,13 +1622,13 @@ export class StepApp {
       // 524차: 원환 작은 반지름 · 원뿔 반각도(측정 기록 CSV의 값 칸이 측정 띠의 주요 치수와 같게 — export.ts measureRows)
       if (d.face) {
         const { radius, minorRadius, halfAngleDeg } = d.face;
-        logMeasure(d, { type: 'face', kind: d.face.kind, stepId: d.face.stepId, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), area: d.face.area, perimeter: d.face.perimeter, exact: d.face.exact });
+        logMeasure(d, { type: 'face', kind: d.face.kind, ...entityId(d.face), ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), area: d.face.area, perimeter: d.face.perimeter, exact: d.face.exact });
       }
       // 525차: 타원 짧은 반지름 · 원호(한 바퀴가 아닌 원)의 호 각도(측정 기록 CSV 모서리 줄의 종류 칸이 측정 띠 measure.ts edgeSummary와 같게)
       if (d.edge) {
         const { radius, minorRadius, sweepDeg } = d.edge;
         const arc = sweepDeg !== undefined && !isFullCircle(d.edge);
-        logMeasure(d, { type: 'edge', kind: d.edge.kind, stepId: d.edge.stepId, length: d.edge.length, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(arc ? { sweepDeg } : {}) });
+        logMeasure(d, { type: 'edge', kind: d.edge.kind, ...entityId(d.edge), length: d.edge.length, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(arc ? { sweepDeg } : {}) });
       }
     }
     // 면·모서리를 골랐으면 그것만(나무에서는 부품이 골라져 있다), 부품 단위는 숨기기·격리·맞춰 보기가 쓰는 것(그 마디 아래 몸체 모두 — 몸체가 여럿인 부품도 통째로)
@@ -1617,7 +1657,7 @@ export class StepApp {
     const ep = e < 0 ? null : edgeDetails(mesh, table, e, ex.kinds);
     // 곡선 계산 조각을 받았으면 가운데 점은 곡선 위(곡선 길이 가운데 — 개체 측정의 가운데 점 붙잡기도)
     if (ep && ep.kind !== 'line') ep.mid = this.curveSnapFor(d)?.mid(mesh, table, e) ?? ep.mid;
-    return ep;
+    return ep && Object.assign(ep, entityOf(ex.joined, ep.stepId));
   }
 
   /** 누른 삼각형의 B-rep 면(면 표가 없거나 못 찾으면 null) */
@@ -1630,7 +1670,8 @@ export class StepApp {
     if (!mesh || !table) return null;
     const tri = p.raw ?? p.index;
     const f = faceAt(table, tri);
-    return f < 0 ? null : faceDetails(mesh, table, f, fx.kinds);
+    const fp = f < 0 ? null : faceDetails(mesh, table, f, fx.kinds);
+    return fp && Object.assign(fp, entityOf(fx.joined, fp.stepId));
   }
 
   // ───────────────────────── 단면 ─────────────────────────
@@ -3319,7 +3360,7 @@ export class StepApp {
     if (!d || !d.pmi.semantic.length) return;
     const rows: (string | number)[][] = [[translateUi('종류'), translateUi('이름'), translateUi('값'), translateUi('이어진 면 수'), 'STEP #']];
     // 226차: 종류 이름 표는 뷰어 조각(pmiview.ts — 문서가 있으면 조각도 있다: 문서는 showDoc에서만 두고 그 앞에 뷰어를 만든다)
-    for (const x of d.pmi.semantic) rows.push([translateUi(this.ent!.semanticLabel(x.type)), x.name, x.value, x.faces?.length ?? 0, x.stepId]);
+    for (const x of d.pmi.semantic) rows.push([translateUi(this.ent!.semanticLabel(x.type)), x.name, x.value, x.faces?.length ?? 0, x.file ? `${x.stepId} (${x.file})` : x.stepId]);
     const x = await this.exporter(() => this.copyPmiCsv());
     if (!x) return;
     if (this.doc !== d) return;
@@ -4011,6 +4052,8 @@ export class StepApp {
         this.toast('놓은 것에서 파일을 받지 못했습니다 — 파일 열기로 여십시오.', 'warn', 8000);
         return;
       }
+      // 555차: 열 만한 것이 여럿이면 조립과 부품 파일일 수 있다
+      if (files.filter((x) => isOpenableName(x.name)).length > 1) return void this.openFiles(files);
       const f = this.firstFile(files);
       // 문서를 연 채 놓은 JSON은 분해 손질 파일로 받는다. 259차: 차례대로 — 앞 놓기를 끝까지 마친 뒤(막대 열고 닫기를 그 놓기가 쥔다 — 앞 파일을 읽는 사이 또 놓으면
       // 앞 것이 막대를 닫아 뒤 것이 알림 없이 버려졌다). 줄은 거절되지 않게 둔다(하나가 던져도 다음 놓기는 받는다 — 까닭은 콘솔에)
@@ -4603,8 +4646,8 @@ export class StepApp {
       pickUnit: this.pickUnit,
       multiPick: this.multiPick,
       selection: d ? selectionItemIds(d) : [],
-      face: d?.face ? { kind: d.face.kind, stepId: d.face.stepId, area: d.face.area, boundarySegments: d.face.boundary.length / 6 } : null,
-      edge: d?.edge ? { kind: d.edge.kind, stepId: d.edge.stepId, length: d.edge.length, radius: d.edge.radius ?? null, segments: d.edge.segCount } : null,
+      face: d?.face ? { kind: d.face.kind, ...entityId(d.face), area: d.face.area, boundarySegments: d.face.boundary.length / 6 } : null,
+      edge: d?.edge ? { kind: d.edge.kind, ...entityId(d.edge), length: d.edge.length, radius: d.edge.radius ?? null, segments: d.edge.segCount } : null,
       lines: d?.scene.lines.length ?? 0,
       layers: d?.layers.length ?? 0,
       pmi: d?.pmi.presentations.length ?? 0,
@@ -4657,7 +4700,7 @@ export class StepApp {
       }, undefined, { onVisible: whenVisible });
     }
     // 309차: 여럿(한 번에 「연결 프로그램」)이면 끌어 놓기와 같은 firstFile — 전에는 첫 파일만 말없이(STEP이 아니면 그 파일을 열다 실패)
-    consumeLaunchFiles((files) => void this.openFile(this.firstFile(files)!));
+    consumeLaunchFiles((files) => void this.openFiles(files));
     // 다른 웹페이지에 넣었을 때(iframe) 부모 페이지가 넘긴 파일(공용 도구 embed/app): 열기를 마치면 풀리는 Promise를 돌려주고, 최근 문서에는 남기지 않는다.
     // 확장자 거르개(accept — 준비 글 accept·STEP이 아닌 파일은 부모에게 unsupported)는 넣는 쪽 페이지와의 약속이라 그대로(NC·SKP·DWG와 같음 — 그때 틀 화면은 조용하다, README 남은 일).
     // 303차 (나): 크기 상한(공용 도구 기본 1 GiB — 말없이 too-large)은 푼다(2026-11-02 크기로 거절하지 않음). 여럿이면 끌어 놓기와 같은 길(firstFile — 이름으로 열 만한 첫 파일·
@@ -4667,8 +4710,7 @@ export class StepApp {
     acceptEmbeddedFiles(
       (files) => {
         if (!document.hasFocus()) (document.activeElement as HTMLElement | null)?.blur();
-        const f = this.firstFile(files)!;
-        return this.openFile(f, false);
+        return this.openFiles(files, false);
       },
       { accept: EMBED_ACCEPT, maxBytes: Infinity },
     );

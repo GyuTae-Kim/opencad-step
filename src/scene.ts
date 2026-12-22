@@ -18,16 +18,17 @@ import { readLayers } from './layers';
 import { type ExternalFile, outsideWarning, readExternalFiles, uriFile } from './extfiles';
 import { ALL_HIDDEN, TRUNCATED_WARNING } from './messages';
 import { frameMatrix, identity, invert, isIdentity, makeFrame, type M4, mul, normalize, transformPoint, type V3 } from './math';
-import { isA, num, partOf, refId, refList, StepFile, StepRef, text } from './part21';
+import { isA, type JoinedPart, num, partOf, refId, refList, StepFile, StepRef, text } from './part21';
 import { scaleProps } from './massprops';
 import { DEFAULT_PROPS_BUDGET, MassPropsJob, type PropsBudget, type PropsResult, type PropsTarget } from './propsjob';
 import { findAnnotations, productDefinitionOf, semanticPmi, type StepPmiSemantic } from './pmi';
 import { styleTextHeight, textLiterals, textSegments } from './pmitext';
 import type { Surface } from './surfaces';
 import type { GlyphSource } from './strokefont';
-import { atPlace, readProductProps, type StepProductProps } from './props';
+import { atPlace, joinProps, readProductProps, type StepProductProps } from './props';
 import { readSavedViews } from './savedviews';
-import { type ContextColor, overColor, readStyles } from './styles';
+import { type ContextColor, overColor, readStyles, type SideStyle } from './styles';
+import { drawable, readStructure } from './structure';
 import { type ContextUnits, contextUnits, DEFAULT_UNITS, oldSceneUnitOf, sceneUnitMm, sceneUnitOf } from './units';
 import { isWireItemType, type WireGeom, WireSampler } from './wire';
 
@@ -141,6 +142,8 @@ export interface StepPmiPresentation {
   model?: string;
   /** STEP 인스턴스 번호 */
   stepId: number;
+  /** 555차(화면): 이은 문서면 그 번호의 파일 */
+  file?: string;
 }
 
 /** 저장된 보기(장면 좌표·단위) */
@@ -180,6 +183,8 @@ export interface StepMeta {
   /** 제품별 인스턴스 수 */
   productCounts: { name: string; productId: string; instances: number }[];
   entityCount: number;
+  /** 555차: 조립과 부품 파일을 이은 문서면 그 파일들(조립 파일이 앞) — 개체 번호를 그 파일의 번호로 보이는 데 쓴다 */
+  joined?: JoinedPart[];
   stats: {
     solids: number;
     faces: number;
@@ -231,7 +236,7 @@ const DEFAULT_COLOR: Rgba = [0.75, 0.75, 0.78, 1];
  * STEP 바이트 → 장면. 닫힌 입체의 질량 속성(면 표 props)은 삼각화를 마친 뒤 끝까지 적분해 넣는다(props: false면 없다).
  * 장면을 먼저 보이고 질량 속성은 나중에 구하려면 stepToSceneDeferred
  */
-export function stepToScene(bytes: Uint8Array, opts: StepOptions = {}): Scene3d {
+export function stepToScene(bytes: Uint8Array | StepFile, opts: StepOptions = {}): Scene3d {
   const { scene, props } = stepToSceneDeferred(bytes, opts);
   if (props) {
     props.run();
@@ -282,12 +287,15 @@ export function applyProps(scene: Scene3d, results: readonly PropsResult[], job?
   }
 }
 
-/** STEP 바이트 → 장면과 질량 속성 적분 거리(적분은 부르는 쪽이 MassPropsJob.run으로 — 앱 워커는 문서를 보인 뒤 나눠서) */
-export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): DeferredScene {
+/**
+ * STEP 바이트 → 장면과 질량 속성 적분 거리(적분은 부르는 쪽이 MassPropsJob.run으로 — 앱 워커는 문서를 보인 뒤 나눠서).
+ * 555차: 조립과 부품 파일을 이은 문서(join.ts)면 바이트 대신 그 문서를 받는다
+ */
+export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOptions = {}): DeferredScene {
   const t0 = now();
   const progress = opts.onProgress ?? (() => {});
   progress(0, '읽기');
-  const f = new StepFile(bytes);
+  const f = bytes instanceof StepFile ? bytes : new StepFile(bytes);
   const tParse = now();
   progress(0.05, '구조');
   const warnings: string[] = [];
@@ -375,96 +383,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   };
 
   // ── 제품 구조 ──
-  const pdReps = new Map<number, number[]>(); // PRODUCT_DEFINITION → 표현
-  const repOwner = new Map<number, number>(); // 표현 → PRODUCT_DEFINITION
-  /** 제품 고리(제품 정의 모양·그 정의)를 읽지 못한 모양 정의 표현의 표현 — 끝에 어느 길로도 그려지지 않았으면 읽지 못해 뺀 부분으로 센다(398차) */
-  const unlinkedReps: number[] = [];
-  for (const id of f.idsOfType('SHAPE_DEFINITION_REPRESENTATION')) {
-    const e = f.get(id);
-    if (!e) continue;
-    const pds = f.get(refId(e.args[0]));
-    const r = refId(e.args[1]);
-    if (!pds || !r) {
-      if (r) unlinkedReps.push(r);
-      continue;
-    }
-    const def = refId(pds.args[2]);
-    if (!f.get(def)) {
-      unlinkedReps.push(r);
-      continue;
-    }
-    const dt = f.typeOf(def);
-    if (!dt.startsWith('PRODUCT_DEFINITION') || dt.startsWith('PRODUCT_DEFINITION_SHAPE')) continue;
-    // 533차: 표현 하나인 제품(대개)은 꼭 맞는 배열 — 빈 배열에 push하면 칸 17개를 잡아 부품마다 장면을 만드는 동안 쥐었다
-    const l = pdReps.get(def);
-    if (l) l.push(r);
-    else pdReps.set(def, [r]);
-    if (!repOwner.has(r)) repOwner.set(r, def);
-  }
-  const srrLinks = new Map<number, number[]>();
-  for (const id of f.idsOfType('SHAPE_REPRESENTATION_RELATIONSHIP')) {
-    const e = f.get(id);
-    if (!e) continue;
-    if (e.parts && partOf(e, 'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION')) continue;
-    const args = e.parts ? (partOf(e, 'REPRESENTATION_RELATIONSHIP')?.args ?? partOf(e, 'SHAPE_REPRESENTATION_RELATIONSHIP')?.args ?? []) : e.args;
-    const r1 = refId(args[2]);
-    const r2 = refId(args[3]);
-    if (!r1 || !r2) continue;
-    for (const [a, b] of [
-      [r1, r2],
-      [r2, r1],
-    ] as const) {
-      let l = srrLinks.get(a);
-      if (!l) srrLinks.set(a, (l = []));
-      l.push(b);
-    }
-  }
-  /** 표현들과 같은 좌표로 이어진 표현들(다른 제품의 표현은 넘지 않는다 — pd가 없으면 제품의 표현은 모두 넘지 않음) */
-  const linkedReps = (start: readonly number[], pd: number | undefined): number[] => {
-    const seen = new Set<number>(start);
-    const queue = [...start];
-    while (queue.length) {
-      const r = queue.shift()!;
-      for (const o of srrLinks.get(r) ?? []) {
-        if (seen.has(o)) continue;
-        const owner = repOwner.get(o);
-        if (owner !== undefined && owner !== pd) continue;
-        seen.add(o);
-        queue.push(o);
-      }
-    }
-    return [...seen];
-  };
-  /** 제품의 표현들(같은 좌표로 이어진 것 포함, 다른 제품의 표현은 넘지 않는다) */
-  const repsOfPd = (pd: number): number[] => linkedReps(pdReps.get(pd) ?? [], pd);
-
-  interface Usage {
-    nauo: number;
-    child: number;
-    name: string;
-  }
-  const children = new Map<number, Usage[]>();
-  const isChild = new Set<number>();
-  for (const id of f.idsOfType('NEXT_ASSEMBLY_USAGE_OCCURRENCE')) {
-    const e = f.get(id);
-    if (!e) continue;
-    const parent = refId(e.args[3]);
-    const child = refId(e.args[4]);
-    if (!parent || !child) continue;
-    let l = children.get(parent);
-    if (!l) children.set(parent, (l = []));
-    l.push({ nauo: id, child, name: text(e.args[1]) || text(e.args[0]) || text(e.args[5]) });
-    isChild.add(child);
-  }
-  // NAUO → 자리 변환 관계
-  const nauoRel = new Map<number, number>();
-  for (const id of f.idsOfType('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION')) {
-    const e = f.get(id);
-    if (!e) continue;
-    const pds = f.get(refId(e.args[1]));
-    if (!pds) continue;
-    nauoRel.set(refId(pds.args[2]), refId(e.args[0]));
-  }
+  const { pdReps, repOwner, unlinkedReps, srrLinks, linkedReps, repsOfPd, children, isChild, nauoRel } = readStructure(f);
 
   const productName = (pd: number): { name: string; id: string } => {
     const e = f.get(pd);
@@ -674,8 +593,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       }
     return got;
   };
-  /** 552차: 면을 대상으로 한 자리별 덮어쓰기가 있는지(없으면 자리마다 면 표를 훑지 않는다) */
-  const faceOverrides = [...overridesOf.keys()].some((x) => /(^|_)FACE(_SURFACE)?$/.test(f.typeOf(x)));
+  /** 552차: 면을 대상으로 한 자리별 덮어쓰기가 있는지(없으면 자리마다 면 표를 훑지 않는다). 555차: 묶음(GEOMETRIC_SET) 안의 곡선 경계 곡면도 면 표의 면이다 */
+  const faceOverrides = [...overridesOf.keys()].some((x) => /(^|_)FACE(_SURFACE)?$|^CURVE_BOUNDED_SURFACE$/.test(f.typeOf(x)));
   /** 같은 그물에 같은 면 덮어쓰기를 한 자리끼리 나눠 쓰는 정점 색 */
   const paintCache = new Map<ItemMesh, Map<string, Float32Array>>();
   /**
@@ -685,11 +604,13 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
    */
   const paintFaces = (m: ItemMesh, color: Rgba, body: ContextColor | undefined): Float32Array | null => {
     const t = m.faceTable;
-    const hit: [number, ContextColor][] = [];
+    const hit: [number, SideStyle][] = [];
     if (faceOverrides && t) {
       for (let k = 0; k < t.stepIds.length; k++) {
         const o = contextOverride(t.stepIds[k]!);
-        if (o) hit.push([k, o]);
+        // 555차: 앞뒤 색이 다른 묶음이면 앞에 보이는 쪽 것만(뒷면 색은 코어가 그물마다 하나라 면 하나만 바꿀 수 없다)
+        const s = o?.sides && m.backColor && m.sided ? o.sides[m.sided < 0 ? 1 : 0] : o;
+        if (s) hit.push([k, s]);
       }
     }
     const base = body?.color ? undefined : m.colors;
@@ -843,7 +764,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const id = off ? `step-h${++hiddenSeq}` : `step-${++meshSeq}`;
     const itemName = text(f.get(item)?.args[0]);
     // 자리별 덮어쓰기(이 항목 또는 따라온 표현): 파일 색보다 앞선다
-    const ov = over(contextOverride(item), curOverride);
+    // 555차: 곡면 하나뿐인 묶음은 그 곡면에 건 것이 곧 묶음에 건 것(뒷면 색까지)
+    const lone = faceOverrides && m.backColor && m.faceTable?.stepIds.length === 1 ? contextOverride(m.faceTable.stepIds[0]!) : undefined;
+    const ov = over(over(lone, contextOverride(item)), curOverride);
     const base = m.color ?? styles.colors.get(item) ?? inheritedColor ?? DEFAULT_COLOR;
     const color: Rgba = ov ? (ov.color ? [ov.color[0], ov.color[1], ov.color[2], Math.min(ov.color[3], ov.alpha)] : [base[0], base[1], base[2], Math.min(base[3], ov.alpha)]) : base;
     const mesh: Mesh3d = {
@@ -1097,7 +1020,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     under -= off;
     repPath.delete(repId);
   };
-  const productProps = guard(new Map<number, StepProductProps>(), () => readProductProps(f));
+  const productProps = guard(new Map<number, StepProductProps>(), () => joinProps(f, readProductProps(f)));
   const makeNode = (pd: number, instanceName?: string, nauo = 0): StepProductNode => {
     placed++;
     const pn = productName(pd);
@@ -1136,6 +1059,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
     path.add(pd);
     if (!pdWorld.has(pd)) pdWorld.set(pd, matrix);
+    // 555차: 이 자리에 선 부품 파일의 제품(그 파일의 PMI · 저장된 보기가 여기에 놓인다)
+    for (let b = f.joined?.stands.get(pd)?.pd; b && !pdWorld.has(b); b = f.joined!.stands.get(b)?.pd) pdWorld.set(b, matrix);
     if (!isIdentity(matrix) && !node.matrix) node.matrix = Array.from(matrix);
     const reps = repsOfPd(pd);
     for (const r of reps) visitRep(r, matrix, node, pd, depth, color);
@@ -1204,7 +1129,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   });
   const outsideParts = new Map<number, { name: string; files: ExternalFile[] }>();
   if (outside.size) {
-    const shaped = (pd: number): boolean => repsOfPd(pd).some((r) => rep(r)?.items.some((it) => isMeshableType(f.typeOf(it)) || f.typeOf(it) === 'MAPPED_ITEM' || isWireItemType(f, it)));
+    const shaped = (pd: number): boolean => repsOfPd(pd).some((r) => drawable(f, r));
+    // 555차: 이은 부품 파일도 형상을 또 다른 파일에 두었으면 모자란 것은 그 파일
+    for (const [a, s] of f.joined?.stands ?? []) if (s.pd && outside.has(s.pd)) outside.set(a, outside.get(s.pd)!);
     const tell = (n: StepProductNode): boolean => {
       let has = n.meshIds.length > 0 || !!n.lineIds || n.hidden !== undefined || shaped(n.def!);
       for (const c of n.children) if (tell(c)) has = true;
@@ -1323,8 +1250,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     for (const g of out.keys()) out.set(g, rank.get(g)!);
     return out;
   };
-  // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현)
-  if (!meshes.length) {
+  // 제품 구조 밖의 형상(구조가 없거나 이어지지 않은 표현). 555차: 이은 문서에서는 이 조립이 쓰지 않은 것이라 그리지 않는다
+  if (!meshes.length && !f.joined) {
     const mappedReps = new Set<number>();
     for (const id of f.idsOfType('REPRESENTATION_MAP')) {
       const e = f.get(id);
@@ -1378,7 +1305,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   // 429차: 깊이 상한에서 멈춘 조립이 있으면 타지 않는다 — 그 입체는 멈춘 자리 아래 표현 안에 있어 원점에 그리게 된다(깊이 경고에 셈)
   // 430차: 장면 한도에 걸린 파일도 같다 — 그 입체는 한도 밖 부품의 표현 안에 있다(장면 한도 경고에 듦)
   // 551차: 숨긴 형상만 그린 판(StepOptions.hidden)도 이 길을 탄다 — 그리지 않은 판과 같은 입체가 나오게
-  if (!meshSeq && !deepCut && !capped) {
+  if (!meshSeq && !deepCut && !capped && !f.joined) {
     const lone: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     const used = new Set<number>();
     // 431차: 자리 변환을 읽지 못한 쓰임 아래 부품의 표현에 든 입체도 원점에 그리지 않는다(읽지 못해 뺀 부분에 셈)
@@ -1403,7 +1330,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   if (wantPmi) {
     const anns = guard([], () => findAnnotations(f, (id) => rep(id)?.items ?? null));
     // 417차: 규격 밖 PMI 값(수 아님·뒤집힌 ± 공차·음수 기하 공차 크기)은 그 값만 빼고 읽지 못해 뺀 부분으로 센다(전: 「?」·뒤집힌 공차를 말없이)
-    const semantic = guard([], () => semanticPmi(f, undefined, () => partErrors++));
+    const allSemantic = guard([], () => semanticPmi(f, undefined, () => partErrors++));
+    // 555차: 이은 부품 파일에 함께 든, 이 조립이 쓰지 않은 제품의 것은 뺀다
+    const strays = new Set(f.joined?.strays);
+    const semantic = strays.size ? allSemantic.filter((x) => !strays.has(productDefinitionOf(f, x.stepId))) : allSemantic;
     const rawViews = guard([], () => readSavedViews(f, geom, () => partErrors++));
     if (anns.length || semantic.length || rawViews.length) {
       pmiMeta = { presentations: [], semantic };
@@ -1480,7 +1410,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         // 429차: 깊이 상한에서 멈춘 조립 아래에만 있는 부품도 원점에 놓지 않는다(m null · deep — 그 주석·보기를 빼고 깊이 경고에 센다)
         const deepHere = !!pd && !lostHere && deepBelow.has(pd) && !pdWorld.has(pd);
         // 430차: 장면 한도로 방문하지 못한 부품도 원점에 놓지 않는다(m null · cap — 그 주석·보기는 빼고 장면 한도 경고에 든다)
-        const capHere = !!pd && !lostHere && !deepHere && inTree.has(pd) && !pdWorld.has(pd);
+        // 555차: 이은 부품 파일에 함께 든, 이 조립이 쓰지 않은 제품의 것도
+        const capHere = !!pd && !lostHere && !deepHere && (inTree.has(pd) || !!f.joined) && !pdWorld.has(pd);
         p = { m: lostHere || deepHere || capHere ? null : (pd && pdWorld.get(pd)) || identity(), k: u ? u.lengthMm / sceneMm : 1, angle: u ? u.angleRad : 1, name: me ? text(me.args[0]) || text(partOf(me, 'REPRESENTATION')?.args[0]) : '' };
         if (deepHere) p.deep = true;
         if (capHere) p.cap = true;
@@ -1641,6 +1572,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     products,
     productCounts,
     entityCount: f.count,
+    ...(f.joined ? { joined: f.joined.files } : {}),
     stats: {
       solids,
       faces,

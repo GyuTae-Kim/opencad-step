@@ -48,7 +48,9 @@ const SITES: Record<string, Site[]> = {
     ['void this.recent.touch(r.id).then(', 1, 'P2'],
     ['void this.recent.add(file.name, file).then(', 1, 'P2'],
     ['void this.refreshRecent()', 6, 'P1'],
-    ['void this.openFile(', 3, 'P3'],
+    ['void this.openFile(', 1, 'P3'],
+    // 555차: 묶기 실패는 안에서 받아 알리고(취소는 말없이), 여는 것은 openFile이 받는다
+    ['void this.openFiles(', 3, 'P3'],
     ['void this.openSample()', 2, 'P4'],
     ['void this.openRecent(', 1, 'P6'],
     // 535차: 첫 문서 load의 코어 받기는 then의 둘째 인자로 거절을 받고(전과 같음 — 끝의 ensureViewer가 알림) 받으면 3D 보기를 만들어 본다 —
@@ -106,6 +108,8 @@ const SITES: Record<string, Site[]> = {
     // 291차: 창 캡처의 Enter 되풀이 막기 한 줄을 더해 둘(270차 onKey 되풀이 막기와 같은 꼴 — 약속 아님)
     ['return void ev.preventDefault()', 2, 'K'],
   ],
+  // 555차: 4 GB를 넘은 묶음의 글만 바꿔 다시 던진다 — 워커가 오류 글로 돌려보낸다
+  'src/app/bundle.ts': [['.catch((e: unknown) => {', 1, 'P3']],
   'src/app/core.ts': [['p.catch(() => {', 2, 'P8', true]],
   'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K']],
   'src/app/entpick.ts': [

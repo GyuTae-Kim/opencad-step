@@ -8,6 +8,7 @@
  */
 import { h, icon } from './dom';
 import type { StepDoc } from './doc';
+import { idText } from './entityid';
 import { fmtCount } from './format';
 import { clipText, fileSpan, isolateText } from './ftext';
 import type { PanelHost } from './panel';
@@ -170,7 +171,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         const cb = h('input', { type: 'checkbox', 'aria-label': `${label} 보이기`, 'data-i18n-ui': '' });
         cb.addEventListener('change', () => host.setPmiVisible(p.id, cb.checked));
         // 211차: 앱 글 칸(i18n.ts uiTranslate) — 말풍선 틀이 잡은 종류도 옮긴다(갇힌 모형 이름은 그대로)
-        const nameBtn = h('button', { type: 'button', class: 'link-btn', title: `${pmiTypeLabel(p.type)} · #${p.stepId}${p.model ? ` · ${isolateText(p.model)}` : ''} · 누르면 강조(두 번 누르면 맞춰 보기)`, 'data-i18n-ui': '' }, p.name ? fileSpan(p.name) : label);
+        const nameBtn = h('button', { type: 'button', class: 'link-btn', title: `${pmiTypeLabel(p.type)} · ${idText(p)}${p.model ? ` · ${isolateText(p.model)}` : ''} · 누르면 강조(두 번 누르면 맞춰 보기)`, 'data-i18n-ui': '' }, p.name ? fileSpan(p.name) : label);
         nameBtn.addEventListener('click', (ev) => {
           if (ev.detail === 2) host.selectItems([p.id], `PMI ${label}`, true);
           else if (ev.detail <= 1) host.selectItems(picked(p.id) ? null : [p.id], `PMI ${label}`);
@@ -235,7 +236,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         value.setAttribute('role', 'cell');
         // 313차: 종류·값 칸 id(이름 없는 줄 이름 단추의 aria-labelledby — 한 표에서 줄 차례마다 하나)
         value.id = `pmi-sem-${i}-v`;
-        return h('div', { class: 'vgrid-row', role: 'row' }, h('span', { role: 'cell', title: `${x.type} · #${x.stepId}`, id: `pmi-sem-${i}` }, semanticLabel(x.type)), nameCell, value);
+        return h('div', { class: 'vgrid-row', role: 'row' }, h('span', { role: 'cell', title: `${x.type} · ${idText(x)}`, id: `pmi-sem-${i}` }, semanticLabel(x.type)), nameCell, value);
       },
       (row, i) => {
         const on = d.items?.label === labelOf(i);
@@ -253,7 +254,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         `의미 PMI ${fmtCount(sem.length)}개`,
         sem.some((x) => x.faces?.length) ? tapHint(SEM_TAP) : null,
         g.el,
-        ...longTexts(d, longShown[1]!, sem.flatMap((x): LongText[] => [[`#${x.stepId}`, '이름', x.name], [`#${x.stepId}${x.name ? ` ${isolateText(clipText(x.name, 40))}` : ''}`, '값', x.value, TWO_LINES]])),
+        ...longTexts(d, longShown[1]!, sem.flatMap((x): LongText[] => [[idText(x), '이름', x.name], [`${idText(x)}${x.name ? ` ${isolateText(clipText(x.name, 40))}` : ''}`, '값', x.value, TWO_LINES]])),
         h('p', { class: 'hint' }, '치수(값·± 공차), 기하 공차(크기 | 데이텀), 데이텀을 STEP 의미 PMI에서 읽었습니다.'),
       ),
     );

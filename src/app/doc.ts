@@ -3,7 +3,7 @@
  * 워커에서 넘어온 meta는 구조적 복제를 거친 자료이므로 꼴을 하나씩 확인하며 읽는다.
  */
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
-import type { StepHeader } from '../part21';
+import type { JoinedPart, StepHeader } from '../part21';
 import type { StepProductProps } from '../props';
 import type { StepEdgeTable, StepFaceTable, StepMeta, StepPmiPresentation, StepPmiSemantic, StepProductNode, StepSavedView } from '../scene';
 import type { MeasureRecord } from './export';
@@ -13,6 +13,7 @@ import type { ExplodeTweaks } from './explodetweak';
 import type { Picked, PickedMeasure } from './entpick';
 import type { FacePick } from './faces';
 import type { LockMeet, Refined, TrackMark } from './snap';
+import { entityOf, joinedParts } from './entityid';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText } from './ftext';
 import type { ParseResult, ParseSource, PropsProgress } from './protocol';
@@ -45,6 +46,8 @@ export interface FaceIndex {
   tables: StepFaceTable[];
   /** 그물 id → 표 번호 */
   tableOf: Map<string, number>;
+  /** 555차: 이은 문서의 파일들(개체 번호를 그 파일의 번호로 — entityid.ts) */
+  joined?: readonly JoinedPart[];
 }
 
 /** 모서리 고르기용 표(meta.edgeKinds·edgeTables·meshEdgeTable) */
@@ -53,6 +56,8 @@ export interface EdgeIndex {
   tables: StepEdgeTable[];
   /** 그물 id → 표 번호 */
   tableOf: Map<string, number>;
+  /** 555차: 이은 문서의 파일들(개체 번호를 그 파일의 번호로 — entityid.ts) */
+  joined?: readonly JoinedPart[];
 }
 
 /**
@@ -369,6 +374,9 @@ function readProps(v: unknown): StepProductProps | null {
   const out: StepProductProps = {};
   for (const k of ['description', 'version', 'definition', 'material', 'densityText'] as const) if (typeof o[k] === 'string' && o[k]) out[k] = o[k] as string;
   if (typeof o.density === 'number' && o.density > 0 && Number.isFinite(o.density)) out.density = o.density;
+  // 555차: 파일이 적은 형상 검증 값
+  const check = o.check as StepProductProps['check'];
+  if (check && typeof check === 'object') out.check = check;
   if (Array.isArray(o.items)) {
     const items = o.items.filter((x): x is [string, string] => Array.isArray(x) && x.length === 2).map(([a, b]) => [String(a), String(b)] as [string, string]);
     if (items.length) out.items = items;
@@ -395,8 +403,9 @@ export function stepPmi(scene: Scene3d): DocPmi {
   const p = (scene.meta as { pmi?: unknown } | undefined)?.pmi as Record<string, unknown> | undefined;
   if (!p || typeof p !== 'object') return { presentations: [], semantic: [], views: [] };
   const rec = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
+  const joined = joinedParts(scene);
   const presentations: StepPmiPresentation[] = rec(p.presentations).map((x) => {
-    const o: StepPmiPresentation = { id: String(x.id ?? ''), name: String(x.name ?? ''), type: String(x.type ?? ''), stepId: Number(x.stepId) || 0 };
+    const o: StepPmiPresentation = { id: String(x.id ?? ''), name: String(x.name ?? ''), type: String(x.type ?? ''), ...entityOf(joined, Number(x.stepId) || 0) };
     if (typeof x.plane === 'string' && x.plane) o.plane = x.plane;
     if (typeof x.model === 'string' && x.model) o.model = x.model;
     return o;
@@ -407,7 +416,7 @@ export function stepPmi(scene: Scene3d): DocPmi {
       type: String(x.type ?? ''),
       name: String(x.name ?? ''),
       value: String(x.value ?? ''),
-      stepId: Number(x.stepId) || 0,
+      ...entityOf(joined, Number(x.stepId) || 0),
     };
     if (Array.isArray(x.faces) && x.faces.length) o.faces = x.faces.map(Number).filter((n) => n > 0);
     return o;
@@ -451,7 +460,8 @@ export function stepFaceIndex(scene: Scene3d): FaceIndex | null {
     const t = mt[i] ?? -1;
     if (t >= 0 && t < tables.length) tableOf.set(mesh.id, t);
   });
-  return { kinds: kinds.map(String), tables, tableOf };
+  const joined = joinedParts(scene);
+  return { kinds: kinds.map(String), tables, tableOf, ...(joined ? { joined } : {}) };
 }
 /** meta의 모서리 표를 읽는다(꼴이 맞지 않으면 null) */
 export function stepEdgeIndex(scene: Scene3d): EdgeIndex | null {
@@ -468,7 +478,8 @@ export function stepEdgeIndex(scene: Scene3d): EdgeIndex | null {
     const t = mt[i] ?? -1;
     if (t >= 0 && t < tables.length) tableOf.set(mesh.id, t);
   });
-  return { kinds: kinds.map(String), tables, tableOf };
+  const joined = joinedParts(scene);
+  return { kinds: kinds.map(String), tables, tableOf, ...(joined ? { joined } : {}) };
 }
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);

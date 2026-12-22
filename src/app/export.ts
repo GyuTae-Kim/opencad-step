@@ -215,9 +215,9 @@ export function toCsv(rows: readonly (readonly (string | number)[])[]): string {
 /** 측정 기록 한 줄(장면 단위 값 — CSV를 만들 때 표시 단위로 바꾼다) */
 export type MeasureRecord =
   | { type: 'distance'; a: V3; b: V3; distance: number; dx: number; dy: number; dz: number }
-  | { type: 'face'; kind: string; stepId: number; radius?: number; minorRadius?: number; halfAngleDeg?: number; area: number; perimeter: number; exact: boolean }
+  | { type: 'face'; kind: string; stepId: number; file?: string; radius?: number; minorRadius?: number; halfAngleDeg?: number; area: number; perimeter: number; exact: boolean }
   /** 525차: minorRadius = 타원 짧은 반지름, sweepDeg = 원호(한 바퀴가 아닌 원)의 호 각(도) — 측정 띠에 보이는 것 */
-  | { type: 'edge'; kind: string; stepId: number; length: number; radius?: number; minorRadius?: number; sweepDeg?: number }
+  | { type: 'edge'; kind: string; stepId: number; file?: string; length: number; radius?: number; minorRadius?: number; sweepDeg?: number }
   /** 개체 측정 한 줄: 이름표(번역 글)·값(길이는 장면 단위, 각은 도)·두 개체 이름 */
   | { type: 'entity'; label: string; unit: 'length' | 'angle'; value: number; approx?: boolean; a: string; b: string };
 
@@ -238,6 +238,8 @@ export function measureRows(records: readonly MeasureRecord[], f: { factor: numb
   const sc = (x: number) => Number((x * k0).toPrecision(15));
   // 각(도 — 단위 배율 없음): 개체 측정 각 · 원뿔 반각
   const deg = (x: number) => Number(x.toPrecision(12));
+  // 555차: 이은 문서면 그 번호의 파일도(CSV라 방향 표시 글자 없이)
+  const id = (r: { stepId: number; file?: string }) => `#${r.stepId}${r.file ? ` (${r.file})` : ''}`;
   const rows: (string | number)[][] = [[label('순번'), label('종류'), label('값'), label('단위'), 'dx', 'dy', 'dz', label('점 A'), label('점 B'), `${label('넓이')}${u ? ` (${u}²)` : ''}`, `${label('둘레')}${u ? ` (${u})` : ''}`]];
   records.forEach((r, i) => {
     if (r.type === 'distance') rows.push([i + 1, label('거리'), sc(r.distance), u, sc(r.dx), sc(r.dy), sc(r.dz), r.a.map((x) => num(sc(x))).join(' '), r.b.map((x) => num(sc(x))).join(' '), '', '']);
@@ -248,14 +250,14 @@ export function measureRows(records: readonly MeasureRecord[], f: { factor: numb
       const cone = r.kind === 'cone' && r.halfAngleDeg !== undefined;
       const minor = ring && r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : '';
       const value = dia ? sc(R * 2) : ring ? sc(R) : cone ? deg(r.halfAngleDeg!) : '';
-      rows.push([i + 1, `${label(faceKindLabel(r.kind))} #${r.stepId}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
+      rows.push([i + 1, `${label(faceKindLabel(r.kind))} ${id(r)}${minor}`, value, dia ? `${u} (Ø)` : ring ? `${u} (R)` : cone ? '°' : '', '', '', '', '', '', `${r.exact ? '' : '≈'}${num(r.area * k0 * k0)}`, `${r.exact ? '' : '≈'}${num(sc(r.perimeter))}`]);
     } else if (r.type === 'entity') rows.push([i + 1, `${label(r.label)} (${label(r.a)} ↔ ${label(r.b)})${r.approx ? ' ≈' : ''}`, r.unit === 'angle' ? deg(r.value) : sc(r.value), r.unit === 'angle' ? '°' : u, '', '', '', '', '', '', '']);
     // 모서리: 값 = 길이, 원·원호·타원이면 종류 칸에 반지름(타원은 긴 반지름 R과 짧은 반지름 r), 원호는 호 각
     else {
       const ring = `${r.radius !== undefined ? ` R${num(sc(r.radius))}` : ''}${r.minorRadius !== undefined ? ` r${num(sc(r.minorRadius))}` : ''}${r.sweepDeg !== undefined ? ` ${num(deg(r.sweepDeg))}°` : ''}`;
       // 기록의 원은 호 각이 없으면 한 바퀴(app.ts는 한 바퀴가 아닌 원만 sweepDeg를 남긴다 — 띠의 「원 모서리」 · 「원호 모서리」와 같은 판정)
       const title = edgeTitle({ kind: r.kind, sweepDeg: r.kind === 'circle' ? (r.sweepDeg ?? 360) : r.sweepDeg });
-      rows.push([i + 1, `${label(title)} #${r.stepId}${ring}`, sc(r.length), u, '', '', '', '', '', '', '']);
+      rows.push([i + 1, `${label(title)} ${id(r)}${ring}`, sc(r.length), u, '', '', '', '', '', '', '']);
     }
   });
   return rows;

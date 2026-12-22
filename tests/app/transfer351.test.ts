@@ -32,7 +32,7 @@ const LIMIT_MS = 8_000;
  * 옮김 표(T1~T11): [파일, 줄 조각, 옮김 목록이 있는가, 까닭] — src의 postMessage(·감싼 post( 줄은 모두 여기 있어야 한다(한 줄이 둘 이상에 걸리면 안 된다)
  */
 const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
-  ['src/app/client.ts', 'w.postMessage(req, [data]);', true, 'T1 파일 바이트 — 옮김(크기는 옮기기 전에 읽고, 다시 읽기는 read()가 새 버퍼)'],
+  ['src/app/client.ts', "w.postMessage(req, 'bytes' in body ? [body.bytes] : []);", true, 'T1 파일 바이트 — 옮김(크기는 옮기기 전에 읽고, 다시 읽기는 read()가 새 버퍼). 555차 bundle은 File 참조뿐(바이트 없음)'],
   ['src/app/client.ts', 'w.postMessage(req);', false, 'T6 곡면 정의·적분 요청 — id·type뿐'],
   ['src/worker/parse.worker.ts', 'ctx.postMessage(msg, transfer);', true, '감싼 post — 옮김 목록을 받아 넘김'],
   ['src/worker/parse.worker.ts', "post({ id, type: 'progress'", false, 'T5 진행 — 수·단계 글'],
@@ -44,6 +44,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'done', result });", false, 'T2 이전이 막힌 드문 길 — 복사로'],
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'error', message: errorText(e) });", false, '오류 글'],
   ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'mesh', result }, result.data.byteLength ? [result.data] : []);", true, 'T12 STEP STL 변환 쪽 STL·OBJ 바이트 — 옮김(워커에 남기지 않음, 빈 결과는 목록 없음)'],
+  ['src/worker/parse.worker.ts', "post({ id: req.id, type: 'bundle', result:", false, '555차 묶은 ZIP — Blob 참조와 글(버퍼 없음)'],
   ['src/worker/parse.worker.ts', "post({ id: 0, type: 'error', message: '' })", false, '풀지 못함 알림'],
   ['src/app/app.ts', 'w.postMessage(req);', false, 'T7 둠 — 간섭 검사 그물(positions·indices)과 면 표(546차)는 문서가 그리기·고르기·측정·단면·내보내기에 계속 쓴다(옮기면 떼어짐)'],
   ['src/worker/check.worker.ts', "type: 'progress', done, total", false, 'T8 진행 — 수'],

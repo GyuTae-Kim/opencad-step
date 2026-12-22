@@ -6,7 +6,10 @@ import { crc32 } from '../archive';
 
 export interface ZipEntry {
   name: string;
-  data: Uint8Array;
+  /** 바이트, 또는 차례가 오면 읽는 것(555차 — 여럿을 한꺼번에 쥐지 않게) */
+  data: Uint8Array | (() => Promise<Uint8Array>);
+  /** 555차: 압축하지 않고 담는다. Blob이면 바이트 대신 그 Blob을 가리킨다(고른 파일 — 같은 바이트여야 한다) */
+  store?: true | Blob;
   modified?: Date;
 }
 
@@ -38,17 +41,18 @@ export async function buildZip(entries: readonly ZipEntry[]): Promise<Blob> {
   if (entries.length > 0xffff) throw new Error(ZIP_TOO_LARGE);
   const enc = new TextEncoder();
   const LIMIT = 0xffffffff;
-  const parts: Uint8Array[] = [];
+  const parts: (Uint8Array | Blob)[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
   for (const e of entries) {
     const name = enc.encode(e.name);
-    if (e.data.length >= LIMIT) throw new Error(ZIP_TOO_LARGE);
-    const crc = crc32(e.data);
+    const data = typeof e.data === 'function' ? await e.data() : e.data;
+    if (data.length >= LIMIT) throw new Error(ZIP_TOO_LARGE);
+    const crc = crc32(data);
     let method = 0;
-    let body = e.data;
-    const packed = e.data.length ? await deflateRaw(e.data) : null;
-    if (packed && packed.length < e.data.length) {
+    let body = data;
+    const packed = data.length && !e.store ? await deflateRaw(data) : null;
+    if (packed && packed.length < data.length) {
       method = 8;
       body = packed;
     }
@@ -63,7 +67,7 @@ export async function buildZip(entries: readonly ZipEntry[]): Promise<Blob> {
     lv.setUint16(12, date, true);
     lv.setUint32(14, crc, true);
     lv.setUint32(18, body.length, true);
-    lv.setUint32(22, e.data.length, true);
+    lv.setUint32(22, data.length, true);
     lv.setUint16(26, name.length, true);
     local.set(name, 30);
     if (offset + local.length + body.length >= LIMIT) throw new Error(ZIP_TOO_LARGE);
@@ -78,11 +82,11 @@ export async function buildZip(entries: readonly ZipEntry[]): Promise<Blob> {
     cv.setUint16(14, date, true);
     cv.setUint32(16, crc, true);
     cv.setUint32(20, body.length, true);
-    cv.setUint32(24, e.data.length, true);
+    cv.setUint32(24, data.length, true);
     cv.setUint16(28, name.length, true);
     cv.setUint32(42, offset, true);
     cen.set(name, 46);
-    parts.push(local, body);
+    parts.push(local, e.store instanceof Blob ? e.store : body);
     central.push(cen);
     offset += local.length + body.length;
   }

@@ -6,6 +6,7 @@
 import type { Fmt } from './display';
 import { h } from './dom';
 import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
+import { joinedParts } from './entityid';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { fileValue, fullText } from './fulltext';
@@ -49,6 +50,9 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     const kinds = d.source.containers.map((k) => (k === 'zip' ? 'ZIP' : 'gzip')).join(' → ');
     docRows.splice(2, 0, d.source.entry ? fileRow('압축', d.source.entry, `${kinds} · `) : row('압축', kinds), row('푼 크기', `${formatBytes(d.source.size)} (압축 ${formatBytes(d.source.packedSize)})`));
   }
+  // 555차: 이은 부품 파일(조립 파일은 위 「압축」 줄)
+  const parts = joinedParts(s)?.slice(1).map((x) => x.name);
+  if (parts) docRows.push(fileRow('이은 부품 파일', parts.join(', ')));
   if (b) {
     docRows.push(row('범위 크기', `${f.lenNum(b.max[0] - b.min[0])} × ${f.lenNum(b.max[1] - b.min[1])} × ${f.lenNum(b.max[2] - b.min[2])} ${f.unit}`.trim()));
     docRows.push(row('최소', f.pt(b.min)), row('최대', f.pt(b.max)));

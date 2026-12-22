@@ -17,5 +17,9 @@ export const HIDDEN_LEFT_OUT = '파일이 숨긴 형상 · 레이어(INVISIBILIT
 /** 554차: 형상이 다른 파일에 있는 부품 경고(extfiles.ts outsideWarning)의 앞부분 — 여는 알림 · 열지 못한 까닭이 이것으로 알아본다 */
 export const OUTSIDE = '형상이 다른 파일에 있는 부품 ';
 
-/** 554차: ZIP 안에 조립 파일이 따로 있다는 알림(archive.ts unpackStep)의 앞부분 */
-export const ZIP_ASSEMBLY = '지금 연 것은 조립의 부품 하나일 수 있습니다 — ZIP 안에 다른 파일을 부품으로 놓은 조립 파일이 있습니다: ';
+/** 555차: 조립과 부품 파일을 이으며 남긴 알림(join.ts)의 앞부분 — 여는 알림이 이것으로 알아본다 */
+export const UNUSED = '이 조립이 쓰지 않은 파일 ';
+export const UNREAD = 'STEP 형상을 읽지 못해 잇지 않은 파일 ';
+
+/** 555차: 형상이 다른 파일에 있는 부품을 놓는 길(여는 알림 · 열지 못한 까닭 · 속성 탭 안내의 뒤) */
+export const TOGETHER = '조립과 부품 파일을 함께 골라 열면(또는 한 ZIP으로) 제자리에 놓습니다.';

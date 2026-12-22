@@ -16,6 +16,7 @@
 import type { Pick3d, PickEvent } from 'opencad-viewer3d';
 import { itemById, productAt, selectionItemIds, toggledItems, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, edgeKindLabel } from './edges';
+import { entityOf, idText } from './entityid';
 import { faceAt, faceDetails, faceKindLabel } from './faces';
 import type { Hi } from './hipaint';
 import type { MenuItem } from './menu';
@@ -120,12 +121,12 @@ function rowOf(d: StepDoc, p: Pick3d, wantFace: boolean, body: boolean): Omit<Pi
   if (b && !b.edge) {
     const fx = d.faces!;
     const t = fx.tables[b.ti]!;
-    return { key: `f:${p.id}:${b.i}`, label: faceKindLabel(fx.kinds[t.kinds[b.i]!] ?? ''), file: `#${t.stepIds[b.i]} · ${ownerName(d, p.id)}` };
+    return { key: `f:${p.id}:${b.i}`, label: faceKindLabel(fx.kinds[t.kinds[b.i]!] ?? ''), file: `${idText(entityOf(fx.joined, t.stepIds[b.i]!))} · ${ownerName(d, p.id)}` };
   }
   if (b) {
     const ex = d.edges!;
     const t = ex.tables[b.ti]!;
-    return { key: `e:${p.id}:${b.i}`, label: edgeKindLabel(ex.kinds[t.kinds[b.i]!] ?? ''), file: `#${t.stepIds[b.i]} · ${ownerName(d, p.id)}` };
+    return { key: `e:${p.id}:${b.i}`, label: edgeKindLabel(ex.kinds[t.kinds[b.i]!] ?? ''), file: `${idText(entityOf(ex.joined, t.stepIds[b.i]!))} · ${ownerName(d, p.id)}` };
   }
   const key = unitKey(d, p.id, body);
   if (key[0] === 'n') return { key, label: '부품 전체', file: ownerName(d, p.id) };

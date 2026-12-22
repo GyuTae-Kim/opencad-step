@@ -41,6 +41,8 @@ export interface StepPmiSemantic {
   value: string;
   /** STEP 인스턴스 번호 */
   stepId: number;
+  /** 555차(화면): 이은 문서면 그 번호의 파일 */
+  file?: string;
   /** 이 PMI가 가리키는 B-rep 면(ADVANCED_FACE 등)의 STEP 번호 — 모양 측면·GEOMETRIC_ITEM_SPECIFIC_USAGE를 따라간다 */
   faces?: number[];
 }

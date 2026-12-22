@@ -371,6 +371,23 @@ export class StepParseError extends Error {}
 /**
  * STEP 파일 색인. 생성 시 DATA 구역을 한 번 훑어 인스턴스 위치를 기록한다.
  */
+/** 555차: 이은 문서의 파일 하나 — 그 파일의 개체 #n은 이은 번호 base + n(ids가 있으면 이은 번호 q의 원래 번호가 ids[q − base]) */
+export interface JoinedPart {
+  name: string;
+  base: number;
+  ids?: Uint32Array;
+}
+
+/** 555차: 조립과 부품 파일을 이은 것(join.ts가 만들고 structure.ts · scene.ts · props.ts가 읽는다) */
+export interface Joined {
+  /** 조립 파일이 앞 */
+  files: JoinedPart[];
+  /** 형상이 다른 파일에 있던 제품 정의 → 그 파일에서 온 제품 정의(pd) · 여럿이라 아래에 둘 것(under) · 제품 없이 적힌 표현(reps). 안쪽 자리부터 */
+  stands: Map<number, { pd?: number; under?: number[]; reps?: number[] }>;
+  /** 부품 파일에 함께 들었지만 이 조립이 쓰지 않은 뿌리 제품 */
+  strays: number[];
+}
+
 export class StepFile {
   readonly bytes: Uint8Array;
   readonly header: StepHeader;
@@ -383,6 +400,12 @@ export class StepFile {
    * 전에는 이 절과 ANCHOR 절의 문장을 모두 「문법 오류로 건너뛴 문장」으로 세었다
    */
   readonly references: ReadonlyMap<number, string>;
+  /** 555차: 셋째 판 ANCHOR 절 — 다른 파일이 부르는 이름 → 이 파일의 개체 번호(`<part>=#77;`). 조립과 부품 파일을 이을 때 쓴다(join.ts) */
+  readonly anchors: ReadonlyMap<string, number>;
+  /** 555차: 이은 문서(join.ts)에서 이 파일의 번호 → 이은 번호. 파일 하나를 열 때는 null — 적힌 번호 그대로 */
+  renumber: ((id: number) => number) | null = null;
+  /** 555차: 조립과 부품 파일을 이은 문서면 그 정보 */
+  joined?: Joined;
   /**
    * 517차: 개체 번호가 이 앱의 한도(ID_LIMIT)를 넘어 건너뛴 문장 수 — 규격(ISO 10303-21 셋째 판 5.4)은 자릿수 한도가 없고 부록 D.4가 번호 최댓값을
    * 구현이 밝힐 한도로 둔다. 전에는 skipped에 함께 세어 「문법 오류」로 알렸다
@@ -449,6 +472,7 @@ export class StepFile {
     let i = 0;
     let section: 'none' | 'header' | 'data' | 'names' = 'none';
     const references = new Map<number, string>();
+    const anchors = new Map<string, number>();
     let ended = false;
     let cut = false;
     while (i < len) {
@@ -524,7 +548,10 @@ export class StepFile {
         if (gt < 0) skipped++;
         else {
           const m = /^#(\d+)\s*=\s*$/.exec(latin1(b, i, Math.min(lt, i + 64)));
-          if (m && Number(m[1]) <= ID_LIMIT) references.set(Number(m[1]), new TextDecoder().decode(b.subarray(lt + 1, gt)).trim());
+          const name = () => new TextDecoder().decode(b.subarray(lt + 1, gt)).trim();
+          if (m && Number(m[1]) <= ID_LIMIT) references.set(Number(m[1]), name());
+          const a = c === C_LT && /^\s*=\s*#(\d+)/.exec(latin1(b, gt + 1, Math.min(len, gt + 64)));
+          if (a && Number(a[1]) <= ID_LIMIT) anchors.set(name(), Number(a[1]));
         }
         i = this.scanToSemicolon(gt < 0 ? i : gt + 1) + 1;
         continue;
@@ -581,6 +608,7 @@ export class StepFile {
     this.count = n;
     this.skipped = skipped;
     this.references = references;
+    this.anchors = anchors;
     this.overLimit = overLimit;
     // 끝 표시가 없으면 끊긴 파일(STEP 머리가 아예 없는 글은 해석기 앞에서 걸러진다)
     this.truncated = cut || (!ended && n > 0);
@@ -649,7 +677,8 @@ export class StepFile {
     return t;
   }
 
-  private indexOf(id: number): number {
+  /** 인스턴스 차례(없으면 −1) */
+  indexOf(id: number): number {
     if (this.dense) return id < this.dense.length ? this.dense[id]! : -1;
     return this.sparse!.get(id) ?? -1;
   }
@@ -789,7 +818,7 @@ export class StepFile {
   }
 
   private parseAt(q: number): StepEntity {
-    const id = this.ids[q]!;
+    const id = this.renumber ? this.renumber(this.ids[q]!) : this.ids[q]!;
     this.pos = this.starts[q]!;
     this.end = this.ends[q]!;
     const t = this.types[q]!;
@@ -877,7 +906,7 @@ export class StepFile {
       let id = 0;
       while (j < this.end && isDigit(b[j]!)) id = id * 10 + (b[j++]! - 0x30);
       this.pos = j;
-      return new StepRef(id);
+      return new StepRef(this.renumber ? this.renumber(id) : id);
     }
     if (c === C_QUOTE) {
       const s = this.pos + 1;

@@ -43,7 +43,7 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
   ['src/app/app.ts', "this.busyStage = h('div', { class: 'busy-stage', role: 'status' })", '해석 워커 단계(읽기 진척)', 'polite', '「취소」·Esc', '판단 거리 — 단계가 바뀔 때만(진척률은 진행 막대 값), 작은 파일은 단계가 잇달아'],
   // 482차: 둘째 인자 !carry — 모달 상자가 열렸으면 상자 안 알림 칸에도 사본(다시 삼각화는 알림 상자 사본 하나만 — dialogsay482)
   ['src/app/app.ts', 'this.say(`${isolateText(name)}을(를) 열었습니다.`, !carry)', '열기 끝', 'polite', '— (한 줄)', '지킴 — 끝날 때 한 번'],
-  ['src/app/app.ts', "if (note) this.toast(note.text, 'warn', note.ms)", '열기 끝 경고(끊긴 파일 등)', 'polite', '✕·시간', '지킴'],
+  ['src/app/app.ts', "if (note) this.toast(note.more ? [note.text, note.more] : note.text, note.kind ?? 'warn', note.ms)", '열기 끝 경고(끊긴 파일 등) · 555차 이은 조립 알림(info)', 'polite', '✕·시간', '지킴'],
   ['src/app/app.ts', "'간섭을 찾지 못했습니다(맞닿음은 간섭으로 치지 않습니다).', n ? 'warn' : 'info')", '간섭 검사 워커가 쌍을 찾음', 'polite', '✕·시간', '지킴 — 진척은 알림 밖(319차)'],
   ['src/app/panel.ts', "this.host.toast?.(['검사하지 못했습니다:', err], 'error', 9000)", '간섭 검사 실패(패널 닫힘)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
   ['src/app/panelview.ts', "role: fresh && 'alert'", '간섭 검사 실패 줄(워커 알림 때만)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],

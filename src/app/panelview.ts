@@ -13,6 +13,7 @@ import type { Fmt } from './display';
 import { bodyTitle, hasBodies, meshById, productAt, productKeyOf, type FaceIndex, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
 import { faceKindLabel, type FacePick } from './faces';
+import { idText } from './entityid';
 import { fmtCount } from './format';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
@@ -405,7 +406,7 @@ function entityLines(d: StepDoc, f: Fmt, touch: boolean): HTMLElement[] {
 
 /** 고른 모서리 정보 줄: 종류·STEP 번호, 길이(곡선 적분)·지름·반지름·중심·축·호 각, 두 끝점 */
 function edgeLines(ep: EdgePick, f: Fmt): HTMLElement[] {
-  const out: HTMLElement[] = [h('div', { class: 'foot-face' }, h('b', {}, '고른 모서리 '), edgeTitle(ep), h('span', { class: 'dim' }, ` · #${ep.stepId} · 선분 ${fmtCount(ep.segCount)}`))];
+  const out: HTMLElement[] = [h('div', { class: 'foot-face' }, h('b', {}, '고른 모서리 '), edgeTitle(ep), h('span', { class: 'dim' }, ` · ${idText(ep)} · 선분 ${fmtCount(ep.segCount)}`))];
   const geo: string[] = [`길이 ${f.len(ep.length)}`];
   if (ep.radius !== undefined) {
     if (ep.kind === 'circle') geo.push(`반지름 ${f.len(ep.radius)}`, `지름 ${f.len(ep.radius * 2)}`);
@@ -422,7 +423,7 @@ function edgeLines(ep: EdgePick, f: Fmt): HTMLElement[] {
 
 /** 고른 면 정보 줄 */
 function faceLines(fp: FacePick, f: Fmt): HTMLElement[] {
-  const out: HTMLElement[] = [h('div', { class: 'foot-face' }, h('b', {}, '고른 면 '), faceKindLabel(fp.kind), h('span', { class: 'dim' }, ` · #${fp.stepId} · 삼각형 ${fmtCount(fp.triangles)}`))];
+  const out: HTMLElement[] = [h('div', { class: 'foot-face' }, h('b', {}, '고른 면 '), faceKindLabel(fp.kind), h('span', { class: 'dim' }, ` · ${idText(fp)} · 삼각형 ${fmtCount(fp.triangles)}`))];
   const geo: string[] = [];
   if (fp.radius !== undefined) geo.push(`${fp.kind === 'torus' ? '큰 반지름' : '반지름'} ${f.len(fp.radius)}`);
   if (fp.minorRadius !== undefined) geo.push(`작은 반지름 ${f.len(fp.minorRadius)}`);
