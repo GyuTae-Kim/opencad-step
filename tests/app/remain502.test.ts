@@ -69,7 +69,8 @@ const ORDERS: [string, string, string, boolean][] = [
   [NARROW_M, '.measure-bar.measuring .mb-text', '3', false],
   [NARROW_M, '.section-slider', '9', true],
   // 543차: 끄기 단추는 DOM에서도 끝 — 밀대와 같은 줄 끝에(전에는 밀대 앞 줄에 혼자 섰다)
-  [NARROW_M, '.section-bar > .icon-btn:last-child', '10', true],
+  // 559차: 「DXF」도 끄기 바로 앞(둘은 같은 10 — DOM 차례)
+  [NARROW_M, '.section-dxf, .section-bar > .icon-btn:last-child', '10', true],
   // 546차: 「뒤집기」도 그 줄의 끄기 앞으로(둘은 같은 10 — DOM 차례) — 첫 줄을 위치 숫자 칸에 준다
   ['@media (min-width: 360px) and (max-width: 599.98px)', '.section-bar .icon-btn', '10', true],
   ['—', '.explode-bar > .icon-btn', '1', true],
@@ -79,7 +80,7 @@ const ORDERS: [string, string, string, boolean][] = [
 ];
 /** ② 막대의 소스 차례(= 논리 차례): [막대, 파일, 차례를 쥔 소스 글] */
 const SOURCE_ORDER: [string, string, RegExp][] = [
-  ['단면 막대 — 축 → 면 표 → 밀대 → 값(이름·숫자·단위) → 뒤집기 → 끄기', 'src/app/sectionbar.ts', /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, close\)/],
+  ['단면 막대 — 축 → 면 표 → 밀대 → 값(이름·숫자·단위) → 뒤집기 → DXF(559차) → 끄기', 'src/app/sectionbar.ts', /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, dxf, close\)/],
   ['단면 값 칸 — 이름 → 숫자 → 단위', 'src/app/sectionbar.ts', /h\('span', \{ class: 'section-val' \}, this\.label, this\.num, this\.unit\)/],
   ['분해 막대 — 밀대 → 값 → 갈래 묶음 → 끄기', 'src/app/app.ts', /this\.explodeSlider,\s*this\.explodeValue,\s*this\.explodeOpts,\s*explodeOff,\s*\)/],
 ];

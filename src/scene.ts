@@ -13,6 +13,7 @@
 import type { Box3, LineSet3d, Mesh3d, PointSet3d, Rgba, Scene3d } from 'opencad-viewer3d/types';
 import { boundedSurfaces, BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableData, FACE_KINDS, FACE_PARAMS, type FaceTableData, isMeshableType, isTessellatedType, type ItemMesh, needsOrigin, packTable, relativeFloat32 } from './brep';
 import { scaleCurveRecords } from './edgecurve';
+import { shapeKind } from './facekind';
 import { Geometry, MAX_COORD } from './geometry';
 import { readLayers } from './layers';
 import { type ExternalFile, outsideWarning, readExternalFiles, uriFile } from './extfiles';
@@ -30,6 +31,7 @@ import { readSavedViews } from './savedviews';
 import { type ContextColor, overColor, readStyles, type SideStyle } from './styles';
 import { drawable, readStructure } from './structure';
 import { type ContextUnits, contextUnits, DEFAULT_UNITS, oldSceneUnitOf, sceneUnitMm, sceneUnitOf } from './units';
+import { likeFaces } from './quadric';
 import { isWireItemType, type WireGeom, WireSampler } from './wire';
 
 export type { StepPmiSemantic } from './pmi';
@@ -683,6 +685,7 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
       }
       meshCache.set(item, m);
       if (m) {
+        if (m.faceTable && m.faceSurfaces) m.faceTable = likeFaces(m.faceTable, m.faceSurfaces, m, units.lengthMm);
         solids++;
         faces += m.faces;
         failedFaces += m.failedFaces;
@@ -1696,11 +1699,10 @@ function appendWorld(out: number[], src: readonly number[], m: M4): void {
 /** 단위를 바꾼 그물의 면 표(길이 매개변수만 배율, 원뿔 반각은 그대로) — 배율을 곱하지 않은 칸까지 새 버퍼 하나에(534차 packTable) */
 function scaleFaceTable(t: FaceTableData, k: number): FaceTableData {
   const params = new Float64Array(t.params);
-  const cone = FACE_KINDS.indexOf('cone');
   for (let i = 0; i < t.kinds.length; i++) {
     const o = i * FACE_PARAMS;
     params[o] = params[o]! * k;
-    if (t.kinds[i] !== cone) params[o + 1] = params[o + 1]! * k;
+    if (shapeKind(t, i, FACE_KINDS) !== 'cone') params[o + 1] = params[o + 1]! * k;
     for (let q = 5; q < 8; q++) params[o + q] = params[o + q]! * k;
   }
   const out: FaceTableData = { ...t, params };
@@ -1709,7 +1711,6 @@ function scaleFaceTable(t: FaceTableData, k: number): FaceTableData {
   if (t.props) out.props = scaleProps(t.props, k);
   return packTable(out);
 }
-
 
 /** 단위를 바꾼 그물의 모서리 표(반지름·중심·직선 끝점·길이에 배율) — 배율을 곱하지 않은 칸까지 새 버퍼 하나에(534차 packTable) */
 function scaleEdgeTable(t: EdgeTableData, k: number): EdgeTableData {

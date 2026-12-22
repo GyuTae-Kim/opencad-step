@@ -193,7 +193,10 @@ describe('558차 실제 앱: 여러 면 고르기와 윤곽 DXF', () => {
     const foot = plain(document.querySelector('.foot-face')!.parentElement!.textContent);
     expect(foot).toContain(`면 2개두께 5 mm평면 2 · 넓이 합 ${app.fmt.area(2 * area)}`);
     expect(painted()).toBe(2);
-    expect(app.doc!.measureLog).toHaveLength(2);
+    // 559차: 면 줄 둘 뒤에 그 사이 값 한 줄
+    const pair = { type: 'pair', label: '두께', value: 5, faces: [{ kind: 'plane', stepId: up(0).stepId }, { kind: 'plane', stepId: down(0).stepId }] };
+    expect(app.doc!.measureLog.map((r) => r.type)).toEqual(['face', 'face', 'pair']);
+    expect(app.doc!.measureLog[2]).toEqual(pair);
     // 셋째부터는 넓이 합과 종류별 수만, 다른 부품의 면도
     await press(face(1, (f) => f.radius === 10), { shiftKey: true });
     expect(bar()).toBe(`면 3개평면 2 · 원기둥 면 1 · 넓이 합 ${app.fmt.area(2 * area + 600 * Math.PI)}`);
@@ -202,9 +205,12 @@ describe('558차 실제 앱: 여러 면 고르기와 윤곽 DXF', () => {
     await press(face(1, (f) => f.radius === 10), { ctrlKey: true });
     expect(chosen()).toEqual([id(up(0))]);
     expect(bar()).toMatch(/^평면넓이 /);
-    expect(app.doc!.measureLog).toHaveLength(3);
-    // 그냥 누르면 그 면 하나로 바뀐다
+    expect(app.doc!.measureLog).toHaveLength(4);
+    // 같은 두 면으로 돌아오면(셋째를 뺀 때) 그 사이 값을 또 적지 않는다
     await press(down(0), { ctrlKey: true });
+    expect(chosen()).toEqual([id(up(0)), id(down(0))]);
+    expect(app.doc!.measureLog.map((r) => r.type)).toEqual(['face', 'face', 'pair', 'face', 'face']);
+    // 그냥 누르면 그 면 하나로 바뀐다
     await press(face(1, (f) => f.radius === 7));
     expect(chosen()).toEqual([id(face(1, (f) => f.radius === 7))]);
   });

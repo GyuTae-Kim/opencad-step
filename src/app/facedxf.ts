@@ -14,10 +14,22 @@ const FAIL: Record<OutlineFail | 'curved', string> = {
   open: '이 면의 경계를 닫힌 윤곽으로 잇지 못해 저장하지 않았습니다.',
 };
 /** 1 mm가 장면 단위로 얼마인지 */
-const MM = { mm: 1, inch: 1 / 25.4, m: 1e-3, unknown: 1 } as const;
+export const MM = { mm: 1, inch: 1 / 25.4, m: 1e-3, unknown: 1 } as const;
 
 /** text가 있으면 저장할 DXF(tail은 파일 이름 꼬리), 없으면 만들지 못한 까닭이 notes[0] */
-export function faceDxf(d: Pick<StepDoc, 'scene' | 'edges'>, faces: readonly FacePick[]): { text?: string; tail?: string; notes: string[] } {
+export interface FileNote {
+  text?: string;
+  tail?: string;
+  notes: string[];
+}
+type Units = keyof typeof MM;
+export const NO_UNIT = '단위를 모르는 파일이라 DXF에도 단위가 없습니다.';
+export const unitTail = (units: Units): string => (units === 'inch' ? ' in' : units === 'unknown' ? '' : ` ${units}`);
+/** 유효 숫자 digits자리 글 */
+export const short = (v: number, digits = 7): string => String(Number(v.toPrecision(digits)));
+export const gapNote = (gap: number, units: Units): string[] => (gap > MM[units] * 1e-3 ? [`이어지는 곡선의 끝이 파일 좌표의 반올림만큼(최대 ${short(gap, 2)}${unitTail(units)}) 벌어져 있습니다.`] : []);
+
+export function faceDxf(d: Pick<StepDoc, 'scene' | 'edges'>, faces: readonly FacePick[]): FileNote {
   if (!faces.length || faces.some((f) => !f.normal)) return { notes: [FAIL.curved] };
   const units = d.scene.units;
   const byId = new Map(d.scene.meshes.map((m) => [m.id, m]));
@@ -37,18 +49,17 @@ export function faceDxf(d: Pick<StepDoc, 'scene' | 'edges'>, faces: readonly Fac
     MM[units],
   );
   if (typeof o === 'string') return { notes: [FAIL[o]] };
-  const unit = units === 'inch' ? ' in' : units === 'unknown' ? '' : ` ${units}`;
-  const num = (v: number): string => String(Number(v.toPrecision(7)));
+  const unit = unitTail(units);
   const holes = o.loops.filter((l) => l.hole).length;
   return {
     text: outlineDxf(o, units),
     // 파일 이름 꼬리: 면 하나면 그 STEP 번호
     tail: faces.length > 1 ? '-faces.dxf' : `-face${faces[0]!.stepId}.dxf`,
     notes: [
-      `윤곽을 DXF로 저장했습니다: 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${num(o.size[0])} × ${num(o.size[1])}${unit}`,
-      ...(o.rough ? [`곡선 ${fmtCount(o.rough)}개는 파일의 식을 읽지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${num(Number(o.sag.toPrecision(2)))}${unit}).`] : []),
-      ...(o.gap > MM[units] * 1e-3 ? [`이어지는 곡선의 끝이 파일 좌표의 반올림만큼(최대 ${num(Number(o.gap.toPrecision(2)))}${unit}) 벌어져 있습니다.`] : []),
-      ...(units === 'unknown' ? ['단위를 모르는 파일이라 DXF에도 단위가 없습니다.'] : []),
+      `윤곽을 DXF로 저장했습니다: 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${short(o.size[0])} × ${short(o.size[1])}${unit}`,
+      ...(o.rough ? [`곡선 ${fmtCount(o.rough)}개는 파일의 식을 읽지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(o.sag, 2)}${unit}).`] : []),
+      ...gapNote(o.gap, units),
+      ...(units === 'unknown' ? [NO_UNIT] : []),
     ],
   };
 }

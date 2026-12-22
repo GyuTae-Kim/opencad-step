@@ -27,6 +27,7 @@ export function holeShape(m: Mesh3d, faces: FaceIndex | null, edges: EdgeIndex |
     ...(m.indices ? { indices: m.indices } : {}),
     triStart: f.triStart,
     kinds: f.kinds,
+    ...(f.like ? { like: f.like } : {}),
     params: f.params,
     faceNames: faces!.kinds,
     edges: m.edges,
@@ -87,7 +88,7 @@ const alike = (a: Hole, b: Hole): boolean =>
   near(a.depth, b.depth) &&
   near(a.angle, b.angle) &&
   // 양쪽에 단이 있는 관통 구멍은 찾은 쪽에 따라 차례가 거꾸로일 수 있다
-  [a.steps, [...a.steps].reverse()].some((s) => s.every((x, i) => x.kind === b.steps[i]!.kind && near(x.d, b.steps[i]!.d) && near(x.depth, b.steps[i]!.depth) && near(x.angle, b.steps[i]!.angle)));
+  [a.steps, [...a.steps].reverse()].some((s) => s.every((x, i) => x.kind === b.steps[i]!.kind && x.n === b.steps[i]!.n && near(x.d, b.steps[i]!.d) && near(x.depth, b.steps[i]!.depth) && near(x.angle, b.steps[i]!.angle)));
 
 /** 자리 행렬의 배율(세 축이 같고 서로 수직이 아니면 0) */
 function scaleOf(m: ArrayLike<number> | undefined): number {
@@ -187,7 +188,7 @@ const SKIPS: Record<HoleSkip, string> = {
 export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = (ko: string): string => `${label(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const rows: (string | number)[][] = [
-    [label('순번'), label('이름'), label('제품 번호'), label('종류'), u('지름'), u('깊이'), u('카운터보어 지름'), u('카운터보어 깊이'), u('접시 자리 지름'), `${label('접시 자리 각')} (°)`, u('안쪽 홈 지름'), u('안쪽 홈 너비'), label('바닥 모양'), `${label('바닥 각')} (°)`, label('부품당 개수'), label('부품 수'), label('전체 개수'), label('비고')],
+    [label('순번'), label('이름'), label('제품 번호'), label('종류'), u('지름'), u('깊이'), u('카운터보어 지름'), u('카운터보어 깊이'), u('접시 자리 지름'), `${label('접시 자리 각')} (°)`, u('안쪽 홈 지름'), u('안쪽 홈 너비'), u('키 홈 폭'), label('바닥 모양'), `${label('바닥 각')} (°)`, label('부품당 개수'), label('부품 수'), label('전체 개수'), label('비고')],
   ];
   for (const p of t.parts) {
     const name = p.node ? nodeLabel(p.node).name : p.name;
@@ -196,7 +197,7 @@ export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
       const n = (v: number): number => Number((v * f.factor).toPrecision(x.approx ? 6 : 12));
       const deg = (v: number): number => Number(v.toPrecision(8));
       const of = (kind: string, get: (s: Hole['steps'][number]) => number | undefined): string | number => {
-        const all = x.steps.flatMap((s) => (s.kind === kind ? [get(s) ?? ''] : []));
+        const all = x.steps.flatMap((s) => (s.kind === kind ? Array<string | number>(s.n ?? 1).fill(get(s) ?? '') : []));
         return all.length > 1 ? all.join('; ') : (all[0] ?? '');
       };
       rows.push([
@@ -212,6 +213,7 @@ export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
         of('sink', (s) => deg(s.angle!)),
         of('groove', (s) => n(s.d)),
         of('groove', (s) => n(s.depth!)),
+        of('key', (s) => n(s.d)),
         x.bottom ? label(BOTTOM[x.bottom]) : '',
         x.angle === undefined ? '' : deg(x.angle),
         per,
@@ -340,6 +342,7 @@ function details(x: Hole, f: Fmt): (Node | string)[][] {
   const out = x.steps.map((s): (Node | string)[] => {
     if (s.kind === 'bore') return [...words('카운터보어'), ` Ø${f.lenNum(s.d)} `, ...words('깊이'), ` ${f.lenNum(s.depth)}`, ...(s.angle ? [` (${f.deg(s.angle)})`] : [])];
     if (s.kind === 'sink') return [...words('접시 자리·모따기'), ` Ø${f.lenNum(s.d)} × ${f.deg(s.angle)}`];
+    if (s.kind === 'key') return [...words('키 홈 폭'), ` ${f.lenNum(s.d)}`, ...(s.n! > 1 ? [` ×${fmtCount(s.n!)}`] : [])];
     return [...words('안쪽 홈'), ` Ø${f.lenNum(s.d)} × ${f.lenNum(s.depth)}`];
   });
   if (x.bottom) out.push([...words(BOTTOM[x.bottom]), ...(x.angle ? [` ${f.deg(x.angle)}`] : [])]);
@@ -409,7 +412,7 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
       if (t.unread) hint(`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(t.unread)}개`);
     }
     if (t.total) {
-      hint('깊이는 여는 면에서 지름이 온전한 벽 끝까지입니다 — 바닥 원뿔은 뺍니다. 여는 면이 기울었으면 가장 긴 쪽입니다.');
+      hint('깊이는 여는 면에서 지름이 온전한 벽 끝까지입니다 — 바닥 원뿔은 빼고, 모서리를 둥글린 평평한 바닥은 바닥까지 잽니다. 여는 면이 기울었으면 가장 긴 쪽입니다.');
       hint('이어진 단은 한 구멍으로, 다른 구멍이 가로질러 끊은 같은 축·지름의 벽도 한 구멍으로 셉니다. 빈 곳을 사이에 둔 벽은 따로 셉니다. 나사인지는 모양으로 알 수 없어 적지 않습니다.');
       button('구멍 표 CSV로 저장', () => void host.saveHoles((label) => holeRows(t, f, label)));
     }

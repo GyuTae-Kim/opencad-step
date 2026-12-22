@@ -229,8 +229,8 @@ describe('557차 실제 앱: 구멍 표', () => {
     await settle();
     expect(saves).toEqual(['a-holes.csv']);
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0]!.arrayBuffer()).split('\r\n');
-    expect(text[0]).toBe('\ufeff순번,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),바닥 모양,바닥 각 (°),부품당 개수,부품 수,전체 개수,비고');
-    expect(text.slice(1)).toEqual(['1,판,판,막힘,5,8,,,,,,,원뿔 바닥,118.07249,1,2,2,', '2,판,판,관통,6.6,10,11,6,,,,,,,2,2,4,', '3,덮개,덮개,관통,6.6,5,,,,,,,,,1,1,1,', '']);
+    expect(text[0]).toBe('\ufeff순번,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),바닥 모양,바닥 각 (°),부품당 개수,부품 수,전체 개수,비고');
+    expect(text.slice(1)).toEqual(['1,판,판,막힘,5,8,,,,,,,,원뿔 바닥,118.07249,1,2,2,', '2,판,판,관통,6.6,10,11,6,,,,,,,,2,2,4,', '3,덮개,덮개,관통,6.6,5,,,,,,,,,,1,1,1,', '']);
     expect([...document.querySelectorAll('.toast')].map((x) => x.textContent).join()).toContain('구멍 표를 CSV로 저장했습니다.');
   });
 
@@ -311,6 +311,58 @@ describe('557차 실제 앱: 구멍 표', () => {
     // 새로 여는 파일은 처음 상태로
     await open(machine.bytes());
     expect([app.doc!.vis.userHidden.size, app.doc!.selKey]).toEqual([0, null]);
+  });
+
+  it('559차 부품 파일을 더하면 앞서 뜬 「…그리지 못했습니다」 알림이 닫히고, 처음 맞춘 홈 뷰가 더한 부품까지 담는다(정해 둔 홈은 그대로)', async () => {
+    // 부품 셋이 다른 파일에: 하나씩 더한다
+    const machine = asm('기계', (w, c) => [
+      [w.product('판', [cube(w, 10).solid], c), [0, 0, 0]],
+      [away(w, c, '볼트', 'bolt.stp'), [500, 0, 0]],
+      [away(w, c, '너트', 'nut.stp'), [-900, 0, 0]],
+    ]);
+    const toasts = (): string[] => [...document.querySelectorAll('.toast')].map((t) => plain(t.textContent));
+    const missing = (): string[] => toasts().flatMap((t) => /부품 (\d+)종은 그리지 못했습니다/.exec(t)?.[1] ?? []);
+    type View = { target: number[]; yaw: number; pitch: number; distance: number };
+    const v = (app as unknown as { viewer: { getCamera(): View; setCamera(c: View): void; project(p: number[]): { onScreen: boolean } | null } }).viewer;
+    const add = async (name: string, file: string): Promise<void> => {
+      const source = (app as unknown as { source: { name: string; read: never } }).source;
+      expect(await app.openFiles([new File([part(name, 3).bytes() as BlobPart], file)], true, source)).toBe(true);
+      await settle();
+    };
+    /** 홈 뷰에서 그 점들이 화면 안인지 */
+    const atHome = (...x: number[]): boolean[] => {
+      v.setCamera(app.doc!.home as unknown as View);
+      return x.map((q) => !!v.project([q, 0, 0])?.onScreen);
+    };
+    await open(machine.bytes());
+    expect(missing()).toEqual(['2']);
+    const first = app.doc!.home as unknown as View;
+    expect(atHome(0, 500)).toEqual([true, false]);
+    // 숨긴 부품과 격리는 홈의 범위를 줄이지 않는다
+    app.setItemsVisible([app.doc!.products[0]!.children[0]!.meshIds[0]!], false);
+    const cam = { ...v.getCamera(), yaw: 1.25, pitch: 0.4 };
+    v.setCamera(cam);
+    await add('볼트', 'bolt.stp');
+    expect(missing()).toEqual(['1']);
+    const second = app.doc!.home as unknown as View;
+    expect([second.yaw, second.pitch]).toEqual([first.yaw, first.pitch]);
+    expect(v.getCamera()).toEqual(cam);
+    expect(app.doc!.vis.userHidden.size).toBe(1);
+    const viewer = v as unknown as { isVisible(id: string): boolean };
+    expect(app.doc!.scene.meshes.map((m) => viewer.isVisible(m.id))).toEqual([false, true]);
+    expect(atHome(0, 500)).toEqual([true, true]);
+    // 사용자가 정한 홈은 더해도 그대로
+    v.setCamera(cam);
+    app.setHome();
+    await add('너트', 'nut.stp');
+    expect(missing()).toEqual([]);
+    expect(app.doc!.home).toEqual(cam);
+    // 더한 홈은 두 파일을 처음부터 함께 연 홈과 같다
+    expect(await app.openFiles([new File([machine.bytes() as BlobPart], 'a.stp'), new File([part('볼트', 3).bytes() as BlobPart], 'bolt.stp')])).toBe(true);
+    await settle();
+    const whole = app.doc!.home as unknown as View;
+    expect(app.doc!.scene.meshes).toHaveLength(2);
+    [...whole.target, whole.distance, whole.yaw, whole.pitch].forEach((x, i) => expect(x).toBeCloseTo([...second.target, second.distance, second.yaw, second.pitch][i]!, 6));
   });
 
   it('화면 글은 네 언어 사전에 모두 있다', async () => {

@@ -98,15 +98,41 @@ describe('내보내기: STL·OBJ·CSV', () => {
       ],
       { factor: 1, unit: 'mm' },
     );
+    // 559차: 원뿔 줄의 종류 칸에 전체 각(양 끝이 원이면 그 지름도 — 아래 시험)
     expect(rows.map((r) => r.slice(1, 4))).toEqual([
       ['종류', '값', '단위'],
       ['구 면 #1', 10, 'mm (Ø)'],
       ['원환 면 #2 r3', 20, 'mm (R)'],
-      ['원뿔 면 #3', 30, '°'],
+      ['원뿔 면 #3 전체 각 60°', 30, '°'],
       ['평면 #4', '', ''],
     ]);
     expect(rows[0]!.slice(9)).toEqual(['넓이 (mm²)', '둘레 (mm)']);
     expect(measureRows([], { factor: 1, unit: '' })[0]!.slice(9)).toEqual(['넓이', '둘레']);
+  });
+
+  it('559차 원뿔 면 줄에 양 끝 지름, 고른 두 면 사이 값(두께 · 벽 두께 · 반지름 차이 · 평행 면 거리) 줄 — 표시 단위 · 근삿값 표시 · 이은 파일 이름 · 화면 언어', () => {
+    const face = { area: 645.16, perimeter: 25.4, exact: true } as const;
+    const records: MeasureRecord[] = [
+      { type: 'face', kind: 'cone', stepId: 3, radius: 4, halfAngleDeg: 41.00000000000001, endRadii: [3.175, 6.35], ...face },
+      { type: 'face', kind: 'cone', stepId: 4, radius: 4, halfAngleDeg: 59, endRadii: [0, 6.35], ...face },
+      { type: 'pair', label: '두께', value: 25.4, faces: [{ kind: 'plane', stepId: 12 }, { kind: 'plane', stepId: 15 }] },
+      { type: 'pair', label: '반지름 차이', value: 12.7, approx: true, faces: [{ kind: 'cylinder', stepId: 12, file: 'bolt.stp' }, { kind: 'cylinder', stepId: 15, file: 'nut.stp' }] },
+    ];
+    const f = { factor: 1 / 25.4, unit: 'in' };
+    const rows = measureRows(records, f);
+    expect(rows.slice(1).map((r) => r.slice(0, 5))).toEqual([
+      [1, '원뿔 면 #3 전체 각 82° Ø0.25 – Ø0.5', 41, '°', ''],
+      [2, '원뿔 면 #4 전체 각 118° Ø0 – Ø0.5', 59, '°', ''],
+      [3, '두께 (평면 #12 ↔ 평면 #15)', 1, 'in', ''],
+      [4, '반지름 차이 (원기둥 면 #12 (bolt.stp) ↔ 원기둥 면 #15 (nut.stp)) ≈', 0.5, 'in', ''],
+    ]);
+    // 칸 수는 머리와 같다
+    expect(new Set(rows.map((r) => r.length))).toEqual(new Set([11]));
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) {
+      const dict = JSON.parse(readFileSync(join(__dirname, `../../site/locales/${lang}.json`), 'utf8')) as Record<string, string>;
+      const text = measureRows([...records, ...['벽 두께', '평행 면 거리'].map((label): MeasureRecord => ({ ...(records[2] as Extract<MeasureRecord, { type: 'pair' }>), label }))], f, (k) => dict[k] ?? k);
+      expect(JSON.stringify(text), lang).not.toMatch(/[가-힣]/);
+    }
   });
 
   it('525차 모서리 줄: 종류 칸에 측정 띠의 타원 짧은 반지름(「r…」)과 원호의 호 각(「…°」)도, 값 칸은 그대로 길이(표시 단위)', () => {

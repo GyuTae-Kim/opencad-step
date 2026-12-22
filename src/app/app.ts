@@ -35,6 +35,7 @@ import type { Hi } from './hipaint';
 import { ADD_PARTS, OUTSIDE } from '../messages';
 import { entityId, joinedParts } from './entityid';
 import type { EdgePick } from './edges';
+import type { FileNote } from './facedxf';
 import type { FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
@@ -203,7 +204,7 @@ export class StepApp {
   private lastError: string | null = null;
   /** 마지막 오류의 문장 조각(시작 화면에 조각마다 번역되게) */
   private lastErrorParts: string[] = [];
-  /** 544차: 떠 있는 열기 실패 알림을 닫는 함수들(showError) — 다음 문서를 다 열면 닫는다 */
+  /** 544차: 떠 있는 열기 실패 알림을 닫는 함수들(showError) — 다음 문서를 다 열면 닫는다. 559차: 연 뒤 알림(그리지 못한 부품 · 끊긴 파일)도 */
   private errorCloses: (() => void)[] = [];
   private theme: Theme;
   private storedTheme: Theme | null;
@@ -323,6 +324,8 @@ export class StepApp {
   /** 면 표에 식이 없는 곡면을 워커에 남긴 문서와, 받은 곡면 정의(축이 곡면을 뚫는 점 — 받는 중이면 0) */
   private readonly surfDocs = new WeakSet<StepDoc>();
   private readonly faceSurfs = new WeakMap<StepDoc, FaceSurfaceLookup | 0 | null>();
+  /** 559차: 마지막 곡면 정의 받기가 끝나는 때(단면 윤곽 저장이 기다린다) */
+  private surfWait: Promise<void> | null = null;
   private barMode: 'measure' | 'face' | 'select' | 'multi' | null = null;
   /** 측정 띠 글 칸에 마지막으로 넣은 글(번역 전 HTML) */
   private barSrc = '';
@@ -1298,7 +1301,8 @@ export class StepApp {
       this.startProps(doc);
       // 끊긴 파일·조립 자리 상한·그 밖의 경고 알림(뷰어 조각의 opennotice.ts — 58차에 앱 입구에서 옮김)
       const note = this.ent!.openNotice(res.scene.warnings ?? [], joinedParts(res.scene));
-      if (note) this.toast(note.text, note.kind ?? 'warn', note.ms, note.parts && { label: ADD_PARTS, run: () => this.pickParts() });
+      // 559차: 다음 문서를 다 열면 닫는다 — 전에는 그 부품 파일을 더한 뒤에도 「…그리지 못했습니다」가 제 시간까지 남았다
+      if (note) this.errorCloses.push(this.toast(note.text, note.kind ?? 'warn', note.ms, note.parts && { label: ADD_PARTS, run: () => this.pickParts() }));
       attempt.success();
       done = true;
       return true;
@@ -1423,6 +1427,8 @@ export class StepApp {
     this.tangents?.reset();
     this.fmt = this.makeFmt();
     this.syncMeasureSnap();
+    // 559차: 부품 파일을 더했으면 처음 맞춘 홈 뷰도 더한 부품까지
+    if (more) this.ent!.growHome(v, doc);
     // 파일이 숨긴 레이어 등 처음 보이기
     this.applyVisibility();
     this.applyLooks();
@@ -1805,6 +1811,7 @@ export class StepApp {
     const d = this.doc;
     if (!v || !d) return;
     d.home = v.getCamera();
+    d.homeSet = true;
     this.toast('지금 보기를 홈 뷰로 정했습니다.');
   }
 
@@ -2890,7 +2897,7 @@ export class StepApp {
   private fetchFaceSurfaces(d: StepDoc): void {
     if (this.faceSurfs.has(d) || !this.surfDocs.has(d) || this.doc !== d) return;
     this.faceSurfs.set(d, 0);
-    Promise.all([this.client.faceSurfaces(), loadCurveTangents().then((m) => m.loadFaceSurfaces())]).then(
+    this.surfWait = Promise.all([this.client.faceSurfaces(), loadCurveTangents().then((m) => m.loadFaceSurfaces())]).then(
       ([p, m]) => {
         this.faceSurfs.set(d, m.reviveFaceSurfaces(p));
         // 코어는 그 커서 자리 미리 보기를 곡면 위로 다시 구한다 — 이름이 바뀌면 코어 미리 보기 알림이 읽는다(108차)
@@ -2898,7 +2905,9 @@ export class StepApp {
         // 개체 측정 결과가 곡면 정의를 기다리던 "≈"면 곡면 위로 다시 잰다
         if (this.doc === d && d.ent.result?.approx) this.measureEntityPair(d);
       },
-      () => this.faceSurfs.set(d, null),
+      () => {
+        this.faceSurfs.set(d, null);
+      },
     );
   }
 
@@ -3460,9 +3469,27 @@ export class StepApp {
     const pick = faces ?? this.ent!.chosenFaces(d);
     const x = await this.exporter(() => void (this.doc === d && this.saveFaceDxf(pick)));
     if (!x || this.doc !== d) return;
-    const r = x.faceDxf(d, pick);
-    if (!r.text) this.toast(r.notes, 'warn', 6000);
-    else if (await this.saveText(r.text, 'image/vnd.dxf', r.tail!)) this.toast(r.notes, 'info', r.notes.length > 1 ? 9000 : 5000);
+    await this.saveDxf(x.faceDxf(d, pick));
+  }
+
+  /** 559차: 켜 둔 단면이 자른 자리의 윤곽을 실제 크기 DXF로(sectiondxf.ts — 보이는 부품만). 면 표에 식이 없는 곡면은 정의를 받은 뒤에 */
+  async saveSectionDxf(): Promise<void> {
+    const d = this.doc;
+    const plane = this.viewer?.section;
+    if (!d || !plane) return;
+    const x = await this.exporter(() => void (this.doc === d && this.saveSectionDxf()));
+    this.fetchFaceSurfaces(d);
+    await this.surfWait;
+    const v = this.viewer;
+    if (!x || !v || this.doc !== d) return;
+    const r = x.sectionDxf(d, plane, (id) => v.isVisible(id), this.faceSurfs.get(d) || null);
+    await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(false, d.explode > 0)] } : r);
+  }
+
+  /** 만든 DXF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
+  private async saveDxf({ text, tail, notes }: FileNote): Promise<void> {
+    if (!text) this.toast(notes, 'warn', 6000);
+    else if (await this.saveText(text, 'image/vnd.dxf', tail!)) this.toast(notes, 'info', notes.length > 1 ? 9000 : 5000);
   }
 
   /** 줄들을 CSV 파일로 건넨다. 건넸으면 true */
@@ -3915,6 +3942,7 @@ export class StepApp {
       { label: 'GLB — 보이는 것', title: GLB_HINT, run: () => void this.exportMesh('glb', 'visible') },
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
       { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
+      { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },

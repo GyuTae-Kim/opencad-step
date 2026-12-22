@@ -114,6 +114,22 @@ export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, flo
   return w.solid(faces, '');
 }
 
+/** 559차: 밑변 20 · 옆변 10 위에 포물선(가운데 높이 20) 지붕을 얹은 단면을 z로 h만큼 돌출한 입체. 지붕은 SURFACE_OF_LINEAR_EXTRUSION(2차 B-스플라인), 단면 넓이 200 + 400/3 */
+export function arched(w: StepText, h: number): number {
+  const at: [number, number][] = [[0, 0], [20, 0], [20, 10], [0, 10]];
+  const roof = (z: number): number => w.add('B_SPLINE_CURVE_WITH_KNOTS', `'',2,(${[[20, 10], [10, 30], [0, 10]].map(([x, y]) => `#${w.pt([x!, y!, z])}`).join(',')}),.UNSPECIFIED.,.F.,.F.,(3,3),(0.,1.),.UNSPECIFIED.`);
+  const ring = (z: number): [number[], number[]] => {
+    const V = at.map(([x, y]) => w.vertex([x, y, z]));
+    return [V, at.map((p, i) => w.edge(V[i]!, V[(i + 1) % 4]!, i === 2 ? roof(z) : w.line([...p, z], [...at[(i + 1) % 4]!, z])))];
+  };
+  const [B, eb] = ring(0);
+  const [T, et] = ring(h);
+  const up = at.map((p, i) => w.edge(B[i]!, T[i]!, w.line([...p, 0], [...p, h])));
+  const wall = [w.plane([0, 0, 0], [0, -1, 0]), w.plane([20, 0, 0], [1, 0, 0]), w.add('SURFACE_OF_LINEAR_EXTRUSION', `'',#${roof(0)},#${w.add('VECTOR', `'',#${w.dir([0, 0, 1])},1.`)}`), w.plane([0, 0, 0], [-1, 0, 0])];
+  const side = at.map((_, i) => w.face([w.bound(w.loop([w.oe(eb[i]!, true), w.oe(up[(i + 1) % 4]!, true), w.oe(et[i]!, false), w.oe(up[i]!, false)]))], wall[i]!));
+  return w.solid([...side, w.face([w.bound(w.loop([...eb].reverse().map((e) => w.oe(e, false))))], w.plane([0, 0, 0], [0, 0, -1])), w.face([w.bound(w.loop(et.map((e) => w.oe(e, true))))], w.plane([0, 0, h]))], '');
+}
+
 /** 549차: 원기둥 면을 식을 모르는 자유 곡면으로 적는 글쓴이 — 꼭 같은 모양이라 답도 같다. form을 바꾸면 그 뒤 만드는 면부터(축은 z와 나란해야 한다) */
 export class FreeText extends StepText {
   form: '' | '돌출' | '회전' | 'B-스플라인' = '';

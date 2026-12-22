@@ -372,7 +372,7 @@ interface Seq {
 const HIDDEN_LABEL = '숨긴 이름(1px·clip — 화면 자리 없음, 이름은 그대로 읽힘)';
 const SEQ: Seq[] = [
   { id: 'S1', media: M760, sel: '.measure-bar.measuring .mb-text', decl: 'order: 3', mark: 'pass', dom: [[APP, "this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }"]], why: '휴대폰 측정 띠: 글 칸(aria-live, Tab 칸 없음)만 둘째 줄 — DOM 종류 → 글 → 단추 = 넓은 화면 차례' },
-  { id: 'S2', media: M760, sel: '.section-slider', decl: 'order: 9', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '휴대폰 단면 막대: 밀대만 둘째 줄 — 밀대와 숫자 칸은 같은 값, DOM = 넓은 화면 차례' },
+  { id: 'S2', media: M760, sel: '.section-slider', decl: 'order: 9', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close)"]], why: '휴대폰 단면 막대: 밀대만 둘째 줄 — 밀대와 숫자 칸은 같은 값, DOM = 넓은 화면 차례' },
   { id: 'S3', media: MSHEET, sel: `${TREE_GRID} > *`, decl: 'grid-column: 1 / -1', mark: 'pass', dom: [TREE_DOM], why: '시트 모델 트리 묶음: 거르기 결과 수(글)와 ⋯ 단추만 자리 바뀜 — Tab(거르기 칸 → ⋯ → 나무) 화면 그대로' },
   // 505차: 격자 칸은 거르기 칸을 감싼 search 랜드마크(.tree-find — 안의 label.tree-search 그대로)
   { id: 'S4', media: MSHEET, sel: `${TREE_GRID} > .tree-find`, decl: 'grid-column: 1', mark: 'pass', dom: [TREE_DOM], why: '거르기 칸 왼쪽 칸(같은 줄)' },
@@ -381,8 +381,8 @@ const SEQ: Seq[] = [
   { id: 'S7', media: null, sel: '.dlg-hint', decl: 'grid-column: 1 / -1', mark: 'pass', dom: [[DIALOG, "h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null)"]], why: '대화 상자 줄 풀이를 다음 줄 전체 폭 — 넓이만(자리 바꿈 없음)' },
   { id: 'S8', media: null, sel: '.explode-bar > .icon-btn', decl: 'order: 1', mark: 'pass', dom: [EXPLODE_DOM], why: '분해 끄기 단추를 맨 뒤 — DOM에서도 맨 뒤' },
   { id: 'S9', media: MPHONE, sel: '.explode-opts', decl: 'order: 2', mark: 'pass', dom: [EXPLODE_DOM], why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄, 끄기는 윗줄 끝 — 홀로 서는 단추, DOM = 넓은 화면 차례' },
-  { id: 'S12', media: '@media (min-width: 360px) and (max-width: 599.98px)', sel: '.section-bar .icon-btn', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '546차 휴대폰 단면 「뒤집기」: 밀대 줄의 끄기 앞 — DOM에서도 끄기 바로 앞(둘은 같은 10)' },
-  { id: 'S10', media: M760, sel: '.section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝' },
+  { id: 'S12', media: '@media (min-width: 360px) and (max-width: 599.98px)', sel: '.section-bar .icon-btn', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close)"]], why: '546차 휴대폰 단면 「뒤집기」: 밀대 줄의 끄기 앞 — DOM에서도 끄기 바로 앞(둘은 같은 10)' },
+  { id: 'S10', media: M760, sel: '.section-dxf, .section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝. 559차 「DXF」는 DOM에서도 바로 그 앞' },
   { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', 'this.els = [seg, axes, this.stage, tw];']], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
   { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
   { id: 'P2', media: null, sel: '.viewer-host', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.hostEl = h('div', { class: 'viewer-host' });"], VIEW_DOM], why: '3D 그림판 감싸개(보기 바탕, DOM 첫째) — 안의 뷰 큐브 등은 코어 몫' },

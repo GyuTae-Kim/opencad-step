@@ -364,7 +364,7 @@ const ROWS: Row[] = [
     phone: ['.section-lbl'],
     proof: [
       [SECT, "const value = h('span', { class: 'section-val' }, this.label, this.num, this.unit);"],
-      [SECT, /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, close\)/],
+      [SECT, /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, dxf, close\)/],
       [SECT, "this.slider.setAttribute('aria-valuetext',"],
     ],
   },

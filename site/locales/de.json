@@ -1511,7 +1511,7 @@
   "원기둥 없이 원뿔뿐인 자리": "Kegelförmige Vertiefung ohne Zylinder",
   "식을 모르는 곡면 벽": "Wand aus einer Freiformfläche",
   "닫힌 입체가 아니거나 삼각형 면뿐인 바디 {0}개": "Körper, die keine geschlossenen Volumenkörper sind oder nur Dreiecksflächen haben: {0}",
-  "깊이는 여는 면에서 지름이 온전한 벽 끝까지입니다 — 바닥 원뿔은 뺍니다. 여는 면이 기울었으면 가장 긴 쪽입니다.": "Die Tiefe reicht von der Eintrittsfläche bis zum Ende der Wand mit vollem Durchmesser, ohne den Kegel am Grund. Bei schräger Eintrittsfläche zählt die längste Seite.",
+  "깊이는 여는 면에서 지름이 온전한 벽 끝까지입니다 — 바닥 원뿔은 빼고, 모서리를 둥글린 평평한 바닥은 바닥까지 잽니다. 여는 면이 기울었으면 가장 긴 쪽입니다.": "Die Tiefe reicht von der Eintrittsfläche bis zum Ende der Wand mit vollem Durchmesser, ohne den Kegel am Grund; bei ebenem Grund mit gerundeter Kante bis zum Grund. Bei schräger Eintrittsfläche zählt die längste Seite.",
   "이어진 단은 한 구멍으로, 다른 구멍이 가로질러 끊은 같은 축·지름의 벽도 한 구멍으로 셉니다. 빈 곳을 사이에 둔 벽은 따로 셉니다. 나사인지는 모양으로 알 수 없어 적지 않습니다.": "Zusammenhängende Stufen zählen als eine Bohrung, ebenso Wände mit gleicher Achse und gleichem Durchmesser, die eine andere Bohrung unterbricht. Durch einen Zwischenraum getrennte Wände werden einzeln gezählt. Gewinde sind nicht aufgeführt, da sie allein aus der Form nicht erkennbar sind.",
   "구멍 표 CSV로 저장": "Bohrungstabelle speichern (CSV)",
   "구멍 표를 CSV로 저장했습니다.": "Bohrungstabelle als CSV gespeichert.",
@@ -1547,5 +1547,14 @@
   "단위를 모르는 파일이라 DXF에도 단위가 없습니다.": "Diese Datei hat keine Längeneinheit, daher auch die DXF-Datei nicht.",
   "윤곽은 평평한 면만 저장할 수 있습니다. 휜 면을 빼고 다시 고르십시오.": "Nur ebene Flächen lassen sich als Umriss speichern. Nehmen Sie die gekrümmten Flächen aus der Auswahl und versuchen Sie es erneut.",
   "고른 면들이 한 평면에 있지 않아 저장하지 않았습니다. 같은 평면의 면만 고르십시오.": "Nicht gespeichert: Die gewählten Flächen liegen nicht in einer Ebene. Wählen Sie nur Flächen derselben Ebene.",
-  "이 면의 경계를 닫힌 윤곽으로 잇지 못해 저장하지 않았습니다.": "Nicht gespeichert: Die Begrenzung dieser Fläche ließ sich nicht zu geschlossenen Umrissen verbinden."
+  "이 면의 경계를 닫힌 윤곽으로 잇지 못해 저장하지 않았습니다.": "Nicht gespeichert: Die Begrenzung dieser Fläche ließ sich nicht zu geschlossenen Umrissen verbinden.",
+  "단면 윤곽 DXF로 저장": "Schnittumriss speichern (DXF)",
+  "자른 자리의 윤곽을 실제 크기 DXF로 저장": "Umriss der Schnittfläche als DXF in Originalgröße speichern",
+  "켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.": "Speichert den Außenumriss und die Löcher an der Stelle, an der der aktive Schnitt das Modell schneidet, als 2D-Zeichnung in Originalgröße. Enthalten sind nur sichtbare Teile.",
+  "단면 윤곽을 DXF로 저장했습니다: 부품 {0}개 · 바깥 윤곽 {1}개 · 구멍 {2}개 · 크기 {3} × {4}": "Schnittumriss als DXF gespeichert. Teile: {0} · Außenumrisse: {1} · Löcher: {2} · Größe {3} × {4}",
+  "곡선 {0}개는 원이나 타원이 아니어서 꺾은선으로 적었습니다(곡선과의 차이 {1} 이하).": "Als Polylinien geschriebene Kurven, die weder Kreis noch Ellipse sind: {0} (Abweichung von der Kurve höchstens {1}).",
+  "윤곽 {0}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.": "Nicht geschlossene Umrisse: {0}. Die Flächen in der Datei sind dort nicht verbunden.",
+  "단면이 지나는 부품이 모두 숨겨져 있어 저장하지 않았습니다. 부품을 보이게 하고 다시 저장하십시오.": "Nicht gespeichert: Alle Teile, durch die der Schnitt verläuft, sind ausgeblendet. Blenden Sie die Teile ein und speichern Sie erneut.",
+  "단면이 지나는 부품이 없어 저장하지 않았습니다. 단면 위치를 부품 안으로 옮기십시오.": "Nicht gespeichert: Der Schnitt verläuft durch kein Teil. Verschieben Sie den Schnitt in ein Teil.",
+  "키 홈 폭": "Passfedernutbreite"
 }

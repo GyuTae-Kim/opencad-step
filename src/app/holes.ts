@@ -2,12 +2,16 @@
  * 구멍 찾기(557차 — 순수, DOM 없음. 검사 워커 check.worker.ts가 화면 밖에서 돌린다). 닫힌 입체 하나의 면 표 · 모서리 표 · 그물에서 원기둥 벽이 있는 구멍을 가린다.
  *
  * - 벽: 법선이 축을 보는 원기둥 면(바깥 원기둥 · 보스는 반대)을 같은 축 · 반지름끼리 이은 것. 벽 테두리 고리 가운데 축을 한 바퀴 도는 것이 둘이면 구멍 벽이다 —
- *   필렛 · 반원 홈 · 장원 끝은 한 바퀴가 아니라 구멍이 아니고, 반 바퀴를 넘게 감싼 벽은 세지 않은 자리(side)로 알린다
+ *   필렛 · 반원 홈 · 장원 끝은 한 바퀴가 아니라 구멍이 아니고, 반 바퀴를 넘게 감싼 벽은 세지 않은 자리(side)로 알린다.
+ *   559차: 돌린 직선 · 민 원 · 유리 B-스플라인으로 적힌 원기둥도 벽이고(면 표 like 칸), 벽 끝에서 끝까지 키 홈이 난 구멍은 홈을 사이에 둔 호들을 한 고리로 쳐서 센다
  * - 끝: 벽 끝 고리에서 같은 축 면(계단 평면 · 원뿔 · 둥근 바닥)을 따라 걸어 단과 바닥을 읽는다. 이웃이 축 쪽으로 닫히면 바닥, 바깥으로 벌어지면 열린 끝
  * - 하나로 세기: 단이 여럿이어도 이어진 것은 한 구멍이고, 다른 구멍이 가로질러 끊은 같은 축 · 같은 지름 벽은 잇는다(빈 곳 · 홈을 사이에 둔 두 벽은 따로)
- * - 깊이: 여는 면에서 지름이 온전한 벽 끝까지(바닥 원뿔은 뺀다). 면이 기울었으면 가장 긴 쪽. 원 · 기운 평면의 타원은 식으로, 그 밖의 테두리는 화면 꺾은선으로(approx)
+ * - 깊이: 여는 면에서 지름이 온전한 벽 끝까지(바닥 원뿔은 뺀다). 모서리를 둥글린 평평한 바닥이면 바닥까지(559차). 면이 기울었으면 가장 긴 쪽. 원 · 기운 평면의 타원은 식으로, 그 밖의 테두리는 화면 꺾은선으로(approx)
  * 좌표는 그물 좌표(장면 단위, 자리 변환 앞)라 거울 자리도 같은 답이다
  */
+
+import { shapeKind } from '../facekind';
+import { Points } from './points';
 
 export interface HoleShape {
   positions: Float32Array;
@@ -15,6 +19,8 @@ export interface HoleShape {
   /** 면 표(brep.ts FaceTableData) */
   triStart: Uint32Array;
   kinds: Uint8Array;
+  /** 다른 꼴로 적힌 평면 · 원기둥 · 원뿔 · 구 · 원환의 종류(quadric.ts) */
+  like?: Uint8Array;
   params: Float64Array;
   faceNames: readonly string[];
   /** 모서리 선분(그물 edges)과 모서리 표(EdgeTableData) */
@@ -25,10 +31,11 @@ export interface HoleShape {
   edgeNames: readonly string[];
 }
 
-/** 구멍의 단: bore 더 넓은 원기둥(깊이는 여는 면에서 단까지), sink 여는 쪽으로 벌어진 원뿔(접시 자리 · 모따기 — 꼴로는 가를 수 없다), groove 안쪽 홈(depth는 너비) */
+/** 구멍의 단: bore 더 넓은 원기둥(깊이는 여는 면에서 단까지), sink 여는 쪽으로 벌어진 원뿔(접시 자리 · 모따기 — 꼴로는 가를 수 없다), groove 안쪽 홈(depth는 너비), key 벽 끝에서 끝까지 난 키 홈(d는 폭, n은 수) */
 export interface HoleStep {
-  kind: 'bore' | 'sink' | 'groove';
+  kind: 'bore' | 'sink' | 'groove' | 'key';
   d: number;
+  n?: number;
   depth?: number;
   /** 원뿔 전체 각(도) — bore에 있으면 단이 원뿔 */
   angle?: number;
@@ -128,44 +135,11 @@ function rootOf(up: Int32Array, i: number): number {
   return i;
 }
 
-/** 같은 float32 점에 같은 번호를 주는 표(모서리 꺾은선과 면 삼각형은 같은 점을 나눠 쓴다) */
-class Points {
-  private slot: Int32Array;
-  private f = new Float32Array(3);
-  private u = new Uint32Array(this.f.buffer);
-  private at: Uint32Array;
-  n = 0;
-  constructor(max: number) {
-    let c = 16;
-    while (c < max * 2) c *= 2;
-    this.slot = new Int32Array(c).fill(-1);
-    this.at = new Uint32Array(max * 3);
-  }
-  /** 점 번호. add가 아니고 없으면 -1 */
-  id(p: Float32Array, i: number, add = false): number {
-    const { f, u, slot, at } = this;
-    // -0과 0은 같은 점
-    for (let k = 0; k < 3; k++) f[k] = p[i + k]! + 0;
-    const m = slot.length - 1;
-    let h = Math.imul(u[0]!, 0x9e3779b1) ^ Math.imul(u[1]!, 0x85ebca6b) ^ Math.imul(u[2]!, 0xc2b2ae35);
-    h ^= h >>> 15;
-    for (let s = h & m; ; s = (s + 1) & m) {
-      const q = slot[s]!;
-      if (q < 0) {
-        if (!add) return -1;
-        at.set(u, this.n * 3);
-        return (slot[s] = this.n++);
-      }
-      if (at[q * 3] === u[0] && at[q * 3 + 1] === u[1] && at[q * 3 + 2] === u[2]) return q;
-    }
-  }
-}
-
 export function findHoles(s: HoleShape): HoleResult {
   const { positions: P, indices: I, triStart, params: fp, edges: E, segStart, edgeParams: ep } = s;
   const nf = s.kinds.length;
   const ne = s.edgeKinds.length;
-  const kind = (f: number): string => s.faceNames[s.kinds[f]!] ?? 'unknown';
+  const kind = (f: number): string => shapeKind(s, f, s.faceNames);
   const out: HoleResult = { holes: [], skips: [] };
   const some = (k: (name: string) => boolean): boolean => s.kinds.some((_, f) => k(kind(f)));
   if (!ne || !some((k) => k === 'cylinder' || k === 'cone' || FREE.has(k))) {
@@ -368,8 +342,16 @@ export function findHoles(s: HoleShape): HoleResult {
     if (!parallel(axis(g), a)) return false;
     return k === 'plane' || ((k === 'cylinder' || k === 'cone' || k === 'torus') && offAxis(base(g), o, a) <= near(r));
   };
+  /** 벽 끝에서 끝까지 홈이 난 묶음(구멍 벽 · 어귀) — 아래에서 찾는다 */
+  const keyed = new Set<number>();
+  /** 고리에서 홈 테두리를 뺀 호들: 홈이 난 묶음에 닿은 모서리. 그런 것이 없으면 고리 그대로 */
+  const core = (loop: readonly number[]): readonly number[] => {
+    const on = keyed.size ? loop.filter((i) => keyed.has(group(sideFace[i]!)) || keyed.has(across(i))) : [];
+    return on.length ? on : loop;
+  };
   /** 고리의 축 위 자리와 반지름. 축에 수직인 원과 축 위 가운데를 둔 타원(기운 평면)은 식으로 */
-  const ring = (loop: readonly number[], o: V3, a: V3, r: number): Ring => {
+  const ring = (whole: readonly number[], o: V3, a: V3, r: number): Ring => {
+    const loop = core(whole);
     const q: Ring = { lo: Infinity, hi: -Infinity, r: 0, exact: true };
     const put = (z: number, rad: number): void => {
       q.lo = Math.min(q.lo, z);
@@ -392,6 +374,18 @@ export function findHoles(s: HoleShape): HoleResult {
         put(dot(sub(centre(i), o), a), ep[(i >> 1) * 8]!);
         continue;
       }
+      // 원을 B-스플라인으로 적은 테두리(559차)의 높이는 양쪽 면의 식으로: 축에 수직인 평면, 그 반지름에서 만나는 같은 축 원뿔
+      let z = NaN;
+      if (at(i) !== 'line' && Math.abs(offAxis(v3(E, segStart[i >> 1]! * 6), o, a) - r) <= near(r)) {
+        for (const g of [group(sideFace[i]!), across(i)]) {
+          if (g < 0 || !['plane', 'cone'].includes(kind(g)) || !coaxial(g, o, a, r)) continue;
+          z = dot(sub(base(g), o), a) + (kind(g) === 'plane' ? 0 : ((r - p1(g)) / Math.tan(p2(g))) * Math.sign(dot(axis(g), a)));
+        }
+      }
+      if (z === z) {
+        put(z, r);
+        continue;
+      }
       if (at(i) !== 'line') q.exact = false;
       for (let g = segStart[i >> 1]!; g < segStart[(i >> 1) + 1]!; g++) {
         for (const j of [g * 6, g * 6 + 3]) put(dot(sub(v3(E, j), o), a), offAxis(v3(E, j), o, a));
@@ -400,12 +394,13 @@ export function findHoles(s: HoleShape): HoleResult {
     return q;
   };
   /** 고리 건너편이 묶음 하나이고 그 묶음의 고리 하나와 꼭 같으면 그 묶음과 고리 */
-  const beyond = (loop: readonly number[]): { g: number; k: number } | null => {
+  const beyond = (whole: readonly number[]): { g: number; k: number } | null => {
+    const loop = core(whole);
     const g = across(loop[0]!);
     if (g < 0) return null;
     const L = loops(g);
     const k = loopAt[loop[0]! ^ 1]!;
-    if (L[k]!.length !== loop.length) return null;
+    if (core(L[k]!).length !== loop.length) return null;
     return loop.every((i) => across(i) === g && loopAt[i ^ 1] === k) ? { g, k } : null;
   };
   /** 평면 묶음의 바깥 고리 번호(법선 쪽에서 볼 때 반시계로 도는 넓이가 양수인 것) */
@@ -522,6 +517,138 @@ export function findHoles(s: HoleShape): HoleResult {
     if (turns(g, base(g), axis(g)).length === 2) walls.add(g);
     else sides.push(g);
   }
+
+  // ── 벽 끝에서 끝까지 홈(키 홈)이 난 구멍(559차): 홈을 사이에 둔 호들을 한 고리로 친다 ──
+  /** 축에 수직인 두 높이의 호들(모서리 쪽)과 그 자리 */
+  type Band = { z: number; at: number[] };
+  /** 묶음들의 가장 긴 고리에서 호들을 높이로 가른다. 높이가 둘이 아니면 null */
+  const bands = (list: readonly number[], o: V3, a: V3, e: number): [Band, Band] | null => {
+    const out: Band[] = [];
+    for (const g of list) {
+      let best: Band[] = [];
+      let long = -1;
+      for (const loop of loops(g)) {
+        const here: Band[] = [];
+        let [z0, z1] = [Infinity, -Infinity];
+        for (const i of loop) {
+          let [p, q] = [Infinity, -Infinity];
+          for (let n = segStart[i >> 1]!; n < segStart[(i >> 1) + 1]!; n++) {
+            for (const j of [n * 6, n * 6 + 3]) {
+              const z = dot(sub(v3(E, j), o), a);
+              p = Math.min(p, z);
+              q = Math.max(q, z);
+            }
+          }
+          [z0, z1] = [Math.min(z0, p), Math.max(z1, q)];
+          // 회전면 위에서 높이가 같은 모서리는 제 축 둘레의 호다
+          if (q - p <= e) here.push({ z: (p + q) / 2, at: [i] });
+        }
+        if (z1 - z0 > long) [best, long] = [here, z1 - z0];
+      }
+      for (const b of best) {
+        const had = out.find((x) => Math.abs(x.z - b.z) <= e);
+        if (had) had.at.push(...b.at);
+        else if (out.push(b) > 2) return null;
+      }
+    }
+    return out.length === 2 ? (out as [Band, Band]) : null;
+  };
+  /** 호들 사이 빈 각들(라디안, 한 바퀴가 되도록) */
+  const gaps = (list: readonly number[], o: V3, a: V3): number[] => {
+    const x = Math.abs(a[0]) < 0.6 ? cross(a, [1, 0, 0]) : cross(a, [0, 1, 0]);
+    const y = cross(a, x);
+    const arcs = list
+      .map((i) => {
+        const [s0, s1] = [segStart[i >> 1]! * 6, segStart[(i >> 1) + 1]! * 6 - 3];
+        const turn = winding([i], o, a) * TURN * sideDir[i]!;
+        const d = sub(v3(E, turn < 0 ? s1 : s0), o);
+        return { from: Math.atan2(dot(d, y), dot(d, x)), turn: Math.abs(turn) };
+      })
+      .sort((p, q) => p.from - q.from);
+    return arcs.map((p, k) => (arcs[(k + 1) % arcs.length]!.from + (k + 1 === arcs.length ? TURN : 0)) - p.from - p.turn).filter((v) => v > 1e-3);
+  };
+  const half = (list: readonly number[], o: V3, a: V3): boolean => gaps(list, o, a).reduce((v, x) => v + x, 0) < Math.PI * 0.999;
+  /** 홈이 난 벽 → 홈 폭들 */
+  const slots = new Map<number, number[]>();
+  /** 같은 원기둥을 나눠 가진 벽 묶음들이 홈만 뺀 구멍이면 하나로 묶고 true */
+  const keyhole = (list: readonly number[]): boolean => {
+    const g0 = list[0]!;
+    const [o, a, r] = [base(g0), axis(g0), p1(g0)];
+    const e = near(r);
+    const wall = bands(list, o, a, e);
+    if (!wall || !half(wall[0].at, o, a)) return false;
+    const made = [{ list, wall }];
+    for (const end of wall) {
+      let at = end.at;
+      let z = end.z;
+      for (;;) {
+        const next = [...new Set(at.map(across))];
+        const n0 = next[0]!;
+        if (next.some((x) => x < 0)) return false;
+        const loop = loops(n0)[loopAt[at[0]! ^ 1]!]!;
+        if (next.length === 1 && at.every((i) => loop.includes(i ^ 1)) && once(loop, o, a)) {
+          // 홈은 벽보다 바깥에 있고(평평하게 깎은 D자 구멍이 아니고), 겹쳐 뚫은 다른 구멍이 아니다
+          const rim0 = offAxis(v3(E, segStart[at[0]! >> 1]! * 6), o, a);
+          for (const i of loop) {
+            if (at.includes(i ^ 1)) continue;
+            for (let n = segStart[i >> 1]!; n < segStart[(i >> 1) + 1]!; n++) {
+              const [p, q] = [v3(E, n * 6), v3(E, n * 6 + 3)];
+              if ([p, q, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2] as V3].some((v) => offAxis(v, o, a) < rim0 - e)) return false;
+            }
+            const x = across(i);
+            if (x >= 0 && kind(x) === 'cylinder' && parallel(axis(x), a) && inward(x)) {
+              const b = bands([x], base(x), axis(x), near(p1(x)));
+              if (!b || half(b[0].at, base(x), axis(x))) return false;
+            }
+          }
+          break;
+        }
+        // 홈이 어귀(모따기 · 둥글림)까지 지났으면 그 건너편 호들로
+        if (!next.every((x) => (kind(x) === 'cone' || kind(x) === 'torus') && same(x, n0) && coaxial(x, o, a, r) && inward(x))) return false;
+        const b = bands(next, o, a, e);
+        const far = b?.find((x) => Math.abs(x.z - z) > e);
+        if (!b || !far || !b.some((x) => Math.abs(x.z - z) <= e) || made.some((m) => m.list.includes(n0)) || !half(far.at, o, a)) return false;
+        made.push({ list: next, wall: b });
+        [at, z] = [far.at, far.z];
+      }
+    }
+    for (const m of made) {
+      const [g, ...rest] = m.list as [number, ...number[]];
+      for (const x of rest) {
+        up[x] = g;
+        for (const map of [members, rim]) {
+          map.get(g)!.push(...map.get(x)!);
+          map.delete(x);
+        }
+      }
+      const [p, q] = m.wall.map((x) => x.at) as [number[], number[]];
+      const L = [p, q, rim.get(g)!.filter((i) => !p.includes(i) && !q.includes(i))];
+      L.forEach((l, k) => l.forEach((i) => (loopAt[i] = k)));
+      loopsMade.set(g, L);
+      turnsMade.set(g, [0, 1]);
+      keyed.add(g);
+    }
+    slots.set(g0, gaps(wall[0].at, o, a).map((v) => 2 * r * Math.sin(v / 2)));
+    walls.add(g0);
+    return true;
+  };
+  // 홈이 둘이면 벽도 둘로 나뉜다 — 같은 축 · 반지름 · 높이끼리 모은다
+  const partial = sides
+    .flatMap((g) => {
+      const f = radial(lo, base(g), axis(g));
+      return bands([g], base(g), axis(g), near(p1(g))) ? [{ g, key: f[0] * 0.618034 + f[1] * 0.754878 + f[2] * 0.56984 }] : [];
+    })
+    .sort((x, y) => x.key - y.key);
+  const used0 = new Set<number>();
+  partial.forEach(({ g, key }, i) => {
+    if (used0.has(g)) return;
+    const list = [g];
+    for (let j = i + 1; j < partial.length && partial[j]!.key - key <= size * 4e-5; j++) {
+      const x = partial[j]!.g;
+      if (!used0.has(x) && same(g, x) && bands([g, x], base(g), axis(g), near(p1(g)))) list.push(x);
+    }
+    if (keyhole(list)) for (const x of list) used0.add(x);
+  });
   for (const w of walls) {
     if (taken.has(w)) continue;
     const o = base(w);
@@ -666,8 +793,16 @@ export function findHoles(s: HoleShape): HoleResult {
     read(m1, 1, H.type === 'open');
     for (const i of cyl) if (i > m0 && i < m1 && !tight.includes(i)) groove(i);
     read(m0, -1, L.type === 'open');
-    const depth = through ? span(top, foot) : L.type === 'open' ? span(parts[m1]!.to, foot) : span(top, parts[m0]!.from);
     const cap = through ? null : L.type === 'open' ? H : L;
+    // 모서리를 둥글린 평평한 바닥: 둥글림을 넘어 바닥까지
+    const tail = cap?.type !== 'flat' ? [] : cap === H ? parts.slice(m1 + 1) : parts.slice(0, m0);
+    const round = tail.length > 0 && tail.every((x) => kind(x.g) === 'torus');
+    const depth = through ? span(top, foot) : L.type === 'open' ? span((round ? parts[parts.length - 1]! : parts[m1]!).to, foot) : span(top, (round ? parts[0]! : parts[m0]!).from);
+    for (const d of [...new Set(cyl.map((i) => parts[i]!.g))].flatMap((g) => slots.get(g) ?? [])) {
+      const had = steps.find((x) => x.kind === 'key' && Math.abs(x.d - d) <= near(d));
+      if (had) had.n!++;
+      else steps.push({ kind: 'key', d, n: 1 });
+    }
     const hole: Hole = {
       d: 2 * r,
       through,
@@ -686,6 +821,7 @@ export function findHoles(s: HoleShape): HoleResult {
 
   // ── 세지 않은 자리 ──
   for (const g of sides) {
+    if (used0.has(g)) continue;
     // 벽이 감싼 각: 삼각형마다 각 범위를 모아 합친다
     const o = base(g);
     const a = axis(g);
