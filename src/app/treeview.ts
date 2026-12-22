@@ -438,7 +438,7 @@ export function treeView(o: TreeOpts): TreeView {
     const isFile = bodyId ? !!bname : !!(r.node.name || r.node.productId);
     const an = isFile ? isolateText(name) : name;
     const nn = isolateText(r.node.name);
-    // 550차: 아래에 그린 것이 하나도 없고 파일이 숨긴 형상(INVISIBILITY)이 있는 줄 — 꺼진 눈과 「숨김」 칩으로 까닭을 말한다(전에는 켜진 눈에 이름만 있고 3D에는 없었다)
+    // 550차: 아래에 그린 것이 하나도 없고 파일이 숨긴 형상(INVISIBILITY)이 있는 줄 — 흐린 이름과 「숨김」 칩으로 까닭을 말한다(전에는 이름만 있고 3D에는 없었다. 형상이 없는 줄의 눈은 화면에 없다 — styles.css .eye:disabled)
     const gone = !r.itemIds.length && fileHidden([r.node]) !== null;
     const visible = !gone && nodeVisible(r.itemIds, (id) => host.isVisible(id));
     // 고름 · 이 부품의 몸체 일부만 고름(몸체 단위 고르기·몸체 줄·여러 개 고르기 — 줄에 옅게 표시)

@@ -216,7 +216,7 @@ describe('550차: 파일이 숨긴 형상(INVISIBILITY)은 이름만 남은 까�
   };
   const hints = (el: HTMLElement) => [...el.querySelectorAll('.hint')].map((x) => x.textContent!);
 
-  it('나무 줄: 꺼진 눈 · 「숨김」 칩(줄 이름에도), 보이는 부품과 숨기지 않은 파일은 그대로', () => {
+  it('나무 줄: 흐린 이름 · 「숨김」 칩(줄 이름에도) · 못 누르는 눈(화면에는 없음), 보이는 부품과 숨기지 않은 파일은 그대로', () => {
     const { panel } = open();
     const row = (name: string, i = 0) => [...panel.el.querySelectorAll<HTMLElement>('.tree-row')].filter((r) => r.textContent!.includes(name))[i]!;
     const read = (r: HTMLElement) => {
