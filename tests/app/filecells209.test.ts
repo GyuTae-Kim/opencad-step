@@ -547,7 +547,7 @@ describe('212차: 열기 오류 글 칸(오류 알림·처음 화면 읽기 오�
     const kinds = SEM_TYPES.map(semanticLabel);
     // 독일어: 형용사는 PMI 앞(같은 사전 「Ausgewählte PMI」·「{0} semantische PMI」), PMI-는 이름씨에 붙인다(「PMI-Anmerkung」·「PMI-Tabelle …」)
     const adjective = /^\S+ [A-ZÄÖÜ]/;
-    expect(kinds.filter((k) => adjective.test(CAT.de![k]!))).toEqual(['기하 공차', '공통 데이텀']);
+    expect(kinds.filter((k) => adjective.test(CAT.de![k]!))).toEqual(['방향 위치 치수', '기하 공차', '공통 데이텀']); // 방향 위치 치수: 542차부터 Gerichtetes Positionsmaß
     const head: Record<string, (v: string) => string> = {
       en: (v) => `PMI ${v[0]!.toLowerCase()}${v.slice(1)}`,
       ja: (v) => `PMI${v}`,
