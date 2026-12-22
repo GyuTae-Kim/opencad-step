@@ -1892,7 +1892,7 @@ export class StepApp {
     if (!d || !ids.length) return;
     const list = toggledItems(selectionItemIds(d), ids);
     resetSelection(d);
-    d.items = list.length ? { ids: list, label: multiLabel(d.products, list, this.bodyPick ? 'body' : 'part') } : null;
+    d.items = list.length ? { ids: list, label: this.pickLabel(d, list, this.bodyPick ? 'body' : 'part') } : null;
     // 몸체 단위로 3D에서 더한 몸체는 나무에서 그 부품을 펼쳐 몸체 줄을 보인다
     const s = reveal && list.includes(reveal) ? selectFromPick(d.products, d.expanded, reveal, true) : null;
     if (s) d.expanded = s.expanded;
@@ -2129,7 +2129,7 @@ export class StepApp {
     if (!d) return;
     if (!on) d.vis.setUser(ids, false);
     else if (d.vis.show(ids, !all)) {
-      d.isoLabel = multiLabel(d.products, [...d.vis.isolated!].filter((id) => !d.vis.pmiIds.has(id)));
+      d.isoLabel = this.pickLabel(d, [...d.vis.isolated!]);
       this.syncIsolate();
     }
     this.applyVisibility(ids);
@@ -3407,10 +3407,13 @@ export class StepApp {
     return out;
   }
 
-  /** 517차: 링크로 받은 고른 것 · 격리한 것의 이름 — 표현 PMI 하나는 PMI 탭에서 누른 것과 같은 「PMI 이름」, 그 밖은 여러 개 고르기와 같은 multiLabel */
-  private pickLabel(d: StepDoc, ids: readonly string[]): string {
+  /**
+   * 517차: 링크로 받은 고른 것 · 격리한 것 · 539차 여러 개 고르기의 이름 — 표현 PMI 하나는 PMI 탭에서 누른 것과 같은 「PMI 이름」, 그 밖은 multiLabel(PMI는 PMI로 셈).
+   * 전에는 여러 개 고르기만 multiLabel을 바로 불러 PMI 하나가 「부품 1개」(받은 링크는 「PMI 폭 20」)였다
+   */
+  private pickLabel(d: StepDoc, ids: readonly string[], unit?: PickUnit): string {
     const p = ids.length === 1 ? d.pmi.presentations.find((x) => x.id === ids[0]) : undefined;
-    return p ? `PMI ${p.name ? isolateText(p.name) : this.ent!.pmiTypeLabel(p.type)}` : multiLabel(d.products, ids);
+    return p ? `PMI ${p.name ? isolateText(p.name) : this.ent!.pmiTypeLabel(p.type)}` : multiLabel(d.products, ids, unit, d.vis.pmiIds);
   }
 
   /** 517차: PMI 번호 범위들 → 이 문서의 표현 PMI id(없는 번호는 건너뛴다 — 516차 putPmi와 같음) */

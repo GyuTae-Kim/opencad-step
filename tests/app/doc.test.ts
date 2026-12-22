@@ -169,5 +169,9 @@ describe('여러 개 고르기 이름표(multiLabel)', () => {
     // 부품의 일부 형상만(나무 몸체 줄로 고른 몸체)은 몸체로 센다
     expect(multiLabel(roots, ['m1', 'm3', 'l1'])).toBe('부품 1개 · 바디 1개');
     expect(multiLabel(roots, ['m1', 'pmi-1'])).toBe('부품 1개 · 바디 1개');
+    // 539차: 표현 PMI(문서의 pmiIds)를 알려 주면 부품 · 바디가 아니라 PMI로 센다(바디 단위도)
+    const pmi = new Set(['pmi-1', 'pmi-2']);
+    expect([['m3', 'l1', 'pmi-1', 'pmi-2'], ['m1', 'pmi-1'], ['pmi-1', 'pmi-2'], ['m1', 'm2']].map((ids) => multiLabel(roots, ids, 'part', pmi))).toEqual(['부품 1개 · PMI 2개', '바디 1개 · PMI 1개', 'PMI 2개', '부품 1개']);
+    expect(multiLabel(roots, ['m1', 'm2', 'pmi-1'], 'body', pmi)).toBe('바디 2개 · PMI 1개');
   });
 });

@@ -199,10 +199,10 @@ const JOINS: Record<string, number> = {
   "app/app.ts tmpl ' · '": 2,
   // 뺌: 받기 진행 「크기 / 크기」(숫자)
   "app/app.ts tmpl ' / '": 1,
-  // 뺌: STEP 스키마 이름(코드 이름 — 상태 막대 칸·말풍선 「FILE_SCHEMA: …」), 나무 이름 「이름 / 항목」 둘. 둠: 「이름 · 선 형상 N」·상태 막대 시간 말풍선
+  // 뺌: STEP 스키마 이름(코드 이름 — 상태 막대 칸·말풍선 「FILE_SCHEMA: …」), 나무 이름 「이름 / 항목」 둘. 둠: 「이름 · 선 형상 N」·상태 막대 시간 말풍선·여러 개 고르기 「부품 1개 · PMI 2개」(539차)
   "app/doc.ts join ', '": 2,
   "app/doc.ts tmpl ' / '": 2,
-  "app/doc.ts tmpl ' · '": 2,
+  "app/doc.ts tmpl ' · '": 3,
   "app/doc.ts tmpl ': '": 1,
   // 둠: 측정 띠 개체 측정 값 「이름 값 · 」
   "app/entpick.ts tmpl ' · '": 1,
@@ -284,11 +284,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 515차: 먼 모형의 STL 옮김 알림 틀 둘 · 변환 쪽 결과 줄 하나 · 그 조각 틀 둘(tmpl 5) 100 → 105
   // 520차: ZIP 안내의 「, … +N」 틀 하나를 뺌(나머지 이름을 모두 담음 — tmpl 1) 105 → 104
   // 536차: 번역층이 화살표 조각마다 옮겨 다시 잇는 자리 하나(join 1) 107 → 108
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 108자리(piece 22·join 20·tmpl 66), 새 자리는 판정과 함께 표에', () => {
+  // 539차: 여러 개 고르기 이름표가 표현 PMI를 따로 세는 자리 하나(doc.ts multiLabel 「부품 1개 · PMI 2개」 — 「부품 2개 · 바디 1개」와 같은 꼴, 번역층이 「 · 」 조각마다 옮김) 108 → 109
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 109자리(piece 22·join 20·tmpl 67), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 20, 66]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 20, 67]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

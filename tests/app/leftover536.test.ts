@@ -19,6 +19,7 @@
  * 고친 꼴: 번역층의 앱 글 칸(uiTranslate — 상태 막대 고른 것 칸은 211차 data-i18n-ui)이 통째로 옮기고도 한글이 남으면 「 → 」 조각마다 옮겨 다시 잇는다
  *   (한글이 덜 남을 때만 — 공용 번역기의 줄마다 옮기기 꼴). 새 원문·사전 열쇠 0.
  * 537차: 같은 셈을 일본어·중국어 화면에도(상태 언어마다 70 · 변환 쪽 파일 다섯 — 남는 자리 0, 고치지 않음 · 셈만).
+ * 539차: 여는 동안 덮개의 단계 원문 data-stage(견줌 값 — 536차 셈은 다 연 뒤라 잡지 않음)가 보이거나 읽히지 않는지(셈만).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각·사전은 beforeAll에서 먼저. 13번: 기다림은 vi.waitFor(조건·상한)·마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를
  * 되돌리고 앱 시계는 setupFiles(tests/file-end-timers.ts)가 비운다.
  */
@@ -592,6 +593,38 @@ describe('536차 1부 실제 앱: 영어·독일어(537차 일본어·중국어)
       expect(t.downloads).toEqual(['opencad-sample-measure.csv', 'opencad-sample-pmi.csv', 'opencad-sample.stl', 'opencad-sample.obj']);
     }
   }, 120_000);
+
+  it('539차 셈만: 여는 중 덮개의 단계 원문(data-stage — 한국어)은 보이거나 읽히지 않는다 — 보이는 단계 글은 화면 언어, 값을 쓰는 곳은 단계가 바뀌었는지 견주는 app.ts뿐, 스타일시트 attr() 0', async () => {
+    const card = root.querySelector<HTMLElement>('.busy-stage')!;
+    const seen: Record<string, number> = {};
+    const left: string[] = [];
+    for (const lang of LANGS) {
+      await switchTo(lang);
+      /** 단계 원문 → 번역층이 옮긴 뒤 보이는 글(뒤에 만든 관찰자라 번역층 다음에 읽는다) */
+      const stages = new Map<string, string>();
+      const mo = new MutationObserver(() => {
+        if (card.dataset.stage && card.textContent) stages.set(card.dataset.stage, card.textContent);
+      });
+      mo.observe(card, { attributes: true, childList: true, characterData: true, subtree: true });
+      try {
+        expect(await app.openSample()).toBe(true);
+        await settle();
+      } finally {
+        mo.disconnect();
+      }
+      for (const [stage, text] of stages) if (HANGUL.test(text)) left.push(`${lang} ${stage}: ${text}`);
+      seen[lang] = [...stages.keys()].filter((x) => HANGUL.test(x)).length;
+      // 다 열면 견줌 값도 남지 않는다
+      expect(card.hasAttribute('data-stage')).toBe(false);
+    }
+    expect(left).toEqual([]);
+    expect(Object.values(seen).every((n) => n > 1), JSON.stringify(seen)).toBe(true);
+    // 접근 이름 · 알림은 글 마디로만(이름표 속성 없음), 스타일시트는 속성 값을 그리지 않는다
+    expect(card.getAttributeNames().sort()).toEqual(['class', 'role']);
+    const src = (f: string): string => readFileSync(join(__dirname, '../../src/app', f), 'utf8');
+    expect(src('styles.css')).not.toMatch(/\battr\(/);
+    expect(src('app.ts').split('\n').filter((l) => l.includes('dataset.stage'))).toHaveLength(4);
+  }, 60_000);
 });
 
 // ───────────────────────── 2부 변환 쪽 ─────────────────────────
