@@ -698,7 +698,7 @@
   "겹친 부피": "Overlap volume",
   "겹친 부피 계산 중…": "Computing overlap volumes…",
   "겹친 부피 ≈ {0} ± {1}": "Overlap volume ≈ {0} ± {1}",
-  "겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값이고, ±는 어림 오차입니다.": "The overlap volume (≈) is estimated by casting rays through the display meshes, and ± is the estimated error.",
+  "겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값입니다. ±는 광선 어림의 오차이고, 곡면을 삼각형으로 나눈 오차는 들지 않습니다.": "The overlap volume (≈) is estimated by casting rays through the display meshes. ± is the error of that ray estimate and does not include the error from dividing curved faces into triangles.",
   "시간 한도로 {0}쌍은 겹친 부피를 구하지 못했습니다.": "Pairs whose overlap volume was not computed because of the time limit: {0}.",
   "겹친 부피 계산을 멈췄습니다.": "Stopped computing overlap volumes.",
   "앞 부품이 뒤 부품 안에 통째로 들었습니다(겉면은 만나지 않음)": "The first part lies entirely inside the second (their surfaces do not meet)",

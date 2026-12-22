@@ -55,7 +55,7 @@ export { installKeySnap, keyHelpBody } from './keysnap';
 // 106차: 보이기 걸기(putVisibility — 앱 applyVisibility의 고리)도 같은 모듈에서
 export { hiddenNote, LookSync, partGroups, putVisibility } from './looks';
 export { openNotice, sceneIssueLines } from './opennotice';
-export { footView, interferenceView, layersView } from './panelview';
+export { checkMeshes, footView, interferenceView, layersView } from './panelview';
 export { pickGroup } from './picklist';
 // 뷰 큐브 면 글(코어가 캔버스에 그린다 — 앱이 화면 언어로 바꾼다, app.ts relabelCube). 61차: 코어 0.44.0에서 커진 viewcube 모듈을 첫 화면 JS에서 빼려고
 // i18n.ts에서 이 조각으로 옮겼다(코어 뷰어가 이미 이 모듈을 쓴다)

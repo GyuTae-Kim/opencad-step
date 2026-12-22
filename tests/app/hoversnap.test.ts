@@ -31,9 +31,9 @@ import { stepEdgeIndex } from '../../src/app/doc';
 import { installKeySnap } from '../../src/app/keysnap';
 import { putVisibility } from '../../src/app/looks';
 import { circleCenters, hoverSnapLabel, measureSnapOptions, snapPair } from '../../src/app/snap';
-import { guideSnapLabel, straightEdgeFilter } from '../../src/app/trackdir';
+import { guideSnapLabel, snapNameOf, straightEdgeFilter } from '../../src/app/trackdir';
 import { translate } from '../../site/i18n.mjs';
-import { cube, StepText } from '../stepText';
+import { cube, plateWithHole, StepText } from '../stepText';
 import { jsdomViewer } from './jsdomview';
 
 let restore: (() => void) | null = null;
@@ -436,6 +436,66 @@ describe('첫 점에서 모서리에 수직인 방향·Tab 후보 돌리기(116�
   });
 });
 
+describe('곡선 모서리를 나눈 꺾은선 꼭짓점의 이름(546차 — 코어는 윤곽선 토막의 양 끝을 모두 끝점으로 붙인다)', () => {
+  it('구멍 둘레의 안쪽 꼭짓점·이음 자리는 「곡선 위 점」, 호와 판의 실제 끝은 「끝점」 — 미리 보기 · 가상 커서 알림 · 찍은 두 점 모두', () => {
+    const w = new StepText();
+    w.product('plate', [plateWithHole(w, '')], w.context());
+    const sc = stepToScene(w.bytes());
+    const j = jsdomViewer({ keyboard: true });
+    restore = j.restore;
+    const v = j.viewer;
+    v.setScene(sc);
+    v.setView('top', false);
+    v.fit(false);
+    v.renderNow();
+    const ex = stepEdgeIndex(sc)!;
+    v.setMeasureSnap(measureSnapOptions(sc.meshes, ex, circleCenters(sc.meshes, ex), null, false, straightEdgeFilter(ex), true));
+    v.setMeasureMode(true);
+    const m = sc.meshes[0]!;
+    const t = ex.tables[0]!;
+    // 윗면(z = 2) 구멍 둘레 원의 토막들
+    const at = (seg: number): number[] => [0, 1, 2].map((k) => m.edges![seg * 6 + k]! + (m.origin?.[k] ?? 0));
+    const ring = Array.from(t.kinds).findIndex((k, i) => ex.kinds[k] === 'circle' && Math.abs(at(t.segStart[i]!)[2]! - 2) < 1e-6);
+    const [s0, s1] = [t.segStart[ring]!, t.segStart[ring + 1]!];
+    expect(s1 - s0).toBeGreaterThan(8);
+    const hoverName = (p: readonly number[]): [string | null, MeasureHoverSnap] => {
+      const q = v.project(p)!;
+      v.canvas.dispatchEvent(touchPointerEvent('pointermove', 1, q.x + 0.2, q.y - 0.2, 'mouse'));
+      v.renderNow();
+      const h = v.measureHoverSnap!;
+      expect(h.snap).toBe('endpoint');
+      h.point.forEach((x, k) => expect(x).toBeCloseTo(p[k]!, 5));
+      const name = guideSnapLabel(h, ex) ?? hoverSnapLabel(h);
+      expect(snapNameOf(h, false, ex)).toBe(name);
+      return [name, h];
+    };
+    const inner = at(s0 + 3);
+    expect(hoverName(inner)[0]).toBe('곡선 위 점');
+    expect(hoverName(at(s0))[0]).toBe('곡선 위 점'); // 한 바퀴 원의 이음 자리도 모서리의 끝이 아니다
+    expect(hoverName([20, 10, 2])[0]).toBe('끝점');
+    // 모서리 표 없이 부르면(옛 결과) 코어 이름 그대로
+    expect(guideSnapLabel(hoverName(inner)[1])).toBeNull();
+    // 찍은 두 점의 결과 이름(app.ts onMeasure 길)
+    for (const p of [inner, [20, 10, 2]]) {
+      const q = v.project(p)!;
+      expect(v.commitMeasureCandidate(q.x, q.y, 0)).toBe(true);
+    }
+    expect(v.measurePoints.map((p) => guideSnapLabel(p, ex) ?? hoverSnapLabel(p))).toEqual(['곡선 위 점', '끝점']);
+    for (const code of ['en', 'ja', 'zh-CN', 'de']) expect(translate('곡선 위 점', code), code).not.toBe(translate('끝점', code));
+  });
+
+  it('호(한 바퀴가 아닌 곡선)의 양 끝은 끝점, 안쪽은 곡선 위 점 — 앱이 준 끝점·선 묶음·모르는 그물은 그대로', () => {
+    const ex = { kinds: ['line', 'circle'], tables: [{ segStart: new Uint32Array([0, 1, 5]), kinds: new Uint8Array([0, 1]), sweep: new Float64Array([0, 1.5]) }], tableOf: new Map([['m', 0]]) } as unknown as NonNullable<ReturnType<typeof stepEdgeIndex>>;
+    const seg = (raw: number, k: 0 | 1, id = 'm', kind = 'edge') => ({ snap: 'endpoint' as const, point: [raw + k, 0, 0], segment: { kind, id, index: raw, raw, ends: [[raw, 0, 0], [raw + 1, 0, 0]] } });
+    const name = (p: ReturnType<typeof seg>) => guideSnapLabel(p, ex);
+    expect([name(seg(0, 0)), name(seg(0, 1)), name(seg(1, 0)), name(seg(4, 1))]).toEqual([null, null, null, null]);
+    expect([name(seg(1, 1)), name(seg(2, 0)), name(seg(4, 0))]).toEqual(['곡선 위 점', '곡선 위 점', '곡선 위 점']);
+    expect(name({ ...seg(2, 0), point: [5, 0, 0] })).toBeNull(); // 앱이 준 모서리 끝(고른 토막의 끝이 아님)
+    expect(name(seg(2, 0, 'm', 'line'))).toBeNull();
+    expect(name(seg(2, 0, '모름'))).toBeNull();
+  });
+});
+
 describe('가상 커서 알림의 「모서리에 수직」(117차 — 코어 0.117.0 앱이 할 일·0.115.0 남은 한계)', () => {
   it('첫 점(윗면 빈 곳) 뒤 곧은 모서리를 지나고 가상 커서를 그 모서리에 수직인 방향 위로 옮기면 화면 읽기 알림 글이 상태 막대와 같은 「모서리에 수직」(코어 틀만으로는 「수직점」) — 화면 언어를 바꿔도(영어)', () => {
     const j = jsdomViewer({ keyboard: true });
@@ -789,10 +849,10 @@ describe('app.ts 길(108차 — 106차 sceneSnap을 코어 알림 하나로)', (
   it('116차: 스냅 이름은 뷰어 조각 이름(guideLabelOf = trackdir.ts guideSnapLabel — 끌어온 점 안내 선이 만나는 점·첫 점에서 모서리에 수직인 방향)이 먼저, 없으면 hoverSnapLabel — 미리 보기와 찍은 두 점 모두', () => {
     expect(app).toContain('this.guideLabelOf = core.guideSnapLabel;');
     expect(app).not.toContain('trackMeetLabelOf');
-    expect(method('private showHoverSnap(): void {')).toContain('(this.guideLabelOf?.(h) ?? hoverSnapLabel(h, !!this.tangents?.locked(v)))');
+    expect(method('private showHoverSnap(): void {')).toContain('(this.guideLabelOf?.(h, this.doc.edges) ?? hoverSnapLabel(h, !!this.tangents?.locked(v)))');
     const onMeasure = method('private onMeasure(m: MeasureResult | null): void {');
-    expect(onMeasure).toContain('this.guideLabelOf?.(pts[0])');
-    expect(onMeasure).toContain('this.guideLabelOf?.(pts[1])');
+    expect(onMeasure).toContain('this.guideLabelOf?.(pts[0], d.edges)');
+    expect(onMeasure).toContain('this.guideLabelOf?.(pts[1], d.edges)');
   });
 
   it('118차: showHoverSnap은 Tab으로 돌린 동안(코어 0.118.0 cycle)만 뷰어 조각 cycleLabel 마디를 두 요소에 넣고 알림 영역에 화면 언어 글 — 칸이 없으면 117차와 같은 textContent(위 AppSnap 흉내와 같은 길)', () => {

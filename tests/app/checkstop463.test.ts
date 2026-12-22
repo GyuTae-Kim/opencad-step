@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { catalogs, translate } from '../../site/i18n.mjs';
 import { StepApp } from '../../src/app/app';
+import { checkMeshes } from '../../src/app/viewerkit';
 
 const ROOT = join(__dirname, '../..');
 const APP = readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8');
@@ -70,6 +71,8 @@ function run(kill: Kill): unknown[] {
       interference: undefined as unknown,
     },
     viewer: { isVisible: () => true },
+    // 546차: 워커에 보낼 그물은 나눠 받는 조각(viewerkit)이 만든다 — 앱에서는 문서가 열려 있으면 늘 받아져 있다
+    ent: { checkMeshes },
     panel: { onInterference: () => undefined },
     toast: (m: string) => void toasts.push(m),
     fail: (m: string) => () => void gone.push(m),

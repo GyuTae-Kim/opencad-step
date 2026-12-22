@@ -7,13 +7,14 @@
  *   117차: 그 점인지(isPerpendicularDir)를 가상 커서 알림 글(keysnap.ts keySnapAnnounceText)도 함께 쓴다.
  *   124차: 알림 글이 잠그지 않은 나란함·수직 후보에 쓸 상태 막대 이름(첫 점 나란함·끌어온 점 나란한·수직인 선·만나는 점까지)
  *   125차: 알림 글이 모든 측정 후보·찍은 첫 점에 쓸 상태 막대 이름(snapNameOf — 이 조각 이름 ?? 첫 화면 hoverSnapLabel, 축·붙잡지 않은 점·잠근 후보까지)
+ * - 546차: 곡선 모서리를 나눈 꺾은선의 안쪽 꼭짓점(코어가 끝점으로 붙인다)의 이름 「곡선 위 점」(isCurveSplit — 같은 guideSnapLabel이 고른다)
  * 측정 붙잡기 계산이라 뷰어 조각(viewerkit.ts — 첫 화면 JS 밖)에 들어 있고, 앱은 뷰어를 만들 때 이 함수들을 쥐어
  * 측정 붙잡기 선택(snap.ts measureSnapOptions)에 넘기고 붙잡을 점·찍은 점의 이름을 고른다.
  */
 import type { MeasureHoverSnap, MeasurePoint, SnapAxis, SnapSegment, TrackDirKind } from 'opencad-viewer3d';
 import type { SnapKind } from 'opencad-viewer3d/types';
 import { edgeAt } from './edges';
-import { hoverSnapLabel, isTrackDir, type SnapEdgeIndex } from './snap';
+import { CURVE_POINT_LABEL, hoverSnapLabel, isTrackDir, type SnapEdgeIndex } from './snap';
 
 /**
  * 곧은 B-rep 모서리(모서리 표 종류 'line')의 윤곽선 선분만 받는다. 원·타원·B-스플라인과 종류를 모르는 꺾은선 모서리('other')를 나눈 현,
@@ -105,13 +106,36 @@ export function isPerpendicularDir(p: { snap?: SnapKind | null; perpendicularDir
 }
 
 /**
+ * 546차: 코어가 「끝점」으로 붙인 점이 사실은 곡선 모서리를 나눈 꺾은선의 안쪽 꼭짓점(또는 한 바퀴 원의 이음 자리)인지.
+ * 코어는 윤곽선 토막의 양 끝을 모두 끝점('endpoint')으로 붙이므로, 원호·B-스플라인을 나눈 자리마다 「끝점」이라고 했다. 그 점은 곡선 위에 있지만 모서리의
+ * 끝(STEP 꼭짓점)이 아니다. 모서리 표로 그 토막이 모서리의 첫·마지막 토막이고 점이 바깥쪽 끝인지 보고, 아니면 참 — 이름은 「곡선 위 점」.
+ * 앱이 준 끝점(snap.ts edgeSnapPoints — 고른 토막의 양 끝과 다른 자리)·선 묶음·모서리 표가 없는 그물은 거짓(「끝점」 그대로)
+ */
+export function isCurveSplit(p: { snap?: SnapKind | null; locked?: boolean; point?: readonly number[]; segment?: unknown } | null | undefined, ex: SnapEdgeIndex | null): boolean {
+  const s = p?.segment as SnapSegment | undefined;
+  const q = p?.point;
+  if (!ex || !q || p.snap !== 'endpoint' || p.locked || s?.kind !== 'edge') return false;
+  const t = ex.tables[ex.tableOf.get(s.id) ?? -1];
+  const raw = s.raw ?? s.index;
+  const e = t ? edgeAt(t, raw) : -1;
+  if (!t || e < 0) return false;
+  const tol = 1e-9 * Math.max(1, ...s.ends.flat().map(Math.abs));
+  const at = (k: 0 | 1): boolean => s.ends[k].every((v, i) => Math.abs(v - q[i]!) <= tol);
+  const k = at(0) ? 0 : at(1) ? 1 : -1;
+  if (k < 0) return false;
+  if (ex.kinds[t.kinds[e]!] === 'circle' && t.sweep[e]! >= Math.PI * 2 * (359.9 / 360)) return true;
+  return k ? raw !== t.segStart[e + 1]! - 1 : raw !== t.segStart[e]!;
+}
+
+/**
  * 뷰어 조각이 고르는 안내 선 위 점의 이름(116차 — app.ts는 이 이름 ?? snap.ts hoverSnapLabel·snapLabel, 미리 보기와 찍은 점 모두):
  * 첫 점에서 모서리에 수직인 방향 위 점(잠그지 않았고 끌어온 점 선이 아닌 perpendicularDir — 코어 0.115.0)이면 "모서리에 수직",
- * 끌어온 점 안내 선이 만나는 점이면 trackDirMeetLabel, 아니면 null. 첫 화면 hoverSnapLabel을 늘리지 않으려고 이 조각에 둔다
+ * 끌어온 점 안내 선이 만나는 점이면 trackDirMeetLabel, 546차: 모서리 표(ex)로 보아 곡선을 나눈 안쪽 꼭짓점이면 「곡선 위 점」(isCurveSplit), 아니면 null. 첫 화면 hoverSnapLabel을 늘리지 않으려고 이 조각에 둔다
  * (코어 결과(onMeasure)에는 snapB 'perpendicular'만 실려 앱은 찍은 점 measurePoints로 가른다 — 끌어온 점 안내 선과 같은 길)
  */
-export function guideSnapLabel(p: (TrackDirMeetInput & { perpendicularDir?: boolean }) | null | undefined): string | null {
+export function guideSnapLabel(p: (TrackDirMeetInput & { perpendicularDir?: boolean; point?: readonly number[] }) | null | undefined, ex: SnapEdgeIndex | null = null): string | null {
   if (isPerpendicularDir(p)) return PERPENDICULAR_DIR_LABEL;
+  if (isCurveSplit(p, ex)) return CURVE_POINT_LABEL;
   return trackDirMeetLabel(p);
 }
 
@@ -122,6 +146,6 @@ export function guideSnapLabel(p: (TrackDirMeetInput & { perpendicularDir?: bool
  * (tangent.ts TangentLock.locked — 그러면 「접선 방향 · 잠금」·「잠근 접선 · 모서리 위」). 124차까지는 잠그지 않은 나란함·수직만 골랐다
  * (잠근 후보·축·붙잡지 않은 점은 코어 글 그대로 — 접선 잠금을 모르고, 첫 화면 이름 함수를 가져오지 않았다)
  */
-export function snapNameOf(p: MeasureHoverSnap | MeasurePoint | null | undefined, tangent = false): string | null {
-  return guideSnapLabel(p) ?? hoverSnapLabel(p, tangent);
+export function snapNameOf(p: MeasureHoverSnap | MeasurePoint | null | undefined, tangent = false, ex: SnapEdgeIndex | null = null): string | null {
+  return guideSnapLabel(p, ex) ?? hoverSnapLabel(p, tangent);
 }

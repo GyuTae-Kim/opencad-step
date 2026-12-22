@@ -1481,6 +1481,10 @@ table.grid tr.off .link-btn.sel,
 .vgrid-row.off .link-btn.sel {
   color: var(--text-dim);
 }
+/* 546차: 줄(.prop-row)은 칸 높이를 맞춰 늘린다 — 손가락 화면에서 이름 단추가 44px이면 간섭 쌍의 칩도 44px로 늘어나 글이 위에 붙었다 */
+.prop-row .chip {
+  align-self: center;
+}
 .chip.dim-chip {
   background: var(--bg-hover);
   color: var(--text-dim);
@@ -2906,8 +2910,23 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .section-lbl {
     display: none;
   }
+  /* 546차: 글자가 16px인 손가락 화면에서 60px 칸은 안쪽이 46px이라 「-120.622」가 「-120.6」으로 잘렸다 — 세 자리 좌표가 다 보이는 폭으로 */
   .section-num {
+    width: 88px;
+  }
+}
+@media (min-width: 360px) and (max-width: 599.98px) {
+  /* 546차: 세로로 든 휴대폰은 「뒤집기」를 밀대 줄 끝의 「단면 끄기」 앞으로 내리고, 첫 줄의 남은 폭을 숫자 칸이 쓴다(줄 바꿈은 60px로 셈해 전과 같은 줄 수) */
+  .section-val {
+    flex: 1 1 auto;
+  }
+  .section-num {
+    flex: 1 1 60px;
     width: 60px;
+    max-width: 120px;
+  }
+  .section-bar .icon-btn {
+    order: 10;
   }
 }
 

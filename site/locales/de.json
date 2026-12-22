@@ -698,7 +698,7 @@
   "겹친 부피": "Überlappungsvolumen",
   "겹친 부피 계산 중…": "Überlappungsvolumen werden berechnet…",
   "겹친 부피 ≈ {0} ± {1}": "Überlappungsvolumen ≈ {0} ± {1}",
-  "겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값이고, ±는 어림 오차입니다.": "Das Überlappungsvolumen (≈) ist ein Schätzwert aus Strahlen durch die Anzeigenetze; ± ist der geschätzte Fehler.",
+  "겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값입니다. ±는 광선 어림의 오차이고, 곡면을 삼각형으로 나눈 오차는 들지 않습니다.": "Das Überlappungsvolumen (≈) ist ein Schätzwert aus Strahlen durch die Anzeigenetze. ± ist der Fehler dieser Strahlenschätzung; der Fehler durch die Aufteilung gekrümmter Flächen in Dreiecke ist nicht enthalten.",
   "시간 한도로 {0}쌍은 겹친 부피를 구하지 못했습니다.": "Paare, für die wegen des Zeitlimits kein Überlappungsvolumen berechnet wurde: {0}.",
   "겹친 부피 계산을 멈췄습니다.": "Berechnung der Überlappungsvolumen angehalten.",
   "앞 부품이 뒤 부품 안에 통째로 들었습니다(겉면은 만나지 않음)": "Das erste Teil liegt vollständig im zweiten (die Oberflächen treffen sich nicht)",

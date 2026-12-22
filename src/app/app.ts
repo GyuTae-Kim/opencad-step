@@ -1834,8 +1834,8 @@ export class StepApp {
     const tB = m?.snapB === 'axis' && pts[1] ? trackMark({ ...pts[1], direction: pts[1].direction ?? m.directionB }) : isTrackDir(pts[1]);
     // 끌어온 점 안내 선이 만나는 점(코어 0.29.0 trackDirs { meets })으로 찍었으면 찍은 점의 axis·direction·trackOther·segment·face로 "… · X축 위" 같은 이름(뷰어 조각),
     // 첫 점에서 모서리에 수직인 방향 위 점(0.115.0 — 결과에는 snapB 'perpendicular'만, 찍은 점에 perpendicularDir)이면 "모서리에 수직"(116차 — 수직 발 「수직점」과 가름)
-    const mA = m ? (this.guideLabelOf?.(pts[0]) ?? null) : null;
-    const mB = m ? (this.guideLabelOf?.(pts[1]) ?? null) : null;
+    const mA = m ? (this.guideLabelOf?.(pts[0], d.edges) ?? null) : null;
+    const mB = m ? (this.guideLabelOf?.(pts[1], d.edges) ?? null) : null;
     // 잠근 선이 모서리와 만나는 점·면을 뚫는 점(0.19.0)·끌어온 점의 축과 만나는 점(0.21.0): 결과에는 잠금만 실리므로 찍은 점의 segment·face·trackOther·trackFrom으로
     const meet = m?.lockedB ? lockMeet(pts[1]) : null;
     const rA = refinedKind(pts[0]);
@@ -2061,7 +2061,7 @@ export class StepApp {
       const req: CheckRequest = {
         id,
         type: 'interference',
-        meshes: meshes.map((m) => ({ id: m.id, positions: m.positions, ...(m.indices ? { indices: m.indices } : {}), ...(m.matrix ? { matrix: Array.from(m.matrix) } : {}), ...(m.origin ? { origin: [...m.origin] } : {}), ...(m.closed ? { closed: true } : {}) })),
+        meshes: this.ent!.checkMeshes(meshes, d.faces),
       };
       w.postMessage(req);
     } catch (e) {
@@ -2807,7 +2807,7 @@ export class StepApp {
     // 끌어온 점 안내 선이 만나는 점(코어 0.29.0 trackDirs { meets })이면 만난 것을 덧붙인 이름(뷰어 조각의 trackdir.ts — "… · X축 위"·"… · 모서리 위"),
     // 첫 점에서 모서리에 수직인 방향 위 점(0.115.0 perpendicularDir)이면 "모서리에 수직"(116차 — 같은 뷰어 조각 이름, Tab으로 돌린 후보도 같은 알림·같은 길)
     const h = v?.measureHoverSnap;
-    const name = v && this.doc && v.measureMode && !this.entMeasuring ? (this.guideLabelOf?.(h) ?? hoverSnapLabel(h, !!this.tangents?.locked(v))) : null;
+    const name = v && this.doc && v.measureMode && !this.entMeasuring ? (this.guideLabelOf?.(h, this.doc.edges) ?? hoverSnapLabel(h, !!this.tangents?.locked(v))) : null;
     // 118차: 마우스 미리 보기 Tab으로 돌린 동안(코어 0.118.0 cycle)만 이름 뒤에 차례·수 「끝점 2/4」(뷰어 조각 keysnap.ts — 가상 커서 알림과 같은 틀 'order').
     // 이름 마디는 한국어 그대로(번역층이 옮긴다)·차례 마디는 따로 넣고, 같은 글을 화면 언어로 가상 커서 알림 영역에 — Tab을 누른 때만이라 마우스 이동으로는 알리지 않는다
     const c = name && h?.cycle ? this.keySnap?.cycleLabel(name, h.cycle) : undefined;

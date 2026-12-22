@@ -30,7 +30,7 @@ const code = (text: string): string =>
     .join('\n');
 const SRC = tsFiles('src').map((f) => [f, code(read(f))] as const);
 
-/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일; 367차: exactbound 한 줄 — 원뿔 꼭짓점 둘레 부채꼴을 끊는 각, 기하 내부 차례라 보이는 목록 아님 → 52줄·21파일; 424차: tessellate 한 줄 — 경계 현이 곡면 꺾임 선을 가로지르는 점을 현 위 비율 차례로 넣음, 기하 내부 차례라 보이는 목록 아님 → 53줄·21파일; 513차: surfaces 한 줄 — 쓸린 곡선이 축과 만나는 매개변수, 기하 내부 차례라 보이는 목록 아님 → 54줄·22파일; 518차: styles 한 줄 — 색 덮어쓰기(OVER_RIDING_STYLED_ITEM)를 사슬 차례로 걺, 해석 내부 차례라 보이는 목록 아님 → 55줄·23파일; 534차: brep 한 줄 — 면 표 · 모서리 표의 형식 배열을 원소 크기 차례로 버퍼 하나에 놓음(packTable), 메모리 배치라 보이는 목록 아님 → 56줄·23파일) */
+/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일; 367차: exactbound 한 줄 — 원뿔 꼭짓점 둘레 부채꼴을 끊는 각, 기하 내부 차례라 보이는 목록 아님 → 52줄·21파일; 424차: tessellate 한 줄 — 경계 현이 곡면 꺾임 선을 가로지르는 점을 현 위 비율 차례로 넣음, 기하 내부 차례라 보이는 목록 아님 → 53줄·21파일; 513차: surfaces 한 줄 — 쓸린 곡선이 축과 만나는 매개변수, 기하 내부 차례라 보이는 목록 아님 → 54줄·22파일; 518차: styles 한 줄 — 색 덮어쓰기(OVER_RIDING_STYLED_ITEM)를 사슬 차례로 걺, 해석 내부 차례라 보이는 목록 아님 → 55줄·23파일; 534차: brep 한 줄 — 면 표 · 모서리 표의 형식 배열을 원소 크기 차례로 버퍼 하나에 놓음(packTable), 메모리 배치라 보이는 목록 아님 → 56줄·23파일; 546차: interference 한 줄 — 만난 선분의 네 점을 늘어놓는 기하 내부 차례 → 57줄) */
 const SORT_LINES: Record<string, number> = {
   'src/app/curvesnap.ts': 3,
   'src/app/exactbound.ts': 1,
@@ -40,7 +40,7 @@ const SORT_LINES: Record<string, number> = {
   'src/app/explodesnap.ts': 2,
   'src/app/explodetweak.ts': 1,
   'src/app/facesnap.ts': 2,
-  'src/app/interference.ts': 4,
+  'src/app/interference.ts': 5,
   'src/app/overlap.ts': 1,
   'src/app/physics.ts': 1,
   'src/app/protocol.ts': 1,
@@ -67,14 +67,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(56줄)와 같고, 사람에게 보이는 목록을 세우는 다섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(57줄)와 같고, 사람에게 보이는 목록을 세우는 다섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(56);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(57);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

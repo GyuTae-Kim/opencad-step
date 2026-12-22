@@ -264,7 +264,7 @@ describe('코어 나눠 받기', () => {
     const ensure = app.indexOf('core = await loadViewerCore();');
     expect(ensure).toBeGreaterThan(0);
     expect(app.indexOf('this.panel.kit = core;', ensure)).toBeGreaterThan(ensure);
-    expect(readFileSync(join(ROOT, 'src/app/viewerkit.ts'), 'utf8')).toMatch(/^export \{ footView, interferenceView, layersView \} from '\.\/panelview';$/m);
+    expect(readFileSync(join(ROOT, 'src/app/viewerkit.ts'), 'utf8')).toMatch(/^export \{ checkMeshes, footView, interferenceView, layersView \} from '\.\/panelview';$/m);
     // 조각이 주는 것은 그 모듈의 함수 그대로
     const m = await import('../../src/app/viewerkit');
     const own = await import('../../src/app/panelview');
