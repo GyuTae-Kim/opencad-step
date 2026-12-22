@@ -65,24 +65,27 @@ export function revolve(w: StepText, prof: Seg[]): number {
   return w.solid(faces, '');
 }
 
-/** 고리들(바깥은 반시계, 구멍은 시계)을 z0에서 z1까지 돌출한 닫힌 입체 */
-export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number): number {
+/** 고리들(바깥은 반시계, 구멍은 시계)을 z0에서 z1까지 돌출한 닫힌 입체. floor를 주면 구멍은 그 높이까지만 막힌 홈 */
+export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, floor = z0): number {
   const faces: number[] = [];
   const bot: number[] = [];
   const top: number[] = [];
   loops.forEach((L, k) => {
     const at = (i: number, z: number): P3 => [...L[i % L.length]!.p, z];
-    const [B, T] = [z0, z1].map((z) => L.map((_, i) => w.vertex(at(i, z)))) as [number[], number[]];
+    const lo = k ? floor : z0;
+    const [B, T] = [lo, z1].map((z) => L.map((_, i) => w.vertex(at(i, z)))) as [number[], number[]];
     const curve = (i: number, z: number, V: number[]): [number, boolean] => {
       const { arc, p } = L[i]!;
       const j = (i + 1) % L.length;
       if (!arc) return [w.edge(V[i]!, V[j]!, w.line(at(i, z), at(j, z))), true];
       return [w.edge(V[arc[2] ? i : j]!, V[arc[2] ? j : i]!, w.circle([arc[0], arc[1], z], Math.hypot(p[0] - arc[0], p[1] - arc[1]))), arc[2]];
     };
-    const eb = L.map((_, i) => curve(i, z0, B));
+    const eb = L.map((_, i) => curve(i, lo, B));
     const et = L.map((_, i) => curve(i, z1, T));
-    const up = L.map((_, i) => w.edge(B[i]!, T[i]!, w.line(at(i, z0), at(i, z1))));
-    bot.push(w.bound(w.loop([...eb].reverse().map(([e, s]) => w.oe(e, !s))), k === 0));
+    const up = L.map((_, i) => w.edge(B[i]!, T[i]!, w.line(at(i, lo), at(i, z1))));
+    const under = w.bound(w.loop([...eb].reverse().map(([e, s]) => w.oe(e, !s))), k === 0 || lo !== z0);
+    if (lo === z0) bot.push(under);
+    else faces.push(w.face([under], w.plane([0, 0, lo])));
     top.push(w.bound(w.loop(et.map(([e, s]) => w.oe(e, s))), k === 0));
     L.forEach(({ arc, p }, i) => {
       const j = (i + 1) % L.length;
@@ -90,7 +93,7 @@ export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number): nu
       const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const surf = arc
         ? w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2([arc[0], arc[1], 0])},${Math.hypot(p[0] - arc[0], p[1] - arc[1])}`)
-        : w.plane(at(i, z0), [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0], [0, 0, 1]);
+        : w.plane(at(i, lo), [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0], [0, 0, 1]);
       faces.push(w.face([w.bound(w.loop([w.oe(...eb[i]!), w.oe(up[j]!, true), w.oe(et[i]![0], !et[i]![1]), w.oe(up[i]!, false)]))], surf, arc ? arc[2] : true));
     });
   });

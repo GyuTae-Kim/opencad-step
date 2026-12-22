@@ -130,14 +130,33 @@ export function meshesToStl(meshes: readonly Mesh3d[], header = 'OpenCAD STEP vi
  */
 const LINE_BREAK = /[\n\v\f\r\x1c-\x1e\x85\p{Zl}\p{Zp}]+/gu;
 
+/**
+ * 548차: OBJ 그물마다 `o` 이름 — 같은 이름의 둘째부터 `_2` · `_3`…을 붙인다(온 차례 = 모델 트리 차례). 전에는 같은 볼트 넷이 모두 `o 볼트`라 받는 프로그램에서
+ * 어느 자리인지 가릴 수 없었다. 붙인 이름이 파일에 이미 있는 이름이면 그 수를 건너뛴다(파일 이름은 바꾸지 않는다)
+ */
+function objNames(meshes: readonly Mesh3d[]): string[] {
+  // 이름의 빈칸·줄바꿈 꼴은 _로, 끝 역빗금도 _로(262차 — OBJ 줄 이음이라 다음 v 줄이 이름에 붙어 첫 정점이 빠졌다)
+  const names = meshes.map((m) => (m.name || m.id).replace(/[\s\x1c-\x1e\x85]+/g, '_').replace(/\\$/, '_'));
+  const taken = new Set(names);
+  const last = new Map<string, number>();
+  return names.map((name) => {
+    let n = last.get(name) ?? 0;
+    let out = name;
+    if (n) while (taken.has((out = `${name}_${n + 1}`))) n++;
+    taken.add(out);
+    last.set(name, n + 1);
+    return out;
+  });
+}
+
 /** OBJ 글(그물마다 o 이름, 정점·면 — 1부터 세는 번호) */
 export function meshesToObj(meshes: readonly Mesh3d[], comment = 'OpenCAD STEP viewer'): string {
   // 262차: 머리 주석의 줄바꿈은 빈칸으로(전에는 문서 이름의 줄바꿈이 주석 줄을 끊어 뒤 글이 v·f·mtllib 문장으로 읽혔다)
   const out: string[] = [`# ${comment.replace(LINE_BREAK, ' ')}`];
   let base = 1;
-  for (const m of meshes) {
-    // 이름의 빈칸·줄바꿈 꼴은 _로, 끝 역빗금도 _로(262차 — OBJ 줄 이음이라 다음 v 줄이 이름에 붙어 첫 정점이 빠졌다)
-    out.push(`o ${(m.name || m.id).replace(/[\s\x1c-\x1e\x85]+/g, '_').replace(/\\$/, '_')}`);
+  const names = objNames(meshes);
+  for (const [k, m] of meshes.entries()) {
+    out.push(`o ${names[k]}`);
     const nv = m.positions.length / 3;
     for (let i = 0; i < nv; i++) {
       const p = worldPoint(m, i);

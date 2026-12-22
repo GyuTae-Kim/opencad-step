@@ -369,6 +369,82 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.el.remove();
   });
 
+  it('548차: 같은 부품을 여러 자리에 놓아 이름이 같은 쌍이 여럿이면 누른 쌍만 강조한다(전에는 이름이 같은 쌍이 모두 「지금 쌍」이었다)', () => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    const at = [0, 5, 100, 105].map((x) => w.ax2([x, 0, 0]));
+    const parts = [w.product('판', [cube(w, 10).solid], mm), w.product('토막', [cube(w, 10).solid], mm)];
+    const root = w.product('asm', at, mm, 'SHAPE_REPRESENTATION');
+    at.forEach((g, i) => w.place(root, parts[i % 2]!, g, `자리 ${i + 1}`));
+    const d = createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp' }), ms: 1 });
+    const result = findInterference(d.scene.meshes);
+    d.interference = { running: false, done: 0, total: 0, result };
+    const panel: Panel = new Panel(
+      host({
+        showInterference: (p: InterferencePair) => {
+          resetSelection(d);
+          d.items = { ids: [p.a, p.b], label: interferenceLabel(d, p), ranges: true };
+          panel.onSelection();
+        },
+      }),
+    );
+    panel.kit = { ...TV, ...PV };
+    document.body.append(panel.el);
+    panel.show(d);
+    const pairs = () => [...panel.el.querySelectorAll<HTMLElement>('[data-pair]')];
+    const current = () => pairs().map((b) => [b.classList.contains('sel'), b.getAttribute('aria-current')]);
+    expect(pairs().map((b) => b.textContent)).toEqual(Array(2).fill(interferenceLabel(d, result.pairs[0]!)));
+    pairs()[1]!.click();
+    expect(current()).toEqual([[false, null], [true, 'true']]);
+    pairs()[0]!.click();
+    expect(current()).toEqual([[true, 'true'], [false, null]]);
+    // 다시 그려도 그 쌍만
+    panel.redraw();
+    expect(current()).toEqual([[true, 'true'], [false, null]]);
+    // ↑↓·Home·End는 초점만 앞뒤·처음·끝 쌍으로(끝에서는 머묾), 고르기는 그대로. 조합 글쇠는 브라우저 몫
+    const press = (key: string, more: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more });
+      document.activeElement!.dispatchEvent(e);
+      return [pairs().indexOf(document.activeElement as HTMLElement), e.defaultPrevented];
+    };
+    pairs()[0]!.focus();
+    expect(['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'End', 'Home'].map((k) => press(k))).toEqual([1, 1, 0, 0, 1, 0].map((i) => [i, true]));
+    expect(press('ArrowRight')).toEqual([0, false]);
+    expect(press('Home', { altKey: true })).toEqual([0, false]);
+    expect(current()).toEqual([[true, 'true'], [false, null]]);
+    panel.el.remove();
+  });
+
+  it('548차: 「간섭 검사」가 「⋯」 메뉴로 접혀 숨은 시트에서 「결과 지우기」 뒤 초점은 그 메뉴 단추로(전에는 숨은 단추라 초점을 잃고 「제품」 탭으로 갔다)', () => {
+    const d = doc();
+    const panel: Panel = new Panel(
+      host({
+        clearInterference: () => {
+          d.interference = undefined;
+          panel.onInterference();
+        },
+      }),
+    );
+    panel.kit = { ...TV, ...PV };
+    document.body.append(panel.el);
+    d.interference = { running: false, done: 0, total: 0, result: findInterference(d.scene.meshes) };
+    panel.show(d);
+    // jsdom에는 checkVisibility가 없다 — 시트의 스타일(styles.css — 「⋯」만 남기고 나무 도구를 숨김)처럼
+    const sheet = function (this: Element) {
+      return !this.matches('.tree-tools:has(> .tree-more-btn) > .btn:not(.tree-more-btn)');
+    };
+    Object.defineProperty(HTMLElement.prototype, 'checkVisibility', { value: sheet, configurable: true });
+    try {
+      const clear = [...panel.el.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === '결과 지우기')!;
+      clear.focus();
+      clear.click();
+      expect(document.activeElement?.className).toContain('tree-more-btn');
+    } finally {
+      delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility;
+      panel.el.remove();
+    }
+  });
+
   it('나무 탭에서 고르기가 바뀌면(쌍·다른 쌍·나무 줄·3D 보기·Esc·고르기 풀기) 쌍 버튼 강조(.sel·aria-current)가 지금 고름을 따르고, 쌍 묶음은 다시 그리지 않는다(184차)', () => {
     const d = doc();
     const result = findInterference(d.scene.meshes);

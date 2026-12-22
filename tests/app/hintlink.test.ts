@@ -44,7 +44,7 @@ describe('고르기 칸 밑 안내 글을 설명으로(174차)', () => {
     const v = { snapshotSize: ({ scale = 1 }: { scale?: number } = {}) => ({ width: 800 * scale, height: 600 * scale, scale }) } as unknown as Pick<Viewer3d, 'snapshotSize'>;
     document.body.append(...imageDialogBody(v, { scale: 1, transparent: false, overlays: true }, () => {}));
     expect([...document.querySelectorAll('select')].map((s) => [s.getAttribute('aria-label'), described(s)])).toEqual([
-      ['크기', '화면 화소의 몇 배로 다시 그립니다. 선 굵기·글자도 같은 비율로 커지고, 아주 크면 기기 한도(4096 × 4096 화소)에 맞춰 줄입니다.'],
+      ['크기', '화면 화소의 몇 배로 다시 그립니다. 선 굵기·글자도 같은 비율로 커지고, 아주 크면 전체 화소 수(가로 × 세로)가 4096 × 4096을 넘지 않게 줄입니다.'],
       ['바탕', null],
       ['덧그림', null],
     ]);
