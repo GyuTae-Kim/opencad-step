@@ -68,7 +68,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L5', '예제 받기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "await import('./sample').catch((e: unknown) => {"]]],
   ['L6', '최근 문서 읽기', '다른 열기(차례)', '결과만 버림', [[APP, 'const got = await this.recent.read(r.id);']]],
   ['L7', '화면에 올리기(첫 문서 — 뷰어 조각)', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "ac.signal.addEventListener('abort', () => left && !done && this.client.dispose());"]]],
-  ['L8', '다시 읽기(곡면 품질)', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d);'], [APP, "this.keepDocQuality();\n    this.toast('열기를 취소했습니다.');"]]],
+  ['L8', '다시 읽기(곡면 품질)', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden);'], [APP, "this.keepDocQuality();\n    this.toast('열기를 취소했습니다.');"]]],
   ['L9', '질량 속성 적분(해석 워커)', '다른 열기·워커 멈춤', '멈춤', [[WORKER, 'while (props === entry) {'], [CLIENT, 'this.stopProps();\n    this.lastDone = 0;']]],
   ['L10', '간섭 검사(검사 워커)', '「멈추기」·새 문서', '멈춤', [[APP, 'clearInterference(): void {\n    this.checkWorker?.terminate();']]],
   ['L11', '정확 거리(코어 나눠 돌리기)', 'Esc·다른 짝·새 문서', '멈춤', [[ENTPICK, 'cancel(): void {\n    this.ac?.abort();'], [APP, 'this.entClosest?.cancel();\n    v?.setAnnotations(null);']]],

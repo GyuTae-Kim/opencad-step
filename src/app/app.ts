@@ -270,7 +270,7 @@ export class StepApp {
   /** 259차: 지금 거는 보기 링크(applyViewLink — 조각을 기다리는 사이 다른 링크가 오면 앞 것은 그만둔다) */
   private applyingLink: ViewLink | null = null;
   /** 연 문서를 다시 읽을 방법(곡면 품질을 바꿔 다시 삼각화)과 그 문서를 해석한 곡면 품질(177차) */
-  private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality'] } | null = null;
+  private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality']; hidden: boolean } | null = null;
   /** 큰 장면을 GPU에 나눠 올리는 중이면 0~1 */
   private upload: number | null = null;
   private readonly measureText: HTMLElement;
@@ -1108,6 +1108,8 @@ export class StepApp {
     carry: StepDoc | null = null,
     /** 225차: 열 때 받는 조각(ChunkGone — 예제·3D 보기)을 받지 못한 오류 알림의 「다시 시도」 — 그 문서 열기를 처음부터(예제·주소·최근 문서). 없으면 지금처럼 */
     again?: () => unknown,
+    /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(showFileHidden) */
+    hidden = false,
   ): Promise<boolean> {
     let reading = true;
     // 178차: 다 열었는지(finally에서 곡면 품질을 견줄 때)
@@ -1178,7 +1180,7 @@ export class StepApp {
         (f, stage) => {
           if (seq === this.loadSeq) this.setLoading({ name, fraction: base + f * (1 - base), stage: stageLabel(stage) });
         },
-        QUALITY_OPTIONS[quality],
+        { ...QUALITY_OPTIONS[quality], hidden },
       );
       if (seq !== this.loadSeq) return false;
       if (!sceneHasGeometry(res.scene)) {
@@ -1198,7 +1200,7 @@ export class StepApp {
       if (kept) doc.original = kept;
       if (res.surfaces) this.surfDocs.add(doc);
       this.showDoc(doc, carry, dlg);
-      this.source = { name, read, input, quality };
+      this.source = { name, read, input, quality, hidden };
       // 493차: 주소 줄의 문서 인자를 새 문서에 맞춘다(주소로 연 문서는 받은 주소를 둔 뒤 openUrl이)
       if (input !== 'url') this.fitAddress();
       doc.openMs = performance.now() - t0;
@@ -1349,7 +1351,9 @@ export class StepApp {
     if (carry) {
       // 다시 삼각화: 카메라·단면은 그대로(keepView), 고른 것·격리를 다시 그린다
       this.paint({ ids: selectionItemIds(doc) });
-      this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`);
+      // 551차: 숨긴 형상도 보이기 · 다시 숨기기도 이 길이다
+      if (carry.hiddenShown !== doc.hiddenShown) this.toast(doc.hiddenShown ? this.ent!.FILE_SHOWN_NOTE : this.ent!.FILE_HIDDEN_NOTE);
+      else this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`);
       return;
     }
     // 268차: 앞 문서로 연 대화 상자는 닫는다(load의 closeMenu와 같은 꼴 — 연 채 놓은 파일이 뒤에서 열려 「표시 설정」이 앞 문서 단위로 만든 「파일 단위」 칸·안내로 남았다).
@@ -1945,7 +1949,9 @@ export class StepApp {
     if (!d || !v) return false;
     const ranges = faceRangesByStepId(d.faces, d.scene.meshes.map((m) => m.id), stepIds);
     if (!ranges.size) {
-      this.toast('이 PMI에 이어진 면을 화면에서 찾지 못했습니다.', 'warn');
+      // 551차: 숨긴 부품의 면일 수 있다
+      const gone = this.ent!.fileHiddenNote(d);
+      this.toastHidden('이 PMI에 이어진 면을 화면에서 찾지 못했습니다.', ...(gone ? [gone] : []));
       return false;
     }
     const ids = [...ranges.keys()];
@@ -2161,8 +2167,31 @@ export class StepApp {
   /** 켰는데 보이지 않는 까닭을 알린다(looks.ts hiddenNote — 512차: 눈뿐 아니라 부품별·PMI 상자·저장된 보기·모두 보이기·격리·레이어도) */
   private hiddenNote(ids?: readonly string[] | null, layer?: number | null): void {
     const d = this.doc!;
-    const t = this.ent!.hiddenNote(d.vis, d.scene, ids, layer, d.products);
-    if (t) this.toast(t, 'warn');
+    const t = this.ent!.hiddenNote(d.vis, d.scene, ids, layer, d.hiddenShown ? [] : d.products);
+    if (t) this.toastHidden(t);
+  }
+
+  /** 551차: 숨긴 형상 안내가 든 알림이면 그것도 보이는 단추를 붙인다 */
+  private toastHidden(...t: string[]): void {
+    const E = this.ent!;
+    if (t.includes(E.FILE_HIDDEN_NOTE)) this.toast(t, 'warn', 9000, { label: E.SHOW_FILE_HIDDEN, run: () => void this.showFileHidden(true) });
+    else this.toast(t.join(' '), 'warn');
+  }
+
+  /**
+   * 551차: 파일이 숨긴 형상(INVISIBILITY)도 그려 보이기 · 다시 숨기기 — 해석기가 숨긴 형상은 삼각화하지 않으므로 같은 파일을 다시 해석한다
+   * (보기 · 고르기 · 숨기기는 곡면 품질 바꾸기 retessellate처럼 잇는다). 켠 것은 실제로 보이게(격리 중이면 격리에 더하고 레이어가 꺼졌으면 알린다)
+   */
+  async showFileHidden(on: boolean): Promise<void> {
+    const src = this.source;
+    const d = this.doc;
+    if (!src || !d || this.loading || !!d.hiddenShown === on) return;
+    const body = this.panel.el.querySelector('.panel-body')!;
+    const top = body.scrollTop;
+    if (!(await this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, on))) return;
+    if (on) this.setItemsVisible(this.ent!.fileHiddenIds(this.doc!.scene), true, true);
+    // 새 문서의 패널은 맨 위로 굴러 있다 — 속성 탭에서 눌렀으면 그 단추(초점이 돌아온 자리)가 보이던 자리로
+    if (body.contains(document.activeElement)) body.scrollTop = top;
   }
 
   setGroupVisible(group: string, on: boolean): void {
@@ -3244,7 +3273,10 @@ export class StepApp {
     for (const m of meshes) tris += Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
     const done = `${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`;
     const far = shift && x.farNote(shift);
-    const notes = [...(far ? [far] : []), ...x.viewNotes(!!v.section, d.explode > 0)];
+    // 551차: 내보낸 범위(모두 · 고른 부품)에 파일이 숨긴 형상이 있으면 뺐다고(격리 중이거나 여러 개를 고른 것이면 고른 만큼이라 말하지 않는다)
+    const at = pick && d.selKey ? productAt(d.products, d.selKey) : null;
+    const gone = this.ent!.fileHiddenNote(d, at ? [at] : pick || d.vis.isolated ? [] : d.products);
+    const notes = [...(far ? [far] : []), ...x.viewNotes(!!v.section, d.explode > 0), ...(gone ? [gone] : [])];
     this.toast(notes.length ? [done, ...notes] : done, far ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
@@ -3779,7 +3811,7 @@ export class StepApp {
     const d = this.doc;
     // 177·178차: 품질을 견주는 곳은 여기 하나 — setDisplay와 load 끝(다 연 뒤·다시 삼각화를 마친 뒤)이 부른다. 여는 중(loading)에 부르면 돌려보내고 그 load의 끝이 다시 부른다
     if (!src || !d || this.loading || src.quality === this.display.quality) return false;
-    return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d);
+    return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden);
   }
 
   get displaySettings(): DisplaySettings {

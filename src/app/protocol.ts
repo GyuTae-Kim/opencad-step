@@ -60,6 +60,8 @@ export interface PropsProgress {
 export interface ParseOptions {
   tolerance?: number;
   angleTolerance?: number;
+  /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(scene.ts StepOptions.hidden) */
+  hidden?: boolean;
 }
 
 /** 삼각형 파일 형식(STEP STL 변환 쪽 — 앱 내보내기 export.ts meshesToStl·meshesToObj와 같은 꼴) */

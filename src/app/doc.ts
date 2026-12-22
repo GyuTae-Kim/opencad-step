@@ -16,7 +16,7 @@ import type { LockMeet, Refined, TrackMark } from './snap';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText } from './ftext';
 import type { ParseResult, ParseSource, PropsProgress } from './protocol';
-import { Visibility } from './visibility';
+import { NO_LAYER, Visibility } from './visibility';
 
 export type ProductNode = StepProductNode;
 export type PanelTab = 'tree' | 'props' | 'layers' | 'pmi' | 'info';
@@ -110,6 +110,8 @@ export interface StepDoc {
   readonly scene: Scene3d;
   readonly products: ProductNode[];
   readonly info: StepInfo;
+  /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린 문서인지(scene.ts StepMeta.hiddenShown — 'all'이면 그린 것이 그것뿐), 아니면 없음 */
+  readonly hiddenShown?: 'some' | 'all';
   /** 워커 안 해석 시간(ms) */
   readonly parseMs: number;
   /** 파일 고른 뒤 화면에 올라가기까지(ms) — 열기 끝에 채운다 */
@@ -221,6 +223,7 @@ export function createDoc(name: string, size: number, res: ParseResult): StepDoc
     scene: res.scene,
     products,
     info: stepInfo(res.scene),
+    hiddenShown: (res.scene.meta as { hiddenShown?: 'some' | 'all' } | undefined)?.hiddenShown,
     parseMs: res.ms,
     openMs: res.ms,
     expanded: defaultExpanded(products),
@@ -880,8 +883,15 @@ export function carryDocState(from: StepDoc, to: StepDoc): void {
   if (items.length) to.items = { ...from.items!, ids: items };
   to.treeLimit = from.treeLimit;
   for (const id of from.vis.userHidden) if (ids.has(id)) to.vis.userHidden.add(id);
-  to.vis.layerHidden.clear();
-  for (const l of from.vis.layerHidden) to.vis.layerHidden.add(l);
+  // 551차: 레이어는 이름으로 잇는다 — 숨긴 형상까지 그리면(hiddenShown) 그것만 든 레이어가 목록 사이에 들어와 차례가 밀린다(새 레이어는 파일대로)
+  const was = new Map(from.layers.map((l, i) => [l.name, i]));
+  to.layers.forEach((l, i) => {
+    const j = was.get(l.name);
+    if (j === undefined) return;
+    if (from.vis.layerHidden.has(j)) to.vis.layerHidden.add(i);
+    else to.vis.layerHidden.delete(i);
+  });
+  if (from.vis.layerHidden.has(NO_LAYER)) to.vis.layerHidden.add(NO_LAYER);
   for (const id of from.vis.pmiHidden) if (to.vis.pmiIds.has(id)) to.vis.pmiHidden.add(id);
   to.vis.pmiOff = from.vis.pmiOff;
   if (from.vis.isolated) to.vis.isolated = new Set([...from.vis.isolated].filter((id) => ids.has(id)));

@@ -168,8 +168,8 @@ describe('177차: 다시 삼각화하는 동안 바꾼 곡면 품질(retessellat
 
   it('앱 load(원문)는 해석 요청 바로 앞에서 받은 품질로 해석하고, 다 열면 그 품질을 source에 남긴다(가짜 load가 따르는 꼴)', () => {
     expect(loadText).toMatch(/const quality = this\.display\.quality;\n\s*const res = await this\.client\.parse\(/);
-    expect(loadText).toContain('QUALITY_OPTIONS[quality],');
-    expect(loadText).toContain('this.source = { name, read, input, quality };');
+    expect(loadText).toContain('{ ...QUALITY_OPTIONS[quality], hidden },');
+    expect(loadText).toContain('this.source = { name, read, input, quality, hidden };');
     expect(loadText.match(/this\.display\.quality/g)).toHaveLength(1);
   });
 });
@@ -255,9 +255,9 @@ describe('178차: 파일을 여는 동안 바꾼 곡면 품질(load 끝 — 여�
     expect(loadEnds).toBe(true);
     expect(loadText).toMatch(/attempt\.success\(\);\n\s*done = true;\n\s*return true;/);
     expect(loadText.match(/done = true;/g)).toHaveLength(1);
-    expect(retBody).toMatch(/if \(!src \|\| !d \|\| this\.loading \|\| src\.quality === this\.display\.quality\) return false;\n\s*return this\.load\(src\.name, src\.read, src\.input, \{ success\(\) \{\}, error\(\) \{\} \}, d\);$/);
-    // 여는 길(openFile·openSample·openUrl)과 다시 삼각화는 load 하나를 부르고, 부르는 자리에 견주기를 따로 두지 않는다
-    expect(app.match(/this\.load\(/g)).toHaveLength(4);
+    expect(retBody).toMatch(/if \(!src \|\| !d \|\| this\.loading \|\| src\.quality === this\.display\.quality\) return false;\n\s*return this\.load\(src\.name, src\.read, src\.input, \{ success\(\) \{\}, error\(\) \{\} \}, d, undefined, src\.hidden\);$/);
+    // 여는 길(openFile·openSample·openUrl)과 다시 삼각화 · 숨긴 형상도 보이기(551차 showFileHidden)는 load 하나를 부르고, 부르는 자리에 견주기를 따로 두지 않는다
+    expect(app.match(/this\.load\(/g)).toHaveLength(5);
     expect(app.match(/\.quality [!=]== this\.display\.quality/g)).toHaveLength(1);
     expect(app.match(/void this\.retessellate\(\);/g)).toHaveLength(2);
   });

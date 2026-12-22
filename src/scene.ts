@@ -15,7 +15,7 @@ import { boundedSurfaces, BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableDat
 import { scaleCurveRecords } from './edgecurve';
 import { Geometry, MAX_COORD } from './geometry';
 import { readLayers } from './layers';
-import { TRUNCATED_WARNING } from './messages';
+import { ALL_HIDDEN, TRUNCATED_WARNING } from './messages';
 import { frameMatrix, identity, invert, isIdentity, makeFrame, type M4, mul, normalize, transformPoint, type V3 } from './math';
 import { isA, num, partOf, refId, refList, StepFile, StepRef, text } from './part21';
 import { scaleProps } from './massprops';
@@ -65,6 +65,11 @@ export interface StepOptions {
   edges?: boolean;
   /** 와이어프레임·곡선 형상(GEOMETRIC_CURVE_SET 등)을 scene.lines로 그릴지. 기본 true */
   curves?: boolean;
+  /**
+   * 551차: 파일이 숨긴 형상(INVISIBILITY)도 그릴지. 기본 false. 그린 것의 id는 따로 세어(step-h1 · step-line-h2) 나머지 그물 · 선의 id가 그리지 않은 판과 같다
+   * (앱이 다시 해석해도 고르기 · 숨기기 · 격리를 잇는다). 숨긴 주석(표현 PMI)은 그대로 그리지 않는다
+   */
+  hidden?: boolean;
   /** 표현 PMI(주석 선)를 scene.lines로 그리고 의미 PMI를 meta.pmi에 모을지. 기본 true */
   pmi?: boolean;
   /** 면 표(meta.faceTables·meta.meshFaceTable)를 만들지. 기본 true */
@@ -192,6 +197,8 @@ export interface StepMeta {
   layers?: StepLayer[];
   /** PMI(있을 때만) */
   pmi?: StepPmi;
+  /** 551차: 파일이 숨긴 형상도 그렸으면(StepOptions.hidden) 'some', 그린 것이 숨긴 형상뿐이면 'all' */
+  hiddenShown?: 'some' | 'all';
   /** 면 표 종류 이름(FACE_KINDS, 면 표가 있을 때만) */
   faceKinds?: readonly string[];
   /** 면 표들(같은 형상을 여러 자리에 놓으면 표 하나를 함께 쓴다) */
@@ -719,6 +726,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     return sm;
   };
   let meshSeq = 0;
+  /** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음 수(StepOptions.hidden — id도 이것으로 센다) */
+  let hiddenSeq = 0;
   /** 장면에 놓은 자리(제품 나무 마디·그물·선 형상) 수 — MAX_PLACEMENTS를 넘으면 더 따라가지 않는다 */
   let placed = 0;
   let capped = false;
@@ -751,10 +760,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     return true;
   };
   const instance = (item: number, r: RepInfo, matrix: M4, node: StepProductNode, inheritedColor: Rgba | undefined) => {
-    if (under || hiddenHere(item)) {
+    const off = under > 0 || hiddenHere(item);
+    if (off) {
       hiddenItems.add(item);
       node.hidden = (node.hidden ?? 0) + 1;
-      return;
+      if (!opts.hidden) return;
     }
     const m = getMesh(item, r.units);
     if (!m) return;
@@ -766,7 +776,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       return;
     }
     placed++;
-    const id = `step-${++meshSeq}`;
+    const id = off ? `step-h${++hiddenSeq}` : `step-${++meshSeq}`;
     const itemName = text(f.get(item)?.args[0]);
     // 자리별 덮어쓰기(이 항목 또는 따라온 표현): 파일 색보다 앞선다
     const ov = contextOverride(item) ?? curOverride;
@@ -850,13 +860,15 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     pts: number[];
     color: Rgba | undefined;
     layers: readonly number[];
+    /** 551차: 파일이 숨긴 것(따로 묶어 id도 따로) */
+    off: boolean;
   }
   /** 표현 하나를 따라가는 동안 모은 선(색·레이어별) → 선 묶음으로 */
   const flushWire = (aggs: Map<string, WireAgg>, name: string, node: StepProductNode) => {
     for (const a of aggs.values()) {
       // 자리 변환을 거쳐 좌표가 너무 커진 항목은 addWire가 항목마다 이미 뺐다(379차)
       if (a.segs.length) {
-        const id = `step-line-${++lineSeq}`;
+        const id = `step-line-${a.off ? `h${++hiddenSeq}` : ++lineSeq}`;
         const o = originOf(a.segs);
         const ls: LineSet3d = { id, name, positions: relativeFloat32(a.segs, o), group: node.name };
         if (o) ls.origin = o;
@@ -866,7 +878,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         for (const li of a.layers) layerLines[li]!.push(id);
       }
       if (a.pts.length) {
-        const id = `step-point-${++lineSeq}`;
+        const id = `step-point-${a.off ? `h${++hiddenSeq}` : ++lineSeq}`;
         const o = originOf(a.pts);
         const ps: PointSet3d = { id, name, positions: relativeFloat32(a.pts, o), group: node.name };
         if (o) ps.origin = o;
@@ -878,10 +890,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
   };
   const addWire = (aggs: Map<string, WireAgg>, item: number, r: RepInfo, matrix: M4, node: StepProductNode) => {
-    if (under || hiddenHere(item)) {
+    const off = under > 0 || hiddenHere(item);
+    if (off) {
       hiddenItems.add(item);
       node.hidden ??= 0;
-      return;
+      if (!opts.hidden) return;
     }
     const w = wireOf(item, r.units);
     if (!w) return;
@@ -889,9 +902,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     pickUnits(r.units);
     const color = styles.curveColors.get(item);
     const layers = itemLayer(item);
-    const key = `${color ? color.join(',') : ''}|${layers.join()}`;
+    const key = `${color ? color.join(',') : ''}|${layers.join()}${off ? '|h' : ''}`;
     let a = aggs.get(key);
-    if (!a) aggs.set(key, (a = { segs: [], pts: [], color, layers }));
+    if (!a) aggs.set(key, (a = { segs: [], pts: [], color, layers, off }));
     const s0 = a.segs.length;
     const p0 = a.pts.length;
     appendWorld(a.segs, w.segs, matrix);
@@ -1267,7 +1280,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   // 표현 밖에 홀로 있는 입체(표현이 없는 파일)
   // 429차: 깊이 상한에서 멈춘 조립이 있으면 타지 않는다 — 그 입체는 멈춘 자리 아래 표현 안에 있어 원점에 그리게 된다(깊이 경고에 셈)
   // 430차: 장면 한도에 걸린 파일도 같다 — 그 입체는 한도 밖 부품의 표현 안에 있다(장면 한도 경고에 듦)
-  if (!meshes.length && !deepCut && !capped) {
+  // 551차: 숨긴 형상만 그린 판(StepOptions.hidden)도 이 길을 탄다 — 그리지 않은 판과 같은 입체가 나오게
+  if (!meshSeq && !deepCut && !capped) {
     const lone: StepProductNode = { name: opts.name ?? 'STEP', productId: '', meshIds: [], children: [] };
     const used = new Set<number>();
     // 431차: 자리 변환을 읽지 못한 쓰임 아래 부품의 표현에 든 입체도 원점에 그리지 않는다(읽지 못해 뺀 부분에 셈)
@@ -1483,7 +1497,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   if (partErrors) warnings.push(`읽지 못해 뺀 부분 ${partErrors}곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)`);
   if (!meshes.length && !lines.length && !points.length) {
     // 549차: 형상이 있는데 파일이 모두 숨긴 것이면 그렇게 — 「제품 구조만 있고 형상이 없는 파일」이라고 하면 틀린 말이다(emptyReason)
-    if (hiddenItems.size) warnings.push('파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)');
+    if (hiddenItems.size) warnings.push(ALL_HIDDEN);
     warnings.push('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)');
   }
 
@@ -1541,6 +1555,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     },
     lengthUnit: lengthUnit || (sceneUnits === 'unknown' ? '' : sceneUnits),
     ...(oldUnits ? { oldUnits } : {}),
+    ...(hiddenSeq ? { hiddenShown: meshes.length + lines.length + points.length > hiddenSeq ? 'some' : 'all' } : {}),
   };
   if (hasLayers) {
     const layers: StepLayer[] = [];

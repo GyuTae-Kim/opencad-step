@@ -222,6 +222,20 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'A8',
+    // 551차: 파일이 숨긴 형상(INVISIBILITY)이 있어 켜도 보이지 않는 까닭 — 「모두 보이기」 · 숨긴 부품의 PMI 면
+    what: '숨긴 형상 안내(다시 해석해 숨긴 형상도 그린다)',
+    times: [['warn', 9000]],
+    action: '숨긴 형상도 보이기',
+    elsewhere: '속성 탭(고른 부품 · 모형 전체) 숨김 안내 밑 같은 단추',
+    verdict: '가',
+    sites: { [`${APP} toast`]: 1 },
+    proof: [
+      [APP, /this\.toast\(t, 'warn', 9000, \{ label: E\.SHOW_FILE_HIDDEN, run: \(\) => void this\.showFileHidden\(true\) \}\);/],
+      [PROPS, /SHOW_FILE_HIDDEN/g, 2],
+    ],
+  },
+  {
     id: 'W1',
     what: '칸 값 거절(분해 거리·단면 위치·밀도)',
     times: [['warn', 5000]],
@@ -314,9 +328,10 @@ const ROWS: Row[] = [
     elsewhere: '레이어 꺼짐은 레이어 탭·최근 문서는 목록에서 빠짐·클립보드 대신 파일은 저장한 파일, 나머지 없음',
     verdict: '나',
     // 파일 주소로 열기(openurl): 파일 링크 복사의 클립보드 대신 주소 막대·못 함 경고(보기 링크와 같은 꼴) 하나 더(12 → 13)
-    sites: { [`${APP} toast`]: 13, [`${EXPT} host.toast`]: 1 },
+    // 551차: PMI 면 · 레이어 꺼짐 경고 둘을 toastHidden 하나로(13 → 12 — 숨긴 형상 안내가 들면 A8)
+    sites: { [`${APP} toast`]: 12, [`${EXPT} host.toast`]: 1 },
     proof: [
-      [APP, /, 'warn'\);/g, 12],
+      [APP, /, 'warn'\);/g, 11],
       [APP, /this\.toast\(`클립보드를 쓸 수 없어 \$\{what\}을\(를\) 파일로 저장했습니다\.`, 'warn', 3500, undefined, false, true\);/],
       [EXPT, /this\.host\.toast\('내보낼 분해 손질이 없습니다\.', 'warn'\);/],
     ],
@@ -343,7 +358,8 @@ const ROWS: Row[] = [
     verdict: '나',
     // 파일 주소로 열기(openurl): 「파일 링크를 복사했습니다」 하나 더(13 → 14). 공유용 HTML로 저장(sharehtml): 「공유용 HTML로 저장했습니다」 하나 더(14 → 15)
     // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일 알림 하나 더(15 → 16 — recentfields498)
-    sites: { [`${APP} toast`]: 16, [`${EXPT} host.toast`]: 3, [`${GPU} toast`]: 1 },
+    // 551차: 숨긴 형상도 보이기 · 다시 숨기기의 끝 하나 더(16 → 17)
+    sites: { [`${APP} toast`]: 17, [`${EXPT} host.toast`]: 3, [`${GPU} toast`]: 1 },
     proof: [
       [APP, /toast\(msg: string \| string\[\], kind: 'info' \| 'warn' \| 'error' = 'info', ms = 3500,/],
       [GPU, /toast\(CONTEXT_RESTORED_MESSAGE, 'info', 3500\);/],
@@ -440,13 +456,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 491차: 문맥을 끝내 못 되찾을 때 할 일 안내(K1)를 더해 77 → 78·읽기만 61 → 62
   // 496차: 숫자 칸 받는 끝 밖 경고 둘(W1 — 단면 위치·밀도, fields496)을 더해 78 → 80·읽기만 62 → 64
   // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일 알림(I2 — recentfields498)을 더해 80 → 81·읽기만 64 → 65
-  it('알림을 띄우는 자리 81이 파일·부르는 꼴마다 갈래 20의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 16·읽기만 65, 어기는 것 0', () => {
+  // 551차: 숨긴 형상 안내(A8)를 더해 갈래 20 → 21·81 → 82·동작 든 자리 16 → 17(읽기만은 W7 −1 · I2 +1)
+  it('알림을 띄우는 자리 82가 파일·부르는 꼴마다 갈래 21의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 17·읽기만 65, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([20, 81, 16, 65]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([21, 82, 17, 65]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

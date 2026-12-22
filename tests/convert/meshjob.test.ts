@@ -92,6 +92,35 @@ describe('워커 안 일: STEP → STL·OBJ', () => {
     expect(shownMeshes(scene).map((m) => m.id)).toEqual(['b', 'c']);
   });
 
+  it('551차 파일이 숨긴 형상 · 레이어를 빼면 결과에 그렇다고, 모두 숨긴 파일은 숨긴 형상을 그대로 바꾸고 그렇다고 알린다', async () => {
+    /** 상자 10 · 상자 5를 놓고 뒤의 hide개를 숨긴 파일. layer면 표현 대신 그 입체가 든 레이어를 숨긴다 */
+    const file = (hide: number, layer = false): Uint8Array => {
+      const w = new StepText();
+      const ctx = w.context();
+      const solids = [cube(w, 10).solid, cube(w, 5, [50, 0, 0]).solid];
+      const reps = solids.map((s, i) => w.product(`p${i}`, [s], ctx).rep);
+      const off = (layer ? solids.map((s) => w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L${s}','',(#${s})`)) : reps).slice(2 - hide);
+      if (off.length) w.add('INVISIBILITY', `(${off.map((x) => `#${x}`).join(',')})`);
+      return w.bytes();
+    };
+    const run = async (b: Uint8Array) => {
+      const r = await stepToMeshFile('h.stp', b, 'stl');
+      return [r.triangles, r.meshes, r.warnings];
+    };
+    const LEFT = '파일이 숨긴 형상 · 레이어(INVISIBILITY)는 넣지 않았습니다';
+    expect(await run(file(0))).toEqual([24, 2, undefined]);
+    expect(await run(file(1))).toEqual([12, 1, [LEFT]]);
+    expect(await run(file(1, true))).toEqual([12, 1, [LEFT]]);
+    expect(await run(file(2))).toEqual([24, 2, ['파일이 형상을 모두 숨겨 두어(INVISIBILITY) 숨긴 형상까지 읽었습니다']]);
+    // 앱 열기(적분을 미루는 길)도 같은 해석 — 장면에 그렸다는 표시가 남고 적분할 입체도 온다
+    const app = await parseStepFile('h.stp', file(2), () => {}, {}, () => {}, () => {});
+    expect([app.scene.meshes.map((m) => m.id), (app.scene.meta as { hiddenShown?: string }).hiddenShown, app.props?.solids]).toEqual([['step-h1', 'step-h2'], 'all', 2]);
+    // 일부만 숨긴 파일은 앱이 켤 때만(ParseOptions.hidden)
+    const some = await parseStepFile('h.stp', file(1), () => {}, { hidden: true });
+    expect([some.scene.meshes.map((m) => m.id), some.scene.warnings ?? []]).toEqual([['step-1', 'step-h1'], []]);
+    expect((await parseStepFile('h.stp', file(1))).scene.meshes.map((m) => m.id)).toEqual(['step-1']);
+  });
+
   it('515차 원점에서 먼 모형: STL은 1 km보다 먼 축만 원점 가까이로 옮겨 담아 모양이 그대로(옮긴 거리는 결과에), OBJ는 원래 자리 — SKP 509차와 같은 판단', async () => {
     /** 이진 STL·OBJ → [범위 아래, 범위 크기, 넓이, 부피](부피는 첫 점 기준 — 견주는 셈이 자릿수를 잃지 않게) */
     const measure = (tris: number[][][]): [number[], number[], number, number] => {

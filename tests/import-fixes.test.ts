@@ -181,3 +181,61 @@ describe('549차: 파일이 숨긴 표현 · 자리(INVISIBILITY — ISO 10303-4
     expect(build((_, src) => src)).toEqual([]);
   });
 });
+
+describe('551차: 파일이 숨긴 형상도 그리는 선택(StepOptions.hidden)', () => {
+  /** 뿌리 아래 판(선 형상도) · 못 둘 · 축 — pick이 고른 표현을 숨긴다. 못은 저만 든 레이어 「못」, 축은 레이어 「축」에 */
+  const file = (pick: (p: { pd: number; rep: number }[]) => number[], lone = false) => {
+    const w = new StepText();
+    const ctx = w.context();
+    const line = w.add('GEOMETRIC_CURVE_SET', `'',(#${w.add('POLYLINE', `'',(#${w.pt([0, 0, 0])},#${w.pt([9, 0, 0])})`)})`);
+    const nail = cube(w, 2).solid;
+    const shaft = cube(w, 3).solid;
+    const parts = [w.product('판', [cube(w, 5).solid, line], ctx), w.product('못', [nail], ctx), w.product('축', [shaft], ctx)];
+    const G = [0, 20, 40, 60].map((x) => w.ax2([x, 0, 0]));
+    const root = w.product('뿌리', G, ctx, 'SHAPE_REPRESENTATION');
+    [parts[0]!, parts[1]!, parts[1]!, parts[2]!].forEach((p, i) => w.place(root, p, G[i]!, `자리-${i + 1}`));
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'못','',(#${nail})`);
+    w.add('PRESENTATION_LAYER_ASSIGNMENT', `'축','',(#${shaft})`);
+    if (lone) cube(w, 7, [0, 100, 0]);
+    const ids = pick(parts);
+    if (ids.length) w.add('INVISIBILITY', `(${ids.map((x) => `#${x}`).join(',')})`);
+    return w.bytes();
+  };
+  const open = (b: Uint8Array, hidden = false) => {
+    const s = stepToScene(b, { hidden });
+    const meta = s.meta as unknown as StepMeta;
+    const mesh = (m: (typeof s.meshes)[number]) => ({ name: m.name, at: m.matrix?.[12] ?? 0, color: m.color, positions: [...m.positions], indices: [...(m.indices ?? [])], closed: m.closed });
+    return { s, meta, meshes: s.meshes.map(mesh), ids: [...s.meshes, ...s.lines].map((x) => x.id), gone: meta.products[0]!.children.map((c) => c.hidden) };
+  };
+
+  it('숨기지 않은 파일과 같은 그물 · 자리 · 선이 나오고, 그리지 않은 판에 있던 것의 id는 그대로, 숨긴 수도 그대로', () => {
+    const none = open(file(() => []));
+    const b = file((p) => [p[0]!.rep, p[1]!.rep]);
+    const off = open(b);
+    const on = open(b, true);
+    expect(none.ids).toEqual(['step-1', 'step-2', 'step-3', 'step-4', 'step-line-1']);
+    expect(off.ids).toEqual(['step-1']);
+    expect(off.meshes.map((m) => m.at)).toEqual([60]);
+    // 판 → h1(그물) · h2(그 표현의 선 묶음), 못 둘 → h3 · h4, 축은 그리지 않은 판과 같은 step-1
+    expect(on.ids).toEqual(['step-h1', 'step-h3', 'step-h4', 'step-1', 'step-line-h2']);
+    expect(on.meshes).toEqual(none.meshes);
+    expect([...on.s.lines[0]!.positions]).toEqual([...none.s.lines[0]!.positions]);
+    expect(on.s.bounds).toEqual(none.s.bounds);
+    expect([off.gone, on.gone]).toEqual([[1, 1, 1, undefined], [1, 1, 1, undefined]]);
+    expect([none, off, on].map((x) => x.meta.hiddenShown)).toEqual([undefined, undefined, 'some']);
+    // 숨긴 것만 든 레이어는 그렸을 때만 목록에
+    expect([off, on].map((x) => x.meta.layers!.map((l) => [l.name, l.meshIds]))).toEqual([[['축', ['step-1']]], [['못', ['step-h3', 'step-h4']], ['축', ['step-1']]]]);
+    // 숨긴 것이 없는 파일에 켜도 같다
+    const same = open(file(() => []), true);
+    expect([same.ids, same.meshes, same.gone, same.meta.hiddenShown]).toEqual([none.ids, none.meshes, none.gone, undefined]);
+  });
+
+  it('모두 숨긴 파일이면 all, 숨긴 것 밖의 홀로 있는 입체는 켜도 그대로 보인다', () => {
+    const all = open(file((p) => p.map((x) => x.rep)), true);
+    expect([all.meta.hiddenShown, all.meshes.length, all.s.lines.length]).toEqual(['all', 4, 1]);
+    const b = file((p) => p.map((x) => x.rep), true);
+    expect(open(b).ids).toEqual(['step-1']);
+    const on = open(b, true);
+    expect([on.meta.hiddenShown, on.meshes.length, on.ids.includes('step-1')]).toEqual(['some', 5, true]);
+  });
+});

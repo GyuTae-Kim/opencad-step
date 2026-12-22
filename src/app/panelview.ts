@@ -16,7 +16,7 @@ import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
-import { MANY_LAYERS } from './looks';
+import { fileHiddenNote, MANY_LAYERS } from './looks';
 import { markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
 import { snapPair } from './snap';
@@ -77,16 +77,17 @@ export function growList<T>(d: StepDoc, shown: WeakMap<StepDoc, number>, step: n
   return tail ? [list, tail] : [list];
 }
 
-/** 512차: 한 줄 칸의 파일 글 [가리킬 글(#번호·짧은 이름), 무엇(이름·값 …), 글] */
-export type LongText = readonly [ref: string, field: string, text: string | undefined];
+/** 512차: 한 줄 칸의 파일 글 [가리킬 글(#번호·짧은 이름), 무엇(이름·값 …), 글, 551차: 칸에 다 들지 않을 글자 수(없으면 FILE_TEXT_MAX)] */
+export type LongText = readonly [ref: string, field: string, text: string | undefined, max?: number];
 
 /**
  * 512차: PMI 표(26px 가상 목록 줄)·레이어 이름 단추·저장된 보기 단추는 한 줄 말줄임이라 「전체 값 보기」를 둘 자리가 없다 — 그 글 가운데 잘린 것만 목록 바로 밑에
- * 「#번호 값」 줄로 모아 단추(fulltext.ts)를 둔다. 잘린 것이 없으면(보통) 아무것도 그리지 않는다. 100줄씩 잇는다(growList)
+ * 「#번호 값」 줄로 모아 단추(fulltext.ts)를 둔다. 잘린 것이 없으면(보통) 아무것도 그리지 않는다. 100줄씩 잇는다(growList).
+ * 551차: 칸에 다 들지 않을 글자 수(max)를 준 글은 그보다 길면 온 글을 그대로 둔다(1,000자를 넘어야 단추)
  */
 export function longTexts(d: StepDoc, shown: WeakMap<StepDoc, number>, items: readonly LongText[]): HTMLElement[] {
-  const long = items.filter((x) => x[2] && x[2].length > FILE_TEXT_MAX);
-  const row = ([ref, field, text]: LongText): HTMLElement => h('div', { class: 'prop-row', role: 'listitem' }, h('span', { class: 'k' }, ref, ' ', h('span', {}, field)), h('span', { class: 'v' }, fullText(text!, ref)));
+  const long = items.filter((x) => x[2] && x[2].length > (x[3] ?? FILE_TEXT_MAX));
+  const row = ([ref, field, text]: LongText): HTMLElement => h('div', { class: 'prop-row', role: 'listitem' }, h('span', { class: 'k' }, ref, ' ', h('span', {}, field)), h('span', { class: 'v' }, fullText(text!, ref) ?? fileSpan(text!)));
   return long.length ? growList(d, shown, 100, long, h('div', { role: 'list' }), row, (n) => `처음 ${fmtCount(n)}개만 보입니다.`) : [];
 }
 
@@ -252,6 +253,9 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     if (r.volumes?.thin) kids.push(h('p', { class: 'hint' }, '겹침이 곡면을 삼각형으로 나눈 오차에 묻힐 만큼 얕은 쌍은 겹친 부피를 적지 않았습니다.'));
     if (r.volumes?.left) kids.push(h('p', { class: 'hint' }, `시간 한도로 ${fmtCount(r.volumes.left)}쌍은 겹친 부피를 구하지 못했습니다.`));
     if (st.stopped) kids.push(h('p', { class: 'hint' }, '겹친 부피 계산을 멈췄습니다.'));
+    // 551차: 검사한 것은 그린 부품뿐이다
+    const gone = fileHiddenNote(d);
+    if (gone) kids.push(h('p', { class: 'hint' }, gone));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));
   }
   const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));
