@@ -419,12 +419,15 @@ describe('다시 흐르기 폭(179차 — WCAG 1.4.10: 폭 320 CSS px = 1280px �
       expect(R.get('.explode-bar .seg-btn')?.['flex-grow']).toBeUndefined();
     }
     expect(PLAIN.get('.seg')?.['flex-wrap']).toBeUndefined();
-    for (const sel of ['.explode-opts', '.explode-axes', '.explode-tweak']) expect([PLAIN.get(sel)?.['flex-wrap'], PLAIN.get(sel)?.['max-width']], sel).toEqual(['wrap', '100%']);
+    for (const sel of ['.explode-axes', '.explode-tweak']) expect([PLAIN.get(sel)?.['flex-wrap'], PLAIN.get(sel)?.['max-width']], sel).toEqual(['wrap', '100%']);
+    // 543차: 넓은 화면의 갈래 칸은 첫 줄 오른쪽 끝에 못 박은 끄기 단추 자리(--x + 6)까지 쓰고, 휴대폰은 전처럼 띠 안 폭까지
+    expect([PLAIN.get('.explode-opts')?.['flex-wrap'], phone.get('.explode-opts')?.['max-width'], phone.get('.explode-opts')?.['margin-right']]).toEqual(['wrap', '100%', '0']);
     // 위 띠 묶음은 세로 굴림 상자(192차 — overflow-x를 따로 두지 않아 auto로 셈해짐): 띠 안보다 넓은 낱칸은 묶음 안 가로 굴림이 된다
     expect([phone.get('.top-bars')?.['overflow-y'], phone.get('.top-bars')?.['overflow-x']]).toEqual(['auto', undefined]);
     // 띠 안 폭 = 3D 보기 폭(세로 휴대폰 — 시트는 아래) − 위 띠 묶음 자리 104 − 분해 띠 좌우 여백 − 테두리 1 × 2
     const keep = Number(/^calc\(100% - (\d+)px\)$/.exec(phone.get('.top-bars')?.['max-width'] ?? '')?.[1]);
-    const [, ePadR, , ePadL] = box(PLAIN, '.explode-bar');
+    const [, , , ePadL] = box(PLAIN, '.explode-bar');
+    const ePadR = num(phone, '.explode-bar', 'padding-right');
     const inner = (W: number) => W - keep - ePadL - ePadR - 2;
     expect([320, 360, 375, 414].map(inner)).toEqual([200, 240, 255, 294]);
     // 버튼: 손가락(P — 최소 44×44·좌우 여백 10·13px)·마우스(M — 최소 28·26·좌우 여백 6·12px), 묶음 테두리·버튼 사이 선, 손질 버튼의 아이콘·글 틈, 화면 방향 칸 틈·이름표 글 크기
@@ -591,11 +594,12 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     expect(css).toMatch(/\n {2}\.section-bar \{\n {4}position: relative;\n {4}width: fit-content;\n {2}\}/);
     const stack = px(phone, STACK, 'top');
     expect(stack).toBe(16);
-    // 단면 막대 높이 손셈(손가락 44px — 760px 미만은 줄을 바꾸고 밀대는 차례 9·폭 100%로 따로 한 줄, 브라우저 기본 밀대 바깥 여백 2px씩):
-    // 한 줄(가로·태블릿) = 테두리·위아래 여백 + 밀대 줄, 두 줄 = 첫 줄(축 갈래 44 + 테두리 2) + 줄 틈 + 밀대 줄, 세 줄(375~414px — 「뒤집기」·「단면 끄기」가 둘째 줄) = + 줄 틈 + 버튼 44
-    expect(narrow.get('.section-bar')?.['flex-wrap']).toBe('wrap');
-    expect(narrow.get('.section-slider')?.['order']).toBe('9');
-    expect(val(narrow, '.section-slider', 'flex', 'flex-basis')).toContain('100%');
+    // 단면 막대 높이 손셈(손가락 44px — 폭이 모자라면 줄을 바꾸고 760px 미만은 밀대·끄기가 차례 9·10으로 끝줄, 브라우저 기본 밀대 바깥 여백 2px씩):
+    // 한 줄(가로) = 테두리·위아래 여백 + 밀대 줄, 두 줄(360~414px — 543차 브라우저로 잰 375·390px 106) = 첫 줄(축 갈래 44 + 테두리 2) + 줄 틈 + 밀대 줄,
+    // 세 줄(320px — 숫자 칸·「뒤집기」가 둘째 줄) = + 줄 틈 + 버튼 44. 543차 전에는 끄기가 밀대 앞 줄에 남아 360~414px도 세 줄이었다
+    expect(PLAIN.get('.section-bar')?.['flex-wrap']).toBe('wrap');
+    expect([narrow.get('.section-slider')?.['order'], narrow.get('.section-bar > .icon-btn:last-child')?.['order']]).toEqual(['9', '10']);
+    expect(val(narrow, '.section-slider', 'flex', 'flex-basis')).toContain('120px');
     const [padT, , padB] = pad(PLAIN, '.section-bar');
     const b = line(PLAIN, '.section-bar');
     const row1 = Math.max(px(coarse, '.seg-btn', 'min-height') + 2 * line(PLAIN, '.seg'), px(coarse, '.section-num', 'height'), px(coarse, '.icon-btn', 'height'));
@@ -609,6 +613,9 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     const top = px(narrow, '.section-bar', 'top');
     for (const H of [two, three]) expect(H + stack - (top + H), String(H)).toBe(56 - 10 - 38);
     expect(one + stack - (px(PLAIN, '.section-bar', 'top') + one)).toBe(px(PLAIN, '.top-bars', 'gap'));
+    // 543차: 좁은 창·태블릿 세로(760~969px — 3D 보기가 좁아 막대가 두 줄이 될 수 있는 폭)도 단면 막대가 보이면 흐름에 차례로 쌓는다
+    const mid = rules('(min-width: 760px) and (max-width: 969.98px)');
+    expect([mid.get('.view:has(> .section-bar:not([hidden]))')?.['flex-direction'], mid.get('.section-bar')?.position, mid.get(STACK)?.position, mid.get(STACK)?.top]).toEqual(['column', 'relative', 'relative', '16px']);
     // 고치기 전(56px)은 세 줄 막대(8~160)의 둘째 줄(61~105 — 「뒤집기」·「단면 끄기」)·밀대 줄(107~155)이 위 띠 묶음 안에 들었다 — 이제 위 띠 묶음은 168px부터
     expect([top + three, three + stack]).toEqual([160, 168]);
     // 옆: 위 띠 묶음은 단면 막대와 같은 왼쪽 8px(흐름 자리 0에서 옮김)
@@ -662,12 +669,12 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     const both = explode(4) + px(PLAIN, '.top-bars', 'gap') + iso;
     expect([explode(4), explode(3), iso, both]).toEqual([264, 212, 54, 324]);
     // 3D 보기 높이 V 어림(191차 손셈 — 화면 높이 − 제목·도구·상태 막대 122px에서 시트 위 50%, 높이 640px 이하 40%, 가로 844×390은 옆 패널이라 268)과
-    // 단면 막대 높이 H(위 시험 손셈 — 세로 세 줄 152, 가로 한 줄 58, 0은 막대 숨김)
+    // 단면 막대 높이 H(위 시험 손셈 — 세로 320px 세 줄 152 · 360px부터 두 줄 106(543차), 가로 한 줄 58, 0은 막대 숨김)
     const cases: [string, number, number, number][] = [
       ['320×568', 178, 152, explode(4)],
-      ['360×640', 207, 152, explode(4)],
-      ['375×812', 345, 152, explode(4)],
-      ['414×896', 387, 152, explode(4)],
+      ['360×640', 207, 106, explode(4)],
+      ['375×812', 345, 106, explode(4)],
+      ['414×896', 387, 106, explode(4)],
       ['844×390', 268, 58, explode(3)],
       ['360×640 막대 숨김·분해+격리', 207, 0, both],
     ];
@@ -684,9 +691,10 @@ describe('초점 가려지지 않음·위 띠 쌓기·굴림(190~192차 — WCAG
     });
     expect(got).toEqual([
       ['320×568', 254, 10],
-      ['360×640', 225, 39],
-      ['375×812', 87, 177],
-      ['414×896', 45, 219],
+      // 543차: 두 줄 막대라 46px씩 더 보인다(전: 39 · 177 · 219)
+      ['360×640', 179, 85],
+      ['375×812', 41, 223],
+      ['414×896', 0, 264],
       ['844×390', 18, 194],
       ['360×640 막대 숨김·분해+격리', 127, 197],
     ]);
