@@ -131,6 +131,29 @@ describe('자리별 색 덮어쓰기(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM)'
     expect(kinds).toEqual([['0,0,1,1', '0,1,0,1'], ['0,0,1,0.25', '0,1,0,0.25']]);
   });
 
+  it('553차 한 자리에 덮어쓰기가 겹치면 더 좁게 가리킨 것이 앞선다(파일 차례와 상관없이) — 투명도만 덮어쓴 것은 바깥 덮어쓰기의 색 위에', () => {
+    for (const flip of [false, true]) {
+      const w = new StepText();
+      const ctx = w.context();
+      const solid = cube(w, 10).solid;
+      const base = w.color(solid, [0, 0, 1]);
+      const part = w.product('part', [solid], ctx);
+      const a = [0, 20, 40].map((x) => w.ax2([x, 0, 0]));
+      const sub = w.product('sub', a, ctx, 'SHAPE_REPRESENTATION');
+      const inner = a.map((x, i) => w.place(sub, part, x, `u${i}`));
+      const b = [0, 50].map((y) => w.ax2([0, y, 0]));
+      const root = w.product('asm', b, ctx, 'SHAPE_REPRESENTATION');
+      const outer = b.map((x, i) => w.place(root, sub, x, `v${i}`));
+      const clear = w.add('SURFACE_STYLE_RENDERING_WITH_PROPERTIES', `.NORMAL_SHADING.,$,(#${w.add('SURFACE_STYLE_TRANSPARENT', '0.75')})`);
+      const glass = w.add('PRESENTATION_STYLE_ASSIGNMENT', `(#${w.add('SURFACE_STYLE_USAGE', `.BOTH.,#${w.add('SURFACE_SIDE_STYLE', `'',(#${clear})`)}`)})`);
+      const over = (style: number, uses: number[]) => (): number => w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${style}),#${solid},#${base},(${uses.map((x) => `#${x}`).join()})`);
+      // 둘째 묶음 전체는 빨강, 그 가운데 둘째 부품은 노랑, 셋째는 반투명하게만. 바깥 쓰임은 자리 변환 관계까지 적어도 자리 하나로 센다
+      const list = [over(fillStyle(w, [1, 0, 0]), [outer[1]!, outer[1]! + 2]), over(fillStyle(w, [1, 1, 0]), [outer[1]!, inner[1]!]), over(glass, [outer[1]!, inner[2]!])];
+      for (const f of flip ? list.reverse() : list) f();
+      expect(stepToScene(w.bytes()).meshes.map((m) => [...m.color].join())).toEqual(['0,0,1,1', '0,0,1,1', '0,0,1,1', '1,0,0,1', '1,1,0,1', '1,0,0,0.25']);
+    }
+  });
+
   it('context가 어느 자리 길에도 없는 것(표현·묶음 등)이면 예전처럼 항목 전체에, 섞여 있으면 길에 있는 것만 맞춘다', () => {
     const build = (ctxOf: (w: StepText, m1: number, src: number) => string) => {
       const w = new StepText();

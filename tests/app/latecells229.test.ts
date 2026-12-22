@@ -1401,6 +1401,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'explodetweak.ts': 1,
       // 파일·주소·열쇠(기계): CSV·내보내기(515차 OBJ 좌표 글 coord 둘 — 10만부터 소수 4자리; 532차 CSV 수 칸 num 둘 — 1,000부터 소수 6자리), 분해 손질 파일, 보기 링크, 보기 상태 열쇠
       'export.ts': 6,
+      // 553차: 부품표 — 같은 형상 견줌 열쇠 하나, CSV 수 칸(밀도·부피)의 이진 꼬리 떨기 둘(수로 되돌려 csvCell이 점 소수로)
+      'bom.ts': 3,
       'explodefile.ts': 1,
       'viewlink.ts': 1,
       'looks.ts': 2,

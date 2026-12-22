@@ -13,7 +13,7 @@ import type { LineSet3d, Mesh3d, PointSet3d, Rgba } from 'opencad-viewer3d/types
 
 /** 겉모습을 거는 묶음(그물·선·점) */
 export type LookItem = Mesh3d | LineSet3d | PointSet3d;
-import type { ProductNode, StepDoc } from './doc';
+import { isFileHiddenId, type ProductNode, type StepDoc } from './doc';
 import type { Visibility } from './visibility';
 
 /** 550차: 파일이 숨겨(INVISIBILITY) 그리지 않은 형상의 이름표(나무 칩 · 눈 말풍선, 정보 탭 줄) */
@@ -37,8 +37,6 @@ export function fileHidden(nodes: readonly ProductNode[]): number | null {
 /** 551차: 마디들 아래에 파일이 숨겨 그리지 않은 형상이 있으면 안내 글, 없거나 그것도 그린 문서면 null */
 export const fileHiddenNote = (d: Pick<StepDoc, 'hiddenShown' | 'products'>, nodes: readonly ProductNode[] = d.products): string | null => (d.hiddenShown || fileHidden(nodes) === null ? null : FILE_HIDDEN_NOTE);
 
-/** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음의 id인지(scene.ts — step-h1 · step-line-h2) */
-export const isFileHiddenId = (id: string): boolean => /-h\d+$/.test(id);
 /** 551차: 장면에서 그런 묶음의 id 모두 */
 export const fileHiddenIds = (s: { meshes: readonly { id: string }[]; lines: readonly { id: string }[]; points?: readonly { id: string }[] }): string[] =>
   [...s.meshes, ...s.lines, ...(s.points ?? [])].map((x) => x.id).filter(isFileHiddenId);

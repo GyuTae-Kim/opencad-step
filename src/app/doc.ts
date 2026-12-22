@@ -74,6 +74,8 @@ export interface DocProps {
   ms: number;
   /** 267차: stopped가 워커가 멈춰서(메모리 등 — 다른 파일을 열어서가 아니다) */
   broken?: boolean;
+  /** 553차: 적분이 끝나거나 멈출 때 부른다(부품표 CSV가 기다린다) */
+  ended?: () => void;
   /** 466차: 적분이 깨져(워커 소식 failed) 끝났다 — done이어도 값을 받지 못한 면 표는 pending에 남는다(그 입체는 화면용 삼각형 값, 속성 탭 안내) */
   failed?: boolean;
 }
@@ -266,6 +268,7 @@ export function applyDocProps(d: StepDoc, u: PropsProgress | 'stopped', broken?:
     st.state = 'stopped';
     // 267차: 워커가 멈춰 그만뒀으면 속성 탭 안내가 그 까닭(전에는 「다른 파일을 여느라」)
     if (broken) st.broken = true;
+    st.ended?.();
     return;
   }
   for (const r of u.results) {
@@ -283,6 +286,7 @@ export function applyDocProps(d: StepDoc, u: PropsProgress | 'stopped', broken?:
     if (u.failed) st.failed = true;
     else st.pending.clear();
     if (d.info.stats && u.timedOut) d.info.stats.propsTimedOut = u.timedOut;
+    st.ended?.();
   }
 }
 
@@ -341,6 +345,7 @@ export function stepProducts(scene: Scene3d): ProductNode[] {
     if (typeof o.instance === 'string' && o.instance) node.instance = o.instance;
     if (Array.isArray(o.lineIds) && o.lineIds.length) node.lineIds = (o.lineIds as unknown[]).map(String);
     if (typeof o.hidden === 'number') node.hidden = o.hidden;
+    if (typeof o.def === 'number') node.def = o.def;
     const props = readProps(o.props);
     if (props) node.props = props;
     if (Array.isArray(o.matrix) && o.matrix.length === 16 && o.matrix.every((v) => typeof v === 'number' && Number.isFinite(v))) node.matrix = o.matrix as number[];
@@ -662,6 +667,21 @@ export function resetSelection(d: StepDoc): void {
  * 몸체 줄 열쇠·보기 링크 몸체 낱말의 차례("0/2.3")가 이 차례다
  */
 export const nodeItems = (n: ProductNode): string[] => (n.lineIds?.length ? [...n.meshIds, ...n.lineIds] : n.meshIds);
+
+/** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음의 id인지(scene.ts — step-h1 · step-line-h2) */
+export const isFileHiddenId = (id: string): boolean => /-h\d+$/.test(id);
+
+/**
+ * 553차: 보기 링크의 바디 · 레이어 번호를 셀 때 뺄 형상 — 숨긴 형상도 보이게 연 문서면 파일이 숨긴 것(받는 쪽은 숨긴 채 연다).
+ * 모두 숨긴 파일('all')은 받는 쪽도 다 보이게 열어 빼지 않는다
+ */
+export const fileSkip = (d: Pick<StepDoc, 'hiddenShown'>): ((id: string) => boolean) | undefined => (d.hiddenShown === 'some' ? isFileHiddenId : undefined);
+
+/** 553차: 파일대로 열면 있는 레이어의 번호(숨긴 형상만 든 레이어는 그때 없다) — 링크의 레이어 번호는 이 목록의 차례 */
+export function fileLayers(d: Pick<StepDoc, 'hiddenShown' | 'layers'>): number[] {
+  const skip = fileSkip(d);
+  return d.layers.flatMap((l, i) => (skip && l.itemIds.every(skip) ? [] : [i]));
+}
 
 /** 나무에 몸체 줄을 둘 부품: 바로 놓인 형상(입체·선 형상)이 둘 이상 */
 export const hasBodies = (n: ProductNode): boolean => n.meshIds.length + (n.lineIds?.length ?? 0) > 1;

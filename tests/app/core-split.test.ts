@@ -96,7 +96,9 @@ describe('코어 나눠 받기', () => {
     // 226차: 단면 막대·3D 보기 위 단면 손잡이(sectionbar.ts — 앱 입구에서 옮김)도(PMI 종류 이름 표는 이미 든 pmiview.ts로 옮겨 모듈 수 그대로)
     // 279차: 내려받기·공유 파일 이름(filename.ts — 그림 저장 이름 imageFileName은 format.ts에서 옮김)도 — 첫 화면 JS 밖
     expect(files.has(join(ROOT, 'src/app/filename.ts'))).toBe(false);
-    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./aim', './ctxmenu', './entpick', './filename', './gpucontext', './hipaint', './imagedlg', './infoview', './keynav', './keysnap', './looks', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
+    // 553차: 부품표 줄 만들기(bom.ts)도 그 조각에만 — 첫 화면 JS 밖
+    expect(files.has(join(ROOT, 'src/app/bom.ts'))).toBe(false);
+    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./aim', './bom', './ctxmenu', './entpick', './filename', './gpucontext', './hipaint', './imagedlg', './infoview', './keynav', './keysnap', './looks', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
     // 66차: 부품 겉모습 걸기(looks.ts LookSync)도 그 조각에만 — 앱은 뷰어를 만든 뒤 조각에서 만들고, 반투명 보기 판정(translucentView)은 doc.ts에서
     expect(files.has(join(ROOT, 'src/app/looks.ts'))).toBe(false);
     expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, \{/);

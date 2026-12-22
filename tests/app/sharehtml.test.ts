@@ -26,6 +26,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepBytes, sampleStepText } from '../../src/app/sample';
 import { mountStandardParts } from '../../src/parts/page';
 import { SHARE_HTML_MAX_BYTES } from 'opencad-site-kit/share-html';
+import { cube, StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
 
 const counted = vi.hoisted(() => [] as string[]);
@@ -281,6 +282,17 @@ describe('공유용 HTML 2부 실제 앱: 메뉴 자리·이름·원본 바이�
     await save(SAVED);
     const p = await packed(delivered[0]![1]);
     expect([delivered[0]![0], Buffer.from(p.bytes).equals(Buffer.from(SAMPLE))]).toEqual(['shared.stp.html', true]);
+    expect(counted).toEqual(['html']);
+  });
+
+  it('553차 파일이 숨긴 형상(INVISIBILITY)이 있으면 그것도 원본에 들어 있다고 알린다 — 숨긴 것이 없는 파일(위 시험들)에는 말하지 않는다', async () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const c = [cube(w, 5), cube(w, 5, [20, 0, 0])];
+    w.product('판', c.map((x) => x.solid), ctx);
+    w.add('INVISIBILITY', `(#${w.color(c[1]!.solid, [1, 0, 0])})`);
+    expect(await app.openFile(new File([w.bytes() as BlobPart], 'h.stp'))).toBe(true);
+    await save(`${SAVED} 파일이 숨긴 형상(INVISIBILITY)도 들어 있어 받는 사람이 켜 볼 수 있습니다.`);
     expect(counted).toEqual(['html']);
   });
 

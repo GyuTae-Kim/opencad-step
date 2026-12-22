@@ -211,12 +211,12 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: null,
     verdict: '나',
-    // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글 한 자리 더(4 → 5 — 같은 오류 기본 시간)
-    sites: { [`${APP} toast`]: 5, [`${EXPT} host.toast`]: 1 },
+    // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글 한 자리 더(4 → 5 — 같은 오류 기본 시간). 553차: 부품표 CSV를 건네지 못함 하나 더(5 → 6)
+    sites: { [`${APP} toast`]: 6, [`${EXPT} host.toast`]: 1 },
     proof: [
       [APP, /this\.toast\(code === 'empty' \? '빈 파일은 공유용 HTML로 만들 수 없습니다\.' : code === 'too-large' \? '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다\.' : exportFailed\(e\), 'error'\);/],
       [APP, /this\.toast\(imageSaveFailed\(e\), 'error'\);/g, 2],
-      [APP, /this\.toast\(exportFailed\(e\), 'error'\);/g, 2],
+      [APP, /this\.toast\(exportFailed\(e\), 'error'\);/g, 3],
       // 267차: 까닭은 failReason(메모리 꼴은 알기 쉬운 메모리 글 — lowmem267)
       [EXPT, /this\.host\.toast\(`파일로 내보내지 못했습니다: \$\{failReason\(e\)\}`, 'error'\);/],
     ],
@@ -366,6 +366,24 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'I3',
+    // 553차: 부피를 구하는 중이면 기다림을 알리고 끝나면 닫는다, 저장 안내는 숨긴 부품·모자란 자리 덧말이 있을 때 9초
+    what: '부품표 CSV(부피를 기다림 — 끝나면 닫음·저장 안내, 자리를 다 놓지 못한 파일이면 경고)',
+    times: [
+      ['info', 9000],
+      ['info', 3500],
+      ['warn', 9000],
+    ],
+    action: null,
+    elsewhere: '저장한 파일(숨긴 부품은 비고 칸)·자리 한도 경고는 정보 탭',
+    verdict: '나',
+    sites: { [`${APP} toast`]: 2 },
+    proof: [
+      [APP, /const close = this\.toast\('부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다\.', 'info', 9000\);/],
+      [APP, /, \.\.\.notes\], cut \? 'warn' : 'info', notes\.length \? 9000 : 3500\);/],
+    ],
+  },
+  {
     id: 'K1',
     // 491차: 잃은 뒤 10초 안에 되찾지 못하면 할 일 안내(info · data-keep — 되찾거나 풀면 닫음, stuckcontext491)를 더해 자리 1 → 2
     what: '그래픽 문맥 잃음·끝내 못 되찾을 때 할 일 안내(data-keep — 되찾으면 닫음)',
@@ -457,13 +475,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 496차: 숫자 칸 받는 끝 밖 경고 둘(W1 — 단면 위치·밀도, fields496)을 더해 78 → 80·읽기만 62 → 64
   // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일 알림(I2 — recentfields498)을 더해 80 → 81·읽기만 64 → 65
   // 551차: 숨긴 형상 안내(A8)를 더해 갈래 20 → 21·81 → 82·동작 든 자리 16 → 17(읽기만은 W7 −1 · I2 +1)
-  it('알림을 띄우는 자리 82가 파일·부르는 꼴마다 갈래 21의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 17·읽기만 65, 어기는 것 0', () => {
+  // 553차: 부품표 CSV의 기다림·저장 안내(I3)와 건네지 못함(E3)을 더해 갈래 21 → 22·82 → 85·읽기만 65 → 68
+  it('알림을 띄우는 자리 85가 파일·부르는 꼴마다 갈래 22의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 17·읽기만 68, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([21, 82, 17, 65]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([22, 85, 17, 68]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

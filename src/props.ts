@@ -180,7 +180,7 @@ function occurrence(f: StepFile, id: number): number {
   return e?.type === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE' ? id : 0;
 }
 
-/** 제품 정의 번호 → 속성. 조립 자리 번호(NEXT_ASSEMBLY_USAGE_OCCURRENCE)에는 그 자리에 붙은 속성(items만) */
+/** 제품 정의 번호 → 속성. 조립 자리 번호(NEXT_ASSEMBLY_USAGE_OCCURRENCE)에는 그 자리에 붙은 속성만(553차 — 재질 · 밀도도. 부품 속성과는 atPlace가 합친다) */
 export function readProductProps(f: StepFile): Map<number, StepProductProps> {
   const out = new Map<number, StepProductProps>();
   const get = (pd: number) => {
@@ -218,8 +218,7 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
   for (const id of f.idsOfType('PROPERTY_DEFINITION')) {
     const e = f.get(id);
     if (!e) continue;
-    const own = definitionPd(f, refId(e.args[2]));
-    const pd = own || occurrence(f, refId(e.args[2]));
+    const pd = definitionPd(f, refId(e.args[2])) || occurrence(f, refId(e.args[2]));
     if (!pd) continue;
     const pname = text(e.args[0]);
     const pdesc = text(e.args[1]);
@@ -244,14 +243,13 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
     }
     if (!values.length) continue;
     const p = get(pd);
-    const key = own ? `${pname} ${pdesc}`.toLowerCase() : '';
+    const key = `${pname} ${pdesc}`.toLowerCase();
+    // 553차: 밀도로 읽지 못한 값(단위가 밀도가 아님 등)은 버리지 않고 아래 사용자 속성 줄로
+    const rho = key.includes('density') && measure ? densityKgM3(f, measure.value, measure.unit) : null;
     if (key.includes('material') && key.includes('name')) p.material = values.join(', ');
-    else if (key.includes('density') && measure) {
-      const d = densityKgM3(f, measure.value, measure.unit);
-      if (d) {
-        p.density = d;
-        p.densityText = values[0];
-      }
+    else if (rho) {
+      p.density = rho;
+      p.densityText = values[0];
     } else {
       // 552차: 정의에 이름이 없으면 값의 이름을, 한 정의에 이름이 다른 값이 여럿이면 값마다 한 줄로 「정의 · 값 이름」 — 전에는 값의 이름을 버려
       // 이름 없는 속성이 「user defined attribute」 줄로 겹치거나 뜻 모를 「10 mm, 20 mm」가 되었다
@@ -268,10 +266,28 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
     const name = text(e.args[0]);
     if (!name) continue;
     for (const d of refList(e.args[1])) {
-      const pd = definitionPd(f, d);
+      const pd = definitionPd(f, d) || occurrence(f, d);
       if (pd && !get(pd).material) get(pd).material = name;
     }
   }
   for (const [pd, p] of out) if (!Object.keys(p).length) out.delete(pd);
   return out;
+}
+
+/**
+ * 553차: 자리(조립 쓰임)에 붙은 속성을 부품 속성에 합친다 — 그 자리를 가장 좁게 가리킨 재질 · 밀도가 부품 것보다 앞서고(자리별 색 덮어쓰기와 같은 차례), 사용자 속성은 부품 것 뒤에.
+ * 자리의 재질이 부품과 다른데 밀도가 없으면 부품 밀도를 쓰지 않는다(다른 재질의 밀도라 질량이 틀린다 — 모르는 것으로 두고 화면이 재질을 고르게 한다).
+ * 전에는 자리의 재질 · 밀도가 사용자 속성 줄로만 보이고, 질량은 부품 밀도로 세거나 「파일에 밀도가 없습니다」였다
+ */
+export function atPlace(part: StepProductProps | undefined, at: StepProductProps | undefined): StepProductProps | undefined {
+  if (!at) return part;
+  const p: StepProductProps = { ...part, ...at };
+  if (part?.items && at.items) p.items = [...part.items, ...at.items];
+  if (at.density) {
+    if (!at.densityText) delete p.densityText;
+  } else if (at.material && at.material !== part?.material) {
+    delete p.density;
+    delete p.densityText;
+  }
+  return p;
 }

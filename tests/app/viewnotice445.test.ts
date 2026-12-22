@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ProductNode } from '../../src/app/doc';
 import { multiLabel } from '../../src/app/doc';
-import { resolveTokens } from '../../src/app/selink';
+import { fileSkip, resolveTokens } from '../../src/app/selink';
 import { revealKey } from '../../src/app/tree';
 import type { ViewLink } from '../../src/app/viewlink';
 import { decodeViewLink } from '../../src/app/viewlink';
@@ -77,7 +77,7 @@ async function notices(hash: string, linkerOk = true): Promise<string[]> {
     selectBody: () => {},
     selectItems: () => {},
     // 앱 linker 꼴: 받으면 낱말 모듈, 받지 못하면(알림은 linker가 띄움) undefined
-    linker: () => Promise.resolve(linkerOk ? { resolveTokens } : undefined),
+    linker: () => Promise.resolve(linkerOk ? { fileSkip, resolveTokens } : undefined),
     toast: (msg: string) => void shown.push(msg),
   };
   self.applyViewLink = (l: ViewLink) => run.call(self, l, () => false, revealKey, multiLabel);

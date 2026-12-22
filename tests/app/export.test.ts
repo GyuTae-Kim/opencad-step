@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { csvCell, imageFileName, imageSizeLabel, measureRows, meshesToObj, meshesToStl, toCsv, type MeasureRecord } from '../../src/app/export';
+import { bomRows } from '../../src/app/bom';
+import { Fmt } from '../../src/app/display';
+import { stepFaceIndex, stepProducts } from '../../src/app/doc';
 import { faceKindLabel } from '../../src/app/faces';
 import { edgeTitle } from '../../src/app/measure';
 import { decodeViewLink, encodeViewLink, viewUrl } from '../../src/app/viewlink';
+import { stepToScene } from '../../src/index';
+import { cube, StepText } from '../stepText';
 
 const tri = (extra: Record<string, unknown> = {}) => ({ id: 't', name: 'part a', positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: Uint32Array.from([0, 1, 2]), color: [1, 1, 1, 1] as [number, number, number, number], ...extra });
 
@@ -191,5 +196,76 @@ describe('보기 링크(카메라·단면·고른 것만)', () => {
     expect(viewUrl('https://x.test/a/?sample#keep=1&view=old', { sel: ['1'] })).toBe('https://x.test/a/?sample#keep=1&view=sel:1');
     // iso는 고른 것이 있어야
     expect(encodeViewLink({ iso: true })).toBe('');
+  });
+});
+
+describe('553차 부품표(BOM) 줄', () => {
+  /** 묶음(볼트 둘 · 판 하나)을 두 번, 볼트 하나를 바로 — 이름이 같고 크기가 다른 「판」, 형상 없는 부품, 열린 껍질 */
+  const bom = (unit: 'mm' | 'inch' = 'mm', density: number | null = null, touch: (w: StepText, p: Record<string, number>) => void = () => {}) => {
+    const w = new StepText();
+    const ctx = w.context(unit);
+    const bolt = w.product('볼트, "M3"', [cube(w, 1).solid], ctx, undefined, '=1+2');
+    const plate = w.product('판', [cube(w, 10).solid, cube(w, 10, [20, 0, 0]).solid], ctx);
+    const plate2 = w.product('판', [cube(w, 5).solid], ctx);
+    const none = w.product('빈 부품', [], ctx, 'SHAPE_REPRESENTATION');
+    const c = cube(w, 4);
+    const sheet = w.product('판금', [w.add('SHELL_BASED_SURFACE_MODEL', `'',(#${w.add('OPEN_SHELL', `'',(${c.faces.slice(0, 3).map((x) => `#${x}`).join()})`)})`)], ctx, 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION');
+    w.density(bolt.pd, 7850, ctx);
+    w.textProperty(bolt.pd, 'material property', 'material name', 'Steel', ctx);
+    const a = [0, 5, 10].map((x) => w.ax2([x, 0, 0]));
+    const sub = w.product('묶음', a, ctx, 'SHAPE_REPRESENTATION');
+    const u = [bolt, bolt, plate].map((p, i) => w.place(sub, p, a[i]!, `s${i}`));
+    const b = [0, 1, 2, 3, 4, 5].map((x) => w.ax2([x * 100, 0, 0]));
+    const root = w.product('조립', b, ctx, 'SHAPE_REPRESENTATION');
+    const v = [sub, sub, bolt, plate2, none, sheet].map((p, i) => w.place(root, p, b[i]!, `r${i}`));
+    touch(w, { ctx, boltInSub: u[1]!, sub2: v[1]!, bolt3: v[2]!, bolt: bolt.pd, plateRep: plate.rep });
+    const s = stepToScene(w.bytes());
+    const d = { products: stepProducts(s), scene: s, faces: stepFaceIndex(s), density };
+    return bomRows(d as unknown as Parameters<typeof bomRows>[0], new Fmt(s.units));
+  };
+
+  it('하위 조립에 든 부품은 쓰인 만큼 곱해지고, 이름이 같아도 형상이 다르면 다른 줄 — 부피 · 질량은 손셈과 같고 모르는 값은 빈칸', () => {
+    const { rows, kinds, pieces, hidden } = bom();
+    expect([kinds, pieces, hidden]).toEqual([5, 10, false]);
+    expect(rows[0]).toEqual(['이름', '제품 번호', '버전', '설명', '개수', '재질', '밀도 (g/cm³)', '개당 부피 (mm³)', '개당 질량 (kg)', '질량 합 (kg)', '비고']);
+    // [이름, 개수, 재질, 밀도, 부피, 질량, 합, 비고] — 볼트는 묶음 둘에 둘씩 + 하나 = 5
+    const num = (x: string | number | undefined): unknown => (typeof x === 'number' ? Number(x.toPrecision(9)) : x);
+    expect(rows.slice(1).map((r) => [0, 4, 5, 6, 7, 8, 9, 10].map((i) => num(r[i])))).toEqual([
+      ['볼트, "M3"', 5, 'Steel', 7.85, 1, 7.85e-6, 3.925e-5, ''],
+      ['판', 2, '', '', 2000, '', '', ''],
+      ['판', 1, '', '', 125, '', '', ''],
+      ['빈 부품', 1, '', '', '', '', '', '형상 없음'],
+      ['판금', 1, '', '', '', '', '', '닫힌 입체 없음'],
+    ]);
+    // 표 프로그램: 쉼표 · 따옴표 · 수식 글
+    expect(toCsv(rows).split('\r\n')[1]).toBe('"볼트, ""M3""","볼트, ""M3""",,\'=1+2,5,Steel,7.85,1,0.00000785,0.00003925,');
+  });
+
+  it('고른 재질의 밀도로 센 줄은 그렇게 적고, 자리마다 재질이 다르면 줄을 나누며, 인치 파일은 표시 단위의 부피와 kg', () => {
+    const { rows } = bom('inch', 1000, (w, p) => w.density(p.bolt3!, 2700, p.ctx!));
+    expect(rows[0]![7]).toBe('개당 부피 (in³)');
+    const cm3 = 2.54 ** 3;
+    const got = rows.slice(1, 5).map((r) => [r[4], r[6], r[7], r[8], r[10]]);
+    const want = [
+      [4, 7.85, 1, (7.85 * cm3) / 1000, ''],
+      [2, 1, 2000, (2000 * cm3) / 1000, '고른 재질의 밀도'],
+      [1, 2.7, 1, (2.7 * cm3) / 1000, ''],
+      [1, 1, 125, (125 * cm3) / 1000, '고른 재질의 밀도'],
+    ];
+    got.forEach((r, i) => r.forEach((x, k) => (typeof x === 'number' ? expect(x).toBeCloseTo(want[i]![k] as number, 8) : expect(x).toBe(want[i]![k]))));
+  });
+
+  it('파일이 숨긴 자리도 그려진 같은 부품의 줄에 세고 비고에 적는다 — 모든 자리를 숨긴 부품은 부피 빈칸', () => {
+    const hide = (w: StepText, rep: number): number => w.add('INVISIBILITY', `(#${rep})`);
+    const all = bom('mm', null, (w, p) => hide(w, p.plateRep!));
+    expect([all.hidden, all.pieces, all.rows[2]!.slice(0, 1), all.rows[2]!.slice(4)]).toEqual([true, 10, ['판'], [2, '', '', '', '', '', '파일이 숨긴 형상(INVISIBILITY)']]);
+    // 둘째 묶음 자리의 판만 숨김(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM)
+    // (이름이 같은 다른 「판」의 줄에 더하지 않는 것까지 — 위)
+    const one = bom('mm', null, (w, p) => {
+      const psa = w.add('PRESENTATION_STYLE_ASSIGNMENT', '($)');
+      const item = w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${psa}),#${p.plateRep},$,(#${p.sub2})`);
+      hide(w, item);
+    });
+    expect([one.pieces, one.rows[2]!.slice(0, 1), one.rows[2]!.slice(4)]).toEqual([10, ['판'], [2, '', '', 2000, '', '', '파일이 숨긴 형상(INVISIBILITY)']]);
   });
 });
