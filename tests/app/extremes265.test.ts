@@ -92,6 +92,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/explodetweak.ts': 1,
       'src/app/faces.ts': 2,
       'src/app/format.ts': 1,
+      // 547차: fitAt — 삼각형 번호로 면을 반씩 찾기(정수 lo · hi 사이가 1이면 끝, 좌표에 기대지 않음)
+      'src/app/interference.ts': 1,
       'src/app/overlap.ts': 2,
       'src/app/protocol.ts': 3,
       'src/app/selink.ts': 1,
@@ -664,6 +666,50 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
       'STL로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm 원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X -1,000,000,000 · Y -1,000,000,000 · Z -1,000,000,000만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.',
       'OBJ로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm',
     ]);
+  }, 40_000);
+
+  it('547차 단면·분해를 켜고 내보내면 파일은 자르지 않은 부품을 조립 자리로 담고(끈 때와 같은 바이트) 알림이 그 사실을 말한다', async () => {
+    expect(await open('pair.stp', coincident())).toBe(true);
+    const own = app as unknown as { deliver: (b: Blob, name: string) => Promise<string> };
+    let sent = '';
+    own.deliver = async (b) => {
+      sent = await new Promise<string>((ok) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result));
+        r.readAsDataURL(b);
+      });
+      return 'saved';
+    };
+    const run = async (kind: 'stl' | 'obj'): Promise<[string, string]> => {
+      for (const t of toasts()) t.remove();
+      await app.exportMesh(kind, 'visible');
+      return [sent, toasts().map(toastText).join('|')];
+    };
+    try {
+      const plain = { stl: await run('stl'), obj: await run('obj') };
+      const cut = '단면은 보기만 자르므로 자르지 않은 온전한 부품을 담았습니다.';
+      const spread = '분해해 벌린 자리가 아니라 원래 조립 자리로 담았습니다.';
+      const told = async (notes: string[]): Promise<void> => {
+        for (const kind of ['stl', 'obj'] as const) expect(await run(kind)).toEqual([plain[kind][0], [plain[kind][1], ...notes].join(' ')]);
+      };
+      expect(plain.stl[1]).toMatch(/^STL로 내보냈습니다: 메시 2개 · 삼각형 \d+개 · 단위 mm$/);
+      app.setSectionAxis('x');
+      await settle();
+      await told([cut]);
+      app.toggleExplode(true);
+      await settle();
+      await told([cut, spread]);
+      app.setSectionAxis(null);
+      await settle();
+      await told([spread]);
+      app.toggleExplode(false);
+      await settle();
+      await told([]);
+    } finally {
+      delete (own as { deliver?: unknown }).deliver;
+      app.setSectionAxis(null);
+      app.toggleExplode(false);
+    }
   }, 40_000);
 
   it('(5)·(6) 열린 면 하나·밀도 0·같은 자리 두 부품: 「닫힌 입체가 없어 …」·「파일에 밀도가 없습니다 …」, 같은 자리 둘은 닫힌 입체 2개 — 분해·단면에 NaN 없음', async () => {

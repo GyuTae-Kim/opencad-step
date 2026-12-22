@@ -3243,7 +3243,8 @@ export class StepApp {
     for (const m of meshes) tris += Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
     const done = `${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}`;
     const far = shift && x.farNote(shift);
-    this.toast(far ? [done, far] : done, far ? 'warn' : 'info', far ? 9000 : 3500);
+    const notes = [...(far ? [far] : []), ...x.viewNotes(!!v.section, d.explode > 0)];
+    this.toast(notes.length ? [done, ...notes] : done, far ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
   /**
