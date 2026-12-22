@@ -65,7 +65,7 @@ export function faceEntity(fp: FacePick): Entity | null {
       return { type: 'axis', label, origin: o, dir: fp.axis, ...(fp.radius !== undefined ? { radius: fp.radius } : {}), meshId: fp.meshId };
     }
     case 'sphere':
-      return fp.origin ? { type: 'point', label, point: fp.origin, meshId: fp.meshId } : null;
+      return fp.origin ? { type: 'point', label, point: fp.origin, meshId: fp.meshId, center: true } : null;
     case 'torus':
       return fp.origin && fp.axis && fp.radius !== undefined ? { type: 'circle', label, center: fp.origin, normal: fp.axis, radius: fp.radius, meshId: fp.meshId } : null;
     default:

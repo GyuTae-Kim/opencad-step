@@ -197,4 +197,24 @@ describe('475차 실제 앱: 3D에서 고른 면·부품 결과는 화면 폭·�
       `알림 영역에 「${want}」 — 상태 막대 「${status}」`,
     ).toEqual({ panelOpen: c.open, heard: [expect.stringContaining(want)] });
   });
+
+  it('545차 분해한 채 누른 점은 제자리 좌표: 벌려 그린 만큼 빼서 같은 띠의 면 · 축 좌표와 같은 자리(전에는 벌려 그린 자리의 좌표)', async () => {
+    app.toggleFaceMode(false);
+    app.togglePanel(true, false);
+    const inner = app as unknown as { lookMoves: ReadonlyMap<string, readonly number[]> };
+    const at = (): string => plain([...root.querySelectorAll('.panel-foot .dim > span')].find((e) => /^(점|Point) /.test(plain(e.textContent)))?.textContent);
+    const m = app.doc!.scene.meshes;
+    app.setExplode(1);
+    await settle();
+    const id = m.map((x) => x.id).find((k) => inner.lookMoves.has(k))!;
+    const d = inner.lookMoves.get(id)!;
+    expect(Math.hypot(...d)).toBeGreaterThan(1);
+    app.onPick({ kind: 'mesh', id, index: 0, point: [1 + d[0]!, 2 + d[1]!, 3 + d[2]!] } as unknown as Parameters<StepApp['onPick']>[0]);
+    await settle();
+    expect(at()).toMatch(/ 1, 2, 3 mm$/);
+    app.setExplode(0);
+    app.onPick({ kind: 'mesh', id, index: 0, point: [4, 5, 6] } as unknown as Parameters<StepApp['onPick']>[0]);
+    await settle();
+    expect(at()).toMatch(/ 4, 5, 6 mm$/);
+  });
 });

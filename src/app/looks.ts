@@ -8,7 +8,7 @@
  * 코어는 setScene마다 겉모습을 모두 풀므로 앱이 새 장면에 다시 건다(applyLooks — 바뀐 묶음만 putLooks로).
  * 66차: 뷰어 조각(viewerkit.ts)에만 든다 — 앱은 뷰어를 만들 때 LookSync를 조각에서 만든다(겉모습은 뷰어가 있어야 건다). 반투명 보기 판정은 doc.ts
  */
-import type { ItemLookInput, Viewer3d } from 'opencad-viewer3d';
+import type { ItemLookInput, Pick3d, Viewer3d } from 'opencad-viewer3d';
 import type { LineSet3d, Mesh3d, PointSet3d, Rgba } from 'opencad-viewer3d/types';
 
 /** 겉모습을 거는 묶음(그물·선·점) */
@@ -214,6 +214,12 @@ export class LookSync {
       for (const [id, l] of this.want) if (l.matrix) this.moveMap.set(id, [l.matrix[12]!, l.matrix[13]!, l.matrix[14]!]);
     }
     return this.moveMap;
+  }
+
+  /** 545차: 누른 것의 점을 제자리로(분해로 옮겨 그린 만큼 뺌 — 아래 띠의 「점」이 같은 띠의 중심 · 축 위 점 · 끝점과 같은 자리의 좌표가 되게) */
+  atRest(p: Pick3d): Pick3d {
+    const m = this.moves().get(p.id);
+    return m ? { ...p, point: [p.point[0] - m[0], p.point[1] - m[1], p.point[2] - m[2]] } : p;
   }
 }
 

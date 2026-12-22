@@ -7,6 +7,8 @@ const axis = (origin: [number, number, number], dir: [number, number, number], r
 const circle = (center: [number, number, number], normal: [number, number, number] = [0, 0, 1], radius = 1): Entity => ({ type: 'circle', label: 'c', center, normal, radius });
 const point = (p: [number, number, number]): Entity => ({ type: 'point', label: 'x', point: p });
 const line = (a: [number, number, number], b: [number, number, number]): Entity => ({ type: 'line', label: 'l', a, b });
+/** 구 면(중심에서 잰다) */
+const ball = (p: [number, number, number]): Entity => ({ type: 'point', label: 's', point: p, center: true });
 
 describe('두 개체 사이 측정(해석적)', () => {
   it('평면–평면: 나란하면 거리, 아니면 사이 각', () => {
@@ -89,6 +91,50 @@ describe('두 개체 사이 측정(해석적)', () => {
     expect(measureEntities(line([0, 0, 0], [10, 0, 0]), line([3, 4, 0], [3, 4, 0])).lines).toEqual([{ label: '점–모서리 거리', unit: 'length', value: 4 }]);
   });
 
+  it('545차 축–직선 모서리의 최단 거리는 모서리 선분까지: 늘인 선이 아니라 끝점, 늘인 선이 축과 만나도 거리 줄이 있고, 정말 만나면 없다', () => {
+    const z = axis([0, 0, 0], [0, 0, 1]);
+    // 축에서 20 떨어져 바깥으로 뻗고 z 5만큼 비킨 모서리: 늘이면 축까지 5, 모서리에서는 끝 (20, 5, 3)
+    const out = measureEntities(z, line([20, 5, 3], [40, 5, 3]));
+    expect(out.lines.map((l) => l.label)).toEqual(['축 사이 각', '최단 거리']);
+    expect(out.lines[1]!.value).toBeCloseTo(Math.hypot(20, 5), 12);
+    expect(out.annotations[0]).toMatchObject({ kind: 'distance', a: [0, 0, 3], b: [20, 5, 3], line: 1 });
+    // 각 덧그림의 꼭짓점은 축 위 그 발, 모서리 쪽 팔은 모서리가 뻗은 쪽
+    const ann = out.annotations.find((a) => a.kind === 'angle')!;
+    expect(ann.a).toEqual([0, 0, 3]);
+    expect(ann.c![0]).toBeGreaterThan(0);
+    // 늘인 선이 축을 지나는 모서리(전에는 거리 줄이 없었다)
+    expect(measureEntities(z, line([14, 0, 0], [30, 0, 0])).lines[1]).toEqual({ label: '최단 거리', unit: 'length', value: 14 });
+    // 가운데가 가장 가까운 모서리는 전과 같고, 모서리가 정말 축을 지나면 각만
+    expect(measureEntities(z, line([-9, 7, 1], [9, 7, 5])).lines[1]!.value).toBeCloseTo(7, 12);
+    expect(measureEntities(z, line([-9, 0, 1], [9, 0, 1])).lines.map((l) => l.label)).toEqual(['축 사이 각']);
+    // 기운 축과 기운 모서리: 모서리를 촘촘히 나눈 점마다 축까지 잰 값의 가장 작은 것과 같다(누른 차례도 상관없이)
+    const x = axis([1, 2, 3], [2 / 7, 3 / 7, 6 / 7]);
+    for (const l of [line([20, 5, 3], [40, -5, 30]), line([-3, 8, 1], [9, -4, 20]), line([5, 5, 5], [6, 30, 4])]) {
+      const { a, b } = l as Extract<Entity, { type: 'line' }>;
+      let min = Infinity;
+      for (let i = 0; i <= 4000; i++) min = Math.min(min, measureEntities(point(a.map((v, k) => v + ((b[k]! - v) * i) / 4000) as [number, number, number]), x).lines[0]!.value);
+      const got = measureEntities(l, x).lines.find((r) => r.unit === 'length')!.value;
+      expect(got).toBeLessThanOrEqual(min + 1e-9);
+      expect(min - got).toBeLessThan(1e-3);
+      expect(measureEntities(x, l)).toEqual(measureEntities(l, x));
+    }
+  });
+
+  it('545차 구 면은 중심에서 재므로 이름도 중심: 면 · 축 · 모서리 · 원 · 점과 재어도 「점–면」이라 하지 않는다', () => {
+    const s = ball([0, 0, 3]);
+    const label = (e: Entity): string[] => [measureEntities(s, e), measureEntities(e, s)].map((r) => r.lines[0]!.label);
+    const both = (l: string): string[] => [l, l];
+    expect(label(plane([0, 0, 0], [0, 0, 1]))).toEqual(both('중심–면 거리'));
+    expect(label(axis([5, 0, 0], [0, 1, 0]))).toEqual(both('중심–축 거리'));
+    expect(label(line([5, 0, 0], [5, 9, 0]))).toEqual(both('중심–모서리 거리'));
+    expect(label(circle([5, 0, 0]))).toEqual(both('중심 거리'));
+    expect(label(ball([5, 0, 0]))).toEqual(both('중심 거리'));
+    expect(label(point([5, 0, 0]))).toEqual(both('중심–점 거리'));
+    // 원 중심–점도 같은 이름, 점끼리는 전처럼
+    expect(measureEntities(circle([0, 0, 0]), point([3, 4, 0])).lines).toEqual([{ label: '중심–점 거리', unit: 'length', value: 5 }]);
+    expect(measureEntities(point([0, 0, 0]), point([3, 4, 0])).lines[0]!.label).toBe('거리');
+  });
+
   it('누른 차례와 상관없이 같은 결과: 원–축·원–직선·평면–점 등', () => {
     const c = circle([10, 0, 0], [0, 0, 1]);
     const x = axis([0, 0, 0], [1, 0, 0]);
@@ -119,11 +165,12 @@ describe('두 개체 사이 측정(해석적)', () => {
   it('측정 줄 이름은 모두 다섯 언어 사전에 있다(측정 띠·기록에 한국어가 남지 않게)', () => {
     const tilted = plane([0, 0, 0], [0, Math.SQRT1_2, Math.SQRT1_2]);
     const all: Entity[] = [plane([0, 0, 1], [0, 0, 1]), plane([0, 0, 5], [0, 0, 1]), tilted, axis([0, 0, 0], [1, 0, 0]), axis([0, 0, 0], [0, 0, 1]), axis([0, 5, 0], [0, 0, 1]),
-      circle([10, 0, 0], [0, 0, 1]), circle([3, 4, 7], [0, 0, -1]), line([0, 5, 0], [0, 5, 10]), line([0, 0, 0], [10, 0, 0]), line([0, 0, 0], [0, 0, 0]), point([3, 4, 9])];
+      circle([10, 0, 0], [0, 0, 1]), circle([3, 4, 7], [0, 0, -1]), line([0, 5, 0], [0, 5, 10]), line([0, 0, 0], [10, 0, 0]), line([0, 0, 0], [0, 0, 0]), point([3, 4, 9]), ball([1, 1, 1])];
     const labels = new Set<string>();
     for (const a of all) for (const b of all) if (a !== b) for (const l of measureEntities(a, b).lines) labels.add(l.label);
     expect(labels).toContain('중심–모서리 거리');
     expect(labels).toContain('중심–축 거리');
+    expect(labels).toContain('중심–점 거리');
     for (const lang of ['en', 'ja', 'zh-CN', 'de']) for (const l of labels) expect(translate(l, lang), `${lang}: ${l}`).not.toMatch(/[가-힣]/);
   });
 });

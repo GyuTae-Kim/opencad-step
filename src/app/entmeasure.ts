@@ -3,9 +3,9 @@
  *
  * - 평면–평면: 평행이면 면 사이 거리, 아니면 사이 각(0~90°)
  * - 축–축(원기둥·원뿔 면, 원호 모서리의 축): 평행이면 축 사이 거리(구멍 피치), 아니면 사이 각과 꼬인 축의 최단 거리
- * - 원–원(원호 모서리·원환): 중심 거리, 평면–축: 축이 평면과 나란하면 거리, 아니면 각
+ * - 원–원(원호 모서리·원환·구 중심): 중심 거리, 평면–축: 축이 평면과 나란하면 거리, 아니면 각
  * - 축·직선–원: 원 중심에서 축·모서리까지(원 축이 나란한 축이면 "축 사이 거리"), 누른 차례와 상관없이 같은 결과
- * - 점–평면·점–축·점–직선·점–점: 거리, 직선–직선: 사이 각과 최단 거리(나란하면 거리)
+ * - 점–평면·점–축·점–직선·점–점: 거리(구 면은 중심에서 재므로 이름도 「중심 …」), 직선–직선·축–직선: 사이 각과 최단 거리(나란하면 거리). 직선 모서리는 그 선분까지
  * 결과는 값 줄(이름표 + 값)과 코어 덧그림(setAnnotations의 distance·angle·point). 이름표는 화면 글(번역), 값은 부르는 쪽이 Fmt로 쓴다.
  * 해석적으로 못 재는 개체(B-스플라인 면 등)는 누른 점으로 다룬다. 몸체 사이 최소 거리는 앱이 코어 closestPoints로 더한다.
  */
@@ -17,7 +17,8 @@ export type Entity =
   | { type: 'axis'; label: string; origin: V3; dir: V3; radius?: number; meshId?: string }
   | { type: 'circle'; label: string; center: V3; normal: V3; radius: number; meshId?: string }
   | { type: 'line'; label: string; a: V3; b: V3; meshId?: string }
-  | { type: 'point'; label: string; point: V3; meshId?: string };
+  /** center면 누른 것이 그 점이 아니라 점을 중심으로 한 면(구) — 이름표를 「중심 …」으로 */
+  | { type: 'point'; label: string; point: V3; meshId?: string; center?: true };
 
 export interface MeasureLine {
   /** 이름표(번역할 화면 글) */
@@ -143,6 +144,15 @@ export function closestSegments(p1: V3, q1: V3, p2: V3, q2: V3): [V3, V3] {
   return [add(p1, scale(d1, s)), add(p2, scale(d2, t))];
 }
 
+/** 직선(o + d s, d는 단위)과 선분 a–b의 가장 가까운 두 점(직선 위, 선분 위 — 나란하지 않을 때): 직선 방향을 뺀 평면에서 o에 가장 가까운 선분 위 점 */
+function closestLineSegment(o: V3, d: V3, a: V3, b: V3): [V3, V3] {
+  const flat = (p: V3): V3 => sub(p, footOnLine(p, o, d));
+  const u = flat(a);
+  const w = sub(flat(b), u);
+  const q = add(a, scale(sub(b, a), Math.max(0, Math.min(1, -dot(u, w) / dot(w, w)))));
+  return [footOnLine(q, o, d), q];
+}
+
 /** 축 개체로 볼 수 있으면(축·원·직선) 축 */
 function asAxis(e: Entity): { o: V3; d: V3; ref: V3 } | null {
   if (e.type === 'axis') return { o: e.origin, d: unit(e.dir), ref: e.origin };
@@ -157,6 +167,9 @@ function asPoint(e: Entity): V3 | null {
   if (e.type === 'circle') return e.center;
   return null;
 }
+
+/** 재는 점이 누른 것의 중심인지(원·구) */
+const centered = (e: Entity): boolean => e.type === 'circle' || (e.type === 'point' && !!e.center);
 
 /** 각 덧그림: 꼭짓점 v에서 두 방향 u·w로 길이 r만큼 */
 function angleAnn(v: V3, u: V3, w: V3, r: number, line: number): Annotation {
@@ -209,7 +222,7 @@ export function measureEntities(A: Entity, B: Entity, size = 1): EntityMeasure {
     const pt = asPoint(B);
     if (pt) {
       const foot = sub(pt, scale(n, dot(sub(pt, A.point), n)));
-      dist(B.type === 'circle' ? '중심–면 거리' : '점–면 거리', pt, foot);
+      dist(centered(B) ? '중심–면 거리' : '점–면 거리', pt, foot);
       return { lines, annotations: anns };
     }
     const ax = asAxis(B)!;
@@ -232,7 +245,9 @@ export function measureEntities(A: Entity, B: Entity, size = 1): EntityMeasure {
   const pa = asPoint(A);
   const pb = asPoint(B);
   if (pa && pb) {
-    dist(A.type === 'circle' && B.type === 'circle' ? '중심 거리' : '거리', pa, pb);
+    // 545차: 구는 중심에서 잰다고 적는다 — 전에는 「점–면 거리 3」처럼 누른 면에서 잰 값으로 읽혔다(반지름 2.5인 구의 틈은 0.5)
+    const n = +centered(A) + +centered(B);
+    dist(n === 2 ? '중심 거리' : n ? '중심–점 거리' : '거리', pa, pb);
     if (A.type === 'circle' && B.type === 'circle') {
       const ang = Math.acos(Math.min(1, Math.abs(dot(unit(A.normal), unit(B.normal)))));
       if (ang >= PARALLEL) lines.push({ label: '축 사이 각', unit: 'angle', value: deg(ang) });
@@ -252,7 +267,7 @@ export function measureEntities(A: Entity, B: Entity, size = 1): EntityMeasure {
   if (pb) {
     // 축류–점: 직선 모서리는 선분까지, 축은 무한 직선까지
     const foot = A.type === 'line' ? footOnSegment(pb, A.a, A.b) : footOnLine(pb, xa.o, xa.d);
-    dist(A.type === 'line' ? '점–모서리 거리' : '점–축 거리', pb, foot);
+    dist(centered(B) ? (A.type === 'line' ? '중심–모서리 거리' : '중심–축 거리') : A.type === 'line' ? '점–모서리 거리' : '점–축 거리', pb, foot);
     return { lines, annotations: anns };
   }
   const xb = asAxis(B)!;
@@ -266,8 +281,9 @@ export function measureEntities(A: Entity, B: Entity, size = 1): EntityMeasure {
   }
   lines.push({ label: A.type === 'line' && B.type === 'line' ? '모서리 사이 각' : '축 사이 각', unit: 'angle', value: deg(ang) });
   const angLine = lines.length - 1;
-  // 최단 거리: 둘 다 직선 모서리면 선분끼리, 아니면 축(무한 직선)끼리
-  const pq = A.type === 'line' && B.type === 'line' ? closestSegments(A.a, A.b, B.a, B.b) : closestLines(xa.o, xa.d, xb.o, xb.d);
+  // 최단 거리: 직선 모서리는 선분, 축은 무한 직선(순서를 맞췄으므로 축–모서리는 B가 모서리).
+  // 545차: 전에는 축–모서리에서 모서리를 무한 직선으로 늘여 모서리 밖의 점까지 쟀고(20.6인데 5), 늘인 선이 축과 만나면 거리 줄이 없었다
+  const pq = B.type !== 'line' ? closestLines(xa.o, xa.d, xb.o, xb.d) : A.type === 'line' ? closestSegments(A.a, A.b, B.a, B.b) : closestLineSegment(xa.o, xa.d, B.a, B.b);
   if (pq) {
     const d = len(sub(pq[1], pq[0]));
     if (d > 1e-9 * Math.max(1, size)) dist('최단 거리', pq[0], pq[1]);
