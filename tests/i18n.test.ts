@@ -88,7 +88,7 @@ describe('language URLs and UI presentation', () => {
     ];
     for (const [ko, want] of gdt) expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate(ko, code)), ko).toEqual(want);
     // 207차: 아래 띠 머리 「고른 면」은 면 하나(doc.face — 패널 faceLines)라 영어·독일어도 단수 — 같은 띠 머리 고른 모서리 Selected edge·Ausgewählte Kante, 고른 바디 Selected body·Ausgewählter Körper 꼴
-    expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('고른 면', code))).toEqual(['Selected face', '選んだ面', '所选面', 'Ausgewählte Fläche']);
+    expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('고른 면', code))).toEqual(['Selected face', '選択した面', '所选面', 'Ausgewählte Fläche']);
     // 거리(distance)를 거리(street)로 옮긴 말 — 측정 거리 글상자·CSV·개체 측정 이름에 쓰인다(206차: 독일어는 측정 낱말 Abstand — 분해 거리 칸 이름표는 옮긴·옮길 거리)
     expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('거리', code))).toEqual(['Distance', '距離', '距离', 'Abstand']);
     // 도구 모음(OpenCAD 도구를 모은 쪽)을 도구 막대(toolbar)로 옮긴 말 — 첫 화면 링크·제목 줄 단추 설명에 쓰인다(다른 OpenCAD 앱과 같은 말)
@@ -302,6 +302,8 @@ describe('language URLs and UI presentation', () => {
       [/압축을 푼|압축 풀기|푼 크기/, /解凍/, /展開/],
       [/받침판/, /ベースプレート/, /支持板/],
       [/개체/, null, /オブジェクト/],
+      // 542차: 選択する · 選択解除 · 選択単位와 같은 낱말로(PTC Creo 일본어 도움말 「選択について」 — 選択したアイテム)
+      [/고른/, null, /選んだ/],
     ],
     'zh-CN': [
       [/모델 트리/, /模型树/, /产品树|所有模型树/],
@@ -321,7 +323,9 @@ describe('language URLs and UI presentation', () => {
       [/시작 화면/, /起始界面/, /开始画面/],
       [/체결 부품/, /紧固件/, /部件/],
       [/받침판/, /底板/, /支撑板/],
-      [/바디 \{0\} (?:숨기기|보이기)/, /实体 \{0\}/, /[隐藏显示] 实体/],
+      // 542차: 바디 主体 · 솔리드 实体主体 — 엔티티(STEP 개체)도 实体라 정보 탭 통계 표에 같은 이름 두 줄이 섰다(PTC Creo 중국어 도움말 「关于零件中的主体」)
+      [/바디/, /主体/, /(?:选择|此|所选|按|显示|隐藏) ?实体/],
+      [/^솔리드$/, /^实体主体$/, /^实体$/],
     ],
     de: [
       [/모델 트리/, /Modellbaum/, /Produktbaum/],
@@ -334,6 +338,8 @@ describe('language URLs and UI presentation', () => {
       [/구멍 지름/, /Bohrungsdurchmesser/, /Lochdurchmesser/],
       [/닫힌 입체/, /Volumenkörper/, /geschlossenen? Körper/i],
       [/받침판/, /Grundplatte/, /Stützplatte/],
+      // 542차: 치수(잰 값)는 Maß(DIN EN ISO 14405-1 「Lineare Größenmaße」) — Bemaßung(치수 넣기)은 PMI 표 종류 칸에서 끝이 잘렸다
+      [/^(?:PMI )?(?:(?:경로|방향) )?(?:크기|위치) 치수$/, /maß$/, /bemaßung/],
     ],
   };
   it.each(['en', 'ja', 'zh-CN', 'de'])('541차: %s 사전은 같은 원문 낱말을 한 말로 옮긴다(낱말 → 옮긴 말 표)', (code) => {

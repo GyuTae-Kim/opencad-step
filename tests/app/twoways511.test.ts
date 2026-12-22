@@ -1667,6 +1667,60 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       '바디 단위로 바디 둘: 고른 것: 바디 2개 | 고른 것 바디 2개 · 2개 | 바디 2개',
       '격리 중 눈: 부품 2개 · PMI 2개',
     ]);
+    // 542차: 격리만 담은 링크(격리한 뒤 고르기를 풂) — 받는 쪽 격리 띠도 보낸 쪽과 같은 이름, 받은 쪽이 다시 만든 링크도 같은 낱말
+    const isoRows: string[] = [];
+    const isoMixes: Record<string, () => void> = {
+      ...mixes,
+      '바디 단위로 하나뿐인 바디': () => (app.setPickUnit('body'), app.selectBody('step-2')),
+      '하위 조립 마디': () => (app.setPickUnit('part'), app.selectKey('0/3')),
+    };
+    for (const mode of ['hide', 'dim'] as const)
+      for (const [name, pick] of Object.entries(isoMixes)) {
+        await reset();
+        app.setPickUnit('part');
+        pick();
+        expect(app.isolateSelection(mode)).toBe(true);
+        app.selectKey(null);
+        await settle();
+        const band = (): string => bare(root.querySelector('.iso-text')!.textContent!);
+        const words = (): string => new URL(app.viewLinkUrl(selink).url).hash.replace(/^#view=cam:[^;]*;?/, '');
+        const sent = [band(), decodeURIComponent(words())];
+        const link = decodeViewLink(new URL(app.viewLinkUrl(selink).url).hash)!;
+        app.setPickUnit('part');
+        await reset();
+        await app.applyViewLink(link);
+        await settle();
+        const got = [band(), decodeURIComponent(words())];
+        isoRows.push(`${mode} ${name}: ${sent.join(' ')}${String(got) === String(sent) ? '' : ` ↔ 받은 쪽 ${got.join(' ')}`}`);
+      }
+    // 고치기 전: 받은 쪽이 「부품 1개 · PMI 1개」, 하위 조립의 부품 모두 · 바디 둘은 「핀 묶음 · 핀 묶음-1」, 모든 부품은 「OpenCAD 예제 조립」, 하나뿐인 바디는 부품 이름
+    expect(isoRows).toEqual(
+      [
+        ['hide', 'iso', 'piso'],
+        ['dim', 'dim', 'pdim'],
+      ].flatMap(([mode, i, p]) => [
+        `${mode} PMI 하나: PMI 폭 20 ${p}:0`,
+        `${mode} PMI 둘: PMI 2개 ${p}:0-1`,
+        `${mode} 부품 하나 + PMI 둘: 부품 1개 · PMI 2개 ${i}:0/0;${p}:0-1`,
+        `${mode} 바디 단위로 바디 하나 + PMI 하나: 바디 1개 · PMI 1개 ${i}:0/1.1;${p}:0`,
+        `${mode} 하위 조립의 부품 모두: 부품 2개 ${i}:0/3/0-1`,
+        `${mode} 모든 부품: 부품 5개 ${i}:0/0-2,0/3/0-1`,
+        `${mode} 바디 단위로 바디 둘: 바디 2개 ${i}:0/3/0.1,0/3/1.1`,
+        `${mode} 바디 단위로 하나뿐인 바디: 블록 ${i}:0/1.1`,
+        `${mode} 하위 조립 마디: 핀 묶음 · 핀 묶음-1 ${i}:0/3`,
+      ]),
+    );
+    // 541차까지 만든 격리 링크의 뜻은 그대로: 조립 낱말은 그 조립, 마디 하나뿐인 바디 낱말은 그 바디, 다 들지 않으면 전처럼 조립까지 묶는다
+    const old: string[] = [];
+    for (const iso of [['0/3'], ['0'], ['0/1'], ['0/0-1']]) {
+      await reset();
+      await app.applyViewLink({ iso });
+      await settle();
+      old.push(bare(root.querySelector('.iso-text')!.textContent!));
+    }
+    expect(old).toEqual(['핀 묶음 · 핀 묶음-1', 'OpenCAD 예제 조립', '블록 · 블록-1', '부품 2개']);
+    const roots = app.doc!.products;
+    expect([selink.isoTokens(roots, pins, 7, 'part'), selink.isoTokens(roots, pins, 6, 'part'), selink.isoTokens(roots, pins, 2, 'part'), selink.isoTokens(roots, pins, 3, '0/3')]).toEqual([['0/3/0-1'], ['0/3'], null, ['0/3']]);
     await reset();
   }, 60_000);
 

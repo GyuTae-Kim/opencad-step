@@ -1060,6 +1060,10 @@ body.resizing .viewer-host {
   white-space: nowrap;
   cursor: pointer;
 }
+/* 542차: 다 들지 않는 탭 줄(panel.ts showTab이 붙임)은 틈을 줄여 끝 탭까지 보인다 — 영어 26px · 독일어 45px 넘침이 풀린다(그래도 넘치면 전처럼 굴린다) */
+.tabs.tight .tab {
+  padding-inline: 5px;
+}
 .tab:hover {
   color: var(--text);
 }
@@ -1133,6 +1137,10 @@ body.resizing .viewer-host {
   width: 108px;
   color: var(--text-dim);
   overflow-wrap: anywhere;
+}
+/* 542차: 이름 칸보다 긴 독일어 낱말(Hauptträgheitsmomente)은 아무 자리에서가 아니라 음절에서 붙임표를 달고 끊는다 */
+:lang(de) .prop-row .k {
+  hyphens: auto;
 }
 .prop-row .v {
   flex: 1;
@@ -1741,8 +1749,10 @@ table.grid td.mono {
  * 56차: 도구 막대 이름표는 다 들어가는 폭에서만 보인다 — 그보다 좁으면 이름표를 숨겨(이름은 말풍선·화면 읽기 이름) 오른쪽 단추(측정·내보내기·패널)가
  * 화면 밖으로 밀려 옆으로 굴려야 닿던 것을 없앤다. 다 들어가는 폭은 언어마다 다르다(헤드리스: 한국어 1,247·중국어 1,279·영어 1,515·일본어 1,537·독일어 1,719px —
  * 전에는 920px 이하에서만 숨겨 1024px 한국어도 단추 셋이 화면 밖이었다)
+ * 542차: 이름표는 고른 표시 방식 · 고르기 단위를 따라 바뀐다 — 가장 긴 이름을 고른 막대는 한국어 1,259 · 중국어 1,314 · 영어 1,551 · 일본어 1,563 · 독일어 1,781px이라
+ * 중국어 1300px(14px) · 독일어 1760px(21px) 창에서 끝 단추가 밀렸다. 숨기는 폭을 그 값 + 10px 너머로
  */
-@media (max-width: 1259.98px) {
+@media (max-width: 1269.98px) {
   .toolbar .btn-label {
     position: absolute;
     width: 1px;
@@ -1752,7 +1762,7 @@ table.grid td.mono {
     white-space: nowrap;
   }
 }
-@media (max-width: 1299.98px) {
+@media (max-width: 1329.98px) {
   :lang(zh) .toolbar .btn-label {
     position: absolute;
     width: 1px;
@@ -1762,7 +1772,7 @@ table.grid td.mono {
     white-space: nowrap;
   }
 }
-@media (max-width: 1559.98px) {
+@media (max-width: 1579.98px) {
   :lang(en) .toolbar .btn-label,
   :lang(ja) .toolbar .btn-label {
     position: absolute;
@@ -1773,7 +1783,7 @@ table.grid td.mono {
     white-space: nowrap;
   }
 }
-@media (max-width: 1759.98px) {
+@media (max-width: 1799.98px) {
   :lang(de) .toolbar .btn-label {
     position: absolute;
     width: 1px;
@@ -2147,6 +2157,10 @@ table.grid td.mono {
   .tree-filter {
     font-size: 16px;
   }
+  /* 542차: 자리 글은 친 글이 아니라 확대와 상관없다 — 넓은 화면 크기로 두어 375px 시트에서 영어 · 독일어 · 일본어 끝이 잘리지 않는다 */
+  .tree-filter::placeholder {
+    font-size: 13px;
+  }
   /* 레이어·PMI 표의 이름 단추와 보이기 칸(cb-hit — 작은 확인 칸을 44px 라벨로 감싼다), 부품별 보이기 표 줄 */
   .link-btn {
     min-width: 44px;
@@ -2395,6 +2409,12 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .dlg-input {
     min-height: 44px;
     font-size: 16px;
+  }
+}
+/* 542차: 휴대폰 그림 저장 상자는 이름 밑에 값 칸 — 옆에 두면 375px에서 고른 크기(「2 倍 — 1500 × 1384 ピクセル」)와 덧그림 값이 칸 끝에서 잘렸다(닫힌 고르기 칸은 말줄임 · 말풍선이 없다) */
+@media (max-width: 479.98px) {
+  .dlg.image .dlg-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .prop-group .dlg-row {

@@ -457,6 +457,7 @@ const PLACEHOLDERS: [file: string, line: string, what: string][] = [
   [PROPS, "placeholder: 'g/cm³' })", 'F13 밀도 — 보이는 이름표가 단위를 이미 품음(덧붙임)'],
   [APP, "placeholder: 'https://'", 'F17 파일 주소 — 보이는 이름표·안내 글이 따로(자리 글만이 아님)'],
   ['src/app/styles.css', 'input::placeholder {', '자리 글 색(대비 — 칸 아님)'],
+  ['src/app/styles.css', '.tree-filter::placeholder {', '542차: 이름 거르기 자리 글 크기(손가락 기기 — 칸 아님)'],
 ];
 
 // ───────────────────────── 스타일시트(display:none 규칙 — 미디어와 함께) ─────────────────────────
@@ -727,7 +728,7 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표 15·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 6줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표 15·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');

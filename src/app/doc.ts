@@ -173,6 +173,8 @@ export interface StepDoc {
   density: number | null;
   /** 격리(이것만 보기·나머지 흐리게)한 것의 이름(격리 띠) */
   isoLabel?: string;
+  /** 542차: 격리한 것을 무엇으로 골랐는지(나무 마디 열쇠 · 'part' · 'body') — 격리만 담은 보기 링크도 띠 이름이 센 단위로 담는다 */
+  isoAs?: string;
   /** 격리의 "나머지 흐리게": 초점 항목(그 밖은 흐리고 고를 수 없다), 아니면 null */
   dim: Set<string> | null;
   /** 부품별 불투명도(그물·선 id → 0~1) */
@@ -866,6 +868,7 @@ export function carryDocState(from: StepDoc, to: StepDoc): void {
   if (from.home) to.home = from.home;
   to.measureLog = from.measureLog;
   if (from.isoLabel) to.isoLabel = from.isoLabel;
+  if (from.isoAs) to.isoAs = from.isoAs;
   if (from.link) to.link = from.link;
   if (from.original && !to.original) to.original = from.original;
   const ids = new Set([...to.scene.meshes.map((m) => m.id), ...to.scene.lines.map((l) => l.id), ...(to.scene.points ?? []).map((p) => p.id)]);
