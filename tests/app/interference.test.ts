@@ -3,6 +3,7 @@ import { stepToScene } from '../../src/index';
 import { findInterference, trianglesCross, triRanges, type InterferenceMesh } from '../../src/app/interference';
 import { sampleStepBytes } from '../../src/app/sample';
 import { stepFaceIndex } from '../../src/app/doc';
+import { overlapVolumes } from '../../src/app/overlap';
 import { checkMeshes } from '../../src/app/panelview';
 import { extrude, pts, rect, rev, revolve, slot, type Seg } from '../solids';
 import { cube, cylinder, plateWithHole, sphere, StepText, torus, type P3 } from '../stepText';
@@ -377,6 +378,88 @@ describe('547차: 같은 모양끼리의 끼움(꼭 맞음 → 아님, 0.05 mm �
     expect(wrong(true, { ...needles(0.004), ...needles(0.03), ...needles(0.5), '뚫지 않은 곳의 부시': [pipe, bush, ...spin] })).toEqual([]);
     expect(wrong(false, { '떠 있는 침': [blind, rod(0.03, 0, 2.8), [0, 0, 7], out] })).toEqual([]);
   }, 30_000);
+
+  // 548차: 나눈 자리가 같으면(돌리지 않고 놓은 나사 · 모난 홈의 토막) 옆면끼리 꼭 겹쳐, 더 들어간 턱 · 바닥이 상대 살 속에 통째로 들고 아무 면도 뚫지 않는다
+  /** 반지름 r 구멍(높이 30)의 z = 10 ~ 14에 e만큼 나온 턱 / r 핀(z = 2 ~ 28)의 같은 자리에 두른 띠(e < 0이면 홈) */
+  const lipped = (r: number, e: number): Make => turned(pts([r, 0], [2 * r, 0], [2 * r, 30], [r, 30], ...(e ? ([[r, 14], [r - e, 14], [r - e, 10], [r, 10]] as [number, number][]) : [])));
+  const banded = (r: number, e: number): Make => turned(pts([0, 2], [r, 2], ...(e ? ([[r, 10], [r + e, 10], [r + e, 14], [r, 14]] as [number, number][]) : []), [r, 28], [0, 28]));
+  const hex = pts(...Array.from({ length: 6 }, (_, i): [number, number] => [6 * Math.cos(0.1 + (Math.PI * i) / 3), 6 * Math.sin(0.1 + (Math.PI * i) / 3)]));
+  const wedge = pts([-8, 0], [8, -1], [8, 1]);
+  /** 40 × 40 × 10 판의 막힌 홈(바닥 z = 4) */
+  const pocket = (hole: Seg[]): Make => (w) => extrude(w, [rect(-20, -20, 20, 20), rev(hole)], 0, 10, 4);
+
+  it('548차: 나눈 자리가 같은 채 파고들어도 간섭 — 나눈 현보다 얕은 턱과 띠, 돌리지 않고 놓은 나사 머리, 모난 홈 바닥을 뚫은 토막', () => {
+    const shallow = Object.fromEntries(
+      [[100, 0.01], [100, 0.05], [100, 0.1], [40, 0.03], [10, 0.05]].flatMap(([r, e]): [string, [Make, Make]][] => [
+        [`턱 ${r} · ${e}`, [lipped(r!, e!), banded(r!, 0)]],
+        [`띠 ${r} · ${e}`, [lipped(r!, 0), banded(r!, e!)]],
+      ]),
+    );
+    expect(
+      wrong(true, {
+        ...shallow,
+        '카운터보어 깊음(같은 각)': [bore, screw, [0, 0, -D]],
+        '막힌 구멍 바닥(같은 각)': [blind, rod(3, 5 - D, 14)],
+        '육각 머리 0.05': [pocket(hex), cut([hex], 4 - D, 14)],
+        '육각 머리 3': [pocket(hex), cut([hex], 1, 14)],
+        '홈 속에 다 든 육각 3': [pocket(hex), cut([hex], 1, 9)],
+        '뾰족한 키': [pocket(wedge), cut([wedge], 4 - D, 14)],
+      }),
+    ).toEqual([]);
+  }, 30_000);
+
+  it('548차: 나눈 자리가 같은 채 꼭 맞으면 간섭 아님 — 바닥에 닿음 · 떠 있음 · 면 높이 같음 · 홈이 턱을 피함 · 턱에 얹힘, 기울여 놓은 큰 구멍', () => {
+    expect(
+      wrong(false, {
+        '큰 구멍과 핀': [lipped(100, 0), banded(100, 0)],
+        '턱을 피한 홈': [lipped(100, 0.1), banded(100, -0.1)],
+        '턱보다 가는 핀': [lipped(100, 0.1), banded(99.9, 0)],
+        '턱에 얹힌 핀': [lipped(100, 0.1), rod(100, 14, 28)],
+        '카운터보어(같은 각)': [bore, screw],
+        '카운터싱크(같은 각)': [sink, flat],
+        '볼 소켓(같은 각)': [cupOf, ball(5)],
+        '반원 홈 고리(같은 각)': [groove, ring(1), [0, 0, 5]],
+        '막힌 구멍 핀(같은 각)': [blind, rod(3, 5, 14)],
+        '육각 바닥': [pocket(hex), cut([hex], 4, 14)],
+        '육각 떠 있음': [pocket(hex), cut([hex], 5, 14)],
+        '육각 면 높이 같음': [pocket(hex), cut([hex], 4, 10)],
+        '육각 속에 다 듦': [pocket(hex), cut([hex], 5, 9)],
+        '뾰족한 키 바닥': [pocket(wedge), cut([wedge], 4, 14)],
+        // 축이 좌표축과 나란하지 않은 큰 구멍: 한 바퀴 벽의 방향을 반올림 찌꺼기로 잡아 간섭이라 했다
+        '기울여 놓은 큰 구멍': [lipped(250, 0), rod(250, -2, 38), ...spin],
+      }),
+    ).toEqual([]);
+  }, 30_000);
+
+  it('548차: 살 속에 든 꼭짓점이 달린 삼각형을 강조하고(턱은 턱의 면만), 겹친 부피는 현의 몫에 묻히면 싣지 않는다', () => {
+    const check = (a: Make, b: Make, turn = 0) => {
+      const w = new StepText();
+      const ctx = w.context('mm');
+      const at = [0, (turn * Math.PI) / 180].map((t) => w.ax2([0, 0, 0], [0, 0, 1], [Math.cos(t), Math.sin(t), 0]));
+      const parts = [w.product('a', [a(w)], ctx), w.product('b', [b(w)], ctx)];
+      const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+      parts.forEach((p, i) => w.place(root, p, at[i]!, 'ab'[i]!));
+      const scene = stepToScene(w.bytes());
+      const { pairs } = findInterference(checkMeshes(scene.meshes, stepFaceIndex(scene)));
+      return { scene, p: pairs[0], volumes: overlapVolumes(scene.meshes, pairs) };
+    };
+    const nut = check(pocket(hex), cut([hex], 1, 14));
+    // 반지름 6 육각의 넓이 × 깊이 3
+    expect(nut.p!.volume! / (((3 * Math.sqrt(3)) / 2) * 36 * 3)).toBeCloseTo(1, 2);
+    const { scene, p, volumes } = check(lipped(100, 0.05), banded(100, 0));
+    // 턱의 겹친 부피는 126 mm³ — 어림은 현의 몫까지 더해 860쯤이라 싣지 않는다
+    expect([p!.volume, volumes.done, volumes.left, volumes.thin]).toEqual([undefined, 1, 0, 1]);
+    // 나눈 자리를 어긋나게 돌려 놓아 뚫는 자리가 생긴 턱도 같다
+    const spun = check(lipped(100, 0.05), banded(100, 0), 9.7);
+    expect([spun.p!.volume, spun.volumes.thin]).toEqual([undefined, 1]);
+    // 0.5 mm 턱은 그대로(답과 10% 안)
+    const deep = check(lipped(10, 0.5), banded(10, 0));
+    expect(deep.volumes.thin).toBeUndefined();
+    expect(Math.abs(deep.p!.volume! / (Math.PI * (10 ** 2 - 9.5 ** 2) * 4) - 1)).toBeLessThan(0.1);
+    const lip = scene.meshes.find((m) => m.name === 'a')!;
+    const z = (lip.id === p!.a ? p!.trisA : p!.trisB).flatMap((t) => [0, 1, 2].map((c) => lip.positions[lip.indices![t * 3 + c]! * 3 + 2]! + (lip.origin?.[2] ?? 0)));
+    expect([p!.inside, p!.count > 0, Math.min(...z), Math.max(...z)]).toEqual([undefined, true, 10, 14]);
+  });
 });
 
 // ───────────── 그물마다 다시 쓰기(12차) 전·후 같은 결과 ─────────────

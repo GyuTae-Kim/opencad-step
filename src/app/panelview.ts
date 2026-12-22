@@ -157,8 +157,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     // 겹친 부피 줄이 없는 쌍은 이름 줄이 곧 항목, 있으면 두 줄을 한 항목 칸에 담는다(묶음은 블록이고 두 줄 선택자는 클래스뿐이라 모양 그대로)
     const item = (p: InterferencePair): HTMLElement => {
       const label = interferenceLabel(d, p);
-      const b = h('button', { type: 'button', class: 'link-btn', 'data-pair': label, title: p.inside ? '누르면 안쪽 부품을 강조하고 그것으로 맞춰 봅니다' : '누르면 교차하는 삼각형을 강조하고 두 부품으로 맞춰 봅니다' }, h('span', { translate: 'no' }, label));
-      markPair(b, d.items?.label);
+      const b = h('button', { type: 'button', class: 'link-btn', 'data-pair': label, 'data-ids': `${p.a} ${p.b}`, title: p.inside ? '누르면 안쪽 부품을 강조하고 그것으로 맞춰 봅니다' : '누르면 교차하는 삼각형을 강조하고 두 부품으로 맞춰 봅니다' }, h('span', { translate: 'no' }, label));
+      markPair(b, d.items);
       b.addEventListener('click', () => host.showInterference(p));
       // 안에 든 쌍: 겉면이 만나지 않아 교차 삼각형 수 대신 "안에 듦"(앞이 안쪽 부품)
       const chip = p.inside ? h('span', { class: 'chip dim-chip', title: '앞 부품이 뒤 부품 안에 통째로 들었습니다(겉면은 만나지 않음)' }, '안에 듦') : h('span', { class: 'chip dim-chip', title: '교차하는 삼각형 쌍 수' }, fmtCount(p.count));
@@ -172,10 +172,13 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     };
     // 140차: 다 그리지 않았으면 목록 밑에 남은 쌍 수(머리 줄의 「간섭」은 온 수), 511차부터 「N줄 더 보기」로 끝까지
     const LIMIT = 200;
-    if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, h('div', { role: 'list' }), item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
+    const list = h('div', { role: 'list' });
+    list.addEventListener('keydown', pairKeys);
+    if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, list, item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
     if (inside) kids.push(h('p', { class: 'hint' }, '안에 든 부품은 바깥 부품에 가려 보이지 않을 수 있습니다 — X-ray 그리기나 나머지 흐리게로 보십시오.'));
     if (r.volumes?.done)
       kids.push(h('p', { class: 'hint' }, '겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값입니다. ±는 광선 어림의 오차이고, 곡면을 삼각형으로 나눈 오차는 들지 않습니다.'));
+    if (r.volumes?.thin) kids.push(h('p', { class: 'hint' }, '겹침이 곡면을 삼각형으로 나눈 오차에 묻힐 만큼 얕은 쌍은 겹친 부피를 적지 않았습니다.'));
     if (r.volumes?.left) kids.push(h('p', { class: 'hint' }, `시간 한도로 ${fmtCount(r.volumes.left)}쌍은 겹친 부피를 구하지 못했습니다.`));
     if (st.stopped) kids.push(h('p', { class: 'hint' }, '겹친 부피 계산을 멈췄습니다.'));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));
@@ -184,6 +187,17 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
   if (line) shownChecks.set(el, [st, line]);
   return el;
 }
+
+/** 548차: 간섭 쌍 목록의 ↑↓·Home·End는 앞뒤·처음·끝 쌍으로 초점만 옮긴다(모델 트리 줄과 같은 글쇠 — 전에는 패널이 굴렀다). 고르기는 Enter·Space, Tab 차례는 그대로 */
+const pairKeys = (e: KeyboardEvent): void => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-pair]')];
+  const i = all.indexOf(e.target as HTMLElement);
+  const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (i < 0 || to === undefined) return;
+  e.preventDefault();
+  all[to]?.focus();
+};
 
 /** 319차: 검사 중에 그린 간섭 묶음마다 그때 상태와 진행 수 줄(interferenceView old — 묶음을 놓으면 함께 놓인다) */
 const shownChecks = new WeakMap<HTMLElement, [NonNullable<StepDoc['interference']>, HTMLElement]>();

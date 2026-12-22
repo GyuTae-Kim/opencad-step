@@ -350,9 +350,17 @@ export function overlapVolume(
 export interface OverlapPair {
   a: string;
   b: string;
+  /** 곡면을 나눈 현 때문에 생긴 교차가 섞인 쌍(interference.ts) */
+  faceted?: true;
   volume?: number;
   volumeErr?: number;
 }
+
+/**
+ * 548차: 현 때문에 생긴 교차가 섞인 쌍(faceted — 얕은 턱 · 억지 끼움)은 어림 오차가 부피의 이 몫을 넘으면 값을 싣지 않는다(thin 수로). 겹친 곳이 벽을 따라 현이 만든 얇은
+ * 조각들이면 칸마다 길이가 들쭉날쭉해 오차가 크다 — 반지름 10 ~ 100의 0.01 ~ 0.1 mm 턱은 오차 26 ~ 71%에 값이 답의 1.7 ~ 36배, 반지름 10의 0.5 mm 턱은 4%에 답과 6 ~ 7% 차
+ */
+const THIN = 0.05;
 
 /**
  * 간섭 쌍들의 겹친 부피를 차례로(앞 쌍부터 — 간섭 검사가 안에 든 쌍·교차가 많은 쌍 차례로 둔다) 구해 쌍에 volume·volumeErr로 싣는다.
@@ -363,7 +371,7 @@ export function overlapVolumes(
   meshes: readonly (OverlapMesh & { id: string; closed?: boolean })[],
   pairs: OverlapPair[],
   opts: { budgetMs?: number; n?: number; now?: () => number; onProgress?: (done: number, total: number) => void } = {},
-): { done: number; left: number; ms: number } {
+): { done: number; left: number; ms: number; thin?: number } {
   // 264차: 기본 시계는 쌍 하나 사이 0~1초(workclock.ts — 고리 도중 잠자기·앱을 떠나 멈춘 틈이 4초 한도를 다 써 「시간 한도로 …쌍」이 뜨지 않게). 시험이 준 시계는 그대로
   const now = opts.now ?? workClock(() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
   const t0 = now();
@@ -371,16 +379,21 @@ export function overlapVolumes(
   const byId = new Map(meshes.map((m) => [m.id, m] as const));
   const todo = pairs.filter((p) => byId.get(p.a)?.closed && byId.get(p.b)?.closed);
   let done = 0;
+  let thin = 0;
   const cache = new Map<OverlapMesh, ReturnType<typeof world>>();
   const scratch = new OverlapScratch();
   for (const p of todo) {
     if (now() - t0 > budget) break;
     opts.onProgress?.(done, todo.length);
     const r = overlapVolume(byId.get(p.a)!, byId.get(p.b)!, { n: opts.n, cache, scratch });
+    done++;
+    if (p.faceted && r.err > THIN * r.volume) {
+      thin++;
+      continue;
+    }
     p.volume = r.volume;
     p.volumeErr = r.err;
-    done++;
   }
   opts.onProgress?.(done, todo.length);
-  return { done, left: todo.length - done, ms: Math.round(now() - t0) };
+  return { done, left: todo.length - done, ms: Math.round(now() - t0), ...(thin ? { thin } : {}) };
 }

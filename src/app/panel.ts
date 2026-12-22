@@ -107,11 +107,11 @@ const section = (title: string | (Node | string)[], ...children: (HTMLElement | 
   h('section', { class: 'prop-group' }, h('h2', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
 
 /**
- * 간섭 쌍 버튼 강조: 고른 묶음 이름표가 그 쌍 이름표(data-pair)이면 `.sel`과 `aria-current="true"`(184차 — 쌍 목록에서 지금 3D 보기에 강조한 쌍.
+ * 간섭 쌍 버튼 강조: 고른 묶음이 그 쌍(이름표 data-pair와 두 메시 data-ids — 548차: 이름표만 보면 같은 부품을 여러 자리에 놓은 조립에서 이름이 같은 쌍이 모두 강조됐다)이면 `.sel`과 `aria-current="true"`(184차 — 쌍 목록에서 지금 3D 보기에 강조한 쌍.
  * 누르면 늘 강조하는 버튼이라 토글 `aria-pressed`는 맞지 않고(182차), 목록(role=list)이라 `aria-selected`도 뜻이 없다). 그릴 때(panelview.ts — 223차)와 고르기만 바뀔 때 같은 자리
  */
-export const markPair = (b: HTMLElement, label: string | undefined): void => {
-  const on = b.dataset.pair === label;
+export const markPair = (b: HTMLElement, items: StepDoc['items']): void => {
+  const on = b.dataset.pair === items?.label && b.dataset.ids === items?.ids.join(' ');
   b.classList.toggle('sel', on);
   if (on) b.setAttribute('aria-current', 'true');
   else b.removeAttribute('aria-current');
@@ -198,7 +198,7 @@ export class Panel {
     if (d.panelTab === 'tree') {
       // 184차: 줄 표시만 고치는 길은 간섭 쌍 묶음을 다시 그리지 않으므로 쌍 버튼 강조도 여기서 고친다(전에는 누른 쌍이 강조되지 않고 앞 강조가 남았다 — 초점·굴림은 그대로)
       if (!this.patchTreeSelection()) this.renderBody();
-      else this.interferenceEl?.querySelectorAll<HTMLElement>('[data-pair]').forEach((b) => markPair(b, d.items?.label));
+      else this.interferenceEl?.querySelectorAll<HTMLElement>('[data-pair]').forEach((b) => markPair(b, d.items));
     } else if (d.panelTab === 'pmi' && this.pmi) this.pmi.patch();
     else if (d.panelTab === 'layers' || d.panelTab === 'pmi' || d.panelTab === 'props') this.renderBody();
     // 아래 띠를 먼저 고친다(처음 고르면 띠가 나타나 본문이 줄어든다 — 그 뒤에 재야 고른 줄이 띠 뒤에 숨지 않는다)
@@ -232,7 +232,9 @@ export class Panel {
       const held = this.interferenceEl?.contains(document.activeElement);
       if (held) (document.activeElement as HTMLElement).blur();
       this.renderBody();
-      if (held) this.checkBtn?.focus({ preventScroll: true });
+      // 548차: 손가락 기기의 시트에서는 그 단추가 「⋯」 메뉴로 접혀 숨어(51차) 초점을 받지 못해 「제품」 탭으로 갔다 — 그 메뉴 단추로
+      const to = this.checkBtn;
+      if (held) (to?.checkVisibility?.() === false ? to.parentElement!.querySelector<HTMLElement>('.tree-more-btn') : to)?.focus({ preventScroll: true });
     }
   }
 

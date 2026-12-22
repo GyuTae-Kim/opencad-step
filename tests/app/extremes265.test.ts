@@ -81,7 +81,7 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/parts/drawing.ts': 2,
       'src/scene.ts': 4,
     });
-    // 27파일(표 W1~W5 — 글 끝·바이트 끝으로 끝나는 part21·archive·protocol은 셈 밖 근거 한 줄)
+    // 28파일(표 W1~W5 — 글 끝·바이트 끝으로 끝나는 part21·archive·protocol은 셈 밖 근거 한 줄)
     expect(count(/while \(/)).toEqual({
       'src/analysis.ts': 2,
       'src/app/dom.ts': 1,
@@ -90,6 +90,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/explode.ts': 1,
       'src/app/explodesnap.ts': 1,
       'src/app/explodetweak.ts': 1,
+      // 548차: objNames — 쓰지 않은 이름이 나올 때까지 번호를 하나씩(이름 수가 유한해 그물 수 안에서 끝남)
+      'src/app/export.ts': 1,
       'src/app/faces.ts': 2,
       'src/app/format.ts': 1,
       // 547차: fitAt — 삼각형 번호로 면을 반씩 찾기(정수 lo · hi 사이가 1이면 끝, 좌표에 기대지 않음)

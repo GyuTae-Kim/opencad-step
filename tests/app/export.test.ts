@@ -30,6 +30,18 @@ describe('내보내기: STL·OBJ·CSV', () => {
     expect(obj.split('\n').filter((l) => l.startsWith('v ')).length).toBe(6);
   });
 
+  it('548차 OBJ 이름: 같은 부품이 여러 자리에 놓이면 둘째부터 _2 · _3을 붙이고, 파일에 이미 있는 이름은 건너뛴다(그 이름은 그대로)', () => {
+    const names = (...all: string[]): string[] =>
+      meshesToObj(all.map((name, i) => tri({ id: `m${i}`, name })))
+        .split('\n')
+        .filter((l) => l.startsWith('o '))
+        .map((l) => l.slice(2));
+    expect(names('볼트', '판', '볼트', '볼트')).toEqual(['볼트', '판', '볼트_2', '볼트_3']);
+    expect(names('a', 'a', 'a_2', 'a', 'a_2')).toEqual(['a', 'a_3', 'a_2', 'a_4', 'a_2_2']);
+    // 빈칸을 _로 바꾼 뒤 같아지는 이름도 가른다
+    expect(names('a b', 'a_b')).toEqual(['a_b', 'a_b_2']);
+  });
+
   it('CSV: 쉼표·따옴표 감싸기, 측정 기록은 표시 단위로', () => {
     expect(csvCell('a,b')).toBe('"a,b"');
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');

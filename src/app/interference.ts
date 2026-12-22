@@ -15,6 +15,8 @@
  * 6. 546차: 면 표가 있으면(faces) 곡면을 삼각형으로 나눈 현 때문에 생긴 교차만 있는 닫힌 쌍은 간섭으로 치지 않는다(onlyFacets) — 지름이 같거나
  *    조금 가는 축과 구멍은 실제로는 맞닿거나 떨어져 있지만, 각진 구멍이 원보다 안쪽으로 나와 축의 꼭짓점과 엇갈린다.
  *    547차: 만난 삼각형을 그 면이 있는 자리로 잘라 실제 곡면끼리 견주고(장원 키·필렛·카운터싱크·고리 홈), 4의 점도 그 얇은 자리에 놓이면 안으로 세지 않는다.
+ * 7. 548차: 위에서 간섭이 나오지 않은 닫힌 쌍도 맞닿은 면이나 현 때문에 생긴 교차가 있으면, 한쪽 꼭짓점이 상대 살 속에 들었는지 본다(buried) —
+ *    모난 홈에 든 토막이나 나눈 자리가 같은 축·구멍은 옆면끼리 꼭 겹쳐, 홈 바닥·턱을 파고들어도 뚫는 삼각형이 없다. 맞닿지도 엇갈리지도 않은 쌍에서는 셈하지 않는다.
  *
  * 그물 하나가 여러 쌍에 들므로 삼각형마다의 범위 상자와 평면(법선·길이·원점 거리)은 그물마다 처음 쓸 때 한 번 구해 쌍 사이에 다시 쓰고,
  * 삼각형 쌍 시험은 새 배열을 만들지 않는다. 시험하는 삼각형 쌍과 그 차례·셈은 쌍마다 꼭짓점을 다시 읽어 고르던 때와 같아
@@ -47,13 +49,15 @@ export interface FitFaces {
 export interface InterferencePair {
   a: string;
   b: string;
-  /** 교차하는 삼각형 쌍 수(546차: 뚫은 곳 없이 같은 평면에서 겹친 쌍이면 그 겹친 삼각형 쌍 수) */
+  /** 교차하는 삼각형 쌍 수(546차: 뚫은 곳 없이 같은 평면에서 겹친 쌍이면 그 겹친 삼각형 쌍 수. 548차: 살 속에 든 꼭짓점으로 찾은 쌍에 교차가 없으면 그 꼭짓점이 달린 삼각형 수) */
   count: number;
   /** 강조할 삼각형 번호(그물마다, 많으면 앞의 limit개) */
   trisA: number[];
   trisB: number[];
   /** 겉면은 만나지 않고 a가 b 안에 통째로 들었다(count 0, 삼각형 없음) */
   inside?: true;
+  /** 548차: 곡면을 나눈 현 때문에 생긴 교차가 섞였다 — 겹친 부피가 현의 몫에 묻혔을 수 있다(overlap.ts overlapVolumes) */
+  faceted?: true;
   /** 겹친 부피(세계 단위³, 두 그물이 모두 닫힌 입체일 때 — 검사 워커가 overlap.ts로 어림한다. 시간 한도로 못 구했으면 없다) */
   volume?: number;
   /** 겹친 부피의 어림 오차(세계 단위³) */
@@ -97,7 +101,7 @@ export interface InterferenceResult {
   tested: number;
   ms: number;
   /** 겹친 부피: 구한 닫힌 쌍 수, 시간 한도로 못 구한 닫힌 쌍 수, 걸린 시간(ms) — 검사 워커가 싣는다 */
-  volumes?: { done: number; left: number; ms: number };
+  volumes?: { done: number; left: number; ms: number; thin?: number };
 }
 
 interface World {
@@ -121,6 +125,8 @@ interface World {
   hollow?: Hollow[];
   /** 면 번호 → 그 면의 해석 곡면(처음 쓸 때 구한다 — fitOf) */
   fits?: Map<number, Fit | null>;
+  /** 면의 식을 모르는 삼각형들(처음 쓸 때 구한다 — freeForm) */
+  free?: number[];
 }
 
 function toWorld(m: InterferenceMesh): World {
@@ -333,23 +339,32 @@ function clip(poly: V3[], tri: readonly V3[], n: V3): V3[] {
   return out;
 }
 
-/**
- * 546차: 닫힌 A·B의 삼각형 s·t가 같은 평면(eps 안)에 놓이고 바깥쪽이 같으며 eps보다 넓게 겹치면 그 겹친 다각형, 아니면 null.
- * 바깥쪽이 같으면 그 자리에서 두 입체가 같은 쪽에 있으므로 겹쳤고, 반대면 맞닿은 면이다
- */
-function coplanarOverlap(A: World, s: number, B: World, t: number, eps: number): V3[] | null {
+/** 닫힌 A·B의 삼각형 s·t가 같은 평면(eps 안)에 놓였으면 바깥쪽이 같을 때 1, 반대(맞닿음)면 −1, 아니면 0 */
+function coplanar(A: World, s: number, B: World, t: number, eps: number): 1 | -1 | 0 {
   const PA = triPlanes(A);
   const PB = triPlanes(B);
   const l1 = PA[s * 5 + 3]!;
   const l2 = PB[t * 5 + 3]!;
-  if (!(l1 > 0) || !(l2 > 0)) return null;
-  const n1: V3 = [PA[s * 5]!, PA[s * 5 + 1]!, PA[s * 5 + 2]!];
-  const c = (n1[0] * PB[t * 5]! + n1[1] * PB[t * 5 + 1]! + n1[2] * PB[t * 5 + 2]!) / (l1 * l2);
-  if (!(c * outward(A) * outward(B) > 0.99)) return null;
-  const b = [vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)];
-  if (b.some((p) => Math.abs(dot(n1, p) - PA[s * 5 + 4]!) > eps * l1)) return null;
-  const a = [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)];
-  const poly = clip(b, a, n1);
+  if (!(l1 > 0) || !(l2 > 0)) return 0;
+  const nx = PA[s * 5]!;
+  const ny = PA[s * 5 + 1]!;
+  const nz = PA[s * 5 + 2]!;
+  const c = (nx * PB[t * 5]! + ny * PB[t * 5 + 1]! + nz * PB[t * 5 + 2]!) / (l1 * l2);
+  if (!(Math.abs(c) > 0.99)) return 0;
+  for (let k = 0; k < 3; k++) {
+    const i = vat(B, t, k);
+    if (Math.abs(nx * B.p[i]! + ny * B.p[i + 1]! + nz * B.p[i + 2]! - PA[s * 5 + 4]!) > eps * l1) return 0;
+  }
+  return c * outward(A) * outward(B) > 0 ? 1 : -1;
+}
+
+/**
+ * 546차: 같은 평면에 놓이고 바깥쪽이 같은(coplanar 1) A·B의 삼각형 s·t가 eps보다 넓게 겹치면 그 겹친 다각형, 아니면 null.
+ * 바깥쪽이 같으면 그 자리에서 두 입체가 같은 쪽에 있으므로 겹쳤고, 반대면 맞닿은 면이다
+ */
+function coplanarOverlap(A: World, s: number, B: World, t: number, eps: number): V3[] | null {
+  const PA = triPlanes(A);
+  const poly = clip([vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)], [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)], [PA[s * 5]!, PA[s * 5 + 1]!, PA[s * 5 + 2]!]);
   // 넓이 ÷ 둘레의 반 = 폭쯤: 변만 닿았거나 반올림만큼 겹친 것은 뺀다
   let area: V3 = [0, 0, 0];
   let edge = 0;
@@ -523,14 +538,17 @@ function hollows(w: World): Hollow[] {
     let low = 0;
     /** 축에서 가장 먼 꼭짓점 거리(구는 중심에서) */
     let far = 0;
-    /** 벽이 놓인 쪽(넓이로 고른 평균) */
+    /** 벽이 놓인 쪽(넓이로 고른 평균)과 그 무게의 합 */
     let way: V3 = [0, 0, 0];
+    let heft = 0;
+    /** 축에서 점 p까지(구는 중심에서) */
+    const rim = (p: V3): V3 => {
+      const m = sub(p, fit.c);
+      return along(m, fit.d, -dot(m, fit.d));
+    };
     for (let t = from; t < to; t++) {
       const v = [vtx(w, t, 0), vtx(w, t, 1), vtx(w, t, 2)];
-      for (const p of v) {
-        const m = sub(p, fit.c);
-        far = Math.max(far, Math.hypot(...along(m, fit.d, -dot(m, fit.d))));
-      }
+      for (const p of v) far = Math.max(far, Math.hypot(...rim(p)));
       const mid = (i: number, j: number): V3 => [0, 1, 2].map((k) => (v[i]![k]! + v[j]![k]!) / 2) as V3;
       const g: V3 = [0, 1, 2].map((k) => (v[0]![k]! + v[1]![k]! + v[2]![k]!) / 3) as V3;
       const g0 = gap(g);
@@ -539,16 +557,18 @@ function hollows(w: World): Hollow[] {
       sag = Math.max(sag, gap(nearest(v, fit.hub(g))), ...at);
       low = Math.min(low, ...at);
       const l = pl[t * 5 + 3]!;
-      const m = sub(g, fit.c);
-      way = along(way, along(m, fit.d, -dot(m, fit.d)), l);
+      const m = rim(g);
+      way = along(way, m, l);
+      heft += Math.hypot(...m) * l;
       // 바깥 법선으로 조금 나가면 빈 쪽 거리가 느는지(오목) 주는지(볼록)
       const n = (sg * Math.abs(fit.r) * 1e-3) / (l || 1);
       side += (gap([g[0] + pl[t * 5]! * n, g[1] + pl[t * 5 + 1]! * n, g[2] + pl[t * 5 + 2]! * n]) - g0) * l;
     }
     const convex = !(side > 0);
     if (convex && !fit.torus) continue;
-    // 면 방향에 맞춘 상자: 벽 쪽 평균 방향 · 축(구는 그에 수직인 아무 방향) · 나머지 하나. 한 바퀴 면은 평균이 0에 가까워 어느 방향이든 같다
-    const e: V3 = Math.hypot(...way) > 0 ? way : cross(fit.d, Math.abs(fit.d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+    // 면 방향에 맞춘 상자: 벽 쪽 평균 방향 · 축(구는 그에 수직인 아무 방향) · 나머지 하나. 한 바퀴 면은 평균이 0이라 축에 수직인 아무 방향으로 —
+    // 548차: 전에는 반올림 찌꺼기(1e-13쯤)를 방향으로 삼아, 기울여 놓은 자리에서는 축과 비스듬한 상자가 되어 꼭 맞은 구멍과 핀을 간섭이라 했다
+    const e: V3 = Math.hypot(...way) > 1e-6 * heft ? way : fit.d.some((x) => x) ? cross(fit.d, Math.abs(fit.d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]) : [1, 0, 0];
     const u = unit(e);
     const z = fit.d.some((x) => x) ? fit.d : unit(cross(u, Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
     const span = [z, u, cross(z, u)].map((n): [V3, number, number] => [n, Infinity, -Infinity]);
@@ -653,6 +673,9 @@ function cellAlias(cells: number): Int32Array | null {
   return alias;
 }
 
+/** 548차: 진짜 교차를 찾은 쌍에서 현 때문에 생긴 교차도 섞였는지 더 보는 교차 수(쌍마다 — 교차가 많은 쌍이 느려지지 않게) */
+const CHORD_TRIES = 64;
+
 /** 간섭 검사. eps는 길이 허용 오차(기본: 장면 크기 × 1e-6), limit는 쌍마다 강조할 삼각형 수 한도 */
 export function findInterference(
   meshes: readonly InterferenceMesh[],
@@ -748,6 +771,10 @@ export function findInterference(
     const solid = A.closed && B.closed;
     let real = !solid;
     let flat = 0;
+    // 548차: 면끼리 맞닿은 자리가 있는지, 현 때문에 생긴 교차가 섞였는지(진짜를 찾은 뒤에는 CHORD_TRIES번까지만 더 본다)
+    let touch = false;
+    let chord = false;
+    let tries = solid ? CHORD_TRIES : 0;
     const flatA = new Set<number>();
     const flatB = new Set<number>();
     const seen = (A.mark ??= new Uint32Array(A.tris));
@@ -766,9 +793,14 @@ export function findInterference(
                 count++;
                 if (hitA.size < limit) hitA.add(s);
                 if (hitB.size < limit) hitB.add(t);
-                real ||= !onlyFacets(A, s, B, t, crossPoints(A, s, B, t), eps);
+                if (!real || (!chord && tries-- > 0)) {
+                  if (onlyFacets(A, s, B, t, crossPoints(A, s, B, t), eps)) chord = true;
+                  else real = true;
+                }
               } else if (!real) {
-                const p = coplanarOverlap(A, s, B, t, eps);
+                const side = coplanar(A, s, B, t, eps);
+                touch ||= side < 0;
+                const p = side > 0 ? coplanarOverlap(A, s, B, t, eps) : null;
                 if (!p || onlyFacets(A, s, B, t, p, eps)) continue;
                 flat++;
                 if (flatA.size < limit) flatA.add(s);
@@ -777,9 +809,15 @@ export function findInterference(
             }
           }
     }
-    const put = (n: number, a: Set<number>, b: Set<number>) => pairs.push({ a: A.id, b: B.id, count: n, trisA: [...a].sort((x, y) => x - y), trisB: [...b].sort((x, y) => x - y) });
+    const put = (n: number, a: Set<number>, b: Set<number>) => pairs.push({ a: A.id, b: B.id, count: n, trisA: [...a].sort((x, y) => x - y), trisB: [...b].sort((x, y) => x - y), ...(chord ? { faceted: true } : {}) });
     if (count && real) put(count, hitA, hitB);
-    else if (!contained() && flat) put(flat, flatA, flatB);
+    else if (contained()) return;
+    else if (flat) put(flat, flatA, flatB);
+    else if (count || touch) {
+      // 548차: 뚫은 자리가 없거나 모두 현 때문이지만 한쪽 꼭짓점이 상대 살 속에 든 쌍 — 그 꼭짓점이 달린 삼각형을 강조한다(상대 쪽에 없으면 그쪽은 만난 삼각형)
+      const [inB, inA] = [buried(A, ta, B, eps, grids), buried(B, tb, A, eps, grids)];
+      if (inB.length || inA.length) put(count || inB.length + inA.length, inB.length ? new Set(inB.slice(0, limit)) : hitA, inA.length ? new Set(inA.slice(0, limit)) : hitB);
+    }
   });
   opts.onProgress?.(cand.length, cand.length);
   // 안에 든 쌍(3D에서 가려 보이지 않는다) 먼저, 그다음 교차 삼각형이 많은 차례
@@ -822,6 +860,22 @@ function rayGrid(w: World): RayGrid {
   return { n, c1, c2, start, tris };
 }
 
+/** w의 광선 격자(바깥 입체마다 한 번 만든다) */
+function gridOf(w: World, grids: Map<World, RayGrid>): RayGrid {
+  let g = grids.get(w);
+  if (!g) grids.set(w, (g = rayGrid(w)));
+  return g;
+}
+
+/** 점 p에서 d 안에 있을 수 있는 삼각형 번호(p의 (y, z) 칸과 그 둘레 — 두 번 나올 수 있다) */
+function gridTris(w: World, g: RayGrid, p: V3, d: number): number[] {
+  const cell = (k: 1 | 2, v: number): number => Math.max(0, Math.min(g.n - 1, Math.floor((v - w.lo[k]) / (k === 1 ? g.c1 : g.c2))));
+  const out: number[] = [];
+  for (let i = cell(1, p[1] - d); i <= cell(1, p[1] + d); i++)
+    for (let j = cell(2, p[2] - d); j <= cell(2, p[2] + d); j++) for (let k = g.start[i * g.n + j]!; k < g.start[i * g.n + j + 1]!; k++) out.push(g.tris[k]!);
+  return out;
+}
+
 /** 점이 닫힌 그물 w 안인지: +x 쪽으로 쏜 광선이 지나는 삼각형 수가 홀수면 안 */
 function pointInside(w: World, g: RayGrid, p: V3): boolean {
   if (p[0] > w.hi[0] || [1, 2].some((k) => p[k]! < w.lo[k]! || p[k]! > w.hi[k]!)) return false;
@@ -851,8 +905,7 @@ function pointInside(w: World, g: RayGrid, p: V3): boolean {
  * 점은 (y, z)로 아주 조금 비켜 놓아 광선이 outer의 모서리·꼭짓점을 바로 지나지 않게 한다
  */
 function solidInside(inner: World, outer: World, sceneSize: number, grids: Map<World, RayGrid>): boolean {
-  let g = grids.get(outer);
-  if (!g) grids.set(outer, (g = rayGrid(outer)));
+  const g = gridOf(outer, grids);
   const K = 7;
   const best: { area: number; t: number }[] = [];
   let vol = 0;
@@ -883,6 +936,50 @@ function solidInside(inner: World, outer: World, sceneSize: number, grids: Map<W
     if (pointInside(outer, g, p) && !hollows(outer).some((h) => h.gap(p) > 0 && h.gap(p) <= h.sag && inSpan(h, p, 0))) inside++;
   }
   return inside * 2 > Math.min(K, best.length);
+}
+
+/** 면의 식을 모르는(평면도 해석 곡면도 아닌) 삼각형들 — 나눈 현이 얼마나 깊은지 모른다 */
+function freeForm(w: World): number[] {
+  if (w.free) return w.free;
+  const out: number[] = (w.free = []);
+  const F = w.mesh!.faces!;
+  for (let f = 0; f < F.kinds.length; f++) if (F.names[F.kinds[f]!] !== 'plane' && !fitOf(w, f)) for (let t = F.triStart[f]!; t < Math.min(F.triStart[f + 1]!, w.tris); t++) out.push(t);
+  return out;
+}
+
+/**
+ * 548차: Q의 살 속에 허용 오차보다 깊이 든 꼭짓점이 달린 P의 삼각형들(tp 가운데). 겉면이 서로 뚫지 않거나 뚫은 자리가 모두 현 때문인(onlyFacets)
+ * 맞닿은 쌍에만 쓴다 — 나눈 자리가 같은 축과 구멍(같은 방향으로 놓은 나사와 카운터보어 · 스냅링 턱)이나 모난 홈에 든 토막은 옆면끼리 꼭 겹쳐,
+ * 더 들어간 턱 · 바닥이 상대 살 속에 통째로 들고 아무 면도 뚫지 않는다. 꼭짓점은 나누기 전 곡면 위의 점이라 현만큼 어긋나지 않는다:
+ * 그 점이 Q 그물 안이고 Q의 겉면에서 떨어졌고, 구멍 벽 위도 벽과 현 사이의 틈도 아니면 실제로 살 속이다(식을 모르는 면 옆은 현 깊이를 몰라 세지 않는다)
+ */
+function buried(P: World, tp: readonly number[], Q: World, eps: number, grids: Map<World, RayGrid>): number[] {
+  if (!P.mesh?.faces || !Q.mesh?.faces) return [];
+  const tol = 3 * eps;
+  const box = triBoxes(Q);
+  /** Q의 삼각형 t가 점 p에서 d 안인지(범위 상자로 먼저 거른다) */
+  const close = (t: number, p: V3, d: number): boolean =>
+    p.every((x, k) => x > box[t * 6 + k]! - d && x < box[t * 6 + 3 + k]! + d) && Math.hypot(...sub(nearest([vtx(Q, t, 0), vtx(Q, t, 1), vtx(Q, t, 2)], p), p)) < d;
+  const deep = (p: V3): boolean => {
+    if (!p.every((x, k) => x > Q.lo[k]! + tol && x < Q.hi[k]! - tol)) return false;
+    const g = gridOf(Q, grids);
+    // 겉면에서 tol 넘게 떨어진 점만 세므로, 광선이 모서리 · 꼭짓점을 바로 지나지 않게 그보다 훨씬 조금 비켜 쏘아도 답이 같다
+    return (
+      pointInside(Q, g, [p[0], p[1] + 0.03183 * tol, p[2] + 0.02718 * tol]) &&
+      !gridTris(Q, g, p, tol).some((t) => close(t, p, tol)) &&
+      !hollows(Q).some((h) => h.gap(p) >= -tol && nearWall(h, p, tol)) &&
+      !freeForm(Q).some((t) => close(t, p, 0.1 * Math.max(...[0, 1, 2].map((k) => Math.hypot(...sub(vtx(Q, t, k), vtx(Q, t, (k + 1) % 3)))))))
+    );
+  };
+  const known = new Map<number, boolean>();
+  return tp.filter((t) =>
+    [0, 1, 2].some((c) => {
+      const i = vat(P, t, c);
+      let v = known.get(i);
+      if (v === undefined) known.set(i, (v = deep(vtx(P, t, c))));
+      return v;
+    }),
+  );
 }
 
 /** 삼각형 번호들 → 이어진 구간들(Viewer3d.highlightRanges) */

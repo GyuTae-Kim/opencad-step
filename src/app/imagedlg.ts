@@ -24,7 +24,7 @@ export function imageDialogBody(v: Pick<Viewer3d, 'snapshotSize'>, cur: ImageOpt
     [1, 2, 3, 4].map((k): [string, string] => [String(k), imageSizeLabel(k, v.snapshotSize({ scale: k }))]),
     String(o.scale),
     (x) => (o.scale = Number(x) || 1),
-    '화면 화소의 몇 배로 다시 그립니다. 선 굵기·글자도 같은 비율로 커지고, 아주 크면 기기 한도(4096 × 4096 화소)에 맞춰 줄입니다.',
+    '화면 화소의 몇 배로 다시 그립니다. 선 굵기·글자도 같은 비율로 커지고, 아주 크면 전체 화소 수(가로 × 세로)가 4096 × 4096을 넘지 않게 줄입니다.',
   );
   const bg = selectRow(
     '바탕',
