@@ -40,6 +40,8 @@ import { warmMerging } from './upload';
 
 export * from 'opencad-viewer3d';
 export { TouchAim } from './aim';
+// 553차: 부품표 CSV 줄(bom.ts — 속성 탭과 같은 물리 속성 계산을 쓴다)
+export { bomRows } from './bom';
 export { contextAt, contextItems } from './ctxmenu';
 export * from './entpick';
 // 279차: 내려받기·공유 파일 이름(filename.ts — 그림 저장·STL/OBJ·CSV 이름의 줄기 다듬기, 문서가 있어야 만든다 — 첫 화면 JS 밖)
@@ -53,7 +55,7 @@ export { installKeyNav } from './keynav';
 export { installKeySnap, keyHelpBody } from './keysnap';
 // 66차: 부품 겉모습 걸기(looks.ts LookSync — 불투명도·흐리게·부품 색·분해 행렬, 뷰어가 있어야 건다 — 첫 화면 JS에서 옮김).
 // 106차: 보이기 걸기(putVisibility — 앱 applyVisibility의 고리)도 같은 모듈에서
-export { FILE_HIDDEN_NOTE, FILE_SHOWN_NOTE, fileHiddenIds, fileHiddenNote, hiddenNote, LookSync, partGroups, putVisibility, SHOW_FILE_HIDDEN } from './looks';
+export { FILE_HIDDEN_NOTE, FILE_SHOWN_NOTE, fileHidden, fileHiddenIds, fileHiddenNote, hiddenNote, LookSync, partGroups, putVisibility, SHOW_FILE_HIDDEN } from './looks';
 export { openNotice, sceneIssueLines } from './opennotice';
 export { checkMeshes, footView, interferenceLabel, interferenceView, layersView } from './panelview';
 export { pickGroup } from './picklist';

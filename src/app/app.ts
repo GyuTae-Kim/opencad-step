@@ -29,7 +29,7 @@ import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextF
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
-import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
+import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, fileLayers, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
@@ -3330,6 +3330,37 @@ export class StepApp {
   }
 
   /**
+   * 553차: 부품표(bom.ts — 파일의 제품 구조에 놓인 부품을 모두 센다)를 CSV 파일로. 표라서 클립보드가 아니라 파일로 건넨다(붙여 넣으면 쉼표 글이 한 칸에 들어간다).
+   * 부피를 아직 적분하는 중이면 끝난 뒤에 — 근삿값이 섞인 표를 말없이 건네지 않는다. 그새 다른 문서를 열면 그만둔다
+   */
+  async saveBomCsv(): Promise<void> {
+    const d = this.doc;
+    if (!d) return;
+    const x = await this.exporter(() => this.saveBomCsv());
+    if (!x || this.doc !== d) return;
+    if (d.props.state === 'running') {
+      const close = this.toast('부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다.', 'info', 9000);
+      // 기다리는 동안 다시 눌러도 한 번만 저장한다
+      if (d.props.ended) return;
+      await new Promise<void>((ok) => (d.props.ended = ok));
+      close();
+      if (this.doc !== d) return;
+    }
+    const b = this.ent!.bomRows(d, this.fmt, (k) => translateUi(k));
+    try {
+      if ((await this.deliver(new Blob([`\ufeff${x.toCsv(b.rows)}`], { type: 'text/csv' }), this.ent!.safeFileName(stemName(d.name), '-parts.csv'))) === 'cancelled') return;
+    } catch (e) {
+      this.toast(exportFailed(e), 'error');
+      return;
+    }
+    trackExport('csv');
+    // 자리 수 · 깊이 한도로 다 놓지 못한 파일(해석 경고)이면 개수가 모자란다
+    const cut = d.scene.warnings?.some((w) => /^조립 (자리가|깊이가) /.test(w));
+    const notes = [...(b.hidden && !d.hiddenShown ? ['파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.'] : []), ...(cut ? ['조립 자리를 다 놓지 못한 파일이라 개수가 모자랄 수 있습니다.'] : [])];
+    this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
+  }
+
+  /**
    * 224차: 보기 링크 고른 것 낱말 조각(selink.ts)을 받는다. 받지 못하면 알림과 「다시 시도」(retry — 그 명령을 처음부터)를 띄우고 undefined
    * (전에는 처리하지 않은 거절로 링크를 복사하지 않거나 받은 링크의 고른 것·격리가 빠진 채 아무 알림이 없었다)
    */
@@ -3381,18 +3412,20 @@ export class StepApp {
     // 520차: 519차 앞 판과 장면 단위가 다른 문서(데시미터 · 피트 등)면 값의 단위 낱말(unit) — 받는 쪽이 낱말 없는 링크를 그 옛 단위로 읽는다
     const units = d?.scene.units;
     if (d?.info.oldUnits && units && units !== 'unknown') link.unit = units;
-    const ids = d ? selectionItemIds(d) : [];
+    // 553차: 숨긴 형상도 보이게 연 문서(hiddenShown)의 링크는 파일대로 연 꼴로 — 받는 쪽은 숨긴 채 연다. 전에는 숨긴 바디 · 레이어까지 센 번호라 받는 쪽에서 다른 것을 가리켰다
+    const skip = d ? sel?.fileSkip(d) : undefined;
+    const ids = d ? selectionItemIds(d).filter((id) => !skip?.(id)) : [];
     let kept = ids.length;
     // 517차: 고른 표현 PMI(나무에 없어 sel 낱말에 들지 않는다 — PMI 탭 차례 번호로). 전에는 담지 않아 PMI만 고르면 받는 쪽이 아무것도 고르지 않았다
     const pickedPmi = d ? ids.filter((id) => d.vis.pmiIds.has(id)) : [];
     if (d?.selKey) link.sel = [d.selKey];
     else if (d && ids.length && sel) {
       // 541차: 낱말은 이름표가 센 단위(부품 · 바디)까지만 묶어 받는 쪽도 같은 이름 — 다 들지 않으면 예전처럼 조립까지 묶어 더 담는다
-      const words = (unit?: 'part' | 'body') => sel.fitTokens(sel.selectionTokens(d.products, ids, unit));
+      const words = (unit?: 'part' | 'body') => sel.fitTokens(sel.selectionTokens(d.products, ids, unit, skip));
       let fit = words(this.pickedAs(d) as 'part' | 'body');
       if (fit.dropped && d.items) fit = words();
       if (fit.tokens.length) link.sel = fit.tokens;
-      if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length + pickedPmi.length;
+      if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens, skip).ids.filter((id) => !skip?.(id)).length + pickedPmi.length;
     }
     if (d && pickedPmi.length) {
       link.psel = this.pmiSpans(d, new Set(pickedPmi));
@@ -3415,7 +3448,7 @@ export class StepApp {
     const same = !!iso && !!(link.sel || link.psel) && !this.isoApart(d!, false);
     if (same && (!sel || !this.isoApart(d!))) link[way] = true;
     else if (iso && sel) {
-      const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length, d!.isoAs);
+      const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length, d!.isoAs, skip);
       if (t?.length) link[way] = t;
       // 517차: 격리한 표현 PMI도(나무 낱말에 들지 않는다 — 전에는 PMI만 격리하면 격리가 빠지고, 부품과 함께면 받는 쪽이 그 PMI를 숨겼다). 다 들어가야 담는다
       const pk = way === 'iso' ? 'piso' : 'pdim';
@@ -3432,7 +3465,7 @@ export class StepApp {
     // 515차: 숨긴 것(눈·숨기기·부품별 보이기)도 — 격리처럼 다 들어가야 담는다(일부만 담으면 받는 쪽이 다른 그림)
     let hidCut = false;
     if (d?.vis.userHidden.size && sel) {
-      const t = sel.isoTokens(d.products, [...d.vis.userHidden], 1940 - viewUrl(base, link).length);
+      const t = sel.isoTokens(d.products, [...d.vis.userHidden], 1940 - viewUrl(base, link).length, undefined, skip);
       if (t) link.hid = t;
       else hidCut = true;
     }
@@ -3499,9 +3532,11 @@ export class StepApp {
 
   /** 515차: 끈 레이어 번호(레이어 없음 −1이 앞, 레이어 탭 차례), 레이어가 없거나 파일 처음과 같으면 null(보기 링크에 담지 않는다) */
   private layersOff(d: StepDoc): number[] | null {
-    const off = [-1, ...d.layers.keys()].filter((i) => d.vis.layerHidden.has(i));
-    return d.layers.length && off.join() !== this.layersFirst(d).join() ? off : null;
+    const at = fileLayers(d);
+    const off = [-1, ...at].filter((i) => d.vis.layerHidden.has(i));
+    return at.length && off.join() !== this.layersFirst(d).filter((i) => at.includes(i)).join() ? off.map((i) => at.indexOf(i)) : null;
   }
+
 
   /** 파일이 처음 끈 레이어 번호(createVisibility와 같음) */
   private layersFirst(d: StepDoc): number[] {
@@ -3543,6 +3578,7 @@ export class StepApp {
       ...(isoCut ? ['격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.'] : []),
       ...(hidCut ? ['숨긴 부품이 많아 숨김은 링크에 담지 못했습니다 — 받는 쪽은 숨긴 부품도 봅니다.'] : []),
       ...(pmiCut ? ['끈 PMI가 많아 PMI 켜고 끄기는 링크에 담지 못했습니다 — 받는 쪽은 모든 PMI를 봅니다.'] : []),
+      ...(d.hiddenShown === 'some' ? ['파일이 숨긴 형상(INVISIBILITY)은 링크에 담지 않았습니다 — 받는 쪽은 파일대로 숨긴 채 봅니다.'] : []),
       ...(tweakCut ? ['끌어 옮긴 부품이 많아 손질은 링크에 담지 못했습니다 — 받는 쪽은 손질 없이 벌립니다.'] : []),
     ];
     // 손질을 담지 못했으면 손질 파일로 건네는 길(알림 단추 — 분해 조각의 손질 도구)
@@ -3582,7 +3618,8 @@ export class StepApp {
       if (this.doc !== d) return;
       if ((await this.deliver(html, share.shareHtmlName(d.name))) === 'cancelled') return;
       trackExport('html');
-      this.toast('공유용 HTML로 저장했습니다. 받는 사람이 원본 파일도 꺼낼 수 있습니다.');
+      // 553차: 파일이 숨긴 형상도 원본 바이트에 그대로라 받는 사람이 켜 볼 수 있다
+      this.toast(['공유용 HTML로 저장했습니다. 받는 사람이 원본 파일도 꺼낼 수 있습니다.', ...(this.ent!.fileHidden(d.products) !== null ? ['파일이 숨긴 형상(INVISIBILITY)도 들어 있어 받는 사람이 켜 볼 수 있습니다.'] : [])]);
     } catch (e) {
       const code = e instanceof share.ShareHtmlError ? e.code : null;
       this.toast(code === 'empty' ? '빈 파일은 공유용 HTML로 만들 수 없습니다.' : code === 'too-large' ? '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다.' : exportFailed(e), 'error');
@@ -3654,7 +3691,12 @@ export class StepApp {
     } else if (d.explode || this.explodeOpen) this.toggleExplode(false);
     this.toolbar.refresh();
     // 515차: 끈 레이어는 링크대로(없으면 파일 처음 — 낱말 조각 없이 바로). 이 문서에 없는 번호는 건너뛴다
-    this.putVis(d.vis.layerHidden, link.lay ? link.lay.filter((i) => i < d.layers.length) : this.layersFirst(d));
+    let off = this.layersFirst(d);
+    if (link.lay) {
+      const file = fileLayers(d);
+      off = [...link.lay.flatMap((i) => (i < 0 ? [i] : (file[i] ?? []))), ...off.filter((i) => !file.includes(i))];
+    }
+    this.putVis(d.vis.layerHidden, off);
     // 516차: 표현 PMI 켜고 끄기도 링크대로(없으면 모두 켬)
     this.putPmi(d, link.pmi);
     // 링크에 격리가 없으면 고른 것이 없거나 이 문서에서 풀리지 않아도 앞서 한 격리를 푼다(149차 — README 보기 링크. 전에는 아래 격리 줄 앞에서 돌아가 남았다)
@@ -3676,12 +3718,13 @@ export class StepApp {
     const sel = await this.linker(() => this.applyViewLink(link));
     if (this.applyingLink !== link) return;
     if (!sel || this.doc !== d) return;
-    const r = link.sel ? sel.resolveTokens(d.products, link.sel) : null;
+    const skip = sel.fileSkip(d);
+    const r = link.sel ? sel.resolveTokens(d.products, link.sel, skip) : null;
     const picks = [...(r?.ids ?? []), ...pmiSel];
     // 512차: 고른 것과 따로 담긴 격리(iso:낱말) — 고른 것이 이 문서에 없어도 격리는 링크대로
-    const own = isoTokens && sel.resolveTokens(d.products, isoTokens);
+    const own = isoTokens && sel.resolveTokens(d.products, isoTokens, skip);
     // 515차: 숨긴 것도 링크대로(없으면 숨긴 것 없음) — 격리 앞에(격리할 것이 모두 숨었는지를 링크의 숨김으로 본다)
-    const hid = link.hid ? sel.resolveTokens(d.products, link.hid).ids : [];
+    const hid = link.hid ? sel.resolveTokens(d.products, link.hid, skip).ids : [];
     this.putVis(d.vis.userHidden, hid);
     if (picks.length) {
       // 몸체 낱말이 가리킨 부품을 펼쳐 몸체 줄을 보인다(많으면 앞의 100개만)
@@ -3749,6 +3792,7 @@ export class StepApp {
       { label: 'OBJ — 고른 것', disabled: !sel, run: () => void this.exportMesh('obj', 'selected') },
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
+      { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },
       { label: '보기 링크 복사', sep: true, run: () => void this.copyViewLink() },
       // 주소로 연 파일(?open=·주소로 열기)만 — 끌어 놓기·파일 고르기로 연 파일은 주소가 없다
       ...(d?.link ? [{ label: '파일 링크 복사', run: () => void this.copyFileLink() }] : []),

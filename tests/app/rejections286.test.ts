@@ -83,6 +83,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.exportMesh(', 4, 'P17'],
     ['void this.copyMeasureCsv()', 1, 'P17'],
     ['void this.copyPmiCsv()', 1, 'P17'],
+    // 553차: 부품표 CSV — 조각 받기는 exporter가 알림으로 받고, 건네기는 try·catch 안(exportFailed)
+    ['void this.saveBomCsv()', 1, 'P17'],
     ['void this.copyViewLink()', 1, 'P17'],
     // 파일 주소로 열기(openurl): 파일 링크 복사(P17 꼴 — writeText는 try 안, catch는 알림만)·「주소로 열기」 상자의 열기(P31 — openUrl은 받지 않는 주소를 기다림 없이 알리고,
     // 받기·해석 실패는 load catch가 받는다: 거절 안 함)

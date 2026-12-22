@@ -382,6 +382,8 @@ describe('PMI', () => {
   it('INVISIBILITY 주석은 빼고, pmi:false면 PMI 없음', () => {
     const s = stepToScene(pmiModel({ hideSecond: true }).bytes());
     expect(meta(s).pmi!.presentations).toHaveLength(1);
+    // 553차: 숨긴 형상도 보이게 열어도 숨긴 주석은 뺀다 — 보기 링크의 PMI 번호(목록 차례)가 파일대로 연 쪽과 같다
+    expect(meta(stepToScene(pmiModel({ hideSecond: true }).bytes(), { hidden: true })).pmi!.presentations).toEqual(meta(s).pmi!.presentations);
     const off = stepToScene(pmiModel().bytes(), { pmi: false });
     expect(off.lines).toHaveLength(0);
     expect(meta(off).pmi).toBeUndefined();

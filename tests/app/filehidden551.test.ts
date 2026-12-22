@@ -7,10 +7,13 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { StepApp } from '../../src/app/app';
+import { applyDocProps } from '../../src/app/doc';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
 import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
+import * as selink from '../../src/app/selink';
+import { decodeViewLink } from '../../src/app/viewlink';
 import { cube, StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
 
@@ -67,6 +70,24 @@ async function settle(): Promise<void> {
 
 const OFF = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성 · 간섭 검사 · 내보내기에서도 뺐습니다.';
 const ON = '파일이 숨긴 형상(INVISIBILITY)도 보이는 중입니다 — 물리 속성 · 간섭 검사 · 내보내기에도 듭니다.';
+
+/** 내려받은 이름과 그 바이트 */
+const saves: string[] = [];
+const blobs: Blob[] = [];
+
+/** 553차: 부품 하나에 바디 셋(가운데를 파일이 숨김)과 판 — 바디마다 레이어 하나(가운데 레이어에는 숨긴 것뿐) */
+function three(): Uint8Array {
+  const w = new StepText();
+  const ctx = w.context();
+  const c = [0, 20, 40].map((x) => cube(w, 10, [x, 0, 0]));
+  const parts = [w.product('셋', c.map((x) => x.solid), ctx), w.product('판', [cube(w, 5, [70, 0, 0]).solid], ctx)];
+  const at = [0, 50].map((y) => w.ax2([0, y, 0]));
+  const root = w.product('조립', at, ctx, 'SHAPE_REPRESENTATION');
+  parts.forEach((p, i) => w.place(root, p, at[i]!, `자리-${i + 1}`));
+  w.add('INVISIBILITY', `(#${w.color(c[1]!.solid, [1, 0, 0])})`);
+  c.forEach((x, i) => w.add('PRESENTATION_LAYER_ASSIGNMENT', `'L${i + 1}','',(#${x.solid})`));
+  return w.bytes();
+}
 
 /** 뿌리 아래 판 · 못 둘 · 축. 숨긴 표현은 못(all이면 모두) */
 function bytes(all = false): Uint8Array {
@@ -137,8 +158,10 @@ describe('551차 실제 앱: 파일이 숨긴 형상도 보이기 · 다시 숨�
         fr.readAsArrayBuffer(this);
       });
     };
-    HTMLAnchorElement.prototype.click = () => {};
-    URL.createObjectURL = () => 'blob:fake';
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement): void {
+      saves.push(this.download);
+    };
+    URL.createObjectURL = (b) => (blobs.push(b as Blob), 'blob:fake');
     URL.revokeObjectURL = () => {};
     history.replaceState(null, '', '/');
     root = document.createElement('div');
@@ -260,6 +283,99 @@ describe('551차 실제 앱: 파일이 숨긴 형상도 보이기 · 다시 숨�
     expect((await rows()).filter((r) => r[1])).toEqual(marked.map((n) => [n, '숨김', true, true, true]));
     await open('u.stp', bytes(true));
     expect((await rows()).filter((r) => r[1])).toEqual([]);
+    toasts();
+  });
+
+  it('553차 숨긴 형상도 보이게 연 채 만든 보기 링크는 파일대로 연 것과 같다 — 바디 · 격리 · 숨김 · 레이어 번호가 숨긴 것에 밀리지 않고, 켠 채로 받아도 같은 것', async () => {
+    type M = { positions: ArrayLike<number>; origin?: ArrayLike<number> };
+    /** 바디의 자리(정점 가운데 가장 작은 x) */
+    const x = (id: string): number => {
+      const m = app.doc!.scene.meshes.find((k) => k.id === id) as unknown as M;
+      return Math.min(...Array.from({ length: m.positions.length / 3 }, (_, i) => m.positions[i * 3]! + (m.origin?.[0] ?? 0)));
+    };
+    const id = (at: number): string => app.doc!.scene.meshes.find((m) => x(m.id) === at)!.id;
+    const link = () => {
+      const { url, kept, total } = app.viewLinkUrl(selink);
+      const { sel, iso, hid, lay } = decodeViewLink(new URL(url, 'http://x/').hash)!;
+      return { sel, iso, hid, lay, kept, total };
+    };
+    /** 지금 보이는 바디 · 고른 바디의 자리 */
+    const state = () => [app.doc!.scene.meshes.filter((m) => app.isVisible(m.id)).map((m) => x(m.id)), app.doc!.body ? x(app.doc!.body) : null, app.doc!.layers.filter((_, i) => app.doc!.vis.layerHidden.has(i)).map((l) => l.name)];
+    /** 셋째 바디를 고르고, 첫 바디를 숨기고, 셋째 레이어를 끈다 */
+    const set = (): void => {
+      app.selectBody(id(40));
+      app.setItemsVisible([id(0)], false);
+      app.setLayerVisible(app.doc!.layers.findIndex((l) => l.name === 'L3'), false);
+    };
+    await open('l.stp', three());
+    set();
+    const off = link();
+    expect(off).toEqual({ sel: ['0/0.2'], iso: undefined, hid: ['0/0.1'], lay: [1], kept: 1, total: 1 });
+    const first = decodeViewLink(new URL(app.viewLinkUrl(selink).url, 'http://x/').hash)!;
+    const seen = state();
+    await open('l.stp', three());
+    await app.showFileHidden(true);
+    await settle();
+    expect(app.doc!.layers.map((l) => l.name)).toEqual(['L1', 'L2', 'L3']);
+    set();
+    expect(link()).toEqual(off);
+    // 켠 채로 받은 링크: 같은 바디 · 숨김 · 레이어(숨긴 가운데 바디는 켠 그대로 보인다)
+    app.showAll();
+    await app.applyViewLink({});
+    expect(await app.applyViewLink(first)).toBe(true);
+    const [shown, body, layers] = state();
+    expect([(shown as number[]).filter((v) => v !== 20), body, layers]).toEqual(seen);
+    expect(shown).toContain(20);
+    // 숨긴 바디까지 고르면 그것만 빼고 담는다 — 「많아서」 빠졌다고 하지 않게 센 수도 뺀 뒤
+    app.selectItems([id(0), id(20)], '둘');
+    expect(link()).toMatchObject({ sel: ['0/0.1'], kept: 1, total: 1 });
+    // 부품을 통째로 고르면 부품 낱말
+    app.selectItems([id(0), id(20), id(40)], '셋');
+    expect(link()).toMatchObject({ sel: ['0/0'], kept: 2, total: 2 });
+    toasts();
+    // 복사 알림이 숨긴 형상은 담지 않았다고 말한다 — 파일대로 연 문서에서는 말하지 않는다
+    const NOT_IN = '파일이 숨긴 형상(INVISIBILITY)은 링크에 담지 않았습니다';
+    await app.copyViewLink();
+    const on = toasts().map(([t]) => t.includes(NOT_IN));
+    await app.showFileHidden(false);
+    await settle();
+    toasts();
+    await app.copyViewLink();
+    expect([on, toasts().map(([t]) => t.includes(NOT_IN))]).toEqual([[true], [false]]);
+    history.replaceState(null, '', '/');
+  });
+
+  it('553차 부품표: 파일이 숨긴 부품도 세고 그렇다고 알린다, 화면에서 숨겨도 같은 표 — 부피를 구하는 중이면 끝난 뒤 한 번만 저장한다', async () => {
+    await open('b,1.stp', bytes());
+    toasts();
+    blobs.length = saves.length = 0;
+    const text = async (b: Blob): Promise<string[]> => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await b.arrayBuffer()).split('\r\n');
+    await app.saveBomCsv();
+    expect(toasts()).toEqual([['부품표를 CSV로 저장했습니다: 부품 3종 · 4개. 파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.', undefined]]);
+    const first = await text(blobs[0]!);
+    expect(first[0]).toBe('\ufeff이름,제품 번호,버전,설명,개수,재질,밀도 (g/cm³),개당 부피 (mm³),개당 질량 (kg),질량 합 (kg),비고');
+    expect(first.slice(1)).toEqual(['판,판,,,1,,,8000,,,', '못,못,,,2,,,,,,파일이 숨긴 형상(INVISIBILITY)', '축,축,,,1,,,512,,,', '']);
+    app.setItemsVisible([app.doc!.scene.meshes[0]!.id], false);
+    // 적분하는 중: 끝날 때까지 기다리고, 그동안 다시 눌러도 한 번만
+    const p = app.doc!.props;
+    p.state = 'running';
+    const wait = app.saveBomCsv();
+    await settle();
+    await app.saveBomCsv();
+    expect(blobs.length).toBe(1);
+    applyDocProps(app.doc!, { results: [], done: 0, total: 0, finished: true, timedOut: 0, ms: 0 } as unknown as Parameters<typeof applyDocProps>[1]);
+    await wait;
+    expect([blobs.length, saves.length, await text(blobs[1]!)]).toEqual([2, 2, first]);
+    toasts();
+    // 기다리는 사이 다른 문서를 열면 저장하지 않는다
+    app.doc!.props.state = 'running';
+    const left = app.doc!;
+    const gone = app.saveBomCsv();
+    await settle();
+    await open('c.stp', bytes());
+    applyDocProps(left, 'stopped');
+    await gone;
+    expect(blobs.length).toBe(2);
     toasts();
   });
 

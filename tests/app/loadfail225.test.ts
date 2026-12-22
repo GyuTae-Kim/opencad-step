@@ -17,7 +17,7 @@ import type { ProductNode } from '../../src/app/doc';
 import { multiLabel } from '../../src/app/doc';
 import { isolateText } from '../../src/app/ftext';
 import { errorText, friendlyError, IFC_MESSAGE, ifcViewerUrl } from '../../src/app/protocol';
-import { resolveTokens } from '../../src/app/selink';
+import { fileSkip, resolveTokens } from '../../src/app/selink';
 import { revealKey } from '../../src/app/tree';
 import type { ViewLink } from '../../src/app/viewlink';
 import { errorNodes, warningNodes } from '../../src/app/warnparts';
@@ -331,7 +331,7 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
       },
       // app.ts linker 꼴: 받지 못하면 알림과 다시 시도(그 명령)를 띄우고 undefined
       linker(this: { fail: (m: string, r: () => unknown) => (e: unknown) => undefined }, retry: () => unknown) {
-        return state.sel ? Promise.resolve({ resolveTokens }) : Promise.reject(new TypeError(REASON)).catch(this.fail('보기 링크 기능을 받지 못했습니다.', retry));
+        return state.sel ? Promise.resolve({ fileSkip, resolveTokens }) : Promise.reject(new TypeError(REASON)).catch(this.fail('보기 링크 기능을 받지 못했습니다.', retry));
       },
       applyViewLink: vi.fn(),
     });

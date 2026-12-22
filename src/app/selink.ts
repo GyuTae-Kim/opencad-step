@@ -11,22 +11,31 @@
  */
 import { nodeItems, productAt, pushAll, subtreeItemIds, type ProductNode } from './doc';
 
+export { fileSkip } from './doc';
+
 /** 보기 링크의 고른 것 글 길이 한도(낱말과 쉼표) */
 export const SEL_MAX_CHARS = 1500;
+
+/** 553차: 바디 차례에서 빼는 형상 */
+type Skip = (id: string) => boolean;
+/** 마디에 바로 놓인 형상 항목(skip을 뺀 것) */
+const itemsOf = (n: ProductNode, skip?: Skip): readonly string[] => (skip ? nodeItems(n).filter((id) => !skip(id)) : nodeItems(n));
 
 /**
  * 고른 항목 id → 나무 자리 낱말(나무 차례, 통째 고른 마디는 묶고 이웃은 줄여 쓴다).
  * unit은 고른 것의 이름표가 세는 단위 — 받는 쪽도 같은 이름이 되게 그 단위까지만 묶는다(없으면 끝까지 묶음 — 격리 · 숨김):
  * - 'body': 마디로 묶지 않는다. 540차 바디 하나 — 전에는 바디가 하나뿐인 부품의 바디가 `0/1`이 되어 받는 쪽이 부품을 골랐다(이제 `0/1.1`). 541차 바디 여럿 · PMI와 함께 고른 바디도
  * - 'part': 부품(형상이 바로 놓인 마디)까지만. 541차 — 전에는 조립 하나의 부품을 모두 고른 「부품 N개」가 조립 낱말 하나가 되어 받는 쪽이 그 조립을 골랐다
+ * 553차: skip은 바디 차례에서 뺄 형상(숨긴 형상도 보이게 연 문서의 파일이 숨긴 것 — doc.ts fileSkip). 낱말은 늘 파일을 연 처음 꼴로 센다 — 전에는 숨긴 바디까지 세어
+ * 받는 쪽(숨긴 채 염)에서 셋째 바디 낱말이 없는 자리가 되거나 다른 바디를 골랐다. 뺀 것은 낱말에 담지 않는다
  */
-export function selectionTokens(roots: readonly ProductNode[], ids: readonly string[], unit?: 'part' | 'body'): string[] {
+export function selectionTokens(roots: readonly ProductNode[], ids: readonly string[], unit?: 'part' | 'body', skip?: Skip): string[] {
   const set = new Set(ids);
   const visit = (n: ProductNode, key: string): { full: boolean; any: boolean; out: string[] } => {
     const out: string[] = [];
     let full = true;
     let any = false;
-    const own = nodeItems(n);
+    const own = itemsOf(n, skip);
     own.forEach((id, i) => {
       if (set.has(id)) {
         out.push(`${key}.${i + 1}`);
@@ -83,18 +92,19 @@ export function fitTokens(tokens: readonly string[], max = SEL_MAX_CHARS): { tok
  * 512차: 격리한 것의 낱말(고른 것과 다를 때 iso:에 — 일부만 담으면 받는 쪽이 다른 그림을 보므로 max자에 다 들지 않으면 null).
  * 542차: as는 격리할 때 무엇으로 골랐는지(나무 마디 열쇠 · 'part' · 'body') — 받는 쪽 격리 띠도 같은 이름이 되게 그 단위까지만 묶는다. 다 들지 않으면 전처럼 끝까지 묶는다
  */
-export function isoTokens(roots: readonly ProductNode[], ids: readonly string[], max: number, as?: string): string[] | null {
+export function isoTokens(roots: readonly ProductNode[], ids: readonly string[], max: number, as?: string, skip?: Skip): string[] | null {
   const unit = as === 'part' || as === 'body' ? as : undefined;
-  const fit = fitTokens(as && !unit ? [as] : selectionTokens(roots, ids, unit), max);
-  return !fit.dropped ? fit.tokens : unit ? isoTokens(roots, ids, max) : null;
+  const fit = fitTokens(as && !unit ? [as] : selectionTokens(roots, ids, unit, skip), max);
+  return !fit.dropped ? fit.tokens : unit ? isoTokens(roots, ids, max, undefined, skip) : null;
 }
 
 /**
  * 낱말 → 고를 것: 마디 낱말 하나면 key(나무 마디 고르기), 몸체 낱말 하나면 body(몸체 고르기), 그 밖에는 ids(여러 개 고르기).
  * open은 몸체 낱말이 가리킨 부품 마디(나무에서 펼쳐 몸체 줄을 보인다). 이 문서에 없는 자리는 건너뛴다(모두 없으면 ids가 비었다)
+ * 553차: skip은 바디 차례에서 뺄 형상(selectionTokens와 같음). 마디 낱말은 그것까지 — 그 부품을 통째로 고르거나 숨긴 것이라
  * 446차: missing은 이 문서에 없는 자리가 든 낱말 수(범위의 일부만 없어도 — 0이면 뺀다). 받은 링크의 고른 것 가운데 일부만 풀렸다고 알리는 데 쓴다
  */
-export function resolveTokens(roots: readonly ProductNode[], tokens: readonly string[]): { ids: string[]; open: string[]; key?: string; body?: string; missing?: number } {
+export function resolveTokens(roots: readonly ProductNode[], tokens: readonly string[], skip?: Skip): { ids: string[]; open: string[]; key?: string; body?: string; missing?: number } {
   const ids: string[] = [];
   const seen = new Set<string>();
   const add = (list: readonly string[]) => {
@@ -123,7 +133,7 @@ export function resolveTokens(roots: readonly ProductNode[], tokens: readonly st
         missing++;
         continue;
       }
-      const list = nodeItems(node).slice(a - 1, last);
+      const list = itemsOf(node, skip).slice(a - 1, last);
       add(list);
       if (list.length) open.push(m[1]);
       if (list.length < last - a + 1) missing++;

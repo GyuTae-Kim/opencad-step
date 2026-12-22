@@ -218,7 +218,8 @@ describe('279차 1부: safeFileName(줄기, 꼴)', () => {
     expect(bad).toEqual([]);
     // 그림 저장 둘·STL/OBJ·CSV 둘·분해 손질 — 새 자리가 생기면 이 표와 README 279차 표를 함께
     // 공유용 HTML로 저장(sharehtml): 공유 모듈의 shareHtmlName(원본 이름 + .html — 경로·금지 글자를 빼는 공용 규칙)을 거친 이름 하나 더(6 → 7)
-    expect(sites.length).toBe(7);
+    // 553차: 부품표 CSV(-parts.csv) 하나 더(7 → 8)
+    expect(sites.length).toBe(8);
     expect([
       /export function imageFileName\(stem: string, o: \{ scale: number; transparent: boolean \}\): string \{\n\s+return safeFileName\(stem, /.test(read('src/app/filename.ts')),
       /export const tweakFileName = \(stem: string\): string => safeFileName\(stem, '-explode\.json'\);/.test(read('src/app/explodefile.ts')),

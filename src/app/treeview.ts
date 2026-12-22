@@ -11,11 +11,11 @@ import type { GroupInfo } from 'opencad-viewer3d';
 import { AIM_SLOP_PX, HOLD_MENU_MS } from './aim';
 import { h, icon } from './dom';
 import { fileSpan, isolateText } from './ftext';
-import { bodyName, instanceCounts, itemById, nodeItems, selectedBody, wireLabel, type StepDoc } from './doc';
+import { bodyName, instanceCounts, isFileHiddenId, itemById, nodeItems, selectedBody, wireLabel, type StepDoc } from './doc';
 import { fmtCount } from './format';
 import { composing, isTextTarget, shortcutKey } from './keys';
 import { openMenu, type MenuItem } from './menu';
-import { FILE_HIDDEN, fileHidden, isFileHiddenId } from './looks';
+import { FILE_HIDDEN, fileHidden } from './looks';
 import type { PanelHost } from './panel';
 import { nodeInstances, nodeLabel, nodeVisible, toggleKey, type TreeRow } from './tree';
 

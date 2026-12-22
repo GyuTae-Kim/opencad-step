@@ -24,7 +24,7 @@ import { findAnnotations, productDefinitionOf, semanticPmi, type StepPmiSemantic
 import { styleTextHeight, textLiterals, textSegments } from './pmitext';
 import type { Surface } from './surfaces';
 import type { GlyphSource } from './strokefont';
-import { readProductProps, type StepProductProps } from './props';
+import { atPlace, readProductProps, type StepProductProps } from './props';
 import { readSavedViews } from './savedviews';
 import { type ContextColor, readStyles } from './styles';
 import { type ContextUnits, contextUnits, DEFAULT_UNITS, oldSceneUnitOf, sceneUnitMm, sceneUnitOf } from './units';
@@ -97,6 +97,8 @@ export interface StepProductNode {
   name: string;
   /** 제품 번호(PRODUCT.id) */
   productId: string;
+  /** 553차: 제품 정의(PRODUCT_DEFINITION) 번호 — 이름과 번호가 같아도 다른 부품인지 가린다(부품표에서 그리지 않은 자리를 같은 부품 줄에 센다) */
+  def?: number;
   /** 이 자리(인스턴스)의 이름(NEXT_ASSEMBLY_USAGE_OCCURRENCE.name/id), 뿌리면 없음 */
   instance?: string;
   /** 이 자리에 바로 놓인 그물 id */
@@ -637,17 +639,32 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const pathable = new Set<number>(f.idsOfType('MAPPED_ITEM'));
   for (const l of children.values()) for (const u of l) pathable.add(u.nauo);
   for (const x of nauoRel.values()) pathable.add(x);
-  const overridesOf = new Map<number, { c: ContextColor; need: number[] }[]>();
+  // 553차: 한 자리에 여럿이 맞으면 더 좁게 가리킨 것(맥락의 자리가 많은 것)이 앞선다 — 하위 조립 자리 전체를 빨강으로, 그 가운데 한 부품만 노랑으로 덮어쓴 파일에서
+  // 전에는 파일에 먼저 적힌 빨강이 둘 다 칠했다. 쓰임과 그 자리 변환 관계를 함께 적은 것은 자리 하나로 센다. 자리 수가 같으면 덮어쓰기를 덮어쓴 것, 그다음 파일 차례
+  const relNauo = new Map<number, number>();
+  for (const [n, x] of nauoRel) relNauo.set(x, n);
+  const overridesOf = new Map<number, { c: ContextColor; need: number[]; places: number }[]>();
   for (const c of styles.contextColors) {
     let l = overridesOf.get(c.item);
     if (!l) overridesOf.set(c.item, (l = []));
-    l.push({ c, need: c.context.filter((x) => pathable.has(x)) });
+    const need = c.context.filter((x) => pathable.has(x));
+    l.push({ c, need, places: new Set(need.map((x) => relNauo.get(x) ?? x)).size });
   }
-  /** 이 자리에서 항목(표현·형상 항목)에 쓸 덮어쓰기: 길이 맞는 것 먼저, 없으면 길과 상관없는 것 */
+  for (const l of overridesOf.values()) if (l.length > 1) l.sort((a, b) => b.places - a.places || b.c.rank - a.c.rank);
+  /** 색 없이 투명도만 덮어쓴 것(top)은 그 아래 덮어쓰기(low)의 색 위에 — 전에는 자리별 색까지 파일 색으로 되돌렸다 */
+  const over = (top: ContextColor | undefined, low: ContextColor | undefined): ContextColor | undefined =>
+    top && low?.color && !top.color ? { ...top, color: low.color, alpha: Math.min(top.alpha, low.alpha) } : (top ?? low);
+  /** 이 자리에서 항목(표현·형상 항목)에 쓸 덮어쓰기: 길이 맞는 것 가운데 좁은 것 먼저, 없으면 길과 상관없는 것 */
   const contextOverride = (item: number): ContextColor | undefined => {
     const l = overridesOf.get(item);
-    if (!l) return undefined;
-    return (l.find((o) => o.need.length > 0 && o.need.every((x) => onPath.has(x))) ?? l.find((o) => o.need.length === 0))?.c;
+    let got: ContextColor | undefined;
+    if (l)
+      for (const o of l) {
+        if (!o.need.every((x) => onPath.has(x))) continue;
+        got = over(got, o.c);
+        if (o.c.color) break;
+      }
+    return got;
   };
   /** 552차: 면을 대상으로 한 자리별 덮어쓰기가 있는지(없으면 자리마다 면 표를 훑지 않는다) */
   const faceOverrides = [...overridesOf.keys()].some((x) => /(^|_)FACE(_SURFACE)?$/.test(f.typeOf(x)));
@@ -818,7 +835,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const id = off ? `step-h${++hiddenSeq}` : `step-${++meshSeq}`;
     const itemName = text(f.get(item)?.args[0]);
     // 자리별 덮어쓰기(이 항목 또는 따라온 표현): 파일 색보다 앞선다
-    const ov = contextOverride(item) ?? curOverride;
+    const ov = over(contextOverride(item), curOverride);
     const base = m.color ?? styles.colors.get(item) ?? inheritedColor ?? DEFAULT_COLOR;
     const color: Rgba = ov ? (ov.color ? [ov.color[0], ov.color[1], ov.color[2], Math.min(ov.color[3], ov.alpha)] : [base[0], base[1], base[2], Math.min(base[3], ov.alpha)]) : base;
     const mesh: Mesh3d = {
@@ -982,7 +999,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const rl = hasLayers ? layerOf.get(repId) : undefined;
     if (rl !== undefined) curLayer = rl;
     const prevOverride = curOverride;
-    curOverride = contextOverride(repId) ?? curOverride;
+    curOverride = over(contextOverride(repId), curOverride);
     let wires: Map<string, WireAgg> | null = null;
     const hasBrep = r.items.some((it) => {
       const t = f.typeOf(it);
@@ -1029,12 +1046,13 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         const link = [it, use?.nauo ?? 0];
         pathPush(link);
         const saveOverride = curOverride;
-        curOverride = contextOverride(it) ?? curOverride;
+        curOverride = over(contextOverride(it), curOverride);
         const off = +hiddenHere(it);
         under += off;
         if (use && owner !== undefined) {
           consumedNauo.add(use.nauo);
-          const child = makeNode(owner, use.name);
+          // 553차: 사상 항목으로 놓인 자리도 그 자리에 붙은 속성을 읽는다(전에는 쓰임 번호를 넘기지 않아 빠졌다)
+          const child = makeNode(owner, use.name, use.nauo);
           node.children.push(child);
           visitPd(owner, mul(matrix, T), child, depth + 1, col);
         } else if (!repPath.has(mappedRep)) {
@@ -1067,13 +1085,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     placed++;
     const pn = productName(pd);
     productCount.set(pd, (productCount.get(pd) ?? 0) + 1);
-    const n: StepProductNode = { name: pn.name, productId: pn.id, meshIds: [], children: [] };
+    const n: StepProductNode = { name: pn.name, productId: pn.id, def: pd, meshIds: [], children: [] };
     if (instanceName !== undefined) n.instance = instanceName;
-    const pp = productProps.get(pd);
+    // 552차: 자리(조립 쓰임)에 붙은 속성은 그 자리의 마디에만. 553차: 재질 · 밀도도(그 자리에서는 부품 것보다 앞선다)
+    const pp = atPlace(productProps.get(pd), nauo ? productProps.get(nauo) : undefined);
     if (pp) n.props = pp;
-    // 552차: 자리(조립 쓰임)에 붙은 사용자 속성은 그 자리의 줄에만 — 부품 속성 뒤에
-    const at = nauo ? productProps.get(nauo)?.items : undefined;
-    if (at) n.props = { ...pp, items: [...(pp?.items ?? []), ...at] };
     return n;
   };
   const path = new Set<number>();

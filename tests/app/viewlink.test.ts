@@ -5,7 +5,7 @@ import type { ProductNode } from '../../src/app/doc';
 import { multiLabel, subtreeItemIds } from '../../src/app/doc';
 import { revealKey } from '../../src/app/tree';
 import { decodeViewLink, encodeViewLink, type ViewLink } from '../../src/app/viewlink';
-import { fitTokens, resolveTokens, SEL_MAX_CHARS, selectionTokens } from '../../src/app/selink';
+import { fileSkip, fitTokens, resolveTokens, SEL_MAX_CHARS, selectionTokens } from '../../src/app/selink';
 
 const N = (name: string, meshIds: string[] = [], children: ProductNode[] = [], lineIds?: string[]): ProductNode => ({ name, productId: name, meshIds, children, ...(lineIds ? { lineIds } : {}) });
 
@@ -203,7 +203,7 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
     const body = /\n {2}async applyViewLink\(link: ViewLink\): Promise<boolean \| 'missing' \| 'partial' \| undefined> \{\n([\s\S]*?)\n {2}\}\n/.exec(app)?.[1];
     expect(body).toContain('const sel = await this.linker(() => this.applyViewLink(link));');
     expect(body).toContain('if (!sel || this.doc !== d) return;');
-    expect(body).toContain('const r = link.sel ? sel.resolveTokens(d.products, link.sel) : null;');
+    expect(body).toContain('const r = link.sel ? sel.resolveTokens(d.products, link.sel, skip) : null;');
     type Run = (this: object, link: ViewLink | null, screenAxis: () => boolean, reveal: typeof revealKey, label: typeof multiLabel) => Promise<void>;
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => Run;
     const run = new AsyncFunction('link', 'screenAxis', 'revealKey', 'multiLabel', body!);
@@ -245,7 +245,7 @@ describe('149차: 열린 문서에 받은 보기 링크의 격리(README 「보�
         },
         // 앱 linker 꼴: 받으면 낱말 모듈, 받지 못하면 알림(다시 시도는 링크를 처음부터 다시 적용)을 띄우고 undefined
         linker: (retry: () => unknown) => {
-          if (!fails) return Promise.resolve({ resolveTokens });
+          if (!fails) return Promise.resolve({ fileSkip, resolveTokens });
           log.push(`알림(다시 시도 ${typeof retry})`);
           return Promise.resolve(undefined);
         },

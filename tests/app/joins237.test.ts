@@ -220,6 +220,8 @@ const JOINS: Record<string, number> = {
   "app/explodetool.ts tmpl ', '": 1,
   // 뺌: 측정 기록 CSV 파일 글(524차: 넓이 · 둘레 머리 칸 단위 「넓이 (mm²)」 · 「둘레 (mm)」, 원환 줄 단위 「mm (R)」 — 지름 줄 「mm (Ø)」 꼴)
   "app/export.ts tmpl ' ('": 5,
+  // 553차: 부품표 CSV의 머리 줄 「이름 (단위)」 — 이름만 번역기로 옮기고 단위는 그대로(측정 기록 CSV 머리와 같은 꼴)
+  "app/bom.ts tmpl ' ('": 4,
   // 사전 안: 먼 모형의 STL 옮김 알림 틀 「…(X {0} · Y {1} · Z {2}만큼)…」(통째 열쇠 — 515차)
   "app/export.ts tmpl ' · '": 2,
   // 뺌: 압축 꼴 「ZIP → gzip」(코드 이름)·파일 머리 값(파일 글), 사전 안: 크기 「{0} ({1} 바이트)」(zh·ja 「（」), 둠: 압축 칸 「ZIP · 항목 이름」
@@ -298,11 +300,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 549차: 이름이 같은 간섭 쌍에 붙이는 자리 셋(panelview.ts partPlaces — 「부품 · 자리」 · 「윗조립 › 부품」 · 「이름 (2)」, join 1 · tmpl 2) 109 → 112
   // 550차: PMI 값 글(한계 · 적힌 뜻 · 단위 길이마다 — join 1 · tmpl 3) 112 → 116
   // 552차: 변환 쪽 제목의 숨긴 형상 조각 하나(piece 1) · 속성 이름 「정의 · 값 이름」(tmpl 1) 116 → 118
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 118자리(piece 23·join 22·tmpl 73), 새 자리는 판정과 함께 표에', () => {
+  // 553차: 부품표 CSV의 머리 줄 단위 괄호(bom.ts — tmpl 4) 118 → 122
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 122자리(piece 23·join 22·tmpl 77), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([23, 22, 73]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([23, 22, 77]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

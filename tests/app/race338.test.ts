@@ -51,8 +51,8 @@ const textOf = (f: string): string => TS.find(([p]) => p === f)?.[1] ?? read(f);
 const WAIT = /await import\(|await this\.|fetch\(|postMessage|onmessage|onerror|\.then\(/;
 /** 파일 → 기다림 줄 수(338차 표 — 79줄·8파일, 주석 줄 7: app 둘·client 하나·protocol 넷) */
 const WAITS: Record<string, number> = {
-  // 535차: 첫 문서 load가 코어를 받으면 3D 보기를 만들어 보는 줄(A15) 53 → 54. 551차: 숨긴 형상도 보이기(A16) 54 → 55
-  [APP]: 55,
+  // 535차: 첫 문서 load가 코어를 받으면 3D 보기를 만들어 보는 줄(A15) 53 → 54. 551차: 숨긴 형상도 보이기(A16) 54 → 55. 553차: 부품표 CSV의 조각 받기(C5)·건네기(C6) 55 → 57
+  [APP]: 57,
   [CLIENT]: 7,
   [ENTPICK]: 3,
   [EXACTD]: 1,
@@ -107,6 +107,9 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C1', ['막음', '사실'], [[IMAGEDLG, /closeDialog\(\);\s*save\(\{ \.\.\.o \}\);/], [MENU, /closeMenu\(\);\s*if \(hadFocus\) back\(\);[\s\S]{0,500}it\.run\(\);/]]],
   ['C2', ['막음', '사실'], [[APP, /const x = await this\.exporter\(\(\) => this\.exportMesh\(format, which\)\);\s*if \(!x\) return;/]]],
   ['C3', ['막음', '사실'], [[APP, /const x = await this\.exporter\(\(\) => this\.copyMeasureCsv\(\)\);\s*if \(!x\) return;/], [APP, /const x = await this\.exporter\(\(\) => this\.copyPmiCsv\(\)\);\s*if \(!x\) return;/]]],
+  // 553차: 부품표 CSV — 조각을 받거나 부피 적분이 끝나기를 기다리는 사이 다른 파일을 열면 그만두고(적분을 멈춰도 ended가 풀려 매달리지 않는다), 다시 눌러도 한 번만
+  ['C5', ['막음', '살아 있음', '깃발'], [[APP, /const x = await this\.exporter\(\(\) => this\.saveBomCsv\(\)\);\s*if \(!x \|\| this\.doc !== d\) return;/], [APP, /if \(d\.props\.ended\) return;\s*await new Promise<void>\(\(ok\) => \(d\.props\.ended = ok\)\);\s*close\(\);\s*if \(this\.doc !== d\) return;/]]],
+  ['C6', ['사실'], [[APP, /'-parts\.csv'\)\)\) === 'cancelled'\) return;/]]],
   ['C4', ['판단'], [[APP, /void Promise\.all\(\[import\('\.\/export'\), import\('\.\/selink'\), this\.loadExplode\(\)\]\)\.catch\(\(\) => \{\}\);/]]],
   [
     'L1',
@@ -131,20 +134,20 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
 describe('338차 1부: 겹치는 일 표(소스 글)', () => {
   // 파일 주소로 열기(openurl): app.ts 기다림 줄 둘 더(다른 사이트 확인 창 — A10, 주소 열기 끝 — A11) 79 → 81
   // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기(A12)·건네기(A13) 둘 더 81 → 83. 위챗 알림(wechat): 띠 모듈 받기(A14) 83 → 84. 492차 최근 문서 자리 내기 84 → 85.
-  // 535차: 첫 문서 load의 코어 받기 뒤 3D 보기 만들기(A15) 85 → 86. 551차: 숨긴 형상도 보이기(A16) 86 → 87
-  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 87줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
+  // 535차: 첫 문서 load의 코어 받기 뒤 3D 보기 만들기(A15) 85 → 86. 551차: 숨긴 형상도 보이기(A16) 86 → 87. 553차: 부품표 CSV(C5·C6) 87 → 89
+  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 89줄·8파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of TS) {
       const n = t.split('\n').filter((l) => WAIT.test(l)).length;
       if (n) got[f] = n;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 87]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 89]);
   });
 
-  it('사이에 다른 일을 할 수 있는 자리 42(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14, 535차 A15, 551차 A16 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
+  it('사이에 다른 일을 할 수 있는 자리 44(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14, 535차 A15, 551차 A16, 553차 C5·C6 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
     const missing = SITES.flatMap(([id, , proof]) => proof.filter(([f, re]) => !re.test(textOf(f))).map(([f, re]) => `${id} ${f} ${re}`));
     expect(missing, `근거 원문이 없는 자리 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
-    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([42, 42, ['W1', 'L1'], ['C4']]);
+    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([44, 44, ['W1', 'L1'], ['C4']]);
   });
 
   it('워커 같음 확인은 모두 엄격 — 「지금 워커가 있을 때만」 버리는 느슨한 꼴(this.x && this.x !== w — NC 327차 어김) 0, 간섭 검사 워커 둘(소식·오류)·해석 워커 하나', () => {

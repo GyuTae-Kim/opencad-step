@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { stepToScene, type StepMeta } from '../src/index';
-import { createDoc, productAt } from '../src/app/doc';
+import { createDoc, productAt, stepProducts } from '../src/app/doc';
 import { Fmt } from '../src/app/display';
 import { nodePath, partRows, pathText, placementOf } from '../src/app/partinfo';
+import { physProps } from '../src/app/physics';
 import { sampleStepBytes } from '../src/app/sample';
 import { StepFile } from '../src/part21';
 import { densityKgM3, readProductProps } from '../src/props';
@@ -68,15 +69,57 @@ describe('제품 속성(설명·재질·밀도·사용자 속성)', () => {
     const use = at.map((a, i) => w.place(root, part, a, `p-${i}`));
     w.textProperty(part.pd, 'user defined attribute', 'Supplier', 'ACME', ctx);
     w.textProperty(use[1]!, 'user defined attribute', 'Position', 'left', ctx);
-    // 자리의 PRODUCT_DEFINITION_SHAPE에 붙인 것도. 부품 재질 · 밀도로 옮기지는 않는다
+    // 자리의 PRODUCT_DEFINITION_SHAPE에 붙인 것도. 553차: 재질은 그 자리의 재질로(전에는 사용자 속성 줄)
     const pds = use[2]! + 3;
     w.textProperty(pds, 'material property', 'material name', 'Brass', ctx);
     const tree = (stepToScene(w.bytes()).meta as unknown as { products: { children: { props?: unknown }[] }[] }).products[0]!;
     expect(tree.children.map((c) => c.props)).toEqual([
       { items: [['Supplier', 'ACME']] },
       { items: [['Supplier', 'ACME'], ['Position', 'left']] },
-      { items: [['Supplier', 'ACME'], ['material name', 'Brass']] },
+      { items: [['Supplier', 'ACME']], material: 'Brass' },
     ]);
+  });
+
+  it('553차 조립 자리에 붙은 재질 · 밀도는 그 자리에서 부품 것보다 앞선다 — 재질만 다르면 부품 밀도를 쓰지 않고, 사상 항목으로 놓인 자리도, 밀도로 읽지 못한 값은 줄로 남긴다', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const steel = w.product('steel', [cube(w, 10).solid], ctx);
+    const bare = w.product('bare', [cube(w, 10).solid], ctx);
+    w.density(steel.pd, 7850, ctx);
+    w.textProperty(steel.pd, 'material property', 'material name', 'Steel', ctx);
+    const list = [steel, steel, steel, steel, bare, bare];
+    const at = list.map((_, i) => w.ax2([i * 20, 0, 0]));
+    const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+    const use = list.map((p, i) => w.place(root, p, at[i]!, `p-${i}`));
+    w.density(use[1]!, 2700, ctx);
+    w.textProperty(use[1]!, 'material property', 'material name', 'Aluminium', ctx);
+    w.textProperty(use[2]!, 'material property', 'material name', 'Titanium', ctx);
+    w.textProperty(use[3]!, 'material property', 'material name', 'Steel', ctx);
+    w.density(use[5]!, 8500, ctx);
+    w.textProperty(use[4]!, 'material property', 'density', 'heavy', ctx);
+    const s = stepToScene(w.bytes());
+    const kids = stepProducts(s)[0]!.children;
+    expect(kids.map((c) => [c.props?.material, c.props?.density, c.props?.items])).toEqual([
+      ['Steel', 7850, undefined],
+      ['Aluminium', 2700, undefined],
+      ['Titanium', undefined, undefined],
+      ['Steel', 7850, undefined],
+      [undefined, undefined, [['density', 'heavy']]],
+      [undefined, 8500, undefined],
+    ]);
+    // 질량: 1 cm³마다 7.85 g · 2.7 g, 티타늄 자리와 밀도를 모르는 자리는 모름
+    const mass = kids.map((c) => physProps(s.meshes, new Set(c.meshIds), { sceneMm: 1, densityOf: () => c.props?.density }).mass);
+    expect(mass.map((m) => m && +(m * 1000).toFixed(6))).toEqual([7.85, 2.7, null, 7.85, null, 8.5]);
+
+    const v = new StepText();
+    const c2 = v.context();
+    const part = v.product('part', [cube(v, 10).solid], c2);
+    const map = v.add('REPRESENTATION_MAP', `#${part.origin},#${part.rep}`);
+    const items = [0, 20].map((x) => v.add('MAPPED_ITEM', `'',#${map},#${v.ax2([x, 0, 0])}`));
+    const asm = v.product('asm', items, c2, 'SHAPE_REPRESENTATION');
+    const uses = [0, 1].map((i) => v.add('NEXT_ASSEMBLY_USAGE_OCCURRENCE', `'u${i}','u${i}','',#${asm.pd},#${part.pd},$`));
+    v.density(uses[1]!, 2700, c2);
+    expect(stepProducts(stepToScene(v.bytes()))[0]!.children.map((c) => c.props?.density)).toEqual([undefined, 2700]);
   });
 
   it('밀도 단위: g/cm³(밀리·센티), 단위 없는 값은 크기로 짐작', () => {

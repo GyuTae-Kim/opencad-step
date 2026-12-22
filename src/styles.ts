@@ -58,6 +58,8 @@ export interface ContextColor {
   /** 덮어쓸 색(투명도만 바꾸면 null) */
   color: Rgba | null;
   alpha: number;
+  /** 553차: 덮어쓴 자리별 덮어쓰기 사슬의 길이(클수록 앞선다) */
+  rank: number;
 }
 
 export function readStyles(f: StepFile): StyleInfo {
@@ -237,7 +239,13 @@ export function readStyles(f: StepFile): StyleInfo {
     if (!item || !context.length) continue;
     const { rgb, alpha } = styleOf(refList(e.args[1]));
     if (!rgb && alpha >= 1) continue;
-    contextColors.push({ item, context, color: rgb ? [rgb[0], rgb[1], rgb[2], alpha] : null, alpha });
+    // 553차: 덮어쓴 양식 항목(over_ridden_style)이 또 자리별 덮어쓰기면 그보다 앞선다
+    let rank = 0;
+    for (let x = refId(e.args[3]), n = 0; n < 32 && f.typeOf(x) === 'CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM'; n++) {
+      rank++;
+      x = refId(f.get(x)?.args[3]);
+    }
+    contextColors.push({ item, context, color: rgb ? [rgb[0], rgb[1], rgb[2], alpha] : null, alpha, rank });
   }
   const contextHidden: StyleInfo['contextHidden'] = [];
   for (const id of f.idsOfType('INVISIBILITY')) {

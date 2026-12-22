@@ -91,9 +91,10 @@ const KINDS: [name: string, re: RegExp][] = [
  * 파일 주소로 열기(openurl): 주소로 연 파일의 「파일 링크 복사」(copyFileLink — 링크 글만, 통계 기록 없음)가 클립보드 쓰기 셋째(2 → 3)
  * 공유용 HTML로 저장(sharehtml): saveShareHtml이 건네기(deliver) 하나·기록(trackExport html) 하나, load가 예제·주소 바이트를 붙잡는 Blob 하나(new Blob — 해석에 넘기기 전 원본),
  * 규격 부품 CAD 쪽 STEP 받기 기록(trackExport step) 하나
+ * 553차 부품표 CSV(saveBomCsv): 기록 · 건네기 · Blob 하나씩(6 → 7, 7 → 8, 4 → 5)
  */
 const SITES: Record<string, number[]> = {
-  [APP]: [2, 3, 1, 1, 6, 7, 4, 1],
+  [APP]: [2, 3, 1, 1, 7, 8, 5, 1],
   [TOOL]: [0, 0, 0, 0, 0, 2, 1, 0],
   [RECENT]: [0, 0, 0, 0, 0, 0, 2, 0],
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 결과 Blob(make.ts — 워커가 준 STL·OBJ 바이트), 내려받기·ZIP 저장(tool.ts — 임시 주소 만들고 거둠·trackExport 둘: 파일 하나·ZIP),
@@ -129,7 +130,8 @@ describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {
       });
     }
     // 파일 주소로 열기(openurl): 파일 링크 복사의 writeText 하나 더(7 → 8). 공유용 HTML로 저장의 deliver 하나 더(8 → 9 — 같은 try 안)
-    expect(calls).toHaveLength(9);
+    // 553차: 부품표 CSV의 deliver 하나 더(9 → 10)
+    expect(calls).toHaveLength(10);
     expect(bad).toEqual([]);
   });
 
@@ -140,13 +142,15 @@ describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {
       app.includes('function exportFailed(e: unknown): string {\n  return `파일로 내보내지 못했습니다: ${failReason(e)}`;'),
       app.match(/this\.toast\(exportFailed\(e\), 'error'\);/g)?.length,
       textOf(TOOL).includes("this.host.toast(`파일로 내보내지 못했습니다: ${failReason(e)}`, 'error');"),
-    ]).toEqual([true, 2, true]);
+    ]).toEqual([true, 3, true]);
     expect(app.split('\n').flatMap((l) => (/\btrackExport\(/.test(l) && !/^\s*import /.test(l) ? [l.trim()] : []))).toEqual([
       "trackExport('png');",
       "trackExport('png');",
       'trackExport(format);',
       "if (ok) trackExport('csv');",
       "if (ok) trackExport('csv');",
+      // 553차 부품표 CSV: 건넨 뒤(취소 아님)
+      "trackExport('csv');",
       // 공유용 HTML로 저장(sharehtml): 건넨 뒤(취소 아님)
       "trackExport('html');",
     ]);
