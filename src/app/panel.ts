@@ -176,11 +176,15 @@ export class Panel {
   /**
    * 고른 탭이 탭 줄 밖이면 줄을 굴려 보이게(52차). 탭을 누르면 줄을 새로 만들어 굴린 자리가 0으로 돌아가, 좁은 화면에서 넘치는 탭 줄의 끝 탭(정보)을 누르면
    * 그 탭이 줄 밖으로 사라졌다. 닫혀 있으면 아무것도 하지 않는다(열 때 다시)
+   * 542차: 탭 다섯이 줄에 다 들지 않으면 좌우 틈을 줄인다(.tight) — 기본 폭 320px 패널에서 영어 · 독일어 끝 탭 「Info」가 반쯤 · 통째로 줄 밖이라 정보 탭이 있는 줄 알 수 없었다
    */
   private showTab(): void {
     const s = this.tabsEl;
     const t = s.querySelector<HTMLElement>('.active');
-    if (t && !this.el.hidden) s.scrollLeft = Math.max(0, t.offsetLeft - s.offsetLeft + t.offsetWidth - s.clientWidth);
+    if (!t || this.el.hidden) return;
+    s.classList.remove('tight');
+    s.classList.toggle('tight', s.scrollWidth > s.clientWidth);
+    s.scrollLeft = Math.max(0, t.offsetLeft - s.offsetLeft + t.offsetWidth - s.clientWidth);
   }
 
   get open(): boolean {

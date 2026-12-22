@@ -79,10 +79,14 @@ export function fitTokens(tokens: readonly string[], max = SEL_MAX_CHARS): { tok
   return { tokens: tokens.slice(0, n), dropped: tokens.length - n };
 }
 
-/** 512차: 격리한 것의 낱말(고른 것과 다를 때 iso:에 — 일부만 담으면 받는 쪽이 다른 그림을 보므로 max자에 다 들지 않으면 null) */
-export function isoTokens(roots: readonly ProductNode[], ids: readonly string[], max: number): string[] | null {
-  const fit = fitTokens(selectionTokens(roots, ids), max);
-  return fit.dropped ? null : fit.tokens;
+/**
+ * 512차: 격리한 것의 낱말(고른 것과 다를 때 iso:에 — 일부만 담으면 받는 쪽이 다른 그림을 보므로 max자에 다 들지 않으면 null).
+ * 542차: as는 격리할 때 무엇으로 골랐는지(나무 마디 열쇠 · 'part' · 'body') — 받는 쪽 격리 띠도 같은 이름이 되게 그 단위까지만 묶는다. 다 들지 않으면 전처럼 끝까지 묶는다
+ */
+export function isoTokens(roots: readonly ProductNode[], ids: readonly string[], max: number, as?: string): string[] | null {
+  const unit = as === 'part' || as === 'body' ? as : undefined;
+  const fit = fitTokens(as && !unit ? [as] : selectionTokens(roots, ids, unit), max);
+  return !fit.dropped ? fit.tokens : unit ? isoTokens(roots, ids, max) : null;
 }
 
 /**

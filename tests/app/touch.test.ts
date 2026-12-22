@@ -378,6 +378,50 @@ describe('패널 탭 줄: 고른 탭을 보이게', () => {
     expect(sl).toBe(3 * W + W - CW);
   });
 
+  it('542차: 줄에 다 들지 않으면 좌우 틈을 줄여(tight) 끝 탭까지 보이고, 다 들면 붙이지 않는다', () => {
+    const size = (k: 'clientWidth' | 'scrollWidth', v: (tight: boolean) => number) =>
+      Object.defineProperty(strip, k, { configurable: true, get: () => v(strip.classList.contains('tight')) });
+    const host = new Proxy({ fmt: new Fmt('mm'), isVisible: () => true, groups: () => [] } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : () => {}) }) as unknown as PanelHost;
+    const panel = new Panel(host);
+    const strip = panel.el.querySelector<HTMLElement>('.tabs')!;
+    panel.show(createDoc('l.stp', 1, { scene: { meshes: [], lines: [], meta: { products: [], layers: [], pmi: { presentations: [] } } }, ms: 1 } as unknown as ParseResult));
+    size('clientWidth', () => 275);
+    // 일본어 1280px: 탭 다섯 336px(61px 넘침) → 틈을 줄이면 266px. 줄인 뒤에 다시 재도(탭 바꾸기 · 닫았다 열기) 그대로다
+    size('scrollWidth', (tight) => (tight ? 275 : 336));
+    for (let i = 0; i < 2; i++) {
+      panel.setOpen(true);
+      expect(strip.classList.contains('tight')).toBe(true);
+    }
+    size('scrollWidth', () => 275);
+    panel.setOpen(true);
+    expect(strip.classList.contains('tight')).toBe(false);
+  });
+
+  it('542차: 네 언어의 탭 줄 · 그림 저장 값 · 이름 거르기 안내가 칸에 든다(글 폭 어림 — 13px 라틴 5.65px, 전각 13px)', async () => {
+    const { translate } = await import('../../site/i18n.mjs');
+    const wide = (s: string, px = 13) => ([...s].reduce((n, ch) => n + (ch.codePointAt(0)! >= 0x2e80 ? 13 : 5.65), 0) * px) / 13;
+    const LANGS = ['en', 'ja', 'zh-CN', 'de'];
+    const t = (key: string, lang: string) => String(translate(key, lang)).trim();
+    // 넓은 화면 패널 320px: 테두리 1 + 머리 여백 10 + 틈 4 + 닫기 30 → 탭 줄 275px. 줄인 틈 5px
+    const pad = parseFloat(/\.tabs\.tight \.tab \{\s*padding-inline: (\d+)px;/.exec(css)![1]!);
+    const over: string[] = [];
+    for (const lang of LANGS) {
+      const tabs = ['제품', '속성', '레이어 3개', 'PMI', '정보'].reduce((n, k) => n + wide(k === '레이어 3개' ? t('레이어 {0}개', lang).replace('{0}', '3') : t(k, lang)) + 2 * pad, 0);
+      if (tabs > 275) over.push(`${lang} 탭 줄 ${tabs}`);
+      // 이름 거르기 칸: 375px 시트에서 보이는 글 자리 251px(찾기 칸의 지우기 단추 자리를 뺌. 자리 글은 손가락 기기에서도 13px — 아래 규칙)
+      const find = wide(t('이름·자리 이름·제품 번호로 거르기', lang));
+      if (find > 250) over.push(`${lang} 이름 거르기 ${find}`);
+      for (const key of ['측정·좌표축·단면 표시 담기', '형상만', '화면 바탕', '투명(PNG 알파)']) {
+        // 그림 저장 상자: 420px 상자에서 이름 옆 값 칸 글 자리 246px(13px 글), 375px 화면은 이름 밑 한 칸이라 277px(16px 글)
+        if (wide(t(key, lang)) > 246 || wide(t(key, lang), 16) > 277) over.push(`${lang} ${key}`);
+      }
+    }
+    expect(over).toEqual([]);
+    expect(css).toMatch(/@media \(max-width: 479\.98px\) \{\s*\.dlg\.image \.dlg-row \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(mediaRules(/^\(pointer:\s*coarse\)$/).filter((x) => x.sel === '.tree-filter::placeholder').map((x) => x.style.getPropertyValue('font-size'))).toEqual(['13px']);
+    expect(readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8')).toMatch(/'그림 저장',[\s\S]{0,260}\{ cls: 'image' \}/);
+  });
+
   it('영어·독일어 정보 탭은 낱말 하나 "Info"(앱 안내 글이 부르는 이름과 같게)', async () => {
     const { translate } = await import('../../site/i18n.mjs');
     expect(translate('정보', 'en').trim()).toBe('Info');
@@ -389,8 +433,9 @@ describe('패널 탭 줄: 고른 탭을 보이게', () => {
   it('56차: 도구 막대 이름표는 그 언어의 이름표가 다 들어가는 폭보다 좁으면 숨긴다(오른쪽 단추가 화면 밖으로 밀리지 않게)', () => {
     // 헤드리스 Chrome 1280px에서 잰 도구 막대 길이(이름표를 다 보일 때): 한국어 1,247·중국어 1,279·영어 1,515·일본어 1,537·독일어 1,719px —
     // 전에는 920px 이하에서만 숨겨 1024px 한국어와 1280px 영어·일본어·독일어에서 측정·내보내기·패널 단추가 화면 밖이었다
-    const need: [string, number][] = [['.toolbar .btn-label', 1247], [':lang(zh) .toolbar .btn-label', 1279], [':lang(en) .toolbar .btn-label', 1515],
-      [':lang(ja) .toolbar .btn-label', 1537], [':lang(de) .toolbar .btn-label', 1719]];
+    // 542차: 이름표는 고른 표시 방식 · 고르기 단위를 따라 바뀐다 — 가장 긴 이름을 고른 막대로(「숨은선 제거」 꼴 · 가장 긴 고르기 단위, 처음 값 1,248 · 1,292 · 1,515 · 1,537 · 1,725)
+    const need: [string, number][] = [['.toolbar .btn-label', 1259], [':lang(zh) .toolbar .btn-label', 1314], [':lang(en) .toolbar .btn-label', 1551],
+      [':lang(ja) .toolbar .btn-label', 1563], [':lang(de) .toolbar .btn-label', 1781]];
     const rules = mediaRules(/max-width/);
     for (const [sel, width] of need) {
       // 폭 하나로만 거는 규칙 가운데 가장 넓은 것(휴대폰 규칙 "(max-width: 759.98px), (pointer: coarse) and …"은 따로)

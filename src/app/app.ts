@@ -2134,6 +2134,7 @@ export class StepApp {
     if (!on) d.vis.setUser(ids, false);
     else if (d.vis.show(ids, !all)) {
       d.isoLabel = this.pickLabel(d, [...d.vis.isolated!]);
+      d.isoAs = 'part';
       this.syncIsolate();
     }
     this.applyVisibility(ids);
@@ -2238,16 +2239,17 @@ export class StepApp {
       this.toast('먼저 부품을 고르십시오(3D에서 누르거나 모델 트리에서).');
       return false;
     }
-    this.isolate(ids, this.selectionName(d), mode);
+    this.isolate(ids, this.selectionName(d), mode, this.pickedAs(d));
     return true;
   }
 
   /** 격리 걸기(고른 것 — isolateSelection, 보기 링크가 담은 것 — applyViewLink) */
-  private isolate(ids: readonly string[], label: string, mode: 'hide' | 'dim' = 'hide'): void {
+  private isolate(ids: readonly string[], label: string, mode: 'hide' | 'dim', as: string): void {
     const d = this.doc!;
     // 512차: 숨긴 것을 모델 트리·보기 링크·간섭 쌍에서 골라 격리하면 빈 화면이었다 — 격리할 것이 하나도 보이지 않으면 보이게(레이어로 꺼졌으면 알림)
     if (!ids.some((id) => d.vis.visible(id))) this.setItemsVisible(ids, true);
     d.isoLabel = label;
+    d.isoAs = as;
     if (mode === 'dim') {
       d.dim = new Set(ids);
       this.applyLooks();
@@ -3132,6 +3134,7 @@ export class StepApp {
         this.imageOpts = o;
         void this.saveImage(o);
       }),
+      { cls: 'image' },
     );
   }
 
@@ -3331,7 +3334,7 @@ export class StepApp {
     else if (d && ids.length && sel) {
       // 541차: 낱말은 이름표가 센 단위(부품 · 바디)까지만 묶어 받는 쪽도 같은 이름 — 다 들지 않으면 예전처럼 조립까지 묶어 더 담는다
       const words = (unit?: 'part' | 'body') => sel.fitTokens(sel.selectionTokens(d.products, ids, unit));
-      let fit = words(!d.items || d.items.bodies ? 'body' : 'part');
+      let fit = words(this.pickedAs(d) as 'part' | 'body');
       if (fit.dropped && d.items) fit = words();
       if (fit.tokens.length) link.sel = fit.tokens;
       if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length + pickedPmi.length;
@@ -3354,7 +3357,7 @@ export class StepApp {
     let isoCut = false;
     if (iso && (link.sel || link.psel) && !this.isoApart(d!)) link[way] = true;
     else if (iso && sel) {
-      const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length);
+      const t = sel.isoTokens(d!.products, [...iso], 1940 - viewUrl(base, link).length, d!.isoAs);
       if (t?.length) link[way] = t;
       // 517차: 격리한 표현 PMI도(나무 낱말에 들지 않는다 — 전에는 PMI만 격리하면 격리가 빠지고, 부품과 함께면 받는 쪽이 그 PMI를 숨겼다). 다 들어가야 담는다
       const pk = way === 'iso' ? 'piso' : 'pdim';
@@ -3453,6 +3456,11 @@ export class StepApp {
     for (const x of want) set.add(x);
     this.applyVisibility();
     this.panel.onVisibility();
+  }
+
+  /** 고른 것의 이름표가 세는 단위(보기 링크 낱말 — 541차 · 격리 542차): 나무 마디 열쇠, 바디 하나 · 바디로 모은 것이면 'body', 그 밖의 묶음은 'part' */
+  private pickedAs(d: StepDoc): string {
+    return d.selKey ?? (!d.items || d.items.bodies ? 'body' : 'part');
   }
 
   /** 격리 중(이것만 보기 · 나머지 흐리게)이고 격리한 것이 지금 고른 것과 다른지(보기 링크 — 512차) */
@@ -3637,8 +3645,11 @@ export class StepApp {
     } else this.clearSelection(); // 518차: 링크에 고른 것이 없거나 이 문서에서 하나도 풀리지 않음 — 앞서 고른 것을 남기지 않는다
     // 격리는 링크대로: 열린 문서에서 해시만 바뀌어도 앞서 한 격리를 풀고 링크의 고른 것으로 다시
     if (own || pmiIsoSpans || picks.length || !iso) this.unisolate();
-    if (pmiIso.length) this.isolate([...(own?.ids ?? []), ...pmiIso], this.pickLabel(d, [...(own?.ids ?? []), ...pmiIso]), mode);
-    else if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids) } }), mode);
+    // 542차: 바디 낱말뿐이면 바디로 센다(고른 것의 541차와 같음 — 옛 링크의 바디 낱말은 부품의 일부라 전과 같은 이름)
+    const isoAs = own?.key ?? (isoTokens?.every((t) => t.includes('.')) ? 'body' : 'part');
+    const isoUnit = isoAs === 'body' ? 'body' : 'part';
+    if (pmiIso.length) this.isolate([...(own?.ids ?? []), ...pmiIso], this.pickLabel(d, [...(own?.ids ?? []), ...pmiIso], isoUnit), mode, isoUnit);
+    else if (own?.ids.length) this.isolate(own.ids, this.selectionName({ ...d, selKey: own.key ?? null, pick: null, body: own.body ?? null, items: own.key || own.body ? null : { ids: own.ids, label: multiLabel(d.products, own.ids, isoUnit) } }), mode, isoAs);
     else if (iso === true && picks.length) this.isolateSelection(mode);
     // 격리할 것이 모두 숨어 격리가 보이게 했어도 링크의 숨김대로(보낸 쪽이 격리한 뒤 숨겼다)
     this.putVis(d.vis.userHidden, hid);

@@ -127,7 +127,7 @@ describe('쓰는 곳이 없는 사전 항목(201차)', () => {
     for (const code of LANGS) expect(sourceMessage(catalogs[code]!['면 고르기']!), code).toBe('면 고르기');
     for (const code of ['en', 'ja'] as const) expect(sourceMessage(catalogs[code]!['작성자']!), code).toBe('작성자');
     for (const code of ['zh-CN', 'de'] as const) expect(sourceMessage(catalogs[code]!['레이어']!), code).toBe('레이어');
-    // 중국어 바디·솔리드·엔티티는 모두 实体(213차 근거 없음 — 남은 겹침), 사전 차례의 뒤 열쇠
-    expect(sourceMessage(catalogs['zh-CN']!['바디']!)).toBe('엔티티');
+    // 중국어 바디·솔리드·엔티티는 모두 实体였다(213차 겹침) — 542차에 主体·实体主体·实体로 갈라 저마다 제 원문으로
+    for (const key of ['바디', '솔리드', '엔티티']) expect(sourceMessage(catalogs['zh-CN']![key]!), key).toBe(key);
   });
 });
