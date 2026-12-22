@@ -6,7 +6,7 @@
  * - `0/2.3` — 마디 0/2에 바로 놓인 셋째 형상 항목(1부터 — 입체 다음 선 형상 차례: 입체가 둘이면 `0/2.3`은 첫 선 형상, 나무의 몸체 줄 하나).
  *   예전 앱은 입체 차례만 알아 선 형상 낱말은 빈 고르기로 건너뛴다(다른 낱말은 그대로)
  * - `0/2/4-9`·`0/2.1-3` — 이웃한 형제 마디(넷째~열째)·몸체를 줄여 쓴 것
- * 마디 아래 형상을 모두 골랐으면 그 마디 하나로 쓰고(위로 올라가며 묶는다), 나무에 없는 항목(표현 PMI 선 등)은 담지 않는다.
+ * 마디 아래 형상을 모두 골랐으면 그 마디 하나로 쓰고(위로 올라가며 묶는다 — 541차: 여러 개로 고른 것은 센 단위인 부품 · 바디까지만), 나무에 없는 항목(표현 PMI 선 등)은 담지 않는다.
  * 너무 길면(기본 1,500자 넘음) 나무 차례로 앞의 것만 담는다 — 받는 쪽 주소 길이 한도(메신저·메일)에 걸리지 않게.
  */
 import { nodeItems, productAt, pushAll, subtreeItemIds, type ProductNode } from './doc';
@@ -16,15 +16,18 @@ export const SEL_MAX_CHARS = 1500;
 
 /**
  * 고른 항목 id → 나무 자리 낱말(나무 차례, 통째 고른 마디는 묶고 이웃은 줄여 쓴다).
- * 540차: body면 바디 하나로 고른 것이라 마디로 묶지 않는다 — 전에는 바디가 하나뿐인 부품의 바디가 `0/1`이 되어 받는 쪽이 부품을 골랐다(이제 `0/1.1`)
+ * unit은 고른 것의 이름표가 세는 단위 — 받는 쪽도 같은 이름이 되게 그 단위까지만 묶는다(없으면 끝까지 묶음 — 격리 · 숨김):
+ * - 'body': 마디로 묶지 않는다. 540차 바디 하나 — 전에는 바디가 하나뿐인 부품의 바디가 `0/1`이 되어 받는 쪽이 부품을 골랐다(이제 `0/1.1`). 541차 바디 여럿 · PMI와 함께 고른 바디도
+ * - 'part': 부품(형상이 바로 놓인 마디)까지만. 541차 — 전에는 조립 하나의 부품을 모두 고른 「부품 N개」가 조립 낱말 하나가 되어 받는 쪽이 그 조립을 골랐다
  */
-export function selectionTokens(roots: readonly ProductNode[], ids: readonly string[], body = false): string[] {
+export function selectionTokens(roots: readonly ProductNode[], ids: readonly string[], unit?: 'part' | 'body'): string[] {
   const set = new Set(ids);
   const visit = (n: ProductNode, key: string): { full: boolean; any: boolean; out: string[] } => {
     const out: string[] = [];
     let full = true;
     let any = false;
-    nodeItems(n).forEach((id, i) => {
+    const own = nodeItems(n);
+    own.forEach((id, i) => {
       if (set.has(id)) {
         out.push(`${key}.${i + 1}`);
         any = true;
@@ -36,7 +39,7 @@ export function selectionTokens(roots: readonly ProductNode[], ids: readonly str
       any ||= r.any;
       pushAll(out, r.out);
     });
-    return full && any && !body ? { full, any, out: [key] } : { full, any, out };
+    return full && any && unit !== 'body' && (!unit || own.length) ? { full, any, out: [key] } : { full, any, out };
   };
   const tokens: string[] = [];
   roots.forEach((r, i) => pushAll(tokens, visit(r, String(i)).out));

@@ -84,6 +84,8 @@ export interface ItemSelection {
   label: string;
   /** 318차: 삼각형 범위로 칠한 묶음(의미 PMI 면·간섭 쌍) — 다시 삼각화하면 범위가 달라 carryDocState가 잇지 않는다 */
   ranges?: true;
+  /** 541차: 바디 단위로 모은 묶음(이름표 「바디 N개」) — 보기 링크도 바디 낱말로 담는다 */
+  bodies?: true;
 }
 
 /** 정보 탭·상태 막대에 쓰는 meta 요약 */
@@ -870,7 +872,7 @@ export function carryDocState(from: StepDoc, to: StepDoc): void {
   // 318차(WCAG 3.3.7): 여러 개 고르기·레이어·PMI 목록에서 고른 묶음과 「더 보기」로 늘린 나무 줄 수도 잇는다 — 전에는 곡면 품질을 바꾸면 풀려 다시 골라야 했다.
   // 같은 파일이라 그물·선 id가 같다(없어진 id는 뺀다). 삼각형 범위로 칠한 묶음(ranges)은 새 삼각형에서 범위가 달라 잇지 않는다
   const items = from.items && !from.items.ranges ? from.items.ids.filter((id) => ids.has(id)) : [];
-  if (items.length) to.items = { ids: items, label: from.items!.label };
+  if (items.length) to.items = { ...from.items!, ids: items };
   to.treeLimit = from.treeLimit;
   for (const id of from.vis.userHidden) if (ids.has(id)) to.vis.userHidden.add(id);
   to.vis.layerHidden.clear();

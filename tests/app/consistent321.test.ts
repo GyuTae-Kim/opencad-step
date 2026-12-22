@@ -78,7 +78,7 @@ const DICT: { group: string; keys: string[]; core: Record<Lang, RegExp> }[] = [
   { group: '다시 하기', keys: ['다시 하기', '손질 다시 하기', REDO_TIP], core: { en: /\bRedo\b/, ja: /やり直/, 'zh-CN': /重做/, de: /wiederholen/i } },
   { group: '내보내기', keys: ['내보내기', '내보내기…', '손질 내보내기(JSON 파일)', '파일로 내보내기'], core: { en: /\bExport/, ja: /書き出/, 'zh-CN': /导出/, de: /[Ee]xportieren/ } },
   { group: '복사', keys: ['보기 링크 복사', '측정 기록 CSV 복사', 'PMI 표 CSV 복사'], core: { en: /\bCopy\b/, ja: /コピー/, 'zh-CN': /复制/, de: /kopieren/ } },
-  { group: '격자(F7)', keys: ['격자', '바닥 격자 (F7)', START_HINT], core: { en: /Grid/, ja: /グリッド/, 'zh-CN': /网格/, de: /[Rr]aster/ } },
+  { group: '격자(F7)', keys: ['격자', '바닥 격자 (F7)', START_HINT], core: { en: /Grid/, ja: /グリッド/, 'zh-CN': /栅格/, de: /[Rr]aster/ } },
   { group: '속성', keys: ['속성', '고른 부품의 속성', '부품 속성'], core: { en: /Properties/i, ja: /プロパティ/, 'zh-CN': /属性/, de: /[Ee]igenschaften/ } },
   { group: '여러 개 고르기', keys: ['여러 개 고르기', '여러 개 고르기 끝내기', '여러 개 고르기: 누르면 더하고, 다시 누르면 뺍니다'], core: { en: /Multi-select/i, ja: /複数選択/, 'zh-CN': /多选/, de: /Mehrfachauswahl/ } },
 ];

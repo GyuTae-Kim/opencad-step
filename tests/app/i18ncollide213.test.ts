@@ -59,6 +59,8 @@ const KNOWN: Record<Lang, [value: string, keys: string[], split: Lang[], why: Wh
     ['Minor radius', ['작은 반지름', '짧은 반지름'], ['ja', 'zh-CN', 'de'], '근거 없음'],
     // 밀도 고르기 빈 항목 ↔ 회전 없음(ja 選択しない·なし, de Keiner·Keine)
     ['None', ['고르지 않음', '없음'], ['ja', 'zh-CN', 'de'], '근거 없음'],
+    // 541차: 맞춰 보기(문맥 메뉴 — 고른 것에 맞춤) Zoom to fit → 같은 명령의 긴 이름과 같은 값(zh 전례)
+    ['Zoom to selection', ['고른 것으로 맞춰 보기', '맞춰 보기'], ['ja', 'de'], '같은 명령'],
     ['Selected: {0}', ['고른 것: {0}', '가상 커서 알림 — 골랐습니다: {0}'], ['ja', 'zh-CN'], '틀'],
   ],
   ja: [
@@ -77,7 +79,7 @@ const KNOWN: Record<Lang, [value: string, keys: string[], split: Lang[], why: Wh
     ['实体', ['바디', '솔리드', '엔티티'], ['en', 'ja', 'de'], '근거 없음'],
     ['正视', ['정면', '정면으로 보기'], ['ja', 'de'], '같은 명령'],
     ['线框', ['와이어', '와이어프레임'], ['en', 'ja', 'de'], '그리는 쪽이 이김'],
-    ['缩放到所选', ['고른 것으로 맞춰 보기', '맞춰 보기'], ['en', 'ja', 'de'], '같은 명령'],
+    ['缩放到所选', ['고른 것으로 맞춰 보기', '맞춰 보기'], ['ja', 'de'], '같은 명령'],
   ],
   de: [
     ['Aktionen', ['작업', '작업 메뉴'], ['ja', 'zh-CN'], '같은 명령'],
@@ -114,7 +116,7 @@ describe('같은 언어 안 겹친 값 — 목록 고정(213차)', () => {
     }
     // zh 「숨김」(레이어 표 칩 — 파일이 숨긴 레이어의 상태): 같은 사전의 상태 글은 已(고른 것·잠금·완료·스냅 켬/끔). 할 일 「숨기기」는 隐藏 그대로
     expect([zh['고른 것'], zh['잠금'], zh['완료']]).toEqual(['已选', '已锁定', '已完成']);
-    expect(Object.entries(zh).filter(([k]) => /^스냅 (켬|끔): /.test(k)).map(([, v]) => v.slice(0, 5))).toEqual(['吸附已开启', '吸附已关闭']);
+    expect(Object.entries(zh).filter(([k]) => /^스냅 (켬|끔): /.test(k)).map(([, v]) => v.slice(0, 5))).toEqual(['捕捉已开启', '捕捉已关闭']);
     expect(zh['숨기기']).toBe('隐藏');
     // 단계 표(format.ts STAGES — 해석 일이 넘기는 단계 이름 → 여는 중 덮개 글): zh 단계 이름은 正在 없이, 덮개 글은 正在…; de 덮개 글은 「… wird/werden …」
     const stages = readFileSync(join(__dirname, '../../src/app/format.ts'), 'utf8');

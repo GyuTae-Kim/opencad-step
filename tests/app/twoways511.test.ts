@@ -43,6 +43,8 @@
  *    ㉓ 셈만: 숨긴 쪽이 있는 간섭 쌍을 누른 카메라 — 여러 개로 골라 「맞춰 보기」한 것과 같음(보이는 쪽, 없으면 전체 보기). 어긋남 0.
  * 540차 ㉑에 여러 개 고르기로 하나만 고른 길과 바디가 하나뿐인 부품의 바디를 더함 — 전에는 하나만 골라도 묶음 「부품 1개」(속성 탭은 「여러 개를 골랐습니다」)이고,
  *    하나뿐인 부품의 바디를 받은 링크는 부품을 골랐다(539차 남은 것).
+ * 541차 ㉒에 조립 하나의 부품을 모두 고른 것 · 바디 단위로 바디 둘을 더함 — 전에는 링크 낱말이 조립까지 묶여 받은 쪽이 「부품 2개」 대신 그 조립을 골랐고, PMI와 함께 고른
+ *    하나뿐인 바디는 「부품 1개 · PMI 1개」였다(540차 남은 것). 이제 낱말은 이름표가 센 단위(부품 · 바디)까지만 묶는다.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -1608,6 +1610,8 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     expect(await app.openSample()).toBe(true);
     await settle();
     const [p0, p1] = app.doc!.pmi.presentations.map((p) => p.id);
+    const all = app.doc!.scene.meshes.map((m) => m.id);
+    const pins = selectionItemIds({ products: app.doc!.products, selKey: '0/3', pick: null, items: null });
     /** [상태 막대, 아래 띠 첫 줄, 이것만 보기 격리 띠](격리 띠는 처음 나타나는 띠라 한 번 그린 뒤 — 289차) */
     const read = async (): Promise<string> => {
       const st = bare(root.querySelector('.status-sel')!.textContent!);
@@ -1623,6 +1627,10 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       'PMI 둘': () => (app.toggleInSelection([p0!]), app.toggleInSelection([p1!])),
       '부품 하나 + PMI 둘': () => (app.selectKey('0/0'), app.toggleInSelection([p0!]), app.toggleInSelection([p1!])),
       '바디 단위로 바디 하나 + PMI 하나': () => (app.setPickUnit('body'), app.selectBody('step-2'), app.toggleInSelection([p0!])),
+      // 541차: 조립 하나의 부품을 모두 고른 것(하위 조립 0/3 · 뿌리) · 바디 단위로 바디 둘
+      '하위 조립의 부품 모두': () => (app.setPickUnit('part'), pins.forEach((id) => app.toggleInSelection([id]))),
+      '모든 부품': () => (app.setPickUnit('part'), all.forEach((id) => app.toggleInSelection([id]))),
+      '바디 단위로 바디 둘': () => (app.setPickUnit('body'), pins.forEach((id) => app.toggleInSelection([id]))),
     };
     for (const [name, pick] of Object.entries(mixes)) {
       await reset();
@@ -1635,7 +1643,9 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       await app.applyViewLink(decodeViewLink(hash)!);
       await settle();
       const got = await read();
-      rows.push(`${name}: ${sent}${got === sent ? '' : ` ↔ 받은 링크 ${got}`}`);
+      // 541차: 받은 쪽이 다시 만든 링크도 같은 낱말
+      const again = decodeViewLink(new URL(app.viewLinkUrl(selink).url).hash)!.sel;
+      rows.push(`${name}: ${sent}${got === sent ? '' : ` ↔ 받은 링크 ${got}`}${String(again) === String(decodeViewLink(hash)!.sel) ? '' : ` ↔ 다시 만든 링크 ${again}`}`);
     }
     // 격리한 채 눈으로 부품을 더 켜면 격리 띠가 더한 것까지(512차), PMI도 그대로 센다
     await reset();
@@ -1650,8 +1660,11 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       'PMI 하나: 고른 것: PMI 폭 20 | 고른 PMI 폭 20 · 곡선 주석 | PMI 폭 20',
       'PMI 둘: 고른 것: PMI 2개 | 고른 것 PMI 2개 · 2개 | PMI 2개',
       '부품 하나 + PMI 둘: 고른 것: 부품 1개 · PMI 2개 | 고른 것 부품 1개 · PMI 2개 · 3개 | 부품 1개 · PMI 2개',
-      // 받는 쪽은 바디가 하나뿐인 부품을 부품으로 받는다(보기 링크 낱말 — 149차)
-      '바디 단위로 바디 하나 + PMI 하나: 고른 것: 바디 1개 · PMI 1개 | 고른 것 바디 1개 · PMI 1개 · 2개 | 바디 1개 · PMI 1개 ↔ 받은 링크 고른 것: 부품 1개 · PMI 1개 | 고른 것 부품 1개 · PMI 1개 · 2개 | 부품 1개 · PMI 1개',
+      // 541차 고치기 전: 받은 링크가 「부품 1개 · PMI 1개」, 아래 셋은 그 조립 이름(「핀 묶음 · 핀 묶음-1」 · 「OpenCAD 예제 조립」 · 「핀 묶음 · 핀 묶음-1」)
+      '바디 단위로 바디 하나 + PMI 하나: 고른 것: 바디 1개 · PMI 1개 | 고른 것 바디 1개 · PMI 1개 · 2개 | 바디 1개 · PMI 1개',
+      '하위 조립의 부품 모두: 고른 것: 부품 2개 | 고른 것 부품 2개 · 2개 | 부품 2개',
+      '모든 부품: 고른 것: 부품 5개 | 고른 것 부품 5개 · 5개 | 부품 5개',
+      '바디 단위로 바디 둘: 고른 것: 바디 2개 | 고른 것 바디 2개 · 2개 | 바디 2개',
       '격리 중 눈: 부품 2개 · PMI 2개',
     ]);
     await reset();

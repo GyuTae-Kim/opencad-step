@@ -29,7 +29,7 @@ import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextF
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
-import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, lonePick, multiLabel, productAt, resetSelection, selectedBody, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
+import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
@@ -1896,7 +1896,7 @@ export class StepApp {
     const unit = this.bodyPick ? 'body' : 'part';
     const one = lonePick(d.products, list, unit);
     if (one) Object.assign(d, one);
-    else if (list.length) d.items = { ids: list, label: this.pickLabel(d, list, unit) };
+    else if (list.length) d.items = { ids: list, label: this.pickLabel(d, list, unit), ...(this.bodyPick && { bodies: true }) };
     // 몸체 단위로 3D에서 더한 몸체는 나무에서 그 부품을 펼쳐 몸체 줄을 보인다
     const s = reveal && list.includes(reveal) ? selectFromPick(d.products, d.expanded, reveal, true) : null;
     if (s) d.expanded = s.expanded;
@@ -3329,7 +3329,10 @@ export class StepApp {
     const pickedPmi = d ? ids.filter((id) => d.vis.pmiIds.has(id)) : [];
     if (d?.selKey) link.sel = [d.selKey];
     else if (d && ids.length && sel) {
-      const fit = sel.fitTokens(sel.selectionTokens(d.products, ids, !!selectedBody(d)));
+      // 541차: 낱말은 이름표가 센 단위(부품 · 바디)까지만 묶어 받는 쪽도 같은 이름 — 다 들지 않으면 예전처럼 조립까지 묶어 더 담는다
+      const words = (unit?: 'part' | 'body') => sel.fitTokens(sel.selectionTokens(d.products, ids, unit));
+      let fit = words(!d.items || d.items.bodies ? 'body' : 'part');
+      if (fit.dropped && d.items) fit = words();
       if (fit.tokens.length) link.sel = fit.tokens;
       if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length + pickedPmi.length;
     }
@@ -3624,7 +3627,12 @@ export class StepApp {
         d.expanded = revealKey(d.expanded, r.key);
         this.selectKey(r.key);
       } else if (r?.body && !pmiSel.length) this.selectBody(r.body);
-      else this.selectItems(picks, this.pickLabel(d, picks));
+      else {
+        // 541차: 바디 낱말뿐이면 바디 단위로 모은 것 — 이름표도 바디로 센다(전에는 PMI와 함께 고른 하나뿐인 바디가 「부품 1개」)
+        const bodies = !!link.sel?.every((t) => t.includes('.'));
+        this.selectItems(picks, this.pickLabel(d, picks, bodies ? 'body' : 'part'));
+        if (bodies && d.items) d.items.bodies = true;
+      }
       this.panel.onSelection(true);
     } else this.clearSelection(); // 518차: 링크에 고른 것이 없거나 이 문서에서 하나도 풀리지 않음 — 앞서 고른 것을 남기지 않는다
     // 격리는 링크대로: 열린 문서에서 해시만 바뀌어도 앞서 한 격리를 풀고 링크의 고른 것으로 다시
