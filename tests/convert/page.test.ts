@@ -207,6 +207,17 @@ describe('STEP STL 변환 쪽 화면', () => {
     // 「설정 바꾸기」는 고른 설정 단추로 초점
     t.$<HTMLButtonElement>('#cv-change').click();
     expect(document.activeElement).toBe(t.$('input[name="format"][value="obj"]'));
+    // 552차: 「숨긴 형상도 넣기」도 설정이다 — 켜면 다시 변환, 제목에 이름, 끄면 앞 설정과 같아 단추가 숨는다
+    const hidden = t.$<HTMLInputElement>('input[name="hidden"]');
+    hidden.click();
+    expect(box.hidden).toBe(false);
+    hidden.click();
+    expect(box.hidden).toBe(true);
+    hidden.click();
+    t.$<HTMLButtonElement>('#cv-rerun').click();
+    expect(t.$('#cv-results-title').textContent).toBe('OBJ로 변환 · 곡면 품질 세밀(각 10°) · 숨긴 형상도 넣기');
+    await until(() => work.releases === 3, '숨긴 것까지 다시');
+    expect(work.calls.at(-1)).toEqual(['a.stp', { format: 'obj', quality: 'fine', hidden: true }]);
     t.page.dispose();
   });
 

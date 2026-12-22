@@ -60,7 +60,7 @@ export interface PropsProgress {
 export interface ParseOptions {
   tolerance?: number;
   angleTolerance?: number;
-  /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(scene.ts StepOptions.hidden) */
+  /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(scene.ts StepOptions.hidden). 552차: 변환 쪽은 숨긴 레이어의 그물까지 넣는다(convert/meshjob.ts) */
   hidden?: boolean;
 }
 

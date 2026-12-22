@@ -649,6 +649,45 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     if (!l) return undefined;
     return (l.find((o) => o.need.length > 0 && o.need.every((x) => onPath.has(x))) ?? l.find((o) => o.need.length === 0))?.c;
   };
+  /** 552차: 면을 대상으로 한 자리별 덮어쓰기가 있는지(없으면 자리마다 면 표를 훑지 않는다) */
+  const faceOverrides = [...overridesOf.keys()].some((x) => /(^|_)FACE(_SURFACE)?$/.test(f.typeOf(x)));
+  /** 같은 그물에 같은 면 덮어쓰기를 한 자리끼리 나눠 쓰는 정점 색 */
+  const paintCache = new Map<ItemMesh, Map<string, Float32Array>>();
+  /**
+   * 552차: 이 자리에서 덮어쓴 면(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM의 항목이 ADVANCED_FACE · 삼각형 형식 면)을 칠한 정점 색 — 전에는 표현 · 입체만 보아
+   * 면 하나에 건 자리별 색을 말없이 버렸다. 덮어쓴 면이 없으면 null. 면에 바로 건 것이라 몸 전체 덮어쓰기(body)보다 앞선다. 정점은 면마다 따로다(brep.ts vertsAtFaceStart).
+   * 몸의 투명도만 덮어쓴 자리는 파일의 면 색에도 그 투명도를 준다(전에는 면 색이 있는 부품만 불투명하게 남았다)
+   */
+  const paintFaces = (m: ItemMesh, color: Rgba, body: ContextColor | undefined): Float32Array | null => {
+    const t = m.faceTable;
+    const hit: [number, ContextColor][] = [];
+    if (faceOverrides && t) {
+      for (let k = 0; k < t.stepIds.length; k++) {
+        const o = contextOverride(t.stepIds[k]!);
+        if (o) hit.push([k, o]);
+      }
+    }
+    const base = body?.color ? undefined : m.colors;
+    const fade = base && body ? body.alpha : 1;
+    if (!hit.length && fade >= 1) return null;
+    const key = `${base ? fade : color.join(',')}|${hit.map(([k, o]) => `${k}:${o.color?.join(',') ?? ''}/${o.alpha}`).join(';')}`;
+    let made = paintCache.get(m);
+    if (!made) paintCache.set(m, (made = new Map()));
+    let out = made.get(key);
+    if (out) return out;
+    out = base ? base.slice() : new Float32Array((m.positions.length / 3) * 4);
+    if (!base) for (let v = 0; v < out.length; v += 4) out.set(color, v);
+    else if (fade < 1) for (let v = 3; v < out.length; v += 4) out[v] = Math.min(out[v]!, fade);
+    for (const [k, o] of hit) {
+      for (let i = t!.triStart[k]! * 3; i < t!.triStart[k + 1]! * 3; i++) {
+        const v = m.indices[i]! * 4;
+        if (o.color) out.set(o.color, v);
+        else out[v + 3] = Math.min(out[v + 3]!, o.alpha);
+      }
+    }
+    made.set(key, out);
+    return out;
+  };
   // 549차: 파일이 숨긴 표현 · 사상 항목 · 자리 — 그 아래는 마디(이름)만 두고 그리지 않는다. 전에는 입체 · 선에 바로 건 숨김만 보아, 표현이나 조립의 자리를 숨긴 파일이 다 보였다
   const hiddenAt = new Map<number, number[][]>();
   for (const { item, context } of styles.contextHidden) {
@@ -794,7 +833,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       doubleSided: !m.closed || mirrored(matrix),
     };
     if (m.colors && !ov?.color) mesh.colors = m.colors;
-    if (m.backColor && !ov?.color) mesh.backColor = m.backColor;
+    const painted = paintFaces(m, color, ov);
+    if (painted) mesh.colors = painted;
+    if (m.backColor && !ov?.color) mesh.backColor = ov ? [m.backColor[0], m.backColor[1], m.backColor[2], Math.min(m.backColor[3], ov.alpha)] : m.backColor;
     if (opts.edges !== false && m.edges.length) mesh.edges = m.edges;
     // B-rep 면 그물: 와이어프레임·숨은선에 삼각형 변을 그리지 않고 B-rep 모서리만(코어 0.7.1) — 모서리 없는 매끈한 닫힌 면(원환 고리 등)이
     // 숨은선에서 촘촘한 삼각형 그물로 보이지 않게. 모서리 선을 끈 해석(edges: false)·삼각형 형식·다각 고리 면은 삼각형 변 그대로
@@ -1022,7 +1063,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     repPath.delete(repId);
   };
   const productProps = guard(new Map<number, StepProductProps>(), () => readProductProps(f));
-  const makeNode = (pd: number, instanceName?: string): StepProductNode => {
+  const makeNode = (pd: number, instanceName?: string, nauo = 0): StepProductNode => {
     placed++;
     const pn = productName(pd);
     productCount.set(pd, (productCount.get(pd) ?? 0) + 1);
@@ -1030,6 +1071,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     if (instanceName !== undefined) n.instance = instanceName;
     const pp = productProps.get(pd);
     if (pp) n.props = pp;
+    // 552차: 자리(조립 쓰임)에 붙은 사용자 속성은 그 자리의 줄에만 — 부품 속성 뒤에
+    const at = nauo ? productProps.get(nauo)?.items : undefined;
+    if (at) n.props = { ...pp, items: [...(pp?.items ?? []), ...at] };
     return n;
   };
   const path = new Set<number>();
@@ -1044,7 +1088,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     lostPd.add(pd);
     for (const use of children.get(pd) ?? []) {
       if (full()) break;
-      const child = makeNode(use.child, use.name);
+      const child = makeNode(use.child, use.name, use.nauo);
       node.children.push(child);
       visitLost(use.child, child, depth + 1);
     }
@@ -1069,7 +1113,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       if (consumedNauo.has(use.nauo)) continue;
       if (full()) break;
       const T = nauoTransform(use.nauo, pd, use.child);
-      const child = makeNode(use.child, use.name);
+      const child = makeNode(use.child, use.name, use.nauo);
       node.children.push(child);
       // 405차: 자리 변환을 읽지 못한 쓰임은 마디(이름)만 남기고 그 아래 형상은 빼서 「읽지 못해 뺀 부분」에 센다(전: 부모 원점에 말없이)
       if (!T) {

@@ -1,6 +1,6 @@
 /**
  * 제품 속성: 제품 설명·판(formation)·정의 설명, 재질 이름·밀도, 사용자 속성(PROPERTY_DEFINITION → PROPERTY_DEFINITION_REPRESENTATION
- * → REPRESENTATION의 DESCRIPTIVE·MEASURE·VALUE 표현 항목), MATERIAL_DESIGNATION.
+ * → REPRESENTATION의 DESCRIPTIVE·MEASURE·VALUE·INTEGER·REAL·BOOLEAN 표현 항목), MATERIAL_DESIGNATION.
  *
  * 밀도는 단위(DERIVED_UNIT: 질량¹·길이⁻³, 또는 질량·길이 이름 있는 단위)를 따라 kg/m³로 바꾼다. 단위가 없으면
  * 값 크기로 짐작한다(30보다 작으면 g/cm³, 아니면 kg/m³). 형상 측면(SHAPE_ASPECT)에 붙은 속성(PMI·검증)은 제품 속성으로 치지 않는다.
@@ -140,8 +140,18 @@ function itemValue(f: StepFile, id: number): { name: string; value: string; meas
     const val = v instanceof StepTyped ? v.value : v;
     return { name, value: typeof val === 'string' ? val : typeof val === 'number' ? fmt(val) : '' };
   }
+  // 552차: 정수 · 실수 · 참거짓 값(representation_item + int_literal · real_literal · boolean_literal — 값은 the_value, 여러 갈래로 적으면 literal_number · boolean_literal 칸).
+  // 전에는 읽지 않아 그 속성이 말없이 빠졌다
+  if (['INTEGER_REPRESENTATION_ITEM', 'REAL_REPRESENTATION_ITEM', 'BOOLEAN_REPRESENTATION_ITEM'].some((t) => isA(e, t))) {
+    const v = e.parts ? e.parts.find((p) => p.args.length && /^(LITERAL_NUMBER|INT_LITERAL|REAL_LITERAL|BOOLEAN_LITERAL|(INTEGER|REAL|BOOLEAN)_REPRESENTATION_ITEM)$/.test(p.type))?.args[0] : e.args[1];
+    const b = enumOf(v);
+    return { name: e.parts ? nameOf(e) : text(e.args[0]), value: b === 'T' ? 'TRUE' : b === 'F' ? 'FALSE' : typeof v === 'number' ? fmt(v) : '' };
+  }
   return null;
 }
+
+/** 속성 이름이 아니라 「사용자 속성」이라는 갈래 이름(CAx-IF 사용자 속성 권장 관행) — 이름은 다른 칸에 있다 */
+const generic = (s: string): boolean => /^user[ _-]*defined([ _-]*(attribute|property))?s?$/i.test(s);
 
 /** 밀도 측정값 → kg/m³(단위가 질량·길이⁻³이 아니면 null, 단위가 없으면 값 크기로 짐작) */
 export function densityKgM3(f: StepFile, value: number, unit: number): number | null {
@@ -163,7 +173,14 @@ function definitionPd(f: StepFile, id: number): number {
   return e.type.startsWith('PRODUCT_DEFINITION') && !e.type.startsWith('PRODUCT_DEFINITION_SHAPE') && !e.type.startsWith('PRODUCT_DEFINITION_FORMATION') ? id : 0;
 }
 
-/** 제품 정의 번호 → 속성 */
+/** 552차: 속성 정의가 붙은 조립 자리(NEXT_ASSEMBLY_USAGE_OCCURRENCE — 바로 또는 그 PRODUCT_DEFINITION_SHAPE를 거쳐), 아니면 0. 전에는 자리에 붙은 속성을 말없이 버렸다 */
+function occurrence(f: StepFile, id: number): number {
+  const e = f.get(id);
+  if (e?.type === 'PRODUCT_DEFINITION_SHAPE') return f.typeOf(refId(e.args[2])) === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE' ? refId(e.args[2]) : 0;
+  return e?.type === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE' ? id : 0;
+}
+
+/** 제품 정의 번호 → 속성. 조립 자리 번호(NEXT_ASSEMBLY_USAGE_OCCURRENCE)에는 그 자리에 붙은 속성(items만) */
 export function readProductProps(f: StepFile): Map<number, StepProductProps> {
   const out = new Map<number, StepProductProps>();
   const get = (pd: number) => {
@@ -201,12 +218,15 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
   for (const id of f.idsOfType('PROPERTY_DEFINITION')) {
     const e = f.get(id);
     if (!e) continue;
-    const pd = definitionPd(f, refId(e.args[2]));
+    const own = definitionPd(f, refId(e.args[2]));
+    const pd = own || occurrence(f, refId(e.args[2]));
     if (!pd) continue;
     const pname = text(e.args[0]);
     const pdesc = text(e.args[1]);
-    const label = (pdesc || pname).trim();
+    // 552차: 갈래 이름은 이름으로 쓰지 않는다 — 전에는 설명 칸이 「user defined attribute」이면 그 글이 모든 속성의 이름이 되고 진짜 이름(PROPERTY_DEFINITION.name)은 버려졌다
+    const label = [pdesc, pname].map((s) => s.trim()).find((s) => s && !generic(s)) ?? '';
     const values: string[] = [];
+    const names: string[] = [];
     let measure: { value: number; unit: number } | undefined;
     for (const rid of reps.get(id) ?? []) {
       const r = f.get(rid);
@@ -216,12 +236,15 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
         const v = itemValue(f, it);
         if (!v || !v.value) continue;
         values.push(v.value);
+        // 값의 이름(표현 항목의 name). 설명이 빈 항목은 이름이 곧 값이라 이름으로 치지 않는다
+        const nm = v.name.trim();
+        names.push(nm === v.value || generic(nm) ? '' : nm);
         if (v.measure && !measure) measure = v.measure;
       }
     }
     if (!values.length) continue;
     const p = get(pd);
-    const key = `${pname} ${pdesc}`.toLowerCase();
+    const key = own ? `${pname} ${pdesc}`.toLowerCase() : '';
     if (key.includes('material') && key.includes('name')) p.material = values.join(', ');
     else if (key.includes('density') && measure) {
       const d = densityKgM3(f, measure.value, measure.unit);
@@ -229,7 +252,14 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
         p.density = d;
         p.densityText = values[0];
       }
-    } else (p.items ??= []).push([label, values.join(', ')]);
+    } else {
+      // 552차: 정의에 이름이 없으면 값의 이름을, 한 정의에 이름이 다른 값이 여럿이면 값마다 한 줄로 「정의 · 값 이름」 — 전에는 값의 이름을 버려
+      // 이름 없는 속성이 「user defined attribute」 줄로 겹치거나 뜻 모를 「10 mm, 20 mm」가 되었다
+      const list = (p.items ??= []);
+      const split = values.length > 1 && new Set(names).size === values.length && !names.includes('');
+      if (split) values.forEach((v, i) => list.push([label && label !== names[i] ? `${label} · ${names[i]}` : names[i]!, v]));
+      else list.push([label || (new Set(names).size === 1 ? names[0]! : '') || (pdesc || pname).trim(), values.join(', ')]);
+    }
   }
   // AP214 재질 지정
   for (const id of f.idsOfType('MATERIAL_DESIGNATION')) {

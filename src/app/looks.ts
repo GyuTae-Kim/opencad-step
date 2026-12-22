@@ -37,9 +37,11 @@ export function fileHidden(nodes: readonly ProductNode[]): number | null {
 /** 551차: 마디들 아래에 파일이 숨겨 그리지 않은 형상이 있으면 안내 글, 없거나 그것도 그린 문서면 null */
 export const fileHiddenNote = (d: Pick<StepDoc, 'hiddenShown' | 'products'>, nodes: readonly ProductNode[] = d.products): string | null => (d.hiddenShown || fileHidden(nodes) === null ? null : FILE_HIDDEN_NOTE);
 
-/** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음 id(scene.ts — step-h1 · step-line-h2) */
+/** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음의 id인지(scene.ts — step-h1 · step-line-h2) */
+export const isFileHiddenId = (id: string): boolean => /-h\d+$/.test(id);
+/** 551차: 장면에서 그런 묶음의 id 모두 */
 export const fileHiddenIds = (s: { meshes: readonly { id: string }[]; lines: readonly { id: string }[]; points?: readonly { id: string }[] }): string[] =>
-  [...s.meshes, ...s.lines, ...(s.points ?? [])].map((x) => x.id).filter((id) => /-h\d+$/.test(id));
+  [...s.meshes, ...s.lines, ...(s.points ?? [])].map((x) => x.id).filter(isFileHiddenId);
 
 /** 흐리게 할 때 불투명도 */
 export const DIM_ALPHA = 0.12;

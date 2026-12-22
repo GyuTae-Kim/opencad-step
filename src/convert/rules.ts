@@ -19,14 +19,16 @@ export type MeshQuality = 'normal' | 'fine';
 export interface MeshTarget {
   format: MeshFormat;
   quality: MeshQuality;
+  /** 552차: 파일이 숨긴 형상(INVISIBILITY) · 레이어도 넣는다(켰을 때만 true) */
+  hidden?: true;
 }
 
 /** 처음 고른 설정: STL(이진)·보통 */
 export const DEFAULT_TARGET: MeshTarget = { format: 'stl', quality: 'normal' };
 
 /** 고르기 단추 값 → 설정(모르는 값은 처음 값) */
-export function meshTarget(format: string | undefined, quality: string | undefined): MeshTarget {
-  return { format: format === 'obj' ? 'obj' : 'stl', quality: quality === 'fine' ? 'fine' : 'normal' };
+export function meshTarget(format: string | undefined, quality: string | undefined, hidden = false): MeshTarget {
+  return { format: format === 'obj' ? 'obj' : 'stl', quality: quality === 'fine' ? 'fine' : 'normal', ...(hidden ? { hidden } : {}) };
 }
 
 /** 결과 칸 제목의 형식 글과 곡면 품질 이름(앱 「표시 설정」 곡면 품질과 같은 이름 — 사전에 있는 원문) */
@@ -84,10 +86,15 @@ export function meshFailure(e: unknown): Failure {
   return convertFailure(e);
 }
 
+/** 552차: 숨긴 형상도 넣는 선택의 이름(설정 칸 · 결과 칸 제목) */
+export const HIDDEN_LABEL = '숨긴 형상도 넣기';
+
 /** 해석 워커에 넘길 삼각화 선택(앱 표시 설정의 곡면 품질과 같은 값) */
 export function qualityOptions(q: MeshQuality): ParseOptions {
   return QUALITY_OPTIONS[q];
 }
+/** 설정 → 해석 워커에 넘길 선택(숨긴 형상도 넣으면 앱의 「숨긴 형상도 보이기」와 같은 선택) */
+export const targetOptions = (t: MeshTarget): ParseOptions => (t.hidden ? { ...qualityOptions(t.quality), hidden: true } : qualityOptions(t.quality));
 
 /** 내려받을 파일의 MIME(앱 내보내기와 같다) */
 export const MESH_MIME: Readonly<Record<MeshFormat, string>> = { stl: 'model/stl', obj: 'model/obj' };

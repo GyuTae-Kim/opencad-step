@@ -75,6 +75,62 @@ describe('자리별 색 덮어쓰기(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM)'
     expect(s.meshes[1]!.color.slice(0, 3)).toEqual([0, 1, 0]);
   });
 
+  it('552차 면 하나를 가리킨 덮어쓰기는 그 자리의 그 면만 — 몸 전체 덮어쓰기 · 파일의 면 색보다 앞서고, 투명도만 바꾸면 색은 그대로', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const c = cube(w, 10);
+    const base = w.color(c.solid, [0, 0, 1]);
+    w.color(c.faces[3]!, [0, 1, 0]);
+    const part = w.product('part', [c.solid], ctx);
+    const at = [0, 20, 40, 60, 80].map((x) => w.ax2([x, 0, 0]));
+    const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+    const use = at.map((a, i) => w.place(root, part, a, `p-${i}`));
+    const over = (style: number, item: number, i: number): number => w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${style}),#${item},#${base},(#${use[i]})`);
+    const red = fillStyle(w, [1, 0, 0]);
+    over(red, c.faces[1]!, 1);
+    over(red, c.faces[1]!, 2);
+    // 자리 3: 몸 전체는 노랑, 면 하나만 빨강
+    over(fillStyle(w, [1, 1, 0]), c.solid, 3);
+    over(red, c.faces[1]!, 3);
+    // 자리 4: 초록 면을 반투명하게만
+    const clear = w.add('SURFACE_STYLE_RENDERING_WITH_PROPERTIES', `.NORMAL_SHADING.,$,(#${w.add('SURFACE_STYLE_TRANSPARENT', '0.75')})`);
+    over(w.add('PRESENTATION_STYLE_ASSIGNMENT', `(#${w.add('SURFACE_STYLE_USAGE', `.BOTH.,#${w.add('SURFACE_SIDE_STYLE', `'',(#${clear})`)}`)})`), c.faces[3]!, 4);
+    const s = stepToScene(w.bytes());
+    const meta = s.meta as unknown as { faceTables: { stepIds: Uint32Array; triStart: Uint32Array }[]; meshFaceTable: number[] };
+    /** 그물마다 면 1(덮어쓴 면) · 면 3(파일의 초록 면) · 면 0의 색 — 면의 정점 모두가 같은 색인지도 */
+    const colors = s.meshes.map((m, k) => {
+      const t = meta.faceTables[meta.meshFaceTable[k]!]!;
+      return [1, 3, 0].map((f) => {
+        const i = [...t.stepIds].indexOf(c.faces[f]!);
+        const all = new Set([...m.indices!.slice(t.triStart[i]! * 3, t.triStart[i + 1]! * 3)].map((v) => (m.colors ? [...m.colors.slice(v * 4, v * 4 + 4)] : m.color).join()));
+        return [...all].join('|');
+      });
+    });
+    const [B, G, R, Y] = ['0,0,1,1', '0,1,0,1', '1,0,0,1', '1,1,0,1'];
+    expect(colors).toEqual([[B, G, B], [R, G, B], [R, G, B], [R, Y, Y], [B, '0,1,0,0.25', B]]);
+    // 같은 덮어쓰기를 한 자리끼리는 정점 색 하나를 나눠 쓴다
+    expect(s.meshes[2]!.colors).toBe(s.meshes[1]!.colors);
+    expect(s.warnings ?? []).toEqual([]);
+  });
+
+  it('552차 몸의 투명도만 덮어쓴 자리는 파일의 면 색도 함께 비친다 — 다른 자리는 그대로', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const c = cube(w, 10);
+    const base = w.color(c.solid, [0, 0, 1]);
+    w.color(c.faces[3]!, [0, 1, 0]);
+    const part = w.product('part', [c.solid], ctx);
+    const at = [0, 20].map((x) => w.ax2([x, 0, 0]));
+    const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+    const use = at.map((a, i) => w.place(root, part, a, `p-${i}`));
+    const clear = w.add('SURFACE_STYLE_RENDERING_WITH_PROPERTIES', `.NORMAL_SHADING.,$,(#${w.add('SURFACE_STYLE_TRANSPARENT', '0.75')})`);
+    const style = w.add('PRESENTATION_STYLE_ASSIGNMENT', `(#${w.add('SURFACE_STYLE_USAGE', `.BOTH.,#${w.add('SURFACE_SIDE_STYLE', `'',(#${clear})`)}`)})`);
+    w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${style}),#${c.solid},#${base},(#${use[1]})`);
+    const s = stepToScene(w.bytes());
+    const kinds = s.meshes.map((m) => [...new Set(Array.from({ length: m.colors!.length / 4 }, (_, i) => [...m.colors!.slice(i * 4, i * 4 + 4)].join()))].sort());
+    expect(kinds).toEqual([['0,0,1,1', '0,1,0,1'], ['0,0,1,0.25', '0,1,0,0.25']]);
+  });
+
   it('context가 어느 자리 길에도 없는 것(표현·묶음 등)이면 예전처럼 항목 전체에, 섞여 있으면 길에 있는 것만 맞춘다', () => {
     const build = (ctxOf: (w: StepText, m1: number, src: number) => string) => {
       const w = new StepText();

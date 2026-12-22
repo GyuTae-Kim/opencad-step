@@ -20,6 +20,65 @@ describe('제품 속성(설명·재질·밀도·사용자 속성)', () => {
     expect(props.get(p.pd)).toEqual({ description: 'a test part', material: 'Steel', density: 7850, densityText: '7850 kg·m^-3', items: [['Supplier', 'ACME']] });
   });
 
+  it('552차 사용자 속성: 갈래 이름 「user defined attribute」 대신 정의 · 값의 이름, 정수 · 실수 · 참거짓 값, 한 정의의 여러 값은 이름마다 한 줄', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const p = w.product('part', [cube(w, 1).solid], ctx);
+    const prop = (name: string, desc: string, items: number[], of = p.pd): void => {
+      const def = w.add('PROPERTY_DEFINITION', `'${name}',${desc},#${of}`);
+      w.add('PROPERTY_DEFINITION_REPRESENTATION', `#${def},#${w.add('REPRESENTATION', `'',(${items.map((x) => `#${x}`).join(',')}),#${ctx}`)}`);
+    };
+    const say = (n: string, v: string): number => w.add('DESCRIPTIVE_REPRESENTATION_ITEM', `'${n}','${v}'`);
+    const UDA = 'user defined attribute';
+    prop(UDA, "''", [say('Vendor', 'ACME, "A"')]);
+    prop(UDA, '$', [w.add('INTEGER_REPRESENTATION_ITEM', `'Quantity',12`)]);
+    prop(UDA, '$', [w.add('REAL_REPRESENTATION_ITEM', `'Ratio',0.25`)]);
+    prop(UDA, '$', [w.add('BOOLEAN_REPRESENTATION_ITEM', `'Painted',.F.`)]);
+    // 여러 갈래로 적은 정수
+    prop(UDA, '$', [w.raw(`(EXPRESSION() GENERIC_EXPRESSION() GENERIC_LITERAL() INT_LITERAL() INTEGER_REPRESENTATION_ITEM() LITERAL_NUMBER(7) NUMERIC_EXPRESSION() REPRESENTATION_ITEM('Holes') SIMPLE_GENERIC_EXPRESSION() SIMPLE_NUMERIC_EXPRESSION())`)]);
+    // 이름은 정의에, 갈래 이름은 설명 칸에(거꾸로 적는 꼴도)
+    prop('Finish', `'${UDA}'`, [say('Finish', 'Zinc')]);
+    prop(UDA, "'Supplier'", [say('x', 'Globex')]);
+    // 한 정의에 값 여럿: 이름이 다르면 값마다, 이름이 없거나 같으면 전처럼 한 줄
+    prop('Heat', '$', [say('Method', 'Quench'), say('Hardness', 'HRC 58')]);
+    prop('Notes', '$', [say('', 'one'), say('', 'two')]);
+    // 어디에도 이름이 없으면 갈래 이름이라도
+    prop(UDA, '$', [say('', '=1+2')]);
+    expect(readProductProps(new StepFile(w.bytes())).get(p.pd)?.items).toEqual([
+      ['Vendor', 'ACME, "A"'],
+      ['Quantity', '12'],
+      ['Ratio', '0.25'],
+      ['Painted', 'FALSE'],
+      ['Holes', '7'],
+      ['Finish', 'Zinc'],
+      ['Supplier', 'Globex'],
+      ['Heat · Method', 'Quench'],
+      ['Heat · Hardness', 'HRC 58'],
+      ['Notes', 'one, two'],
+      [UDA, '=1+2'],
+    ]);
+  });
+
+  it('552차 조립 자리에 붙은 사용자 속성은 그 자리의 마디에만, 부품 속성 뒤에', () => {
+    const w = new StepText();
+    const ctx = w.context();
+    const part = w.product('part', [cube(w, 1).solid], ctx);
+    const at = [w.ax2([0, 0, 0]), w.ax2([5, 0, 0]), w.ax2([9, 0, 0])];
+    const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+    const use = at.map((a, i) => w.place(root, part, a, `p-${i}`));
+    w.textProperty(part.pd, 'user defined attribute', 'Supplier', 'ACME', ctx);
+    w.textProperty(use[1]!, 'user defined attribute', 'Position', 'left', ctx);
+    // 자리의 PRODUCT_DEFINITION_SHAPE에 붙인 것도. 부품 재질 · 밀도로 옮기지는 않는다
+    const pds = use[2]! + 3;
+    w.textProperty(pds, 'material property', 'material name', 'Brass', ctx);
+    const tree = (stepToScene(w.bytes()).meta as unknown as { products: { children: { props?: unknown }[] }[] }).products[0]!;
+    expect(tree.children.map((c) => c.props)).toEqual([
+      { items: [['Supplier', 'ACME']] },
+      { items: [['Supplier', 'ACME'], ['Position', 'left']] },
+      { items: [['Supplier', 'ACME'], ['material name', 'Brass']] },
+    ]);
+  });
+
   it('밀도 단위: g/cm³(밀리·센티), 단위 없는 값은 크기로 짐작', () => {
     const w = new StepText();
     const g = w.raw(`(MASS_UNIT() NAMED_UNIT(*) SI_UNIT($,.GRAM.))`);
@@ -30,6 +89,15 @@ describe('제품 속성(설명·재질·밀도·사용자 속성)', () => {
     expect(densityKgM3(f, 2.7, 0)).toBeCloseTo(2700, 9);
     expect(densityKgM3(f, 7850, 0)).toBe(7850);
     expect(densityKgM3(f, -1, 0)).toBeNull();
+    // 552차: 이름 있는 단위(파운드 · 인치 — CONVERSION_BASED_UNIT) 0.2836 lb/in³ = 강 7,850 kg/m³
+    const w2 = new StepText();
+    const kg = w2.raw(`(MASS_UNIT() NAMED_UNIT(*) SI_UNIT(.KILO.,.GRAM.))`);
+    const mm = w2.raw(`(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))`);
+    const dim = w2.add('DIMENSIONAL_EXPONENTS', '0.,0.,0.,0.,0.,0.,0.');
+    const lb = w2.raw(`(CONVERSION_BASED_UNIT('POUND',#${w2.add('MASS_MEASURE_WITH_UNIT', `MASS_MEASURE(0.45359237),#${kg}`)}) MASS_UNIT() NAMED_UNIT(#${dim}))`);
+    const inch = w2.raw(`(CONVERSION_BASED_UNIT('INCH',#${w2.add('LENGTH_MEASURE_WITH_UNIT', `LENGTH_MEASURE(25.4),#${mm}`)}) LENGTH_UNIT() NAMED_UNIT(#${dim}))`);
+    const per = w2.add('DERIVED_UNIT', `(#${w2.add('DERIVED_UNIT_ELEMENT', `#${lb},1.`)},#${w2.add('DERIVED_UNIT_ELEMENT', `#${inch},-3.`)})`);
+    expect(densityKgM3(new StepFile(w2.bytes()), 0.2836, per)).toBeCloseTo((0.2836 * 0.45359237) / 0.0254 ** 3, 6);
   });
 
   it('예제: 나무 마디에 속성과 자리 변환, 속성 줄(경로·재질·밀도·놓인 위치·회전)', () => {

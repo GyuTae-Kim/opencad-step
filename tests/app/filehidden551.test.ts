@@ -231,6 +231,38 @@ describe('551차 실제 앱: 파일이 숨긴 형상도 보이기 · 다시 숨�
     expect([drawn(), app.doc!.hiddenShown]).toEqual([['0', '90'], undefined]);
   });
 
+  it('552차 켠 문서의 나무는 파일이 숨긴 부품 줄에 「숨김」 칩을 그대로 둔다 — 그린 줄이라 흐리지 않고 눈도 듣는다, 모두 숨긴 파일에는 없다', async () => {
+    /** 나무 줄마다 [이름 · 자리, 칩, 줄 이름에 칩이 드는지, 흐린지, 눈을 누를 수 있는지] */
+    const rows = async (): Promise<unknown[][]> => {
+      app.togglePanel(true, false);
+      (app as unknown as { panel: { setTab(t: string): void } }).panel.setTab('tree');
+      await settle();
+      return [...root.querySelectorAll<HTMLElement>('.tree-row')].map((r) => {
+        const chip = r.querySelector('.dim-chip');
+        const eye = r.querySelector<HTMLButtonElement>('.eye')!;
+        return [r.querySelector('.tree-name')!.textContent, chip?.textContent ?? '', !!chip && r.getAttribute('aria-labelledby')!.split(' ').includes(chip.id), r.classList.contains('hidden-node'), !eye.disabled];
+      });
+    };
+    await open('t.stp', bytes());
+    const off = await rows();
+    await app.showFileHidden(true);
+    await settle();
+    const on = await rows();
+    // 숨긴 줄은 끈 때와 같은 줄이고, 켜면 흐리지 않으며 눈이 듣는다
+    const marked = off.filter((r) => r[1]).map((r) => r[0]);
+    expect(marked.length).toBeGreaterThan(0);
+    expect(on.filter((r) => r[1]).map((r) => r[0])).toEqual(marked);
+    expect(off.filter((r) => r[1])).toEqual(marked.map((n) => [n, '숨김', true, true, false]));
+    expect(on.filter((r) => r[1])).toEqual(marked.map((n) => [n, '숨김', true, false, true]));
+    expect(on.filter((r) => !r[1]).map((r) => r[0])).toEqual(off.filter((r) => !r[1]).map((r) => r[0]));
+    // 눈으로 끄면 여느 줄처럼 흐려지고 칩은 그대로
+    app.setItemsVisible(app.doc!.scene.meshes.filter((m) => /-h/.test(m.id)).map((m) => m.id), false);
+    expect((await rows()).filter((r) => r[1])).toEqual(marked.map((n) => [n, '숨김', true, true, true]));
+    await open('u.stp', bytes(true));
+    expect((await rows()).filter((r) => r[1])).toEqual([]);
+    toasts();
+  });
+
   it('형상을 모두 숨긴 파일은 「그릴 형상을 찾지 못했다」 대신 숨긴 형상을 그대로 열고 그렇다고 알린다', async () => {
     const SAY = '파일이 형상을 모두 숨겨 두어(INVISIBILITY) 숨긴 형상까지 읽었습니다';
     await open('c.stp', bytes(true));
