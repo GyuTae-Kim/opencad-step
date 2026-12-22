@@ -427,7 +427,7 @@ const CELLS: Cell[] = [
   { id: 'N8', sel: '.toast', what: '알림(파일 이름 글 틀)', mode: 'wrap' },
   { id: 'N9', sel: '.start-error', what: '시작 화면 오류 줄', mode: 'wrap' },
   { id: 'N10', sel: '.tree-row', what: '모델 트리 줄', mode: 'ellipsis' },
-  { id: 'N13', sel: '.prop-row > .link-btn', what: '간섭 쌍 이름 버튼', mode: 'ellipsis' },
+  { id: 'N13', sel: '.prop-row > .link-btn', what: '간섭 쌍 이름 버튼(549차: 자리까지 붙어 길어 줄을 바꿔 끝까지)', mode: 'wrap' },
   { id: 'N12', sel: 'table.grid .link-btn', what: '레이어 이름 버튼', mode: 'ellipsis' },
   { id: 'N19', sel: '.pmi-grid .link-btn', what: 'PMI 이름 버튼(표현·의미)', mode: 'ellipsis' },
   { id: 'N20', sel: '.pmi-grid .vgrid-row', what: 'PMI 평면·의미 이름·값 칸', mode: 'ellipsis' },
@@ -878,10 +878,10 @@ describe('273차 실제 앱: 파일에서 온 아주 긴 이름이 320 px에서 
     expect(uniq(rows.flatMap((r) => r.problems.map((p) => `${r.env} ${r.cell} ${r.where} ${p}`)))).toEqual([]);
     const count = (m: Mode): string[] => uniq(rows.filter((r) => r.mode === m).map((r) => r.cell));
     expect([count('ellipsis'), count('clamp'), count('scroll'), count('wrap')]).toEqual([
-      ['N1', 'N10', 'N11', 'N12', 'N13', 'N19', 'N2', 'N20', 'N22', 'N3', 'N5', 'N7'],
+      ['N1', 'N10', 'N11', 'N12', 'N19', 'N2', 'N20', 'N22', 'N3', 'N5', 'N7'],
       ['N6'],
       ['N4'],
-      ['N14', 'N15', 'N16', 'N18', 'N8', 'N9'],
+      ['N13', 'N14', 'N15', 'N16', 'N18', 'N8', 'N9'],
     ]);
   });
 
@@ -889,7 +889,7 @@ describe('273차 실제 앱: 파일에서 온 아주 긴 이름이 320 px에서 
     const clipped = seen.filter((r) => r.mode === 'ellipsis' || r.mode === 'clamp' || r.mode === 'scroll');
     expect(uniq(clipped.filter((r) => !r.titled && !r.alt).map((r) => `${r.env} ${r.cell} ${r.where}`))).toEqual([]);
     // 말풍선 없이 다른 길로 보이는 칸(238차 판정과 같다 — 다른 칸은 말풍선)
-    expect(uniq(clipped.filter((r) => !r.titled).map((r) => `${r.cell} ${r.alt}`))).toEqual(expect.arrayContaining(['N10 .tree-row .tree-name', 'N12 .link-btn', 'N13 .link-btn', 'N19 .link-btn', 'N4 .status-doc']));
+    expect(uniq(clipped.filter((r) => !r.titled).map((r) => `${r.cell} ${r.alt}`))).toEqual(expect.arrayContaining(['N10 .tree-row .tree-name', 'N12 .link-btn', 'N19 .link-btn', 'N4 .status-doc']));
     expect(uniq(clipped.filter((r) => r.titled).map((r) => r.cell))).toEqual(expect.arrayContaining(['N1', 'N11', 'N2', 'N20', 'N22', 'N3', 'N5', 'N6', 'N7']));
     expect(altProofs).toEqual([
       ['간섭 쌍 → 아래 띠', true],
@@ -911,8 +911,8 @@ describe('273차 실제 앱: 파일에서 온 아주 긴 이름이 320 px에서 
     expect(uniq(seen.filter((r) => r.cell === 'N8' || r.cell === 'N9').map((r) => `${r.cell} ${r.mode} ${r.text.includes(norm(BAD_NAME)) && r.text.includes(tail)}`))).toEqual(['N8 wrap true', 'N9 wrap true']);
     const tails = seen.filter((r) => r.tail);
     expect(uniq(tails.filter((r) => !r.tailTitled && !r.alt).map((r) => `${r.env} ${r.cell} ${r.where}`))).toEqual([]);
-    // 여는 중 글(「{이름} 여는 중… N%」 — 여는 중 카드)·간섭 쌍(「{이름} ↔ {이름}」 — 아래 띠)은 늘 뒤 글이 있다
-    expect(uniq(tails.map((r) => `${r.cell} ${r.tailTitled ? '말풍선' : r.alt}`))).toEqual(expect.arrayContaining(['N13 .link-btn', 'N4 .status-doc']));
+    // 여는 중 글(「{이름} 여는 중… N%」 — 여는 중 카드)은 늘 뒤 글이 있다(간섭 쌍 「{이름} ↔ {이름}」은 549차부터 줄을 바꿔 자르지 않는다)
+    expect(uniq(tails.map((r) => `${r.cell} ${r.tailTitled ? '말풍선' : r.alt}`))).toEqual(expect.arrayContaining(['N4 .status-doc']));
   });
 
   it('셈이 헛돈지 않는다: 줄바꿈 허용·말줄임 뺌·줄바꿈 뺌·폭 한도 뺌을 더한 스타일시트(320 마우스 창)에서는 그 칸이 잡힌다', () => {

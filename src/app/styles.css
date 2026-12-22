@@ -1489,6 +1489,13 @@ table.grid tr.off .link-btn.sel,
   background: var(--bg-hover);
   color: var(--text-dim);
 }
+/* 549차: 간섭 쌍 이름은 자리까지 붙어 길다 — 말줄임이면 뒤 부품이 안 보여, 줄을 바꿔 끝까지 */
+.link-btn[data-pair] {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 /* 간섭 쌍의 겹친 부피: 쌍 이름 줄 아래 작은 줄(좁은 패널에서도 값을 줄이지 않는다) */
 .prop-row.has-vol {
   border-bottom: 0;

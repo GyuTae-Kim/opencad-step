@@ -231,7 +231,10 @@ const JOINS: Record<string, number> = {
   // 둠: 패널 아래 띠·간섭 요약·레이어 이름 버튼 말풍선(사전 안 틀 셋 — 「 · #번호 · 선분 N」·「 · #번호 · 삼각형 N」·「 · N개」, 아래 (다) ` · ` 꼴), 스냅 짝 화살표. 뺌: 간섭 검사 진행 「N / M」
   "app/panelview.ts piece ' · '": 8,
   "app/panelview.ts piece ' → '": 1,
-  "app/panelview.ts tmpl ' · '": 8,
+  "app/panelview.ts tmpl ' · '": 9,
+  // 둠: 이름이 같은 간섭 쌍의 자리 「윗조립 › 부품 · 자리」(549차 — partinfo.ts 경로와 같은 꼴, 파일 이름 사이), 가를 이름이 없을 때 차례 「이름 (2)」
+  "app/panelview.ts join ' › '": 1,
+  "app/panelview.ts tmpl ' ('": 1,
   "app/panelview.ts tmpl ' / '": 1,
   // 뺌: 조립 경로 「›」·「이름 · 자리 이름」·밀도 「값 (파일 밀도 글)」(파일 글 칸)
   "app/partinfo.ts join ' › '": 1,
@@ -285,11 +288,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 520차: ZIP 안내의 「, … +N」 틀 하나를 뺌(나머지 이름을 모두 담음 — tmpl 1) 105 → 104
   // 536차: 번역층이 화살표 조각마다 옮겨 다시 잇는 자리 하나(join 1) 107 → 108
   // 539차: 여러 개 고르기 이름표가 표현 PMI를 따로 세는 자리 하나(doc.ts multiLabel 「부품 1개 · PMI 2개」 — 「부품 2개 · 바디 1개」와 같은 꼴, 번역층이 「 · 」 조각마다 옮김) 108 → 109
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 109자리(piece 22·join 20·tmpl 67), 새 자리는 판정과 함께 표에', () => {
+  // 549차: 이름이 같은 간섭 쌍에 붙이는 자리 셋(panelview.ts partPlaces — 「부품 · 자리」 · 「윗조립 › 부품」 · 「이름 (2)」, join 1 · tmpl 2) 109 → 112
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 112자리(piece 22·join 21·tmpl 69), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 20, 67]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 21, 69]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

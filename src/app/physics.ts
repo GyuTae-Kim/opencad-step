@@ -395,12 +395,15 @@ export function accuracyText(p: Pick<PhysProps, 'exact' | 'volumeBound' | 'volum
 
 /**
  * 265차: 수 글 함수 num을 감싸, 0이 아닌 값이 소수 자리 반올림으로 「0」이 되면 유효 숫자 셋(지수 없이, 화면 언어 꼴)으로 — 아주 작은 모형(0.001 mm 정육면체의
- * 부피 1e-9 mm³·질량 7.85e-15 kg)이 「0 mm³」·「0 g」·「0 g·mm²」로 보였다. 반올림해도 0이 아닌 값·0은 num 그대로
+ * 부피 1e-9 mm³·질량 7.85e-15 kg)이 「0 mm³」·「0 g」·「0 g·mm²」로 보였다. 549차: 1보다 작은 값은 0이 되지 않아도 유효 숫자 셋을 지킨다 — m 단위 파일의
+ * 겉넓이 0.0356 m²가 「0.036 m²」, 부피 0.0006 m³가 「0.001 m³」(67% 큼)였다. 1 이상 · 0 · 설정 소수 자리가 더 자세한 값은 num 그대로
  */
 export function keepTiny(num: (v: number, digits?: number) => string, locale: string): (v: number, digits?: number) => string {
   return (v, digits) => {
     const s = num(v, digits);
-    return s === '0' && v !== 0 && Number.isFinite(v) ? v.toLocaleString(locale, { maximumSignificantDigits: 3 }) : s;
+    if (!v || !(Math.abs(v) < 1)) return s;
+    const fine = v.toLocaleString(locale, { maximumSignificantDigits: 3 });
+    return fine.length > s.length ? fine : s;
   };
 }
 

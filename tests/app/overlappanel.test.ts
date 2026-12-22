@@ -8,13 +8,14 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stepToScene } from '../../src/scene';
 import { createDoc, resetSelection, type StepDoc } from '../../src/app/doc';
-import { interferenceLabel, Panel, type PanelHost } from '../../src/app/panel';
+import { Panel, type PanelHost } from '../../src/app/panel';
 import * as TV from '../../src/app/treeview';
 // 223차: 간섭 검사 묶음(과 아래 띠)은 나무 조각(panelview.ts — panel.ts에서 옮김)이 그린다 — 앱처럼 패널 kit에 넣는다(나무 줄은 넣지 않은 시험은 전처럼 그리지 않는다)
 import * as PV from '../../src/app/panelview';
 import { Fmt } from '../../src/app/display';
 import { findInterference, type InterferencePair } from '../../src/app/interference';
 import { overlapVolumes } from '../../src/app/overlap';
+import { extrude, rect } from '../solids';
 import { cube, sphere, StepText } from '../stepText';
 import { translate } from '../../site/i18n.mjs';
 
@@ -40,6 +41,8 @@ function doc(): StepDoc {
 /** 쌍 이름 줄 아래 겹친 부피 줄: 값 글과 title(앞 줄이 그 쌍 — has-vol) */
 const chips = (el: HTMLElement) =>
   [...el.querySelectorAll('.vol-line')].map((c) => ({ text: c.querySelector('.vol-val')?.textContent, title: c.getAttribute('title'), label: c.firstElementChild?.textContent, after: c.previousElementSibling?.classList.contains('has-vol') }));
+/** 파일 글을 가둔 글자(FSI · PDI)를 뺀 글 */
+const plain = (s: string | null) => s!.replace(/[\u2068\u2069]/g, '');
 const hints = (el: HTMLElement) => [...el.querySelectorAll('.prop-group .hint')].map((p) => p.textContent);
 
 describe('간섭 검사: 겹친 부피', () => {
@@ -264,7 +267,7 @@ describe('간섭 검사: 겹친 부피', () => {
     const d = doc();
     const meshes = d.scene.meshes;
     const result = findInterference(meshes);
-    const labels = result.pairs.map((p) => interferenceLabel(d, p));
+    const labels = result.pairs.map((p) => PV.interferenceLabel(d, p));
     expect(labels).toHaveLength(2);
     const panel = new Panel(host());
     panel.kit = PV;
@@ -383,7 +386,7 @@ describe('간섭 검사: 겹친 부피', () => {
       host({
         showInterference: (p: InterferencePair) => {
           resetSelection(d);
-          d.items = { ids: [p.a, p.b], label: interferenceLabel(d, p), ranges: true };
+          d.items = { ids: [p.a, p.b], label: PV.interferenceLabel(d, p), ranges: true };
           panel.onSelection();
         },
       }),
@@ -393,7 +396,8 @@ describe('간섭 검사: 겹친 부피', () => {
     panel.show(d);
     const pairs = () => [...panel.el.querySelectorAll<HTMLElement>('[data-pair]')];
     const current = () => pairs().map((b) => [b.classList.contains('sel'), b.getAttribute('aria-current')]);
-    expect(pairs().map((b) => b.textContent)).toEqual(Array(2).fill(interferenceLabel(d, result.pairs[0]!)));
+    // 549차: 이름 뒤에 모델 트리 줄과 같은 자리 이름을 붙여 고르기 전에도 어느 쌍인지 안다(전에는 두 줄 다 「판 ↔ 토막」)
+    expect(pairs().map((b) => plain(b.textContent))).toEqual(['판 / cube · 자리 1 ↔ 토막 / cube · 자리 2', '판 / cube · 자리 3 ↔ 토막 / cube · 자리 4']);
     pairs()[1]!.click();
     expect(current()).toEqual([[false, null], [true, 'true']]);
     pairs()[0]!.click();
@@ -412,6 +416,96 @@ describe('간섭 검사: 겹친 부피', () => {
     expect(press('ArrowRight')).toEqual([0, false]);
     expect(press('Home', { altKey: true })).toEqual([0, false]);
     expect(current()).toEqual([[true, 'true'], [false, null]]);
+    panel.el.remove();
+  });
+
+  it('549차: 쌍 이름 — 겹치지 않는 이름은 그대로, 여러 자리에 놓은 부품은 자리 이름 · 바디 차례, 그래도 같으면 윗조립까지, 가를 이름이 없으면 차례 (1) · (2)', () => {
+    const slab = (w: StepText, z: number) => extrude(w, [rect(0, 0, 10, 10)], z, z + 10);
+    /** 겹친 판과 토막을 담은 조립을 places 자리에 놓은 문서 */
+    const labels = (build: (w: StepText, mm: number, root: (parts: [{ pd: number; rep: number; origin: number }, string, number][]) => void) => void) => {
+      const w = new StepText();
+      const mm = w.context('mm');
+      build(w, mm, (parts) => {
+        const at = parts.map(([, , x]) => w.ax2([x, 0, 0]));
+        const top = w.product('asm', at, mm, 'SHAPE_REPRESENTATION');
+        parts.forEach(([p, name], i) => w.place(top, p, at[i]!, name));
+      });
+      const d = createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp' }), ms: 1 });
+      return { d, all: findInterference(d.scene.meshes).pairs.map((p) => plain(PV.interferenceLabel(d, p))).sort() };
+    };
+    // 부품마다 한 자리
+    expect(labels((w, mm, root) => root([[w.product('판', [slab(w, 0)], mm), '판-1', 0], [w.product('토막', [slab(w, 5)], mm), '토막-1', 5]])).all).toEqual(['판 ↔ 토막']);
+    // 토막만 두 자리(판 이름은 그대로)
+    const long = (w: StepText) => extrude(w, [rect(0, 0, 100, 10)], 0, 10);
+    expect(
+      labels((w, mm, root) => {
+        const pin = w.product('토막', [slab(w, 5)], mm);
+        root([[w.product('판', [long(w)], mm), '판-1', 0], [pin, '왼쪽', 5], [pin, '오른쪽', 50]]);
+      }).all,
+    ).toEqual(['판 ↔ 토막 · 오른쪽', '판 ↔ 토막 · 왼쪽']);
+    /** 판과 토막이 든 하위 조립 */
+    const sub = (w: StepText, mm: number, names: [string, string]) => {
+      const at = [w.ax2([0, 0, 0]), w.ax2([5, 0, 0])];
+      const s = w.product('클램프', at, mm, 'SHAPE_REPRESENTATION');
+      w.place(s, w.product('판', [slab(w, 0)], mm), at[0]!, names[0]);
+      w.place(s, w.product('토막', [slab(w, 5)], mm), at[1]!, names[1]);
+      return s;
+    };
+    expect(
+      labels((w, mm, root) => {
+        const s = sub(w, mm, ['판-1', '토막-1']);
+        root([[s, '앞', 0], [s, '뒤', 100]]);
+      }).all,
+    ).toEqual(['클램프 · 뒤 › 판 · 판-1 ↔ 클램프 · 뒤 › 토막 · 토막-1', '클램프 · 앞 › 판 · 판-1 ↔ 클램프 · 앞 › 토막 · 토막-1']);
+    // 자리 이름이 없는 파일: 트리에서 위부터 센 차례
+    expect(
+      labels((w, mm, root) => {
+        const s = sub(w, mm, ['', '']);
+        root([[s, '', 0], [s, '', 100]]);
+      }).all,
+    ).toEqual(['판 (1) ↔ 토막 (1)', '판 (2) ↔ 토막 (2)']);
+    // 이름 없는 바디가 여럿인 부품: 바디 차례(앱 글이라 번역층이 옮기는 칸), 이름뿐인 줄은 번역하지 않는 칸 그대로
+    const two = (w: StepText, mm: number) => w.product('용접물', [slab(w, 0), slab(w, 5)], mm);
+    expect(
+      labels((w, mm, root) => {
+        const p = two(w, mm);
+        root([[p, '앞', 0], [p, '뒤', 100]]);
+      }).all,
+    ).toEqual(['용접물 · 뒤 · 바디 1 ↔ 용접물 · 뒤 · 바디 2', '용접물 · 앞 · 바디 1 ↔ 용접물 · 앞 · 바디 2']);
+    const { d, all } = labels((w, mm, root) => root([[two(w, mm), '용접물-1', 0], [w.product('못', [extrude(w, [rect(2, 2, 3, 3)], 14, 30)], mm), '못-1', 0]]));
+    expect(all).toEqual(['용접물 · 바디 1 ↔ 용접물 · 바디 2', '용접물 · 바디 2 ↔ 못']);
+    const panel = new Panel(host());
+    panel.kit = PV;
+    d.interference = { running: false, done: 0, total: 0, result: findInterference(d.scene.meshes) };
+    panel.show(d);
+    expect([...panel.el.querySelectorAll('[data-pair] > span')].map((e) => e.hasAttribute('data-i18n-ui'))).toEqual([true, true]);
+    panel.el.remove();
+  });
+
+  it('549차: 겹친 부피 안내는 값을 적은 쌍이 있을 때만(전에는 모두 얕아 하나도 적지 않은 목록에도), 자유 곡면의 현 안에서만 겹친 쌍은 「꼭 맞음?」과 그 뜻', () => {
+    const d = doc();
+    const ABOUT = '겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값입니다. ±는 광선 어림의 오차이고, 곡면을 삼각형으로 나눈 오차는 들지 않습니다.';
+    const SHALLOW = '겹침이 곡면을 삼각형으로 나눈 오차에 묻힐 만큼 얕은 쌍은 겹친 부피를 적지 않았습니다.';
+    const SNUG = '「꼭 맞음?」은 자유 곡면(회전·밀기·B-스플라인)을 삼각형으로 나눈 오차 안에서만 겹친 쌍입니다. 꼭 맞은 끼움인지 그만큼 얕은 간섭인지 가르지 못합니다.';
+    const panel = new Panel(host());
+    panel.kit = PV;
+    document.body.append(panel.el);
+    panel.show(d);
+    const found = findInterference(d.scene.meshes);
+    const show = (each: (p: InterferencePair, i: number) => InterferencePair, volumes: { done: number; left: number; ms: number; thin?: number }) => {
+      d.interference = { running: false, done: 0, total: 0, result: { ...found, pairs: found.pairs.map(each), volumes } };
+      panel.onInterference();
+      return [ABOUT, SHALLOW, SNUG].map((t) => hints(panel.el).includes(t));
+    };
+    const chipTexts = () => [...panel.el.querySelectorAll('.prop-group .chip')].map((c) => c.textContent);
+    // 모두 얕아 셈한 쌍은 둘이어도 실은 값이 없음
+    expect(show((p) => ({ ...p }), { done: 2, left: 0, ms: 1, thin: 2 })).toEqual([false, true, false]);
+    // 하나만 값이 있음
+    expect(show((p, i) => (i ? { ...p } : { ...p, volume: 125, volumeErr: 0 }), { done: 2, left: 0, ms: 1, thin: 1 })).toEqual([true, true, false]);
+    // 꼭 맞음일 수 있는 쌍
+    expect(show((p) => (p.inside ? { ...p, volume: 268, volumeErr: 1 } : { ...p, faceted: true, snug: true }), { done: 2, left: 0, ms: 1, thin: 1 })).toEqual([true, true, true]);
+    expect(chipTexts().sort()).toEqual(['꼭 맞음?', '안에 듦']);
+    for (const language of ['en', 'de', 'ja', 'zh-CN'] as const) for (const t of [SNUG, '꼭 맞음?', '자유 곡면을 삼각형으로 나눈 오차 안에서만 겹쳤습니다']) expect(translate(t, language), `${language} ${t}`).not.toMatch(/[가-힣]/);
     panel.el.remove();
   });
 
@@ -448,7 +542,7 @@ describe('간섭 검사: 겹친 부피', () => {
   it('나무 탭에서 고르기가 바뀌면(쌍·다른 쌍·나무 줄·3D 보기·Esc·고르기 풀기) 쌍 버튼 강조(.sel·aria-current)가 지금 고름을 따르고, 쌍 묶음은 다시 그리지 않는다(184차)', () => {
     const d = doc();
     const result = findInterference(d.scene.meshes);
-    const labels = result.pairs.map((p) => interferenceLabel(d, p));
+    const labels = result.pairs.map((p) => PV.interferenceLabel(d, p));
     // 앱 꼴: 고름을 모두 풀고 새로 고른 뒤 패널에 알린다(showInterference·selectKey·onPick·clearSelection — 펼침이 그대로라 나무는 줄 표시만 고치는 길)
     const pick = (set: () => void) => {
       resetSelection(d);
@@ -458,7 +552,7 @@ describe('간섭 검사: 겹친 부피', () => {
     const panel: Panel = new Panel(
       host({
         multiPick: false,
-        showInterference: (p: InterferencePair) => pick(() => (d.items = { ids: [p.a, p.b], label: interferenceLabel(d, p) })),
+        showInterference: (p: InterferencePair) => pick(() => (d.items = { ids: [p.a, p.b], label: PV.interferenceLabel(d, p) })),
         selectKey: (k: string | null) => pick(() => (d.selKey = k)),
       }),
     );

@@ -1,7 +1,7 @@
 /**
  * 547차: 답을 아는 회전체 · 돌출체 STEP(간섭 검사의 끼움 짝에 쓴다). 단면은 재료를 왼쪽에 둔 닫힌 길이고, 조각마다 원호를 줄 수 있다.
  */
-import type { P3, StepText } from './stepText';
+import { StepText, type P3 } from './stepText';
 
 /** 단면 조각: 시작점과, 다음 점까지 원호면 [중심 가로, 중심 세로, 반시계] */
 export type Seg = { p: [number, number]; arc?: [number, number, boolean] };
@@ -99,4 +99,31 @@ export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, flo
   });
   faces.push(w.face(bot, w.plane([0, 0, z0], [0, 0, -1])), w.face(top, w.plane([0, 0, z1])));
   return w.solid(faces, '');
+}
+
+/** 549차: 원기둥 면을 식을 모르는 자유 곡면으로 적는 글쓴이 — 꼭 같은 모양이라 답도 같다. form을 바꾸면 그 뒤 만드는 면부터(축은 z와 나란해야 한다) */
+export class FreeText extends StepText {
+  form: '' | '돌출' | '회전' | 'B-스플라인' = '';
+  private at = new Map<number, P3>();
+  override ax2(o: P3, z: P3 = [0, 0, 1], x: P3 = [1, 0, 0]): number {
+    const id = super.ax2(o, z, x);
+    this.at.set(id, o);
+    return id;
+  }
+  override add(type: string, args: string): number {
+    const m = this.form && type === 'CYLINDRICAL_SURFACE' ? /#(\d+),([\d.]+)$/.exec(args) : null;
+    if (!m) return super.add(type, args);
+    const [x, y] = this.at.get(Number(m[1]))!;
+    const rad = Number(m[2]);
+    if (this.form === '돌출') return super.add('SURFACE_OF_LINEAR_EXTRUSION', `'',#${this.circle([x, y, 0], rad)},#${super.add('VECTOR', `'',#${this.dir([0, 0, 1])},1.`)}`);
+    if (this.form === '회전')
+      return super.add('SURFACE_OF_REVOLUTION', `'',#${this.line([x + rad, y, -99], [x + rad, y, 99])},#${super.add('AXIS1_PLACEMENT', `'',#${this.pt([x, y, 0])},#${this.dir([0, 0, 1])}`)}`);
+    // 유리 2차 B-스플라인 원(조절점 아홉)을 z로 곧게
+    const ring = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0]];
+    const poles = ring.map(([u, v]) => `(${[-99, 99].map((z) => `#${this.pt([x + rad * u!, y + rad * v!, z])}`).join(',')})`);
+    const weights = ring.map((_, i) => `(${i % 2 ? `${Math.SQRT1_2},${Math.SQRT1_2}` : '1.,1.'})`);
+    return this.raw(
+      `(BOUNDED_SURFACE() B_SPLINE_SURFACE(2,1,(${poles.join(',')}),.UNSPECIFIED.,.T.,.F.,.F.) B_SPLINE_SURFACE_WITH_KNOTS((3,2,2,2,3),(2,2),(0.,0.25,0.5,0.75,1.),(0.,1.),.UNSPECIFIED.) GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_SURFACE((${weights.join(',')})) REPRESENTATION_ITEM('') SURFACE())`,
+    );
+  }
 }

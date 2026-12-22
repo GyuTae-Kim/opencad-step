@@ -110,10 +110,16 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   const busy = (k: string) => rows.push(h('div', { class: 'prop-row pending' }, h('dt', { class: 'k' }, k), h('dd', { class: 'v' }, '계산 중…')));
   // 부피·질량·관성: B-rep 곡면 적분이 정확하면 그대로, 아니면 ≈(정확도 줄에 어림 오차)
   const ax = pp.exact ? '' : '≈ ';
-  // 265차: 부피·겉넓이·질량·관성 수는 0이 아닌 값이 반올림으로 「0」이 되면 유효 숫자 셋(keepTiny — 아주 작은 모형). 단위 글은 Fmt.vol·area와 같다
+  // 265차: 부피·겉넓이·질량·관성 수는 0이 아닌 값이 반올림으로 「0」이 되면 유효 숫자 셋(keepTiny — 아주 작은 모형, 549차: 1보다 작은 값은 늘). 단위 글은 Fmt.vol·area와 같다
   const n = keepTiny((v, dg) => f.num(v, dg), f.locale);
   const vol = (v: number) => `${n(v * f.factor ** 3)}${f.unit ? ` ${f.unit}³` : ''}`;
   const area = (v: number) => `${n(v * f.factor * f.factor)}${f.unit ? ` ${f.unit}²` : ''}`;
+  // 549차: 무게중심·외형 크기도 유효 숫자 셋, 외형이 1보다 작은 모형(m 단위 파일의 부품)은 그 크기의 유효 숫자 넷까지 소수 자리를 늘린다 — 전에는 m 파일이면 1 mm 눈금이었다.
+  // 외형의 100만분의 1 밑은 적분 찌꺼기라 0
+  const b = pp.bounds;
+  const size = b ? Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 0;
+  const places = size * f.factor > 0 && size * f.factor < 1 ? Math.max(f.decimals, 3 - Math.floor(Math.log10(size * f.factor))) : f.decimals;
+  const len = (v: number) => n(Math.abs(v) < size * 1e-6 ? 0 : v * f.factor, places);
   if (pp.closed) {
     if (waiting) busy('부피');
     else r('부피', `${ax}${vol(pp.volume)}`);
@@ -125,7 +131,7 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   }
   if (pp.centroid) {
     if (waiting) busy('무게중심');
-    else r('무게중심', `${f.pt(pp.centroid)}${u}`);
+    else r('무게중심', `${pp.centroid.map(len).join(f.sep)}${u}`);
   }
   // 관성 모멘트(무게중심 기준, 질량을 알 때만): 주 관성 모멘트 셋과 장면 축 대각 성분
   const it = waiting ? null : pp.inertia;
@@ -145,8 +151,7 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
     said = acc.text;
     rows.push(h('div', { class: `prop-row${waiting ? ' pending acc' : ''}` }, h('dt', { class: 'k' }, '정확도'), h('dd', { class: 'v', title: acc.title }, acc.text)));
   }
-  const b = pp.bounds;
-  if (b) r('외형 크기', `≈ ${f.lenNum(b.max[0] - b.min[0])} × ${f.lenNum(b.max[1] - b.min[1])} × ${f.lenNum(b.max[2] - b.min[2])}${u}`);
+  if (b) r('외형 크기', `≈ ${[0, 1, 2].map((k) => len(b.max[k]! - b.min[k]!)).join(' × ')}${u}`);
   r('닫힌 입체 · 열린 메시', `${fmtCount(pp.closed)} · ${fmtCount(pp.open)}`);
   const notes: (HTMLElement | null)[] = [];
   if (!pp.closed) notes.push(h('p', { class: 'hint' }, '닫힌 입체가 없어 부피·질량·무게중심을 구하지 못했습니다(열린 면·얇은 판).'));

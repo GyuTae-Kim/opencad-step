@@ -5,7 +5,7 @@ import { sampleStepBytes } from '../../src/app/sample';
 import { stepFaceIndex } from '../../src/app/doc';
 import { overlapVolumes } from '../../src/app/overlap';
 import { checkMeshes } from '../../src/app/panelview';
-import { extrude, pts, rect, rev, revolve, slot, type Seg } from '../solids';
+import { extrude, FreeText, pts, rect, rev, revolve, slot, type Seg } from '../solids';
 import { cube, cylinder, plateWithHole, sphere, StepText, torus, type P3 } from '../stepText';
 
 type V3 = [number, number, number];
@@ -459,6 +459,87 @@ describe('547차: 같은 모양끼리의 끼움(꼭 맞음 → 아님, 0.05 mm �
     const lip = scene.meshes.find((m) => m.name === 'a')!;
     const z = (lip.id === p!.a ? p!.trisA : p!.trisB).flatMap((t) => [0, 1, 2].map((c) => lip.positions[lip.indices![t * 3 + c]! * 3 + 2]! + (lip.origin?.[2] ?? 0)));
     expect([p!.inside, p!.count > 0, Math.min(...z), Math.max(...z)]).toEqual([undefined, true, 10, 14]);
+  });
+});
+
+describe('549차: 식을 모르는 자유 곡면(돌출 · 회전 · B-스플라인으로 적은 원기둥) 옆', () => {
+  type Make = (w: StepText) => number;
+  const FORMS = ['돌출', '회전', 'B-스플라인'] as const;
+  const turned = (prof: Seg[]): Make => (w) => revolve(w, prof);
+  /** 반지름 r, 깊이 h인 막힌 구멍(바닥 z = 0)과, 반지름이 c만큼 가늘고 바닥을 d만큼 뚫은 핀 */
+  const hole = (r: number, h: number): Make => turned(pts([0, -10], [2 * r, -10], [2 * r, h], [r, h], [r, 0], [0, 0]));
+  const pin = (r: number, h: number, c: number, d: number): Make => turned(pts([0, -d], [r - c, -d], [r - c, h + 4], [0, h + 4]));
+  const check = (a: Make, b: Make, form: FreeText['form'], other: FreeText['form'] = '', turn = 0) => {
+    const w = new FreeText();
+    const ctx = w.context('mm');
+    w.form = form;
+    const pa = w.product('a', [a(w)], ctx);
+    w.form = other;
+    const pb = w.product('b', [b(w)], ctx);
+    const t = (turn * Math.PI) / 180;
+    const at = [w.ax2([0, 0, 0]), w.ax2([0, 0, 0], [0, 0, 1], [Math.cos(t), Math.sin(t), 0])];
+    const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+    [pa, pb].forEach((p, i) => w.place(root, p, at[i]!, 'ab'[i]!));
+    const scene = stepToScene(w.bytes());
+    expect(scene.meshes.map((m) => m.closed)).toEqual([true, true]);
+    const { pairs } = findInterference(checkMeshes(scene.meshes, stepFaceIndex(scene)));
+    return { p: pairs[0], volumes: overlapVolumes(scene.meshes, pairs) };
+  };
+
+  it('깊은 구멍의 바닥을 뚫은 같은 지름의 핀을 찾는다(전에는 구멍이 길수록 벽 옆이라며 세지 않아 길이 40에서 3 mm, 길이 90에서 6 mm를 놓쳤다)', () => {
+    const missed: string[] = [];
+    for (const form of FORMS)
+      for (const [r, h, d] of [[5, 40, 1], [5, 40, 3], [5, 40, 6], [20, 90, 3], [20, 90, 6]] as const)
+        for (const other of ['', form] as const) {
+          const { p } = check(hole(r, h), pin(r, h, 0, d), form, other);
+          if (!p || p.snug) missed.push(`${form}/${other || '원기둥'} r${r} h${h} 깊이 ${d}: ${p ? '꼭 맞음?' : '아님'}`);
+        }
+    expect(missed).toEqual([]);
+  }, 30_000);
+
+  it('꼭 맞거나 현보다 얕게 겹친 쌍은 snug로 알리고 부피를 싣지 않는다 — 현보다 깊은 것 · 식을 아는 면에는 붙지 않는다', () => {
+    const wrong: string[] = [];
+    const see = (name: string, want: string, form: FreeText['form'], other: FreeText['form'], a: Make, b: Make, turn = 0): void => {
+      const { p } = check(a, b, form, other, turn);
+      const got = !p ? '아님' : p.snug ? (p.volume === undefined ? '꼭 맞음?' : '꼭 맞음?(부피)') : '간섭';
+      if (got !== want) wrong.push(`${name} ${form}/${other} ${turn}: ${got}`);
+    };
+    for (const form of FORMS)
+      for (const turn of [0, 9.7]) {
+        see('바닥에 닿음', '꼭 맞음?', form, '', hole(5, 10), pin(5, 10, 0, 0), turn);
+        see('떠 있음', '꼭 맞음?', form, form, hole(5, 10), pin(5, 10, 0, -1), turn);
+        see('가는 핀', '아님', form, '', hole(5, 10), pin(5, 10, 0.4, 0), turn);
+        see('가는 핀이 바닥을 뚫음', '간섭', form, '', hole(5, 10), pin(5, 10, 0.4, 3), turn);
+        see('같은 핀이 바닥을 뚫음', '간섭', form, form, hole(5, 10), pin(5, 10, 0, 3), turn);
+        see('1 mm 굵은 핀', '간섭', form, '', hole(5, 10), pin(5, 10, -1, -1), turn);
+      }
+    see('바닥에 닿음', '아님', '', '', hole(5, 10), pin(5, 10, 0, 0));
+    see('굵은 핀', '간섭', '', '', hole(5, 10), pin(5, 10, -0.05, -1));
+    expect(wrong).toEqual([]);
+    const { p, volumes } = check(hole(5, 10), pin(5, 10, 0, 0), '돌출');
+    expect([p!.faceted, p!.volume, volumes.done, volumes.thin]).toEqual([true, undefined, 1, 1]);
+    // 바닥을 3 mm 뚫은 핀: 넓이 × 깊이(나눈 각만큼 작다)
+    expect(check(hole(5, 10), pin(5, 10, 0, 3), '돌출').p!.volume! / (Math.PI * 25 * 3)).toBeCloseTo(1, 1);
+  }, 30_000);
+
+  it('삼각형 형식처럼 한 면이 상자 전체인 입체도, 모난 홈의 바닥을 뚫은 토막을 찾는다(모서리의 90° 꺾임은 나눈 현이 아니다)', () => {
+    const got = [0, 0.05, 1, 3].map((d) => {
+      const w = new StepText();
+      const ctx = w.context('mm');
+      const parts = [extrude(w, [rect(-12, -12, 12, 12), rev(rect(-5, -5, 5, 5))], -10, 40, 0), extrude(w, [rect(-5, -5, 5, 5)], -d, 44)];
+      const at = parts.map(() => w.ax2([0, 0, 0]));
+      const products = parts.map((x, i) => w.product('ab'[i]!, [x], ctx));
+      const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
+      products.forEach((x, i) => w.place(root, x, at[i]!, 'ab'[i]!));
+      const scene = stepToScene(w.bytes());
+      const one = checkMeshes(scene.meshes, stepFaceIndex(scene)).map((m) => ({
+        ...m,
+        faces: { triStart: new Uint32Array([0, m.indices!.length / 3]), kinds: new Uint8Array(1), params: new Float64Array(m.faces!.params.length), names: ['triangulated'] },
+      }));
+      const { pairs } = findInterference(one);
+      return pairs.length ? `간섭${pairs[0]!.snug ? ' 꼭 맞음?' : ''}` : '아님';
+    });
+    expect(got).toEqual(['아님', '간섭', '간섭', '간섭']);
   });
 });
 

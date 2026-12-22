@@ -35,8 +35,10 @@ export interface StyleInfo {
    * 두 쪽이 같거나 한쪽만 적힌 대상은 없다(colors 하나로 그린다). 투명도는 colors의 것
    */
   sides: Map<number, SideColors>;
-  /** 숨김(INVISIBILITY) 대상 */
+  /** 숨김(INVISIBILITY) 대상 — 표현이면 그 아래 모두(scene.ts) */
   hidden: Set<number>;
+  /** 549차: 숨긴 자리별 덮어쓰기(INVISIBILITY → CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM) — item을 context가 가리키는 자리에서만 숨긴다 */
+  contextHidden: Pick<ContextColor, 'item' | 'context'>[];
   /** 대상 개체 → 선 색(CURVE_STYLE). 곡선·와이어프레임 형상에 쓴다 */
   curveColors: Map<number, Rgba>;
   /** 양식 배정(PRESENTATION_STYLE_ASSIGNMENT 등) 번호들 → 선 색(없으면 면 색). PMI 주석처럼 양식이 붙은 항목에 직접 쓴다 */
@@ -237,6 +239,7 @@ export function readStyles(f: StepFile): StyleInfo {
     if (!rgb && alpha >= 1) continue;
     contextColors.push({ item, context, color: rgb ? [rgb[0], rgb[1], rgb[2], alpha] : null, alpha });
   }
+  const contextHidden: StyleInfo['contextHidden'] = [];
   for (const id of f.idsOfType('INVISIBILITY')) {
     const e = f.get(id);
     if (!e) continue;
@@ -244,6 +247,8 @@ export function readStyles(f: StepFile): StyleInfo {
       // 숨긴 것이 양식 항목이면 그 대상
       const t = f.get(r);
       if (t && (t.type === 'STYLED_ITEM' || t.type === 'OVER_RIDING_STYLED_ITEM')) hidden.add(refId(t.args[2]));
+      // 549차: 자리별 덮어쓰기도 양식 항목이라(ISO 10303-46 invisible_item = 주석 묶음 · 레이어 · 표현 · 양식 항목) 그 자리만 숨긴다 — 전에는 번호만 담아 아무것도 숨지 않았다
+      else if (t?.type === 'CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM') contextHidden.push({ item: refId(t.args[2]), context: refList(t.args[4]) });
       else hidden.add(r);
     }
   }
@@ -257,7 +262,7 @@ export function readStyles(f: StepFile): StyleInfo {
     // 채운 글자(삼각형 주석)는 면 색만 있을 수 있다
     return fill ? [fill[0], fill[1], fill[2], 1] : undefined;
   };
-  return { colors, sides, hidden, curveColors, curveColorOf, contextColors };
+  return { colors, sides, hidden, contextHidden, curveColors, curveColorOf, contextColors };
 }
 
 /** 0~1로 자른다(수가 아니면 0 — 깨진 파일의 색이 NaN으로 화면까지 가지 않게) */
