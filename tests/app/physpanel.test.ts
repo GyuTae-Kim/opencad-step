@@ -12,7 +12,8 @@ import { applyDocProps, createDoc, type StepDoc } from '../../src/app/doc';
 import { Panel, type PanelHost } from '../../src/app/panel';
 // 222차: 패널 phys에 넣는 것은 속성 탭 본문(propsview.ts — panel.ts에서 옮김, 물리 속성 계산 physics.ts를 가져간다)
 import * as PHYS from '../../src/app/propsview';
-import { Fmt } from '../../src/app/display';
+import { DEFAULT_DISPLAY, Fmt, type DisplaySettings } from '../../src/app/display';
+import { extrude, rect } from '../solids';
 import { cube, cylinder, StepText } from '../stepText';
 import { translate } from '../../site/i18n.mjs';
 import { installLocalization } from '../../src/app/i18n';
@@ -36,6 +37,52 @@ function host(d: StepDoc): PanelHost {
 const panelOf = (h: PanelHost): Panel => Object.assign(new Panel(h), { phys: PHYS });
 
 const rows = (el: HTMLElement) => Object.fromEntries([...el.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')?.textContent, r.querySelector('.v')?.textContent]));
+
+describe('549차: 물리 속성의 값과 단위 — 손으로 셈한 상자', () => {
+  /** 가로 a · 세로 b · 높이 c(그 단위)인 상자 하나의 속성 탭 줄 */
+  const shown = (unit: 'mm' | 'cm' | 'm' | 'inch', [a, b, c]: [number, number, number], density: number | null, settings: Partial<DisplaySettings> = {}, at = 0) => {
+    const w = new StepText();
+    const ctx = w.context(unit === 'inch' ? 'inch' : 'mm');
+    w.product('상자', [extrude(w, [rect(at, 0, at + a, b)], 0, c)], ctx);
+    const text = new TextDecoder().decode(w.bytes());
+    // 길이 단위만 바꾼다(수는 그대로)
+    const bytes = new TextEncoder().encode(unit === 'm' ? text.replace('.MILLI.,.METRE.', '$,.METRE.') : unit === 'cm' ? text.replace('.MILLI.,.METRE.', '.CENTI.,.METRE.') : text);
+    const d = createDoc('a.stp', 1, { scene: stepToScene(bytes, { name: 'a.stp' }), ms: 1 });
+    d.density = density;
+    const h = host(d);
+    (h as { fmt: Fmt }).fmt = new Fmt(d.scene.units, { ...DEFAULT_DISPLAY, ...settings }, 'ko-KR');
+    const panel = panelOf(h);
+    panel.show(d);
+    panel.setTab('props');
+    const r = rows(panel.el);
+    return ['부피', '겉넓이', '질량', '무게중심', '외형 크기'].map((k) => r[k]);
+  };
+
+  it('mm · cm · m · inch 파일: 부피 · 겉넓이 · 질량 · 무게중심 · 외형 크기가 손셈과 같고, m 파일의 작은 값도 유효 숫자가 남는다', () => {
+    // 123.4 × 56.8 × 34.6 mm = 242515.552 mm³, 겉넓이 26488.08 mm², 강철 7850 kg/m³이면 1.903747 kg
+    const mm = ['242,515.552 mm³', '26,488.08 mm²', '1.904 kg', '61.7, 28.4, 17.3 mm', '≈ 123.4 × 56.8 × 34.6 mm'];
+    expect(shown('mm', [123.4, 56.8, 34.6], 7850)).toEqual(mm);
+    expect(shown('cm', [12.34, 5.68, 3.46], 7850)).toEqual(mm);
+    // 전에는 0 m³ · 0.026 m² · 0.062, 0.028, 0.017 m · 0.123 × 0.057 × 0.035 m
+    expect(shown('m', [0.1234, 0.0568, 0.0346], 7850)).toEqual(['0.000243 m³', '0.0265 m²', '1.904 kg', '0.0617, 0.0284, 0.0173 m', '≈ 0.1234 × 0.0568 × 0.0346 m']);
+    // 같은 m 파일을 mm로 보면 mm 파일과 같은 글
+    expect(shown('m', [0.1234, 0.0568, 0.0346], 7850, { unit: 'mm' })).toEqual(mm);
+    // 1.234 × 0.568 × 0.346 in = 0.242515552 in³ = 3974.118 mm³
+    expect(shown('inch', [1.234, 0.568, 0.346], 7850)).toEqual(['0.243 in³', '2.649 in²', '31.197 g', '0.617, 0.284, 0.173 in', '≈ 1.234 × 0.568 × 0.346 in']);
+    // 밀도를 바꾸면 질량만: 2.7 g/cm³ × 242.515552 cm³
+    expect(shown('m', [0.1234, 0.0568, 0.0346], 2700)[2]).toBe('654.792 g');
+    expect(shown('mm', [123.4, 56.8, 34.6], null)[2]).toBeUndefined();
+  });
+
+  it('1 이상인 값 · 설정 소수 자리는 그대로이고, 원점에서 먼 작은 모형은 그 크기에 맞춰, 적분 찌꺼기는 0으로', () => {
+    expect(shown('mm', [12.3456, 7.891, 2], null)).toEqual(['194.838 mm³', '275.785 mm²', undefined, '6.173, 3.946, 1 mm', '≈ 12.346 × 7.891 × 2 mm']);
+    expect(shown('mm', [12.3456, 7.891, 2], null, { decimals: 1 })).toEqual(['194.8 mm³', '275.8 mm²', undefined, '6.2, 3.9, 1 mm', '≈ 12.3 × 7.9 × 2 mm']);
+    // 5 m 떨어진 0.1234 m 상자: 무게중심 5.0617 m
+    expect(shown('m', [0.1234, 0.0568, 0.0346], null, {}, 5)[3]).toBe('5.0617, 0.0284, 0.0173 m');
+    // 원점을 가운데에 둔 상자: 0은 0
+    expect(shown('m', [0.1234, 0.0568, 0.0346], null, {}, -0.0617)[3]).toBe('0, 0.0284, 0.0173 m');
+  });
+});
 
 describe('물리 속성: 질량 속성을 기다리는 동안 "계산 중"', () => {
   const bytes = twoParts();

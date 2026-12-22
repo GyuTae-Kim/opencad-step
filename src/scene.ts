@@ -295,7 +295,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       return fallback;
     }
   };
-  const styles = guard<ReturnType<typeof readStyles>>({ colors: new Map(), sides: new Map(), hidden: new Set(), curveColors: new Map(), curveColorOf: () => undefined, contextColors: [] }, () => readStyles(f));
+  const styles = guard<ReturnType<typeof readStyles>>({ colors: new Map(), sides: new Map(), hidden: new Set(), contextHidden: [], curveColors: new Map(), curveColorOf: () => undefined, contextColors: [] }, () => readStyles(f));
   const geom = new Geometry(f);
   const mesher = new BrepMesher(f, geom, (id) => styles.colors.get(id), {
     relTol: opts.tolerance ?? 0.001,
@@ -640,6 +640,21 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     if (!l) return undefined;
     return (l.find((o) => o.need.length > 0 && o.need.every((x) => onPath.has(x))) ?? l.find((o) => o.need.length === 0))?.c;
   };
+  // 549차: 파일이 숨긴 표현 · 사상 항목 · 자리 — 그 아래는 마디(이름)만 두고 그리지 않는다. 전에는 입체 · 선에 바로 건 숨김만 보아, 표현이나 조립의 자리를 숨긴 파일이 다 보였다
+  const hiddenAt = new Map<number, number[][]>();
+  for (const { item, context } of styles.contextHidden) {
+    const l = hiddenAt.get(item);
+    const need = context.filter((x) => pathable.has(x));
+    // 이 파일의 자리로 풀리지 않는 맥락(제도 보기 등)이면 숨기지 않는다 — 부품이 모든 자리에서 말없이 사라지지 않게
+    if (!need.length) continue;
+    if (l) l.push(need);
+    else hiddenAt.set(item, [need]);
+  }
+  /** 지금 따라가는 길에서 숨긴 윗마디 수 */
+  let under = 0;
+  /** 파일이 숨겨 그리지 않은 항목(홀로 있는 입체 길이 원점에 그리지 않게, 모두 숨긴 파일이면 그 까닭을 알리게) */
+  const hiddenItems = new Set<number>();
+  const hiddenHere = (item: number): boolean => styles.hidden.has(item) || !!hiddenAt.get(item)?.some((need) => need.every((x) => onPath.has(x)));
   /** 따라가는 표현·사상 항목에서 물려받은 덮어쓰기 */
   let curOverride: ContextColor | undefined;
 
@@ -734,7 +749,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     return true;
   };
   const instance = (item: number, r: RepInfo, matrix: M4, node: StepProductNode, inheritedColor: Rgba | undefined) => {
-    if (styles.hidden.has(item)) return;
+    if (under || hiddenHere(item)) {
+      hiddenItems.add(item);
+      return;
+    }
     const m = getMesh(item, r.units);
     if (!m) return;
     // 378차: 나올 수 없는 배치·배율(변환 연산자 배율 1E300, 길이 단위 배율 1E300 등)로 세계 좌표가 MAX_COORD 밖인 자리는 놓지 않고 읽지 못한 부분으로 센다.
@@ -857,7 +875,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
   };
   const addWire = (aggs: Map<string, WireAgg>, item: number, r: RepInfo, matrix: M4) => {
-    if (styles.hidden.has(item)) return;
+    if (under || hiddenHere(item)) {
+      hiddenItems.add(item);
+      return;
+    }
     const w = wireOf(item, r.units);
     if (!w) return;
     placed++;
@@ -898,6 +919,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     repPath.add(repId);
     visitedReps.add(repId);
     const prevLayer = curLayer;
+    const off = +hiddenHere(repId);
+    under += off;
     const rl = hasLayers ? layerOf.get(repId) : undefined;
     if (rl !== undefined) curLayer = rl;
     const prevOverride = curOverride;
@@ -949,6 +972,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
         pathPush(link);
         const saveOverride = curOverride;
         curOverride = contextOverride(it) ?? curOverride;
+        const off = +hiddenHere(it);
+        under += off;
         if (use && owner !== undefined) {
           consumedNauo.add(use.nauo);
           const child = makeNode(owner, use.name);
@@ -960,6 +985,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
           const M = mul(matrix, T);
           for (const lr of linkedReps([mappedRep], owner)) visitRep(lr, M, node, pd, depth + 1, col);
         }
+        under -= off;
         curOverride = saveOverride;
         pathPop(link);
         curLayer = saveLayer;
@@ -975,6 +1001,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     if (wires) flushWire(wires, text(f.get(repId)?.args[0]) || node.name, node);
     curLayer = prevLayer;
     curOverride = prevOverride;
+    under -= off;
     repPath.delete(repId);
   };
   const productProps = guard(new Map<number, StepProductProps>(), () => readProductProps(f));
@@ -1016,7 +1043,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     path.add(pd);
     if (!pdWorld.has(pd)) pdWorld.set(pd, matrix);
     if (!isIdentity(matrix) && !node.matrix) node.matrix = Array.from(matrix);
-    for (const r of repsOfPd(pd)) visitRep(r, matrix, node, pd, depth, color);
+    const reps = repsOfPd(pd);
+    for (const r of reps) visitRep(r, matrix, node, pd, depth, color);
+    // 조립의 표현을 모두 숨겼으면 그 아래 부품도
+    const off = +(reps.length > 0 && reps.every(hiddenHere));
+    under += off;
     for (const use of children.get(pd) ?? []) {
       if (consumedNauo.has(use.nauo)) continue;
       if (full()) break;
@@ -1035,6 +1066,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       visitPd(use.child, mul(matrix, T), child, depth + 1, color);
       pathPop(link);
     }
+    under -= off;
     path.delete(pd);
   };
 
@@ -1239,6 +1271,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     for (const r of unplacedReps) for (const it of rep(r)?.items ?? []) unplacedItems.add(it);
     // 440·441차: 사상으로만 놓이는 표현(사상 원천과 그 SRR 이은 표현 — 위 mappedOnlyReps)의 입체도 제 좌표에 그리지 않는다
     for (const r of mappedOnlyReps()) for (const x of rep(r)?.items ?? []) unplacedItems.add(x);
+    // 549차: 숨긴 표현 · 자리 아래의 입체도(hiddenItems)
+    for (const x of hiddenItems) unplacedItems.add(x);
     for (const t of ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP', 'SHELL_BASED_SURFACE_MODEL', 'TESSELLATED_SOLID']) {
       for (const id of f.idsOfType(t)) {
         if (used.has(id) || unplacedItems.has(id)) continue;
@@ -1443,7 +1477,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   // 410차: 반축·초점 거리를 읽지 못해(수 아님·스키마 밖) 뺀 와이어 쌍곡선·포물선
   partErrors += geom.badDims.size;
   if (partErrors) warnings.push(`읽지 못해 뺀 부분 ${partErrors}곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)`);
-  if (!meshes.length && !lines.length && !points.length) warnings.push('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)');
+  if (!meshes.length && !lines.length && !points.length) {
+    // 549차: 형상이 있는데 파일이 모두 숨긴 것이면 그렇게 — 「제품 구조만 있고 형상이 없는 파일」이라고 하면 틀린 말이다(emptyReason)
+    if (hiddenItems.size) warnings.push('파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)');
+    warnings.push('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)');
+  }
 
   // 경계 상자
   let bounds: Box3 | undefined;

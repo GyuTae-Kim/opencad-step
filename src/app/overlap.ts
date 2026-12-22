@@ -352,13 +352,16 @@ export interface OverlapPair {
   b: string;
   /** 곡면을 나눈 현 때문에 생긴 교차가 섞인 쌍(interference.ts) */
   faceted?: true;
+  /** 549차: 식을 모르는 면을 나눈 현 안에서만 엇갈린 쌍(interference.ts) */
+  snug?: true;
   volume?: number;
   volumeErr?: number;
 }
 
 /**
  * 548차: 현 때문에 생긴 교차가 섞인 쌍(faceted — 얕은 턱 · 억지 끼움)은 어림 오차가 부피의 이 몫을 넘으면 값을 싣지 않는다(thin 수로). 겹친 곳이 벽을 따라 현이 만든 얇은
- * 조각들이면 칸마다 길이가 들쭉날쭉해 오차가 크다 — 반지름 10 ~ 100의 0.01 ~ 0.1 mm 턱은 오차 26 ~ 71%에 값이 답의 1.7 ~ 36배, 반지름 10의 0.5 mm 턱은 4%에 답과 6 ~ 7% 차
+ * 조각들이면 칸마다 길이가 들쭉날쭉해 오차가 크다 — 반지름 10 ~ 100의 0.01 ~ 0.1 mm 턱은 오차 26 ~ 71%에 값이 답의 1.7 ~ 36배, 반지름 10의 0.5 mm 턱은 4%에 답과 6 ~ 7% 차.
+ * 549차: 엇갈림이 모두 현인 쌍(snug)은 구할 것도 없이 현의 몫이라 셈하지 않는다
  */
 const THIN = 0.05;
 
@@ -385,9 +388,9 @@ export function overlapVolumes(
   for (const p of todo) {
     if (now() - t0 > budget) break;
     opts.onProgress?.(done, todo.length);
-    const r = overlapVolume(byId.get(p.a)!, byId.get(p.b)!, { n: opts.n, cache, scratch });
+    const r = p.snug ? null : overlapVolume(byId.get(p.a)!, byId.get(p.b)!, { n: opts.n, cache, scratch });
     done++;
-    if (p.faceted && r.err > THIN * r.volume) {
+    if (!r || (p.faceted && r.err > THIN * r.volume)) {
       thin++;
       continue;
     }

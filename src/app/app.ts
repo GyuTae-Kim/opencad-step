@@ -46,7 +46,7 @@ import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
 import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
-import { interferenceLabel, Panel } from './panel';
+import { Panel } from './panel';
 import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep } from './protocol';
 import { RECENT_MAX_SIZE, recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
@@ -2092,7 +2092,7 @@ export class StepApp {
     const v = this.viewer;
     if (!d || !v) return;
     resetSelection(d);
-    d.items = { ids: [p.a, p.b], label: interferenceLabel(d, p), ranges: true };
+    d.items = { ids: [p.a, p.b], label: this.ent!.interferenceLabel(d, p), ranges: true };
     this.paint(p.inside ? { ids: [p.a] } : { ranges: { [p.a]: triRanges(p.trisA), [p.b]: triRanges(p.trisB) } });
     this.selectionChanged();
     v.fitItems(p.inside ? [p.a] : [p.a, p.b]);

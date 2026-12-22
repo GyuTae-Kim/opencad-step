@@ -10,14 +10,14 @@ import { h, icon, once } from './dom';
 import { clipText, FILE_TEXT_MAX, fileSpan, isolateText } from './ftext';
 import { fullText } from './fulltext';
 import type { Fmt } from './display';
-import { bodyTitle, productAt, productKeyOf, type FaceIndex, type ProductNode, type StepDoc } from './doc';
+import { bodyTitle, hasBodies, meshById, productAt, productKeyOf, type FaceIndex, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
 import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
 import { MANY_LAYERS } from './looks';
-import { interferenceLabel, markPair, type PanelHost } from './panel';
+import { markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
 import { snapPair } from './snap';
 import { nodeLabel } from './tree';
@@ -113,6 +113,74 @@ export function checkMeshes(meshes: readonly Mesh3d[], faces: FaceIndex | null):
   });
 }
 
+/**
+ * 549차: 그물 id → 간섭 쌍 줄에 쓸 이름. 한 이름이 그물 하나뿐이면 그 이름 그대로, 여럿이면(같은 부품을 여러 자리에 놓음) 모델 트리 줄이 보이는 것 — 자리 이름, 이름 없는 바디의
+ * 차례 — 을 붙이고, 그래도 같으면(두 번 놓은 하위 조립 안의 같은 자리) 갈릴 때까지 윗마디를 앞에 붙인다. 파일에 가를 이름이 없으면 트리에서 위부터 센 차례 (1) · (2).
+ * 전에는 부품 이름뿐이라 같은 부품을 여러 자리에 놓은 조립에서 쌍 줄이 모두 같은 글이었다
+ */
+function partPlaces(d: StepDoc): Map<string, string> {
+  const known = places.get(d.products);
+  if (known) return known;
+  const out = new Map<string, string>();
+  interface Row {
+    id: string;
+    name: string;
+    /** 바디 차례까지 */
+    body: string;
+    /** 자리 이름까지 */
+    own: string;
+    /** 윗마디 이름들(위부터) */
+    up: readonly string[];
+  }
+  const rows: Row[] = [];
+  const walk = (nodes: readonly ProductNode[], up: readonly string[]): void => {
+    for (const n of nodes) {
+      const l = nodeLabel(n);
+      const place = l.instance ? ` · ${isolateText(l.instance)}` : '';
+      n.meshIds.forEach((id, i) => {
+        const raw = meshById(d.scene, id)?.name ?? id;
+        const name = isolateText(raw);
+        const nth = raw === n.name && hasBodies(n) ? ` · 바디 ${i + 1}` : '';
+        rows.push({ id, name, body: name + nth, own: name + place + nth, up });
+      });
+      if (n.children.length) walk(n.children, [...up, (n.name || n.productId ? isolateText(l.name) : l.name) + place]);
+    }
+  };
+  walk(d.products, []);
+  /** k번째 글: 0 부품 이름, 1 바디 차례까지, 2 자리 이름까지, 3부터 가까운 윗마디를 하나씩 앞에 */
+  const text = (r: Row, k: number): string => (k < 2 ? (k ? r.body : r.name) : [...r.up.slice(Math.max(0, r.up.length - k + 2)), r.own].join(' › '));
+  /** 글이 같은 그물들을 k번째 글부터 갈릴 때까지 가른다(갈리지 않는 글은 건너뛴다). short는 마지막으로 갈린 글 */
+  const split = (all: readonly Row[], k: number, short: number): void => {
+    if (all.length === 1) {
+      out.set(all[0]!.id, text(all[0]!, short));
+      return;
+    }
+    const by = new Map<string, Row[]>();
+    for (const r of all) {
+      const t = text(r, k);
+      const same = by.get(t);
+      if (same) same.push(r);
+      else by.set(t, [r]);
+    }
+    if (by.size > 1) for (const same of by.values()) split(same, k + 1, k);
+    else if (all.some((r) => r.up.length > k - 2)) split(all, k + 1, short);
+    else all.forEach((r, i) => out.set(r.id, `${text(r, Math.max(2, short))} (${i + 1})`));
+  };
+  split(rows, 0, 0);
+  places.set(d.products, out);
+  return out;
+}
+const places = new WeakMap<readonly ProductNode[], Map<string, string>>();
+/** partPlaces가 섞은 앱 글(「바디 2」 · 이름 없는 마디) — 있으면 번역층이 옮길 칸, 없으면 파일 글뿐 */
+const PLACE_WORDS = /\u2069 · 바디 \d|› \(이름 없음\)|^\(이름 없음\)|↔ \(이름 없음\)/;
+
+/** 간섭 한 쌍의 이름표(고른 묶음 이름과 같다): "A ↔ B" — 안에 든 쌍은 앞이 안쪽 부품. 이름은 파일 글이라 방향을 가둔다(ftext.ts) */
+export function interferenceLabel(d: StepDoc, p: InterferencePair): string {
+  const at = partPlaces(d);
+  const name = (id: string) => at.get(id) ?? isolateText(meshById(d.scene, id)?.name ?? id);
+  return `${name(p.a)} ↔ ${name(p.b)}`;
+}
+
 /** 511차: 문서마다 「더 보기」로 늘린 간섭 쌍 줄 수(새 검사를 시작하면 처음으로) */
 const pairsShown = new WeakMap<StepDoc, number>();
 
@@ -157,11 +225,11 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     // 겹친 부피 줄이 없는 쌍은 이름 줄이 곧 항목, 있으면 두 줄을 한 항목 칸에 담는다(묶음은 블록이고 두 줄 선택자는 클래스뿐이라 모양 그대로)
     const item = (p: InterferencePair): HTMLElement => {
       const label = interferenceLabel(d, p);
-      const b = h('button', { type: 'button', class: 'link-btn', 'data-pair': label, 'data-ids': `${p.a} ${p.b}`, title: p.inside ? '누르면 안쪽 부품을 강조하고 그것으로 맞춰 봅니다' : '누르면 교차하는 삼각형을 강조하고 두 부품으로 맞춰 봅니다' }, h('span', { translate: 'no' }, label));
+      const b = h('button', { type: 'button', class: 'link-btn', 'data-pair': label, 'data-ids': `${p.a} ${p.b}`, title: p.inside ? '누르면 안쪽 부품을 강조하고 그것으로 맞춰 봅니다' : '누르면 교차하는 삼각형을 강조하고 두 부품으로 맞춰 봅니다' }, h('span', PLACE_WORDS.test(label) ? { 'data-i18n-ui': '' } : { translate: 'no' }, label));
       markPair(b, d.items);
       b.addEventListener('click', () => host.showInterference(p));
       // 안에 든 쌍: 겉면이 만나지 않아 교차 삼각형 수 대신 "안에 듦"(앞이 안쪽 부품)
-      const chip = p.inside ? h('span', { class: 'chip dim-chip', title: '앞 부품이 뒤 부품 안에 통째로 들었습니다(겉면은 만나지 않음)' }, '안에 듦') : h('span', { class: 'chip dim-chip', title: '교차하는 삼각형 쌍 수' }, fmtCount(p.count));
+      const chip = p.inside ? h('span', { class: 'chip dim-chip', title: '앞 부품이 뒤 부품 안에 통째로 들었습니다(겉면은 만나지 않음)' }, '안에 듦') : p.snug ? h('span', { class: 'chip dim-chip', title: '자유 곡면을 삼각형으로 나눈 오차 안에서만 겹쳤습니다' }, '꼭 맞음?') : h('span', { class: 'chip dim-chip', title: '교차하는 삼각형 쌍 수' }, fmtCount(p.count));
       const row = h('div', { class: `prop-row${p.volume === undefined ? '' : ' has-vol'}`, role: p.volume === undefined && 'listitem' }, b, chip);
       // 겹친 부피(두 그물이 닫힌 입체일 때 — 광선 표본 어림): 이름 아래 줄에, 어림 오차는 부피에 견준 몫을 유효 숫자 두 자리쯤으로(전체 값은 title)
       if (p.volume === undefined) return row;
@@ -176,7 +244,10 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     list.addEventListener('keydown', pairKeys);
     if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, list, item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
     if (inside) kids.push(h('p', { class: 'hint' }, '안에 든 부품은 바깥 부품에 가려 보이지 않을 수 있습니다 — X-ray 그리기나 나머지 흐리게로 보십시오.'));
-    if (r.volumes?.done)
+    if (r.pairs.some((p) => p.snug))
+      kids.push(h('p', { class: 'hint' }, '「꼭 맞음?」은 자유 곡면(회전·밀기·B-스플라인)을 삼각형으로 나눈 오차 안에서만 겹친 쌍입니다. 꼭 맞은 끼움인지 그만큼 얕은 간섭인지 가르지 못합니다.'));
+    // 549차: 값을 실은 쌍이 있을 때만(셈한 쌍 수로 보면 모두 얕아 하나도 적지 않은 목록에도 나왔다)
+    if (r.pairs.some((p) => p.volume !== undefined))
       kids.push(h('p', { class: 'hint' }, '겹친 부피(≈)는 화면 메시를 광선으로 훑은 어림값입니다. ±는 광선 어림의 오차이고, 곡면을 삼각형으로 나눈 오차는 들지 않습니다.'));
     if (r.volumes?.thin) kids.push(h('p', { class: 'hint' }, '겹침이 곡면을 삼각형으로 나눈 오차에 묻힐 만큼 얕은 쌍은 겹친 부피를 적지 않았습니다.'));
     if (r.volumes?.left) kids.push(h('p', { class: 'hint' }, `시간 한도로 ${fmtCount(r.volumes.left)}쌍은 겹친 부피를 구하지 못했습니다.`));

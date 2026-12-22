@@ -6,11 +6,10 @@
  */
 import type { GroupInfo } from 'opencad-viewer3d';
 import { h, hearLate, icon } from './dom';
-import { isolateText } from './ftext';
 import type { StepSavedView } from '../scene';
 import type { InterferencePair } from './interference';
 import type { Fmt } from './display';
-import { bodyName, itemById, meshById, nodeItems, type PanelTab, type StepDoc, TREE_LIMIT } from './doc';
+import { bodyName, itemById, nodeItems, type PanelTab, type StepDoc, TREE_LIMIT } from './doc';
 import { fmtCount } from './format';
 import { composing } from './keys';
 import { allExpandableKeys, filterRows, visibleRows } from './tree';
@@ -94,12 +93,6 @@ export interface PanelHost {
 
 // 226차: 표현·의미 PMI 종류 이름 표와 이름 함수(pmiTypeLabel·semanticLabel)는 PMI 탭 본문(pmiview.ts — 뷰어 조각)으로 옮겼다(문서가 있어야 쓴다 — 첫 화면 JS 밖)
 
-/** 간섭 한 쌍의 이름표(고른 묶음 이름과 같다): "A ↔ B" — 안에 든 쌍은 앞이 안쪽 부품. 이름은 파일 글이라 방향을 가둔다(ftext.ts) */
-export function interferenceLabel(d: StepDoc, p: InterferencePair): string {
-  const name = (id: string) => isolateText(meshById(d.scene, id)?.name ?? id);
-  return `${name(p.a)} ↔ ${name(p.b)}`;
-}
-
 /** 본문을 다시 그린 뒤 초점을 돌려줄 칸 */
 const FOCUSABLE = 'button, input, select, a[href]';
 
@@ -107,7 +100,7 @@ const section = (title: string | (Node | string)[], ...children: (HTMLElement | 
   h('section', { class: 'prop-group' }, h('h2', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
 
 /**
- * 간섭 쌍 버튼 강조: 고른 묶음이 그 쌍(이름표 data-pair와 두 메시 data-ids — 548차: 이름표만 보면 같은 부품을 여러 자리에 놓은 조립에서 이름이 같은 쌍이 모두 강조됐다)이면 `.sel`과 `aria-current="true"`(184차 — 쌍 목록에서 지금 3D 보기에 강조한 쌍.
+ * 간섭 쌍 버튼 강조: 고른 묶음이 그 쌍(이름표 data-pair — panelview.ts interferenceLabel — 와 두 메시 data-ids — 548차: 이름표만 보면 같은 부품을 여러 자리에 놓은 조립에서 이름이 같은 쌍이 모두 강조됐다)이면 `.sel`과 `aria-current="true"`(184차 — 쌍 목록에서 지금 3D 보기에 강조한 쌍.
  * 누르면 늘 강조하는 버튼이라 토글 `aria-pressed`는 맞지 않고(182차), 목록(role=list)이라 `aria-selected`도 뜻이 없다). 그릴 때(panelview.ts — 223차)와 고르기만 바뀔 때 같은 자리
  */
 export const markPair = (b: HTMLElement, items: StepDoc['items']): void => {

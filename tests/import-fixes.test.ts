@@ -1,3 +1,4 @@
+import { emptyReason } from '../src/app/protocol';
 import { describe, expect, it } from 'vitest';
 import { stepToScene, type StepMeta } from '../src/index';
 import { cube, r, StepText, type P3 } from './stepText';
@@ -102,5 +103,81 @@ describe('자리별 색 덮어쓰기(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM)'
       [1, 1, 0],
       [0, 1, 0],
     ]);
+  });
+});
+
+describe('549차: 파일이 숨긴 표현 · 자리(INVISIBILITY — ISO 10303-46 invisible_item: 주석 묶음 · 레이어 · 표현 · 양식 항목)', () => {
+  /** 뿌리 조립에 판(0) · 조립품(50 — 못을 두 번) · 판(100)을 놓은 파일에서 hide가 돌려준 것을 숨기고 보이는 그물 이름 · 자리를 */
+  const shown = (hide: (x: { w: StepText; plate: number; nail: number; nailSolid: number; sub: number; root: number; at: number[]; base: number }) => number | null) => {
+    const w = new StepText();
+    const ctx = w.context();
+    const solid = cube(w, 5, [0, 0, 0], '').solid;
+    const nailSolid = cube(w, 2, [0, 0, 0], '').solid;
+    const base = w.color(solid, [0, 0, 1]);
+    const plate = w.product('판', [solid, w.add('GEOMETRIC_CURVE_SET', `'',(#${w.add('POLYLINE', `'',(#${w.pt([0, 0, 0])},#${w.pt([9, 0, 0])})`)})`)], ctx);
+    const nail = w.product('못', [nailSolid], ctx);
+    const g = [0, 10].map((x) => w.ax2([x, 0, 0]));
+    const sub = w.product('조립품', g, ctx, 'SHAPE_REPRESENTATION');
+    const at = g.map((q, i) => w.place(sub, nail, q, `못-${i + 1}`));
+    const G = [0, 50, 100].map((x) => w.ax2([x, 0, 0]));
+    const root = w.product('뿌리', G, ctx, 'SHAPE_REPRESENTATION');
+    [plate, sub, plate].forEach((p, i) => at.push(w.place(root, p, G[i]!, `자리-${i + 1}`)));
+    const id = hide({ w, plate: plate.rep, nail: nail.rep, nailSolid, sub: sub.rep, root: root.rep, at, base });
+    if (id) w.add('INVISIBILITY', `(#${id})`);
+    const s = stepToScene(w.bytes());
+    const names = (nodes: StepMeta['products']): number => nodes.reduce((n, x) => n + 1 + names(x.children), 0);
+    // 숨겨도 모델 트리의 마디 여섯(뿌리 · 판 둘 · 조립품 · 못 둘)은 그대로
+    expect(names((s.meta as unknown as StepMeta).products)).toBe(6);
+    return [...s.meshes.map((m) => `${m.name}@${m.matrix?.[12] ?? 0}`), ...(s.lines.length ? [`선 ${s.lines.length}`] : [])];
+  };
+
+  it('표현을 숨기면 그 부품이 놓인 자리 모두(선 형상도), 조립의 표현이면 그 아래 부품까지, 자리별 덮어쓰기를 숨기면 그 자리만', () => {
+    const over = (w: StepText, item: number, base: number, nauo: number) => w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${fillStyle(w, [1, 0, 0])}),#${item},#${base},(#${nauo})`);
+    const all = ['판@0', '못@50', '못@60', '판@100', '선 2'];
+    expect(shown(() => null)).toEqual(all);
+    expect(shown(({ plate }) => plate)).toEqual(['못@50', '못@60']);
+    expect(shown(({ nail }) => nail)).toEqual(['판@0', '판@100', '선 2']);
+    expect(shown(({ sub }) => sub)).toEqual(['판@0', '판@100', '선 2']);
+    expect(shown(({ w, plate, base, at }) => over(w, plate, base, at[4]!))).toEqual(['판@0', '못@50', '못@60', '선 1']);
+    expect(shown(({ w, nailSolid, base, at }) => over(w, nailSolid, base, at[0]!))).toEqual(['판@0', '못@60', '판@100', '선 2']);
+    expect(shown(({ w, sub, base, at }) => over(w, sub, base, at[3]!))).toEqual(['판@0', '판@100', '선 2']);
+    // 맥락이 이 파일의 자리로 풀리지 않으면(제도 보기) 숨기지 않는다
+    expect(shown(({ w, plate, base }) => over(w, plate, base, w.add('DRAUGHTING_MODEL', `'',(),$`)))).toEqual(all);
+    // 양식 항목(입체)은 전처럼 그 입체만 — 선은 남는다
+    expect(shown(({ base }) => base)).toEqual(['못@50', '못@60', '선 2']);
+    // 뿌리째 숨기면 아무것도 — 숨긴 입체를 제품 구조 밖 형상으로 원점에 그리지 않는다
+    expect(shown(({ root }) => root)).toEqual([]);
+  });
+
+  it('형상을 모두 숨긴 파일은 「형상이 없는 파일」이 아니라 숨겼다고 알린다', () => {
+    const HIDDEN = '파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)';
+    /** 부품 둘 가운데 앞의 hide개를 숨긴 파일 */
+    const open = (hide: number) => {
+      const w = new StepText();
+      const ctx = w.context();
+      const parts = ['판', '못'].map((n) => w.product(n, [cube(w, 5).solid], ctx));
+      for (const p of parts.slice(0, hide)) w.add('INVISIBILITY', `(#${p.rep})`);
+      return stepToScene(w.bytes());
+    };
+    expect(emptyReason(open(2))).toBe(HIDDEN);
+    // 하나라도 보이면 알리지 않는다
+    expect([0, 1].map((n) => [open(n).meshes.length, (open(n).warnings ?? []).includes(HIDDEN)])).toEqual([[2, false], [1, false]]);
+  });
+
+  it('사상 항목의 양식을 숨기면 그 자리만, 원천 표현을 숨기면 사상한 자리 모두', () => {
+    const build = (pick: (m: number[], src: number) => number) => {
+      const w = new StepText();
+      const ctx = w.context();
+      const src = w.add('ADVANCED_BREP_SHAPE_REPRESENTATION', `'src',(#${cube(w, 5).solid},#${w.ax2([0, 0, 0])}),#${ctx}`);
+      const map = w.add('REPRESENTATION_MAP', `#${w.ax2([0, 0, 0])},#${src}`);
+      const m = [0, 10].map((x) => w.add('MAPPED_ITEM', `'',#${map},#${w.ax2([x, 0, 0])}`));
+      w.product('asm', m, ctx, 'SHAPE_REPRESENTATION');
+      const id = pick(m, src);
+      w.add('INVISIBILITY', `(#${id === src ? id : w.color(id, [1, 0, 0])})`);
+      return stepToScene(w.bytes()).meshes.map((x) => x.matrix?.[12] ?? 0);
+    };
+    expect(build((m) => m[1]!)).toEqual([0]);
+    expect(build((m) => m[0]!)).toEqual([10]);
+    expect(build((_, src) => src)).toEqual([]);
   });
 });
