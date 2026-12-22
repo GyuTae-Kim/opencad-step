@@ -5,7 +5,7 @@
  */
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { gzipSync } from 'node:zlib';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { Mesh3d } from 'opencad-viewer3d/types';
 import { StepApp } from '../../src/app/app';
 import { bundleStep } from '../../src/app/bundle';
@@ -23,6 +23,7 @@ import { makeZip } from '../zipText';
 // jsdom의 File · Blob에는 arrayBuffer가 없다
 vi.stubGlobal('Blob', NodeBlob);
 vi.stubGlobal('File', NodeFile);
+afterAll(() => vi.unstubAllGlobals());
 
 type Part = { pd: number; rep: number; origin: number };
 type V3 = [number, number, number];
