@@ -248,7 +248,7 @@ const CELLS: Cell[] = [
       ['pmiview.ts', /fileSpan\(p\.plane, 'dim small', p\.plane\)/],
       ['pmiview.ts', /fileSpan\(x\.name \|\| '—', '', x\.name \|\| undefined\)/],
       ['pmiview.ts', /fileSpan\(x\.value \|\| '—', 'mono', x\.value\)/],
-      ['pmiview.ts', /role: 'cell', title: `\$\{x\.type\} · #\$\{x\.stepId\}`/],
+      ['pmiview.ts', /role: 'cell', title: `\$\{x\.type\} · \$\{idText\(x\)\}`/],
     ],
   },
   {

@@ -86,6 +86,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
     // 28파일(표 W1~W5 — 글 끝·바이트 끝으로 끝나는 part21·archive·protocol은 셈 밖 근거 한 줄)
     expect(count(/while \(/)).toEqual({
       'src/analysis.ts': 2,
+      // 555차: 이름이 같은 파일에 앞 번호를 붙이는 고리(붙일 때마다 이름이 길어져 끝난다)
+      'src/app/bundle.ts': 1,
       'src/app/dom.ts': 1,
       'src/app/edges.ts': 2,
       'src/app/exactbound.ts': 1,
@@ -106,6 +108,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/archive.ts': 3,
       'src/edgecurve.ts': 1,
       'src/glyphtrace.ts': 1,
+      // 555차: 경로 끝 마디 견주기 · 번호가 든 파일 이분 탐색(둘 다 배열 길이로 끝남)
+      'src/join.ts': 2,
       'src/massprops.ts': 4,
       // 434차 +2: expandKnots 끝 매듭 앞·뒤 같은 값 줄 세기(`a < out.length`·`b < out.length`로 끝남)
       'src/nurbs.ts': 7,
@@ -114,7 +118,9 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/pmi.ts': 1,
       // 519차 pmitext.ts −1(0이라 뺌): textLiterals가 글 256개 · 들른 개체 1,024개 한도의 while 대신 차례 번호 for 고리
       'src/propsjob.ts': 2,
-      'src/scene.ts': 2,
+      // 555차: 제품 구조 읽기를 structure.ts로 옮김 2 → 1 + 1
+      'src/scene.ts': 1,
+      'src/structure.ts': 1,
       'src/tessellate.ts': 7,
       'src/wire.ts': 1,
       'src/worker/parse.worker.ts': 1,

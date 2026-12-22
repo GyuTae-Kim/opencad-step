@@ -98,7 +98,9 @@ describe('코어 나눠 받기', () => {
     expect(files.has(join(ROOT, 'src/app/filename.ts'))).toBe(false);
     // 553차: 부품표 줄 만들기(bom.ts)도 그 조각에만 — 첫 화면 JS 밖
     expect(files.has(join(ROOT, 'src/app/bom.ts'))).toBe(false);
-    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./aim', './bom', './ctxmenu', './entpick', './filename', './gpucontext', './hipaint', './imagedlg', './infoview', './keynav', './keysnap', './looks', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
+    // 555차: 문서 만들기 · meta 읽기(docmake.ts — doc.ts에서 옮김)도 그 조각에서 받는다. 앱 입구가 doc.ts에서 값으로 가져오면 첫 화면 JS가 약 2 KB(gzip) 늘어 휴대폰 예산을 넘는다
+    expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).not.toMatch(/import \{[^}]*\b(?:createDoc|createVisibility|defaultExpanded|step(?:Products|Layers|Pmi|FaceIndex|EdgeIndex|Info))\b[^}]*\} from '\.\/doc'/);
+    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./aim', './bom', './ctxmenu', './docmake', './entpick', './filename', './gpucontext', './hipaint', './imagedlg', './infoview', './keynav', './keysnap', './looks', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
     // 66차: 부품 겉모습 걸기(looks.ts LookSync)도 그 조각에만 — 앱은 뷰어를 만든 뒤 조각에서 만들고, 반투명 보기 판정(translucentView)은 doc.ts에서
     expect(files.has(join(ROOT, 'src/app/looks.ts'))).toBe(false);
     expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, \{/);

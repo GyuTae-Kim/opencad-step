@@ -215,7 +215,7 @@ describe('코어가 조각을 기다려 미룬 한 번에 올리기의 상태 �
   it('앱: 문서를 만들기 전에 조각을 기다리지 않고, 한 번에 올리는 장면만 나눠 올리기와 같은 진행 알림으로 상태를 건다', () => {
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
     expect(app).not.toMatch(/preloadMerging/);
-    expect(app).toMatch(/await this\.ensureViewer\(\);\n\s*if \(seq !== this\.loadSeq\) return false;\n\s*const doc = createDoc\(name, size, res\);/);
+    expect(app).toMatch(/await this\.ensureViewer\(\);\n\s*if \(seq !== this\.loadSeq\) return false;\n\s*const doc = this\.ent!\.createDoc\(name, size, res\);/);
     expect(app).toMatch(/v\.setScene\(doc\.scene, \{[^\n]*onProgress \} : \{\}\) \}\);\n(\s*\/\/[^\n]*\n)*\s*if \(!budgetMs\) this\.ent!\.holdUpload\(v, onProgress\);/);
     // 나눠 올리는 문턱은 그대로
     expect(BIG_MESHES).toBe(3000);

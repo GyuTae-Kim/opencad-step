@@ -16,19 +16,8 @@ import { StepApp } from '../../src/app/app';
 import { ChunkGone } from '../../src/app/dom';
 import { failReason, friendlyError } from '../../src/app/protocol';
 
-/** 문서 만들기가 던질 것(vi.mock 공장은 맨 위로 끌려 올라가므로 vi.hoisted) */
-const H = vi.hoisted(() => ({ create: undefined as unknown }));
-// 문서 만들기(화면 쪽 — 해석은 끝난 뒤): 던질 것이 있으면 던지고, 아니면 가짜 문서(가짜 this는 문서를 읽지 않는다)
-vi.mock('../../src/app/doc', async (importOriginal) => {
-  const m = await importOriginal<typeof import('../../src/app/doc')>();
-  return {
-    ...m,
-    createDoc: (name: string) => {
-      if (H.create) throw H.create;
-      return { name } as unknown as ReturnType<typeof m.createDoc>;
-    },
-  };
-});
+/** 문서 만들기가 던질 것 */
+const H = { create: undefined as unknown };
 
 /** 열기 단계의 메모리 글(protocol.ts friendlyError) — 파일 읽기·해석 단계에 맞음 */
 const MEMORY_OPEN = '메모리가 모자라 파일을 끝까지 읽지 못했습니다. 다른 탭을 닫거나 더 작은 파일로 해 보십시오.';
@@ -88,7 +77,14 @@ async function run(f: Fail): Promise<unknown[]> {
     updateAll: () => undefined,
     say: () => undefined,
     startProps: () => undefined,
-    ent: { openNotice: () => null },
+    // 문서 만들기(뷰어 조각의 createDoc — 555차): 던질 것이 있으면 던지고, 아니면 가짜 문서(가짜 this는 문서를 읽지 않는다)
+    ent: {
+      openNotice: () => null,
+      createDoc: (name: string) => {
+        if (H.create) throw H.create;
+        return { name };
+      },
+    },
     toast: () => undefined,
     keepDocQuality: () => undefined,
     showError: (parts: string[], act?: { label: string }) => {

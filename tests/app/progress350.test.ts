@@ -70,13 +70,13 @@ const SAMPLE = new TextEncoder().encode(sampleStepText());
 const LIMIT_MS = 5_000;
 
 describe('350차 1부 소스 글: 진행 꼴 자리(리드 셈)와 고침 근거', () => {
-  it('진행 꼴 파일 11·aria-valuenow 파일 2(해석 진행 막대 + 손잡이 separator — 셈 밖)·바쁨 줄 5, 고침 여섯의 근거 원문', () => {
+  it('진행 꼴 파일 13(555차: 파일 잇기 bundle.ts·join.ts)·aria-valuenow 파일 2(해석 진행 막대 + 손잡이 separator — 셈 밖)·바쁨 줄 5, 고침 여섯의 근거 원문', () => {
     const bad: string[] = [];
     const src = tsFiles('src').map((f): [string, string] => [f, read(f)]);
     const prog = src.filter(([, t]) => /aria-valuenow|progressbar|<progress|setBusy\(|setProgress|onProgress/.test(t)).map(([f]) => f);
     const now = src.filter(([, t]) => t.includes('aria-valuenow')).map(([f]) => f);
     const busy = src.reduce((n, [, t]) => n + t.split('\n').filter((l) => /setBusy\(|setProgress\(|\bbusy\(/.test(l)).length, 0);
-    if (prog.length !== 11) bad.push(`진행 꼴 파일 ${prog.length}: ${prog.join(' ')}`);
+    if (prog.length !== 13) bad.push(`진행 꼴 파일 ${prog.length}: ${prog.join(' ')}`);
     if (now.join(' ') !== 'src/app/app.ts src/app/resize.ts') bad.push(`aria-valuenow 파일: ${now.join(' ')}`);
     if (busy !== 5) bad.push(`바쁨 줄 ${busy}`);
     const PROOF: [id: string, file: string, re: RegExp][] = [

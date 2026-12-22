@@ -5,6 +5,7 @@
  * 밀도는 단위(DERIVED_UNIT: 질량¹·길이⁻³, 또는 질량·길이 이름 있는 단위)를 따라 kg/m³로 바꾼다. 단위가 없으면
  * 값 크기로 짐작한다(30보다 작으면 g/cm³, 아니면 kg/m³). 형상 측면(SHAPE_ASPECT)에 붙은 속성(PMI·검증)은 제품 속성으로 치지 않는다.
  */
+import { contextUnits } from './units';
 import { enumOf, isA, num, partOf, refId, refList, StepTyped, text, type StepEntity, type StepFile, type StepValue } from './part21';
 
 /** 제품 정의 하나의 속성(화면 패널용) */
@@ -23,6 +24,14 @@ export interface StepProductProps {
   densityText?: string;
   /** 그 밖의 속성(이름, 값 글). 파일에 이름·설명이 없으면 이름은 빈 글(208차 — 화면이 자리 이름을 넣는다) */
   items?: [string, string][];
+  /** 555차: 파일이 적은 형상 검증 값(geometric validation property) — 미터로 바꾼 부피 · 겉넓이와 제품 좌표의 무게중심. 사용자 속성 줄(items)에는 전처럼 파일 글로도 있다 */
+  check?: ShapeCheck;
+}
+
+export interface ShapeCheck {
+  volume?: number;
+  area?: number;
+  center?: [number, number, number];
 }
 
 const PREFIX: Record<string, number> = {
@@ -80,12 +89,14 @@ export function siUnit(f: StepFile, id: number, depth = 0): SiUnit | null {
     if (!base) return null;
     return { ...base, factor: base.factor * value, symbol: text(cb.args[0]).toLowerCase() || base.symbol };
   }
-  if (e.type === 'DERIVED_UNIT') {
+  // 555차: 넓이 · 부피 단위로 적은 것(AREA_UNIT · VOLUME_UNIT — DERIVED_UNIT의 하위 형, 여러 갈래로도)도 — 전에는 단위를 몰라 수만 보였다
+  const du = e.parts ? partOf(e, 'DERIVED_UNIT') : /^(DERIVED|AREA|VOLUME)_UNIT$/.test(e.type) ? e : undefined;
+  if (du) {
     let factor = 1;
     let mass = 0;
     let length = 0;
     const sym: string[] = [];
-    for (const el of refList(e.args[0])) {
+    for (const el of refList(du.args[0])) {
       const de = f.get(el);
       if (!de || de.type !== 'DERIVED_UNIT_ELEMENT') return null;
       const u = siUnit(f, refId(de.args[0]), depth + 1);
@@ -180,6 +191,37 @@ function occurrence(f: StepFile, id: number): number {
   return e?.type === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE' ? id : 0;
 }
 
+/**
+ * 555차: 검증 속성 정의 하나의 값들 → 부피 · 겉넓이 · 무게중심(미터). 갈래는 이름 글이 아니라 단위의 차원(길이³ · 길이²)과 CARTESIAN_POINT로 가린다.
+ * 제품 전체의 값이 아닌 것(따로 놓인 곡선 · 점 묶음, 젖는 넓이 등)과 단위를 모르는 값은 읽지 않는다(사용자 속성 줄에는 그대로 남는다)
+ */
+function shapeCheck(f: StepFile, label: string, reps: readonly number[]): ShapeCheck {
+  const out: ShapeCheck = {};
+  const whole = (s: string): boolean => !/curve|point set|cloud|independent|wetted|notional/i.test(s);
+  if (!whole(label)) return out;
+  for (const rid of reps) {
+    const r = f.get(rid);
+    const args = r?.parts ? r.parts.find((p) => p.args.length >= 3)?.args : r?.args;
+    if (!args || !whole(text(args[0]))) continue;
+    for (const id of refList(args[1])) {
+      const e = f.get(id);
+      if (e?.type === 'CARTESIAN_POINT' && whole(text(e.args[0]))) {
+        const u = contextUnits(f, refId(args[2]));
+        const p = Array.isArray(e.args[1]) ? e.args[1].map((x) => (num(x, NaN) * u.lengthMm) / 1000) : [];
+        if (u.known && p.length === 3 && p.every(Number.isFinite)) out.center = p as [number, number, number];
+        continue;
+      }
+      const v = itemValue(f, id);
+      const m = v?.measure;
+      const u = m?.unit ? siUnit(f, m.unit) : null;
+      if (!m || !u || u.mass || !(m.value > 0) || !whole(v.name)) continue;
+      if (u.length === 3) out.volume = m.value * u.factor;
+      else if (u.length === 2) out.area = m.value * u.factor;
+    }
+  }
+  return out;
+}
+
 /** 제품 정의 번호 → 속성. 조립 자리 번호(NEXT_ASSEMBLY_USAGE_OCCURRENCE)에는 그 자리에 붙은 속성만(553차 — 재질 · 밀도도. 부품 속성과는 atPlace가 합친다) */
 export function readProductProps(f: StepFile): Map<number, StepProductProps> {
   const out = new Map<number, StepProductProps>();
@@ -215,13 +257,30 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
     if (!l) reps.set(pdef, (l = []));
     l.push(rep);
   }
+  /** 555차: 한 제품에 다른 값이 둘 적힌 갈래(입체마다 적은 것 등)는 제품 전체와 견줄 수 없어 뺀다 */
+  const unclear = new Set<string>();
   for (const id of f.idsOfType('PROPERTY_DEFINITION')) {
     const e = f.get(id);
     if (!e) continue;
-    const pd = definitionPd(f, refId(e.args[2])) || occurrence(f, refId(e.args[2]));
+    const own = definitionPd(f, refId(e.args[2]));
+    const pd = own || occurrence(f, refId(e.args[2]));
     if (!pd) continue;
     const pname = text(e.args[0]);
     const pdesc = text(e.args[1]);
+    if (own && /geometric[ _-]*validation/i.test(`${pname} ${pdesc}`)) {
+      const got = shapeCheck(f, `${pname} ${pdesc}`, reps.get(id) ?? []);
+      const have = (get(pd).check ??= {});
+      for (const k of ['volume', 'area', 'center'] as const) {
+        const v = got[k];
+        if (v === undefined || unclear.has(`${pd} ${k}`)) continue;
+        if (have[k] === undefined) Object.assign(have, { [k]: v });
+        else if (String(have[k]) !== String(v)) {
+          delete have[k];
+          unclear.add(`${pd} ${k}`);
+        }
+      }
+      if (!Object.keys(have).length) delete get(pd).check;
+    }
     // 552차: 갈래 이름은 이름으로 쓰지 않는다 — 전에는 설명 칸이 「user defined attribute」이면 그 글이 모든 속성의 이름이 되고 진짜 이름(PROPERTY_DEFINITION.name)은 버려졌다
     const label = [pdesc, pname].map((s) => s.trim()).find((s) => s && !generic(s)) ?? '';
     const values: string[] = [];
@@ -272,6 +331,26 @@ export function readProductProps(f: StepFile): Map<number, StepProductProps> {
   }
   for (const [pd, p] of out) if (!Object.keys(p).length) out.delete(pd);
   return out;
+}
+
+/**
+ * 555차: 이은 문서(join.ts)의 부품 자리 속성 — 조립 파일이 적은 것에 부품 파일의 제품 속성을 합친다. 설명 · 판 · 정의는 조립에 적힌 것이 앞서고(부품 이름과 같은 차례),
+ * 재질 · 밀도는 형상과 함께 온 부품 파일 것이 앞선다(둘을 섞지 않는다 — 다른 재질의 밀도가 되지 않게). 사용자 속성은 두 파일에 같은 줄이 있으면 한 번만
+ */
+export function joinProps(f: StepFile, props: Map<number, StepProductProps>): Map<number, StepProductProps> {
+  for (const [a, { pd }] of f.joined?.stands ?? []) {
+    const part = pd ? props.get(pd) : undefined;
+    if (!part) continue;
+    const { material, density, densityText, items, ...rest } = props.get(a) ?? {};
+    const own = part.material || part.density ? {} : { ...(material ? { material } : {}), ...(density ? { density } : {}), ...(densityText ? { densityText } : {}) };
+    const p: StepProductProps = { ...part, ...own, ...rest };
+    if (items) {
+      const has = new Set(part.items?.map((x) => x.join('\n')));
+      p.items = [...(part.items ?? []), ...items.filter((x) => !has.has(x.join('\n')))];
+    }
+    props.set(a, p);
+  }
+  return props;
 }
 
 /**

@@ -154,7 +154,7 @@ const SITES: Site[] = [
 /** 표 2 — 약속 뒤 길(여는 길·질량 속성·곡면·간섭 검사·조각 받기): 근거 원문 */
 const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, re: RegExp][]][] = [
   ['O1', '이름이 STEP이 아닌 파일의 앞부분 읽기 뒤(실패 알림 앞도)', ['고침'], [
-    [APP, /async openFile\(file: File, remember = true, again\?: \(\) => unknown\): Promise<boolean> \{\s*\/\/ 255차[^\n]*\n\s*const turn = \+\+this\.openSeq;/],
+    [APP, /async openFile\(file: File, remember = true, again\?: \(\) => unknown, notes\?: string\[\]\): Promise<boolean> \{\s*\/\/ 255차[^\n]*\n\s*const turn = \+\+this\.openSeq;/],
     [APP, /head = new Uint8Array\(await file\.slice\(0, 64 \* 1024\)\.arrayBuffer\(\)\);\s*\} catch \(e\) \{\s*if \(turn !== this\.openSeq\) return false;/],
     [APP, /\}\s*\/\/ 255차[^\n]*\n\s*if \(turn !== this\.openSeq\) return false;\s*const kind = sniffContainer\(head\);/],
   ]],
@@ -249,10 +249,11 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
   it('약속 뒤 길마다(표 2) 지키는 꼴의 근거 원문 — 여는 앞 기다림 셋(O1~O3)·손질 파일 읽기(O14)는 255차 고침', () => {
     expect(AWAITS.flatMap(([id, what, , proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`))).toEqual([]);
     expect(AWAITS.filter(([, , g]) => g.includes('고침')).map(([id]) => id)).toEqual(['O1', 'O2', 'O3', 'O14']);
+    // 555차: 함께 고른 파일(openFiles)이 여섯째 입구 — 묶은 뒤 loadSeq와 함께 견준다(race338 A17)
     // 여는 입구 다섯이 모두 차례를 먼저 잡는다(openFile·openRecent·openRecentId 셋은 기다린 뒤 견줌)
     const app = textOf(APP);
     // 294차: 예제 입구는 잡은 차례를 sampleTurn에 둔다(`this.sampleTurn = ++this.openSeq;` — 그대로 다섯째 입구, 주소 입구만 맨 줄)
-    expect([[...app.matchAll(/const turn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/\n\s*\+\+this\.openSeq;/g)].length, [...app.matchAll(/this\.sampleTurn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length]).toEqual([3, 1, 1, 4]);
+    expect([[...app.matchAll(/const turn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/\n\s*\+\+this\.openSeq;/g)].length, [...app.matchAll(/this\.sampleTurn = \+\+this\.openSeq;/g)].length, [...app.matchAll(/if \(turn !== this\.openSeq\) return false;/g)].length]).toEqual([4, 1, 1, 4]);
   });
 });
 

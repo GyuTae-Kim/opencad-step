@@ -10,7 +10,7 @@
  */
 import type { FaceSurfacePayload } from '../facesurf';
 import { ChunkGone } from './dom';
-import type { MeshFormat, MeshRequest, MeshResult, ParseOptions, ParseRequest, ParseResponse, ParseResult, PropsProgress, PropsRequest, SurfacesRequest } from './protocol';
+import type { BundleRequest, BundleResult, MeshFormat, MeshRequest, MeshResult, ParseOptions, ParseRequest, ParseResponse, ParseResult, PropsProgress, PropsRequest, SurfacesRequest } from './protocol';
 
 /** 질량 속성 적분 소식: 진행(끝낸 입체의 값) 또는 멈춤(다른 파일을 열었거나 워커가 멈춤) */
 export type PropsUpdate = PropsProgress | 'stopped';
@@ -24,8 +24,8 @@ export class ParseCancelled extends Error {
 }
 
 interface Pending {
-  /** 해석(parse)은 ParseResult, 삼각형 파일(mesh)은 MeshResult */
-  resolve: (r: ParseResult & MeshResult) => void;
+  /** 해석(parse)은 ParseResult, 삼각형 파일(mesh)은 MeshResult, 묶기(bundle)는 BundleResult | null */
+  resolve: (r: ParseResult & MeshResult & BundleResult) => void;
   reject: (e: Error) => void;
   progress?: (fraction: number, stage: string) => void;
 }
@@ -81,8 +81,13 @@ export class ParseClient {
     return this.send<MeshResult>({ type: 'mesh', name, bytes: data, format, ...(options ? { options } : {}) }, progress);
   }
 
+  /** 555차: 함께 고른 파일들 → 조립과 부품 파일을 담은 ZIP(조립이 없으면 null) */
+  bundle(files: readonly File[], progress?: (fraction: number, stage: string) => void): Promise<BundleResult | null> {
+    return this.send<BundleResult | null>({ type: 'bundle', files }, progress);
+  }
+
   /** 파일 바이트를 넘기는 요청 하나(해석·삼각형 파일 — 바이트는 이전되어 비워진다) */
-  private send<R>(body: Omit<ParseRequest, 'id'> | Omit<MeshRequest, 'id'>, progress?: (fraction: number, stage: string) => void): Promise<R> {
+  private send<R>(body: Omit<ParseRequest, 'id'> | Omit<MeshRequest, 'id'> | Omit<BundleRequest, 'id'>, progress?: (fraction: number, stage: string) => void): Promise<R> {
     let w: Worker;
     try {
       w = this.ensure();
@@ -98,10 +103,9 @@ export class ParseClient {
     this.dropSurfaces();
     return new Promise<R>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, progress });
-      const req = { id, ...body } as ParseRequest | MeshRequest;
-      const data = body.bytes;
+      const req = { id, ...body };
       try {
-        w.postMessage(req, [data]);
+        w.postMessage(req, 'bytes' in body ? [body.bytes] : []);
       } catch (e) {
         this.pending.delete(id);
         reject(e instanceof Error ? e : new Error(String(e)));
@@ -195,8 +199,8 @@ export class ParseClient {
       if (m.type === 'done') {
         if (m.result.props) this.lastDone = m.id;
         if (m.result.surfaces) this.lastSurf = m.id;
-        p.resolve(m.result as ParseResult & MeshResult);
-      } else if (m.type === 'mesh') p.resolve(m.result as ParseResult & MeshResult);
+        p.resolve(m.result as ParseResult & MeshResult & BundleResult);
+      } else if (m.type === 'mesh' || m.type === 'bundle') p.resolve(m.result as ParseResult & MeshResult & BundleResult);
       else p.reject(new Error(m.message));
     };
     w.onerror = (ev: ErrorEvent) => {

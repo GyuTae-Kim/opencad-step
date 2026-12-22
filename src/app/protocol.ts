@@ -83,6 +83,20 @@ export interface MeshRequest {
   options?: ParseOptions;
 }
 
+/** 555차: 함께 고른 파일들에서 조립과 그 부품 파일을 찾아 ZIP 하나로 묶는 요청(app/bundle.ts) */
+export interface BundleRequest {
+  id: number;
+  type: 'bundle';
+  files: readonly File[];
+}
+
+/** 묶은 ZIP. notes: 그 ZIP을 다시 열어서는 나오지 않는 알림(쓰지 않은 파일 등) */
+export interface BundleResult {
+  name: string;
+  blob: Blob;
+  notes: string[];
+}
+
 /** 삼각형 파일 결과 */
 export interface MeshResult {
   /** STL·OBJ 바이트(이전된다). 삼각형이 없으면 빈 버퍼 */
@@ -112,7 +126,8 @@ export type ParseResponse =
   | { id: number; type: 'error'; message: string }
   | ({ id: number; type: 'props' } & PropsProgress)
   | { id: number; type: 'surfaces'; data: FaceSurfacePayload | null }
-  | { id: number; type: 'mesh'; result: MeshResult };
+  | { id: number; type: 'mesh'; result: MeshResult }
+  | { id: number; type: 'bundle'; result: BundleResult | null };
 
 export interface ParseResult {
   scene: Scene3d;

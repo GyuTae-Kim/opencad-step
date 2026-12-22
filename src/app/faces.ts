@@ -19,6 +19,8 @@ export interface FacePick {
   face: number;
   /** STEP 인스턴스 번호(#n) */
   stepId: number;
+  /** 555차: 이은 문서면 그 번호의 파일 */
+  file?: string;
   /** 면 종류 이름(plane·cylinder·…) */
   kind: string;
   /** 그 면의 첫 삼각형 번호(그물 안 — Viewer3d.highlightRanges의 start) */

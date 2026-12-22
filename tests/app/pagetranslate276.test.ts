@@ -241,7 +241,8 @@ describe('276차 감사 표(소스 글): 브라우저 쪽 번역에 닿는 자�
         'src/app/keysnap.ts': 1,
         'src/app/menu.ts': 1,
         'src/app/panelview.ts': 1,
-        'src/app/propsview.ts': 1,
+        // 555차: 파일이 적은 형상 검증 값의 수 칸(뒤의 견준 글은 번역한다)
+        'src/app/propsview.ts': 2,
         'src/app/treeview.ts': 1,
         // STEP STL 변환 쪽 결과 줄: 파일 이름·크기 글·해석기·브라우저 날 글(영어 — lang="en")
         'src/convert/tool.ts': 3,

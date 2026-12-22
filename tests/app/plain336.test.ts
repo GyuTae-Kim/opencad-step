@@ -43,8 +43,9 @@ const JOIN = /errorText\(|failReason\(|friendlyError\(|\b(?:e|err|error|ev|m)\.m
 type Kind = '보임' | '값' | '셈 밖';
 /** 표(README 개발 336차): 파일 · 줄을 가리는 조각 · 갈래 · 보이는 자리(조건) · 판정 */
 const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
-  ['app.ts', '파일을 읽지 못했습니다.`, friendlyError(errorText(e))', '보임', '오류 알림·시작 화면 오류 칸 — STEP 이름이 아닌 파일의 앞부분 읽기 실패(NotReadableError)'],
+  ['app.ts', '}: 파일을 읽지 못했습니다.`, friendlyError(errorText(e))', '보임', '오류 알림·시작 화면 오류 칸 — STEP 이름이 아닌 파일의 앞부분 읽기 실패(NotReadableError)'],
   ['app.ts', '파일을 열지 못했습니다.`, friendlyError(errorText(e), shown)', '보임', '오류 알림·시작 화면 오류 칸 — 읽기·해석·압축·워커 실패(client.ts 넷이 이 길 · 464차: 해석 뒤 올리기 단계 표시 shown)'],
+  ['app.ts', '함께 고른 파일을 읽지 못했습니다.`, friendlyError(errorText(e))', '보임', '오류 알림·시작 화면 오류 칸 — 함께 고른 파일에서 조립 찾기·묶기 실패(메모리·4 GB 넘음 — 555차)'],
   ['app.ts', 'error: failReason(e) }', '보임', '간섭 줄·알림 상자 — 검사 워커를 만들지 못함(356차: failReason — 내부 꼴은 「모름」)'],
   ['app.ts', 'error: message ? failReason(message)', '보임', '간섭 줄·알림 상자 — 워커 ErrorEvent 글(메모리 꼴이 아니면 그대로)'],
   ['app.ts', 'error: failReason(m.message)', '보임', '간섭 줄·알림 상자 — 검사 오류 응답'],
@@ -69,7 +70,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
 ];
 
 describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
-  it('src/app의 오류 값 잇는 줄 23(8파일 — 보임 16·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
+  it('src/app의 오류 값 잇는 줄 24(8파일 — 보임 17·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
     const dir = join(ROOT, 'src/app');
     const bad: string[] = [];
     const used = new Map<number, number>();
@@ -90,7 +91,7 @@ describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
     }
     SITES.forEach(([file, snip], k) => used.get(k) !== 1 && bad.push(`표 줄 ${file} 「${snip}」이 ${used.get(k) ?? 0}줄에 걸림(1이어야)`));
     const kinds = (k: Kind): number => SITES.filter((s) => s[2] === k).length;
-    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([23, 8, 16, 5, 2]);
+    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([24, 8, 17, 5, 2]);
     none(bad);
   });
 });

@@ -11,11 +11,14 @@
  *
  * 'mesh'(STEP STL 변환 쪽 — src/convert): 파일을 해석해 이 워커 안에서 STL·OBJ 바이트로 바꿔 그것만 보낸다(convert/meshjob.ts). 장면은 보내지 않고
  * 앞 문서의 적분 거리·곡면 정의도 버린다 — 끝나면 워커에 남는 문서가 없다(큰 조립 여럿을 차례로 넣어도 한 벌만).
+ *
+ * 'bundle'(555차): 함께 고른 파일들에서 조립과 부품 파일을 찾아 ZIP 하나로 묶어 돌려준다(app/bundle.ts) — 화면은 그 ZIP을 연다.
  */
 /// <reference lib="webworker" />
+import { bundleStep } from '../app/bundle';
 import { parseStepFile } from '../app/job';
 import { packSceneNormals } from '../app/normals';
-import { collectTransfers, errorText, type MeshRequest, type ParseRequest, type ParseResponse, type ParseResult, type PropsRequest, type PropsValue, type SurfacesRequest, TRANSFER_MAX } from '../app/protocol';
+import { type BundleRequest, collectTransfers, errorText, type MeshRequest, type ParseRequest, type ParseResponse, type ParseResult, type PropsRequest, type PropsValue, type SurfacesRequest, TRANSFER_MAX } from '../app/protocol';
 import { stepToMeshFile } from '../convert/meshjob';
 import { dropFaceSurfaceCaches, type FaceSurfacePayload, packFaceSurfaces } from '../facesurf';
 import type { FaceSurfaceSet, MassPropsJob } from '../scene';
@@ -104,7 +107,7 @@ async function integrate(entry: NonNullable<typeof props>): Promise<void> {
   }
 }
 
-ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRequest | MeshRequest>) => {
+ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRequest | MeshRequest | BundleRequest>) => {
   const req = ev.data;
   if (!req) return;
   if (req.type === 'mesh') {
@@ -114,6 +117,15 @@ ctx.onmessage = async (ev: MessageEvent<ParseRequest | PropsRequest | SurfacesRe
     try {
       const result = await stepToMeshFile(req.name, req.bytes, req.format, req.options, progressFor(req.id));
       post({ id: req.id, type: 'mesh', result }, result.data.byteLength ? [result.data] : []);
+    } catch (e) {
+      post({ id: req.id, type: 'error', message: errorText(e) });
+    }
+    return;
+  }
+  if (req.type === 'bundle') {
+    try {
+      const progress = progressFor(req.id);
+      post({ id: req.id, type: 'bundle', result: await bundleStep(req.files, (f) => progress(f, '파일 읽는 중')) });
     } catch (e) {
       post({ id: req.id, type: 'error', message: errorText(e) });
     }

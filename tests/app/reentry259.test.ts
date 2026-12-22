@@ -63,7 +63,9 @@ const CALLS: Record<string, Record<string, number>> = {
     copyFileLink: 1,
     exportMesh: 4,
     loadExplode: 1,
-    openFile: 3,
+    openFile: 1,
+    // 555차: 고르기 · 끌어 놓기 · 연결 프로그램은 함께 받은 파일을 보는 openFiles로(openFile 3 → 1 + 3) — 차례 번호(openSeq · loadSeq)가 지킨다
+    openFiles: 3,
     openRecent: 1,
     openUrl: 1,
     openSample: 2,
@@ -163,7 +165,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 35(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 36(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -172,8 +174,8 @@ describe('259차: 연타·재진입 감사 표', () => {
       }
     }
     expect(got).toEqual(CALLS);
-    // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33. 551차 숨긴 형상도 보이기 33 → 34. 553차 부품표 CSV 34 → 35
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(35);
+    // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33. 551차 숨긴 형상도 보이기 33 → 34. 553차 부품표 CSV 34 → 35. 555차 함께 놓은 파일 35 → 36
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(36);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

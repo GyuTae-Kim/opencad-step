@@ -70,6 +70,8 @@ class FakeWorker {
           (e: unknown) => this.onmessage?.({ data: { id: m.id, type: 'error', message: String(e) } }),
         );
       else if (m.type === 'surfaces') this.onmessage?.({ data: { id: m.id, type: 'surfaces', data: null } });
+      // 555차: 여럿이면 조립과 부품 파일인지 먼저 묻는다 — 여기 파일들은 조립이 아니다
+      else if (m.type === 'bundle') this.onmessage?.({ data: { id: m.id, type: 'bundle', result: null } });
     }, 0);
   }
   terminate(): void {
