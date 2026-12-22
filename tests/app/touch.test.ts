@@ -383,7 +383,7 @@ describe('패널 탭 줄: 고른 탭을 보이게', () => {
     expect(translate('정보', 'en').trim()).toBe('Info');
     expect(translate('정보', 'de').trim()).toBe('Info');
     expect(translate('해석기 경고 {0}개 — 패널의 "정보" 탭에서 볼 수 있습니다.', 'en')).toContain('"Info" tab');
-    expect(translate('해석기 경고 {0}개 — 패널의 "정보" 탭에서 볼 수 있습니다.', 'de')).toContain('Info-Tab');
+    expect(translate('해석기 경고 {0}개 — 패널의 "정보" 탭에서 볼 수 있습니다.', 'de')).toContain('Registerkarte „Info“');
   });
 
   it('56차: 도구 막대 이름표는 그 언어의 이름표가 다 들어가는 폭보다 좁으면 숨긴다(오른쪽 단추가 화면 밖으로 밀리지 않게)', () => {

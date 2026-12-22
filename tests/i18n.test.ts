@@ -146,7 +146,7 @@ describe('language URLs and UI presentation', () => {
       ['뷰 큐브', 'de', /Ansichtswürfel/, /Würfel anzeigen/],
       ['뷰 큐브', 'zh-CN', /视图立方体/, /查看立方体|立方体视图/],
       // 227차: 부품이 주어인 글은 영어도 part(「부품」 든 열쇠 53의 영어 part 48 : component 4 — component는 기능·분류 이름 「Component colors」·「Fastening components」와
-      // 나무 ×n 칩 말풍선 「This component has been placed …」뿐이었다)
+      // 나무 ×n 칩 말풍선 「This component has been placed …」뿐이었다). 541차: 기능·분류 이름 둘도 Part colors·Fasteners로(아래 541차 표)
       ['부품이', 'en', /\b[Pp]arts?\b/, /component/i],
       // 228차 (ㄱ): 일본어 「지금 …」(지금 보기·지금 화면·지금 방향·지금 카메라 등 명사 앞)은 現在 하나로 — 「지금」 든 열쇠의 명사 앞 14에서 現在 8(現在の 6·現在： 2) : 今の 6
       // (지금 방향 今の 2 : 現在の 2, 지금 화면 今の 2 : 現在の 2로도 갈림). 이웃 글도 現在(도구 막대 투영 전환·표준 뷰 메뉴 말풍선, 도움말 대화 상자 지금 방향 둘).
@@ -200,7 +200,7 @@ describe('language URLs and UI presentation', () => {
     for (const tail of ['(음수는 반대쪽)', '(가로; 세로 두 수도 됩니다)', '(ΔX; ΔY; ΔZ 세 수도 됩니다)'])
       expect(translate(`옮긴 거리 — 수를 쳐 넣고 Enter를 누르면 이번 끌기를 그 거리로 맞춥니다${tail}`, 'de')).toContain('um dieses Ziehen auf diese Strecke zu setzen');
     expect(translate('단면 보기: 축(X·Y·Z)에 수직인 평면으로 잘라 봅니다 — 위치 끌기·뒤집기는 3D 보기 위 막대에서', 'zh-CN'))
-      .toBe('剖面视图：沿垂直于轴线 (X·Y·Z) 的平面切割 — 拖动位置、翻转请在 3D 视图顶部的栏中操作');
+      .toBe('剖面视图：沿垂直于轴线 (X·Y·Z) 的平面剖切 — 拖动位置、翻转请在 3D 视图顶部的栏中操作');
   });
   it('keeps the CAD sense of location dimensions, sizes and layer words on the panel, PMI and info screens (129th review)', () => {
     // 129차: 패널(모델 트리·속성·물리 속성·간섭 검사·레이어)·PMI·정보 화면 글을 네 언어로 대조해 고친 것 — 위치 치수(location — 같은 사전의 경로·방향 위치 치수)를
@@ -218,7 +218,7 @@ describe('language URLs and UI presentation', () => {
         expect(value, `${code}: ${key}`).toMatch(need);
         expect(value, `${code}: ${key}`).not.toMatch(ban);
       }
-    expect(translate('레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.', 'ja')).toBe('レイヤーがオフになっているため表示されない図形があります。レイヤータブでオンにしてください。');
+    expect(translate('레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.', 'ja')).toBe('レイヤーがオフになっているため表示されない形状があります。レイヤータブでオンにしてください。');
     expect(translate('크기', 'zh-CN')).toBe('大小');
     expect(translate('\u{2068}0\u{2069} 레이어 보이기', 'zh-CN')).toBe('显示图层 \u{2068}0\u{2069}');
     // 빠진 번역: 화면 글 이름(「(레이어 없음)」·「(이름 없음)」)이 틀 자리 값으로 잡혀 네 언어 모두 한국어로 남던 레이어 상자 이름·고른 것 이름표·나무 눈 단추 이름
@@ -240,20 +240,20 @@ describe('language URLs and UI presentation', () => {
       expect(translate(ko, 'en'), ko).toMatch(/^[A-Z][a-z]*(?: [a-z]+)*$/);
       expect(translate(ko, 'de'), ko).not.toMatch(/(?:anmerkung|beschriftung|annotation)en\b/i);
     }
-    expect(['주석', '제도 주석', '삼각형 주석'].map((ko) => translate(ko, 'de'))).toEqual(['Anmerkung', 'Zeichnungsbeschriftung', 'Dreieck-Anmerkung']);
+    expect(['주석', '제도 주석', '삼각형 주석'].map((ko) => translate(ko, 'de'))).toEqual(['Anmerkung', 'Zeichnungsanmerkung', 'Dreieck-Anmerkung']);
     expect(['주석', '제도 주석', '삼각형 주석'].map((ko) => translate(ko, 'en'))).toEqual(['Annotation', 'Drafting annotation', 'Triangle annotation']);
   });
   it('keeps the CAD sense of fit-all, display-mode and assembly words on the toolbar, menu, help and start screens (131st review)', () => {
     // 131차: 도구 막대·메뉴·문맥 메뉴·대화 상자·내보내기·그림 저장·도움말·시작 화면·보기 설정 글을 네 언어로 대조해 고친 것 — 전체 보기(F — 모두 맞춰 보기)를
     // 같은 문맥 메뉴에 함께 나오는 모두 보이기(숨긴 것 다시 보이기)와 같은 말(全部显示)·한 글자 다른 말(Alles/Alle anzeigen)로, 그리기 모드(표시 방식)를
     // 그림 그리기(绘图·描画)로, 조립(装配)을 조립하는 일(组装)로 옮긴 것이 다시 들어오지 않게(고친 글은 같은 사전의 말 — 맞춰 보기 缩放到所选·Einpassen,
-    // 그리기 모드 显示模式·表示モード, 조립 모델 트리 装配产品树)
+    // 그리기 모드 显示模式·表示モード, 조립 모델 트리 装配模型树 — 541차 전에는 装配产品树)
     const rules: [string, string, RegExp, RegExp][] = [
       ['전체 보기', 'zh-CN', /缩放到全部/, /全部显示/],
       ['전체 보기', 'de', /Alles einpassen/, /Alles anzeigen/],
       ['그리기 모드', 'zh-CN', /显示模式/, /绘图/],
       ['그리기 모드', 'ja', /表示モード/, /描画/],
-      ['조립 모델 트리', 'zh-CN', /装配产品树/, /组装/],
+      ['조립 모델 트리', 'zh-CN', /装配模型树/, /组装/],
     ];
     for (const [term, code, need, ban] of rules)
       for (const [key, value] of Object.entries(catalogs[code])) {
@@ -267,6 +267,86 @@ describe('language URLs and UI presentation', () => {
     // 321차(WCAG 3.2.4): 일본어 말풍선도 단추·메뉴 「全体を表示」와 같은 말(전에는 「全体表示 (F)」 — consistent321)
     expect(['en', 'ja', 'zh-CN', 'de'].map((code) => translate('전체 보기 (F)', code))).toEqual(['View all (F)', '全体を表示 (F)', '缩放到全部 (F)', 'Alles einpassen (F)']);
     expect(translate('그리기 모드: 음영 · 음영+모서리 · 와이어프레임 · X-ray · 숨은선 제거 · 단색, 외곽선·부품 색 구분·분해 보기', 'de')).toMatch(/^Darstellungsmodus: Schattiert · /);
+  });
+  // 541차: 같은 원문 낱말이 자리마다 다르게, 또는 다른 뜻의 말로 옮겨진 곳을 사전 1,395열쇠 × 네 언어에서 낱말별로 세어 맞춘 표 — [원문에 든 낱말, 있어야 할 말(없으면 null), 없어야 할 말].
+  // 다른 뜻이던 것: 중국어 격자 网格(메시와 같은 말)·주석 标注(치수 기입)·숨은선 제거 消隐线, 네 언어 모델 트리(제품 나무 — 같은 패널에 「제품」 탭이 따로 있음),
+  // 영어 맞춰 보기 Zoom to fit(모두 맞춰 보기로 읽힘 — 고른 것에 맞추는 명령)·해석 전체 Full analysis(시간 합계 줄), 일본어 레이어의 형상 図形.
+  // 나머지는 같은 사전 안에서 갈린 것이라 다수 꼴로. 중국어 모델 트리 模型树·주석 注释·스냅 捕捉는 PTC Creo 중국어 도움말의 말이기도 하다(README 541차)
+  const TERMS_541: Record<string, [RegExp, RegExp | null, RegExp][]> = {
+    en: [
+      [/모델 트리/, /(?:[Mm]odel|assembly) [Tt]ree/, /[Pp]roduct [Tt]ree/],
+      [/부품/, null, /\b[Cc]omponents?\b/],
+      [/^맞춰 보기$/, /^Zoom to selection$/, /fit/],
+      [/^해석 전체$/, /^Total analysis$/, /Full/],
+      [/레이어 없음/, /\(no layer\)/, /no layers/],
+      [/압축을 (?:푼|풀)/, null, /[Uu]ncompressed|decompressed/],
+      [/하위 조립/, /[Ss]ubassembl/, /[Ss]ub-assembl/],
+      [/주석/, null, /\bnotes?\b/],
+      [/무게중심/, /[Cc]enter of mass/, /[Cc]entre/],
+      [/받침판/, /[Bb]ase plate/, /[Ss]upport plate/],
+    ],
+    ja: [
+      [/모델 트리/, /(?:モデル|アセンブリ)ツリー/, /製品ツリー/],
+      [/주석/, /注釈/, /注記/],
+      [/레이어/, null, /図形/],
+      [/부품/, null, /パーツ/],
+      [/모서리/, null, /稜線/],
+      [/원근/, /透視/, /遠近/],
+      [/삼각화/, /三角形分割/, /再分割/],
+      [/스냅/, null, /吸着/],
+      [/측정/, /測定/, /計測/],
+      [/스플라인/, /B スプライン/, /B-スプライン|Bスプライン/],
+      [/원뿔/, /円錐/, /円すい/],
+      [/속성/, /プロパティ/, /属性/],
+      [/브라우저/, null, /ブラウザー/],
+      [/압축을 푼|압축 풀기|푼 크기/, /解凍/, /展開/],
+      [/받침판/, /ベースプレート/, /支持板/],
+      [/개체/, null, /オブジェクト/],
+    ],
+    'zh-CN': [
+      [/모델 트리/, /模型树/, /产品树|所有模型树/],
+      [/격자/, /栅格/, /网格/],
+      [/주석/, /注释/, /标注|绘图注释/],
+      [/숨은선 제거/, /消除隐藏线/, /消隐/],
+      [/삼각화/, /三角剖分/, /三角化/],
+      [/스냅/, /捕捉/, /吸附/],
+      [/자른 면|단면 보기: 축/, /剖切/, /切割/],
+      [/레이어/, null, /无层|该层/],
+      [/무게중심/, /质心/, /重心/],
+      [/오프셋/, /偏移/, /偏置/],
+      [/공유/, /分享/, /共享/],
+      [/(?:PNG|화면) 그림|그림(?:을| 저장)/, /图片/, /图像/],
+      [/압축을 (?:푼|풀)/, null, /提取/],
+      [/누르십시오/, null, /轻点/],
+      [/시작 화면/, /起始界面/, /开始画面/],
+      [/체결 부품/, /紧固件/, /部件/],
+      [/받침판/, /底板/, /支撑板/],
+      [/바디 \{0\} (?:숨기기|보이기)/, /实体 \{0\}/, /[隐藏显示] 实体/],
+    ],
+    de: [
+      [/모델 트리/, /Modellbaum/, /Produktbaum/],
+      [/주석/, null, /[Aa]nnotation(?!sebene)|beschriftung/],
+      [/부품/, null, /Bauteil/],
+      [/"정보" 탭|「(?:제품|속성|PMI|레이어)」 탭|레이어 탭|PMI 탭/, /Registerkarte/, /Reiter|-Tab\b/],
+      [/압축을 (?:푼|풀)/, null, /extrahiert/],
+      [/^삼각화/, /Triangulierung|[Nn]icht triangulierte/, /Triangulation/],
+      [/^그리기 모드:|^와이어프레임$/, /Drahtgittermodell/, /Drahtgitter(?!modell)/],
+      [/구멍 지름/, /Bohrungsdurchmesser/, /Lochdurchmesser/],
+      [/닫힌 입체/, /Volumenkörper/, /geschlossenen? Körper/i],
+      [/받침판/, /Grundplatte/, /Stützplatte/],
+    ],
+  };
+  it.each(['en', 'ja', 'zh-CN', 'de'])('541차: %s 사전은 같은 원문 낱말을 한 말로 옮긴다(낱말 → 옮긴 말 표)', (code) => {
+    const miss: string[] = [];
+    for (const [term, need, ban] of TERMS_541[code]) {
+      const keys = Object.keys(catalogs[code]).filter((key) => term.test(key));
+      expect(keys.length, `${code}: ${term}`).toBeGreaterThan(0);
+      for (const key of keys) {
+        const value = catalogs[code][key];
+        if ((need && !need.test(value)) || ban.test(value)) miss.push(`${key} → ${value}`);
+      }
+    }
+    expect(miss).toEqual([]);
   });
   it('keeps parameters, code names, numbers and brackets where the Korean source has them', () => {
     // 코드·STEP 낱말(ANNOTATION_TEXT·INVISIBILITY·createImageBitmap 등)은 옮기지 않는다(createImageBitmap을 "创建图像位图"으로, INVISIBILITY를 UNSICHTBAR로 옮긴 것)
@@ -515,7 +595,7 @@ describe('language URLs and UI presentation', () => {
       + '<div><div translate="no"><span title="열기">열기</span></div><span title="닫기">닫기</span><input placeholder="열기"><input translate="no" placeholder="열기"></div>';
     document.getElementById('body')!.append(section);
     await new Promise(resolve=>setTimeout(resolve,0));
-    expect(section.querySelector('h3')!.textContent).toBe('Product Tree');
+    expect(section.querySelector('h3')!.textContent).toBe('Model Tree');
     const rows = section.querySelectorAll('.tree-row');
     expect(rows).toHaveLength(40);
     for (const row of rows) {

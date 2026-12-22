@@ -99,9 +99,9 @@ describe('선 형상(와이어프레임 곡선) 바디 줄', () => {
     // 540차: 바디 하나로 고른 것(body)은 바디가 하나뿐인 부품이어도 바디 낱말 — 되풀면 바디다(부품으로 고른 것은 마디 그대로)
     const lone = d.products[0]!.children[2]!.meshIds[0]!;
     expect(selectionTokens(d.products, [lone])).toEqual(['0/2']);
-    expect(selectionTokens(d.products, [lone], true)).toEqual(['0/2.1']);
-    expect(selectionTokens(d.products, [l1!.id], true)).toEqual(['0/0.2']);
-    expect(selectionTokens(d.products, ['pmi-1'], true)).toEqual([]);
+    expect(selectionTokens(d.products, [lone], 'body')).toEqual(['0/2.1']);
+    expect(selectionTokens(d.products, [l1!.id], 'body')).toEqual(['0/0.2']);
+    expect(selectionTokens(d.products, ['pmi-1'], 'body')).toEqual([]);
     expect(resolveTokens(d.products, ['0/2.1'])).toEqual({ ids: [lone], open: ['0/2'], body: lone });
     // 예전 링크의 입체 낱말은 그대로, 차례를 넘는 낱말은 건너뛴다
     expect(resolveTokens(d.products, ['0/0.1'])).toEqual({ ids: [bracket!.meshIds[0]!], open: ['0/0'], body: bracket!.meshIds[0]! });

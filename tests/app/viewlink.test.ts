@@ -33,6 +33,11 @@ describe('보기 링크 고른 것: 나무 자리 낱말', () => {
     // 뿌리끼리도 범위, 나무에 없는 항목(표현 PMI 선)은 담지 않는다
     expect(selectionTokens(tree, [...subtreeItemIds(tree[0]!), 'x1', 'pmi-1'])).toEqual(['0-1']);
     expect(selectionTokens(tree, ['pmi-1'])).toEqual([]);
+    // 541차: 여러 개로 고른 것은 이름표가 센 단위까지만 — 부품이면 조립으로 묶지 않고(형제는 범위로 줄임), 바디면 부품으로도 묶지 않는다
+    expect(selectionTokens(tree, ['s0', 's1', 'l1', 's2'], 'part')).toEqual(['0/7/0-2']);
+    expect(selectionTokens(tree, subtreeItemIds(tree[0]!), 'part')).toEqual(['0/0-6', '0/7/0-2']);
+    expect(selectionTokens(tree, ['b1', 'b2', 'm0'], 'part')).toEqual(['0/0', '0/6.1-2']);
+    expect(selectionTokens(tree, ['b1', 'b2', 'b3', 'm0'], 'body')).toEqual(['0/0.1', '0/6.1-3']);
   });
 
   it('낱말 → 고를 것: 마디 하나는 마디 고르기, 몸체 하나는 몸체 고르기, 그 밖은 여러 개(없는 자리는 건너뜀)', () => {
@@ -56,6 +61,7 @@ describe('보기 링크 고른 것: 나무 자리 낱말', () => {
       // 선 형상만 따로 고른 것도 낱말("0/7/1.2")로 담긴다
       const got = resolveTokens(tree, selectionTokens(tree, ids)).ids;
       expect(new Set(got), JSON.stringify(ids)).toEqual(new Set(ids));
+      for (const unit of ['part', 'body'] as const) expect(new Set(resolveTokens(tree, selectionTokens(tree, ids, unit)).ids), `${unit} ${JSON.stringify(ids)}`).toEqual(new Set(ids));
     }
   });
 
