@@ -180,6 +180,10 @@ const JOINS: Record<string, number> = {
   "archive.ts join ', '": 2,
   // 뺌: PMI 값 글(공차 | 데이텀 — 파일 자료)
   "pmi.ts join ' | '": 1,
+  // 뺌(550차): 같은 PMI 값 글 — 공칭 뒤 한계 · 적힌 뜻(「25 mm (24.9 ~ 25.1)」 · 「25 mm (theoretical)」), 단위 길이마다(「0.05 mm / 25 mm」)
+  "pmi.ts join ', '": 1,
+  "pmi.ts tmpl ' ('": 2,
+  "pmi.ts tmpl ' / '": 1,
   // 뺌: STEP 속성 값 목록(파일 글)
   "props.ts join ', '": 2,
   // 고르지 않음(해석기 경고 까닭 목록을 잇는 자리 — warnparts.ts가 다시 가른다), 뺌(나무 이름 「이름 / 항목 이름」)
@@ -289,11 +293,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 536차: 번역층이 화살표 조각마다 옮겨 다시 잇는 자리 하나(join 1) 107 → 108
   // 539차: 여러 개 고르기 이름표가 표현 PMI를 따로 세는 자리 하나(doc.ts multiLabel 「부품 1개 · PMI 2개」 — 「부품 2개 · 바디 1개」와 같은 꼴, 번역층이 「 · 」 조각마다 옮김) 108 → 109
   // 549차: 이름이 같은 간섭 쌍에 붙이는 자리 셋(panelview.ts partPlaces — 「부품 · 자리」 · 「윗조립 › 부품」 · 「이름 (2)」, join 1 · tmpl 2) 109 → 112
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 112자리(piece 22·join 21·tmpl 69), 새 자리는 판정과 함께 표에', () => {
+  // 550차: PMI 값 글(한계 · 적힌 뜻 · 단위 길이마다 — join 1 · tmpl 3) 112 → 116
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 116자리(piece 22·join 22·tmpl 72), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 21, 69]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 22, 72]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

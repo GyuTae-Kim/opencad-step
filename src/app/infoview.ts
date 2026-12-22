@@ -9,6 +9,7 @@ import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
 import { formatBytes, formatMs, fmtCount } from './format';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { fileValue, fullText } from './fulltext';
+import { FILE_HIDDEN, fileHidden } from './looks';
 import { growList } from './panelview';
 import { warningNodes } from './warnparts';
 
@@ -74,7 +75,7 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     if (r.some(Boolean)) out.push(section('파일 머리', h('dl', {}, ...r)));
   }
 
-  out.push(section('단위', h('dl', {}, row('장면 단위', u || '모름'), clipRow('파일 길이 단위', info.lengthUnit || '모름'), row('표시 단위', f.unit || '—'), row('소수 자리', String(f.decimals)))));
+  out.push(section('단위', h('dl', {}, row('장면 단위', u || '모름'), clipRow('파일 길이 단위', info.lengthUnit || '모름'), row('표시 단위', f.unit || '—'), row('소수 자리', f.places > f.decimals ? `${f.decimals} (길이 · 좌표 ${f.places})` : String(f.decimals)))));
 
   const st = info.stats;
   const statRows: HTMLElement[] = [];
@@ -83,6 +84,8 @@ export function infoView(d: StepDoc, f: Fmt): HTMLElement[] {
     statRows.push(row('삼각화 못 한 면', fmtCount(st.failedFaces)));
     statRows.push(row('고유 삼각형', fmtCount(st.triangles), '같은 형상을 여러 번 놓아도 한 번만 센 삼각형 수'), row('인스턴스', fmtCount(st.instances)));
   }
+  const gone = fileHidden(d.products);
+  if (gone) statRows.push(row(FILE_HIDDEN, fmtCount(gone), '파일이 숨겨 두어 3D에 그리지 않은 입체 · 면 형상 수(놓인 자리마다)'));
   const pmiIds = new Set(d.pmi.presentations.map((p) => p.id));
   const curveSets = s.lines.filter((l) => !pmiIds.has(l.id)).length + (s.points?.length ?? 0);
   if (curveSets) statRows.push(row('선 형상 묶음', fmtCount(curveSets), '와이어프레임·곡선 형상(선·점 묶음)'));

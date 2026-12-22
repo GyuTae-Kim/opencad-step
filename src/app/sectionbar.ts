@@ -169,13 +169,14 @@ export class SectionBar {
       if (st.axis) this.num.setAttribute('aria-labelledby', 'section-lbl section-pos');
       else this.num.removeAttribute('aria-labelledby');
       // 숫자 칸은 언어와 상관없이 점 소수(input type=number). 305차: 1e21 이상도 지수 없이(fieldNum — 분해 거리 칸과 같은 함수)
-      const n = (this.shown = fieldNum(st.position * f.factor, f.decimals));
+      const n = (this.shown = fieldNum(st.position * f.factor, f.places));
       if (document.activeElement !== this.num) this.num.value = n;
-      const step = 10 ** -Math.min(3, f.decimals);
+      // 550차: 자리 수는 길이 글과 같이(Fmt.places) — 전에는 m 파일의 칸이 1 mm 눈금이라 쳐 넣은 0.0125가 「0.013」으로 다시 보였다. 늘린 자리면 간격도 그 자리
+      const step = 10 ** -(f.unit === 'm' || f.places > f.decimals ? f.places : Math.min(3, f.decimals));
       this.num.step = String(step);
       // 496차: 받는 끝 = 장면 범위(코어 min·max — 밀대 0~1과 같은 끝, 지금 위치도 품음)를 칸 간격으로 바깥쪽 반올림(보인 끝 글을 쳐도 받게)
-      this.num.min = fieldNum(Math.floor((Math.min(st.min, st.position) * f.factor) / step) * step, f.decimals);
-      this.num.max = fieldNum(Math.ceil((Math.max(st.max, st.position) * f.factor) / step) * step, f.decimals);
+      this.num.min = fieldNum(Math.floor((Math.min(st.min, st.position) * f.factor) / step) * step, f.places);
+      this.num.max = fieldNum(Math.ceil((Math.max(st.max, st.position) * f.factor) / step) * step, f.places);
       this.lo = Number(this.num.min);
       this.hi = Number(this.num.max);
       this.unit.textContent = f.unit;

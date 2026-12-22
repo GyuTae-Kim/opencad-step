@@ -15,6 +15,7 @@ import { bodyName, instanceCounts, itemById, nodeItems, selectedBody, wireLabel,
 import { fmtCount } from './format';
 import { composing, isTextTarget, shortcutKey } from './keys';
 import { openMenu, type MenuItem } from './menu';
+import { FILE_HIDDEN, fileHidden } from './looks';
 import type { PanelHost } from './panel';
 import { nodeInstances, nodeLabel, nodeVisible, toggleKey, type TreeRow } from './tree';
 
@@ -437,7 +438,9 @@ export function treeView(o: TreeOpts): TreeView {
     const isFile = bodyId ? !!bname : !!(r.node.name || r.node.productId);
     const an = isFile ? isolateText(name) : name;
     const nn = isolateText(r.node.name);
-    const visible = nodeVisible(r.itemIds, (id) => host.isVisible(id));
+    // 550차: 아래에 그린 것이 하나도 없고 파일이 숨긴 형상(INVISIBILITY)이 있는 줄 — 흐린 이름과 「숨김」 칩으로 까닭을 말한다(전에는 이름만 있고 3D에는 없었다. 형상이 없는 줄의 눈은 화면에 없다 — styles.css .eye:disabled)
+    const gone = !r.itemIds.length && fileHidden([r.node]) !== null;
+    const visible = !gone && nodeVisible(r.itemIds, (id) => host.isVisible(id));
     // 고름 · 이 부품의 몸체 일부만 고름(몸체 단위 고르기·몸체 줄·여러 개 고르기 — 줄에 옅게 표시)
     const [sel, part] = rowMarks(d, r, picked);
     const tab = i === active ? '0' : '-1';
@@ -453,7 +456,7 @@ export function treeView(o: TreeOpts): TreeView {
     const eye = h('button', {
       type: 'button',
       class: `eye${visible ? '' : ' off'}`,
-      title: visible ? '숨기기' : '보이기',
+      title: gone ? FILE_HIDDEN : visible ? '숨기기' : '보이기',
       // 313차: 이름은 상태와 상관없이 「… 숨기기」 — 눌림(aria-pressed = 숨김)이 상태를 나른다(APG 토글 — 전에는 숨기면 「… 보이기, 눌림」으로 엇갈려 읽혔다).
       // 설명은 그 줄 이름 칸(같은 부품 두 자리 「블록 · 블록-1」·「블록 · 블록-2」의 눈이 같은 이름이라 자리 이름으로 가른다)
       'aria-label': `${an} 숨기기`,
@@ -500,13 +503,14 @@ export function treeView(o: TreeOpts): TreeView {
       // 323차(WCAG 1.1.1): 거르기에 맞은 줄 점(styles.css ::before 빈 생성 글 — 맞은 줄과 맥락으로 펼친 조상 줄을 가름)과 같은 뜻의 글(181차 남은 일).
       // 숨긴 칸이라 화면은 그대로이고 줄 이름 끝에 든다(보이는 이름이 처음 — 2.5.3). 칩 차례 전에 두어 줄 끝 자식(칩)은 그대로
       r.match ? h('span', { id: `${lid}-m`, hidden: true }, '거르기에 맞음') : null,
+      gone ? h('span', { class: 'chip dim-chip', id: `${lid}-h`, title: FILE_HIDDEN }, '숨김') : null,
       // 353차(숫자 꼴 ④): 말풍선·칩·줄 말풍선의 수는 셈 수 꼴(같은 나무 탭 「1,234줄 가운데…」·속성 탭 「놓인 수」와 한 꼴)
       n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${fmtCount(n)}번 놓였습니다` }, `×${fmtCount(n)}`) : null,
     );
     // 313차(WCAG 4.1.2 — APG 트리): 줄 이름은 그 줄 이름 칸(+ ×n 칩)만 — 내용에서 세면 안에 든 눈 단추 이름이 앞에 섞여 「블록 숨기기 블록 · 블록-1」로 읽혔다
     // (음성 「블록 숨기기」가 줄과 눈 둘에 걸림). 칩 id는 만든 뒤 줄 끝 자식에(칩 줄은 그대로)
     if (n > 1) item.lastElementChild!.id = `${lid}-n`;
-    item.setAttribute('aria-labelledby', `${n > 1 ? `${lid} ${lid}-n` : lid}${r.match ? ` ${lid}-m` : ''}`);
+    item.setAttribute('aria-labelledby', `${n > 1 ? `${lid} ${lid}-n` : lid}${gone ? ` ${lid}-h` : ''}${r.match ? ` ${lid}-m` : ''}`);
     // 이 줄 고르기·맞춰 보기(몸체 줄은 그 몸체 하나, 마디 줄은 그 마디 아래 통째)
     const isSel = () => (bodyId ? selectedBody(d) === bodyId : d.selKey === r.key);
     const select = (on: boolean) => (bodyId ? host.selectBody(on ? bodyId : null) : host.selectKey(on ? r.key : null));

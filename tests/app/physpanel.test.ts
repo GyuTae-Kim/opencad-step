@@ -9,6 +9,14 @@ import { describe, expect, it } from 'vitest';
 import { stepToScene, stepToSceneDeferred, type StepMeta } from '../../src/scene';
 import { infoView } from '../../src/app/infoview';
 import { applyDocProps, createDoc, type StepDoc } from '../../src/app/doc';
+import { edgeDetails } from '../../src/app/edges';
+import { faceDetails } from '../../src/app/faces';
+import { edgeSummary, faceSummary, measureLines } from '../../src/app/measure';
+import { measureRows } from '../../src/app/export';
+import { hiddenNote } from '../../src/app/looks';
+import { SectionBar } from '../../src/app/sectionbar';
+import * as TV from '../../src/app/treeview';
+import * as PV from '../../src/app/panelview';
 import { Panel, type PanelHost } from '../../src/app/panel';
 // 222차: 패널 phys에 넣는 것은 속성 탭 본문(propsview.ts — panel.ts에서 옮김, 물리 속성 계산 physics.ts를 가져간다)
 import * as PHYS from '../../src/app/propsview';
@@ -36,6 +44,12 @@ function host(d: StepDoc): PanelHost {
 /** 물리 속성 계산(53차)과 속성 탭 본문(222차)은 뷰어 조각에 들어 있어 앱이 뷰어를 만들 때 패널에 넣는다 — 시험은 모듈을 바로 넣는다 */
 const panelOf = (h: PanelHost): Panel => Object.assign(new Panel(h), { phys: PHYS });
 
+/** 묶음들을 한 상자에 */
+const all = (els: HTMLElement[]): HTMLElement => {
+  const box = document.createElement('div');
+  box.append(...els);
+  return box;
+};
 const rows = (el: HTMLElement) => Object.fromEntries([...el.querySelectorAll('.prop-row')].map((r) => [r.querySelector('.k')?.textContent, r.querySelector('.v')?.textContent]));
 
 describe('549차: 물리 속성의 값과 단위 — 손으로 셈한 상자', () => {
@@ -81,6 +95,174 @@ describe('549차: 물리 속성의 값과 단위 — 손으로 셈한 상자', (
     expect(shown('m', [0.1234, 0.0568, 0.0346], null, {}, 5)[3]).toBe('5.0617, 0.0284, 0.0173 m');
     // 원점을 가운데에 둔 상자: 0은 0
     expect(shown('m', [0.1234, 0.0568, 0.0346], null, {}, -0.0617)[3]).toBe('0, 0.0284, 0.0173 m');
+  });
+});
+
+describe('550차: 길이 · 좌표 · 넓이 글의 자리 — 같은 부품을 mm · cm · m · inch 파일로', () => {
+  /** (1.25, -4.25, 0)에서 시작하는 상자(123.4 × 56.8 × 34.6)와 (200.5, 20, 0)에 놓은 R4.25 · 높이 12.5 원기둥을 k배 크기로, 길이 단위만 바꾼 파일 */
+  const open = (unit: 'mm' | 'cm' | 'm' | 'inch', k: number, settings: Partial<DisplaySettings> = {}) => {
+    const w = new StepText();
+    const ctx = w.context(unit === 'inch' ? 'inch' : 'mm');
+    const root = w.product('asm', [w.ax2([0, 0, 0])], ctx, 'SHAPE_REPRESENTATION');
+    w.place(root, w.product('상자', [extrude(w, [rect(1.25 * k, -4.25 * k, 124.65 * k, 52.55 * k)], 0, 34.6 * k)], ctx), w.ax2([0, 0, 0]), 'b');
+    w.place(root, w.product('축', [cylinder(w, 4.25 * k, 12.5 * k)], ctx), w.ax2([200.5 * k, 20 * k, 0]), 'c');
+    const text = new TextDecoder().decode(w.bytes());
+    const d = createDoc('a.stp', 1, { scene: stepToScene(new TextEncoder().encode(unit === 'm' ? text.replace('.MILLI.,.METRE.', '$,.METRE.') : unit === 'cm' ? text.replace('.MILLI.,.METRE.', '.CENTI.,.METRE.') : text), { name: 'a.stp' }), ms: 1 });
+    return { d, f: new Fmt(d.scene.units, { ...DEFAULT_DISPLAY, ...settings }, 'ko-KR', d.scene.bounds) };
+  };
+  /** 원기둥 옆면 · 원 모서리 · 상자의 긴 모서리의 측정 띠 글, 거리, 정보 탭 범위 */
+  const shown = ({ d, f }: ReturnType<typeof open>) => {
+    const { scene } = d;
+    const [box, cyl] = scene.meshes as [(typeof scene.meshes)[0], (typeof scene.meshes)[0]];
+    const ft = d.faces!;
+    const et = d.edges!;
+    const faceT = ft.tables[ft.tableOf.get(cyl.id)!]!;
+    const edges = (m: typeof box) => {
+      const t = et.tables[et.tableOf.get(m.id)!]!;
+      return Array.from({ length: t.kinds.length }, (_, i) => edgeDetails(m, t, i, et.kinds)!);
+    };
+    const side = Array.from({ length: faceT.kinds.length }, (_, i) => faceDetails(cyl, faceT, i, ft.kinds)!).find((x) => x.kind === 'cylinder')!;
+    const ring = edges(cyl).find((e) => e.kind === 'circle')!;
+    const long = edges(box).sort((a, b) => b.length - a.length)[0]!;
+    const r = rows(all(infoView(d, f)));
+    const scale = scene.units === 'm' ? 0.001 : 1;
+    const v = (x: number) => x * scale;
+    const dist = measureLines({ distance: v(12.345), dx: v(3), dy: v(-4.125), dz: v(0) }, f);
+    const fs = faceSummary(side, f);
+    const es = edgeSummary(ring, f);
+    const csv = measureRows(
+      [
+        { type: 'face', kind: 'cylinder', stepId: 1, area: side.area, perimeter: side.perimeter, exact: true, radius: side.radius } as never,
+        { type: 'edge', kind: 'line', stepId: 2, length: long.length } as never,
+      ],
+      { factor: f.factor, unit: f.unit },
+    );
+    return {
+      strip: [fs.main, ...fs.facts.map((x) => x[1]), es.main, ...es.facts.map((x) => x[1]), edgeSummary(long, f).main, dist.value, dist.axes],
+      info: [r['범위 크기'], r['최소'], r['최대'], r['소수 자리']],
+      csv: [csv[1]![2], Number(csv[1]![9]), csv[2]![2]].map((x) => Number(Number(x).toPrecision(6))),
+    };
+  };
+
+  it('mm · cm 파일은 같은 글, m 파일은 mm의 1,000분의 1을 같은 눈금으로 — CSV 값도 띠와 같다', () => {
+    const mm = {
+      strip: ['Ø8.5 mm', '4.25 mm', '333.794 mm²', 'Ø8.5 mm', '4.25 mm', '26.704 mm', '123.4 mm', '12.345 mm', 'dx 3 · dy -4.125 · dz 0'],
+      info: ['203.5 × 56.8 × 34.6 mm', '1.25, -4.25, 0', '204.75, 52.55, 34.6', '3'],
+      csv: [8.5, 333.794, 123.4],
+    };
+    expect(shown(open('mm', 1))).toEqual(mm);
+    expect(shown(open('cm', 0.1))).toEqual(mm);
+    // 전에는 Ø0.009 m · 0.004 m · 0 m² · 0.027 m · 0.123 m · 0.012 m, 범위 0.204 × 0.057 × 0.035 m
+    expect(shown(open('m', 0.001))).toEqual({
+      strip: ['Ø0.0085 m', '0.00425 m', '0.000334 m²', 'Ø0.0085 m', '0.00425 m', '0.026704 m', '0.1234 m', '0.012345 m', 'dx 0.003 · dy -0.004125 · dz 0'],
+      info: ['0.2035 × 0.0568 × 0.0346 m', '0.00125, -0.00425, 0', '0.20475, 0.05255, 0.0346', '3 (길이 · 좌표 6)'],
+      csv: [0.0085, 0.000333794, 0.1234],
+    });
+    // m 파일을 mm로 보면 mm 파일과 같은 글
+    expect(shown(open('m', 0.001, { unit: 'mm' })).strip.slice(0, 7)).toEqual(mm.strip.slice(0, 7));
+    expect(shown(open('m', 0.001, { unit: 'mm' })).info).toEqual(mm.info);
+    for (const l of ['de', 'en', 'ja', 'zh-CN'] as const) expect(translate('3 (길이 · 좌표 6)', l)).toMatch(/^3.*6/);
+  });
+
+  it('inch: 1인치 이상 모형은 설정 자리 그대로, 1인치보다 작은 모형은 그 크기의 유효 숫자 넷', () => {
+    const inch = shown(open('inch', 0.02));
+    expect(inch.strip.slice(0, 7)).toEqual(['Ø0.17 in', '0.085 in', '0.134 in²', 'Ø0.17 in', '0.085 in', '0.534 in', '2.468 in']);
+    expect(inch.info).toEqual(['4.07 × 1.136 × 0.692 in', '0.025, -0.085, 0', '4.095, 1.051, 0.692', '3']);
+    // 외형 0.407 in → 네 자리
+    const tiny = shown(open('inch', 0.002));
+    expect(tiny.strip.slice(0, 7)).toEqual(['Ø0.017 in', '0.0085 in', '0.00134 in²', 'Ø0.017 in', '0.0085 in', '0.0534 in', '0.2468 in']);
+    expect(tiny.info[3]).toBe('3 (길이 · 좌표 4)');
+  });
+
+  it('자리 규칙: m는 설정 + 3, 최대 6 · 각과 1 이상 넓이는 설정 그대로 · 0은 0', () => {
+    const f = (u: 'mm' | 'inch' | 'm' | 'unknown', decimals: number, size?: number) => new Fmt(u, { ...DEFAULT_DISPLAY, decimals }, 'ko-KR', size === undefined ? undefined : { min: [0, 0, 0], max: [size, size / 2, 0] });
+    expect([f('mm', 3), f('mm', 3, 500), f('m', 0), f('m', 3), f('m', 5), f('unknown', 3), f('inch', 3, 0.5), f('m', 0, 0.02), f('mm', 3, 0), f('mm', 1, 1e-9)].map((x) => x.places)).toEqual([3, 3, 3, 6, 6, 3, 4, 5, 3, 6]);
+    const m = f('m', 3);
+    expect([m.deg(12.34567), m.area(12.34567), m.area(0), m.vol(0.0000123456), m.len(-0), m.len(2e-9), m.pt([1, 0.0000004, -0.0125])]).toEqual(['12.346°', '12.346 m²', '0 m²', '0.0000123 m³', '0 m', '0 m', '1, 0, -0.0125']);
+    expect([m.len(undefined), m.area(null)]).toEqual(['— m', '— m²']);
+    expect(new Fmt('m', DEFAULT_DISPLAY, 'de').len(0.01234567)).toBe('0,012346 m');
+  });
+
+  it('단면 위치 칸: m 파일도 쳐 넣은 값이 뭉개지지 않는다(전에는 0.0125가 0.013으로), mm 파일의 칸은 그대로', () => {
+    const at = (f: Fmt, position: number, max: number) => {
+      const bar = new SectionBar({ viewerRef: { section: null, sectionHandle: () => null }, fmt: f, hasDoc: true, setSectionAxis: () => {}, toast: () => {} } as never);
+      bar.sync({ normal: [1, 0, 0], offset: position, axis: 'x', dir: [1, 0, 0], flip: false, position, min: 0, max, t: position / max, caps: {} } as never);
+      const n = bar.el.querySelector<HTMLInputElement>('.section-num')!;
+      return [n.value, n.step, n.min, n.max];
+    };
+    const { f } = open('m', 0.001);
+    expect(at(f, 0.0125, 0.20475)).toEqual(['0.0125', '0.000001', '0', '0.20475']);
+    expect(at(new Fmt('mm'), 12.5, 204.75)).toEqual(['12.5', '0.001', '0', '204.75']);
+  });
+});
+
+describe('550차: 파일이 숨긴 형상(INVISIBILITY)은 이름만 남은 까닭을 화면에서 말한다', () => {
+  const NOTE = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성에서도 뺐습니다.';
+  /** 뿌리 아래 판 · 못(표현을 숨김) · 줄만 있는 부품(숨김) */
+  const open = (hide = true) => {
+    const w = new StepText();
+    const ctx = w.context();
+    const root = w.product('뿌리', [w.ax2([0, 0, 0])], ctx, 'SHAPE_REPRESENTATION');
+    const line = w.add('GEOMETRIC_CURVE_SET', `'',(#${w.add('POLYLINE', `'',(#${w.pt([0, 0, 0])},#${w.pt([9, 0, 0])})`)})`);
+    const parts = [w.product('판', [cube(w, 10).solid], ctx), w.product('못', [cube(w, 5).solid], ctx), w.product('줄', [line], ctx, 'GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION')];
+    parts.forEach((p, i) => w.place(root, p, w.ax2([20 * i, 0, 0]), `자리-${i}`));
+    w.place(root, parts[1]!, w.ax2([90, 0, 0]), '자리-3');
+    if (hide) w.add('INVISIBILITY', `(#${parts[1]!.rep},#${parts[2]!.rep})`);
+    const d = createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp' }), ms: 1 });
+    const panel = Object.assign(panelOf(host(d)), { kit: { ...TV, ...PV } });
+    document.body.append(panel.el);
+    panel.show(d);
+    return { d, panel };
+  };
+  const hints = (el: HTMLElement) => [...el.querySelectorAll('.hint')].map((x) => x.textContent!);
+
+  it('나무 줄: 흐린 이름 · 「숨김」 칩(줄 이름에도) · 못 누르는 눈(화면에는 없음), 보이는 부품과 숨기지 않은 파일은 그대로', () => {
+    const { panel } = open();
+    const row = (name: string, i = 0) => [...panel.el.querySelectorAll<HTMLElement>('.tree-row')].filter((r) => r.textContent!.includes(name))[i]!;
+    const read = (r: HTMLElement) => {
+      const eye = r.querySelector<HTMLButtonElement>('.eye')!;
+      return [r.classList.contains('hidden-node'), eye.disabled, eye.getAttribute('aria-pressed'), eye.title, r.querySelector('.dim-chip')?.textContent ?? null];
+    };
+    const gone = [true, true, 'true', '파일이 숨긴 형상(INVISIBILITY)', '숨김'];
+    expect(read(row('못'))).toEqual(gone);
+    expect(read(row('못', 1))).toEqual(gone);
+    expect(read(row('줄'))).toEqual(gone);
+    expect(read(row('판'))).toEqual([false, false, 'false', '숨기기', null]);
+    expect(read(row('뿌리'))).toEqual([false, false, 'false', '숨기기', null]);
+    // 줄 이름: 이름 칸 · 놓인 수 · 숨김
+    const ids = row('못').getAttribute('aria-labelledby')!.split(' ');
+    expect(ids.map((id) => row('못').querySelector(`[id="${id}"]`)!.textContent!.trim()).join(' / ')).toMatch(/^못.* \/ ×2 \/ 숨김$/);
+    panel.el.remove();
+    const plain = open(false).panel;
+    expect(plain.el.querySelectorAll('.tree-row')).toHaveLength(5);
+    expect(plain.el.querySelector('.tree-row .dim-chip, .tree-row.hidden-node')).toBeNull();
+    plain.el.remove();
+  });
+
+  it('속성 탭(고른 부품 · 모형 전체) · 정보 탭 통계 · 「모두 보이기」 알림', () => {
+    const { d, panel } = open();
+    const at = (key: string | null) => {
+      d.selKey = key;
+      panel.setTab('tree');
+      panel.setTab('props');
+      return hints(panel.el);
+    };
+    expect(at('0/1')).toContain(NOTE);
+    // 전에는 숨긴 입체에 「닫힌 입체가 없어 …(열린 면·얇은 판)」
+    expect(at('0/1').join()).not.toContain('닫힌 입체가 없어');
+    expect(at('0/0')).not.toContain(NOTE);
+    expect(at(null)).toContain(NOTE);
+    expect(rows(all(infoView(d, new Fmt('mm'))))['파일이 숨긴 형상(INVISIBILITY)']).toBe('2');
+    const vis = d.vis;
+    expect(hiddenNote(vis, d.scene, undefined, undefined, d.products)).toBe(NOTE);
+    expect(hiddenNote(vis, d.scene, [d.scene.meshes[0]!.id], undefined, d.products)).toBeNull();
+    panel.el.remove();
+    const plain = open(false);
+    expect(rows(all(infoView(plain.d, new Fmt('mm'))))['파일이 숨긴 형상(INVISIBILITY)']).toBeUndefined();
+    plain.panel.setTab('props');
+    expect(hints(plain.panel.el)).not.toContain(NOTE);
+    expect(hiddenNote(plain.d.vis, plain.d.scene, undefined, undefined, plain.d.products)).toBeNull();
+    plain.panel.el.remove();
   });
 });
 

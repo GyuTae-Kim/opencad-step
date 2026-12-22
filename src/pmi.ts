@@ -10,7 +10,7 @@
  * → SHAPE_DIMENSION_REPRESENTATION, 공차는 PLUS_MINUS_TOLERANCE → TOLERANCE_VALUE·LIMITS_AND_FITS),
  * 기하 공차(GEOMETRIC_TOLERANCE 아형 — 크기와 데이텀 글자), 데이텀(DATUM).
  */
-import { enumOf, isA, num, partOf, refId, refList, StepRef, StepTyped, text, type StepEntity, type StepFile, type StepValue } from './part21';
+import { enumOf, isA, list, num, partOf, refId, refList, StepRef, StepTyped, text, type StepEntity, type StepFile, type StepValue } from './part21';
 import { unitFactor } from './units';
 
 /** 표현 PMI 주석 자리 하나 */
@@ -225,23 +225,141 @@ const GT_TYPES = [
   'GEOMETRIC_TOLERANCE',
 ];
 
-/** 데이텀 글자(데이텀 체계·참조 칸·참조 요소·데이텀 참조를 따라간다) */
-function datumLetters(f: StepFile, id: number, depth = 0): string {
+/**
+ * 550차: 기하 공차 · 데이텀에 붙는 수정자(ISO 10303-47 geometric_tolerance_modifier · simple_datum_reference_modifier · limit_condition) → 공차 기입틀의 기호.
+ * 표에 없는 것은 파일이 적은 낱말(소문자, 밑줄은 빈칸)을 [ ]에 넣는다. 전에는 하나도 읽지 않아 최대 실체 조건(Ⓜ) 공차가 그냥 공차로 보였다
+ */
+const MODIFIER_SYM: Record<string, string> = {
+  MAXIMUM_MATERIAL_REQUIREMENT: 'Ⓜ',
+  MAXIMUM_MATERIAL_CONDITION: 'Ⓜ',
+  LEAST_MATERIAL_REQUIREMENT: 'Ⓛ',
+  LEAST_MATERIAL_CONDITION: 'Ⓛ',
+  REGARDLESS_OF_FEATURE_SIZE: 'Ⓢ',
+  RECIPROCITY_REQUIREMENT: 'Ⓡ',
+  FREE_STATE: 'Ⓕ',
+  TANGENT_PLANE: 'Ⓣ',
+  CIRCLE_A: 'Ⓐ',
+  COMMON_ZONE: 'CZ',
+  UNITED_FEATURE: 'UF',
+  LINE_ELEMENT: 'LE',
+  NOT_CONVEX: 'NC',
+  ANY_CROSS_SECTION: 'ACS',
+  MAJOR_DIAMETER: 'MD',
+  MINOR_DIAMETER: 'LD',
+  PITCH_DIAMETER: 'PD',
+};
+const modifier = (v: StepValue | undefined): string => {
+  const e = enumOf(v instanceof StepTyped ? v.value : v).toUpperCase();
+  return e && (MODIFIER_SYM[e] ?? `[${e.toLowerCase().replaceAll('_', ' ')}]`);
+};
+
+/** 덧붙는 크기 글 — 수가 아니면 그 값만 빼고 센다(417차 규칙) */
+function sizeText(f: StepFile, v: StepValue | undefined, onBad: () => void): string {
+  const id = refId(v);
+  const m = measure(f, id);
+  if (m && !Number.isFinite(m.value)) onBad();
+  return m && Number.isFinite(m.value) ? measureText(f, id) : '';
+}
+
+/** 데이텀 참조의 수정자들(general_datum_reference.modifiers) → 데이텀 글자 바로 뒤에 붙일 글 */
+function datumModifiers(f: StepFile, v: StepValue | undefined, onBad: () => void): string {
+  return list(v)
+    .map((m) => {
+      // 글자로만 된 기호(MD · ACS)는 데이텀 글자와 붙어 읽히지 않게 [ ]에
+      if (!(m instanceof StepRef)) return modifier(m).replace(/^\w+$/, '[$&]');
+      // DATUM_REFERENCE_MODIFIER_WITH_VALUE(modifier_type, modifier_value)
+      const e = f.get(m.id);
+      const t = enumOf(e?.args[0]);
+      const size = sizeText(f, e?.args[1], onBad);
+      return size && (t === 'PROJECTED' ? `Ⓟ${size}` : `[${t === 'SPHERICAL' ? 'S⌀' : t.startsWith('CIRCULAR') ? '⌀' : ''}${size}]`);
+    })
+    .join('');
+}
+
+/** 데이텀 글자와 수정자(데이텀 체계·참조 칸·참조 요소·데이텀 참조를 따라간다) */
+function datumLetters(f: StepFile, id: number, onBad: () => void, depth = 0): string {
   if (depth > 5) return '';
   const e = f.get(id);
   if (!e) return '';
-  if (isA(e, 'DATUM')) {
-    const d = e.parts ? partOf(e, 'DATUM') : e;
-    return text(d?.args[4]) || text(d?.args[0]);
+  if (isA(e, 'DATUM') || e.type === 'COMMON_DATUM') return datumOf(e).letter;
+  const next = (ids: number[], sep: string) => ids.map((c) => datumLetters(f, c, onBad, depth + 1)).filter(Boolean).join(sep);
+  if (e.type === 'DATUM_REFERENCE') return next([refId(e.args[1])], '');
+  // 550차: 재료 조건이 붙은 옛 데이텀 참조(precedence, referenced_datum, modifier) — 전에는 모르는 개체라 그 데이텀이 통째로 빠졌다
+  if (e.type === 'REFERENCED_MODIFIED_DATUM') {
+    const l = next([refId(e.args[1])], '');
+    return l && l + modifier(e.args[2]);
   }
-  if (e.type === 'DATUM_REFERENCE') return datumLetters(f, refId(e.args[1]), depth + 1);
-  if (e.type === 'DATUM_SYSTEM') return refList(e.args[4]).map((c) => datumLetters(f, c, depth + 1)).filter(Boolean).join('|');
+  if (e.type === 'DATUM_SYSTEM') return next(refList(e.args[4]), '|');
   if (e.type === 'DATUM_REFERENCE_COMPARTMENT' || e.type === 'DATUM_REFERENCE_ELEMENT' || e.type === 'GENERAL_DATUM_REFERENCE') {
-    const base = e.args[4];
-    if (base instanceof StepRef) return datumLetters(f, base.id, depth + 1);
-    if (Array.isArray(base)) return refList(base).map((c) => datumLetters(f, c, depth + 1)).filter(Boolean).join('-');
+    // 550차: 공통 데이텀(A-B)은 SELECT 안의 이름 붙은 형이라 `COMMON_DATUM_LIST((#1,#2))` 꼴로 적힌다 — 전에는 괄호만 있는 꼴만 읽어 데이텀이 빠졌다
+    const base = e.args[4] instanceof StepTyped ? e.args[4].value : e.args[4];
+    const l = base instanceof StepRef ? next([base.id], '') : next(refList(base), '-');
+    const m = l && datumModifiers(f, e.args[5], onBad);
+    // 공통 데이텀 전체에 붙은 수정자는 괄호로 묶어 끝 데이텀의 것과 가른다
+    return m && Array.isArray(base) ? `(${l})${m}` : l + m;
   }
   return '';
+}
+
+/** DATUM 아형의 이름 · 글자(단순: shape_aspect 넷 뒤 identification, 복합: DATUM 부분의 하나뿐인 인자) */
+function datumOf(e: StepEntity): { name: string; letter: string } {
+  const d = partOf(e, 'DATUM')?.args;
+  return e.parts ? { name: text(partOf(e, 'SHAPE_ASPECT')?.args[0]), letter: text(d?.[4]) || text(d?.[0]) } : { name: text(e.args[0]), letter: text(e.args[4]) || text(e.args[0]) };
+}
+
+/** 옛 데이텀 참조(DATUM_REFERENCE 꼴)의 차례 — 집합(SET)이라 적힌 차례가 아니라 precedence가 1차 · 2차 · 3차를 정한다(550차) */
+const precedence = (f: StepFile, id: number): number => {
+  const e = f.get(id);
+  return e && (e.type === 'DATUM_REFERENCE' || e.type === 'REFERENCED_MODIFIED_DATUM') ? num(e.args[0]) : 0;
+};
+
+/**
+ * 550차: 기하 공차 → 공차역 모양 기호와 크기 뒤에 붙일 글. 공차역(TOLERANCE_ZONE — defining_tolerance, form)의 모양 이름이 원 · 원기둥이면 ⌀, 구면 S⌀
+ * (「between two …」 꼴은 폭이라 기호 없음), 돌출 공차역(PROJECTED_ZONE_DEFINITION)은 Ⓟ와 길이
+ */
+function zones(f: StepFile, onBad: () => void): Map<number, { sign: string; projected: string }> {
+  const out = new Map<number, { sign: string; projected: string }>();
+  const targets = (zone: number): number[] => {
+    const e = f.get(zone);
+    return e ? refList(e.parts ? partOf(e, 'TOLERANCE_ZONE')?.args[0] : e.args[4]) : [];
+  };
+  const at = (gt: number) => out.get(gt) ?? out.set(gt, { sign: '', projected: '' }).get(gt)!;
+  for (const id of f.idsOfType('TOLERANCE_ZONE')) {
+    const e = f.get(id);
+    const form = text(f.get(refId(e?.parts ? partOf(e, 'TOLERANCE_ZONE')?.args[1] : e?.args[5]))?.args[0]).toLowerCase();
+    const sign = form.includes('between') ? '' : form.includes('spher') ? 'S⌀' : /circ|cylind/.test(form) ? '⌀' : '';
+    if (sign) for (const gt of targets(id)) at(gt).sign = sign;
+  }
+  for (const id of f.idsOfType('PROJECTED_ZONE_DEFINITION')) {
+    const e = f.get(id);
+    const len = sizeText(f, e?.args[3], onBad);
+    if (e && len) for (const gt of targets(refId(e.args[0]))) at(gt).projected = ` Ⓟ${len}`;
+  }
+  return out;
+}
+
+/**
+ * 550차: 기하 공차 크기 뒤에 붙는 것 — 단위 길이 · 넓이마다(「/ 25 mm」), 비대칭 배치 Ⓤ와 치우침, 수정자(Ⓜ · Ⓛ · CZ 등), 늘어날 수 있는 끝(MAX)
+ */
+function toleranceExtras(f: StepFile, e: StepEntity, onBad: () => void): string {
+  const arg = (t: string, i = 0) => partOf(e, t)?.args[i];
+  const size = (v: StepValue | undefined) => sizeText(f, v, onBad);
+  let s = '';
+  const per = size(arg('GEOMETRIC_TOLERANCE_WITH_DEFINED_UNIT'));
+  if (per) {
+    const area = enumOf(arg('GEOMETRIC_TOLERANCE_WITH_DEFINED_AREA_UNIT'));
+    const second = size(arg('GEOMETRIC_TOLERANCE_WITH_DEFINED_AREA_UNIT', 1)) || (area === 'SQUARE' ? per : '');
+    s += ` / ${area === 'CIRCULAR' ? '⌀' : ''}${per}${second ? ` × ${second}` : ''}`;
+  }
+  const shift = size(arg('UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE'));
+  if (shift) s += ` Ⓤ${shift}`;
+  const mods: (StepValue | undefined)[] = [...list(arg('GEOMETRIC_TOLERANCE_WITH_MODIFIERS')), arg('MODIFIED_GEOMETRIC_TOLERANCE')];
+  for (const m of mods) {
+    const t = modifier(m);
+    if (t) s += ` ${t}`;
+  }
+  const max = size(arg('GEOMETRIC_TOLERANCE_WITH_MAXIMUM_TOLERANCE'));
+  return max ? `${s} MAX ${max}` : s;
 }
 
 /**
@@ -337,7 +455,12 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
     let upper = '';
     let unit = '';
     let lostLimit = false;
+    // 550차: 값 옆에 적힌 글 — 치수의 뜻을 적은 글 항목(이론 치수 theoretical · 참고 치수 auxiliary 등)과 값의 종류(TYPE_QUALIFIER — maximum · minimum)를 적힌 그대로 괄호에
+    const said: string[] = [];
     for (const it of items) {
+      const ie = f.get(it);
+      if (ie?.type === 'DESCRIPTIVE_REPRESENTATION_ITEM') said.push(text(ie.args[1]));
+      if (ie?.parts) for (const q of refList(partOf(ie, 'QUALIFIED_REPRESENTATION_ITEM')?.args[0])) if (f.typeOf(q) === 'TYPE_QUALIFIER') said.push(text(f.get(q)?.args[0]));
       const m = measure(f, it);
       if (!m) continue;
       const n = m.name.toLowerCase();
@@ -358,7 +481,13 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
         unit = m.unit;
       }
     }
-    const v = nominal || (lostLimit ? '' : lower && upper ? `${lower} ~ ${upper}` : lower || upper);
+    // 550차: 공칭과 함께 적힌 한계도 보인다(전에는 공칭만). 공칭과 단위가 같으면 단위를 되풀이하지 않고(「25 mm (24.9 ~ 25.1)」 — 좁은 표 칸에 들게), 하나뿐이면 공칭 값처럼 읽히지 않게 ≥ · ≤
+    const own = /[ °].*$/.exec(nominal)?.[0];
+    const [lo, hi] = [lower, upper].map((x) => (own && x.endsWith(own) ? x.slice(0, -own.length) : x)) as [string, string];
+    const range = lostLimit ? '' : lo && hi ? `${lo} ~ ${hi}` : lo ? `≥ ${lo}` : hi && `≤ ${hi}`;
+    let v = nominal && range ? `${nominal} (${range})` : nominal || range;
+    const note = said.map((x) => x.trim()).filter(Boolean).join(', ');
+    if (note) v += v ? ` (${note})` : note;
     if (v) dimValue.set(refId(e.args[0]), v);
     if (v && unit) dimUnit.set(refId(e.args[0]), unit);
   }
@@ -401,7 +530,13 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
             !mixed && hi.value > 0 && Math.abs(hi.value + lo.value) < 1e-12 ? `±${withUnit(fmt(hi.value), hi.unit || lo.unit)}` : `${sign(hi)}/${sign(lo)}`,
           );
       }
-    } else if (range.type === 'LIMITS_AND_FITS') dimTol.set(dim, `${text(range.args[1])}${text(range.args[2])}`.trim() || text(range.args[0]));
+    } else if (range.type === 'LIMITS_AND_FITS') {
+      // 550차: 끼움 기호 = 기초 치수 허용차 글자(form_variance 「H」) + 등급(grade 「IT7」 · 「7」). zone_variance는 원기둥인지 나란한 두 평면인지라 기호가 아니다 —
+      // 전에는 그것과 등급을 이어 「H7」이 「cylinderIT7」(비었으면 「IT7」)이었다
+      const [form, zone, grade] = [0, 1, 2].map((i) => text(range.args[i]).trim()) as [string, string, string];
+      const letter = [form, zone].find((x) => /^[a-z]{1,2}$/i.test(x));
+      dimTol.set(dim, letter ? letter + grade.replace(/^IT\s*/i, '') : zone + grade || form);
+    }
   }
   const seen = new Set<number>();
   for (const t of DIM_TYPES)
@@ -421,6 +556,7 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       if (fc) row.faces = fc;
       out.push(row);
     }
+  const zoneOf = zones(f, onBad);
   for (const t of GT_TYPES)
     for (const id of f.idsOfType(t)) {
       if (seen.has(id) || out.length >= limit) continue;
@@ -439,8 +575,12 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       const gm = measure(f, refId(gt[2]));
       const okMag = !!gm && Number.isFinite(gm.value) && gm.value >= 0;
       if (gm && !okMag) onBad();
-      const mag = okMag ? measureText(f, refId(gt[2])) : '';
-      const letters = datums.map((d) => datumLetters(f, d)).filter(Boolean);
+      const zone = zoneOf.get(id);
+      const mag = `${okMag ? (zone?.sign ?? '') + measureText(f, refId(gt[2])) : ''}${toleranceExtras(f, e, onBad)}${zone?.projected ?? ''}`.trim();
+      const letters = datums
+        .sort((a, b) => precedence(f, a) - precedence(f, b))
+        .map((d) => datumLetters(f, d, onBad))
+        .filter(Boolean);
       const value = [mag, ...letters].filter(Boolean).join(' | ');
       const row: StepPmiSemantic = { kind: 'tolerance', type, name: text(gt[0]), value, stepId: id };
       // 공차 대상(toleranced_shape_aspect): 모양 측면, 또는 치수(그 치수가 가리키는 측면)
@@ -457,8 +597,8 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       seen.add(id);
       const e = f.get(id);
       if (!e) continue;
-      const d = e.parts ? partOf(e, 'DATUM') : e;
-      const row: StepPmiSemantic = { kind: 'datum', type: t, name: text(d?.args[0]), value: text(d?.args[4]), stepId: id };
+      const d = datumOf(e);
+      const row: StepPmiSemantic = { kind: 'datum', type: t, name: d.name, value: e.parts ? d.letter : text(e.args[4]), stepId: id };
       const fc = faces(id);
       if (fc) row.faces = fc;
       out.push(row);

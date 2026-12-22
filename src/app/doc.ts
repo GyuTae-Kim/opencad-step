@@ -337,6 +337,7 @@ export function stepProducts(scene: Scene3d): ProductNode[] {
     };
     if (typeof o.instance === 'string' && o.instance) node.instance = o.instance;
     if (Array.isArray(o.lineIds) && o.lineIds.length) node.lineIds = (o.lineIds as unknown[]).map(String);
+    if (typeof o.hidden === 'number') node.hidden = o.hidden;
     const props = readProps(o.props);
     if (props) node.props = props;
     if (Array.isArray(o.matrix) && o.matrix.length === 16 && o.matrix.every((v) => typeof v === 'number' && Number.isFinite(v))) node.matrix = o.matrix as number[];

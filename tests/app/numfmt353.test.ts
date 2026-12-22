@@ -13,11 +13,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDoc, createVisibility, docStatus, multiLabel, type DocLayer, type DocPmi, type StepDoc } from '../../src/app/doc';
-import { DEFAULT_DISPLAY, Fmt, setScreenLanguage, type UnitChoice } from '../../src/app/display';
+import { DEFAULT_DISPLAY, Fmt, keepTiny, setScreenLanguage, type UnitChoice } from '../../src/app/display';
 import { fmtCount, fmtNum } from '../../src/app/format';
 import { openNotice } from '../../src/app/opennotice';
 import { Panel, type PanelHost } from '../../src/app/panel';
-import { inertiaText, keepTiny, massText } from '../../src/app/physics';
+import { inertiaText, massText } from '../../src/app/physics';
 import type { ParseResult } from '../../src/app/protocol';
 import * as INFO from '../../src/app/infoview';
 import * as PMI from '../../src/app/pmiview';
@@ -184,7 +184,7 @@ describe('353차 (A) 숫자 표시 일관성 — 실제 패널(jsdom)', () => {
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
-  it.each(LANGS)('%s: ②③⑤ 측정·속성·질량 글(Fmt·keepTiny)과 정보 탭 범위 — mm·in 모두 설정 소수 자리(3) 안, -0·지수 0', (lang, locale) => {
+  it.each(LANGS)('%s: ②③⑤ 측정·속성·질량 글(Fmt·keepTiny)과 정보 탭 범위 — mm·in 모두 설정 소수 자리(3) 안(1보다 작은 넓이·부피·질량은 유효 숫자 셋), -0·지수 0', (lang, locale) => {
     setScreenLanguage(lang);
     const bad: string[] = [];
     for (const unit of ['mm', 'in'] as UnitChoice[]) {
@@ -199,9 +199,9 @@ describe('353차 (A) 숫자 표시 일관성 — 실제 패널(jsdom)', () => {
       const got = rows.map((r) => r.querySelector('dd')!.textContent!);
       if (got.length !== 3) bad.push(`${unit} 정보 탭 범위 줄 ${got.length}`);
       judge(`${unit} 정보 탭 범위`, got, bad);
-      // ⑤ 단위 글이 고른 단위이고, 소수 자리는 설정(3) 안
+      // ⑤ 단위 글이 고른 단위이고, 소수 자리는 설정(3) 안(550차: 면·간섭의 넓이·부피도 속성 탭처럼 유효 숫자 셋 — keepTiny)
       if (!got[0]?.endsWith(` ${unit}`)) bad.push(`${unit} ⑤ 범위 크기 단위: ${got[0]}`);
-      for (const t of [...got, ...vals]) for (const m of t.matchAll(/\d\.(\d+)/g)) if (m[1]!.length > 3 && !vals.slice(5, 9).includes(t)) bad.push(`${unit} ⑤ 소수 ${m[1]!.length}자리: ${t}`);
+      for (const t of [...got, ...vals]) for (const m of t.matchAll(/\d\.(\d+)/g)) if (m[1]!.length > 3 && !vals.slice(2, 4).includes(t) && !vals.slice(5, 9).includes(t)) bad.push(`${unit} ⑤ 소수 ${m[1]!.length}자리: ${t}`);
       panel.el.remove();
     }
     expect(bad, bad.join('\n')).toEqual([]);

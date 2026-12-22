@@ -98,6 +98,8 @@ export interface StepProductNode {
   meshIds: string[];
   /** 이 자리에 바로 놓인 선(와이어프레임·곡선 형상) 묶음 id — 있을 때만 */
   lineIds?: string[];
+  /** 550차: 이 자리에서 파일이 숨겨(INVISIBILITY) 그리지 않은 입체 · 면 형상 수. 숨긴 것이 선 형상뿐이면 0, 없으면 칸도 없다 — 화면이 이름만 남은 까닭을 말한다 */
+  hidden?: number;
   children: StepProductNode[];
   /** 제품 속성(설명·판·재질·밀도·사용자 속성) — 있을 때만, 같은 제품의 자리끼리 함께 쓴다 */
   props?: StepProductProps;
@@ -751,6 +753,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const instance = (item: number, r: RepInfo, matrix: M4, node: StepProductNode, inheritedColor: Rgba | undefined) => {
     if (under || hiddenHere(item)) {
       hiddenItems.add(item);
+      node.hidden = (node.hidden ?? 0) + 1;
       return;
     }
     const m = getMesh(item, r.units);
@@ -874,9 +877,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       }
     }
   };
-  const addWire = (aggs: Map<string, WireAgg>, item: number, r: RepInfo, matrix: M4) => {
+  const addWire = (aggs: Map<string, WireAgg>, item: number, r: RepInfo, matrix: M4, node: StepProductNode) => {
     if (under || hiddenHere(item)) {
       hiddenItems.add(item);
+      node.hidden ??= 0;
       return;
     }
     const w = wireOf(item, r.units);
@@ -995,7 +999,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
           pickUnits(r.units);
           instance(it, r, matrix, node, color);
         }
-        if (wantCurves && isWireItemType(f, it)) addWire((wires ??= new Map()), it, r, matrix);
+        if (wantCurves && isWireItemType(f, it)) addWire((wires ??= new Map()), it, r, matrix, node);
       }
     }
     if (wires) flushWire(wires, text(f.get(repId)?.args[0]) || node.name, node);

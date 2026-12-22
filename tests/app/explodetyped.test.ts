@@ -89,9 +89,9 @@ describe('쳐 넣은 수 → 이번 끌기 이동(typedDelta)', () => {
   });
 
   it('칸에 보일 수(plainLength): 표시 단위·소수 자리, 언어와 상관없이 점 소수, −0 없음', () => {
-    expect(plainLength(12.34567, { factor: 1, decimals: 3 })).toBe('12.346');
-    expect(plainLength(25.4, { factor: 1 / 25.4, decimals: 3 })).toBe('1');
-    expect(plainLength(1e-9, { factor: 1, decimals: 3 })).toBe('0');
+    expect(plainLength(12.34567, { factor: 1, places: 3 })).toBe('12.346');
+    expect(plainLength(25.4, { factor: 1 / 25.4, places: 3 })).toBe('1');
+    expect(plainLength(1e-9, { factor: 1, places: 3 })).toBe('0');
     expect(plainLength(1234.5, {})).toBe('1234.5');
   });
 });

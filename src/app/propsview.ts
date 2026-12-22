@@ -9,13 +9,14 @@ import { h } from './dom';
 import { fileSpan, isolateText } from './ftext';
 import { fileValue, fullText } from './fulltext';
 import type { PanelHost } from './panel';
-import { sceneMm } from './display';
+import { keepTiny, sceneMm } from './display';
 import { selectRow } from './dialog';
-import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type StepDoc } from './doc';
+import { FILE_HIDDEN_NOTE, fileHidden } from './looks';
+import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type ProductNode, type StepDoc } from './doc';
 import { fmtCount } from './format';
 import { composing } from './keys';
 import { densityText, nodePath, partRows, type PropRow } from './partinfo';
-import { accuracyText, inertiaText, keepTiny, MATERIALS, massText, meshNodes, physProps } from './physics';
+import { accuracyText, inertiaText, MATERIALS, massText, meshNodes, physProps } from './physics';
 
 /** 속성 탭의 물리 속성 묶음(질량 속성 적분 진행에 따라 그것만 고친다 — panel.ts onProps) */
 export interface PhysView {
@@ -82,13 +83,13 @@ export function propsView(d: StepDoc, host: PanelHost): { els: HTMLElement[]; ph
   if (body) phys = physSection(d, host, [body.id], bodyTitle(d.products, d.scene, body.id, isolateText));
   else if (pid && (node ? node.lineIds?.includes(pid) && hasBodies(node) : itemById(d.scene, pid)?.[1] !== 'mesh'))
     els.push(section('물리 속성', h('p', { class: 'hint' }, '선 형상에는 부피·질량이 없습니다 — 부품 줄을 고르면 부품의 물리 속성을 봅니다.')));
-  else phys = physSection(d, host, all ?? d.items?.ids ?? (pid ? [pid] : null), node ? undefined : (d.items?.label ?? (pid ? bodyTitle(d.products, d.scene, pid, isolateText) : undefined)));
+  else phys = physSection(d, host, all ?? d.items?.ids ?? (pid ? [pid] : null), node ? undefined : (d.items?.label ?? (pid ? bodyTitle(d.products, d.scene, pid, isolateText) : undefined)), node && [node]);
   if (phys) els.push(phys.el);
   return { els, phys };
 }
 
 /** 물리 속성 묶음: 고른 부품(없으면 모형 전체)의 부피·겉넓이·질량·무게중심·외형 크기와 재질 고르기 */
-function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: string): PhysView {
+function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: string, nodes: readonly ProductNode[] | null = ids ? null : d.products): PhysView {
   const f = host.fmt;
   const owner = meshNodes(d.products);
   const sel = ids ? new Set(ids) : null;
@@ -115,10 +116,10 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   const vol = (v: number) => `${n(v * f.factor ** 3)}${f.unit ? ` ${f.unit}³` : ''}`;
   const area = (v: number) => `${n(v * f.factor * f.factor)}${f.unit ? ` ${f.unit}²` : ''}`;
   // 549차: 무게중심·외형 크기도 유효 숫자 셋, 외형이 1보다 작은 모형(m 단위 파일의 부품)은 그 크기의 유효 숫자 넷까지 소수 자리를 늘린다 — 전에는 m 파일이면 1 mm 눈금이었다.
-  // 외형의 100만분의 1 밑은 적분 찌꺼기라 0
+  // 외형의 100만분의 1 밑은 적분 찌꺼기라 0. 550차: 그 밖의 자리 수는 측정 · 정보 탭과 같은 Fmt.places
   const b = pp.bounds;
   const size = b ? Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 0;
-  const places = size * f.factor > 0 && size * f.factor < 1 ? Math.max(f.decimals, 3 - Math.floor(Math.log10(size * f.factor))) : f.decimals;
+  const places = size * f.factor > 0 && size * f.factor < 1 ? Math.max(f.places, 3 - Math.floor(Math.log10(size * f.factor))) : f.places;
   const len = (v: number) => n(Math.abs(v) < size * 1e-6 ? 0 : v * f.factor, places);
   if (pp.closed) {
     if (waiting) busy('부피');
@@ -154,8 +155,11 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   if (b) r('외형 크기', `≈ ${[0, 1, 2].map((k) => len(b.max[k]! - b.min[k]!)).join(' × ')}${u}`);
   r('닫힌 입체 · 열린 메시', `${fmtCount(pp.closed)} · ${fmtCount(pp.open)}`);
   const notes: (HTMLElement | null)[] = [];
-  if (!pp.closed) notes.push(h('p', { class: 'hint' }, '닫힌 입체가 없어 부피·질량·무게중심을 구하지 못했습니다(열린 면·얇은 판).'));
-  else if (pp.open) notes.push(h('p', { class: 'hint' }, '열린 메시(닫히지 않은 면)는 부피·질량에서 뺐습니다.'));
+  // 550차: 파일이 숨긴 형상이 고른 마디(없으면 모형) 아래에 있으면 그것부터 — 전에는 숨긴 부품을 골라도 「닫힌 입체가 없어 …(열린 면·얇은 판)」이라 까닭이 틀렸다
+  const gone = nodes && fileHidden(nodes);
+  if (gone !== null) notes.push(h('p', { class: 'hint' }, FILE_HIDDEN_NOTE));
+  if (!pp.closed && !(gone && !pp.open)) notes.push(h('p', { class: 'hint' }, '닫힌 입체가 없어 부피·질량·무게중심을 구하지 못했습니다(열린 면·얇은 판).'));
+  else if (pp.closed && pp.open) notes.push(h('p', { class: 'hint' }, '열린 메시(닫히지 않은 면)는 부피·질량에서 뺐습니다.'));
   if (pp.closed && pp.mass === null) notes.push(h('p', { class: 'hint' }, '파일에 밀도가 없습니다 — 아래에서 재질을 고르면 질량과 관성 모멘트를 보입니다.'));
   else if (pp.noDensity) notes.push(h('p', { class: 'hint' }, '밀도를 모르는 입체가 있어 질량에서 뺐습니다 — 재질을 고르면 함께 더합니다.'));
   if (pp.timedOut) notes.push(h('p', { class: 'hint' }, '파일이 커서 시간 한도를 넘은 입체는 곡면 적분 대신 화면용 삼각형으로 구했습니다.'));
@@ -240,7 +244,7 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
         return null;
       }
       // 계산 중이 끝났거나(값이 왔거나 멈춤) 새로 계산 중이 되었을 때만 다시 그린다
-      return still || waiting ? physSection(d, host, ids, multi) : null;
+      return still || waiting ? physSection(d, host, ids, multi, nodes) : null;
     },
   };
 }

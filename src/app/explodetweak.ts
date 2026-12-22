@@ -71,13 +71,13 @@ export function worldComps(axis: ExplodeAxis, view: ExplodeView | null | undefin
 
 /**
  * 길이 수 꼴(앱 Fmt — 표시 단위·소수 자리·화면 언어): len은 단위 글까지, lenNum은 수만.
- * 거리 칸(43차)은 factor(장면 단위 1 → 표시 단위 몇)·decimals·unit(표시 단위 글)·sep(좌표 구분 — 소수점이 쉼표인 언어는 "; ")도 읽는다(없으면 1·3·''·', ')
+ * 거리 칸(43차)은 factor(장면 단위 1 → 표시 단위 몇)·places(소수 자리 — 550차, 전에는 설정 자리 decimals)·unit(표시 단위 글)·sep(좌표 구분 — 소수점이 쉼표인 언어는 "; ")도 읽는다(없으면 1·3·''·', ')
  */
 export interface LenFormat {
   len(v: number): string;
   lenNum(v: number): string;
   readonly factor?: number;
-  readonly decimals?: number;
+  readonly places?: number;
   readonly unit?: string;
   readonly sep?: string;
 }
@@ -154,9 +154,9 @@ export function typedDelta(
 }
 
 /** 거리 칸 수(표시 단위, 언어와 상관없이 점 소수 — 단면 위치 칸과 같다): 장면 단위 길이 v */
-export function plainLength(v: number, f: Pick<LenFormat, 'factor' | 'decimals'>): string {
+export function plainLength(v: number, f: Pick<LenFormat, 'factor' | 'places'>): string {
   // 305차: 단면 위치 칸과 같은 함수(fieldNum — −0은 0, 1e21 이상도 지수 없이: 전에는 「1e+21」이라 이 칸이 지수를 받지 않아 다시 읽지 못했다 — 269차가 보고 둔 것)
-  return fieldNum(v * (f.factor ?? 1), Math.max(0, Math.min(6, f.decimals ?? 3)));
+  return fieldNum(v * (f.factor ?? 1), Math.max(0, Math.min(6, f.places ?? 3)));
 }
 
 /**

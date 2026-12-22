@@ -16,6 +16,17 @@ export type LookItem = Mesh3d | LineSet3d | PointSet3d;
 import type { ProductNode } from './doc';
 import type { Visibility } from './visibility';
 
+/** 550차: 파일이 숨겨(INVISIBILITY) 그리지 않은 형상의 이름표(나무 칩 · 눈 말풍선, 정보 탭 줄) */
+export const FILE_HIDDEN = '파일이 숨긴 형상(INVISIBILITY)';
+/** 550차: 고른 마디(없으면 모형)에 숨긴 형상이 있다는 안내(속성 탭 · 「모두 보이기」 알림) */
+export const FILE_HIDDEN_NOTE = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성에서도 뺐습니다.';
+/** 550차: 마디들과 그 아래에서 파일이 숨긴 입체 · 면 형상 수(StepProductNode.hidden의 합 — 선 형상만 숨겼으면 0), 숨긴 것이 없으면 null */
+export function fileHidden(nodes: readonly ProductNode[]): number | null {
+  let sum: number | null = null;
+  for (const n of nodes) for (const v of [n.hidden, fileHidden(n.children)]) if (typeof v === 'number') sum = (sum ?? 0) + v;
+  return sum;
+}
+
 /** 흐리게 할 때 불투명도 */
 export const DIM_ALPHA = 0.12;
 /** 불투명도 메뉴 값 */
@@ -253,11 +264,12 @@ export const MANY_LAYERS = '여러 레이어에 든 형상은 그 레이어가 �
 
 /**
  * 512차: 켠 뒤에도 보이지 않는 것이 있으면 그 까닭 글(없으면 null). layer가 없으면 켠 항목(ids, 없으면 장면 모두) 가운데 레이어로 꺼진 것이 있는지,
- * layer(null = 모두 켜기)면 켠 레이어의 것이 하나도 보이지 않는지(숨김·격리·PMI 끔). 513차: 켠 레이어의 것 가운데 꺼진 다른 레이어에도 들어 보이지 않는 것이 있으면 그 규칙(MANY_LAYERS)
+ * 550차: 모두 보이기(ids 없음)면 파일이 숨긴 형상(products)도. layer(null = 모두 켜기)면 켠 레이어의 것이 하나도 보이지 않는지(숨김·격리·PMI 끔). 513차: 켠 레이어의 것 가운데 꺼진 다른 레이어에도 들어 보이지 않는 것이 있으면 그 규칙(MANY_LAYERS)
  */
-export function hiddenNote(vis: Pick<Visibility, 'hiddenBy' | 'visible' | 'layers'>, scene: Parameters<typeof putVisibility>[2], ids?: readonly string[] | null, layer?: number | null): string | null {
+export function hiddenNote(vis: Pick<Visibility, 'hiddenBy' | 'visible' | 'layers'>, scene: Parameters<typeof putVisibility>[2], ids?: readonly string[] | null, layer?: number | null, products: readonly ProductNode[] = []): string | null {
   const all = ids ?? [...scene.meshes, ...scene.lines, ...(scene.points ?? [])].map((x) => x.id);
-  if (layer === undefined) return all.some((id) => vis.hiddenBy(id) === 'layer') ? '레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.' : null;
+  if (layer === undefined)
+    return all.some((id) => vis.hiddenBy(id) === 'layer') ? '레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.' : !ids && fileHidden(products) !== null ? FILE_HIDDEN_NOTE : null;
   const own = all.filter((id) => layer === null || vis.layers(id).includes(layer));
   if (own.some((id) => vis.hiddenBy(id) === 'layer')) return MANY_LAYERS;
   return own.length && !own.some((id) => vis.visible(id)) ? '켠 레이어의 형상을 숨겼거나 격리해 보이지 않습니다 — 모델 트리의 「모두 보이기」(PMI는 PMI 탭)로 보이십시오.' : null;

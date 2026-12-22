@@ -31,7 +31,8 @@ describe('표시 설정(길이 단위·소수 자리)', () => {
     expect(inToMm.len(1)).toBe('25.4 mm');
     expect(inToMm.toScene(25.4)).toBeCloseTo(1, 12);
     const file = new Fmt('m', { unit: 'file', decimals: 3, quality: 'normal' });
-    expect(file.len(1.23456)).toBe('1.235 m');
+    // 550차: m는 mm로 보일 때와 같은 눈금(설정 3 + 3자리 — 전에는 1.235 m)
+    expect(file.len(1.23456)).toBe('1.23456 m');
     // 단위를 모르면 바꾸지 않고 단위 글 없이
     const unknown = new Fmt('unknown', { unit: 'in', decimals: 3, quality: 'normal' });
     expect(unknown.factor).toBe(1);

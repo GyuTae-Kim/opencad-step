@@ -2161,7 +2161,7 @@ export class StepApp {
   /** 켰는데 보이지 않는 까닭을 알린다(looks.ts hiddenNote — 512차: 눈뿐 아니라 부품별·PMI 상자·저장된 보기·모두 보이기·격리·레이어도) */
   private hiddenNote(ids?: readonly string[] | null, layer?: number | null): void {
     const d = this.doc!;
-    const t = this.ent!.hiddenNote(d.vis, d.scene, ids, layer);
+    const t = this.ent!.hiddenNote(d.vis, d.scene, ids, layer, d.products);
     if (t) this.toast(t, 'warn');
   }
 
@@ -2252,7 +2252,8 @@ export class StepApp {
     }
     const ids = selectionItemIds(d);
     if (!ids.length) {
-      this.toast('먼저 부품을 고르십시오(3D에서 누르거나 모델 트리에서).');
+      // 550차: 형상이 없는 마디(파일이 숨긴 부품 등)를 골랐으면 고르라는 말은 틀리다
+      this.toast(d.selKey ? '고른 부품에 3D로 보일 형상이 없습니다.' : '먼저 부품을 고르십시오(3D에서 누르거나 모델 트리에서).');
       return false;
     }
     this.isolate(ids, this.selectionName(d), mode, this.pickedAs(d));
@@ -3748,7 +3749,7 @@ export class StepApp {
 
   /** 지금 문서·설정·언어로 수 꼴 만들기 */
   private makeFmt(): Fmt {
-    return new Fmt(this.doc?.scene.units ?? 'mm', this.display, numberLocale(screenLanguage()));
+    return new Fmt(this.doc?.scene.units ?? 'mm', this.display, numberLocale(screenLanguage()), this.doc?.scene.bounds);
   }
 
   /** 수 꼴을 다시 만들고 숫자가 든 화면(패널·띠·상태 막대·단면 값)을 다시 그린다 */
