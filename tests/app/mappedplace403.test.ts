@@ -115,6 +115,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/faces.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/interference.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/interference.ts', 'const o = w.mesh!.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 546차 면 표의 원점을 세계 좌표로)'],
+  ['src/app/partinfo.ts', 'const n: V3 = axis ?? [0, 0, 1];', '554차 점 대칭(−1배)인 거울 자리의 거울 면 법선 — 어느 축으로 적어도 같은 자리(셈 값)'],
 ];
 
 const ROOT = join(__dirname, '../..');

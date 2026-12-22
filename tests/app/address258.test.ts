@@ -49,6 +49,7 @@ const FILES = 'src/app/files.ts';
 const I18N = 'src/app/i18n.ts';
 const TWEAK = 'src/app/explodetweak.ts';
 const VIEWLINK = 'src/app/viewlink.ts';
+const EXTFILES = 'src/extfiles.ts';
 
 // ───────────────────────── 감사 표 ─────────────────────────
 
@@ -77,12 +78,14 @@ const KINDS: [name: string, re: RegExp][] = [
  * 시작 물음 U7과 같은 parseStartQuery로 읽고 U9와 같은 withoutOnceParams로 뺌, 주소 줄은 그대로)
  * 493차(addressfit493): app.ts href 4 → 5 — 다른 파일을 연 뒤 주소 줄 맞추기(fitAddress — viewBase 판정 한 곳을 지금 주소와 견줘 다르면 replaceState,
  * 리드 결정 12-11: 12-10 결정 고침)
+ * 554차(outside554): extfiles.ts uriFile — STEP 셋째 판 REFERENCE 절에 적힌 다른 파일 이름의 % 풀기(보이는 이름일 뿐 — 그 주소로 가거나 요청하지 않음, 깨졌으면 적힌 대로)
  */
 const SITES: Record<string, number[]> = {
   [APP]: [1, 1, 5, 0, 0, 0, 1, 0],
   [FILES]: [0, 0, 0, 0, 1, 3, 0, 2],
   [I18N]: [0, 0, 2, 3, 0, 0, 0, 0],
   [VIEWLINK]: [0, 0, 0, 0, 0, 0, 0, 1],
+  [EXTFILES]: [0, 0, 0, 0, 0, 0, 0, 1],
 };
 
 describe('258차 감사 표(소스 글): 주소에서 받는 자리', () => {

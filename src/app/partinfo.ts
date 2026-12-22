@@ -45,6 +45,8 @@ export interface Placement {
   angleDeg: number;
   /** 고른 배율(1이면 크기 그대로) */
   scale: number;
+  /** 554차: 거울 자리(왼손 틀 — 대칭 복사한 부품)면 거울 면의 법선. axis · angleDeg는 그 거울 뒤에 도는 것 */
+  mirror?: V3;
 }
 
 /** 열 우선 4×4 변환 → 원점 이동·회전축·각·배율 */
@@ -54,7 +56,10 @@ export function placementOf(m: readonly number[] | undefined): Placement {
   const sy = Math.hypot(m[4]!, m[5]!, m[6]!);
   const sz = Math.hypot(m[8]!, m[9]!, m[10]!);
   const scale = Math.cbrt(Math.max(sx * sy * sz, 1e-300));
-  const r = (i: number, j: number) => m[j * 4 + i]! / [sx, sy, sz][j]!;
+  // 554차: 거울 자리는 회전이 아니라 「거울 면에 비춘 뒤 그 법선 둘레로 돌린 것」이다. 전에는 거울 행렬을 회전으로 풀어 x 거울이 「없음」, 비스듬한 거울이 틀린 축 · 각이었다.
+  // 부호를 뒤집은 −M은 회전 R(n, φ)이고 M = R(n, φ + 180°) · (법선 n의 거울) — 돌린 각은 −n 둘레로 180° − φ
+  const flip = m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!) < 0 ? -1 : 1;
+  const r = (i: number, j: number) => (flip * m[j * 4 + i]!) / [sx, sy, sz][j]!;
   const tr = r(0, 0) + r(1, 1) + r(2, 2);
   const c = Math.max(-1, Math.min(1, (tr - 1) / 2));
   const angle = Math.acos(c);
@@ -75,6 +80,16 @@ export function placementOf(m: readonly number[] | undefined): Placement {
     }
     const l = Math.hypot(...a);
     axis = l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : null;
+  }
+  if (flip < 0) {
+    // 점 대칭(−M이 단위 행렬)은 법선이 아무 쪽이나 된다 — Z 거울 뒤 Z 둘레 180°
+    const n: V3 = axis ?? [0, 0, 1];
+    const sin = Math.hypot(r(2, 1) - r(1, 2), r(0, 2) - r(2, 0), r(1, 0) - r(0, 1)) / 2;
+    const left = axis ? Math.atan2(sin, -c) : Math.PI;
+    // 거울 면의 법선은 두 쪽이 같다 — 첫 0 아닌 성분이 양수인 쪽으로 적는다
+    const up = (n.find((v) => Math.abs(v) > 1e-9) ?? 1) < 0 ? -1 : 1;
+    const mirror: V3 = [n[0] * up + 0, n[1] * up + 0, n[2] * up + 0];
+    return { origin: [m[12]!, m[13]!, m[14]!], axis: left > 1e-9 ? [-n[0], -n[1], -n[2]] : null, angleDeg: left > 1e-9 ? (left * 180) / Math.PI : 0, scale, mirror };
   }
   return { origin: [m[12]!, m[13]!, m[14]!], axis, angleDeg: axis ? (angle * 180) / Math.PI : 0, scale };
 }
@@ -108,6 +123,11 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   if (l.instance) data('자리 이름', l.instance);
   if (path.length > 1) rows.push({ k: '경로', v: pathText(path, file), vData: true, full: pathText(path) });
   if (node.productId && node.productId !== l.name) data('제품 번호', node.productId);
+  // 554차: 형상이 다른 파일에 있으면 그 파일(하위 조립째 밖이면 그 조립에 적힌 것). 위치는 글로만 — 링크로 두지 않는다
+  for (const x of path.findLast((n) => n.files)?.files ?? []) {
+    data('형상이 있는 파일', x.name);
+    if (x.at) data('파일 위치', x.at);
+  }
   const p = node.props;
   if (p?.description) data('설명', p.description);
   if (p?.version) data('버전', p.version);
@@ -125,6 +145,7 @@ export function partRows(path: readonly ProductNode[], f: Fmt, count = 1, file?:
   if (node.matrix) {
     const pl = placementOf(node.matrix);
     rows.push({ k: '놓인 위치', v: `${f.pt(pl.origin)}${f.unit ? ` ${f.unit}` : ''}`, vData: true });
+    if (pl.mirror) rows.push({ k: '거울 자리', v: `면의 법선 ${f.dir(pl.mirror)}` });
     // 394차(NC 386차 꼴): 축은 각이 1e-9 rad를 넘을 때만 — 설정 자리로 반올림해 「0°」이던 작은 각(셈 잡음 행렬 포함)은 첫 유효 자리까지
     rows.push(pl.axis ? { k: '회전', v: `${f.posNum(pl.angleDeg)}° · 축 ${f.dir(pl.axis)}` } : { k: '회전', v: '없음' });
     // 391차(NC 382·383차 꼴): 배율은 파일 값 — 소수 6자리로 반올림하던 때는 줄이 보이는(1과 1e-9 넘게 다른) 1.0000001이 「1」, 4e-7이 「0」이었다.

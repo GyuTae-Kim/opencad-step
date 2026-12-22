@@ -4,7 +4,9 @@
  */
 import { isStepXml, sniffContainer, STEP_XML_MESSAGE, unpackStep } from '../archive';
 import { type FaceSurfaceSet, type MassPropsJob, stepToScene, stepToSceneDeferred, type StepOptions } from '../scene';
+import { documentFileNames } from '../extfiles';
 import { ALL_HIDDEN, ALL_SHOWN } from '../messages';
+import { StepFile } from '../part21';
 import { browserGlyphs } from './glyphs';
 import { headSchemas, IFC_MESSAGE, sceneHasGeometry, sniffStep, type ParseOptions, type ParseResult, type ParseSource } from './protocol';
 
@@ -38,7 +40,7 @@ export async function parseStepFile(
   if (kind === 'xml' && isStepXml(head)) throw new Error(STEP_XML_MESSAGE);
   if (kind === 'gzip' || kind === 'zip') {
     progress(0, '압축 풀기');
-    const u = await unpackStep(bytes, (f) => progress(f * UNPACK_SHARE, '압축 풀기'));
+    const u = await unpackStep(bytes, (f) => progress(f * UNPACK_SHARE, '압축 풀기'), (step) => documentFileNames(new StepFile(step)));
     source = { containers: u.containers, packedSize: u.packedSize, size: u.bytes.length };
     if (u.entry) {
       source.entry = u.entry;

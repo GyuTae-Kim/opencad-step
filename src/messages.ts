@@ -13,3 +13,9 @@ export const ALL_SHOWN = '파일이 형상을 모두 숨겨 두어(INVISIBILITY)
 
 /** 551차: 변환 쪽 결과 줄 — 파일이 숨긴 형상(그리지 않음)이나 숨긴 레이어의 그물을 STL · OBJ에 넣지 않았다(convert/meshjob.ts) */
 export const HIDDEN_LEFT_OUT = '파일이 숨긴 형상 · 레이어(INVISIBILITY)는 넣지 않았습니다';
+
+/** 554차: 형상이 다른 파일에 있는 부품 경고(extfiles.ts outsideWarning)의 앞부분 — 여는 알림 · 열지 못한 까닭이 이것으로 알아본다 */
+export const OUTSIDE = '형상이 다른 파일에 있는 부품 ';
+
+/** 554차: ZIP 안에 조립 파일이 따로 있다는 알림(archive.ts unpackStep)의 앞부분 */
+export const ZIP_ASSEMBLY = '지금 연 것은 조립의 부품 하나일 수 있습니다 — ZIP 안에 다른 파일을 부품으로 놓은 조립 파일이 있습니다: ';

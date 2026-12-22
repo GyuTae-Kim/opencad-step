@@ -37,6 +37,18 @@ export function fileHidden(nodes: readonly ProductNode[]): number | null {
 /** 551차: 마디들 아래에 파일이 숨겨 그리지 않은 형상이 있으면 안내 글, 없거나 그것도 그린 문서면 null */
 export const fileHiddenNote = (d: Pick<StepDoc, 'hiddenShown' | 'products'>, nodes: readonly ProductNode[] = d.products): string | null => (d.hiddenShown || fileHidden(nodes) === null ? null : FILE_HIDDEN_NOTE);
 
+/** 554차: 형상이 다른 파일에 있는 부품(StepProductNode.files)의 이름표(나무 칩 · 눈 말풍선)와 안내 */
+export const OUTSIDE_LABEL = '형상이 다른 파일에 있음';
+export const OUTSIDE_NOTE = '형상이 다른 파일에 있는 부품이 있습니다 — 3D에 없고 물리 속성 · 간섭 검사 · 내보내기에도 들지 않습니다.';
+/** 마디들과 그 아래에 형상이 다른 파일에 있는 부품이 있는지 */
+export const outside = (nodes: readonly ProductNode[]): boolean => nodes.some((n) => !!n.files || outside(n.children));
+
+/** 554차: 마디들 아래에서 3D · 물리 속성 · 간섭 검사 · 내보내기에 들지 않은 것의 안내들(파일이 숨긴 형상 · 다른 파일에 있는 형상) */
+export const leftOut = (d: Pick<StepDoc, 'hiddenShown' | 'products'>, nodes: readonly ProductNode[] = d.products): string[] => {
+  const gone = fileHiddenNote(d, nodes);
+  return [...(gone ? [gone] : []), ...(outside(nodes) ? [OUTSIDE_NOTE] : [])];
+};
+
 /** 551차: 장면에서 그런 묶음의 id 모두 */
 export const fileHiddenIds = (s: { meshes: readonly { id: string }[]; lines: readonly { id: string }[]; points?: readonly { id: string }[] }): string[] =>
   [...s.meshes, ...s.lines, ...(s.points ?? [])].map((x) => x.id).filter(isFileHiddenId);

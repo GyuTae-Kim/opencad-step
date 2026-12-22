@@ -60,6 +60,32 @@ export interface ContextColor {
   alpha: number;
   /** 553차: 덮어쓴 자리별 덮어쓰기 사슬의 길이(클수록 앞선다) */
   rank: number;
+  /** 554차: 앞면 · 뒷면(SURFACE_STYLE_USAGE의 쪽)을 달리 적었을 때만 — 적지 않은 쪽은 null(그대로 둔다) */
+  sides?: readonly [front: SideStyle | null, back: SideStyle | null];
+}
+
+/** 한쪽에 덮어쓴 것(투명도만 바꾸면 color null) */
+export interface SideStyle {
+  color: Rgba | null;
+  alpha: number;
+}
+
+/**
+ * 덮어쓰기 둘을 겹친다: 색 없이 투명도만 덮어쓴 것(top)은 그 아래 덮어쓰기(low)의 색 위에(553차 — 전에는 자리별 색까지 파일 색으로 되돌렸다).
+ * 554차: 한쪽만 적은 것은 적지 않은 쪽을 아래 것에서 받는다
+ */
+export function overColor(top: ContextColor | undefined, low: ContextColor | undefined): ContextColor | undefined {
+  if (!top || !low) return top ?? low;
+  const put = <T extends SideStyle>(t: T, l: SideStyle): T => (l.color && !t.color ? { ...t, color: l.color, alpha: Math.min(t.alpha, l.alpha) } : t);
+  const out = put(top, low);
+  if (!top.sides && !low.sides) return out;
+  const both = (c: ContextColor): readonly (SideStyle | null)[] => c.sides ?? [c, c];
+  const side = (k: 0 | 1): SideStyle | null => {
+    const t = both(top)[k]!;
+    const l = both(low)[k]!;
+    return t && l ? put({ color: t.color, alpha: t.alpha }, l) : (t ?? l);
+  };
+  return { ...out, sides: [side(0), side(1)] };
 }
 
 export function readStyles(f: StepFile): StyleInfo {
@@ -92,7 +118,7 @@ export function readStyles(f: StepFile): StyleInfo {
     return c;
   };
   // 표현 양식 하나에서 면 색·투명도
-  type StyleOut = { rgb: [number, number, number] | null; alpha: number; curve: [number, number, number] | null; pos?: [number, number, number]; neg?: [number, number, number] };
+  type StyleOut = { rgb: [number, number, number] | null; alpha: number; curve: [number, number, number] | null; pos?: [number, number, number]; neg?: [number, number, number]; posA?: number; negA?: number };
   /**
    * 양식 개체 → 결과(한 번만 구한다). 구하는 중인 개체는 빈 결과로 먼저 적어 두어 순환 참조를 끊는다 — 깨진 파일에서
    * 양식 목록이 서로를 가리키면 깊이 8까지 목록 길이의 거듭제곱만큼 되풀이해 멈췄다(57차 퍼징). 실제 파일의 양식 사슬은 순환이 없고
@@ -113,6 +139,8 @@ export function readStyles(f: StepFile): StyleInfo {
       if (o.curve && !out.curve) out.curve = o.curve;
       if (o.pos) out.pos ??= o.pos;
       if (o.neg) out.neg ??= o.neg;
+      if (o.posA !== undefined) out.posA = Math.min(out.posA ?? 1, o.posA);
+      if (o.negA !== undefined) out.negA = Math.min(out.negA ?? 1, o.negA);
     };
     switch (e.type) {
       case 'PRESENTATION_STYLE_ASSIGNMENT':
@@ -122,7 +150,7 @@ export function readStyles(f: StepFile): StyleInfo {
       case 'SURFACE_STYLE_USAGE': {
         const st = surfaceStyle(refId(e.args[1]), depth + 1);
         const side = enumOf(e.args[0]);
-        merge(st.rgb ? { ...st, ...(side !== 'NEGATIVE' ? { pos: st.rgb } : {}), ...(side !== 'POSITIVE' ? { neg: st.rgb } : {}) } : st);
+        merge({ ...st, ...(side !== 'NEGATIVE' ? { pos: st.rgb ?? undefined, posA: st.alpha } : {}), ...(side !== 'POSITIVE' ? { neg: st.rgb ?? undefined, negA: st.alpha } : {}) });
         break;
       }
       case 'SURFACE_SIDE_STYLE':
@@ -174,23 +202,33 @@ export function readStyles(f: StepFile): StyleInfo {
     let curve: [number, number, number] | null = null;
     let pos: [number, number, number] | undefined;
     let neg: [number, number, number] | undefined;
+    let posA: number | undefined;
+    let negA: number | undefined;
     for (const s of styleIds) {
       const st = surfaceStyle(s);
+      if (st.posA !== undefined) posA = Math.min(posA ?? 1, st.posA);
+      if (st.negA !== undefined) negA = Math.min(negA ?? 1, st.negA);
       pos ??= st.pos;
       neg ??= st.neg;
       if (st.rgb && !rgb) rgb = st.rgb;
       if (st.curve && !curve) curve = st.curve;
       alpha = Math.min(alpha, st.alpha);
     }
-    return { rgb, alpha, curve, pos, neg };
+    return { rgb, alpha, curve, pos, neg, posA, negA };
   };
-  const apply = (ids: readonly number[]) => {
+  const apply = (ids: readonly number[], overriding = false) => {
     for (const id of ids) {
       const e = f.get(id);
       if (!e || e.parts) continue;
       const item = refId(e.args[2]);
       if (!item) continue;
-      const { rgb, alpha, curve, pos, neg } = styleOf(refList(e.args[1]));
+      const st = styleOf(refList(e.args[1]));
+      const { alpha, curve } = st;
+      // 554차: 두 쪽 색이 다른 곡면의 한쪽만 덮어썼으면 다른 쪽은 그대로 — 전에는 앞면만 덮은 양식이 뒷면까지 바꿨다
+      const was = overriding ? sides.get(item) : undefined;
+      const pos = st.pos ?? was?.[0];
+      const neg = st.neg ?? was?.[1];
+      const rgb = was && !st.pos && st.rgb ? was[0] : st.rgb;
       if (curve) curveColors.set(item, [curve[0], curve[1], curve[2], 1]);
       if (rgb) {
         colors.set(item, [rgb[0], rgb[1], rgb[2], alpha]);
@@ -228,7 +266,7 @@ export function readStyles(f: StepFile): StyleInfo {
     return rank.get(id) ?? 0;
   };
   // 같은 차례끼리는 파일 차례 그대로(안정 정렬)
-  apply([...f.idsOfType('OVER_RIDING_STYLED_ITEM')].sort((a, b) => rankOf(a) - rankOf(b)));
+  apply([...f.idsOfType('OVER_RIDING_STYLED_ITEM')].sort((a, b) => rankOf(a) - rankOf(b)), true);
   // 자리(인스턴스)별 덮어쓰기: (이름, 양식, 항목, 덮어쓸 양식, style_context) — 항목 전체가 아니라 그 자리에서만 쓴다
   const contextColors: ContextColor[] = [];
   for (const id of f.idsOfType('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM')) {
@@ -237,7 +275,7 @@ export function readStyles(f: StepFile): StyleInfo {
     const item = refId(e.args[2]);
     const context = refList(e.args[4]);
     if (!item || !context.length) continue;
-    const { rgb, alpha } = styleOf(refList(e.args[1]));
+    const { rgb, alpha, pos, neg, posA, negA } = styleOf(refList(e.args[1]));
     if (!rgb && alpha >= 1) continue;
     // 553차: 덮어쓴 양식 항목(over_ridden_style)이 또 자리별 덮어쓰기면 그보다 앞선다
     let rank = 0;
@@ -245,7 +283,10 @@ export function readStyles(f: StepFile): StyleInfo {
       rank++;
       x = refId(f.get(x)?.args[3]);
     }
-    contextColors.push({ item, context, color: rgb ? [rgb[0], rgb[1], rgb[2], alpha] : null, alpha, rank });
+    const c: ContextColor = { item, context, color: rgb ? [rgb[0], rgb[1], rgb[2], alpha] : null, alpha, rank };
+    const side = (k: [number, number, number] | undefined, a: number | undefined): SideStyle | null => (a === undefined ? null : { color: k ? [k[0], k[1], k[2], a] : null, alpha: a });
+    if ((posA === undefined) !== (negA === undefined) || posA !== negA || pos?.join() !== neg?.join()) c.sides = [side(pos, posA), side(neg, negA)];
+    contextColors.push(c);
   }
   const contextHidden: StyleInfo['contextHidden'] = [];
   for (const id of f.idsOfType('INVISIBILITY')) {

@@ -7,7 +7,7 @@
  */
 import type { Scene3d } from 'opencad-viewer3d/types';
 import type { FaceSurfacePayload } from '../facesurf';
-import { TRUNCATED_WARNING } from '../messages';
+import { OUTSIDE, TRUNCATED_WARNING } from '../messages';
 
 export interface ParseRequest {
   id: number;
@@ -293,7 +293,8 @@ export function emptyReason(s: Pick<Scene3d, 'warnings' | 'meta'>): string | und
   // 다른 경고 없이 형상이 없는데 제품 나무는 있다 — 제품 구조(PRODUCT…)만 내보낸 파일
   if (!other.length && ((s.meta as { products?: unknown[] } | undefined)?.products?.length ?? 0) > 0)
     return '제품 구조만 있고 형상이 없는 파일입니다 — CAD에서 형상(솔리드·면)을 함께 내보내 보십시오.';
-  return other[0];
+  // 554차: 부품의 형상이 모두 다른 파일에 있는 조립이면 그 파일 이름들 — 전에는 위 글이라, 형상을 함께 내보냈는데도 다시 내보내라고 했다
+  return other.find((x) => x.startsWith(OUTSIDE)) ?? other[0];
 }
 
 /**

@@ -98,7 +98,7 @@ async function press(name: Name, args: unknown[], switchDoc: boolean): Promise<S
     doc: doc('a359.stp'),
     fmt: {},
     viewer: { toBlob: () => png.p, snapshotSize: () => ({ width: 1600, height: 1200 }), isVisible: () => true },
-    ent: { safeFileName: (s: string, t: string) => s + t, imageFileName: (s: string) => `${s}-image.png`, semanticLabel: (t: string) => t, fileHiddenNote: () => null },
+    ent: { safeFileName: (s: string, t: string) => s + t, imageFileName: (s: string) => `${s}-image.png`, semanticLabel: (t: string) => t, leftOut: () => [] },
     deliver: (_b: Blob, n: string) => (seen.delivered.push(n), Promise.resolve('saved')),
     copyText: (_t: string, n: string) => (seen.copied.push(n), Promise.resolve(true)),
     toast: (msg: string) => void seen.toasts.push(msg),
