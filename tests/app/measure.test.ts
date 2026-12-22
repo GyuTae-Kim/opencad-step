@@ -67,7 +67,8 @@ describe('측정 띠 안내(휴대폰·터치)', () => {
     });
     expect(faceSummary(face('sphere', { radius: 2.5 }), MM).main).toBe('Ø5 mm');
     expect(faceSummary(face('torus', { radius: 20, minorRadius: 3 }), MM)).toMatchObject({ kind: '원환 면', main: 'R20 mm', facts: [['작은 반지름', '3 mm'], ['넓이', '150.796 mm²']] });
-    expect(faceSummary(face('cone', { radius: 4, halfAngleDeg: 30 }), MM)).toMatchObject({ kind: '원뿔 면', main: null, facts: [['반각', '30°'], ['넓이', '150.796 mm²']] });
+    expect(faceSummary(face('cone', { radius: 4, halfAngleDeg: 30 }), MM)).toMatchObject({ kind: '원뿔 면', main: null, facts: [['반각', '30°'], ['전체 각', '60°'], ['넓이', '150.796 mm²']] });
+    expect(faceSummary(face('cone', { radius: 4, halfAngleDeg: 45, endRadii: [3.3, 6] }), MM).facts).toEqual([['반각', '45°'], ['전체 각', '90°'], ['양 끝 지름', 'Ø6.6 mm – Ø12 mm'], ['넓이', '150.796 mm²']]);
     expect(faceSummary(face('plane'), NONE)).toEqual({
       kind: '평면',
       main: null,
