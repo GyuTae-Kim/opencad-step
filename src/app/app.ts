@@ -746,7 +746,7 @@ export class StepApp {
    * again(225차): 받지 못한 조각 오류 알림의 「다시 시도」 — 최근 문서만(저장한 파일을 다시 읽는다). 고르기·끌어다 놓기·연결 프로그램·넣은 쪽이 넘긴 파일은
    * 앱이 바이트를 따로 두지 않아(잘 연 뒤에야 최근 문서에 남긴다) 없음 — 「다시 여십시오」, 301차부터 받지 못한 조각이면 「새로 고침」(load·loadFailed)
    */
-  async openFile(file: File, remember = true, again?: () => unknown, notes?: string[]): Promise<boolean> {
+  async openFile(file: File, remember = true, again?: () => unknown, notes?: string[], onto: StepDoc | null = null): Promise<boolean> {
     // 255차: 여는 입구의 차례(openSeq)
     const turn = ++this.openSeq;
     const attempt = beginOpen('local', file.name.split('.').pop() ?? 'other');
@@ -784,7 +784,7 @@ export class StepApp {
     }
     const read = () => file.arrayBuffer();
     if (notes) readNotes.set(read, notes);
-    const ok = await this.load(file.name, read, 'local', attempt, null, again);
+    const ok = await this.load(file.name, read, 'local', attempt, onto, again, !!onto && this.source?.hidden);
     // 최근 문서 항목(같은 이름·크기)에 남긴 분해 손질을 받고, 이 문서에서 끌어 옮긴 것을 그 항목에 남긴다
     const d = ok ? this.doc : null;
     if (d) {
@@ -830,7 +830,8 @@ export class StepApp {
         if (got) {
           // 누른 패널 단추는 새 문서에 없다 — 초점은 3D 보기로(패널 새 본문의 같은 차례 칸, 곧 부품 찾기 글 칸으로 가지 않게)
           if (this.panel?.el.contains(document.activeElement)) this.viewer?.canvas.focus({ preventScroll: true });
-          return await this.openFile(new File([got.blob], got.name), remember, undefined, got.notes);
+          // 557차: 연 문서에 더했으면 보기 · 숨김 · 고른 것 · 측정 기록을 이어 간다
+          return await this.openFile(new File([got.blob], got.name), remember, undefined, got.notes, to && to.read === this.source?.read ? this.doc : null);
         }
       } catch (e) {
         if (seq !== this.loadSeq || e instanceof ParseCancelled) return false;
@@ -1190,7 +1191,7 @@ export class StepApp {
     read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>,
     input: InputKind = 'local',
     attempt: OpenAttempt = beginOpen(input, name.split('.').pop() ?? 'other'),
-    /** 같은 파일을 다시 삼각화할 때(곡면 품질) 앞 문서 — 보기·고르기·보이기를 이어 간다 */
+    /** 같은 파일을 다시 삼각화하거나(곡면 품질) 부품 파일을 더할 때(557차) 앞 문서 — 보기·고르기·보이기를 이어 간다 */
     carry: StepDoc | null = null,
     /** 225차: 열 때 받는 조각(ChunkGone — 예제·3D 보기)을 받지 못한 오류 알림의 「다시 시도」 — 그 문서 열기를 처음부터(예제·주소·최근 문서). 없으면 지금처럼 */
     again?: () => unknown,
@@ -1287,7 +1288,9 @@ export class StepApp {
       const doc = this.ent!.createDoc(name, size, res);
       if (kept) doc.original = kept;
       if (res.surfaces) this.surfDocs.add(doc);
-      this.showDoc(doc, carry, dlg);
+      // 557차: 부품 파일을 더한 문서는 그물 번호가 달라 앞 문서의 것을 새 번호로 바꿔 잇는다
+      const more = !!carry && read !== this.source?.read;
+      this.showDoc(doc, more ? this.ent!.addedTo(carry, doc) : carry, dlg, more);
       this.source = { name, read, input, quality, hidden };
       // 493차: 주소 줄의 문서 인자를 새 문서에 맞춘다(주소로 연 문서는 받은 주소를 둔 뒤 openUrl이)
       if (input !== 'url') this.fitAddress();
@@ -1378,7 +1381,7 @@ export class StepApp {
   }
 
   /** 문서를 뷰어에 올린다(뷰어는 load가 ensureViewer로 먼저 만든다). dlg: 덮개가 뜰 때 대화 상자가 열려 있었는지(328차 — 그때 연 상자만 닫는다) */
-  private showDoc(doc: StepDoc, carry: StepDoc | null = null, dlg = true): void {
+  private showDoc(doc: StepDoc, carry: StepDoc | null = null, dlg = true, more = false): void {
     const v = this.viewer;
     if (!v) throw new Error('3D 보기를 만들지 못했습니다.');
     // 앞 문서의 간섭 검사는 결과를 쓸 곳이 없다 — 워커를 멈춘다(돌던 채로 CPU를 쓰지 않게)
@@ -1442,7 +1445,9 @@ export class StepApp {
       // 다시 삼각화: 카메라·단면은 그대로(keepView), 고른 것·격리를 다시 그린다
       this.paint({ ids: selectionItemIds(doc) });
       // 551차: 숨긴 형상도 보이기 · 다시 숨기기도 이 길이다
-      if (carry.hiddenShown !== doc.hiddenShown) this.toast(doc.hiddenShown ? this.ent!.FILE_SHOWN_NOTE : this.ent!.FILE_HIDDEN_NOTE);
+      if (more) {
+        if (dlg) closeDialog();
+      } else if (carry.hiddenShown !== doc.hiddenShown) this.toast(doc.hiddenShown ? this.ent!.FILE_SHOWN_NOTE : this.ent!.FILE_HIDDEN_NOTE);
       else this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`);
       return;
     }
@@ -2044,14 +2049,24 @@ export class StepApp {
       this.toastHidden('이 PMI에 이어진 면을 화면에서 찾지 못했습니다.', ...this.ent!.leftOut(d));
       return false;
     }
+    this.showRanges(ranges, label);
+    return true;
+  }
+
+  private showRanges(ranges: ReturnType<typeof faceRangesByStepId>, label: string): void {
+    const d = this.doc!;
     const ids = [...ranges.keys()];
     resetSelection(d);
     // 318차: 면 범위로 칠한 묶음 — 다시 삼각화는 잇지 않는다(carryDocState)
     d.items = { ids, label, ranges: true };
     this.paint({ ranges });
     this.selectionChanged();
-    v.fitItems(ids);
-    return true;
+    this.viewer!.fitItems(ids);
+  }
+
+  /** 557차: 구멍 표에서 고른 줄의 면들 */
+  showFaces(faces: ReadonlyMap<string, readonly number[]>, label: string): void {
+    this.showRanges(this.ent!.faceRanges(this.doc!, faces), label);
   }
 
   /** 저장된 보기 적용: 카메라(투영·방향·대상·크기)와 그 보기의 표현 PMI만 보이기 */
@@ -3438,17 +3453,31 @@ export class StepApp {
       if (this.doc !== d) return;
     }
     const b = this.ent!.bomRows(d, this.fmt, (k) => translateUi(k));
-    try {
-      if ((await this.deliver(new Blob([`\ufeff${x.toCsv(b.rows)}`], { type: 'text/csv' }), this.ent!.safeFileName(stemName(d.name), '-parts.csv'))) === 'cancelled') return;
-    } catch (e) {
-      this.toast(exportFailed(e), 'error');
-      return;
-    }
-    trackExport('csv');
+    if (!(await this.saveRows(x, b.rows, '-parts.csv'))) return;
     // 자리 수 · 깊이 한도로 다 놓지 못한 파일(해석 경고)이면 개수가 모자란다
     const cut = d.scene.warnings?.some((w) => /^조립 (자리가|깊이가) /.test(w));
     const notes = [...(b.hidden && !d.hiddenShown ? ['파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.'] : []), ...(cut ? ['조립 자리를 다 놓지 못한 파일이라 개수가 모자랄 수 있습니다.'] : [])];
     this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
+  }
+
+  /** 557차: 구멍 표를 CSV 파일로 */
+  async saveHoles(rows: (label: (ko: string) => string) => (string | number)[][]): Promise<void> {
+    const d = this.doc;
+    const x = await this.exporter(() => this.saveHoles(rows));
+    if (!x || !d || this.doc !== d) return;
+    if (await this.saveRows(x, rows((k) => translateUi(k)), '-holes.csv')) this.toast('구멍 표를 CSV로 저장했습니다.');
+  }
+
+  /** 줄들을 CSV 파일로 건넨다. 건넸으면 true */
+  private async saveRows(x: Pick<typeof import('./export'), 'toCsv'>, rows: (string | number)[][], tail: string): Promise<boolean> {
+    try {
+      if ((await this.deliver(new Blob([`\ufeff${x.toCsv(rows)}`], { type: 'text/csv' }), this.ent!.safeFileName(stemName(this.doc!.name), tail))) === 'cancelled') return false;
+    } catch (e) {
+      this.toast(exportFailed(e), 'error');
+      return false;
+    }
+    trackExport('csv');
+    return true;
   }
 
   /**

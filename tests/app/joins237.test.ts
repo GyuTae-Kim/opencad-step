@@ -252,6 +252,10 @@ const JOINS: Record<string, number> = {
   // 둠: 측정 결과 축 길이 「dx … · dy … · dz …」
   "app/measure.ts tmpl ' · '": 2,
   // 둠: 패널 아래 띠·간섭 요약·레이어 이름 버튼 말풍선(사전 안 틀 셋 — 「 · #번호 · 선분 N」·「 · #번호 · 삼각형 N」·「 · N개」, 아래 (다) ` · ` 꼴), 스냅 짝 화살표. 뺌: 간섭 검사 진행 「N / M」
+  "app/holesview.ts piece ' · '": 2,
+  "app/holesview.ts tmpl ' ('": 4,
+  "app/holesview.ts tmpl ' / '": 1,
+  "app/holesview.ts tmpl ' · '": 1,
   "app/panelview.ts piece ' · '": 8,
   "app/panelview.ts piece ' → '": 1,
   "app/panelview.ts tmpl ' · '": 9,
@@ -319,11 +323,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 554차: 형상이 다른 파일에 있는 부품의 파일 이름 — 경고 · ZIP 조립 이름 · 나무 줄 · 부품표 비고(piece 1 · join 5 · tmpl 2) 122 → 130
   // 555차: 이은 조립의 파일 이름 나열(알림 · 정보 탭 — join.ts 2 · infoview 1, archive −1)과 번호 뒤 파일 이름 「#12 (bolt.stp)」(화면 · 측정 기록 · PMI CSV — tmpl 3), 맴도는 참조 「A → B」(tmpl 1) 130 → 136
   // 556차: 정보 탭의 모자란 부품 파일 나열(join 1) · GLB가 그물 이름에서 부품 이름을 떼는 자리(tmpl 1) 136 → 138
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 138자리(piece 24·join 30·tmpl 84), 새 자리는 판정과 함께 표에', () => {
+  // 557차: 구멍 표 — 줄 밑 낱말 사이(piece 2), CSV 머리 단위 · 단의 각(tmpl 「 (」 4), 찾는 수(「 / 」 1), 이름표(「 · 」 1) 138 → 146
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 146자리(piece 26·join 30·tmpl 90), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([24, 30, 84]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([26, 30, 90]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

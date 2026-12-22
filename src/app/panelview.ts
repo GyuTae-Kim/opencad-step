@@ -263,8 +263,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
   return el;
 }
 
-/** 548차: 간섭 쌍 목록의 ↑↓·Home·End는 앞뒤·처음·끝 쌍으로 초점만 옮긴다(모델 트리 줄과 같은 글쇠 — 전에는 패널이 굴렀다). 고르기는 Enter·Space, Tab 차례는 그대로 */
-const pairKeys = (e: KeyboardEvent): void => {
+/** 548차: 간섭 쌍 목록(557차: 구멍 표도)의 ↑↓·Home·End는 앞뒤·처음·끝 쌍으로 초점만 옮긴다(모델 트리 줄과 같은 글쇠 — 전에는 패널이 굴렀다). 고르기는 Enter·Space, Tab 차례는 그대로 */
+export const pairKeys = (e: KeyboardEvent): void => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-pair]')];
   const i = all.indexOf(e.target as HTMLElement);

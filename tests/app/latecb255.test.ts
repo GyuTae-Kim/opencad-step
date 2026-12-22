@@ -85,6 +85,8 @@ const CLOCKS: Record<string, number[]> = {
   // 491차: 문맥 잃은 뒤 10초 할 일 안내 시계(T21)와 그 지움(dropHint — 되찾음·다음 잃음·풂)
   'src/app/gpucontext.ts': [1, 1, 0, 0, 0, 0],
   [EXACTB]: [1, 1, 0, 0, 0, 0],
+  // 557차: 구멍 표의 검사 워커(찾을 때마다 새로 — 새 찾기 · 멈추기 · 다른 문서가 앞 것을 끝낸다)와 그 끝냄 둘
+  'src/app/holesview.ts': [0, 0, 0, 0, 1, 2],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
   [KEYSNAP]: [0, 0, 1, 0, 0, 0],
   [PANEL]: [1, 1, 0, 0, 0, 0],
@@ -154,7 +156,7 @@ const SITES: Site[] = [
 /** 표 2 — 약속 뒤 길(여는 길·질량 속성·곡면·간섭 검사·조각 받기): 근거 원문 */
 const AWAITS: [id: string, what: string, guard: Guard[], proof: [file: string, re: RegExp][]][] = [
   ['O1', '이름이 STEP이 아닌 파일의 앞부분 읽기 뒤(실패 알림 앞도)', ['고침'], [
-    [APP, /async openFile\(file: File, remember = true, again\?: \(\) => unknown, notes\?: string\[\]\): Promise<boolean> \{\s*\/\/ 255차[^\n]*\n\s*const turn = \+\+this\.openSeq;/],
+    [APP, /async openFile\(file: File, remember = true, again\?: \(\) => unknown, notes\?: string\[\], onto: StepDoc \| null = null\): Promise<boolean> \{\s*\/\/ 255차[^\n]*\n\s*const turn = \+\+this\.openSeq;/],
     [APP, /head = new Uint8Array\(await file\.slice\(0, 64 \* 1024\)\.arrayBuffer\(\)\);\s*\} catch \(e\) \{\s*if \(turn !== this\.openSeq\) return false;/],
     [APP, /\}\s*\/\/ 255차[^\n]*\n\s*if \(turn !== this\.openSeq\) return false;\s*const kind = sniffContainer\(head\);/],
   ]],
@@ -226,7 +228,7 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 288차: dom.ts hearLate setTimeout·rAF 하나씩 — 15·11 → 16·12. 297차: dom.ts 알림이 빠질 때 시계 지우기 clearTimeout 7 → 8
     // 374차: app.ts 최근 문서 때 글 0시 시계(T18)와 그 지움 — 16·8 → 17·9. STEP STL 변환 쪽 내려받기 주소 거두기(T19) 17 → 18, 규격 부품 CAD 쪽(T20) 18 → 19
     // 491차: gpucontext.ts 문맥 10초 안내 시계(T21)와 그 지움 — 19·9 → 20·10
-    expect(total).toEqual([20, 10, 12, 2, 2, 8]);
+    expect(total).toEqual([20, 10, 12, 2, 3, 10]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

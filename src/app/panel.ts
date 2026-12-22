@@ -28,7 +28,8 @@ export type TreeKit = Partial<
   Pick<typeof import('./treeview'), 'treeView' | 'groupGrid'> &
     Pick<typeof import('./pmiview'), 'pmiView'> &
     Pick<typeof import('./infoview'), 'infoView'> &
-    Pick<typeof import('./panelview'), 'layersView' | 'interferenceView' | 'footView'>
+    Pick<typeof import('./panelview'), 'layersView' | 'interferenceView' | 'footView'> &
+    Pick<typeof import('./holesview'), 'holesView'>
 >;
 
 /**
@@ -93,6 +94,9 @@ export interface PanelHost {
   runInterference(): void;
   clearInterference(): void;
   showInterference(p: InterferencePair): void;
+  /** 557차: 구멍 표(holesview.ts) — 그물마다 면 번호로 고르고 맞춰 보기, CSV 파일로 저장(rows는 화면 언어로 옮기는 함수를 받아 줄을 만든다) */
+  showFaces(faces: ReadonlyMap<string, readonly number[]>, label: string): void;
+  saveHoles(rows: (label: (ko: string) => string) => (string | number)[][]): unknown;
 }
 
 // 226차: 표현·의미 PMI 종류 이름 표와 이름 함수(pmiTypeLabel·semanticLabel)는 PMI 탭 본문(pmiview.ts — 뷰어 조각)으로 옮겼다(문서가 있어야 쓴다 — 첫 화면 JS 밖)
@@ -108,7 +112,7 @@ const section = (title: string | (Node | string)[], ...children: (HTMLElement | 
  * 누르면 늘 강조하는 버튼이라 토글 `aria-pressed`는 맞지 않고(182차), 목록(role=list)이라 `aria-selected`도 뜻이 없다). 그릴 때(panelview.ts — 223차)와 고르기만 바뀔 때 같은 자리
  */
 export const markPair = (b: HTMLElement, items: StepDoc['items']): void => {
-  const on = b.dataset.pair === items?.label && b.dataset.ids === items?.ids.join(' ');
+  const on = b.dataset.pair === items?.label && (!b.dataset.ids || b.dataset.ids === items?.ids.join(' '));
   b.classList.toggle('sel', on);
   if (on) b.setAttribute('aria-current', 'true');
   else b.removeAttribute('aria-current');
@@ -195,7 +199,7 @@ export class Panel {
     if (d.panelTab === 'tree') {
       // 184차: 줄 표시만 고치는 길은 간섭 쌍 묶음을 다시 그리지 않으므로 쌍 버튼 강조도 여기서 고친다(전에는 누른 쌍이 강조되지 않고 앞 강조가 남았다 — 초점·굴림은 그대로)
       if (!this.patchTreeSelection()) this.renderBody();
-      else this.interferenceEl?.querySelectorAll<HTMLElement>('[data-pair]').forEach((b) => markPair(b, d.items));
+      else this.body.querySelectorAll<HTMLElement>('[data-pair]').forEach((b) => markPair(b, d.items));
     } else if (d.panelTab === 'pmi' && this.pmi) this.pmi.patch();
     else if (d.panelTab === 'layers' || d.panelTab === 'pmi' || d.panelTab === 'props') this.renderBody();
     // 아래 띠를 먼저 고친다(처음 고르면 띠가 나타나 본문이 줄어든다 — 그 뒤에 재야 고른 줄이 띠 뒤에 숨지 않는다)
@@ -470,6 +474,9 @@ export class Panel {
     }
     this.body.append(section('모델 트리', search, filterInfo, tools, this.tree?.el ?? null, more));
     if (!filtering) this.drawnExpanded = new Set(d.expanded);
+    // 557차: 구멍 표 묶음과 도구 단추(holesview.ts)
+    const holes = kit?.holesView?.(d, this.host, tools);
+    if (holes) this.body.append(holes);
     // 간섭 검사 묶음(223차 — 나무 조각 panelview.ts interferenceView)
     this.interferenceEl = (d.interference && kit?.interferenceView?.(d, this.host)) || null;
     if (this.interferenceEl) this.body.append(this.interferenceEl);

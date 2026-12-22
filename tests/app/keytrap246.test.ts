@@ -463,12 +463,12 @@ const ROWS: Row[] = [
   },
   {
     id: 'K18',
-    at: 'panelview.ts pairKeys(548차)',
-    keys: '↑·↓·Home·End(간섭 쌍 목록)',
+    at: 'panelview.ts pairKeys(548차 — 557차 구멍 표도)',
+    keys: '↑·↓·Home·End(간섭 쌍 목록 · 구멍 표)',
     what: '앞뒤·처음·끝 쌍 단추로 초점만 — 그 밖의 키와 조합 글쇠는 넘김. 쌍마다 Tab 멈춤은 그대로',
     exit: 'Tab 그대로',
     verdict: 'pass',
-    sites: { key: { 'src/app/panelview.ts': 1 } },
+    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/panelview.ts': 1 } },
     proof: [['src/app/panelview.ts', /if \(i < 0 \|\| to === undefined\) return;\s*e\.preventDefault\(\);\s*all\[to\]\?\.focus\(\);/]],
   },
 ];
@@ -490,8 +490,8 @@ const sitesOf = (f: Fam): Record<string, number> => {
 };
 
 describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
-  // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록)
-  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 25) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
+  // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록), 557차: 25 → 26(K18 — 구멍 표)
+  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 26) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
     for (const f of FAMS) {
       const got: Record<string, number> = {};
       for (const [file, t] of SRC) {
@@ -500,8 +500,8 @@ describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
       }
       expect([f, got]).toEqual([f, sitesOf(f)]);
     }
-    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 25]);
-    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([31, 13]);
+    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 26]);
+    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([31, 14]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
     expect(by('out')).toEqual(['T3', 'K3', 'K4']);
     expect(by('pass')).toHaveLength(28);

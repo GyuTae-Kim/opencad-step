@@ -46,6 +46,7 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
   ['src/app/app.ts', "if (note) this.toast(note.text, note.kind ?? 'warn', note.ms, note.parts && { label: ADD_PARTS, run: () => this.pickParts() })", '열기 끝 경고(끊긴 파일 등) · 555차 이은 조립 알림(info)', 'polite', '✕·시간', '지킴'],
   ['src/app/app.ts', "'간섭을 찾지 못했습니다(맞닿음은 간섭으로 치지 않습니다).', n ? 'warn' : 'info')", '간섭 검사 워커가 쌍을 찾음', 'polite', '✕·시간', '지킴 — 진척은 알림 밖(319차)'],
   ['src/app/panel.ts', "this.host.toast?.(['검사하지 못했습니다:', err], 'error', 9000)", '간섭 검사 실패(패널 닫힘)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
+  ['src/app/holesview.ts', "role: fresh && 'alert'", '구멍 찾기 실패 줄(워커 알림 때만 — 557차)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
   ['src/app/panelview.ts', "role: fresh && 'alert'", '간섭 검사 실패 줄(워커 알림 때만)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
   ['src/app/app.ts', 'this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`)', '다시 삼각화 끝', 'polite', '✕·시간', '지킴'],
   // 445차: 고른 것이 이 문서에서 풀리지 않은 링크('missing')는 고른 것을 뺀 안내 — 같은 알림 자리·같은 급함
@@ -73,6 +74,7 @@ const FOCUS: Record<string, [number, string]> = {
   'src/app/ctxmenu.ts': [1, '작업 메뉴(사용자)'],
   'src/app/explodetool.ts': [1, '분해 숫자 칸 바로 가기(사용자)'],
   'src/app/fulltext.ts': [1, '「전체 값 보기」를 누른 자리에 연 글 칸(사용자 — 512차)'],
+  'src/app/holesview.ts': [1, '구멍 표를 갈아 끼우거나 빠질 때 그 안 초점만 같은 차례 단추 · 도구 단추로(557차)'],
   'src/app/panelview.ts': [2, '긴 목록 「N줄 더 보기」를 누른 뒤 새로 보인 첫 줄(사용자 — 511차)·간섭 쌍 목록 ↑↓(사용자 — 548차)'],
 };
 
@@ -88,7 +90,7 @@ describe('328차 소스 글: 뒤에서 뜨는 알림 자리(가)·(다), 스스�
     const src = readdirSync(join(ROOT, 'src/app')).filter((f) => f.endsWith('.ts'));
     for (const f of src) if (/assertive/.test(codeOf(read(`src/app/${f}`)))) bad.push(`src/app/${f}: assertive — 데이터를 잃는 일만 긴급(role=alert 알림)`);
     const n = (u: Urgency) => BACKGROUND.filter(([, , , x]) => x === u).length;
-    expect([bad, n('polite'), n('alert')], bad.join('\n')).toEqual([[], 10, 3]);
+    expect([bad, n('polite'), n('alert')], bad.join('\n')).toEqual([[], 10, 4]);
   });
 
   it('스스로 초점을 주는 자리 수가 파일마다 표(FOCUS)와 같다 — 새 자리는 뒤에서 끝난 일이 부르는지 판정해 표에', () => {
@@ -105,8 +107,9 @@ describe('328차 소스 글: 뒤에서 뜨는 알림 자리(가)·(다), 스스�
   });
 
   it('고침 줄(328차): 덮개가 뜰 때 대화 상자가 열려 있었는지를 load가 재어 showDoc이 그때 연 상자만 닫는다', () => {
+    // 557차: 부품 파일을 더한 새 문서(상태를 이어 가는 갈래)도 닫는다 1 → 2
     const app = codeOf(read('src/app/app.ts'));
-    expect([app.includes('const dlg = dialogOpen();'), app.includes('this.showDoc(doc, carry, dlg);'), app.includes('if (dlg) closeDialog();'), app.split('closeDialog();').length - 1]).toEqual([true, true, true, 1]);
+    expect([app.includes('const dlg = dialogOpen();'), app.includes('this.showDoc(doc, more ? this.ent!.addedTo(carry, doc) : carry, dlg, more);'), app.includes('if (dlg) closeDialog();'), app.split('closeDialog();').length - 1]).toEqual([true, true, true, 2]);
   });
 });
 

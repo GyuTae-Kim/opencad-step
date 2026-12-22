@@ -19,13 +19,17 @@ export const rev = (s: Seg[]): Seg[] =>
     return { p: s[i]!.p, ...(arc ? { arc: [arc[0], arc[1], !arc[2]] as [number, number, boolean] } : {}) };
   });
 
-/** (r, z) 단면을 z축 둘레로 돌린 닫힌 입체. 축 위의 점은 r = 0. 원호의 중심이 축 위면 구면, 아니면 원환면 */
-export function revolve(w: StepText, prof: Seg[]): number {
+/**
+ * (r, z) 단면 길을 (x, y)를 지나는 z축 둘레로 돌린 면들과 길의 점마다 원 모서리(축 위의 점은 0). 재료가 길의 왼쪽이라 위에서 아래로 가는 길은 구멍 벽이다(557차).
+ * open이면 끝점에서 첫 점으로 돌아오지 않는다
+ */
+export function turned(w: StepText, prof: Seg[], [x, y]: [number, number] = [0, 0], open = false): { faces: number[]; ring: number[] } {
   const at = prof.map((s) => s.p);
-  const V = at.map(([r, z]) => w.vertex([r, 0, z]));
-  const ring = at.map(([r, z], i) => (r > 0 ? w.edge(V[i]!, V[i]!, w.circle([0, 0, z], r)) : 0));
+  const V = at.map(([r, z]) => w.vertex([x + r, y, z]));
+  const ring = at.map(([r, z], i) => (r > 0 ? w.edge(V[i]!, V[i]!, w.circle([x, y, z], r)) : 0));
   const faces: number[] = [];
   prof.forEach(({ arc }, i) => {
+    if (open && i === prof.length - 1) return;
     const j = (i + 1) % prof.length;
     const [r0, z0] = at[i]!;
     const [r1, z1] = at[j]!;
@@ -34,7 +38,7 @@ export function revolve(w: StepText, prof: Seg[]): number {
       const up = r1 < r0;
       const [o, h] = up ? [i, j] : [j, i];
       const holes = at[h]![0] > 0 ? [w.bound(w.loop([w.oe(ring[h]!, !up)]), false)] : [];
-      faces.push(w.face([w.bound(w.loop([w.oe(ring[o]!, up)])), ...holes], w.plane([0, 0, z0], [0, 0, up ? 1 : -1])));
+      faces.push(w.face([w.bound(w.loop([w.oe(ring[o]!, up)])), ...holes], w.plane([x, y, z0], [0, 0, up ? 1 : -1])));
       return;
     }
     let surf: number;
@@ -43,12 +47,12 @@ export function revolve(w: StepText, prof: Seg[]): number {
       const [cr, cz, ccw] = arc;
       const rad = Math.hypot(r0 - cr, z0 - cz);
       same = ccw;
-      surf = cr === 0 ? w.add('SPHERICAL_SURFACE', `'',#${w.ax2([0, 0, cz])},${rad}`) : w.add('TOROIDAL_SURFACE', `'',#${w.ax2([0, 0, cz])},${cr},${rad}`);
-    } else if (r0 === r1) surf = w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2([0, 0, 0])},${r0}`);
+      surf = cr === 0 ? w.add('SPHERICAL_SURFACE', `'',#${w.ax2([x, y, cz])},${rad}`) : w.add('TOROIDAL_SURFACE', `'',#${w.ax2([x, y, cz])},${cr},${rad}`);
+    } else if (r0 === r1) surf = w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2([x, y, 0])},${r0}`);
     else {
       const slope = (r1 - r0) / (z1 - z0);
       const [rk, zk] = at[r0 > 0 ? i : j]!;
-      surf = w.add('CONICAL_SURFACE', `'',#${w.ax2([0, 0, zk], [0, 0, slope > 0 ? 1 : -1])},${rk},${Math.atan(Math.abs(slope))}`);
+      surf = w.add('CONICAL_SURFACE', `'',#${w.ax2([x, y, zk], [0, 0, slope > 0 ? 1 : -1])},${rk},${Math.atan(Math.abs(slope))}`);
     }
     if (!arc && (r0 === 0 || r1 === 0)) {
       const tip = w.add('VERTEX_LOOP', `'',#${V[r0 > 0 ? j : i]!}`);
@@ -58,18 +62,26 @@ export function revolve(w: StepText, prof: Seg[]): number {
     // 솔기: 시계 방향 원호는 끝에서 시작으로 가는 원으로
     const fwd = !arc || arc[2];
     const seam = arc
-      ? w.edge(V[fwd ? i : j]!, V[fwd ? j : i]!, w.circle([arc[0], 0, arc[1]], Math.hypot(r0 - arc[0], z0 - arc[1]), [0, -1, 0], [1, 0, 0]))
-      : w.edge(V[i]!, V[j]!, w.line([r0, 0, z0], [r1, 0, z1]));
+      ? w.edge(V[fwd ? i : j]!, V[fwd ? j : i]!, w.circle([x + arc[0], y, arc[1]], Math.hypot(r0 - arc[0], z0 - arc[1]), [0, -1, 0], [1, 0, 0]))
+      : w.edge(V[i]!, V[j]!, w.line([x + r0, y, z0], [x + r1, y, z1]));
     faces.push(w.face([w.bound(w.loop([...(r0 > 0 ? [w.oe(ring[i]!, true)] : []), w.oe(seam, fwd), ...(r1 > 0 ? [w.oe(ring[j]!, false)] : []), w.oe(seam, !fwd)]))], surf, same));
   });
-  return w.solid(faces, '');
+  return { faces, ring };
 }
 
-/** 고리들(바깥은 반시계, 구멍은 시계)을 z0에서 z1까지 돌출한 닫힌 입체. floor를 주면 구멍은 그 높이까지만 막힌 홈 */
-export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, floor = z0): number {
+/** (r, z) 단면을 z축 둘레로 돌린 닫힌 입체. 축 위의 점은 r = 0. 원호의 중심이 축 위면 구면, 아니면 원환면 */
+export const revolve = (w: StepText, prof: Seg[]): number => w.solid(turned(w, prof).faces, '');
+
+/**
+ * 고리들(바깥은 반시계, 구멍은 시계)을 z0에서 z1까지 돌출한 닫힌 입체. floor를 주면 구멍은 그 높이까지만 막힌 홈.
+ * bore(557차)는 그 홈 바닥 (x, y)에서 밑면까지 뚫은 구멍의 단면 길
+ */
+export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, floor = z0, bore?: { at: [number, number]; prof: Seg[] }): number {
   const faces: number[] = [];
   const bot: number[] = [];
   const top: number[] = [];
+  const hole = bore && turned(w, bore.prof, bore.at, true);
+  if (hole) faces.push(...hole.faces);
   loops.forEach((L, k) => {
     const at = (i: number, z: number): P3 => [...L[i % L.length]!.p, z];
     const lo = k ? floor : z0;
@@ -85,7 +97,7 @@ export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, flo
     const up = L.map((_, i) => w.edge(B[i]!, T[i]!, w.line(at(i, lo), at(i, z1))));
     const under = w.bound(w.loop([...eb].reverse().map(([e, s]) => w.oe(e, !s))), k === 0 || lo !== z0);
     if (lo === z0) bot.push(under);
-    else faces.push(w.face([under], w.plane([0, 0, lo])));
+    else faces.push(w.face([under, ...(hole ? [w.bound(w.loop([w.oe(hole.ring[0]!, false)]), false)] : [])], w.plane([0, 0, lo])));
     top.push(w.bound(w.loop(et.map(([e, s]) => w.oe(e, s))), k === 0));
     L.forEach(({ arc, p }, i) => {
       const j = (i + 1) % L.length;
@@ -97,6 +109,7 @@ export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, flo
       faces.push(w.face([w.bound(w.loop([w.oe(...eb[i]!), w.oe(up[j]!, true), w.oe(et[i]![0], !et[i]![1]), w.oe(up[i]!, false)]))], surf, arc ? arc[2] : true));
     });
   });
+  if (hole) bot.push(w.bound(w.loop([w.oe(hole.ring[hole.ring.length - 1]!, true)]), false));
   faces.push(w.face(bot, w.plane([0, 0, z0], [0, 0, -1])), w.face(top, w.plane([0, 0, z1])));
   return w.solid(faces, '');
 }

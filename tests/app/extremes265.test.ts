@@ -99,6 +99,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/faces.ts': 2,
       'src/app/format.ts': 1,
       // 547차: fitAt — 삼각형 번호로 면을 반씩 찾기(정수 lo · hi 사이가 1이면 끝, 좌표에 기대지 않음)
+      // 557차: 구멍 찾기 — 묶음 대표 찾기 · 해시 칸 늘리기 · 이어진 벽 모으기(모두 셈이 줄거나 칸이 차면 끝난다)
+      'src/app/holes.ts': 3,
       'src/app/interference.ts': 1,
       'src/app/overlap.ts': 2,
       'src/app/protocol.ts': 3,

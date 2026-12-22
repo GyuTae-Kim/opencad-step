@@ -201,7 +201,7 @@ describe('225차 (ㄱ): 예제·뷰어 조각 열기 오류 알림의 「다시 
     expect(APP).toContain("throw new ChunkGone('3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.', { cause: e });");
     expect(APP).toMatch(/'sample',\n\s*undefined,\n\s*null,\n\s*\(\) => this\.openSample\(\),\n\s*\);/);
     expect(APP).toContain("}, 'url', undefined, null, () => this.openUrl(url));");
-    expect(APP).toContain("const ok = await this.load(file.name, read, 'local', attempt, null, again);");
+    expect(APP).toContain("const ok = await this.load(file.name, read, 'local', attempt, onto, again, !!onto && this.source?.hidden);");
     // 셋째 인자(다시 열 길)를 넘기는 openFile은 최근 문서 하나 — 고르기·끌어다 놓기(둘)·연결 프로그램·넣은 쪽 파일은 지금처럼
     // (303차: 넣은 쪽 파일은 끌어 놓기와 같은 firstFile로 고른 f. 309차: 연결 프로그램(설치 앱 launchQueue)도 firstFile — 여럿이면 열 만한 것과 알림, standalone309)
     // 530차: 최근 문서의 둘째 인자는 big(한 파일 한도를 넘는 공유 받기 항목은 고르기처럼 — 남기지 않는다는 알림), 다시 열 길은 그대로

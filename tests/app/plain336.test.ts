@@ -60,6 +60,10 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['explodetool.ts', "파일로 내보내지 못했습니다: ${failReason(e)}`, 'error'", '보임', '오류 알림 — 분해 손질 내보내기 틀 끝 자리'],
   ['panel.ts', "['검사하지 못했습니다:', err]", '보임', '간섭 알림 상자(패널 닫힘·다른 탭)'],
   ['panelview.ts', "'검사하지 못했습니다:')", '보임', '간섭 줄(제품 탭)'],
+  ['holesview.ts', 'finish({ error: m.message ? failReason(m.message) : gone })', '보임', '구멍 표 묶음의 오류 줄 — 워커 안 오류(557차)'],
+  ['holesview.ts', "'message' in ev ? (ev.message ? failReason(ev.message) : gone)", '보임', '구멍 표 묶음의 오류 줄 — 워커 멈춤 · 받지 못함'],
+  ['holesview.ts', 'finish({ error: failReason(errorText(e)) })', '보임', '구멍 표 묶음의 오류 줄 — 요청 복제 실패'],
+  ['holesview.ts', "'구멍을 찾지 못했습니다:'), ' ', ...warningNodes(st.error, true)", '보임', '구멍 표 묶음의 오류 줄(위 셋을 그리는 자리)'],
   ['protocol.ts', 'export function errorText(', '값', 'errorText — 오류 값 → 글'],
   ['protocol.ts', 'const m = e instanceof Error ? e.message || e.name : String(e);', '값', 'errorText(356차: 두 줄을 한 줄로 — 내부 꼴이면 빈 글, rawerror356)'],
   ['protocol.ts', 'export function failReason(', '값', 'failReason — 메모리 꼴만 원문으로'],
@@ -70,7 +74,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
 ];
 
 describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
-  it('src/app의 오류 값 잇는 줄 24(8파일 — 보임 17·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
+  it('src/app의 오류 값 잇는 줄 28(9파일 — 보임 21·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
     const dir = join(ROOT, 'src/app');
     const bad: string[] = [];
     const used = new Map<number, number>();
@@ -91,7 +95,7 @@ describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
     }
     SITES.forEach(([file, snip], k) => used.get(k) !== 1 && bad.push(`표 줄 ${file} 「${snip}」이 ${used.get(k) ?? 0}줄에 걸림(1이어야)`));
     const kinds = (k: Kind): number => SITES.filter((s) => s[2] === k).length;
-    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([24, 8, 17, 5, 2]);
+    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([28, 9, 21, 5, 2]);
     none(bad);
   });
 });

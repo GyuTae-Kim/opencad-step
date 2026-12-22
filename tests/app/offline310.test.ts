@@ -114,6 +114,8 @@ const DYNAMIC: Record<string, string[]> = {
 const WORKERS: Record<string, string[]> = {
   'src/app/app.ts': ['../worker/check.worker.ts'],
   'src/app/client.ts': ['../worker/parse.worker.ts'],
+  // 557차: 구멍 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
+  'src/app/holesview.ts': ['../worker/check.worker.ts'],
 };
 /** 받지 못할 때의 길(자리마다 — 표에 든 원문이 있어야): 알림과 다시 시도·약속 비우기·조용히 미리 받기 */
 const FAIL_PATHS: [file: string, text: string][] = [
