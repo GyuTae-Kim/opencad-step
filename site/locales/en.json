@@ -431,6 +431,7 @@
   "그리기 모드…": "Display mode…",
   "그리기 모드: 음영 · 음영+모서리 · 와이어프레임 · X-ray · 숨은선 제거 · 단색, 외곽선·부품 색 구분·분해 보기": "Display mode: Shaded · Shaded with edges · Wireframe · X-ray · Hidden lines removed · Monochrome, plus silhouettes, part colors and exploded view",
   "그릴 형상(B-rep·삼각형)을 찾지 못했습니다.{0}": "No shape to draw (B-rep or triangles) was found.{0}",
+  "파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)": "The file hides all of its shapes, so there is nothing to draw (INVISIBILITY)",
   "그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)": "No shape to draw (no B-rep or triangle representation)",
   "그림 저장": "Save image",
   "그림을 공유했습니다({0} × {1} 화소).": "Shared the image ({0} × {1} px).",

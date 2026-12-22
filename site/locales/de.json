@@ -431,6 +431,7 @@
   "그리기 모드…": "Darstellungsmodus…",
   "그리기 모드: 음영 · 음영+모서리 · 와이어프레임 · X-ray · 숨은선 제거 · 단색, 외곽선·부품 색 구분·분해 보기": "Darstellungsmodus: Schattiert · Schattiert mit Kanten · Drahtgittermodell · Röntgen · Verdeckte Kanten entfernt · Einfarbig, dazu Umrisse, Teilefarben und Explosionsansicht",
   "그릴 형상(B-rep·삼각형)을 찾지 못했습니다.{0}": "Keine darstellbare Form (B-Rep oder Dreiecke) gefunden.{0}",
+  "파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)": "Die Datei blendet alle Formen aus, daher gibt es nichts zu zeichnen (INVISIBILITY)",
   "그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)": "Keine Form zum Zeichnen (kein B-Rep- oder Dreiecksformat)",
   "그림 저장": "Bild speichern",
   "그림을 공유했습니다({0} × {1} 화소).": "Bild geteilt ({0} × {1} px).",

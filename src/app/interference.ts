@@ -129,6 +129,8 @@ interface World {
   fits?: Map<number, Fit | null>;
   /** 면의 식을 모르는 면들(처음 쓸 때 구한다 — freeForm) */
   free?: Map<number, FreeFace>;
+  /** 그 면들의 가장 깊은 현(처음 쓸 때 구한다 — reachOf) */
+  reach?: number;
 }
 
 function toWorld(m: InterferenceMesh): World {
@@ -698,9 +700,10 @@ function freeForm(w: World): Map<number, FreeFace> {
 
 /** 식을 모르는 면들의 가장 깊은 현(없으면 0) */
 const reachOf = (w: World): number => {
+  if (w.reach !== undefined) return w.reach;
   let m = 0;
   for (const f of freeForm(w).values()) m = Math.max(m, f.sag);
-  return m;
+  return (w.reach = m);
 };
 
 /**

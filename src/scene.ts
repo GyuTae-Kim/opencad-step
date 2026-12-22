@@ -652,7 +652,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   }
   /** 지금 따라가는 길에서 숨긴 윗마디 수 */
   let under = 0;
-  /** 숨긴 표현 · 자리 아래라 그리지 않은 항목(홀로 있는 입체 길이 원점에 그리지 않게) */
+  /** 파일이 숨겨 그리지 않은 항목(홀로 있는 입체 길이 원점에 그리지 않게, 모두 숨긴 파일이면 그 까닭을 알리게) */
   const hiddenItems = new Set<number>();
   const hiddenHere = (item: number): boolean => styles.hidden.has(item) || !!hiddenAt.get(item)?.some((need) => need.every((x) => onPath.has(x)));
   /** 따라가는 표현·사상 항목에서 물려받은 덮어쓰기 */
@@ -875,7 +875,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     }
   };
   const addWire = (aggs: Map<string, WireAgg>, item: number, r: RepInfo, matrix: M4) => {
-    if (under || hiddenHere(item)) return;
+    if (under || hiddenHere(item)) {
+      hiddenItems.add(item);
+      return;
+    }
     const w = wireOf(item, r.units);
     if (!w) return;
     placed++;
@@ -1474,7 +1477,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   // 410차: 반축·초점 거리를 읽지 못해(수 아님·스키마 밖) 뺀 와이어 쌍곡선·포물선
   partErrors += geom.badDims.size;
   if (partErrors) warnings.push(`읽지 못해 뺀 부분 ${partErrors}곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)`);
-  if (!meshes.length && !lines.length && !points.length) warnings.push('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)');
+  if (!meshes.length && !lines.length && !points.length) {
+    // 549차: 형상이 있는데 파일이 모두 숨긴 것이면 그렇게 — 「제품 구조만 있고 형상이 없는 파일」이라고 하면 틀린 말이다(emptyReason)
+    if (hiddenItems.size) warnings.push('파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)');
+    warnings.push('그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)');
+  }
 
   // 경계 상자
   let bounds: Box3 | undefined;

@@ -1,3 +1,4 @@
+import { emptyReason } from '../src/app/protocol';
 import { describe, expect, it } from 'vitest';
 import { stepToScene, type StepMeta } from '../src/index';
 import { cube, r, StepText, type P3 } from './stepText';
@@ -146,6 +147,21 @@ describe('549차: 파일이 숨긴 표현 · 자리(INVISIBILITY — ISO 10303-4
     expect(shown(({ base }) => base)).toEqual(['못@50', '못@60', '선 2']);
     // 뿌리째 숨기면 아무것도 — 숨긴 입체를 제품 구조 밖 형상으로 원점에 그리지 않는다
     expect(shown(({ root }) => root)).toEqual([]);
+  });
+
+  it('형상을 모두 숨긴 파일은 「형상이 없는 파일」이 아니라 숨겼다고 알린다', () => {
+    const HIDDEN = '파일이 형상을 모두 숨겨 두어 그릴 것이 없다(INVISIBILITY)';
+    /** 부품 둘 가운데 앞의 hide개를 숨긴 파일 */
+    const open = (hide: number) => {
+      const w = new StepText();
+      const ctx = w.context();
+      const parts = ['판', '못'].map((n) => w.product(n, [cube(w, 5).solid], ctx));
+      for (const p of parts.slice(0, hide)) w.add('INVISIBILITY', `(#${p.rep})`);
+      return stepToScene(w.bytes());
+    };
+    expect(emptyReason(open(2))).toBe(HIDDEN);
+    // 하나라도 보이면 알리지 않는다
+    expect([0, 1].map((n) => [open(n).meshes.length, (open(n).warnings ?? []).includes(HIDDEN)])).toEqual([[2, false], [1, false]]);
   });
 
   it('사상 항목의 양식을 숨기면 그 자리만, 원천 표현을 숨기면 사상한 자리 모두', () => {
