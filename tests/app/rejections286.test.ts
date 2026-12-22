@@ -90,6 +90,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.copyPmiCsv()', 1, 'P17'],
     // 553차: 부품표 CSV — 조각 받기는 exporter가 알림으로 받고, 건네기는 try·catch 안(exportFailed)
     ['void this.saveBomCsv()', 1, 'P17'],
+    // 558차: 윤곽 DXF — 조각 받기는 exporter, 건네기는 saveText의 try·catch(면 띠 단추 · 작업 메뉴 · 내보내기 메뉴)
+    ['void this.saveFaceDxf()', 1, 'P17'],
     ['void this.copyViewLink()', 1, 'P17'],
     // 파일 주소로 열기(openurl): 파일 링크 복사(P17 꼴 — writeText는 try 안, catch는 알림만)·「주소로 열기」 상자의 열기(P31 — openUrl은 받지 않는 주소를 기다림 없이 알리고,
     // 받기·해석 실패는 load catch가 받는다: 거절 안 함)
@@ -114,7 +116,8 @@ const SITES: Record<string, Site[]> = {
   // 555차: 4 GB를 넘은 묶음의 글만 바꿔 다시 던진다 — 워커가 오류 글로 돌려보낸다
   'src/app/bundle.ts': [['.catch((e: unknown) => {', 1, 'P3']],
   'src/app/core.ts': [['p.catch(() => {', 2, 'P8', true]],
-  'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K']],
+  'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K'], ['void H.saveFaceDxf(chosenFaces(d, f))', 1, 'P17']],
+  'src/app/facepick.ts': [['void host.saveFaceDxf()', 1, 'P17']],
   'src/app/entpick.ts': [
     ['return void setTimeout(res, 0)', 1, 'K'],
     ['await pickedJob().catch(orNull)', 1, 'P23'],

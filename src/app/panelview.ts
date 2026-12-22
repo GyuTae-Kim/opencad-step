@@ -12,11 +12,12 @@ import { fullText } from './fulltext';
 import type { Fmt } from './display';
 import { bodyTitle, hasBodies, meshById, productAt, productKeyOf, type FaceIndex, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
+import { facesText } from './facepick';
 import { faceKindLabel, type FacePick } from './faces';
 import { idText } from './entityid';
 import { fmtCount } from './format';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
-import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
+import { coneFacts, edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
 import { leftOut, MANY_LAYERS } from './looks';
 import { markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
@@ -371,7 +372,8 @@ export function footView(d: StepDoc, host: PanelHost): HTMLElement[] {
     // 점·법선 조각을 따로 번역되게 나눈다
     const at = `${p.section ? '단면(자른 면) 위 점' : p.kind === 'edge' ? '모서리 위 점' : '점'} ${fm.pt(p.point)} ${u}`.trim();
     lines.push(h('div', { class: 'dim' }, h('span', {}, at), ...(p.normal ? [' · ', h('span', {}, `법선 ${fm.dir(p.normal)}`)] : [])));
-    if (d.face) lines.push(...faceLines(d.face, fm));
+    if (d.faceSel.length > 1) lines.push(...facesLines(d, fm));
+    else if (d.face) lines.push(...faceLines(d.face, fm));
     else if (d.edge) lines.push(...edgeLines(d.edge, fm));
   }
   if (host.measuring && host.measureKind === 'entities') lines.push(...entityLines(d, fm, host.touch));
@@ -421,11 +423,19 @@ function edgeLines(ep: EdgePick, f: Fmt): HTMLElement[] {
   return out;
 }
 
+/** 고른 면들 정보 줄(558차 — 여러 면 고르기): 면 수와 종류, 두 면 사이 값, 넓이 합 */
+function facesLines(d: StepDoc, f: Fmt): HTMLElement[] {
+  const t = facesText(d, f);
+  const row = (facts: readonly [string, string][]): (Node | string)[] => facts.flatMap(([k, v], i) => [...(i ? [' · '] : []), h('span', {}, k), ` ${v}`]);
+  return [h('div', { class: 'foot-face' }, h('b', {}, t.head)), ...(t.pair ? [h('div', {}, h('b', {}, t.pair[0]), ` ${t.pair[1]}`)] : []), h('div', { class: 'dim' }, ...row(t.facts))];
+}
+
 /** 고른 면 정보 줄 */
 function faceLines(fp: FacePick, f: Fmt): HTMLElement[] {
   const out: HTMLElement[] = [h('div', { class: 'foot-face' }, h('b', {}, '고른 면 '), faceKindLabel(fp.kind), h('span', { class: 'dim' }, ` · ${idText(fp)} · 삼각형 ${fmtCount(fp.triangles)}`))];
   const geo: string[] = [];
-  if (fp.radius !== undefined) geo.push(`${fp.kind === 'torus' ? '큰 반지름' : '반지름'} ${f.len(fp.radius)}`);
+  // 558차: 원뿔의 반지름은 파일이 고른 기준 자리의 값이라 뜻이 없다 — 양 끝 지름을 보인다
+  if (fp.radius !== undefined && fp.kind !== 'cone') geo.push(`${fp.kind === 'torus' ? '큰 반지름' : '반지름'} ${f.len(fp.radius)}`);
   if (fp.minorRadius !== undefined) geo.push(`작은 반지름 ${f.len(fp.minorRadius)}`);
   if (fp.halfAngleDeg !== undefined) geo.push(`반각 ${f.deg(fp.halfAngleDeg)}`);
   if (fp.radius !== undefined && (fp.kind === 'cylinder' || fp.kind === 'sphere')) geo.push(`지름 ${f.len(fp.radius * 2)}`);
@@ -434,6 +444,7 @@ function faceLines(fp: FacePick, f: Fmt): HTMLElement[] {
   if (fp.origin && fp.kind !== 'plane') geo.push(`${fp.kind === 'sphere' || fp.kind === 'torus' ? '중심' : '축 위 점'} ${f.pt(fp.origin)}`);
   // 조각마다 따로 번역되게(반지름 …·지름 …·축 …) 글 마디를 나눈다
   if (geo.length) out.push(h('div', { class: 'dim' }, ...geo.flatMap((g, i) => (i ? [' · ', h('span', {}, g)] : [h('span', {}, g)]))));
+  if (fp.kind === 'cone') out.push(h('div', { class: 'dim' }, ...coneFacts(fp, f).flatMap(([k, v], i) => [...(i ? [' · '] : []), h('span', {}, k), ` ${v}`])));
   const approx = fp.exact ? '' : '≈ ';
   out.push(h('div', { class: 'dim', title: fp.exact ? null : '화면용 삼각형으로 잰 근삿값입니다(B-스플라인 등).' }, `넓이 ${approx}${f.area(fp.area)} · 둘레 ${approx}${f.len(fp.perimeter)}`));
   return out;

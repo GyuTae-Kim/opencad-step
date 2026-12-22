@@ -1,0 +1,347 @@
+/**
+ * 윤곽(outline.ts) → DXF 글(558차 — 순수, 내보내기 조각). AutoCAD 2000 판(AC1015)의 아스키 DXF로, 직선만의 고리는 닫힌 LWPOLYLINE, 원은 CIRCLE, 호는 ARC, 타원은 ELLIPSE,
+ * B-스플라인은 SPLINE, 그 밖의 직선은 LINE이다. 바깥 윤곽은 OUTLINE, 구멍은 HOLES 도면층에 두고 단위는 $INSUNITS로 적는다.
+ * 뼈대(CLASSES · TABLES · BLOCKS · OBJECTS의 칸과 차례)는 같은 저작자의 OpenCAD IFC 뷰어 층 평면 DXF(src/app/dxf.ts — DXF Reference R2000과 OpenCAD DWG 앱 새 도면의 꼴)를
+ * 옮겼다. 배치 둘 · 출력 모양 사전까지 두는 것은 그것들이 빠진 R2000 파일을 받지 않는 읽개가 있어서다
+ */
+import type { P2, Outline, Seg } from './outline';
+
+export type DxfUnits = 'mm' | 'inch' | 'm' | 'unknown';
+/** 장면 단위 → $INSUNITS(0 = 단위 없음) */
+const INSUNITS: Record<DxfUnits, number> = { mm: 4, inch: 1, m: 6, unknown: 0 };
+export const OUTLINE_LAYER = 'OUTLINE';
+export const HOLE_LAYER = 'HOLES';
+const LAYERS = [
+  ['0', 7],
+  [HOLE_LAYER, 1],
+  [OUTLINE_LAYER, 7],
+] as const;
+const CLASSES = [
+  ['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'],
+  ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'],
+  ['LAYOUT', 'AcDbLayout'],
+] as const;
+const TURN = 2 * Math.PI;
+
+/** 실수 글: 지수 꼴 없이 소수 dec자리까지, 끝 0은 지우되 한 자리는 둔다 */
+export function dxfReal(v: number, dec = 9): string {
+  const s = (Math.abs(v) < 0.5 * 10 ** -dec ? 0 : v).toFixed(dec);
+  return s.replace(/0+$/, '').replace(/\.$/, '.0');
+}
+
+export function outlineDxf(o: Pick<Outline, 'loops' | 'size'>, units: DxfUnits): string {
+  const body: string[] = [];
+  const put = (code: number, value: string | number): void => {
+    body.push(String(code).padStart(3), String(value));
+  };
+  const real = (code: number, v: number, dec?: number): void => put(code, dxfReal(v, dec));
+  const xyz = (code: number, p: readonly number[]): void => [p[0]!, p[1]!, p[2] ?? 0].forEach((v, k) => real(code + k * 10, v));
+  let next = 1;
+  const handle = (): string => (next++).toString(16).toUpperCase();
+  const section = (name: string, fill: () => void): void => {
+    put(0, 'SECTION');
+    put(2, name);
+    fill();
+    put(0, 'ENDSEC');
+  };
+  /** 표 하나(항목마다 record를 부른다) */
+  const table = (name: string, count: number, fill: (h: string) => void = () => undefined): void => {
+    const h = handle();
+    put(0, 'TABLE');
+    put(2, name);
+    put(5, h);
+    put(330, 0);
+    put(100, 'AcDbSymbolTable');
+    put(70, count);
+    fill(h);
+    put(0, 'ENDTAB');
+  };
+  const record = (type: string, owner: string, marker: string, name: string): string => {
+    const h = handle();
+    put(0, type);
+    put(type === 'DIMSTYLE' ? 105 : 5, h);
+    put(330, owner);
+    put(100, 'AcDbSymbolTableRecord');
+    put(100, marker);
+    put(2, name);
+    // R2000의 BLOCK_RECORD에는 70이 없다(이어지는 340이 그 공간의 배치)
+    if (type !== 'BLOCK_RECORD') put(70, 0);
+    return h;
+  };
+  const owned = (owner: string): void => {
+    put(102, '{ACAD_REACTORS');
+    put(330, owner);
+    put(102, '}');
+    put(330, owner);
+  };
+  const [root, group, layoutDict, modelLayout, paperLayout, mlineDict, mlineStandard, plotSettings, plotStyles, plotNormal] = Array.from({ length: 10 }, handle) as string[] as [string, string, string, string, string, string, string, string, string, string];
+  const [w, tall] = o.size;
+  const metric = units !== 'inch';
+  let vport = '';
+  let model = '';
+  let paper = '';
+
+  section('CLASSES', () => {
+    for (const [name, cpp] of CLASSES) {
+      put(0, 'CLASS');
+      put(1, name);
+      put(2, cpp);
+      put(3, 'ObjectDBX Classes');
+      for (const code of [90, 280, 281]) put(code, 0);
+    }
+  });
+  section('TABLES', () => {
+    table('VPORT', 1, (t) => {
+      vport = record('VPORT', t, 'AcDbViewportTableRecord', '*ACTIVE');
+      const aspect = 1.5;
+      for (const [code, v] of [[10, 0], [20, 0], [11, 1], [21, 1], [12, w / 2], [22, tall / 2], [40, Math.max(tall, w / aspect) * 1.1 || 1], [41, aspect]] as const) real(code, v);
+    });
+    table('LTYPE', 3, (t) => {
+      for (const [name, text] of [['ByBlock', ''], ['ByLayer', ''], ['Continuous', 'Solid line']] as const) {
+        record('LTYPE', t, 'AcDbLinetypeTableRecord', name);
+        put(3, text);
+        put(72, 65);
+        put(73, 0);
+        put(40, '0.0');
+      }
+    });
+    table('LAYER', LAYERS.length, (t) => {
+      for (const [name, color] of LAYERS) {
+        record('LAYER', t, 'AcDbLayerTableRecord', name);
+        put(62, color);
+        put(6, 'Continuous');
+        put(370, -3);
+        put(390, plotNormal);
+      }
+    });
+    table('STYLE', 1, (t) => {
+      record('STYLE', t, 'AcDbTextStyleTableRecord', 'Standard');
+      put(40, '0.0');
+      put(41, '1.0');
+      put(50, '0.0');
+      put(71, 0);
+      put(42, '2.5');
+      put(3, 'txt');
+    });
+    table('VIEW', 0);
+    table('UCS', 0);
+    table('APPID', 1, (t) => {
+      record('APPID', t, 'AcDbRegAppTableRecord', 'ACAD');
+    });
+    table('DIMSTYLE', 1, (t) => {
+      record('DIMSTYLE', t, 'AcDbDimStyleTableRecord', 'Standard');
+    });
+    table('BLOCK_RECORD', 2, (t) => {
+      model = record('BLOCK_RECORD', t, 'AcDbBlockTableRecord', '*Model_Space');
+      put(340, modelLayout);
+      paper = record('BLOCK_RECORD', t, 'AcDbBlockTableRecord', '*Paper_Space');
+      put(340, paperLayout);
+    });
+  });
+  section('BLOCKS', () => {
+    for (const [name, owner] of [['*Model_Space', model], ['*Paper_Space', paper]] as const) {
+      const head = (type: string, marker: string): void => {
+        put(0, type);
+        put(5, handle());
+        put(330, owner);
+        put(100, 'AcDbEntity');
+        if (owner === paper) put(67, 1);
+        put(8, '0');
+        put(100, marker);
+      };
+      head('BLOCK', 'AcDbBlockBegin');
+      put(2, name);
+      put(70, 0);
+      xyz(10, [0, 0]);
+      put(3, name);
+      put(1, '');
+      head('ENDBLK', 'AcDbBlockEnd');
+    }
+  });
+
+  section('ENTITIES', () => {
+    for (const loop of o.loops) {
+      const layer = loop.hole ? HOLE_LAYER : OUTLINE_LAYER;
+      const entity = (type: string, marker: string): void => {
+        put(0, type);
+        put(5, handle());
+        put(330, model);
+        put(100, 'AcDbEntity');
+        put(8, layer);
+        put(100, marker);
+      };
+      const poly = (pts: readonly P2[], closed: boolean): void => {
+        entity('LWPOLYLINE', 'AcDbPolyline');
+        put(90, pts.length);
+        put(70, closed ? 1 : 0);
+        for (const [x, y] of pts) {
+          real(10, x);
+          real(20, y);
+        }
+      };
+      // 직선 · 꺾은선만의 고리는 닫힌 한 도형으로(끝점은 다음 토막의 시작점)
+      if (loop.segs.every((s) => s.kind === 'line' || s.kind === 'poly')) {
+        poly(loop.segs.flatMap((s) => (s.kind === 'line' ? [s.a] : s.kind === 'poly' ? s.pts.slice(0, -1) : [])), true);
+        continue;
+      }
+      for (const s of loop.segs) draw(s, entity, poly);
+    }
+  });
+  function draw(s: Seg, entity: (type: string, marker: string) => void, poly: (pts: readonly P2[], closed: boolean) => void): void {
+    if (s.kind === 'poly') return poly(s.pts, false);
+    if (s.kind === 'line') {
+      entity('LINE', 'AcDbLine');
+      xyz(10, s.a);
+      xyz(11, s.b);
+      return;
+    }
+    if (s.kind === 'spline') {
+      const rational = s.ctrl.some((q) => Math.abs(q[2] / s.ctrl[0]![2] - 1) > 1e-12);
+      entity('SPLINE', 'AcDbSpline');
+      xyz(210, [0, 0, 1]);
+      // 8 = 평면, 4 = 유리
+      put(70, rational ? 12 : 8);
+      put(71, s.degree);
+      put(72, s.knots.length);
+      put(73, s.ctrl.length);
+      put(74, 0);
+      for (const k of s.knots) real(40, k, 15);
+      if (rational) for (const q of s.ctrl) real(41, q[2], 15);
+      for (const q of s.ctrl) xyz(10, [q[0], q[1]]);
+      return;
+    }
+    const a = Math.hypot(...s.u);
+    const b = Math.hypot(...s.v);
+    // DXF의 호는 늘 반시계 방향: 거꾸로 도는 것은 두 끝을 바꾼다. 타원은 긴 반지름이 첫 축이라 짧으면 두 축을 바꾸며 매개변수를 반의 반 바퀴 옮긴다
+    const hand = Math.sign(s.u[0] * s.v[1] - s.u[1] * s.v[0]) || 1;
+    const swap = b > a * (1 + 1e-9);
+    const u: P2 = swap ? s.v : s.u;
+    const [t0, t1] = [s.t0, s.t1].map((t) => hand * (swap ? t - Math.PI / 2 : t)) as [number, number];
+    const full = Math.abs(t1 - t0) >= TURN - 1e-9;
+    const lo = full ? 0 : ((Math.min(t0, t1) % TURN) + TURN) % TURN;
+    const hi = full ? TURN : lo + Math.abs(t1 - t0);
+    if (Math.abs(a - b) <= a * 1e-9) {
+      entity(full ? 'CIRCLE' : 'ARC', 'AcDbCircle');
+      xyz(10, s.c);
+      real(40, a);
+      if (full) return;
+      const at = Math.atan2(u[1], u[0]);
+      put(100, 'AcDbArc');
+      for (const [code, t] of [[50, lo + at], [51, hi + at]] as const) real(code, (((t * 180) / Math.PI % 360) + 360) % 360, 12);
+      return;
+    }
+    entity('ELLIPSE', 'AcDbEllipse');
+    xyz(10, s.c);
+    xyz(11, u);
+    xyz(210, [0, 0, 1]);
+    real(40, Math.min(a, b) / Math.max(a, b), 15);
+    real(41, lo, 15);
+    real(42, hi, 15);
+  }
+
+  section('OBJECTS', () => {
+    const dictionary = (h: string, owner: string, entries: readonly (readonly [string, string])[], fallback?: string): void => {
+      put(0, fallback ? 'ACDBDICTIONARYWDFLT' : 'DICTIONARY');
+      put(5, h);
+      if (owner === '0') put(330, 0);
+      else owned(owner);
+      put(100, 'AcDbDictionary');
+      put(281, 1);
+      for (const [name, ref] of entries) {
+        put(3, name);
+        put(350, ref);
+      }
+      if (!fallback) return;
+      put(100, 'AcDbDictionaryWithDefault');
+      put(340, fallback);
+    };
+    dictionary(root, '0', [['ACAD_GROUP', group], ['ACAD_LAYOUT', layoutDict], ['ACAD_MLINESTYLE', mlineDict], ['ACAD_PLOTSETTINGS', plotSettings], ['ACAD_PLOTSTYLENAME', plotStyles]]);
+    dictionary(group, root, []);
+    dictionary(layoutDict, root, [['Model', modelLayout], ['Layout1', paperLayout]]);
+    const far = 1e20;
+    for (const [h, name, space, tab] of [[modelLayout, 'Model', model, 0], [paperLayout, 'Layout1', paper, 1]] as const) {
+      const isModel = tab === 0;
+      put(0, 'LAYOUT');
+      put(5, h);
+      owned(layoutDict);
+      put(100, 'AcDbPlotSettings');
+      put(1, '');
+      put(2, 'none_device');
+      put(4, metric ? 'ISO_full_bleed_A3_(420.00_x_297.00_MM)' : 'ANSI_full_bleed_A_(11.00_x_8.50_Inches)');
+      put(6, '');
+      for (const code of [40, 41, 42, 43]) real(code, 0);
+      real(44, metric ? 420 : 279.4);
+      real(45, metric ? 297 : 215.9);
+      for (const code of [46, 47, 48, 49, 140, 141]) real(code, 0);
+      real(142, 1);
+      real(143, 1);
+      put(70, isModel ? 1712 : 688);
+      put(72, metric ? 1 : 0);
+      put(73, 0);
+      put(74, isModel ? 0 : 5);
+      put(7, '');
+      put(75, isModel ? 0 : 16);
+      put(100, 'AcDbLayout');
+      put(1, name);
+      put(70, 1);
+      put(71, tab);
+      for (const [code, v] of [[10, 0], [20, 0], [11, metric ? 420 : isModel ? 12 : 11], [21, metric ? 297 : isModel ? 9 : 8.5]] as const) real(code, v);
+      xyz(12, [0, 0]);
+      // 도형이 없는 배치는 빈 범위(최소 > 최대)
+      xyz(14, isModel ? [0, 0] : [far, far, far]);
+      xyz(15, isModel ? [w, tall] : [-far, -far, -far]);
+      real(146, 0);
+      xyz(13, [0, 0]);
+      xyz(16, [1, 0]);
+      xyz(17, [0, 1]);
+      put(76, 0);
+      put(330, space);
+      if (isModel) put(331, vport);
+    }
+    dictionary(mlineDict, root, [['Standard', mlineStandard]]);
+    put(0, 'MLINESTYLE');
+    put(5, mlineStandard);
+    owned(mlineDict);
+    put(100, 'AcDbMlineStyle');
+    put(2, 'Standard');
+    put(70, 0);
+    put(3, '');
+    put(62, 256);
+    real(51, 90);
+    real(52, 90);
+    put(71, 2);
+    for (const offset of [0.5, -0.5]) {
+      real(49, offset);
+      put(62, 256);
+      put(6, 'BYLAYER');
+    }
+    dictionary(plotSettings, root, []);
+    dictionary(plotStyles, root, [['Normal', plotNormal]], plotNormal);
+    put(0, 'ACDBPLACEHOLDER');
+    put(5, plotNormal);
+    owned(plotStyles);
+  });
+  put(0, 'EOF');
+
+  // 머리는 핸들을 다 쓴 뒤에($HANDSEED = 다음 핸들)
+  const rest = body.splice(0);
+  section('HEADER', () => {
+    put(9, '$ACADVER');
+    put(1, 'AC1015');
+    put(9, '$DWGCODEPAGE');
+    put(3, 'ANSI_1252');
+    put(9, '$EXTMIN');
+    xyz(10, [0, 0]);
+    put(9, '$EXTMAX');
+    xyz(10, [w, tall]);
+    put(9, '$INSUNITS');
+    put(70, INSUNITS[units]);
+    put(9, '$MEASUREMENT');
+    put(70, metric ? 1 : 0);
+    put(9, '$PSTYLEMODE');
+    put(290, 1);
+    put(9, '$HANDSEED');
+    put(5, next.toString(16).toUpperCase());
+  });
+  return [...body, ...rest].join('\r\n') + '\r\n';
+}

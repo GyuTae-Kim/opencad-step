@@ -37,12 +37,16 @@ export interface FacePick {
   center: [number, number, number];
   /** 평면이면 바깥 법선(세계) */
   normal?: [number, number, number];
+  /** 평면의 파일 속 기준점(세계 — 그물 꼭짓점과 달리 배정밀도, 면 밖일 수 있다) */
+  planeAt?: [number, number, number];
   /** 원기둥·원뿔·구·원환: 반지름(원환은 큰 반지름) */
   radius?: number;
   /** 원환: 작은 반지름 */
   minorRadius?: number;
   /** 원뿔: 반각(도) */
   halfAngleDeg?: number;
+  /** 원뿔: 양 끝 반지름(작은 것 먼저, 꼭짓점까지면 0). 기울거나 휘어 잘려 끝이 원이 아니면 없음(558차) */
+  endRadii?: [number, number];
   /** 원기둥·원뿔·원환: 축 방향(세계, 단위 벡터) */
   axis?: [number, number, number];
   /** 원기둥·원뿔: 축 위 점, 구·원환: 중심(세계) */
@@ -178,8 +182,8 @@ export function faceDetails(mesh: Mesh3d, table: StepFaceTable, face: number, ki
   const center: V = area > 0 ? [cen[0] / area, cen[1] / area, cen[2] / area] : vtx(idx(t0 * 3));
   // 큰 좌표면 경계를 면 가운데 기준으로(float32 떨림 막기)
   const big = Math.max(Math.abs(center[0]), Math.abs(center[1]), Math.abs(center[2])) >= 1e4;
-  if (big) for (let i = 0; i < segs.length; i++) segs[i] = segs[i]! - center[i % 3]!;
   const kind = kinds[table.kinds[face]!] ?? 'unknown';
+  if (big) for (let i = 0; i < segs.length; i++) segs[i] = segs[i]! - center[i % 3]!;
   const sc = matScale(m);
   // B-rep 넓이·둘레(형상 항목 단위 → 행렬 배율). 없거나 NaN이면 삼각형으로 잰 값
   const bArea = table.area?.[face];
@@ -204,8 +208,10 @@ export function faceDetails(mesh: Mesh3d, table: StepFaceTable, face: number, ki
   const p = table.params.subarray(face * NP, face * NP + NP);
   const axis = unit(xd(m, p[2]!, p[3]!, p[4]!));
   const origin = xf(m, p[5]! + o[0], p[6]! + o[1], p[7]! + o[2]);
-  if (kind === 'plane') out.normal = Math.hypot(...axis) > 0 ? axis : unit(nrm);
-  else if (kind === 'polygon' || kind === 'triangulated') {
+  if (kind === 'plane') {
+    out.normal = Math.hypot(...axis) > 0 ? axis : unit(nrm);
+    out.planeAt = origin;
+  } else if (kind === 'polygon' || kind === 'triangulated') {
     // 평평하면 법선
     const n = unit(nrm);
     const l = Math.hypot(nrm[0], nrm[1], nrm[2]) / 2;
@@ -219,6 +225,28 @@ export function faceDetails(mesh: Mesh3d, table: StepFaceTable, face: number, ki
     out.halfAngleDeg = (p[1]! * 180) / Math.PI;
     out.axis = axis;
     out.origin = origin;
+    // 양 끝: 축 방향 맨 끝 꼭짓점의 반지름. 경계가 모두 두 끝에 있을 때만(기울여 자른 원뿔의 끝은 원이 아니다)
+    const along = (v: V): [number, number] => {
+      const w = [v[0] - origin[0], v[1] - origin[1], v[2] - origin[2]];
+      const z = w[0]! * axis[0] + w[1]! * axis[1] + w[2]! * axis[2];
+      return [z, Math.hypot(w[0]! - z * axis[0], w[1]! - z * axis[1], w[2]! - z * axis[2])];
+    };
+    let lo = [Infinity, 0];
+    let hi = [-Infinity, 0];
+    for (let t = t0 * 3; t < t1 * 3; t++) {
+      const q = along(vtx(idx(t)));
+      if (q[0] < lo[0]!) lo = q;
+      if (q[0] > hi[0]!) hi = q;
+    }
+    const near = (hi[0]! - lo[0]!) * 1e-3;
+    const c = out.boundaryOrigin ?? [0, 0, 0];
+    let round = true;
+    for (let i = 0; round && i < segs.length; i += 3) {
+      const [z] = along([segs[i]! + c[0], segs[i + 1]! + c[1], segs[i + 2]! + c[2]]);
+      round = z - lo[0]! < near || hi[0]! - z < near;
+    }
+    const [r0, r1] = [Math.min(lo[1]!, hi[1]!), Math.max(lo[1]!, hi[1]!)];
+    if (round && r1 > r0) out.endRadii = [r0 < r1 * 1e-6 ? 0 : r0, r1];
   } else if (kind === 'sphere') {
     out.radius = p[0]! * sc;
     out.origin = origin;

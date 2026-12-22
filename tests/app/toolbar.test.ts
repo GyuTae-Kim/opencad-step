@@ -287,7 +287,7 @@ describe('고르기 메뉴: 단위(부품·바디·면·모서리)와 여러 개
     const b2 = button(tb2, '바디 고르기');
     expect(b2.dataset.icon).toBe('body');
     expect(b2.classList.contains('on')).toBe(true);
-    // 면·모서리(예전 면 고르기): 여러 개 고르기는 쓸 수 없다
+    // 면·모서리(예전 면 고르기): 여러 개 고르기는 여러 면 고르기다(558차 — 전에는 쓸 수 없었다)
     const face = { ...host(), pickUnit: 'face' as const };
     const tb3 = new Toolbar(face);
     document.body.append(tb3.el);
@@ -296,7 +296,7 @@ describe('고르기 메뉴: 단위(부품·바디·면·모서리)와 여러 개
     b3.click();
     const fi = [...document.querySelectorAll<HTMLButtonElement>('.menu-item')];
     expect(fi[2]!.getAttribute('aria-checked')).toBe('true');
-    expect(fi[3]!.disabled).toBe(true);
+    expect([fi[3]!.disabled, fi[3]!.getAttribute('aria-checked')]).toEqual([false, 'false']);
     // 여러 개 고르기만 켜도 켜짐
     expect(button(new Toolbar({ ...host(), multiPick: true }), '부품 고르기').classList.contains('on')).toBe(true);
   });

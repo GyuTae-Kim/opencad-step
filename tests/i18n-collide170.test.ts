@@ -87,7 +87,7 @@ describe('다른 일을 하는 원문 둘이 한 언어에서 같은 값이 되�
     expect(app).toContain("openDialog('표시 설정', [unit, decimals, quality])");
     // 도구 막대 「단면」 버튼과 면 띠 「자르기」 버튼(말풍선 「고른 면으로 자르기」), 같은 명령의 작업 메뉴 두 항목
     expect(toolbar).toMatch(/setLabel\(section\.el, a \? `단면 \$\{a\.toUpperCase\(\)\}` : on \? '단면 면' : '단면'\)/);
-    expect(app).toContain("title: '고른 면으로 자르기', 'aria-label': '자르기' }, icon('section', 16), h('span', {}, '자르기'))");
+    expect(src('facepick.ts')).toContain("button('자르기', '고른 면으로 자르기', icon('section', 16), () => host.sectionByFace())");
     expect(src('ctxmenu.ts')).toContain("label: f.normal ? '이 면으로 자르기' : '축을 지나게 자르기', run: () => H.sectionByFace(f)");
   });
 });

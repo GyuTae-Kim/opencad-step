@@ -30,6 +30,7 @@ import * as PHYS from '../../src/app/propsview';
 import { infoView } from '../../src/app/infoview';
 import { pmiView } from '../../src/app/pmiview';
 import { Fmt } from '../../src/app/display';
+import { FaceBar } from '../../src/app/facepick';
 import { h } from '../../src/app/dom';
 import { SectionBar } from '../../src/app/sectionbar';
 import { ExplodeControls, type DistField } from '../../src/app/explodebar';
@@ -241,6 +242,8 @@ function frame(): { root: HTMLElement; close: () => void } {
   const app = new StepApp(root);
   const extra = h('div', { class: 'extra' });
   root.append(extra);
+  // 면 띠 단추(558차부터 뷰어 조각 — 앱이 뷰어를 만든 뒤 띠에 끼운다)
+  extra.append(...new FaceBar(app).els);
   // 분해 갈래·손질 칸(뷰어 조각 — 앱이 분해 막대 안에 끼운다), 거리 칸: 끈 뒤(옮긴 거리)
   const bound: { f?: DistField } = {};
   const explode = new ExplodeControls(noop, noop, { bind: (f) => (bound.f = f) });
@@ -321,6 +324,8 @@ const TABLE: [form: string, tag: string, text: string, name: string][] = [
   ['#17', 'button.mb-btn', '작업', '작업 메뉴'],
   ['#17 띠 단추(면 띠)', 'button.mb-btn', '정면', '정면'],
   ['#17', 'button.mb-btn', '자르기', '자르기'],
+  ['#17', 'button.mb-btn', 'DXF', 'DXF'],
+  ['#17', 'button.mb-btn.mb-many', '여러 개', '여러 개'],
   ['#36 분해 밀대(옆 이름표)', 'input.explode-slider[range]', '분해', '분해 정도'],
   ['#8 갈래 단추(분해 화면 방향)', 'button.seg-btn', '가로', '화면 가로'],
   ['#8', 'button.seg-btn', '세로', '화면 세로'],
@@ -440,15 +445,17 @@ describe('241차: 단면 막대 숫자 칸 — 축 단면은 보이는 이름표
 
 /** src/app 파일마다 이름 다는 글자('aria-label'·'aria-labelledby' 자리) 수 — 새 자리가 생기면 그 칸이 보이는 글을 품는지 보고 늘린다 */
 const NAME_SITES: Record<string, number> = {
-  // 제목 막대 GitHub·여는 중 진행 막대·측정 띠(다시 재기·측정 종류·카드 다섯·방향 잠금)·분해 밀대·끄기·막대·3D 보기·최근 문서 묶음·✕·테마·알림 ✕·끝내기 ✕
+  // 제목 막대 GitHub·여는 중 진행 막대·측정 띠(다시 재기·측정 종류·고른 부품 카드 넷·방향 잠금)·분해 밀대·끄기·막대·3D 보기·최근 문서 묶음·✕·테마·알림 ✕·끝내기 ✕
   // + 494차 제목 막대 도구 모음 링크(「OpenCAD 도구 (새 창)」 — 보이는 글이 이름 앞머리)
-  'app.ts': 21,
+  'app.ts': 19,
   // 닫기·대화 상자·고르기 줄
   'dialog.ts': 3,
   // 아이콘만 단추(hideLabel)
   'dom.ts': 1,
   // 방식·방향 묶음·화면 방향 셋·손질 파일·손질 묶음·거리 칸 둘 + 478차 거리 칸 이름(labelledby — 칸 자신 · 단위 글)
   'explodebar.ts': 8,
+  // 558차: 면 띠 단추 넷(app.ts에서 옮긴 정면 · 자르기 + DXF · 여러 개) — 이름 = 보이는 글
+  'facepick.ts': 1,
   // 512차: 「전체 값 보기」가 연 글 칸 — 「{칸 이름} 전체 값」(칸 이름은 같은 줄에 보이는 글)
   'fulltext.ts': 1,
   // 번역층(옮기는 속성·언어 단추·목록)

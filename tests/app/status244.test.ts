@@ -108,7 +108,7 @@ const ROWS: Row[] = [
       // 482차: say 둘째 인자 dlg — 모달 상자가 열렸으면 상자 안 알림 칸(dialog.ts dialogSay)에도 사본, 다시 삼각화 열기 끝은 거짓(알림 상자 사본 하나만 — dialogsay482)
       [APP, /this\.say\(`\$\{isolateText\(name\)\}을\(를\) 열었습니다\.`, !carry\);/],
       [APP, /\n {2}say\(text: string \| Node\[\], dlg = true\): void \{\n {4}const t = h\('span', \{\}, \.\.\.\(typeof text === 'string' \? \[text\] : text\)\);\n[\s\S]*?\n {4}if \(dlg && dialogOpen\(\)\) dialogSay\(t\.cloneNode\(true\)\);\n[\s\S]*?\n {4}hearLate\(\[t\]\);\n {4}this\.sayEl\.replaceChildren\(t\);\n {2}\}\n/],
-      [APP, /if \(this\.barSrc !== was && !this\.panelOpen && !this\.narrow\?\.matches && !this\.touch && \(mode === 'select' \|\| \(mode === 'face' && !!\(d\.face \|\| d\.edge\)\)\)\) this\.say\(\[\.\.\.this\.measureText\.cloneNode\(true\)\.childNodes\]\);/],
+      [APP, /if \(this\.barSrc !== was && !this\.panelOpen && !this\.narrow\?\.matches && !this\.touch && \(mode === 'select' \|\| \(mode === 'face' && !many && !!\(d\.face \|\| d\.edge\)\)\)\) this\.say\(\[\.\.\.this\.measureText\.cloneNode\(true\)\.childNodes\]\);/],
       [APP, /const status = h\('footer', \{ class: 'statusbar' \}, this\.statusDoc, this\.statusSnap, this\.statusSel, this\.sayEl\);/],
     ],
   },
@@ -156,7 +156,7 @@ const ROWS: Row[] = [
     proof: [
       [PANEL, /this\.foot = h\('div', \{ class: 'panel-foot', 'aria-live': 'polite', hidden: true \}\);/],
       [PANEL, /const src = lines\.map\(\(l\) => l\.outerHTML\)\.join\(''\);\s*if \(src === this\.footSrc\) return;\s*this\.footSrc = src;/],
-      [APP, /this\.panel\.footLive\(!\(mode === 'measure' \|\| mode === 'multi' \|\| \(!!mode && \(!!this\.narrow\?\.matches \|\| this\.touch\)\)\)\);/],
+      [APP, /this\.panel\.footLive\(!\(mode === 'measure' \|\| many \|\| \(!!mode && \(!!this\.narrow\?\.matches \|\| this\.touch\)\)\)\);/],
     ],
   },
   {
@@ -516,15 +516,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 555차: 함께 고른 파일을 읽지 못한 까닭(timing243 E1 — app.ts openFiles)을 더해 89 → 90(띄우는 자리 86 + 넘기는 자리 4)
   // 556차: 부품이 모두 다른 파일에 있는 조립 · 모자란 부품이 아닌 파일 · 함께 공유한 파일을 찾지 못함(timing243 A9·W6·W7)을 더해 90 → 93(띄우는 자리 89 + 넘기는 자리 4)
   // 557차: 구멍 표 CSV 저장 안내(I3)를 더해 93 → 94(띄우는 자리 90 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 94(띄우는 자리 90 + 넘기는 자리 4)', () => {
+  // 558차: 면 윤곽 DXF의 저장 안내 · 저장하지 않는 까닭(I3)을 더해 94 → 96(띄우는 자리 92 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 96(띄우는 자리 92 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(94);
+    expect(n).toBe(96);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([23, 90, 19, 71]);');
+    expect(t243).toContain('.toEqual([23, 92, 19, 73]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

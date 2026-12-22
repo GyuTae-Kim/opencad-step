@@ -2,7 +2,7 @@
 /**
  * 작업 메뉴 항목(src/app/ctxmenu.ts — 52차, 뷰어 조각): 손가락 기기에서 고른 것이 있으면 덜 쓰는 항목을 끝의 "그 밖의 작업…" 하나로 접는다.
  * 면을 고른 채 연 메뉴가 열한 항목·네 묶음이라 44px 줄로는 320×568에서 여섯만 보였다(Apple HIG 작업 메뉴: 항목은 적게, 묶음은 셋쯤, 하위 메뉴는 한 단계).
- * 마우스 메뉴는 그대로 열한 항목·같은 차례.
+ * 마우스 메뉴는 열한 항목·같은 차례 그대로(558차부터 면 윤곽 DXF까지 열둘).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { catalogs } from '../../site/i18n.mjs';
 import { contextItems, foldMenu, type CtxHost } from '../../src/app/ctxmenu';
 import { createDoc } from '../../src/app/doc';
+import { FaceBar } from '../../src/app/facepick';
 import type { FacePick } from '../../src/app/faces';
 import { closeMenu, type MenuItem } from '../../src/app/menu';
 import type { ParseResult } from '../../src/app/protocol';
@@ -48,7 +49,7 @@ describe('작업 메뉴: 손가락 기기', () => {
     // 하위 메뉴는 같은 자리(보이지 않는 기준점)에
     const pt = document.querySelector<HTMLElement>('.menu-point')!;
     expect([pt.style.left, pt.style.top]).toEqual(['120px', '300px']);
-    expect(shown()).toEqual(['맞춰 보기', '나머지 흐리게', '속성', '|', '여러 개 고르기', '|', '모두 보이기', '고르기 풀기']);
+    expect(shown()).toEqual(['맞춰 보기', '나머지 흐리게', '속성', '면 윤곽 DXF로 저장', '|', '여러 개 고르기', '|', '모두 보이기', '고르기 풀기']);
     // 하위 메뉴 항목도 같은 명령(한 단계 — 그 안에 또 하위 메뉴는 없다)
     el.querySelectorAll<HTMLButtonElement>('.menu-item')[2]!.click();
     expect(calls).toEqual(['showProps']);
@@ -86,12 +87,12 @@ describe('작업 메뉴: 손가락 기기', () => {
 });
 
 describe('작업 메뉴: 마우스(손가락 기기가 아님)', () => {
-  it('그대로 열한 항목·네 묶음(51차와 같은 차례, 단축키 글 H·I)', () => {
+  it('열두 항목·네 묶음(51차와 같은 차례 + 558차 면 윤곽 DXF, 단축키 글 H·I)', () => {
     const { host } = setup(false);
     const items = contextItems(host, FACE, { x: 0, y: 0 });
     expect(names(items)).toEqual([
       '맞춰 보기', '숨기기', '이것만 보기', '나머지 흐리게', '불투명도…', '속성',
-      '| 정면으로 보기', '이 면으로 자르기', '| 여러 개 고르기', '| 모두 보이기', '고르기 풀기',
+      '| 정면으로 보기', '이 면으로 자르기', '면 윤곽 DXF로 저장', '| 여러 개 고르기', '| 모두 보이기', '고르기 풀기',
     ]);
     expect(items.filter((it) => it.hint).map((it) => it.hint)).toEqual(['H', 'I']);
   });
@@ -124,15 +125,21 @@ describe('169차: 같은 일은 자리마다 같은 이름(WCAG 3.2.4)', () => {
     }
     // app.ts 원문(앱 전체는 시험에서 띄우지 않는다 — keynav 147차 꼴): 측정 띠 카드 버튼의 aria-label과 누르면 부르는 명령, ✕의 고른 부품 카드 이름과 그때 명령
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
-    const bar = ['selFit', 'selProps', 'selMulti', 'faceLook', 'faceCut'].map((b) => [
+    const bar = ['selFit', 'selProps', 'selMulti'].map((b) => [
       new RegExp(`this\\.${b} = h\\('button', \\{[^}]*'aria-label': '([^']+)'`).exec(app)?.[1],
       new RegExp(`this\\.${b}\\.addEventListener\\('click', \\(\\) => this\\.(\\w+)\\(`).exec(app)?.[1],
     ]);
+    // 558차: 면 띠 단추는 뷰어 조각의 FaceBar가 만든다 — 단추 이름과 누르면 부르는 명령
+    for (const b of new FaceBar(host as never).els.slice(0, 3)) {
+      calls.length = 0;
+      b.click();
+      bar.push([b.getAttribute('aria-label')!, calls[0]]);
+    }
     // 294차: ✕ 처리기는 once로 감쌌다(두 번 누름의 둘째는 버림 — doubletap294) — 몸은 두 칸 더 들여 씀
     const close = /this\.measureClose\.addEventListener\(\s*'click',\s*once\(\(\) => \{([\s\S]*?)\n {6}\}\),\s*\);/.exec(app)?.[1] ?? '';
     bar.push([/mode === 'select' \? '([^']+)'/.exec(app)?.[1], /\n {8}else if \(this\.(\w+)\(\)\) this\.selectionChanged\(\);$/.exec(close)?.[1]]);
     expect(bar.map(([name, cmd]) => `${cmd} ${name}`)).toEqual([
-      'fitSelection 맞춰 보기', 'showProps 속성', 'toggleMultiPick 여러 개 고르기', 'lookAtFace 정면', 'sectionByFace 자르기', 'clearSelection 고르기 풀기',
+      'fitSelection 맞춰 보기', 'showProps 속성', 'toggleMultiPick 여러 개 고르기', 'lookAtFace 정면', 'sectionByFace 자르기', 'saveFaceDxf DXF', 'clearSelection 고르기 풀기',
     ]);
     for (const [name, cmd] of bar) expect(menu.get(cmd!), cmd).toContain(name);
     for (const code of ['en', 'ja', 'zh-CN', 'de']) expect(catalogs[code]?.['고르기 풀기'], code).toBeTruthy();

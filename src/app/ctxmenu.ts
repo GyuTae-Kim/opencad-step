@@ -15,6 +15,7 @@
  */
 import type { StepApp } from './app';
 import { selectionItemIds, unitItemIds } from './doc';
+import { chosenFaces, findFace } from './facepick';
 import type { FacePick } from './faces';
 import { paintHi } from './hipaint';
 import { outsideKeys } from './keys';
@@ -26,13 +27,13 @@ import { PICK_LIST_MAX, pickGroup, pickItems, pickRows, rowEvent, rowHi, type Pi
 export type CtxHost = Pick<
   StepApp,
   | 'doc' | 'touch' | 'faceMode' | 'multiPick' | 'explodeOpen' | 'explodeAxis' | 'tweakTool' | 'lettersOutside'
-  | 'fit' | 'fitSelection' | 'hideSelection' | 'isolateSelection' | 'unisolate' | 'showProps' | 'lookAtFace' | 'sectionByFace'
+  | 'fit' | 'fitSelection' | 'hideSelection' | 'isolateSelection' | 'unisolate' | 'showProps' | 'lookAtFace' | 'sectionByFace' | 'saveFaceDxf'
   | 'toggleMultiPick' | 'showAll' | 'resetOpacity' | 'clearSelection' | 'setSelectionOpacity'
 >;
 
 /** 3D 보기 화면 점의 작업 메뉴(contextAt)가 더 부르는 앱 */
 export type CtxPointHost = CtxHost &
-  Pick<StepApp, 'viewer' | 'loading' | 'measuring' | 'pickThrough' | 'pickUnit' | 'pickCb' | 'onPick' | 'toggleInSelection' | 'findFace' | 'hi'> & { ctxFace: FacePick | null };
+  Pick<StepApp, 'viewer' | 'loading' | 'measuring' | 'pickThrough' | 'pickUnit' | 'pickCb' | 'onPick' | 'toggleInSelection' | 'hi'> & { ctxFace: FacePick | null };
 
 /** 겹친 것 고르기 목록(작업 메뉴의 "겹친 것 고르기…" → 같은 자리) */
 export interface OverlapList {
@@ -64,11 +65,12 @@ export function contextAt(H: CtxPointHost, clientX: number, clientY: number, poi
   const rows = pickRows(d, picks, H);
   const kept = multi ? undefined : rows.find((x) => x.checked);
   const p = kept?.pick ?? picks[0] ?? null;
-  if (!kept && p && !selectionItemIds(d).includes(p.id)) {
+  H.ctxFace = p && p.kind === 'mesh' && !p.section ? findFace(d, p) : null;
+  // 558차: 여러 면 가운데 하나에서 열면 고른 면들을 그대로 두고 그것들에 대해
+  if (!kept && p && !selectionItemIds(d).includes(p.id) && !(d.faceSel.length > 1 && H.ctxFace && chosenFaces(d, H.ctxFace).length > 1)) {
     if (multi) H.toggleInSelection(unitItemIds(d.products, p.id, H.pickUnit));
-    else H.onPick(p, H.faceMode);
+    else H.onPick(p, H.faceMode, false);
   }
-  H.ctxFace = p && p.kind === 'mesh' && !p.section ? H.findFace(d, p) : null;
   // 앞의 것을 골랐으면 줄 표시도 새 고른 것으로. 고른 줄은 앱 누르기 알림에(둘째 이후 후보는 cycle — 가상 커서 Tab·Enter와 같은 선택)
   const list: OverlapList = {
     rows: kept ? rows : pickRows(d, picks, H),
@@ -116,6 +118,8 @@ export function contextItems(H: CtxHost, face: FacePick | null, at: { x: number;
     if (f && (f.normal || f.axis)) {
       items.push({ label: '정면으로 보기', sep: true, run: () => H.lookAtFace(f) });
       items.push({ label: f.normal ? '이 면으로 자르기' : '축을 지나게 자르기', run: () => H.sectionByFace(f) });
+      // 558차: 고른 면들 가운데 하나면 모두 한 파일로
+      if (f.normal) items.push({ label: '면 윤곽 DXF로 저장', more: true, run: () => void H.saveFaceDxf(chosenFaces(d, f)) });
     }
   } else {
     items.push({ label: '전체 보기', hint: 'F', keys: k('F'), run: () => H.fit() });

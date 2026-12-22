@@ -888,7 +888,8 @@ input::placeholder {
   opacity: 0.42;
   cursor: default;
 }
-/* 방향 잠금 단추(눌림 = 잠김)와 잠금 안내 */
+/* 방향 잠금 단추(눌림 = 잠김)와 잠금 안내, 여러 면 고르기 단추(558차) */
+.mb-btn.mb-many.on,
 .mb-btn.mb-lock.on {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -931,6 +932,17 @@ input::placeholder {
     row-gap: 6px;
   }
   .measure-bar.measuring .mb-acts {
+    margin-left: auto;
+  }
+  /* 558차: 면 고르기 띠는 단추가 다섯까지라 글 칸이 눌리면(320px에서 띠가 180px였다) 단추를 아랫줄로 */
+  .measure-bar:has(.mb-many:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .measure-bar:has(.mb-many:not([hidden])) .mb-text {
+    flex: 1 1 170px;
+  }
+  .measure-bar:has(.mb-many:not([hidden])) .mb-acts {
     margin-left: auto;
   }
   /*
@@ -3040,6 +3052,7 @@ tr.sel td {
    */
   .btn.on:not(:disabled),
   .seg-btn.on,
+  .mb-btn.mb-many.on,
   .mb-btn.mb-lock.on,
   .section-bar .icon-btn.on {
     forced-color-adjust: none;
@@ -3048,6 +3061,7 @@ tr.sel td {
     color: HighlightText;
   }
   .btn.on:not(:disabled):focus-visible,
+  .mb-btn.mb-many.on:focus-visible,
   .mb-btn.mb-lock.on:focus-visible,
   .section-bar .icon-btn.on:focus-visible {
     outline-color: CanvasText;

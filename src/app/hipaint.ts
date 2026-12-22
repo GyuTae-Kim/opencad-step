@@ -18,17 +18,33 @@ const FACE_EDGE = [0, 0.54, 0.66, 1] as const;
 export interface Hi {
   ids?: readonly string[] | null;
   face?: FacePick | null;
+  /** 558차: 여러 면(있으면 face 대신 모두) */
+  faces?: readonly FacePick[];
   edge?: EdgePick | null;
   ranges?: ReadonlyMap<string, RangeSelection> | Readonly<Record<string, RangeSelection>> | null;
 }
 
 /** 강조를 그린다(세 길 모두 — 없는 것은 푼다) */
 export function paintHi(v: Pick<Viewer3d, 'highlight' | 'highlightRanges' | 'setHighlightSegments'>, h: Hi): void {
-  const f = h.face;
+  const faces = h.faces ?? (h.face ? [h.face] : []);
+  const f = faces[0];
   const e = f ? null : h.edge;
   v.highlight(!f && !e && h.ids?.length ? h.ids : null);
-  v.highlightRanges(f ? { [f.meshId]: [{ start: f.triStart, count: f.triangles }] } : e ? { [e.meshId]: { edges: [{ start: e.segStart, count: e.segCount }] } } : (h.ranges ?? null));
-  if (f) v.setHighlightSegments(f.boundary, { width: 3.5, hidden: 0.3, color: FACE_EDGE, ...(f.boundaryOrigin ? { origin: f.boundaryOrigin } : {}) });
-  else if (e) v.setHighlightSegments(e.segs, { width: 4, hidden: 0.3, color: FACE_EDGE, origin: e.segOrigin });
+  const of: Record<string, { start: number; count: number }[]> = {};
+  for (const x of faces) (of[x.meshId] ??= []).push({ start: x.triStart, count: x.triangles });
+  v.highlightRanges(f ? of : e ? { [e.meshId]: { edges: [{ start: e.segStart, count: e.segCount }] } } : (h.ranges ?? null));
+  if (f) {
+    const { segs, origin } = faces.length > 1 ? rims(faces) : { segs: f.boundary, origin: f.boundaryOrigin };
+    v.setHighlightSegments(segs, { width: 3.5, hidden: 0.3, color: FACE_EDGE, ...(origin ? { origin } : {}) });
+  } else if (e) v.setHighlightSegments(e.segs, { width: 4, hidden: 0.3, color: FACE_EDGE, origin: e.segOrigin });
   else v.setHighlightSegments(null);
+}
+
+/** 여러 면의 경계 선을 첫 면의 원점 기준 한 벌로 */
+function rims(faces: readonly FacePick[]): { segs: Float32Array; origin: [number, number, number] } {
+  const origin = faces[0]!.boundaryOrigin ?? [0, 0, 0];
+  const segs = new Float32Array(faces.reduce((n, f) => n + f.boundary.length, 0));
+  let at = 0;
+  for (const f of faces) for (let i = 0; i < f.boundary.length; i++) segs[at++] = f.boundary[i]! + (f.boundaryOrigin?.[i % 3] ?? 0) - origin[i % 3]!;
+  return { segs, origin };
 }

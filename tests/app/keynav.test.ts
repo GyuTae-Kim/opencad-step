@@ -642,9 +642,11 @@ describe('147차: 측정 띠 글 칸이 CSS로 숨는 화면에서는 패널 아
     // app.ts 원문 refreshBar의 아래 띠 알림 줄(인자)을 잘라 mode·좁은 화면·손가락 기기를 바꿔 셈한다(앱 전체는 시험에서 띄우지 않는다)
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
     const arg = /\n {4}this\.panel\.footLive\(([^\n]*)\);\n/.exec(app)?.[1];
-    expect(arg).toBeTruthy();
-    const live = (mode: string | null, narrow: boolean | null, touch: boolean): boolean =>
-      new Function('mode', `return ${arg};`).call({ narrow: narrow === null ? null : { matches: narrow }, touch }, mode);
+    // 558차: 여러 면 고르기 중(faceAdding)에도 넓은 화면에 띠가 보인다
+    const many = /\n {4}(const many = mode === [^\n]*;)\n/.exec(app)?.[1];
+    expect([!!arg, !!many]).toEqual([true, true]);
+    const live = (mode: string | null, narrow: boolean | null, touch: boolean, faceAdding = false): boolean =>
+      new Function('mode', `${many}\nreturn ${arg};`).call({ narrow: narrow === null ? null : { matches: narrow }, touch, faceAdding }, mode);
     const cases: [string | null, boolean | null, boolean][] = [
       [null, false, false],
       ['measure', false, false],
@@ -662,6 +664,7 @@ describe('147차: 측정 띠 글 칸이 CSS로 숨는 화면에서는 패널 아
       ['face', null, false],
     ];
     expect(cases.map(([m, n, t]) => live(m, n, t))).toEqual([true, false, false, true, true, true, false, false, false, true, false, false, true]);
+    expect([live('face', false, false, true), live(null, false, false, true)]).toEqual([false, true]);
     // 위 조건이 styles.css의 띠 보이기 규칙과 같은지: 기본은 숨김, 넓은 화면은 측정·여러 개만, 좁은 화면·손가락 기기는 모든 띠 — 앱의 미디어 질의 상수와 손가락 게터도
     const css = readFileSync(join(__dirname, '../../src/app/styles.css'), 'utf8');
     expect(/\n\.measure-bar \{[^}]*\n {2}display: none;/.test(css)).toBe(true);

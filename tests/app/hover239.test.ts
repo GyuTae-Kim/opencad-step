@@ -268,7 +268,8 @@ describe('239차: 올림·초점으로 뜨는 내용 감사 표(WCAG 1.4.13)', (
     }
     expect(other).toEqual(CSS_STACK);
     // 240차: 초점 든 단면 막대·위 띠 묶음 쌓임 규칙 하나(선택자 둘)를 더해 35·45 → 36·47. 320차: 건너뛰기 단추 초점 규칙 하나(S4)를 더해 37·48
-    expect([rules.length, rules.flatMap((b) => b.sels).filter((s) => PSEUDO.test(s)).length]).toEqual([37, 48]);
+    // 558차: 강제 색 켬 단추 초점 고리에 여러 면 고르기 단추 선택자 하나를 더해 49
+    expect([rules.length, rules.flatMap((b) => b.sels).filter((s) => PSEUDO.test(s)).length]).toEqual([37, 49]);
   });
 
   it('Esc 차례: 끌기 취소 → 대화 상자 → 메뉴 → 여는 중 → 개체 측정 → 두 점 측정(코어: Tab 돌리기 풀기 → 편 큐브 접기 → 점·미리 보기 지움) → 측정 끝 → 여러 개 고르기 → 고르기 풀기', () => {
