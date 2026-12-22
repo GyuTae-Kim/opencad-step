@@ -143,6 +143,7 @@ const TABLES: Record<string, string> = {
   'src/app/recent.ts collators': '화면 언어 — 이름 차례 견주개(345차)',
   'src/app/sample.ts GLYPHS': '우리 글 — 예제 모형 글자',
   'src/app/snap.ts ARROW_AXES': '글쇠 이름 — hasOwnProperty로 찾음',
+  'src/pmi.ts MODIFIER_SYM': '파일 열거 값 — 대문자로 바꿔 찾음(550차)',
   'src/pmi.ts PREFIX_SYM': '파일 열거 값 — part21이 대문자로만 만듦',
   'src/props.ts PREFIX': '파일 열거 값 — part21이 대문자로만 만듦',
   'src/props.ts PSYM': '파일 열거 값 — part21이 대문자로만 만듦',

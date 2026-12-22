@@ -64,8 +64,10 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
   it('범위 낱말(bounds·bbox·boundingBox·extent)이 든 줄 수와 `while (` 줄 수가 파일마다 표와 같다(git grep -c 셈 — 새 자리면 표에 더한다)', () => {
     const count = (re: RegExp): Record<string, number> => Object.fromEntries(SRC.map(([f, t]): [string, number] => [f, t.split('\n').filter((l) => re.test(l)).length]).filter(([, n]) => n > 0));
     expect(count(/bounds|bbox|boundingBox|extent/)).toEqual({
-      'src/app/app.ts': 2,
+      // 550차 +1: makeFmt가 장면 범위를 Fmt에(작은 모형의 길이 자리) — Fmt는 빈 범위(−∞) · NaN · ∞이면 자리를 늘리지 않는다
+      'src/app/app.ts': 3,
       'src/app/core.ts': 1,
+      'src/app/display.ts': 3,
       'src/app/explode.ts': 1,
       'src/app/infoview.ts': 1,
       'src/app/interference.ts': 4,
@@ -121,6 +123,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
 
   it('265차 고침 줄: 관성 기준점(G1)·보기 링크 자릿수(G2)·작은 값 글(G3)·그물 좌표 크기 허용치(G4 — 다듬기·접점·교차점)', () => {
     const phys = textOf('src/app/physics.ts');
+    // 550차: keepTiny는 display.ts로(Fmt.area · vol도 쓴다)
+    const display = textOf('src/app/display.ts');
     const props = textOf('src/app/propsview.ts');
     const link = textOf('src/app/viewlink.ts');
     const exact = textOf('src/app/exactdist.ts');
@@ -131,8 +135,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       phys.includes('+ t0[i]! - qq[i]!) as V3;'),
       phys.includes('const o = q ?? [0, 0, 0];'),
       phys.includes('(centroid[Math.floor(n / 3)]! - o[Math.floor(n / 3)]!) * (centroid[n % 3]! - o[n % 3]!)'),
-      phys.includes('export function keepTiny('),
-      phys.includes('v.toLocaleString(locale, { maximumSignificantDigits: 3 })'),
+      display.includes('export function keepTiny('),
+      display.includes('v.toLocaleString(locale, { maximumSignificantDigits: 3 })'),
       props.includes('const n = keepTiny((v, dg) => f.num(v, dg), f.locale);'),
       props.includes("else r('부피', `${ax}${vol(pp.volume)}`);"),
       props.includes("r('겉넓이', `${pp.areaExact ? '' : '≈ '}${area(pp.area)}`);"),

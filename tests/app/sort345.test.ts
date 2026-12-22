@@ -30,7 +30,7 @@ const code = (text: string): string =>
     .join('\n');
 const SRC = tsFiles('src').map((f) => [f, code(read(f))] as const);
 
-/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일; 367차: exactbound 한 줄 — 원뿔 꼭짓점 둘레 부채꼴을 끊는 각, 기하 내부 차례라 보이는 목록 아님 → 52줄·21파일; 424차: tessellate 한 줄 — 경계 현이 곡면 꺾임 선을 가로지르는 점을 현 위 비율 차례로 넣음, 기하 내부 차례라 보이는 목록 아님 → 53줄·21파일; 513차: surfaces 한 줄 — 쓸린 곡선이 축과 만나는 매개변수, 기하 내부 차례라 보이는 목록 아님 → 54줄·22파일; 518차: styles 한 줄 — 색 덮어쓰기(OVER_RIDING_STYLED_ITEM)를 사슬 차례로 걺, 해석 내부 차례라 보이는 목록 아님 → 55줄·23파일; 534차: brep 한 줄 — 면 표 · 모서리 표의 형식 배열을 원소 크기 차례로 버퍼 하나에 놓음(packTable), 메모리 배치라 보이는 목록 아님 → 56줄·23파일; 546차: interference 한 줄 — 만난 선분의 네 점을 늘어놓는 기하 내부 차례 → 57줄) */
+/** 파일 → `.sort(`·`toSorted(` 줄 수(345차 표 — 51줄·20파일; 367차: exactbound 한 줄 — 원뿔 꼭짓점 둘레 부채꼴을 끊는 각, 기하 내부 차례라 보이는 목록 아님 → 52줄·21파일; 424차: tessellate 한 줄 — 경계 현이 곡면 꺾임 선을 가로지르는 점을 현 위 비율 차례로 넣음, 기하 내부 차례라 보이는 목록 아님 → 53줄·21파일; 513차: surfaces 한 줄 — 쓸린 곡선이 축과 만나는 매개변수, 기하 내부 차례라 보이는 목록 아님 → 54줄·22파일; 518차: styles 한 줄 — 색 덮어쓰기(OVER_RIDING_STYLED_ITEM)를 사슬 차례로 걺, 해석 내부 차례라 보이는 목록 아님 → 55줄·23파일; 534차: brep 한 줄 — 면 표 · 모서리 표의 형식 배열을 원소 크기 차례로 버퍼 하나에 놓음(packTable), 메모리 배치라 보이는 목록 아님 → 56줄·23파일; 546차: interference 한 줄 — 만난 선분의 네 점을 늘어놓는 기하 내부 차례 → 57줄; 550차: pmi 한 줄 — 옛 데이텀 참조를 precedence 차례로(PMI 값 글의 데이텀, 아래 SHOWN) → 58줄·24파일) */
 const SORT_LINES: Record<string, number> = {
   'src/app/curvesnap.ts': 3,
   'src/app/exactbound.ts': 1,
@@ -51,6 +51,7 @@ const SORT_LINES: Record<string, number> = {
   'src/curves.ts': 2,
   'src/edgecurve.ts': 2,
   'src/massprops.ts': 4,
+  'src/pmi.ts': 1,
   'src/scene.ts': 2,
   'src/styles.ts': 1,
   'src/surfaces.ts': 1,
@@ -62,19 +63,20 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/interference.ts', 'pairs.sort((x, y) => Number(!!y.inside) - Number(!!x.inside) || y.count - x.count)', '간섭 쌍 목록', '안에 듦 먼저 → 겹친 삼각형 수(같으면 부품 차례)'],
   // 358차: 견주는 크기는 zipRank — 목록 크기 칸은 압축 크기로 나올 수 있을 때만(저장은 압축 크기), 아니면 압축 크기(tests/app/ziprank358.test.ts)
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
+  ['src/pmi.ts', '.sort((a, b) => precedence(f, a) - precedence(f, b))', '의미 PMI 값의 데이텀(「0.1 mm | A | B」)', 'DATUM_REFERENCE precedence(1차 · 2차 · 3차, 같으면 적힌 차례 — 550차)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
   ['src/scene.ts', '[...failReasons]', '경고 「삼각화하지 못한 면」 까닭', '개수 큰 것부터(같으면 처음 나온 차례)'],
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(57줄)와 같고, 사람에게 보이는 목록을 세우는 다섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(58줄)와 같고, 사람에게 보이는 목록을 세우는 여섯 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(57);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(58);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

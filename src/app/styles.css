@@ -1387,8 +1387,15 @@ table.grid tr.off td .dim,
 .pmi-grid.cols-2 .vgrid-row > :first-child {
   flex-grow: 1.6;
 }
+/* 550차: 값 칸에 폭의 반을 — 수정자 · 한계 · 데이텀이 붙은 값(「⌀0.1 mm Ⓜ Ⓟ25 mm | A-B|CⓂ」)이 390 폭에서 반만 보였다 */
+.pmi-grid.cols-3 .vgrid-row > :first-child {
+  flex-grow: 1.15;
+}
+.pmi-grid.cols-3 .vgrid-row > :nth-child(2) {
+  flex-grow: 0.72;
+}
 .pmi-grid.cols-3 .vgrid-row > :last-child {
-  flex-grow: 1.3;
+  flex-grow: 2.05;
 }
 .pmi-grid .vgrid-row > * span,
 .pmi-grid .chip {

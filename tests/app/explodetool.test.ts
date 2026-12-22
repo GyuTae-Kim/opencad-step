@@ -166,7 +166,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     // 43차: 막 끈 끌기는 거리 칸에 그 끌기로 옮긴 거리(누른 점이 지금 화면에서 옮긴 거리)
     const st = tool.state(doc, 'free');
     expect(st).toMatchObject({ on: true, count: 1, undo: true, redo: false, any: true });
-    expect(st.dist).toEqual({ value: plainLength(Math.hypot(...add(shownB(), p0.map((v) => -v))), { factor: 1, decimals: 3 }), unit: 'mm', axis: 'free', live: false });
+    expect(st.dist).toEqual({ value: plainLength(Math.hypot(...add(shownB(), p0.map((v) => -v))), { factor: 1, places: 3 }), unit: 'mm', axis: 'free', live: false });
     await new Promise((r) => setTimeout(r, 0));
     expect(await storedTweaks(backend, 'f.stp:10')).toEqual(doc.tweaks!.toJSON());
     // 한 단계 되돌리기 → 손질 없음, 항목에서도 빠진다
@@ -526,7 +526,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     tool.bind(f.field);
     const p0 = dragB(57.3, -21.9);
     const d0 = moved(p0);
-    expect(f.shown.at(-1)).toEqual({ value: plainLength(len(d0), { factor: 1, decimals: 3 }), unit: 'mm', axis: 'free', live: false });
+    expect(f.shown.at(-1)).toEqual({ value: plainLength(len(d0), { factor: 1, places: 3 }), unit: 'mm', axis: 'free', live: false });
     expect(tool.typed('25')).toBe(true);
     const d1 = moved(p0);
     expect(len(d1)).toBeCloseTo(25, 9);
@@ -691,7 +691,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     const s = projectToScreen(frame, p0)!;
     fire('pointerup', s[0] + 44.4, s[1] - 12.2);
     expect(label.hidden).toBe(false);
-    expect(input.value).toBe(plainLength(len(moved(p0)), { factor: 1, decimals: 3 }));
+    expect(input.value).toBe(plainLength(len(moved(p0)), { factor: 1, places: 3 }));
     input.focus();
     input.value = '18';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -854,7 +854,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     expect(label.hidden).toBe(true);
     fire('pointerup', projectToScreen(frame, p0)![0] - 50, projectToScreen(frame, p0)![1] + 6.6);
     expect(label.hidden).toBe(false);
-    expect(input.value).toBe(plainLength(Math.abs(moved(p0)[0]!), { factor: 1, decimals: 3 }));
+    expect(input.value).toBe(plainLength(Math.abs(moved(p0)[0]!), { factor: 1, places: 3 }));
   });
 
   it('136차: 끌기 없이 연 빈 칸의 말풍선·못 읽음 알림은 그 칸이 받는 꼴 — 사방·화면 평면은 성분만(수 하나를 받는다고 하지 않음), 한 번 옮긴 뒤는 끌기 글 그대로', () => {

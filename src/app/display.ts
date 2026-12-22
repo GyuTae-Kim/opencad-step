@@ -150,6 +150,21 @@ export function chipText(k: string, lang = screenLanguage()): string {
 }
 
 /**
+ * 265차: 수 글 함수 num을 감싸, 0이 아닌 값이 소수 자리 반올림으로 「0」이 되면 유효 숫자 셋(지수 없이, 화면 언어 꼴)으로 — 아주 작은 모형(0.001 mm 정육면체의
+ * 부피 1e-9 mm³·질량 7.85e-15 kg)이 「0 mm³」·「0 g」·「0 g·mm²」로 보였다. 549차: 1보다 작은 값은 0이 되지 않아도 유효 숫자 셋을 지킨다 — m 단위 파일의
+ * 겉넓이 0.0356 m²가 「0.036 m²」, 부피 0.0006 m³가 「0.001 m³」(67% 큼)였다. 1 이상 · 0 · 설정 소수 자리가 더 자세한 값은 num 그대로.
+ * 550차: 면 · 간섭의 넓이 · 부피(Fmt.area · vol)도 같은 규칙이라 physics.ts에서 옮겼다
+ */
+export function keepTiny(num: (v: number, digits?: number) => string, locale: string): (v: number, digits?: number) => string {
+  return (v, digits) => {
+    const s = num(v, digits);
+    if (!v || !(Math.abs(v) < 1)) return s;
+    const fine = v.toLocaleString(locale, { maximumSignificantDigits: 3 });
+    return fine.length > s.length ? fine : s;
+  };
+}
+
+/**
  * 수 꼴 만들기: 장면 단위 값을 표시 단위로 바꾸고, 소수 자리·언어에 맞춰 쓴다.
  * 장면 단위를 모르면(unknown) 단위 없이 값 그대로(바꾸지 않는다).
  */
@@ -159,12 +174,17 @@ export class Fmt {
   /** 표시 단위 글(mm·in·m, 모르면 '') */
   readonly unit: string;
   readonly decimals: number;
+  /**
+   * 550차: 길이 · 좌표의 소수 자리(설정보다 적지 않음). m로 보일 때는 셋을 더해 mm로 보일 때와 같은 눈금이고(설정 3 = 0.001 mm = 0.000001 m), 외형(bounds)이 1보다 작은 모형은
+   * 그 크기의 유효 숫자 넷까지(속성 탭 549차와 같은 뜻). 전에는 모두 설정 자리라 m 파일의 측정 · 면 정보 · 정보 탭 범위가 1 mm 눈금이었다(R 4.25 mm가 「R0.004 m」)
+   */
+  readonly places: number;
   readonly locale: string;
   /** 좌표 구분 글: 소수점이 쉼표인 언어(독일어 등)는 "; " */
   readonly sep: string;
   private readonly nf: Intl.NumberFormat;
 
-  constructor(sceneUnits: Scene3d['units'] = 'mm', settings: DisplaySettings = DEFAULT_DISPLAY, locale = 'ko-KR') {
+  constructor(sceneUnits: Scene3d['units'] = 'mm', settings: DisplaySettings = DEFAULT_DISPLAY, locale = 'ko-KR', bounds?: Scene3d['bounds']) {
     const mm = sceneMm(sceneUnits);
     const choice = Number.isFinite(mm) ? settings.unit : 'file';
     this.decimals = Math.max(0, Math.min(MAX_DECIMALS, Math.round(settings.decimals)));
@@ -178,6 +198,8 @@ export class Fmt {
       this.factor = 1;
       this.unit = sceneUnits === 'mm' ? 'mm' : sceneUnits === 'inch' ? 'in' : sceneUnits === 'm' ? 'm' : '';
     }
+    const size = bounds ? Math.max(...bounds.max.map((v, k) => v - bounds.min[k]!)) * this.factor : 0;
+    this.places = Math.min(MAX_DECIMALS, Math.max(this.decimals + (this.unit === 'm' ? 3 : 0), size > 0 && size < 1 ? 3 - Math.floor(Math.log10(size)) : 0));
     let nf: Intl.NumberFormat;
     try {
       nf = new Intl.NumberFormat(locale, { maximumFractionDigits: this.decimals });
@@ -199,7 +221,7 @@ export class Fmt {
 
   /** 길이(장면 단위) → 표시 단위 수(단위 글 없이) */
   lenNum(v: number | undefined | null): string {
-    return this.num(v === undefined || v === null ? v : v * this.factor);
+    return this.num(v === undefined || v === null ? v : v * this.factor, this.places);
   }
 
   /** 길이 → "12.345 mm" */
@@ -207,16 +229,19 @@ export class Fmt {
     return `${this.lenNum(v)}${this.unit ? ` ${this.unit}` : ''}`;
   }
 
+  /** 넓이 · 부피의 수(배율의 pow제곱) — 1보다 작으면 유효 숫자 셋(keepTiny) */
+  private tiny(v: number | undefined | null, pow: number): string {
+    return v === undefined || v === null ? '—' : keepTiny((x) => this.num(x), this.locale)(v * this.factor ** pow);
+  }
+
   /** 넓이(장면 단위²) → "12.3 mm²" */
   area(v: number | undefined | null): string {
-    const s = this.num(v === undefined || v === null ? v : v * this.factor * this.factor);
-    return `${s}${this.unit ? ` ${this.unit}²` : ''}`;
+    return `${this.tiny(v, 2)}${this.unit ? ` ${this.unit}²` : ''}`;
   }
 
   /** 부피(장면 단위³) → "12.3 mm³" */
   vol(v: number | undefined | null): string {
-    const s = this.num(v === undefined || v === null ? v : v * this.factor ** 3);
-    return `${s}${this.unit ? ` ${this.unit}³` : ''}`;
+    return `${this.tiny(v, 3)}${this.unit ? ` ${this.unit}³` : ''}`;
   }
 
   /** 좌표(장면 단위) → "x, y, z"(단위 글 없이, 쉼표 소수 언어는 "; ") */

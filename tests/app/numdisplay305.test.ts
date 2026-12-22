@@ -216,15 +216,16 @@ describe('305차 실제 앱: 같은 값이 자리마다 같은 꼴(자릿수·�
     const field = root.querySelector<HTMLInputElement>('#section-pos');
     out.push(['단면 값 글(화면 읽기)', slider?.getAttribute('aria-valuetext') ?? '(없음)', `X = ${len}`]);
     out.push(['단면 숫자 칸', field?.value ?? '(없음)', null]);
-    const rounded = Number((v * f.factor).toFixed(f.decimals)) + 0;
+    // 550차: 길이 자리는 Fmt.places(인치로 보면 이 정육면체는 1보다 작아 한 자리 더)
+    const rounded = Number((v * f.factor).toFixed(f.places)) + 0;
     if (field && Number(field.value) !== rounded) out.push(['단면 숫자 칸 다시 읽기', field.value, String(rounded)]);
     // 분해: 거리 칸(점 소수 — 다시 읽는 칸, 거리는 0 이상)·끄는 동안 거리 글
     const dist = Math.abs(v);
     const cell = plainLength(dist, f);
     out.push(['분해 거리 칸', cell, null]);
     const back = parseTypedLengths(cell, { comma: f.sep === '; ', factor: f.factor, sceneMm: 1 });
-    const want = Number((dist * f.factor).toFixed(f.decimals)) + 0;
-    const got = Array.isArray(back) ? Number(((back[0] ?? NaN) * f.factor).toFixed(f.decimals)) + 0 : NaN;
+    const want = Number((dist * f.factor).toFixed(f.places)) + 0;
+    const got = Array.isArray(back) ? Number(((back[0] ?? NaN) * f.factor).toFixed(f.places)) + 0 : NaN;
     if (got !== want) out.push(['분해 거리 칸 다시 읽기', `${cell} → ${JSON.stringify(back)}`, String(want)]);
     out.push(['분해 끌기 거리 글', dragDistanceLines('x', null, [v, 0, 0], f)[0]![0]![1], len]);
     void label;
