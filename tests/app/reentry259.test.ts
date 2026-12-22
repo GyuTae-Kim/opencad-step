@@ -80,6 +80,8 @@ const CALLS: Record<string, Record<string, number>> = {
     saveShareHtml: 1,
     // 553차: 내보내기 메뉴 「부품표 CSV로 저장」(V33)
     saveBomCsv: 1,
+    // 558차: 내보내기 메뉴 「면 윤곽 DXF로 저장」(다시 누르면 파일 하나 더 — 부품표와 같음)
+    saveFaceDxf: 1,
     // 위챗 알림(wechat): 시작·언어 바꿈(V31 — 차례 번호로 마지막 것만 띠를 넣음)
     showWeChat: 2,
     savePng: 1,
@@ -166,7 +168,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 38(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 39(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -176,7 +178,7 @@ describe('259차: 연타·재진입 감사 표', () => {
     }
     expect(got).toEqual(CALLS);
     // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33. 551차 숨긴 형상도 보이기 33 → 34. 553차 부품표 CSV 34 → 35. 555차 함께 놓은 파일 35 → 36
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(38);
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(39);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

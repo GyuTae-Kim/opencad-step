@@ -65,7 +65,10 @@ export interface FaceTableData {
 export const EDGE_KINDS = ['line', 'circle', 'ellipse', 'bspline', 'other'] as const;
 export type EdgeKind = (typeof EDGE_KINDS)[number];
 
-/** 모서리 표 매개변수 개수(모서리마다): [r1, r2, nx, ny, nz, cx, cy, cz] — 원은 반지름·법선(원 평면)·중심, 타원은 긴·짧은 반지름 */
+/**
+ * 모서리 표 매개변수 개수(모서리마다): [r1, r2, nx, ny, nz, cx, cy, cz] — 원은 반지름·법선(원 평면)·중심, 타원은 긴·짧은 반지름.
+ * 558차: 직선은 [ax, ay, az, 0, 0, bx, by, bz] — 두 끝점(윤곽선 꼭짓점은 float32라 윤곽 DXF의 치수가 100.0000015처럼 어긋난다)
+ */
 export const EDGE_PARAMS = 8;
 
 /**
@@ -941,6 +944,10 @@ export class BrepMesher {
           p.splice(2, 3, ...c.f.z);
           p.splice(5, 3, ...c.f.o.map((v, k) => v - (origin?.[k] ?? 0)));
         } else if (c instanceof BSplineCurve) kind = 'bspline';
+        if (kind === 'line') {
+          p.splice(0, 3, ...poly[0]!.map((v, k) => v - (origin?.[k] ?? 0)));
+          p.splice(5, 3, ...poly[poly.length - 1]!.map((v, k) => v - (origin?.[k] ?? 0)));
+        }
         eKinds.push(EDGE_KIND_INDEX.get(kind)!);
         eParams.push(...p);
         eLen.push(this.edgeLength(eid, poly));

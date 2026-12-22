@@ -30,12 +30,12 @@ import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
 import { applyDocProps, bodyTitle, carryDocState, docStatus, fileLayers, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
-import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
 import { ADD_PARTS, OUTSIDE } from '../messages';
-import { entityId, entityOf, joinedParts } from './entityid';
-import { faceAt, faceDetails, faceKindLabel, faceRangesByStepId, type FacePick } from './faces';
+import { entityId, joinedParts } from './entityid';
+import type { EdgePick } from './edges';
+import type { FacePick } from './faces';
 import type { StepSavedView } from '../scene';
 import { boxIsEmpty } from 'opencad-viewer3d/bounds';
 import { EMBED_ACCEPT, OPEN_REFUSED, OPEN_SAME_SITE, SAMPLE_NAME, downloadName, isOpenableName, isStepName, OPEN_ACCEPT, parseStartQuery, stemName, withoutOnceParams } from './files';
@@ -46,7 +46,6 @@ import type { ShareLanguage } from 'opencad-site-kit/share-html';
 import type { WeChatLanguage } from 'opencad-site-kit/wechat';
 import { formatBytes, fmtCount, fmtPercent, stageLabel } from './format';
 import { arrowOwner, controlOf, isTextTarget, markKeys, readLetterKeys, routeKey, shortcutKey, writeLetterKeys } from './keys';
-import { edgeSummary, edgeTitle, faceHint, faceSummary, lineValue, measureHint, measureLabelLines, measureLines, multiHint, selectionSize } from './measure';
 import { closeMenu, leaveMenu, openMenu, openMenuAt, type MenuItem } from './menu';
 import { Panel } from './panel';
 import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep, type MeshFormat } from './protocol';
@@ -267,8 +266,8 @@ export class StepApp {
   /** 고른 부품 카드: 여러 개 고르기 시작, 작업 메뉴(숨기기·이것만 보기…) */
   private readonly selMulti: HTMLButtonElement;
   private readonly selMore: HTMLButtonElement;
-  private readonly faceLook: HTMLButtonElement;
-  private readonly faceCut: HTMLButtonElement;
+  /** 면 고르기 띠의 단추와 여러 면 고르기(558차 — 뷰어 조각 facepick.ts, 뷰어를 만들 때) */
+  private faceBar: InstanceType<typeof import('./viewerkit').FaceBar> | null = null;
   /** 작업 메뉴를 연 자리의 B-rep 면(정면으로 보기·면으로 자르기 — 뷰어 조각 ctxmenu.ts contextAt이 잡는다) */
   ctxFace: FacePick | null = null;
   /** 문서마다 두 점 측정 붙잡기 점(원·원호 중심) */
@@ -546,11 +545,6 @@ export class StepApp {
       const r = this.selMore.getBoundingClientRect();
       this.openContextMenu(r.left, r.top, this.selMore);
     });
-    // 면 고르기 띠: 고른 면을 정면으로 보기·그 면으로 자르기
-    this.faceLook = h('button', { type: 'button', class: 'mb-btn', title: '고른 면을 정면으로 보기', 'aria-label': '정면' }, icon('focus', 16), h('span', {}, '정면'));
-    this.faceLook.addEventListener('click', () => this.lookAtFace());
-    this.faceCut = h('button', { type: 'button', class: 'mb-btn', title: '고른 면으로 자르기', 'aria-label': '자르기' }, icon('section', 16), h('span', {}, '자르기'));
-    this.faceCut.addEventListener('click', () => this.sectionByFace());
     // 방향 잠금(코어 0.10.0 추론 잠금 — Shift가 없는 손가락 기기): 끝점을 잡는 동안 누르면 지금 방향을 잠그고 다시 누르면 푼다.
     // 정밀 조준 중 다른 손가락으로 누르면 둘째 손가락이라 click이 오지 않으므로 손가락·펜은 누르는 순간에 받는다
     this.measureLock = h('button', { type: 'button', class: 'mb-btn icon mb-lock', title: '지금 방향 잠그기(다시 누르면 풀기)', 'aria-label': '방향 잠금', 'aria-pressed': 'false', hidden: true }, icon('lock', 16));
@@ -581,7 +575,7 @@ export class StepApp {
     );
     this.measureHoverEl = h('span', { class: 'mb-hover', 'aria-hidden': 'true', title: '커서 아래 스냅할 점', hidden: true });
     // 알림은 글 칸(mb-text)만(53차 — 전에는 띠 전체도 status라 겹친 알림 영역이 되고 단추 이름까지 읽혔다)
-    this.measureBar = h('div', { class: 'measure-bar', hidden: true }, this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }, this.measureLock, this.measureClear, this.selFit, this.selProps, this.selMulti, this.selMore, this.faceLook, this.faceCut, this.measureClose));
+    this.measureBar = h('div', { class: 'measure-bar', hidden: true }, this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }, this.measureLock, this.measureClear, this.selFit, this.selProps, this.selMulti, this.selMore, this.measureClose));
     // 정밀 조준 십자선 층(캔버스 위, 누르기는 받지 않는다)
     this.aimLayer = h('div', { class: 'aim-layer', 'aria-hidden': 'true' });
     // 격리 띠(3D 보기 위 가운데): 무엇만 보이는지와 격리 풀기.
@@ -1505,6 +1499,8 @@ export class StepApp {
       const bar = (this.sectionBar = new core.SectionBar(this));
       this.aimLayer.after(bar.handle);
       this.dropEl.after(bar.el);
+      this.faceBar = new core.FaceBar(this);
+      this.measureClose.before(...this.faceBar.els);
     }
     // 뷰 큐브 면 글을 화면 언어로(61차 — 첫 화면의 번역층 i18n.ts에서 옮김: 코어 viewcube 모듈은 이 조각에만)
     this.cube ??= { faces: core.CUBE_FACES, ko: core.CUBE_FACES.map((f) => f.label) };
@@ -1513,7 +1509,10 @@ export class StepApp {
     // 연 뒤 설정을 바꿔도 따른다 — 표준 뷰·전체 보기·뷰 큐브와 앱이 옮기는 홈 뷰·면 정면·저장된 보기(flyTo) 모두
     const v = new core.Viewer3d(this.hostEl, { theme: this.theme, viewCubeSize: this.cubeSize(), animate: 'auto' });
     // 누르기 알림은 반투명 보기(부품 불투명도를 낮췄거나 나머지 흐리게)인 동안 반투명 그물 너머 불투명 면을 고른다(코어 0.23.0 — 겉모습이 바뀔 때 선택만 다시 단다)
+    // 558차: 맥 Ctrl+누르기로 작업 메뉴를 연 누름 — 떼면서 온 고르기가 방금 고른 것을 다시 빼지 않게
+    let ctrlMenu = NaN;
     this.pickCb = (p, e) => {
+      if (e.ctrlKey && ctrlMenu === downAt) return;
       // 62차: 가상 커서 Enter(pointerType 'keyboard')로 고른 것은 초점을 3D 보기에 둔다(패널로 옮기지 않는다 — 이어서 화살표·Tab)
       if (e.pointerType === 'keyboard') queueMicrotask(() => document.activeElement !== v.canvas && v.canvas.focus({ preventScroll: true }));
       // 개체 측정: 고르기 대신 누른 면·모서리·꼭짓점을 모은다
@@ -1526,6 +1525,11 @@ export class StepApp {
       const additive = e.ctrlKey || e.metaKey || e.shiftKey || this.multiPick;
       if (additive && !this.faceMode && !e.altKey && !v.measureMode && (p || this.multiPick)) {
         if (p && e.clicks <= 1 && this.doc) this.toggleInSelection(unitItemIds(this.doc.products, p.id, this.pickUnit), this.bodyPick ? p.id : undefined);
+        return;
+      }
+      // 558차: 면 고르기에서도 — 누른 면을 더하거나 뺀다(두 번 누르기의 둘째는 되돌리지 않게 버린다)
+      if (this.faceMode && (additive || this.faceBar!.adding)) {
+        if (e.clicks <= 1) this.onPick(p, true, true);
         return;
       }
       // 가상 커서 Tab으로 겹친 것을 돌려 고른 둘째 이후 후보(코어 0.47.0 e.cycle — 앞 면 뒤의 면·모서리)는 B-rep 면·모서리 선택으로(면 표로 그 면 통째)
@@ -1551,7 +1555,7 @@ export class StepApp {
     });
     v.onMeasure((m) => this.onMeasure(m));
     // 3D 보기 위 측정 글도 표시 단위·소수 자리·화면 언어로(캔버스 글이라 이름표는 직접 번역)
-    v.setMeasureFormat((m) => measureLabelLines(m, this.fmt, translateUi));
+    v.setMeasureFormat((m) => core.measureLabelLines(m, this.fmt, translateUi));
     // 단면 막대·도구 막대는 코어 알림으로만 맞춘다(막대·메뉴 조작, 손잡이 끌기, 새 장면에서 꺼짐, 범위 바뀜)
     v.onSectionChange((st) => this.syncSection(st));
     // 카메라가 바뀌면 단면 손잡이 자리를 다시 잡는다
@@ -1583,6 +1587,7 @@ export class StepApp {
       // §3.3.12: contextmenu는 PointerEvent, pointerType은 그 누름의 것·글쇠면 ''(손가락은 아래에서 돌아감). Firefox·Safari는 MouseEvent(pointerType 없음 — MDN)라 아래 옛 길
       const pt = (e as PointerEvent).pointerType;
       const d = rightDown ?? (pt ? e : null);
+      ctrlMenu = d === e && e.ctrlKey ? downAt : NaN;
       rightDown = null;
       // 터치 길게 누르기의 contextmenu는 TouchAim이 이미 다뤘다
       if (pt === 'touch') return;
@@ -1654,10 +1659,12 @@ export class StepApp {
 
   // ───────────────────────── 고르기 ─────────────────────────
 
-  onPick(p: Pick3d | null, wantFace = this.faceMode): void {
+  /** add(558차): 누른 면을 고른 면들에 더하거나 뺀다(여러 면 고르기 — facepick.ts) */
+  onPick(p: Pick3d | null, wantFace = this.faceMode, add = wantFace && !!this.faceBar?.adding): void {
     const d = this.doc;
     if (!d) return;
     if (this.viewer?.measureMode) return;
+    if (add) return this.faceBar!.press(p);
     resetSelection(d);
     d.pick = p && (this.lookSync?.atRest(p) ?? p);
     if (p) {
@@ -1672,19 +1679,10 @@ export class StepApp {
       if (s && d.panelTab !== 'tree' && d.panelTab !== 'layers' && d.panelTab !== 'props' && this.panel.open) this.panel.setTab('tree');
       // 잘린 면(단면 채움)을 누르면 면 고르기 대신 부품만(아래 띠에 "단면" 표시)
       if (p.kind === 'mesh' && wantFace && !p.section) d.face = this.findFace(d, p);
+      if (d.face) d.faceSel = [{ face: d.face, pick: p }];
       // 윤곽선(모서리)을 눌렀으면(면 고르기 중에만 코어가 고른다) 그 B-rep 모서리
       if (p.kind === 'edge' && wantFace) d.edge = this.findEdge(d, p);
-      // 524차: 원환 작은 반지름 · 원뿔 반각도(측정 기록 CSV의 값 칸이 측정 띠의 주요 치수와 같게 — export.ts measureRows)
-      if (d.face) {
-        const { radius, minorRadius, halfAngleDeg } = d.face;
-        logMeasure(d, { type: 'face', kind: d.face.kind, ...entityId(d.face), ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(halfAngleDeg !== undefined ? { halfAngleDeg } : {}), area: d.face.area, perimeter: d.face.perimeter, exact: d.face.exact });
-      }
-      // 525차: 타원 짧은 반지름 · 원호(한 바퀴가 아닌 원)의 호 각도(측정 기록 CSV 모서리 줄의 종류 칸이 측정 띠 measure.ts edgeSummary와 같게)
-      if (d.edge) {
-        const { radius, minorRadius, sweepDeg } = d.edge;
-        const arc = sweepDeg !== undefined && !isFullCircle(d.edge);
-        logMeasure(d, { type: 'edge', kind: d.edge.kind, ...entityId(d.edge), length: d.edge.length, ...(radius !== undefined ? { radius } : {}), ...(minorRadius !== undefined ? { minorRadius } : {}), ...(arc ? { sweepDeg } : {}) });
-      }
+      this.ent!.logPick(d);
     }
     // 면·모서리를 골랐으면 그것만(나무에서는 부품이 골라져 있다), 부품 단위는 숨기기·격리·맞춰 보기가 쓰는 것(그 마디 아래 몸체 모두 — 몸체가 여럿인 부품도 통째로)
     this.paint(d.face || d.edge ? { face: d.face, edge: d.edge } : { ids: p ? (d.selKey && !wantFace ? selectionItemIds(d) : [p.id]) : null });
@@ -1700,33 +1698,13 @@ export class StepApp {
     if (this.viewer) this.ent?.paintHi(this.viewer, h);
   }
 
-  /** 누른 윤곽선 선분의 B-rep 모서리(모서리 표가 없거나 못 찾으면 null) */
-  private findEdge(d: StepDoc, p: Pick3d): EdgePick | null {
-    const ex = d.edges;
-    const ti = ex?.tableOf.get(p.id);
-    if (!ex || ti === undefined) return null;
-    const mesh = d.scene.meshes.find((m) => m.id === p.id);
-    const table = ex.tables[ti];
-    if (!mesh || !table) return null;
-    const e = edgeAt(table, p.raw ?? p.index);
-    const ep = e < 0 ? null : edgeDetails(mesh, table, e, ex.kinds);
-    // 곡선 계산 조각을 받았으면 가운데 점은 곡선 위(곡선 길이 가운데 — 개체 측정의 가운데 점 붙잡기도)
-    if (ep && ep.kind !== 'line') ep.mid = this.curveSnapFor(d)?.mid(mesh, table, e) ?? ep.mid;
-    return ep && Object.assign(ep, entityOf(ex.joined, ep.stepId));
+  /** 누른 삼각형의 B-rep 면 · 누른 윤곽선 선분의 B-rep 모서리(facepick.ts) */
+  findFace(d: StepDoc, p: Pick3d): FacePick | null {
+    return this.ent!.findFace(d, p);
   }
 
-  /** 누른 삼각형의 B-rep 면(면 표가 없거나 못 찾으면 null) */
-  findFace(d: StepDoc, p: Pick3d) {
-    const fx = d.faces;
-    const ti = fx?.tableOf.get(p.id);
-    if (!fx || ti === undefined) return null;
-    const mesh = d.scene.meshes.find((m) => m.id === p.id);
-    const table = fx.tables[ti];
-    if (!mesh || !table) return null;
-    const tri = p.raw ?? p.index;
-    const f = faceAt(table, tri);
-    const fp = f < 0 ? null : faceDetails(mesh, table, f, fx.kinds);
-    return fp && Object.assign(fp, entityOf(fx.joined, fp.stepId));
+  private findEdge(d: StepDoc, p: Pick3d): EdgePick | null {
+    return this.ent!.findEdge(d, p, this.curveSnapFor(d));
   }
 
   // ───────────────────────── 단면 ─────────────────────────
@@ -1864,7 +1842,10 @@ export class StepApp {
    * 여러 개 고르기 켜고 끄기(손가락 기기에서 Ctrl·⌘·Shift + 누르기 대신): 켜 있는 동안 3D·나무에서 누를 때마다 고른 것에 더하고
    * 이미 있으면 뺀다. 측정·면 고르기를 켜면 꺼진다. 끄면 고른 것은 그대로 둔다
    */
-  toggleMultiPick(on = !this.multiPick): void {
+  toggleMultiPick(set?: boolean): void {
+    // 558차: 면 고르기 중에 뒤집으면 여러 면 고르기를
+    if (this.faceMode && set === undefined) return this.faceBar?.toggle();
+    const on = set ?? !this.multiPick;
     if (on === this.multiPick) return;
     this.multiPick = on;
     if (on) {
@@ -1880,6 +1861,10 @@ export class StepApp {
 
   /** 543차: 떠 있는 고르기 단위 알림을 닫는 함수(setPickUnit) — 단위를 또 바꾸거나 면 고르기를 켜면 부른다(이미 닫혔으면 아무 일도 하지 않음) */
   private unitSaid?: () => void;
+
+  get faceAdding(): boolean {
+    return !!this.faceBar?.adding;
+  }
 
   /** 면 고르기 모드 켜고 끄기 */
   toggleFaceMode(on = !this.faceMode): void {
@@ -1898,8 +1883,8 @@ export class StepApp {
     this.keySnap?.sync();
     if (!on && (this.doc?.face || this.doc?.edge)) {
       const d = this.doc;
-      d.face = null;
-      d.edge = null;
+      d.face = d.edge = null;
+      d.faceSel = [];
       // 511차: 고른 것은 부품(selKey)이니 강조도 그 부품 통째 — 전에는 누른 바디 하나만 남아 숨기기·격리·맞춰 보기가 쓰는 것과 달랐다(onPick 부품 단위와 같게)
       this.paint({ ids: d.pick ? selectionItemIds(d) : null });
       this.selectionChanged();
@@ -2043,7 +2028,7 @@ export class StepApp {
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return false;
-    const ranges = faceRangesByStepId(d.faces, d.scene.meshes.map((m) => m.id), stepIds);
+    const ranges = this.ent!.faceRangesByStepId(d.faces, d.scene.meshes.map((m) => m.id), stepIds);
     if (!ranges.size) {
       // 551차: 숨긴 부품의 면일 수 있다
       this.toastHidden('이 PMI에 이어진 면을 화면에서 찾지 못했습니다.', ...this.ent!.leftOut(d));
@@ -2053,7 +2038,7 @@ export class StepApp {
     return true;
   }
 
-  private showRanges(ranges: ReturnType<typeof faceRangesByStepId>, label: string): void {
+  private showRanges(ranges: ReturnType<typeof import('./faces').faceRangesByStepId>, label: string): void {
     const d = this.doc!;
     const ids = [...ranges.keys()];
     resetSelection(d);
@@ -2225,7 +2210,7 @@ export class StepApp {
     if (ids.length) v.fitItems(ids);
   }
 
-  private selectionChanged(reveal = false): void {
+  selectionChanged(reveal = false): void {
     this.panel.onSelection(reveal);
     // 분해 막대가 열렸으면 막대도(거리 칸은 고른 것에 묶인다 — 45차), syncExplode가 도구 막대도 맞춘다
     if (this.explodeOpen) this.syncExplode();
@@ -3132,13 +3117,13 @@ export class StepApp {
   }
 
   /** 누른 것 → 개체(면·모서리·꼭짓점·가운데 점·단면·점) — E는 코어 조각의 개체 측정 계산 */
-  private toPicked(E: typeof import('./entpick'), d: StepDoc, v: Viewer3d, p: Pick3d, pointerType: string): Picked | null {
+  private toPicked(E: typeof import('./viewerkit'), d: StepDoc, v: Viewer3d, p: Pick3d, pointerType: string): Picked | null {
     if (p.section && p.normal) return E.pickedSection(p.id, [...p.point], [...p.normal]);
     if (p.kind === 'edge') {
       const ep = this.findEdge(d, p);
       if (!ep) return E.pickedPoint(p.id, [...p.point], '모서리 위 점');
       // 화면에서 끝점·가운데 점 가까이면 그 점(터치는 넓게)
-      const snap = snapOnEdge(ep, p.point, (q) => v.project(q), pointerType === 'touch' ? 18 : 9);
+      const snap = E.snapOnEdge(ep, p.point, (q) => v.project(q), pointerType === 'touch' ? 18 : 9);
       return E.pickedEdge(ep, [...p.point], snap);
     }
     if (p.kind === 'mesh') {
@@ -3468,16 +3453,33 @@ export class StepApp {
     if (await this.saveRows(x, rows((k) => translateUi(k)), '-holes.csv')) this.toast('구멍 표를 CSV로 저장했습니다.');
   }
 
+  /** 558차: 고른 평평한 면의 윤곽을 실제 크기 DXF로(facedxf.ts). 만들 수 없는 면이면 까닭만 */
+  async saveFaceDxf(faces?: readonly FacePick[]): Promise<void> {
+    const d = this.doc;
+    if (!d) return;
+    const pick = faces ?? this.ent!.chosenFaces(d);
+    const x = await this.exporter(() => void (this.doc === d && this.saveFaceDxf(pick)));
+    if (!x || this.doc !== d) return;
+    const r = x.faceDxf(d, pick);
+    if (!r.text) this.toast(r.notes, 'warn', 6000);
+    else if (await this.saveText(r.text, 'image/vnd.dxf', r.tail!)) this.toast(r.notes, 'info', r.notes.length > 1 ? 9000 : 5000);
+  }
+
   /** 줄들을 CSV 파일로 건넨다. 건넸으면 true */
   private async saveRows(x: Pick<typeof import('./export'), 'toCsv'>, rows: (string | number)[][], tail: string): Promise<boolean> {
+    if (!(await this.saveText(`\ufeff${x.toCsv(rows)}`, 'text/csv', tail))) return false;
+    trackExport('csv');
+    return true;
+  }
+
+  /** 글을 파일로 건넨다. 건넸으면 true */
+  private async saveText(body: string, type: string, tail: string): Promise<boolean> {
     try {
-      if ((await this.deliver(new Blob([`\ufeff${x.toCsv(rows)}`], { type: 'text/csv' }), this.ent!.safeFileName(stemName(this.doc!.name), tail))) === 'cancelled') return false;
+      return (await this.deliver(new Blob([body], { type }), this.ent!.safeFileName(stemName(this.doc!.name), tail))) !== 'cancelled';
     } catch (e) {
       this.toast(exportFailed(e), 'error');
       return false;
     }
-    trackExport('csv');
-    return true;
   }
 
   /**
@@ -3912,6 +3914,7 @@ export class StepApp {
       { label: 'OBJ — 고른 것', disabled: !sel, run: () => void this.exportMesh('obj', 'selected') },
       { label: 'GLB — 보이는 것', title: GLB_HINT, run: () => void this.exportMesh('glb', 'visible') },
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
+      { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },
@@ -3954,7 +3957,7 @@ export class StepApp {
   refreshFmt(): void {
     this.fmt = this.makeFmt();
     // 코어 측정 글을 새 꼴로 다시 그린다(같은 함수를 다시 넘기면 다시 그린다)
-    this.viewer?.setMeasureFormat((m) => measureLabelLines(m, this.fmt, translateUi));
+    this.viewer?.setMeasureFormat((m) => this.ent!.measureLabelLines(m, this.fmt, translateUi));
     // 개체 측정 덧그림 글도 새 단위·자리 수로
     if (this.entMeasuring && this.doc?.ent.picks.length) this.showEntities();
     this.panel.redraw();
@@ -4543,7 +4546,9 @@ export class StepApp {
     this.measureBar.hidden = !mode;
     // 측정 중에는 넓은 화면에도 띠를 보인다(측정 종류 고르기)
     this.measureBar.classList.toggle('measuring', mode === 'measure');
-    this.measureBar.classList.toggle('multi', mode === 'multi');
+    // 558차: 여러 면 고르기 중에도 넓은 화면에 띠를 보인다
+    const many = mode === 'multi' || (mode === 'face' && this.faceAdding);
+    this.measureBar.classList.toggle('multi', many);
     this.measureKindSeg.hidden = mode !== 'measure';
     for (const [k, b] of this.measureKindBtns) {
       const on = k === this.measureKind;
@@ -4569,14 +4574,12 @@ export class StepApp {
       this.selFit.disabled = none;
       this.selProps.disabled = none;
     }
-    // 면 고르기에서 면을 골랐으면 정면·자르기(정할 수 있는 면만)
-    const faceOk = mode === 'face' && !!d?.face && !!(d.face.normal || d.face.axis);
-    this.faceLook.hidden = !faceOk;
-    this.faceCut.hidden = !faceOk;
+    this.faceBar?.refresh(mode === 'face');
     // 띠가 보이는 동안 측정 결과·고른 것은 띠 글 칸이 알리고 패널 아래 띠는 알리지 않는다(53차 — 둘 다 알려 같은 결과를 두세 번 읽었다).
     // 147차: 넓은 화면·마우스는 측정·여러 개 고르기만 띠를 보인다(styles.css) — 면 고르기·고른 부품 카드는 띠 글 칸이 숨어 읽히지 않으니 패널 아래 띠가 알린다
-    this.panel.footLive(!(mode === 'measure' || mode === 'multi' || (!!mode && (!!this.narrow?.matches || this.touch))));
-    if (!mode || !d || !v) return;
+    this.panel.footLive(!(mode === 'measure' || many || (!!mode && (!!this.narrow?.matches || this.touch))));
+    const E = this.ent;
+    if (!mode || !d || !v || !E) return;
     const fm = this.fmt;
     const t = h('div');
     /** 마우스를 따라 바뀌는 잠금 안내(알림 밖 — 아래 lockText 줄) */
@@ -4584,16 +4587,16 @@ export class StepApp {
     if (mode === 'measure' && this.entMeasuring) {
       this.measureLock.hidden = true;
       // 개체 측정 글(viewerkit 조각 entpick.ts entityBar — 62차에 앱 입구에서 옮김. 개체 측정은 뷰어가 있어야 켠다)
-      if (this.ent) t.append(...this.ent.entityBar(d.ent, fm, this.touch));
+      t.append(...E.entityBar(d.ent, fm, this.touch));
       this.measureClear.disabled = !d.ent.picks.length;
     } else if (mode === 'measure') {
       if (d.measure) {
-        const m = measureLines(d.measure, fm);
+        const m = E.measureLines(d.measure, fm);
         t.append(h('b', { class: 'mb-value' }, m.value), h('span', { class: 'mb-sub' }, m.axes));
         // 붙잡은 종류(끝점·가운데 점·중심 — 이름마다 따로 번역되게 조각으로)
         const sp = snapPair(d.measure);
         if (sp) t.append(h('span', { class: 'mb-sub mb-snap' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1])));
-      } else t.append(h('span', { class: 'mb-hint' }, measureHint(v.measurePointCount, false, this.touch)));
+      } else t.append(h('span', { class: 'mb-hint' }, E.measureHint(v.measurePointCount, false, this.touch)));
       // 방향 잠금: 안내는 따로(키보드 기기는 Shift·화살표, 잠갔으면 잠근 방향), 단추는 끝점을 잡는 동안과 잠갔을 때
       const lockText = this.measureLockHint();
       // 288차(WCAG 4.1.3): 잠그지 않고 가상 커서도 아닌 동안의 안내(Shift·화살표 ↔ 화살표)는 마우스가 지나는 자리에 잠글 방향이 있는지를 따라 바뀐다 — 띠 글(알림 칸)에는
@@ -4606,19 +4609,15 @@ export class StepApp {
       this.measureLock.classList.toggle('on', locked);
       this.measureLock.title = locked ? '방향 잠금 풀기' : '지금 방향 잠그기(다시 누르면 풀기)';
       this.measureClear.disabled = !d.measure && !v.measurePointCount;
-    } else if (d.face || d.edge) {
-      const f = d.face ? faceSummary(d.face, fm) : edgeSummary(d.edge!, fm);
-      const facts: (Node | string)[] = [];
-      f.facts.forEach(([k, val], i) => facts.push(...(i ? [' · '] : []), h('span', {}, k), ` ${val}`));
-      t.append(h('b', { class: 'mb-value' }, h('span', {}, f.kind), f.main ? ` ${f.main}` : null), h('span', { class: 'mb-sub' }, ...facts));
-    } else if (mode === 'face') t.append(h('span', { class: 'mb-hint' }, faceHint(this.touch)));
-    else if (mode === 'multi' && !selectionItemIds(d).length) t.append(h('span', { class: 'mb-hint' }, multiHint(this.bodyPick)));
+    } else if (d.face || d.edge) t.append(...E.pickText(d, fm));
+    else if (mode === 'face') t.append(h('span', { class: 'mb-hint' }, this.faceBar!.hint()));
+    else if (mode === 'multi' && !selectionItemIds(d).length) t.append(h('span', { class: 'mb-hint' }, E.multiHint(this.bodyPick)));
     else {
       // 부품 이름은 파일 글이라 FSI…PDI로 가둬(selectionName) 번역층이 그대로 두고 화면 글("몸체 2"·"부품 3개")만 옮긴다. 휴대폰 띠는 두 줄까지(말풍선에 전체)
       const nm = this.selectionName(d);
       t.append(h('b', { class: 'mb-value mb-name', title: nm, 'data-i18n-ui': '' }, nm));
-      const size = selectionSize(d.scene, selectionItemIds(d));
-      if (mode === 'multi') t.append(h('span', { class: 'mb-sub' }, multiHint(this.bodyPick)));
+      const size = E.selectionSize(d.scene, selectionItemIds(d));
+      if (mode === 'multi') t.append(h('span', { class: 'mb-sub' }, E.multiHint(this.bodyPick)));
       // 화면용 삼각형으로 잰 범위라 곡면은 실제보다 조금 작을 수 있어 근삿값(≈)으로 보인다. 정확한 지름은 면 고르기
       // 이름표는 같은 값의 패널 물리 속성 줄과 같은 「외형 크기」(207차 — 「크기」는 그림 저장·정보 탭 파일 크기가 함께 써서 일본어·중국어·독일어가 말풍선·패널 줄과 다른 낱말이었다)
       if (size)
@@ -4635,7 +4634,7 @@ export class StepApp {
     }
     // 475차(WCAG 4.1.3): 넓은 화면·마우스에서 패널을 닫으면 띠 글 칸(숨은 띠 — styles.css)도 패널 아래 띠(숨은 패널)도 읽지 않아 고른 면·부품 결과가 상태 막대에만 보였다 —
     // 상태 막대 알림 칸(say)이 띠 글 칸과 같은 글을 그 칸처럼 만든 글이 바뀔 때만 알린다(상태 막대에 보이는 고른 결과만 — 면 고르기 안내 글은 뺌)
-    if (this.barSrc !== was && !this.panelOpen && !this.narrow?.matches && !this.touch && (mode === 'select' || (mode === 'face' && !!(d.face || d.edge)))) this.say([...this.measureText.cloneNode(true).childNodes]);
+    if (this.barSrc !== was && !this.panelOpen && !this.narrow?.matches && !this.touch && (mode === 'select' || (mode === 'face' && !many && !!(d.face || d.edge)))) this.say([...this.measureText.cloneNode(true).childNodes]);
     // 잠금 안내 칸은 두 점 측정 글의 끝 칸
     if (hover) this.measureText.lastChild!.textContent = hover;
     // 288차(WCAG 4.1.3): 띠가 숨김에서 보이는 차례면 넣은 글을 한 번 그린 뒤 읽게 한다(띠와 함께 트리에 새로 생긴 글은 읽지 않아 측정·면 고르기를 켤 때 첫 안내가 빠졌다)
@@ -4683,12 +4682,10 @@ export class StepApp {
     const fm = this.fmt;
     if (this.entMeasuring) {
       const l = d.ent.result?.lines[0];
-      return l ? [l.label, lineValue(l, fm)] : d.ent.picks.map((p) => p.title);
+      return l ? [l.label, this.ent!.lineValue(l, fm)] : d.ent.picks.map((p) => p.title);
     }
     if (d.measure || this.measuring) return [];
-    if (d.face) return [faceKindLabel(d.face.kind), ...(d.face.radius !== undefined ? [`R${fm.len(d.face.radius)}`] : [])];
-    if (d.edge) return [edgeTitle(d.edge), d.edge.radius !== undefined ? `R${fm.len(d.edge.radius)}` : fm.len(d.edge.length)];
-    return [];
+    return d.face || d.edge ? this.ent!.pickDetail(d, fm) : [];
   }
 
   // ───────────────────────── 자동 확인 ─────────────────────────

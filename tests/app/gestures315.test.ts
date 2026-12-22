@@ -148,7 +148,7 @@ const GESTURES: Gesture[] = [
     tap: [
       [APP, /if \(p && e\.clicks === 2 && !v\.measureMode\) this\.fitSelection\(\);/],
       [APP, /this\.selFit\.addEventListener\('click', \(\) => this\.fitSelection\(\)\);/],
-      [APP, /this\.faceLook\.addEventListener\('click', \(\) => this\.lookAtFace\(\)\);/],
+      ['src/app/facepick.ts', /button\('정면', '고른 면을 정면으로 보기', icon\('focus', 16\), \(\) => host\.lookAtFace\(\)\)/],
       [TOOLBAR, /this\.add\('fit', '전체 보기', '전체 보기 \(F\)', \(\) => H\.fit\(\)/],
     ],
     verdict: 'alt',

@@ -13,6 +13,8 @@ import { fmtCount } from './format';
 import { edgeTitle } from './measure';
 
 export { imageFileName } from './filename';
+// 558차: 고른 평평한 면의 윤곽 DXF
+export { faceDxf } from './facedxf';
 // 556차: GLB(색 · 조립 구조까지)
 export { glbNotes, meshesToGlb } from './glb';
 export { imageSizeLabel } from './format';

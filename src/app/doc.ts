@@ -166,8 +166,10 @@ export interface StepDoc {
   readonly source: ParseSource | null;
   /** 보이기 상태(나무 눈 단추·레이어·PMI) */
   readonly vis: Visibility;
-  /** 3D에서 고른 면 */
+  /** 3D에서 고른 면(여럿이면 마지막) */
   face: FacePick | null;
+  /** 고른 면들과 누른 자리(고른 차례 — 558차 여러 면 고르기, facepick.ts) */
+  faceSel: { face: FacePick; pick: Pick3d }[];
   /** 3D에서 고른 모서리(면 고르기 중 모서리 가까이 눌렀을 때) */
   edge: EdgePick | null;
   /** 개체 측정: 누른 개체(0~2)와 두 개 사이 결과 */
@@ -401,6 +403,7 @@ export function translucentView(inp: { opacity: ReadonlyMap<string, number>; dim
 /** 고르기를 모두 푼다(나무 마디·3D·몸체·묶음·면·모서리) */
 export function resetSelection(d: StepDoc): void {
   d.selKey = d.pick = d.body = d.items = d.face = d.edge = null;
+  d.faceSel = [];
 }
 
 /**

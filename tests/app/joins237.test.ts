@@ -197,8 +197,10 @@ const JOINS: Record<string, number> = {
   "app/aim.ts tmpl ', '": 1,
   // 둠: 번역층 앱 글 칸이 「A → B」를 화살표 조각마다 옮겨 다시 잇는 자리(536차 — 상태 막대 말풍선의 측정 짝: 원문의 화살표 그대로, 화살표는 언어 없는 글자)
   "app/i18n.ts join ' → '": 1,
-  // 둠: 상태 막대 고른 것 칸 · 자세히 · 측정 짝 · 잠금 안내(셋)와 측정 띠 면 정보 줄(하나)
-  "app/app.ts piece ' · '": 4,
+  // 둠: 상태 막대 고른 것 칸 · 자세히 · 측정 짝 · 잠금 안내(셋)
+  "app/app.ts piece ' · '": 3,
+  // 둠: 측정 띠 면 정보 줄(app.ts에서 옮김)과 고른 면들의 종류별 수 · 넓이 합(558차)
+  "app/facepick.ts piece ' · '": 2,
   // 둠: 스냅 짝 화살표(상태 막대·측정 띠)
   "app/app.ts piece ' → '": 2,
   // 뺌: 휴대폰 미디어 조건(CSS)
@@ -256,7 +258,8 @@ const JOINS: Record<string, number> = {
   "app/holesview.ts tmpl ' ('": 4,
   "app/holesview.ts tmpl ' / '": 1,
   "app/holesview.ts tmpl ' · '": 1,
-  "app/panelview.ts piece ' · '": 8,
+  // 558차: 고른 면들의 종류별 수 · 넓이 합과 원뿔의 전체 각 · 양 끝 지름 8 → 10
+  "app/panelview.ts piece ' · '": 10,
   "app/panelview.ts piece ' → '": 1,
   "app/panelview.ts tmpl ' · '": 9,
   // 둠: 이름이 같은 간섭 쌍의 자리 「윗조립 › 부품 · 자리」(549차 — partinfo.ts 경로와 같은 꼴, 파일 이름 사이), 가를 이름이 없을 때 차례 「이름 (2)」
@@ -324,11 +327,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 555차: 이은 조립의 파일 이름 나열(알림 · 정보 탭 — join.ts 2 · infoview 1, archive −1)과 번호 뒤 파일 이름 「#12 (bolt.stp)」(화면 · 측정 기록 · PMI CSV — tmpl 3), 맴도는 참조 「A → B」(tmpl 1) 130 → 136
   // 556차: 정보 탭의 모자란 부품 파일 나열(join 1) · GLB가 그물 이름에서 부품 이름을 떼는 자리(tmpl 1) 136 → 138
   // 557차: 구멍 표 — 줄 밑 낱말 사이(piece 2), CSV 머리 단위 · 단의 각(tmpl 「 (」 4), 찾는 수(「 / 」 1), 이름표(「 · 」 1) 138 → 146
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 146자리(piece 26·join 30·tmpl 90), 새 자리는 판정과 함께 표에', () => {
+  // 558차: 고른 면들의 값(piece 3) 146 → 149
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 149자리(piece 29·join 30·tmpl 90), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([26, 30, 90]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([29, 30, 90]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

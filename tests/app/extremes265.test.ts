@@ -73,6 +73,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/interference.ts': 4,
       'src/app/measure.ts': 1,
       'src/app/opennotice.ts': 3,
+      // 558차: 고른 면들의 크기(허용치의 바탕) — 넓이를 이 크기로 나눌 때 0이면 1로
+      'src/app/outline.ts': 3,
       'src/app/physics.ts': 2,
       'src/app/propsview.ts': 1,
       'src/app/stepText.ts': 2,

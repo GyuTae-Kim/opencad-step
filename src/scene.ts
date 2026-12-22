@@ -1711,13 +1711,15 @@ function scaleFaceTable(t: FaceTableData, k: number): FaceTableData {
 }
 
 
-/** 단위를 바꾼 그물의 모서리 표(반지름·중심·길이에 배율) — 배율을 곱하지 않은 칸까지 새 버퍼 하나에(534차 packTable) */
+/** 단위를 바꾼 그물의 모서리 표(반지름·중심·직선 끝점·길이에 배율) — 배율을 곱하지 않은 칸까지 새 버퍼 하나에(534차 packTable) */
 function scaleEdgeTable(t: EdgeTableData, k: number): EdgeTableData {
   const params = new Float64Array(t.params);
+  const line = EDGE_KINDS.indexOf('line');
   for (let i = 0; i < t.kinds.length; i++) {
     const o = i * EDGE_PARAMS;
     params[o] = params[o]! * k;
     params[o + 1] = params[o + 1]! * k;
+    if (t.kinds[i] === line) params[o + 2] = params[o + 2]! * k;
     for (let q = 5; q < 8; q++) params[o + q] = params[o + q]! * k;
   }
   const out: EdgeTableData = { ...t, params, length: t.length.map((x) => x * k) };

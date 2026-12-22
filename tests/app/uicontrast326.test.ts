@@ -410,7 +410,7 @@ describe('326차 강제 색(forced-colors: active) — 시스템 색 짝', () =>
       for (const [p, v] of b.decl) if (/color|background|border|outline|fill|stroke/.test(p) && /var\(|#|rgb|color-mix/.test(v)) bad.push(`${b.sels.join(', ')} { ${p}: ${v} } — 시스템 색 아님`);
     // 강제 색을 끈 칸(forced-color-adjust: none — 켬 단추)은 초점 바깥선 색도 작성자 색이 그대로라 시스템 색으로
     const off = FORCED_BLOCKS.filter((b) => b.decl.some(([p, v]) => p === 'forced-color-adjust' && v === 'none')).flatMap((b) => b.sels.filter((s) => !s.includes('::')));
-    if (off.length !== 4) bad.push(`강제 색을 끈 켬 단추 ${off.length}(넷이어야): ${off.join(', ')}`);
+    if (off.length !== 5) bad.push(`강제 색을 끈 켬 단추 ${off.length}(다섯이어야 — 558차 여러 면 고르기까지): ${off.join(', ')}`);
     for (const s of off) if (!SYS.test(lastWord(fval(`${s}:focus-visible`, ['outline', 'outline-color'])))) bad.push(`${s}:focus-visible 강제 색 초점 고리 색 없음`);
     // 바깥선이 아닌 초점(안쪽 그림자·막대·감싼 칸 테두리) — 강제 색은 그림자를 지운다 → 2px 시스템 색 바깥선
     for (const s of ['.menu-item:focus-visible', '.panel-resizer:focus-visible', '.tree-search:focus-within']) {
@@ -418,7 +418,7 @@ describe('326차 강제 색(forced-colors: active) — 시스템 색 짝', () =>
       if (!(px(o) >= 2) || !SYS.test(lastWord(o))) bad.push(`${s}: 강제 색 바깥선 ${o ?? '없음'}`);
     }
     // 바탕·안쪽 그림자로만 보이던 켬·고름·점(보통 색 — 위 (나) 표)은 강제 색에서 시스템 색 테두리·채움
-    for (const s of ['.btn.on:not(:disabled)', '.seg-btn.on', '.mb-btn.mb-lock.on', '.section-bar .icon-btn.on', '.tab.active', '.tree-row.sel', '.tree-row.part-sel', '.vgrid-row.sel', '.link-btn.sel', '.tree-row.match .tree-name::before', '.busy-fill']) {
+    for (const s of ['.btn.on:not(:disabled)', '.seg-btn.on', '.mb-btn.mb-lock.on', '.mb-btn.mb-many.on', '.section-bar .icon-btn.on', '.tab.active', '.tree-row.sel', '.tree-row.part-sel', '.vgrid-row.sel', '.link-btn.sel', '.tree-row.match .tree-name::before', '.busy-fill']) {
       const has = FORCED_BLOCKS.some((b) => b.sels.includes(s) && b.decl.some(([, v]) => v.split(/\s+/).some((w) => SYS.test(w))));
       if (!has) bad.push(`${s}: 강제 색 규칙 없음`);
     }

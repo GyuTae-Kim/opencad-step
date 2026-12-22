@@ -41,6 +41,7 @@ export function createDoc(name: string, size: number, res: ParseResult): StepDoc
     source: res.source ?? null,
     vis: createVisibility(layers, pmi),
     face: null,
+    faceSel: [],
     edge: null,
     ent: { picks: [], result: null },
     items: null,

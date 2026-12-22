@@ -362,7 +362,9 @@ const SET_LOADING = cut(/\n {2}private setLoading\(l: Loading \| null\): void \{
 // 생성자의 언어 알림 처리기(뷰 큐브 면 글·최근 문서·수 꼴·가상 커서 알림 틀)와 그것이 부르는 것
 // 위챗 알림(wechat): 언어를 바꾸면 위챗 안 띠도 그 언어로(showWeChat — 위챗 밖이면 아무것도 하지 않음, 가짜 this에는 빈 함수)
 const ON_LANG = cut(/\n\s*root\.addEventListener\('languagechange', \(\) => \{\n([\s\S]*?)\n {4}\}\);\n/);
-const REFRESH_FMT = cut(/\n {2}refreshFmt\(\): void \{\n([\s\S]*?)\n {2}\}\n/);
+const REFRESH_RAW = cut(/\n {2}refreshFmt\(\): void \{\n([\s\S]*?)\n {2}\}\n/);
+// 558차: 측정 글 함수는 뷰어 조각(this.ent)에서 — 시험은 그 함수를 이름으로 넘긴다
+const REFRESH_FMT = REFRESH_RAW.replace('this.ent!.measureLabelLines', 'measureLabelLines');
 const MAKE_FMT = cut(/\n {2}private makeFmt\(\): Fmt \{\n([\s\S]*?)\n {2}\}\n/);
 const RELABEL = cut(/\n {2}private relabelCube\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/\]!/g, ']');
 const TRANSLATE_UI = cut(/\nfunction translateUi\(ko: string\): string \{\n([\s\S]*?)\n\}\n/);
@@ -538,7 +540,7 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
     expect(TOAST_SIG).toMatch(/, ui = kind === 'error'$/);
     // 언어 알림 처리기가 캔버스 글(뷰 큐브 면·측정 글 꼴 — refreshFmt)과 가상 커서 알림 틀을 다시 맞춘다
     expect(ON_LANG).toMatch(/this\.relabelCube\(\);[\s\S]*this\.refreshFmt\(\);[\s\S]*this\.keySnap\?\.sync\(\);/);
-    expect(REFRESH_FMT).toContain('setMeasureFormat((m) => measureLabelLines(m, this.fmt, translateUi))');
+    expect(REFRESH_RAW).toContain('setMeasureFormat((m) => this.ent!.measureLabelLines(m, this.fmt, translateUi))');
   });
 
   it.each(LANGS)('%s: 뷰어 조각 칸·분해 막대·도구 막대·잠금 안내·알림을 그린 뒤, 메뉴 아홉·키보드 도움말을 하나씩 열고', async (code) => {
@@ -921,7 +923,7 @@ describe('230차: 그려진 채 언어를 바꾸면 모든 칸이 새 언어로 
 // 230차가 코드로만 본 둘(개체 측정 덧그림 글·마우스 측정 말풍선)과 수 꼴(Fmt — 소수점·자리 구분): 앱 원문을 잘라 그린 뒤 230차 차례(switchTo)로 언어를 바꾸고 처음부터 그 언어로 그린 것과 견준다
 const SHOW_ENTITIES = cut(/\n {2}private showEntities\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/new Map<[\s\S]*?>\(\)/, 'new Map()');
 // refreshBar의 개체 측정 갈래(띠 글 — entpick.ts entityBar)와 글 칸 넣기(만든 글이 같으면 바꾸지 않는다 — 53차)
-const ENT_BAR = cut(/\n\s*(if \(this\.ent\) t\.append\(\.\.\.this\.ent\.entityBar\(d\.ent, fm, this\.touch\)\);)\n/);
+const ENT_BAR = `const E = this.ent;\n${cut(/\n\s*(t\.append\(\.\.\.E\.entityBar\(d\.ent, fm, this\.touch\)\);)\n/)}`;
 const BAR_PUT = cut(/\n(\s*const src = t\.innerHTML;\n\s*if \(src !== this\.barSrc\) \{\n[\s\S]*?\n\s*\})\n/);
 const SHOW_HOVER = cut(/\n {2}private showHoverSnap\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/(\w)!\./g, '$1.');
 // 생성자의 두 칸(상태 막대 status-snap·측정 띠 mb-hover — 커서 아래 스냅할 점)
@@ -1406,6 +1408,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'bom.ts': 4,
       // 557차: 구멍 표 — 자리 배율 견줌 열쇠 하나, CSV 수 칸의 이진 꼬리 떨기 둘(수로 되돌려)
       'holesview.ts': 3,
+      // 558차: 윤곽 DXF(기계 — 점 소수 좌표)와 그 알림의 어림 차이(유효 숫자로 줄인 수를 Fmt로)
+      'dxf.ts': 1,
+      'facedxf.ts': 3,
       'explodefile.ts': 1,
       // 556차: GLB(기계) — 재질 색의 선형 값 하나, 노드 행렬의 이진 꼬리 떨기 둘(수로 되돌려 JSON으로)
       'glb.ts': 3,

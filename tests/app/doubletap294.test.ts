@@ -79,7 +79,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
     // 511차: panelview.ts 6 → 7(긴 목록 「N줄 더 보기」 — 누를 때마다 새 단추라 두 번 누름의 둘째는 다음 줄들, 잃는 것 없음)
     // 548차: panelview.ts 7 → 8(간섭 쌍 목록 keydown — ↑↓·Home·End가 초점만 옮김, 누르기 아님)
     // 556차: app.ts 듣기 60 → 61(부품 파일 더하기의 멈춤 신호 abort — 따로 띄운 워커를 끝냄, 누르기 아님)
-    expect(got).toEqual({ bad: [], once: [15, 1], listen: [61, 6, 5, 6, 18, 8], ro: 1 });
+    // 558차: app.ts 듣기 61 → 59(면 띠 단추 둘은 뷰어 조각 facepick.ts FaceBar로 — 생성자 한 번)
+    expect(got).toEqual({ bad: [], once: [15, 1], listen: [59, 6, 5, 6, 18, 8], ro: 1 });
   });
 });
 

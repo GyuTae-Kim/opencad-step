@@ -75,6 +75,8 @@ export interface ToolbarHost {
   readonly pickUnit: PickUnit;
   /** 여러 개 고르기(누를 때마다 더하고 빼기) */
   readonly multiPick: boolean;
+  /** 558차: 여러 면 고르기(면 고르기 안에서) */
+  readonly faceAdding?: boolean;
   /** 단면 축(꺼져 있거나 면 단면이면 null) */
   readonly sectionAxis: SectionAxis | null;
   /** 단면이 켜져 있는지(면 단면 포함) */
@@ -231,7 +233,7 @@ export class Toolbar {
           pick.el,
           [
             ...PICK_UNITS.map(([u, label]): MenuItem => ({ label, ...(u === 'face' ? { hint: 'Alt' } : {}), checked: H.pickUnit === u, run: () => H.setPickUnit(u) })),
-            { label: '여러 개 고르기', checked: H.multiPick, toggle: true, sep: true, disabled: H.pickUnit === 'face', run: () => H.toggleMultiPick() },
+            { label: '여러 개 고르기', checked: H.multiPick || !!H.faceAdding, toggle: true, sep: true, run: () => H.toggleMultiPick() },
           ],
           '고르기',
         ),

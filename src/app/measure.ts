@@ -70,7 +70,7 @@ export interface FaceSummary {
 }
 
 /**
- * 고른 면의 주요 치수: 원기둥·구는 지름(Ø)과 반지름, 원환은 큰 반지름(R)과 작은 반지름, 원뿔은 반각,
+ * 고른 면의 주요 치수: 원기둥·구는 지름(Ø)과 반지름, 원환은 큰 반지름(R)과 작은 반지름, 원뿔은 반각·전체 각과 양 끝 지름(558차),
  * 그 밖(평면·곡면)은 둘레. 넓이는 늘 보인다. B-rep에서 정확히 구하지 못한 넓이·둘레(B-스플라인 등)는 "≈"를 붙인다.
  */
 export function faceSummary(fp: FacePick, f: Fmt): FaceSummary {
@@ -83,12 +83,17 @@ export function faceSummary(fp: FacePick, f: Fmt): FaceSummary {
   } else if (fp.kind === 'torus' && r !== undefined) {
     main = `R${f.len(r)}`;
     if (fp.minorRadius !== undefined) facts.push(['작은 반지름', f.len(fp.minorRadius)]);
-  } else if (fp.kind === 'cone' && fp.halfAngleDeg !== undefined) facts.push(['반각', f.deg(fp.halfAngleDeg)]);
+  } else if (fp.kind === 'cone' && fp.halfAngleDeg !== undefined) facts.push(['반각', f.deg(fp.halfAngleDeg)], ...coneFacts(fp, f));
   // 정확하지 않은(화면용 삼각형으로 잰) 값은 ≈
   const approx = fp.exact ? '' : '≈ ';
   facts.push(['넓이', `${approx}${f.area(fp.area)}`]);
   if (!main && fp.kind !== 'cone') facts.push(['둘레', `${approx}${f.len(fp.perimeter)}`]);
   return { kind: faceKindLabel(fp.kind), main, facts };
+}
+
+/** 원뿔 면의 전체 각과 양 끝 지름(카운터싱크는 전체 각으로 적는다). 끝이 원이 아니면 각만 */
+export function coneFacts(fp: FacePick, f: Fmt): [string, string][] {
+  return [['전체 각', f.deg(fp.halfAngleDeg! * 2)], ...(fp.endRadii ? [['양 끝 지름', fp.endRadii.map((r) => `Ø${f.len(r * 2)}`).join(' – ')] as [string, string]] : [])];
 }
 
 /** 모서리 이름: 한 바퀴 원은 "원 모서리", 그 밖은 종류 이름 */

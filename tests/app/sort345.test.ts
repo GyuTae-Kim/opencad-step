@@ -41,11 +41,14 @@ const SORT_LINES: Record<string, number> = {
   'src/app/explodefile.ts': 1,
   'src/app/explodesnap.ts': 2,
   'src/app/explodetweak.ts': 1,
+  // 558차: 고른 면들의 종류별 수(많은 것부터 — 띠 · 패널의 짧은 줄)와 윤곽 고리 차례(파일)
+  'src/app/facefacts.ts': 1,
   'src/app/facesnap.ts': 2,
   // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부)
   'src/app/holes.ts': 3,
   'src/app/holesview.ts': 1,
   'src/app/interference.ts': 5,
+  'src/app/outline.ts': 1,
   'src/app/overlap.ts': 1,
   'src/app/physics.ts': 1,
   'src/app/protocol.ts': 1,
@@ -79,14 +82,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(66줄)와 같고, 사람에게 보이는 목록을 세우는 여덟 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(68줄)와 같고, 사람에게 보이는 목록을 세우는 여덟 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(66);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(68);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

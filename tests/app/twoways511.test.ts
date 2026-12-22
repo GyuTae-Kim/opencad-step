@@ -1164,8 +1164,9 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
         if (rows.length !== kinds.length + 1 || rows.some((r) => r.length !== head.length)) got.push(`${unit}: 줄 ${rows.length} · 칸 ${rows.map((r) => r.length).join(',')}`);
         const unitOf = (i: number): string => /\(([^)]*)\)$/.exec(head[i]!)?.[1] ?? '';
         // 띠에 보이는 치수(주요 치수 Ø · R, 반각, 작은 반지름, 넓이, 둘레 — 없으면 「-」)와 CSV 줄을 같은 꼴로 옮긴 것
+        // 558차: 원뿔의 양 끝 지름(「Ø0 – Ø16 mm」)은 주요 치수가 아니다
         const facts = (s: string): string[] =>
-          [/(Ø|R)[\d.,]+ (mm|in)/, /반각 [\d.,]+°/, /작은 반지름 [\d.,]+ (mm|in)/, /넓이 (≈ )?[\d.,]+ (mm|in)²/, /둘레 (≈ )?[\d.,]+ (mm|in)/].map((re) => re.exec(s)?.[0] ?? '-');
+          [/(?<!지름 |– )(Ø|R)[\d.,]+ (mm|in)/, /반각 [\d.,]+°/, /작은 반지름 [\d.,]+ (mm|in)/, /넓이 (≈ )?[\d.,]+ (mm|in)²/, /둘레 (≈ )?[\d.,]+ (mm|in)/].map((re) => re.exec(s)?.[0] ?? '-');
         const n = (cell: string): string => `${cell.startsWith('≈') ? '≈ ' : ''}${own.fmt.num(Number(cell.replace('≈', '')))}`;
         rows.slice(1).forEach((r, i) => {
           const shown = facts(band[i]!);
