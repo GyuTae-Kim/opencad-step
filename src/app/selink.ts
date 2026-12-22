@@ -14,8 +14,11 @@ import { nodeItems, productAt, pushAll, subtreeItemIds, type ProductNode } from 
 /** 보기 링크의 고른 것 글 길이 한도(낱말과 쉼표) */
 export const SEL_MAX_CHARS = 1500;
 
-/** 고른 항목 id → 나무 자리 낱말(나무 차례, 통째 고른 마디는 묶고 이웃은 줄여 쓴다) */
-export function selectionTokens(roots: readonly ProductNode[], ids: readonly string[]): string[] {
+/**
+ * 고른 항목 id → 나무 자리 낱말(나무 차례, 통째 고른 마디는 묶고 이웃은 줄여 쓴다).
+ * 540차: body면 바디 하나로 고른 것이라 마디로 묶지 않는다 — 전에는 바디가 하나뿐인 부품의 바디가 `0/1`이 되어 받는 쪽이 부품을 골랐다(이제 `0/1.1`)
+ */
+export function selectionTokens(roots: readonly ProductNode[], ids: readonly string[], body = false): string[] {
   const set = new Set(ids);
   const visit = (n: ProductNode, key: string): { full: boolean; any: boolean; out: string[] } => {
     const out: string[] = [];
@@ -33,7 +36,7 @@ export function selectionTokens(roots: readonly ProductNode[], ids: readonly str
       any ||= r.any;
       pushAll(out, r.out);
     });
-    return full && any ? { full, any, out: [key] } : { full, any, out };
+    return full && any && !body ? { full, any, out: [key] } : { full, any, out };
   };
   const tokens: string[] = [];
   roots.forEach((r, i) => pushAll(tokens, visit(r, String(i)).out));
