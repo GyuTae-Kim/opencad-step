@@ -1461,8 +1461,8 @@
   "파일이 적은 무게중심": "Schwerpunkt laut Datei",
   "파일이 숨긴 형상이 빠져 견주지 않음": "Nicht verglichen: von der Datei ausgeblendete Formen fehlen",
   "형상이 다른 파일에 있어 견주지 않음": "Nicht verglichen: Die Geometrie liegt in einer anderen Datei",
-  "닫힌 입체가 없어 견주지 않음": "Nicht verglichen: kein geschlossener Körper vorhanden",
+  "닫힌 입체가 없어 견주지 않음": "Nicht verglichen: kein geschlossener Volumenkörper vorhanden",
   "그린 면이 없어 견주지 않음": "Nicht verglichen: keine Flächen dargestellt",
-  "닫힌 입체와 열린 면이 섞여 견주지 않음": "Nicht verglichen: geschlossene Körper und offene Flächen sind gemischt",
+  "닫힌 입체와 열린 면이 섞여 견주지 않음": "Nicht verglichen: geschlossene Volumenkörper und offene Flächen sind gemischt",
   "「파일이 적은」 값은 이 파일을 만든 프로그램이 함께 적은 검증 값입니다. 차가 0.01%(무게중심은 외형 크기의 0.01%)와 셈한 값의 어림 오차 안이면 같음으로 봅니다.": "Werte „laut Datei“ sind Prüfwerte, die das erzeugende Programm in diese Datei geschrieben hat. Sie gelten als übereinstimmend, wenn die Abweichung innerhalb von 0,01% (beim Schwerpunkt 0,01% der Gesamtgröße) zuzüglich des geschätzten Fehlers des berechneten Werts liegt."
 }

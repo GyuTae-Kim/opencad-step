@@ -39,7 +39,7 @@ const textOf = (f: string): string => {
 
 const APP = 'src/app/app.ts';
 const CLIENT = 'src/app/client.ts';
-const DOC = 'src/app/doc.ts';
+const DOC = 'src/app/docmake.ts'; // 555차: 문서 만들기는 doc.ts에서 옮김
 const DOM = 'src/app/dom.ts';
 const ENTPICK = 'src/app/entpick.ts';
 const EXPT = 'src/app/explodetool.ts';

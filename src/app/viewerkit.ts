@@ -43,6 +43,8 @@ export { TouchAim } from './aim';
 // 553차: 부품표 CSV 줄(bom.ts — 속성 탭과 같은 물리 속성 계산을 쓴다)
 export { bomRows } from './bom';
 export { contextAt, contextItems } from './ctxmenu';
+// 555차: 해석 결과 → 문서 상태(docmake.ts — doc.ts에서 옮김, 뷰어를 만든 뒤에만 만든다)
+export { createDoc } from './docmake';
 export * from './entpick';
 // 279차: 내려받기·공유 파일 이름(filename.ts — 그림 저장·STL/OBJ·CSV 이름의 줄기 다듬기, 문서가 있어야 만든다 — 첫 화면 JS 밖)
 export { imageFileName, safeFileName } from './filename';

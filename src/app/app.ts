@@ -29,7 +29,7 @@ import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextF
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
-import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, fileLayers, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
+import { applyDocProps, bodyTitle, carryDocState, docStatus, fileLayers, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
@@ -1236,7 +1236,7 @@ export class StepApp {
       if (seq !== this.loadSeq) return false;
       await this.ensureViewer();
       if (seq !== this.loadSeq) return false;
-      const doc = createDoc(name, size, res);
+      const doc = this.ent!.createDoc(name, size, res);
       if (kept) doc.original = kept;
       if (res.surfaces) this.surfDocs.add(doc);
       this.showDoc(doc, carry, dlg);

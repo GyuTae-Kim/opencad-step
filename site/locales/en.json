@@ -1458,11 +1458,11 @@
   "화면용 삼각형으로 잰 값과 {0} 떨어짐": "{0} from the value measured from display triangles",
   "파일이 적은 부피": "Volume in file",
   "파일이 적은 겉넓이": "Surface area in file",
-  "파일이 적은 무게중심": "Centroid in file",
+  "파일이 적은 무게중심": "Center of mass in file",
   "파일이 숨긴 형상이 빠져 견주지 않음": "Not compared: shapes hidden by the file are left out",
   "형상이 다른 파일에 있어 견주지 않음": "Not compared: the geometry is in another file",
   "닫힌 입체가 없어 견주지 않음": "Not compared: there is no closed solid",
   "그린 면이 없어 견주지 않음": "Not compared: no faces are drawn",
   "닫힌 입체와 열린 면이 섞여 견주지 않음": "Not compared: closed solids and open faces are mixed",
-  "「파일이 적은」 값은 이 파일을 만든 프로그램이 함께 적은 검증 값입니다. 차가 0.01%(무게중심은 외형 크기의 0.01%)와 셈한 값의 어림 오차 안이면 같음으로 봅니다.": "Values “in file” are validation values written by the program that created this file. They count as matching when the difference is within 0.01% (for the centroid, 0.01% of the overall size) plus the estimated error of the calculated value."
+  "「파일이 적은」 값은 이 파일을 만든 프로그램이 함께 적은 검증 값입니다. 차가 0.01%(무게중심은 외형 크기의 0.01%)와 셈한 값의 어림 오차 안이면 같음으로 봅니다.": "Values “in file” are validation values written by the program that created this file. They count as matching when the difference is within 0.01% (for the center of mass, 0.01% of the overall size) plus the estimated error of the calculated value."
 }

@@ -15,7 +15,7 @@
  *   형상을 모두 숨긴 파일은 앱 열기처럼 숨긴 형상을 그대로 바꾸고 그렇게 알린다(job.ts). 552차: options.hidden(「숨긴 형상도 넣기」)이면 숨긴 형상 · 레이어의 그물도 넣는다.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
-import { createVisibility, stepLayers, stepProducts } from '../app/doc';
+import { createVisibility, stepLayers, stepProducts } from '../app/docmake';
 import { farShift, meshesToObj, meshesToStl } from '../app/export';
 import { joinedNote, joinedParts } from '../app/entityid';
 import { parseStepFile } from '../app/job';
