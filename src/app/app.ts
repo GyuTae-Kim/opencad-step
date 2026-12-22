@@ -1950,8 +1950,7 @@ export class StepApp {
     const ranges = faceRangesByStepId(d.faces, d.scene.meshes.map((m) => m.id), stepIds);
     if (!ranges.size) {
       // 551차: 숨긴 부품의 면일 수 있다
-      const gone = this.ent!.fileHiddenNote(d);
-      this.toastHidden('이 PMI에 이어진 면을 화면에서 찾지 못했습니다.', ...(gone ? [gone] : []));
+      this.toastHidden('이 PMI에 이어진 면을 화면에서 찾지 못했습니다.', ...this.ent!.leftOut(d));
       return false;
     }
     const ids = [...ranges.keys()];
@@ -3275,8 +3274,7 @@ export class StepApp {
     const far = shift && x.farNote(shift);
     // 551차: 내보낸 범위(모두 · 고른 부품)에 파일이 숨긴 형상이 있으면 뺐다고(격리 중이거나 여러 개를 고른 것이면 고른 만큼이라 말하지 않는다)
     const at = pick && d.selKey ? productAt(d.products, d.selKey) : null;
-    const gone = this.ent!.fileHiddenNote(d, at ? [at] : pick || d.vis.isolated ? [] : d.products);
-    const notes = [...(far ? [far] : []), ...x.viewNotes(!!v.section, d.explode > 0), ...(gone ? [gone] : [])];
+    const notes = [...(far ? [far] : []), ...x.viewNotes(!!v.section, d.explode > 0), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
     this.toast(notes.length ? [done, ...notes] : done, far ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 

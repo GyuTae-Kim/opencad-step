@@ -90,10 +90,10 @@ const REFS = [
  * 만드는 자리 22(번호 꼴: app descIds·dialog hints·explodebar distErrors, 차례 꼴: tree-label·pmi-sem) — 파일 주소로 열기: 주소 칸 안내·까닭 글(app descIds 꼴) 둘 더.
  * 478차: 23(explodebar.ts 1 → 2 — 단위 글 explode-unit-N h() 줄; 거리 칸 id explode-num-N은 여러 줄 h() 자료라 셈 밖, 같은 distErrors 번호)
  */
-const MAKES = ['app.ts 5', 'dialog.ts 2', 'explodebar.ts 2', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 5'];
+const MAKES = ['app.ts 5', 'dialog.ts 2', 'explodebar.ts 2', 'panel.ts 3', 'pmiview.ts 3', 'sectionbar.ts 3', 'toolbar.ts 1', 'treeview.ts 6'];
 
 describe('337차 (가) id 참조 표(정적 — src/app, 주석 줄 뺌)', () => {
-  it('가리키는 자리 22(478차 — 전 21, 분해 거리 칸 이름 +1)·만드는 자리 24(478차 +1, 550차 파일이 숨긴 줄의 「숨김」 칩 +1 — 그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
+  it('가리키는 자리 22(478차 — 전 21, 분해 거리 칸 이름 +1)·만드는 자리 25(478차 +1, 550차 파일이 숨긴 줄의 「숨김」 칩 +1, 554차 「다른 파일」 칩 +1 — 그 밖 for·list·headers·form·popovertarget 0), site-kit id 셋은 앱 소스에 없음', () => {
     const s = staticTable();
     expect.soft(s.refs, JSON.stringify(s.refs)).toEqual(REFS);
     expect.soft(s.makes, JSON.stringify(s.makes)).toEqual(MAKES);

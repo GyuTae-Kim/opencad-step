@@ -16,7 +16,7 @@ import { faceKindLabel, type FacePick } from './faces';
 import { fmtCount } from './format';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
-import { fileHiddenNote, MANY_LAYERS } from './looks';
+import { leftOut, MANY_LAYERS } from './looks';
 import { markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
 import { snapPair } from './snap';
@@ -254,8 +254,7 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     if (r.volumes?.left) kids.push(h('p', { class: 'hint' }, `시간 한도로 ${fmtCount(r.volumes.left)}쌍은 겹친 부피를 구하지 못했습니다.`));
     if (st.stopped) kids.push(h('p', { class: 'hint' }, '겹친 부피 계산을 멈췄습니다.'));
     // 551차: 검사한 것은 그린 부품뿐이다
-    const gone = fileHiddenNote(d);
-    if (gone) kids.push(h('p', { class: 'hint' }, gone));
+    for (const t of leftOut(d)) kids.push(h('p', { class: 'hint' }, t));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));
   }
   const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));

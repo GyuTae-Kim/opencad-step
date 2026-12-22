@@ -15,6 +15,7 @@ import { boundedSurfaces, BrepMesher, EDGE_KINDS, EDGE_PARAMS, type EdgeTableDat
 import { scaleCurveRecords } from './edgecurve';
 import { Geometry, MAX_COORD } from './geometry';
 import { readLayers } from './layers';
+import { type ExternalFile, outsideWarning, readExternalFiles, uriFile } from './extfiles';
 import { ALL_HIDDEN, TRUNCATED_WARNING } from './messages';
 import { frameMatrix, identity, invert, isIdentity, makeFrame, type M4, mul, normalize, transformPoint, type V3 } from './math';
 import { isA, num, partOf, refId, refList, StepFile, StepRef, text } from './part21';
@@ -26,7 +27,7 @@ import type { Surface } from './surfaces';
 import type { GlyphSource } from './strokefont';
 import { atPlace, readProductProps, type StepProductProps } from './props';
 import { readSavedViews } from './savedviews';
-import { type ContextColor, readStyles } from './styles';
+import { type ContextColor, overColor, readStyles } from './styles';
 import { type ContextUnits, contextUnits, DEFAULT_UNITS, oldSceneUnitOf, sceneUnitMm, sceneUnitOf } from './units';
 import { isWireItemType, type WireGeom, WireSampler } from './wire';
 
@@ -107,6 +108,8 @@ export interface StepProductNode {
   lineIds?: string[];
   /** 550차: 이 자리에서 파일이 숨겨(INVISIBILITY) 그리지 않은 입체 · 면 형상 수. 숨긴 것이 선 형상뿐이면 0, 없으면 칸도 없다 — 화면이 이름만 남은 까닭을 말한다 */
   hidden?: number;
+  /** 554차: 이 자리와 그 아래에 형상이 없고 파일이 그 형상을 다른 파일에 있다고 적었으면 그 파일들(외부 참조 — extfiles.ts). 그 아래 마디에는 따로 적지 않는다 */
+  files?: ExternalFile[];
   children: StepProductNode[];
   /** 제품 속성(설명·판·재질·밀도·사용자 속성) — 있을 때만, 같은 제품의 자리끼리 함께 쓴다 */
   props?: StepProductProps;
@@ -470,6 +473,9 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const id = prod ? text(prod.args[0]) : '';
     let name = prod ? text(prod.args[1]) : '';
     if (!name) name = id || (e ? text(e.args[1]) || text(e.args[0]) : '');
+    // 554차: 다른 파일의 개체를 가리킨 부품(셋째 판 REFERENCE 절)은 그 파일 이름으로 — 전에는 아래 길로 이 조립 파일의 이름이 붙었다
+    const uri = e ? undefined : f.references.get(pd);
+    if (uri !== undefined) name = uriFile(uri)?.name ?? uri;
     // 이름이 비면 표현 이름, 그다음 파일 머리 이름
     if (!name) for (const r of pdReps.get(pd) ?? []) if (!name) name = text(f.get(r)?.args[0]);
     if (!name) name = baseName(f.header.name);
@@ -617,7 +623,11 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       if (!ic || !mp) return null;
       return mul(mp, ic);
     }
-    return placement(opId, childReps.includes(r1) ? u1 : u2);
+    // 554차: 변환 연산자는 rep_1의 좌표를 rep_2의 좌표로 옮긴다 — 원점의 길이 단위는 rep_2의 것이고, 관계가 뒤집혔으면(rep_1이 부모) 거꾸로 푼다
+    // (근거: OCCT STEPControl_ActorRead ComputeSRRWT를 읽음 — Rep2의 단위로 읽고 뒤집힌 관계면 Trsf.Inverted). 전에는 자식의 단위로 읽어 mm 조립의 인치 부품이
+    // 25.4배 먼 자리에 놓였고, 뒤집힌 관계는 거꾸로 옮겼다
+    const m = placement(opId, u2);
+    return m && !childReps.includes(r1) && (childReps.includes(r2) || parentReps.includes(r1)) ? invert(m) : m;
   };
 
   // ── 자리별 색 덮어쓰기(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM) ──
@@ -651,9 +661,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     l.push({ c, need, places: new Set(need.map((x) => relNauo.get(x) ?? x)).size });
   }
   for (const l of overridesOf.values()) if (l.length > 1) l.sort((a, b) => b.places - a.places || b.c.rank - a.c.rank);
-  /** 색 없이 투명도만 덮어쓴 것(top)은 그 아래 덮어쓰기(low)의 색 위에 — 전에는 자리별 색까지 파일 색으로 되돌렸다 */
-  const over = (top: ContextColor | undefined, low: ContextColor | undefined): ContextColor | undefined =>
-    top && low?.color && !top.color ? { ...top, color: low.color, alpha: Math.min(top.alpha, low.alpha) } : (top ?? low);
+  const over = overColor;
   /** 이 자리에서 항목(표현·형상 항목)에 쓸 덮어쓰기: 길이 맞는 것 가운데 좁은 것 먼저, 없으면 길과 상관없는 것 */
   const contextOverride = (item: number): ContextColor | undefined => {
     const l = overridesOf.get(item);
@@ -662,7 +670,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       for (const o of l) {
         if (!o.need.every((x) => onPath.has(x))) continue;
         got = over(got, o.c);
-        if (o.c.color) break;
+        if (o.c.color && !o.c.sides?.some((s) => !s?.color)) break;
       }
     return got;
   };
@@ -849,10 +857,19 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       // 544차: 닫힌 입체라도 거울 배치면 양면 — 코어는 행렬이 감기를 뒤집어도 감기로 뒷면을 버려, 앞면이 사라지고 속만 보였다
       doubleSided: !m.closed || mirrored(matrix),
     };
-    if (m.colors && !ov?.color) mesh.colors = m.colors;
-    const painted = paintFaces(m, color, ov);
+    // 554차: 두 쪽 색이 다른 곡면 묶음(backColor)에서 한쪽만 적었거나 두 쪽을 달리 적은 덮어쓰기는 쪽마다 — 전에는 앞면만 덮은 양식(.POSITIVE.)이 뒷면 색까지 지웠다.
+    // 면마다 앞뒤가 섞여 뒤집힌 묶음(sided 없음)은 뒷면 색이 그물마다 하나라 가를 수 없어 처음 적힌 색 하나로
+    const two = m.backColor && m.sided && ov?.sides ? (m.sided < 0 ? ([ov.sides[1], ov.sides[0]] as const) : ov.sides) : null;
+    const front = two ? (two[0] ? { ...ov!, color: two[0].color, alpha: two[0].alpha } : undefined) : ov;
+    if (two) mesh.color = front?.color ? [front.color[0], front.color[1], front.color[2], Math.min(front.color[3], front.alpha)] : front ? [base[0], base[1], base[2], Math.min(base[3], front.alpha)] : base;
+    if (m.colors && !front?.color) mesh.colors = m.colors;
+    const painted = paintFaces(m, mesh.color as Rgba, front);
     if (painted) mesh.colors = painted;
-    if (m.backColor && !ov?.color) mesh.backColor = ov ? [m.backColor[0], m.backColor[1], m.backColor[2], Math.min(m.backColor[3], ov.alpha)] : m.backColor;
+    const behind = two ? two[1] : ov;
+    if (m.backColor && (two || !ov?.color)) {
+      const c = behind?.color ?? m.backColor;
+      mesh.backColor = behind ? [c[0], c[1], c[2], Math.min(c[3] ?? 1, behind.alpha)] : m.backColor;
+    }
     if (opts.edges !== false && m.edges.length) mesh.edges = m.edges;
     // B-rep 면 그물: 와이어프레임·숨은선에 삼각형 변을 그리지 않고 B-rep 모서리만(코어 0.7.1) — 모서리 없는 매끈한 닫힌 면(원환 고리 등)이
     // 숨은선에서 촘촘한 삼각형 그물로 보이지 않게. 모서리 선을 끈 해석(edges: false)·삼각형 형식·다각 고리 면은 삼각형 변 그대로
@@ -1133,7 +1150,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       node.children.push(child);
       // 405차: 자리 변환을 읽지 못한 쓰임은 마디(이름)만 남기고 그 아래 형상은 빼서 「읽지 못해 뺀 부분」에 센다(전: 부모 원점에 말없이)
       if (!T) {
-        partErrors++;
+        // 554차: 다른 파일의 개체인 부품은 배치도 그 파일에 있어 읽을 것이 없다
+        if (!f.references.has(use.child)) partErrors++;
         visitLost(use.child, child, depth + 1);
         continue;
       }
@@ -1178,6 +1196,25 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     const node = makeNode(pd);
     products.push(node);
     visitPd(pd, identity(), node, 0, undefined);
+  }
+  // 554차: 형상이 다른 파일에 있는 부품 — 형상(그리지 못한 것 · 숨긴 것 포함)이 있는 마디나 그 아래에 있는 마디에는 적지 않는다(도면 · CAD 원본을 가리키는 문서일 뿐)
+  const outside = guard(new Map<number, ExternalFile[]>(), () => {
+    const ownerOf = (r: number): number | undefined => repOwner.get(r) ?? linkedReps([r], undefined).flatMap((x) => srrLinks.get(x) ?? []).map((x) => repOwner.get(x)).find((x) => x !== undefined);
+    return readExternalFiles(f, ownerOf);
+  });
+  const outsideParts = new Map<number, { name: string; files: ExternalFile[] }>();
+  if (outside.size) {
+    const shaped = (pd: number): boolean => repsOfPd(pd).some((r) => rep(r)?.items.some((it) => isMeshableType(f.typeOf(it)) || f.typeOf(it) === 'MAPPED_ITEM' || isWireItemType(f, it)));
+    const tell = (n: StepProductNode): boolean => {
+      let has = n.meshIds.length > 0 || !!n.lineIds || n.hidden !== undefined || shaped(n.def!);
+      for (const c of n.children) if (tell(c)) has = true;
+      const files = has ? undefined : outside.get(n.def!);
+      if (!files) return has;
+      n.files = files;
+      outsideParts.set(n.def!, { name: n.name, files });
+      return true;
+    };
+    products.forEach(tell);
   }
   // 429차: 깊이 상한에서 멈춘 제품 정의와 그 아래 제품 정의 — 놓인 자리가 없으니 그 PMI·보기는 원점에 놓지 않고, 그 표현은 구조 밖 형상으로 원점에 그리지 않는다(깊이 경고에 셈)
   const deepBelow = new Set<number>();
@@ -1546,6 +1583,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
   const skippedSurf = wire.skipped.get('곡면') ?? 0;
   if (skippedSurf) warnings.push(`선 형상 묶음 안의 곡면 ${skippedSurf}개는 그리지 않았다(경계가 없는 곡면)`);
   if (pmiText) warnings.push(`PMI 글자(ANNOTATION_TEXT 등) ${pmiText}개는 그리지 못했다(글이 비었거나 배치가 없음)`);
+  if (outsideParts.size) warnings.push(outsideWarning([...outsideParts.values()]));
   if (capped) warnings.push(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`);
   // 429차: 조립 깊이 상한(32단)에서 멈춘 자리(제품·사상 항목)와 그 아래 부품의 PMI·저장된 보기 — 전에는 말없이 빠지고 PMI는 원점에 그려졌다
   if (deepCut) warnings.push(`조립 깊이가 32단을 넘는 자리 ${deepCut}곳은 놓지 않았다(형상·PMI)`);

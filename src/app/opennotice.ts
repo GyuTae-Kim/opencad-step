@@ -7,8 +7,9 @@
  * 61차: 코어가 장면을 받을 때 깨진 입력을 빼거나 고쳐 그린 알림(코어 0.50.0 onSceneIssues)도 경고 목록에 한 줄씩(sceneIssueLines — 종류마다 묶어서)
  */
 import type { SceneIssue, SceneIssueCode } from 'opencad-viewer3d';
-import { ALL_SHOWN, TRUNCATED_WARNING } from '../messages';
+import { ALL_SHOWN, OUTSIDE, TRUNCATED_WARNING, ZIP_ASSEMBLY } from '../messages';
 import { fmtCount } from './format';
+import { clipText } from './ftext';
 
 /** 코어 장면 알림 종류 → 경고 묶음(값을 기본값으로 그린 종류는 하나로) */
 const ISSUE_GROUP: Record<SceneIssueCode, 'placement' | 'positions' | 'indices' | 'value' | 'duplicate-id' | 'bounds'> = {
@@ -61,6 +62,9 @@ export function openNotice(warnings: readonly string[]): { text: string; ms: num
     const m = /^조립 자리가 (\d+)개를 넘어/.exec(w);
     if (m) return { text: `조립 자리가 ${fmtCount(Number(m[1]))}개를 넘어 앞부분만 보입니다 — 같은 하위 조립을 층마다 거듭 쓴 파일일 수 있습니다(패널의 "정보" 탭).`, ms: 8000 };
   }
+  // 554차: 형상이 다른 파일에 있는 부품 · ZIP 안에 따로 있는 조립 파일은 수가 아니라 이름까지 — 전에는 말없이 빠지거나 부품 하나만 열렸다. 긴 목록의 나머지는 정보 탭에
+  const names = [OUTSIDE, ZIP_ASSEMBLY].map((s) => warnings.find((w) => w.startsWith(s))).find((w) => w);
+  if (names) return { text: clipText(names, 300), ms: 10000 };
   // 551차: 숨긴 형상만 든 파일을 그대로 보인 것은 수가 아니라 그 글로
   if (warnings.includes(ALL_SHOWN)) return { text: ALL_SHOWN, ms: 8000 };
   return warnings.length ? { text: `해석기 경고 ${fmtCount(warnings.length)}개 — 패널의 "정보" 탭에서 볼 수 있습니다.`, ms: 3500 } : null;

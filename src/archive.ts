@@ -11,6 +11,8 @@
  *   압축 바이트는 64 KiB씩 넣는다(브라우저 DecompressionStream이 넣은 조각 하나를 한꺼번에 풀어 줄 세우므로 — 폭탄이면 1 MiB가 1 GB).
  */
 
+import { ZIP_ASSEMBLY } from './messages';
+
 /** 파일 앞부분으로 가린 종류 */
 export type ContainerKind = 'step' | 'gzip' | 'zip' | 'xml' | 'unknown' | 'empty';
 
@@ -488,10 +490,32 @@ function zipRank(e: ZipEntry): number {
 }
 
 /**
- * 바이트가 gzip·ZIP이면 풀어 STEP 글을 꺼낸다(압축이 아니면 그대로). STEP-XML이면 STEP_XML_MESSAGE로 거절한다.
- * onProgress는 0~1(압축 바이트 기준).
+ * 554차: ZIP 안에서 열지 않은 STEP 가운데 다른 항목을 부품으로 놓은 조립 파일의 이름들. 「가장 큰」 것을 열므로 조립 파일(형상 없이 부품 파일을 가리키는 작은 파일)이
+ * 든 묶음에서는 부품 하나만 열렸는데 어느 것이 조립인지 말하지 않았다. 작은 것부터, 푼 크기의 합이 열 파일의 크기를 넘지 않는 데까지만 풀어 본다(알림 하나 때문에 여는 시간이
+ * 두 배를 넘지 않게 — 넘은 것은 보지 않은 것이라 조립이 아니라고 말하지 않는다). 읽지 못하는 항목은 건너뛴다
  */
-export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: number) => void): Promise<Unpacked> {
+async function zipAssemblies(zip: Uint8Array, cands: readonly ZipEntry[], refs: (step: Uint8Array) => readonly string[]): Promise<string[]> {
+  const base = (s: string): string => s.replace(/^.*[\\/]/, '').toLowerCase();
+  const names = new Set(cands.map((e) => base(e.name)));
+  const out: string[] = [];
+  let left = zipRank(cands[0]!);
+  for (const e of cands.slice(1).reverse()) {
+    if ((left -= zipRank(e)) < 0) break;
+    try {
+      const own = base(e.name);
+      if (refs(await zipEntryData(zip, e, { accept: worthUnpacking })).some((n) => base(n) !== own && names.has(base(n)))) out.push(e.name);
+    } catch {
+      /* 읽지 못하는 항목 */
+    }
+  }
+  return out;
+}
+
+/**
+ * 바이트가 gzip·ZIP이면 풀어 STEP 글을 꺼낸다(압축이 아니면 그대로). STEP-XML이면 STEP_XML_MESSAGE로 거절한다.
+ * onProgress는 0~1(압축 바이트 기준). refs(554차)는 STEP 글이 가리키는 다른 파일 이름들(extfiles.ts documentFileNames) — 주면 ZIP 안의 조립 파일도 알린다
+ */
+export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: number) => void, refs?: (step: Uint8Array) => readonly string[]): Promise<Unpacked> {
   const out: Unpacked = { bytes, containers: [], packedSize: bytes.length, notes: [] };
   // 350차(진행 표시 ①): 겹친 압축(ZIP 안 .stp.gz·gzip 안 ZIP)은 겹마다 풀기가 0~1을 다시 알려 진행이 뒤로 갔다(15% → 4%) — 겹마다 남은 몫 안에서.
   // 다음 겹이 있는 줄 아는 ZIP 안 압축 STEP은 반, 다음 겹을 모른 채 다 쓴 뒤 겹(gzip 안 ZIP)은 그 자리에 머문다
@@ -542,6 +566,11 @@ export async function unpackStep(bytes: Uint8Array, onProgress?: (fraction: numb
       out.notes.push(`ZIP 안 STEP 파일 ${cands.length}개 가운데 가장 큰 ${isolated(pick.name)}을(를) 열었습니다. 나머지: ${rest.join(', ')}`);
     }
     out.entry = pick.name;
+    // 열 파일을 풀기 전에(푼 글 둘을 함께 쥐지 않게)
+    if (refs && plain.length > 1) {
+      const asm = await zipAssemblies(out.bytes, cands, refs);
+      if (asm.length) out.notes.push(`${ZIP_ASSEMBLY}${asm.map(isolated).join(', ')}`);
+    }
     try {
       out.bytes = await zipEntryData(out.bytes, pick, { onProgress: part(plain.length ? 1 : 0.5), accept: worthUnpacking });
     } catch (e) {

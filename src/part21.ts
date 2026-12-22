@@ -79,6 +79,9 @@ const COMPLEX = 0xffffffff;
 export const ID_LIMIT = 0xffffffff;
 
 const C_HASH = 0x23; // #
+const C_AT = 0x40; // @
+const C_LT = 0x3c; // <
+const C_GT = 0x3e; // >
 const C_EQ = 0x3d; // =
 const C_SEMI = 0x3b; // ;
 const C_LP = 0x28;
@@ -376,6 +379,11 @@ export class StepFile {
   /** 문법 오류로 건너뛴 문장 수 */
   readonly skipped: number;
   /**
+   * 554차: 셋째 판(ISO 10303-21:2016) REFERENCE 절 — 다른 파일의 개체를 가리키는 번호 → 주소(`#40 = <bolt.stp#part>;`). 값 이름(@n)은 담지 않는다.
+   * 전에는 이 절과 ANCHOR 절의 문장을 모두 「문법 오류로 건너뛴 문장」으로 세었다
+   */
+  readonly references: ReadonlyMap<number, string>;
+  /**
    * 517차: 개체 번호가 이 앱의 한도(ID_LIMIT)를 넘어 건너뛴 문장 수 — 규격(ISO 10303-21 셋째 판 5.4)은 자릿수 한도가 없고 부록 D.4가 번호 최댓값을
    * 구현이 밝힐 한도로 둔다. 전에는 skipped에 함께 세어 「문법 오류」로 알렸다
    */
@@ -439,7 +447,8 @@ export class StepFile {
     const b = bytes;
     const len = b.length;
     let i = 0;
-    let section: 'none' | 'header' | 'data' = 'none';
+    let section: 'none' | 'header' | 'data' | 'names' = 'none';
+    const references = new Map<number, string>();
     let ended = false;
     let cut = false;
     while (i < len) {
@@ -507,6 +516,19 @@ export class StepFile {
         i = stmtEnd + 1;
         continue;
       }
+      // 554차: 셋째 판의 이름 절 — ANCHOR(`<이름> = 값;`)와 REFERENCE(`#n = <주소>;` · `@n = <주소>;`). 주소에는 「'」 · 「;」도 올 수 있어 「>」까지 먼저 읽는다
+      if (section === 'names' && (c === C_LT || c === C_HASH || c === C_AT)) {
+        const semi = b.indexOf(C_SEMI, i);
+        const lt = b.indexOf(C_LT, i);
+        const gt = lt < 0 || (semi >= 0 && semi < lt) ? -1 : b.indexOf(C_GT, lt);
+        if (gt < 0) skipped++;
+        else {
+          const m = /^#(\d+)\s*=\s*$/.exec(latin1(b, i, Math.min(lt, i + 64)));
+          if (m && Number(m[1]) <= ID_LIMIT) references.set(Number(m[1]), new TextDecoder().decode(b.subarray(lt + 1, gt)).trim());
+        }
+        i = this.scanToSemicolon(gt < 0 ? i : gt + 1) + 1;
+        continue;
+      }
       // 키워드 문장
       let k = i;
       while (k < len && isKeyChar(b[k]!)) k++;
@@ -521,6 +543,7 @@ export class StepFile {
       if (kw === 'HEADER') section = 'header';
       else if (kw === 'DATA') section = 'data';
       else if (kw === 'ENDSEC') section = 'none';
+      else if (section === 'none' && (kw === 'ANCHOR' || kw === 'REFERENCE')) section = 'names';
       else if (kw === 'END-ISO-10303-21') {
         ended = true;
         break;
@@ -557,6 +580,7 @@ export class StepFile {
     this.types = types = fit(types);
     this.count = n;
     this.skipped = skipped;
+    this.references = references;
     this.overLimit = overLimit;
     // 끝 표시가 없으면 끊긴 파일(STEP 머리가 아예 없는 글은 해석기 앞에서 걸러진다)
     this.truncated = cut || (!ended && n > 0);

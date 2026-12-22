@@ -161,6 +161,8 @@ export interface ItemMesh {
   color?: Rgba;
   /** 540차: 뒷면 색(Mesh3d.backColor) — 앞 · 뒤 양식 색이 다른 곡선 경계 곡면 묶음만(sideColors) */
   backColor?: Rgba;
+  /** 554차: 그물의 앞이 모든 면에서 파일의 앞면(곡면 법선 쪽)이면 1, 뒷면이면 −1. 면마다 섞였으면 없다(backColor가 있을 때만) */
+  sided?: 1 | -1;
   /** 면 경계 모서리 선분 쌍 */
   edges: Float32Array;
   faces: number;
@@ -990,14 +992,17 @@ export class BrepMesher {
     // 540차: 앞면(+) · 뒷면(−) 양식 색이 다른 곡선 경계 곡면 — 면마다 법선이 안 · 밖 제각각이라 앞면 색만 쓰면 바깥에서 두 색이 얼룩졌다.
     // 두 쪽을 저마다의 색으로: 그물의 공통 색을 뒷면 색으로 두고, 그 색이 앞면인 면은 뒤집는다. 어느 색이 앞이어도 같으면 닫힌 꼴의 바깥(부피 부호)을 앞으로
     let backColor: Rgba | undefined;
+    let sided: 1 | -1 | undefined;
     const two = e.type === 'GEOMETRIC_SET' ? sideColors(faces.map((fr) => this.sidesOf(fr.id)), b.faceColors) : null;
     if (two) {
       turnFaces((fi) => two.turn[fi]);
       b.faceColors = two.front;
       backColor = two.back;
+      sided = two.turn.every((t) => t === two.turn[0]) ? (two.turn[0] ? -1 : 1) : undefined;
       const c = boxCenter(lo, hi);
       if (two.swap && signedVolume6(b.positions.map((v, i) => v - c[i % 3]!), indices) < 0) {
         turnFaces(() => true);
+        if (sided) sided = sided < 0 ? 1 : -1;
         b.faceColors = two.front.map((f): Rgba => [two.back[0], two.back[1], two.back[2], f[3]]);
         backColor = [two.front[0]![0], two.front[0]![1], two.front[0]![2], 1];
       }
@@ -1052,7 +1057,7 @@ export class BrepMesher {
       indices,
       colors,
       color,
-      ...(backColor ? { backColor } : {}),
+      ...(backColor ? { backColor, ...(sided ? { sided } : {}) } : {}),
       edges: relativeFloat32(lines, origin),
       ...(this.polyFaces === poly0 ? { triangleEdges: false as const } : {}),
       faces: faces.length,
