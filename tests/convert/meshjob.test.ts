@@ -112,6 +112,14 @@ describe('워커 안 일: STEP → STL·OBJ', () => {
     expect(await run(file(1))).toEqual([12, 1, [LEFT]]);
     expect(await run(file(1, true))).toEqual([12, 1, [LEFT]]);
     expect(await run(file(2))).toEqual([24, 2, ['파일이 형상을 모두 숨겨 두어(INVISIBILITY) 숨긴 형상까지 읽었습니다']]);
+    // 552차 「숨긴 형상도 넣기」: 숨긴 표현 · 레이어의 그물까지 — 뺀 것이 없으니 그 알림도 없다. 모두 숨긴 파일은 같은 결과
+    const every = async (b: Uint8Array) => {
+      const r = await stepToMeshFile('h.stp', b, 'stl', { hidden: true });
+      return [r.triangles, r.meshes, r.warnings];
+    };
+    expect(await every(file(1))).toEqual([24, 2, undefined]);
+    expect(await every(file(1, true))).toEqual([24, 2, undefined]);
+    expect((await every(file(2))).slice(0, 2)).toEqual([24, 2]);
     // 앱 열기(적분을 미루는 길)도 같은 해석 — 장면에 그렸다는 표시가 남고 적분할 입체도 온다
     const app = await parseStepFile('h.stp', file(2), () => {}, {}, () => {}, () => {});
     expect([app.scene.meshes.map((m) => m.id), (app.scene.meta as { hiddenShown?: string }).hiddenShown, app.props?.solids]).toEqual([['step-h1', 'step-h2'], 'all', 2]);

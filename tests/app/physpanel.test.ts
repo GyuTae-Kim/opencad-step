@@ -293,15 +293,18 @@ describe('550차: 파일이 숨긴 형상(INVISIBILITY)은 이름만 남은 까�
     expect(hints(on.panel.el).join()).toContain('닫힌 입체가 없어');
     btn(on.panel.el)[0]!.click();
     expect(on.calls).toEqual([false]);
-    // 나무는 보통 줄(「숨김」 칩 없음), 정보 탭 수의 말풍선은 그린 문서 글
+    // 나무는 흐리지 않은 보통 줄이고 552차부터 숨긴 세 줄(못 둘 · 선)에 「숨김」 칩이 남는다, 정보 탭 수의 말풍선은 그린 문서 글
     on.panel.setTab('tree');
-    expect(on.panel.el.querySelector('.tree-row .dim-chip, .tree-row.hidden-node')).toBeNull();
+    expect([on.panel.el.querySelectorAll('.tree-row .dim-chip').length, on.panel.el.querySelector('.tree-row.hidden-node')]).toEqual([3, null]);
     const tip = (d: StepDoc) => [...all(infoView(d, new Fmt('mm'))).querySelectorAll<HTMLElement>('.prop-row')].find((r) => r.textContent!.includes('INVISIBILITY'))!.outerHTML;
     expect(tip(on.d)).toContain(SHOWN);
     expect(tip(off.d)).not.toContain(SHOWN);
     on.panel.el.remove();
     const every = open(true, true, true);
     expect(see(every, null)).toEqual([[SHOWN], [], '1,250 mm³']);
+    // 모두 숨긴 파일은 가릴 것이 없어 칩이 없다
+    every.panel.setTab('tree');
+    expect(every.panel.el.querySelector('.tree-row .dim-chip')).toBeNull();
     every.panel.el.remove();
   });
 

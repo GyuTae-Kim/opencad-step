@@ -28,6 +28,7 @@ import {
   OPEN_FAILED,
   outputName,
   qualityOptions,
+  targetOptions,
   readFailure,
   unitText,
   zipEntryNames,
@@ -50,6 +51,9 @@ describe('설정·이름', () => {
     expect(meshTarget(undefined, undefined)).toEqual(DEFAULT_TARGET);
     expect(meshTarget('obj', 'fine')).toEqual({ format: 'obj', quality: 'fine' });
     expect(meshTarget('ply', 'finest')).toEqual(DEFAULT_TARGET);
+    // 552차: 숨긴 형상도 넣기 — 켰을 때만 칸이 생기고 해석 선택에 든다
+    expect([meshTarget('stl', 'normal', true), meshTarget('stl', 'normal', false)]).toEqual([{ format: 'stl', quality: 'normal', hidden: true }, DEFAULT_TARGET]);
+    expect([targetOptions(DEFAULT_TARGET), targetOptions(meshTarget('stl', 'fine', true))]).toEqual([QUALITY_OPTIONS.normal, { ...QUALITY_OPTIONS.fine, hidden: true }]);
     expect(qualityOptions('normal')).toBe(QUALITY_OPTIONS.normal);
     expect(qualityOptions('fine')).toBe(QUALITY_OPTIONS.fine);
     expect(QUALITY_OPTIONS.fine).toEqual({ tolerance: 0.0003, angleTolerance: 10 });

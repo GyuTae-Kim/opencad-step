@@ -4,14 +4,14 @@
  * 파일마다 워커에 남는 문서가 없고, 기다리는 파일을 다 돌면(release) 워커를 놓는다 — 큰 조립 여럿을 차례로 넣어도 메모리는 한 벌만.
  */
 import { ParseClient } from '../app/client';
-import { MESH_MIME, MeshEmpty, type MeshFile, type MeshTarget, outputName, qualityOptions } from './rules';
+import { MESH_MIME, MeshEmpty, type MeshFile, type MeshTarget, outputName, targetOptions } from './rules';
 
 export class MeshMaker {
   private readonly client = new ParseClient();
 
   /** 파일 하나 → STL·OBJ(data는 워커로 옮겨져 비워진다). 넣을 삼각형이 없으면 MeshEmpty */
   async make(file: File, data: ArrayBuffer, t: MeshTarget, progress: (fraction: number) => void): Promise<MeshFile> {
-    const r = await this.client.mesh(file.name, data, t.format, (f) => progress(f), qualityOptions(t.quality));
+    const r = await this.client.mesh(file.name, data, t.format, (f) => progress(f), targetOptions(t));
     if (!r.triangles) throw new MeshEmpty(r.empty ?? { geometry: false, reason: '' });
     // 524차: 해석기 경고 모두(앱 열기 정보 탭과 같은 줄 — 523차 압축 풀기 알림이 맨 앞)
     const notes = r.warnings;

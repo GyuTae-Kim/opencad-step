@@ -186,6 +186,8 @@ const JOINS: Record<string, number> = {
   "pmi.ts tmpl ' / '": 1,
   // 뺌: STEP 속성 값 목록(파일 글)
   "props.ts join ', '": 2,
+  // 552차: 한 속성 정의의 여러 값 「정의 이름 · 값 이름」 — 두 쪽 모두 파일 글이라 뺌(가운뎃점은 다섯 언어 그대로)
+  "props.ts tmpl ' · '": 1,
   // 고르지 않음(해석기 경고 까닭 목록을 잇는 자리 — warnparts.ts가 다시 가른다), 뺌(나무 이름 「이름 / 항목 이름」)
   "scene.ts join ', '": 1,
   "scene.ts tmpl ' / '": 1,
@@ -273,7 +275,8 @@ const JOINS: Record<string, number> = {
   // STEP STL 변환 쪽(src/convert): 결과 칸 제목 「STL로 변환 · 곡면 품질 보통(빠름)」의 옮긴 마디 사이·결과 줄 「삼각형 n · 단위 mm」(번역기가 「 · 」 조각마다 옮긴다 —
   // 앱 treeview 「· #n · 삼각형 n」 꼴)·옮긴 요약과 옮기지 않는 크기 사이 — 가운뎃점은 다섯 언어 그대로
   // 515차: 결과 줄 끝 「 · 원점 가까이로 옮김(…)」(같은 「 · 」 조각 — 그 조각은 아래 rules.ts 틀)
-  "convert/page.ts piece ' · '": 1,
+  // 552차: 결과 칸 제목 끝의 「 · 숨긴 형상도 넣기」(앞 형식 · 품질 조각과 같은 꼴 — 마디를 나눠 저마다 옮김)
+  "convert/page.ts piece ' · '": 2,
   "convert/page.ts tmpl ' · '": 2,
   // 사전 안: 결과 줄 조각 틀 「원점 가까이로 옮김(X {0}, Y {1}, Z {2})」(통째 열쇠 — 결과 줄이 「 · 」로 갈리니 성분 사이는 쉼표, 515차)
   "convert/rules.ts tmpl ', '": 2,
@@ -294,11 +297,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 539차: 여러 개 고르기 이름표가 표현 PMI를 따로 세는 자리 하나(doc.ts multiLabel 「부품 1개 · PMI 2개」 — 「부품 2개 · 바디 1개」와 같은 꼴, 번역층이 「 · 」 조각마다 옮김) 108 → 109
   // 549차: 이름이 같은 간섭 쌍에 붙이는 자리 셋(panelview.ts partPlaces — 「부품 · 자리」 · 「윗조립 › 부품」 · 「이름 (2)」, join 1 · tmpl 2) 109 → 112
   // 550차: PMI 값 글(한계 · 적힌 뜻 · 단위 길이마다 — join 1 · tmpl 3) 112 → 116
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 116자리(piece 22·join 22·tmpl 72), 새 자리는 판정과 함께 표에', () => {
+  // 552차: 변환 쪽 제목의 숨긴 형상 조각 하나(piece 1) · 속성 이름 「정의 · 값 이름」(tmpl 1) 116 → 118
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 118자리(piece 23·join 22·tmpl 73), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([22, 22, 72]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([23, 22, 73]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

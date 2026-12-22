@@ -11,7 +11,7 @@
  *   전에는 압축 풀기 알림만 넘겨 앞부분만 든 STL도 결과 줄이 말없이 「완료」였다. SKP 변환 쪽(opencad-skp src/convert/meshjob.ts)과 같은 판단 —
  *   「알림은 앱 열기와 같은 것: … 일부만 읽은 파일은 결과와 함께」.
  * - 551차: 파일이 숨긴 형상(INVISIBILITY)이나 숨긴 레이어의 그물을 뺐으면 그것도 warnings에 — 전에는 부품이 빠진 STL이 말없이 「완료」였다.
- *   형상을 모두 숨긴 파일은 앱 열기처럼 숨긴 형상을 그대로 바꾸고 그렇게 알린다(job.ts).
+ *   형상을 모두 숨긴 파일은 앱 열기처럼 숨긴 형상을 그대로 바꾸고 그렇게 알린다(job.ts). 552차: options.hidden(「숨긴 형상도 넣기」)이면 숨긴 형상 · 레이어의 그물도 넣는다.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { createVisibility, stepLayers, stepProducts } from '../app/doc';
@@ -51,10 +51,10 @@ export async function stepToMeshFile(
   const scene = res.scene;
   const units = scene.units ?? 'unknown';
   const solid = (l: Mesh3d[]): Mesh3d[] => l.filter((m) => triangles(m) > 0);
-  const meshes = solid(shownMeshes(scene));
+  const meshes = solid(options.hidden ? scene.meshes : shownMeshes(scene));
   let count = 0;
   for (const m of meshes) count += triangles(m);
-  const left = meshes.length < solid(scene.meshes).length || (!(scene.meta as { hiddenShown?: string } | undefined)?.hiddenShown && fileHidden(stepProducts(scene)) !== null);
+  const left = !options.hidden && (meshes.length < solid(scene.meshes).length || (!(scene.meta as { hiddenShown?: string } | undefined)?.hiddenShown && fileHidden(stepProducts(scene)) !== null));
   const warnings = [...(scene.warnings ?? []), ...(left ? [HIDDEN_LEFT_OUT] : [])];
   const base = { meshes: meshes.length, units, ...(res.source ? { source: res.source } : {}), ...(warnings.length ? { warnings } : {}) };
   if (!count) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0, empty: { geometry: sceneHasGeometry(scene), reason: emptyReason(scene) ?? '' } };
