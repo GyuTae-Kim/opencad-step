@@ -1,7 +1,7 @@
 /**
  * 저장된 보기(AP242 saved view): CAMERA_USAGE(mapping_origin = CAMERA_MODEL_D3…, mapped_representation = 제도 모형)를 읽는다.
  * 카메라: 보기 기준계(AXIS2_PLACEMENT_3D — z = 보는 쪽(대상 → 눈), y = 위)와 VIEW_VOLUME(투영 종류 PARALLEL·CENTRAL,
- * 투영점, 보기 창 PLANAR_BOX — 크기와 자리). 대상은 보기 창 가운데(보기 기준점 + 창 가운데 x·y), 높이는 창 세로 크기.
+ * 투영점, 보기 창 PLANAR_BOX — 크기와 자리). 대상은 보기 창 가운데(보기 기준점 + 창 가운데 x·y), 너비·높이는 창 크기(중심 투영은 대상 깊이로 옮긴 크기).
  * 좌표는 카메라가 든 제도 모형의 표현 좌표 그대로(장면 쪽이 그 모형 자리·단위로 옮긴다).
  */
 import type { Geometry } from './geometry';
@@ -22,6 +22,8 @@ export interface RawSavedView {
   /** 눈과 대상 사이(중심 투영), 평행이면 0 */
   distance: number;
   projection: 'orthographic' | 'perspective';
+  /** 보기 창 가로 크기(모형 단위), 모르면 0 — 544차: 화면이 창보다 좁으면 가로로 맞춘다(app.ts applySavedView) */
+  width: number;
   /** 보기 창 세로 크기(모형 단위), 모르면 0 */
   height: number;
 }
@@ -56,13 +58,18 @@ export function readSavedViews(f: StepFile, g: Geometry, dropped?: () => void): 
     const win = f.get(refId(vol.args[8]));
     let cx = 0;
     let cy = 0;
+    let width = 0;
     let height = 0;
     if (win) {
       // PLANAR_BOX(name, size_in_x, size_in_y, placement)
       const sx = num(win.args[1], 0);
       const sy = num(win.args[2], 0);
       const wp = g.frame(refId(win.args[3]));
-      height = Math.abs(sy);
+      // 544차: 창은 보기 평면(view_plane_distance)에 있다(view_volume WR2 — 창 배치의 z와 같음). 중심 투영은 눈에서 본 그 창이 대상 깊이(z = 0)에서 차지하는 크기로
+      const vpd = num(vol.args[2], 0);
+      const k = !parallel && vpd < pp[2] && pp[2] > 0 ? pp[2] / (pp[2] - vpd) : 1;
+      width = Math.abs(sx) * k;
+      height = Math.abs(sy) * k;
       cx = (wp?.o[0] ?? 0) + sx / 2;
       cy = (wp?.o[1] ?? 0) + sy / 2;
     }
@@ -76,7 +83,7 @@ export function readSavedViews(f: StepFile, g: Geometry, dropped?: () => void): 
       dist = parallel ? 0 : dist;
     } else dir = [dir[0] / dist, dir[1] / dist, dir[2] / dist];
     const mn = f.get(model);
-    out.push({ id: cam, name: name || (mn ? text(mn.args[0]) : '') || `#${cam}`, model, target, dir, up: [...fr.y] as V3, distance: dist, projection: parallel ? 'orthographic' : 'perspective', height });
+    out.push({ id: cam, name: name || (mn ? text(mn.args[0]) : '') || `#${cam}`, model, target, dir, up: [...fr.y] as V3, distance: dist, projection: parallel ? 'orthographic' : 'perspective', width, height });
   }
   return out;
 }

@@ -496,6 +496,22 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
         urls: [1, 0, 1],
         idle: IDLE,
       });
+      // 544차: 덧그림 「형상만」은 그리는 동안만 격자를 끄고 되돌린다(격자를 끈 화면은 끈 채, 그리다 던져도 되돌림) — 「담기」는 화면 격자 그대로
+      const gv = v as unknown as { toBlob(): Promise<Blob | null>; gridVisible: boolean; setGridVisible(on: boolean): void };
+      const seen: boolean[] = [];
+      const make = gv.toBlob;
+      gv.toBlob = () => (seen.push(gv.gridVisible), make());
+      const was: [boolean, Inner['imageOpts']] = [gv.gridVisible, inner.imageOpts];
+      for (const [grid, overlays, mode] of [[true, true, 'ok'], [true, false, 'ok'], [true, false, 'throw'], [false, false, 'ok']] as const) {
+        gv.setGridVisible(grid);
+        inner.imageOpts = { scale: 1, transparent: true, overlays };
+        big.mode = mode;
+        await press(bigImage);
+        seen.push(gv.gridVisible);
+      }
+      gv.setGridVisible(was[0]);
+      inner.imageOpts = was[1];
+      expect(seen).toEqual([true, true, false, true, false, true, false, false]);
     } finally {
       Reflect.deleteProperty(v, 'toBlob');
     }

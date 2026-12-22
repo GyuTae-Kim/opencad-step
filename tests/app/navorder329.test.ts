@@ -88,6 +88,11 @@ const ORDER: { rule: string; mark: '지킴' | '결정 거리'; why: string }[] =
   { rule: `${NARROW_M} ⟩ .section-bar > .icon-btn:last-child ⟩ order: 10`, mark: '지킴', why: '543차 휴대폰 단면 끄기: DOM에서도 막대 맨 끝이고 보이는 자리도 밀대 줄 끝(맨 끝) — 전에는 밀대 앞 줄에 혼자 섰다' },
   { rule: '— ⟩ .explode-bar > .icon-btn ⟩ order: 1', mark: '지킴', why: '분해 끄기는 DOM에서도 막대 맨 끝 — 혼자서는 차례를 바꾸지 않음(250차 S8). 543차: 자리는 첫 줄 오른쪽 끝에 못 박음(닫기 단추의 보통 자리 — 막대가 두 줄이면 Tab은 휴대폰처럼 갈래(아랫줄) → 끄기)' },
   {
+    rule: `${PHONE_M} ⟩ .explode-axes, .explode-tweak ⟩ order: 1`,
+    mark: '지킴',
+    why: '544차 휴대폰 분해 갈래: 단계 글(「단계 1/2」 — 초점 칸 없음)만 방식 단추 옆 빈자리로 — Tab(방식 → 방향 → 손질)은 화면 차례 그대로',
+  },
+  {
     rule: `${PHONE_M} ⟩ .explode-opts ⟩ order: 2`,
     mark: '결정 거리',
     why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄·끄기 윗줄 끝 — Tab은 갈래(아랫줄) → 끄기(윗줄). DOM을 바꾸면 넓은 화면 끄기가 갈래 앞으로, CSS를 바꾸면 휴대폰 막대가 세 줄(250차 S9)',
@@ -127,7 +132,7 @@ describe('329차 스타일시트: 차례 바꿈 규칙 표(라)·손으로 옮�
     const found = DECLS.filter((d) => d.prop === 'order' || /-reverse\b/.test(d.val)).map(line);
     expect(found.sort(), found.join('\n')).toEqual(ORDER.map((r) => r.rule).sort());
     expect(found.filter((l) => /-reverse/.test(l))).toEqual([]);
-    expect(ORDER.map((r) => r.mark)).toEqual(['지킴', '결정 거리', '지킴', '지킴', '결정 거리']);
+    expect(ORDER.map((r) => r.mark)).toEqual(['지킴', '결정 거리', '지킴', '지킴', '지킴', '결정 거리']);
     for (const r of ORDER) expect(r.why.length, r.rule).toBeGreaterThan(20);
   });
 

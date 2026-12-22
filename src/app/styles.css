@@ -2795,9 +2795,15 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .explode-label {
     display: none;
   }
+  /* 544차: 밀대는 60px까지 줄어 320px에서도 끄기 단추가 첫 줄에 들고, 단계 글은 방식 단추 옆 빈자리에(전에는 독일어에서 혼자 한 줄) */
   .explode-slider {
-    flex: 1 1 100px;
-    width: 100px;
+    flex: 1 1 60px;
+    width: 60px;
+    min-width: 60px;
+  }
+  .explode-axes,
+  .explode-tweak {
+    order: 1;
   }
   /* 543차: 휴대폰은 밀대가 첫 줄을 채워 끄기 단추가 그 줄 끝에 흐름대로 선다 */
   .explode-bar {

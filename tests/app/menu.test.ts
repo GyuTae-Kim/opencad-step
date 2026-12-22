@@ -310,3 +310,29 @@ describe('메뉴: 화면 점 메뉴를 연 버튼의 펼침(183차)', () => {
     expect(open?.[2]).toContain("openMenuAt(clientX, clientY, items, '작업 메뉴', undefined, owner)");
   });
 });
+
+describe('메뉴: 꺼진 항목을 눌러도 초점이 문서로 빠지지 않는다(544차)', () => {
+  it('메뉴 칸이 초점을 받을 수 있고(Tab 멈춤은 아님), 그 초점에 메뉴는 열린 채 ↓는 첫 항목 · Esc는 닫고 연 단추로', () => {
+    const a = anchorAt(20);
+    try {
+      openMenu(a, [{ label: '꺼진 것', disabled: true, run: () => undefined }, { label: '홈 뷰', run: () => undefined }], '표준 뷰');
+      // jsdom은 누름이 초점을 옮기지 않는다 — 브라우저처럼 누른 자리에서 위로 올라가 처음 초점을 받을 수 있는 칸에 준다
+      const press = (): void => {
+        const off = menuEl().querySelector<HTMLButtonElement>('.menu-item:disabled')!;
+        const to = off.parentElement!.closest<HTMLElement>('[tabindex]');
+        if (to) to.focus();
+        else (document.activeElement as HTMLElement).blur();
+      };
+      press();
+      expect([menuOpen(), document.activeElement === menuEl(), menuEl().tabIndex]).toEqual([true, true, -1]);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      expect(document.activeElement?.textContent).toContain('홈 뷰');
+      press();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect([menuOpen(), document.activeElement === a]).toEqual([false, true]);
+    } finally {
+      closeMenu();
+      a.remove();
+    }
+  });
+});

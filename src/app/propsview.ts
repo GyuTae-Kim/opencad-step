@@ -48,27 +48,26 @@ const propRow = (r: PropRow): HTMLElement => {
 const section = (title: string | (Node | string)[], ...children: (HTMLElement | null)[]): HTMLElement =>
   h('section', { class: 'prop-group' }, h('h2', {}, ...(typeof title === 'string' ? [title] : title)), ...children.filter((c): c is HTMLElement => !!c));
 
-/** 속성을 보일 나무 마디 열쇠: 나무에서 고른 마디, 아니면 3D에서 고른 그물(나무에서 고른 몸체)의 마디 */
-function propsKey(d: StepDoc): string | null {
-  if (d.selKey) return d.selKey;
-  const id = d.pick?.id ?? (d.items ? null : d.body);
-  return id ? productKeyOf(d.products, id) : null;
-}
+/**
+ * 고른 형상 하나(나무 마디 · 여러 개가 아님). 544차: 항목이 하나뿐인 묶음(PMI 하나 · 형상 하나만 든 레이어)도 그 항목 — 전에는 PMI 하나를 골라도 「여러 개를 골랐습니다」였다
+ */
+const loneId = (d: StepDoc): string | null => (d.items?.ids.length === 1 ? d.items.ids[0]! : selectedBody(d));
 
 /** 속성 탭 본문: 본문에 차례로 붙일 묶음들과 그 안의 물리 속성 묶음(선 형상 몸체 안내면 null) */
 export function propsView(d: StepDoc, host: PanelHost): { els: HTMLElement[]; phys: PhysView | null } {
   const els: HTMLElement[] = [];
-  const key = propsKey(d);
+  const pid = loneId(d);
+  // 속성을 보일 나무 마디: 나무에서 고른 마디, 아니면 고른 형상 하나가 든 마디
+  const key = d.selKey ?? (pid ? productKeyOf(d.products, pid) : null);
   const path = key ? nodePath(d.products, key) : [];
   const node = path[path.length - 1];
-  if (!node && !d.items) els.push(section('속성', h('p', { class: 'hint' }, '부품을 고르면(3D에서 누르거나 모델 트리에서) 그 부품의 속성을 보입니다. Ctrl·⌘·Shift를 누른 채 누르거나 "여러 개 고르기"를 켜면 여러 개를 고릅니다.')));
-  else if (!node) els.push(section('속성', h('p', { class: 'hint' }, '여러 개를 골랐습니다 — 아래 물리 속성은 고른 것의 합입니다.')));
-  else {
+  if (!node && !d.items && !pid) els.push(section('속성', h('p', { class: 'hint' }, '부품을 고르면(3D에서 누르거나 모델 트리에서) 그 부품의 속성을 보입니다. Ctrl·⌘·Shift를 누른 채 누르거나 "여러 개 고르기"를 켜면 여러 개를 고릅니다.')));
+  else if (!node && !pid) els.push(section('속성', h('p', { class: 'hint' }, '여러 개를 골랐습니다 — 아래 물리 속성은 고른 것의 합입니다.')));
+  else if (node) {
     const count = instanceCounts(d.info).get(productCountKey(node.name, node.productId)) ?? 1;
     els.push(section('부품 속성', h('dl', {}, ...partRows(path, host.fmt, count, isolateText).map(propRow))));
   }
   // 몸체 단위로 고른 몸체(나무 마디 대신 그물 하나): 부품 속성은 그 부품, 물리 속성은 그 몸체만. 선 형상 몸체는 물리 속성이 없다
-  const pid = selectedBody(d);
   const all = node ? subtreeMeshIds(node) : null;
   const body = pid && all && all.length > 1 && all.includes(pid) ? meshById(d.scene, pid) : undefined;
   // 512차: 바디 이름은 나무 줄·제목뿐이라(한 줄 칸) 잘리면 볼 자리가 없다 — 여기에 전체
@@ -77,9 +76,9 @@ export function propsView(d: StepDoc, host: PanelHost): { els: HTMLElement[]; ph
   if (long) els.push(section('바디', long));
   let phys: PhysView | null = null;
   if (body) phys = physSection(d, host, [body.id], bodyTitle(d.products, d.scene, body.id, isolateText));
-  else if (pid && node?.lineIds?.includes(pid) && hasBodies(node))
+  else if (pid && (node ? node.lineIds?.includes(pid) && hasBodies(node) : itemById(d.scene, pid)?.[1] !== 'mesh'))
     els.push(section('물리 속성', h('p', { class: 'hint' }, '선 형상에는 부피·질량이 없습니다 — 부품 줄을 고르면 부품의 물리 속성을 봅니다.')));
-  else phys = physSection(d, host, all ?? (d.items ? d.items.ids : null), d.items && !node ? d.items.label : undefined);
+  else phys = physSection(d, host, all ?? d.items?.ids ?? (pid ? [pid] : null), node ? undefined : (d.items?.label ?? (pid ? bodyTitle(d.products, d.scene, pid, isolateText) : undefined)));
   if (phys) els.push(phys.el);
   return { els, phys };
 }

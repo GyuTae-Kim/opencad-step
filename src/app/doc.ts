@@ -417,6 +417,7 @@ export function stepPmi(scene: Scene3d): DocPmi {
       up,
       distance: Number(x.distance) || 0,
       projection: x.projection === 'perspective' ? 'perspective' : 'orthographic',
+      width: Number(x.width) || 0,
       height: Number(x.height) || 0,
     };
     if (Array.isArray(x.pmiIds) && x.pmiIds.length) view.pmiIds = x.pmiIds.map(String);

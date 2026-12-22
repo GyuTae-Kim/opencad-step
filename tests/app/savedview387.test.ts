@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * 387차: 저장된 보기(AP242 카메라)의 카메라 자리·목표·위·보기 높이·눈 거리가 코어가 쓸 수 있는 값이 아니면
  * (유한하지 않음·|값| > 코어 COORD_LIMIT 1e15) 그 보기만 빼고 이미 있는 경고 「읽지 못해 뺀 부분」으로 센다. 다른 보기·그물은 그대로.
@@ -7,6 +8,7 @@
  */
 import { COORD_LIMIT } from 'opencad-viewer3d';
 import { describe, expect, it } from 'vitest';
+import { StepApp } from '../../src/app/app';
 import { sampleStepText } from '../../src/app/sample';
 import { stepToScene } from '../../src/scene';
 
@@ -104,5 +106,44 @@ describe('저장된 보기 카메라 값이 코어 한도 밖이면 그 보기�
     expect(views(s)[0]!.pmiIds).toEqual(views(base)[0]!.pmiIds);
     expect(s.warnings).toEqual([DROP]);
     expect(s.meshes.length).toBe(base.meshes.length);
+  });
+});
+
+describe('저장된 보기의 창은 가로 · 세로 모두 화면에 든다(544차)', () => {
+  const win = (t: string) => (views(open(t))[0] as unknown as { width: number; height: number; distance: number });
+  const plane = (t: string, z: number): string => replaceLine(t, volId, line(t, volId).replace(/^(VIEW_VOLUME\([^,]*,#\d+),[^,]*,/, `$1,${z}.,`));
+
+  it('창 크기: 평행 투영은 파일 값 그대로, 중심 투영은 보기 평면의 창을 대상 깊이(z = 0)로 늘린 크기', () => {
+    expect([win(SAMPLE).width, win(SAMPLE).height]).toEqual([24, 14]);
+    // 투영점 z 60: 평면이 30이면 두 배, 0이면 그대로, 투영점과 같거나(예제 값 60) 뒤면 배율을 정할 수 없어 파일 값
+    for (const [z, k] of [[30, 2], [0, 1], [60, 1], [90, 1]] as const) {
+      const v = win(plane(CENTRAL, z));
+      expect([z, v.width, v.height, v.distance]).toEqual([z, 24 * k, 14 * k, 60]);
+      expect(win(plane(SAMPLE, z)).width).toBe(24);
+    }
+  });
+
+  it('고르면: 넓은 화면은 세로에, 좁은 화면(휴대폰)은 가로에 맞추고, 중심 투영은 파일 눈 거리를 쓰되 창이 다 들지 않으면 물러난다', () => {
+    const FOV = Math.PI / 6;
+    /** 고른 뒤 대상 깊이에서 화면에 드는 [가로, 세로] · 눈 거리 */
+    const seen = (w: number, h: number, projection: 'orthographic' | 'perspective', distance: number): number[] => {
+      let to = 0;
+      const viewer = {
+        canvas: { clientWidth: w, clientHeight: h },
+        getCamera: () => ({ fovY: FOV, distance: 1, yaw: 0, pitch: 0, target: [0, 0, 0] }),
+        setProjection: () => undefined,
+        flyTo: (c: { distance: number }) => ((to = c.distance), Promise.resolve(true)),
+      };
+      const self = { viewer, doc: {}, ent: { dirToAngles: () => ({ yaw: 0, pitch: 0 }) }, toolbar: { refresh: () => undefined } };
+      const view = { id: 1, name: 'v', target: [0, 0, 0], dir: [0, 0, 1], up: [0, 1, 0], width: 24, height: 14, distance, projection, pmiIds: [] };
+      (StepApp.prototype.applySavedView as (this: unknown, v: unknown) => void).call(self, view);
+      const tall = 2 * to * Math.tan(FOV / 2);
+      return [(tall * w) / h, tall, to].map((x) => Math.round(x * 1e6) / 1e6);
+    };
+    // 창 24 × 14: 1400 × 700은 세로 14(가로 28), 390 × 724는 가로 24(전에는 세로 14에만 맞춰 가로 7.54)
+    expect(seen(1400, 700, 'orthographic', 0).slice(0, 2)).toEqual([28, 14]);
+    expect(seen(390, 724, 'orthographic', 0)[0]).toBe(24);
+    expect(seen(390, 724, 'perspective', 5)[0]).toBe(24);
+    expect(seen(390, 724, 'perspective', 500)[2]).toBe(500);
   });
 });

@@ -344,6 +344,25 @@ describe('535차 1부 실제 앱: WebGL2가 없으면 끝까지 읽고 해석하
       [],
     ]);
   }, 60_000);
+
+  it('544차 열기 실패 알림은 다음 문서를 다 열면 닫힌다 — 여는 동안과 못 연 뒤에는 그대로, 여는 동안 새로 뜬 실패 알림은 남는다', async () => {
+    noGl = false;
+    await fresh();
+    Object.assign(W, { hold: false });
+    const errs = (): string[] => [...document.querySelectorAll('.toast.error')].map((t) => /broken\d|새 실패/.exec(t.textContent ?? '')?.[0] ?? '?');
+    const BROKEN = new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=FOO(;\nENDSEC;\nEND-ISO-10303-21;');
+    const got: unknown[] = [];
+    got.push(await app.openFile(fileOf('broken1.stp', BROKEN), false), errs());
+    got.push(await app.openFile(fileOf('broken2.stp', BROKEN), false), errs());
+    reset();
+    const open = app.openFile(fileOf('good.stp', sampleStepBytes()), false);
+    await settle();
+    (app as unknown as { showError: (p: string[]) => unknown }).showError(['새 실패']);
+    got.push(errs());
+    release();
+    got.push(await open, errs());
+    expect(got).toEqual([false, ['broken1'], false, ['broken1', 'broken2'], ['broken1', 'broken2', '새 실패'], true, ['새 실패']]);
+  }, 60_000);
 });
 
 // ───────────────────────── 2부: load를 가짜 this로 ─────────────────────────
@@ -402,6 +421,7 @@ async function run(c: Case): Promise<unknown[]> {
     showDoc: () => undefined,
     source: null,
     lastError: null,
+    errorCloses: [],
     updateAll: () => undefined,
     say: () => undefined,
     startProps: () => undefined,
