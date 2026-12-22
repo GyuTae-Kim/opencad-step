@@ -4,8 +4,9 @@
  */
 import { isStepXml, sniffContainer, STEP_XML_MESSAGE, unpackStep } from '../archive';
 import { type FaceSurfaceSet, type MassPropsJob, stepToScene, stepToSceneDeferred, type StepOptions } from '../scene';
+import { ALL_HIDDEN, ALL_SHOWN } from '../messages';
 import { browserGlyphs } from './glyphs';
-import { headSchemas, IFC_MESSAGE, sniffStep, type ParseOptions, type ParseResult, type ParseSource } from './protocol';
+import { headSchemas, IFC_MESSAGE, sceneHasGeometry, sniffStep, type ParseOptions, type ParseResult, type ParseSource } from './protocol';
 
 /** 압축 풀기가 차지하는 진행률 몫(압축 파일일 때) */
 const UNPACK_SHARE = 0.15;
@@ -13,6 +14,7 @@ const UNPACK_SHARE = 0.15;
 /**
  * 파일 하나 해석. progress(0~1, 단계 이름)를 부른다. 압축 STEP(gzip·ZIP)은 '압축 풀기' 단계로 먼저 푼다.
  * STEP이 아니면(STEP-XML 포함) 알기 쉬운 오류를 던진다.
+ * 551차: 파일이 형상을 모두 숨겨 두었으면(INVISIBILITY) 숨긴 형상까지 그려 다시 해석하고 그렇다고 알린다 — 전에는 볼 것이 있는데도 열지 못했다.
  * onProps를 주면 닫힌 입체의 질량 속성을 적분하지 않고 적분 거리(MassPropsJob)를 넘긴다(결과 props에 기다리는 면 표) —
  * 워커가 문서를 보인 뒤 따로 적분한다. 주지 않으면 장면 면 표에 질량 속성까지 넣어 돌려준다.
  * onSurfaces를 주면(onProps와 함께) 면 표에 식이 없는 곡면을 넘긴다(결과 surfaces에 그 면 수 — 측정 refineFace용, 워커가 화면 요청 때 보낸다).
@@ -60,14 +62,20 @@ export async function parseStepFile(
     onProgress: (f, stage) => progress(base + f * (1 - base), stage),
     ...(options.tolerance ? { tolerance: options.tolerance } : {}),
     ...(options.angleTolerance ? { angleTolerance: options.angleTolerance } : {}),
+    ...(options.hidden ? { hidden: true } : {}),
     // 내장 획 글꼴에 없는 PMI 글자(한글 등)는 브라우저 글꼴 윤곽선으로(워커의 OffscreenCanvas — Node에서는 없어 예전처럼 빈 상자)
     glyphs: browserGlyphs(),
   };
   let scene: ParseResult['scene'];
   let job: MassPropsJob | null = null;
   let surfaces: FaceSurfaceSet | null | undefined = null;
-  if (onProps) ({ scene, props: job, surfaces } = stepToSceneDeferred(bytes, stepOpts));
-  else scene = stepToScene(bytes, stepOpts);
+  for (let all = false; ; all = stepOpts.hidden = true) {
+    if (onProps) ({ scene, props: job, surfaces } = stepToSceneDeferred(bytes, stepOpts));
+    else scene = stepToScene(bytes, stepOpts);
+    const has = sceneHasGeometry(scene);
+    if (all && has) scene.warnings = [ALL_SHOWN, ...(scene.warnings ?? [])];
+    if (all || has || !scene.warnings?.includes(ALL_HIDDEN)) break;
+  }
   if (notes.length) scene.warnings = [...notes, ...(scene.warnings ?? [])];
   const res: ParseResult = { scene, ms: performance.now() - t0 };
   if (source) res.source = source;

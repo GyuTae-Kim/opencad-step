@@ -98,6 +98,7 @@
   "tests/app/fields496.test.ts": 375,
   "tests/app/file-end-timers281.test.ts": 24,
   "tests/app/filecells209.test.ts": 2081,
+  "tests/app/filehidden551.test.ts": 4700,
   "tests/app/fileswitch471.test.ts": 9825,
   "tests/app/filetext262.test.ts": 3378,
   "tests/app/flatbspline426.test.ts": 107,

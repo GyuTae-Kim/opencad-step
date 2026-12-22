@@ -508,15 +508,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 491차: 문맥을 끝내 못 되찾을 때 할 일 안내(timing243 K1 — gpucontext.ts, stuckcontext491)를 더해 81 → 82(띄우는 자리 78 + 넘기는 자리 4)
   // 496차: 숫자 칸 받는 끝 밖 경고 둘(timing243 W1 — sectionbar.ts·propsview.ts, fields496)을 더해 82 → 84(띄우는 자리 80 + 넘기는 자리 4)
   // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일 알림(timing243 I2 — app.ts openFile, recentfields498)을 더해 84 → 85(띄우는 자리 81 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 85(띄우는 자리 81 + 넘기는 자리 4)', () => {
+  // 551차: 숨긴 형상 안내의 「숨긴 형상도 보이기」(timing243 A8 — app.ts toastHidden)를 더하고 경고 둘을 그 메서드로 모으고, 다시 해석의 끝 알림이 갈려 85 → 86(띄우는 자리 82 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 86(띄우는 자리 82 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(85);
+    expect(n).toBe(86);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([20, 81, 16, 65]);');
+    expect(t243).toContain('.toEqual([21, 82, 17, 65]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

@@ -429,6 +429,9 @@ const CELLS: Cell[] = [
   { id: 'N10', sel: '.tree-row', what: '모델 트리 줄', mode: 'ellipsis' },
   { id: 'N13', sel: '.prop-row > .link-btn', what: '간섭 쌍 이름 버튼(549차: 자리까지 붙어 길어 줄을 바꿔 끝까지)', mode: 'wrap' },
   { id: 'N12', sel: 'table.grid .link-btn', what: '레이어 이름 버튼', mode: 'ellipsis' },
+  // 551차: 한 줄에 들지 않는 값이 있는 의미 PMI 표(.two)는 모든 줄이 두 줄 높이 — 이름 · 값을 두 줄까지 접는다
+  { id: 'N23', sel: '.pmi-grid.two .link-btn', what: '의미 PMI 이름 버튼(두 줄 표)', mode: 'clamp' },
+  { id: 'N24', sel: '.pmi-grid.two .vgrid-row', what: '의미 PMI 이름·값 칸(두 줄 표)', mode: 'clamp' },
   { id: 'N19', sel: '.pmi-grid .link-btn', what: 'PMI 이름 버튼(표현·의미)', mode: 'ellipsis' },
   { id: 'N20', sel: '.pmi-grid .vgrid-row', what: 'PMI 평면·의미 이름·값 칸', mode: 'ellipsis' },
   { id: 'N11', sel: '.vgrid-row', what: '부품별 보이기 이름', mode: 'ellipsis' },
@@ -851,7 +854,7 @@ describe('273차 실제 앱: 파일에서 온 아주 긴 이름이 320 px에서 
   /** 줄들 → 겹치지 않는 글 목록 */
   const uniq = (xs: string[]): string[] => [...new Set(xs)].sort();
 
-  it('표(N1~N22): 아주 긴 이름이 든 칸이 모두 표에 있고(표 밖 자리 0) 칸마다 넘침 처리가 표와 같으며, 표의 22칸을 모두 보았다', () => {
+  it('표(N1~N24): 아주 긴 이름이 든 칸이 모두 표에 있고(표 밖 자리 0) 칸마다 넘침 처리가 표와 같으며, 표의 24칸을 모두 보았다', () => {
     const mode = new Map(CELLS.map((c) => [c.id, c.mode]));
     expect(uniq(seen.filter((r) => mode.get(r.cell) !== r.mode).map((r) => `${r.env} ${r.cell} ${r.where} ${r.mode}`))).toEqual([]);
     expect(CELLS.filter((c) => !seen.some((r) => r.cell === c.id)).map((c) => c.id)).toEqual([]);
@@ -873,13 +876,13 @@ describe('273차 실제 앱: 파일에서 온 아주 긴 이름이 320 px에서 
     expect(uniq(rows.map((r) => `${r.mode} 말풍선 ${r.titled}`))).toEqual(['ellipsis 말풍선 true']);
   });
 
-  it('(가) 나머지 20칸: 환경 셋(1280 마우스·320 마우스 창·320 휴대폰)에서 넘침 0 — 말줄임 칸은 nowrap이고 위로 줄어들 수 있다(flex 자식 min-width·max-width·absolute 폭 한도)', () => {
+  it('(가) 나머지 22칸: 환경 셋(1280 마우스·320 마우스 창·320 휴대폰)에서 넘침 0 — 말줄임 칸은 nowrap이고 위로 줄어들 수 있다(flex 자식 min-width·max-width·absolute 폭 한도)', () => {
     const rows = seen.filter((r) => r.cell !== 'N17' && r.cell !== 'N21');
     expect(uniq(rows.flatMap((r) => r.problems.map((p) => `${r.env} ${r.cell} ${r.where} ${p}`)))).toEqual([]);
     const count = (m: Mode): string[] => uniq(rows.filter((r) => r.mode === m).map((r) => r.cell));
     expect([count('ellipsis'), count('clamp'), count('scroll'), count('wrap')]).toEqual([
       ['N1', 'N10', 'N11', 'N12', 'N19', 'N2', 'N20', 'N22', 'N3', 'N5', 'N7'],
-      ['N6'],
+      ['N23', 'N24', 'N6'],
       ['N4'],
       ['N13', 'N14', 'N15', 'N16', 'N18', 'N8', 'N9'],
     ]);
@@ -900,10 +903,10 @@ describe('273차 실제 앱: 파일에서 온 아주 긴 이름이 320 px에서 
     ]);
   });
 
-  it('(다) 가상 목록 줄(모델 트리·부품별 보이기·PMI 표 — 고정 줄 높이)의 이름은 모두 한 줄 말줄임이다', () => {
+  it('(다) 가상 목록 줄(모델 트리·부품별 보이기·PMI 표 — 고정 줄 높이)의 이름은 모두 한 줄 말줄임이다(551차: 두 줄 높이로 둔 의미 PMI 표만 두 줄 자름)', () => {
     const rows = seen.filter((r) => r.inVlist);
-    expect(uniq(rows.map((r) => r.cell))).toEqual(['N10', 'N11', 'N19', 'N20']);
-    expect(uniq(rows.map((r) => r.mode))).toEqual(['ellipsis']);
+    expect(uniq(rows.map((r) => r.cell))).toEqual(['N10', 'N11', 'N19', 'N20', 'N23', 'N24']);
+    expect(uniq(rows.map((r) => `${r.mode}${/^N2[34]$/.test(r.cell) ? ' 두 줄 표' : ''}`))).toEqual(['clamp 두 줄 표', 'ellipsis']);
   });
 
   it('(라) 이름이 든 글 틀: 줄바꿈 칸(알림·시작 화면 오류 줄)은 뒤 글까지 그 칸에 있고, 자르는 칸 안에 이름 뒤 글이 더 있으면 말풍선에 그 글 전체이거나 다른 길이다', () => {

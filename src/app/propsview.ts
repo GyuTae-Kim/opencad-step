@@ -11,7 +11,7 @@ import { fileValue, fullText } from './fulltext';
 import type { PanelHost } from './panel';
 import { keepTiny, sceneMm } from './display';
 import { selectRow } from './dialog';
-import { FILE_HIDDEN_NOTE, fileHidden } from './looks';
+import { FILE_SHOWN_NOTE, fileHidden, fileHiddenNote, SHOW_FILE_HIDDEN } from './looks';
 import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, productCountKey, productKeyOf, propsPendingFor, selectedBody, subtreeMeshIds, type ProductNode, type StepDoc } from './doc';
 import { fmtCount } from './format';
 import { composing } from './keys';
@@ -156,8 +156,17 @@ function physSection(d: StepDoc, host: PanelHost, ids: string[] | null, multi?: 
   r('닫힌 입체 · 열린 메시', `${fmtCount(pp.closed)} · ${fmtCount(pp.open)}`);
   const notes: (HTMLElement | null)[] = [];
   // 550차: 파일이 숨긴 형상이 고른 마디(없으면 모형) 아래에 있으면 그것부터 — 전에는 숨긴 부품을 골라도 「닫힌 입체가 없어 …(열린 면·얇은 판)」이라 까닭이 틀렸다
-  const gone = nodes && fileHidden(nodes);
-  if (gone !== null) notes.push(h('p', { class: 'hint' }, FILE_HIDDEN_NOTE));
+  // 551차: 그것도 그려 보이는 단추(다시 해석)와, 그린 문서면 물리 속성 · 간섭 검사 · 내보내기에 든다는 말과 되돌리는 단추(그린 것이 그것뿐이면 단추 없음)
+  const some = nodes && fileHidden(nodes);
+  const gone = d.hiddenShown ? null : some;
+  if (some !== null) {
+    notes.push(h('p', { class: 'hint' }, fileHiddenNote(d, nodes!) ?? FILE_SHOWN_NOTE));
+    if (d.hiddenShown !== 'all') {
+      const b = h('button', { type: 'button', class: 'btn small' }, d.hiddenShown ? '다시 숨기기' : SHOW_FILE_HIDDEN);
+      b.addEventListener('click', () => host.showFileHidden(!d.hiddenShown));
+      notes.push(h('div', { class: 'tree-tools' }, b));
+    }
+  }
   if (!pp.closed && !(gone && !pp.open)) notes.push(h('p', { class: 'hint' }, '닫힌 입체가 없어 부피·질량·무게중심을 구하지 못했습니다(열린 면·얇은 판).'));
   else if (pp.closed && pp.open) notes.push(h('p', { class: 'hint' }, '열린 메시(닫히지 않은 면)는 부피·질량에서 뺐습니다.'));
   if (pp.closed && pp.mass === null) notes.push(h('p', { class: 'hint' }, '파일에 밀도가 없습니다 — 아래에서 재질을 고르면 질량과 관성 모멘트를 보입니다.'));

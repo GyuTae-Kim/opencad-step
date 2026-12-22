@@ -62,6 +62,8 @@ export interface PanelHost {
   setItemsVisible(ids: readonly string[], on: boolean): void;
   setGroupVisible(group: string, on: boolean): void;
   showAll(): void;
+  /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그려 보이기 · 다시 숨기기(같은 파일을 다시 해석한다) */
+  showFileHidden(on: boolean): unknown;
   isVisible(id: string): boolean;
   /** 부품별 보이기 줄(mixed = 자리 일부만 켜짐 — 512차) */
   groups(): (GroupInfo & { mixed?: boolean })[];

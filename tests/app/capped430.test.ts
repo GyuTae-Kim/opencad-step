@@ -105,7 +105,7 @@ describe('한도 · 깊이 · 자리 못 읽음을 함께 보는 줄(430차 재�
     for (const k of ['lostHere', 'deepHere', 'capHere']) expect(lines[0]).toContain(k);
   });
   it('표현 밖 홀로 있는 입체 길은 깊이 상한과 장면 한도에 걸린 파일에서 타지 않는다', () => {
-    expect(src).toContain('if (!meshes.length && !deepCut && !capped) {');
+    expect(src).toContain('if (!meshSeq && !deepCut && !capped) {');
   });
 });
 

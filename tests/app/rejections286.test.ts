@@ -60,6 +60,8 @@ const SITES: Record<string, Site[]> = {
     ["await import('./sample').catch(", 1, 'P4'],
     ['void this.restoreTweaks(d)', 1, 'P15'],
     ['void this.retessellate()', 2, 'P9'],
+    // 551차: 숨긴 형상도 보이기 — retessellate와 같은 load(안에서 받아 거절 안 함)
+    ['void this.showFileHidden(true)', 1, 'P9'],
     ["void Promise.all([import('./export'), import('./selink'), this.loadExplode()]).catch(() => {})", 1, 'P10'],
     // 462차: 문서를 연 뒤·hashchange 두 줄이 안내 메서드 applyAddressView 한 줄로(그 안 then이 받음 — 거절 안 함, hashnotice462)
     ['void this.applyViewLink(link)', 1, 'P11'],

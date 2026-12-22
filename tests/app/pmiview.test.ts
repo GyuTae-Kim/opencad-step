@@ -4,6 +4,8 @@
  * 고르기·보이기가 바뀌면 본문을 다시 그리지 않고 만든 줄의 표시만 고치는지(초점이 그 상자에 남는다), 이름 단추가 지금 고른 것을 보고 고르기·풀기를 하는지.
  * jsdom에는 배치가 없어 가상 목록은 창 높이만큼(첫 줄부터) 만든다
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDoc, type StepDoc } from '../../src/app/doc';
 import type { ParseResult } from '../../src/app/protocol';
@@ -21,8 +23,8 @@ import { translate } from '../../site/i18n.mjs';
 const NP = 1500;
 const NS = 620;
 
-/** faces: 의미 PMI 줄마다 이어진 면(133차 — 기본은 짝수 줄만 면 하나) */
-function setup(faces: (i: number) => number[] = (i) => (i % 2 ? [] : [7])): { panel: Panel; d: StepDoc; calls: string[] } {
+/** faces: 의미 PMI 줄마다 이어진 면(133차 — 기본은 짝수 줄만 면 하나), value: 값 글(551차) */
+function setup(faces: (i: number) => number[] = (i) => (i % 2 ? [] : [7]), value?: (i: number) => string): { panel: Panel; d: StepDoc; calls: string[] } {
   const calls: string[] = [];
   let d!: StepDoc;
   let panel!: Panel;
@@ -56,7 +58,7 @@ function setup(faces: (i: number) => number[] = (i) => (i % 2 ? [] : [7])): { pa
     { get: (t, k) => (k in t ? t[k as string] : () => {}) },
   ) as unknown as PanelHost;
   const presentations = Array.from({ length: NP }, (_, i) => ({ id: `p${i}`, name: `치수 ${i + 1}`, type: 'annotation_curve_occurrence', stepId: 100 + i, plane: `평면 ${(i % 30) + 1}` }));
-  const semantic = Array.from({ length: NS }, (_, i) => ({ kind: 'dimension', type: 'DIMENSIONAL_SIZE', name: `형체 ${i + 1}`, value: `${i + 1} mm ±0.05`, stepId: 9000 + i, faces: faces(i) }));
+  const semantic = Array.from({ length: NS }, (_, i) => ({ kind: 'dimension', type: 'DIMENSIONAL_SIZE', name: `형체 ${i + 1}`, value: value?.(i) ?? `${i + 1} mm ±0.05`, stepId: 9000 + i, faces: faces(i) }));
   const meta = { products: [], pmi: { presentations, semantic } };
   d = createDoc('p.stp', 1, { scene: { meshes: [], lines: [], meta }, ms: 1 } as unknown as ParseResult);
   panel = new Panel(host);
@@ -338,6 +340,53 @@ describe('PMI 탭 본문(가상 목록)', () => {
     ld.items = { ids: ['m2'], label: '레이어 \u{2068}L2\u{2069}' };
     lp.onSelection();
     expect(layer()).toEqual([['false', false], ['true', true]]);
+  });
+});
+
+describe('551차 의미 PMI 표의 줄 높이와 긴 값', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+  const sem = (panel: Panel) => [...panel.el.querySelectorAll<HTMLElement>('.pmi-grid')].at(-1)!;
+  const plain = (s: string) => s.replace(/[\u2066-\u2069]/g, '');
+
+  it('한 줄에 들지 않는 값이 있으면 모든 줄을 두 줄 높이로(two), 면에 이어진 줄이 있으면 손가락 단추 높이로(tap)', () => {
+    const ONE = '⌀0.1 mm Ⓜ | A | B | C';
+    expect(ONE.length).toBeGreaterThan(19);
+    const on = (faces: (i: number) => number[], value?: (i: number) => string) => {
+      const c = sem(setup(faces, value).panel).classList;
+      document.body.innerHTML = '';
+      return ['cols-3', 'two', 'tap'].map((x) => c.contains(x));
+    };
+    // 만든 줄(창 높이만큼)이 아니라 표 전체를 보고 정한다
+    expect(on(() => [])).toEqual([true, false, false]);
+    expect(on((i) => (i === NS - 1 ? [7] : []))).toEqual([true, false, true]);
+    expect(on(() => [], (i) => (i === NS - 1 ? ONE : '12.5 mm'))).toEqual([true, true, false]);
+    expect(on((i) => (i === 3 ? [7] : []), () => ONE)).toEqual([true, true, true]);
+  });
+
+  it('두 줄에도 들지 않을 값은 표 밑에 온 글(번호 · 이름과 함께), 그보다 짧으면 두지 않는다', () => {
+    const LONG = '⌀0.125 mm Ⓜ Ⓕ (최대 0.375 mm) Ⓟ125.5 mm | D-E | F';
+    const { panel } = setup(() => [], (i) => (i === 0 ? '12.5 mm (12.4 ~ 12.6) Ⓔ' : i === 400 ? LONG : '1 mm'));
+    const rest = plain([...sem(panel).closest('section')!.children].filter((x) => !x.classList.contains('pmi-grid')).map((x) => x.textContent).join(' '));
+    expect(rest).toContain('#9400 형체 401');
+    expect(rest).toContain(LONG);
+    expect(rest).not.toContain('12.4 ~ 12.6');
+  });
+
+  it('스타일: 의미 PMI 줄은 단추가 있든 없든 최소 높이가 하나 — 마우스 한 줄 · 두 줄, 손가락 51px', () => {
+    const el = document.createElement('style');
+    el.textContent = readFileSync(join(__dirname, '../../src/app/styles.css'), 'utf8');
+    document.head.append(el);
+    const got: string[] = [];
+    const walk = (rules: CSSRuleList, media: string): void => {
+      for (const r of [...rules])
+        if (r instanceof CSSMediaRule) walk(r.cssRules, r.media.mediaText);
+        else if (r instanceof CSSStyleRule && /^\.pmi-grid\S* \.vlist > \.vgrid-row$/.test(r.selectorText) && r.style.getPropertyValue('min-height')) got.push(`${/coarse/.test(media) ? '손가락 ' : ''}${r.selectorText.split(' ')[0]} ${r.style.getPropertyValue('min-height')}`);
+    };
+    walk(el.sheet!.cssRules, '');
+    el.remove();
+    expect(got).toEqual(['.pmi-grid.cols-3 calc(1.5em + 9px)', '.pmi-grid.two calc(3em + 9px)', '손가락 .pmi-grid.tap 51px', '손가락 .pmi-grid.tap.two max(51px, 3em + 9px)']);
   });
 });
 

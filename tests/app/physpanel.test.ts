@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stepToScene, stepToSceneDeferred, type StepMeta } from '../../src/scene';
 import { infoView } from '../../src/app/infoview';
-import { applyDocProps, createDoc, type StepDoc } from '../../src/app/doc';
+import { applyDocProps, carryDocState, createDoc, type StepDoc } from '../../src/app/doc';
 import { edgeDetails } from '../../src/app/edges';
 import { faceDetails } from '../../src/app/faces';
 import { edgeSummary, faceSummary, measureLines } from '../../src/app/measure';
@@ -197,9 +197,10 @@ describe('550차: 길이 · 좌표 · 넓이 글의 자리 — 같은 부품을 
 });
 
 describe('550차: 파일이 숨긴 형상(INVISIBILITY)은 이름만 남은 까닭을 화면에서 말한다', () => {
-  const NOTE = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성에서도 뺐습니다.';
+  const NOTE = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성 · 간섭 검사 · 내보내기에서도 뺐습니다.';
+  const SHOWN = '파일이 숨긴 형상(INVISIBILITY)도 보이는 중입니다 — 물리 속성 · 간섭 검사 · 내보내기에도 듭니다.';
   /** 뿌리 아래 판 · 못(표현을 숨김) · 줄만 있는 부품(숨김) */
-  const open = (hide = true) => {
+  const open = (hide = true, hidden = false, all = false) => {
     const w = new StepText();
     const ctx = w.context();
     const root = w.product('뿌리', [w.ax2([0, 0, 0])], ctx, 'SHAPE_REPRESENTATION');
@@ -207,12 +208,14 @@ describe('550차: 파일이 숨긴 형상(INVISIBILITY)은 이름만 남은 까�
     const parts = [w.product('판', [cube(w, 10).solid], ctx), w.product('못', [cube(w, 5).solid], ctx), w.product('줄', [line], ctx, 'GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION')];
     parts.forEach((p, i) => w.place(root, p, w.ax2([20 * i, 0, 0]), `자리-${i}`));
     w.place(root, parts[1]!, w.ax2([90, 0, 0]), '자리-3');
-    if (hide) w.add('INVISIBILITY', `(#${parts[1]!.rep},#${parts[2]!.rep})`);
-    const d = createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp' }), ms: 1 });
-    const panel = Object.assign(panelOf(host(d)), { kit: { ...TV, ...PV } });
+    if (hide) w.add('INVISIBILITY', `(${all ? `#${parts[0]!.rep},` : ''}#${parts[1]!.rep},#${parts[2]!.rep})`);
+    const d = createDoc('a.stp', 1, { scene: stepToScene(w.bytes(), { name: 'a.stp', hidden }), ms: 1 });
+    const calls: boolean[] = [];
+    const h = new Proxy(host(d), { get: (t, k) => (k === 'showFileHidden' ? (on: boolean) => calls.push(on) : (t as unknown as Record<string | symbol, unknown>)[k]) });
+    const panel = Object.assign(panelOf(h), { kit: { ...TV, ...PV } });
     document.body.append(panel.el);
     panel.show(d);
-    return { d, panel };
+    return { d, panel, calls };
   };
   const hints = (el: HTMLElement) => [...el.querySelectorAll('.hint')].map((x) => x.textContent!);
 
@@ -263,6 +266,78 @@ describe('550차: 파일이 숨긴 형상(INVISIBILITY)은 이름만 남은 까�
     expect(hints(plain.panel.el)).not.toContain(NOTE);
     expect(hiddenNote(plain.d.vis, plain.d.scene, undefined, undefined, plain.d.products)).toBeNull();
     plain.panel.el.remove();
+  });
+
+  it('551차 속성 탭 단추: 숨긴 것이 든 마디에 「숨긴 형상도 보이기」, 그린 문서면 드는 곳을 말하고 「다시 숨기기」(그린 것이 그것뿐이면 단추 없음)', () => {
+    const btn = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('.btn')].filter((b) => /숨긴 형상도|다시 숨기기/.test(b.textContent!));
+    const see = (x: ReturnType<typeof open>, key: string | null) => {
+      x.d.selKey = key;
+      x.panel.setTab('tree');
+      x.panel.setTab('props');
+      return [hints(x.panel.el).filter((t) => t.includes('INVISIBILITY')), btn(x.panel.el).map((b) => b.textContent), rows(x.panel.el)['부피']];
+    };
+    const off = open();
+    expect(see(off, null)).toEqual([[NOTE], ['숨긴 형상도 보이기'], '1,000 mm³']);
+    expect(see(off, '0/0')).toEqual([[], [], '1,000 mm³']);
+    expect(see(off, '0/1')).toEqual([[NOTE], ['숨긴 형상도 보이기'], undefined]);
+    btn(off.panel.el)[0]!.click();
+    expect(off.calls).toEqual([true]);
+    off.panel.el.remove();
+    // 상자 10³ + 5³ 둘
+    const on = open(true, true);
+    expect(see(on, null)).toEqual([[SHOWN], ['다시 숨기기'], '1,250 mm³']);
+    expect(see(on, '0/1')).toEqual([[SHOWN], ['다시 숨기기'], '125 mm³']);
+    expect(see(on, '0/0')).toEqual([[], [], '1,000 mm³']);
+    // 선만 든 부품은 전처럼 닫힌 입체가 없다고
+    expect(see(on, '0/2')[1]).toEqual(['다시 숨기기']);
+    expect(hints(on.panel.el).join()).toContain('닫힌 입체가 없어');
+    btn(on.panel.el)[0]!.click();
+    expect(on.calls).toEqual([false]);
+    // 나무는 보통 줄(「숨김」 칩 없음), 정보 탭 수의 말풍선은 그린 문서 글
+    on.panel.setTab('tree');
+    expect(on.panel.el.querySelector('.tree-row .dim-chip, .tree-row.hidden-node')).toBeNull();
+    const tip = (d: StepDoc) => [...all(infoView(d, new Fmt('mm'))).querySelectorAll<HTMLElement>('.prop-row')].find((r) => r.textContent!.includes('INVISIBILITY'))!.outerHTML;
+    expect(tip(on.d)).toContain(SHOWN);
+    expect(tip(off.d)).not.toContain(SHOWN);
+    on.panel.el.remove();
+    const every = open(true, true, true);
+    expect(see(every, null)).toEqual([[SHOWN], [], '1,250 mm³']);
+    every.panel.el.remove();
+  });
+
+  it('551차 간섭 검사 결과: 숨긴 부품을 검사하지 않았으면 그렇다고(그린 문서 · 숨긴 것이 없는 파일은 그대로)', () => {
+    const note = (x: ReturnType<typeof open>) => {
+      x.d.interference = { running: false, done: 0, total: 0, result: { pairs: [], tested: 0, ms: 1 } } as unknown as StepDoc['interference'];
+      const el = PV.interferenceView(x.d, host(x.d));
+      x.panel.el.remove();
+      return hints(el).filter((t) => t.includes('INVISIBILITY'));
+    };
+    expect([open(), open(true, true), open(false)].map(note)).toEqual([[NOTE], [], []]);
+  });
+
+  it('551차 다시 해석한 문서로 잇기: 레이어 켜고 끄기는 이름으로(숨긴 것만 든 레이어가 목록 사이에 들어와도), 새 레이어는 파일대로', () => {
+    const layered = (hidden: boolean) => {
+      const w = new StepText();
+      const ctx = w.context();
+      const s = ['A', 'B', 'C'].map((n, i) => [w.product(n, [cube(w, 5, [10 * i, 0, 0]).solid], ctx).rep, n] as const);
+      const solids = [...w.toString().matchAll(/#(\d+)=MANIFOLD_SOLID_BREP/g)].map((m) => m[1]!);
+      const l = s.map(([, n], i) => w.add('PRESENTATION_LAYER_ASSIGNMENT', `'${n}','',(#${solids[i]})`));
+      // A는 표현을, B는 레이어를 숨긴다
+      w.add('INVISIBILITY', `(#${s[0]![0]},#${l[1]})`);
+      return createDoc('l.stp', 1, { scene: stepToScene(w.bytes(), { hidden }), ms: 1 });
+    };
+    const state = (d: StepDoc) => d.layers.map((x, i) => `${x.name}${d.vis.layerOn(i) ? '' : '(끔)'}`);
+    const from = layered(false);
+    expect(state(from)).toEqual(['B(끔)', 'C']);
+    from.vis.setLayer(0, true);
+    from.vis.setLayer(1, false);
+    const to = layered(true);
+    expect(state(to)).toEqual(['A', 'B(끔)', 'C']);
+    carryDocState(from, to);
+    expect(state(to)).toEqual(['A', 'B', 'C(끔)']);
+    const back = layered(false);
+    carryDocState(to, back);
+    expect(state(back)).toEqual(['B', 'C(끔)']);
   });
 });
 

@@ -1397,6 +1397,26 @@ table.grid tr.off td .dim,
 .pmi-grid.cols-3 .vgrid-row > :last-child {
   flex-grow: 2.05;
 }
+/*
+ * 551차: 의미 PMI 표의 줄은 모두 같은 높이(가상 목록 — treeview.ts VList). 면에 이어진 줄만 이름 단추(글 + 위아래 1px, 손가락 44px)가 있어
+ * 섞인 표에서 줄이 겹쳤다. 줄 간격 1.5(사용자가 넓힌 글 간격까지 — WCAG 1.4.12), 9px = 줄 위아래 여백 6 + 단추 여백 2 + 줄 선 1
+ */
+.pmi-grid.cols-3 .vlist > .vgrid-row {
+  min-height: calc(1.5em + 9px);
+}
+/* 551차: 한 줄에 들지 않는 값이 있는 표(pmiview.ts ONE_LINE): 종류 · 이름 · 값을 두 줄까지 접는다 */
+.pmi-grid.two .vlist > .vgrid-row {
+  min-height: calc(3em + 9px);
+}
+.pmi-grid.two .vlist > .vgrid-row > :first-child,
+.pmi-grid.two .vlist .ftext {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .pmi-grid .vgrid-row > * span,
 .pmi-grid .chip {
   flex: none;
@@ -2191,6 +2211,13 @@ table.grid td.mono {
   .link-btn {
     min-width: 44px;
     min-height: 44px;
+  }
+  /* 551차: 이름 단추가 있는 의미 PMI 표의 줄(위 .pmi-grid.cols-3 — 단추 44 + 여백 6 + 선 1). 글자를 키우면 두 줄이 더 높다 */
+  .pmi-grid.tap .vlist > .vgrid-row {
+    min-height: 51px;
+  }
+  .pmi-grid.tap.two .vlist > .vgrid-row {
+    min-height: max(51px, 3em + 9px);
   }
   .cb-hit {
     min-width: 44px;

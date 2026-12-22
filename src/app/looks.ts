@@ -13,19 +13,33 @@ import type { LineSet3d, Mesh3d, PointSet3d, Rgba } from 'opencad-viewer3d/types
 
 /** 겉모습을 거는 묶음(그물·선·점) */
 export type LookItem = Mesh3d | LineSet3d | PointSet3d;
-import type { ProductNode } from './doc';
+import type { ProductNode, StepDoc } from './doc';
 import type { Visibility } from './visibility';
 
 /** 550차: 파일이 숨겨(INVISIBILITY) 그리지 않은 형상의 이름표(나무 칩 · 눈 말풍선, 정보 탭 줄) */
 export const FILE_HIDDEN = '파일이 숨긴 형상(INVISIBILITY)';
-/** 550차: 고른 마디(없으면 모형)에 숨긴 형상이 있다는 안내(속성 탭 · 「모두 보이기」 알림) */
-export const FILE_HIDDEN_NOTE = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성에서도 뺐습니다.';
+/**
+ * 550차: 고른 마디(없으면 모형)에 숨긴 형상이 있다는 안내(속성 탭 · 「모두 보이기」 알림). 551차: 간섭 검사 결과 · 내보내기 알림 · 면을 찾지 못한 의미 PMI에도
+ * 같은 글 — 전에는 그 셋이 숨긴 부품을 빼고도 말하지 않았다
+ */
+export const FILE_HIDDEN_NOTE = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성 · 간섭 검사 · 내보내기에서도 뺐습니다.';
+/** 551차: 그 형상도 그린 문서(「숨긴 형상도 보이기」 — app.ts showFileHidden)의 안내 */
+export const FILE_SHOWN_NOTE = '파일이 숨긴 형상(INVISIBILITY)도 보이는 중입니다 — 물리 속성 · 간섭 검사 · 내보내기에도 듭니다.';
+/** 551차: 숨긴 형상도 그려 다시 해석하는 단추 */
+export const SHOW_FILE_HIDDEN = '숨긴 형상도 보이기';
 /** 550차: 마디들과 그 아래에서 파일이 숨긴 입체 · 면 형상 수(StepProductNode.hidden의 합 — 선 형상만 숨겼으면 0), 숨긴 것이 없으면 null */
 export function fileHidden(nodes: readonly ProductNode[]): number | null {
   let sum: number | null = null;
   for (const n of nodes) for (const v of [n.hidden, fileHidden(n.children)]) if (typeof v === 'number') sum = (sum ?? 0) + v;
   return sum;
 }
+
+/** 551차: 마디들 아래에 파일이 숨겨 그리지 않은 형상이 있으면 안내 글, 없거나 그것도 그린 문서면 null */
+export const fileHiddenNote = (d: Pick<StepDoc, 'hiddenShown' | 'products'>, nodes: readonly ProductNode[] = d.products): string | null => (d.hiddenShown || fileHidden(nodes) === null ? null : FILE_HIDDEN_NOTE);
+
+/** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음 id(scene.ts — step-h1 · step-line-h2) */
+export const fileHiddenIds = (s: { meshes: readonly { id: string }[]; lines: readonly { id: string }[]; points?: readonly { id: string }[] }): string[] =>
+  [...s.meshes, ...s.lines, ...(s.points ?? [])].map((x) => x.id).filter((id) => /-h\d+$/.test(id));
 
 /** 흐리게 할 때 불투명도 */
 export const DIM_ALPHA = 0.12;

@@ -9,7 +9,7 @@
 import { h, icon } from './dom';
 import type { StepDoc } from './doc';
 import { fmtCount } from './format';
-import { fileSpan, isolateText } from './ftext';
+import { clipText, fileSpan, isolateText } from './ftext';
 import type { PanelHost } from './panel';
 import { longTexts, type LongText } from './panelview';
 import { VList } from './treeview';
@@ -82,6 +82,14 @@ const longShown = [0, 1, 2].map(() => new WeakMap<StepDoc, number>());
 
 const section = (id: string, title: string, ...children: (HTMLElement | null)[]): HTMLElement =>
   h('section', { class: 'prop-group' }, h('h2', { id }, title), ...children.filter((c): c is HTMLElement => !!c));
+
+/**
+ * 551차: 의미 PMI 값이 한 줄(1280 폭 패널의 값 칸 146px · 844 폭 138px — 약 20자)에 들지 않는 표는 모든 줄을 두 줄 높이로 두고 값 · 이름을 접는다
+ * (가상 목록은 줄 높이가 모두 같다). 두 줄에도 들지 않을 수 있는 값은 표 밑에 온 글을 둔다 — 전에는 말풍선뿐이라, 면이 없어 누를 수 없는 줄의
+ * 「⌀0.1 mm Ⓜ Ⓟ25 mm | A-B|CⓂ」는 손가락 기기에서 끝까지 볼 길이 없었다
+ */
+const ONE_LINE = 19;
+const TWO_LINES = 32;
 
 /** 의미 PMI 이름 단추(면에 이어진 줄)의 누르기 풀이 — 말풍선과 손가락 기기 안내 줄이 같은 글(같은 사전 항목) */
 const SEM_TAP = '누르면 이 PMI가 가리키는 면을 강조하고 맞춰 봅니다';
@@ -235,6 +243,8 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         markName(row.querySelector('.link-btn'), on);
       },
     );
+    g.el.classList.toggle('two', sem.some((x) => x.value.length > ONE_LINE));
+    g.el.classList.toggle('tap', sem.some((x) => x.faces?.length));
     lists.push(g.list);
     patches.push(g.patch);
     el.append(
@@ -243,7 +253,7 @@ export function pmiView(d: StepDoc, host: PmiHost, scroller: HTMLElement): PmiVi
         `의미 PMI ${fmtCount(sem.length)}개`,
         sem.some((x) => x.faces?.length) ? tapHint(SEM_TAP) : null,
         g.el,
-        ...longTexts(d, longShown[1]!, sem.flatMap((x): LongText[] => [[`#${x.stepId}`, '이름', x.name], [`#${x.stepId}`, '값', x.value]])),
+        ...longTexts(d, longShown[1]!, sem.flatMap((x): LongText[] => [[`#${x.stepId}`, '이름', x.name], [`#${x.stepId}${x.name ? ` ${isolateText(clipText(x.name, 40))}` : ''}`, '값', x.value, TWO_LINES]])),
         h('p', { class: 'hint' }, '치수(값·± 공차), 기하 공차(크기 | 데이텀), 데이텀을 STEP 의미 PMI에서 읽었습니다.'),
       ),
     );

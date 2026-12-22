@@ -64,6 +64,8 @@ const doc = (name: string) => ({
   scene: { meshes: [{ id: `${name}-m`, positions: new Float32Array(9) }], units: 'mm' },
   measureLog: [{ type: 'distance', a: [0, 0, 0], b: [10, 0, 0], distance: 10, dx: 10, dy: 0, dz: 0 }],
   pmi: { semantic: [{ type: 'dimension', name: 'D1', value: '10', faces: [1], stepId: 7 }] },
+  products: [],
+  vis: { isolated: null },
 });
 
 /** 가짜 내보내기 조각(앱이 부르는 일곱 — 515차 먼 모형의 STL 옮김 둘, 547차 단면·분해 덧글 더함) */
@@ -96,7 +98,7 @@ async function press(name: Name, args: unknown[], switchDoc: boolean): Promise<S
     doc: doc('a359.stp'),
     fmt: {},
     viewer: { toBlob: () => png.p, snapshotSize: () => ({ width: 1600, height: 1200 }), isVisible: () => true },
-    ent: { safeFileName: (s: string, t: string) => s + t, imageFileName: (s: string) => `${s}-image.png`, semanticLabel: (t: string) => t },
+    ent: { safeFileName: (s: string, t: string) => s + t, imageFileName: (s: string) => `${s}-image.png`, semanticLabel: (t: string) => t, fileHiddenNote: () => null },
     deliver: (_b: Blob, n: string) => (seen.delivered.push(n), Promise.resolve('saved')),
     copyText: (_t: string, n: string) => (seen.copied.push(n), Promise.resolve(true)),
     toast: (msg: string) => void seen.toasts.push(msg),

@@ -10,12 +10,16 @@
  * - 524차: 해석기 경고(끊긴 파일 · 조립 자리 상한 · 문법 오류로 건너뛴 문장 · 삼각화하지 못한 면 등 — 앱 열기 정보 탭과 같은 줄, 압축 풀기 알림이 맨 앞)를 결과(warnings)에 담는다.
  *   전에는 압축 풀기 알림만 넘겨 앞부분만 든 STL도 결과 줄이 말없이 「완료」였다. SKP 변환 쪽(opencad-skp src/convert/meshjob.ts)과 같은 판단 —
  *   「알림은 앱 열기와 같은 것: … 일부만 읽은 파일은 결과와 함께」.
+ * - 551차: 파일이 숨긴 형상(INVISIBILITY)이나 숨긴 레이어의 그물을 뺐으면 그것도 warnings에 — 전에는 부품이 빠진 STL이 말없이 「완료」였다.
+ *   형상을 모두 숨긴 파일은 앱 열기처럼 숨긴 형상을 그대로 바꾸고 그렇게 알린다(job.ts).
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
-import { createVisibility, stepLayers } from '../app/doc';
+import { createVisibility, stepLayers, stepProducts } from '../app/doc';
 import { farShift, meshesToObj, meshesToStl } from '../app/export';
 import { parseStepFile } from '../app/job';
+import { fileHidden } from '../app/looks';
 import { emptyReason, sceneHasGeometry, type MeshFormat, type MeshResult, type ParseOptions } from '../app/protocol';
+import { HIDDEN_LEFT_OUT } from '../messages';
 
 /** 쓰기(STL·OBJ 만들기)가 차지하는 진행 몫 — 해석이 대부분의 시간 */
 const WRITE_SHARE = 0.05;
@@ -46,10 +50,13 @@ export async function stepToMeshFile(
   const res = await parseStepFile(name, data, (f, stage) => progress(f * (1 - WRITE_SHARE), stage), options, () => {}, () => {});
   const scene = res.scene;
   const units = scene.units ?? 'unknown';
-  const meshes = shownMeshes(scene).filter((m) => triangles(m) > 0);
+  const solid = (l: Mesh3d[]): Mesh3d[] => l.filter((m) => triangles(m) > 0);
+  const meshes = solid(shownMeshes(scene));
   let count = 0;
   for (const m of meshes) count += triangles(m);
-  const base = { meshes: meshes.length, units, ...(res.source ? { source: res.source } : {}), ...(scene.warnings?.length ? { warnings: scene.warnings } : {}) };
+  const left = meshes.length < solid(scene.meshes).length || (!(scene.meta as { hiddenShown?: string } | undefined)?.hiddenShown && fileHidden(stepProducts(scene)) !== null);
+  const warnings = [...(scene.warnings ?? []), ...(left ? [HIDDEN_LEFT_OUT] : [])];
+  const base = { meshes: meshes.length, units, ...(res.source ? { source: res.source } : {}), ...(warnings.length ? { warnings } : {}) };
   if (!count) return { ...base, data: new ArrayBuffer(0), triangles: 0, meshes: 0, empty: { geometry: sceneHasGeometry(scene), reason: emptyReason(scene) ?? '' } };
   // 단계 이름은 화면에 보이지 않는다(변환 쪽은 진행 막대만 — 워커가 단계가 바뀌면 바로 알린다)
   progress(1 - WRITE_SHARE, format);

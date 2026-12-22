@@ -129,7 +129,7 @@ function classFields(src: string): string[] {
 /** 바뀜·약함 근거 원문(.runtime 표 id) */
 const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] = [
   ['A1', '문서는 showDoc 한 자리에서만 바뀐다(문서를 닫는 자리는 없다)', [[APP, /^ {4}this\.doc = doc;$/m]]],
-  ['A2', '다시 읽기 함수는 다 열었을 때 새 값', [[APP, /this\.source = \{ name, read, input, quality \};/]]],
+  ['A2', '다시 읽기 함수는 다 열었을 때 새 값', [[APP, /this\.source = \{ name, read, input, quality, hidden \};/]]],
   ['A3', '고른 것 강조는 새 문서에서 빈 것', [
     [APP, /paint\(h: Hi = \{\}\): void \{\s*this\.hi = h;/],
     [APP, /this\.lookSync\?\.clear\(\);[\s\S]{0,200}this\.paint\(\);/],
