@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pick3d } from 'opencad-viewer3d/types';
 import { stepToScene } from '../../src/index';
-import { bodyTitle, carryDocState, createDoc, multiLabel, selectedBody, selectionItemIds, toggledItems, unitItemIds, type StepDoc } from '../../src/app/doc';
+import { bodyTitle, carryDocState, createDoc, lonePick, multiLabel, selectedBody, selectionItemIds, toggledItems, unitItemIds, type StepDoc } from '../../src/app/doc';
 import { multiHint } from '../../src/app/measure';
 import { Panel, type PanelHost } from '../../src/app/panel';
 import * as TV from '../../src/app/treeview';
@@ -58,6 +58,17 @@ describe('바디 단위 고르기: 해석기가 형상 항목(입체)마다 메�
     expect(bodyTitle(d.products, scene, c!.id)).toBe('multibody · 바디 3');
     expect(bodyTitle(d.products, scene, o!.id)).toBe('other / other-body');
     expect(translate('multibody · 바디 3', 'en')).toBe('multibody · Body 3');
+  });
+
+  it('540차 여러 개 고르기로 하나만 남으면 그 부품 마디 · 그 바디(바디 단위의 하나는 바디가 하나뿐인 부품도 바디), 여럿 · 나무에 없는 것(PMI)은 묶음 그대로', () => {
+    const d = newDoc();
+    const [a, b, c, o] = scene.meshes.map((m) => m.id) as [string, string, string, string];
+    const lone = (ids: string[], unit: 'part' | 'body' = 'part') => lonePick(d.products, ids, unit);
+    expect(lone([c, a, b])).toEqual({ selKey: '0/0' });
+    expect(lone([o])).toEqual({ selKey: '0/1' });
+    expect(lone([b])).toEqual({ body: b });
+    expect(lone([o], 'body')).toEqual({ body: o });
+    for (const [ids, unit] of [[[], 'part'], [[a, b], 'part'], [[a, b, c], 'body'], [[a, b, c, o], 'part'], [['pmi-1'], 'part'], [['pmi-1'], 'body'], [[o, 'pmi-1'], 'part']] as [string[], 'part' | 'body'][]) expect(lone(ids, unit)).toBeNull();
   });
 
   it('여러 개 고르기: 더하고(차례 지킴) 이미 모두 있으면 빼기, 이름표는 부품 수 또는 바디 수', () => {

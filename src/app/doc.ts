@@ -746,6 +746,18 @@ export function toggledItems(cur: readonly string[], ids: readonly string[]): st
 }
 
 /**
+ * 540차: 여러 개 고르기로 남은 것이 부품 하나(형상이 바로 놓인 마디 아래 모두)면 그 마디 열쇠, 바디 하나면 그 바디 — 나무 · 3D에서 그것만 고른 것과 같다.
+ * 그 밖(여럿 · 표현 PMI)은 null. 바디 단위의 하나는 부품에 바디가 하나뿐이어도 바디다
+ */
+export function lonePick(roots: readonly ProductNode[], ids: readonly string[], unit: PickUnit): { selKey: string } | { body: string } | null {
+  const key = ids.length ? productKeyOf(roots, ids[0]!) : null;
+  if (!key) return null;
+  const all = new Set(unit === 'body' ? [] : unitItemIds(roots, ids[0]!, 'part'));
+  if (all.size === ids.length && ids.every((id) => all.has(id))) return { selKey: key };
+  return ids.length === 1 ? { body: ids[0]! } : null;
+}
+
+/**
  * 여러 개 고른 항목의 이름표: 서로 다른 부품 자리(형상이 바로 놓인 마디) 수 — "부품 3개", 몸체 단위면 항목 수 — "몸체 3개".
  * 부품 단위라도 나무 몸체 줄로 부품의 일부 몸체만 골랐으면 그것은 몸체로 센다 — "부품 2개 · 몸체 1개".
  * 539차: 표현 PMI(pmi — 나무에 없음)는 부품 · 바디가 아니라 PMI로 센다 — "부품 1개 · PMI 2개"(전에는 PMI 둘이 "부품 2개")

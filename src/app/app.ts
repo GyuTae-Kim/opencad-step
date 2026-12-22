@@ -29,7 +29,7 @@ import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextF
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
-import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
+import { applyDocProps, bodyTitle, carryDocState, createDoc, docStatus, itemById, lonePick, multiLabel, productAt, resetSelection, selectedBody, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import { edgeAt, edgeDetails, isFullCircle, snapOnEdge, type EdgePick } from './edges';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
@@ -1885,14 +1885,18 @@ export class StepApp {
 
   /**
    * 여러 개 고르기: 지금 고른 것(나무 마디·누른 부품·묶음)에 ids를 더하고, 이미 모두 들어 있으면 뺀다.
-   * 고른 것은 항목 묶음(d.items)이 되어 숨기기·이것만 보기·맞춰 보기·물리 속성 합·STL/OBJ 내보내기가 그대로 쓴다
+   * 고른 것은 (둘 이상이면) 항목 묶음(d.items)이 되어 숨기기·이것만 보기·맞춰 보기·물리 속성 합·STL/OBJ 내보내기가 그대로 쓴다
    */
   toggleInSelection(ids: readonly string[], reveal?: string): void {
     const d = this.doc;
     if (!d || !ids.length) return;
     const list = toggledItems(selectionItemIds(d), ids);
     resetSelection(d);
-    d.items = list.length ? { ids: list, label: this.pickLabel(d, list, this.bodyPick ? 'body' : 'part') } : null;
+    // 540차: 하나만 남았으면 나무 · 3D에서 그것을 고른 것과 같게(이름 · 속성 · 보기 링크). 전에는 묶음 「부품 1개」라 속성 탭이 「여러 개를 골랐습니다」였다
+    const unit = this.bodyPick ? 'body' : 'part';
+    const one = lonePick(d.products, list, unit);
+    if (one) Object.assign(d, one);
+    else if (list.length) d.items = { ids: list, label: this.pickLabel(d, list, unit) };
     // 몸체 단위로 3D에서 더한 몸체는 나무에서 그 부품을 펼쳐 몸체 줄을 보인다
     const s = reveal && list.includes(reveal) ? selectFromPick(d.products, d.expanded, reveal, true) : null;
     if (s) d.expanded = s.expanded;
@@ -3325,7 +3329,7 @@ export class StepApp {
     const pickedPmi = d ? ids.filter((id) => d.vis.pmiIds.has(id)) : [];
     if (d?.selKey) link.sel = [d.selKey];
     else if (d && ids.length && sel) {
-      const fit = sel.fitTokens(sel.selectionTokens(d.products, ids));
+      const fit = sel.fitTokens(sel.selectionTokens(d.products, ids, !!selectedBody(d)));
       if (fit.tokens.length) link.sel = fit.tokens;
       if (fit.dropped) kept = sel.resolveTokens(d.products, fit.tokens).ids.length + pickedPmi.length;
     }

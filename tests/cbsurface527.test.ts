@@ -303,3 +303,121 @@ describe('527차 경계 방향', () => {
     }
   });
 });
+
+/**
+ * 540차 실제 파일에서 찾은 결함(한 CAD가 내보낸 두 파일 — 두 색 면 1,551장): 곡선 경계 곡면마다 앞면(+) · 뒷면(−) 양식 색이 다르고
+ * 바탕 곡면 법선은 안 · 밖 제각각인데, 처음 적힌 앞면 색 하나로 두 쪽을 칠해 바깥이 부품 색과 흰색으로 얼룩졌다. 이제 두 쪽을 저마다의 색으로
+ */
+const WHITE: P3 = [1, 1, 1];
+const ORANGE: P3 = [1, 0.5, 0.25];
+/** 면 양식: 쪽마다 SURFACE_STYLE_USAGE 하나(실제 파일 꼴 — .POSITIVE. 다음 .NEGATIVE.) */
+function sided(c: Cbs, item: number, pos: P3 | null, neg: P3 | null): void {
+  const w = c.w;
+  const usage = (side: string, rgb: P3): string => {
+    const fill = w.add('FILL_AREA_STYLE', `'',(#${w.add('FILL_AREA_STYLE_COLOUR', `'',#${w.add('COLOUR_RGB', `'',${rgb.map(r).join(',')}`)}`)})`);
+    return `#${w.add('SURFACE_STYLE_USAGE', `.${side}.,#${w.add('SURFACE_SIDE_STYLE', `'',(#${w.add('SURFACE_STYLE_FILL_AREA', `#${fill}`)})`)}`)}`;
+  };
+  const us = [...(pos ? [usage('POSITIVE', pos)] : []), ...(neg ? [usage('NEGATIVE', neg)] : [])];
+  w.add('STYLED_ITEM', `'',(#${w.add('PRESENTATION_STYLE_ASSIGNMENT', `(${us.join(',')})`)}),#${item}`);
+}
+/** 정육면체 [0, 10]³의 여섯 면을 곡선 경계 곡면으로. 바탕 곡면 법선은 out(i)면 바깥, 경계는 ccw(i)면 그 법선에 반시계, spline(i)면 평평한 1차 B-스플라인 */
+function cbsBox(c: Cbs, out: (i: number) => boolean, ccw: (i: number) => boolean, spline: (i: number) => boolean): number[] {
+  const w = c.w;
+  return Array.from({ length: 6 }, (_, i) => {
+    const k = i % 3;
+    const hi = i > 2;
+    // (k + 1) × (k + 2) = +k. 바탕 법선이 +k면 이 차례 그대로, 아니면 두 축을 바꾼다
+    const up = out(i) === hi;
+    const [ku, kv] = up ? [(k + 1) % 3, (k + 2) % 3] : [(k + 2) % 3, (k + 1) % 3];
+    const at = (u: number, v: number): P3 => {
+      const p: P3 = [0, 0, 0];
+      p[k] = hi ? 10 : 0;
+      p[ku!] = u;
+      p[kv!] = v;
+      return p;
+    };
+    const n: P3 = [0, 0, 0];
+    n[k] = up ? 1 : -1;
+    const x: P3 = [0, 0, 0];
+    x[ku!] = 1;
+    const pt = (u: number, v: number): string => `#${w.pt(at(u, v))}`;
+    const basis = spline(i)
+      ? w.add('B_SPLINE_SURFACE_WITH_KNOTS', `'',1,1,((${pt(0, 0)},${pt(0, 10)}),(${pt(10, 0)},${pt(10, 10)})),.UNSPECIFIED.,.F.,.F.,.F.,(2,2),(2,2),(0.,1.),(0.,1.),.UNSPECIFIED.`)
+      : w.plane(at(0, 0), n, x);
+    const q = [at(0, 0), at(10, 0), at(10, 10), at(0, 10)];
+    if (!ccw(i)) q.reverse();
+    return c.surface(basis, [c.bound(q.map((a, j): [number, boolean] => [c.sc(c.seg3(a, q[(j + 1) % 4]!)), true]))]);
+  });
+}
+/** 상자 바깥 · 안에서 보이는 색(감기로 앞 · 뒤를 가리고, 뒷면 색이 없으면 두 쪽이 같은 색)과 정점 법선이 감기와 어긋난 삼각형 수 */
+function seen(m: Mesh3d): { outside: string[]; inside: string[]; flipped: number } {
+  const P = m.positions;
+  const I = m.indices!;
+  const N = m.normals!;
+  const outside = new Set<string>();
+  const inside = new Set<string>();
+  let flipped = 0;
+  const sum = (f: (k: number) => number) => f(0) + f(1) + f(2);
+  for (let t = 0; t < I.length; t += 3) {
+    const p = (j: number, k: number) => P[I[t + j]! * 3 + k]!;
+    const d = (j: number, k: number) => p(j, k % 3) - p(0, k % 3);
+    const n = (k: number) => d(1, k + 1) * d(2, k + 2) - d(1, k + 2) * d(2, k + 1);
+    if (sum((k) => n(k) * N[I[t]! * 3 + k]!) < 0) flipped++;
+    const out = sum((k) => n(k) * (p(0, k) - 5)) > 0;
+    const front = Array.from(m.colors ? m.colors.slice(I[t]! * 4, I[t]! * 4 + 3) : m.color.slice(0, 3)).join('/');
+    const back = m.backColor ? m.backColor.slice(0, 3).join('/') : front;
+    outside.add(out ? front : back);
+    inside.add(out ? back : front);
+  }
+  return { outside: [...outside].sort(), inside: [...inside].sort(), flipped };
+}
+
+describe('540차 앞면 · 뒷면 색이 다른 곡선 경계 곡면', () => {
+  const col = (c: P3): string => c.join('/');
+  type Pick = (i: number) => boolean;
+  const kinds: [string, Pick, Pick, Pick][] = [
+    ['평면', (i) => i % 2 === 0, () => true, () => false],
+    ['경계가 거꾸로 도는 면이 섞인 평면', (i) => i % 2 === 0, (i) => i < 3, () => false],
+    ['평평한 B-스플라인(경계 방향 반반)', (i) => i < 2, (i) => i % 2 === 0, () => true],
+    ['법선이 모두 안', () => false, () => true, (i) => i === 4],
+  ];
+  for (const [name, out, ccw, spline] of kinds)
+    it(`바탕 법선의 쪽과 상관없이 바깥은 흰색 · 안은 부품 색으로 한결같이: ${name}`, () => {
+      const c = new Cbs();
+      const faces = cbsBox(c, out, ccw, spline);
+      faces.forEach((f, i) => sided(c, f, out(i) ? WHITE : ORANGE, out(i) ? ORANGE : WHITE));
+      const { sc, meta } = scene(c.bytes(faces));
+      expect(sc.warnings).toEqual([]);
+      expect(meta.stats.failedFaces).toBe(0);
+      expect(sc.meshes.length).toBe(1);
+      const m = sc.meshes[0]!;
+      expect(seen(m)).toEqual({ outside: [col(WHITE)], inside: [col(ORANGE)], flipped: 0 });
+      // 그물 색(내보내기 등 색 하나만 쓰는 곳)은 바깥 색
+      expect(m.color.slice(0, 3)).toEqual(WHITE);
+      expect(m.doubleSided).toBe(true);
+    });
+
+  it('바깥 색이 면마다 달라도 안쪽 색이 하나면 두 쪽을 저마다의 색으로(두 쪽이 같은 색인 면도)', () => {
+    const c = new Cbs();
+    const out = (i: number) => i % 2 === 0;
+    const faces = cbsBox(c, out, () => true, () => false);
+    const paint: P3[] = [WHITE, [0, 0, 1], WHITE, [0, 1, 0], WHITE, ORANGE];
+    faces.forEach((f, i) => sided(c, f, out(i) ? paint[i]! : ORANGE, out(i) ? ORANGE : paint[i]!));
+    const s = seen(scene(c.bytes(faces)).sc.meshes[0]!);
+    expect(s).toEqual({ outside: [...new Set(paint.map(col))].sort(), inside: [col(ORANGE)], flipped: 0 });
+  });
+
+  it('두 쪽 가운데 하나로 모이는 색이 없거나 한쪽만 적힌 묶음은 뒷면 색 없이 처음 적힌 색 그대로', () => {
+    for (const one of [false, true]) {
+      const c = new Cbs();
+      const faces = cbsBox(c, () => true, () => true, () => false);
+      const outer = (i: number): P3 => [0, i / 10, 1];
+      faces.forEach((f, i) => (one ? sided(c, f, i % 2 ? null : outer(i), i % 2 ? outer(i) : null) : sided(c, f, outer(i), [1, i / 10, 0])));
+      const m = scene(c.bytes(faces)).sc.meshes[0]!;
+      expect(m.backColor).toBeUndefined();
+      const got = seen(m);
+      expect(got.outside.length).toBe(6);
+      expect(got.outside.every((x) => x.startsWith('0/'))).toBe(true);
+    }
+  });
+});

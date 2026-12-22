@@ -14,6 +14,7 @@ import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, len, makeFrame, sub, type V3 } from './math';
 import { bool, list, numList, refId, refList, type StepFile, type StepValue } from './part21';
 import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
+import type { SideColors } from './styles';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
 import type { EdgeParam, FaceFluxJob, ItemPropsJob, LoopEdge } from './propsjob';
 import { distToSegment, type FacePolygon, type MeshOut, newell, tessellateFace, tessellatePlanarLoops } from './tessellate';
@@ -158,6 +159,8 @@ export interface ItemMesh {
   colors?: Float32Array;
   /** 전체 색(면 색이 하나뿐이거나 입체 색) */
   color?: Rgba;
+  /** 540차: 뒷면 색(Mesh3d.backColor) — 앞 · 뒤 양식 색이 다른 곡선 경계 곡면 묶음만(sideColors) */
+  backColor?: Rgba;
   /** 면 경계 모서리 선분 쌍 */
   edges: Float32Array;
   faces: number;
@@ -319,6 +322,27 @@ function signedVolume6(P: ArrayLike<number>, I: ArrayLike<number>): number {
     v += P[a]! * (P[b + 1]! * P[c + 2]! - P[b + 2]! * P[c + 1]!) - P[a + 1]! * (P[b]! * P[c + 2]! - P[b + 2]! * P[c]!) + P[a + 2]! * (P[b]! * P[c + 1]! - P[b + 1]! * P[c]!);
   }
   return v;
+}
+
+/**
+ * 540차: 곡선 경계 곡면마다 앞면(곡면 법선 쪽) · 뒷면 양식 색이 다른 묶음 — 그물에 줄 뒷면 색 하나(코어 Mesh3d.backColor는 그물마다 하나)와
+ * 그 색이 뒤로 가도록 뒤집을 면, 면마다의 앞면 색. 모든 면이 어느 한쪽에 그 색을 가질 때만(한 색뿐인 면은 그 색일 때만) — 아니면 null(처음 적힌 색 하나로).
+ * swap이면 모든 면이 같은 두 색이라 앞 · 뒤를 통째로 바꿔도 같은 뜻이다
+ */
+function sideColors(sides: readonly (SideColors | undefined)[], colors: readonly (Rgba | undefined)[]): { back: Rgba; front: Rgba[]; turn: boolean[]; swap: boolean } | null {
+  const first = sides.find((s) => s);
+  if (!first) return null;
+  const is = (c: ArrayLike<number> | undefined, o: ArrayLike<number>): boolean => !!c && c[0] === o[0] && c[1] === o[1] && c[2] === o[2];
+  const has = (c: ArrayLike<number>): boolean => sides.every((s, i) => (s ? is(s[0], c) || is(s[1], c) : is(colors[i], c)));
+  const back = [first[1], first[0]].find(has);
+  if (!back) return null;
+  const turn = sides.map((s) => !!s && is(s[0], back));
+  return {
+    back: [...back, 1],
+    front: sides.map((s, i): Rgba => [...(s ? s[turn[i] ? 1 : 0] : back), colors[i]?.[3] ?? 1]),
+    turn,
+    swap: has(first[0]) && has(first[1]) && sides.every((s) => s),
+  };
 }
 
 /** 상자 가운데 */
@@ -523,6 +547,7 @@ export class BrepMesher {
     readonly g: Geometry,
     readonly colorOf: (id: number) => Rgba | undefined,
     readonly opts: MeshOptions,
+    readonly sidesOf: (id: number) => SideColors | undefined = () => undefined,
   ) {}
 
   private miss(t: string): void {
@@ -945,6 +970,38 @@ export class BrepMesher {
       }
     }
     if (table) eStart.push(lines.length / 6);
+    const positions = relativeFloat32(b.positions, origin);
+    const indices = Uint32Array.from(b.indices);
+    /** 면 묶음 뒤집기(삼각형 감기 · 법선 · 평면 법선 매개변수) */
+    const turnFaces = (which: (fi: number) => unknown): void => {
+      for (let fi = 0; fi < nf; fi++) {
+        if (!which(fi)) continue;
+        for (let t = faceTri[fi]!; t < faceTri[fi + 1]!; t++) {
+          const x = indices[t * 3 + 1]!;
+          indices[t * 3 + 1] = indices[t * 3 + 2]!;
+          indices[t * 3 + 2] = x;
+        }
+        const v0 = b.vertsAtFaceStart[fi]!;
+        const v1 = fi + 1 < nf ? b.vertsAtFaceStart[fi + 1]! : b.positions.length / 3;
+        for (let k = v0 * 3; k < v1 * 3; k++) b.normals[k] = -b.normals[k]!;
+        if (table && kinds[fi] === KIND_INDEX.get('plane')) for (let q = 2; q < 5; q++) params[fi * FACE_PARAMS + q] = -params[fi * FACE_PARAMS + q]!;
+      }
+    };
+    // 540차: 앞면(+) · 뒷면(−) 양식 색이 다른 곡선 경계 곡면 — 면마다 법선이 안 · 밖 제각각이라 앞면 색만 쓰면 바깥에서 두 색이 얼룩졌다.
+    // 두 쪽을 저마다의 색으로: 그물의 공통 색을 뒷면 색으로 두고, 그 색이 앞면인 면은 뒤집는다. 어느 색이 앞이어도 같으면 닫힌 꼴의 바깥(부피 부호)을 앞으로
+    let backColor: Rgba | undefined;
+    const two = e.type === 'GEOMETRIC_SET' ? sideColors(faces.map((fr) => this.sidesOf(fr.id)), b.faceColors) : null;
+    if (two) {
+      turnFaces((fi) => two.turn[fi]);
+      b.faceColors = two.front;
+      backColor = two.back;
+      const c = boxCenter(lo, hi);
+      if (two.swap && signedVolume6(b.positions.map((v, i) => v - c[i % 3]!), indices) < 0) {
+        turnFaces(() => true);
+        b.faceColors = two.front.map((f): Rgba => [two.back[0], two.back[1], two.back[2], f[3]]);
+        backColor = [two.front[0]![0], two.front[0]![1], two.front[0]![2], 1];
+      }
+    }
     // 색: 면 색이 모두 같으면 전체 색, 다르면 정점 색
     let color: Rgba | undefined;
     let colors: Float32Array | undefined;
@@ -961,27 +1018,13 @@ export class BrepMesher {
         for (let v = s; v < t; v++) colors.set(c, v * 4);
       }
     }
-    const positions = relativeFloat32(b.positions, origin);
-    const indices = Uint32Array.from(b.indices);
     // 닫힌 껍질의 면 방향: 고리가 면 법선과 거꾸로 돈 면이 있거나(곡면 법선 약속이 다른 파일 — 예: 압출 곡면의 u·v를 바꿔 쓴 것)
     // 부피가 음수면, 이웃 면과 경계 선분 방향을 맞추고 바깥 법선이 되게 면 묶음을 뒤집는다(삼각형 감기·법선·평면 법선 매개변수)
     let flips: ReturnType<typeof orientFaces> = null;
     if (closed && !failed && nTri > 0 && (suspect.length || signedVolume6(positions, indices) < 0)) {
       flips = orientFaces(positions, indices, faceTri, suspect);
-      if (flips) {
-        for (let fi = 0; fi < nf; fi++) {
-          if (!flips[fi]) continue;
-          for (let t = faceTri[fi]!; t < faceTri[fi + 1]!; t++) {
-            const x = indices[t * 3 + 1]!;
-            indices[t * 3 + 1] = indices[t * 3 + 2]!;
-            indices[t * 3 + 2] = x;
-          }
-          const v0 = b.vertsAtFaceStart[fi]!;
-          const v1 = fi + 1 < nf ? b.vertsAtFaceStart[fi + 1]! : b.positions.length / 3;
-          for (let k = v0 * 3; k < v1 * 3; k++) b.normals[k] = -b.normals[k]!;
-          if (table && kinds[fi] === KIND_INDEX.get('plane')) for (let q = 2; q < 5; q++) params[fi * FACE_PARAMS + q] = -params[fi * FACE_PARAMS + q]!;
-        }
-      }
+      const f = flips;
+      if (f) turnFaces((fi) => f[fi]);
     }
     // 닫힌 입체: 닫힌 껍질 + 실패한 면 없음 + (모서리마다 두 면이 같은 다각선을 나눠 쓰면 삼각형도 틈 없이 맞물린다 —
     // 이음선은 한 면 안에서 두 번) 그렇지 않은 드문 경우(퇴화 모서리·다각 고리 면)는 삼각형 모서리 짝을 직접 확인한다
@@ -1009,6 +1052,7 @@ export class BrepMesher {
       indices,
       colors,
       color,
+      ...(backColor ? { backColor } : {}),
       edges: relativeFloat32(lines, origin),
       ...(this.polyFaces === poly0 ? { triangleEdges: false as const } : {}),
       faces: faces.length,
@@ -1733,8 +1777,13 @@ export class BrepMesher {
     // face_surface) 경계 고리로 구한 평면으로 삼각화한다(면 종류 글은 돌출 그대로 — 위 surfaceInfo). 고리가 한 평면 위가 아니면 지금 길.
     // 423차: 쓸린 곡선이 축에 수직인 평면 위인 회전 곡면(평면 원판·고리 조각)도 같다 — 곧은 경계가 있는 면이 넓이 2.25 → 3.1, 반원 고리가 온 고리로.
     // 426차: 조절점이 모두 한 평면 위인 B-스플라인 곡면도 같다 — 쌍일차 사다리꼴·매듭에서 속도가 꺾이는 곡면·2차·유리 위 넓이 2 면이 2.136~3.077로
-    if (!poly && (surf instanceof ExtrusionSurface || surf instanceof RevolutionSurface || surf instanceof BSplineSurface) && surf.flat)
-      surf = planeFromLoops(loops, sameSense, this.tol.chord) ?? surf;
+    if (!poly && (surf instanceof ExtrusionSurface || surf instanceof RevolutionSurface || surf instanceof BSplineSurface) && surf.flat) {
+      let flat = planeFromLoops(loops, sameSense, this.tol.chord);
+      // 540차: 앞 · 뒤 양식 색이 다른 곡선 경계 곡면은 평면의 법선도 고리 방향(믿지 않음 — 527차)이 아니라 바탕 곡면의 법선 쪽으로 — 색이 그 쪽을 가리킨다
+      const p = loops[0]?.[0];
+      if (flat && cbs && p && this.sidesOf(fr.id) && dot(surf.normal(...surf.project(p)), flat.f.z) < 0) flat = new PlaneSurface(makeFrame(flat.f.o, [-flat.f.z[0], -flat.f.z[1], -flat.f.z[2]], flat.f.x));
+      surf = flat ?? surf;
+    }
     // 경계 고리에서 읽지 못한 모서리가 있으면 고리가 끊겨 면 모양을 알 수 없다 — 남은 모서리를 곧게 이어 그리면 틀린 모양이 된다
     // (57차 퍼징 — 중간에 끊긴 파일). 실제 파일의 모서리는 늘 읽힌다(지원하지 않는 곡선도 두 꼭짓점을 잇는 선분으로 읽는다)
     if (gaps) return '경계 모서리를 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)';

@@ -7,7 +7,7 @@
  * contextColors로 따로 넘긴다(해석기가 조립 길을 따라가며 맞춘다).
  */
 import type { Rgba } from 'opencad-viewer3d/types';
-import { num, refId, refList, text, type StepFile } from './part21';
+import { enumOf, num, refId, refList, text, type StepFile } from './part21';
 
 /**
  * 미리 정한 색 이름(파일 글을 소문자로) → RGB. 347차: 빈 원형(Object.create(null)) — `{}`였을 때 이름이 'constructor'·'__proto__'면
@@ -24,9 +24,17 @@ const PREDEFINED: Record<string, [number, number, number]> = Object.assign(Objec
   white: [1, 1, 1],
 });
 
+/** 앞면(+) · 뒷면(−) 색(rgb) */
+export type SideColors = readonly [front: readonly [number, number, number], back: readonly [number, number, number]];
+
 export interface StyleInfo {
   /** 대상 개체(면·껍질·입체·사상 항목 등) → 색 */
   colors: Map<number, Rgba>;
+  /**
+   * 540차: 앞면(곡면 법선 쪽 — SURFACE_STYLE_USAGE의 surface_side positive)과 뒷면(negative) 색이 다른 대상 → [앞면 색, 뒷면 색].
+   * 두 쪽이 같거나 한쪽만 적힌 대상은 없다(colors 하나로 그린다). 투명도는 colors의 것
+   */
+  sides: Map<number, SideColors>;
   /** 숨김(INVISIBILITY) 대상 */
   hidden: Set<number>;
   /** 대상 개체 → 선 색(CURVE_STYLE). 곡선·와이어프레임 형상에 쓴다 */
@@ -52,6 +60,7 @@ export interface ContextColor {
 
 export function readStyles(f: StepFile): StyleInfo {
   const colors = new Map<number, Rgba>();
+  const sides = new Map<number, SideColors>();
   const hidden = new Set<number>();
   const curveColors = new Map<number, Rgba>();
   const colourCache = new Map<number, [number, number, number] | null>();
@@ -79,7 +88,7 @@ export function readStyles(f: StepFile): StyleInfo {
     return c;
   };
   // 표현 양식 하나에서 면 색·투명도
-  type StyleOut = { rgb: [number, number, number] | null; alpha: number; curve: [number, number, number] | null };
+  type StyleOut = { rgb: [number, number, number] | null; alpha: number; curve: [number, number, number] | null; pos?: [number, number, number]; neg?: [number, number, number] };
   /**
    * 양식 개체 → 결과(한 번만 구한다). 구하는 중인 개체는 빈 결과로 먼저 적어 두어 순환 참조를 끊는다 — 깨진 파일에서
    * 양식 목록이 서로를 가리키면 깊이 8까지 목록 길이의 거듭제곱만큼 되풀이해 멈췄다(57차 퍼징). 실제 파일의 양식 사슬은 순환이 없고
@@ -98,15 +107,20 @@ export function readStyles(f: StepFile): StyleInfo {
       if (o.rgb && !out.rgb) out.rgb = o.rgb;
       if (o.alpha < 1) out.alpha = Math.min(out.alpha, o.alpha);
       if (o.curve && !out.curve) out.curve = o.curve;
+      if (o.pos) out.pos ??= o.pos;
+      if (o.neg) out.neg ??= o.neg;
     };
     switch (e.type) {
       case 'PRESENTATION_STYLE_ASSIGNMENT':
       case 'PRESENTATION_STYLE_BY_CONTEXT':
         for (const s of refList(e.args[0])) merge(surfaceStyle(s, depth + 1));
         break;
-      case 'SURFACE_STYLE_USAGE':
-        merge(surfaceStyle(refId(e.args[1]), depth + 1));
+      case 'SURFACE_STYLE_USAGE': {
+        const st = surfaceStyle(refId(e.args[1]), depth + 1);
+        const side = enumOf(e.args[0]);
+        merge(st.rgb ? { ...st, ...(side !== 'NEGATIVE' ? { pos: st.rgb } : {}), ...(side !== 'POSITIVE' ? { neg: st.rgb } : {}) } : st);
         break;
+      }
       case 'SURFACE_SIDE_STYLE':
         for (const s of refList(e.args[1])) merge(surfaceStyle(s, depth + 1));
         break;
@@ -143,13 +157,17 @@ export function readStyles(f: StepFile): StyleInfo {
     let rgb: [number, number, number] | null = null;
     let alpha = 1;
     let curve: [number, number, number] | null = null;
+    let pos: [number, number, number] | undefined;
+    let neg: [number, number, number] | undefined;
     for (const s of styleIds) {
       const st = surfaceStyle(s);
+      pos ??= st.pos;
+      neg ??= st.neg;
       if (st.rgb && !rgb) rgb = st.rgb;
       if (st.curve && !curve) curve = st.curve;
       alpha = Math.min(alpha, st.alpha);
     }
-    return { rgb, alpha, curve };
+    return { rgb, alpha, curve, pos, neg };
   };
   const apply = (ids: readonly number[]) => {
     for (const id of ids) {
@@ -157,10 +175,13 @@ export function readStyles(f: StepFile): StyleInfo {
       if (!e || e.parts) continue;
       const item = refId(e.args[2]);
       if (!item) continue;
-      const { rgb, alpha, curve } = styleOf(refList(e.args[1]));
+      const { rgb, alpha, curve, pos, neg } = styleOf(refList(e.args[1]));
       if (curve) curveColors.set(item, [curve[0], curve[1], curve[2], 1]);
-      if (rgb) colors.set(item, [rgb[0], rgb[1], rgb[2], alpha]);
-      else if (alpha < 1) {
+      if (rgb) {
+        colors.set(item, [rgb[0], rgb[1], rgb[2], alpha]);
+        if (pos && neg && pos.some((v, k) => v !== neg[k])) sides.set(item, [pos, neg]);
+        else sides.delete(item);
+      } else if (alpha < 1) {
         const prev = colors.get(item);
         if (prev) colors.set(item, [prev[0], prev[1], prev[2], alpha]);
       }
@@ -225,7 +246,7 @@ export function readStyles(f: StepFile): StyleInfo {
     // 채운 글자(삼각형 주석)는 면 색만 있을 수 있다
     return fill ? [fill[0], fill[1], fill[2], 1] : undefined;
   };
-  return { colors, hidden, curveColors, curveColorOf, contextColors };
+  return { colors, sides, hidden, curveColors, curveColorOf, contextColors };
 }
 
 /** 0~1로 자른다(수가 아니면 0 — 깨진 파일의 색이 NaN으로 화면까지 가지 않게) */

@@ -41,6 +41,8 @@
  *    PMI 탭 · 받은 링크가 「고른 것 PMI 폭 20 · 1개」로 여덟 대상 모두 길마다 갈렸다(538차 남은 것).
  *    ㉒ 여러 개 고르기에 든 표현 PMI는 PMI로 센다 — 전에는 PMI 하나 · 둘이 「부품 1개」 · 「부품 2개」(받은 링크는 「PMI 폭 20」).
  *    ㉓ 셈만: 숨긴 쪽이 있는 간섭 쌍을 누른 카메라 — 여러 개로 골라 「맞춰 보기」한 것과 같음(보이는 쪽, 없으면 전체 보기). 어긋남 0.
+ * 540차 ㉑에 여러 개 고르기로 하나만 고른 길과 바디가 하나뿐인 부품의 바디를 더함 — 전에는 하나만 골라도 묶음 「부품 1개」(속성 탭은 「여러 개를 골랐습니다」)이고,
+ *    하나뿐인 부품의 바디를 받은 링크는 부품을 골랐다(539차 남은 것).
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18·19번: 파일 끝에 전역·가짜를 되돌리고 앱 시계는 setupFiles가 비운다.
  */
 import { gzipSync } from 'node:zlib';
@@ -1567,10 +1569,21 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     await settle();
     const [bracket, other] = app.doc!.products[0]!.children;
     const [solid, wire, only] = [bracket!.meshIds[1]!, bracket!.lineIds![0]!, other!.meshIds[0]!];
-    await target('부품(바디 셋)', { '3D': () => unit('part', solid), '면 고르기': () => unit('face', solid), 나무: () => app.selectKey('0/0') });
-    await target('부품(바디 하나)', { '3D': () => unit('part', only), '면 고르기': () => unit('face', only), 나무: () => app.selectKey('0/1') });
-    await target('입체', { '3D 바디 단위': () => unit('body', solid), '나무 바디 줄': () => app.selectBody(solid) });
+    // 540차: 여러 개 고르기로 하나만 고른 길(빈 채에서 하나 더함 · 둘 가운데 하나 뺌)과 바디가 하나뿐인 부품의 바디
+    const many = (u: 'part' | 'body', ...toggles: string[][]): void => (app.setPickUnit(u), app.selectKey(null), toggles.forEach((ids) => app.toggleInSelection(ids)));
+    const all = [...bracket!.meshIds, ...bracket!.lineIds!];
+    await target('부품(바디 셋)', { '3D': () => unit('part', solid), '면 고르기': () => unit('face', solid), '여러 개로 하나': async () => (many('part', all), settle()), '하나만 남김': async () => (many('part', all, [only], [only]), settle()), 나무: () => app.selectKey('0/0') });
+    await target('부품(바디 하나)', { '3D': () => unit('part', only), '면 고르기': () => unit('face', only), 나무: () => app.selectKey('0/1'), '여러 개로 하나': async () => (many('part', [only]), settle()) });
+    await target('입체', { '3D 바디 단위': () => unit('body', solid), '나무 바디 줄': () => app.selectBody(solid), '여러 개로 하나': async () => (many('body', [solid]), settle()), '부품 단위로 바디 줄 하나 더함': async () => (many('part', [solid]), settle()) });
+    await target('입체(하나뿐인 부품)', { '3D 바디 단위': () => unit('body', only), '여러 개로 하나': async () => (many('body', [only]), settle()) });
     await target('선 형상', { '3D 바디 단위': () => unit('body', wire, 'line'), '나무 바디 줄': () => app.selectBody(wire) });
+    // 540차: 여러 개로 하나만 고른 부품도 속성 탭이 그 부품의 속성을(전에는 「여러 개를 골랐습니다 — … 고른 것의 합입니다」 안내뿐), 둘이면 그 안내 그대로
+    await tab('props');
+    for (const ids of [[only], [only, ...all]]) {
+      many('part', ids);
+      await settle();
+      rows.push(`속성 탭(${ids.length > 1 ? '둘' : '하나'}): ${root.querySelector('.prop-group')!.textContent!.slice(0, 11)}`);
+    }
     // 고치기 전: 3D 길은 부품 · 바디 모두 「고른 것 …」, PMI 탭 · 링크는 「고른 것 PMI 폭 20 · 1개」, 여러 개로 고른 PMI 하나는 「고른 것 부품 1개 · 1개」, 이름 없는 PMI의 3D 길은 「고른 PMI 글 주석 · 글 주석」
     expect(rows).toEqual([
       'PMI 0: 고른 PMI 폭 20 · 곡선 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
@@ -1578,10 +1591,14 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
       'PMI 2: 고른 PMI 메모 · 글 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
       '레이어: 고른 것 레이어 주석 · 1개',
       '이름 없는 PMI 2: 고른 PMI 글 주석 ← 3D(+1) · 여러 개로 하나 · PMI 탭 · 받은 링크',
-      '부품(바디 셋): 고른 제품 bracket · bracket-1 ← 3D(+1) · 면 고르기(+4) · 나무 · 받은 링크',
-      '부품(바디 하나): 고른 제품 other · other-1 ← 3D(+1) · 면 고르기(+4) · 나무 · 받은 링크',
-      '입체: 고른 바디 bracket / B ← 3D 바디 단위(+1) · 나무 바디 줄 · 받은 링크',
+      // 540차 고치기 전: 여러 개로 하나 · 하나만 남김은 「고른 것 부품 1개 · 1개」(부품) · 「고른 것 바디 1개 · 1개」(바디), 하나뿐인 부품의 바디를 받은 링크는 「고른 제품 other · other-1」
+      '부품(바디 셋): 고른 제품 bracket · bracket-1 ← 3D(+1) · 면 고르기(+4) · 여러 개로 하나 · 하나만 남김 · 나무 · 받은 링크',
+      '부품(바디 하나): 고른 제품 other · other-1 ← 3D(+1) · 면 고르기(+4) · 나무 · 여러 개로 하나 · 받은 링크',
+      '입체: 고른 바디 bracket / B ← 3D 바디 단위(+1) · 나무 바디 줄 · 여러 개로 하나 · 부품 단위로 바디 줄 하나 더함 · 받은 링크',
+      '입체(하나뿐인 부품): 고른 바디 other / C ← 3D 바디 단위(+1) · 여러 개로 하나 · 받은 링크',
       '선 형상: 고른 바디 bracket · 선 형상 1 ← 3D 바디 단위(+1) · 나무 바디 줄 · 받은 링크',
+      '속성 탭(하나): 부품 속성이름othe',
+      '속성 탭(둘): 속성여러 개를 골랐습',
     ]);
     await reset();
   }, 90_000);

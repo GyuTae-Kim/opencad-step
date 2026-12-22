@@ -293,7 +293,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       return fallback;
     }
   };
-  const styles = guard<ReturnType<typeof readStyles>>({ colors: new Map(), hidden: new Set(), curveColors: new Map(), curveColorOf: () => undefined, contextColors: [] }, () => readStyles(f));
+  const styles = guard<ReturnType<typeof readStyles>>({ colors: new Map(), sides: new Map(), hidden: new Set(), curveColors: new Map(), curveColorOf: () => undefined, contextColors: [] }, () => readStyles(f));
   const geom = new Geometry(f);
   const mesher = new BrepMesher(f, geom, (id) => styles.colors.get(id), {
     relTol: opts.tolerance ?? 0.001,
@@ -301,7 +301,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
     angle: ((opts.angleTolerance ?? 20) * Math.PI) / 180,
     faceTable: opts.faceTable !== false,
     props: opts.props,
-  });
+  }, (id) => styles.sides.get(id));
   /** 해석기를 만든 때 — 질량 속성 적분 시간 한도(삼각화 시간)의 기준 */
   const tMesher = now();
   const wantCurves = opts.curves !== false;
@@ -760,6 +760,7 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       doubleSided: !m.closed,
     };
     if (m.colors && !ov?.color) mesh.colors = m.colors;
+    if (m.backColor && !ov?.color) mesh.backColor = m.backColor;
     if (opts.edges !== false && m.edges.length) mesh.edges = m.edges;
     // B-rep 면 그물: 와이어프레임·숨은선에 삼각형 변을 그리지 않고 B-rep 모서리만(코어 0.7.1) — 모서리 없는 매끈한 닫힌 면(원환 고리 등)이
     // 숨은선에서 촘촘한 삼각형 그물로 보이지 않게. 모서리 선을 끈 해석(edges: false)·삼각형 형식·다각 고리 면은 삼각형 변 그대로
