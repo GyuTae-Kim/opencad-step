@@ -110,7 +110,8 @@ export function openMenu(anchor: HTMLElement, items: MenuItem[], label: string, 
   // 293차: 연 단추가 크기 바뀜으로 숨었으면(넓은 화면 전용 「그리기 모드」·「내보내기」 ↔ 좁은 화면 전용 「보기 설정」) 그 도구 막대의 Tab 멈춤(keynav)으로 — 전에는 숨은 단추로 보내 초점이 문서로 빠졌다
   const back = () => opener?.isConnected && (opener.checkVisibility?.() === false ? opener.closest('[role=toolbar]')?.querySelector<HTMLElement>('[tabindex="0"]') : opener)?.focus({ preventScroll: true });
   closeMenu();
-  const el = h('div', { class: 'menu', role: 'menu', 'aria-label': label });
+  // 544차(WCAG 2.4.3): tabindex −1 — 꺼진 항목·구분선을 누르면 초점이 메뉴 칸에 남는다. 전에는 문서로 빠져 화면 읽기·키보드가 하던 자리를 잃었다
+  const el = h('div', { class: 'menu', role: 'menu', 'aria-label': label, tabindex: '-1' });
   // 298차: 메뉴 안 오른쪽 누름·펜 옆 단추·메뉴 키(Shift+F10)는 브라우저 문맥 메뉴를 막는다 — 전에는 앱 메뉴 위에 브라우저 메뉴가 함께 떴다.
   // 명령은 하지 않는다(고르기는 주 누름 click·Enter·Space). 메뉴와 함께 사라지는 칸 듣개라 떼지 않는다
   el.addEventListener('contextmenu', (e) => e.preventDefault());

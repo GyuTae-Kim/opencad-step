@@ -4,7 +4,8 @@
  * y = second_proj_axis(z, x, axis2) — axis2에서 z·x 성분을 뺀 투영(생략이면 (0,1,0)). dim 3 갈래에는 손 방향 맞춤이 없어
  * axis2가 z × x와 반대 쪽이면 틀이 왼손(행렬식 −1 — 거울, 대칭 복사한 부품)이다.
  * 전: scene.ts `placement`가 y를 늘 z × x로 셈해 왼손 연산자를 오른손 틀로 바꿔 그렸다 — 대칭 부품이 거울이 아니라 돌린 자리에.
- * 후: axis2가 있고 그 투영이 0 길이가 아니면 그 방향이 y. 거울 행렬은 이미 받는 길(코어 법선 행렬·면 버리기 끔, 앱 내보내기 감기 뒤집기)로.
+ * 후: axis2가 있고 그 투영이 0 길이가 아니면 그 방향이 y. 거울 행렬은 이미 받는 길(코어 법선 행렬, 앱 내보내기 감기 뒤집기)로 — 코어가 면 버리기를 끈다고 적었던 것은
+ * 틀려 544차에 장면이 거울 그물을 양면으로 준다.
  * axis3 생략(z = axis1 × axis2)·axis2 생략(y = z × x)은 438차에 결정 거리로 두었다가 488차에 규격 기본값((0,0,1)·(0,1,0)의 투영)대로
  * 고침(tests/app/ctobase488.test.ts) — 규격이 값을 정하지 않는 꼴(투영 0 길이)만 옛 길.
  * 함수 단위·작은 합성 입력(정육면체 하나) — 로컬 2초 안.
@@ -151,6 +152,8 @@ function expectPlaced(s: Scene3d, u: U, inv: boolean): void {
   const m = s.meshes[0]!;
   const d = det3(m.matrix);
   expect(Math.sign(d)).toBe(Math.sign(dot(u[0], cross(u[1], u[2]))));
+  // 544차: 코어는 거울 행렬에서도 감기로 뒷면을 버린다 — 닫힌 입체라도 거울이면 양면(전에는 앞면이 사라지고 속만 보였다)
+  expect(m.doubleSided).toBe(d < 0);
   const centre = ps.reduce<P>((a, p) => [a[0] + p[0] / 8, a[1] + p[1] / 8, a[2] + p[2] / 8], [0, 0, 0]);
   const I = m.indices;
   const tris = Math.floor((I ? I.length : m.positions.length / 3) / 3);

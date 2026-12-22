@@ -111,6 +111,8 @@ const FIELDS: Record<string, Verdict> = {
   tweakDrops: '앱',
   // 543차: 떠 있는 고르기 단위 알림을 닫는 함수(알림 칸·그 알림만 쥠 — 초점 돌려줄 자리는 누를 때 앱에서 읽음, 문서 자료 없음)
   unitSaid: '앱',
+  // 544차: 떠 있는 열기 실패 알림을 닫는 함수들(그 알림만 쥠 — 다음 문서를 다 열면 비움, 문서 자료 없음)
+  errorCloses: '앱',
   startOpen: 'DOM',
   // 위챗 알림(wechat): 시작 화면 맨 위 띠(위챗 안에서만 — 문서 자료 없음, 언어를 바꾸면 갈아 끼움)
   wechatBar: 'DOM',
@@ -187,9 +189,9 @@ const missing = (rows: [id: string, what: string, proof: [file: string, re: RegE
   rows.flatMap(([id, what, proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`));
 
 describe('260차: 옛 문서 메모리 남음 감사 표', () => {
-  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 54, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
+  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 55, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
     const got = classFields(textOf(APP));
-    expect(got.length).toBe(54);
+    expect(got.length).toBe(55);
     expect([...got].sort()).toEqual(Object.keys(FIELDS).sort());
   });
 

@@ -421,7 +421,7 @@ describe('306차 실제 앱: 움직임 줄이기에서 카메라·굴림이 바�
     if (!face) bad.push('(시험 차림) 면을 찾지 못함');
     const c = d.home ?? v.getCamera();
     const n = Math.hypot(0.4, -0.5, 0.75);
-    const view: StepSavedView = { id: 1, name: 'v306', target: [c.target[0], c.target[1], c.target[2]], dir: [0.4 / n, -0.5 / n, 0.75 / n], up: [0, 0, 1], distance: c.distance * 1.5, projection: 'perspective', height: 0 };
+    const view: StepSavedView = { id: 1, name: 'v306', target: [c.target[0], c.target[1], c.target[2]], dir: [0.4 / n, -0.5 / n, 0.75 / n], up: [0, 0, 1], distance: c.distance * 1.5, projection: 'perspective', width: 0, height: 0 };
     try {
       await instant('전체 보기(app.fit)', () => app.fit(), bad);
       await instant('표준 뷰(app.setView top)', () => app.setView('top'), bad);

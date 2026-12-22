@@ -196,6 +196,8 @@ export class StepApp {
   private lastError: string | null = null;
   /** 마지막 오류의 문장 조각(시작 화면에 조각마다 번역되게) */
   private lastErrorParts: string[] = [];
+  /** 544차: 떠 있는 열기 실패 알림을 닫는 함수들(showError) — 다음 문서를 다 열면 닫는다 */
+  private errorCloses: (() => void)[] = [];
   private theme: Theme;
   private storedTheme: Theme | null;
   private readonly systemDark: MediaQueryList | null;
@@ -1119,6 +1121,8 @@ export class StepApp {
     // 328차(WCAG 2.2.4 끼어듦): 덮개가 뜰 때 대화 상자가 열려 있었는지 — 새 문서를 보일 때(showDoc) 그때 열려 있던 상자만 닫는다(268차 — 앞 문서로 만든 칸).
     // 여는 동안 사용자가 연 상자(「표시 설정」 곡면 품질 바꾸기 — 177·286차)는 그대로(전에는 뒤에서 끝난 열기가 그 상자를 닫아 초점과 하던 자리를 잃었다)
     const dlg = dialogOpen();
+    // 544차: 이 열기를 시작할 때 떠 있던 실패 알림 수(다 열면 닫는다 — 여는 동안 새로 뜬 것은 읽을 틈이 있게 그대로)
+    const errs = this.errorCloses.length;
     const seq = ++this.loadSeq;
     this.abort?.abort();
     this.client.cancel();
@@ -1199,6 +1203,8 @@ export class StepApp {
       if (input !== 'url') this.fitAddress();
       doc.openMs = performance.now() - t0;
       this.lastError = null;
+      // 544차: 앞 파일의 실패 알림은 새 문서를 보이면 지난 일 — 전에는 9초(「원래 주소 열기」 등은 24시간)까지 새 문서 위에 남아 이 문서가 실패한 것처럼 보였다
+      for (const close of this.errorCloses.splice(0, errs)) close();
       this.updateAll();
       // 다 열었음을 화면 읽기 프로그램에 알린다(53차 — 단계 알림 뒤 끝을 알리지 않았다. 문장 하나라 번역 사전의 "{0}을(를) 열었습니다."로 옮긴다)
       this.say(`${isolateText(name)}을(를) 열었습니다.`, !carry);
@@ -1961,8 +1967,10 @@ export class StepApp {
     const cam = v.getCamera();
     // 위·아래에서 똑바로 보는 보기는 방향만으로 돌림(yaw)을 정할 수 없다 — 보기의 위쪽(up)이 화면 위가 되게(63차: 코어 dirToAngles는 뷰어 조각에서)
     const a = E.dirToAngles(view.dir, Math.atan2(-view.up[0], view.up[1]));
-    let distance = view.distance;
-    if (view.projection === 'orthographic' || !(distance > 0)) distance = view.height > 0 ? view.height / 2 / Math.tan(cam.fovY / 2) : cam.distance;
+    // 544차: 파일이 적은 보기 창(가로 × 세로)이 화면에 다 들게 — 화면이 창보다 좁으면 가로로 맞춘다. 전에는 세로만 맞춰 휴대폰(390px)에서 창 가로 24 가운데 7.5만 보였다.
+    // 중심 투영은 파일의 눈 거리를 쓰되 지금 시야각으로 창이 다 들지 않으면 그만큼 물러난다
+    const fit = Math.max(view.height, (view.width * v.canvas.clientHeight) / Math.max(1, v.canvas.clientWidth)) / 2 / Math.tan(cam.fovY / 2);
+    const distance = Math.max(view.projection === 'perspective' ? view.distance : 0, fit) || cam.distance;
     v.setProjection(view.projection);
     void v.flyTo({ ...v.getCamera(), target: [...view.target], distance, yaw: a.yaw, pitch: a.pitch, projection: view.projection });
     if (view.pmiIds?.length) {
@@ -3151,6 +3159,11 @@ export class StepApp {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
+    // 544차: 덧그림 「형상만」은 바닥 격자와 축선도 뺀다(전에는 투명 그림에도 남았다) — 코어는 이 부름 안에서 바로 그리므로 그동안만 끄고, 화면을 다시 그리기 전에 되돌린다
+    if (!o.overlays && v.gridVisible) {
+      v.setGridVisible(false);
+      queueMicrotask(() => v.setGridVisible(true));
+    }
     try {
       const size = v.snapshotSize({ scale: o.scale });
       const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });
@@ -4195,6 +4208,7 @@ export class StepApp {
     this.lastErrorParts = parts;
     this.lastError = parts.join(' ');
     const close = this.toast(parts, 'error', ms, action);
+    this.errorCloses.push(close);
     this.updateAll();
     return close;
   }

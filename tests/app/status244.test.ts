@@ -193,7 +193,7 @@ const ROWS: Row[] = [
     proof: [
       [APP, /this\.startError = h\('div', \{ class: 'start-error', hidden: true, 'data-i18n-ui': '' \}\);/],
       // 504차: showError 시간 인자 ms(기본 9초 — IFC·다른 사이트 갈래만 24시간, soleaction504)
-      [APP, /const close = this\.toast\(parts, 'error', ms, action\);\s*this\.updateAll\(\);/],
+      [APP, /const close = this\.toast\(parts, 'error', ms, action\);\s*this\.errorCloses\.push\(close\);\s*this\.updateAll\(\);/],
     ],
   },
   // 파일 주소로 열기(openurl): 「주소로 열기」 상자의 까닭 글 칸(role=alert — 받지 않는 주소를 낼 때만 글을 넣음, 상자 안이라 알림 칸 대신)

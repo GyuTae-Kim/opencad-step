@@ -13,6 +13,9 @@ import { groupGrid, treeView } from '../../src/app/treeview';
 import { pmiView } from '../../src/app/pmiview';
 // 223차: 레이어 탭 본문·아래 띠(panelview.ts — panel.ts에서 옮김)도 나무 조각 — 앱처럼 함께 넣는다
 import * as PV from '../../src/app/panelview';
+import { propsView } from '../../src/app/propsview';
+import { sampleStepText } from '../../src/app/sample';
+import { stepToScene } from '../../src/scene';
 import { translate } from '../../site/i18n.mjs';
 
 const NP = 1500;
@@ -335,5 +338,27 @@ describe('PMI 탭 본문(가상 목록)', () => {
     ld.items = { ids: ['m2'], label: '레이어 \u{2068}L2\u{2069}' };
     lp.onSelection();
     expect(layer()).toEqual([['false', false], ['true', true]]);
+  });
+});
+
+describe('속성 탭: 하나만 든 묶음은 그 하나(544차)', () => {
+  it('PMI 하나를 골라도 「여러 개를 골랐습니다」라 하지 않는다 — 면 하나에 이어진 의미 PMI는 그 부품, 표현 PMI는 선 형상 안내, 둘이면 전처럼 합', () => {
+    const scene = stepToScene(new TextEncoder().encode(sampleStepText()));
+    const d = createDoc('p.stp', 1, { scene, ms: 1 } as unknown as ParseResult);
+    const host = new Proxy({ fmt: new Fmt('mm') } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : () => null) }) as unknown as PanelHost;
+    const pmi = (scene.meta as unknown as { pmi: { presentations: { id: string }[] } }).pmi.presentations[0]!.id;
+    const [a, b] = scene.meshes.map((m) => m.id) as [string, string];
+    const text = (ids: string[]): string => {
+      d.items = { ids, label: 'PMI 하나' };
+      return propsView(d, host).els.map((e) => e.textContent).join(' ');
+    };
+    const MANY = '여러 개를 골랐습니다';
+    const NO_VOLUME = '선 형상에는 부피·질량이 없습니다';
+    const has = (t: string): boolean[] => [t.includes(MANY), t.includes('부품 속성'), t.includes('부피'), t.includes(NO_VOLUME)];
+    expect(has(text([a]))).toEqual([false, true, true, false]);
+    expect(has(text([pmi]))).toEqual([false, false, true, true]);
+    expect(has(text([a, b]))).toEqual([true, false, true, false]);
+    d.items = null;
+    expect(propsView(d, host).els[0]!.textContent).toContain('부품을 고르면');
   });
 });

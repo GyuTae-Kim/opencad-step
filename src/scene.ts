@@ -143,6 +143,8 @@ export interface StepSavedView {
   /** 눈과 대상 사이(중심 투영), 평행이면 0 */
   distance: number;
   projection: 'orthographic' | 'perspective';
+  /** 보기 창 가로 크기(장면 단위), 모르면 0(544차) */
+  width: number;
   /** 보기 창 세로 크기(장면 단위), 모르면 0 */
   height: number;
   /** 이 보기의 제도 모형에 든 표현 PMI 선 묶음 id(있을 때만) */
@@ -757,7 +759,8 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
       indices: m.indices,
       color,
       group: node.name,
-      doubleSided: !m.closed,
+      // 544차: 닫힌 입체라도 거울 배치면 양면 — 코어는 행렬이 감기를 뒤집어도 감기로 뒷면을 버려, 앞면이 사라지고 속만 보였다
+      doubleSided: !m.closed || mirrored(matrix),
     };
     if (m.colors && !ov?.color) mesh.colors = m.colors;
     if (m.backColor && !ov?.color) mesh.backColor = m.backColor;
@@ -1397,10 +1400,10 @@ export function stepToSceneDeferred(bytes: Uint8Array, opts: StepOptions = {}): 
             }
             const pt = (p: V3): V3 => transformPoint(m, [p[0] * k, p[1] * k, p[2] * k]);
             const dv = (d: V3): V3 => normalize([m[0]! * d[0] + m[4]! * d[1] + m[8]! * d[2], m[1]! * d[0] + m[5]! * d[1] + m[9]! * d[2], m[2]! * d[0] + m[6]! * d[1] + m[10]! * d[2]]);
-            const v: StepSavedView = { id: rv.id, name: rv.name, target: pt(rv.target), dir: dv(rv.dir), up: dv(rv.up), distance: rv.distance * k, projection: rv.projection, height: rv.height * k };
+            const v: StepSavedView = { id: rv.id, name: rv.name, target: pt(rv.target), dir: dv(rv.dir), up: dv(rv.up), distance: rv.distance * k, projection: rv.projection, width: rv.width * k, height: rv.height * k };
             // 카메라 값이 수가 아니면(깨진 파일) 그 보기는 뺀다 — 화면 카메라가 NaN이 된다.
             // 387차: 코어가 쓸 수 있는 값(|값| ≤ VIEW_LIMIT 1e15)만 — 넘으면 그 보기를 고를 때 앱 카메라(대상·거리)가 먼 곳을 본다
-            if (![...v.target, ...v.dir, ...v.up, v.distance, v.height].every((x) => Math.abs(x) <= VIEW_LIMIT)) {
+            if (![...v.target, ...v.dir, ...v.up, v.distance, v.width, v.height].every((x) => Math.abs(x) <= VIEW_LIMIT)) {
               partErrors++;
               return;
             }
@@ -1661,6 +1664,12 @@ function scaleV(a: V3, k: number): V3 {
 
 function crossV(a: V3, b: V3): V3 {
   return normalize([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+}
+
+/** 거울 배치(3×3 행렬식 < 0)인지 */
+function mirrored(m: M4): boolean {
+  const c = crossV([m[0]!, m[1]!, m[2]!], [m[4]!, m[5]!, m[6]!]);
+  return c[0] * m[8]! + c[1] * m[9]! + c[2] * m[10]! < 0;
 }
 
 function now(): number {

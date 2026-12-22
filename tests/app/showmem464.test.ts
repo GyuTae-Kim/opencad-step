@@ -83,6 +83,8 @@ async function run(f: Fail): Promise<unknown[]> {
     },
     source: null,
     lastError: null,
+    // 544차: 떠 있는 열기 실패 알림(없음)
+    errorCloses: [],
     updateAll: () => undefined,
     say: () => undefined,
     startProps: () => undefined,

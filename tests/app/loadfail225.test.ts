@@ -62,7 +62,7 @@ function fakeApp(reload: () => void) {
   // 504차: showError 셋째 인자 ms(기본 9초 — 같은 일을 할 다른 길이 없는 단추면 load가 24시간을 넘김, soleaction504)
   const showErrorFn = new Function('parts', 'action', 'ms = 9000', cut(/\n {2}private showError\(parts: string\[\], action\?: \{ label: string; run: \(\) => void \}, ms = 9000\): \(\) => void \{\n([\s\S]*?)\n {2}\}\n/));
   const loadFailed: Dom['loadFailed'] = (e, msg, retry, show) => dom.loadFailed(e, msg, retry, show, reload);
-  const self: Record<string, unknown> = { toasts, doc: null, viewer: null, startOpen: null, lastError: null, lastErrorParts: [], updateAll: () => undefined };
+  const self: Record<string, unknown> = { toasts, doc: null, viewer: null, startOpen: null, lastError: null, lastErrorParts: [], errorCloses: [], updateAll: () => undefined };
   self.toast = function (this: unknown, msg: string | string[], kind = 'info', ms = 3500, action?: Action, keep = false, ui = kind === 'error') {
     return toastFn.call(this, dom.h, dom.icon, dom.pushToast, warningNodes, errorNodes, dom.once, dialogOpen, dialogSay, msg, kind, ms, action, keep, ui);
   };
