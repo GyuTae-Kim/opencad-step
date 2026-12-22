@@ -38,8 +38,8 @@ vi.mock('../../src/app/normals', async (importOriginal) => {
   };
 });
 // 문서 만들기(화면 쪽 — 해석은 끝난 뒤)를 표 크기 넘침(V8 Map 한도)으로 던지게
-vi.mock('../../src/app/doc', async (importOriginal) => {
-  const m = await importOriginal<typeof import('../../src/app/doc')>();
+vi.mock('../../src/app/docmake', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../../src/app/docmake')>();
   return {
     ...m,
     createDoc: (...a: Parameters<typeof m.createDoc>) => {
