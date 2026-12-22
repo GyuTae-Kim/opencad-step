@@ -1,0 +1,325 @@
+// @vitest-environment jsdom
+/**
+ * 557차: 실제 앱(jsdom)에서 — 연 조립에 부품 파일을 더해도 이어지는 상태. 구멍 표: 단추로 찾고, 줄을 눌러 면을 고르고, 숨기면 다시 세고, CSV로 저장하고, 멈추고, 워커가 멈추면 까닭을 말한다. 네 언어 사전.
+ * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addedTo } from '../../src/app/addedto';
+import { StepApp } from '../../src/app/app';
+import { bundleStep } from '../../src/app/bundle';
+import { findHoles, type HoleRequest } from '../../src/app/holes';
+import { installLocalization } from '../../src/app/i18n';
+import { parseStepFile } from '../../src/app/job';
+import { packSceneNormals } from '../../src/app/normals';
+import { translate } from '../../site/i18n.mjs';
+import { asm, away, part } from '../asmText';
+import { drilled } from '../holeText';
+import { pts, revolve } from '../solids';
+import { cube, StepText } from '../stepText';
+import { fake2d, fakeGL } from './fakeview';
+
+/** 구멍 워커가 할 일: 답하기 · 붙잡기 · 오류 */
+let how: 'answer' | 'hold' | 'error' | 'gone' = 'answer';
+const made: FakeWorker[] = [];
+/** 해석 · 검사 워커 대신(같은 함수 — 구조 복제로 건넨다) */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessageerror: ((ev: unknown) => void) | null = null;
+  terminated = false;
+  shapes = 0;
+  constructor(_: unknown, readonly opts?: { name?: string }) {
+    made.push(this);
+  }
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: object; files?: File[]; add?: boolean }): void {
+    const say = (data: unknown): void => void (!this.terminated && this.onmessage?.({ data }));
+    if (m.type === 'parse')
+      setTimeout(
+        () =>
+          void parseStepFile(m.name!, m.bytes!, () => {}, m.options).then((result) => {
+            packSceneNormals(result.scene);
+            say({ id: m.id, type: 'done', result });
+          }),
+        0,
+      );
+    else if (m.type === 'bundle') setTimeout(() => void bundleStep(m.files!, undefined, m.add).then((result) => say({ id: m.id, type: 'bundle', result })), 0);
+    else if (m.type === 'surfaces') setTimeout(() => say({ id: m.id, type: 'surfaces', data: null }), 0);
+    else if (m.type === 'props') setTimeout(() => say({ id: m.id, type: 'props', results: [], done: 0, total: 0, finished: true, timedOut: 0, ms: 0 }), 0);
+    else if (m.type === 'holes') {
+      const { shapes } = structuredClone(m) as unknown as HoleRequest;
+      this.shapes = shapes.length;
+      setTimeout(() => {
+        say({ id: m.id, type: 'progress', done: 0, total: shapes.length });
+        if (how === 'answer') say({ id: m.id, type: 'holes', holes: shapes.map(findHoles) });
+        else if (how === 'error') say({ id: m.id, type: 'error', message: 'Array buffer allocation failed' });
+        else if (how === 'gone') this.onerror?.(new Event('error', { cancelable: true }));
+      }, 0);
+    }
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, statuslive476과 같음) */
+async function settle(): Promise<void> {
+  await frame();
+  await frame();
+  let last = Date.now();
+  const end = last + 15_000;
+  const mo = new MutationObserver(() => (last = Date.now()));
+  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  } finally {
+    mo.disconnect();
+  }
+  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+}
+const saves: string[] = [];
+const blobs: Blob[] = [];
+const plain = (s: string | null | undefined): string => (s ?? '').replace(/[\u2068\u2069]/g, '');
+
+/** 판 둘(Ø6.6 관통 + 카운터보어 Ø11×6 둘, Ø5 막힘 하나, 원뿔 자국 하나) · 덮개(Ø6.6 관통 하나) · 축 */
+function assembly(): Uint8Array {
+  const w = new StepText();
+  const c = w.context();
+  const at = [0, 60, 120, 180].map((x) => w.ax2([x, 0, 0]));
+  const root = w.product('조립', at, c, 'SHAPE_REPRESENTATION');
+  const bolt = pts([5.5, 10], [5.5, 4], [3.3, 4], [3.3, 0]);
+  const plate = w.product('판', [drilled(w, [50, 30, 10], [[10, 15, bolt], [40, 15, bolt], [25, 8, pts([2.5, 10], [2.5, 2], [0, 0.5])], [25, 22, pts([2, 10], [0, 8])]])], c);
+  const cover = w.product('덮개', [drilled(w, [50, 30, 5], [[10, 15, pts([3.3, 5], [3.3, 0])]])], c);
+  const shaft = w.product('축', [revolve(w, pts([0, 0], [10, 0], [10, 20], [0, 20]))], c);
+  [plate, plate, cover, shaft].forEach((p, i) => w.place(root, p, at[i]!, `자리-${i + 1}`));
+  return w.bytes();
+}
+
+describe('557차 실제 앱: 구멍 표', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  let unlocalize: (() => void) | null = null;
+  const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia, buf: Blob.prototype.arrayBuffer, click: HTMLAnchorElement.prototype.click, url: URL.createObjectURL, revoke: URL.revokeObjectURL };
+
+  beforeAll(async () => {
+    // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저
+    await import('opencad-viewer3d/mergegl');
+    await import('opencad-viewer3d/pickpreview');
+    await import('../../src/app/viewerkit');
+    await import('../../src/app/tangent');
+    await import('../../src/app/export');
+    await import('../../src/facesurf');
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = (q: string) => ({ media: q, matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    g.Worker = FakeWorker;
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    // jsdom에 없는 것: 파일 읽기 · 내려받기
+    Blob.prototype.arrayBuffer ??= function (this: Blob): Promise<ArrayBuffer> {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result as ArrayBuffer);
+        fr.onerror = () => reject(fr.error);
+        fr.readAsArrayBuffer(this);
+      });
+    };
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement): void {
+      saves.push(this.download);
+    };
+    URL.createObjectURL = (b) => (blobs.push(b as Blob), 'blob:fake');
+    URL.revokeObjectURL = () => {};
+    history.replaceState(null, '', '/');
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    unlocalize = await installLocalization(root);
+    await app.start();
+    await settle();
+    await open(assembly());
+  }, 30_000);
+
+  afterAll(() => {
+    unlocalize?.();
+    root?.remove();
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = saved.getContext;
+    Element.prototype.getBoundingClientRect = saved.rect;
+    Object.assign(g, { ResizeObserver: saved.ro, matchMedia: saved.mm, Worker: saved.worker });
+    Object.assign(Blob.prototype, { arrayBuffer: saved.buf });
+    HTMLAnchorElement.prototype.click = saved.click;
+    Object.assign(URL, { createObjectURL: saved.url, revokeObjectURL: saved.revoke });
+  });
+
+  const open = async (b: Uint8Array): Promise<void> => {
+    expect(await app.openFile(new File([b as BlobPart], 'a.stp'))).toBe(true);
+    app.togglePanel(true);
+    await settle();
+  };
+  const section = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.prop-group')].find((s) => s.querySelector('h2')?.textContent === '구멍 표');
+  const button = (text: string, at: ParentNode = document): HTMLButtonElement => [...at.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text)!;
+  const hints = (): string[] => [...section()!.querySelectorAll('.hint')].map((x) => plain(x.textContent));
+  const items = (): string[] => [...section()!.querySelectorAll('[role=listitem]')].map((x) => plain([...x.children].map((c) => [...c.childNodes].map((k) => k.textContent).join(c.classList.contains('prop-row') ? ' ' : '')).join(' / ')));
+  const find = async (): Promise<void> => {
+    button('구멍 표').click();
+    await settle();
+  };
+
+  it('찾기: 형상마다 한 번만 보내고, 부품별로 같은 규격을 한 줄로 — 부품당 · 전체 개수와 세지 않은 자리', async () => {
+    expect(section()).toBeUndefined();
+    await find();
+    // 판은 두 자리지만 형상은 하나: 판 · 덮개 · 축
+    expect(made.at(-1)).toMatchObject({ shapes: 3, terminated: true });
+    expect(hints()[0]).toBe('구멍 7개 · 규격 3종');
+    expect(hints()[1]).toBe('보이는 바디 4개에서 셌습니다.');
+    expect(items()).toEqual([
+      '판 / 1. Ø5 막힘 8 mm ×2 / 원뿔 바닥 118.072° · 부품당 1개 · 부품 2개',
+      '2. Ø6.6 관통 10 mm ×4 / 카운터보어 Ø11 깊이 6 · 부품당 2개 · 부품 2개',
+      '덮개 / 3. Ø6.6 관통 5 mm ×1 / 부품당 1개',
+      '원기둥 없이 원뿔뿐인 자리 ×2',
+    ]);
+  });
+
+  it('줄을 누르면 모든 자리의 그 면들을 고르고 그 줄만 강조한다. ↑↓는 초점만', async () => {
+    const rows = [...section()!.querySelectorAll<HTMLElement>('[data-pair]')];
+    rows[1]!.click();
+    await settle();
+    const d = app.doc!;
+    expect(d.items).toMatchObject({ label: '구멍 2 · Ø6.6 ×4', ids: d.scene.meshes.slice(0, 2).map((m) => m.id), ranges: true });
+    expect([...section()!.querySelectorAll('.sel')].map((x) => x.textContent)).toEqual([rows[1]!.textContent]);
+    // 강조한 삼각형: 구멍 둘의 두 원기둥 벽과 단 평면(면 여섯)
+    const painted = (app as unknown as { hi: { ranges: Map<string, { start: number; count: number }[]> } }).hi.ranges;
+    expect([...painted.values()].map((r) => r.length)).toEqual([6, 6]);
+    rows[1]!.focus();
+    rows[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(rows[2]);
+    rows[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it('숨기면 보이는 것만 다시 세고 숨긴 수를 말한다', async () => {
+    const [plate, , cover] = app.doc!.scene.meshes;
+    app.setItemsVisible([plate!.id, cover!.id], false);
+    await settle();
+    expect(hints().slice(0, 2)).toEqual(['구멍 3개 · 규격 2종', '보이는 바디 2개에서 셌습니다. 숨긴 바디 2개는 세지 않았습니다.']);
+    expect(items()).toHaveLength(3);
+    app.showAll();
+    await settle();
+    expect(hints()[0]).toBe('구멍 7개 · 규격 3종');
+  });
+
+  it('CSV: 화면과 같은 줄, 파일 이름은 「이름-holes.csv」', async () => {
+    button('구멍 표 CSV로 저장').click();
+    await settle();
+    expect(saves).toEqual(['a-holes.csv']);
+    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0]!.arrayBuffer()).split('\r\n');
+    expect(text[0]).toBe('\ufeff순번,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),바닥 모양,바닥 각 (°),부품당 개수,부품 수,전체 개수,비고');
+    expect(text.slice(1)).toEqual(['1,판,판,막힘,5,8,,,,,,,원뿔 바닥,118.07249,1,2,2,', '2,판,판,관통,6.6,10,11,6,,,,,,,2,2,4,', '3,덮개,덮개,관통,6.6,5,,,,,,,,,1,1,1,', '']);
+    expect([...document.querySelectorAll('.toast')].map((x) => x.textContent).join()).toContain('구멍 표를 CSV로 저장했습니다.');
+  });
+
+  it('결과 지우기: 묶음 · 강조가 빠지고 초점은 도구 단추로. 멈추기: 워커를 끄고 늦은 답을 버린다', async () => {
+    button('결과 지우기', section()).focus();
+    button('결과 지우기', section()).click();
+    await settle();
+    expect([section(), app.doc!.items]).toEqual([undefined, null]);
+    expect(document.activeElement).toBe(button('구멍 표'));
+    how = 'hold';
+    await find();
+    expect(hints()).toEqual(['구멍을 찾는 중… 0 / 3']);
+    const w = made.at(-1)!;
+    button('멈추기', section()).click();
+    await settle();
+    expect([section(), w.terminated]).toEqual([undefined, true]);
+    // 찾는 중에 다른 파일을 열면 멈춘다
+    await find();
+    const late = made.at(-1)!;
+    const w2 = new StepText();
+    w2.product('상자', [cube(w2, 10).solid], w2.context());
+    await open(w2.bytes());
+    expect([late.terminated, section()]).toEqual([true, undefined]);
+    how = 'answer';
+    await find();
+    expect(hints().slice(0, 2)).toEqual(['보이는 바디에서 구멍을 찾지 못했습니다.', '보이는 바디 1개에서 셌습니다.']);
+    expect(button('구멍 표 CSV로 저장', section())).toBeUndefined();
+  });
+
+  it('워커가 멈추면 까닭을 말하고(메모리 · 받지 못한 조각), 다시 누르면 처음부터', async () => {
+    how = 'error';
+    await find();
+    expect(section()!.querySelector('[role=alert]')!.textContent).toBe('구멍을 찾지 못했습니다: 메모리가 모자랍니다. 다른 탭을 닫고 다시 해 보십시오.');
+    how = 'gone';
+    await find();
+    expect(section()!.querySelector('[role=alert]')!.textContent).toBe('구멍을 찾지 못했습니다: 구멍 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.');
+    how = 'answer';
+    await find();
+    expect(section()!.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('연 조립에 부품 파일을 더하면 카메라 · 숨김 · 고른 것 · 겉모습 · 측정 기록이 이어진다(번호가 밀린 그물도)', async () => {
+    const machine = asm('기계', (w, c) => [
+      [w.product('판', [cube(w, 10).solid], c), [0, 0, 0]],
+      [away(w, c, '볼트', 'bolt.stp'), [20, 0, 0]],
+      [w.product('축', [cube(w, 4).solid], c), [40, 0, 0]],
+      [w.product('덮개', [cube(w, 5).solid], c), [60, 0, 0]],
+    ]);
+    await open(machine.bytes());
+    const from = app.doc!;
+    const named = (d: typeof from, ids: Iterable<string>): string[] => [...ids].map((id) => d.products[0]!.children.find((n) => n.meshIds.includes(id))!.name);
+    const id = (name: string): string => from.products[0]!.children.find((n) => n.name === name)!.meshIds[0]!;
+    app.setItemsVisible([id('축')], false);
+    from.selKey = '0/3';
+    from.opacity.set(id('덮개'), 0.5);
+    from.density = 7850;
+    const log = from.measureLog;
+    const v = (app as unknown as { viewer: { getCamera(): object; setCamera(c: object): void } }).viewer;
+    v.setCamera({ ...v.getCamera(), yaw: 1.25, pitch: 0.4 });
+    const cam = v.getCamera();
+    const source = (app as unknown as { source: { name: string; read: never } }).source;
+    expect(await app.openFiles([new File([part('볼트', 3).bytes() as BlobPart], 'bolt.stp')], true, source)).toBe(true);
+    await settle();
+    const d = app.doc!;
+    expect([d === from, d.name, d.scene.meshes.length, d.products[0]!.children[1]!.files]).toEqual([false, 'a.zip', 4, undefined]);
+    expect([named(d, d.vis.userHidden), d.selKey, named(d, d.opacity.keys()), d.density]).toEqual([['축'], '0/3', ['덮개'], 7850]);
+    expect(d.measureLog).toBe(log);
+    expect(v.getCamera()).toEqual(cam);
+    // 격리 · 흐리게 · 고른 묶음도 같은 부품으로(칠한 삼각형 범위는 잇지 않는다 — carryDocState)
+    from.vis.isolated = new Set([id('덮개')]);
+    from.dim = new Set([id('축')]);
+    from.selKey = null;
+    from.items = { label: '둘', ids: [id('판'), id('축')] };
+    const x = addedTo(from, d);
+    expect([named(d, x.vis.isolated!), named(d, x.dim!), named(d, x.items!.ids)]).toEqual([['덮개'], ['축'], ['판', '축']]);
+    // 더하기 전 파일의 것은 잇지 않는다(공유용 HTML이 품을 원본은 이은 묶음)
+    expect([(d.original as File).name, d.link]).toEqual(['a.zip', undefined]);
+    // 새로 여는 파일은 처음 상태로
+    await open(machine.bytes());
+    expect([app.doc!.vis.userHidden.size, app.doc!.selKey]).toEqual([0, null]);
+  });
+
+  it('화면 글은 네 언어 사전에 모두 있다', async () => {
+    await open(assembly());
+    await find();
+    const walk = document.createTreeWalker(section()!, NodeFilter.SHOW_TEXT);
+    const texts: string[] = [...section()!.querySelectorAll('[title]')].map((x) => x.getAttribute('title')!);
+    while (walk.nextNode()) if (/[가-힣]/.test(walk.currentNode.textContent!) && !walk.currentNode.parentElement!.closest('[translate=no]')) texts.push(walk.currentNode.textContent!);
+    expect(texts.length).toBeGreaterThan(12);
+    for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) for (const t of [...texts, '구멍 2 · Ø6.6 ×4', '구멍 표']) expect(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
+  });
+});

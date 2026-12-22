@@ -307,6 +307,29 @@ describe('555차 함께 고른 파일들(app/bundle.ts · app.ts openFiles)', ()
     expect(await bundleStep([new File([first.blob], 'a.zip'), file('x.stp', part('x', 1)), file('y.txt', '글')], undefined, true)).toBeNull();
   });
 
+  it('557차: 연 ZIP의 깨진 부품 파일은 이름이 같은 더한 파일로 바꾸고, 성한 파일은 바꾸지 않는다', async () => {
+    const own = (bolt: Entry[1], nut: Entry[1]) => file('a.zip', zip([['a.stp', two()], ['bolt.stp', bolt], ['p/nut.stp', nut]]));
+    const size = async (files: File[]) => {
+      const got = await bundleStep(files, undefined, true);
+      if (!got) return null;
+      const { scene } = await parseStepFile(got.name, new Uint8Array(await got.blob.arrayBuffer()));
+      return [boundsOf(scene.meshes), scene.meshes.length, got.notes];
+    };
+    // 볼트가 STEP이 아니다: 더한 볼트로(너트는 그대로), 바꾼 깨진 파일은 알리지 않는다
+    expect(await size([own('글', part('너트', 2)), file('bolt.stp', part('볼트', 3))])).toEqual([[0, 0, 0, 13, 3, 3], 2, []]);
+    // 읽히지만 제품도 형상도 없는 파일도 같다
+    const none = new StepText();
+    none.context();
+    expect(await size([own(none, part('너트', 2)), file('bolt.stp', part('볼트', 3))])).toEqual([[0, 0, 0, 13, 3, 3], 2, []]);
+    // 성한 볼트가 있으면 이름이 같은 것을 더해도 그대로 — 이을 것이 없다
+    expect(await size([own(part('볼트', 1), part('너트', 2)), file('bolt.stp', part('볼트', 3))])).toBeNull();
+    // 더한 것도 깨졌으면 전처럼
+    expect(await size([own('글', part('너트', 2)), file('bolt.stp', '또 글')])).toBeNull();
+    // 더하는 것이 아니면(함께 고른 것 · ZIP) 폴더가 다른 같은 이름으로 바꾸지 않는다
+    const both = await open([['a.stp', asm('기계', (w, c) => [[away(w, c, '볼트', 'bolt.stp', 'm6/bolt.stp'), [10, 0, 0]], [away(w, c, '너트', 'nut.stp'), [0, 0, 0]]])], ['m6/bolt.stp', '글'], ['m8/bolt.stp', part('볼트', 4)], ['nut.stp', part('너트', 2)]]);
+    expect(both.tree).toBe('기계(볼트→bolt.stp 너트[0 0 0 2 2 2])');
+  });
+
   it('화면: 조립이면 묶은 ZIP을 알림과 함께 열고, 아니면 하나만, 읽지 못하면 까닭을 말하고 다른 것을 열지 않는다', async () => {
     const run = async (files: File[], bundle: (f: readonly File[]) => Promise<unknown>) => {
       const app = Object.assign(Object.create(StepApp.prototype) as object, { openSeq: 0, loadSeq: 0, abort: null, client: { cancel: vi.fn(), bundle }, setLoading: vi.fn(), openFile: vi.fn(async () => true), toast: vi.fn(), showError: vi.fn() });

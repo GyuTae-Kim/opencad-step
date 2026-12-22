@@ -42,6 +42,8 @@ const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
  */
 type Site = [needle: string, count: number, id: string, eq?: true];
 const SITES: Record<string, Site[]> = {
+  // 557차: 구멍 표 CSV(app.ts saveHoles — 부품표 CSV와 같은 건네기: 조각 받기는 exporter, 건네기는 saveRows의 try·catch)
+  'src/app/holesview.ts': [['void host.saveHoles((label) => holeRows(t, f, label))', 1, 'P17']],
   'src/app/app.ts': [
     // 314차: ✕·「모두 지우기」 두 줄을 forgetRecent 한 줄로(keep·remove·clear·refreshRecent·되돌리기 모두 안에서 받아 거절 안 함 — undo314)
     ['void this.recent.keep(r && [r.id]).then(', 1, 'P2'],

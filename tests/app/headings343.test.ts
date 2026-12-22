@@ -140,6 +140,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
   const SRC: Record<string, string> = {
     'app.ts': 'h1 1 · h2 1 · h3 1',
     'dialog.ts': 'h2 1',
+    // 557차: 구멍 표 묶음 제목
+    'holesview.ts': 'h2 1',
     'infoview.ts': 'h2 1',
     'panel.ts': 'h2 1',
     'panelview.ts': 'h2 1',

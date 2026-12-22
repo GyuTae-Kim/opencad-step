@@ -124,12 +124,15 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
   });
   const paths = sources.map((s) => steps(s.name));
   /** 가리킨 파일 → 받은 파일(이름, 그다음 위치의 끝 이름). 같은 이름이 여럿이면 적힌 경로, 가리킨 파일과 같은 폴더, 똑같은 이름 차례로 가장 맞는 것 */
-  const find = (x: ExternalFile, from: number): number => {
+  const find = (x: ExternalFile, from: number, added = false): number => {
     const at = x.at ? decoded(x.at.replace(/[?#].*$/s, '')) : '';
     for (const n of [x.name, x.at ?? '', at]) {
       // 확장자 없이 적힌 이름(형식을 따로 적는 꼴)은 STEP 파일의 몸통 이름으로
       const list = n ? (byKey.get(keyOf(n)) ?? (/\.[a-z0-9]{1,7}$/i.test(base(n).trim()) ? undefined : byKey.get(`${keyOf(n)}.stp`))) : undefined;
-      const others = list?.filter((k) => k !== from);
+      // 557차: 연 조립의 파일이 가리키면 그 조립에 든 것부터(더한 파일이 성한 파일을 바꾸지 않게) — added면 더한 파일 가운데서만
+      const all = list?.filter((k) => k !== from && (!added || (k >= own && !failed.has(k) && !empty.has(k))));
+      const mine = from < own ? all?.filter((k) => k < own) : all;
+      const others = mine?.length ? mine : all;
       if (!others?.length) continue;
       if (others.length === 1) return others[0]!;
       const want = steps(at || n);
@@ -149,6 +152,8 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
   const files = new Map<number, Loaded>();
   const kept = new Map<number, Uint8Array>();
   const failed = new Set<number>();
+  /** 형상도 구조도 얻지 못한 파일 */
+  const empty = new Set<number>();
   const links = new Map<number, Set<number>>();
   const order = sources.map((_, k) => k).sort((a, b) => sources[a]!.size - sources[b]!.size || a - b);
   const total = sources.reduce((n, s) => n + s.size, 0) || 1;
@@ -191,6 +196,23 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
 
   // ── 잇기 ──
   const used: number[] = [];
+  /** 더한 파일이 대신한, 연 조립의 읽지 못한 파일 */
+  const replaced = new Set<number>();
+  /** 가리킨 파일을 찾아 읽는다(test: 쓸 것). 연 조립에 든 것이 읽지 못했거나 빈 파일이면 이름이 같은 더한 파일로(557차 — 전에는 깨진 것만 보고 더한 파일을 쓰지 않았다) */
+  const seek = async <T>(file: ExternalFile, from: number, test: (y: Loaded) => T | null): Promise<[number, Loaded, T] | null> => {
+    const bad: number[] = [];
+    for (let m = find(file, from); m >= 0; m = find(file, from, true)) {
+      const y = await use(m);
+      const t = y && test(y);
+      if (t) {
+        for (const k of bad) if (k < own) replaced.add(k);
+        return [m, y, t];
+      }
+      if (y) empty.add(m);
+      bad.push(m);
+    }
+    return null;
+  };
   /** 파일 하나를 읽어 쓴다(처음이면 셋째 판의 바깥 개체도 푼다). 읽지 못하면 null */
   const use = async (k: number): Promise<Loaded | null> => {
     if (used.includes(k)) return files.get(k)!;
@@ -210,8 +232,7 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
     used.push(k);
     for (const [n, uri] of x.f.references) {
       const file = uriFile(uri);
-      const m = file ? find(file, k) : k;
-      const y = m < 0 ? null : await use(m);
+      const [m, y] = file ? ((await seek(file, k, () => true)) ?? [-1, null]) : [k, x];
       const name = /#(.*)$/s.exec(uri)?.[1] ?? '';
       const id = y?.f.anchors.get(name) ?? y?.f.anchors.get(decoded(name));
       if (id !== undefined && y!.f.has(id)) x.alias.set(n, [m, id]);
@@ -237,7 +258,6 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
   };
   const stands: [k: number, pd: number, m: number, t: NonNullable<ReturnType<typeof target>>][] = [];
   const loops: string[] = [];
-  const empty = new Set<number>();
   const path = new Set<string>();
   const seen = new Set<string>();
   const visit = async (k: number, pd: number): Promise<void> => {
@@ -250,14 +270,9 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
     path.add(key);
     let joined = false;
     for (const file of x.needs.get(pd) ?? []) {
-      const m = find(file, k);
-      const y = m < 0 ? null : await use(m);
-      if (!y) continue;
-      const t = target(y, x, pd);
-      if (!t) {
-        empty.add(m);
-        continue;
-      }
+      const got = await seek(file, k, (y) => target(y, x, pd));
+      if (!got) continue;
+      const [m, , t] = got;
       const below = t.pd ? [t.pd] : (t.under ?? []);
       if (below.some((b) => path.has(`${m}:${b}`))) {
         loops.push(`${isolated(base(sources[k]!.name))} → ${isolated(base(sources[m]!.name))}`);
@@ -324,7 +339,7 @@ export async function joinStep(sources: readonly StepSource[], onProgress: (frac
   const file = new JoinedFile(list, joined);
   const left = sources.map((_, k) => k).filter((k) => !parts.includes(k) && !failed.has(k) && !empty.has(k));
   const cut = parts.filter((k) => files.get(k)!.f.truncated);
-  const bad = [...failed, ...empty];
+  const bad = [...failed, ...empty].filter((k) => !replaced.has(k));
   const label = (l: readonly number[]): string => names(l.map((k) => sources[k]!.name));
   const missing: string[] = [];
   if (left.length) missing.push(`${UNUSED}${left.length}개: ${label(left)}`);

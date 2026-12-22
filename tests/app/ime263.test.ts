@@ -63,7 +63,7 @@ const TREE = 'src/app/treeview.ts';
 
 /** 키 사건 자리(따옴표 사건 이름 — 다는 줄·떼는 줄·사건 꼴 견줌): 263차 표 K1~K16(리드 셈 keydown 20줄 — 다는 자리 15·떼는 줄 4·견줌 1, keyup 3줄) · 501차 밀도 칸 Enter(조합 중이면 걸지 않음) +1 · 548차 간섭 쌍 목록 ↑↓·Home·End(단추 위 — 글 칸이 아니라 조합이 없음) +1 */
 const KEY_SITES: Record<string, Record<string, number>> = {
-  keydown: { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 3, [KEYNAV]: 4, [KSNAP]: 1, [MENU]: 2, [PANEL]: 1, 'src/app/panelview.ts': 1, [PROPS]: 1, [RESIZE]: 1, [SECT]: 1, [TREE]: 3 },
+  keydown: { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 3, [KEYNAV]: 4, [KSNAP]: 1, [MENU]: 2, [PANEL]: 1, 'src/app/holesview.ts': 1, 'src/app/panelview.ts': 1, [PROPS]: 1, [RESIZE]: 1, [SECT]: 1, [TREE]: 3 },
   keyup: { [APP]: 1, [ETOOL]: 2 },
 };
 

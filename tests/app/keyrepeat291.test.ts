@@ -118,7 +118,7 @@ const PROPS = 'src/app/propsview.ts';
  * 548차: panelview 1(간섭 쌍 목록 ↑↓·Home·End — 초점만 옮기므로 되풀이는 그대로 이어 옮김, 나무 줄 화살표와 같음).
  * keyup 2 — app 1(Shift·291차 letGo), explodetool 1(Alt). 새 자리면 그 자리의 되풀이를 (가)~(마)로 보고 표에
  */
-const KEYDOWN: Record<string, number> = { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 1, [KEYNAV]: 2, [KSNAP]: 1, [MENU]: 1, [PANEL]: 1, 'src/app/panelview.ts': 1, [PROPS]: 1, [RESIZE]: 1, [SBAR]: 1, [TREE]: 3 };
+const KEYDOWN: Record<string, number> = { [APP]: 2, [DOM]: 1, [EBAR]: 1, [ETOOL]: 1, 'src/app/holesview.ts': 1, [KEYNAV]: 2, [KSNAP]: 1, [MENU]: 1, [PANEL]: 1, 'src/app/panelview.ts': 1, [PROPS]: 1, [RESIZE]: 1, [SBAR]: 1, [TREE]: 3 };
 const KEYUP: Record<string, number> = { [APP]: 1, [ETOOL]: 1 };
 /** 키 사건의 repeat를 보는 자리(문자열 되풀이 함수 .repeat( 는 빼고) — keyrepeat270 REPEAT_SITES와 같다(291차: app 4 → 7 — F1·F3 둘, resize 3 — F2, keynav 1 — F4; 318차: sectionbar 1 — 단면 숫자 칸 Enter 되풀이; 501차: propsview 1 — 밀도 칸 Enter 되풀이) */
 const REPEAT_SITES: Record<string, number> = { [APP]: 7, [EBAR]: 1, [KEYNAV]: 1, [KSNAP]: 2, [PROPS]: 1, [RESIZE]: 3, [SBAR]: 1, [TANG]: 1, [TREE]: 2 };

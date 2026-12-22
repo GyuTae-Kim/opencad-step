@@ -49,6 +49,8 @@ export * from './entpick';
 // 279차: 내려받기·공유 파일 이름(filename.ts — 그림 저장·STL/OBJ·CSV 이름의 줄기 다듬기, 문서가 있어야 만든다 — 첫 화면 JS 밖)
 export { imageFileName, safeFileName } from './filename';
 export { watchGraphicsContext } from './gpucontext';
+// 557차: 구멍 표(holesview.ts — 찾기 holes.ts는 검사 워커가)
+export { faceRanges, holesView } from './holesview';
 export { paintHi } from './hipaint';
 // 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)
 export { imageDialogBody, printShot } from './imagedlg';
@@ -58,6 +60,7 @@ export { installKeySnap, keyHelpBody } from './keysnap';
 // 66차: 부품 겉모습 걸기(looks.ts LookSync — 불투명도·흐리게·부품 색·분해 행렬, 뷰어가 있어야 건다 — 첫 화면 JS에서 옮김).
 // 106차: 보이기 걸기(putVisibility — 앱 applyVisibility의 고리)도 같은 모듈에서
 export { FILE_HIDDEN_NOTE, FILE_SHOWN_NOTE, fileHidden, fileHiddenIds, hiddenNote, leftOut, LookSync, partGroups, putVisibility, SHOW_FILE_HIDDEN } from './looks';
+export { addedTo } from './addedto';
 export { openNotice, sceneIssueLines } from './opennotice';
 export { checkMeshes, footView, interferenceLabel, interferenceView, layersView } from './panelview';
 export { pickGroup } from './picklist';
