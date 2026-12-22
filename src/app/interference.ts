@@ -380,8 +380,13 @@ function crossPoints(A: World, s: number, B: World, t: number): V3[] {
 interface Hollow {
   /** 빈 쪽으로 벽에서 떨어진 거리(재료 쪽이면 음수) */
   gap: (p: V3) => number;
-  /** 볼록한 원환이면 점 p와 같은 자오면의 관 중심(빈 쪽이 볼록하지 않아 삼각형에서 그 중심에 가장 가까운 점으로 닿는지 본다) */
-  hub?: (p: V3) => V3;
+  /** 점 p와 같은 높이의 축 위 점(원기둥·원뿔)·중심(구)·같은 자오면의 관 중심(원환) */
+  hub: (p: V3) => V3;
+  /** 볼록한 원환(빈 쪽이 볼록하지 않다) */
+  convex?: true;
+  /** 이 면의 삼각형 번호 범위 */
+  from: number;
+  to: number;
   /** 벽을 나눈 삼각형이 빈 쪽으로 나온 가장 큰 깊이(현) */
   sag: number;
   lo: V3;
@@ -436,12 +441,23 @@ function hollows(w: World): Hollow[] {
       const rho = Math.hypot(...v.map((x, k) => x - (h * d[k]!) / l));
       return kind === 'cylinder' ? r1 - rho : kind === 'cone' ? (r1 + h * tan - rho) * cos : r2 - Math.hypot(rho - r1, h);
     };
+    const hub = (p: V3): V3 => {
+      if (kind === 'sphere') return c;
+      const v = sub(p, c);
+      const h = dot(v, d) / l;
+      if (kind !== 'torus') return c.map((x, k) => x + (h * d[k]!) / l) as V3;
+      const u = v.map((x, k) => x - (h * d[k]!) / l) as V3;
+      const rho = Math.hypot(...u) || 1;
+      return c.map((x, k) => x + (u[k]! * r1) / rho) as V3;
+    };
+    const from = F.triStart[f]!;
+    const to = Math.min(F.triStart[f + 1]!, w.tris);
     const lo: V3 = [Infinity, Infinity, Infinity];
     const hi: V3 = [-Infinity, -Infinity, -Infinity];
     let side = 0;
     let sag = 0;
     let low = 0;
-    for (let t = F.triStart[f]!; t < Math.min(F.triStart[f + 1]!, w.tris); t++) {
+    for (let t = from; t < to; t++) {
       const v = [vtx(w, t, 0), vtx(w, t, 1), vtx(w, t, 2)];
       for (const p of v)
         for (let k = 0; k < 3; k++) {
@@ -458,38 +474,33 @@ function hollows(w: World): Hollow[] {
       const n = (sg * r1 * 1e-3) / (pl[t * 5 + 3]! || 1);
       side += (gap([g[0] + pl[t * 5]! * n, g[1] + pl[t * 5 + 1]! * n, g[2] + pl[t * 5 + 2]! * n]) - g0) * pl[t * 5 + 3]!;
     }
-    if (side > 0) out.push({ gap, sag, lo, hi });
-    else if (kind === 'torus') {
-      const hub = (p: V3): V3 => {
-        const v = sub(p, c);
-        const h = dot(v, d) / l;
-        const u = v.map((x, k) => x - (h * d[k]!) / l) as V3;
-        const rho = Math.hypot(...u) || 1;
-        return [0, 1, 2].map((k) => c[k]! + (u[k]! * r1) / rho) as V3;
-      };
-      out.push({ gap: (p) => -gap(p), hub, sag: Math.max(0, -low), lo, hi });
-    }
+    if (side > 0) out.push({ gap, hub, sag, lo, hi, from, to });
+    else if (kind === 'torus') out.push({ gap: (p) => -gap(p), hub, convex: true, sag: Math.max(0, -low), lo, hi, from, to });
   }
   return out;
 }
 
 /**
- * 546차: 삼각형 tri(다른 입체의 것)와 w의 그물이 만난 자리 at이 곡면을 나눈 현 때문에 생긴 것인지 — at이 모두 w의 오목한 해석 곡면을 나눈 삼각형이
+ * 546차: 삼각형 tri(다른 입체의 것)와 w의 삼각형 own이 만난 자리 at이 곡면을 나눈 현 때문에 생긴 것인지 — at이 모두 w의 오목한 해석 곡면을 나눈 삼각형이
  * 빈 쪽으로 나온 얇은 자리 안이고, tri가 통째로 그 곡면의 빈 쪽에 있으면(실제 벽에는 닿기만 하거나 떨어졌으면) 참.
+ * own은 그 곡면의 삼각형이거나, 구멍 입구 면처럼 곡면 바깥쪽에 붙어 현만큼만 빈 쪽으로 나온 것이어야 한다 — 막힌 구멍의 바닥·단은 빈 쪽을 가로막는
+ * 실제 면이라, 지름이 같은 핀이 뚫으면 만난 자리가 모두 벽 바로 옆이어도 간섭이다.
  * 원기둥·원뿔·구의 빈 쪽은 볼록해 tri의 꼭짓점(원환 홈이면 변 가운데도)으로 충분하고, 볼록한 원환은 만난 자리의 관 중심에 가장 가까운 tri의 점으로 본다
  */
-function inFacetGap(w: World, tri: readonly V3[], at: readonly V3[], eps: number): boolean {
+function inFacetGap(w: World, own: number, tri: readonly V3[], at: readonly V3[], eps: number): boolean {
   const mids = [0, 1, 2].map((i) => [0, 1, 2].map((k) => (tri[i]![k]! + tri[(i + 1) % 3]![k]!) / 2) as V3);
+  const mine = [vtx(w, own, 0), vtx(w, own, 1), vtx(w, own, 2)];
   return hollows(w).some(
     (h) =>
       at.every((p) => [0, 1, 2].every((k) => p[k]! >= h.lo[k]! - h.sag - eps && p[k]! <= h.hi[k]! + h.sag + eps) && h.gap(p) <= h.sag + eps) &&
-      (h.hub ? at.every((p) => h.gap(nearest(tri, h.hub!(p))) >= -eps) : [...tri, ...mids].every((p) => h.gap(p) >= -eps)),
+      ((own >= h.from && own < h.to) || (!h.convex && at.every((p) => h.gap(nearest(mine, h.hub(p))) <= h.sag + eps))) &&
+      (h.convex ? at.every((p) => h.gap(nearest(tri, h.hub(p))) >= -eps) : [...tri, ...mids].every((p) => h.gap(p) >= -eps)),
   );
 }
 
 /** 두 삼각형이 만난 자리가 어느 쪽이든 곡면을 나눈 현 때문에 생긴 것인지(inFacetGap) */
 function onlyFacets(A: World, s: number, B: World, t: number, at: readonly V3[], eps: number): boolean {
-  return inFacetGap(B, [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)], at, eps) || inFacetGap(A, [vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)], at, eps);
+  return inFacetGap(B, t, [vtx(A, s, 0), vtx(A, s, 1), vtx(A, s, 2)], at, eps) || inFacetGap(A, s, [vtx(B, t, 0), vtx(B, t, 1), vtx(B, t, 2)], at, eps);
 }
 
 /** 칸 열쇠(32비트 정수 — 쌍마다 칸 격자를 Map에 담던 때의 열쇠) */

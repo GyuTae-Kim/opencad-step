@@ -203,6 +203,54 @@ describe('546차: 옆면이 같은 평면인 겹침과 곡면을 나눈 현 때�
     expect(pairsOf('mm', [['ring', ring, [0, 0, 0]], ['pin', pin(3, 6), [0, 0, -3], ...turn]])).toEqual([]);
     expect(pairsOf('mm', [['ring', ring, [0, 0, 0]], ['pin', pin(3.1, 6), [0, 0, -3], ...turn]])).toEqual(['pin+ring']);
   });
+
+  /**
+   * z축 둘레로 단면(반지름, 높이 — 바깥에서 보아 면마다 이어지는 차례)을 돌린 닫힌 그물과 면 표. 끝이 축이 아닌 원이면 가운데 점 없이 부챗살로 막는다
+   * (삼각형 꼭짓점이 모두 원 위에 놓이는 꼴). n각, turn만큼 돌림
+   */
+  const lathe = (id: string, prof: [number, number][], n: number, spin = 0): InterferenceMesh => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const triStart = [0];
+    const kinds: number[] = [];
+    const params: number[] = [];
+    const ring = ([r, z]: [number, number]): number[] =>
+      Array.from({ length: n }, (_, i) => (positions.push(r * Math.cos(spin + (2 * Math.PI * i) / n), r * Math.sin(spin + (2 * Math.PI * i) / n), z), positions.length / 3 - 1));
+    const face = (kind: number, r: number): void => {
+      triStart.push(indices.length / 3);
+      kinds.push(kind);
+      params.push(r, 0, 0, 0, 1, 0, 0, 0);
+    };
+    const cap = (at: [number, number], up: boolean): void => {
+      const c = ring(at);
+      for (let i = 1; i < n - 1; i++) indices.push(c[0]!, ...(up ? [c[i]!, c[i + 1]!] : [c[i + 1]!, c[i]!]));
+      face(0, 0);
+    };
+    cap(prof[0]!, false);
+    for (let k = 1; k < prof.length; k++) {
+      const [a, b] = [ring(prof[k - 1]!), ring(prof[k]!)];
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        indices.push(a[i]!, a[j]!, b[j]!, a[i]!, b[j]!, b[i]!);
+      }
+      face(prof[k - 1]![1] === prof[k]![1] ? 0 : 1, prof[k]![0]);
+    }
+    cap(prof[prof.length - 1]!, true);
+    return { id, positions: new Float32Array(positions), indices: new Uint32Array(indices), closed: true, faces: { triStart: new Uint32Array(triStart), kinds: new Uint8Array(kinds), params: new Float64Array(params), names: ['plane', 'cylinder'] } };
+  };
+
+  it('지름이 같은 핀이 막힌 구멍의 바닥·단을 뚫으면 간섭(만난 자리가 모두 벽 바로 옆이어도) — 바닥에 닿기만 하면 아니다', () => {
+    // 바깥 반지름 5, 높이 10, 반지름 2 구멍이 z = 5까지
+    const cup = lathe('cup', [[5, 0], [5, 10], [2, 10], [2, 5]], 24);
+    const rod = (id: string, r: number, lo: number, hi: number): InterferenceMesh => lathe(id, [[r, lo], [r, hi]], 24, 0.1);
+    expect(summary([cup, rod('seated', 2, 5, 14)])).toEqual([]);
+    expect(summary([cup, rod('deep', 2, 3, 14)])).toEqual(['cup x deep']);
+    expect(summary([cup, rod('deep-thin', 1.99, 3, 14)])).toEqual(['cup x deep-thin']);
+    // 단이 있는 구멍: 위쪽 반지름 3 자리에 꼭 맞는 핀이 단(z = 5)을 뚫음
+    const step = lathe('step', [[5, 0], [5, 10], [3, 10], [3, 5], [2, 5], [2, 2]], 24);
+    expect(summary([step, rod('on-step', 3, 5, 14)])).toEqual([]);
+    expect(summary([step, rod('through-step', 3, 4, 14)])).toEqual(['step x through-step']);
+  });
 });
 
 // ───────────── 그물마다 다시 쓰기(12차) 전·후 같은 결과 ─────────────
