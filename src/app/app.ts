@@ -3541,33 +3541,40 @@ export class StepApp {
   /** 그리는 중인 투영도를 멈추는 함수(562차) */
   private stopDrawing: (() => void) | null = null;
 
-  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 앞의 것이 아직 돌면 멈추고 새로 */
+  /** 투영도에 중심선과 전체 치수를 넣는다(563차 — 이 창에서만 기억한다) */
+  private drawNotes = true;
+
+  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 563차: 켜 둔 단면의 단면도도. 앞의 것이 아직 돌면 멈추고 새로 */
   async saveProjection(how: ProjectHow): Promise<void> {
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
     const meshes = d.scene.meshes.filter((m) => v.isVisible(m.id));
-    const [cam, cut] = [v.getCamera(), !!v.section];
+    const [cam, plane, sliced] = [v.getCamera(), v.section, how === 'section'];
+    if (sliced && !plane) return;
     if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');
     const again = (): void => void (this.doc === d && this.saveProjection(how));
     const x = await this.exporter(again);
     if (!x || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, how, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, notes: this.drawNotes, ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
-    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(cut, d.explode > 0)] } : r);
+    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(!!plane && !sliced, d.explode > 0)] } : r);
   }
 
-  /** 투영도 메뉴 항목(내보내기 메뉴의 「투영도 DXF로 저장…」) */
-  private projectItems(): MenuItem[] {
+  /** 투영도 메뉴(내보내기 메뉴의 「투영도 DXF로 저장…」). 켜고 끄는 항목을 맨 앞에 두어, 누르면 다시 연 메뉴에서도 초점이 그 자리다 */
+  private openProjectMenu(at: HTMLElement): void {
     const go = (how: ProjectHow) => () => void this.saveProjection(how);
-    return [
-      { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', run: go('view') },
+    const items: MenuItem[] = [
+      { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선은 도면층 CENTER에, 그림마다 가로·세로 전체 치수는 도면층 DIMENSIONS에 넣습니다.', checked: this.drawNotes, toggle: true, run: () => ((this.drawNotes = !this.drawNotes), this.openProjectMenu(at)) },
+      { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', sep: true, run: go('view') },
       { label: '앞·위·오른쪽 — 제3각법', title: '위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', sep: true, run: go('third') },
       { label: '앞·위·오른쪽 — 제1각법', title: '위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', run: go('first') },
+      { label: '켜 둔 단면의 단면도', title: '켜 둔 단면을 정면으로 본 그림입니다. 자른 윤곽은 도면층 SECTION에, 그 뒤에 보이는 선은 VISIBLE에 담고 숨은 선은 담지 않습니다.', sep: true, disabled: !this.sectionOn, run: go('section') },
     ];
+    openMenu(at, items, '투영도 DXF로 저장');
   }
 
   /** 만든 DXF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
@@ -4027,7 +4034,7 @@ export class StepApp {
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
       { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
       { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },
-      { label: '투영도 DXF로 저장…', title: '보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다.', disabled: !d, run: () => at && openMenu(at, this.projectItems(), '투영도 DXF로 저장') },
+      { label: '투영도 DXF로 저장…', title: '보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다. 중심선과 전체 치수를 넣거나, 켜 둔 단면에서 본 단면도로 저장할 수도 있습니다.', disabled: !d, run: () => at && this.openProjectMenu(at) },
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },

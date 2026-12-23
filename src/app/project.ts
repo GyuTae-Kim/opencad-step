@@ -10,13 +10,15 @@
  * - 겹쳐 놓이는 선은 하나만: 보이는 선 · 보이는 접선 모서리 · 숨은 선 차례
  * - 접선 모서리(양쪽 면이 매끈하게 이어지는 모서리)는 보이는 것만 따로 가르고, 한 원기둥을 나눠 적은 이음선처럼 양쪽이 같은 곡면이면 뺀다. 윤곽선과 겹치면 보통 선이다
  * - 후보는 2D 상자 나무로 거른다(점 하나에 상자 몇 개만 본다)
+ * - 단면도(563차): 단면 평면을 정면으로 보고 그 앞을 잘라 낸다. 선은 평면에서 끊고, 평면보다 앞에 있는 면은 가리지 않으며, 평면 뒤의 점은 잘린 자리(sectioncut.ts의 윤곽 안)도 가린다.
+ *   자른 윤곽은 모든 선보다 앞이라 겹친 선을 지운다
  */
 import { bsplineBreaks, bsplineEval, edgeCurve, ellipseEval, nearestOnBspline } from '../edgecurve';
 import { shapeKind } from '../facekind';
 import type { FaceSurface, ParamSurface } from './facesnap';
 import { clipSpline, type Conic, extremes, flip, joinConics, type P2, sagitta, type Seg, segEnd, segStart } from './outline';
 import { Points } from './points';
-import type { CutNames, CutPart } from './sectioncut';
+import type { CutBody, CutNames, CutPart } from './sectioncut';
 
 type V3 = [number, number, number];
 /** 도면층 차례: 보이는 선 · 보이는 접선 모서리 · 숨은 선(겹치면 앞의 것이 남는다) */
@@ -46,6 +48,8 @@ export interface Projection {
   /** 3차 스플라인으로 맞춘 윤곽선과 꺾은선으로 적은 곡선 */
   fair: Fits;
   bent: Fits;
+  /** 단면도: 부품의 면 f에 그려진 선이 있는지(중심선 centers.ts가 잘리지도 보이지도 않는 구멍을 가른다) */
+  seen?: (part: CutPart, f: number) => boolean;
 }
 
 const TURN = 2 * Math.PI;
@@ -373,11 +377,20 @@ interface Track {
   told?: boolean;
   /** 맞춘 윤곽선 하나를 여러 토막으로 나눈 것끼리 같은 번호 */
   one: number;
+  /** 자른 윤곽(그리지 않고 겹친 선을 지우기만 한다) */
+  edge?: true;
+  /** 옆에서 보아 직선이 된 굽은 모서리: 상자 옆면의 테두리에 겹쳐 놓이면 어느 쪽이 그려질지 모르므로, 그 면이 보인다는 근거로 삼지 않는다 */
+  rim?: true;
 }
-type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told'>>;
+/** 단면도: 자르는 깊이(세계의 점·n)보다 앞을 잘라 냈다. bodies는 frame에서 본 부품마다의 자른 윤곽(cutBodies) */
+export interface Sliced {
+  depth: number;
+  bodies: readonly Pick<CutBody, 'loops'>[];
+}
+type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told' | 'rim'>>;
 
-/** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. 볼 것이 없으면 null */
-export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined): Projection | null {
+/** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. cut을 주면 그 깊이에서 자른 것(자른 윤곽은 list에 없다). 볼 것이 없으면 null */
+export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced): Projection | null {
   if (!parts.length) return null;
   const { X, Y, n } = frame;
   const eye = (v: readonly number[]): V3 => [dot(v, X), dot(v, Y), dot(v, n)];
@@ -424,6 +437,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   const tol = Math.max(Math.min(ROUNDING * mm, size * 2e-5), Math.max(reach, size) * 3e-7);
   /** 직선으로 볼 만큼 납작한 곡선 */
   const thin = tol * 5e-3;
+  /** 자르는 깊이(보는 틀). 자르지 않으면 끝없이 멀다. 평면에 놓인 면과 선은 세지 않는다: 남은 쪽에 재료가 있으면 자른 윤곽이 대신하고, 없으면 잘려 나간 것의 밑이다 */
+  const top = cut ? cut.depth - ref![2] : Infinity;
   /** 긴 직선을 나눠 상자를 작게 */
   const step = size / 100;
   const lin = (x: Body, v: ArrayLike<number>, i = 0): V3 => [0, 3, 6].map((r) => x.M[r]! * v[i]! + x.M[r + 1]! * v[i + 1]! + x.M[r + 2]! * v[i + 2]!) as V3;
@@ -838,12 +853,12 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       const z = -dot(sub(p, s ? s.o : a), g) / g[2];
       // 제 면의 점은 모서리가 면에서 벗어난 만큼 봐준다. 그물로만 적힌 면은 점이 삼각형 위에 꼭 놓이고, 한 면이 얇은 판의 앞뒤를 다 맡기도 해 봐주지 않는다
       const lax = own.includes(x.base + f) && kindOf(x, f) !== 'triangulated' && Math.abs(z * g[2]) < size * 1e-2;
-      return !lax && z * Math.abs(g[2]) > tol && inside(x, t, [p[0], p[1], p[2] + z], g, false);
+      return !lax && p[2] + z < top - tol && z * Math.abs(g[2]) > tol && inside(x, t, [p[0], p[1], p[2] + z], g, false);
     }
     // 제 면 위의 점: 파일의 모서리가 곡면에서 벗어난 만큼은 봐준다
     const eps = tol + (own.includes(x.base + f) ? 2 * Math.abs(s.at(p).d) + 4 * off : 0);
     const list = cast(s, p);
-    const hit = (z: number, g: V3): boolean => z * Math.abs(g[2]) > eps && inside(x, t, [p[0], p[1], p[2] + z], g, true);
+    const hit = (z: number, g: V3): boolean => z * Math.abs(g[2]) > eps && p[2] + z < top - tol && inside(x, t, [p[0], p[1], p[2] + z], g, true);
     if (list) return list.some((z) => z > 0 && hit(z, s.at([p[0], p[1], p[2] + z]).g));
     // 원환 · 자유 곡면: 삼각형에서 시작해 직선을 따라 뉴턴법(안에서 꺾인 곡면은 이 삼각형 쪽 토막만)
     const one = s.held ? lockOf(x, t, s) : s;
@@ -892,15 +907,19 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     }
     return false;
   };
-  const hidden = (p: V3, own: readonly number[], off: number): boolean => tris.query(p[0], p[1], p[0], p[1], p[2] + tol, (i) => blocks(i, p, own, off));
+  const face = cut && cutFace(cut.bodies, ref!, tol);
+  const hidden = (p: V3, own: readonly number[], off: number): boolean => (face !== undefined && p[2] < top - tol && face(p)) || tris.query(p[0], p[1], p[0], p[1], p[2] + tol, (i) => low[i]! <= top && blocks(i, p, own, off));
 
   // ── 선 모으기 ──
   const tracks: Track[] = [];
   let ones = 0;
   const put = (list: readonly Shaped[], own: readonly number[], body: number, soft: boolean): void => {
     const one = ones++;
-    for (const s of list) tracks.push({ off: 0, ...s, own, body, soft, one });
+    for (const s of cut ? list.flatMap((x) => below(x, top, tol)) : list) tracks.push({ off: 0, ...s, own, body, soft, one });
   };
+  // 자른 윤곽을 맨 먼저: 앞뒤로 꼭 겹치는 선은 앞의 것만 남는다
+  for (const { loops } of cut?.bodies ?? [])
+    for (const { segs } of loops) for (const s of segs) for (const x of edgeTrack(slide(s, -ref![0], -ref![1]), top, thin, tol)) tracks.push({ off: 0, ...x, own: [], body: -1, soft: false, one: ones++, edge: true });
   const flatten = (c: Curve): Shaped[] => {
     if (c.kind === 'line') {
       const [p, q] = [c.at(0), c.at(1)];
@@ -948,7 +967,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
           soft = pairs.every(([p, q]) => dot(p, q) > 0 && len(cross(p, q)) <= SMOOTH) && !pairs.every(([p]) => Math.abs(p[2]) <= 1e-3);
           if (soft && oneSurface(surfOf(x, f), surfOf(x, g))) continue;
         }
-        put(flatten(c), own, bi, soft);
+        put(c.kind === 'line' ? flatten(c) : flatten(c).map((s) => (s.flat ? { ...s, rim: true } : s)), own, bi, soft);
       }
     // 모서리 표에 없는 테두리는 화면 변 그대로
     for (let i = 0; i < sh.side.length; i++) {
@@ -1737,7 +1756,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       meet(c, k);
     });
     // 다른 부품의 면을 뚫는 자리
-    if (bodies.length > 1) pierce(c);
+    if (bodies.length > 1 && !kept[cTrack[c]!]!.edge) pierce(c);
   }
   function pierce(c: number): void {
     const o = c * 5;
@@ -1789,6 +1808,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   /** 선마다 [끝 매개변수, 가름]의 차례 */
   const states = kept.map((t, i): { to: number; kind: number }[] => {
     if (i % 64 === 0) progress(4 + (5 * i) / kept.length, 10);
+    if (t.edge) return [{ to: t.hi, kind: -1 }];
     const list = Float64Array.from(splits[i]!).sort((p, q) => p - q);
     const speed = (w: number): number => Math.hypot(...t.d(w)) || 1;
     const cuts = [t.lo];
@@ -1844,7 +1864,10 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   });
   const drawn: Drawn[] = [];
   const used = new Map<number, { fit: 'fair' | 'bent'; off: number }>();
+  /** 단면도: 그려진 선이 놓인 면들 */
+  const seen = new Set<number>();
   kept.forEach((t, i) => {
+    if (t.edge) return;
     let from = t.lo;
     let open: { a: number; b: number; kind: number } | null = null;
     const flush = (): void => {
@@ -1853,6 +1876,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
         const was = used.get(t.one);
         if (t.fit) used.set(t.one, { fit: t.fit, off: Math.max(was?.off ?? 0, seg.kind === 'poly' && !t.told ? sagitta(seg.pts).max : t.off) });
         drawn.push({ kind: open.kind as LineKind, seg });
+        if (cut && !t.rim) for (const f of t.own) seen.add(f);
       }
       open = null;
     };
@@ -1863,8 +1887,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
         const a = from;
         while (next < more.length && more[next]! <= a) next++;
         const to = (from = next < more.length && more[next]! < end ? more[next]! : end);
-        // 숨은 접선 모서리는 그리지 않는다
-        if ((t.soft && kind === HIDDEN) || covered(i, a, to, kind)) flush();
+        // 숨은 접선 모서리와 단면도의 숨은 선은 그리지 않는다
+        if (((t.soft || cut) && kind === HIDDEN) || covered(i, a, to, kind)) flush();
         else if (open && open.kind === kind) open.b = to;
         else {
           flush();
@@ -1904,7 +1928,120 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   const fits = (k: 'fair' | 'bent'): Fits => [...used.values()].reduce((v, x) => (x.fit === k ? { n: v.n + 1, sag: Math.max(v.sag, x.off) } : v), { n: 0, sag: 0 });
   // 옮긴 원점을 세계의 것으로 되돌린다(세 방향을 한 장에 놓을 때 자리를 맞춘다)
   const [ox, oy] = [ref![0], ref![1]];
-  return { list: list.map(({ kind, seg }) => ({ kind, seg: slide(seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent') };
+  const base = new Map(cut ? bodies.map((x) => [x.part, x.base]) : []);
+  return { list: list.map(({ kind, seg }) => ({ kind, seg: slide(seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent'), ...(cut ? { seen: (part, f) => seen.has(base.get(part)! + f) } : {}) };
+}
+
+/** 자른 윤곽 한 토막을 자르는 깊이 z에 놓은 선(그리지 않으니 cut은 쓰지 않는다) */
+function edgeTrack(s: Seg, z: number, thin: number, tol: number): Shaped[] {
+  if (s.kind === 'line') return lineTrack(s.a, s.b, () => z, tol);
+  if (s.kind === 'poly') return polyTrack(s.pts.map((p): V3 => [...p, z]), tol);
+  if (s.kind === 'conic') return conicTracks([...s.c, z], [...s.u, 0], [...s.v, 0], Math.min(s.t0, s.t1), Math.max(s.t0, s.t1), thin, tol);
+  const ev = splineAt(s);
+  const [lo, hi] = [s.knots[s.degree]!, s.knots[s.ctrl.length]!];
+  const marks = s.knots.slice(s.degree, s.ctrl.length).flatMap((a, i) => {
+    const w = (s.knots[s.degree + i + 1]! - a) / 8;
+    return w > 0 ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => a + k * w) : [];
+  });
+  return [{ flat: false, lo, hi, at: (t) => [...ev(t)[0], z], d: (t) => ev(t)[1], cut: () => s, marks: marks.filter((m) => m > lo) }];
+}
+/** 2D 스플라인 위의 점과 기울기 */
+function splineAt(s: Extract<Seg, { kind: 'spline' }>): (t: number) => [P2, P2] {
+  const [ta, tb] = [s.knots[s.degree]!, s.knots[s.ctrl.length]!];
+  const ev = bsplineEval({ kind: 'bspline', degree: s.degree, knots: Float64Array.from(s.knots), ctrl: Float64Array.from(s.ctrl.flatMap(([x, y, w]) => [x, y, 0, w])), rational: true, ta, tb, period: 0 });
+  return (t) => ev(t).map((v) => [v[0], v[1]]) as [P2, P2];
+}
+/** 선에서 깊이 top 아래의 토막들. 평면에 놓인(tol 안) 선은 없다 */
+function below(s: Shaped, top: number, tol: number): Shaped[] {
+  const over = (t: number): number => s.at(t)[2] - top;
+  const above = (t: number): boolean => over(t) > -tol;
+  const all = [s.lo, ...s.marks, s.hi];
+  // 옆에서 보아 납작한 원호는 표시 하나 없이도 평면을 두 번 지난다
+  const fine = all.flatMap((b, i) => (i ? [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((w) => all[i - 1]! + (b - all[i - 1]!) * w) : [b]));
+  const out: Shaped[] = [];
+  let from: number | null = above(s.lo) ? null : s.lo;
+  const add = (lo: number, hi: number): void => {
+    if (hi > lo) out.push({ ...s, lo, hi, marks: s.marks.filter((m) => m > lo && m < hi) });
+  };
+  for (let i = 1; i < fine.length; i++) {
+    const [p, q] = [fine[i - 1]!, fine[i]!];
+    if (above(p) === above(q)) continue;
+    // 평면을 지나는 자리에서 끊는다. 평면에 놓였다가(tol 안) 내려가는 선은 내려가기 바로 앞 표본에서
+    const hi = above(p) ? p : q;
+    const t = over(hi) > 0 ? root(over, p, q) : hi;
+    if (from === null) from = t;
+    else {
+      add(from, t);
+      from = null;
+    }
+  }
+  if (from === s.lo) return [s];
+  if (from !== null) add(from, s.hi);
+  return out;
+}
+/** 자른 자리(부품마다의 윤곽 안)에 2D 점이 드는지. 닫히지 않은 윤곽은 안이 없다 */
+function cutFace(bodies: Sliced['bodies'], ref: V3, tol: number): (p: V3) => boolean {
+  const at: number[] = [];
+  const own: number[] = [];
+  bodies.forEach(({ loops }, b) => {
+    for (const { segs, open } of loops) {
+      if (open) continue;
+      for (const raw of segs) {
+        const s = slide(raw, -ref[0], -ref[1]);
+        const pts = s.kind === 'line' ? [s.a, s.b] : s.kind === 'poly' ? s.pts : chords(s, tol / 10);
+        for (let i = 1; i < pts.length; i++) {
+          at.push(...pts[i - 1]!, ...pts[i]!);
+          own.push(b);
+        }
+      }
+    }
+  });
+  const box = new Float32Array(own.length * 5);
+  for (let i = 0; i < own.length; i++) {
+    const [ax, ay, bx, by] = [at[i * 4]!, at[i * 4 + 1]!, at[i * 4 + 2]!, at[i * 4 + 3]!];
+    box.set([Math.min(ax, bx) - tol, Math.min(ay, by) - tol, Math.max(ax, bx) + tol, Math.max(ay, by) + tol, 0], i * 5);
+  }
+  const tree = new Boxes(box);
+  return ([x, y]) => {
+    /** 부품마다 오른쪽으로 쏜 반직선을 위로 · 아래로 지난 윤곽의 차이 */
+    const turns = new Map<number, number>();
+    if (own.length)
+      tree.query(x, y, Infinity, y, -1, (i) => {
+        const [ax, ay, bx, by] = [at[i * 4]!, at[i * 4 + 1]!, at[i * 4 + 2]!, at[i * 4 + 3]!];
+        if (ay <= y === by <= y || ax + ((bx - ax) * (y - ay)) / (by - ay) <= x) return;
+        turns.set(own[i]!, (turns.get(own[i]!) ?? 0) + (by > ay ? 1 : -1));
+      });
+    for (const v of turns.values()) if (v) return true;
+    return false;
+  };
+}
+/** 곡선 토막을 처짐이 tol보다 작은 현으로(자른 윤곽 곁을 나란히 가는 선의 안팎이 갈리게 잘게 준다) */
+function chords(s: Extract<Seg, { kind: 'conic' | 'spline' }>, tol: number): P2[] {
+  if (s.kind === 'conic') {
+    const n = Math.max(4, Math.ceil(Math.abs(s.t1 - s.t0) / Math.sqrt((8 * tol) / Math.max(Math.hypot(...s.u), Math.hypot(...s.v), 8 * tol))));
+    return Array.from({ length: n + 1 }, (_, i): P2 => {
+      const t = s.t0 + ((s.t1 - s.t0) * i) / n;
+      return [s.c[0] + s.u[0] * Math.cos(t) + s.v[0] * Math.sin(t), s.c[1] + s.u[1] * Math.cos(t) + s.v[1] * Math.sin(t)];
+    });
+  }
+  const ev = splineAt(s);
+  const out: P2[] = [];
+  const add = (a: number, b: number, p: P2, q: P2, deep: number): void => {
+    const m = (a + b) / 2;
+    const r = ev(m)[0];
+    if (deep < 3 || (deep < 14 && Math.hypot(r[0] - (p[0] + q[0]) / 2, r[1] - (p[1] + q[1]) / 2) > tol)) {
+      add(a, m, p, r, deep + 1);
+      add(m, b, r, q, deep + 1);
+    } else out.push(q);
+  };
+  for (let i = s.degree; i < s.ctrl.length; i++) {
+    const [a, b] = [s.knots[i]!, s.knots[i + 1]!];
+    if (!(b > a)) continue;
+    const [p, q] = [ev(a)[0], ev(b)[0]];
+    if (!out.length) out.push(p);
+    add(a, b, p, q, 0);
+  }
+  return out;
 }
 
 /** 토막 옮기기(outline.ts shift의 반대 방향) */

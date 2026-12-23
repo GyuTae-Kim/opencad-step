@@ -90,6 +90,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/analysis.ts': 2,
       // 555차: 이름이 같은 파일에 앞 번호를 붙이는 고리(붙일 때마다 이름이 길어져 끝난다)
       'src/app/bundle.ts': 1,
+      // 563차: 투영도 중심선 — 지난 가림 토막 건너뛰기(배열 길이로 끝남)
+      'src/app/centers.ts': 1,
       'src/app/dom.ts': 1,
       'src/app/edges.ts': 2,
       'src/app/exactbound.ts': 1,

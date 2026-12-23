@@ -4,6 +4,7 @@
  * 뼈대(CLASSES · TABLES · BLOCKS · OBJECTS의 칸과 차례)는 같은 저작자의 OpenCAD IFC 뷰어 층 평면 DXF(src/app/dxf.ts — DXF Reference R2000과 OpenCAD DWG 앱 새 도면의 꼴)를
  * 옮겼다. 배치 둘 · 출력 모양 사전까지 두는 것은 그것들이 빠진 R2000 파일을 받지 않는 읽개가 있어서다
  */
+import { type Dim, STYLE } from './dims';
 import { type Loop, type P2, type Seg, segEnd } from './outline';
 
 export type DxfUnits = 'mm' | 'inch' | 'm' | 'unknown';
@@ -16,12 +17,18 @@ const LAYERS = [
   [HOLE_LAYER, 1],
   [OUTLINE_LAYER, 7],
 ] as const;
-/** 562차: 투영도처럼 도면층을 따로 정하는 그림의 층(dashed면 선종류 HIDDEN, weight는 1/100 mm 선 굵기) */
+/** 562차: 투영도처럼 도면층을 따로 정하는 그림의 층(dashed면 그 선종류 — true는 HIDDEN, weight는 1/100 mm 선 굵기) */
 export interface DrawLayer {
   name: string;
   color: number;
-  dashed?: true;
+  dashed?: true | 'CENTER';
   weight: number;
+}
+/** 563차: 전체 치수(dims.ts)와, 용지 1 mm(인치 도면은 1 in)가 도면 단위로 얼마인지(DIMSCALE), 소수 자릿수 */
+export interface DrawDims {
+  list: readonly Dim[];
+  scale: number;
+  dec: number;
 }
 const CLASSES = [
   ['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'],
@@ -29,6 +36,9 @@ const CLASSES = [
   ['LAYOUT', 'AcDbLayout'],
 ] as const;
 const TURN = 2 * Math.PI;
+/** 전체 치수의 도면층과 치수 스타일 */
+export const DIM_LAYER = 'DIMENSIONS';
+const DIM_STYLE = 'OPENCAD';
 
 /** 실수 글: 지수 꼴 없이 소수 dec자리까지, 끝 0은 지우되 한 자리는 둔다 */
 export function dxfReal(v: number, dec = 9): string {
@@ -36,8 +46,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차) */
-export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[]): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차) */
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -90,6 +100,12 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
   let vport = '';
   let model = '';
   let paper = '';
+  let style = '';
+  /** 치수마다 그림 블록의 표 항목 */
+  const pictures: string[] = [];
+  const list = dims?.list ?? [];
+  /** 용지 mm → 용지 단위(인치 도면은 1/25 — 글자 높이 0.1 in) */
+  const onPaper = (v: number): number => (metric ? v : v / 25);
 
   section('CLASSES', () => {
     for (const [name, cpp] of CLASSES) {
@@ -106,7 +122,8 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       const aspect = 1.5;
       for (const [code, v] of [[10, 0], [20, 0], [11, 1], [21, 1], [12, w / 2], [22, tall / 2], [40, Math.max(tall, w / aspect) * 1.1 || 1], [41, aspect]] as const) real(code, v);
     });
-    table('LTYPE', layers ? 4 : 3, (t) => {
+    const centered = layers?.some((x) => x.dashed === 'CENTER');
+    table('LTYPE', centered ? 5 : layers ? 4 : 3, (t) => {
       for (const [name, text] of [['ByBlock', ''], ['ByLayer', ''], ['Continuous', 'Solid line']] as const) {
         record('LTYPE', t, 'AcDbLinetypeTableRecord', name);
         put(3, text);
@@ -115,28 +132,33 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
         put(40, '0.0');
       }
       if (!layers) return;
-      record('LTYPE', t, 'AcDbLinetypeTableRecord', 'HIDDEN');
-      put(3, 'Hidden __ __ __ __');
-      put(72, 65);
-      put(73, 2);
-      real(40, dash[0]! + dash[1]!);
-      for (const v of [dash[0]!, -dash[1]!]) {
-        real(49, v);
-        put(74, 0);
-      }
+      const pattern = (name: string, text: string, runs: readonly number[]): void => {
+        record('LTYPE', t, 'AcDbLinetypeTableRecord', name);
+        put(3, text);
+        put(72, 65);
+        put(73, runs.length);
+        real(40, runs.reduce((n, v) => n + Math.abs(v), 0));
+        for (const v of runs) {
+          real(49, v);
+          put(74, 0);
+        }
+      };
+      pattern('HIDDEN', 'Hidden __ __ __ __', [dash[0]!, -dash[1]!]);
+      // 긴 선 · 틈 · 짧은 선 · 틈(CAD 기본 선종류 파일의 CENTER: 31.75 · 6.35 · 6.35 · 6.35, 인치 1.25 · 0.25 · 0.25 · 0.25)
+      if (centered) pattern('CENTER', 'Center ____ _ ____ _ ____', [5, -1, 1, -1].map((v) => v * dash[0]!));
     });
-    const all: readonly { name: string; color: number; dashed?: true; weight?: number }[] = layers ? [{ name: '0', color: 7 }, ...layers] : LAYERS.map(([name, color]) => ({ name, color }));
+    const all: readonly { name: string; color: number; dashed?: DrawLayer['dashed']; weight?: number }[] = layers ? [{ name: '0', color: 7 }, ...layers] : LAYERS.map(([name, color]) => ({ name, color }));
     table('LAYER', all.length, (t) => {
       for (const x of all) {
         record('LAYER', t, 'AcDbLayerTableRecord', x.name);
         put(62, x.color);
-        put(6, x.dashed ? 'HIDDEN' : 'Continuous');
+        put(6, x.dashed === true ? 'HIDDEN' : x.dashed ?? 'Continuous');
         put(370, x.weight ?? -3);
         put(390, plotNormal);
       }
     });
     table('STYLE', 1, (t) => {
-      record('STYLE', t, 'AcDbTextStyleTableRecord', 'Standard');
+      style = record('STYLE', t, 'AcDbTextStyleTableRecord', 'Standard');
       put(40, '0.0');
       put(41, '1.0');
       put(50, '0.0');
@@ -149,14 +171,28 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
     table('APPID', 1, (t) => {
       record('APPID', t, 'AcDbRegAppTableRecord', 'ACAD');
     });
-    table('DIMSTYLE', 1, (t) => {
+    table('DIMSTYLE', list.length ? 2 : 1, (t) => {
       record('DIMSTYLE', t, 'AcDbDimStyleTableRecord', 'Standard');
+      if (!list.length) return;
+      record('DIMSTYLE', t, 'AcDbDimStyleTableRecord', DIM_STYLE);
+      // 배율 · 화살촉 · 보조선 틈 · 기준선 간격 · 보조선 나옴 · 글자 높이 · 글자 틈
+      for (const [code, v] of [[40, dims!.scale], ...([[41, STYLE.arrow], [42, STYLE.exo], [43, 3.75], [44, STYLE.exe]] as const).map(([c, v]) => [c, onPaper(v)])] as const) real(code!, v!);
+      // 글자는 치수선과 나란히(73 · 74) 그 위에(77), 끝 0 지움(78)
+      for (const [code, v] of [[73, 0], [74, 0], [77, 1], [78, 8]] as const) put(code, v);
+      for (const [code, v] of [[140, STYLE.text], [147, STYLE.gap]] as const) real(code, onPaper(v));
+      // 화살촉이 밖이어도 보조선 사이에 치수선(172), 소수 자릿수(271), 십진(277), 소수점(278), 글자와 화살촉의 맞춤(289)
+      for (const [code, v] of [[172, 1], [271, dims!.dec], [277, 2], [278, 46], [289, 3]] as const) put(code, v);
+      put(340, style);
     });
-    table('BLOCK_RECORD', 2, (t) => {
+    table('BLOCK_RECORD', 2 + list.length, (t) => {
       model = record('BLOCK_RECORD', t, 'AcDbBlockTableRecord', '*Model_Space');
       put(340, modelLayout);
       paper = record('BLOCK_RECORD', t, 'AcDbBlockTableRecord', '*Paper_Space');
       put(340, paperLayout);
+      list.forEach((_, i) => {
+        pictures.push(record('BLOCK_RECORD', t, 'AcDbBlockTableRecord', `*D${i + 1}`));
+        put(340, 0);
+      });
     });
   });
   section('BLOCKS', () => {
@@ -178,7 +214,49 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       put(1, '');
       head('ENDBLK', 'AcDbBlockEnd');
     }
+    list.forEach((d, i) => picture(d, `*D${i + 1}`, pictures[i]!));
   });
+  /** 치수의 그림 블록: 보조선 · 치수선 · 채운 화살촉 · 글자(색 · 선 굵기는 치수의 것을 따른다) */
+  function picture(d: Dim, name: string, owner: string): void {
+    const item = (type: string, marker: string, own = true): void => {
+      put(0, type);
+      put(5, handle());
+      put(330, owner);
+      put(100, 'AcDbEntity');
+      put(8, '0');
+      if (own) {
+        put(62, 0);
+        put(370, -2);
+      }
+      put(100, marker);
+    };
+    item('BLOCK', 'AcDbBlockBegin', false);
+    put(2, name);
+    // 1 = 이름 없는 블록(치수가 만든 것)
+    put(70, 1);
+    xyz(10, [0, 0]);
+    put(3, name);
+    put(1, '');
+    for (const [a, b] of d.lines) {
+      item('LINE', 'AcDbLine');
+      xyz(10, a);
+      xyz(11, b);
+    }
+    for (const [a, b, c] of d.tips) {
+      item('SOLID', 'AcDbTrace');
+      for (const [k, p] of [b, c, a, a].entries()) xyz(10 + k, p);
+    }
+    item('MTEXT', 'AcDbMText');
+    xyz(10, d.mid);
+    real(40, onPaper(STYLE.text) * dims!.scale);
+    real(41, 0);
+    put(71, 5);
+    put(72, 1);
+    put(1, d.text);
+    put(7, 'Standard');
+    if (d.upright) xyz(11, [0, 1]);
+    item('ENDBLK', 'AcDbBlockEnd', false);
+  }
 
   section('ENTITIES', () => {
     for (const loop of o.loops) {
@@ -201,12 +279,33 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
         }
       };
       // 직선 · 꺾은선만의 고리는 닫힌 한 도형으로(끝점은 다음 토막의 시작점). 끝까지 이어지지 않은 윤곽(559차 단면)은 열린 채
-      if (!loop.layer && loop.segs.every((s) => s.kind === 'line' || s.kind === 'poly')) {
+      if ((!loop.layer || loop.whole) && loop.segs.every((s) => s.kind === 'line' || s.kind === 'poly')) {
         poly(loop.segs.flatMap((s) => (s.kind === 'line' ? [s.a] : s.kind === 'poly' ? s.pts.slice(0, -1) : [])).concat(loop.open ? [segEnd(loop.segs[loop.segs.length - 1]!)] : []), !loop.open);
         continue;
       }
       for (const s of loop.segs) draw(s, entity, poly);
     }
+    list.forEach((d, i) => {
+      put(0, 'DIMENSION');
+      put(5, handle());
+      put(330, model);
+      put(100, 'AcDbEntity');
+      put(8, DIM_LAYER);
+      put(100, 'AcDbDimension');
+      put(2, `*D${i + 1}`);
+      xyz(10, d.at);
+      xyz(11, d.mid);
+      // 0 회전 · 가로 · 세로 치수 + 32 이 블록은 이 치수만 쓴다
+      put(70, 32);
+      put(71, 5);
+      real(42, d.value);
+      put(3, DIM_STYLE);
+      put(100, 'AcDbAlignedDimension');
+      xyz(13, d.a);
+      xyz(14, d.b);
+      real(50, d.upright ? 90 : 0);
+      put(100, 'AcDbRotatedDimension');
+    });
   });
   function draw(s: Seg, entity: (type: string, marker: string) => void, poly: (pts: readonly P2[], closed: boolean) => void): void {
     if (s.kind === 'poly') return poly(s.pts, false);

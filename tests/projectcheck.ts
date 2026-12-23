@@ -276,15 +276,18 @@ export interface Score {
   back: number;
   bad: string[];
 }
-/** 다시 읽은 도형들(at: 도형 좌표에서 보기 좌표로 갈 때 더할 값)을 입체의 식과 견준다. 두 선이 겹치거나 스치는 자리는 가르지 못해 뺀다 */
-export function compare(bodies: readonly Body[], list: readonly DxfEntity[], at: readonly [number, number], X: V, Y: V, n: V, near = 6e-3): Score {
+/** 다시 읽은 도형들(at: 도형 좌표에서 보기 좌표로 갈 때 더할 값)을 입체의 식과 견준다. 두 선이 겹치거나 스치는 자리는 가르지 못해 뺀다.
+ *  top을 주면 그 깊이(점·n)보다 앞을 잘라 낸 단면도다(563차): 숨은 선은 없어야 하고, 자른 윤곽(SECTION)은 가리는 선으로만 센다 */
+export function compare(bodies: readonly Body[], list: readonly DxfEntity[], at: readonly [number, number], X: V, Y: V, n: V, near = 6e-3, top = Infinity): Score {
   const flat = (p: V): [number, number] => [dot(p, X), dot(p, Y)];
   const cover = (p: V, i: number): number => {
-    const c = bodies[i]!.spans(p, n).reduce((v, [a, b]) => v + Math.max(0, b - Math.max(a, 1e-4)), 0);
+    const far = top - dot(p, n);
+    const c = bodies[i]!.spans(p, n).reduce((v, [a, b]) => v + Math.max(0, Math.min(b, far) - Math.max(a, 1e-4)), 0);
     return c > 0.03 ? 2 : c < 2e-4 ? 1 : 0;
   };
   /** 1 보임 · 2 숨음 · 0 가르지 못함 */
   const seen = (p: V, own: number): number => {
+    if (dot(p, n) > top - 0.05) return 0;
     let r = 1;
     for (let i = 0; i < bodies.length; i++) {
       const c = cover(p, i);
@@ -304,19 +307,21 @@ export function compare(bodies: readonly Body[], list: readonly DxfEntity[], at:
       const c = seen(p, l.own);
       if (!c) continue;
       const on = drawn.filter((x) => passes(x.pts, flat(p), near).length);
+      if (c === 2 && top < Infinity) continue;
       if (c === 1) s.shown++;
       else s.gone++;
       if (c === 1 ? !on.some((x) => !x.hid) : !on.length) s.bad.push(`${c === 1 ? '보여야' : '숨어 있어야'} 하는데 ${on.length ? '숨음' : '없음'} ${say(flat(p))}`);
     }
   }
-  for (const x of drawn) {
+  for (const [i, x] of drawn.entries()) {
+    if (list[i]!.layer === 'SECTION') continue;
     if (x.pts.reduce((v, p, i) => (i ? v + Math.hypot(p[0] - x.pts[i - 1]![0], p[1] - x.pts[i - 1]![1]) : 0), 0) < 0.1) continue;
     for (let k = 0; k < 5; k++) {
       const w = ((k + 0.5) / 5) * (x.pts.length - 1);
       const j = Math.min(x.pts.length - 2, Math.floor(w));
       const go = add([...x.pts[j + 1]!, 0], [...x.pts[j]!, 0], -1);
       const q = add([...x.pts[j]!, 0], go, w - j).slice(0, 2) as [number, number];
-      const every = truth.flatMap((l) => passes(l.pts, q, near).map((g) => ({ l, g })));
+      const every = truth.flatMap((l) => passes(l.pts, q, near).map((g) => ({ l, g }))).filter(({ l, g }) => dot(l.at(g[1] / l.N), n) <= top + near);
       const least = Math.min(...every.map((v) => v.g[0]));
       const on = every.filter((v) => v.g[0] <= least + 1.5e-4);
       if (!on.length) {
@@ -334,6 +339,39 @@ export function compare(bodies: readonly Body[], list: readonly DxfEntity[], at:
       s.back++;
       if (x.hid === cs.includes(1)) s.bad.push(`${x.hid ? '숨음' : '보임'}으로 그림 ${say(q)}`);
     }
+  }
+  return s;
+}
+
+/** 모형의 왼쪽 아래 멀리 놓는 2 × 2 × 2 상자(축에 나란): 단면도는 자른 자리에서 크기가 정해지기도 해, 원점을 이 상자의 귀에서 안다. at은 도형 좌표에서 보기 좌표로 갈 때 더할 값 */
+export function marker(w: Placed, X: V, Y: V, n: V, top: number): { body: Body; at: [number, number] } {
+  w.o = add(add(X.map((v) => v * -130), Y, -130), n, top - 40).map((v) => Number(v.toFixed(3))) as V;
+  const o = w.o;
+  w.product('mark', [extrude(w, [rect(0, 0, 2, 2)], 0, 2)], w.context());
+  w.o = [0, 0, 0];
+  const at = Array.from({ length: 8 }, (_, i): V => add(o, [i & 1 ? 2 : 0, i & 2 ? 2 : 0, i & 4 ? 2 : 0]));
+  return {
+    body: { spans: (p, d) => [both(...[0, 1, 2].map((k) => slab(p[k]! - o[k]!, d[k]!, E, 2 - E)))].filter((s) => s[1] > s[0]), lines: () => at.flatMap((p, i) => [1, 2, 4].filter((k) => !(i & k)).map((k) => line(p, at[i | k]!))) },
+    at: [X, Y].map((d) => Math.min(...at.map((p) => dot(p, d)))) as [number, number],
+  };
+}
+/** 자른 윤곽(SECTION)을 입체의 식과 견준다: 평면 위 격자 점에서 오른쪽으로 쏜 반직선이 윤곽을 지난 횟수와, 그 점을 품은 입체 수의 짝홀이 같아야 한다 */
+export function compareEdge(bodies: readonly Body[], list: readonly DxfEntity[], at: readonly [number, number], X: V, Y: V, n: V, top: number): { spots: number; inside: number; bad: string[] } {
+  const lines = list.filter((e) => e.layer === 'SECTION').map((e) => e.at.map(([x, y]): [number, number] => [x + at[0], y + at[1]]));
+  const all = lines.flat();
+  const [x0, x1, y0, y1] = [Math.min(...all.map((p) => p[0])) - 1, Math.max(...all.map((p) => p[0])) + 1, Math.min(...all.map((p) => p[1])) - 1, Math.max(...all.map((p) => p[1])) + 1];
+  // 평면에 꼭 놓인 면은 남은 쪽(아래)에 재료가 있을 때만 잘린 자리다: 조금 아래에서 본다
+  top -= 1e-3;
+  const s = { spots: 0, inside: 0, bad: [] as string[] };
+  for (let i = 0; i < 196; i++) {
+    const [x, y] = [x0 + ((x1 - x0) * ((i % 14) + 0.47)) / 14, y0 + ((y1 - y0) * (Math.floor(i / 14) + 0.53)) / 14];
+    if (lines.some((l) => passes(l, [x, y], 0.05).length)) continue;
+    const p = add(add(X.map((v) => v * x), Y, y), n, top);
+    const held = bodies.filter((b) => b.spans(p, n).some(([a, c]) => a < 0 && c > 0)).length;
+    const hits = lines.reduce((v, l) => v + l.slice(1).filter((b, k) => l[k]![1] <= y !== b[1] <= y && l[k]![0] + ((b[0] - l[k]![0]) * (y - l[k]![1])) / (b[1] - l[k]![1]) > x).length, 0);
+    s.spots++;
+    if (held) s.inside++;
+    if (hits % 2 !== held % 2) s.bad.push(`${held ? '안' : '밖'}인데 윤곽을 ${hits}번 지남 ${x.toFixed(3)},${y.toFixed(3)}`);
   }
   return s;
 }

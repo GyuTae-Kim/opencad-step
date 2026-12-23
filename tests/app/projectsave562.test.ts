@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 562차: 실제 앱(jsdom)에서 — 투영도 DXF 저장(내보내기 메뉴의 하위 메뉴), 숨긴 부품 · 켜 둔 단면 · 분해 보기, 오래 걸릴 때의 알림과 「멈추기」, 실패
+ * 563차: 중심선 · 전체 치수를 켜고 끄기, 켜 둔 단면의 단면도.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -189,11 +190,15 @@ describe('562차 실제 앱: 투영도 DXF', () => {
   const anchor = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('.toolbar [data-tool=image]')!;
   const items = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.menu .menu-item')];
   const name = (b: Element): string => plain(b.querySelector('.menu-label')?.textContent ?? b.textContent);
-  /** 도구 막대 「내보내기」 → 「투영도 DXF로 저장…」 → 항목 */
-  const pick = async (label: string): Promise<void> => {
+  /** 도구 막대 「내보내기」 → 「투영도 DXF로 저장…」 */
+  const menu = async (): Promise<void> => {
     anchor().click();
     items().find((b) => name(b).includes('투영도 DXF로 저장…'))!.click();
     await settle();
+  };
+  /** 그 메뉴의 항목 */
+  const pick = async (label: string): Promise<void> => {
+    await menu();
     items().find((b) => name(b).includes(label))!.click();
   };
   /** 부르고 저장이나 까닭 알림이 하나 더 나올 때까지 */
@@ -216,9 +221,18 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     await settle();
     expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
-    expect(items().map(name)).toEqual(['지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법']);
+    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
+    // 처음에는 켜져 있다. 끄면 메뉴가 그 자리에 다시 열리고 초점도 그 항목이다. 켜 둔 단면이 없어 단면도는 흐리다
+    const state = () => items().map((b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.disabled, b === document.activeElement]);
+    const rest = [...Array.from({ length: 3 }, () => ['menuitem', null, false, false]), ['menuitem', null, true, false]];
+    expect(state()).toEqual([['menuitemcheckbox', 'true', false, true], ...rest]);
+    items()[0]!.click();
+    await settle();
+    expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
+    expect(state()).toEqual([['menuitemcheckbox', 'false', false, true], ...rest]);
+    expect(drawn).toBe(0);
     void app.viewerRef!.setView('front', false);
-    await run(() => items()[0]!.click());
+    await run(() => items()[1]!.click());
     expect(saves).toEqual(['a-view.dxf']);
     expect(blobs[0]!.type).toBe('image/vnd.dxf');
     expect(texts().at(-1)).toContain('투영도를 DXF로 저장했습니다: 부품 3개 · 보이는 선 ');
@@ -232,6 +246,56 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     const rad = (t: number): number => (1 - t) ** 2 * 10 + 2 * t * (1 - t) * 12 + t * t * 6;
     for (const e of side) expect(e.at.reduce((v, [x, y]) => Math.max(v, Math.abs(Math.abs(x - 70) - rad(y / 25))), 0)).toBeLessThan(1.1e-3);
     expect(text).toMatch(/^999\r\nOpenCAD STEP projection: one view/);
+  });
+
+  it('563차: 켜면 도면층 둘에 중심선과 치수를 더하고 알림이 그 수와 방향을 말한다. 끄면 없다', async () => {
+    expect(texts().at(-1)).not.toContain('전체 치수');
+    expect((await file()).dxf.layers).toEqual(['0', 'VISIBLE', 'TANGENT', 'HIDDEN']);
+    await menu();
+    items()[0]!.click();
+    await settle();
+    await run(() => items()[1]!.click());
+    // 병 하나만 둥글다: 앞에서 본 그림에는 축을 따라 하나
+    expect(texts().at(-1)).toContain('크기 80.5 × 25 mm 중심선 1개와 전체 치수 2개를 넣었습니다.');
+    const { dxf } = await file();
+    expect([dxf.layers.slice(-2), dxf.dims.length, dxf.entities.filter((e) => e.layer === 'CENTER').length]).toEqual([['CENTER', 'DIMENSIONS'], 2, 1]);
+    void app.viewerRef!.setView('swIso', false);
+    await run(() => pick('지금 보는 방향'));
+    expect(texts().at(-1)).toContain('전체 치수 2개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다. 그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.');
+    // 축을 따라 보아도 화면을 돌렸으면 그림의 크기다. 90°는 부품의 크기다
+    void app.viewerRef!.setView('top', false);
+    for (const [turn, note] of [[Math.PI / 6, true], [Math.PI / 2, false]] as const) {
+      const cam = app.viewerRef!.getCamera();
+      app.viewerRef!.setCamera({ ...cam, yaw: turn });
+      await run(() => app.saveProjection('view'));
+      expect(texts().at(-1)!.includes('축과 나란하지 않아')).toBe(note);
+    }
+    void app.viewerRef!.setView('front', false);
+  });
+
+  it('563차: 켜 둔 단면의 단면도는 화면에 남은 쪽을 정면으로 그리고, 단면을 뒤집으면 반대쪽을 그린다', async () => {
+    app.setSectionAxis('z');
+    app.viewerRef!.setSectionPosition(3, { world: true });
+    await settle();
+    await run(() => pick('켜 둔 단면의 단면도'));
+    expect(saves.at(-1)).toBe('a-section-view.dxf');
+    // 판 · 기둥 · 병이 모두 잘린다. 병은 바닥에서 넓어지므로 자른 자리 아래로는 가려지고, 뒤에 보이는 선이 없다
+    expect(texts().at(-1)).toMatch(/단면도를 DXF로 저장했습니다: 자른 부품 3개 · 자른 윤곽 3개 · 구멍 0개 · 뒤에 보이는 선 0개 · 크기 80(\.\d+)? × 50(\.\d+)? mm/);
+    expect(texts().at(-1)).not.toContain('단면은 보기만 자르므로');
+    const cut = (await file()).dxf;
+    expect(cut.layers).toEqual(['0', 'VISIBLE', 'TANGENT', 'SECTION', 'CENTER', 'DIMENSIONS']);
+    expect(cut.entities.filter((e) => e.layer === 'SECTION').map((e) => e.type).sort()).toEqual(['CIRCLE', 'LWPOLYLINE', 'LWPOLYLINE']);
+    app.viewerRef!.flipSection();
+    await settle();
+    await run(() => pick('켜 둔 단면의 단면도'));
+    // 위쪽을 아래에서 보면 병의 가장 넓은 자리(높이 8쯤)가 자른 자리 바깥으로 보인다
+    expect(texts().at(-1)).toContain('자른 부품 3개 · 자른 윤곽 3개 · 구멍 0개 · 뒤에 보이는 선 1개');
+    app.viewerRef!.setSectionPosition(-40, { world: true });
+    app.setSectionAxis(null);
+    await settle();
+    const n = [saves.length, drawn];
+    await app.saveProjection('section');
+    expect([saves.length, drawn]).toEqual(n);
   });
 
   it('숨긴 부품은 그리지도 가리지도 않고, 켜 둔 단면과 분해 보기는 따르지 않는다고 말한다', async () => {
@@ -334,9 +398,15 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     anchor().click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     list.push('투영도 DXF로 저장', ...items().flatMap((b) => [name(b), b.title]));
-    expect(list).toHaveLength(15);
+    expect(list).toHaveLength(19);
+    list.push(
+      '단면도를 DXF로 저장했습니다: 자른 부품 2개 · 자른 윤곽 3개 · 구멍 1개 · 뒤에 보이는 선 12개 · 크기 100 × 60 mm', '중심선 7개와 전체 치수 6개를 넣었습니다.',
+      '전체 치수 2개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.', '그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.',
+    );
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of list) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
     expect(translate(list[0]!, 'en')).toBe('Projection saved as DXF. Parts: 2 · visible lines: 30 · hidden lines: 4 · size 100 × 60 mm');
+    expect(translate(list[19]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm');
+    expect(translate(list[20]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
   });
 
   it('알림의 크기와 차이는 화면 언어의 소수점으로 적고, 맞춘 곡선이 있으면 그 차이보다 잔 자리를 보이지 않는다', () => {

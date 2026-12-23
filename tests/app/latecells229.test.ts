@@ -1428,6 +1428,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'sectionview.ts': 4,
       // 558차: 윤곽 DXF(기계 — 점 소수 좌표). 562차: 끊긴 선의 무늬 길이도 여기서(1 → 2), 알림의 어림 차이는 Intl.NumberFormat으로(facedxf 1 → 0)
       'dxf.ts': 2,
+      // 563차: 투영도의 전체 치수 — 치수 글(기계 — 점 소수, 끝 0을 지우려 수로 되돌려)과 치수 배율의 유효 숫자 둘(수로 되돌려)
+      'dims.ts': 1,
+      'projectdxf.ts': 1,
       'explodefile.ts': 1,
       // 556차: GLB(기계) — 재질 색의 선형 값 하나, 노드 행렬의 이진 꼬리 떨기 둘(수로 되돌려 JSON으로)
       'glb.ts': 3,
