@@ -29,7 +29,7 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 꺾은선으로 적은 곡선의 오차) */
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차) */
 export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size: P2 }, units: DxfUnits, remark?: string): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {

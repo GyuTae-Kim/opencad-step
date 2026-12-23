@@ -4,7 +4,8 @@
  * - 고리의 이음은 그물에서, 모양은 파일의 식에서 읽는다: 그물 꼭짓점은 곡면 위의 점이라 어느 면과 면이 이어지는지는 그물이 바로 알려 주고, 이어지는 점은 두 면이 나눠 쓰는
  *   모서리 곡선이 평면과 만나는 점 하나다(두 면이 같은 점을 쓰므로 고리가 닫힌다). 화면 삼각형이 스치며 놓친 모서리 교점도 식으로 찾는다
  * - 면마다: 평면은 직선, 원기둥은 직선 · 원 · 타원, 원뿔은 직선 · 원 · 타원 · 유리 2차 곡선(포물선 · 쌍곡선), 구는 원, 원환은 축에 수직이거나 축을 담으면 원. 그 밖의 원환과 자유 곡면은
- *   곡면과 평면에 함께 붙인 점을 허용 오차 안으로 이은 꺾은선이고 그 수와 오차를 돌려준다
+ *   곡면과 평면에 함께 붙인 점과 그 자리의 접선(곡면 기울기 × 평면 법선)을 지나는 3차 스플라인이고, 곡면까지 잰 차이와 곡선 수를 돌려준다(561차). 접선을 정할 수 없거나
+ *   스플라인이 더 길어지는 곡선은 허용 오차 안으로 이은 꺾은선이다
  * - 평면이 꼭짓점 · 모서리 · 평평한 면을 꼭 지나면 「남는 쪽에서 본 끝」으로 친다: 그 자리에 놓인 면은 잘린 쪽이라 남는 부품의 윤곽이 온전히 나온다. 스치기만 한 곡면은 자르지 않은 것이다
  * - 2D 자리는 면 윤곽(outline.ts)과 같은 규칙: 잘라 낸 쪽에서 본 그대로(X × Y = 잘라 내는 쪽), 위를 보면 X가 장면 X, 그 밖은 Y가 장면 위쪽. 원점은 왼쪽 아래
  */
@@ -38,16 +39,24 @@ export interface CutLoop extends Loop {
 export interface Cut extends Outline {
   loops: CutLoop[];
   open: number;
+  /** rough · sag를 3차 스플라인으로 맞춘 것과 꺾은선으로 나눈 것 */
+  fair: Fits;
+  bent: Fits;
   /** 잘린 부품 수 */
   parts: number;
 }
-/** 부품 하나를 자른 고리들(단면 좌표 — 옮기지 않은 자리)과 꺾은선으로 적은 곡선 수 · 처짐 · 가장 큰 틈 */
+/** 식 그대로 적지 못하고 맞춰 적은 곡선 수와 곡선과의 가장 큰 차이 */
+export interface Fits {
+  n: number;
+  sag: number;
+}
+/** 부품 하나를 자른 고리들(단면 좌표 — 옮기지 않은 자리)과 3차 스플라인으로(fair) · 꺾은선으로(bent) 맞춘 곡선들, 가장 큰 틈 */
 export interface CutBody {
   /** 준 부품들 가운데 몇 번째 */
   part: number;
   loops: CutLoop[];
-  rough: number;
-  sag: number;
+  fair: Fits;
+  bent: Fits;
   gap: number;
 }
 /** 단면 좌표: 세계의 점 = x·X + y·Y + offset·n */
@@ -58,9 +67,9 @@ export interface CutFrame {
   offset: number;
 }
 
-/** 자른 곡선 한 토막(그물 좌표). quad는 유리 2차 베지에(가운데 조절점과 무게 — 포물선 · 쌍곡선), poly의 sag는 곡선과의 차이(없으면 화면 꺾은선이라 따로 잰다) */
+/** 자른 곡선 한 토막(그물 좌표). quad는 유리 2차 베지에(가운데 조절점과 무게 — 포물선 · 쌍곡선), cubic은 3차 스플라인, poly · cubic의 sag는 곡선과의 차이(없으면 화면 꺾은선이라 따로 잰다) */
 type Arc3 = { kind: 'conic'; c: V3; u: V3; v: V3; t0: number; t1: number };
-type Seg3 = { kind: 'line'; a: V3; b: V3 } | { kind: 'poly'; pts: V3[]; sag?: number } | Arc3 | { kind: 'quad'; p: [V3, V3, V3]; w: number };
+type Seg3 = { kind: 'line'; a: V3; b: V3 } | { kind: 'poly'; pts: V3[]; sag?: number } | { kind: 'cubic'; ctrl: V3[]; knots: number[]; sag: number } | Arc3 | { kind: 'quad'; p: [V3, V3, V3]; w: number };
 /** 자른 점 사이의 곡선 — a · b는 점 번호(닫힌 곡선은 -1) */
 interface Piece {
   a: number;
@@ -303,6 +312,148 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
     }
     return q;
   };
+  /**
+   * 곡선을 따라 놓인 점들(pts — 이웃 사이의 처짐이 limit 안)을 지나는 3차 스플라인들. 두 점과 그 자리의 접선으로 베지에를 놓고(손잡이는 같은 만큼 꺾인 원호의 것에서 시작한다) 곡면까지 재어 want보다 멀면 손잡이를 고치고, 그래도 멀면 가른다.
+   * 크게 꺾인 자리(곡면의 모서리)에서는 스플라인을 나눈다. 접선이 없거나 끝내 맞지 않으면 null
+   */
+  const smooth = (field: Field, pts: readonly V3[], limit: number, want: number): Seg3[] | null => {
+    const closed = pts[0] === pts[pts.length - 1];
+    /** p에서 to 쪽으로 가는 단위 접선. 곡면이 꺾인 자리면 그쪽으로 조금 들어간 데서 읽는다 */
+    const heading = (p: V3, to: V3, crease: boolean): V3 | null => {
+      const t = cross(n, field(crease ? along(p, sub(to, p), 1e-3) : p).g);
+      const l = len(t);
+      const way = dot(t, sub(to, p));
+      return l > 1e-4 && Math.abs(way) > l * apart(p, to) * 0.5 ? (t.map((v) => (v / l) * Math.sign(way)) as V3) : null;
+    };
+    const angle = (a: V3, b: V3): number => Math.atan2(len(cross(a, b)), dot(a, b));
+    const near = (p: V3, guide: readonly V3[]): number => {
+      let m = Infinity;
+      for (let i = 1; i < guide.length; i++) {
+        const [a, d] = [guide[i - 1]!, sub(guide[i]!, guide[i - 1]!)];
+        m = Math.min(m, apart(p, along(a, d, Math.min(1, Math.max(0, dot(sub(p, a), d) / (dot(d, d) || 1))))));
+      }
+      return m;
+    };
+    let worst = 0;
+    /** guide의 첫 점에서 끝 점까지: 손잡이 둘씩 ctrl에, 그 길이들을 arm에 더한다. sharp는 두 끝이 곡면이 꺾인 자리인지 */
+    type Run = { ctrl: V3[]; arm: [number, number][] };
+    const fit = (guide: readonly V3[], out: Run, sharp: readonly [boolean, boolean], deep: number): boolean => {
+      const [p, q] = [guide[0]!, guide[guide.length - 1]!];
+      const c = apart(p, q);
+      let turn = 0;
+      for (let i = 2; i < guide.length; i++) turn += angle(sub(guide[i - 1]!, guide[i - 2]!), sub(guide[i]!, guide[i - 1]!));
+      if (turn < 1.6 && c > size * 1e-9) {
+        const [u, v] = [heading(p, guide[1]!, sharp[0]), heading(q, guide[guide.length - 2]!, sharp[1])];
+        if (!u || !v) return false;
+        const theta = Math.PI - angle(u, v);
+        const h = c / (3 * Math.cos(theta / 4) ** 2);
+        const at = (t: number, [l, m]: readonly [number, number]): V3 => {
+          const w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3] as const;
+          return [0, 1, 2].map((i) => w[0] * p[i]! + w[1] * (p[i]! + u[i]! * l) + w[2] * (q[i]! + v[i]! * m) + w[3] * q[i]!) as V3;
+        };
+        let arms: [number, number] = [h, h];
+        for (let round = 0; round < 4 && theta < 2; round++) {
+          let off = 0;
+          for (let k = 1; k < 16 && off <= want; k++) {
+            const x = at(k / 16, arms);
+            const on = foot(field, x, c);
+            off = on && near(on, guide) <= limit * 2 ? Math.max(off, apart(on, x)) : Infinity;
+          }
+          if (off <= want) {
+            worst = Math.max(worst, off);
+            out.ctrl.push(along(p, u, arms[0]), along(q, v, arms[1]));
+            out.arm.push(arms);
+            return true;
+          }
+          if (off > limit * 200 || round === 3) break;
+          // 두 손잡이를 저마다 늘려 일곱 자리의 어긋남을 줄인다(가우스–뉴턴)
+          let [aa, ab, bb, ar, br] = [0, 0, 0, 0, 0];
+          for (let k = 1; k < 8; k++) {
+            const t = k / 8;
+            const { d: miss, g } = field(at(t, arms));
+            const flat = along(g, n, -dot(g, n));
+            const l = len(flat) || 1;
+            const [da, db] = [(3 * t * (1 - t) ** 2 * dot(u, flat)) / l, (3 * t * t * (1 - t) * dot(v, flat)) / l];
+            [aa, ab, bb, ar, br] = [aa + da * da, ab + da * db, bb + db * db, ar + (da * miss) / l, br + (db * miss) / l];
+          }
+          const det = aa * bb - ab * ab;
+          if (!(det > 1e-9 * aa * bb)) break;
+          arms = [arms[0] - (bb * ar - ab * br) / det, arms[1] - (aa * br - ab * ar) / det];
+          if (!arms.every((x) => x > h * 0.3 && x < h * 3)) break;
+        }
+      }
+      if (deep > 24) return false;
+      if (guide.length === 2) {
+        const m = foot(field, mid3(p, q), c);
+        return !!m && fit([p, m], out, [sharp[0], false], deep + 1) && fit([m, q], out, [false, sharp[1]], deep + 1);
+      }
+      // 길이의 가운데에 가장 가까운 점에서 가른다
+      const upto = [0];
+      for (let i = 1; i < guide.length; i++) upto.push(upto[i - 1]! + apart(guide[i - 1]!, guide[i]!));
+      const half = upto[upto.length - 1]! / 2;
+      let cut = 1;
+      for (let i = 2; i < guide.length - 1; i++) if (Math.abs(upto[i]! - half) < Math.abs(upto[cut]! - half)) cut = i;
+      return fit(guide.slice(0, cut + 1), out, [sharp[0], false], deep + 1) && fit(guide.slice(cut), out, [false, sharp[1]], deep + 1);
+    };
+    // 끝점은 파일의 반올림만큼 곡면에서 떨어져 있을 수 있다: 곡면 위로 옮겨 맞춘 뒤 이웃과 나눠 쓰는 점으로 되돌린다
+    const [from, to] = closed ? [pts[0]!, pts[0]!] : [pts[0]!, pts[pts.length - 1]!].map((p) => foot(field, p, tol * 10) ?? p) as [V3, V3];
+    // 곡면이 꺾인 자리: 여기서는 접선이 둘이다. 이웃한 두 점의 접선이 다르면 더 많이 꺾인 반쪽으로 좁혀 가고, 좁혀도 꺾임이 남으면 두 접선이 만나는 점에서 나눈다
+    const guide: V3[] = [from];
+    const breaks = [0];
+    const tangent = (p: V3): V3 => unit(cross(n, field(p).g));
+    let t0 = tangent(from);
+    for (const q of [...pts.slice(1, -1), to]) {
+      let [a, b, ta, tb] = [guide[guide.length - 1]!, q, t0, tangent(q)];
+      t0 = tb;
+      const whole = angle(ta, tb);
+      let left = whole;
+      for (let k = 0; k < 40 && left > 0.03 && apart(a, b) > limit / 8; k++) {
+        if (k > 3 && left < whole / 2) left = 0;
+        else {
+          const m = foot(field, mid3(a, b), apart(a, b));
+          if (!m) return null;
+          const tm = tangent(m);
+          const [u, v] = [angle(ta, tm), angle(tm, tb)];
+          if (u > v) [b, tb, left] = [m, tm, u];
+          else [a, ta, left] = [m, tm, v];
+        }
+      }
+      if (left > 0.03) {
+        const reach = dot(cross(sub(b, a), tb), n) / dot(cross(ta, tb), n);
+        const x = along(a, ta, reach);
+        if (!(apart(x, a) <= limit && apart(x, b) <= limit)) return null;
+        // 꺾인 점에 붙은 점은 어느 쪽 것인지 모르니 뺀다(양 끝은 남긴다)
+        while (guide.length > 1 && !breaks.includes(guide.length - 1) && apart(guide[guide.length - 1]!, x) < limit) guide.pop();
+        if (apart(guide[guide.length - 1]!, x) < limit || apart(x, to) < limit) return null;
+        breaks.push(guide.push(x) - 1);
+        if (apart(x, q) < limit) continue;
+      }
+      guide.push(q);
+    }
+    breaks.push(guide.length - 1);
+    const runs: Run[] = [];
+    for (let i = 1; i < breaks.length; i++) {
+      const run: Run = { ctrl: [guide[breaks[i - 1]!]!], arm: [] };
+      if (!fit(guide.slice(breaks[i - 1]!, breaks[i]! + 1), run, [i > 1, i < breaks.length - 1], 0)) return null;
+      run.ctrl.push(guide[breaks[i]!]!);
+      runs.push(run);
+    }
+    const last = runs[runs.length - 1]!.ctrl;
+    [runs[0]!.ctrl[0], last[last.length - 1]] = [pts[0]!, pts[pts.length - 1]!];
+    // 재어 본 열다섯 자리 사이에서 조금 더 벌어질 수 있는 몫까지(일곱 자리로는 말한 차이를 12%까지 넘었다)
+    const sag = worst * 1.1 + Math.max(apart(from, pts[0]!), apart(to, pts[pts.length - 1]!));
+    return runs.map(({ ctrl, arm }): Seg3 => {
+      // 매듭 간격을 손잡이 길이에 맞추면 이어진 두 베지에의 속도가 같다(C1): 겹매듭 하나씩이고 이음점은 양옆 손잡이가 정한다
+      const knots = [0, 0, 0, 0];
+      let k = 0;
+      let step = 3 * arm[0]![0];
+      arm.forEach(([l], i) => {
+        if (i) step *= l / arm[i - 1]![1];
+        knots.push((k += step), k);
+      });
+      return { kind: 'cubic', ctrl, knots: [...knots, k, k], sag };
+    });
+  };
   const flatness = 5e-4 * mm;
   const ring = (c: V3, r: number): Arc3 => {
     const u = unit(cross(n, Math.abs(n[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
@@ -373,7 +524,7 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
   /** 면 안에서 닫힌 길들의 곡선. 꼭대기를 스치듯 자르면 화면 삼각형을 자른 길은 여러 섬으로 끊기지만 곡선은 온전한 원이다 — 원마다 한 번만 */
   const islands = (f: number, runs: readonly { path: V3[]; mesh: number }[], lone: boolean): Piece[] => {
     const list = runs.length && ['cylinder', 'cone', 'sphere', 'torus'].includes(kindOf(f)) ? conicsOf(f, null) : [];
-    if (list.length !== 1 && !twins(list)) return runs.map((r) => ({ a: -1, b: -1, segs: trace(f, r.path, true, r.mesh) }));
+    if (list.length !== 1 && !twins(list)) return runs.map((r) => ({ a: -1, b: -1, segs: trace(f, r.path, true, r.mesh) })).filter((p) => p.segs.length);
     const way = bulge(f);
     // 테두리를 넘는 길이 따로 있으면(lone 아님) 그 곡선은 이미 이어졌다
     const turns = runs.map((r) => swept(r.path, list[0]!)).filter((t) => lone || around(t));
@@ -452,6 +603,8 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
     }
     if (closed) {
       pts.shift();
+      // 곡면이 꺾인 자리의 화면 삼각형 틈을 스친 길은 한 점으로 오그라든다(561차)
+      if (pts.length < 3) return [];
       pts.push(pts[0]!);
     } else pts.push(b);
     const fine: V3[] = [pts[0]!];
@@ -495,6 +648,8 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
       thin(half, fine.length - 1);
     } else thin(0, fine.length - 1);
     if (keep.length === 2 && worst + drop <= Math.max(size * 1e-7, 1e-5 * mm)) return line;
+    const fair = smooth(field, fine, limit, limit / 5);
+    if (fair && fair.reduce((m, g) => m + (g.kind === 'cubic' ? g.ctrl.length : 0), 0) < keep.length) return fair;
     return [{ kind: 'poly', pts: keep, sag: worst + drop }];
   };
 
@@ -830,7 +985,7 @@ function cutMesh(part: CutPart, names: CutNames, { n, d }: Plane, mm: number): {
 // ───────────────────────── 고리 잇기 ─────────────────────────
 
 const flip3 = (g: Seg3): Seg3 =>
-  g.kind === 'line' ? { kind: 'line', a: g.b, b: g.a } : g.kind === 'poly' ? { ...g, pts: g.pts.slice().reverse() } : g.kind === 'conic' ? { ...g, t0: g.t1, t1: g.t0 } : { ...g, p: [g.p[2], g.p[1], g.p[0]] };
+  g.kind === 'line' ? { kind: 'line', a: g.b, b: g.a } : g.kind === 'poly' ? { ...g, pts: g.pts.slice().reverse() } : g.kind === 'cubic' ? { ...g, ctrl: g.ctrl.slice().reverse(), knots: g.knots.map((k) => g.knots[g.knots.length - 1]! - k).reverse() } : g.kind === 'conic' ? { ...g, t0: g.t1, t1: g.t0 } : { ...g, p: [g.p[2], g.p[1], g.p[0]] };
 const turned = (list: readonly Seg3[]): Seg3[] => list.map(flip3).reverse();
 interface Chain {
   segs: Seg3[];
@@ -993,7 +1148,7 @@ function refit(s: Conic, p: P2, q: P2): Conic | null {
 
 /** 이은 토막 다듬기: 아주 짧은 토막을 빼고, 한 직선 · 한 원을 나눈 것을 하나로 모으고, 이어지는 끝을 같은 점으로 */
 function tidy(list: readonly Seg[], closed: boolean, near: (r: number) => number, eps: number, reach: number): { segs: Seg[]; gap: number } {
-  const long = (s: Seg): boolean => (s.kind === 'conic' ? Math.max(len2(s.u), len2(s.v)) * Math.abs(s.t1 - s.t0) > eps : s.kind === 'poly' ? s.pts.some((p) => gapOf(p, s.pts[0]!) > eps) : gapOf(segStart(s), segEnd(s)) > eps);
+  const long = (s: Seg): boolean => (s.kind === 'conic' ? Math.max(len2(s.u), len2(s.v)) * Math.abs(s.t1 - s.t0) > eps : s.kind === 'poly' ? s.pts.some((p) => gapOf(p, s.pts[0]!) > eps) : s.kind === 'spline' ? s.ctrl.some((p) => Math.hypot(p[0] - s.ctrl[0]![0], p[1] - s.ctrl[0]![1]) > eps) : gapOf(segStart(s), segEnd(s)) > eps);
   const segs = list.filter(long).map((s): Seg => ({ ...s }));
   const one = (a: Seg, b: Seg): Seg | null => {
     if (a.kind !== 'line' || b.kind !== 'line') return joinConics(a, b, near);
@@ -1044,7 +1199,9 @@ export function cutBodies(parts: readonly CutPart[], plane: { normal: readonly n
   const Y = cross(n, X);
   const bodies: CutBody[] = [];
   for (const [index, part] of parts.entries()) {
-    let [rough, sag, gap] = [0, 0, 0];
+    let gap = 0;
+    let [fair, bent]: [Fits, Fits] = [{ n: 0, sag: 0 }, { n: 0, sag: 0 }];
+    const more = (f: Fits, sag: number): Fits => ({ n: f.n + 1, sag: Math.max(f.sag, sag) });
     const { matrix: m, origin } = part.mesh;
     const M = m ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const turn = (v: readonly number[]): V3 => [0, 1, 2].map((k) => M[k]! * v[0]! + M[k + 4]! * v[1]! + M[k + 8]! * v[2]!) as V3;
@@ -1069,25 +1226,28 @@ export function cutBodies(parts: readonly CutPart[], plane: { normal: readonly n
       if (s.kind === 'quad') return { kind: 'spline', degree: 2, knots: [0, 0, 0, 1, 1, 1], ctrl: s.p.map((p, i): [number, number, number] => [...point(p), i === 1 ? s.w : 1]) };
       if (s.kind === 'poly') {
         const pts = s.pts.map(point);
-        rough++;
-        sag = Math.max(sag, s.sag === undefined ? sagitta(pts).max : s.sag * scale);
+        bent = more(bent, s.sag === undefined ? sagitta(pts).max : s.sag * scale);
         return { kind: 'poly', pts };
+      }
+      if (s.kind === 'cubic') {
+        fair = more(fair, s.sag * scale);
+        return { kind: 'spline', degree: 3, knots: s.knots, ctrl: s.ctrl.map((p) => [...point(p), 1] as [number, number, number]) };
       }
       return { kind: 'conic', c: point(s.c), u: dir(s.u), v: dir(s.v), t0: s.t0, t1: s.t1 };
     };
     const tol = got.tol * scale;
     const mine: CutLoop[] = [];
     for (const c of link(got.pieces, got.at, (tol * 3) / scale)) {
-      const was = [rough, sag] as const;
+      const was = [fair, bent] as const;
       const list = (mirror ? turned(c.segs) : c.segs).map(flatten);
       const box = boxOf(list);
       const size = Math.hypot(box[2] - box[0], box[3] - box[1]);
       const { segs, gap: open } = tidy(list, c.closed, (r) => Math.min(size * 1e-5, r * 1e-3), Math.min(2e-5 * mm, size * 1e-6), tol * 10);
       const area = segs.reduce((v, s) => v + green(s), 0);
-      const reach = segs.reduce((v, s) => v + (s.kind === 'conic' ? Math.max(len2(s.u), len2(s.v)) * Math.abs(s.t1 - s.t0) : s.kind === 'poly' ? s.pts.slice(1).reduce((w, p, i) => w + gapOf(p, s.pts[i]!), 0) : gapOf(segStart(s), segEnd(s))), 0);
+      const reach = segs.reduce((v, s) => v + (s.kind === 'conic' ? Math.max(len2(s.u), len2(s.v)) * Math.abs(s.t1 - s.t0) : s.kind === 'poly' ? s.pts.slice(1).reduce((w, p, i) => w + gapOf(p, s.pts[i]!), 0) : s.kind === 'spline' ? s.ctrl.slice(1).reduce((w, p, i) => w + Math.hypot(p[0] - s.ctrl[i]![0], p[1] - s.ctrl[i]![1]), 0) : gapOf(segStart(s), segEnd(s))), 0);
       // 스친 자리에 남은 실오라기(파일 반올림보다 얇은 것)는 윤곽이 아니다
       if (c.closed ? Math.abs(area) <= reach * tol : reach <= tol * 4) {
-        [rough, sag] = was;
+        [fair, bent] = was;
         continue;
       }
       gap = Math.max(gap, open);
@@ -1100,7 +1260,7 @@ export function cutBodies(parts: readonly CutPart[], plane: { normal: readonly n
       const area = inside ? -x.area : x.area;
       return { ...x, segs: inside ? x.segs.map(flip).reverse() : x.segs, area: Math.abs(area), hole: area < 0 };
     });
-    bodies.push({ part: index, loops, rough, sag, gap });
+    bodies.push({ part: index, loops, fair, bent, gap });
   }
   return { X, Y, n, offset, bodies };
 }
@@ -1111,11 +1271,15 @@ export function sectionOutline(parts: readonly CutPart[], plane: { normal: reado
   const loops = bodies.flatMap((x) => x.loops);
   if (!loops.length) return null;
   const b = boxOf(loops.flatMap((x) => x.segs));
+  const all = (k: 'fair' | 'bent'): Fits => bodies.reduce((v, x) => ({ n: v.n + x[k].n, sag: Math.max(v.sag, x[k].sag) }), { n: 0, sag: 0 });
+  const [fair, bent] = [all('fair'), all('bent')];
   return {
     loops: loops.map((x) => ({ ...x, segs: x.segs.map((s) => shift(s, b[0], b[1])) })).sort((x, y) => Number(x.hole) - Number(y.hole)),
     size: [b[2] - b[0], b[3] - b[1]],
-    rough: bodies.reduce((v, x) => v + x.rough, 0),
-    sag: bodies.reduce((v, x) => Math.max(v, x.sag), 0),
+    rough: fair.n + bent.n,
+    sag: Math.max(fair.sag, bent.sag),
+    fair,
+    bent,
     gap: bodies.reduce((v, x) => Math.max(v, x.gap), 0),
     open: loops.filter((x) => x.open).length,
     parts: bodies.length,

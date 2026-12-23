@@ -44,8 +44,8 @@ const SORT_LINES: Record<string, number> = {
   // 558차: 고른 면들의 종류별 수(많은 것부터 — 띠 · 패널의 짧은 줄)와 윤곽 고리 차례(파일)
   'src/app/facefacts.ts': 1,
   'src/app/facesnap.ts': 2,
-  // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부). 559차: 키 홈 옆 호들의 각 차례와 묶을 벽 찾기(내부 — 수) 둘 더. 560차: 겹친 구멍의 후보를 높이 · 둘레 각 차례로 찾기(내부 — 수) 둘 더, 구멍 번호의 자리 차례 하나
-  'src/app/holes.ts': 7,
+  // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부). 559차: 키 홈 옆 호들의 각 차례와 묶을 벽 찾기(내부 — 수) 둘 더. 560차: 겹친 구멍의 후보를 높이 · 둘레 각 차례로 찾기(내부 — 수) 둘 더, 구멍 번호의 자리 차례 하나. 561차: 벽 테두리의 줄 · 멈춘 높이 · 한 줄의 키 홈을 각 · 높이 차례로(내부 — 수) 셋, 앞 차수의 호 차례 하나는 뺌
+  'src/app/holes.ts': 9,
   'src/app/holesview.ts': 2,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,
@@ -85,14 +85,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(78줄)와 같고, 사람에게 보이는 목록을 세우는 아홉 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(80줄)와 같고, 사람에게 보이는 목록을 세우는 아홉 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(78);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(80);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

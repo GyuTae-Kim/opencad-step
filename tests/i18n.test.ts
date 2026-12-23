@@ -145,6 +145,15 @@ describe('language URLs and UI presentation', () => {
       ['단면 2차 모멘트', 'ja', /断面二次モーメント/, null],
       ['단면 2차 모멘트', 'de', /trägheitsmoment/, /Massenträgheit/],
       ['단면 2차 모멘트', 'zh-CN', /惯性矩/, /转动惯量/],
+      // 561차: 소성 단면 계수 · 비틀림 상수
+      ['소성 단면 계수', 'en', /[Pp]lastic section modulus/, null],
+      ['소성 단면 계수', 'ja', /塑性断面係数/, null],
+      ['소성 단면 계수', 'de', /[Pp]lastische Widerstandsmoment|Plastisches Widerstandsmoment/, null],
+      ['소성 단면 계수', 'zh-CN', /塑性截面模量/, null],
+      ['비틀림 상수', 'en', /[Tt]orsion constant/, null],
+      ['비틀림 상수', 'ja', /ねじり定数/, null],
+      ['비틀림 상수', 'de', /Torsionsträgheitsmoment/, null],
+      ['비틀림 상수', 'zh-CN', /扭转常数/, null],
       ['조립', 'ja', /アセンブリ/, /組立|組み立て/],
       ['조립', 'de', /[Bb]augruppe/, /Assembly|Montage/],
       ['ZIP 항목', 'en', /entry/, /\bitem\b/],
@@ -165,7 +174,7 @@ describe('language URLs and UI presentation', () => {
       // 「Triangulating curved surfaces」, 끝 알림만 「Re-tessellated」였다)
       ['삼각화', 'en', /[Tt]riangul/, /[Tt]essellat/],
     ];
-    const STRENGTH = /단면 (?:성질|계수|(?:2차|상승) 모멘트)|단면의 축|^도심\(단면|축은 단면에서/;
+    const STRENGTH = /단면 (?:성질|계수|(?:2차|상승) 모멘트)|단면의 축|^도심\(단면|축은 단면에서|^비틀림 상수/;
     for (const [term, lang, need, ban] of rules)
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {
@@ -305,7 +314,8 @@ describe('language URLs and UI presentation', () => {
       [/삼각화/, /三角形分割/, /再分割/],
       [/스냅/, null, /吸着/],
       [/측정/, /測定/, /計測/],
-      [/스플라인/, /B スプライン/, /B-スプライン|Bスプライン/],
+      // 561차: 저장 알림의 「3차 스플라인」은 B-스플라인 곡면이 아니라 DXF 도형이라 「3 次スプライン」
+      [/(?<!3차 )스플라인/, /B スプライン/, /B-スプライン|Bスプライン/],
       [/원뿔/, /円錐/, /円すい/],
       [/속성/, /プロパティ/, /属性/],
       [/브라우저/, null, /ブラウザー/],
@@ -400,8 +410,8 @@ describe('language URLs and UI presentation', () => {
         if (/다$/.test(key) && !tailDotKnown.has(key)) expect(value, `${code}: ${key}`).not.toMatch(/[.。]$/);
         // 원문의 수(60MB·4096·20배 등)는 그대로(검색 제목의 "3D"만 뺀다)
         if (key !== 'OpenCAD 무료 STEP 뷰어 | STP·STEP 3D 모델 열기')
-          // 「단면 2차 모멘트」의 2는 이름의 일부(560차 — second moment of area · 断面二次モーメント · 惯性矩)
-          for (const n of key.replace(/\{\d+\}|2차(?= 모멘트)/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
+          // 「단면 2차 모멘트」의 2는 이름의 일부(560차 — second moment of area · 断面二次モーメント · 惯性矩). 「1차 모멘트」(first moment · 静矩)와 「3차 스플라인」(cubic spline)도(561차)
+          for (const n of key.replace(/\{\d+\}|[12]차(?= 모멘트)|3차(?= 스플라인)/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
       }
   });
   it('keeps one colon, comma and key-text bracket form per UI bundle in Chinese and Japanese (235th)', () => {

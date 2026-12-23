@@ -111,9 +111,9 @@ function facing(v: V3, f: Fmt): string {
   return k < 0 ? `(${f.dir(v)})` : `${v[k]! < 0 ? '−' : ''}${'XYZ'[k]}`;
 }
 
-/** 값 줄들: [이름, 기호(아래 글자), 값 글, 값(표시 단위), 단위] */
+/** 값 줄들: [이름, 기호(아래 글자), 값 글, 값(표시 단위), 단위]. every면 없는 값의 줄도(CSV의 칸) */
 type Line = [name: string, sign: readonly [string, string?] | null, text: string, value: number | string, unit: string];
-function lines(s: SectionShape, frame: SectionSheet['frame'], f: Fmt, holes = s.inner > 0): Line[] {
+function lines(s: SectionShape, frame: SectionSheet['frame'], f: Fmt, every = false): Line[] {
   const u = f.unit;
   const pow = (v: number, n: 1 | 2 | 3 | 4): [string, number, string] => {
     const unit = u && `${u}${['', '²', '³', '⁴'][n - 1]}`;
@@ -124,7 +124,7 @@ function lines(s: SectionShape, frame: SectionSheet['frame'], f: Fmt, holes = s.
   return [
     ['넓이', ['A'], ...pow(s.area, 2)],
     ['바깥 둘레', null, ...pow(s.outer, 1)],
-    ...(holes ? [['구멍 둘레', null, ...pow(s.inner, 1)] satisfies Line] : []),
+    ...(every || s.inner > 0 ? [['구멍 둘레', null, ...pow(s.inner, 1)] satisfies Line] : []),
     ['도심(모형 좌표)', null, ...pt(s.point)],
     ['도심(단면 왼쪽 아래에서)', null, ...pt(s.at)],
     ['단면의 축', null, `x = ${facing(frame.X, f)} · y = ${facing(frame.Y, f)}`, `x = ${facing(frame.X, f)} · y = ${facing(frame.Y, f)}`, ''],
@@ -139,6 +139,10 @@ function lines(s: SectionShape, frame: SectionSheet['frame'], f: Fmt, holes = s.
     ['회전 반지름(y축)', null, ...pow(Math.sqrt(s.iy / s.area), 1)],
     ['단면 계수(x축)', null, ...pow(s.ix / Math.max(b, t), 3)],
     ['단면 계수(y축)', null, ...pow(s.iy / Math.max(l, r), 3)],
+    ['소성 단면 계수(x축)', null, ...pow(s.zx, 3)],
+    ['소성 단면 계수(y축)', null, ...pow(s.zy, 3)],
+    // 식이 분명한 단면에만 — CSV는 칸을 비워 둔다
+    ...(s.j !== null ? [['비틀림 상수', null, ...pow(s.j, 4)] satisfies Line] : every ? [['비틀림 상수', null, '', '', u && `${u}⁴`] satisfies Line] : []),
   ];
 }
 const plain = (sign: Line[1]): string => (sign ? ` ${sign.join('')}` : '');
@@ -239,12 +243,13 @@ export function sheetView(d: StepDoc, host: PanelHost): HTMLElement | null {
           ),
         ),
       );
-      if (rough) hint(`곡선 ${fmtCount(rough)}개는 원이나 타원이 아니어서 꺾은선으로 셈한 어림값입니다(곡선과의 차이 ${f.tiny(of.reduce((n, b) => Math.max(n, b.sag), 0), 1)}${f.unit && ` ${f.unit}`} 이하).`);
+      if (rough) hint(`곡선 ${fmtCount(rough)}개는 원이나 타원이 아니어서 맞춘 선으로 셈한 어림값입니다(곡선과의 차이 ${f.tiny(of.reduce((n, b) => Math.max(n, b.sag), 0), 1)}${f.unit && ` ${f.unit}`} 이하).`);
       if (of.some((b) => b.loose)) hint('닫힌 입체가 아닌 부품은 윤곽 안을 채운 것으로 셈했습니다.');
       if (total) hint('합계는 모양만 더한 값입니다. 재질의 차이는 넣지 않았고 겹친 부품은 두 번 셉니다.');
       if (total && open) hint(`윤곽이 닫히지 않은 부품 ${fmtCount(open)}개는 합계에서 뺐습니다.`);
       hint('보이는 부품만 셈합니다. x축은 단면에서 오른쪽, y축은 위쪽이고 둘 다 도심을 지납니다(3D 보기에 그린 축, 단면 윤곽 DXF와 같은 방향).');
-      hint('상승 모멘트는 ∫xy dA이고 주축의 각은 x축에서 반시계 방향입니다. 단면 계수는 도심에서 가장 먼 점까지로 나눈 값입니다. 극관성 모멘트는 둥근 단면이 아니면 비틀림 상수가 아닙니다.');
+      hint('상승 모멘트는 ∫xy dA이고 주축의 각은 x축에서 반시계 방향입니다. 단면 계수는 도심에서 가장 먼 점까지로 나눈 값이고, 소성 단면 계수는 넓이를 반으로 나누는 축에서 잰 1차 모멘트의 합입니다.');
+      hint('비틀림 상수는 식이 있는 단면(원 · 동심 고리 · 타원 · 네모 · 정삼각형)에만 적습니다. 그 밖의 단면에서 극관성 모멘트는 비틀림 상수가 아닙니다.');
     } else hint('이 부품은 윤곽이 닫히지 않아 셈하지 않았습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.');
     if (bodies.some((b) => b.shape)) {
       if (s) button('값 복사', () => void host.copySheet((label) => lines(s, frame, f).map((x) => [`${label(x[0])}${plain(x[1])}`, x[3] === '모든 방향' ? label(x[3]) : x[3], x[4]].join('\t')).join('\n')));
