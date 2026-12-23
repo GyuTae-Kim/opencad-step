@@ -48,7 +48,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/facesnap.ts': 2,
   // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부). 559차: 키 홈 옆 호들의 각 차례와 묶을 벽 찾기(내부 — 수) 둘 더. 560차: 겹친 구멍의 후보를 높이 · 둘레 각 차례로 찾기(내부 — 수) 둘 더, 구멍 번호의 자리 차례 하나. 561차: 벽 테두리의 줄 · 멈춘 높이 · 한 줄의 키 홈을 각 · 높이 차례로(내부 — 수) 셋, 앞 차수의 호 차례 하나는 뺌
   'src/app/holes.ts': 9,
-  'src/app/holesview.ts': 2,
+  // 564차: 구멍 표의 줄 차례와 번호 차례를 holesview.ts에서 옮김(번호는 자리의 칸마다 한 번씩 부르는 한 줄)
+  'src/app/holetable.ts': 2,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,
   'src/app/overlap.ts': 1,
@@ -80,8 +81,8 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/interference.ts', 'pairs.sort((x, y) => Number(!!y.inside) - Number(!!x.inside) || y.count - x.count)', '간섭 쌍 목록', '안에 듦 먼저 → 겹친 삼각형 수(같으면 부품 차례)'],
   // 358차: 견주는 크기는 zipRank — 목록 크기 칸은 압축 크기로 나올 수 있을 때만(저장은 압축 크기), 아니면 압축 크기(tests/app/ziprank358.test.ts)
   ['src/app/bom.ts', '.flat().sort((a, b) => a.at - b.at)', '부품표 CSV의 줄', '나무 차례(그 줄에 든 자리 가운데 처음 것 — 553차)'],
-  ['src/app/holesview.ts', 'at.sort((a, b) => a.hole.d - b.hole.d || Number(b.hole.through) - Number(a.hole.through) || a.hole.depth - b.hole.depth)', '구멍 표의 줄(부품마다)', '지름 작은 것부터 → 관통 먼저 → 깊이(557차)'],
-  ['src/app/holesview.ts', 'seats.sort((a, b) => a.piece - b.piece || cell(b, 2) - cell(a, 2) || cell(b, 1) - cell(a, 1) || cell(a, 0) - cell(b, 0))', '구멍 번호(3D · 자리 CSV)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(좌표 끝자리는 지름의 1/10000 칸으로 묶음 — 560차)'],
+  ['src/app/holetable.ts', 'at.sort((a, b) => byHole(a.hole, b.hole))', '구멍 표의 줄(부품마다)', '지름 작은 것부터 → 관통 먼저 → 깊이 → 단 → 바닥(557차, 거의 같은 값은 다음 칸으로 — 564차)'],
+  ['src/app/holetable.ts', '[...list].sort((a, b) => key(a) - key(b))', '구멍 번호(3D · 자리 CSV · 투영도의 꼬리표)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(지름의 1/10000 안으로 이어지는 좌표는 한 자리로 묶음 — 560 · 564차)'],
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
   ['src/pmi.ts', '.sort((a, b) => precedence(f, a) - precedence(f, b))', '의미 PMI 값의 데이텀(「0.1 mm | A | B」)', 'DATUM_REFERENCE precedence(1차 · 2차 · 3차, 같으면 적힌 차례 — 550차)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],

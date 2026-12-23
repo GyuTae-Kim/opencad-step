@@ -279,6 +279,6 @@ describe('563차 단면도', () => {
     const r = cut(w, [0, 0, 1], 6);
     expect(r.raw).toMatch(/^999\r\nOpenCAD STEP projection: section view\r\n/);
     const { notes, tail } = projectNote(r, 'section', 3, 'mm');
-    expect([tail, ...notes.map((x) => x.replace(/[\u2068\u2069]/g, ''))]).toEqual(['-section-view.dxf', '단면도를 DXF로 저장했습니다: 자른 부품 1개 · 자른 윤곽 1개 · 구멍 1개 · 뒤에 보이는 선 0개 · 크기 60 × 40 mm']);
+    expect([tail, ...notes.map((x) => x.replace(/[\u2068\u2069]/g, ''))]).toEqual(['-section-view.dxf', '단면도를 DXF로 저장했습니다: 자른 부품 1개 · 자른 윤곽 1개 · 구멍 1개 · 뒤에 보이는 선 0개 · 크기 60 × 40 mm.']);
   });
 });

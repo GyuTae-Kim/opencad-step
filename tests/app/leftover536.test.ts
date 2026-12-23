@@ -44,6 +44,7 @@ import { TRUNCATED_WARNING } from '../../src/messages';
 import { decodeStepString } from '../../src/part21';
 import type { MassPropsJob } from '../../src/scene';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const HANGUL = /[가-힣]/;
 /** 셀 화면 언어(537차: 536차의 영어 · 독일어에 일본어 · 중국어 — 고치기 전에도 남은 자리 0, 셈만) */
@@ -123,9 +124,10 @@ async function count(lang: string, state: string, t: Tally): Promise<void> {
   };
   t.states++;
   for (const el of document.querySelectorAll('body *')) {
-    if (el.closest(OUTSIDE)) continue;
-    for (const a of el.getAttributeNames()) if (appKorean(el.getAttribute(a))) put(`속성 ${a}`, tagOf(el), el.getAttribute(a)!);
-    if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) && appKorean(el.value)) put('입력 값', tagOf(el), el.value);
+    const found = el.getAttributeNames().flatMap((a): [string, string][] => (appKorean(el.getAttribute(a)) ? [[`속성 ${a}`, el.getAttribute(a)!]] : []));
+    if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) && appKorean(el.value)) found.push(['입력 값', el.value]);
+    // 셈 밖 칸인지는 한글이 남은 요소만 본다(564차 — 상태마다 모든 요소의 조상을 훑는 값이 셈의 큰 몫이었다)
+    if (found.length && !el.closest(OUTSIDE)) for (const [kind, text] of found) put(kind, tagOf(el), text);
   }
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -218,22 +220,9 @@ function fileOf(name: string, bytes: Uint8Array): File {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 한 번 뒤 DOM이 15 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, plain336 꼴 — 상태가 150개 남짓이라 짧게) */
-async function settle(): Promise<void> {
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 15 && Date.now() < end) await sleep(5);
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 15) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+/** 앱이 할 일이 없을 때까지(564차 — idle.ts). 아래 beforeAll이 넣는다 */
+let fast: ReturnType<typeof fastApp>;
+const settle = (): Promise<void> => fast.settle();
 const until = (what: string | (() => string), ok: () => boolean): Promise<void> =>
   vi.waitFor(
     () => {
@@ -258,6 +247,7 @@ const clipboard = { fail: false };
 const blobs = new Map<string, Blob>();
 
 beforeAll(async () => {
+  fast = fastApp();
   // ci-guard 5번: 앱이 기다리지 않고 받는 조각·언어 메뉴가 받는 사전을 먼저(plain336과 같은 목록)
   await import('opencad-viewer3d/mergegl');
   await import('opencad-viewer3d/pickpreview');
@@ -327,6 +317,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(() => {
+  fast.restore();
   closeMenu();
   closeDialog();
   document.body.replaceChildren();

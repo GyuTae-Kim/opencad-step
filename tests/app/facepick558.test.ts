@@ -264,7 +264,7 @@ describe('558차 실제 앱: 여러 면 고르기와 윤곽 DXF', () => {
     const dxf = readDxf(new TextDecoder().decode(await blobs[0]!.arrayBuffer()));
     expect(dxf.entities.map((e) => `${e.layer} ${e.type}`)).toEqual(['OUTLINE LWPOLYLINE', 'HOLES CIRCLE']);
     expect(loopsOf(dxf.entities).map((l) => l.area)).toEqual([1200, 16 * Math.PI].map((v) => expect.closeTo(v, 6)));
-    expect(toasts().at(-1)).toContain('윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 1개 · 크기 40 × 30 mm');
+    expect(toasts().at(-1)).toContain('윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 1개 · 크기 40 × 30 mm.');
     await press(down(0), { ctrlKey: true });
     btn('DXF').click();
     await settle();
@@ -318,7 +318,7 @@ describe('558차 실제 앱: 여러 면 고르기와 윤곽 DXF', () => {
 
   it('새 화면 글은 네 언어로 모두 옮겨진다', () => {
     const texts = [
-      '윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 4개 · 크기 100 × 60 mm',
+      '윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 4개 · 크기 100 × 60 mm.',
       '곡선 2개는 파일의 식을 읽지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 0.01 mm).',
       '이어지는 곡선의 끝이 파일 좌표의 반올림만큼(최대 0.0012 mm) 벌어져 있습니다.',
       '단위를 모르는 파일이라 DXF에도 단위가 없습니다.',

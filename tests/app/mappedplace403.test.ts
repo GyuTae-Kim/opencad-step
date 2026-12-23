@@ -122,6 +122,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/project.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 562차 투영도)'],
   ['src/app/sectioncut.ts', 'const from = turn(origin ?? [0, 0, 0]).map((v, k) => v + M[12 + k]!) as V3;', '그물 그리기 원점(셈 값 — 559차 단면 윤곽)'],
   ['src/quadric.ts', 'const from = g.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 559차)'],
+  ['src/app/holetable.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 564차 구멍 자리를 형상 좌표로)'],
   ['src/app/interference.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/interference.ts', 'const o = w.mesh!.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 546차 면 표의 원점을 세계 좌표로)'],
   ['src/app/partinfo.ts', 'const n: V3 = axis ?? [0, 0, 1];', '554차 점 대칭(−1배)인 거울 자리의 거울 면 법선 — 어느 축으로 적어도 같은 자리(셈 값)'],

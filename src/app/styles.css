@@ -823,6 +823,10 @@ input::placeholder {
 .toast span {
   flex: 1;
 }
+/* 564차: 여러 문장을 담은 알림은 문장마다 한 줄(앞에는 저장한 도면의 크기와 다음 문장이 한 줄로 이어졌다). 오류 알림의 조각은 날 오류 글이라 그대로 */
+.toast:not(.error) > span > span {
+  display: block;
+}
 
 /* 측정 띠(좁은 화면·터치): 3D 보기 아래 가운데에 안내·결과와 다시 재기·끝내기 단추 */
 .measure-bar {

@@ -23,7 +23,7 @@ const frameOf = (n: readonly number[]): { X: V; Y: V; n: V } => viewFrame(camera
 
 const draw = (w: StepText, n: readonly number[], how: ProjectHow = 'view', touch: (id: number) => boolean = () => true) => {
   const { scene, surfaces } = stepToSceneDeferred(w.bytes(), { name: 'a.stp' });
-  const d = { scene, faces: stepFaceIndex(scene), edges: stepEdgeIndex(scene) };
+  const d = { scene, products: [], faces: stepFaceIndex(scene), edges: stepEdgeIndex(scene) };
   const meshes = scene.meshes.filter((_, i) => touch(i));
   const steps: number[] = [];
   const r = projectionDxf(structuredClone({ ...projectRequest(d, meshes, camera(n), how), surfaces: packFaceSurfaces(surfaces) }), (done, total) => steps.push(done / total));
@@ -332,7 +332,7 @@ describe('562차 투영도: DXF 파일', () => {
     const c = w.context('inch');
     w.product('part', [cube(w, 2).solid], c);
     const r = draw(w, FROM.front);
-    expect(r.note.notes[0]).toBe('투영도를 DXF로 저장했습니다: 부품 1개 · 보이는 선 4개 · 숨은 선 0개 · 크기 2 × 2 in');
+    expect(r.note.notes[0]).toBe('투영도를 DXF로 저장했습니다: 부품 1개 · 보이는 선 4개 · 숨은 선 0개 · 크기 2 × 2 in.');
     expect([r.dxf.header.get('$INSUNITS')?.trim(), r.dxf.header.get('$MEASUREMENT')?.trim(), r.note.tail]).toEqual(['1', '0', '-view.dxf']);
   });
 

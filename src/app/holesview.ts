@@ -7,39 +7,20 @@
  * 560차: 규격마다 글자(A · B …), 그 규격의 구멍마다 번호(A1 · A2 …)를 붙여 3D의 여는 자리에 보이고 자리 CSV에 같은 번호로 적는다. 화면에는 겹치지 않고 가리지 않은 것만 그린다
  */
 import type { Annotation3d, Viewer3d } from 'opencad-viewer3d';
-import type { Mesh3d } from 'opencad-viewer3d/types';
 import { h, once } from './dom';
 import type { Fmt } from './display';
-import type { EdgeIndex, FaceIndex, ProductNode, StepDoc } from './doc';
+import type { StepDoc } from './doc';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
 import type { Hole, HoleRequest, HoleResponse, HoleResult, HoleShape, HoleSkip } from './holes';
+import { BOTTOM, endWord, type Faces, holeBits, type HolePart, type HoleRow, type HoleSeat, holeShape, type HoleTable, holeTable, moved } from './holetable';
 import { markPair, type PanelHost } from './panel';
 import { growList, pairKeys } from './panelview';
 import { errorText, failReason } from './protocol';
 import { nodeLabel } from './tree';
 import { warningNodes } from './warnparts';
 
-/** 그물 하나 → 구멍 찾기 입력. 닫힌 입체가 아니거나 면 · 모서리 표가 없으면 null */
-export function holeShape(m: Mesh3d, faces: FaceIndex | null, edges: EdgeIndex | null): HoleShape | null {
-  const f = faces?.tables[faces.tableOf.get(m.id) ?? -1];
-  const e = edges?.tables[edges.tableOf.get(m.id) ?? -1];
-  if (!m.closed || !f || !e || !m.edges) return null;
-  return {
-    positions: m.positions,
-    ...(m.indices ? { indices: m.indices } : {}),
-    triStart: f.triStart,
-    kinds: f.kinds,
-    ...(f.like ? { like: f.like } : {}),
-    params: f.params,
-    faceNames: faces!.kinds,
-    edges: m.edges,
-    segStart: e.segStart,
-    edgeKinds: e.kinds,
-    edgeParams: e.params,
-    edgeNames: edges!.kinds,
-  };
-}
+export { holeShape, holeTable } from './holetable';
 
 /** 고른 면 번호들 → 그물마다 삼각형 범위(강조할 자리) */
 export function faceRanges(d: Pick<StepDoc, 'faces'>, faces: ReadonlyMap<string, readonly number[]>): Map<string, { start: number; count: number }[]> {
@@ -51,178 +32,6 @@ export function faceRanges(d: Pick<StepDoc, 'faces'>, faces: ReadonlyMap<string,
   return out;
 }
 
-/** 그물 → 면 번호들(고르면 칠할 것) */
-type Faces = Map<string, number[]>;
-type V3 = [number, number, number];
-/** 구멍 하나의 자리 */
-export interface HoleSeat {
-  id: string;
-  /** 몇 번째 놓인 부품인지 */
-  piece: number;
-  /** 여는 쪽 가운데(조립 좌표, 분해 앞) — 관통이면 둘 */
-  at: V3[];
-  /** 앞 여는 쪽에서 밖으로 나가는 방향 */
-  out: V3;
-}
-export interface HoleRow {
-  /** 규격 글자: A, B … Z, AA */
-  tag: string;
-  /** 자리들(번호 차례 — holeTable에 seats를 준 때만) */
-  seats: HoleSeat[];
-  hole: Hole;
-  /** 부품 하나에 든 수 */
-  per: number;
-  faces: Faces;
-}
-export interface HolePart {
-  node: ProductNode | null;
-  /** 제품에 이어지지 않은 그물이면 그 이름 */
-  name: string;
-  /** 놓인 부품 수 */
-  pieces: number;
-  rows: HoleRow[];
-}
-export interface HoleTable {
-  parts: HolePart[];
-  /** 구멍 수(모든 자리) */
-  total: number;
-  /** 보이는 · 숨긴 바디 수 */
-  shown: number;
-  hidden: number;
-  /** 닫힌 입체가 아니거나 삼각형뿐이라 읽지 못한 보이는 바디 수 */
-  unread: number;
-  skips: { why: HoleSkip; n: number; faces: Faces }[];
-}
-
-/** 치수가 같다고 볼 차: 파일 반올림(화면은 소수 셋째 자리) */
-const near = (a = 0, b = 0): boolean => Math.abs(a - b) <= 1e-5 * Math.max(Math.abs(a), Math.abs(b));
-const alike = (a: Hole, b: Hole): boolean =>
-  a.through === b.through &&
-  a.overlaps === b.overlaps &&
-  a.meets === b.meets &&
-  a.bottom === b.bottom &&
-  a.steps.length === b.steps.length &&
-  near(a.d, b.d) &&
-  near(a.depth, b.depth) &&
-  near(a.angle, b.angle) &&
-  // 양쪽에 단이 있는 관통 구멍은 찾은 쪽에 따라 차례가 거꾸로일 수 있다
-  [a.steps, [...a.steps].reverse()].some((s) => s.every((x, i) => x.kind === b.steps[i]!.kind && x.n === b.steps[i]!.n && near(x.d, b.steps[i]!.d) && near(x.depth, b.steps[i]!.depth) && near(x.angle, b.steps[i]!.angle)));
-
-/** 자리 행렬의 배율(세 축이 같고 서로 수직이 아니면 0) */
-function scaleOf(m: ArrayLike<number> | undefined): number {
-  if (!m) return 1;
-  const c = [0, 4, 8].map((i) => [m[i]!, m[i + 1]!, m[i + 2]!]) as [number, number, number][];
-  const s = c.map((v) => Math.hypot(...v));
-  const skew = [[0, 1], [1, 2], [2, 0]].some(([i, j]) => Math.abs(c[i!]!.reduce((n, v, k) => n + v * c[j!]![k]!, 0)) > 1e-5 * s[0]! ** 2);
-  return skew || s.some((v) => Math.abs(v - s[0]!) > 1e-5 * s[0]!) ? 0 : s[0]!;
-}
-const scaled = (x: Hole, s: number): Hole => ({ ...x, d: x.d * s, depth: x.depth * s, steps: x.steps.map((p) => ({ ...p, d: p.d * s, ...(p.depth === undefined ? {} : { depth: p.depth * s }) })) });
-
-/** 규격 차례 → 글자. 숫자와 헷갈리는 I · O는 건너뛴다 */
-export function holeTag(k: number): string {
-  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  let s = '';
-  for (k++; k > 0; k = Math.floor((k - 1) / L.length)) s = L[(k - 1) % L.length] + s;
-  return s;
-}
-/** 자리 행렬(열 우선)로 점(w = 1) · 방향(w = 0) 옮기기 */
-const moved = (m: ArrayLike<number> | undefined, p: readonly number[], w: 0 | 1): V3 => (m ? ([0, 1, 2].map((k) => m[k]! * p[0]! + m[k + 4]! * p[1]! + m[k + 8]! * p[2]! + m[k + 12]! * w) as V3) : [p[0]!, p[1]!, p[2]!]);
-/** 두 여는 쪽이 같은 크기면 위(+Z) · 뒤(+Y) · 오른쪽(+X)의 것을 앞에 */
-function seatOf(m: Mesh3d, x: Hole, piece: number): HoleSeat {
-  const at = x.mouths.map((q) => moved(m.matrix, q.at, 1));
-  let out = moved(m.matrix, x.out, 0);
-  const l = Math.hypot(...out) || 1;
-  out = out.map((v) => v / l) as V3;
-  const up = [2, 1, 0].find((k) => Math.abs(out[k]!) > 1e-6);
-  if (at.length > 1 && up !== undefined && out[up]! < 0 && near(x.mouths[0]!.d, x.mouths[1]!.d)) {
-    at.reverse();
-    out = out.map((v) => 0 - v) as V3;
-  }
-  return { id: m.id, piece, at, out };
-}
-/** 번호 차례: 놓인 부품, 위에서 아래(Z), 뒤에서 앞(Y), 왼쪽에서 오른쪽(X) */
-function inOrder(seats: HoleSeat[], d: number): void {
-  const grid = d * 1e-4 || 1;
-  const cell = (s: HoleSeat, k: number): number => Math.round(s.at[0]![k]! / grid);
-  seats.sort((a, b) => a.piece - b.piece || cell(b, 2) - cell(a, 2) || cell(b, 1) - cell(a, 1) || cell(a, 0) - cell(b, 0));
-}
-
-/** 찾은 구멍들을 보이는 자리마다 세어 표로. of: 그물 → 결과 번호. seats면 자리마다 점도 모은다 */
-export function holeTable(d: Pick<StepDoc, 'products' | 'scene'>, results: readonly HoleResult[], of: ReadonlyMap<string, number>, visible: (id: string) => boolean, seats = false): HoleTable {
-  const t: HoleTable = { parts: [], total: 0, shown: 0, hidden: 0, unread: 0, skips: [] };
-  const mesh = new Map(d.scene.meshes.map((m) => [m.id, m]));
-  const parts = new Map<string, { part: HolePart; at: { hole: Hole; faces: Faces; n: number; seats: HoleSeat[] }[] }>();
-  const add = (to: Faces, id: string, faces: readonly number[]): void => {
-    const had = to.get(id);
-    if (had) for (const f of faces) had.push(f);
-    else to.set(id, [...faces]);
-  };
-  const seat = (node: ProductNode | null, name: string, ids: readonly string[]): void => {
-    const on: { id: string; k: number; s: number }[] = [];
-    for (const id of ids) {
-      const m = mesh.get(id);
-      if (!m) continue;
-      if (!visible(id)) {
-        t.hidden++;
-        continue;
-      }
-      t.shown++;
-      const s = scaleOf(m.matrix);
-      const k = of.get(id);
-      if (k === undefined || !s || results[k]!.unread) t.unread++;
-      else on.push({ id, k, s });
-    }
-    if (!on.length) return;
-    for (const { id, k } of on) {
-      for (const x of results[k]!.skips) {
-        let y = t.skips.find((q) => q.why === x.why);
-        if (!y) t.skips.push((y = { why: x.why, n: 0, faces: new Map() }));
-        y.n++;
-        add(y.faces, id, x.faces);
-      }
-    }
-    // 같은 부품: 같은 제품 정의(없으면 이름 · 번호)에 보이는 바디까지 같은 자리
-    const key = JSON.stringify([node?.def ?? [node?.name ?? name, node?.productId], on.map((x) => [x.k, x.s.toPrecision(7)])]);
-    let p = parts.get(key);
-    const first = !p;
-    if (!p) parts.set(key, (p = { part: { node, name, pieces: 0, rows: [] }, at: [] }));
-    p.part.pieces++;
-    for (const { id, k, s } of on) {
-      for (const raw of results[k]!.holes) {
-        const hole = scaled(raw, s);
-        let row = p.at.find((x) => alike(x.hole, hole));
-        if (!row) p.at.push((row = { hole, faces: new Map(), n: 0, seats: [] }));
-        if (first) row.n++;
-        row.hole.approx ||= hole.approx;
-        add(row.faces, id, hole.faces);
-        if (seats) row.seats.push(seatOf(mesh.get(id)!, raw, p.part.pieces));
-        t.total++;
-      }
-    }
-  };
-  const left = new Set(mesh.keys());
-  const walk = (list: readonly ProductNode[]): void => {
-    for (const n of list) {
-      if (n.meshIds.length) seat(n, n.name, n.meshIds);
-      for (const id of n.meshIds) left.delete(id);
-      walk(n.children);
-    }
-  };
-  walk(d.products);
-  for (const id of left) seat(null, mesh.get(id)!.name ?? id, [id]);
-  let no = 0;
-  for (const { part, at } of parts.values()) {
-    if (!at.length) continue;
-    at.sort((a, b) => a.hole.d - b.hole.d || Number(b.hole.through) - Number(a.hole.through) || a.hole.depth - b.hole.depth);
-    for (const x of at) inOrder(x.seats, x.hole.d);
-    part.rows = at.map((x) => ({ tag: holeTag(no++), hole: x.hole, per: x.n, faces: x.faces, seats: x.seats }));
-    t.parts.push(part);
-  }
-  return t;
-}
-
-const BOTTOM: Record<NonNullable<Hole['bottom']>, string> = { flat: '평평한 바닥', cone: '원뿔 바닥', ball: '둥근 바닥', other: '다른 꼴 바닥' };
-const endWord = (x: Hole): string => (x.meets ? '다른 구멍과 만남' : x.through ? '관통' : '막힘');
 /** 세지 않은 자리의 까닭 */
 const SKIPS: Record<HoleSkip, string> = {
   side: '옆이 열린 원기둥 벽',
@@ -488,17 +297,18 @@ function lead(at: typeof drawn): void {
 
 const words = (...x: (string | false | undefined)[]): (Node | string)[] => x.flatMap((s, i) => (s ? [...(i ? [' '] : []), h('span', {}, s)] : []));
 /** 단 · 바닥 글 조각(낱말마다 따로 옮겨지게) */
-function details(x: Hole, f: Fmt): (Node | string)[][] {
-  const out = x.steps.map((s): (Node | string)[] => {
-    if (s.kind === 'bore') return [...words('카운터보어'), ` Ø${f.lenNum(s.d)} `, ...words('깊이'), ` ${f.lenNum(s.depth)}`, ...(s.angle ? [` (${f.deg(s.angle)})`] : [])];
-    if (s.kind === 'sink') return [...words('접시 자리·모따기'), ` Ø${f.lenNum(s.d)} × ${f.deg(s.angle)}`];
-    if (s.kind === 'key') return [...words('키 홈 폭'), ` ${f.lenNum(s.d)}`, ...(s.depth === undefined ? [] : [' ', ...words('홈 길이'), ` ${f.lenNum(s.depth)}`]), ...(s.n! > 1 ? [` ×${fmtCount(s.n!)}`] : [])];
-    return [...words('안쪽 홈'), ` Ø${f.lenNum(s.d)} × ${f.lenNum(s.depth)}`];
+const details = (x: Hole, f: Fmt): (Node | string)[][] =>
+  holeBits(x).map((list) => {
+    const out: (Node | string)[] = [];
+    for (const b of list) {
+      const text = typeof b === 'string' ? b : 'len' in b ? f.lenNum(b.len) : 'deg' in b ? (b.aside ? ` (${f.deg(b.deg)})` : f.deg(b.deg)) : 'n' in b ? fmtCount(b.n) : null;
+      const last = out[out.length - 1];
+      if (text === null) out.push(h('span', {}, (b as { ko: string }).ko));
+      else if (typeof last === 'string') out[out.length - 1] = last + text;
+      else out.push(text);
+    }
+    return out;
   });
-  if (x.overlaps) out.push(words('다른 구멍과 겹침'));
-  if (x.bottom) out.push([...words(BOTTOM[x.bottom]), ...(x.angle ? [` ${f.deg(x.angle)}`] : [])]);
-  return out;
-}
 
 function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
   const st = states.get(d);

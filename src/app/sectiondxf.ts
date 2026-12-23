@@ -44,7 +44,7 @@ export function sectionDxf(
     text: outlineDxf(o, units, fits.length ? `OpenCAD STEP section: ${fits.map(([how, f]) => `${f.n} curve(s) ${how} ${dxfReal(f.sag, 6)}${unit}`).join('; ')}` : undefined),
     tail: '-section.dxf',
     notes: [
-      `단면 윤곽을 DXF로 저장했습니다: 부품 ${fmtCount(o.parts)}개 · 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${size(o.size[0])} × ${size(o.size[1])}${unit}`,
+      `단면 윤곽을 DXF로 저장했습니다: 부품 ${fmtCount(o.parts)}개 · 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${size(o.size[0])} × ${size(o.size[1])}${unit}.`,
       ...(o.fair.n ? [`곡선 ${fmtCount(o.fair.n)}개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다(곡선과의 차이 ${off(o.fair)} 이하).`] : []),
       ...(o.bent.n ? [`곡선 ${fmtCount(o.bent.n)}개는 원이나 타원이 아니어서 꺾은선으로 적었습니다(곡선과의 차이 ${off(o.bent)} 이하).`] : []),
       ...(o.open ? [`윤곽 ${fmtCount(o.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),

@@ -70,6 +70,7 @@ import { cone, cube, cylinder, sphere, StepText, torus } from '../stepText';
 import { makeZip } from '../zipText';
 import { bsplinePlate, ellipsePlate } from './curvescene';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 해석 워커 대신(같은 해석 함수 — menukeys474 꼴) */
 class FakeWorker {
@@ -111,22 +112,8 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, menukeys474와 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+/** 앱이 할 일이 없을 때까지(564차 — idle.ts). 앱을 세우는 beforeAll이 넣는다 */
+let settle: () => Promise<void>;
 
 /** RFC 4180 읽기(따옴표 · 쉼표 · 줄바꿈 든 칸 — ⑭ · ⑮) */
 function readCsv(text: string): string[][] {
@@ -155,7 +142,10 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
   let narrowOn = false;
   const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia };
 
+  let fast: ReturnType<typeof fastApp>;
   beforeAll(async () => {
+    fast = fastApp();
+    settle = fast.settle;
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -216,6 +206,7 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
 

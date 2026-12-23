@@ -72,7 +72,7 @@ describe('비스듬히 자른 원환(561차)', () => {
     expect(s.notes[1]).toMatch(/^곡선 2개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다\(곡선과의 차이 0\.00[01]\d* mm 이하\)\.$/);
     expect(s.notes).toHaveLength(2);
     // 크기는 그 차이보다 잔 자리를 보이지 않는다: 2√(38² − 12²) = 72.111 × 16
-    expect(s.notes[0]).toMatch(/크기 72\.11\d? × 16 mm$/);
+    expect(s.notes[0]).toMatch(/크기 72\.11\d? × 16 mm\.$/);
     expect(s.remark).toMatch(/^OpenCAD STEP section: 2 curve\(s\) written as cubic splines, max deviation 0\.00[01]\d* mm$/);
   });
 

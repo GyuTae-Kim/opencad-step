@@ -539,7 +539,7 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
       urls.mode = 'ok';
     }
     const got = await press(() => menuItem('STL — 보이는 것'));
-    expect([got.settled, got.toasts.length, got.toasts[0]?.[0], /^STL로 내보냈습니다: 메시 [\d,]+개 · 삼각형 [\d,]+개 · 단위 mm$/.test(got.toasts[0]?.[1] ?? '')]).toEqual([OK, 1, 'info', true]);
+    expect([got.settled, got.toasts.length, got.toasts[0]?.[0], /^STL로 내보냈습니다: 메시 [\d,]+개 · 삼각형 [\d,]+개 · 단위 mm\.$/.test(got.toasts[0]?.[1] ?? '')]).toEqual([OK, 1, 'info', true]);
     expect([got.tracked, got.downloads, got.urls, got.idle]).toEqual([['stl'], [`${STEM}.stl`], [1, 0, 1], IDLE]);
   });
 

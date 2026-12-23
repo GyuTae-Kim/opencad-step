@@ -4,7 +4,7 @@
  */
 import type { CameraState } from 'opencad-viewer3d';
 import { dirToAngles } from 'opencad-viewer3d/camera';
-import { stepEdgeIndex, stepFaceIndex } from '../src/app/docmake';
+import { stepEdgeIndex, stepFaceIndex, stepProducts } from '../src/app/docmake';
 import { projectionDxf } from '../src/app/projectdxf';
 import { projectRequest, type ProjectWhat } from '../src/app/projectrun';
 import { packFaceSurfaces } from '../src/facesurf';
@@ -322,7 +322,7 @@ function markBox(dxf: Dxf, name: string): Box {
 export const camera = (n: readonly number[]): CameraState => ({ target: [0, 0, 0], distance: 10, ...dirToAngles(n as V, 0), projection: 'perspective', fovY: 1 });
 export const load = (w: StepText) => {
   const { scene, surfaces } = stepToSceneDeferred(w.bytes(), { name: 'a.stp' });
-  return { scene, surfaces, faces: stepFaceIndex(scene), edges: stepEdgeIndex(scene) };
+  return { scene, surfaces, products: stepProducts(scene), faces: stepFaceIndex(scene), edges: stepEdgeIndex(scene) };
 };
 export type Loaded = ReturnType<typeof load>;
 /** 앱이 투영도 워커에 넘기는 요청을 구조화 복제해 셈하고, 저장한 글을 다시 읽는다 */

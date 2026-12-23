@@ -50,6 +50,8 @@ export interface Projection {
   bent: Fits;
   /** 단면도: 부품의 면 f에 그려진 선이 있는지(중심선 centers.ts가 잘리지도 보이지도 않는 구멍을 가른다) */
   seen?: (part: CutPart, f: number) => boolean;
+  /** 물어본 점 묶음(looks)마다 가려지지 않은 점의 몫(564차: 투영도의 구멍 표가 보이는 구멍을 가른다) */
+  bare?: number[];
 }
 
 const TURN = 2 * Math.PI;
@@ -390,7 +392,7 @@ export interface Sliced {
 type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told' | 'rim'>>;
 
 /** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. cut을 주면 그 깊이에서 자른 것(자른 윤곽은 list에 없다). 볼 것이 없으면 null */
-export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced): Projection | null {
+export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[]): Projection | null {
   if (!parts.length) return null;
   const { X, Y, n } = frame;
   const eye = (v: readonly number[]): V3 => [dot(v, X), dot(v, Y), dot(v, n)];
@@ -1916,6 +1918,13 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   }
   progress(9, 10);
   if (!drawn.length) return null;
+  const bare = looks?.map(
+    (list) =>
+      list.filter((q) => {
+        const p = sub(eye(q), ref!);
+        return p[2] < top + tol && !hidden(p, [], 0);
+      }).length / list.length,
+  );
   const list = joined(drawn, tol);
   const box: Projection['box'] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { seg } of list)
@@ -1929,7 +1938,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   // 옮긴 원점을 세계의 것으로 되돌린다(세 방향을 한 장에 놓을 때 자리를 맞춘다)
   const [ox, oy] = [ref![0], ref![1]];
   const base = new Map(cut ? bodies.map((x) => [x.part, x.base]) : []);
-  return { list: list.map(({ kind, seg }) => ({ kind, seg: slide(seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent'), ...(cut ? { seen: (part, f) => seen.has(base.get(part)! + f) } : {}) };
+  return { list: list.map(({ kind, seg }) => ({ kind, seg: slide(seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent'), ...(cut ? { seen: (part, f) => seen.has(base.get(part)! + f) } : {}), ...(bare ? { bare } : {}) };
 }
 
 /** 자른 윤곽 한 토막을 자르는 깊이 z에 놓은 선(그리지 않으니 cut은 쓰지 않는다) */
