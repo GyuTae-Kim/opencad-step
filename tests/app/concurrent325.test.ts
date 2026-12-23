@@ -98,6 +98,8 @@ describe('325차 소스 글: 판정 자리 표·숨김 표·입력 길을 막는
         '(max-width: 759.98px)',
         // 392차 낮은 시트(포인터 없음 — 좁고 낮은 마우스 창도 패널째 굴림·본문 최소, 숨김 없음 — shortsheet392)
         '(max-width: 759.98px) and (max-height: 499.98px)',
+        // 566차: 견주기의 오가는 줄을 붙이지 않는 화면(좁거나 낮은 창 — 숨김 없음)
+        '(max-width: 759.98px), (max-height: 599.98px)',
         '(max-width: 759.98px), (pointer: coarse)',
         '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)',
         '(pointer: coarse)',

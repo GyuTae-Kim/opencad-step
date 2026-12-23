@@ -120,6 +120,8 @@ describe('262차 감사 표(소스 글): 파일 글을 HTML·속성으로 넣는
       'src/app/app.ts href: REPO_URL',
       "src/app/app.ts src: './favicon.svg'",
       'src/app/app.ts href: URL.createObjectURL(blob)',
+      // 566차: 견주기 갈래의 색 견본 — 색과 점선 여부 모두 앱 상수(KINDS)
+      "src/app/compareview.ts style: `border-top: 4px ${dash ? 'dashed' : 'solid'} ${css(color)}` } : {}) });",
       'src/app/treeview.ts style: `--depth:${r.depth}`',
     ]);
     // 사건 처리 속성 이름(on + 셋 이상 소문자 — oncut·onload·onerror …; tangent.ts의 매개변수 ons 같은 낱말은 뺀다)

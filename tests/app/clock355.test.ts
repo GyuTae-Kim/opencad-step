@@ -96,6 +96,7 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C16', EXB, 'const clock: Now = () => performance.now();', 'mono', '오목한 자리 받기 한도·조각'],
   ['C17', CHK, 'const now = performance.now();', 'mono', '간섭 진행 100 ms 거르기(워커)'],
   ['C22', 'src/worker/project.worker.ts', 'const now = performance.now();', 'mono', '투영도 진행 100 ms 거르기(워커 — 562차)'],
+  ['C24', 'src/worker/compare.worker.ts', 'const t = performance.now();', 'mono', '견주기 진행 100 ms 거르기(워커 — 566차)'],
   ['C23', 'src/app/pdfdlg.ts', 'now = new Date()', 'wall', '투영도 PDF 표제란의 날짜(저장한 날 — 565차)'],
   ['C18', PRS, 'const now = performance.now();', 'mono', '해석 진행 60 ms 거르기(워커)'],
   ['C19', EBAR, 'touched = e.timeStamp;', 'event', '분해 손질 단추를 손가락으로 누른 때'],
@@ -150,8 +151,8 @@ describe('355차 (A) 시계 표(소스 글)', () => {
       if (!ok) bad.push(`${r[0]} ${r[3]} ${f}: ${l}`);
     }
     const kinds = (k: Kind): number => SITES.filter((s) => s[3] === k).length;
-    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 12, 7, 9, 6]);
+    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12, 566차: 견주기 워커의 진행 거르기(C24) 12 → 13. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 13, 7, 9, 6]);
     // 벽시계 자리는 모두 남기는 시각(최근 문서 남긴 때·시각 글·시각 글이 바뀌는 0시, ZIP 항목 만든 때, PDF 표제란의 날짜) — 걸린 시간·한도·간격 자리에 벽시계 0
     expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C23', 'C21']);
   });

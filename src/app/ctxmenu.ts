@@ -60,7 +60,7 @@ export function contextAt(H: CtxPointHost, clientX: number, clientY: number, poi
   const d = H.doc;
   if (!v || !d || H.loading || H.measuring) return false;
   const r = v.canvas.getBoundingClientRect();
-  const picks = v.pickCandidates(clientX - r.left, clientY - r.top, { pointerType, throughTranslucent: H.pickThrough, max: PICK_LIST_MAX, group: (x) => pickGroup(H, x) });
+  const picks = v.pickCandidates(clientX - r.left, clientY - r.top, { pointerType, throughTranslucent: H.pickThrough, max: PICK_LIST_MAX, group: (x) => pickGroup(H, x) }).filter((x) => !x.id.startsWith('cmp-')); // 566차: 견주기가 겹쳐 그린 앞 판은 이 문서의 것이 아니다
   const multi = H.multiPick && !H.faceMode;
   const rows = pickRows(d, picks, H);
   const kept = multi ? undefined : rows.find((x) => x.checked);

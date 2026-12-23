@@ -247,6 +247,7 @@ const LOW: [string, string[], string][] = [
   ['(pointer: coarse) and (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)', [], '휴대폰 도구 막대 좌우 틈 — 숨김 없음'],
   [PHONE_Q, ['.explode-label'], '휴대폰 위 띠 — 분해 이름표(밀대 이름은 aria), 세로와 같은 덩이'],
   [PHONE_Q, ['.section-lbl'], '휴대폰 단면 막대 — 「Z =」 이름표(축 단추가 축을 보임), 세로와 같은 덩이'],
+  ['(max-width: 759.98px), (max-height: 599.98px)', [], '566차 견주기의 오가는 줄을 목록 위에 붙이지 않음(세부 글이 목록을 덮으므로) — 숨김 없음'],
 ];
 /** 앱이 만드는 미디어 질의(파일: 인자) — 휴대폰 질의는 패널 처음 닫힘·작은 뷰 큐브, 숨김 아님 */
 const MATCH_MEDIA = [
@@ -271,7 +272,7 @@ describe('322차 1.3.4 소스 글 표: 방향 묶기·방향 읽기 0, 낮은 �
     expect(bad).toEqual([]);
   });
 
-  it('(나) 낮은 높이 질의 덩이 여덟(392차 낮은 시트 덩이 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
+  it('(나) 낮은 높이 질의 덩이 아홉(392차 낮은 시트 · 566차 견주기 덩이 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
     const bad: string[] = [];
     const got = mediaBlocks(CSS)
       .filter(([q]) => /max-height/.test(q))

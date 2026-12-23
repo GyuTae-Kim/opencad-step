@@ -52,6 +52,8 @@ const leadLines = (src: [string, string][]): [file: string, line: string][] =>
   src.flatMap(([f, t]) => t.split('\n').filter((l) => LEAD.test(l)).map((l): [string, string] => [f, l]));
 
 const APP = 'src/app/app.ts';
+const CMP = 'src/app/compareview.ts';
+const INFO = 'src/app/infoview.ts';
 const DIALOG = 'src/app/dialog.ts';
 const DOM = 'src/app/dom.ts';
 const EBAR = 'src/app/explodebar.ts';
@@ -466,6 +468,44 @@ const ROWS: Row[] = [
     site242: 'src/app/fulltext.ts textarea[textarea]',
     proof: [[FTEXT, "'aria-label': `${name} 전체 값`"]],
   },
+  // 566차: 앞 판과 견주기 — 「보일 것」 상자(견준 뒤에만 그림 — 그린 화면 밖)와 앞 판 고르기 창(누를 때 만듦)
+  {
+    id: 'F20',
+    at: 'compareview.ts renderRows',
+    file: CMP,
+    line: "const cb = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](견주기의 보일 갈래)',
+    seen: '감싼 label.cmp-opt 안 갈래 이름(「더해짐」…)과 수 + 묶음 제목 「보일 것」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/compareview.ts input[checkbox]',
+    sel: 'label.cmp-opt > input[type=checkbox]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span:not(.cmp-key)')],
+    proof: [[CMP, "h('label', { class: 'cmp-opt' }, cb, key(kind), h('span', {}, label), h('span', { class: 'cmp-n' }, fmtCount(n)))"]],
+  },
+  {
+    id: 'F21',
+    at: 'infoview.ts pickFile',
+    file: INFO,
+    line: "const input = h('input', { type: 'file'",
+    kind: '숨은 파일 칸 input[file](앞 판 고르기 — 누를 때 만듦)',
+    seen: '— hidden·aria-hidden·tabindex −1(「앞 판과 견주기…」·「다른 파일 고르기…」 단추가 엶)',
+    form: 'accept(STEP 꼴 — 고르기 창)',
+    ga: 'none',
+    na: 'none',
+    da: 'none',
+    basis: 'out',
+    site242: 'src/app/infoview.ts input[file]',
+    undrawn: true,
+    proof: [
+      [INFO, "hidden: true, 'aria-hidden': 'true', tabindex: '-1' });"],
+      [INFO, "'앞 판과 견주기…');"],
+    ],
+  },
 ];
 
 /** placeholder 줄(`git grep -n placeholder -- src` — 5줄) */
@@ -717,10 +757,10 @@ afterEach(() => {
 // ───────────────────────── 시험 ─────────────────────────
 
 describe('247차: 입력 칸 감사 표(소스 글)', () => {
-  it('리드 grep 꼴 src 줄 19(14파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
+  it('리드 grep 꼴 src 줄 21(16파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 · 566차 앞 판과 견주기 F20·F21 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
     const lines = leadLines(SRC);
-    expect(lines.length).toBe(19);
-    expect(new Set(lines.map(([f]) => f)).size).toBe(14);
+    expect(lines.length).toBe(21);
+    expect(new Set(lines.map(([f]) => f)).size).toBe(16);
     const got = lines.map(([f, l]) => {
       const rs = ROWS.filter((r) => r.file === f && l.includes(r.line));
       return rs.length === 1 ? rs[0]!.id : `${f}: ${l.trim()} ×${rs.length}`;
@@ -733,10 +773,10 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     };
     // (가) 보이는 칸 11 통과 · 숨은 파일 칸 2·코드 선택자 3 셈 밖, (나) 받는 꼴이 정해진 칸 5 통과, (다) 꼭 넣을 칸 0 — 실패 0
     // 파일 주소로 열기(openurl): F17(감싼 이름표·안내 글 — 통과)을 더해 보이는 칸 12·받는 꼴 6·17줄
-    expect(tally('ga')).toEqual({ pass: 13, none: 6 });
-    expect(tally('na')).toEqual({ pass: 6, none: 13 });
-    expect(tally('da')).toEqual({ none: 19 });
-    expect(tally('basis')).toEqual({ label: 7, beside: 4, value: 1, icon: 1, out: 6 });
+    expect(tally('ga')).toEqual({ pass: 14, none: 7 });
+    expect(tally('na')).toEqual({ pass: 6, none: 15 });
+    expect(tally('da')).toEqual({ none: 21 });
+    expect(tally('basis')).toEqual({ label: 8, beside: 4, value: 1, icon: 1, out: 7 });
     for (const r of ROWS) {
       expect(r.na === 'pass' ? r.ga : 'pass', `${r.id} 받는 꼴 안내가 있는 칸은 보이는 이름표도`).toBe('pass');
       if (r.basis !== 'out') expect([r.sel, r.find, r.site242].every(Boolean), r.id).toBe(true);
@@ -747,13 +787,13 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표 16·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표 18·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');
     const table242 = [...t242.slice(at, t242.indexOf('\n];', at)).matchAll(/\['(src\/app\/[^']+)', '(\w+)'/g)].map((m) => m[1]!).sort();
-    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16)
-    expect(table242).toHaveLength(16);
+    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16), 566차 견주기 상자와 앞 판 고르기(16 → 18)
+    expect(table242).toHaveLength(18);
     expect(ROWS.flatMap((r) => (r.site242 ? [r.site242] : [])).sort()).toEqual(table242);
     // 241차 갈래(그 시험 글을 읽어): 옆 이름표 BESIDE 셋 · 이름표 없음 BARE 둘
     const t241 = read('tests/app/labelname241.test.ts');

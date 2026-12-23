@@ -96,11 +96,13 @@ export interface PanelHost {
   showInterference(p: InterferencePair): void;
   /** 557차: 구멍 표(holesview.ts) — 그물마다 면 번호로 고르고 맞춰 보기, CSV 파일로 저장(rows는 화면 언어로 옮기는 함수를 받아 줄을 만든다) */
   showFaces(faces: ReadonlyMap<string, readonly number[]>, label: string): void;
-  saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what?: 'section' | 'seats'): unknown;
+  saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what?: 'section' | 'seats' | 'compare'): unknown;
   /** 560차: 단면 성질(sectionview.ts) — 켜 둔 단면을 셈해 보이기, 3D의 축 다시 그리기, 값 복사. CSV는 saveHoles('section') */
   sectionProps(): unknown;
   drawMarks(): void;
   copySheet(text: (label: (ko: string) => string) => string): unknown;
+  /** 566차: 고른 앞 판과 견주기(compareview.ts) */
+  compare(file: File): unknown;
 }
 
 // 226차: 표현·의미 PMI 종류 이름 표와 이름 함수(pmiTypeLabel·semanticLabel)는 PMI 탭 본문(pmiview.ts — 뷰어 조각)으로 옮겼다(문서가 있어야 쓴다 — 첫 화면 JS 밖)
@@ -204,7 +206,8 @@ export class Panel {
       // 184차: 줄 표시만 고치는 길은 간섭 쌍 묶음을 다시 그리지 않으므로 쌍 버튼 강조도 여기서 고친다(전에는 누른 쌍이 강조되지 않고 앞 강조가 남았다 — 초점·굴림은 그대로)
       if (!this.patchTreeSelection()) this.renderBody();
       else this.body.querySelectorAll<HTMLElement>('[data-pair]').forEach((b) => markPair(b, d.items));
-    } else if (d.panelTab === 'pmi' && this.pmi) this.pmi.patch();
+    } else if (d.panelTab === 'cmp') d.compare?.mark();
+    else if (d.panelTab === 'pmi' && this.pmi) this.pmi.patch();
     else if (d.panelTab === 'layers' || d.panelTab === 'pmi' || d.panelTab === 'props') this.renderBody();
     // 아래 띠를 먼저 고친다(처음 고르면 띠가 나타나 본문이 줄어든다 — 그 뒤에 재야 고른 줄이 띠 뒤에 숨지 않는다)
     this.renderFoot();
@@ -287,6 +290,7 @@ export class Panel {
     if (d.layers.length) tabs.push(['layers', `레이어 ${fmtCount(d.layers.length)}개`]);
     if (d.pmi.presentations.length || d.pmi.semantic.length || d.pmi.views.length) tabs.push(['pmi', 'PMI']);
     tabs.push(['info', `정보${d.scene.warnings?.length ? ` (경고 ${fmtCount(d.scene.warnings.length)})` : ''}`]);
+    if (d.compare) tabs.push(['cmp', '견주기']);
     if (!tabs.some(([k]) => k === d.panelTab)) d.panelTab = 'tree';
     // APG Tabs: Tab 멈춤은 고른 탭 하나(나머지는 ←·→·Home·End — keynav.ts), 탭은 본문을 aria-controls로 가리킨다
     for (const [k, label] of tabs) {
@@ -324,6 +328,7 @@ export class Panel {
     else if (d.panelTab === 'layers') this.renderLayers(d);
     else if (d.panelTab === 'pmi') this.renderPmi(d);
     else if (d.panelTab === 'props') this.renderProps(d);
+    else if (d.panelTab === 'cmp') d.compare?.render(this.body);
     else this.renderInfo(d);
     this.body.scrollTop = scroll;
     // 가상 목록은 자리가 정해진 뒤 보이는 줄을 만든다
@@ -556,7 +561,7 @@ export class Panel {
 
   /** 정보 탭 본문은 나무 조각(infoview.ts — 59차에 첫 화면 JS에서 옮김)이 그린다. 조각이 아직 없으면 비운다(나무·PMI 탭과 같다) */
   private renderInfo(d: StepDoc): void {
-    if (this.kit?.infoView) this.body.append(...this.kit.infoView(d, this.host.fmt, () => this.host.pickParts()));
+    if (this.kit?.infoView) this.body.append(...this.kit.infoView(d, this.host.fmt, () => this.host.pickParts(), this.host));
   }
 
   // ───────────────────────── 아래 띠 ─────────────────────────

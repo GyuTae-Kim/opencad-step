@@ -116,6 +116,8 @@ const ALLOW: { file: string; has: string; why: string }[] = [
     has: '(pd && pdWorld.get(pd)) || identity()',
     why: '제도 모형이 어느 제품에도 이어지지 않음(pd 0 — 값을 주지 않은 것, 단일 부품이면 맞음)·읽지 못한 자리 아래 제품은 lostHere로 먼저 null(405차)',
   },
+  { file: 'src/compareparts.ts', has: 'const toNow = G?.D ?? identity();', why: '두 판 사이의 전체 옮김이 없음 — 읽지 못한 자리가 아니라 옮기지 않은 것(566차)' },
+  { file: 'src/compareparts.ts', has: 'invert(a.frame) ?? identity()', why: '부품의 놓인 자리는 장면이 이미 그린 것이라 뒤집힌다 — 못 뒤집는 자리의 부품은 장면에 없다(405차). 견줌 값에만 쓴다(566차)' },
 ];
 
 describe('단위 변환으로 채우는 줄 허용 목록(406차 재발 막기)', () => {

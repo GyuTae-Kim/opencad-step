@@ -22,6 +22,8 @@ export interface Hi {
   faces?: readonly FacePick[];
   edge?: EdgePick | null;
   ranges?: ReadonlyMap<string, RangeSelection> | Readonly<Record<string, RangeSelection>> | null;
+  /** 566차: 앞 판과 견주기에서 지금 차이의 앞 자리(면 · 모서리를 고르지 않았을 때) */
+  old?: { segs: Float32Array; origin: [number, number, number]; color: readonly [number, number, number, number]; width: number; hidden: number };
 }
 
 /** 강조를 그린다(세 길 모두 — 없는 것은 푼다) */
@@ -37,6 +39,7 @@ export function paintHi(v: Pick<Viewer3d, 'highlight' | 'highlightRanges' | 'set
     const { segs, origin } = faces.length > 1 ? rims(faces) : { segs: f.boundary, origin: f.boundaryOrigin };
     v.setHighlightSegments(segs, { width: 3.5, hidden: 0.3, color: FACE_EDGE, ...(origin ? { origin } : {}) });
   } else if (e) v.setHighlightSegments(e.segs, { width: 4, hidden: 0.3, color: FACE_EDGE, origin: e.segOrigin });
+  else if (h.old) v.setHighlightSegments(h.old.segs, h.old);
   else v.setHighlightSegments(null);
 }
 

@@ -9,6 +9,7 @@ import { h } from './dom';
 import { sceneCounts, schemaSummary, unitLabel, type StepDoc } from './doc';
 import { joinedParts } from './entityid';
 import { formatBytes, formatMs, fmtCount } from './format';
+import { OPEN_ACCEPT } from './files';
 import { clipText, fileSpan, isolateText } from './ftext';
 import { fileValue, fullText } from './fulltext';
 import { FILE_HIDDEN, FILE_SHOWN_NOTE, fileHidden, outsideFiles } from './looks';
@@ -39,8 +40,24 @@ export const partsButton = (pick: () => unknown): HTMLElement => {
   return h('div', { class: 'tree-tools' }, b);
 };
 
-/** 정보 탭 묶음들(패널 본문에 차례로 붙인다). addParts: 모자란 부품 파일을 골라 잇기(556차) */
-export function infoView(d: StepDoc, f: Fmt, addParts?: () => unknown): HTMLElement[] {
+/**
+ * 566차: 견줄 앞 판 고르기. 고르기 상자를 누른 자리에 두고 고르거나 취소하면 거둔다. 손가락 기기는 「파일 열기」처럼 확장자로 거르지 않는다
+ * (휴대폰 파일 앱이 .stp를 모르는 형식으로 보아 흐리게 막는다)
+ */
+export function pickFile(at: HTMLElement, touch: boolean, run: (f: File) => void): void {
+  const input = h('input', { type: 'file', accept: touch ? null : OPEN_ACCEPT, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    input.remove();
+    if (f) run(f);
+  });
+  input.addEventListener('cancel', () => input.remove());
+  at.append(input);
+  input.click();
+}
+
+/** 정보 탭 묶음들(패널 본문에 차례로 붙인다). addParts: 모자란 부품 파일을 골라 잇기(556차), old: 앞 판과 견주기(566차 — touch는 손가락 기기) */
+export function infoView(d: StepDoc, f: Fmt, addParts?: () => unknown, old?: { touch: boolean; compare(f: File): unknown }): HTMLElement[] {
   const out: HTMLElement[] = [];
   const s = d.scene;
   const info = d.info;
@@ -73,7 +90,13 @@ export function infoView(d: StepDoc, f: Fmt, addParts?: () => unknown): HTMLElem
     docRows.push(row('최소', f.pt(b.min)), row('최대', f.pt(b.max)));
   }
   docRows.push(row('삼각형', fmtCount(c.triangles), '놓인 자리를 모두 센 삼각형 수'));
-  out.push(section('문서', h('dl', {}, ...docRows)));
+  let compare: HTMLElement | null = null;
+  if (old && !d.compare) {
+    const b = h('button', { type: 'button', class: 'btn small', title: '앞 판의 STEP 파일을 골라 더해지거나 빠진 부품, 모양이나 자리가 바뀐 부품을 찾습니다.' }, '앞 판과 견주기…');
+    b.addEventListener('click', () => pickFile(compare!, old.touch, (x) => void old.compare(x)));
+    compare = h('div', { class: 'tree-tools' }, b);
+  }
+  out.push(section('문서', h('dl', {}, ...docRows), compare));
 
   const hd = info.header;
   if (hd) {

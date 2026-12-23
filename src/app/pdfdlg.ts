@@ -49,7 +49,7 @@ export function pdfDialogBody(o: DrawOptions, sliced: boolean, save: (how: Proje
       o.how,
       (x) => (o.how = x as ProjectHow),
     ),
-    selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, w, h: t }): [string, string] => [key, w > t ? `${key} 가로` : `${key.slice(0, 2)} 세로`])], o.paper, (x) => (o.paper = x), '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 용지를 씁니다.'),
+    selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, name, w, h: t }): [string, string] => [key, `${name} ${w > t ? '가로' : '세로'}`])], o.paper, (x) => (o.paper = x), '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 A 계열 용지를 씁니다.'),
     selectRow('축척', [['0', '자동(용지에 들어가는 가장 큰 축척)'], ...SCALES.map((s): [string, string] => [String(s), scaleText(s)])], String(o.scale), (x) => (o.scale = Number(x)), '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.'),
     put('중심선·전체 치수', 'notes'),
     put('구멍 표·꼬리표', 'holes', '정면으로 보이는 구멍에 속성 탭과 같은 꼬리표(A1, A2)를 붙이고 위치·지름·깊이를 표에 적습니다. 도면의 글은 영어입니다.'),

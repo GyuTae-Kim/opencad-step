@@ -102,13 +102,15 @@ describe('코어 나눠 받기', () => {
     expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).not.toMatch(/import \{[^}]*\b(?:createDoc|createVisibility|defaultExpanded|step(?:Products|Layers|Pmi|FaceIndex|EdgeIndex|Info))\b[^}]*\} from '\.\/doc'/);
     // 557차: 구멍 표(holesview.ts)와 부품을 더한 뒤 보기 잇기(addedto.ts)도 그 조각에만 — 첫 화면 JS 밖
     for (const m of ['src/app/holesview.ts', 'src/app/addedto.ts']) expect(files.has(join(ROOT, m)), m).toBe(false);
+    // 566차: 앞 판과 견주기의 화면은 파일을 고른 뒤, 셈은 그 워커가 받는다
+    for (const m of ['src/app/compareview.ts', 'src/app/comparejob.ts', 'src/compareparts.ts', 'src/shapesame.ts']) expect(files.has(join(ROOT, m)), m).toBe(false);
     // 558차: 고른 면의 값(faces · measure)과 여러 면 고르기(facepick)도 — 앱 입구에서 닿지 않아 첫 화면 JS가 약 2.5 KB(gzip) 줄었다. 윤곽 DXF는 내보내기 조각에
     // 560차: 단면 성질의 셈(sectionprops)은 내보내기 조각, 보이기(sectionview)는 이 조각
     for (const m of ['faces', 'measure', 'facepick', 'facefacts', 'facedxf', 'outline', 'dxf', 'sectionprops', 'sectionview']) expect(files.has(join(ROOT, `src/app/${m}.ts`)), m).toBe(false);
     expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./addedto', './aim', './bom', './ctxmenu', './docmake', './edges', './entpick', './facepick', './faces', './filename', './gpucontext', './hipaint', './holesview', './imagedlg', './infoview', './keynav', './keysnap', './looks', './measure', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './sectionview', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
     // 66차: 부품 겉모습 걸기(looks.ts LookSync)도 그 조각에만 — 앱은 뷰어를 만든 뒤 조각에서 만들고, 반투명 보기 판정(translucentView)은 doc.ts에서
     expect(files.has(join(ROOT, 'src/app/looks.ts'))).toBe(false);
-    expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, \{/);
+    expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, d\.compare\?\.looks\(inp\) \?\? inp\);/);
     // 뷰 큐브 면 글(코어 viewcube — 0.44.0 손가락 큐브로 커짐)은 61차부터 이 조각에서 받아 앱이 바꾼다(첫 화면 번역층은 가져오지 않는다)
     expect(core).not.toContain('viewcube');
     const appText = readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8');
@@ -273,7 +275,7 @@ describe('코어 나눠 받기', () => {
     const ensure = app.indexOf('core = await loadViewerCore();');
     expect(ensure).toBeGreaterThan(0);
     expect(app.indexOf('this.panel.kit = core;', ensure)).toBeGreaterThan(ensure);
-    expect(readFileSync(join(ROOT, 'src/app/viewerkit.ts'), 'utf8')).toMatch(/^export \{ checkMeshes, footView, interferenceLabel, interferenceView, layersView \} from '\.\/panelview';$/m);
+    expect(readFileSync(join(ROOT, 'src/app/viewerkit.ts'), 'utf8')).toMatch(/^export \{ checkMeshes, footView, growList, interferenceLabel, interferenceView, layersView \} from '\.\/panelview';$/m);
     // 조각이 주는 것은 그 모듈의 함수 그대로
     const m = await import('../../src/app/viewerkit');
     const own = await import('../../src/app/panelview');

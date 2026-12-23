@@ -122,6 +122,8 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/project.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 562차 투영도)'],
   ['src/app/sectioncut.ts', 'const from = turn(origin ?? [0, 0, 0]).map((v, k) => v + M[12 + k]!) as V3;', '그물 그리기 원점(셈 값 — 559차 단면 윤곽)'],
   ['src/quadric.ts', 'const from = g.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 559차)'],
+  ['src/app/comparejob.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 566차 겹쳐 그릴 앞 판의 형상)'],
+  ['src/compareparts.ts', 'base.set(table, (b = src ? bodyShape(src.job, meta.faceTables![table]!, origins.get(table) ?? [0, 0, 0], src.k * mm, mm) : null));', '그물 그리기 원점(셈 값 — 566차 같은 면 표의 그물들이 함께 쓰는 원점)'],
   ['src/app/holetable.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 564차 구멍 자리를 형상 좌표로)'],
   ['src/app/interference.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/interference.ts', 'const o = w.mesh!.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 546차 면 표의 원점을 세계 좌표로)'],

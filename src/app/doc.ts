@@ -3,6 +3,7 @@
  */
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { JoinedPart, StepHeader } from '../part21';
+import type { CompareView } from './compareview';
 import type { StepEdgeTable, StepFaceTable, StepMeta, StepPmiPresentation, StepPmiSemantic, StepProductNode, StepSavedView } from '../scene';
 import type { MeasureRecord } from './export';
 import type { InterferenceResult } from './interference';
@@ -20,7 +21,7 @@ import { NO_LAYER, type Visibility } from './visibility';
 export * from './docmake';
 
 export type ProductNode = StepProductNode;
-export type PanelTab = 'tree' | 'props' | 'layers' | 'pmi' | 'info';
+export type PanelTab = 'tree' | 'props' | 'layers' | 'pmi' | 'info' | 'cmp';
 
 /** 화면용 레이어(meta.layers) */
 export interface DocLayer {
@@ -155,6 +156,8 @@ export interface StepDoc {
       })
     | null;
   panelTab: PanelTab;
+  /** 566차: 앞 판과 견주는 중(견주기 탭 · 3D 색 — compareview.ts) */
+  compare?: CompareView;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

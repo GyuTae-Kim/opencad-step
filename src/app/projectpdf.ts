@@ -201,7 +201,7 @@ function blank(p: Paper, r: Job, ask: SheetAsk, scale: number, sheet: string): P
   };
   if (sheet) cell(14, 'Sheet', sheet);
   cell(25, 'Date', ask.date);
-  cell(14, 'Paper', p.key.slice(0, 2));
+  cell(14, 'Paper', p.name);
   if (r.how === 'third' || r.how === 'first') method(page, cell(23, '', ''), y0 + TITLE / 2, r.how === 'third');
   cell(12, 'Unit', UNIT[r.units] || '-');
   cell(22, 'Scale', scaleText(scale));

@@ -818,9 +818,9 @@ describe('app.ts 길(108차 — 106차 sceneSnap을 코어 알림 하나로)', (
     expect(app.match(/onMeasureHoverChange\(/g)).toHaveLength(1);
     expect(app).toMatch(/\n\s*v\.onMeasureHoverChange\(\(\) => v\.measureMode && this\.showHoverSnap\(\)\);\n/);
     const sites: Record<string, string> = {
-      applyVisibility: 'private applyVisibility(ids?: readonly string[]): void {',
+      applyVisibility: 'applyVisibility(ids?: readonly string[]): void {',
       setGroupVisible: 'setGroupVisible(group: string, on: boolean): void {',
-      applyLooks: 'private applyLooks(): void {',
+      applyLooks: 'applyLooks(): void {',
       syncSection: 'private syncSection(st: SectionState | null): void {',
       syncMeasureSnap: 'private syncMeasureSnap(): void {',
       fetchFaceSurfaces: 'private fetchFaceSurfaces(d: StepDoc): void {',

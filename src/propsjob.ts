@@ -65,6 +65,8 @@ export interface ItemPropsJob {
   diag: number;
   /** 현 높이(삼각형으로 구하는 곡면의 어림 오차) */
   chord: number;
+  /** 566차: 조각 다항식 곡면의 토막을 더 나누지 않을 차이(3V 몫). 없으면 반올림에 가까운 한도 — 좌표를 반올림한 파일은 그 한도에 닿지 못해 끝까지 나눈다 */
+  slack?: number;
 }
 
 /** 색인 [from, to)의 삼각형 넓이 */
@@ -121,7 +123,7 @@ export function facetDeviation(surf: Surface, P: ArrayLike<number>, I: ArrayLike
  * 해석적 곡면 면의 흐름 값(massprops.ts faceFlux)을 out에: 매개변수 공간 다각형의 토막이 모서리 다각선의 이웃한 두 점이면
  * 그 모서리 곡선(매개변수가 없으면 두 점 사이 직선)으로, 아니면 매개변수 공간 직선으로 적분한다. 못 하면 NaN(out은 그대로), 하면 어림 오차
  */
-function surfaceFaceFlux(f: FaceFluxJob, surf: Surface, polys: FacePolygon[], c: V3, size: number, out: Float64Array): number {
+function surfaceFaceFlux(f: FaceFluxJob, surf: Surface, polys: FacePolygon[], c: V3, size: number, out: Float64Array, slack?: number): number {
   const at = new Map<V3, [LoopEdge, number][]>();
   for (const l of f.loopEdges)
     for (const e of l)
@@ -146,7 +148,7 @@ function surfaceFaceFlux(f: FaceFluxJob, surf: Surface, polys: FacePolygon[], c:
   const tmp = new Float64Array(FLUX);
   let bound: number;
   try {
-    bound = faceFlux(surf, polys, c, seg, tmp, size);
+    bound = faceFlux(surf, polys, c, seg, tmp, size, slack);
   } catch {
     return NaN;
   }
@@ -193,7 +195,7 @@ export function faceProps(job: ItemPropsJob, fi: number, out: Float64Array | nul
   let bound = 0;
   if (out) {
     const triBound = () => (surf.planar ? 0 : f.uv ? facetDeviation(surf, job.P, job.I, t0 * 3, t1 * 3, job.vStart[fi]!, f.uv) : facet * job.chord);
-    let b = integrableSurface(surf) && f.polys ? surfaceFaceFlux(f, surf, f.polys, job.c, job.diag, out) : NaN;
+    let b = integrableSurface(surf) && f.polys ? surfaceFaceFlux(f, surf, f.polys, job.c, job.diag, out, job.slack) : NaN;
     // 조각 다항식 곡면은 곡선이 곡면에서 멀거나(되짚기 실패 포함) 유리 곡면 어림 오차가 크면 삼각형 쪽이 나을 수 있다 — 어림 오차가 작은 쪽
     let tb = NaN;
     if (Number.isFinite(b) && splineSurface(surf)) {
@@ -308,6 +310,11 @@ export class MassPropsJob {
   /** 값을 받을 면 표 번호(장면의 meta.faceTables) */
   tables(): number[] {
     return this.items.flatMap((x) => x.tables.map((t) => t.index));
+  }
+
+  /** 566차: 면 표 번호 → 적분 거리와 장면 단위로 바꾸는 배율(두 파일 견주기가 면마다 다시 셈한다) */
+  sources(): Map<number, { job: ItemPropsJob; k: number }> {
+    return new Map(this.items.flatMap((x) => x.tables.map((t) => [t.index, { job: x.item, k: t.k }] as const)));
   }
 
   get finished(): boolean {

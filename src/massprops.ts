@@ -644,7 +644,7 @@ function addCorner(out: Float64Array, s: Surface, pt: UV, f: Foot, start: boolea
  * (바깥 + 구멍, 점의 p는 경계 3D 점), seg(a, b)는 고리 토막 a → b의 경계 곡선(없으면 매개변수 공간 직선 — 이음선·극선·정의역 끝).
  * 고리 방향은 넓이 부호로 맞춘다(바깥 반시계, 구멍 시계). 돌려주는 값은 부피 어림 오차(곡선이 곡면에서 떨어진 만큼), 못 하면 NaN
  */
-export function faceFlux(s: Surface, polys: readonly Polygon[], c: V3, seg: (a: UV, b: UV) => Seg | null, out: Float64Array, size = 1): number {
+export function faceFlux(s: Surface, polys: readonly Polygon[], c: V3, seg: (a: UV, b: UV) => Seg | null, out: Float64Array, size = 1, slack = 0): number {
   if (!integrableSurface(s)) return NaN;
   let uref = 0;
   let n = 0;
@@ -655,7 +655,7 @@ export function faceFlux(s: Surface, polys: readonly Polygon[], c: V3, seg: (a: 
     }
   if (!n) return NaN;
   uref /= n;
-  if (splineSurface(s)) return splineFlux(s, polys, c, seg, out, size, uref);
+  if (splineSurface(s)) return splineFlux(s, polys, c, seg, out, size, uref, slack);
   const inner =
     s instanceof PlaneSurface ? planeInner(s, c, uref) : s instanceof RevolutionSurface ? revInner(s, c, uref) : s instanceof ExtrusionSurface ? extrInner(s, c, uref) : rotInner(s as CylinderSurface, c, uref);
   const Pu = s.periodU;
@@ -1294,7 +1294,7 @@ interface CurvePt {
  * nLine점 가우스(비유리면 정확), 모서리 곡선 토막은 곡선 매듭과 (u,v)가 곡면 매듭을 지나는 곳(곡선 위 되짚은 좌표가 매듭 값이 되는 t —
  * 할선법)에서 나눠 가우스로 적분한다. 나눈 토막 안에서는 피적분 함수가 매끄럽다. 유리 곡면은 안쪽 적분·직선 토막의 어림 오차를 더한다
  */
-function splineFlux(s: Surface, polys: readonly Polygon[], c: V3, seg: (a: UV, b: UV) => Seg | null, out: Float64Array, size: number, uHint: number): number {
+function splineFlux(s: Surface, polys: readonly Polygon[], c: V3, seg: (a: UV, b: UV) => Seg | null, out: Float64Array, size: number, uHint: number, slack: number): number {
   const inner = s instanceof BSplineSurface ? bsplineSurfaceInner(s, c, uHint) : extrusionSplineInner(s as ExtrusionSurface, c, uHint, size);
   if (!inner) return NaN;
   const Pu = inner.periodU;
@@ -1303,8 +1303,8 @@ function splineFlux(s: Surface, polys: readonly Polygon[], c: V3, seg: (a: UV, b
   const tinyDev = 1e-12 * size;
   const ruleL = gaussRule(inner.rational ? inner.nLine + RATIONAL_MORE : inner.nLine);
   const ruleE = inner.rational ? gaussRule(inner.nLine + RATIONAL_LESS) : null;
-  /** 곡선 토막 7–15점 차이의 받아들일 한도(3V 몫): 토막 값의 1e-12, 아주 작은 토막은 항목 크기³의 1e-15 */
-  const tolAbs = 1e-15 * size * size * size;
+  /** 곡선 토막 7–15점 차이의 받아들일 한도(3V 몫): 토막 값의 1e-12, 아주 작은 토막은 항목 크기³의 1e-15, 부른 쪽이 준 값(slack) */
+  const tolAbs = Math.max(1e-15 * size * size * size, slack);
   const uSpan = inner.uBreaks[inner.uBreaks.length - 1]! - inner.uBreaks[0]!;
   const tmp = new Float64Array(FLUX);
   let bound = 0;

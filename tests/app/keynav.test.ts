@@ -448,7 +448,7 @@ describe('패널 탭(APG Tabs)과 본문 다시 그리기', () => {
     const app = readFileSync(join(__dirname, '../../src/app/app.ts'), 'utf8');
     const make = /this\.isoText = h\([\s\S]*?this\.isoBar = h\([^\n]*\n/.exec(app)?.[0];
     // 원문 syncIsolate 몸통을 가짜 this로 돌린다(TS 단언 `d!.`만 지움)
-    const body = /\n {2}private syncIsolate\(\): void \{\n([\s\S]*?)\n {2}\}\n/.exec(app)?.[1]?.replace(/\bd!\./g, 'd.');
+    const body = /\n {2}syncIsolate\(\): void \{\n([\s\S]*?)\n {2}\}\n/.exec(app)?.[1]?.replace(/\bd!\./g, 'd.');
     expect(make).toBeTruthy();
     expect(body).toBeTruthy();
     let refreshed = 0;

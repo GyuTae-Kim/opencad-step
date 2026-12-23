@@ -130,7 +130,7 @@ const cut = (re: RegExp): string => {
 const NAME = cut(/\n {2}private selectionName\(d: StepDoc\): string \{\n([\s\S]*?)\n {2}\}\n/);
 const CARD = cut(/const nm = this\.selectionName\(d\);\n\s*(t\.append\(h\('b', \{ class: 'mb-value mb-name'[^\n]*)/);
 const ISO_MAKE = cut(/(this\.isoText = h\([\s\S]*?this\.isoBar = h\([^\n]*\n)/);
-const ISO_SYNC = cut(/\n {2}private syncIsolate\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/\bd!\./g, 'd.');
+const ISO_SYNC = cut(/\n {2}syncIsolate\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/\bd!\./g, 'd.');
 // 537차: 고른 것이 표현 PMI면 selectionName이 부르는 pickLabel(「PMI 이름」, 이름 없으면 「PMI 종류」 — 종류 이름은 뷰어 조각 this.ent)도 app.ts 원문을 잘라 가짜 this에
 const PICK = cut(/\n {2}private pickLabel\(d: StepDoc, ids: readonly string\[\], unit\?: PickUnit\): string \{\n([\s\S]*?)\n {2}\}\n/).replace(/(\w)!\./g, '$1.');
 const pickLabel = new Function('d', 'ids', 'unit', 'isolateText', 'multiLabel', PICK) as (this: object, d: object, ids: readonly string[], unit: string | undefined, ...fns: unknown[]) => string;

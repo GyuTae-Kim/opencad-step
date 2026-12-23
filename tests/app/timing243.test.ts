@@ -82,14 +82,15 @@ const ROWS: Row[] = [
   {
     id: 'A2',
     // 301차: 간섭 검사 워커 파일을 받지 못함 하나 더(6 → 7 — swupdate301)
-    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커·투영도 워커)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
+    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커·투영도 워커·견주기)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
     times: [['warn', 8000]],
     action: '다시 시도',
-    elsewhere: '같은 명령을 다시(내보내기 메뉴·보기 링크 단추·분해 단추·언어 메뉴·간섭 검사 단추)',
+    elsewhere: '같은 명령을 다시(내보내기 메뉴·보기 링크 단추·분해 단추·언어 메뉴·간섭 검사 단추·「앞 판과 견주기…」)',
     verdict: '가',
     // 공유용 HTML로 저장(sharehtml): 공유 모듈을 받지 못함 하나 더(7 → 8 — 다시 시도는 그 저장을 처음부터)
     // 562차: 투영도 워커 파일을 받지 못함 하나 더(8 → 9 — 다시 시도는 그 저장을 처음부터)
-    sites: { [`${APP} fail`]: 9, [`${MAIN} fail`]: 1 },
+    // 566차: 앞 판과 견주기 조각을 받지 못함 하나 더(9 → 10 — 다시 시도는 그 파일과 처음부터)
+    sites: { [`${APP} fail`]: 10, [`${MAIN} fail`]: 1 },
     proof: [
       // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 같은 알림 글 뒤에(offline310) — 자리·시간·동작 그대로
       // 448차: 끝 인자 key(「다시 시도」 기억 열쇠 — 언어 사전은 언어 코드, langretry448)
@@ -418,6 +419,23 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'I4',
+    // 566차: 견주기 탭을 보고 있으면 알림 대신 그 탭의 상태 줄
+    what: '앞 판과 견주기의 끝 · 견주지 못한 까닭(패널이 그 탭을 보이지 않을 때만)',
+    times: [
+      ['info', 9000],
+      ['error', 9000],
+    ],
+    action: null,
+    elsewhere: '견주기 탭의 상태 줄',
+    verdict: '나',
+    sites: { ['src/app/compareview.ts host.toast']: 2 },
+    proof: [
+      ['src/app/compareview.ts', /if \(!seen\) host\.toast\(\['견주지 못했습니다:', \.\.\.this\.failed\], 'error', 9000\);/],
+      ['src/app/compareview.ts', /else host\.toast\(\['앞 판과 견주기:', \.\.\.this\.summary\(\)\], 'info', 9000\);/],
+    ],
+  },
+  {
     id: 'K1',
     // 491차: 잃은 뒤 10초 안에 되찾지 못하면 할 일 안내(info · data-keep — 되찾거나 풀면 닫음, stuckcontext491)를 더해 자리 1 → 2
     what: '그래픽 문맥 잃음·끝내 못 되찾을 때 할 일 안내(data-keep — 되찾으면 닫음)',
@@ -518,13 +536,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 558차: 면 윤곽 DXF의 저장 안내 · 저장하지 않는 까닭(I3)을 더해 90 → 92·읽기만 71 → 73
   // 560차: 단면이 지나는 보이는 부품이 없음(I3)을 더해 92 → 93·읽기만 73 → 74
   // 562차: 투영도의 진행(A10) · 워커를 받지 못함(A2) · 만들지 못함(E3) · 그릴 부품이 없음(W7)을 더해 갈래 23 → 24·93 → 97·동작 든 자리 19 → 21·읽기만 74 → 76
-  it('알림을 띄우는 자리 97이 파일·부르는 꼴마다 갈래 24의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 21·읽기만 76, 어기는 것 0', () => {
+  // 566차: 견주기 조각을 받지 못함(A2) · 견주기 끝 · 견주지 못함(I4)을 더해 갈래 24 → 25·97 → 100·동작 든 자리 21 → 22·읽기만 76 → 78
+  it('알림을 띄우는 자리 100이 파일·부르는 꼴마다 갈래 25의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 22·읽기만 78, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([24, 97, 21, 76]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([25, 100, 22, 78]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
