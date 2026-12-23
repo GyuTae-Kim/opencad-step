@@ -77,6 +77,20 @@ describe('560차 구멍 찾기: 겹쳐 뚫은 구멍', () => {
     expect(find((w) => stacked(w, row({ x: -2, r: 5 }, { x: 2, r: 5 }), [0, 2, 6, 10], (c, l) => (c === 1 ? l === 2 : c > 1 && l > 0)))).toEqual([['Ø10 막힘 겹침 4 | flat', 'Ø10 막힘 겹침 8 | flat'], []]);
   });
 
+  it('가운데 구멍의 양옆 구멍이 서로 다른 깊이로 멈춰도 셋을 저마다 센다', () => {
+    // 가운데 벽은 이웃이 멈춘 높이에서도 끊겨 높이가 셋 · 넷이다. 전에는 셋 다 빠지거나 이웃 구멍을 「키 홈」으로 적었다
+    const three = row({ x: -7, r: 5 }, { x: 0, r: 5 }, { x: 7, r: 5 });
+    const upper = (...from: number[]) => (c: number, l: number, z: readonly number[]): boolean => (c === 0 ? false : c <= 3 ? z[l]! >= from[c - 1]! : z[l]! >= from[c - 4]! || z[l]! >= from[c - 3]!);
+    const at = (z: readonly number[], ...from: number[]) => find((w) => stacked(w, plan, z, (c, l) => upper(...from)(c, l, z)));
+    let plan = three;
+    expect(at([0, 4, 10], 4, 0, 0)).toEqual([['Ø10 관통 겹침 10', 'Ø10 관통 겹침 10', 'Ø10 막힘 겹침 6 | flat'], []]);
+    expect(at([0, 2, 6, 10], 2, 0, 6)).toEqual([['Ø10 관통 겹침 10', 'Ø10 막힘 겹침 4 | flat', 'Ø10 막힘 겹침 8 | flat'], []]);
+    expect(at([0, 2, 6, 10], 0, 2, 6)).toEqual([['Ø10 관통 겹침 10', 'Ø10 막힘 겹침 4 | flat', 'Ø10 막힘 겹침 8 | flat'], []]);
+    // 가운데 벽이 짧은 두 조각이면 조각마다 반원보다 얕아, 끝 구멍이 그것을 둥근 키 홈으로 볼 수 있다
+    plan = row({ x: -6, r: 3.5 }, { x: 3, r: 6 }, { x: 6, r: 5.5 });
+    expect(at([0, 4, 10], 4, 4, 0)).toEqual([['Ø11 관통 겹침 10', 'Ø12 막힘 겹침 6 | flat', 'Ø7 막힘 겹침 6 | flat'], []]);
+  });
+
   it('겹친 카운터보어는 저마다의 구멍 줄에 든다', () => {
     const plan = row({ x: -6, r: 8, pilot: 3 }, { x: 6, r: 8, pilot: 3 });
     // 전에는 「Ø6 관통 6」 둘만 세고 카운터보어와 그 깊이를 빠뜨렸다

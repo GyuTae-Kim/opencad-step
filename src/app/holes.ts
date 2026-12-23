@@ -581,8 +581,8 @@ export function findHoles(s: HoleShape): HoleResult {
   // ── 벽 끝에서 끝까지 홈(키 홈)이 난 구멍(559차): 홈을 사이에 둔 호들을 한 고리로 친다 ──
   /** 축에 수직인 두 높이의 호들(모서리 쪽)과 그 자리 */
   type Band = { z: number; at: number[] };
-  /** 묶음들의 가장 긴 고리에서 호들을 높이로 가른다. 높이가 둘이 아니면 null */
-  const bands = (list: readonly number[], o: V3, a: V3, e: number): [Band, Band] | null => {
+  /** 묶음들의 가장 긴 고리에서 호들을 높이로 가른다. [아래, 위] — 높이가 둘이 아니면 null, ends면 사이의 높이는 버린다 */
+  const bands = (list: readonly number[], o: V3, a: V3, e: number, ends = false): [Band, Band] | null => {
     const out: Band[] = [];
     for (const g of list) {
       let best: Band[] = [];
@@ -608,10 +608,13 @@ export function findHoles(s: HoleShape): HoleResult {
       for (const b of best) {
         const had = out.find((x) => Math.abs(x.z - b.z) <= e);
         if (had) had.at.push(...b.at);
-        else if (out.push(b) > 2) return null;
+        else if (out.push(b) > 2 && !ends) return null;
       }
     }
-    return out.length === 2 ? (out as [Band, Band]) : null;
+    if (out.length < 2) return null;
+    const low = out.reduce((x, b) => (b.z < x.z ? b : x));
+    const high = out.reduce((x, b) => (b.z > x.z ? b : x));
+    return [low, high];
   };
   /** 호들 사이 빈 각들(라디안, 한 바퀴가 되도록) */
   const gaps = (list: readonly number[], o: V3, a: V3): number[] => {
@@ -664,7 +667,7 @@ export function findHoles(s: HoleShape): HoleResult {
             const x = across(i);
             if (x >= 0 && side(x, a)) {
               const b = bands([x], base(x), axis(x), blur(p1(x)));
-              if (!b || half(b[0].at, base(x), axis(x))) return false;
+              if (!b || b.some((q) => half(q.at, base(x), axis(x)))) return false;
             }
           }
           return true;
@@ -707,6 +710,9 @@ export function findHoles(s: HoleShape): HoleResult {
     const [o, a, r] = [base(g0), axis(g0), p1(g0)];
     const wall = bands(list, o, a, blur(r));
     if (!wall || !half(wall[0].at, o, a)) return false;
+    // 한 원기둥이 떨어진 두 조각으로 닿으면 얕은 둥근 홈이 아니라 저쪽 옆도 끊긴 다른 구멍이다
+    const by = [...new Set(list.flatMap((x) => rim.get(x)!.map(across)))].filter((x) => x >= 0 && side(x, a) && !coaxial(x, o, a, r));
+    if (by.some((x, i) => by.some((y, j) => j > i && same(x, y)))) return false;
     const made: Made[] = [{ list, wall }];
     if (!wall.every((end) => reach(end, o, a, r, made, false))) return false;
     settle(made);
@@ -715,7 +721,7 @@ export function findHoles(s: HoleShape): HoleResult {
     return true;
   };
   // 홈이 둘이면 벽도 둘로 나뉜다 — 같은 축 · 반지름 · 높이끼리 모은다
-  const partial = sides.flatMap((g) => (bands([g], base(g), axis(g), blur(p1(g))) ? [{ g, key: place(base(g), axis(g)) }] : [])).sort((x, y) => x.key - y.key);
+  const partial = sides.flatMap((g) => (bands([g], base(g), axis(g), blur(p1(g)), true) ? [{ g, key: place(base(g), axis(g)) }] : [])).sort((x, y) => x.key - y.key);
   const used0 = new Set<number>();
   /** 겹쳐 뚫은 구멍일 수 있는 벽: 끊긴 자리마다 나란한 다른 벽이 막고 있다 */
   interface Overlap {
@@ -729,17 +735,23 @@ export function findHoles(s: HoleShape): HoleResult {
     if (used0.has(g)) return;
     const [o, a, r] = [base(g), axis(g), p1(g)];
     const list = [g];
+    const e = blur(r);
+    const span = (x: number): number[] => bands([x], o, a, e, true)!.map((b) => b.z);
+    const own0 = span(g);
     for (let j = i + 1; j < partial.length && partial[j]!.key - key <= beside; j++) {
       const x = partial[j]!.g;
-      if (!used0.has(x) && same(g, x) && bands([g, x], o, a, blur(r))) list.push(x);
+      if (!used0.has(x) && same(g, x) && span(x).every((z, k) => Math.abs(z - own0[k]!) <= e)) list.push(x);
     }
     if (!keyhole(list)) {
-      const wall = bands(list, o, a, blur(r));
+      const wall = bands(list, o, a, e, true);
       if (!wall || !each(wall[0].at, o, a) || !each(wall[1].at, o, a)) return;
       const own = new Set(wall.flatMap((x) => x.at));
       const on = new Set(list.flatMap((x) => (loops(x), wall.flatMap((b) => b.at.filter((i) => group(sideFace[i]!) === x).map((i) => `${x} ${loopAt[i]}`)))));
-      const mates = new Set(list.flatMap((x) => rim.get(x)!.flatMap((i) => (own.has(i) || !on.has(`${x} ${loopAt[i]}`) ? [] : [across(i)]))));
-      if (!mates.size || ![...mates].every((x) => x >= 0 && side(x, a) && offAxis(base(x), o, a) > near(r))) return;
+      const next = new Set(list.flatMap((x) => rim.get(x)!.flatMap((i) => (own.has(i) || !on.has(`${x} ${loopAt[i]}`) ? [] : [across(i)]))));
+      const mates = new Set([...next].filter((x) => x >= 0 && side(x, a) && offAxis(base(x), o, a) > near(r)));
+      // 이웃 구멍이 벽보다 먼저 멈춘 자리에는 그 바닥이 닿는다
+      const floor = (x: number): boolean => x >= 0 && kind(x) === 'plane' && parallel(axis(x), a) && [...mates].some((m) => rim.get(m)!.some((i) => across(i) === x));
+      if (!mates.size || ![...next].every((x) => mates.has(x) || floor(x))) return;
       const made: Made[] = [{ list, wall }];
       if (wall.every((end) => reach(end, o, a, r, made, true))) overlaps.push({ list, made, mates, ok: true });
     }
@@ -807,8 +819,9 @@ export function findHoles(s: HoleShape): HoleResult {
       let d = 0;
       if (by.length && by.every((x) => side(x, a))) {
         if (by.every((x) => walls.has(x))) return (shared = true);
-        // 반원보다 얕은 둥근 홈
-        if (by.length > 1) return false;
+        // 반원보다 얕은 둥근 홈 — 반원을 넘으면 가리지 못한 다른 구멍이다
+        const b = by.length > 1 ? null : bands(by, base(p), axis(p), blur(p1(p)), true);
+        if (!b || b.some((x) => half(x.at, base(p), axis(p)))) return false;
         const ends0 = upright.map((i) => radial(v3(E, segStart[i >> 1]! * 6), o, a));
         d = ends0.reduce((m, v) => Math.max(m, len(sub(v, ends0[0]!))), 0);
       } else if (by.length === 2 && by.every((x) => kind(x) === 'plane')) d = groove(p, q, g, o, a, r);
