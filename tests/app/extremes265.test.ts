@@ -151,6 +151,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/scene.ts': 1,
       'src/structure.ts': 1,
       'src/surfaces.ts': 1,
+      // 568차: 묶음의 뿌리 찾기(정수 번호 — 저를 가리키면 끝, 좌표에 기대지 않음)
+      'src/facetags.ts': 2,
       // 566차: 매듭 칸을 반씩 찾기(정수 번호 사이가 0이면 끝, 좌표에 기대지 않음)
       'src/shapesame.ts': 1,
       'src/tessellate.ts': 7,

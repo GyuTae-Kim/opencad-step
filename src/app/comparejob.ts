@@ -98,7 +98,7 @@ export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fra
       let job: MassPropsJob | null = null;
       const file = req[side];
       onStep(from, stage);
-      const { scene } = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden }, (j) => (job = j));
+      const { scene } = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, pmiSplit: true }, (j) => (job = j));
       if (!sceneHasGeometry(scene)) throw new ReadFailed(side, '그릴 형상(B-rep·삼각형)을 찾지 못했습니다.', emptyReason(scene));
       cut.push(!!scene.warnings?.some((w) => w === TRUNCATED_WARNING || w.startsWith(OUTSIDE) || w.startsWith(UNREAD) || /^조립 (자리가|깊이가) /.test(w)));
       return { scene, jobs: (job as MassPropsJob | null)?.sources() ?? new Map() };
@@ -144,7 +144,7 @@ export function rowDetail(row: Pick<CompareRow, 'mirror'>, pairs: readonly Chang
   const [{ a, b }] = pairs as [ChangedPair];
   if (row.mirror) return none('mirror');
   if (a.shape.lost || b.shape.lost) return none('lost');
-  const diff = (p: ChangedPair): FaceDiff => diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose)));
+  const diff = (p: ChangedPair): FaceDiff => p.diff ?? diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose)));
   const first = diff(pairs[0]!);
   if (first.why) return none(first.why);
   const like = (x: FaceLine, y: FaceLine): boolean =>

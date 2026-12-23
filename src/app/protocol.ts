@@ -62,6 +62,8 @@ export interface ParseOptions {
   angleTolerance?: number;
   /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(scene.ts StepOptions.hidden). 552차: 변환 쪽은 숨긴 레이어의 그물까지 넣는다(convert/meshjob.ts) */
   hidden?: boolean;
+  /** 568차: 의미 PMI 값의 몫도(scene.ts StepOptions.pmiSplit — 견주기 워커만) */
+  pmiSplit?: boolean;
 }
 
 /** 삼각형 파일 형식(앱 내보내기와 STEP STL 변환 쪽 — export.ts meshesToStl·meshesToObj, 556차 glb.ts meshesToGlb) */

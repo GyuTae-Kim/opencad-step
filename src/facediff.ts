@@ -63,6 +63,8 @@ export interface FaceDiff {
   trims: number;
   /** 앞 모양 → 지금 모양(겹친 자리) */
   T: M4;
+  /** 568차: 짝지은 면들(앞 판, 지금) — 제자리에서 그대로인 면은 넣지 않는다 */
+  links?: [FaceRef[], FaceRef[]][];
   /** 지금 놓인 자리가 아니라 찾은 자리에서 겹쳤다. many면 똑같이 많이 겹치는 자리가 여럿이다 */
   found?: true;
   many?: true;
@@ -244,6 +246,17 @@ function overlaps(pa: Part, a: Piece, pb: Part, b: Piece): boolean {
   return inside(ta, a.g!, tb) || inside(tb, b.g!, ta);
 }
 
+/** 한 구멍의 면들을 같은 곡면끼리 묶어 반지름 차례로 */
+function rings(l: readonly Piece[], tol: number): Piece[][] {
+  const out: Piece[][] = [];
+  for (const p of l) {
+    const had = out.find((x) => onSame(x[0]!.g!, p.g!, tol, 2));
+    if (had) had.push(p);
+    else out.push([p]);
+  }
+  return out.sort((x, y) => x[0]!.g!.r - y[0]!.g!.r || x[0]!.g!.A - y[0]!.g!.A);
+}
+
 /** 이어진 것끼리 묶기 */
 function clusters<T>(list: readonly T[], near: (x: T) => Iterable<T>): T[][] {
   const left = new Set(list);
@@ -347,13 +360,14 @@ export function diffFaces(sa: DiffSide, sb: DiffSide, seats: readonly M4[]): Fac
   }
   if (!best) return none(world, 'pose');
   if (!best.lines.length) return none(best.T, 'none');
-  const { lines, trims, T } = best;
-  return { lines, trims, T, ...(found ? { found } : {}), ...(many && found ? { many } : {}) };
+  const { lines, trims, T, links } = best;
+  return { lines, trims, T, links, ...(found ? { found } : {}), ...(many && found ? { many } : {}) };
 }
 
 interface Result {
   T: M4;
   lines: FaceLine[];
+  links: [FaceRef[], FaceRef[]][];
   trims: number;
   /** 말의 수: 짝을 정하지 못한 것은 저마다 하나 */
   cost: number;
@@ -496,6 +510,10 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
   let tags = sets.length;
 
   const lines: FaceLine[] = [];
+  const links: Result['links'] = [];
+  const link = (old: readonly Piece[], now: readonly Piece[]): void => {
+    links.push([old.map((p) => p.at), now.map((p) => p.at)]);
+  };
   const say = (line: Omit<Partial<FaceLine>, 'now' | 'old'> & { what: FaceWhat }, old: readonly Piece[], now: readonly Piece[]): void => {
     for (const p of [...old, ...now]) p.told = true;
     lines.push({ n: 1, was: [], notes: [], ...line, old: old.map((p) => p.at), now: now.map((p) => p.at) });
@@ -510,7 +528,21 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
         mouth: transformPoint(M, h.mouths[0]!.at), out: normalize(transformDir(M, h.out)), faces: h.faces.flatMap((f) => p.of.get(key([body, f])) ?? []),
       };
     });
-  holeLines(holesOf(a), holesOf(b), near, say);
+  holeLines(holesOf(a), holesOf(b), near, (line, old, now) => {
+    // 같은 구멍의 벽 · 단 · 바닥끼리: 종류가 같고 반지름이 같은 면, 그다음은 좁은 것부터(벽이 아니면 남은 수가 같을 때만)
+    if (!line.op)
+      for (const k of [0, 1, 2, 3, 4]) {
+        let [x, y] = [old, now].map((l) => rings(l.filter((p) => p.g?.k === k), tol)) as [Piece[][], Piece[][]];
+        for (const l of k === 1 ? [...x] : []) {
+          const m = y.find((z) => Math.abs(z[0]!.g!.r - l[0]!.g!.r) <= near);
+          if (!m) continue;
+          link(l, m);
+          [x, y] = [x.filter((z) => z !== l), y.filter((z) => z !== m)];
+        }
+        if (k === 1 || x.length === y.length) for (let i = 0; i < Math.min(x.length, y.length); i++) link(x[i]!, y[i]!);
+      }
+    say(line, old, now);
+  });
   // 구멍의 단 바닥이 앞 판의 윗면 높이에 온 것은 그 면이 남은 것이 아니다(두께 8 → 10, 깊이 2인 단)
   trims = trims.filter(({ a: x, b: y }) => {
     const [p, q] = [x.every((f) => f.told), y.every((f) => f.told)];
@@ -534,6 +566,7 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
   let [ia, ib] = [items(a), items(b)];
   const drop = (l: Item[], gone: ReadonlySet<Item>): Item[] => l.filter((x) => !gone.has(x));
   const pairTag = (x: Item, y: Item): void => {
+    link(x.faces, y.faces);
     for (const p of [...x.faces, ...y.faces]) p.tag = tags;
     tags++;
   };
@@ -713,7 +746,7 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
   if (odd.length) say({ what: 'faces', op: 'rim' }, odd.flatMap((t) => t.a), odd.flatMap((t) => t.b));
 
   const out = merged(lines);
-  return { T, lines: out, trims: trims.reduce((s, t) => s + t.b.filter((p) => !p.told).length, 0), cost: out.reduce((s, l) => s + (l.op === 'seats' ? l.n : 1), 0), hits, enough, holds };
+  return { T, lines: out, links, trims: trims.reduce((s, t) => s + t.b.filter((p) => !p.told).length, 0), cost: out.reduce((s, l) => s + (l.op === 'seats' ? l.n : 1), 0), hits, enough, holds };
 }
 
 const nowSame = (g: Group, h: Group, tol: number, slack: number): boolean => g.k === h.k && onSame(g, h, tol, slack) && areaFit(g, h, 2 * tol) !== DIFFERENT;

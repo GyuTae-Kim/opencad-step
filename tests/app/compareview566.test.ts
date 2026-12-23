@@ -2,6 +2,7 @@
 /**
  * 566차: 실제 앱(jsdom)에서 — 앞 판과 견주기의 화면(src/app/compareview.ts). 셈은 tests/compare566.test.ts.
  * 567차: 모양이 바뀐 줄을 누르면 그 아래에 달라진 면을 적고 그 면만 강조한다(셈은 tests/facediff567.test.ts).
+ * 568차: 치수 · 공차 · 색 · 재질 · 속성이 달라진 것(셈은 tests/attrdiff568.test.ts).
  * 정보 탭에서 파일을 골라 켜고, 줄 · 이전/다음 · 3D로 오가고, 갈래를 끄고, CSV로 저장한다. 끄거나 다른 파일을 열면 켜기 전과 같다. 멈추기와 오류.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
  */
@@ -16,7 +17,9 @@ import type { LookInput } from '../../src/app/looks';
 import type { Panel } from '../../src/app/panel';
 import { translate } from '../../site/i18n.mjs';
 import { blind, bolt, plate, ring4, shift, through, write, type Node } from '../comparecheck';
+import { panel as panelOf, shaft } from '../facecheck';
 import { drilled } from '../holeText';
+import { dress, type Mark, part } from '../speccheck';
 import { cube } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
 import { fastApp } from './idle';
@@ -88,6 +91,25 @@ const NOW = write(kit(...parts('새 고리')));
 const NAMED = write(kit(...parts('링')));
 // 판만 다른 앞 판: 5 mm 짧고, 막힌 구멍이 지름 7이고, 구멍이 하나 더 있다
 const TWO_WAS = write(kit({ name: '판', solid: (w) => drilled(w, [75, 50, 8], [[10, 10, through(3, 8)], [34, 25, blind(3.5, 8, 5)], [70, 40, through(3, 8)], [50, 10, through(2.5, 8)]]) }, ...parts('새 고리').slice(1)));
+
+// 568차: 모양이 같은 판(지름 공차 · 윗면의 평면도와 색)과 축(재질 · 밀도 · 속성), 구멍을 옮긴 판(공차도), 조립에 붙은 치수. 덮개는 그대로다
+const [flatPlate, holed, holedNow] = [45, 45, 48].map((x, i) => panelOf({ size: [60, 40 + 5 * Math.min(i, 1), 10], corner: [0, 0, 0, 0], bores: [{ id: 'a', at: [15, 20], r: 3 }, { id: 'b', at: [x, 25], r: 4 }] })) as [ReturnType<typeof panelOf>, ReturnType<typeof panelOf>, ReturnType<typeof panelOf>];
+const WALL = flatPlate.tags.indexOf('구멍 a');
+const TOP = flatPlate.tags.indexOf('위');
+const spec = (now: boolean): string => {
+  const bore = (tol: [number, number]): Mark => ({ type: 'DIMENSIONAL_SIZE', name: 'diameter', at: ['구멍 a'], value: 6, tol });
+  const flat = (value: number): Mark => ({ type: 'FLATNESS_TOLERANCE', at: ['위'], value });
+  const gap: Mark = { type: 'DIMENSIONAL_LOCATION', name: 'linear distance', at: [`판/${TOP}`, '축/0'], value: now ? 151 : 150 };
+  return write({
+    ...kit(
+      part('판', flatPlate, { marks: [bore(now ? [-0.05, 0.2] : [-0.05, 0.1]), flat(now ? 0.02 : 0.05)], colors: { '': [0.5, 0.5, 0.5], 위: now ? [0, 0, 1] : [1, 0, 0] } }),
+      part('축', shaft({ steps: [[5, 10], [8, 30]] }), { material: now ? 'SUS304' : 'S45C', rho: now ? 7930 : 7850, ...(now ? { items: [['Finish', 'Paint']] } : {}) }, shift(200, 0, 0)),
+      part('구멍판', now ? holedNow : holed, { marks: [flat(now ? 0.02 : 0.05)] }, shift(0, 100, 0)),
+      cap,
+    ),
+    dress: dress({ marks: [gap] }, []),
+  });
+};
 
 describe('566차 실제 앱: 앞 판과 견주기', () => {
   let root: HTMLElement;
@@ -182,6 +204,17 @@ describe('566차 실제 앱: 앞 판과 견주기', () => {
     Object.defineProperty(input, 'files', { value: [new File([text], name)] });
     input.dispatchEvent(new Event('change'));
     await settle();
+  };
+  /** 견주기 탭의 앱 글(least개보다 많다) 가운데 한국어가 남는 것(파일 글은 빼고) */
+  const untold = (least: number): string[] => {
+    const texts = [...document.querySelectorAll('.panel-body')].flatMap((b) => {
+      const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      const out: string[] = [];
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement!.closest('[translate=no]') && /[가-힣]/.test(n.textContent!) && !/[\u2066-\u2069]/.test(n.textContent!)) out.push(n.textContent!);
+      return out;
+    });
+    expect(texts.length).toBeGreaterThan(least);
+    return ['en', 'ja', 'zh-CN', 'de'].flatMap((l) => texts.filter((t) => /[가-힣]/.test(translate(t, l) as string)).map((t) => `${l}: ${t}`));
   };
   /** 켜기 전과 견줄 화면 상태 */
   const state = (): unknown => {
@@ -383,28 +416,125 @@ describe('566차 실제 앱: 앞 판과 견주기', () => {
     await settle();
     expect(saves.at(-1)).toBe('v2-compare.csv');
     const csv = new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()).trimEnd().split('\r\n');
-    expect(csv[0]).toBe('달라진 것,이름 (지금),이름 (앞 판),개수,옮긴 거리 (mm),돌린 각 (°),부피 (앞 판) (mm³),부피 (지금) (mm³),비고');
+    expect(csv[0]).toBe('달라진 것,이름 (지금),이름 (앞 판),개수,옮긴 거리 (mm),돌린 각 (°),부피 (앞 판) (mm³),부피 (지금) (mm³),값 (앞 판),값 (지금),비고');
     expect(csv.slice(1).map((l) => l.replace(/(\d+\.\d)\d+/g, '$1'))).toEqual([
-      expect.stringMatching(/^모양 바뀜,판,판,1,,,(\d+\.\d),\1,$/),
-      '달라진 면,판,판,1,4,,,,구멍 Ø8 mm',
-      '옮김,볼트,볼트,1,25,0,,,',
-      '더해짐,상자,,1,,,,,',
-      '빠짐,,볼트,1,,,,,',
-      '이름 바뀜,새 고리,고리,1,,,,,',
+      expect.stringMatching(/^모양 바뀜,판,판,1,,,(\d+\.\d),\1,,,$/),
+      '달라진 면,판,판,1,4,,,,,,구멍 Ø8 mm',
+      '옮김,볼트,볼트,1,25,0,,,,,',
+      '더해짐,상자,,1,,,,,,,',
+      '빠짐,,볼트,1,,,,,,,',
+      '이름 바뀜,새 고리,고리,1,,,,,,,',
     ]);
     // 달라진 면의 목록까지 펴고, 견주기 탭의 앱 글을 모두 옮긴다(파일 글은 빼고)
     document.querySelector<HTMLButtonElement>('.cmp-row')!.click();
     expect(document.querySelectorAll('.cmp-face')).toHaveLength(1);
-    const texts = [...document.querySelectorAll('.panel-body')].flatMap((b) => {
-      const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
-      const out: string[] = [];
-      for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement!.closest('[translate=no]') && /[가-힣]/.test(n.textContent!) && !/[\u2066-\u2069]/.test(n.textContent!)) out.push(n.textContent!);
-      return out;
-    });
-    expect(texts.length).toBeGreaterThan(28);
-    expect(['en', 'ja', 'zh-CN', 'de'].flatMap((l) => texts.filter((t) => /[가-힣]/.test(translate(t, l) as string)).map((t) => `${l}: ${t}`))).toEqual([]);
+    expect(untold(28)).toEqual([]);
     button('견주기 끄기').click();
     await settle();
+  });
+
+  it('568차: 치수 · 공차 · 색 · 재질 · 속성이 달라진 부품을 줄로 적고, 누르면 무엇이 어떻게 바뀌었는지와 붙은 면을 보인다', async () => {
+    expect(await app.openFile(new File([spec(true)], 'spec2.stp'))).toBe(true);
+    app.togglePanel(true);
+    await settle();
+    const looks = vi.spyOn(app.viewer!, 'setItemLooks');
+    await choose(spec(false), 'spec1.stp');
+    expect(status()).toBe('차이 4건을 찾았습니다. 그대로인 부품은 1개입니다.');
+    expect(list()).toEqual([
+      '모양 바뀜 · 치수·공차 바뀜 / 구멍판 / 부피는 같고 면의 모양이나 자리가 다릅니다. · 달라진 치수·색·속성 1건',
+      '치수·공차 바뀜 / 조립 / 위치 치수 linear distance 150 mm → 151 mm',
+      '치수·공차 바뀜 · 색 바뀜 / 판 / 크기 치수 diameter 공차 +0.1/-0.05 mm → +0.2/-0.05 mm · 외 2개',
+      '재질 바뀜 · 속성 바뀜 / 축 / 재질 S45C → SUS304 · 외 2개',
+    ]);
+    const legend = [...document.querySelectorAll<HTMLLabelElement>('.cmp-opt')].map((x) => plain(x.textContent));
+    expect(legend).toEqual(['모양 바뀜1', '치수·색·속성 바뀜3']);
+    const rows = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.cmp-row')];
+    /** 고른 줄 아래의 목록들 */
+    const lists = (): string[][] => [...document.querySelectorAll('.cmp-faces')].map((b) => [...b.querySelectorAll('.cmp-face')].map((x) => plain(x.textContent).replace(/\s+/g, ' ')));
+    const picked = (): string => plain(document.querySelector('.cmp-face[aria-current]')?.textContent).split(' ').slice(0, 2).join(' ');
+    const lit = (): unknown => [...((app.hi.ranges ?? []) as ReadonlyMap<string, { start: number; count: number }[]>)].map(([id, l]) => {
+      const t = app.doc!.faces!.tables[app.doc!.faces!.tableOf.get(id)!]!.triStart;
+      return [app.doc!.scene.meshes.find((m) => m.id === id)!.name, l.map((r) => [...t].findIndex((v, i) => v === r.start && t[i + 1] === r.start + r.count))];
+    });
+    const over = (): unknown => looks.mock.calls.flatMap(([l]) => [...l]).filter(([id]) => id === 'cmp-now').at(-1)?.[1]?.edgeColor;
+    const press = (name: string, face: number, clicks = 1): void => {
+      const id = idsOf(name)[0]!;
+      const t = app.doc!.faces!.tables[app.doc!.faces!.tableOf.get(id)!]!.triStart;
+      (app as unknown as { pickCb(p: Pick3d | null, e: object): void }).pickCb({ kind: 'mesh', id, index: t[face]!, point: [0, 0, 0] } as Pick3d, { clicks, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false });
+    };
+    // 판: 붙은 면들을 그 갈래의 색으로
+    rows()[2]!.click();
+    await settle();
+    expect(lists()).toEqual([['크기 치수 diameter 공차 +0.1/-0.05 mm → +0.2/-0.05 mm', '평면도 ⏥ 0.05 mm → 0.02 mm', '색 면 1개 #FF0000 → #0000FF']]);
+    expect([at(), lit(), over()]).toEqual(['3 / 4 판', [['판', [WALL, TOP]]], [0.86, 0.12, 0.42, 1]]);
+    expect([...document.querySelectorAll<HTMLElement>('.cmp-swatch')].map((x) => x.style.borderColor)).toEqual(['#ff0000', '#0000ff']);
+    document.querySelectorAll<HTMLButtonElement>('.cmp-face')[0]!.click();
+    expect([picked(), lit()]).toEqual(['크기 치수', [['판', [WALL]]]]);
+    // 3D에서 윗면을 누를 때마다 그 면에 붙은 다음 것으로. 두 번 누르기의 둘째 누름은 넘기지 않는다
+    press('판', TOP);
+    const seen = [picked()];
+    press('판', TOP);
+    seen.push(picked());
+    press('판', TOP, 2);
+    seen.push(picked());
+    press('판', TOP);
+    seen.push(picked());
+    expect(seen).toEqual(['평면도 ⏥', '색 면', '색 면', '평면도 ⏥']);
+    // 아무것도 붙지 않은 면이면 다시 모두
+    press('판', 0);
+    expect([picked(), lit()]).toEqual(['', [['판', [WALL, TOP]]]]);
+    // 재질처럼 부품의 것이면 부품을 강조한다
+    rows()[3]!.click();
+    await settle();
+    expect(lists()).toEqual([['재질 S45C → SUS304', '밀도 7.85 g/cm³ → 7.93 g/cm³', '사용자 속성 Finish 더해짐 Paint']]);
+    document.querySelectorAll<HTMLButtonElement>('.cmp-face')[1]!.click();
+    expect([app.hi.ids, picked()]).toEqual([idsOf('축'), '밀도 7.85']);
+    // 조립에 붙은 것: 고른 부품은 없고 걸친 두 부품의 면만
+    rows()[1]!.click();
+    await settle();
+    expect([at(), lit(), app.doc!.selKey]).toEqual(['2 / 4 조립', [['판', [TOP]], ['축', [0]]], null]);
+    // 모양도 바뀐 것: 바뀐 치수와 달라진 면을 두 목록으로. 처음에는 달라진 면을 강조한다
+    rows()[0]!.click();
+    await settle();
+    expect(lists()).toEqual([['평면도 ⏥ 0.05 mm → 0.02 mm'], ['구멍 Ø8 mm 3 mm 옮겨졌습니다.']]);
+    // 상태 칸에는 둘을 더한 수로
+    expect([...document.querySelectorAll('.sr-only[role=status]')].map((x) => plain(x.textContent))).toContain('차이 2건을 찾았습니다.');
+    const hole = holedNow.tags.indexOf('구멍 b');
+    expect([lit(), over()]).toEqual([[['구멍판', [hole]]], [0.56, 0.22, 0.82, 1]]);
+    press('구멍판', TOP);
+    expect([picked(), lit(), over()]).toEqual(['평면도 ⏥', [['구멍판', [TOP]]], [0.86, 0.12, 0.42, 1]]);
+    press('구멍판', hole);
+    expect([picked(), lit(), over()]).toEqual(['구멍 Ø8', [['구멍판', [hole]]], [0.56, 0.22, 0.82, 1]]);
+    expect(untold(28)).toEqual([]);
+    button('차이 목록 CSV로 저장').click();
+    await settle();
+    const csv = new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()).trimEnd().split('\r\n');
+    expect(csv.slice(1).map((l) => l.replace(/(\d+\.\d)\d{3,}/g, '$1'))).toEqual([
+      expect.stringMatching(/^모양 바뀜 · 치수·공차 바뀜,구멍판,구멍판,1,/),
+      '치수·공차 바뀜,구멍판,구멍판,1,,,,,0.05 mm,0.02 mm,평면도 ⏥',
+      '달라진 면,구멍판,구멍판,1,3,,,,,,구멍 Ø8 mm',
+      '치수·공차 바뀜,조립,조립,1,,,,,,,조립에 붙은 것입니다.',
+      '치수·공차 바뀜,조립,조립,1,,,,,150 mm,151 mm,위치 치수 linear distance',
+      '치수·공차 바뀜 · 색 바뀜,판,판,1,,,,,,,',
+      // +로 시작하는 글은 표 프로그램이 식으로 읽지 않게 앞에 '를 둔다(CSV 공통)
+      "치수·공차 바뀜,판,판,1,,,,,'+0.1/-0.05 mm,'+0.2/-0.05 mm,크기 치수 diameter · 공차",
+      '치수·공차 바뀜,판,판,1,,,,,0.05 mm,0.02 mm,평면도 ⏥',
+      '색 바뀜,판,판,1,,,,,#FF0000,#0000FF,색 · 면 1개',
+      '재질 바뀜 · 속성 바뀜,축,축,1,,,,,,,',
+      '재질 바뀜,축,축,1,,,,,S45C,SUS304,재질',
+      '재질 바뀜,축,축,1,,,,,7.85 g/cm³,7.93 g/cm³,밀도',
+      '속성 바뀜,축,축,1,,,,,,Paint,사용자 속성 Finish · 더해짐',
+    ]);
+    // 갈래를 끄면 그 줄들이 빠지고 3D의 색도 거둔다
+    app.selectItems(null, '');
+    await settle();
+    expect(app.doc!.compare!.looks({ dim: null } as LookInput).colors?.size).toBe(3);
+    [...document.querySelectorAll<HTMLLabelElement>('.cmp-opt')][1]!.querySelector('input')!.click();
+    expect([list().length, app.doc!.compare!.looks({ dim: null } as LookInput).colors?.size]).toEqual([1, 1]);
+    looks.mockRestore();
+    button('견주기 끄기').click();
+    await settle();
+    await open();
   });
 
   it('같은 파일이면 달라진 것이 없다고 하고 보기를 그대로 둔다. 다른 파일을 이어서 고를 수 있다', async () => {

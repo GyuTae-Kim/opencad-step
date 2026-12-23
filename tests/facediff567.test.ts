@@ -200,7 +200,7 @@ describe('567차: 놓인 꼴마다의 답', () => {
       const { text, detail, csv } = await shown(many(P(), a), many(B, b));
       got[name] = { text, faces: detail.lines.map((l) => l.now.map((x) => x.join(':')).sort()), dashes: detail.lines.map((l) => l.segs[1] > 0 && l.segs[0] * 6 < detail.edges.length), csv: csv.slice(2) };
     }
-    const face = ['달라진 면', '부품', '부품', 1, '', '', '', ''];
+    const face = ['달라진 면', '부품', '부품', 1, '', '', '', '', '', ''];
     const want = {
       text: ['구멍 Ø8 mm / 구멍 깊이 5 → 6 mm', '구멍 / 지름 6 → 7 mm'],
       faces: [['step-1:7', 'step-1:8', 'step-2:7', 'step-2:8', 'step-3:7', 'step-3:8'], ['step-1:6', 'step-2:6', 'step-3:6']],

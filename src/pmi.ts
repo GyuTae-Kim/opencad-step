@@ -45,6 +45,19 @@ export interface StepPmiSemantic {
   file?: string;
   /** 이 PMI가 가리키는 B-rep 면(ADVANCED_FACE 등)의 STEP 번호 — 모양 측면·GEOMETRIC_ITEM_SPECIFIC_USAGE를 따라간다 */
   faces?: number[];
+  /** 568차(두 파일 견주기만 — semanticPmi의 split): 값 글을 몫마다 가른 것 */
+  split?: PmiSplit;
+}
+
+/** 568차: 의미 PMI 값의 몫 — value 공칭 값(공칭이 없으면 한계 · 기하 공차의 크기 · 데이텀 글자), tol 치수의 한계와 공차, datums 기하 공차의 데이텀 차례 */
+export interface PmiSplit {
+  value: string;
+  tol: string;
+  datums: string;
+  /** tol에 적지 않은 단위(치수 값의 단위 기호) */
+  unit: string;
+  /** 딸린 제품 정의 번호(모르면 0) */
+  owner: number;
 }
 
 const ANNOTATION_TYPES = [
@@ -432,9 +445,13 @@ export function aspectFaces(f: StepFile): (aspect: number) => number[] {
  * (PMI 탭은 보이는 줄만 그린다 — 54차).
  * 417차: 규격 밖 값 — 수가 아닌 측정값(`1.E400`·`$` — 전: 「?」로 말없이), 위가 아래보다 작은 ± 공차(tolerance_value WR1 밖 — 전: 「-0.05/+0.1」),
  * 음수 기하 공차 크기(geometric_tolerance WR1 밖 — 전: 「-0.05 mm」)는 그 값만 빼고(행·이름·면은 둠) onBad로 「읽지 못해 뺀 부분」에 센다.
+ * split이면 줄마다 값의 몫과 주인 제품을 함께 낸다(568차 — 두 파일 견주기).
  */
-export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = () => {}): StepPmiSemantic[] {
+export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = () => {}, split = false): StepPmiSemantic[] {
   const out: StepPmiSemantic[] = [];
+  const parted = (row: StepPmiSemantic, value: string, tol = '', datums = '', unit = ''): void => {
+    if (split) row.split = { value, tol, datums, unit, owner: productDefinitionOf(f, row.stepId) };
+  };
   const facesOf = aspectFaces(f);
   /** 측면들 → 면(빈 것은 빼고) */
   const faces = (...aspects: number[]) => {
@@ -444,6 +461,8 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
   };
   // 치수 → 값(공칭·위아래 한계), 공차
   const dimValue = new Map<number, string>();
+  /** 치수 → [공칭과 덧붙은 글, 한계](split일 때만 쓴다) */
+  const dimParts = new Map<number, [string, string]>();
   /** 치수 → 화면 값의 단위 기호(공칭, 없으면 한계) — 단위가 다른 ± 공차 한계에 단위를 붙이는 데 씀(418차) */
   const dimUnit = new Map<number, string>();
   for (const id of f.idsOfType('DIMENSIONAL_CHARACTERISTIC_REPRESENTATION')) {
@@ -491,6 +510,7 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
     const note = said.map((x) => x.trim()).filter(Boolean).join(', ');
     if (note) v += v ? ` (${note})` : note;
     if (v) dimValue.set(refId(e.args[0]), v);
+    dimParts.set(refId(e.args[0]), [[nominal || range, note && `(${note})`].filter(Boolean).join(' '), nominal && range]);
     if (v && unit) dimUnit.set(refId(e.args[0]), unit);
   }
   const dimTol = new Map<number, string>();
@@ -556,6 +576,8 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       const row: StepPmiSemantic = { kind: 'dimension', type: part.type, name, value, stepId: id };
       const fc = isSize ? faces(refId(part.args[0])) : faces(refId(part.args[2]), refId(part.args[3]));
       if (fc) row.faces = fc;
+      const [said, limits] = dimParts.get(id) ?? ['', ''];
+      parted(row, said, [limits, tol].filter(Boolean).join(' '), '', dimUnit.get(id));
       out.push(row);
     }
   const zoneOf = zones(f, onBad);
@@ -585,6 +607,7 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
         .filter(Boolean);
       const value = [mag, ...letters].filter(Boolean).join(' | ');
       const row: StepPmiSemantic = { kind: 'tolerance', type, name: text(gt[0]), value, stepId: id };
+      parted(row, mag, '', letters.join('|'));
       // 공차 대상(toleranced_shape_aspect): 모양 측면, 또는 치수(그 치수가 가리키는 측면)
       const target = refId(gt[3]);
       const te = target ? f.get(target) : undefined;
@@ -601,6 +624,7 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       if (!e) continue;
       const d = datumOf(e);
       const row: StepPmiSemantic = { kind: 'datum', type: t, name: d.name, value: e.parts ? d.letter : text(e.args[4]), stepId: id };
+      parted(row, row.value);
       const fc = faces(id);
       if (fc) row.faces = fc;
       out.push(row);

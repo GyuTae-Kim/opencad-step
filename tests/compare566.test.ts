@@ -178,7 +178,7 @@ describe('566차: 배치 행렬 · 단위 · 숨긴 형상', () => {
 describe('566차: 아는 손질을 준 무작위 조립', () => {
   it('답과 견준다', () => {
     const seen = new Set<string>();
-    const kinds = { moved: 0, removed: 0, renamed: 0, unknown: 0, added: 0, changed: 0 };
+    const kinds = { moved: 0, removed: 0, renamed: 0, unknown: 0, added: 0, changed: 0, spec: 0 };
     const bad: string[] = [];
     let n = 0;
     // 앞의 다섯이 꼴을 모두 덮고, 나머지는 읽기가 빠른 것(1,420개를 견준 것은 저장소 밖에서 한 번)
@@ -193,7 +193,8 @@ describe('566차: 아는 손질을 준 무작위 조립', () => {
     }
     expect(bad).toEqual([]);
     expect(n).toBe(25);
-    expect(Object.entries(kinds).filter(([, v]) => v < 5)).toEqual([]);
+    // 치수 · 색 · 속성은 손질하지 않았으니 그런 줄은 하나도 없다(568차)
+    expect(Object.entries(kinds).filter(([k, v]) => (k === 'spec' ? v > 0 : v < 5))).toEqual([]);
     const need = [...Object.keys(KINDS), ...[0.05, 1, 10, 400].map((v) => `크기 ${v}`), '빈 이름', '전체 옮김', '옮김', '돌림', '모양', '이름', '뺌', '더함', '볼트 더함', '볼트 뺌', '볼트 모두 바뀜', '앞 inch', '지금 inch', '앞 반올림', '지금 반올림', '앞 층', '지금 층', '앞 좌표에 바로', '지금 좌표에 바로'];
     expect(need.filter((t) => !seen.has(t))).toEqual([]);
   });

@@ -3,16 +3,19 @@
  *
  * - 두 파일은 견주기 워커(compare.worker.ts)가 읽어 견준다. 멈추거나 끄면 그 워커를 끝낸다. 모양이 바뀐 부품이 있으면 견준 뒤에도 남겨, 고른 줄의 달라진 면을 묻는다(567차)
  * - 달라진 면: 고른 줄 아래에 목록으로 적고, 3D에서는 그 부품을 색 없이 옅게 두고 그 면만 갈래 색으로 짙게 덧그린다(강조는 반투명한 부품을 따라 옅어진다). 앞 판의 면은 그 테두리의 점선이다
- * - 색 · 낱말은 OpenCAD SKP 뷰어의 견주기와 같다: 더해짐 파랑 · 빠짐 주황 점선 · 모양 바뀜 보라. 옮김은 이 앱에만 따로 있어 청록이다(부품 하나가 한 줄이라 한 색으로 갈린다)
+ * - 치수 · 공차 · 색 · 재질 · 속성(568차): 견줄 때 함께 셈해 온다. 고른 줄 아래에 바로 적고(comparespec.ts), 붙은 면을 같은 꼴로 강조한다. 모양이 바뀐 줄이면 달라진 면의 목록 위에 둔다
+ * - 색 · 낱말은 OpenCAD SKP 뷰어의 견주기와 같다: 더해짐 파랑 · 빠짐 주황 점선 · 모양 바뀜 보라. 옮김과 치수 · 색 · 속성 바뀜은 이 앱에만 따로 있어 청록과 진분홍이다(부품 하나가 한 줄이라 한 색으로 갈린다)
  * - 지금 문서의 달라진 부품은 그 색으로, 나머지는 「나머지 흐리게」와 같은 흐림으로 둔다(looks.ts). 앞 판의 형상은 그물 셋으로 겹친다: 빠진 부품은 옅은 면과 점선, 바뀐 것과 옮긴 것은 앞 자리의 점선만
  * - 「끄면 켜기 전과 같다」: 켤 때 보이기 · 격리 · 불투명도 · 분해 · 고른 것 · 그리기 방식 · 탭을 갈무리해 두고 끌 때 되돌린다. 카메라는 견주기가 옮긴 자리 그대로일 때만
  */
 import type { CameraState, IndexRange, Mesh3d, RenderMode, Rgba, Viewer3d } from 'opencad-viewer3d';
 import { fitCamera } from 'opencad-viewer3d/camera';
+import type { SpecLine } from '../attrdiff';
 import { type CompareRow, type RowKind, unitMm, type Why } from '../compareparts';
 import type { FaceWhat, Note, SizeName } from '../facediff';
 import type { StepFaceTable } from '../scene';
 import { type CompareDone, type CompareRequest, type CompareResponse, type DetailLine, type DetailRequest, type Layer, type LayerKey, LAYERS, type RowDetail } from './comparejob';
+import { specCells, specKinds, specNodes, specNotes } from './comparespec';
 import type { Fmt } from './display';
 import { lonePick, resetSelection, type StepDoc } from './doc';
 import { h, icon } from './dom';
@@ -60,6 +63,7 @@ const KINDS: readonly { kind: RowKind; label: string; color?: Rgba; dash?: true;
   { kind: 'added', label: '더해짐', color: [0.08, 0.45, 0.95, 1], alpha: 0.75 },
   { kind: 'removed', label: '빠짐', color: [0.92, 0.4, 0.02, 1], dash: true },
   { kind: 'changed', label: '모양 바뀜', color: [0.56, 0.22, 0.82, 1], alpha: 0.6 },
+  { kind: 'spec', label: '치수·색·속성 바뀜', color: [0.86, 0.12, 0.42, 1], alpha: 0.75 },
   { kind: 'moved', label: '옮김', color: [0.02, 0.52, 0.44, 1], alpha: 0.75 },
   { kind: 'renamed', label: '이름 바뀜' },
   { kind: 'unknown', label: '견주지 못함' },
@@ -91,11 +95,12 @@ function rowRanges(list: Uint32Array, total: number, row: number): IndexRange[] 
   return out;
 }
 
-/** 달라진 것(앱 글들). 모양이 바뀐 부품은 옮김 · 이름 바뀜도 함께 */
+/** 달라진 것(앱 글들). 모양이 바뀐 부품은 옮김 · 이름 바뀜도, 치수 · 색 · 재질 · 속성이 바뀐 것은 어느 줄에나 함께 */
 export const rowKinds = (r: CompareRow): string[] => [
-  kindOf(r.kind).label,
+  ...(r.kind === 'spec' ? [] : [kindOf(r.kind).label]),
   ...(r.kind !== 'moved' && r.move ? ['옮김'] : []),
   ...(r.kind !== 'renamed' && r.was !== undefined ? ['이름 바뀜'] : []),
+  ...specKinds(r.spec),
 ];
 
 const named = (s: string): string => isolateText(s) || '(이름 없음)';
@@ -120,6 +125,8 @@ export function rowDetails(r: CompareRow, f: Fmt, mm: number): string[] {
   if (r.hidden) out.push(r.kind === 'added' ? '앞 판에서는 파일이 숨겨 둔 형상입니다.' : '지금 문서에서는 파일이 숨겨 둔 형상입니다.');
   if (r.parts) out.push(`하위 조립의 부품 ${fmtCount(r.parts)}개`);
   if (r.body) out.push('부품에 든 바디 하나의 차이입니다.');
+  if (r.tree) out.push('조립에 붙은 것입니다.');
+  if (r.spec) out.push(`달라진 치수·색·속성 ${fmtCount(r.spec.length)}건`);
   if (r.count > 1) out.push(`놓인 것 ${fmtCount(r.count)}`);
   return out;
 }
@@ -177,13 +184,13 @@ export const faceNotes = (x: RowDetail): string[] => [
   ...(x.trims ? ['이웃한 면이 달라져 테두리만 바뀐 면은 적지 않았습니다.'] : []),
 ];
 
-/** CSV 줄(머리 줄 포함). 달라진 면(faces: 줄 → 답)은 그 부품의 줄 아래에. label은 화면 언어로 옮기는 함수 */
+/** CSV 줄(머리 줄 포함). 달라진 치수 · 색 · 속성과 달라진 면(faces: 줄 → 답)은 그 부품의 줄 아래에. label은 화면 언어로 옮기는 함수 */
 export function compareRows(r: Pick<CompareDone, 'rows'>, f: Fmt, mm: number, label: (ko: string) => string, faces?: ReadonlyMap<number, RowDetail | string>): (string | number)[][] {
   const num = (v: number | undefined, pow = 1): number | string => (v === undefined ? '' : Number((v * (f.factor / mm) ** pow).toPrecision(12)));
   const u = (pow: string): string => (f.unit ? ` (${f.unit}${pow})` : '');
   const [was, now] = ['(앞 판)', '(지금)'].map(label);
   return [
-    [label('달라진 것'), `${label('이름')} ${now}`, `${label('이름')} ${was}`, label('개수'), `${label('옮긴 거리')}${u('')}`, `${label('돌린 각')} (°)`, `${label('부피')} ${was}${u('³')}`, `${label('부피')} ${now}${u('³')}`, label('비고')],
+    [label('달라진 것'), `${label('이름')} ${now}`, `${label('이름')} ${was}`, label('개수'), `${label('옮긴 거리')}${u('')}`, `${label('돌린 각')} (°)`, `${label('부피')} ${was}${u('³')}`, `${label('부피')} ${now}${u('³')}`, `${label('값')} ${was}`, `${label('값')} ${now}`, label('비고')],
     ...r.rows.flatMap((x, k) => [[
       rowKinds(x).map(label).join(' · '),
       x.kind === 'removed' ? '' : x.name || label('(이름 없음)'),
@@ -193,14 +200,19 @@ export function compareRows(r: Pick<CompareDone, 'rows'>, f: Fmt, mm: number, la
       x.move ? Number(x.move.angle.toPrecision(12)) : '',
       num(x.volume?.[0], 3),
       num(x.volume?.[1], 3),
-      rowDetails({ kind: x.kind, name: '', count: 1, ids: [], old: [], box: x.box, ...(x.mirror ? { mirror: x.mirror } : {}), ...(x.why ? { why: x.why } : {}), ...(x.hidden ? { hidden: x.hidden } : {}), ...(x.parts ? { parts: x.parts } : {}), ...(x.body ? { body: x.body } : {}) }, f, mm)
+      '',
+      '',
+      rowDetails({ kind: x.kind, name: '', count: 1, ids: [], old: [], box: x.box, ...(x.mirror ? { mirror: x.mirror } : {}), ...(x.why ? { why: x.why } : {}), ...(x.hidden ? { hidden: x.hidden } : {}), ...(x.parts ? { parts: x.parts } : {}), ...(x.body ? { body: x.body } : {}), ...(x.tree ? { tree: x.tree } : {}) }, f, mm)
         .map(label)
         .join(' '),
-    ], ...faceRows(x, faces?.get(k))]),
+    ], ...specCells(x.spec ?? [], f, label).map(([what, n, a, b, note]) => [what, ...names(x), n, '', '', '', '', a, b, note]), ...faceRows(x, faces?.get(k))]),
   ];
+  function names(x: CompareRow): [string, string] {
+    return [x.name || label('(이름 없음)'), (x.was ?? x.name) || label('(이름 없음)')];
+  }
   function faceRows(x: CompareRow, d: RowDetail | string | undefined): (string | number)[][] {
     if (!d) return [];
-    const row = (n: number | '', move: number | undefined, turn: number | undefined, note: string): (string | number)[] => [label('달라진 면'), x.name || label('(이름 없음)'), (x.was ?? x.name) || label('(이름 없음)'), n, num(move), turn ? Number(turn.toPrecision(12)) : '', '', '', note];
+    const row = (n: number | '', move: number | undefined, turn: number | undefined, note: string): (string | number)[] => [label('달라진 면'), ...names(x), n, num(move), turn ? Number(turn.toPrecision(12)) : '', '', '', '', '', note];
     if (typeof d === 'string') return [row('', undefined, undefined, label(d))];
     // 옮긴 거리와 각은 제 칸에 있다
     return [
@@ -244,7 +256,7 @@ export class CompareView {
   /** 줄마다 달라진 면(셈하지 못했으면 까닭 글)과, 기다리는 물음 */
   private readonly faces = new Map<number, RowDetail | string>();
   private readonly waits = new Map<number, { got: Promise<void>; done: () => void }>();
-  /** 지금 차이에서 고른 달라진 면의 줄(−1 = 모두) */
+  /** 지금 차이에서 고른 줄: 치수 · 색 · 속성의 것(specs) 다음에 달라진 면(lines)이 이어진다(−1 = 모두) */
   private face = -1;
   /** 목록의 줄을 보고 있다(휴대폰에서 위의 이전 · 다음으로 온 것이 아니다) */
   private toRow = true;
@@ -253,12 +265,14 @@ export class CompareView {
   private readonly sized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.toRow && this.body?.scrollTop === this.put && this.follow()) : null;
   /** 달라진 면만 덧그리느라 옅게 한 줄(−1 = 없음) */
   private faint = -1;
+  /** 덧그린 면의 부품들 */
+  private painted: string[] = [];
   private turn = 0;
   private saving = false;
-  /** 색을 칠한 지금 문서의 부품 → 줄 */
-  private readonly rowOf = new Map<string, number>();
+  /** 색을 칠한 지금 문서의 부품 → 줄들(앞의 것이 먼저다: 하위 조립째 옮긴 줄과 그 부품의 치수가 바뀐 줄) */
+  private readonly rowOf = new Map<string, number[]>();
   private readonly shown = new WeakMap<StepDoc, number>();
-  private readonly grown = new WeakMap<RowDetail, number>();
+  private readonly grown = new WeakMap<object, number>();
   private body: HTMLElement | null = null;
   private readonly mm: number;
 
@@ -365,8 +379,8 @@ export class CompareView {
     this.light();
     this.mark();
     if (this.toRow) this.follow();
-    // 목록은 말없이 바뀌므로 결과를 상태 칸에도
-    this.host.say(typeof x === 'string' ? x : x.why ? WHYS[x.why] : `차이 ${fmtCount(x.lines.length)}건을 찾았습니다.`);
+    // 목록은 말없이 바뀌므로 결과를 상태 칸에도(위에 적은 치수 · 색 · 속성까지 센다)
+    this.host.say(typeof x === 'string' ? x : x.why ? WHYS[x.why] : `차이 ${fmtCount((this.result?.rows[k]?.spec?.length ?? 0) + x.lines.length)}건을 찾았습니다.`);
   }
   /** 그물의 면 표 */
   private table(id: string): StepFaceTable | undefined {
@@ -376,6 +390,11 @@ export class CompareView {
   private lines(): readonly DetailLine[] {
     const x = this.faces.get(this.at);
     return x && typeof x !== 'string' ? x.lines : [];
+  }
+
+  /** 지금 차이의 달라진 치수 · 색 · 속성 */
+  private specs(): readonly SpecLine[] {
+    return this.result?.rows[this.at]?.spec ?? [];
   }
 
   private progress(fraction: number, stage: string): void {
@@ -436,7 +455,7 @@ export class CompareView {
       selKey: d.selKey, pick: d.pick, body: d.body, items: d.items, face: d.face, faceSel: d.faceSel, edge: d.edge,
       user: [...d.vis.userHidden], layer: [...d.vis.layerHidden], isolated: d.vis.isolated, hi: host.hi, mode: lines ? null : mode,
     } as Kept;
-    r.rows.forEach((x, k) => kindOf(x.kind).color && x.ids.forEach((id) => this.rowOf.set(id, k)));
+    r.rows.forEach((x, k) => kindOf(x.kind).color && x.ids.forEach((id) => (this.rowOf.get(id) ?? this.rowOf.set(id, []).get(id)!).push(k)));
     // 숨긴 부품의 차이도 보이게 모두 켠다. 흐리게 · 불투명도 · 분해도 켜기 전 것은 거둔다
     d.vis.userHidden.clear();
     d.vis.layerHidden.clear();
@@ -472,7 +491,7 @@ export class CompareView {
       for (const id of x.ids) {
         dim.add(id);
         if (k === faint) opacity.set(id, FAINT);
-        if (!on || k === faint) continue;
+        if (!on || k === faint || colors.has(id)) continue;
         colors.set(id, color!);
         if (!opacity.has(id)) opacity.set(id, alpha!);
       }
@@ -484,7 +503,7 @@ export class CompareView {
   /** 덧그린 면의 보이기: 부품을 숨겼거나, 분해해 제자리에 남으면 거둔다(분해하면 부품을 따라가는 강조만 남는다) */
   follows(): void {
     const { d, faint } = this;
-    if (faint >= 0) this.host.viewer?.setItemVisible(NOW, !(d.explode > 0) && this.result!.rows[faint]!.ids.some((id) => d.vis.on(id)));
+    if (faint >= 0) this.host.viewer?.setItemVisible(NOW, !(d.explode > 0) && this.painted.some((id) => d.vis.on(id)));
   }
 
   /** 3D에서 누른 것이 달라진 부품이면 그 줄로(앱의 고르기 대신). 겹쳐 그린 앞 판의 형상은 측정 · 면 고르기 중에도 앱에 넘기지 않는다 */
@@ -492,21 +511,27 @@ export class CompareView {
     const r = this.result;
     if (!p || !r) return false;
     const l = LAYERS.find((x) => idOf(x) === p.id);
-    let k = this.rowOf.get(p.id) ?? -1;
+    let k = this.rowOf.get(p.id)?.find((x) => this.colored(r.rows[x]!)) ?? -1;
     if (l) for (let i = 0, { tris } = r.layers![l]; i < tris.length && tris[i]! <= p.index; i += 2) k = tris[i + 1]!;
     const skip = this.host.measuring || this.host.faceMode || !plain;
-    if (k < 0 || skip || !this.colored(r.rows[k]!)) return !!l;
-    if (this.panel.open) this.panel.setTab('cmp');
-    // 지금 차이의 달라진 면을 누르면 그 면의 줄로
-    if (k === this.at && this.here() && !l) {
+    // 지금 차이의 달라진 면이나 달라진 치수 · 색이 붙은 면을 누르면 그 줄로. 한 면에 여럿이면 누를 때마다 다음 것으로
+    const on: number[] = [];
+    if (!l && !skip && this.here()) {
       const table = this.table(p.id);
       const f = table ? faceAt(table, p.index) : -1;
-      const j = this.lines().findIndex((y) => y.now.some(([id, g]) => id === p.id && g === f));
-      if (j >= 0) {
-        this.toFace(j, clicks === 2);
-        this.follow();
-        return true;
-      }
+      const S = this.specs();
+      const has = (y: { now: readonly (readonly [string, number])[] }): boolean => y.now.some(([id, g]) => id === p.id && g === f);
+      this.lines().forEach((y, j) => has(y) && on.push(S.length + j));
+      S.forEach((y, j) => has(y) && on.push(j));
+    }
+    if (skip || (!on.length && (k < 0 || !this.colored(r.rows[k]!)))) return !!l;
+    if (this.panel.open) this.panel.setTab('cmp');
+    if (on.length) {
+      // 두 번 누르기의 둘째 누름은 첫 누름이 고른 것을 그대로 둔다
+      const i = on.indexOf(this.face);
+      this.toFace(on[i < 0 ? 0 : clicks === 2 ? i : (i + 1) % on.length]!, clicks === 2);
+      this.follow();
+      return true;
     }
     this.go(k, clicks === 2);
     this.reveal();
@@ -531,37 +556,46 @@ export class CompareView {
     if (fly) this.fly(x.box, 1 / 16);
     this.mark();
   }
-  /** 고른 줄의 달라진 면 하나로(j가 −1이면 모두) */
+  /** 고른 줄의 달라진 치수 · 색 · 속성이나 달라진 면 하나로 */
   private toFace(j: number, fly = true): void {
     this.face = j;
     this.light();
-    const x = this.lines()[j];
-    if (x && fly) this.fly(x.box, 1 / 200);
+    const S = this.specs();
+    // 붙은 면이 없는 것(재질)은 부품으로
+    const box = j < S.length ? S[j]!.box : this.lines()[j - S.length]!.box;
+    if (fly) this.fly(box ?? this.result!.rows[this.at]!.box, box ? 1 / 200 : 1 / 16);
     this.mark();
   }
-  /** 지금 차이를 3D에: 달라진 면을 알면 그 면과 앞 판의 면 테두리, 아니면 부품과 그 앞 자리 */
+  /** 지금 차이를 3D에: 달라진 면이나 달라진 치수 · 색이 붙은 면을 알면 그 면(과 앞 판의 면 테두리), 아니면 부품과 그 앞 자리 */
   private light(): void {
     const { host } = this;
     const r = this.result!;
     const k = this.at;
     const segs: number[] = [];
-    const lines = this.lines().filter((_, j) => this.face < 0 || j === this.face);
-    if (lines.length) {
-      const { edges } = this.faces.get(k) as RowDetail;
+    const S = this.specs();
+    const lines = this.lines().filter((_, j) => this.face < 0 || S.length + j === this.face);
+    // 모두 볼 때 다른 갈래의 줄은 그 갈래의 것을 보인다
+    const spec = S.filter((l, j) => l.now.length && (this.face < 0 ? r.rows[k]!.kind === 'spec' : j === this.face));
+    const drawn = lines.length > 0 || spec.length > 0;
+    if (drawn) {
       const ranges = new Map<string, IndexRange[]>();
-      for (const l of lines) {
-        for (const [id, f] of l.now) {
-          const t = this.table(id)?.triStart;
-          if (t) (ranges.get(id) ?? ranges.set(id, []).get(id)!).push({ start: t[f]!, count: t[f + 1]! - t[f]! });
-        }
-        for (let i = 6 * l.segs[0]; i < 6 * (l.segs[0] + l.segs[1]); i++) segs.push(edges[i]!);
+      const put = new Set<string>();
+      for (const [id, f] of [...lines, ...spec].flatMap((l): readonly (readonly [string, number])[] => l.now)) {
+        const t = this.table(id)?.triStart;
+        // 한 면에 붙은 여럿
+        if (!t || put.has(`${f}/${id}`)) continue;
+        put.add(`${f}/${id}`);
+        (ranges.get(id) ?? ranges.set(id, []).get(id)!).push({ start: t[f]!, count: t[f + 1]! - t[f]! });
       }
+      for (const l of lines) for (let i = 6 * l.segs[0], { edges } = this.faces.get(k) as RowDetail; i < 6 * (l.segs[0] + l.segs[1]); i++) segs.push(edges[i]!);
       this.lit = { ranges };
+      this.painted = [...ranges.keys()];
       // 빠진 것이면 지금 문서에는 칠할 면이 없다
       if (!ranges.size) host.viewer?.removeMesh(NOW);
       else {
-        host.viewer?.setMesh(this.solid(ranges));
-        host.viewer?.setItemLooks([[NOW, { edgeColor: kindOf('changed').color!, pickable: false }]]);
+        const color = kindOf(spec.length ? 'spec' : 'changed').color!;
+        host.viewer?.setMesh(this.solid(ranges, color));
+        host.viewer?.setItemLooks([[NOW, { edgeColor: color, pickable: false }]]);
       }
     } else {
       for (const l of LAYERS) {
@@ -570,8 +604,8 @@ export class CompareView {
       }
       this.lit = { ids: r.rows[k]!.ids };
     }
-    if (segs.length) this.lit.old = { segs: Float32Array.from(segs), origin: r.origin, ...HERE, ...(lines.length ? { width: RIM } : {}) };
-    if (!lines.length) this.plain();
+    if (segs.length) this.lit.old = { segs: Float32Array.from(segs), origin: r.origin, ...HERE, ...(drawn ? { width: RIM } : {}) };
+    if (!drawn) this.plain();
     else this.faint = k;
     if (this.kept) host.applyLooks();
     host.paint(this.lit);
@@ -582,7 +616,7 @@ export class CompareView {
     this.faint = -1;
   }
   /** 지금 문서 그물의 삼각형 구간들을 한 그물로 */
-  private solid(ranges: ReadonlyMap<string, readonly IndexRange[]>): Mesh3d {
+  private solid(ranges: ReadonlyMap<string, readonly IndexRange[]>, color: Rgba): Mesh3d {
     const { origin } = this.result!;
     const [positions, indices]: number[][] = [[], []];
     for (const m of this.d.scene.meshes)
@@ -600,7 +634,7 @@ export class CompareView {
           indices!.push(j);
         }
       }
-    return { id: NOW, positions: Float32Array.from(positions!), indices: Uint32Array.from(indices!), color: [...kindOf('changed').color!], origin: [...origin], triangleEdges: false };
+    return { id: NOW, positions: Float32Array.from(positions!), indices: Uint32Array.from(indices!), color: [...color], origin: [...origin], triangleEdges: false };
   }
   /** 상자(mm)로 카메라를 옮긴다. 상자는 전체 크기의 least 두 배보다 작아지지 않는다 */
   private fly([lo, hi]: CompareRow['box'], least: number): void {
@@ -715,7 +749,8 @@ export class CompareView {
           h('p', { class: 'hint' }, '부품을 이름, 모양, 자리로 짝지어 견줍니다. 모양은 삼각형이 아니라 면의 식으로 견주어, 다시 내보내 번호나 차례만 바뀐 부품은 같은 것으로 봅니다.'),
           h('p', { class: 'hint' }, '0.003 mm보다 작은 차이는 같은 것으로 봅니다. 닫힌 입체가 아니거나 삼각형으로만 적은 형상은 견주지 못한 것으로 적습니다.'),
           h('p', { class: 'hint' }, '모양이 바뀐 부품을 누르면 달라진 면을 적습니다. 구멍은 속성 탭의 구멍 표와 같은 방법으로 찾습니다.'),
-          h('p', { class: 'hint' }, '색, 재질, 레이어, PMI는 견주지 않습니다.'),
+          h('p', { class: 'hint' }, '치수·공차·데이텀은 붙은 면과 종류로 짝지어 견주고, 파일에 적힌 색·재질·속성도 견줍니다. 단위나 소수 자릿수만 다르게 적은 값은 같은 것으로 봅니다.'),
+          h('p', { class: 'hint' }, '표현 PMI는 개수와 이름만 견줍니다. 레이어, 저장된 보기, 이 앱에서 바꾼 색은 견주지 않습니다.'),
         ),
       );
   }
@@ -736,7 +771,10 @@ export class CompareView {
           key(x.kind),
           h('span', { class: 'cmp-what' }, rowKinds(x).join(' · ')),
           x.name ? fileSpan(x.name, 'cmp-name') : h('span', { class: 'cmp-name' }, '(이름 없음)'),
-          h('small', {}, ...rowDetails(x, host.fmt, this.mm).slice(0, 2).flatMap((t, i) => [i ? ' · ' : null, detail('span', t)])),
+          // 치수 · 색 · 속성만 바뀐 줄은 무엇이 바뀌었는지 첫 것을
+          x.kind === 'spec'
+            ? h('small', {}, ...specNodes(x.spec![0]!, host.fmt, true), ...(x.spec!.length > 1 ? [' · ', detail('span', `외 ${fmtCount(x.spec!.length - 1)}개`)] : []))
+            : h('small', {}, ...rowDetails(x, host.fmt, this.mm).slice(0, 2).flatMap((t, i) => [i ? ' · ' : null, detail('span', t)])),
         );
         b.addEventListener('click', (e) => {
           this.go(k, !(e.detail > 1));
@@ -825,32 +863,44 @@ export class CompareView {
     this.put = body.scrollTop;
   }
 
-  /** 모양이 바뀐 줄 k 아래에 달라진 면의 목록을 두고, 다른 줄의 것은 거둔다(k가 −1이면 모두). 이미 그린 것은 표시만 고친다 */
+  /** 줄 k 아래에 달라진 치수 · 색 · 속성과 달라진 면의 목록을 두고, 다른 줄의 것은 거둔다(k가 −1이면 모두). 이미 그린 것은 표시만 고친다 */
   private faceList(k: number): void {
+    const body = this.body!;
+    const r = k >= 0 ? this.result!.rows[k]! : null;
+    const S = r?.spec ?? [];
     const x = this.faces.get(k);
-    const key = k >= 0 && this.result!.rows[k]!.kind === 'changed' ? `${k}/${x ? 1 : 0}` : '';
-    for (const e of this.body!.querySelectorAll<HTMLElement>('.cmp-faces')) if (e.dataset.of !== key) e.remove();
-    if (!key) return;
-    const row = this.body!.querySelector(`.cmp-row[data-row="${k}"]`);
-    let box = this.body!.querySelector<HTMLElement>('.cmp-faces');
-    if (row && !box) {
-      box = h('div', { class: 'cmp-faces', role: 'group', 'aria-label': '달라진 면', 'data-of': key });
-      row.after(box);
-      this.sized?.observe(box);
+    const keys = [S.length ? `${k}/spec` : '', r?.kind === 'changed' ? `${k}/${x ? 1 : 0}` : ''];
+    for (const e of body.querySelectorAll<HTMLElement>('.cmp-faces')) if (!keys.includes(e.dataset.of!)) e.remove();
+    let last = body.querySelector(`.cmp-row[data-row="${k}"]`);
+    /** 목록 하나: 아직 없으면 만들어 앞의 것 아래에 */
+    const list = (key: string, label: string, fill: (box: HTMLElement) => void): void => {
+      if (!key || !last) return;
+      let box = [...body.querySelectorAll<HTMLElement>('.cmp-faces')].find((e) => e.dataset.of === key);
+      if (!box) {
+        box = h('div', { class: 'cmp-faces', role: 'group', 'aria-label': label, 'data-of': key });
+        last.after(box);
+        this.sized?.observe(box);
+        fill(box);
+      }
+      last = box;
+    };
+    const lines = (of: object, n: number, from: number, bits: (j: number) => (Node | string)[]): Node[] =>
+      growList(of, this.grown, ROWS, Array.from({ length: n }, (_, j) => j), h('ul', { role: 'list' }), (j) => {
+        const b = h('button', { type: 'button', class: 'cmp-face', 'data-face': from + j }, ...bits(j));
+        b.addEventListener('click', (e) => this.toFace(from + j, !(e.detail > 1)));
+        return h('li', {}, b);
+      }, (m) => `처음 ${fmtCount(m)}개만 보입니다.`);
+    list(keys[0]!, '달라진 치수·색·속성', (box) => box.append(...lines(S, S.length, 0, (j) => specNodes(S[j]!, this.host.fmt)), ...specNotes(S).map((t) => detail('p', t, 'hint'))));
+    list(keys[1]!, '달라진 면', (box) => {
       if (!x) box.append(h('p', { class: 'hint' }, '달라진 면을 찾는 중'));
       else if (typeof x === 'string') box.append(h('p', { class: 'hint' }, x));
       else {
-        const line = (l: DetailLine, j: number): HTMLElement => {
-          const bits = faceBits(l, this.host.fmt, this.mm).flatMap(([ko, v], i) => [h(i ? 'small' : 'b', {}, detail('span', ko), v ? ` ${v}` : ''), ' ']);
-          const b = h('button', { type: 'button', class: 'cmp-face', 'data-face': j }, ...bits);
-          b.addEventListener('click', (e) => this.toFace(j, !(e.detail > 1)));
-          return h('li', {}, b);
-        };
-        if (x.lines.length) box.append(...growList(x, this.grown, ROWS, x.lines.map((_, j) => j), h('ul', { role: 'list' }), (j) => line(x.lines[j]!, j), (n) => `처음 ${fmtCount(n)}개만 보입니다.`));
+        const bits = (j: number): (Node | string)[] => faceBits(x.lines[j]!, this.host.fmt, this.mm).flatMap(([ko, v], i) => [h(i ? 'small' : 'b', {}, detail('span', ko), v ? ` ${v}` : ''), ' ']);
+        if (x.lines.length) box.append(...lines(x, x.lines.length, S.length, bits));
         box.append(...faceNotes(x).map((t) => detail('p', t, 'hint')));
       }
-    }
-    for (const b of box?.querySelectorAll<HTMLElement>('.cmp-face') ?? []) {
+    });
+    for (const b of body.querySelectorAll<HTMLElement>('.cmp-face')) {
       if (Number(b.dataset.face) === this.face) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     }

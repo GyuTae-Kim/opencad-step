@@ -11,6 +11,8 @@ import { cone, cube, r, sphere, torus, type P3 } from './stepText';
 /** 좌표에 자리(M)를 곱하고 단위와 소수 자리를 바꿔 적는 글쓴이 */
 export class BakedText extends FreeText {
   bake: M | null = null;
+  /** 마지막에 적은 껍질의 면들 */
+  shell: number[] = [];
   constructor(readonly mm = 1, private readonly points = 0, private readonly ways = 0) {
     super();
   }
@@ -24,6 +26,7 @@ export class BakedText extends FreeText {
   }
   /** 반지름도 단위대로 */
   override add(type: string, args: string): number {
+    if (type === 'CLOSED_SHELL') this.shell = [...args.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
     // 원기둥을 다른 꼴로 적는 글쓴이는 점과 원으로 풀어 적는다 — 거기서 단위를 바꾼다
     if (this.mm === 1 || (this.form && type === 'CYLINDRICAL_SURFACE') || !/^(CIRCLE|CYLINDRICAL_SURFACE|SPHERICAL_SURFACE|TOROIDAL_SURFACE|CONICAL_SURFACE)$/.test(type)) return super.add(type, args);
     const a = args.split(',');
@@ -42,6 +45,8 @@ export interface Node {
   at?: M;
   solid?: (w: BakedText) => number | number[];
   kids?: Node[];
+  /** 568차: 제품을 적은 뒤에 더 적는 것(PMI · 색 · 재질). faces는 그 부품의 면(껍질에 적은 차례), all은 앞서 적은 부품들의 「부품 이름/차례」 → 면 */
+  dress?: (w: BakedText, p: { pd: number; rep: number; item: number }, ctx: number, faces: readonly number[], all: ReadonlyMap<string, number>) => void;
 }
 export interface Form {
   /** 모두 이만큼 크게 */
@@ -61,6 +66,7 @@ export function write(root: Node, o: Form = {}): string {
   const w = new BakedText((o.unit === 'inch' ? 25.4 : 1) / (o.scale ?? 1), ...(o.digits ?? []));
   const ctx = w.context(o.unit);
   const made = new Map<string, Map<unknown, { pd: number; rep: number; origin: number }>>();
+  const all = new Map<string, number>();
   const mix = <T>(l: readonly T[]): T[] => (o.mix ? shuffled(l, o.mix) : [...l]);
   const solidOf = (n: Node): { pd: number; rep: number; origin: number } => {
     const seen = made.get(n.name) ?? made.set(n.name, new Map()).get(n.name)!;
@@ -71,6 +77,9 @@ export function write(root: Node, o: Form = {}): string {
       const s = n.solid!(w);
       [w.bake, w.form] = [null, ''];
       p = w.product(n.name, mix(Array.isArray(s) ? s : [s]), ctx);
+      const faces = [...w.shell];
+      faces.forEach((f, i) => all.set(`${n.name}/${i}`, f));
+      n.dress?.(w, { ...p, item: Array.isArray(s) ? s[0]! : s }, ctx, faces, all);
       seen.set(n.solid, p);
     }
     return p;
@@ -80,6 +89,7 @@ export function write(root: Node, o: Form = {}): string {
     const kids = mix(n.kids).map((k) => ({ k, p: build(k), at: k.at && !(o.flat && k.solid) ? w.ax2(k.at.t, [k.at.R[0][2], k.at.R[1][2], k.at.R[2][2]], [k.at.R[0][0], k.at.R[1][0], k.at.R[2][0]]) : w.ax2([0, 0, 0]) }));
     const p = w.product(n.name, kids.map((k) => k.at), ctx, 'SHAPE_REPRESENTATION');
     kids.forEach(({ k, p: c, at }, i) => w.place(p, c, at, `${k.name}-${i}`));
+    n.dress?.(w, { ...p, item: 0 }, ctx, [], all);
     return { ...p, origin: w.ax2([0, 0, 0]) };
   };
   build(root);
