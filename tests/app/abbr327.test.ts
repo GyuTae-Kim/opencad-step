@@ -115,6 +115,10 @@ const ABBR: Record<string, [Verdict, string]> = {
   // 560차: 3D 구멍 번호 안내의 보기
   A1: ['out', '번호의 보기(「A1, A2처럼 붙입니다」 — 줄인 말이 아님)'],
   A2: ['out', '번호의 보기(위와 같음)'],
+  // 565차: 투영도 PDF — 형식 이름과 용지 크기 이름
+  PDF: ['judge', '형식 이름 — 내보내기 메뉴 「투영도 PDF로 저장…」(DXF와 같은 꼴)'],
+  A4: ['out', '용지 크기 이름(ISO 216 — 프린터 · 문구에 적힌 그대로)'],
+  A3: ['out', '용지 크기 이름(위와 같음)'],
   CPU: ['out', '코어 성능 줄(코어 안)'],
   // STEP STL 변환 쪽 안내(step-stl-converter/index.html)·ZIP 실패 알림
   MTL: ['ok', '「색·재질 파일(MTL)」 — 풀이가 바로 앞(STEP STL 변환 쪽 안내)'],
@@ -279,8 +283,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
     // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
-    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88. 562차: 도면층 이름 둘(ok) 88 → 90. 563차: 도면층 이름 둘(ok) 90 → 92. 564차: 도면층 이름 하나(ok) 92 → 93
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 93, 5, 25, 32, 31]);
+    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88. 562차: 도면층 이름 둘(ok) 88 → 90. 563차: 도면층 이름 둘(ok) 90 → 92. 564차: 도면층 이름 하나(ok) 92 → 93. 565차: PDF(judge)와 용지 이름 A4 · A3(out) 93 → 96
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 96, 5, 25, 33, 33]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

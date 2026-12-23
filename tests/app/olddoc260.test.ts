@@ -124,6 +124,8 @@ const FIELDS: Record<string, Verdict> = {
   checkWorker: '바뀜',
   // 562차: 셈하는 투영도를 멈추는 함수 — 셈이 끝나면 비우고, 새 문서를 올릴 때 멈춰 비운다
   stopDrawing: '바뀜',
+  // 565차: 투영도에 넣을 것과 용지 · 축척(글과 수뿐 — 이 창에서만 기억하고 문서를 품지 않음)
+  draw: '앱',
   entClosest: '고침',
 };
 
@@ -196,9 +198,9 @@ const missing = (rows: [id: string, what: string, proof: [file: string, re: RegE
   rows.flatMap(([id, what, proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`));
 
 describe('260차: 옛 문서 메모리 남음 감사 표', () => {
-  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 59, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses·556차 addTo·558차 faceBar 더함, 558차 faceLook·faceCut 뺌, 559차 surfWait 더함, 562차 stopDrawing 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
+  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 60, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses·556차 addTo·558차 faceBar 더함, 558차 faceLook·faceCut 뺌, 559차 surfWait 더함, 562차 stopDrawing · 565차 draw 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
     const got = classFields(textOf(APP));
-    expect(got.length).toBe(59);
+    expect(got.length).toBe(60);
     expect([...got].sort()).toEqual(Object.keys(FIELDS).sort());
   });
 

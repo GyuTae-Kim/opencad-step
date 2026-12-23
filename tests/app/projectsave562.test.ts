@@ -3,6 +3,7 @@
  * 562차: 실제 앱(jsdom)에서 — 투영도 DXF 저장(내보내기 메뉴의 하위 메뉴), 숨긴 부품 · 켜 둔 단면 · 분해 보기, 오래 걸릴 때의 알림과 「멈추기」, 실패
  * 563차: 중심선 · 전체 치수를 켜고 끄기, 켜 둔 단면의 단면도.
  * 564차: 구멍 표 · 꼬리표를 켜고 끄기, 알림의 문장마다 한 줄.
+ * 565차: 용지와 축척을 고르는 PDF 대화 상자 — 고른 것을 기억하고 DXF 메뉴와 나눠 쓴다.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,8 @@ import { StepApp } from '../../src/app/app';
 import { screenLanguage, setScreenLanguage } from '../../src/app/display';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
-import { projectionDxf, type ProjectRequest } from '../../src/app/projectdxf';
+import type { ProjectRequest } from '../../src/app/projectdxf';
+import { drawProjection } from '../../src/app/projectpdf';
 import { packSceneNormals } from '../../src/app/normals';
 import { projectNote } from '../../src/app/projectrun';
 import { packFaceSurfaces } from '../../src/facesurf';
@@ -19,6 +21,7 @@ import type { FaceSurfaceSet } from '../../src/scene';
 import { readDxf } from '../dxfread';
 import { urn } from '../projectcheck';
 import { drilled } from '../holeText';
+import { isText, readPdf } from '../pdfread';
 import { extrude, FreeText, pts, rect } from '../solids';
 import { StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
@@ -63,7 +66,7 @@ class FakeWorker {
     else if (m.type === 'project') {
       drawn++;
       const req = sent(m) as unknown as ProjectRequest;
-      const go = (): void => say({ id: m.id, type: 'project', result: projectionDxf(req) });
+      const go = (): void => say({ id: m.id, type: 'project', result: drawProjection(req) });
       if (answer === 'hold') {
         held.push({ w: this, go });
         say({ id: m.id, type: 'progress', done: 3, total: 10 });
@@ -366,6 +369,79 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     void app.viewerRef!.setView('front', false);
   });
 
+  it('565차: PDF는 대화 상자에서 그림 · 용지 · 축척을 골라 저장하고, 고른 것은 닫아도 남으며 넣을 것은 DXF 메뉴와 함께 쓴다', async () => {
+    const box = (): HTMLElement | null => document.querySelector<HTMLElement>('dialog.dlg');
+    const rows = (): HTMLSelectElement[] => [...box()!.querySelectorAll<HTMLSelectElement>('.dlg-row select')];
+    const show = async (): Promise<void> => {
+      anchor().click();
+      items().find((b) => name(b) === '투영도 PDF로 저장…')!.click();
+      await vi.waitFor(() => expect(box()).toBeTruthy(), { timeout: 10_000 });
+    };
+    const set = (i: number, v: string): void => {
+      rows()[i]!.value = v;
+      rows()[i]!.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const save = (): void => box()!.querySelector<HTMLButtonElement>('.dlg-actions button')!.click();
+    await open(drilledPlate());
+    await show();
+    expect(plain(box()!.querySelector('.dlg-title')!.textContent)).toBe('투영도 PDF로 저장');
+    expect(rows().map((r) => [r.getAttribute('aria-label'), r.selectedOptions[0]!.textContent, r.options.length])).toEqual([
+      ['그림', '앞·위·오른쪽 — 제3각법', 3], ['용지', '자동', 11], ['축척', '자동(용지에 들어가는 가장 큰 축척)', 16], ['중심선·전체 치수', '넣기', 2], ['구멍 표·꼬리표', '넣기', 2],
+    ]);
+    expect([...rows()[1]!.options].slice(1, 5).map((o) => o.textContent)).toEqual(['A4 가로', 'A4 세로', 'A3 가로', 'A3 세로']);
+    await run(save);
+    expect([box(), saves.at(-1), blobs.at(-1)!.type]).toEqual([null, 'a-3views.pdf', 'application/pdf']);
+    const said = [...toasts().at(-1)!.children[1]!.children].map((x) => plain(x.textContent));
+    expect(said).toEqual([
+      '투영도를 PDF로 저장했습니다: 용지 A4(297 × 210 mm) · 축척 1:1 · 부품 2개.', expect.stringMatching(/^중심선 \d+개와 전체 치수 6개를 넣었습니다\.$/), '구멍 4개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 속성 탭의 구멍 표·3D 번호와 같습니다.',
+    ]);
+    const read = async () => readPdf(new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()));
+    const pdf = await read();
+    expect([pdf.title, pdf.pages.length]).toEqual(['a.stp', 1]);
+    const words = pdf.pages[0]!.marks.flatMap((m) => (isText(m) ? [m.text] : []));
+    // 표제란의 날짜는 오늘(이 기기의 날짜)
+    expect(words[1]).toMatch(/^20\d\d-[01]\d-[0-3]\d$/);
+    expect(words).toEqual(expect.arrayContaining(['a.stp', '1:1', 'Hole table (mm)', 'A1', 'Ø5 Blind 8']));
+    // 고르고 저장하지 않고 닫아도 남는다
+    await show();
+    set(0, 'view');
+    set(1, 'A3P');
+    set(2, '5');
+    set(3, 'off');
+    box()!.querySelector<HTMLButtonElement>('.dlg-close')!.click();
+    void app.viewerRef!.setView('top', false);
+    await show();
+    expect(rows().map((r) => r.value)).toEqual(['view', 'A3P', '5', 'off', 'on']);
+    await run(save);
+    expect(texts().at(-1)).toContain('투영도를 PDF로 저장했습니다: 용지 A3(297 × 420 mm) · 축척 2:1 · 부품 2개. 고른 축척(5:1)으로는 용지에 다 들지 않아, 들어가는 축척(2:1)으로 저장했습니다. 구멍 3개');
+    expect(saves.at(-1)).toBe('a-view.pdf');
+    await menu();
+    expect(items().slice(0, 2).map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    items()[0]!.click();
+    await settle();
+    // 켜고 끄면 메뉴가 다시 열린다
+    items()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(items()).toEqual([]);
+    // 단면도는 단면을 켰을 때만 고를 수 있고, 골라 둔 뒤 끄면 세 그림으로 돌아온다
+    app.setSectionAxis('z');
+    app.viewerRef!.setSectionPosition(5, { world: true });
+    await settle();
+    await show();
+    expect([...rows()[0]!.options].map((o) => o.value)).toEqual(['third', 'first', 'view', 'section']);
+    set(0, 'section');
+    set(2, '0');
+    await run(save);
+    expect(saves.at(-1)).toBe('a-section-view.pdf');
+    expect(texts().at(-1)).toContain('단면도를 PDF로 저장했습니다: 용지 A3(297 × 420 mm) · 축척 2:1 · 자른 부품 1개.');
+    app.setSectionAxis(null);
+    await settle();
+    await show();
+    expect([rows()[0]!.value, rows()[0]!.options.length]).toEqual(['third', 3]);
+    box()!.querySelector<HTMLButtonElement>('.dlg-close')!.click();
+    await open(doc());
+    void app.viewerRef!.setView('front', false);
+  });
+
   it('오래 걸리면 나아간 만큼과 「멈추기」를 보이고, 멈추면 파일 없이 워커를 끝낸다. 다시 부르면 앞의 것을 멈춘다', async () => {
     const n = saves.length;
     held = [];
@@ -435,21 +511,27 @@ describe('562차 실제 앱: 투영도 DXF', () => {
       '이 방향에서 그릴 선이 없어 저장하지 않았습니다.', '투영도의 보이는 선과 숨은 선을 가르는 중입니다.', '투영도 기능을 받지 못했습니다.',
       ...app.exportItems().filter((x) => x.label.includes('투영도')).flatMap((x) => [x.label, x.title!]),
     ];
-    expect(list).toHaveLength(8);
+    expect(list).toHaveLength(10);
     anchor().click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     list.push('투영도 DXF로 저장', ...items().flatMap((b) => [name(b), b.title]));
-    expect(list).toHaveLength(21);
+    expect(list).toHaveLength(23);
     list.push(
       '단면도를 DXF로 저장했습니다: 자른 부품 2개 · 자른 윤곽 3개 · 구멍 1개 · 뒤에 보이는 선 12개 · 크기 100 × 60 mm.', '중심선 7개와 전체 치수 6개를 넣었습니다.',
       '전체 치수 2개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.', '그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.',
       '구멍 7개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 속성 탭의 구멍 표·3D 번호와 같습니다.', '이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', '단면에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.',
       '앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', '기울었거나 가려져 정면으로 보이지 않는 구멍 2개는 넣지 않았습니다.', '닫힌 입체가 아니거나 삼각형 면뿐인 바디 3개는 구멍을 세지 않았습니다.',
+      '투영도를 PDF로 저장했습니다: 용지 A3(420 × 297 mm) · 축척 1:2 · 부품 3개.', '단면도를 PDF로 저장했습니다: 용지 A4(210 × 297 mm) · 축척 2:1 · 자른 부품 3개.', '고른 축척(5:1)으로는 용지에 다 들지 않아, 들어가는 축척(2:1)으로 저장했습니다.',
+      '구멍 표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 3쪽).', '구멍이 촘촘해 꼬리표의 글자 높이를 0.9 mm로 줄였습니다. 더 큰 용지나 축척을 고르면 커집니다.', '단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.',
+      '투영도 PDF로 저장', '그림', '용지', '축척', '자동', '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 용지를 씁니다.', 'A4 가로', 'A0 세로', '자동(용지에 들어가는 가장 큰 축척)', '중심선·전체 치수', '구멍 표·꼬리표', '넣기', '넣지 않기',
+      '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.', '정면으로 보이는 구멍에 속성 탭과 같은 꼬리표(A1, A2)를 붙이고 위치·지름·깊이를 표에 적습니다. 도면의 글은 영어입니다.',
     );
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of list) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
     expect(translate(list[0]!, 'en')).toBe('Projection saved as DXF. Parts: 2 · visible lines: 30 · hidden lines: 4 · size 100 × 60 mm.');
-    expect(translate(list[21]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
-    expect(translate(list[22]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
+    expect(translate(list[23]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
+    expect(translate(list[24]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
+    expect(translate(list[33]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
+    expect(translate('A0 세로', 'de')).toBe('A0 Hochformat');
   });
 
   it('알림의 크기와 차이는 화면 언어의 소수점으로 적고, 맞춘 곡선이 있으면 그 차이보다 잔 자리를 보이지 않는다', () => {

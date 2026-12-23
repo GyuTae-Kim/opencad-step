@@ -265,6 +265,8 @@
   "tests/app/progress350.test.ts": 1768,
   "tests/app/project562.test.ts": 14000,
   "tests/app/projectnotes563.test.ts": 2200,
+  "tests/app/projectpdf565.test.ts": 2300,
+  "tests/app/projectpdfrandom565.test.ts": 7500,
   "tests/app/projectrandom563.test.ts": 5000,
   "tests/app/projectsave562.test.ts": 10200,
   "tests/app/propsfail466.test.ts": 676,

@@ -100,6 +100,9 @@ const SITES: Record<string, Site[]> = {
     ['void this.saveSectionDxf()', 1, 'P17'],
     // 562차: 투영도 DXF — 조각 받기는 exporter, 셈의 거절(워커 오류 · 워커 파일을 받지 못함)은 그 자리의 catch가 알림으로, 건네기는 saveText의 try·catch
     ['void this.saveProjection(how)', 1, 'P17'],
+    // 565차: 투영도 PDF — 대화 상자를 여는 길의 조각 받기는 exporter, 저장은 바로 위와 같은 길
+    ['void this.showPdfDialog()', 1, 'P17'],
+    ['void this.saveProjection(how, true)', 1, 'P17'],
     ['const r = await job.done.catch((e: unknown) => void (e instanceof Event ?', 1, 'P17'],
     ["if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');", 1, 'K', true],
     ['void this.copyViewLink()', 1, 'P17'],

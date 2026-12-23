@@ -1,5 +1,5 @@
 /**
- * 투영도 저장의 화면 쪽(562차 — 내보내기 조각): 보이는 부품과 보는 방향을 투영도 워커(project.worker.ts)에 넘기고, 받은 DXF 글에 알림 글을 붙여 돌려준다.
+ * 투영도 저장의 화면 쪽(562차 — 내보내기 조각): 보이는 부품과 보는 방향을 투영도 워커(project.worker.ts)에 넘기고, 받은 DXF · PDF(565차) 글에 알림 글을 붙여 돌려준다.
  * 오래 걸리면 알림에 나아간 만큼과 「멈추기」를 보인다. 멈추면 워커를 끝내고 파일을 만들지 않는다
  */
 import type { CameraState } from 'opencad-viewer3d';
@@ -12,11 +12,12 @@ import { type FileNote, gapNote, MM, NO_UNIT, short, unitTail } from './facedxf'
 import { fmtCount, fmtPercent } from './format';
 import type { HoleAsk } from './holesheet';
 import type { HoleNode } from './holetable';
+import { PAPERS, scaleText } from './paper';
 import type { ViewFrame } from './project';
 import type { ProjectDone, ProjectHow, ProjectRequest, ProjectResponse } from './projectdxf';
 
-/** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면 */
-export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane'> & { holes?: DisplaySettings };
+/** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면, PDF면 용지와 축척(sheet) */
+export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'sheet'> & { holes?: DisplaySettings };
 
 /** 이보다(ms) 오래 걸리면 알림을 띄운다 */
 const SOON = 400;
@@ -72,25 +73,35 @@ function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene'
 }
 
 /** 받은 결과 → 저장할 파일과 알림 글. aslant면 그림의 가로 · 세로가 축과 나란하지 않은 것(비스듬히 보았거나, 축을 따라 보되 화면을 돌린 것) */
-export function projectNote({ text, size, lines, notes, holes, cut, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
+export function projectNote({ text, size, lines, notes, holes, cut, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
   if (!text) return { notes: [how === 'section' ? '단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.' : '이 방향에서 그릴 선이 없어 저장하지 않았습니다.'] };
   const unit = unitTail(units);
   // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
   const step = 10 ** Math.min(7, Math.max(0, Math.floor(-Math.log10(Math.max(fair.sag, bent.sag)))));
   const [w, t] = size.map((v) => short(fair.n || bent.n ? Math.round(v * step) / step : v));
+  const own = sheet && PAPERS.find((p) => p.key === sheet.paper)!;
+  const paper = own && `${own.key.slice(0, 2)}(${own.w} × ${own.h} mm)`;
   return {
     text,
-    tail: cut ? '-section-view.dxf' : how === 'view' ? '-view.dxf' : '-3views.dxf',
+    tail: `${cut ? '-section-view' : how === 'view' ? '-view' : '-3views'}.${sheet ? 'pdf' : 'dxf'}`,
+    ...(sheet ? { type: 'application/pdf' } : {}),
     notes: [
-      cut
+      sheet
+        ? cut
+          ? `단면도를 PDF로 저장했습니다: 용지 ${paper} · 축척 ${scaleText(sheet.scale)} · 자른 부품 ${fmtCount(cut.parts)}개.`
+          : `투영도를 PDF로 저장했습니다: 용지 ${paper} · 축척 ${scaleText(sheet.scale)} · 부품 ${fmtCount(parts)}개.`
+        : cut
         ? `단면도를 DXF로 저장했습니다: 자른 부품 ${fmtCount(cut.parts)}개 · 자른 윤곽 ${fmtCount(cut.outer)}개 · 구멍 ${fmtCount(cut.holes)}개 · 뒤에 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 크기 ${w} × ${t}${unit}.`
         : `투영도를 DXF로 저장했습니다: 부품 ${fmtCount(parts)}개 · 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 숨은 선 ${fmtCount(lines[2])}개 · 크기 ${w} × ${t}${unit}.`,
-      ...(how === 'view' || cut ? [] : [how === 'third' ? '크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.' : '크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.']),
+      ...(sheet?.asked ? [`고른 축척(${scaleText(sheet.asked)})으로는 용지에 다 들지 않아, 들어가는 축척(${scaleText(sheet.scale)})으로 저장했습니다.`] : []),
+      ...(how === 'view' || cut || sheet ? [] : [how === 'third' ? '크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.' : '크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.']),
       ...(notes ? [notes[0] ? `중심선 ${fmtCount(notes[0])}개와 전체 치수 ${fmtCount(notes[1])}개를 넣었습니다.` : `전체 치수 ${fmtCount(notes[1])}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.`] : []),
       ...(notes && aslant ? ['그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.'] : []),
       ...(holes
         ? [
             ...(holes[0] ? [`구멍 ${fmtCount(holes[0])}개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 속성 탭의 구멍 표·3D 번호와 같습니다.`] : [cut ? '단면에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.' : how === 'view' ? '이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.' : '앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.']),
+            ...(sheet && sheet.pages > 1 ? [`구멍 표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 ${fmtCount(sheet.pages)}쪽).`] : []),
+            ...(sheet?.small ? [`구멍이 촘촘해 꼬리표의 글자 높이를 ${short(sheet.small, 2)} mm로 줄였습니다. 더 큰 용지나 축척을 고르면 커집니다.`] : []),
             ...(holes[1] ? [`기울었거나 가려져 정면으로 보이지 않는 구멍 ${fmtCount(holes[1])}개는 넣지 않았습니다.`] : []),
             ...(holes[2] ? [`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(holes[2])}개는 구멍을 세지 않았습니다.`] : []),
           ]
@@ -99,7 +110,7 @@ export function projectNote({ text, size, lines, notes, holes, cut, fair, bent }
       ...(bent.n ? [`곡선 ${fmtCount(bent.n)}개는 식을 읽지 못했거나 스플라인으로 맞추지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(bent.sag, 2)}${unit}).`] : []),
       ...(cut?.open ? [`윤곽 ${fmtCount(cut.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),
       ...(cut ? gapNote(cut.gap, units) : []),
-      ...(units === 'unknown' ? [NO_UNIT] : []),
+      ...(units === 'unknown' ? [sheet ? '단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.' : NO_UNIT] : []),
     ],
   };
 }
