@@ -174,8 +174,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/holesview.ts', true],
         ['src/app/panelview.ts', true],
       ],
-      // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7
-      errorToasts: [APP, APP, APP, APP, APP, APP, APP, 'src/app/explodetool.ts', PANEL],
+      // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8
+      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/explodetool.ts', PANEL],
       notFailure: [],
       showError: true,
     });

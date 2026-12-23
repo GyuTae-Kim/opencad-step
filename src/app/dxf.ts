@@ -1,6 +1,6 @@
 /**
  * 윤곽(outline.ts) → DXF 글(558차 — 순수, 내보내기 조각). AutoCAD 2000 판(AC1015)의 아스키 DXF로, 직선만의 고리는 닫힌 LWPOLYLINE, 원은 CIRCLE, 호는 ARC, 타원은 ELLIPSE,
- * B-스플라인은 SPLINE, 그 밖의 직선은 LINE이다. 바깥 윤곽은 OUTLINE, 구멍은 HOLES 도면층에 두고 단위는 $INSUNITS로 적는다.
+ * B-스플라인은 SPLINE, 그 밖의 직선은 LINE이다. 바깥 윤곽은 OUTLINE, 구멍은 HOLES 도면층에 두고 단위는 $INSUNITS로 적는다. 투영도(562차)는 도면층과 선종류를 따로 받는다
  * 뼈대(CLASSES · TABLES · BLOCKS · OBJECTS의 칸과 차례)는 같은 저작자의 OpenCAD IFC 뷰어 층 평면 DXF(src/app/dxf.ts — DXF Reference R2000과 OpenCAD DWG 앱 새 도면의 꼴)를
  * 옮겼다. 배치 둘 · 출력 모양 사전까지 두는 것은 그것들이 빠진 R2000 파일을 받지 않는 읽개가 있어서다
  */
@@ -16,6 +16,13 @@ const LAYERS = [
   [HOLE_LAYER, 1],
   [OUTLINE_LAYER, 7],
 ] as const;
+/** 562차: 투영도처럼 도면층을 따로 정하는 그림의 층(dashed면 선종류 HIDDEN, weight는 1/100 mm 선 굵기) */
+export interface DrawLayer {
+  name: string;
+  color: number;
+  dashed?: true;
+  weight: number;
+}
 const CLASSES = [
   ['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'],
   ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'],
@@ -29,8 +36,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차) */
-export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size: P2 }, units: DxfUnits, remark?: string): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차) */
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[]): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -78,6 +85,8 @@ export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size
   const [root, group, layoutDict, modelLayout, paperLayout, mlineDict, mlineStandard, plotSettings, plotStyles, plotNormal] = Array.from({ length: 10 }, handle) as string[] as [string, string, string, string, string, string, string, string, string, string];
   const [w, tall] = o.size;
   const metric = units !== 'inch';
+  /** 선종류 HIDDEN의 [선, 틈] 길이(CAD 기본 선종류 파일의 값 — 미터 6.35 · 3.175, 인치 0.25 · 0.125) */
+  const dash = metric ? [6.35, 3.175] : [0.25, 0.125];
   let vport = '';
   let model = '';
   let paper = '';
@@ -97,7 +106,7 @@ export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size
       const aspect = 1.5;
       for (const [code, v] of [[10, 0], [20, 0], [11, 1], [21, 1], [12, w / 2], [22, tall / 2], [40, Math.max(tall, w / aspect) * 1.1 || 1], [41, aspect]] as const) real(code, v);
     });
-    table('LTYPE', 3, (t) => {
+    table('LTYPE', layers ? 4 : 3, (t) => {
       for (const [name, text] of [['ByBlock', ''], ['ByLayer', ''], ['Continuous', 'Solid line']] as const) {
         record('LTYPE', t, 'AcDbLinetypeTableRecord', name);
         put(3, text);
@@ -105,13 +114,24 @@ export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size
         put(73, 0);
         put(40, '0.0');
       }
+      if (!layers) return;
+      record('LTYPE', t, 'AcDbLinetypeTableRecord', 'HIDDEN');
+      put(3, 'Hidden __ __ __ __');
+      put(72, 65);
+      put(73, 2);
+      real(40, dash[0]! + dash[1]!);
+      for (const v of [dash[0]!, -dash[1]!]) {
+        real(49, v);
+        put(74, 0);
+      }
     });
-    table('LAYER', LAYERS.length, (t) => {
-      for (const [name, color] of LAYERS) {
-        record('LAYER', t, 'AcDbLayerTableRecord', name);
-        put(62, color);
-        put(6, 'Continuous');
-        put(370, -3);
+    const all: readonly { name: string; color: number; dashed?: true; weight?: number }[] = layers ? [{ name: '0', color: 7 }, ...layers] : LAYERS.map(([name, color]) => ({ name, color }));
+    table('LAYER', all.length, (t) => {
+      for (const x of all) {
+        record('LAYER', t, 'AcDbLayerTableRecord', x.name);
+        put(62, x.color);
+        put(6, x.dashed ? 'HIDDEN' : 'Continuous');
+        put(370, x.weight ?? -3);
         put(390, plotNormal);
       }
     });
@@ -162,7 +182,7 @@ export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size
 
   section('ENTITIES', () => {
     for (const loop of o.loops) {
-      const layer = loop.hole ? HOLE_LAYER : OUTLINE_LAYER;
+      const layer = loop.layer ?? (loop.hole ? HOLE_LAYER : OUTLINE_LAYER);
       const entity = (type: string, marker: string): void => {
         put(0, type);
         put(5, handle());
@@ -181,7 +201,7 @@ export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size
         }
       };
       // 직선 · 꺾은선만의 고리는 닫힌 한 도형으로(끝점은 다음 토막의 시작점). 끝까지 이어지지 않은 윤곽(559차 단면)은 열린 채
-      if (loop.segs.every((s) => s.kind === 'line' || s.kind === 'poly')) {
+      if (!loop.layer && loop.segs.every((s) => s.kind === 'line' || s.kind === 'poly')) {
         poly(loop.segs.flatMap((s) => (s.kind === 'line' ? [s.a] : s.kind === 'poly' ? s.pts.slice(0, -1) : [])).concat(loop.open ? [segEnd(loop.segs[loop.segs.length - 1]!)] : []), !loop.open);
         continue;
       }
@@ -339,6 +359,11 @@ export function outlineDxf(o: { loops: readonly (Loop & { open?: true })[]; size
     put(70, INSUNITS[units]);
     put(9, '$MEASUREMENT');
     put(70, metric ? 1 : 0);
+    if (layers) {
+      // 끊긴 선의 길이는 도면을 배치 용지(A3 · ANSI A)에 맞춰 뽑을 때의 것으로(유효 숫자 둘)
+      put(9, '$LTSCALE');
+      real(40, Number(Math.max(w / (metric ? 420 : 11), tall / (metric ? 297 : 8.5)).toPrecision(2)) || 1);
+    }
     put(9, '$PSTYLEMODE');
     put(290, 1);
     put(9, '$HANDSEED');

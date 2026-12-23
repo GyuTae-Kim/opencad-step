@@ -39,6 +39,11 @@ export interface ParamSurface {
   readonly v1?: number;
   readonly periodU?: number;
   readonly periodV?: number;
+  /** 곡면이 안에서 꺾이는 u · v(surfaces.ts) */
+  readonly foldsU?: readonly number[];
+  readonly foldsV?: readonly number[];
+  /** 곡률이 끊기는 u 값 · v 값 */
+  breaks?(): readonly [readonly number[], readonly number[]];
 }
 
 /** 면 하나의 곡면 정의: 형상 항목 좌표의 곡면과, 그물 좌표로 옮기는 배율 k·항목 묶음 원점 origin(그물 좌표 = (항목 좌표 − origin)·k) */

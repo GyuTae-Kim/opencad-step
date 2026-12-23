@@ -63,8 +63,8 @@ export const once = (run: () => unknown) => (e: MouseEvent): void => void (e.det
 const cameFrom = new WeakMap<Element, HTMLElement | null>();
 /** 283차: 시간으로 닫는 알림마다 문서 visibilitychange 듣개(탭 숨김 — 그 알림 시계를 멈추고 다시 건다)를 떼는 함수 — 알림이 빠질 때(drop) 부른다 */
 const offVisible = new WeakMap<Element, () => void>();
-/** 289차: 알림을 닫는 함수 → 그 알림(아직 떠 있는지 — loadFailed가 같은 글 알림을 갈아 끼우지 않게) */
-const toastOf = new WeakMap<() => void, Element>();
+/** 289차: 알림을 닫는 함수 → 그 알림(아직 떠 있는지 — loadFailed가 같은 글 알림을 갈아 끼우지 않게. 562차: 투영도 알림의 나아간 만큼도) */
+export const toastOf = new WeakMap<() => void, Element>();
 /** 289차: 받지 못한 조각 알림의 닫는 함수 → 그 알림 단추가 할 일(떠 있는 동안 같은 글이 또 나면 할 일만 새로 — 약하게 쥔다, 260차) */
 const actOf = new WeakMap<() => void, { label: string; run: () => void }>();
 /** 371차: 끊김 덧붙임(OFFLINE_NOTE)을 달고 띄운 알림 — 연결이 돌아오면 앱이 offlineNoted로 한 번 받아 그 덧붙임을 뗀다(약하게 쥔다 — 260차) */

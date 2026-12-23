@@ -135,6 +135,19 @@ export class Basis {
     this.ders = new Float64Array(3 * p1);
   }
 
+  /** 정의역 안쪽에서 겹수가 times 이상인 매듭 — 기저는 겹수 k인 매듭에서 C^(p−k)라, 차수면 꺾일 수 있는 곳이고 차수 − 1이면 곡률이 끊기는 곳이다 */
+  joints(times = this.p): number[] {
+    const { U, p, n } = this;
+    const out: number[] = [];
+    for (let i = p + 1; i <= n; ) {
+      let j = i;
+      while (j < U.length && U[j] === U[i]) j++;
+      if (U[i]! > this.lo && U[i]! < this.hi && j - i >= times) out.push(U[i]!);
+      i = j;
+    }
+    return out;
+  }
+
   /** 매듭 구간 번호(U[s] ≤ u < U[s+1], 끝은 마지막 유효 구간) */
   span(u: number): number {
     const U = this.U;

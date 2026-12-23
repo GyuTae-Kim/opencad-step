@@ -84,12 +84,15 @@ const CALLS: Record<string, Record<string, number>> = {
     saveFaceDxf: 1,
     // 559차: 내보내기 메뉴 「단면 윤곽 DXF로 저장」
     saveSectionDxf: 1,
+    // 562차: 내보내기 메뉴 「투영도 DXF로 저장…」(세 항목이 한 줄 — V34)
+    saveProjection: 1,
     // 위챗 알림(wechat): 시작·언어 바꿈(V31 — 차례 번호로 마지막 것만 띠를 넣음)
     showWeChat: 2,
     savePng: 1,
     // 551차: 숨긴 형상 안내 알림의 「숨긴 형상도 보이기」(V32)
     showFileHidden: 1,
-    toast: 1,
+    // 562차: 투영도에 그릴 부품이 없음 하나 더(1 → 2)
+    toast: 2,
   },
   [EXPT]: { enterDistance: 1, importFile: 1 },
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 파일을 넣거나 다시 변환할 때 차례 돌리기(Q1 — 돌고 있으면 돌려보냄)
@@ -146,6 +149,11 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   ['V30', '공유용 HTML로 저장 — 메뉴가 닫힌 뒤 시작, 같은 문서일 때만 건넴', ['막음', '살아 있음'], [[APP, /if \(!share \|\| this\.doc !== d\) return;/]]],
   ['V32', '숨긴 형상도 보이기 · 다시 숨기기 — 여는 중이거나 이미 그 상태면 돌려보냄', ['깃발', '멱등'], [[APP, /if \(!src \|\| !d \|\| this\.loading \|\| !!d\.hiddenShown === on\) return;/]]],
   ['V33', '부품표 CSV로 저장 — 부피를 구하는 동안 다시 눌러도 한 번만 저장', ['막음', '깃발'], [[APP, /if \(d\.props\.ended\) return;/]]],
+  // 562차: 셈이 도는 동안 다시 고르면 앞 셈을 멈추고(워커를 끝내고 null로 풂) 새로 — 두 파일이 겹쳐 나오지 않는다
+  ['V34', '투영도 DXF로 저장 — 메뉴가 닫힌 뒤 시작, 다시 고르면 앞 셈을 멈춤', ['막음', '차례'], [
+    [APP, /this\.stopDrawing\?\.\(\);\s*const job = x\.runProjection\(/],
+    ['src/app/projectrun.ts', /stop = \(\) => end\(\(\) => resolve\(null\)\);/],
+  ]],
   ['V31', '위챗 알림 띠 — 시작·언어 바꿈이 겹쳐도 마지막 차례만 띠 하나(앞 띠는 걷고 갈아 끼움)', ['차례'], [[APP, /if \(!m \|\| turn !== this\.wechatSeq\) return;/], [APP, /this\.wechatBar\?\.remove\(\);\s*this\.wechatBar = bar;/]]],
   ['Q1', 'STEP STL 변환 쪽 차례 — 파일 넣기·다시 변환이 겹쳐도 하나씩(돌고 있으면 돌려보내고 도는 고리가 새 파일까지 돈다), 다시 변환·비우기는 차례 번호로 늦은 결과를 버림', ['깃발', '차례'], [
     ['src/convert/queue.ts', /private async pump\(\): Promise<void> \{\s*if \(this\.running\) return;\s*this\.running = true;/],
@@ -170,7 +178,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 40(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 42(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -180,7 +188,7 @@ describe('259차: 연타·재진입 감사 표', () => {
     }
     expect(got).toEqual(CALLS);
     // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33. 551차 숨긴 형상도 보이기 33 → 34. 553차 부품표 CSV 34 → 35. 555차 함께 놓은 파일 35 → 36
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(40);
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(42);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

@@ -291,6 +291,10 @@ const JOINS: Record<string, number> = {
   "app/snap.ts tmpl ' · '": 3,
   // 셈 밖 꼴: 단면 윤곽 DXF 파일 안의 영어 설명 줄 「OpenCAD STEP section: …」(파일 글 — 화면 글이 아니다, 559차)
   "app/sectiondxf.ts tmpl ': '": 1,
+  // 셈 밖 꼴: 투영도 DXF 파일 안의 영어 설명 줄 「OpenCAD STEP projection: …」(파일 글 — 화면 글이 아니다, 562차)
+  "app/projectdxf.ts tmpl ' ('": 1,
+  "app/projectdxf.ts tmpl ', '": 1,
+  "app/projectdxf.ts tmpl ': '": 1,
   // 둠: 표준 뷰 말풍선 키 목록(틀 「표준 뷰 ({0})」의 자리 값)
   "app/toolbar.ts join ' · '": 1,
   // 둠: 스냅 이름 · 만남 자리
@@ -338,12 +342,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 557차: 구멍 표 — 줄 밑 낱말 사이(piece 2), CSV 머리 단위 · 단의 각(tmpl 「 (」 4), 찾는 수(「 / 」 1), 이름표(「 · 」 1) 138 → 146
   // 558차: 고른 면들의 값(piece 3) 146 → 149
   // 559차: 측정 기록의 두 면 사이 값과 단면 윤곽 DXF의 설명 줄(tmpl 2) 149 → 151
-  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 161자리(piece 30·join 31·tmpl 100), 새 자리는 판정과 함께 표에', () => {
+  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161. 562차: 투영도 DXF의 설명 줄(tmpl 3) 161 → 164
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 164자리(piece 30·join 31·tmpl 103), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([30, 31, 100]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([30, 31, 103]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

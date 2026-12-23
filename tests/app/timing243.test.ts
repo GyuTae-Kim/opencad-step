@@ -82,18 +82,20 @@ const ROWS: Row[] = [
   {
     id: 'A2',
     // 301차: 간섭 검사 워커 파일을 받지 못함 하나 더(6 → 7 — swupdate301)
-    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
+    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커·투영도 워커)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
     times: [['warn', 8000]],
     action: '다시 시도',
     elsewhere: '같은 명령을 다시(내보내기 메뉴·보기 링크 단추·분해 단추·언어 메뉴·간섭 검사 단추)',
     verdict: '가',
     // 공유용 HTML로 저장(sharehtml): 공유 모듈을 받지 못함 하나 더(7 → 8 — 다시 시도는 그 저장을 처음부터)
-    sites: { [`${APP} fail`]: 8, [`${MAIN} fail`]: 1 },
+    // 562차: 투영도 워커 파일을 받지 못함 하나 더(8 → 9 — 다시 시도는 그 저장을 처음부터)
+    sites: { [`${APP} fail`]: 9, [`${MAIN} fail`]: 1 },
     proof: [
       // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 같은 알림 글 뒤에(offline310) — 자리·시간·동작 그대로
       // 448차: 끝 인자 key(「다시 시도」 기억 열쇠 — 언어 사전은 언어 코드, langretry448)
       [APP, /return \(e\) => loadFailed\(e, msg, retry, \(m, a, n\) => this\.toast\(n \? \[m, n\] : m, 'warn', 8000, a\), undefined, key\);/],
       [APP, /if \(gone\) this\.fail\('간섭 검사 기능을 받지 못했습니다\.', \(\) => this\.runInterference\(\)\)\(gone\);/],
+      [APP, /e instanceof Event \? this\.fail\('투영도 기능을 받지 못했습니다\.', again\)\(e\) : /],
       // 301차: 다시 열 길(retry)이 없으면 처음부터 새로 고침
       [DOM, /tried\.has\(key\) \|\| !retry \? \{ label: '새로 고침', run: reload \} : \{ label: '다시 시도', run: \(\) => \(tried\.add\(key\), retry\(\)\) \}/],
       [MAIN, /app\.fail\('고른 언어를 받지 못했습니다\.', retry, code\)\(e\)/],
@@ -215,6 +217,17 @@ const ROWS: Row[] = [
     proof: [[PANEL, /if \(err && !\(this\.open && d\?\.panelTab === 'tree'\)\) this\.host\.toast\?\.\(\['검사하지 못했습니다:', err\], 'error', 9000\);/]],
   },
   {
+    // 562차: 투영도를 셈하는 0.4초 뒤에 뜨고 끝나거나 멈추면 닫힌다 — 시간으로는 닫지 않는다(24시간), 문맥을 잃은 알림처럼 다른 알림에 밀리지 않는다(keep)
+    id: 'A10',
+    what: '투영도 진행 알림(끝나면 닫음 — 「멈추기」)',
+    times: [['info', 24 * H]],
+    action: '멈추기',
+    elsewhere: null,
+    verdict: 'keep',
+    sites: { [`${APP} toast`]: 1 },
+    proof: [[APP, /\(msg, stop\) => this\.toast\(msg, 'info', 864e5, \{ label: '멈추기', run: stop \}, true\)/], ['src/app/projectrun.ts', /clearTimeout\(timer\);\s*w\?\.terminate\(\);\s*close\?\.\(\);/]],
+  },
+  {
     id: 'E3',
     // 257차: 파일 내보내기 실패(STL·OBJ·복사 뒤 파일 — app.ts exportFailed, 분해 손질 JSON — explodetool)도 같은 꼴(오류 기본 시간)
     what: '그림 저장·공유·파일 내보내기 실패(기본 시간 — 다른 오류는 9초, 보고 둔 것)',
@@ -222,12 +235,13 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: null,
     verdict: '나',
-    // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글 한 자리 더(4 → 5 — 같은 오류 기본 시간). 553차: 부품표 CSV를 건네지 못함 하나 더(5 → 6)
-    sites: { [`${APP} toast`]: 6, [`${EXPT} host.toast`]: 1 },
+    // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글 한 자리 더(4 → 5 — 같은 오류 기본 시간). 553차: 부품표 CSV를 건네지 못함 하나 더(5 → 6). 562차: 투영도를 만들지 못함 하나 더(6 → 7)
+    sites: { [`${APP} toast`]: 7, [`${EXPT} host.toast`]: 1 },
     proof: [
       [APP, /this\.toast\(code === 'empty' \? '빈 파일은 공유용 HTML로 만들 수 없습니다\.' : code === 'too-large' \? '200 MB보다 큰 파일은 공유용 HTML로 만들 수 없습니다\.' : exportFailed\(e\), 'error'\);/],
       [APP, /this\.toast\(imageSaveFailed\(e\), 'error'\);/g, 2],
       [APP, /this\.toast\(exportFailed\(e\), 'error'\);/g, 3],
+      [APP, /again\)\(e\) : this\.toast\(exportFailed\(e\), 'error'\)\)\);/],
       // 267차: 까닭은 failReason(메모리 꼴은 알기 쉬운 메모리 글 — lowmem267)
       [EXPT, /this\.host\.toast\(`파일로 내보내지 못했습니다: \$\{failReason\(e\)\}`, 'error'\);/],
     ],
@@ -344,10 +358,10 @@ const ROWS: Row[] = [
     elsewhere: '레이어 꺼짐은 레이어 탭·최근 문서는 목록에서 빠짐·클립보드 대신 파일은 저장한 파일, 나머지 없음',
     verdict: '나',
     // 파일 주소로 열기(openurl): 파일 링크 복사의 클립보드 대신 주소 막대·못 함 경고(보기 링크와 같은 꼴) 하나 더(12 → 13)
-    // 551차: PMI 면 · 레이어 꺼짐 경고 둘을 toastHidden 하나로(13 → 12 — 숨긴 형상 안내가 들면 A8). 556차: 함께 공유한 파일을 찾지 못함(openShared) 하나 더(12 → 13)
-    sites: { [`${APP} toast`]: 13, [`${EXPT} host.toast`]: 1 },
+    // 551차: PMI 면 · 레이어 꺼짐 경고 둘을 toastHidden 하나로(13 → 12 — 숨긴 형상 안내가 들면 A8). 556차: 함께 공유한 파일을 찾지 못함(openShared) 하나 더(12 → 13). 562차: 투영도에 그릴 부품이 없음 하나 더(13 → 14)
+    sites: { [`${APP} toast`]: 14, [`${EXPT} host.toast`]: 1 },
     proof: [
-      [APP, /, 'warn'\);/g, 12],
+      [APP, /, 'warn'\);/g, 13],
       [APP, /this\.toast\(`클립보드를 쓸 수 없어 \$\{what\}을\(를\) 파일로 저장했습니다\.`, 'warn', 3500, undefined, false, true\);/],
       [EXPT, /this\.host\.toast\('내보낼 분해 손질이 없습니다\.', 'warn'\);/],
     ],
@@ -474,6 +488,8 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
   'src/app/holesview.ts': [['redraw', '카메라가 멈춘 뒤 구멍 번호 다시 고르기(560차)', false]],
   'src/app/keynav.ts': [['() =>', '초점 되찾기(다음 차례)', false]],
   [PANEL]: [['() =>', '거르기 칸 늦춤(친 글로 다시 그림)', false]],
+  // 562차: 투영도 셈이 0.4초를 넘기면 진행 알림을 띄움(닫지 않음 — 끝나거나 멈추면 지움)
+  'src/app/projectrun.ts': [['() =>', '투영도 진행 알림 띄우기', false]],
   'src/app/resize.ts': [['() =>', '손잡이 한 번·두 번 누르기 가르기', false]],
   'src/app/treeview.ts': [['() =>', '나무 길게 누름 셈', false]],
   'src/worker/parse.worker.ts': [['r', '해석 쉼', false]],
@@ -501,13 +517,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 556차: 부품이 모두 다른 파일에 있는 조립(A9)·고른 파일에 모자란 부품이 없음(W6)·함께 공유한 파일을 찾지 못함(W7)을 더하고 열기 경고(W4)에 단추가 들어 갈래 22 → 23·86 → 89·동작 든 자리 17 → 19·읽기만 69 → 70
   // 558차: 면 윤곽 DXF의 저장 안내 · 저장하지 않는 까닭(I3)을 더해 90 → 92·읽기만 71 → 73
   // 560차: 단면이 지나는 보이는 부품이 없음(I3)을 더해 92 → 93·읽기만 73 → 74
-  it('알림을 띄우는 자리 93이 파일·부르는 꼴마다 갈래 23의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 19·읽기만 74, 어기는 것 0', () => {
+  // 562차: 투영도의 진행(A10) · 워커를 받지 못함(A2) · 만들지 못함(E3) · 그릴 부품이 없음(W7)을 더해 갈래 23 → 24·93 → 97·동작 든 자리 19 → 21·읽기만 74 → 76
+  it('알림을 띄우는 자리 97이 파일·부르는 꼴마다 갈래 24의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 21·읽기만 76, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([23, 93, 19, 74]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([24, 97, 21, 76]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
@@ -535,7 +552,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(codeOf(dom)).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 19(560차 — 구멍 번호 하나, 283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나, 491차 — 문맥 10초 안내 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 20(562차 — 투영도 진행 하나, 560차 — 구멍 번호 하나, 283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나, 491차 — 문맥 10초 안내 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));

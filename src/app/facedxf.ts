@@ -2,6 +2,7 @@
  * 고른 평평한 면 → 윤곽 DXF와 알림 글(558차 — 순수, 내보내기 조각). 윤곽은 outline.ts, DXF 글은 dxf.ts.
  * 휜 면이 섞였거나 한 평면에 있지 않거나 경계가 온전한 고리로 이어지지 않으면 파일을 만들지 않고 까닭을 돌려준다
  */
+import { numberLocale, screenLanguage } from './display';
 import type { StepDoc } from './doc';
 import { outlineDxf } from './dxf';
 import type { FacePick } from './faces';
@@ -25,8 +26,8 @@ export interface FileNote {
 type Units = keyof typeof MM;
 export const NO_UNIT = '단위를 모르는 파일이라 DXF에도 단위가 없습니다.';
 export const unitTail = (units: Units): string => (units === 'inch' ? ' in' : units === 'unknown' ? '' : ` ${units}`);
-/** 유효 숫자 digits자리 글 */
-export const short = (v: number, digits = 7): string => String(Number(v.toPrecision(digits)));
+/** 유효 숫자 digits자리 글(562차: 소수점은 화면 언어 꼴 — 전에는 독일어 화면에서도 점) */
+export const short = (v: number, digits = 7): string => new Intl.NumberFormat(numberLocale(screenLanguage()), { maximumSignificantDigits: digits, useGrouping: false }).format(v);
 export const gapNote = (gap: number, units: Units): string[] => (gap > MM[units] * 1e-3 ? [`이어지는 곡선의 끝이 파일 좌표의 반올림만큼(최대 ${short(gap, 2)}${unitTail(units)}) 벌어져 있습니다.`] : []);
 
 export function faceDxf(d: Pick<StepDoc, 'scene' | 'edges'>, faces: readonly FacePick[]): FileNote {

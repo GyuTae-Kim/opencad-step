@@ -24,7 +24,7 @@ export interface CutPart {
   mesh: Mesh3d;
   /** 면 표(없으면 삼각형이 곧 모양이다) */
   faces: Pick<StepFaceTable, 'triStart' | 'kinds' | 'params' | 'like'> | null;
-  edges: StepEdgeTable | null;
+  edges: Pick<StepEdgeTable, 'segStart' | 'kinds' | 'params' | 'curveStart' | 'curves'> | null;
   /** 면 표에 식이 없는 곡면(facesurf.ts) */
   surf?: (face: number) => FaceSurface | null | undefined;
 }

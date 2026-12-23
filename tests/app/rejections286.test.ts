@@ -98,6 +98,10 @@ const SITES: Record<string, Site[]> = {
     ['void this.saveFaceDxf()', 1, 'P17'],
     // 559차: 단면 윤곽 DXF — 같은 길(곡면 정의는 받지 못해도 풀리는 약속 surfWait로 기다린다)
     ['void this.saveSectionDxf()', 1, 'P17'],
+    // 562차: 투영도 DXF — 조각 받기는 exporter, 셈의 거절(워커 오류 · 워커 파일을 받지 못함)은 그 자리의 catch가 알림으로, 건네기는 saveText의 try·catch
+    ['void this.saveProjection(how)', 1, 'P17'],
+    ['const r = await job.done.catch((e: unknown) => void (e instanceof Event ?', 1, 'P17'],
+    ["if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');", 1, 'K', true],
     ['void this.copyViewLink()', 1, 'P17'],
     // 파일 주소로 열기(openurl): 파일 링크 복사(P17 꼴 — writeText는 try 안, catch는 알림만)·「주소로 열기」 상자의 열기(P31 — openUrl은 받지 않는 주소를 기다림 없이 알리고,
     // 받기·해석 실패는 load catch가 받는다: 거절 안 함)
@@ -133,6 +137,12 @@ const SITES: Record<string, Site[]> = {
     ['void host.sectionProps()', 1, 'P17'],
     ['void host.copySheet((label)', 1, 'P17'],
     ["void host.saveHoles((label) => sheetRows(d, f, label), 'section')", 1, 'P17'],
+  ],
+  // 562차: 투영도 워커 — 곡면 정의를 기다려 워커를 띄운다. 거절은 모두 done의 거절로 모여 위 catch가 받는다(P33)
+  'src/app/projectrun.ts': [
+    ['void Promise.resolve(surfaces)', 1, 'P33', true],
+    ['.then((s) => {', 1, 'P33', true],
+    ['.catch((e: unknown) => end(() => reject(e)));', 1, 'P33', true],
   ],
   'src/app/entpick.ts': [
     ['return void setTimeout(res, 0)', 1, 'K'],

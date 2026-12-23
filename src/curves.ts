@@ -102,6 +102,11 @@ export abstract class Curve {
     return Math.min(Math.max(t, this.t0), this.t1);
   }
 
+  /** t의 접선 d를 q 쪽에서 본 것 — 꺾인 자리는 두 쪽이 다르다(BSplineCurve) */
+  side(_t: number, _q: number, d: V3): V3 {
+    return d;
+  }
+
   /** ta→tb 사이 안쪽 매개변수를 차례로 out에 넣는다(끝점 제외) */
   sample(ta: number, tb: number, tol: Tol, out: number[]): void {
     adaptive(this, ta, tb, tol, this.breaks(ta, tb), out);
@@ -146,7 +151,8 @@ export function adaptive(c: Curve, ta: number, tb: number, tol: Tol, seeds: numb
     const b = ts[i]!;
     const pb = c.point(b);
     const db = c.d1(b);
-    rec(ts[i - 1]!, pa, da, b, pb, db, 0);
+    const a = ts[i - 1]!;
+    rec(a, pa, c.side(a, b, da), b, pb, c.side(b, a, db), 0);
     if (i < ts.length - 1) out.push(b);
     pa = pb;
     da = db;
@@ -319,6 +325,7 @@ export class PolylineCurve extends Curve {
 export class BSplineCurve extends Curve {
   readonly bp: number[];
   private seedCache: number[] | null = null;
+  private sharpCache: number[] | null = null;
   constructor(readonly nc: NurbsCurve) {
     super();
     this.t0 = nc.t0;
@@ -356,6 +363,91 @@ export class BSplineCurve extends Curve {
     // 점은 evalDerivs(t, 0)과 같은 계산(기저 값·합이 도함수 차수와 무관)
     const r = this.nc.evalDerivs(this.wrap(t), 1);
     return [r[0]!, r[1]!];
+  }
+  /**
+   * 562차: 두 쪽 접선이 2° 넘게 다른 매듭(겹수가 차수 이상인 안쪽 매듭, 닫힌 곡선은 이음점도)에서 나눈 토막의 경계 — 그런 자리가 없으면 빈 목록
+   */
+  sharp(): number[] {
+    if (this.sharpCache) return this.sharpCache;
+    const joints = this.nc.basis.joints();
+    const ends = [this.t0, ...joints, this.t1];
+    /** ends[i] 바로 앞과 ends[j] 바로 뒤(매듭에서 이웃 토막의 1e-7만큼 비켜 잰다)의 접선이 다른지 */
+    const turned = (i: number, j: number): boolean => {
+      const f = this.nc.evalDerivs(ends[i]! - (ends[i]! - ends[i - 1]!) * 1e-7, 1)[1]!;
+      const g = this.nc.evalDerivs(ends[j]! + (ends[j + 1]! - ends[j]!) * 1e-7, 1)[1]!;
+      return dot(f, g) < 0.9994 * len(f) * len(g);
+    };
+    const out = joints.filter((_, i) => turned(i + 1, i + 1));
+    if (out.length || (this.period > 0 && turned(ends.length - 1, 0))) {
+      out.unshift(this.t0);
+      out.push(this.t1);
+    }
+    return (this.sharpCache = out);
+  }
+  /**
+   * 562차: 꺾인 곡선은 이웃 토막에서도 찾아 가까운 쪽을 고른다. 90°보다 크게 꺾인 자리 곁의 점은 반대쪽 토막에도 가까운 자리(국소 최소)가 있어, 가장 가까운
+   * 씨앗이 꺾인 매듭이면 거기서 뒤쪽 토막으로만 내려가 멈췄다 — 곡선 위의 점이 0.4 mm 떨어진 자리로 되짚혀, 그 곡선을 민 면의 경계 고리가 매개변수
+   * 공간에서 스스로 엇갈리고 접힌 삼각형을 끝없이 나눴다(면 하나에 37만 개)
+   */
+  override project(p: V3, hint?: number): number {
+    const t = super.project(p, hint);
+    const cuts = this.sharp();
+    if (!cuts.length) return t;
+    let best = t;
+    let bestD = dist(this.point(t), p);
+    const n = cuts.length - 1;
+    let k = 0;
+    while (k < n - 1 && cuts[k + 1]! <= t) k++;
+    for (const j of [k - 1, k, k + 1]) {
+      if (!(bestD > 0)) break;
+      const i = this.period > 0 ? (j + n) % n : j;
+      if (i < 0 || i >= n) continue;
+      const s = this.refineIn(p, cuts[i]!, cuts[i + 1]!);
+      const d = dist(this.point(s), p);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+  /** 562차: 꺾인 매듭을 뒤쪽 토막의 접선으로만 재서, 앞쪽 토막이 매듭에 닿는 곳을 현 높이의 5%까지 거듭 나눴다 */
+  override side(t: number, q: number, d: V3): V3 {
+    return this.sharp().includes(this.wrap(t)) ? this.d1(t + (q - t) * 1e-7) : d;
+  }
+  /** 토막 [lo, hi] 안에서만 다듬는다(끝의 접선은 토막 쪽 것) */
+  private refineIn(p: V3, lo: number, hi: number): number {
+    const at = (t: number): V3 => this.nc.point(t);
+    let t = lo;
+    let d = Infinity;
+    for (const s of this.seeds()) {
+      if (s < lo || s > hi) continue;
+      const e = dist(at(s), p);
+      if (e < d) {
+        d = e;
+        t = s;
+      }
+    }
+    for (let it = 0; it < 30; it++) {
+      const dc = this.nc.evalDerivs(Math.min(t, hi - (hi - lo) * 1e-9), 1)[1]!;
+      const l2 = dot(dc, dc);
+      if (!(l2 > 0)) break;
+      let step = dot(dc, sub(p, at(t))) / l2;
+      let nt = t;
+      let nd = d;
+      for (let k = 0; k < 6; k++) {
+        nt = Math.min(hi, Math.max(lo, t + step));
+        nd = dist(at(nt), p);
+        if (nd <= d) break;
+        step *= 0.5;
+      }
+      if (nd > d) break;
+      const moved = Math.abs(nt - t);
+      t = nt;
+      d = nd;
+      if (moved < 1e-14 * (1 + Math.abs(t))) break;
+    }
+    return t;
   }
   protected override seeds(): number[] {
     if (this.seedCache) return this.seedCache;
