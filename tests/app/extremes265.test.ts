@@ -87,6 +87,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 규격 부품 CAD 쪽 도면 범위(drawing.ts bounds — 자료 치수로 그린 유한 좌표만 · DXF 머리 범위와 SVG viewBox)
       'src/parts/drawing.ts': 2,
       'src/scene.ts': 4,
+      // 566차: 면마다의 적분 한계(massprops의 오차 한계 값 — 장면 범위가 아니다)
+      'src/shapesame.ts': 3,
     });
     // 28파일(표 W1~W5 — 글 끝·바이트 끝으로 끝나는 part21·archive·protocol은 셈 밖 근거 한 줄)
     expect(count(/while \(/)).toEqual({
@@ -149,6 +151,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/scene.ts': 1,
       'src/structure.ts': 1,
       'src/surfaces.ts': 1,
+      // 566차: 매듭 칸을 반씩 찾기(정수 번호 사이가 0이면 끝, 좌표에 기대지 않음)
+      'src/shapesame.ts': 1,
       'src/tessellate.ts': 7,
       'src/wire.ts': 1,
       'src/worker/parse.worker.ts': 1,

@@ -409,7 +409,8 @@ describe('326차 강제 색(forced-colors: active) — 시스템 색 짝', () =>
     for (const b of FORCED_BLOCKS)
       for (const [p, v] of b.decl) if (/color|background|border|outline|fill|stroke/.test(p) && /var\(|#|rgb|color-mix/.test(v)) bad.push(`${b.sels.join(', ')} { ${p}: ${v} } — 시스템 색 아님`);
     // 강제 색을 끈 칸(forced-color-adjust: none — 켬 단추)은 초점 바깥선 색도 작성자 색이 그대로라 시스템 색으로
-    const off = FORCED_BLOCKS.filter((b) => b.decl.some(([p, v]) => p === 'forced-color-adjust' && v === 'none')).flatMap((b) => b.sels.filter((s) => !s.includes('::')));
+    // 566차: 견주기 갈래의 색 견본(.cmp-key)은 누르는 칸이 아니라 뺀다(색을 끄면 3D의 색과 짝지을 수 없다 — 갈래 이름이 곁에 있다)
+    const off = FORCED_BLOCKS.filter((b) => b.decl.some(([p, v]) => p === 'forced-color-adjust' && v === 'none')).flatMap((b) => b.sels.filter((s) => !s.includes('::') && s !== '.cmp-key'));
     if (off.length !== 5) bad.push(`강제 색을 끈 켬 단추 ${off.length}(다섯이어야 — 558차 여러 면 고르기까지): ${off.join(', ')}`);
     for (const s of off) if (!SYS.test(lastWord(fval(`${s}:focus-visible`, ['outline', 'outline-color'])))) bad.push(`${s}:focus-visible 강제 색 초점 고리 색 없음`);
     // 바깥선이 아닌 초점(안쪽 그림자·막대·감싼 칸 테두리) — 강제 색은 그림자를 지운다 → 2px 시스템 색 바깥선

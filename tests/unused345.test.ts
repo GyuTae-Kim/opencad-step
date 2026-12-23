@@ -91,8 +91,6 @@ const KEEP: Record<string, string> = {
   'src/curves.ts polylineLength': '라이브러리 모듈 — package.json exports "./*"로 opencad-step/curves 하위 경로가 공개 꼴(지우는 것은 판단 거리 — README 개발 345차)',
   'src/math.ts v3': '라이브러리 벡터 도구 — 위와 같음(opencad-step/math)',
   'src/math.ts wrapPi': '위와 같음',
-  'src/math.ts transformDir': '위와 같음(transformPoint의 짝)',
-  'src/math.ts scaleTranslation': '위와 같음',
 };
 /** 부르는 곳(워크플로·README·다른 스크립트·scripts/) 없는 npm 스크립트 → 까닭 */
 const KEEP_SCRIPTS: Record<string, string> = {

@@ -48,7 +48,16 @@ const SITES: Record<string, Site[]> = {
     // 560차: 구멍 자리 CSV도 같은 길
     ["f, label), 'seats')", 1, 'P17'],
   ],
+  // 566차: 앞 판과 견주기 — compare는 조각 받기를 알림으로 받고(P17), 읽고 견주는 일의 거절은 compareview.ts start의 try·catch가 받는다(거절 안 함). 카메라 옮기기는 P14
+  'src/app/compareview.ts': [
+    ['void v.flyTo(', 2, 'P14'],
+    ['void host.compare(x)', 1, 'P17'],
+    ['void host.saveHoles((label) => compareRows(', 1, 'P17'],
+  ],
+  'src/app/infoview.ts': [['void old.compare(x)', 1, 'P17']],
+  'src/compareparts.ts': [['return void put(', 1, 'K']],
   'src/app/app.ts': [
+    ["const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.'", 1, 'P17'],
     // 314차: ✕·「모두 지우기」 두 줄을 forgetRecent 한 줄로(keep·remove·clear·refreshRecent·되돌리기 모두 안에서 받아 거절 안 함 — undo314)
     ['void this.recent.keep(r && [r.id]).then(', 1, 'P2'],
     ['void this.recent.touch(r.id).then(', 1, 'P2'],

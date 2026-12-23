@@ -67,7 +67,7 @@ import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { PanelResizer } from './resize';
 import { readStoredTheme, resolveTheme, safeLocalStorage, THEME_KEY, writeStoredTheme, type Theme } from './theme';
 import { isLineMode, profilesFor, showAxes, Toolbar } from './toolbar';
-import type { LookSync, PartGroup } from './looks';
+import type { LookInput, LookSync, PartGroup } from './looks';
 import { filterRows, nodeLabel, revealKey, selectFromPick } from './tree';
 import { errorNodes, warningNodes } from './warnparts';
 
@@ -280,7 +280,7 @@ export class StepApp {
   /** 259차: 지금 거는 보기 링크(applyViewLink — 조각을 기다리는 사이 다른 링크가 오면 앞 것은 그만둔다) */
   private applyingLink: ViewLink | null = null;
   /** 연 문서를 다시 읽을 방법(곡면 품질을 바꿔 다시 삼각화)과 그 문서를 해석한 곡면 품질(177차) */
-  private source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality']; hidden: boolean } | null = null;
+  source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality']; hidden: boolean } | null = null;
   /** 556차: 부품 파일을 더할 조립(「부품 파일 더하기」로 고르기 상자를 연 동안 — 상자는 「파일 열기」와 하나를 함께 쓴다) */
   private addTo: PartsOf | null = null;
   /** 큰 장면을 GPU에 나눠 올리는 중이면 0~1 */
@@ -1289,6 +1289,8 @@ export class StepApp {
       if (res.surfaces) this.surfDocs.add(doc);
       // 557차: 부품 파일을 더한 문서는 그물 번호가 달라 앞 문서의 것을 새 번호로 바꿔 잇는다
       const more = !!carry && read !== this.source?.read;
+      // 566차: 앞 문서의 견주기를 먼저 끈다 — 이어 갈 문서면 켜기 전 보기를 잇는다
+      this.doc?.compare?.stop();
       this.showDoc(doc, more ? this.ent!.addedTo(carry, doc) : carry, dlg, more);
       this.source = { name, read, input, quality, hidden };
       // 493차: 주소 줄의 문서 인자를 새 문서에 맞춘다(주소로 연 문서는 받은 주소를 둔 뒤 openUrl이)
@@ -1524,6 +1526,8 @@ export class StepApp {
       if (e.ctrlKey && ctrlMenu === downAt) return;
       // 62차: 가상 커서 Enter(pointerType 'keyboard')로 고른 것은 초점을 3D 보기에 둔다(패널로 옮기지 않는다 — 이어서 화살표·Tab)
       if (e.pointerType === 'keyboard') queueMicrotask(() => document.activeElement !== v.canvas && v.canvas.focus({ preventScroll: true }));
+      // 566차: 앞 판과 견주는 중 색이 든 부품 · 겹쳐 그린 앞 판이면 그 차이로
+      if (this.doc?.compare?.hit(p, e.clicks, !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || this.multiPick))) return;
       // 개체 측정: 고르기 대신 누른 면·모서리·꼭짓점을 모은다
       if (this.entMeasuring) {
         this.onEntityPick(p, e.pointerType);
@@ -2283,7 +2287,7 @@ export class StepApp {
    * 모든 항목(그물·선·점)의 뷰어 보이기를 doc.vis에 맞춘다(ids를 주면 그것만 — 거는 고리는 뷰어 조각의 looks.ts putVisibility, 106차에 옮김).
    * 측정 중이면 코어가 다음 그림에서 미리 보기를 다시 구하고 그 뒤 알림으로 스냅 이름을 읽는다(108차)
    */
-  private applyVisibility(ids?: readonly string[]): void {
+  applyVisibility(ids?: readonly string[]): void {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
@@ -2469,7 +2473,7 @@ export class StepApp {
   }
 
   /** 격리 띠 맞추기 */
-  private syncIsolate(): void {
+  syncIsolate(): void {
     const d = this.doc;
     const on = !!d?.vis.isolated || !!d?.dim;
     // 289차(WCAG 4.1.3 — 288차 판정표 L6): 띠가 숨김에서 보이는 차례면 두 칸의 글을 span 하나로 싸 한 번 그린 뒤 더한 글로(hearLate — 보이는 글·폭 그대로).
@@ -2491,7 +2495,7 @@ export class StepApp {
    * 문서의 겉모습(불투명도·흐리게·부품 색·분해)을 코어에 건다 — 바뀐 그물만 겉모습을 다시 만들어 한 목록으로(looks.ts LookSync — 코어 0.33.0 setItemLooks).
    * 끌기 한 번(부품 하나 옮기기)이면 그 부품의 겉모습만 새로 만든다
    */
-  private applyLooks(): void {
+  applyLooks(): void {
     const v = this.viewer;
     const d = this.doc;
     if (!v || !d) return;
@@ -2499,7 +2503,7 @@ export class StepApp {
     const ui = d.explode > 0 ? this.explodeUi : null;
     // 224차: 받지 못하면 같은 글(전과 같은 원문)에 「다시 시도」(다시 걸기 — 받으면 단추를 끼우고 벌린다), 밀대를 움직일 때마다 쌓이던 같은 알림은 하나로
     if (d.explode > 0 && !ui) void this.loadExplode().catch(this.fail('분해 보기를 받지 못했습니다.', () => this.applyLooks()));
-    (this.lookSync ??= new this.ent!.LookSync()).apply(v, {
+    const inp: LookInput = {
       items: [...d.scene.meshes, ...d.scene.lines, ...(d.scene.points ?? [])],
       products: d.products,
       opacity: d.opacity,
@@ -2507,7 +2511,8 @@ export class StepApp {
       partColors: this.partColors,
       ...(ui ? { moves: ui.moves(d, this.explodeMode, d.explode, this.explodeAxis, this.explodeView, d.tweaks) } : {}),
       fixed: d.vis.pmiIds,
-    });
+    };
+    (this.lookSync ??= new this.ent!.LookSync()).apply(v, d.compare?.looks(inp) ?? inp);
     this.syncPickThrough();
   }
 
@@ -3502,12 +3507,29 @@ export class StepApp {
     this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
-  /** 557차: 구멍 표를 CSV 파일로(560차: 구멍 자리 · 단면 성질도) */
-  async saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what?: 'section' | 'seats'): Promise<void> {
+  /** 566차: 연 문서를 고른 앞 판과 견준다(compareview.ts — 셈은 견주기 워커) */
+  async compare(file: File): Promise<void> {
+    const d = this.doc;
+    const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));
+    if (!m || !d || this.doc !== d) return;
+    d.compare?.stop();
+    await (d.compare = new m.CompareView(this, this.panel, d, file)).start();
+  }
+
+  /** 557차: 구멍 표를 CSV 파일로(560차: 구멍 자리 · 단면 성질도, 566차: 견준 차이도) */
+  async saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what?: 'section' | 'seats' | 'compare'): Promise<void> {
     const d = this.doc;
     const x = await this.exporter(() => this.saveHoles(rows, what));
     if (!x || !d || this.doc !== d) return;
-    if (await this.saveRows(x, rows((k) => translateUi(k)), what === 'section' ? '-section.csv' : what ? '-hole-positions.csv' : '-holes.csv')) this.toast(what === 'section' ? '단면 성질을 CSV로 저장했습니다.' : what ? '구멍 자리를 CSV로 저장했습니다.' : '구멍 표를 CSV로 저장했습니다.');
+    const [tail, note] =
+      what === 'section'
+        ? ['-section.csv', '단면 성질을 CSV로 저장했습니다.']
+        : what === 'seats'
+          ? ['-hole-positions.csv', '구멍 자리를 CSV로 저장했습니다.']
+          : what
+            ? ['-compare.csv', '차이 목록을 CSV로 저장했습니다.']
+            : ['-holes.csv', '구멍 표를 CSV로 저장했습니다.'];
+    if (await this.saveRows(x, rows((k) => translateUi(k)), tail!)) this.toast(note!);
   }
 
   /** 560차: 단면 성질을 탭으로 나눈 글로 복사(표 프로그램에 붙이면 칸이 나뉜다) */

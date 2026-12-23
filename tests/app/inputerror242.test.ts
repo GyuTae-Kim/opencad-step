@@ -48,9 +48,11 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/pmiview.ts input[checkbox]', 'none', '표현 PMI 줄 보이기'],
   ['src/app/treeview.ts input[checkbox]', 'none', '부품 보이기'],
   ['src/app/holesview.ts input[checkbox]', 'none', '3D에 구멍 번호 표시(켬·끔 — 560차)'],
+  ['src/app/compareview.ts input[checkbox]', 'none', '앞 판과 견주기의 보일 갈래(켬·끔 — 566차)'],
   // 512차: 잘린 파일 글의 「전체 값 보기」가 여는 글 칸(fulltext.ts)
   ['src/app/fulltext.ts textarea[textarea]', 'none', '긴 파일 글 전체(읽기 전용 — 고르고 복사만, 넣는 값 없음)'],
   ['src/app/app.ts input[file]', 'out', '파일 열기(숨은 칸 — 열지 못한 파일은 오류 알림)'],
+  ['src/app/infoview.ts input[file]', 'out', '앞 판 고르기(숨은 칸 — 열지 못한 파일은 견주기 탭의 오류 줄, 566차)'],
   ['src/app/explodetool.ts input.explode-file[file]', 'out', '손질 불러오기(숨은 칸 — 받지 못한 파일은 경고 알림)'],
 ];
 /** 오류 글·맞춤 칸의 처리 코드(그대로인지) */

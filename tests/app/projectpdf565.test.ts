@@ -112,6 +112,25 @@ describe('손으로 답을 아는 판(120 × 80 × 12)', () => {
     expect(notes).toEqual(['투영도를 PDF로 저장했습니다: 용지 A3(420 × 297 mm) · 축척 1:1 · 부품 1개.', '고른 축척(2:1)으로는 용지에 다 들지 않아, 들어가는 축척(1:1)으로 저장했습니다.', '중심선 23개와 전체 치수 6개를 넣었습니다.']);
   });
 
+  it('566차: Letter · Tabloid는 고르면 그 크기 그대로(8.5 × 11 in · 11 × 17 in)이고, 표제란과 알림이 그 이름을 적는다. 저절로는 A 계열만 쓴다', () => {
+    const got = ['Letter', 'LetterP', 'Tabloid', 'TabloidP'].map((paper) => {
+      const r = savePdf(plate, { how: 'third', notes: true }, { paper });
+      const frame = split(r.pdf.pages[0]!)[0];
+      const words = texts(frame).map((w) => w.text);
+      return [r.sheet!.paper, r.sheet!.scale, [r.pdf.pages[0]!.w, r.pdf.pages[0]!.h].map((v) => Math.round((v / 25.4) * 1000) / 1000), words[words.indexOf('Paper') + 1], projectNote(r, 'third', 1, 'mm').notes[0]];
+    });
+    const note = (paper: string, scale: string): string => `투영도를 PDF로 저장했습니다: 용지 ${paper} · 축척 ${scale} · 부품 1개.`;
+    expect(got).toEqual([
+      ['Letter', 1, [11, 8.5], 'Letter', note('Letter(279.4 × 215.9 mm)', '1:1')],
+      ['LetterP', 0.5, [8.5, 11], 'Letter', note('Letter(215.9 × 279.4 mm)', '1:2')],
+      ['Tabloid', 1, [17, 11], 'Tabloid', note('Tabloid(431.8 × 279.4 mm)', '1:1')],
+      ['TabloidP', 1, [11, 17], 'Tabloid', note('Tabloid(279.4 × 431.8 mm)', '1:1')],
+    ]);
+    // Letter 가로에도 드는 너비 215 · 높이 170의 그림: 저절로는 어느 축척을 골라도 A 계열이다
+    const auto = [0, 2, 1, 0.5].map((scale) => choosePaper({ paper: '', scale }, [215, 170], (s) => [215 * s, 170 * s]).paper.name);
+    expect(auto.filter((n) => !/^A[0-4]$/.test(n))).toEqual([]);
+  });
+
   it('단면도와 지금 보는 방향: 자른 윤곽은 0.7 mm로 닫아 긋고, 투상법 기호는 없다', () => {
     const { pdf, sheet, cut } = savePdf(plate, { how: 'section', notes: true, plane: { normal: [0, 1, 0], offset: 40 } });
     expect([sheet, cut?.parts]).toEqual([{ paper: 'A4', scale: 2, pages: 1 }, 1]);

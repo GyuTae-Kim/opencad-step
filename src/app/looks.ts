@@ -82,7 +82,7 @@ export interface LookInput {
   moves?: ReadonlyMap<string, readonly [number, number, number]>;
   /** 부품 색·분해에서 빼는 묶음(표현 PMI — 불투명도·흐리게만 따른다) */
   fixed?: ReadonlySet<string>;
-  /** 부품 색 표를 미리 구했으면(partColorMap — LookSync가 묶음·나무가 같으면 다시 쓴다). partColors일 때만 본다 */
+  /** 부품 색 표를 미리 구했으면(partColorMap — LookSync가 묶음·나무가 같으면 다시 쓴다, 566차: 앞 판과 견주기의 갈래 색). partColors일 때만 본다 */
   colors?: ReadonlyMap<string, Rgba>;
 }
 
@@ -237,7 +237,7 @@ export class LookSync {
   /** 원하는 겉모습을 구해 바뀐 묶음만 건다. 건 묶음 수 */
   apply(v: Pick<Viewer3d, 'setItemLooks'>, inp: LookInput): number {
     let colors: ReadonlyMap<string, Rgba> | undefined;
-    if (inp.partColors) {
+    if (inp.partColors && !inp.colors) {
       const c = this.colors;
       if (c && c.products === inp.products && c.fixed === inp.fixed && sameItems(c.items, inp.items)) colors = c.map;
       else this.colors = { items: inp.items, products: inp.products, fixed: inp.fixed, map: (colors = partColorMap(inp.items, inp.products, inp.fixed)) };

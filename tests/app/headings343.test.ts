@@ -139,6 +139,7 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
   /** 파일 → 머리글 요소 수(README 개발 343차 표 — h1 1·h2 2·h3 6; 491차 패널 묶음 제목 다섯 h3 → h2라 h1 1·h2 7·h3 1) */
   const SRC: Record<string, string> = {
     'app.ts': 'h1 1 · h2 1 · h3 1',
+    'compareview.ts': 'h2 1',
     'dialog.ts': 'h2 1',
     // 557차: 구멍 표 묶음 제목
     'holesview.ts': 'h2 1',

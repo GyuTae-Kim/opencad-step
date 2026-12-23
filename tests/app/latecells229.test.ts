@@ -528,7 +528,8 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
     // 301차: 간섭 검사 워커 파일을 받지 못함 하나 더(경고 다섯 — 아래 알림 수 21 → 23·단추 13 → 15)
     // 공유용 HTML로 저장(sharehtml): 공유 모듈을 받지 못함 하나 더(경고 여섯 — 아래 알림 수 23 → 25)
     // 562차: 투영도 워커를 받지 못함 하나 더(경고 일곱 — 아래 알림 수 27 → 29·단추 17 → 19)
-    expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '공유용 HTML 기능을 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.', '투영도 기능을 받지 못했습니다.'].sort());
+    // 566차: 앞 판과 견주기 조각을 받지 못함 하나 더(경고 여덟 — 아래 알림 수 29 → 31·단추 19 → 21)
+    expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '견주기 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '공유용 HTML 기능을 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.', '투영도 기능을 받지 못했습니다.'].sort());
     expect(GONE).toEqual(['예제 모형을 받지 못했습니다.', '3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.']);
     expect(LINK_OK).toBe('주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.');
     expect(LINK_MISSING).toBe('주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.');
@@ -626,14 +627,14 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       await copyToasts(box);
       box.append(toastEl(imageSaveFailed(GL_LOST), 'error'));
       await settle();
-      // 그린 것이 비지 않았다(간섭 쌍 버튼 넷, 단면 막대 셋, 분해 손질 칸 셋, 도구 막대 둘, 잠금 안내 열씩, 알림 스물아홉·버튼 열아홉(301차·공유용 HTML — 경고 하나씩 더, 560차 — 단면 성질 복사 됨·안 됨), 시작 화면 오류 줄 둘, 여는 중 덮개 아홉)
+      // 그린 것이 비지 않았다(간섭 쌍 버튼 넷, 단면 막대 셋, 분해 손질 칸 셋, 도구 막대 둘, 잠금 안내 열씩, 알림 서른하나·버튼 스물하나(301차·공유용 HTML — 경고 하나씩 더, 560차 — 단면 성질 복사 됨·안 됨), 시작 화면 오류 줄 둘, 여는 중 덮개 아홉)
       expect(views.querySelectorAll('[data-pair]').length).toBe(4);
       expect(views.querySelectorAll('.section-bar:not([hidden])').length).toBe(3);
       expect(views.querySelectorAll('.explode-tweak').length).toBe(3);
       expect(views.querySelectorAll('nav.toolbar').length).toBe(2);
       expect(views.querySelectorAll('.status-sel .st-lock').length).toBe(10);
       expect(views.querySelectorAll('.mb-lock-hint').length).toBe(10);
-      expect(views.querySelectorAll('.toast').length).toBe(29);
+      expect(views.querySelectorAll('.toast').length).toBe(31);
       expect(views.querySelectorAll('.start-error').length).toBe(2);
       // 덮개 단계 글은 늦게 넣은 뒤(157차) 글 마디 둘 — 단계와 「…」
       const stages = [...views.querySelectorAll('.busy:not([hidden]) .busy-stage')].map((s) => s.textContent ?? '');
@@ -643,8 +644,8 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       // 248차: 백분율 자리는 받은 양(주소 받기 둘 — 한글 없는 수 글)이거나 백분율
       expect([...views.querySelectorAll('.busy:not([hidden]) .busy-pct')].map((s) => s.textContent)).toEqual(BUSY_STAGES.map((_, i) => BUSY_AMOUNTS[i] ?? fmtPercent(0.42)));
       const actLabels = [...box.querySelectorAll('.toast-act')].map((b) => b.textContent);
-      // 공유용 HTML로 저장(sharehtml): 받지 못함 알림의 「다시 시도」·「새로 고침」 둘 더(15 → 17). 562차 투영도 둘 더(17 → 19)
-      expect(actLabels).toHaveLength(19);
+      // 공유용 HTML로 저장(sharehtml): 받지 못함 알림의 「다시 시도」·「새로 고침」 둘 더(15 → 17). 562차 투영도 둘 더(17 → 19). 566차 견주기 둘 더(19 → 21)
+      expect(actLabels).toHaveLength(21);
       if (code === 'ko') expect(actLabels).toEqual([...[...FAILS, ...GONE].flatMap(() => ['다시 시도', '새로 고침']), '새로 고침']);
       found.push(...leaks(views, code));
       // 230차 (ㄴ): 캔버스 글(번역층이 비키는 칸 — 앱이 넣기 전에 옮김). 한국어 화면은 원문 그대로라 다른 언어만 센다
@@ -1429,6 +1430,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'holesheet.ts': 1,
       // 560차: 단면 성질 CSV · 복사의 수 칸(좌표 · 각 · 단면 방향 · 위치 — 수로 되돌려, 화면 글은 Fmt)
       'sectionview.ts': 4,
+      // 566차: 견준 차이 CSV의 수 칸(길이 · 부피 · 각 — 수로 되돌려, 화면 글은 Fmt)
+      'compareview.ts': 2,
       // 558차: 윤곽 DXF(기계 — 점 소수 좌표). 562차: 끊긴 선의 무늬 길이도 여기서(1 → 2), 알림의 어림 차이는 Intl.NumberFormat으로(facedxf 1 → 0)
       'dxf.ts': 2,
       // 563차: 투영도의 전체 치수 — 치수 글(기계 — 점 소수, 끝 0을 지우려 수로 되돌려)과 치수 배율의 유효 숫자 둘(수로 되돌려)

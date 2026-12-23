@@ -63,6 +63,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/treeview.ts': 2,
   'src/archive.ts': 1,
   'src/brep.ts': 4,
+  // 566차: 앞 판과 견주기 — 보이는 차이 목록 한 줄과 짝 후보의 차례(내부 — 수) 다섯
+  'src/compareparts.ts': 6,
   'src/curves.ts': 2,
   'src/edgecurve.ts': 2,
   // 555차: 훑는 차례(작은 파일부터) · 여는 조립 고르기(보이는 목록 아님)
@@ -71,6 +73,8 @@ const SORT_LINES: Record<string, number> = {
   'src/pmi.ts': 1,
   // 553차: 겹친 자리별 색 덮어쓰기의 앞섬(내부 차례) 2 → 3
   'src/scene.ts': 3,
+  // 566차: 같은 모양인지 — 맞춰 볼 방향의 차례 둘과 잘린 곡선의 조각 경계(모두 내부 — 수)
+  'src/shapesame.ts': 3,
   'src/styles.ts': 1,
   'src/surfaces.ts': 1,
   'src/tessellate.ts': 11,
@@ -84,20 +88,21 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/holetable.ts', 'at.sort((a, b) => byHole(a.hole, b.hole))', '구멍 표의 줄(부품마다)', '지름 작은 것부터 → 관통 먼저 → 깊이 → 단 → 바닥(557차, 거의 같은 값은 다음 칸으로 — 564차)'],
   ['src/app/holetable.ts', '[...list].sort((a, b) => key(a) - key(b))', '구멍 번호(3D · 자리 CSV · 투영도의 꼬리표)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(지름의 1/10000 안으로 이어지는 좌표는 한 자리로 묶음 — 560 · 564차)'],
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
+  ['src/compareparts.ts', 'order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!', '앞 판과 견준 차이', '갈래 → 제품 나무 차례(그 줄에 든 자리 가운데 처음 것 — 566차)'],
   ['src/pmi.ts', '.sort((a, b) => precedence(f, a) - precedence(f, b))', '의미 PMI 값의 데이텀(「0.1 mm | A | B」)', 'DATUM_REFERENCE precedence(1차 · 2차 · 3차, 같으면 적힌 차례 — 550차)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
   ['src/scene.ts', '[...failReasons]', '경고 「삼각화하지 못한 면」 까닭', '개수 큰 것부터(같으면 처음 나온 차례)'],
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(89줄)와 같고, 사람에게 보이는 목록을 세우는 아홉 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(98줄)와 같고, 사람에게 보이는 목록을 세우는 열 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(89);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(98);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

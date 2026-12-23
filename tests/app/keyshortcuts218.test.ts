@@ -461,7 +461,7 @@ describe('말풍선이 단축키를 말하는 버튼의 aria-keyshortcuts = 같�
     expect(APP).toContain("isoOff.addEventListener('click', () => this.unisolate());");
     expect(appBetween("case 'isolate':", 'break;')).toContain('this.isolateSelection()');
     expect(appBetween('  isolateSelection(mode', '\n  }\n')).toContain('if (d.vis.isolated || d.dim) {\n      this.unisolate();');
-    expect(appBetween('  private syncIsolate(): void {', '\n  }\n')).toContain('this.isoBar.hidden = !on;');
+    expect(appBetween('  syncIsolate(): void {', '\n  }\n')).toContain('this.isoBar.hidden = !on;');
   });
 });
 

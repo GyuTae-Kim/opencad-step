@@ -1,10 +1,10 @@
 /**
- * 투영도 PDF의 용지와 축척(565차 — 순수, DOM 없음. 고르는 상자와 투영도 워커가 함께 쓴다): 용지는 ISO 216의 A4 ~ A0, 축척은 1 · 2 · 5와 그 10의 거듭제곱
+ * 투영도 PDF의 용지와 축척(565차 — 순수, DOM 없음. 고르는 상자와 투영도 워커가 함께 쓴다): 용지는 ISO 216의 A4 ~ A0와 북미의 Letter · Tabloid(566차), 축척은 1 · 2 · 5와 그 10의 거듭제곱
  * (도면에서 흔히 쓰는 1:2 · 1:5 · 1:10 …). 길이는 모두 종이의 mm
  */
 import type { P2 } from './outline';
 
-/** 고른 것: 용지('' = 저절로, 'A4' 가로 · 'A4P' 세로)와 축척(종이 ÷ 실물, 0 = 저절로), 표제란에 적을 것 */
+/** 고른 것: 용지('' = 저절로, 'A4' 가로 · 'A4P' 세로 — Paper.key)와 축척(종이 ÷ 실물, 0 = 저절로), 표제란에 적을 것 */
 export interface SheetAsk {
   paper: string;
   scale: number;
@@ -21,6 +21,8 @@ export interface Ink {
 }
 export interface Paper {
   key: string;
+  /** 상자 · 알림 · 표제란에 적는 이름. Letter · Tabloid는 인쇄 창에 나오는 이름 그대로 모든 언어에서 같다 */
+  name: string;
   w: number;
   h: number;
 }
@@ -32,12 +34,14 @@ export interface SheetUsed {
   small?: number;
   pages: number;
 }
-const SIZES = [['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['A1', 594, 841], ['A0', 841, 1189]] as const;
-/** 작은 것부터, 가로 먼저. (이 파일과 pdf.ts의 표에 붙인 순수 표시: 내보내기 모듈의 메시 저장만 쓰는 해석 워커에서 빠지게) */
-export const PAPERS: readonly Paper[] = /* @__PURE__ */ SIZES.flatMap(([key, a, b]) => [{ key, w: b, h: a }, { key: `${key}P`, w: a, h: b }]);
+/** 이름과 짧은 변 · 긴 변. 끝의 둘은 8.5 × 11 in와 11 × 17 in */
+const SIZES = [['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['A1', 594, 841], ['A0', 841, 1189], ['Letter', 215.9, 279.4], ['Tabloid', 279.4, 431.8]] as const;
+/** A 계열을 작은 것부터, 가로 먼저. 북미 용지는 고를 때만 쓴다. (이 파일과 pdf.ts의 표에 붙인 순수 표시: 내보내기 모듈의 메시 저장만 쓰는 해석 워커에서 빠지게) */
+export const PAPERS: readonly Paper[] = /* @__PURE__ */ SIZES.flatMap(([name, a, b]) => [{ key: name, name, w: b, h: a }, { key: `${name}P`, name, w: a, h: b }]);
+const ISO = /* @__PURE__ */ PAPERS.slice(0, 10);
 /** 저절로 고르는 용지: 사무실 프린터로 뽑는 A4 · A3(더 큰 것은 가진 사람이 고른다) */
-const HANDY = /* @__PURE__ */ PAPERS.slice(0, 4);
-const LARGEST = /* @__PURE__ */ PAPERS.slice(-2);
+const HANDY = /* @__PURE__ */ ISO.slice(0, 4);
+const LARGEST = /* @__PURE__ */ ISO.slice(-2);
 /** 상자에 보일 축척 */
 export const SCALES: readonly number[] = [50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001];
 
@@ -68,7 +72,7 @@ export function choosePaper(ask: Pick<SheetAsk, 'paper' | 'scale'>, bare: P2, me
   const fits = (p: Paper, s: number): boolean => holds(p, [bare[0] * s, bare[1] * s]) && holds(p, measure(s));
   const own = PAPERS.find((p) => p.key === ask.paper);
   if (ask.scale) {
-    const paper = (own ? [own] : PAPERS).find((p) => fits(p, ask.scale));
+    const paper = (own ? [own] : ISO).find((p) => fits(p, ask.scale));
     if (paper) return { paper, scale: ask.scale, shrink: 1 };
   }
   /** 그림만이라도 드는 가장 큰 표준 축척의 차례 */

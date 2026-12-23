@@ -58,7 +58,8 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
 // 556차: openFiles의 멈춤 신호(부품 파일 더하기가 띄운 워커를 끝낸다 — L18) 하나 더해 23줄
 // 557차: 구멍 찾기 워커를 끝내는 줄 둘(L19) 더해 25줄
 // 562차: 투영도 워커를 끝내는 줄 하나(L20) 더해 26줄
-const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/projectrun.ts': 1 };
+// 566차: 앞 판과 견주기 — 워커를 끝내는 줄과 멈춤 신호 넷(L21) 더해 31줄
+const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 5 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';
@@ -78,6 +79,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L10', '간섭 검사(검사 워커)', '「멈추기」·새 문서', '멈춤', [[APP, 'clearInterference(): void {\n    this.checkWorker?.terminate();']]],
   ['L19', '구멍 찾기(검사 워커 — 557차)', '「멈추기」·다시 누르기·새 문서', '멈춤', [['src/app/holesview.ts', 'const st = busy && states.get(busy);\n  if (st) {\n    st.worker?.terminate();'], ['src/app/holesview.ts', 'if (busy && busy !== d) stop();']]],
   ['L20', '투영도 DXF(투영도 워커 — 562차)', '「멈추기」·다시 저장·새 문서', '멈춤', [['src/app/projectrun.ts', 'clearTimeout(timer);\n      w?.terminate();\n      close?.();'], ['src/app/projectrun.ts', 'stop = () => end(() => resolve(null));'], [APP, 'this.stopDrawing?.();\n    const job = x.runProjection(']]],
+  ['L21', '앞 판과 견주기(견주기 워커 — 566차)', '「취소」·「견주기 끄기」·다시 견주기·새 문서', '멈춤', [['src/app/compareview.ts', 'const v = host.viewer;\n    this.abort.abort();'], ['src/app/compareview.ts', "this.abort.signal.addEventListener('abort', () => end(() => resolve(null)));"], [APP, 'this.doc?.compare?.stop();']]],
   ['L11', '정확 거리(코어 나눠 돌리기)', 'Esc·다른 짝·새 문서', '멈춤', [[ENTPICK, 'cancel(): void {\n    this.ac?.abort();'], [APP, 'this.entClosest?.cancel();\n    this.drawMarks();']]],
   ['L12', '오목 자리 받기(일 150 ms 한도)', '다른 짝(그 길은 멈춤)·지우기·새 문서', '결과만 버림', [[EXACTD, 'j?.run?.cancel();'], [EXACTD, 'if (job !== mine) return;']]],
   // 359차: 그림 저장·STL/OBJ는 기다림(뷰어 그림·조각 받기) 바로 뒤 같은 문서 확인 — 다른 열기·다시 읽기로 문서가 바뀌면 결과만 버림(stale359)
@@ -90,7 +92,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
 ];
 
 describe('346차 1부: 긴 작업 표(소스 글)', () => {
-  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 26줄·6파일(555차 openFiles +1, 556차 +1, 557차 구멍 표 +2, 562차 투영도 +1), src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
+  it('멈춤 줄(terminate·AbortController·signal.aborted·.abort())이 파일마다 표와 같다 — 31줄·7파일(555차 openFiles +1, 556차 +1, 557차 구멍 표 +2, 562차 투영도 +1, 566차 견주기 +5), src/app Esc 줄 7(표 밖 새 자리면 그 일의 멈추는 길을 표에)', () => {
     const got: Record<string, number> = {};
     let esc = 0;
     for (const f of tsFiles('src')) {
@@ -99,17 +101,17 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
       if (n) got[f] = n;
       if (f.startsWith('src/app/')) esc += lines.filter((l) => l.includes("'Escape'")).length;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 26, 7]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0), esc]).toEqual([STOPS, 31, 7]);
   });
 
-  it('긴 작업 20마다 판정의 근거 원문이 있다 — 멈춤 12(STEP STL 변환 쪽 L17 · 555차 파일 잇기 L18 · 557차 구멍 찾기 L19 · 562차 투영도 L20 더함)·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {
+  it('긴 작업 21마다 판정의 근거 원문이 있다 — 멈춤 13(STEP STL 변환 쪽 L17 · 555차 파일 잇기 L18 · 557차 구멍 찾기 L19 · 562차 투영도 L20 · 566차 견주기 L21 더함)·결과만 버림 7(359차 그림 저장·STL/OBJ 둠 → 결과만 버림)·둠 1', () => {
     const missing = TASKS.flatMap(([id, , , , proof]) => proof.filter(([f, text]) => !read(f).includes(text)).map(([f, text]) => `${id} ${f} ${JSON.stringify(text)}`));
     expect(missing, `근거 원문이 없는 일 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
     expect([TASKS.length, new Set(TASKS.map(([id]) => id)).size, by('멈춤'), by('결과만 버림'), by('둠')]).toEqual([
-      20,
-      20,
-      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L11', 'L15', 'L17'],
+      21,
+      21,
+      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L11', 'L15', 'L17'],
       ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
       ['L16'],
     ]);

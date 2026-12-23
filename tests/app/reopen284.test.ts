@@ -102,6 +102,8 @@ const ROWS: Row[] = [
   { id: 'K4', kind: '워커', when: '동작마다', file: 'src/app/holesview.ts', at: "name: 'opencad-step-holes' });", off: ['src/app/holesview.ts', 'if (busy && busy !== d) stop();'] },
   // 562차: 투영도 워커 — 저장할 때마다 새로, 끝나거나 멈추면 끝낸다. 새 문서가 뜨면 멈춘다
   { id: 'K5', kind: '워커', when: '동작마다', file: 'src/app/projectrun.ts', at: "name: 'opencad-step-project' });", off: [APP, 'this.stopDrawing?.();\n    this.checkWorker?.terminate();'] },
+  // 566차: 견주기 워커 — 견줄 때마다 새로, 끝나거나 멈추면 끝낸다. 새 문서가 뜨면 견주기를 끈다
+  { id: 'K6', kind: '워커', when: '동작마다', file: 'src/app/compareview.ts', at: "name: 'opencad-step-compare' }));", off: [APP, 'this.doc?.compare?.stop();'] },
   { id: 'O1', kind: '관찰자', when: '앱 평생', file: I18N, at: 'const titleObserver = new MutationObserver(() => {', off: [I18N, 'observer.disconnect(); titleObserver.disconnect();'] },
   { id: 'O2', kind: '관찰자', when: '앱 평생', file: KEYNAV, at: 'const mo = new MutationObserver(', off: [KEYNAV, 'mo.disconnect();'] },
   { id: 'O3', kind: '관찰자', when: '동작마다', file: MENU, at: 'const sized = typeof ResizeObserver', off: [MENU, 'sized?.disconnect();'] },
@@ -136,8 +138,8 @@ describe('284차 감사 표(소스 글): 문서마다·동작마다 거는 것�
     }
     if (new Set(ROWS.map((r) => r.id)).size !== ROWS.length) off.push('표 id가 겹침');
     const want: [string, RegExp, Record<string, number>][] = [
-      // 워커: 해석 하나(다시 씀)·간섭 검사(검사마다)·구멍 표(찾을 때마다 — 557차)·투영도(저장할 때마다 — 562차)
-      ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1 }],
+      // 워커: 해석 하나(다시 씀)·간섭 검사(검사마다)·구멍 표(찾을 때마다 — 557차)·투영도(저장할 때마다 — 562차)·견주기(견줄 때마다 — 566차)
+      ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/compareview.ts': 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1 }],
       ['createObjectURL(', /\bcreateObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['revokeObjectURL(', /\brevokeObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['new ResizeObserver(', /\bnew ResizeObserver\(/g, { [LAVOID]: 1, [MENU]: 1, [RESIZE]: 1, [TREE]: 1 }],

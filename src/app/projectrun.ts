@@ -80,7 +80,7 @@ export function projectNote({ text, size, lines, notes, holes, cut, sheet, fair,
   const step = 10 ** Math.min(7, Math.max(0, Math.floor(-Math.log10(Math.max(fair.sag, bent.sag)))));
   const [w, t] = size.map((v) => short(fair.n || bent.n ? Math.round(v * step) / step : v));
   const own = sheet && PAPERS.find((p) => p.key === sheet.paper)!;
-  const paper = own && `${own.key.slice(0, 2)}(${own.w} × ${own.h} mm)`;
+  const paper = own && `${own.name}(${own.w} × ${own.h} mm)`;
   return {
     text,
     tail: `${cut ? '-section-view' : how === 'view' ? '-view' : '-3views'}.${sheet ? 'pdf' : 'dxf'}`,

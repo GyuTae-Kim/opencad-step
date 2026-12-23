@@ -59,7 +59,8 @@ export { faceRanges, holesView } from './holesview';
 export { paintHi } from './hipaint';
 // 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)
 export { imageDialogBody, printShot } from './imagedlg';
-export { infoView } from './infoview';
+// 566차: pickFile · growList는 앞 판과 견주기(compareview.ts)도 쓴다 — 그 조각이 여기서 가져가야 이 조각이 둘로 갈라지지 않는다
+export { infoView, pickFile } from './infoview';
 export { installKeyNav } from './keynav';
 export { installKeySnap, keyHelpBody } from './keysnap';
 // 66차: 부품 겉모습 걸기(looks.ts LookSync — 불투명도·흐리게·부품 색·분해 행렬, 뷰어가 있어야 건다 — 첫 화면 JS에서 옮김).
@@ -67,7 +68,7 @@ export { installKeySnap, keyHelpBody } from './keysnap';
 export { FILE_HIDDEN_NOTE, FILE_SHOWN_NOTE, fileHidden, fileHiddenIds, hiddenNote, leftOut, LookSync, partGroups, putVisibility, SHOW_FILE_HIDDEN } from './looks';
 export { addedTo, growHome } from './addedto';
 export { openNotice, sceneIssueLines } from './opennotice';
-export { checkMeshes, footView, interferenceLabel, interferenceView, layersView } from './panelview';
+export { checkMeshes, footView, growList, interferenceLabel, interferenceView, layersView } from './panelview';
 export { pickGroup } from './picklist';
 // 뷰 큐브 면 글(코어가 캔버스에 그린다 — 앱이 화면 언어로 바꾼다, app.ts relabelCube). 61차: 코어 0.44.0에서 커진 viewcube 모듈을 첫 화면 JS에서 빼려고
 // i18n.ts에서 이 조각으로 옮겼다(코어 뷰어가 이미 이 모듈을 쓴다)

@@ -46,11 +46,13 @@ const QUALITY_NOTICE = '바꾸면 연 파일을 다시 삼각화합니다';
  */
 const SITES: Record<string, { focus: number; value: number; why: string }> = {
   'app.ts': { focus: 1, value: 5, why: '캔버스 focus·blur → 상태 막대 잠금 안내만 / 파일 고르기 창(고른 파일을 엶)·분해 밀대(그 그림)·색 모드·좁은 화면·손가락 기기 질의(사용자 입력 아님)' },
+  'compareview.ts': { focus: 0, value: 1, why: '앞 판과 견주기의 「보일 것」 상자(566차) → 그 갈래의 3D 색과 바로 아래 목록' },
   'ctxmenu.ts': { focus: 1, value: 0, why: '겹친 것 고르기 목록 줄 초점 → 3D 미리 강조만(닫으면 되돌림)' },
   'dialog.ts': { focus: 0, value: 1, why: '고르기 칸 change → onChange(부르는 곳: 단위·소수 자리·곡면 품질(예고)·그림 저장 셋·재질)' },
   'dom.ts': { focus: 3, value: 0, why: '알림 focusin → 돌아갈 자리 기억·시계 멈춤, focusout → 떠남' },
   'explodebar.ts': { focus: 1, value: 2, why: '거리 칸 focus → 보낸 글 잊기 / change(Enter·떠남) → 쳐 넣은 거리로 옮김(같은 그림), input → 오류 표시 떼기' },
   'explodetool.ts': { focus: 0, value: 1, why: '분해 파일 고르기 창 change → 고른 파일을 읽음' },
+  'infoview.ts': { focus: 0, value: 1, why: '앞 판 고르기 창 change(566차) → 고른 파일과 견줌(견주기 탭 — 고르기 단추가 할 일을 말함)' },
   'keynav.ts': { focus: 1, value: 0, why: '도구 막대 단추 focusin → Tab 멈춤 맞춤(roving)만' },
   'menu.ts': { focus: 1, value: 0, why: '문서 focusin(캡처) → 초점이 메뉴·연 단추 밖이면 그 메뉴 닫기(초점은 옮겨 간 칸 그대로)' },
   'panel.ts': { focus: 0, value: 1, why: '나무 거르기 칸 input → 늦춰 거른 목록 다시 그림(칸 초점·글 자리 되돌림)·결과 수 알림' },
@@ -64,7 +66,7 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
 };
 
 describe('316차 맥락 바뀜 없이(정적 글)', () => {
-  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 19, onfocus·onchange·oninput 속성 0', () => {
+  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 21, onfocus·onchange·oninput 속성 0', () => {
     const bad: string[] = [];
     const files = readdirSync(join(ROOT, APP_DIR))
       .filter((f) => f.endsWith('.ts'))
@@ -83,7 +85,7 @@ describe('316차 맥락 바뀜 없이(정적 글)', () => {
       value += nv;
     }
     for (const f of Object.keys(SITES)) if (!files.includes(f)) bad.push(`표의 ${f}가 없음`);
-    expect([focus, value, bad], bad.join('\n')).toEqual([10, 19, []]);
+    expect([focus, value, bad], bad.join('\n')).toEqual([10, 21, []]);
   });
 
   it('(나)(마) 큰 바뀜 하나(곡면 품질 — 다시 삼각화)는 예고가 칸 설명(aria-describedby)이고 네 사전에 한국어 없이 옮겨진다 — 같은 자리 표시인 길이 단위 설명도', () => {
