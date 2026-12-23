@@ -87,7 +87,7 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
   ]],
   ['Z6', '글상자 비킴·알림 자리 — 캔버스·띠 크기 관찰자 하나', [[LAVOID, /const ro = new ResizeObserver\(\(\) => this\.update\(\)\);\s*ro\.observe\(v\.canvas\);/]]],
   ['Z7', '단면 손잡이 — 코어 카메라 알림이 크기 바뀜에도 옴', [
-    [APP, /v\.onCameraChange\(\(\) => this\.sectionBar\?\.place\(\)\);/],
+    [APP, /v\.onCameraChange\(\(\) => \{\s*this\.sectionBar\?\.place\(\);/],
     [CORE, /\|\$\{this\.cssW\}x\$\{this\.cssH\}\|/],
   ]],
   ['Z8', '단면 끌기 — 화소 차이만(단면 자리는 장면 단위)', [[SECTION, /if \(dx \|\| dy\) host\.viewerRef\?\.moveSectionByPixels\(dx, dy\);/]]],

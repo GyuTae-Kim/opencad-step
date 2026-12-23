@@ -194,11 +194,11 @@ describe('557차 구멍 찾기: 손으로 아는 답', () => {
     expect(got).toEqual([['Ø6 관통 20', 'Ø6 관통 20'], []]);
   });
 
-  it('겹쳐 뚫은 두 구멍은 세지 않고 알리고, 키 홈이 난 구멍은 센다(559차)', () => {
+  it('겹쳐 뚫은 두 구멍(560차)과 키 홈이 난 구멍(559차)은 센다', () => {
     // 반지름 3, 중심 거리 4: 만나는 점은 (0, ±√5)
     const h5 = Math.sqrt(5);
     const eight: Seg[] = rev([{ p: [0, -h5], arc: [2, 0, true] }, { p: [0, h5], arc: [-2, 0, true] }]);
-    expect(find((w) => extrude(w, [rect(-20, -10, 20, 10), eight], 0, 8))).toEqual([[], ['side', 'side']]);
+    expect(find((w) => extrude(w, [rect(-20, -10, 20, 10), eight], 0, 8))).toEqual([['Ø6 관통 8', 'Ø6 관통 8'], []]);
     const y = Math.sqrt(24);
     const keyed: Seg[] = rev([{ p: [-1, y], arc: [0, 0, true] }, { p: [1, y] }, { p: [1, 6.5] }, { p: [-1, 6.5] }]);
     expect(find((w) => extrude(w, [rect(-20, -10, 20, 10), keyed], 0, 8))).toEqual([['Ø10 관통 8 | key Ø2'], []]);
@@ -254,12 +254,12 @@ describe('557차 구멍 표: 자리마다 세기', () => {
     for (const m of s.scene.meshes) of.set(m.id, of.get(s.scene.meshes.find((x) => x.positions === m.positions)!.id)!);
     return { d: { scene: s.scene, products: stepProducts(s.scene) }, results, of };
   };
-  const brief = (t: ReturnType<typeof holeTable>) => t.parts.map((p) => `${p.name}×${p.pieces}: ${p.rows.map((r) => `${r.no}) ${line(r.hole)} ×${r.per} (${r.faces.size}자리)`).join(' / ')}`);
+  const brief = (t: ReturnType<typeof holeTable>) => t.parts.map((p) => `${p.name}×${p.pieces}: ${p.rows.map((r) => `${r.tag}) ${line(r.hole)} ×${r.per} (${r.faces.size}자리)`).join(' / ')}`);
 
   it('부품당 개수와 전체 개수, 숨긴 부품은 빼고 그 수를 말한다', () => {
     const { d, results, of } = model();
     const all = holeTable(d, results, of, () => true);
-    expect(brief(all)).toEqual(['판×3: 1) Ø5 막힘 6 | flat ×1 (3자리) / 2) Ø6 관통 10 ×2 (3자리)']);
+    expect(brief(all)).toEqual(['판×3: A) Ø5 막힘 6 | flat ×1 (3자리) / B) Ø6 관통 10 ×2 (3자리)']);
     expect([all.total, all.shown, all.hidden, all.unread]).toEqual([9, 4, 0, 0]);
     const off = d.scene.meshes[1]!.id;
     const some = holeTable(d, results, of, (id) => id !== off);
@@ -273,7 +273,7 @@ describe('557차 구멍 표: 자리마다 세기', () => {
     a.matrix = Float64Array.from([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     b.matrix = Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 50, 0, 0, 1]);
     c.matrix = Float64Array.from([0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 100, 0, 0, 1]);
-    expect(brief(holeTable(d, results, of, () => true))).toEqual(['판×2: 1) Ø5 막힘 6 | flat ×1 (2자리) / 2) Ø6 관통 10 ×2 (2자리)', '판×1: 3) Ø10 막힘 12 | flat ×1 (1자리) / 4) Ø12 관통 20 ×2 (1자리)']);
+    expect(brief(holeTable(d, results, of, () => true))).toEqual(['판×2: A) Ø5 막힘 6 | flat ×1 (2자리) / B) Ø6 관통 10 ×2 (2자리)', '판×1: C) Ø10 막힘 12 | flat ×1 (1자리) / D) Ø12 관통 20 ×2 (1자리)']);
     c.matrix = Float64Array.from([1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 100, 0, 0, 1]);
     expect(holeTable(d, results, of, () => true)).toMatchObject({ total: 6, unread: 1 });
   });
@@ -282,16 +282,19 @@ describe('557차 구멍 표: 자리마다 세기', () => {
     const { d, results, of } = model();
     const rows = holeRows(holeTable(d, results, of, () => true), { factor: 1 / 25.4, unit: 'in' });
     expect(rows).toEqual([
-      ['순번', '이름', '제품 번호', '종류', '지름 (in)', '깊이 (in)', '카운터보어 지름 (in)', '카운터보어 깊이 (in)', '접시 자리 지름 (in)', '접시 자리 각 (°)', '안쪽 홈 지름 (in)', '안쪽 홈 너비 (in)', '키 홈 폭 (in)', '바닥 모양', '바닥 각 (°)', '부품당 개수', '부품 수', '전체 개수', '비고'],
-      [1, '판', '판', '막힘', 0.196850393701, 0.236220472441, '', '', '', '', '', '', '', '평평한 바닥', '', 1, 3, 3, ''],
-      [2, '판', '판', '관통', 0.236220472441, 0.393700787402, '', '', '', '', '', '', '', '', '', 2, 3, 6, ''],
+      ['구멍 기호', '이름', '제품 번호', '종류', '지름 (in)', '깊이 (in)', '카운터보어 지름 (in)', '카운터보어 깊이 (in)', '접시 자리 지름 (in)', '접시 자리 각 (°)', '안쪽 홈 지름 (in)', '안쪽 홈 너비 (in)', '키 홈 폭 (in)', '키 홈 길이 (in)', '바닥 모양', '바닥 각 (°)', '부품당 개수', '부품 수', '전체 개수', '비고'],
+      ['A', '판', '판', '막힘', 0.196850393701, 0.236220472441, '', '', '', '', '', '', '', '', '평평한 바닥', '', 1, 3, 3, ''],
+      ['B', '판', '판', '관통', 0.236220472441, 0.393700787402, '', '', '', '', '', '', '', '', '', '', 2, 3, 6, ''],
     ]);
     results[of.get(d.scene.meshes[0]!.id)!]!.holes[0]!.steps = [{ kind: 'sink', d: 8, angle: 90 }, { kind: 'sink', d: 9, angle: 120.00000000000001 }];
     const two = holeRows(holeTable(d, results, of, () => true), { factor: 1, unit: 'mm' }).slice(1).find((r) => r[8])!;
     expect(two.slice(8, 10)).toEqual(['8; 9', '90; 120']);
     // 559차: 폭이 같은 키 홈 둘
     results[of.get(d.scene.meshes[0]!.id)!]!.holes[0]!.steps = [{ kind: 'key', d: 6, n: 2 }];
-    expect(holeRows(holeTable(d, results, of, () => true), { factor: 1, unit: 'mm' }).slice(1).find((r) => r[12])![12]).toBe('6; 6');
+    expect(holeRows(holeTable(d, results, of, () => true), { factor: 1, unit: 'mm' }).slice(1).find((r) => r[12])!.slice(12, 14)).toEqual(['6; 6', '']);
+    // 560차: 중간에서 멈춘 키 홈은 길이도
+    results[of.get(d.scene.meshes[0]!.id)!]!.holes[0]!.steps = [{ kind: 'key', d: 6, n: 1, depth: 25 }];
+    expect(holeRows(holeTable(d, results, of, () => true), { factor: 1, unit: 'mm' }).slice(1).find((r) => r[12])!.slice(12, 14)).toEqual([6, 25]);
   });
 });
 

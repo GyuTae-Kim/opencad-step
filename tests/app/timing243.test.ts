@@ -384,7 +384,7 @@ const ROWS: Row[] = [
   {
     id: 'I3',
     // 553차: 부피를 구하는 중이면 기다림을 알리고 끝나면 닫는다, 저장 안내는 숨긴 부품·모자란 자리 덧말이 있을 때 9초
-    what: '부품표 CSV(부피를 기다림 — 끝나면 닫음·저장 안내, 자리를 다 놓지 못한 파일이면 경고) · 구멍 표 CSV 저장 안내(557차) · 면 윤곽 DXF 저장 안내와 저장하지 않는 까닭(558차)',
+    what: '부품표 CSV(부피를 기다림 — 끝나면 닫음·저장 안내, 자리를 다 놓지 못한 파일이면 경고) · 구멍 표 CSV 저장 안내(557차) · 면 윤곽 DXF 저장 안내와 저장하지 않는 까닭(558차) · 단면 성질을 셈할 부품이 없음(560차)',
     times: [
       ['info', 9000],
       ['info', 3500],
@@ -395,8 +395,9 @@ const ROWS: Row[] = [
     action: null,
     elsewhere: '저장한 파일(숨긴 부품은 비고 칸)·자리 한도 경고는 정보 탭',
     verdict: '나',
-    sites: { [`${APP} toast`]: 5 },
+    sites: { [`${APP} toast`]: 6 },
     proof: [
+      [APP, /this\.toast\('단면이 지나는 보이는 부품이 없습니다\. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오\.', 'warn', 6000\);/],
       [APP, /if \(!text\) this\.toast\(notes, 'warn', 6000\);\s*else if \(await this\.saveText\([^\n]*\) this\.toast\(notes, 'info', notes\.length > 1 \? 9000 : 5000\);/],
       [APP, /const close = this\.toast\('부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다\.', 'info', 9000\);/],
       [APP, /, \.\.\.notes\], cut \? 'warn' : 'info', notes\.length \? 9000 : 3500\);/],
@@ -470,6 +471,7 @@ const CLOCKS: Record<string, [head: string, what: string, closes: boolean][]> = 
   // 491차: 문맥을 잃은 뒤 10초 — 되찾지 못했으면 할 일 안내를 띄움(닫지 않음 — 되찾음·풂이 시계와 안내를 거둠, stuckcontext491)
   [GPU]: [['() =>', '문맥 잃은 뒤 10초 할 일 안내(잃을 때마다 새 시계)', false]],
   'src/app/exactbound.ts': [['step', '시간 조각', false]],
+  'src/app/holesview.ts': [['redraw', '카메라가 멈춘 뒤 구멍 번호 다시 고르기(560차)', false]],
   'src/app/keynav.ts': [['() =>', '초점 되찾기(다음 차례)', false]],
   [PANEL]: [['() =>', '거르기 칸 늦춤(친 글로 다시 그림)', false]],
   'src/app/resize.ts': [['() =>', '손잡이 한 번·두 번 누르기 가르기', false]],
@@ -498,13 +500,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 555차: 함께 고른 파일을 읽지 못한 까닭(E1)을 더해 85 → 86·읽기만 68 → 69
   // 556차: 부품이 모두 다른 파일에 있는 조립(A9)·고른 파일에 모자란 부품이 없음(W6)·함께 공유한 파일을 찾지 못함(W7)을 더하고 열기 경고(W4)에 단추가 들어 갈래 22 → 23·86 → 89·동작 든 자리 17 → 19·읽기만 69 → 70
   // 558차: 면 윤곽 DXF의 저장 안내 · 저장하지 않는 까닭(I3)을 더해 90 → 92·읽기만 71 → 73
-  it('알림을 띄우는 자리 92가 파일·부르는 꼴마다 갈래 23의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 19·읽기만 73, 어기는 것 0', () => {
+  // 560차: 단면이 지나는 보이는 부품이 없음(I3)을 더해 92 → 93·읽기만 73 → 74
+  it('알림을 띄우는 자리 93이 파일·부르는 꼴마다 갈래 23의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 19·읽기만 74, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([23, 92, 19, 73]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([23, 93, 19, 74]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)
@@ -532,7 +535,7 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
     expect(codeOf(dom)).toMatch(/on\('focusout', \(e\) => \(inside = t\.contains\(\(e as FocusEvent\)\.relatedTarget as Node \| null\)\)\);\s*document\.addEventListener\('visibilitychange', arm\);\s*offVisible\.set\(t, \(\) => \(clearTimeout\(timer\), document\.removeEventListener\('visibilitychange', arm\)\)\);\s*arm\(\);/);
   });
 
-  it('시계 자리: setTimeout 18(283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나, 491차 — 문맥 10초 안내 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
+  it('시계 자리: setTimeout 19(560차 — 구멍 번호 하나, 283차 — 알림 둘을 하나로, 288차 — hearLate 하나, 374차 — 최근 문서 0시 하나, 491차 — 문맥 10초 안내 하나 — 도구 쪽 내려받기 주소 거두기 둘은 따로)가 표와 같고(hover239 TIMERS와 같은 셈) 보이는 내용을 닫는 것은 pushToast 하나뿐 — setInterval·animationend·transitionend 0, requestIdleCallback은 앱 하나', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const heads = [...t.matchAll(/\bsetTimeout\(\s*(\(\)\s*=>|[\w.]+)/g)].map((m) => m[1]!.replace(/\s+/g, ' '));

@@ -75,6 +75,7 @@ const FOCUS: Record<string, [number, string]> = {
   'src/app/explodetool.ts': [1, '분해 숫자 칸 바로 가기(사용자)'],
   'src/app/fulltext.ts': [1, '「전체 값 보기」를 누른 자리에 연 글 칸(사용자 — 512차)'],
   'src/app/holesview.ts': [1, '구멍 표를 갈아 끼우거나 빠질 때 그 안 초점만 같은 차례 단추 · 도구 단추로(557차)'],
+  'src/app/sectionview.ts': [1, '단면 성질 묶음을 다시 그릴 때 그 안 초점만 같은 차례 칸으로(560차)'],
   'src/app/panelview.ts': [2, '긴 목록 「N줄 더 보기」를 누른 뒤 새로 보인 첫 줄(사용자 — 511차)·간섭 쌍 목록 ↑↓(사용자 — 548차)'],
 };
 

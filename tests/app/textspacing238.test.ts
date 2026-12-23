@@ -21,7 +21,7 @@ import { closeMenu, openMenu } from '../../src/app/menu';
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const CSS = read('src/app/styles.css');
-const SRC_FILES = ['app.ts', 'menu.ts', 'dom.ts', 'panelview.ts', 'pmiview.ts', 'treeview.ts'] as const;
+const SRC_FILES = ['app.ts', 'menu.ts', 'dom.ts', 'panelview.ts', 'pmiview.ts', 'sectionview.ts', 'treeview.ts'] as const;
 type SrcFile = (typeof SRC_FILES)[number];
 const SRC = Object.fromEntries(SRC_FILES.map((f) => [f, read(`src/app/${f}`)])) as Record<SrcFile, string>;
 
@@ -258,6 +258,7 @@ const CELLS: Cell[] = [
     why: '두 줄 자름 — 두 줄에도 들지 않는 값은 표 밑에 온 글, 이름은 말풍선 · 아래 띠',
     proof: [['pmiview.ts', /\.\.\.longTexts\(d, longShown\[1\]!, sem\.flatMap/]],
   },
+  { sels: ['.cut-pick .dlg-select'], text: '단면 성질의 부품 고르기 칸(파일 이름 · 넓이 — 560차)', kind: 'alt', why: '말줄임 — 누르면 목록에 글 전체, 넓이는 바로 밑 값 줄에도', proof: [['sectionview.ts', /\.\.\.bodies\.map\(\(b, i\): \[string, string\] => \[b\.id, `\$\{name\(i\)\} · /], ['sectionview.ts', /\['넓이', \['A'\], \.\.\.pow\(s\.area, 2\)\]/]] },
   { sels: ['.link-btn'], text: '#34 레이어·PMI·간섭 쌍·의미 PMI 이름 버튼', kind: 'alt', why: '말줄임 — 누르면 고른 것 이름이 패널 아래 띠 전체(줄 바꿈)·상태 막대 말풍선', proof: PICKED },
   { sels: ['.brand'], text: '앱 이름(h1)', kind: { wide: 'grows', narrow: 'alt', phone: 'alt' }, why: '넓은 화면은 넓어짐, 760 미만은 말줄임(51·55차 꼴) — 쪽 제목·h1 글 전체(화면 읽기)', proof: APP_TITLE },
   { sels: ['.titlebar .brand'], text: '앱 이름(767px 이하)', kind: 'alt', why: '말줄임 — 쪽 제목·h1 글 전체', proof: APP_TITLE },
@@ -421,10 +422,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 94(551차 의미 PMI 두 줄 칸 +2, 512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 95(560차 단면 성질의 부품 고르기 칸 +1, 551차 의미 PMI 두 줄 칸 +2, 512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(94);
+    expect(KNOWN.size).toBe(95);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -469,7 +470,7 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
   it('표 요약: 94선택자 — 맞음 11·다른 길 19(238차 고침 3, 273차 +1, 551차 +2)·따라 큼 12(296차 −2)·굴림 5(512차 긴 글 칸 +1)·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 22·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 19, grows: 12, scroll: 5, label: 11, notext: 22, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 20, grows: 12, scroll: 5, label: 11, notext: 22, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });

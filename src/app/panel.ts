@@ -96,7 +96,11 @@ export interface PanelHost {
   showInterference(p: InterferencePair): void;
   /** 557차: 구멍 표(holesview.ts) — 그물마다 면 번호로 고르고 맞춰 보기, CSV 파일로 저장(rows는 화면 언어로 옮기는 함수를 받아 줄을 만든다) */
   showFaces(faces: ReadonlyMap<string, readonly number[]>, label: string): void;
-  saveHoles(rows: (label: (ko: string) => string) => (string | number)[][]): unknown;
+  saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what?: 'section' | 'seats'): unknown;
+  /** 560차: 단면 성질(sectionview.ts) — 켜 둔 단면을 셈해 보이기, 3D의 축 다시 그리기, 값 복사. CSV는 saveHoles('section') */
+  sectionProps(): unknown;
+  drawMarks(): void;
+  copySheet(text: (label: (ko: string) => string) => string): unknown;
 }
 
 // 226차: 표현·의미 PMI 종류 이름 표와 이름 함수(pmiTypeLabel·semanticLabel)는 PMI 탭 본문(pmiview.ts — 뷰어 조각)으로 옮겼다(문서가 있어야 쓴다 — 첫 화면 JS 밖)

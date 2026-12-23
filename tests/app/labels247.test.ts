@@ -61,6 +61,7 @@ const I18N = 'src/app/i18n.ts';
 const PANEL = 'src/app/panel.ts';
 const PVIEW = 'src/app/panelview.ts';
 const PMI = 'src/app/pmiview.ts';
+const HOLES = 'src/app/holesview.ts';
 const PROPS = 'src/app/propsview.ts';
 const SECT = 'src/app/sectionbar.ts';
 const TREE = 'src/app/treeview.ts';
@@ -307,6 +308,24 @@ const ROWS: Row[] = [
     proof: [[PMI, "h('label', { class: 'check all-check' }, all, h('span', {}, '표현 PMI 보이기'))"]],
   },
   {
+    id: 'F19',
+    at: 'holesview.ts:606',
+    file: HOLES,
+    line: "const cb = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](3D에 구멍 번호 표시 — 560차)',
+    seen: '감싼 label.check 안 「3D에 구멍 번호 표시」, 켜면 바로 아래 안내 글',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/holesview.ts input[checkbox]',
+    sel: 'section.prop-group > label.check:not(.all-check) > input[type=checkbox]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [[HOLES, "h('label', { class: 'check' }, cb, h('span', {}, '3D에 구멍 번호 표시'))"]],
+  },
+  {
     id: 'F12',
     at: 'pmiview.ts:158',
     file: PMI,
@@ -364,7 +383,7 @@ const ROWS: Row[] = [
     phone: ['.section-lbl'],
     proof: [
       [SECT, "const value = h('span', { class: 'section-val' }, this.label, this.num, this.unit);"],
-      [SECT, /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, dxf, close\)/],
+      [SECT, /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, props, dxf, close\)/],
       [SECT, "this.slider.setAttribute('aria-valuetext',"],
     ],
   },
@@ -698,10 +717,10 @@ afterEach(() => {
 // ───────────────────────── 시험 ─────────────────────────
 
 describe('247차: 입력 칸 감사 표(소스 글)', () => {
-  it('리드 grep 꼴 src 줄 18(13파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
+  it('리드 grep 꼴 src 줄 19(14파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
     const lines = leadLines(SRC);
-    expect(lines.length).toBe(18);
-    expect(new Set(lines.map(([f]) => f)).size).toBe(13);
+    expect(lines.length).toBe(19);
+    expect(new Set(lines.map(([f]) => f)).size).toBe(14);
     const got = lines.map(([f, l]) => {
       const rs = ROWS.filter((r) => r.file === f && l.includes(r.line));
       return rs.length === 1 ? rs[0]!.id : `${f}: ${l.trim()} ×${rs.length}`;
@@ -714,10 +733,10 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     };
     // (가) 보이는 칸 11 통과 · 숨은 파일 칸 2·코드 선택자 3 셈 밖, (나) 받는 꼴이 정해진 칸 5 통과, (다) 꼭 넣을 칸 0 — 실패 0
     // 파일 주소로 열기(openurl): F17(감싼 이름표·안내 글 — 통과)을 더해 보이는 칸 12·받는 꼴 6·17줄
-    expect(tally('ga')).toEqual({ pass: 12, none: 6 });
-    expect(tally('na')).toEqual({ pass: 6, none: 12 });
-    expect(tally('da')).toEqual({ none: 18 });
-    expect(tally('basis')).toEqual({ label: 6, beside: 4, value: 1, icon: 1, out: 6 });
+    expect(tally('ga')).toEqual({ pass: 13, none: 6 });
+    expect(tally('na')).toEqual({ pass: 6, none: 13 });
+    expect(tally('da')).toEqual({ none: 19 });
+    expect(tally('basis')).toEqual({ label: 7, beside: 4, value: 1, icon: 1, out: 6 });
     for (const r of ROWS) {
       expect(r.na === 'pass' ? r.ga : 'pass', `${r.id} 받는 꼴 안내가 있는 칸은 보이는 이름표도`).toBe('pass');
       if (r.basis !== 'out') expect([r.sel, r.find, r.site242].every(Boolean), r.id).toBe(true);
@@ -728,13 +747,13 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표 15·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표 16·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');
     const table242 = [...t242.slice(at, t242.indexOf('\n];', at)).matchAll(/\['(src\/app\/[^']+)', '(\w+)'/g)].map((m) => m[1]!).sort();
-    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15)
-    expect(table242).toHaveLength(15);
+    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16)
+    expect(table242).toHaveLength(16);
     expect(ROWS.flatMap((r) => (r.site242 ? [r.site242] : [])).sort()).toEqual(table242);
     // 241차 갈래(그 시험 글을 읽어): 옆 이름표 BESIDE 셋 · 이름표 없음 BARE 둘
     const t241 = read('tests/app/labelname241.test.ts');

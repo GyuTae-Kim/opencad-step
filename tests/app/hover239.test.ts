@@ -158,6 +158,8 @@ const TIMERS: Record<string, [count: number, what: string]> = {
   // 491차: 문맥 잃은 뒤 10초 할 일 안내(보이는 것을 닫지 않음 — 되찾음·풂이 시계와 안내를 거둠)
   'src/app/gpucontext.ts': [1, '문맥 잃은 뒤 10초 할 일 안내'],
   'src/app/exactbound.ts': [1, '시간 조각'],
+  // 560차: 3D 구멍 번호를 켠 동안 카메라가 멈춘 뒤 보일 번호를 다시 고름(닫지 않음)
+  'src/app/holesview.ts': [1, '카메라가 멈춘 뒤 구멍 번호 다시 고르기'],
   'src/app/keynav.ts': [1, '초점 되찾기(다음 차례)'],
   'src/app/panel.ts': [1, '거르기 칸 늦춤'],
   'src/app/resize.ts': [1, '한 번 누르기·두 번 누르기 가르기'],

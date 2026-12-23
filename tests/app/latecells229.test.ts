@@ -536,7 +536,8 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
     expect(new Set(LOCKS).size).toBe(10);
     expect(LOCKS.slice(-2)).toEqual(['X·Y·Z로 축 방향, L로 지금 방향 잠금', 'X·Y·Z로 축 잠금']);
     // 230차: 복사 알림 낱말 둘(측정 기록·PMI 표 CSV)은 원문 그대로 넘기고 그 알림을 앱 글 칸으로 — 알림의 앱 글 칸 기본은 오류 알림
-    expect(COPY_WHAT).toEqual(["'측정 기록 CSV'", "'PMI 표 CSV'"]);
+    // 560차: 단면 성질의 값 복사 하나 더(아래 알림 수 25 → 27)
+    expect(COPY_WHAT).toEqual(["'측정 기록 CSV'", "'PMI 표 CSV'", "'단면 성질'"]);
     expect(TOAST_SIG).toMatch(/, ui = kind === 'error'$/);
     // 언어 알림 처리기가 캔버스 글(뷰 큐브 면·측정 글 꼴 — refreshFmt)과 가상 커서 알림 틀을 다시 맞춘다
     expect(ON_LANG).toMatch(/this\.relabelCube\(\);[\s\S]*this\.refreshFmt\(\);[\s\S]*this\.keySnap\?\.sync\(\);/);
@@ -624,14 +625,14 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       await copyToasts(box);
       box.append(toastEl(imageSaveFailed(GL_LOST), 'error'));
       await settle();
-      // 그린 것이 비지 않았다(간섭 쌍 버튼 넷, 단면 막대 셋, 분해 손질 칸 셋, 도구 막대 둘, 잠금 안내 열씩, 알림 스물다섯·버튼 열일곱(301차·공유용 HTML — 경고 하나씩 더), 시작 화면 오류 줄 둘, 여는 중 덮개 아홉)
+      // 그린 것이 비지 않았다(간섭 쌍 버튼 넷, 단면 막대 셋, 분해 손질 칸 셋, 도구 막대 둘, 잠금 안내 열씩, 알림 스물일곱·버튼 열일곱(301차·공유용 HTML — 경고 하나씩 더, 560차 — 단면 성질 복사 됨·안 됨), 시작 화면 오류 줄 둘, 여는 중 덮개 아홉)
       expect(views.querySelectorAll('[data-pair]').length).toBe(4);
       expect(views.querySelectorAll('.section-bar:not([hidden])').length).toBe(3);
       expect(views.querySelectorAll('.explode-tweak').length).toBe(3);
       expect(views.querySelectorAll('nav.toolbar').length).toBe(2);
       expect(views.querySelectorAll('.status-sel .st-lock').length).toBe(10);
       expect(views.querySelectorAll('.mb-lock-hint').length).toBe(10);
-      expect(views.querySelectorAll('.toast').length).toBe(25);
+      expect(views.querySelectorAll('.toast').length).toBe(27);
       expect(views.querySelectorAll('.start-error').length).toBe(2);
       // 덮개 단계 글은 늦게 넣은 뒤(157차) 글 마디 둘 — 단계와 「…」
       const stages = [...views.querySelectorAll('.busy:not([hidden]) .busy-stage')].map((s) => s.textContent ?? '');
@@ -841,7 +842,8 @@ async function switchable(code: string): Promise<Drawn> {
 
 /**
  * 346차(끝 묶음 일꾼 멈춤 재발 막기): 그리다 던진 switchable이 남긴 번역층·뿌리. setLoading 몸이 새 이름(closeWatch)을 불러 busy()에서 던지자 번역층이 문서에 남은 채
- * 다음 시험들이 번역층을 새로 걸고 언어를 바꾸다 일꾼이 CPU 100%로 멈췄다(시험 한도도 돌지 못함 — 두 번역층이 문서 제목·글을 서로 되옮긴 것으로 봄) — 던진 시험 끝에 거둔다
+ * 다음 시험들이 번역층을 새로 걸고 언어를 바꾸다 일꾼이 CPU 100%로 멈췄다(시험 한도도 돌지 못함 — 두 번역층이 문서 제목·글을 서로 되옮긴 것으로 봄) — 던진 시험 끝에 거둔다.
+ * 560차: showEntities가 새 이름(drawMarks)을 불러 draw231에서 던지자 같은 꼴로 멈췄다 — draw231 · 232 · 233도 여기에 맡긴다
  */
 const stranded = new Set<() => void>();
 afterEach(() => {
@@ -921,6 +923,8 @@ describe('230차: 그려진 채 언어를 바꾸면 모든 칸이 새 언어로 
 
 // ───────────────────────── 231차 ─────────────────────────
 // 230차가 코드로만 본 둘(개체 측정 덧그림 글·마우스 측정 말풍선)과 수 꼴(Fmt — 소수점·자리 구분): 앱 원문을 잘라 그린 뒤 230차 차례(switchTo)로 언어를 바꾸고 처음부터 그 언어로 그린 것과 견준다
+// 560차: 덧그림은 drawMarks 하나가 모아 넣는다(개체 측정 · 단면의 축 · 구멍 번호)
+const DRAW_MARKS = cut(/\n {2}drawMarks\(\): void \{\n([\s\S]*?)\n {2}\}\n/);
 const SHOW_ENTITIES = cut(/\n {2}private showEntities\(\): void \{\n([\s\S]*?)\n {2}\}\n/).replace(/new Map<[\s\S]*?>\(\)/, 'new Map()');
 // refreshBar의 개체 측정 갈래(띠 글 — entpick.ts entityBar)와 글 칸 넣기(만든 글이 같으면 바꾸지 않는다 — 53차)
 const ENT_BAR = `const E = this.ent;\n${cut(/\n\s*(t\.append\(\.\.\.E\.entityBar\(d\.ent, fm, this\.touch\)\);)\n/)}`;
@@ -1005,7 +1009,8 @@ async function draw231(code: string): Promise<Drawn231> {
     const measureText = h('div', { class: 'mb-text' });
     views.append(h('div', { class: 'measure-bar measuring' }, measureText));
     const self = app(fv, { scene: { units: 'mm' }, ent });
-    Object.assign(self, { ent: { pickedAnnotations, entityBar }, entMeasuring: true, touch: false, barSrc: '', measureText, paint: () => {} });
+    Object.assign(self, { ent: { pickedAnnotations, entityBar, sheetMarks: () => [], holeMarks: () => [] }, entMeasuring: true, touch: false, barSrc: '', measureText, paint: () => {} });
+    self.drawMarks = new Function(DRAW_MARKS).bind(self);
     self.showEntities = new Function(SHOW_ENTITIES).bind(self);
     // updateStatus → refreshBar(개체 측정 갈래만 — 띠 글 칸)
     self.updateStatus = new Function('h', `const d = this.doc;\nconst fm = this.fmt;\nconst t = h('div');\n${ENT_BAR}\n${BAR_PUT}`).bind(self, h);
@@ -1026,6 +1031,12 @@ async function draw231(code: string): Promise<Drawn231> {
   const hs = app(hv, { scene: { units: 'mm' } });
   Object.assign(hs, { entMeasuring: false, tangents: null, guideLabelOf: guideSnapLabel, hoverSnapText: undefined, refreshLock: () => {} });
   const dispose = await installLocalization(root);
+  const undo = (): void => {
+    dispose();
+    root.remove();
+    history.replaceState(null, '', '/');
+  };
+  stranded.add(undo);
   for (const self of ents) (self.refreshFmt as () => void)();
   const ks = installKeySnap(hv as unknown as Viewer3d, { tr: translateUi, pickThrough: () => false });
   hs.keySnap = ks;
@@ -1039,15 +1050,12 @@ async function draw231(code: string): Promise<Drawn231> {
     show();
   }
   await settle();
+  stranded.delete(undo);
   return {
     views,
     annos: () => viewers.flatMap((v) => (v.annos ?? []).map((a) => a.label)),
     live: () => ks.live.textContent ?? '',
-    done: () => {
-      dispose();
-      root.remove();
-      history.replaceState(null, '', '/');
-    },
+    done: undo,
   };
 }
 
@@ -1144,15 +1152,18 @@ async function draw232(code: string): Promise<Drawn232> {
   self.updateStatus = new Function('h', 'docStatus', `const d = this.doc;\nthis.statusDoc.innerHTML = '';\n${STATUS_DOC}`).bind(self, h, docStatus);
   root.addEventListener('languagechange', new Function(ON_LANG).bind(self) as () => void);
   const dispose = await installLocalization(root);
+  const undo = (): void => {
+    dispose();
+    root.remove();
+    history.replaceState(null, '', '/');
+  };
+  stranded.add(undo);
   views.append(panel('info', undefined, panels), panel('tree', (d) => (d.interference = BIG), panels));
   await settle();
+  stranded.delete(undo);
   return {
     views,
-    done: () => {
-      dispose();
-      root.remove();
-      history.replaceState(null, '', '/');
-    },
+    done: undo,
   };
 }
 
@@ -1272,6 +1283,7 @@ async function draw233(code: string): Promise<Drawn233> {
     statusDoc,
     panel: { redraw: () => panels.forEach((p) => p.redraw()) },
     toolbar: { refresh: () => {} },
+    syncMarks: () => {},
     refreshRecent: async () => {},
     showWeChat: async () => {},
   };
@@ -1294,17 +1306,20 @@ async function draw233(code: string): Promise<Drawn233> {
   self.syncSection = new Function('st', SYNC_SECTION).bind(self);
   root.addEventListener('languagechange', new Function(ON_LANG).bind(self) as () => void);
   const dispose = await installLocalization(root);
+  const undo = (): void => {
+    dispose();
+    root.remove();
+    history.replaceState(null, '', '/');
+  };
+  stranded.add(undo);
   views.append(panel('info', (d) => Object.assign(d, TIMES), panels));
   await settle();
+  stranded.delete(undo);
   return {
     views,
     slider: bar.el.querySelector<HTMLInputElement>('.section-slider')!,
     num: bar.el.querySelector<HTMLInputElement>('.section-num')!,
-    done: () => {
-      dispose();
-      root.remove();
-      history.replaceState(null, '', '/');
-    },
+    done: undo,
   };
 }
 
@@ -1406,8 +1421,10 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'export.ts': 6,
       // 553차: 부품표 — 같은 형상 견줌 열쇠 하나, CSV 수 칸(밀도·부피·554차 겉넓이)의 이진 꼬리 떨기 셋(수로 되돌려 csvCell이 점 소수로)
       'bom.ts': 4,
-      // 557차: 구멍 표 — 자리 배율 견줌 열쇠 하나, CSV 수 칸의 이진 꼬리 떨기 둘(수로 되돌려)
-      'holesview.ts': 3,
+      // 557차: 구멍 표 — 자리 배율 견줌 열쇠 하나, CSV 수 칸의 이진 꼬리 떨기 둘(수로 되돌려). 560차: 구멍 자리 CSV의 좌표 · 축 방향 둘 더(수로 되돌려)
+      'holesview.ts': 5,
+      // 560차: 단면 성질 CSV · 복사의 수 칸(좌표 · 각 · 단면 방향 · 위치 — 수로 되돌려, 화면 글은 Fmt)
+      'sectionview.ts': 4,
       // 558차: 윤곽 DXF(기계 — 점 소수 좌표)와 그 알림의 어림 차이(유효 숫자로 줄인 수를 Fmt로 — 559차 단면 윤곽과 함께 쓰는 함수 short 하나로 3 → 1)
       'dxf.ts': 1,
       'facedxf.ts': 1,

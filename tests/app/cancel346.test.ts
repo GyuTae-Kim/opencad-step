@@ -76,7 +76,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L9', '질량 속성 적분(해석 워커)', '다른 열기·워커 멈춤', '멈춤', [[WORKER, 'while (props === entry) {'], [CLIENT, 'this.stopProps();\n    this.lastDone = 0;']]],
   ['L10', '간섭 검사(검사 워커)', '「멈추기」·새 문서', '멈춤', [[APP, 'clearInterference(): void {\n    this.checkWorker?.terminate();']]],
   ['L19', '구멍 찾기(검사 워커 — 557차)', '「멈추기」·다시 누르기·새 문서', '멈춤', [['src/app/holesview.ts', 'const st = busy && states.get(busy);\n  if (st) {\n    st.worker?.terminate();'], ['src/app/holesview.ts', 'if (busy && busy !== d) stop();']]],
-  ['L11', '정확 거리(코어 나눠 돌리기)', 'Esc·다른 짝·새 문서', '멈춤', [[ENTPICK, 'cancel(): void {\n    this.ac?.abort();'], [APP, 'this.entClosest?.cancel();\n    v?.setAnnotations(null);']]],
+  ['L11', '정확 거리(코어 나눠 돌리기)', 'Esc·다른 짝·새 문서', '멈춤', [[ENTPICK, 'cancel(): void {\n    this.ac?.abort();'], [APP, 'this.entClosest?.cancel();\n    this.drawMarks();']]],
   ['L12', '오목 자리 받기(일 150 ms 한도)', '다른 짝(그 길은 멈춤)·지우기·새 문서', '결과만 버림', [[EXACTD, 'j?.run?.cancel();'], [EXACTD, 'if (job !== mine) return;']]],
   // 359차: 그림 저장·STL/OBJ는 기다림(뷰어 그림·조각 받기) 바로 뒤 같은 문서 확인 — 다른 열기·다시 읽기로 문서가 바뀌면 결과만 버림(stale359)
   ['L13', '그림 저장(1~4배)', '다른 열기·다시 읽기(문서가 바뀌면 — 359차)', '결과만 버림', [[APP, "const b = await v.toBlob({ type: 'image/png', scale: o.scale, transparent: o.transparent, overlays: o.overlays });\n      if (this.doc !== d) return;"]]],

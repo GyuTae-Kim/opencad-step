@@ -43,7 +43,11 @@ const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 type Site = [needle: string, count: number, id: string, eq?: true];
 const SITES: Record<string, Site[]> = {
   // 557차: 구멍 표 CSV(app.ts saveHoles — 부품표 CSV와 같은 건네기: 조각 받기는 exporter, 건네기는 saveRows의 try·catch)
-  'src/app/holesview.ts': [['void host.saveHoles((label) => holeRows(t, f, label))', 1, 'P17']],
+  'src/app/holesview.ts': [
+    ['void host.saveHoles((label) => holeRows(t, f, label))', 1, 'P17'],
+    // 560차: 구멍 자리 CSV도 같은 길
+    ["f, label), 'seats')", 1, 'P17'],
+  ],
   'src/app/app.ts': [
     // 314차: ✕·「모두 지우기」 두 줄을 forgetRecent 한 줄로(keep·remove·clear·refreshRecent·되돌리기 모두 안에서 받아 거절 안 함 — undo314)
     ['void this.recent.keep(r && [r.id]).then(', 1, 'P2'],
@@ -120,7 +124,16 @@ const SITES: Record<string, Site[]> = {
   'src/app/core.ts': [['p.catch(() => {', 2, 'P8', true]],
   'src/app/ctxmenu.ts': [['void H.clearSelection()', 1, 'K'], ['void H.saveFaceDxf(chosenFaces(d, f))', 1, 'P17']],
   'src/app/facepick.ts': [['void host.saveFaceDxf()', 1, 'P17']],
-  'src/app/sectionbar.ts': [['void host.saveSectionDxf?.()', 1, 'P17']],
+  // 560차: 단면 성질 — 조각 받기는 exporter(받지 못하면 알림), 곡면 정의 받기는 실패해도 없는 채로 끝난다(surfWait), 셈은 모두 앱 안. 복사는 copyText가 받는다
+  'src/app/sectionbar.ts': [
+    ['void host.saveSectionDxf?.()', 1, 'P17'],
+    ['void host.sectionProps?.()', 1, 'P17'],
+  ],
+  'src/app/sectionview.ts': [
+    ['void host.sectionProps()', 1, 'P17'],
+    ['void host.copySheet((label)', 1, 'P17'],
+    ["void host.saveHoles((label) => sheetRows(d, f, label), 'section')", 1, 'P17'],
+  ],
   'src/app/entpick.ts': [
     ['return void setTimeout(res, 0)', 1, 'K'],
     ['await pickedJob().catch(orNull)', 1, 'P23'],

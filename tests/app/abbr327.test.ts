@@ -112,6 +112,9 @@ const ABBR: Record<string, [Verdict, string]> = {
   GitHub: ['out', '고유 이름'],
   SketchUp: ['out', '고유 이름'],
   MIT: ['out', '라이선스 이름'],
+  // 560차: 3D 구멍 번호 안내의 보기
+  A1: ['out', '번호의 보기(「A1, A2처럼 붙입니다」 — 줄인 말이 아님)'],
+  A2: ['out', '번호의 보기(위와 같음)'],
   CPU: ['out', '코어 성능 줄(코어 안)'],
   // STEP STL 변환 쪽 안내(step-stl-converter/index.html)·ZIP 실패 알림
   MTL: ['ok', '「색·재질 파일(MTL)」 — 풀이가 바로 앞(STEP STL 변환 쪽 안내)'],
@@ -269,8 +272,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
     // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
-    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 86, 5, 20, 32, 29]);
+    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 88, 5, 20, 32, 31]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

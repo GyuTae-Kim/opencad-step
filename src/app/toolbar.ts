@@ -121,6 +121,8 @@ export interface ToolbarHost {
   toggleMultiPick(): void;
   /** 단면 축 고르기(null = 끄기) */
   setSectionAxis(axis: SectionAxis | null): void;
+  /** 켜 둔 단면의 성질을 셈해 보이기(560차) */
+  sectionProps?(): unknown;
   savePng(): void;
   /** 내보내기 메뉴 항목(PNG·STL·OBJ·CSV 복사·보기 링크) */
   exportItems(): MenuItem[];
@@ -203,7 +205,10 @@ export class Toolbar {
       () =>
         openMenu(
           section.el,
-          SECTION_AXES.map(([a, label]) => ({ label, checked: a === null ? !H.sectionOn : H.sectionAxis === a, run: () => H.setSectionAxis(a) })),
+          [
+            ...SECTION_AXES.map(([a, label]): MenuItem => ({ label, checked: a === null ? !H.sectionOn : H.sectionAxis === a, run: () => H.setSectionAxis(a) })),
+            { label: '단면 성질', title: '자른 자리의 넓이·도심·단면 2차 모멘트를 셈해 속성 탭에 보입니다', sep: true, disabled: !H.sectionOn, run: () => H.sectionProps?.() },
+          ],
           '단면 보기',
         ),
       () => {

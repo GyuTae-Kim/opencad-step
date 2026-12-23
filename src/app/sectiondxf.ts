@@ -9,6 +9,17 @@ import type { FaceSurfaceLookup } from './facesnap';
 import { fmtCount } from './format';
 import { type CutPart, sectionOutline } from './sectioncut';
 
+/** 그물 하나 → 자를 부품(면 · 모서리의 식까지) */
+export function cutPart(d: Pick<StepDoc, 'edges' | 'faces'>, mesh: StepDoc['scene']['meshes'][number], surf: FaceSurfaceLookup | null): CutPart {
+  const t = d.faces?.tableOf.get(mesh.id);
+  return {
+    mesh,
+    faces: t === undefined ? null : d.faces!.tables[t]!,
+    edges: d.edges?.tables[d.edges.tableOf.get(mesh.id) ?? -1] ?? null,
+    ...(surf && t !== undefined ? { surf: (f: number) => surf(t, f) } : {}),
+  };
+}
+
 export function sectionDxf(
   d: Pick<StepDoc, 'scene' | 'edges' | 'faces'>,
   plane: { normal: readonly number[]; offset: number },
@@ -17,17 +28,8 @@ export function sectionDxf(
 ): FileNote {
   const { units, meshes } = d.scene;
   const mm = MM[units];
-  const part = (mesh: (typeof meshes)[number]): CutPart => {
-    const t = d.faces?.tableOf.get(mesh.id);
-    return {
-      mesh,
-      faces: t === undefined ? null : d.faces!.tables[t]!,
-      edges: d.edges?.tables[d.edges.tableOf.get(mesh.id) ?? -1] ?? null,
-      ...(surf && t !== undefined ? { surf: (f: number) => surf(t, f) } : {}),
-    };
-  };
   const names = { faces: d.faces?.kinds ?? [], edges: d.edges?.kinds ?? [] };
-  const cut = (on: boolean) => sectionOutline(meshes.filter((m) => shown(m.id) === on).map(part), plane, names, mm);
+  const cut = (on: boolean) => sectionOutline(meshes.filter((m) => shown(m.id) === on).map((m) => cutPart(d, m, surf)), plane, names, mm);
   const o = cut(true);
   if (!o) return { notes: [cut(false) ? '단면이 지나는 부품이 모두 숨겨져 있어 저장하지 않았습니다. 부품을 보이게 하고 다시 저장하십시오.' : '단면이 지나는 부품이 없어 저장하지 않았습니다. 단면 위치를 부품 안으로 옮기십시오.'] };
   const unit = unitTail(units);

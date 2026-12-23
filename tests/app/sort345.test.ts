@@ -44,9 +44,9 @@ const SORT_LINES: Record<string, number> = {
   // 558차: 고른 면들의 종류별 수(많은 것부터 — 띠 · 패널의 짧은 줄)와 윤곽 고리 차례(파일)
   'src/app/facefacts.ts': 1,
   'src/app/facesnap.ts': 2,
-  // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부). 559차: 키 홈 옆 호들의 각 차례와 묶을 벽 찾기(내부 — 수) 둘 더
-  'src/app/holes.ts': 5,
-  'src/app/holesview.ts': 1,
+  // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부). 559차: 키 홈 옆 호들의 각 차례와 묶을 벽 찾기(내부 — 수) 둘 더. 560차: 겹친 구멍의 후보를 높이 · 둘레 각 차례로 찾기(내부 — 수) 둘 더, 구멍 번호의 자리 차례 하나
+  'src/app/holes.ts': 7,
+  'src/app/holesview.ts': 2,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,
   'src/app/overlap.ts': 1,
@@ -77,6 +77,7 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   // 358차: 견주는 크기는 zipRank — 목록 크기 칸은 압축 크기로 나올 수 있을 때만(저장은 압축 크기), 아니면 압축 크기(tests/app/ziprank358.test.ts)
   ['src/app/bom.ts', '.flat().sort((a, b) => a.at - b.at)', '부품표 CSV의 줄', '나무 차례(그 줄에 든 자리 가운데 처음 것 — 553차)'],
   ['src/app/holesview.ts', 'at.sort((a, b) => a.hole.d - b.hole.d || Number(b.hole.through) - Number(a.hole.through) || a.hole.depth - b.hole.depth)', '구멍 표의 줄(부품마다)', '지름 작은 것부터 → 관통 먼저 → 깊이(557차)'],
+  ['src/app/holesview.ts', 'seats.sort((a, b) => a.piece - b.piece || cell(b, 2) - cell(a, 2) || cell(b, 1) - cell(a, 1) || cell(a, 0) - cell(b, 0))', '구멍 번호(3D · 자리 CSV)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(좌표 끝자리는 지름의 1/10000 칸으로 묶음 — 560차)'],
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
   ['src/pmi.ts', '.sort((a, b) => precedence(f, a) - precedence(f, b))', '의미 PMI 값의 데이텀(「0.1 mm | A | B」)', 'DATUM_REFERENCE precedence(1차 · 2차 · 3차, 같으면 적힌 차례 — 550차)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
@@ -84,14 +85,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(75줄)와 같고, 사람에게 보이는 목록을 세우는 여덟 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(78줄)와 같고, 사람에게 보이는 목록을 세우는 아홉 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(75);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(78);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

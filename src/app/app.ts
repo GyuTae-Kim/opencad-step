@@ -1565,7 +1565,10 @@ export class StepApp {
     // 단면 막대·도구 막대는 코어 알림으로만 맞춘다(막대·메뉴 조작, 손잡이 끌기, 새 장면에서 꺼짐, 범위 바뀜)
     v.onSectionChange((st) => this.syncSection(st));
     // 카메라가 바뀌면 단면 손잡이 자리를 다시 잡는다
-    v.onCameraChange(() => this.sectionBar?.place());
+    v.onCameraChange(() => {
+      this.sectionBar?.place();
+      if (this.doc) this.ent?.holesFollow(this.doc, () => this.drawMarks());
+    });
     // 그래픽 문맥을 잃으면(GPU 다시 시작·오래 숨긴 탭) 되찾을 때까지 안내하고(알림 칸 한도에 밀리지 않게 — 144차), 되찾으면 거둔다(코어 0.25.0 — gpucontext.ts)
     core.watchGraphicsContext(v, (msg, kind, ms, keep) => this.toast(msg, kind, ms, undefined, keep));
     // 키보드 길잡이(53차 — keynav.ts): 패널 탭·라디오 묶음·도구 막대 화살표, 띠·막대·패널을 닫을 때 초점 돌려주기
@@ -1750,11 +1753,51 @@ export class StepApp {
     if (!st) secAxes = {};
     this.sectionBar?.sync(st);
     this.toolbar.refresh();
+    this.syncMarks();
   }
 
   /** 단면이 켜져 있는지(축 단면이든 면 단면이든) */
   get sectionOn(): boolean {
     return !!this.viewer?.section;
+  }
+
+  /** 560차: 켜 둔 단면의 성질(넓이 · 도심 · 단면 2차 모멘트 — sectionprops.ts)을 셈해 속성 탭과 3D 단면 위에 보인다. 분해 보기면 접고 제자리 형상에서 */
+  async sectionProps(): Promise<void> {
+    const d = this.doc;
+    if (!d || !this.sectionOn) return;
+    const x = await this.exporter(() => void (this.doc === d && this.sectionProps()));
+    this.fetchFaceSurfaces(d);
+    await this.surfWait;
+    const v = this.viewer;
+    if (!x || this.doc !== d || !v?.section) return;
+    if (d.explode) this.collapseExplode();
+    const sheet = x.sectionProps(d, v.section, (id) => v.isVisible(id), this.faceSurfs.get(d) || null);
+    if (!sheet) {
+      this.toast('단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.', 'warn', 6000);
+      return;
+    }
+    this.ent!.openSheet(d, sheet, v);
+    this.drawMarks();
+    if (d.panelTab === 'props') this.panel.redraw();
+    else this.panel.setTab('props');
+    this.togglePanel(true);
+    this.ent!.showSheet(d);
+  }
+
+  /** 단면 · 보이기(shown) · 분해가 바뀌었으면 셈해 둔 단면 성질과 3D의 축을 지우고, 구멍 번호를 다시 고른다 */
+  private syncMarks(shown = false): void {
+    const [d, v, E] = [this.doc, this.viewer, this.ent];
+    if (!d || !v || !E) return;
+    const stale = E.staleSheet(d, v);
+    if (E.holesTagged(d, shown) || stale) this.drawMarks();
+  }
+
+  /** 3D 덧그림: 개체 측정, 단면의 도심 · 축, 구멍 번호 */
+  drawMarks(): void {
+    const d = this.doc;
+    const E = this.ent;
+    const v = this.viewer;
+    v?.setAnnotations(d && E ? [...(d.ent.picks.length ? E.pickedAnnotations(d.ent.picks, d.ent.result, this.fmt) : []), ...E.sheetMarks(d), ...E.holeMarks(d, v, this.fmt)] : null);
   }
 
   // ───────────────────────── 면 기준 보기·자르기, 홈 뷰 ─────────────────────────
@@ -2054,6 +2097,7 @@ export class StepApp {
     this.paint({ ranges });
     this.selectionChanged();
     this.viewer!.fitItems(ids);
+    this.syncMarks();
   }
 
   /** 557차: 구멍 표에서 고른 줄의 면들 */
@@ -2241,6 +2285,7 @@ export class StepApp {
     const d = this.doc;
     if (!v || !d) return;
     this.ent!.putVisibility(v, d.vis, d.scene, ids);
+    this.syncMarks(true);
   }
 
   /**
@@ -2667,6 +2712,7 @@ export class StepApp {
     this.explodeUi?.sync(d, this.explodeMode, this.explodeOpen, this.explodeAxis, this.explodeView, this.tweakTool?.state(d, this.explodeAxis));
     this.hostEl.classList.toggle('explode-moving', !!this.tweakTool?.on && this.explodeOpen && t > 0);
     this.toolbar.refresh();
+    this.syncMarks();
   }
 
   /** 분해 겉모습 다시 걸기와 막대 맞추기(손질 도구가 부른다) */
@@ -3116,10 +3162,9 @@ export class StepApp {
   /** 개체 측정: 누른 개체와 결과·강조·덧그림 지우기 */
   clearEntities(): void {
     const d = this.doc;
-    const v = this.viewer;
     if (d) d.ent = { picks: [], result: null };
     this.entClosest?.cancel();
-    v?.setAnnotations(null);
+    this.drawMarks();
     this.paint({ ...this.hi, ranges: null });
     this.panel.onMeasure();
     this.updateStatus();
@@ -3241,7 +3286,7 @@ export class StepApp {
       ranges.set(p.meshId, r);
     }
     this.paint({ ranges: ranges.size ? ranges : null });
-    v.setAnnotations(d.ent.picks.length ? E.pickedAnnotations(d.ent.picks, d.ent.result, this.fmt) : null);
+    this.drawMarks();
   }
 
   /**
@@ -3454,12 +3499,17 @@ export class StepApp {
     this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
-  /** 557차: 구멍 표를 CSV 파일로 */
-  async saveHoles(rows: (label: (ko: string) => string) => (string | number)[][]): Promise<void> {
+  /** 557차: 구멍 표를 CSV 파일로(560차: 구멍 자리 · 단면 성질도) */
+  async saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what?: 'section' | 'seats'): Promise<void> {
     const d = this.doc;
-    const x = await this.exporter(() => this.saveHoles(rows));
+    const x = await this.exporter(() => this.saveHoles(rows, what));
     if (!x || !d || this.doc !== d) return;
-    if (await this.saveRows(x, rows((k) => translateUi(k)), '-holes.csv')) this.toast('구멍 표를 CSV로 저장했습니다.');
+    if (await this.saveRows(x, rows((k) => translateUi(k)), what === 'section' ? '-section.csv' : what ? '-hole-positions.csv' : '-holes.csv')) this.toast(what === 'section' ? '단면 성질을 CSV로 저장했습니다.' : what ? '구멍 자리를 CSV로 저장했습니다.' : '구멍 표를 CSV로 저장했습니다.');
+  }
+
+  /** 560차: 단면 성질을 탭으로 나눈 글로 복사(표 프로그램에 붙이면 칸이 나뉜다) */
+  async copySheet(text: (label: (ko: string) => string) => string): Promise<void> {
+    await this.copyText(text((k) => translateUi(k)), this.ent!.safeFileName(stemName(this.doc!.name), '-section.txt'), '단면 성질');
   }
 
   /** 558차: 고른 평평한 면의 윤곽을 실제 크기 DXF로(facedxf.ts). 만들 수 없는 면이면 까닭만 */
