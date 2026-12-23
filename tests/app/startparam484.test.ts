@@ -19,6 +19,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const SAMPLE = new TextEncoder().encode(sampleStepText());
 type Signal = AbortSignal | undefined;
@@ -100,6 +101,7 @@ describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문�
   const clip: string[] = [];
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(openurl.test와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -154,24 +156,12 @@ describe('484차 실제 앱: 보기 링크는 지금 문서를 가리키는 문�
     if (saved.clipboard) Object.defineProperty(navigator, 'clipboard', saved.clipboard);
     else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
     history.replaceState(null, '', saved.href);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, openurl.test와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const dialog = (): HTMLDialogElement | null => document.querySelector<HTMLDialogElement>('dialog.dlg');
   /** 주소를 그 꼴로 두고 새 앱을 세워 시작 — 시작은 기다리지 않고 돌려준다(확인 창이 답을 기다린다) */
   function launch(url: string): { a: StepApp; r: HTMLElement; started: Promise<void> } {

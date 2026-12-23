@@ -29,6 +29,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { readStoredTheme, THEME_KEY } from '../../src/app/theme';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -201,6 +202,7 @@ describe('299차 실제 앱: 이상한 저장 값으로 세워도 그 칸만 기
   let spies: { mockRestore(): void }[] = [];
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(twotabs285와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -284,6 +286,7 @@ describe('299차 실제 앱: 이상한 저장 값으로 세워도 그 칸만 기
     g.Worker = saved.worker;
     localStorage.clear();
     for (const [k, v] of before) localStorage.setItem(k, v);
+    fast.restore();
   });
 
   // 351차(시험 격리): 시험마다 저장소를 처음 넣은 이상한 값 다섯으로 되돌린다 — 앞 시험(표시 설정 바꿈·다른 탭 사건·세우기만 한 앱)이 남긴 값에
@@ -295,22 +298,9 @@ describe('299차 실제 앱: 이상한 저장 값으로 세워도 그 칸만 기
     writes.length = 0;
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, storage256과 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 지금 이 창의 설정 상태: [테마, 표시 설정, 수 꼴 소수 자리, 한 글자 키, 패널 폭, 시트 높이] */
   const state = (a: StepApp, el: HTMLElement): unknown[] => [
     document.documentElement.dataset.theme,

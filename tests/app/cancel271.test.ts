@@ -25,6 +25,7 @@ import { closeMenu } from '../../src/app/menu';
 import { errorText } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 끝나야 하는 상한(ms) */
 const LIMIT_MS = 5_000;
@@ -181,6 +182,7 @@ describe('271차 실제 앱: 오래 걸리는 일을 그만두면 일이 멈추�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     process.on('unhandledRejection', onRejection);
     process.on('uncaughtException', onException);
     window.addEventListener('error', onWindowError);
@@ -229,24 +231,12 @@ describe('271차 실제 앱: 오래 걸리는 일을 그만두면 일이 멈추�
     g.ResizeObserver = view.ro;
     g.matchMedia = view.mm;
     g.fetch = view.fetch;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 266~270차 꼴: 조용함은 처음부터 재고 남은 만큼만 잔다) */
-  async function settle(): Promise<void> {
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      await frame();
-      await frame();
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, Math.max(1, 40 - (Date.now() - last))));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 조건이 설 때까지(상한) */
   function until(what: string, ok: () => boolean): Promise<void> {
     return vi.waitFor(

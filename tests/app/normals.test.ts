@@ -97,12 +97,15 @@ describe('워커가 넘기기 전 법선 줄이기(Int8 정점 4값)', () => {
 
   it('위치·색인·윤곽선·색은 그대로 두고, 옮기는 버퍼는 법선 몫만 준다', () => {
     for (const s of scenes()) {
-      const keep = s.meshes.map((m) => [m.positions, m.indices, m.edges, m.colors]);
+      // 배열을 그대로 두면 제자리에서 고쳐도 제 자신과 견주어 늘 같다 — 바이트를 떠 둔다
+      const bytesOf = (m: (typeof s.meshes)[number]): (Buffer | null)[] => [m.positions, m.indices, m.edges, m.colors].map((x) => (x ? Buffer.from(x.buffer, x.byteOffset, x.byteLength) : null));
+      const own = s.meshes.map((m) => m.positions);
+      const keep = s.meshes.map((m) => bytesOf(m).map((b) => b && Buffer.from(b)));
       const bytes = (x: unknown) => collectTransfers(x).reduce((n, b) => n + b.byteLength, 0);
       const t0 = bytes(s);
       const r = packSceneNormals(s);
-      s.meshes.forEach((m, i) => expect([m.positions, m.indices, m.edges, m.colors]).toEqual(keep[i]));
-      s.meshes.forEach((m, i) => expect(m.positions).toBe(keep[i]![0]));
+      s.meshes.forEach((m, i) => expect(bytesOf(m).map((b, k) => (b && keep[i]![k] ? b.equals(keep[i]![k]!) : b === keep[i]![k]))).toEqual([true, true, true, true]));
+      s.meshes.forEach((m, i) => expect(m.positions).toBe(own[i]));
       expect(bytes(s)).toBe(t0 - (r.before - r.after));
       expect(collectTransfers(s).some((b) => s.meshes.some((m) => m.normals!.buffer === b))).toBe(true);
     }
@@ -113,7 +116,7 @@ describe('워커가 넘기기 전 법선 줄이기(Int8 정점 4값)', () => {
       const p = cloneNormals(s);
       packSceneNormals(p);
       expect(p.meshes[0]!.normals).toBeInstanceOf(Int8Array);
-      expect(new Uint8Array(meshesToStl(p.meshes))).toEqual(new Uint8Array(meshesToStl(s.meshes)));
+      expect(Buffer.from(meshesToStl(p.meshes)).equals(Buffer.from(meshesToStl(s.meshes)))).toBe(true);
       expect(meshesToObj(p.meshes)).toBe(meshesToObj(s.meshes));
       const faces = stepFaceIndex(s);
       expect(physProps(p.meshes, null, { faces, sceneMm: 1 })).toEqual(physProps(s.meshes, null, { faces, sceneMm: 1 }));

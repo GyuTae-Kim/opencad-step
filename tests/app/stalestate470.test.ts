@@ -19,6 +19,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { cube, StepText } from '../../src/app/stepText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const B_NAME = 'b470.stp';
 
@@ -106,6 +107,7 @@ describe('470차 실제 앱: 한 길이 채운 상태(단면 축 기억·나무 
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(ctxface469와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -159,24 +161,12 @@ describe('470차 실제 앱: 한 길이 채운 상태(단면 축 기억·나무 
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, ctxface469와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 조건이 설 때까지(마감 5 s — ci-guard 13번: 횟수가 아니라 시간과 조건) */
   async function until(ok: () => boolean): Promise<void> {
     const end = Date.now() + 5_000;

@@ -26,6 +26,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { clampPanelWidth } from '../../src/app/resize';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -366,6 +367,7 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(252~260차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -395,8 +397,10 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
         return cap > 0 ? Math.min(MENU_H, cap) : MENU_H;
       },
     });
+    // fastApp의 그림(곧바로 부름)을 감싼다
+    const fr = { raf: g.requestAnimationFrame as typeof saved.raf, caf: g.cancelAnimationFrame as typeof saved.caf };
     g.requestAnimationFrame = (cb: FrameRequestCallback): number => {
-      const id = saved.raf((t) => {
+      const id = fr.raf((t) => {
         pending.delete(id);
         cb(t);
       });
@@ -405,7 +409,7 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
     };
     g.cancelAnimationFrame = (id: number): void => {
       pending.delete(id);
-      saved.caf(id);
+      fr.caf(id);
     };
     g.ResizeObserver = FakeResizeObserver;
     g.matchMedia = fakeMatchMedia;
@@ -454,24 +458,12 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
     }
     if (saved.ow) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', saved.ow);
     if (saved.oh) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved.oh);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~260차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const menuEl = (): HTMLElement | null => document.querySelector<HTMLElement>('.menu');
   /** 열린 메뉴의 아래 끝(위 + 높이) */
   const menuBottom = (): number => parseFloat(menuEl()!.style.top) + menuEl()!.offsetHeight;

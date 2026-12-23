@@ -35,6 +35,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fileTimers } from '../file-end-timers';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -344,6 +345,7 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
   }
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(252~283차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -389,8 +391,10 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
         ro.live.delete(this);
       }
     };
+    // fastApp의 그림(곧바로 부름)을 감싼다
+    const fr = { raf: g.requestAnimationFrame as typeof saved.raf, caf: g.cancelAnimationFrame as typeof saved.caf };
     g.requestAnimationFrame = (cb: FrameRequestCallback): number => {
-      const id = saved.raf((t) => {
+      const id = fr.raf((t) => {
         frames.delete(id);
         cb(t);
       });
@@ -399,7 +403,7 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
     };
     g.cancelAnimationFrame = (id: number): void => {
       frames.delete(id);
-      saved.caf(id);
+      fr.caf(id);
     };
     // jsdom에 없는 matchMedia는 하는 일 없는 꼴로(넓은 화면 — 마우스 기기: 패널이 열린다)
     g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
@@ -466,24 +470,12 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
     put(HTMLAnchorElement.prototype, 'click', saved.click);
     put(URL, 'createObjectURL', saved.create);
     put(URL, 'revokeObjectURL', saved.revoke);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~283차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const quiet = new NativeMO(() => (last = Date.now()));
-    quiet.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      quiet.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toastTexts = (): string[] => [...root.querySelectorAll('.toast')].map((t) => t.textContent ?? '');
 
   /** 한 번: 같은 문서를 열고(앞 문서는 이 열기가 닫는다) 패널 탭·간섭 검사·STL 내보내기를 쓴 뒤 알림 시계·주소 거두기(4초)까지 흘리고 센다 */

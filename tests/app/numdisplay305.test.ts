@@ -27,6 +27,7 @@ import { densityText } from '../../src/app/partinfo';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { cube, StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 정육면체 한 변(mm) — 장면 대각선 약 21.4라 코어 기본 측정 글은 소수 넷째 자리(measureDigits) */
 const A = 12.34549;
@@ -86,6 +87,7 @@ describe('305차 실제 앱: 같은 값이 자리마다 같은 꼴(자릿수·�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(265·304차와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -156,24 +158,12 @@ describe('305차 실제 앱: 같은 값이 자리마다 같은 꼴(자릿수·�
     } catch {
       /* 저장소 없음 */
     }
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 265차와 같음) */
-  async function settle(): Promise<void> {
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      await frame();
-      await frame();
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((res) => setTimeout(res, Math.max(1, 40 - (Date.now() - last))));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
 
   /**
    * 가상 커서 알림의 수 글 — 코어 keyNum(viewer.ts)과 같은 길: 앱이 준 수 꼴(keyboardSnap.formatNumber)이 글을 돌려주면 그 글, 아니면 코어 기본 글

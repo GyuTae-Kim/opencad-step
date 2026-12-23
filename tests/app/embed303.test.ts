@@ -31,6 +31,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -162,6 +163,7 @@ describe('303차 실제 앱: 다른 웹페이지 안(iframe — 막힌 기능이
   };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(storagefail289·swupdate301과 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -253,24 +255,12 @@ describe('303차 실제 앱: 다른 웹페이지 안(iframe — 막힌 기능이
     g.Worker = saved.worker;
     if (!saved.arrayBuffer) Reflect.deleteProperty(Blob.prototype, 'arrayBuffer');
     observers.length = 0;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, storagefail289와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 다 끝날 때까지(열기 덮개 닫힘) */
   const idle = async (): Promise<void> => {
     await vi.waitFor(() => expect(app.loading).toBe(null), { timeout: LIMIT_MS, interval: 10 });

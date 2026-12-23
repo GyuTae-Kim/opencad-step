@@ -35,6 +35,7 @@ import type { ParseOptions, ParseResult } from '../../src/app/protocol';
 import type { RecentEntry } from '../../src/app/recent';
 import * as TV from '../../src/app/treeview';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 // ───────────────────────── 이름·설명 셈 ─────────────────────────
 
@@ -295,22 +296,9 @@ interface Inner {
   recentRow(r: RecentEntry, now: number, locale: string): HTMLElement;
 }
 
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, shortcuts308과 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 const until = (what: string, ok: () => boolean): Promise<void> =>
   vi.waitFor(
     () => {
@@ -327,6 +315,7 @@ describe('313차 실제 앱: 이름이 하는 일을 알려 주는지(상태마�
   const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(shortcuts308과 같은 목록 + 영어 사전)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -378,6 +367,7 @@ describe('313차 실제 앱: 이름이 하는 일을 알려 주는지(상태마�
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   /** 떠 있는 알림을 모두 닫는다(한국어 이름 — 언어를 바꾸기 전에만) */

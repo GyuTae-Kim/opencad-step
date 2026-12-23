@@ -31,6 +31,7 @@ import { sampleStepText } from '../../src/app/sample';
 import { isStepXmlName, STEP_XML_MESSAGE, unpackStep } from '../../src/archive';
 import { makeZip } from '../zipText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const C = (...codes: number[]): string => String.fromCharCode(...codes);
 /** 보이지 않는 글자(공용 규칙 15번 — 날 글자 없이): 너비 없는 빈칸·잇개·왼쪽 표시·낱말 잇개·여린 붙임표·BOM·끊지 않는 빈칸 */
@@ -248,6 +249,7 @@ describe('340차 2부 실제 앱: 값에 앱 표시 글자가 새지 않고(㉠)
   const onException = (e: unknown): void => void uncaught.push(`uncaughtException: ${errorText(e)}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각·언어 메뉴가 받는 사전을 먼저(bidi339와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -326,25 +328,12 @@ describe('340차 2부 실제 앱: 값에 앱 표시 글자가 새지 않고(㉠)
     P.to = null;
     disk.list.clear();
     disk.data.clear();
+    fast.restore();
   });
 
-  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, bidi339와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
 
   it('㉠ 이름 다섯으로 연 문서의 값 — 그림 저장·OBJ 이름(원문 줄기를 다듬은 그대로)과 OBJ 글, 측정·PMI CSV·보기 링크 클립보드 글, 최근 문서 기록에 앱이 더한 가둠 글자·제어 글자 그림이 없다', async () => {
     const bad: string[] = [];

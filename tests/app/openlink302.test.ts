@@ -25,6 +25,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { decodeViewLink } from '../../src/app/viewlink';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 
@@ -211,6 +212,7 @@ describe('302차 2부 실제 앱: 링크로 열기 — 알아듣는 한 줄·그
   let base: HTMLBaseElement | null = null;
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(address258과 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -261,24 +263,12 @@ describe('302차 2부 실제 앱: 링크로 열기 — 알아듣는 한 줄·그
     g.fetch = saved.fetch;
     // 주소를 원래대로(같은 조각의 다른 파일에 새지 않게)
     history.replaceState(null, '', saved.href);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, address258과 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 지금 떠 있는 알림 마디(뒤에 새로 뜬 것만 가를 때 — 알림 칸은 셋까지라 넘치면 오래된 것이 빠져 수로는 못 센다) */
   const shownOf = (r: HTMLElement): Set<Element> => new Set(r.querySelectorAll('.toasts > .toast'));
   /** [갈래, 글] — 그 앱 뿌리의 알림(skip에 든 것 빼고) */

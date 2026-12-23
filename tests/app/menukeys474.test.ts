@@ -18,6 +18,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 해석 워커 대신(같은 해석 함수 — consistent321 꼴) */
 class FakeWorker {
@@ -49,22 +50,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, consistent321과 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 const until = (what: string, ok: () => boolean): Promise<void> =>
   vi.waitFor(
     () => {
@@ -95,6 +83,7 @@ describe('474차 실제 앱: 작업 메뉴의 분해 손질 키 글은 그 화�
   const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각·언어를 바꿀 때 받는 사전(JSON — 곁효과 없음)을 먼저
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -163,6 +152,7 @@ describe('474차 실제 앱: 작업 메뉴의 분해 손질 키 글은 그 화�
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   it.each(LANGS)('%s: 메뉴 키 글 = 분해 막대 말풍선 끝 괄호(같은 키·같은 꼴)', async (lang, ko) => {

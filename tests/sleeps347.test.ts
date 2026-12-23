@@ -104,11 +104,17 @@ describe('347차 (B) 시험 속 고정 대기(정적): 긴 고정 대기·횟수
     expect(SITES.filter((s) => s.loop && !s.cond).map((s) => s.key).sort()).toEqual(LOOPS.map(([k]) => k).sort());
   });
 
-  it('조건 고리 밖 고정 대기 ms 합은 예산 안, 셈이 비지 않음(직접 자리 150 넘음·조건 기다림 60 넘음)', () => {
+  it('조건 고리 밖 고정 대기 ms 합은 예산 안, 셈이 비지 않음(자리 60 넘음·조건 기다림 15 넘음)', () => {
     const fixed = SITES.filter((s) => !s.cond);
     const total = fixed.reduce((n, s) => n + s.ms, 0);
     expect(total, fixed.filter((s) => s.ms > 0).map((s) => `${s.key} ${s.ms}`).join('\n')).toBeLessThanOrEqual(BUDGET_MS);
-    expect([SITES.length > 150, SITES.filter((s) => s.cond).length > 60]).toEqual([true, true]);
+    // 567차에 저마다의 settle을 없앤 뒤 75자리 · 조건 24자리(그 전에는 150 · 60을 넘었다)
+    expect([SITES.length > 60, SITES.filter((s) => s.cond).length > 15]).toEqual([true, true]);
+  });
+
+  it('앱이 조용한지는 저마다의 시계로 재지 않고 idle.ts의 fastApp()으로 본다(567차: 112개 파일이 누를 때마다 그림 두 번과 40 ms를 진짜 시계로 기다렸다)', () => {
+    // inp300은 누름에서 다음 그림까지의 진짜 시간을 재는 시험이라 진짜 시계로 기다린다
+    expect(ALL.filter((f) => /Date\.now\(\) - last </.test(readFileSync(join(ROOT, f), 'utf8')))).toEqual(['tests/app/inp300.test.ts']);
   });
 
   it('판정 꼴 자체: settle·until 꼴 쉼은 조건, 시험 안 고정 220 ms·도우미 sleep(400)은 고정, 횟수 고리 0 ms는 고리, 주석은 셈 밖', () => {

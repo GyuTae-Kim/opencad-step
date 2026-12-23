@@ -21,6 +21,7 @@ import { closeMenu } from '../../src/app/menu';
 import { errorText } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const hooks = vi.hoisted(() => ({ packThrows: false }));
 // 법선 줄이기(normals.ts)를 쓰는 곳은 해석 워커 본문뿐 — 시험이 메모리 꼴(RangeError)로 던지게 할 수 있게
@@ -370,6 +371,7 @@ describe('3부 실제 앱: 워커가 던지거나 풀지 못해도 오류 알림
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     wired = true;
     process.on('unhandledRejection', onRejection);
     process.on('uncaughtException', onException);
@@ -415,24 +417,12 @@ describe('3부 실제 앱: 워커가 던지거나 풀지 못해도 오류 알림
     g.ResizeObserver = view.ro;
     g.matchMedia = view.mm;
     wired = false;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 253차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toasts = (): HTMLElement => root.querySelector<HTMLElement>('.toasts')!;
   const errors = (): HTMLElement[] => [...toasts().querySelectorAll<HTMLElement>('.toast.error')];
   /** 알림 글(알림 칸의 첫 span) */

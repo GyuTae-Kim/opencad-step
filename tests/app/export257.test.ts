@@ -30,6 +30,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 가짜가 함께 쓰는 값(vi.mock 공장은 맨 위로 끌려 올라가므로 vi.hoisted) */
 const H = vi.hoisted(() => ({ tracked: [] as string[], fail: { stl: false, obj: false } }));
@@ -250,6 +251,7 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(256차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -361,24 +363,12 @@ describe('257차 실제 앱: 그림 저장·내보내기·복사가 실패해도
     put(URL, 'revokeObjectURL', saved.revoke);
     put(navigator, 'clipboard', saved.clipboard);
     history.replaceState(history.state, '', saved.href);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~256차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toasts = (): HTMLElement => root.querySelector<HTMLElement>('.toasts')!;
   /** 알림 [종류, 글](차례 그대로) */
   const shown = (): [string, string][] =>

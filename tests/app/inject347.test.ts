@@ -26,6 +26,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { stepToScene } from '../../src/index';
 import { cube, StepText, stepString } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -302,6 +303,7 @@ describe('347차 실제 앱: 위험 이름 파일이 탭·거르기에서 글로
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(262차와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -360,24 +362,12 @@ describe('347차 실제 앱: 위험 이름 파일이 탭·거르기에서 글로
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
     Reflect.deleteProperty(g, '__xss');
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 262차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 조건이 설 때까지(마감 3 s — ci-guard 13번) */
   async function until(what: string, cond: () => boolean): Promise<void> {
     const end = Date.now() + 3_000;

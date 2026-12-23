@@ -332,7 +332,7 @@ describe('314차 실제 앱: 잘못 누른 최근 문서 ✕·「모두 지우�
     const t = undoToast();
     if (t) {
       actOf(t).click();
-      await within(() => !undoToast());
+      expect(await within(() => !undoToast())).toBe(true);
       await drain();
       await inner.refreshRecent();
       if (JSON.stringify(disk.list.get(id)) !== JSON.stringify(other)) bad.push(`다른 탭 항목을 덮음: ${JSON.stringify(disk.list.get(id))} — 바람 ${JSON.stringify(other)}`);

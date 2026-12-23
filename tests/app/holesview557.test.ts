@@ -17,6 +17,7 @@ import { drilled } from '../holeText';
 import { pts, revolve } from '../solids';
 import { cube, StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 구멍 워커가 할 일: 답하기 · 붙잡기 · 오류 */
 let how: 'answer' | 'hold' | 'error' | 'gone' = 'answer';
@@ -63,22 +64,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, statuslive476과 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 const saves: string[] = [];
 const blobs: Blob[] = [];
 const plain = (s: string | null | undefined): string => (s ?? '').replace(/[\u2068\u2069]/g, '');
@@ -104,6 +92,7 @@ describe('557차 실제 앱: 구멍 표', () => {
   const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia, buf: Blob.prototype.arrayBuffer, click: HTMLAnchorElement.prototype.click, url: URL.createObjectURL, revoke: URL.revokeObjectURL };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -165,6 +154,7 @@ describe('557차 실제 앱: 구멍 표', () => {
     Object.assign(Blob.prototype, { arrayBuffer: saved.buf });
     HTMLAnchorElement.prototype.click = saved.click;
     Object.assign(URL, { createObjectURL: saved.url, revokeObjectURL: saved.revoke });
+    fast.restore();
   });
 
   const open = async (b: Uint8Array): Promise<void> => {

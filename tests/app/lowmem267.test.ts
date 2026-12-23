@@ -23,6 +23,7 @@ import { closeMenu } from '../../src/app/menu';
 import { errorText, failReason, friendlyError } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 가짜가 함께 쓰는 값(vi.mock 공장은 맨 위로 끌려 올라가므로 vi.hoisted) */
 const H = vi.hoisted(() => ({ packThrows: false, createThrows: false, stlThrows: false }));
@@ -354,6 +355,7 @@ describe('3부 실제 앱: 문서를 연 채 메모리 꼴로 실패해도 알�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     wired = true;
     process.on('unhandledRejection', onRejection);
     process.on('uncaughtException', onException);
@@ -430,24 +432,12 @@ describe('3부 실제 앱: 문서를 연 채 메모리 꼴로 실패해도 알�
     put(URL, 'revokeObjectURL', view.revoke);
     put(HTMLAnchorElement.prototype, 'click', view.click);
     wired = false;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 266차 extremes265 꼴: 조용함은 처음부터 재고 남은 만큼만 잔다) */
-  async function settle(): Promise<void> {
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      await frame();
-      await frame();
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, Math.max(1, 40 - (Date.now() - last))));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toasts = (): HTMLElement => root.querySelector<HTMLElement>('.toasts')!;
   /** 알림 [종류, 글](차례 그대로) */
   const shown = (): [string, string][] =>
