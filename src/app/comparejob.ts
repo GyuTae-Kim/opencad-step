@@ -4,8 +4,9 @@
  * 그물 수가 많아도 화면이 더할 것은 셋뿐이다(코어 setMesh는 부를 때마다 장면의 그물 수만큼 돈다)
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
-import { compareParts, type CompareResult, type CompareRow, type Side, unitMm } from '../compareparts';
-import { mul, type M4, scaleTranslation, type V3 } from '../math';
+import { type ChangedPair, compareParts, type CompareResult, type CompareRow, type Side, unitMm } from '../compareparts';
+import { diffFaces, type FaceDiff, type FaceLine, type FaceRef, sameFaces } from '../facediff';
+import { addScaled, invert, mul, type M4, scaleTranslation, transformPoint, type V3 } from '../math';
 import { OUTSIDE, TRUNCATED_WARNING, UNREAD } from '../messages';
 import type { MassPropsJob } from '../scene';
 import { parseStepFile } from './job';
@@ -21,6 +22,31 @@ export interface CompareRequest {
   now: CompareFile;
   /** 지금 문서가 파일이 숨긴 형상도 보이는 중인지(그물 id가 화면의 문서와 같아야 한다) */
   hidden: boolean;
+}
+
+/** 567차: 견준 뒤 모양이 바뀐 줄 하나의 달라진 면을 묻는다(id는 그 견주기의 번호) */
+export interface DetailRequest {
+  id: number;
+  row: number;
+}
+/** 달라진 것 한 줄(facediff.ts FaceLine): 면은 지금 문서의 [그물 id, 면 번호], 앞 판의 면은 테두리 점선 */
+export interface DetailLine extends Omit<FaceLine, 'now' | 'old' | 'gap'> {
+  now: [id: string, face: number][];
+  /** 부품 하나에서 이 줄에 든 면 수(지금 문서에 없으면 앞 판의 것) */
+  faces: number;
+  /** 자유 곡면이 가장 크게 어긋난 거리(mm) */
+  gap?: number;
+  /** edges에서 이 줄의 [처음 선분, 수] */
+  segs: [start: number, count: number];
+  /** 지금 문서 좌표의 상자(mm, 놓인 것이 여럿이면 처음 것) */
+  box: [V3, V3];
+}
+export interface RowDetail extends Pick<FaceDiff, 'trims' | 'found' | 'many'> {
+  lines: DetailLine[];
+  /** 면마다 말하지 못한 까닭: 겹치는 면이 모자람 · 가리지 못함 · 거울상 · 셈하지 못한 바디가 있음 */
+  why?: FaceDiff['why'] | 'mirror' | 'lost';
+  /** 앞 판의 면 테두리 점선(지금 문서의 장면 단위, CompareDone.origin에서 잰 값) */
+  edges: Float32Array;
 }
 
 /** 겹쳐 그릴 앞 판의 형상: 빠진 부품(면과 점선) · 모양이 바뀐 부품의 앞 모양(점선) · 옮긴 부품의 앞 자리(점선) */
@@ -48,6 +74,8 @@ export interface CompareDone extends Pick<CompareResult, 'rows' | 'same' | 'tota
 export type CompareResponse =
   | { id: number; type: 'progress'; fraction: number; stage: string }
   | { id: number; type: 'done'; result: CompareDone }
+  /** 묻지 않은 것은 없다. 셈하다 실패했으면 fail */
+  | { id: number; type: 'detail'; row: number; detail?: RowDetail; fail?: string }
   /** side: 읽지 못한 파일 */
   | { id: number; type: 'error'; message: string; side?: 'old' | 'now'; detail?: string };
 
@@ -62,8 +90,8 @@ export class ReadFailed extends Error {
   }
 }
 
-/** 파일 둘을 읽고 견준다 */
-export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fraction: number, stage: string) => void = () => {}): Promise<CompareDone> {
+/** 파일 둘을 읽고 견준다. keep은 모양이 바뀐 줄의 달라진 면을 셈하는 길을 받는다 — 그 부품들의 형상만 쥔다(파일을 다시 읽지 않는다) */
+export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fraction: number, stage: string) => void = () => {}, keep: (detail: (row: number) => RowDetail) => void = () => {}): Promise<CompareDone> {
   const cut: boolean[] = [];
   const read = async (side: 'old' | 'now', from: number, stage: string): Promise<Side> => {
     try {
@@ -82,7 +110,8 @@ export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fra
   const now = await read('now', 0.35, '지금 문서를 읽는 중');
   const stage = '달라진 것을 찾는 중';
   onStep(0.7, stage);
-  const r = compareParts(old, now, (f) => onStep(0.7 + 0.28 * f, stage));
+  let pairs = new Map<CompareRow, ChangedPair[]>();
+  const r = compareParts(old, now, (f) => onStep(0.7 + 0.28 * f, stage), (m) => (pairs = m));
   const origin = middle(r.rows, unitMm(now.scene.units));
   let layers: CompareDone['layers'];
   try {
@@ -91,6 +120,10 @@ export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fra
     if (!(e instanceof RangeError)) throw e;
   }
   const { rows, same, total, shift } = r;
+  if (pairs.size) {
+    const mm = unitMm(now.scene.units);
+    keep((row) => rowDetail(rows[row]!, pairs.get(rows[row]!)!, mm, origin));
+  }
   return { rows, same, total, ...(shift ? { shift } : {}), units: [old.scene.units, now.scene.units], origin, ...(layers ? { layers } : {}), ...(cut.some(Boolean) ? { partial: true } : {}) };
 }
 
@@ -105,7 +138,73 @@ function middle(rows: readonly CompareRow[], mm: number): V3 {
   return o;
 }
 
-/** 점선 무늬: 형상 크기를 이만큼 나눈 것이 한 마디, 그 가운데 긋는 몫 */
+/** 모양이 바뀐 줄의 달라진 면. 글은 첫 짝의 것이고, 면은 그 줄에 든 부품마다 */
+export function rowDetail(row: Pick<CompareRow, 'mirror'>, pairs: readonly ChangedPair[], mm: number, origin: V3): RowDetail {
+  const none = (why: RowDetail['why']): RowDetail => ({ lines: [], trims: 0, why, edges: new Float32Array() });
+  const [{ a, b }] = pairs as [ChangedPair];
+  if (row.mirror) return none('mirror');
+  if (a.shape.lost || b.shape.lost) return none('lost');
+  const diff = (p: ChangedPair): FaceDiff => diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose)));
+  const first = diff(pairs[0]!);
+  if (first.why) return none(first.why);
+  const like = (x: FaceLine, y: FaceLine): boolean =>
+    x.what === y.what && x.op === y.op && x.notes.join() === y.notes.join() && x.was.length === y.was.length && x.was.every((w, i) => w.name === y.was[i]!.name && Math.abs(w.a - y.was[i]!.a) + Math.abs(w.b - y.was[i]!.b) < 0.02) && Math.abs((x.move ?? 0) - (y.move ?? 0)) < 0.02;
+  const lines = first.lines.map((l): { l: FaceLine; at: { p: ChangedPair; d: FaceDiff; x: FaceLine }[] } => ({ l, at: [] }));
+  for (const p of pairs) {
+    // 같은 형상을 저마다 적은 파일(자리를 좌표에 바로 적음)은 면 차례까지 같을 때가 많다
+    const same = p.b.shape === b.shape || sameFaces(b.shape, p.b.shape, mul(p.b.rep, invert(b.rep)!));
+    const d = same ? first : diff(p);
+    const left = new Set(lines);
+    for (const x of d.lines) {
+      const to = [...left].find(({ l }) => l === x || like(l, x)) ?? lines[lines.push({ l: x, at: [] }) - 1]!;
+      left.delete(to);
+      to.at.push({ p: same ? { ...p, a, b: { ...p.b, pose: p.b.shape === b.shape ? p.b.pose : mul(p.b.pose, mul(p.b.rep, invert(b.rep)!)) } } : p, d, x });
+    }
+  }
+  const pen = new Dashes(16);
+  const out = lines.map(({ l, at }): DetailLine => {
+    const start = pen.n / 6;
+    const now: DetailLine['now'] = [];
+    const box: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    at.forEach(({ p, d, x }, i) => {
+      const grow = (q: V3): void => {
+        if (!i) for (let k = 0; k < 3; k++) [box[0][k], box[1][k]] = [Math.min(box[0][k]!, q[k]!), Math.max(box[1][k]!, q[k]!)];
+      };
+      const toScene = (q: V3): V3 => [0, 1, 2].map((k) => q[k]! / mm - origin[k]!) as V3;
+      const pose = mul(p.b.pose, d.T);
+      const rim = (side: ChangedPair['a'], M: M4, [body, f]: FaceRef, seen: Set<string>, draw: boolean): void => {
+        const { job, xf } = side.shape.bodies[body]!;
+        const N = mul(M, xf);
+        for (const loop of job.faces[f]!.loopEdges)
+          for (const { eid, poly } of loop) {
+            if (seen.has(`${body}/${eid}`)) continue;
+            seen.add(`${body}/${eid}`);
+            const pts = poly.map((q) => transformPoint(N, [q[0]!, q[1]!, q[2]!]));
+            pts.forEach(grow);
+            if (draw) pen.draw(Float64Array.from(pts.slice(1).flatMap((q, k) => [...toScene(pts[k]!), ...toScene(q)])), (e, k) => [e[k]!, e[k + 1]!, e[k + 2]!]);
+          }
+      };
+      const [seen, own] = [new Set<string>(), new Set<string>()];
+      for (const f of x.old) rim(p.a, pose, f, seen, true);
+      for (const f of x.now) {
+        now.push([p.b.ids[f[0]]!, f[1]]);
+        rim(p.b, p.b.pose, f, own, false);
+      }
+      if (x.gap) {
+        // 가장 크게 어긋난 곳: 그 자리에 작은 십자
+        const c = transformPoint(p.b.pose, x.gap.at);
+        const arm = Math.hypot(...[0, 1, 2].map((k) => box[1][k]! - box[0][k]!)) / 40;
+        for (const e of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]) pen.line(toScene(addScaled(c, e, -arm)), toScene(addScaled(c, e, arm)));
+        if (!i) [box[0], box[1]] = [-1, 1].map((s) => addScaled(c, [1, 1, 1], s * 4 * arm)) as [V3, V3];
+      }
+    });
+    const { now: _, old: __, gap, ...rest } = l;
+    return { ...rest, ...(gap ? { gap: gap.d } : {}), now, faces: l.now.length || l.old.length, segs: [start, pen.n / 6 - start], box };
+  });
+  return { lines: out, trims: first.trims, ...(first.found ? { found: true } : {}), ...(first.many ? { many: true } : {}), edges: pen.done() };
+}
+
+/** 점선 무늬: 형상(면 테두리는 모서리마다) 크기를 이만큼 나눈 것이 한 마디, 그 가운데 긋는 몫 */
 const DASHES = 40;
 const INK = 0.6;
 
@@ -158,13 +257,14 @@ function bakeOld(scene: Side['scene'], r: CompareResult, mm: number, origin: V3)
 class Dashes {
   private buf = new Float32Array(6 * 1024);
   n = 0;
+  constructor(private readonly dashes = DASHES) {}
 
-  draw(edges: Float32Array, at: (p: ArrayLike<number>, i: number) => V3): void {
+  draw(edges: ArrayLike<number>, at: (p: ArrayLike<number>, i: number) => V3): void {
     const [lo, hi]: V3[] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     for (let i = 0; i + 2 < edges.length; i += 3) for (let c = 0; c < 3; c++) [lo![c], hi![c]] = [Math.min(lo![c]!, edges[i + c]!), Math.max(hi![c]!, edges[i + c]!)];
     // 배율은 행렬에 들어 있으니 놓은 뒤의 상자 대각선으로
     const [p, q] = [at(lo!, 0), at(hi!, 0)];
-    const step = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / DASHES;
+    const step = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / this.dashes;
     const on = step * INK;
     let phase = 0;
     let last: V3 | null = null;
@@ -185,6 +285,11 @@ class Dashes {
         t = to;
       }
     }
+  }
+
+  /** 끊지 않은 선분 하나 */
+  line(a: V3, b: V3): void {
+    this.push(a, b);
   }
 
   private push(a: readonly number[], b: readonly number[]): void {

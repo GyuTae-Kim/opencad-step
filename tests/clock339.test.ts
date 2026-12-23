@@ -62,8 +62,8 @@ describe('339차 (B) 시간 의존 시험(정적): 고정 없이 진짜 시계�
     const flagged = judged.filter(([, j]) => j.flagged).map(([f]) => f);
     expect(flagged).toEqual(Object.keys(EXCEPT).sort());
     expect(Object.entries(EXCEPT).filter(([, why]) => !/^(?:성능 한도|셈 밖) — \S/.test(why))).toEqual([]);
-    // 셈이 비지 않았는지(정규식이 낡아 아무것도 못 찾으면 위 같음이 헛되다): 339차 셈 진짜 시계 89파일·고정 8
-    expect([readers.length >= 80, readers.filter(([, j]) => j.fixed).length >= 8]).toEqual([true, true]);
+    // 셈이 비지 않았는지(정규식이 낡아 아무것도 못 찾으면 위 같음이 헛되다): 339차 셈 진짜 시계 89파일·고정 8, 567차에 저마다의 settle을 없앤 뒤 67파일
+    expect([readers.length >= 55, readers.filter(([, j]) => j.fixed).length >= 8]).toEqual([true, true]);
   });
 
   it('판정 꼴 자체: 앱 함수 뒤에 따로 잡은 시각을 허용 오차로 견주면 걸리고, 그동안 시계를 멈추거나 마감 기다림·주석뿐이면 걸리지 않는다', () => {

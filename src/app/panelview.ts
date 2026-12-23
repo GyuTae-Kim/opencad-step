@@ -42,7 +42,7 @@ const cbHit = (cb: HTMLInputElement): HTMLElement => h('label', { class: 'cb-hit
  * 늘린 줄 수는 문서마다 shown에 남겨 다시 그려도(탭 오가기·겹친 부피 끝·표시 단위) 그대로다. 단추에 초점이 있었으면 새로 보인 첫 줄로(단추는 이은 줄 아래로 밀린다).
  * 349차(WCAG 1.3.1·4.1.2 — NC 338 꼴): step을 넘는 목록이면 항목마다 전체 수·자리 — 화면 읽기가 「200개 목록」이 아니라 「N개 가운데 M번째」로 읽는다
  */
-export function growList<T>(d: StepDoc, shown: WeakMap<StepDoc, number>, step: number, all: readonly T[], list: HTMLElement, row: (x: T) => HTMLElement, hint: (n: number) => string): HTMLElement[] {
+export function growList<T, K extends object = StepDoc>(d: K, shown: WeakMap<K, number>, step: number, all: readonly T[], list: HTMLElement, row: (x: T) => HTMLElement, hint: (n: number) => string): HTMLElement[] {
   const add = (to: number): HTMLElement | undefined => {
     const from = list.childElementCount;
     for (const [i, x] of all.slice(from, to).entries()) {

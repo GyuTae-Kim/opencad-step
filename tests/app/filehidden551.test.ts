@@ -16,6 +16,7 @@ import * as selink from '../../src/app/selink';
 import { decodeViewLink } from '../../src/app/viewlink';
 import { cube, StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 /** 워커에 부탁한 해석 선택(차례대로) */
 const asked: ParseOptions[] = [];
@@ -50,22 +51,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, statuslive476과 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 
 
 const OFF = '파일이 숨긴 형상(INVISIBILITY)이 있습니다 — 3D에 그리지 않고 물리 속성 · 간섭 검사 · 내보내기에서도 뺐습니다.';
@@ -114,6 +102,7 @@ describe('551차 실제 앱: 파일이 숨긴 형상도 보이기 · 다시 숨�
   const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia, buf: Blob.prototype.arrayBuffer, click: HTMLAnchorElement.prototype.click, url: URL.createObjectURL, revoke: URL.revokeObjectURL };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -184,6 +173,7 @@ describe('551차 실제 앱: 파일이 숨긴 형상도 보이기 · 다시 숨�
     Object.assign(Blob.prototype, { arrayBuffer: saved.buf });
     HTMLAnchorElement.prototype.click = saved.click;
     Object.assign(URL, { createObjectURL: saved.url, revokeObjectURL: saved.revoke });
+    fast.restore();
   });
 
   const open = async (name: string, b: Uint8Array): Promise<void> => {

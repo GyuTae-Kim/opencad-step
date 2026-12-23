@@ -29,6 +29,7 @@ import { closeMenu } from '../../src/app/menu';
 import { errorText } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const SRC = join(ROOT, 'src');
@@ -52,7 +53,10 @@ const SITES: Record<string, Site[]> = {
   'src/app/compareview.ts': [
     ['void v.flyTo(', 2, 'P14'],
     ['void host.compare(x)', 1, 'P17'],
-    ['void host.saveHoles((label) => compareRows(', 1, 'P17'],
+    ['void this.host.saveHoles((label) => compareRows(', 1, 'P17'],
+    // 567차: 달라진 면을 묻는 일과 그것을 기다려 저장하는 일 — 답이 없으면 까닭 글로 풀어(answer) 거절하지 않는다
+    ['void this.ask(k)', 1, 'P2'],
+    ['void this.save()', 1, 'P2'],
   ],
   'src/app/infoview.ts': [['void old.compare(x)', 1, 'P17']],
   'src/compareparts.ts': [['return void put(', 1, 'K']],
@@ -352,6 +356,7 @@ describe('286차 2부 실제 앱: 다시 삼각화·열기 실패 뒤 곡면 품
   const aState = { broken: false };
 
   beforeAll(async () => {
+    fast = fastApp();
     // jsdom에 없는 ResizeObserver·matchMedia는 하는 일 없는 꼴로(253~285차와 같음 — 넓은 화면: 패널이 열린다)
     g.ResizeObserver = class {
       observe(): void {}
@@ -393,24 +398,12 @@ describe('286차 2부 실제 앱: 다시 삼각화·열기 실패 뒤 곡면 품
     Element.prototype.getBoundingClientRect = view.rect;
     g.ResizeObserver = view.ro;
     g.matchMedia = view.mm;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 266~285차 꼴) */
-  async function settle(): Promise<void> {
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      await frame();
-      await frame();
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, Math.max(1, 40 - (Date.now() - last))));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 조건이 설 때까지(상한 5 s) */
   function until(what: string, ok: () => boolean): Promise<void> {
     return vi.waitFor(

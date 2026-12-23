@@ -109,8 +109,8 @@ export const told = (c: CompareResult): string[] =>
 
 // ───────────────────────── 답을 아는 부품과 무작위 손질 ─────────────────────────
 
-const through = (rad: number, h: number) => pts([rad, h], [rad, 0]);
-const blind = (rad: number, h: number, deep: number) => pts([rad, h], [rad, h - deep], [0, h - deep]);
+export const through = (rad: number, h: number) => pts([rad, h], [rad, 0]);
+export const blind = (rad: number, h: number, deep: number) => pts([rad, h], [rad, h - deep], [0, h - deep]);
 type Solid = NonNullable<Node['solid']>;
 /** 막힌 구멍 하나와 뚫린 구멍 둘(왼손 · 오른손이 갈리는 판). dx는 막힌 구멍을 옮긴 거리, dr은 반지름에 더한 값 */
 export const plate = (dx = 0, dr = 0): Solid => (w) => drilled(w, [80, 50, 8], [[10, 10, through(3, 8)], [30 + dx, 25, blind(4 + dr, 8, 5)], [70, 40, through(3, 8)]]);

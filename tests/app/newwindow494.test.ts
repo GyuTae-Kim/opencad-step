@@ -23,6 +23,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 
@@ -87,22 +88,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, linkpurpose324와 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 const norm = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 /** 보이는 글(그림·aria-hidden 칸 뺌) */
 function textOf(el: Element): string {
@@ -129,6 +117,7 @@ describe('494차 실제 앱: 새 창 링크 이름 끝 「(새 창)」(G201)·3D
   const links: [name: string, visible: string, href: string, blank: boolean][] = [];
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(linkpurpose324와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -181,6 +170,7 @@ describe('494차 실제 앱: 새 창 링크 이름 끝 「(새 창)」(G201)·3D
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   it.each(NEW_WINDOW)('① 새 창 링크 「%s」: 접근 이름 %s — 보이는 글이 앞머리(2.5.3)·끝 「(새 창)」·가는 곳', (visible, name, href) => {

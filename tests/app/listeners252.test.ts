@@ -26,6 +26,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { Panel } from '../../src/app/panel';
 import type { ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -58,8 +59,8 @@ const TREE = 'src/app/treeview.ts';
 
 // ───────────────────────── 감사 표 ─────────────────────────
 
-/** 다는 때: app 앱이 사는 동안 한 번 · redraw 패널 본문을 다시 그릴 때마다 · menu 메뉴를 열 때마다 · drag 끌기(누름)마다 · toast 시간으로 닫는 알림마다(283차 — 빠질 때 뗌) */
-type When = 'app' | 'redraw' | 'menu' | 'drag' | 'toast';
+/** 다는 때: app 앱이 사는 동안 한 번 · redraw 패널 본문을 다시 그릴 때마다 · menu 메뉴를 열 때마다 · drag 끌기(누름)마다 · toast 시간으로 닫는 알림마다(283차 — 빠질 때 뗌) · compare 앞 판과 견줄 때마다(567차 — 끄면 끊음) */
+type When = 'app' | 'redraw' | 'menu' | 'drag' | 'toast' | 'compare';
 interface Row {
   id: string;
   file: string;
@@ -110,6 +111,8 @@ const ROWS: Row[] = [
   { id: 'M3', file: RESIZE, recv: 'this.narrow', n: 1, events: 'change', when: 'app', at: "this.narrow?.addEventListener('change', () => this.sync());" },
   { id: 'R3', file: RESIZE, recv: 'ResizeObserver', n: 1, events: '패널·작업 칸 크기', when: 'app', at: 'const ro = new ResizeObserver(() => this.value());' },
   { id: 'R1', file: LAVOID, recv: 'ResizeObserver', n: 1, events: '캔버스·띠 크기', when: 'app', at: 'const ro = new ResizeObserver(() => this.update());' },
+  // 567차: 견주기 탭 — 줄을 보이게 굴려 둔 뒤 아래 띠가 나타나거나 글이 길어지면 다시 맞춘다(견주기마다 하나, 끄면 끊는다)
+  { id: 'R5', file: 'src/app/compareview.ts', recv: 'ResizeObserver', n: 1, events: '패널 본문·달라진 면 묶음 크기', when: 'compare', at: 'private readonly sized = typeof ResizeObserver', off: 'this.sized?.disconnect();\n    delete d.compare;' },
   { id: 'O1·O2', file: I18N, recv: 'MutationObserver', n: 2, events: '문서 글·제목', when: 'app', at: 'const titleObserver = new MutationObserver(() => {', off: 'observer.disconnect(); titleObserver.disconnect();' },
 ];
 
@@ -182,8 +185,9 @@ describe('듣기·관찰자 감사 표(소스 글)', () => {
     // 274차: 창 pageshow 하나(W16)를 더해 window. 16, 275차: 창 beforeprint·afterprint 둘(W17·W18)을 더해 window. 18,
     // 283차: 문서 visibilitychange 둘(D9 알림마다·D10 앱 한 번)을 더해 document. 10, 285차: 창 storage 하나(W19 — 다른 탭 테마)를 더해 window. 19,
     // 371차: 창 online 하나(W20 — 연결이 돌아오면 끊김 덧붙임을 뗀다)를 더해 window. 20
+    // 567차: 견주기 탭의 관찰자 하나(R5)를 더해 ResizeObserver 5
     const sum = (k: string) => Object.values(got).reduce((a, m) => a + (m[k] ?? 0), 0);
-    expect([sum('window'), sum('document'), sum('MutationObserver'), sum('ResizeObserver'), sum('(식)')]).toEqual([21, 10, 3, 4, 0]);
+    expect([sum('window'), sum('document'), sum('MutationObserver'), sum('ResizeObserver'), sum('(식)')]).toEqual([21, 10, 3, 5, 0]);
     expect(SRC.reduce((a, [, c]) => a + (c.match(/window\.addEventListener\(/g)?.length ?? 0), 0)).toBe(20);
     // 떼는 자리 18(283차 D9 떼기 +1)·setInterval 0·matchMedia( 4(앱 생성자 — 목록은 한 번 만든다)
     // 309차: + 독립 창 판정 하나(app.ts standaloneWindow — 부를 때마다 지금 값, 목록·듣기 아님 — standalone309) → 파일 5, 생성자 4 그대로
@@ -205,11 +209,11 @@ describe('듣기·관찰자 감사 표(소스 글)', () => {
     }
     for (const [f, p, n, why] of WHEN) expect([why, count(f, p)]).toEqual([why, n]);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
-    // 갈래 수: 앱 한 번 26줄(자리 49 — 268차 W15·274차 W16·275차 W17·W18·278차 M4·283차 D10·285차 W19·371차 W20)·다시 그릴 때 2줄(2)·메뉴 3줄(5)·끌기 2줄(6)·알림마다 1줄(1 — 283차 D9) — 모두 34줄·자리 63
+    // 갈래 수: 앱 한 번 26줄(자리 49 — 268차 W15·274차 W16·275차 W17·W18·278차 M4·283차 D10·285차 W19·371차 W20)·다시 그릴 때 2줄(2)·메뉴 3줄(5)·끌기 2줄(6)·알림마다 1줄(1 — 283차 D9)·견줄 때 1줄(1 — 567차 R5) — 모두 35줄·자리 64
     const by = (w: When) => ROWS.filter((r) => r.when === w);
     const sites = (rs: Row[]) => rs.reduce((a, r) => a + r.n, 0);
-    expect((['app', 'redraw', 'menu', 'drag', 'toast'] as When[]).map((w) => [by(w).length, sites(by(w))])).toEqual([[26, 49], [2, 2], [3, 5], [2, 6], [1, 1]]);
-    expect([ROWS.length, sites(ROWS)]).toEqual([34, 63]);
+    expect((['app', 'redraw', 'menu', 'drag', 'toast', 'compare'] as When[]).map((w) => [by(w).length, sites(by(w))])).toEqual([[26, 49], [2, 2], [3, 5], [2, 6], [1, 1], [1, 1]]);
+    expect([ROWS.length, sites(ROWS)]).toEqual([35, 64]);
   });
 });
 
@@ -284,6 +288,7 @@ let app: StepApp;
 let unlocalize: (() => void) | null = null;
 
 beforeAll(async () => {
+  fast = fastApp();
   // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(코어 조각 둘 → 뷰어 조각 — 뷰어 조각 맨 위 warmMerging이 코어 묶어 그리기 조각을 받는다)
   await import('opencad-viewer3d/mergegl');
   await import('opencad-viewer3d/pickpreview');
@@ -392,6 +397,7 @@ afterAll(() => {
   g.ResizeObserver = saved.ro;
   g.matchMedia = saved.mm;
   g.Worker = saved.worker;
+  fast.restore();
 });
 
 /** 살아 있는 듣기·관찰자 수: 창·문서·문서에 붙은 칸(듣기 합), matchMedia 목록 듣기 합, 관찰자 */
@@ -407,22 +413,9 @@ function snap(): { window: number; document: number; cells: number; media: numbe
   return { window: win, document: doc, cells, media: media.reduce((a, l) => a + l.size, 0), mo: moLive.size, ro: roLive.size };
 }
 
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new NativeMO(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 
 describe('실제 앱: 예제 문서를 다시 열고 패널·메뉴·대화 상자를 다시 열어도 듣기·관찰자가 쌓이지 않는다', () => {
   it('예제를 다섯 번 열면 둘째 뒤와 다섯째 뒤의 살아 있는 듣기·관찰자 수가 같다', async () => {

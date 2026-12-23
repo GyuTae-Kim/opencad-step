@@ -30,6 +30,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import type { RecentEntry } from '../../src/app/recent';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
@@ -274,23 +275,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 
 // ───────────────────────── 돈 상태 표(README 개발 337차) ─────────────────────────
 
@@ -368,6 +355,7 @@ describe('337차 (나) 실제 앱: 상태마다 같은 id 0·가리키는 id마�
   const inner = (): Inner => app as unknown as Inner;
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(landmarks335와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -419,6 +407,7 @@ describe('337차 (나) 실제 앱: 상태마다 같은 id 0·가리키는 id마�
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   it('시작 화면부터 예제 다시 엶까지 상태 스물다섯: 어긴 것 0, 상태마다 닿음, 가리키는 꼴·숨은 대상 꼴 표대로', async () => {

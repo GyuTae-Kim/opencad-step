@@ -25,6 +25,7 @@ import { closeMenu, menuOpen } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
@@ -175,22 +176,9 @@ type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, abbr327과 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await sleep(10);
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 /** 조건을 마감(10 s) 안에서 기다린다(ci-guard 13번) */
 async function until(what: string, ok: () => boolean): Promise<void> {
   const end = Date.now() + 10_000;
@@ -267,6 +255,7 @@ describe('328차 실제 앱: 진척 동안 알림 칸 바뀜(나), 뒤에서 끝
   };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(abbr327과 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -321,6 +310,7 @@ describe('328차 실제 앱: 진척 동안 알림 칸 바뀜(나), 뒤에서 끝
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   it('(나)·(라) 시작 화면에서 연 첫 문서: 읽기 진척 동안 알림 칸은 단계가 바뀔 때만·끝에 「열었습니다」 한 번, 초점은 숨는 시작 화면에서 3D 보기로', async () => {

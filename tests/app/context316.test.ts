@@ -30,6 +30,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import type { RecentEntry } from '../../src/app/recent';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const APP_DIR = 'src/app';
@@ -162,21 +163,9 @@ interface Inner {
 
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
-/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, names313과 같음) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 const until = (what: string, ok: () => boolean): Promise<void> =>
   vi.waitFor(
     () => {
@@ -204,6 +193,7 @@ describe('316차 실제 앱: 초점만·값만으로 문서·보기·탭·초점
   let opened = 0;
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(names313과 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -260,6 +250,7 @@ describe('316차 실제 앱: 초점만·값만으로 문서·보기·탭·초점
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
     window.open = saved.open;
+    fast.restore();
   });
 
   /** 앱이 문서를 연 뒤 카메라 함수 부름을 적는다(한 번) */

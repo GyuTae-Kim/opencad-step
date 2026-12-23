@@ -272,6 +272,9 @@ const SENSE: Sense[] = [
       ['부품을 이름, 모양, 자리로 짝지어 견줍니다. 모양은 삼각형이 아니라 면의 식으로 견주어, 다시 내보내 번호나 차례만 바뀐 부품은 같은 것으로 봅니다.', "'부품을 이름, 모양, 자리로 짝지어", 'src/app/compareview.ts'],
       ['부피는 같고 면의 모양이나 자리가 다릅니다.', "'부피는 같고 면의 모양이나 자리가 다릅니다.'", 'src/app/compareview.ts'],
       ['앞 판의 STEP 파일을 골라 더해지거나 빠진 부품, 모양이나 자리가 바뀐 부품을 찾습니다.', "title: '앞 판의 STEP 파일을 골라 더해지거나 빠진 부품, 모양이나 자리가", 'src/app/infoview.ts'],
+      // 567차: 달라진 면 — 「모양」「자리」는 부품의 면
+      ['모양이나 자리가 다릅니다.', "odd: '모양이나 자리가 다릅니다.'", 'src/app/compareview.ts'],
+      ['모양이 바뀐 부품을 누르면 달라진 면을 적습니다. 구멍은 속성 탭의 구멍 표와 같은 방법으로 찾습니다.', "'모양이 바뀐 부품을 누르면 달라진 면을 적습니다.", 'src/app/compareview.ts'],
     ] as const
   ).map(([key, at, file], i): Sense => ({ id: `A${40 + i}`, key, at: [[file, at]], mark: 'out', basis: 'shape', why: '견주는 부품의 형상(모형) — 화면 칸을 가리키지 않음' })),
   // STEP STL 변환 쪽(step-stl-converter/index.html 정적 안내): 「둥근 면」은 모형 곡면(A7과 같은 꼴 — 화면 칸을 가리키지 않음)
@@ -295,7 +298,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 46줄(언어마다 같음), 판정 수 통과 5·셈 밖 41·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 48줄(언어마다 같음), 판정 수 통과 5·셈 밖 43·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -303,11 +306,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(46);
+    expect(SENSE.length).toBe(48);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 41, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 43, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 15, mouse: 1, scene: 6, key: 2, view: 16 });
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 17, mouse: 1, scene: 6, key: 2, view: 16 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -328,9 +331,9 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 37 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 39 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(37);
+    expect(hits.length).toBe(39);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);

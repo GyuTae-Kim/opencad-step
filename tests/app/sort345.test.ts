@@ -67,6 +67,9 @@ const SORT_LINES: Record<string, number> = {
   'src/compareparts.ts': 6,
   'src/curves.ts': 2,
   'src/edgecurve.ts': 2,
+  // 567차: 달라진 면 — 보이는 줄의 차례 하나와 짝 후보 · 둘레 각의 차례(내부 — 수) 일곱, 겹칠 자리의 후보 · 득표의 차례(내부 — 수) 다섯
+  'src/facediff.ts': 8,
+  'src/facepose.ts': 6,
   // 555차: 훑는 차례(작은 파일부터) · 여는 조립 고르기(보이는 목록 아님)
   'src/join.ts': 2,
   'src/massprops.ts': 4,
@@ -89,20 +92,21 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/holetable.ts', '[...list].sort((a, b) => key(a) - key(b))', '구멍 번호(3D · 자리 CSV · 투영도의 꼬리표)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(지름의 1/10000 안으로 이어지는 좌표는 한 자리로 묶음 — 560 · 564차)'],
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
   ['src/compareparts.ts', 'order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!', '앞 판과 견준 차이', '갈래 → 제품 나무 차례(그 줄에 든 자리 가운데 처음 것 — 566차)'],
+  ['src/facediff.ts', 'order.indexOf(p.what) - order.indexOf(q.what)', '모양이 바뀐 부품의 달라진 면', '구멍 → 필렛 → 평면 → 식이 있는 곡면 → 자유 곡면 → 면 묶음(같으면 찾은 차례 — 567차)'],
   ['src/pmi.ts', '.sort((a, b) => precedence(f, a) - precedence(f, b))', '의미 PMI 값의 데이텀(「0.1 mm | A | B」)', 'DATUM_REFERENCE precedence(1차 · 2차 · 3차, 같으면 적힌 차례 — 550차)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
   ['src/scene.ts', '[...failReasons]', '경고 「삼각화하지 못한 면」 까닭', '개수 큰 것부터(같으면 처음 나온 차례)'],
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(98줄)와 같고, 사람에게 보이는 목록을 세우는 열 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(112줄)와 같고, 사람에게 보이는 목록을 세우는 열한 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(98);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(112);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

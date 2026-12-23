@@ -117,7 +117,9 @@ const ALLOW: { file: string; has: string; why: string }[] = [
     why: '제도 모형이 어느 제품에도 이어지지 않음(pd 0 — 값을 주지 않은 것, 단일 부품이면 맞음)·읽지 못한 자리 아래 제품은 lostHere로 먼저 null(405차)',
   },
   { file: 'src/compareparts.ts', has: 'const toNow = G?.D ?? identity();', why: '두 판 사이의 전체 옮김이 없음 — 읽지 못한 자리가 아니라 옮기지 않은 것(566차)' },
-  { file: 'src/compareparts.ts', has: 'invert(a.frame) ?? identity()', why: '부품의 놓인 자리는 장면이 이미 그린 것이라 뒤집힌다 — 못 뒤집는 자리의 부품은 장면에 없다(405차). 견줌 값에만 쓴다(566차)' },
+  { file: 'src/compareparts.ts', has: 'const D = mul(b.frame, invert(a.frame) ?? identity());', why: '부품의 놓인 자리는 장면이 이미 그린 것이라 뒤집힌다 — 못 뒤집는 자리의 부품은 장면에 없다(405차). 견줌 값에만 쓴다(566차)' },
+  { file: 'src/compareparts.ts', has: 'const frames = mul(b.frame, invert(a.frame) ?? identity());', why: '〃 — 앞 모양을 겹쳐 볼 후보 자리의 하나라, 틀려도 겹치는 면이 모자라 쓰이지 않는다(567차)' },
+  { file: 'src/facediff.ts', has: 'const world = seats[0] ?? identity();', why: '돌림을 찾을 때 가까운 것을 앞에 둘 자리 — 줄마다 자리가 하나는 있어 비지 않고, 비어도 찾는 차례만 바뀐다(567차)' },
 ];
 
 describe('단위 변환으로 채우는 줄 허용 목록(406차 재발 막기)', () => {

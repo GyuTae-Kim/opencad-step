@@ -26,6 +26,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
@@ -213,23 +214,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 
 // ───────────────────────── 랜드마크 표(README 개발 335차) ─────────────────────────
 
@@ -271,6 +258,7 @@ describe('335차 실제 앱: 상태마다 랜드마크 목록·규칙·랜드마
   const inner = (): Inner => app as unknown as Inner;
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(inputs334와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -321,6 +309,7 @@ describe('335차 실제 앱: 상태마다 랜드마크 목록·규칙·랜드마
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   it('시작 화면·모형·패널 탭 다섯·패널 닫힘·단면·분해·격리·측정·메뉴·대화 상자 셋: 랜드마크 표대로, 규칙 어김 0, 랜드마크 밖 내용 0(도구 막대는 aria-owns로 banner가 품음), site-kit 자리', async () => {

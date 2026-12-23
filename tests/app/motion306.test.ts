@@ -26,6 +26,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import type { StepSavedView } from '../../src/scene';
 import { cube, StepText } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const SRC = join(__dirname, '../../src');
 const read = (f: string): string => readFileSync(f, 'utf8');
@@ -231,6 +232,7 @@ describe('306차 실제 앱: 움직임 줄이기에서 카메라·굴림이 바�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(265·304·305차와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -316,6 +318,7 @@ describe('306차 실제 앱: 움직임 줄이기에서 카메라·굴림이 바�
       if (own) o[name] = value;
       else delete o[name];
     }
+    fast.restore();
   });
 
   /** 뷰어의 카메라 함수를 감싸 부름을 적는다(돌려준 것으로 되돌린다) */
@@ -340,22 +343,9 @@ describe('306차 실제 앱: 움직임 줄이기에서 카메라·굴림이 바�
     };
   }
 
-  const frame = (): Promise<void> => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 305차와 같음) */
-  async function settle(): Promise<void> {
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      await frame();
-      await frame();
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((res) => setTimeout(res, Math.max(1, 40 - (Date.now() - last))));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
 
   /** 약속의 값(마감 ms 안 — 넘으면 「마감 넘김」) */
   async function within(p: Promise<unknown>, ms: number): Promise<unknown> {

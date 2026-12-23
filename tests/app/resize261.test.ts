@@ -26,6 +26,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { clampPanelWidth } from '../../src/app/resize';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -69,6 +70,8 @@ const SITES: Record<string, Record<string, number>> = {
   // 309차: 독립 창 판정 하나(standaloneWindow — 부를 때마다 지금 값, 목록·change 아님 — 크기 자리 아님, standalone309) 4 → 5
   [APP]: { 'matchMedia(': 5, innerWidth: 3, '목록 change': 3 },
   [KEYNAV]: { "'resize'": 2 },
+  // 567차: 견주기 탭의 지금 줄을 아래 띠가 가리지 않게(Z27)
+  'src/app/compareview.ts': { 'new ResizeObserver(': 1 },
   [LAVOID]: { 'new ResizeObserver(': 1 },
   [MENU]: { "'resize'": 2, 'new ResizeObserver(': 1, innerWidth: 3, innerHeight: 1 },
   [RESIZE]: { 'new ResizeObserver(': 1, innerWidth: 3, '목록 change': 1 },
@@ -86,6 +89,7 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
     [CSS, /\.dlg \{\s*width: min\(420px, calc\(100vw - 32px\)\);\s*max-height: calc\(100dvh - 32px\);/],
   ]],
   ['Z6', '글상자 비킴·알림 자리 — 캔버스·띠 크기 관찰자 하나', [[LAVOID, /const ro = new ResizeObserver\(\(\) => this\.update\(\)\);\s*ro\.observe\(v\.canvas\);/]]],
+  ['Z27', '견주기 탭의 지금 줄 — 그사이 굴리지 않았을 때만 다시 맞추고, 굴리기만 해 크기를 바꾸지 않음', [['src/app/compareview.ts', /new ResizeObserver\(\(\) => this\.toRow && this\.body\?\.scrollTop === this\.put && this\.follow\(\)\)/]]],
   ['Z7', '단면 손잡이 — 코어 카메라 알림이 크기 바뀜에도 옴', [
     [APP, /v\.onCameraChange\(\(\) => \{\s*this\.sectionBar\?\.place\(\);/],
     [CORE, /\|\$\{this\.cssW\}x\$\{this\.cssH\}\|/],
@@ -366,6 +370,7 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(252~260차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -395,8 +400,10 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
         return cap > 0 ? Math.min(MENU_H, cap) : MENU_H;
       },
     });
+    // fastApp의 그림(곧바로 부름)을 감싼다
+    const fr = { raf: g.requestAnimationFrame as typeof saved.raf, caf: g.cancelAnimationFrame as typeof saved.caf };
     g.requestAnimationFrame = (cb: FrameRequestCallback): number => {
-      const id = saved.raf((t) => {
+      const id = fr.raf((t) => {
         pending.delete(id);
         cb(t);
       });
@@ -405,7 +412,7 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
     };
     g.cancelAnimationFrame = (id: number): void => {
       pending.delete(id);
-      saved.caf(id);
+      fr.caf(id);
     };
     g.ResizeObserver = FakeResizeObserver;
     g.matchMedia = fakeMatchMedia;
@@ -454,24 +461,12 @@ describe('261차 실제 앱: 화면 크기가 바뀌어도 메뉴·시트·패�
     }
     if (saved.ow) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', saved.ow);
     if (saved.oh) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved.oh);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~260차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const menuEl = (): HTMLElement | null => document.querySelector<HTMLElement>('.menu');
   /** 열린 메뉴의 아래 끝(위 + 높이) */
   const menuBottom = (): number => parseFloat(menuEl()!.style.top) + menuEl()!.offsetHeight;

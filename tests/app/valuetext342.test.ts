@@ -27,6 +27,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import type { ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 /** src 아래 .ts 전부(저장소 기준 경로, 이름 차례) */
@@ -103,23 +104,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 /** 넓은 화면 마우스(앱이 듣는 질의 — 모두 아님) */
 function fakeMatchMedia(media: string): unknown {
   return { media, matches: false, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} };
@@ -221,6 +208,7 @@ describe('342차 실제 앱: 값 위젯이 사람이 읽는 값을 주고 값이
   }
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(help333과 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -275,6 +263,7 @@ describe('342차 실제 앱: 값 위젯이 사람이 읽는 값을 주고 값이
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
   it('단면·분해 밀대, 단면·밀도 숫자 칸, 패널 크기 손잡이: ① 보이는 값 글 ② 다섯 언어 ③ 값이 바뀌면 함께 ④ 알림 칸 조용 ⑤ 키는 브라우저 몫·한 걸음이 앱 값을 옮김', async () => {

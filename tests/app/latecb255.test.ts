@@ -31,6 +31,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import type { RecentEntry, RecentRead } from '../../src/app/recent';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -80,8 +81,8 @@ const CLOCKS: Record<string, number[]> = {
   [APP]: [6, 1, 8, 0, 1, 5],
   [CLIENT]: [0, 0, 0, 0, 1, 3],
   // 288차: hearLate(T17·R10 — 알림 칸 마디를 한 번 그린 뒤 알리기) setTimeout 1 → 2·rAF 1 → 2. 297차: 알림이 빠질 때 그 시계도 지움 clearTimeout 1 → 2
-  // 566차: 견주기 워커(견줄 때마다 새로 — 끝나거나 멈추면 끝낸다)와 그 끝냄
-  'src/app/compareview.ts': [0, 0, 0, 0, 1, 1],
+  // 566차: 견주기 워커(견줄 때마다 새로 — 끝나거나 멈추면 끝낸다)와 그 끝냄. 567차: 달라진 면을 모두 셈한 뒤의 끝냄
+  'src/app/compareview.ts': [0, 0, 0, 0, 1, 2],
   [DOM]: [2, 2, 2, 1, 0, 0],
   [ENTPICK]: [1, 0, 0, 0, 0, 0],
   // 491차: 문맥 잃은 뒤 10초 할 일 안내 시계(T21)와 그 지움(dropHint — 되찾음·다음 잃음·풂)
@@ -237,8 +238,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 374차: app.ts 최근 문서 때 글 0시 시계(T18)와 그 지움 — 16·8 → 17·9. STEP STL 변환 쪽 내려받기 주소 거두기(T19) 17 → 18, 규격 부품 CAD 쪽(T20) 18 → 19
     // 491차: gpucontext.ts 문맥 10초 안내 시계(T21)와 그 지움 — 19·9 → 20·10
     // 562차: 투영도 진행 알림 시계(T23)와 그 지움 · 투영도 워커와 그 끝냄 — 21·13·3·10 → 22·14·4·11
-    // 566차: 견주기 워커와 그 끝냄 — 4·11 → 5·12
-    expect(total).toEqual([22, 14, 12, 2, 5, 12]);
+    // 566차: 견주기 워커와 그 끝냄 — 4·11 → 5·12. 567차: 그 워커를 일찍 끝냄 12 → 13
+    expect(total).toEqual([22, 14, 12, 2, 5, 13]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));
@@ -341,6 +342,7 @@ describe('255차 실제 앱: 끝난 열기·분해·나무 누름의 늦은 콜�
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(252~254차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -396,24 +398,12 @@ describe('255차 실제 앱: 끝난 열기·분해·나무 누름의 늦은 콜�
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~254차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toasts = (): HTMLElement => root.querySelector<HTMLElement>('.toasts')!;
   /** 알림 칸 글(알림마다 통째) */
   const toastTexts = (): string[] => [...toasts().children].map((t) => t.textContent ?? '');

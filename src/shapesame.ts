@@ -29,7 +29,7 @@ export const sameTol = (size: number): number => Math.max(Math.min(SAME_MM, size
 
 type Six = [number, number, number, number, number, number];
 /** 묶음 종류: 평면 · 원기둥 · 원뿔 · 구 · 원환 */
-type Kind = 0 | 1 | 2 | 3 | 4;
+export type Kind = 0 | 1 | 2 | 3 | 4;
 const KINDS = ['plane', 'cylinder', 'cone', 'sphere', 'torus'];
 
 /** 같은 바탕 곡면에 놓인 면들 */
@@ -65,7 +65,7 @@ export interface Group {
 }
 
 /** 모양에 든 바디: 적분 거리와 항목 좌표 → 모양 좌표(mm) */
-interface Body {
+export interface Body {
   job: ItemPropsJob;
   xf: M4;
   inv: M4;
@@ -148,10 +148,22 @@ function flatOf(p: readonly V3[], tol: number): { a: V3; o: V3 } | null {
 }
 
 /** 새 묶음을 더하거나 같은 곡면의 묶음에 합친다 */
-class Groups {
+export class Groups {
   readonly list: Group[] = [];
   private readonly near = new Near<Group>([1, 1e-2, 1e-2, 1e-2, 0.5, 0.5, 0.5]);
   constructor(private readonly c: V3, private readonly tol: number) {}
+  /** 합치지 않고 찾기만 할 묶음(567차) */
+  put(g: Group): void {
+    this.near.add(this.key(g), g);
+  }
+  /** g와 같은 곡면의 묶음들 */
+  on(g: Group, slack: number): Group[] {
+    const lever = this.tol * slack + 2e-6 * dist(g.q, this.c);
+    // 방향의 부호를 정하는 자리(성분이 0에 가까운 축)에 걸치면 거꾸로 적혔을 수 있다
+    const both = g.k === 1 || g.k === 4 ? [g, { ...g, a: scale(g.a, -1) }] : [g];
+    const e = Math.min(1e-2, 1e-5 + (this.tol * slack) / Math.max(g.R, this.tol));
+    return [...new Set(both.flatMap((x) => this.near.find(this.key(x), [0, e, e, e, lever, lever, lever])))].filter((h) => onSame(g, h, this.tol, slack));
+  }
   /** 곡면을 가리키는 값: 종류, 방향(부호 없는 것은 한쪽으로), 기준점에서 축 · 평면에 내린 발(구 · 원환은 중심) */
   private key(g: Group): number[] {
     const flip = (g.k === 1 || g.k === 4) && (Math.abs(g.a[0]) > 1e-3 ? g.a[0] < 0 : Math.abs(g.a[1]) > 1e-3 ? g.a[1] < 0 : g.a[2] < 0);
@@ -183,7 +195,7 @@ class Groups {
 }
 
 /** g의 곡면이 h의 곡면과 같은 자리에 있는지(넓이는 보지 않는다) */
-function onSame(g: Group, h: Group, tol: number, slack: number): boolean {
+export function onSame(g: Group, h: Group, tol: number, slack: number): boolean {
   if (g.k !== h.k || g.sg !== h.sg) return false;
   const eps = tol * slack;
   const d = sub(g.q, h.q);
@@ -201,10 +213,10 @@ const slip = (g: Group, h: Group, tol: number): number => tol * (Math.min(g.P, h
 /** 묶음 넓이 중심이 그만큼에 어긋날 수 있는 거리 */
 const drift = (g: Group, tol: number): number => (3 * tol * g.P * g.R + 2 * g.err * g.R) / Math.max(Math.abs(g.A), 1e-30);
 /** 경계가 허용 거리만큼 움직이면 없어질 만큼 좁은 면 */
-const thin = (g: Group, tol: number): boolean => g.T <= tol * g.P;
+export const thin = (g: Group, tol: number): boolean => g.T <= tol * g.P;
 
 /** 넓이와 모멘트가 같은지: 경계(와 굽은 곡면의 반지름)가 허용 거리만큼 움직일 때 바뀔 수 있는 양(slip) 안 */
-function areaFit(g: Group, h: Group, tol: number): Fit {
+export function areaFit(g: Group, h: Group, tol: number): Fit {
   const e0 = slip(g, h, tol);
   const R = Math.max(g.R, h.R) + tol;
   const d0 = Math.abs(g.A - h.A);
@@ -214,6 +226,88 @@ function areaFit(g: Group, h: Group, tol: number): Fit {
   const over = Math.max(d0, d1 / 2, d2 / 3);
   const floor = 1e-9 * h.T;
   return over <= e0 + floor ? SAME : over <= e0 + floor + 2 * (g.err + h.err) ? UNSURE : DIFFERENT;
+}
+
+/**
+ * 면 하나를 그 바탕 곡면의 묶음으로(모양 좌표). 자유 곡면이면 넓이만, 셈할 수 없으면 null. mm는 항목 단위 1, tableMm는 면 표 단위 1이 몇 mm인지
+ */
+export function faceGroup(job: ItemPropsJob, t: FaceTableData, f: number, origin: readonly number[], mm: number, tableMm: number): Group | number | null {
+  const tol = sameTol(job.diag * mm);
+  const vert = (i: number): V3 => [job.P[i * 3]! * mm, job.P[i * 3 + 1]! * mm, job.P[i * 3 + 2]! * mm];
+  const [i0, i1] = [job.faceTri[f]! * 3, job.faceTri[f + 1]! * 3];
+  const flip = job.flips?.[f] ? -1 : 1;
+  const tri: V3[] = [];
+  let mid: V3 = [0, 0, 0];
+  for (let i = i0; i < i1; i++) {
+    const p = vert(job.I[i]!);
+    tri.push(p);
+    mid = add(mid, p);
+  }
+  mid = scale(mid, 1 / tri.length);
+  if (flip < 0) for (let i = 0; i < tri.length; i += 3) [tri[i + 1], tri[i + 2]] = [tri[i + 2]!, tri[i + 1]!];
+  const name = shapeKind(t, f, FACE_KINDS);
+  const flat = name === 'polygon' || name === 'unknown' ? flatOf(tri, tol) : null;
+  const k = (flat ? 0 : KINDS.indexOf(name)) as Kind | -1;
+  const P = t.perimeter?.[f];
+  const around = Number.isFinite(P) ? P! * tableMm : job.faces[f]!.loopEdges.reduce((s, l) => s + l.reduce((q, e) => q + e.poly.reduce((m, p, i) => (i ? m + dist(p, e.poly[i - 1]!) : 0), 0), 0), 0) * mm;
+  if (k < 0) {
+    if (name === 'triangulated' || name === 'unknown' || name === 'polygon' || !job.faces[f]!.surf || !job.faces[f]!.uv) return null;
+    return Number.isFinite(t.area?.[f]) ? t.area![f]! * tableMm * tableMm : tri.reduce((s, p, i) => (i % 3 ? s : s + len(cross(sub(tri[i + 1]!, p), sub(tri[i + 2]!, p))) / 2), 0);
+  }
+  const q = (i: number): number => t.params[f * FACE_PARAMS + i]!;
+  const g: Group = {
+    k: k as Kind, sg: 1, r: q(0) * tableMm, r2: k === 4 ? q(1) * tableMm : 0, ta: k === 2 ? Math.tan(q(1)) : 0,
+    a: flat ? flat.a : normalize([q(2), q(3), q(4)]), q: flat ? flat.o : scale([q(5) + origin[0]!, q(6) + origin[1]!, q(7) + origin[2]!], tableMm),
+    K: mid, A: 0, m1: [0, 0, 0], m2: [0, 0, 0, 0, 0, 0], P: around, R: 0, T: 0, err: 0, at: [[0, f]],
+  };
+  if (g.ta < 0) [g.a, g.ta] = [scale(g.a, -1), -g.ta];
+  // 기준점에서 x·n이 일정한 값(w)이 되게: 평면은 바로 아래, 원기둥 · 구는 축 · 중심, 원뿔은 축 위 반지름이 넉넉한 자리. 원환은 중심(무게 준 넓이)
+  const size = tri.reduce((m, p) => Math.max(m, dist(p, mid)), 1e-3 * tol);
+  let ref = g.q;
+  let w = g.r;
+  if (k === 0) [ref, w] = [addScaled(addScaled(mid, g.a, dot(sub(g.q, mid), g.a)), g.a, -size), size];
+  else if (k < 3) {
+    const z = dot(sub(mid, g.q), g.a);
+    ref = addScaled(g.q, g.a, z);
+    if (k === 2) {
+      const r = g.r + z * g.ta;
+      const at = Math.max(r, size * 0.2);
+      ref = addScaled(ref, g.a, (at - r) / g.ta);
+      w = at / Math.hypot(1, g.ta);
+    }
+  } else if (k === 4) w = Math.abs(g.r) + g.r2;
+  // 바깥쪽: 가장 넓은 삼각형의 방향과 곡면의 바깥 방향
+  let best = 0;
+  for (let i = 0; i < tri.length; i += 3) {
+    const n = cross(sub(tri[i + 1]!, tri[i]!), sub(tri[i + 2]!, tri[i]!));
+    g.T += len(n) / 2;
+    if (k > 0 && len(n) > best) {
+      best = len(n);
+      const p = sub(scale(add(add(tri[i]!, tri[i + 1]!), tri[i + 2]!), 1 / 3), g.q);
+      const out = addScaled(p, g.a, -dot(p, g.a));
+      const e = k === 3 ? p : k === 4 ? sub(p, scale(normalize(out), g.r)) : addScaled(normalize(out), g.a, -g.ta);
+      g.sg = dot(n, e) >= 0 ? 1 : -1;
+    }
+  }
+  const F = new Float64Array(FLUX);
+  const { bound } = faceProps({ ...job, c: scale(ref, 1 / mm) }, f, F);
+  const u = (flip * g.sg) / w;
+  g.A = F[0]! * mm ** 3 * u;
+  g.err = (3 * bound * mm ** 3) / Math.abs(w);
+  if (!(k === 4 || g.A > 0) || !Number.isFinite(g.A)) return null;
+  const m1 = scale([F[1]!, F[2]!, F[3]!], mm ** 4 * u);
+  const m2 = [4, 5, 6, 7, 8, 9].map((i) => F[i]! * mm ** 5 * u) as Six;
+  g.K = k === 4 ? g.q : addScaled(ref, m1, 1 / g.A);
+  [g.m1, g.m2] = shift(g.A, m1, m2, sub(ref, g.K));
+  if (k < 4) g.m1 = [0, 0, 0];
+  if (k === 0) g.q = addScaled(g.K, g.a, dot(sub(g.q, g.K), g.a));
+  else if (k < 3) {
+    const z = dot(sub(g.K, g.q), g.a);
+    g.q = addScaled(g.q, g.a, z);
+    g.r += z * g.ta;
+  }
+  g.R = tri.reduce((m, p) => Math.max(m, dist(p, g.K)), 0);
+  return g;
 }
 
 /** 닫힌 입체 하나의 모양(항목 좌표에서 mm로 바꾼 좌표). mm는 항목 단위 1, tableMm는 면 표 단위 1이 몇 mm인지. 셈할 수 없으면 null */
@@ -239,88 +333,19 @@ export function bodyShape(src: ItemPropsJob, t: FaceTableData, origin: readonly 
   const S = addSix([4, 5, 6, 7, 8, 9].map((i) => props[i]! * k3 * mm * mm) as Six, outer(M1, M1), -V);
   const groups = new Groups(C, tol);
   const free: [number, number][] = [];
-  const F = new Float64Array(FLUX);
   let area = 0;
   let far = 0;
-  const vert = (i: number): V3 => [job.P[i * 3]! * mm, job.P[i * 3 + 1]! * mm, job.P[i * 3 + 2]! * mm];
   for (let f = 0; f < job.faces.length; f++) {
     const [i0, i1] = [job.faceTri[f]! * 3, job.faceTri[f + 1]! * 3];
     if (i1 <= i0) continue;
-    const flip = job.flips?.[f] ? -1 : 1;
-    const tri: V3[] = [];
-    let mid: V3 = [0, 0, 0];
-    for (let i = i0; i < i1; i++) {
-      const p = vert(job.I[i]!);
-      tri.push(p);
-      mid = add(mid, p);
-      far = Math.max(far, dist(p, C));
-    }
-    mid = scale(mid, 1 / tri.length);
-    if (flip < 0) for (let i = 0; i < tri.length; i += 3) [tri[i + 1], tri[i + 2]] = [tri[i + 2]!, tri[i + 1]!];
-    const name = shapeKind(t, f, FACE_KINDS);
-    const flat = name === 'polygon' || name === 'unknown' ? flatOf(tri, tol) : null;
-    const k = (flat ? 0 : KINDS.indexOf(name)) as Kind | -1;
-    const P = t.perimeter?.[f];
-    const around = Number.isFinite(P) ? P! * tableMm : job.faces[f]!.loopEdges.reduce((s, l) => s + l.reduce((q, e) => q + e.poly.reduce((m, p, i) => (i ? m + dist(p, e.poly[i - 1]!) : 0), 0), 0), 0) * mm;
-    if (k < 0) {
-      if (name === 'triangulated' || name === 'unknown' || name === 'polygon' || !job.faces[f]!.surf || !job.faces[f]!.uv) return null;
+    for (let i = i0; i < i1; i++) far = Math.max(far, dist([job.P[job.I[i]! * 3]! * mm, job.P[job.I[i]! * 3 + 1]! * mm, job.P[job.I[i]! * 3 + 2]! * mm], C));
+    const g = faceGroup(job, t, f, origin, mm, tableMm);
+    if (g === null) return null;
+    if (typeof g === 'number') {
       free.push([0, f]);
-      area += Number.isFinite(t.area?.[f]) ? t.area![f]! * tableMm * tableMm : tri.reduce((s, p, i) => (i % 3 ? s : s + len(cross(sub(tri[i + 1]!, p), sub(tri[i + 2]!, p))) / 2), 0);
+      area += g;
       continue;
     }
-    const q = (i: number): number => t.params[f * FACE_PARAMS + i]!;
-    const g: Group = {
-      k: k as Kind, sg: 1, r: q(0) * tableMm, r2: k === 4 ? q(1) * tableMm : 0, ta: k === 2 ? Math.tan(q(1)) : 0,
-      a: flat ? flat.a : normalize([q(2), q(3), q(4)]), q: flat ? flat.o : scale([q(5) + origin[0]!, q(6) + origin[1]!, q(7) + origin[2]!], tableMm),
-      K: mid, A: 0, m1: [0, 0, 0], m2: [0, 0, 0, 0, 0, 0], P: around, R: 0, T: 0, err: 0, at: [[0, f]],
-    };
-    if (g.ta < 0) [g.a, g.ta] = [scale(g.a, -1), -g.ta];
-    // 기준점에서 x·n이 일정한 값(w)이 되게: 평면은 바로 아래, 원기둥 · 구는 축 · 중심, 원뿔은 축 위 반지름이 넉넉한 자리. 원환은 중심(무게 준 넓이)
-    const size = tri.reduce((m, p) => Math.max(m, dist(p, mid)), 1e-3 * tol);
-    let ref = g.q;
-    let w = g.r;
-    if (k === 0) [ref, w] = [addScaled(addScaled(mid, g.a, dot(sub(g.q, mid), g.a)), g.a, -size), size];
-    else if (k < 3) {
-      const z = dot(sub(mid, g.q), g.a);
-      ref = addScaled(g.q, g.a, z);
-      if (k === 2) {
-        const r = g.r + z * g.ta;
-        const at = Math.max(r, size * 0.2);
-        ref = addScaled(ref, g.a, (at - r) / g.ta);
-        w = at / Math.hypot(1, g.ta);
-      }
-    } else if (k === 4) w = Math.abs(g.r) + g.r2;
-    // 바깥쪽: 가장 넓은 삼각형의 방향과 곡면의 바깥 방향
-    let best = 0;
-    for (let i = 0; i < tri.length; i += 3) {
-      const n = cross(sub(tri[i + 1]!, tri[i]!), sub(tri[i + 2]!, tri[i]!));
-      g.T += len(n) / 2;
-      if (k > 0 && len(n) > best) {
-        best = len(n);
-        const p = sub(scale(add(add(tri[i]!, tri[i + 1]!), tri[i + 2]!), 1 / 3), g.q);
-        const out = addScaled(p, g.a, -dot(p, g.a));
-        const e = k === 3 ? p : k === 4 ? sub(p, scale(normalize(out), g.r)) : addScaled(normalize(out), g.a, -g.ta);
-        g.sg = dot(n, e) >= 0 ? 1 : -1;
-      }
-    }
-    F.fill(0);
-    const { bound } = faceProps({ ...job, c: scale(ref, 1 / mm) }, f, F);
-    const u = (flip * g.sg) / w;
-    g.A = F[0]! * mm ** 3 * u;
-    g.err = (3 * bound * mm ** 3) / Math.abs(w);
-    if (!(k === 4 || g.A > 0) || !Number.isFinite(g.A)) return null;
-    const m1 = scale([F[1]!, F[2]!, F[3]!], mm ** 4 * u);
-    const m2 = [4, 5, 6, 7, 8, 9].map((i) => F[i]! * mm ** 5 * u) as Six;
-    g.K = k === 4 ? g.q : addScaled(ref, m1, 1 / g.A);
-    [g.m1, g.m2] = shift(g.A, m1, m2, sub(ref, g.K));
-    if (k < 4) g.m1 = [0, 0, 0];
-    if (k === 0) g.q = addScaled(g.K, g.a, dot(sub(g.q, g.K), g.a));
-    else if (k < 3) {
-      const z = dot(sub(g.K, g.q), g.a);
-      g.q = addScaled(g.q, g.a, z);
-      g.r += z * g.ta;
-    }
-    g.R = tri.reduce((m, p) => Math.max(m, dist(p, g.K)), 0);
     area += Math.abs(g.A);
     groups.add(g);
   }
@@ -329,22 +354,27 @@ export function bodyShape(src: ItemPropsJob, t: FaceTableData, origin: readonly 
   return { bodies: [{ job, xf, inv: invert(xf)!, s: mm }], groups: groups.list, free, lost: 0, V, bound: props[13]! * k3, C, S, area, R: far, tol };
 }
 
-const turnGroup = (g: Group, M: M4): Group => ({ ...g, a: transformDir(M, g.a), q: transformPoint(M, g.q), K: transformPoint(M, g.K), m1: transformDir(M, g.m1), m2: turnSix(M, g.m2) });
+export const turnGroup = (g: Group, M: M4): Group => ({ ...g, a: transformDir(M, g.a), q: transformPoint(M, g.q), K: transformPoint(M, g.K), m1: transformDir(M, g.m1), m2: turnSix(M, g.m2) });
 
+const unscaled = (M: M4, s: number): M4 => M.map((v, i) => (i % 4 < 3 && i < 12 ? v / s : v));
+/** 배율 s가 든 M = s·Q로 옮긴 묶음 */
+export function movedGroup(g: Group, M: M4, s = 1): Group {
+  const [Q, s2] = [unscaled(M, s), s * s];
+  return {
+    ...g, r: g.r * s, r2: g.r2 * s, a: transformDir(Q, g.a), q: transformPoint(M, g.q), K: transformPoint(M, g.K),
+    A: g.A * s2, m1: scale(transformDir(Q, g.m1), s ** 3), m2: turnSix(Q, g.m2).map((v) => v * s2 * s2) as Six, P: g.P * s, R: g.R * s, T: g.T * s2, err: g.err * s2,
+  };
+}
 /** 배율 s와 (거울을 넣을 수 있는) 돌림 Q · 옮김을 적용한 모양. M = s·Q */
 export function movedShape(a: Shape, M: M4, s = 1): Shape {
-  const Q = M.slice();
-  for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) Q[i] = Q[i]! / s;
+  const Q = unscaled(M, s);
   const [s2, s3] = [s * s, s ** 3];
   return {
     bodies: a.bodies.map((b) => {
       const xf = mul(M, b.xf);
       return { job: b.job, xf, inv: invert(xf)!, s: b.s * s };
     }),
-    groups: a.groups.map((g) => ({
-      ...g, r: g.r * s, r2: g.r2 * s, a: transformDir(Q, g.a), q: transformPoint(M, g.q), K: transformPoint(M, g.K),
-      A: g.A * s2, m1: scale(transformDir(Q, g.m1), s3), m2: turnSix(Q, g.m2).map((v) => v * s2 * s2) as Six, P: g.P * s, R: g.R * s, T: g.T * s2, err: g.err * s2,
-    })),
+    groups: a.groups.map((g) => movedGroup(g, M, s)),
     free: a.free, lost: a.lost, V: a.V * s3, bound: a.bound * s3, C: transformPoint(M, a.C), S: turnSix(Q, a.S).map((v) => v * s3 * s2) as Six, area: a.area * s2, R: a.R * s, tol: sameTol(2 * a.R * s),
   };
 }
@@ -425,7 +455,7 @@ const half = (p: readonly UV[], k: 0 | 1, at: number, s: 1 | -1): readonly UV[] 
  * 면이 걸친 곡면 조각마다 그 안(면 안쪽)의 (u, v) 하나. 조각 다항식 곡면은 조절점 하나를 옮기면 그 둘레 조각만 달라져, 큰 면에서 자리 몇 곳만 보면
  * 국소적으로 부풀린 자리를 놓친다(300 mm 덮개의 가운데를 1 mm 올린 것이 같다고 나왔다). 점의 수는 파일에 적힌 조절점 수의 네 배쯤이다
  */
-function cellPoints(job: ItemPropsJob, f: number): UV[] {
+export function cellPoints(job: ItemPropsJob, f: number): UV[] {
   const { surf, uv } = job.faces[f]!;
   const at = surfCells(surf!);
   if (!at[0].length && !at[1].length) return [];
@@ -455,7 +485,7 @@ function cellPoints(job: ItemPropsJob, f: number): UV[] {
 }
 
 /** 자유 곡면 면 위의 점(모양 좌표): 삼각화 정점 · 삼각형 가운데 · 곡면 조각 안의 (u, v)를 곡면에서 다시 구한다 — 모서리 점은 곡선 위라 곡면에서 떨어질 수 있다 */
-function pointsOn(a: Shape, [b, f]: readonly [number, number]): V3[] {
+export function pointsOn(a: Shape, [b, f]: readonly [number, number]): V3[] {
   const { job, xf } = a.bodies[b]!;
   const { surf, uv } = job.faces[f]!;
   // 식 없는 평평한 다각형은 정점이 곧 면 위의 점이다
@@ -487,7 +517,7 @@ const netOf = (a: Shape, [b, f]: readonly [number, number]): NurbsSurface | null
  * b에 조절점 · 매듭 · 무게가 모두 같은 B-스플라인 면이 있는지(M은 a → b). 곡면 점은 조절점의 무게 평균이라 조절점이 모두 eps 안이면 곡면도 eps 안이다 —
  * 손대지 않은 면은 점을 되짚지 않아도 된다
  */
-function twin(a: Shape, at: readonly [number, number], M: M4 | null, b: Shape, eps: number): boolean {
+export function twin(a: Shape, at: readonly [number, number], M: M4 | null, b: Shape, eps: number): boolean {
   const x = netOf(a, at);
   if (!x) return false;
   const h = Math.max(b.R / 16, 50 * b.tol);
@@ -542,7 +572,7 @@ const vertOf = (a: Shape, [b, f, i]: readonly [number, number, number]): V3 => {
 };
 
 /** 점 p가 모양 b의 자유 곡면(이나 곁에 준 묶음의 곡면)에서 eps 안인지. last는 앞 점이 놓였던 면과 그 (u, v) — 거기서부터 본다 */
-function nearFree(b: Shape, p: V3, eps: number, quad: readonly Group[], last: { at?: readonly [body: number, face: number, u: number, v: number] }): boolean {
+export function nearFree(b: Shape, p: V3, eps: number, quad: readonly Group[], last: { at?: readonly [body: number, face: number, u: number, v: number] }): boolean {
   for (const g of quad) {
     const w = sub(p, g.q);
     const z = dot(w, g.a);

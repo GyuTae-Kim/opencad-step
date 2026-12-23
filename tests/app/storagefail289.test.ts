@@ -30,6 +30,7 @@ import { sampleStepText } from '../../src/app/sample';
 import { THEME_KEY } from '../../src/app/theme';
 import { serviceWorkerSource } from '../../tools/sw-source.mjs';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -320,6 +321,7 @@ describe('289차 실제 앱: 저장소 쓰기·읽기가 실패해도', () => {
   };
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(256·288차와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -408,24 +410,12 @@ describe('289차 실제 앱: 저장소 쓰기·읽기가 실패해도', () => {
     if (saved.idb) Object.defineProperty(globalThis, 'indexedDB', saved.idb);
     else Reflect.deleteProperty(globalThis, 'indexedDB');
     if (!saved.arrayBuffer) Reflect.deleteProperty(Blob.prototype, 'arrayBuffer');
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 256차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toastTexts = (): string[] => [...root.querySelectorAll('.toasts > .toast')].map((t) => t.querySelector(':scope > span')?.textContent ?? '');
   const card = (): HTMLElement => root.querySelector<HTMLElement>('section.recent')!;
   /** 최근 문서 줄 이름(차례 그대로) */

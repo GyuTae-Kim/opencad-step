@@ -408,6 +408,7 @@
   "tests/curved-face-gaps.test.ts": 1235,
   "tests/edgecurve.test.ts": 182,
   "tests/face-loops.test.ts": 109,
+  "tests/facediff567.test.ts": 8700,
   "tests/features.test.ts": 750,
   "tests/fuzz.test.ts": 6109,
   "tests/i18n-bundle204.test.ts": 121,

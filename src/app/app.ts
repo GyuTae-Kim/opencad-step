@@ -2292,6 +2292,8 @@ export class StepApp {
     const d = this.doc;
     if (!v || !d) return;
     this.ent!.putVisibility(v, d.vis, d.scene, ids);
+    // 567차: 견주기가 부품에 덧그린 면도 함께
+    d.compare?.follows();
     this.syncMarks(true);
   }
 

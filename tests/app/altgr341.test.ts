@@ -28,6 +28,7 @@ import { closeMenu } from '../../src/app/menu';
 import { packSceneNormals } from '../../src/app/normals';
 import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (f: string): string => readFileSync(join(ROOT, f), 'utf8');
@@ -179,23 +180,9 @@ class FakeWorker {
 
 type G = Record<string, unknown>;
 const g = globalThis as unknown as G;
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
-async function settle(): Promise<void> {
-  await frame();
-  await frame();
-  let last = Date.now();
-  const end = last + 15_000;
-  const mo = new MutationObserver(() => (last = Date.now()));
-  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  try {
-    while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
-  } finally {
-    mo.disconnect();
-  }
-  if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-}
+let fast: ReturnType<typeof fastApp>;
+/** 앱이 할 일이 없을 때까지(idle.ts) */
+const settle = (): Promise<void> => fast.settle();
 /** 넓은 화면 마우스(앱이 듣는 질의 — 모두 아님) */
 function fakeMatchMedia(media: string): unknown {
   return { media, matches: false, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} };
@@ -222,6 +209,7 @@ describe('341차 실제 앱: AltGr·Option 글자가 글 칸에서 막히거나 
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(inputs334·ime263과 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -279,6 +267,7 @@ describe('341차 실제 앱: AltGr·Option 글자가 글 칸에서 막히거나 
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
     process.stderr.write(`[r341] jsdom getModifierState('AltGraph'): ${altGraphWay || '안 씀'}\n`);
+    fast.restore();
   });
 
   /** 앱이 받은 단축키 — 앱 함수(열기·격자·숨기기·격리·홈)와 분해 되돌리기·다시 하기는 기록만, 코어 키는 받았을 때(handleKey 참)만 적는다(거두는 함수를 돌려준다) */

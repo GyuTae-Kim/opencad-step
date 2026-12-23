@@ -32,6 +32,7 @@ import { sampleStepText } from '../../src/app/sample';
 import { unpackStep } from '../../src/archive';
 import { makeZip } from '../zipText';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const C = (...codes: number[]): string => String.fromCharCode(...codes);
@@ -284,6 +285,7 @@ describe('339차 2부 실제 앱: 이름 넷을 흘린 문서·최근 문서·ZI
   const onException = (e: unknown): void => void uncaught.push(`uncaughtException: ${errorText(e)}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각·언어 메뉴가 받는 사전을 먼저(plain336·filetext262와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -342,25 +344,12 @@ describe('339차 2부 실제 앱: 이름 넷을 흘린 문서·최근 문서·ZI
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
     P.to = null;
+    fast.restore();
   });
 
-  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 30 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 30 && Date.now() < end) await sleep(5);
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 30) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const body = (): HTMLElement => root.querySelector<HTMLElement>('#panel-body')!;
   /** 열린 문서의 탭 다섯(모델 트리 → 부품 고름·속성 → 레이어 이름 누름 → PMI 이름 누름 → 정보)을 차례로 열며 each(탭) — 262차 tour 꼴 */
   async function tour(each: (tab: string) => void): Promise<string> {

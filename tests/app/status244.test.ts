@@ -545,15 +545,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 560차: 단면이 지나는 보이는 부품이 없음(timing243 I3)을 더해 96 → 97(띄우는 자리 93 + 넘기는 자리 4)
   // 562차: 투영도의 진행 · 워커를 받지 못함 · 만들지 못함 · 그릴 부품이 없음(timing243 A10·A2·E3·W7)을 더해 97 → 101(띄우는 자리 97 + 넘기는 자리 4)
   // 566차: 견주기 조각을 받지 못함 · 견주기 끝 · 견주지 못함(timing243 A2·I4)을 더해 101 → 104(띄우는 자리 100 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 104(띄우는 자리 100 + 넘기는 자리 4)', () => {
+  // 567차: 저장 앞에 달라진 면을 찾는 중(timing243 I4)을 더해 104 → 105(띄우는 자리 101 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 105(띄우는 자리 101 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(104);
+    expect(n).toBe(105);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([25, 100, 22, 78]);');
+    expect(t243).toContain('.toEqual([25, 101, 22, 79]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

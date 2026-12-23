@@ -28,6 +28,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import type { RecentEntry, RecentRead } from '../../src/app/recent';
 import { sampleStepText } from '../../src/app/sample';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -98,6 +99,8 @@ const CALLS: Record<string, Record<string, number>> = {
     toast: 2,
   },
   [EXPT]: { enterDistance: 1, importFile: 1 },
+  // 567차: 고른 줄의 달라진 면을 묻기와 차이 CSV(V36)
+  'src/app/compareview.ts': { ask: 1, save: 1 },
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 파일을 넣거나 다시 변환할 때 차례 돌리기(Q1 — 돌고 있으면 돌려보냄)
   'src/convert/queue.ts': { pump: 2 },
 };
@@ -157,6 +160,11 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
     [APP, /this\.stopDrawing\?\.\(\);\s*const job = x\.runProjection\(/],
     ['src/app/projectrun.ts', /stop = \(\) => end\(\(\) => resolve\(null\)\);/],
   ]],
+  // 567차: 달라진 면을 셈하는 동안 다시 누르면 버린다. 같은 줄을 다시 물어도 물음은 한 번이다
+  ['V36', '견준 차이 CSV로 저장 — 달라진 면을 기다리는 동안 다시 눌러도 한 번만 저장', ['깃발'], [
+    ['src/app/compareview.ts', /if \(this\.saving\) return;\s*this\.saving = true;/],
+    ['src/app/compareview.ts', /if \(this\.faces\.has\(k\)\) return Promise\.resolve\(\);\s*let w = this\.waits\.get\(k\);\s*if \(!w\) \{/],
+  ]],
   // 565차: 대화 상자의 「저장」은 상자를 닫고 부른다 — 둘째 누름이 닿을 단추가 없고, 셈은 V34와 같은 길
   ['V35', '투영도 PDF로 저장 — 메뉴가 닫힌 뒤 상자를 열고, 저장은 상자를 닫은 뒤 시작', ['막음', '차례'], [
     ['src/app/pdfdlg.ts', /closeDialog\(\);\s*save\(o\.how\);/],
@@ -186,7 +194,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 44(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2·565차 +2)·app.ts 밖 넷(분해 도구 둘·STEP STL 변환 쪽 차례 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 44(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2·565차 +2)·app.ts 밖 여섯(분해 도구 둘·STEP STL 변환 쪽 차례 둘·567차 견주기 둘)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -314,6 +322,7 @@ describe('259차 실제 앱: 두 번 누르거나 끝나기 전에 또 시작해
   const onWindowError = (ev: ErrorEvent): void => void uncaught.push(`window error: ${ev.message}`);
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(252~258차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -369,24 +378,12 @@ describe('259차 실제 앱: 두 번 누르거나 끝나기 전에 또 시작해
     g.ResizeObserver = saved.ro;
     g.matchMedia = saved.mm;
     g.Worker = saved.worker;
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~258차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   /** 조건이 설 때까지(상한) */
   const until = (what: string, ok: () => boolean): Promise<void> =>
     vi.waitFor(

@@ -35,6 +35,7 @@ import { errorText, type ParseOptions } from '../../src/app/protocol';
 import { sampleStepText } from '../../src/app/sample';
 import { fileTimers } from '../file-end-timers';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 const ROOT = join(__dirname, '../..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -110,6 +111,7 @@ const ROWS: Row[] = [
   { id: 'O4', kind: '관찰자', when: '앱 평생', file: RESIZE, at: 'const ro = new ResizeObserver(() => this.value());', off: [APP, 'this.resizer = new PanelResizer(root,'] },
   { id: 'O5', kind: '관찰자', when: '앱 평생', file: LAVOID, at: 'const ro = new ResizeObserver(() => this.update());', off: [APP, 'this.labelAvoid ??= new m.LabelAvoid(v, this.viewEl);'] },
   { id: 'O6', kind: '관찰자', when: '문서마다', file: TREE, at: '(this.ro = new ResizeObserver(this.onResize)).observe(scroller);', off: [TREE, 'this.ro?.disconnect();'] },
+  { id: 'O8', kind: '관찰자', when: '동작마다', file: 'src/app/compareview.ts', at: 'private readonly sized = typeof ResizeObserver', off: ['src/app/compareview.ts', 'this.sized?.disconnect();\n    delete d.compare;'] },
   { id: 'O7', kind: '관찰자', when: '문서마다', file: PANEL, at: 'private dropLists(): void {', off: [PANEL, "this.dropLists();\n    this.body.innerHTML = '';"] },
   { id: 'T1', kind: '시계', when: '문서마다', file: APP, at: 'requestAnimationFrame(() => setTimeout(go, 0));', off: [APP, "if (this.doc !== doc || doc.props.state !== 'running') return;"] },
   { id: 'T2', kind: '시계', when: '동작마다', file: EXACTB, at: 'timer = setTimeout(step, 0);', off: [APP, 'this.entClosest?.cancel();\n    this.entClosest = null;\n    this.doc = doc;'] },
@@ -142,7 +144,7 @@ describe('284차 감사 표(소스 글): 문서마다·동작마다 거는 것�
       ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/compareview.ts': 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1 }],
       ['createObjectURL(', /\bcreateObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['revokeObjectURL(', /\brevokeObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
-      ['new ResizeObserver(', /\bnew ResizeObserver\(/g, { [LAVOID]: 1, [MENU]: 1, [RESIZE]: 1, [TREE]: 1 }],
+      ['new ResizeObserver(', /\bnew ResizeObserver\(/g, { 'src/app/compareview.ts': 1, [LAVOID]: 1, [MENU]: 1, [RESIZE]: 1, [TREE]: 1 }],
       ['new MutationObserver(', /\bnew MutationObserver\(/g, { [I18N]: 2, [KEYNAV]: 1 }],
       ['setInterval(', /\bsetInterval\(/g, {}],
       ['몸 듣개', /\.body\.addEventListener\(/g, {}],
@@ -344,6 +346,7 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
   }
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(252~283차와 같은 목록 — 맨 위 곁효과는 뷰어 조각의 warmMerging 하나)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -389,8 +392,10 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
         ro.live.delete(this);
       }
     };
+    // fastApp의 그림(곧바로 부름)을 감싼다
+    const fr = { raf: g.requestAnimationFrame as typeof saved.raf, caf: g.cancelAnimationFrame as typeof saved.caf };
     g.requestAnimationFrame = (cb: FrameRequestCallback): number => {
-      const id = saved.raf((t) => {
+      const id = fr.raf((t) => {
         frames.delete(id);
         cb(t);
       });
@@ -399,7 +404,7 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
     };
     g.cancelAnimationFrame = (id: number): void => {
       frames.delete(id);
-      saved.caf(id);
+      fr.caf(id);
     };
     // jsdom에 없는 matchMedia는 하는 일 없는 꼴로(넓은 화면 — 마우스 기기: 패널이 열린다)
     g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
@@ -466,24 +471,12 @@ describe('284차 실제 앱: 같은 문서를 거듭 열고 닫아도 듣개·�
     put(HTMLAnchorElement.prototype, 'click', saved.click);
     put(URL, 'createObjectURL', saved.create);
     put(URL, 'revokeObjectURL', saved.revoke);
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  /** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~283차와 같음) */
-  async function settle(): Promise<void> {
-    await frame();
-    await frame();
-    let last = Date.now();
-    const end = last + 15_000;
-    const quiet = new NativeMO(() => (last = Date.now()));
-    quiet.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-    } finally {
-      quiet.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  let fast: ReturnType<typeof fastApp>;
+  /** 앱이 할 일이 없을 때까지(idle.ts) */
+  const settle = (): Promise<void> => fast.settle();
   const toastTexts = (): string[] => [...root.querySelectorAll('.toast')].map((t) => t.textContent ?? '');
 
   /** 한 번: 같은 문서를 열고(앞 문서는 이 열기가 닫는다) 패널 탭·간섭 검사·STL 내보내기를 쓴 뒤 알림 시계·주소 거두기(4초)까지 흘리고 센다 */
