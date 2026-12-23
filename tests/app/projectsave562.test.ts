@@ -1,0 +1,359 @@
+// @vitest-environment jsdom
+/**
+ * 562차: 실제 앱(jsdom)에서 — 투영도 DXF 저장(내보내기 메뉴의 하위 메뉴), 숨긴 부품 · 켜 둔 단면 · 분해 보기, 오래 걸릴 때의 알림과 「멈추기」, 실패
+ * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { translate } from '../../site/i18n.mjs';
+import { StepApp } from '../../src/app/app';
+import { screenLanguage, setScreenLanguage } from '../../src/app/display';
+import { installLocalization } from '../../src/app/i18n';
+import { parseStepFile } from '../../src/app/job';
+import { projectionDxf, type ProjectRequest } from '../../src/app/projectdxf';
+import { packSceneNormals } from '../../src/app/normals';
+import { projectNote } from '../../src/app/projectrun';
+import { packFaceSurfaces } from '../../src/facesurf';
+import type { FaceSurfaceSet } from '../../src/scene';
+import { readDxf } from '../dxfread';
+import { urn } from '../projectcheck';
+import { extrude, rect } from '../solids';
+import { StepText } from '../stepText';
+import { fake2d, fakeGL } from './fakeview';
+
+/** 투영도 워커가 답하는 꼴: 바로 · 풀어 줄 때까지 잡음 · 오류 · 워커 파일을 받지 못함 · 말없이 죽음 */
+let answer: 'now' | 'hold' | 'error' | 'gone' | 'dead' = 'now';
+/** 잡아 둔 워커마다 이어 갈 일 */
+let held: { w: FakeWorker; go: () => void }[] = [];
+let drawn = 0;
+/** 구조화 복제처럼: 원형은 잃고 같은 객체를 함께 가리키는 것은 지킨다(jsdom의 structuredClone은 형식 배열이 다른 창의 것이라 instanceof가 틀린다) */
+function sent<T>(v: T, seen = new Map<unknown, unknown>()): T {
+  if (typeof v !== 'object' || v === null) return v;
+  let out = seen.get(v);
+  if (out) return out as T;
+  seen.set(v, (out = ArrayBuffer.isView(v) ? (v as unknown as Float32Array).slice() : Array.isArray(v) ? [] : {}));
+  if (!ArrayBuffer.isView(v)) for (const k of Object.keys(v)) (out as Record<string, unknown>)[k] = sent((v as Record<string, unknown>)[k], seen);
+  return out as T;
+}
+/** 해석 워커 · 투영도 워커 대신(같은 함수) */
+class FakeWorker {
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: ((ev: Event) => void) | null = null;
+  onmessageerror = null;
+  gone = false;
+  private set: FaceSurfaceSet | null = null;
+  constructor(
+    readonly url: URL | string,
+    readonly opt?: { name?: string },
+  ) {}
+  postMessage(m: { id: number; type: string; name?: string; bytes?: ArrayBuffer; options?: object }): void {
+    const say = (data: unknown): void => void (!this.gone && this.onmessage?.({ data }));
+    if (m.type === 'parse')
+      setTimeout(
+        () =>
+          void parseStepFile(m.name!, m.bytes!, () => {}, m.options, () => {}, (set) => void (this.set = set)).then((result) => {
+            packSceneNormals(result.scene);
+            say({ id: m.id, type: 'done', result });
+          }),
+        0,
+      );
+    else if (m.type === 'project') {
+      drawn++;
+      const req = sent(m) as unknown as ProjectRequest;
+      const go = (): void => say({ id: m.id, type: 'project', result: projectionDxf(req) });
+      if (answer === 'hold') {
+        held.push({ w: this, go });
+        say({ id: m.id, type: 'progress', done: 3, total: 10 });
+      } else if (answer === 'now') setTimeout(go, 0);
+      else setTimeout(() => (answer === 'error' ? say({ id: m.id, type: 'error', message: 'boom' }) : answer === 'gone' ? this.onerror?.(new Event('error')) : say({ id: 0, type: 'error', message: '' })), 0);
+    } else if (m.type === 'surfaces') setTimeout(() => say({ id: m.id, type: 'surfaces', data: this.set && sent(packFaceSurfaces(this.set)) }), 0);
+    else if (m.type === 'props') setTimeout(() => say({ id: m.id, type: 'props', results: [], done: 0, total: 0, finished: true, timedOut: 0, ms: 0 }), 0);
+  }
+  terminate(): void {
+    this.gone = true;
+  }
+}
+
+type G = Record<string, unknown>;
+const g = globalThis as unknown as G;
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+/** 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, statuslive476과 같음) */
+async function settle(): Promise<void> {
+  await frame();
+  await frame();
+  let last = Date.now();
+  const end = last + 15_000;
+  const mo = new MutationObserver(() => (last = Date.now()));
+  mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    while (Date.now() - last < 40 && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  } finally {
+    mo.disconnect();
+  }
+  if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
+}
+const saves: string[] = [];
+const blobs: Blob[] = [];
+const plain = (s: string | null | undefined): string => (s ?? '').replace(/[\u2068\u2069]/g, '');
+
+/** 판(40 × 30 × 5) 뒤(+Y)에 네모(20 × 10 × 20), 그 옆에 옆면이 자유 곡면인 병(반지름 10 → 6, 높이 25) */
+function doc(): Uint8Array {
+  const w = new StepText();
+  const c = w.context();
+  const at = ([[0, 0, 0], [0, 40, 0], [70, 20, 0]] as const).map((o) => w.ax2([...o]));
+  const root = w.product('조립', at, c, 'SHAPE_REPRESENTATION');
+  const plate = w.product('판', [extrude(w, [rect(0, 0, 40, 30)], 0, 5)], c);
+  const post = w.product('기둥', [extrude(w, [rect(10, 0, 30, 10)], 0, 20)], c);
+  const jar = w.product('병', [urn(w, [10, 12, 6], 25)], c);
+  [plate, post, jar].forEach((p, i) => w.place(root, p, at[i]!, `자리-${i + 1}`));
+  return w.bytes();
+}
+
+describe('562차 실제 앱: 투영도 DXF', () => {
+  let root: HTMLElement;
+  let app: StepApp;
+  let unlocalize: (() => void) | null = null;
+  const saved = { worker: g.Worker, getContext: HTMLCanvasElement.prototype.getContext, rect: Element.prototype.getBoundingClientRect, ro: g.ResizeObserver, mm: g.matchMedia, buf: Blob.prototype.arrayBuffer, click: HTMLAnchorElement.prototype.click, url: URL.createObjectURL, revoke: URL.revokeObjectURL };
+
+  beforeAll(async () => {
+    // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저
+    await import('opencad-viewer3d/mergegl');
+    await import('opencad-viewer3d/pickpreview');
+    await import('../../src/app/viewerkit');
+    await import('../../src/app/tangent');
+    await import('../../src/app/export');
+    await import('../../src/facesurf');
+    g.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+    g.matchMedia = (q: string) => ({ media: q, matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    g.Worker = FakeWorker;
+    const gls = new WeakMap<object, unknown>();
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = function (this: HTMLCanvasElement, type: string): unknown {
+      if (type === '2d') return fake2d();
+      if (type !== 'webgl2') return null;
+      let gl = gls.get(this);
+      if (!gl) gls.set(this, (gl = fakeGL(this)));
+      return gl;
+    };
+    Element.prototype.getBoundingClientRect = function (): DOMRect {
+      return { left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    // jsdom에 없는 것: 파일 읽기 · 내려받기
+    Blob.prototype.arrayBuffer ??= function (this: Blob): Promise<ArrayBuffer> {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result as ArrayBuffer);
+        fr.onerror = () => reject(fr.error);
+        fr.readAsArrayBuffer(this);
+      });
+    };
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement): void {
+      saves.push(this.download);
+    };
+    URL.createObjectURL = (b) => (blobs.push(b as Blob), 'blob:fake');
+    URL.revokeObjectURL = () => {};
+    history.replaceState(null, '', '/');
+    root = document.createElement('div');
+    root.id = 'app';
+    document.body.append(root);
+    app = new StepApp(root);
+    unlocalize = await installLocalization(root);
+    await app.start();
+    await settle();
+    await open(doc());
+  }, 30_000);
+
+  afterAll(() => {
+    unlocalize?.();
+    root?.remove();
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+    (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext = saved.getContext;
+    Element.prototype.getBoundingClientRect = saved.rect;
+    Object.assign(g, { ResizeObserver: saved.ro, matchMedia: saved.mm, Worker: saved.worker });
+    Object.assign(Blob.prototype, { arrayBuffer: saved.buf });
+    HTMLAnchorElement.prototype.click = saved.click;
+    Object.assign(URL, { createObjectURL: saved.url, revokeObjectURL: saved.revoke });
+  });
+
+  const open = async (b: Uint8Array): Promise<void> => {
+    expect(await app.openFile(new File([b as BlobPart], 'a.stp'))).toBe(true);
+    app.togglePanel(true);
+    await settle();
+  };
+  const toasts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.toast')];
+  const texts = (): string[] => toasts().map((x) => plain(x.textContent));
+  const stopper = (): HTMLButtonElement | undefined => toasts().flatMap((t) => [...t.querySelectorAll<HTMLButtonElement>('.toast-act')]).find((b) => b.textContent === '멈추기');
+  const anchor = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('.toolbar [data-tool=image]')!;
+  const items = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('.menu .menu-item')];
+  const name = (b: Element): string => plain(b.querySelector('.menu-label')?.textContent ?? b.textContent);
+  /** 도구 막대 「내보내기」 → 「투영도 DXF로 저장…」 → 항목 */
+  const pick = async (label: string): Promise<void> => {
+    anchor().click();
+    items().find((b) => name(b).includes('투영도 DXF로 저장…'))!.click();
+    await settle();
+    items().find((b) => name(b).includes(label))!.click();
+  };
+  /** 부르고 저장이나 까닭 알림이 하나 더 나올 때까지 */
+  const run = async (go: () => unknown): Promise<void> => {
+    const n = [saves.length, drawn];
+    const last = toasts().at(-1);
+    void go();
+    await vi.waitFor(() => expect(saves.length > n[0]! || (toasts().at(-1) !== last && !stopper())).toBe(true), { timeout: 10_000 });
+    await settle();
+  };
+  const file = async () => {
+    const text = new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer());
+    return { text, dxf: readDxf(text.replace(/^999\r\n.*\r\n/, '')) };
+  };
+  const id = (i: number): string => app.doc!.scene.meshes[i]!.id;
+
+  it('내보내기 메뉴의 하위 메뉴에서 지금 보는 방향 · 제3각법 · 제1각법을 고른다', async () => {
+    anchor().click();
+    expect(items().map(name)).toContain('투영도 DXF로 저장…');
+    items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
+    await settle();
+    expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
+    expect(items().map(name)).toEqual(['지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법']);
+    void app.viewerRef!.setView('front', false);
+    await run(() => items()[0]!.click());
+    expect(saves).toEqual(['a-view.dxf']);
+    expect(blobs[0]!.type).toBe('image/vnd.dxf');
+    expect(texts().at(-1)).toContain('투영도를 DXF로 저장했습니다: 부품 3개 · 보이는 선 ');
+    const { text, dxf } = await file();
+    // 판 뒤의 기둥은 판(높이 5) 위로 나온 데만 보인다. 병은 가로 60 밖에서 가장 넓다
+    const at = dxf.entities.filter((e) => e.type === 'LINE').map((e) => `${e.layer[0]} ${e.at.map((p) => p.map((v) => Number(v.toFixed(3))).join()).sort().join(' → ')}`);
+    for (const x of ['H 10,0 → 10,5', 'H 30,0 → 30,5', 'V 10,20 → 10,5', 'V 30,20 → 30,5', 'V 10,20 → 30,20', 'V 0,5 → 40,5', 'V 60,0 → 80,0', 'V 64,25 → 76,25']) expect.soft(at).toContain(x);
+    // 병의 옆 윤곽선은 곡면 정의로 구한다: 삼각형의 현이면 높이마다의 반지름에서 0.01보다 벗어난다
+    const side = dxf.entities.filter((e) => e.type === 'SPLINE');
+    expect(side).toHaveLength(2);
+    const rad = (t: number): number => (1 - t) ** 2 * 10 + 2 * t * (1 - t) * 12 + t * t * 6;
+    for (const e of side) expect(e.at.reduce((v, [x, y]) => Math.max(v, Math.abs(Math.abs(x - 70) - rad(y / 25))), 0)).toBeLessThan(1.1e-3);
+    expect(text).toMatch(/^999\r\nOpenCAD STEP projection: one view/);
+  });
+
+  it('숨긴 부품은 그리지도 가리지도 않고, 켜 둔 단면과 분해 보기는 따르지 않는다고 말한다', async () => {
+    app.viewerRef!.setItemVisible(id(0), false);
+    app.viewerRef!.setItemVisible(id(2), false);
+    app.setSectionAxis('z');
+    app.viewerRef!.setSectionPosition(3, { world: true });
+    app.setExplode(0.5);
+    await settle();
+    await run(() => pick('지금 보는 방향'));
+    expect(texts().at(-1)).toContain('부품 1개 · 보이는 선 4개 · 숨은 선 0개 · 크기 20 × 20 mm');
+    expect(texts().at(-1)).toContain('단면은 보기만 자르므로 자르지 않은 온전한 부품을 담았습니다.');
+    expect(texts().at(-1)).toContain('분해해 벌린 자리가 아니라 원래 조립 자리로 담았습니다.');
+    app.setExplode(0);
+    app.setSectionAxis(null);
+    app.viewerRef!.setItemVisible(id(1), false);
+    await settle();
+    const n = [saves.length, drawn];
+    await run(() => app.saveProjection('third'));
+    expect(texts().at(-1)).toContain('내보낼 형상이 없습니다(보이는 메시가 없음).');
+    expect([saves.length, drawn]).toEqual(n);
+    [0, 1, 2].forEach((i) => app.viewerRef!.setItemVisible(id(i), true));
+    await run(() => pick('제3각법'));
+    expect(saves.at(-1)).toBe('a-3views.dxf');
+    expect(texts().at(-1)).toContain('크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.');
+    await run(() => pick('제1각법'));
+    expect(texts().at(-1)).toContain('제1각법');
+  });
+
+  it('오래 걸리면 나아간 만큼과 「멈추기」를 보이고, 멈추면 파일 없이 워커를 끝낸다. 다시 부르면 앞의 것을 멈춘다', async () => {
+    const n = saves.length;
+    held = [];
+    answer = 'hold';
+    void app.saveProjection('view');
+    await vi.waitFor(() => expect(stopper()).toBeTruthy(), { timeout: 10_000 });
+    const wait = stopper()!.closest<HTMLElement>('.toast')!;
+    expect(plain(wait.textContent)).toContain('투영도의 보이는 선과 숨은 선을 가르는 중입니다.');
+    const pct = wait.querySelector<HTMLElement>('[aria-hidden=true].num')!;
+    expect(pct.textContent).toBe('30%');
+    // 글 칸 안 끝에 붙는다 — 칸 밖이면 좁은 화면에서 백분율만 다음 줄로 떨어지고 단추가 왼쪽으로 밀렸다
+    expect(pct.parentElement).toBe(wait.children[1]);
+    stopper()!.click();
+    await settle();
+    expect([stopper(), held[0]!.w.gone, saves.length]).toEqual([undefined, true, n]);
+    // 끝낸 워커의 늦은 답은 버린다
+    held[0]!.w.gone = false;
+    held[0]!.go();
+    await settle();
+    expect(saves).toHaveLength(n);
+    // 앞의 것이 도는 동안 다시 부르면 앞의 것만 멈추고 새것이 저장된다
+    void app.saveProjection('view');
+    await vi.waitFor(() => expect(held).toHaveLength(2), { timeout: 10_000 });
+    void app.saveProjection('first');
+    await vi.waitFor(() => expect(held).toHaveLength(3), { timeout: 10_000 });
+    expect([held[1]!.w.gone, held[2]!.w.gone]).toEqual([true, false]);
+    await run(() => held[2]!.go());
+    expect(saves.slice(n)).toEqual(['a-3views.dxf']);
+    expect([held[2]!.w.gone, stopper()]).toEqual([true, undefined]);
+    // 도는 동안 다른 파일을 열면 멈춘다
+    void app.saveProjection('view');
+    await vi.waitFor(() => expect(held).toHaveLength(4), { timeout: 10_000 });
+    await open(doc());
+    expect([held[3]!.w.gone, saves.length]).toEqual([true, n + 1]);
+    answer = 'now';
+  });
+
+  it('셈하다 던지거나 워커가 죽거나 워커 파일을 받지 못하면 까닭을 말하고, 받지 못한 것은 다시 시도할 수 있다', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const n = saves.length;
+      answer = 'error';
+      await run(() => app.saveProjection('view'));
+      expect(texts().at(-1)).toContain('파일로 내보내지 못했습니다: boom');
+      answer = 'dead';
+      await run(() => app.saveProjection('view'));
+      expect(texts().at(-1)).toContain('파일로 내보내지 못했습니다: 검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
+      answer = 'gone';
+      await run(() => app.saveProjection('view'));
+      expect(texts().at(-1)).toContain('투영도 기능을 받지 못했습니다.');
+      expect(saves).toHaveLength(n);
+      answer = 'now';
+      const again = toasts().at(-1)!.querySelector<HTMLButtonElement>('.toast-act')!;
+      expect(again.textContent).toBe('다시 시도');
+      await run(() => again.click());
+      expect(saves.slice(n)).toEqual(['a-view.dxf']);
+    } finally {
+      quiet.mockRestore();
+      answer = 'now';
+    }
+  });
+
+  it('새 화면 글은 네 언어로 모두 옮겨진다', () => {
+    const list = [
+      '투영도를 DXF로 저장했습니다: 부품 2개 · 보이는 선 30개 · 숨은 선 4개 · 크기 100 × 60 mm',
+      '크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.', '크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.',
+      '이 방향에서 그릴 선이 없어 저장하지 않았습니다.', '투영도의 보이는 선과 숨은 선을 가르는 중입니다.', '투영도 기능을 받지 못했습니다.',
+      ...app.exportItems().filter((x) => x.label.includes('투영도')).flatMap((x) => [x.label, x.title!]),
+    ];
+    expect(list).toHaveLength(8);
+    anchor().click();
+    items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
+    list.push('투영도 DXF로 저장', ...items().flatMap((b) => [name(b), b.title]));
+    expect(list).toHaveLength(15);
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of list) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
+    expect(translate(list[0]!, 'en')).toBe('Projection saved as DXF. Parts: 2 · visible lines: 30 · hidden lines: 4 · size 100 × 60 mm');
+  });
+
+  it('알림의 크기와 차이는 화면 언어의 소수점으로 적고, 맞춘 곡선이 있으면 그 차이보다 잔 자리를 보이지 않는다', () => {
+    const done = { text: 'x', size: [120.123456, 7.5] as [number, number], lines: [30, 1, 4] as [number, number, number], fair: { n: 0, sag: 0 }, bent: { n: 2, sag: 0.0123 } };
+    const said = (lang: string): string => {
+      setScreenLanguage(lang);
+      try {
+        return projectNote(done, 'view', 1200, 'mm').notes.map((t) => translate(t, lang)).join(' / ');
+      } finally {
+        setScreenLanguage(before);
+      }
+    };
+    const before = screenLanguage();
+    expect(said('ko')).toBe('투영도를 DXF로 저장했습니다: 부품 1,200개 · 보이는 선 31개 · 숨은 선 4개 · 크기 120.1 × 7.5 mm / 곡선 2개는 식을 읽지 못했거나 스플라인으로 맞추지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 0.012 mm).');
+    // 고치기 전에는 독일어 화면의 크기와 차이가 120.1 · 0.012였다
+    expect(said('de')).toMatch(/ 120,1 × 7,5 mm \/ .*\(Abweichung von der Kurve etwa 0,012 mm\)\.$/);
+    expect(said('ja')).toContain('（曲線との差は約 0.012 mm）');
+    expect(screenLanguage()).toBe(before);
+  });
+});

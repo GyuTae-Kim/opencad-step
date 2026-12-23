@@ -104,36 +104,39 @@ export function packFaceSurfaces(set: FaceSurfaceSet | null | undefined): FaceSu
 }
 
 /**
- * 화면: 받은 곡면 정의(구조화 복제된 것)에 원형을 다시 붙여 (면 표, 면) → 곡면 찾기 함수로. 꼴이 맞지 않으면(차례·번호 어긋남) null.
+ * 화면: 받은 곡면 정의(구조화 복제된 것)를 원형을 가진 객체로 되살려 (면 표, 면) → 곡면 찾기 함수로. 꼴이 맞지 않으면(차례·번호 어긋남) null.
  * 찾기는 곡면·배율·원점을 돌려주고, 곡면이 없는 면은 null
  */
 export function reviveFaceSurfaces(p: FaceSurfacePayload | null | undefined): ((table: number, face: number) => { surf: Surface; k: number; origin: readonly [number, number, number] } | null) | null {
   if (!p || !Array.isArray(p.tables) || !(p.tags instanceof Int16Array)) return null;
   const protos = CLASSES.map((c) => c.prototype);
-  const seen = new Set<object>();
+  const made = new Map<object, object>();
   let i = 0;
   let bad = false;
-  for (const t of p.tables) {
-    if (!t) continue;
-    for (const s of t.surfs)
-      walk(s, seen, (o) => {
-        const c = p.tags[i++];
-        if (c === undefined || c >= protos.length) {
-          bad = true;
-          return false;
-        }
-        if (c >= 0) Object.setPrototypeOf(o, protos[c]!);
-        return true;
-      });
-    if (bad) return null;
-  }
-  if (i !== p.tags.length) return null;
+  // walk와 같은 차례로, 원형을 가진 새 객체에 옮겨 담는다: 복제로 온 객체에 원형만 붙이면 셈이 세 배 느리다(562차, 엔진이 느린 꼴로 다룬다).
+  // 형식 배열은 옮기지 않고 함께 가리킨다
+  const revive = (v: unknown): unknown => {
+    if (bad || v === null || typeof v !== 'object' || isLeaf(v)) return v;
+    const was = made.get(v);
+    if (was) return was;
+    const c = p.tags[i++];
+    if (c === undefined || c >= protos.length) {
+      bad = true;
+      return v;
+    }
+    const list = Array.isArray(v);
+    const o = (list ? [] : Object.create(c >= 0 ? protos[c]! : Object.prototype)) as Record<string, unknown>;
+    made.set(v, o);
+    for (const k of Object.keys(v)) o[k] = revive((v as Record<string, unknown>)[k]);
+    return o;
+  };
   const maps = p.tables.map((t) => {
     if (!t) return null;
     const m = new Map<number, Surface>();
-    t.faces.forEach((f, j) => m.set(f, t.surfs[j] as Surface));
+    t.surfs.forEach((s, j) => m.set(t.faces[j]!, revive(s) as Surface));
     return { m, k: t.k, origin: t.origin };
   });
+  if (bad || i !== p.tags.length) return null;
   return (table, face) => {
     const t = maps[table];
     const surf = t?.m.get(face);

@@ -125,7 +125,8 @@ export interface ToolbarHost {
   sectionProps?(): unknown;
   savePng(): void;
   /** 내보내기 메뉴 항목(PNG·STL·OBJ·CSV 복사·보기 링크) */
-  exportItems(): MenuItem[];
+  /** at: 하위 메뉴를 다시 열 단추 */
+  exportItems(at?: HTMLElement): MenuItem[];
   togglePanel(): void;
 }
 
@@ -252,7 +253,7 @@ export class Toolbar {
     pick.el.setAttribute('aria-expanded', 'false');
     pick.el.classList.add('has-menu');
     this.toggle('measure', '측정', '두 점 거리·dx·dy·dz 재기 — 축·모서리와 나란한 방향에 붙고 Shift·화살표로 방향 잠금 (Esc = 지우기)', () => H.measuring, () => H.toggleMeasure());
-    const exp = this.add('image', '내보내기', '내보내기: PNG 그림(크게·투명 배경) · STL·OBJ(보이는 것·고른 것) · 측정 기록·PMI 표 CSV 복사 · 부품표 CSV · 보기 링크 복사', () => openMenu(exp.el, H.exportItems(), '내보내기'), undefined, 'wide-only');
+    const exp = this.add('image', '내보내기', '내보내기: PNG 그림(크게·투명 배경) · STL·OBJ(보이는 것·고른 것) · 면·단면 윤곽과 투영도 DXF · 측정 기록·PMI 표 CSV 복사 · 부품표 CSV · 보기 링크 복사', () => openMenu(exp.el, H.exportItems(exp.el), '내보내기'), undefined, 'wide-only');
     exp.el.setAttribute('aria-haspopup', 'menu');
     exp.el.setAttribute('aria-expanded', 'false');
     exp.el.classList.add('has-menu');
@@ -288,7 +289,7 @@ export class Toolbar {
       { label: '좌표축', checked: H.axesOn, toggle: true, run: () => H.toggleAxes() },
       { label: 'PNG 저장', sep: true, run: () => H.savePng() },
       // 내보내기 메뉴도 같은 단추(보기 설정) 자리에 다시 연다
-      { label: '내보내기…', run: () => openMenu(at, H.exportItems(), '내보내기') },
+      { label: '내보내기…', run: () => openMenu(at, H.exportItems(at), '내보내기') },
     ];
   }
 

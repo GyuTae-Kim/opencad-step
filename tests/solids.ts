@@ -115,8 +115,9 @@ export function extrude(w: StepText, loops: Seg[][], z0: number, z1: number, flo
 }
 
 /** 559차: 밑변 20 · 옆변 10 위에 포물선(가운데 높이 20) 지붕을 얹은 단면을 z로 h만큼 돌출한 입체. 지붕은 SURFACE_OF_LINEAR_EXTRUSION(2차 B-스플라인), 단면 넓이 200 + 400/3.
- *  roof로 다른 지붕 곡선(20, 10) → (0, 10)을 준다(561차): 조절점과 매듭 — 이어진 매듭이 차수만큼 겹치면 그 자리에서 꺾인다 */
-export function arched(w: StepText, h: number, { degree, poles, knots }: { degree: number; poles: readonly (readonly [number, number])[]; knots: readonly (readonly [at: number, times: number])[] } = { degree: 2, poles: [[20, 10], [10, 30], [0, 10]], knots: [[0, 3], [1, 3]] }): number {
+ *  roof로 다른 지붕 곡선(20, 10) → (0, 10)을 준다(561차): 조절점과 매듭 — 이어진 매듭이 차수만큼 겹치면 그 자리에서 꺾인다.
+ *  patch(562차): 같은 지붕을 B_SPLINE_SURFACE_WITH_KNOTS로 — 지붕 곡선이 u 방향인지 v 방향인지 */
+export function arched(w: StepText, h: number, { degree, poles, knots }: { degree: number; poles: readonly (readonly [number, number])[]; knots: readonly (readonly [at: number, times: number])[] } = { degree: 2, poles: [[20, 10], [10, 30], [0, 10]], knots: [[0, 3], [1, 3]] }, patch?: 'u' | 'v'): number {
   const at: [number, number][] = [[0, 0], [20, 0], [20, 10], [0, 10]];
   const roof = (z: number): number => w.add('B_SPLINE_CURVE_WITH_KNOTS', `'',${degree},(${poles.map(([x, y]) => `#${w.pt([x, y, z])}`).join(',')}),.UNSPECIFIED.,.F.,.F.,(${knots.map((k) => k[1]).join(',')}),(${knots.map((k) => k[0].toFixed(6)).join(',')}),.UNSPECIFIED.`);
   const ring = (z: number): [number[], number[]] => {
@@ -126,9 +127,30 @@ export function arched(w: StepText, h: number, { degree, poles, knots }: { degre
   const [B, eb] = ring(0);
   const [T, et] = ring(h);
   const up = at.map((p, i) => w.edge(B[i]!, T[i]!, w.line([...p, 0], [...p, h])));
-  const wall = [w.plane([0, 0, 0], [0, -1, 0]), w.plane([20, 0, 0], [1, 0, 0]), w.add('SURFACE_OF_LINEAR_EXTRUSION', `'',#${roof(0)},#${w.add('VECTOR', `'',#${w.dir([0, 0, 1])},1.`)}`), w.plane([0, 0, 0], [-1, 0, 0])];
-  const side = at.map((_, i) => w.face([w.bound(w.loop([w.oe(eb[i]!, true), w.oe(up[(i + 1) % 4]!, true), w.oe(et[i]!, false), w.oe(up[i]!, false)]))], wall[i]!));
+  const net = (): number => {
+    const p = poles.map(([x, y]) => [0, h].map((z) => `#${w.pt([x, y, z])}`));
+    const [m, k] = [0, 1].map((i) => knots.map((q) => (i ? q[0].toFixed(6) : q[1 - i])).join(','));
+    const rows = (patch === 'u' ? p : [0, 1].map((j) => p.map((q) => q[j]!))).map((q) => `(${q.join(',')})`).join(',');
+    return w.add('B_SPLINE_SURFACE_WITH_KNOTS', `'',${patch === 'u' ? `${degree},1` : `1,${degree}`},(${rows}),.UNSPECIFIED.,.F.,.F.,.F.,${patch === 'u' ? `(${m}),(2,2),(${k}),(0.,1.)` : `(2,2),(${m}),(0.,1.),(${k})`},.UNSPECIFIED.`);
+  };
+  const wall = [w.plane([0, 0, 0], [0, -1, 0]), w.plane([20, 0, 0], [1, 0, 0]), patch ? net() : w.add('SURFACE_OF_LINEAR_EXTRUSION', `'',#${roof(0)},#${w.add('VECTOR', `'',#${w.dir([0, 0, 1])},1.`)}`), w.plane([0, 0, 0], [-1, 0, 0])];
+  const side = at.map((_, i) => w.face([w.bound(w.loop([w.oe(eb[i]!, true), w.oe(up[(i + 1) % 4]!, true), w.oe(et[i]!, false), w.oe(up[i]!, false)]))], wall[i]!, !(i === 2 && patch === 'v')));
   return w.solid([...side, w.face([w.bound(w.loop([...eb].reverse().map((e) => w.oe(e, false))))], w.plane([0, 0, 0], [0, 0, -1])), w.face([w.bound(w.loop(et.map((e) => w.oe(e, true))))], w.plane([0, 0, h]))], '');
+}
+
+/** 562차: 2차 세 토막(이중 매듭 둘 — 거기서 꺾인다)의 B-스플라인 */
+export const kinkCurve = (w: StepText, pts: readonly (readonly [number, number, number])[]): number =>
+  w.add('B_SPLINE_CURVE_WITH_KNOTS', `'',2,(${pts.map((q) => `#${w.pt([...q])}`).join(',')}),.UNSPECIFIED.,.F.,.F.,(${pts.filter((_, i) => i % 2 === 0).map((_, i, l) => (i && i < l.length - 1 ? 2 : 3)).join(',')}),(${pts.filter((_, i) => i % 2 === 0).map((_, i) => `${i}.`).join(',')}),.UNSPECIFIED.`);
+/** 562차: 옆면이 닫힌 면 하나(이음선 하나)인 z 방향 기둥: 아래 고리 · 위 고리 · 이음선 */
+export const capped = (w: StepText, surf: number, [ca, cb, seam]: [number, number, number], h: number): number =>
+  w.solid([w.face([w.bound(w.loop([w.oe(ca, true), w.oe(seam, true), w.oe(cb, false), w.oe(seam, false)]))], surf), w.face([w.bound(w.loop([w.oe(ca, false)]))], w.plane([0, 0, 0], [0, 0, -1])), w.face([w.bound(w.loop([w.oe(cb, true)]))], w.plane([0, 0, h]))], '');
+/** 562차: 꺾인 모선 (r, z) 점들을 z축 둘레로 돌린 병 */
+export function bottle(w: StepText, side: readonly (readonly [r: number, z: number])[]): number {
+  const [[r0], [r1, h]] = [side[0]!, side[side.length - 1]!];
+  const [a, b] = [w.vertex([r0, 0, 0]), w.vertex([r1, 0, h])];
+  const c = kinkCurve(w, side.map(([r, z]) => [r, 0, z] as const));
+  const surf = w.add('SURFACE_OF_REVOLUTION', `'',#${c},#${w.add('AXIS1_PLACEMENT', `'',#${w.pt([0, 0, 0])},#${w.dir([0, 0, 1])}`)}`);
+  return capped(w, surf, [w.edge(a, a, w.circle([0, 0, 0], r0)), w.edge(b, b, w.circle([0, 0, h], r1)), w.edge(a, b, c)], h);
 }
 
 /** 549차: 원기둥 면을 식을 모르는 자유 곡면으로 적는 글쓴이 — 꼭 같은 모양이라 답도 같다. form을 바꾸면 그 뒤 만드는 면부터(축은 z와 나란해야 한다) */

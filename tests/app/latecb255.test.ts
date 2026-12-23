@@ -87,6 +87,8 @@ const CLOCKS: Record<string, number[]> = {
   [EXACTB]: [1, 1, 0, 0, 0, 0],
   // 557차: 구멍 표의 검사 워커(찾을 때마다 새로 — 새 찾기 · 멈추기 · 다른 문서가 앞 것을 끝낸다)와 그 끝냄 둘. 560차: 구멍 번호를 다시 고르는 시계(T22)와 그 지움 셋(다시 걸기 · 끄기 · 결과 지우기)
   'src/app/holesview.ts': [1, 3, 0, 0, 1, 2],
+  // 562차: 투영도 워커(저장할 때마다 새로 — 끝나거나 멈추면 끝낸다)와 0.4초 뒤 진행 알림 시계(T23)와 그 지움
+  'src/app/projectrun.ts': [1, 1, 0, 0, 1, 1],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
   [KEYSNAP]: [0, 0, 1, 0, 0, 0],
   [PANEL]: [1, 1, 0, 0, 0, 0],
@@ -133,6 +135,8 @@ const SITES: Site[] = [
   { id: 'T21', file: 'src/app/gpucontext.ts', kind: 'setTimeout', n: 1, what: '문맥 잃은 뒤 10초 할 일 안내', guard: ['거둠', '살아 있음'], proof: [[null, /const dropHint = \(\): void => \{\s*clearTimeout\(hintTimer\);/], [null, /hintTimer = undefined;\s*if \(lost\) closeHint = toast\(/]] },
   // 560차: 카메라가 멈춘 뒤 지금 문서의 덧그림을 다시 그림 — 늦게 울려 다른 문서여도 그 문서의 것을 그릴 뿐(문서가 없으면 비움)
   { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, what: '카메라가 멈춘 뒤 구멍 번호 다시 고르기', guard: ['거둠', '해 없음'], proof: [[null, /clearTimeout\(st\.timer\);\s*st\.timer = window\.setTimeout\(redraw, 160\);/], [APP, /holesFollow\(this\.doc, \(\) => this\.drawMarks\(\)\);/]] },
+  // 562차: 셈이 0.4초를 넘기면 진행 알림을 띄움 — 끝나거나 멈출 때(새 문서 포함) 지우고, 띄운 알림도 닫는다
+  { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, what: '투영도 진행 알림 띄우기', guard: ['거둠'], proof: [[null, /off = true;\s*clearTimeout\(timer\);\s*w\?\.terminate\(\);\s*close\?\.\(\);/], [APP, /this\.stopDrawing\?\.\(\);\s*this\.checkWorker\?\.terminate\(\);/]] },
   { id: 'R1', file: APP, kind: 'requestAnimationFrame', n: 1, what: '질량 속성 맡기 시작(T4와 같은 go)', guard: ['살아 있음'], proof: [[null, /requestAnimationFrame\(\(\) => setTimeout\(go, 0\)\);/]] },
   { id: 'R2', file: APP, kind: 'requestAnimationFrame', n: 2, what: '새 문서를 보인 뒤 두 그림 — 맞춰 보기·홈·보기 링크', guard: ['해 없음', '살아 있음'], proof: [[null, /requestAnimationFrame\(\(\) =>\s*requestAnimationFrame\(\(\) => \{\s*this\.viewer\?\.fit\(false\);/], [null, /if \(this\.doc === doc && this\.viewer\) doc\.home = this\.viewer\.getCamera\(\);/], [null, /if \(link && this\.doc === doc\) \{/]] },
   { id: 'R3', file: APP, kind: 'requestAnimationFrame', n: 1, what: '잠금 바뀐 뒤 스냅 이름 다시 읽기', guard: ['해 없음'], proof: [[null, /if \(on\) requestAnimationFrame\(\(\) => this\.scheduleHoverSnap\(\)\);/], [null, /this\.hoverSnapRaf = nextFrame\(this\.hoverSnapRaf, \(\) => \{/]] },
@@ -230,14 +234,15 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 288차: dom.ts hearLate setTimeout·rAF 하나씩 — 15·11 → 16·12. 297차: dom.ts 알림이 빠질 때 시계 지우기 clearTimeout 7 → 8
     // 374차: app.ts 최근 문서 때 글 0시 시계(T18)와 그 지움 — 16·8 → 17·9. STEP STL 변환 쪽 내려받기 주소 거두기(T19) 17 → 18, 규격 부품 CAD 쪽(T20) 18 → 19
     // 491차: gpucontext.ts 문맥 10초 안내 시계(T21)와 그 지움 — 19·9 → 20·10
-    expect(total).toEqual([21, 13, 12, 2, 3, 10]);
+    // 562차: 투영도 진행 알림 시계(T23)와 그 지움 · 투영도 워커와 그 끝냄 — 21·13·3·10 → 22·14·4·11
+    expect(total).toEqual([22, 14, 12, 2, 4, 11]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));
     expect(timers).toEqual(Object.fromEntries(Object.entries(CLOCKS).filter(([, n]) => n[0]).map(([f, n]) => [f, n[0]])));
   });
 
-  it('자리마다(표 1 — setTimeout 20·rAF 12, 288·374·491차·STEP STL 변환 쪽·규격 부품 CAD 쪽) 지키는 꼴의 근거 원문이 있고, 자리 줄이 셈과 같다', () => {
+  it('자리마다(표 1 — setTimeout 22·rAF 12, 288·374·491·560·562차·STEP STL 변환 쪽·규격 부품 CAD 쪽) 지키는 꼴의 근거 원문이 있고, 자리 줄이 셈과 같다', () => {
     for (const kind of ['setTimeout', 'requestAnimationFrame'] as const) {
       const i = KINDS.findIndex(([k]) => k === kind);
       const want: Record<string, number> = {};

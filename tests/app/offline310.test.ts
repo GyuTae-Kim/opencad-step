@@ -116,6 +116,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/client.ts': ['../worker/parse.worker.ts'],
   // 557차: 구멍 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
+  // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
+  'src/app/projectrun.ts': ['../worker/project.worker.ts'],
 };
 /** 받지 못할 때의 길(자리마다 — 표에 든 원문이 있어야): 알림과 다시 시도·약속 비우기·조용히 미리 받기 */
 const FAIL_PATHS: [file: string, text: string][] = [
@@ -130,6 +132,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', 'this.explodeLoad = null;'],
   ['src/app/app.ts', "throw new ChunkGone('3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.', { cause: e });"],
   ['src/app/app.ts', "if (gone) this.fail('간섭 검사 기능을 받지 못했습니다.', () => this.runInterference())(gone);"],
+  ['src/app/app.ts', "this.fail('투영도 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/core.ts', 'if (pending === p) pending = null;'],
   ['src/app/core.ts', 'if (tangents === p) tangents = null;'],
   ['src/app/i18n.ts', 'try { await loadLanguage(next); } catch (e) { fail(e, next); return; }'],

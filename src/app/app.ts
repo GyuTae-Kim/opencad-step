@@ -59,6 +59,7 @@ import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
 import type { ExplodeControls } from './explodebar';
 import type { ExplodeTweakTool } from './explodetool';
 import type { MeasureRecord } from './export';
+import type { ProjectHow } from './projectdxf';
 import { decodeViewLink, scaleViewLink, viewUrl, type ViewLink } from './viewlink';
 import { triRanges, withTris, type CheckRequest, type CheckResponse, type InterferencePair } from './interference';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
@@ -1382,7 +1383,8 @@ export class StepApp {
   private showDoc(doc: StepDoc, carry: StepDoc | null = null, dlg = true, more = false): void {
     const v = this.viewer;
     if (!v) throw new Error('3D 보기를 만들지 못했습니다.');
-    // 앞 문서의 간섭 검사는 결과를 쓸 곳이 없다 — 워커를 멈춘다(돌던 채로 CPU를 쓰지 않게)
+    // 앞 문서의 투영도와 간섭 검사는 결과를 쓸 곳이 없다 — 워커를 멈춘다(돌던 채로 CPU를 쓰지 않게)
+    this.stopDrawing?.();
     this.checkWorker?.terminate();
     this.checkWorker = null;
     // 부품을 끄는 중이면 앞 문서에서 취소한다(장면을 바꾸기 전에 — 앞 자리로)
@@ -3536,6 +3538,38 @@ export class StepApp {
     await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(false, d.explode > 0)] } : r);
   }
 
+  /** 그리는 중인 투영도를 멈추는 함수(562차) */
+  private stopDrawing: (() => void) | null = null;
+
+  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 앞의 것이 아직 돌면 멈추고 새로 */
+  async saveProjection(how: ProjectHow): Promise<void> {
+    const d = this.doc;
+    const v = this.viewer;
+    if (!d || !v) return;
+    const meshes = d.scene.meshes.filter((m) => v.isVisible(m.id));
+    const [cam, cut] = [v.getCamera(), !!v.section];
+    if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');
+    const again = (): void => void (this.doc === d && this.saveProjection(how));
+    const x = await this.exporter(again);
+    if (!x || this.doc !== d) return;
+    this.stopDrawing?.();
+    const job = x.runProjection(d, meshes, cam, how, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    this.stopDrawing = job.stop;
+    const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
+    if (this.stopDrawing === job.stop) this.stopDrawing = null;
+    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(cut, d.explode > 0)] } : r);
+  }
+
+  /** 투영도 메뉴 항목(내보내기 메뉴의 「투영도 DXF로 저장…」) */
+  private projectItems(): MenuItem[] {
+    const go = (how: ProjectHow) => () => void this.saveProjection(how);
+    return [
+      { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', run: go('view') },
+      { label: '앞·위·오른쪽 — 제3각법', title: '위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', sep: true, run: go('third') },
+      { label: '앞·위·오른쪽 — 제1각법', title: '위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', run: go('first') },
+    ];
+  }
+
   /** 만든 DXF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
   private async saveDxf({ text, tail, notes }: FileNote): Promise<void> {
     if (!text) this.toast(notes, 'warn', 6000);
@@ -3978,8 +4012,8 @@ export class StepApp {
     void this.applyViewLink(link).then((ok) => ok && this.toast(ok === 'missing' ? '주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.' : ok === 'partial' ? '주소의 보기(카메라·단면·고른 것 일부·분해)를 적용했습니다. 링크의 고른 것 가운데 일부는 이 문서에 없습니다.' : '주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.'));
   }
 
-  /** 내보내기 메뉴 항목(도구 막대·휴대폰 보기 설정) */
-  exportItems(): MenuItem[] {
+  /** 내보내기 메뉴 항목(도구 막대·휴대폰 보기 설정). at: 하위 메뉴를 다시 열 단추 */
+  exportItems(at?: HTMLElement): MenuItem[] {
     const d = this.doc;
     const sel = !!d && selectionItemIds(d).length > 0;
     return [
@@ -3993,6 +4027,7 @@ export class StepApp {
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
       { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
       { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },
+      { label: '투영도 DXF로 저장…', title: '보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다.', disabled: !d, run: () => at && openMenu(at, this.projectItems(), '투영도 DXF로 저장') },
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },

@@ -315,7 +315,8 @@ describe('language URLs and UI presentation', () => {
       [/스냅/, null, /吸着/],
       [/측정/, /測定/, /計測/],
       // 561차: 저장 알림의 「3차 스플라인」은 B-스플라인 곡면이 아니라 DXF 도형이라 「3 次スプライン」
-      [/(?<!3차 )스플라인/, /B スプライン/, /B-スプライン|Bスプライン/],
+      // 562차: 투영도 알림의 「식을 읽지 못했거나 스플라인으로 맞추지 못해」도 같은 DXF 도형
+      [/(?<!3차 |못했거나 )스플라인/, /B スプライン/, /B-スプライン|Bスプライン/],
       [/원뿔/, /円錐/, /円すい/],
       [/속성/, /プロパティ/, /属性/],
       [/브라우저/, null, /ブラウザー/],
@@ -337,7 +338,8 @@ describe('language URLs and UI presentation', () => {
       [/무게중심/, /质心/, /重心/],
       [/오프셋/, /偏移/, /偏置/],
       [/공유/, /分享/, /共享/],
-      [/(?:PNG|화면) 그림|그림(?:을| 저장)/, /图片/, /图像/],
+      // 562차: 투영도의 「세 그림을」·「…에서 본 그림을」은 도면의 视图라 뺀다
+      [/(?:PNG|화면) 그림|(?<!세 |본 )그림(?:을| 저장)/, /图片/, /图像/],
       [/압축을 (?:푼|풀)/, null, /提取/],
       [/누르십시오/, null, /轻点/],
       [/시작 화면/, /起始界面/, /开始画面/],
@@ -410,8 +412,8 @@ describe('language URLs and UI presentation', () => {
         if (/다$/.test(key) && !tailDotKnown.has(key)) expect(value, `${code}: ${key}`).not.toMatch(/[.。]$/);
         // 원문의 수(60MB·4096·20배 등)는 그대로(검색 제목의 "3D"만 뺀다)
         if (key !== 'OpenCAD 무료 STEP 뷰어 | STP·STEP 3D 모델 열기')
-          // 「단면 2차 모멘트」의 2는 이름의 일부(560차 — second moment of area · 断面二次モーメント · 惯性矩). 「1차 모멘트」(first moment · 静矩)와 「3차 스플라인」(cubic spline)도(561차)
-          for (const n of key.replace(/\{\d+\}|[12]차(?= 모멘트)|3차(?= 스플라인)/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
+          // 「단면 2차 모멘트」의 2는 이름의 일부(560차 — second moment of area · 断面二次モーメント · 惯性矩). 「1차 모멘트」(first moment · 静矩)와 「3차 스플라인」(cubic spline)도(561차). 「제3각법」·「제1각법」(third-angle · 第三角法)도(562차)
+          for (const n of key.replace(/\{\d+\}|[12]차(?= 모멘트)|3차(?= 스플라인)|[13](?=각법)/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
       }
   });
   it('keeps one colon, comma and key-text bracket form per UI bundle in Chinese and Japanese (235th)', () => {

@@ -254,14 +254,15 @@ const ROWS: Row[] = [
   },
   {
     id: 'N5',
-    what: '여는 중 덮개 백분율·248차 주소 받기의 받은 양(진행 막대 aria-valuenow — 알림 칸 밖)·파일 이름(정적)',
+    what: '여는 중 덮개 백분율·248차 주소 받기의 받은 양(진행 막대 aria-valuenow — 알림 칸 밖)·파일 이름(정적)·562차 투영도 진행 알림의 백분율(aria-hidden — 알림 글은 한 번만 읽음)',
     kind: '진행',
     heard: 'out',
-    sites: { [`${APP} text`]: 2 },
+    sites: { [`${APP} text`]: 2, 'src/app/projectrun.ts text': 1 },
     // 350차(진행 표시 ③④): 값·글은 바뀔 때만 쓰고, 크기를 모르는 받기는 값 없는 막대(progress350)
     proof: [
       [APP, /if \(bar\.getAttribute\('aria-valuenow'\) !== now\) \{\n\s*if \(now === null\) bar\.removeAttribute\('aria-valuenow'\);\n\s*else bar\.setAttribute\('aria-valuenow', now\);/],
       [APP, /const pct = l\.amount \?\? \(l\.unknown \? '' : fmtPercent\(l\.fraction\)\);[\s\S]*?if \(\(bar\.getAttribute\('aria-valuetext'\) \?\? ''\) !== pct\) \{\n\s*this\.busyPct\.textContent = pct;/],
+      ['src/app/projectrun.ts', /const pct = h\('span', \{ class: 'num', 'aria-hidden': 'true' \}, fmtPercent\(0\)\);/],
     ],
   },
   {
@@ -470,7 +471,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 557차: 구멍 표의 오류 줄(L8)과 결과 수 알림(L1 꼴 — say) 83 → 85
   // 492차: 문맥 잃은 동안 인쇄용 한 줄(N16 — gpucontext.ts text +1, 같은 글은 알림 칸이) — 82 → 83·표 35 → 36
   // 560차: 단면 성질 — 셈한 넓이 알림(L2 — say)과 막대 단추의 그림(N16 — html) 85 → 87
-  it('src의 상태 글 쓰는 꼴 여섯 87자리가 파일·꼴마다 표 36줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 5·둔 것 1·셈 밖 17', () => {
+  // 562차: 투영도 진행 알림의 백분율(N5 — text) 87 → 88
+  it('src의 상태 글 쓰는 꼴 여섯 88자리가 파일·꼴마다 표 36줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 5·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -481,7 +483,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([36, 87]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([36, 88]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
@@ -519,15 +521,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 557차: 구멍 표 CSV 저장 안내(I3)를 더해 93 → 94(띄우는 자리 90 + 넘기는 자리 4)
   // 558차: 면 윤곽 DXF의 저장 안내 · 저장하지 않는 까닭(I3)을 더해 94 → 96(띄우는 자리 92 + 넘기는 자리 4)
   // 560차: 단면이 지나는 보이는 부품이 없음(timing243 I3)을 더해 96 → 97(띄우는 자리 93 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 97(띄우는 자리 93 + 넘기는 자리 4)', () => {
+  // 562차: 투영도의 진행 · 워커를 받지 못함 · 만들지 못함 · 그릴 부품이 없음(timing243 A10·A2·E3·W7)을 더해 97 → 101(띄우는 자리 97 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 101(띄우는 자리 97 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(97);
+    expect(n).toBe(101);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([23, 93, 19, 74]);');
+    expect(t243).toContain('.toEqual([24, 97, 21, 76]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

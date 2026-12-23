@@ -735,7 +735,20 @@ class Verts {
     readonly s: Surface,
     readonly su: number,
     readonly sv: number,
-  ) {}
+  ) {
+    this.folded = s.foldsU.length > 0 || s.foldsV.length > 0;
+  }
+  /** 곡면에 꺾임 선(foldsU · foldsV)이 있다 */
+  readonly folded: boolean;
+  onFold(i: number): boolean {
+    const on = (x: number, folds: readonly number[]) => folds.some((k) => Math.abs(x - k) <= 1e-9 * (1 + Math.abs(k)));
+    return this.folded && (on(this.u[i]!, this.s.foldsU) || on(this.v[i]!, this.s.foldsV));
+  }
+  /** 정점 i의 법선 — 꺾임 선 위 정점은 두 쪽 법선이 다르니 매개변수 (u, v) 쪽 것 */
+  toward(i: number, u: number, v: number): V3 {
+    if (!this.onFold(i)) return this.N(i);
+    return this.s.normal(this.u[i]! + (u - this.u[i]!) * 1e-6, this.v[i]! + (v - this.v[i]!) * 1e-6);
+  }
   add(u: number, v: number, p: V3, nrm?: V3): number {
     const i = this.u.length;
     this.u.push(u);
@@ -756,9 +769,16 @@ class Verts {
 
 const KEY = 67108864; // 2^26
 
-/** 삼각형 a·b·c(감긴 차례)의 법선과 세 정점 법선 합의 내적(음수면 접힘 — 곡면 법선 약속이 감기와 같을 때) */
-function foldDot(a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3): number {
-  const n = cross(sub(b, a), sub(c, a));
+/**
+ * 삼각형 a·b·c(감긴 차례)의 법선과 세 정점 법선 합의 내적(음수면 접힘 — 곡면 법선 약속이 감기와 같을 때). 562차: 꺾임 선 위 정점은 삼각형 쪽 법선으로 —
+ * 120°보다 크게 꺾인 선에 변을 댄 삼각형이 반대쪽 법선 둘에 눌려 접힌 것으로 읽혀, 꺾임 선을 따라 끝없이 나뉘었다
+ */
+function foldDot(vs: Verts, a: number, b: number, c: number): number {
+  const p = vs.P(a);
+  const n = cross(sub(vs.P(b), p), sub(vs.P(c), p));
+  const u = (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3;
+  const v = (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3;
+  const [na, nb, nc] = [vs.toward(a, u, v), vs.toward(b, u, v), vs.toward(c, u, v)];
   return dot(n, [na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]);
 }
 
@@ -868,12 +888,8 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
   // 모서리의 끝 법선과 늘 꺾인 각만큼 달라 그 모서리를 현 높이까지 거듭 나눴고, 꺾임을 걸친 모서리는 가운데에서 나눠 꺾임 선을 쫓았다(꺾은선을
   // 돌린 4분의 1 면 삼각형 4만 5천~5만 5천·곡면에서 30° 넘게 기운 삼각형 7천~9천). 꺾임 위 정점은 모서리 맞은편 쪽으로 조금 옮긴 곳의 법선으로
   // 견주고, 걸친 모서리는 꺾임 선 위에서 나눈다(splitUV — 꺾임이 그물의 선이 된다)
-  const folded = s.foldsU.length > 0 || s.foldsV.length > 0;
-  const onFold = (x: number, folds: readonly number[]) => folds.some((k) => Math.abs(x - k) <= 1e-9 * (1 + Math.abs(k)));
-  const edgeN = (a: number, b: number): V3 => {
-    if (!folded || !(onFold(vs.u[a]!, s.foldsU) || onFold(vs.v[a]!, s.foldsV))) return vs.N(a);
-    return s.normal(vs.u[a]! + (vs.u[b]! - vs.u[a]!) * 1e-6, vs.v[a]! + (vs.v[b]! - vs.v[a]!) * 1e-6);
-  };
+  const { folded } = vs;
+  const edgeN = (a: number, b: number): V3 => vs.toward(a, vs.u[b]!, vs.v[b]!);
   /** 모서리를 나눌 매개변수 점 — 꺾임 선을 걸치면 그 선 위(걸친 자리가 끝에서 10% 안이면 가운데 — 나눈 뒤 걸친 모서리에서 가운데 쪽으로 온다) */
   const splitUV = (a: number, b: number): [number, number] => {
     const ua = vs.u[a]!;
@@ -971,7 +987,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
       // 1.7 m)에서 고리 점 하나와 u로 30° 떨어진 안쪽 점 둘의 삼각형이 u 방향 처짐(0.09 mm)이 v 쪽 높이 차보다 커 뒤집혔다. 그 삼각형에는 경계 현이 없어 안쪽 모서리를 나누면 풀린다
       const off = dist(s.point(uc, vc), flat) > tol.chord && !offRing(a) && !offRing(b) && !offRing(c);
       const ringIn = (a < nRing ? 1 : 0) + (b < nRing ? 1 : 0) + (c < nRing ? 1 : 0);
-      if (!off && (ringIn >= (ringFold ? 2 : 1) || foldDot(Pa, Pb, Pc, vs.N(a), vs.N(b), vs.N(c)) * sign >= 0)) {
+      if (!off && (ringIn >= (ringFold ? 2 : 1) || foldDot(vs, a, b, c) * sign >= 0)) {
         triOk[t] = 1;
         continue;
       }
@@ -1070,7 +1086,7 @@ export function distToSegment(p: V3, a: V3, b: V3): number {
  * 경계 점은 그대로라 이웃 면과 틈이 없고, 접힌 경계 삼각형이 없는 면은 결과가 같다
  */
 function unfoldBoundaryChords(vs: Verts, tris: number[], nRing: number, tol: Tol): number[] {
-  const isFold = (a: number, b: number, c: number): boolean => foldDot(vs.P(a), vs.P(b), vs.P(c), vs.N(a), vs.N(b), vs.N(c)) < 0;
+  const isFold = (a: number, b: number, c: number): boolean => foldDot(vs, a, b, c) < 0;
   const ringN = (a: number, b: number, c: number): number => (a < nRing ? 1 : 0) + (b < nRing ? 1 : 0) + (c < nRing ? 1 : 0);
   const nt = tris.length / 3;
   let any = false;
@@ -2542,6 +2558,14 @@ function emit(vs: Verts, tris: number[], sameSense: boolean, out: MeshOut, uvOut
   const used = new Int32Array(nv).fill(-1);
   let count = 0;
   let next = base;
+  const push = (i: number, n: V3): number => {
+    out.positions.push(vs.p[i * 3]!, vs.p[i * 3 + 1]!, vs.p[i * 3 + 2]!);
+    out.normals.push(n[0] * sign, n[1] * sign, n[2] * sign);
+    uvOut?.push(vs.u[i]!, vs.v[i]!);
+    return next++;
+  };
+  /** 꺾임 선 위 정점은 쪽마다 따로 낸다(법선이 다르다 — 하나로 내면 꺾인 모서리 한쪽이 번진 듯 칠해진다): 정점 → [법선, 번호] */
+  const sides = new Map<number, [V3, number][]>();
   for (let t = 0; t < tris.length; t += 3) {
     const a = tris[t]!;
     const b = tris[t + 1]!;
@@ -2553,12 +2577,19 @@ function emit(vs: Verts, tris: number[], sameSense: boolean, out: MeshOut, uvOut
     if (samePt(Pa, Pb) || samePt(Pb, Pc) || samePt(Pc, Pa)) continue;
     const ids = sameSense ? [a, b, c] : [a, c, b];
     for (const i of ids) {
-      if (used[i]! < 0) {
-        used[i] = next++;
-        out.positions.push(vs.p[i * 3]!, vs.p[i * 3 + 1]!, vs.p[i * 3 + 2]!);
-        out.normals.push(vs.n[i * 3]! * sign, vs.n[i * 3 + 1]! * sign, vs.n[i * 3 + 2]! * sign);
-        uvOut?.push(vs.u[i]!, vs.v[i]!);
+      if (vs.onFold(i)) {
+        const m = vs.toward(i, (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3, (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3);
+        const list = sides.get(i) ?? [];
+        if (!list.length) sides.set(i, list);
+        let hit = list.find(([n]) => dot(n, m) > 0.9999);
+        if (!hit) {
+          const n = dot(vs.N(i), m) > 0.9999 ? vs.N(i) : m;
+          list.push((hit = [n, push(i, n)]));
+        }
+        out.indices.push(hit[1]);
+        continue;
       }
+      if (used[i]! < 0) used[i] = push(i, vs.N(i));
       out.indices.push(used[i]!);
     }
     count++;

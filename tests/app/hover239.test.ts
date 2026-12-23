@@ -162,6 +162,8 @@ const TIMERS: Record<string, [count: number, what: string]> = {
   'src/app/holesview.ts': [1, '카메라가 멈춘 뒤 구멍 번호 다시 고르기'],
   'src/app/keynav.ts': [1, '초점 되찾기(다음 차례)'],
   'src/app/panel.ts': [1, '거르기 칸 늦춤'],
+  // 562차: 투영도가 0.4초를 넘기면 진행 알림을 띄움(닫지 않음 — 알림은 셈이 끝나거나 멈출 때 닫힘)
+  'src/app/projectrun.ts': [1, '오래 걸리면 진행 알림 띄우기(투영도)'],
   'src/app/resize.ts': [1, '한 번 누르기·두 번 누르기 가르기'],
   'src/app/treeview.ts': [1, '길게 누르기 셈'],
   'src/worker/parse.worker.ts': [1, '해석 쉼'],

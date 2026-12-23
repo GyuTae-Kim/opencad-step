@@ -5,7 +5,7 @@
 import type { Curve } from './curves';
 import { BSplineCurve, CompositeCurve, LineCurve, PolylineCurve } from './curves';
 import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, len, normalize, scale, sub, type V3 } from './math';
-import type { NurbsSurface } from './nurbs';
+import type { Basis, NurbsSurface } from './nurbs';
 
 const TWO_PI = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
@@ -41,6 +41,10 @@ export abstract class Surface {
    * 다듬기(tessellate.ts faceMetric·refineMesh)가 꺾임 선을 걸쳐 법선 회전율을 재거나 걸친 모서리를 가운데에서 나누지 않게 쓴다
    */
   foldsV: number[] = [];
+  /** 562차: 곡률이 끊기는(C2가 아닌) u 값과 v 값(투영도가 윤곽선을 거기서 나눈다 — 접선이 이어져도 윤곽선은 꺾인다) */
+  breaks(): [readonly number[], readonly number[]] {
+    return [this.foldsU, this.foldsV];
+  }
   poles: Pole[] = [];
   /** 안쪽 나눔에서 한 모서리가 넘지 말아야 할 매개변수 간격 */
   maxStepU = Infinity;
@@ -612,6 +616,9 @@ export class RevolutionSurface extends Surface {
     // 축에 닿는 곡선 끝은 극점
     for (const t of [this.v0, this.v1]) if (Number.isFinite(t) && len(this.radial(t)) <= eps) this.poles.push({ fixed: 1, value: t });
   }
+  override breaks(): [readonly number[], readonly number[]] {
+    return [[], this.onAxis ? [] : curveBreaks(this.c)];
+  }
   /** 쓸린 곡선의 점에서 축까지(축에 수직인 벡터) */
   private radial(t: number): V3 {
     const q = sub(this.c.point(t), this.a0);
@@ -821,19 +828,30 @@ function normalPlaneCurve(c: Curve, n: V3): boolean {
   return true;
 }
 
+/** 닫힌 방향의 꺾인 자리 [시작, …안쪽, 끝](없으면 빈 목록)를 앞뒤 한 주기까지 — 끝은 다음 주기의 시작이라 뺀다 */
+function around(cuts: readonly number[], P: number): number[] {
+  return [-P, 0, P].flatMap((s) => cuts.slice(0, -1).map((k) => k + s));
+}
+
 /**
  * 곡선 미분이 끊기는(C0) 안쪽 매개변수 값 — 424차 꺾은선(POLYLINE — 꼭짓점이 정수 매개변수) 꼭짓점, 427차 p차 B-스플라인의 겹수 ≥ p인 안쪽 매듭
  * (1차는 모든 안쪽 매듭)·이은 곡선(COMPOSITE_CURVE — 토막 k가 [k, k+1]) 이음매. 닫힌 곡선은 빈 목록(돌출 곡면 foldsU·428차 회전 곡면 foldsV)
  */
 function curveFolds(c: Curve): number[] {
   const out: number[] = [];
-  if (c.period) return out;
+  // 562차: 닫힌 B-스플라인은 뚜렷이 꺾인 자리만(이음점도) — 고리는 한 주기 옆에 놓이기도 한다. 네 호로 적은 원처럼 매끈한 매듭은 전과 같게 둔다
+  if (c.period) return c instanceof BSplineCurve ? around(c.sharp(), c.period) : out;
   if (c instanceof PolylineCurve) for (let k = 1; k < c.pts.length - 1; k++) out.push(k);
-  else if (c instanceof BSplineCurve) {
-    const { p, U } = c.nc.basis;
-    return c.bp.slice(1, -1).filter((k) => U.filter((x) => x === k).length >= p);
-  } else if (c instanceof CompositeCurve) for (let k = 1; k < c.segs.length; k++) out.push(k);
+  else if (c instanceof BSplineCurve) return c.nc.basis.joints();
+  else if (c instanceof CompositeCurve) for (let k = 1; k < c.segs.length; k++) out.push(k);
   return out;
+}
+
+/** 곡선의 곡률이 끊기는 안쪽 매개변수 값(닫힌 B-스플라인은 이음점도, 앞뒤 한 주기까지) */
+function curveBreaks(c: Curve): number[] {
+  if (!(c instanceof BSplineCurve)) return curveFolds(c);
+  const cuts = c.nc.basis.joints(Math.max(1, c.nc.basis.p - 1));
+  return c.period ? around([c.t0, ...cuts, c.t1], c.period) : cuts;
 }
 
 /** 곡선을 한 방향으로 민 곡면: u = 곡선 매개변수, v = 민 길이(벡터 배수) */
@@ -867,6 +885,9 @@ export class ExtrusionSurface extends Surface {
     // 427차: p차 B-스플라인은 안쪽 매듭 겹수가 p 이상이면 그 매듭에서 C0(B-스플라인 기저는 겹수 k인 매듭에서 C^(p−k))이라 같은 꼴로 꺾이고
     // (1차는 모든 안쪽 매듭), 이은 곡선(COMPOSITE_CURVE — 토막 k가 [k, k+1])은 토막 이음매 k에서 매개변수화의 미분이 끊긴다(curveFolds)
     if (!this.collapsed) this.foldsU = curveFolds(c);
+  }
+  override breaks(): [readonly number[], readonly number[]] {
+    return [curveBreaks(this.c), []];
   }
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
@@ -978,6 +999,80 @@ export class BSplineSurface extends Surface {
       if (collapsed(1, this.v1)) this.poles.push({ fixed: 1, value: this.v1 });
     }
     this.flat = planeNet(ns);
+    // 562차: 겹수가 차수 이상인 매듭 가운데 곡면이 2° 넘게 꺾이는 것. 다듬기가 꺾임 선을 걸친 모서리를 거듭 나눴다(매끈하게 이은 매듭은 전과 같게 둔다)
+    const cuts = (k: 0 | 1): number[] => {
+      const lo = k ? this.v0 : this.u0;
+      const hi = k ? this.v1 : this.u1;
+      const [a, b] = k ? [this.u0, this.u1] : [this.v0, this.v1];
+      const joints = (k ? ns.bv : ns.bu).joints();
+      const ends = [lo, ...joints, hi];
+      const turned = (i: number, j: number): boolean => {
+        const [f, g] = [ends[i]! - (ends[i]! - ends[i - 1]!) * 1e-7, ends[j]! + (ends[j + 1]! - ends[j]!) * 1e-7];
+        for (let q = 0; q < 7; q++) {
+          const w = a + ((b - a) * (q + 0.5)) / 7;
+          const [x, y] = [ns.eval(k ? w : f, k ? f : w, true)[1 + k]!, ns.eval(k ? w : g, k ? g : w, true)[1 + k]!];
+          if (dot(x, y) < 0.9994 * len(x) * len(y)) return true;
+        }
+        return false;
+      };
+      const out = joints.filter((_, i) => turned(i + 1, i + 1));
+      const shut = k ? closedV : closedU;
+      const all = out.length || (shut && turned(ends.length - 1, 0)) ? [lo, ...out, hi] : [];
+      if (k) this.foldsV = shut ? around(all, hi - lo) : out;
+      else this.foldsU = shut ? around(all, hi - lo) : out;
+      return all;
+    };
+    this.cuts = [cuts(0), cuts(1)];
+  }
+  override breaks(): [readonly number[], readonly number[]] {
+    const at = (b: Basis, lo: number, hi: number, P: number): number[] => {
+      const cuts = b.joints(Math.max(1, b.p - 1));
+      return P ? around([lo, ...cuts, hi], P) : cuts;
+    };
+    return [at(this.ns.bu, this.u0, this.u1, this.periodU), at(this.ns.bv, this.v0, this.v1, this.periodV)];
+  }
+  /** 꺾임 선에서 나눈 토막의 경계(그 방향에 꺾임이 없으면 빈 목록) */
+  private cuts: [number[], number[]] = [[], []];
+  /** 되짚기를 이 토막 안에서만 한다: [u 처음, u 끝, v 처음, v 끝] */
+  private piece: [number, number, number, number] | null = null;
+  protected override clampU(u: number): number {
+    return this.piece ? Math.min(Math.max(u, this.piece[0]), this.piece[1]) : super.clampU(u);
+  }
+  protected override clampV(v: number): number {
+    return this.piece ? Math.min(Math.max(v, this.piece[2]), this.piece[3]) : super.clampV(v);
+  }
+  /**
+   * 562차: 꺾임 선 건너의 이웃 토막에서도 찾아 가까운 쪽을 고른다 — 크게 꺾인 자리 곁의 점은 반대쪽 토막에도 가까운 자리가 있어 거기서 멈췄다
+   * (curves.ts BSplineCurve.project와 같은 까닭)
+   */
+  private across(p: V3, res: [number, number, number]): [number, number, number] {
+    const at = this.canon(res[0], res[1]);
+    /** 방향마다 살필 토막: [처음, 끝, 시작할 자리] */
+    const near = [0, 1].map((k): [number, number, number][] => {
+      const [c, t] = [this.cuts[k]!, at[k]!];
+      if (!c.length) return [[k ? this.v0 : this.u0, k ? this.v1 : this.u1, t]];
+      const n = c.length - 1;
+      let i = 0;
+      while (i < n - 1 && c[i + 1]! <= t) i++;
+      const out: [number, number, number][] = [];
+      for (const j of [i, i - 1, i + 1]) {
+        const m = (k ? this.periodV : this.periodU) > 0 ? (j + n) % n : j;
+        if (m < 0 || m >= n) continue;
+        // 끝은 토막 쪽 미분을 쓰도록 살짝 안쪽까지
+        const end = c[m + 1]! - (c[m + 1]! - c[m]!) * 1e-10;
+        out.push([c[m]!, end, j < i ? end : j > i ? c[m]! : t]);
+      }
+      return out;
+    });
+    for (const [u0, u1, u] of near[0]!)
+      for (const [v0, v1, v] of near[1]!) {
+        if (!(res[2] > 0)) return res;
+        this.piece = [u0, u1, v0, v1];
+        const r = this.refineUV(p, this.clampU(u), this.clampV(v));
+        this.piece = null;
+        if (r[2] < res[2]) res = r;
+      }
+    return res;
   }
   point(u: number, v: number): V3 {
     if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
@@ -1066,6 +1161,7 @@ export class BSplineSurface extends Surface {
         if (r3[2] < res[2]) res = r3;
       }
     }
+    if (this.cuts[0].length || this.cuts[1].length) res = this.across(p, res);
     return this.canon(res[0], res[1]);
   }
 }

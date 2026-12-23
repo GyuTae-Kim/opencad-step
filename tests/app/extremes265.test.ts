@@ -108,6 +108,9 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/interference.ts': 1,
       'src/app/overlap.ts': 2,
       'src/app/points.ts': 1,
+      // 562차: 투영도 — 가림을 찾는 상자 나무(고르기 넷, 훑기 하나) · 면마다의 삼각형 묶음 · 같은 매듭 건너뛰기 · 보임이 바뀌는 자리 반씩 좁히기(폭 1e-9 비율이면 끝) ·
+      // 토막 이분 탐색 · 겹친 토막 차례로 읽기 둘 · 꺾은선 매개변수 찾기(모두 배열 길이나 번호로 끝나거나 폭이 반씩 준다. 비교라 NaN이면 멈춘다)
+      'src/app/project.ts': 12,
       'src/app/protocol.ts': 3,
       // 559차: 단면 윤곽 — 묶음 대표 찾기 · 한 줄의 교점 짝짓기 · 끊긴 토막 잇기(되풀이마다 목록이 하나씩 줄거나 그만둔다)
       // 561차 +1: 꺾인 점에 붙은 안내 점 빼기(목록이 하나씩 줄고 첫 점은 남긴다)
@@ -116,13 +119,16 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/tangent.ts': 1,
       'src/app/treeview.ts': 2,
       'src/archive.ts': 3,
+      // 562차: 꺾임 매듭으로 나눈 토막 찾기(배열 길이로 끝남) — 곡선 · 곡면 하나씩
+      'src/curves.ts': 1,
       'src/edgecurve.ts': 1,
       'src/glyphtrace.ts': 1,
       // 555차: 경로 끝 마디 견주기 · 번호가 든 파일 이분 탐색(둘 다 배열 길이로 끝남)
       'src/join.ts': 2,
       'src/massprops.ts': 4,
       // 434차 +2: expandKnots 끝 매듭 앞·뒤 같은 값 줄 세기(`a < out.length`·`b < out.length`로 끝남)
-      'src/nurbs.ts': 7,
+      // 562차 +1: 같은 매듭 값 겹수 세기(`j < U.length`로 끝남)
+      'src/nurbs.ts': 8,
       'src/part21.ts': 25,
       // 518차 −1: aspectFaces 측면 탐색이 측면 256개 한도의 while 대신 차례 번호 for 고리(큐 끝까지 — 끝값에 기대지 않음)
       'src/pmi.ts': 1,
@@ -131,6 +137,7 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 555차: 제품 구조 읽기를 structure.ts로 옮김 2 → 1 + 1
       'src/scene.ts': 1,
       'src/structure.ts': 1,
+      'src/surfaces.ts': 1,
       'src/tessellate.ts': 7,
       'src/wire.ts': 1,
       'src/worker/parse.worker.ts': 1,
