@@ -8,6 +8,8 @@
  * 자유 곡면(회전 · 돌출 · B-스플라인 · 띄운 곡면)은 묶을 식이 없어, 한쪽 곡면 위의 점을 다른 쪽 곡면에 되짚어 거리로 본다(두 방향 모두).
  *
  * 좌표가 다르게 적힌 같은 모양은 강체 옮김으로 맞춘다: 드문 묶음의 방향 · 자리 둘로 돌림을 정하고 모든 묶음을 그 자리에서 다시 견준다. 돌림만 쓰므로 거울상은 맞지 않는다.
+ *
+ * 삼각형으로만 적은 바디는 곡면의 식이 없어 겉끼리 겹쳐 본다(569차 — meshskin.ts).
  */
 import { symEigen3 } from './app/physics';
 import { FACE_KINDS, FACE_PARAMS, type FaceTableData } from './brep';
@@ -15,6 +17,7 @@ import { BSplineCurve, CompositeCurve, type Curve, PolylineCurve, TrimmedCurve }
 import { shapeKind } from './facekind';
 import { FLUX } from './massprops';
 import { add, addScaled, cross, dist, dot, identity, invert, len, type M4, mul, normalize, scale, sub, transformDir, transformPoint, type V3 } from './math';
+import { bendOf, fitSkins, makeSkin, mostly, recut, settle, type Skin, spinSkins, twins, weigh } from './meshskin';
 import type { NurbsSurface } from './nurbs';
 import { faceProps, itemProps, type ItemPropsJob } from './propsjob';
 import { BSplineSurface, ExtrusionSurface, OffsetSurface, RevolutionSurface, type Surface } from './surfaces';
@@ -90,7 +93,17 @@ export interface Shape {
   /** C에서 가장 먼 점까지의 거리 */
   R: number;
   tol: number;
+  /**
+   * 삼각형으로만 적은 바디들(569차). 열려 있을 수 있고 나눈 꼴에 흔들리지 않는 것은 겉넓이라, 그 바디의 몫은 V · C · S가 부피가 아니라 겉넓이의 것이고
+   * area는 그 테두리 길이, bound는 둥근 면을 다르게 나눌 때 달라질 수 있는 넓이다
+   */
+  skin?: number[];
+  /** skin이 있을 때의 부피(닫히지 않은 바디가 있으면 NaN)와 그 중심 */
+  vol?: number;
+  mid?: V3;
 }
+/** 부피(mm³). 모르면 NaN */
+export const volumeOf = (s: Shape): number => s.vol ?? s.V;
 
 /** 0 같다 · 1 셈의 오차가 커서 모른다 · 2 다르다 */
 export type Fit = 0 | 1 | 2;
@@ -354,6 +367,42 @@ export function bodyShape(src: ItemPropsJob, t: FaceTableData, origin: readonly 
   return { bodies: [{ job, xf, inv: invert(xf)!, s: mm }], groups: groups.list, free, lost: 0, V, bound: props[13]! * k3, C, S, area, R: far, tol };
 }
 
+/** 삼각형으로만 적은 바디 하나의 모양. far는 적힌 좌표의 크기(float32로 읽은 값이 그만큼 어긋난다), closed는 삼각형이 틈 없이 맞물렸는지 */
+export function skinShape(job: ItemPropsJob, xf: M4, s: number, far: number, closed: boolean): Shape | null {
+  return skinOnly([{ job, xf, inv: invert(xf)!, s }], Math.max(sameTol(job.diag * s), 2.1e-7 * far), closed ? undefined : NaN);
+}
+/** 바디들을 모두 삼각형으로 본 모양. vol을 주면 부피는 그 값이다 */
+function skinOnly(bodies: Body[], tol: number, vol?: number): Shape | null {
+  const skin = makeSkin(bodies, tol);
+  if (!skin) return null;
+  const w = weigh(skin);
+  const out: Shape = { bodies, groups: [], free: [], lost: 0, V: w.A, bound: bendOf(skin).slack, C: w.C, S: w.S, area: w.rim, R: w.R, tol, skin: bodies.map((_, i) => i), vol: vol ?? w.V, ...(Number.isNaN(vol) ? {} : { mid: w.mid }) };
+  skins.set(out, skin);
+  return out;
+}
+const skins = new WeakMap<Shape, Skin | null>();
+/** 모양의 겉(only면 삼각형으로만 적은 바디들, 아니면 정확한 면도 화면용 삼각형으로 모두) */
+export function skinOf(a: Shape, only = false): Skin | null {
+  if (only && a.skin!.length !== a.bodies.length) return part(a);
+  let s = skins.get(a);
+  if (s === undefined) skins.set(a, (s = makeSkin(a.bodies, a.tol)));
+  return s;
+}
+const parts = new WeakMap<Shape, Skin | null>();
+function part(a: Shape): Skin | null {
+  let s = parts.get(a);
+  if (s === undefined) parts.set(a, (s = makeSkin(a.skin!.map((i) => a.bodies[i]!), a.tol)));
+  return s;
+}
+const flats = new WeakMap<Shape, Shape | null>();
+/** 정확한 면으로 적은 모양을 화면용 삼각형으로 본 것(한쪽만 삼각형으로 적은 짝) */
+function asSkin(a: Shape): Shape | null {
+  if (a.skin?.length === a.bodies.length) return a;
+  let s = flats.get(a);
+  if (s === undefined) flats.set(a, (s = skinOnly(a.bodies, a.tol, volumeOf(a))));
+  return s;
+}
+
 export const turnGroup = (g: Group, M: M4): Group => ({ ...g, a: transformDir(M, g.a), q: transformPoint(M, g.q), K: transformPoint(M, g.K), m1: transformDir(M, g.m1), m2: turnSix(M, g.m2) });
 
 const unscaled = (M: M4, s: number): M4 => M.map((v, i) => (i % 4 < 3 && i < 12 ? v / s : v));
@@ -376,8 +425,15 @@ export function movedShape(a: Shape, M: M4, s = 1): Shape {
     }),
     groups: a.groups.map((g) => movedGroup(g, M, s)),
     free: a.free, lost: a.lost, V: a.V * s3, bound: a.bound * s3, C: transformPoint(M, a.C), S: turnSix(Q, a.S).map((v) => v * s3 * s2) as Six, area: a.area * s2, R: a.R * s, tol: sameTol(2 * a.R * s),
+    ...(a.skin ? scaledSkin(a, M, s) : {}),
   };
 }
+
+/** 삼각형으로만 적은 바디의 값은 넓이 · 길이의 배율을 따른다(정확한 바디와 섞인 모양은 배율 1로만 옮긴다) */
+const scaledSkin = (a: Shape, M: M4, s: number): Partial<Shape> => ({
+  V: a.V * s * s, bound: a.bound * s * s, S: turnSix(unscaled(M, s), a.S).map((v) => v * s ** 4) as Six, area: a.area * s, tol: Math.max(sameTol(2 * a.R * s), a.tol * s),
+  skin: a.skin!, vol: a.vol! * s ** 3, ...(a.mid ? { mid: transformPoint(M, a.mid) } : {}),
+});
 
 /** 여러 바디를 한 모양으로 */
 export function joinShapes(list: readonly Shape[], lost: number): Shape {
@@ -395,6 +451,15 @@ export function joinShapes(list: readonly Shape[], lost: number): Shape {
     out.S = addSix(out.S, shift(x.V, [0, 0, 0], x.S, sub(x.C, C))[1]);
     out.bound += x.bound;
     out.area += x.area;
+    if (x.skin) {
+      (out.skin ??= []).push(...x.skin.map((i) => i + n));
+      out.tol = Math.max(out.tol, x.tol);
+    }
+  }
+  if (out.skin) {
+    const vol = list.reduce((s, x) => s + volumeOf(x), 0);
+    out.vol = vol;
+    if (vol > 0) out.mid = scale(list.reduce((s, x) => addScaled(s, x.mid ?? x.C, volumeOf(x)), [0, 0, 0] as V3), 1 / vol);
   }
   return out;
 }
@@ -624,8 +689,42 @@ function groupIndex(b: Shape): { near: Near<number>; h: number } {
   return x;
 }
 
-/** a를 T로 옮기면 b와 겹치는지. slack은 T를 짐작해 구했을 때 곡면 자리의 여유 */
-export function fits(a: Shape, b: Shape, T: M4 | null, slack = 1): Fit {
+/** 삼각형 겉이 벌어진 거리(둥근 면을 다르게 나눠 모를 때) */
+export interface Doubt {
+  gap: number;
+}
+
+/** a를 T로 옮기면 b와 겹치는지. slack은 T를 짐작해 구했을 때 곡면 자리의 여유, strict면 삼각형 겉이 꼭 같은지만 본다 */
+export function fits(a: Shape, b: Shape, T: M4 | null, slack = 1, doubt?: Doubt, strict = false): Fit {
+  if (a.skin || b.skin) return skinFits(a, b, T, slack, doubt, strict);
+  return exactFits(a, b, T, slack);
+}
+/** 삼각형으로만 적은 바디가 든 모양: 그 바디들은 겉끼리, 나머지는 면의 식으로 */
+function skinFits(a: Shape, b: Shape, T: M4 | null, slack: number, doubt: Doubt = { gap: 0 }, strict = false): Fit {
+  // 삼각형으로 적은 바디끼리 견줄 수 있는지(아니면 정확한 면도 화면용 삼각형으로)
+  const both = !!a.skin && !!b.skin && (a.skin.length === a.bodies.length) === (b.skin.length === b.bodies.length);
+  const off = (x: Shape, y: Shape): boolean => {
+    const e = Math.max(x.tol, y.tol) * slack * Math.max(x.area, y.area) + x.bound + y.bound + 1e-9 * y.V;
+    return x.lost !== y.lost || Math.abs(x.V - y.V) > e || dist(T ? transformPoint(T, x.C) : x.C, y.C) * y.V > e * 2 * y.R;
+  };
+  const [x, y] = both ? [a, b] : [asSkin(a), asSkin(b)];
+  if (!x || !y || off(x, y)) return DIFFERENT;
+  const [p, q] = both ? [skinOf(a, true), skinOf(b, true)] : [skinOf(x), skinOf(y)];
+  if (!p || !q) return DIFFERENT;
+  const r = fitSkins(p, q, T, slack, strict);
+  if (r.fit === 'other') return DIFFERENT;
+  if (r.fit === 'facets') doubt.gap = Math.max(doubt.gap, r.gap);
+  // 한쪽만 정확한 면이면 삼각형이 곧 그 면인 평평한 면뿐일 때만 같다고 한다
+  if (!both) return r.fit === 'same' && !round(a) && !round(b) ? SAME : UNSURE;
+  if (a.groups.length + a.free.length + b.groups.length + b.free.length === 0) return r.fit === 'same' ? SAME : UNSURE;
+  // 섞인 모양의 V · C · S는 앞에서 봤다(여유를 끝없이 두어 면의 묶음만 본다)
+  const rest = exactFits({ ...a, bound: Infinity }, b, T, slack);
+  return rest === SAME && r.fit === 'facets' ? UNSURE : rest;
+}
+/** 평평하지 않은 정확한 면이 있는지 */
+const round = (a: Shape): boolean => a.free.length > 0 || a.groups.some((g) => g.k > 0);
+
+function exactFits(a: Shape, b: Shape, T: M4 | null, slack: number): Fit {
   const tol = Math.max(a.tol, b.tol);
   const open = a.free.length + b.free.length > 0;
   const area = Math.max(a.area, b.area);
@@ -691,12 +790,12 @@ const arrowsOf = (a: Shape, i: number): Arrow[] => {
   return out;
 };
 /** 관성 주축(다른 축과 뚜렷이 갈리는 것만)과 그 값 */
-const axesOf = (a: Shape): { values: V3; list: Arrow[] } => {
+const axesOf = (a: Shape): { values: V3; vectors: readonly V3[]; list: Arrow[] } => {
   const [x, y, z, p, q, r] = a.S;
   const { values: [e0, e1, e2], vectors } = symEigen3([x, p, r, p, y, q, r, q, z]);
   const gap = 2e-2 * e2;
   const list = vectors.flatMap((v, i): Arrow[] => ((i === 2 || [e1 - e0, e2 - e1][i]! > gap) && (i === 0 || [0, e1 - e0, e2 - e1][i]! > gap) ? [{ g: -1 - i, v, l: 0, two: true }] : []));
-  return { values: [e0, e1, e2], list };
+  return { values: [e0, e1, e2], vectors, list };
 };
 /** a의 방향 x와 짝이 될 수 있는 b의 방향들 */
 function matches(a: Shape, x: Arrow, b: Shape): Arrow[] {
@@ -741,6 +840,8 @@ export interface Pose {
   axis?: V3;
   /** 어느 쪽으로 돌려도 같다 */
   round?: true;
+  /** 가릴 수 없을 때 두 삼각형 겉이 벌어진 거리 */
+  gap?: number;
 }
 
 /**
@@ -752,10 +853,13 @@ export function findPose(a: Shape, b: Shape, every?: (p: Pose) => void): Pose {
   const none: Pose = { fit: DIFFERENT, T: T0 };
   const tol = Math.max(a.tol, b.tol);
   const loose = 4 * (tol * Math.max(a.area, b.area) + a.bound + b.bound) + 1e-9 * b.V;
-  if (a.lost !== b.lost || Math.abs(a.V - b.V) > loose) return none;
+  if (a.lost !== b.lost || (!a.skin === !b.skin && Math.abs(a.V - b.V) > loose)) return none;
   let soft: Pose | null = null;
+  let strict = false;
   const tryIt = (p: Pose, slack = 2): boolean => {
-    p.fit = fits(a, b, p.T, slack);
+    const doubt: Doubt = { gap: 0 };
+    p.fit = fits(a, b, p.T, slack, doubt, strict);
+    if (doubt.gap) p.gap = doubt.gap;
     if (p.fit === UNSURE) soft ??= p;
     if (p.fit === SAME) every?.(p);
     return p.fit === SAME && !every;
@@ -764,9 +868,54 @@ export function findPose(a: Shape, b: Shape, every?: (p: Pose) => void): Pose {
     // 부품 좌표가 그대로거나 옮기기만 한 것이 거의 모두다
     const d = sub(b.C, a.C);
     if (tryIt({ fit: SAME, T: T0 }, 1)) return { fit: SAME, T: T0 };
+    strict = !!a.skin || !!b.skin;
     const T = identity();
     [T[12], T[13], T[14]] = d;
     if (len(d) > tol && tryIt({ fit: SAME, T })) return { fit: SAME, T };
+  }
+  if (a.skin || b.skin) {
+    // 정확한 면이 섞인 모양은 아래의 드문 방향으로, 삼각형뿐이면(한쪽만 삼각형인 짝도 겉끼리) 겉에서 가장 먼 점들로
+    const [x, y] = [asSkin(a), asSkin(b)];
+    if (!a.groups.length || !b.groups.length || !a.skin !== !b.skin) {
+      if (!x || !y) return none;
+      const [p, q] = [skinOf(x)!, skinOf(y)!];
+      let found: M4[] = [];
+      let hit: Pose | null = null;
+      const each = (T: M4): boolean => {
+        const S = settle(p, q, T, strict);
+        if (!S || found.some((f) => f.every((v, i) => Math.abs(v - S[i]!) <= (i > 11 ? 2 * tol : (2 * tol) / b.R)))) return false;
+        found.push(S);
+        const pose: Pose = { fit: SAME, T: S };
+        const stop = tryIt(pose);
+        if (pose.fit === SAME) hit = pose;
+        return stop;
+      };
+      // 먼저 꼭 같은 겉으로(둥근 면까지 같게 나눈 파일이 거의 모두고, 틀린 자리는 점 몇 개로 버린다)
+      strict = true;
+      let all = spinSkins(p, q, x.C, y.C, 0, each);
+      if (hit) return hit;
+      // 둥근 면을 다르게 나누면 무게중심이 조금 옮겨진다. 관성 주축은 나눈 꼴에 거의 흔들리지 않는다
+      const off = Math.min((x.bound + y.bound) / y.V, 0.01) * y.R;
+      const [ax, ay] = [axesOf(x), axesOf(y)];
+      const e = 2 * tol * y.R + Math.max(x.bound, y.bound);
+      const alike = worst(ax.values, ay.values) <= 4 * e * b.R * b.R && Math.abs(x.V - y.V) <= e;
+      const T = identity();
+      [T[12], T[13], T[14]] = sub(y.C, x.C);
+      // 삼각형과 점의 수까지 같거나 제자리에서 거의 다 겹치는 겉은 손질한 것이다 — 둥근 겉을 돌려 다르게 나눈 것으로 보지 않는다
+      if (!soft && off && alike && (twins(p, q) || [T0, T].some((M) => mostly(p, q, M)))) return none;
+      if (!soft && off && alike) {
+        strict = false;
+        found = [];
+        const [u, v] = [ax.vectors, ay.vectors];
+        const turns = ([[1, 1], [1, -1], [-1, 1], [-1, -1]] as const).map(([i, j]) => carry(frame(u[2]!, u[1]!), frame(scale(v[2]!, i), scale(v[1]!, j)), x.C, y.C));
+        for (const M of [T, ...turns]) if (!soft && each(M)) return hit!;
+        if (!soft) all = spinSkins(p, q, x.C, y.C, off, (M) => each(M) || !!soft);
+        if (hit) return hit;
+      }
+      // 나눈 수가 다른 둥근 겉이 크기와 관성이 같은데 겹쳐 볼 자리를 찾지 못했다
+      return soft ?? (!all || (off && alike && recut(p, q)) ? { fit: UNSURE, T: T0 } : none);
+    }
+    strict = false;
   }
   const [sa, sb] = [axesOf(a), axesOf(b)];
   if (worst(sa.values, sb.values) > loose * 3 * b.R * b.R) return none;

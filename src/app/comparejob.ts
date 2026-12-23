@@ -4,9 +4,10 @@
  * 그물 수가 많아도 화면이 더할 것은 셋뿐이다(코어 setMesh는 부를 때마다 장면의 그물 수만큼 돈다)
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
-import { type ChangedPair, compareParts, type CompareResult, type CompareRow, type Side, unitMm } from '../compareparts';
+import { type ChangedPair, compareParts, type CompareResult, type CompareRow, type Side, skinDiff, unitMm } from '../compareparts';
 import { diffFaces, type FaceDiff, type FaceLine, type FaceRef, sameFaces } from '../facediff';
 import { addScaled, invert, mul, type M4, scaleTranslation, transformPoint, type V3 } from '../math';
+import { creaseLines, type SkinDiff, type Spot } from '../meshskin';
 import { OUTSIDE, TRUNCATED_WARNING, UNREAD } from '../messages';
 import type { MassPropsJob } from '../scene';
 import { parseStepFile } from './job';
@@ -29,12 +30,19 @@ export interface DetailRequest {
   id: number;
   row: number;
 }
-/** 달라진 것 한 줄(facediff.ts FaceLine): 면은 지금 문서의 [그물 id, 면 번호], 앞 판의 면은 테두리 점선 */
-export interface DetailLine extends Omit<FaceLine, 'now' | 'old' | 'gap'> {
+/**
+ * 달라진 것 한 줄(facediff.ts FaceLine): 면은 지금 문서의 [그물 id, 면 번호], 앞 판의 면은 테두리 점선.
+ * spot은 삼각형으로 적은 형상의 달라진 자리 하나다(569차 — 무슨 면인지는 모른다. back은 자리는 같고 삼각형이 뒤집힌 것)
+ */
+export interface DetailLine extends Omit<FaceLine, 'now' | 'old' | 'gap' | 'what' | 'op'> {
+  what: FaceLine['what'] | 'spot';
+  op?: FaceLine['op'] | 'back';
+  /** spot: RowDetail.patch에서 이 줄의 [처음 삼각형, 수] */
+  tris?: [start: number, count: number];
   now: [id: string, face: number][];
   /** 부품 하나에서 이 줄에 든 면 수(지금 문서에 없으면 앞 판의 것) */
   faces: number;
-  /** 자유 곡면이 가장 크게 어긋난 거리(mm) */
+  /** 자유 곡면이나 삼각형 겉이 가장 크게 어긋난 거리(mm) */
   gap?: number;
   /** edges에서 이 줄의 [처음 선분, 수] */
   segs: [start: number, count: number];
@@ -47,6 +55,10 @@ export interface RowDetail extends Pick<FaceDiff, 'trims' | 'found' | 'many'> {
   why?: FaceDiff['why'] | 'mirror' | 'lost';
   /** 앞 판의 면 테두리 점선(지금 문서의 장면 단위, CompareDone.origin에서 잰 값) */
   edges: Float32Array;
+  /** 삼각형으로 적은 형상의 달라진 자리: 지금 겉의 조각들(삼각형마다 xyz 셋, edges와 같은 좌표) */
+  patch?: Float32Array;
+  /** 둥근 면을 다르게 나눈 탓으로 보여 적지 않은 자리가 있다 */
+  facets?: true;
 }
 
 /** 겹쳐 그릴 앞 판의 형상: 빠진 부품(면과 점선) · 모양이 바뀐 부품의 앞 모양(점선) · 옮긴 부품의 앞 자리(점선) */
@@ -144,6 +156,7 @@ export function rowDetail(row: Pick<CompareRow, 'mirror'>, pairs: readonly Chang
   const [{ a, b }] = pairs as [ChangedPair];
   if (row.mirror) return none('mirror');
   if (a.shape.lost || b.shape.lost) return none('lost');
+  if (a.shape.skin || b.shape.skin) return skinDetail(pairs, mm, origin);
   const diff = (p: ChangedPair): FaceDiff => p.diff ?? diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose)));
   const first = diff(pairs[0]!);
   if (first.why) return none(first.why);
@@ -204,6 +217,50 @@ export function rowDetail(row: Pick<CompareRow, 'mirror'>, pairs: readonly Chang
   return { lines: out, trims: first.trims, ...(first.found ? { found: true } : {}), ...(first.many ? { many: true } : {}), edges: pen.done() };
 }
 
+/** 삼각형으로 적은 형상이 바뀐 줄의 달라진 자리. 놓인 것이 여럿이면 자리마다 그린다 */
+function skinDetail(pairs: readonly ChangedPair[], mm: number, origin: V3): RowDetail {
+  const memo: { p: ChangedPair; d: SkinDiff | null }[] = [];
+  const diff = (p: ChangedPair): SkinDiff | null => {
+    let m = memo.find((x) => x.p.a.shape === p.a.shape && x.p.b.shape === p.b.shape);
+    if (!m) memo.push((m = { p, d: skinDiff(p) }));
+    return m.d;
+  };
+  const first = diff(pairs[0]!);
+  if (!first || first.why) return { lines: [], trims: 0, why: first?.why ?? 'none', edges: new Float32Array() };
+  const opOf = (s: Spot): DetailLine['op'] => (s.back ? 'back' : !s.old.length ? 'new' : !s.now.length ? 'gone' : undefined);
+  const lines = first.spots.map((s): { s: Spot; at: { p: ChangedPair; s: Spot }[] } => ({ s, at: [] }));
+  for (const p of pairs) {
+    const left = new Set(lines);
+    for (const s of diff(p)?.spots ?? []) {
+      const to = [...left].find((l) => l.s === s || (opOf(l.s) === opOf(s) && Math.abs(l.s.gap - s.gap) < 0.02)) ?? lines[lines.push({ s, at: [] }) - 1]!;
+      left.delete(to);
+      to.at.push({ p, s });
+    }
+  }
+  const pen = new Dashes(16);
+  const patch: number[] = [];
+  const out = lines.map(({ s, at }): DetailLine => {
+    const [segs, tris] = [pen.n / 6, patch.length / 9];
+    const box: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    at.forEach(({ p, s: x }, i) => {
+      const place = (q: V3): V3 => {
+        const w = transformPoint(p.b.pose, q);
+        if (!i) for (let k = 0; k < 3; k++) [box[0][k], box[1][k]] = [Math.min(box[0][k]!, w[k]!), Math.max(box[1][k]!, w[k]!)];
+        return [0, 1, 2].map((k) => w[k]! / mm - origin[k]!) as V3;
+      };
+      for (const q of x.now) {
+        const r = q.map(place);
+        for (let k = 1; k + 1 < r.length; k++) patch.push(...r[0]!, ...r[k]!, ...r[k + 1]!);
+      }
+      // 앞 겉의 조각은 그 조각들의 바깥 테두리만
+      const rim = x.rim.map((l) => l.map(place));
+      pen.draw(rim.flatMap((l) => l.slice(1).flatMap((q, k) => [...l[k]!, ...q])), (e, k) => [e[k]!, e[k + 1]!, e[k + 2]!]);
+    });
+    const op = opOf(s);
+    return { what: 'spot', ...(op ? { op } : {}), n: 1, was: [], notes: [], now: [], faces: 0, ...(s.gap ? { gap: s.gap } : {}), segs: [segs, pen.n / 6 - segs], tris: [tris, patch.length / 9 - tris], box };
+  });
+  return { lines: out, trims: 0, edges: pen.done(), patch: Float32Array.from(patch), ...(first.facets ? { facets: true } : {}) };
+}
 /** 점선 무늬: 형상(면 테두리는 모서리마다) 크기를 이만큼 나눈 것이 한 마디, 그 가운데 긋는 몫 */
 const DASHES = 40;
 const INK = 0.6;
@@ -226,6 +283,7 @@ function bakeOld(scene: Side['scene'], r: CompareResult, mm: number, origin: V3)
     const positions = new Float32Array(solid ? list.reduce((n, { m }) => n + m.positions.length, 0) : 0);
     const indices = new Uint32Array(solid ? list.reduce((n, { m }) => n + (m.indices?.length ?? 0), 0) : 0);
     const pen = new Dashes();
+    const lines = new Map<Float32Array, Float32Array>();
     const [tris, segs]: number[][] = [[], []];
     let [nv, ni] = [0, 0];
     for (const { row, m } of list) {
@@ -243,9 +301,15 @@ function bakeOld(scene: Side['scene'], r: CompareResult, mm: number, origin: V3)
         nv += m.positions.length;
         ni += m.indices.length;
       }
-      if (m.edges?.length) {
+      // 삼각형으로만 적은 그물은 윤곽선이 없어 꺾인 모서리에서 뽑는다
+      let edges = m.edges;
+      if (!edges?.length && m.indices?.length) {
+        const p = m.positions as Float32Array;
+        edges = lines.get(p) ?? lines.set(p, creaseLines(p, m.indices)).get(p)!;
+      }
+      if (edges?.length) {
         segs!.push(pen.n / 6, row);
-        pen.draw(m.edges, at);
+        pen.draw(edges, at);
       }
     }
     out[key] = { positions, indices, edges: pen.done(), tris: Uint32Array.from(tris!), segs: Uint32Array.from(segs!) };

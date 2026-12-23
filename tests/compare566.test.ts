@@ -83,8 +83,9 @@ describe('566차: 같은 모양인지', () => {
   it('견주지 못하는 형상은 같다고도 바뀌었다고도 하지 않는다', () => {
     const odd = kit(...['열린면', '그물', '선'].map((k, i): Node => ({ name: k, solid: KINDS[k]!.make(0), at: shift(100 * i, 0, 0) })), { name: '볼트', solid: bolt() });
     const c = compare(write(odd), write(odd, { mix: rng(1) }));
-    expect(plain(c)).toEqual(['unknown 그물 mesh', 'unknown 선 lines', 'unknown 열린면 open']);
-    expect(c.same).toBe(1);
+    expect(plain(c)).toEqual(['unknown 선 lines', 'unknown 열린면 open']);
+    // 볼트와 삼각형으로만 적은 부품(569차)
+    expect(c.same).toBe(2);
   });
 });
 

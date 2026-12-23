@@ -153,7 +153,7 @@ describe('568차: 놓인 자리와 부품의 꼴', () => {
     const seat = compareSpec(placed([1, 0, 0]), placed([0, 1, 0]));
     expect(
       wrong({
-        삼각형뿐: [told(stand(odd('그물', 6, 'A')), stand(odd('그물', 7, 'B'))), [['unknown 그물: size d many 1>1 면 모름 [6 mm]>[7 mm] | material [A]>[B]'], 2]],
+        삼각형뿐: [told(stand(odd('그물', 6, 'A')), stand(odd('그물', 7, 'B'))), [['spec 그물: size d many 1>1 면 모름 [6 mm]>[7 mm] | material [A]>[B]'], 2]],
         선뿐: [told(stand(odd('선', 6, 'A')), stand(odd('선', 6, 'B'))), [['unknown 선: material [A]>[B]'], 2]],
         '바디 둘': [told(stand(two(B)), stand(two(wide))), [['spec 둘: size diameter [6 mm]>[6.2 mm]'], 2]],
         '바디 둘, 하나를 옮김': [told(stand(two(B)), stand(two(wide, 4))), [['spec 둘: size diameter [6 mm]>[6.2 mm]', 'moved 둘 / cube'], 2]],
