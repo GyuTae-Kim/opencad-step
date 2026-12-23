@@ -1618,11 +1618,19 @@
   "투영도 기능을 받지 못했습니다.": "Die Projektionsfunktion konnte nicht geladen werden.",
   "투영도 DXF로 저장…": "Projektion speichern (DXF)…",
   "투영도 DXF로 저장": "Projektion speichern (DXF)",
-  "보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다.": "Speichert die sichtbaren und verdeckten Linien der sichtbaren Teile aus einer Richtung als 2D-Zeichnung in Originalgröße. Die Linien liegen auf den Layern VISIBLE, TANGENT (tangentiale Kanten) und HIDDEN.",
+  "보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다. 중심선과 전체 치수를 넣거나, 켜 둔 단면에서 본 단면도로 저장할 수도 있습니다.": "Speichert die sichtbaren und verdeckten Linien der sichtbaren Teile aus einer Richtung als 2D-Zeichnung in Originalgröße. Die Linien liegen auf den Layern VISIBLE, TANGENT (tangentiale Kanten) und HIDDEN. Auf Wunsch mit Mittellinien und Gesamtmaßen oder als Schnittansicht des aktiven Schnitts.",
   "지금 보는 방향": "Aktuelle Blickrichtung",
   "화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.": "Parallelprojektion aus der Blickrichtung auf dem Bildschirm, ohne Perspektive.",
   "앞·위·오른쪽 — 제3각법": "Vorn, oben, rechts – Projektionsmethode 3",
   "앞·위·오른쪽 — 제1각법": "Vorn, oben, rechts – Projektionsmethode 1",
   "위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.": "Die Ansicht von oben liegt über der Ansicht von vorn, die Ansicht von rechts liegt rechts daneben. Üblich in Korea, den USA und Japan.",
-  "위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.": "Die Ansicht von oben liegt unter der Ansicht von vorn, die Ansicht von rechts liegt links daneben. Üblich in Europa und China."
+  "위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.": "Die Ansicht von oben liegt unter der Ansicht von vorn, die Ansicht von rechts liegt links daneben. Üblich in Europa und China.",
+  "단면도를 DXF로 저장했습니다: 자른 부품 {0}개 · 자른 윤곽 {1}개 · 구멍 {2}개 · 뒤에 보이는 선 {3}개 · 크기 {4} × {5}": "Schnittansicht als DXF gespeichert. Geschnittene Teile: {0} · Schnittumrisse: {1} · Löcher: {2} · sichtbare Linien dahinter: {3} · Größe {4} × {5}",
+  "중심선 {0}개와 전체 치수 {1}개를 넣었습니다.": "Mittellinien eingefügt: {0} · Gesamtmaße: {1}.",
+  "전체 치수 {0}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.": "Gesamtmaße eingefügt: {0}. Aus dieser Richtung gibt es keine Mittellinien zu zeichnen.",
+  "그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.": "Breite und Höhe dieser Zeichnung verlaufen nicht parallel zu den Achsen. Die Gesamtmaße geben daher die Größe der Zeichnung an, nicht die des Teils.",
+  "중심선·전체 치수 넣기": "Mittellinien und Gesamtmaße einfügen",
+  "구멍과 축의 중심선은 도면층 CENTER에, 그림마다 가로·세로 전체 치수는 도면층 DIMENSIONS에 넣습니다.": "Mittellinien von Bohrungen und Wellen liegen auf dem Layer CENTER, Gesamtbreite und Gesamthöhe jeder Ansicht auf dem Layer DIMENSIONS.",
+  "켜 둔 단면의 단면도": "Schnittansicht des aktiven Schnitts",
+  "켜 둔 단면을 정면으로 본 그림입니다. 자른 윤곽은 도면층 SECTION에, 그 뒤에 보이는 선은 VISIBLE에 담고 숨은 선은 담지 않습니다.": "Der aktive Schnitt, senkrecht auf die Schnittebene gesehen. Der Schnittumriss liegt auf dem Layer SECTION, die dahinter sichtbaren Linien auf VISIBLE. Verdeckte Linien sind nicht enthalten."
 }

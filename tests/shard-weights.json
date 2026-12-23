@@ -255,6 +255,8 @@
   "tests/app/print275.test.ts": 1436,
   "tests/app/progress350.test.ts": 1768,
   "tests/app/project562.test.ts": 14000,
+  "tests/app/projectnotes563.test.ts": 2200,
+  "tests/app/projectrandom563.test.ts": 5000,
   "tests/app/projectsave562.test.ts": 17250,
   "tests/app/propsflow.test.ts": 1595,
   "tests/app/protocol.test.ts": 421,

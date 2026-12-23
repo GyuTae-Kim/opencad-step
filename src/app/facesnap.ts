@@ -42,6 +42,9 @@ export interface ParamSurface {
   /** 곡면이 안에서 꺾이는 u · v(surfaces.ts) */
   readonly foldsU?: readonly number[];
   readonly foldsV?: readonly number[];
+  /** 돌린 곡면의 축 위 점과 방향(surfaces.ts RevolutionSurface) */
+  readonly a0?: readonly [number, number, number];
+  readonly ax?: readonly [number, number, number];
   /** 곡률이 끊기는 u 값 · v 값 */
   breaks?(): readonly [readonly number[], readonly number[]];
 }

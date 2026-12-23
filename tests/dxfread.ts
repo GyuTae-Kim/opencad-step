@@ -18,6 +18,11 @@ export interface Dxf {
   entities: DxfEntity[];
   handles: string[];
   owners: string[];
+  /** 563차: 치수(그림은 blocks의 그 이름)와, 도형이 든 블록 — 도형마다 종류 · 칸 · 글자 칸(1) */
+  dims: { layer: string; block: string; style: string; c: Map<number, number[]> }[];
+  blocks: Map<string, { type: string; c: Map<number, number[]>; text: string }[]>;
+  /** 표 항목: 표 이름 → 항목 이름 → 숫자 칸들 */
+  tables: Map<string, Map<string, Map<number, number[]>>>;
 }
 
 /** 드부어 — 유리 B-스플라인의 점 */
@@ -38,16 +43,30 @@ export function readDxf(text: string): Dxf {
   const rows = text.replace(/\r\n$/, '').split('\r\n');
   if (rows.length % 2) throw new Error('칸과 값이 짝이 맞지 않음');
   const tags = Array.from({ length: rows.length / 2 }, (_, i): [number, string] => [Number(rows[i * 2]), rows[i * 2 + 1]!]);
-  const out: Dxf = { header: new Map(), layers: [], entities: [], handles: [], owners: [] };
+  const out: Dxf = { header: new Map(), layers: [], entities: [], handles: [], owners: [], dims: [], blocks: new Map(), tables: new Map() };
   let section = '';
   let name = '';
   let cur: { type: string; tags: [number, string][] } | null = null;
+  let block = '';
   const done = (): void => {
     if (!cur) return;
     const c = new Map<number, number[]>();
     for (const [code, v] of cur.tags) if ((code >= 10 && code < 80) || code === 90 || code === 210 || code === 230) c.set(code, [...(c.get(code) ?? []), Number(v)]);
     if (section === 'TABLES' && cur.type === 'LAYER') out.layers.push(cur.tags.find(([k]) => k === 2)![1]);
-    if (section === 'ENTITIES') out.entities.push(entity(cur.type, cur.tags.find(([k]) => k === 8)![1], c));
+    const word = (code: number): string => cur!.tags.find(([k]) => k === code)?.[1] ?? '';
+    if (section === 'TABLES' && word(2)) {
+      const all = new Map<number, number[]>();
+      for (const [code, v] of cur.tags) all.set(code, [...(all.get(code) ?? []), Number(v)]);
+      const t = out.tables.get(cur.type);
+      if (t) t.set(word(2), all);
+      else out.tables.set(cur.type, new Map([[word(2), all]]));
+    }
+    if (section === 'BLOCKS') {
+      if (cur.type === 'BLOCK') out.blocks.set((block = word(2)), []);
+      else if (cur.type !== 'ENDBLK') out.blocks.get(block)!.push({ type: cur.type, c, text: word(1) });
+    }
+    if (section === 'ENTITIES' && cur.type === 'DIMENSION') out.dims.push({ layer: word(8), block: word(2), style: word(3), c });
+    else if (section === 'ENTITIES') out.entities.push(entity(cur.type, word(8), c));
     cur = null;
   };
   for (const [code, v] of tags) {

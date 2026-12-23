@@ -133,6 +133,9 @@ const ABBR: Record<string, [Verdict, string]> = {
   VISIBLE: ['ok', 'DXF 도면층 이름 — 풀이가 같은 글 앞(「보이는 선과 숨은 선」)'],
   TANGENT: ['ok', 'DXF 도면층 이름 — 풀이가 바로 뒤(「매끈하게 이어진 모서리」)'],
   CENTER: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「중심선 CENTER」)'],
+  // 563차: 투영도 DXF 하위 메뉴의 설명 — CENTER도 같은 글의 「중심선은 도면층 CENTER에」
+  DIMENSIONS: ['ok', 'DXF 도면층 이름 — 풀이가 바로 앞(「전체 치수는 도면층 DIMENSIONS에」)'],
+  SECTION: ['ok', 'DXF 도면층 이름 — 풀이가 바로 앞(「자른 윤곽은 도면층 SECTION에」)'],
   THIN: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「가는 실선 THIN」)'],
   DIM: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「치수 DIM」)'],
   AutoCAD: ['out', '고유 이름(캐드 제품)'],
@@ -275,8 +278,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     const count = (v: Verdict) => Object.values(ABBR).filter(([x]) => x === v).length;
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
     // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
-    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88. 562차: 도면층 이름 둘(ok) 88 → 90
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 90, 5, 22, 32, 31]);
+    // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88. 562차: 도면층 이름 둘(ok) 88 → 90. 563차: 도면층 이름 둘(ok) 90 → 92
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 92, 5, 24, 32, 31]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

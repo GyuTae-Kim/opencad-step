@@ -1618,11 +1618,19 @@
   "투영도 기능을 받지 못했습니다.": "The projection feature could not be loaded.",
   "투영도 DXF로 저장…": "Save projection (DXF)…",
   "투영도 DXF로 저장": "Save projection (DXF)",
-  "보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다.": "Saves the visible and hidden lines of the visible parts, seen from one direction, as a full-size 2D drawing. Lines are split into the layers VISIBLE, TANGENT (smooth edges) and HIDDEN.",
+  "보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다. 중심선과 전체 치수를 넣거나, 켜 둔 단면에서 본 단면도로 저장할 수도 있습니다.": "Saves the visible and hidden lines of the visible parts, seen from one direction, as a full-size 2D drawing. Lines are split into the layers VISIBLE, TANGENT (smooth edges) and HIDDEN. You can also add center lines and overall dimensions, or save a section view of the active section.",
   "지금 보는 방향": "Current view direction",
   "화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.": "A parallel projection from the direction on screen. Perspective is not included.",
   "앞·위·오른쪽 — 제3각법": "Front, top, right — third angle",
   "앞·위·오른쪽 — 제1각법": "Front, top, right — first angle",
   "위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.": "The top view goes above the front view and the right view to its right. Common in Korea, the US and Japan.",
-  "위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.": "The top view goes below the front view and the right view to its left. Common in Europe and China."
+  "위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.": "The top view goes below the front view and the right view to its left. Common in Europe and China.",
+  "단면도를 DXF로 저장했습니다: 자른 부품 {0}개 · 자른 윤곽 {1}개 · 구멍 {2}개 · 뒤에 보이는 선 {3}개 · 크기 {4} × {5}": "Section view saved as DXF. Cut parts: {0} · cut outlines: {1} · holes: {2} · visible lines behind the cut: {3} · size {4} × {5}",
+  "중심선 {0}개와 전체 치수 {1}개를 넣었습니다.": "Center lines added: {0} · overall dimensions: {1}.",
+  "전체 치수 {0}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.": "Overall dimensions added: {0}. There are no center lines to draw from this direction.",
+  "그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.": "The sides of this drawing are not parallel to the axes, so the overall dimensions give the size of the drawing, not of the part.",
+  "중심선·전체 치수 넣기": "Add center lines and overall dimensions",
+  "구멍과 축의 중심선은 도면층 CENTER에, 그림마다 가로·세로 전체 치수는 도면층 DIMENSIONS에 넣습니다.": "Center lines of holes and shafts go on the layer CENTER, and the overall width and height of each view go on the layer DIMENSIONS.",
+  "켜 둔 단면의 단면도": "Section view of the active section",
+  "켜 둔 단면을 정면으로 본 그림입니다. 자른 윤곽은 도면층 SECTION에, 그 뒤에 보이는 선은 VISIBLE에 담고 숨은 선은 담지 않습니다.": "The active section seen straight on. The cut outline goes on the layer SECTION and the lines visible behind it on VISIBLE. Hidden lines are not included."
 }
