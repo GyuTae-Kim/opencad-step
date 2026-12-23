@@ -76,6 +76,10 @@ describe('568차: 부품 하나의 손질마다', () => {
         '도면째 inch · 섞음': [specsOf(run(one(S), one(S, P, { unit: 'inch', digits: 5 }), {}, { unit: 'inch', mix: rng(5) })), []],
         '한계로 적음': [specsOf(run(one(S), one({ ...S, marks: ed(0, { tol: undefined, value: undefined, limits: [5.95, 6.1] }) }))), []],
         '25와 25.002': [specsOf(run(one({ marks: [{ ...MARKS[2]!, value: 25 }] }), one({ marks: [{ ...MARKS[2]!, value: 25.002 }] }))), ['spec 판: location linear distance [25 mm]>[25.002 mm]']],
+        // 네 자리까지 같아도 긴 치수에서는 0.5 mm 가까이 다를 수 있다
+        '긴 치수의 작은 차이': [specsOf(run(one({ marks: [{ ...MARKS[2]!, value: 1008 }] }), one({ marks: [{ ...MARKS[2]!, value: 1007.500019 }] }))), ['spec 판: location linear distance [1008 mm]>[1007.500019 mm]']],
+        '긴 치수의 작은 차이(인치로)': [specsOf(run(one({ marks: [{ ...MARKS[2]!, value: 2400, tol: undefined }] }), one({ marks: [{ ...MARKS[2]!, value: 2399.54, tol: undefined }] }, P, { unit: 'inch', digits: 2 }))), ['spec 판: location linear distance [2400 mm]>[94.47 in]']],
+        '긴 치수를 인치 둘째 자리로': [specsOf(run(one({ marks: [{ ...MARKS[2]!, value: 2400, tol: undefined }] }), one({ marks: [{ ...MARKS[2]!, value: 2400, tol: undefined }] }, P, { unit: 'inch', digits: 2 }))), []],
         'inch로 적고 공차를 바꿈': [specsOf(run(one(S), one({ ...S, marks: ed(0, { tol: [-0.05, 0.2] }) }, P, { unit: 'inch', digits: 4 }))), ['spec 판: size diameter 공차 [+0.1/-0.05 mm]>[+0.0079/-0.002 in]']],
         '색 반올림': [specsOf(run(one({ colors: { 위: [0.501961, 0, 0] } }), one({ colors: { 위: [0.5, 0, 0] } }))), []],
       }),

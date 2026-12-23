@@ -90,7 +90,8 @@ function numberOf(sign: string, raw: string, unit: string): Num {
 /**
  * 같은 값인지: 상대 차 2e−7까지이거나, 한쪽이 다른 쪽을 제 소수 자리로 반올림해 적은 것. 뒤의 것은 아주 가까울 때만(0.5 µm와 1% 안).
  * 단위가 다르거나 한쪽이 일곱 자리 넘게 적혀 단위를 바꾼 값으로 보이면 0.01 mm와 2% 안(0.05 mm를 0.002 in으로 적는다)이거나 넷째 유효 숫자까지 같을 때.
- * 25와 25.002, 0.1과 0.05는 다른 값이다
+ * 넷째 자리까지 같아도 인치 소수 둘째 자리(단위가 같으면 셋째 자리)의 반올림보다 크게 다르면 다른 값이다 — 1008과 1007.500019, 2400 mm와 94.47 in.
+ * 25와 25.002, 0.1과 0.05도 다른 값이다
  */
 export function sameNumber(x: Num, y: Num): boolean {
   const [ux, uy] = [UNITS.get(x.unit), UNITS.get(y.unit)];
@@ -101,7 +102,7 @@ export function sameNumber(x: Num, y: Num): boolean {
   const most = Math.max(Math.abs(a), Math.abs(b));
   if (d <= 2e-7 * most) return true;
   const round = (c: Num, kc: number, f: Num, mf: number): boolean =>
-    Math.abs(mf / kc - c.v) <= 0.5000001 * 10 ** -c.places && (kx !== ky || f.digits >= 7 ? c.digits >= 4 || (d <= 0.01 && d <= 0.02 * most) : d <= 5e-4 && d <= 0.01 * most);
+    Math.abs(mf / kc - c.v) <= 0.5000001 * 10 ** -c.places && (kx !== ky || f.digits >= 7 ? (c.digits >= 4 && d <= (kx !== ky ? 0.13 : 0.013)) || (d <= 0.01 && d <= 0.02 * most) : d <= 5e-4 && d <= 0.01 * most);
   return round(x, kx, y, b) || round(y, ky, x, a);
 }
 /** 글을 수와 나머지로. ±는 두 한계로 푼다 */
