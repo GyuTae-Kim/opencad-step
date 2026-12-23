@@ -22,10 +22,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stepToScene, type StepMeta } from '../src/index';
 import { ConeSurface } from '../src/surfaces';
-import { BASE, diff, type Form, type Got, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, PROJ, read, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
+import { BASE, diff, type Form, type Got, type M, mulMM, offsetInward, offsetOutward, offsetTrimmed, PROFILE, PROJ, read as readOnce, reverseSwept, reverseTrim, rot, type Seg, turnedText, type Turn, VOLUME, Writer } from './sameForms';
 import { cube, r, StepText, type P3 } from './stepText';
 
 const TURNS: readonly Turn[] = ['seam', 'halves', 'quarters'];
+/** 같은 글은 한 번만 읽는다(기준 글을 여러 시험이 함께 쓴다). 읽은 값은 고치지 않는다 */
+const had = new Map<string, Got>();
+const read = (text: string): Got => {
+  let got = had.get(text);
+  if (!got) had.set(text, (got = readOnce(text)));
+  return got;
+};
 /** 다른 짝만 「이름: 다른 점」으로 */
 const differ = (list: [string, string[]][]): string[] => list.filter(([, d]) => d.length).map(([n, d]) => `${n}: ${d.join(' ; ')}`);
 
@@ -80,18 +87,23 @@ describe('513차 ② 축에 닿는 면을 회전 곡면 · 유리 B-스플라인
     구: [{ a: [0, -3], b: [0, 3], c: [0, 0] }],
     '구 띠(극점 없음)': [{ a: [0, -1], b: [h, -1] }, { a: [h, -1], b: [h, 1], c: [0, 0] }, { a: [h, 1], b: [0, 1] }],
   };
+  const FORMS = [['revolve', 'basic'], ['revolve', 'nurbs'], ['revolve', 'trimParam'], ['nurbs', 'basic'], ['nurbs', 'nurbs']] as const;
+  /** 입체 · 둘레 나눔 · 꼴 · 뒤집음의 모든 조합(180) 가운데 절반: 네 축의 어느 셋을 골라도 짝이 모두 나온다 */
+  const PLAN = Object.keys(BODY).flatMap((name, b) => TURNS.flatMap((turn, t) => FORMS.flatMap(([surf, curve], k) => [false, true].filter((_, f) => (b + t + k + f) % 2 === 0).map((flipSurf) => ({ name, turn, form: `${surf} ${curve}`, surf, curve, flipSurf })))));
+  it('견주는 조합: 네 축 가운데 어느 셋을 골라도 짝이 모두 든다', () => {
+    const axes = [Object.keys(BODY).length, TURNS.length, FORMS.length, 2];
+    const at = PLAN.map((p) => [p.name, p.turn, p.form, p.flipSurf]);
+    expect(at.length).toBe(90);
+    for (let skip = 0; skip < 4; skip++) expect(new Set(at.map((x) => x.filter((_, i) => i !== skip).join())).size, `축 ${skip}을 뺀 셋`).toBe(axes.filter((_, i) => i !== skip).reduce((n, k) => n * k, 1));
+  });
   it.each(Object.keys(BODY))('%s', (name) => {
     const p = BODY[name]!;
     const list: [string, string[]][] = [];
     for (const turn of TURNS) {
       const ref = read(turnedText(p, { turn }));
       expect([ref.failed, ref.closed, ref.warnings], turn).toEqual([0, '닫힘', []]);
-      for (const surf of ['revolve', 'nurbs'] as const)
-        for (const flipSurf of [false, true])
-          for (const curve of ['basic', 'nurbs', 'trimParam'] as const) {
-            if (surf === 'nurbs' && curve === 'trimParam') continue;
-            list.push([`${turn} ${surf}${flipSurf ? ' 거꾸로' : ''} 곡선 ${curve}`, diff(ref, read(turnedText(p, { turn, surf, flipSurf, curve, phase: curve === 'nurbs' ? 0.5 : 0 })))]);
-          }
+      for (const { form, surf, curve, flipSurf } of PLAN.filter((x) => x.name === name && x.turn === turn))
+        list.push([`${turn} ${form}${flipSurf ? ' 거꾸로' : ''}`, diff(ref, read(turnedText(p, { turn, surf, flipSurf, curve, phase: curve === 'nurbs' ? 0.5 : 0 })))]);
     }
     expect(differ(list)).toEqual([]);
   }, 60_000);
@@ -432,10 +444,12 @@ describe('514차 ① 원뿔을 띄운 곡면 · ② 거꾸로 자른 곡선 · �
 
   // 전: 쓸린 곡선의 sense_agreement · 자른 곡면의 usense · vsense를 보지 않아 열린 껍질이 뒤집혀 그려지고(부피 부호 반대), 닫힌 껍질도
   // 구 · 꼭짓점 둘 등에서 면이 건너편으로 가거나 뒤집혔다(반쪽 구 넓이 84.7 → 197.7)
+  // 감싸는 꼴 둘은 번갈아 준다(입체 · 둘레 나눔 · 감쌈의 어느 둘을 골라도 짝이 모두 나온다). 자른 곡면까지 보는 단면만 둘 다
   it.each(Object.keys(TURNED))('② %s: 쓸린 곡선을 거꾸로 자름', (name) => {
     const list: [string, string[]][] = [];
-    for (const turn of TURNS)
-      for (const wrap of WRAPS) {
+    for (const [n, turn] of TURNS.entries())
+      for (const [k, wrap] of WRAPS.entries()) {
+        if (name !== '단면' && (Object.keys(TURNED).indexOf(name) + n + k) % 2) continue;
         const t = turnedText(TURNED[name]!, { turn, surf: 'revolve', curve: 'trimParam', wrap });
         list.push([`${turn} ${wrap} 회전`, diff(read(t), read(reverseSwept(t, 'SURFACE_OF_REVOLUTION')), { open: true })]);
         if (name !== '단면') continue;
