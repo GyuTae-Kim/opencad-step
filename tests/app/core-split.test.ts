@@ -103,8 +103,9 @@ describe('코어 나눠 받기', () => {
     // 557차: 구멍 표(holesview.ts)와 부품을 더한 뒤 보기 잇기(addedto.ts)도 그 조각에만 — 첫 화면 JS 밖
     for (const m of ['src/app/holesview.ts', 'src/app/addedto.ts']) expect(files.has(join(ROOT, m)), m).toBe(false);
     // 558차: 고른 면의 값(faces · measure)과 여러 면 고르기(facepick)도 — 앱 입구에서 닿지 않아 첫 화면 JS가 약 2.5 KB(gzip) 줄었다. 윤곽 DXF는 내보내기 조각에
-    for (const m of ['faces', 'measure', 'facepick', 'facefacts', 'facedxf', 'outline', 'dxf']) expect(files.has(join(ROOT, `src/app/${m}.ts`)), m).toBe(false);
-    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./addedto', './aim', './bom', './ctxmenu', './docmake', './edges', './entpick', './facepick', './faces', './filename', './gpucontext', './hipaint', './holesview', './imagedlg', './infoview', './keynav', './keysnap', './looks', './measure', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
+    // 560차: 단면 성질의 셈(sectionprops)은 내보내기 조각, 보이기(sectionview)는 이 조각
+    for (const m of ['faces', 'measure', 'facepick', 'facefacts', 'facedxf', 'outline', 'dxf', 'sectionprops', 'sectionview']) expect(files.has(join(ROOT, `src/app/${m}.ts`)), m).toBe(false);
+    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./addedto', './aim', './bom', './ctxmenu', './docmake', './edges', './entpick', './facepick', './faces', './filename', './gpucontext', './hipaint', './holesview', './imagedlg', './infoview', './keynav', './keysnap', './looks', './measure', './opennotice', './panelview', './picklist', './pmiview', './propsview', './sectionbar', './sectionview', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
     // 66차: 부품 겉모습 걸기(looks.ts LookSync)도 그 조각에만 — 앱은 뷰어를 만든 뒤 조각에서 만들고, 반투명 보기 판정(translucentView)은 doc.ts에서
     expect(files.has(join(ROOT, 'src/app/looks.ts'))).toBe(false);
     expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, \{/);

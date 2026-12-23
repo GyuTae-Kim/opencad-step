@@ -545,6 +545,7 @@ describe('146차: 막대(input range)의 화면 읽기 값 — 속 수 대신 �
       tweakTool: null,
       hostEl: document.createElement('div'),
       toolbar: { refresh: () => {} },
+      syncMarks: () => {},
       // 앱 setExplode처럼: 문서의 분해 정도를 바꾸고 막대를 맞춘다
       setExplode: (k: number) => {
         doc.explode = k;

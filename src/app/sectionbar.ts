@@ -18,6 +18,8 @@ export interface SectionBarHost {
   setSectionAxis(axis: SectionAxis | null): void;
   /** 자른 자리의 윤곽을 DXF 파일로(559차) */
   saveSectionDxf?(): Promise<void>;
+  /** 자른 자리의 넓이 · 도심 · 단면 2차 모멘트(560차) */
+  sectionProps?(): Promise<void>;
   /** 알림 칸(155차 — 숫자 칸이 받지 않는 값) */
   toast?(msg: string, kind: 'warn', ms: number): void;
 }
@@ -73,11 +75,16 @@ export class SectionBar {
     this.flipBtn.addEventListener('click', () => host.viewerRef?.flipSection());
     const dxf = h('button', { type: 'button', class: 'icon-btn section-dxf', title: '자른 자리의 윤곽을 실제 크기 DXF로 저장', 'aria-label': '단면 윤곽 DXF로 저장' }, 'DXF');
     dxf.addEventListener('click', () => void host.saveSectionDxf?.());
+    // 560차: 휴대폰은 막대 둘째 줄이 꽉 차 도구 막대 「단면」 메뉴에서만(styles.css)
+    const props = h('button', { type: 'button', class: 'icon-btn section-props', title: '자른 자리의 넓이·도심·단면 2차 모멘트를 셈해 속성 탭에 보입니다', 'aria-label': '단면 성질' });
+    // I형강 단면
+    props.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16v4.4h-5.6v8.2H20v4.4H4v-4.4h5.6V7.9H4Z" fill="currentColor" fill-opacity=".25"/></svg>';
+    props.addEventListener('click', () => void host.sectionProps?.());
     const close = h('button', { type: 'button', class: 'icon-btn', title: '단면 끄기', 'aria-label': '단면 끄기' });
     close.append(icon('close', 16));
     close.addEventListener('click', () => host.setSectionAxis(null));
     const value = h('span', { class: 'section-val' }, this.label, this.num, this.unit);
-    this.el = h('div', { class: 'section-bar', role: 'group', 'aria-label': '단면 보기', hidden: true }, icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close);
+    this.el = h('div', { class: 'section-bar', role: 'group', 'aria-label': '단면 보기', hidden: true }, icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, dxf, close);
 
     // 3D 보기 위 손잡이: 끌어 평면을 법선 방향으로 옮긴다. 187차(WCAG 4.1.2): 키도 Tab 멈춤도 없이 끌기만 받아 값 없는 조작 못 하는 slider로 읽혔다 —
     // 같은 값은 위 밀대(키·이름·값 글 — 146차)·숫자 칸이 나르니 끌기 덧그림(조준 십자선·분해 거리 글상자 꼴)처럼 꾸밈으로 숨기고 초점도 받지 않는다

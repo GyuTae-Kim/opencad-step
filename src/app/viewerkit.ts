@@ -75,6 +75,9 @@ export { CUBE_FACES } from 'opencad-viewer3d/viewcube';
 export { pmiTypeLabel, pmiView, semanticLabel } from './pmiview';
 export { propsView } from './propsview';
 export { SectionBar } from './sectionbar';
+export { holeMarks, holesFollow, holesTagged } from './holesview';
+// 560차: 단면 성질 묶음과 3D의 도심 · 축(sectionview.ts — 셈 sectionprops.ts는 내보내기 조각)
+export { openSheet, sheetMarks, showSheet, staleSheet } from './sectionview';
 export { guideSnapLabel, straightEdgeFilter } from './trackdir';
 export { groupGrid, releaseHold, treeView } from './treeview';
 export { holdUpload, sceneUpload, uploadOptions } from './upload';

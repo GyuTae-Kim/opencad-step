@@ -18,6 +18,7 @@ import { fmtCount } from './format';
 import { composing } from './keys';
 import { densityText, nodePath, partRows, type PropRow } from './partinfo';
 import { compared, comparedPoint, placed } from './validation';
+import { sheetView } from './sectionview';
 import { accuracyText, inertiaText, MATERIALS, massText, meshNodes, physProps } from './physics';
 
 /** 속성 탭의 물리 속성 묶음(질량 속성 적분 진행에 따라 그것만 고친다 — panel.ts onProps) */
@@ -59,6 +60,9 @@ const loneId = (d: StepDoc): string | null => (d.items?.ids.length === 1 ? d.ite
 /** 속성 탭 본문: 본문에 차례로 붙일 묶음들과 그 안의 물리 속성 묶음(선 형상 몸체 안내면 null) */
 export function propsView(d: StepDoc, host: PanelHost): { els: HTMLElement[]; phys: PhysView | null } {
   const els: HTMLElement[] = [];
+  // 560차: 켜 둔 단면의 성질을 셈했으면 맨 위에
+  const cut = sheetView(d, host);
+  if (cut) els.push(cut);
   const pid = loneId(d);
   // 속성을 보일 나무 마디: 나무에서 고른 마디, 아니면 고른 형상 하나가 든 마디
   const key = d.selKey ?? (pid ? productKeyOf(d.products, pid) : null);

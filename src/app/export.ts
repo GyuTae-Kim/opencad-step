@@ -17,6 +17,8 @@ export { imageFileName } from './filename';
 export { faceDxf } from './facedxf';
 // 559차: 켜 둔 단면의 자른 자리 윤곽 DXF
 export { sectionDxf } from './sectiondxf';
+// 560차: 켜 둔 단면의 성질(넓이 · 도심 · 단면 2차 모멘트)
+export { sectionProps } from './sectionprops';
 // 556차: GLB(색 · 조립 구조까지)
 export { glbNotes, meshesToGlb } from './glb';
 export { imageSizeLabel } from './format';

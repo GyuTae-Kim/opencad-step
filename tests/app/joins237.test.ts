@@ -256,7 +256,8 @@ const JOINS: Record<string, number> = {
   "app/measure.ts tmpl ' · '": 2,
   // 둠: 패널 아래 띠·간섭 요약·레이어 이름 버튼 말풍선(사전 안 틀 셋 — 「 · #번호 · 선분 N」·「 · #번호 · 삼각형 N」·「 · N개」, 아래 (다) ` · ` 꼴), 스냅 짝 화살표. 뺌: 간섭 검사 진행 「N / M」
   "app/holesview.ts piece ' · '": 2,
-  "app/holesview.ts tmpl ' ('": 4,
+  // 560차: 자리 CSV 머리 줄의 「X (mm)」 4 → 5
+  "app/holesview.ts tmpl ' ('": 5,
   "app/holesview.ts tmpl ' / '": 1,
   "app/holesview.ts tmpl ' · '": 1,
   // 558차: 고른 면들의 종류별 수 · 넓이 합과 원뿔의 전체 각 · 양 끝 지름 8 → 10
@@ -281,6 +282,11 @@ const JOINS: Record<string, number> = {
   "app/propsview.ts tmpl ' · '": 2,
   // 뺌: CSS transform
   "app/sectionbar.ts tmpl ', '": 1,
+  // 둠: 단면 성질(560차) — 부품 고르기 칸 「이름 · 바디 2 · 넓이」와 축 「x = +X · y = +Z」, CSV 이름 칸(파일 이름 사이), 뺌: CSV 머리 줄의 단위 「 (mm²)」
+  "app/sectionview.ts join ' · '": 1,
+  "app/sectionview.ts piece ' · '": 1,
+  "app/sectionview.ts tmpl ' ('": 2,
+  "app/sectionview.ts tmpl ' · '": 5,
   // 둠: 스냅 이름 「잠근 X축 · 모서리 위」·「… · 잠금」
   "app/snap.ts tmpl ' · '": 3,
   // 셈 밖 꼴: 단면 윤곽 DXF 파일 안의 영어 설명 줄 「OpenCAD STEP section: …」(파일 글 — 화면 글이 아니다, 559차)
@@ -332,11 +338,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 557차: 구멍 표 — 줄 밑 낱말 사이(piece 2), CSV 머리 단위 · 단의 각(tmpl 「 (」 4), 찾는 수(「 / 」 1), 이름표(「 · 」 1) 138 → 146
   // 558차: 고른 면들의 값(piece 3) 146 → 149
   // 559차: 측정 기록의 두 면 사이 값과 단면 윤곽 DXF의 설명 줄(tmpl 2) 149 → 151
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 151자리(piece 29·join 30·tmpl 92), 새 자리는 판정과 함께 표에', () => {
+  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 161자리(piece 30·join 31·tmpl 100), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([29, 30, 92]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([30, 31, 100]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

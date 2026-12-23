@@ -23,7 +23,7 @@ export type Seg =
   | { kind: 'conic'; c: P2; u: P2; v: P2; t0: number; t1: number }
   | { kind: 'spline'; degree: number; knots: number[]; ctrl: [number, number, number][] };
 export type Conic = Extract<Seg, { kind: 'conic' }>;
-type Spline = Extract<Seg, { kind: 'spline' }>;
+export type Spline = Extract<Seg, { kind: 'spline' }>;
 
 export interface Loop {
   segs: Seg[];
@@ -110,17 +110,17 @@ export function flip(s: Seg): Seg {
   return { ...s, knots: k.map((v) => sum - v).reverse(), ctrl: s.ctrl.slice().reverse() };
 }
 
-const curveOf = (s: Spline): NurbsCurve => new NurbsCurve(s.degree, Float64Array.from(s.knots), s.ctrl.map(([x, y]): V3 => [x, y, 0]), s.ctrl.map((q) => q[2]));
+export const curveOf = (s: Spline): NurbsCurve => new NurbsCurve(s.degree, Float64Array.from(s.knots), s.ctrl.map(([x, y]): V3 => [x, y, 0]), s.ctrl.map((q) => q[2]));
 
 // 가우스–르장드르 8점([−1, 1])
-const GX = [0.1834346424956498, 0.525532409916329, 0.7966664774136267, 0.9602898564975363];
-const GW = [0.362683783378362, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
+export const GX = [0.1834346424956498, 0.525532409916329, 0.7966664774136267, 0.9602898564975363];
+export const GW = [0.362683783378362, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
 
 /**
  * 559차: 거의 꺾인 유리 2차 베지에(원뿔 꼭짓점 곁을 자른 쌍곡선 — 가운데 무게가 크다)는 매개변수가 두 끝에 몰려 고른 표본으로 셀 수 없다. 어깨점에서 반씩 나눠 무게를 1 가까이로.
  * 나눌 것이 없으면 null
  */
-function halves(s: Spline): [Spline, Spline] | null {
+export function halves(s: Spline): [Spline, Spline] | null {
   const [a, m, b] = s.ctrl as [[number, number, number], [number, number, number], [number, number, number]];
   if (s.degree !== 2 || s.ctrl.length !== 3 || a[2] !== 1 || b[2] !== 1 || !(m[2] > 1.5)) return null;
   const w = m[2];

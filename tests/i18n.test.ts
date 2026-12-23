@@ -99,7 +99,7 @@ describe('language URLs and UI presentation', () => {
   it('keeps CAD homonyms, negations and one term per concept in every catalog (56th review)', () => {
     const codes = ['en', 'ja', 'zh-CN', 'de'];
     // [한국어 열쇠에 든 말, 언어(*는 넷 다), 있어야 할 말(없으면 null), 없어야 할 말] — 56차 점검에서 찾은 오역·들쭉날쭉한 용어
-    const rules: [string, string, RegExp | null, RegExp][] = [
+    const rules: [string, string, RegExp | null, RegExp | null][] = [
       // 동음이의: 고름(고른 것)→고름(膿), 풀다(압축)→풀(草·Zellstoff·泵), 쪽(side)→쪽(page), 정의역→正義駅, 세다(count)→세다(強い),
       // 외(그 밖)→바깥, 맞는(matching)→옳은, 자리 이름(instance)→자리 표시(placeholder)·레이아웃, 무늬(texture)→무늬(pattern), 법선→보통,
       // 핀(pin)→압정·전자 핀, 원환→Tron, 엔티티→기업, 그물(mesh)→그물(net)·격자, 넘기다(hand over)→합격·책장 넘기기, 합성(synthetic)→작곡·복합,
@@ -136,6 +136,15 @@ describe('language URLs and UI presentation', () => {
       ['단면', 'en', /[Ss]ection/, /Cross/],
       ['단면', 'de', /Schnitt/, /Querschnitt/],
       ['단면', 'zh-CN', /剖/, /截面/],
+      // 560차: 단면 성질(자른 자리의 넓이 · 모멘트)은 재료 역학의 단면이라 독일어 Querschnitt · 중국어 截面이다(위 셋은 보기를 자르는 단면 — STRENGTH 열쇠는 뺀다)
+      ['단면 성질', 'en', /section properties/i, /Cross/],
+      ['단면 성질', 'ja', /断面特性/, null],
+      ['단면 성질', 'de', /Querschnittswerte/, null],
+      ['단면 성질', 'zh-CN', /截面特性/, null],
+      ['단면 2차 모멘트', 'en', /[Ss]econd moments? of area/, null],
+      ['단면 2차 모멘트', 'ja', /断面二次モーメント/, null],
+      ['단면 2차 모멘트', 'de', /trägheitsmoment/, /Massenträgheit/],
+      ['단면 2차 모멘트', 'zh-CN', /惯性矩/, /转动惯量/],
       ['조립', 'ja', /アセンブリ/, /組立|組み立て/],
       ['조립', 'de', /[Bb]augruppe/, /Assembly|Montage/],
       ['ZIP 항목', 'en', /entry/, /\bitem\b/],
@@ -156,12 +165,13 @@ describe('language URLs and UI presentation', () => {
       // 「Triangulating curved surfaces」, 끝 알림만 「Re-tessellated」였다)
       ['삼각화', 'en', /[Tt]riangul/, /[Tt]essellat/],
     ];
+    const STRENGTH = /단면 (?:성질|계수|(?:2차|상승) 모멘트)|단면의 축|^도심\(단면|축은 단면에서/;
     for (const [term, lang, need, ban] of rules)
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {
-          if (!key.includes(term)) continue;
+          if (!key.includes(term) || (term === '단면' && STRENGTH.test(key))) continue;
           if (need) expect(value, `${code}: ${key}`).toMatch(need);
-          expect(value, `${code}: ${key}`).not.toMatch(ban);
+          if (ban) expect(value, `${code}: ${key}`).not.toMatch(ban);
         }
     // 열쇠와 상관없이 나오면 안 되는 말: 구(球)를 구역으로, 칸을 커널·거르다를 여과로, 초(second)를 둘째(第二)로, 보이지 않는 글자
     for (const code of codes)
@@ -390,7 +400,8 @@ describe('language URLs and UI presentation', () => {
         if (/다$/.test(key) && !tailDotKnown.has(key)) expect(value, `${code}: ${key}`).not.toMatch(/[.。]$/);
         // 원문의 수(60MB·4096·20배 등)는 그대로(검색 제목의 "3D"만 뺀다)
         if (key !== 'OpenCAD 무료 STEP 뷰어 | STP·STEP 3D 모델 열기')
-          for (const n of key.replace(/\{\d+\}/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
+          // 「단면 2차 모멘트」의 2는 이름의 일부(560차 — second moment of area · 断面二次モーメント · 惯性矩)
+          for (const n of key.replace(/\{\d+\}|2차(?= 모멘트)/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
       }
   });
   it('keeps one colon, comma and key-text bracket form per UI bundle in Chinese and Japanese (235th)', () => {

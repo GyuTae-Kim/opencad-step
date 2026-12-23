@@ -102,7 +102,7 @@ const ROWS: Row[] = [
     heard: 'status',
     // 288차: 열기 끝 알림도 say로(children 2 → 1·say 1), say는 글을 span으로 넣고 한 번 그린 뒤 읽게(dom.ts hearLate — 같은 글을 다시 알려도 읽힘)
     // 475차: refreshBar가 띠 글 조각(노드)을 say로(say 1 → 2 — 넓은 화면·마우스·패널 닫힘의 고른 면·부품 결과, 만든 글이 바뀔 때만 — selectlive475)
-    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 2, 'src/app/holesview.ts say': 1 },
+    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 2, 'src/app/holesview.ts say': 1, 'src/app/sectionview.ts say': 1 },
     proof: [
       [APP, /private readonly sayEl = h\('div', \{ class: 'sr-only', role: 'status' \}\);/],
       // 482차: say 둘째 인자 dlg — 모달 상자가 열렸으면 상자 안 알림 칸(dialog.ts dialogSay)에도 사본, 다시 삼각화 열기 끝은 거짓(알림 상자 사본 하나만 — dialogsay482)
@@ -361,7 +361,7 @@ const ROWS: Row[] = [
     what: '꾸밈 SVG·h() 도우미·패널 비우기',
     kind: '정적',
     heard: 'out',
-    sites: { [`${DOM} text`]: 1, [`${DOM} html`]: 2, [`${BAR} html`]: 1, [`${SECT} html`]: 1, ['src/app/aim.ts html']: 1, [`${PANEL} html`]: 3 },
+    sites: { [`${DOM} text`]: 1, [`${DOM} html`]: 2, [`${BAR} html`]: 1, [`${SECT} html`]: 2, ['src/app/aim.ts html']: 1, [`${PANEL} html`]: 3 },
     proof: [[DOM, /else if \(k === 'text'\) el\.textContent = String\(v\);/]],
   },
   {
@@ -469,7 +469,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 481차: 모달 상자 안 알림 칸(L1 — dialog.ts role +1·children +1) — 80 → 82·표 35 그대로
   // 557차: 구멍 표의 오류 줄(L8)과 결과 수 알림(L1 꼴 — say) 83 → 85
   // 492차: 문맥 잃은 동안 인쇄용 한 줄(N16 — gpucontext.ts text +1, 같은 글은 알림 칸이) — 82 → 83·표 35 → 36
-  it('src의 상태 글 쓰는 꼴 여섯 85자리가 파일·꼴마다 표 36줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 5·둔 것 1·셈 밖 17', () => {
+  // 560차: 단면 성질 — 셈한 넓이 알림(L2 — say)과 막대 단추의 그림(N16 — html) 85 → 87
+  it('src의 상태 글 쓰는 꼴 여섯 87자리가 파일·꼴마다 표 36줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 13·같은 글을 다른 칸이 5·둔 것 1·셈 밖 17', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -480,7 +481,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([36, 85]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([36, 87]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
@@ -517,15 +518,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 556차: 부품이 모두 다른 파일에 있는 조립 · 모자란 부품이 아닌 파일 · 함께 공유한 파일을 찾지 못함(timing243 A9·W6·W7)을 더해 90 → 93(띄우는 자리 89 + 넘기는 자리 4)
   // 557차: 구멍 표 CSV 저장 안내(I3)를 더해 93 → 94(띄우는 자리 90 + 넘기는 자리 4)
   // 558차: 면 윤곽 DXF의 저장 안내 · 저장하지 않는 까닭(I3)을 더해 94 → 96(띄우는 자리 92 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 96(띄우는 자리 92 + 넘기는 자리 4)', () => {
+  // 560차: 단면이 지나는 보이는 부품이 없음(timing243 I3)을 더해 96 → 97(띄우는 자리 93 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 97(띄우는 자리 93 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(96);
+    expect(n).toBe(97);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([23, 92, 19, 73]);');
+    expect(t243).toContain('.toEqual([23, 93, 19, 74]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

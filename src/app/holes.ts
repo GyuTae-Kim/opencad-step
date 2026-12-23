@@ -4,6 +4,8 @@
  * - 벽: 법선이 축을 보는 원기둥 면(바깥 원기둥 · 보스는 반대)을 같은 축 · 반지름끼리 이은 것. 벽 테두리 고리 가운데 축을 한 바퀴 도는 것이 둘이면 구멍 벽이다 —
  *   필렛 · 반원 홈 · 장원 끝은 한 바퀴가 아니라 구멍이 아니고, 반 바퀴를 넘게 감싼 벽은 세지 않은 자리(side)로 알린다.
  *   559차: 돌린 직선 · 민 원 · 유리 B-스플라인으로 적힌 원기둥도 벽이고(면 표 like 칸), 벽 끝에서 끝까지 키 홈이 난 구멍은 홈을 사이에 둔 호들을 한 고리로 쳐서 센다
+ *   560차: 벽이 끊긴 자리를 나란한 다른 구멍의 벽이 막고 있으면(겹쳐 뚫은 구멍) 저마다 한 구멍이다. 빈 틈 하나하나가 반 바퀴보다 좁을 때만 — 장원 · 타원꼴 주머니의 둥근 끝이 아니다.
+ *   중간에서 멈춘 키 홈은 온전한 벽의 고리에 난 틈으로 읽어 폭과 길이를 단으로 적는다
  * - 끝: 벽 끝 고리에서 같은 축 면(계단 평면 · 원뿔 · 둥근 바닥)을 따라 걸어 단과 바닥을 읽는다. 이웃이 축 쪽으로 닫히면 바닥, 바깥으로 벌어지면 열린 끝
  * - 하나로 세기: 단이 여럿이어도 이어진 것은 한 구멍이고, 다른 구멍이 가로질러 끊은 같은 축 · 같은 지름 벽은 잇는다(빈 곳 · 홈을 사이에 둔 두 벽은 따로)
  * - 깊이: 여는 면에서 지름이 온전한 벽 끝까지(바닥 원뿔은 뺀다). 모서리를 둥글린 평평한 바닥이면 바닥까지(559차). 면이 기울었으면 가장 긴 쪽. 원 · 기운 평면의 타원은 식으로, 그 밖의 테두리는 화면 꺾은선으로(approx)
@@ -31,7 +33,7 @@ export interface HoleShape {
   edgeNames: readonly string[];
 }
 
-/** 구멍의 단: bore 더 넓은 원기둥(깊이는 여는 면에서 단까지), sink 여는 쪽으로 벌어진 원뿔(접시 자리 · 모따기 — 꼴로는 가를 수 없다), groove 안쪽 홈(depth는 너비), key 벽 끝에서 끝까지 난 키 홈(d는 폭, n은 수) */
+/** 구멍의 단: bore 더 넓은 원기둥(깊이는 여는 면에서 단까지), sink 여는 쪽으로 벌어진 원뿔(접시 자리 · 모따기 — 꼴로는 가를 수 없다), groove 안쪽 홈(depth는 너비), key 키 홈(d는 폭, n은 수. depth는 중간에서 멈춘 홈의 길이, 끝에서 끝까지면 없다) */
 export interface HoleStep {
   kind: 'bore' | 'sink' | 'groove' | 'key';
   d: number;
@@ -47,6 +49,8 @@ export interface Hole {
   through: boolean;
   /** 열린 끝이 다른 구멍의 벽에 닿는다 */
   meets: boolean;
+  /** 나란한 다른 구멍과 겹쳐 벽(또는 카운터보어 벽) 한쪽이 트였다 */
+  overlaps?: true;
   /** 여는 면에서 지름이 온전한 벽 끝까지. 관통이면 두 여는 면 사이 */
   depth: number;
   /** 깊이나 단 치수를 화면 꺾은선에서 읽었다 */
@@ -56,6 +60,10 @@ export interface Hole {
   bottom?: 'flat' | 'cone' | 'ball' | 'other';
   /** 바닥 원뿔 전체 각(도) */
   angle?: number;
+  /** 여는 쪽의 축 위 점과 지름(그물 좌표) — 관통이면 둘, 넓은 쪽이 앞(560차: 자리 번호 · 자리 CSV) */
+  mouths: { at: [number, number, number]; d: number }[];
+  /** 앞 여는 쪽에서 밖으로 나가는 축 방향 */
+  out: [number, number, number];
   /** 면 표의 면 번호 */
   faces: number[];
 }
@@ -159,6 +167,9 @@ export function findHoles(s: HoleShape): HoleResult {
   /** 같은 자리로 볼 거리: 파일 반올림과 float32 끝자리보다 넉넉히, 지름 차이보다는 훨씬 작게 */
   const size = Math.max(len(sub(hi, lo)), 0) || 1;
   const near = (r: number): number => Math.min(size * 1e-5, r * 1e-3);
+  /** 그물에서 읽은 점의 높이 · 반지름을 견줄 때(560차): 원점에서 먼 좌표는 float32 눈금(50 m면 0.004 mm)만큼 흔들린다 */
+  const grain = [...lo, ...hi].reduce((m, v) => Math.max(m, Math.abs(v)), 0) * 2 ** -22;
+  const blur = (r: number): number => near(r) + (Number.isFinite(grain) ? grain : 0);
 
   // ── 모서리마다 양쪽 면: 꺾은선 가운데 선분 하나를 두 면의 삼각형 변과 맞춘다 ──
   const pts = new Points(ne * 4 + 1);
@@ -342,16 +353,48 @@ export function findHoles(s: HoleShape): HoleResult {
     if (!parallel(axis(g), a)) return false;
     return k === 'plane' || ((k === 'cylinder' || k === 'cone' || k === 'torus') && offAxis(base(g), o, a) <= near(r));
   };
-  /** 벽 끝에서 끝까지 홈이 난 묶음(구멍 벽 · 어귀) — 아래에서 찾는다 */
+  /** 홈이 났거나 다른 구멍과 겹쳐 끝 고리가 한 원이 아닌 묶음(구멍 벽 · 어귀) — 아래에서 찾는다. 고리는 0 · 1번이 두 끝의 호들이다 */
   const keyed = new Set<number>();
-  /** 고리에서 홈 테두리를 뺀 호들: 홈이 난 묶음에 닿은 모서리. 그런 것이 없으면 고리 그대로 */
-  const core = (loop: readonly number[]): readonly number[] => {
-    const on = keyed.size ? loop.filter((i) => keyed.has(group(sideFace[i]!)) || keyed.has(across(i))) : [];
-    return on.length ? on : loop;
+  /** 같은 축이면 같은 값: 상자 모서리에서 축까지의 벡터를 수 하나로 — 이것으로 늘어놓고 곁만 견준다 */
+  const place = (o: V3, a: V3): number => {
+    const f = radial(lo, o, a);
+    return f[0] * 0.618034 + f[1] * 0.754878 + f[2] * 0.56984;
+  };
+  const beside = size * 4e-5;
+  /** key 차례로 늘어놓은 것에서 at 곁의 것들 */
+  const around = <T extends { key: number }>(list: readonly T[], at: number): T[] => {
+    let [p, q] = [0, list.length];
+    while (p < q) {
+      const m = (p + q) >> 1;
+      if (list[m]!.key < at - beside) p = m + 1;
+      else q = m;
+    }
+    const out: T[] = [];
+    while (p < list.length && list[p]!.key <= at + beside) out.push(list[p++]!);
+    return out;
+  };
+  const sharedMade = new Map<readonly number[], { key: number; g: number; at: number[] }[]>();
+  /** 고리에서 이 축의 구멍에 닿은 호들만: 끝이 한 원이 아닌 묶음에 닿은 모서리. 그런 것이 없으면 고리 그대로 */
+  const core = (loop: readonly number[], o: V3, a: V3, r: number): readonly number[] => {
+    if (!keyed.size || keyed.has(group(sideFace[loop[0]!]!))) return loop;
+    let made = sharedMade.get(loop);
+    if (!made) {
+      const by = new Map<number, number[]>();
+      for (const i of loop) {
+        const x = across(i);
+        if (!keyed.has(x)) continue;
+        const had = by.get(x);
+        if (had) had.push(i);
+        else by.set(x, [i]);
+      }
+      made = [...by].map(([g, at]) => ({ key: place(base(g), axis(g)), g, at })).sort((x, y) => x.key - y.key);
+      sharedMade.set(loop, made);
+    }
+    return (made.length && around(made, place(o, a)).find((x) => coaxial(x.g, o, a, r))?.at) || loop;
   };
   /** 고리의 축 위 자리와 반지름. 축에 수직인 원과 축 위 가운데를 둔 타원(기운 평면)은 식으로 */
   const ring = (whole: readonly number[], o: V3, a: V3, r: number): Ring => {
-    const loop = core(whole);
+    const loop = core(whole, o, a, r);
     const q: Ring = { lo: Infinity, hi: -Infinity, r: 0, exact: true };
     const put = (z: number, rad: number): void => {
       q.lo = Math.min(q.lo, z);
@@ -376,7 +419,7 @@ export function findHoles(s: HoleShape): HoleResult {
       }
       // 원을 B-스플라인으로 적은 테두리(559차)의 높이는 양쪽 면의 식으로: 축에 수직인 평면, 그 반지름에서 만나는 같은 축 원뿔
       let z = NaN;
-      if (at(i) !== 'line' && Math.abs(offAxis(v3(E, segStart[i >> 1]! * 6), o, a) - r) <= near(r)) {
+      if (at(i) !== 'line' && Math.abs(offAxis(v3(E, segStart[i >> 1]! * 6), o, a) - r) <= blur(r)) {
         for (const g of [group(sideFace[i]!), across(i)]) {
           if (g < 0 || !['plane', 'cone'].includes(kind(g)) || !coaxial(g, o, a, r)) continue;
           z = dot(sub(base(g), o), a) + (kind(g) === 'plane' ? 0 : ((r - p1(g)) / Math.tan(p2(g))) * Math.sign(dot(axis(g), a)));
@@ -394,13 +437,13 @@ export function findHoles(s: HoleShape): HoleResult {
     return q;
   };
   /** 고리 건너편이 묶음 하나이고 그 묶음의 고리 하나와 꼭 같으면 그 묶음과 고리 */
-  const beyond = (whole: readonly number[]): { g: number; k: number } | null => {
-    const loop = core(whole);
+  const beyond = (whole: readonly number[], o: V3, a: V3, r: number): { g: number; k: number } | null => {
+    const loop = core(whole, o, a, r);
     const g = across(loop[0]!);
     if (g < 0) return null;
     const L = loops(g);
     const k = loopAt[loop[0]! ^ 1]!;
-    if (core(L[k]!).length !== loop.length) return null;
+    if (core(L[k]!, o, a, r).length !== loop.length) return null;
     return loop.every((i) => across(i) === g && loopAt[i ^ 1] === k) ? { g, k } : null;
   };
   /** 평면 묶음의 바깥 고리 번호(법선 쪽에서 볼 때 반시계로 도는 넓이가 양수인 것) */
@@ -424,6 +467,21 @@ export function findHoles(s: HoleShape): HoleResult {
     return k;
   };
 
+  /** 평면 묶음의 고리 가운데 이 축의 회전면에 닿은 것들 */
+  const doorsMade = new Map<number, { key: number; j: number }[]>();
+  const doors = (g: number, o: V3, a: V3): number[] => {
+    let made = doorsMade.get(g);
+    if (!made) {
+      made = loops(g)
+        .flatMap((l, j) => [...new Set(l.map(across))].flatMap((x) => (x >= 0 && ['cylinder', 'cone', 'torus', 'sphere'].includes(kind(x)) ? [{ key: place(base(x), kind(x) === 'sphere' ? axis(g) : axis(x)), j }] : [])))
+        .sort((x, y) => x.key - y.key);
+      doorsMade.set(g, made);
+    }
+    return [...new Set(around(made, place(o, a)).map((x) => x.j))];
+  };
+  /** 나란한 다른 구멍과 겹친 벽 */
+  const overlapped = new Set<number>();
+
   // ── 벽 끝에서 같은 축 면을 따라 걷기 ──
   const walk = (wall: number, start: number, o: V3, a: V3, dir: 1 | -1): End => {
     const parts: Part[] = [];
@@ -436,7 +494,7 @@ export function findHoles(s: HoleShape): HoleResult {
     const end = (type: End['type'], cap = -1, meets: number[] = []): End => ({ type, parts, meets, cap });
     for (;;) {
       const loop = loops(g)[k]!;
-      const nb = beyond(loop);
+      const nb = beyond(loop, o, a, r);
       if (nb && !seen.has(nb.g) && coaxial(nb.g, o, a, r)) {
         seen.add(nb.g);
         const L = loops(nb.g);
@@ -445,8 +503,8 @@ export function findHoles(s: HoleShape): HoleResult {
           /** 평면의 다른 고리 가운데 같은 축 회전면으로 이어지는 것 */
           const on = (j: number): { g: number; k: number } | null => {
             if (j < 0 || j === nb.k) return null;
-            const x = beyond(L[j]!);
-            return x && kind(x.g) !== 'plane' && coaxial(x.g, o, a, r) && once(L[j]!, o, a) ? x : null;
+            const x = beyond(L[j]!, o, a, r);
+            return x && kind(x.g) !== 'plane' && coaxial(x.g, o, a, r) && (keyed.has(x.g) || once(L[j]!, o, a)) ? x : null;
           };
           let next = -1;
           if (wider) {
@@ -456,7 +514,7 @@ export function findHoles(s: HoleShape): HoleResult {
             if (!x || !inward(x.g)) return end('open');
             next = j;
           } else {
-            next = L.findIndex((_, j) => on(j));
+            next = doors(nb.g, o, a).find((j) => on(j)) ?? -1;
             if (next < 0) return end('flat', nb.g);
             if (!inward(on(next)!.g)) return end('ring', nb.g);
           }
@@ -468,6 +526,8 @@ export function findHoles(s: HoleShape): HoleResult {
         }
         if (inward(nb.g)) {
           const t = turns(nb.g, o, a);
+          // 겹친 구멍이 드릴 끝의 뾰족한 데를 깎아 먹은 원뿔 바닥은 축을 돌지 않는다
+          if (!t.length && kind(nb.g) === 'cone' && overlapped.has(g)) return end('cone', nb.g);
           if (!t.includes(nb.k) || t.length > 2) return end('unsure');
           if (t.length === 1) return end(kind(nb.g) === 'cone' ? 'cone' : kind(nb.g) === 'sphere' ? 'ball' : 'other', nb.g);
           const next = t[0] === nb.k ? t[1]! : t[0]!;
@@ -521,8 +581,8 @@ export function findHoles(s: HoleShape): HoleResult {
   // ── 벽 끝에서 끝까지 홈(키 홈)이 난 구멍(559차): 홈을 사이에 둔 호들을 한 고리로 친다 ──
   /** 축에 수직인 두 높이의 호들(모서리 쪽)과 그 자리 */
   type Band = { z: number; at: number[] };
-  /** 묶음들의 가장 긴 고리에서 호들을 높이로 가른다. 높이가 둘이 아니면 null */
-  const bands = (list: readonly number[], o: V3, a: V3, e: number): [Band, Band] | null => {
+  /** 묶음들의 가장 긴 고리에서 호들을 높이로 가른다. [아래, 위] — 높이가 둘이 아니면 null, ends면 사이의 높이는 버린다 */
+  const bands = (list: readonly number[], o: V3, a: V3, e: number, ends = false): [Band, Band] | null => {
     const out: Band[] = [];
     for (const g of list) {
       let best: Band[] = [];
@@ -548,10 +608,13 @@ export function findHoles(s: HoleShape): HoleResult {
       for (const b of best) {
         const had = out.find((x) => Math.abs(x.z - b.z) <= e);
         if (had) had.at.push(...b.at);
-        else if (out.push(b) > 2) return null;
+        else if (out.push(b) > 2 && !ends) return null;
       }
     }
-    return out.length === 2 ? (out as [Band, Band]) : null;
+    if (out.length < 2) return null;
+    const low = out.reduce((x, b) => (b.z < x.z ? b : x));
+    const high = out.reduce((x, b) => (b.z > x.z ? b : x));
+    return [low, high];
   };
   /** 호들 사이 빈 각들(라디안, 한 바퀴가 되도록) */
   const gaps = (list: readonly number[], o: V3, a: V3): number[] => {
@@ -567,88 +630,252 @@ export function findHoles(s: HoleShape): HoleResult {
       .sort((p, q) => p.from - q.from);
     return arcs.map((p, k) => (arcs[(k + 1) % arcs.length]!.from + (k + 1 === arcs.length ? TURN : 0)) - p.from - p.turn).filter((v) => v > 1e-3);
   };
+  /** 빈 각의 합이 반 바퀴보다 작다 */
   const half = (list: readonly number[], o: V3, a: V3): boolean => gaps(list, o, a).reduce((v, x) => v + x, 0) < Math.PI * 0.999;
-  /** 홈이 난 벽 → 홈 폭들 */
-  const slots = new Map<number, number[]>();
-  /** 같은 원기둥을 나눠 가진 벽 묶음들이 홈만 뺀 구멍이면 하나로 묶고 true */
-  const keyhole = (list: readonly number[]): boolean => {
-    const g0 = list[0]!;
-    const [o, a, r] = [base(g0), axis(g0), p1(g0)];
-    const e = near(r);
-    const wall = bands(list, o, a, e);
-    if (!wall || !half(wall[0].at, o, a)) return false;
-    const made = [{ list, wall }];
-    for (const end of wall) {
-      let at = end.at;
-      let z = end.z;
-      for (;;) {
-        const next = [...new Set(at.map(across))];
-        const n0 = next[0]!;
-        if (next.some((x) => x < 0)) return false;
-        const loop = loops(n0)[loopAt[at[0]! ^ 1]!]!;
-        if (next.length === 1 && at.every((i) => loop.includes(i ^ 1)) && once(loop, o, a)) {
+  /** 빈 각마다 반 바퀴보다 작다 — 겹친 두 원이면 중심이 저마다 제 쪽에 있다 */
+  const each = (list: readonly number[], o: V3, a: V3): boolean => gaps(list, o, a).every((v) => v < Math.PI * 0.999);
+  /** 벽 → 키 홈들(폭, 중간에서 멈췄으면 길이) */
+  const slots = new Map<number, { d: number; depth?: number }[]>();
+  /** 한 원이 아닌 벽(또는 어귀)과 그 두 끝의 호들 */
+  type Made = { list: readonly number[]; wall: readonly { at: readonly number[] }[] };
+  const side = (g: number, a: V3): boolean => kind(g) === 'cylinder' && parallel(axis(g), a) && inward(g);
+  /**
+   * 벽 끝의 호들에서 바깥 면까지: 홈 · 겹친 구멍이 어귀(모따기 · 둥글림)까지 지났으면 그것도 made에 넣는다. 끝까지 이어지지 않으면 false.
+   * open이면 겹친 구멍이라 끝 면의 나머지 테두리를 보지 않는다
+   */
+  const reach = (end: Band, o: V3, a: V3, r: number, made: Made[], open: boolean): boolean => {
+    const e = blur(r);
+    let { at, z } = end;
+    for (;;) {
+      const next = [...new Set(at.map(across))];
+      const n0 = next[0]!;
+      if (next.some((x) => x < 0)) return false;
+      const k0 = (loops(n0), loopAt[at[0]! ^ 1]!);
+      if (next.length === 1 && at.every((i) => loopAt[i ^ 1] === k0)) {
+        const loop = loops(n0)[k0]!;
+        if (open ? kind(n0) === 'plane' && parallel(axis(n0), a) : once(loop, o, a)) {
+          if (open) return true;
           // 홈은 벽보다 바깥에 있고(평평하게 깎은 D자 구멍이 아니고), 겹쳐 뚫은 다른 구멍이 아니다
+          const own = new Set(at);
           const rim0 = offAxis(v3(E, segStart[at[0]! >> 1]! * 6), o, a);
           for (const i of loop) {
-            if (at.includes(i ^ 1)) continue;
+            if (own.has(i ^ 1)) continue;
             for (let n = segStart[i >> 1]!; n < segStart[(i >> 1) + 1]!; n++) {
               const [p, q] = [v3(E, n * 6), v3(E, n * 6 + 3)];
               if ([p, q, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2] as V3].some((v) => offAxis(v, o, a) < rim0 - e)) return false;
             }
             const x = across(i);
-            if (x >= 0 && kind(x) === 'cylinder' && parallel(axis(x), a) && inward(x)) {
-              const b = bands([x], base(x), axis(x), near(p1(x)));
-              if (!b || half(b[0].at, base(x), axis(x))) return false;
+            if (x >= 0 && side(x, a)) {
+              const b = bands([x], base(x), axis(x), blur(p1(x)));
+              if (!b || b.some((q) => half(q.at, base(x), axis(x)))) return false;
             }
           }
-          break;
+          return true;
         }
-        // 홈이 어귀(모따기 · 둥글림)까지 지났으면 그 건너편 호들로
-        if (!next.every((x) => (kind(x) === 'cone' || kind(x) === 'torus') && same(x, n0) && coaxial(x, o, a, r) && inward(x))) return false;
-        const b = bands(next, o, a, e);
-        const far = b?.find((x) => Math.abs(x.z - z) > e);
-        if (!b || !far || !b.some((x) => Math.abs(x.z - z) <= e) || made.some((m) => m.list.includes(n0)) || !half(far.at, o, a)) return false;
-        made.push({ list: next, wall: b });
-        [at, z] = [far.at, far.z];
       }
+      if (open && next.length === 1 && kind(n0) === 'sphere' && coaxial(n0, o, a, r) && inward(n0)) return true;
+      if (!next.every((x) => (kind(x) === 'cone' || kind(x) === 'torus') && same(x, n0) && coaxial(x, o, a, r) && inward(x))) return false;
+      const b = bands(next, o, a, e);
+      const far = b?.find((x) => Math.abs(x.z - z) > e);
+      if (!b || !far || !b.some((x) => Math.abs(x.z - z) <= e)) return open && next.length === 1 && kind(n0) === 'cone';
+      if (made.some((m) => m.list.includes(n0)) || !(open ? each : half)(far.at, o, a)) return false;
+      made.push({ list: next, wall: b });
+      [at, z] = [far.at, far.z];
     }
+  };
+  /** 묶음들을 하나로 묶고 두 끝의 호들을 고리로 삼는다 */
+  const settle = (made: readonly Made[]): void => {
     for (const m of made) {
       const [g, ...rest] = m.list as [number, ...number[]];
       for (const x of rest) {
         up[x] = g;
         for (const map of [members, rim]) {
-          map.get(g)!.push(...map.get(x)!);
+          const to = map.get(g)!;
+          for (const v of map.get(x)!) to.push(v);
           map.delete(x);
         }
       }
-      const [p, q] = m.wall.map((x) => x.at) as [number[], number[]];
-      const L = [p, q, rim.get(g)!.filter((i) => !p.includes(i) && !q.includes(i))];
+      const [p, q] = m.wall.map((x) => x.at) as [readonly number[], readonly number[]];
+      const own = new Set([...p, ...q]);
+      const L = [[...p], [...q], rim.get(g)!.filter((i) => !own.has(i))];
       L.forEach((l, k) => l.forEach((i) => (loopAt[i] = k)));
       loopsMade.set(g, L);
       turnsMade.set(g, [0, 1]);
       keyed.add(g);
     }
-    slots.set(g0, gaps(wall[0].at, o, a).map((v) => 2 * r * Math.sin(v / 2)));
+  };
+  /** 같은 원기둥을 나눠 가진 벽 묶음들이 홈만 뺀 구멍이면 하나로 묶고 true */
+  const keyhole = (list: readonly number[]): boolean => {
+    const g0 = list[0]!;
+    const [o, a, r] = [base(g0), axis(g0), p1(g0)];
+    const wall = bands(list, o, a, blur(r));
+    if (!wall || !half(wall[0].at, o, a)) return false;
+    // 한 원기둥이 떨어진 두 조각으로 닿으면 얕은 둥근 홈이 아니라 저쪽 옆도 끊긴 다른 구멍이다
+    const by = [...new Set(list.flatMap((x) => rim.get(x)!.map(across)))].filter((x) => x >= 0 && side(x, a) && !coaxial(x, o, a, r));
+    if (by.some((x, i) => by.some((y, j) => j > i && same(x, y)))) return false;
+    const made: Made[] = [{ list, wall }];
+    if (!wall.every((end) => reach(end, o, a, r, made, false))) return false;
+    settle(made);
+    slots.set(g0, gaps(wall[0].at, o, a).map((v) => ({ d: 2 * r * Math.sin(v / 2) })));
     walls.add(g0);
     return true;
   };
   // 홈이 둘이면 벽도 둘로 나뉜다 — 같은 축 · 반지름 · 높이끼리 모은다
-  const partial = sides
-    .flatMap((g) => {
-      const f = radial(lo, base(g), axis(g));
-      return bands([g], base(g), axis(g), near(p1(g))) ? [{ g, key: f[0] * 0.618034 + f[1] * 0.754878 + f[2] * 0.56984 }] : [];
-    })
-    .sort((x, y) => x.key - y.key);
+  const partial = sides.flatMap((g) => (bands([g], base(g), axis(g), blur(p1(g)), true) ? [{ g, key: place(base(g), axis(g)) }] : [])).sort((x, y) => x.key - y.key);
   const used0 = new Set<number>();
+  /** 겹쳐 뚫은 구멍일 수 있는 벽: 끊긴 자리마다 나란한 다른 벽이 막고 있다 */
+  interface Overlap {
+    list: number[];
+    made: Made[];
+    mates: Set<number>;
+    ok: boolean;
+  }
+  const overlaps: Overlap[] = [];
   partial.forEach(({ g, key }, i) => {
     if (used0.has(g)) return;
+    const [o, a, r] = [base(g), axis(g), p1(g)];
     const list = [g];
-    for (let j = i + 1; j < partial.length && partial[j]!.key - key <= size * 4e-5; j++) {
+    const e = blur(r);
+    const span = (x: number): number[] => bands([x], o, a, e, true)!.map((b) => b.z);
+    const own0 = span(g);
+    for (let j = i + 1; j < partial.length && partial[j]!.key - key <= beside; j++) {
       const x = partial[j]!.g;
-      if (!used0.has(x) && same(g, x) && bands([g, x], base(g), axis(g), near(p1(g)))) list.push(x);
+      if (!used0.has(x) && same(g, x) && span(x).every((z, k) => Math.abs(z - own0[k]!) <= e)) list.push(x);
     }
-    if (keyhole(list)) for (const x of list) used0.add(x);
+    if (!keyhole(list)) {
+      const wall = bands(list, o, a, e, true);
+      if (!wall || !each(wall[0].at, o, a) || !each(wall[1].at, o, a)) return;
+      const own = new Set(wall.flatMap((x) => x.at));
+      const on = new Set(list.flatMap((x) => (loops(x), wall.flatMap((b) => b.at.filter((i) => group(sideFace[i]!) === x).map((i) => `${x} ${loopAt[i]}`)))));
+      const next = new Set(list.flatMap((x) => rim.get(x)!.flatMap((i) => (own.has(i) || !on.has(`${x} ${loopAt[i]}`) ? [] : [across(i)]))));
+      const mates = new Set([...next].filter((x) => x >= 0 && side(x, a) && offAxis(base(x), o, a) > near(r)));
+      // 이웃 구멍이 벽보다 먼저 멈춘 자리에는 그 바닥이 닿는다
+      const floor = (x: number): boolean => x >= 0 && kind(x) === 'plane' && parallel(axis(x), a) && [...mates].some((m) => rim.get(m)!.some((i) => across(i) === x));
+      if (!mates.size || ![...next].every((x) => mates.has(x) || floor(x))) return;
+      const made: Made[] = [{ list, wall }];
+      if (wall.every((end) => reach(end, o, a, r, made, true))) overlaps.push({ list, made, mates, ok: true });
+    }
+    for (const x of list) used0.add(x);
   });
+  // 짝이 구멍이 아니면(옆으로 열렸거나 장원 끝이면) 그 벽도 아니다 — 물려 있는 데까지 거둔다
+  const whose = new Map<number, Overlap>();
+  const leans = new Map<number, Overlap[]>();
+  for (const x of overlaps) {
+    for (const g of x.list) whose.set(g, x);
+    for (const m of x.mates) {
+      const had = leans.get(m);
+      if (had) had.push(x);
+      else leans.set(m, [x]);
+    }
+  }
+  const fallen = overlaps.filter((x) => [...x.mates].some((m) => !walls.has(m) && !whose.has(m)));
+  while (fallen.length) {
+    const x = fallen.pop()!;
+    if (!x.ok) continue;
+    x.ok = false;
+    for (const g of x.list) {
+      used0.delete(g);
+      for (const y of leans.get(g) ?? []) fallen.push(y);
+    }
+  }
+  for (const x of overlaps) {
+    if (!x.ok) continue;
+    settle(x.made);
+    for (const m of x.made) overlapped.add(m.list[0]!);
+    walls.add(x.list[0]!);
+  }
+
+  // ── 온전한 벽에 난 틈: 중간에서 멈춘 키 홈과, 덜 깊은 구멍이 겹친 자리(560차) ──
+  /** 두 옆면(평면)이 마주 보고, 축에서 지름 안에 축을 보는 바닥을 함께 가진 홈이면 폭 — 구멍이 지나는 긴 홈 · 옆으로 열린 틈은 아니다 */
+  const groove = (p: number, q: number, wall: number, o: V3, a: V3, r: number): number => {
+    const w = dot(axis(p), sub(base(q), base(p)));
+    if (dot(axis(p), axis(q)) > -1 + PARALLEL || !(w > 0)) return 0;
+    const other = new Set(rim.get(q)!.map(across));
+    return rim.get(p)!.map(across).some((x) => x >= 0 && x !== wall && other.has(x) && (side(x, a) || (kind(x) === 'plane' && Math.abs(dot(axis(x), a)) < PARALLEL && dot(axis(x), sub(base(x), o)) < 0 && dot(axis(x), sub(base(x), o)) > -2 * r))) ? w : 0;
+  };
+  for (const g of [...walls]) {
+    if (keyed.has(g)) continue;
+    const [o, a, r] = [base(g), axis(g), p1(g)];
+    const e = blur(r);
+    const both = turns(g, o, a);
+    const L = loops(g);
+    if (L.length === 2 && both.every((k) => L[k]!.every((i) => s.edgeNames[s.edgeKinds[i >> 1]!] === 'circle'))) continue;
+    const height = (i: number): [number, number] => {
+      let [p, q] = [Infinity, -Infinity];
+      for (let n = segStart[i >> 1]!; n < segStart[(i >> 1) + 1]!; n++)
+        for (const j of [n * 6, n * 6 + 3]) {
+          const z = dot(sub(v3(E, j), o), a);
+          [p, q] = [Math.min(p, z), Math.max(q, z)];
+        }
+      return [p, q];
+    };
+    const keys: { d: number; depth: number }[] = [];
+    let shared = false;
+    /** 틈 하나의 모서리들이 키 홈이나 겹친 구멍이면 true */
+    const gap = (list: readonly number[]): boolean => {
+      const upright = list.filter((i) => side(across(i), a) || (across(i) >= 0 && kind(across(i)) === 'plane' && Math.abs(dot(axis(across(i)), a)) < PARALLEL));
+      const by = [...new Set(upright.map(across))];
+      const [p, q] = by as [number, number];
+      let d = 0;
+      if (by.length && by.every((x) => side(x, a))) {
+        if (by.every((x) => walls.has(x))) return (shared = true);
+        // 반원보다 얕은 둥근 홈 — 반원을 넘으면 가리지 못한 다른 구멍이다
+        const b = by.length > 1 ? null : bands(by, base(p), axis(p), blur(p1(p)), true);
+        if (!b || b.some((x) => half(x.at, base(p), axis(p)))) return false;
+        const ends0 = upright.map((i) => radial(v3(E, segStart[i >> 1]! * 6), o, a));
+        d = ends0.reduce((m, v) => Math.max(m, len(sub(v, ends0[0]!))), 0);
+      } else if (by.length === 2 && by.every((x) => kind(x) === 'plane')) d = groove(p, q, g, o, a, r);
+      if (!d) return false;
+      const z = list.map(height);
+      keys.push({ d, depth: z.reduce((m, x) => Math.max(m, x[1]), -Infinity) - z.reduce((m, x) => Math.min(m, x[0]), Infinity) });
+      return true;
+    };
+    // 벽 가운데에만 난 홈
+    L.forEach((l, k) => void (both.includes(k) || gap(l)));
+    const spans = both.map((k) => L[k]!.map((i) => ({ i, z: height(i) })));
+    const mean = spans.map((x) => x.reduce((v, { z }) => v + z[0] + z[1], 0) / x.length);
+    const made: Made[] = [];
+    const wall = spans.map((x, n): Band => {
+      const whole = { z: 0, at: x.map(({ i }) => i) };
+      const top = mean[n]! >= mean[1 - n]!;
+      const z = x.reduce((v, y) => (top ? Math.max(v, y.z[1]) : Math.min(v, y.z[0])), top ? -Infinity : Infinity);
+      const at = x.flatMap(({ i, z: [p, q] }) => (q - p <= e && Math.abs((p + q) / 2 - z) <= e ? [i] : []));
+      if (at.length === x.length || !at.length || !each(at, o, a)) return whole;
+      // 남은 모서리를 틈마다 이어 모은다
+      const own = new Set(at);
+      const left = x.flatMap(({ i }) => (own.has(i) ? [] : [i]));
+      const joint = Int32Array.from({ length: left.length }, (_, k) => k);
+      const first = new Map<number, number>();
+      left.forEach((i, k) => {
+        for (const v of [ends[(i >> 1) * 2]!, ends[(i >> 1) * 2 + 1]!]) {
+          const was = first.get(v);
+          if (was === undefined) first.set(v, k);
+          else joint[rootOf(joint, k)] = rootOf(joint, was);
+        }
+      });
+      const sets = new Map<number, number[]>();
+      left.forEach((i, k) => {
+        const root = rootOf(joint, k);
+        const had = sets.get(root);
+        if (had) had.push(i);
+        else sets.set(root, [i]);
+      });
+      const was = shared;
+      shared = false;
+      const fine = [...sets.values()].map(gap).every((v) => v);
+      const open = shared;
+      shared ||= was;
+      const more: Made[] = [];
+      if (!fine || !reach({ z, at }, o, a, r, more, open)) return whole;
+      for (const m of more) made.push(m);
+      return { z, at };
+    });
+    if (keys.length) slots.set(g, keys);
+    const cut = wall.some((x, n) => x.at.length < spans[n]!.length);
+    if (shared) overlapped.add(g);
+    if (cut) settle([{ list: [g], wall }, ...made]);
+    if (cut && shared) for (const m of made) overlapped.add(m.list[0]!);
+  }
   for (const w of walls) {
     if (taken.has(w)) continue;
     const o = base(w);
@@ -678,9 +905,7 @@ export function findHoles(s: HoleShape): HoleResult {
       const end = hi ? c.hi : c.lo;
       const last = hi ? c.parts[c.parts.length - 1]! : c.parts[0]!;
       if (end.type !== 'open' || last.kind !== 'cylinder' || !end.meets.some((m) => walls.has(m))) continue;
-      // 상자 모서리에서 축까지의 벡터 — 같은 축이면 같은 값이라 이것으로 늘어놓고 곁만 견준다
-      const f = radial(lo, c.o, c.a);
-      tips.push({ c: i, hi, r: p1(last.g), key: f[0] * 0.618034 + f[1] * 0.754878 + f[2] * 0.56984 });
+      tips.push({ c: i, hi, r: p1(last.g), key: place(c.o, c.a) });
     }
   });
   tips.sort((x, y) => x.key - y.key);
@@ -699,7 +924,7 @@ export function findHoles(s: HoleShape): HoleResult {
     let best: Tip | null = null;
     let gap = Infinity;
     if (inner.has(endOf(t))) return;
-    for (let j = i + 1; j < tips.length && tips[j]!.key - t.key <= size * 4e-5; j++) {
+    for (let j = i + 1; j < tips.length && tips[j]!.key - t.key <= beside; j++) {
       const u = tips[j]!;
       if (u.c === t.c || inner.has(endOf(u)) || Math.abs(u.r - t.r) > e) continue;
       const q = chains[u.c]!;
@@ -798,18 +1023,28 @@ export function findHoles(s: HoleShape): HoleResult {
     const tail = cap?.type !== 'flat' ? [] : cap === H ? parts.slice(m1 + 1) : parts.slice(0, m0);
     const round = tail.length > 0 && tail.every((x) => kind(x.g) === 'torus');
     const depth = through ? span(top, foot) : L.type === 'open' ? span((round ? parts[parts.length - 1]! : parts[m1]!).to, foot) : span(top, (round ? parts[0]! : parts[m0]!).from);
-    for (const d of [...new Set(cyl.map((i) => parts[i]!.g))].flatMap((g) => slots.get(g) ?? [])) {
-      const had = steps.find((x) => x.kind === 'key' && Math.abs(x.d - d) <= near(d));
+    for (const x of [...new Set(cyl.map((i) => parts[i]!.g))].flatMap((g) => slots.get(g) ?? [])) {
+      const had = steps.find((y) => y.kind === 'key' && Math.abs(y.d - x.d) <= near(x.d) && (y.depth === undefined) === (x.depth === undefined) && Math.abs((y.depth ?? 0) - (x.depth ?? 0)) <= size * 2e-5);
       if (had) had.n!++;
-      else steps.push({ kind: 'key', d, n: 1 });
+      else steps.push({ kind: 'key', ...x, n: 1 });
     }
+    const mouth = (q: Ring): Hole['mouths'][number] => {
+      const z = (q.lo + q.hi) / 2;
+      return { at: [o[0] + a[0] * z, o[1] + a[1] * z, o[2] + a[2] * z], d: 2 * q.r };
+    };
+    const back = H.type !== 'open' || (through && foot.r > top.r + near(r));
+    const mouths = through ? [mouth(back ? foot : top), mouth(back ? top : foot)] : [mouth(back ? foot : top)];
+    const mixed = parts.some((x) => overlapped.has(x.g));
     const hole: Hole = {
       d: 2 * r,
       through,
-      meets: [L, H].some((x) => x.meets.some((m) => walls.has(m))),
+      meets: [L, H].some((x) => x.meets.some((m) => walls.has(m) && !(mixed && parallel(axis(m), a)))),
+      ...(mixed ? { overlaps: true } : {}),
       depth,
       approx: used.some((x) => !x.exact),
       steps,
+      mouths,
+      out: back ? [-a[0], -a[1], -a[2]] : a,
       faces: groups.flatMap((g) => members.get(g)!),
     };
     if (cap) {

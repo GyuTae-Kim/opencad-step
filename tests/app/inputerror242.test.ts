@@ -47,6 +47,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/pmiview.ts input[checkbox]', 'none', '표현 PMI 모두 보이기'],
   ['src/app/pmiview.ts input[checkbox]', 'none', '표현 PMI 줄 보이기'],
   ['src/app/treeview.ts input[checkbox]', 'none', '부품 보이기'],
+  ['src/app/holesview.ts input[checkbox]', 'none', '3D에 구멍 번호 표시(켬·끔 — 560차)'],
   // 512차: 잘린 파일 글의 「전체 값 보기」가 여는 글 칸(fulltext.ts)
   ['src/app/fulltext.ts textarea[textarea]', 'none', '긴 파일 글 전체(읽기 전용 — 고르고 복사만, 넣는 값 없음)'],
   ['src/app/app.ts input[file]', 'out', '파일 열기(숨은 칸 — 열지 못한 파일은 오류 알림)'],

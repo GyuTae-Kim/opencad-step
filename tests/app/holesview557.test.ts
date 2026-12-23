@@ -3,7 +3,7 @@
  * 557차: 실제 앱(jsdom)에서 — 연 조립에 부품 파일을 더해도 이어지는 상태. 구멍 표: 단추로 찾고, 줄을 눌러 면을 고르고, 숨기면 다시 세고, CSV로 저장하고, 멈추고, 워커가 멈추면 까닭을 말한다. 네 언어 사전.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addedTo } from '../../src/app/addedto';
 import { StepApp } from '../../src/app/app';
 import { bundleStep } from '../../src/app/bundle';
@@ -189,9 +189,9 @@ describe('557차 실제 앱: 구멍 표', () => {
     expect(hints()[0]).toBe('구멍 7개 · 규격 3종');
     expect(hints()[1]).toBe('보이는 바디 4개에서 셌습니다.');
     expect(items()).toEqual([
-      '판 / 1. Ø5 막힘 8 mm ×2 / 원뿔 바닥 118.072° · 부품당 1개 · 부품 2개',
-      '2. Ø6.6 관통 10 mm ×4 / 카운터보어 Ø11 깊이 6 · 부품당 2개 · 부품 2개',
-      '덮개 / 3. Ø6.6 관통 5 mm ×1 / 부품당 1개',
+      '판 / A. Ø5 막힘 8 mm ×2 / 원뿔 바닥 118.072° · 부품당 1개 · 부품 2개',
+      'B. Ø6.6 관통 10 mm ×4 / 카운터보어 Ø11 깊이 6 · 부품당 2개 · 부품 2개',
+      '덮개 / C. Ø6.6 관통 5 mm ×1 / 부품당 1개',
       '원기둥 없이 원뿔뿐인 자리 ×2',
     ]);
   });
@@ -201,7 +201,7 @@ describe('557차 실제 앱: 구멍 표', () => {
     rows[1]!.click();
     await settle();
     const d = app.doc!;
-    expect(d.items).toMatchObject({ label: '구멍 2 · Ø6.6 ×4', ids: d.scene.meshes.slice(0, 2).map((m) => m.id), ranges: true });
+    expect(d.items).toMatchObject({ label: '구멍 B · Ø6.6 ×4', ids: d.scene.meshes.slice(0, 2).map((m) => m.id), ranges: true });
     expect([...section()!.querySelectorAll('.sel')].map((x) => x.textContent)).toEqual([rows[1]!.textContent]);
     // 강조한 삼각형: 구멍 둘의 두 원기둥 벽과 단 평면(면 여섯)
     const painted = (app as unknown as { hi: { ranges: Map<string, { start: number; count: number }[]> } }).hi.ranges;
@@ -229,9 +229,84 @@ describe('557차 실제 앱: 구멍 표', () => {
     await settle();
     expect(saves).toEqual(['a-holes.csv']);
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0]!.arrayBuffer()).split('\r\n');
-    expect(text[0]).toBe('\ufeff순번,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),바닥 모양,바닥 각 (°),부품당 개수,부품 수,전체 개수,비고');
-    expect(text.slice(1)).toEqual(['1,판,판,막힘,5,8,,,,,,,,원뿔 바닥,118.07249,1,2,2,', '2,판,판,관통,6.6,10,11,6,,,,,,,,2,2,4,', '3,덮개,덮개,관통,6.6,5,,,,,,,,,,1,1,1,', '']);
+    expect(text[0]).toBe('\ufeff구멍 기호,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),키 홈 길이 (mm),바닥 모양,바닥 각 (°),부품당 개수,부품 수,전체 개수,비고');
+    expect(text.slice(1)).toEqual(['A,판,판,막힘,5,8,,,,,,,,,원뿔 바닥,118.07249,1,2,2,', 'B,판,판,관통,6.6,10,11,6,,,,,,,,,2,2,4,', 'C,덮개,덮개,관통,6.6,5,,,,,,,,,,,1,1,1,', '']);
     expect([...document.querySelectorAll('.toast')].map((x) => x.textContent).join()).toContain('구멍 표를 CSV로 저장했습니다.');
+  });
+
+  it('560차 구멍 번호: 켜면 3D의 여는 자리에 줄 글자 + 차례가 붙고, 숨기면 빠지고, 자리 CSV에 같은 번호로 적힌다', async () => {
+    const v = app.viewerRef!;
+    const tags = (): string[] => v.annotations.map((x) => String(x.label)).sort();
+    const box = (): HTMLInputElement => section()!.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    expect([box().checked, box().parentElement!.textContent, tags()]).toEqual([false, '3D에 구멍 번호 표시', []]);
+    app.setView('top');
+    await settle();
+    box().click();
+    // 카메라가 도는 동안은 고른 번호가 따라가고, 멈추면 다시 고른다
+    await vi.waitFor(() => expect(tags()).toEqual(['A1', 'A2', 'B1', 'B2', 'B3', 'B4', 'C1']), { timeout: 10_000 });
+    const at = (text: string): number[] => v.annotations.find((x) => x.label === text)!.a.map((x) => Math.round(x * 1e6) / 1e6 + 0);
+    // 판의 넓은 쪽(카운터보어) 가운데가 여는 자리다
+    expect([at('A1'), at('B1'), at('B2'), at('B3'), at('C1')]).toEqual([[25, 8, 10], [10, 15, 10], [40, 15, 10], [70, 15, 10], [130, 15, 5]]);
+    button('구멍 자리 CSV로 저장', section()).click();
+    await settle();
+    expect(saves.at(-1)).toBe('a-hole-positions.csv');
+    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs.at(-1)!.arrayBuffer()).split('\r\n');
+    expect(text[0]).toBe('\ufeff구멍 번호,이름,제품 번호,부품 순번,종류,지름 (mm),깊이 (mm),X (mm),Y (mm),Z (mm),구멍 축 방향');
+    expect(text.slice(1)).toEqual(['A1,판,판,1,막힘,5,8,25,8,10,0 0 1', 'A2,판,판,2,막힘,5,8,85,8,10,0 0 1', 'B1,판,판,1,관통,6.6,10,10,15,10,0 0 1', 'B2,판,판,1,관통,6.6,10,40,15,10,0 0 1', 'B3,판,판,2,관통,6.6,10,70,15,10,0 0 1', 'B4,판,판,2,관통,6.6,10,100,15,10,0 0 1', 'C1,덮개,덮개,1,관통,6.6,5,130,15,5,0 0 1', '']);
+    // 아래에서 보면 막힌 구멍의 번호는 가려지고 관통 구멍은 아래쪽 여는 자리로 옮긴다
+    app.setView('bottom');
+    await vi.waitFor(() => expect(tags()).toEqual(['B1', 'B2', 'B3', 'B4', 'C1']), { timeout: 10_000 });
+    expect(at('B1')).toEqual([10, 15, 0]);
+    app.setView('top');
+    await vi.waitFor(() => expect(tags()).toHaveLength(7), { timeout: 10_000 });
+    const [plate] = app.doc!.scene.meshes;
+    app.setItemsVisible([plate!.id], false);
+    await settle();
+    // 표의 번호도 보이는 것만 다시 센다
+    expect(tags()).toEqual(['A1', 'B1', 'B2', 'C1']);
+    expect(at('A1')).toEqual([85, 8, 10]);
+    app.showAll();
+    await settle();
+    box().click();
+    await settle();
+    expect(tags()).toEqual([]);
+    box().click();
+    await settle();
+    expect(tags()).toHaveLength(7);
+  });
+
+  it('560차 구멍 번호: 안내는 켰을 때만, 분해하면 옮긴 부품을 따라가고, 고른 줄의 번호를 먼저 그린다', async () => {
+    const v = app.viewerRef!;
+    const box = (): HTMLInputElement => section()!.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    const note = (): HTMLElement => box().parentElement!.nextElementSibling as HTMLElement;
+    const at = (text: string): number[] => v.annotations.find((x) => x.label === text)!.a.map((x) => Math.round(x * 1e6) / 1e6 + 0);
+    expect([box().checked, note().hidden]).toEqual([true, false]);
+    app.setExplode(1);
+    await vi.waitFor(() => expect(at('C1')).not.toEqual([130, 15, 5]), { timeout: 10_000 });
+    await settle();
+    const cover = app.doc!.scene.meshes[2]!.id;
+    const m = v.itemLook(cover)!.matrix!;
+    expect(at('C1')).toEqual([130 + m[12]!, 15 + m[13]!, 5 + m[14]!].map((x) => Math.round(x * 1e6) / 1e6 + 0));
+    app.setExplode(0);
+    await vi.waitFor(() => expect(at('C1')).toEqual([130, 15, 5]), { timeout: 10_000 });
+    [...section()!.querySelectorAll<HTMLElement>('[data-pair]')][1]!.click();
+    await settle();
+    expect(v.annotations[0]!.label).toBe('B1');
+    app.clearSelection();
+    await settle();
+    // 단위를 바꾼 뒤 고른 줄도(줄 이름이 단위를 따른다)
+    app.setDisplay({ unit: 'in' });
+    await settle();
+    [...section()!.querySelectorAll<HTMLElement>('[data-pair]')][1]!.click();
+    await settle();
+    expect(v.annotations[0]!.label).toBe('B1');
+    app.clearSelection();
+    app.setDisplay({ unit: 'file' });
+    await settle();
+    box().click();
+    expect(note().hidden).toBe(true);
+    box().click();
+    await settle();
   });
 
   it('결과 지우기: 묶음 · 강조가 빠지고 초점은 도구 단추로. 멈추기: 워커를 끄고 늦은 답을 버린다', async () => {
@@ -239,6 +314,7 @@ describe('557차 실제 앱: 구멍 표', () => {
     button('결과 지우기', section()).click();
     await settle();
     expect([section(), app.doc!.items]).toEqual([undefined, null]);
+    expect(app.viewerRef!.annotations).toEqual([]);
     expect(document.activeElement).toBe(button('구멍 표'));
     how = 'hold';
     await find();
@@ -365,6 +441,26 @@ describe('557차 실제 앱: 구멍 표', () => {
     [...whole.target, whole.distance, whole.yaw, whole.pitch].forEach((x, i) => expect(x).toBeCloseTo([...second.target, second.distance, second.yaw, second.pitch][i]!, 6));
   });
 
+  it('560차 구멍 번호가 많으면 60개까지만, 글상자가 겹치지 않게 판 전체에 고르게', async () => {
+    const w = new StepText();
+    const at: Parameters<typeof drilled>[2] = [];
+    for (let i = 0; i < 18; i++) for (let j = 0; j < 13; j++) at.push([10 + i * 10, 10 + j * 10, pts([1, 4], [1, 0])]);
+    w.product('타공판', [drilled(w, [190, 140, 4], at)], w.context());
+    await open(w.bytes());
+    app.setView('top');
+    await find();
+    section()!.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    const v = app.viewerRef!;
+    await vi.waitFor(() => expect(v.annotations).toHaveLength(60), { timeout: 10_000 });
+    const spot = v.annotations.map((x) => ({ n: Number(String(x.label).slice(1)), ...v.project(x.a)! }));
+    // 번호는 뒤에서 앞, 왼쪽에서 오른쪽
+    for (const x of v.annotations) expect(Number(String(x.label).slice(1))).toBe((130 - x.a[1]!) * 1.8 + x.a[0]! / 10);
+    // 앞줄부터 채우고 끊기지 않는다: 첫 줄과 끝에서 셋째 줄 안까지
+    expect([Math.max(...v.annotations.map((x) => x.a[1]!)), Math.min(...v.annotations.map((x) => x.a[1]!)) <= 30]).toEqual([130, true]);
+    const wide = (x: { n: number }): number => 14 + `A${x.n}`.length * 8;
+    for (const a of spot) for (const b of spot) if (a !== b) expect(Math.abs(a.y - b.y) >= 26 || a.x + wide(a) <= b.x || b.x + wide(b) <= a.x, `${a.n} ${b.n}`).toBe(true);
+  }, 30_000);
+
   it('화면 글은 네 언어 사전에 모두 있다', async () => {
     await open(assembly());
     await find();
@@ -372,6 +468,6 @@ describe('557차 실제 앱: 구멍 표', () => {
     const texts: string[] = [...section()!.querySelectorAll('[title]')].map((x) => x.getAttribute('title')!);
     while (walk.nextNode()) if (/[가-힣]/.test(walk.currentNode.textContent!) && !walk.currentNode.parentElement!.closest('[translate=no]')) texts.push(walk.currentNode.textContent!);
     expect(texts.length).toBeGreaterThan(12);
-    for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) for (const t of [...texts, '구멍 2 · Ø6.6 ×4', '구멍 표']) expect(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
+    for (const lang of ['en', 'de', 'ja', 'zh-CN'] as const) for (const t of [...texts, '구멍 B · Ø6.6 ×4', '구멍 자리를 CSV로 저장했습니다.', '다른 구멍과 겹침', '키 홈 폭', '키 홈 길이', '구멍 표']) expect(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
   });
 });

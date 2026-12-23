@@ -243,6 +243,8 @@ describe('276차 감사 표(소스 글): 브라우저 쪽 번역에 닿는 자�
         'src/app/panelview.ts': 1,
         // 555차: 파일이 적은 형상 검증 값의 수 칸(뒤의 견준 글은 번역한다)
         'src/app/propsview.ts': 2,
+        // 560차: 단면 성질의 값 칸(수와 단위 · 축 — 「모든 방향」만 번역한다)
+        'src/app/sectionview.ts': 1,
         'src/app/treeview.ts': 1,
         // STEP STL 변환 쪽 결과 줄: 파일 이름·크기 글·해석기·브라우저 날 글(영어 — lang="en")
         'src/convert/tool.ts': 3,

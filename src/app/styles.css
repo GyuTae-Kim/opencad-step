@@ -756,6 +756,25 @@ input::placeholder {
   padding: 0 5px;
   font: 600 11px var(--font);
 }
+/* 560차: 단면 성질 표 — 기호의 아래 글자가 줄 높이를 밀지 않게 */
+.cut-props sub {
+  font-size: 0.75em;
+  line-height: 0;
+}
+.cut-of {
+  margin: 0 0 2px;
+}
+/* 값까지 적은 글이 칸 끝에서 숫자 가운데로 잘리지 않게 한 줄을 다 쓰고, 그래도 긴 이름은 말줄임 */
+.cut-pick {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cut-pick .dlg-label {
+  display: none;
+}
+.cut-pick .dlg-select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
 .section-bar .icon-btn.on {
   background: var(--accent-soft);
   color: var(--accent-fg);
@@ -1959,6 +1978,10 @@ table.grid td.mono {
   .section-dxf,
   .section-bar > .icon-btn:last-child {
     order: 10;
+  }
+  /* 560차: 둘째 줄에 한 단추 더 놓을 자리가 없다 — 「단면 성질」은 도구 막대 「단면」 메뉴에서 */
+  .section-props {
+    display: none;
   }
   .start-card h2 {
     font-size: 19px;

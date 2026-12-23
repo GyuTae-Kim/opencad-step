@@ -3,7 +3,10 @@
  * 여기서는 제품 나무의 자리마다 그 결과를 세어 부품별로 같은 규격을 한 줄로 묶는다.
  *
  * 세는 것은 지금 보이는 바디다(「이것만 보기」도 보이기다) — 숨기거나 보이면 패널이 다시 그릴 때 저절로 맞는다. 숨긴 수와 세지 않은 자리를 표가 말한다
+ *
+ * 560차: 규격마다 글자(A · B …), 그 규격의 구멍마다 번호(A1 · A2 …)를 붙여 3D의 여는 자리에 보이고 자리 CSV에 같은 번호로 적는다. 화면에는 겹치지 않고 가리지 않은 것만 그린다
  */
+import type { Annotation3d, Viewer3d } from 'opencad-viewer3d';
 import type { Mesh3d } from 'opencad-viewer3d/types';
 import { h, once } from './dom';
 import type { Fmt } from './display';
@@ -50,8 +53,22 @@ export function faceRanges(d: Pick<StepDoc, 'faces'>, faces: ReadonlyMap<string,
 
 /** 그물 → 면 번호들(고르면 칠할 것) */
 type Faces = Map<string, number[]>;
+type V3 = [number, number, number];
+/** 구멍 하나의 자리 */
+export interface HoleSeat {
+  id: string;
+  /** 몇 번째 놓인 부품인지 */
+  piece: number;
+  /** 여는 쪽 가운데(조립 좌표, 분해 앞) — 관통이면 둘 */
+  at: V3[];
+  /** 앞 여는 쪽에서 밖으로 나가는 방향 */
+  out: V3;
+}
 export interface HoleRow {
-  no: number;
+  /** 규격 글자: A, B … Z, AA */
+  tag: string;
+  /** 자리들(번호 차례 — holeTable에 seats를 준 때만) */
+  seats: HoleSeat[];
   hole: Hole;
   /** 부품 하나에 든 수 */
   per: number;
@@ -81,6 +98,7 @@ export interface HoleTable {
 const near = (a = 0, b = 0): boolean => Math.abs(a - b) <= 1e-5 * Math.max(Math.abs(a), Math.abs(b));
 const alike = (a: Hole, b: Hole): boolean =>
   a.through === b.through &&
+  a.overlaps === b.overlaps &&
   a.meets === b.meets &&
   a.bottom === b.bottom &&
   a.steps.length === b.steps.length &&
@@ -100,11 +118,40 @@ function scaleOf(m: ArrayLike<number> | undefined): number {
 }
 const scaled = (x: Hole, s: number): Hole => ({ ...x, d: x.d * s, depth: x.depth * s, steps: x.steps.map((p) => ({ ...p, d: p.d * s, ...(p.depth === undefined ? {} : { depth: p.depth * s }) })) });
 
-/** 찾은 구멍들을 보이는 자리마다 세어 표로. of: 그물 → 결과 번호 */
-export function holeTable(d: Pick<StepDoc, 'products' | 'scene'>, results: readonly HoleResult[], of: ReadonlyMap<string, number>, visible: (id: string) => boolean): HoleTable {
+/** 규격 차례 → 글자. 숫자와 헷갈리는 I · O는 건너뛴다 */
+export function holeTag(k: number): string {
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let s = '';
+  for (k++; k > 0; k = Math.floor((k - 1) / L.length)) s = L[(k - 1) % L.length] + s;
+  return s;
+}
+/** 자리 행렬(열 우선)로 점(w = 1) · 방향(w = 0) 옮기기 */
+const moved = (m: ArrayLike<number> | undefined, p: readonly number[], w: 0 | 1): V3 => (m ? ([0, 1, 2].map((k) => m[k]! * p[0]! + m[k + 4]! * p[1]! + m[k + 8]! * p[2]! + m[k + 12]! * w) as V3) : [p[0]!, p[1]!, p[2]!]);
+/** 두 여는 쪽이 같은 크기면 위(+Z) · 뒤(+Y) · 오른쪽(+X)의 것을 앞에 */
+function seatOf(m: Mesh3d, x: Hole, piece: number): HoleSeat {
+  const at = x.mouths.map((q) => moved(m.matrix, q.at, 1));
+  let out = moved(m.matrix, x.out, 0);
+  const l = Math.hypot(...out) || 1;
+  out = out.map((v) => v / l) as V3;
+  const up = [2, 1, 0].find((k) => Math.abs(out[k]!) > 1e-6);
+  if (at.length > 1 && up !== undefined && out[up]! < 0 && near(x.mouths[0]!.d, x.mouths[1]!.d)) {
+    at.reverse();
+    out = out.map((v) => 0 - v) as V3;
+  }
+  return { id: m.id, piece, at, out };
+}
+/** 번호 차례: 놓인 부품, 위에서 아래(Z), 뒤에서 앞(Y), 왼쪽에서 오른쪽(X) */
+function inOrder(seats: HoleSeat[], d: number): void {
+  const grid = d * 1e-4 || 1;
+  const cell = (s: HoleSeat, k: number): number => Math.round(s.at[0]![k]! / grid);
+  seats.sort((a, b) => a.piece - b.piece || cell(b, 2) - cell(a, 2) || cell(b, 1) - cell(a, 1) || cell(a, 0) - cell(b, 0));
+}
+
+/** 찾은 구멍들을 보이는 자리마다 세어 표로. of: 그물 → 결과 번호. seats면 자리마다 점도 모은다 */
+export function holeTable(d: Pick<StepDoc, 'products' | 'scene'>, results: readonly HoleResult[], of: ReadonlyMap<string, number>, visible: (id: string) => boolean, seats = false): HoleTable {
   const t: HoleTable = { parts: [], total: 0, shown: 0, hidden: 0, unread: 0, skips: [] };
   const mesh = new Map(d.scene.meshes.map((m) => [m.id, m]));
-  const parts = new Map<string, { part: HolePart; at: { hole: Hole; faces: Faces; n: number }[] }>();
+  const parts = new Map<string, { part: HolePart; at: { hole: Hole; faces: Faces; n: number; seats: HoleSeat[] }[] }>();
   const add = (to: Faces, id: string, faces: readonly number[]): void => {
     const had = to.get(id);
     if (had) for (const f of faces) had.push(f);
@@ -144,10 +191,11 @@ export function holeTable(d: Pick<StepDoc, 'products' | 'scene'>, results: reado
       for (const raw of results[k]!.holes) {
         const hole = scaled(raw, s);
         let row = p.at.find((x) => alike(x.hole, hole));
-        if (!row) p.at.push((row = { hole, faces: new Map(), n: 0 }));
+        if (!row) p.at.push((row = { hole, faces: new Map(), n: 0, seats: [] }));
         if (first) row.n++;
         row.hole.approx ||= hole.approx;
         add(row.faces, id, hole.faces);
+        if (seats) row.seats.push(seatOf(mesh.get(id)!, raw, p.part.pieces));
         t.total++;
       }
     }
@@ -166,7 +214,8 @@ export function holeTable(d: Pick<StepDoc, 'products' | 'scene'>, results: reado
   for (const { part, at } of parts.values()) {
     if (!at.length) continue;
     at.sort((a, b) => a.hole.d - b.hole.d || Number(b.hole.through) - Number(a.hole.through) || a.hole.depth - b.hole.depth);
-    part.rows = at.map((x) => ({ no: ++no, hole: x.hole, per: x.n, faces: x.faces }));
+    for (const x of at) inOrder(x.seats, x.hole.d);
+    part.rows = at.map((x) => ({ tag: holeTag(no++), hole: x.hole, per: x.n, faces: x.faces, seats: x.seats }));
     t.parts.push(part);
   }
   return t;
@@ -184,25 +233,42 @@ const SKIPS: Record<HoleSkip, string> = {
   free: '식을 모르는 곡면 벽',
 };
 
-/** 구멍 표 CSV 줄(머리 줄 포함 — 화면 표와 같은 줄 · 번호). label은 화면 언어로 옮기는 함수 */
+const partName = (p: HolePart, label: (ko: string) => string): string => {
+  const name = p.node ? nodeLabel(p.node).name : p.name;
+  return !p.node || p.node.name || p.node.productId ? name : label(name);
+};
+/** 화면 꺾은선에서 읽은 값은 float32 끝자리를 뺀다 */
+const figure = (v: number, f: Pick<Fmt, 'factor'>, approx: boolean): number => Number((v * f.factor).toPrecision(approx ? 6 : 12));
+
+/** 560차: 구멍마다 한 줄 — 자리 번호(3D에 보이는 것과 같다)와 여는 쪽 가운데의 조립 좌표 · 밖으로 나가는 방향 */
+export function seatRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (ko: string) => string = (x) => x): (string | number)[][] {
+  const u = (ko: string): string => `${label(ko)}${f.unit ? ` (${f.unit})` : ''}`;
+  const rows: (string | number)[][] = [[label('구멍 번호'), label('이름'), label('제품 번호'), label('부품 순번'), label('종류'), u('지름'), u('깊이'), u('X'), u('Y'), u('Z'), label('구멍 축 방향')]];
+  for (const p of t.parts)
+    for (const { tag, hole: x, seats } of p.rows)
+      seats.forEach((s, i) =>
+        rows.push([`${tag}${i + 1}`, partName(p, label), p.node?.productId ?? '', s.piece, label(endWord(x)), figure(x.d, f, x.approx), figure(x.depth, f, x.approx), ...s.at[0]!.map((v) => Number((v * f.factor).toFixed(6)) + 0), s.out.map((v) => Number(v.toFixed(9)) + 0).join(' ')]),
+      );
+  return rows;
+}
+
+/** 구멍 표 CSV 줄(머리 줄 포함 — 화면 표와 같은 줄 · 글자). label은 화면 언어로 옮기는 함수 */
 export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = (ko: string): string => `${label(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const rows: (string | number)[][] = [
-    [label('순번'), label('이름'), label('제품 번호'), label('종류'), u('지름'), u('깊이'), u('카운터보어 지름'), u('카운터보어 깊이'), u('접시 자리 지름'), `${label('접시 자리 각')} (°)`, u('안쪽 홈 지름'), u('안쪽 홈 너비'), u('키 홈 폭'), label('바닥 모양'), `${label('바닥 각')} (°)`, label('부품당 개수'), label('부품 수'), label('전체 개수'), label('비고')],
+    [label('구멍 기호'), label('이름'), label('제품 번호'), label('종류'), u('지름'), u('깊이'), u('카운터보어 지름'), u('카운터보어 깊이'), u('접시 자리 지름'), `${label('접시 자리 각')} (°)`, u('안쪽 홈 지름'), u('안쪽 홈 너비'), u('키 홈 폭'), u('키 홈 길이'), label('바닥 모양'), `${label('바닥 각')} (°)`, label('부품당 개수'), label('부품 수'), label('전체 개수'), label('비고')],
   ];
   for (const p of t.parts) {
-    const name = p.node ? nodeLabel(p.node).name : p.name;
-    for (const { no, hole: x, per } of p.rows) {
-      // 화면 꺾은선에서 읽은 값은 float32 끝자리를 뺀다
-      const n = (v: number): number => Number((v * f.factor).toPrecision(x.approx ? 6 : 12));
+    for (const { tag, hole: x, per } of p.rows) {
+      const n = (v: number): number => figure(v, f, x.approx);
       const deg = (v: number): number => Number(v.toPrecision(8));
       const of = (kind: string, get: (s: Hole['steps'][number]) => number | undefined): string | number => {
         const all = x.steps.flatMap((s) => (s.kind === kind ? Array<string | number>(s.n ?? 1).fill(get(s) ?? '') : []));
-        return all.length > 1 ? all.join('; ') : (all[0] ?? '');
+        return all.length > 1 && all.some((v) => v !== '') ? all.join('; ') : (all[0] ?? '');
       };
       rows.push([
-        no,
-        !p.node || p.node.name || p.node.productId ? name : label(name),
+        tag,
+        partName(p, label),
         p.node?.productId ?? '',
         label(endWord(x)),
         n(x.d),
@@ -214,12 +280,13 @@ export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
         of('groove', (s) => n(s.d)),
         of('groove', (s) => n(s.depth!)),
         of('key', (s) => n(s.d)),
+        of('key', (s) => (s.depth === undefined ? undefined : n(s.depth))),
         x.bottom ? label(BOTTOM[x.bottom]) : '',
         x.angle === undefined ? '' : deg(x.angle),
         per,
         p.pieces,
         per * p.pieces,
-        x.approx ? label('근삿값') : '',
+        [x.overlaps && '다른 구멍과 겹침', x.approx && '근삿값'].flatMap((s) => (s ? [label(s)] : [])).join('; '),
       ]);
     }
   }
@@ -235,6 +302,14 @@ interface State {
   /** 그물 → 결과 번호 */
   of: Map<string, number>;
   worker?: Worker;
+  /** 3D에 번호를 보인다 */
+  tags?: boolean;
+  /** 번호를 붙일 자리들(보이는 바디가 바뀌면 지운다) */
+  spots?: { text: string; group: string; seat: HoleSeat }[] | null;
+  /** spots의 줄 이름을 지은 표시 꼴 */
+  spotFmt?: Fmt;
+  /** 카메라가 멈춘 뒤 다시 고를 때까지 */
+  timer?: number;
 }
 /** 문서마다 찾은 구멍(문서를 놓으면 함께 놓인다) */
 const states = new WeakMap<StepDoc, State>();
@@ -253,6 +328,81 @@ function stop(): void {
     if (st.running) states.delete(busy!);
   }
   busy = null;
+}
+
+const rowLabel = (p: HolePart, r: HoleRow, f: Fmt): string => `구멍 ${r.tag} · Ø${f.lenNum(r.hole.d)} ×${fmtCount(r.per * p.pieces)}`;
+/** 한 번에 그리는 번호 수 — 이보다 촘촘하면 읽지 못한다. 확대하면 보이는 것 가운데서 다시 고른다 */
+export const MAX_TAGS = 60;
+/** 가렸는지 광선으로 따져 볼 자리 수 */
+const MAX_LOOKS = 400;
+
+/**
+ * 560차: 3D에 붙일 자리 번호 — 보이고 가리지 않은 여는 쪽 가운데에, 글상자가 서로 겹치지 않는 것만(고른 줄의 것 먼저). 화면을 칸으로 나눠 곁의 글상자만 견주므로 셈은 구멍 수에
+ * 비례한다. MAX_TAGS보다 많이 남으면 앞에서부터 자르지 않고 고르게 솎는다(앞줄만 차고 뒷줄이 비지 않게)
+ */
+export function holeMarks(d: StepDoc, v: Viewer3d, f: Fmt): Annotation3d[] {
+  const st = states.get(d);
+  if (!st?.tags || !st.results) return [];
+  // 줄 이름은 단위 · 언어를 따르므로 꼴이 바뀌면 자리부터 다시
+  if (st.spotFmt !== f) [st.spots, st.spotFmt] = [null, f];
+  st.spots ??= holeTable(d, st.results, st.of, (id) => v.isVisible(id), true).parts.flatMap((p) => p.rows.flatMap((r) => r.seats.map((seat, i) => ({ text: `${r.tag}${i + 1}`, group: rowLabel(p, r, f), seat }))));
+  const chosen = d.items?.label;
+  const first = st.spots.filter((x) => x.group === chosen);
+  const out: Annotation3d[][] = [];
+  const [w, h] = [96, 48];
+  const taken = new Map<string, [number, number, number, number][]>();
+  // 분해로 옮긴 부품이면 그 행렬
+  const by = new Map<string, Float64Array | undefined>();
+  for (const id of new Set(st.spots.map((x) => x.seat.id))) by.set(id, v.itemLook(id)?.matrix);
+  let looks = 0;
+  for (const list of [first, st.spots]) {
+    const got: Annotation3d[] = [];
+    for (const { text, group, seat } of list) {
+      if (looks >= MAX_LOOKS) break;
+      if (list !== first && group === chosen) continue;
+      if (!v.isVisible(seat.id)) continue;
+      const ends = seat.at.map((p) => moved(by.get(seat.id), p, 1));
+      const at = ends.map((p) => v.project(p, { id: seat.id }));
+      // 관통이면 눈에 가까운 쪽
+      const k = at.length > 1 && (at[1]?.depth ?? Infinity) < (at[0]?.depth ?? Infinity) ? 1 : 0;
+      const p = at[k];
+      if (!p?.visible) continue;
+      // 점과 그 오른쪽 위에 놓이는 글상자를 함께 두른 네모
+      const box: [number, number, number, number] = [p.x - 6, p.y - 40, p.x + 32 + text.length * 8, p.y + 6];
+      const cells: string[] = [];
+      for (let x = Math.floor(box[0] / w); x <= Math.floor(box[2] / w); x++) for (let y = Math.floor(box[1] / h); y <= Math.floor(box[3] / h); y++) cells.push(`${x} ${y}`);
+      if (cells.some((c) => taken.get(c)?.some((q) => q[0] < box[2] && box[0] < q[2] && q[1] < box[3] && box[1] < q[3]))) continue;
+      looks++;
+      if (v.project(ends[k]!, { id: seat.id, occlusion: true })?.occluded) continue;
+      for (const c of cells) {
+        const had = taken.get(c);
+        if (had) had.push(box);
+        else taken.set(c, [box]);
+      }
+      got.push({ kind: 'point', a: ends[k]!, label: text });
+    }
+    out.push(got);
+  }
+  const lead = thin(out[0]!, MAX_TAGS);
+  return [...lead, ...thin(out[1]!, MAX_TAGS - lead.length)];
+}
+/** 차례를 지키며 고르게 n개만 */
+const thin = <T>(list: T[], n: number): T[] => (list.length > n ? list.filter((_, i) => Math.floor((i * n) / list.length) !== Math.floor(((i - 1) * n) / list.length)) : list);
+
+/** 번호를 켰으면 true(앱이 덧그림을 다시 그린다). fresh면 보이는 바디가 바뀌어 자리부터 다시 센다 */
+export function holesTagged(d: StepDoc, fresh = false): boolean {
+  const st = states.get(d);
+  if (!st?.tags) return false;
+  if (fresh) st.spots = null;
+  return true;
+}
+
+/** 카메라가 움직이면 멈춘 뒤 한 번 redraw를 부른다 — 움직이는 동안은 고른 번호가 구멍을 따라간다 */
+export function holesFollow(d: StepDoc, redraw: () => void): void {
+  const st = states.get(d);
+  if (!st?.tags) return;
+  clearTimeout(st.timer);
+  st.timer = window.setTimeout(redraw, 160);
 }
 
 /** 구멍 찾기를 검사 워커에서 시작한다 */
@@ -342,9 +492,10 @@ function details(x: Hole, f: Fmt): (Node | string)[][] {
   const out = x.steps.map((s): (Node | string)[] => {
     if (s.kind === 'bore') return [...words('카운터보어'), ` Ø${f.lenNum(s.d)} `, ...words('깊이'), ` ${f.lenNum(s.depth)}`, ...(s.angle ? [` (${f.deg(s.angle)})`] : [])];
     if (s.kind === 'sink') return [...words('접시 자리·모따기'), ` Ø${f.lenNum(s.d)} × ${f.deg(s.angle)}`];
-    if (s.kind === 'key') return [...words('키 홈 폭'), ` ${f.lenNum(s.d)}`, ...(s.n! > 1 ? [` ×${fmtCount(s.n!)}`] : [])];
+    if (s.kind === 'key') return [...words('키 홈 폭'), ` ${f.lenNum(s.d)}`, ...(s.depth === undefined ? [] : [' ', ...words('홈 길이'), ` ${f.lenNum(s.depth)}`]), ...(s.n! > 1 ? [` ×${fmtCount(s.n!)}`] : [])];
     return [...words('안쪽 홈'), ` Ø${f.lenNum(s.d)} × ${f.lenNum(s.depth)}`];
   });
+  if (x.overlaps) out.push(words('다른 구멍과 겹침'));
   if (x.bottom) out.push([...words(BOTTOM[x.bottom]), ...(x.angle ? [` ${f.deg(x.angle)}`] : [])]);
   return out;
 }
@@ -365,7 +516,9 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
   };
   const clear = (): void => {
     if (busy === d) stop();
+    clearTimeout(st.timer);
     states.delete(d);
+    if (st.tags) host.drawMarks();
     // 여기서 고른 강조만 거둔다
     if (drawn?.el?.querySelector('.sel')) host.selectItems(null, '');
     refresh(d);
@@ -390,10 +543,9 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
     const list = h('div', { role: 'list' });
     const item = ({ p, r, i }: (typeof all)[number]): HTMLElement => {
       const x = r.hole;
-      const size = `Ø${f.lenNum(x.d)}`;
       const el = row(
-        `구멍 ${r.no} · ${size} ×${fmtCount(r.per * p.pieces)}`,
-        [`${r.no}. ${size} `, ...words(endWord(x)), ` ${x.approx ? '≈ ' : ''}${f.len(x.depth)}`],
+        rowLabel(p, r, f),
+        [`${r.tag}. Ø${f.lenNum(x.d)} `, ...words(endWord(x)), ` ${x.approx ? '≈ ' : ''}${f.len(x.depth)}`],
         `×${fmtCount(r.per * p.pieces)}`,
         r.faces,
         [...details(x, f).flatMap((q) => [...q, ' · ']), h('span', {}, `부품당 ${fmtCount(r.per)}개`), ...(p.pieces > 1 ? [' · ', h('span', {}, `부품 ${fmtCount(p.pieces)}개`)] : [])],
@@ -404,6 +556,20 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
       }
       return el;
     };
+    if (all.length) {
+      const cb = h('input', { type: 'checkbox' });
+      cb.checked = !!st.tags;
+      const note = h('p', { class: 'hint' }, '줄의 글자와 차례로 A1, A2처럼 붙입니다. 겹치거나 가려진 번호는 그리지 않으니 확대하거나 돌려 보십시오.');
+      note.hidden = !cb.checked;
+      cb.addEventListener('change', () => {
+        st.tags = cb.checked;
+        note.hidden = !cb.checked;
+        st.spots = null;
+        clearTimeout(st.timer);
+        host.drawMarks();
+      });
+      kids.push(h('label', { class: 'check' }, cb, h('span', {}, '3D에 구멍 번호 표시')), note);
+    }
     if (all.length) kids.push(...growList(d, shown, 200, all, list, item, (n) => `그 밖 ${fmtCount(all.length - n)}줄은 목록에 넣지 않았습니다.`));
     if (t.skips.length || t.unread) {
       hint('세지 않은 자리');
@@ -415,6 +581,7 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
       hint('깊이는 여는 면에서 지름이 온전한 벽 끝까지입니다 — 바닥 원뿔은 빼고, 모서리를 둥글린 평평한 바닥은 바닥까지 잽니다. 여는 면이 기울었으면 가장 긴 쪽입니다.');
       hint('이어진 단은 한 구멍으로, 다른 구멍이 가로질러 끊은 같은 축·지름의 벽도 한 구멍으로 셉니다. 빈 곳을 사이에 둔 벽은 따로 셉니다. 나사인지는 모양으로 알 수 없어 적지 않습니다.');
       button('구멍 표 CSV로 저장', () => void host.saveHoles((label) => holeRows(t, f, label)));
+      button('구멍 자리 CSV로 저장', () => void host.saveHoles((label) => seatRows(holeTable(d, st.results!, st.of, (id) => host.isVisible(id), true), f, label), 'seats'));
     }
   }
   button(st.running ? '멈추기' : '결과 지우기', clear);

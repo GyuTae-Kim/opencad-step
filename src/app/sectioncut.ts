@@ -41,6 +41,22 @@ export interface Cut extends Outline {
   /** 잘린 부품 수 */
   parts: number;
 }
+/** 부품 하나를 자른 고리들(단면 좌표 — 옮기지 않은 자리)과 꺾은선으로 적은 곡선 수 · 처짐 · 가장 큰 틈 */
+export interface CutBody {
+  /** 준 부품들 가운데 몇 번째 */
+  part: number;
+  loops: CutLoop[];
+  rough: number;
+  sag: number;
+  gap: number;
+}
+/** 단면 좌표: 세계의 점 = x·X + y·Y + offset·n */
+export interface CutFrame {
+  X: V3;
+  Y: V3;
+  n: V3;
+  offset: number;
+}
 
 /** 자른 곡선 한 토막(그물 좌표). quad는 유리 2차 베지에(가운데 조절점과 무게 — 포물선 · 쌍곡선), poly의 sag는 곡선과의 차이(없으면 화면 꺾은선이라 따로 잰다) */
 type Arc3 = { kind: 'conic'; c: V3; u: V3; v: V3; t0: number; t1: number };
@@ -1018,17 +1034,17 @@ function tidy(list: readonly Seg[], closed: boolean, near: (r: number) => number
   return { segs, gap };
 }
 
-/** 단면 평면(세계 — normal·p = offset, normal 쪽을 잘라 낸다)이 자른 부품들의 윤곽. mm은 1 mm가 장면 단위로 얼마인지. 자른 것이 없으면 null */
-export function sectionOutline(parts: readonly CutPart[], plane: { normal: readonly number[]; offset: number }, names: CutNames, mm = 1): Cut | null {
+/** 단면 평면(세계 — normal·p = offset, normal 쪽을 잘라 낸다)이 자른 고리들을 부품마다. mm은 1 mm가 장면 단위로 얼마인지 */
+export function cutBodies(parts: readonly CutPart[], plane: { normal: readonly number[]; offset: number }, names: CutNames, mm = 1): CutFrame & { bodies: CutBody[] } {
   const l = len(plane.normal);
   const n = unit(plane.normal);
   const offset = plane.offset / l;
   const across = cross([0, 0, 1], n);
   const X = len(across) < 1e-9 ? ([1, 0, 0] as V3) : unit(across);
   const Y = cross(n, X);
-  const loops: CutLoop[] = [];
-  let [rough, sag, gap, hits] = [0, 0, 0, 0];
-  for (const part of parts) {
+  const bodies: CutBody[] = [];
+  for (const [index, part] of parts.entries()) {
+    let [rough, sag, gap] = [0, 0, 0];
     const { matrix: m, origin } = part.mesh;
     const M = m ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const turn = (v: readonly number[]): V3 => [0, 1, 2].map((k) => M[k]! * v[0]! + M[k + 4]! * v[1]! + M[k + 8]! * v[2]!) as V3;
@@ -1078,29 +1094,36 @@ export function sectionOutline(parts: readonly CutPart[], plane: { normal: reado
       mine.push({ segs, area: c.closed ? area : 0, hole: false, ...(c.closed ? {} : { open: true as const }) });
     }
     if (!mine.length) continue;
-    hits++;
     // 안팎이 뒤집혀 적힌 껍질
     const inside = mine.reduce((v, x) => v + x.area, 0) < 0;
-    for (const x of mine) {
+    const loops = mine.map((x): CutLoop => {
       const area = inside ? -x.area : x.area;
-      loops.push({ ...x, segs: inside ? x.segs.map(flip).reverse() : x.segs, area: Math.abs(area), hole: area < 0 });
-    }
+      return { ...x, segs: inside ? x.segs.map(flip).reverse() : x.segs, area: Math.abs(area), hole: area < 0 };
+    });
+    bodies.push({ part: index, loops, rough, sag, gap });
   }
+  return { X, Y, n, offset, bodies };
+}
+
+/** 자른 부품들의 윤곽 하나(원점은 모두의 왼쪽 아래). 자른 것이 없으면 null */
+export function sectionOutline(parts: readonly CutPart[], plane: { normal: readonly number[]; offset: number }, names: CutNames, mm = 1): Cut | null {
+  const { bodies } = cutBodies(parts, plane, names, mm);
+  const loops = bodies.flatMap((x) => x.loops);
   if (!loops.length) return null;
   const b = boxOf(loops.flatMap((x) => x.segs));
   return {
     loops: loops.map((x) => ({ ...x, segs: x.segs.map((s) => shift(s, b[0], b[1])) })).sort((x, y) => Number(x.hole) - Number(y.hole)),
     size: [b[2] - b[0], b[3] - b[1]],
-    rough,
-    sag,
-    gap,
+    rough: bodies.reduce((v, x) => v + x.rough, 0),
+    sag: bodies.reduce((v, x) => Math.max(v, x.sag), 0),
+    gap: bodies.reduce((v, x) => Math.max(v, x.gap), 0),
     open: loops.filter((x) => x.open).length,
-    parts: hits,
+    parts: bodies.length,
   };
 }
 
 /** 토막들의 외곽 상자 */
-function boxOf(list: readonly Seg[]): [number, number, number, number] {
+export function boxOf(list: readonly Seg[]): [number, number, number, number] {
   const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const s of list)
     for (const [x, y] of extremes(s)) {

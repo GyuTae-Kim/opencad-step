@@ -237,6 +237,15 @@ const SENSE: Sense[] = [
       ['이어진 단은 한 구멍으로, 다른 구멍이 가로질러 끊은 같은 축·지름의 벽도 한 구멍으로 셉니다. 빈 곳을 사이에 둔 벽은 따로 셉니다. 나사인지는 모양으로 알 수 없어 적지 않습니다.', '나사인지는 모양으로 알 수 없어 적지 않습니다.'],
     ] as const
   ).map(([key, at], i): Sense => ({ id: `A${21 + i}`, key, at: [['src/app/holesview.ts', at]], mark: 'out', basis: 'shape', why: '구멍의 꼴(모형) — 화면 칸을 가리키지 않음' })),
+  // 560차: 단면 성질 — 자른 자리의 꼴과 그 위의 좌표 방향(3D 단면에 축을 그리고 모형 축 이름도 값 줄에 적는다). 화면 칸을 가리키지 않음
+  ...(
+    [
+      ['도심(단면 왼쪽 아래에서)', 'scene'],
+      ['보이는 부품만 셈합니다. x축은 단면에서 오른쪽, y축은 위쪽이고 둘 다 도심을 지납니다(3D 보기에 그린 축, 단면 윤곽 DXF와 같은 방향).', 'scene'],
+      ['상승 모멘트는 ∫xy dA이고 주축의 각은 x축에서 반시계 방향입니다. 단면 계수는 도심에서 가장 먼 점까지로 나눈 값입니다. 극관성 모멘트는 둥근 단면이 아니면 비틀림 상수가 아닙니다.', 'shape'],
+      ['합계는 모양만 더한 값입니다. 재질의 차이는 넣지 않았고 겹친 부품은 두 번 셉니다.', 'shape'],
+    ] as const
+  ).map(([key, basis], i): Sense => ({ id: `A${24 + i}`, key, at: [['src/app/sectionview.ts', `'${key}'`]], mark: 'out', basis, why: '단면의 꼴과 그 위의 좌표축 — 화면 칸을 가리키지 않음' })),
   // STEP STL 변환 쪽(step-stl-converter/index.html 정적 안내): 「둥근 면」은 모형 곡면(A7과 같은 꼴 — 화면 칸을 가리키지 않음)
   ...[
     '둥근 면을 나누는 삼각형의 촘촘함입니다. 세밀할수록 매끈하지만 파일이 커지고 오래 걸립니다.',
@@ -258,7 +267,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 27줄(언어마다 같음), 판정 수 통과 5·셈 밖 22·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 31줄(언어마다 같음), 판정 수 통과 5·셈 밖 26·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -266,11 +275,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(27);
+    expect(SENSE.length).toBe(31);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 22, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 26, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 8, mouse: 1, scene: 4, key: 2, view: 6 });
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 10, mouse: 1, scene: 6, key: 2, view: 6 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -291,13 +300,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 18 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 22 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(18);
+    expect(hits.length).toBe(22);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/holesview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/holesview.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 
@@ -372,7 +381,7 @@ interface Seq {
 const HIDDEN_LABEL = '숨긴 이름(1px·clip — 화면 자리 없음, 이름은 그대로 읽힘)';
 const SEQ: Seq[] = [
   { id: 'S1', media: M760, sel: '.measure-bar.measuring .mb-text', decl: 'order: 3', mark: 'pass', dom: [[APP, "this.measureKindSeg, this.measureText, this.measureHoverEl, h('div', { class: 'mb-acts' }"]], why: '휴대폰 측정 띠: 글 칸(aria-live, Tab 칸 없음)만 둘째 줄 — DOM 종류 → 글 → 단추 = 넓은 화면 차례' },
-  { id: 'S2', media: M760, sel: '.section-slider', decl: 'order: 9', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close)"]], why: '휴대폰 단면 막대: 밀대만 둘째 줄 — 밀대와 숫자 칸은 같은 값, DOM = 넓은 화면 차례' },
+  { id: 'S2', media: M760, sel: '.section-slider', decl: 'order: 9', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, dxf, close)"]], why: '휴대폰 단면 막대: 밀대만 둘째 줄 — 밀대와 숫자 칸은 같은 값, DOM = 넓은 화면 차례' },
   { id: 'S3', media: MSHEET, sel: `${TREE_GRID} > *`, decl: 'grid-column: 1 / -1', mark: 'pass', dom: [TREE_DOM], why: '시트 모델 트리 묶음: 거르기 결과 수(글)와 ⋯ 단추만 자리 바뀜 — Tab(거르기 칸 → ⋯ → 나무) 화면 그대로' },
   // 505차: 격자 칸은 거르기 칸을 감싼 search 랜드마크(.tree-find — 안의 label.tree-search 그대로)
   { id: 'S4', media: MSHEET, sel: `${TREE_GRID} > .tree-find`, decl: 'grid-column: 1', mark: 'pass', dom: [TREE_DOM], why: '거르기 칸 왼쪽 칸(같은 줄)' },
@@ -381,8 +390,8 @@ const SEQ: Seq[] = [
   { id: 'S7', media: null, sel: '.dlg-hint', decl: 'grid-column: 1 / -1', mark: 'pass', dom: [[DIALOG, "h('span', { class: 'dlg-label' }, label), sel, hint ? h('span', { class: 'dlg-hint', id }, hint) : null)"]], why: '대화 상자 줄 풀이를 다음 줄 전체 폭 — 넓이만(자리 바꿈 없음)' },
   { id: 'S8', media: null, sel: '.explode-bar > .icon-btn', decl: 'order: 1', mark: 'pass', dom: [EXPLODE_DOM], why: '분해 끄기 단추를 맨 뒤 — DOM에서도 맨 뒤' },
   { id: 'S9', media: MPHONE, sel: '.explode-opts', decl: 'order: 2', mark: 'pass', dom: [EXPLODE_DOM], why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄, 끄기는 윗줄 끝 — 홀로 서는 단추, DOM = 넓은 화면 차례' },
-  { id: 'S12', media: '@media (min-width: 360px) and (max-width: 599.98px)', sel: '.section-bar .icon-btn', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close)"]], why: '546차 휴대폰 단면 「뒤집기」: 밀대 줄의 끄기 앞 — DOM에서도 끄기 바로 앞(둘은 같은 10)' },
-  { id: 'S10', media: M760, sel: '.section-dxf, .section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, dxf, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝. 559차 「DXF」는 DOM에서도 바로 그 앞' },
+  { id: 'S12', media: '@media (min-width: 360px) and (max-width: 599.98px)', sel: '.section-bar .icon-btn', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, dxf, close)"]], why: '546차 휴대폰 단면 「뒤집기」: 밀대 줄의 끄기 앞 — DOM에서도 끄기 바로 앞(둘은 같은 10)' },
+  { id: 'S10', media: M760, sel: '.section-dxf, .section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, dxf, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝. 559차 「DXF」는 DOM에서도 바로 그 앞' },
   { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', 'this.els = [seg, axes, this.stage, tw];']], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
   { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
   { id: 'P2', media: null, sel: '.viewer-host', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.hostEl = h('div', { class: 'viewer-host' });"], VIEW_DOM], why: '3D 그림판 감싸개(보기 바탕, DOM 첫째) — 안의 뷰 큐브 등은 코어 몫' },

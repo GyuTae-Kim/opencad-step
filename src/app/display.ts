@@ -229,8 +229,8 @@ export class Fmt {
     return `${this.lenNum(v)}${this.unit ? ` ${this.unit}` : ''}`;
   }
 
-  /** 넓이 · 부피의 수(배율의 pow제곱) — 1보다 작으면 유효 숫자 셋(keepTiny) */
-  private tiny(v: number | undefined | null, pow: number): string {
+  /** 넓이 · 부피(560차: 단면 2차 모멘트까지)의 수(배율의 pow제곱) — 1보다 작으면 유효 숫자 셋(keepTiny) */
+  tiny(v: number | undefined | null, pow: number): string {
     return v === undefined || v === null ? '—' : keepTiny((x) => this.num(x), this.locale)(v * this.factor ** pow);
   }
 

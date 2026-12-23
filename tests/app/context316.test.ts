@@ -57,13 +57,14 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
   'panelview.ts': { focus: 0, value: 1, why: '레이어 보이기 상자 → 그 그림' },
   'pmiview.ts': { focus: 0, value: 2, why: 'PMI 모두·하나 보이기 상자 → 그 그림' },
   'propsview.ts': { focus: 0, value: 1, why: '밀도 칸 change(Enter·떠남) → 같은 탭 질량 값' },
+  'holesview.ts': { focus: 0, value: 1, why: '「3D에 구멍 번호 표시」 상자(560차) → 3D 번호와 바로 아래 안내 글' },
   'resize.ts': { focus: 0, value: 1, why: '좁은 화면 질의 change(사용자 입력 아님)' },
   'sectionbar.ts': { focus: 0, value: 2, why: '단면 위치 밀대 input·숫자 칸 change → 그 단면' },
   'treeview.ts': { focus: 2, value: 1, why: '가상 목록 focusin → 앞뒤 줄 만들기, 나무 줄 focusin → Tab 멈춤 맞춤 / 부품별 보이기 상자 → 그 그림' },
 };
 
 describe('316차 맥락 바뀜 없이(정적 글)', () => {
-  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 18, onfocus·onchange·oninput 속성 0', () => {
+  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 19, onfocus·onchange·oninput 속성 0', () => {
     const bad: string[] = [];
     const files = readdirSync(join(ROOT, APP_DIR))
       .filter((f) => f.endsWith('.ts'))
@@ -82,7 +83,7 @@ describe('316차 맥락 바뀜 없이(정적 글)', () => {
       value += nv;
     }
     for (const f of Object.keys(SITES)) if (!files.includes(f)) bad.push(`표의 ${f}가 없음`);
-    expect([focus, value, bad], bad.join('\n')).toEqual([10, 18, []]);
+    expect([focus, value, bad], bad.join('\n')).toEqual([10, 19, []]);
   });
 
   it('(나)(마) 큰 바뀜 하나(곡면 품질 — 다시 삼각화)는 예고가 칸 설명(aria-describedby)이고 네 사전에 한국어 없이 옮겨진다 — 같은 자리 표시인 길이 단위 설명도', () => {

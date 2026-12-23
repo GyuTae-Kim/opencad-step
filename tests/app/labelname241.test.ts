@@ -475,8 +475,8 @@ const NAME_SITES: Record<string, number> = {
   'propsview.ts': 1,
   // 패널 크기 손잡이
   'resize.ts': 1,
-  // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기), 559차 「DXF」(이름 「단면 윤곽 DXF로 저장」이 보이는 글을 품음)
-  'sectionbar.ts': 9,
+  // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기), 559차 「DXF」(이름 「단면 윤곽 DXF로 저장」이 보이는 글을 품음), 560차 「단면 성질」(그림 단추 — 보이는 글 없음)
+  'sectionbar.ts': 10,
   'toolbar.ts': 1,
   // 나무 도구·모델 트리·눈·부품별 보이기 표·상자, 313차 나무 줄(labelledby → 줄 이름 칸·×n 칩)
   'treeview.ts': 6,
