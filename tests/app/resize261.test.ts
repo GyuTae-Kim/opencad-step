@@ -70,6 +70,8 @@ const SITES: Record<string, Record<string, number>> = {
   // 309차: 독립 창 판정 하나(standaloneWindow — 부를 때마다 지금 값, 목록·change 아님 — 크기 자리 아님, standalone309) 4 → 5
   [APP]: { 'matchMedia(': 5, innerWidth: 3, '목록 change': 3 },
   [KEYNAV]: { "'resize'": 2 },
+  // 567차: 견주기 탭의 지금 줄을 아래 띠가 가리지 않게(Z27)
+  'src/app/compareview.ts': { 'new ResizeObserver(': 1 },
   [LAVOID]: { 'new ResizeObserver(': 1 },
   [MENU]: { "'resize'": 2, 'new ResizeObserver(': 1, innerWidth: 3, innerHeight: 1 },
   [RESIZE]: { 'new ResizeObserver(': 1, innerWidth: 3, '목록 change': 1 },
@@ -87,6 +89,7 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
     [CSS, /\.dlg \{\s*width: min\(420px, calc\(100vw - 32px\)\);\s*max-height: calc\(100dvh - 32px\);/],
   ]],
   ['Z6', '글상자 비킴·알림 자리 — 캔버스·띠 크기 관찰자 하나', [[LAVOID, /const ro = new ResizeObserver\(\(\) => this\.update\(\)\);\s*ro\.observe\(v\.canvas\);/]]],
+  ['Z27', '견주기 탭의 지금 줄 — 그사이 굴리지 않았을 때만 다시 맞추고, 굴리기만 해 크기를 바꾸지 않음', [['src/app/compareview.ts', /new ResizeObserver\(\(\) => this\.toRow && this\.body\?\.scrollTop === this\.put && this\.follow\(\)\)/]]],
   ['Z7', '단면 손잡이 — 코어 카메라 알림이 크기 바뀜에도 옴', [
     [APP, /v\.onCameraChange\(\(\) => \{\s*this\.sectionBar\?\.place\(\);/],
     [CORE, /\|\$\{this\.cssW\}x\$\{this\.cssH\}\|/],

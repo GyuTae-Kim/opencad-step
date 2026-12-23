@@ -70,6 +70,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['compareview.ts', 'e instanceof Failed ? e.parts : [failReason(e)]', '보임', '견주기 탭의 상태 줄 · 오류 알림 — 견주지 못한 까닭(566차)'],
   ['compareview.ts', 'dead(m.message)', '보임', '견주기 — 워커 안 오류를 위 줄로'],
   ['compareview.ts', 'friendlyError(m.message)', '보임', '견주기 — 두 파일 가운데 읽지 못한 쪽의 까닭(열기 오류와 같은 꼴)'],
+  ['compareview.ts', 'friendlyError(m.fail!)', '보임', '견주기 — 고른 줄 아래, 달라진 면을 셈하지 못한 까닭(567차)'],
   ['compareview.ts', 'dead(ev.message)', '보임', '견주기 — 워커 ErrorEvent 글을 위 줄로'],
   ['comparejob.ts', 'new ReadFailed(side, errorText(e))', '보임', '견주기 — 워커가 읽지 못한 파일의 까닭(화면이 friendlyError로)'],
   ['protocol.ts', 'export function errorText(', '값', 'errorText — 오류 값 → 글'],
@@ -82,7 +83,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
 ];
 
 describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
-  it('src/app의 오류 값 잇는 줄 35(12파일 — 보임 28·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
+  it('src/app의 오류 값 잇는 줄 36(12파일 — 보임 29·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
     const dir = join(ROOT, 'src/app');
     const bad: string[] = [];
     const used = new Map<number, number>();
@@ -103,7 +104,7 @@ describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
     }
     SITES.forEach(([file, snip], k) => used.get(k) !== 1 && bad.push(`표 줄 ${file} 「${snip}」이 ${used.get(k) ?? 0}줄에 걸림(1이어야)`));
     const kinds = (k: Kind): number => SITES.filter((s) => s[2] === k).length;
-    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([35, 12, 28, 5, 2]);
+    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([36, 12, 29, 5, 2]);
     none(bad);
   });
 });

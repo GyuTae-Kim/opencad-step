@@ -81,8 +81,8 @@ const CLOCKS: Record<string, number[]> = {
   [APP]: [6, 1, 8, 0, 1, 5],
   [CLIENT]: [0, 0, 0, 0, 1, 3],
   // 288차: hearLate(T17·R10 — 알림 칸 마디를 한 번 그린 뒤 알리기) setTimeout 1 → 2·rAF 1 → 2. 297차: 알림이 빠질 때 그 시계도 지움 clearTimeout 1 → 2
-  // 566차: 견주기 워커(견줄 때마다 새로 — 끝나거나 멈추면 끝낸다)와 그 끝냄
-  'src/app/compareview.ts': [0, 0, 0, 0, 1, 1],
+  // 566차: 견주기 워커(견줄 때마다 새로 — 끝나거나 멈추면 끝낸다)와 그 끝냄. 567차: 달라진 면을 모두 셈한 뒤의 끝냄
+  'src/app/compareview.ts': [0, 0, 0, 0, 1, 2],
   [DOM]: [2, 2, 2, 1, 0, 0],
   [ENTPICK]: [1, 0, 0, 0, 0, 0],
   // 491차: 문맥 잃은 뒤 10초 할 일 안내 시계(T21)와 그 지움(dropHint — 되찾음·다음 잃음·풂)
@@ -238,8 +238,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 374차: app.ts 최근 문서 때 글 0시 시계(T18)와 그 지움 — 16·8 → 17·9. STEP STL 변환 쪽 내려받기 주소 거두기(T19) 17 → 18, 규격 부품 CAD 쪽(T20) 18 → 19
     // 491차: gpucontext.ts 문맥 10초 안내 시계(T21)와 그 지움 — 19·9 → 20·10
     // 562차: 투영도 진행 알림 시계(T23)와 그 지움 · 투영도 워커와 그 끝냄 — 21·13·3·10 → 22·14·4·11
-    // 566차: 견주기 워커와 그 끝냄 — 4·11 → 5·12
-    expect(total).toEqual([22, 14, 12, 2, 5, 12]);
+    // 566차: 견주기 워커와 그 끝냄 — 4·11 → 5·12. 567차: 그 워커를 일찍 끝냄 12 → 13
+    expect(total).toEqual([22, 14, 12, 2, 5, 13]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

@@ -53,7 +53,10 @@ const SITES: Record<string, Site[]> = {
   'src/app/compareview.ts': [
     ['void v.flyTo(', 2, 'P14'],
     ['void host.compare(x)', 1, 'P17'],
-    ['void host.saveHoles((label) => compareRows(', 1, 'P17'],
+    ['void this.host.saveHoles((label) => compareRows(', 1, 'P17'],
+    // 567차: 달라진 면을 묻는 일과 그것을 기다려 저장하는 일 — 답이 없으면 까닭 글로 풀어(answer) 거절하지 않는다
+    ['void this.ask(k)', 1, 'P2'],
+    ['void this.save()', 1, 'P2'],
   ],
   'src/app/infoview.ts': [['void old.compare(x)', 1, 'P17']],
   'src/compareparts.ts': [['return void put(', 1, 'K']],

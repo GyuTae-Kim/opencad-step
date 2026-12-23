@@ -9,6 +9,7 @@
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
 import { FACE_KINDS } from './brep';
+import type { DiffSide, Solid } from './facediff';
 import { addScaled, cross, dist, dot, identity, invert, isIdentity, len, type M4, mul, scale, scaleTranslation, sub, transformDir, transformPoint, type V3 } from './math';
 import type { ItemPropsJob } from './propsjob';
 import type { StepMeta, StepProductNode } from './scene';
@@ -56,6 +57,19 @@ export interface CompareResult {
   toNow: M4;
 }
 
+/** 줄에 든 부품 하나(567차 — 면마다의 차이를 볼 재료): 모양과, 그 바디 차례대로의 그물 id, 모양 좌표 → 지금 문서(mm), 같은 모양끼리 묶은 본 → 모양 좌표 */
+export interface PartAt extends DiffSide {
+  ids: string[];
+  pose: M4;
+  rep: M4;
+}
+/** 모양이 바뀐 줄의 짝 하나. moves는 앞 판이 거쳤을 옮김들(지금 문서 좌표, 줄에 적은 것부터) */
+export interface ChangedPair {
+  a: PartAt;
+  b: PartAt;
+  moves: M4[];
+}
+
 /** 견줄 장면 하나 */
 export interface Side {
   scene: Scene3d;
@@ -64,6 +78,8 @@ export interface Side {
 
 interface Body {
   mesh: Mesh3d;
+  /** 형상 번호(meta.faceTables의 칸) */
+  table: number;
   shape: number;
   pose: M4;
   box: [V3, V3];
@@ -126,8 +142,8 @@ const push = <K, T>(m: Map<K, T[]>, k: K, v: T): void => {
   else m.set(k, [v]);
 };
 
-/** 두 장면을 견준다. onStep은 진행률(0~1) */
-export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) => void = () => {}): CompareResult {
+/** 두 장면을 견준다. onStep은 진행률(0~1), keep은 모양이 바뀐 줄마다의 짝을 받는다 */
+export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) => void = () => {}, keep: (pairs: Map<CompareRow, ChangedPair[]>) => void = () => {}): CompareResult {
   const shapes: Shape[] = [];
   const total = oldSide.jobs.size + nowSide.jobs.size;
   let done = 0;
@@ -136,11 +152,11 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
   let A = readUnits(oldSide, shapes, step, trees[0]);
   let B = readUnits(nowSide, shapes, step, trees[1]);
   const old: string[][] = [];
-  const keep = (l: readonly Unit[]): void => l.forEach((u) => (u.at = old.push(u.ids) - 1));
+  const number = (l: readonly Unit[]): void => l.forEach((u) => (u.at = old.push(u.ids) - 1));
   // 부품 하나에 입체를 모두 담은 파일끼리는 입체마다 견준다
   const flat = A.length === 1 && B.length === 1 && A[0]!.bodies.length > 1 && B[0]!.bodies.length > 1;
   if (flat) [A, B] = [split(A[0]!, shapes), split(B[0]!, shapes)];
-  keep(A);
+  number(A);
   const cmp = new Matcher(shapes, A, B, trees);
   cmp.classify(onStep);
   const G = cmp.wholeShift(A, B);
@@ -154,7 +170,7 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
     pairs = pairs.filter((p) => {
       if (p.kind !== 'changed' || p.motion || p.a.bodies.length < 2 || p.b.bodies.length < 2) return true;
       const [sa, sb] = [split(p.a, shapes), split(p.b, shapes)];
-      keep(sa);
+      number(sa);
       for (const u of [...sa, ...sb]) cmp.place(u);
       if (G) for (const u of sa) cmp.carry(u, G.D);
       const sub = cmp.match(sa, sb);
@@ -168,7 +184,24 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
     });
     for (const p of more) pairs.push(p);
   }
-  const { rows, same } = cmp.rows(pairs, A, B, opened, lone);
+  const { rows, same, changed } = cmp.rows(pairs, A, B, opened, lone);
+  const partAt = (u: Unit, { scene, jobs }: Side): PartAt => {
+    const meta = scene.meta as unknown as StepMeta;
+    const known = u.bodies.filter((b) => b.shape >= 0);
+    const solids = known.map((b): Solid => ({ mesh: b.mesh, faces: meta.faceTables![b.table]!, edges: meta.edgeTables?.[b.table], k: jobs.get(b.table)!.k }));
+    return { shape: shapes[u.shape]!, solids, mm: unitMm(scene.units), ids: known.map((b) => b.mesh.id), pose: u.pose, rep: mul(invert(u.pose)!, u.W) };
+  };
+  keep(
+    new Map(
+      [...changed].map(([row, l]) => [
+        row,
+        l.map(({ a, b, motion }): ChangedPair => {
+          const frames = mul(b.frame, invert(a.frame) ?? identity());
+          return { a: partAt(a, oldSide), b: partAt(b, nowSide), moves: [...(motion ? [motion.D] : []), identity(), frames] };
+        }),
+      ]),
+    ),
+  );
   onStep(1);
   return { rows, same, total: [A.length, B.length], ...(G ? { shift: { dist: G.dist, angle: G.angle } } : {}), old, toNow };
 }
@@ -252,7 +285,7 @@ function readUnits({ scene, jobs }: Side, shapes: Shape[], step: () => void, tre
         const shape = r && x.table >= 0 && jobs.has(x.table) ? shapeOf(x.table, r.s, r.flip) : -1;
         const t = meta.faceTables?.[x.table];
         const why: Why = shape >= 0 || jobs.has(x.table) ? 'calc' : t && [...t.kinds].every((k) => FACE_KINDS[k] !== 'triangulated') ? 'open' : 'mesh';
-        return [{ mesh: x.m, shape, pose: r?.pose ?? M, box, ...(shape < 0 ? { why } : {}) }];
+        return [{ mesh: x.m, table: x.table, shape, pose: r?.pose ?? M, box, ...(shape < 0 ? { why } : {}) }];
       });
       for (const id of node.lineIds ?? []) {
         const l = lines.get(id);
@@ -637,12 +670,13 @@ class Matcher {
   }
 
   /** 짝과 남은 것 → 줄. 같은 것끼리 한 줄로, 하위 조립째 옮기거나 더하거나 뺀 것은 그 조립 한 줄로 */
-  rows(pairs: readonly Pair[], A: readonly Unit[], B: readonly Unit[], opened: ReadonlySet<Unit>, lone: ReadonlySet<Unit>): { rows: CompareRow[]; same: number } {
+  rows(pairs: readonly Pair[], A: readonly Unit[], B: readonly Unit[], opened: ReadonlySet<Unit>, lone: ReadonlySet<Unit>): { rows: CompareRow[]; same: number; changed: Map<CompareRow, Pair[]> } {
     const rows = new Map<string, CompareRow>();
     // 줄 차례: 그 줄에 든 자리 가운데 제품 나무에서 처음 것(빠진 것은 앞 판의 나무)
     const turn = new Map<Unit, number>();
     for (const l of [A, B]) l.forEach((u, i) => turn.set(u, i));
     const rank = new Map<CompareRow, number>();
+    const changed = new Map<CompareRow, Pair[]>();
     let same = 0;
     const put = (key: string, row: Omit<CompareRow, 'count' | 'box' | 'ids' | 'old'>, a: Unit | null, b: Unit | null, n = 1): CompareRow => {
       let r = rows.get(key);
@@ -730,7 +764,8 @@ class Matcher {
       else if (p.kind === 'changed') {
         const [x, y] = [this.reps[a.cls]!, this.reps[b.cls]!];
         const full = !x.lost && !y.lost;
-        put(`c|${names}`, { kind: 'changed', name: b.name, ...was, ...move, ...(full ? { volume: [x.V, y.V] as [number, number] } : {}), ...(full && this.mirrored(a, b) ? { mirror: true as const } : {}) }, a, b);
+        const row = put(`c|${names}`, { kind: 'changed', name: b.name, ...was, ...move, ...(full ? { volume: [x.V, y.V] as [number, number] } : {}), ...(full && this.mirrored(a, b) ? { mirror: true as const } : {}) }, a, b);
+        push(changed, row, p);
       } else if (p.motion) {
         const up = upB.get(b);
         if (was.was !== undefined) put(`m|${names}`, { kind: 'moved', name: b.name, ...was, ...move }, a, b);
@@ -746,7 +781,7 @@ class Matcher {
     }
     const order: RowKind[] = ['changed', 'moved', 'added', 'removed', 'renamed', 'unknown'];
     const list = [...rows.values()].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!);
-    return { rows: list, same };
+    return { rows: list, same, changed };
   }
 }
 

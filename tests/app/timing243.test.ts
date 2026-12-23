@@ -421,16 +421,19 @@ const ROWS: Row[] = [
   {
     id: 'I4',
     // 566차: 견주기 탭을 보고 있으면 알림 대신 그 탭의 상태 줄
-    what: '앞 판과 견주기의 끝 · 견주지 못한 까닭(패널이 그 탭을 보이지 않을 때만)',
+    // 567차: 저장 앞에 달라진 면을 찾는 동안의 알림(끝나면 닫는다)
+    what: '앞 판과 견주기의 끝 · 견주지 못한 까닭(패널이 그 탭을 보이지 않을 때만) · 저장 앞에 달라진 면을 찾는 중',
     times: [
+      ['info', 60_000],
       ['info', 9000],
       ['error', 9000],
     ],
     action: null,
     elsewhere: '견주기 탭의 상태 줄',
     verdict: '나',
-    sites: { ['src/app/compareview.ts host.toast']: 2 },
+    sites: { ['src/app/compareview.ts host.toast']: 3 },
     proof: [
+      ['src/app/compareview.ts', /const close = this\.host\.toast\('달라진 면을 찾는 중입니다\. 끝나면 차이 목록을 저장합니다\.', 'info', 60_000\);/],
       ['src/app/compareview.ts', /if \(!seen\) host\.toast\(\['견주지 못했습니다:', \.\.\.this\.failed\], 'error', 9000\);/],
       ['src/app/compareview.ts', /else host\.toast\(\['앞 판과 견주기:', \.\.\.this\.summary\(\)\], 'info', 9000\);/],
     ],
@@ -537,13 +540,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 560차: 단면이 지나는 보이는 부품이 없음(I3)을 더해 92 → 93·읽기만 73 → 74
   // 562차: 투영도의 진행(A10) · 워커를 받지 못함(A2) · 만들지 못함(E3) · 그릴 부품이 없음(W7)을 더해 갈래 23 → 24·93 → 97·동작 든 자리 19 → 21·읽기만 74 → 76
   // 566차: 견주기 조각을 받지 못함(A2) · 견주기 끝 · 견주지 못함(I4)을 더해 갈래 24 → 25·97 → 100·동작 든 자리 21 → 22·읽기만 76 → 78
-  it('알림을 띄우는 자리 100이 파일·부르는 꼴마다 갈래 25의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 22·읽기만 78, 어기는 것 0', () => {
+  // 567차: 저장 앞에 달라진 면을 찾는 중(I4)을 더해 100 → 101·읽기만 78 → 79
+  it('알림을 띄우는 자리 101이 파일·부르는 꼴마다 갈래 25의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 22·읽기만 79, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([25, 100, 22, 78]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([25, 101, 22, 79]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

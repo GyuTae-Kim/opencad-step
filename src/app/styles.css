@@ -1346,6 +1346,44 @@ body.resizing .viewer-host {
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
+/* 567차 고른 줄 아래의 달라진 면: 이름과 달라진 것들을 한 줄에 잇고 모자라면 접는다 */
+.cmp-faces {
+  margin: 2px 0 8px 12px;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+}
+.cmp-faces .hint {
+  margin: 4px 8px;
+}
+.cmp-face {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cmp-face:hover {
+  background: var(--bg-hover);
+}
+.cmp-face[aria-current] {
+  background: var(--accent-soft);
+}
+.cmp-face b {
+  font-weight: 600;
+}
+.cmp-face small {
+  color: var(--text-dim);
+}
 /* 휴대폰 시트와 낮은 창에서는 세부 글이 목록을 덮으므로 붙이지 않는다 */
 @media (max-width: 759.98px), (max-height: 599.98px) {
   .cmp-nav {
@@ -1357,6 +1395,7 @@ body.resizing .viewer-host {
 }
 @media (pointer: coarse) {
   .cmp-row,
+  .cmp-face,
   .cmp-opt {
     min-height: 44px;
   }
