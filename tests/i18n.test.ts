@@ -476,7 +476,7 @@ describe('language URLs and UI presentation', () => {
     const built = ['읽기 1.25초', '읽기 2분 5초', '읽기 850 ms', '해석 1.25초 · 삼각화 850 ms · 워커 전체 2.5초 · 화면까지 3분 9초', '워커 전체 1분 · 화면까지 1분 2초',
       'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 빈 ZIP입니다.', 'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: a.txt, b.pdf',
       'ZIP 안에 STEP 파일(.stp·.step·.p21)이 없습니다. 들어 있는 파일: a, b, c, d, e, f, g, h, i', 'ZIP 압축 방식 99(AES 암호)은(는) 지원하지 않습니다(저장·deflate만). 압축을 푼 .stp 파일을 여십시오.',
-      'STL로 내보냈습니다: 메시 3개 · 삼각형 1,234개 · 단위 모름', '정보 (경고 3)', '정보', '1분 5초', '2.5초'];
+      'STL로 내보냈습니다: 메시 3개 · 삼각형 1,234개 · 단위 모름.', '정보 (경고 3)', '정보', '1분 5초', '2.5초'];
     for (const code of ['en', 'ja', 'zh-CN', 'de'])
       for (const text of built) expect(translate(text, code), `${code}: ${text}`).not.toMatch(hangul);
     expect(translate('해석 1.25초 · 삼각화 850 ms · 워커 전체 2.5초 · 화면까지 3분 9초', 'en')).toBe('Parse 1.25 s · Triangulation 850 ms · Worker total 2.5 s · To screen 3 min 9 s');
@@ -490,7 +490,7 @@ describe('language URLs and UI presentation', () => {
       ['저장된 보기 1개', '1 saved view', '1 gespeicherte Ansicht'], ['1분 1초', '1 min 1 s', '1 min 1 s']];
     for (const [ko, en, de] of one) expect([translate(ko, 'en'), translate(ko, 'de')], ko).toEqual([en, de]);
     expect(translate('경고 2개', 'en')).toBe('2 warnings');
-    expect(translate('OBJ로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm', 'en')).toBe('Exported as OBJ: meshes 1 · triangles 12 · unit mm');
+    expect(translate('OBJ로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm.', 'en')).toBe('Exported as OBJ: meshes 1 · triangles 12 · unit mm.');
   });
   it('translates the core Error text that fills the image-save failure notice (115th, 230th)', () => {
     // 그림 저장 실패 알림(app.ts imageSaveFailed): 코어 Error 글은 틀 「그림을 저장하지 못했습니다: {0}」의 자리 값이다. 115차는 앱이 끼우기 전에 화면 언어로 옮겼고,

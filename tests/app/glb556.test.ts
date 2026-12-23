@@ -215,7 +215,7 @@ describe('556차 GLB: 변환 쪽과 앱', () => {
       return out.at(-1)!;
     };
     const all = await run('visible');
-    expect([all.name, all.note, unmatched(readStl(X.meshesToStl(d.scene.meshes)), all.tris.map((t) => t.at)), wrongSide(all.tris)]).toEqual(['기계.glb', ['GLB로 내보냈습니다: 메시 5개 · 삼각형 60개 · 단위 m'], 0, 0]);
+    expect([all.name, all.note, unmatched(readStl(X.meshesToStl(d.scene.meshes)), all.tris.map((t) => t.at)), wrongSide(all.tris)]).toEqual(['기계.glb', ['GLB로 내보냈습니다: 메시 5개 · 삼각형 60개 · 단위 m.'], 0, 0]);
     // 판을 끄고 분해 · 단면 · 불투명도를 켜면
     const plate = d.products[0]!.children[0]!.meshIds[0]!;
     off.add(plate);

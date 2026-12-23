@@ -19,6 +19,8 @@ export interface Dxf {
   handles: string[];
   owners: string[];
   /** 563차: 치수(그림은 blocks의 그 이름)와, 도형이 든 블록 — 도형마다 종류 · 칸 · 글자 칸(1) */
+  /** 564차: 모형 공간의 글(TEXT) — 놓은 점(at: 가운데로 맞췄으면 그 가운데), 높이 */
+  words: { layer: string; text: string; at: [number, number]; h: number; mid: boolean }[];
   dims: { layer: string; block: string; style: string; c: Map<number, number[]> }[];
   blocks: Map<string, { type: string; c: Map<number, number[]>; text: string }[]>;
   /** 표 항목: 표 이름 → 항목 이름 → 숫자 칸들 */
@@ -43,7 +45,7 @@ export function readDxf(text: string): Dxf {
   const rows = text.replace(/\r\n$/, '').split('\r\n');
   if (rows.length % 2) throw new Error('칸과 값이 짝이 맞지 않음');
   const tags = Array.from({ length: rows.length / 2 }, (_, i): [number, string] => [Number(rows[i * 2]), rows[i * 2 + 1]!]);
-  const out: Dxf = { header: new Map(), layers: [], entities: [], handles: [], owners: [], dims: [], blocks: new Map(), tables: new Map() };
+  const out: Dxf = { header: new Map(), layers: [], entities: [], handles: [], owners: [], words: [], dims: [], blocks: new Map(), tables: new Map() };
   let section = '';
   let name = '';
   let cur: { type: string; tags: [number, string][] } | null = null;
@@ -66,7 +68,11 @@ export function readDxf(text: string): Dxf {
       else if (cur.type !== 'ENDBLK') out.blocks.get(block)!.push({ type: cur.type, c, text: word(1) });
     }
     if (section === 'ENTITIES' && cur.type === 'DIMENSION') out.dims.push({ layer: word(8), block: word(2), style: word(3), c });
-    else if (section === 'ENTITIES') out.entities.push(entity(cur.type, word(8), c));
+    else if (section === 'ENTITIES' && cur.type === 'TEXT') {
+      const mid = c.has(72);
+      if (mid && (c.get(72)![0] !== 1 || c.get(73)![0] !== 2)) throw new Error('글의 맞춤이 다름');
+      out.words.push({ layer: word(8), text: word(1), at: mid ? [c.get(11)![0]!, c.get(21)![0]!] : [c.get(10)![0]!, c.get(20)![0]!], h: c.get(40)![0]!, mid });
+    } else if (section === 'ENTITIES') out.entities.push(entity(cur.type, word(8), c));
     cur = null;
   };
   for (const [code, v] of tags) {

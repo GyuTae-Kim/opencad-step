@@ -42,7 +42,7 @@ describe('558차 윤곽 DXF: 손으로 아는 답', () => {
     expect(r.dxf.entities.slice(1).map((e) => e.c.get(40)![0]! * 2)).toEqual(holes.map((h) => h.d));
     expect(r.net).toBeCloseTo(100.1 * 60.3 - 4 * Math.PI * 3.3 ** 2, 6);
     expect(r.net).toBeCloseTo(top.area, 6);
-    expect(r.notes).toEqual(['윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 4개 · 크기 100.1 × 60.3 mm']);
+    expect(r.notes).toEqual(['윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 4개 · 크기 100.1 × 60.3 mm.']);
     expect(r.dxf.header.get('$INSUNITS')).toBe('4');
     expect(r.dxf.header.get('$ACADVER')).toBe('AC1015');
     expect(r.dxf.layers).toEqual(['0', 'HOLES', 'OUTLINE']);
@@ -242,7 +242,7 @@ describe('558차 윤곽 DXF: 손으로 아는 답', () => {
     const r = save(d, facing(d.all, [0, 0, 1]));
     expect([r.dxf.header.get('$INSUNITS'), r.dxf.header.get('$MEASUREMENT')]).toEqual(['1', '0']);
     expect(box(r.dxf)).toEqual([0, 4, 0, 2].map((v) => expect.closeTo(v, 6)));
-    expect(r.notes[0]).toBe('윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 1개 · 크기 4 × 2 in');
+    expect(r.notes[0]).toBe('윤곽을 DXF로 저장했습니다: 바깥 윤곽 1개 · 구멍 1개 · 크기 4 × 2 in.');
     expect(box(save(d, facing(d.all, [1, 0, 0])).dxf)).toEqual([0, 2, 0, 0.5].map((v) => expect.closeTo(v, 6)));
   });
 
@@ -270,7 +270,7 @@ describe('558차 윤곽 DXF: 손으로 아는 답', () => {
     expect(two.loops.map((l) => [l.layer, l.types, l.area])).toEqual([['OUTLINE', 'LWPOLYLINE', expect.closeTo(1000, 9)]]);
     const three = save(d, A, B, C);
     expect(three.loops.map((l) => l.area)).toEqual([1000, 400].map((v) => expect.closeTo(v, 9)));
-    expect(three.notes[0]).toContain('바깥 윤곽 2개 · 구멍 0개 · 크기 90 × 20 mm');
+    expect(three.notes[0]).toContain('바깥 윤곽 2개 · 구멍 0개 · 크기 90 × 20 mm.');
     expect(faceDxf(d, [A, up])).toEqual({ notes: ['고른 면들이 한 평면에 있지 않아 저장하지 않았습니다. 같은 평면의 면만 고르십시오.'] });
     const plate = one((t) => drilled(t, [40, 30, 5], [[20, 15, pts([4, 5], [4, 0])]]));
     const wall = plate.all.find((f) => f.kind === 'cylinder')!;

@@ -30,6 +30,11 @@ export interface DrawDims {
   scale: number;
   dec: number;
 }
+/** 564차: 도면층 layer에 적을 글(TEXT) — 왼쪽 아래, mid면 글자 가운데를 at에 */
+export interface DrawWords {
+  layer: string;
+  list: readonly { at: P2; h: number; text: string; mid?: true }[];
+}
 const CLASSES = [
   ['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'],
   ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'],
@@ -46,8 +51,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차) */
-export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차) */
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -259,16 +264,16 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
   }
 
   section('ENTITIES', () => {
+    const onto = (layer: string) => (type: string, marker: string): void => {
+      put(0, type);
+      put(5, handle());
+      put(330, model);
+      put(100, 'AcDbEntity');
+      put(8, layer);
+      put(100, marker);
+    };
     for (const loop of o.loops) {
-      const layer = loop.layer ?? (loop.hole ? HOLE_LAYER : OUTLINE_LAYER);
-      const entity = (type: string, marker: string): void => {
-        put(0, type);
-        put(5, handle());
-        put(330, model);
-        put(100, 'AcDbEntity');
-        put(8, layer);
-        put(100, marker);
-      };
+      const entity = onto(loop.layer ?? (loop.hole ? HOLE_LAYER : OUTLINE_LAYER));
       const poly = (pts: readonly P2[], closed: boolean): void => {
         entity('LWPOLYLINE', 'AcDbPolyline');
         put(90, pts.length);
@@ -284,6 +289,20 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
         continue;
       }
       for (const s of loop.segs) draw(s, entity, poly);
+    }
+    for (const { at, h, text, mid } of words?.list ?? []) {
+      onto(words!.layer)('TEXT', 'AcDbText');
+      // 가운데로 맞춘 글은 둘째 점이 그 자리이고 첫 점은 읽는 쪽이 다시 셈한다
+      xyz(10, mid ? [at[0] - (text.length * h) / 2, at[1] - h / 2] : at);
+      real(40, h);
+      put(1, text);
+      put(7, 'Standard');
+      if (mid) {
+        put(72, 1);
+        xyz(11, at);
+      }
+      put(100, 'AcDbText');
+      if (mid) put(73, 2);
     }
     list.forEach((d, i) => {
       put(0, 'DIMENSION');

@@ -114,7 +114,7 @@ describe('559차 단면 윤곽 DXF: 손으로 아는 답', () => {
     expect(r.kinds).toEqual(['OUTLINE LWPOLYLINE', 'HOLES LWPOLYLINE']);
     same(r, 80 * 40 - 74 * 34);
     expect(r.size).toEqual([80, 40].map((v) => expect.closeTo(v, 9)));
-    expect(r.notes).toEqual(['단면 윤곽을 DXF로 저장했습니다: 부품 1개 · 바깥 윤곽 1개 · 구멍 1개 · 크기 80 × 40 mm']);
+    expect(r.notes).toEqual(['단면 윤곽을 DXF로 저장했습니다: 부품 1개 · 바깥 윤곽 1개 · 구멍 1개 · 크기 80 × 40 mm.']);
     const a = 0.5;
     const q = save(d, [0, Math.sin(a), Math.cos(a)], 50);
     same(q, (80 * 40 - 74 * 34) / Math.cos(a));
@@ -393,7 +393,7 @@ describe('559차 단면 윤곽 DXF: 놓인 자리 · 단위 · 반올림 · 다�
     expect(r.kinds).toEqual(['OUTLINE LWPOLYLINE', 'HOLES CIRCLE']);
     same(r, 8 - Math.PI / 16, 6);
     expect(r.dxf.header.get('$INSUNITS')).toBe('1');
-    expect(r.notes[0]).toContain('크기 4 × 2 in');
+    expect(r.notes[0]).toContain('크기 4 × 2 in.');
   });
 
   it('돌린 직선 · 민 원 · 유리 B-스플라인으로 적은 원기둥도 CIRCLE · ELLIPSE · 직선', () => {

@@ -5,15 +5,18 @@
 import type { CameraState } from 'opencad-viewer3d';
 import { cameraBasis } from 'opencad-viewer3d/camera';
 import type { FaceSurfacePayload } from '../facesurf';
-import type { StepDoc } from './doc';
+import { type DisplaySettings, Fmt } from './display';
+import type { ProductNode, StepDoc } from './doc';
 import { h, toastOf } from './dom';
 import { type FileNote, gapNote, MM, NO_UNIT, short, unitTail } from './facedxf';
 import { fmtCount, fmtPercent } from './format';
+import type { HoleAsk } from './holesheet';
+import type { HoleNode } from './holetable';
 import type { ViewFrame } from './project';
 import type { ProjectDone, ProjectHow, ProjectRequest, ProjectResponse } from './projectdxf';
 
-/** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes)와, 단면도면 그 평면 */
-export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane'>;
+/** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면 */
+export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane'> & { holes?: DisplaySettings };
 
 /** 이보다(ms) 오래 걸리면 알림을 띄운다 */
 const SOON = 400;
@@ -26,12 +29,14 @@ export function viewFrame(c: Pick<CameraState, 'yaw' | 'pitch' | 'roll'>): ViewF
 }
 
 /** 그물 · 면 표 · 모서리 표에서 셈에 쓰는 칸만(같은 형상을 여러 자리에 놓았으면 표는 한 번) */
-export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges'>, meshes: StepDoc['scene']['meshes'], cam: CameraState, what: ProjectWhat | ProjectHow): Omit<ProjectRequest, 'id' | 'type' | 'surfaces'> {
+export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'products'>, meshes: StepDoc['scene']['meshes'], cam: CameraState, what: ProjectWhat | ProjectHow): Omit<ProjectRequest, 'id' | 'type' | 'surfaces'> {
   const faces: ProjectRequest['faces'] = {};
   const edges: ProjectRequest['edges'] = {};
   const { units } = d.scene;
+  const { holes, ...rest } = typeof what === 'string' ? { how: what, holes: undefined } : what;
   return {
-    ...(typeof what === 'string' ? { how: what } : what),
+    ...rest,
+    ...(holes ? { holes: holeAsk(d, meshes, holes) } : {}),
     frame: viewFrame(cam),
     units,
     mm: MM[units],
@@ -50,8 +55,24 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges'>, me
   };
 }
 
+/** 구멍에 번호를 매길 때 쓰는 것: 보이는 그물이 든 마디만 남긴 제품 나무(차례는 화면의 나무 그대로), 닫힌 입체, 나무에 없는 그물의 이름 */
+function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene']['meshes'], show: DisplaySettings): HoleAsk {
+  const { places, decimals } = new Fmt(d.scene.units, { ...show, unit: 'file' }, 'en', d.scene.bounds);
+  const on = new Set(meshes.map((m) => m.id));
+  const left = new Set(on);
+  const keep = (list: readonly ProductNode[]): HoleNode[] =>
+    list.flatMap((n) => {
+      const ids = n.meshIds.filter((id) => on.has(id));
+      for (const id of ids) left.delete(id);
+      const children = keep(n.children);
+      return ids.length || children.length ? [{ name: n.name, productId: n.productId, ...(n.def === undefined ? {} : { def: n.def }), meshIds: ids, children }] : [];
+    });
+  const products = keep(d.products);
+  return { places, decimals, products, closed: meshes.flatMap((m) => (m.closed ? [m.id] : [])), names: Object.fromEntries(meshes.flatMap((m) => (left.has(m.id) && m.name ? [[m.id, m.name]] : []))) };
+}
+
 /** 받은 결과 → 저장할 파일과 알림 글. aslant면 그림의 가로 · 세로가 축과 나란하지 않은 것(비스듬히 보았거나, 축을 따라 보되 화면을 돌린 것) */
-export function projectNote({ text, size, lines, notes, cut, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
+export function projectNote({ text, size, lines, notes, holes, cut, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
   if (!text) return { notes: [how === 'section' ? '단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.' : '이 방향에서 그릴 선이 없어 저장하지 않았습니다.'] };
   const unit = unitTail(units);
   // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
@@ -62,11 +83,18 @@ export function projectNote({ text, size, lines, notes, cut, fair, bent }: Proje
     tail: cut ? '-section-view.dxf' : how === 'view' ? '-view.dxf' : '-3views.dxf',
     notes: [
       cut
-        ? `단면도를 DXF로 저장했습니다: 자른 부품 ${fmtCount(cut.parts)}개 · 자른 윤곽 ${fmtCount(cut.outer)}개 · 구멍 ${fmtCount(cut.holes)}개 · 뒤에 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 크기 ${w} × ${t}${unit}`
-        : `투영도를 DXF로 저장했습니다: 부품 ${fmtCount(parts)}개 · 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 숨은 선 ${fmtCount(lines[2])}개 · 크기 ${w} × ${t}${unit}`,
+        ? `단면도를 DXF로 저장했습니다: 자른 부품 ${fmtCount(cut.parts)}개 · 자른 윤곽 ${fmtCount(cut.outer)}개 · 구멍 ${fmtCount(cut.holes)}개 · 뒤에 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 크기 ${w} × ${t}${unit}.`
+        : `투영도를 DXF로 저장했습니다: 부품 ${fmtCount(parts)}개 · 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 숨은 선 ${fmtCount(lines[2])}개 · 크기 ${w} × ${t}${unit}.`,
       ...(how === 'view' || cut ? [] : [how === 'third' ? '크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.' : '크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.']),
       ...(notes ? [notes[0] ? `중심선 ${fmtCount(notes[0])}개와 전체 치수 ${fmtCount(notes[1])}개를 넣었습니다.` : `전체 치수 ${fmtCount(notes[1])}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.`] : []),
       ...(notes && aslant ? ['그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.'] : []),
+      ...(holes
+        ? [
+            ...(holes[0] ? [`구멍 ${fmtCount(holes[0])}개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 속성 탭의 구멍 표·3D 번호와 같습니다.`] : [cut ? '단면에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.' : how === 'view' ? '이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.' : '앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.']),
+            ...(holes[1] ? [`기울었거나 가려져 정면으로 보이지 않는 구멍 ${fmtCount(holes[1])}개는 넣지 않았습니다.`] : []),
+            ...(holes[2] ? [`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(holes[2])}개는 구멍을 세지 않았습니다.`] : []),
+          ]
+        : []),
       ...(fair.n ? [`곡선 ${fmtCount(fair.n)}개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다(곡선과의 차이 ${short(fair.sag, 2)}${unit} 이하).`] : []),
       ...(bent.n ? [`곡선 ${fmtCount(bent.n)}개는 식을 읽지 못했거나 스플라인으로 맞추지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(bent.sag, 2)}${unit}).`] : []),
       ...(cut?.open ? [`윤곽 ${fmtCount(cut.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),
@@ -82,7 +110,7 @@ let seq = 0;
  * surfaces: 면 표에 식이 없는 곡면을 받는 길, wait: 오래 걸릴 때 알림(닫는 함수를 돌려준다)
  */
 export function runProjection(
-  d: Pick<StepDoc, 'scene' | 'faces' | 'edges'>,
+  d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'products'>,
   meshes: StepDoc['scene']['meshes'],
   cam: CameraState,
   what: ProjectWhat,

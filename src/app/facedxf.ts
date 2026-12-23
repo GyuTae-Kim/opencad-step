@@ -57,7 +57,7 @@ export function faceDxf(d: Pick<StepDoc, 'scene' | 'edges'>, faces: readonly Fac
     // 파일 이름 꼬리: 면 하나면 그 STEP 번호
     tail: faces.length > 1 ? '-faces.dxf' : `-face${faces[0]!.stepId}.dxf`,
     notes: [
-      `윤곽을 DXF로 저장했습니다: 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${short(o.size[0])} × ${short(o.size[1])}${unit}`,
+      `윤곽을 DXF로 저장했습니다: 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${short(o.size[0])} × ${short(o.size[1])}${unit}.`,
       ...(o.rough ? [`곡선 ${fmtCount(o.rough)}개는 파일의 식을 읽지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(o.sag, 2)}${unit}).`] : []),
       ...gapNote(o.gap, units),
       ...(units === 'unknown' ? [NO_UNIT] : []),

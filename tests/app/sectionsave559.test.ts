@@ -197,7 +197,7 @@ describe('559차 실제 앱: 단면 윤곽 DXF', () => {
     expect(dxf.entities.map((e) => `${e.layer} ${e.type}`).sort()).toEqual(['HOLES CIRCLE', 'HOLES CIRCLE', 'OUTLINE CIRCLE', 'OUTLINE LINE', 'OUTLINE LINE', 'OUTLINE LINE', 'OUTLINE LWPOLYLINE', 'OUTLINE SPLINE']);
     expect(loopsOf(dxf.entities).map((l) => l.area).sort((a, b) => b - a)).toEqual([expect.closeTo(1200, 6), expect.closeTo(200 + 400 / 3, 0), ...[100, 49, 16].map((v) => expect.closeTo(v * Math.PI, 5))]);
     // 부품 셋의 자리(판 0 ~ 40 · 관 70 ~ 90 · 지붕 120 ~ 140)가 그대로다
-    expect(toasts().at(-1)).toContain('단면 윤곽을 DXF로 저장했습니다: 부품 3개 · 바깥 윤곽 3개 · 구멍 2개 · 크기 140 × 40 mm');
+    expect(toasts().at(-1)).toContain('단면 윤곽을 DXF로 저장했습니다: 부품 3개 · 바깥 윤곽 3개 · 구멍 2개 · 크기 140 × 40 mm.');
     const said = /곡선 1개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다\(곡선과의 차이 ([\d.]+) mm 이하\)/.exec(toasts().at(-1)!);
     expect(Number(said![1])).toBeLessThanOrEqual(0.01);
     expect(text).toMatch(/^999\r\nOpenCAD STEP section: 1 curve\(s\) written as cubic splines/);
@@ -207,7 +207,7 @@ describe('559차 실제 앱: 단면 윤곽 DXF', () => {
     const id = (i: number): string => app.doc!.scene.meshes[i]!.id;
     app.viewerRef!.setItemVisible(id(2), false);
     await run(() => menu().run!());
-    expect(toasts().at(-1)).toContain('부품 2개 · 바깥 윤곽 2개 · 구멍 2개 · 크기 90 × 40 mm');
+    expect(toasts().at(-1)).toContain('부품 2개 · 바깥 윤곽 2개 · 구멍 2개 · 크기 90 × 40 mm.');
     const first = (await file()).dxf;
     const at = (x: typeof first): number[][] => x.entities.filter((e) => e.type === 'CIRCLE').map((e) => [e.c.get(10)![0]!, e.c.get(20)![0]!]).sort((a, b) => a[0]! - b[0]!);
     const near = (...v: number[][]) => v.map((q) => q.map((x) => expect.closeTo(x, 6)));
@@ -239,7 +239,7 @@ describe('559차 실제 앱: 단면 윤곽 DXF', () => {
 
   it('새 화면 글은 네 언어로 모두 옮겨진다', () => {
     const texts = [
-      '단면 윤곽을 DXF로 저장했습니다: 부품 2개 · 바깥 윤곽 3개 · 구멍 4개 · 크기 100 × 60 mm',
+      '단면 윤곽을 DXF로 저장했습니다: 부품 2개 · 바깥 윤곽 3개 · 구멍 4개 · 크기 100 × 60 mm.',
       '곡선 2개는 원이나 타원이 아니어서 꺾은선으로 적었습니다(곡선과의 차이 0.01 mm 이하).',
       '곡선 3개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다(곡선과의 차이 0.0011 mm 이하).',
       '윤곽 1개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.',
@@ -252,6 +252,6 @@ describe('559차 실제 앱: 단면 윤곽 DXF', () => {
       // 눈에 보이는 이름표가 이름에 들어 있다(WCAG 2.5.3)
       expect.soft(translate('단면 윤곽 DXF로 저장', lang)).toContain('DXF');
     }
-    expect(translate('단면 윤곽을 DXF로 저장했습니다: 부품 2개 · 바깥 윤곽 3개 · 구멍 4개 · 크기 100 × 60 mm', 'en')).toBe('Section outline saved as DXF. Parts: 2 · outer outlines: 3 · holes: 4 · size 100 × 60 mm');
+    expect(translate('단면 윤곽을 DXF로 저장했습니다: 부품 2개 · 바깥 윤곽 3개 · 구멍 4개 · 크기 100 × 60 mm.', 'en')).toBe('Section outline saved as DXF. Parts: 2 · outer outlines: 3 · holes: 4 · size 100 × 60 mm.');
   });
 });

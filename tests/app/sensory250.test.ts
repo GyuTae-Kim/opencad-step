@@ -229,14 +229,14 @@ const SENSE: Sense[] = [
   // 501차(pan501 — WCAG 2.5.7 한 번 누름 화면 이동): 표준 뷰 메뉴 항목 — 낱말이 곧 모형이 움직일 방향(화면 칸을 가리키지 않음). 「위로」·「아래로」는 그물 밖
   { id: 'A19', key: '모형을 오른쪽으로', at: [[TOOLBAR, "{ label: '모형을 오른쪽으로', run: () => H.panBy?.(0.2, 0) }"]], mark: 'out', basis: 'view', why: '화면 이동 메뉴 항목 — 모형이 움직일 방향' },
   { id: 'A20', key: '모형을 왼쪽으로', at: [[TOOLBAR, "{ label: '모형을 왼쪽으로', run: () => H.panBy?.(-0.2, 0) }"]], mark: 'out', basis: 'view', why: '화면 이동 메뉴 항목 — 모형이 움직일 방향' },
-  // 557차: 구멍 표 — 구멍 바닥의 꼴 이름과 셈 규칙(모형의 모양 자체를 말함, 화면 칸을 가리키지 않음)
+  // 557차: 구멍 표 — 구멍 바닥의 꼴 이름과 셈 규칙(모형의 모양 자체를 말함, 화면 칸을 가리키지 않음). 564차: 바닥 이름은 holetable.ts로, 도면의 영어 낱말 표(holesheet.ts)에도
   ...(
     [
-      ['둥근 바닥', "ball: '둥근 바닥'"],
-      ['바닥 모양', "label('바닥 모양')"],
-      ['이어진 단은 한 구멍으로, 다른 구멍이 가로질러 끊은 같은 축·지름의 벽도 한 구멍으로 셉니다. 빈 곳을 사이에 둔 벽은 따로 셉니다. 나사인지는 모양으로 알 수 없어 적지 않습니다.', '나사인지는 모양으로 알 수 없어 적지 않습니다.'],
+      ['둥근 바닥', "ball: '둥근 바닥'", 'src/app/holetable.ts'],
+      ['바닥 모양', "label('바닥 모양')", 'src/app/holesview.ts'],
+      ['이어진 단은 한 구멍으로, 다른 구멍이 가로질러 끊은 같은 축·지름의 벽도 한 구멍으로 셉니다. 빈 곳을 사이에 둔 벽은 따로 셉니다. 나사인지는 모양으로 알 수 없어 적지 않습니다.', '나사인지는 모양으로 알 수 없어 적지 않습니다.', 'src/app/holesview.ts'],
     ] as const
-  ).map(([key, at], i): Sense => ({ id: `A${21 + i}`, key, at: [['src/app/holesview.ts', at]], mark: 'out', basis: 'shape', why: '구멍의 꼴(모형) — 화면 칸을 가리키지 않음' })),
+  ).map(([key, at, file], i): Sense => ({ id: `A${21 + i}`, key, at: [[file, at], ...(i ? [] : [['src/app/holesheet.ts', "'둥근 바닥': 'Round bottom'"] as [string, string]])], mark: 'out', basis: 'shape', why: '구멍의 꼴(모형) — 화면 칸을 가리키지 않음' })),
   // 560차: 단면 성질 — 자른 자리의 꼴과 그 위의 좌표 방향(3D 단면에 축을 그리고 모형 축 이름도 값 줄에 적는다). 화면 칸을 가리키지 않음
   ...(
     [
@@ -247,7 +247,7 @@ const SENSE: Sense[] = [
       ['합계는 모양만 더한 값입니다. 재질의 차이는 넣지 않았고 겹친 부품은 두 번 셉니다.', 'shape'],
     ] as const
   ).map(([key, basis], i): Sense => ({ id: `A${24 + i}`, key, at: [['src/app/sectionview.ts', `'${key}'`]], mark: 'out', basis, why: '단면의 꼴과 그 위의 좌표축 — 화면 칸을 가리키지 않음' })),
-  // 562차: 투영도 DXF — 보기 이름(앞·위·오른쪽)과 저장한 도면 안에서 그림을 놓는 자리. 화면 칸을 가리키지 않음
+  // 562차: 투영도 DXF — 보기 이름(앞·위·오른쪽)과 저장한 도면 안에서 그림을 놓는 자리. 화면 칸을 가리키지 않음. 564차: 구멍 표(도면 안의 자리)와 그 알림
   ...(
     [
       ['화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', 'shape', APP],
@@ -257,6 +257,8 @@ const SENSE: Sense[] = [
       ['위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', 'view', APP],
       ['크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.', 'view', 'src/app/projectrun.ts'],
       ['크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.', 'view', 'src/app/projectrun.ts'],
+      ['정면으로 보이는 구멍 곁에 속성 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', 'view', APP],
+      ['앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', 'view', 'src/app/projectrun.ts'],
     ] as const
   ).map(([key, basis, file], i): Sense => ({ id: `A${28 + i}`, key, at: [[file, `'${key}'`]], mark: 'out', basis, why: '모형을 본 방향과 저장한 도면 안의 자리 — 화면 칸을 가리키지 않음' })),
   // STEP STL 변환 쪽(step-stl-converter/index.html 정적 안내): 「둥근 면」은 모형 곡면(A7과 같은 꼴 — 화면 칸을 가리키지 않음)
@@ -280,7 +282,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 38줄(언어마다 같음), 판정 수 통과 5·셈 밖 33·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 40줄(언어마다 같음), 판정 수 통과 5·셈 밖 35·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -288,11 +290,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(38);
+    expect(SENSE.length).toBe(40);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 33, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 35, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 11, mouse: 1, scene: 6, key: 2, view: 12 });
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 11, mouse: 1, scene: 6, key: 2, view: 14 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -313,13 +315,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 26 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 29 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(26);
+    expect(hits.length).toBe(29);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/holesview.ts', 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

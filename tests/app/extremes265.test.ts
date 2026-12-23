@@ -77,6 +77,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 558차: 고른 면들의 크기(허용치의 바탕) — 넓이를 이 크기로 나눌 때 0이면 1로
       'src/app/outline.ts': 3,
       'src/app/physics.ts': 2,
+      // 564차: 투영도의 구멍 표 — 속성 탭과 같은 소수 자리를 정하려고 장면 범위를 Fmt에(app.ts makeFmt와 같은 꼴)
+      'src/app/projectrun.ts': 1,
       'src/app/propsview.ts': 1,
       'src/app/stepText.ts': 2,
       'src/app/viewlink.ts': 1,
@@ -680,8 +682,8 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
     const v = new TextDecoder().decode(await bytes(got.obj!)).split('\n').filter((l) => l.startsWith('v ')).flatMap((l) => l.slice(2).split(' ').map(Number));
     expect([span(xs).map((s) => Math.abs(s - 3) < 1e-4), Math.max(...xs) < 1e4, span(v).map((s) => Math.abs(s - 3) < 1e-4), Math.min(...v) === D]).toEqual([[true, true, true], true, [true, true, true], true]);
     expect(toasts().map(toastText)).toEqual([
-      'STL로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm 원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X -1,000,000,000 · Y -1,000,000,000 · Z -1,000,000,000만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.',
-      'OBJ로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm',
+      'STL로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm. 원점에서 먼 모형이라 STL은 원점 가까이로 옮겨 담았습니다(X -1,000,000,000 · Y -1,000,000,000 · Z -1,000,000,000만큼). 원래 자리가 필요하면 OBJ로 내보내십시오.',
+      'OBJ로 내보냈습니다: 메시 1개 · 삼각형 12개 · 단위 mm.',
     ]);
   }, 40_000);
 
@@ -709,7 +711,7 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
       const told = async (notes: string[]): Promise<void> => {
         for (const kind of ['stl', 'obj'] as const) expect(await run(kind)).toEqual([plain[kind][0], [plain[kind][1], ...notes].join(' ')]);
       };
-      expect(plain.stl[1]).toMatch(/^STL로 내보냈습니다: 메시 2개 · 삼각형 \d+개 · 단위 mm$/);
+      expect(plain.stl[1]).toMatch(/^STL로 내보냈습니다: 메시 2개 · 삼각형 \d+개 · 단위 mm\.$/);
       app.setSectionAxis('x');
       await settle();
       await told([cut]);
