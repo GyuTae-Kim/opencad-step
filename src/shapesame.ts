@@ -11,10 +11,13 @@
  */
 import { symEigen3 } from './app/physics';
 import { FACE_KINDS, FACE_PARAMS, type FaceTableData } from './brep';
+import { BSplineCurve, CompositeCurve, type Curve, PolylineCurve, TrimmedCurve } from './curves';
 import { shapeKind } from './facekind';
 import { FLUX } from './massprops';
 import { add, addScaled, cross, dist, dot, identity, invert, len, type M4, mul, normalize, scale, sub, transformDir, transformPoint, type V3 } from './math';
+import type { NurbsSurface } from './nurbs';
 import { faceProps, itemProps, type ItemPropsJob } from './propsjob';
+import { BSplineSurface, ExtrusionSurface, OffsetSurface, RevolutionSurface, type Surface } from './surfaces';
 
 /**
  * 같은 자리로 치는 거리(mm). 소수 셋째 자리로 적은 점은 0.87 µm까지, 그런 점 둘로 정한 길이는 1.7 µm까지 어긋나고, 뜻이 있는 가장 작은 손질로 본
@@ -368,7 +371,90 @@ export function joinShapes(list: readonly Shape[], lost: number): Shape {
 
 // ───────────────────────── 자리를 정한 견줌 ─────────────────────────
 
-/** 자유 곡면 면 위의 점(모양 좌표): 삼각화 정점과 삼각형 가운데의 (u, v)를 곡면에서 다시 구한다 — 모서리 점은 곡선 위라 곡면에서 떨어질 수 있다 */
+type UV = readonly [number, number];
+/** 매듭 구간을 더 나눈 경계: 방향마다 조절점 수의 두 배쯤 — 조절점 하나를 옮긴 자리의 꼭대기 가까이에 점이 놓인다 */
+const split = (at: readonly number[], poles: number): number[] => {
+  const k = Math.max(1, Math.round((2 * poles) / Math.max(1, at.length - 1)));
+  return at.flatMap((a, i) => (i + 1 < at.length ? Array.from({ length: k }, (_, j) => a + ((at[i + 1]! - a) * j) / k) : [a]));
+};
+/** 조각마다 식이 다른 곡선의 조각 경계(원뿔 곡선처럼 식이 하나면 빈 목록) */
+function curveCells(c: Curve): number[] {
+  if (c instanceof BSplineCurve) return split(c.bp, c.nc.basis.n + 1);
+  if (c instanceof PolylineCurve) return c.pts.map((_, i) => i);
+  if (c instanceof CompositeCurve) return [...c.segs.flatMap((s, k) => [k, ...curveCells(s).filter((t) => t > 0 && t < 1).map((t) => k + t)]), c.segs.length];
+  if (!(c instanceof TrimmedCurve)) return [];
+  const [at, P] = [curveCells(c.basis), c.basis.period];
+  const inner = [...new Set((P ? [-P, 0, P] : [0]).flatMap((d) => at.map((t) => (t + d - c.ta) / (c.tb - c.ta))))].filter((t) => t > 0 && t < 1).sort((x, y) => x - y);
+  return at.length ? [0, ...inner, 1] : [];
+}
+/** 자유 곡면의 u · v 조각 경계 */
+function surfCells(s: Surface): [number[], number[]] {
+  if (s instanceof OffsetSurface) return surfCells(s.base);
+  if (s instanceof RevolutionSurface) return [[], curveCells(s.c)];
+  if (s instanceof ExtrusionSurface) return [curveCells(s.c), []];
+  if (!(s instanceof BSplineSurface)) return [[], []];
+  const { bu, bv, nu, nv } = s.ns;
+  return [split([bu.lo, ...bu.joints(1), bu.hi], nu), split([bv.lo, ...bv.joints(1), bv.hi], nv)];
+}
+/** [lo, hi]에 걸친 칸: 번호와 두 끝(주기 P인 방향은 주기만큼 옮긴 칸도). 경계가 없는 방향은 칸 하나 */
+function* over(at: readonly number[], P: number, lo: number, hi: number): Generator<[number, number, number]> {
+  const n = at.length - 1;
+  if (n < 1) yield [0, -Infinity, Infinity];
+  for (let k = P > 0 ? Math.floor((lo - at[0]!) / P) : 0, end = P > 0 ? Math.floor((hi - at[0]!) / P) : 0; n > 0 && k <= end; k++) {
+    // 앞의 칸은 이분 찾기로 건너뛴다
+    let [i, j] = [0, n];
+    while (i < j) {
+      const m = (i + j) >> 1;
+      if (at[m + 1]! + k * P <= lo) i = m + 1;
+      else j = m;
+    }
+    for (; i < n && at[i]! + k * P < hi; i++) yield [i, at[i]! + k * P, at[i + 1]! + k * P];
+  }
+}
+/** 볼록 다각형에서 k번째 좌표가 at의 한쪽인 부분 */
+const half = (p: readonly UV[], k: 0 | 1, at: number, s: 1 | -1): readonly UV[] =>
+  Number.isFinite(at)
+    ? p.flatMap((a, i) => {
+        const b = p[(i + 1) % p.length]!;
+        const [x, y] = [s * (a[k] - at), s * (b[k] - at)];
+        const w = x / (x - y);
+        return [...(x >= 0 ? [a] : []), ...(x * y < 0 ? [[a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w] as const] : [])];
+      })
+    : p;
+/**
+ * 면이 걸친 곡면 조각마다 그 안(면 안쪽)의 (u, v) 하나. 조각 다항식 곡면은 조절점 하나를 옮기면 그 둘레 조각만 달라져, 큰 면에서 자리 몇 곳만 보면
+ * 국소적으로 부풀린 자리를 놓친다(300 mm 덮개의 가운데를 1 mm 올린 것이 같다고 나왔다). 점의 수는 파일에 적힌 조절점 수의 네 배쯤이다
+ */
+function cellPoints(job: ItemPropsJob, f: number): UV[] {
+  const { surf, uv } = job.faces[f]!;
+  const at = surfCells(surf!);
+  if (!at[0].length && !at[1].length) return [];
+  const best = new Map<number, [area: number, at: UV]>();
+  for (let t = job.faceTri[f]!; t < job.faceTri[f + 1]!; t++) {
+    const tri = [0, 1, 2].map((k): UV => {
+      const i = (job.I[t * 3 + k]! - job.vStart[f]!) * 2;
+      return [uv![i]!, uv![i + 1]!];
+    });
+    const [[u0, u1], [v0, v1]] = ([0, 1] as const).map((k) => [Math.min(tri[0]![k], tri[1]![k], tri[2]![k]), Math.max(tri[0]![k], tri[1]![k], tri[2]![k])]) as [[number, number], [number, number]];
+    if (!Number.isFinite(u0 + u1 + v0 + v1)) continue;
+    for (const [i, a, b] of over(at[0], surf!.periodU, u0, u1)) {
+      const strip = half(half(tri, 0, a, 1), 0, b, -1);
+      if (strip.length < 3) continue;
+      for (const [j, c, d] of over(at[1], surf!.periodV, v0, v1)) {
+        const id = i * at[1].length + j;
+        const full = (b - a) * (d - c);
+        // 칸의 1/4 넘게 덮은 삼각형을 만났으면 더 찾지 않는다
+        if (best.has(id) && best.get(id)![0] >= (Number.isFinite(full) ? full / 4 : 0)) continue;
+        const p = half(half(strip, 1, c, 1), 1, d, -1);
+        const area = Math.abs(p.reduce((s, x, q) => s + x[0] * p[(q + 1) % p.length]![1] - x[1] * p[(q + 1) % p.length]![0], 0)) / 2;
+        if (p.length > 2 && area > (best.get(id)?.[0] ?? 0)) best.set(id, [area, [p.reduce((s, x) => s + x[0], 0) / p.length, p.reduce((s, x) => s + x[1], 0) / p.length]]);
+      }
+    }
+  }
+  return [...best.values()].map((x) => x[1]);
+}
+
+/** 자유 곡면 면 위의 점(모양 좌표): 삼각화 정점 · 삼각형 가운데 · 곡면 조각 안의 (u, v)를 곡면에서 다시 구한다 — 모서리 점은 곡선 위라 곡면에서 떨어질 수 있다 */
 function pointsOn(a: Shape, [b, f]: readonly [number, number]): V3[] {
   const { job, xf } = a.bodies[b]!;
   const { surf, uv } = job.faces[f]!;
@@ -388,7 +474,43 @@ function pointsOn(a: Shape, [b, f]: readonly [number, number]): V3[] {
     }
     if (Number.isFinite(u + v)) out.push(transformPoint(xf, surf.point(u, v)));
   }
+  for (const [u, v] of cellPoints(job, f)) out.push(transformPoint(xf, surf.point(u, v)));
   return out;
+}
+
+const nets = new WeakMap<Shape, Near<readonly [number, number]>>();
+const netOf = (a: Shape, [b, f]: readonly [number, number]): NurbsSurface | null => {
+  const s = a.bodies[b]!.job.faces[f]!.surf;
+  return s instanceof BSplineSurface ? s.ns : null;
+};
+/**
+ * b에 조절점 · 매듭 · 무게가 모두 같은 B-스플라인 면이 있는지(M은 a → b). 곡면 점은 조절점의 무게 평균이라 조절점이 모두 eps 안이면 곡면도 eps 안이다 —
+ * 손대지 않은 면은 점을 되짚지 않아도 된다
+ */
+function twin(a: Shape, at: readonly [number, number], M: M4 | null, b: Shape, eps: number): boolean {
+  const x = netOf(a, at);
+  if (!x) return false;
+  const h = Math.max(b.R / 16, 50 * b.tol);
+  let near = nets.get(b);
+  if (!near) {
+    nets.set(b, (near = new Near<readonly [number, number]>([h, h, h])));
+    for (const f of b.free) {
+      const y = netOf(b, f);
+      if (y) near.add(transformPoint(b.bodies[f[0]]!.xf, y.ctrl(0, 0)), f);
+    }
+  }
+  const xf = M ? mul(M, a.bodies[at[0]]!.xf) : a.bodies[at[0]]!.xf;
+  const close = (p: ArrayLike<number>, q: ArrayLike<number>, e: number, step = 1, from = 0): boolean => {
+    for (let i = from; i < p.length; i += step) if (!(Math.abs(p[i]! - q[i]!) <= e)) return false;
+    return p.length === q.length;
+  };
+  return near.find(transformPoint(xf, x.ctrl(0, 0)), [eps, eps, eps]).some((f) => {
+    const y = netOf(b, f)!;
+    if (x.nu !== y.nu || x.nv !== y.nv || x.bu.p !== y.bu.p || x.bv.p !== y.bv.p || !close(x.bu.U, y.bu.U, 1e-9 * (x.u1 - x.u0)) || !close(x.bv.U, y.bv.U, 1e-9 * (x.v1 - x.v0)) || !close(x.cw, y.cw, 1e-9, 4, 3)) return false;
+    const yf = b.bodies[f[0]]!.xf;
+    for (let i = 0; i < x.nu; i++) for (let j = 0; j < x.nv; j++) if (!(dist(transformPoint(xf, x.ctrl(i, j)), transformPoint(yf, y.ctrl(i, j))) <= eps)) return false;
+    return true;
+  });
 }
 
 /** 자유 곡면 면들의 정점 찾기(되짚기의 첫 짐작) */
@@ -419,8 +541,8 @@ const vertOf = (a: Shape, [b, f, i]: readonly [number, number, number]): V3 => {
   return transformPoint(xf, [job.P[k]!, job.P[k + 1]!, job.P[k + 2]!]);
 };
 
-/** 점 p가 모양 b의 자유 곡면(이나 곁에 준 묶음의 곡면)에서 eps 안인지 */
-function nearFree(b: Shape, p: V3, eps: number, quad: readonly Group[]): boolean {
+/** 점 p가 모양 b의 자유 곡면(이나 곁에 준 묶음의 곡면)에서 eps 안인지. last는 앞 점이 놓였던 면과 그 (u, v) — 거기서부터 본다 */
+function nearFree(b: Shape, p: V3, eps: number, quad: readonly Group[], last: { at?: readonly [body: number, face: number, u: number, v: number] }): boolean {
   for (const g of quad) {
     const w = sub(p, g.q);
     const z = dot(w, g.a);
@@ -429,6 +551,16 @@ function nearFree(b: Shape, p: V3, eps: number, quad: readonly Group[]): boolean
     if (Math.abs(d) <= eps && dist(p, g.K) <= g.R * 1.5 + eps) return true;
   }
   if (!b.free.length) return false;
+  const hits = (bi: number, f: number, hint: UV | null): boolean => {
+    const { job, inv, s } = b.bodies[bi]!;
+    const surf = job.faces[f]!.surf!;
+    const x = transformPoint(inv, p);
+    const [u, v] = surf.project(x, hint);
+    if (!(dist(surf.point(u, v), x) * s <= eps)) return false;
+    last.at = [bi, f, u, v];
+    return true;
+  };
+  if (last.at && hits(last.at[0], last.at[1], [last.at[2], last.at[3]])) return true;
   const { near, h, all } = indexOf(b);
   const tried = new Set<number>();
   // 가까운 칸에서 면마다 가장 가까운 정점 하나씩, 없으면 모든 정점에서
@@ -442,13 +574,8 @@ function nearFree(b: Shape, p: V3, eps: number, quad: readonly Group[]): boolean
     for (const [, [bi, f, i]] of [...best.values()].sort((x, y) => x[0] - y[0]).slice(0, 12)) {
       if (tried.has(bi * 1e7 + f)) continue;
       tried.add(bi * 1e7 + f);
-      const { job, inv, s } = b.bodies[bi]!;
-      const { surf, uv } = job.faces[f]!;
-      const x = transformPoint(inv, p);
-      for (const hint of [[uv![i * 2]!, uv![i * 2 + 1]!] as [number, number], null]) {
-        const [u, v] = surf!.project(x, hint);
-        if (dist(surf!.point(u, v), x) * s <= eps) return true;
-      }
+      const uv = b.bodies[bi]!.job.faces[f]!.uv!;
+      if (hits(bi, f, [uv[i * 2]!, uv[i * 2 + 1]!]) || hits(bi, f, null)) return true;
     }
   }
   return false;
@@ -506,7 +633,10 @@ export function fits(a: Shape, b: Shape, T: M4 | null, slack = 1): Fit {
   // 자유 곡면: 두 방향 모두, 한쪽 위의 점이 다른 쪽 곡면 위에 있어야 한다. 짝을 못 찾은 묶음의 면은 상대가 자유 곡면으로 적었을 때만 같을 수 있다
   const eps = tol * (slack + 0.5);
   const back = T ? invert(T) : null;
-  const on = (from: Shape, faces: readonly [number, number][], M: M4 | null, to: Shape, quad: readonly Group[]): boolean => faces.every((f) => pointsOn(from, f).every((p) => nearFree(to, M ? transformPoint(M, p) : p, eps, quad)));
+  const on = (from: Shape, faces: readonly [number, number][], M: M4 | null, to: Shape, quad: readonly Group[]): boolean => faces.every((f) => {
+    const last = {};
+    return twin(from, f, M, to, eps) || pointsOn(from, f).every((p) => nearFree(to, M ? transformPoint(M, p) : p, eps, quad, last));
+  });
   const faces = (l: readonly Group[]): [number, number][] => l.flatMap((g) => g.at);
   if (!on(a, a.free, T, b, rest) || !on(b, b.free, back, a, left) || !on(a, faces(left), T, b, []) || !on(b, faces(rest), back, a, [])) return DIFFERENT;
   return fit;

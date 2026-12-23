@@ -120,6 +120,39 @@ export const plateMirror: Solid = (w) => drilled(w, [80, 50, 8], [[70, 10, throu
 export const ring4 = (deg: number): Solid => (w) =>
   drilled(w, [60, 60, 8], [0, 1, 2, 3].map((i) => ((i * 90 + deg) * Math.PI) / 180).map((a) => [30 + 20 * Math.cos(a), 30 + 20 * Math.sin(a), through(3, 8)]));
 export const bolt = (long = 20): Solid => (w) => revolve(w, pts([0, 20 - long], [3, 20 - long], [3, 20], [5, 20], [5, 25], [0, 25]));
+/**
+ * 윗면이 n × n 조절점의 3차 B-스플라인인 덮개(변 side, 두께 10). up은 조절점 [i, j]를 올린 높이, wave는 가운데가 솟은 높이, hole은 가운데 구멍의 반지름(그 둘레는 평평해야 한다),
+ * knot은 u 방향에 더 넣을 매듭(같은 곡면을 조절점을 더 두어 적는다)
+ */
+export const cover = (up: readonly [number, number, number][] = [], { side = 200, n = 16, wave = 3, hole = 0, knot = 0 } = {}): Solid => (w) => {
+  const H = 10;
+  const U = Array.from({ length: n + 4 }, (_, i) => Math.min(Math.max((i - 3) / (n - 3), 0), 1));
+  const at = U.slice(1, n + 1).map((_, i) => ((U[i + 1]! + U[i + 2]! + U[i + 3]!) / 3) * side);
+  let net = at.map((x, i) => at.map((y, j): P3 => [x, y, H + (Math.min(i, j, n - 1 - i, n - 1 - j) ? wave * Math.sin((3 * x) / side) * Math.sin((3 * y) / side) : 0) + up.reduce((s, q) => s + (q[0] === i && q[1] === j ? q[2] : 0), 0)]));
+  let K = U;
+  if (knot) {
+    const k = U.findIndex((u) => u > knot) - 1;
+    const mid = (i: number, j: number): P3 => {
+      const a = Math.min(Math.max((knot - U[i]!) / (U[i + 3]! - U[i]!), 0), 1);
+      return [0, 1, 2].map((d) => a * (net[i]?.[j]![d] ?? 0) + (1 - a) * (net[i - 1]?.[j]![d] ?? 0)) as P3;
+    };
+    net = Array.from({ length: n + 1 }, (_, i) => at.map((_, j) => (i <= k - 3 ? net[i]![j]! : i > k ? net[i - 1]![j]! : mid(i, j))));
+    K = [...U.slice(0, k + 1), knot, ...U.slice(k + 1)];
+  }
+  const knots = (u: number[]): [string, string] => {
+    const d = [...new Set(u)];
+    return [d.map((v) => u.filter((x) => x === v).length).join(','), d.map((v) => r(Number(v.toFixed(12)))).join(',')];
+  };
+  const [[mu, ku], [mv, kv]] = [knots(K), knots(U)];
+  const flat = w.plane.bind(w);
+  w.plane = (o, z, x) =>
+    z?.[2] === 1 && o[2] === H ? w.add('B_SPLINE_SURFACE_WITH_KNOTS', `'',3,3,(${net.map((l) => `(${l.map((p) => `#${w.pt(p)}`).join(',')})`).join(',')}),.UNSPECIFIED.,.F.,.F.,.F.,(${mu}),(${mv}),(${ku}),(${kv}),.UNSPECIFIED.`) : flat(o, z, x);
+  try {
+    return drilled(w, [side, side, H], hole ? [[side / 2, side / 2, through(hole, H)]] : []);
+  } finally {
+    w.plane = flat;
+  }
+};
 const openBox: Solid = (w) => w.add('SHELL_BASED_SURFACE_MODEL', `'',(#${w.add('OPEN_SHELL', `'',(${hexa(w, corners(0, 0, 0, 20, 10, 5)).slice(0, 5).map((f) => `#${f}`).join(',')})`)})`);
 const facets: Solid = (w) => {
   const at = w.add('COORDINATES_LIST', `'',4,(${([[0, 0, 0], [9, 0, 0], [0, 9, 0], [0, 0, 9]] as P3[]).map((p) => `(${(w.bake ? moved(w.bake, p) : p).map((v) => r(v / w.mm)).join(',')})`).join(',')})`);

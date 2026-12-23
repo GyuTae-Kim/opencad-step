@@ -6,9 +6,10 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { compareFiles, type CompareRequest, type LayerKey, LAYERS, ReadFailed } from '../src/app/comparejob';
 import { SAME_MM } from '../src/shapesame';
-import { BakedText, bolt, compare, KINDS, type Node, NONE, plain, plate, plateMirror, ring4, scenario, shift, told, write, wrong, type Form } from './comparecheck';
+import { BakedText, bolt, compare, cover, KINDS, type Node, NONE, plain, plate, plateMirror, ring4, scenario, shift, told, write, wrong, type Form } from './comparecheck';
 import { rng } from './projectcheck';
 import { mulMM, rot, type M } from './sameForms';
+import { bottle } from './solids';
 import { cube } from './stepText';
 
 const kit = (...kids: Node[]): Node => ({ name: '조립', kids });
@@ -55,6 +56,28 @@ describe('566차: 같은 모양인지', () => {
       return c.rows.length || c.same !== c.total[1] || c.total[0] !== c.total[1] || c.shift ? [`${i}: ${told(c).join(' | ')}`] : [];
     });
     expect(bad).toEqual([]);
+  });
+
+  it('큰 자유 곡면의 조절점 하나만 올린 자리도 바뀐 것으로 본다', () => {
+    const lid = (...a: Parameters<typeof cover>): Node => one(cover(...a), NONE, '덮개');
+    const was = write(lid());
+    const got = ([[8, 8, 0.1], [4, 5, 0.3], [13, 2, 1], [7, 11, 3]] as [number, number, number][]).map((q) => told(compare(was, write(lid([q])))).join());
+    // 긴 모선을 돌린 면: 점 41개 가운데 하나만 0.05
+    const side = (d: number): [number, number][] => Array.from({ length: 41 }, (_, i) => [20 + 4 * Math.sin(i / 4) + (i === 17 ? d : 0), i * 5]);
+    got.push(...[0, 0.05].map((d) => rows(one((w) => bottle(w, side(0)), NONE, '병'), one((w) => bottle(w, side(d)), NONE, '병')).join()));
+    expect(got).toEqual([...Array<string>(4).fill('changed 덮개'), '', 'changed 병']);
+  });
+
+  it('같은 자유 곡면을 다른 꼴로 적거나, 면 밖(구멍 자리)의 조절점만 다르면 같다', () => {
+    const lid = (...a: Parameters<typeof cover>): Node => one(cover(...a), { ...rot(1, 17.3), t: [300, -40, 9] }, '덮개');
+    const [was, flat] = [write(lid()), { wave: 0, side: 100, n: 20, hole: 22 }];
+    const holed = write(lid([[2, 3, 0.4]], flat));
+    expect({
+      매듭: told(compare(was, write(lid([], { knot: 0.31 })))),
+      반올림: told(compare(was, write(lid([], { knot: 0.31 }), { flat: true, unit: 'inch', digits: [6, 9] }))),
+      '구멍 자리': told(compare(holed, write(lid([[2, 3, 0.4], [10, 10, 3]], flat)))),
+      '구멍 곁': told(compare(holed, write(lid([[2, 3, 0.4], [16, 10, 0.1]], flat)))),
+    }).toEqual({ 매듭: [], 반올림: [], '구멍 자리': [], '구멍 곁': ['changed 덮개'] });
   });
 
   it('견주지 못하는 형상은 같다고도 바뀌었다고도 하지 않는다', () => {
