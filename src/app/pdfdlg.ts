@@ -1,0 +1,63 @@
+/**
+ * 투영도 PDF 대화 상자 본문(565차 — 내보내기 조각): 그림(세 그림 · 지금 보는 방향 · 단면도) · 용지 · 축척과 넣을 것. 고르는 대로 받은 선택(앱이 이 창 동안 기억한다)에 바로 적고,
+ * 저장을 누르면 대화 상자를 닫고 save — 셈은 투영도 워커(projectrun.ts → projectpdf.ts)
+ */
+import { closeDialog, selectRow } from './dialog';
+import { h, icon } from './dom';
+import { safeFileName } from './filename';
+import { nameInk } from './nameink';
+import { PAPERS, SCALES, scaleText, type SheetAsk } from './paper';
+import type { ProjectHow } from './projectdxf';
+
+/** 투영도에 넣을 것(DXF 메뉴와 함께 쓴다)과 PDF의 그림 · 용지 · 축척 */
+export interface DrawOptions {
+  notes: boolean;
+  holes: boolean;
+  how: ProjectHow;
+  paper: string;
+  scale: number;
+}
+
+export function pdfDialogBody(o: DrawOptions, sliced: boolean, save: (how: ProjectHow) => void): HTMLElement[] {
+  // 단면도를 골라 둔 뒤 단면을 껐으면 고를 수 없다
+  if (o.how === 'section' && !sliced) o.how = 'third';
+  const put = (label: string, key: 'notes' | 'holes', hint?: string): HTMLElement =>
+    selectRow(
+      label,
+      [
+        ['on', '넣기'],
+        ['off', '넣지 않기'],
+      ],
+      o[key] ? 'on' : 'off',
+      (x) => (o[key] = x === 'on'),
+      hint,
+    );
+  const btn = h('button', { type: 'button', class: 'btn primary' }, icon('image', 16), h('span', {}, '저장'));
+  btn.addEventListener('click', () => {
+    closeDialog();
+    save(o.how);
+  });
+  return [
+    selectRow(
+      '그림',
+      [
+        ['third', '앞·위·오른쪽 — 제3각법'],
+        ['first', '앞·위·오른쪽 — 제1각법'],
+        ['view', '지금 보는 방향'],
+        ...(sliced ? [['section', '켜 둔 단면의 단면도'] as [string, string]] : []),
+      ],
+      o.how,
+      (x) => (o.how = x as ProjectHow),
+    ),
+    selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, w, h: t }): [string, string] => [key, w > t ? `${key} 가로` : `${key.slice(0, 2)} 세로`])], o.paper, (x) => (o.paper = x), '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 용지를 씁니다.'),
+    selectRow('축척', [['0', '자동(용지에 들어가는 가장 큰 축척)'], ...SCALES.map((s): [string, string] => [String(s), scaleText(s)])], String(o.scale), (x) => (o.scale = Number(x)), '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.'),
+    put('중심선·전체 치수', 'notes'),
+    put('구멍 표·꼬리표', 'holes', '정면으로 보이는 구멍에 속성 탭과 같은 꼬리표(A1, A2)를 붙이고 위치·지름·깊이를 표에 적습니다. 도면의 글은 영어입니다.'),
+    h('div', { class: 'dlg-actions' }, btn),
+  ];
+}
+
+/** 워커에 넘길 용지 · 축척과 표제란의 파일 이름 · 오늘 날짜 */
+export function sheetAsk(o: DrawOptions, name: string, now = new Date()): SheetAsk {
+  return { paper: o.paper, scale: o.scale, ...nameInk(safeFileName(name, '')), date: [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((v) => String(v).padStart(2, '0')).join('-') };
+}

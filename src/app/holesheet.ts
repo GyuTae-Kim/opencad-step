@@ -137,6 +137,8 @@ export interface Plan {
   columns: Block[][];
   /** 표의 너비 · 높이(용지 mm) */
   size: P2;
+  /** 단을 나눌 수 있는 가장 낮은 용지의 높이(mm) — 머리와, 그림 이름 줄까지 붙은 가장 긴 규격 하나 */
+  least: number;
 }
 /** 글자 수(%%c · %%d는 한 글자) — 폭은 글자마다 높이만큼(dims.ts와 같다) */
 const count = (s: string): number => s.replace(/%%./g, '0').length;
@@ -185,6 +187,7 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
       k += got.tags.length;
     }
   });
+  const least = ((4 + blocks.reduce((n, b) => Math.max(n, 'title' in b ? 0 : b.size.length), 0) + 1e-9) * ROW) / 0.95;
   const wide = HEAD.map((h, k) => {
     let n = h.length;
     for (const b of blocks) if (!('title' in b)) for (const s of k === 3 ? b.size : b.tags) n = Math.max(n, count(k === 3 ? (s as string) : s[k]!));
@@ -192,7 +195,7 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
   });
   const one = wide.reduce((n, v) => n + v, 0);
   const head = [title(unit), NOTE].map((s) => count(s) * TEXT);
-  return { unit, views, blocks, wide, columns, size: [Math.max(...head, columns.length * one + (columns.length - 1) * ROW), (3 + (columns.length > 1 ? most : columns[0]!.reduce((n, b) => n + linesOf(b), 0))) * ROW] };
+  return { unit, views, blocks, wide, columns, size: [Math.max(...head, columns.length * one + (columns.length - 1) * ROW), (3 + (columns.length > 1 ? most : columns[0]!.reduce((n, b) => n + linesOf(b), 0))) * ROW], least };
 }
 const NOTE = 'X, Y from 0,0 at the lower left of the view';
 const title = (unit: string): string => `${WORDS['구멍 표']}${unit ? ` (${unit})` : ''}`;
@@ -334,14 +337,14 @@ function trail(s: Seg, step: number): P2[] {
 }
 
 /**
- * 꼬리표와 표를 놓는다. art는 이미 놓은 선들(그림 · 중심선 · 치수), texts는 치수 글의 상자들(모두 도면 좌표). 돌려주는 것도 도면 좌표이고, right · top은 표를 놓을 왼쪽 위
+ * 꼬리표를 놓는다(표는 addTable). art는 이미 놓은 선들(그림 · 중심선 · 치수), texts는 치수 글의 상자들(모두 도면 좌표). 돌려주는 것도 도면 좌표
  */
-export function holeSheet(p: Plan, art: readonly Seg[], texts: readonly (readonly number[])[], paper: number): Sheet {
-  const [ox, oy] = [p.views[0]!.box[0]!, p.views[0]!.box[1]!];
+export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], texts: readonly (readonly number[])[], paper: number): Sheet {
+  const [ox, oy] = [views[0]!.box[0]!, views[0]!.box[1]!];
   const go = (q: readonly number[]): P2 => [(q[0]! - ox) / paper, (q[1]! - oy) / paper];
   const back = (q: P2): P2 => [q[0] * paper + ox, q[1] * paper + oy];
   /** 원점 표시도 꼬리표처럼 글 자리를 찾는다 */
-  const spots = [...p.views.map((v) => ({ text: '0,0', at: go(v.box), r: 1 })), ...p.views.flatMap((v) => v.spots.map((s) => ({ text: s.tag, at: go(s.at), r: s.r / paper })))];
+  const spots = [...views.map((v) => ({ text: '0,0', at: go(v.box), r: 1 })), ...views.flatMap((v) => v.spots.map((s) => ({ text: s.tag, at: go(s.at), r: s.r / paper })))];
   type Put = { at: P2; from?: P2; to?: P2 };
   /** 글자 높이 h로 모두 놓는다. 곁에 놓지 못한 것이 most보다 많으면 멀리 찾지 않고 그만둔다(null) */
   const lay = (h: number, most: number): Put[] | null => {
@@ -405,7 +408,7 @@ export function holeSheet(p: Plan, art: readonly Seg[], texts: readonly (readonl
     best = lay((high = h), k < HEIGHTS.length - 1 ? Math.max(2, spots.length / 10) : Infinity);
     if (best) break;
   }
-  const out: Sheet = { words: [], lines: [], dots: p.views.map((v) => ({ c: [v.box[0]!, v.box[1]!], r: paper })) };
+  const out: Sheet = { words: [], lines: [], dots: views.map((v) => ({ c: [v.box[0]!, v.box[1]!], r: paper })) };
   best!.forEach((x, i) => {
     out.words.push({ at: back(x.at), h: high * paper, text: spots[i]!.text, mid: true });
     if (x.from) out.lines.push([back(x.from), back(x.to!)]);

@@ -17,10 +17,11 @@ const FAIL: Record<OutlineFail | 'curved', string> = {
 /** 1 mm가 장면 단위로 얼마인지 */
 export const MM = { mm: 1, inch: 1 / 25.4, m: 1e-3, unknown: 1 } as const;
 
-/** text가 있으면 저장할 DXF(tail은 파일 이름 꼬리), 없으면 만들지 못한 까닭이 notes[0] */
+/** text가 있으면 저장할 글(tail은 파일 이름 꼬리, type은 DXF가 아닐 때의 MIME), 없으면 만들지 못한 까닭이 notes[0] */
 export interface FileNote {
   text?: string;
   tail?: string;
+  type?: string;
   notes: string[];
 }
 type Units = keyof typeof MM;

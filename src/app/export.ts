@@ -19,6 +19,8 @@ export { faceDxf } from './facedxf';
 export { sectionDxf } from './sectiondxf';
 // 562차: 한 방향 또는 세 방향에서 본 투영도 DXF(셈은 투영도 워커)
 export { runProjection } from './projectrun';
+// 565차: 투영도를 용지와 축척에 맞춘 PDF로 — 고르는 상자와 표제란에 적을 것
+export { pdfDialogBody, sheetAsk } from './pdfdlg';
 // 560차: 켜 둔 단면의 성질(넓이 · 도심 · 단면 2차 모멘트)
 export { sectionProps } from './sectionprops';
 // 556차: GLB(색 · 조립 구조까지)

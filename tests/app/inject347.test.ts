@@ -140,6 +140,7 @@ const TABLES: Record<string, string> = {
   'src/app/glb.ts METERS': '장면 단위 — units.ts sceneUnitOf가 만든 mm · inch · m(모르면 빈 글)',
   'src/app/holesheet.ts WORDS': '우리 낱말 — holetable.ts가 적은 구멍 설명의 한국어 낱말 → 도면의 영어',
   'src/app/i18n.ts loaders': '화면 언어 — 사이트 키트가 고른 지원 언어',
+  'src/app/pdf.ts MORE': '파일 이름의 글자 하나 — 빈 원형(Object.create(null)), 글자 하나라 프로토타입 열쇠 길이도 아님(565차)',
   'src/app/pmiview.ts PMI_TYPE': '파일 개체 이름 — part21이 대문자로만 만듦',
   'src/app/pmiview.ts SEMANTIC_TYPE': '파일 개체 이름 — part21이 대문자로만 만듦',
   'src/app/recent.ts collators': '화면 언어 — 이름 차례 견주개(345차)',

@@ -39,6 +39,7 @@ const KEYSNAP = 'src/app/keysnap.ts';
 const MEASURE = 'src/app/measure.ts';
 const MENU = 'src/app/menu.ts';
 const PANEL = 'src/app/panel.ts';
+const PDFDLG = 'src/app/pdfdlg.ts';
 const PROPS = 'src/app/propsview.ts';
 const RESIZE = 'src/app/resize.ts';
 const SECT = 'src/app/sectionbar.ts';
@@ -259,8 +260,11 @@ const SENSE: Sense[] = [
       ['크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.', 'view', 'src/app/projectrun.ts'],
       ['정면으로 보이는 구멍 곁에 속성 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', 'view', APP],
       ['앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', 'view', 'src/app/projectrun.ts'],
+      // 565차: 투영도 PDF — 메뉴 설명과, 인쇄한 종이에서 「50 mm」라고 적힌 눈금의 자리(보기 이름 둘은 대화 상자에도)
+      ['보이는 부품을 앞·위·오른쪽이나 지금 보는 방향에서 본 그림, 또는 켜 둔 단면의 단면도를 용지와 축척에 맞춘 PDF로 저장합니다. 축척대로 인쇄하면 도면의 크기를 자로 잴 수 있습니다.', 'view', APP],
+      ['인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.', 'view', PDFDLG],
     ] as const
-  ).map(([key, basis, file], i): Sense => ({ id: `A${28 + i}`, key, at: [[file, `'${key}'`]], mark: 'out', basis, why: '모형을 본 방향과 저장한 도면 안의 자리 — 화면 칸을 가리키지 않음' })),
+  ).map(([key, basis, file], i): Sense => ({ id: `A${28 + i}`, key, at: [[file, `'${key}'`], ...(key.startsWith('앞·위·오른쪽 — ') ? [[PDFDLG, `'${key}'`] as [string, string]] : [])], mark: 'out', basis, why: '모형을 본 방향과 저장한 도면 안의 자리 — 화면 칸을 가리키지 않음' })),
   // STEP STL 변환 쪽(step-stl-converter/index.html 정적 안내): 「둥근 면」은 모형 곡면(A7과 같은 꼴 — 화면 칸을 가리키지 않음)
   ...[
     '둥근 면을 나누는 삼각형의 촘촘함입니다. 세밀할수록 매끈하지만 파일이 커지고 오래 걸립니다.',
@@ -282,7 +286,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 40줄(언어마다 같음), 판정 수 통과 5·셈 밖 35·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 42줄(언어마다 같음), 판정 수 통과 5·셈 밖 37·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -290,11 +294,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(40);
+    expect(SENSE.length).toBe(42);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 35, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 37, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 11, mouse: 1, scene: 6, key: 2, view: 14 });
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 11, mouse: 1, scene: 6, key: 2, view: 16 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -315,13 +319,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 29 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 33 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(29);
+    expect(hits.length).toBe(33);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 
