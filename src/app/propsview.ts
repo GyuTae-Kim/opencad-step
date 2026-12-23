@@ -17,6 +17,7 @@ import { bodyName, bodyTitle, hasBodies, instanceCounts, itemById, meshById, pro
 import { fmtCount } from './format';
 import { composing } from './keys';
 import { densityText, nodePath, partRows, type PropRow } from './partinfo';
+export { densityText };
 import { compared, comparedPoint, placed } from './validation';
 import { sheetView } from './sectionview';
 import { accuracyText, inertiaText, MATERIALS, massText, meshNodes, physProps } from './physics';

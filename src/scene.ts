@@ -76,6 +76,8 @@ export interface StepOptions {
   hidden?: boolean;
   /** 표현 PMI(주석 선)를 scene.lines로 그리고 의미 PMI를 meta.pmi에 모을지. 기본 true */
   pmi?: boolean;
+  /** 568차: 의미 PMI 줄마다 값의 몫(StepPmiSemantic.split)도 낼지 — 두 파일 견주기만. 기본 false */
+  pmiSplit?: boolean;
   /** 면 표(meta.faceTables·meta.meshFaceTable)를 만들지. 기본 true */
   faceTable?: boolean;
   /**
@@ -1333,7 +1335,7 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
   if (wantPmi) {
     const anns = guard([], () => findAnnotations(f, (id) => rep(id)?.items ?? null));
     // 417차: 규격 밖 PMI 값(수 아님·뒤집힌 ± 공차·음수 기하 공차 크기)은 그 값만 빼고 읽지 못해 뺀 부분으로 센다(전: 「?」·뒤집힌 공차를 말없이)
-    const allSemantic = guard([], () => semanticPmi(f, undefined, () => partErrors++));
+    const allSemantic = guard([], () => semanticPmi(f, undefined, () => partErrors++, opts.pmiSplit));
     // 555차: 이은 부품 파일에 함께 든, 이 조립이 쓰지 않은 제품의 것은 뺀다
     const strays = new Set(f.joined?.strays);
     const semantic = strays.size ? allSemantic.filter((x) => !strays.has(productDefinitionOf(f, x.stepId))) : allSemantic;

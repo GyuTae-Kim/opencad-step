@@ -62,13 +62,15 @@ const SORT_LINES: Record<string, number> = {
   'src/app/sectioncut.ts': 5,
   'src/app/treeview.ts': 2,
   'src/archive.ts': 1,
+  // 568차: 달라진 치수 · 색 · 속성 — 보이는 줄의 차례 하나와 붙은 면의 번호를 한 글로 잇는 차례(내부) 하나
+  'src/attrdiff.ts': 2,
   'src/brep.ts': 4,
   // 566차: 앞 판과 견주기 — 보이는 차이 목록 한 줄과 짝 후보의 차례(내부 — 수) 다섯
   'src/compareparts.ts': 6,
   'src/curves.ts': 2,
   'src/edgecurve.ts': 2,
-  // 567차: 달라진 면 — 보이는 줄의 차례 하나와 짝 후보 · 둘레 각의 차례(내부 — 수) 일곱, 겹칠 자리의 후보 · 득표의 차례(내부 — 수) 다섯
-  'src/facediff.ts': 8,
+  // 567차: 달라진 면 — 보이는 줄의 차례 하나와 짝 후보 · 둘레 각의 차례(내부 — 수) 일곱, 겹칠 자리의 후보 · 득표의 차례(내부 — 수) 다섯. 568차: 한 구멍의 면들을 반지름 차례로(내부 — 수) 하나 더
+  'src/facediff.ts': 9,
   'src/facepose.ts': 6,
   // 555차: 훑는 차례(작은 파일부터) · 여는 조립 고르기(보이는 목록 아님)
   'src/join.ts': 2,
@@ -82,7 +84,7 @@ const SORT_LINES: Record<string, number> = {
   'src/surfaces.ts': 1,
   'src/tessellate.ts': 11,
 };
-/** 사람에게 보이는 목록을 세우는 정렬(파일·코드 조각·목록·열쇠) — 나머지 53줄은 기하·내부 차례(화면에 안 보임) */
+/** 사람에게 보이는 목록을 세우는 정렬(파일·코드 조각·목록·열쇠) — 나머지는 기하·내부 차례(화면에 안 보임) */
 const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/recent.ts', 'b.time - a.time || nameOrder(a.name, b.name)', '시작 화면 최근 문서', '마지막으로 연 때(새것 먼저) → 같으면 이름(화면 언어 자연 순서 — 345차)'],
   ['src/app/interference.ts', 'pairs.sort((x, y) => Number(!!y.inside) - Number(!!x.inside) || y.count - x.count)', '간섭 쌍 목록', '안에 듦 먼저 → 겹친 삼각형 수(같으면 부품 차례)'],
@@ -92,6 +94,7 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/holetable.ts', '[...list].sort((a, b) => key(a) - key(b))', '구멍 번호(3D · 자리 CSV · 투영도의 꼬리표)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(지름의 1/10000 안으로 이어지는 좌표는 한 자리로 묶음 — 560 · 564차)'],
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
   ['src/compareparts.ts', 'order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!', '앞 판과 견준 차이', '갈래 → 제품 나무 차례(그 줄에 든 자리 가운데 처음 것 — 566차)'],
+  ['src/attrdiff.ts', '.sort((x, y) => x.w - y.w || (x.k < y.k ? -1 : +(x.k > y.k)))', '부품의 달라진 치수 · 색 · 속성', '치수 → 기하 공차 → 데이텀 → 표현 PMI → 색 → 재질 → 속성(같은 갈래는 종류 · 값의 글 차례 — 파일에 적은 차례에 매이지 않게, 568차)'],
   ['src/facediff.ts', 'order.indexOf(p.what) - order.indexOf(q.what)', '모양이 바뀐 부품의 달라진 면', '구멍 → 필렛 → 평면 → 식이 있는 곡면 → 자유 곡면 → 면 묶음(같으면 찾은 차례 — 567차)'],
   ['src/pmi.ts', '.sort((a, b) => precedence(f, a) - precedence(f, b))', '의미 PMI 값의 데이텀(「0.1 mm | A | B」)', 'DATUM_REFERENCE precedence(1차 · 2차 · 3차, 같으면 적힌 차례 — 550차)'],
   ['src/scene.ts', '[...unsupported].sort((a, b) => b[1] - a[1])', '경고 「지원하지 않는 개체」', '개수 큰 것부터(같으면 파일에 처음 나온 차례)'],
@@ -99,14 +102,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(112줄)와 같고, 사람에게 보이는 목록을 세우는 열한 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(115줄)와 같고, 사람에게 보이는 목록을 세우는 열두 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(112);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(115);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

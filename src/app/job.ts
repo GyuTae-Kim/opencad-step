@@ -75,6 +75,7 @@ export async function parseStepFile(
     ...(options.tolerance ? { tolerance: options.tolerance } : {}),
     ...(options.angleTolerance ? { angleTolerance: options.angleTolerance } : {}),
     ...(options.hidden ? { hidden: true } : {}),
+    ...(options.pmiSplit ? { pmiSplit: true } : {}),
     // 내장 획 글꼴에 없는 PMI 글자(한글 등)는 브라우저 글꼴 윤곽선으로(워커의 OffscreenCanvas — Node에서는 없어 예전처럼 빈 상자)
     glyphs: browserGlyphs(),
   };

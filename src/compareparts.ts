@@ -3,19 +3,23 @@
  *
  * 부품 하나는 제품 나무에서 형상이 바로 달린 자리 하나다. 모양이 같은 것(shapesame.ts)끼리 묶음 번호를 매기고, 자리는 그 묶음의 본을 세계에 놓는 행렬로 둔다.
  * 짝은 확실한 것부터: 자리와 모양이 같은 것(이름이 같은 것 먼저) → 이름과 자리가 같은 것(모양이 바뀜) → 모양이 같은 것(옮김) → 이름이 같은 것(모양이 바뀌고 옮김).
+ * 짝마다 치수 · 공차 · 색 · 재질 · 속성이 다른지도 본다(568차 — attrdiff.ts). 모양 · 자리 · 이름이 같아도 그것이 다르면 「spec」 줄이다.
  * 확실하지 않은 것은 짝짓지 않고 빠짐과 더해짐으로 둔다. 찾기는 모두 모양 번호 · 이름 · 자리 칸으로 해 부품 수에 비례하고, 남은 것끼리 다 견주는 곳은 수를 제한한다.
  *
  * 길이는 모두 mm. A는 앞 판, B는 지금 문서.
  */
 import type { Mesh3d, Scene3d } from 'opencad-viewer3d/types';
+import { diffProps, type Half, type HalfPair, type Link, type SpecLine, Specs, specKey } from './attrdiff';
 import { FACE_KINDS } from './brep';
-import type { DiffSide, Solid } from './facediff';
+import { diffFaces, type DiffSide, type FaceDiff, type Solid } from './facediff';
 import { addScaled, cross, dist, dot, identity, invert, isIdentity, len, type M4, mul, scale, scaleTranslation, sub, transformDir, transformPoint, type V3 } from './math';
 import type { ItemPropsJob } from './propsjob';
+import type { StepProductProps } from './props';
 import type { StepMeta, StepProductNode } from './scene';
 import { bodyShape, findPose, fits, isMirror, joinShapes, movedShape, Near, type Pose, SAME, SAME_MM, type Shape, UNSURE } from './shapesame';
 
-export type RowKind = 'changed' | 'moved' | 'added' | 'removed' | 'renamed' | 'unknown';
+/** spec은 모양 · 자리 · 이름은 같고 치수 · 공차 · 색 · 재질 · 속성이 다른 것 */
+export type RowKind = 'changed' | 'spec' | 'moved' | 'added' | 'removed' | 'renamed' | 'unknown';
 /** 견주지 못한 까닭: 닫히지 않은 면 · 삼각형으로만 적은 형상 · 선과 점뿐 · 값을 셈하지 못함 */
 export type Why = 'open' | 'mesh' | 'lines' | 'calc';
 
@@ -39,6 +43,10 @@ export interface CompareRow {
   /** 앞 판의 거울상 */
   mirror?: true;
   why?: Why;
+  /** 568차: 치수 · 공차 · 색 · 재질 · 속성이 다른 것. 모양이 바뀌거나 옮긴 부품에도 붙는다 */
+  spec?: SpecLine[];
+  /** 부품이 아니라 조립에 붙은 것의 차이(ids가 비어 있다) */
+  tree?: true;
   /** 빠지거나 더해진 것이 아니라 다른 쪽 파일이 숨겨 둔 이름 */
   hidden?: true;
   /** 지금 문서 좌표의 상자(mm) — 앞 판 자리까지 */
@@ -68,6 +76,8 @@ export interface ChangedPair {
   a: PartAt;
   b: PartAt;
   moves: M4[];
+  /** 이미 셈한 달라진 면(PMI를 견주며) */
+  diff?: FaceDiff;
 }
 
 /** 견줄 장면 하나 */
@@ -88,6 +98,9 @@ interface Body {
 interface Unit {
   name: string;
   pid: string;
+  /** 제품 정의 번호와 속성, 파일이 적은 제품 번호(이름처럼 거르지 않은 것) */
+  def: number;
+  props?: StepProductProps;
   /** 제품 나무의 길 */
   path: string[];
   ids: string[];
@@ -114,6 +127,12 @@ interface Pair {
   b: Unit;
   kind: 'same' | 'changed' | 'moved' | 'unknown';
   motion?: Motion;
+  /** 바디로 나눠 견줬으면 그 바디 짝들 */
+  subs?: Pair[];
+  spec?: SpecLine[];
+  /** 부품의 달라진 것이 이 바디에 붙었다 */
+  touched?: true;
+  diff?: FaceDiff;
 }
 interface Motion {
   D: M4;
@@ -148,12 +167,13 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
   const total = oldSide.jobs.size + nowSide.jobs.size;
   let done = 0;
   const step = (): void => onStep((0.9 * ++done) / Math.max(1, total));
-  const trees = [0, 1].map((): Tree => ({ names: new Map(), hidden: new Set() })) as [Tree, Tree];
+  const trees = [0, 1].map((): Tree => ({ names: new Map(), hidden: new Set(), nodes: [] })) as [Tree, Tree];
   let A = readUnits(oldSide, shapes, step, trees[0]);
   let B = readUnits(nowSide, shapes, step, trees[1]);
   const old: string[][] = [];
   const number = (l: readonly Unit[]): void => l.forEach((u) => (u.at = old.push(u.ids) - 1));
   // 부품 하나에 입체를 모두 담은 파일끼리는 입체마다 견준다
+  const [wholeA, wholeB] = [A, B];
   const flat = A.length === 1 && B.length === 1 && A[0]!.bodies.length > 1 && B[0]!.bodies.length > 1;
   if (flat) [A, B] = [split(A[0]!, shapes), split(B[0]!, shapes)];
   number(A);
@@ -163,6 +183,8 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
   const toNow = G?.D ?? identity();
   if (G) for (const u of A) cmp.carry(u, G.D);
   let pairs = cmp.match(A, B);
+  /** 부품 짝(바디로 나눠 견준 부품도 하나로) */
+  const parts: Pair[] = flat ? [{ a: wholeA[0]!, b: wholeB[0]!, kind: 'same', subs: pairs }] : [...pairs];
   // 바디가 여럿인 부품의 모양이 제자리에서 바뀌었으면 어느 바디인지. opened는 나눠 견준 부품, lone은 그 안에서 짝을 못 찾은 바디
   const [opened, lone] = [new Set<Unit>(), new Set<Unit>()];
   if (!flat) {
@@ -173,7 +195,7 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
       number(sa);
       for (const u of [...sa, ...sb]) cmp.place(u);
       if (G) for (const u of sa) cmp.carry(u, G.D);
-      const sub = cmp.match(sa, sb);
+      const sub = (p.subs = cmp.match(sa, sb));
       const used = new Set(sub.flatMap((q) => [q.a, q.b]));
       for (const u of [...sa, ...sb]) if (!used.has(u)) lone.add(u);
       const off = sub.filter((q) => q.kind !== 'same');
@@ -184,24 +206,48 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
     });
     for (const p of more) pairs.push(p);
   }
-  const { rows, same, changed } = cmp.rows(pairs, A, B, opened, lone);
   const partAt = (u: Unit, { scene, jobs }: Side): PartAt => {
     const meta = scene.meta as unknown as StepMeta;
     const known = u.bodies.filter((b) => b.shape >= 0);
     const solids = known.map((b): Solid => ({ mesh: b.mesh, faces: meta.faceTables![b.table]!, edges: meta.edgeTables?.[b.table], k: jobs.get(b.table)!.k }));
     return { shape: shapes[u.shape]!, solids, mm: unitMm(scene.units), ids: known.map((b) => b.mesh.id), pose: u.pose, rep: mul(invert(u.pose)!, u.W) };
   };
-  keep(
-    new Map(
-      [...changed].map(([row, l]) => [
-        row,
-        l.map(({ a, b, motion }): ChangedPair => {
-          const frames = mul(b.frame, invert(a.frame) ?? identity());
-          return { a: partAt(a, oldSide), b: partAt(b, nowSide), moves: [...(motion ? [motion.D] : []), identity(), frames] };
-        }),
-      ]),
-    ),
-  );
+  const movesOf = ({ a, b, motion }: Pair): M4[] => [...(motion ? [motion.D] : []), identity(), mul(b.frame, invert(a.frame) ?? identity())];
+
+  // 짝마다 치수 · 공차 · 색 · 재질 · 속성(568차)
+  const halves = new Map<Unit, Half>();
+  const half = (u: Unit): Half => halves.get(u) ?? halves.set(u, { def: u.def, name: u.name, pid: u.pid, props: u.props, bodies: u.bodies }).get(u)!;
+  const specs = new Specs([oldSide.scene, nowSide.scene], [wholeA.map(half), wholeB.map(half)], unitMm(nowSide.scene.units));
+  /** 겹쳐 놓은 모양들. 견줄 수 없거나 겹칠 자리를 모르면 비운다 */
+  const linksOf = (p: Pair, a = p.a, b = p.b): Link[] => {
+    if (p.subs) return p.subs.flatMap((q) => linksOf(q, a, b));
+    if (p.a.cls < 0 || p.b.cls < 0) return [];
+    const same = p.a.cls === p.b.cls;
+    if (!same && (p.kind !== 'changed' || cmp.odd(p.a, p.b))) return [];
+    const back = invert(p.b.pose)!;
+    const at = (M: M4): M4 => mul(mul(back, M), p.a.pose);
+    if (!same) p.diff ??= diffFaces(partAt(p.a, oldSide), partAt(p.b, nowSide), movesOf(p).map(at));
+    if (p.diff?.why === 'pose') return [];
+    const side = (u: Unit, all: Unit): Link['a'] => ({ shape: shapes[u.shape]!, at: u.bodies.flatMap((x) => (x.shape >= 0 ? [all.bodies.indexOf(x)] : [])) });
+    return [{ a: side(p.a, a), b: side(p.b, b), T: p.diff?.T ?? at(p.motion?.D ?? identity()), ...(p.diff?.links ? { links: p.diff.links } : {}) }];
+  };
+  const halfPair = (p: Pair): HalfPair => ({
+    a: half(p.a),
+    b: half(p.b),
+    links: () => linksOf(p),
+    ...(p.kind === 'moved' && !p.subs ? { turns: () => cmp.turned(p.a, p.b).map((T) => linksOf(p).map((l) => ({ ...l, T }))) } : {}),
+  });
+  const alone = wholeA.length === 1 && wholeB.length === 1;
+  for (const p of parts) p.spec = specs.part(halfPair(p), alone);
+  const extra = alone ? [] : treeRows(trees, wholeB, specs.top(parts.map(halfPair)));
+  for (const p of parts) if (p.spec!.length && (flat || opened.has(p.b))) extra.push({ row: { kind: 'spec', name: p.b.name, ...(p.a.name !== p.b.name ? { was: p.a.name } : {}), count: 1, ids: p.b.ids, old: [], box: p.b.box, spec: p.spec! }, at: wholeB.indexOf(p.b) });
+
+  // 부품 하나를 바디로 나눠 셀 때: 그 부품에서 달라진 것이 붙은 바디는(재질처럼 부품의 것이면 모두) 그대로가 아니다
+  for (const { spec = [], subs = [] } of flat ? parts : [])
+    for (const q of subs) if (spec.some((l) => !l.now.length || l.now.some(([id]) => q.b.ids.includes(id)))) q.touched = true;
+
+  const { rows, same, changed } = cmp.rows(pairs, A, B, opened, lone, extra);
+  keep(new Map([...changed].map(([row, l]) => [row, l.map((p): ChangedPair => ({ a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p), ...(p.diff ? { diff: p.diff } : {}) }))])));
   onStep(1);
   return { rows, same, total: [A.length, B.length], ...(G ? { shift: { dist: G.dist, angle: G.angle } } : {}), old, toNow };
 }
@@ -217,10 +263,45 @@ function rigid(M: M4): { pose: M4; s: number; flip: boolean } | null {
   return { pose, s: Math.abs(s - 1) < 1e-9 ? 1 : s, flip };
 }
 
-/** 한 파일의 나무 마디 길 → 이름, 그리지 않고 숨겨 둔 부품 이름 */
+/** 한 파일의 나무 마디 길 → 이름, 그리지 않고 숨겨 둔 부품 이름, 형상이 바로 달리지 않은 마디(조립) */
 interface Tree {
   names: Map<string, string>;
   hidden: Set<string>;
+  /** key는 뿌리 아래의 이름들(뿌리는 빈 글) */
+  nodes: { key: string; path: string; name: string; def: number; pid: string; props?: StepProductProps }[];
+}
+
+/** 조립 마디의 줄: 이름의 길이 같고 두 판에서 저마다 한 제품인 마디끼리 속성을, 뿌리에는 조립에 붙은 것(top)도 */
+function treeRows([a, b]: readonly [Tree, Tree], units: readonly Unit[], top: SpecLine[]): { row: CompareRow; at: number }[] {
+  const by = (t: Tree): Map<string, Tree['nodes']> => {
+    const m = new Map<string, Tree['nodes']>();
+    for (const n of t.nodes) push(m, n.key, n);
+    return m;
+  };
+  const [ma, mb] = [by(a), by(b)];
+  const lines = new Map<Tree['nodes'][number], SpecLine[]>();
+  for (const [key, l] of mb) {
+    const m = ma.get(key);
+    if (m && [l, m].every((x) => x.every((n) => n.def === x[0]!.def))) lines.set(l[0]!, diffProps({ props: undefined, ...m[0]! }, { props: undefined, ...l[0]! }));
+  }
+  const root = b.nodes.find((n) => !n.key);
+  const out: { row: CompareRow; at: number }[] = [];
+  const say = (name: string, path: string, spec: SpecLine[]): void => {
+    if (!spec.length) return;
+    const box = emptyBox();
+    let at = Infinity;
+    units.forEach((u, i) => {
+      if ((path && !`${u.path.join('/')}/`.startsWith(`${path}/`)) || !Number.isFinite(u.box[0][0])) return;
+      at = Math.min(at, i);
+      grow(box, u.box[0]);
+      grow(box, u.box[1]);
+    });
+    out.push({ row: { kind: 'spec', name, tree: true, count: 1, ids: [], old: [], box, spec }, at: at - 0.5 });
+  };
+  if (!root) say(b.names.get('0') ?? '', '', top);
+  for (const [n, l] of lines) say(n.name, n.path, n === root ? [...top, ...l] : l);
+  if (root && !lines.has(root)) say(root.name, root.path, top);
+  return out;
 }
 
 /** 장면의 부품 자리들. 같은 형상은 한 번만 셈한다 */
@@ -268,8 +349,10 @@ function readUnits({ scene, jobs }: Side, shapes: Shape[], step: () => void, tre
   const auto = /^Open CASCADE STEP translator [\d.]+ [\d.]+$/;
   const head = (meta.header?.name.split(/[\\/]/).pop() ?? '').replace(/\.(stp|step|p21)$/i, '');
   const nameOf = (n: StepProductNode): string => (n.name === `#${n.def}` || auto.test(n.name) || (!n.productId && n.name === head) ? '' : n.name);
-  const visit = (node: StepProductNode, path: string[]): void => {
+  const lone = meta.products?.length === 1;
+  const visit = (node: StepProductNode, path: string[], names: string[]): void => {
     tree.names.set(path.join('/'), node.name);
+    if (!node.meshIds.length && !node.lineIds?.length) tree.nodes.push({ key: names.slice(+lone).join('\n'), path: path.join('/'), name: node.name, def: node.def ?? 0, pid: auto.test(node.productId) ? '' : node.productId, ...(node.props ? { props: node.props } : {}) });
     if (node.hidden && !meta.hiddenShown) tree.hidden.add(node.name);
     if (node.meshIds.length || node.lineIds?.length) {
       const all = emptyBox();
@@ -293,13 +376,15 @@ function readUnits({ scene, jobs }: Side, shapes: Shape[], step: () => void, tre
       }
       const frame = scaleTranslation(node.matrix ? Float64Array.from(node.matrix) : identity(), mm);
       const u = unitOf(nameOf(node), auto.test(node.productId) ? '' : node.productId, path, bodies, frame, all, shapes, joined);
+      u.def = node.def ?? 0;
+      if (node.props) u.props = node.props;
       if (!bodies.length) u.why = 'lines';
       u.ids = [...node.meshIds, ...(node.lineIds ?? [])];
       units.push(u);
     }
-    node.children.forEach((c, i) => visit(c, [...path, `${i}`]));
+    node.children.forEach((c, i) => visit(c, [...path, `${i}`], [...names, c.name]));
   };
-  (meta.products ?? []).forEach((p, i) => visit(p, [`${i}`]));
+  (meta.products ?? []).forEach((p, i) => visit(p, [`${i}`], [p.name]));
   return units;
 }
 
@@ -320,7 +405,7 @@ function unitOf(name: string, pid: string, path: string[], bodies: Body[], frame
     shape = n;
   }
   const why = bodies.find((b) => b.why)?.why;
-  return { name, pid, path, ids: bodies.map((b) => b.mesh.id), bodies, shape, pose, frame, bare: isIdentity(frame, 1e-9), box, ...(why ? { why } : {}), cls: -1, W: pose, C: center(box), at: -1 };
+  return { name, pid, def: 0, path, ids: bodies.map((b) => b.mesh.id), bodies, shape, pose, frame, bare: isIdentity(frame, 1e-9), box, ...(why ? { why } : {}), cls: -1, W: pose, C: center(box), at: -1 };
 }
 
 /** 부품을 바디마다 나눈다 */
@@ -425,6 +510,16 @@ class Matcher {
       this.turns.set(cls, l);
     }
     return l;
+  }
+  /** a를 b에 겹치는 다른 자리들(대칭인 부품) — 모양 좌표끼리 */
+  turned(a: Unit, b: Unit): M4[] {
+    const back = mul(invert(a.W)!, a.pose);
+    const to = mul(invert(b.pose)!, b.W);
+    return this.turnsOf(a.cls).flatMap((t) => (t.round || t.axis ? [] : [mul(mul(to, t.T), back)]));
+  }
+  /** 면마다 견줄 수 없는 짝: 셈하지 못한 바디가 있거나 거울상 */
+  odd(a: Unit, b: Unit): boolean {
+    return !!this.reps[a.cls]!.lost || !!this.reps[b.cls]!.lost || this.mirrored(a, b);
   }
   /** a에서 b로 간 옮김: 대칭인 부품은 돌린 각이 가장 작은 것 */
   private motion(a: Unit, b: Unit): Motion {
@@ -670,7 +765,7 @@ class Matcher {
   }
 
   /** 짝과 남은 것 → 줄. 같은 것끼리 한 줄로, 하위 조립째 옮기거나 더하거나 뺀 것은 그 조립 한 줄로 */
-  rows(pairs: readonly Pair[], A: readonly Unit[], B: readonly Unit[], opened: ReadonlySet<Unit>, lone: ReadonlySet<Unit>): { rows: CompareRow[]; same: number; changed: Map<CompareRow, Pair[]> } {
+  rows(pairs: readonly Pair[], A: readonly Unit[], B: readonly Unit[], opened: ReadonlySet<Unit>, lone: ReadonlySet<Unit>, extra: readonly { row: CompareRow; at: number }[]): { rows: CompareRow[]; same: number; changed: Map<CompareRow, Pair[]> } {
     const rows = new Map<string, CompareRow>();
     // 줄 차례: 그 줄에 든 자리 가운데 제품 나무에서 처음 것(빠진 것은 앞 판의 나무)
     const turn = new Map<Unit, number>();
@@ -681,8 +776,10 @@ class Matcher {
     const put = (key: string, row: Omit<CompareRow, 'count' | 'box' | 'ids' | 'old'>, a: Unit | null, b: Unit | null, n = 1): CompareRow => {
       let r = rows.get(key);
       const u0 = (b ?? a)!;
-      if (!r) {
+      if (r) r.spec?.forEach((l, i) => l.now.push(...row.spec![i]!.now));
+      else {
         rows.set(key, (r = { ...row, count: 0, ids: [], old: [], box: emptyBox() }));
+        if (row.spec) r.spec = row.spec.map((l) => ({ ...l, now: [...l.now] }));
         if (u0.path[u0.path.length - 1]!.startsWith('#') && !row.parts) r.body = true;
         if ((!a || !b) && this.trees[b ? 0 : 1].hidden.has(u0.name)) r.hidden = true;
       }
@@ -738,10 +835,13 @@ class Matcher {
     const [upB, upA] = [roll(B, new Map([...whole, ...newB])), roll(A, goneA)];
     const seen = new Set<string>();
     const trips = new Map<CompareRow, V3>();
-    const group = (kind: RowKind, u: Unit, tag: string, up: { path: string; n: number } | undefined, move: Motion | undefined, a: Unit | null, b: Unit | null, key: string): void => {
+    // 같은 말을 할 짝끼리만 한 줄이다
+    const specOf = (p: Pair): { sig: string; spec: { spec?: SpecLine[] } } =>
+      p.spec?.length && !opened.has(p.b) ? { sig: p.spec.map(specKey).join('\n'), spec: { spec: p.spec } } : { sig: '', spec: {} };
+    const group = (kind: RowKind, u: Unit, tag: string, up: { path: string; n: number } | undefined, move: Motion | undefined, a: Unit | null, b: Unit | null, key: string, spec: { spec?: SpecLine[] } = {}): void => {
       const move1 = move ? { move: { dist: move.dist, angle: move.angle } } : {};
       // 함께 돌아간 것은 자리마다 옮긴 거리가 다르다
-      if (!up) return void put(`${kind}|${tag}|${key}|${move?.angle ? Math.round(move.dist / this.eps) : ''}`, { kind, name: u.name, ...move1 }, a, b);
+      if (!up) return void put(`${kind}|${tag}|${key}|${move?.angle ? Math.round(move.dist / this.eps) : ''}`, { kind, name: u.name, ...move1, ...spec }, a, b);
       const name = this.trees[b ? 1 : 0].names.get(up.path) ?? u.name;
       const first = !seen.has(`${kind}|${tag}|${up.path}`);
       seen.add(`${kind}|${tag}|${up.path}`);
@@ -758,20 +858,24 @@ class Matcher {
       const { a, b } = p;
       const was = a.name !== b.name ? { was: a.name } : {};
       const id = idOf.get(p) ?? -1;
-      const names = `${b.name}|${a.name}|${a.cls}|${b.cls}|${id}`;
+      const { sig, spec } = specOf(p);
+      const names = `${b.name}|${a.name}|${a.cls}|${b.cls}|${id}|${sig}`;
       const move = p.motion ? { move: { dist: p.motion.dist, angle: p.motion.angle } } : {};
-      if (p.kind === 'unknown') put(`u|${names}|${b.why ?? a.why}`, { kind: 'unknown', name: b.name, ...was, why: b.why ?? a.why ?? 'calc' }, a, b);
+      if (p.kind === 'unknown') put(`u|${names}|${b.why ?? a.why}`, { kind: 'unknown', name: b.name, ...was, why: b.why ?? a.why ?? 'calc', ...spec }, a, b);
       else if (p.kind === 'changed') {
         const [x, y] = [this.reps[a.cls]!, this.reps[b.cls]!];
         const full = !x.lost && !y.lost;
-        const row = put(`c|${names}`, { kind: 'changed', name: b.name, ...was, ...move, ...(full ? { volume: [x.V, y.V] as [number, number] } : {}), ...(full && this.mirrored(a, b) ? { mirror: true as const } : {}) }, a, b);
+        const row = put(`c|${names}`, { kind: 'changed', name: b.name, ...was, ...move, ...spec, ...(full ? { volume: [x.V, y.V] as [number, number] } : {}), ...(full && this.mirrored(a, b) ? { mirror: true as const } : {}) }, a, b);
         push(changed, row, p);
       } else if (p.motion) {
         const up = upB.get(b);
-        if (was.was !== undefined) put(`m|${names}`, { kind: 'moved', name: b.name, ...was, ...move }, a, b);
-        else group('moved', b, `m${id}`, up, p.motion, a, b, `${b.name}|${b.cls}`);
-      } else if (was.was !== undefined) put(`n|${names}`, { kind: 'renamed', name: b.name, ...was }, a, b);
-      else same++;
+        if (was.was !== undefined) put(`m|${names}`, { kind: 'moved', name: b.name, ...was, ...move, ...spec }, a, b);
+        else group('moved', b, `m${id}`, up, p.motion, a, b, `${b.name}|${b.cls}|${sig}`, spec);
+        // 하위 조립째 한 줄로 말한 부품이면 그 부품의 차이는 따로 적는다
+        if (was.was === undefined && up && sig) put(`s|${names}`, { kind: 'spec', name: b.name, ...spec }, a, b);
+      } else if (was.was !== undefined) put(`n|${names}`, { kind: 'renamed', name: b.name, ...was, ...spec }, a, b);
+      else if (sig) put(`s|${names}`, { kind: 'spec', name: b.name, ...spec }, a, b);
+      else if (!p.touched) same++;
     }
     for (const u of goneA.keys()) group('removed', u, 'x', upA.get(u), undefined, u, null, `${u.name}|${u.cls}|${u.why}`);
     for (const u of newB.keys()) group('added', u, 'x', upB.get(u), undefined, null, u, `${u.name}|${u.cls}|${u.why}`);
@@ -779,7 +883,11 @@ class Matcher {
       const old = u.at >= 0;
       put(`${old ? 'r' : 'a'}#|${u.name}|${u.cls}`, { kind: old ? 'removed' : 'added', name: u.name }, old ? u : null, old ? null : u);
     }
-    const order: RowKind[] = ['changed', 'moved', 'added', 'removed', 'renamed', 'unknown'];
+    extra.forEach(({ row, at }, i) => {
+      rows.set(`t|${i}`, row);
+      rank.set(row, at);
+    });
+    const order: RowKind[] = ['changed', 'spec', 'moved', 'added', 'removed', 'renamed', 'unknown'];
     const list = [...rows.values()].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!);
     return { rows: list, same, changed };
   }

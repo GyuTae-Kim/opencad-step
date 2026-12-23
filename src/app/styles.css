@@ -1346,6 +1346,10 @@ body.resizing .viewer-host {
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
+/* 568차 바뀐 값(comparespec.ts): 줄의 작은 글씨 안에서 또 작아지지 않게 */
+.cmp-row small small {
+  font-size: inherit;
+}
 /* 567차 고른 줄 아래의 달라진 면: 이름과 달라진 것들을 한 줄에 잇고 모자라면 접는다 */
 .cmp-faces {
   margin: 2px 0 8px 12px;
@@ -1383,6 +1387,15 @@ body.resizing .viewer-host {
 }
 .cmp-face small {
   color: var(--text-dim);
+}
+/* 568차 색이 바뀐 것의 견본 */
+.cmp-swatch {
+  display: inline-block;
+  margin: 0 5px 0 1px;
+  border: 6px solid;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--border);
+  vertical-align: -1px;
 }
 /* 휴대폰 시트와 낮은 창에서는 세부 글이 목록을 덮으므로 붙이지 않는다 */
 @media (max-width: 759.98px), (max-height: 599.98px) {

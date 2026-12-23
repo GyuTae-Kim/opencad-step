@@ -74,6 +74,8 @@ export { pickGroup } from './picklist';
 // i18n.ts에서 이 조각으로 옮겼다(코어 뷰어가 이미 이 모듈을 쓴다)
 export { CUBE_FACES } from 'opencad-viewer3d/viewcube';
 export { pmiTypeLabel, pmiView, semanticLabel } from './pmiview';
+// 568차: 앞 판과 견주기의 밀도 줄(comparespec.ts)도 속성 탭과 같은 글로
+export { densityText } from './propsview';
 export { propsView } from './propsview';
 export { SectionBar } from './sectionbar';
 export { holeMarks, holesFollow, holesTagged } from './holesview';

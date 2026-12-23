@@ -121,6 +121,8 @@ describe('262차 감사 표(소스 글): 파일 글을 HTML·속성으로 넣는
       'src/app/app.ts href: REPO_URL',
       "src/app/app.ts src: './favicon.svg'",
       'src/app/app.ts href: URL.createObjectURL(blob)',
+      // 568차: 달라진 색의 견본 — 파일 글이 아니라 색 셋을 8비트로 바꿔 적은 #RRGGBB(attrdiff.ts colorText)의 앞 일곱 글자
+      "src/app/comparespec.ts style: `border-color: ${s.slice(0",
       // 566차: 견주기 갈래의 색 견본 — 색과 점선 여부 모두 앱 상수(KINDS)
       "src/app/compareview.ts style: `border-top: 4px ${dash ? 'dashed' : 'solid'} ${css(color)}` } : {}) });",
       'src/app/treeview.ts style: `--depth:${r.depth}`',

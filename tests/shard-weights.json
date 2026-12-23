@@ -391,6 +391,7 @@
   "tests/app/ziprank358.test.ts": 45,
   "tests/app/zoominput280.test.ts": 1759,
   "tests/archive.test.ts": 245,
+  "tests/attrdiff568.test.ts": 2800,
   "tests/band-fold.test.ts": 591,
   "tests/build-repro335.test.ts": 7,
   "tests/cbsurface527.test.ts": 300,
