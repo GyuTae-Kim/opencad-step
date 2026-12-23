@@ -224,7 +224,7 @@ describe('559차 단면 윤곽 DXF: 손으로 아는 답', () => {
     }
   });
 
-  it('원환: 수직이면 동심원 둘, 축을 담으면 관의 원 둘, 그 밖은 0.01 mm 안의 꺾은선으로 적고 그 수와 오차를 알림과 파일에 적는다', () => {
+  it('원환: 수직이면 동심원 둘, 축을 담으면 관의 원 둘, 그 밖은 0.01 mm 안의 3차 스플라인으로 적고 그 수와 오차를 알림과 파일에 적는다', () => {
     const [R, r] = [30, 8];
     const d = one((w) => torus(w, R, r));
     const top = save(d, [0, 0, 1], 3);
@@ -235,7 +235,7 @@ describe('559차 단면 윤곽 DXF: 손으로 아는 답', () => {
     same(axis, 2 * Math.PI * r * r, 6);
     const off = 12;
     const s = save(d, [0, 1, 0], off);
-    expect(s.kinds).toEqual(['OUTLINE LWPOLYLINE', 'OUTLINE LWPOLYLINE']);
+    expect(s.kinds).toEqual(['OUTLINE SPLINE', 'OUTLINE SPLINE']);
     let want = 0;
     const N = 20000;
     for (let i = 0; i < N; i++) {
@@ -244,9 +244,9 @@ describe('559차 단면 윤곽 DXF: 손으로 아는 답', () => {
       want += (2 * (Math.sqrt((R + q) ** 2 - off * off) - Math.sqrt((R - q) ** 2 - off * off)) * 2 * r) / N;
     }
     expect(Math.abs(s.net - want)).toBeLessThan(0.01 * 2 * 2 * Math.PI * 9);
-    expect(s.notes[1]).toMatch(/^곡선 2개는 원이나 타원이 아니어서 꺾은선으로 적었습니다\(곡선과의 차이 0\.00\d+ mm 이하\)\.$/);
-    expect(s.text.split('\r\n').slice(0, 2)).toEqual(['999', expect.stringMatching(/^OpenCAD STEP section: 2 curve\(s\) written as polylines, max deviation 0\.0\d+ mm$/)]);
-    // 꺾은선 위 점은 모두 원환에서 0.01 mm 안
+    expect(s.notes[1]).toMatch(/^곡선 2개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다\(곡선과의 차이 0\.00\d+ mm 이하\)\.$/);
+    expect(s.text.split('\r\n').slice(0, 2)).toEqual(['999', expect.stringMatching(/^OpenCAD STEP section: 2 curve\(s\) written as cubic splines, max deviation 0\.0\d+ mm$/)]);
+    // 스플라인 위 점은 모두 원환에서 0.01 mm 안
     const mid = s.size[0] / 2;
     for (const e of s.dxf.entities) for (const [x, z] of e.at) expect(Math.abs(Math.hypot(Math.hypot(x - mid, off) - R, z - r) - r)).toBeLessThan(2e-3);
   });
@@ -273,20 +273,20 @@ describe('559차 단면 윤곽 DXF: 손으로 아는 답', () => {
     }
   });
 
-  it('자유 곡면 벽(민 포물선): 식 위에서 0.01 mm 안의 꺾은선, 곧은 벽은 직선 그대로', () => {
+  it('자유 곡면 벽(민 포물선): 식 위에서 0.01 mm 안의 3차 스플라인, 곧은 벽은 직선 그대로', () => {
     const d = one((w) => arched(w, 30));
     const r = save(d, [0, 0, 1], 12);
     expect(r.loops).toHaveLength(1);
     expect(Math.abs(r.net - (200 + 400 / 3))).toBeLessThan(0.01 * 30);
     expect(r.size).toEqual([20, 20].map((v) => expect.closeTo(v, 2)));
-    expect(r.notes[1]).toMatch(/^곡선 1개는 원이나 타원이 아니어서 꺾은선으로 적었습니다\(곡선과의 차이 0\.0\d+ mm 이하\)\.$/);
+    expect(r.notes[1]).toMatch(/^곡선 1개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다\(곡선과의 차이 0\.0\d+ mm 이하\)\.$/);
     const long = save(d, [1, 0, 0], 5);
     // x = 5: 지붕 높이 10 + 4 · 10 · (5/20)(15/20) = 17.5
     expect(long.kinds).toEqual(['OUTLINE LWPOLYLINE']);
     expect(long.net).toBeCloseTo(17.5 * 30, 3);
     // 곡면 정의를 받지 못했으면 화면 삼각형 위의 꺾은선이고 그 차이를 그대로 말한다
     const bare = save({ ...d, surf: () => null }, [0, 0, 1], 12);
-    expect(bare.notes[1]).toContain('곡선 1개는');
+    expect(bare.notes[1]).toContain('곡선 1개는 원이나 타원이 아니어서 꺾은선으로 적었습니다');
     expect(Math.abs(bare.net - (200 + 400 / 3))).toBeLessThan(2);
   });
 });

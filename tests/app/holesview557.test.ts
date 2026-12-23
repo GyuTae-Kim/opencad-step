@@ -290,16 +290,15 @@ describe('557차 실제 앱: 구멍 표', () => {
     app.setExplode(0);
     await vi.waitFor(() => expect(at('C1')).toEqual([130, 15, 5]), { timeout: 10_000 });
     [...section()!.querySelectorAll<HTMLElement>('[data-pair]')][1]!.click();
-    await settle();
-    expect(v.annotations[0]!.label).toBe('B1');
+    // 번호는 카메라가 멈춘 뒤 다시 고른다(561차: 바쁜 기계에서 고르기 전에 읽어 실패)
+    await vi.waitFor(() => expect(v.annotations[0]?.label).toBe('B1'), { timeout: 10_000 });
     app.clearSelection();
     await settle();
     // 단위를 바꾼 뒤 고른 줄도(줄 이름이 단위를 따른다)
     app.setDisplay({ unit: 'in' });
     await settle();
     [...section()!.querySelectorAll<HTMLElement>('[data-pair]')][1]!.click();
-    await settle();
-    expect(v.annotations[0]!.label).toBe('B1');
+    await vi.waitFor(() => expect(v.annotations[0]?.label).toBe('B1'), { timeout: 10_000 });
     app.clearSelection();
     app.setDisplay({ unit: 'file' });
     await settle();

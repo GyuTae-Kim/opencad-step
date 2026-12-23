@@ -120,7 +120,7 @@ describe('560차 단면 성질: 손으로 아는 답', () => {
     }
   });
 
-  it('포물선 지붕(B-스플라인 면): 꺾은선으로 셈한 어림이라 밝히고, 식과 0.03% 안', () => {
+  it('포물선 지붕(B-스플라인 면): 맞춘 스플라인으로 셈한 어림이라 밝히고, 식과 0.03% 안', () => {
     const sheet = cut(open(text((w) => arched(w, 30))), [0, 0, 1], 15);
     expect(sheet.bodies[0]).toMatchObject({ rough: 1, loose: false });
     expect(sheet.bodies[0]!.sag).toBeLessThanOrEqual(0.01);
@@ -261,7 +261,7 @@ describe('560차 단면 성질: 부품 여럿과 셈하지 못하는 자리', ()
     values(s.bodies[1]!.shape!, { area: 600, at: [110, 15] });
   });
 
-  it('비스듬히 자른 고리는 꺾은선이라 어림임을 알리고, 축을 담으면 정확하다', () => {
+  it('비스듬히 자른 고리는 맞춘 스플라인이라 어림임을 알리고, 축을 담으면 정확하다', () => {
     const d = open(text((w) => torus(w, 30, 8)));
     const s = cut(d, [Math.sin(0.5), 0, Math.cos(0.5)], 1);
     expect(s.bodies[0]!.rough).toBeGreaterThan(0);

@@ -34,12 +34,19 @@ export function sectionDxf(
   if (!o) return { notes: [cut(false) ? '단면이 지나는 부품이 모두 숨겨져 있어 저장하지 않았습니다. 부품을 보이게 하고 다시 저장하십시오.' : '단면이 지나는 부품이 없어 저장하지 않았습니다. 단면 위치를 부품 안으로 옮기십시오.'] };
   const unit = unitTail(units);
   const holes = o.loops.filter((l) => l.hole).length;
+  // 561차: 맞춰 적은 곡선은 도형 종류마다 수와 차이를 따로 말한다
+  const fits = ([['written as cubic splines, max deviation', o.fair], ['written as polylines, max deviation', o.bent]] as const).filter(([, f]) => f.n);
+  const off = (f: typeof o.fair): string => `${short(f.sag, 2)}${unit}`;
+  // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
+  const step = 10 ** Math.min(7, Math.max(0, Math.floor(-Math.log10(o.sag))));
+  const size = (v: number): string => short(o.rough ? Math.round(v * step) / step : v);
   return {
-    text: outlineDxf(o, units, o.rough ? `OpenCAD STEP section: ${o.rough} curve(s) written as polylines, max deviation ${dxfReal(o.sag, 6)}${unit}` : undefined),
+    text: outlineDxf(o, units, fits.length ? `OpenCAD STEP section: ${fits.map(([how, f]) => `${f.n} curve(s) ${how} ${dxfReal(f.sag, 6)}${unit}`).join('; ')}` : undefined),
     tail: '-section.dxf',
     notes: [
-      `단면 윤곽을 DXF로 저장했습니다: 부품 ${fmtCount(o.parts)}개 · 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${short(o.size[0])} × ${short(o.size[1])}${unit}`,
-      ...(o.rough ? [`곡선 ${fmtCount(o.rough)}개는 원이나 타원이 아니어서 꺾은선으로 적었습니다(곡선과의 차이 ${short(o.sag, 2)}${unit} 이하).`] : []),
+      `단면 윤곽을 DXF로 저장했습니다: 부품 ${fmtCount(o.parts)}개 · 바깥 윤곽 ${fmtCount(o.loops.length - holes)}개 · 구멍 ${fmtCount(holes)}개 · 크기 ${size(o.size[0])} × ${size(o.size[1])}${unit}`,
+      ...(o.fair.n ? [`곡선 ${fmtCount(o.fair.n)}개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다(곡선과의 차이 ${off(o.fair)} 이하).`] : []),
+      ...(o.bent.n ? [`곡선 ${fmtCount(o.bent.n)}개는 원이나 타원이 아니어서 꺾은선으로 적었습니다(곡선과의 차이 ${off(o.bent)} 이하).`] : []),
       ...(o.open ? [`윤곽 ${fmtCount(o.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),
       ...gapNote(o.gap, units),
       ...(units === 'unknown' ? [NO_UNIT] : []),
