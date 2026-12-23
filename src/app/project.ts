@@ -83,14 +83,15 @@ function turns(f: (t: number) => number, ts: readonly number[], rounds = 52): nu
   }
   return out;
 }
-/** 토막 안에서 점 p에 가장 가까운 곡면의 매개변수(가우스 · 뉴턴법, uv에서 시작) */
-function within(derivs: ParamSurface['derivs'], p: V3, uv: readonly [number, number], cell: Cell): [number, number] {
+/** 토막 안에서 점 p에 가장 가까운 곡면의 매개변수(가우스 · 뉴턴법, uv에서 시작). done은 멎었고 시작한 자리보다 멀지 않은 것 */
+function within(derivs: ParamSurface['derivs'], p: V3, uv: readonly [number, number], cell: Cell, rounds: number): { uv: [number, number]; done: boolean } {
   const keep = (v: number, d: 0 | 1): number => Math.min(cell[d][1], Math.max(cell[d][0], v));
   let [u, v] = [keep(uv[0], 0), keep(uv[1], 1)];
-  if (u === uv[0] && v === uv[1]) return [u, v];
-  for (let i = 0; i < 24; i++) {
+  let from = Infinity;
+  for (let i = 0; i < rounds; i++) {
     const [q, su, sv] = derivs(u, v);
     const r = sub(p, q);
+    if (!i) from = len(r);
     const [a, b, c, f, g] = [dot(su, su), dot(su, sv), dot(sv, sv), dot(su, r), dot(sv, r)];
     const det = a * c - b * b;
     if (!(det > 1e-14 * a * c)) break;
@@ -101,9 +102,9 @@ function within(derivs: ParamSurface['derivs'], p: V3, uv: readonly [number, num
     else if (nv === cell[1][0] || nv === cell[1][1]) nu = keep(u + (f - b * (nv - v)) / a, 0);
     const go = Math.abs(nu - u) * Math.sqrt(a) + Math.abs(nv - v) * Math.sqrt(c);
     [u, v] = [nu, nv];
-    if (go <= 1e-12 * (1 + len(p))) break;
+    if (go <= 1e-12 * (1 + len(p))) return { uv: [u, v], done: len(r) <= from };
   }
-  return [u, v];
+  return { uv: [u, v], done: false };
 }
 /** [lo, hi]에서 f의 부호가 바뀌는 자리 */
 function root(f: (t: number) => number, lo: number, hi: number, rounds = 52): number {
@@ -346,8 +347,8 @@ interface Body {
   curves: Map<number, Curve | null>;
   /** 안에서 꺾인 면의 삼각형 → 그쪽 토막에 묶은 곡면 */
   locks: Map<number, Surf>;
-  /** 그 삼각형이 도는 쪽과 곡면 법선이 같은 쪽이면 1, 반대면 -1, 눌린 삼각형이라 모르면 0 */
-  ways: Map<number, number>;
+  /** 삼각형 가운데의 매개변수와, 안에서 꺾인 곡면이면 삼각형이 도는 쪽과 법선이 같은 쪽인지(1 · 반대면 -1 · 눌린 삼각형이라 모르거나 꺾이지 않았으면 0) */
+  ways: Map<number, { turned: number; uv: [number, number] | null }>;
   /** 안에서 꺾인 선에 놓인 삼각형 변 → 그 선(a가 변의 첫 끝) */
   folds: Map<number, FoldEdge>;
 }
@@ -503,20 +504,23 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     const [P, base] = [[q.surf.periodU ?? 0, q.surf.periodV ?? 0], [q.surf.u0 ?? 0, q.surf.v0 ?? 0]] as const;
     const wrap = (v: number, d: 0 | 1): number => (P[d]! > 0 ? v - P[d]! * Math.floor((v - base[d]!) / P[d]!) : v);
     const derivs = (u: number, v: number): [V3, V3, V3] => q.surf.derivs(wrap(u, 0), wrap(v, 1));
+    const whole: Cell = [P[0] > 0 ? [-Infinity, Infinity] : [q.surf.u0 ?? -Infinity, q.surf.u1 ?? Infinity], P[1] > 0 ? [-Infinity, Infinity] : [q.surf.v0 ?? -Infinity, q.surf.v1 ?? Infinity]];
     const on = (cell: Cell | null): Surf =>
       made((p, hint) => {
         const w = file(p);
-        let uv = q.surf.project(w, hint?.uv);
-        if (cell) {
+        // 앞에서 센 자리가 있으면 거기서 이어 간다: 처음부터 찾는 것(project)은 곡면에서 뜬 점마다 곡면을 훑어 수십 배 비싸다
+        const next = hint?.uv ? within(derivs, w, hint.uv, cell ?? whole, 12) : null;
+        let uv = next?.done ? next.uv : q.surf.project(w, hint?.uv);
+        if (cell && !next?.done) {
           const near = ([0, 1] as const).map((d) => {
             const mid = (cell[d][0] + cell[d][1]) / 2;
             return P[d]! > 0 && Number.isFinite(mid) ? uv[d]! + P[d]! * Math.round((mid - uv[d]!) / P[d]!) : uv[d]!;
-          });
-          uv = within(derivs, w, near as [number, number], cell);
-          if (hint) hint.edge = [0, 1].some((d) => uv[d] === cell[d]![0] || uv[d] === cell[d]![1]);
+          }) as [number, number];
+          uv = ([0, 1] as const).every((d) => near[d] >= cell[d][0] && near[d] <= cell[d][1]) ? near : within(derivs, w, near, cell, 24).uv;
         }
+        if (cell && hint) hint.edge = [0, 1].some((d) => uv[d] === cell[d]![0] || uv[d] === cell[d]![1]);
         if (hint) hint.uv = uv;
-        const [at, su, sv] = cell ? derivs(uv[0], uv[1]) : q.surf.derivs(uv[0], uv[1]);
+        const [at, su, sv] = derivs(uv[0], uv[1]);
         const g = unit(cross(su, sv));
         return { d: dot(sub(w, at), g) * q.k * k, g: unit(lin(x, g)) };
       }, true);
@@ -832,9 +836,9 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       const g = s ? s.a : unit(cross(sub(corner(x, t * 3 + 1), a), sub(corner(x, t * 3 + 2), a)));
       if (Math.abs(g[2]) < 1e-9) return false;
       const z = -dot(sub(p, s ? s.o : a), g) / g[2];
-      let eps = tol;
-      if (own.includes(x.base + f)) eps += Math.abs(z * g[2]) < size * 1e-2 ? 2 * Math.abs(z * g[2]) : 0;
-      return z * Math.abs(g[2]) > eps && inside(x, t, [p[0], p[1], p[2] + z], g, false);
+      // 제 면의 점은 모서리가 면에서 벗어난 만큼 봐준다. 그물로만 적힌 면은 점이 삼각형 위에 꼭 놓이고, 한 면이 얇은 판의 앞뒤를 다 맡기도 해 봐주지 않는다
+      const lax = own.includes(x.base + f) && kindOf(x, f) !== 'triangulated' && Math.abs(z * g[2]) < size * 1e-2;
+      return !lax && z * Math.abs(g[2]) > tol && inside(x, t, [p[0], p[1], p[2] + z], g, false);
     }
     // 제 면 위의 점: 파일의 모서리가 곡면에서 벗어난 만큼은 봐준다
     const eps = tol + (own.includes(x.base + f) ? 2 * Math.abs(s.at(p).d) + 4 * off : 0);
@@ -847,23 +851,25 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     const m = cross(sub(b, a), sub(c, a));
     const long = Math.max(len(sub(a, b)), len(sub(b, c)), len(sub(c, a)));
     const mid = (a[2] + b[2] + c[2]) / 3 - p[2];
-    let turned = s.held ? x.ways.get(t) : 0;
-    if (turned === undefined) {
-      const w = dot(one.at(lerp(lerp(a, b, 0.5), c, 1 / 3)).g, m) / (len(m) || 1);
-      x.ways.set(t, (turned = Math.abs(w) > 0.3 ? Math.sign(w) : 0));
-    }
     const flat = Math.abs(m[2]) > 0.05 * len(m) ? dot(sub(a, p), m) / m[2] : mid;
     if (flat < -2 * long) return false;
-    const hint: Near = { uv: null };
+    // 시선마다 삼각형 가운데의 매개변수에서 찾기 시작한다
+    let way = x.ways.get(t);
+    if (!way) {
+      const hint: Near = { uv: null };
+      const w = dot(one.at(lerp(lerp(a, b, 0.5), c, 1 / 3), hint).g, m) / (len(m) || 1);
+      x.ways.set(t, (way = { turned: s.held && Math.abs(w) > 0.3 ? Math.sign(w) : 0, uv: hint.uv }));
+    }
+    const hint: Near = { uv: way.uv };
     for (const start of Math.abs(flat - mid) <= 2 * long ? [flat, mid + 0.6 * long, mid - 0.6 * long] : [mid, mid + 0.6 * long, mid - 0.6 * long]) {
       let z = start;
-      let [side, way] = [0, 0];
+      let [side, run] = [0, 0];
       let shy = false;
       for (let r = 0; r < 24; r++) {
         const { d, g } = one.at([p[0], p[1], p[2] + z], hint);
         if (Math.abs(d) <= size * 1e-9 + tol * 1e-3 * Math.abs(g[2])) {
           // 꺾임 선에 붙은 가는 삼각형에서는 멀리 뒤집힌 자리까지 가기도 한다
-          if (Math.abs(z - mid) <= 2 * long && dot(m, g) * turned >= 0 && hit(z, g)) return true;
+          if (Math.abs(z - mid) <= 2 * long && dot(m, g) * way.turned >= 0 && hit(z, g)) return true;
           // 거의 옆에서 본 삼각형은 시선이 두 번 지난다: 하나가 점 자신이면 나머지 하나를 마저 찾는다
           shy = Math.abs(g[2]) < 0.35 && z * Math.abs(g[2]) <= eps;
           break;
@@ -871,8 +877,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
         if (Math.abs(g[2]) < 1e-4) break;
         // 곡면의 같은 쪽에 머문 채 되돌아섰으면 그 사이가 가장 가까웠던 자리다: 스쳐 지나갈 뿐 만나지 않는다
         const [now, go] = [Math.sign(d), Math.sign(d / g[2])];
-        if (now === side && go === -way) return false;
-        [side, way] = [now, go];
+        if (now === side && go === -run) return false;
+        [side, run] = [now, go];
         z -= Math.max(-long, Math.min(long, d / g[2]));
         if (Math.abs(z - mid) > 3 * long) break;
       }

@@ -73,6 +73,18 @@ describe('562차 투영도: 손으로 아는 모양', () => {
     expect(iso.filter((x) => x.includes('ELLIPSE')).every((x) => x.includes(' 4/2.309'))).toBe(true);
   });
 
+  // 전: 한 면이 앞뒤를 다 맡으면 뒤쪽 모서리를 가리는 앞쪽 삼각형도 제 면이라며 봐주어, 두께가 크기의 1%보다 얇은 판은 숨은 모서리까지 모두 보임으로 나왔다
+  it('면 하나로 적힌 그물 얇은 판도 뒤쪽 모서리는 숨는다', () => {
+    const at = Array.from({ length: 8 }, (_, i) => `(${i & 1 ? 200 : 0}.,${i & 2 ? 100 : 0}.,${i & 4 ? 1 : 0}.)`);
+    const w = new StepText();
+    const list = w.add('COORDINATES_LIST', `'',8,(${at.join()})`);
+    const tris = [[1, 3, 4, 2], [5, 6, 8, 7], [1, 2, 6, 5], [3, 7, 8, 4], [1, 5, 7, 3], [2, 4, 8, 6]].map(([a, b, c, d]) => `(${a},${b},${c}),(${a},${c},${d})`);
+    const face = w.add('TRIANGULATED_FACE', `'',#${list},8,(),$,(),(${tris.join()})`);
+    w.product('part', [w.add('TESSELLATED_SOLID', `'',(#${face}),$`)], w.context(), 'TESSELLATED_SHAPE_REPRESENTATION');
+    const got = lines(draw(w, FROM.iso));
+    expect([got.length, got.filter((x) => x.startsWith('H')).length]).toEqual([12, 3]);
+  });
+
   it('매끈하게 이어진 모서리는 보일 때만 TANGENT에, 뒤에 가리면 그리지 않는다', () => {
     const fillet: Seg[] = [{ p: [0, 0] }, { p: [20, 0] }, { p: [20, 6], arc: [16, 6, true] }, { p: [16, 10] }, { p: [0, 10] }];
     const w = part((q) => [extrude(q, [fillet], 0, 8)]);

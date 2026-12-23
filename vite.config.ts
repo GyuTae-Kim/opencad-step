@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { localWorkers } from './tests/local-workers';
 import { WeightedSequencer } from './tests/weighted-sequencer';
 import { offline, site } from './tools/site.mjs';
 import { partsPage } from './tools/parts-page.mjs';
@@ -51,6 +52,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 120_000,
+    // 562차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
+    ...localWorkers,
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)
     sequence: { sequencer: WeightedSequencer },
     // 281차(공용 규칙 19번): jsdom 시험 파일이 건 setTimeout·setInterval을 파일 끝에 비우고 그 뒤 울림은 부르지 않는다(tests/file-end-timers.ts) —

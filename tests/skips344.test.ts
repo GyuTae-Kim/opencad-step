@@ -50,6 +50,7 @@ const ENVS: Record<string, string> = {
   'tests/app/contrast.test.ts CONTRAST_CSS': '위와 같음',
   'tests/app/inp300.test.ts INP300_BIG': '(2) 표의 describe.skipIf 조건',
   'tests/app/touch.test.ts TOUCH_CSS': '위 A11Y_CSS와 같음',
+  'tests/local-workers.ts CI': '개발 컴퓨터에서만 vitest 일꾼을 하나로 — 시험을 끄지 않는다(562차)',
 };
 /** (3) 표: existsSync 자리(파일 차례) — 단언(expect 안) 또는 도우미 */
 const EXISTS_AT: [file: string, kind: '단언' | '도우미', why: string][] = [
