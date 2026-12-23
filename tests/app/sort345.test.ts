@@ -69,7 +69,7 @@ const SORT_LINES: Record<string, number> = {
   'src/edgecurve.ts': 2,
   // 567차: 달라진 면 — 보이는 줄의 차례 하나와 짝 후보 · 둘레 각의 차례(내부 — 수) 일곱, 겹칠 자리의 후보 · 득표의 차례(내부 — 수) 다섯
   'src/facediff.ts': 8,
-  'src/facepose.ts': 5,
+  'src/facepose.ts': 6,
   // 555차: 훑는 차례(작은 파일부터) · 여는 조립 고르기(보이는 목록 아님)
   'src/join.ts': 2,
   'src/massprops.ts': 4,
@@ -99,14 +99,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(111줄)와 같고, 사람에게 보이는 목록을 세우는 열한 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(112줄)와 같고, 사람에게 보이는 목록을 세우는 열한 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(111);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(112);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

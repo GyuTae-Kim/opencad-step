@@ -612,6 +612,12 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
 
   // 6.2 하나씩: 같은 곡면들에 둘러싸인 것끼리
   const around = (x: Item): Set<number> => new Set(x.faces.flatMap((p) => [...p.nb].flatMap((q) => (q.tag >= 0 && !x.faces.includes(q) ? [q.tag] : []))));
+  const spread = (x: Item): number => {
+    const l = x.faces.map((f) => boxOf(x.part, f));
+    return len([0, 1, 2].map((k) => l.reduce((m, q) => Math.max(m, q[1][k]!), -Infinity) - l.reduce((m, q) => Math.min(m, q[0][k]!), Infinity)) as V3) / 2;
+  };
+  /** 둘레에 짝을 모르는 면이 있는지 */
+  const unsure = (x: Item): boolean => x.faces.some((p) => [...p.nb].some((q) => q.tag < 0 && !x.faces.includes(q)));
   /** 필렛이 잇는 두 면이 같은지: 아직 짝을 모르는 면은 late일 때만 넘어간다 */
   const blends = (x: Item, y: Item, late: boolean): boolean => {
     const [p, q] = [x, y].map((z) => [...new Set(z.faces.flatMap((f) => [...f.soft].flatMap((g) => (z.faces.includes(g) ? [] : [g.tag]))))]) as [number[], number[]];
@@ -634,7 +640,10 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
       for (const y of new Set([...p].flatMap((t) => by.get(t) ?? []))) {
         if (!alike(x, y) || (x.fillet && !blends(x, y, late))) continue;
         const q = nb.get(y)!;
-        const s = [...p].filter((t) => q.has(t)).length / Math.max(p.size, q.size);
+        const both = [...p].filter((t) => q.has(t)).length;
+        const s = both / Math.max(p.size, q.size);
+        // 한 면에 붙어 있다는 것만으로는 같은 보스 · 주머니인지 모른다(하나를 빼고 다른 자리에 다른 것을 더함): 가운데가 서로의 크기 안에 있을 때만
+        if (both < 2 && (unsure(x) || unsure(y)) && dist(x.K, y.K) > Math.max(spread(x), spread(y))) continue;
         const even = !x.g || !y.g || x.g.k === 3 || len(cross(x.g.a, y.g.a)) < 2e-3;
         if (s >= 0.5) mine.push({ x, y, s: s + +even, d: apart(x, y) });
       }

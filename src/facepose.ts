@@ -156,10 +156,10 @@ export function bestPoses(a: Shape, b: Shape, tol: number, near: M4, slack: numb
     turns.push(T);
   };
   const signs = (g: Group): V3[] => (twoWay(g) ? [g.a, scale(g.a, -1)] : [g.a]);
-  const firsts = rank.slice(0, 3);
-  for (const one of firsts) {
-    const two = rank.find((r) => len(cross(r.g.a, one.g.a)) > 0.2) ?? rank.find((r) => len(cross(r.g.a, one.g.a)) > 0.01);
-    if (!two) {
+  const aim = (one: (typeof rank)[number], from: typeof rank): void => {
+    const lean = (least: number): typeof rank => from.filter((r) => len(cross(r.g.a, one.g.a)) > least).slice(0, 3);
+    const twos = lean(0.2).concat(lean(0.2).length ? [] : lean(0.01));
+    if (!twos.length) {
       // 방향이 하나뿐인 부품(축 부품 · 돌출체): 축 둘레의 돌림은 테두리까지 같은 면의 길쭉한 쪽으로
       const x = wide(one.g);
       for (const h of one.mates)
@@ -168,16 +168,20 @@ export function bestPoses(a: Shape, b: Shape, tol: number, near: M4, slack: numb
           const y = x && Math.abs(one.g.A - h.A) <= 3 * tol * (one.g.P + h.P) ? wide(h) : null;
           if (y) for (const w of [y, scale(y, -1)]) addTurn(turnOf(frame(one.g.a, x!), frame(v, w)));
         }
-      continue;
+      return;
     }
-    const F = frame(one.g.a, two.g.a);
-    const angle = dot(one.g.a, two.g.a);
-    for (const h of one.mates) for (const v of signs(h)) for (const i of two.mates) for (const w of signs(i)) if (Math.abs(dot(v, w) - angle) <= 2e-3) addTurn(turnOf(F, frame(v, w)));
-  }
-  if (!turns.length) turns.push(identity());
+    // 드문 것이 하필 빠진 구멍이면 반지름이 같은 다른 구멍을 짝으로 안다: 둘째는 셋까지 바꾸어 본다
+    for (const two of twos) {
+      const F = frame(one.g.a, two.g.a);
+      const angle = dot(one.g.a, two.g.a);
+      for (const h of one.mates) for (const v of signs(h)) for (const i of two.mates) for (const w of signs(i)) if (Math.abs(dot(v, w) - angle) <= 2e-3) addTurn(turnOf(F, frame(v, w)));
+    }
+  };
+  for (const one of rank.slice(0, 3)) aim(one, rank);
 
   let top = 0;
   let best: M4[] = [];
+  let big = false;
   const probe = A.filter((_, i) => i % Math.ceil(A.length / 60) === 0);
   let seen = 0;
   const test = (T: M4): void => {
@@ -192,7 +196,17 @@ export function bestPoses(a: Shape, b: Shape, tol: number, near: M4, slack: numb
     if (!best.some((t) => t.every((v, i) => Math.abs(v - T[i]!) <= (i > 11 ? 4 * tol : 1e-4)))) best.push(T);
   };
   const step = Math.max(1, Math.ceil((A.length * B.length) / MAX_VOTES));
-  for (const R of turns) {
+  for (let i = 0; ; i++) {
+    if (i === turns.length) {
+      // 드문 것으로 찾은 자리에서 겹치는 것이 모자라면(드문 것들이 모두 바뀐 것) 가장 넓은 평면들로도
+      if (big || top >= Math.min(A.length, B.length)) break;
+      big = true;
+      const flat = rank.filter((r) => r.g.k === 0).sort((p, q) => q.g.A - p.g.A);
+      if (flat[0]) aim(flat[0], flat);
+      if (!turns.length) turns.push(identity());
+      if (i === turns.length) break;
+    }
+    const R = turns[i]!;
     // 묶음 짝마다 바라는 옮김: 평면은 법선 쪽 하나, 원기둥은 축에 수직인 둘, 나머지는 셋 모두
     const spots = new Votes(1.5 * tol);
     const lines: { a: V3; v: Votes }[] = [];
@@ -202,8 +216,8 @@ export function bestPoses(a: Shape, b: Shape, tol: number, near: M4, slack: numb
       if (!x) l.push((x = { a: d, v: new Votes(1.5 * tol) }));
       return x;
     };
-    for (let i = 0; i < A.length; i += step) {
-      const g = turnGroup(A[i]!, R);
+    for (let j = 0; j < A.length; j += step) {
+      const g = turnGroup(A[j]!, R);
       for (const h of B) {
         if (!kin(g, h, tol)) continue;
         if (g.k !== 3 && (len(cross(g.a, h.a)) * Math.max(g.R, h.R) > 3 * tol || (!twoWay(g) && dot(g.a, h.a) < 0))) continue;

@@ -13,8 +13,8 @@ import { BakedText, blind, bolt, cover, type Form, type Node, NONE, plate, plate
 import { diffs, judge, told, trial } from './facecheck';
 import { type Bore, box, drilled, hexa } from './holeText';
 import { rng } from './projectcheck';
-import { mulMM, rot } from './sameForms';
-import { arched, bottle, extrude, pts, type Seg, slot } from './solids';
+import { type M, mulMM, rot } from './sameForms';
+import { arched, bottle, extrude, pts, type Seg, slot, turned } from './solids';
 
 type S = NonNullable<Node['solid']>;
 const brick = (...a: Parameters<typeof box>): S => (w) => w.solid(hexa(w, box(...a)), '');
@@ -84,6 +84,53 @@ describe('567차: 달라진 면을 사람이 읽는 말로', () => {
     expect({
       '자리 0.002': hole(0.002, 0), '반지름 0.002': hole(0, 0.002), '자리 0.02': hole(0.02, 0), '반지름 0.01': hole(0, 0.01),
     }).toEqual({ '자리 0.002': [], '반지름 0.002': [], '자리 0.02': ['hole d6 move 0.02'], '반지름 0.01': ['hole d6.02 d 6>6.02'] });
+  });
+});
+
+/** 덩어리의 한 면(위 · 아래 · 앞 · 뒤 · 왼쪽)에서 파거나 세운 것: 옆모습의 높이는 면 밖이 + */
+type Dug = [face: 'top' | 'bottom' | 'front' | 'back' | 'left', at: [number, number], prof: [number, number][]];
+const block = (dug: Dug[], [W, D, H]: [number, number, number] = [100, 72, 40]): S => (w) => {
+  const outer = w.bake;
+  // 면마다 [안에 뚫을 면의 번호, 그 면의 자리(z가 바깥)]
+  const seats: Record<Dug[0], [number, M]> = {
+    bottom: [0, { R: [[0, 1, 0], [1, 0, 0], [0, 0, -1]], t: [0, 0, 0] }], top: [1, { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0, 0, H] }],
+    front: [2, { R: [[1, 0, 0], [0, 0, -1], [0, 1, 0]], t: [0, 0, 0] }], back: [3, { R: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], t: [0, D, 0] }],
+    left: [4, { R: [[0, 0, -1], [0, 1, 0], [1, 0, 0]], t: [0, 0, 0] }],
+  };
+  const loops: Record<number, number[][]> = {};
+  const walls = dug.flatMap(([face, at, prof]) => {
+    const [i, m] = seats[face];
+    w.bake = outer ? mulMM(outer, m) : m;
+    const t = turned(w, pts(...prof), at, true);
+    (loops[i] ??= []).push([w.oe(t.ring[0]!, false)]);
+    return t.faces;
+  });
+  w.bake = outer;
+  return w.solid([...hexa(w, box(0, 0, 0, W, D, H), loops), ...walls], '');
+};
+
+describe('567차 검토: 짝을 잘못 짓지 않는다', () => {
+  const boss = (r: number, h: number): [number, number][] => [[r, 0], [r, h], [0, h]];
+  it('하나를 빼고 다른 자리에 다른 것을 더한 것은 옮긴 것이 아니다', () => {
+    const say = (a: Dug[], b: Dug[]): string[] => one(write(kit(block(a))), write(kit(block(b))));
+    const [here, there]: [Dug, Dug] = [['top', [30, 24], boss(3, 5)], ['top', [80, 36], boss(4, 7)]];
+    expect({
+      '다른 자리에 굵은 보스': say([here], [there]).sort(),
+      '굵어지며 2 mm 옮긴 보스': say([here], [['top', [32, 24], boss(4, 5)]]),
+    }).toEqual({
+      '다른 자리에 굵은 보스': ['faces gone', 'faces new'],
+      '굵어지며 2 mm 옮긴 보스': ['cylinder d8 d 6>8 move 2'],
+    });
+  });
+
+  it('반지름이 같은 구멍 가운데 하나를 뺀 부품을 돌려 좌표에 바로 적어도 자리를 찾는다', () => {
+    const cone = (r: number, d: number): [number, number][] => [[r, 0], [r, -d], [0, -d - r * 0.6]];
+    const all: Dug[] = [
+      ['top', [30, 24], cone(4, 5)], ['top', [80, 36], cone(3, 5)], ['bottom', [36, 42], boss(2.5, 7)],
+      ['front', [25, 20], [[6, 0], [6, -2], [3, -2], [3, -7], [0, -7]]], ['back', [20, 40], cone(4, 7)], ['left', [20, 35], [[3, 0], [3, -5], [0, -5]]],
+    ];
+    const say = one(write(kit(block(all), mulMM(shift(30, -30, 12), rot(0, 90))), { flat: true }), write(kit(block(all.slice(1)), mulMM(shift(7, 90, -20), rot(1, 25))), { flat: true }));
+    expect(say.filter((l) => !l.startsWith('찾은 자리'))).toEqual(['hole d8 gone']);
   });
 });
 
