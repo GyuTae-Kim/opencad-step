@@ -43,6 +43,7 @@ import { stepToSceneDeferred } from '../../src/scene';
 import { cube, type P3, r, StepText } from '../stepText';
 import { crossStep } from './crossscene';
 import { fake2d, fakeGL } from './fakeview';
+import { fastApp } from './idle';
 
 type V3 = [number, number, number];
 /** 원점에서 먼 자리(mm) */
@@ -465,6 +466,7 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
   const found: string[] = [];
 
   beforeAll(async () => {
+    fast = fastApp();
     // ci-guard 5번: 앱이 기다리지 않고 받는 조각을 먼저(253~264차와 같은 목록)
     await import('opencad-viewer3d/mergegl');
     await import('opencad-viewer3d/pickpreview');
@@ -522,28 +524,12 @@ describe('265차 실제 앱: 끝값 모델을 열고 맞춤 보기·정보·속�
     g.Worker = saved.worker;
     if (saved.clipboard) Object.defineProperty(navigator, 'clipboard', saved.clipboard);
     else Reflect.deleteProperty(navigator, 'clipboard');
+    fast.restore();
   });
 
-  const frame = (): Promise<void> => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
-  /**
-   * 그림 두 번 뒤 DOM이 40 ms 잇달아 조용할 때까지(마감 15 s — ci-guard 13번, 252~264차와 같음).
-   * 266차(CI 시간 — 이 파일 시간의 거의 다가 이 기다림 약 120번): 조용함을 그림 두 번을 기다리기 전부터 재고(그 사이 DOM이 바뀌지 않았으면 그만큼 덜 기다림),
-   * 남은 만큼만 잔다(전에는 그림 두 번 뒤부터 40 ms를 10 ms씩 살핌). 끝 조건은 같다 — 그림 두 번이 지났고 마지막 DOM 바뀜 뒤 40 ms
-   */
-  async function settle(): Promise<void> {
-    let last = Date.now();
-    const end = last + 15_000;
-    const mo = new MutationObserver(() => (last = Date.now()));
-    mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    try {
-      await frame();
-      await frame();
-      while (Date.now() - last < 40 && Date.now() < end) await new Promise((res) => setTimeout(res, Math.max(1, 40 - (Date.now() - last))));
-    } finally {
-      mo.disconnect();
-    }
-    if (Date.now() - last < 40) throw new Error('기다림 끝: DOM이 조용해지지 않음');
-  }
+  /** 앱이 할 일이 없을 때까지(564차 — idle.ts). beforeAll이 넣는다 */
+  let fast: ReturnType<typeof fastApp>;
+  const settle = (): Promise<void> => fast.settle();
   const body = (): HTMLElement => root.querySelector<HTMLElement>('#panel-body')!;
   const toasts = (): Element[] => [...root.querySelector('.toasts')!.children];
   const toastText = (t: Element): string => t.querySelector(':scope > span')?.textContent ?? '';
