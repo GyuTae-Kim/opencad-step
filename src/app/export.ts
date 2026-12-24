@@ -21,6 +21,8 @@ export { sectionDxf } from './sectiondxf';
 export { runProjection } from './projectrun';
 // 565차: 투영도를 용지와 축척에 맞춘 PDF로 — 고르는 상자와 표제란에 적을 것
 export { pdfDialogBody, sheetAsk } from './pdfdlg';
+// 574차: 도면에 넣을 단면의 목록
+export { addCut, cutAsks, cutBlock, openCuts, strayNote } from './cutlist';
 // 560차: 켜 둔 단면의 성질(넓이 · 도심 · 단면 2차 모멘트)
 export { sectionProps } from './sectionprops';
 // 556차: GLB(색 · 조립 구조까지)

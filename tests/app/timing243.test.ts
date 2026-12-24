@@ -229,6 +229,25 @@ const ROWS: Row[] = [
     proof: [[APP, /\(msg, stop\) => this\.toast\(msg, 'info', 864e5, \{ label: '멈추기', run: stop \}, true\)/], ['src/app/projectrun.ts', /clearTimeout\(timer\);\s*w\?\.terminate\(\);\s*close\?\.\(\);/]],
   },
   {
+    // 574차: 더한 것은 내보내기의 투영도 메뉴와 PDF 대화 상자의 목록에 남는다. 글이 둘이라 더할 때는 9초
+    id: 'A11',
+    what: '도면에 넣을 단면을 더함 · 이미 넣은 단면(「목록 보기」)',
+    times: [
+      ['info', 9000],
+      ['info', 6000],
+    ],
+    action: '목록 보기',
+    elsewhere: '내보내기 메뉴 「투영도 DXF로 저장…」의 「도면에 넣을 단면…」',
+    verdict: '가',
+    sites: { ['src/app/cutlist.ts host.toast']: 2 },
+    proof: [
+      ['src/app/cutlist.ts', /const show = \{ label: '목록 보기', run: \(\) => void \(host\.doc === d && openCuts\(host, d\)\) \};/],
+      ['src/app/cutlist.ts', /'info', 9000, show\);/],
+      ['src/app/cutlist.ts', /'info', 6000, show\);/],
+      [APP, /run: \(\) => void this\.showCuts\(\) \}/],
+    ],
+  },
+  {
     id: 'E3',
     // 257차: 파일 내보내기 실패(STL·OBJ·복사 뒤 파일 — app.ts exportFailed, 분해 손질 JSON — explodetool)도 같은 꼴(오류 기본 시간)
     what: '그림 저장·공유·파일 내보내기 실패(기본 시간 — 다른 오류는 9초, 보고 둔 것)',
@@ -546,13 +565,13 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 566차: 견주기 조각을 받지 못함(A2) · 견주기 끝 · 견주지 못함(I4)을 더해 갈래 24 → 25·97 → 100·동작 든 자리 21 → 22·읽기만 76 → 78
   // 567차: 저장 앞에 달라진 면을 찾는 중(I4)을 더해 100 → 101·읽기만 78 → 79
   // 570차: 차이 보고서를 만들지 못함(I4)을 더해 101 → 102·읽기만 79 → 80
-  it('알림을 띄우는 자리 102가 파일·부르는 꼴마다 갈래 25의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 22·읽기만 80, 어기는 것 0', () => {
+  it('알림을 띄우는 자리 104가 파일·부르는 꼴마다 갈래 26의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 24·읽기만 80, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([25, 102, 22, 80]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([26, 104, 24, 80]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

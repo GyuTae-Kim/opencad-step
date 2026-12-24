@@ -123,6 +123,8 @@ export interface ToolbarHost {
   setSectionAxis(axis: SectionAxis | null): void;
   /** 켜 둔 단면의 성질을 셈해 보이기(560차) */
   sectionProps?(): unknown;
+  /** 켜 둔 단면을 투영도에 넣을 단면에 더하기(574차) */
+  addCut?(): unknown;
   savePng(): void;
   /** 내보내기 메뉴 항목(PNG·STL·OBJ·CSV 복사·보기 링크) */
   /** at: 하위 메뉴를 다시 열 단추 */
@@ -209,6 +211,7 @@ export class Toolbar {
           [
             ...SECTION_AXES.map(([a, label]): MenuItem => ({ label, checked: a === null ? !H.sectionOn : H.sectionAxis === a, run: () => H.setSectionAxis(a) })),
             { label: '단면 성질', title: '자른 자리의 넓이·도심·단면 2차 모멘트를 셈해 속성 탭에 보입니다', sep: true, disabled: !H.sectionOn, run: () => H.sectionProps?.() },
+            { label: '도면에 더하기', title: '이 단면을 투영도 DXF·PDF에 넣을 단면에 더합니다', disabled: !H.sectionOn, run: () => H.addCut?.() },
           ],
           '단면 보기',
         ),

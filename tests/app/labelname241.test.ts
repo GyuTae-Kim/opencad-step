@@ -453,6 +453,8 @@ const NAME_SITES: Record<string, number> = {
   // 닫기·대화 상자·고르기 줄
   // 566차: 진행 막대 · 오가는 줄 묶음 · 앞뒤 단추(보이는 글 없는 그림 단추 — 말풍선과 같은 글). 567차: 고른 줄 아래 달라진 면의 묶음. 570차: 차이 보고서의 진행 막대(위 상태 줄과 같은 말)
   'compareview.ts': 5,
+  // 574차: 도면에 넣을 단면의 묶음(labelledby → 보이는 이름표)과 줄마다의 그림 단추(말풍선 글 + 그 줄의 단면 이름)
+  'cutlist.ts': 2,
   'dialog.ts': 3,
   // 아이콘만 단추(hideLabel)
   'dom.ts': 1,
@@ -478,7 +480,8 @@ const NAME_SITES: Record<string, number> = {
   // 패널 크기 손잡이
   'resize.ts': 1,
   // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기), 559차 「DXF」(이름 「단면 윤곽 DXF로 저장」이 보이는 글을 품음), 560차 「단면 성질」(그림 단추 — 보이는 글 없음)
-  'sectionbar.ts': 10,
+  // 574차 「도면에 더하기」(보이는 글 없는 그림 단추)
+  'sectionbar.ts': 11,
   'toolbar.ts': 1,
   // 나무 도구·모델 트리·눈·부품별 보이기 표·상자, 313차 나무 줄(labelledby → 줄 이름 칸·×n 칩)
   'treeview.ts': 6,

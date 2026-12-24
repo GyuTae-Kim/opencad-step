@@ -10,6 +10,18 @@ export interface DxfEntity {
   at: [number, number][];
   /** 칸 번호 → 값들 */
   c: Map<number, number[]>;
+  /** 574차: 층의 선종류 · 굵기 대신 적은 것(6 · 370) */
+  own?: { type: string; weight: number };
+}
+/** 574차: 빗금(HATCH) — 고리마다의 점들(원호는 잘게 나눈 것)과 그 안의 넓이(짝홀 — 고리는 서로 만나지 않는다), 무늬 이름과 선의 각(도) · 지나는 점 · 옆 선까지의 거리 */
+export interface DxfHatch {
+  layer: string;
+  rings: [number, number][][];
+  area: number;
+  pattern: string;
+  angle: number;
+  base: [number, number];
+  step: number;
 }
 
 export interface Dxf {
@@ -23,6 +35,9 @@ export interface Dxf {
   words: { layer: string; text: string; at: [number, number]; h: number; mid: boolean }[];
   dims: { layer: string; block: string; style: string; c: Map<number, number[]> }[];
   blocks: Map<string, { type: string; c: Map<number, number[]>; text: string }[]>;
+  /** 574차: 빗금과, 채운 세모(SOLID)의 세 귀 */
+  hatches: DxfHatch[];
+  solids: { layer: string; at: [number, number][] }[];
   /** 표 항목: 표 이름 → 항목 이름 → 숫자 칸들 */
   tables: Map<string, Map<string, Map<number, number[]>>>;
 }
@@ -45,7 +60,7 @@ export function readDxf(text: string): Dxf {
   const rows = text.replace(/\r\n$/, '').split('\r\n');
   if (rows.length % 2) throw new Error('칸과 값이 짝이 맞지 않음');
   const tags = Array.from({ length: rows.length / 2 }, (_, i): [number, string] => [Number(rows[i * 2]), rows[i * 2 + 1]!]);
-  const out: Dxf = { header: new Map(), layers: [], entities: [], handles: [], owners: [], words: [], dims: [], blocks: new Map(), tables: new Map() };
+  const out: Dxf = { header: new Map(), layers: [], entities: [], handles: [], owners: [], words: [], dims: [], hatches: [], solids: [], blocks: new Map(), tables: new Map() };
   let section = '';
   let name = '';
   let cur: { type: string; tags: [number, string][] } | null = null;
@@ -72,7 +87,12 @@ export function readDxf(text: string): Dxf {
       const mid = c.has(72);
       if (mid && (c.get(72)![0] !== 1 || c.get(73)![0] !== 2)) throw new Error('글의 맞춤이 다름');
       out.words.push({ layer: word(8), text: word(1), at: mid ? [c.get(11)![0]!, c.get(21)![0]!] : [c.get(10)![0]!, c.get(20)![0]!], h: c.get(40)![0]!, mid });
-    } else if (section === 'ENTITIES') out.entities.push(entity(cur.type, word(8), c));
+    } else if (section === 'ENTITIES' && cur.type === 'HATCH') out.hatches.push(hatch(cur.tags, word(8)));
+    else if (section === 'ENTITIES' && cur.type === 'SOLID') {
+      const at = [10, 11, 12, 13].map((k): [number, number] => [c.get(k)![0]!, c.get(k + 10)![0]!]);
+      if (at[2]!.join() !== at[3]!.join()) throw new Error('세모가 아님');
+      out.solids.push({ layer: word(8), at: at.slice(0, 3) });
+    } else if (section === 'ENTITIES') out.entities.push({ ...entity(cur.type, word(8), c), ...(word(370) || word(6) ? { own: { type: word(6), weight: Number(word(370)) } } : {}) });
     cur = null;
   };
   for (const [code, v] of tags) {
@@ -89,6 +109,65 @@ export function readDxf(text: string): Dxf {
     } else cur?.tags.push([code, v]);
   }
   return out;
+}
+
+/** HATCH의 칸을 적힌 차례대로 읽는다: 꺾은선 경계(92에 2)만, 볼록은 원호로 */
+function hatch(tags: readonly [number, string][], layer: string): DxfHatch {
+  let i = tags.findIndex(([k, v]) => k === 100 && v === 'AcDbHatch') + 1;
+  const next = (code: number): string => {
+    const [k, v] = tags[i++] ?? [NaN, ''];
+    if (k !== code) throw new Error(`HATCH: ${code} 자리에 ${k}`);
+    return v;
+  };
+  const num = (code: number, want?: number): number => {
+    const v = Number(next(code));
+    if (!Number.isFinite(v) || (want !== undefined && v !== want)) throw new Error(`HATCH: ${code} = ${v}`);
+    return v;
+  };
+  for (const [k, v] of [[10, 0], [20, 0], [30, 0], [210, 0], [220, 0], [230, 1]] as const) num(k, v);
+  const pattern = next(2);
+  num(70, 0);
+  num(71, 0);
+  const rings = Array.from({ length: num(91) }, () => {
+    if (!(num(92) & 2)) throw new Error('HATCH: 꺾은선 경계가 아님');
+    const curved = num(72);
+    num(73, 1);
+    const list = Array.from({ length: num(93) }, () => [num(10), num(20), curved ? num(42) : 0] as const);
+    num(97, 0);
+    return list.flatMap(([x, y, w], k): [number, number][] => {
+      const [u, v] = list[(k + 1) % list.length]!;
+      if (!w) return [[x, y]];
+      // 현의 왼쪽(반시계)으로 볼록한 원호: 처짐 = 볼록 × 현 ÷ 2
+      const turn = 4 * Math.atan(w);
+      const l = Math.hypot(u - x, v - y);
+      const rad = l / 2 / Math.sin(turn / 2);
+      const n = 360;
+      const from = Math.atan2(v - y, u - x) - turn / 2;
+      return Array.from({ length: n }, (_, j): [number, number] => {
+        // 접선 방향 from에서 시작해 도는 원호 위의 점
+        const a = (turn * j) / n;
+        return [x + rad * (Math.sin(from + a) - Math.sin(from)), y - rad * (Math.cos(from + a) - Math.cos(from))];
+      });
+    });
+  });
+  num(75, 0);
+  num(76, 1);
+  const [turned, scale] = [num(52), num(41)];
+  num(77, 0);
+  num(78, 1);
+  const angle = num(53);
+  const base: [number, number] = [num(43), num(44)];
+  const [dx, dy] = [num(45), num(46)];
+  num(79, 0);
+  if (((turned + 45 - angle) % 360 + 360) % 360 > 1e-9) throw new Error('HATCH: 무늬를 돌린 각과 선의 각이 다름');
+  const way = (angle * Math.PI) / 180;
+  const step = Math.hypot(dx, dy);
+  if (Math.abs(dx * Math.cos(way) + dy * Math.sin(way)) > step * 1e-6) throw new Error('HATCH: 옮김이 선에 직각이 아님');
+  if (Math.abs(step / scale - 3.175) > 1e-5 && Math.abs(step / scale - 0.125) > 1e-6) throw new Error(`HATCH: 배율 ${scale}과 간격 ${step}이 다름`);
+  const sizes = rings.map((r) => Math.abs(r.reduce((n, p, k) => n + p[0] * r[(k + 1) % r.length]![1] - p[1] * r[(k + 1) % r.length]![0], 0) / 2));
+  const within = (p: [number, number], r: [number, number][]): boolean => r.reduce((on, a, k) => (a[1] > p[1] !== r[(k + 1) % r.length]![1] > p[1] && p[0] < a[0] + ((r[(k + 1) % r.length]![0] - a[0]) * (p[1] - a[1])) / (r[(k + 1) % r.length]![1] - a[1]) ? !on : on), false);
+  const area = rings.reduce((n, r, k) => n + (rings.filter((q, j) => j !== k && within(r[0]!, q)).length % 2 ? -1 : 1) * sizes[k]!, 0);
+  return { layer, rings, area, pattern, angle, base, step };
 }
 
 function entity(type: string, layer: string, c: Map<number, number[]>): DxfEntity {

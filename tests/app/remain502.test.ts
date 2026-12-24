@@ -80,7 +80,7 @@ const ORDERS: [string, string, string, boolean][] = [
 ];
 /** ② 막대의 소스 차례(= 논리 차례): [막대, 파일, 차례를 쥔 소스 글] */
 const SOURCE_ORDER: [string, string, RegExp][] = [
-  ['단면 막대 — 축 → 면 표 → 밀대 → 값(이름·숫자·단위) → 뒤집기 → 단면 성질(560차) → DXF(559차) → 끄기', 'src/app/sectionbar.ts', /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, props, dxf, close\)/],
+  ['단면 막대 — 축 → 면 표 → 밀대 → 값(이름·숫자·단위) → 뒤집기 → 단면 성질(560차) → 도면에 더하기(574차) → DXF(559차) → 끄기', 'src/app/sectionbar.ts', /icon\('section', 16\), axes, this\.faceTag, this\.slider, value, this\.flipBtn, props, add, dxf, close\)/],
   ['단면 값 칸 — 이름 → 숫자 → 단위', 'src/app/sectionbar.ts', /h\('span', \{ class: 'section-val' \}, this\.label, this\.num, this\.unit\)/],
   ['분해 막대 — 밀대 → 값 → 갈래 묶음 → 끄기', 'src/app/app.ts', /this\.explodeSlider,\s*this\.explodeValue,\s*this\.explodeOpts,\s*explodeOff,\s*\)/],
 ];

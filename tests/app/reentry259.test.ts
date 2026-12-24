@@ -90,6 +90,8 @@ const CALLS: Record<string, Record<string, number>> = {
     saveProjection: 2,
     // 565차: 내보내기 메뉴 「투영도 PDF로 저장…」(V35)
     showPdfDialog: 1,
+    // 574차: 투영도 메뉴 「도면에 넣을 단면…」(V38)
+    showCuts: 1,
     // 위챗 알림(wechat): 시작·언어 바꿈(V31 — 차례 번호로 마지막 것만 띠를 넣음)
     showWeChat: 2,
     savePng: 1,
@@ -167,6 +169,8 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
     ['src/app/compareview.ts', /if \(this\.saving\) return;\s*this\.saving = true;/],
     ['src/app/compareview.ts', /if \(this\.faces\.has\(k\)\) return Promise\.resolve\(\);\s*let w = this\.waits\.get\(k\);\s*if \(!w\) \{/],
   ]],
+  // 574차: 메뉴가 닫힌 뒤 상자를 연다. 두 번 불려도 openDialog가 앞 상자를 닫고 하나만 둔다. 더하기는 이미 있는 단면이면 더하지 않는다
+  ['V38', '도면에 넣을 단면 — 같은 단면을 두 번 더하지 않음', ['막음'], [['src/app/cutlist.ts', /if \(at < 0\) d\.cuts = \[\.\.\.list,/]]],
   // 565차: 대화 상자의 「저장」은 상자를 닫고 부른다 — 둘째 누름이 닿을 단추가 없고, 셈은 V34와 같은 길
   ['V35', '투영도 PDF로 저장 — 메뉴가 닫힌 뒤 상자를 열고, 저장은 상자를 닫은 뒤 시작', ['막음', '차례'], [
     ['src/app/pdfdlg.ts', /closeDialog\(\);\s*save\(o\.how\);/],
@@ -196,7 +200,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 44(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2·565차 +2)·app.ts 밖 일곱(분해 도구 둘·STEP STL 변환 쪽 차례 둘·567차 견주기 둘·570차 하나)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 45(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2·565차 +2·574차 +1)·app.ts 밖 일곱(분해 도구 둘·STEP STL 변환 쪽 차례 둘·567차 견주기 둘·570차 하나)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {
@@ -206,7 +210,7 @@ describe('259차: 연타·재진입 감사 표', () => {
     }
     expect(got).toEqual(CALLS);
     // 파일 주소로 열기(openurl): 파일 링크 복사·주소로 열기 상자 열기를 더해 28 → 30. 공유용 HTML로 저장(sharehtml) 30 → 31. 위챗 알림(wechat) 31 → 33. 551차 숨긴 형상도 보이기 33 → 34. 553차 부품표 CSV 34 → 35. 555차 함께 놓은 파일 35 → 36
-    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(44);
+    expect(Object.values(CALLS[APP]!).reduce((s, n) => s + n, 0)).toBe(45);
   });
 
   it('자리마다 지키는 꼴의 근거 원문이 있다', () => {

@@ -225,6 +225,8 @@ interface Shape {
   /** B-스플라인 모서리의 꺾은선 점마다 매개변수(셈한 것만) */
   params: Map<number, Float64Array>;
 }
+/** 형상(그물의 positions)마다의 이음 */
+export type Shapes = Map<unknown, Shape>;
 function shapeOf({ mesh, faces, edges }: CutPart): Shape {
   const { positions: P, indices: I, edges: E } = mesh;
   const nt = (I ? I.length : P.length / 3) / 3;
@@ -391,13 +393,13 @@ export interface Sliced {
 }
 type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told' | 'rim'>>;
 
-/** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. cut을 주면 그 깊이에서 자른 것(자른 윤곽은 list에 없다). 볼 것이 없으면 null */
-export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[]): Projection | null {
+/** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. cut을 주면 그 깊이에서 자른 것(자른 윤곽은 list에 없다). 볼 것이 없으면 null.
+ * shapes를 주면 형상마다의 이음(shapeOf — 보는 방향과 상관없는 것)을 거기 두고 다음 그림에서 다시 쓴다(574차) */
+export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[], shapes: Shapes = new Map()): Projection | null {
   if (!parts.length) return null;
   const { X, Y, n } = frame;
   const eye = (v: readonly number[]): V3 => [dot(v, X), dot(v, Y), dot(v, n)];
   // ── 부품을 보는 틀로 ──
-  const shapes = new Map<unknown, Shape>();
   const bodies: Body[] = [];
   const surfs: (Surf | null | undefined)[] = [];
   let ref: V3 | null = null;
@@ -2025,7 +2027,7 @@ function cutFace(bodies: Sliced['bodies'], ref: V3, tol: number): (p: V3) => boo
   };
 }
 /** 곡선 토막을 처짐이 tol보다 작은 현으로(자른 윤곽 곁을 나란히 가는 선의 안팎이 갈리게 잘게 준다) */
-function chords(s: Extract<Seg, { kind: 'conic' | 'spline' }>, tol: number): P2[] {
+export function chords(s: Extract<Seg, { kind: 'conic' | 'spline' }>, tol: number): P2[] {
   if (s.kind === 'conic') {
     const n = Math.max(4, Math.ceil(Math.abs(s.t1 - s.t0) / Math.sqrt((8 * tol) / Math.max(Math.hypot(...s.u), Math.hypot(...s.v), 8 * tol))));
     return Array.from({ length: n + 1 }, (_, i): P2 => {
