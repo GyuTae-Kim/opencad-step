@@ -289,17 +289,19 @@ describe('표제란의 파일 이름', () => {
     };
     vi.stubGlobal('document', { createElement: () => Object.assign(c, { getContext: () => ctx }) });
   };
-  it('아스키가 아니면 한 줄로 그려 윤곽선을 따고, 표제란에 채워 그린다', () => {
+  it('아스키가 아니면 한 줄로 그려 윤곽선을 따고, 571차부터 표제란에 글로 찾을 수 있는 글자로 적는다', () => {
     expect(nameInk('plate-1.step')).toEqual({ name: 'plate-1.step' });
     canvas();
     const got = nameInk('브래킷');
-    expect([got.name, got.ink!.lines.length, r4(got.ink!.wide)]).toEqual(['브래킷', 3, r4(150 / 45)]);
-    const box = got.ink!.lines.map((l) => [Math.min(...l.map((p) => p[0])), Math.min(...l.map((p) => p[1])), Math.max(...l.map((p) => p[0])), Math.max(...l.map((p) => p[1]))].map((v) => Math.round(v * 45)));
-    expect(box.sort((a, b) => a[0]! - b[0]!)).toEqual([[0, 0, 40, 45], [50, 0, 90, 45], [100, 0, 140, 45]]);
+    expect([got.name, got.ink!.map((l) => [l.s, l.lines.length, r4(l.wide)])]).toEqual(['브래킷', [...'브래킷'].map((s) => [s, 1, r4(50 / 45)])]);
+    const box = got.ink!.map((x) => x.lines[0]!).map((l) => [Math.min(...l.map((p) => p[0])), Math.min(...l.map((p) => p[1])), Math.max(...l.map((p) => p[0])), Math.max(...l.map((p) => p[1]))].map((v) => Math.round(v * 45)));
+    expect(box.sort((a, b) => a[0]! - b[0]!)).toEqual([[0, 0, 40, 45], [0, 0, 40, 45], [0, 0, 40, 45]]);
     const { pdf } = savePdf(plate, { how: 'view' }, got);
     const [frame] = split(pdf.pages[0]!);
-    const [ink] = frame.filter((m): m is PdfPath => !isText(m) && m.fill);
-    expect([ink!.at.length, spanOf(ink!).map((v) => Math.round(v * 10) / 10)]).toEqual([3, [7.8, 2.5]]);
+    expect(frame.filter((m): m is PdfPath => !isText(m) && m.fill)).toEqual([]);
+    const { text, h, at, ink } = texts(frame).find((w) => w.drawn)!;
+    const pts = ink!.flatMap((x) => x.at.flat());
+    expect([text, r4(h), [0, 1].map((k) => Math.round((Math.max(...pts.map((p) => p[k]!)) - at[k]!) * 10) / 10)]).toEqual(['브래킷', 2.5, [7.8, 2.5]]);
     expect(texts(frame).some((w) => w.text.includes('?'))).toBe(false);
     expect(pdf.title).toBe('브래킷');
   });
@@ -307,8 +309,11 @@ describe('표제란의 파일 이름', () => {
     const wide = (s: string): number => [...s].length;
     expect(shorten(`${'가'.repeat(60)}-번호-0123.step`, wide, '…')).toBe(`${'가'.repeat(27)}…번호-0123.step`);
     canvas(true);
-    expect(nameInk('판 1.stp')).toEqual({ name: '<D310> 1.stp' });
+    expect(nameInk('판 1.stp')).toEqual({ name: '<D310> 1.stp', coded: true });
     vi.unstubAllGlobals();
-    expect(nameInk('é.stp')).toEqual({ name: '<E9>.stp' });
+    expect(nameInk('é.stp')).toEqual({ name: '<E9>.stp', coded: true });
+    // 571차: 번호로 적었으면 알림이 말한다
+    const said = projectNote(savePdf(plate, { how: 'view' }, nameInk('é.stp')), 'view', 1, 'mm').notes;
+    expect(said).toContain('파일 이름의 글자를 브라우저가 그리지 못해, 표제란에는 유니코드 번호로 적었습니다.');
   });
 });

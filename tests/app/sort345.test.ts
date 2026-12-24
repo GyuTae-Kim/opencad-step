@@ -34,8 +34,8 @@ const SRC = tsFiles('src').map((f) => [f, code(read(f))] as const);
 const SORT_LINES: Record<string, number> = {
   // 553차: 부품표 CSV의 줄 차례(파일)
   'src/app/bom.ts': 1,
-  // 563차: 투영도 중심선 — 면이 감싼 각과 한 직선 위 토막의 두 끝 차례(내부 — 수)
-  'src/app/centers.ts': 4,
+  // 563차: 투영도 중심선 — 면이 감싼 각과 한 직선 위 토막의 두 끝 차례(내부 — 수). 571차: 단면에 남은 피치원의 자리를 각 차례로, 치수가 같은 축을 가리려 곡면을 차례로(내부 — 수)
+  'src/app/centers.ts': 6,
   'src/app/curvesnap.ts': 3,
   // 570차: 차이 보고서 — 그림에 적은 번호를 높이 차례로 놓기와 적지 못한 번호의 차례(수)
   'src/app/comparepdf.ts': 2,
@@ -50,15 +50,19 @@ const SORT_LINES: Record<string, number> = {
   'src/app/facesnap.ts': 2,
   // 557차: 구멍 표의 줄(보이는 목록)과 찾기 안의 축 방향 차례(내부). 559차: 키 홈 옆 호들의 각 차례와 묶을 벽 찾기(내부 — 수) 둘 더. 560차: 겹친 구멍의 후보를 높이 · 둘레 각 차례로 찾기(내부 — 수) 둘 더, 구멍 번호의 자리 차례 하나. 561차: 벽 테두리의 줄 · 멈춘 높이 · 한 줄의 키 홈을 각 · 높이 차례로(내부 — 수) 셋, 앞 차수의 호 차례 하나는 뺌
   'src/app/holes.ts': 9,
-  // 564차: 구멍 표의 줄 차례와 번호 차례를 holesview.ts에서 옮김(번호는 자리의 칸마다 한 번씩 부르는 한 줄)
-  'src/app/holetable.ts': 2,
+  // 564차: 구멍 표의 줄 차례와 번호 차례를 holesview.ts에서 옮김(번호는 자리의 칸마다 한 번씩 부르는 한 줄). 571차: 한 규격의 피치원들
+  'src/app/holetable.ts': 3,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,
   'src/app/overlap.ts': 1,
   'src/app/physics.ts': 1,
   // 562차: 투영도 — 선을 나누는 매개변수 차례(내부 — 수)
+  // 571차: 피치원 찾기 — 중심까지의 거리 · 원 위의 각 · 넓은 쪽 자리 · 구멍이 많은 원부터(내부 — 수)
+  'src/app/pitch.ts': 4,
   'src/app/project.ts': 5,
   'src/app/protocol.ts': 1,
+  // 571차: 딴 이름의 고리를 넓은 것부터(내부 — 수)
+  'src/app/nameink.ts': 1,
   'src/app/recent.ts': 1,
   // 559차: 단면 윤곽 — 교점의 줄 · 각 차례 셋(내부 — 수)과 고리 차례(파일)
   'src/app/sectioncut.ts': 5,
@@ -97,6 +101,7 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
   ['src/app/bom.ts', '.flat().sort((a, b) => a.at - b.at)', '부품표 CSV의 줄', '나무 차례(그 줄에 든 자리 가운데 처음 것 — 553차)'],
   ['src/app/holetable.ts', 'at.sort((a, b) => byHole(a.hole, b.hole))', '구멍 표의 줄(부품마다)', '지름 작은 것부터 → 관통 먼저 → 깊이 → 단 → 바닥(557차, 거의 같은 값은 다음 칸으로 — 564차)'],
   ['src/app/holetable.ts', '[...list].sort((a, b) => key(a) - key(b))', '구멍 번호(3D · 자리 CSV · 투영도의 꼬리표)', '놓인 부품 → 위에서 아래 → 뒤에서 앞 → 왼쪽에서 오른쪽(지름의 1/10000 안으로 이어지는 좌표는 한 자리로 묶음 — 560 · 564차)'],
+  ['src/app/holetable.ts', 'x.rounds.sort((a, b) => a.d - b.d || a.n - b.n)', '한 규격의 피치원들(구멍 표의 줄 · CSV의 칸 · 도면의 표)', '지름 작은 것부터 → 구멍이 적은 것부터(571차)'],
   ['src/archive.ts', '(plain.length ? plain : packed).slice().sort((a, b) => zipRank(b) - zipRank(a))', 'ZIP 안 STEP 항목(연 것·「나머지」 이름 알림)', '푼 크기 큰 것부터(같으면 ZIP 안 차례)'],
   ['src/compareparts.ts', 'order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!', '앞 판과 견준 차이', '갈래 → 제품 나무 차례(그 줄에 든 자리 가운데 처음 것 — 566차)'],
   ['src/attrdiff.ts', '.sort((x, y) => x.w - y.w || (x.k < y.k ? -1 : +(x.k > y.k)))', '부품의 달라진 치수 · 색 · 속성', '치수 → 기하 공차 → 데이텀 → 표현 PMI → 색 → 재질 → 속성(같은 갈래는 종류 · 값의 글 차례 — 파일에 적은 차례에 매이지 않게, 568차)'],
@@ -108,14 +113,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(124줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(132줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(124);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(132);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

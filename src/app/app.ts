@@ -3600,7 +3600,7 @@ export class StepApp {
   private openProjectMenu(at: HTMLElement, focus = 0): void {
     const go = (how: ProjectHow) => () => void this.saveProjection(how);
     const items: MenuItem[] = [
-      { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선은 도면층 CENTER에, 그림마다 가로·세로 전체 치수는 도면층 DIMENSIONS에 넣습니다.', checked: this.draw.notes, toggle: true, run: () => ((this.draw.notes = !this.draw.notes), this.openProjectMenu(at)) },
+      { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선과 볼트 구멍의 피치원은 도면층 CENTER에, 그림마다 가로·세로 전체 치수는 도면층 DIMENSIONS에 넣습니다.', checked: this.draw.notes, toggle: true, run: () => ((this.draw.notes = !this.draw.notes), this.openProjectMenu(at)) },
       { label: '구멍 표·꼬리표 넣기', title: '정면으로 보이는 구멍 곁에 속성 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', checked: this.draw.holes, toggle: true, run: () => ((this.draw.holes = !this.draw.holes), this.openProjectMenu(at, 1)) },
       { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', sep: true, run: go('view') },
       { label: '앞·위·오른쪽 — 제3각법', title: '위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', sep: true, run: go('third') },

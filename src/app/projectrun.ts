@@ -41,14 +41,14 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
     frame: viewFrame(cam),
     units,
     mm: MM[units],
-    parts: meshes.map(({ id, color, positions, indices, edges: lines, matrix, origin }) => {
+    parts: meshes.map(({ id, color, positions, indices, edges: lines, matrix, origin, closed }) => {
       const face = d.faces?.tableOf.get(id) ?? -1;
       const edge = d.edges?.tableOf.get(id) ?? -1;
       const f = d.faces?.tables[face];
       const e = d.edges?.tables[edge];
       if (f) faces[face] ??= { triStart: f.triStart, kinds: f.kinds, params: f.params, like: f.like };
       if (e) edges[edge] ??= { segStart: e.segStart, kinds: e.kinds, params: e.params, curveStart: e.curveStart, curves: e.curves };
-      return { mesh: { id, color, positions, indices, edges: lines, matrix, origin }, face, edge };
+      return { mesh: { id, color, positions, indices, edges: lines, matrix, origin, closed }, face, edge };
     }),
     faces,
     edges,
@@ -56,7 +56,7 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
   };
 }
 
-/** 구멍에 번호를 매길 때 쓰는 것: 보이는 그물이 든 마디만 남긴 제품 나무(차례는 화면의 나무 그대로), 닫힌 입체, 나무에 없는 그물의 이름 */
+/** 구멍에 번호를 매길 때 쓰는 것: 보이는 그물이 든 마디만 남긴 제품 나무(차례는 화면의 나무 그대로), 나무에 없는 그물의 이름 */
 function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene']['meshes'], show: DisplaySettings): HoleAsk {
   const { places, decimals } = new Fmt(d.scene.units, { ...show, unit: 'file' }, 'en', d.scene.bounds);
   const on = new Set(meshes.map((m) => m.id));
@@ -69,11 +69,11 @@ function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene'
       return ids.length || children.length ? [{ name: n.name, productId: n.productId, ...(n.def === undefined ? {} : { def: n.def }), meshIds: ids, children }] : [];
     });
   const products = keep(d.products);
-  return { places, decimals, products, closed: meshes.flatMap((m) => (m.closed ? [m.id] : [])), names: Object.fromEntries(meshes.flatMap((m) => (left.has(m.id) && m.name ? [[m.id, m.name]] : []))) };
+  return { places, decimals, products, names: Object.fromEntries(meshes.flatMap((m) => (left.has(m.id) && m.name ? [[m.id, m.name]] : []))) };
 }
 
 /** 받은 결과 → 저장할 파일과 알림 글. aslant면 그림의 가로 · 세로가 축과 나란하지 않은 것(비스듬히 보았거나, 축을 따라 보되 화면을 돌린 것) */
-export function projectNote({ text, size, lines, notes, holes, cut, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
+export function projectNote({ text, size, lines, notes, circles, holes, cut, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
   if (!text) return { notes: [how === 'section' ? '단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.' : '이 방향에서 그릴 선이 없어 저장하지 않았습니다.'] };
   const unit = unitTail(units);
   // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
@@ -96,6 +96,7 @@ export function projectNote({ text, size, lines, notes, holes, cut, sheet, fair,
       ...(sheet?.asked ? [`고른 축척(${scaleText(sheet.asked)})으로는 용지에 다 들지 않아, 들어가는 축척(${scaleText(sheet.scale)})으로 저장했습니다.`] : []),
       ...(how === 'view' || cut || sheet ? [] : [how === 'third' ? '크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.' : '크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.']),
       ...(notes ? [notes[0] ? `중심선 ${fmtCount(notes[0])}개와 전체 치수 ${fmtCount(notes[1])}개를 넣었습니다.` : `전체 치수 ${fmtCount(notes[1])}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.`] : []),
+      ...(circles ? [`피치원 ${fmtCount(circles)}개를 긋고, 거기 놓인 구멍·핀의 중심선은 원의 중심을 향하게 했습니다.`] : []),
       ...(notes && aslant ? ['그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.'] : []),
       ...(holes
         ? [
@@ -110,6 +111,7 @@ export function projectNote({ text, size, lines, notes, holes, cut, sheet, fair,
       ...(bent.n ? [`곡선 ${fmtCount(bent.n)}개는 식을 읽지 못했거나 스플라인으로 맞추지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(bent.sag, 2)}${unit}).`] : []),
       ...(cut?.open ? [`윤곽 ${fmtCount(cut.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),
       ...(cut ? gapNote(cut.gap, units) : []),
+      ...(sheet?.coded ? ['파일 이름의 글자를 브라우저가 그리지 못해, 표제란에는 유니코드 번호로 적었습니다.'] : []),
       ...(units === 'unknown' ? [sheet ? '단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.' : NO_UNIT] : []),
     ],
   };

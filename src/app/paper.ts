@@ -8,9 +8,10 @@ import type { P2 } from './outline';
 export interface SheetAsk {
   paper: string;
   scale: number;
-  /** 파일 이름, 기본 글꼴에 없는 글자가 들었으면 그 윤곽선(nameink.ts) */
+  /** 파일 이름. 기본 글꼴에 없는 글자가 들었으면 그 윤곽선(nameink.ts), 그리지 못해 유니코드 번호로 적었으면 coded */
   name: string;
-  ink?: Ink;
+  ink?: Letter[];
+  coded?: boolean;
   /** YYYY-MM-DD */
   date: string;
 }
@@ -19,6 +20,10 @@ export interface Ink {
   lines: P2[][];
   wide: number;
 }
+/** 글자 하나(이어 쓰는 글이면 한 줄)의 윤곽선과, 글로 찾을 글자. 글자의 왼쪽이 x 0 */
+export interface Letter extends Ink {
+  s: string;
+}
 export interface Paper {
   key: string;
   /** 상자 · 알림 · 표제란에 적는 이름. Letter · Tabloid는 인쇄 창에 나오는 이름 그대로 모든 언어에서 같다 */
@@ -26,12 +31,13 @@ export interface Paper {
   w: number;
   h: number;
 }
-/** 쓴 용지와 축척. asked는 고른 축척으로 들지 않아 바꿨으면 그 축척, small은 꼬리표의 글자 높이(종이 mm), pages는 쪽수 */
+/** 쓴 용지와 축척. asked는 고른 축척으로 들지 않아 바꿨으면 그 축척, small은 꼬리표의 글자 높이(종이 mm), pages는 쪽수, coded는 이름의 글자를 유니코드 번호로 적었는지 */
 export interface SheetUsed {
   paper: string;
   scale: number;
   asked?: number;
   small?: number;
+  coded?: boolean;
   pages: number;
 }
 /** 이름과 짧은 변 · 긴 변. 끝의 둘은 8.5 × 11 in와 11 × 17 in */

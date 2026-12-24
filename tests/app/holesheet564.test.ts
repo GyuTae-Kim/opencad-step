@@ -182,7 +182,7 @@ describe('564차 구멍 표와 꼬리표', () => {
 
   it('구멍이 아주 촘촘하면 글자를 줄여서라도 제 구멍 곁에 놓는다(전에는 자리를 찾아 그림 밖까지 헤맸다)', () => {
     // 간격 8 · 지름 4인 구멍 600개를 용지 한 장에: 2.5 mm 글자로는 들어가지 않는다
-    const row = { tag: 'A', seats: [], per: 1, faces: new Map(), hole: { through: true, meets: false, d: 4, depth: 6, steps: [], faces: [], mouths: [], out: [0, 0, 1] } } as unknown as HoleRow;
+    const row = { tag: 'A', seats: [], per: 1, faces: new Map(), rounds: [], hole: { through: true, meets: false, d: 4, depth: 6, steps: [], faces: [], mouths: [], out: [0, 0, 1] } } as unknown as HoleRow;
     const spots = Array.from({ length: 600 }, (_, i) => ({ tag: `A${i + 1}`, row, at: [8 + (i % 30) * 8, 8 + Math.floor(i / 30) * 8] as [number, number], r: 2 }));
     const box = [0, 0, 256, 176];
     const paper = 0.9;
@@ -212,7 +212,7 @@ describe('564차 구멍 표와 꼬리표', () => {
       through: false, meets: false, d: 10, depth: 20, approx: true, overlaps: true, bottom: 'ball', faces: [], mouths: [], out: [0, 0, 1],
       steps: [{ kind: 'bore', d: 16, depth: 5, angle: 100 }, { kind: 'sink', d: 18, angle: 90 }, { kind: 'groove', d: 12, depth: 2 }, { kind: 'key', d: 3, n: 2 }, { kind: 'key', d: 3, n: 1, depth: 12.5 }],
     };
-    const row: HoleRow = { tag: 'A', seats: [], hole, per: 1, faces: new Map() };
+    const row: HoleRow = { tag: 'A', seats: [], hole, per: 1, faces: new Map(), rounds: [] };
     const plan = planTable([{ name: '', box: [0, 0, 1, 1], spots: [{ tag: 'A1', row, at: [1, 2], r: 5 }] }], '', { places: 3, decimals: 1 }, 297);
     expect(plan.blocks).toEqual([{
       tags: [['A1', '1', '2']],

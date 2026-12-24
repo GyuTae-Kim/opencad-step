@@ -137,16 +137,23 @@ export function comparePdf(d: Loaded, what: ProjectWhat, ask: Partial<SheetAsk>,
   // 세 그림은 가로나 세로 한쪽으로만 벌어진다
   say(moves.length <= (what.how === 'third' || what.how === 'first' ? 3 : 1) && (moves.length < 2 || moves.some((o) => moves.every((m) => Math.abs(m[0] - o[0]) < 0.01 || Math.abs(m[1] - o[1]) < 0.01))), () => `그림마다 옮긴 거리 ${JSON.stringify(moves)}`);
   // 중심선은 종이에서 나온 길이가 같아 실물에서는 길이가 다르고, 끝이 겹치는 이웃은 한 선으로 이어진다(centers.ts runsOf): 서로 같은 직선 위에 있는지만
-  const own = paths.filter((m) => layerOf(m) === 'CENTER').map((m) => [m.at[0]![0]!, m.at[0]![1]!] as [P2, P2]);
-  const other = ents('CENTER').flatMap((e) => moves.map((m) => e.at.map(([x, y]): P2 => [x * k + m[0], y * k + m[1]]) as [P2, P2]));
+  const own = paths.filter((m) => layerOf(m) === 'CENTER' && !m.curves).map((m) => [m.at[0]![0]!, m.at[0]![1]!] as [P2, P2]);
+  const straight = ents('CENTER').filter((e) => e.type === 'LINE');
+  const other = straight.flatMap((e) => moves.map((m) => e.at.map(([x, y]): P2 => [x * k + m[0], y * k + m[1]]) as [P2, P2]));
   const beside = ([a, b]: [P2, P2], [p, q]: [P2, P2]): boolean => {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
     return [a, b].every((c) => Math.abs((c[0] - p[0]) * (q[1] - p[1]) - (c[1] - p[1]) * (q[0] - p[0])) < 0.02 * l) && Math.max(Math.min(a[0], b[0]) - Math.max(p[0], q[0]), Math.min(p[0], q[0]) - Math.max(a[0], b[0]), Math.min(a[1], b[1]) - Math.max(p[1], q[1]), Math.min(p[1], q[1]) - Math.max(a[1], b[1])) < 0.02;
   };
   const lost = own.filter((l) => !other.some((o) => beside(l, o))).length;
-  const missed = ents('CENTER').filter((_, i) => !own.some((l) => other.slice(i * moves.length, (i + 1) * moves.length).some((o) => beside(o, l)))).length;
+  const missed = straight.filter((_, i) => !own.some((l) => other.slice(i * moves.length, (i + 1) * moves.length).some((o) => beside(o, l)))).length;
   say(!lost && !missed, () => `CENTER: DXF에 없는 것 ${lost}, PDF에 없는 것 ${missed}`);
   sum.centers += own.length;
+  // 571차: 피치원의 토막은 서로 같은 원 위에 있는지
+  const bows = paths.filter((m) => layerOf(m) === 'CENTER' && m.curves).map((m) => m.at[0]!);
+  const theirs = ents('CENTER').filter((e) => e.type !== 'LINE').map((e) => moves.map((m) => e.at.map(([x, y]): P2 => [x * k + m[0], y * k + m[1]])));
+  const lies = (at: readonly P2[], line: readonly P2[]): boolean => at.filter((_, j) => j % 5 === 0).filter((p) => away(p, line) < 0.02).length > at.length / 10 - 1;
+  const [stray, gone] = [bows.filter((at) => !theirs.some((l) => l.some((o) => lies(at, o)))).length, theirs.filter((l) => !bows.some((at) => l.some((o) => lies(at, o)))).length];
+  say(!stray && !gone, () => `피치원: DXF에 없는 것 ${stray}, PDF에 없는 것 ${gone}`);
   // 치수: 화살촉 사이 = 적힌 값 × 축척
   const words = art.filter(isText);
   const tips = art.filter((m): m is PdfPath => !isText(m) && m.fill);
