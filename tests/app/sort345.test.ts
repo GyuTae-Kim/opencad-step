@@ -37,6 +37,8 @@ const SORT_LINES: Record<string, number> = {
   // 563차: 투영도 중심선 — 면이 감싼 각과 한 직선 위 토막의 두 끝 차례(내부 — 수)
   'src/app/centers.ts': 4,
   'src/app/curvesnap.ts': 3,
+  // 570차: 차이 보고서 — 그림에 적은 번호를 높이 차례로 놓기와 적지 못한 번호의 차례(수)
+  'src/app/comparepdf.ts': 2,
   'src/app/exactbound.ts': 1,
   'src/app/exactdist.ts': 4,
   'src/app/explode.ts': 4,
@@ -106,14 +108,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(122줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(124줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(122);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(124);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

@@ -1,12 +1,13 @@
 /**
  * 앞 판과 견주기의 화면(566차 — 정보 탭 「앞 판과 견주기…」에서 파일을 고른 뒤 받는 조각): 견주기 탭과 3D 색, CSV 줄.
  *
- * - 두 파일은 견주기 워커(compare.worker.ts)가 읽어 견준다. 멈추거나 끄면 그 워커를 끝낸다. 모양이 바뀐 부품이 있으면 견준 뒤에도 남겨, 고른 줄의 달라진 면을 묻는다(567차)
+ * - 두 파일은 견주기 워커(compare.worker.ts)가 읽어 견준다. 멈추거나 끄면 그 워커를 끝낸다. 달라진 것이 있으면 견준 뒤에도 남겨, 고른 줄의 달라진 면(567차)과 종이에 넣을 그림(570차)을 묻는다
  * - 달라진 면: 고른 줄 아래에 목록으로 적고, 3D에서는 그 부품을 색 없이 옅게 두고 그 면만 갈래 색으로 짙게 덧그린다(강조는 반투명한 부품을 따라 옅어진다). 앞 판의 면은 그 테두리의 점선이다
  * - 삼각형으로 적은 형상이 바뀐 줄은 면 대신 달라진 자리를 같은 꼴로(569차): 견주기가 넘긴 조각(patch)을 덧그린다. 무슨 면인지는 모르므로 치수는 적지 않는다
  * - 치수 · 공차 · 색 · 재질 · 속성(568차): 견줄 때 함께 셈해 온다. 고른 줄 아래에 바로 적고(comparespec.ts), 붙은 면을 같은 꼴로 강조한다. 모양이 바뀐 줄이면 달라진 면의 목록 위에 둔다
  * - 색 · 낱말은 OpenCAD SKP 뷰어의 견주기와 같다: 더해짐 파랑 · 빠짐 주황 점선 · 모양 바뀜 보라. 옮김과 치수 · 색 · 속성 바뀜은 이 앱에만 따로 있어 청록과 진분홍이다(부품 하나가 한 줄이라 한 색으로 갈린다)
  * - 지금 문서의 달라진 부품은 그 색으로, 나머지는 「나머지 흐리게」와 같은 흐림으로 둔다(looks.ts). 앞 판의 형상은 그물 셋으로 겹친다: 빠진 부품은 옅은 면과 점선, 바뀐 것과 옮긴 것은 앞 자리의 점선만
+ * - 종이(570차): 「차이 보고서 PDF로 저장」은 받아 쓰는 조각(comparepaper.ts)이 만든다. 목록의 글은 이 파일의 함수를 함께 쓴다
  * - 「끄면 켜기 전과 같다」: 켤 때 보이기 · 격리 · 불투명도 · 분해 · 고른 것 · 그리기 방식 · 탭을 갈무리해 두고 끌 때 되돌린다. 카메라는 견주기가 옮긴 자리 그대로일 때만
  */
 import type { CameraState, IndexRange, Mesh3d, RenderMode, Rgba, Viewer3d } from 'opencad-viewer3d';
@@ -15,6 +16,7 @@ import type { SpecLine } from '../attrdiff';
 import { type CompareRow, type RowKind, unitMm, type Why } from '../compareparts';
 import type { Note, SizeName } from '../facediff';
 import type { StepFaceTable } from '../scene';
+import type { RowPicture } from './comparedraw';
 import { type CompareDone, type CompareRequest, type CompareResponse, type DetailLine, type DetailRequest, type Layer, type LayerKey, LAYERS, type RowDetail } from './comparejob';
 import { specCells, specKinds, specNodes, specNotes } from './comparespec';
 import type { Fmt } from './display';
@@ -56,11 +58,13 @@ export interface CompareHost {
   say(text: string): void;
   fail(msg: string, retry: () => unknown): (e: unknown) => void;
   saveHoles(rows: (label: (ko: string) => string) => (string | number)[][], what: 'compare'): unknown;
+  /** 만든 글을 파일로 건네고 알린다 */
+  saveDxf(file: { text: string; tail: string; type: string; notes: string[] }): Promise<void>;
   compare(file: File): unknown;
 }
 
 /** 갈래: 이름 · 색(없으면 3D에 칠하지 않는다) · 점선인지 · 지금 문서 부품의 불투명도 */
-const KINDS: readonly { kind: RowKind; label: string; color?: Rgba; dash?: true; alpha?: number }[] = [
+export const KINDS: readonly { kind: RowKind; label: string; color?: Rgba; dash?: true; alpha?: number }[] = [
   { kind: 'added', label: '더해짐', color: [0.08, 0.45, 0.95, 1], alpha: 0.75 },
   { kind: 'removed', label: '빠짐', color: [0.92, 0.4, 0.02, 1], dash: true },
   { kind: 'changed', label: '모양 바뀜', color: [0.56, 0.22, 0.82, 1], alpha: 0.6 },
@@ -69,7 +73,7 @@ const KINDS: readonly { kind: RowKind; label: string; color?: Rgba; dash?: true;
   { kind: 'renamed', label: '이름 바뀜' },
   { kind: 'unknown', label: '견주지 못함' },
 ];
-const kindOf = (k: RowKind): (typeof KINDS)[number] => KINDS.find((x) => x.kind === k)!;
+export const kindOf = (k: RowKind): (typeof KINDS)[number] => KINDS.find((x) => x.kind === k)!;
 const idOf = (l: LayerKey): string => `cmp-${l}`;
 const css = (c: Rgba): string => `rgb(${c.slice(0, 3).map((v) => Math.round(v * 255)).join(' ')})`;
 /** 빠진 부품의 면(옅게) */
@@ -82,6 +86,15 @@ const FAINT = 0.25;
 const RIM = 2.5;
 /** 목록을 한 번에 그리는 줄 수 */
 const ROWS = 100;
+/** 견주는 방법의 설명. screen은 종이에 적지 않는 것(화면을 쓰는 법) */
+export const METHODS: readonly { ko: string; screen?: true }[] = [
+  { ko: '부품을 이름, 모양, 자리로 짝지어 견줍니다. 모양은 면의 식으로 견주어, 다시 내보내 번호나 차례만 바뀐 부품은 같은 것으로 봅니다.' },
+  { ko: '삼각형으로만 적은 형상은 두 겉이 서로를 덮는지 견줍니다. 평평한 면을 다르게 나눈 것은 같은 것으로 보고, 둥근 면을 다르게 나눠 가릴 수 없으면 견주지 못한 것으로 적습니다.' },
+  { ko: '0.003 mm보다 작은 차이는 같은 것으로 봅니다. 정확한 면으로 적은 형상이 닫힌 입체가 아니면 견주지 못한 것으로 적습니다.' },
+  { ko: '모양이 바뀐 부품을 누르면 달라진 면을 적습니다. 구멍은 속성 탭의 구멍 표와 같은 방법으로 찾습니다.', screen: true },
+  { ko: '치수·공차·데이텀은 붙은 면과 종류로 짝지어 견주고, 파일에 적힌 색·재질·속성도 견줍니다. 단위나 소수 자릿수만 다르게 적은 값은 같은 것으로 봅니다.' },
+  { ko: '표현 PMI는 개수와 이름만 견줍니다. 레이어, 저장된 보기, 이 앱에서 바꾼 색은 견주지 않습니다.' },
+];
 const WHY: Record<Why, string> = {
   open: '닫힌 입체가 아니라 견주지 못했습니다.',
   facets: '둥근 면을 서로 다르게 나눈 삼각형이라 같은 모양인지 가릴 수 없습니다.',
@@ -180,9 +193,11 @@ const WHYS: Record<NonNullable<RowDetail['why']>, string> = {
   mirror: '거울상이라 면마다 견주지 않았습니다.',
   lost: '셈하지 못한 바디가 있어 면마다 견주지 않았습니다.',
 };
-/** 목록 아래의 설명 */
-export const faceNotes = (x: RowDetail): string[] => [
-  ...(x.why ? [WHYS[x.why]] : !x.lines.length ? [] : x.patch ? ['강조한 곳이 지금 문서의 달라진 자리이고, 선은 앞 판에서 달라진 자리의 테두리입니다.', '삼각형으로 적은 형상이라 구멍 지름 같은 치수는 적지 않습니다.'] : ['강조한 면이 지금 문서의 달라진 면이고, 선은 앞 판의 면 테두리입니다.']),
+/** 목록 아래의 설명. paper면 3D의 강조를 말하는 줄을 뺀다 */
+export const faceNotes = (x: RowDetail, paper = false): string[] => [
+  ...(x.why ? [WHYS[x.why]] : []),
+  ...(paper || x.why || !x.lines.length ? [] : [x.patch ? '강조한 곳이 지금 문서의 달라진 자리이고, 선은 앞 판에서 달라진 자리의 테두리입니다.' : '강조한 면이 지금 문서의 달라진 면이고, 선은 앞 판의 면 테두리입니다.']),
+  ...(!x.why && x.lines.length && x.patch ? ['삼각형으로 적은 형상이라 구멍 지름 같은 치수는 적지 않습니다.'] : []),
   ...(x.facets ? ['둥근 면을 다르게 나눈 탓으로 볼 수 있는 자리는 적지 않았습니다.'] : []),
   ...(x.found ? ['부품이 옮겨지거나 돌아가 있어, 겹치는 면이 가장 많은 자리로 되돌려 놓고 면을 견줬습니다.'] : []),
   ...(x.many ? ['그런 자리가 여럿이라 그 가운데 하나에서 본 차이입니다.'] : []),
@@ -274,6 +289,13 @@ export class CompareView {
   private painted: string[] = [];
   private turn = 0;
   private saving = false;
+  /** 다 견준 때 */
+  private when!: Date;
+  /** 종이를 만드는 중: 다 본 줄의 수 · 그림을 더 넣지 않음(few) */
+  private making: { done: number; total: number; few: boolean } | null = null;
+  /** 기다리는 그림 */
+  private readonly draws = new Map<number, (x: RowPicture | string | null) => void>();
+  private tools: HTMLElement | null = null;
   /** 색을 칠한 지금 문서의 부품 → 줄들(앞의 것이 먼저다: 하위 조립째 옮긴 줄과 그 부품의 치수가 바뀐 줄) */
   private readonly rowOf = new Map<string, number[]>();
   private readonly shown = new WeakMap<StepDoc, number>();
@@ -303,6 +325,7 @@ export class CompareView {
       const r = await this.run({ id: (this.turn = ++seq), old: { name: this.file.name, data: this.file }, now: { name: d.name, data }, hidden: !!d.hiddenShown });
       if (!r) return;
       this.busy = null;
+      this.when = new Date();
       this.apply(r);
     } catch (e) {
       if (this.abort.signal.aborted) return;
@@ -334,6 +357,7 @@ export class CompareView {
         if (this.worker === w) this.worker = null;
         // 더는 답이 오지 않는다
         for (const k of [...this.waits.keys()]) this.answer(k, GONE);
+        this.drawn(GONE);
         go();
       };
       this.abort.signal.addEventListener('abort', () => end(() => resolve(null)));
@@ -342,8 +366,10 @@ export class CompareView {
         if (this.worker !== w || (m.id && m.id !== req.id)) return;
         if (m.type === 'progress') this.progress(m.fraction, m.stage);
         else if (m.type === 'detail') this.answer(m.row, m.detail ?? friendlyError(m.fail!));
+        else if (m.type === 'picture') this.drawn(m.fail === undefined ? (m.picture ?? null) : friendlyError(m.fail), m.row);
         else if (m.type === 'done') {
-          if (m.result.rows.some((x) => x.kind === 'changed')) resolve(m.result);
+          // 고른 줄의 달라진 면과 종이에 넣을 그림을 물을 수 있게 남긴다
+          if (m.result.rows.length) resolve(m.result);
           else end(() => resolve(m.result));
         } else if (!m.id || !m.side) dead(m.message);
         else end(() => reject(new Failed([`${isolateText(m.side === 'old' ? req.old.name : req.now.name)}: 파일을 열지 못했습니다.`, friendlyError(m.message), ...(m.detail ? [m.detail] : [])])));
@@ -375,17 +401,28 @@ export class CompareView {
     this.faces.set(k, x);
     this.waits.get(k)?.done();
     this.waits.delete(k);
-    // 바뀐 줄을 모두 셈했으면 쥔 형상을 놓는다
-    if (this.worker && this.result?.rows.every((r, i) => r.kind !== 'changed' || this.faces.has(i))) {
-      this.worker.terminate();
-      this.worker = null;
-    }
     if (this.abort.signal.aborted || this.at !== k || !this.here()) return;
     this.light();
     this.mark();
     if (this.toRow) this.follow();
     // 목록은 말없이 바뀌므로 결과를 상태 칸에도(위에 적은 치수 · 색 · 속성까지 센다)
     this.host.say(typeof x === 'string' ? x : x.why ? WHYS[x.why] : `차이 ${fmtCount((this.result?.rows[k]?.spec?.length ?? 0) + x.lines.length)}건을 찾았습니다.`);
+  }
+  /** 줄 k의 그림을 묻는다 */
+  private picture(k: number): Promise<RowPicture | string | null> {
+    return new Promise((ok) => {
+      if (!this.worker) return ok(GONE);
+      this.draws.set(k, ok);
+      this.worker.postMessage({ id: this.turn, row: k, draw: true } satisfies DetailRequest);
+    });
+  }
+  /** 기다리는 그림(줄을 말하지 않으면 모두)에 답한다 */
+  private drawn(x: RowPicture | string | null, k?: number): void {
+    for (const [row, ok] of [...this.draws])
+      if (k === undefined || k === row) {
+        this.draws.delete(row);
+        ok(x);
+      }
   }
   /** 그물의 면 표 */
   private table(id: string): StepFaceTable | undefined {
@@ -680,6 +717,33 @@ export class CompareView {
     void this.host.saveHoles((label) => compareRows(r, this.host.fmt, this.mm, label, this.faces), 'compare');
   }
 
+  /** 견준 결과를 종이로(570차): 줄마다의 그림을 받으며 만들고, 다 되면 저장한다 */
+  private async paper(): Promise<void> {
+    const { host, d } = this;
+    if (this.making) return;
+    const rows = this.rows();
+    const job = (this.making = { done: 0, total: rows.length, few: false });
+    // 취소하거나 견주기를 껐다
+    const gone = (): boolean => this.making !== job || this.abort.signal.aborted;
+    this.drawTools();
+    const m = await import('./comparepaper').catch(host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && !this.abort.signal.aborted && this.paper()));
+    let made: { text: string; pages: number } | null = null;
+    try {
+      if (m && !gone())
+        made = await m.makePaper({
+          result: this.result!, rows, off: new Set(this.off), names: [this.file.name, d.name], when: this.when, mm: this.mm, faces: this.faces,
+          fmt: () => host.fmt, summary: () => this.summary(), remarks: () => this.remarks(), ask: (k) => this.ask(k), picture: (k) => this.picture(k),
+          gone, few: () => job.few, step: () => (job.done++, this.drawTools(true)),
+        });
+    } catch (e) {
+      if (!gone()) host.toast(`파일로 내보내지 못했습니다: ${failReason(e)}`, 'error', 9000);
+    }
+    if (gone()) return;
+    this.making = null;
+    this.drawTools();
+    if (made) await host.saveDxf({ text: made.text, tail: '-compare.pdf', type: 'application/pdf', notes: [`차이 보고서를 PDF로 저장했습니다: ${fmtCount(made.pages)}쪽.`] });
+  }
+
   // ───────────────────────── 견주기 탭 ─────────────────────────
 
   private redraw(focus = false): void {
@@ -706,34 +770,85 @@ export class CompareView {
     ];
   }
 
-  render(body: HTMLElement): void {
-    const { host, d, busy, failed, result: r } = this;
-    this.body = body;
-    this.sized?.disconnect();
-    this.sized?.observe(body);
-    const f = host.fmt;
+  /** 두 파일을 어떻게 놓고 견줬는지 */
+  private remarks(): string[] {
+    const r = this.result!;
+    const f = this.host.fmt;
+    const [a, b] = r.units;
+    const name = (u: string): string => (u === 'inch' ? 'in' : u === 'unknown' ? '모름' : u);
+    const at = r.shift && `${f.posNum((r.shift.dist / this.mm) * f.factor, f.places)}${f.unit ? ` ${f.unit}` : ''}`;
+    return [
+      ...(r.shift ? [r.shift.angle > 0 ? `파일 전체가 ${at} 옮겨지고 ${f.posNum(r.shift.angle)}° 돌아가 있습니다. 그만큼 되돌려 놓고 견줬습니다.` : `파일 전체가 ${at} 옮겨져 있습니다. 그만큼 되돌려 놓고 견줬습니다.`] : []),
+      ...(a !== b ? [`길이 단위가 다릅니다(앞 판 ${name(a)}, 지금 문서 ${name(b)}). 실제 크기로 바꿔 견줬습니다.`] : []),
+      ...(a === 'unknown' || b === 'unknown' ? ['단위를 모르는 파일은 1을 1 mm로 보고 견줬습니다.'] : []),
+      ...(r.partial ? ['한쪽 파일은 일부만 읽어, 읽지 못한 부품이 빠진 것이나 더해진 것으로 나올 수 있습니다.'] : []),
+    ];
+  }
+
+  /** 단추들과, 종이를 만드는 중이면 나아간 만큼. step이면 그 수만 고친다 */
+  private drawTools(step = false): void {
+    const { host, tools, busy, result: r, making } = this;
+    if (!tools) return;
+    const said = (): string => `${fmtCount(making!.done)} / ${fmtCount(making!.total)}`;
+    const bar = tools.querySelector('progress');
+    if (step && making && bar) {
+      bar.value = making.done;
+      tools.querySelector('.cmp-made')!.textContent = said();
+      return;
+    }
     const button = (label: string, run: () => void): HTMLButtonElement => {
       const b = h('button', { type: 'button', class: 'btn small' }, label);
       b.addEventListener('click', run);
       return b;
     };
+    const held = tools.contains(document.activeElement);
+    const quit = (): void => {
+      this.making = null;
+      this.drawn(null);
+      this.drawTools();
+    };
+    const enough = button('그림은 여기까지만 넣기', () => {
+      making!.few = true;
+      enough.disabled = true;
+      this.drawn(null);
+    });
+    enough.disabled = !!making?.few;
+    const cancel = button('보고서 만들기 취소', quit);
+    const start = button('차이 보고서 PDF로 저장', () => void this.paper());
+    tools.replaceChildren(
+      ...(making
+        ? [
+            h('p', { class: 'cmp-making', role: 'status' }, h('span', {}, '차이 보고서를 만드는 중'), ' ', h('span', { class: 'cmp-made', 'aria-hidden': 'true' }, said())),
+            h('progress', { class: 'cmp-bar', max: Math.max(1, making.total), value: making.done, 'aria-label': '차이 보고서를 만드는 중' }),
+            h('div', { class: 'tree-tools' }, enough, cancel),
+          ]
+        : []),
+      h(
+        'div',
+        { class: 'tree-tools' },
+        busy ? null : button('다른 파일 고르기…', () => pickFile(this.body!, host.touch, (x) => void host.compare(x))),
+        r && !making ? start : null,
+        r?.rows.length ? button('차이 목록 CSV로 저장', () => void this.save()) : null,
+        button(busy ? '취소' : '견주기 끄기', () => this.stop()),
+      ),
+    );
+    // 누른 단추가 다른 것으로 바뀌었다. 낮은 화면에서 취소 단추가 칸 밖이면 보이게 굴린다
+    if (held && making) cancel.focus();
+    else if (held) start.focus({ preventScroll: true });
+  }
+
+  render(body: HTMLElement): void {
+    const { d, busy, failed, result: r } = this;
+    this.body = body;
+    this.sized?.disconnect();
+    this.sized?.observe(body);
     const status = h('p', { class: 'cmp-status', role: failed ? this.fresh && 'alert' : 'status', 'data-stage': busy?.stage ?? null });
     if (failed) status.append(...errorNodes(failed));
     else if (r) this.summary().forEach((t, i) => status.append(i ? ' ' : '', h('span', {}, t)));
     else status.append(busy!.stage);
-    const notes: string[] = [];
-    if (r) {
-      const [a, b] = r.units;
-      const name = (u: string): string => (u === 'inch' ? 'in' : u === 'unknown' ? '모름' : u);
-      if (r.shift) {
-        const at = `${f.posNum((r.shift.dist / this.mm) * f.factor, f.places)}${f.unit ? ` ${f.unit}` : ''}`;
-        notes.push(r.shift.angle > 0 ? `파일 전체가 ${at} 옮겨지고 ${f.posNum(r.shift.angle)}° 돌아가 있습니다. 그만큼 되돌려 놓고 견줬습니다.` : `파일 전체가 ${at} 옮겨져 있습니다. 그만큼 되돌려 놓고 견줬습니다.`);
-      }
-      if (a !== b) notes.push(`길이 단위가 다릅니다(앞 판 ${name(a)}, 지금 문서 ${name(b)}). 실제 크기로 바꿔 견줬습니다.`);
-      if (a === 'unknown' || b === 'unknown') notes.push('단위를 모르는 파일은 1을 1 mm로 보고 견줬습니다.');
-      if (r.partial) notes.push('한쪽 파일은 일부만 읽어, 읽지 못한 부품이 빠진 것이나 더해진 것으로 나올 수 있습니다.');
-      if (!r.layers) notes.push('메모리가 모자라 앞 판의 형상을 3D에 겹쳐 그리지 못했습니다. 목록은 그대로 볼 수 있습니다.');
-    }
+    const notes = r ? [...this.remarks(), ...(r.layers ? [] : ['메모리가 모자라 앞 판의 형상을 3D에 겹쳐 그리지 못했습니다. 목록은 그대로 볼 수 있습니다.'])] : [];
+    this.tools = h('div', {});
+    this.drawTools();
     const line = (k: string, v: string): HTMLElement => h('div', { class: 'prop-row' }, h('dt', { class: 'k' }, k), fileSpan(v, 'v', v, 'dd'));
     body.append(
       section(
@@ -742,13 +857,7 @@ export class CompareView {
         status,
         busy ? h('progress', { class: 'cmp-bar', max: 1, value: busy.fraction, 'aria-label': '앞 판과 견주기' }) : null,
         ...notes.map((t) => h('p', { class: 'hint', 'data-i18n-ui': '' }, t)),
-        h(
-          'div',
-          { class: 'tree-tools' },
-          busy ? null : button('다른 파일 고르기…', () => pickFile(body, host.touch, (x) => void host.compare(x))),
-          r?.rows.length ? button('차이 목록 CSV로 저장', () => void this.save()) : null,
-          button(busy ? '취소' : '견주기 끄기', () => this.stop()),
-        ),
+        this.tools,
       ),
     );
     if (r?.rows.length) this.renderRows(body, r);
@@ -756,12 +865,7 @@ export class CompareView {
       body.append(
         section(
           '견주는 방법',
-          h('p', { class: 'hint' }, '부품을 이름, 모양, 자리로 짝지어 견줍니다. 모양은 면의 식으로 견주어, 다시 내보내 번호나 차례만 바뀐 부품은 같은 것으로 봅니다.'),
-          h('p', { class: 'hint' }, '삼각형으로만 적은 형상은 두 겉이 서로를 덮는지 견줍니다. 평평한 면을 다르게 나눈 것은 같은 것으로 보고, 둥근 면을 다르게 나눠 가릴 수 없으면 견주지 못한 것으로 적습니다.'),
-          h('p', { class: 'hint' }, '0.003 mm보다 작은 차이는 같은 것으로 봅니다. 정확한 면으로 적은 형상이 닫힌 입체가 아니면 견주지 못한 것으로 적습니다.'),
-          h('p', { class: 'hint' }, '모양이 바뀐 부품을 누르면 달라진 면을 적습니다. 구멍은 속성 탭의 구멍 표와 같은 방법으로 찾습니다.'),
-          h('p', { class: 'hint' }, '치수·공차·데이텀은 붙은 면과 종류로 짝지어 견주고, 파일에 적힌 색·재질·속성도 견줍니다. 단위나 소수 자릿수만 다르게 적은 값은 같은 것으로 봅니다.'),
-          h('p', { class: 'hint' }, '표현 PMI는 개수와 이름만 견줍니다. 레이어, 저장된 보기, 이 앱에서 바꾼 색은 견주지 않습니다.'),
+          ...METHODS.map(({ ko }) => h('p', { class: 'hint' }, ko)),
         ),
       );
   }

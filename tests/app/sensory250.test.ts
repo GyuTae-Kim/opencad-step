@@ -280,6 +280,9 @@ const SENSE: Sense[] = [
       ['한쪽 파일은 정확한 면으로, 다른 쪽은 삼각형으로 적어 둥근 면이 같은지 가릴 수 없습니다.', "mixed: '한쪽 파일은 정확한 면으로, 다른 쪽은 삼각형으로 적어 둥근", 'src/app/compareview.ts'],
       ['둥근 면을 다르게 나눈 탓으로 볼 수 있는 자리는 적지 않았습니다.', "'둥근 면을 다르게 나눈 탓으로", 'src/app/compareview.ts'],
       ['삼각형으로만 적은 형상은 두 겉이 서로를 덮는지 견줍니다. 평평한 면을 다르게 나눈 것은 같은 것으로 보고, 둥근 면을 다르게 나눠 가릴 수 없으면 견주지 못한 것으로 적습니다.', "'삼각형으로만 적은 형상은 두 겉이 서로를 덮는지 견줍니다. 평평한 면을 다르게 나눈 것은 같은 것으로 보고, 둥근", 'src/app/compareview.ts'],
+      // 570차: 차이 보고서 — 「앞·오른쪽·위」는 부품을 본 방향, 「모양」은 부품의 형상
+      ['앞·오른쪽·위에서 비스듬히 본 그림입니다. 달라진 면이 다른 쪽에서 더 잘 보이는 부품은 그쪽에서 봅니다.', "'앞·오른쪽·위에서 비스듬히 본 그림입니다.", 'src/app/comparepaper.ts'],
+      ['모양이 바뀐 부품의 앞 판은 지금 자리로 옮겨 그립니다. 옮긴 부품은 지금 그림에 앞 자리를 가는 점선으로 겹쳐 그립니다.', "'모양이 바뀐 부품의 앞 판은 지금 자리로", 'src/app/comparepaper.ts'],
     ] as const
   ).map(([key, at, file], i): Sense => ({ id: `A${40 + i}`, key, at: [[file, at]], mark: 'out', basis: 'shape', why: '견주는 부품의 형상(모형) — 화면 칸을 가리키지 않음' })),
   // STEP STL 변환 쪽(step-stl-converter/index.html 정적 안내): 「둥근 면」은 모형 곡면(A7과 같은 꼴 — 화면 칸을 가리키지 않음)
@@ -303,7 +306,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 52줄(언어마다 같음), 판정 수 통과 5·셈 밖 47·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 54줄(언어마다 같음), 판정 수 통과 5·셈 밖 49·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -311,11 +314,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(52);
+    expect(SENSE.length).toBe(54);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 47, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 49, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 21, mouse: 1, scene: 6, key: 2, view: 16 });
+    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 23, mouse: 1, scene: 6, key: 2, view: 16 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -336,13 +339,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 43 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 45 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(43);
+    expect(hits.length).toBe(45);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

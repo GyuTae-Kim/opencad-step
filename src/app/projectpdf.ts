@@ -7,7 +7,7 @@
 import { dimBox } from './dims';
 import { DIM_LAYER, type DrawLayer } from './dxf';
 import { addTable, type Plan, planTable, planWidth, type Sheet, wordBox } from './holesheet';
-import { extremes, type P2, type Seg } from './outline';
+import { extremes, type P2, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
 import { Page, pdfFile, textWide } from './pdf';
 import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, tally, UNIT } from './projectdxf';
@@ -132,13 +132,7 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
     if (had) had.push(l);
     else by.set(l.layer, [l]);
   }
-  const move = (s: Seg): Seg => {
-    const far = (v: P2): P2 => [v[0] * k, v[1] * k];
-    if (s.kind === 'line') return { kind: 'line', a: go(s.a), b: go(s.b) };
-    if (s.kind === 'poly') return { ...s, pts: s.pts.map(go) };
-    if (s.kind === 'conic') return { ...s, c: go(s.c), u: far(s.u), v: far(s.v) };
-    return { ...s, ctrl: s.ctrl.map(([x, y, w]) => [...go([x, y]), w]) };
-  };
+  const from = go([0, 0]);
   const pen = (l: DrawLayer): void => page.pen(l.weight / 100, l.dashed === true ? DASH : [], 0, l.name === 'TANGENT' ? 0.5 : 0);
   // 중심선부터 굵은 선까지: 뒤에 그린 것이 위에 놓인다
   const layers = layersOf(d);
@@ -146,7 +140,7 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
     if (layer.name === DIM_LAYER) continue;
     pen(layer);
     for (const l of by.get(layer.name) ?? []) {
-      const segs = l.segs.map(move);
+      const segs = l.segs.map((s) => zoom(s, k, from));
       if (layer.dashed === 'CENTER') {
         // 긴 선의 가운데가 중심선의 가운데에 오게: 구멍의 십자가 틈이 아니라 선에서 만난다
         const [s] = segs as [Extract<Seg, { kind: 'line' }>];

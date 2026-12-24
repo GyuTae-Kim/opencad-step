@@ -358,8 +358,8 @@ describe('566차 실제 앱: 앞 판과 견주기', () => {
     const start = app.doc!.faces!.tables[app.doc!.faces!.tableOf.get(plate1)!]!.triStart;
     const w = made.at(-1)!;
     w.onmessage!({ data: { id: 0, type: 'detail', row: 0, detail: w.detail!(0) } });
-    // 바뀐 줄을 모두 셈했으니 워커를 놓는다
-    expect(w.terminated).toBe(true);
+    // 종이에 넣을 그림을 물을 수 있게 끌 때까지 남긴다(570차)
+    expect(w.terminated).toBe(false);
     expect(faces()).toEqual(['구멍 / 지름 7 → 8 mm', '구멍 Ø5 mm / 빠짐', '평면 / 마주 보는 면까지 75 → 80 mm / 5 mm 옮겨졌습니다.']);
     // 막힌 구멍의 벽과 바닥(7 · 8), 옆면(5). 앞 판의 면은 빠진 구멍까지 테두리 선으로
     expect(lit()).toEqual([[plate1, [7, 8, 5]]]);

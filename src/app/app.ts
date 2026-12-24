@@ -3613,7 +3613,7 @@ export class StepApp {
   }
 
   /** 만든 DXF · PDF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
-  private async saveDxf({ text, tail, type, notes }: FileNote): Promise<void> {
+  async saveDxf({ text, tail, type, notes }: FileNote): Promise<void> {
     if (!text) this.toast(notes, 'warn', 6000);
     else if (await this.saveText(text, type ?? 'image/vnd.dxf', tail!)) this.toast(notes, 'info', notes.length > 1 ? 9000 : 5000);
   }

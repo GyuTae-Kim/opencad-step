@@ -18,7 +18,7 @@ const hangulCount = (s: string): number => s.match(/[가-힣]/g)?.length ?? 0;
  * 앱 글인데 그대로 끼워 다른 언어에서 한국어로 남았다). 그 칸의 파일 글은 FSI…PDI로 갇혀 있으니(ftext.ts isolateText) 바깥 가둠 하나째(겹쳐 가둔 경로 글도 하나로)를
  * 사적 영역 글자 하나로 바꿔 번역이 한글 없는 값으로 그대로 끼우게 하고, 옮긴 뒤 되돌린다(NC 199차 mixSpan ui 꼴 — 파일 글 조각은 그대로)
  */
-function uiTranslate(source: string, language: string): string {
+export function uiTranslate(source: string, language: string): string {
   const kept: string[] = [];
   let masked = '';
   let depth = 0;

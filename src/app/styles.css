@@ -1247,6 +1247,17 @@ body.resizing .viewer-host {
   width: 100%;
   margin-bottom: 6px;
 }
+/* 570차 차이 보고서를 만드는 중 */
+.cmp-making {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 6px 0 2px;
+}
+.cmp-made {
+  font-variant-numeric: tabular-nums;
+}
 .cmp-key {
   flex: none;
   width: 22px;

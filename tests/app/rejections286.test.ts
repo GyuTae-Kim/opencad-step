@@ -57,6 +57,9 @@ const SITES: Record<string, Site[]> = {
     // 567차: 달라진 면을 묻는 일과 그것을 기다려 저장하는 일 — 답이 없으면 까닭 글로 풀어(answer) 거절하지 않는다
     ['void this.ask(k)', 1, 'P2'],
     ['void this.save()', 1, 'P2'],
+    // 570차: 차이 보고서 — 조각 받기는 알림으로 받고, 만드는 일의 거절은 paper의 try·catch가 알림으로 적는다
+    ["const m = await import('./comparepaper').catch(host.fail('견주기 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['void this.paper()', 1, 'P17'],
   ],
   'src/app/infoview.ts': [['void old.compare(x)', 1, 'P17']],
   'src/compareparts.ts': [['return void put(', 1, 'K']],

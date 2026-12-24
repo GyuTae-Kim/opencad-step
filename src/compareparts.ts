@@ -67,6 +67,8 @@ export interface CompareResult {
   /** 앞 판의 자리 → 그물 id들. 앞 판 좌표(mm) → 지금 문서 좌표 */
   old: string[][];
   toNow: M4;
+  /** 570차: 줄마다 처음 놓인 것 하나의 그물 · 선 id(하위 조립째 묶은 줄이면 그 조립 하나) */
+  first: Map<CompareRow, { old: string[]; now: string[] }>;
 }
 
 /** 줄에 든 부품 하나(567차 — 면마다의 차이를 볼 재료): 모양과, 그 바디 차례대로의 그물 id, 모양 좌표 → 지금 문서(mm), 같은 모양끼리 묶은 본 → 모양 좌표 */
@@ -85,18 +87,18 @@ export interface ChangedPair {
   /** 569차: 삼각형으로만 적은 형상이 든 짝의 달라진 자리 */
   skin?: SkinDiff;
 }
-/** 짝의 달라진 자리. 면의 식으로 견주는 짝이면 null */
-export function skinDiff({ a, b, moves, skin }: ChangedPair): SkinDiff | null {
+/** 짝의 달라진 자리(한 번만 셈한다). 면의 식으로 견주는 짝이면 null */
+export function skinDiff(pair: ChangedPair): SkinDiff | null {
+  const { a, b, moves, skin } = pair;
   if (skin) return skin;
   if (!a.shape.skin && !b.shape.skin) return null;
   const [p, q] = [skinOf(a.shape), skinOf(b.shape)];
   if (!p || !q) return null;
   const at = moves.map((D) => mul(mul(invert(b.pose)!, D), a.pose));
   const d = diffSkins(p, q, at);
-  if (!d.why) return d;
   // 자리를 좌표에 바로 적은 채 옮겨진 부품: 평면들이 가장 많이 겹치는 자리에서
-  const more = skinPoses(a.shape, b.shape, at[0]!);
-  return more.length ? diffSkins(p, q, more) : d;
+  const more = d.why ? skinPoses(a.shape, b.shape, at[0]!) : [];
+  return (pair.skin = more.length ? diffSkins(p, q, more) : d);
 }
 
 /** 견줄 장면 하나 */
@@ -279,10 +281,10 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
   for (const { spec = [], subs = [] } of flat ? parts : [])
     for (const q of subs) if (spec.some((l) => !l.now.length || l.now.some(([id]) => q.b.ids.includes(id)))) q.touched = true;
 
-  const { rows, same, changed } = cmp.rows(pairs, A, B, opened, lone, extra);
+  const { rows, same, changed, first } = cmp.rows(pairs, A, B, opened, lone, extra);
   keep(new Map([...changed].map(([row, l]) => [row, l.map((p): ChangedPair => ({ a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p), ...(p.diff ? { diff: p.diff } : {}), ...(p.skin ? { skin: p.skin } : {}) }))])));
   onStep(1);
-  return { rows, same, total: [A.length, B.length], ...(G ? { shift: { dist: G.dist, angle: G.angle } } : {}), old, toNow };
+  return { rows, same, total: [A.length, B.length], ...(G ? { shift: { dist: G.dist, angle: G.angle } } : {}), old, toNow, first };
 }
 
 /** 행렬이 강체(와 배율 · 거울)면 그 몫으로 나눈다: M = pose · diag(±s, s, s). 아니면 null */
@@ -879,15 +881,18 @@ class Matcher {
   }
 
   /** 짝과 남은 것 → 줄. 같은 것끼리 한 줄로, 하위 조립째 옮기거나 더하거나 뺀 것은 그 조립 한 줄로 */
-  rows(pairs: readonly Pair[], A: readonly Unit[], B: readonly Unit[], opened: ReadonlySet<Unit>, lone: ReadonlySet<Unit>, extra: readonly { row: CompareRow; at: number }[]): { rows: CompareRow[]; same: number; changed: Map<CompareRow, Pair[]> } {
+  rows(pairs: readonly Pair[], A: readonly Unit[], B: readonly Unit[], opened: ReadonlySet<Unit>, lone: ReadonlySet<Unit>, extra: readonly { row: CompareRow; at: number }[]): { rows: CompareRow[]; same: number; changed: Map<CompareRow, Pair[]>; first: CompareResult['first'] } {
     const rows = new Map<string, CompareRow>();
     // 줄 차례: 그 줄에 든 자리 가운데 제품 나무에서 처음 것(빠진 것은 앞 판의 나무)
     const turn = new Map<Unit, number>();
     for (const l of [A, B]) l.forEach((u, i) => turn.set(u, i));
     const rank = new Map<CompareRow, number>();
     const changed = new Map<CompareRow, Pair[]>();
+    const first: CompareResult['first'] = new Map();
+    /** 줄 → 처음 담은 하위 조립의 길 */
+    const trunk = new Map<CompareRow, string>();
     let same = 0;
-    const put = (key: string, row: Omit<CompareRow, 'count' | 'box' | 'ids' | 'old'>, a: Unit | null, b: Unit | null, n = 1): CompareRow => {
+    const put = (key: string, row: Omit<CompareRow, 'count' | 'box' | 'ids' | 'old'>, a: Unit | null, b: Unit | null, n = 1, up?: string): CompareRow => {
       let r = rows.get(key);
       const u0 = (b ?? a)!;
       if (r) r.spec?.forEach((l, i) => l.now.push(...row.spec![i]!.now));
@@ -901,6 +906,14 @@ class Matcher {
       rank.set(r, Math.min(rank.get(r) ?? Infinity, turn.get(u0) ?? A.length + B.length));
       for (const id of b?.ids ?? []) r.ids.push(id);
       if (a) r.old.push(a.at);
+      if (!first.has(r)) {
+        first.set(r, { old: [...(a?.ids ?? [])], now: [...(b?.ids ?? [])] });
+        if (up !== undefined) trunk.set(r, up);
+      } else if (up !== undefined && trunk.get(r) === up) {
+        const l = first.get(r)!;
+        for (const id of a?.ids ?? []) l.old.push(id);
+        for (const id of b?.ids ?? []) l.now.push(id);
+      }
       for (const u of [a, b]) if (u && Number.isFinite(u.box[0][0])) (grow(r.box, u.box[0]), grow(r.box, u.box[1]));
       return r;
     };
@@ -957,9 +970,9 @@ class Matcher {
       // 함께 돌아간 것은 자리마다 옮긴 거리가 다르다
       if (!up) return void put(`${kind}|${tag}|${key}|${move?.angle ? Math.round(move.dist / this.eps) : ''}`, { kind, name: u.name, ...move1, ...spec }, a, b);
       const name = this.trees[b ? 1 : 0].names.get(up.path) ?? u.name;
-      const first = !seen.has(`${kind}|${tag}|${up.path}`);
+      const fresh = !seen.has(`${kind}|${tag}|${up.path}`);
       seen.add(`${kind}|${tag}|${up.path}`);
-      const r = put(`${kind}|${tag}|^${name}|${up.n}`, { kind, name, parts: up.n, ...move1 }, a, b, first ? 1 : 0);
+      const r = put(`${kind}|${tag}|^${name}|${up.n}`, { kind, name, parts: up.n, ...move1 }, a, b, fresh ? 1 : 0, up.path);
       // 조립의 옮긴 거리는 부품 가운데들의 평균이 옮겨진 거리
       if (a && b && r.move) {
         const t = trips.get(r) ?? trips.set(r, [0, 0, 0]).get(r)!;
@@ -1004,10 +1017,11 @@ class Matcher {
     extra.forEach(({ row, at }, i) => {
       rows.set(`t|${i}`, row);
       rank.set(row, at);
+      first.set(row, { old: [], now: row.ids });
     });
     const order: RowKind[] = ['changed', 'spec', 'moved', 'added', 'removed', 'renamed', 'unknown'];
     const list = [...rows.values()].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || rank.get(x)! - rank.get(y)!);
-    return { rows: list, same, changed };
+    return { rows: list, same, changed, first };
   }
 }
 

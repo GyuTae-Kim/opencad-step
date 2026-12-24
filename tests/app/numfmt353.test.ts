@@ -232,6 +232,7 @@ const RAW_OK: Record<string, string> = {
   'src/app/exactbound.ts ch.filter((c) => c.nb < 0).length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/exactbound.ts ch.filter((c) => !Number.isFinite(c.sag)).length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/pdf.ts pages.length': 'PDF 파일 글(쪽 수 — 화면 아님)',
+  'src/app/pdftext.ts set.length': 'PDF 파일 글(글꼴 하나에 담은 글자 수 — 화면 아님, 570차)',
   'src/app/pdf.ts body.length': 'PDF 파일 글(쪽 내용의 바이트 수 — 화면 아님)',
   'src/app/pmiview.ts heads.length': 'CSS 클래스 이름 cols-N(글 아님)',
 };

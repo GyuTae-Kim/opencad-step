@@ -121,6 +121,7 @@ const ALLOW: { file: string; has: string; why: string }[] = [
   { file: 'src/compareparts.ts', has: 'const movesOf = ({ a, b, motion }: Pair): M4[] => [...(motion ? [motion.D] : []), identity(), mul(b.frame, invert(a.frame) ?? identity())];', why: '〃 — 앞 모양을 겹쳐 볼 후보 자리의 하나라, 틀려도 겹치는 면이 모자라 쓰이지 않는다(567차, 568차에 한 함수로 모음)' },
   { file: 'src/compareparts.ts', has: 'T: p.doubt?.T ?? p.skin?.T ?? p.diff?.T ?? at(p.motion?.D ?? identity())', why: '옮긴 자리가 없음 — 읽지 못한 자리가 아니라 제자리(568차)' },
   { file: 'src/compareparts.ts', has: 'const places = [mul(back, a.pose), mul(mul(back, mul(b.frame, invert(a.frame) ?? identity())), a.pose)];', why: '〃 — 삼각형 겉을 겹쳐 볼 후보 자리의 하나라, 틀려도 두 겉이 벌어져 쓰이지 않는다(569차)' },
+  { file: 'src/app/comparejob.ts', has: 'matrix: mul(base, mesh.matrix ?? identity())', why: '행렬이 없는 그물은 장면 좌표에 바로 적힌 것 — 읽지 못한 자리의 부품은 장면에 없다(570차)' },
   { file: 'src/facediff.ts', has: 'const world = seats[0] ?? identity();', why: '돌림을 찾을 때 가까운 것을 앞에 둘 자리 — 줄마다 자리가 하나는 있어 비지 않고, 비어도 찾는 차례만 바뀐다(567차)' },
 ];
 

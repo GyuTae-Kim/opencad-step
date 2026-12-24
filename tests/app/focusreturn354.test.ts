@@ -60,6 +60,7 @@ const ALLOW: [file: string, line: string, n: number, why: string][] = [
   ['src/app/menu.ts', 'usable[i < 0 ? 0 : next]?.focus();', 1, '메뉴 안 ↑↓ — 화살표'],
   ['src/app/menu.ts', "usable[e.key === 'Home' ? 0 : usable.length - 1]?.focus();", 1, '메뉴 안 Home·End — 처음·끝 항목'],
   ['src/app/panelview.ts', 'all[to]?.focus();', 1, '간섭 쌍 목록 안 ↑↓·Home·End(548차) — 화살표'],
+  ['src/app/compareview.ts', 'if (held && making) cancel.focus();', 1, '차이 보고서를 시작하면 바뀐 줄의 취소 단추로(570차 — 낮은 화면에서 칸 밖이면 보이게) — 여는 자리'],
   ['src/app/treeview.ts', 'f.focus();', 1, 'Ctrl·⌘+F 나무 거르기 칸 — 여는 자리'],
   ['src/app/treeview.ts', "else if (k === 'ArrowUp') (i ? focusAt(i - 1) : o.filter.focus());", 1, '나무 첫 줄 ↑ → 거르기 칸 — 화살표'],
 ];
@@ -77,7 +78,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', () => {
-  it('src/app의 focus 부름 40줄 가운데 preventScroll 없는 13줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 27줄은 모두 { preventScroll: true }', () => {
+  it('src/app의 focus 부름 42줄 가운데 preventScroll 없는 14줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 28줄은 모두 { preventScroll: true }', () => {
     const got = new Map<string, number>();
     let all = 0;
     let kept = 0;
@@ -94,7 +95,8 @@ describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', ()
     // 파일 주소로 열기(openurl): 주소 칸 여는 자리 둘(30 → 32, preventScroll 21 그대로)
     // 511차: 긴 목록 「N줄 더 보기」 뒤 새로 보인 첫 줄(panelview.ts growList — 32 → 33, preventScroll 21 → 22). 512차: 「전체 값 보기」가 연 글 칸(fulltext.ts — 33 → 34). 548차: 간섭 쌍 목록 ↑↓(34 → 35). 556차: 부품 파일을 더해 연 뒤 3D 보기로(app.ts openFiles — 35 → 36, preventScroll 22 → 23). 557차: 갈아 끼우거나 빠진 구멍 표 안 초점(36 → 37, preventScroll 23 → 24). 560차: 다시 그린 단면 성질 묶음 안 초점(37 → 38, preventScroll 24 → 25). 564차: 다시 연 투영도 메뉴에서 방금 켜고 끈 항목으로(38 → 39, preventScroll 25 → 26)
     // 566차: 견주기 탭이 사라질 때 그 안 초점을 새 탭으로(compareview.ts — 39 → 40, preventScroll 26 → 27)
-    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([40, 27, 0]);
+    // 570차: 차이 보고서를 만드는 단추가 취소 단추로 바뀌고 되돌아올 때(40 → 42, preventScroll 27 → 28 — 취소 단추로는 보이게 굴린다)
+    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([42, 28, 0]);
   });
 
   it('354차 고침 줄이 있다(연 버튼 다시 누름·돌려줄 곳·preventScroll 셋)', () => {

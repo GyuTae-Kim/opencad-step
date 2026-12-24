@@ -106,6 +106,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 566차: 앞 판과 견주기의 화면은 앞 판을 고른 뒤 받는다
   // 공유용 HTML로 저장(sharehtml): 공유 모듈(요소 원문을 품어 큼)은 누를 때 받는다. 위챗 알림(wechat): 위챗 안에서만 시작 화면 띠 모듈을 받는다
   'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './compareview', './selink', 'opencad-site-kit/share-html', 'opencad-site-kit/wechat'],
+  // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
+  'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   'src/app/tangent.ts': ['../facesurf'],
@@ -139,6 +141,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "this.fail('투영도 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/app.ts', "const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));"],
   ['src/app/compareview.ts', "return host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && host.compare(this.file))(e);"],
+  ['src/app/compareview.ts', "await import('./comparepaper').catch(host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && !this.abort.signal.aborted && this.paper()));"],
   ['src/app/core.ts', 'if (pending === p) pending = null;'],
   ['src/app/core.ts', 'if (tangents === p) tangents = null;'],
   ['src/app/i18n.ts', 'try { await loadLanguage(next); } catch (e) { fail(e, next); return; }'],

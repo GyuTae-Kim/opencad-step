@@ -234,16 +234,27 @@ const JOINS: Record<string, number> = {
   "app/compareview.ts join ' · '": 4,
   "app/compareview.ts piece ' · '": 2,
   "app/compareview.ts tmpl ' ('": 2,
-  "app/compareview.ts tmpl ' / '": 1,
+  // 570차: 차이 보고서의 나아간 수 「3 / 12」 1 → 2
+  "app/compareview.ts tmpl ' / '": 2,
   "app/compareview.ts tmpl ' → '": 3,
+  // 570차: 차이 보고서 — 뺌: 옮긴 이름 · 갈래 · 값을 저마다 옮긴 뒤 잇는 글(화면의 줄과 같은 꼴), 파일 이름 둘 사이의 화살표, 쪽 번호 「1 / 5」, 자리 없는 번호 「3, 4」, PDF 제목 「앞 판과 견준 결과: 파일 → 파일」
+  "app/comparepaper.ts join ' · '": 3,
+  "app/comparepaper.ts join ' → '": 1,
+  "app/comparepaper.ts piece ' · '": 1,
+  "app/comparepaper.ts tmpl ' · '": 1,
+  "app/comparepdf.ts join ', '": 1,
+  "app/comparepdf.ts piece ' · '": 1,
+  "app/comparepdf.ts tmpl ' / '": 1,
+  "app/comparepdf.ts tmpl ': '": 1,
   // 566차: 바디 이름(「부품 / 형상」)이 부품 이름으로 시작하는지의 견줌 글 — 화면 글이 아니다
   "compareparts.ts tmpl ' / '": 1,
   // 568차: 견주기의 달라진 치수 · 색 · 속성 — 뺌: 파일이 적은 값들 사이(치수 값 여럿 · 표현 PMI 이름들 · 속성 값들 — 파일 글)와 앞뒤 값의 화살표 · 「×2 → ×3」(언어 없는 글자), CSS.
   // 둠: CSV 비고의 조각 사이(조각마다 번역기로 옮긴 뒤 잇는다 — 달라진 면의 비고와 같은 꼴), 목록 줄에서 저마다 옮긴 마디 사이(「×2 → ×3 · 앞뒤 값 · 외 2개」 — compareview.ts의 둘째 piece도)
   "attrdiff.ts join ', '": 4,
   "app/comparespec.ts join ' · '": 1,
-  "app/comparespec.ts piece ' · '": 1,
-  "app/comparespec.ts piece ' → '": 1,
+  // 570차: 종이의 줄(specBits)도 같은 자리에서 잇는다
+  "app/comparespec.ts piece ' · '": 2,
+  "app/comparespec.ts piece ' → '": 2,
   "app/comparespec.ts tmpl ' → '": 1,
   "app/comparespec.ts tmpl ': '": 1,
   // 뺌: 554차 부품표 CSV 비고 「형상이 다른 파일에 있음: 파일 이름 · 파일 이름」(파일 글 — 앞은 번역기로, 뒤는 파일 이름 그대로)
@@ -363,12 +374,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 557차: 구멍 표 — 줄 밑 낱말 사이(piece 2), CSV 머리 단위 · 단의 각(tmpl 「 (」 4), 찾는 수(「 / 」 1), 이름표(「 · 」 1) 138 → 146
   // 558차: 고른 면들의 값(piece 3) 146 → 149
   // 559차: 측정 기록의 두 면 사이 값과 단면 윤곽 DXF의 설명 줄(tmpl 2) 149 → 151
-  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161. 562차: 투영도 DXF의 설명 줄(tmpl 3) 161 → 164. 564차: 투영도의 구멍 표(tmpl 2) 164 → 166. 565차: PDF의 글 명령(tmpl 1) 166 → 167. 566차: 앞 판과 견주기(piece 1·join 3·tmpl 6) 167 → 177. 567차: 달라진 면의 CSV 비고(join 1 — 조각마다 옮긴 뒤 잇는다)와 앞뒤 값 「8 → 9 mm」(tmpl 1 — 수뿐) 177 → 179. 568차: 달라진 치수 · 색 · 속성(piece 3·join 5·tmpl 2) 179 → 189
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 189자리(piece 34·join 40·tmpl 115), 새 자리는 판정과 함께 표에', () => {
+  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161. 562차: 투영도 DXF의 설명 줄(tmpl 3) 161 → 164. 564차: 투영도의 구멍 표(tmpl 2) 164 → 166. 565차: PDF의 글 명령(tmpl 1) 166 → 167. 566차: 앞 판과 견주기(piece 1·join 3·tmpl 6) 167 → 177. 567차: 달라진 면의 CSV 비고(join 1 — 조각마다 옮긴 뒤 잇는다)와 앞뒤 값 「8 → 9 mm」(tmpl 1 — 수뿐) 177 → 179. 568차: 달라진 치수 · 색 · 속성(piece 3·join 5·tmpl 2) 179 → 189. 570차: 차이 보고서(piece 4·join 5·tmpl 4) 189 → 202
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 202자리(piece 38·join 45·tmpl 119), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([34, 40, 115]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([38, 45, 119]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {
