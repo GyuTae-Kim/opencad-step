@@ -1,6 +1,6 @@
 /**
  * 573차 꼬리표의 지시선: 저장한 DXF · PDF를 앱의 코드가 아닌 읽개로 되읽어(tests/leadcheck.ts) 지시선이 다른 구멍 · 다른 지시선 · 글을 지나는지 센다. 지은 쪽이 구멍의 자리를 도면 좌표로 적어 두고,
- * 표의 X · Y로 꼬리표의 임자를 정한다. 여기서는 적은 수만 돌고, 큰 견줌은 차수에서 한 번 따로 돌렸다(README)
+ * 표의 X · Y로 꼬리표의 임자를 정한다. 576차부터 그래도 막힌 것은 한 번 꺾는다. 여기서는 적은 수만 돌고, 큰 견줌은 차수에서 한 번 따로 돌렸다(README)
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DISPLAY } from '../../src/app/display';
@@ -53,6 +53,12 @@ describe('573차 지시선', () => {
     // 고치기 전(다른 구멍 · 다른 지시선): DXF 19 · 35, PDF 15 · 25
     expect([dxf.holes > 0 && dxf.holes < 3, dxf.cross + dxf.words + lost(dxf), dxf.heads === dxf.leads && dxf.leads > 20]).toEqual([true, 0, true]);
     expect([pdf.holes, pdf.cross + pdf.words + lost(pdf), pdf.heads, pdf.leads > 10]).toEqual([0, 0, 0, true]);
+  });
+  it('576차: 곧은 지시선이 모두 막힌 구멍은 한 번 꺾어 나가고, 두 토막 모두 다른 구멍 · 제 구멍 · 다른 지시선 · 글을 지나지 않는다', () => {
+    // 고치기 전에는 넷 모두 다른 구멍을 지나고, 그 도면의 지시선마다 화살촉이 달렸다
+    const got = [86, 89, 93].flatMap((seed) => both(randomLeads(seed)));
+    expect(got.map((c) => [c.holes, c.cross + c.words + lost(c), c.heads])).toEqual(got.map(() => [0, 0, 0]));
+    expect(got.map((c) => c.bent)).toEqual([0, 1, 1, 0, 1, 1]);
   });
   it('간격만 다른 한 줄: 종이에서 8 mm면 모두 지시선 없이 곁에, 4 mm면 글이 이웃 구멍과 비겨 열둘 모두 지시선으로 — 서로도 다른 구멍도 지나지 않는다', () => {
     const row = (a: number): LeadModel => {

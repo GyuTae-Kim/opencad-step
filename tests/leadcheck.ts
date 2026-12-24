@@ -144,8 +144,8 @@ export function randomLeads(seed: number): LeadModel {
 /** 한 장에서 읽은 것(모두 종이의 mm) */
 export interface Page {
   tags: { text: string; box: number[]; h: number; pin: Pin; view: number }[];
-  /** 지시선: 구멍 테두리에 닿은 끝부터. 그 끝이 닿은 구멍, 다른 끝이 닿은 꼬리표 */
-  leads: { at: [P2, P2]; pin?: Pin; tag?: string }[];
+  /** 지시선: 구멍 테두리에 닿은 끝부터. 그 끝이 닿은 구멍, 다른 끝이 닿은 꼬리표, 한 번 꺾였으면 꺾은 점(576차) */
+  leads: { at: [P2, P2]; pin?: Pin; tag?: string; via?: P2 }[];
   pins: Pin[];
   /** 이은 것까지 모든 곧은 중심선 */
   centers: [P2, P2][];
@@ -211,7 +211,7 @@ function gather(m: LeadModel, of: ReturnType<typeof owners>, zeros: P2[], k: num
       tips.add(tip);
       for (const { b } of wings) barbs.add(b);
     }
-  const leads = lines.filter((l) => !barbs.has(l)).map((at): Page['leads'][number] => {
+  const plain = lines.filter((l) => !barbs.has(l)).map((at): Page['leads'][number] => {
     const rim = (q: P2): Pin | undefined => pins.find((p) => Math.abs(hyp(q, [p.x, p.y]) - p.mouth) < slack);
     // 구멍의 가운데를 향하는 쪽 끝이 시작
     const ends = ([[0, 1], [1, 0]] as const).flatMap(([i, j]) => {
@@ -223,6 +223,25 @@ function gather(m: LeadModel, of: ReturnType<typeof owners>, zeros: P2[], k: num
     });
     return ends[0] ?? { at };
   });
+  // 꺾은 지시선: 구멍의 가운데를 향해 테두리에 닿은 토막과, 그 다른 끝에서 꼬리표까지의 토막
+  const used = new Set<Page['leads'][number]>();
+  const joined = plain.flatMap((l): Page['leads'] => {
+    if (l.tag) return [];
+    for (const [rim, via] of [l.at, [l.at[1], l.at[0]]] as [P2, P2][]) {
+      const pin = pins.find((p) => Math.abs(hyp(rim, [p.x, p.y]) - p.mouth) < slack && Math.abs((via[0] - rim[0]) * (p.y - rim[1]) - (via[1] - rim[1]) * (p.x - rim[0])) / hyp(rim, via) < slack * 3);
+      if (!pin) continue;
+      for (const o of plain) {
+        if (o === l || o.tag || used.has(o)) continue;
+        const end = hyp(o.at[0], via) < slack ? o.at[1] : hyp(o.at[1], via) < slack ? o.at[0] : null;
+        const tag = end && tags.filter((t) => end[0] > t.box[0]! - 0.45 * t.h && end[0] < t.box[2]! + 0.45 * t.h && end[1] > t.box[1]! - 0.45 * t.h && end[1] < t.box[3]! + 0.45 * t.h);
+        if (!tag?.length) continue;
+        used.add(l).add(o);
+        return [{ at: [rim, end!], via, pin, tag: (tag.find((t) => t.pin.x === pin.x && t.pin.y === pin.y) ?? tag[0]!).text }];
+      }
+    }
+    return [];
+  });
+  const leads = [...plain.filter((l) => !used.has(l)), ...joined];
   return { tags, leads, pins, centers, heads: new Set(leads.flatMap((l) => (l.tag && tips.has(l.at[0]) ? [l.tag] : []))), lost };
 }
 export function readLeadsDxf(m: LeadModel, r: ReturnType<typeof save>, of: ReturnType<typeof owners>): Page {
@@ -292,8 +311,9 @@ export interface LeadCount {
   sum: number;
   far: number;
   h: number;
-  /** 화살촉이 달린 지시선 */
+  /** 화살촉이 달린 지시선, 한 번 꺾인 지시선(576차) */
   heads: number;
+  bent: number;
   lost: number;
   bad: string[];
 }
@@ -322,8 +342,10 @@ function along([a, b]: readonly [P2, P2], [c, d]: readonly [P2, P2]): number {
   const [s, t] = [c, d].map((p) => (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]) as P2;
   return Math.max(0, Math.min(l, Math.max(s, t)) - Math.max(0, Math.min(s, t)));
 }
+/** 지시선의 토막들(구멍 쪽부터) */
+export const legs = ({ at: [a, b], via }: Page['leads'][number]): [P2, P2][] => (via ? [[a, via], [via, b]] : [[a, b]]);
 export function countLeads(p: Page): LeadCount {
-  const out: LeadCount = { tags: p.tags.length, leads: p.leads.length, holes: 0, cross: 0, words: 0, joined: 0, own: 0, inside: 0, wrong: 0, nearer: 0, stray: 0, sum: 0, far: 0, h: p.tags.length ? p.tags[0]!.h : 0, heads: p.heads.size, lost: p.lost.length, bad: [...p.lost] };
+  const out: LeadCount = { tags: p.tags.length, leads: p.leads.length, holes: 0, cross: 0, words: 0, joined: 0, own: 0, inside: 0, wrong: 0, nearer: 0, stray: 0, sum: 0, far: 0, h: p.tags.length ? p.tags[0]!.h : 0, heads: p.heads.size, bent: 0, lost: p.lost.length, bad: [...p.lost] };
   const E = 0.02;
   const same = (a: Pin, b: Pin): boolean => a.x === b.x && a.y === b.y;
   const led = new Set<string>();
@@ -337,11 +359,16 @@ export function countLeads(p: Page): LeadCount {
     const own = p.tags.find((t) => t.text === l.tag)!.pin;
     if (!same(own, l.pin)) (out.wrong++, out.bad.push(`${l.tag}: 다른 구멍에서 나옴`));
     // 시작점을 품은 구멍(가운데가 같은 큰 구멍 따위)은 지날 수밖에 없다
-    const hit = p.pins.filter((q) => !same(q, l.pin!) && hyp(l.at[0], [q.x, q.y]) > q.mouth - E && toward([q.x, q.y], l.at) < q.mouth - E);
+    const hit = p.pins.filter((q) => !same(q, l.pin!) && hyp(l.at[0], [q.x, q.y]) > q.mouth - E && legs(l).some((g) => toward([q.x, q.y], g) < q.mouth - E));
+    if (l.via) {
+      out.bent++;
+      // 꺾은 뒤의 토막은 제 구멍 위로도 되돌아오지 않는다
+      if (toward([l.pin.x, l.pin.y], [l.via, l.at[1]]) < l.pin.mouth - E) (out.holes++, out.bad.push(`${l.tag}: 제 구멍 위로 되돌아옴`));
+    }
     if (hit.length) (out.holes++, out.bad.push(`${l.tag}: 다른 구멍 ${hit.length}개를 지남`));
-    for (const o of p.leads.slice(0, i)) if (meet(l.at, o.at)) (out.cross++, out.bad.push(`${l.tag} × ${o.tag}`));
-    if (p.tags.some((t) => t.text !== l.tag && through(t.box, ...l.at, E))) (out.words++, out.bad.push(`${l.tag}: 다른 글을 지남`));
-    const lies = p.centers.filter((c) => along(l.at, c) > 0.5);
+    for (const o of p.leads.slice(0, i)) if (legs(l).some((g) => legs(o).some((f) => meet(g, f)))) (out.cross++, out.bad.push(`${l.tag} × ${o.tag}`));
+    if (p.tags.some((t) => t.text !== l.tag && legs(l).some((g) => through(t.box, ...g, E)))) (out.words++, out.bad.push(`${l.tag}: 다른 글을 지남`));
+    const lies = p.centers.filter((c) => legs(l).some((g) => along(g, c) > (l.via ? 1.05 : 0.5)));
     if (lies.some((c) => p.pins.some((q) => !same(q, l.pin!) && toward([q.x, q.y], c) < 0.05))) (out.joined++, out.bad.push(`${l.tag}: 이은 중심선과 겹침`));
     else if (lies.length) out.own++;
   }

@@ -306,7 +306,9 @@ export function compareCenters(made: Pick<Made, 'axes' | 'rings'> & { rounds?: r
   const eps = Math.max(near, size * 3e-5);
   // 읽은 곡선은 꺾은선 표본이라 상자가 조금 작다: 자리는 치수의 보조선 원점(정확한 끝점)에서
   const paper = paperOf(...(frames.length > 1 ? threeSize(W, H) : ([W[0]!, H[0]!] as P2)), inch);
-  const dims = dxf.dims.map((d) => ({ d, up: d.c.get(50)![0] === 90, a: [d.c.get(13)![0]!, d.c.get(23)![0]!] as P2, b: [d.c.get(14)![0]!, d.c.get(24)![0]!] as P2 }));
+  // 576차: 피치원의 지름 치수(70의 아래 세 비트가 3)는 acrosscheck.ts가 본다
+  const flats = dxf.dims.filter((d) => (d.c.get(70)![0]! & 7) === 0);
+  const dims = flats.map((d) => ({ d, up: d.c.get(50)![0] === 90, a: [d.c.get(13)![0]!, d.c.get(23)![0]!] as P2, b: [d.c.get(14)![0]!, d.c.get(24)![0]!] as P2 }));
   let next = 0;
   const lines = drawn.filter((e) => e.type === 'LINE').map(segs);
   const seats: Box[] = [];
@@ -376,7 +378,7 @@ export function compareCenters(made: Pick<Made, 'axes' | 'rings'> & { rounds?: r
     const gaps = how === 'third' ? [T[1] - F[3], S[0] - F[2]] : [F[1] - T[3], F[0] - S[2]];
     if (Math.abs(F[0] - T[0]) > eps || Math.abs(F[1] - S[1]) > eps || Math.abs(gaps[0]! - gaps[1]!) > eps || gaps[0]! < 0.15 * Math.max(...W, ...H) - eps) out.bad.push(`자리 ${gaps.join()}`);
   }
-  const marks = dxf.dims.map((d) => markBox(dxf, d.block));
+  const marks = flats.map((d) => markBox(dxf, d.block));
   marks.forEach((m, i) => {
     const [k, own] = [i >> 1, i % 2];
     seats.forEach((s, j) => {

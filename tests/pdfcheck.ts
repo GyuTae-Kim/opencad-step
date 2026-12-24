@@ -26,8 +26,12 @@ export const split = (p: PdfPage): [PdfPage['marks'], PdfPage['marks']] => {
 /** 선의 굵기 · 꼴 · 색으로 가른 도면층 */
 export const layerOf = (m: PdfPath): string => (m.width > 0.6 ? 'SECTION' : m.width > 0.4 ? 'VISIBLE' : m.gray ? 'TANGENT' : m.dash.length > 2 ? 'CENTER' : m.dash.length ? 'HIDDEN' : 'NOTE');
 /** 글이 차지하는 상자. 폭은 Helvetica의 숫자 · 소수점의 폭과, 그 밖의 글자는 넉넉히 대문자 A의 폭 */
-export function textBox({ text, at: [x, y], h, up, wide }: PdfText): number[] {
+export function textBox({ text, at: [x, y], h, up, wide, turn }: PdfText): number[] {
   const w = ([...text].reduce((n, c) => n + (/[\d]/.test(c) ? 556 : /[., ]/.test(c) ? 278 : 667), 0) / 718) * h * wide;
+  if (turn !== undefined) {
+    const at = [[0, 0], [w, 0], [w, h], [0, h]].map(([u, v]) => [x + u! * Math.cos(turn) - v! * Math.sin(turn), y + u! * Math.sin(turn) + v! * Math.cos(turn)]);
+    return [Math.min(...at.map((p) => p[0]!)), Math.min(...at.map((p) => p[1]!)), Math.max(...at.map((p) => p[0]!)), Math.max(...at.map((p) => p[1]!))];
+  }
   return up ? [x - h, y, x, y + w] : [x, y, x + w, y + h];
 }
 const over = (a: readonly number[], b: readonly number[]): boolean => a[0]! < b[2]! - 1e-3 && b[0]! < a[2]! - 1e-3 && a[1]! < b[3]! - 1e-3 && b[1]! < a[3]! - 1e-3;
@@ -160,10 +164,12 @@ export function comparePdf(d: Loaded, what: ProjectWhat, ask: Partial<SheetAsk>,
   say(tips.length === dxf.dims.length, () => `치수 ${tips.length} ≠ ${dxf.dims.length}`);
   tips.forEach((m, i) => {
     const word = art[art.indexOf(m) + 1] as PdfText;
+    // 576차: 화살촉 하나로 가리킨 지름 치수는 두 끝 사이를 잴 수 없다(acrosscheck.ts가 본다)
+    if (m.at.length === 1 && word.text.startsWith('Ø')) return void sum.dims++;
     const [p, q] = [m.at[0]![0]!, m.at[1]![0]!];
     const span = Math.hypot(p[0] - q[0], p[1] - q[1]);
     const value = dxf.dims[i]!.c.get(42)![0]!;
-    say(Math.abs(span - value * k) < 2e-3 && Math.abs(Number(word.text) - value) < 0.5 * 10 ** -DECIMALS[d.scene.units as keyof typeof DECIMALS] + 1e-9 * Math.max(1, value) && Math.abs(word.h - 2.5 * (r.sheet!.scale / whole(r.sheet!.scale))) < 1e-3 && (span < 0.01 || word.up === Math.abs(p[0] - q[0]) < 1e-3), () => `치수 ${word.text}: 종이에서 ${span}, 글자 높이 ${word.h}`);
+    say(Math.abs(span - value * k) < 2e-3 && Math.abs(Number(word.text.replace('Ø', '')) - value) < 0.5 * 10 ** -DECIMALS[d.scene.units as keyof typeof DECIMALS] + 1e-9 * Math.max(1, value) && Math.abs(word.h - 2.5 * (r.sheet!.scale / whole(r.sheet!.scale))) < 1e-3 && (span < 0.01 || word.text.startsWith('Ø') || word.up === Math.abs(p[0] - q[0]) < 1e-3), () => `치수 ${word.text}: 종이에서 ${span}, 글자 높이 ${word.h}`);
     sum.dims++;
   });
   // 글: DXF의 꼬리표 · 표의 글과 같은 것이 모두 한 번씩(여러 단으로 나눈 표의 머리는 빼고)
@@ -179,7 +185,8 @@ export function comparePdf(d: Loaded, what: ProjectWhat, ask: Partial<SheetAsk>,
   // 글끼리 겹치지 않는다
   for (const p of pages) {
     const boxes = split(p)[1].filter(isText).map((w) => ({ w, b: textBox(w) }));
-    boxes.forEach((x, i) => boxes.slice(0, i).forEach((y) => say(!over(x.b, y.b), () => `글이 겹침: ${x.w.text} · ${y.w.text}`)));
+    // 기운 글(지름 치수 — 576차)은 그 상자가 글보다 커서 acrosscheck.ts가 돌린 상자로 본다
+    boxes.forEach((x, i) => boxes.slice(0, i).forEach((y) => say(!over(x.b, y.b) || x.w.turn !== undefined || y.w.turn !== undefined, () => `글이 겹침: ${x.w.text} · ${y.w.text}`)));
   }
   // 표가 차지한 상자에는 표의 선과 글뿐
   const i = words.findIndex((w) => w.text.startsWith('Hole table'));

@@ -3618,7 +3618,7 @@ export class StepApp {
   private openProjectMenu(at: HTMLElement, focus = 0): void {
     const go = (how: ProjectHow) => () => void this.saveProjection(how);
     const items: MenuItem[] = [
-      { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선과 볼트 구멍의 피치원은 도면층 CENTER에, 그림마다 가로·세로 전체 치수는 도면층 DIMENSIONS에 넣습니다.', checked: this.draw.notes, toggle: true, run: () => ((this.draw.notes = !this.draw.notes), this.openProjectMenu(at)) },
+      { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선과 볼트 구멍의 피치원은 도면층 CENTER에, 그림마다 가로·세로 전체 치수와 피치원의 지름은 도면층 DIMENSIONS에 넣습니다.', checked: this.draw.notes, toggle: true, run: () => ((this.draw.notes = !this.draw.notes), this.openProjectMenu(at)) },
       { label: '구멍 표·꼬리표 넣기', title: '정면으로 보이는 구멍 곁에 제품 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', checked: this.draw.holes, toggle: true, run: () => ((this.draw.holes = !this.draw.holes), this.openProjectMenu(at, 1)) },
       { label: this.doc?.cuts?.length ? `도면에 넣을 단면 ${fmtCount(this.doc.cuts.length)}개…` : '도면에 넣을 단면…', title: '단면 도구로 고른 단면을 여럿 더해 두면 다른 그림과 한 장에 단면도 A–A, B–B로 넣습니다. 빗금은 도면층 HATCH에, 자르는 선은 CUTTING_PLANE에 담습니다.', run: () => void this.showCuts() },
       { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', sep: true, run: go('view') },

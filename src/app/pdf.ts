@@ -59,15 +59,16 @@ export class Page {
   fill(rings: readonly (readonly P2[])[]): void {
     if (rings.length) this.out.push(`${rings.map((r) => r.map(([x, y], i) => `${num(x)} ${num(y)} ${i ? 'l' : 'm'}`).join('\n')).join('\n')}\nf*`);
   }
-  /** 글: at은 기준선의 왼쪽(mid면 글자의 가운데), h는 대문자 높이, most는 넘지 않을 너비(넘으면 글자를 좁힌다), up이면 왼쪽으로 눕힌다 */
-  text(s: string, at: P2, h: number, { mid = false, up = false, most = Infinity }: { mid?: boolean; up?: boolean; most?: number } = {}): void {
+  /** 글: at은 기준선의 왼쪽(mid면 글자의 가운데), h는 대문자 높이, most는 넘지 않을 너비(넘으면 글자를 좁힌다), up이면 왼쪽으로 눕히고 turn이면 그 각(라디안)만큼 돌린다 */
+  text(s: string, at: P2, h: number, { mid = false, up = false, most = Infinity, turn }: { mid?: boolean; up?: boolean; most?: number; turn?: number } = {}): void {
     if (!s) return;
     const full = textWide(s) * h;
     const wide = Math.min(full, most);
     const [dx, dy] = mid ? [-wide / 2, -h / 2] : [0, 0];
-    const [x, y] = up ? [at[0] - dy, at[1] + dx] : [at[0] + dx, at[1] + dy];
+    const [cos, sin] = turn === undefined ? (up ? [0, 1] : [1, 0]) : [Math.cos(turn), Math.sin(turn)];
+    const [x, y] = [at[0] + dx * cos! - dy * sin!, at[1] + dx * sin! + dy * cos!];
     const code = [...s].map((c) => (MORE[c] ? `\\${MORE[c]![0].toString(8)}` : '()\\'.includes(c) ? `\\${c}` : c)).join('');
-    this.out.push(`BT /F1 ${num((h * 1000) / CAP)} Tf ${num(full > wide ? (100 * wide) / full : 100)} Tz ${up ? '0 1 -1 0' : '1 0 0 1'} ${num(x)} ${num(y)} Tm (${code}) Tj ET`);
+    this.out.push(`BT /F1 ${num((h * 1000) / CAP)} Tf ${num(full > wide ? (100 * wide) / full : 100)} Tz ${[cos!, sin!, -sin!, cos!].map(num).join(' ')} ${num(x)} ${num(y)} Tm (${code}) Tj ET`);
   }
   /** 다른 쪽에 그려 둔 것(ops)을 왼쪽 아래 귀가 at에 오게 */
   place(ops: string, [x, y]: P2): void {

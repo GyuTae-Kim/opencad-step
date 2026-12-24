@@ -19,6 +19,8 @@ export interface PdfText {
   h: number;
   wide: number;
   up: boolean;
+  /** 576차: 가로도 세로도 아니면 누운 각(라디안) */
+  turn?: number;
   /** 딴 윤곽선의 글꼴로 적은 글자의 수(570차)와 종이에 놓인 그 윤곽선 · 글자마다의 왼쪽과 너비(571차 — 모두 딴 글자로 적은 글만) */
   drawn: number;
   ink?: { s: string; x: number; wide: number; at: P2[][] }[];
@@ -192,8 +194,9 @@ function marks(body: string, fonts: Fonts): PdfPage['marks'] {
       else if (token === 'Tz') word.wide = n(0) / 100;
       else if (token === 'Tm') {
         const m = [0, 1, 2, 3].map(n).join(' ');
-        if (m !== '1 0 0 1' && m !== '0 1 -1 0') throw new Error(`PDF: 글의 방향 ${m}`);
-        word.up = m !== '1 0 0 1';
+        if (n(0) !== n(3) || n(1) !== -n(2) || Math.abs(Math.hypot(n(0), n(1)) - 1) > 1e-4) throw new Error(`PDF: 글의 방향 ${m}`);
+        word.up = m === '0 1 -1 0';
+        if (!word.up && m !== '1 0 0 1') word.turn = Math.atan2(n(1), n(0));
         word.at = p(4);
       } else if (token === 'Tj') {
         const s = args[0] as string;

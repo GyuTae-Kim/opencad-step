@@ -259,6 +259,7 @@
   "tests/app/picklist.test.ts": 1750,
   "tests/app/pickunit.test.ts": 325,
   "tests/app/pitch571.test.ts": 1300,
+  "tests/app/pitchdim576.test.ts": 8950,
   "tests/app/pitchrandom571.test.ts": 8750,
   "tests/app/placecore389.test.ts": 908,
   "tests/app/placement378.test.ts": 134,

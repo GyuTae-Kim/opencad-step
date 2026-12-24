@@ -17,7 +17,7 @@ const g = globalThis as unknown as G;
 
 describe('jsdom 시험 파일 끝 시계 비우기(281차 — 공용 규칙 19번)', () => {
   it('설정이 모든 시험 파일 앞에서 읽고, 파일 끝 고리로 비운다', () => {
-    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/file-end-timers\.ts', '\.\/tests\/idle-wait\.ts'\],$/m);
+    expect(read('vite.config.ts')).toMatch(/^\s*setupFiles: \['\.\/tests\/compile-cache\.ts', '\.\/tests\/file-end-timers\.ts', '\.\/tests\/idle-wait\.ts', '\.\/tests\/fast-dom\.ts'\],$/m);
     const src = read('tests/file-end-timers.ts');
     expect(src).toMatch(/^ {2}afterAll\(\(\) => \{$/m);
     expect(src.match(/^ {2}g\.(?:setTimeout|setInterval|clearTimeout|clearInterval) = /gm)?.length).toBe(4);

@@ -61,7 +61,11 @@ const SORT_LINES: Record<string, number> = {
   // 572차: 한 규격의 줄 · 격자들과, 간격이 같은 줄들의 차례 · 한 구멍이 든 것들의 번호 차례 3 → 6
   'src/app/holetable.ts': 6,
   // 573차: 지시선을 다시 놓을 자리를 싼 것부터 — 고리마다 하나, 다른 구멍을 지나는 것들 하나(내부 — 수)
-  'src/app/holesheet.ts': 2,
+  // 576차 +2: 꺾은 지시선의 글자리를 가까운 것부터 · 꺾을 데와 글자리의 짝을 짧은 것부터(내부 — 수)
+  'src/app/holesheet.ts': 4,
+  // 576차: 피치원의 지름 치수 — 원 위의 구멍을 각 차례로 · 글자리를 싼 것부터, 도면의 피치원을 작은 것부터(내부 — 수)
+  'src/app/pitchdims.ts': 2,
+  'src/app/projectdxf.ts': 1,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,
   'src/app/overlap.ts': 1,
@@ -126,14 +130,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(155줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(160줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(155);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(160);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

@@ -266,9 +266,11 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
     real(41, 0);
     put(71, 5);
     put(72, 1);
-    put(1, d.text);
+    // 지름 기호는 AutoCAD가 치수의 그림에 적는 꼴로
+    put(1, d.text.replace('Ø', '\\U+2205'));
     put(7, 'Standard');
     if (d.upright) xyz(11, [0, 1]);
+    else if (d.turn !== undefined) xyz(11, [Math.cos(d.turn), Math.sin(d.turn)]);
     item('ENDBLK', 'AcDbBlockEnd', false);
   }
 
@@ -334,11 +336,19 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       put(2, `*D${i + 1}`);
       xyz(10, d.at);
       xyz(11, d.mid);
-      // 0 회전 · 가로 · 세로 치수 + 32 이 블록은 이 치수만 쓴다
-      put(70, 32);
+      // 0 회전 · 가로 · 세로 치수, 3 지름 치수(+ 128 글자를 따로 놓음 — 576차) + 32 이 블록은 이 치수만 쓴다
+      const round = d.turn !== undefined;
+      put(70, round ? 163 : 32);
       put(71, 5);
       real(42, d.value);
       put(3, DIM_STYLE);
+      if (round) {
+        // 10은 글에서 먼 쪽, 15는 가까운 쪽의 원 위 점. 40은 원 밖으로 늘인 길이
+        put(100, 'AcDbDiametricDimension');
+        xyz(15, d.b);
+        real(40, Math.max(0, Math.hypot(d.mid[0] - (d.a[0] + d.b[0]) / 2, d.mid[1] - (d.a[1] + d.b[1]) / 2) - d.value / 2));
+        return;
+      }
       put(100, 'AcDbAlignedDimension');
       xyz(13, d.a);
       xyz(14, d.b);
