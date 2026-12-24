@@ -9,7 +9,8 @@ import { DIM_LAYER, type DrawLayer } from './dxf';
 import { addTable, type Plan, planTable, planWidth, type Sheet, wordBox } from './holesheet';
 import { extremes, type P2, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
-import { Page, pdfFile, textWide } from './pdf';
+import { CAP, Page, pdfFile, textWide } from './pdf';
+import { type Line, Type } from './pdftext';
 import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, tally, UNIT } from './projectdxf';
 
 /** 끊긴 선의 꼴(종이 mm): 숨은 선, 중심선(긴 선 · 틈 · 짧은 선 · 틈) */
@@ -58,7 +59,9 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
   if (!loops.length) return { ...NOTHING, lines };
   const rest = spot ? [] : tablePages(full, area.w);
   const pages = 1 + rest.length;
-  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => blank(p, r, ask, scale * shrink, pages > 1 ? `${i + 1}/${pages}` : ''));
+  const type = new Type(null);
+  const name = ask.ink && type.given(ask.ink);
+  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => blank(p, r, ask, scale * shrink, pages > 1 ? `${i + 1}/${pages}` : '', type, name));
   const k = shrink / d.paper;
   const [ox, oy] = [area.x + (area.w - whole[0] * k) / 2, area.y + (area.h - whole[1] * k) / 2];
   drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k);
@@ -70,8 +73,8 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
     words(page, t.sheet, go, t.k);
   });
   const small = Math.min(Infinity, ...(d.sheet?.words[0] ? [d.sheet.words[0].h * k] : []));
-  const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}) };
-  return { text: pdfFile(sheets, ask.name), ...tally(d, lines), sheet: used };
+  const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}), ...(ask.coded ? { coded: true } : {}) };
+  return { text: pdfFile(sheets, ask.name, name && type.fonts), ...tally(d, lines), sheet: used };
 }
 
 /**
@@ -142,11 +145,12 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
     for (const l of by.get(layer.name) ?? []) {
       const segs = l.segs.map((s) => zoom(s, k, from));
       if (layer.dashed === 'CENTER') {
-        // 긴 선의 가운데가 중심선의 가운데에 오게: 구멍의 십자가 틈이 아니라 선에서 만난다
-        const [s] = segs as [Extract<Seg, { kind: 'line' }>];
-        const half = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 2;
+        // 긴 선의 가운데가 중심선의 가운데에 오게: 구멍의 십자가 틈이 아니라 선에서 만난다. 피치원은 무늬를 구멍 사이의 거리에 맞춰 늘려 구멍마다 그렇게 한다
+        const [s] = segs as [Seg];
         const turn = CHAIN.reduce((n, v) => n + v, 0);
-        page.pen(layer.weight / 100, CHAIN, (((CHAIN[0]! / 2 - half) % turn) + turn) % turn);
+        const [mid, step] = l.beat ? l.beat.map((v) => v * k) as P2 : [s.kind === 'line' ? Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 2 : 0, turn];
+        const f = step < turn / 2 ? (step * Math.round(turn / step)) / turn : step / turn / Math.round(step / turn || 1);
+        page.pen(layer.weight / 100, CHAIN.map((v) => v * f), ((((CHAIN[0]! / 2) * f - mid) % (turn * f)) + turn * f) % (turn * f));
       }
       page.stroke(segs, !!l.whole && !l.open);
     }
@@ -174,7 +178,7 @@ function words(page: Page, s: Sheet, go: (p: P2) => P2, k: number): void {
 }
 
 /** 테두리 · 표제란 · 눈금만 있는 쪽 */
-function blank(p: Paper, r: Job, ask: SheetAsk, scale: number, sheet: string): Page {
+function blank(p: Paper, r: Job, ask: SheetAsk, scale: number, sheet: string, type: Type, name: Line | undefined): Page {
   const page = new Page(p.w, p.h);
   const [x0, y0, x1, y1] = [EDGE, EDGE, p.w - EDGE, p.h - EDGE];
   const box = (a: number, b: number, c: number, e: number): void => page.stroke([{ kind: 'poly', pts: [[a, b], [c, b], [c, e], [a, e]] }], true);
@@ -202,9 +206,9 @@ function blank(p: Paper, r: Job, ask: SheetAsk, scale: number, sheet: string): P
   const room = x - from - 3;
   page.text('File', [from + 1.5, top - 1.2 - SMALL], SMALL);
   const at: P2 = [from + 1.5, y0 + 3];
-  if (ask.ink) {
-    const high = Math.min(PLAIN, room / ask.ink.wide);
-    page.fill(ask.ink.lines.map((l) => l.map(([u, v]): P2 => [at[0] + u * high, at[1] + v * high])));
+  if (name) {
+    type.draw(page, name, at, Math.min(PLAIN, (room * CAP) / name.w));
+    page.pen(THIN);
   } else page.text(ask.name, at, Math.min(PLAIN, room / textWide(ask.name)));
   // 왼쪽 아래 테두리 밖의 눈금: 인쇄한 종이를 자로 재어 축척대로 나왔는지 본다
   for (let i = 0; i <= 5; i++) page.line([x0 + i * 10, y0], [x0 + i * 10, y0 - (i % 5 ? 1.5 : 3)]);

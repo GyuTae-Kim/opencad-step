@@ -182,7 +182,7 @@ describe('564차 구멍 표와 꼬리표', () => {
 
   it('구멍이 아주 촘촘하면 글자를 줄여서라도 제 구멍 곁에 놓는다(전에는 자리를 찾아 그림 밖까지 헤맸다)', () => {
     // 간격 8 · 지름 4인 구멍 600개를 용지 한 장에: 2.5 mm 글자로는 들어가지 않는다
-    const row = { tag: 'A', seats: [], per: 1, faces: new Map(), hole: { through: true, meets: false, d: 4, depth: 6, steps: [], faces: [], mouths: [], out: [0, 0, 1] } } as unknown as HoleRow;
+    const row = { tag: 'A', seats: [], per: 1, faces: new Map(), rounds: [], hole: { through: true, meets: false, d: 4, depth: 6, steps: [], faces: [], mouths: [], out: [0, 0, 1] } } as unknown as HoleRow;
     const spots = Array.from({ length: 600 }, (_, i) => ({ tag: `A${i + 1}`, row, at: [8 + (i % 30) * 8, 8 + Math.floor(i / 30) * 8] as [number, number], r: 2 }));
     const box = [0, 0, 256, 176];
     const paper = 0.9;
@@ -212,7 +212,7 @@ describe('564차 구멍 표와 꼬리표', () => {
       through: false, meets: false, d: 10, depth: 20, approx: true, overlaps: true, bottom: 'ball', faces: [], mouths: [], out: [0, 0, 1],
       steps: [{ kind: 'bore', d: 16, depth: 5, angle: 100 }, { kind: 'sink', d: 18, angle: 90 }, { kind: 'groove', d: 12, depth: 2 }, { kind: 'key', d: 3, n: 2 }, { kind: 'key', d: 3, n: 1, depth: 12.5 }],
     };
-    const row: HoleRow = { tag: 'A', seats: [], hole, per: 1, faces: new Map() };
+    const row: HoleRow = { tag: 'A', seats: [], hole, per: 1, faces: new Map(), rounds: [] };
     const plan = planTable([{ name: '', box: [0, 0, 1, 1], spots: [{ tag: 'A1', row, at: [1, 2], r: 5 }] }], '', { places: 3, decimals: 1 }, 297);
     expect(plan.blocks).toEqual([{
       tags: [['A1', '1', '2']],
@@ -226,7 +226,7 @@ describe('564차 구멍 표와 꼬리표', () => {
     const base = { text: 'x', size: [1, 1] as [number, number], lines: [1, 0, 0] as [number, number, number], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
     const cut = { parts: 1, outer: 1, holes: 0, open: 0, gap: 0 };
     const said = (n: [number, number, number], how: 'view' | 'third' | 'section' = 'view'): string[] => projectNote({ ...base, holes: n, ...(how === 'section' ? { cut } : {}) } as never, how, 1, 'mm').notes.slice(how === 'third' ? 2 : 1);
-    expect(said([3, 0, 0])).toEqual(['구멍 3개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 속성 탭의 구멍 표·3D 번호와 같습니다.']);
+    expect(said([3, 0, 0])).toEqual(['구멍 3개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 제품 탭의 구멍 표·3D 번호와 같습니다.']);
     expect(said([0, 2, 1])).toEqual(['이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', '기울었거나 가려져 정면으로 보이지 않는 구멍 2개는 넣지 않았습니다.', '닫힌 입체가 아니거나 삼각형 면뿐인 바디 1개는 구멍을 세지 않았습니다.']);
     expect(said([0, 0, 0], 'third')).toEqual(['앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.']);
     expect(said([0, 0, 0], 'section')).toEqual(['단면에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.']);

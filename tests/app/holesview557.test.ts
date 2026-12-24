@@ -7,10 +7,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addedTo } from '../../src/app/addedto';
 import { StepApp } from '../../src/app/app';
 import { bundleStep } from '../../src/app/bundle';
-import { findHoles, type HoleRequest } from '../../src/app/holes';
+import type { HoleRequest } from '../../src/app/holes';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
 import { packSceneNormals } from '../../src/app/normals';
+import { readHoles } from '../../src/app/pitch';
 import { translate } from '../../site/i18n.mjs';
 import { asm, away, part } from '../asmText';
 import { drilled } from '../holeText';
@@ -51,7 +52,7 @@ class FakeWorker {
       this.shapes = shapes.length;
       setTimeout(() => {
         say({ id: m.id, type: 'progress', done: 0, total: shapes.length });
-        if (how === 'answer') say({ id: m.id, type: 'holes', holes: shapes.map(findHoles) });
+        if (how === 'answer') say({ id: m.id, type: 'holes', holes: shapes.map(readHoles) });
         else if (how === 'error') say({ id: m.id, type: 'error', message: 'Array buffer allocation failed' });
         else if (how === 'gone') this.onerror?.(new Event('error', { cancelable: true }));
       }, 0);
@@ -219,8 +220,8 @@ describe('557차 실제 앱: 구멍 표', () => {
     await settle();
     expect(saves).toEqual(['a-holes.csv']);
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0]!.arrayBuffer()).split('\r\n');
-    expect(text[0]).toBe('\ufeff구멍 기호,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),키 홈 길이 (mm),바닥 모양,바닥 각 (°),부품당 개수,부품 수,전체 개수,비고');
-    expect(text.slice(1)).toEqual(['A,판,판,막힘,5,8,,,,,,,,,원뿔 바닥,118.07249,1,2,2,', 'B,판,판,관통,6.6,10,11,6,,,,,,,,,2,2,4,', 'C,덮개,덮개,관통,6.6,5,,,,,,,,,,,1,1,1,', '']);
+    expect(text[0]).toBe('\ufeff구멍 기호,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),키 홈 길이 (mm),바닥 모양,바닥 각 (°),피치원 지름 (mm),피치원 구멍 수,피치원 간격 (°),피치원 빈 자리,부품당 개수,부품 수,전체 개수,비고');
+    expect(text.slice(1)).toEqual(['A,판,판,막힘,5,8,,,,,,,,,원뿔 바닥,118.07249,,,,,1,2,2,', 'B,판,판,관통,6.6,10,11,6,,,,,,,,,,,,,2,2,4,', 'C,덮개,덮개,관통,6.6,5,,,,,,,,,,,,,,,1,1,1,', '']);
     expect([...document.querySelectorAll('.toast')].map((x) => x.textContent).join()).toContain('구멍 표를 CSV로 저장했습니다.');
   });
 
@@ -241,8 +242,8 @@ describe('557차 실제 앱: 구멍 표', () => {
     await settle();
     expect(saves.at(-1)).toBe('a-hole-positions.csv');
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs.at(-1)!.arrayBuffer()).split('\r\n');
-    expect(text[0]).toBe('\ufeff구멍 번호,이름,제품 번호,부품 순번,종류,지름 (mm),깊이 (mm),X (mm),Y (mm),Z (mm),구멍 축 방향');
-    expect(text.slice(1)).toEqual(['A1,판,판,1,막힘,5,8,25,8,10,0 0 1', 'A2,판,판,2,막힘,5,8,85,8,10,0 0 1', 'B1,판,판,1,관통,6.6,10,10,15,10,0 0 1', 'B2,판,판,1,관통,6.6,10,40,15,10,0 0 1', 'B3,판,판,2,관통,6.6,10,70,15,10,0 0 1', 'B4,판,판,2,관통,6.6,10,100,15,10,0 0 1', 'C1,덮개,덮개,1,관통,6.6,5,130,15,5,0 0 1', '']);
+    expect(text[0]).toBe('\ufeff구멍 번호,이름,제품 번호,부품 순번,종류,지름 (mm),깊이 (mm),X (mm),Y (mm),Z (mm),구멍 축 방향,피치원 지름 (mm),피치원 중심 X (mm),피치원 중심 Y (mm),피치원 중심 Z (mm),비고');
+    expect(text.slice(1)).toEqual(['A1,판,판,1,막힘,5,8,25,8,10,0 0 1,,,,,', 'A2,판,판,2,막힘,5,8,85,8,10,0 0 1,,,,,', 'B1,판,판,1,관통,6.6,10,10,15,10,0 0 1,,,,,', 'B2,판,판,1,관통,6.6,10,40,15,10,0 0 1,,,,,', 'B3,판,판,2,관통,6.6,10,70,15,10,0 0 1,,,,,', 'B4,판,판,2,관통,6.6,10,100,15,10,0 0 1,,,,,', 'C1,덮개,덮개,1,관통,6.6,5,130,15,5,0 0 1,,,,,', '']);
     // 아래에서 보면 막힌 구멍의 번호는 가려지고 관통 구멍은 아래쪽 여는 자리로 옮긴다
     app.setView('bottom');
     await vi.waitFor(() => expect(tags()).toEqual(['B1', 'B2', 'B3', 'B4', 'C1']), { timeout: 10_000 });
@@ -335,6 +336,40 @@ describe('557차 실제 앱: 구멍 표', () => {
     how = 'answer';
     await find();
     expect(section()!.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('571차 피치원: 그 규격의 줄과 두 CSV에 지름 · 수 · 간격 · 중심을 적고, 단위와 언어를 따른다', async () => {
+    const w = new StepText();
+    const ring = (x: number, r: number, turns: number[], prof: ReturnType<typeof pts>): [number, number, typeof prof][] => turns.map((t) => [x + r * Math.cos((t * Math.PI) / 180), 60 + r * Math.sin((t * Math.PI) / 180), prof]);
+    const six = [0, 60, 120, 180, 240, 300];
+    const [small, large] = [pts([3, 10], [3, 0]), pts([8, 10], [8, 0])];
+    // Ø6: 같은 원 둘(지름 80). Ø16: 가운데 둘. Ø4: 지름 50에 여덟 자리 가운데 일곱
+    const flange = w.product('플랜지', [drilled(w, [240, 120, 10], [...ring(60, 40, six, small), ...ring(180, 40, six, small), [60, 60, large], [180, 60, large], ...ring(60, 25, [45, 90, 135, 180, 225, 270, 315], pts([2, 10], [2, 0]))])], w.context());
+    expect(flange).toBeTruthy();
+    await open(w.bytes());
+    await find();
+    expect(items()).toEqual([
+      '플랜지 / A. Ø4 관통 10 mm ×7 / 피치원 지름 50 mm · 7개 · 45° 간격 · 빈 자리 1 · 부품당 7개',
+      'B. Ø6 관통 10 mm ×12 / 피치원 2곳 · 지름 80 mm · 6개씩 · 60° 간격 · 부품당 12개',
+      'C. Ø16 관통 10 mm ×2 / 부품당 2개',
+    ]);
+    const spans = [...section()!.querySelectorAll('[role=listitem] span')].map((x) => plain(x.textContent)).filter((x) => /피치원|빈 자리/.test(x));
+    expect(spans).toHaveLength(3);
+    for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const x of spans) expect.soft(translate(x, lang), `${lang} ${x}`).not.toMatch(/[가-힣]/);
+    const csv = async (name: string): Promise<string[][]> => {
+      button(name, section()).click();
+      await settle();
+      return new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()).trim().split('\r\n').map((l) => l.split(','));
+    };
+    expect((await csv('구멍 표 CSV로 저장')).slice(1).map((r) => r.slice(16, 20))).toEqual([['50', '7', '45', '1'], ['80; 80', '6; 6', '60; 60', '0; 0'], ['', '', '', '']]);
+    const seats = (await csv('구멍 자리 CSV로 저장')).slice(1);
+    expect([...new Set(seats.map((r) => `${r[0]!.replace(/\d+$/, '')} ${r.slice(11).join()}`))]).toEqual(['A 50,60,60,10,', 'B 80,60,60,10,', 'B 80,180,60,10,', 'C ,,,,']);
+    app.setDisplay({ unit: 'in' });
+    await settle();
+    expect(items()[1]).toBe('B. Ø0.236 관통 0.394 in ×12 / 피치원 2곳 · 지름 3.15 in · 6개씩 · 60° 간격 · 부품당 12개');
+    expect((await csv('구멍 자리 CSV로 저장')).at(-3)!.slice(11, 14)).toEqual(['3.1496063', '7.086614', '2.362205']);
+    app.setDisplay({ unit: 'file' });
+    await settle();
   });
 
   it('연 조립에 부품 파일을 더하면 카메라 · 숨김 · 고른 것 · 겉모습 · 측정 기록이 이어진다(번호가 밀린 그물도)', async () => {

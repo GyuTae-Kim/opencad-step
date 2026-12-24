@@ -138,7 +138,7 @@ const ABBR: Record<string, [Verdict, string]> = {
   VISIBLE: ['ok', 'DXF 도면층 이름 — 풀이가 같은 글 앞(「보이는 선과 숨은 선」)'],
   TANGENT: ['ok', 'DXF 도면층 이름 — 풀이가 바로 뒤(「매끈하게 이어진 모서리」)'],
   CENTER: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「중심선 CENTER」)'],
-  // 563차: 투영도 DXF 하위 메뉴의 설명 — CENTER도 같은 글의 「중심선은 도면층 CENTER에」
+  // 563차: 투영도 DXF 하위 메뉴의 설명 — CENTER도 같은 글의 「볼트 구멍의 피치원은 도면층 CENTER에」
   DIMENSIONS: ['ok', 'DXF 도면층 이름 — 풀이가 바로 앞(「전체 치수는 도면층 DIMENSIONS에」)'],
   HOLE_TABLE: ['ok', 'DXF 도면층 이름 — 풀이가 바로 앞(「구멍 표」 항목의 「도면층은 HOLE_TABLE이고」)'],
   SECTION: ['ok', 'DXF 도면층 이름 — 풀이가 바로 앞(「자른 윤곽은 도면층 SECTION에」)'],

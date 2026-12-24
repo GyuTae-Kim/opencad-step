@@ -1,11 +1,12 @@
 /**
- * 여러 언어의 글을 PDF에 적는다(570차 — 견준 결과의 종이 comparepdf.ts). 글꼴 파일을 넣지도 내려받지도 않는다.
+ * 여러 언어의 글을 PDF에 적는다(570차 — 견준 결과의 종이 comparepdf.ts, 571차 — 투영도 PDF의 표제란 projectpdf.ts). 글꼴 파일을 넣지도 내려받지도 않는다.
  * - 라틴 글자는 뷰어가 늘 가진 Helvetica(WinAnsi)로, 그 밖(한글 · 한자 · 가나 · 기호 …)은 브라우저 글꼴로 한 글자씩 그려 딴 윤곽선(nameink.ts)을 글자마다 한 번만 담는 글꼴(Type 3)로 적는다
  * - 그 글꼴에 유니코드 표를 달아, 뷰어에서 글로 찾고 베낄 수 있다. 자모를 나눠 적은 이름(macOS)도 모아 쓴 글자로 찾는다
  * - 이어 쓰거나 오른쪽에서 쓰는 글자(아랍 · 히브리 …)가 든 줄은 그 줄을 통째로 그린다: 글자의 차례와 이어진 꼴이 화면과 같다
  */
 import type { P2 } from './outline';
-import type { Inker } from './nameink';
+import { type Inker, letters, plainOf, SHAPED } from './nameink';
+import type { Letter } from './paper';
 import { CAP, hex16, type MoreFonts, num, type Page, stream, textWide, type Tint } from './pdf';
 
 /** 줄에 섞는 것: 글이나 색 견본 */
@@ -26,8 +27,6 @@ const REST = 25;
 /** 색 견본의 너비 */
 const CHIP = 820;
 
-/** 이어 쓰거나 오른쪽에서 쓰는 글자 */
-const SHAPED = /[\u0590-\u08ff\u1800-\u18af\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 /** 낱말 사이가 아니어도 줄을 바꿀 수 있는 글자. 한글은 낱말 사이에서 바꾼다 */
 const IDEOGRAPH = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef]/u;
 const NO_START = /^[、。，．・：；？！）」』】〉》〕］｝ーヽヾゝゞ々ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ)\]}.,:;!?%°²³…”’»→]/;
@@ -35,7 +34,6 @@ const NO_END = /^[（「『【〈《〔［｛([{“‘«]/;
 /** 낱말 하나가 줄보다 길 때 먼저 바꿔 보는 자리 */
 const JOINT = /^[-_./\\,;:+]/;
 const SPACES = /\s+/g;
-const UNSEEN = /\p{Cf}/gu;
 
 interface Unit {
   /** 글로 찾을 글자(NFC) */
@@ -54,7 +52,6 @@ export interface Line {
   w: number;
 }
 
-const split = (s: string): string[] => ('Segmenter' in Intl ? Array.from(new Intl.Segmenter().segment(s), (x) => x.segment) : [...s]);
 const octal = (n: number): string => `\\${n.toString(8).padStart(3, '0')}`;
 const EMPTY: Unit = { s: '', w: 0, glyph: 0, code: '' };
 
@@ -66,7 +63,7 @@ export class Type {
 
   /** 글자를 그대로 적을 수 있는지(그리지 못하면 유니코드 번호로 적힌다) */
   knows(s: string): boolean {
-    return split(s).every((c) => {
+    return letters(s).every((c) => {
       const u = this.unit(c);
       return u.s !== u.code || u.s.length < 2;
     });
@@ -78,7 +75,7 @@ export class Type {
     for (const bits of list)
       for (const b of bits) {
         if (typeof b !== 'string' || SHAPED.test(b)) continue;
-        for (const c of split(b)) {
+        for (const c of letters(b)) {
           if (this.units.has(c)) continue;
           this.unit(c);
           if (++n % REST === 0) await pause();
@@ -91,7 +88,7 @@ export class Type {
     const bits = typeof text === 'string' ? [text] : text;
     const most = (room / h) * CAP;
     if (this.pen && bits.some((b) => typeof b === 'string' && SHAPED.test(b))) return this.whole(bits, most);
-    const all = bits.flatMap((b): Unit[] => (typeof b === 'string' ? split(b.replace(SPACES, ' ')).map((c) => this.unit(c)) : [{ ...EMPTY, w: CHIP, rgb: b.rgb }]));
+    const all = bits.flatMap((b): Unit[] => (typeof b === 'string' ? letters(b.replace(SPACES, ' ')).map((c) => this.unit(c)) : [{ ...EMPTY, w: CHIP, rgb: b.rgb }]));
     const out: Line[] = [];
     let [from, w, cut, joint] = [0, 0, 0, 0];
     for (let i = 0; i < all.length; i++) {
@@ -127,6 +124,17 @@ export class Type {
     }
     rows.push(row);
     return rows.map((s, i) => line([...(i ? [] : chips), this.unit(s)]));
+  }
+
+  /** 이미 딴 글자들(nameink.ts)의 한 줄. 글자의 자리는 앞에서부터 잰 것을 맞춰, 끝자리를 줄인 차이가 쌓이지 않는다 */
+  given(list: readonly Letter[]): Line {
+    let [x, from] = [0, 0];
+    return line(list.map(({ s, lines, wide }) => {
+      const [move, to] = [x - from / CAP, Math.round((x += wide) * CAP)];
+      const w = to - from;
+      from = to;
+      return { s, w, glyph: this.glyphs.push({ s, w, lines: lines.map((l) => l.map(([p, q]): P2 => [p + move, q])) }), code: '' };
+    }));
   }
 
   /** 한 줄로 적었을 때의 너비(mm) */
@@ -188,7 +196,7 @@ export class Type {
     return u;
   }
   private make(c: string): Unit {
-    const s = c.replace(UNSEEN, '').normalize('NFC');
+    const s = plainOf(c);
     if (!s) return EMPTY;
     if (s.length === 1) {
       const n = s.charCodeAt(0);

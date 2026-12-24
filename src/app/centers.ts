@@ -6,9 +6,11 @@
  * - 한 부품에서 축이 같은 것은 선 하나다: 단이 진 구멍과 축, 다른 구멍이 가로질러 끊은 구멍, 마주 보는 두 벽의 구멍. 바닥의 원뿔 · 둥근 바닥(중심이 축 위인 구면)까지 잇는다
  * - 축이 없는 온전한 공은 어느 쪽에서 보아도 십자, 비스듬히 본 축은 긋지 않는다. 면의 식이 없는 그물은 축을 알 수 없다
  * - 한 직선 위에서 겹치는 중심선은 하나로 잇고, 같은 자리에 그려진 직선이 있으면 그만큼 뺀다(보이는 선 · 숨은 선이 중심선보다 앞선다)
+ * - 571차: 피치원(pitch.ts) 위에 놓인 것은 십자 대신 그 원과, 원의 중심을 보는 짧은 선 하나다. 원의 중심에는 작은 십자. 원끼리 · 그려진 원과 겹치는 것은 직선과 같은 규칙이다
  */
 import { shapeKind } from '../facekind';
 import type { P2, Seg } from './outline';
+import type { Round } from './pitch';
 import type { ViewFrame } from './project';
 import type { CutNames, CutPart } from './sectioncut';
 
@@ -22,6 +24,11 @@ export interface Axle {
   r: number;
   /** 이 축을 가진 면들 */
   faces: number[];
+  /** 571차: 곡면마다의 종류 · 치수 · 범위와, 그것이 모두 같은 축끼리 나눠 갖는 번호 */
+  skins: number[][];
+  kind: number;
+  /** 온 바퀴를 감싼 곡면이 있다(장원의 둥근 끝이 아니다) */
+  whole: boolean;
 }
 
 const TURN = 2 * Math.PI;
@@ -35,7 +42,7 @@ const len = (a: readonly number[]): number => Math.hypot(a[0]!, a[1]!, a[2]!);
 const near0 = (t: number): number => t - TURN * Math.round(t / TURN);
 
 /** 거의 같은 값 묶음(값 둘)을 찾는 표: 칸의 반보다 가까운 것은 이웃 칸까지 넷만 보면 빠짐없이 나온다 */
-class Near<T> {
+export class Near<T> {
   private readonly at = new Map<string, T[]>();
   constructor(private readonly cell: number) {}
   find(x: number, y: number, same: (v: T) => boolean): T | undefined {
@@ -44,7 +51,7 @@ class Near<T> {
     for (const p of [a, i - a < 0.5 ? a - 1 : a + 1])
       for (const q of [b, j - b < 0.5 ? b - 1 : b + 1]) {
         const got = this.at.get(`${p},${q}`)?.find(same);
-        if (got) return got;
+        if (got !== undefined) return got;
       }
     return undefined;
   }
@@ -70,7 +77,7 @@ interface Line {
 }
 
 /** 부품 하나의 축들(그물 좌표) */
-export function axles({ mesh, faces: T, surf }: CutPart, names: CutNames): Axle[] {
+export function axles({ mesh, faces: T, surf }: Pick<CutPart, 'faces' | 'surf'> & { mesh: Pick<CutPart['mesh'], 'positions' | 'indices'> }, names: CutNames): Axle[] {
   const { positions: P, indices: I } = mesh;
   if (!T || !P.length) return [];
   const lo: V3 = [Infinity, Infinity, Infinity];
@@ -99,7 +106,9 @@ export function axles({ mesh, faces: T, surf }: CutPart, names: CutNames): Axle[
     const d = [a[0] * a[0], a[1] * a[1], a[0] * a[1], a[1] * a[2], a[2] * a[0]].map((v) => v * size);
     return { foot, x: q[0] + 0.61 * q[1] + 0.29 * q[2] + 0.53 * d[0]! + 0.31 * d[2]! + 0.17 * d[3]!, y: 0.37 * q[0] - 0.43 * q[1] + 0.83 * q[2] + 0.47 * d[1]! + 0.23 * d[4]! - 0.13 * d[2]! };
   };
-  const on = (o: V3, a: V3, make: boolean): Line | undefined => {
+  const on = (o: V3, d: V3, make: boolean): Line | undefined => {
+    // 나란한 축은 파일이 어느 쪽으로 적었든 한 방향으로(위 · 뒤 · 오른쪽 가운데 먼저 갈리는 것)
+    const a = up(d);
     const { foot, x, y } = spot(o, a);
     const same = (l: Line): boolean => len(cross(l.a, a)) < PARALLEL && len(sub(l.o, foot)) <= near;
     return table.find(x, y, same) ?? (make ? table.add(x, y, (lines.push({ o: foot, a, skins: [] }), lines[lines.length - 1]!)) : undefined);
@@ -180,8 +189,11 @@ export function axles({ mesh, faces: T, surf }: CutPart, names: CutNames): Axle[
             to.push(e - TURN);
           }
         }
-      if (!from.length || gapOf(from, to) > Math.PI + 1e-3 + (4 * grain) / most) continue;
-      const got = (l.got ??= { o, a, lo: Infinity, hi: -Infinity, r: 0, faces: [] });
+      const gap = from.length ? gapOf(from, to) : Infinity;
+      if (gap > Math.PI + 1e-3 + (4 * grain) / most) continue;
+      const got = (l.got ??= { o, a, lo: Infinity, hi: -Infinity, r: 0, faces: [], skins: [], kind: -1, whole: false });
+      got.whole ||= gap < 1e-3 + (4 * grain) / most;
+      got.skins.push([...sig, z0, z1]);
       got.lo = Math.min(got.lo, z0);
       got.hi = Math.max(got.hi, z1);
       got.r = Math.max(got.r, sig[0] === 0 ? sig[1]! : most);
@@ -227,9 +239,23 @@ export function axles({ mesh, faces: T, surf }: CutPart, names: CutNames): Axle[
         b.hi[k] = Math.max(b.hi[k]!, v);
       });
   }
-  for (const { o, r, lo: l, hi: h, faces } of whole.values()) if (l.every((v) => v < -0.9 * r) && h.every((v) => v > 0.9 * r)) out.push({ o, a: null, lo: 0, hi: 0, r, faces });
+  for (const { o, r, lo: l, hi: h, faces } of whole.values()) if (l.every((v) => v < -0.9 * r) && h.every((v) => v > 0.9 * r)) out.push({ o, a: null, lo: 0, hi: 0, r, faces, skins: [], kind: -1, whole: true });
+  // 치수가 같은 축끼리 번호를 나눈다(반지름 칸의 이웃까지만 본다)
+  const slack = near * 10;
+  const kinds = new Map<number, Axle[]>();
+  let count = 0;
+  for (const x of out) {
+    x.skins.sort((p, q) => p.reduce((n, v, i) => n || (Math.abs(v - q[i]!) > slack ? v - q[i]! : 0), 0));
+    const cell = Math.floor(x.r / (2 * slack));
+    const same = (y: Axle): boolean => !y.a === !x.a && y.skins.length === x.skins.length && y.skins.every((s, i) => s.every((v, k) => Math.abs(v - x.skins[i]![k]!) <= slack));
+    const had = [cell, cell - 1, cell + 1].flatMap((c) => kinds.get(c)?.find(same) ?? [])[0];
+    x.kind = had ? had.kind : count++;
+    if (!had) kinds.set(cell, [...(kinds.get(cell) ?? []), x]);
+  }
   return out;
 }
+/** 나란한 두 방향이 같은 쪽을 보게: Z · Y · X 가운데 먼저 0이 아닌 칸이 양수 */
+export const up = (a: V3): V3 => (a[[2, 1, 0].find((k) => Math.abs(a[k]!) > 1e-6) ?? 0]! < 0 ? (a.map((v) => 0 - v) as V3) : a);
 /** 둘레 구간들(시작 · 끝, 0 ~ 한 바퀴)이 덮지 않은 가장 넓은 틈: 시작과 끝을 따로 차례로 세우면 i번째 끝과 i + 1번째 시작 사이가 빈 데다 */
 function gapOf(from: readonly number[], to: readonly number[]): number {
   const s = Float64Array.from(from).sort((p, q) => p - q);
@@ -249,15 +275,34 @@ interface Row {
   /** 같은 직선에 그려진 선 */
   hide: P2[];
 }
+/** 2D 원 하나에 놓인 구간들(0 ~ 한 바퀴) */
+interface Loop {
+  c: P2;
+  r: number;
+  from: number[];
+  to: number[];
+  hide: P2[];
+  /** 놓인 것 하나의 각과, 고르게 나눈 한 칸의 각 */
+  at: number;
+  step: number;
+}
+/** 그은 피치원의 한 토막: 각 t0에서 t1까지(반시계) */
+export type Arc = Pick<Loop, 'c' | 'r' | 'at' | 'step'> & { t0: number; t1: number };
+export interface Centers {
+  lines: [P2, P2][];
+  arcs: Arc[];
+  /** 그은 피치원의 수 */
+  circles: number;
+}
 /**
  * 부품들을 frame에서 본 중심선들(투영도 project.ts와 같은 자리). over는 끝에서 더 나가는 길이(작은 구멍은 반지름의 반까지), drawn은 그 방향에서 그린 선,
- * box는 그 상자. known은 같은 형상을 여러 자리 · 여러 방향에서 다시 찾지 않게. 단면도면 cut을 준다: depth보다 앞(잘라 낸 쪽)은 빼고, 숨은 선이 없으니 잘리지도
- * 보이지도 않는 구멍의 중심선도 긋지 않는다(짝이 되는 선 없이 자른 자리 위에 떠 보인다)
+ * box는 그 상자. of는 형상마다의 축과 피치원(같은 형상을 여러 자리 · 여러 방향에서 다시 찾지 않게 부르는 쪽이 기억한다). 단면도면 cut을 준다: depth보다 앞(잘라 낸 쪽)은 빼고,
+ * 숨은 선이 없으니 잘리지도 보이지도 않는 구멍의 중심선도 긋지 않는다(짝이 되는 선 없이 자른 자리 위에 떠 보인다). 피치원도 남아 있는 이웃한 둘 사이만 긋는다
  */
-export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, names: CutNames, over: number, drawn: readonly Seg[], box: readonly number[], known: Map<unknown, Axle[]> = new Map(), cut?: { depth: number; seen: (part: CutPart, f: number) => boolean }): [P2, P2][] {
+export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, over: number, drawn: readonly Seg[], box: readonly number[], of: (part: CutPart) => { axles: readonly Axle[]; rounds: readonly Round[] }, cut?: { depth: number; seen: (part: CutPart, f: number) => boolean }): Centers {
   const depth = cut?.depth ?? Infinity;
   const size = Math.hypot(box[2]! - box[0]!, box[3]! - box[1]!);
-  if (!(size > 0)) return [];
+  if (!(size > 0)) return { lines: [], arcs: [], circles: 0 };
   const near = size * 1e-5;
   const mid: P2 = [(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2];
   const rows: Row[] = [];
@@ -281,19 +326,44 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, n
     got?.[0].from.push(got[1]);
     got?.[0].to.push(got[2]);
   };
-  for (const part of parts) {
-    const { positions, matrix, origin } = part.mesh;
-    let list = known.get(positions);
-    if (!list) known.set(positions, (list = axles(part, names)));
-    if (!list.length) continue;
+  const plus = ([x, y]: P2, w: number): void => {
+    add([x - w, y], [x + w, y]);
+    add([x, y - w], [x, y + w]);
+  };
+  const flat = (p: V3): P2 => [dot(p, X), dot(p, Y)];
+  const loops: Loop[] = [];
+  // 자리 허용 값(구멍 지름의 200분의 1)까지 어긋난 원도 이웃 칸 안에 들게
+  const ring = new Near<Loop>(size * 1e-2);
+  const loop = (c: P2, r: number, slack: number): [number, number, Loop | undefined] => {
+    const [x, y] = [c[0] - mid[0] + 0.7 * r, c[1] - mid[1] + 0.6 * r];
+    return [x, y, ring.find(x, y, (l) => Math.hypot(l.c[0] - c[0], l.c[1] - c[1]) <= slack && Math.abs(l.r - r) <= slack)];
+  };
+  /** 정면으로 보이는 피치원 하나와, 그 위에 그은 것들의 자리 · 구간 */
+  type Wheel = { c: P2; r: number; slack: number; step: number; at: P2[]; seen: P2[]; arcs: P2[] };
+  // 피치원 위의 자리들: 다른 부품(그 구멍에 꽂힌 볼트 · 맞댄 플랜지)의 축도 같은 자리면 십자가 아니라 같은 짧은 선이다
+  const spots = new Near<{ p: P2; wheels: Wheel[] }>(size * 1e-2);
+  const spot = (p: P2, slack: number): { p: P2; wheels: Wheel[] } | undefined => spots.find(p[0] - mid[0], p[1] - mid[1], (x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) <= slack);
+  const seats = parts.flatMap((part) => {
+    const { matrix, origin } = part.mesh;
+    const { axles: list, rounds } = of(part);
+    if (!list.length) return [];
     const m = matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const turn = (v: readonly number[]): V3 => [0, 1, 2].map((k) => m[k]! * v[0]! + m[k + 4]! * v[1]! + m[k + 8]! * v[2]!) as V3;
     const move = (v: V3): V3 => along(turn(origin ? along(v, origin, 1) : v), [m[12]!, m[13]!, m[14]!], 1);
     const k = Math.cbrt(Math.abs(dot(cross(turn([1, 0, 0]), turn([0, 1, 0])), turn([0, 0, 1]))));
-    const flat = (p: V3): P2 => [dot(p, X), dot(p, Y)];
+    const wheels = rounds.flatMap((q): Wheel[] => (len(cross(turn(q.a).map((v) => v / k), n)) < PARALLEL ? [{ c: flat(move(q.c)), r: q.r * k, slack: Math.max(near, q.tol * k), step: TURN / q.slots, at: q.at.map((p) => flat(move(p))), seen: [], arcs: [] }] : []));
+    for (const w of wheels)
+      for (const p of w.at) {
+        const had = spot(p, w.slack);
+        if (had) had.wheels.push(w);
+        else spots.add(p[0] - mid[0], p[1] - mid[1], { p, wheels: [w] });
+      }
+    return [{ part, list, turn, move, k, wheels }];
+  });
+  for (const { part, list, turn, move, k, wheels } of seats) {
     /** 면 f가 자르는 평면을 지나는지(위에 닿기만 해도) */
     const met = (f: number): boolean => {
-      const { indices: I } = part.mesh;
+      const { indices: I, positions } = part.mesh;
       const { triStart } = part.faces!;
       let [z0, z1] = [Infinity, -Infinity];
       for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) {
@@ -304,6 +374,21 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, n
       }
       return z0 < depth - near && z1 >= depth - near;
     };
+    /** 축을 끝에서 본 것 하나: 피치원 위면(규격이 달라도) 그 원과 중심을 보는 짧은 선, 아니면 십자 */
+    const mark = (p: P2, r: number, out: number): void => {
+      const own = spot(p, Math.max(near, r / 100))?.wheels ?? wheels.filter((w) => Math.abs(Math.hypot(p[0] - w.c[0], p[1] - w.c[1]) - w.r) <= w.slack);
+      if (!own.length) return plus(p, r + out);
+      for (const w of own) {
+        const d = Math.hypot(p[0] - w.c[0], p[1] - w.c[1]);
+        const u: P2 = [(p[0] - w.c[0]) / d, (p[1] - w.c[1]) / d];
+        // 원에 견주어 큰 구멍의 선이 원의 중심까지 가지 않게
+        const back = Math.min(r + out, Math.max(r, 0.9 * w.r));
+        add([p[0] - u[0] * back, p[1] - u[1] * back], [p[0] + u[0] * (r + out), p[1] + u[1] * (r + out)]);
+        const t = Math.atan2(u[1], u[0]);
+        w.arcs.push([t - (r + out) / w.r, t + (r + out) / w.r]);
+        w.seen.push(p);
+      }
+    };
     for (const { o, a, lo, hi, r: r0, faces } of list) {
       if (cut && !faces.some((f) => cut.seen(part, f) || met(f))) continue;
       const r = r0 * k;
@@ -312,9 +397,7 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, n
       if (!way || len(cross(way, n)) < PARALLEL) {
         const [p, q] = [lo, hi].map((t) => move(a ? along(o, a, t) : o)) as [V3, V3];
         if (Math.min(dot(p, n), dot(q, n)) - (a ? 0 : r) >= depth - near) continue;
-        const [x, y] = flat(p.map((v, i) => (v + q[i]!) / 2) as V3);
-        add([x - r - out, y], [x + r + out, y]);
-        add([x, y - r - out], [x, y + r + out]);
+        mark(flat(p.map((v, i) => (v + q[i]!) / 2) as V3), r, out);
       } else if (Math.abs(dot(way, n)) < PARALLEL) {
         const [p, q] = [lo - out / k, hi + out / k].map((t) => move(along(o, a, t))) as [V3, V3];
         if (dot(p, n) > depth + near) continue;
@@ -322,24 +405,86 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, n
       }
     }
   }
-  for (const s of rows.length ? drawn : []) {
-    const got = s.kind === 'line' ? row(s.a, s.b, false) : null;
-    got?.[0].hide.push([got[1], got[2]]);
+  for (const { c, r, slack, step, at, seen, arcs } of seats.flatMap((x) => x.wheels)) {
+    if (!seen.length) continue;
+    const turnOf = (p: P2): number => Math.atan2(p[1] - c[1], p[0] - c[0]);
+    const near2 = (l: readonly P2[], p: P2): boolean => l.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= slack);
+    const gone = cut ? at.filter((p) => !near2(seen, p)) : [];
+    if (!gone.length) arcs.push([0, TURN]);
+    else {
+      const turns = [...seen.map((p) => ({ t: turnOf(p), on: true })), ...gone.map((p) => ({ t: turnOf(p), on: false }))].sort((p, q) => p.t - q.t);
+      turns.forEach(({ t, on }, i) => {
+        const to = turns[i + 1] ?? { t: turns[0]!.t + TURN, on: turns[0]!.on };
+        if (on && to.on && seen.length > 1) arcs.push([t, to.t]);
+      });
+    }
+    const [x, y, had] = loop(c, r, slack);
+    const l = had ?? ring.add(x, y, (loops.push({ c, r, from: [], to: [], hide: [], at: turnOf(at[0]!), step }), loops[loops.length - 1]!));
+    for (const [s, e] of arcs)
+      wind(s, e, (p, q) => {
+        l.from.push(p);
+        l.to.push(q);
+      });
+    plus(c, Math.min(over, r / 2));
   }
-  const list: [P2, P2][] = [];
+  for (const s of rows.length ? drawn : []) {
+    if (s.kind === 'line') {
+      const got = row(s.a, s.b, false);
+      got?.[0].hide.push([got[1], got[2]]);
+    } else if (s.kind === 'conic' && loops.length) {
+      const r = Math.hypot(...s.u);
+      if (Math.abs(Math.hypot(...s.v) - r) > near || Math.abs(s.u[0] * s.v[0] + s.u[1] * s.v[1]) > near * r) continue;
+      const l = loop(s.c, r, near)[2];
+      const at = Math.atan2(s.u[1], s.u[0]);
+      const hand = Math.sign(s.u[0] * s.v[1] - s.u[1] * s.v[0]);
+      const [p, q] = [at + hand * s.t0, at + hand * s.t1];
+      if (l) wind(Math.min(p, q), Math.max(p, q), (...x) => l.hide.push(x));
+    }
+  }
+  const lines: [P2, P2][] = [];
   for (const { d, c, from, to, hide } of rows) {
     const at = (t: number): P2 => [mid[0] + d[0] * t - d[1] * c, mid[1] + d[1] * t + d[0] * c];
-    const gone = runsOf(hide.map((h) => h[0]), hide.map((h) => h[1]), near);
-    let j = 0;
-    for (const [start, end] of runsOf(from, to, near)) {
-      let t = start;
-      while (j < gone.length && gone[j]![1] <= t) j++;
-      for (let k = j; k < gone.length && gone[k]![0] < end; k++) {
-        if (gone[k]![0] > t + near) list.push([at(t), at(gone[k]![0])]);
-        t = gone[k]![1];
-      }
-      if (end > t + near) list.push([at(t), at(end)]);
+    for (const [s, e] of bare(from, to, hide, near)) lines.push([at(s), at(e)]);
+  }
+  const arcs: Arc[] = [];
+  let circles = 0;
+  for (const { c, r, from, to, hide, at, step } of loops) {
+    const left = bare(from, to, hide, near / r);
+    if (left.length) circles++;
+    const [first, last] = [left[0], left[left.length - 1]];
+    // 0도에서 갈린 두 토막은 하나로
+    if (left.length > 1 && first![0] <= near / r && last![1] >= TURN - near / r) {
+      last![1] = first![1] + TURN;
+      left.shift();
     }
+    for (const [t0, t1] of left) arcs.push({ c, r, at, step, ...(t1 - t0 >= TURN - near / r ? { t0: at, t1: at + TURN } : { t0, t1 }) });
+  }
+  return { lines, arcs, circles };
+}
+/** 각 s에서 e까지를 0 ~ 한 바퀴 안의 구간 하나나 둘로 */
+function wind(s: number, e: number, put: (s: number, e: number) => unknown): void {
+  if (e - s >= TURN - 1e-9) {
+    put(0, TURN);
+    return;
+  }
+  const from = s - TURN * Math.floor(s / TURN);
+  const to = from + e - s;
+  put(from, Math.min(to, TURN));
+  if (to > TURN) put(0, to - TURN);
+}
+/** 구간들을 이은 뒤 이미 그려진 자리(hide)를 뺀 것들 */
+function bare(from: readonly number[], to: readonly number[], hide: readonly P2[], near: number): P2[] {
+  const list: P2[] = [];
+  const gone = runsOf(hide.map((h) => h[0]), hide.map((h) => h[1]), near);
+  let j = 0;
+  for (const [start, end] of runsOf(from, to, near)) {
+    let t = start;
+    while (j < gone.length && gone[j]![1] <= t) j++;
+    for (let k = j; k < gone.length && gone[k]![0] < end; k++) {
+      if (gone[k]![0] > t + near) list.push([t, gone[k]![0]]);
+      t = gone[k]![1];
+    }
+    if (end > t + near) list.push([t, end]);
   }
   return list;
 }

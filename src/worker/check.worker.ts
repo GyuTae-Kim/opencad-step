@@ -2,12 +2,13 @@
  * 검사 워커: 간섭 검사(src/app/interference.ts)를 화면 밖에서 돌린다. 그물(형상 좌표·자리 변환)을 받아 결과를 돌려준다.
  * 간섭 쌍을 찾으면 먼저 보내고(pairs), 두 그물이 모두 닫힌 입체인 쌍의 겹친 부피를 광선 격자로 어림해 다시 보낸다(done — 강조 삼각형 번호는 빼고(351차),
  * src/app/overlap.ts, 쌍 차례대로 4초 한도). 진행률은 100ms에 한 번 이하로 알린다(겹친 부피를 구하는 동안은 phase 'volume').
- * 557차: 구멍 찾기(src/app/holes.ts)도 여기서 — 서로 다른 형상마다 한 번씩 찾아 형상 차례대로 결과를 돌려준다
+ * 557차: 구멍 찾기(src/app/holes.ts)도 여기서 — 서로 다른 형상마다 한 번씩 찾아 형상 차례대로 결과를 돌려준다. 571차: 구멍이 고르게 놓인 피치원(src/app/pitch.ts)까지
  */
 /// <reference lib="webworker" />
-import { findHoles, type HoleRequest, type HoleResponse } from '../app/holes';
+import type { HoleRequest, HoleResponse } from '../app/holes';
 import { findInterference, volumePair, type CheckRequest, type CheckResponse } from '../app/interference';
 import { overlapVolumes } from '../app/overlap';
+import { readHoles } from '../app/pitch';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -25,7 +26,7 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest>) => {
     if (req.type === 'holes') {
       const holes = req.shapes.map((x, i) => {
         progress(i, req.shapes.length);
-        return findHoles(x);
+        return readHoles(x);
       });
       ctx.postMessage({ id: req.id, type: 'holes', holes } satisfies HoleResponse);
       return;

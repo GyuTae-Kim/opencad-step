@@ -40,7 +40,7 @@ describe('563차 무작위 모형: 축 · 크기 · 입체의 식과 견준다',
         const s = holeShape(m, d.faces, d.edges);
         const list = s ? findHoles(s).holes : [];
         if (!list.length) continue;
-        const found = axles({ mesh: m, faces: d.faces!.tables[d.faces!.tableOf.get(m.id)!]!, edges: null }, { faces: d.faces!.kinds, edges: [] });
+        const found = axles({ mesh: m, faces: d.faces!.tables[d.faces!.tableOf.get(m.id)!]! }, { faces: d.faces!.kinds, edges: [] });
         for (const h of list) {
           sum.holes++;
           const p = h.mouths[0]!.at;

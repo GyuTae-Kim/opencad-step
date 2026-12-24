@@ -16,6 +16,7 @@
  */
 
 import { shapeKind } from '../facekind';
+import type { Round } from './pitch';
 import { Points } from './points';
 
 export interface HoleShape {
@@ -82,6 +83,8 @@ export interface HoleResult {
   skips: { why: HoleSkip; faces: number[] }[];
   /** 삼각형 · 다각형 면뿐이라 원기둥을 읽을 수 없는 형상 */
   unread?: true;
+  /** 571차: 같은 구멍이 고르게 놓인 원들(pitch.ts readHoles가 더한다. 없으면 없음) */
+  rounds?: Round[];
 }
 
 /** 검사 워커(check.worker.ts) 메시지: 서로 다른 형상들을 보내면 progress(형상 수) → holes(보낸 차례대로). 오류는 간섭 검사와 같은 꼴 */

@@ -8,22 +8,21 @@
  *   구멍이 더 가까우면 지시선을 긋는다. 많은 것이 멀리 밀리면 글자를 줄여 처음부터 다시 놓는다. 놓지 못해 빼는 것은 없다
  */
 import type { Bit, HoleNode, HoleRow, HoleSeat, HoleTable, V3 } from './holetable';
-import { endWord, holeBits, holeTable, shapeOf } from './holetable';
-import { findHoles, type Hole, type HoleResult } from './holes';
+import { endWord, holeBits, holeTable, pitchBits } from './holetable';
+import type { HoleResult } from './holes';
 import { curveOf, onConic, type P2, type Seg } from './outline';
 import type { ViewFrame } from './project';
-import type { CutNames, CutPart } from './sectioncut';
+import type { CutPart } from './sectioncut';
 
 /** 구멍 표를 넣을 때 요청에 더하는 것: 보이는 제품 나무와 그물, 길이 · 각의 소수 자리(속성 탭과 같은 자리) */
 export interface HoleAsk {
   products: HoleNode[];
-  /** 닫힌 입체인 그물들과, 제품에 이어지지 않은 그물의 이름 */
-  closed: string[];
+  /** 제품에 이어지지 않은 그물의 이름 */
   names: Record<string, string>;
   places: number;
   decimals: number;
 }
-/** 속성 탭 구멍 표의 낱말 → 도면의 글(영어 사전과 같다 — holesheet564가 지킨다) */
+/** 제품 탭 구멍 표의 낱말 → 도면의 글(영어 사전과 같다 — holesheet564가 지킨다) */
 export const WORDS: Readonly<Record<string, string>> = {
   '구멍 표': 'Hole table',
   '관통': 'Through',
@@ -40,6 +39,10 @@ export const WORDS: Readonly<Record<string, string>> = {
   '원뿔 바닥': 'Conical bottom',
   '둥근 바닥': 'Round bottom',
   '다른 꼴 바닥': 'Other bottom shape',
+  '피치원': 'Pitch circle',
+  '빈 자리': 'Empty positions',
+  '다른 구멍이 놓인 자리': 'Positions with other holes',
+  '간격에서 벗어난 구멍': 'Holes off the spacing',
 };
 /** 용지 mm: 글자 높이, 줄 높이, 칸의 여백, 그림과 표 사이 */
 const TEXT = 2.5;
@@ -71,23 +74,17 @@ export interface Found {
   sights: Sight[][];
 }
 
-/** 보이는 부품들의 구멍을 찾아 번호를 매기고(속성 탭과 같은 셈), 방향마다 축이 나란하고 여는 쪽이 보는 쪽인 것을 고른다. depth는 단면도의 자르는 깊이 */
-export function findSights(parts: readonly CutPart[], ask: HoleAsk, names: CutNames, frames: readonly ViewFrame[], depth = Infinity, progress: (done: number, total: number) => void = () => undefined): Found {
-  const closed = new Set(ask.closed);
+/** 보이는 부품들의 구멍(read — 닫힌 입체가 아니면 없다)에 번호를 매기고(속성 탭과 같은 셈), 방향마다 축이 나란하고 여는 쪽이 보는 쪽인 것을 고른다. depth는 단면도의 자르는 깊이 */
+export function findSights(parts: readonly CutPart[], ask: HoleAsk, read: (part: CutPart) => HoleResult | null | undefined, frames: readonly ViewFrame[], depth = Infinity): Found {
   const results: HoleResult[] = [];
-  const known = new Map<unknown, number>();
+  const known = new Map<HoleResult, number>();
   const of = new Map<string, number>();
-  parts.forEach(({ mesh, faces, edges }, i) => {
-    progress(i, parts.length);
-    if (!closed.has(mesh.id)) return;
-    let k = known.get(mesh.positions);
-    if (k === undefined) {
-      const s = shapeOf({ ...mesh, closed: true }, faces, edges, names.faces, names.edges);
-      if (!s) return;
-      known.set(mesh.positions, (k = results.push(findHoles(s)) - 1));
-    }
-    of.set(mesh.id, k);
-  });
+  for (const p of parts) {
+    const x = read(p);
+    if (!x) continue;
+    if (!known.has(x)) known.set(x, results.push(x) - 1);
+    of.set(p.mesh.id, known.get(x)!);
+  }
   const table = holeTable<HoleNode>({ products: ask.products, scene: { meshes: parts.map(({ mesh }) => ({ ...mesh, name: ask.names[mesh.id] })) } }, results, of, () => true, true);
   const all = table.parts.flatMap((p) => p.rows.flatMap((row) => row.seats.map((seat, i) => ({ row, seat, tag: `${row.tag}${i + 1}` }))));
   return { table, sights: frames.map((f) => all.flatMap(({ row, seat, tag }) => sight(row as HoleRow, seat, tag, f, depth) ?? [])) };
@@ -150,7 +147,7 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
   const num = (v: number, dec = ask.places): string => plain(v, dec);
   const angle = (v: number): string => `${num(v, ask.decimals)}%%d`;
   const say = (b: Bit): string => (typeof b === 'string' ? b.replace(/Ø/g, '%%c').replace(/×/g, 'x') : 'ko' in b ? WORDS[b.ko]! : 'len' in b ? num(b.len) : 'deg' in b ? (b.aside ? ` (${angle(b.deg)})` : angle(b.deg)) : String(b.n));
-  const text = (x: Hole): string[] => [[' Ø', { len: x.d }, ' ', { ko: endWord(x) }, x.approx ? ' ~ ' : ' ', { len: x.depth }] as Bit[], ...holeBits(x)].map((l) => l.map(say).join('').trim());
+  const text = ({ hole: x, rounds }: HoleRow): string[] => [[' Ø', { len: x.d }, ' ', { ko: endWord(x) }, x.approx ? ' ~ ' : ' ', { len: x.depth }] as Bit[], ...holeBits(x), ...rounds.flatMap(pitchBits)].map((l) => l.map(say).join('').trim());
   const blocks: Block[] = [];
   for (const v of views) {
     if (v.name) blocks.push({ title: v.name });
@@ -161,7 +158,7 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
       if (had) had.push(line);
       else rows.set(row, [line]);
     }
-    for (const [row, tags] of rows) blocks.push({ tags, size: text(row.hole) });
+    for (const [row, tags] of rows) blocks.push({ tags, size: text(row) });
   }
   // 단: 용지 높이를 넘으면 오른쪽에 새 단. 같은 규격이 나뉘면 설명을 다시 적는다
   const most = Math.floor((tall * 0.95) / ROW) - 3;

@@ -23,8 +23,16 @@ export interface Axis {
   to: V;
   r: number;
 }
+/** 571차: 그어야 할 피치원 하나(세계): 중심 · 축 방향 · 반지름과, 그 위에 놓인 축들의 자리(각 차례). seen이 있으면 보이는 것만 참 */
+export interface Wheel {
+  c: V;
+  a: V;
+  r: number;
+  at: V[];
+  seen?: boolean[];
+}
 /** 테두리: 이 원(r이 0이면 점, 축이 null이면 공, half면 축 쪽 반구)들의 볼록 껍질이 곧 입체의 크기다 */
-interface Ring {
+export interface Ring {
   c: V;
   a: V | null;
   r: number;
@@ -194,18 +202,43 @@ function boxOf(rings: readonly Ring[], { X, Y }: Frame): Box {
 }
 /** 용지(A3 · ANSI A)에 맞춰 뽑을 때 용지 1 mm가 도면 단위로 얼마인지 */
 export const paperOf = (w: number, h: number, inch = false): number => Number(Math.max(w / (inch ? 11 : 420), h / (inch ? 8.5 : 297)).toPrecision(2)) / (inch ? 25 : 1);
-/** 어긋나게 만든 축은 두 방향 다 아니고, 축에 나란하거나 직각인 것만 긋는다 */
-function expected(axes: readonly Axis[], { X, Y, n }: Frame, paper: number): [P2, P2][] {
+/** 어긋나게 만든 축은 두 방향 다 아니고, 축에 나란하거나 직각인 것만 긋는다. 정면으로 보이는 피치원 위의 축은 십자가 아니라 원의 중심을 보는 선 하나이고, 원의 중심에는 작은 십자 */
+function expected(axes: readonly Axis[], { X, Y, n }: Frame, paper: number, wheels: readonly Wheel[]): [P2, P2][] {
   const flat = (p: V): P2 => [dot(p, X), dot(p, Y)];
-  return axes.flatMap(({ a, from, to, r }): [P2, P2][] => {
+  const plus = ([x, y]: P2, w: number): [P2, P2][] => [[[x - w, y], [x + w, y]], [[x, y - w], [x, y + w]]];
+  const rounds = facing(wheels, n).map((w) => ({ c: flat(w.c), r: w.r, at: w.at.map(flat) }));
+  return [...rounds.flatMap((w) => plus(w.c, Math.min(3 * paper, w.r / 2))), ...axes.flatMap(({ a, from, to, r }): [P2, P2][] => {
     const over = Math.min(3 * paper, r / 2);
     if (!a || Math.abs(dot(a, n)) > 1 - 1e-12) {
       const [x, y] = flat(from);
+      const on = rounds.filter((w) => w.at.some((p) => Math.hypot(p[0] - x, p[1] - y) < 1e-6 * w.r));
+      if (on.length)
+        return on.map(({ c, r: big }): [P2, P2] => {
+          const [ux, uy] = [(x - c[0]) / big, (y - c[1]) / big];
+          const back = Math.min(r + over, Math.max(r, 0.9 * big));
+          return [[x - ux * back, y - uy * back], [x + ux * (r + over), y + uy * (r + over)]];
+        });
       return [[[x - r - over, y], [x + r + over, y]], [[x, y - r - over], [x, y + r + over]]];
     }
     return Math.abs(dot(a, n)) < 1e-9 ? [[flat(add(from, a, -over)), flat(add(to, a, over))]] : [];
+  })];
+}
+/** 정면으로 보이고 보이는 축이 하나라도 있는 피치원 */
+const facing = (wheels: readonly Wheel[], n: V): Wheel[] => wheels.filter((w) => Math.abs(dot(w.a, n)) > 1 - 1e-12 && (!w.seen || w.seen.some((v) => v)));
+/** 피치원에서 그어야 할 토막들(시작 각 · 펼친 각): 모두 보이면 온 바퀴, 아니면 보이는 이웃한 둘 사이 */
+function arcsOf(w: Wheel, { X, Y }: Frame): P2[] {
+  const flat = (p: V): P2 => [dot(p, X), dot(p, Y)];
+  const c = flat(w.c);
+  const t = w.at.map((p) => Math.atan2(flat(p)[1] - c[1], flat(p)[0] - c[0]));
+  const back = t.length > 2 && t.reduce((s, v, i) => s + ((((t[(i + 1) % t.length]! - v) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)), 0) > 2 * Math.PI + 1e-6;
+  const order = back ? [...t].reverse() : t;
+  const seen = w.seen && (back ? [...w.seen].reverse() : w.seen);
+  return order.flatMap((s, i): P2[] => {
+    const j = (i + 1) % order.length;
+    return seen && !(seen[i] && seen[j]) ? [] : [[s, turn(order[j]! - s)]];
   });
 }
+const turn = (t: number): number => ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
 /** p가 선분 l에서 near 안인지 */
 const onto = (p: P2, [a, b]: readonly [P2, P2], near: number): boolean => {
   const [ux, uy] = [b[0] - a[0], b[1] - a[1]];
@@ -221,17 +254,22 @@ export interface Count {
   dims: number;
   views: number;
   lines: number;
+  /** 571차: 견준 피치원의 자리 · 그어야 할 피치원의 수 */
+  arcs: number;
+  rounds: number;
   bad: string[];
 }
 /** 다시 읽은 DXF(그림 하나, 또는 제3각법 · 제1각법 셋)의 중심선과 치수를 답과 견준다 */
-export function compareCenters(made: Pick<Made, 'axes' | 'rings'>, dxf: Dxf, frames: readonly Frame[], how: 'view' | 'third' | 'first', inch = false, near = 0): Count {
-  const out: Count = { spots: 0, dims: 0, views: 0, lines: 0, bad: [] };
+export function compareCenters(made: Pick<Made, 'axes' | 'rings'> & { rounds?: readonly Wheel[] }, dxf: Dxf, frames: readonly Frame[], how: 'view' | 'third' | 'first', inch = false, near = 0): Count {
+  const out: Count = { spots: 0, dims: 0, views: 0, lines: 0, arcs: 0, rounds: 0, bad: [] };
   const segs = (e: DxfEntity): [P2, P2] => [e.at[0]! as P2, e.at[e.at.length - 1]! as P2];
   const drawn = dxf.entities.filter((e) => ['VISIBLE', 'TANGENT', 'HIDDEN'].includes(e.layer));
-  const center = dxf.entities.filter((e) => e.layer === 'CENTER').map(segs);
+  const center = dxf.entities.filter((e) => e.layer === 'CENTER' && e.type === 'LINE').map(segs);
+  const rounds = dxf.entities.filter((e) => e.layer === 'CENTER' && e.type !== 'LINE').map((e) => ({ c: [e.c.get(10)![0]!, e.c.get(20)![0]!] as P2, r: e.c.get(40)![0]!, at: e.at }));
+  const circles = drawn.filter((e) => e.type === 'CIRCLE' || e.type === 'ARC').map((e) => ({ c: [e.c.get(10)![0]!, e.c.get(20)![0]!] as P2, r: e.c.get(40)![0]!, at: e.at }));
+  let mineRounds = 0;
   const all = drawn.flatMap((e) => e.at);
-  const [x0, x1] = [Math.min(...all.map((p) => p[0]!)), Math.max(...all.map((p) => p[0]!))];
-  const [y0, y1] = [Math.min(...all.map((p) => p[1]!)), Math.max(...all.map((p) => p[1]!))];
+  const [x0, y0, x1, y1] = all.reduce<number[]>((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]) as Box;
   const boxes = frames.map((f) => boxOf(made.rings, f));
   const [W, H] = [0, 1].map((k) => boxes.map((b) => b[k + 2]! - b[k]!)) as [number[], number[]];
   const size = Math.hypot(x1 - x0, y1 - y0);
@@ -255,7 +293,7 @@ export function compareCenters(made: Pick<Made, 'axes' | 'rings'>, dxf: Dxf, fra
     // 세계(보는 틀) → 도면
     const go = [Math.min(h.a[0], h.b[0]) - b[0], Math.min(v.a[1], v.b[1]) - b[1]] as const;
     seats.push([b[0] + go[0], b[1] + go[1], b[2] + go[0], b[3] + go[1]]);
-    const want = expected(made.axes, f, paper).map((l) => l.map((p) => [p[0] + go[0], p[1] + go[1]]) as [P2, P2]);
+    const want = expected(made.axes, f, paper, made.rounds ?? []).map((l) => l.map((p) => [p[0] + go[0], p[1] + go[1]]) as [P2, P2]);
     const reach = 3.5 * paper;
     const mine = center.filter((l) => l.every((p) => p[0] > b[0] + go[0] - reach && p[0] < b[2] + go[0] + reach && p[1] > b[1] + go[1] - reach && p[1] < b[3] + go[1] + reach));
     out.lines += mine.length;
@@ -265,16 +303,37 @@ export function compareCenters(made: Pick<Made, 'axes' | 'rings'>, dxf: Dxf, fra
         out.spots++;
         if (![...mine, ...lines].some((q) => parallel(q, l) && onto(p, q, eps))) out.bad.push(`그림 ${i}: 중심선이 없는 자리 ${p.map((q) => q.toFixed(4)).join()}`);
       }
+    // 571차: 피치원 — 그어야 할 자리에는 그 원의 토막(또는 이미 그려진 같은 원)이, 그은 자리에는 답의 원이 있다
+    const ring = facing(made.rounds ?? [], f.n).map((w) => ({ c: [dot(w.c, f.X) + go[0], dot(w.c, f.Y) + go[1]] as P2, r: w.r, spans: arcsOf(w, f), all: !w.seen || w.seen.every((v) => v), at: w.at.filter((_, k) => !w.seen || w.seen[k]).map((p): P2 => [dot(p, f.X) + go[0], dot(p, f.Y) + go[1]]) }));
+    const same = (a: { c: P2; r: number }, b: { c: P2; r: number }): boolean => Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]) <= eps && Math.abs(a.r - b.r) <= eps;
+    const covers = (e: { c: P2; r: number; at: P2[] }, p: P2): boolean => e.at.some((q, k) => k > 0 && onto(p, [e.at[k - 1]!, q], e.r * 0.02));
+    out.rounds += ring.length;
+    for (const w of ring)
+      for (const p of w.spans.flatMap(([s, span]) => [0.02, 0.3, 0.5, 0.71, 0.98].map((k): P2 => [w.c[0] + w.r * Math.cos(s + span * k), w.c[1] + w.r * Math.sin(s + span * k)]))) {
+        out.arcs++;
+        if (![...rounds, ...circles].some((e) => same(e, w) && covers(e, p))) out.bad.push(`그림 ${i}: 피치원이 없는 자리 ${p.map((q) => q.toFixed(4)).join()}`);
+      }
+    const own = rounds.filter((e) => e.c[0] > b[0] + go[0] - eps && e.c[0] < b[2] + go[0] + eps && e.c[1] > b[1] + go[1] - eps && e.c[1] < b[3] + go[1] + eps);
+    mineRounds += own.length;
+    for (const e of own) {
+      const w = ring.filter((x) => same(e, x));
+      if (!w.length) out.bad.push(`그림 ${i}: 답에 없는 피치원 ${e.c.map((q) => q.toFixed(4)).join()} 반지름 ${e.r.toFixed(4)}`);
+      // 토막은 보이는 두 축 사이이거나 보이는 축의 곁이다
+      else if (!w.some((x) => x.all)) for (const p of e.at) if (!w.some((x) => x.spans.some(([s, span]) => turn(Math.atan2(p[1] - x.c[1], p[0] - x.c[0]) - s + 1e-6) <= span + 2e-6) || x.at.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.3 * e.r))) out.bad.push(`그림 ${i}: 가려진 데를 지나는 피치원`);
+      if (circles.some((c) => same(c, e) && c.at.length > 2 && covers(c, e.at[e.at.length >> 1]!))) out.bad.push(`그림 ${i}: 그려진 원과 겹친 피치원`);
+    }
     // 그은 자리는 모두 그어야 할 자리이고, 그려진 직선이나 다른 중심선과 겹치지 않는다
     mine.forEach((l, k) => {
       for (const p of alongLine(l)) {
         out.spots++;
         if (!want.some((q) => parallel(q, l) && onto(p, q, eps))) out.bad.push(`그림 ${i}: 답에 없는 중심선 ${p.map((q) => q.toFixed(4)).join()}`);
       }
+      // 앱은 그림 하나의 크기의 1e-5까지 같은 직선으로 친다: 세 그림의 크기로는 그 안쪽만
       const mid = alongLine(l)[4]!;
-      if ([...lines, ...mine.slice(k + 1)].some((q) => parallel(q, l) && onto(mid, q, eps * 0.1))) out.bad.push(`그림 ${i}: 겹친 중심선 ${mid.join()}`);
+      if ([...lines, ...mine.slice(k + 1)].some((q) => parallel(q, l) && onto(mid, q, size * 1.5e-6))) out.bad.push(`그림 ${i}: 겹친 중심선 ${mid.join()}`);
     });
   });
+  if (mineRounds !== rounds.length) out.bad.push(`피치원 ${rounds.length}개 가운데 ${rounds.length - mineRounds}개가 그림 밖`);
   if (out.lines !== center.length) out.bad.push(`중심선 ${center.length}개 가운데 ${center.length - out.lines}개가 그림 밖`);
   // 자리: 위(아래)에서 본 그림은 X를, 오른쪽에서 본 그림은 Z를 맞추고, 치수 그림은 어느 그림과도, 다른 치수와도 겹치지 않는다
   if (frames.length > 1) {
