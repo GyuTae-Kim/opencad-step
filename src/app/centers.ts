@@ -6,11 +6,12 @@
  * - 한 부품에서 축이 같은 것은 선 하나다: 단이 진 구멍과 축, 다른 구멍이 가로질러 끊은 구멍, 마주 보는 두 벽의 구멍. 바닥의 원뿔 · 둥근 바닥(중심이 축 위인 구면)까지 잇는다
  * - 축이 없는 온전한 공은 어느 쪽에서 보아도 십자, 비스듬히 본 축은 긋지 않는다. 면의 식이 없는 그물은 축을 알 수 없다
  * - 한 직선 위에서 겹치는 중심선은 하나로 잇고, 같은 자리에 그려진 직선이 있으면 그만큼 뺀다(보이는 선 · 숨은 선이 중심선보다 앞선다)
+ * - 572차: 고른 간격으로 늘어선 줄 · 격자(lattice.ts)는 첫 구멍에서 끝 구멍까지 이어 긋는다. 십자는 그 줄을 따라 놓인다(기운 줄이면 십자도 기운다). 줄 위에 놓인 다른 규격의 구멍도 같다
  * - 571차: 피치원(pitch.ts) 위에 놓인 것은 십자 대신 그 원과, 원의 중심을 보는 짧은 선 하나다. 원의 중심에는 작은 십자. 원끼리 · 그려진 원과 겹치는 것은 직선과 같은 규칙이다
  */
 import { shapeKind } from '../facekind';
 import type { P2, Seg } from './outline';
-import type { Round } from './pitch';
+import type { Patterns } from './pitch';
 import type { ViewFrame } from './project';
 import type { CutNames, CutPart } from './sectioncut';
 
@@ -274,6 +275,8 @@ interface Row {
   to: number[];
   /** 같은 직선에 그려진 선 */
   hide: P2[];
+  /** 이 직선에 늘어선 구멍들의 처음 · 끝과 간격 */
+  beats: { from: number; to: number; step: number }[];
 }
 /** 2D 원 하나에 놓인 구간들(0 ~ 한 바퀴) */
 interface Loop {
@@ -289,17 +292,18 @@ interface Loop {
 /** 그은 피치원의 한 토막: 각 t0에서 t1까지(반시계) */
 export type Arc = Pick<Loop, 'c' | 'r' | 'at' | 'step'> & { t0: number; t1: number };
 export interface Centers {
-  lines: [P2, P2][];
+  /** 두 끝. 늘어선 구멍들을 이은 선이면 첫 구멍까지의 거리와 간격도 */
+  lines: [a: P2, b: P2, beat?: P2][];
   arcs: Arc[];
   /** 그은 피치원의 수 */
   circles: number;
 }
 /**
  * 부품들을 frame에서 본 중심선들(투영도 project.ts와 같은 자리). over는 끝에서 더 나가는 길이(작은 구멍은 반지름의 반까지), drawn은 그 방향에서 그린 선,
- * box는 그 상자. of는 형상마다의 축과 피치원(같은 형상을 여러 자리 · 여러 방향에서 다시 찾지 않게 부르는 쪽이 기억한다). 단면도면 cut을 준다: depth보다 앞(잘라 낸 쪽)은 빼고,
- * 숨은 선이 없으니 잘리지도 보이지도 않는 구멍의 중심선도 긋지 않는다(짝이 되는 선 없이 자른 자리 위에 떠 보인다). 피치원도 남아 있는 이웃한 둘 사이만 긋는다
+ * box는 그 상자. of는 형상마다의 축과 피치원 · 줄 · 격자(같은 형상을 여러 자리 · 여러 방향에서 다시 찾지 않게 부르는 쪽이 기억한다). 단면도면 cut을 준다: depth보다 앞(잘라 낸 쪽)은 빼고,
+ * 숨은 선이 없으니 잘리지도 보이지도 않는 구멍의 중심선도 긋지 않는다(짝이 되는 선 없이 자른 자리 위에 떠 보인다). 피치원과 줄도 남아 있는 이웃한 둘 사이만 긋는다
  */
-export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, over: number, drawn: readonly Seg[], box: readonly number[], of: (part: CutPart) => { axles: readonly Axle[]; rounds: readonly Round[] }, cut?: { depth: number; seen: (part: CutPart, f: number) => boolean }): Centers {
+export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, over: number, drawn: readonly Seg[], box: readonly number[], of: (part: CutPart) => { axles: readonly Axle[] } & Patterns, cut?: { depth: number; seen: (part: CutPart, f: number) => boolean }): Centers {
   const depth = cut?.depth ?? Infinity;
   const size = Math.hypot(box[2]! - box[0]!, box[3]! - box[1]!);
   if (!(size > 0)) return { lines: [], arcs: [], circles: 0 };
@@ -316,15 +320,18 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
     const c = d[0] * (p[1] - mid[1]) - d[1] * (p[0] - mid[0]);
     const [x, y] = [c + 0.7 * size * d[1], 0.6 * c + size * d[0]];
     const same = (r: Row): boolean => Math.abs(r.c - c) <= near && Math.abs(r.d[0] * d[1] - r.d[1] * d[0]) < PARALLEL / 10;
-    const r = table.find(x, y, same) ?? (make ? table.add(x, y, (rows.push({ d, c, from: [], to: [], hide: [] }), rows[rows.length - 1]!)) : undefined);
+    const r = table.find(x, y, same) ?? (make ? table.add(x, y, (rows.push({ d, c, from: [], to: [], hide: [], beats: [] }), rows[rows.length - 1]!)) : undefined);
     if (!r) return null;
     const [s, t] = [p, q].map((v) => (v[0] - mid[0]) * r.d[0] + (v[1] - mid[1]) * r.d[1]) as P2;
     return [r, Math.min(s, t), Math.max(s, t)];
   };
-  const add = (p: P2, q: P2): void => {
+  const add = (p: P2, q: P2, step?: number): void => {
     const got = row(p, q, true);
-    got?.[0].from.push(got[1]);
-    got?.[0].to.push(got[2]);
+    if (!got) return;
+    const [r, from, to] = got;
+    r.from.push(from);
+    r.to.push(to);
+    if (step) r.beats.push({ from, to, step });
   };
   const plus = ([x, y]: P2, w: number): void => {
     add([x - w, y], [x + w, y]);
@@ -340,27 +347,39 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
   };
   /** 정면으로 보이는 피치원 하나와, 그 위에 그은 것들의 자리 · 구간 */
   type Wheel = { c: P2; r: number; slack: number; step: number; at: P2[]; seen: P2[]; arcs: P2[] };
-  // 피치원 위의 자리들: 다른 부품(그 구멍에 꽂힌 볼트 · 맞댄 플랜지)의 축도 같은 자리면 십자가 아니라 같은 짧은 선이다
-  const spots = new Near<{ p: P2; wheels: Wheel[] }>(size * 1e-2);
-  const spot = (p: P2, slack: number): { p: P2; wheels: Wheel[] } | undefined => spots.find(p[0] - mid[0], p[1] - mid[1], (x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) <= slack);
+  /** 정면으로 보이는 줄 하나: 첫 자리 o에서 u 쪽으로 l만큼, 거기 놓인 것들과 그 가운데 십자를 그은 것들 */
+  type Rail = { o: P2; u: P2; l: number; step: number; slack: number; at: P2[]; seen: P2[] };
+  const ahead = ({ o, u }: Rail, p: P2): number => (p[0] - o[0]) * u[0] + (p[1] - o[1]) * u[1];
+  const onRail = ({ o, u }: Rail, t: number): P2 => [o[0] + u[0] * t, o[1] + u[1] * t];
+  // 피치원과 줄 위의 자리들: 다른 부품(그 구멍에 꽂힌 볼트 · 맞댄 플랜지)의 축도 같은 자리면 십자가 아니라 같은 짧은 선이다(줄이면 같은 십자)
+  type Spot = { p: P2; wheels: Wheel[]; rails: Rail[] };
+  const spots = new Near<Spot>(size * 1e-2);
+  const spot = (p: P2, slack: number): Spot | undefined => spots.find(p[0] - mid[0], p[1] - mid[1], (x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) <= slack);
   const seats = parts.flatMap((part) => {
     const { matrix, origin } = part.mesh;
-    const { axles: list, rounds } = of(part);
+    const { axles: list, rounds, arrays } = of(part);
     if (!list.length) return [];
     const m = matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const turn = (v: readonly number[]): V3 => [0, 1, 2].map((k) => m[k]! * v[0]! + m[k + 4]! * v[1]! + m[k + 8]! * v[2]!) as V3;
     const move = (v: V3): V3 => along(turn(origin ? along(v, origin, 1) : v), [m[12]!, m[13]!, m[14]!], 1);
     const k = Math.cbrt(Math.abs(dot(cross(turn([1, 0, 0]), turn([0, 1, 0])), turn([0, 0, 1]))));
-    const wheels = rounds.flatMap((q): Wheel[] => (len(cross(turn(q.a).map((v) => v / k), n)) < PARALLEL ? [{ c: flat(move(q.c)), r: q.r * k, slack: Math.max(near, q.tol * k), step: TURN / q.slots, at: q.at.map((p) => flat(move(p))), seen: [], arcs: [] }] : []));
-    for (const w of wheels)
-      for (const p of w.at) {
-        const had = spot(p, w.slack);
-        if (had) had.wheels.push(w);
-        else spots.add(p[0] - mid[0], p[1] - mid[1], { p, wheels: [w] });
-      }
-    return [{ part, list, turn, move, k, wheels }];
+    const front = (a: V3): boolean => len(cross(turn(a).map((v) => v / k), n)) < PARALLEL;
+    const wheels = rounds.flatMap((q): Wheel[] => (front(q.a) ? [{ c: flat(move(q.c)), r: q.r * k, slack: Math.max(near, q.tol * k), step: TURN / q.slots, at: q.at.map((p) => flat(move(p))), seen: [], arcs: [] }] : []));
+    const rails = arrays.flatMap((q) =>
+      front(q.axis)
+        ? q.strands.map((s): Rail => {
+            const [o, e] = [flat(move(s.from)), flat(move(s.to))];
+            const l = Math.hypot(e[0] - o[0], e[1] - o[1]);
+            return { o, u: [(e[0] - o[0]) / l, (e[1] - o[1]) / l], l, step: s.step * k, slack: Math.max(near, 2 * q.tol * k), at: s.at.map((p) => flat(move(p))), seen: [] };
+          })
+        : [],
+    );
+    const put = (p: P2, slack: number): Spot => spot(p, slack) ?? spots.add(p[0] - mid[0], p[1] - mid[1], { p, wheels: [], rails: [] });
+    for (const w of wheels) for (const p of w.at) put(p, w.slack).wheels.push(w);
+    for (const q of rails) for (const p of q.at) put(p, q.slack / 2).rails.push(q);
+    return [{ part, list, turn, move, k, wheels, rails }];
   });
-  for (const { part, list, turn, move, k, wheels } of seats) {
+  for (const { part, list, turn, move, k, wheels, rails } of seats) {
     /** 면 f가 자르는 평면을 지나는지(위에 닿기만 해도) */
     const met = (f: number): boolean => {
       const { indices: I, positions } = part.mesh;
@@ -374,10 +393,28 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
       }
       return z0 < depth - near && z1 >= depth - near;
     };
-    /** 축을 끝에서 본 것 하나: 피치원 위면(규격이 달라도) 그 원과 중심을 보는 짧은 선, 아니면 십자 */
+    /** 축을 끝에서 본 것 하나: 피치원 위면(규격이 달라도) 그 원과 중심을 보는 짧은 선, 줄 위면 그 줄을 따라 놓은 십자, 아니면 십자 */
     const mark = (p: P2, r: number, out: number): void => {
-      const own = spot(p, Math.max(near, r / 100))?.wheels ?? wheels.filter((w) => Math.abs(Math.hypot(p[0] - w.c[0], p[1] - w.c[1]) - w.r) <= w.slack);
-      if (!own.length) return plus(p, r + out);
+      const had = spot(p, Math.max(near, r / 100));
+      const own = had?.wheels.length ? had.wheels : wheels.filter((w) => Math.abs(Math.hypot(p[0] - w.c[0], p[1] - w.c[1]) - w.r) <= w.slack);
+      const lined = had?.rails.length
+        ? had.rails
+        : rails.filter((q) => {
+            const t = ahead(q, p);
+            const [x, y] = onRail(q, Math.min(q.l, Math.max(0, q.step * Math.round(t / q.step))));
+            return Math.hypot(p[0] - x, p[1] - y) <= q.slack;
+          });
+      for (const q of lined) q.seen.push(p);
+      if (!own.length) {
+        for (const q of lined) add(onRail(q, ahead(q, p) - r - out), onRail(q, ahead(q, p) + r + out));
+        const [q] = lined;
+        if (!q) plus(p, r + out);
+        else if (lined.every(({ u }) => Math.abs(u[0] * q.u[1] - u[1] * q.u[0]) < PARALLEL)) {
+          const [x, y] = onRail(q, ahead(q, p));
+          add([x - q.u[1] * (r + out), y + q.u[0] * (r + out)], [x + q.u[1] * (r + out), y - q.u[0] * (r + out)]);
+        }
+        return;
+      }
       for (const w of own) {
         const d = Math.hypot(p[0] - w.c[0], p[1] - w.c[1]);
         const u: P2 = [(p[0] - w.c[0]) / d, (p[1] - w.c[1]) / d];
@@ -427,6 +464,16 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
       });
     plus(c, Math.min(over, r / 2));
   }
+  for (const q of seats.flatMap((x) => x.rails)) {
+    if (!q.seen.length) continue;
+    // 단면도에서는 남아 있는 이웃한 둘 사이만
+    const on = q.at.map((p) => !cut || q.seen.some((s) => Math.hypot(s[0] - p[0], s[1] - p[1]) <= q.slack));
+    const at = q.at.map((p) => ahead(q, p));
+    for (let i = 0, j = 0; i < at.length; i = j + 1) {
+      for (j = i; on[i] && on[j + 1]; j++);
+      if (j > i) add(onRail(q, at[i]!), onRail(q, at[j]!), q.step);
+    }
+  }
   for (const s of rows.length ? drawn : []) {
     if (s.kind === 'line') {
       const got = row(s.a, s.b, false);
@@ -441,10 +488,13 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
       if (l) wind(Math.min(p, q), Math.max(p, q), (...x) => l.hide.push(x));
     }
   }
-  const lines: [P2, P2][] = [];
-  for (const { d, c, from, to, hide } of rows) {
+  const lines: Centers['lines'] = [];
+  for (const { d, c, from, to, hide, beats } of rows) {
     const at = (t: number): P2 => [mid[0] + d[0] * t - d[1] * c, mid[1] + d[1] * t + d[0] * c];
-    for (const [s, e] of bare(from, to, hide, near)) lines.push([at(s), at(e)]);
+    for (const [s, e] of bare(from, to, hide, near)) {
+      const beat = beats.find((q) => q.from < e - near && q.to > s + near);
+      lines.push([at(s), at(e), ...(beat ? [[beat.from - s, beat.step] as P2] : [])] as Centers['lines'][number]);
+    }
   }
   const arcs: Arc[] = [];
   let circles = 0;

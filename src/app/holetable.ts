@@ -8,6 +8,7 @@
 import type { Mesh3d } from 'opencad-viewer3d/types';
 import type { EdgeIndex, FaceIndex, ProductNode } from './doc';
 import type { Hole, HoleResult, HoleShape, HoleSkip } from './holes';
+import type { LatticeShape } from './lattice';
 
 type FacePart = Pick<FaceIndex['tables'][number], 'triStart' | 'kinds' | 'params' | 'like'>;
 type EdgePart = Pick<EdgeIndex['tables'][number], 'segStart' | 'kinds' | 'params'>;
@@ -48,6 +49,8 @@ export interface HoleSeat {
   out: V3;
   /** 571차: 이 구멍이 놓인 피치원의 지름 · 중심(조립 좌표)과, 간격에서 벗어난 것인지 */
   ring?: { d: number; c: V3; off: boolean };
+  /** 572차: 이 구멍이 놓인 줄 · 격자가 그 규격의 몇째 것인지(HoleRow.arrays를 list까지 펴서 센 차례)와, 간격에서 벗어난 것인지 */
+  arrays?: { no: number; off: boolean }[];
 }
 /** 571차: 부품 하나에서 같은 피치원들(pitch.ts): 지름, 원 위의 구멍 수, 고르게 나눈 자리 수, 빈 자리 수, 다른 구멍이 놓인 자리 수, 간격에서 벗어난 구멍 수, 그런 원의 수 */
 export interface PitchRow {
@@ -58,6 +61,19 @@ export interface PitchRow {
   other: number;
   off: number;
   many: number;
+}
+/** 572차: 부품 하나의 줄 · 격자들(lattice.ts) 가운데 말이 같은 것끼리: 치수와 수가 같은 격자, 간격이 같은 한 줄(줄마다 구멍 수는 다를 수 있다) */
+export interface ArrayRow {
+  shape: LatticeShape;
+  /** 줄 수(격자는 적은 쪽), 줄을 따라 잰 간격과 줄 사이의 간격 */
+  rows: number;
+  a: number;
+  b: number;
+  gaps: number;
+  other: number;
+  off: number;
+  /** 하나하나의 한 줄 자리 수(줄마다 다르면 0)와 구멍 수, 어느 것인지 */
+  list: { cols: number; n: number; key: string }[];
 }
 export interface HoleRow {
   /** 규격 글자: A, B … Z, AA */
@@ -70,6 +86,8 @@ export interface HoleRow {
   faces: Faces;
   /** 부품 하나의 피치원들(작은 것부터) */
   rounds: PitchRow[];
+  /** 부품 하나의 줄 · 격자들(구멍이 많은 것부터) */
+  arrays: ArrayRow[];
 }
 export interface HolePart<N extends HoleNode = ProductNode> {
   node: N | null;
@@ -178,6 +196,10 @@ const settled = (s: Hole['steps']): Hole['steps'] => {
   const back = [...s].reverse();
   return bySteps(back, s) < 0 ? back : s;
 };
+const SHAPES: readonly LatticeShape[] = ['grid', 'rows', 'stagger', 'row'];
+/** 줄 · 격자 차례: 구멍이 많은 것, 격자 · 나란한 줄 · 엇갈린 줄 · 한 줄, 간격이 좁은 것, 빈 데가 적은 것 */
+const byArray = (a: ArrayRow, b: ArrayRow): number =>
+  b.list[0]!.n - a.list[0]!.n || SHAPES.indexOf(a.shape) - SHAPES.indexOf(b.shape) || less(a.a, b.a) || less(a.b, b.b) || a.rows - b.rows || a.gaps - b.gaps || a.other - b.other || a.off - b.off;
 const ENDS = ['flat', 'cone', 'ball', 'other'];
 /** 규격 차례: 지름, 관통 먼저, 깊이, 단이 적은 것 먼저, 단의 종류와 치수, 바닥 */
 const byHole = (a: Hole, b: Hole): number =>
@@ -205,7 +227,7 @@ export interface HoleNode {
 export function holeTable<N extends HoleNode = ProductNode>(d: { products: readonly N[]; scene: { meshes: readonly SeatMesh[] } }, results: readonly HoleResult[], of: ReadonlyMap<string, number>, visible: (id: string) => boolean, seats = false): HoleTable<N> {
   const t: HoleTable<N> = { parts: [], total: 0, shown: 0, hidden: 0, unread: 0, skips: [] };
   const mesh = new Map(d.scene.meshes.map((m) => [m.id, m]));
-  type Row = { hole: Hole; faces: Faces; n: number; seats: HoleSeat[]; rounds: PitchRow[] };
+  type Row = { hole: Hole; faces: Faces; n: number; seats: (HoleSeat & { keys?: { key: string; off: boolean }[] })[]; rounds: PitchRow[]; arrays: ArrayRow[] };
   /** cells: 지름 칸 → 줄들(거의 같은 지름은 이웃 칸까지 셋만 보면 나온다) */
   const parts = new Map<string, { part: HolePart<N>; at: Row[]; cells: Map<number, Row[]> }>();
   const add = (to: Faces, id: string, faces: readonly number[]): void => {
@@ -243,11 +265,14 @@ export function holeTable<N extends HoleNode = ProductNode>(d: { products: reado
     const first = !p;
     if (!p) parts.set(key, (p = { part: { node, name, pieces: 0, rows: [] }, at: [], cells: new Map() }));
     p.part.pieces++;
-    for (const { id, k, s } of on) {
-      const { holes, rounds = [] } = results[k]!;
+    for (const [body, { id, k, s }] of on.entries()) {
+      const { holes, rounds = [], arrays = [] } = results[k]!;
       /** 피치원 위의 구멍 → 놓인 자리 */
       const wheel = new Map<number, HoleSeat['ring']>();
       if (seats) for (const q of rounds) q.on.forEach((i, z) => wheel.set(i, { d: 2 * q.r * s, c: placed(mesh.get(id)!, q.c), off: z === q.off }));
+      /** 구멍 → 그것이 놓인 줄 · 격자들 */
+      const lines = new Map<number, { key: string; off: boolean }[]>();
+      if (seats) arrays.forEach((q, i) => q.on.forEach((x, z) => lines.set(x, [...(lines.get(x) ?? []), { key: `${body}/${i}`, off: q.off && z === q.on.length - 1 }])));
       const rowOf: Row[] = [];
       for (const raw of holes) {
         const hole = scaled(raw, s);
@@ -255,7 +280,7 @@ export function holeTable<N extends HoleNode = ProductNode>(d: { products: reado
         let row: Row | undefined;
         for (let c = cell - 1; !row && c <= cell + 1; c++) row = p.cells.get(c)?.find((x) => alike(x.hole, hole));
         if (!row) {
-          p.at.push((row = { hole, faces: new Map(), n: 0, seats: [], rounds: [] }));
+          p.at.push((row = { hole, faces: new Map(), n: 0, seats: [], rounds: [], arrays: [] }));
           p.cells.set(cell, [...(p.cells.get(cell) ?? []), row]);
         }
         if (first) row.n++;
@@ -263,7 +288,8 @@ export function holeTable<N extends HoleNode = ProductNode>(d: { products: reado
         add(row.faces, id, hole.faces);
         if (seats) {
           const ring = wheel.get(rowOf.length);
-          row.seats.push({ ...seatOf(mesh.get(id)!, raw, p.part.pieces, s), ...(ring ? { ring } : {}) });
+          const keys = lines.get(rowOf.length);
+          row.seats.push({ ...seatOf(mesh.get(id)!, raw, p.part.pieces, s), ...(ring ? { ring } : {}), ...(keys ? { keys } : {}) });
         }
         rowOf.push(row);
         t.total++;
@@ -276,6 +302,15 @@ export function holeTable<N extends HoleNode = ProductNode>(d: { products: reado
         if (had) had.many++;
         else to.push({ ...x, many: 1 });
       }
+      arrays.forEach(({ shape, rows, cols, a, b, n, gaps, other, off, on: list }, i) => {
+        const row = rowOf[list[0]!]!;
+        const x: ArrayRow = { shape, rows, a: a * s, b: b * s, gaps, other, off: Number(off), list: [{ cols, n, key: `${body}/${i}` }] };
+        // 간격은 자리에서 맞춘 값이라 파일 반올림만큼 다르다
+        const same = (p: number, q: number): boolean => Math.abs(p - q) <= row.hole.d * 1e-3;
+        const had = row.arrays.find((q) => q.shape === shape && q.rows === rows && same(q.a, x.a) && same(q.b, x.b) && q.gaps === gaps && q.other === other && q.off === x.off && (shape === 'row' || (q.list[0]!.n === n && q.list[0]!.cols === cols)));
+        if (had) had.list.push(x.list[0]!);
+        else row.arrays.push(x);
+      });
     }
   };
   const left = new Set(mesh.keys());
@@ -292,7 +327,13 @@ export function holeTable<N extends HoleNode = ProductNode>(d: { products: reado
   for (const { part, at } of parts.values()) {
     if (!at.length) continue;
     at.sort((a, b) => byHole(a.hole, b.hole));
-    part.rows = at.map((x) => ({ tag: holeTag(no++), hole: x.hole, per: x.n, faces: x.faces, seats: inOrder(x.seats, x.hole.d), rounds: x.rounds.sort((a, b) => a.d - b.d || a.n - b.n) }));
+    part.rows = at.map((x) => {
+      for (const q of x.arrays) q.list.sort((a, b) => b.n - a.n || b.cols - a.cols);
+      x.arrays.sort(byArray);
+      const no2 = new Map(x.arrays.flatMap((q) => q.list).map((q, i) => [q.key, i + 1]));
+      const seats = x.seats.map(({ keys, ...s }): HoleSeat => (keys ? { ...s, arrays: keys.map((q) => ({ no: no2.get(q.key)!, off: q.off })).sort((a, b) => a.no - b.no) } : s));
+      return { tag: holeTag(no++), hole: x.hole, per: x.n, faces: x.faces, seats: inOrder(seats, x.hole.d), rounds: x.rounds.sort((a, b) => a.d - b.d || a.n - b.n), arrays: x.arrays };
+    });
     t.parts.push(part);
   }
   return t;
@@ -315,11 +356,29 @@ export function holeBits(x: Hole): Bit[][] {
   if (x.bottom) out.push([{ ko: BOTTOM[x.bottom] }, ...(x.angle ? [' ', { deg: x.angle }] : [])]);
   return out;
 }
-/** 571차: 도면의 표에 적는 피치원: 「Pitch circle Ø80」 「6 x 60°」(같은 원이 둘 이상이면 그 수), 빈 자리와 간격에서 벗어난 구멍 */
-export const pitchBits = (x: PitchRow): Bit[][] => [
-  [{ ko: '피치원' }, ' Ø', { len: x.d }, ...(x.many > 1 ? [' ×', { n: x.many }] : [])],
-  [{ n: x.n }, ' × ', { deg: 360 / x.slots }],
+/** 피치원 · 줄 · 격자의 빈 자리와 다른 구멍이 놓인 자리, 간격에서 벗어난 구멍 */
+const lack = (x: { gaps: number; other: number; off: number }): Bit[][] => [
   ...(x.gaps ? [[{ ko: '빈 자리' }, ' ', { n: x.gaps }]] : []),
   ...(x.other ? [[{ ko: '다른 구멍이 놓인 자리' }, ' ', { n: x.other }]] : []),
   ...(x.off ? [[{ ko: '간격에서 벗어난 구멍' }, ' ', { n: x.off }]] : []),
 ];
+/** 571차: 도면의 표에 적는 피치원: 「Pitch circle Ø80」 「6 x 60°」(같은 원이 둘 이상이면 그 수), 빈 자리와 간격에서 벗어난 구멍 */
+export const pitchBits = (x: PitchRow): Bit[][] => [
+  [{ ko: '피치원' }, ' Ø', { len: x.d }, ...(x.many > 1 ? [' ×', { n: x.many }] : [])],
+  [{ n: x.n }, ' × ', { deg: 360 / x.slots }],
+  ...lack(x),
+];
+/** 줄 · 격자의 모양 */
+export const SHAPE: Record<LatticeShape, string> = { grid: '구멍 격자', rows: '나란한 줄', stagger: '엇갈린 줄', row: '한 줄의 구멍 수' };
+/**
+ * 572차: 도면의 표에 적는 줄 · 격자. 「5 x 25」라고 쓰면 도면에서는 25씩 다섯 칸(구멍 여섯)으로도 읽히므로 수와 간격을 나눠 적는다:
+ * 「Holes in a row 5」 「Spacing 25」, 「Hole grid 3 x 4」 「Spacing 30 x 25」(차례는 수와 같다), 「Staggered rows 5」 「Holes 23」 「Spacing 20」 「Row distance 17.3」. 같은 것이 둘이면 앞에 「2x」
+ */
+export function arrayBits({ shape, rows, a, b, list, ...x }: ArrayRow): Bit[][] {
+  const [{ n, cols }, last] = [list[0]!, list[list.length - 1]!];
+  const what: Bit[] = [...(list.length > 1 ? [{ n: list.length }, '× '] : []), { ko: SHAPE[shape] }, ' '];
+  const step: Bit[] = [{ ko: '간격' }, ' '];
+  if (shape === 'grid') return [[...what, { n: rows }, ' × ', { n: cols }], [...step, { len: b }, ' × ', { len: a }], ...lack(x)];
+  if (shape === 'row') return [[...what, ...(last.n < n ? [{ n: last.n }, '-'] : []), { n }], [...step, { len: a }], ...lack(x)];
+  return [[...what, { n: rows }], [{ ko: '구멍 수' }, ' ', { n }], [...step, { len: a }], [{ ko: '줄 사이 간격' }, ' ', { len: b }], ...lack(x)];
+}

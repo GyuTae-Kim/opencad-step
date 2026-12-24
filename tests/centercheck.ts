@@ -31,6 +31,13 @@ export interface Wheel {
   at: V[];
   seen?: boolean[];
 }
+/** 572차: 이어 그을 줄 하나(세계): 축 방향과, 처음 구멍에서 끝 구멍까지의 고른 자리들 · 거기 같은 구멍이 있는지. seen이 있으면 보이는 것만 참 */
+export interface Rail {
+  a: V;
+  slots: V[];
+  on: boolean[];
+  seen?: boolean[];
+}
 /** 테두리: 이 원(r이 0이면 점, 축이 null이면 공, half면 축 쪽 반구)들의 볼록 껍질이 곧 입체의 크기다 */
 export interface Ring {
   c: V;
@@ -202,11 +209,19 @@ function boxOf(rings: readonly Ring[], { X, Y }: Frame): Box {
 }
 /** 용지(A3 · ANSI A)에 맞춰 뽑을 때 용지 1 mm가 도면 단위로 얼마인지 */
 export const paperOf = (w: number, h: number, inch = false): number => Number(Math.max(w / (inch ? 11 : 420), h / (inch ? 8.5 : 297)).toPrecision(2)) / (inch ? 25 : 1);
-/** 어긋나게 만든 축은 두 방향 다 아니고, 축에 나란하거나 직각인 것만 긋는다. 정면으로 보이는 피치원 위의 축은 십자가 아니라 원의 중심을 보는 선 하나이고, 원의 중심에는 작은 십자 */
-function expected(axes: readonly Axis[], { X, Y, n }: Frame, paper: number, wheels: readonly Wheel[]): [P2, P2][] {
+/** 어긋나게 만든 축은 두 방향 다 아니고, 축에 나란하거나 직각인 것만 긋는다. 정면으로 보이는 피치원 위의 축은 십자가 아니라 원의 중심을 보는 선 하나이고, 원의 중심에는 작은 십자.
+ * 572차: 늘어선 줄의 자리에 놓인 축은 그 줄을 따라 기운 십자(방향이 다른 두 줄이 만나는 데면 두 줄을 따라) */
+function expected(axes: readonly Axis[], { X, Y, n }: Frame, paper: number, wheels: readonly Wheel[], rails: readonly Rail[]): [P2, P2][] {
   const flat = (p: V): P2 => [dot(p, X), dot(p, Y)];
   const plus = ([x, y]: P2, w: number): [P2, P2][] => [[[x - w, y], [x + w, y]], [[x, y - w], [x, y + w]]];
   const rounds = facing(wheels, n).map((w) => ({ c: flat(w.c), r: w.r, at: w.at.map(flat) }));
+  const rows = rails.filter((q) => Math.abs(dot(q.a, n)) > 1 - 1e-12).map((q) => {
+    const slots = q.slots.map(flat);
+    const [p, e] = [slots[0]!, slots[slots.length - 1]!];
+    const l = Math.hypot(e[0] - p[0], e[1] - p[1]);
+    return { slots, l, u: [(e[0] - p[0]) / l, (e[1] - p[1]) / l] as P2 };
+  });
+  const shift = ([x, y]: P2, [u, v]: P2, w: number): [P2, P2] => [[x - u * w, y - v * w], [x + u * w, y + v * w]];
   return [...rounds.flatMap((w) => plus(w.c, Math.min(3 * paper, w.r / 2))), ...axes.flatMap(({ a, from, to, r }): [P2, P2][] => {
     const over = Math.min(3 * paper, r / 2);
     if (!a || Math.abs(dot(a, n)) > 1 - 1e-12) {
@@ -218,11 +233,23 @@ function expected(axes: readonly Axis[], { X, Y, n }: Frame, paper: number, whee
           const back = Math.min(r + over, Math.max(r, 0.9 * big));
           return [[x - ux * back, y - uy * back], [x + ux * (r + over), y + uy * (r + over)]];
         });
+      const own = rows.filter((q) => q.slots.some((p) => Math.hypot(p[0] - x, p[1] - y) < 1e-6 * q.l));
+      if (own.length) {
+        const [{ u }] = own as [(typeof own)[number]];
+        return [...own.map((q) => shift([x, y], q.u, r + over)), ...(own.every((q) => Math.abs(q.u[0] * u[1] - q.u[1] * u[0]) < 1e-6) ? [shift([x, y], [-u[1], u[0]], r + over)] : [])];
+      }
       return [[[x - r - over, y], [x + r + over, y]], [[x, y - r - over], [x, y + r + over]]];
     }
     return Math.abs(dot(a, n)) < 1e-9 ? [[flat(add(from, a, -over)), flat(add(to, a, over))]] : [];
   })];
 }
+/** 정면으로 보이는 줄마다 그어야 할 토막: 보이는 이웃한 두 구멍 사이 */
+const joined = (rails: readonly Rail[], { X, Y, n }: Frame): [P2, P2][] =>
+  rails.flatMap(({ a, slots, on, seen }) => {
+    if (Math.abs(dot(a, n)) < 1 - 1e-12) return [];
+    const at = slots.flatMap((p, i) => (on[i] ? [{ p: [dot(p, X), dot(p, Y)] as P2, seen: !seen || seen[i]! }] : []));
+    return at.slice(1).flatMap((q, i): [P2, P2][] => (q.seen && at[i]!.seen ? [[at[i]!.p, q.p]] : []));
+  });
 /** 정면으로 보이고 보이는 축이 하나라도 있는 피치원 */
 const facing = (wheels: readonly Wheel[], n: V): Wheel[] => wheels.filter((w) => Math.abs(dot(w.a, n)) > 1 - 1e-12 && (!w.seen || w.seen.some((v) => v)));
 /** 피치원에서 그어야 할 토막들(시작 각 · 펼친 각): 모두 보이면 온 바퀴, 아니면 보이는 이웃한 둘 사이 */
@@ -257,11 +284,14 @@ export interface Count {
   /** 571차: 견준 피치원의 자리 · 그어야 할 피치원의 수 */
   arcs: number;
   rounds: number;
+  /** 572차: 그어야 할 줄의 토막 수와, 그 토막을 지나는 중심선의 수 */
+  gaps: number;
+  joins: number;
   bad: string[];
 }
 /** 다시 읽은 DXF(그림 하나, 또는 제3각법 · 제1각법 셋)의 중심선과 치수를 답과 견준다 */
-export function compareCenters(made: Pick<Made, 'axes' | 'rings'> & { rounds?: readonly Wheel[] }, dxf: Dxf, frames: readonly Frame[], how: 'view' | 'third' | 'first', inch = false, near = 0): Count {
-  const out: Count = { spots: 0, dims: 0, views: 0, lines: 0, arcs: 0, rounds: 0, bad: [] };
+export function compareCenters(made: Pick<Made, 'axes' | 'rings'> & { rounds?: readonly Wheel[]; rails?: readonly Rail[] }, dxf: Dxf, frames: readonly Frame[], how: 'view' | 'third' | 'first', inch = false, near = 0): Count {
+  const out: Count = { spots: 0, dims: 0, views: 0, lines: 0, arcs: 0, rounds: 0, gaps: 0, joins: 0, bad: [] };
   const segs = (e: DxfEntity): [P2, P2] => [e.at[0]! as P2, e.at[e.at.length - 1]! as P2];
   const drawn = dxf.entities.filter((e) => ['VISIBLE', 'TANGENT', 'HIDDEN'].includes(e.layer));
   const center = dxf.entities.filter((e) => e.layer === 'CENTER' && e.type === 'LINE').map(segs);
@@ -293,10 +323,15 @@ export function compareCenters(made: Pick<Made, 'axes' | 'rings'> & { rounds?: r
     // 세계(보는 틀) → 도면
     const go = [Math.min(h.a[0], h.b[0]) - b[0], Math.min(v.a[1], v.b[1]) - b[1]] as const;
     seats.push([b[0] + go[0], b[1] + go[1], b[2] + go[0], b[3] + go[1]]);
-    const want = expected(made.axes, f, paper, made.rounds ?? []).map((l) => l.map((p) => [p[0] + go[0], p[1] + go[1]]) as [P2, P2]);
+    const put = (l: readonly [P2, P2]): [P2, P2] => l.map((p) => [p[0] + go[0], p[1] + go[1]]) as [P2, P2];
+    const rows = joined(made.rails ?? [], f).map(put);
+    const want = [...expected(made.axes, f, paper, made.rounds ?? [], made.rails ?? []).map(put), ...rows];
     const reach = 3.5 * paper;
     const mine = center.filter((l) => l.every((p) => p[0] > b[0] + go[0] - reach && p[0] < b[2] + go[0] + reach && p[1] > b[1] + go[1] - reach && p[1] < b[3] + go[1] + reach));
     out.lines += mine.length;
+    out.gaps += rows.length;
+    // 앱이 세는 것: 줄의 어느 토막이라도 덮는 중심선
+    out.joins += mine.filter((l) => rows.some((q) => parallel(q, l) && [0.01, 0.2, 0.35, 0.5, 0.65, 0.8, 0.99].some((t) => onto([q[0][0] + (q[1][0] - q[0][0]) * t, q[0][1] + (q[1][1] - q[0][1]) * t], l, Math.min(eps, size * 5e-5))))).length;
     // 그어야 할 자리에는 중심선이나 이미 그려진 직선이 있다
     for (const l of want)
       for (const p of alongLine(l)) {

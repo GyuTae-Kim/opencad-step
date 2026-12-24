@@ -339,6 +339,11 @@ export function tagsOf(d: Loaded): Map<string, V[]> {
   const t = holeTable(d, kinds.map((k) => findHoles(holeShape(d.scene.meshes.find((m) => m.positions === k)!, d.faces, d.edges)!)), of, () => true, true);
   return new Map(t.parts.flatMap((p) => p.rows.flatMap((r) => r.seats.map((s, i): [string, V[]] => [`${r.tag}${i + 1}`, s.at]))));
 }
+/** 그 구멍의 치수만. 572차: 칸이 고르게 채워지면 뒤에 붙는 줄 · 격자의 글은 latticecheck.ts가 견준다 */
+const sized = (size: readonly string[]): string => {
+  const k = size.findIndex((x) => /^(?:\d+x )?(?:Holes in a row|Hole grid|Parallel rows|Staggered rows) \d/.test(x));
+  return size.slice(0, k < 0 ? size.length : k).join();
+};
 export interface Tally {
   models: number;
   /** 표에 있어야 하고 있는 구멍, 없어야 하고 없는 구멍, 여는 자리 둘레가 4분의 1쯤 보여 견주지 않은 구멍 */
@@ -387,7 +392,7 @@ export function compareHoles(seed: number, how: 'third' | 'first' | 'view' | 'se
     }
     for (const w of want) {
       const [x, y] = [dot(w.at, X) - from![0], dot(w.at, Y) - from![1]] as [number, number];
-      const got = from && mine.find((l) => left.has(l) && Math.hypot(l.x - x, l.y - y) < tol * 2 && l.size.join() === w.drill.size.join());
+      const got = from && mine.find((l) => left.has(l) && Math.hypot(l.x - x, l.y - y) < tol * 2 && sized(l.size) === w.drill.size.join());
       if (w.state === 'unsure') {
         sum.unsure++;
         if (got) left.delete(got);

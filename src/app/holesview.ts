@@ -4,6 +4,7 @@
  *
  * 세는 것은 지금 보이는 바디다(「이것만 보기」도 보이기다) — 숨기거나 보이면 패널이 다시 그릴 때 저절로 맞는다. 숨긴 수와 세지 않은 자리를 표가 말한다
  *
+ * 572차: 같은 구멍이 고른 간격으로 한 줄이나 격자로 늘어섰으면(lattice.ts) 그 수와 간격도. 간격이 같은 줄은 한데 묶어 줄이 많은 판에서도 길어지지 않는다
  * 571차: 같은 구멍이 원 위에 고르게 놓였으면(피치원 — pitch.ts) 그 규격의 줄과 두 CSV에 지름 · 수 · 간격 · 중심을 적는다
  * 560차: 규격마다 글자(A · B …), 그 규격의 구멍마다 번호(A1 · A2 …)를 붙여 3D의 여는 자리에 보이고 자리 CSV에 같은 번호로 적는다. 화면에는 겹치지 않고 가리지 않은 것만 그린다
  */
@@ -14,7 +15,7 @@ import type { StepDoc } from './doc';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
 import type { Hole, HoleRequest, HoleResponse, HoleResult, HoleShape, HoleSkip } from './holes';
-import { BOTTOM, endWord, type Faces, holeBits, type HolePart, type HoleRow, type HoleSeat, holeShape, type HoleTable, holeTable, moved, type PitchRow } from './holetable';
+import { type ArrayRow, BOTTOM, endWord, type Faces, holeBits, type HolePart, type HoleRow, type HoleSeat, holeShape, type HoleTable, holeTable, moved, type PitchRow, SHAPE } from './holetable';
 import { markPair, type PanelHost } from './panel';
 import { growList, pairKeys } from './panelview';
 import { errorText, failReason } from './protocol';
@@ -50,15 +51,15 @@ const partName = (p: HolePart, label: (ko: string) => string): string => {
 /** 화면 꺾은선에서 읽은 값은 float32 끝자리를 뺀다 */
 const figure = (v: number, f: Pick<Fmt, 'factor'>, approx: boolean): number => Number((v * f.factor).toPrecision(approx ? 6 : 12));
 
-/** 560차: 구멍마다 한 줄 — 자리 번호(3D에 보이는 것과 같다)와 여는 쪽 가운데의 조립 좌표 · 밖으로 나가는 방향. 571차: 피치원 위의 구멍이면 그 지름과 중심 */
+/** 560차: 구멍마다 한 줄 — 자리 번호(3D에 보이는 것과 같다)와 여는 쪽 가운데의 조립 좌표 · 밖으로 나가는 방향. 571차: 피치원 위의 구멍이면 그 지름과 중심. 572차: 줄 · 격자에 놓인 구멍이면 구멍 표 CSV의 그 규격에 적힌 차례로 몇째 것인지 */
 export function seatRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = (ko: string): string => `${label(ko)}${f.unit ? ` (${f.unit})` : ''}`;
-  const rows: (string | number)[][] = [[label('구멍 번호'), label('이름'), label('제품 번호'), label('부품 순번'), label('종류'), u('지름'), u('깊이'), u('X'), u('Y'), u('Z'), label('구멍 축 방향'), u('피치원 지름'), u('피치원 중심 X'), u('피치원 중심 Y'), u('피치원 중심 Z'), label('비고')]];
+  const rows: (string | number)[][] = [[label('구멍 번호'), label('이름'), label('제품 번호'), label('부품 순번'), label('종류'), u('지름'), u('깊이'), u('X'), u('Y'), u('Z'), label('구멍 축 방향'), u('피치원 지름'), u('피치원 중심 X'), u('피치원 중심 Y'), u('피치원 중심 Z'), label('줄·격자 번호'), label('비고')]];
   const place = (p: readonly number[]): number[] => p.map((v) => Number((v * f.factor).toFixed(6)) + 0);
   for (const p of t.parts)
     for (const { tag, hole: x, seats } of p.rows)
       seats.forEach((s, i) =>
-        rows.push([`${tag}${i + 1}`, partName(p, label), p.node?.productId ?? '', s.piece, label(endWord(x)), figure(x.d, f, x.approx), figure(x.depth, f, x.approx), ...place(s.at[0]!), s.out.map((v) => Number(v.toFixed(9)) + 0).join(' '), ...(s.ring ? [figure(s.ring.d, f, x.approx), ...place(s.ring.c)] : ['', '', '', '']), s.ring?.off ? label('간격에서 벗어난 구멍') : '']),
+        rows.push([`${tag}${i + 1}`, partName(p, label), p.node?.productId ?? '', s.piece, label(endWord(x)), figure(x.d, f, x.approx), figure(x.depth, f, x.approx), ...place(s.at[0]!), s.out.map((v) => Number(v.toFixed(9)) + 0).join(' '), ...(s.ring ? [figure(s.ring.d, f, x.approx), ...place(s.ring.c)] : ['', '', '', '']), (s.arrays ?? []).length > 1 ? s.arrays!.map((q) => q.no).join('; ') : (s.arrays?.[0]?.no ?? ''), s.ring?.off || s.arrays?.some((q) => q.off) ? label('간격에서 벗어난 구멍') : '']),
       );
   return rows;
 }
@@ -67,10 +68,10 @@ export function seatRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
 export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (ko: string) => string = (x) => x): (string | number)[][] {
   const u = (ko: string): string => `${label(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const rows: (string | number)[][] = [
-    [label('구멍 기호'), label('이름'), label('제품 번호'), label('종류'), u('지름'), u('깊이'), u('카운터보어 지름'), u('카운터보어 깊이'), u('접시 자리 지름'), `${label('접시 자리 각')} (°)`, u('안쪽 홈 지름'), u('안쪽 홈 너비'), u('키 홈 폭'), u('키 홈 길이'), label('바닥 모양'), `${label('바닥 각')} (°)`, u('피치원 지름'), label('피치원 구멍 수'), `${label('피치원 간격')} (°)`, label('피치원 빈 자리'), label('부품당 개수'), label('부품 수'), label('전체 개수'), label('비고')],
+    [label('구멍 기호'), label('이름'), label('제품 번호'), label('종류'), u('지름'), u('깊이'), u('카운터보어 지름'), u('카운터보어 깊이'), u('접시 자리 지름'), `${label('접시 자리 각')} (°)`, u('안쪽 홈 지름'), u('안쪽 홈 너비'), u('키 홈 폭'), u('키 홈 길이'), label('바닥 모양'), `${label('바닥 각')} (°)`, u('피치원 지름'), label('피치원 구멍 수'), `${label('피치원 간격')} (°)`, label('피치원 빈 자리'), label('줄·격자 종류'), label('줄 수'), label('한 줄의 자리 수'), label('줄·격자 구멍 수'), u('줄·격자 간격'), u('줄 사이 간격'), label('줄·격자 빈 자리'), label('부품당 개수'), label('부품 수'), label('전체 개수'), label('비고')],
   ];
   for (const p of t.parts) {
-    for (const { tag, hole: x, per, rounds } of p.rows) {
+    for (const { tag, hole: x, per, rounds, arrays } of p.rows) {
       const n = (v: number): number => figure(v, f, x.approx);
       const deg = (v: number): number => Number(v.toPrecision(8));
       const of = (kind: string, get: (s: Hole['steps'][number]) => number | undefined): string | number => {
@@ -81,6 +82,11 @@ export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
       const round = (get: (q: PitchRow) => number): string | number => {
         const all = rounds.flatMap((q) => Array<number>(q.many).fill(get(q)));
         return all.length > 1 ? all.join('; ') : (all[0] ?? '');
+      };
+      /** 줄 · 격자도 하나씩(값이 없는 것은 빈칸으로 두어 차례를 맞춘다) */
+      const line = (get: (q: ArrayRow, one: ArrayRow['list'][number]) => string | number): string | number => {
+        const all = arrays.flatMap((q) => q.list.map((one) => get(q, one)));
+        return all.length > 1 && all.some((v) => v !== '') ? all.join('; ') : (all[0] ?? '');
       };
       rows.push([
         tag,
@@ -103,10 +109,17 @@ export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
         round((q) => q.n),
         round((q) => deg(360 / q.slots)),
         round((q) => q.gaps),
+        line((q) => label(q.shape === 'row' ? '한 줄' : SHAPE[q.shape])),
+        line((q) => q.rows),
+        line((_, { cols }) => cols || ''),
+        line((_, one) => one.n),
+        line((q) => n(q.a)),
+        line((q) => (q.b ? n(q.b) : '')),
+        line((q) => q.gaps),
         per,
         p.pieces,
         per * p.pieces,
-        [x.overlaps && '다른 구멍과 겹침', x.approx && '근삿값', rounds.some((q) => q.other) && '다른 구멍이 놓인 자리', rounds.some((q) => q.off) && '간격에서 벗어난 구멍'].flatMap((s) => (s ? [label(s)] : [])).join('; '),
+        [x.overlaps && '다른 구멍과 겹침', x.approx && '근삿값', [...rounds, ...arrays].some((q) => q.other) && '다른 구멍이 놓인 자리', [...rounds, ...arrays].some((q) => q.off) && '간격에서 벗어난 구멍'].flatMap((s) => (s ? [label(s)] : [])).join('; '),
       ]);
     }
   }
@@ -321,17 +334,27 @@ const details = (x: Hole, f: Fmt): (Node | string)[][] =>
     return out;
   });
 
+/** 피치원 · 줄 · 격자의 빈 자리와 다른 구멍이 놓인 자리, 간격에서 벗어난 구멍의 글 */
+const lacks = (x: { gaps: number; other: number; off: number }): (Node | string)[][] =>
+  ([['빈 자리', x.gaps], ['다른 구멍이 놓인 자리', x.other], ['간격에서 벗어난 구멍', x.off]] as const).flatMap(([ko, n]) => (n ? [[h('span', {}, ko), ` ${fmtCount(n)}`]] : []));
 /** 571차: 피치원 하나하나의 글(치수가 같은 것은 몇 곳인지로) */
 const circles = (l: readonly PitchRow[], f: Fmt): (Node | string)[][] =>
-  l.flatMap(({ d, n, slots, gaps, other, off, many }) => {
+  l.flatMap(({ d, n, slots, many, ...rest }) => {
     const [size, step] = [f.len(d), f.deg(360 / slots)];
     return [
       [h('span', {}, many > 1 ? `피치원 ${fmtCount(many)}곳 · 지름 ${size} · ${fmtCount(n)}개씩 · ${step} 간격` : `피치원 지름 ${size} · ${fmtCount(n)}개 · ${step} 간격`)],
-      ...(gaps ? [[h('span', {}, '빈 자리'), ` ${fmtCount(gaps)}`]] : []),
-      ...(other ? [[h('span', {}, '다른 구멍이 놓인 자리'), ` ${fmtCount(other)}`]] : []),
-      ...(off ? [[h('span', {}, '간격에서 벗어난 구멍'), ` ${fmtCount(off)}`]] : []),
+      ...lacks(rest),
     ];
   });
+/** 572차: 줄 · 격자의 글. 「격자 3 × 4 · 30 × 25 mm 간격」의 두 수와 두 간격은 같은 차례다 */
+export function arrayWords({ shape, rows, a, b, list }: ArrayRow, f: Fmt): string {
+  const [{ n, cols }, least, many] = [list[0]!, list[list.length - 1]!.n, list.length];
+  const [step, apart] = [f.len(a), f.len(b)];
+  if (shape === 'grid') return `${many > 1 ? `격자 ${fmtCount(many)}곳 ·` : '격자'} ${fmtCount(rows)} × ${fmtCount(cols)} · ${f.lenNum(b)} × ${step} 간격`;
+  if (shape !== 'row') return `${shape === 'rows' ? '나란한' : '엇갈린'} ${fmtCount(rows)}줄 · ${many > 1 ? `${fmtCount(many)}곳 · ${fmtCount(n)}개씩` : `모두 ${fmtCount(n)}개`} · ${step} 간격 · 줄 사이 ${apart}`;
+  return many > 1 ? `${fmtCount(many)}줄 · ${least < n ? `${fmtCount(least)}~` : ''}${fmtCount(n)}개씩 · ${step} 간격` : `한 줄 · ${fmtCount(n)}개 · ${step} 간격`;
+}
+const spacings = (l: readonly ArrayRow[], f: Fmt): (Node | string)[][] => l.flatMap((q) => [[h('span', {}, arrayWords(q, f))], ...lacks(q)]);
 
 function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
   const st = states.get(d);
@@ -381,7 +404,7 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
         [`${r.tag}. Ø${f.lenNum(x.d)} `, ...words(endWord(x)), ` ${x.approx ? '≈ ' : ''}${f.len(x.depth)}`],
         `×${fmtCount(r.per * p.pieces)}`,
         r.faces,
-        [...[...details(x, f), ...circles(r.rounds, f)].flatMap((q) => [...q, ' · ']), h('span', {}, `부품당 ${fmtCount(r.per)}개`), ...(p.pieces > 1 ? [' · ', h('span', {}, `부품 ${fmtCount(p.pieces)}개`)] : [])],
+        [...[...details(x, f), ...circles(r.rounds, f), ...spacings(r.arrays, f)].flatMap((q) => [...q, ' · ']), h('span', {}, `부품당 ${fmtCount(r.per)}개`), ...(p.pieces > 1 ? [' · ', h('span', {}, `부품 ${fmtCount(p.pieces)}개`)] : [])],
       );
       if (!i) {
         const l = p.node ? nodeLabel(p.node).name : p.name;
