@@ -99,6 +99,9 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/bundle.ts': 1,
       // 563차: 투영도 중심선 — 지난 가림 토막 건너뛰기(배열 길이로 끝남)
       'src/app/centers.ts': 1,
+      // 575차: 꺾은 자리에서 앞뒤 중심선을 짝짓기, 꺾는 자리를 고를 때 다른 평면에도 있는 자리 · 틈 앞의 자리 건너뛰기(셋 다 배열 길이로 끝남)
+      'src/app/cutbend.ts': 1,
+      'src/app/cutturn.ts': 2,
       'src/app/dom.ts': 1,
       'src/app/edges.ts': 2,
       'src/app/exactbound.ts': 1,

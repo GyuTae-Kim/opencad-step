@@ -49,6 +49,8 @@ export interface Slice {
   name: string;
   n: readonly number[];
   offset: number;
+  /** 꺾인 단면(575차): way 쪽으로 가며 at에서 offset의 평면으로 옮긴다(at이 작은 것부터) */
+  steps?: { way: readonly number[]; turns: readonly { at: number; offset: number }[] };
 }
 /** 그림 하나: 틀 · 상자 · 치수를 놓을 쪽과 그 치수를 재는 점들(치수를 넣지 않으면 없다) */
 export interface Slot {
@@ -56,11 +58,12 @@ export interface Slot {
   box: readonly number[];
   dims?: { sides: Sides; ends: readonly P2[] };
 }
-/** 자르는 선 하나(놓인 그림의 좌표). line은 두 굵은 선 사이 */
+/** 자르는 선 하나(놓인 그림의 좌표). line은 두 굵은 선 사이, bends는 그사이에서 직각으로 꺾이는 점들(차례대로 — 575차) */
 export interface Mark {
   view: number;
   name: string;
   line: [P2, P2];
+  bends?: P2[];
   strokes: [P2, P2][];
   tips: [P2, P2, P2][];
   words: Words[];
@@ -123,6 +126,8 @@ interface Trace {
   arrow: P2;
   t: P2;
   ends: [P2, P2];
+  /** 꺾이는 점들(ends[0]에서 ends[1] 쪽으로) */
+  bends: P2[];
 }
 function traceOf({ X, Y, n }: ViewFrame, box: readonly number[], c: Slice): Trace | null {
   if (Math.abs(dot(c.n, n)) > EDGE_ON) return null;
@@ -130,22 +135,48 @@ function traceOf({ X, Y, n }: ViewFrame, box: readonly number[], c: Slice): Trac
   const l = Math.hypot(...m);
   // 거의 축과 나란한 것의 찌꺼기를 지운다
   const [x, y] = m.map((v) => (Math.abs(v) < 1e-12 * l ? 0 : v / l)) as P2;
-  const d = c.offset / l;
   const t: P2 = [y === 0 ? 0 : -y, x];
   const slack = Math.max(box[2]! - box[0]!, box[3]! - box[1]!) * 1e-6;
-  const o: P2 = [x * d, y * d];
-  let [lo, hi] = [-Infinity, Infinity];
-  for (const k of [0, 1] as const) {
-    const [a, b] = [box[k]! - slack - o[k], box[k + 2]! + slack - o[k]];
-    if (t[k] === 0) {
-      if (a > 0 || b < 0) return null;
-      continue;
+  const foot = (offset: number): P2 => {
+    const d = offset / l;
+    return [x * d, y * d];
+  };
+  /** 그 평면의 선이 상자를 지나는 구간 */
+  const chord = (o: P2): P2 | null => {
+    let [lo, hi] = [-Infinity, Infinity];
+    for (const k of [0, 1] as const) {
+      const [a, b] = [box[k]! - slack - o[k], box[k + 2]! + slack - o[k]];
+      if (t[k] === 0) {
+        if (a > 0 || b < 0) return null;
+        continue;
+      }
+      lo = Math.max(lo, Math.min(a / t[k], b / t[k]));
+      hi = Math.min(hi, Math.max(a / t[k], b / t[k]));
     }
-    lo = Math.max(lo, Math.min(a / t[k], b / t[k]));
-    hi = Math.min(hi, Math.max(a / t[k], b / t[k]));
+    return [lo, hi];
+  };
+  const arrow: P2 = [x === 0 ? 0 : -x, y === 0 ? 0 : -y];
+  if (c.steps) {
+    // 꺾는 벽까지 선으로 보이는 그림에만. 평면의 차례와 자리를 선의 방향 t로 다시 적는다
+    const { way, turns } = c.steps;
+    if (Math.abs(dot(way, n)) > EDGE_ON) return null;
+    const s = Math.sign(dot(way, X) * t[0] + dot(way, Y) * t[1]);
+    const feet = [c.offset, ...turns.map((q) => q.offset)].map(foot);
+    const at = turns.map((q) => q.at * s);
+    if (s < 0) {
+      feet.reverse();
+      at.reverse();
+    }
+    const reach = [0, 1, 2, 3].map((i) => box[i & 1 ? 2 : 0]! * t[0] + box[i & 2 ? 3 : 1]! * t[1]);
+    const [first, last] = [feet[0]!, feet[feet.length - 1]!];
+    const lo = Math.min(at[0]!, chord(first)?.[0] ?? Math.min(...reach));
+    const hi = Math.max(at[at.length - 1]!, chord(last)?.[1] ?? Math.max(...reach));
+    return { arrow, t, ends: [add(first, t, lo), add(last, t, hi)], bends: at.flatMap((v, i) => [add(feet[i]!, t, v), add(feet[i + 1]!, t, v)]) };
   }
+  const o = foot(c.offset);
+  const [lo, hi] = chord(o) ?? [0, 0];
   if (!(hi - lo > slack * 4)) return null;
-  return { arrow: [x === 0 ? 0 : -x, y === 0 ? 0 : -y], t, ends: [add(o, t, lo), add(o, t, hi)] };
+  return { arrow, t, ends: [add(o, t, lo), add(o, t, hi)], bends: [] };
 }
 
 /** 자르는 선의 한쪽 끝: 굵은 선과 화살표, 이름, 그림에서 굵은 선까지 */
@@ -165,10 +196,13 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
   const frame = square([(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2], (box[2]! - box[0]!) / 2, (box[3]! - box[1]!) / 2);
   const gap = CLEAR * paper;
   const hits = (x: readonly (readonly P2[])[], y: readonly (readonly P2[])[]): number => x.reduce((n, p) => n + y.filter((q) => !apart(p, q, gap)).length, 0);
+  /** 다른 단면의 꺾인 선들: 비스듬히 꺾인 것은 그림 밖까지 나가 이름 자리를 지나기도 한다(575차) */
+  const routes = list.map(({ trace: { ends, bends } }): [P2, P2][] => (bends.length ? [...bends, ends[1]].map((q, k) => [k ? bends[k - 1]! : ends[0], q]) : []));
+  const lanes = list.map((_, i) => routes.flatMap((r, k) => (k === i ? [] : r)));
   let tries = 0;
   /** 차례대로 놓는다. 겹친 것의 값과, 겹친 단면들 */
   const lay = (order: readonly number[], shy: ReadonlySet<number>, side0: 1 | -1): { cost: number; marks: Mark[]; bad: number[] } => {
-    const marks = list.map(({ name }): Mark => ({ view, name, line: [[0, 0], [0, 0]], strokes: [], tips: [], words: [] }));
+    const marks = list.map(({ name, trace: { bends } }): Mark => ({ view, name, line: [[0, 0], [0, 0]], ...(bends.length ? { bends } : {}), strokes: [], tips: [], words: [] }));
     const done: End[] = [];
     const bad = new Set<number>();
     let total = 0;
@@ -200,7 +234,7 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
             const mine = [...solid, word];
             const most = best?.cost ?? Infinity;
             const met: End[] = [];
-            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + hits([word], posts) * THIN + hits(solid, posts) * SOFT;
+            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + (hits([word], posts) + hits([word], lanes[i]!)) * THIN + (hits(solid, posts) + hits(solid, lanes[i]!)) * SOFT;
             for (const d of done) {
               // 이미 진 자리와 멀리 있는 표시는 더 보지 않는다
               if (cost >= most) break;
@@ -317,7 +351,11 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
     const c = cuts[i - base];
     if (!c) return b;
     const lines: [string, number][] = [[`SECTION ${c.name}-${c.name}`, NAME]];
-    if (loose.includes(c.name)) lines.push([`PLANE NORMAL ${c.n.map((x) => String(Number(x.toFixed(4)) + 0)).join(', ')} AT ${String(Number(c.offset.toFixed(dec)) + 0)}`, NOTE]);
+    if (loose.includes(c.name)) {
+      const [way, at] = [(v: readonly number[]): string => v.map((x) => String(Number(x.toFixed(4)) + 0)).join(', '), (v: readonly number[]): string => v.map((x) => String(Number(x.toFixed(dec)) + 0)).join(', ')];
+      lines.push([`PLANE NORMAL ${way(c.n)} AT ${at([c.offset, ...(c.steps?.turns ?? []).map((q) => q.offset)])}`, NOTE]);
+      if (c.steps) lines.push([`OFFSET ALONG ${way(c.steps.way)} AT ${at(c.steps.turns.map((q) => q.at))}`, NOTE]);
+    }
     let y = b[3] + 2 * paper;
     for (const [text, h] of [...lines].reverse()) {
       const at: P2 = [(x0 + x1) / 2, y + (h / 2) * paper];

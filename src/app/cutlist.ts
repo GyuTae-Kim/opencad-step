@@ -3,18 +3,25 @@
  *
  * - 목록은 문서에 붙는다(StepDoc.cuts): 다른 파일을 열면 비고, 같은 파일을 다시 삼각화하거나 부품 파일을 더하면 이어진다(doc.ts carryDocState). 바꿀 때마다 새 배열로 갈아 끼워,
  *   셈을 기다리는 저장은 누른 때의 목록을 그대로 쓴다
+ * - 575차: 이웃한 두 줄이 나란하고 같은 쪽에서 보는 단면이면 하나로 잇는다(꺾인 단면). 평면의 차례와 꺾는 자리는 cutturn.ts가 고르고, 여기서 고치거나 도로 풀 수 있다
  * - 이름은 목록 차례에서 나온다. 쓰지 않는 글자 I · O · Q · S · X · Z는 ASME Y14.3-2003 1.7.3을 옮겨 적은 글의 검색 요지에서 본 것이다(본문은 읽지 못했다). 스무 글자를 다 쓰면 AA부터는 스스로 정한 것
  */
 import type { SectionState } from 'opencad-viewer3d';
-import type { Fmt } from './display';
+import type { Bend } from './cutbend';
+import { type Picked, pickTurns, turnsOf } from './cutturn';
+import { fieldNum, type Fmt } from './display';
 import type { StepDoc } from './doc';
 import { openDialog } from './dialog';
 import { h, icon } from './dom';
+import { MM } from './facedxf';
 import { fmtCount } from './format';
+import { composing } from './keys';
 import type { CutAsk } from './projectdxf';
+import { sectionFrame } from './sectioncut';
+import { cutPart } from './sectiondxf';
 
-/** 단면 하나: normal 쪽을 잘라 내고 그쪽에서 본다(장면 단위) */
-export type SavedCut = Pick<SectionState, 'normal' | 'offset'>;
+/** 단면 하나: normal 쪽을 잘라 내고 그쪽에서 본다(장면 단위). bend가 있으면 거기서 꺾어 나란한 다음 평면으로 옮긴다 */
+export type SavedCut = Pick<SectionState, 'normal' | 'offset'> & { bend?: Bend };
 
 const LETTERS = 'ABCDEFGHJKLMNPRTUVWY';
 /** i째(0부터) 단면의 이름: A … Y, AA, AB … */
@@ -24,32 +31,39 @@ export function cutName(i: number): string {
 }
 /** 화면에 적는 이름: A–A */
 export const cutTitle = (name: string): string => `${name}–${name}`;
-export const cutAsks = (list: readonly SavedCut[]): CutAsk[] => list.map(({ normal, offset }, i) => ({ name: cutName(i), normal, offset }));
+export const cutAsks = (list: readonly SavedCut[]): CutAsk[] => list.map(({ normal, offset, bend }, i) => ({ name: cutName(i), normal, offset, ...(bend ? { bend } : {}) }));
+/** 이은 평면들의 위치(구간 차례로) */
+const planesOf = ({ offset, bend }: SavedCut): number[] => [offset, ...(bend?.turns ?? []).map((t) => t.offset)];
+const faces = (a: SavedCut['normal'], b: SavedCut['normal']): boolean => a.every((v, k) => Math.abs(v - b[k]!) < 1e-9);
 
-/** 같은 평면을 같은 쪽에서 보는 단면의 자리(없으면 −1). size는 장면의 크기 */
-export function findCut(list: readonly SavedCut[], { normal: n, offset }: SavedCut, size: number): number {
-  return list.findIndex((c) => c.normal.every((v, k) => Math.abs(v - n[k]!) < 1e-9) && Math.abs(c.offset - offset) <= 1e-9 * Math.max(size, Math.abs(offset)));
+/** 같은 평면을 같은 쪽에서 보는 단면의 자리(없으면 −1). size는 장면의 크기. parts면 이은 단면의 평면 하나와 같은 것까지 */
+export function findCut(list: readonly SavedCut[], { normal, offset }: SavedCut, size: number, parts = false): number {
+  return list.findIndex((c) => (parts || !c.bend) && faces(c.normal, normal) && planesOf(c).some((v) => Math.abs(v - offset) <= 1e-9 * Math.max(size, Math.abs(offset))));
 }
 const sizeOf = (d: StepDoc): number => {
   const b = d.scene.bounds;
   return b ? Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 0;
 };
 
-/** 자리와 보는 쪽의 글. 축에 직각이면 「X = 40 mm」 · 「+X 쪽에서 봄」, 아니면 「위치 40 mm」 · 「(0.6, 0, 0.8) 쪽에서 봄」 */
-export function cutPlace({ normal, offset }: SavedCut, f: Fmt): [at: string, from: string] {
-  const k = normal.findIndex((v) => Math.abs(v) > 1 - 1e-12);
-  if (k >= 0) {
-    const s = Math.sign(normal[k]!);
-    const axis = 'XYZ'[k]!;
-    return [`${axis} = ${f.len(offset * s)}`, `${s > 0 ? '+' : '−'}${axis} 쪽에서 봄`];
-  }
-  return [`위치 ${f.len(offset)}`, `(${normal.map((v) => f.num(v, 4)).join(f.sep)}) 쪽에서 봄`];
+/** 방향이 장면의 축과 나란하면 그 이름과 부호 */
+function axisOf(v: readonly number[]): { name: string; sign: number } | null {
+  const k = v.findIndex((x) => Math.abs(x) > 1 - 1e-12);
+  return k < 0 ? null : { name: 'XYZ'[k]!, sign: Math.sign(v[k]!) };
+}
+/** 자리와 보는 쪽의 글(이은 단면이면 평면마다의 자리를 차례대로). 축에 직각이면 「X = 40 mm」 · 「+X 쪽에서 봄」, 아니면 「위치 40 mm」 · 「(0.6, 0, 0.8) 쪽에서 봄」 */
+export function cutPlace(c: SavedCut, f: Fmt): [at: string, from: string] {
+  const { normal } = c;
+  const axis = axisOf(normal);
+  // 단위는 끝에 한 번
+  const at = planesOf(c).map((v, i, l) => (i < l.length - 1 ? f.lenNum(v * (axis?.sign ?? 1)) : f.len(v * (axis?.sign ?? 1)))).join(' → ');
+  if (axis) return [`${axis.name} = ${at}`, `${axis.sign > 0 ? '+' : '−'}${axis.name} 쪽에서 봄`];
+  return [`위치 ${at}`, `(${normal.map((v) => f.num(v, 4)).join(f.sep)}) 쪽에서 봄`];
 }
 
 /** 목록을 쓰는 앱의 길 */
 export interface CutHost {
   readonly doc: StepDoc | null;
-  readonly viewerRef: { readonly section: SectionState | null } | null;
+  readonly viewerRef: { readonly section: SectionState | null; isVisible(id: string): boolean } | null;
   readonly fmt: Fmt;
   toast(msg: string | string[], kind?: 'info' | 'warn', ms?: number, action?: { label: string; run: () => void }): unknown;
 }
@@ -64,6 +78,17 @@ export function addCut(host: CutHost, d: StepDoc, plane: SavedCut): void {
   else host.toast(`도면에 이미 넣은 단면입니다: ${cutTitle(cutName(at))}.`, 'info', 6000, show);
 }
 
+/** 두 단면을 이을 수 있는지: 나란하고 같은 쪽에서 본다 */
+const joinable = (a: SavedCut | undefined, b: SavedCut): boolean => !!a && faces(a.normal, b.normal);
+/** 이은 단면을 저마다의 단면으로(되돌아온 평면은 한 번만) */
+const apartOf = (c: SavedCut): SavedCut[] => [...new Set(planesOf(c))].map((offset) => ({ normal: c.normal, offset }));
+/** 평면들을 하나로 이은 단면. 꺾는 축을 주지 않으면 고른다. 셈은 보이는 부품을 평면마다 한 번 자르는 것이다 */
+function bent(host: CutHost, d: StepDoc, normal: SavedCut['normal'], offsets: readonly number[], k?: 0 | 1): SavedCut {
+  const parts = d.scene.meshes.filter((m) => host.viewerRef?.isVisible(m.id)).map((m) => cutPart(d, m, null));
+  const got: Picked = pickTurns(parts, { faces: d.faces?.kinds ?? [], edges: d.edges?.kinds ?? [] }, MM[d.scene.units], normal, offsets, host.fmt.factor, k);
+  return { normal, offset: got.offsets[0]!, bend: { k: got.k, turns: turnsOf(got) } };
+}
+
 /** 단면 목록과 「켜 둔 단면 더하기」(대화 상자 둘이 함께 쓴다) */
 export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
   const rows = h('ol', { class: 'cut-rows' });
@@ -74,6 +99,55 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
     b.append(icon(cls === 'cut-drop' ? 'close' : 'chevronDown', 16));
     b.addEventListener('click', run);
     return b;
+  };
+  const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+  /** 이은 단면의 꺾는 자리 칸 하나와, 그 앞뒤 평면을 바꾸는 단추 */
+  const turnRow = (i: number, j: number, name: string, replace: (c: SavedCut, cls: string) => void): HTMLElement => {
+    const now = (): SavedCut & { bend: Bend } => (d.cuts ?? [])[i] as SavedCut & { bend: Bend };
+    const { normal, bend } = now();
+    const frame = sectionFrame(normal);
+    const axis = axisOf(bend.k ? frame.Y : frame.X);
+    const { factor, places, unit } = host.fmt;
+    const sign = axis?.sign ?? 1;
+    const show = (): string => fieldNum(now().bend.turns[j]!.at * sign * factor, places);
+    const label = axis ? `꺾는 자리 ${fmtCount(j + 1)}: ${axis.name} =` : bend.k ? `꺾는 자리 ${fmtCount(j + 1)}(세로)` : `꺾는 자리 ${fmtCount(j + 1)}(가로)`;
+    const num = h('input', { type: 'number', class: 'dlg-input cut-at', step: 'any', value: show(), autocomplete: 'off' });
+    /** 받지 않는 까닭(받으면 빈 글). 이웃한 꺾는 자리를 넘지 않아야 한다 */
+    const refused = (): string => {
+      const v = (Number(num.value.replace(',', '.')) * sign) / factor;
+      if (num.validity.badInput || !num.value || !Number.isFinite(v)) return '꺾는 자리를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.';
+      const { turns } = now().bend;
+      return v > (turns[j - 1]?.at ?? -Infinity) && v < (turns[j + 1]?.at ?? Infinity) ? '' : '꺾는 자리의 차례가 뒤바뀝니다 — 이웃한 꺾는 자리 사이의 수를 쳐 넣으십시오.';
+    };
+    const tell = (why: string): void => {
+      wrong.textContent = why;
+      wrong.hidden = !why;
+    };
+    num.addEventListener('change', () => {
+      const why = num.value === show() ? '' : refused();
+      tell(why);
+      if (!why && num.value !== show()) {
+        const c = now();
+        const at = (Number(num.value.replace(',', '.')) * sign) / factor;
+        d.cuts = d.cuts!.map((x, n) => (n === i ? { ...c, bend: { ...c.bend, turns: c.bend.turns.map((t, m) => (m === j ? { ...t, at } : t)) } } : x));
+      }
+      num.value = show();
+    });
+    // 거절한 친 글은 칸에 남겨 고쳐 다시 Enter하게 한다(밀도 칸과 같게)
+    num.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || composing(e) || !refused()) return;
+      e.preventDefault();
+      if (!e.repeat) tell(refused());
+    });
+    const turnover = h('button', { type: 'button', class: 'icon-btn cut-swap', title: '이 자리의 앞뒤 평면을 서로 바꾸기', 'aria-label': `앞뒤 평면 바꾸기: ${name} 꺾는 자리 ${fmtCount(j + 1)}` });
+    turnover.append(icon('flip', 16));
+    turnover.addEventListener('click', () => {
+      const c = now();
+      const all = planesOf(c);
+      [all[j], all[j + 1]] = [all[j + 1]!, all[j]!];
+      replace({ ...c, offset: all[0]!, bend: { ...c.bend, turns: c.bend.turns.map((t, m) => ({ ...t, offset: all[m + 1]! })) } }, 'cut-swap');
+    });
+    return h('span', { class: 'cut-turn' }, h('label', { class: 'cut-bend' }, h('span', {}, label), num, unit), turnover);
   };
   /** 다시 그린 뒤 초점: at째 줄의 cls 단추, 흐려졌으면 그 줄의 다른 단추, 줄이 없으면 더하기 */
   const draw = (at = -1, cls = ''): void => {
@@ -91,6 +165,24 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
       ...list.map((c, i) => {
         const name = cutTitle(cutName(i));
         const [place, from] = cutPlace(c, host.fmt);
+        const act = (label: string, cls: string, title: string, run: () => void): HTMLButtonElement => {
+          const b = h('button', { type: 'button', class: `btn small ${cls}`, title }, label);
+          b.addEventListener('click', run);
+          return b;
+        };
+        const replace = (next: SavedCut, what: string): void => put(list.map((x, k) => (k === i ? next : x)), i, what);
+        const above = list[i - 1];
+        const { bend } = c;
+        const more = [
+          ...(bend
+            ? [
+                ...bend.turns.map((_, j) => turnRow(i, j, name, replace)),
+                act(bend.k ? '좌우로 나누기' : '위아래로 나누기', 'cut-way', bend.k ? '단면도의 왼쪽에서 오른쪽으로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다' : '단면도의 아래에서 위로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다', () => replace(bent(host, d, c.normal, planesOf(c), bend.k ? 0 : 1), 'cut-way')),
+                act('풀기', 'cut-split', '이은 평면을 저마다의 단면으로 도로 나눕니다', () => put([...list.slice(0, i), ...apartOf(c), ...list.slice(i + 1)], i + 1, 'cut-join')),
+              ]
+            : []),
+          ...(joinable(above, c) ? [act('위 단면과 잇기', 'cut-join', '나란한 두 단면을 직각으로 꺾어 이어 단면도 하나에 보입니다', () => put([...list.slice(0, i - 1), bent(host, d, c.normal, [...planesOf(above!), ...planesOf(c)]), ...list.slice(i + 1)], i - 1, 'cut-at'))] : []),
+        ];
         return h(
           'li',
           {},
@@ -99,9 +191,11 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
           button('위로 옮기기', `위로 옮기기: ${name}`, 'cut-up', i === 0, () => swap(i, i - 1, 'cut-up')),
           button('아래로 옮기기', `아래로 옮기기: ${name}`, 'cut-down', i === list.length - 1, () => swap(i, i + 1, 'cut-down')),
           button('빼기', `빼기: ${name}`, 'cut-drop', false, () => put(list.filter((_, k) => k !== i), Math.min(i, list.length - 2), 'cut-drop')),
+          more.length ? h('div', { class: 'cut-more', role: 'group', 'aria-label': name }, ...more) : null,
         );
       }),
     );
+    wrong.hidden = true;
     rows.hidden = !list.length;
     none.hidden = !!list.length;
     const now = host.viewerRef?.section;
@@ -123,8 +217,10 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
     h('span', { class: 'dlg-label', id: 'cut-title' }, '도면에 넣을 단면'),
     rows,
     none,
+    wrong,
     h('div', {}, plus),
     h('span', { class: 'dlg-hint', id: 'cut-hint' }, '단면도를 다른 그림과 한 장에 놓고, 자르는 선과 보는 방향을 그 단면이 선으로 보이는 그림에 표시합니다. 이름은 목록 차례대로 붙이며 I·O·Q·S·X·Z는 쓰지 않습니다.'),
+    h('span', { class: 'dlg-hint' }, '구멍이 한 줄에 놓이지 않았으면 나란한 단면을 이웃한 줄에 두고 이으십시오. 자르는 선을 직각으로 꺾어 단면도 하나에 모두 보입니다.'),
   );
 }
 
@@ -136,4 +232,4 @@ export function openCuts(host: CutHost, d: StepDoc): void {
 }
 
 /** 저장 알림에 덧붙일 글: 켜 둔 단면이 목록에 없으면 그 말 */
-export const strayNote = (d: StepDoc, list: readonly SavedCut[], plane: SavedCut | null | undefined): string[] => (plane && findCut(list, plane, sizeOf(d)) < 0 ? ['지금 켜 둔 단면은 도면에 넣을 단면에 더하지 않아 그리지 않았습니다.'] : []);
+export const strayNote = (d: StepDoc, list: readonly SavedCut[], plane: SavedCut | null | undefined): string[] => (plane && findCut(list, plane, sizeOf(d), true) < 0 ? ['지금 켜 둔 단면은 도면에 넣을 단면에 더하지 않아 그리지 않았습니다.'] : []);

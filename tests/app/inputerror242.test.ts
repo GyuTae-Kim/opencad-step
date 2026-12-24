@@ -39,6 +39,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/explodebar.ts input.explode-num[text]', 'error', '분해 거리 칸 — 받지 못한 글이 칸에 남는 동안 aria-invalid + 알림 글 설명(242차), 떠나면 되돌림 + 알림'],
   ['src/app/sectionbar.ts input.section-num[number]', 'revert', '단면 위치 숫자 칸 — 빈 칸·읽지 못한 글은 보이던 위치로 되돌리고 경고 알림(155차), 범위 밖 수는 코어가 받는 값'],
   ['src/app/propsview.ts input.dlg-input[number]', 'revert', '밀도 직접 입력 — 0·음수·읽지 못한 글은 보이던 값으로 되돌리고 경고 알림(155차)'],
+  ['src/app/cutlist.ts input[number]', 'revert', '이은 단면의 꺾는 자리 — 읽지 못한 글과 이웃한 꺾는 자리를 넘는 수는 까닭 글(role=alert)로 알리고, 떠나면 보이던 값으로 되돌림(575차)'],
   ['src/app/panel.ts input.tree-filter[search]', 'any', '이름 거르기 — 어떤 글도 받음(맞는 마디가 없으면 결과 안내 「맞는 마디가 없습니다.」)'],
   ['src/app/app.ts input.explode-slider[range]', 'none', '분해 정도 밀대(0~100 — 브라우저가 범위 안으로만)'],
   ['src/app/sectionbar.ts input.section-slider[range]', 'none', '단면 위치 밀대(0~1000)'],
@@ -62,6 +63,7 @@ const PROOF: [file: string, re: RegExp][] = [
   ['src/app/explodetool.ts', /this\.host\.toast\(msg, 'warn', 5000\);\s*(?:\/\/[^\n]*\n\s*)*this\.field\?\.invalid\?\.\(msg\)/],
   ['src/app/sectionbar.ts', /this\.num\.value = this\.shown;\s*this\.host\.toast\?\.\('단면 위치를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오\.'/],
   ['src/app/propsview.ts', /inp\.value = shown;\s*host\.toast\?\.\('밀도를 바꾸지 않았습니다 — 0보다 큰 수를 쳐 넣으십시오\(g\/cm³\)\.'/],
+  ['src/app/cutlist.ts', /tell\(why\);[\s\S]{0,400}?num\.value = show\(\);/],
 ];
 
 function tsFiles(dir: string): string[] {
@@ -99,8 +101,8 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     }
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
-    // 셈이 비지 않음: 쳐 넣는 칸 다섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 둘·모두 받음 하나)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'any']);
+    // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 하나)
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

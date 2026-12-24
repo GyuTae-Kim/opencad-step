@@ -8,11 +8,13 @@
  * 574차: 한 장에 단면도를 여럿 넣는다(cuts — 화면에서 고른 단면의 목록). 그림마다의 단면도에 빗금(hatch.ts — HATCH)을, 그 평면이 선으로 보이는 그림에 자르는 선과 보는 방향(cutsheet.ts — CUTTING_PLANE)을
  *        더한다. 가림 셈은 보는 방향과 자르는 깊이마다 답이 달라 나눠 쓸 수 없으므로 일의 양은 (그림 + 단면)의 수 × 부품이다. 부품마다의 이음(project.ts shapeOf) · 구멍 · 축은 형상마다 한 번만 셈해 모든 그림이
  *        나눠 쓴다. 목록이 없으면 글이 573차와 바이트까지 같다
+ * 575차: 단면 하나가 나란한 평면 여럿을 직각으로 이은 것일 수 있다(cutbend.ts). 평면마다 단면도를 따로 셈해 제 구간만 잇는다. 꺾은 단면이 없으면 글이 574차와 바이트까지 같다
  * 565차: 셈을 셋으로 갈라 PDF(projectpdf.ts)와 나눠 쓴다 — gather(그림 · 구멍 찾기, 용지와 상관없음) → arrange(용지 1 mm가 도면 단위로 얼마인지를 받아 틈 · 중심선 · 치수 · 꼬리표) → finish(표를 더하고 왼쪽 아래를 원점으로)
  */
 import type { FaceSurfacePayload } from '../facesurf';
 import { reviveFaceSurfaces } from '../facesurf';
 import { type Axle, axles, centerLines } from './centers';
+import { type Band, bandsOf, type Bend, joinBodies, joinCenters, Keeper, nearOf, reachAlong, rimLines, trimmed } from './cutbend';
 import { chain, type Mark, type Slot, type Spread, spread } from './cutsheet';
 import { type Dim, dimBox, outside, overall, type Sides } from './dims';
 import { DIM_LAYER, type DrawLayer, dxfReal, type DxfUnits, outlineDxf } from './dxf';
@@ -23,16 +25,17 @@ import { shapeOf } from './holetable';
 import { extremes, type P2, type Seg } from './outline';
 import type { SheetAsk, SheetUsed } from './paper';
 import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
-import { type Drawn, type Fits, type LineKind, type Projection, projectView, type Shapes, slide, type ViewFrame } from './project';
-import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart } from './sectioncut';
+import { type Drawn, type Fits, joined as fused, type LineKind, type Projection, projectView, type Shapes, slide, type ViewFrame } from './project';
+import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart, sectionFrame } from './sectioncut';
 
 /** 지금 보는 방향 하나, 앞 · 위 · 오른쪽 셋(제3각법 · 제1각법), 또는 단면 평면에서 본 단면도 */
 export type ProjectHow = 'view' | 'third' | 'first' | 'section';
-/** 도면에 넣을 단면 하나(574차): 이름과 평면(normal 쪽을 잘라 낸다) */
+/** 도면에 넣을 단면 하나(574차): 이름과 평면(normal 쪽을 잘라 낸다). bend가 있으면 거기서 직각으로 꺾어 나란한 다음 평면으로 옮긴다(575차) */
 export interface CutAsk {
   name: string;
   normal: readonly number[];
   offset: number;
+  bend?: Bend;
 }
 export interface ProjectRequest {
   id: number;
@@ -76,8 +79,8 @@ export interface ProjectDone {
   holes?: [tagged: number, rest: number, unread: number];
   /** 단면도: 잘린 부품 · 바깥 윤곽 · 구멍 · 닫히지 않은 윤곽의 수와 가장 큰 틈 */
   cut?: { parts: number; outer: number; holes: number; open: number; gap: number };
-  /** 한 장에 넣은 단면도(목록이 있을 때만): 넣은 이름, 지나는 부품이 없어 뺀 이름, 자르는 선을 놓을 그림이 없던 이름, 닫히지 않아 빗금을 긋지 않은 자른 자리 · 닫히지 않은 윤곽의 수와 가장 큰 틈 */
-  cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number };
+  /** 한 장에 넣은 단면도(목록이 있을 때만): 넣은 이름, 지나는 부품이 없어 뺀 이름, 자르는 선을 놓을 그림이 없던 이름, 닫히지 않아 빗금을 긋지 않은 자른 자리 · 닫히지 않은 윤곽의 수와 가장 큰 틈. 575차: 꺾은 단면의 이름, 그 가운데 꺾은 자리에 윤곽을 닫은 것, 꺾는 자리가 보이는 부품의 밖이라 뺀 것(있을 때만) */
+  cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number; bent?: string[]; shut?: string[]; past?: string[] };
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
   sheet?: SheetUsed;
   fair: Fits;
@@ -99,6 +102,8 @@ const CUTTING = 'CUTTING_PLANE';
 const CUT_LAYERS: readonly DrawLayer[] = [SECTION_LAYERS[2]!, { name: HATCH, color: 8, weight: 18 }, { name: CUTTING, color: 7, dashed: 'CENTER', weight: 25 }];
 /** 자르는 선 두 끝의 굵기 */
 const BOLD = 70;
+/** 꺾인 데마다 양쪽으로 굵게 긋는 길이(용지 mm — 575차, 스스로 정한 것) */
+const ELBOW = 3;
 /** 중심선과 치수를 넣을 때 더하는 층. 중심선은 맨 아래에 그린다 */
 const NOTE_LAYERS: readonly DrawLayer[] = [
   { name: 'CENTER', color: 1, dashed: 'CENTER', weight: 25 },
@@ -134,7 +139,15 @@ const sidesOf = (g: Gathered, i: number): Sides => (i < g.base ? SIDES[g.r.how][
 
 export type Job = Omit<ProjectRequest, 'id' | 'type'>;
 export const NOTHING: ProjectDone = { text: null, size: [0, 0], lines: [0, 0, 0], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
-type Slice = CutFrame & { name: string; bodies: CutBody[] };
+/** bend가 있으면 eyes는 평면마다의 것이다(575차). shut은 꺾은 자리에 본디 없던 윤곽을 닫은 데가 있는지, past는 부품 밖이라 뺀 꺾는 자리가 있는지 */
+type Slice = CutFrame & { name: string; bodies: CutBody[]; bend?: Bend; steps?: { way: readonly number[]; turns: Bend['turns'] }; eyes?: Eye[]; seams?: P2[][]; shut?: boolean; past?: boolean };
+/** 셈할 그림 하나: 보는 틀과 자른 것(없으면 자르지 않은 그림). 꺾은 단면은 평면마다 하나이고 band는 그 평면이 맡은 구간 */
+interface Eye {
+  frame: ViewFrame;
+  cut: { offset: number; bodies: CutBody[] } | null;
+  band?: Band;
+  keeper?: Keeper;
+}
 /** 용지와 상관없는 셈: 방향마다의 그림과 거기 정면으로 보이는 구멍 */
 interface Gathered {
   r: Job;
@@ -147,7 +160,7 @@ interface Gathered {
   /** 목록에 있지만 보이는 부품을 지나지 않는 단면의 이름 */
   off: string[];
   frames: ViewFrame[];
-  views: (Pick<Projection, 'list' | 'seen' | 'box' | 'fair' | 'bent'> | null)[];
+  views: (Pick<Projection, 'list' | 'seen' | 'box' | 'fair' | 'bent'> & { planes?: { depth: number; band: Band; seen: NonNullable<Projection['seen']> }[] } | null)[];
   /** 그림마다 단면의 자른 윤곽 */
   edges: CutLoop[][];
   /** 그림마다 전체 치수를 재는 점들(놓는 자리를 찾을 때 — cuts가 있을 때만) */
@@ -167,7 +180,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const surf = reviveFaceSurfaces(r.surfaces);
   const parts = r.parts.map(({ mesh, face, edge }): CutPart => ({ mesh, faces: r.faces[face] ?? null, edges: r.edges[edge] ?? null, ...(surf && face >= 0 ? { surf: (f: number) => surf(face, f) } : {}) }));
   const lone = r.how === 'section';
-  const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x): Slice => ({ name: x.name, ...cutBodies(parts, x, r.names, r.mm) }));
+  const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x: CutAsk): Slice => (x.bend?.turns.length ? bentSlice(parts, x, x.bend, r) : { name: x.name, ...cutBodies(parts, x, r.names, r.mm) }));
   const cut = lone ? asked[0]! : null;
   if (cut && !cut.bodies.length) return null;
   const cuts = lone ? [] : asked.filter((x) => x.bodies.length);
@@ -178,7 +191,10 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const slices = [...own.map(() => cut), ...cuts];
   const edges = slices.map((c) => c?.bodies.flatMap((x) => x.loops) ?? []);
   const lead = r.holes || r.notes ? 1 : 0;
-  const slots = frames.length + lead;
+  /** 셈할 그림들과, 그림마다 그 가운데 어느 것인지(꺾은 단면은 평면마다 하나) */
+  const eyes: Eye[] = [];
+  const eyesOf = slices.map((c, i) => (c?.eyes ?? [{ frame: frames[i]!, cut: c }]).map((e) => eyes.push(e) - 1));
+  const slots = eyes.length + lead;
   // 구멍은 그림보다 먼저 찾는다: 어느 구멍의 자리가 가려졌는지 그림을 그리며 함께 본다. 571차: 표를 넣지 않아도 중심선이 피치원을 따르게 찾는다(형상마다 한 번)
   const holes = new Map<unknown, HoleResult | null>();
   if (lead)
@@ -188,7 +204,17 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
       const s = shapeOf(mesh, faces, edges, r.names.faces, r.names.edges);
       holes.set(mesh.positions, s && readHoles(s));
     });
-  const found = r.holes && findSights(parts, r.holes, (p) => holes.get(p.mesh.positions), frames, slices.map((c) => c?.offset ?? Infinity));
+  const found = r.holes && findSights(parts, r.holes, (p) => holes.get(p.mesh.positions), eyes.map((e) => e.frame), eyes.map((e) => e.cut?.offset ?? Infinity));
+  // 꺾은 단면의 구멍은 가운데가 놓인 구간의 평면에서만 본다
+  found?.sights.forEach((list, e) => {
+    const { band, frame } = eyes[e]!;
+    if (!band) return;
+    const along = band.k ? frame.Y : frame.X;
+    found.sights[e] = list.filter(({ at }) => {
+      const v = at[0] * along[0] + at[1] * along[1] + at[2] * along[2];
+      return v >= band.lo && v < band.hi;
+    });
+  });
   const looks = new Map<unknown, ReturnType<Gathered['look']>>();
   const look: Gathered['look'] = (part) => {
     const key = part.mesh.positions;
@@ -202,23 +228,35 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
     return x;
   };
   const shapes: Shapes = new Map();
-  const views = frames.map((f, i) => {
-    const c = slices[i];
-    const v = projectView(parts, f, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies } : undefined, found?.sights[i]!.map((x) => x.ring), shapes);
-    if (!c) return v;
-    const b = boxOf([...edges[i]!.flatMap((x) => x.segs), ...(v?.list ?? []).map((x) => x.seg)]);
-    return { list: v?.list ?? [], seen: v?.seen, bare: v?.bare, box: b, fair: joined([...c.bodies.map((x) => x.fair), ...(v ? [v.fair] : [])]), bent: joined([...c.bodies.map((x) => x.bent), ...(v ? [v.bent] : [])]) };
+  const drawn = eyes.map(({ frame, cut: c, keeper }, i) =>
+    projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes),
+  );
+  const views = slices.map((c, i): Gathered['views'][number] => {
+    const got = eyesOf[i]!.map((e) => drawn[e]!);
+    const [v] = got;
+    if (!c) return v!;
+    const list = c.eyes ? bentLines(c, got) : (v?.list ?? []);
+    const b = boxOf([...edges[i]!.flatMap((x) => x.segs), ...list.map((x) => x.seg)]);
+    return {
+      list,
+      ...(c.eyes ? { planes: c.eyes.map((e, k) => ({ depth: e.cut!.offset, band: e.band!, seen: got[k]?.seen ?? (() => false) })) } : { seen: v?.seen }),
+      box: b,
+      fair: joined([...c.bodies.map((x) => x.fair), ...got.flatMap((x) => (x ? [x.fair] : []))]),
+      bent: joined([...c.bodies.map((x) => x.bent), ...got.flatMap((x) => (x ? [x.bent] : []))]),
+    };
   });
   const names = r.how === 'view' ? ['View'] : VIEW_NAMES;
-  const sheets = (found?.sights ?? []).flatMap((list, i): Gathered['sheets'] => {
+  const sheets = (found ? eyesOf : []).flatMap((mine, i): Gathered['sheets'] => {
     const v = views[i];
     const { X, Y } = frames[i]!;
     const circles = slices[i] ? circlesOf(edges[i]!.flatMap((x) => x.segs)) : null;
-    const spots = list.flatMap(({ tag, row, at: p, r: rad, met }, k) => {
-      if (!v || (!met && !((v.bare?.[k] ?? 0) >= SEEN))) return [];
-      const at = [X, Y].map((d) => p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) as P2;
-      return [{ tag, row, at, r: met ? circles!(at, rad) : rad }];
-    });
+    const spots = mine.flatMap((e) =>
+      found!.sights[e]!.flatMap(({ tag, row, at: p, r: rad, met }, k) => {
+        if (!v || (!met && !((drawn[e]?.bare?.[k] ?? 0) >= SEEN))) return [];
+        const at = [X, Y].map((d) => p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) as P2;
+        return [{ tag, row, at, r: met ? circles!(at, rad) : rad }];
+      }),
+    );
     const name = i < base ? names[i]! : `Section ${cuts[i - base]!.name}-${cuts[i - base]!.name}`;
     return spots.length ? [{ name: frames.length > 1 ? name : '', box: v!.box, spots, i }] : [];
   });
@@ -227,6 +265,31 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const ends = cuts.length ? views.map((v, i) => [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)].flatMap(extremes)) : [];
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
   return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+}
+/** 꺾은 단면(575차): 평면마다 자른 것을 제 구간만 남겨 잇는다. 보이는 부품의 밖에서 꺾는 자리는 뺀다 */
+function bentSlice(parts: readonly CutPart[], x: CutAsk, { k, turns: want }: Bend, { names, mm }: Pick<Job, 'names' | 'mm'>): Slice {
+  const frame = sectionFrame(x.normal);
+  const l = Math.hypot(...x.normal);
+  const way = k ? frame.Y : frame.X;
+  const reach = reachAlong(parts, way);
+  const near = nearOf(reach[1] - reach[0], mm);
+  const { offset, turns } = trimmed(x.offset, want, reach, near);
+  const past = want.length > turns.length && want.some((t) => t.at <= reach[0] + near || t.at >= reach[1] - near) ? { past: true } : {};
+  const planes = [offset, ...turns.map((t) => t.offset)].map((v) => cutBodies(parts, { normal: x.normal, offset: v }, names, mm));
+  if (!turns.length) return { name: x.name, ...planes[0]!, ...past };
+  const bend = { k, turns };
+  const bands = bandsOf(bend);
+  const { bodies, seams, shut } = joinBodies(planes.map((p) => p.bodies), bands, near, mm);
+  const eyes = planes.map((p, i): Eye => ({ frame, cut: p, band: bands[i]!, keeper: new Keeper(bands[i]!, near) }));
+  return { name: x.name, ...frame, offset: offset / l, bodies, bend, steps: { way, turns: turns.map((t) => ({ at: t.at, offset: t.offset / l })) }, eyes, seams, ...(shut ? { shut } : {}), ...past };
+}
+/** 꺾은 단면의 뒤에 보이는 선: 평면마다의 것에, 꺾은 자리에 꼭 놓여 양쪽에서 모두 보이는 선을 더하고 한 직선 · 한 원이면 잇는다 */
+function bentLines({ bend, eyes, seams }: Slice, got: readonly (Projection | null)[]): Drawn[] {
+  const reach = eyes!.flatMap((e) => e.cut!.bodies.flatMap((b) => b.loops.flatMap((l) => l.segs)));
+  const box = boxOf(reach);
+  const near = Math.hypot(box[2] - box[0], box[3] - box[1]) * 1e-6 || 1e-6;
+  const rims = bend!.turns.flatMap((t, j) => rimLines(eyes![j]!.keeper!.rims.hi, eyes![j + 1]!.keeper!.rims.lo, bend!.k, t.at, seams![j]!, near));
+  return fused([...got.flatMap((v) => v?.list ?? []), ...rims], near);
 }
 const joined = (list: readonly Fits[]): Fits => ({ n: list.reduce((n, f) => n + f.n, 0), sag: list.reduce((m, f) => Math.max(m, f.sag), 0) });
 
@@ -337,7 +400,8 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
       const [dx, dy] = at[i]!;
       const go = (p: P2): P2 => [p[0] + dx, p[1] + dy];
       const cut = g.cut ?? cuts[i - base];
-      const got = centerLines(parts, frames[i]!, OVER * paper, segs, v.box, g.look, cut ? { depth: cut.offset, seen: v.seen ?? (() => false) } : undefined);
+      const lines = (c?: { depth: number; seen: NonNullable<Projection['seen']> }): ReturnType<typeof centerLines> => centerLines(parts, frames[i]!, OVER * paper, segs, v.box, g.look, c);
+      const got = v.planes ? joinCenters(v.planes.map(lines), v.planes.map((p) => p.band), OVER * paper, 1e-6 * Math.hypot(width(v, 0), width(v, 1))) : lines(cut ? { depth: cut.offset, seen: v.seen ?? (() => false) } : undefined);
       for (const { c, r: w, at: first, step, t0, t1 } of got.arcs) loops.push({ segs: [{ kind: 'conic', c: go(c), u: [w, 0], v: [0, w], t0, t1 }], hole: false, layer, beat: [(first - t0) * w, step * w] });
       for (const [a, b, beat] of got.lines) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer, ...(beat ? { beat } : {}) });
       axes[i] = got.lines;
@@ -349,8 +413,21 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
     for (const m of spot?.marks ?? []) {
       const [dx, dy] = at[m.view]!;
       const go = (p: P2): P2 => [p[0] + dx, p[1] + dy];
-      for (const [a, b] of chain(m.line, axes[m.view]!, paper)) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer: CUTTING });
-      for (const [a, b] of m.strokes) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer: CUTTING, bold: BOLD });
+      const path = [m.line[0], ...(m.bends ?? []), m.line[1]];
+      const elbows: [P2, P2][] = [];
+      path.slice(1).forEach((q, k) => {
+        const p = path[k]!;
+        // 꺾인 데는 굵은 귀, 그사이는 가는 선
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        const far = Math.min(ELBOW * paper, l / 2) / (l || 1);
+        const [s, e] = [k ? far : 0, k < path.length - 2 ? far : 0];
+        const on = (t: number): P2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        const [a, b] = [s ? on(s) : p, e ? on(1 - e) : q];
+        if (s) elbows.push([p, a]);
+        if (e) elbows.push([b, q]);
+        for (const [c, d] of chain([a, b], axes[m.view]!, paper)) loops.push({ segs: [{ kind: 'line', a: go(c), b: go(d) }], hole: false, layer: CUTTING });
+      });
+      for (const [a, b] of [...m.strokes, ...elbows]) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer: CUTTING, bold: BOLD });
       tips.push(...m.tips.map((t) => t.map(go) as [P2, P2, P2]));
       names.push(...m.words.map((w) => ({ ...w, at: go(w.at) })));
     }
@@ -436,6 +513,8 @@ export function tally({ g, size, centers, circles, joins, dims, loose }: Arrange
   const edges = g.edges.flat();
   const wide = (list: readonly CutBody[]): number => list.reduce((m, x) => Math.max(m, x.gap), 0);
   const open = edges.filter((x) => x.open).length;
+  /** 그런 단면이 있을 때만 그 이름들 */
+  const named = (key: 'bent' | 'shut' | 'past', is: (c: Slice) => boolean): { [k in typeof key]?: string[] } => (cuts.some(is) ? { [key]: cuts.filter(is).map((c) => c.name) } : {});
   const [fair, bent] = (['fair', 'bent'] as const).map((k) => joined(views.flatMap((v) => v?.[k] ?? []))) as [Fits, Fits];
   return {
     size,
@@ -445,7 +524,7 @@ export function tally({ g, size, centers, circles, joins, dims, loose }: Arrange
     ...(joins ? { joins } : {}),
     ...(g.holes ? { holes: g.holes } : {}),
     ...(cut ? { cut: { parts: cut.bodies.length, outer: edges.filter((x) => !x.hole).length, holes: edges.filter((x) => x.hole).length, open, gap: wide(cut.bodies) } } : {}),
-    ...(cuts.length || off.length ? { cuts: { on: cuts.map((c) => c.name), off, loose, plain: cuts.reduce((n, c) => n + c.bodies.filter((x) => x.loops.some((l) => l.open)).length, 0), open, gap: wide(cuts.flatMap((c) => c.bodies)) } } : {}),
+    ...(cuts.length || off.length ? { cuts: { on: cuts.map((c) => c.name), off, loose, plain: cuts.reduce((n, c) => n + c.bodies.filter((x) => x.loops.some((l) => l.open)).length, 0), open, gap: wide(cuts.flatMap((c) => c.bodies)), ...named('bent', (c) => !!c.bend), ...named('shut', (c) => !!c.shut), ...named('past', (c) => !!c.past) } } : {}),
     fair,
     bent,
   };

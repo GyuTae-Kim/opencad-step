@@ -417,6 +417,7 @@
   "tests/convert/statusrepeat486.test.ts": 445,
   "tests/convert/zipnames486.test.ts": 3,
   "tests/curved-face-gaps.test.ts": 1235,
+  "tests/cutbend575.test.ts": 5000,
   "tests/cuts574.test.ts": 8950,
   "tests/edgecurve.test.ts": 182,
   "tests/face-loops.test.ts": 109,

@@ -121,10 +121,13 @@ export function projectNote({ text, size, lines, notes, circles, joins, holes, c
 }
 
 /** 한 장에 넣은 단면도들의 알림(574차) */
-function cutNotes({ on, off, loose, plain, open, gap }: NonNullable<ProjectDone['cuts']>, units: keyof typeof MM): string[] {
+function cutNotes({ on, off, loose, plain, open, gap, bent, shut, past }: NonNullable<ProjectDone['cuts']>, units: keyof typeof MM): string[] {
   const names = (l: readonly string[]): string => l.map(cutTitle).join(', ');
   return [
     ...(on.length ? [`단면도 ${fmtCount(on.length)}개를 함께 넣었습니다: ${names(on)}.`] : []),
+    ...(bent ? [`나란한 평면을 꺾어 이은 단면: ${names(bent)}.`] : []),
+    ...(shut ? [`꺾는 자리의 양쪽에서 잘린 부품이 달라 거기에 윤곽선을 그었습니다: ${names(shut)}. 선이 없게 하려면 꺾는 자리를 옮기십시오.`] : []),
+    ...(past ? [`꺾는 자리가 보이는 부품의 밖이라 거기서는 꺾지 않았습니다: ${names(past)}.`] : []),
     ...(off.length ? [`단면 ${fmtCount(off.length)}개는 보이는 부품을 지나지 않아 넣지 않았습니다: ${names(off)}.`] : []),
     ...(loose.length ? [`단면 ${fmtCount(loose.length)}개는 선으로 보이는 그림이 없어, 자르는 선 대신 평면의 방향과 위치를 단면도에 적었습니다: ${names(loose)}.`] : []),
     ...(open ? [`단면도의 윤곽 ${fmtCount(open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),

@@ -39,6 +39,9 @@ const SORT_LINES: Record<string, number> = {
   'src/app/curvesnap.ts': 3,
   // 574차: 한 장에 넣은 단면도 — 자르는 선의 이름을 놓는 차례 · 겹친 토막을 앞에서부터 잇는 차례(내부 — 수)
   'src/app/cutsheet.ts': 2,
+  // 575차: 꺾인 단면 — 부품 차례, 꺾은 자리에 닿은 끝과 거기 놓인 윤곽 · 중심선을 자리 차례로(내부 — 수). 꺾는 자리 고르기의 자리들과 평면의 차례(수 — 목록에는 구간 차례로 보인다)
+  'src/app/cutbend.ts': 6,
+  'src/app/cutturn.ts': 2,
   // 574차: 빗금 — 주사선이 윤곽과 만난 자리 · 비켜 갈 칸 · 무늬를 고를 부품의 차례(내부 — 수)
   'src/app/hatch.ts': 3,
   // 570차: 차이 보고서 — 그림에 적은 번호를 높이 차례로 놓기와 적지 못한 번호의 차례(수)
@@ -123,14 +126,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(147줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(155줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(147);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(155);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });
