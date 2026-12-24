@@ -207,12 +207,27 @@ const spun = ([x, y]: P2, o: P2, turn: number): P2 => {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   return [o[0] + (x - o[0]) * c - (y - o[1]) * s, o[1] + (x - o[0]) * s + (y - o[1]) * c];
 };
-/** 상자(두 귀)가 고리들 안(짝홀)에 온전히 드는지: 가운데가 안이고 고리의 변이 상자에 닿지 않는다 */
-function holds(rings: readonly (readonly P2[])[], [x0, y0, x1, y1]: readonly number[]): boolean {
+/** 꺾은선과 그것을 두르는 상자 */
+interface Flat {
+  pts: readonly P2[];
+  box: readonly [number, number, number, number];
+}
+const flatOf = (pts: readonly P2[]): Flat => {
+  const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of pts) {
+    b[0] = Math.min(b[0], x);
+    b[1] = Math.min(b[1], y);
+    b[2] = Math.max(b[2], x);
+    b[3] = Math.max(b[3], y);
+  }
+  return { pts, box: b };
+};
+/** 상자(두 귀)가 고리들 안(짝홀)에 온전히 드는지: 가운데가 안이고 고리의 변이 상자에 닿지 않는다. 떨어져 있는 고리는 변이 닿지도 가운데를 두르지도 않으므로 상자만 견주고 넘어간다(578차 — 구멍마다 꼬리표가 있으면 그 수의 제곱으로 변을 훑었다) */
+function holds(rings: readonly Flat[], [x0, y0, x1, y1]: readonly number[]): boolean {
   const [x, y] = [(x0! + x1!) / 2, (y0! + y1!) / 2];
   let inside = false;
-  for (const pts of rings)
-    for (let i = 0, p = pts[pts.length - 1]!; i < pts.length; p = pts[i++]!) {
+  for (const { pts, box } of rings)
+    if (box[0] <= x1! && box[2] >= x0! && box[1] <= y1! && box[3] >= y0!) for (let i = 0, p = pts[pts.length - 1]!; i < pts.length; p = pts[i++]!) {
       const q = pts[i]!;
       if (p[1] > y !== q[1] > y && x < p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1])) inside = !inside;
       // 상자에 닿는지: 두 끝을 상자의 네 변으로 잘라 남는 데가 있는지
@@ -232,27 +247,27 @@ function holds(rings: readonly (readonly P2[])[], [x0, y0, x1, y1]: readonly num
 
 /**
  * 잘린 자리 하나의 빗금(단면 좌표). base는 빗금 선 하나가 지나는 점, paper는 용지 1 mm가 도면 단위로 얼마인지, words는 비울 글 상자들(두 귀 — 단면 좌표. 다섯째 값이 있으면 가운데를 두고 그 각만큼 돌린 것, 576차). 닫히지 않은 윤곽이 있으면 null.
- * 일의 양은 고리의 변 × (그 변을 지나는 선 + 이 단면도 안의 글)
+ * 일의 양은 고리의 변 × (그 변을 지나는 선 + 거기 닿는 글)에 고리의 수 × 이 단면도 안의 글(상자 견줌)을 더한 것이다
  */
 export function hatchOf(loops: readonly CutLoop[], { angle, wide, thick }: Pattern & { thick: number }, base: P2, paper: number, words: readonly (readonly number[])[]): Hatch | null {
   if (loops.some((l) => l.open)) return null;
   const tol = paper * 1e-3;
   const rings = loops.map((l) => ringOf(l.segs, tol));
-  const flats = rings.map((r) => flat(r, tol));
+  const flats = rings.map((r) => flatOf(flat(r, tol)));
   for (const box of words) {
     // 글에서 조금 떨어지게. 이미 비운 글에 닿으면 글 상자만
     const more = Math.min(0.5 * paper, (box[3]! - box[1]!) / 4);
     const turn = box[4] ?? 0;
     const about: P2 = [(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2];
-    const own = turn ? flats.map((l) => l.map((p) => spun(p, about, -turn))) : flats;
+    const own = turn ? flats.map(({ pts }) => flatOf(pts.map((p) => spun(p, about, -turn)))) : flats;
     const [x0, y0, x1, y1] = [[box[0]! - more, box[1]! - more, box[2]! + more, box[3]! + more], box].find((b) => holds(own, b)) ?? [];
     if (x0 === undefined) continue;
     const pts = [[x0, y0!], [x1!, y0!], [x1!, y1!], [x0, y1!]].map((p) => (turn ? spun(p as P2, about, turn) : (p as P2)));
     rings.push({ pts, bulges: [0, 0, 0, 0] });
-    flats.push(pts);
+    flats.push(flatOf(pts));
   }
   const step = Number((Math.max(FINEST, Math.min(WIDEST, (thick / paper) * SHARE)) * wide).toFixed(2)) * paper;
-  return { rings, angle, step, base, lines: hatchLines(flats, angle, step, base) };
+  return { rings, angle, step, base, lines: hatchLines(flats.map((l) => l.pts), angle, step, base) };
 }
 /** 옮기기 */
 export function moveHatch(h: Hatch, dx: number, dy: number): Hatch {

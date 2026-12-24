@@ -1898,5 +1898,18 @@
   "구멍이 한 줄에 놓이지 않았으면 나란한 단면을 이웃한 줄에 두고 이으십시오. 자르는 선을 직각으로 꺾어 단면도 하나에 모두 보입니다.": "If the holes are not in one line, place parallel sections next to each other in the list and join them. The cutting line bends at right angles and one section view shows them all.",
   "나란한 평면을 꺾어 이은 단면: {0}.": "Sections joined from parallel planes with bends: {0}.",
   "꺾는 자리의 양쪽에서 잘린 부품이 달라 거기에 윤곽선을 그었습니다: {0}. 선이 없게 하려면 꺾는 자리를 옮기십시오.": "The cut parts differ on the two sides of a bend, so an outline was drawn there: {0}. To avoid the line, move the bend.",
-  "꺾는 자리가 보이는 부품의 밖이라 거기서는 꺾지 않았습니다: {0}.": "No bend was made where the position lies outside the visible parts: {0}."
+  "꺾는 자리가 보이는 부품의 밖이라 거기서는 꺾지 않았습니다: {0}.": "No bend was made where the position lies outside the visible parts: {0}.",
+  "온단면": "Full section",
+  "반단면 — 오른쪽을 자름": "Half section — right half cut",
+  "반단면 — 왼쪽을 자름": "Half section — left half cut",
+  "반단면 — 위쪽을 자름": "Half section — top half cut",
+  "반단면 — 아래쪽을 자름": "Half section — bottom half cut",
+  "그리는 법: {0}": "How to draw: {0}",
+  "{0}: 가운데 선 위에 모서리가 있어 반단면으로 그리지 않습니다 — 거기에는 중심선만 그어 그 모서리가 도면에서 사라집니다.": "{0}: Cannot be drawn as a half section because an edge lies on the center line — only the center line is drawn there, so the edge would be missing from the drawing.",
+  "{0}: 자른 모양이 위아래로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.": "{0}: Cannot be drawn as a half section because the cut shape is not symmetric top to bottom — if only half is drawn, the other half is read as the same shape.",
+  "{0}: 자른 모양이 좌우로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.": "{0}: Cannot be drawn as a half section because the cut shape is not symmetric left to right — if only half is drawn, the other half is read as the same shape.",
+  "좌우나 위아래가 대칭인 부품은 반단면으로 바꾸면 가운데 선의 한쪽은 겉모습, 다른 쪽은 단면으로 그립니다. 저장할 때 겉모습까지 대칭인지 다시 보고, 아니면 온단면으로 넣고 알립니다.": "For parts that are symmetric left to right or top to bottom, a half section shows the outside on one side of the center line and the section on the other. When you save, the outside is also checked for symmetry. If it is not symmetric, a full section is used and you are told.",
+  "가운데 선의 한쪽만 자른 반단면: {0}. 다른 쪽은 자르지 않은 겉모습입니다.": "Half sections, cut on one side of the center line only: {0}. The other side shows the uncut outside.",
+  "가운데 선의 양쪽 모양이 같지 않아 반단면 대신 온단면으로 넣었습니다: {0}.": "Drawn as full sections instead of half sections because the two sides of the center line are not the same: {0}.",
+  "가운데 선 위에 모서리가 있어 반단면 대신 온단면으로 넣었습니다: {0}.": "Drawn as full sections instead of half sections because an edge lies on the center line: {0}."
 }

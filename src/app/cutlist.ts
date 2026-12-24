@@ -4,10 +4,12 @@
  * - 목록은 문서에 붙는다(StepDoc.cuts): 다른 파일을 열면 비고, 같은 파일을 다시 삼각화하거나 부품 파일을 더하면 이어진다(doc.ts carryDocState). 바꿀 때마다 새 배열로 갈아 끼워,
  *   셈을 기다리는 저장은 누른 때의 목록을 그대로 쓴다
  * - 575차: 이웃한 두 줄이 나란하고 같은 쪽에서 보는 단면이면 하나로 잇는다(꺾인 단면). 평면의 차례와 꺾는 자리는 cutturn.ts가 고르고, 여기서 고치거나 도로 풀 수 있다
+ * - 578차: 단면마다 온단면과 반단면(가운데 선의 한쪽만 자른 것) 가운데 고른다. 자른 윤곽이 그 가운데 선을 두고 대칭이 아니면 받지 않고 까닭을 말한다. 겉모습까지 대칭인지는 저장할 때 투영도 워커가 다시 본다
  * - 이름은 목록 차례에서 나온다. 쓰지 않는 글자 I · O · Q · S · X · Z는 ASME Y14.3-2003 1.7.3을 옮겨 적은 글의 검색 요지에서 본 것이다(본문은 읽지 못했다). 스무 글자를 다 쓰면 AA부터는 스스로 정한 것
  */
 import type { SectionState } from 'opencad-viewer3d';
 import type { Bend } from './cutbend';
+import { type Half, halfFault } from './cuthalf';
 import { type Picked, pickTurns, turnsOf } from './cutturn';
 import { fieldNum, type Fmt } from './display';
 import type { StepDoc } from './doc';
@@ -17,11 +19,11 @@ import { MM } from './facedxf';
 import { fmtCount } from './format';
 import { composing } from './keys';
 import type { CutAsk } from './projectdxf';
-import { sectionFrame } from './sectioncut';
+import { type CutNames, type CutPart, sectionFrame } from './sectioncut';
 import { cutPart } from './sectiondxf';
 
-/** 단면 하나: normal 쪽을 잘라 내고 그쪽에서 본다(장면 단위). bend가 있으면 거기서 꺾어 나란한 다음 평면으로 옮긴다 */
-export type SavedCut = Pick<SectionState, 'normal' | 'offset'> & { bend?: Bend };
+/** 단면 하나: normal 쪽을 잘라 내고 그쪽에서 본다(장면 단위). bend가 있으면 거기서 꺾어 나란한 다음 평면으로 옮긴다. half면 반단면(578차 — 이은 단면에는 없다) */
+export type SavedCut = Pick<SectionState, 'normal' | 'offset'> & { bend?: Bend; half?: Half };
 
 const LETTERS = 'ABCDEFGHJKLMNPRTUVWY';
 /** i째(0부터) 단면의 이름: A … Y, AA, AB … */
@@ -31,7 +33,7 @@ export function cutName(i: number): string {
 }
 /** 화면에 적는 이름: A–A */
 export const cutTitle = (name: string): string => `${name}–${name}`;
-export const cutAsks = (list: readonly SavedCut[]): CutAsk[] => list.map(({ normal, offset, bend }, i) => ({ name: cutName(i), normal, offset, ...(bend ? { bend } : {}) }));
+export const cutAsks = (list: readonly SavedCut[]): CutAsk[] => list.map(({ normal, offset, bend, half }, i) => ({ name: cutName(i), normal, offset, ...(bend ? { bend } : half ? { half } : {}) }));
 /** 이은 평면들의 위치(구간 차례로) */
 const planesOf = ({ offset, bend }: SavedCut): number[] => [offset, ...(bend?.turns ?? []).map((t) => t.offset)];
 const faces = (a: SavedCut['normal'], b: SavedCut['normal']): boolean => a.every((v, k) => Math.abs(v - b[k]!) < 1e-9);
@@ -78,16 +80,26 @@ export function addCut(host: CutHost, d: StepDoc, plane: SavedCut): void {
   else host.toast(`도면에 이미 넣은 단면입니다: ${cutTitle(cutName(at))}.`, 'info', 6000, show);
 }
 
-/** 두 단면을 이을 수 있는지: 나란하고 같은 쪽에서 본다 */
-const joinable = (a: SavedCut | undefined, b: SavedCut): boolean => !!a && faces(a.normal, b.normal);
+/** 두 단면을 이을 수 있는지: 나란하고 같은 쪽에서 본다. 반단면은 잇지 않는다(이으면 고른 반쪽이 말없이 사라진다) */
+const joinable = (a: SavedCut | undefined, b: SavedCut): boolean => !!a && faces(a.normal, b.normal) && !a.half && !b.half;
 /** 이은 단면을 저마다의 단면으로(되돌아온 평면은 한 번만) */
 const apartOf = (c: SavedCut): SavedCut[] => [...new Set(planesOf(c))].map((offset) => ({ normal: c.normal, offset }));
+const seenParts = (host: CutHost, d: StepDoc): CutPart[] => d.scene.meshes.filter((m) => host.viewerRef?.isVisible(m.id)).map((m) => cutPart(d, m, null));
+const namesOf = (d: StepDoc): CutNames => ({ faces: d.faces?.kinds ?? [], edges: d.edges?.kinds ?? [] });
 /** 평면들을 하나로 이은 단면. 꺾는 축을 주지 않으면 고른다. 셈은 보이는 부품을 평면마다 한 번 자르는 것이다 */
 function bent(host: CutHost, d: StepDoc, normal: SavedCut['normal'], offsets: readonly number[], k?: 0 | 1): SavedCut {
-  const parts = d.scene.meshes.filter((m) => host.viewerRef?.isVisible(m.id)).map((m) => cutPart(d, m, null));
-  const got: Picked = pickTurns(parts, { faces: d.faces?.kinds ?? [], edges: d.edges?.kinds ?? [] }, MM[d.scene.units], normal, offsets, host.fmt.factor, k);
+  const got: Picked = pickTurns(seenParts(host, d), namesOf(d), MM[d.scene.units], normal, offsets, host.fmt.factor, k);
   return { normal, offset: got.offsets[0]!, bend: { k: got.k, turns: turnsOf(got) } };
 }
+
+/** 그리는 법의 값과 이름. 오른쪽 · 위쪽은 단면도에서 본 것이다 */
+const HALVES: readonly (readonly [value: string, label: string, half: Half | null])[] = [
+  ['full', '온단면', null],
+  ['right', '반단면 — 오른쪽을 자름', { k: 0, side: 1 }],
+  ['left', '반단면 — 왼쪽을 자름', { k: 0, side: -1 }],
+  ['top', '반단면 — 위쪽을 자름', { k: 1, side: 1 }],
+  ['bottom', '반단면 — 아래쪽을 자름', { k: 1, side: -1 }],
+];
 
 /** 단면 목록과 「켜 둔 단면 더하기」(대화 상자 둘이 함께 쓴다) */
 export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
@@ -101,6 +113,25 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
     return b;
   };
   const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+  const tell = (why: string): void => {
+    wrong.textContent = why;
+    wrong.hidden = !why;
+  };
+  /** 온단면으로 그릴지 반단면으로 그릴지. 자른 윤곽만으로 이미 대칭이 아니면 받지 않는다 */
+  const halfRow = (c: SavedCut, name: string, replace: (c: SavedCut, cls: string) => void): HTMLElement => {
+    const { half, ...whole } = c;
+    const now = HALVES.find(([, , x]) => x?.k === half?.k && x?.side === half?.side)![0];
+    const sel = h('select', { class: 'dlg-select cut-half', 'aria-label': `그리는 법: ${name}` }) as HTMLSelectElement;
+    for (const [value, label] of HALVES) sel.append(h('option', { value, selected: value === now }, label));
+    sel.addEventListener('change', () => {
+      const [, , next] = HALVES.find(([v]) => v === sel.value)!;
+      const fault = next && halfFault(seenParts(host, d), namesOf(d), MM[d.scene.units], c, next);
+      if (!fault) return replace({ ...whole, ...(next ? { half: next } : {}) }, 'cut-half');
+      sel.value = now;
+      tell(fault === 'ridge' ? `${name}: 가운데 선 위에 모서리가 있어 반단면으로 그리지 않습니다 — 거기에는 중심선만 그어 그 모서리가 도면에서 사라집니다.` : next.k ? `${name}: 자른 모양이 위아래로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.` : `${name}: 자른 모양이 좌우로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.`);
+    });
+    return sel;
+  };
   /** 이은 단면의 꺾는 자리 칸 하나와, 그 앞뒤 평면을 바꾸는 단추 */
   const turnRow = (i: number, j: number, name: string, replace: (c: SavedCut, cls: string) => void): HTMLElement => {
     const now = (): SavedCut & { bend: Bend } => (d.cuts ?? [])[i] as SavedCut & { bend: Bend };
@@ -118,10 +149,6 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
       if (num.validity.badInput || !num.value || !Number.isFinite(v)) return '꺾는 자리를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.';
       const { turns } = now().bend;
       return v > (turns[j - 1]?.at ?? -Infinity) && v < (turns[j + 1]?.at ?? Infinity) ? '' : '꺾는 자리의 차례가 뒤바뀝니다 — 이웃한 꺾는 자리 사이의 수를 쳐 넣으십시오.';
-    };
-    const tell = (why: string): void => {
-      wrong.textContent = why;
-      wrong.hidden = !why;
     };
     num.addEventListener('change', () => {
       const why = num.value === show() ? '' : refused();
@@ -180,7 +207,7 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
                 act(bend.k ? '좌우로 나누기' : '위아래로 나누기', 'cut-way', bend.k ? '단면도의 왼쪽에서 오른쪽으로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다' : '단면도의 아래에서 위로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다', () => replace(bent(host, d, c.normal, planesOf(c), bend.k ? 0 : 1), 'cut-way')),
                 act('풀기', 'cut-split', '이은 평면을 저마다의 단면으로 도로 나눕니다', () => put([...list.slice(0, i), ...apartOf(c), ...list.slice(i + 1)], i + 1, 'cut-join')),
               ]
-            : []),
+            : [halfRow(c, name, replace)]),
           ...(joinable(above, c) ? [act('위 단면과 잇기', 'cut-join', '나란한 두 단면을 직각으로 꺾어 이어 단면도 하나에 보입니다', () => put([...list.slice(0, i - 1), bent(host, d, c.normal, [...planesOf(above!), ...planesOf(c)]), ...list.slice(i + 1)], i - 1, 'cut-at'))] : []),
         ];
         return h(
@@ -220,6 +247,7 @@ export function cutBlock(host: CutHost, d: StepDoc): HTMLElement {
     wrong,
     h('div', {}, plus),
     h('span', { class: 'dlg-hint', id: 'cut-hint' }, '단면도를 다른 그림과 한 장에 놓고, 자르는 선과 보는 방향을 그 단면이 선으로 보이는 그림에 표시합니다. 이름은 목록 차례대로 붙이며 I·O·Q·S·X·Z는 쓰지 않습니다.'),
+    h('span', { class: 'dlg-hint' }, '좌우나 위아래가 대칭인 부품은 반단면으로 바꾸면 가운데 선의 한쪽은 겉모습, 다른 쪽은 단면으로 그립니다. 저장할 때 겉모습까지 대칭인지 다시 보고, 아니면 온단면으로 넣고 알립니다.'),
     h('span', { class: 'dlg-hint' }, '구멍이 한 줄에 놓이지 않았으면 나란한 단면을 이웃한 줄에 두고 이으십시오. 자르는 선을 직각으로 꺾어 단면도 하나에 모두 보입니다.'),
   );
 }

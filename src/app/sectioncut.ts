@@ -35,6 +35,8 @@ export interface CutNames {
 export interface CutLoop extends Loop {
   /** 끝까지 이어지지 않은 윤곽 */
   open?: true;
+  /** 578차: 반단면의 가운데 선에서 끊은 것이라 이어지지 않은 것이 아니다(cuthalf.ts) */
+  split?: true;
 }
 export interface Cut extends Outline {
   loops: CutLoop[];

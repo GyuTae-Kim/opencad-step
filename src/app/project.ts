@@ -123,8 +123,17 @@ function root(f: (t: number) => number, lo: number, hi: number, rounds = 52): nu
   return (lo + hi) / 2;
 }
 
-/** 2D 상자 나무(가운데 값에서 두 갈래로): 상자마다 x0 · y0 · x1 · y1과 보는 사람에 가장 가까운 깊이 */
-class Boxes {
+/** 상자가 이보다 많으면 크기대로 나무를 가른다. 가르는 크기의 갈래 수(네 배씩) */
+const MANY = 1024;
+const SIZES = 12;
+/**
+ * 2D 상자 나무(가운데 값에서 두 갈래로): 상자마다 x0 · y0 · x1 · y1과 보는 사람에 가장 가까운 깊이.
+ * 578차: 많으면 크기가 비슷한 것끼리 나무를 따로 둔다. 구멍이 많은 면에는 판을 가로지르는 긴 삼각형이 수백 개 있는데, 잔 것과 한 나무에 섞이면 가지마다 넓어져 점 하나가 보는 가지가 구멍 수의 제곱근으로 는다
+ * (구멍 625개에서 1,005, 6,400개에서 3,142 — 가르면 둘 다 220 안쪽)
+ */
+export class Boxes {
+  /** 나무마다의 뿌리(0번부터) */
+  private readonly roots: number;
   private readonly order: Uint32Array;
   private readonly at: Float32Array;
   private readonly kid: Int32Array;
@@ -132,11 +141,26 @@ class Boxes {
   constructor(private readonly box: Float32Array) {
     const n = box.length / 5;
     const order = (this.order = new Uint32Array(n));
-    for (let i = 0; i < n; i++) order[i] = i;
     this.at = new Float32Array(Math.max(1, n) * 5);
     this.kid = new Int32Array(Math.max(1, n) * 2);
-    let used = 1;
-    const todo: [node: number, lo: number, hi: number][] = [[0, 0, n]];
+    const todo: [node: number, lo: number, hi: number][] = [];
+    if (n > MANY) {
+      const span = (i: number): number => Math.max(box[i * 5 + 2]! - box[i * 5]!, box[i * 5 + 3]! - box[i * 5 + 1]!);
+      let most = 0;
+      for (let i = 0; i < n; i++) most = Math.max(most, span(i));
+      const size = Uint8Array.from({ length: n }, (_, i) => Math.min(SIZES - 1, Math.floor(Math.log2(most / span(i)) / 2) || 0));
+      const from = new Uint32Array(SIZES + 1);
+      for (const k of size) from[k + 1]!++;
+      for (let k = 0; k < SIZES; k++) {
+        from[k + 1]! += from[k]!;
+        if (from[k + 1]! > from[k]!) todo.push([todo.length, from[k]!, from[k + 1]!]);
+      }
+      for (let i = 0; i < n; i++) order[from[size[i]!]!++] = i;
+    } else {
+      for (let i = 0; i < n; i++) order[i] = i;
+      todo.push([0, 0, n]);
+    }
+    let used = (this.roots = todo.length);
     for (let q = todo.pop(); q; q = todo.pop()) {
       const [node, lo, hi] = q;
       const b = [Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -187,8 +211,8 @@ class Boxes {
   /** 상자와 닿고 깊이가 z 이상인 것마다 visit. visit이 true면 그만두고 true */
   query(x0: number, y0: number, x1: number, y1: number, z: number, visit: (i: number) => boolean | void): boolean {
     const { at, kid, order, box, stack } = this;
-    let top = 0;
-    stack[top++] = 0;
+    let top = this.roots;
+    for (let k = 0; k < top; k++) stack[k] = k;
     while (top) {
       const o = stack[--top]!;
       if (at[o * 5]! > x1 || at[o * 5 + 2]! < x0 || at[o * 5 + 1]! > y1 || at[o * 5 + 3]! < y0 || at[o * 5 + 4]! < z) continue;
@@ -753,6 +777,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       const kind = kindOf(x, x.sh.faceOf[t]!);
       // 휜 면이나 휜 경계는 삼각형보다 조금 더 나간다
       const curved = !['plane', 'polygon', 'triangulated', 'unknown'].includes(kind) || [0, 1, 2].some((k) => x.sh.side[t * 3 + k]! >= 0 && names.edges[x.part.edges!.kinds[x.sh.edgeOf[x.sh.side[t * 3 + k]! >> 1]!]!] !== 'line');
+      // 휜 변이 짧아도 가장 긴 변의 몫만큼 넓힌다. 좁히면 가리는 답은 같아도, 다른 부품의 면(을 늘인 평면)을 뚫는 자리로 선을 나누는 데가 달라져 그린 선까지 달라진다(578차 검토)
       const more = slack + tol + (curved ? BOW * Math.max(len(sub(a, b)), len(sub(b, c)), len(sub(c, a))) : 0);
       triBody[nt] = bi;
       triAt[nt] = t;

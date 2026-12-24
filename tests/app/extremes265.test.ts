@@ -101,6 +101,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/centers.ts': 1,
       // 575차: 꺾은 자리에서 앞뒤 중심선을 짝짓기, 꺾는 자리를 고를 때 다른 평면에도 있는 자리 · 틈 앞의 자리 건너뛰기(셋 다 배열 길이로 끝남)
       'src/app/cutbend.ts': 1,
+      // 578차: 꺾은선에서 길이의 몫마다의 점 — 토막 번호가 늘기만 하고 마지막 토막에서 끝남
+      'src/app/cuthalf.ts': 1,
       'src/app/cutturn.ts': 2,
       'src/app/dom.ts': 1,
       'src/app/edges.ts': 2,

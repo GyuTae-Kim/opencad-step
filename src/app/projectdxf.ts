@@ -9,12 +9,14 @@
  *        더한다. 가림 셈은 보는 방향과 자르는 깊이마다 답이 달라 나눠 쓸 수 없으므로 일의 양은 (그림 + 단면)의 수 × 부품이다. 부품마다의 이음(project.ts shapeOf) · 구멍 · 축은 형상마다 한 번만 셈해 모든 그림이
  *        나눠 쓴다. 목록이 없으면 글이 573차와 바이트까지 같다
  * 576차: 피치원마다 지름 치수 하나를 다 놓은 뒤에 더한다(pitchdims.ts). 이미 놓은 것은 옮기지 않으므로 피치원이 없으면 글이 575차와 바이트까지 같다
+ * 578차: 단면 하나를 반단면으로(cuthalf.ts) — 자르지 않은 온 그림과 온단면도를 따로 셈해 반씩 잇는다. 대칭이 아니면 온단면으로 넣고 그 이름을 돌려준다. 반단면이 없으면 글이 577차와 바이트까지 같다
  * 575차: 단면 하나가 나란한 평면 여럿을 직각으로 이은 것일 수 있다(cutbend.ts). 평면마다 단면도를 따로 셈해 제 구간만 잇는다. 꺾은 단면이 없으면 글이 574차와 바이트까지 같다
  * 565차: 셈을 셋으로 갈라 PDF(projectpdf.ts)와 나눠 쓴다 — gather(그림 · 구멍 찾기, 용지와 상관없음) → arrange(용지 1 mm가 도면 단위로 얼마인지를 받아 틈 · 중심선 · 치수 · 꼬리표) → finish(표를 더하고 왼쪽 아래를 원점으로)
  */
 import type { FaceSurfacePayload } from '../facesurf';
 import { reviveFaceSurfaces } from '../facesurf';
 import { type Axle, axles, centerLines, Near } from './centers';
+import { brim, divide, type Half, type Halved, halve, type Uneven } from './cuthalf';
 import { type Band, bandsOf, type Bend, joinBodies, joinCenters, Keeper, nearOf, reachAlong, rimLines, trimmed } from './cutbend';
 import { chain, type Mark, type Slot, type Spread, spread } from './cutsheet';
 import { type Dim, dimBox, outside, overall, type Sides, STYLE, wide } from './dims';
@@ -32,12 +34,13 @@ import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNa
 
 /** 지금 보는 방향 하나, 앞 · 위 · 오른쪽 셋(제3각법 · 제1각법), 또는 단면 평면에서 본 단면도 */
 export type ProjectHow = 'view' | 'third' | 'first' | 'section';
-/** 도면에 넣을 단면 하나(574차): 이름과 평면(normal 쪽을 잘라 낸다). bend가 있으면 거기서 직각으로 꺾어 나란한 다음 평면으로 옮긴다(575차) */
+/** 도면에 넣을 단면 하나(574차): 이름과 평면(normal 쪽을 잘라 낸다). bend가 있으면 거기서 직각으로 꺾어 나란한 다음 평면으로 옮긴다(575차). half면 반단면(578차 — 꺾은 단면에는 없다) */
 export interface CutAsk {
   name: string;
   normal: readonly number[];
   offset: number;
   bend?: Bend;
+  half?: Half;
 }
 export interface ProjectRequest {
   id: number;
@@ -83,8 +86,8 @@ export interface ProjectDone {
   holes?: [tagged: number, rest: number, unread: number];
   /** 단면도: 잘린 부품 · 바깥 윤곽 · 구멍 · 닫히지 않은 윤곽의 수와 가장 큰 틈 */
   cut?: { parts: number; outer: number; holes: number; open: number; gap: number };
-  /** 한 장에 넣은 단면도(목록이 있을 때만): 넣은 이름, 지나는 부품이 없어 뺀 이름, 자르는 선을 놓을 그림이 없던 이름, 닫히지 않아 빗금을 긋지 않은 자른 자리 · 닫히지 않은 윤곽의 수와 가장 큰 틈. 575차: 꺾은 단면의 이름, 그 가운데 꺾은 자리에 윤곽을 닫은 것, 꺾는 자리가 보이는 부품의 밖이라 뺀 것(있을 때만) */
-  cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number; bent?: string[]; shut?: string[]; past?: string[] };
+  /** 한 장에 넣은 단면도(목록이 있을 때만): 넣은 이름, 지나는 부품이 없어 뺀 이름, 자르는 선을 놓을 그림이 없던 이름, 닫히지 않아 빗금을 긋지 않은 자른 자리 · 닫히지 않은 윤곽의 수와 가장 큰 틈. 575차: 꺾은 단면의 이름, 그 가운데 꺾은 자리에 윤곽을 닫은 것, 꺾는 자리가 보이는 부품의 밖이라 뺀 것(있을 때만). 578차: 반단면으로 그린 것과, 양쪽이 같지 않거나(odd) 가운데 선 위에 모서리가 있어(ridge) 온단면으로 넣은 것 */
+  cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number; bent?: string[]; shut?: string[]; past?: string[]; half?: string[] } & { [k in Uneven]?: string[] };
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
   sheet?: SheetUsed;
   fair: Fits;
@@ -120,6 +123,8 @@ const SEEN = 0.25;
 const VIEW_NAMES = ['Front', 'Top', 'Right'];
 /** 용지(A3 · ANSI A — dxf.ts의 배치 용지)에 맞춰 뽑을 때 중심선이 끝에서 더 나가는 길이(mm) */
 const OVER = 3;
+/** 중심선을 넣지 않을 때(반단면의 가운데 선만 긋는다) */
+const NO_CENTERS: ReturnType<typeof centerLines> = { lines: [], arcs: [], circles: 0, wheels: [], discs: [] };
 /** 단위 글 */
 export const UNIT: Record<DxfUnits, string> = { mm: 'mm', inch: 'in', m: 'm', unknown: '' };
 /** 치수 글의 소수 자릿수(0.01 mm 안팎) */
@@ -143,8 +148,9 @@ const sidesOf = (g: Gathered, i: number): Sides => (i < g.base ? SIDES[g.r.how][
 
 export type Job = Omit<ProjectRequest, 'id' | 'type'>;
 export const NOTHING: ProjectDone = { text: null, size: [0, 0], lines: [0, 0, 0], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
-/** bend가 있으면 eyes는 평면마다의 것이다(575차). shut은 꺾은 자리에 본디 없던 윤곽을 닫은 데가 있는지, past는 부품 밖이라 뺀 꺾는 자리가 있는지 */
-type Slice = CutFrame & { name: string; bodies: CutBody[]; bend?: Bend; steps?: { way: readonly number[]; turns: Bend['turns'] }; eyes?: Eye[]; seams?: P2[][]; shut?: boolean; past?: boolean };
+/** bend가 있으면 eyes는 평면마다의 것이다(575차). shut은 꺾은 자리에 본디 없던 윤곽을 닫은 데가 있는지, past는 부품 밖이라 뺀 꺾는 자리가 있는지.
+ * want는 반단면으로 그려 달라는 것(578차). 그림을 셈한 뒤에 half · halved(그렸으면)나 fault(대칭이 아니면)를 넣는다 */
+type Slice = CutFrame & { name: string; bodies: CutBody[]; bend?: Bend; steps?: { way: readonly number[]; turns: Bend['turns'] }; eyes?: Eye[]; seams?: P2[][]; shut?: boolean; past?: boolean; want?: Half; half?: { way: readonly number[]; at: number; side: 1 | -1 }; halved?: Halved; fault?: Uneven };
 /** 셈할 그림 하나: 보는 틀과 자른 것(없으면 자르지 않은 그림). 꺾은 단면은 평면마다 하나이고 band는 그 평면이 맡은 구간 */
 interface Eye {
   frame: ViewFrame;
@@ -164,7 +170,7 @@ interface Gathered {
   /** 목록에 있지만 보이는 부품을 지나지 않는 단면의 이름 */
   off: string[];
   frames: ViewFrame[];
-  views: (Pick<Projection, 'list' | 'seen' | 'box' | 'fair' | 'bent'> & { planes?: { depth: number; band: Band; seen: NonNullable<Projection['seen']> }[] } | null)[];
+  views: (Pick<Projection, 'list' | 'seen' | 'box' | 'fair' | 'bent'> & { planes?: { depth: number; band: Band; seen: NonNullable<Projection['seen']> }[]; halved?: Halved } | null)[];
   /** 그림마다 단면의 자른 윤곽 */
   edges: CutLoop[][];
   /** 그림마다 전체 치수를 재는 점들(놓는 자리를 찾을 때 — cuts가 있을 때만) */
@@ -184,7 +190,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const surf = reviveFaceSurfaces(r.surfaces);
   const parts = r.parts.map(({ mesh, face, edge }): CutPart => ({ mesh, faces: r.faces[face] ?? null, edges: r.edges[edge] ?? null, ...(surf && face >= 0 ? { surf: (f: number) => surf(face, f) } : {}) }));
   const lone = r.how === 'section';
-  const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x: CutAsk): Slice => (x.bend?.turns.length ? bentSlice(parts, x, x.bend, r) : { name: x.name, ...cutBodies(parts, x, r.names, r.mm) }));
+  const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x: CutAsk): Slice => (x.bend?.turns.length ? bentSlice(parts, x, x.bend, r) : { name: x.name, ...cutBodies(parts, x, r.names, r.mm), ...(x.half ? { want: x.half } : {}) }));
   const cut = lone ? asked[0]! : null;
   if (cut && !cut.bodies.length) return null;
   const cuts = lone ? [] : asked.filter((x) => x.bodies.length);
@@ -193,11 +199,10 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const frames = [...own, ...cuts];
   /** 그림마다 자른 것(자르지 않은 그림은 null) */
   const slices = [...own.map(() => cut), ...cuts];
-  const edges = slices.map((c) => c?.bodies.flatMap((x) => x.loops) ?? []);
   const lead = r.holes || r.notes ? 1 : 0;
-  /** 셈할 그림들과, 그림마다 그 가운데 어느 것인지(꺾은 단면은 평면마다 하나) */
+  /** 셈할 그림들과, 그림마다 그 가운데 어느 것인지(꺾은 단면은 평면마다 하나, 반단면은 자르지 않은 온 그림과 온단면도) */
   const eyes: Eye[] = [];
-  const eyesOf = slices.map((c, i) => (c?.eyes ?? [{ frame: frames[i]!, cut: c }]).map((e) => eyes.push(e) - 1));
+  const eyesOf = slices.map((c, i) => (c?.eyes ?? [...(c?.want ? [{ frame: frames[i]!, cut: { offset: Infinity, bodies: [] } }] : []), { frame: frames[i]!, cut: c }]).map((e: Eye) => eyes.push(e) - 1));
   const slots = eyes.length + lead;
   // 구멍은 그림보다 먼저 찾는다: 어느 구멍의 자리가 가려졌는지 그림을 그리며 함께 본다. 571차: 표를 넣지 않아도 중심선이 피치원을 따르게 찾는다(형상마다 한 번)
   const holes = new Map<unknown, HoleResult | null>();
@@ -235,10 +240,41 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const drawn = eyes.map(({ frame, cut: c, keeper }, i) =>
     projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes),
   );
+  slices.forEach((c, i) => {
+    if (!c?.want) return;
+    const [whole, behind] = eyesOf[i] as [number, number];
+    const got = halve(drawn[whole]!, drawn[behind]!, c.bodies, c.want, r.mm);
+    if (typeof got === 'string') {
+      c.fault = got;
+      eyesOf[i] = [behind];
+      return;
+    }
+    Object.assign(c, { bodies: got.bodies, halved: got, half: { way: c.want.k ? c.Y : c.X, at: got.at, side: c.want.side } } satisfies Partial<Slice>);
+    // 작은 쪽부터(cutbend.ts joinCenters가 받는 차례)
+    if (!got.cut) eyesOf[i] = [behind, whole];
+  });
+  const edges = slices.map((c) => c?.halved?.edges ?? c?.bodies.flatMap((x) => x.loops) ?? []);
   const views = slices.map((c, i): Gathered['views'][number] => {
     const got = eyesOf[i]!.map((e) => drawn[e]!);
     const [v] = got;
     if (!c) return v!;
+    if (c.halved) {
+      const { list, box, bands } = c.halved;
+      /** 남은 토막 가운데 맞춘 곡선의 수(버린 반쪽의 것은 세지 않는다) */
+      const fits = (which: 'fair' | 'bent', is: (s: Seg) => boolean): Fits => {
+        const { n, sag } = joined(got.map((x) => x?.[which] ?? NOTHING.fair));
+        const left = Math.min(n, list.filter((x) => is(x.seg)).length);
+        return { n: left, sag: left ? sag : 0 };
+      };
+      return {
+        list,
+        box,
+        planes: bands.map((band, k) => ({ depth: eyes[eyesOf[i]![k]!]!.cut!.offset, band, seen: got[k]?.seen ?? (() => false) })),
+        halved: c.halved,
+        fair: joined([...c.bodies.map((x) => x.fair), fits('fair', (s) => s.kind === 'spline' && s.degree === 3)]),
+        bent: joined([...c.bodies.map((x) => x.bent), fits('bent', (s) => s.kind === 'poly')]),
+      };
+    }
     const list = c.eyes ? bentLines(c, got) : (v?.list ?? []);
     const b = boxOf([...edges[i]!.flatMap((x) => x.segs), ...list.map((x) => x.seg)]);
     return {
@@ -254,10 +290,18 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
     const v = views[i];
     const { X, Y } = frames[i]!;
     const circles = slices[i] ? circlesOf(edges[i]!.flatMap((x) => x.segs)) : null;
-    const spots = mine.flatMap((e) =>
+    const { halved } = slices[i] ?? {};
+    /** 반단면: 가운데 선 위의 구멍은 두 쪽에 모두 보이므로 한 번만 적는다 */
+    const told = new Set<string>();
+    const spots = mine.flatMap((e, side) =>
       found!.sights[e]!.flatMap(({ tag, row, at: p, r: rad, met }, k) => {
         if (!v || (!met && !((drawn[e]?.bare?.[k] ?? 0) >= SEEN))) return [];
         const at = [X, Y].map((d) => p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) as P2;
+        if (halved) {
+          const off = (at[halved.bands[0].k] - halved.at) * (side ? 1 : -1);
+          if (off < -1e-4 * row.hole.d || told.has(tag)) return [];
+          told.add(tag);
+        }
         return [{ tag, row, at, r: met ? circles!(at, rad) : rad }];
       }),
     );
@@ -266,7 +310,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   });
   // 구멍 하나가 위에서 본 그림과 단면도에 함께 보이면 한 번만 센다
   const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
-  const ends = cuts.length ? views.map((v, i) => [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)].flatMap(extremes)) : [];
+  const ends = cuts.length ? views.map((v, i) => endsOf(v, [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)])) : [];
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
   return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }
@@ -294,6 +338,11 @@ function bentLines({ bend, eyes, seams }: Slice, got: readonly (Projection | nul
   const near = Math.hypot(box[2] - box[0], box[3] - box[1]) * 1e-6 || 1e-6;
   const rims = bend!.turns.flatMap((t, j) => rimLines(eyes![j]!.keeper!.rims.hi, eyes![j + 1]!.keeper!.rims.lo, bend!.k, t.at, seams![j]!, near));
   return fused([...got.flatMap((v) => v?.list ?? []), ...rims], near);
+}
+/** 전체 치수를 재는 점들 */
+function endsOf(v: Gathered['views'][number] | undefined, segs: readonly Seg[]): P2[] {
+  const own = segs.flatMap(extremes);
+  return v?.halved ? brim(own, v.box, v.halved.bands[0].k, v.halved.at) : own;
 }
 const joined = (list: readonly Fits[]): Fits => ({ n: list.reduce((n, f) => n + f.n, 0), sag: list.reduce((m, f) => Math.max(m, f.sag), 0) });
 
@@ -405,13 +454,15 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
     /** 그림마다의 중심선(그림의 좌표) */
     const axes: (readonly [P2, P2, ...unknown[]])[][] = views.map(() => []);
     views.forEach((v, i) => {
-      if (!v || !r.notes) return;
+      if (!v || !(r.notes || v.halved)) return;
       const segs = [...v.list.map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)];
       const [dx, dy] = at[i]!;
       const go = (p: P2): P2 => [p[0] + dx, p[1] + dy];
       const cut = g.cut ?? cuts[i - base];
       const lines = (c?: { depth: number; seen: NonNullable<Projection['seen']> }): ReturnType<typeof centerLines> => centerLines(parts, frames[i]!, OVER * paper, segs, v.box, g.look, c);
-      const got = v.planes ? joinCenters(v.planes.map(lines), v.planes.map((p) => p.band), OVER * paper, 1e-6 * Math.hypot(width(v, 0), width(v, 1))) : lines(cut ? { depth: cut.offset, seen: v.seen ?? (() => false) } : undefined);
+      const lone = !r.notes ? NO_CENTERS : v.planes ? joinCenters(v.planes.map(lines), v.planes.map((p) => p.band), OVER * paper, 1e-6 * Math.hypot(width(v, 0), width(v, 1))) : lines(cut ? { depth: cut.offset, seen: v.seen ?? (() => false) } : undefined);
+      // 반단면: 두 쪽 사이의 중심선은 중심선을 넣지 않는 도면에도 긋는다(없으면 어디까지가 단면인지 알 수 없다)
+      const got = v.halved ? { ...lone, lines: divide(lone.lines, { k: v.halved.bands[0].k, box: v.box, at: v.halved.at }, OVER * paper) } : lone;
       for (const { c, r: w, at: first, step, t0, t1 } of got.arcs) loops.push({ segs: [{ kind: 'conic', c: go(c), u: [w, 0], v: [0, w], t0, t1 }], hole: false, layer, beat: [(first - t0) * w, step * w] });
       for (const [a, b, beat] of got.lines) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer, ...(beat ? { beat } : {}) });
       axes[i] = got.lines;
@@ -420,7 +471,7 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
       for (const w of got.wheels) wheels.push({ ...w, view: i, c: go(w.c) });
       discs[i] = got.discs.map((x) => ({ ...x, p: go(x.p) }));
       joins += got.lines.filter((l) => l[2]).length;
-      dims.push(...overall(segs.flatMap(extremes).map(go), v.box.map((w, k) => w + at[i]![k % 2]!), sidesOf(g, i), paper, dec, spot?.away[i]));
+      if (r.notes) dims.push(...overall(endsOf(v, segs).map(go), v.box.map((w, k) => w + at[i]![k % 2]!), sidesOf(g, i), paper, dec, spot?.away[i]));
     });
     for (const m of spot?.marks ?? []) {
       const [dx, dy] = at[m.view]!;
@@ -570,16 +621,17 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void): { loops: Arra
 /** 도면에 쓰는 층(차례대로) */
 export const layersOf = ({ g: { r, cut, cuts }, sheet }: Arranged): readonly DrawLayer[] => {
   const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : LAYERS;
-  return r.notes || sheet ? [...layers, ...(r.notes ? NOTE_LAYERS : []), ...(sheet ? [TABLE_LAYER] : [])] : layers;
+  const lines = r.notes ? NOTE_LAYERS : cuts.some((c) => c.halved) ? NOTE_LAYERS.slice(0, 1) : [];
+  return lines.length || sheet ? [...layers, ...lines, ...(sheet ? [TABLE_LAYER] : [])] : layers;
 };
 /** 알림에 적을 수 */
 export function tally({ g, size, centers, circles, joins, dims, across, lost, loose }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
   const { r, cut, cuts, off, views } = g;
   const edges = g.edges.flat();
   const wide = (list: readonly CutBody[]): number => list.reduce((m, x) => Math.max(m, x.gap), 0);
-  const open = edges.filter((x) => x.open).length;
+  const open = edges.filter((x) => x.open && !x.split).length;
   /** 그런 단면이 있을 때만 그 이름들 */
-  const named = (key: 'bent' | 'shut' | 'past', is: (c: Slice) => boolean): { [k in typeof key]?: string[] } => (cuts.some(is) ? { [key]: cuts.filter(is).map((c) => c.name) } : {});
+  const named = (key: 'bent' | 'shut' | 'past' | 'half' | Uneven, is: (c: Slice) => boolean): { [k in typeof key]?: string[] } => (cuts.some(is) ? { [key]: cuts.filter(is).map((c) => c.name) } : {});
   const [fair, bent] = (['fair', 'bent'] as const).map((k) => joined(views.flatMap((v) => v?.[k] ?? []))) as [Fits, Fits];
   return {
     size,
@@ -590,7 +642,7 @@ export function tally({ g, size, centers, circles, joins, dims, across, lost, lo
     ...(joins ? { joins } : {}),
     ...(g.holes ? { holes: g.holes } : {}),
     ...(cut ? { cut: { parts: cut.bodies.length, outer: edges.filter((x) => !x.hole).length, holes: edges.filter((x) => x.hole).length, open, gap: wide(cut.bodies) } } : {}),
-    ...(cuts.length || off.length ? { cuts: { on: cuts.map((c) => c.name), off, loose, plain: cuts.reduce((n, c) => n + c.bodies.filter((x) => x.loops.some((l) => l.open)).length, 0), open, gap: wide(cuts.flatMap((c) => c.bodies)), ...named('bent', (c) => !!c.bend), ...named('shut', (c) => !!c.shut), ...named('past', (c) => !!c.past) } } : {}),
+    ...(cuts.length || off.length ? { cuts: { on: cuts.map((c) => c.name), off, loose, plain: cuts.reduce((n, c) => n + c.bodies.filter((x) => x.loops.some((l) => l.open)).length, 0), open, gap: wide(cuts.flatMap((c) => c.bodies)), ...named('bent', (c) => !!c.bend), ...named('shut', (c) => !!c.shut), ...named('past', (c) => !!c.past), ...named('half', (c) => !!c.halved), ...named('odd', (c) => c.fault === 'odd'), ...named('ridge', (c) => c.fault === 'ridge') } } : {}),
     fair,
     bent,
   };
