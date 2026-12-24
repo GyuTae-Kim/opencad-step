@@ -21,6 +21,8 @@ export interface Dim {
   text: string;
   lines: [P2, P2][];
   tips: [P2, P2, P2][];
+  /** 576차: 있으면 지름 치수(pitchdims.ts)이고 글자가 누운 각(라디안, -90° ~ 90°)이다. a와 at은 글에서 먼 쪽 화살촉의 끝, b는 가까운 쪽 끝. 화살촉은 둘이거나, 밖에서 가리키기만 하면 b의 것 하나 */
+  turn?: number;
 }
 /** 치수를 놓을 쪽: h 가로 치수가 그림 위(1) · 아래(-1), v 세로 치수가 그림 오른쪽(1) · 왼쪽(-1). 보조선 사이에 글자가 들지 않을 때 글자가 나갈 쪽 hOut · vOut(1이면 큰 쪽) */
 export interface Sides {
@@ -33,7 +35,7 @@ export interface Sides {
 /** 치수 글: 소수 dec자리까지, 끝 0은 지운다(DIMDEC · DIMZIN 8과 같은 꼴) */
 export const dimText = (v: number, dec: number): string => String(Number(v.toFixed(dec)));
 /** 글자 폭(txt.shx 숫자의 폭 — 높이의 배수. 소수점은 반) */
-const wide = (text: string): number => (text.length - (text.includes('.') ? 0.5 : 0)) * STYLE.text;
+export const wide = (text: string): number => (text.length - (text.includes('.') ? 0.5 : 0)) * STYLE.text;
 /** 보조선 사이에 글자가 들지 않으면 밖으로 나가는 길이(보조선에서 글자 끝까지, 용지 mm), 들면 0 */
 export const outside = (value: number, dec: number, scale: number): number => (value >= (wide(dimText(value, dec)) + 2 * STYLE.gap) * scale ? 0 : 2 * STYLE.arrow + STYLE.gap + wide(dimText(value, dec)));
 
@@ -71,6 +73,10 @@ export function overall(pts: readonly P2[], box: readonly number[], s: Sides, sc
 /** 치수가 차지하는 상자의 두 귀 */
 export function dimBox(d: Dim, scale: number): P2[] {
   const [w, h] = [(wide(d.text) * scale) / 2, (STYLE.text * scale) / 2];
+  if (d.turn !== undefined) {
+    const [c, s] = [Math.cos(d.turn), Math.sin(d.turn)];
+    return [...d.lines.flat(), ...d.tips.flat(), ...[[w, h], [-w, h], [-w, -h], [w, -h]].map(([x, y]): P2 => [d.mid[0] + x! * c - y! * s, d.mid[1] + x! * s + y! * c])];
+  }
   const [x, y] = d.upright ? [h, w] : [w, h];
   return [...d.lines.flat(), ...d.tips.flat(), [d.mid[0] - x, d.mid[1] - y], [d.mid[0] + x, d.mid[1] + y]];
 }

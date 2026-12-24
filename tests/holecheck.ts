@@ -258,7 +258,8 @@ export function checkSheet(d: Dxf, holes: ReadonlyMap<string, { at: P2; r: numbe
     for (const e of d.blocks.get(m.block)!) {
       const v = (k: number): number => e.c.get(k)![0]!;
       if (e.type === 'LINE') lines.push({ layer: 'DIM', at: [[v(10), v(20)], [v(11), v(21)]] });
-      if (e.type === 'MTEXT') {
+      // 576차: 기운 글(지름 치수)은 돌린 상자로 acrosscheck.ts가 본다
+      if (e.type === 'MTEXT' && (m.c.get(70)![0]! & 7) === 0) {
         const [w, h] = [(wide(e.text) * v(40)) / 2, v(40) / 2];
         const [a, b] = e.c.has(11) ? [h, w] : [w, h];
         boxes.push([v(10) - a, v(20) - b, v(10) + a, v(20) + b]);

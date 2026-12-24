@@ -74,7 +74,7 @@ function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene'
 }
 
 /** 받은 결과 → 저장할 파일과 알림 글. aslant면 그림의 가로 · 세로가 축과 나란하지 않은 것(비스듬히 보았거나, 축을 따라 보되 화면을 돌린 것) */
-export function projectNote({ text, size, lines, notes, circles, joins, holes, cut, cuts, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
+export function projectNote({ text, size, lines, notes, circles, across, joins, holes, cut, cuts, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false): FileNote {
   if (!text) return { notes: [how === 'section' ? '단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.' : '이 방향에서 그릴 선이 없어 저장하지 않았습니다.'] };
   const unit = unitTail(units);
   // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
@@ -99,6 +99,8 @@ export function projectNote({ text, size, lines, notes, circles, joins, holes, c
       ...(cuts ? cutNotes(cuts, units) : []),
       ...(notes ? [notes[0] ? `중심선 ${fmtCount(notes[0])}개와 전체 치수 ${fmtCount(notes[1])}개를 넣었습니다.` : `전체 치수 ${fmtCount(notes[1])}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.`] : []),
       ...(circles ? [`피치원 ${fmtCount(circles)}개를 긋고, 거기 놓인 구멍·핀의 중심선은 원의 중심을 향하게 했습니다.`] : []),
+      ...(across?.[0] ? [`피치원 ${fmtCount(across[0])}개에 지름 치수를 넣었습니다.`] : []),
+      ...(across?.[1] ? [sheet ? `피치원 ${fmtCount(across[1])}개는 지름 치수를 놓을 자리가 없어 넣지 않았습니다. 더 큰 용지나 축척을 고르면 자리가 날 수 있습니다.` : `피치원 ${fmtCount(across[1])}개는 지름 치수를 놓을 자리가 없어 넣지 않았습니다.`] : []),
       ...(joins ? [`고른 간격으로 놓인 구멍·핀을 중심선 ${fmtCount(joins)}개로 이었습니다.`] : []),
       ...(notes && aslant ? ['그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.'] : []),
       ...(holes

@@ -123,6 +123,8 @@ export interface Sheet {
   words: Words[];
   lines: [P2, P2][];
   dots: { c: P2; r: number }[];
+  /** 576차: 곧은 지시선이 다른 구멍을 지나는 것이 남았을 때만 — 그런 것을 한 번 꺾은 지시선으로 다시 놓는다(한 번만 부른다). bars는 가로지르지 않을 선, boxes는 글과 구멍 표의 상자, edge는 벗어나지 않을 상자 */
+  bend?: (bars: readonly (readonly [P2, P2])[], boxes: readonly (readonly number[])[], edge: readonly number[]) => void;
 }
 /** 자리를 맞춘 그림 하나와 거기 보이는 구멍들 */
 export interface SheetView {
@@ -257,9 +259,9 @@ function drawTable(p: Plan, x: number, y: number, paper: number, out: Sheet): vo
 }
 
 /** 칸에 무엇이 지나는지: 1 그림 선 · 중심선 · 치수, 2 글, 4 지시선 */
-const [ART, WRITING, LEADER] = [1, 2, 4];
+export const [ART, WRITING, LEADER] = [1, 2, 4] as const;
 /** 지나는 칸만 적는 바탕(용지 mm 좌표) */
-class Field {
+export class Field {
   private readonly tiles = new Map<number, Uint8Array>();
   /** 구멍 테두리가 지나는 칸 → 그 구멍(둘이 겹치면 -1) */
   private readonly rims = new Map<number, number>();
@@ -308,12 +310,16 @@ class Field {
       }
     return true;
   }
+  /** 직선이 mask의 것이 지나는 칸에 닿는지 */
+  hits(a: P2, b: P2, mask: number): boolean {
+    return this.walk(a, b, (i, j) => {
+      const [t, k] = this.spot(i, j, false);
+      return !!((t?.[k] ?? 0) & mask);
+    });
+  }
   /** 글을 지나지 않는 직선인지 */
   open(a: P2, b: P2): boolean {
-    return !this.walk(a, b, (i, j) => {
-      const [t, k] = this.spot(i, j, false);
-      return !!((t?.[k] ?? 0) & WRITING!);
-    });
+    return !this.hits(a, b, WRITING);
   }
   /** 상자 안에 다른 구멍의 테두리가 있는지 */
   foreign(box: readonly number[], owner: number): boolean {
@@ -353,7 +359,7 @@ class Bins {
   }
 }
 /** 토막이 상자에 닿는지 */
-function enters(a: P2, b: P2, box: readonly number[]): boolean {
+export function enters(a: P2, b: P2, box: readonly number[]): boolean {
   if ((a[0] < box[0]! && b[0] < box[0]!) || (a[0] > box[2]! && b[0] > box[2]!) || (a[1] < box[1]! && b[1] < box[1]!) || (a[1] > box[3]! && b[1] > box[3]!)) return false;
   let [s, t] = [0, 1];
   for (const k of [0, 1] as const) {
@@ -368,6 +374,8 @@ function enters(a: P2, b: P2, box: readonly number[]): boolean {
   }
   return s <= t;
 }
+/** 상자를 사방으로 넓힌 것 */
+const grown = ([x0, y0, x1, y1]: Box, by: number): Box => [x0 - by, y0 - by, x1 + by, y1 + by];
 /** 점에서 토막까지 */
 function toward(p: P2, a: P2, b: P2): number {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
@@ -375,14 +383,34 @@ function toward(p: P2, a: P2, b: P2): number {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 /** 두 토막이 서로 가로지르는지 */
-function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
+export function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
   if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) return false;
   const side = (p: P2, q: P2, r: P2): number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
 }
+/** 토막 pq가 토막 ab와 나란히(약 12도 안) near만큼 붙어 함께 가는 길이 */
+export function alongside(a: P2, b: P2, p: P2, q: P2, near: number): number {
+  const [l, m] = [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(q[0] - p[0], q[1] - p[1])];
+  if (!(l > 0 && m > 0)) return 0;
+  const u: P2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  if (Math.abs((q[1] - p[1]) * u[0] - (q[0] - p[0]) * u[1]) > 0.2 * m) return 0;
+  // [ab를 따라, 옆으로]
+  const [s, t] = [p, q].map((o): P2 => [(o[0] - a[0]) * u[0] + (o[1] - a[1]) * u[1], (o[1] - a[1]) * u[0] - (o[0] - a[0]) * u[1]]) as [P2, P2];
+  const rise = t[1] - s[1];
+  let [lo, hi] = [0, 1];
+  if (Math.abs(rise) < 1e-9) {
+    if (Math.abs(s[1]) > near) return 0;
+  } else {
+    const [x, y] = [(-near - s[1]) / rise, (near - s[1]) / rise];
+    [lo, hi] = [Math.max(lo, Math.min(x, y)), Math.min(hi, Math.max(x, y))];
+  }
+  if (lo >= hi) return 0;
+  const [x, y] = [s[0] + (t[0] - s[0]) * lo, s[0] + (t[0] - s[0]) * hi];
+  return Math.max(0, Math.min(l, Math.max(x, y)) - Math.max(0, Math.min(x, y)));
+}
 type Box = readonly [number, number, number, number];
-/** 꼬리표 하나를 놓은 자리: 글의 가운데, 지시선이 있으면 글 쪽 끝(from)과 구멍 테두리(to) */
-type Put = { at: P2; from?: P2; to?: P2 };
+/** 꼬리표 하나를 놓은 자리: 글의 가운데, 지시선이 있으면 글 쪽 끝(from)과 구멍 테두리(to), 한 번 꺾었으면 꺾은 점(via — 576차) */
+type Put = { at: P2; from?: P2; to?: P2; via?: P2 };
 /** 놓아 볼 자리: 글 상자, 값, 이 뒤의 것들이 모두 이보다 비싼 값 */
 type Try = { x: Put; box: Box; cost: number; low: number };
 /** 놓아 보는 방향: 중심선을 피해 비스듬한 쪽 먼저 */
@@ -400,9 +428,19 @@ const TURNS = 16;
 const SPARE = 0.3;
 /** 구멍 테두리에서 글까지의 틈(글자 높이의 배수). 이 뒤로는 1.3배씩 */
 const GAPS = [0.6, 1, 1.6, 2.4, 3.4, 4.6, 6];
+/**
+ * 꺾은 지시선(576차)을 찾을 때: 꺾은 점까지의 거리들과 꺾은 뒤의 가장 짧은 길이(글자 높이의 배수), 꺾은 각의 코사인이 이보다 작으면 되돌아가는 것이라 뺀다, 구멍마다 볼 글자리의 수(가까운 것부터),
+ * 도면 하나에서 꺾은 뒤의 토막을 재어 볼 횟수(막힌 구멍이 많은 도면에서 닿는다 — 남은 것은 곧은 채 둔다)
+ */
+const KNEES = [0.8, 1.2, 1.8, 2.6, 3.6, 5, 7, 10];
+const FOLD = -0.17;
+const PLACES = 400;
+const TRIALS = 200_000;
+/** 가는 선과 나란히 이보다(용지 mm) 길게 겹치지 않게 */
+const LAP = 1;
 
 /** 선 하나를 step(용지 mm)보다 곱게 꺾은선으로 */
-function trail(s: Seg, step: number): P2[] {
+export function trail(s: Seg, step: number): P2[] {
   if (s.kind === 'line') return [s.a, s.b];
   if (s.kind === 'poly') return s.pts;
   if (s.kind === 'conic') {
@@ -432,14 +470,14 @@ export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], t
     const field = new Field(h / 5);
     for (const s of art) {
       const pts = trail(s, field.cell * 2 * paper);
-      for (let i = 1; i < pts.length; i++) field.line(go(pts[i - 1]!), go(pts[i]!), ART!);
+      for (let i = 1; i < pts.length; i++) field.line(go(pts[i - 1]!), go(pts[i]!), ART);
     }
-    for (const b of texts) field.fill([...go(b), ...go(b.slice(2))], WRITING!);
+    for (const b of texts) field.fill([...go(b), ...go(b.slice(2))], WRITING);
     spots.forEach(({ at, r }, i) => {
       const n = Math.max(12, Math.ceil((2 * Math.PI * r) / field.cell));
       for (let k = 0; k < n; k++) {
         const [a, b] = [k, k + 1].map((q): P2 => [at[0] + r * Math.cos((2 * Math.PI * q) / n), at[1] + r * Math.sin((2 * Math.PI * q) / n)]) as [P2, P2];
-        field.line(a, b, ART!, i);
+        field.line(a, b, ART, i);
       }
     });
     return field;
@@ -449,8 +487,8 @@ export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], t
     return [mid[0] - w, mid[1] - t, mid[0] + w, mid[1] + t];
   };
   const keep = (field: Field, i: number, h: number, x: Put): Put => {
-    field.fill(boxOf(i, h, x.at), WRITING!);
-    if (x.from) field.line(x.from, x.to!, LEADER!);
+    field.fill(boxOf(i, h, x.at), WRITING);
+    if (x.from) field.line(x.from, x.to!, LEADER);
     return x;
   };
   /** i의 글을 (cx, cy) 쪽으로 테두리에서 gap만큼 떨어뜨려 놓을 수 있으면 그 자리. 지시선은 ok가 받아들이는 것만이고, closer가 참인 자리에는 지시선 없이 두지 않는다 */
@@ -714,19 +752,130 @@ export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], t
   }
   best = tidy(best!, high);
   const out: Sheet = { words: [], lines: [], dots: views.map((v) => ({ c: [v.box[0]!, v.box[1]!], r: paper })) };
-  // 끝내 다른 구멍을 지나는 것이 남은 도면에서는 지시선마다 제 구멍의 테두리에 화살촉을 단다
-  const heads = best.some((x, i) => x.from && pierced(i, x.to!, x.from));
-  best.forEach((x, i) => {
-    out.words.push({ at: back(x.at), h: high * paper, text: spots[i]!.text, mid: true });
-    if (!x.from) return;
-    const [to, from] = [x.to!, x.from];
-    out.lines.push([back(from), back(to)]);
-    if (!heads) return;
-    const l = Math.hypot(from[0] - to[0], from[1] - to[1]);
-    const a = Math.min(high, l / 2) / l;
-    const [u, v] = [(from[0] - to[0]) * a, (from[1] - to[1]) * a];
-    for (const k of [0.25, -0.25]) out.lines.push([back(to), back([to[0] + u - v * k, to[1] + v + u * k])]);
-  });
+  /** 지시선이 다른 구멍을 지나는지 */
+  const caught = (x: Put, i: number): boolean => !!x.from && !!(pierced(i, x.to!, x.via ?? x.from) || (x.via && pierced(i, x.via, x.from)));
+  const write = (list: readonly Put[]): void => {
+    [out.words, out.lines] = [[], []];
+    // 끝내 다른 구멍을 지나는 것이 남은 도면에서는 지시선마다 제 구멍의 테두리에 화살촉을 단다
+    const heads = list.some(caught);
+    list.forEach((x, i) => {
+      out.words.push({ at: back(x.at), h: high * paper, text: spots[i]!.text, mid: true });
+      if (!x.from) return;
+      const [to, from] = [x.to!, x.via ?? x.from];
+      if (x.via) out.lines.push([back(x.from), back(x.via)]);
+      out.lines.push([back(from), back(to)]);
+      if (!heads) return;
+      const l = Math.hypot(from[0] - to[0], from[1] - to[1]);
+      const a = Math.min(high, l / 2) / l;
+      const [u, v] = [(from[0] - to[0]) * a, (from[1] - to[1]) * a];
+      for (const k of [0.25, -0.25]) out.lines.push([back(to), back([to[0] + u - v * k, to[1] + v + u * k])]);
+    });
+  };
+  /**
+   * 576차: 다른 구멍을 지나는 것만, 한 번 꺾어 나갈 수 있으면 그 자리로 옮긴다. 나머지는 그대로다. 꺾은 점은 구멍에서 곧게 나가 아무것도 지나지 않는 데, 글은 이미 가장 멀리 놓인 꼬리표(또는 글자 높이의 10배)보다 멀지 않은 빈 자리다.
+   * 두 토막은 다른 구멍 · 다른 지시선 · 글 · 전체 치수 · 자르는 선의 표시를 지나지 않고, 그림 선 · 중심선과 나란히 겹치지 않는다. 일의 양은 옮길 것마다 (꺾을 데 × 글자리)이고 도면마다 TRIALS까지다
+   */
+  const bent = (put: readonly Put[], bars: readonly (readonly [P2, P2])[], boxes: readonly (readonly number[])[], edge: readonly number[]): Put[] => {
+    const h = high;
+    const now = [...put];
+    const field = ground(h);
+    for (const [a, b] of bars) field.line(go(a), go(b), LEADER);
+    for (const b of boxes) field.fill([...go(b), ...go(b.slice(2))], WRITING);
+    const [x0, y0, x1, y1] = [...go(edge), ...go(edge.slice(2))] as [number, number, number, number];
+    const room = 0.25 * h;
+    const near = Math.min(0.4, h / 4);
+    const legs = ({ from, via, to }: Put): [P2, P2][] => (!from ? [] : via ? [[to!, via], [via, from]] : [[to!, from]]);
+    const tags = new Bins();
+    const add = (i: number, x: Put): void => {
+      now[i] = x;
+      tags.put(i, ...boxOf(i, h, x.at));
+      for (const [a, b] of legs(x)) tags.put(i, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]));
+    };
+    now.forEach((x, i) => add(i, x));
+    const lines = art.flatMap((s): [P2, P2][] => (s.kind === 'line' ? [[go(s.a), go(s.b)]] : []));
+    const fence = bars.map(([a, b]): [P2, P2] => [go(a), go(b)]);
+    const cap = put.reduce((m, x, i) => Math.max(m, away(i, boxOf(i, h, x.at))), 10 * h);
+    let left = TRIALS;
+    const find = (i: number): Put | null => {
+      const { at, r, text } = spots[i]!;
+      const [w, t] = [(text.length * h) / 2, h / 2];
+      const far = r + cap + 2 * w + h;
+      const by = lines.filter(([a, b]) => Math.min(a[0], b[0]) < at[0] + far && Math.max(a[0], b[0]) > at[0] - far && Math.min(a[1], b[1]) < at[1] + far && Math.max(a[1], b[1]) > at[1] - far);
+      /** 토막이 아무것도 지나지 않는지 */
+      const free = (a: P2, b: P2, spare: number): boolean =>
+        !pierced(i, a, b, spare) &&
+        !field.hits(a, b, WRITING | LEADER) &&
+        !fence.some(([p, q]) => crosses(a, b, p, q)) &&
+        !tags.along(a, b, (j) => j !== i && (enters(a, b, boxOf(j, h, now[j]!.at)) || legs(now[j]!).some(([c, d]) => crosses(a, b, c, d)))) &&
+        !by.some(([p, q]) => alongside(a, b, p, q, near) > LAP);
+      // 글자리: 둘레의 빈 데를 가까운 것부터
+      const step = Math.max(h / 2, (r + cap) / 40);
+      const n = Math.ceil((r + cap + w) / step);
+      const seats: { mid: P2; d: number }[] = [];
+      for (let p = -n; p <= n; p++)
+        for (let q = -n; q <= n; q++) {
+          const mid: P2 = [at[0] + p * step, at[1] + q * step];
+          const box = boxOf(i, h, mid);
+          const d = away(i, box);
+          const wide = grown(box, room);
+          if (d < room || d > cap || wide[0] < x0 || wide[1] < y0 || wide[2] > x1 || wide[3] > y1 || !field.free(wide)) continue;
+          if (tags.around(...wide, (j) => {
+            if (j === i) return false;
+            const b = boxOf(j, h, now[j]!.at);
+            return (b[0] < wide[2] && wide[0] < b[2] && b[1] < wide[3] && wide[1] < b[3]) || legs(now[j]!).some(([c, e]) => enters(c, e, wide));
+          })) continue;
+          // 다른 구멍 안에는 두지 않는다
+          if (discs.around(...mid, ...mid, (j) => j !== i && Math.hypot(spots[j]!.at[0] - mid[0], spots[j]!.at[1] - mid[1]) < spots[j]!.r && Math.hypot(spots[j]!.at[0] - at[0], spots[j]!.at[1] - at[1]) > spots[j]!.r)) continue;
+          seats.push({ mid, d });
+        }
+      seats.sort((a, b) => a.d - b.d);
+      for (const spare of [SPARE, 0]) {
+        // 꺾을 데: 구멍에서 곧게 나가 처음 막히는 데까지
+        const knees = FINE.flatMap(({ dir, axis }, k) => {
+          if (axis || k % 2) return [];
+          const to: P2 = [at[0] + dir[0] * r, at[1] + dir[1] * r];
+          const got: { via: P2; to: P2; dir: P2; s: number }[] = [];
+          for (const more of KNEES) {
+            const via: P2 = [to[0] + dir[0] * more * h, to[1] + dir[1] * more * h];
+            if (more * h > cap || !free(to, via, spare)) break;
+            // 꺾은 점이 다른 꼬리표 곁이면 그 꼬리표의 지시선으로 읽힌다
+            if (!tags.around(via[0] - h, via[1] - h, via[0] + h, via[1] + h, (j) => j !== i && enters(via, via, grown(boxOf(j, h, now[j]!.at), 0.5 * h)))) got.push({ via, to, dir, s: more });
+          }
+          return got;
+        });
+        if (!knees.length) continue;
+        const all = seats.slice(0, PLACES).flatMap(({ mid }) =>
+          knees.flatMap(({ via, to, dir, s }) => {
+            const v: P2 = [mid[0] - via[0], mid[1] - via[1]];
+            const l = Math.hypot(...v);
+            const cos = (v[0] * dir[0] + v[1] * dir[1]) / (l || 1);
+            const e = l - Math.min(Math.abs(v[0]) > 1e-9 ? ((w + room) * l) / Math.abs(v[0]) : Infinity, Math.abs(v[1]) > 1e-9 ? ((t + room) * l) / Math.abs(v[1]) : Infinity);
+            return e < KNEES[0]! * h || cos < FOLD ? [] : [{ x: { at: mid, from: [via[0] + (v[0] * e) / l, via[1] + (v[1] * e) / l] as P2, via, to }, cost: s + e / h + (1 - cos) }];
+          }),
+        );
+        all.sort((a, b) => a.cost - b.cost);
+        for (const { x } of all) {
+          if (left-- <= 0) return null;
+          // 제 구멍 위로 되돌아오지도 않는다
+          if (toward(at, x.via, x.from) > r + SPARE && free(x.via, x.from, spare)) return x;
+        }
+      }
+      return null;
+    };
+    // 하나를 옮기면 다른 것의 길이 열리기도 한다
+    let rest = put.flatMap((x, i) => (caught(x, i) ? [i] : []));
+    for (let was = Infinity; rest.length && rest.length < was; ) {
+      was = rest.length;
+      rest = rest.filter((i) => {
+        const got = find(i);
+        if (got) add(i, got);
+        return !got;
+      });
+    }
+    return now;
+  };
+  write(best);
+  if (best.some(caught)) out.bend = (...with3) => write(bent(best!, ...with3));
   return out;
 }
 /** 글이 차지하는 상자의 두 귀 */

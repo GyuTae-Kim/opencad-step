@@ -11,7 +11,7 @@ import { extremes, type P2, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
 import { CAP, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
-import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, spreadOut, tally, UNIT } from './projectdxf';
+import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
 
 /** 끊긴 선의 꼴(종이 mm): 숨은 선, 중심선(긴 선 · 틈 · 짧은 선 · 틈) */
 const DASH = [3, 1];
@@ -59,6 +59,11 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
   }
   const { paper, d, full, spot } = on;
   const area = areaOf(paper);
+  // 지름 치수(576차)는 용지 · 축척 · 표의 자리를 모두 정한 뒤에, 그림과 표를 놓고 남은 자리의 반만큼까지 나갈 수 있다
+  const table = spot && ([spot.at[0] + between(spot.plan) * d.paper, spot.at[1] - spot.plan.size[1] * d.paper, spot.at[0] + (between(spot.plan) + spot.plan.size[0]) * d.paper, spot.at[1]] as const);
+  const own = [Math.min(d.lo[0], table?.[0] ?? Infinity), Math.min(d.lo[1], table?.[1] ?? Infinity), Math.max(d.hi[0], table?.[2] ?? -Infinity), Math.max(d.hi[1], table?.[3] ?? -Infinity)] as const;
+  const [sx, sy] = [area.w, area.h].map((v, k) => Math.max(0, (v * d.paper - (own[k + 2]! - own[k]!)) / 2)) as P2;
+  settle(d, [own[0] - sx, own[1] - sy, own[2] + sx, own[3] + sy], table ?? undefined);
   const { loops, lines, whole } = finish(d, spot ? (s) => addTable(spot.plan, s, spot.at, d.paper) : undefined);
   if (!loops.length) return { ...NOTHING, lines };
   const rest = spot ? [] : tablePages(full, area.w);
@@ -169,10 +174,10 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
   const dim = layers.find((l) => l.name === DIM_LAYER);
   if (dim) {
     pen(dim);
-    for (const x of d.dims) {
+    for (const x of [...d.dims, ...d.across]) {
       for (const [a, b] of x.lines) page.line(go(a), go(b));
       page.fill(x.tips.map((t) => t.map(go)));
-      page.text(x.text, go(x.mid), PLAIN * k * d.paper, { mid: true, up: x.upright });
+      page.text(x.text, go(x.mid), PLAIN * k * d.paper, { mid: true, up: x.upright, turn: x.turn });
     }
   }
   if (d.names.length) {

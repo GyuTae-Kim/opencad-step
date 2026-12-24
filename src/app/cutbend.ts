@@ -425,8 +425,9 @@ export function joinCenters(list: readonly Centers[], bands: readonly Band[], ov
     open = next;
   });
   for (const x of open) done.push(x);
-  const arcs = list.flatMap((x, i) =>
-    x.arcs.flatMap((s): Arc[] => within({ kind: 'conic', c: s.c, u: [s.r, 0], v: [0, s.r], t0: s.t0, t1: s.t1 }, bands[i]!, near).map(({ seg }) => ({ ...s, t0: (seg as Conic).t0, t1: (seg as Conic).t1 }))),
-  );
-  return { lines: done, arcs, circles: new Set(arcs.map(({ c, r }) => [c[0], c[1], r].map((v) => Math.round(v / (near * 10))).join(' '))).size };
+  const cut = (c: P2, r: number, t0: number, t1: number, i: number): P2[] => within({ kind: 'conic', c, u: [r, 0], v: [0, r], t0, t1 }, bands[i]!, near).map(({ seg }) => [(seg as Conic).t0, (seg as Conic).t1]);
+  const arcs = list.flatMap((x, i) => x.arcs.flatMap((s): Arc[] => cut(s.c, s.r, s.t0, s.t1, i).map(([t0, t1]) => ({ ...s, t0, t1 }))));
+  const wheels = list.flatMap((x, i) => x.wheels.flatMap(({ c, r, on }) => [{ c, r, on: on.flatMap(([t0, t1]) => cut(c, r, t0, t1, i)) }].filter((w) => w.on.length)));
+  const discs = list.flatMap((x, i) => x.discs.filter(({ p }) => p[k] >= bands[i]!.lo && p[k] < bands[i]!.hi));
+  return { lines: done, arcs, circles: new Set(arcs.map(({ c, r }) => [c[0], c[1], r].map((v) => Math.round(v / (near * 10))).join(' '))).size, wheels, discs };
 }

@@ -297,6 +297,10 @@ export interface Centers {
   arcs: Arc[];
   /** 그은 피치원의 수 */
   circles: number;
+  /** 576차: 정면으로 보이는 피치원마다의 원과, 중심선이나 같은 자리에 그려진 원이 있는 각의 구간들(반시계 — 둘째 값이 한 바퀴를 넘기도 한다) */
+  wheels: { c: P2; r: number; on: P2[] }[];
+  /** 정면으로 보이는 구멍 · 축마다의 자리와 가장 큰 반지름 */
+  discs: { p: P2; r: number }[];
 }
 /**
  * 부품들을 frame에서 본 중심선들(투영도 project.ts와 같은 자리). over는 끝에서 더 나가는 길이(작은 구멍은 반지름의 반까지), drawn은 그 방향에서 그린 선,
@@ -306,7 +310,7 @@ export interface Centers {
 export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, over: number, drawn: readonly Seg[], box: readonly number[], of: (part: CutPart) => { axles: readonly Axle[] } & Patterns, cut?: { depth: number; seen: (part: CutPart, f: number) => boolean }): Centers {
   const depth = cut?.depth ?? Infinity;
   const size = Math.hypot(box[2]! - box[0]!, box[3]! - box[1]!);
-  if (!(size > 0)) return { lines: [], arcs: [], circles: 0 };
+  if (!(size > 0)) return { lines: [], arcs: [], circles: 0, wheels: [], discs: [] };
   const near = size * 1e-5;
   const mid: P2 = [(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2];
   const rows: Row[] = [];
@@ -339,6 +343,7 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
   };
   const flat = (p: V3): P2 => [dot(p, X), dot(p, Y)];
   const loops: Loop[] = [];
+  const discs: Centers['discs'] = [];
   // 자리 허용 값(구멍 지름의 200분의 1)까지 어긋난 원도 이웃 칸 안에 들게
   const ring = new Near<Loop>(size * 1e-2);
   const loop = (c: P2, r: number, slack: number): [number, number, Loop | undefined] => {
@@ -395,6 +400,7 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
     };
     /** 축을 끝에서 본 것 하나: 피치원 위면(규격이 달라도) 그 원과 중심을 보는 짧은 선, 줄 위면 그 줄을 따라 놓은 십자, 아니면 십자 */
     const mark = (p: P2, r: number, out: number): void => {
+      discs.push({ p, r });
       const had = spot(p, Math.max(near, r / 100));
       const own = had?.wheels.length ? had.wheels : wheels.filter((w) => Math.abs(Math.hypot(p[0] - w.c[0], p[1] - w.c[1]) - w.r) <= w.slack);
       const lined = had?.rails.length
@@ -497,19 +503,25 @@ export function centerLines(parts: readonly CutPart[], { X, Y, n }: ViewFrame, o
     }
   }
   const arcs: Arc[] = [];
+  const wheels: Centers['wheels'] = [];
   let circles = 0;
   for (const { c, r, from, to, hide, at, step } of loops) {
     const left = bare(from, to, hide, near / r);
     if (left.length) circles++;
-    const [first, last] = [left[0], left[left.length - 1]];
-    // 0도에서 갈린 두 토막은 하나로
-    if (left.length > 1 && first![0] <= near / r && last![1] >= TURN - near / r) {
-      last![1] = first![1] + TURN;
-      left.shift();
-    }
+    wheels.push({ c, r, on: ringed(runsOf(from, to, near / r), near / r) });
+    ringed(left, near / r);
     for (const [t0, t1] of left) arcs.push({ c, r, at, step, ...(t1 - t0 >= TURN - near / r ? { t0: at, t1: at + TURN } : { t0, t1 }) });
   }
-  return { lines, arcs, circles };
+  return { lines, arcs, circles, wheels, discs };
+}
+/** 0도에서 갈린 두 토막은 하나로 */
+function ringed(list: P2[], near: number): P2[] {
+  const [first, last] = [list[0], list[list.length - 1]];
+  if (list.length > 1 && first![0] <= near && last![1] >= TURN - near) {
+    last![1] = first![1] + TURN;
+    list.shift();
+  }
+  return list;
 }
 /** 각 s에서 e까지를 0 ~ 한 바퀴 안의 구간 하나나 둘로 */
 function wind(s: number, e: number, put: (s: number, e: number) => unknown): void {
