@@ -30,7 +30,8 @@ describe('꺾인 단면: 무작위 조립', () => {
     const bad: string[] = [];
     const seen = new Set<string>();
     // 갈래가 고루 들게 고른 씨: 11은 구멍이 꺾는 자리에 꼭 닿는 것, 14는 부품 밖에서 꺾는 것, 105는 부품의 끝면에서 꺾는 것, 109는 같은 자리를 서로 반대쪽에서 보는 짝
-    for (const s of [0, 9, 11, 14, 105, 109]) {
+    // 7020은 비스듬히 꺾인 선이 그림 밖으로 나가 다른 단면의 이름 위를 지나던 것(리드 검토)
+    for (const s of [0, 9, 11, 14, 105, 109, 7020]) {
       const R = rng(s * 57 + 13);
       const unit = s % 5 === 4 ? 'inch' : 'mm';
       const sc = randomScene(s, s % 4 === 3, unit);

@@ -196,6 +196,9 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
   const frame = square([(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2], (box[2]! - box[0]!) / 2, (box[3]! - box[1]!) / 2);
   const gap = CLEAR * paper;
   const hits = (x: readonly (readonly P2[])[], y: readonly (readonly P2[])[]): number => x.reduce((n, p) => n + y.filter((q) => !apart(p, q, gap)).length, 0);
+  /** 다른 단면의 꺾인 선들: 비스듬히 꺾인 것은 그림 밖까지 나가 이름 자리를 지나기도 한다(575차) */
+  const routes = list.map(({ trace: { ends, bends } }): [P2, P2][] => (bends.length ? [...bends, ends[1]].map((q, k) => [k ? bends[k - 1]! : ends[0], q]) : []));
+  const lanes = list.map((_, i) => routes.flatMap((r, k) => (k === i ? [] : r)));
   let tries = 0;
   /** 차례대로 놓는다. 겹친 것의 값과, 겹친 단면들 */
   const lay = (order: readonly number[], shy: ReadonlySet<number>, side0: 1 | -1): { cost: number; marks: Mark[]; bad: number[] } => {
@@ -231,7 +234,7 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
             const mine = [...solid, word];
             const most = best?.cost ?? Infinity;
             const met: End[] = [];
-            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + hits([word], posts) * THIN + hits(solid, posts) * SOFT;
+            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + (hits([word], posts) + hits([word], lanes[i]!)) * THIN + (hits(solid, posts) + hits(solid, lanes[i]!)) * SOFT;
             for (const d of done) {
               // 이미 진 자리와 멀리 있는 표시는 더 보지 않는다
               if (cost >= most) break;
