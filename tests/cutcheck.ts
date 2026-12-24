@@ -1,6 +1,7 @@
 /**
  * 574차: 단면도를 여럿 넣은 도면을 손셈과 견주는 도우미. 만들 때 적어 둔 표(상자 · 단이 진 구멍 · 원기둥의 자리와 크기)만으로 평면이 자른 넓이 · 윤곽의 점 · 점마다의 부품을 식으로 구하고,
- * 저장한 DXF · PDF를 저마다의 읽개로 되읽어 그림의 자리부터 스스로 찾아 견준다. 앱의 자르기 · 투영 · 놓기 · 빗금 코드를 쓰지 않는다
+ * 저장한 DXF · PDF를 저마다의 읽개로 되읽어 그림의 자리부터 스스로 찾아 견준다. 앱의 자르기 · 투영 · 놓기 · 빗금 코드를 쓰지 않는다.
+ * 575차: 꺾인 단면은 평면마다의 손셈을 꺾는 자리로 나눠 본다. 구간의 넓이는 꺾는 자리와 나란한 줄마다 재료가 얼마나 드는지(직선과 상자 · 원기둥의 만남)를 식으로 재어 더한다
  */
 import type { CutAsk } from '../src/app/projectdxf';
 import type { Dxf } from './dxfread';
@@ -80,6 +81,28 @@ export function areaOf(p: Plane, s: Solid): number {
   if (s.r !== undefined) return rodArea(p, mid(s), s.lo[2], s.hi[2], s.r);
   return polyArea(p.n, boxCut(p, s)) - s.bores.reduce((v, b) => v + b.steps.reduce((w, [z0, z1, r]) => w + rodArea(p, [b.x, b.y], z0, z1, r), 0), 0);
 }
+/** p에서 dir로 간 직선이 재료 안에 드는 구간들(dir은 길이 1) */
+function chord(s: Solid, p: V, dir: V): P2[] {
+  const slab = (lo: number, hi: number, k: number, [a, b]: P2): P2 => (Math.abs(dir[k]!) < 1e-12 ? (p[k]! > lo && p[k]! < hi ? [a, b] : [0, 0]) : [Math.max(a, Math.min((lo - p[k]!) / dir[k]!, (hi - p[k]!) / dir[k]!)), Math.min(b, Math.max((lo - p[k]!) / dir[k]!, (hi - p[k]!) / dir[k]!))]);
+  const rod = (x: number, y: number, r: number, [a, b]: P2): P2 => {
+    const [A, B, C] = [dir[0] ** 2 + dir[1] ** 2, (p[0] - x) * dir[0] + (p[1] - y) * dir[1], (p[0] - x) ** 2 + (p[1] - y) ** 2 - r * r];
+    if (A < 1e-20) return C < 0 ? [a, b] : [0, 0];
+    const D = B * B - A * C;
+    return D <= 0 ? [0, 0] : [Math.max(a, (-B - Math.sqrt(D)) / A), Math.min(b, (-B + Math.sqrt(D)) / A)];
+  };
+  let whole: P2 = [-1e9, 1e9];
+  for (const k of s.r === undefined ? [0, 1, 2] : [2]) whole = slab(s.lo[k]!, s.hi[k]!, k, whole);
+  if (s.r !== undefined) whole = rod(...mid(s), s.r, whole);
+  if (!(whole[1] > whole[0])) return [];
+  const gone = s.bores.flatMap((b) => b.steps.map(([z0, z1, r]) => rod(b.x, b.y, r, slab(z0, z1, 2, whole)))).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+  const out: P2[] = [];
+  let from = whole[0];
+  for (const [a, b] of [...gone, [whole[1], whole[1]]] as P2[]) {
+    if (a > from) out.push([from, a]);
+    from = Math.max(from, b);
+  }
+  return out;
+}
 /** 원기둥 토막의 옆면과 평면이 만나는 점들과, 두 끝 원에서 평면이 지나는 점들 */
 function rodCut({ n, d }: Plane, [x, y]: P2, z0: number, z1: number, r: number, most = 1440): V[] {
   const out: V[] = [];
@@ -103,6 +126,34 @@ export const cutPoints = (p: Plane, s: Solid): V[] => (s.r !== undefined ? rodCu
 /** 입체의 테두리 점들(크기를 재는) */
 const rim = (s: Solid): V[] =>
   s.r === undefined ? corners(...s.lo, ...s.hi) : Array.from({ length: 1440 }, (_, i): V => [mid(s)[0] + s.r! * Math.cos((2 * Math.PI * (i >> 1)) / 720), mid(s)[1] + s.r! * Math.sin((2 * Math.PI * (i >> 1)) / 720), i & 1 ? s.hi[2] : s.lo[2]]);
+
+/** 입체들을 부품으로 적는다 */
+function written(w: Moved, ctx: number, solids: Solid[], unit: 'mm' | 'inch'): Scene {
+  for (const x of solids) {
+    const id =
+      x.r !== undefined
+        ? (() => {
+            const own = w.o;
+            const at = w.m.map((q) => q[0] * mid(x)[0] + q[1] * mid(x)[1]);
+            w.o = own.map((v, i) => v + at[i]!) as P3;
+            const got = revolve(w, pts([0, x.lo[2]], [x.r, x.lo[2]], [x.r, x.hi[2]], [0, x.hi[2]]));
+            w.o = own;
+            return got;
+          })()
+        : x.bores.length
+          ? drilled(w, x.hi, x.bores.map(({ x: u, y: v, steps }) => [u, v, pts(...[...steps].reverse().flatMap(([z0, z1, r]): P2[] => [[r, z1], [r, z0]]))]))
+          : w.solid(hexa(w, corners(...x.lo, ...x.hi)), '');
+    w.product(x.name, [id], ctx);
+  }
+  return { w, solids, m: w.m as unknown as V[], o: w.o as V, unit };
+}
+/** 손으로 적은 입체들의 조립. m · o는 놓는 자세와 자리 */
+export function sceneOf(solids: Solid[], { unit = 'mm' as 'mm' | 'inch', m = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V[], o = [0, 0, 0] as V } = {}): Scene {
+  const w = new Moved();
+  const ctx = w.context(unit);
+  [w.m, w.o] = [m as unknown as P3[], o as P3];
+  return written(w, ctx, solids, unit);
+}
 
 /** seed마다: 구멍 뚫린 판, 그 위의 덮개, 구멍에 끼운 핀 · 위에 세운 핀 */
 export function randomScene(seed: number, spin: boolean, unit: 'mm' | 'inch' = 'mm'): Scene {
@@ -129,23 +180,7 @@ export function randomScene(seed: number, spin: boolean, unit: 'mm' | 'inch' = '
   const rod = (name: string, x: number, y: number, z0: number, z1: number, r: number): void => void solids.push({ name, lo: [x - r, y - r, z0], hi: [x + r, y + r, z1], r, bores: [] });
   if (bores[0] && R() < 0.7) rod('핀', bores[0].x, bores[0].y, -num(3, 9), Number((h * 0.95).toPrecision(4)), Number((bores[0].steps[0]![2] * 0.8).toPrecision(4)));
   if (R() < 0.5) rod('다리', Number((a / 8).toPrecision(4)), Number((b * 0.8).toPrecision(4)), -num(8, 25), 0, num(3, 6));
-  for (const x of solids) {
-    const id =
-      x.r !== undefined
-        ? (() => {
-            const own = w.o;
-            const at = w.m.map((q) => q[0] * mid(x)[0] + q[1] * mid(x)[1]);
-            w.o = own.map((v, i) => v + at[i]!) as P3;
-            const got = revolve(w, pts([0, x.lo[2]], [x.r, x.lo[2]], [x.r, x.hi[2]], [0, x.hi[2]]));
-            w.o = own;
-            return got;
-          })()
-        : x.bores.length
-          ? drilled(w, x.hi, x.bores.map(({ x: u, y: v, steps }) => [u, v, pts(...[...steps].reverse().flatMap(([z0, z1, r]): P2[] => [[r, z1], [r, z0]]))]))
-          : w.solid(hexa(w, corners(...x.lo, ...x.hi)), '');
-    w.product(x.name, [id], ctx);
-  }
-  return { w, solids, m: w.m as unknown as V[], o: w.o as V, unit };
+  return written(w, ctx, solids, unit);
 }
 /** 모형 좌표의 평면 → 세계의 단면 */
 export const cutOf = ({ m, o }: Scene, name: string, { n, d }: Plane): CutAsk => {
@@ -172,6 +207,45 @@ export function randomPlane(R: () => number, { solids: [s] }: Scene): Plane & { 
     kind += ' 뒤';
   }
   return { n, d: dot(n, p), kind };
+}
+
+/** 575차: 평면에서 한 번이나 두 번 꺾어 나란한 평면으로 옮긴다. 꺾는 자리는 아무 데나, 구멍의 벽 · 구멍의 가운데 · 덮개의 끝에 꼭, 또는 부품 밖 */
+export function randomBend(R: () => number, sc: Scene, name: string): CutAsk & { plane: Plane; kind: string } {
+  const plane = randomPlane(R, sc);
+  const ask = cutOf(sc, name, plane);
+  const { X, Y } = frameOf(ask.normal as V);
+  const k = R() < 0.6 ? 0 : 1;
+  const way = k ? Y : X;
+  const [s] = sc.solids as [Solid];
+  const spot = (p: V): V => sc.m.map((q, i) => dot(q, p) + sc.o[i]!) as V;
+  const some = (): V => [0, 1, 2].map((i) => s.lo[i]! + (s.hi[i]! - s.lo[i]!) * (0.08 + 0.84 * R())) as V;
+  let kind = `${plane.kind} ${k ? '세로로' : '가로로'}`;
+  const turns = Array.from({ length: R() < 0.5 ? 1 : 2 }, () => {
+    const p = some();
+    const [b, how] = [s.bores[Math.floor(R() * s.bores.length)], R()];
+    if (b && how < 0.15) {
+      // 구멍의 벽: 가운데에서 way 쪽으로 반지름만큼
+      const w = [0, 1, 2].map((i) => sc.m.reduce((n, q, j) => n + q[i]! * way[j]!, 0)) as V;
+      if (Math.hypot(w[0], w[1]) > 0.999) {
+        [p[0], p[1]] = [b.x + w[0] * b.steps[0]![2], b.y + w[1] * b.steps[0]![2]];
+        kind += ' 벽에서';
+      }
+    } else if (b && how < 0.25) {
+      [p[0], p[1]] = [b.x, b.y];
+      kind += ' 구멍 가운데에서';
+    } else if (how < 0.4 && sc.solids[1]) {
+      [p[0], p[1], p[2]] = sc.solids[1].lo;
+      kind += ` ${sc.solids[1].name}의 끝에서`;
+    } else if (how < 0.47) {
+      for (const i of [0, 1, 2]) p[i] = 4000;
+      kind += ' 밖에서';
+    }
+    const o = some();
+    const near = R() < 0.5 && b ? ([b.x, b.y, o[2]] as V) : o;
+    return { at: dot(way, spot(p)), offset: dot(ask.normal, spot(near)) };
+  }).sort((a, b) => a.at - b.at);
+  if (turns.length > 1 && turns[1]!.at - turns[0]!.at < 0.5) turns.pop();
+  return { ...ask, bend: { k, turns }, plane, kind };
 }
 
 /** 읽은 도면을 견줄 꼴로. unit은 종이 1 mm가 좌표로 얼마인지, scale은 실물 → 좌표 */
@@ -255,12 +329,16 @@ export interface CutTally {
   loose: number;
   hosted: number;
   blanks: number;
+  /** 꺾은 단면도(575차)와, 꺾은 자리에서 본 점: 양쪽이 같아 선이 없어야 하는 것 · 달라 윤곽을 닫아야 하는 것 */
+  bent: number;
+  smooth: number;
+  shut: number;
   /** 넓이의 가장 큰 어긋남(몫)과, 윤곽 점의 가장 큰 어긋남(종이 mm) */
   area: number;
   worst: number;
   kinds: Map<string, number>;
 }
-export const tallyCuts = (): CutTally => ({ files: 0, sections: 0, parts: 0, spots: 0, skipped: 0, marks: 0, loose: 0, hosted: 0, blanks: 0, area: 0, worst: 0, kinds: new Map() });
+export const tallyCuts = (): CutTally => ({ files: 0, sections: 0, parts: 0, spots: 0, skipped: 0, marks: 0, loose: 0, hosted: 0, blanks: 0, bent: 0, smooth: 0, shut: 0, area: 0, worst: 0, kinds: new Map() });
 interface Frame {
   X: V;
   Y: V;
@@ -313,8 +391,104 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
   const solids = shown.map((i) => ({ i, s: sc.solids[i]!, rim: rim(sc.solids[i]!) }));
   const u = d.unit;
   sum.files++;
+  /** 단면마다 평면과 그 평면이 맡은 구간. 곧은 단면은 하나다. 보이는 부품의 범위 밖에서 꺾는 것과 꺾어도 같은 평면인 것은 뺀다 */
+  interface Layer {
+    plane: Plane;
+    offset: number;
+    lo: number;
+    hi: number;
+  }
+  interface Steps {
+    k: 0 | 1;
+    way: V;
+    side: V;
+    list: Layer[];
+    turns: { at: number; offset: number }[];
+  }
+  const steps = new Map(
+    asks.map((c): [string, Steps] => {
+      const f = frameOf(c.normal as V);
+      const k = c.bend?.k ?? 0;
+      const [way, side] = k ? [f.Y, f.X] : [f.X, f.Y];
+      const all = solids.flatMap((x) => x.rim.map((p) => dot(way, world(p))));
+      const [lo, hi] = [all.reduce((m, v) => Math.min(m, v), Infinity), all.reduce((m, v) => Math.max(m, v), -Infinity)];
+      const inner = (c.bend?.turns ?? []).filter((t) => t.at < hi - 1e-3);
+      const before = inner.filter((t) => t.at <= lo + 1e-3);
+      const first = before[before.length - 1]?.offset ?? c.offset;
+      const turns = inner.slice(before.length).filter((t, i, l) => t.offset !== (l[i - 1]?.offset ?? first));
+      const list = [first, ...turns.map((t) => t.offset)].map((offset, i): Layer => ({ offset, plane: { n: c.plane.n, d: c.plane.d + offset - c.offset }, lo: turns[i - 1]?.at ?? -Infinity, hi: turns[i]?.at ?? Infinity }));
+      return [c.name, { k, way, side, list, turns }];
+    }),
+  );
+  const turn = (v: V): V => [0, 1, 2].map((k) => sc.m.reduce((n, q, j) => n + q[k]! * v[j]!, 0)) as V;
+  /** 단면 틀의 k축 자리 v에서 그 직각으로 간 직선이 재료에 드는 구간들(단면 좌표) */
+  const column = (c: CutAsk, { offset }: Layer, s: Solid, v: number): P2[] => {
+    const { way, side } = steps.get(c.name)!;
+    return chord(s, model([0, 1, 2].map((j) => way[j]! * v + (c.normal[j] as number) * offset) as V), turn(side));
+  };
+  const known = new Map<string, number>();
+  /** 부품 하나가 단면 하나에서 잘린 넓이. 꺾은 단면은 구간마다 줄 4,000개로 잰다 */
+  const areaIn = (c: (typeof asks)[number], i: number): number => {
+    const key = `${c.name} ${i}`;
+    const had = known.get(key);
+    if (had !== undefined) return had;
+    const s = sc.solids[i]!;
+    const { list, way } = steps.get(c.name)!;
+    let area = 0;
+    if (list.length === 1) area = areaOf(list[0]!.plane, s);
+    else {
+      const all = rim(s).map((p) => dot(way, world(p)));
+      const [a, b] = [all.reduce((m, v) => Math.min(m, v), Infinity), all.reduce((m, v) => Math.max(m, v), -Infinity)];
+      for (const l of list) {
+        const [lo, hi] = [Math.max(l.lo, a), Math.min(l.hi, b)];
+        if (!(hi - lo > 1e-6)) continue;
+        const [N, w] = [4000, (hi - lo) / 4000];
+        for (let j = 0; j < N; j++) for (const [p, q] of column(c, l, s, lo + (j + 0.5) * w)) area += (q - p) * w;
+      }
+    }
+    known.set(key, area);
+    return area;
+  };
+  /** 그 구간에 든 점들과, 구간의 두 끝에서 자른 끝점들 */
+  const edgeOf = (c: (typeof asks)[number], frame: Frame): P2[] => {
+    const { k, list, way } = steps.get(c.name)!;
+    if (list.length === 1) return solids.flatMap(({ s }) => cutPoints(list[0]!.plane, s)).map((p) => flat(frame, world(p)));
+    return list.flatMap((l) =>
+      solids.flatMap(({ s }) => [
+        ...cutPoints(l.plane, s).map(world).filter((p) => dot(way, p) > l.lo && dot(way, p) < l.hi).map((p) => flat(frame, p)),
+        ...[l.lo + 1e-6, l.hi - 1e-6].filter(Number.isFinite).flatMap((v) => column(c, l, s, v).flat().map((q): P2 => (k ? [q * d.scale, v * d.scale] : [v * d.scale, q * d.scale]))),
+      ]),
+    );
+  };
+  /** 평면 뒤에 남은 것의 테두리: 모서리를 구간과 평면으로 잘라 */
+  const restOf = (c: (typeof asks)[number], frame: Frame): P2[] => {
+    const { list, way } = steps.get(c.name)!;
+    if (list.length === 1) return solids.flatMap((x) => x.rim.filter((p) => dot(list[0]!.plane.n, p) <= list[0]!.plane.d)).map((p) => flat(frame, world(p)));
+    const lines = solids.flatMap(({ s }): [V, V][] => {
+      const p = rim(s);
+      if (s.r === undefined) return p.flatMap((a, i) => [1, 2, 4].filter((b) => !(i & b)).map((b): [V, V] => [a, p[i | b]!]));
+      return p.map((a, i) => [a, p[(i + 2) % p.length]!]);
+    });
+    return list.flatMap((l) =>
+      lines.flatMap(([a, b]) => {
+        let [t0, t1] = [0, 1];
+        const cut = (u: number, v: number): void => {
+          // u → v로 가는 값이 0 이하인 데만
+          if (u > 0 && v > 0) t1 = -1;
+          else if (u > 0) t0 = Math.max(t0, u / (u - v));
+          else if (v > 0) t1 = Math.min(t1, u / (u - v));
+        };
+        cut(dot(l.plane.n, a) - l.plane.d, dot(l.plane.n, b) - l.plane.d);
+        const [p, q] = [dot(way, world(a)), dot(way, world(b))];
+        // 꺾는 자리에 꼭 놓인 끝면은 그 구간에서 폭이 없다
+        if (Number.isFinite(l.lo)) cut(l.lo + 1e-6 - p, l.lo + 1e-6 - q);
+        if (Number.isFinite(l.hi)) cut(p - l.hi + 1e-6, q - l.hi + 1e-6);
+        return t1 < t0 ? [] : [t0, t1].map((t) => flat(frame, world([0, 1, 2].map((j) => a[j]! + (b[j]! - a[j]!) * t) as V)));
+      }),
+    );
+  };
   // ── 무엇이 들고 빠졌는지 ──
-  const hit = asks.filter((c) => solids.some(({ s }) => areaOf(c.plane, s) > 1e-9));
+  const hit = asks.filter((c) => solids.some(({ i }) => areaIn(c, i) > (c.bend ? 1e-4 : 1e-9)));
   say(said.on.join() === hit.map((c) => c.name).join() && said.off.join() === asks.filter((c) => !hit.includes(c)).map((c) => c.name).join(), () => `넣은 단면 ${said.on} 뺀 단면 ${said.off} ≠ ${hit.map((c) => c.name)}`);
   // ── 단면도의 자리: 제목의 가로 가운데와, 그 아래 첫 윤곽 ──
   interface Seat {
@@ -331,8 +505,9 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
       bad.push(`제목 ${c.name} ${title.length}개`);
       continue;
     }
-    const edge = solids.flatMap(({ s }) => cutPoints(c.plane, s)).map((p) => flat(frame, world(p)));
-    const rest = solids.flatMap((x) => x.rim.filter((p) => dot(c.plane.n, p) <= c.plane.d)).map((p) => flat(frame, world(p)));
+    const [edge, rest] = [edgeOf(c, frame), restOf(c, frame)];
+    const { k, list, turns } = steps.get(c.name)!;
+    if (turns.length) sum.bent++;
     const [out, all] = [extent(edge), extent([...edge, ...rest])];
     const [tx, ty] = title[0]!.mid;
     const dx = tx - (all[0]! + all[2]!) / 2;
@@ -362,7 +537,8 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
     // ── 빗금 ──
     const back = ([x, y]: P2): V => {
       const [a, b] = [(x - move[0]) / d.scale, (y - move[1]) / d.scale];
-      return model([0, 1, 2].map((k) => frame.X[k]! * a + frame.Y[k]! * b + frame.n[k]! * c.offset) as V);
+      const { offset } = list.find((l) => (k ? b : a) < l.hi)!;
+      return model([0, 1, 2].map((j) => frame.X[j]! * a + frame.Y[j]! * b + frame.n[j]! * offset) as V);
     };
     const partAt = (p: P2): number => {
       const q = back(p);
@@ -374,6 +550,29 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
       const i = partAt([x, y]);
       return [[e, 0], [-e, 0], [0, e], [0, -e]].every(([a, b]) => partAt([x + a!, y + b!]) === i) ? i : NaN;
     };
+    // ── 꺾은 자리: 양쪽이 같은 부품(이나 빈 데)이면 거기 세운 윤곽이 없고, 다르면 있다 ──
+    for (const t of turns) {
+      const at = t.at * d.scale + move[k]!;
+      const put = (a: number, b: number): P2 => (k ? [b, a] : [a, b]);
+      const q = (1 - k) as 0 | 1;
+      for (let i = 0; i < 48; i++) {
+        const v = box[q]! + ((box[q + 2]! - box[q]!) * (i + 0.43)) / 48;
+        const [l, r] = [-1, 1].map((w) => {
+          // 바로 곁(구멍이 꼭 닿기만 한 자리)까지 같을 때만
+          const got = [[1e-4, 0], [0.03, 0], [0.06, 0.04], [0.06, -0.04]].map(([a, b]) => partAt(put(at + w * a! * u, v + b! * u)));
+          return got.every((x) => x === got[0]) ? got[0]! : NaN;
+        }) as [number, number];
+        if (Number.isNaN(l) || Number.isNaN(r)) {
+          sum.skipped++;
+          continue;
+        }
+        const on = (x: Drawing['art'][number]): boolean => x.at.some((p, j) => j > 0 && Math.abs(p[k]! - at) < 0.02 * u && Math.abs(x.at[j - 1]![k]! - at) < 0.02 * u && Math.min(p[q]!, x.at[j - 1]![q]!) < v && Math.max(p[q]!, x.at[j - 1]![q]!) > v);
+        const own = d.art.filter((x) => x.section || l >= 0).some(on);
+        if (l === r) sum.smooth++;
+        else sum.shut++;
+        say(own === (l !== r), () => `꺾은 자리 ${c.name} ${c.kind}: 부품 ${l} · ${r} 사이의 선 ${own}`);
+      }
+    }
     const words = d.texts.filter((t) => t.mid[0] > box[0]! && t.mid[0] < box[2]! && t.mid[1] > box[1]! && t.mid[1] < box[3]!);
     const seen = new Map<number, { area: number; angle: number; step: number }>();
     const learn = (i: number, angle: number, step: number): void => {
@@ -413,7 +612,7 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
         const plain = h.rings.reduce((n, r, j) => n + (h.rings.filter((q, m) => m !== j && within(r[0]!, [q])).length % 2 ? -1 : 1) * size(r), 0);
         seen.set(i, { area: (seen.get(i)?.area ?? 0) + plain, angle: h.angle, step: h.step });
       }
-      say(own.length === solids.filter(({ s }) => areaOf(c.plane, s) > 1e-9).length, () => `빗금 수 ${c.name} ${own.length}`);
+      say(own.length === solids.filter(({ i }) => areaIn(c, i) > (c.bend ? 1e-4 : 1e-9)).length, () => `빗금 수 ${c.name} ${own.length}`);
     } else {
       const by = new Map<number, { sum: number; long: number; angle: number; at: P2[] }>();
       for (const [a, b] of d.strokes) {
@@ -447,14 +646,14 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
         if (!Number.isFinite(step)) continue;
         // 빈 데(글 둘레)는 선이 짧아진 만큼 넓이가 준다
         const empty = words.reduce((n, t) => n + (t.box[2]! - t.box[0]! + 2) * (t.box[3]! - t.box[1]! + 2), 0);
-        const area = areaOf(c.plane, sc.solids[i]!) * d.scale ** 2;
+        const area = areaIn(c, i) * d.scale ** 2;
         say(Math.abs(g.sum * step - area) < 2.5 * step * g.long + empty + area * 0.02, () => `빗금 ${c.name} 부품 ${i}: 길이 × 간격 ${g.sum * step} ≠ ${area}`);
         learn(i, Math.round(g.angle / 15) * 15, Number(step.toFixed(1)));
       }
     }
     for (const { i, s } of solids) {
-      const area = areaOf(c.plane, s) * d.scale ** 2;
-      if (!(area > 1e-9) || !d.hatches.length) continue;
+      const area = areaIn(c, i) * d.scale ** 2;
+      if (!(area > (c.bend ? 1e-4 : 1e-9)) || !d.hatches.length) continue;
       const got = seen.get(i);
       if (!got) {
         // 표본 점이 하나도 들지 않은 작은 부품
@@ -467,7 +666,7 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
       learn(i, got.angle, got.step);
     }
     // 맞닿은 부품은 빗금이 달라야 한다
-    const cutParts = [...patterns].filter(([i]) => areaOf(c.plane, sc.solids[i]!) > 1e-9);
+    const cutParts = [...patterns].filter(([i]) => areaIn(c, i) > (c.bend ? 1e-4 : 1e-9));
     say(new Set(cutParts.map(([, k]) => k)).size === cutParts.length, () => `빗금이 같은 이웃 ${c.name}: ${JSON.stringify(cutParts)}`);
   }
   // ── 세 그림의 자리: 단면도 밖에 남은 선들의 상자 ──
@@ -489,10 +688,52 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
   seats.forEach((a, i) => seats.slice(0, i).forEach((b) => say(a.box[0]! > b.box[2]! + 3 * u || b.box[0]! > a.box[2]! + 3 * u || a.box[1]! > b.box[3]! + 3 * u || b.box[1]! > a.box[3]! + 3 * u, () => `그림끼리 겹치거나 붙음 ${i}`)));
   if (how !== 'view') say(Math.abs(base[0]!.move[0] - base[1]!.move[0]) < 0.05 * u && Math.abs(base[0]!.move[1] - base[2]!.move[1]) < 0.05 * u, () => '세 그림이 줄이 맞지 않음');
   // ── 자르는 선 ──
+  /** 꺾인 자르는 선: 두 끝에서 꺾는 자리마다 직각으로 꺾여 이어지고, 귀마다 굵은 선 둘이 만난다 */
+  const pathOf = (name: string, ends: [P2, P2]): string[] => {
+    const c = hit.find((x) => x.name === name)!;
+    const { way, list, turns } = steps.get(name)!;
+    const { frame, move, box } = base.find((b) => flatOn(c, b.frame.n))!;
+    const [w, m] = [way, c.normal].map((v) => [dot(frame.X, v), dot(frame.Y, v)]) as [P2, P2];
+    const put = (a: number, o: number): P2 => [0, 1].map((k) => (w[k]! * a + m[k]! * o) * d.scale + move[k]!) as P2;
+    const [a, b] = [...ends].sort((p, q) => p[0] * w[0] + p[1] * w[1] - q[0] * w[0] - q[1] * w[1]) as [P2, P2];
+    const corners = turns.flatMap((t, i) => [put(t.at, list[i]!.offset), put(t.at, t.offset)]);
+    const path = [a, ...corners, b];
+    const out: string[] = [];
+    const off = (p: P2, o: number): number => Math.abs(m[0] * p[0] + m[1] * p[1] - (o * d.scale + m[0] * move[0] + m[1] * move[1]));
+    if (off(a, list[0]!.offset) > 0.02 * u || off(b, list.at(-1)!.offset) > 0.02 * u) out.push(`꺾은 자르는 선 ${name}의 끝이 제 평면에 없음`);
+    if (!path.some((p, i) => i > 0 && enters(path[i - 1]!, p, box))) out.push(`꺾은 자르는 선 ${name}이 그림을 지나지 않음`);
+    path.slice(1).forEach((q, i) => {
+      const p = path[i]!;
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const t: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+      const spansOf = (lines: readonly [P2, P2][]): P2[] =>
+        lines.flatMap(([x, y]) => {
+          const [v, z] = [x, y].map((e) => [(e[0] - p[0]) * t[0] + (e[1] - p[1]) * t[1], (e[1] - p[1]) * t[0] - (e[0] - p[0]) * t[1]]) as [P2, P2];
+          return Math.abs(v[1]) < 0.06 * u && Math.abs(z[1]) < 0.06 * u ? [[Math.min(v[0], z[0]), Math.max(v[0], z[0])] as P2] : [];
+        });
+      const bold = spansOf(d.bold);
+      const far = Math.min(3 * u, l / 2);
+      const ear = (s: number, e: number): boolean => bold.some(([x, y]) => Math.abs(x - s) < 0.02 * u && Math.abs(y - e) < 0.02 * u);
+      if (i && !ear(0, far)) out.push(`귀 ${name} ${i} 앞`);
+      if (i < path.length - 2 && !ear(l - far, l)) out.push(`귀 ${name} ${i} 뒤`);
+      let [from, gap] = [0, 0];
+      for (const [x, y] of [...[...spansOf(d.axes), ...bold].sort((x, y) => x[0] - y[0]), [l, l]] as P2[]) {
+        gap = Math.max(gap, Math.min(x, l) - from);
+        from = Math.max(from, y);
+      }
+      if (gap > 4.2 * u) out.push(`꺾은 자르는 선 ${name}이 끊김 ${gap / u} mm`);
+    });
+    return out;
+  };
   const used = new Set<number>();
+  /** 꺾은 단면은 꺾는 벽까지 선으로 보이는 그림에만 놓인다 */
+  const flatOn = (c: CutAsk, n: V): boolean => Math.abs(dot(n, c.normal)) < 1e-6 && (!steps.get(c.name)!.turns.length || Math.abs(dot(n, steps.get(c.name)!.way)) < 1e-6);
+  /** 꺾인 데의 굵은 귀(넷에 하나씩) */
+  let elbows = 0;
   for (const c of hit) {
     const letters = d.texts.filter((t) => t.text === c.name);
-    const host = base.find((b) => Math.abs(dot(b.frame.n, c.normal)) < 1e-6);
+    const { way, list, turns } = steps.get(c.name)!;
+    const host = base.find((b) => flatOn(c, b.frame.n));
     if (!host) {
       const plane = d.texts.filter((t) => /^PLANE NORMAL/.test(t.text));
       if (said.loose.includes(c.name)) {
@@ -500,21 +741,27 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
         const own = sections.get(c.name);
         if (!own) continue;
         const got = plane.map((t) => ({ t, v: t.text.match(/-?\d+(?:\.\d+)?/g)!.map(Number) })).filter(({ t }) => t.mid[1] > own.box[3]! && Math.abs(t.mid[0] - (own.box[0]! + own.box[2]!) / 2) < u).sort((p, q) => p.t.mid[1] - q.t.mid[1])[0];
-        say(!letters.length && !!got && [0, 1, 2].every((k) => Math.abs(got.v[k]! - c.normal[k]!) < 1e-4) && Math.abs(got.v[3]! - c.offset) < 6e-3, () => `평면을 적은 글 ${c.name}: ${got?.t.text}`);
+        say(!letters.length && !!got && [0, 1, 2].every((k) => Math.abs(got.v[k]! - c.normal[k]!) < 1e-4) && list.every((l, k) => Math.abs(got.v[3 + k]! - l.offset) < 6e-3), () => `평면을 적은 글 ${c.name}: ${got?.t.text}`);
+        const more = d.texts.filter((t) => /^OFFSET ALONG/.test(t.text) && t.mid[1] > own.box[3]! && Math.abs(t.mid[0] - (own.box[0]! + own.box[2]!) / 2) < u).map((t) => t.text.match(/-?\d+(?:\.\d+)?/g)!.map(Number));
+        say(!turns.length || more.some((v) => [0, 1, 2].every((k) => Math.abs(v[k]! - way[k]!) < 1e-4) && turns.every((t, k) => Math.abs(v[3 + k]! - t.at) < 6e-3)), () => `꺾는 자리를 적은 글 ${c.name}`);
       } else {
         // 다른 단면도에 놓였다
         sum.hosted++;
-        say(letters.length === 2 && [...sections].some(([k, s]) => k !== c.name && Math.abs(dot(s.frame.n, c.normal)) < 1e-6), () => `자르는 선 ${c.name}이 놓인 데`);
+        elbows += turns.length;
+        say(letters.length === 2 && [...sections].some(([k, s]) => k !== c.name && flatOn(c, s.frame.n)), () => `자르는 선 ${c.name}이 놓인 데`);
       }
       continue;
     }
     say(letters.length === 2 && !said.loose.includes(c.name), () => `이름 ${c.name} ${letters.length}개`);
     const m = [dot(host.frame.X, c.normal), dot(host.frame.Y, c.normal)] as P2;
-    const at = c.offset * d.scale + m[0] * host.move[0] + m[1] * host.move[1];
+    const rail = (offset: number): number => offset * d.scale + m[0] * host.move[0] + m[1] * host.move[1];
     const ends: P2[] = [];
     for (const t of letters) {
       // 굵은 선 둘이 만나는 귀: 이 단면의 자르는 선 위에 있고 이름에 가장 가깝다
       let best: { k: number; l: number; p: P2; far: P2 } | null = null;
+      // 꺾은 단면은 끝마다 평면이 다르다: 이름이 그림의 어느 쪽에 있는지로 가른다
+      const w = [dot(host.frame.X, way), dot(host.frame.Y, way)] as P2;
+      const at = rail(list.at(turns.length && w[0] * (t.mid[0] - (host.box[0]! + host.box[2]!) / 2) + w[1] * (t.mid[1] - (host.box[1]! + host.box[3]!) / 2) > 0 ? -1 : 0)!.offset);
       d.bold.forEach(([p, q], k) => {
         for (const [a, b] of [[p, q], [q, p]] as const) {
           if (Math.abs(m[0] * a[0] + m[1] * a[1] - at) > 0.02 * u || Math.abs(m[0] * b[0] + m[1] * b[1] - at) > 0.02 * u) continue;
@@ -535,6 +782,11 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
       say(![got.p, got.far].some(([x, y]) => x > host.box[0]! - 0.5 * u && x < host.box[2]! + 0.5 * u && y > host.box[1]! - 0.5 * u && y < host.box[3]! + 0.5 * u), () => `굵은 끝 ${c.name}이 그림 안`);
     }
     if (ends.length !== 2) continue;
+    if (turns.length) {
+      elbows += turns.length;
+      bad.push(...pathOf(c.name, ends as [P2, P2]));
+      continue;
+    }
     // 두 끝 사이가 그림을 지나고, 자르는 선과 중심선으로 이어진다
     const [a, b] = ends as [P2, P2];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -551,9 +803,9 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
     }
     say(gap < 4.2 * u, () => `자르는 선 ${c.name}이 끊김 ${gap / u} mm`);
   }
-  say(used.size * 2 === d.bold.length - sum0(d, hit, base) * 4, () => `굵은 선 ${d.bold.length}`);
+  say(used.size * 2 + elbows * 4 === d.bold.length - hit.filter((c) => !base.some((b) => flatOn(c, b.frame.n)) && d.texts.some((t) => t.text === c.name)).length * 4, () => `굵은 선 ${d.bold.length}`);
   // ── 글 ──
-  const loud = d.texts.filter((t) => /^SECTION|^PLANE|^[A-Z]{1,2}$/.test(t.text) && t.text !== 'TAG' && t.text !== 'X' && t.text !== 'Y');
+  const loud = d.texts.filter((t) => /^SECTION|^PLANE|^OFFSET|^[A-Z]{1,2}$/.test(t.text) && t.text !== 'TAG' && t.text !== 'X' && t.text !== 'Y');
   for (const t of loud) {
     const [x0, y0, x1, y1] = t.box;
     const e = 0.05 * u;
@@ -568,5 +820,3 @@ export function compareCuts(sc: Scene, asks: readonly (CutAsk & { plane: Plane; 
   }
   return bad;
 }
-/** 다른 단면도에 놓인 자르는 선의 수 */
-const sum0 = (d: Drawing, hit: readonly CutAsk[], base: readonly { frame: Frame }[]): number => hit.filter((c) => !base.some((b) => Math.abs(dot(b.frame.n, c.normal)) < 1e-6) && d.texts.some((t) => t.text === c.name)).length;

@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../site/i18n.mjs';
 import { StepApp } from '../../src/app/app';
-import { cutName } from '../../src/app/cutlist';
+import { cutName, type SavedCut } from '../../src/app/cutlist';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
 import { packSceneNormals } from '../../src/app/normals';
@@ -305,6 +305,7 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
     const swaps: [string, () => unknown, () => unknown][] = [
       ['목록에서 뺌', () => (app.doc!.cuts = []), () => (app.doc!.cuts = list)],
       ['차례', () => (app.doc!.cuts = [list[1]!, list[0]!]), () => (app.doc!.cuts = list)],
+      ['이음(575차)', () => (app.doc!.cuts = [{ ...list[0]!, bend: { k: 0, turns: [{ at: 20, offset: 30 }] } }]), () => (app.doc!.cuts = list)],
       ['단면 옮김', () => cut('z', 3), () => app.setSectionAxis(null)],
       ['부품 숨김', () => app.viewerRef!.setItemVisible(id, false), () => app.viewerRef!.setItemVisible(id, true)],
       ['단위', () => app.setDisplay({ unit: 'in' }), () => app.setDisplay({ unit: 'file' })],
@@ -354,6 +355,58 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
     close();
   });
 
+  it('575차: 나란한 두 줄을 이으면 꺾는 자리가 골라지고, 고치거나 앞뒤를 바꾸거나 도로 풀 수 있다', async () => {
+    app.doc!.cuts = undefined;
+    for (const [axis, at] of [['y', 10], ['y', 30], ['x', 10]] as const) {
+      await cut(axis, at);
+      await app.addCut();
+    }
+    await app.showCuts();
+    const act = (label: string): HTMLButtonElement[] => [...box()!.querySelectorAll<HTMLButtonElement>('.cut-more button')].filter((b) => b.textContent === label);
+    const field = (i = 0): HTMLInputElement => box()!.querySelectorAll<HTMLInputElement>('.cut-at')[i]!;
+    const wrong = (): string | null => (box()!.querySelector<HTMLElement>('.dlg-error')!.hidden ? null : plain(box()!.querySelector('.dlg-error')!.textContent));
+    const type = (e: HTMLInputElement, v: string): void => {
+      e.value = v;
+      e.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    // 방향이 다른 셋째 줄은 이을 수 없다
+    expect(act('위 단면과 잇기').map((b) => plain(b.closest('li')!.querySelector('b')!.textContent))).toEqual(['B–B']);
+    act('위 단면과 잇기')[0]!.click();
+    // +Y 쪽에서 보면 왼쪽이 X가 큰 쪽: 구멍(X = 50)을 지나는 Y = 30이 먼저다. 구멍의 벽(X = 47)과 기둥의 끝(X = 40) 사이에서 꺾는다
+    expect([rows(), field().value, document.activeElement === field(), plain(field().closest('label')!.textContent)]).toEqual([['A–A Y = 30 → 10 mm +Y 쪽에서 봄', 'B–B X = 10 mm +X 쪽에서 봄'], '43', true, '꺾는 자리 1: X =mm']);
+    type(field(), '45');
+    expect([app.doc!.cuts![0]!.bend!.turns, wrong()]).toEqual([[{ at: -45, offset: 10 }], null]);
+    type(field(), '');
+    expect([field().value, wrong()]).toEqual(['45', '꺾는 자리를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.']);
+    close();
+    await run(() => app.saveProjection('third'));
+    const d = await dxf();
+    // 판: 폭 15와 45에서 구멍의 지름 6과 8을 뺀 것 × 10, 기둥 20 × 20, X = 10의 판 40 − 8
+    expect([heads(d), d.hatches.map((h) => Math.round(h.area)).sort((a, b) => a - b)]).toEqual([['SECTION A-A', 'SECTION B-B'], [320, 400, 460]]);
+    expect(said()).toContain('나란한 평면을 꺾어 이은 단면: A–A.');
+    // 이은 단면의 평면 하나를 켜 두었으면 그리지 않았다는 말을 하지 않고, 같은 평면을 다시 더해 되돌아올 수 있다
+    await cut('y', 30);
+    await run(() => app.saveProjection('third'));
+    expect(said()).not.toContain('지금 켜 둔 단면은');
+    await app.showCuts();
+    press('앞뒤 평면 바꾸기: A–A 꺾는 자리 1');
+    expect([rows()[0], focus()]).toEqual(['A–A Y = 10 → 30 mm +Y 쪽에서 봄', '앞뒤 평면 바꾸기: A–A 꺾는 자리 1']);
+    press('앞뒤 평면 바꾸기: A–A 꺾는 자리 1');
+    plus().click();
+    press('위로 옮기기: C–C');
+    act('위 단면과 잇기')[0]!.click();
+    expect([rows().length, box()!.querySelectorAll('.cut-at').length]).toEqual([2, 2]);
+    // 이웃한 꺾는 자리를 넘는 수는 받지 않는다(왼쪽이 X가 큰 쪽)
+    type(field(1), '59');
+    expect(wrong()).toBe('꺾는 자리의 차례가 뒤바뀝니다 — 이웃한 꺾는 자리 사이의 수를 쳐 넣으십시오.');
+    act('위아래로 나누기')[0]!.click();
+    expect([app.doc!.cuts![0]!.bend!.k, focus(), plain(field().closest('label')!.textContent), wrong()]).toEqual([1, '좌우로 나누기', '꺾는 자리 1: Z =mm', null]);
+    act('풀기')[0]!.click();
+    expect([rows(), focus()]).toEqual([['A–A Y = 30 mm +Y 쪽에서 봄', 'B–B Y = 10 mm +Y 쪽에서 봄', 'C–C X = 10 mm +X 쪽에서 봄'], '위 단면과 잇기']);
+    close();
+    app.setSectionAxis(null);
+  });
+
   it('이름에 쓰지 않는 글자를 건너뛰고, 다 쓰면 두 글자로 이어진다', () => {
     expect(Array.from({ length: 20 }, (_, i) => cutName(i)).join('')).toBe('ABCDEFGHJKLMNPRTUVWY');
     expect([20, 39, 40, 419, 420].map(cutName)).toEqual(['AA', 'AY', 'BA', 'YY', 'AAA']);
@@ -364,14 +417,21 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
     await app.addCut();
     app.doc!.cuts = [...app.doc!.cuts!, { normal: [0.6, 0, 0.8], offset: 20 }];
     await app.showCuts();
+    const slant = [...box()!.querySelectorAll('.cut-place span')].map((e) => e.textContent!);
+    close();
+    // 575차: 이은 단면 셋(가로 · 세로 · 기운 것)과 이을 수 있는 줄
+    const [x, tilt]: [number[], number[]] = [[1, 0, 0], [0.6, 0, 0.8]];
+    app.doc!.cuts = [{ normal: x, offset: 10, bend: { k: 0, turns: [{ at: 20, offset: 50 }] } }, { normal: x, offset: 10, bend: { k: 1, turns: [{ at: 5, offset: 50 }] } }, ...([0, 1] as const).map((k) => ({ normal: tilt, offset: 20, bend: { k, turns: [{ at: 5, offset: 25 }] } }))] as unknown as SavedCut[];
+    await app.showCuts();
     const list = [...new Set([...box()!.querySelectorAll<HTMLElement>('*')].flatMap((e) => [e.title, e.getAttribute('aria-label') ?? '', e.children.length ? '' : (e.textContent ?? '')]).filter((t) => /[가-힣]/.test(t)))];
-    expect(list.length).toBeGreaterThan(12);
+    expect(list.length).toBeGreaterThan(24);
+    list.push(...slant, '꺾는 자리를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.', '꺾는 자리의 차례가 뒤바뀝니다 — 이웃한 꺾는 자리 사이의 수를 쳐 넣으십시오.');
     close();
     const done = { text: 'x', size: [1, 1] as [number, number], lines: [1, 0, 0] as [number, number, number], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
     list.push(
       barAdd().title, barAdd().getAttribute('aria-label')!, '도면에 더하기', '도면에 넣을 단면…', '도면에 넣을 단면 3개…', '도면에 넣을 단면에 더했습니다: A–A(모두 1개).', '내보내기의 투영도 DXF·PDF가 다른 그림과 한 장에 넣습니다.', '목록 보기', '도면에 이미 넣은 단면입니다: B–B.',
       '넣은 단면이 없습니다. 단면을 켜고 자를 자리를 맞춘 뒤 더하십시오.', '지금 켜 둔 단면은 도면에 넣을 단면에 더하지 않아 그리지 않았습니다.',
-      ...projectNote({ ...done, cuts: { on: ['A', 'B'], off: ['C'], loose: ['B'], plain: 1, open: 2, gap: 0.01 } }, 'third', 2, 'mm').notes,
+      ...projectNote({ ...done, cuts: { on: ['A', 'B'], off: ['C'], loose: ['B'], plain: 1, open: 2, gap: 0.01, bent: ['A'], shut: ['A'], past: ['B'] } }, 'third', 2, 'mm').notes,
     );
     document.querySelector<HTMLButtonElement>('.toolbar [data-tool=image]')!.click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
@@ -380,6 +440,7 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
     items()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => list.filter((t) => /[가-힣]/.test(translate(plain(t), lang))).map((t) => `${lang}: ${t}`));
     expect(left).toEqual([]);
+    expect(['앞뒤 평면 바꾸기: A–A 꺾는 자리 1', '꺾는 자리 1: X =', '나란한 평면을 꺾어 이은 단면: A–A, C–C.'].map((t) => translate(t, 'en'))).toEqual(['Swap planes: A–A, bend 1', 'Bend 1: X =', 'Sections joined from parallel planes with bends: A–A, C–C.']);
     expect(['위로 옮기기: B–B', '(0.6, 0, 0.8) 쪽에서 봄', '단면도 2개를 함께 넣었습니다: A–A, B–B.'].map((t) => translate(t, 'en'))).toEqual(['Move up: B–B', 'seen from the (0.6, 0, 0.8) side', 'Section views added: 2 (A–A, B–B).']);
     app.setSectionAxis(null);
   });

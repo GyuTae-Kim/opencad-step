@@ -325,7 +325,11 @@ const JOINS: Record<string, number> = {
   // 셈 밖 꼴: 투영도 DXF 파일 안의 영어 설명 줄 「OpenCAD STEP projection: …」(파일 글 — 화면 글이 아니다, 562차)
   // 574차: 그 줄의 단면 이름 나열 「sections A-A, B-B」와 도면에 적는 평면의 방향 「PLANE NORMAL 0.6, 0, 0.8」(파일 글). 뺌: 저장 알림의 단면 이름 나열(「A–A, B–B」 — 언어 없는 글자)
   "app/projectdxf.ts join ', '": 1,
-  "app/cutsheet.ts join ', '": 1,
+  // 575차: 거기 꺾는 자리 나열 「OFFSET ALONG 1, 0, 0 AT 35, 65」 하나 더, 이은 단면의 자리 「Y = 20 → 58 mm」(수와 화살표 — 언어 없는 글자)
+  "app/cutsheet.ts join ', '": 2,
+  "app/cutlist.ts join ' → '": 1,
+  // 575차: 꺾는 자리 칸의 이름표 「꺾는 자리 1: X =」 — 통째 글이 사전 열쇠라 언어마다 제 부호로(중국어 「：」)
+  "app/cutlist.ts tmpl ': '": 1,
   "app/projectrun.ts join ', '": 1,
   "app/projectdxf.ts tmpl ' ('": 1,
   "app/projectdxf.ts tmpl ', '": 1,
@@ -379,12 +383,12 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 557차: 구멍 표 — 줄 밑 낱말 사이(piece 2), CSV 머리 단위 · 단의 각(tmpl 「 (」 4), 찾는 수(「 / 」 1), 이름표(「 · 」 1) 138 → 146
   // 558차: 고른 면들의 값(piece 3) 146 → 149
   // 559차: 측정 기록의 두 면 사이 값과 단면 윤곽 DXF의 설명 줄(tmpl 2) 149 → 151
-  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161. 562차: 투영도 DXF의 설명 줄(tmpl 3) 161 → 164. 564차: 투영도의 구멍 표(tmpl 2) 164 → 166. 565차: PDF의 글 명령(tmpl 1) 166 → 167. 566차: 앞 판과 견주기(piece 1·join 3·tmpl 6) 167 → 177. 567차: 달라진 면의 CSV 비고(join 1 — 조각마다 옮긴 뒤 잇는다)와 앞뒤 값 「8 → 9 mm」(tmpl 1 — 수뿐) 177 → 179. 568차: 달라진 치수 · 색 · 속성(piece 3·join 5·tmpl 2) 179 → 189. 570차: 차이 보고서(piece 4·join 5·tmpl 4) 189 → 202. 571차: 피치원(tmpl 3) 202 → 205. 572차: 줄 · 격자(tmpl 2) 205 → 207. 574차: 단면 이름과 평면의 방향(join 3) 207 → 210
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 210자리(piece 38·join 48·tmpl 124), 새 자리는 판정과 함께 표에', () => {
+  // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161. 562차: 투영도 DXF의 설명 줄(tmpl 3) 161 → 164. 564차: 투영도의 구멍 표(tmpl 2) 164 → 166. 565차: PDF의 글 명령(tmpl 1) 166 → 167. 566차: 앞 판과 견주기(piece 1·join 3·tmpl 6) 167 → 177. 567차: 달라진 면의 CSV 비고(join 1 — 조각마다 옮긴 뒤 잇는다)와 앞뒤 값 「8 → 9 mm」(tmpl 1 — 수뿐) 177 → 179. 568차: 달라진 치수 · 색 · 속성(piece 3·join 5·tmpl 2) 179 → 189. 570차: 차이 보고서(piece 4·join 5·tmpl 4) 189 → 202. 571차: 피치원(tmpl 3) 202 → 205. 572차: 줄 · 격자(tmpl 2) 205 → 207. 574차: 단면 이름과 평면의 방향(join 3) 207 → 210. 575차: 꺾는 자리와 이은 평면들의 자리(join 2) · 꺾는 자리 칸의 이름표(tmpl 1) 210 → 213
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 213자리(piece 38·join 50·tmpl 125), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([38, 48, 124]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([38, 50, 125]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {

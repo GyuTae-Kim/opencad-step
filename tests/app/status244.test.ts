@@ -397,6 +397,14 @@ const ROWS: Row[] = [
     proof: [['src/app/cutlist.ts', /const line = rows\.children\[at\];/]],
   },
   {
+    id: 'N20',
+    what: '꺾는 자리를 받지 않은 까닭 글(상자 안 role=alert — 받지 않는 수를 낼 때만 글이 들고, 받으면 비운다, 575차)',
+    kind: '오류',
+    heard: 'alert',
+    sites: { ['src/app/cutlist.ts role']: 1, ['src/app/cutlist.ts text']: 1 },
+    proof: [['src/app/cutlist.ts', /wrong\.textContent = why;\s*wrong\.hidden = !why;/]],
+  },
+  {
     id: 'N17',
     what: '구조화 자료(JSON-LD)',
     kind: '정적',
@@ -504,7 +512,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 560차: 단면 성질 — 셈한 넓이 알림(L2 — say)과 막대 단추의 그림(N16 — html) 85 → 87
   // 562차: 투영도 진행 알림의 백분율(N5 — text) 87 → 88
   // 566차: 앞 판과 견주기(L11 — role 2·text 2, N18 — children 2) 88 → 94·표 36 → 38
-  it('src의 상태 글 쓰는 꼴 여섯 99자리가 파일·꼴마다 표 39줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 14·같은 글을 다른 칸이 5·둔 것 1·셈 밖 19', () => {
+  it('src의 상태 글 쓰는 꼴 여섯 101자리가 파일·꼴마다 표 40줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 19', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -515,12 +523,12 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([39, 99]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([40, 101]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
       ['L2', 'L3', 'L5', 'L11', 'N1', 'S1', 'S5'],
-      ['L8', 'L10', 'S2'],
+      ['L8', 'L10', 'N20', 'S2'],
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3', 'N16'],
       ['N7'],

@@ -423,6 +423,17 @@ const ROWS: Row[] = [
     sites: { key: { [PROPS]: 1 } },
     proof: [[PROPS, "if (e.key !== 'Enter' || composing(e) || !refused()) return;"]],
   },
+  // 575차: 이은 단면의 꺾는 자리 칸도 밀도 칸과 같은 꼴
+  {
+    id: 'K19',
+    at: 'cutlist.ts turnRow',
+    keys: '받지 않는 글의 Enter(꺾는 자리 칸)',
+    what: '걸지 않고 친 글을 남겨 까닭 글을 보임(받는 글은 막지 않아 change가 걺)',
+    exit: 'Tab 그대로',
+    verdict: 'pass',
+    sites: { key: { ['src/app/cutlist.ts']: 1 } },
+    proof: [['src/app/cutlist.ts', "if (e.key !== 'Enter' || composing(e) || !refused()) return;"]],
+  },
   {
     id: 'K14',
     at: 'treeview.ts:364',
@@ -490,8 +501,8 @@ const sitesOf = (f: Fam): Record<string, number> => {
 };
 
 describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
-  // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록), 557차: 25 → 26(K18 — 구멍 표)
-  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 26) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
+  // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록), 557차: 25 → 26(K18 — 구멍 표), 575차: 26 → 27(K19 꺾는 자리 칸 Enter)
+  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 27) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
     for (const f of FAMS) {
       const got: Record<string, number> = {};
       for (const [file, t] of SRC) {
@@ -500,11 +511,11 @@ describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
       }
       expect([f, got]).toEqual([f, sitesOf(f)]);
     }
-    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 26]);
-    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([31, 14]);
+    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 27]);
+    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([32, 15]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
     expect(by('out')).toEqual(['T3', 'K3', 'K4']);
-    expect(by('pass')).toHaveLength(28);
+    expect(by('pass')).toHaveLength(29);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
   });
 

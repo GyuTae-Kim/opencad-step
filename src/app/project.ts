@@ -390,6 +390,8 @@ interface Track {
 export interface Sliced {
   depth: number;
   bodies: readonly Pick<CutBody, 'loops'>[];
+  /** 꺾인 단면(575차 — cutbend.ts): 이 평면이 맡은 구간의 것만 남긴다. dx · dy는 토막의 좌표에 더할 원점 */
+  keep?: (seg: Seg, kind: LineKind, dx: number, dy: number) => Seg[];
 }
 type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told' | 'rim'>>;
 
@@ -1876,11 +1878,14 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     let open: { a: number; b: number; kind: number } | null = null;
     const flush = (): void => {
       if (open && (open.b - open.a) * (Math.hypot(...t.d((open.a + open.b) / 2)) || 1) > 2 * tol) {
-        const seg = t.cut(open.a, open.b);
-        const was = used.get(t.one);
-        if (t.fit) used.set(t.one, { fit: t.fit, off: Math.max(was?.off ?? 0, seg.kind === 'poly' && !t.told ? sagitta(seg.pts).max : t.off) });
-        drawn.push({ kind: open.kind as LineKind, seg });
-        if (cut && !t.rim) for (const f of t.own) seen.add(f);
+        const whole = t.cut(open.a, open.b);
+        const kind = open.kind as LineKind;
+        for (const seg of cut?.keep ? cut.keep(whole, kind, ref![0], ref![1]) : [whole]) {
+          const was = used.get(t.one);
+          if (t.fit) used.set(t.one, { fit: t.fit, off: Math.max(was?.off ?? 0, seg.kind === 'poly' && !t.told ? sagitta(seg.pts).max : t.off) });
+          drawn.push({ kind, seg });
+          if (cut && !t.rim) for (const f of t.own) seen.add(f);
+        }
       }
       open = null;
     };
@@ -2295,7 +2300,7 @@ function bezierTrack(list: readonly Bezier[], off: number): Shaped {
 }
 
 /** 같은 도면층에서 끝이 맞닿은 한 직선 · 한 원(타원)의 토막들을 하나로(반원 둘로 적은 구멍은 원 하나) */
-function joined(list: readonly Drawn[], tol: number): Drawn[] {
+export function joined(list: readonly Drawn[], tol: number): Drawn[] {
   const cell = tol * 4;
   const out: (Drawn | null)[] = list.map((x) => ({ ...x }));
   const by = new Map<string, number[]>();

@@ -1147,7 +1147,7 @@ function refit(s: Conic, p: P2, q: P2): Conic | null {
 }
 
 /** 이은 토막 다듬기: 아주 짧은 토막을 빼고, 한 직선 · 한 원을 나눈 것을 하나로 모으고, 이어지는 끝을 같은 점으로 */
-function tidy(list: readonly Seg[], closed: boolean, near: (r: number) => number, eps: number, reach: number): { segs: Seg[]; gap: number } {
+export function tidy(list: readonly Seg[], closed: boolean, near: (r: number) => number, eps: number, reach: number): { segs: Seg[]; gap: number } {
   const long = (s: Seg): boolean => (s.kind === 'conic' ? Math.max(len2(s.u), len2(s.v)) * Math.abs(s.t1 - s.t0) > eps : s.kind === 'poly' ? s.pts.some((p) => gapOf(p, s.pts[0]!) > eps) : s.kind === 'spline' ? s.ctrl.some((p) => Math.hypot(p[0] - s.ctrl[0]![0], p[1] - s.ctrl[0]![1]) > eps) : gapOf(segStart(s), segEnd(s)) > eps);
   const segs = list.filter(long).map((s): Seg => ({ ...s }));
   const one = (a: Seg, b: Seg): Seg | null => {
@@ -1189,14 +1189,17 @@ function tidy(list: readonly Seg[], closed: boolean, near: (r: number) => number
   return { segs, gap };
 }
 
-/** 단면 평면(세계 — normal·p = offset, normal 쪽을 잘라 낸다)이 자른 고리들을 부품마다. mm은 1 mm가 장면 단위로 얼마인지 */
-export function cutBodies(parts: readonly CutPart[], plane: { normal: readonly number[]; offset: number }, names: CutNames, mm = 1): CutFrame & { bodies: CutBody[] } {
-  const l = len(plane.normal);
-  const n = unit(plane.normal);
-  const offset = plane.offset / l;
+/** 단면을 잘라 낸 쪽에서 본 틀: 위나 아래를 보면 X가 장면 X, 그 밖은 Y가 장면 위쪽 */
+export function sectionFrame(normal: readonly number[]): Omit<CutFrame, 'offset'> {
+  const n = unit(normal);
   const across = cross([0, 0, 1], n);
   const X = len(across) < 1e-9 ? ([1, 0, 0] as V3) : unit(across);
-  const Y = cross(n, X);
+  return { X, Y: cross(n, X), n };
+}
+/** 단면 평면(세계 — normal·p = offset, normal 쪽을 잘라 낸다)이 자른 고리들을 부품마다. mm은 1 mm가 장면 단위로 얼마인지 */
+export function cutBodies(parts: readonly CutPart[], plane: { normal: readonly number[]; offset: number }, names: CutNames, mm = 1): CutFrame & { bodies: CutBody[] } {
+  const { X, Y, n } = sectionFrame(plane.normal);
+  const offset = plane.offset / len(plane.normal);
   const bodies: CutBody[] = [];
   for (const [index, part] of parts.entries()) {
     let gap = 0;

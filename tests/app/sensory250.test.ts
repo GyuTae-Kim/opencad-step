@@ -292,6 +292,16 @@ const SENSE: Sense[] = [
     '둥근 면이 각져 보여요.',
     '원통·구·자유 곡면은 삼각형 여러 개로 나눠 근사합니다. 곡면 품질에서 「세밀(각 10°)」을 고르면 둥근 면을 더 촘촘히 나눠 매끈해지지만 삼각형이 늘어 파일이 커집니다. STEP 뷰어 화면에 보이는 삼각형과 같은 것입니다.',
   ].map((key, i): Sense => ({ id: `C${i + 1}`, key, at: [['step-stl-converter/index.html', key]], mark: 'out', basis: 'shape', why: '「둥근 면」은 모형 곡면(STEP STL 변환 쪽 안내) — 화면 칸을 가리키지 않음' })),
+  // 575차: 이은 단면 — 단면도(도면의 그림) 안에서 평면이 바뀌는 방향과, 목록에서 바로 앞줄의 단면(단추가 제 줄 안에 있고 줄마다 이름 A–A가 보인다)
+  ...(
+    [
+      ['위 단면과 잇기', 'name', '목록에서 바로 앞줄의 단면 — 단추 자신의 이름이고, 두 줄 모두 단면 이름이 보임'],
+      ['위아래로 나누기', 'view', '단면도에서 평면을 바꾸는 방향 — 화면 칸을 가리키지 않음'],
+      ['좌우로 나누기', 'view', '단면도에서 평면을 바꾸는 방향 — 화면 칸을 가리키지 않음'],
+      ['단면도의 아래에서 위로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다', 'view', '단면도에서 평면을 바꾸는 방향 — 화면 칸을 가리키지 않음'],
+      ['단면도의 왼쪽에서 오른쪽으로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다', 'view', '단면도에서 평면을 바꾸는 방향 — 화면 칸을 가리키지 않음'],
+    ] as const
+  ).map(([key, basis, why], i): Sense => ({ id: `E${i + 1}`, key, at: [['src/app/cutlist.ts', key]], mark: 'out', basis, why })),
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -306,7 +316,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 54줄(언어마다 같음), 판정 수 통과 5·셈 밖 49·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 59줄(언어마다 같음, 575차 +5), 판정 수 통과 5·셈 밖 54·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -314,11 +324,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(54);
+    expect(SENSE.length).toBe(59);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 49, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 54, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 4, region: 1, overlay: 1, shape: 23, mouse: 1, scene: 6, key: 2, view: 16 });
+    expect(bases).toEqual({ name: 5, region: 1, overlay: 1, shape: 23, mouse: 1, scene: 6, key: 2, view: 20 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -339,13 +349,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 45 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 47 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(45);
+    expect(hits.length).toBe(47);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 
@@ -433,6 +443,7 @@ const SEQ: Seq[] = [
   { id: 'S10', media: M760, sel: '.section-dxf, .section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, add, dxf, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝. 559차 「DXF」는 DOM에서도 바로 그 앞' },
   { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', 'this.els = [seg, axes, this.stage, tw];']], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
   { id: 'S13', media: null, sel: '.cmp-row small', decl: 'grid-column: 2 / -1', mark: 'pass', dom: [['src/app/compareview.ts', "h('small', {}, ...rowDetails(x, host.fmt, this.mm)"]], why: '566차 견주기 목록 줄의 세부: 갈래 · 이름 아래 둘째 줄 — DOM에서도 그 뒤(줄 하나가 단추라 Tab 하나)' },
+  { id: 'S14', media: null, sel: '.cut-more', decl: 'grid-column: 2 / -1', mark: 'pass', dom: [['src/app/cutlist.ts', "more.length ? h('div', { class: 'cut-more'"]], why: '575차 도면에 넣을 단면의 줄: 꺾는 자리 칸과 잇기 · 풀기는 이름 · 자리 · 단추 셋 아래 둘째 줄 — DOM에서도 그 뒤' },
   { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
   { id: 'P2', media: null, sel: '.viewer-host', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.hostEl = h('div', { class: 'viewer-host' });"], VIEW_DOM], why: '3D 그림판 감싸개(보기 바탕, DOM 첫째) — 안의 뷰 큐브 등은 코어 몫' },
   { id: 'P3', media: null, sel: '.aim-layer', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.aimLayer = h('div', { class: 'aim-layer', 'aria-hidden': 'true' });"]], why: '조준 층(aria-hidden 꾸밈)' },
@@ -470,14 +481,14 @@ const SEQ: Seq[] = [
 const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
 
 describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
-  it('styles.css 차례·자리 선언 = 감사 표 44줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1, 543차 단면·분해 끄기 +2, 544차 분해 단계 글 +1, 546차 단면 뒤집기 +1, 566차 견주기 줄 +1), 판정 수 통과 26·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
+  it('styles.css 차례·자리 선언 = 감사 표 45줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1, 543차 단면·분해 끄기 +2, 544차 분해 단계 글 +1, 546차 단면 뒤집기 +1, 566차 견주기 줄 +1, 575차 꺾는 자리 +1), 판정 수 통과 27·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
     expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
     expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
-    expect(SEQ.length).toBe(44);
+    expect(SEQ.length).toBe(45);
     const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([26, 18, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([27, 18, 0]);
     const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
-    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([7, 6, 28, 3, 0]);
+    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([7, 7, 28, 3, 0]);
   });
 
   it('통과 줄은 DOM 차례 근거 원문이 그 파일에 있고, 근거를 둔 셈 밖 줄도 그 원문이 있다', () => {

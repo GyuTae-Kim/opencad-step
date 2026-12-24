@@ -2758,6 +2758,35 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin: 0;
   color: var(--text-dim);
 }
+/* 575차: 이은 단면의 꺾는 자리 칸들과 잇기 · 풀기 — 그 줄의 이름 아래에 */
+.cut-more {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 2px 0 4px;
+}
+.cut-turn {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 4px;
+}
+.cut-bend {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+/* 좁으면 이름표가 줄을 바꾸기 전에 칸부터 줄인다: 60px에서 남는 만큼만 넓어진다 */
+.cut-turn .dlg-input {
+  width: 92px;
+  min-width: 60px;
+  max-width: 92px;
+  flex: 1 1 60px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* 대화 상자 아래 단추 줄 */
 .dlg-actions {
