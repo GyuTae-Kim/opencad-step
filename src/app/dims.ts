@@ -37,8 +37,8 @@ const wide = (text: string): number => (text.length - (text.includes('.') ? 0.5 
 /** 보조선 사이에 글자가 들지 않으면 밖으로 나가는 길이(보조선에서 글자 끝까지, 용지 mm), 들면 0 */
 export const outside = (value: number, dec: number, scale: number): number => (value >= (wide(dimText(value, dec)) + 2 * STYLE.gap) * scale ? 0 : 2 * STYLE.arrow + STYLE.gap + wide(dimText(value, dec)));
 
-/** 상자와 그 끝에 닿은 점들(pts)에서 가로 · 세로 전체 치수. 점이나 다름없는 쪽은 뺀다 */
-export function overall(pts: readonly P2[], box: readonly number[], s: Sides, scale: number, dec: number): Dim[] {
+/** 상자와 그 끝에 닿은 점들(pts)에서 가로 · 세로 전체 치수. 점이나 다름없는 쪽은 뺀다. away는 가로 · 세로 치수선까지의 거리(용지 mm — 자르는 선의 표시가 나온 쪽은 더 멀다, 574차) */
+export function overall(pts: readonly P2[], box: readonly number[], s: Sides, scale: number, dec: number, away: readonly [number, number] = [AWAY, AWAY]): Dim[] {
   const near = Math.max(box[2]! - box[0]!, box[3]! - box[1]!) * 1e-6;
   const out: Dim[] = [];
   for (const k of [0, 1] as const) {
@@ -48,7 +48,7 @@ export function overall(pts: readonly P2[], box: readonly number[], s: Sides, sc
     /** 치수선 방향으로 t, 그 직각으로 q */
     const at = (t: number, q: number): P2 => (k ? [q, t] : [t, q]);
     const [ta, tb] = way > 0 ? [box[k]!, box[k + 2]!] : [box[k + 2]!, box[k]!];
-    const level = (side > 0 ? box[3 - k]! : box[1 - k]!) + side * AWAY * scale;
+    const level = (side > 0 ? box[3 - k]! : box[1 - k]!) + side * away[k] * scale;
     // 보조선은 그 끝에 닿은 점 가운데 치수선에 가장 가까운 데서
     const foot = (t: number): number => pts.reduce((q, p) => (Math.abs(p[k] - t) <= near ? (side > 0 ? Math.max(q, p[1 - k]!) : Math.min(q, p[1 - k]!)) : q), side > 0 ? -Infinity : Infinity);
     const [qa, qb] = [foot(ta), foot(tb)];

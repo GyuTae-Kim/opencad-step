@@ -68,6 +68,7 @@ const HIDES: Record<string, string> = {
   '(max-width: 759.98px) → .doc-name': '폭(입력 아님) — 제목은 문서 제목·상태 막대',
   '(max-width: 759.98px) → .section-bar > .icon': '폭(입력 아님) — 꾸밈 그림',
   '(max-width: 759.98px) → .section-props': '폭(입력 아님) — 도구 막대 「단면」 메뉴의 「단면 성질」(같은 일, 560차)',
+  '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px) → .section-add': 'C5 도구 막대 「단면」 메뉴의 「도면에 더하기」(같은 일, 574차) — 판정 바뀜 초점은 K1',
   '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px) → .toolbar .wide-only': 'C5 「보기 설정」 메뉴(같은 일) — 판정 바뀜 초점은 K1',
   '(pointer: coarse) and (max-width: 759.98px) → .tree-tools:has(> .tree-more-btn) > .btn:not(.tree-more-btn)': 'C7 「나무 도구 ⋯」 메뉴(같은 단추를 누름) — 판정 바뀜 초점은 K1',
   '(pointer: coarse) → .menu kbd': 'C8 단축키 글만(단축키는 그대로 됨 — 키 도움말)',

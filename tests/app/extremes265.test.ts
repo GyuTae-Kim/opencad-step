@@ -68,6 +68,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 550차 +1: makeFmt가 장면 범위를 Fmt에(작은 모형의 길이 자리) — Fmt는 빈 범위(−∞) · NaN · ∞이면 자리를 늘리지 않는다
       'src/app/app.ts': 3,
       'src/app/core.ts': 1,
+      // 574차: 같은 단면인지 가릴 때 쓰는 장면의 크기 — 범위가 없으면 0(허용치는 위치의 절댓값에서)
+      'src/app/cutlist.ts': 1,
       'src/app/display.ts': 3,
       'src/app/explode.ts': 1,
       'src/app/infoview.ts': 1,

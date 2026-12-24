@@ -2709,6 +2709,56 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin-top: 8px;
 }
 
+/* 574차: 도면에 넣을 단면의 목록 — 이름 · 자리와 보는 쪽 · 단추 셋 */
+.cut-block {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.cut-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  list-style: none;
+}
+.cut-block[hidden],
+.cut-rows[hidden],
+.cut-none[hidden] {
+  display: none;
+}
+.cut-rows li {
+  display: grid;
+  grid-template-columns: minmax(36px, auto) minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: 0 6px;
+  padding: 3px 4px 3px 8px;
+}
+.cut-rows li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.cut-place {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cut-from {
+  display: inline-block;
+  color: var(--text-dim);
+}
+.cut-up .icon {
+  transform: rotate(180deg);
+}
+.cut-rows .icon-btn:disabled {
+  background: transparent;
+  opacity: 0.45;
+  cursor: default;
+}
+.cut-none {
+  margin: 0;
+  color: var(--text-dim);
+}
+
 /* 대화 상자 아래 단추 줄 */
 .dlg-actions {
   display: flex;
@@ -3017,6 +3067,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .explode-slider {
     flex: 1 1 80px;
   }
+  /* 574차: 끄기 단추가 혼자 셋째 줄로 밀린다 — 「도면에 더하기」는 도구 막대 「단면」 메뉴에서 */
+  .section-add {
+    display: none;
+  }
 }
 .iso-bar {
   position: relative;
@@ -3184,6 +3238,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 @media (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px) {
   /* 휴대폰: 축 단추가 축을 보이므로 "Z =" 이름표는 빼고 숫자 칸을 좁혀 한 줄(+ 슬라이더 줄)에 */
   .section-lbl {
+    display: none;
+  }
+  /* 574차: 가로로 든 휴대폰에서 끄기 단추가 둘째 줄로 밀려 3D 보기를 더 가린다 — 「도면에 더하기」는 도구 막대 「단면」 메뉴에서 */
+  .section-add {
     display: none;
   }
   /* 546차: 글자가 16px인 손가락 화면에서 60px 칸은 안쪽이 46px이라 「-120.622」가 「-120.6」으로 잘렸다 — 세 자리 좌표가 다 보이는 폭으로 */

@@ -246,7 +246,7 @@ const LOW: [string, string[], string][] = [
   [SHEET_LOW, [], '322차 손가락 낮은 시트 — 손가락 손잡이 자리, 숨김 없음'],
   ['(pointer: coarse) and (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)', [], '휴대폰 도구 막대 좌우 틈 — 숨김 없음'],
   [PHONE_Q, ['.explode-label'], '휴대폰 위 띠 — 분해 이름표(밀대 이름은 aria), 세로와 같은 덩이'],
-  [PHONE_Q, ['.section-lbl'], '휴대폰 단면 막대 — 「Z =」 이름표(축 단추가 축을 보임), 세로와 같은 덩이'],
+  [PHONE_Q, ['.section-lbl', '.section-add'], '휴대폰 단면 막대 — 「Z =」 이름표(축 단추가 축을 보임) · 「도면에 더하기」(도구 막대 「단면」 메뉴에 같은 일, 574차), 세로와 같은 덩이'],
   ['(max-width: 759.98px), (max-height: 599.98px)', [], '566차 견주기의 오가는 줄을 목록 위에 붙이지 않음(세부 글이 목록을 덮으므로) — 숨김 없음'],
 ];
 /** 앱이 만드는 미디어 질의(파일: 인자) — 휴대폰 질의는 패널 처음 닫힘·작은 뷰 큐브, 숨김 아님 */

@@ -62,7 +62,7 @@ const SITES: Record<string, number[]> = {
   'src/app/explodebar.ts': [1, 0, 0, 0, 0],
   'src/app/panel.ts': [3, 1, 0, 0, 0],
   // 560차: 단면 성질 단추의 I형강 그림(끼움 없는 상수)
-  'src/app/sectionbar.ts': [2, 0, 0, 0, 0],
+  'src/app/sectionbar.ts': [3, 0, 0, 0, 0],
 };
 /**
  * HTML 넣기·읽기 자리마다 꼴(파일 차례): 빈 글(`= ''`)·읽기(만든 칸의 HTML을 읽어 앞 글과 견줌 — 마디는 replaceChildren으로 옮긴다)·h() html(부르는 곳 0)·
@@ -79,6 +79,7 @@ const SHAPES = [
   "src/app/panel.ts = ''",
   "src/app/panel.ts = ''",
   'src/app/panel.ts 읽기',
+  'src/app/sectionbar.ts 틀()',
   'src/app/sectionbar.ts 틀()',
   'src/app/sectionbar.ts 틀()',
 ];

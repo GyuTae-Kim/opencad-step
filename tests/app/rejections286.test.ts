@@ -118,6 +118,8 @@ const SITES: Record<string, Site[]> = {
     ['void this.saveProjection(how)', 1, 'P17'],
     // 565차: 투영도 PDF — 대화 상자를 여는 길의 조각 받기는 exporter, 저장은 바로 위와 같은 길
     ['void this.showPdfDialog()', 1, 'P17'],
+    // 574차: 도면에 넣을 단면의 목록 — 조각 받기만 기다린다
+    ['void this.showCuts()', 1, 'P17'],
     ['void this.saveProjection(how, true)', 1, 'P17'],
     ['const r = await job.done.catch((e: unknown) => void (e instanceof Event ?', 1, 'P17'],
     ["if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');", 1, 'K', true],
@@ -151,6 +153,7 @@ const SITES: Record<string, Site[]> = {
   'src/app/sectionbar.ts': [
     ['void host.saveSectionDxf?.()', 1, 'P17'],
     ['void host.sectionProps?.()', 1, 'P17'],
+    ['void host.addCut?.()', 1, 'P17'],
   ],
   'src/app/sectionview.ts': [
     ['void host.sectionProps()', 1, 'P17'],

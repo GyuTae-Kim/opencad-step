@@ -5,24 +5,35 @@
  * 564차: 고르면 정면으로 보이는 구멍의 꼬리표와 구멍 표(holesheet.ts — HOLE_TABLE)를 더한다. 고르지 않거나 그런 구멍이 없으면 글이 563차와 바이트까지 같다
  * 572차: 고른 간격으로 늘어선 구멍 · 핀은 중심선 하나로 잇는다(lattice.ts). 줄도 격자도 없으면 글이 571차와 바이트까지 같다
  * 571차: 중심선에 볼트 구멍의 피치원(pitch.ts)을 더한다. 피치원이 없으면 글이 570차와 바이트까지 같다
+ * 574차: 한 장에 단면도를 여럿 넣는다(cuts — 화면에서 고른 단면의 목록). 그림마다의 단면도에 빗금(hatch.ts — HATCH)을, 그 평면이 선으로 보이는 그림에 자르는 선과 보는 방향(cutsheet.ts — CUTTING_PLANE)을
+ *        더한다. 가림 셈은 보는 방향과 자르는 깊이마다 답이 달라 나눠 쓸 수 없으므로 일의 양은 (그림 + 단면)의 수 × 부품이다. 부품마다의 이음(project.ts shapeOf) · 구멍 · 축은 형상마다 한 번만 셈해 모든 그림이
+ *        나눠 쓴다. 목록이 없으면 글이 573차와 바이트까지 같다
  * 565차: 셈을 셋으로 갈라 PDF(projectpdf.ts)와 나눠 쓴다 — gather(그림 · 구멍 찾기, 용지와 상관없음) → arrange(용지 1 mm가 도면 단위로 얼마인지를 받아 틈 · 중심선 · 치수 · 꼬리표) → finish(표를 더하고 왼쪽 아래를 원점으로)
  */
 import type { FaceSurfacePayload } from '../facesurf';
 import { reviveFaceSurfaces } from '../facesurf';
 import { type Axle, axles, centerLines } from './centers';
+import { chain, type Slot, type Spread, spread } from './cutsheet';
 import { type Dim, dimBox, outside, overall, type Sides } from './dims';
 import { DIM_LAYER, type DrawLayer, dxfReal, type DxfUnits, outlineDxf } from './dxf';
-import { addTable, findSights, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox } from './holesheet';
+import { addTable, findSights, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox, type Words } from './holesheet';
+import { type Hatch, hatchOf, moveHatch, type Patterns, pickPatterns } from './hatch';
 import type { HoleResult } from './holes';
 import { shapeOf } from './holetable';
 import { extremes, type P2, type Seg } from './outline';
 import type { SheetAsk, SheetUsed } from './paper';
-import { type Patterns, pinRounds, readHoles } from './pitch';
-import { type Drawn, type Fits, type LineKind, type Projection, projectView, slide, type ViewFrame } from './project';
+import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
+import { type Drawn, type Fits, type LineKind, type Projection, projectView, type Shapes, slide, type ViewFrame } from './project';
 import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart } from './sectioncut';
 
 /** 지금 보는 방향 하나, 앞 · 위 · 오른쪽 셋(제3각법 · 제1각법), 또는 단면 평면에서 본 단면도 */
 export type ProjectHow = 'view' | 'third' | 'first' | 'section';
+/** 도면에 넣을 단면 하나(574차): 이름과 평면(normal 쪽을 잘라 낸다) */
+export interface CutAsk {
+  name: string;
+  normal: readonly number[];
+  offset: number;
+}
 export interface ProjectRequest {
   id: number;
   type: 'project';
@@ -35,6 +46,8 @@ export interface ProjectRequest {
   frame: ViewFrame;
   /** how가 section일 때 단면 평면(normal 쪽을 잘라 낸다) */
   plane?: { normal: readonly number[]; offset: number };
+  /** how가 section이 아닐 때 그림들과 한 장에 넣을 단면들(차례대로 — 574차) */
+  cuts?: readonly CutAsk[];
   units: DxfUnits;
   /** 1 mm가 장면 단위로 얼마인지 */
   mm: number;
@@ -63,6 +76,8 @@ export interface ProjectDone {
   holes?: [tagged: number, rest: number, unread: number];
   /** 단면도: 잘린 부품 · 바깥 윤곽 · 구멍 · 닫히지 않은 윤곽의 수와 가장 큰 틈 */
   cut?: { parts: number; outer: number; holes: number; open: number; gap: number };
+  /** 한 장에 넣은 단면도(목록이 있을 때만): 넣은 이름, 지나는 부품이 없어 뺀 이름, 자르는 선을 놓을 그림이 없던 이름, 닫히지 않아 빗금을 긋지 않은 자른 자리 · 닫히지 않은 윤곽의 수와 가장 큰 틈 */
+  cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number };
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
   sheet?: SheetUsed;
   fair: Fits;
@@ -78,6 +93,12 @@ const LAYERS: readonly DrawLayer[] = [
 /** 단면도의 층: 숨은 선이 없고, 자른 윤곽은 가장 굵게 맨 위에 */
 const SECTION = 'SECTION';
 const SECTION_LAYERS: readonly DrawLayer[] = [LAYERS[0]!, LAYERS[1]!, { name: SECTION, color: 7, weight: 70 }];
+/** 한 장에 단면도를 넣을 때 더하는 층(574차): 빗금과, 자르는 선 · 화살표 · 단면 이름 */
+const HATCH = 'HATCH';
+const CUTTING = 'CUTTING_PLANE';
+const CUT_LAYERS: readonly DrawLayer[] = [SECTION_LAYERS[2]!, { name: HATCH, color: 8, weight: 18 }, { name: CUTTING, color: 7, dashed: 'CENTER', weight: 25 }];
+/** 자르는 선 두 끝의 굵기 */
+const BOLD = 70;
 /** 중심선과 치수를 넣을 때 더하는 층. 중심선은 맨 아래에 그린다 */
 const NOTE_LAYERS: readonly DrawLayer[] = [
   { name: 'CENTER', color: 1, dashed: 'CENTER', weight: 25 },
@@ -108,19 +129,33 @@ export const RIGHT: ViewFrame = { X: [0, 1, 0], Y: [0, 0, 1], n: [1, 0, 0] };
 /** 세 그림 사이의 틈(가장 큰 그림의 이만큼) */
 const GAP = 0.15;
 
+/** 앞 base개가 세 그림(또는 하나)일 때 i번째 그림의 치수를 놓는 쪽 */
+const sidesOf = (g: Gathered, i: number): Sides => (i < g.base ? SIDES[g.r.how][i]! : SIDES.section[0]!);
+
 export type Job = Omit<ProjectRequest, 'id' | 'type'>;
 export const NOTHING: ProjectDone = { text: null, size: [0, 0], lines: [0, 0, 0], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
+type Slice = CutFrame & { name: string; bodies: CutBody[] };
 /** 용지와 상관없는 셈: 방향마다의 그림과 거기 정면으로 보이는 구멍 */
 interface Gathered {
   r: Job;
   parts: CutPart[];
-  cut: (CutFrame & { bodies: CutBody[] }) | null;
+  /** 단면도 하나만 그릴 때(how가 section) */
+  cut: Slice | null;
+  /** 그림들과 한 장에 넣는 단면도(574차) — frames · views · edges의 base번째부터 같은 차례로 */
+  cuts: Slice[];
+  base: number;
+  /** 목록에 있지만 보이는 부품을 지나지 않는 단면의 이름 */
+  off: string[];
   frames: ViewFrame[];
   views: (Pick<Projection, 'list' | 'seen' | 'box' | 'fair' | 'bent'> | null)[];
-  /** 단면의 자른 윤곽 */
-  edges: CutLoop[];
+  /** 그림마다 단면의 자른 윤곽 */
+  edges: CutLoop[][];
+  /** 그림마다 전체 치수를 재는 점들(놓는 자리를 찾을 때 — cuts가 있을 때만) */
+  ends: P2[][];
+  /** 부품마다의 빗금 무늬(cuts가 있을 때만) */
+  hatch: Patterns;
   /** 부품의 축(centers.ts)과 피치원 · 줄 · 격자(pitch.ts) — 형상마다 한 번만 찾아, 축척을 바꿔 다시 놓을 때도 쓴다 */
-  look: (part: CutPart) => { axles: Axle[] } & Patterns;
+  look: (part: CutPart) => { axles: Axle[] } & Rounds;
   /** i는 몇째 그림인지 */
   sheets: (SheetView & { i: number })[];
   holes?: [tagged: number, rest: number, unread: number];
@@ -129,11 +164,17 @@ interface Gathered {
 export function gather(r: Job, progress: (done: number, total: number) => void = () => undefined): Gathered | null {
   const surf = reviveFaceSurfaces(r.surfaces);
   const parts = r.parts.map(({ mesh, face, edge }): CutPart => ({ mesh, faces: r.faces[face] ?? null, edges: r.edges[edge] ?? null, ...(surf && face >= 0 ? { surf: (f: number) => surf(face, f) } : {}) }));
-  const cut = r.how === 'section' ? cutBodies(parts, r.plane!, r.names, r.mm) : null;
+  const lone = r.how === 'section';
+  const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x): Slice => ({ name: x.name, ...cutBodies(parts, x, r.names, r.mm) }));
+  const cut = lone ? asked[0]! : null;
   if (cut && !cut.bodies.length) return null;
-  const frames = cut ? [cut] : r.how === 'view' ? [r.frame] : [FRONT, TOP, RIGHT];
-  const sliced = cut ? { depth: cut.offset, bodies: cut.bodies } : undefined;
-  const edges = cut?.bodies.flatMap((x) => x.loops) ?? [];
+  const cuts = lone ? [] : asked.filter((x) => x.bodies.length);
+  const own = cut ? [cut] : r.how === 'view' ? [r.frame] : [FRONT, TOP, RIGHT];
+  const base = own.length;
+  const frames = [...own, ...cuts];
+  /** 그림마다 자른 것(자르지 않은 그림은 null) */
+  const slices = [...own.map(() => cut), ...cuts];
+  const edges = slices.map((c) => c?.bodies.flatMap((x) => x.loops) ?? []);
   const lead = r.holes || r.notes ? 1 : 0;
   const slots = frames.length + lead;
   // 구멍은 그림보다 먼저 찾는다: 어느 구멍의 자리가 가려졌는지 그림을 그리며 함께 본다. 571차: 표를 넣지 않아도 중심선이 피치원을 따르게 찾는다(형상마다 한 번)
@@ -145,7 +186,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
       const s = shapeOf(mesh, faces, edges, r.names.faces, r.names.edges);
       holes.set(mesh.positions, s && readHoles(s));
     });
-  const found = r.holes && findSights(parts, r.holes, (p) => holes.get(p.mesh.positions), frames, cut?.offset);
+  const found = r.holes && findSights(parts, r.holes, (p) => holes.get(p.mesh.positions), frames, slices.map((c) => c?.offset ?? Infinity));
   const looks = new Map<unknown, ReturnType<Gathered['look']>>();
   const look: Gathered['look'] = (part) => {
     const key = part.mesh.positions;
@@ -158,25 +199,32 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
     }
     return x;
   };
+  const shapes: Shapes = new Map();
   const views = frames.map((f, i) => {
-    const v = projectView(parts, f, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), sliced, found?.sights[i]!.map((x) => x.ring));
-    if (!cut) return v;
-    const b = boxOf([...edges.flatMap((x) => x.segs), ...(v?.list ?? []).map((x) => x.seg)]);
-    return { list: v?.list ?? [], seen: v?.seen, bare: v?.bare, box: b, fair: joined([...cut.bodies.map((x) => x.fair), ...(v ? [v.fair] : [])]), bent: joined([...cut.bodies.map((x) => x.bent), ...(v ? [v.bent] : [])]) };
+    const c = slices[i];
+    const v = projectView(parts, f, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies } : undefined, found?.sights[i]!.map((x) => x.ring), shapes);
+    if (!c) return v;
+    const b = boxOf([...edges[i]!.flatMap((x) => x.segs), ...(v?.list ?? []).map((x) => x.seg)]);
+    return { list: v?.list ?? [], seen: v?.seen, bare: v?.bare, box: b, fair: joined([...c.bodies.map((x) => x.fair), ...(v ? [v.fair] : [])]), bent: joined([...c.bodies.map((x) => x.bent), ...(v ? [v.bent] : [])]) };
   });
-  const circles = cut && found ? circlesOf(edges.flatMap((x) => x.segs)) : null;
+  const names = r.how === 'view' ? ['View'] : VIEW_NAMES;
   const sheets = (found?.sights ?? []).flatMap((list, i): Gathered['sheets'] => {
     const v = views[i];
     const { X, Y } = frames[i]!;
+    const circles = slices[i] ? circlesOf(edges[i]!.flatMap((x) => x.segs)) : null;
     const spots = list.flatMap(({ tag, row, at: p, r: rad, met }, k) => {
       if (!v || (!met && !((v.bare?.[k] ?? 0) >= SEEN))) return [];
       const at = [X, Y].map((d) => p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) as P2;
       return [{ tag, row, at, r: met ? circles!(at, rad) : rad }];
     });
-    return spots.length ? [{ name: frames.length > 1 ? VIEW_NAMES[i]! : '', box: v!.box, spots, i }] : [];
+    const name = i < base ? names[i]! : `Section ${cuts[i - base]!.name}-${cuts[i - base]!.name}`;
+    return spots.length ? [{ name: frames.length > 1 ? name : '', box: v!.box, spots, i }] : [];
   });
-  const tagged = sheets.reduce((n, x) => n + x.spots.length, 0);
-  return { r, parts, cut, frames, views, edges, look, sheets, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+  // 구멍 하나가 위에서 본 그림과 단면도에 함께 보이면 한 번만 센다
+  const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
+  const ends = cuts.length ? views.map((v, i) => [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)].flatMap(extremes)) : [];
+  const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
+  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, hatch, look, sheets, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }
 const joined = (list: readonly Fits[]): Fits => ({ n: list.reduce((n, f) => n + f.n, 0), sag: list.reduce((m, f) => Math.max(m, f.sag), 0) });
 
@@ -191,7 +239,7 @@ export interface Arranged {
   dims: Dim[];
   dec: number;
   /** 중심선 — finish가 그림의 선과 표의 줄을 뒤에 더한다. beat는 피치원이나 늘어선 구멍들의 첫 구멍까지의 거리와 구멍 사이의 거리(선을 따라) */
-  loops: { segs: Drawn['seg'][]; hole: false; layer: string; open?: true; whole?: true; beat?: P2 }[];
+  loops: { segs: Drawn['seg'][]; hole: false; layer: string; open?: true; whole?: true; beat?: P2; bold?: number }[];
   centers: number;
   /** 그은 피치원의 수 */
   circles: number;
@@ -199,15 +247,29 @@ export interface Arranged {
   joins: number;
   /** 꼬리표(finish가 표를 더한다) */
   sheet: Sheet | null;
+  /** 단면도의 빗금 · 자르는 선의 화살촉 · 단면 이름과 제목 · 자르는 선을 놓지 못한 단면(cuts가 있을 때만 든다) */
+  hatches: Hatch[];
+  tips: [P2, P2, P2][];
+  names: Words[];
+  loose: string[];
   /** 모두를 두르는 상자 */
   lo: P2;
   hi: P2;
   /** 그림들의 크기(치수까지 넣은 도면의 크기가 아니다) */
   size: P2;
 }
-/** 그림들을 놓고 중심선 · 치수 · 꼬리표를 더한다. fixed는 용지 1 mm가 도면 단위로 얼마인지(PDF의 축척) — 없으면 DXF의 배치 용지(A3 · ANSI A)에서 구멍 표의 너비 room을 뺀 데 맞춘다 */
-export function arrange(g: Gathered, fixed?: number, room = 0): Arranged {
-  const { r, parts, cut, frames, views, edges, sheets } = g;
+/** 단면도까지 놓을 자리(574차 — cutsheet.ts). area는 그림이 쓸 용지의 크기(mm). 축척을 바꾸며 여러 번 묻는다 */
+export function spreadOut(g: Gathered, paper: number, area: P2): Spread {
+  const { r, views, frames, ends } = g;
+  const slots = views.map((v, i): Slot | null => v && { frame: frames[i]!, box: v.box, ...(r.notes ? { dims: { sides: sidesOf(g, i), ends: ends[i]! } } : {}) });
+  return spread(slots, g.base, g.cuts, r.how as 'view' | 'third' | 'first', paper, area, DECIMALS[r.units]);
+}
+/**
+ * 그림들을 놓고 중심선 · 치수 · 꼬리표를 더한다. fixed는 용지 1 mm가 도면 단위로 얼마인지(PDF의 축척) — 없으면 DXF의 배치 용지(A3 · ANSI A)에서 구멍 표의 너비 room을 뺀 데 맞춘다.
+ * area는 PDF에서 그림이 쓸 용지의 크기(mm — 단면도를 여럿 놓을 때만 쓴다)
+ */
+export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arranged {
+  const { r, parts, cuts, base, frames, views, edges, sheets } = g;
   const [front, top, right] = views;
   const width = (v: (typeof views)[number] | undefined, k: 0 | 1): number => (v ? v.box[k + 2]! - v.box[k]! : 0);
   let gap = GAP * Math.max(...views.flatMap((v) => [width(v, 0), width(v, 1)]));
@@ -218,7 +280,28 @@ export function arrange(g: Gathered, fixed?: number, room = 0): Arranged {
     [0, front && top ? (third ? front.box[3] + gap - top.box[1] : front.box[1] - gap - top.box[3]) : 0],
     [front && right ? (third ? front.box[2] + gap - right.box[0] : front.box[0] - gap - right.box[2]) : 0, 0],
   ];
-  let at = place();
+  const dec = DECIMALS[r.units];
+  const inch = r.units === 'inch';
+  /** 용지에 맞춰 뽑을 때 치수 글자와 중심선이 읽히는 배율(유효 숫자 둘) */
+  const fit = (span: P2): number => Number(Math.max(span[0] / ((inch ? 11 : 420) - room), span[1] / (inch ? 8.5 : 297)).toPrecision(2)) || 1;
+  let [scale, centers, circles, joins, paper] = [1, 0, 0, 0, fixed ?? 1];
+  let spot: Spread | null = null;
+  if (cuts.length) {
+    const seat: P2 = area ?? (inch ? [(11 - room) * 25, 8.5 * 25] : [420 - room, 297]);
+    if (!fixed) {
+      // 글과 표시가 차지하는 자리는 배율을 따라 커진다: 그림만 놓은 배율에서 몇 번 넓혀 본다(글이 자리를 다 쓰는 도면에서 끝없이 커지지 않게 반 배까지)
+      const bare = fit(spreadOut(g, 0, seat).span);
+      scale = bare;
+      for (let k = 0; k < 4; k++) {
+        const more = Math.min(fit(spreadOut(g, inch ? scale / 25 : scale, seat).span), bare * 1.5);
+        if (more <= scale) break;
+        scale = more;
+      }
+      paper = inch ? scale / 25 : scale;
+    }
+    spot = spreadOut(g, paper, seat);
+  }
+  let at = spot?.at ?? place();
   const ends = (): [P2, P2] => [
     [0, 1].map((k) => Math.min(...views.map((v, i) => (v ? v.box[k]! + at[i]![k]! : Infinity)))) as P2,
     [0, 1].map((k) => Math.max(...views.map((v, i) => (v ? v.box[k + 2]! + at[i]![k]! : -Infinity)))) as P2,
@@ -226,53 +309,78 @@ export function arrange(g: Gathered, fixed?: number, room = 0): Arranged {
   let [lo, hi] = ends();
   const loops: Arranged['loops'] = [];
   const dims: Dim[] = [];
+  const hatches: Hatch[] = [];
+  const tips: Arranged['tips'] = [];
+  const names: Words[] = [...(spot?.titles ?? [])];
   let sheet: Sheet | null = null;
-  let [scale, centers, circles, joins, paper] = [1, 0, 0, 0, fixed ?? 1];
-  const dec = DECIMALS[r.units];
-  let size: P2 = [hi[0] - lo[0], hi[1] - lo[1]];
-  if ((r.notes || sheets.length) && views.some((v) => v)) {
-    if (!fixed) {
-      const inch = r.units === 'inch';
-      // 용지에 맞춰 뽑을 때 치수 글자와 중심선이 읽히는 크기가 되게(유효 숫자 둘)
-      scale = Number(Math.max(size[0] / ((inch ? 11 : 420) - room), size[1] / (inch ? 8.5 : 297)).toPrecision(2)) || 1;
-      paper = inch ? scale / 25 : scale;
+  let size: P2 = spot?.size ?? [hi[0] - lo[0], hi[1] - lo[1]];
+  if ((r.notes || sheets.length || spot) && views.some((v) => v)) {
+    if (!spot) {
+      if (!fixed) {
+        scale = fit(size);
+        paper = inch ? scale / 25 : scale;
+      }
+      // 앞에서 본 그림이 낮아 세로 치수의 글자가 위(아래)에서 본 그림 쪽으로 나가면 그 글자와 그쪽 화살촉이 들 만큼 벌린다
+      if (r.notes && front && top) gap = Math.max(gap, outside(width(front, 1), dec, paper) && (outside(width(front, 1), dec, paper) + 9) * paper);
+      at = place();
+      [lo, hi] = ends();
+      size = [hi[0] - lo[0], hi[1] - lo[1]];
     }
-    // 앞에서 본 그림이 낮아 세로 치수의 글자가 위(아래)에서 본 그림 쪽으로 나가면 그 글자와 그쪽 화살촉이 들 만큼 벌린다
-    if (r.notes && front && top) gap = Math.max(gap, outside(width(front, 1), dec, paper) && (outside(width(front, 1), dec, paper) + 9) * paper);
-    at = place();
-    [lo, hi] = ends();
-    size = [hi[0] - lo[0], hi[1] - lo[1]];
     const layer = NOTE_LAYERS[0]!.name;
+    /** 그림마다의 중심선(그림의 좌표) */
+    const axes: (readonly [P2, P2, ...unknown[]])[][] = views.map(() => []);
     views.forEach((v, i) => {
       if (!v || !r.notes) return;
-      const segs = [...v.list.map((x) => x.seg), ...edges.flatMap((x) => x.segs)];
+      const segs = [...v.list.map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)];
       const [dx, dy] = at[i]!;
       const go = (p: P2): P2 => [p[0] + dx, p[1] + dy];
+      const cut = g.cut ?? cuts[i - base];
       const got = centerLines(parts, frames[i]!, OVER * paper, segs, v.box, g.look, cut ? { depth: cut.offset, seen: v.seen ?? (() => false) } : undefined);
       for (const { c, r: w, at: first, step, t0, t1 } of got.arcs) loops.push({ segs: [{ kind: 'conic', c: go(c), u: [w, 0], v: [0, w], t0, t1 }], hole: false, layer, beat: [(first - t0) * w, step * w] });
       for (const [a, b, beat] of got.lines) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer, ...(beat ? { beat } : {}) });
+      axes[i] = got.lines;
       centers += got.lines.length;
       circles += got.circles;
       joins += got.lines.filter((l) => l[2]).length;
-      dims.push(...overall(segs.flatMap(extremes).map(go), v.box.map((w, k) => w + at[i]![k % 2]!), SIDES[r.how][i]!, paper, dec));
+      dims.push(...overall(segs.flatMap(extremes).map(go), v.box.map((w, k) => w + at[i]![k % 2]!), sidesOf(g, i), paper, dec, spot?.away[i]));
     });
-    grow(lo, hi, [...dims.flatMap((d) => dimBox(d, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes))]);
+    for (const m of spot?.marks ?? []) {
+      const [dx, dy] = at[m.view]!;
+      const go = (p: P2): P2 => [p[0] + dx, p[1] + dy];
+      for (const [a, b] of chain(m.line, axes[m.view]!, paper)) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer: CUTTING });
+      for (const [a, b] of m.strokes) loops.push({ segs: [{ kind: 'line', a: go(a), b: go(b) }], hole: false, layer: CUTTING, bold: BOLD });
+      tips.push(...m.tips.map((t) => t.map(go) as [P2, P2, P2]));
+      names.push(...m.words.map((w) => ({ ...w, at: go(w.at) })));
+    }
+    grow(lo, hi, [...dims.flatMap((d) => dimBox(d, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...tips.flat(), ...names.flatMap(wordBox)]);
     if (sheets.length) {
       const art: Seg[] = loops.flatMap((l) => l.segs);
       views.forEach((v, i) => {
         for (const { seg } of v?.list ?? []) art.push(slide(seg, at[i]![0], at[i]![1]));
       });
-      for (const x of edges) for (const s of x.segs) art.push(s);
-      for (const [a, b] of dims.flatMap((d) => [...d.lines, ...d.tips.flatMap(([p, q, w]): [P2, P2][] => [[p, q], [q, w], [w, p]])])) art.push({ kind: 'line', a, b });
+      edges.forEach((list, i) => {
+        for (const x of list) for (const s of x.segs) art.push(slide(s, at[i]![0], at[i]![1]));
+      });
+      const sharp = (l: readonly [P2, P2, P2][]): [P2, P2][] => l.flatMap(([p, q, w]): [P2, P2][] => [[p, q], [q, w], [w, p]]);
+      for (const [a, b] of [...dims.flatMap((d) => [...d.lines, ...sharp(d.tips)]), ...sharp(tips)]) art.push({ kind: 'line', a, b });
       const moved = sheets.map((x): SheetView => {
         const [dx, dy] = at[x.i]!;
         return { ...x, box: x.box.map((w, k) => w + (k % 2 ? dy : dx)), spots: x.spots.map((q) => ({ ...q, at: [q.at[0] + dx, q.at[1] + dy] })) };
       });
-      sheet = holeSheet({ views: moved }, art, dims.map((d) => dimBox(d, paper).slice(-2).flat()), paper);
+      sheet = holeSheet({ views: moved }, art, [...dims.map((d) => dimBox(d, paper).slice(-2).flat()), ...names.map((w) => wordBox(w).flat())], paper);
       grow(lo, hi, sheetEnds(sheet));
     }
+    // 빗금은 꼬리표를 놓은 뒤에: 글 둘레를 비운다
+    cuts.forEach((c, k) => {
+      const [{ box }, [dx, dy]] = [views[base + k]!, at[base + k]!];
+      const words = (sheet?.words ?? []).map((w) => wordBox(w).flat().map((v, d) => v - (d % 2 ? dy : dx))).filter((b) => b[0]! >= box[0] && b[1]! >= box[1] && b[2]! <= box[2] && b[3]! <= box[3]);
+      for (const { part, loops: own } of c.bodies) {
+        const x = hatchOf(own, g.hatch.get(part)!, [box[0], box[1]], paper, words);
+        if (x) hatches.push(moveHatch(x, dx, dy));
+      }
+    });
   }
-  return { g, at, paper, scale, dims, dec, loops, centers, circles, joins, sheet, lo, hi, size };
+  return { g, at, paper, scale, dims, dec, loops, centers, circles, joins, sheet, hatches, tips, names, loose: spot?.loose ?? [], lo, hi, size };
 }
 /** 상자 lo · hi를 점들이 들게 넓힌다 */
 function grow(lo: P2, hi: P2, pts: readonly P2[]): void {
@@ -293,6 +401,9 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void): { loops: Arra
     for (const w of sheet.words) w.at = [w.at[0] - lo[0], w.at[1] - lo[1]];
   }
   for (const l of loops) l.segs = l.segs.map((x) => slide(x, -lo[0], -lo[1]));
+  d.hatches = d.hatches.map((h) => moveHatch(h, -lo[0], -lo[1]));
+  d.tips = d.tips.map((t) => t.map((p): P2 => [p[0] - lo[0], p[1] - lo[1]]) as [P2, P2, P2]);
+  d.names = d.names.map((w) => ({ ...w, at: [w.at[0] - lo[0], w.at[1] - lo[1]] }));
   for (const x of dims) moveDim(x, -lo[0], -lo[1]);
   const lines: ProjectDone['lines'] = [0, 0, 0];
   // 숨은 선부터 적는다: 뒤에 적은 것이 위에 그려진다
@@ -304,20 +415,25 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void): { loops: Arra
         loops.push({ segs: [slide(x.seg, at[i]![0] - lo[0], at[i]![1] - lo[1])], hole: false, layer: LAYERS[kind]!.name });
       }
     });
-  for (const { segs, open } of g.edges) loops.push({ segs: segs.map((x) => slide(x, -lo[0], -lo[1])), hole: false, layer: SECTION, whole: true, ...(open ? { open } : {}) });
+  g.edges.forEach((list, i) => {
+    for (const { segs, open } of list) loops.push({ segs: segs.map((x) => slide(x, at[i]![0] - lo[0], at[i]![1] - lo[1])), hole: false, layer: SECTION, whole: true, ...(open ? { open } : {}) });
+  });
   const own = { hole: false, layer: TABLE_LAYER.name } as const;
   for (const [a, b] of sheet?.lines ?? []) loops.push({ ...own, segs: [slide({ kind: 'line', a, b }, -lo[0], -lo[1])] });
   for (const { c, r: w } of sheet?.dots ?? []) loops.push({ ...own, segs: [slide({ kind: 'conic', c, u: [w, 0], v: [0, w], t0: 0, t1: 2 * Math.PI }, -lo[0], -lo[1])] });
   return { loops, lines, whole: [hi[0] - lo[0], hi[1] - lo[1]] };
 }
 /** 도면에 쓰는 층(차례대로) */
-export const layersOf = ({ g: { r, cut }, sheet }: Arranged): readonly DrawLayer[] => {
-  const layers = cut ? SECTION_LAYERS : LAYERS;
+export const layersOf = ({ g: { r, cut, cuts }, sheet }: Arranged): readonly DrawLayer[] => {
+  const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : LAYERS;
   return r.notes || sheet ? [...layers, ...(r.notes ? NOTE_LAYERS : []), ...(sheet ? [TABLE_LAYER] : [])] : layers;
 };
 /** 알림에 적을 수 */
-export function tally({ g, size, centers, circles, joins, dims }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
-  const { r, cut, edges, views } = g;
+export function tally({ g, size, centers, circles, joins, dims, loose }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
+  const { r, cut, cuts, off, views } = g;
+  const edges = g.edges.flat();
+  const wide = (list: readonly CutBody[]): number => list.reduce((m, x) => Math.max(m, x.gap), 0);
+  const open = edges.filter((x) => x.open).length;
   const [fair, bent] = (['fair', 'bent'] as const).map((k) => joined(views.flatMap((v) => v?.[k] ?? []))) as [Fits, Fits];
   return {
     size,
@@ -326,7 +442,8 @@ export function tally({ g, size, centers, circles, joins, dims }: Arranged, line
     ...(circles ? { circles } : {}),
     ...(joins ? { joins } : {}),
     ...(g.holes ? { holes: g.holes } : {}),
-    ...(cut ? { cut: { parts: cut.bodies.length, outer: edges.filter((x) => !x.hole).length, holes: edges.filter((x) => x.hole).length, open: edges.filter((x) => x.open).length, gap: cut.bodies.reduce((m, x) => Math.max(m, x.gap), 0) } } : {}),
+    ...(cut ? { cut: { parts: cut.bodies.length, outer: edges.filter((x) => !x.hole).length, holes: edges.filter((x) => x.hole).length, open, gap: wide(cut.bodies) } } : {}),
+    ...(cuts.length || off.length ? { cuts: { on: cuts.map((c) => c.name), off, loose, plain: cuts.reduce((n, c) => n + c.bodies.filter((x) => x.loops.some((l) => l.open)).length, 0), open, gap: wide(cuts.flatMap((c) => c.bodies)) } } : {}),
     fair,
     bent,
   };
@@ -344,9 +461,9 @@ export function projectionDxf(r: Job, progress?: (done: number, total: number) =
   if (!loops.length) return { ...NOTHING, lines, fair: done.fair, bent: done.bent };
   const unit = UNIT[r.units] && ` ${UNIT[r.units]}`;
   const fits = ([['cubic splines', done.fair], ['polylines', done.bent]] as const).filter(([, f]) => f.n).map(([how, f]) => `; ${f.n} curve(s) written as ${how}, max deviation ${dxfReal(f.sag, 6)}${unit}`);
-  const what = g.cut ? 'section view' : r.how === 'view' ? 'one view' : `front, top, right (${r.how}-angle)`;
+  const what = `${g.cut ? 'section view' : r.how === 'view' ? 'one view' : `front, top, right (${r.how}-angle)`}${g.cuts.length ? `; sections ${g.cuts.map((c) => `${c.name}-${c.name}`).join(', ')}` : ''}`;
   return {
-    text: outlineDxf({ loops, size: whole }, r.units, `OpenCAD STEP projection: ${what}${fits.join('')}`, layersOf(d), r.notes ? { list: d.dims, scale: d.scale, dec: d.dec } : undefined, d.sheet ? { layer: TABLE_LAYER.name, list: d.sheet.words } : undefined),
+    text: outlineDxf({ loops, size: whole }, r.units, `OpenCAD STEP projection: ${what}${fits.join('')}`, layersOf(d), r.notes ? { list: d.dims, scale: d.scale, dec: d.dec } : undefined, d.sheet ? { layer: TABLE_LAYER.name, list: d.sheet.words } : undefined, g.cuts.length ? { hatch: HATCH, hatches: d.hatches, layer: CUTTING, tips: d.tips, names: d.names } : undefined),
     ...done,
   };
 }

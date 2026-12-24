@@ -71,12 +71,14 @@ export const scaleText = (s: number): string => (s >= 1 ? `${Number(s.toPrecisio
 /**
  * 용지와 축척을 정한다. bare는 그림만의 크기(실물 mm), measure는 그 축척에서 치수 · 꼬리표까지 놓은 크기(종이 mm — 글자는 축척을 따라 줄지 않아 그 축척에서 다시 놓아 잰다).
  * 저절로는 용지에 드는 가장 큰 표준 축척이고, 용지까지 저절로면 A4(같으면 가로), 거기서 실물보다 줄어들 때만 A3로 더 크게. 축척만 골랐으면 그 축척으로 드는 가장 작은 용지.
- * 고른 축척으로 들지 않으면 용지를 지키고(용지가 저절로면 A0) 드는 축척으로 바꾼다. shrink는 어느 표준 축척으로도 꼬리표까지 들지 않을 때만 1보다 작다(그만큼 통째로 줄인다)
+ * 고른 축척으로 들지 않으면 용지를 지키고(용지가 저절로면 A0) 드는 축척으로 바꾼다. shrink는 어느 표준 축척으로도 꼬리표까지 들지 않을 때만 1보다 작다(그만큼 통째로 줄인다).
+ * 574차: 단면도를 여럿 놓으면 용지의 꼴에 따라 놓는 자리가 달라, bare는 용지마다의 크기로도 받고 measure는 용지도 받는다
  */
-export function choosePaper(ask: Pick<SheetAsk, 'paper' | 'scale'>, bare: P2, measure: (scale: number) => P2): { paper: Paper; scale: number; shrink: number } {
-  const holds = (p: Paper, [w, h]: P2, slack = 1e-6): boolean => w <= areaOf(p).w + slack && h <= areaOf(p).h + slack;
-  const fits = (p: Paper, s: number): boolean => holds(p, [bare[0] * s, bare[1] * s]) && holds(p, measure(s));
+export function choosePaper(ask: Pick<SheetAsk, 'paper' | 'scale'>, bare: P2 | ((paper: Paper) => P2), measure: (scale: number, paper: Paper) => P2): { paper: Paper; scale: number; shrink: number } {
   const own = PAPERS.find((p) => p.key === ask.paper);
+  const alone = (p: Paper): P2 => (typeof bare === 'function' ? bare(p) : bare);
+  const holds = (p: Paper, [w, h]: P2, slack = 1e-6): boolean => w <= areaOf(p).w + slack && h <= areaOf(p).h + slack;
+  const fits = (p: Paper, s: number): boolean => holds(p, alone(p).map((v) => v * s) as P2) && holds(p, measure(s, p));
   if (ask.scale) {
     const paper = (own ? [own] : ISO).find((p) => fits(p, ask.scale));
     if (paper) return { paper, scale: ask.scale, shrink: 1 };
@@ -84,8 +86,9 @@ export function choosePaper(ask: Pick<SheetAsk, 'paper' | 'scale'>, bare: P2, me
   /** 그림만이라도 드는 가장 큰 표준 축척의 차례 */
   const top = (p: Paper): number => {
     const { w, h } = areaOf(p);
-    let i = Math.ceil(3 * Math.log10(Math.min(w / Math.max(bare[0], 1e-9), h / Math.max(bare[1], 1e-9)))) + 1;
-    while (!holds(p, [bare[0] * standard(i), bare[1] * standard(i)])) i--;
+    const size = alone(p);
+    let i = Math.ceil(3 * Math.log10(Math.min(w / Math.max(size[0], 1e-9), h / Math.max(size[1], 1e-9)))) + 1;
+    while (!holds(p, [size[0] * standard(i), size[1] * standard(i)])) i--;
     return i;
   };
   // 한 단 줄일 때마다 치수 · 꼬리표가 쓸 자리가 넓어진다: 몇 단 안에 들지 않으면 글이 자리를 다 쓰는 것이라 더 줄여도 들지 않는다
@@ -106,7 +109,7 @@ export function choosePaper(ask: Pick<SheetAsk, 'paper' | 'scale'>, bare: P2, me
   if (got) return got;
   const [paper] = LARGEST as [Paper];
   const scale = standard(top(paper));
-  const [w, h] = measure(scale);
+  const [w, h] = measure(scale, paper);
   const a = areaOf(paper);
   return { paper, scale, shrink: Math.min(1, a.w / w, a.h / h) };
 }

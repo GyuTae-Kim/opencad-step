@@ -228,10 +228,10 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     await settle();
     expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
-    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '구멍 표·꼬리표 넣기', '지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
+    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '구멍 표·꼬리표 넣기', '도면에 넣을 단면…', '지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
     // 처음에는 켜져 있다. 끄면 메뉴가 그 자리에 다시 열리고 초점도 그 항목이다. 켜 둔 단면이 없어 단면도는 흐리다
     const state = () => items().map((b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.disabled, b === document.activeElement]);
-    const rest = [...Array.from({ length: 3 }, () => ['menuitem', null, false, false]), ['menuitem', null, true, false]];
+    const rest = [...Array.from({ length: 4 }, () => ['menuitem', null, false, false]), ['menuitem', null, true, false]];
     const flip = (on: [boolean, boolean], focus: 0 | 1) => [...on.map((v, i) => ['menuitemcheckbox', String(v), false, i === focus]), ...rest];
     expect(state()).toEqual(flip([true, true], 0));
     items()[1]!.click();
@@ -246,7 +246,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     expect(state()).toEqual(flip([false, true], 0));
     expect(drawn).toBe(0);
     void app.viewerRef!.setView('front', false);
-    await run(() => items()[2]!.click());
+    await run(() => items()[3]!.click());
     expect(saves).toEqual(['a-view.dxf']);
     expect(blobs[0]!.type).toBe('image/vnd.dxf');
     expect(texts().at(-1)).toContain('투영도를 DXF로 저장했습니다: 부품 3개 · 보이는 선 ');
@@ -268,7 +268,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     await menu();
     items()[0]!.click();
     await settle();
-    await run(() => items()[2]!.click());
+    await run(() => items()[3]!.click());
     // 병 하나만 둥글다: 앞에서 본 그림에는 축을 따라 하나
     expect(texts().at(-1)).toContain('크기 80.5 × 25 mm. 중심선 1개와 전체 치수 2개를 넣었습니다. 이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.');
     const { dxf } = await file();
@@ -356,14 +356,14 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     await menu();
     items()[1]!.click();
     await settle();
-    await run(() => items()[2]!.click());
+    await run(() => items()[3]!.click());
     expect(texts().at(-1)).not.toContain('구멍 표');
     const off = (await file()).dxf;
     expect([off.words.length, off.layers.includes('HOLE_TABLE')]).toEqual([0, false]);
     await menu();
     items()[1]!.click();
     await settle();
-    await run(() => items()[2]!.click());
+    await run(() => items()[3]!.click());
     expect((await file()).dxf.words).toHaveLength(dxf.words.length);
     await open(doc());
     void app.viewerRef!.setView('front', false);
@@ -517,7 +517,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     anchor().click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     list.push('투영도 DXF로 저장', ...items().flatMap((b) => [name(b), b.title]));
-    expect(list).toHaveLength(23);
+    expect(list).toHaveLength(25);
     list.push(
       '단면도를 DXF로 저장했습니다: 자른 부품 2개 · 자른 윤곽 3개 · 구멍 1개 · 뒤에 보이는 선 12개 · 크기 100 × 60 mm.', '중심선 7개와 전체 치수 6개를 넣었습니다.',
       '전체 치수 2개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.', '그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.',
@@ -530,9 +530,9 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     );
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of list) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
     expect(translate(list[0]!, 'en')).toBe('Projection saved as DXF. Parts: 2 · visible lines: 30 · hidden lines: 4 · size 100 × 60 mm.');
-    expect(translate(list[23]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
-    expect(translate(list[24]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
-    expect(translate(list[33]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
+    expect(translate(list[25]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
+    expect(translate(list[26]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
+    expect(translate(list[35]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
     expect(translate('A0 세로', 'de')).toBe('A0 Hochformat');
   });
 

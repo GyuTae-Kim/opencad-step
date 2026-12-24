@@ -18,7 +18,8 @@ export interface DrawOptions {
   scale: number;
 }
 
-export function pdfDialogBody(o: DrawOptions, sliced: boolean, save: (how: ProjectHow) => void): HTMLElement[] {
+/** cuts: 도면에 넣을 단면의 목록(cutlist.ts). 켜 둔 단면 하나만 그리는 단면도에는 넣지 않으므로 숨긴다 */
+export function pdfDialogBody(o: DrawOptions, sliced: boolean, cuts: HTMLElement, save: (how: ProjectHow) => void): HTMLElement[] {
   // 단면도를 골라 둔 뒤 단면을 껐으면 고를 수 없다
   if (o.how === 'section' && !sliced) o.how = 'third';
   const put = (label: string, key: 'notes' | 'holes', hint?: string): HTMLElement =>
@@ -37,6 +38,7 @@ export function pdfDialogBody(o: DrawOptions, sliced: boolean, save: (how: Proje
     closeDialog();
     save(o.how);
   });
+  cuts.hidden = o.how === 'section';
   return [
     selectRow(
       '그림',
@@ -47,8 +49,12 @@ export function pdfDialogBody(o: DrawOptions, sliced: boolean, save: (how: Proje
         ...(sliced ? [['section', '켜 둔 단면의 단면도'] as [string, string]] : []),
       ],
       o.how,
-      (x) => (o.how = x as ProjectHow),
+      (x) => {
+        o.how = x as ProjectHow;
+        cuts.hidden = x === 'section';
+      },
     ),
+    cuts,
     selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, name, w, h: t }): [string, string] => [key, `${name} ${w > t ? '가로' : '세로'}`])], o.paper, (x) => (o.paper = x), '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 A 계열 용지를 씁니다.'),
     selectRow('축척', [['0', '자동(용지에 들어가는 가장 큰 축척)'], ...SCALES.map((s): [string, string] => [String(s), scaleText(s)])], String(o.scale), (x) => (o.scale = Number(x)), '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.'),
     put('중심선·전체 치수', 'notes'),

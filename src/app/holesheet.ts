@@ -83,8 +83,8 @@ export interface Found {
   sights: Sight[][];
 }
 
-/** 보이는 부품들의 구멍(read — 닫힌 입체가 아니면 없다)에 번호를 매기고(속성 탭과 같은 셈), 방향마다 축이 나란하고 여는 쪽이 보는 쪽인 것을 고른다. depth는 단면도의 자르는 깊이 */
-export function findSights(parts: readonly CutPart[], ask: HoleAsk, read: (part: CutPart) => HoleResult | null | undefined, frames: readonly ViewFrame[], depth = Infinity): Found {
+/** 보이는 부품들의 구멍(read — 닫힌 입체가 아니면 없다)에 번호를 매기고(속성 탭과 같은 셈), 방향마다 축이 나란하고 여는 쪽이 보는 쪽인 것을 고른다. depths는 방향마다 단면도의 자르는 깊이(자르지 않은 그림은 Infinity) */
+export function findSights(parts: readonly CutPart[], ask: HoleAsk, read: (part: CutPart) => HoleResult | null | undefined, frames: readonly ViewFrame[], depths: readonly number[]): Found {
   const results: HoleResult[] = [];
   const known = new Map<HoleResult, number>();
   const of = new Map<string, number>();
@@ -96,7 +96,7 @@ export function findSights(parts: readonly CutPart[], ask: HoleAsk, read: (part:
   }
   const table = holeTable<HoleNode>({ products: ask.products, scene: { meshes: parts.map(({ mesh }) => ({ ...mesh, name: ask.names[mesh.id] })) } }, results, of, () => true, true);
   const all = table.parts.flatMap((p) => p.rows.flatMap((row) => row.seats.map((seat, i) => ({ row, seat, tag: `${row.tag}${i + 1}` }))));
-  return { table, sights: frames.map((f) => all.flatMap(({ row, seat, tag }) => sight(row as HoleRow, seat, tag, f, depth) ?? [])) };
+  return { table, sights: frames.map((f, i) => all.flatMap(({ row, seat, tag }) => sight(row as HoleRow, seat, tag, f, depths[i]!) ?? [])) };
 }
 function sight(row: HoleRow, s: HoleSeat, tag: string, { X, Y, n }: ViewFrame, depth: number): Sight | null {
   const c = dot(s.out, n);

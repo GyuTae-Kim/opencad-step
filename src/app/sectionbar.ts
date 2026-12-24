@@ -2,7 +2,7 @@
  * 단면 막대(3D 보기 왼쪽 위)와 3D 보기 위 단면 손잡이.
  *
  * - 막대: 축(X·Y·Z — 면으로 자른 단면이면 어느 축도 켜지지 않고 "면"), 위치 슬라이더(장면 범위 0~1), 위치 숫자 칸(표시 단위,
- *   축 단면은 그 축 좌표, 면 단면은 법선 방향 위치), 뒤집기, 자른 자리 윤곽 DXF(559차), 끄기. 표시는 코어 onSectionChange 알림(sync)으로만 맞춘다.
+ *   축 단면은 그 축 좌표, 면 단면은 법선 방향 위치), 뒤집기, 도면에 더하기(574차), 자른 자리 윤곽 DXF(559차), 끄기. 표시는 코어 onSectionChange 알림(sync)으로만 맞춘다.
  * - 손잡이: 코어 sectionHandle()이 주는 화면 점(평면 위 장면 가운데)에 법선 방향 화살표를 그리고, 끌면 moveSectionByPixels로
  *   평면을 법선 방향으로 옮긴다(카메라가 바뀌면 place로 자리를 다시 잡는다).
  */
@@ -20,6 +20,8 @@ export interface SectionBarHost {
   saveSectionDxf?(): Promise<void>;
   /** 자른 자리의 넓이 · 도심 · 단면 2차 모멘트(560차) */
   sectionProps?(): Promise<void>;
+  /** 투영도에 넣을 단면에 더하기(574차) */
+  addCut?(): Promise<void>;
   /** 알림 칸(155차 — 숫자 칸이 받지 않는 값) */
   toast?(msg: string, kind: 'warn', ms: number): void;
 }
@@ -80,11 +82,16 @@ export class SectionBar {
     // I형강 단면
     props.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16v4.4h-5.6v8.2H20v4.4H4v-4.4h5.6V7.9H4Z" fill="currentColor" fill-opacity=".25"/></svg>';
     props.addEventListener('click', () => void host.sectionProps?.());
+    // 574차: 투영도에 넣을 단면 목록에. 휴대폰은 「단면 성질」과 같이 도구 막대 「단면」 메뉴에서만
+    const add = h('button', { type: 'button', class: 'icon-btn section-add', title: '이 단면을 투영도 DXF·PDF에 넣을 단면에 더합니다', 'aria-label': '도면에 더하기' });
+    // 그림 한 장에 더하기
+    add.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11V4H4v16h8M8 9h8M8 13h4M18 15v6M15 18h6"/></svg>';
+    add.addEventListener('click', () => void host.addCut?.());
     const close = h('button', { type: 'button', class: 'icon-btn', title: '단면 끄기', 'aria-label': '단면 끄기' });
     close.append(icon('close', 16));
     close.addEventListener('click', () => host.setSectionAxis(null));
     const value = h('span', { class: 'section-val' }, this.label, this.num, this.unit);
-    this.el = h('div', { class: 'section-bar', role: 'group', 'aria-label': '단면 보기', hidden: true }, icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, dxf, close);
+    this.el = h('div', { class: 'section-bar', role: 'group', 'aria-label': '단면 보기', hidden: true }, icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, add, dxf, close);
 
     // 3D 보기 위 손잡이: 끌어 평면을 법선 방향으로 옮긴다. 187차(WCAG 4.1.2): 키도 Tab 멈춤도 없이 끌기만 받아 값 없는 조작 못 하는 slider로 읽혔다 —
     // 같은 값은 위 밀대(키·이름·값 글 — 146차)·숫자 칸이 나르니 끌기 덧그림(조준 십자선·분해 거리 글상자 꼴)처럼 꾸밈으로 숨기고 초점도 받지 않는다

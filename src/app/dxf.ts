@@ -5,6 +5,7 @@
  * 옮겼다. 배치 둘 · 출력 모양 사전까지 두는 것은 그것들이 빠진 R2000 파일을 받지 않는 읽개가 있어서다
  */
 import { type Dim, STYLE } from './dims';
+import type { Hatch } from './hatch';
 import { type Loop, type P2, type Seg, segEnd } from './outline';
 
 export type DxfUnits = 'mm' | 'inch' | 'm' | 'unknown';
@@ -35,6 +36,14 @@ export interface DrawWords {
   layer: string;
   list: readonly { at: P2; h: number; text: string; mid?: true }[];
 }
+/** 574차: 한 장에 넣은 단면도의 빗금(도면층 hatch)과, 자르는 선의 층 layer에 적을 채운 화살촉과 이름 */
+export interface DrawCuts {
+  hatch: string;
+  hatches: readonly Pick<Hatch, 'rings' | 'angle' | 'step' | 'base'>[];
+  layer: string;
+  tips: readonly (readonly [P2, P2, P2])[];
+  names: DrawWords['list'];
+}
 const CLASSES = [
   ['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'],
   ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'],
@@ -51,8 +60,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차) */
-export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차), cuts는 단면도의 빗금과 자르는 선(574차 — bold인 토막은 그 층의 선종류 대신 그 굵기의 이어진 선) */
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -264,16 +273,22 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
   }
 
   section('ENTITIES', () => {
-    const onto = (layer: string) => (type: string, marker: string): void => {
+    const onto = (layer: string, bold?: number) => (type: string, marker: string): void => {
       put(0, type);
       put(5, handle());
       put(330, model);
       put(100, 'AcDbEntity');
       put(8, layer);
+      if (bold) {
+        put(6, 'Continuous');
+        put(370, bold);
+      }
       put(100, marker);
     };
+    // 빗금은 맨 아래에: 윤곽과 글이 그 위에 그려진다
+    for (const x of cuts?.hatches ?? []) hatching(x, onto(cuts!.hatch));
     for (const loop of o.loops) {
-      const entity = onto(loop.layer ?? (loop.hole ? HOLE_LAYER : OUTLINE_LAYER));
+      const entity = onto(loop.layer ?? (loop.hole ? HOLE_LAYER : OUTLINE_LAYER), loop.bold);
       const poly = (pts: readonly P2[], closed: boolean): void => {
         entity('LWPOLYLINE', 'AcDbPolyline');
         put(90, pts.length);
@@ -290,8 +305,13 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       }
       for (const s of loop.segs) draw(s, entity, poly);
     }
-    for (const { at, h, text, mid } of words?.list ?? []) {
-      onto(words!.layer)('TEXT', 'AcDbText');
+    for (const [a, b, c] of cuts?.tips ?? []) {
+      onto(cuts!.layer)('SOLID', 'AcDbTrace');
+      for (const [k, p] of [b, c, a, a].entries()) xyz(10 + k, p);
+    }
+    const said = [...(cuts?.names ?? []).map((x) => ({ ...x, layer: cuts!.layer })), ...(words?.list ?? []).map((x) => ({ ...x, layer: words!.layer }))];
+    for (const { at, h, text, mid, layer } of said) {
+      onto(layer)('TEXT', 'AcDbText');
       // 가운데로 맞춘 글은 둘째 점이 그 자리이고 첫 점은 읽는 쪽이 다시 셈한다
       xyz(10, mid ? [at[0] - (text.length * h) / 2, at[1] - h / 2] : at);
       real(40, h);
@@ -326,6 +346,46 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       put(100, 'AcDbRotatedDimension');
     });
   });
+  /** 빗금 하나(HATCH): 경계는 원호를 볼록으로 적은 닫힌 꺾은선들, 무늬는 CAD 기본 무늬 파일의 ANSI31(45° 선, 간격 3.175 mm · 0.125 in)을 돌리고 늘린 것. 안팎은 짝홀(75 = 0) */
+  function hatching({ rings, angle, step, base }: DrawCuts['hatches'][number], entity: (type: string, marker: string) => void): void {
+    entity('HATCH', 'AcDbHatch');
+    xyz(10, [0, 0]);
+    xyz(210, [0, 0, 1]);
+    put(2, 'ANSI31');
+    // 무늬 채우기 · 경계 도형과 이어지지 않음
+    put(70, 0);
+    put(71, 0);
+    put(91, rings.length);
+    for (const { pts, bulges } of rings) {
+      // 2 = 꺾은선 경계, 1 = 바깥에서 준 것
+      put(92, 3);
+      put(72, bulges.some((v) => v) ? 1 : 0);
+      put(73, 1);
+      put(93, pts.length);
+      pts.forEach(([x, y], i) => {
+        real(10, x);
+        real(20, y);
+        if (bulges.some((v) => v)) real(42, bulges[i]!, 15);
+      });
+      put(97, 0);
+    }
+    put(75, 0);
+    put(76, 1);
+    real(52, (angle + 315) % 360);
+    real(41, step / (metric ? 3.175 : 0.125));
+    put(77, 0);
+    put(78, 1);
+    const way = (angle * Math.PI) / 180;
+    real(53, angle);
+    real(43, base[0]);
+    real(44, base[1]);
+    real(45, -step * Math.sin(way));
+    real(46, step * Math.cos(way));
+    put(79, 0);
+    put(98, 1);
+    real(10, 0);
+    real(20, 0);
+  }
   function draw(s: Seg, entity: (type: string, marker: string) => void, poly: (pts: readonly P2[], closed: boolean) => void): void {
     if (s.kind === 'poly') return poly(s.pts, false);
     if (s.kind === 'line') {

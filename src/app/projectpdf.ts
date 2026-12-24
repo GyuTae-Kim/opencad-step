@@ -11,7 +11,7 @@ import { extremes, type P2, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
 import { CAP, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
-import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, tally, UNIT } from './projectdxf';
+import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, spreadOut, tally, UNIT } from './projectdxf';
 
 /** 끊긴 선의 꼴(종이 mm): 숨은 선, 중심선(긴 선 · 틈 · 짧은 선 · 틈) */
 const DASH = [3, 1];
@@ -30,22 +30,26 @@ export const drawProjection = (r: Job, progress?: (done: number, total: number) 
 export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, total: number) => void): ProjectDone {
   const g = gather(r, progress);
   if (!g) return NOTHING;
-  // 축척마다 한 번만 놓는다: 용지는 놓은 자리에 닿지 않는다
-  const laid = new Map<number, Arranged>();
-  const lay = (scale: number): Arranged => {
-    let d = laid.get(scale);
-    if (!d) laid.set(scale, (d = arrange(g, r.mm / scale)));
+  /** 단면도를 여럿 놓을 때 그림이 쓸 자리 */
+  const room = (p: Paper): P2 => [areaOf(p).w, areaOf(p).h];
+  // 축척마다 한 번만 놓는다: 용지는 놓은 자리에 닿지 않는다. 574차: 단면도를 여럿 놓으면 용지의 꼴에 따라 다르므로, 놓은 모양(id)이 같은 것끼리 한 번만
+  const laid = new Map<string, Arranged>();
+  const lay = (scale: number, p: Paper): Arranged => {
+    const key = g.cuts.length ? `${scale} ${spreadOut(g, r.mm / scale, room(p)).id}` : String(scale);
+    let d = laid.get(key);
+    if (!d) laid.set(key, (d = arrange(g, r.mm / scale, 0, room(p))));
     return d;
   };
   const reach = ({ lo, hi, paper }: Arranged): P2 => [(hi[0] - lo[0]) / paper, (hi[1] - lo[1]) / paper];
-  const bare = arrange({ ...g, r: { ...r, notes: false }, sheets: [] }).size.map((v) => v / r.mm) as P2;
-  if (!bare.every(Number.isFinite)) return NOTHING;
-  const { paper: chosen, scale, shrink } = choosePaper(ask, bare, (s) => reach(lay(s)));
-  const d = lay(scale);
+  const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [] }).size.map((v) => v / r.mm) as P2);
+  const bare = alone ?? ((p: Paper): P2 => spreadOut(g, 0, room(p)).span.map((v) => v / r.mm) as P2);
+  if (!(alone ?? spreadOut(g, 0, [1, 1]).span).every(Number.isFinite)) return NOTHING;
+  const { paper: chosen, scale, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
   const plan = (tall: number): Plan | null => (g.sheets.length ? planTable(g.sheets, UNIT[r.units], r.holes!, tall) : null);
-  const place = (paper: Paper): { paper: Paper; full: Plan | null; spot: ReturnType<typeof seat> } => {
+  const place = (paper: Paper): { paper: Paper; d: Arranged; full: Plan | null; spot: ReturnType<typeof seat> } => {
     const full = plan(areaOf(paper).h);
-    return { paper, full, spot: full && seat(d, full, plan, areaOf(paper)) };
+    const d = lay(scale, paper);
+    return { paper, d, full, spot: full && seat(d, full, plan, areaOf(paper)) };
   };
   let on = place(chosen);
   if (on.full && !on.spot && !ask.paper) {
@@ -53,7 +57,7 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
     const turned = place(PAPERS.find((p) => p.w === chosen.h && p.h === chosen.w)!);
     if (turned.spot) on = turned;
   }
-  const { paper, full, spot } = on;
+  const { paper, d, full, spot } = on;
   const area = areaOf(paper);
   const { loops, lines, whole } = finish(d, spot ? (s) => addTable(spot.plan, s, spot.at, d.paper) : undefined);
   if (!loops.length) return { ...NOTHING, lines };
@@ -98,13 +102,14 @@ function seat(d: Arranged, full: Plan, plan: (tall: number) => Plan | null, area
   return flat && flat.size[0] <= area.w && flat.size[1] <= left ? { plan: flat, at: [lo[0] - far, lo[1] - far] } : null;
 }
 /** 그려진 것들의 상자: 그림마다 하나, 치수 · 중심선 · 꼬리표마다 하나 */
-function taken({ g, at, dims, loops, sheet, paper }: Arranged): number[][] {
+function taken({ g, at, dims, loops, sheet, tips, names, paper }: Arranged): number[][] {
   const box = (pts: readonly P2[]): number[] => pts.reduce<number[]>((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]);
   return [
     ...g.views.flatMap((v, i) => (v ? [v.box.map((w, k) => w + at[i]![k % 2]!)] : [])),
     ...dims.map((x) => box(dimBox(x, paper))),
     ...loops.flatMap((l) => l.segs.map((x) => box(extremes(x)))),
-    ...(sheet?.words ?? []).map((x) => box(wordBox(x))),
+    ...tips.map(box),
+    ...[...names, ...(sheet?.words ?? [])].map((x) => box(wordBox(x))),
     ...(sheet?.lines ?? []).map(box),
     ...(sheet?.dots ?? []).map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]),
   ];
@@ -137,14 +142,20 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
   }
   const from = go([0, 0]);
   const pen = (l: DrawLayer): void => page.pen(l.weight / 100, l.dashed === true ? DASH : [], 0, l.name === 'TANGENT' ? 0.5 : 0);
-  // 중심선부터 굵은 선까지: 뒤에 그린 것이 위에 놓인다
+  // 빗금, 중심선부터 굵은 선까지: 뒤에 그린 것이 위에 놓인다
   const layers = layersOf(d);
+  const under = layers.find((l) => l.name === 'HATCH');
+  if (under) {
+    pen(under);
+    for (const x of d.hatches) for (const [a, b] of x.lines) page.line(go(a), go(b));
+  }
   for (const layer of [...layers.filter((l) => l.dashed), ...layers.filter((l) => !l.dashed)]) {
     if (layer.name === DIM_LAYER) continue;
     pen(layer);
     for (const l of by.get(layer.name) ?? []) {
       const segs = l.segs.map((s) => zoom(s, k, from));
-      if (layer.dashed === 'CENTER') {
+      if (l.bold) page.pen(l.bold / 100);
+      else if (layer.dashed === 'CENTER') {
         // 긴 선의 가운데가 중심선의 가운데에 오게: 구멍의 십자가 틈이 아니라 선에서 만난다. 피치원과 늘어선 구멍들을 이은 선은 무늬를 구멍 사이의 거리에 맞춰 늘려 구멍마다 그렇게 한다
         const [s] = segs as [Seg];
         const turn = CHAIN.reduce((n, v) => n + v, 0);
@@ -163,6 +174,11 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
       page.fill(x.tips.map((t) => t.map(go)));
       page.text(x.text, go(x.mid), PLAIN * k * d.paper, { mid: true, up: x.upright });
     }
+  }
+  if (d.names.length) {
+    page.pen(THIN);
+    page.fill(d.tips.map((t) => t.map(go)));
+    for (const { at, h, text } of d.names) page.text(text, go(at), h * k, { mid: true, most: text.length * h * k });
   }
   if (d.sheet) {
     pen(layers.find((l) => l.name === TABLE)!);
