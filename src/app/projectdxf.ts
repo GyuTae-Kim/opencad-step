@@ -13,7 +13,7 @@
 import type { FaceSurfacePayload } from '../facesurf';
 import { reviveFaceSurfaces } from '../facesurf';
 import { type Axle, axles, centerLines } from './centers';
-import { chain, type Slot, type Spread, spread } from './cutsheet';
+import { chain, type Mark, type Slot, type Spread, spread } from './cutsheet';
 import { type Dim, dimBox, outside, overall, type Sides } from './dims';
 import { DIM_LAYER, type DrawLayer, dxfReal, type DxfUnits, outlineDxf } from './dxf';
 import { addTable, findSights, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox, type Words } from './holesheet';
@@ -152,6 +152,8 @@ interface Gathered {
   edges: CutLoop[][];
   /** 그림마다 전체 치수를 재는 점들(놓는 자리를 찾을 때 — cuts가 있을 때만) */
   ends: P2[][];
+  /** 용지 1 mm의 길이마다 놓은 자르는 선(용지를 바꿔 다시 놓을 때) */
+  marks: Map<string, readonly Mark[]>;
   /** 부품마다의 빗금 무늬(cuts가 있을 때만) */
   hatch: Patterns;
   /** 부품의 축(centers.ts)과 피치원 · 줄 · 격자(pitch.ts) — 형상마다 한 번만 찾아, 축척을 바꿔 다시 놓을 때도 쓴다 */
@@ -224,7 +226,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
   const ends = cuts.length ? views.map((v, i) => [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)].flatMap(extremes)) : [];
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
-  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, hatch, look, sheets, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }
 const joined = (list: readonly Fits[]): Fits => ({ n: list.reduce((n, f) => n + f.n, 0), sag: list.reduce((m, f) => Math.max(m, f.sag), 0) });
 
@@ -262,7 +264,7 @@ export interface Arranged {
 export function spreadOut(g: Gathered, paper: number, area: P2): Spread {
   const { r, views, frames, ends } = g;
   const slots = views.map((v, i): Slot | null => v && { frame: frames[i]!, box: v.box, ...(r.notes ? { dims: { sides: sidesOf(g, i), ends: ends[i]! } } : {}) });
-  return spread(slots, g.base, g.cuts, r.how as 'view' | 'third' | 'first', paper, area, DECIMALS[r.units]);
+  return spread(slots, g.base, g.cuts, r.how as 'view' | 'third' | 'first', paper, area, DECIMALS[r.units], g.marks);
 }
 /**
  * 그림들을 놓고 중심선 · 치수 · 꼬리표를 더한다. fixed는 용지 1 mm가 도면 단위로 얼마인지(PDF의 축척) — 없으면 DXF의 배치 용지(A3 · ANSI A)에서 구멍 표의 너비 room을 뺀 데 맞춘다.

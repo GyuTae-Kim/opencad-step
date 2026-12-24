@@ -24,6 +24,8 @@ const CLEAR = 0.8;
 /** 겹치면 바깥으로 밀 거리: 처음 여덟 번은 2 mm씩, 그 뒤로는 4 mm씩. 밀어 볼 횟수(단면마다 셋을 더한다: 나란한 표시들을 모두 지나칠 만큼) */
 const push = (level: number): number => (level < 8 ? level * 2 : level * 4 - 16);
 const MOST = 20;
+/** 한쪽으로 비켜 다시 놓을 때 볼 자리의 수 */
+const TRIES = 60_000;
 /** 비켜 놓은 이름을 더 비켜 볼 거리들 */
 const ASIDE = [0, 1.5, 3];
 /** 겹친 것의 값: 굵은 선 · 이름 · 그림끼리, 이름에 가는 선, 화살표에 가는 선 */
@@ -80,26 +82,34 @@ export interface Spread {
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const add = (p: P2, d: P2, t: number): P2 => [p[0] + d[0] * t, p[1] + d[1] * t];
-/** 볼록한 두 도형이 gap보다 떨어져 있는지 */
-function apart(a: readonly P2[], b: readonly P2[], gap: number): boolean {
-  // 멀리 있는 것은 상자로 먼저
-  for (const k of [0, 1] as const) {
-    let [p, q, u, v] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const x of a) [p, q] = [Math.min(p, x[k]), Math.max(q, x[k])];
-    for (const x of b) [u, v] = [Math.min(u, x[k]), Math.max(v, x[k])];
-    if (u - q > gap || p - v > gap) return true;
+/** 방향 (x, y)로 보았을 때 두 점들이 gap보다 떨어져 있는지 */
+function parted(a: readonly P2[], b: readonly P2[], x: number, y: number, gap: number): boolean {
+  let [p, q, u, v] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const o of a) {
+    const t = o[0] * x + o[1] * y;
+    if (t < p) p = t;
+    if (t > q) q = t;
   }
-  for (const pts of [a, b])
-    for (let i = 0; i < pts.length; i++) {
-      const [p, q] = [pts[i]!, pts[(i + 1) % pts.length]!];
-      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (!(l > 0)) continue;
-      const [x, y] = [(p[1] - q[1]) / l, (q[0] - p[0]) / l];
-      const [r, s] = [a, b].map((o) => o.reduce((m, v) => [Math.min(m[0]!, v[0] * x + v[1] * y), Math.max(m[1]!, v[0] * x + v[1] * y)], [Infinity, -Infinity]));
-      if (r![0]! - s![1]! > gap || s![0]! - r![1]! > gap) return true;
-    }
+  for (const o of b) {
+    const t = o[0] * x + o[1] * y;
+    if (t < u) u = t;
+    if (t > v) v = t;
+  }
+  return u - q > gap || p - v > gap;
+}
+/** a의 변 가운데 하나에 직각으로 보면 떨어져 있는지 */
+function clear(a: readonly P2[], b: readonly P2[], gap: number): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const [p, q] = [a[i]!, a[(i + 1) % a.length]!];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l > 0 && parted(a, b, (p[1] - q[1]) / l, (q[0] - p[0]) / l, gap)) return true;
+  }
   return false;
 }
+/** 볼록한 두 도형이 gap보다 떨어져 있는지. 멀리 있는 것은 상자로 먼저 */
+const apart = (a: readonly P2[], b: readonly P2[], gap: number): boolean => parted(a, b, 1, 0, gap) || parted(a, b, 0, 1, gap) || clear(a, b, gap) || clear(b, a, gap);
+type Box4 = [number, number, number, number];
+const around = (pts: readonly P2[]): Box4 => pts.reduce<Box4>((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
 const square = ([x, y]: P2, w: number, h: number): P2[] => [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]];
 /** a에서 b까지를 두께 2w로 */
 const bar = (a: P2, b: P2, w: number): P2[] => {
@@ -144,15 +154,18 @@ interface End {
   solid: P2[][];
   word: P2[];
   line: P2[];
+  /** 모두를 두르는 상자(gap만큼 넓힌) */
+  box: Box4;
 }
 /**
  * 그림 하나에 놓을 자르는 선들. 보조선(posts)에는 이름이 걸치지 않게. 하나씩 차례로 놓으며 이름을 선에서 비켜 보고 끝을 바깥으로 밀어 본다. 그래도 이름이나 굵은 선이 겹치면 겹친 것들을 먼저, 이름을 화살표 쪽이나
- * 그 반대쪽으로 비켜 놓는 것부터 다시 놓아 가장 덜 겹친 것을 고른다(같은 자리를 서로 반대쪽에서 보는 두 단면은 자르는 선이 겹쳐 늘 이렇게 된다). 일의 양은 단면 수의 세제곱 × 밀어 본 횟수
+ * 그 반대쪽으로 비켜 놓는 것부터 다시 놓아 가장 덜 겹친 것을 고른다(같은 자리를 서로 반대쪽에서 보는 두 단면은 자르는 선이 겹쳐 늘 이렇게 된다). 다시 놓기는 한쪽마다 자리를 TRIES개쯤 본 뒤로는 더 하지 않는다: 단면이 여덟을 넘고 이름이 들 틈이 없는 그림에서만 닿고, 나아지는 것은 거의 첫 번에 나온다. 일의 양은 한 번 놓기가 단면 수의 세제곱이고, 다시 놓기는 많아야 네 번이거나 자리 TRIES개의 두 배다
  */
 function marksOn(view: number, box: readonly number[], list: readonly { name: string; trace: Trace }[], posts: readonly [P2, P2][], paper: number): Mark[] {
   const frame = square([(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2], (box[2]! - box[0]!) / 2, (box[3]! - box[1]!) / 2);
   const gap = CLEAR * paper;
   const hits = (x: readonly (readonly P2[])[], y: readonly (readonly P2[])[]): number => x.reduce((n, p) => n + y.filter((q) => !apart(p, q, gap)).length, 0);
+  let tries = 0;
   /** 차례대로 놓는다. 겹친 것의 값과, 겹친 단면들 */
   const lay = (order: readonly number[], shy: ReadonlySet<number>, side0: 1 | -1): { cost: number; marks: Mark[]; bad: number[] } => {
     const marks = list.map(({ name }): Mark => ({ view, name, line: [[0, 0], [0, 0]], strokes: [], tips: [], words: [] }));
@@ -174,22 +187,30 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
           // 남은 것이 화살표를 지나는 가는 선뿐이면 조금만 더 밀어 본다
           if (best && (best.cost === 0 || (best.cost < THIN && level > 3))) break;
           for (const shift of shifts) {
+            tries++;
             const a = add(from, t, (START + push(level)) * paper);
             const b = add(a, t, STROKE * paper);
             const tip = add(b, arrow, ARROW * paper);
             const neck = add(b, arrow, (ARROW - HEAD) * paper);
             const mid = add(add(b, t, (1 + half[0] * Math.abs(t[0]) + half[1] * Math.abs(t[1])) * paper), arrow, shift * paper);
-            const end: End = { own: i, solid: [bar(a, b, 0.35 * paper), bar(b, tip, 0.75 * paper)], word: square(mid, half[0] * paper, half[1] * paper), line: [from, a] };
-            const mine = [...end.solid, end.word];
-            // 굵은 선끼리 · 이름에 무엇이든 겹치면 안 되고, 가는 선이 화살표를 지나는 것은 피할 수 있으면 피한다
-            const each = done.map((d) => hits(mine, [...d.solid, d.word]) * HARD + (hits([end.word], [d.line]) + hits([end.line], [d.word])) * THIN);
-            const met = done.filter((_, k) => each[k]! > 0);
-            const cost =
-              mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD +
-              hits([end.word], posts) * THIN +
-              each.reduce((n, v) => n + v, 0) +
-              (done.reduce((n, d) => n + hits(end.solid, [d.line]) + hits([end.line], d.solid), 0) + hits(end.solid, posts)) * SOFT;
-            if (best && cost >= best.cost) continue;
+            const solid = [bar(a, b, 0.35 * paper), bar(b, tip, 0.75 * paper)];
+            const [word, line] = [square(mid, half[0] * paper, half[1] * paper), [from, a]];
+            const [x0, y0, x1, y1] = around([...solid.flat(), ...word, ...line]);
+            const end: End = { own: i, solid, word, line, box: [x0 - gap, y0 - gap, x1 + gap, y1 + gap] };
+            const mine = [...solid, word];
+            const most = best?.cost ?? Infinity;
+            const met: End[] = [];
+            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + hits([word], posts) * THIN + hits(solid, posts) * SOFT;
+            for (const d of done) {
+              // 이미 진 자리와 멀리 있는 표시는 더 보지 않는다
+              if (cost >= most) break;
+              if (d.box[0] > x1 || d.box[2] < x0 || d.box[1] > y1 || d.box[3] < y0) continue;
+              // 굵은 선끼리 · 이름에 무엇이든 겹치면 안 되고, 가는 선이 화살표를 지나는 것은 피할 수 있으면 피한다
+              const v = hits(mine, [...d.solid, d.word]) * HARD + (hits([word], [d.line]) + hits([line], [d.word])) * THIN;
+              if (v > 0) met.push(d);
+              cost += v + (hits(solid, [d.line]) + hits([line], d.solid)) * SOFT;
+            }
+            if (cost >= most) continue;
             best = {
               cost,
               end,
@@ -222,7 +243,8 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
   for (const side0 of [1, -1] as const) {
     const shy = new Set<number>();
     let order = start;
-    for (let turn = 0, { bad } = best; bad.length && turn < 2 * list.length; turn++) {
+    tries = 0;
+    for (let turn = 0, { bad } = best; bad.length && turn < 2 * list.length && (turn < 2 || tries < TRIES); turn++) {
       // 이미 비켜 놓은 것만 겹쳤으면 그 가운데 차례를 돌린다
       const fresh = bad.filter((k) => !shy.has(k));
       const first = fresh.length ? order.filter((k) => bad.includes(k)) : [...bad.slice(1), bad[0]!];
@@ -236,8 +258,6 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
   return best.marks;
 }
 
-type Box4 = [number, number, number, number];
-const around = (pts: readonly P2[]): Box4 => pts.reduce<Box4>((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
 const both = (a: Box4, b: Box4): Box4 => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 const moved = (b: readonly number[], [x, y]: P2): Box4 => [b[0]! + x, b[1]! + y, b[2]! + x, b[3]! + y];
 /** 표시가 차지하는 점들 */
@@ -245,9 +265,10 @@ const markPoints = (m: Mark): P2[] => [...m.strokes.flat(), ...m.tips.flat(), ..
 
 /**
  * 그림들을 놓는다. views의 앞 base개가 세 그림(또는 하나), 나머지가 cuts와 같은 차례의 단면도. paper는 용지 1 mm가 도면 단위로 얼마인지(0이면 글과 표시 없이 그림만), area는 그림이 쓸 용지의 크기(mm).
+ * kept는 같은 그림들을 용지만 바꿔 다시 놓을 때 자르는 선을 한 번만 놓게 하는 것이다(그림과 paper가 같으면 같다)
  * 일의 양은 단면도의 수 × 놓아 보는 모양의 수
  */
-export function spread(views: readonly (Slot | null)[], base: number, cuts: readonly Slice[], how: 'view' | 'third' | 'first', paper: number, area: P2, dec: number): Spread {
+export function spread(views: readonly (Slot | null)[], base: number, cuts: readonly Slice[], how: 'view' | 'third' | 'first', paper: number, area: P2, dec: number, kept = new Map<string, readonly Mark[]>()): Spread {
   // ── 자르는 선을 놓을 그림 ──
   const hosts: { name: string; trace: Trace }[][] = views.map(() => []);
   const loose: string[] = [];
@@ -281,7 +302,9 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
     const [x0, y0, x1, y1] = b;
     const long = 200 * paper;
     const posts: [P2, P2][] = sides ? [...[x0, x1].map((x): [P2, P2] => [[x, sides.h < 0 ? y0 : y1], [x, sides.h < 0 ? y0 - long : y1 + long]]), ...[y0, y1].map((y): [P2, P2] => [[sides.v < 0 ? x0 : x1, y], [sides.v < 0 ? x0 - long : x1 + long, y]])] : [];
-    const own = marksOn(i, b, hosts[i]!, posts, paper);
+    const key = `${i} ${paper}`;
+    const own = kept.get(key) ?? marksOn(i, b, hosts[i]!, posts, paper);
+    kept.set(key, own);
     marks.push(...own);
     if (sides) b = [x0 - OVER * paper, y0 - OVER * paper, x1 + OVER * paper, y1 + OVER * paper];
     for (const m of own) b = both(b, around(markPoints(m)));

@@ -2,6 +2,7 @@
  * 574차: 방향이 다른 단면도를 한 장에 여럿 넣는다. 만들 때 적어 둔 표(상자 · 단이 진 구멍 · 원기둥)로 손셈한 넓이 · 윤곽 · 점마다의 부품을, 앱 코드를 쓰지 않는 읽개로 되읽은 DXF · PDF와 견준다(tests/cutcheck.ts)
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { type Mark, NAME, type Slot, spread } from '../src/app/cutsheet';
 import { DEFAULT_DISPLAY } from '../src/app/display';
 import type { CutAsk } from '../src/app/projectdxf';
 import { type Loaded, load, save } from './centercheck';
@@ -123,5 +124,32 @@ describe('단면도 여럿: 하나만 다른 것', () => {
     };
     expect(lines(alone.dxf).length).toBeGreaterThan(8);
     expect(lines(many.dxf)).toEqual(lines(alone.dxf));
+  });
+});
+
+describe('단면도 여럿: 나란한 단면이 촘촘할 때(574차 검토)', () => {
+  const view = (X: V, Y: V, n: V, w: number, h: number): Slot => ({ frame: { X, Y, n }, box: [0, 0, w, h] });
+  /** 폭 120에 고르게 늘어선 단면. paper 3이면 사이가 종이 2.5 mm라 이름(3.5 mm)이 선 사이에 들지 않는다 */
+  const lay = (n: number, area: [number, number], kept?: Map<string, readonly Mark[]>) => {
+    const cuts = Array.from({ length: n }, (_, i) => ({ name: LETTERS[i]!, n: [1, 0, 0], offset: (120 * (i + 0.5)) / n }));
+    const side = view([0, 1, 0], [0, 0, 1], [1, 0, 0], 60, 30);
+    return spread([view([1, 0, 0], [0, 0, 1], [0, -1, 0], 120, 30), view([1, 0, 0], [0, 1, 0], [0, 0, 1], 120, 60), side, ...cuts.map(() => side)], 3, cuts, 'third', 3, area, 2, kept);
+  };
+
+  // 전에는 다시 놓기를 단면 수만큼 되풀이해 열여섯에서 십여 초, 스물넷에서는 1분이 넘게 걸렸다. 시험의 시간 한도(5초)가 지킨다
+  it('이름이 들 틈이 없어도 자르는 선을 곧 놓고, 이름끼리는 겹치지 않는다', () => {
+    const { marks } = lay(16, [390, 277]);
+    expect(marks.map((m) => m.name).sort()).toEqual([...LETTERS.slice(0, 16)].sort());
+    const words = marks.flatMap((m) => m.words);
+    expect(words).toHaveLength(32);
+    const near = words.flatMap((a, i) => words.slice(i + 1).filter((b) => Math.max(Math.abs(a.at[0] - b.at[0]), Math.abs(a.at[1] - b.at[1])) < NAME * 3).map((b) => `${a.text} ${b.text}`));
+    expect(near).toEqual([]);
+  });
+
+  it('용지만 바꿔 다시 놓을 때 앞서 놓은 자르는 선을 써도 처음부터 놓은 것과 같다', () => {
+    const kept = new Map<string, readonly Mark[]>();
+    const areas: [number, number][] = [[390, 277], [180, 267], [800, 554]];
+    for (const area of areas) expect(lay(7, area, kept)).toEqual(lay(7, area));
+    expect(kept.size).toBeGreaterThan(0);
   });
 });
