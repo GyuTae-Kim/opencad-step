@@ -10,7 +10,7 @@ import { projectNote } from '../../src/app/projectrun';
 import { load, save } from '../centercheck';
 import { readTable } from '../holecheck';
 import { type Bore, drilled } from '../holeText';
-import { pts, type Seg } from '../solids';
+import { pts, type Seg, turned } from '../solids';
 import { StepText } from '../stepText';
 
 type P2 = [number, number];
@@ -27,12 +27,21 @@ const plate = (bores: Bore[], size: P2 = [120, 120]): ReturnType<typeof load> =>
   w.product('판', [drilled(w, [...size, T], bores)], w.context());
   return load(w);
 };
-/** 찾은 피치원: 「지름 수/자리 (빈 자리) (벗어남)」 */
-const rounds = (bores: Bore[], size?: P2): string[] => {
-  const d = plate(bores, size);
+/** 가운데가 C인 둥근 판(바깥 테두리가 원의 근거다) */
+const disc = (bores: Bore[], rim = 58): ReturnType<typeof load> => {
+  const w = new StepText();
+  const cut = bores.map(([x, y, prof]) => turned(w, prof, [x, y], true));
+  const edge = turned(w, pts([rim, 0], [rim, T]), C, true);
+  const flat = (z: number, up: boolean): number => w.face([w.bound(w.loop([w.oe(edge.ring[up ? 1 : 0]!, up)])), ...cut.map((g) => w.bound(w.loop([w.oe(g.ring[up ? 0 : 1]!, !up)]), false))], w.plane([0, 0, z], [0, 0, up ? 1 : -1]));
+  w.product('판', [w.solid([flat(0, false), flat(T, true), ...edge.faces, ...cut.flatMap((g) => g.faces)], '')], w.context());
+  return load(w);
+};
+/** 찾은 피치원: 「지름 수/자리 (빈 자리) (다른 구멍이 놓인 자리) (벗어남)」 */
+const rounds = (bores: Bore[], size?: P2 | 'disc'): string[] => {
+  const d = size === 'disc' ? disc(bores) : plate(bores, size);
   const r = readHoles(holeShape(d.scene.meshes[0]!, d.faces, d.edges)!);
   expect(r.holes).toHaveLength(bores.length);
-  return (r.rounds ?? []).map((q) => `${Number((2 * q.r).toFixed(3))} ${q.on.length}/${q.slots}${q.gaps ? ` 빈 ${q.gaps}` : ''}${q.off >= 0 ? ' 벗어남' : ''}`).sort();
+  return (r.rounds ?? []).map((q) => `${Number((2 * q.r).toFixed(3))} ${q.on.length}/${q.slots}${q.gaps ? ` 빈 ${q.gaps}` : ''}${q.other ? ` 다른 ${q.other}` : ''}${q.off >= 0 ? ' 벗어남' : ''}`).sort();
 };
 
 describe('571차 피치원 찾기', () => {
@@ -40,6 +49,12 @@ describe('571차 피치원 찾기', () => {
     expect([2, 3, 4, 5].map((m) => rounds([...at(C, 40, even(m)), hub(C)]))).toEqual([[], ['80 3/3'], ['80 4/4'], ['80 5/5']]);
     expect([3, 4, 5, 6].map((m) => rounds(at(C, 40, even(m, 10))))).toEqual([[], [], ['80 5/5'], ['80 6/6']]);
     expect([5, 6].map((m) => rounds([...at(C, 40, even(m)), [...C, thru(3)]]))).toEqual([['80 5/5'], []]);
+  });
+
+  it('둥근 플랜지의 가운데 구멍이 볼트 구멍과 같아도 바깥 테두리가 근거다. 네모판이면 근거가 없다', () => {
+    const same = (m: number): Bore[] => [...at(C, 40, even(m)), [...C, thru(3)]];
+    expect([3, 4, 6].map((m) => rounds(same(m), 'disc'))).toEqual([['80 3/3'], ['80 4/4'], ['80 6/6']]);
+    expect([3, 4, 6].map((m) => rounds(same(m)))).toEqual([[], [], []]);
   });
 
   it('네모로 놓인 넷은 가운데에 구멍이나 보스가 있을 때만, 직사각형의 네 구석은 가운데가 있어도 아니다', () => {
@@ -62,6 +77,17 @@ describe('571차 피치원 찾기', () => {
     expect(rounds([...at(C, 40, [0, 60, 127, 180, 240, 300]), hub(C)])).toEqual(['80 6/6 벗어남']);
     expect(rounds([...at(C, 40, [0, 67, 127, 180, 240, 300]), hub(C)])).toEqual([]);
     expect(rounds([...at(C, 40, [...even(6), 25]), hub(C)])).toEqual(['80 7/6 벗어남']);
+  });
+
+  it('규격이 다른 구멍이 놓인 자리는 빈 자리가 아니다(위치 핀 구멍). 반대쪽에서만 판 구멍은 치지 않는다', () => {
+    const pin = (prof: Seg[]): Bore[] => [...at(C, 40, even(6).slice(1)), ...at(C, 40, [0], prof), hub(C)];
+    expect(rounds(pin(thru(4)))).toEqual(['80 5/6 다른 1']);
+    expect(rounds([...at(C, 40, even(8).filter((t) => t % 180)), ...at(C, 40, [0], blind(2, 6)), hub(C)])).toEqual(['80 6/8 빈 1 다른 1']);
+    // 볼트 구멍이 위에서만 판 것이면, 아래에서 판 구멍은 그 자리를 채우지 않는다
+    const low = pts([0, 4], [4, 4], [4, 0]);
+    expect(rounds([...at(C, 40, even(6).slice(1), blind(3, 5)), ...at(C, 40, [0], low), hub(C)])).toEqual(['80 5/6 빈 1']);
+    const what = { how: 'view', notes: true, holes: DEFAULT_DISPLAY } as const;
+    expect(readTable(save(plate(pin(thru(4))), what, [0, 0, 1]).dxf)[0]!.size).toEqual(['%%c6 Through 10', 'Pitch circle %%c80', '5 x 60%%d', 'Positions with other holes 1']);
   });
 
   it('한 부품에 둘 이상: 같은 중심의 두 원, 나란한 모터 자리, 규격 · 깊이가 다르면 따로', () => {
@@ -95,6 +121,8 @@ describe('571차 피치원 찾기', () => {
     const hex: Bore[] = [];
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.abs(i + j) < 3) hex.push([C[0] + (i + j / 2) * 20, C[1] + j * 10 * Math.sqrt(3), thru(3)]);
     expect(rounds(hex)).toEqual([]);
+    // 열아홉에서 가운데만 다른 구멍: 둘째 고리(여섯)도 격자의 것이다
+    expect(rounds([...hex.filter(([x, y]) => Math.hypot(x - C[0], y - C[1]) > 1), hub(C, 5)])).toEqual([]);
   });
 });
 

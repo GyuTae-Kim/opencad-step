@@ -22,7 +22,7 @@ export interface HoleAsk {
   places: number;
   decimals: number;
 }
-/** 속성 탭 구멍 표의 낱말 → 도면의 글(영어 사전과 같다 — holesheet564가 지킨다) */
+/** 제품 탭 구멍 표의 낱말 → 도면의 글(영어 사전과 같다 — holesheet564가 지킨다) */
 export const WORDS: Readonly<Record<string, string>> = {
   '구멍 표': 'Hole table',
   '관통': 'Through',
@@ -41,6 +41,7 @@ export const WORDS: Readonly<Record<string, string>> = {
   '다른 꼴 바닥': 'Other bottom shape',
   '피치원': 'Pitch circle',
   '빈 자리': 'Empty positions',
+  '다른 구멍이 놓인 자리': 'Positions with other holes',
   '간격에서 벗어난 구멍': 'Holes off the spacing',
 };
 /** 용지 mm: 글자 높이, 줄 높이, 칸의 여백, 그림과 표 사이 */

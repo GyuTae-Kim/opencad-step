@@ -49,12 +49,13 @@ export interface HoleSeat {
   /** 571차: 이 구멍이 놓인 피치원의 지름 · 중심(조립 좌표)과, 간격에서 벗어난 것인지 */
   ring?: { d: number; c: V3; off: boolean };
 }
-/** 571차: 부품 하나에서 같은 피치원들(pitch.ts): 지름, 원 위의 구멍 수, 고르게 나눈 자리 수, 빈 자리 수, 간격에서 벗어난 구멍 수, 그런 원의 수 */
+/** 571차: 부품 하나에서 같은 피치원들(pitch.ts): 지름, 원 위의 구멍 수, 고르게 나눈 자리 수, 빈 자리 수, 다른 구멍이 놓인 자리 수, 간격에서 벗어난 구멍 수, 그런 원의 수 */
 export interface PitchRow {
   d: number;
   n: number;
   slots: number;
   gaps: number;
+  other: number;
   off: number;
   many: number;
 }
@@ -268,10 +269,10 @@ export function holeTable<N extends HoleNode = ProductNode>(d: { products: reado
         t.total++;
       }
       if (!first) continue;
-      for (const { r, on: list, slots, gaps, off } of rounds) {
-        const x = { d: 2 * r * s, n: list.length, slots, gaps, off: Number(off >= 0) };
+      for (const { r, on: list, slots, gaps, other, off } of rounds) {
+        const x = { d: 2 * r * s, n: list.length, slots, gaps, other, off: Number(off >= 0) };
         const { rounds: to } = rowOf[list[0]!]!;
-        const had = to.find((q) => near(q.d, x.d) && q.n === x.n && q.slots === x.slots && q.gaps === x.gaps && q.off === x.off);
+        const had = to.find((q) => near(q.d, x.d) && q.n === x.n && q.slots === x.slots && q.gaps === x.gaps && q.other === x.other && q.off === x.off);
         if (had) had.many++;
         else to.push({ ...x, many: 1 });
       }
@@ -319,5 +320,6 @@ export const pitchBits = (x: PitchRow): Bit[][] => [
   [{ ko: '피치원' }, ' Ø', { len: x.d }, ...(x.many > 1 ? [' ×', { n: x.many }] : [])],
   [{ n: x.n }, ' × ', { deg: 360 / x.slots }],
   ...(x.gaps ? [[{ ko: '빈 자리' }, ' ', { n: x.gaps }]] : []),
+  ...(x.other ? [[{ ko: '다른 구멍이 놓인 자리' }, ' ', { n: x.other }]] : []),
   ...(x.off ? [[{ ko: '간격에서 벗어난 구멍' }, ' ', { n: x.off }]] : []),
 ];

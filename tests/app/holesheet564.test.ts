@@ -226,7 +226,7 @@ describe('564차 구멍 표와 꼬리표', () => {
     const base = { text: 'x', size: [1, 1] as [number, number], lines: [1, 0, 0] as [number, number, number], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
     const cut = { parts: 1, outer: 1, holes: 0, open: 0, gap: 0 };
     const said = (n: [number, number, number], how: 'view' | 'third' | 'section' = 'view'): string[] => projectNote({ ...base, holes: n, ...(how === 'section' ? { cut } : {}) } as never, how, 1, 'mm').notes.slice(how === 'third' ? 2 : 1);
-    expect(said([3, 0, 0])).toEqual(['구멍 3개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 속성 탭의 구멍 표·3D 번호와 같습니다.']);
+    expect(said([3, 0, 0])).toEqual(['구멍 3개에 꼬리표를 붙이고 구멍 표에 적었습니다. 꼬리표는 제품 탭의 구멍 표·3D 번호와 같습니다.']);
     expect(said([0, 2, 1])).toEqual(['이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', '기울었거나 가려져 정면으로 보이지 않는 구멍 2개는 넣지 않았습니다.', '닫힌 입체가 아니거나 삼각형 면뿐인 바디 1개는 구멍을 세지 않았습니다.']);
     expect(said([0, 0, 0], 'third')).toEqual(['앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.']);
     expect(said([0, 0, 0], 'section')).toEqual(['단면에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.']);

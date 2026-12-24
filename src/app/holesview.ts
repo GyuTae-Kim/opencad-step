@@ -106,7 +106,7 @@ export function holeRows(t: HoleTable, f: Pick<Fmt, 'factor' | 'unit'>, label: (
         per,
         p.pieces,
         per * p.pieces,
-        [x.overlaps && '다른 구멍과 겹침', x.approx && '근삿값', rounds.some((q) => q.off) && '간격에서 벗어난 구멍'].flatMap((s) => (s ? [label(s)] : [])).join('; '),
+        [x.overlaps && '다른 구멍과 겹침', x.approx && '근삿값', rounds.some((q) => q.other) && '다른 구멍이 놓인 자리', rounds.some((q) => q.off) && '간격에서 벗어난 구멍'].flatMap((s) => (s ? [label(s)] : [])).join('; '),
       ]);
     }
   }
@@ -323,11 +323,12 @@ const details = (x: Hole, f: Fmt): (Node | string)[][] =>
 
 /** 571차: 피치원 하나하나의 글(치수가 같은 것은 몇 곳인지로) */
 const circles = (l: readonly PitchRow[], f: Fmt): (Node | string)[][] =>
-  l.flatMap(({ d, n, slots, gaps, off, many }) => {
+  l.flatMap(({ d, n, slots, gaps, other, off, many }) => {
     const [size, step] = [f.len(d), f.deg(360 / slots)];
     return [
       [h('span', {}, many > 1 ? `피치원 ${fmtCount(many)}곳 · 지름 ${size} · ${fmtCount(n)}개씩 · ${step} 간격` : `피치원 지름 ${size} · ${fmtCount(n)}개 · ${step} 간격`)],
       ...(gaps ? [[h('span', {}, '빈 자리'), ` ${fmtCount(gaps)}`]] : []),
+      ...(other ? [[h('span', {}, '다른 구멍이 놓인 자리'), ` ${fmtCount(other)}`]] : []),
       ...(off ? [[h('span', {}, '간격에서 벗어난 구멍'), ` ${fmtCount(off)}`]] : []),
     ];
   });
