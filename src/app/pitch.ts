@@ -1,5 +1,5 @@
 /**
- * 볼트 구멍 원(피치원) 찾기(571차 — 순수, DOM 없음. 검사 워커와 투영도 워커가 함께 쓴다): 같은 규격 · 같은 쪽 · 같은 높이의 구멍이 한 원 위에 고른 간격으로 놓였는지 가린다. 제품 탭의 구멍 표 · CSV와
+ * 볼트 구멍 원(피치원) 찾기(571차. 572차부터 거기 들지 않은 구멍의 줄 · 격자도 lattice.ts로 — 순수, DOM 없음. 검사 워커와 투영도 워커가 함께 쓴다): 같은 규격 · 같은 쪽 · 같은 높이의 구멍이 한 원 위에 고른 간격으로 놓였는지 가린다. 제품 탭의 구멍 표 · CSV와
  * 투영도의 구멍 표가 이 답 하나를 적고, 투영도의 중심선(centers.ts)은 같은 원을 긋는다. 핀 · 보스(구멍이 아닌 온 바퀴 곡면)는 같은 규칙으로 찾아 그림에만 긋는다.
  *
  * - 근거: 원의 중심에 같은 바디의 다른 둥근 면(바깥 테두리 · 가운데 구멍 · 보스)의 축이 있으면 셋부터. 네모로 놓인 넷도 그때만이다(모터를 다는 네 구멍). 근거가 없으면 다섯부터이고,
@@ -14,8 +14,8 @@
 import { type Axle, axles, Near, up } from './centers';
 import { findHoles, type Hole, type HoleResult, type HoleShape } from './holes';
 import { alike } from './holetable';
+import { latticesOf, type LatticeShape, nearest, type P2 } from './lattice';
 
-type P2 = [number, number];
 type V3 = [number, number, number];
 export interface Round {
   /** 중심(구멍이 열린 높이)과 축 방향 · 반지름 */
@@ -35,6 +35,31 @@ export interface Round {
   /** 자리 허용 값 */
   tol: number;
 }
+/** 고른 간격으로 늘어선 줄 · 격자 하나(572차 — 규칙은 lattice.ts) */
+export interface Array3 {
+  shape: LatticeShape;
+  /** 줄 수(격자는 적은 쪽)와 한 줄의 자리 수(줄마다 다르면 0), 줄을 따라 잰 간격과 줄 사이의 간격(한 줄이면 0) */
+  rows: number;
+  cols: number;
+  a: number;
+  b: number;
+  /** 모두 몇인지, 비어 있는 자리와 규격이 다른 구멍이 놓인 자리의 수, 간격에서 벗어난 것이 있는지 */
+  n: number;
+  gaps: number;
+  other: number;
+  off: boolean;
+  /** 구멍 번호(핀 · 보스면 빈 목록) */
+  on: number[];
+  /** 축 방향과, 한 직선 위에 이어진 것들: 고르게 맞춘 두 끝과 간격, 거기 놓인 것들의 자리 */
+  axis: V3;
+  strands: { from: V3; to: V3; step: number; at: V3[] }[];
+  tol: number;
+}
+/** 피치원들과, 거기 들지 않은 것들의 줄 · 격자 */
+export interface Patterns {
+  rounds: Round[];
+  arrays: Array3[];
+}
 
 const TURN = 2 * Math.PI;
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
@@ -43,12 +68,12 @@ const along = (a: readonly number[], d: readonly number[], t: number): V3 => [a[
 /** 값을 step의 배수에서 잰 나머지(가까운 쪽) */
 const rest = (v: number, step: number): number => v - step * Math.round(v / step);
 
-/** 구멍을 찾고(holes.ts) 그 피치원까지 — 두 워커가 함께 쓰는 길 */
+/** 구멍을 찾고(holes.ts) 그 피치원과 줄 · 격자까지 — 두 워커가 함께 쓰는 길 */
 export function readHoles(s: HoleShape): HoleResult {
   const got = findHoles(s);
   if (got.holes.length < 3) return got;
-  const rounds = holeRounds(got.holes, axles({ mesh: s, faces: s }, { faces: s.faceNames, edges: s.edgeNames }));
-  return rounds.length ? { ...got, rounds } : got;
+  const { rounds, arrays } = holeRounds(got.holes, axles({ mesh: s, faces: s }, { faces: s.faceNames, edges: s.edgeNames }));
+  return { ...got, ...(rounds.length && { rounds }), ...(arrays.length && { arrays }) };
 }
 
 /** 견줄 것 하나: 축 위의 점 · 보는 쪽 · 지름 · 두 쪽에서 다 보이는지(관통 구멍) */
@@ -66,8 +91,8 @@ interface Group {
   list: number[];
 }
 
-/** 구멍들의 피치원. hubs는 같은 바디의 축들 */
-export function holeRounds(holes: readonly Hole[], hubs: readonly Axle[]): Round[] {
+/** 구멍들의 피치원과 줄 · 격자. hubs는 같은 바디의 축들 */
+export function holeRounds(holes: readonly Hole[], hubs: readonly Axle[]): Patterns {
   /** 지름 칸 → 규격마다의 첫 구멍(거의 같은 지름은 이웃 칸까지 셋만 보면 나온다 — holetable.ts와 같다) */
   const cells = new Map<number, number[]>();
   const items = holes.map((x): Item => {
@@ -88,15 +113,16 @@ export function holeRounds(holes: readonly Hole[], hubs: readonly Axle[]): Round
   });
   return roundsOf(items, kinds, hubs, true);
 }
-/** 구멍이 아닌 온 바퀴 곡면(핀 · 보스, 닫히지 않은 껍데기의 구멍)의 피치원 */
-export function pinRounds(holes: readonly Hole[], hubs: readonly Axle[]): Round[] {
+/** 구멍이 아닌 온 바퀴 곡면(핀 · 보스, 닫히지 않은 껍데기의 구멍)의 피치원과 줄 · 격자 */
+export function pinRounds(holes: readonly Hole[], hubs: readonly Axle[]): Patterns {
   const taken = new Set(holes.flatMap((x) => x.faces));
   const pins = hubs.filter((x) => x.a && x.whole && !x.faces.some((f) => taken.has(f)));
   return roundsOf(pins.map((x) => ({ p: along(x.o, x.a!, x.hi), a: x.a!, d: 2 * x.r, both: false })), pins.map((x) => x.kind), hubs, false);
 }
 
-function roundsOf(items: readonly Item[], kinds: readonly number[], hubs: readonly Axle[], numbered: boolean): Round[] {
-  if (items.length < 3) return [];
+function roundsOf(items: readonly Item[], kinds: readonly number[], hubs: readonly Axle[], numbered: boolean): Patterns {
+  const out: Patterns = { rounds: [], arrays: [] };
+  if (items.length < 3) return out;
   const base = items[0]!.p;
   const size = items.reduce((m, { p }) => Math.max(m, Math.hypot(p[0] - base[0], p[1] - base[1], p[2] - base[2])), 0);
   const groups: Group[] = [];
@@ -110,8 +136,8 @@ function roundsOf(items: readonly Item[], kinds: readonly number[], hubs: readon
     if (g) g.list.push(i);
     else at.add(x, y, (groups.push({ of: i, a, h, list: [i] }), groups[groups.length - 1]!));
   });
-  return groups.flatMap(({ of, a, list }) => {
-    if (list.length < 3) return [];
+  for (const { of, a, list } of groups) {
+    if (list.length < 3) continue;
     const { d, both } = items[of]!;
     const x = Math.abs(a[0]) < 0.6 ? cross(a, [1, 0, 0]) : cross(a, [0, 1, 0]);
     const u = x.map((v) => v / Math.hypot(...x)) as V3;
@@ -125,13 +151,19 @@ function roundsOf(items: readonly Item[], kinds: readonly number[], hubs: readon
     const h = dot(along(items[of]!.p, base, -1), a);
     const back = ([s, t]: P2): V3 => along(along(along(base, a, h), u, s), w, t);
     const points = list.map((i) => flat(items[i]!.p));
-    /** 빈 자리 가운데 규격이 다른 구멍이 놓인 것(같은 규격이면 filled가 뺐다) */
-    const other = (q: Ring): number =>
-      q.gaps && numbered
-        ? slotsOf(q, points).filter((s) => items.some((x, i) => kinds[i] !== kinds[of] && Math.hypot(...cross(x.a, a)) < 1e-4 && (both || x.both || dot(x.a, a) > 0) && [flat(x.p)].some((p) => Math.hypot(p[0] - s[0], p[1] - s[1]) < x.d / 2))).length
-        : 0;
-    return ringsOf(points, d, tol, centers).map((q) => ({ q, other: other(q) })).map(({ q, other: n }): Round => ({ c: back(q.c), a, r: q.r, slots: q.m, gaps: q.gaps - n, other: n, off: q.off, at: q.on.map((i) => items[list[i]!]!.p), on: numbered ? q.on.map((i) => list[i]!) : [], tol }));
-  });
+    /** 규격이 다른 구멍 가운데 이 구멍들과 같은 쪽에서 보이는 것 */
+    const others = numbered ? items.flatMap((x, i) => (kinds[i] !== kinds[of] && Math.hypot(...cross(x.a, a)) < 1e-4 && (both || x.both || dot(x.a, a) > 0) ? [{ p: flat(x.p), d: x.d }] : [])) : [];
+    const said = new Set<number>();
+    for (const q of ringsOf(points, d, tol, centers)) {
+      // 빈 자리에 놓인 것(같은 규격이면 filled가 뺐다)
+      const other = q.gaps ? slotsOf(q, points).filter((s) => others.some(({ p, d }) => Math.hypot(p[0] - s[0], p[1] - s[1]) < d / 2)).length : 0;
+      for (const i of q.on) said.add(i);
+      out.rounds.push({ c: back(q.c), a, r: q.r, slots: q.m, gaps: q.gaps - other, other, off: q.off, at: q.on.map((i) => items[list[i]!]!.p), on: numbered ? q.on.map((i) => list[i]!) : [], tol });
+    }
+    for (const { on, strands, ...x } of latticesOf(points, d, tol, said, others))
+      out.arrays.push({ ...x, n: on.length, on: numbered ? on.map((i) => list[i]!) : [], axis: a, strands: strands.map((s) => ({ from: back(s.from), to: back(s.to), step: s.step, at: s.on.map((i) => items[list[i]!]!.p) })), tol });
+  }
+  return out;
 }
 
 interface Ring {
@@ -238,27 +270,11 @@ function spread(P: readonly P2[], ids: readonly number[], c: P2, tol: number): R
 function walks(P: readonly P2[], tol: number, find: (p: P2, slack: number) => number | undefined): Ring[] {
   const n = P.length;
   if (n < 5) return [];
-  const [x0, x1, y0, y1] = P.reduce((b, [x, y]) => [Math.min(b[0]!, x), Math.max(b[1]!, x), Math.min(b[2]!, y), Math.max(b[3]!, y)], [Infinity, -Infinity, Infinity, -Infinity]) as [number, number, number, number];
-  // 넓은 쪽으로 차례를 세워 양쪽으로 훑는다
-  const k = x1 - x0 >= y1 - y0 ? 0 : 1;
-  const order = P.map((_, i) => i).sort((a, b) => P[a]![k] - P[b]![k]);
   const out: Ring[] = [];
   /** 구멍마다 그것이 든 원들의 구멍 */
   const known: Set<number>[][] = P.map(() => []);
-  order.forEach((i, at) => {
+  nearest(P, 6, (i, near) => {
     const [px, py] = P[i]!;
-    const near: { j: number; l: number }[] = [];
-    const look = (j: number): boolean => {
-      if (near.length > 5 && Math.abs(P[j]![k] - P[i]![k]) > near[5]!.l) return false;
-      const l = Math.hypot(P[j]![0] - px, P[j]![1] - py);
-      let s = near.length;
-      for (; s > 0 && near[s - 1]!.l > l; s--);
-      if (s < 6) near.splice(s, 0, { j, l });
-      if (near.length > 6) near.pop();
-      return true;
-    };
-    for (let s = at - 1; s >= 0 && look(order[s]!); s--);
-    for (let s = at + 1; s < n && look(order[s]!); s++);
     near.forEach(({ j, l }, s) => {
       for (const { j: q, l: l2 } of near.slice(s + 1)) {
         if (l2 - l > 2 * tol) break;

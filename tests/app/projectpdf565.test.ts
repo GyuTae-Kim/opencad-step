@@ -40,7 +40,7 @@ describe('손으로 답을 아는 판(120 × 80 × 12)', () => {
   it('저절로: A4 가로에 1:1 — 종이에서 잰 길이가 실물과 같고, 표는 제3각법이 비운 오른쪽 위에', () => {
     const { pdf, sheet, notes, holes } = savePdf(plate, { how: 'third', ...all }, { name: 'plate (1).step' });
     expect(sheet).toEqual({ paper: 'A4', scale: 1, pages: 1 });
-    expect([notes, holes]).toEqual([[23, 6], [7, 0, 0]]);
+    expect([notes, holes]).toEqual([[19, 6], [7, 0, 0]]);
     const [page] = pdf.pages as [PdfPage];
     expect([r4(page.w), r4(page.h)]).toEqual([297, 210]);
     expect(pdf.title).toBe('plate (1).step');
@@ -75,8 +75,8 @@ describe('손으로 답을 아는 판(120 × 80 × 12)', () => {
     const right = Math.max(...rounds.map((m) => middle(m)[0]));
     expect(Math.min(...table.map((b) => b[0]!))).toBeGreaterThan(right);
     expect(Math.min(...table.map((b) => b[1]!))).toBeGreaterThan(low[1]);
-    // 굵기: 보이는 선 0.5, 숨은 선 · 중심선 · 치수 0.25
-    expect([...new Set(art.filter((m): m is PdfPath => !isText(m)).map((m) => `${r4(m.width)} ${m.dash}`))].sort()).toEqual(['0.25 ', '0.25 3,1', '0.25 6,1,1,1', '0.5 ']);
+    // 굵기: 보이는 선 0.5, 숨은 선 · 중심선 · 치수 0.25. 네 귀의 구멍을 이은 중심선은 구멍 사이(100 · 60 mm)에 맞춰 무늬를 조금 늘이거나 줄인다
+    expect([...new Set(art.filter((m): m is PdfPath => !isText(m)).map((m) => `${r4(m.width)} ${m.dash}`))].sort()).toEqual(['0.25 ', '0.25 3,1', '0.25 5.7143,0.9524,0.9524,0.9524', '0.25 6,1,1,1', '0.25 6.0606,1.0101,1.0101,1.0101', '0.5 ']);
     // 표제란
     expect(texts(frame).map((w) => w.text)).toEqual(['Date', '2026-12-23', 'Paper', 'A4', 'Unit', 'mm', 'Scale', '1:1', 'File', 'plate (1).step', '50 mm']);
   });
@@ -109,7 +109,7 @@ describe('손으로 답을 아는 판(120 × 80 × 12)', () => {
     const r = savePdf(plate, { how: 'third', notes: true }, { paper: 'A3', scale: 2 });
     const { notes, tail, type } = projectNote(r, 'third', 1, 'mm');
     expect([tail, type]).toEqual(['-3views.pdf', 'application/pdf']);
-    expect(notes).toEqual(['투영도를 PDF로 저장했습니다: 용지 A3(420 × 297 mm) · 축척 1:1 · 부품 1개.', '고른 축척(2:1)으로는 용지에 다 들지 않아, 들어가는 축척(1:1)으로 저장했습니다.', '중심선 23개와 전체 치수 6개를 넣었습니다.']);
+    expect(notes).toEqual(['투영도를 PDF로 저장했습니다: 용지 A3(420 × 297 mm) · 축척 1:1 · 부품 1개.', '고른 축척(2:1)으로는 용지에 다 들지 않아, 들어가는 축척(1:1)으로 저장했습니다.', '중심선 19개와 전체 치수 6개를 넣었습니다.', '고른 간격으로 놓인 구멍·핀을 중심선 4개로 이었습니다.']);
   });
 
   it('566차: Letter · Tabloid는 고르면 그 크기 그대로(8.5 × 11 in · 11 × 17 in)이고, 표제란과 알림이 그 이름을 적는다. 저절로는 A 계열만 쓴다', () => {

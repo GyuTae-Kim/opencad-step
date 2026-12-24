@@ -37,7 +37,7 @@ function placed(w: StepText, list: [name: string, solids: number[], ax: [P3, P3?
   return load(w);
 }
 const PLATE = [
-  'A1 60,60 %%c5 Blind 8 / Conical bottom 118%%d', 'B1 10,70 %%c6.6 Through 12', 'B2 110,70 %%c6.6 Through 12', 'B3 10,10 %%c6.6 Through 12', 'B4 110,10 %%c6.6 Through 12',
+  'A1 60,60 %%c5 Blind 8 / Conical bottom 118%%d', 'B1 10,70 %%c6.6 Through 12 / Hole grid 2 x 2 / Spacing 60 x 100', 'B2 110,70 %%c6.6 Through 12 / Hole grid 2 x 2 / Spacing 60 x 100', 'B3 10,10 %%c6.6 Through 12 / Hole grid 2 x 2 / Spacing 60 x 100', 'B4 110,10 %%c6.6 Through 12 / Hole grid 2 x 2 / Spacing 60 x 100',
   'C1 40,40 %%c8.5 Through 12 / Counterbore %%c14 depth 7', 'C2 80,40 %%c8.5 Through 12 / Counterbore %%c14 depth 7',
 ];
 
@@ -63,9 +63,9 @@ describe('564차 구멍 표와 꼬리표', () => {
   it('끄면 563차와 바이트까지 같은 파일이고, 켜도 정면으로 보이는 구멍이 없으면 같다', () => {
     const d = load(plateModel());
     const sha = (how: What['how'], notes: boolean): string => createHash('sha256').update(save(d, { how, notes, plane: { normal: [0, 0, 1], offset: 9 } }, [0, 0, 1]).text!).digest('hex').slice(0, 16);
-    // 563차 소스로 저장한 파일의 값
+    // 563차 소스로 저장한 파일의 값. 중심선을 넣은 넷은 572차에 바뀌었다: 네 귀의 구멍이 2 × 2 격자라 중심선 넷으로 잇는다
     expect((['third', 'first', 'view', 'section'] as const).flatMap((how) => [sha(how, true), sha(how, false)])).toEqual([
-      'c58e3242243f9d2e', 'de991ba5ce99218d', '5409949f0df9c0e3', '8678bd96a5a18947', 'bc0fddff36be4adc', '6bbdb758ed4d91af', 'cc7f67c704afed72', '88a4ad8ff6b831c5',
+      'faf48a2cfbfe2121', 'de991ba5ce99218d', 'a568ee42b6c97356', '8678bd96a5a18947', '8f3c0780acc2eb5d', '6bbdb758ed4d91af', 'f6832cd598070e55', '88a4ad8ff6b831c5',
     ]);
     const side = draw(d, {}, [1, 0, 0]);
     expect([side.holes, side.text === save(d, { how: 'view', notes: true }, [1, 0, 0]).text]).toEqual([[0, 7, 0], true]);
@@ -98,7 +98,7 @@ describe('564차 구멍 표와 꼬리표', () => {
       ['기움', [drilled(w, [20, 20, 10], [[10, 10, thru(4)]])], [[120, 0, 0], [Math.sin(tilt), 0, Math.cos(tilt)], [Math.cos(tilt), 0, -Math.sin(tilt)]]],
     ]);
     const r = draw(d);
-    expect([lines(r), r.holes]).toEqual([['A1 10,10 %%c6 Through 10', 'A2 30,10 %%c6 Through 10', 'B1 30,10 %%c4 Through 10'], [3, 5, 0]]);
+    expect([lines(r), r.holes]).toEqual([['A1 10,10 %%c6 Through 10 / Holes in a row 3 / Spacing 20', 'A2 30,10 %%c6 Through 10 / Holes in a row 3 / Spacing 20', 'B1 30,10 %%c4 Through 10'], [3, 5, 0]]);
     // 뒤에서 보면 가로가 뒤집힌다(폭은 0부터 기운 판의 끝까지). 막힌 구멍이 보이고 볼트에 막힌 관통은 아랫판의 작은 구멍 너머라 안 보인다
     const back = draw(d, {}, [0, 0, -1]);
     expect(lines(back).map((x) => x.replace(/ [\d.]+,/, ' x,'))).toEqual(['B1 x,10 %%c4 Through 10', 'B2 x,10 %%c4 Through 10', 'C1 x,10 %%c6 Through 10', 'D1 x,10 %%c8 Blind 7 / Flat bottom']);
@@ -182,7 +182,7 @@ describe('564차 구멍 표와 꼬리표', () => {
 
   it('구멍이 아주 촘촘하면 글자를 줄여서라도 제 구멍 곁에 놓는다(전에는 자리를 찾아 그림 밖까지 헤맸다)', () => {
     // 간격 8 · 지름 4인 구멍 600개를 용지 한 장에: 2.5 mm 글자로는 들어가지 않는다
-    const row = { tag: 'A', seats: [], per: 1, faces: new Map(), rounds: [], hole: { through: true, meets: false, d: 4, depth: 6, steps: [], faces: [], mouths: [], out: [0, 0, 1] } } as unknown as HoleRow;
+    const row = { tag: 'A', seats: [], per: 1, faces: new Map(), rounds: [], arrays: [], hole: { through: true, meets: false, d: 4, depth: 6, steps: [], faces: [], mouths: [], out: [0, 0, 1] } } as unknown as HoleRow;
     const spots = Array.from({ length: 600 }, (_, i) => ({ tag: `A${i + 1}`, row, at: [8 + (i % 30) * 8, 8 + Math.floor(i / 30) * 8] as [number, number], r: 2 }));
     const box = [0, 0, 256, 176];
     const paper = 0.9;
@@ -212,7 +212,7 @@ describe('564차 구멍 표와 꼬리표', () => {
       through: false, meets: false, d: 10, depth: 20, approx: true, overlaps: true, bottom: 'ball', faces: [], mouths: [], out: [0, 0, 1],
       steps: [{ kind: 'bore', d: 16, depth: 5, angle: 100 }, { kind: 'sink', d: 18, angle: 90 }, { kind: 'groove', d: 12, depth: 2 }, { kind: 'key', d: 3, n: 2 }, { kind: 'key', d: 3, n: 1, depth: 12.5 }],
     };
-    const row: HoleRow = { tag: 'A', seats: [], hole, per: 1, faces: new Map(), rounds: [] };
+    const row: HoleRow = { tag: 'A', seats: [], hole, per: 1, faces: new Map(), rounds: [], arrays: [] };
     const plan = planTable([{ name: '', box: [0, 0, 1, 1], spots: [{ tag: 'A1', row, at: [1, 2], r: 5 }] }], '', { places: 3, decimals: 1 }, 297);
     expect(plan.blocks).toEqual([{
       tags: [['A1', '1', '2']],

@@ -145,7 +145,7 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
     for (const l of by.get(layer.name) ?? []) {
       const segs = l.segs.map((s) => zoom(s, k, from));
       if (layer.dashed === 'CENTER') {
-        // 긴 선의 가운데가 중심선의 가운데에 오게: 구멍의 십자가 틈이 아니라 선에서 만난다. 피치원은 무늬를 구멍 사이의 거리에 맞춰 늘려 구멍마다 그렇게 한다
+        // 긴 선의 가운데가 중심선의 가운데에 오게: 구멍의 십자가 틈이 아니라 선에서 만난다. 피치원과 늘어선 구멍들을 이은 선은 무늬를 구멍 사이의 거리에 맞춰 늘려 구멍마다 그렇게 한다
         const [s] = segs as [Seg];
         const turn = CHAIN.reduce((n, v) => n + v, 0);
         const [mid, step] = l.beat ? l.beat.map((v) => v * k) as P2 : [s.kind === 'line' ? Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 2 : 0, turn];

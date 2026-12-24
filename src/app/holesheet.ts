@@ -8,7 +8,7 @@
  *   구멍이 더 가까우면 지시선을 긋는다. 많은 것이 멀리 밀리면 글자를 줄여 처음부터 다시 놓는다. 놓지 못해 빼는 것은 없다
  */
 import type { Bit, HoleNode, HoleRow, HoleSeat, HoleTable, V3 } from './holetable';
-import { endWord, holeBits, holeTable, pitchBits } from './holetable';
+import { arrayBits, endWord, holeBits, holeTable, pitchBits } from './holetable';
 import type { HoleResult } from './holes';
 import { curveOf, onConic, type P2, type Seg } from './outline';
 import type { ViewFrame } from './project';
@@ -43,6 +43,13 @@ export const WORDS: Readonly<Record<string, string>> = {
   '빈 자리': 'Empty positions',
   '다른 구멍이 놓인 자리': 'Positions with other holes',
   '간격에서 벗어난 구멍': 'Holes off the spacing',
+  '한 줄의 구멍 수': 'Holes in a row',
+  '구멍 격자': 'Hole grid',
+  '나란한 줄': 'Parallel rows',
+  '엇갈린 줄': 'Staggered rows',
+  '구멍 수': 'Holes',
+  '간격': 'Spacing',
+  '줄 사이 간격': 'Row distance',
 };
 /** 용지 mm: 글자 높이, 줄 높이, 칸의 여백, 그림과 표 사이 */
 const TEXT = 2.5;
@@ -147,7 +154,7 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
   const num = (v: number, dec = ask.places): string => plain(v, dec);
   const angle = (v: number): string => `${num(v, ask.decimals)}%%d`;
   const say = (b: Bit): string => (typeof b === 'string' ? b.replace(/Ø/g, '%%c').replace(/×/g, 'x') : 'ko' in b ? WORDS[b.ko]! : 'len' in b ? num(b.len) : 'deg' in b ? (b.aside ? ` (${angle(b.deg)})` : angle(b.deg)) : String(b.n));
-  const text = ({ hole: x, rounds }: HoleRow): string[] => [[' Ø', { len: x.d }, ' ', { ko: endWord(x) }, x.approx ? ' ~ ' : ' ', { len: x.depth }] as Bit[], ...holeBits(x), ...rounds.flatMap(pitchBits)].map((l) => l.map(say).join('').trim());
+  const text = ({ hole: x, rounds, arrays }: HoleRow): string[] => [[' Ø', { len: x.d }, ' ', { ko: endWord(x) }, x.approx ? ' ~ ' : ' ', { len: x.depth }] as Bit[], ...holeBits(x), ...rounds.flatMap(pitchBits), ...arrays.flatMap(arrayBits)].map((l) => l.map(say).join('').trim());
   const blocks: Block[] = [];
   for (const v of views) {
     if (v.name) blocks.push({ title: v.name });

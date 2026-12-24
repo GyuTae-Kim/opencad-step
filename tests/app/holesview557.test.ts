@@ -30,6 +30,8 @@ class FakeWorker {
   onmessageerror: ((ev: unknown) => void) | null = null;
   terminated = false;
   shapes = 0;
+  /** 붙잡아 둔 구멍 일에 답한다 */
+  answer: () => void = () => {};
   constructor(_: unknown, readonly opts?: { name?: string }) {
     made.push(this);
   }
@@ -50,9 +52,10 @@ class FakeWorker {
     else if (m.type === 'holes') {
       const { shapes } = structuredClone(m) as unknown as HoleRequest;
       this.shapes = shapes.length;
+      this.answer = () => say({ id: m.id, type: 'holes', holes: shapes.map(readHoles) });
       setTimeout(() => {
         say({ id: m.id, type: 'progress', done: 0, total: shapes.length });
-        if (how === 'answer') say({ id: m.id, type: 'holes', holes: shapes.map(readHoles) });
+        if (how === 'answer') this.answer();
         else if (how === 'error') say({ id: m.id, type: 'error', message: 'Array buffer allocation failed' });
         else if (how === 'gone') this.onerror?.(new Event('error', { cancelable: true }));
       }, 0);
@@ -220,8 +223,8 @@ describe('557차 실제 앱: 구멍 표', () => {
     await settle();
     expect(saves).toEqual(['a-holes.csv']);
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs[0]!.arrayBuffer()).split('\r\n');
-    expect(text[0]).toBe('\ufeff구멍 기호,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),키 홈 길이 (mm),바닥 모양,바닥 각 (°),피치원 지름 (mm),피치원 구멍 수,피치원 간격 (°),피치원 빈 자리,부품당 개수,부품 수,전체 개수,비고');
-    expect(text.slice(1)).toEqual(['A,판,판,막힘,5,8,,,,,,,,,원뿔 바닥,118.07249,,,,,1,2,2,', 'B,판,판,관통,6.6,10,11,6,,,,,,,,,,,,,2,2,4,', 'C,덮개,덮개,관통,6.6,5,,,,,,,,,,,,,,,1,1,1,', '']);
+    expect(text[0]).toBe('\ufeff구멍 기호,이름,제품 번호,종류,지름 (mm),깊이 (mm),카운터보어 지름 (mm),카운터보어 깊이 (mm),접시 자리 지름 (mm),접시 자리 각 (°),안쪽 홈 지름 (mm),안쪽 홈 너비 (mm),키 홈 폭 (mm),키 홈 길이 (mm),바닥 모양,바닥 각 (°),피치원 지름 (mm),피치원 구멍 수,피치원 간격 (°),피치원 빈 자리,줄·격자 종류,줄 수,한 줄의 자리 수,줄·격자 구멍 수,줄·격자 간격 (mm),줄 사이 간격 (mm),줄·격자 빈 자리,부품당 개수,부품 수,전체 개수,비고');
+    expect(text.slice(1)).toEqual(['A,판,판,막힘,5,8,,,,,,,,,원뿔 바닥,118.07249,,,,,,,,,,,,1,2,2,', 'B,판,판,관통,6.6,10,11,6,,,,,,,,,,,,,,,,,,,,2,2,4,', 'C,덮개,덮개,관통,6.6,5,,,,,,,,,,,,,,,,,,,,,,1,1,1,', '']);
     expect([...document.querySelectorAll('.toast')].map((x) => x.textContent).join()).toContain('구멍 표를 CSV로 저장했습니다.');
   });
 
@@ -242,8 +245,8 @@ describe('557차 실제 앱: 구멍 표', () => {
     await settle();
     expect(saves.at(-1)).toBe('a-hole-positions.csv');
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await blobs.at(-1)!.arrayBuffer()).split('\r\n');
-    expect(text[0]).toBe('\ufeff구멍 번호,이름,제품 번호,부품 순번,종류,지름 (mm),깊이 (mm),X (mm),Y (mm),Z (mm),구멍 축 방향,피치원 지름 (mm),피치원 중심 X (mm),피치원 중심 Y (mm),피치원 중심 Z (mm),비고');
-    expect(text.slice(1)).toEqual(['A1,판,판,1,막힘,5,8,25,8,10,0 0 1,,,,,', 'A2,판,판,2,막힘,5,8,85,8,10,0 0 1,,,,,', 'B1,판,판,1,관통,6.6,10,10,15,10,0 0 1,,,,,', 'B2,판,판,1,관통,6.6,10,40,15,10,0 0 1,,,,,', 'B3,판,판,2,관통,6.6,10,70,15,10,0 0 1,,,,,', 'B4,판,판,2,관통,6.6,10,100,15,10,0 0 1,,,,,', 'C1,덮개,덮개,1,관통,6.6,5,130,15,5,0 0 1,,,,,', '']);
+    expect(text[0]).toBe('\ufeff구멍 번호,이름,제품 번호,부품 순번,종류,지름 (mm),깊이 (mm),X (mm),Y (mm),Z (mm),구멍 축 방향,피치원 지름 (mm),피치원 중심 X (mm),피치원 중심 Y (mm),피치원 중심 Z (mm),줄·격자 번호,비고');
+    expect(text.slice(1)).toEqual(['A1,판,판,1,막힘,5,8,25,8,10,0 0 1,,,,,,', 'A2,판,판,2,막힘,5,8,85,8,10,0 0 1,,,,,,', 'B1,판,판,1,관통,6.6,10,10,15,10,0 0 1,,,,,,', 'B2,판,판,1,관통,6.6,10,40,15,10,0 0 1,,,,,,', 'B3,판,판,2,관통,6.6,10,70,15,10,0 0 1,,,,,,', 'B4,판,판,2,관통,6.6,10,100,15,10,0 0 1,,,,,,', 'C1,덮개,덮개,1,관통,6.6,5,130,15,5,0 0 1,,,,,,', '']);
     // 아래에서 보면 막힌 구멍의 번호는 가려지고 관통 구멍은 아래쪽 여는 자리로 옮긴다
     app.setView('bottom');
     await vi.waitFor(() => expect(tags()).toEqual(['B1', 'B2', 'B3', 'B4', 'C1']), { timeout: 10_000 });
@@ -363,13 +366,96 @@ describe('557차 실제 앱: 구멍 표', () => {
     };
     expect((await csv('구멍 표 CSV로 저장')).slice(1).map((r) => r.slice(16, 20))).toEqual([['50', '7', '45', '1'], ['80; 80', '6; 6', '60; 60', '0; 0'], ['', '', '', '']]);
     const seats = (await csv('구멍 자리 CSV로 저장')).slice(1);
-    expect([...new Set(seats.map((r) => `${r[0]!.replace(/\d+$/, '')} ${r.slice(11).join()}`))]).toEqual(['A 50,60,60,10,', 'B 80,60,60,10,', 'B 80,180,60,10,', 'C ,,,,']);
+    expect([...new Set(seats.map((r) => `${r[0]!.replace(/\d+$/, '')} ${r.slice(11).join()}`))]).toEqual(['A 50,60,60,10,,', 'B 80,60,60,10,,', 'B 80,180,60,10,,', 'C ,,,,,']);
     app.setDisplay({ unit: 'in' });
     await settle();
     expect(items()[1]).toBe('B. Ø0.236 관통 0.394 in ×12 / 피치원 2곳 · 지름 3.15 in · 6개씩 · 60° 간격 · 부품당 12개');
     expect((await csv('구멍 자리 CSV로 저장')).at(-3)!.slice(11, 14)).toEqual(['3.1496063', '7.086614', '2.362205']);
     app.setDisplay({ unit: 'file' });
     await settle();
+  });
+
+  /** 판 하나에 규격 다섯: Ø4 격자 3 × 4와 자리 하나가 빈 줄 · Ø5 엇갈린 세 줄 · Ø6 같은 간격의 줄 둘(넷 · 다섯) · Ø7 다른 구멍(Ø10)이 가운데 놓인 줄 */
+  const spaced = (): Uint8Array => {
+    const w = new StepText();
+    const line = (r: number, n: number, x: number, y: number, a: number, skip = -1): Parameters<typeof drilled>[2] =>
+      Array.from({ length: n }, (_, i) => [x + i * a, y, pts([r, 10], [r, 0])] as Parameters<typeof drilled>[2][number]).filter((_, i) => i !== skip);
+    const bores = [
+      ...[0, 1, 2].flatMap((k) => line(2, 4, 20, 20 + 30 * k, 25)), ...line(2, 6, 20, 180, 12, 3),
+      ...line(2.5, 3, 150, 20, 20), ...line(2.5, 2, 160, 32, 20), ...line(2.5, 3, 150, 44, 20),
+      ...line(3, 5, 150, 80, 15), ...line(3, 4, 156, 117, 15),
+      ...line(3.5, 5, 150, 160, 16, 2), [182, 160, pts([5, 10], [5, 0])] as Parameters<typeof drilled>[2][number],
+    ];
+    w.product('줄판', [drilled(w, [240, 200, 10], bores)], w.context());
+    return w.bytes();
+  };
+  const SPACED = [
+    '줄판 / A. Ø4 관통 10 mm ×17 / 격자 3 × 4 · 30 × 25 mm 간격 · 한 줄 · 5개 · 12 mm 간격 · 빈 자리 1 · 부품당 17개',
+    'B. Ø5 관통 10 mm ×8 / 엇갈린 3줄 · 모두 8개 · 20 mm 간격 · 줄 사이 12 mm · 부품당 8개',
+    'C. Ø6 관통 10 mm ×9 / 2줄 · 4~5개씩 · 15 mm 간격 · 부품당 9개',
+    'D. Ø7 관통 10 mm ×4 / 한 줄 · 4개 · 16 mm 간격 · 다른 구멍이 놓인 자리 1 · 부품당 4개',
+    'E. Ø10 관통 10 mm ×1 / 부품당 1개',
+  ];
+
+  it('572차 줄과 격자: 그 규격의 줄과 두 CSV에 모양 · 수 · 간격을 적고, 단위와 언어를 따른다', async () => {
+    how = 'answer';
+    await open(spaced());
+    await find();
+    expect(items()).toEqual(SPACED);
+    const spans = [...section()!.querySelectorAll('[role=listitem] span')].map((x) => plain(x.textContent)).filter((x) => /간격|자리/.test(x));
+    expect(spans).toEqual(['격자 3 × 4 · 30 × 25 mm 간격', '한 줄 · 5개 · 12 mm 간격', '빈 자리', '엇갈린 3줄 · 모두 8개 · 20 mm 간격 · 줄 사이 12 mm', '2줄 · 4~5개씩 · 15 mm 간격', '한 줄 · 4개 · 16 mm 간격', '다른 구멍이 놓인 자리']);
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => spans.map((x) => translate(x, lang))).filter((x) => /[가-힣]/.test(x))).toEqual([]);
+    expect(translate(spans[0]!, 'en')).toBe('Hole grid 3 × 4 · spacing 30 × 25 mm');
+    const csv = async (name: string): Promise<string[][]> => {
+      button(name, section()).click();
+      await settle();
+      return new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()).trim().split('\r\n').map((l) => l.split(','));
+    };
+    expect((await csv('구멍 표 CSV로 저장')).slice(1).map((r) => [r[0], ...r.slice(20, 27), r.at(-1)])).toEqual([
+      ['A', '구멍 격자; 한 줄', '3; 1', '4; 6', '12; 5', '25; 12', '30; ', '0; 1', ''],
+      ['B', '엇갈린 줄', '3', '', '8', '20', '12', '0', ''],
+      ['C', '한 줄; 한 줄', '1; 1', '5; 4', '5; 4', '15; 15', '', '0; 0', ''],
+      ['D', '한 줄', '1', '5', '4', '16', '', '0', '다른 구멍이 놓인 자리'],
+      ['E', '', '', '', '', '', '', '', ''],
+    ]);
+    // 자리마다 어느 줄 · 격자의 것인지: 규격마다 1부터
+    const seats = (await csv('구멍 자리 CSV로 저장')).slice(1).map((r) => `${r[0]!.replace(/\d+$/, '')} ${r[15]}`);
+    const count = new Map<string, number>();
+    for (const x of seats) count.set(x, (count.get(x) ?? 0) + 1);
+    expect(Object.fromEntries(count)).toEqual({ 'A 1': 12, 'A 2': 5, 'B 1': 8, 'C 1': 5, 'C 2': 4, 'D 1': 4, 'E ': 1 });
+    app.setDisplay({ unit: 'in' });
+    await settle();
+    expect(items()[0]).toBe('줄판 / A. Ø0.157 관통 0.394 in ×17 / 격자 3 × 4 · 1.181 × 0.984 in 간격 · 한 줄 · 5개 · 0.472 in 간격 · 빈 자리 1 · 부품당 17개');
+    expect((await csv('구멍 표 CSV로 저장'))[1]!.slice(24, 26)).toEqual(['0.984251968504; 0.472440944882', '1.18110236220; '].map((x) => x.replace('1.18110236220;', '1.1811023622;')));
+    app.setDisplay({ unit: 'file' });
+    await settle();
+  });
+
+  /** 구멍을 찾는 동안 바뀔 수 있는 것마다: 바꾸는 일 · 되돌리는 일 · 답이 온 뒤의 표. 다른 파일을 여는 것은 위의 「멈추기」 시험이 본다 */
+  const MEANWHILE: [string, () => void, () => void, readonly string[]][] = [
+    ['길이 단위', () => app.setDisplay({ unit: 'in' }), () => app.setDisplay({ unit: 'file' }), [SPACED[1]!.replace('Ø5', 'Ø0.197').replace('10 mm', '0.394 in').replace('20 mm', '0.787 in').replace('12 mm', '0.472 in')]],
+    ['보이는 부품', () => app.setItemsVisible([app.doc!.scene.meshes[0]!.id], false), () => app.setItemsVisible([app.doc!.scene.meshes[0]!.id], true), []],
+    ['보는 방향', () => app.viewerRef!.setCamera({ ...app.viewerRef!.getCamera(), yaw: 1.2, pitch: 0.3 }), () => {}, [SPACED[1]!]],
+    ['단면', () => app.setSectionAxis('x'), () => app.setSectionAxis(null), [SPACED[1]!]],
+  ];
+  it('572차: 찾는 동안 단위 · 보이는 부품 · 보는 방향 · 단면이 바뀌면, 답이 온 뒤의 표는 바뀐 것을 따른다', async () => {
+    const got: [string, string[]][] = [];
+    for (const [name, change, back] of MEANWHILE) {
+      button('결과 지우기', section()).click();
+      await settle();
+      how = 'hold';
+      await find();
+      change();
+      await settle();
+      made.at(-1)!.answer();
+      await settle();
+      got.push([name, items().slice(1, 2)]);
+      back();
+      await settle();
+    }
+    how = 'answer';
+    expect(got).toEqual(MEANWHILE.map(([name, , , want]) => [name, [...want]]));
+    expect(items()).toEqual(SPACED);
   });
 
   it('연 조립에 부품 파일을 더하면 카메라 · 숨김 · 고른 것 · 겉모습 · 측정 기록이 이어진다(번호가 밀린 그물도)', async () => {

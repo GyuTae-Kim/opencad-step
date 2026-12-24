@@ -16,7 +16,7 @@
  */
 
 import { shapeKind } from '../facekind';
-import type { Round } from './pitch';
+import type { Array3, Round } from './pitch';
 import { Points } from './points';
 
 export interface HoleShape {
@@ -85,6 +85,8 @@ export interface HoleResult {
   unread?: true;
   /** 571차: 같은 구멍이 고르게 놓인 원들(pitch.ts readHoles가 더한다. 없으면 없음) */
   rounds?: Round[];
+  /** 572차: 피치원에 들지 않은 같은 구멍이 고른 간격으로 늘어선 줄 · 격자들(없으면 없음) */
+  arrays?: Array3[];
 }
 
 /** 검사 워커(check.worker.ts) 메시지: 서로 다른 형상들을 보내면 progress(형상 수) → holes(보낸 차례대로). 오류는 간섭 검사와 같은 꼴 */
