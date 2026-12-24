@@ -6,6 +6,8 @@
  * - 글은 화면 언어와 상관없이 영어 화면의 구멍 표와 같은 낱말이다: 도면의 기본 글꼴(txt.shx)에 한글 · 한자 · 움라우트가 없어, 받는 CAD에서 물음표나 네모가 된다
  * - 꼬리표 자리: 용지에 뽑은 크기로 칸을 나눠 그림 선 · 중심선 · 치수 · 이미 놓은 글이 지나는 칸을 적어 두고, 구멍 둘레의 열여섯 방향을 가까운 데서부터 돌며 빈 자리를 찾는다. 구멍에서 떨어졌거나 다른
  *   구멍이 더 가까우면 지시선을 긋는다. 많은 것이 멀리 밀리면 글자를 줄여 처음부터 다시 놓는다. 놓지 못해 빼는 것은 없다
+ * - 573차: 지시선이 다른 구멍 · 다른 지시선 · 글을 지나면 어느 구멍의 꼬리표인지 모르므로, 다 놓은 뒤 그런 것만 골라 다시 놓는다(tidy). 그런 것이 없는 도면은 놓은 그대로라 글자까지 같다.
+ *   그래도 다른 구멍을 지나는 것이 남은 도면에서만(구멍이 겹겹이 에워쌌거나, 열린 쪽의 자리를 다른 꼬리표들이 차지한 것), 지시선마다 구멍 쪽 끝에 화살촉을 단다(지나가는 구멍과 가리키는 구멍이 갈린다)
  */
 import type { Bit, HoleNode, HoleRow, HoleSeat, HoleTable, V3 } from './holetable';
 import { arrayBits, endWord, holeBits, holeTable, pitchBits } from './holetable';
@@ -318,8 +320,84 @@ class Field {
     return this.cells(box, (i, j) => (this.rims.get((i + 2 ** 25) * 2 ** 26 + (j + 2 ** 25)) ?? owner) !== owner);
   }
 }
+/** 바구니의 크기(용지 mm) */
+const BIN = 8;
+/** 가까운 것만 찾는 바구니(용지 mm 좌표): 상자를 바구니의 반만큼 넓혀 닿는 데마다 번호를 적는다. 옮긴 것은 새 자리에 또 적기만 한다 — 묻는 쪽이 늘 지금 자리로 가린다 */
+class Bins {
+  private readonly bins = new Map<number, number[]>();
+  put(id: number, x0: number, y0: number, x1: number, y1: number): void {
+    for (let i = Math.floor(x0 / BIN - 0.5); i <= Math.floor(x1 / BIN + 0.5); i++)
+      for (let j = Math.floor(y0 / BIN - 0.5); j <= Math.floor(y1 / BIN + 0.5); j++) {
+        const key = (i + 2 ** 25) * 2 ** 26 + (j + 2 ** 25);
+        const had = this.bins.get(key);
+        if (!had) this.bins.set(key, [id]);
+        else if (had[had.length - 1] !== id) had.push(id);
+      }
+  }
+  /** 상자 곁에 있을 수 있는 것마다 */
+  around(x0: number, y0: number, x1: number, y1: number, visit: (id: number) => boolean | void): boolean {
+    for (let i = Math.floor(x0 / BIN); i <= Math.floor(x1 / BIN); i++) for (let j = Math.floor(y0 / BIN); j <= Math.floor(y1 / BIN); j++) for (const id of this.bins.get((i + 2 ** 25) * 2 ** 26 + (j + 2 ** 25)) ?? []) if (visit(id)) return true;
+    return false;
+  }
+  /** a에서 b까지 곁에 있을 수 있는 것마다(같은 것을 여러 번 부르기도 한다). visit이 true면 멈춘다 */
+  along(a: P2, b: P2, visit: (id: number) => boolean | void): boolean {
+    const n = Math.max(1, Math.ceil((Math.hypot(b[0] - a[0], b[1] - a[1]) / BIN) * 2));
+    let last = NaN;
+    for (let k = 0; k <= n; k++) {
+      const key = (Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / BIN) + 2 ** 25) * 2 ** 26 + (Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / BIN) + 2 ** 25);
+      if (key === last) continue;
+      last = key;
+      for (const id of this.bins.get(key) ?? []) if (visit(id)) return true;
+    }
+    return false;
+  }
+}
+/** 토막이 상자에 닿는지 */
+function enters(a: P2, b: P2, box: readonly number[]): boolean {
+  if ((a[0] < box[0]! && b[0] < box[0]!) || (a[0] > box[2]! && b[0] > box[2]!) || (a[1] < box[1]! && b[1] < box[1]!) || (a[1] > box[3]! && b[1] > box[3]!)) return false;
+  let [s, t] = [0, 1];
+  for (const k of [0, 1] as const) {
+    const v = b[k] - a[k];
+    if (Math.abs(v) < 1e-12) {
+      if (a[k] < box[k]! || a[k] > box[k + 2]!) return false;
+      continue;
+    }
+    const [p, q] = [(box[k]! - a[k]) / v, (box[k + 2]! - a[k]) / v];
+    s = Math.max(s, Math.min(p, q));
+    t = Math.min(t, Math.max(p, q));
+  }
+  return s <= t;
+}
+/** 점에서 토막까지 */
+function toward(p: P2, a: P2, b: P2): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+/** 두 토막이 서로 가로지르는지 */
+function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
+  if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) return false;
+  const side = (p: P2, q: P2, r: P2): number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+}
+type Box = readonly [number, number, number, number];
+/** 꼬리표 하나를 놓은 자리: 글의 가운데, 지시선이 있으면 글 쪽 끝(from)과 구멍 테두리(to) */
+type Put = { at: P2; from?: P2; to?: P2 };
+/** 놓아 볼 자리: 글 상자, 값, 이 뒤의 것들이 모두 이보다 비싼 값 */
+type Try = { x: Put; box: Box; cost: number; low: number };
 /** 놓아 보는 방향: 중심선을 피해 비스듬한 쪽 먼저 */
 const WAYS = [45, 135, -45, -135, 0, 180, 90, -90, 22.5, 157.5, -22.5, -157.5, 67.5, 112.5, -67.5, -112.5].map((d): P2 => [Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
+/** 다시 놓을 때 돌아보는 방향: 2.5도마다. fine은 구멍 가까이에서는 건너뛰는 것(5도 사이), axis는 중심선과 나란한 네 방향, side는 WAYS와 같은 차례(오른쪽 위 0, 왼쪽 위 1, 오른쪽 아래 2, 왼쪽 아래 3) */
+const FINE = Array.from({ length: 144 }, (_, k) => {
+  const dir: P2 = [Math.cos(((45 + 2.5 * k) * Math.PI) / 180), Math.sin(((45 + 2.5 * k) * Math.PI) / 180)];
+  return { dir, axis: k % 36 === 18, fine: k % 2 === 1, side: (dir[0] < 0 ? 1 : 0) + (dir[1] < 0 ? 2 : 0) };
+});
+/** 놓은 자리의 값(글자 높이의 배수인 거리에 더한다): 지시선을 그으면, 중심선과 나란하면, 다른 구멍을 스치면, 다른 구멍 하나를 지나면, 다른 지시선 · 글 하나와 만나면, side 하나마다(거리가 비슷하면 같은 쪽에 — 고른 격자의 꼬리표가 위아래로 흩어지지 않는다) */
+const [LED, AXIAL, GRAZE, THROUGH, MEET, SIDE] = [0.5, 2, 4, 60, 30, 0.05];
+/** 걸리는 것을 걷어 다시 놓기를 몇 번까지 할지 */
+const TURNS = 16;
+/** 다른 구멍에서 이만큼(용지 mm)은 떨어져 지나게 */
+const SPARE = 0.3;
 /** 구멍 테두리에서 글까지의 틈(글자 높이의 배수). 이 뒤로는 1.3배씩 */
 const GAPS = [0.6, 1, 1.6, 2.4, 3.4, 4.6, 6];
 
@@ -349,9 +427,8 @@ export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], t
   const back = (q: P2): P2 => [q[0] * paper + ox, q[1] * paper + oy];
   /** 원점 표시도 꼬리표처럼 글 자리를 찾는다 */
   const spots = [...views.map((v) => ({ text: '0,0', at: go(v.box), r: 1 })), ...views.flatMap((v) => v.spots.map((s) => ({ text: s.tag, at: go(s.at), r: s.r / paper })))];
-  type Put = { at: P2; from?: P2; to?: P2 };
-  /** 글자 높이 h로 모두 놓는다. 곁에 놓지 못한 것이 most보다 많으면 멀리 찾지 않고 그만둔다(null) */
-  const lay = (h: number, most: number): Put[] | null => {
+  /** 글자 높이 h의 바탕: 그림의 선 · 치수 글 · 구멍 테두리가 지나는 칸 */
+  const ground = (h: number): Field => {
     const field = new Field(h / 5);
     for (const s of art) {
       const pts = trail(s, field.cell * 2 * paper);
@@ -365,45 +442,268 @@ export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], t
         field.line(a, b, ART!, i);
       }
     });
+    return field;
+  };
+  const boxOf = (i: number, h: number, mid: P2): Box => {
+    const [w, t] = [(spots[i]!.text.length * h) / 2, h / 2];
+    return [mid[0] - w, mid[1] - t, mid[0] + w, mid[1] + t];
+  };
+  const keep = (field: Field, i: number, h: number, x: Put): Put => {
+    field.fill(boxOf(i, h, x.at), WRITING!);
+    if (x.from) field.line(x.from, x.to!, LEADER!);
+    return x;
+  };
+  /** i의 글을 (cx, cy) 쪽으로 테두리에서 gap만큼 떨어뜨려 놓을 수 있으면 그 자리. 지시선은 ok가 받아들이는 것만이고, closer가 참인 자리에는 지시선 없이 두지 않는다 */
+  const seat = (field: Field, i: number, h: number, [cx, cy]: P2, gap: number, ok: (to: P2, from: P2) => boolean, closer: (box: Box) => boolean = () => false): Put | null => {
+    const { at, r, text } = spots[i]!;
+    const [w, t] = [(text.length * h) / 2, h / 2];
+    const reach = Math.abs(cx) * w + Math.abs(cy) * t;
+    const mid: P2 = [at[0] + cx * (r + gap + reach), at[1] + cy * (r + gap + reach)];
+    const box: Box = [mid[0] - w, mid[1] - t, mid[0] + w, mid[1] + t];
+    const room = 0.25 * h;
+    if (!field.free([box[0]! - room, box[1]! - room, box[2]! + room, box[3]! + room])) return null;
+    const clear = Math.max(gap, room);
+    if (gap <= h && !field.foreign([box[0]! - clear, box[1]! - clear, box[2]! + clear, box[3]! + clear], i) && !closer(box)) return { at: mid };
+    if (gap < 0.8 * h) return null;
+    // 글 상자의 가장자리에서 구멍 테두리까지
+    const d: P2 = [at[0] - mid[0], at[1] - mid[1]];
+    const l = Math.hypot(...d);
+    const out = Math.min(Math.abs(d[0]) > 1e-9 ? ((w + room) * l) / Math.abs(d[0]) : Infinity, Math.abs(d[1]) > 1e-9 ? ((t + room) * l) / Math.abs(d[1]) : Infinity);
+    const from: P2 = [mid[0] + (d[0] * out) / l, mid[1] + (d[1] * out) / l];
+    const to: P2 = [at[0] - (d[0] * r) / l, at[1] - (d[1] * r) / l];
+    return ok(to, from) ? { at: mid, from, to } : null;
+  };
+  /** 글자 높이 h로 모두 놓는다. 곁에 놓지 못한 것이 most보다 많으면 멀리 찾지 않고 그만둔다(null) */
+  const lay = (h: number, most: number): Put[] | null => {
+    const field = ground(h);
     /** near면 GAPS 안에서만(없으면 null), 아니면 그 밖에서. 엄격한 돌기는 그림을 벗어나고도 한참 지나면 그만두고, 글을 지나는 지시선이라도 긋는다 */
-    const seek = ({ text, at, r }: (typeof spots)[number], i: number, near: boolean): Put | null => {
-      const [w, t] = [(text.length * h) / 2, h / 2];
+    const seek = (i: number, near: boolean): Put | null => {
       const last = GAPS[GAPS.length - 1]!;
       for (const strict of near ? [true] : [true, false])
-        for (let k = 0, gap = (near ? GAPS[0]! : last * 1.3) * h; near ? k < GAPS.length : !strict || gap <= 2000; k++, gap = near ? GAPS[k]! * h : gap * 1.3) {
+        for (let k = 0, gap = (near ? GAPS[0]! : last * 1.3) * h; near ? k < GAPS.length : !strict || gap <= 2000; k++, gap = near ? GAPS[k]! * h : gap * 1.3)
           for (const [i0, dir] of WAYS.entries()) {
-            // 0,0은 그림의 바깥쪽(왼쪽 아래)부터
-            const [cx, cy] = text === '0,0' ? [WAYS[(i0 + 3) % 16]![0], WAYS[(i0 + 3) % 16]![1]] : dir;
-            const reach = Math.abs(cx) * w + Math.abs(cy) * t;
-            const mid: P2 = [at[0] + cx * (r + gap + reach), at[1] + cy * (r + gap + reach)];
-            const box = [mid[0] - w, mid[1] - t, mid[0] + w, mid[1] + t];
-            const room = 0.25 * h;
-            if (!field.free([box[0]! - room, box[1]! - room, box[2]! + room, box[3]! + room])) continue;
-            const done = (x: Put): Put => {
-              field.fill(box, WRITING!);
-              if (x.from) field.line(x.from, x.to!, LEADER!);
-              return x;
-            };
-            const clear = Math.max(gap, room);
-            if (gap <= h && !field.foreign([box[0]! - clear, box[1]! - clear, box[2]! + clear, box[3]! + clear], i)) return done({ at: mid });
-            if (gap < 0.8 * h) continue;
-            // 글 상자의 가장자리에서 구멍 테두리까지
-            const d: P2 = [at[0] - mid[0], at[1] - mid[1]];
-            const l = Math.hypot(...d);
-            const out = Math.min(Math.abs(d[0]) > 1e-9 ? ((w + room) * l) / Math.abs(d[0]) : Infinity, Math.abs(d[1]) > 1e-9 ? ((t + room) * l) / Math.abs(d[1]) : Infinity);
-            const from: P2 = [mid[0] + (d[0] * out) / l, mid[1] + (d[1] * out) / l];
-            const to: P2 = [at[0] - (d[0] * r) / l, at[1] - (d[1] * r) / l];
-            // 구멍 쪽부터: 촘촘한 데서는 곁의 글에 곧 막힌다
-            if (strict && !field.open(to, from)) continue;
-            return done({ at: mid, from, to });
+            // 0,0은 그림의 바깥쪽(왼쪽 아래)부터. 지시선은 구멍 쪽부터 본다: 촘촘한 데서는 곁의 글에 곧 막힌다
+            const x = seat(field, i, h, spots[i]!.text === '0,0' ? WAYS[(i0 + 3) % 16]! : dir, gap, (to, from) => !strict || field.open(to, from));
+            if (x) return keep(field, i, h, x);
           }
-        }
       return null;
     };
     // 가까운 자리에 놓을 수 있는 것을 모두 놓은 뒤에 남은 것을 멀리
-    const put = spots.map((x, i) => seek(x, i, true));
+    const put = spots.map((_, i) => seek(i, true));
     if (put.filter((x) => !x).length > most) return null;
-    return put.map((x, i) => x ?? seek(spots[i]!, i, false)!);
+    return put.map((x, i) => x ?? seek(i, false)!);
+  };
+  const discs = new Bins();
+  spots.forEach(({ at: [x, y], r }, i) => discs.put(i, x - r, y - r, x + r, y + r));
+  /** i에서 나온 지시선이 spare보다 가까이 지나는 다른 구멍의 수. 시작점을 품은 구멍(가운데가 같은 큰 구멍 따위)은 그 안으로 더 들어갈 때만 */
+  const pierced = (i: number, to: P2, from: P2, spare = 0): number => {
+    const hit: number[] = [];
+    discs.along(to, from, (j) => {
+      const { at, r } = spots[j]!;
+      if (j !== i && toward(at, to, from) < Math.min(r + spare, Math.hypot(at[0] - to[0], at[1] - to[1])) - 1e-6 && !hit.includes(j)) hit.push(j);
+    });
+    return hit.length;
+  };
+  /** 글 상자에서 i의 테두리까지(상자가 구멍 안이면 음수) */
+  const away = (i: number, b: Box): number => {
+    const { at, r } = spots[i]!;
+    return Math.hypot(Math.max(b[0] - at[0], 0, at[0] - b[2]), Math.max(b[1] - at[1], 0, at[1] - b[3])) - r;
+  };
+  /** i의 글에 다른 구멍이 제 구멍만큼(spare까지 더 먼 것도) 가까운지: 지시선이 없으면 어느 구멍의 것인지 모른다. 원점의 0,0은 구멍의 꼬리표로 읽히지 않아 견주지 않는다 */
+  const nearer = (i: number, b: Box, spare: number): boolean => {
+    const own = away(i, b) + spare;
+    return i >= views.length && own > spare && discs.around(b[0] - own, b[1] - own, b[2] + own, b[3] + own, (j) => j !== i && j >= views.length && Math.abs(away(j, b)) < own);
+  };
+  /**
+   * 573차: 지시선이 다른 구멍 · 다른 지시선 · 글을 지나는 것(과 지시선이 없는데 다른 구멍이 제 구멍만큼 가까운 것)을 그러지 않는 자리로 옮긴다. 그런 것이 없으면 놓은 것을 그대로 돌려준다.
+   * 글자 높이는 바꾸지 않고, 이미 가장 멀리 놓인 꼬리표보다 멀리 두지 않는다.
+   * ① 걸리는 것을 모두 걷어 내고 가장 싸게 놓을 수 있는 것부터 다시 놓는다 ② 그래도 걸리는 것은 막고 선 꼬리표 셋까지를 저마다 빈 자리로 옮겨 본다(모두 더한 값이 줄 때만)
+   * 걸음 수: 걸리는 것 B개마다 놓아 볼 자리(방향 144 × 고리 — 방향마다 구멍 여섯을 지나면 그만 본다)의 상수 배이고, ①에서 다음 것을 고르는 데 B²의 아주 싼 비교가 든다. B는 구멍 수의 열에 하나쯤이다
+   */
+  const tidy = (put: Put[], h: number): Put[] => {
+    const now = put.map((x, i): Try | null => ({ x, box: boxOf(i, h, x.at), cost: 0, low: 0 }));
+    const room = 0.25 * h;
+    const tags = new Bins();
+    const add = (i: number, t: Try): void => {
+      now[i] = t;
+      tags.put(i, ...t.box);
+      const { from, to } = t.x;
+      if (from) tags.put(i, Math.min(from[0], to![0]), Math.min(from[1], to![1]), Math.max(from[0], to![0]), Math.max(from[1], to![1]));
+    };
+    now.forEach((t, i) => add(i, t!));
+    /** 이번 물음에서 이미 본 것(같은 것이 여러 바구니에 있다) */
+    const seen = new Uint32Array(put.length);
+    let asked = 0;
+    /** 놓인 것 가운데 이 자리와 부딪히는 것들. most보다 많으면 null */
+    const clash = (i: number, { x, box }: Try, most: number): number[] | null => {
+      const hit: number[] = [];
+      asked++;
+      const wide: Box = [box[0] - room, box[1] - room, box[2] + room, box[3] + room];
+      const ask = (j: number): boolean => {
+        if (seen[j] === asked) return false;
+        seen[j] = asked;
+        const o = now[j];
+        if (j === i || !o) return false;
+        const { box: b, x: y } = o;
+        if ((b[0] < wide[2] && wide[0] < b[2] && b[1] < wide[3] && wide[1] < b[3]) || (y.from && enters(y.from, y.to!, wide)) || (x.from && (enters(x.from, x.to!, b) || (y.from && crosses(x.from, x.to!, y.from, y.to!))))) hit.push(j);
+        return hit.length > most;
+      };
+      return tags.around(...wide, ask) || (x.from && tags.along(x.to!, x.from, ask)) ? null : hit;
+    };
+    /** i의 지시선이 만나는 다른 지시선 · 글의 수 */
+    const met = (i: number): number => {
+      const { from, to } = now[i]!.x;
+      let n = 0;
+      asked++;
+      if (from)
+        tags.along(to!, from, (j) => {
+          if (seen[j] === asked) return;
+          seen[j] = asked;
+          const o = now[j]!;
+          if (j !== i && ((o.x.from && crosses(from, to!, o.x.from, o.x.to!)) || enters(from, to!, o.box))) n++;
+        });
+      return n;
+    };
+    const price = (i: number, x: Put, box: Box): number => away(i, box) / h + (x.from ? LED + THROUGH * pierced(i, x.to!, x.from) : nearer(i, box, 0.1 * h) ? THROUGH : 0);
+    const wrong = (): number[] => now.flatMap((t, i) => ((t!.x.from ? pierced(i, t!.x.to!, t!.x.from) || met(i) : nearer(i, t!.box, 0.1 * h)) ? [i] : []));
+    let bad = wrong();
+    if (!bad.length) return put;
+    let cap = 6 * h;
+    now.forEach((t, i) => {
+      t!.cost = price(i, t!.x, t!.box);
+      cap = Math.max(cap, away(i, t!.box));
+    });
+    const field = ground(h);
+    const tries = new Map<number, { all: Try[]; late: Try[]; gap: number; dead: Uint8Array }>();
+    /** i를 놓아 볼 자리의 k째: 테두리에서 가까운 고리부터 달라고 할 때마다 셈하고, 다른 구멍을 지나는 것은 맨 뒤에 둔다 */
+    const choice = (i: number, k: number): Try | undefined => {
+      let q = tries.get(i);
+      if (!q) {
+        tries.set(i, (q = { all: [], late: [], gap: GAPS[0]! * h, dead: new Uint8Array(FINE.length) }));
+        // 제 구멍 안(가운데, 또는 중심선의 십자가 나눈 네 칸)에 글이 들면 그것도
+        const { at, r } = spots[i]!;
+        const [w, t] = [boxOf(i, h, at)[2] - at[0], h / 2];
+        if (i >= views.length)
+          for (const [x, y] of [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+            const [dx, dy] = [x * (w + 1.5 * room), y * (t + 1.5 * room)];
+            const box = boxOf(i, h, [at[0] + dx, at[1] + dy]);
+            if (Math.hypot(Math.abs(dx) + w, Math.abs(dy) + t) < r - room && field.free([box[0] - room, box[1] - room, box[2] + room, box[3] + room])) q.all.push({ x: { at: [at[0] + dx, at[1] + dy] }, box, cost: 1, low: 0 });
+          }
+      }
+      const { all, late, dead } = q;
+      while (all.length <= k && q.gap < Infinity) {
+        const { gap } = q;
+        if (gap > cap || dead.every((v) => v)) {
+          q.gap = Infinity;
+          late.sort((a, b) => a.cost - b.cost);
+          for (const t of late) all.push({ ...t, low: t.cost });
+          break;
+        }
+        q.gap *= 1.15;
+        const ring: Try[] = [];
+        FINE.forEach((f, n) => {
+          if (dead[n] || (f.fine && gap < 3 * h)) return;
+          const x = seat(field, i, h, f.dir, gap, (to, from) => field.open(to, from), (b) => nearer(i, b, 0.25 * h));
+          if (!x) return;
+          const box = boxOf(i, h, x.at);
+          const through = x.from ? pierced(i, x.to!, x.from) : 0;
+          // 같은 방향으로 더 멀리 가면 지나는 구멍이 줄지 않는다
+          if (through > 5) return void (dead[n] = 1);
+          const t: Try = { x, box, cost: away(i, box) / h + SIDE * f.side + (x.from ? LED + THROUGH * through + (f.axis ? AXIAL : 0) + GRAZE * (pierced(i, x.to!, x.from, SPARE) - through) : 0), low: gap / h };
+          (through ? late : ring).push(t);
+        });
+        ring.sort((a, b) => a.cost - b.cost);
+        for (const t of ring) all.push(t);
+      }
+      return all[k];
+    };
+    /** 값이 most보다 싼 것 가운데 아무것과도 부딪히지 않는 첫 자리(k째부터)와 그 번호 */
+    const vacant = (i: number, most: number, k = 0): [Try, number] | null => {
+      for (; ; k++) {
+        const t = choice(i, k);
+        if (!t || t.low >= most) return null;
+        if (t.cost < most && clash(i, t, 0)) return [t, k];
+      }
+    };
+    // 놓지 못한 것이 나오면 그것을 맨 앞에 세워 처음부터 다시(맨 앞에서도 못 놓으면 옛 자리에 둔다). 마지막 번에는 못 놓은 것만 옛 자리에 두고 끝까지 간다
+    const before = [...now];
+    let ahead: number[] = [];
+    const fixed = new Set<number>();
+    for (let turn = 1; ; turn++) {
+      for (const i of bad) if (!fixed.has(i)) now[i] = null;
+      let fail = -1;
+      /** i를 놓지 못했다: 여기서 그만두고 다시 할지 */
+      const miss = (i: number): boolean => {
+        if (turn < TURNS) fail = i;
+        else now[i] = before[i]!;
+        return turn < TURNS;
+      };
+      for (const i of ahead) {
+        const v = vacant(i, Infinity);
+        if (v) add(i, v[0]);
+        else if (miss(i)) break;
+      }
+      const queue = new Map<number, [Try, number]>();
+      const line = (i: number, k: number): boolean => {
+        const v = vacant(i, Infinity, k);
+        if (v) queue.set(i, v);
+        else queue.delete(i);
+        return !v && miss(i);
+      };
+      if (fail < 0) for (const i of bad) if (!ahead.includes(i) && !fixed.has(i) && line(i, 0)) break;
+      while (queue.size && fail < 0) {
+        let [pick, best] = [-1, [{ cost: Infinity }, 0] as unknown as [Try, number]];
+        for (const [i, v] of queue) if (v[0].cost < best[0].cost) [pick, best] = [i, v];
+        if (clash(pick, best[0], 0)) {
+          add(pick, best[0]);
+          queue.delete(pick);
+        } else line(pick, best[1] + 1);
+      }
+      if (fail < 0) break;
+      before.forEach((t, i) => (now[i] = t));
+      if (ahead[0] === fail) fixed.add(ahead.shift()!);
+      else ahead = [fail, ...ahead.filter((i) => i !== fail)];
+    }
+    for (let round = 0; round < 5 && (bad = wrong()).length; round++)
+      for (const i of bad) {
+        const was = now[i]!;
+        let least = was.cost + MEET * met(i);
+        let moves: [number, Try][] = [];
+        /** 옮겨 보는 횟수와, 저마다 옮기지 못한 횟수 */
+        let left = 200;
+        const stuck = new Map<number, number>();
+        now[i] = null;
+        for (let k = 0; ; k++) {
+          const t = choice(i, k);
+          if (!t || t.low >= least) break;
+          if (t.cost >= least) continue;
+          const block = clash(i, t, left > 0 ? 3 : 0);
+          if (!block || block.some((j) => (stuck.get(j) ?? 0) > 12)) continue;
+          if (block.length) left--;
+          const had = block.map((j) => now[j]!);
+          let total = t.cost;
+          const got: [number, Try][] = [[i, t]];
+          for (const j of block) now[j] = null;
+          add(i, t);
+          for (const [q, j] of block.entries()) {
+            const u = vacant(j, least - total + had[q]!.cost);
+            if (!u) {
+              total = Infinity;
+              stuck.set(j, (stuck.get(j) ?? 0) + 1);
+              break;
+            }
+            total += u[0].cost - had[q]!.cost;
+            got.push([j, u[0]]);
+            add(j, u[0]);
+          }
+          block.forEach((j, q) => (now[j] = had[q]!));
+          now[i] = null;
+          if (total < least) [least, moves] = [total, got];
+        }
+        now[i] = was;
+        for (const [j, t] of moves) add(j, t);
+      }
+    return now.map((t) => t!.x);
   };
   // 열에 하나보다 많이 멀리 밀리면 글자를 줄여 처음부터 다시
   let high = HEIGHTS[0]!;
@@ -412,10 +712,20 @@ export function holeSheet({ views }: Pick<Plan, 'views'>, art: readonly Seg[], t
     best = lay((high = h), k < HEIGHTS.length - 1 ? Math.max(2, spots.length / 10) : Infinity);
     if (best) break;
   }
+  best = tidy(best!, high);
   const out: Sheet = { words: [], lines: [], dots: views.map((v) => ({ c: [v.box[0]!, v.box[1]!], r: paper })) };
-  best!.forEach((x, i) => {
+  // 끝내 다른 구멍을 지나는 것이 남은 도면에서는 지시선마다 제 구멍의 테두리에 화살촉을 단다
+  const heads = best.some((x, i) => x.from && pierced(i, x.to!, x.from));
+  best.forEach((x, i) => {
     out.words.push({ at: back(x.at), h: high * paper, text: spots[i]!.text, mid: true });
-    if (x.from) out.lines.push([back(x.from), back(x.to!)]);
+    if (!x.from) return;
+    const [to, from] = [x.to!, x.from];
+    out.lines.push([back(from), back(to)]);
+    if (!heads) return;
+    const l = Math.hypot(from[0] - to[0], from[1] - to[1]);
+    const a = Math.min(high, l / 2) / l;
+    const [u, v] = [(from[0] - to[0]) * a, (from[1] - to[1]) * a];
+    for (const k of [0.25, -0.25]) out.lines.push([back(to), back([to[0] + u - v * k, to[1] + v + u * k])]);
   });
   return out;
 }
