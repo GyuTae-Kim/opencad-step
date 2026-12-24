@@ -124,6 +124,29 @@ describe('571차 피치원 찾기', () => {
     // 열아홉에서 가운데만 다른 구멍: 둘째 고리(여섯)도 격자의 것이다
     expect(rounds([...hex.filter(([x, y]) => Math.hypot(x - C[0], y - C[1]) > 1), hub(C, 5)])).toEqual([]);
   });
+
+  it('577차: 규격 둘이 번갈아 놓인 격자에서 이웃한 넷은 피치원이 아니다. 나란히 놓인 모터 자리는 그대로 피치원이다', () => {
+    const cells = (n: number, m: number, f: (i: number, j: number) => number, step = 8): Bore[] => Array.from({ length: n * m }, (_, k): Bore => [10 + step * (k % n), 10 + step * Math.floor(k / n), thru(f(k % n, Math.floor(k / n)))]);
+    const turn = (i: number, j: number): number => ((i + j) % 2 ? 1.5 : 2);
+    const between = (n: number): Bore[] => [...cells(n, n, () => 2, 14), ...cells(n - 1, n - 1, () => 1.5, 14).map(([x, y, p]): Bore => [x + 7, y + 7, p])];
+    const lattices: Record<string, Bore[]> = {
+      '번갈아 3 × 3': cells(3, 3, turn),
+      '번갈아 6 × 5': cells(6, 5, turn),
+      '줄마다 5 × 4': cells(5, 4, (_i, j) => (j % 2 ? 1.5 : 2)),
+      '넷 가운데 하나 4 × 4': cells(4, 4, (i, j) => (i % 2 && j % 2 ? 1.5 : 2)),
+      '칸 가운데 3 × 3': between(3),
+      '칸 가운데 4 × 4': between(4),
+    };
+    expect(Object.entries(lattices).flatMap(([name, l]) => rounds(l).map((r) => `${name}: ${r}`))).toEqual([]);
+    // 볼트 간격 31인 모터 자리: 몸통이 겨우 비켜 가는 42.3 간격, 볼트가 끝없이 이어져 보이는 62 간격, 옆에 번갈아 놓인 격자가 있을 때
+    const motor = (x: number, y: number): Bore[] => [...at([x, y], 31 * Math.SQRT1_2, even(4, 45), thru(1.5)), hub([x, y], 11)];
+    const four = '43.841 4/4';
+    expect([
+      rounds([...motor(30, 30), ...motor(72.3, 30)]),
+      rounds([0, 1, 2, 3, 4, 5].flatMap((k) => motor(30 + 62 * (k % 3), 30 + 62 * Math.floor(k / 3))), [220, 130]),
+      rounds([...motor(80, 60), ...cells(5, 5, turn)]),
+    ]).toEqual([[four, four], Array(6).fill(four), [four]]);
+  });
 });
 
 describe('571차 투영도의 피치원', () => {
