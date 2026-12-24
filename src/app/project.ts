@@ -64,8 +64,6 @@ const FIT = 1e-3;
 const SMOOTH = 0.01;
 /** 휜 토막의 처짐은 현의 이만큼보다 작다(20°로 나눈 원호는 0.044, 60°까지) */
 const BOW = 0.15;
-/** 평면의 휜 변에서 삼각형 밖으로 나갈 수 있는 만큼(그 변의 몫) */
-const RIM = 0.35;
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
@@ -778,13 +776,9 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       const [a, b, c] = [corner(x, t * 3), corner(x, t * 3 + 1), corner(x, t * 3 + 2)];
       const kind = kindOf(x, x.sh.faceOf[t]!);
       // 휜 면이나 휜 경계는 삼각형보다 조금 더 나간다
-      const long = [len(sub(a, b)), len(sub(b, c)), len(sub(c, a))];
-      const most = Math.max(long[0]!, long[1]!, long[2]!);
-      /** 휜 모서리에 놓인 가장 긴 변 */
-      const rim = long.reduce((m, l, k) => (l > m && x.sh.side[t * 3 + k]! >= 0 && names.edges[x.part.edges!.kinds[x.sh.edgeOf[x.sh.side[t * 3 + k]! >> 1]!]!] !== 'line' ? l : m), 0);
-      const round = !['plane', 'polygon', 'triangulated', 'unknown'].includes(kind);
-      // 평면은 휜 변 곁으로만 나간다(inside · leftOf — 옆으로 호의 ¼, 밖으로 BOW). 구멍이 많은 면의 긴 삼각형이 짧은 호 하나 때문에 제 길이만큼 넓어지면 점마다 수많은 상자를 보게 된다(578차)
-      const more = slack + tol + (round || rim ? Math.min(BOW * most, kind === 'plane' ? RIM * rim : Infinity) : 0);
+      const curved = !['plane', 'polygon', 'triangulated', 'unknown'].includes(kind) || [0, 1, 2].some((k) => x.sh.side[t * 3 + k]! >= 0 && names.edges[x.part.edges!.kinds[x.sh.edgeOf[x.sh.side[t * 3 + k]! >> 1]!]!] !== 'line');
+      // 휜 변이 짧아도 가장 긴 변의 몫만큼 넓힌다. 좁히면 가리는 답은 같아도, 다른 부품의 면(을 늘인 평면)을 뚫는 자리로 선을 나누는 데가 달라져 그린 선까지 달라진다(578차 검토)
+      const more = slack + tol + (curved ? BOW * Math.max(len(sub(a, b)), len(sub(b, c)), len(sub(c, a))) : 0);
       triBody[nt] = bi;
       triAt[nt] = t;
       const o = nt * 5;
