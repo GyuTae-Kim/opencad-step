@@ -44,7 +44,7 @@ afterEach(() => {
 // ───────────────────────── ① 칸 테두리 ─────────────────────────
 
 /** contrast.test.ts 189줄이 `--border-input`을 보는 선택자(거르기 칸은 감싼 .tree-search가 경계) */
-const BORDERED: Record<string, string> = { 'dlg-input': '.dlg-input', 'dlg-input cut-at': '.dlg-input', 'dlg-select': '.dlg-select', 'section-num': '.section-num', 'explode-num': '.explode-num', 'tree-filter': '.tree-search' };
+const BORDERED: Record<string, string> = { 'dlg-input': '.dlg-input', 'dlg-input cut-at': '.dlg-input', 'dlg-select': '.dlg-select', 'dlg-select cut-half': '.dlg-select', 'section-num': '.section-num', 'explode-num': '.explode-num', 'tree-filter': '.tree-search' };
 /** 경계가 칸을 알리는 꼴(범위 막대·파일·확인 칸 밖) */
 const TEXTISH = /^(?:text|number|url|search|email|tel|password)$/;
 
@@ -66,7 +66,7 @@ describe('496차 ① 입력 칸 테두리: 풀림 — 어김 아님(경계 토�
   it('src가 만드는 글·숫자·주소·찾기 칸과 고르기 칸은 모두 경계 토큰 선택자 다섯 안', () => {
     const got = fieldClasses();
     expect(got.filter((c) => !(c in BORDERED))).toEqual([]);
-    expect(got).toEqual(['dlg-input', 'dlg-input cut-at', 'dlg-select', 'explode-num', 'section-num', 'tree-filter']);
+    expect(got).toEqual(['dlg-input', 'dlg-input cut-at', 'dlg-select', 'dlg-select cut-half', 'explode-num', 'section-num', 'tree-filter']);
   });
 });
 

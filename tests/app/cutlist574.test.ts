@@ -306,6 +306,7 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
       ['목록에서 뺌', () => (app.doc!.cuts = []), () => (app.doc!.cuts = list)],
       ['차례', () => (app.doc!.cuts = [list[1]!, list[0]!]), () => (app.doc!.cuts = list)],
       ['이음(575차)', () => (app.doc!.cuts = [{ ...list[0]!, bend: { k: 0, turns: [{ at: 20, offset: 30 }] } }]), () => (app.doc!.cuts = list)],
+      ['반단면(578차)', () => (app.doc!.cuts = [{ ...list[0]!, half: { k: 0, side: 1 } }, list[1]!]), () => (app.doc!.cuts = list)],
       ['단면 옮김', () => cut('z', 3), () => app.setSectionAxis(null)],
       ['부품 숨김', () => app.viewerRef!.setItemVisible(id, false), () => app.viewerRef!.setItemVisible(id, true)],
       ['단위', () => app.setDisplay({ unit: 'in' }), () => app.setDisplay({ unit: 'file' })],
@@ -407,6 +408,44 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
     app.setSectionAxis(null);
   });
 
+  it('578차: 자른 모양이 대칭이면 반단면을 고를 수 있고, 아니면 받지 않고 까닭을 말한다. 겉모습만 다르면 온단면으로 넣고 저장 알림이 말한다', async () => {
+    app.doc!.cuts = undefined;
+    for (const [axis, at] of [['y', 20], ['x', 45], ['y', 10]] as const) {
+      await cut(axis, at);
+      await app.addCut();
+    }
+    await app.showCuts();
+    const how = (i: number): HTMLSelectElement => box()!.querySelectorAll<HTMLSelectElement>('.cut-half')[i]!;
+    const pick = (i: number, v: string): void => {
+      how(i).value = v;
+      how(i).dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const wrong = (): string | null => (box()!.querySelector<HTMLElement>('.dlg-error')!.hidden ? null : plain(box()!.querySelector('.dlg-error')!.textContent));
+    pick(0, 'right');
+    expect([app.doc!.cuts![0]!.half, how(0).value, document.activeElement === how(0), focus(), wrong()]).toEqual([{ k: 0, side: 1 }, 'right', true, '그리는 법: A–A', null]);
+    // Y = 10은 한쪽 구멍만 지난다
+    pick(2, 'left');
+    expect([app.doc!.cuts![2]!.half, how(2).value, wrong()]).toEqual([undefined, 'full', 'C–C: 자른 모양이 좌우로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.']);
+    // X = 45에서 잘린 것은 네모뿐이라 대칭이지만, 그 뒤의 기둥이 한쪽에 있다
+    pick(1, 'left');
+    expect([app.doc!.cuts![1]!.half, wrong()]).toEqual([{ k: 0, side: -1 }, null]);
+    // 반단면은 이웃한 단면과 잇지 않는다
+    press('위로 옮기기: C–C');
+    const joins = (): string[] => [...box()!.querySelectorAll('.cut-join')].map((b) => plain(b.closest('li')!.querySelector('b')!.textContent));
+    expect(joins()).toEqual([]);
+    pick(0, 'full');
+    expect([joins(), 'half' in app.doc!.cuts![0]!]).toEqual([['B–B'], false]);
+    pick(0, 'left');
+    close();
+    await run(() => app.saveProjection('third'));
+    const d = await dxf();
+    // A: 판의 반 30 × 10, B: 판에서 구멍 8을 뺀 것과 기둥, C: 온단면 40 × 10
+    expect([heads(d), d.hatches.map((h) => Math.round(h.area)).sort((a, b) => a - b)]).toEqual([['SECTION A-A', 'SECTION B-B', 'SECTION C-C'], [300, 400, 400, 520]]);
+    expect(said()).toContain('가운데 선의 한쪽만 자른 반단면: A–A. 다른 쪽은 자르지 않은 겉모습입니다.');
+    expect(said()).toContain('가운데 선의 양쪽 모양이 같지 않아 반단면 대신 온단면으로 넣었습니다: C–C.');
+    app.setSectionAxis(null);
+  });
+
   it('이름에 쓰지 않는 글자를 건너뛰고, 다 쓰면 두 글자로 이어진다', () => {
     expect(Array.from({ length: 20 }, (_, i) => cutName(i)).join('')).toBe('ABCDEFGHJKLMNPRTUVWY');
     expect([20, 39, 40, 419, 420].map(cutName)).toEqual(['AA', 'AY', 'BA', 'YY', 'AAA']);
@@ -427,11 +466,17 @@ describe('574차 실제 앱: 도면에 넣을 단면', () => {
     expect(list.length).toBeGreaterThan(24);
     list.push(...slant, '꺾는 자리를 읽지 못했습니다 — 수 하나를 쳐 넣으십시오.', '꺾는 자리의 차례가 뒤바뀝니다 — 이웃한 꺾는 자리 사이의 수를 쳐 넣으십시오.');
     close();
+    // 578차: 그리는 법과 받지 않는 까닭 셋
+    app.doc!.cuts = [{ normal: [1, 0, 0], offset: 10 }];
+    await app.showCuts();
+    const ways = box()!.querySelector<HTMLSelectElement>('.cut-half')!;
+    list.push(ways.getAttribute('aria-label')!, ...[...ways.options].map((o) => o.text), ...['가운데 선 위에 모서리가 있어 반단면으로 그리지 않습니다 — 거기에는 중심선만 그어 그 모서리가 도면에서 사라집니다.', ...['좌우로', '위아래로'].map((way) => `자른 모양이 ${way} 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.`)].map((t) => `A–A: ${t}`));
+    close();
     const done = { text: 'x', size: [1, 1] as [number, number], lines: [1, 0, 0] as [number, number, number], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
     list.push(
       barAdd().title, barAdd().getAttribute('aria-label')!, '도면에 더하기', '도면에 넣을 단면…', '도면에 넣을 단면 3개…', '도면에 넣을 단면에 더했습니다: A–A(모두 1개).', '내보내기의 투영도 DXF·PDF가 다른 그림과 한 장에 넣습니다.', '목록 보기', '도면에 이미 넣은 단면입니다: B–B.',
       '넣은 단면이 없습니다. 단면을 켜고 자를 자리를 맞춘 뒤 더하십시오.', '지금 켜 둔 단면은 도면에 넣을 단면에 더하지 않아 그리지 않았습니다.',
-      ...projectNote({ ...done, cuts: { on: ['A', 'B'], off: ['C'], loose: ['B'], plain: 1, open: 2, gap: 0.01, bent: ['A'], shut: ['A'], past: ['B'] } }, 'third', 2, 'mm').notes,
+      ...projectNote({ ...done, cuts: { on: ['A', 'B'], off: ['C'], loose: ['B'], plain: 1, open: 2, gap: 0.01, bent: ['A'], shut: ['A'], past: ['B'], half: ['A'], odd: ['B'], ridge: ['C'] } }, 'third', 2, 'mm').notes,
     );
     document.querySelector<HTMLButtonElement>('.toolbar [data-tool=image]')!.click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();

@@ -4,6 +4,7 @@
  * - 자르는 선은 단면마다 하나, 그 평면이 선으로 보이는 첫 그림(앞 · 위 · 오른쪽 차례)에 놓는다. 그런 그림이 없으면 이미 자리를 아는 단면도에, 거기도 없으면 단면도 제목 아래에 평면의 법선과 위치를 적는다
  * - 자르는 선의 두 끝은 그림의 상자 밖이다: 굵은 선, 직각으로 꺾은 보는 방향 화살표, 이름. 이미 놓은 것이나 그림과 겹치면 바깥으로 민다. 같은 쪽을 보는 나란한 단면은 화살표가 향한 쪽의 것부터 놓아,
  *   화살표가 옆 단면의 선을 지나지 않게 한다. 그쪽의 전체 치수는 표시보다 바깥에 놓는다
+ * - 반단면(578차)의 자르는 선은 자른 쪽 끝에서 가운데 선까지만 가고, 거기서 직각으로 꺾여 보는 사람 쪽으로 나온다. 나온 끝에는 굵은 선과 이름만 있고 화살표가 없다(보는 방향이 그 선과 겹친다)
  * - 단면도는 격자로 묶어 세 그림의 빈 귀(제3각법은 오른쪽 위, 제1각법은 왼쪽 아래) · 오른쪽 · 아래에 놓아 보고, 용지에 가장 크게 드는 것을 고른다
  * - 이름 · 화살표 · 글자의 크기와 자리는 스스로 정한 것이다(어느 규격의 본문도 읽지 못했다). 이름에 쓰지 않는 글자는 cutlist.ts
  */
@@ -51,6 +52,8 @@ export interface Slice {
   offset: number;
   /** 꺾인 단면(575차): way 쪽으로 가며 at에서 offset의 평면으로 옮긴다(at이 작은 것부터) */
   steps?: { way: readonly number[]; turns: readonly { at: number; offset: number }[] };
+  /** 반단면(578차): way의 자리 at에서 side 쪽만 자른다 */
+  half?: { way: readonly number[]; at: number; side: 1 | -1 };
 }
 /** 그림 하나: 틀 · 상자 · 치수를 놓을 쪽과 그 치수를 재는 점들(치수를 넣지 않으면 없다) */
 export interface Slot {
@@ -128,6 +131,8 @@ interface Trace {
   ends: [P2, P2];
   /** 꺾이는 점들(ends[0]에서 ends[1] 쪽으로) */
   bends: P2[];
+  /** 반단면: 보는 사람 쪽으로 나온 끝(ends의 몇 째) */
+  exit?: 0 | 1;
 }
 function traceOf({ X, Y, n }: ViewFrame, box: readonly number[], c: Slice): Trace | null {
   if (Math.abs(dot(c.n, n)) > EDGE_ON) return null;
@@ -176,6 +181,17 @@ function traceOf({ X, Y, n }: ViewFrame, box: readonly number[], c: Slice): Trac
   const o = foot(c.offset);
   const [lo, hi] = chord(o) ?? [0, 0];
   if (!(hi - lo > slack * 4)) return null;
+  if (c.half) {
+    // 가운데 선의 벽까지 선으로 보이는 그림에만
+    const { way, at, side } = c.half;
+    if (Math.abs(dot(way, n)) > EDGE_ON) return null;
+    const s = Math.sign(dot(way, X) * t[0] + dot(way, Y) * t[1]);
+    const turn = add(o, t, at * s);
+    // 귀에서 화살표의 반대쪽으로 상자를 나올 때까지
+    const out = [0, 1].reduce((m, k) => (Math.abs(arrow[k]!) < EDGE_ON ? m : Math.min(m, Math.max((turn[k]! - box[k]!) / arrow[k]!, (turn[k]! - box[k + 2]!) / arrow[k]!))), Infinity);
+    const from = add(turn, arrow, -Math.max(0, out));
+    return s * side > 0 ? { arrow, t, ends: [from, add(o, t, hi)], bends: [turn], exit: 0 } : { arrow, t, ends: [add(o, t, lo), from], bends: [turn], exit: 1 };
+  }
   return { arrow, t, ends: [add(o, t, lo), add(o, t, hi)], bends: [] };
 }
 
@@ -210,11 +226,14 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
       const { name, trace } = list[i]!;
       const { arrow } = trace;
       const half: P2 = [(NAME * name.length) / 2, NAME / 2];
-      const beside = half[0] * Math.abs(arrow[0]) + half[1] * Math.abs(arrow[1]) + 1;
-      const wide = ASIDE.flatMap((v) => [side0 * (beside + v), -side0 * (beside + v)]);
-      const shifts = shy.has(i) ? [...wide, 1, -1, 0] : [0, 1, -1, ...wide];
       ([-1, 1] as const).forEach((way, side) => {
-        const t: P2 = [trace.t[0] * way, trace.t[1] * way];
+        // 반단면의 나온 끝은 화살표의 반대쪽으로 뻗고 이름은 자르는 선의 방향으로 비킨다
+        const exit = trace.exit === side;
+        const t: P2 = exit ? [0 - arrow[0], 0 - arrow[1]] : [trace.t[0] * way, trace.t[1] * way];
+        const aside = exit ? trace.t : arrow;
+        const beside = half[0] * Math.abs(aside[0]) + half[1] * Math.abs(aside[1]) + 1;
+        const wide = ASIDE.flatMap((v) => [side0 * (beside + v), -side0 * (beside + v)]);
+        const shifts = shy.has(i) ? [...wide, 1, -1, 0] : [0, 1, -1, ...wide];
         const from = trace.ends[side]!;
         let best: { cost: number; end: End; with: number[]; put: () => void } | null = null;
         for (let level = 0; level < MOST + 3 * list.length; level++) {
@@ -226,8 +245,8 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
             const b = add(a, t, STROKE * paper);
             const tip = add(b, arrow, ARROW * paper);
             const neck = add(b, arrow, (ARROW - HEAD) * paper);
-            const mid = add(add(b, t, (1 + half[0] * Math.abs(t[0]) + half[1] * Math.abs(t[1])) * paper), arrow, shift * paper);
-            const solid = [bar(a, b, 0.35 * paper), bar(b, tip, 0.75 * paper)];
+            const mid = add(add(b, t, (1 + half[0] * Math.abs(t[0]) + half[1] * Math.abs(t[1])) * paper), aside, shift * paper);
+            const solid = exit ? [bar(a, b, 0.35 * paper)] : [bar(a, b, 0.35 * paper), bar(b, tip, 0.75 * paper)];
             const [word, line] = [square(mid, half[0] * paper, half[1] * paper), [from, a]];
             const [x0, y0, x1, y1] = around([...solid.flat(), ...word, ...line]);
             const end: End = { own: i, solid, word, line, box: [x0 - gap, y0 - gap, x1 + gap, y1 + gap] };
@@ -252,8 +271,8 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
               put: () => {
                 const m = marks[i]!;
                 m.line[side] = a;
-                m.strokes.push([a, b], [b, neck]);
-                m.tips.push([tip, add(neck, t, paper), add(neck, t, -paper)]);
+                m.strokes.push([a, b], ...(exit ? [] : [[b, neck] as [P2, P2]]));
+                if (!exit) m.tips.push([tip, add(neck, t, paper), add(neck, t, -paper)]);
                 m.words.push({ at: mid, h: NAME * paper, text: name, mid: true });
               },
             };
@@ -340,7 +359,8 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
     const own = kept.get(key) ?? marksOn(i, b, hosts[i]!, posts, paper);
     kept.set(key, own);
     marks.push(...own);
-    if (sides) b = [x0 - OVER * paper, y0 - OVER * paper, x1 + OVER * paper, y1 + OVER * paper];
+    // 중심선이 나온 만큼. 반단면의 가운데 선은 중심선을 넣지 않는 도면에도 있다
+    if (sides || cuts[i - base]?.half) b = [x0 - OVER * paper, y0 - OVER * paper, x1 + OVER * paper, y1 + OVER * paper];
     for (const m of own) b = both(b, around(markPoints(m)));
     if (sides && ends) {
       const reach = (d: number): number => (d / paper > OVER + 1e-9 ? Math.max(AWAY, d / paper + BEYOND) : AWAY);
@@ -355,6 +375,7 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
       const [way, at] = [(v: readonly number[]): string => v.map((x) => String(Number(x.toFixed(4)) + 0)).join(', '), (v: readonly number[]): string => v.map((x) => String(Number(x.toFixed(dec)) + 0)).join(', ')];
       lines.push([`PLANE NORMAL ${way(c.n)} AT ${at([c.offset, ...(c.steps?.turns ?? []).map((q) => q.offset)])}`, NOTE]);
       if (c.steps) lines.push([`OFFSET ALONG ${way(c.steps.way)} AT ${at(c.steps.turns.map((q) => q.at))}`, NOTE]);
+      if (c.half) lines.push([`HALF CUT TOWARD ${way(c.half.way.map((v) => v * c.half!.side))} FROM ${at([c.half.at * c.half.side])}`, NOTE]);
     }
     let y = b[3] + 2 * paper;
     for (const [text, h] of [...lines].reverse()) {

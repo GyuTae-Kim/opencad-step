@@ -134,7 +134,8 @@ describe('language URLs and UI presentation', () => {
       ['선 형상', 'zh-CN', /线形状/, /线型/],
       ['레이어', 'de', /Layer/, /Ebene|Schicht/],
       ['단면', 'en', /[Ss]ection/, /Cross/],
-      ['단면', 'de', /Schnitt/, /Querschnitt/],
+      // 578차: 온단면 · 반단면은 한 낱말이다(Vollschnitt · Halbschnitt)
+      ['단면', 'de', /Schnitt|(?:Voll|Halb)schnitt/, /Querschnitt/],
       ['단면', 'zh-CN', /剖/, /截面/],
       // 560차: 단면 성질(자른 자리의 넓이 · 모멘트)은 재료 역학의 단면이라 독일어 Querschnitt · 중국어 截面이다(위 셋은 보기를 자르는 단면 — STRENGTH 열쇠는 뺀다)
       ['단면 성질', 'en', /section properties/i, /Cross/],

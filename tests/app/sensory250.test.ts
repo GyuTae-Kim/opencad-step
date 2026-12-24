@@ -302,6 +302,21 @@ const SENSE: Sense[] = [
       ['단면도의 왼쪽에서 오른쪽으로 가며 평면을 바꿉니다. 꺾는 자리는 새로 고릅니다', 'view', '단면도에서 평면을 바꾸는 방향 — 화면 칸을 가리키지 않음'],
     ] as const
   ).map(([key, basis, why], i): Sense => ({ id: `E${i + 1}`, key, at: [['src/app/cutlist.ts', key]], mark: 'out', basis, why })),
+  // 578차: 반단면 — 단면도(도면의 그림)에서 어느 쪽 반을 자르는지와, 자른 모양의 대칭
+  ...(
+    [
+      ['반단면 — 오른쪽을 자름', 'view', 'cutlist'],
+      ['반단면 — 왼쪽을 자름', 'view', 'cutlist'],
+      ['반단면 — 위쪽을 자름', 'view', 'cutlist'],
+      ['반단면 — 아래쪽을 자름', 'view', 'cutlist'],
+      ['{0}: 가운데 선 위에 모서리가 있어 반단면으로 그리지 않습니다 — 거기에는 중심선만 그어 그 모서리가 도면에서 사라집니다.', 'view', 'cutlist'],
+      ['{0}: 자른 모양이 위아래로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.', 'shape', 'cutlist'],
+      ['{0}: 자른 모양이 좌우로 대칭이 아니라 반단면으로 그릴 수 없습니다 — 반만 그리면 나머지 반도 같은 모양으로 읽힙니다.', 'shape', 'cutlist'],
+      ['좌우나 위아래가 대칭인 부품은 반단면으로 바꾸면 가운데 선의 한쪽은 겉모습, 다른 쪽은 단면으로 그립니다. 저장할 때 겉모습까지 대칭인지 다시 보고, 아니면 온단면으로 넣고 알립니다.', 'shape', 'cutlist'],
+      ['가운데 선의 양쪽 모양이 같지 않아 반단면 대신 온단면으로 넣었습니다: {0}.', 'shape', 'projectrun'],
+      ['가운데 선 위에 모서리가 있어 반단면 대신 온단면으로 넣었습니다: {0}.', 'view', 'projectrun'],
+    ] as const
+  ).map(([key, basis, file], i): Sense => ({ id: `H${i + 1}`, key, at: [[`src/app/${file}.ts`, key.replace('{0}: ', '').replace(': {0}.', '')]], mark: 'out', basis, why: basis === 'shape' ? '부품을 자른 모양의 대칭 — 화면 칸을 가리키지 않음' : '도면의 단면도 안에서 자르는 쪽이나 가운데 선 — 화면 칸을 가리키지 않음' })),
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -316,7 +331,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 59줄(언어마다 같음, 575차 +5), 판정 수 통과 5·셈 밖 54·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 69줄(언어마다 같음, 575차 +5, 578차 +10), 판정 수 통과 5·셈 밖 64·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -324,11 +339,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(59);
+    expect(SENSE.length).toBe(69);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 54, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 64, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 5, region: 1, overlay: 1, shape: 23, mouse: 1, scene: 6, key: 2, view: 20 });
+    expect(bases).toEqual({ name: 5, region: 1, overlay: 1, shape: 27, mouse: 1, scene: 6, key: 2, view: 26 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -349,9 +364,9 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 47 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 55 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(47);
+    expect(hits.length).toBe(55);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);

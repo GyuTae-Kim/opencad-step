@@ -188,6 +188,9 @@ function ringsOf(P: readonly P2[], d: number, tol: number, hubs: readonly { p: P
   const piece = new Set<Ring>();
   const far = new Float64Array(n);
   const count = new Int32Array(2 * n + 4);
+  const [px, py] = [Float64Array.from(P, (p) => p[0]), Float64Array.from(P, (p) => p[1])];
+  /** 구멍마다 거리의 칸 */
+  const slot = new Int32Array(n);
   const own = hubs.map((h) => find(h.p, tol) !== undefined);
   const seats = new Near<number>(d / 4);
   hubs.forEach(({ p }, k) => seats.add(p[0], p[1], k));
@@ -198,23 +201,39 @@ function ringsOf(P: readonly P2[], d: number, tol: number, hubs: readonly { p: P
     if (own[k] && twin.get(kind)! > 1) continue;
     let most = 0;
     for (let i = 0; i < n; i++) {
-      const [x, y] = [P[i]![0] - c[0], P[i]![1] - c[1]];
+      const x = px[i]! - c[0];
+      const y = py[i]! - c[1];
       const r = (far[i] = Math.sqrt(x * x + y * y));
       if (r > most) most = r;
     }
     // 거리가 비슷한 것이 셋이 안 되는 칸은 차례를 세우지 않고 버린다
     const cell = Math.max(tol * 4, most / (2 * n));
     count.fill(0);
-    for (let i = 0; i < n; i++) count[Math.floor(far[i]! / cell) + 1]!++;
-    const some: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const k = Math.floor(far[i]! / cell) + 1;
-      if (count[k - 1]! + count[k]! + count[k + 1]! >= 3) some.push(i);
+    for (let i = 0; i < n; i++) count[(slot[i] = Math.floor(far[i]! / cell) + 1)]!++;
+    // 칸마다 먼저 놓고 그 안에서만 차례를 세운다: 거의 다 놓인 차례라 견줄 것이 적다. 한 칸에 몰렸으면 통째로
+    let [size, full] = [0, 0];
+    for (let k = 1, last = 0; k < count.length; k++) {
+      const own = count[k]!;
+      const keep = own && last + own + (count[k + 1] ?? 0) >= 3;
+      last = own;
+      full = Math.max(full, own);
+      count[k] = keep ? size : -1;
+      if (keep) size += own;
     }
-    some.sort((a, b) => far[a]! - far[b]!);
+    const some = new Array<number>(size);
+    for (let i = 0; i < n; i++) if (count[slot[i]!]! >= 0) some[count[slot[i]!]!++] = i;
+    if (full > 64) some.sort((a, b) => far[a]! - far[b]! || a - b);
+    else
+      for (let k = 1; k < size; k++) {
+        const i = some[k]!;
+        const r = far[i]!;
+        let s = k;
+        for (; s > 0 && far[some[s - 1]!]! > r; s--) some[s] = some[s - 1]!;
+        some[s] = i;
+      }
     for (let i = 0, j = 0; i < some.length; i = j) {
       for (j = i + 1; j < some.length && far[some[j]!]! - far[some[i]!]! <= 2 * tol; j++);
-      const got = j - i >= 3 ? spread(P, some.slice(i, j), c, tol) : null;
+      const got = j - i < 3 || uneven(px, py, some, i, j - i, c, far[some[i]!]!, tol) ? null : spread(P, some.slice(i, j), c, tol);
       if (!got) continue;
       const fit = got.on.length - Number(got.off >= 0);
       if (fit === got.m && got.off < 0 ? true : fit >= 5 && fit * 3 >= got.m * 2) {
@@ -243,6 +262,54 @@ function ringsOf(P: readonly P2[], d: number, tol: number, hubs: readonly { p: P
     for (const i of q.on) used.add(i);
     return true;
   });
+}
+
+/** 고르지 않은 것을 먼저 거르는 자리(한 묶음에 이만큼까지) */
+const FEW = 32;
+const turns = new Float64Array(FEW);
+/**
+ * ids의 from째부터 n개(중심 c에서 거리 r)가 고른 간격일 수 없는지(578차). 격자에서는 둥근 면마다 거리가 같은 것들이 수백 묶음 나오고 거의 모두 고르지 않은데, 그것마다 spread를 부르면 구멍이 수천 개일 때 십 초가 넘는다.
+ * spread가 해 볼 자리 수마다 처음 셋에서 재어, 옮겨 맞출 수 있는 만큼(허용 값의 두 배)을 더해도 벗어나는 것이 둘 나오면 그 자리 수는 아니다. 모두 아니면 참이고, 확실하지 않으면 거짓이라 spread가 가른다
+ */
+function uneven(px: Float64Array, py: Float64Array, ids: readonly number[], from: number, n: number, c: P2, r: number, tol: number): boolean {
+  if (n > FEW) return false;
+  for (let k = 0; k < n; k++) {
+    const i = ids[from + k]!;
+    const v = Math.atan2(py[i]! - c[1], px[i]! - c[0]);
+    let s = k;
+    for (; s > 0 && turns[s - 1]! > v; s--) turns[s] = turns[s - 1]!;
+    turns[s] = v;
+  }
+  const slack = ((2 * tol) / r) * (1 + 1e-6);
+  const far = 3 * slack + 1e-9;
+  /** 자리가 m이면 벗어난 것이 늘 둘 넘게 나오는지 */
+  const lost = (m: number): boolean => {
+    if (m < 3 || m > 1.5 * n + 1) return true;
+    const step = TURN / m;
+    if (step < 7 * slack) return false;
+    for (let s = 0; s < 3; s++) {
+      let out = 0;
+      for (let i = 0; i < n && out < 2; i++) {
+        const v = turns[i]! - turns[s]!;
+        if (Math.abs(v - step * Math.round(v / step)) > far) out++;
+      }
+      if (out < 2) return false;
+    }
+    return true;
+  };
+  // 셋과 넷은 모두 제자리에 있을 때만 받는다
+  if (!lost(n)) return false;
+  if (n < 5) return true;
+  if (!lost(n - 1) || !lost(n + 1)) return false;
+  // 가장 좁은 세 틈에서 읽은 자리 수
+  let [a, b, d] = [Infinity, Infinity, Infinity];
+  for (let k = 0; k < n; k++) {
+    const g = (k + 1 < n ? turns[k + 1]! : turns[0]! + TURN) - turns[k]!;
+    if (g < a) [a, b, d] = [g, a, b];
+    else if (g < b) [b, d] = [g, b];
+    else if (g < d) d = g;
+  }
+  return lost(Math.round(TURN / a)) && lost(Math.round(TURN / b)) && lost(Math.round(TURN / d));
 }
 
 /** 중심 c에서 거리가 같은 것들(ids)이 고른 간격인지: 자리 수는 모두 찬 것과, 가장 좁은 세 틈(하나가 벗어나도 틈 둘만 어긋난다)에서 */
