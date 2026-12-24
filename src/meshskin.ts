@@ -1056,10 +1056,7 @@ export function diffSkins(a: Skin, b: Skin, moves: readonly M4[]): SkinDiff {
       spot.gap = Math.max(spot.gap, x.gap);
     }
     if (parts.every((x) => x.back)) spot.back = true;
-    // 두 겉이 엇갈리는 선 곁은 가는 띠로 덮여 있어(폭이 허용 거리 ÷ 만나는 각의 사인) 그만큼은 이어 준다. 그림일 뿐이라 자리 크기의 1%까지
-    const box = [0, 1, 2].map((k) => spot.old.reduce((m, q) => q.reduce(([a, b], v) => [Math.min(a!, v[k]!), Math.max(b!, v[k]!)], m), [Infinity, -Infinity]));
-    if (spot.old.length) spot.rim = rimOf(spot.old, Math.min(30 * eps, Math.max(2 * eps, Math.hypot(...box.map(([a, b]) => b! - a!)) / 100)));
-    if (!spot.rim.length) spot.rim = rimOf(spot.old, eps);
+    spot.rim = spotRim(spot.old, eps);
     out.spots.push(spot);
   }
   out.spots.sort((x, y) => y.gap - x.gap);
@@ -1069,6 +1066,14 @@ const size = (s: Skin): number => {
   const b = s.tree.box;
   return Math.hypot(b[3]! - b[0]!, b[4]! - b[1]!, b[5]! - b[2]!);
 };
+/** 달라진 자리를 이루는 조각들의 바깥 테두리. eps는 견준 허용 거리(두 겉의 tol 가운데 큰 것) */
+export function spotRim(polys: readonly V3[][], eps: number): V3[][] {
+  if (!polys.length) return [];
+  // 두 겉이 엇갈리는 선 곁은 가는 띠로 덮여 있어(폭이 허용 거리 ÷ 만나는 각의 사인) 그만큼은 이어 준다. 그림일 뿐이라 자리 크기의 1%까지
+  const box = [0, 1, 2].map((k) => polys.reduce((m, q) => q.reduce(([a, b], v) => [Math.min(a!, v[k]!), Math.max(b!, v[k]!)], m), [Infinity, -Infinity]));
+  const rim = rimOf(polys, Math.min(30 * eps, Math.max(2 * eps, Math.hypot(...box.map(([a, b]) => b! - a!)) / 100)));
+  return rim.length ? rim : rimOf(polys, eps);
+}
 /**
  * 조각들을 합친 것의 바깥 테두리. 이웃한 조각도 저마다 다르게 잘려 한쪽 변의 가운데에 다른 쪽의 꼭짓점이 온다 —
  * 변을 그 위에(h 안에) 놓인 점마다 나눈 뒤, 거꾸로 지나는 짝이 없는 토막만 이어 낸다

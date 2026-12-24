@@ -99,8 +99,8 @@ const CALLS: Record<string, Record<string, number>> = {
     toast: 2,
   },
   [EXPT]: { enterDistance: 1, importFile: 1 },
-  // 567차: 고른 줄의 달라진 면을 묻기와 차이 CSV(V36)
-  'src/app/compareview.ts': { ask: 1, save: 1 },
+  // 567차: 고른 줄의 달라진 면을 묻기와 차이 CSV(V36). 570차: 차이 보고서 PDF(V37)
+  'src/app/compareview.ts': { ask: 1, paper: 1, save: 1 },
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 파일을 넣거나 다시 변환할 때 차례 돌리기(Q1 — 돌고 있으면 돌려보냄)
   'src/convert/queue.ts': { pump: 2 },
 };
@@ -160,6 +160,8 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
     [APP, /this\.stopDrawing\?\.\(\);\s*const job = x\.runProjection\(/],
     ['src/app/projectrun.ts', /stop = \(\) => end\(\(\) => resolve\(null\)\);/],
   ]],
+  // 570차: 만드는 동안에는 시작 단추가 빠지고, 다시 불려도 버린다
+  ['V37', '차이 보고서 PDF로 저장 — 만드는 동안 다시 불러도 한 번만', ['깃발'], [['src/app/compareview.ts', /if \(this\.making\) return;/], ['src/app/compareview.ts', /r && !making \? start : null,/]]],
   // 567차: 달라진 면을 셈하는 동안 다시 누르면 버린다. 같은 줄을 다시 물어도 물음은 한 번이다
   ['V36', '견준 차이 CSV로 저장 — 달라진 면을 기다리는 동안 다시 눌러도 한 번만 저장', ['깃발'], [
     ['src/app/compareview.ts', /if \(this\.saving\) return;\s*this\.saving = true;/],
@@ -194,7 +196,7 @@ const FIXES: [id: string, what: string, proof: [file: string, re: RegExp][]][] =
 ];
 
 describe('259차: 연타·재진입 감사 표', () => {
-  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 44(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2·565차 +2)·app.ts 밖 여섯(분해 도구 둘·STEP STL 변환 쪽 차례 둘·567차 견주기 둘)', () => {
+  it('`void this.<일>(` 자리가 파일·이름마다 표와 같다(표 밖 새 자리면 실패) — app.ts 44(274차 +1·283차 +1·462차 −1·파일 주소로 열기 +2·공유용 HTML +1·위챗 +2·551차 +1·553차 +1·555차 +1·556차 +2·558차 +1·559차 +1·562차 +2·565차 +2)·app.ts 밖 일곱(분해 도구 둘·STEP STL 변환 쪽 차례 둘·567차 견주기 둘·570차 하나)', () => {
     const got: Record<string, Record<string, number>> = {};
     for (const [f, t] of SRC) {
       for (const m of t.matchAll(/void this\.([a-zA-Z]+)\(/g)) {

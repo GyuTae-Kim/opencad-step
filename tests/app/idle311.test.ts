@@ -100,6 +100,8 @@ const SITES: Site[] = [
   { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, start: '구멍 번호를 켠 동안 카메라 바뀜', stop: '한 번(앞 것을 지움)·번호 끄기·결과 지우기', idle: '한 번', proof: [/if \(!st\?\.tags\) return;\s*clearTimeout\(st\.timer\);\s*st\.timer = window\.setTimeout\(redraw, 160\);/] },
   // 562차: 투영도 저장마다 0.4초 시계 하나(오래 걸리면 진행 알림) — 끝나거나 멈추면 지운다
   { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, start: '투영도 저장 — 0.4초 뒤 진행 알림', stop: '한 번(울림)·셈 끝·멈추기(end의 clearTimeout)', idle: '한 번', proof: [/const timer = setTimeout\(\(\) => \{/, /off = true;\s*clearTimeout\(timer\);/] },
+  // 570차: 차이 보고서의 글자를 25개 그릴 때마다 한 번 쉼 — 저장할 때만 돌고 글자가 끝나면 그친다
+  { id: 'T24', file: 'src/app/comparepaper.ts', kind: 'setTimeout', n: 1, start: '차이 보고서 — 글자를 그리는 사이 쉼', stop: '한 번(글자가 끝나면 그침)', idle: '한 번', proof: [/new Promise\(\(ok\) => setTimeout\(ok\)\);/] },
 ];
 
 /** 311차 고침 줄(F1 — sectionbar.ts place) */
@@ -109,7 +111,7 @@ const F1_OLD = /const w = v\?\.canvas\.clientWidth \?\? 0;/;
 // ───────────────────────── 1부: 소스 글 ─────────────────────────
 
 describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길', () => {
-  it('rAF 12·setTimeout 22(STEP STL 변환 쪽·규격 부품 CAD 쪽 하나씩 더함, 491차 문맥 10초 안내 하나, 560차 구멍 번호 하나, 562차 투영도 하나)·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
+  it('rAF 12·setTimeout 23(STEP STL 변환 쪽·규격 부품 CAD 쪽 하나씩 더함, 491차 문맥 10초 안내 하나, 560차 구멍 번호 하나, 562차 투영도 하나, 570차 차이 보고서 하나)·requestIdleCallback 1이 표(SITES)와 파일마다 같고 setInterval 0, 자리마다 멈춤 길 근거가 있으며 가만히 있을 때 스스로 다시 거는 자리는 「일 중 되풀이」 넷과 「하루 한 번」(374차 — 시작 화면 최근 문서 0시) 하나뿐', () => {
     const off: string[] = [];
     for (const kind of ['requestAnimationFrame', 'setTimeout', 'requestIdleCallback'] as const) {
       const want: Record<string, number> = {};

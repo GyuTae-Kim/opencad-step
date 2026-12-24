@@ -6,10 +6,12 @@
 import type { Mesh3d } from 'opencad-viewer3d/types';
 import { type ChangedPair, compareParts, type CompareResult, type CompareRow, type Side, skinDiff, unitMm } from '../compareparts';
 import { diffFaces, type FaceDiff, type FaceLine, type FaceRef, sameFaces } from '../facediff';
-import { addScaled, invert, mul, type M4, scaleTranslation, transformPoint, type V3 } from '../math';
-import { creaseLines, type SkinDiff, type Spot } from '../meshskin';
+import { addScaled, identity, invert, mul, type M4, scaleTranslation, transformPoint, type V3 } from '../math';
+import { creaseLines, type SkinDiff, type Spot, spotRim } from '../meshskin';
 import { OUTSIDE, TRUNCATED_WARNING, UNREAD } from '../messages';
-import type { MassPropsJob } from '../scene';
+import type { FaceSurfaceSet, MassPropsJob, StepMeta } from '../scene';
+import { skinOf } from '../shapesame';
+import { drawRow, faceLoops, type Held, moveHeld, type Rim, type RowPicture } from './comparedraw';
 import { parseStepFile } from './job';
 import { emptyReason, errorText, sceneHasGeometry } from './protocol';
 
@@ -29,6 +31,8 @@ export interface CompareRequest {
 export interface DetailRequest {
   id: number;
   row: number;
+  /** 570차: 달라진 면 대신 그 줄의 그림(comparedraw.ts)을 */
+  draw?: true;
 }
 /**
  * 달라진 것 한 줄(facediff.ts FaceLine): 면은 지금 문서의 [그물 id, 면 번호], 앞 판의 면은 테두리 점선.
@@ -88,6 +92,8 @@ export type CompareResponse =
   | { id: number; type: 'done'; result: CompareDone }
   /** 묻지 않은 것은 없다. 셈하다 실패했으면 fail */
   | { id: number; type: 'detail'; row: number; detail?: RowDetail; fail?: string }
+  /** 그릴 선이 없으면 picture가 null */
+  | { id: number; type: 'picture'; row: number; picture?: RowPicture | null; fail?: string }
   /** side: 읽지 못한 파일 */
   | { id: number; type: 'error'; message: string; side?: 'old' | 'now'; detail?: string };
 
@@ -102,18 +108,23 @@ export class ReadFailed extends Error {
   }
 }
 
-/** 파일 둘을 읽고 견준다. keep은 모양이 바뀐 줄의 달라진 면을 셈하는 길을 받는다 — 그 부품들의 형상만 쥔다(파일을 다시 읽지 않는다) */
-export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fraction: number, stage: string) => void = () => {}, keep: (detail: (row: number) => RowDetail) => void = () => {}): Promise<CompareDone> {
+/** 파일 둘을 읽고 견준다. keep은 모양이 바뀐 줄의 달라진 면을 셈하는 길과 줄마다의 그림을 그리는 길을 받는다 — 줄에 든 부품의 형상만 쥔다(파일을 다시 읽지 않는다) */
+export async function compareFiles(
+  req: Omit<CompareRequest, 'id'>,
+  onStep: (fraction: number, stage: string) => void = () => {},
+  keep: (detail: (row: number) => RowDetail, picture: (row: number) => RowPicture | null) => void = () => {},
+): Promise<CompareDone> {
   const cut: boolean[] = [];
-  const read = async (side: 'old' | 'now', from: number, stage: string): Promise<Side> => {
+  const read = async (side: 'old' | 'now', from: number, stage: string): Promise<Side & { surfs: FaceSurfaceSet | null }> => {
     try {
       let job: MassPropsJob | null = null;
+      let surfs: FaceSurfaceSet | null = null;
       const file = req[side];
       onStep(from, stage);
-      const { scene } = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, pmiSplit: true }, (j) => (job = j));
+      const { scene } = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, pmiSplit: true }, (j) => (job = j), (s) => (surfs = s));
       if (!sceneHasGeometry(scene)) throw new ReadFailed(side, '그릴 형상(B-rep·삼각형)을 찾지 못했습니다.', emptyReason(scene));
       cut.push(!!scene.warnings?.some((w) => w === TRUNCATED_WARNING || w.startsWith(OUTSIDE) || w.startsWith(UNREAD) || /^조립 (자리가|깊이가) /.test(w)));
-      return { scene, jobs: (job as MassPropsJob | null)?.sources() ?? new Map() };
+      return { scene, jobs: (job as MassPropsJob | null)?.sources() ?? new Map(), surfs };
     } catch (e) {
       throw e instanceof ReadFailed ? e : new ReadFailed(side, errorText(e));
     }
@@ -132,12 +143,99 @@ export async function compareFiles(req: Omit<CompareRequest, 'id'>, onStep: (fra
     if (!(e instanceof RangeError)) throw e;
   }
   const { rows, same, total, shift } = r;
-  if (pairs.size) {
+  if (rows.length) {
     const mm = unitMm(now.scene.units);
-    keep((row) => rowDetail(rows[row]!, pairs.get(rows[row]!)!, mm, origin));
+    const [a, b] = [holder(old, scaling(unitMm(old.scene.units), r.toNow)), holder(now, scaling(mm))];
+    const held = rows.map((x) => {
+      const { old: o, now: n } = r.first.get(x)!;
+      // 모양과 자리가 같은 줄은 지금 것만 그린다
+      return { old: x.kind === 'spec' || x.kind === 'renamed' ? null : a(o), now: b(n) };
+    });
+    keep((row) => rowDetail(rows[row]!, pairs.get(rows[row]!)!, mm, origin), (row) => rowPicture(rows[row]!, held[row]!, pairs.get(rows[row]!)));
   }
   return { rows, same, total, ...(shift ? { shift } : {}), units: [old.scene.units, now.scene.units], origin, ...(layers ? { layers } : {}), ...(cut.some(Boolean) ? { partial: true } : {}) };
 }
+
+const scaling = (k: number, then?: M4): M4 => {
+  const S = Float64Array.of(k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1);
+  return then ? mul(then, S) : S;
+};
+/** 그물 · 선 id들 → 그림에 쓸 형상. base는 그 장면의 좌표 → 지금 문서의 mm */
+function holder({ scene, surfs }: Side & { surfs: FaceSurfaceSet | null }, base: M4): (ids: readonly string[]) => Held | null {
+  const meta = scene.meta as unknown as StepMeta;
+  const at = new Map(scene.meshes.map((m, i) => [m.id, i]));
+  const lines = new Map(scene.lines.map((l) => [l.id, l]));
+  const names = { faces: meta.faceKinds ?? [], edges: meta.edgeKinds ?? [] };
+  return (ids) => {
+    const held: Held = { parts: [], names, wires: [] };
+    for (const id of ids) {
+      const i = at.get(id);
+      const l = lines.get(id);
+      if (l) {
+        const w = new Float64Array(l.positions.length);
+        const o = l.origin ?? [0, 0, 0];
+        for (let k = 0; k + 2 < w.length; k += 3) w.set(transformPoint(base, [l.positions[k]! + o[0], l.positions[k + 1]! + o[1], l.positions[k + 2]! + o[2]]), k);
+        held.wires.push(w);
+      }
+      if (i === undefined) continue;
+      const mesh = scene.meshes[i]!;
+      const t = meta.meshFaceTable?.[i] ?? -1;
+      const own = surfs?.tables[t];
+      held.parts.push({
+        mesh: { ...mesh, matrix: mul(base, mesh.matrix ?? identity()) },
+        faces: meta.faceTables?.[t] ?? null,
+        edges: meta.edgeTables?.[meta.meshEdgeTable?.[i] ?? -1] ?? null,
+        ...(own ? { surf: (f: number) => (own.surfs[f] ? { surf: own.surfs[f], k: own.k, origin: own.origin } : null) } : {}),
+      });
+    }
+    return held.parts.length || held.wires.length ? held : null;
+  };
+}
+
+/** 줄 하나의 그림: 놓인 것 가운데 하나. 달라진 면의 번호는 화면 목록의 차례다(치수 · 색 · 속성의 줄 다음에 달라진 면) */
+export function rowPicture(row: CompareRow, { old, now }: { old: Held | null; now: Held | null }, pairs?: readonly ChangedPair[]): RowPicture | null {
+  const rims: { old: Rim[]; now: Rim[] } = { old: [], now: [] };
+  /** 그 부품에 없는 면들이면 null. 온 공이나 고리(O링)의 면은 있어도 테두리가 없다 */
+  const loops = (held: Held | null, refs: readonly (readonly [string, number])[]): V3[][] | null => {
+    const got = (held?.parts ?? []).flatMap(({ mesh, faces }) => {
+      const own = refs.flatMap(([id, f]) => (id === mesh.id ? [f] : []));
+      return own.length && faces ? [faceLoops(mesh, faces.triStart, own)] : [];
+    });
+    return got.length ? got.flat() : null;
+  };
+  const add = (key: 'old' | 'now', no: number, l: V3[][] | null): void => void (l && rims[key].push({ no, loops: l }));
+  const spec = row.spec ?? [];
+  spec.forEach((l, j) => add('now', j + 1, loops(now, l.now)));
+  const p = pairs?.[0];
+  if (p && old && !row.mirror && !p.a.shape.lost && !p.b.shape.lost) {
+    // 앞 판을 견주며 겹쳐 놓은 자리로
+    const seat = (T: M4): void => void (old = moveHeld(old!, mul(mul(p.b.pose, T), invert(p.a.pose)!)));
+    if (p.a.shape.skin || p.b.shape.skin) {
+      const d = skinDiff(p);
+      if (d && !d.why) {
+        seat(d.T);
+        const tol = Math.max(...[p.a, p.b].map((x) => skinOf(x.shape)!.tol));
+        const put = (l: V3[][]): V3[][] | null => (l.length ? l.map((q) => q.map((v) => transformPoint(p.b.pose, v))) : null);
+        d.spots.forEach((s, j) => {
+          add('old', spec.length + j + 1, put(s.rim));
+          add('now', spec.length + j + 1, put(spotRim(s.now, tol)));
+        });
+      }
+    } else {
+      const d = faceDiff(p);
+      if (!d.why) {
+        seat(d.T);
+        d.lines.forEach((l, j) => {
+          add('old', spec.length + j + 1, loops(old, l.old.map(([b, f]) => [p.a.ids[b]!, f])));
+          add('now', spec.length + j + 1, loops(now, l.now.map(([b, f]) => [p.b.ids[b]!, f])));
+        });
+      }
+    }
+  }
+  return drawRow({ old, now }, rims);
+}
+/** 짝의 달라진 면(한 번만 셈한다) */
+const faceDiff = (p: ChangedPair): FaceDiff => (p.diff ??= diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose))));
 
 /** 줄들의 상자 가운데(장면 단위) */
 function middle(rows: readonly CompareRow[], mm: number): V3 {
@@ -157,8 +255,7 @@ export function rowDetail(row: Pick<CompareRow, 'mirror'>, pairs: readonly Chang
   if (row.mirror) return none('mirror');
   if (a.shape.lost || b.shape.lost) return none('lost');
   if (a.shape.skin || b.shape.skin) return skinDetail(pairs, mm, origin);
-  const diff = (p: ChangedPair): FaceDiff => p.diff ?? diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose)));
-  const first = diff(pairs[0]!);
+  const first = faceDiff(pairs[0]!);
   if (first.why) return none(first.why);
   const like = (x: FaceLine, y: FaceLine): boolean =>
     x.what === y.what && x.op === y.op && x.notes.join() === y.notes.join() && x.was.length === y.was.length && x.was.every((w, i) => w.name === y.was[i]!.name && Math.abs(w.a - y.was[i]!.a) + Math.abs(w.b - y.was[i]!.b) < 0.02) && Math.abs((x.move ?? 0) - (y.move ?? 0)) < 0.02;
@@ -166,7 +263,7 @@ export function rowDetail(row: Pick<CompareRow, 'mirror'>, pairs: readonly Chang
   for (const p of pairs) {
     // 같은 형상을 저마다 적은 파일(자리를 좌표에 바로 적음)은 면 차례까지 같을 때가 많다
     const same = p.b.shape === b.shape || sameFaces(b.shape, p.b.shape, mul(p.b.rep, invert(b.rep)!));
-    const d = same ? first : diff(p);
+    const d = same ? first : faceDiff(p);
     const left = new Set(lines);
     for (const x of d.lines) {
       const to = [...left].find(({ l }) => l === x || like(l, x)) ?? lines[lines.push({ l: x, at: [] }) - 1]!;

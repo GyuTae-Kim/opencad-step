@@ -213,14 +213,16 @@ const ROWS: Row[] = [
   // 566차: 앞 판과 견주기 — 단계가 바뀔 때와 끝날 때만 상태 줄에, 오갈 때 차례를 「3 / 12」 칸에(같은 글이면 다시 쓰지 않음)
   {
     id: 'L11',
-    what: '견주기 탭의 상태 줄(role=status — 읽는 단계 · 결과, 방금 실패했을 때만 role=alert)과 오가는 줄의 차례 칸(role=status)',
+    // 570차: 차이 보고서를 만드는 중(시작할 때 한 번 — 나아간 수는 숨겨 읽지 않고 진행 막대의 값으로)
+    what: '견주기 탭의 상태 줄(role=status — 읽는 단계 · 결과, 방금 실패했을 때만 role=alert)과 오가는 줄의 차례 칸(role=status), 차이 보고서를 만드는 중(role=status)',
     kind: '결과',
     heard: 'status',
-    sites: { ['src/app/compareview.ts role']: 2, ['src/app/compareview.ts text']: 2 },
+    sites: { ['src/app/compareview.ts role']: 3, ['src/app/compareview.ts text']: 3 },
     proof: [
       ['src/app/compareview.ts', /if \(p && p\.dataset\.stage !== stage\) \{\n\s*p\.dataset\.stage = stage;\n\s*p\.textContent = stage;/],
       ['src/app/compareview.ts', /if \(count\.dataset\.at !== now\) count\.textContent = count\.dataset\.at = now;/],
       ['src/app/compareview.ts', /role: failed \? this\.fresh && 'alert' : 'status'/],
+      ['src/app/compareview.ts', /class: 'cmp-making', role: 'status' \}, h\('span', \{\}, '차이 보고서를 만드는 중'\), ' ', h\('span', \{ class: 'cmp-made', 'aria-hidden': 'true' \}/],
     ],
   },
   {
@@ -380,10 +382,10 @@ const ROWS: Row[] = [
   },
   {
     id: 'N18',
-    what: '견주기 목록(「보일 것」 상자의 결과 — 바로 아래)과 지금 차이의 세부(오가는 단추 바로 뒤 — 차례는 L11, 고른 부품은 아래 띠 L6이 알림)',
+    what: '견주기 목록(「보일 것」 상자의 결과 — 바로 아래)과 지금 차이의 세부(오가는 단추 바로 뒤 — 차례는 L11, 고른 부품은 아래 띠 L6이 알림), 단추 줄(570차 — 만드는 중은 L11)',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/compareview.ts children']: 2 },
+    sites: { ['src/app/compareview.ts children']: 3 },
     proof: [['src/app/compareview.ts', /h\('span', \{ class: 'cmp-at', role: 'status' \}\), h\('div', \{ class: 'cmp-here' \}\)/]],
   },
   {
@@ -494,7 +496,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 560차: 단면 성질 — 셈한 넓이 알림(L2 — say)과 막대 단추의 그림(N16 — html) 85 → 87
   // 562차: 투영도 진행 알림의 백분율(N5 — text) 87 → 88
   // 566차: 앞 판과 견주기(L11 — role 2·text 2, N18 — children 2) 88 → 94·표 36 → 38
-  it('src의 상태 글 쓰는 꼴 여섯 94자리가 파일·꼴마다 표 38줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 14·같은 글을 다른 칸이 5·둔 것 1·셈 밖 18', () => {
+  it('src의 상태 글 쓰는 꼴 여섯 97자리가 파일·꼴마다 표 38줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 14·같은 글을 다른 칸이 5·둔 것 1·셈 밖 18', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -505,7 +507,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([38, 94]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([38, 97]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
@@ -545,16 +547,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 560차: 단면이 지나는 보이는 부품이 없음(timing243 I3)을 더해 96 → 97(띄우는 자리 93 + 넘기는 자리 4)
   // 562차: 투영도의 진행 · 워커를 받지 못함 · 만들지 못함 · 그릴 부품이 없음(timing243 A10·A2·E3·W7)을 더해 97 → 101(띄우는 자리 97 + 넘기는 자리 4)
   // 566차: 견주기 조각을 받지 못함 · 견주기 끝 · 견주지 못함(timing243 A2·I4)을 더해 101 → 104(띄우는 자리 100 + 넘기는 자리 4)
-  // 567차: 저장 앞에 달라진 면을 찾는 중(timing243 I4)을 더해 104 → 105(띄우는 자리 101 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 105(띄우는 자리 101 + 넘기는 자리 4)', () => {
+  // 567차: 저장 앞에 달라진 면을 찾는 중(timing243 I4)을 더해 104 → 105(띄우는 자리 101 + 넘기는 자리 4). 570차: 차이 보고서를 만들지 못함(timing243 I4) 105 → 106(102 + 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 106(띄우는 자리 102 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(105);
+    expect(n).toBe(106);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([25, 101, 22, 79]);');
+    expect(t243).toContain('.toEqual([25, 102, 22, 80]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

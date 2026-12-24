@@ -8,6 +8,8 @@ export interface PdfPath {
   dash: number[];
   phase: number;
   gray: number;
+  /** 회색이 아니면(570차) */
+  rgb?: number[];
   curves: number;
 }
 /** 글 하나. at은 기준선의 왼쪽, h는 대문자 높이, wide는 글자를 좁힌 비율(1 = 그대로), up이면 세로 */
@@ -17,7 +19,12 @@ export interface PdfText {
   h: number;
   wide: number;
   up: boolean;
+  /** 딴 윤곽선의 글꼴로 적은 글자의 수(570차) */
+  drawn: number;
+  gray: number;
 }
+/** Type 3 글꼴: 글자 번호 → 유니코드와 너비 */
+type Fonts = Map<string, { s: string; w: number }[] | null>;
 export interface PdfPage {
   w: number;
   h: number;
@@ -56,6 +63,36 @@ export function readPdf(text: string): Pdf {
     return text.slice(at + `${n} 0 obj\n`.length, text.indexOf('\nendobj\n', at));
   };
   for (let n = 1; n < count; n++) object(n);
+  const stream = (n: number): string => {
+    const o = object(n);
+    const [head, size] = /^<< \/Length (\d+) >>\nstream\n/.exec(o)!;
+    const body = o.slice(head.length, -'\nendstream'.length);
+    must(o.endsWith('\nendstream') && body.length === Number(size), '내용의 길이');
+    return body;
+  };
+  const known = new Map<number, { s: string; w: number }[] | null>();
+  /** 글꼴 하나. Helvetica면 null, Type 3면 글자마다 너비 · 그림 · 유니코드가 맞는지 보고 표를 낸다 */
+  const read = (n: number): { s: string; w: number }[] | null => {
+    if (known.has(n)) return known.get(n)!;
+    const o = object(n);
+    let out: { s: string; w: number }[] | null = null;
+    if (o.includes('/BaseFont /Helvetica')) must(o.includes('/WinAnsiEncoding'), '글꼴');
+    else {
+      must(o.includes('/Subtype /Type3') && o.includes('/FontMatrix [0.001 0 0 0.001 0 0]') && o.includes('/FirstChar 1 '), '딴 글꼴');
+      const widths = /\/Widths \[([^\]]*)\]/.exec(o)![1]!.split(' ').map(Number);
+      const names = /\/Differences \[1 ([^\]]*)\]/.exec(o)![1]!.split(' ');
+      const procs = new Map([.../\/CharProcs << (.*?) >>/.exec(o)![1]!.matchAll(/(\/g\d+) (\d+) 0 R/g)].map((m) => [m[1]!, Number(m[2])]));
+      const table = new Map([...stream(ref(o, 'ToUnicode')).matchAll(/^<([\da-f]{2})> <((?:[\da-f]{4})+)>$/gm)].map((m) => [parseInt(m[1]!, 16), m[2]!.match(/.{4}/g)!.map((x) => String.fromCharCode(parseInt(x, 16))).join('')]));
+      must(widths.length < 256 && names.length === widths.length && procs.size === widths.length && table.size === widths.length && Number(/\/LastChar (\d+)/.exec(o)![1]) === widths.length, '딴 글꼴의 글자 수');
+      out = [{ s: '', w: 0 }, ...widths.map((w, i) => {
+        const [first, ...rest] = stream(procs.get(names[i]!)!).split('\n');
+        must(first!.startsWith(`${w} 0 `) && first!.endsWith(' d1') && (!rest.length || rest.at(-1) === 'f*'), `글자 ${i + 1}의 그림`);
+        return { s: table.get(i + 1)!, w };
+      })];
+    }
+    known.set(n, out);
+    return out;
+  };
   const ref = (o: string, key: string): number => Number(new RegExp(`/${key} (\\d+) 0 R`).exec(o)?.[1]);
   const trailer = table.slice(table.indexOf('trailer'));
   must(Number(/\/Size (\d+)/.exec(trailer)![1]) === count, '개수');
@@ -71,37 +108,40 @@ export function readPdf(text: string): Pdf {
     pages: kids.map((n) => {
       const page = object(n);
       const [, w, h] = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(page)!;
-      const font = object(Number(/\/F1 (\d+) 0 R/.exec(page)![1]));
-      must(font.includes('/BaseFont /Helvetica') && font.includes('/WinAnsiEncoding'), '글꼴');
-      const stream = object(ref(page, 'Contents'));
-      const [head, size] = /^<< \/Length (\d+) >>\nstream\n/.exec(stream)!;
-      const body = stream.slice(head.length, -'\nendstream'.length);
-      must(stream.endsWith('\nendstream') && body.length === Number(size), '내용의 길이');
-      return { w: Number(w) * MM, h: Number(h) * MM, marks: marks(body) };
+      const fonts: Fonts = new Map();
+      for (const [, name, at] of page.matchAll(/\/(F\d+) (\d+) 0 R/g)) fonts.set(`/${name}`, read(Number(at)));
+      must(fonts.has('/F1') && fonts.get('/F1') === null, '글꼴');
+      return { w: Number(w) * MM, h: Number(h) * MM, marks: marks(stream(ref(page, 'Contents')), fonts) };
     }),
   };
 }
 
-function marks(body: string): PdfPage['marks'] {
+function marks(body: string, fonts: Fonts): PdfPage['marks'] {
   const out: PdfPage['marks'] = [];
-  const pen = { width: 1, dash: [] as number[], phase: 0, gray: 0 };
-  let ink = 0;
+  const pen: { width: number; dash: number[]; phase: number; gray: number | number[] } = { width: 1, dash: [], phase: 0, gray: 0 };
+  let ink: number | number[] = 0;
   let k = 1;
+  /** 옮긴 만큼과 갈무리한 것들 */
+  let [ox, oy] = [0, 0];
+  const kept: [number, number, number][] = [];
   let args: (number | number[] | string)[] = [];
   let at: P2[][] = [];
   let curves = 0;
-  let word = { h: 0, wide: 1, up: false, at: [0, 0] as P2, text: '' };
+  let word: PdfText = { h: 0, wide: 1, up: false, at: [0, 0], text: '', drawn: 0, gray: 0 };
+  let font: { s: string; w: number }[] | null = null;
   const n = (i: number): number => {
     if (typeof args[i] !== 'number' || !Number.isFinite(args[i])) throw new Error(`PDF: 수가 아님 ${args.join(' ')}`);
     return args[i];
   };
+  const p = (i: number): P2 => [ox + n(i) * k, oy + n(i + 1) * k];
   const last = (): P2 => at[at.length - 1]!.at(-1)!;
   const done = (fill: boolean): void => {
-    if (!at.length || (fill ? ink : pen.gray) === 1) throw new Error('PDF: 빈 길');
-    out.push({ at, fill, curves, ...pen, gray: fill ? ink : pen.gray });
+    const tint = fill ? ink : pen.gray;
+    if (!at.length || tint === 1) throw new Error('PDF: 빈 길');
+    out.push({ at, fill, curves, ...pen, gray: typeof tint === 'number' ? tint : tint[0]! * 0.299 + tint[1]! * 0.587 + tint[2]! * 0.114, ...(typeof tint === 'number' ? {} : { rgb: tint }) });
     [at, curves] = [[], 0];
   };
-  for (const [token] of body.matchAll(/\((?:\\.|[^\\()])*\)|\[[^\]]*\]|\/?[^\s[\]()]+/g)) {
+  for (const [token] of body.matchAll(/\((?:\\.|[^\\()])*\)|\[[^\]]*\]|<[\da-f]*>|\/?[^\s[\]()<>]+/g)) {
     if (/^[-+\d.]/.test(token)) {
       if (!/^-?\d+(\.\d+)?$/.test(token)) throw new Error(`PDF: 수의 꼴 ${token}`);
       args.push(Number(token));
@@ -109,19 +149,27 @@ function marks(body: string): PdfPage['marks'] {
     }
     if (token[0] === '[') args.push(token.slice(1, -1).split(' ').filter(Boolean).map(Number));
     else if (token[0] === '(') args.push(token.slice(1, -1).replace(/\\(\d{3}|.)/g, (_, c: string) => (c.length > 1 ? String.fromCharCode(parseInt(c, 8)) : c)));
+    else if (token[0] === '<') args.push(token.slice(1, -1));
     else if (token[0] === '/') args.push(token);
     else {
-      if (token === 'cm') {
+      if (token === 'q') kept.push([k, ox, oy]);
+      else if (token === 'Q') [k, ox, oy] = kept.pop()!;
+      else if (token === 'cm' && kept.length) {
+        if (n(0) !== 1 || n(1) || n(2) || n(3) !== 1) throw new Error('PDF: 그림의 자리');
+        [ox, oy] = [ox + n(4) * k, oy + n(5) * k];
+      } else if (token === 'cm') {
         k = n(0) * MM;
         if (n(3) !== n(0) || [1, 2, 4, 5].some((i) => n(i))) throw new Error('PDF: 늘리기');
       } else if (token === 'w') pen.width = n(0) * k;
       else if (token === 'd') [pen.dash, pen.phase] = [args[0] as number[], n(1)];
       else if (token === 'G') pen.gray = n(0);
       else if (token === 'g') ink = n(0);
-      else if (token === 'm') at.push([[n(0) * k, n(1) * k]]);
-      else if (token === 'l') at[at.length - 1]!.push([n(0) * k, n(1) * k]);
+      else if (token === 'RG') pen.gray = [n(0), n(1), n(2)];
+      else if (token === 'rg') ink = [n(0), n(1), n(2)];
+      else if (token === 'm') at.push([p(0)]);
+      else if (token === 'l') at[at.length - 1]!.push(p(0));
       else if (token === 'c') {
-        const [a, b, c, d] = [last(), [n(0) * k, n(1) * k], [n(2) * k, n(3) * k], [n(4) * k, n(5) * k]] as P2[];
+        const [a, b, c, d] = [last(), p(0), p(2), p(4)];
         for (let i = 1; i <= STEPS; i++) {
           const t = i / STEPS;
           const s = 1 - t;
@@ -131,15 +179,31 @@ function marks(body: string): PdfPage['marks'] {
       } else if (token === 'h') at[at.length - 1]!.push(at[at.length - 1]![0]!);
       else if (token === 'S') done(false);
       else if (token === 'f*') done(true);
-      else if (token === 'BT') word = { h: 0, wide: 1, up: false, at: [0, 0], text: '' };
-      else if (token === 'Tf') word.h = n(1) * CAP * k;
+      else if (token === 'BT') word = { h: 0, wide: 1, up: false, at: [0, 0], text: '', drawn: 0, gray: typeof ink === 'number' ? ink : 0.5 };
+      else if (token === 'Tf') {
+        if (!fonts.has(args[0] as string)) throw new Error(`PDF: 없는 글꼴 ${args[0]}`);
+        font = fonts.get(args[0] as string)!;
+        if (word.h && word.h !== n(1) * CAP * k) throw new Error('PDF: 한 글의 크기가 갈림');
+        word.h = n(1) * CAP * k;
+      }
       else if (token === 'Tz') word.wide = n(0) / 100;
       else if (token === 'Tm') {
         const m = [0, 1, 2, 3].map(n).join(' ');
         if (m !== '1 0 0 1' && m !== '0 1 -1 0') throw new Error(`PDF: 글의 방향 ${m}`);
         word.up = m !== '1 0 0 1';
-        word.at = [n(4) * k, n(5) * k];
-      } else if (token === 'Tj') word.text = args[0] as string;
+        word.at = p(4);
+      } else if (token === 'Tj') {
+        const s = args[0] as string;
+        if (!font) word.text += s;
+        for (const x of font ? s.match(/../g)! : []) {
+          const g = font![parseInt(x, 16)];
+          if (!g) throw new Error(`PDF: 없는 글자 ${x}`);
+          word.text += g.s;
+          word.drawn++;
+        }
+      } else if (token === 'TJ') {
+        if ((args[0] as number[]).length !== 1) throw new Error('PDF: 글자 사이');
+      }
       else if (token === 'ET') out.push(word);
       else if (token !== 'J' && token !== 'j') throw new Error(`PDF: 모르는 명령 ${token}`);
       args = [];

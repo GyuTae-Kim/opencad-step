@@ -51,6 +51,7 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
   ['src/app/compareview.ts', "role: failed ? this.fresh && 'alert' : 'status'", '앞 판과 견주기 실패 줄(끝난 때만 — 566차)', 'alert', '「다른 파일 고르기…」·「견주기 끄기」', '지킴 — 하던 일 실패'],
   ['src/app/compareview.ts', "host.toast(['견주지 못했습니다:', ...this.failed], 'error', 9000)", '앞 판과 견주기 실패(탭을 보지 않을 때 — 566차)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
   ['src/app/compareview.ts', "host.toast(['앞 판과 견주기:', ...this.summary()], 'info', 9000)", '앞 판과 견주기 끝(탭을 보지 않을 때 — 566차)', 'polite', '✕·시간', '지킴 — 진척은 알림 밖'],
+  ['src/app/compareview.ts', "`파일로 내보내지 못했습니다: ${failReason(e)}`, 'error', 9000)", '차이 보고서를 만들지 못함(570차)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
   ['src/app/panelview.ts', "role: fresh && 'alert'", '간섭 검사 실패 줄(워커 알림 때만)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
   ['src/app/app.ts', 'this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`)', '다시 삼각화 끝', 'polite', '✕·시간', '지킴'],
   // 445차: 고른 것이 이 문서에서 풀리지 않은 링크('missing')는 고른 것을 뺀 안내 — 같은 알림 자리·같은 급함
@@ -79,7 +80,7 @@ const FOCUS: Record<string, [number, string]> = {
   'src/app/explodetool.ts': [1, '분해 숫자 칸 바로 가기(사용자)'],
   'src/app/fulltext.ts': [1, '「전체 값 보기」를 누른 자리에 연 글 칸(사용자 — 512차)'],
   'src/app/holesview.ts': [1, '구멍 표를 갈아 끼우거나 빠질 때 그 안 초점만 같은 차례 단추 · 도구 단추로(557차)'],
-  'src/app/compareview.ts': [1, '누른 단추가 탭과 함께 사라질 때 패널 본문 안(또는 고르기 창이 닫혀 놓친) 초점만 새 탭으로(566차)'],
+  'src/app/compareview.ts': [3, '누른 단추가 탭과 함께 사라질 때 패널 본문 안(또는 고르기 창이 닫혀 놓친) 초점만 새 탭으로(566차) · 차이 보고서를 시작하고 끝낼 때 그 단추 줄 안에 있던 초점만 바뀐 단추로(570차)'],
   'src/app/sectionview.ts': [1, '단면 성질 묶음을 다시 그릴 때 그 안 초점만 같은 차례 칸으로(560차)'],
   'src/app/panelview.ts': [2, '긴 목록 「N줄 더 보기」를 누른 뒤 새로 보인 첫 줄(사용자 — 511차)·간섭 쌍 목록 ↑↓(사용자 — 548차)'],
 };
@@ -96,7 +97,7 @@ describe('328차 소스 글: 뒤에서 뜨는 알림 자리(가)·(다), 스스�
     const src = readdirSync(join(ROOT, 'src/app')).filter((f) => f.endsWith('.ts'));
     for (const f of src) if (/assertive/.test(codeOf(read(`src/app/${f}`)))) bad.push(`src/app/${f}: assertive — 데이터를 잃는 일만 긴급(role=alert 알림)`);
     const n = (u: Urgency) => BACKGROUND.filter(([, , , x]) => x === u).length;
-    expect([bad, n('polite'), n('alert')], bad.join('\n')).toEqual([[], 11, 6]);
+    expect([bad, n('polite'), n('alert')], bad.join('\n')).toEqual([[], 11, 7]);
   });
 
   it('스스로 초점을 주는 자리 수가 파일마다 표(FOCUS)와 같다 — 새 자리는 뒤에서 끝난 일이 부르는지 판정해 표에', () => {

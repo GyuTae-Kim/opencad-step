@@ -8,6 +8,7 @@ import type { Fmt } from './display';
 import { h } from './dom';
 import { fmtCount } from './format';
 import { clipText, fileSpan } from './ftext';
+import type { Bit } from './pdftext';
 import { densityText, semanticLabel } from './viewerkit';
 
 const PMI = '치수·공차 바뀜';
@@ -76,6 +77,26 @@ export function specNodes(l: SpecLine, f: Fmt, dot = false): (Node | string)[] {
     ]),
   ];
   return [h('b', {}, ui('span', s.ko), ...(s.name ? [' ', fileSpan(s.name)] : [])), ...bits.flatMap((b, i) => [i && dot ? ' · ' : ' ', h('small', {}, ...b)])];
+}
+
+/** 종이에 적을 조각들(570차 — comparepdf.ts): 화면의 줄과 같은 말을 한 문장으로. label은 화면 언어로 옮기는 함수 */
+export function specBits(l: SpecLine, f: Fmt, label: (ko: string) => string): Bit[] {
+  const s = said(l, f);
+  const value = (v: string): Bit[] => {
+    const rgb = l.what === 'color' && /^#[\da-f]{6}/i.test(v) ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16) / 255) : null;
+    return [...(rgb ? [{ rgb: rgb as [number, number, number] }] : []), v ? clipText(v) : label('없음')];
+  };
+  const bits: Bit[][] = [
+    [`${label(s.ko)}${s.name ? ` ${clipText(s.name)}` : ''}`],
+    ...s.more.map((t) => [label(t)]),
+    ...s.was.map(({ ko, a, b }): Bit[] => [
+      ...(ko ? [`${label(ko)}${a === undefined && b === undefined ? '' : ' '}`] : []),
+      ...(a === undefined ? [] : value(a)),
+      ...(a !== undefined && b !== undefined ? [' → '] : []),
+      ...(b === undefined ? [] : value(b)),
+    ]),
+  ];
+  return bits.flatMap((x, i) => (i ? [' · ', ...x] : x));
 }
 
 /** 목록 아래의 설명 */

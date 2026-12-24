@@ -168,6 +168,15 @@ function span(s: Seg): number {
   return pts.slice(1).reduce((n, p, i) => n + far(pts[i]!, p), 0);
 }
 
+/** 원점을 기준으로 k배 한 뒤 by만큼 옮긴 토막 */
+export function zoom(s: Seg, k: number, by: P2): Seg {
+  const go = (p: readonly number[]): P2 => [by[0] + p[0]! * k, by[1] + p[1]! * k];
+  if (s.kind === 'line') return { kind: 'line', a: go(s.a), b: go(s.b) };
+  if (s.kind === 'poly') return { ...s, pts: s.pts.map(go) };
+  if (s.kind === 'conic') return { ...s, c: go(s.c), u: [s.u[0] * k, s.u[1] * k], v: [s.v[0] * k, s.v[1] * k] };
+  return { ...s, ctrl: s.ctrl.map((c) => [...go(c), c[2]]) };
+}
+
 /** 토막이 차지한 범위에 드는 점들(축 방향 극점까지) */
 export function extremes(s: Seg): P2[] {
   if (s.kind === 'line') return [s.a, s.b];

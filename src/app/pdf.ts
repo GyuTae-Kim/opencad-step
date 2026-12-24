@@ -2,6 +2,7 @@
  * 벡터 PDF 쓰기(565차 — 순수, DOM 없음. 투영도 워커 조각). PDF 1.4의 기본만 쓴다: 압축하지 않은 쪽 내용, 선 · 채움, 뷰어가 늘 가진 글꼴 Helvetica(넣지 않음). 라이브러리를 쓰지 않는다.
  * - 좌표는 종이의 mm(왼쪽 아래가 원점)로 받아 그대로 적고, 쪽마다 처음에 1 mm = 72/25.4 pt로 한 번 늘린다. 소수 넷째 자리(0.0001 mm)까지 적는다
  * - 원 · 타원 · B-스플라인은 3차 베지에로: 3차 이하 다항식은 그대로, 그 밖은 종이에서 TOL보다 벗어나지 않게 나눈다
+ * - 기본 글꼴에 없는 글자와 색은 견준 결과의 종이(570차 — pdftext.ts · comparepdf.ts)만 쓴다
  */
 import { clipSpline, onConic, type P2, type Seg, type Spline } from './outline';
 
@@ -11,7 +12,9 @@ const TOL = 2e-3;
 /** 글꼴 크기 1000에서 대문자 · 숫자의 높이(Helvetica의 CapHeight) */
 export const CAP = 718;
 /** 소수 넷째 자리까지, 끝 0은 지운 수 */
-const num = (v: number): string => String(Number(v.toFixed(4)) + 0);
+export const num = (v: number): string => String(Number(v.toFixed(4)) + 0);
+/** 내용이 든 개체 */
+export const stream = (body: string): string => `<< /Length ${body.length} >>\nstream\n${body}\nendstream`;
 
 /** Helvetica의 글자 너비(크기 1000 — 아스키 32 ~ 126 차례) */
 const WIDE = [
@@ -24,6 +27,9 @@ const MORE: Readonly<Record<string, readonly [number, number]>> = /* @__PURE__ *
 /** 글의 너비(대문자 높이의 배수) */
 export const textWide = (s: string): number => [...s].reduce((n, c) => n + (MORE[c]?.[1] ?? WIDE[c.charCodeAt(0) - 32] ?? 0), 0) / CAP;
 
+/** 회색(0 검정 ~ 1 흰색)이나 빨강 · 초록 · 파랑(0 ~ 1) */
+export type Tint = number | readonly [number, number, number];
+
 /** 쪽 하나에 그린다 */
 export class Page {
   private readonly out: string[] = [];
@@ -32,9 +38,15 @@ export class Page {
     readonly w: number,
     readonly h: number,
   ) {}
-  /** 선의 굵기(mm) · 끊긴 꼴([] = 이어진 선)과 그 시작 · 색(0 검정 ~ 1 흰색). 이어진 선은 끝을 둥글게 — 따로 적은 두 선이 만나는 귀가 비지 않는다 */
-  pen(width: number, dash: readonly number[] = [], phase = 0, gray = 0): void {
-    this.out.push(`${num(width)} w ${dash.length ? 0 : 1} J 1 j [${dash.map(num).join(' ')}] ${num(phase)} d ${num(gray)} G ${num(gray)} g`);
+  /** 선의 굵기(mm) · 끊긴 꼴([] = 이어진 선)과 그 시작 · 색. 이어진 선은 끝을 둥글게 — 따로 적은 두 선이 만나는 귀가 비지 않는다 */
+  pen(width: number, dash: readonly number[] = [], phase = 0, tint: Tint = 0): void {
+    const c = typeof tint === 'number' ? num(tint) : tint.map(num).join(' ');
+    const [stroke, fill] = typeof tint === 'number' ? ['G', 'g'] : ['RG', 'rg'];
+    this.out.push(`${num(width)} w ${dash.length ? 0 : 1} J 1 j [${dash.map(num).join(' ')}] ${num(phase)} d ${c} ${stroke} ${c} ${fill}`);
+  }
+  /** 다른 데서 만든 명령을 그대로(글꼴을 섞은 글 — pdftext.ts) */
+  put(op: string): void {
+    this.out.push(op);
   }
   /** 이어지는 토막들을 한 선으로. close면 닫는다 */
   stroke(segs: readonly Seg[], close = false): void {
@@ -57,27 +69,41 @@ export class Page {
     const code = [...s].map((c) => (MORE[c] ? `\\${MORE[c]![0].toString(8)}` : '()\\'.includes(c) ? `\\${c}` : c)).join('');
     this.out.push(`BT /F1 ${num((h * 1000) / CAP)} Tf ${num(full > wide ? (100 * wide) / full : 100)} Tz ${up ? '0 1 -1 0' : '1 0 0 1'} ${num(x)} ${num(y)} Tm (${code}) Tj ET`);
   }
+  /** 다른 쪽에 그려 둔 것(ops)을 왼쪽 아래 귀가 at에 오게 */
+  place(ops: string, [x, y]: P2): void {
+    this.put(`q 1 0 0 1 ${num(x)} ${num(y)} cm\n${ops}\nQ`);
+  }
+  /** 그린 것(mm 좌표의 명령들) */
+  ops(): string {
+    return this.out.join('\n');
+  }
   /** 쪽 내용 */
   body(): string {
-    return `${PT.toFixed(9)} 0 0 ${PT.toFixed(9)} 0 0 cm\n${this.out.join('\n')}`;
+    return `${PT.toFixed(9)} 0 0 ${PT.toFixed(9)} 0 0 cm\n${this.ops()}`;
   }
 }
 
+/** 글 → 16진수로 적은 UTF-16(제목 · 글로 찾을 글자) */
+export const hex16 = (s: string): string => Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16).padStart(4, '0')).join('');
+
+/** 더 쓰는 글꼴: 첫 개체의 번호를 받아 쪽마다 적을 이름표와 개체들을 돌려준다 */
+export type MoreFonts = (first: number) => { names: string; objects: string[] };
+
 /** 쪽들 → PDF 글(아스키만이라 글자 수가 곧 바이트 수). title은 뷰어의 제목에 보일 글 — 어느 글자든 된다 */
-export function pdfFile(pages: readonly Page[], title: string): string {
+export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts): string {
   const objects: string[] = [];
+  const own = more?.(5 + 2 * pages.length);
   // 1 목록 · 2 쪽 묶음 · 3 글꼴 · 4 문서 정보, 그 뒤로 쪽과 그 내용이 번갈아
-  const hex = Array.from({ length: title.length }, (_, i) => title.charCodeAt(i).toString(16).padStart(4, '0')).join('');
   // 인쇄 창의 처음 배율을 100%로(PrintScaling — 따르지 않는 뷰어도 있다)
   objects.push('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');
   objects.push(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${5 + 2 * i} 0 R`).join(' ')}] >>`);
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-  objects.push(`<< /Title <feff${hex}> /Producer (OpenCAD STEP) >>`);
+  objects.push(`<< /Title <feff${hex16(title)}> /Producer (OpenCAD STEP) >>`);
   pages.forEach((p, i) => {
-    const body = p.body();
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w * PT)} ${num(p.h * PT)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${6 + 2 * i} 0 R >>`);
-    objects.push(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w * PT)} ${num(p.h * PT)}] /Resources << /Font << /F1 3 0 R${own ? ` ${own.names}` : ''} >> >> /Contents ${6 + 2 * i} 0 R >>`);
+    objects.push(stream(p.body()));
   });
+  if (own) for (const o of own.objects) objects.push(o);
   let at = 0;
   const parts: string[] = [];
   const put = (s: string): void => {

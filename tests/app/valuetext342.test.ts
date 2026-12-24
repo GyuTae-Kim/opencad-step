@@ -43,7 +43,7 @@ const codeOf = (t: string): string => t.replace(/^\s*\/\*[\s\S]*?\*\//gm, '').re
 const WIDGET = /\btype: '(?:range|number)'|\brole: '(?:progressbar|slider|spinbutton|meter|scrollbar)'|setAttribute\('role', '(?:progressbar|slider|spinbutton|meter|scrollbar|separator)'\)|\bh\('(?:progress|meter)'/g;
 /** 값 글을 두는 꼴 */
 const VALUETEXT = /setAttribute\('aria-valuetext'|'aria-valuetext':/g;
-/** 값 위젯 표(342차 — 자리 6, STEP STL 변환 쪽 진행 막대 하나를 더해 7, 566차 견주기 진행 막대로 8): [id, 파일, 무엇, 꼴, 값 글] */
+/** 값 위젯 표(342차 — 자리 6, STEP STL 변환 쪽 진행 막대 하나를 더해 7, 566차 견주기 진행 막대로 8, 570차 차이 보고서 진행 막대로 9): [id, 파일, 무엇, 꼴, 값 글] */
 const WIDGETS: [id: string, file: string, what: string, kind: string, text: string][] = [
   ['V1', 'src/app/sectionbar.ts', '단면 위치', 'range 0~1000 step 1', 'aria-valuetext 「X = 12.5 mm」(146·233차 — 화면 언어 수 꼴)'],
   ['V2', 'src/app/sectionbar.ts', '단면 위치(숫자)', 'number step 10^-자리', '값 + 설명 단위(174차) — J2 step'],
@@ -55,10 +55,11 @@ const WIDGETS: [id: string, file: string, what: string, kind: string, text: stri
   ['V7', 'src/convert/tool.ts', 'STEP STL 변환 쪽 파일 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 = 파일 이름(aria-labelledby) — 따로 둔 값 글 없음'],
   // 566차: 단계 글은 상태 줄(role=status)이 단계마다 알린다
   ['V8', 'src/app/compareview.ts', '앞 판과 견주기의 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「앞 판과 견주기」 — 따로 둔 값 글 없음'],
+  ['V9', 'src/app/compareview.ts', '차이 보고서를 만드는 진행', 'progress 0~줄 수(브라우저가 백분율로 읽음)', '이름 「차이 보고서를 만드는 중」 — 따로 둔 값 글 없음'],
 ];
 
 describe('342차 값 위젯 표(소스 글)', () => {
-  it('src의 값 위젯 자리 8이 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
+  it('src의 값 위젯 자리 9가 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
     const count = (re: RegExp): Record<string, number> =>
       Object.fromEntries(
         tsFiles('src').flatMap((f) => {

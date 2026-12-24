@@ -113,7 +113,7 @@ describe('569차: 삼각형으로만 적은 부품', () => {
       wrong({
         '필렛 2를 0.2배로': [both(pin(axle(6, 60, 2), 15, 0.2), pin(axle(6, 60, 2), 10, 0.2)), 'unknown facets'],
         '필렛 0.5를 0.1배로': [both(pin(axle(6, 30, 0.5), 15, 0.1), pin(axle(6, 30, 0.5), 12, 0.1, true)), 'unknown facets'],
-        '길이가 0.02 다름': [both(pin(axle(6, 60, 2), 15, 0.2), pin(axle(6, 60.1, 2), 10, 0.2)), 'changed'],
+        '길이가 0.02 다름': [both(pin(axle(6, 60, 2), 20, 0.2), pin(axle(6, 60.1, 2), 15, 0.2)), 'changed'],
         '이름과 나눔이 다름': [rows(again(pen(soupOf(plate(), 13)))), ['unknown Part__Feature001←판 facets']],
         '이름과 나눔이 다르고 구멍도 옮김': [rows(again(pen(soupOf(plate(2), 13)))).length > 1, true],
       }),
