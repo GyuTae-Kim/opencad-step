@@ -91,7 +91,7 @@ export interface Figure {
   old?: string;
   now?: string;
   axes: string;
-  /** 자리가 없어 번호를 적지 못한 줄 */
+  /** 번호를 적지 못한 줄: 띠에 자리가 없거나, 달라진 면에 테두리가 없다(온 공 · 고리) */
   missed: number[];
   apart: boolean;
 }
@@ -172,11 +172,11 @@ function spotsOf(lines: readonly P2[][]): P2[][] {
   return out.map((o) => o.pts);
 }
 
-/** 번호를 그림 양쪽의 띠에 놓고 달라진 면의 테두리까지 선을 잇는다. 놓을 자리가 없는 번호를 돌려준다 */
+/** 번호를 그림 양쪽의 띠에 놓고 달라진 면의 테두리까지 선을 잇는다. 놓을 자리나 이을 테두리가 없는 번호를 돌려준다 */
 function balloons(page: Page, marks: readonly DrawnMark[], at: (p: P2) => P2, h: number): number[] {
   const gap = 2 * BALL + 0.5;
   const room = Math.floor((h - 1) / gap);
-  const left: number[] = [];
+  const [left, bare]: number[][] = [[], []];
   const lanes: { no: number; pts: P2[] }[][] = [[], []];
   /** 가까운 띠에. 차면 건너편에 */
   const seat = (no: number, pts: P2[]): boolean => {
@@ -187,7 +187,9 @@ function balloons(page: Page, marks: readonly DrawnMark[], at: (p: P2) => P2, h:
   };
   const items = marks.flatMap(({ no, on, off }) => {
     const spots = spotsOf((on.length ? on : off).map((l) => l.map(at)));
-    return spots.length ? [{ no, spots }] : [];
+    if (spots.length) return [{ no, spots }];
+    bare.push(no);
+    return [];
   });
   for (const { no, spots } of items) if (!seat(no, spots[0]!)) left.push(no);
   // 떨어진 곳이 몇이면 곳마다 같은 번호를
@@ -211,7 +213,7 @@ function balloons(page: Page, marks: readonly DrawnMark[], at: (p: P2) => P2, h:
       page.text(String(no), [x, y], 1.8, { mid: true, most: 2.9 });
     }
   });
-  return left;
+  return [...left!, ...bare!];
 }
 
 /** 보는 방향: 세 축이 그림에서 향하는 쪽 */

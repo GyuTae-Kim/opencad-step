@@ -1807,7 +1807,7 @@
   "달라진 부품마다": "Changed parts",
   "앞 판에는 없습니다.": "Not in the earlier version.",
   "지금 문서에는 없습니다.": "Not in this document.",
-  "자리가 없어 그림에 적지 못한 번호:": "Numbers left out of the pictures for lack of space:",
+  "그림에 적지 못한 번호:": "Numbers not marked in the pictures:",
   "부품 크기보다 훨씬 멀리 옮겨져, 두 그림을 저마다 칸 가운데에 놓았습니다.": "The part moved much farther than its own size, so each picture is centered on its own.",
   "(이어서)": "(continued)"
 }

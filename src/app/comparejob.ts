@@ -195,12 +195,15 @@ function holder({ scene, surfs }: Side & { surfs: FaceSurfaceSet | null }, base:
 /** 줄 하나의 그림: 놓인 것 가운데 하나. 달라진 면의 번호는 화면 목록의 차례다(치수 · 색 · 속성의 줄 다음에 달라진 면) */
 export function rowPicture(row: CompareRow, { old, now }: { old: Held | null; now: Held | null }, pairs?: readonly ChangedPair[]): RowPicture | null {
   const rims: { old: Rim[]; now: Rim[] } = { old: [], now: [] };
-  const loops = (held: Held | null, refs: readonly (readonly [string, number])[]): V3[][] =>
-    (held?.parts ?? []).flatMap(({ mesh, faces }) => {
+  /** 그 부품에 없는 면들이면 null. 온 공이나 고리(O링)의 면은 있어도 테두리가 없다 */
+  const loops = (held: Held | null, refs: readonly (readonly [string, number])[]): V3[][] | null => {
+    const got = (held?.parts ?? []).flatMap(({ mesh, faces }) => {
       const own = refs.flatMap(([id, f]) => (id === mesh.id ? [f] : []));
-      return own.length && faces ? faceLoops(mesh, faces.triStart, own) : [];
+      return own.length && faces ? [faceLoops(mesh, faces.triStart, own)] : [];
     });
-  const add = (key: 'old' | 'now', no: number, l: V3[][]): void => void (l.length && rims[key].push({ no, loops: l }));
+    return got.length ? got.flat() : null;
+  };
+  const add = (key: 'old' | 'now', no: number, l: V3[][] | null): void => void (l && rims[key].push({ no, loops: l }));
   const spec = row.spec ?? [];
   spec.forEach((l, j) => add('now', j + 1, loops(now, l.now)));
   const p = pairs?.[0];
@@ -212,7 +215,7 @@ export function rowPicture(row: CompareRow, { old, now }: { old: Held | null; no
       if (d && !d.why) {
         seat(d.T);
         const tol = Math.max(...[p.a, p.b].map((x) => skinOf(x.shape)!.tol));
-        const put = (l: V3[][]): V3[][] => l.map((q) => q.map((v) => transformPoint(p.b.pose, v)));
+        const put = (l: V3[][]): V3[][] | null => (l.length ? l.map((q) => q.map((v) => transformPoint(p.b.pose, v))) : null);
         d.spots.forEach((s, j) => {
           add('old', spec.length + j + 1, put(s.rim));
           add('now', spec.length + j + 1, put(spotRim(s.now, tol)));

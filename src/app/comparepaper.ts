@@ -164,7 +164,7 @@ export function paperText(s: Omit<PaperSource, 'ask' | 'picture' | 'gone' | 'few
     now: label('지금 문서'),
     noOld: label('앞 판에는 없습니다.'),
     noNow: label('지금 문서에는 없습니다.'),
-    missed: label('자리가 없어 그림에 적지 못한 번호:'),
+    missed: label('그림에 적지 못한 번호:'),
     apart: label('부품 크기보다 훨씬 멀리 옮겨져, 두 그림을 저마다 칸 가운데에 놓았습니다.'),
     more: label('(이어서)'),
     rows: s.rows.map(row),

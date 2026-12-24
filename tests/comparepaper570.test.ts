@@ -26,7 +26,7 @@ const row = (no: number, over: Partial<PaperRow> = {}): PaperRow => ({ no, kind:
 const paper = (rows: PaperRow[], over: Partial<PaperText> = {}): PaperText => ({
   title: '앞 판과 견준 결과', names: 'a.stp → b.stp', facts: [['앞 판', 'a.stp'], ['지금 문서', 'b.stp'], ['견준 때', '2026-12-24 09:05']], summary: `차이 ${rows.length}건을 찾았습니다.`,
   kinds: [{ kind: 'changed', label: '모양 바뀜', count: String(rows.length) }], notes: [], guide: [['견주는 방법', ['부품을 이름, 모양, 자리로 짝지어 견줍니다.']]], list: '차이 목록', empty: '달라진 것이 없습니다.', each: '달라진 부품마다',
-  old: '앞 판', now: '지금 문서', noOld: '앞 판에는 없습니다.', noNow: '지금 문서에는 없습니다.', missed: '자리가 없어 그림에 적지 못한 번호:', apart: '따로 놓았습니다.', more: '(이어서)', rows, ...over,
+  old: '앞 판', now: '지금 문서', noOld: '앞 판에는 없습니다.', noNow: '지금 문서에는 없습니다.', missed: '그림에 적지 못한 번호:', apart: '따로 놓았습니다.', more: '(이어서)', rows, ...over,
 });
 const print = (t: PaperText, figures: (Figure | string | undefined)[] = [], type = new Type(inker())): Pdf => {
   const { text, pages } = paperPdf(t, figures, type, key);
@@ -157,10 +157,13 @@ describe('그림', () => {
     const few = shown(20);
     expect([few.balls, spills(few.pdf)]).toEqual([Array.from({ length: 20 }, (_, i) => i + 1), []]);
     const many = shown(40);
-    const missed = texts(many.pdf.pages.at(-1)!).find((t) => t.text.startsWith('자리가 없어'))!.text.split(': ')[1]!.split(', ').map(Number);
+    const missed = texts(many.pdf.pages.at(-1)!).find((t) => t.text.startsWith('그림에 적지 못한'))!.text.split(': ')[1]!.split(', ').map(Number);
     expect([...many.balls, ...missed].sort((a, b) => a - b)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
     expect([missed.length > 0, spills(many.pdf)]).toEqual([true, []]);
     expect(shown(0, [{ no: 1, on: [ring([10, 50], 4), ring([90, 50], 4)], off: [] }, { no: 2, on: [ring([50, 80], 4)], off: [] }]).balls).toEqual([1, 1, 2]);
+    // 온 공이나 고리의 면에는 테두리가 없다: 그 번호도 못 적은 것으로 적고, 나머지는 그대로 놓는다
+    const bare = shown(0, [{ no: 1, on: [ring([10, 50], 4), ring([90, 50], 4)], off: [] }, { no: 2, on: [], off: [] }]);
+    expect([bare.balls, texts(bare.pdf.pages.at(-1)!).some((t) => t.text === '그림에 적지 못한 번호: 2')]).toEqual([[1, 1], true]);
   });
 });
 

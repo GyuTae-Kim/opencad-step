@@ -18,7 +18,7 @@ export interface Held {
   /** 선분 xyz,xyz(세계의 mm) */
   wires: Float64Array[];
 }
-/** 달라진 면의 테두리. no는 그 부품의 목록에서의 번호(1부터) */
+/** 달라진 면의 테두리(온 공이나 고리의 면이면 없다). no는 그 부품의 목록에서의 번호(1부터) */
 export interface Rim {
   no: number;
   loops: V3[][];

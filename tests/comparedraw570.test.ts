@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DrawnMark, DrawnSide, RowPicture } from '../src/app/comparedraw';
 import { compareFiles, type CompareDone } from '../src/app/comparejob';
+import { figure } from '../src/app/comparepdf';
 import { extremes, type P2 } from '../src/app/outline';
 import { plate, shift, write } from './comparecheck';
 import { panel } from './facecheck';
@@ -9,7 +10,7 @@ import { bothParts } from './papercheck';
 import { mulMM, rot } from './sameForms';
 import { board, inked, soupOf } from './skincheck';
 import { part } from './speccheck';
-import type { P3 } from './stepText';
+import { type P3, sphere } from './stepText';
 
 type Drawn = { done: CompareDone; of: (name: string) => RowPicture | null };
 const draw = async (a: string, b: string): Promise<Drawn> => {
@@ -131,6 +132,15 @@ it('모양이 바뀌고 자리도 옮긴 부품: 앞 판을 지금 자리로 옮
     const n = name === '판' ? [1] : [1, 2];
     expect([numbers(p.old), numbers(p.now)]).toEqual([n, n]);
   }
+});
+
+it('온 공의 면에는 테두리가 없다: 지름 치수가 바뀐 줄의 번호를 그림에 적지 못했다고 알린다', async () => {
+  const ball = (value: number): string => write({ name: '조립', kids: [part('공', { solid: (w) => sphere(w, 5), tags: ['겉'] }, { marks: [{ type: 'DIMENSIONAL_SIZE', name: 'diameter', at: ['겉'], value }] })] });
+  const { done, of } = await draw(ball(10), ball(10.1));
+  expect(done.rows.map((x) => [x.kind, x.spec?.map((l) => l.what)])).toEqual([['spec', ['dimension']]]);
+  const p = of('공')!;
+  expect(p.now!.marks).toEqual([{ no: 1, on: [], off: [] }]);
+  expect(figure(p, 'spec', () => ({ tint: 0, dash: false })).missed).toEqual([1]);
 });
 
 it('안쪽에서만 바뀐 면은 그 면이 보이는 쪽에서 본다', async () => {
