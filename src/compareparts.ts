@@ -13,15 +13,17 @@ import { diffProps, type Half, type HalfPair, type Link, type SpecLine, Specs, s
 import { FACE_KINDS } from './brep';
 import { diffFaces, type DiffSide, type FaceDiff, type Solid } from './facediff';
 import { addScaled, cross, dist, dot, identity, invert, isIdentity, len, type M4, mul, scale, scaleTranslation, sub, transformDir, transformPoint, type V3 } from './math';
-import type { ItemPropsJob } from './propsjob';
+import type { FaceFluxJob, ItemPropsJob } from './propsjob';
 import type { StepProductProps } from './props';
 import type { StepMeta, StepProductNode } from './scene';
-import { bodyShape, findPose, fits, isMirror, joinShapes, movedShape, Near, type Pose, SAME, SAME_MM, type Shape, UNSURE } from './shapesame';
+import { skinPoses } from './facepose';
+import { diffSkins, type SkinDiff } from './meshskin';
+import { bodyShape, type Doubt, findPose, fits, isMirror, joinShapes, movedShape, Near, type Pose, SAME, SAME_MM, type Shape, skinOf, skinShape, UNSURE, volumeOf } from './shapesame';
 
 /** spec은 모양 · 자리 · 이름은 같고 치수 · 공차 · 색 · 재질 · 속성이 다른 것 */
 export type RowKind = 'changed' | 'spec' | 'moved' | 'added' | 'removed' | 'renamed' | 'unknown';
-/** 견주지 못한 까닭: 닫히지 않은 면 · 삼각형으로만 적은 형상 · 선과 점뿐 · 값을 셈하지 못함 */
-export type Why = 'open' | 'mesh' | 'lines' | 'calc';
+/** 견주지 못한 까닭: 닫히지 않은 면 · 둥근 면을 나눈 꼴이 다른 삼각형(gap) · 한쪽만 정확한 면(gap) · 선과 점뿐 · 값을 셈하지 못함 */
+export type Why = 'open' | 'facets' | 'mixed' | 'lines' | 'calc';
 
 export interface CompareRow {
   kind: RowKind;
@@ -43,6 +45,8 @@ export interface CompareRow {
   /** 앞 판의 거울상 */
   mirror?: true;
   why?: Why;
+  /** 569차: 삼각형으로 적은 두 겉이 가장 멀리 벌어진 거리(mm). 둥근 면을 다르게 나눈 탓일 수 있는 만큼이다 */
+  gap?: number;
   /** 568차: 치수 · 공차 · 색 · 재질 · 속성이 다른 것. 모양이 바뀌거나 옮긴 부품에도 붙는다 */
   spec?: SpecLine[];
   /** 부품이 아니라 조립에 붙은 것의 차이(ids가 비어 있다) */
@@ -78,6 +82,21 @@ export interface ChangedPair {
   moves: M4[];
   /** 이미 셈한 달라진 면(PMI를 견주며) */
   diff?: FaceDiff;
+  /** 569차: 삼각형으로만 적은 형상이 든 짝의 달라진 자리 */
+  skin?: SkinDiff;
+}
+/** 짝의 달라진 자리. 면의 식으로 견주는 짝이면 null */
+export function skinDiff({ a, b, moves, skin }: ChangedPair): SkinDiff | null {
+  if (skin) return skin;
+  if (!a.shape.skin && !b.shape.skin) return null;
+  const [p, q] = [skinOf(a.shape), skinOf(b.shape)];
+  if (!p || !q) return null;
+  const at = moves.map((D) => mul(mul(invert(b.pose)!, D), a.pose));
+  const d = diffSkins(p, q, at);
+  if (!d.why) return d;
+  // 자리를 좌표에 바로 적은 채 옮겨진 부품: 평면들이 가장 많이 겹치는 자리에서
+  const more = skinPoses(a.shape, b.shape, at[0]!);
+  return more.length ? diffSkins(p, q, more) : d;
 }
 
 /** 견줄 장면 하나 */
@@ -133,6 +152,15 @@ interface Pair {
   /** 부품의 달라진 것이 이 바디에 붙었다 */
   touched?: true;
   diff?: FaceDiff;
+  skin?: SkinDiff;
+  /** 모양을 가리지 못한 삼각형 짝: 까닭 · 벌어진 거리 · 겹쳐 본 자리(앞 모양 → 지금 모양) */
+  doubt?: Vague;
+}
+interface Vague {
+  why: Why;
+  gap?: number;
+  /** 없으면 겹쳐 볼 자리를 찾지 못했다 */
+  T?: M4;
 }
 interface Motion {
   D: M4;
@@ -209,7 +237,7 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
   const partAt = (u: Unit, { scene, jobs }: Side): PartAt => {
     const meta = scene.meta as unknown as StepMeta;
     const known = u.bodies.filter((b) => b.shape >= 0);
-    const solids = known.map((b): Solid => ({ mesh: b.mesh, faces: meta.faceTables![b.table]!, edges: meta.edgeTables?.[b.table], k: jobs.get(b.table)!.k }));
+    const solids = known.map((b): Solid => ({ mesh: b.mesh, faces: meta.faceTables![b.table]!, edges: meta.edgeTables?.[b.table], k: jobs.get(b.table)?.k ?? 1 }));
     return { shape: shapes[u.shape]!, solids, mm: unitMm(scene.units), ids: known.map((b) => b.mesh.id), pose: u.pose, rep: mul(invert(u.pose)!, u.W) };
   };
   const movesOf = ({ a, b, motion }: Pair): M4[] => [...(motion ? [motion.D] : []), identity(), mul(b.frame, invert(a.frame) ?? identity())];
@@ -223,13 +251,18 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
     if (p.subs) return p.subs.flatMap((q) => linksOf(q, a, b));
     if (p.a.cls < 0 || p.b.cls < 0) return [];
     const same = p.a.cls === p.b.cls;
-    if (!same && (p.kind !== 'changed' || cmp.odd(p.a, p.b))) return [];
+    if (p.doubt && !p.doubt.T) return [];
+    if (!same && !p.doubt && (p.kind !== 'changed' || cmp.odd(p.a, p.b))) return [];
     const back = invert(p.b.pose)!;
     const at = (M: M4): M4 => mul(mul(back, M), p.a.pose);
-    if (!same) p.diff ??= diffFaces(partAt(p.a, oldSide), partAt(p.b, nowSide), movesOf(p).map(at));
-    if (p.diff?.why === 'pose') return [];
+    if (!same && !p.doubt) {
+      const q: ChangedPair = { a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p) };
+      if (q.a.shape.skin || q.b.shape.skin) p.skin ??= skinDiff(q) ?? undefined;
+      else p.diff ??= diffFaces(q.a, q.b, q.moves.map(at));
+    }
+    if (p.diff?.why === 'pose' || p.skin?.why) return [];
     const side = (u: Unit, all: Unit): Link['a'] => ({ shape: shapes[u.shape]!, at: u.bodies.flatMap((x) => (x.shape >= 0 ? [all.bodies.indexOf(x)] : [])) });
-    return [{ a: side(p.a, a), b: side(p.b, b), T: p.diff?.T ?? at(p.motion?.D ?? identity()), ...(p.diff?.links ? { links: p.diff.links } : {}) }];
+    return [{ a: side(p.a, a), b: side(p.b, b), T: p.doubt?.T ?? p.skin?.T ?? p.diff?.T ?? at(p.motion?.D ?? identity()), ...(p.diff?.links ? { links: p.diff.links } : {}) }];
   };
   const halfPair = (p: Pair): HalfPair => ({
     a: half(p.a),
@@ -247,7 +280,7 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
     for (const q of subs) if (spec.some((l) => !l.now.length || l.now.some(([id]) => q.b.ids.includes(id)))) q.touched = true;
 
   const { rows, same, changed } = cmp.rows(pairs, A, B, opened, lone, extra);
-  keep(new Map([...changed].map(([row, l]) => [row, l.map((p): ChangedPair => ({ a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p), ...(p.diff ? { diff: p.diff } : {}) }))])));
+  keep(new Map([...changed].map(([row, l]) => [row, l.map((p): ChangedPair => ({ a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p), ...(p.diff ? { diff: p.diff } : {}), ...(p.skin ? { skin: p.skin } : {}) }))])));
   onStep(1);
   return { rows, same, total: [A.length, B.length], ...(G ? { shift: { dist: G.dist, angle: G.angle } } : {}), old, toNow };
 }
@@ -304,6 +337,24 @@ function treeRows([a, b]: readonly [Tree, Tree], units: readonly Unit[], top: Sp
   return out;
 }
 
+/** 삼각형으로만 적은 그물을 견줄 재료로(면은 파일이 적은 삼각형 면마다) */
+function meshShape(m: Mesh3d, triStart: Uint32Array, mm: number): Shape | null {
+  if (!m.indices?.length) return null;
+  const [lo, hi] = emptyBox();
+  let far = 0;
+  m.positions.forEach((v, i) => {
+    [lo[i % 3], hi[i % 3]] = [Math.min(lo[i % 3]!, v), Math.max(hi[i % 3]!, v)];
+    far = Math.max(far, Math.abs(v));
+  });
+  const plain: FaceFluxJob = { surf: null, loopEdges: [], loopOrient: [], inFace: new Map(), reversed: false, sameSense: true, edgeParams: new Map() };
+  const n = triStart.length - 1;
+  const job: ItemPropsJob = { P: m.positions, I: m.indices, faceTri: triStart, vStart: new Uint32Array(n), faces: new Array<FaceFluxJob>(n).fill(plain), flips: null, c: center([lo, hi]), diag: dist(lo, hi), chord: 0 };
+  const xf = identity();
+  xf[0] = xf[5] = xf[10] = mm;
+  [xf[12], xf[13], xf[14]] = scale((m.origin as V3 | undefined) ?? [0, 0, 0], mm);
+  return skinShape(job, xf, mm, far * mm, !!m.closed);
+}
+
 /** 장면의 부품 자리들. 같은 형상은 한 번만 셈한다 */
 function readUnits({ scene, jobs }: Side, shapes: Shape[], step: () => void, tree: Tree): Unit[] {
   const meta = scene.meta as unknown as StepMeta;
@@ -323,14 +374,19 @@ function readUnits({ scene, jobs }: Side, shapes: Shape[], step: () => void, tre
   };
   const base = new Map<number, Shape | null>();
   const kinds = new Map<string, number>();
-  const shapeOf = (table: number, s: number, flip: boolean): number => {
+  /** 삼각형으로만 적은 형상인지 */
+  const meshed = (table: number): boolean => {
+    const t = jobs.has(table) ? undefined : meta.faceTables?.[table];
+    return !!t && t.kinds.every((k) => FACE_KINDS[k] === 'triangulated');
+  };
+  const shapeOf = (table: number, s: number, flip: boolean, m: Mesh3d): number => {
     const key = `${table}/${s.toPrecision(10)}/${flip}`;
     let n = kinds.get(key);
     if (n === undefined) {
       const src = jobs.get(table);
       let b = base.get(table);
       if (b === undefined) {
-        base.set(table, (b = src ? bodyShape(src.job, meta.faceTables![table]!, origins.get(table) ?? [0, 0, 0], src.k * mm, mm) : null));
+        base.set(table, (b = src ? bodyShape(src.job, meta.faceTables![table]!, origins.get(table) ?? [0, 0, 0], src.k * mm, mm) : meshShape(m, meta.faceTables![table]!.triStart, mm)));
         if (src) step();
       }
       n = -1;
@@ -365,9 +421,9 @@ function readUnits({ scene, jobs }: Side, shapes: Shape[], step: () => void, tre
         grow(all, box[0]);
         grow(all, box[1]);
         const r = rigid(M);
-        const shape = r && x.table >= 0 && jobs.has(x.table) ? shapeOf(x.table, r.s, r.flip) : -1;
-        const t = meta.faceTables?.[x.table];
-        const why: Why = shape >= 0 || jobs.has(x.table) ? 'calc' : t && [...t.kinds].every((k) => FACE_KINDS[k] !== 'triangulated') ? 'open' : 'mesh';
+        const known = x.table >= 0 && (jobs.has(x.table) || meshed(x.table));
+        const shape = r && known ? shapeOf(x.table, r.s, r.flip, x.m) : -1;
+        const why: Why = known ? 'calc' : 'open';
         return [{ mesh: x.m, table: x.table, shape, pose: r?.pose ?? M, box, ...(shape < 0 ? { why } : {}) }];
       });
       for (const id of node.lineIds ?? []) {
@@ -419,7 +475,9 @@ class Matcher {
   /** 모양 번호 → 묶음 번호와 모양 → 묶음 본 */
   private readonly of: { cls: number; inv: M4 }[] = [];
   private readonly reps: Shape[] = [];
-  private readonly unsure = new Set<string>();
+  /** 다른지 같은지 모르는 묶음 짝(앞 번호/뒤 번호) → 뒤의 본을 앞의 본에 겹쳐 본 자리와, 삼각형 겉이면 벌어진 거리 */
+  private readonly unsure = new Map<string, Pose>();
+  private readonly seen = new Map<string, Vague | null>();
   private readonly turns = new Map<number, Pose[]>();
   private readonly mirrors = new Map<string, boolean>();
   /** 같은 자리로 치는 거리 */
@@ -436,26 +494,37 @@ class Matcher {
   }
   private readonly units: [readonly Unit[], readonly Unit[]];
 
-  /** 모양마다 같은 것끼리 묶음 번호를 준다: 부피가 가까운 본하고만 견준다 */
+  /** 모양마다 같은 것끼리 묶음 번호를 준다: 부피가 가까운 본하고만 견준다(삼각형으로만 적은 것이 든 짝은 겉넓이가 가까운 본) */
   classify(onStep: (f: number) => void): void {
-    const near = new Near<number>([1e-3], 64);
+    const [near, faces, bare] = [new Near<number>([1e-3], 64), new Near<number>([1e-3], 64), new Near<number>([1e-3], 64)];
+    const mixed = this.shapes.some((s) => s.skin);
     this.shapes.forEach((s, i) => {
       const v = Math.log(s.V);
+      const e = (8 * (s.tol * s.area + s.bound)) / s.V + 1e-9;
+      const pure = (x: Shape): boolean => x.skin?.length === x.bodies.length;
+      // 겉넓이: 삼각형뿐이면 V가 그것이다. 둥근 면은 삼각형으로 나누면 줄어든다
+      const w = Math.log(pure(s) ? s.V : s.area);
       let cls = -1;
       let inv = identity();
-      const vague: number[] = [];
-      for (const c of new Set(near.find([v], [(8 * (s.tol * s.area + s.bound)) / s.V + 1e-9]))) {
-        const p = findPose(s, this.reps[c]!);
+      const vague: [number, Pose][] = [];
+      const like = [...(pure(s) ? [] : near.find([v], [e])), ...(mixed ? (pure(s) ? faces : bare).find([w], [pure(s) ? e + 0.02 : 0.03]) : [])];
+      for (const c of new Set(like)) {
+        const rep = this.reps[c]!;
+        const p = findPose(s, rep);
         if (p.fit === SAME) {
           [cls, inv] = [c, invert(p.T)!];
+          // 껍질로만 적은 본이면 부피와 그 중심은 닫힌 입체로 적은 쪽의 것
+          if (rep.skin && s.mid && !rep.mid) Object.assign(rep, { vol: s.vol, mid: transformPoint(p.T, s.mid) });
           break;
         }
-        if (p.fit === UNSURE) vague.push(c);
+        if (p.fit === UNSURE) vague.push([c, p]);
       }
       if (cls < 0) {
         cls = this.reps.push(s) - 1;
-        near.add([v], cls);
-        for (const c of vague) this.unsure.add(`${c}/${cls}`);
+        if (!pure(s)) near.add([v], cls);
+        faces.add([w], cls);
+        if (pure(s)) bare.add([w], cls);
+        for (const [c, p] of vague) this.unsure.set(`${c}/${cls}`, p);
       }
       this.of.push({ cls, inv });
       onStep(0.9 + (0.08 * i) / this.shapes.length);
@@ -467,7 +536,44 @@ class Matcher {
     const { cls, inv } = this.of[u.shape]!;
     u.cls = cls;
     u.W = mul(u.pose, inv);
-    u.C = transformPoint(u.W, this.reps[cls]!.C);
+    u.C = transformPoint(u.W, this.reps[cls]!.mid ?? this.reps[cls]!.C);
+  }
+  /** 삼각형으로 적은 것이 든 짝을 놓인 자리에서 겹쳐 보아, 둥근 면을 다르게 나눴을 뿐일 수 있으면 그 까닭 */
+  private vague(a: Unit, b: Unit): Vague | undefined {
+    const [x, y] = [this.shapes[a.shape], this.shapes[b.shape]];
+    if (!x || !y || (!x.skin && !y.skin)) return undefined;
+    const back = invert(b.pose)!;
+    const places = [mul(back, a.pose), mul(mul(back, mul(b.frame, invert(a.frame) ?? identity())), a.pose)];
+    const why = !x.skin === !y.skin ? 'facets' : 'mixed';
+    const p = this.unsure.get(`${Math.min(a.cls, b.cls)}/${Math.max(a.cls, b.cls)}`);
+    // 모양을 나누며 본끼리 겹쳐 본 자리(자리를 좌표에 바로 적은 파일은 놓은 행렬로는 겹치지 않는다)
+    const apart: Vague | null = p?.gap ? { why, gap: p.gap, T: mul(this.of[b.shape]!.inv, mul(a.cls > b.cls ? p.T : invert(p.T)!, invert(this.of[a.shape]!.inv)!)) } : null;
+    const keyOf = (T: M4): string => `${a.shape}/${b.shape}/${Array.from(T, (v) => Math.round(v * 1e6) + 0).join()}`;
+    if (apart) this.seen.set(keyOf(apart.T!), apart);
+    for (const T of places) {
+      const key = keyOf(T);
+      let r = this.seen.get(key);
+      if (r === undefined) {
+        const doubt: Doubt = { gap: 0 };
+        r = fits(x, y, T, 1, doubt) === UNSURE ? { why, gap: doubt.gap, T } : null;
+        this.seen.set(key, r);
+      }
+      if (r) return r;
+    }
+    if (apart || !p) return apart ?? undefined;
+    const poses = skinPoses(x, y, places[0]!);
+    for (const T of poses) {
+      const doubt: Doubt = { gap: 0 };
+      if (fits(x, y, T, 2, doubt) === UNSURE) return { why, gap: doubt.gap, T };
+    }
+    // 겹쳐서 달라진 자리가 보이는 짝은 모양이 바뀐 것이다
+    return diffSkins(skinOf(x)!, skinOf(y)!, [...places, ...poses]).why ? { why } : undefined;
+  }
+  /** 겹쳐 본 자리(앞 모양 → 지금 모양)가 말하는 옮김 */
+  private trip(a: Unit, b: Unit, T: M4): Motion {
+    const D = mul(mul(b.pose, T), invert(a.pose)!);
+    const [d, angle] = [dist(transformPoint(D, a.C), a.C), angleOf(D)];
+    return { D, dist: d > this.eps ? d : 0, angle: angle * (Math.PI / 180) * this.reps[a.cls]!.R > this.eps ? angle : 0 };
   }
   /** 앞 판의 부품을 전체 옮김만큼 옮긴다 */
   carry(u: Unit, G: M4): void {
@@ -621,7 +727,8 @@ class Matcher {
     if (a.cls >= 0 && b.cls >= 0) {
       const [x, y] = [this.reps[a.cls]!, this.reps[b.cls]!];
       const d = dist(a.C, b.C);
-      return [Math.max(0, 1 - d / Math.max(x.R, y.R)) * (Math.min(x.R, y.R) / Math.max(x.R, y.R)) * Math.cbrt(Math.min(x.V, y.V) / Math.max(x.V, y.V)), Math.max(0, 1 - d / (x.R + y.R))];
+      const [v, w] = !x.skin === !y.skin ? [x.V, y.V] : [1, 1];
+      return [Math.max(0, 1 - d / Math.max(x.R, y.R)) * (Math.min(x.R, y.R) / Math.max(x.R, y.R)) * Math.cbrt(Math.min(v, w) / Math.max(v, w)), Math.max(0, 1 - d / (x.R + y.R))];
     }
     let [i, va, vb] = [1, 1, 1];
     const thick = 1e-3 * Math.max(dist(...a.box), dist(...b.box)) + SAME_MM;
@@ -643,12 +750,12 @@ class Matcher {
   match(A: readonly Unit[], B: readonly Unit[]): Pair[] {
     const pairs: Pair[] = [];
     const used = new Set<Unit>();
-    const pair = (a: Unit, b: Unit, kind: Pair['kind'], motion?: Motion): void => {
+    const pair = (a: Unit, b: Unit, kind: Pair['kind'], motion?: Motion, doubt?: Vague): void => {
       used.add(a);
       used.add(b);
       // 바디 몇 개를 셈하지 못한 부품은 셈한 것이 같아도 같다고 하지 않는다
       const lost = kind !== 'changed' && a.cls >= 0 && this.reps[a.cls]!.lost > 0;
-      pairs.push({ a, b, kind: lost ? 'unknown' : kind, ...(motion && (motion.dist || motion.angle) && !lost ? { motion } : {}) });
+      pairs.push({ a, b, kind: lost ? 'unknown' : kind, ...(motion && (motion.dist || motion.angle) && !lost ? { motion } : {}), ...(doubt ? { doubt } : {}) });
     };
     const free = <T extends Unit>(l: readonly T[]): T[] => l.filter((u) => !used.has(u));
 
@@ -675,7 +782,9 @@ class Matcher {
       for (const [k, l] of ma) if (mb.has(k) && only(k)) make(l, mb.get(k)!);
     };
     const changed = (a: Unit, b: Unit): void => {
-      const unsure = a.cls < 0 || b.cls < 0 || this.unsure.has(`${Math.min(a.cls, b.cls)}/${Math.max(a.cls, b.cls)}`);
+      const doubt = this.vague(a, b);
+      const skins = [a, b].some((u) => this.shapes[u.shape]?.skin);
+      const unsure = !!doubt || a.cls < 0 || b.cls < 0 || (!skins && this.unsure.has(`${Math.min(a.cls, b.cls)}/${Math.max(a.cls, b.cls)}`));
       // 놓은 행렬이 다르고 그만큼 옮기면 상자가 더 잘 맞으면 옮긴 것이다. 한쪽만 자리를 좌표에 바로 적은 파일은 행렬이 달라도 제자리라, 상자가 떨어졌을 때만
       const D = mul(b.frame, invert(a.frame) ?? identity());
       const known = a.cls >= 0 && b.cls >= 0;
@@ -685,7 +794,7 @@ class Matcher {
       const stirs = d > this.eps || turn * (Math.PI / 180) * dist(...a.box) > this.eps;
       const sure = a.bare || b.bare ? !(a.bare && b.bare) && dist(to, q) < dist(p, q) / 2 : dist(to, q) <= dist(p, q) + this.eps;
       const there = stirs && sure ? { D, dist: d > this.eps ? d : 0, angle: turn < 1e-4 ? 0 : turn } : this.overlap(a, b)[1] > 0 ? undefined : { D: identity(), dist: dist(p, q), angle: 0 };
-      pair(a, b, unsure ? 'unknown' : 'changed', unsure ? undefined : there);
+      pair(a, b, unsure ? 'unknown' : 'changed', doubt?.T ? this.trip(a, b, doubt.T) : unsure ? undefined : there, doubt);
     };
     /** 남은 것끼리 점수가 큰 짝부터. 다 견주기에 많으면 가운데가 가까운 것만 */
     const best = (As: Unit[], Bs: Unit[], score: (a: Unit, b: Unit) => number, make: (a: Unit, b: Unit) => void): void => {
@@ -754,6 +863,11 @@ class Matcher {
     byName((u) => `n${u.name}`, () => true, (l, m) => best(l, m, (a, b) => (this.overlap(a, b)[0] >= 0.5 ? this.overlap(a, b)[0] : 0), changed));
     // 견줄 수 없는 것끼리는 이름만 같아도 「견주지 못함」 — 빠지고 더해졌다고 할 근거가 없다
     byName((u) => `n${u.name}/${u.why}/${u.cls < 0}`, (k) => k.endsWith('true'), inOrder);
+    // 6. 이름까지 바뀌었어도, 같은 자리에서 겹쳐 본 삼각형 겉이 둥근 면을 다르게 나눈 만큼만 벌어진 것(다른 프로그램으로 다시 내보낸 파일)
+    best(free(A), free(B), (a, b) => {
+      const [near] = this.overlap(a, b);
+      return near >= 0.9 && this.vague(a, b)?.T ? near : 0;
+    }, changed);
     return pairs;
   }
 
@@ -861,11 +975,15 @@ class Matcher {
       const { sig, spec } = specOf(p);
       const names = `${b.name}|${a.name}|${a.cls}|${b.cls}|${id}|${sig}`;
       const move = p.motion ? { move: { dist: p.motion.dist, angle: p.motion.angle } } : {};
-      if (p.kind === 'unknown') put(`u|${names}|${b.why ?? a.why}`, { kind: 'unknown', name: b.name, ...was, why: b.why ?? a.why ?? 'calc', ...spec }, a, b);
+      if (p.kind === 'unknown') {
+        const why = p.doubt?.why ?? b.why ?? a.why ?? 'calc';
+        put(`u|${names}|${why}`, { kind: 'unknown', name: b.name, ...was, ...move, why, ...(p.doubt?.gap ? { gap: p.doubt.gap } : {}), ...spec }, a, b);
+      }
       else if (p.kind === 'changed') {
         const [x, y] = [this.reps[a.cls]!, this.reps[b.cls]!];
         const full = !x.lost && !y.lost;
-        const row = put(`c|${names}`, { kind: 'changed', name: b.name, ...was, ...move, ...spec, ...(full ? { volume: [x.V, y.V] as [number, number] } : {}), ...(full && this.mirrored(a, b) ? { mirror: true as const } : {}) }, a, b);
+        const sizes = [volumeOf(x), volumeOf(y)] as [number, number];
+        const row = put(`c|${names}`, { kind: 'changed', name: b.name, ...was, ...move, ...spec, ...(full && sizes.every(Number.isFinite) ? { volume: sizes } : {}), ...(full && this.mirrored(a, b) ? { mirror: true as const } : {}) }, a, b);
         push(changed, row, p);
       } else if (p.motion) {
         const up = upB.get(b);

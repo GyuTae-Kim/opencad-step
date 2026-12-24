@@ -3,6 +3,7 @@
  *
  * - 두 파일은 견주기 워커(compare.worker.ts)가 읽어 견준다. 멈추거나 끄면 그 워커를 끝낸다. 모양이 바뀐 부품이 있으면 견준 뒤에도 남겨, 고른 줄의 달라진 면을 묻는다(567차)
  * - 달라진 면: 고른 줄 아래에 목록으로 적고, 3D에서는 그 부품을 색 없이 옅게 두고 그 면만 갈래 색으로 짙게 덧그린다(강조는 반투명한 부품을 따라 옅어진다). 앞 판의 면은 그 테두리의 점선이다
+ * - 삼각형으로 적은 형상이 바뀐 줄은 면 대신 달라진 자리를 같은 꼴로(569차): 견주기가 넘긴 조각(patch)을 덧그린다. 무슨 면인지는 모르므로 치수는 적지 않는다
  * - 치수 · 공차 · 색 · 재질 · 속성(568차): 견줄 때 함께 셈해 온다. 고른 줄 아래에 바로 적고(comparespec.ts), 붙은 면을 같은 꼴로 강조한다. 모양이 바뀐 줄이면 달라진 면의 목록 위에 둔다
  * - 색 · 낱말은 OpenCAD SKP 뷰어의 견주기와 같다: 더해짐 파랑 · 빠짐 주황 점선 · 모양 바뀜 보라. 옮김과 치수 · 색 · 속성 바뀜은 이 앱에만 따로 있어 청록과 진분홍이다(부품 하나가 한 줄이라 한 색으로 갈린다)
  * - 지금 문서의 달라진 부품은 그 색으로, 나머지는 「나머지 흐리게」와 같은 흐림으로 둔다(looks.ts). 앞 판의 형상은 그물 셋으로 겹친다: 빠진 부품은 옅은 면과 점선, 바뀐 것과 옮긴 것은 앞 자리의 점선만
@@ -12,7 +13,7 @@ import type { CameraState, IndexRange, Mesh3d, RenderMode, Rgba, Viewer3d } from
 import { fitCamera } from 'opencad-viewer3d/camera';
 import type { SpecLine } from '../attrdiff';
 import { type CompareRow, type RowKind, unitMm, type Why } from '../compareparts';
-import type { FaceWhat, Note, SizeName } from '../facediff';
+import type { Note, SizeName } from '../facediff';
 import type { StepFaceTable } from '../scene';
 import { type CompareDone, type CompareRequest, type CompareResponse, type DetailLine, type DetailRequest, type Layer, type LayerKey, LAYERS, type RowDetail } from './comparejob';
 import { specCells, specKinds, specNodes, specNotes } from './comparespec';
@@ -83,7 +84,8 @@ const RIM = 2.5;
 const ROWS = 100;
 const WHY: Record<Why, string> = {
   open: '닫힌 입체가 아니라 견주지 못했습니다.',
-  mesh: '삼각형으로만 적은 형상이라 견주지 못했습니다.',
+  facets: '둥근 면을 서로 다르게 나눈 삼각형이라 같은 모양인지 가릴 수 없습니다.',
+  mixed: '한쪽 파일은 정확한 면으로, 다른 쪽은 삼각형으로 적어 둥근 면이 같은지 가릴 수 없습니다.',
   lines: '선이나 점뿐인 형상이라 견주지 못했습니다.',
   calc: '부피를 구하지 못해 견주지 못했습니다.',
 };
@@ -109,19 +111,21 @@ const named = (s: string): string => isolateText(s) || '(이름 없음)';
 export function rowDetails(r: CompareRow, f: Fmt, mm: number): string[] {
   const out: string[] = [];
   const unit = f.unit ? ` ${f.unit}` : '';
+  const len = (v: number): string => `${f.posNum((v / mm) * f.factor, f.places)}${unit}`;
   if (r.mirror) out.push('앞 판의 거울상입니다.');
   if (r.volume) {
     const [a, b] = r.volume.map((v) => f.vol(v / mm ** 3));
     if (a !== b) out.push(`부피 ${a} → ${b}`);
     else if (!r.mirror) out.push('부피는 같고 면의 모양이나 자리가 다릅니다.');
   }
+  if (r.why) out.push(WHY[r.why]);
+  if (r.gap) out.push(`두 겉이 가장 멀리 벌어진 곳은 ${len(r.gap)}입니다.`);
   if (r.move) {
     // 돌리기만 했으면 거리 0은 적지 않는다
-    if (r.move.dist > 0 || !(r.move.angle > 0)) out.push(`${f.posNum((r.move.dist / mm) * f.factor, f.places)}${unit} 옮겨졌습니다.`);
+    if (r.move.dist > 0 || !(r.move.angle > 0)) out.push(`${len(r.move.dist)} 옮겨졌습니다.`);
     if (r.move.angle > 0) out.push(`${f.posNum(r.move.angle)}° 돌아갔습니다.`);
   }
   if (r.was !== undefined) out.push(`이름 ${named(r.was)} → ${named(r.name)}`);
-  if (r.why) out.push(WHY[r.why]);
   if (r.hidden) out.push(r.kind === 'added' ? '앞 판에서는 파일이 숨겨 둔 형상입니다.' : '지금 문서에서는 파일이 숨겨 둔 형상입니다.');
   if (r.parts) out.push(`하위 조립의 부품 ${fmtCount(r.parts)}개`);
   if (r.body) out.push('부품에 든 바디 하나의 차이입니다.');
@@ -143,8 +147,8 @@ const NOTES: Record<Note, string> = {
   'sink+': '접시 자리가 더해졌습니다.',
   'sink-': '접시 자리가 빠졌습니다.',
 };
-const FACES: Record<Exclude<FaceWhat, 'hole' | 'fillet' | 'faces'>, string> = { plane: '평면', cylinder: '원기둥 면', cone: '원뿔 면', sphere: '구 면', torus: '원환 면', free: '자유 곡면' };
-const OPS: Record<NonNullable<DetailLine['op']>, string> = { new: '더해짐', gone: '빠짐', rim: '테두리가 다릅니다.', odd: '모양이나 자리가 다릅니다.', seats: '자리가 다릅니다. 어느 구멍이 어디로 옮겨졌는지는 정할 수 없습니다.' };
+const FACES: Record<Exclude<DetailLine['what'], 'hole' | 'fillet' | 'faces'>, string> = { plane: '평면', cylinder: '원기둥 면', cone: '원뿔 면', sphere: '구 면', torus: '원환 면', free: '자유 곡면', spot: '달라진 자리' };
+const OPS: Record<NonNullable<DetailLine['op']>, string> = { new: '더해짐', gone: '빠짐', rim: '테두리가 다릅니다.', back: '삼각형이 뒤집혀 있습니다.', odd: '모양이나 자리가 다릅니다.', seats: '자리가 다릅니다. 어느 구멍이 어디로 옮겨졌는지는 정할 수 없습니다.' };
 
 /** 옮길 글과 그 뒤에 그대로 적는 값 */
 export type FaceBit = [ko: string, value?: string];
@@ -178,7 +182,8 @@ const WHYS: Record<NonNullable<RowDetail['why']>, string> = {
 };
 /** 목록 아래의 설명 */
 export const faceNotes = (x: RowDetail): string[] => [
-  ...(x.why ? [WHYS[x.why]] : x.lines.length ? ['강조한 면이 지금 문서의 달라진 면이고, 선은 앞 판의 면 테두리입니다.'] : []),
+  ...(x.why ? [WHYS[x.why]] : !x.lines.length ? [] : x.patch ? ['강조한 곳이 지금 문서의 달라진 자리이고, 선은 앞 판에서 달라진 자리의 테두리입니다.', '삼각형으로 적은 형상이라 구멍 지름 같은 치수는 적지 않습니다.'] : ['강조한 면이 지금 문서의 달라진 면이고, 선은 앞 판의 면 테두리입니다.']),
+  ...(x.facets ? ['둥근 면을 다르게 나눈 탓으로 볼 수 있는 자리는 적지 않았습니다.'] : []),
   ...(x.found ? ['부품이 옮겨지거나 돌아가 있어, 겹치는 면이 가장 많은 자리로 되돌려 놓고 면을 견줬습니다.'] : []),
   ...(x.many ? ['그런 자리가 여럿이라 그 가운데 하나에서 본 차이입니다.'] : []),
   ...(x.trims ? ['이웃한 면이 달라져 테두리만 바뀐 면은 적지 않았습니다.'] : []),
@@ -202,7 +207,7 @@ export function compareRows(r: Pick<CompareDone, 'rows'>, f: Fmt, mm: number, la
       num(x.volume?.[1], 3),
       '',
       '',
-      rowDetails({ kind: x.kind, name: '', count: 1, ids: [], old: [], box: x.box, ...(x.mirror ? { mirror: x.mirror } : {}), ...(x.why ? { why: x.why } : {}), ...(x.hidden ? { hidden: x.hidden } : {}), ...(x.parts ? { parts: x.parts } : {}), ...(x.body ? { body: x.body } : {}), ...(x.tree ? { tree: x.tree } : {}) }, f, mm)
+      rowDetails({ kind: x.kind, name: '', count: 1, ids: [], old: [], box: x.box, ...(x.mirror ? { mirror: x.mirror } : {}), ...(x.why ? { why: x.why } : {}), ...(x.gap ? { gap: x.gap } : {}), ...(x.hidden ? { hidden: x.hidden } : {}), ...(x.parts ? { parts: x.parts } : {}), ...(x.body ? { body: x.body } : {}), ...(x.tree ? { tree: x.tree } : {}) }, f, mm)
         .map(label)
         .join(' '),
     ], ...specCells(x.spec ?? [], f, label).map(([what, n, a, b, note]) => [what, ...names(x), n, '', '', '', '', a, b, note]), ...faceRows(x, faces?.get(k))]),
@@ -587,14 +592,19 @@ export class CompareView {
         put.add(`${f}/${id}`);
         (ranges.get(id) ?? ranges.set(id, []).get(id)!).push({ start: t[f]!, count: t[f + 1]! - t[f]! });
       }
-      for (const l of lines) for (let i = 6 * l.segs[0], { edges } = this.faces.get(k) as RowDetail; i < 6 * (l.segs[0] + l.segs[1]); i++) segs.push(edges[i]!);
+      const patch: number[] = [];
+      for (const l of lines) {
+        const x = this.faces.get(k) as RowDetail;
+        for (let i = 6 * l.segs[0]; i < 6 * (l.segs[0] + l.segs[1]); i++) segs.push(x.edges[i]!);
+        if (l.tris) for (let i = 9 * l.tris[0]; i < 9 * (l.tris[0] + l.tris[1]); i++) patch.push(x.patch![i]!);
+      }
       this.lit = { ranges };
-      this.painted = [...ranges.keys()];
+      this.painted = [...ranges.keys(), ...(patch.length ? r.rows[k]!.ids : [])];
       // 빠진 것이면 지금 문서에는 칠할 면이 없다
-      if (!ranges.size) host.viewer?.removeMesh(NOW);
+      if (!this.painted.length) host.viewer?.removeMesh(NOW);
       else {
         const color = kindOf(spec.length ? 'spec' : 'changed').color!;
-        host.viewer?.setMesh(this.solid(ranges, color));
+        host.viewer?.setMesh(this.solid(ranges, color, patch));
         host.viewer?.setItemLooks([[NOW, { edgeColor: color, pickable: false }]]);
       }
     } else {
@@ -615,10 +625,10 @@ export class CompareView {
     if (this.faint >= 0) this.host.viewer?.removeMesh(NOW);
     this.faint = -1;
   }
-  /** 지금 문서 그물의 삼각형 구간들을 한 그물로 */
-  private solid(ranges: ReadonlyMap<string, readonly IndexRange[]>, color: Rgba): Mesh3d {
+  /** 지금 문서 그물의 삼각형 구간들과 따로 받은 삼각형들(xyz 셋씩, 이미 origin에서 잰 값)을 한 그물로 */
+  private solid(ranges: ReadonlyMap<string, readonly IndexRange[]>, color: Rgba, positions: number[]): Mesh3d {
     const { origin } = this.result!;
-    const [positions, indices]: number[][] = [[], []];
+    const indices = positions.flatMap((_, i) => (i % 3 ? [] : [i / 3]));
     for (const m of this.d.scene.meshes)
       for (const { start, count } of ranges.get(m.id) ?? []) {
         const o = m.origin ?? [0, 0, 0];
@@ -627,14 +637,14 @@ export class CompareView {
           const i = m.indices ? m.indices[t]! : t;
           let j = put.get(i);
           if (j === undefined) {
-            put.set(i, (j = positions!.length / 3));
+            put.set(i, (j = positions.length / 3));
             const [x, y, z] = [0, 1, 2].map((c) => m.positions[3 * i + c]! + o[c]!) as [number, number, number];
-            for (let c = 0; c < 3; c++) positions!.push((M ? M[c]! * x + M[4 + c]! * y + M[8 + c]! * z + M[12 + c]! : [x, y, z][c]!) - origin[c]!);
+            for (let c = 0; c < 3; c++) positions.push((M ? M[c]! * x + M[4 + c]! * y + M[8 + c]! * z + M[12 + c]! : [x, y, z][c]!) - origin[c]!);
           }
-          indices!.push(j);
+          indices.push(j);
         }
       }
-    return { id: NOW, positions: Float32Array.from(positions!), indices: Uint32Array.from(indices!), color: [...color], origin: [...origin], triangleEdges: false };
+    return { id: NOW, positions: Float32Array.from(positions), indices: Uint32Array.from(indices), color: [...color], origin: [...origin], triangleEdges: false };
   }
   /** 상자(mm)로 카메라를 옮긴다. 상자는 전체 크기의 least 두 배보다 작아지지 않는다 */
   private fly([lo, hi]: CompareRow['box'], least: number): void {
@@ -746,8 +756,9 @@ export class CompareView {
       body.append(
         section(
           '견주는 방법',
-          h('p', { class: 'hint' }, '부품을 이름, 모양, 자리로 짝지어 견줍니다. 모양은 삼각형이 아니라 면의 식으로 견주어, 다시 내보내 번호나 차례만 바뀐 부품은 같은 것으로 봅니다.'),
-          h('p', { class: 'hint' }, '0.003 mm보다 작은 차이는 같은 것으로 봅니다. 닫힌 입체가 아니거나 삼각형으로만 적은 형상은 견주지 못한 것으로 적습니다.'),
+          h('p', { class: 'hint' }, '부품을 이름, 모양, 자리로 짝지어 견줍니다. 모양은 면의 식으로 견주어, 다시 내보내 번호나 차례만 바뀐 부품은 같은 것으로 봅니다.'),
+          h('p', { class: 'hint' }, '삼각형으로만 적은 형상은 두 겉이 서로를 덮는지 견줍니다. 평평한 면을 다르게 나눈 것은 같은 것으로 보고, 둥근 면을 다르게 나눠 가릴 수 없으면 견주지 못한 것으로 적습니다.'),
+          h('p', { class: 'hint' }, '0.003 mm보다 작은 차이는 같은 것으로 봅니다. 정확한 면으로 적은 형상이 닫힌 입체가 아니면 견주지 못한 것으로 적습니다.'),
           h('p', { class: 'hint' }, '모양이 바뀐 부품을 누르면 달라진 면을 적습니다. 구멍은 속성 탭의 구멍 표와 같은 방법으로 찾습니다.'),
           h('p', { class: 'hint' }, '치수·공차·데이텀은 붙은 면과 종류로 짝지어 견주고, 파일에 적힌 색·재질·속성도 견줍니다. 단위나 소수 자릿수만 다르게 적은 값은 같은 것으로 봅니다.'),
           h('p', { class: 'hint' }, '표현 PMI는 개수와 이름만 견줍니다. 레이어, 저장된 보기, 이 앱에서 바꾼 색은 견주지 않습니다.'),

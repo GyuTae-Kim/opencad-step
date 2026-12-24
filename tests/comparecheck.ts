@@ -164,8 +164,8 @@ export const cover = (up: readonly [number, number, number][] = [], { side = 200
   }
 };
 const openBox: Solid = (w) => w.add('SHELL_BASED_SURFACE_MODEL', `'',(#${w.add('OPEN_SHELL', `'',(${hexa(w, corners(0, 0, 0, 20, 10, 5)).slice(0, 5).map((f) => `#${f}`).join(',')})`)})`);
-const facets: Solid = (w) => {
-  const at = w.add('COORDINATES_LIST', `'',4,(${([[0, 0, 0], [9, 0, 0], [0, 9, 0], [0, 0, 9]] as P3[]).map((p) => `(${(w.bake ? moved(w.bake, p) : p).map((v) => r(v / w.mm)).join(',')})`).join(',')})`);
+const facets = (top: number): Solid => (w) => {
+  const at = w.add('COORDINATES_LIST', `'',4,(${([[0, 0, 0], [9, 0, 0], [0, 9, 0], [0, 0, top]] as P3[]).map((p) => `(${(w.bake ? moved(w.bake, p) : p).map((v) => r(v / w.mm)).join(',')})`).join(',')})`);
   return w.add('TESSELLATED_SOLID', `'',(#${w.add('TRIANGULATED_FACE', `'',#${at},4,(),$,(),((1,3,2),(1,2,4),(2,3,4),(3,1,4))`)}),$`);
 };
 const curve: Solid = (w) => w.add('GEOMETRIC_CURVE_SET', `'',(#${w.add('POLYLINE', `'',(${([[0, 0, 0], [30, 0, 0], [30, 9, 0]] as P3[]).map((p) => `#${w.pt(p)}`).join(',')})`)})`);
@@ -181,7 +181,8 @@ export const KINDS: Record<string, { make: (v: number) => Solid; turns?: true; w
   고리: { make: (v) => (w) => torus(w, 10, 3 + v * 0.2), turns: true },
   뿔: { make: (v) => (w) => cone(w, 5, 9 + v), turns: true },
   열린면: { make: () => openBox, why: 'open' },
-  그물: { make: () => facets, why: 'mesh' },
+  // 삼각형으로만 적은 부품(569차부터 견준다)
+  그물: { make: (v) => facets(12 + v), turns: true },
   선: { make: () => curve, why: 'lines' },
 };
 const solids = new Map<string, Solid>();

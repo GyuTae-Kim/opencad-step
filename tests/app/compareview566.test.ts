@@ -3,6 +3,7 @@
  * 566차: 실제 앱(jsdom)에서 — 앞 판과 견주기의 화면(src/app/compareview.ts). 셈은 tests/compare566.test.ts.
  * 567차: 모양이 바뀐 줄을 누르면 그 아래에 달라진 면을 적고 그 면만 강조한다(셈은 tests/facediff567.test.ts).
  * 568차: 치수 · 공차 · 색 · 재질 · 속성이 달라진 것(셈은 tests/attrdiff568.test.ts).
+ * 569차: 삼각형으로만 적은 부품(셈은 tests/meshskin569.test.ts).
  * 정보 탭에서 파일을 골라 켜고, 줄 · 이전/다음 · 3D로 오가고, 갈래를 끄고, CSV로 저장한다. 끄거나 다른 파일을 열면 켜기 전과 같다. 멈추기와 오류.
  * ci-guard 5번: 앱이 기다리지 않고 받는 조각은 beforeAll에서 먼저. 13번: 기다림은 마감 안 DOM 조용함뿐. 18번: 파일 끝에 전역 · 가짜를 되돌린다.
  */
@@ -19,6 +20,7 @@ import { translate } from '../../site/i18n.mjs';
 import { blind, bolt, plate, ring4, shift, through, write, type Node } from '../comparecheck';
 import { panel as panelOf, shaft } from '../facecheck';
 import { drilled } from '../holeText';
+import { inked, soupOf } from '../skincheck';
 import { dress, type Mark, part } from '../speccheck';
 import { cube } from '../stepText';
 import { fake2d, fakeGL } from './fakeview';
@@ -110,6 +112,9 @@ const spec = (now: boolean): string => {
     dress: dress({ marks: [gap] }, []),
   });
 };
+// 569차: 삼각형으로만 적은 판(구멍을 4 mm 옮김) · 볼트(둥근 면을 다르게 나눔) · 고리(앞 판은 정확한 면). 덮개는 그대로다
+const skins = (now: boolean): string =>
+  write(kit({ name: '판', solid: inked(soupOf(plate(now ? 4 : 0))) }, { name: '볼트', solid: inked(soupOf(stock, now ? 9 : 15)), at: shift(200, 0, 0) }, { name: '고리', solid: now ? inked(soupOf(ring)) : ring, at: shift(0, 300, 0) }, { ...cap, solid: inked(soupOf(cap.solid!)) }));
 
 describe('566차 실제 앱: 앞 판과 견주기', () => {
   let root: HTMLElement;
@@ -429,6 +434,50 @@ describe('566차 실제 앱: 앞 판과 견주기', () => {
     document.querySelector<HTMLButtonElement>('.cmp-row')!.click();
     expect(document.querySelectorAll('.cmp-face')).toHaveLength(1);
     expect(untold(28)).toEqual([]);
+    button('견주기 끄기').click();
+    await settle();
+  });
+
+  it('569차: 삼각형으로만 적은 부품도 바뀐 자리를 짚어 칠하고, 가릴 수 없는 부품은 까닭과 벌어진 거리를 말한다', async () => {
+    expect(await app.openFile(new File([skins(true)], 'skin2.stp'))).toBe(true);
+    app.togglePanel(true);
+    await settle();
+    await choose(skins(false), 'skin1.stp');
+    expect(status()).toBe('차이 1건을 찾았습니다. 그대로인 부품은 1개입니다. 견주지 못한 것이 2건 있습니다.');
+    expect(list()).toEqual([
+      '모양 바뀜 / 판 / 부피는 같고 면의 모양이나 자리가 다릅니다.',
+      expect.stringMatching(/^견주지 못함 \/ 볼트 \/ 둥근 면을 서로 다르게 나눈 삼각형이라 같은 모양인지 가릴 수 없습니다\. · 두 겉이 가장 멀리 벌어진 곳은 0\.\d+ mm입니다\.$/),
+      expect.stringMatching(/^견주지 못함 \/ 고리 \/ 한쪽 파일은 정확한 면으로, 다른 쪽은 삼각형으로 적어 둥근 면이 같은지 가릴 수 없습니다\. · 두 겉이 가장 멀리 벌어진 곳은 0\.\d+ mm입니다\.$/),
+    ]);
+    document.querySelector<HTMLButtonElement>('.cmp-row')!.click();
+    await settle();
+    const over = (): unknown => {
+      const m = app.viewer!.scene!.meshes.find((x) => x.id === 'cmp-now');
+      return m && [0, 1, 2].flatMap((k) => [Math.min, Math.max].map((f) => 5 * Math.round((f(...[...m.positions].filter((_, i) => i % 3 === k)) + m.origin![k]!) / 5)));
+    };
+    const old = (): number[] => [0, 1, 2].flatMap((k) => [Math.min, Math.max].map((f) => 5 * Math.round((f(...[...app.hi.old!.segs].filter((_, i) => i % 3 === k)) + app.hi.old!.origin[k]!) / 5)));
+    // 막힌 구멍(반지름 4, 깊이 5)만(5 mm 눈금으로): 지금 자리는 칠하고 앞 자리는 선으로
+    expect([plain(document.querySelector('.cmp-faces')!.textContent), over(), old(), app.hi.ids]).toEqual([
+      expect.stringMatching(/^달라진 자리 가장 크게 어긋난 곳 [\d.]+ mm 강조한 곳이 .*삼각형으로 적은 형상이라 구멍 지름 같은 치수는 적지 않습니다\.$/),
+      [25, 40, 20, 30, 5, 10],
+      [25, 40, 20, 30, 5, 10],
+      undefined,
+    ]);
+    document.querySelector<HTMLButtonElement>('.cmp-face')!.click();
+    expect(over()).toEqual([25, 40, 20, 30, 5, 10]);
+    // 3D에서 그 부품을 누르면 다시 모두
+    (app as unknown as { pickCb(p: Pick3d | null, e: object): void }).pickCb({ kind: 'mesh', id: idsOf('판')[0]!, index: 0, point: [0, 0, 0] } as Pick3d, { clicks: 1, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false });
+    expect([over(), document.querySelector('.cmp-face[aria-current]')]).toEqual([[25, 40, 20, 30, 5, 10], null]);
+    expect(untold(20)).toEqual([]);
+    button('차이 목록 CSV로 저장').click();
+    await settle();
+    const csv = new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()).trimEnd().split('\r\n');
+    expect(csv.slice(1).map((l) => l.replace(/(\d+\.\d)\d+/g, '$1').replace(/0\.\d/g, '0.#'))).toEqual([
+      expect.stringMatching(/^모양 바뀜,판,판,1,,,(\d+\.\d),\1,,,$/),
+      '달라진 면,판,판,1,,,,,,,달라진 자리 · 가장 크게 어긋난 곳 3.9 mm',
+      '견주지 못함,볼트,볼트,1,,,,,,,둥근 면을 서로 다르게 나눈 삼각형이라 같은 모양인지 가릴 수 없습니다. 두 겉이 가장 멀리 벌어진 곳은 0.# mm입니다.',
+      '견주지 못함,고리,고리,1,,,,,,,"한쪽 파일은 정확한 면으로, 다른 쪽은 삼각형으로 적어 둥근 면이 같은지 가릴 수 없습니다. 두 겉이 가장 멀리 벌어진 곳은 0.# mm입니다."',
+    ]);
     button('견주기 끄기').click();
     await settle();
   });

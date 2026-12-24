@@ -6,7 +6,8 @@
  * 겹친 곡면들이 자리를 하나로 묶는지는 아주 작은 움직임 여섯(돌림 셋 · 옮김 셋) 가운데 그 곡면들을 제자리에 두는 것이 남는지로 가린다
  */
 import { add, addScaled, cross, dist, dot, identity, len, type M4, normalize, scale, sub, transformPoint, type V3 } from './math';
-import { areaFit, DIFFERENT, type Group, Groups, Near, type Shape, thin, turnGroup } from './shapesame';
+import { settle, type Skin } from './meshskin';
+import { areaFit, DIFFERENT, type Group, Groups, Near, type Shape, skinOf, thin, turnGroup } from './shapesame';
 
 /** 아주 작은 움직임: 돌림(모양 크기를 곱한 값) · 옮김 */
 export type Drift = readonly number[];
@@ -274,4 +275,53 @@ export function bestPoses(a: Shape, b: Shape, tol: number, near: M4, slack: numb
     return [Math.round(angle * 1e4), dist(transformPoint(T, a.C), transformPoint(near, a.C))];
   };
   return best.map((T) => ({ T, c: cost(T) })).sort((p, q) => p.c[0] - q.c[0] || p.c[1] - q.c[1]).map((x) => x.T);
+}
+
+/** 평면을 모으는 삼각형 수(넓은 것부터)와 평면 수 */
+const MAX_FACETS = 4000;
+const MAX_PLANES = 40;
+/** 삼각형 겉에서 같은 평면에 놓인 것끼리 모은 묶음들(넓은 것부터) — 둥근 면의 삼각형도 저마다 평면이다 */
+function planesOf(s: Skin): Group[] {
+  const order = Array.from(s.A, (_, t) => t).filter((t) => s.H[t]! > 3 * s.tol).sort((x, y) => s.A[y]! - s.A[x]!).slice(0, MAX_FACETS);
+  const at = (t: number, i: number): V3 => {
+    const v = s.I[t * 3 + i]! * 3;
+    return [s.X[v]!, s.X[v + 1]!, s.X[v + 2]!];
+  };
+  const list: { n: V3; p: V3; tris: number[] }[] = [];
+  for (const t of order) {
+    const n: V3 = [s.N[t * 3]!, s.N[t * 3 + 1]!, s.N[t * 3 + 2]!];
+    const q = [at(t, 0), at(t, 1), at(t, 2)];
+    const on = list.find((x) => dot(n, x.n) > 0.99 && q.every((v) => Math.abs(dot(sub(v, x.p), x.n)) <= s.tol));
+    if (on) on.tris.push(t);
+    else if (list.length < MAX_PLANES) list.push({ n, p: q[0]!, tris: [t] });
+  }
+  return list.map(({ n, tris }): Group => {
+    let [A, K]: [number, V3] = [0, [0, 0, 0]];
+    for (const t of tris) [A, K] = [A + s.A[t]!, addScaled(K, add(add(at(t, 0), at(t, 1)), at(t, 2)), s.A[t]! / 3)];
+    K = scale(K, 1 / A);
+    const m2 = [0, 0, 0, 0, 0, 0] as Group['m2'];
+    let [P, R] = [0, 0];
+    for (const t of tris) {
+      const q = [0, 1, 2].map((i) => sub(at(t, i), K));
+      const m = add(add(q[0]!, q[1]!), q[2]!);
+      ([[0, 0], [1, 1], [2, 2], [0, 1], [1, 2], [2, 0]] as const).forEach(([j, k], i) => void (m2[i]! += (s.A[t]! / 12) * (q.reduce((x, v) => x + v[j]! * v[k]!, 0) + m[j]! * m[k]!)));
+      q.forEach((v, i) => ([P, R] = [P + dist(v, q[(i + 1) % 3]!) / 2, Math.max(R, len(v))]));
+    }
+    K = add(K, s.o);
+    return { k: 0, sg: 1, r: 0, r2: 0, ta: 0, a: n, q: K, K, A, m1: [0, 0, 0], m2, P, R, T: A, err: 0, at: [] };
+  });
+}
+/** 삼각형으로 본 두 모양이 가장 많이 겹치는 자리들(가까운 것부터 몇). 옮긴 구멍의 조각이 겉면보다 많을 수 있어 넓은 평면들만으로도 본다 */
+export function skinPoses(a: Shape, b: Shape, near: M4): M4[] {
+  const [p, q] = [skinOf(a), skinOf(b)];
+  if (!p || !q) return [];
+  const [x, y] = [planesOf(p), planesOf(q)];
+  const wide = (l: Group[]): Group[] => [...l].sort((g, h) => h.A - g.A).slice(0, 8);
+  const from = (g: Group[], h: Group[]): M4[] => bestPoses({ ...a, groups: g }, { ...b, groups: h }, Math.max(a.tol, b.tol), near, 1).slice(0, 4);
+  return [...from(x, y), ...from(wide(x), wide(y))].map((T) => {
+    // 맞닿은 꼭짓점만 남기며 몇 번 고친다
+    let S = T;
+    for (let i = 0; i < 6; i++) S = settle(p, q, S, true, true)!;
+    return S;
+  });
 }
