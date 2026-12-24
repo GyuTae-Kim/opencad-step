@@ -863,6 +863,11 @@ class Matcher {
     byName((u) => `n${u.name}`, () => true, (l, m) => best(l, m, (a, b) => (this.overlap(a, b)[0] >= 0.5 ? this.overlap(a, b)[0] : 0), changed));
     // 견줄 수 없는 것끼리는 이름만 같아도 「견주지 못함」 — 빠지고 더해졌다고 할 근거가 없다
     byName((u) => `n${u.name}/${u.why}/${u.cls < 0}`, (k) => k.endsWith('true'), inOrder);
+    // 6. 이름까지 바뀌었어도, 같은 자리에서 겹쳐 본 삼각형 겉이 둥근 면을 다르게 나눈 만큼만 벌어진 것(다른 프로그램으로 다시 내보낸 파일)
+    best(free(A), free(B), (a, b) => {
+      const [near] = this.overlap(a, b);
+      return near >= 0.9 && this.vague(a, b)?.T ? near : 0;
+    }, changed);
     return pairs;
   }
 

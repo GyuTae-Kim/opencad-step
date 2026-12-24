@@ -600,18 +600,44 @@ function alike(a: Skin, b: Skin, M: M4, eps: number): boolean {
 const LOOSE = 3;
 /** 한쪽이 정확한 면일 때 더 주는 몫(그 삼각형이 가장 부푼 거리에 대한): 이 앱은 자유 곡면의 테두리 바로 안쪽에 점을 한 줄 더 두어, 테두리의 현까지 가파른 실오라기 삼각형이 생긴다 */
 const INSET = 0.1;
+/**
+ * 둥근 면을 다르게 나눈 두 겉은 어디서든 허용 거리의 이만큼까지 벌어질 수 있다고 본다: 부푼 거리가 허용 거리만 한 작은 필렛은 휜 정도를 어림할 수 없고(평평한 것으로 본다),
+ * 두 겉의 몫을 더하면 허용 거리를 넘는다
+ */
+const FAINT = 3;
+/** 점 w에 닿은 매끈한 이웃끼리 꺾여 있는지(좌표의 반올림이 만든 꺾임은 빼고) */
+function wavy(s: Skin, w: number): boolean {
+  const fan = [...s.tris.subarray(s.at[w]!, s.at[w + 1]!)].slice(0, FAN).filter((t) => s.H[t]! > s.tol);
+  return fan.some((t, i) => fan.some((g, j) => {
+    const c = j > i ? dot(normalOf(s, t), normalOf(s, g)) : 1;
+    return c > SMOOTH && Math.sqrt(Math.max(0, 1 - c * c)) > 0.02 + 0.2 * s.tol * (1 / s.H[t]! + 1 / s.H[g]!);
+  }));
+}
+/** 어디서든 벌어질 수 있는 거리: 꺾인 자리의 점 열에 하나 넘게가 상대의 점이 아니면 둥근 면을 다르게 나눈 것이다 */
+function leastOf(a: Skin, b: Skin, M: M4, back: M4, eps: number): number {
+  const wide = FAINT * eps;
+  let [n, lost] = [0, 0];
+  for (const [x, y, P] of [[a, b, M], [b, a, back]] as const)
+    for (const v of points(x)) {
+      if (!wavy(x, x.weld[v]!)) continue;
+      n++;
+      const p = transformPoint(P, vert(x, v));
+      if (!nearest(y, p, wide, eps).hits.some((h) => triOf(y, h.t).some((q) => dist(p, q) <= wide))) lost++;
+    }
+  return lost > 0.1 * n ? wide : eps;
+}
 /** 삼각형 t에서 곡면이 가장 부푼 거리의 어림(변의 가운데) */
 function peak(s: Skin, t: number): number {
   let m = 0;
   for (let i = t * EACH; i < (t + 1) * EACH; i++) m = Math.max(m, Math.abs(bendOf(s).k[i]!) / 8);
   return m;
 }
-/** 점 p가 b의 겉에서 떨어진 거리. 그 자리에서 두 곡면이 부푼 만큼(own은 p가 놓인 겉의 몫, inset은 삼각형마다 더 주는 몫)을 넘으면 −1 */
-function offCurve(b: Skin, p: V3, own: number, eps: number, inset: number): number {
-  const r = eps + LOOSE * (own + bendOf(b).most);
+/** 점 p가 b의 겉에서 떨어진 거리. 그 자리에서 두 곡면이 부푼 만큼(own은 p가 놓인 겉의 몫, inset은 삼각형마다 더 주는 몫)을 넘으면 −1. least까지는 늘 된다(leastOf) */
+function offCurve(b: Skin, p: V3, own: number, eps: number, inset: number, least: number): number {
+  const r = Math.max(least, eps + LOOSE * (own + bendOf(b).most));
   const { d, hits } = nearest(b, p, r, eps);
   const ok = (t: number, d: number, q: V3): boolean => d <= eps + LOOSE * (own + swell(b, t, q) + (inset && inset * peak(b, t)));
-  if (d <= eps) return d;
+  if (d <= least) return d;
   if (hits.some((h) => ok(h.t, h.d, h.q))) return d;
   if (!hits.length || hits.some((h) => bent(b, h.t) && Math.abs(dot(sub(p, h.q), normalOf(b, h.t))) > d / 2)) return -1;
   // 곁의 평평한 면이 더 가까우면 그 너머의 둥근 면까지
@@ -622,8 +648,8 @@ function offCurve(b: Skin, p: V3, own: number, eps: number, inset: number): numb
   return within(b, [p[0] - r, p[1] - r, p[2] - r], [p[0] + r, p[1] + r, p[2] + r], null, at) ? d : -1;
 }
 /** a의 덮이지 않은 삼각형이 둥근 면을 다르게 나눈 탓일 수 있으면 두 겉이 벌어진 거리, 아니면 −1. M은 a → b, back은 b → a, seen은 이미 본 a의 꼭짓점 */
-function byFacets(a: Skin, b: Skin, M: M4, back: M4, { t, parts }: Bare, eps: number, seen: Map<number, number>): number {
-  if (!bendOf(a).most && !bendOf(b).most) return -1;
+function byFacets(a: Skin, b: Skin, M: M4, back: M4, { t, parts }: Bare, eps: number, seen: Map<number, number>, least = eps): number {
+  if (least <= eps && !bendOf(a).most && !bendOf(b).most) return -1;
   let gap = 0;
   const inset = a.mine !== b.mine ? INSET : 0;
   for (let i = 0; i < 3; i++) {
@@ -631,7 +657,7 @@ function byFacets(a: Skin, b: Skin, M: M4, back: M4, { t, parts }: Bare, eps: nu
     const p = transformPoint(M, corner(a, t, i));
     // 넓은 평면 조각은 조각에 닿는 꼭짓점만(먼 꼭짓점은 다른 구멍의 것이다)
     if (!bent(a, t) && !parts.some((q) => q.some((x) => dist(x, p) <= 2 * eps))) continue;
-    const r = seen.get(v) ?? offCurve(b, p, bendOf(a).rise[v]!, eps, inset);
+    const r = seen.get(v) ?? offCurve(b, p, bendOf(a).rise[v]!, eps, inset, least);
     seen.set(v, r);
     if (r < 0) return -1;
     gap = Math.max(gap, r);
@@ -640,11 +666,11 @@ function byFacets(a: Skin, b: Skin, M: M4, back: M4, { t, parts }: Bare, eps: nu
     for (const p of [...q, scale(q.reduce(add), 1 / q.length)]) {
       const x = transformPoint(back, p);
       let own = bent(a, t) ? swell(a, t, x) : 0;
-      let d = own ? offCurve(b, p, own, eps, inset) : -1;
+      let d = own ? offCurve(b, p, own, eps, inset, least) : -1;
       if (d < 0) {
         // 평평한 면의 조각과 더 휜 면 곁의 조각은 곁의 둥근 면을 나눈 몫만큼
         own = nearest(a, x, 2 * bendOf(a).most, eps, (u) => bent(a, u) && u !== t).hits.reduce((m, h) => Math.max(m, swell(a, h.t, h.q)), own);
-        d = offCurve(b, p, own, eps, inset);
+        d = offCurve(b, p, own, eps, inset, least);
       }
       if (d < 0) return -1;
       gap = Math.max(gap, d);
@@ -685,14 +711,14 @@ function roundOf(s: Skin): Int32Array {
 
 /**
  * 꼭짓점 몇 개만 옮긴 둥근 면들(두 겉의 묶음 번호). 둥근 면을 다르게 나누면 많이 나눈 쪽 꼭짓점의 절반쯤은 상대에게 없다(대각선만 바꾸면 모두 있다).
- * 상대의 겉에 없는 꼭짓점이 두 쪽에 같은 수이고 하나거나 열에 하나가 안 되면 그 꼭짓점을 옮긴 것이다(잘게 나눠 허용 거리를 겨우 넘은 것이 아니라 뚜렷이 멀 때만).
+ * 상대의 겉에 없는 꼭짓점이 두 쪽에 같은 수이고 하나거나 열에 하나가 안 되면 그 꼭짓점을 옮긴 것이다(잘게 나눠 허용 거리를 겨우 넘은 것이 아니라 뚜렷이 멀고, 꺾인 자리의 나머지는 거의 모두 상대의 꼭짓점이기도 할 때만).
  * 꼭짓점은 곡면 위의 점이라 상대가 부푼 쪽에 있어야 한다: 모두 움푹한 쪽이면 지름이 달라진 것이다(조각 가운데 더한 점은 움푹한 쪽일 수 있다)
  */
-function nudged(a: Skin, b: Skin, M: M4, back: M4, eps: number): [Set<number>, Set<number>] {
+function nudged(a: Skin, b: Skin, M: M4, back: M4, eps: number, least: number): [Set<number>, Set<number>] {
   const sides = ([[a, b, M], [b, a, back]] as const).map(([x, y, P]) => {
     const round = roundOf(x);
-    /** 둥근 면마다 꼭짓점 수 · 상대에게 없는 수와 그 가장 먼 거리 · 있는 것의 가장 먼 거리 · 꺾인 자리의 수 · 그 가운데 움푹한 쪽인 수 · 짝이 된 상대의 꼭짓점들 */
-    const each = new Map<number, { n: number; lost: number; far: number; near: number; bends: number; sunk: number; twins: number[] }>();
+    /** 둥근 면마다 꼭짓점 수 · 상대에게 없는 수와 그 가장 먼 거리 · 있는 것의 가장 먼 거리 · 꺾인 자리의 수 · 그 가운데 움푹한 쪽인 수 · 겉에는 있지만 상대의 꼭짓점이 아닌 수 · 짝이 된 상대의 꼭짓점들 */
+    const each = new Map<number, { n: number; lost: number; far: number; near: number; bends: number; sunk: number; alone: number; twins: number[] }>();
     const reach = eps + LOOSE * (bendOf(x).most + bendOf(y).most);
     for (const v of points(x)) {
       const w = x.weld[v]!;
@@ -707,7 +733,7 @@ function nudged(a: Skin, b: Skin, M: M4, back: M4, eps: number): [Set<number>, S
       const bends = ridge(x, w);
       const low = bends && lost && hits.some((h) => sunk(y, h, p));
       for (const id of ids) {
-        const e = each.get(id) ?? { n: 0, lost: 0, far: 0, near: 0, bends: 0, sunk: 0, twins: [] };
+        const e = each.get(id) ?? { n: 0, lost: 0, far: 0, near: 0, bends: 0, sunk: 0, alone: 0, twins: [] };
         each.set(id, e);
         e.n++;
         if (lost) [e.lost, e.far] = [e.lost + 1, Math.max(e.far, d)];
@@ -715,6 +741,7 @@ function nudged(a: Skin, b: Skin, M: M4, back: M4, eps: number): [Set<number>, S
         if (bends) e.bends++;
         if (low) e.sunk++;
         if (twin >= 0) e.twins.push(twin);
+        else if (bends && !lost) e.alone++;
       }
     }
     return { y, round, each };
@@ -723,11 +750,13 @@ function nudged(a: Skin, b: Skin, M: M4, back: M4, eps: number): [Set<number>, S
     const out = new Set<number>();
     const other = sides[1 - k]!;
     for (const [id, e] of each) {
+      if (e.far <= least) continue;
       // 마주 보는 상대의 둥근 면: 짝이 된 꼭짓점이 가장 많은 것
       const votes = new Map<number, number>();
       for (const w of e.twins) for (const g of new Set([...y.tris.subarray(y.at[w]!, y.at[w + 1]!)].map((t) => other.round[t]!))) if (g >= 0) votes.set(g, (votes.get(g) ?? 0) + 1);
       const face = other.each.get([...votes].reduce((m, x) => (x[1] > m[1] ? x : m), [-1, 0])[0]);
-      if (e.lost && e.lost === face?.lost && e.lost <= Math.max(1, 0.1 * Math.min(e.n, face.n)) && e.lost < 0.3 * Math.min(e.n, face.n) && e.far > 5 * Math.max(e.near, face.near)) out.add(id);
+      const kept = [e, ...(face ? [face] : [])].every((x) => x.alone <= 0.2 * x.n);
+      if (e.lost && kept && e.lost === face?.lost && e.lost <= Math.max(1, 0.1 * Math.min(e.n, face.n)) && e.lost < 0.3 * Math.min(e.n, face.n) && e.far > 5 * Math.max(e.near, face.near)) out.add(id);
       if (e.sunk > 1 && e.sunk > 0.9 * e.bends) out.add(id);
     }
     return out;
@@ -749,16 +778,18 @@ export function fitSkins(a: Skin, b: Skin, T: M4 | null, slack = 1, strict = fal
   for (let i = 0, n = a.I.length, step = Math.max(1, Math.floor(n / 24)); i < n; i += step) if (nearest(b, transformPoint(M, vert(a, a.I[i]!)), near, 0).d > near) return OTHER;
   let gap = 0;
   let turned = 0;
+  let least = 0;
   const bare = [0, 0];
   for (const [x, y, P, Q] of [[a, b, M, back], [b, a, back, M]] as const) {
-    const seen = new Map<number, number>();
+    let seen = new Map<number, number>();
     if (
       uncovered(x, y, P, eps, (u) => {
         if (x === a) turned += u.back;
         if (!u.parts.length) return false;
         if (strict) return true;
         bare[x === a ? 0 : 1]!++;
-        const d = byFacets(x, y, P, Q, u, eps, seen);
+        let d = byFacets(x, y, P, Q, u, eps, seen, least || eps);
+        if (d < 0 && !least && (least = leastOf(a, b, M, back, eps)) > eps) d = byFacets(x, y, P, Q, u, eps, (seen = new Map()), least);
         gap = Math.max(gap, d);
         return d < 0;
       })
@@ -769,8 +800,13 @@ export function fitSkins(a: Skin, b: Skin, T: M4 | null, slack = 1, strict = fal
   const area = a.A.reduce((s, v) => s + v, 0);
   if (turned > 0 && turned < 0.999 * area) return OTHER;
   if (!(gap > eps)) return { fit: 'same' };
-  // 다르게 나눈 겉은 서로 덮지 못한다. 한쪽이 다 덮이면 조각이 빠진 것이다
-  return bare[0] && bare[1] && nudged(a, b, M, back, eps).every((l) => !l.size) ? { fit: 'facets', gap } : OTHER;
+  // 다르게 나눈 겉은 서로 덮지 못한다. 한쪽이 다 덮이면 조각이 빠진 것이다(허용 거리를 겨우 넘은 것은 한쪽만 그럴 수 있다)
+  const why = (): boolean => (bare[0]! > 0 && bare[1]! > 0) || gap <= least;
+  const bad = (): boolean => nudged(a, b, M, back, eps, least || eps).some((l) => l.size);
+  if (why() && !bad()) return { fit: 'facets', gap };
+  if (least) return OTHER;
+  least = leastOf(a, b, M, back, eps);
+  return least > eps && why() && !bad() ? { fit: 'facets', gap } : OTHER;
 }
 
 // ───────────────────────── 자리 찾기 ─────────────────────────
@@ -919,12 +955,13 @@ export interface SkinDiff {
  */
 function spare(a: Skin, b: Skin, M: M4, back: M4, bare: readonly [Bare[], Bare[]], eps: number): Set<Bare>[] {
   // off는 달라진 삼각형, bad는 달라진 둥근 면
-  const bad = nudged(a, b, M, back, eps);
+  const least = leastOf(a, b, M, back, eps);
+  const bad = nudged(a, b, M, back, eps, least);
   const sides = ([[a, b, M, back], [b, a, back, M]] as const).map(([x, y, P, Q], k) => {
     const [ok, off, seen] = [new Set<Bare>(), new Set<number>(), new Map<number, number>()];
     for (const u of bare[k]!)
       if (u.parts.length) {
-        if (byFacets(x, y, P, Q, u, eps, seen) >= 0) ok.add(u);
+        if (byFacets(x, y, P, Q, u, eps, seen, least) >= 0) ok.add(u);
         else off.add(u.t);
       }
     return { x, y, Q, ok, off, bad: bad[k]!, round: null as Int32Array | null };

@@ -12,6 +12,7 @@ import { compare, type Form, KINDS, type Node, NONE, plate, shift, side, told, w
 import { panel, type Tagged } from './facecheck';
 import { rng } from './projectcheck';
 import { mulMM, rot } from './sameForms';
+import { revolve } from './solids';
 import { board, inked, type Pen, recut, skinTrial, type Solid, type Soup, soupOf } from './skincheck';
 import { compareSpec, type Mark, part, type Spec, specsOf } from './speccheck';
 
@@ -96,6 +97,25 @@ describe('569차: 삼각형으로만 적은 부품', () => {
         '정확한 상자와 큰 상자': [both(kit(box.make(0)), kit(pen(soupOf(box.make(1))))), 'changed'],
         '정확한 판': [both(kit(small()), bit), 'unknown mixed'],
         '정확한 판과 구멍을 2 옮긴 판': [both(kit(small(2)), bit), 'changed'],
+      }),
+    ).toEqual({});
+  });
+
+  it('작은 필렛을 다르게 나눈 것은 벌어진 거리가 허용 거리를 겨우 넘어도 바뀐 것이 아니고, 이름까지 바뀌었어도 같은 자리면 한 부품이다', () => {
+    /** 머리와 필렛이 있는 축. 크기 k로 줄여 적으면 필렛의 삼각형마다 부푼 거리가 0.003 mm 안이 된다 */
+    const axle = (r: number, l: number, f: number): Solid => (w) =>
+      revolve(w, [{ p: [0, 0] }, { p: [r + 5, 0] }, { p: [r + 5, 8] }, { p: [r + f, 8], arc: [r + f, 8 + f, false] }, { p: [r, 8 + f] }, { p: [r, l] }, { p: [0, l] }]);
+    const pin = (s: Solid, deg: number, scale: number, more = false): string => write({ name: '조립', kids: [{ name: '판', solid: pen(more ? recut(soupOf(s, deg), 'split', R) : soupOf(s, deg)) }, cubeAt(400)] }, { scale });
+    // 둥근 면이 큰 판을 다른 프로그램으로 다시 내보내 이름과 나눔이 모두 달라졌다(반지름 4인 구멍)
+    const again = (solid: Node['solid']): string => write({ name: '조립', kids: [{ name: 'Part__Feature001', solid }, cubeAt(400)] });
+    const rows = (b: string): string[] => told(compareParts(side(base), side(b)));
+    expect(
+      wrong({
+        '필렛 2를 0.2배로': [both(pin(axle(6, 60, 2), 15, 0.2), pin(axle(6, 60, 2), 10, 0.2)), 'unknown facets'],
+        '필렛 0.5를 0.1배로': [both(pin(axle(6, 30, 0.5), 15, 0.1), pin(axle(6, 30, 0.5), 12, 0.1, true)), 'unknown facets'],
+        '길이가 0.02 다름': [both(pin(axle(6, 60, 2), 15, 0.2), pin(axle(6, 60.1, 2), 10, 0.2)), 'changed'],
+        '이름과 나눔이 다름': [rows(again(pen(soupOf(plate(), 13)))), ['unknown Part__Feature001←판 facets']],
+        '이름과 나눔이 다르고 구멍도 옮김': [rows(again(pen(soupOf(plate(2), 13)))).length > 1, true],
       }),
     ).toEqual({});
   });
