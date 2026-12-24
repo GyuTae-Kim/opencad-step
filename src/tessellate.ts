@@ -12,8 +12,9 @@
  *    극점에 닿은 삼각형이 곡면에 서거나 한 직선이면(poleFins) 같은 캡을 해 보고, 캡을 만들 수 없으면 그 삼각형의 가장 긴 모서리를
  *    이웃과 뒤집는다(flipPoleFins).
  */
-import earcut, { deviation, refine as lawson } from 'earcut';
+import { deviation, refine as lawson } from 'earcut';
 import type { Tol } from './curves';
+import { cutEars } from './manyholes';
 import { cross, dist, dot, len, normalize, scale, sub, type V3 } from './math';
 import { ConeSurface, CylinderSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 
@@ -2023,7 +2024,7 @@ export function triangulateRobust(xy: number[], holeIdx: number[], nv: number, b
         data[i + 1] = xy[i]! * s + xy[i + 1]! * c;
       }
     }
-    let t = simplify ? earcutSimplified(data, holeIdx, nv) : earcut(data, holeIdx.length ? holeIdx : null, 2);
+    let t = simplify ? earcutSimplified(data, holeIdx, nv) : cutEars(data, holeIdx);
     if (!t.length) continue;
     t = restoreRingVertices(t, rings, nv);
     t = fixFlatTriangles(t, xy);
@@ -2313,23 +2314,21 @@ export function clipAll(xy: number[], holeIdx: number[], nv: number): number[] {
 
 /** 삼각형 하나만 쓰는 모서리 가운데 고리의 이웃 점 쌍이 아닌 것(T자 이음·겹침) */
 function strayBoundaryEdges(tris: number[], rings: [number, number][]): number {
-  const cnt = new Map<number, number>();
-  for (let t = 0; t < tris.length; t += 3)
-    for (let e = 0; e < 3; e++) {
-      const a = tris[t + e]!;
-      const b = tris[t + ((e + 1) % 3)]!;
-      const k = a < b ? a * KEY + b : b * KEY + a;
-      cnt.set(k, (cnt.get(k) ?? 0) + 1);
-    }
-  const ringEdge = new Set<number>();
+  const edges = new EdgeHash(Math.ceil(tris.length / 2) + 1);
+  // 모서리마다 쓴 삼각형의 수. 모서리는 많아야 삼각형 수의 세 배다
+  const cnt = new Uint32Array(tris.length);
+  for (let t = 0; t < tris.length; t += 3) for (let e = 0; e < 3; e++) cnt[edges.add(tris[t + e]!, tris[t + ((e + 1) % 3)]!)]!++;
+  let n = 0;
+  for (let i = 0; i < edges.size; i++) if (cnt[i] === 1 || cnt[i]! > 2) n++;
+  // 하나만 쓰는 모서리 가운데 고리의 변은 경계다
   for (const [s0, s1] of rings)
     for (let i = s0; i < s1; i++) {
-      const a = i;
-      const b = i + 1 < s1 ? i + 1 : s0;
-      ringEdge.add(a < b ? a * KEY + b : b * KEY + a);
+      const k = edges.find(i, i + 1 < s1 ? i + 1 : s0);
+      if (k >= 0 && cnt[k] === 1) {
+        cnt[k] = 2;
+        n--;
+      }
     }
-  let n = 0;
-  for (const [k, c] of cnt) if ((c === 1 && !ringEdge.has(k)) || c > 2) n++;
   return n;
 }
 
@@ -2403,7 +2402,7 @@ export function earcutSimplified(xy: number[], holeIdx: number[], nv: number): n
   }
   const data: number[] = [];
   for (const i of keep) data.push(xy[i * 2]!, xy[i * 2 + 1]!);
-  const t = earcut(data, holes.length ? holes : null, 2);
+  const t = cutEars(data, holes);
   return t.map((k) => keep[k]!);
 }
 
@@ -2643,7 +2642,7 @@ export function tessellatePlanarLoops(loops: V3[][], normalHint: V3 | null, out:
       pts.push(p);
     }
   }
-  const tris = earcut(xy, holes.length ? holes : null, 2);
+  const tris = cutEars(xy, holes);
   const base = out.positions.length / 3;
   for (const p of pts) {
     out.positions.push(p[0], p[1], p[2]);

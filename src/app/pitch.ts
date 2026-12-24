@@ -6,7 +6,8 @@
  *   여섯이 가운데에 같은 구멍을 두른 것은 엇갈린 격자의 한 조각과 가를 수 없어 뺀다. 가운데가 같은 구멍이어도 그 축에 테두리나 보스가 더 있으면(둥근 플랜지) 그것이 근거다
  * - 빈 자리 · 벗어난 자리: 근거가 있고 간격에 맞는 것이 다섯 이상이면서 자리의 2/3 이상이면, 비어 있는 자리가 있거나 원 위의 구멍 하나가 간격에서 벗어나 있어도(위치를 정하는 구멍) 피치원이다
  *   빈 자리라고 할 데에 같은 구멍이 조금 어긋나 놓여 있으면 어느 쪽도 아니라 뺀다. 규격이 다른 구멍(위치 핀 구멍)이 그 자리에 있으면 빈 자리가 아니라 다른 구멍이 놓인 자리로 센다
- * - 격자: 셋 · 넷 · 여섯으로 나뉜 원은 격자 안에서도 나온다. 원에 들지 않은 같은 구멍이 원의 변이나 접선을 같은 간격으로 잇는 자리에 있으면 뺀다. 그 구멍이 크기가 같은 다른 피치원의 것이면(나란히 놓인 모터 자리) 두 원 모두 피치원이다
+ * - 격자: 셋 · 넷 · 여섯으로 나뉜 원은 격자 안에서도 나온다. 원에 들지 않은 같은 구멍이 원의 변이나 접선을 같은 간격으로 잇는 자리에 있으면 뺀다. 그 구멍이 크기가 같은 다른 피치원의 것이면(나란히 놓인 모터 자리) 두 원 모두 피치원이다.
+ *   나란히 놓인 자리는 저마다 제 구멍을 지니고 서로 포개지지 않는다. 구멍을 나눠 쓰거나 포개진 원, 가운데의 것과 똑같은 것이 원의 구멍 사이만큼씩 비켜 둘레에 거듭 놓인 원은 규격 둘이 번갈아 놓인 격자의 한 조각이다(577차)
  * - 허용 값: 중심까지의 거리가 구멍마다 구멍 지름의 100분의 1 안에서 같고(좌표를 소수 둘째 자리로 적은 Ø3도 든다), 고른 자리에서 원을 따라서도 그만큼까지. 한 구멍은 한 원에만 든다(구멍이 많은 원 먼저)
  *
  * 셈은 근거마다 같은 규격 구멍까지의 거리를 한 번씩 재므로 (둥근 면의 수) × (같은 규격 구멍 수)에 비례한다. 좌표는 그물 좌표라 거울 · 확대한 자리도 같은 답이다
@@ -183,9 +184,13 @@ function ringsOf(P: readonly P2[], d: number, tol: number, hubs: readonly { p: P
   P.forEach((p, i) => table.add(p[0], p[1], i));
   const find = (p: P2, slack: number): number | undefined => table.find(p[0], p[1], (i) => Math.hypot(P[i]![0] - p[0], P[i]![1] - p[1]) <= slack);
   const all: Ring[] = [];
+  /** 가운데의 것까지 거듭 놓여 격자의 한 조각인 원 */
+  const piece = new Set<Ring>();
   const far = new Float64Array(n);
   const count = new Int32Array(2 * n + 4);
   const own = hubs.map((h) => find(h.p, tol) !== undefined);
+  const seats = new Near<number>(d / 4);
+  hubs.forEach(({ p }, k) => seats.add(p[0], p[1], k));
   const twin = new Map<number, number>();
   hubs.forEach(({ kind }, k) => own[k] && twin.set(kind, (twin.get(kind) ?? 0) + 1));
   for (const [k, { p: c, kind }] of hubs.entries()) {
@@ -212,7 +217,10 @@ function ringsOf(P: readonly P2[], d: number, tol: number, hubs: readonly { p: P
       const got = j - i >= 3 ? spread(P, some.slice(i, j), c, tol) : null;
       if (!got) continue;
       const fit = got.on.length - Number(got.off >= 0);
-      if (fit === got.m && got.off < 0 ? true : fit >= 5 && fit * 3 >= got.m * 2) all.push(got);
+      if (fit === got.m && got.off < 0 ? true : fit >= 5 && fit * 3 >= got.m * 2) {
+        all.push(got);
+        if (repeats(got, P, (p) => seats.find(p[0], p[1], (i) => hubs[i]!.kind === kind && Math.hypot(hubs[i]!.p[0] - p[0], hubs[i]!.p[1] - p[1]) <= 6 * tol) !== undefined)) piece.add(got);
+      }
     }
   }
   const based = all.length;
@@ -225,7 +233,9 @@ function ringsOf(P: readonly P2[], d: number, tol: number, hubs: readonly { p: P
       if (had) had.push(q);
       else of.set(i, [q]);
     }
-  const good = all.filter((q) => !(q.gaps && filled(q, P, d)) && !woven(q, P, d, tol, find, of));
+  /** 크기와 나눔이 같은 다른 원과 구멍을 나눠 쓰는 원들 */
+  const shared = new Set(all.filter((q) => q.on.some((i) => of.get(i)!.some((x) => x !== q && twins(x, q, tol)))));
+  const good = all.filter((q) => !piece.has(q) && !(q.gaps && filled(q, P, d)) && !woven(q, P, d, tol, find, of, shared));
   good.sort((a, b) => b.on.length - a.on.length || a.r - b.r || a.c[0] - b.c[0] || a.c[1] - b.c[1]);
   const used = new Set<number>();
   return good.filter((q) => {
@@ -321,12 +331,27 @@ function filled(q: Ring, P: readonly P2[], d: number): boolean {
   return P.some((p, i) => !mine.has(i) && slots.some((s) => Math.hypot(p[0] - s[0], p[1] - s[1]) < d));
 }
 
+/** 크기와 나눔이 같은 두 원 */
+const twins = (p: Ring, q: Ring, tol: number): boolean => p.m === q.m && Math.abs(p.r - q.r) <= 2 * tol;
+/** 원의 구멍 하나를 다른 구멍으로 옮기는 만큼(또는 그 절반) 가운데를 옮긴 자리의 절반 넘게에 가운데와 똑같은 것이 있는지(자리는 넷이면 넷, 셋 · 여섯이면 여섯): 규격이 번갈아 놓인 격자다 */
+function repeats(q: Ring, P: readonly P2[], hub: (p: P2) => boolean): boolean {
+  if (q.gaps || q.off >= 0 || (q.m !== 3 && q.m !== 4 && q.m !== 6)) return false;
+  const skip = q.m === 6 ? 2 : 1;
+  const ways = q.on.map((i, k): P2 => {
+    const [a, b] = [P[i]!, P[q.on[(k + skip) % q.m]!]!];
+    return [b[0] - a[0], b[1] - a[1]];
+  });
+  if (q.m === 3) ways.push(...ways.map(([x, y]): P2 => [-x, -y]));
+  return [1, 2].some((k) => ways.filter(([x, y]) => hub([q.c[0] + x / k, q.c[1] + y / k])).length * 2 > ways.length);
+}
+
 /** 격자의 한 조각인지: 원에 들지 않은 같은 구멍이 변(넷이면 접선도)을 같은 간격으로 잇는 자리에 있다 */
-function woven(q: Ring, P: readonly P2[], d: number, tol: number, find: (p: P2, slack: number) => number | undefined, of: ReadonlyMap<number, Ring[]>): boolean {
+function woven(q: Ring, P: readonly P2[], d: number, tol: number, find: (p: P2, slack: number) => number | undefined, of: ReadonlyMap<number, Ring[]>, shared: ReadonlySet<Ring>): boolean {
   if (q.m !== 3 && q.m !== 4 && q.m !== 6) return false;
   const mine = new Set(q.on);
-  /** 크기가 같은 이웃한 피치원의 구멍은 치지 않는다 */
-  const beside = (i: number): boolean => !!of.get(i)?.some((x) => x.m === q.m && Math.abs(x.r - q.r) <= 2 * tol && !x.on.some((j) => mine.has(j)));
+  /** 크기가 같은 이웃한 피치원의 구멍은 치지 않는다. 이웃한 자리는 저마다 제 구멍을 지니고, 두 다각형이 포개지지 않게 떨어져 있다 */
+  const apart = 2 * q.r * Math.cos(Math.PI / q.m) - 6 * tol;
+  const beside = (i: number): boolean => !!of.get(i)?.some((x) => twins(x, q, tol) && !shared.has(x) && !x.on.some((j) => mine.has(j)) && Math.hypot(x.c[0] - q.c[0], x.c[1] - q.c[1]) >= apart);
   const hit = (p: P2): boolean => {
     const i = find(p, 6 * tol);
     return i !== undefined && !mine.has(i) && !beside(i);
