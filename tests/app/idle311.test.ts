@@ -99,7 +99,7 @@ const SITES: Site[] = [
   // 560차: 3D 구멍 번호를 켠 동안 카메라가 바뀔 때마다 앞 것을 지우고 다시 — 멈추고 160 ms 뒤 한 번. 다시 그려도 카메라는 그대로라 되풀이하지 않는다
   { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, start: '구멍 번호를 켠 동안 카메라 바뀜', stop: '한 번(앞 것을 지움)·번호 끄기·결과 지우기', idle: '한 번', proof: [/if \(!st\?\.tags\) return;\s*clearTimeout\(st\.timer\);\s*st\.timer = window\.setTimeout\(redraw, 160\);/] },
   // 562차: 투영도 저장마다 0.4초 시계 하나(오래 걸리면 진행 알림) — 끝나거나 멈추면 지운다
-  { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, start: '투영도 저장 — 0.4초 뒤 진행 알림', stop: '한 번(울림)·셈 끝·멈추기(end의 clearTimeout)', idle: '한 번', proof: [/const timer = setTimeout\(\(\) => \{/, /off = true;\s*clearTimeout\(timer\);/] },
+  { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, start: '투영도 저장 — 0.4초 뒤 진행 알림(584차: 조립 차례의 쪽이 많아 물었으면 답한 뒤 다시)', stop: '한 번(울림)·셈 끝·멈추기·묻기(hush의 clearTimeout)', idle: '한 번', proof: [/timer = setTimeout\(\(\) => \{/, /const hush = \(\): void => \{\s*clearTimeout\(timer\);/, /off = true;\s*hush\(\);/] },
   // 570차: 차이 보고서의 글자를 25개 그릴 때마다 한 번 쉼 — 저장할 때만 돌고 글자가 끝나면 그친다
   { id: 'T24', file: 'src/app/comparepaper.ts', kind: 'setTimeout', n: 1, start: '차이 보고서 — 글자를 그리는 사이 쉼', stop: '한 번(글자가 끝나면 그침)', idle: '한 번', proof: [/new Promise\(\(ok\) => setTimeout\(ok\)\);/] },
 ];

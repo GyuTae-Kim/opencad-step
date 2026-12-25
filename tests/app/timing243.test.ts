@@ -227,7 +227,7 @@ const ROWS: Row[] = [
     elsewhere: null,
     verdict: 'keep',
     sites: { [`${APP} toast`]: 1 },
-    proof: [[APP, /\(msg, stop\) => this\.toast\(msg, 'info', 864e5, \{ label: '멈추기', run: stop \}, true\)/], ['src/app/projectrun.ts', /clearTimeout\(timer\);\s*w\?\.terminate\(\);\s*close\?\.\(\);/]],
+    proof: [[APP, /\(msg, stop\) => this\.toast\(msg, 'info', 864e5, \{ label: '멈추기', run: stop \}, true\)/], ['src/app/projectrun.ts', /hush\(\);\s*box\?\.close\(\);\s*w\?\.terminate\(\);/]],
   },
   {
     // 574차: 더한 것은 내보내기의 투영도 메뉴와 PDF 대화 상자의 목록에 남는다. 글이 둘이라 더할 때는 9초

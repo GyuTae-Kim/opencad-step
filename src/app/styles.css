@@ -2688,6 +2688,7 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
 }
 .dlg-hint {
   grid-column: 1 / -1;
+  margin: 0;
   color: var(--text-faint);
   font-size: 12px;
   line-height: 1.45;
@@ -3193,6 +3194,35 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .explode-bar .seg-btn {
     flex-grow: 1;
     justify-content: center;
+  }
+}
+@media (min-width: 480px) and (max-height: 499.98px) {
+  /* 584차: 눕힌 휴대폰과 낮은 창(200% 확대)은 3D 보기가 낮아(844×390에서 268px) 위에 뜬 분해 막대가 그 40%를 덮었고, 전체 보기가 막대 뒤까지 맞추므로 위로 빠진 부품이 늘 그 뒤에 있었다.
+     분해 막대가 열린 동안은 막대를 왼쪽 칸에 세우고 3D 화면이 그 오른쪽만 쓴다 — 전체 보기 · 표준 뷰 · 뷰 큐브가 저절로 남은 자리에 맞는다.
+     칸의 폭은 막대의 내용과 상관없다: 손질하며 줄이 늘어도 화면이 움직이지 않고, 넘친 줄은 칸 안에서 굴린다 */
+  .view:has(.explode-bar:not([hidden])) {
+    --dock: clamp(258px, 37%, 312px);
+  }
+  .view:has(.explode-bar:not([hidden])) .top-bars {
+    left: 8px;
+    align-items: stretch;
+    width: calc(var(--dock) - 16px);
+    max-width: none;
+    max-height: calc(100% - 20px);
+    overflow-y: auto;
+    transform: none;
+  }
+  .view:has(.explode-bar:not([hidden])) .viewer-host,
+  .view:has(.explode-bar:not([hidden])) .section-handle {
+    left: var(--dock);
+  }
+  .view:has(.explode-bar:not([hidden])) .toasts {
+    left: calc(50% + var(--dock) / 2);
+    width: min(560px, calc(100% - 24px - var(--dock)));
+  }
+  .view:has(.explode-bar:not([hidden])) .measure-bar {
+    left: calc(50% + var(--dock) / 2);
+    max-width: calc(100% - 16px - var(--dock));
   }
 }
 

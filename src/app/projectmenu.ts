@@ -6,7 +6,7 @@ import { fmtCount } from './format';
 import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
 
-export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: number; sliced: boolean; apart: boolean }, go: (how: DrawHow) => void, again: (focus: number) => void, list: () => void): MenuItem[] {
+export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: number; sliced: boolean; apart: boolean }, go: (how: Exclude<DrawHow, 'steps'>) => void, again: (focus: number) => void, list: () => void): MenuItem[] {
   const flip = (key: 'notes' | 'holes' | 'parts', i: number) => (): void => {
     o[key] = !o[key];
     again(i);

@@ -15,6 +15,7 @@
  *        지시선은 그림을 가로지른다). 고르지 않거나 그린 부품이 하나뿐이면 글이 578차와 바이트까지 같다
  * 580차: 분해 보기로 떨어뜨린 자리 그대로 그린다(apart). 부품의 행렬에 옮긴 거리가 이미 들어 있어 가림 · 번호의 셈은 그대로이고, 부품마다 제자리까지 따라간 선(trails.ts — EXPLODE_LINES)을 더한다.
  *        조립한 치수가 아니므로 전체 치수 · 중심선 · 구멍 표 · 단면은 넣지 않는다(projectrun.ts가 뺀다). 고르지 않으면 글이 579차와 바이트까지 같다
+ * 584차: 조립 차례(order — steppdf.ts)는 단계마다 이 셈을 한 번씩 부른다. 앞 단계까지 놓은 부품의 선(still)은 가는 선의 층에 담고, 형상마다의 이음은 쪽끼리 나눠 쓴다. 고르지 않으면 글이 583차와 바이트까지 같다
  * 565차: 셈을 셋으로 갈라 PDF(projectpdf.ts)와 나눠 쓴다 — gather(그림 · 구멍 찾기, 용지와 상관없음) → arrange(용지 1 mm가 도면 단위로 얼마인지를 받아 틈 · 중심선 · 치수 · 꼬리표) → finish(표를 더하고 왼쪽 아래를 원점으로)
  */
 import type { FaceSurfacePayload } from '../facesurf';
@@ -37,6 +38,7 @@ import { findSpots, type Spot } from './partspot';
 import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
 import { type Drawn, type Fits, type Front, HIDDEN, joined as fused, type LineKind, type Projection, projectView, type Shapes, slide, type ViewFrame } from './project';
 import { type Apart, type Lane, lanesOf, sparse, strokesOf, trailsOf } from './trails';
+import type { Bough } from './unmake';
 import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart, sectionFrame } from './sectioncut';
 
 /** 지금 보는 방향 하나, 앞 · 위 · 오른쪽 셋(제3각법 · 제1각법), 또는 단면 평면에서 본 단면도 */
@@ -61,6 +63,8 @@ export interface ProjectRequest {
   items?: { list: PartItem[]; inks?: Record<string, Letter>; font?: string };
   /** 분해 보기로 떨어뜨린 자리(580차 — how는 view). parts의 행렬에는 이미 더해져 있다 */
   apart?: Apart;
+  /** 조립 차례를 한 단계씩(584차 — PDF만. how는 view이고 parts는 조립한 자리다). tree의 부품은 parts의 번호, names는 하위 조립의 이름을 표에 적을 꼴로 */
+  order?: { tree: Bough; names: Record<string, PartItem['name']> };
   /** how가 view일 때 보는 틀 */
   frame: ViewFrame;
   /** how가 section일 때 단면 평면(normal 쪽을 잘라 낸다) */
@@ -107,10 +111,13 @@ export interface ProjectDone {
   cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number; bent?: string[]; shut?: string[]; past?: string[]; half?: string[] } & { [k in Uneven]?: string[] };
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
   sheet?: SheetUsed;
+  /** 조립 차례(584차): 단계 · 따로 짓는 묶음의 수, 차례를 알 수 없던 부품(서로 물린 것 · 아무것에도 닿지 않은 것)의 수, 다른 쪽에서 본 쪽과 끼울 것이 끝내 보이지 않은 쪽의 수. 끼울 차례가 없으면 steps가 0 */
+  order?: { steps: number; groups: number; hung: number; alone: number; turned: number; unseen: number };
   fair: Fits;
   bent: Fits;
 }
-export type ProjectResponse = { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'project'; result: ProjectDone } | { id: number; type: 'error'; message: string };
+/** many: 조립 차례의 쪽이 많다(584차 — 화면 쪽이 물어 'go'로 답하면 이어서 그린다) */
+export type ProjectResponse = { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'many'; steps: number; pages: number } | { id: number; type: 'project'; result: ProjectDone } | { id: number; type: 'error'; message: string };
 
 const LAYERS: readonly DrawLayer[] = [
   { name: 'VISIBLE', color: 7, weight: 50 },
@@ -139,6 +146,8 @@ const TABLE_LAYER: DrawLayer = { name: 'HOLE_TABLE', color: 7, weight: 25 };
 const TRAIL_LAYER: DrawLayer = { name: 'EXPLODE_LINES', color: 8, dashed: 'CENTER', weight: 18 };
 /** 종이에서 이보다(mm) 가까이 나란히 가는 따라간 선은 솎는다(PDF — 스스로 정한 것). DXF에는 확대해 볼 수 있어 모두 담는다 */
 const APART = 1;
+/** 조립 차례의 쪽에서 앞 단계까지 놓은 부품의 선(584차): 이번에 끼울 것이 굵은 선으로 도드라지게 가장 가늘게 */
+const STILL_LAYER: DrawLayer = { name: 'PLACED', color: 8, weight: 18 };
 /** 부품 번호와 부품표의 층 */
 const PARTS_LAYER: DrawLayer = { name: PARTS, color: 7, weight: 25 };
 /** 여는 자리 둘레가 이만큼은 보여야 정면으로 보이는 구멍이다: 다른 구멍 너머로 한 조각만 보이는 것은 뺀다. 기울거나 둥근 면에 난 구멍은 가운데 높이에서 재어 반쯤만 보이는 것으로 나온다 */
@@ -182,7 +191,7 @@ interface Eye {
   keeper?: Keeper;
 }
 /** 용지와 상관없는 셈: 방향마다의 그림과 거기 정면으로 보이는 구멍 */
-interface Gathered {
+export interface Gathered {
   r: Job;
   parts: CutPart[];
   /** 단면도 하나만 그릴 때(how가 section) */
@@ -212,9 +221,16 @@ interface Gathered {
   /** 분해도의 따라간 선(첫 그림의 좌표 — 580차) */
   trails: Lane[];
 }
+/** 조립 차례의 쪽 하나를 셈할 때(584차): 쪽끼리 나눠 쓰는 형상마다의 이음, 곡면의 식, 앞 단계까지 놓은 부품인지, 따라간 선을 찾는 일 */
+export interface Lone {
+  shapes: Shapes;
+  surf: ReturnType<typeof reviveFaceSurfaces>;
+  still: (part: number) => boolean;
+  trails: (parts: readonly CutPart[], open: Front['open']) => [P2, P2][];
+}
 /** 그릴 것을 찾는다. 단면이 지나는 부품이 없으면 null */
-export function gather(r: Job, progress: (done: number, total: number) => void = () => undefined): Gathered | null {
-  const surf = reviveFaceSurfaces(r.surfaces);
+export function gather(r: Job, progress: (done: number, total: number) => void = () => undefined, one?: Lone): Gathered | null {
+  const surf = one ? one.surf : reviveFaceSurfaces(r.surfaces);
   const parts = r.parts.map(({ mesh, face, edge }): CutPart => ({ mesh, faces: r.faces[face] ?? null, edges: r.edges[edge] ?? null, ...(surf && face >= 0 ? { surf: (f: number) => surf(face, f) } : {}) }));
   const lone = r.how === 'section';
   const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x: CutAsk): Slice => (x.bend?.turns.length ? bentSlice(parts, x, x.bend, r) : { name: x.name, ...cutBodies(parts, x, r.names, r.mm), ...(x.half ? { want: x.half } : {}) }));
@@ -263,13 +279,13 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
     }
     return x;
   };
-  const shapes: Shapes = new Map();
-  /** 부품이 하나뿐인 그림에는 번호를 넣지 않는다 */
-  const items = (r.items?.list ?? []).reduce((n, x) => n + x.places.length, 0) > 1 ? r.items!.list : null;
+  const shapes: Shapes = one?.shapes ?? new Map();
+  /** 부품이 하나뿐인 그림에는 번호를 넣지 않는다(조립 차례의 쪽은 끼울 것이 하나여도 넣는다) */
+  const items = one || (r.items?.list ?? []).reduce((n, x) => n + x.places.length, 0) > 1 ? r.items!.list : null;
   /** 눈마다 어느 자리에 어느 부품이 보이는지 */
   const fronts: Front[] = [];
   const drawn = eyes.map(({ frame, cut: c, keeper }, i) =>
-    projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes, items || r.apart ? (front) => void (fronts[i] = front) : undefined),
+    projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes, items || r.apart ? (front) => void (fronts[i] = front) : undefined, one?.still),
   );
   slices.forEach((c, i) => {
     if (!c?.want) return;
@@ -288,8 +304,8 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const views = slices.map((c, i): Gathered['views'][number] => {
     const got = eyesOf[i]!.map((e) => drawn[e]!);
     const [v] = got;
-    // 분해도에는 숨은 선을 넣지 않는다(580차): 떨어뜨려 보이게 한 그림이라 필요가 없고, 따라간 선의 무늬와 헷갈린다
-    if (!c && v && r.apart) {
+    // 분해도에는 숨은 선을 넣지 않는다(580차): 떨어뜨려 보이게 한 그림이라 필요가 없고, 따라간 선의 무늬와 헷갈린다. 조립 차례의 다 끼운 그림도 같다(584차)
+    if (!c && v && (r.apart || r.order)) {
       const list = v.list.filter((x) => x.kind !== HIDDEN);
       return { ...v, list, fair: remain([v.fair], list, FAIR), bent: remain([v.bent], list, BENT) };
     }
@@ -342,7 +358,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   // 구멍 하나가 위에서 본 그림과 단면도에 함께 보이면 한 번만 센다
   const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
   const ends = cuts.length ? views.map((v, i) => endsOf(v, [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)])) : [];
-  const trails = r.apart && fronts[0] && views[0] ? lanesOf(trailsOf(parts, r.apart, r.names).flatMap((t) => fronts[0]!.open(t.from, t.to)), Math.hypot(views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]) * 5e-4) : [];
+  const trails = r.apart && fronts[0] && views[0] ? lanesOf(one ? one.trails(parts, fronts[0].open) : trailsOf(parts, r.apart, r.names).flatMap((t) => fronts[0]!.open(t.from, t.to)), Math.hypot(views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]) * 5e-4) : [];
   const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...(i ? [] : trails.flatMap(strokesOf).map(([a, b]): Seg => ({ kind: 'line', a, b }))), ...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length);
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
   return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
@@ -439,7 +455,7 @@ function calls(g: Gathered, paper: number, below?: number): Call | null {
   const { spots, views, r } = g;
   if (!spots || !(paper > 0)) return null;
   const needs = views.map((v, i): Need => ({ n: spots.filter((x) => x?.view === i).length, size: v ? [(v.box[2] - v.box[0]) / paper, (v.box[3] - v.box[1]) / paper] : [0, 0], sides: sidesFor(g, i) }));
-  return callOf(needs, String(r.items!.list.reduce((m, x) => Math.max(m, x.no), 0)).length, below);
+  return callOf(needs, r.items!.list.reduce((m, x) => Math.max(m, String(x.no).length), 1), below);
 }
 /** 단면도까지 놓을 자리(574차 — cutsheet.ts). area는 그림이 쓸 용지의 크기(mm). 축척을 바꾸며 여러 번 묻는다 */
 export function spreadOut(g: Gathered, paper: number, area: P2): Spread {
@@ -727,7 +743,7 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet:
       for (const x of v?.list ?? []) {
         if (x.kind !== kind) continue;
         lines[kind]++;
-        loops.push({ segs: [slide(x.seg, at[i]![0] - lo[0], at[i]![1] - lo[1])], hole: false, layer: LAYERS[kind]!.name });
+        loops.push({ segs: [slide(x.seg, at[i]![0] - lo[0], at[i]![1] - lo[1])], hole: false, layer: x.still && !kind ? STILL_LAYER.name : LAYERS[kind]!.name });
       }
     });
   g.edges.forEach((list, i) => {
@@ -741,8 +757,9 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet:
   return { loops, lines, whole: [hi[0] - lo[0], hi[1] - lo[1]] };
 }
 /** 도면에 쓰는 층(차례대로) */
-export const layersOf = ({ g: { r, cut, cuts }, sheet, balloons }: Arranged): readonly DrawLayer[] => {
-  const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : r.apart ? LAYERS.slice(0, 2) : LAYERS;
+export const layersOf = ({ g: { r, cut, cuts, views }, sheet, balloons }: Arranged): readonly DrawLayer[] => {
+  const still = views[0]?.list.some((x) => x.still);
+  const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : r.apart ? [STILL_LAYER, ...LAYERS.slice(0, 2)].slice(still ? 0 : 1) : LAYERS;
   const lines = r.notes ? NOTE_LAYERS : cuts.some((c) => c.halved) ? NOTE_LAYERS.slice(0, 1) : r.apart ? [TRAIL_LAYER] : [];
   return lines.length || sheet || balloons ? [...layers, ...lines, ...(sheet ? [TABLE_LAYER] : []), ...(balloons ? [PARTS_LAYER] : [])] : layers;
 };
