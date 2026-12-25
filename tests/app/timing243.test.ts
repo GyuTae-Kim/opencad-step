@@ -82,7 +82,7 @@ const ROWS: Row[] = [
   {
     id: 'A2',
     // 301차: 간섭 검사 워커 파일을 받지 못함 하나 더(6 → 7 — swupdate301)
-    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커·투영도 워커·견주기)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
+    what: '열 때 받는 조각(내보내기·보기 링크·분해 넷·언어 사전·간섭 검사 워커·투영도 워커·견주기·떼는 차례)을 받지 못함 — 또 받지 못하면 같은 글 알림 하나에 「새로 고침」(225차)',
     times: [['warn', 8000]],
     action: '다시 시도',
     elsewhere: '같은 명령을 다시(내보내기 메뉴·보기 링크 단추·분해 단추·언어 메뉴·간섭 검사 단추·「앞 판과 견주기…」)',
@@ -90,7 +90,8 @@ const ROWS: Row[] = [
     // 공유용 HTML로 저장(sharehtml): 공유 모듈을 받지 못함 하나 더(7 → 8 — 다시 시도는 그 저장을 처음부터)
     // 562차: 투영도 워커 파일을 받지 못함 하나 더(8 → 9 — 다시 시도는 그 저장을 처음부터)
     // 566차: 앞 판과 견주기 조각을 받지 못함 하나 더(9 → 10 — 다시 시도는 그 파일과 처음부터)
-    sites: { [`${APP} fail`]: 10, [`${MAIN} fail`]: 1 },
+    // 582차: 조립한 방향으로 떼는 셈의 검사 워커 파일을 받지 못함 하나 더(10 → 11 — 다시 시도는 그 셈을 처음부터)
+    sites: { [`${APP} fail`]: 11, [`${MAIN} fail`]: 1 },
     proof: [
       // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 같은 알림 글 뒤에(offline310) — 자리·시간·동작 그대로
       // 448차: 끝 인자 key(「다시 시도」 기억 열쇠 — 언어 사전은 언어 코드, langretry448)
@@ -404,14 +405,19 @@ const ROWS: Row[] = [
   {
     id: 'I2',
     what: '결과 안내(저장·복사·내보내기·공유·고르기 단위·홈 뷰·다시 삼각화·되찾음 등)',
-    times: [['info', 3500]],
+    times: [
+      ['info', 3500],
+      ['info', 6000],
+      ['warn', 6000],
+    ],
     action: null,
     elsewhere: '결과가 화면·파일·클립보드·단추 상태에 남음(152차)',
     verdict: '나',
     // 파일 주소로 열기(openurl): 「파일 링크를 복사했습니다」 하나 더(13 → 14). 공유용 HTML로 저장(sharehtml): 「공유용 HTML로 저장했습니다」 하나 더(14 → 15)
     // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일 알림 하나 더(15 → 16 — recentfields498)
     // 551차: 숨긴 형상도 보이기 · 다시 숨기기의 끝 하나 더(16 → 17)
-    sites: { [`${APP} toast`]: 17, [`${EXPT} host.toast`]: 3, [`${GPU} toast`]: 1 },
+    // 582차: 조립한 방향으로 떼는 셈의 알림 하나 더(분해 도구 3 → 4, 6초 — 뺄 것이 없음 · 셈하지 못함은 분해 막대의 단계 글 자리에 남는다)
+    sites: { [`${APP} toast`]: 17, [`${EXPT} host.toast`]: 4, [`${GPU} toast`]: 1 },
     proof: [
       [APP, /toast\(msg: string \| string\[\], kind: 'info' \| 'warn' \| 'error' = 'info', ms = 3500,/],
       [GPU, /toast\(CONTEXT_RESTORED_MESSAGE, 'info', 3500\);/],
@@ -568,13 +574,14 @@ describe('243차: 시간으로 닫는 자리 감사 표(WCAG 2.2.1)', () => {
   // 566차: 견주기 조각을 받지 못함(A2) · 견주기 끝 · 견주지 못함(I4)을 더해 갈래 24 → 25·97 → 100·동작 든 자리 21 → 22·읽기만 76 → 78
   // 567차: 저장 앞에 달라진 면을 찾는 중(I4)을 더해 100 → 101·읽기만 78 → 79
   // 570차: 차이 보고서를 만들지 못함(I4)을 더해 101 → 102·읽기만 79 → 80
-  it('알림을 띄우는 자리 104가 파일·부르는 꼴마다 갈래 26의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 24·읽기만 80, 어기는 것 0', () => {
+  // 582차: 떼는 셈의 워커를 받지 못함(A2) · 떼는 셈의 알림(I2)을 더해 104 → 106·동작 든 자리 24 → 25·읽기만 80 → 81
+  it('알림을 띄우는 자리 106이 파일·부르는 꼴마다 갈래 26의 자리 수 + 넘기는 자리 4와 같다(새 자리면 갈래에 넣어야 통과) — 동작 든 자리 25·읽기만 81, 어기는 것 0', () => {
     const want: Record<string, number> = {};
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     for (const [k, [n]] of Object.entries(PASS)) want[k] = (want[k] ?? 0) + n;
     expect(launches()).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([26, 104, 24, 80]);
+    expect([ROWS.length, sum(ROWS), sum(ROWS.filter((r) => r.action)), sum(ROWS.filter((r) => !r.action))]).toEqual([26, 106, 25, 81]);
     // 판정: 20시간 넘는 것은 keep(2.2.1 20 Hour Exception — 503차부터 동작이 든 A5도, 504차부터 A6·A7도), 그 밖 동작이 든 갈래는 (가), 읽기만은 (나) — 모두 멈춤(아래 dom.ts)으로 통과
     for (const r of ROWS) expect([r.id, r.verdict], r.what).toEqual([r.id, r.times.every(([, ms]) => ms >= 20 * H) ? 'keep' : r.action ? '가' : '나']);
     // 알림 칸에 넣는 자리는 앱 toast 하나(다른 모듈이 알림 칸을 따로 만들지 않음)

@@ -107,7 +107,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/dom.ts': 1,
       'src/app/edges.ts': 2,
       'src/app/exactbound.ts': 1,
-      'src/app/explode.ts': 1,
+      // 582차 +1: 함께 움직이는 앞부분을 네 칸씩 세기(목록 길이로 끝)
+      'src/app/explode.ts': 2,
       'src/app/explodesnap.ts': 1,
       'src/app/explodetweak.ts': 1,
       // 548차: objNames — 쓰지 않은 이름이 나올 때까지 번호를 하나씩(이름 수가 유한해 그물 수 안에서 끝남)
@@ -138,6 +139,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/project.ts': 13,
       // 580차: 이어진 부품들의 묶음 대표 찾기(거칠 때마다 대표 쪽으로 간다)
       'src/app/trails.ts': 1,
+      // 582차: 서로 막는 부품들의 묶음 찾기(부품과 화살을 한 번씩 보면 끝난다)
+      'src/app/unmake.ts': 1,
       'src/app/protocol.ts': 3,
       // 559차: 단면 윤곽 — 묶음 대표 찾기 · 한 줄의 교점 짝짓기 · 끊긴 토막 잇기(되풀이마다 목록이 하나씩 줄거나 그만둔다)
       // 561차 +1: 꺾인 점에 붙은 안내 점 빼기(목록이 하나씩 줄고 첫 점은 남긴다)

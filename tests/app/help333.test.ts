@@ -53,7 +53,7 @@ const FIELDS: [string, string, string, string, string, string, string?][] = [
   ['F10', '단면 위치 밀대', 'range 0~1000', 'aria-valuetext(X = … mm)', '밀대 끝 = 모형 범위', '옆 숫자 칸·aria-valuetext'],
   ['F11', '단면 위치(숫자)', 'number step 소수 자리', '옆 단위 글(aria-describedby)', '받는 범위 = 장면 범위(496차 — 모형 밖은 거절 알림, 끝 값으로 바꾸지 않음)', '이름표 「X =」·단위·못 읽은 글 알림'],
   ['F12', '분해 정도 밀대', 'range 0~100', '옆 % 글·aria-valuetext', '0~100%', '옆 값 글'],
-  ['F13', '분해 방식', 'radio 2', '—', '—', 'title', 'J4'],
+  ['F13', '분해 방식', 'radio 3', '—', '—', 'title', 'J4'],
   ['F14', '분해 방향', 'radio 7', '—', '—', 'title', 'J4'],
   ['F15', '분해 옮긴·옮길 거리', 'text(수·단위 글·성분)', '옆 단위 글', '조립 대각선의 20배 — 넘을 때만 알림', 'title·이름(성분 꼴)·거절 알림·aria-invalid 설명', 'J2'],
   ['F16', '측정 종류', 'radio 2', '—', '—', 'title', 'J4'],
@@ -331,7 +331,7 @@ describe('333차 실제 앱: 설정·입력 칸마다 이름·설명·단위·�
     if (exSlider?.getAttribute('aria-label') !== '분해 정도' || !/^\d+%$/.test(exVal) || exSlider.getAttribute('aria-valuetext') !== exVal) bad.push(`F12 분해 밀대: ${exSlider?.getAttribute('aria-label')} · 「${exSlider?.getAttribute('aria-valuetext')}」 · 「${tidy(ex?.querySelector('.explode-val')?.textContent)}」`);
     const modes = [...(ex?.querySelectorAll<HTMLElement>('.explode-modes [role=radio]') ?? [])];
     const dirs = [...(ex?.querySelectorAll<HTMLElement>('.explode-axes [role=radio]') ?? [])];
-    if (modes.length !== 2 || modes.some((b) => !b.title)) bad.push(`F13 분해 방식 title: ${modes.map((b) => b.title)}`);
+    if (modes.length !== 3 || modes.some((b) => !b.title)) bad.push(`F13 분해 방식 title: ${modes.map((b) => b.title)}`);
     if (dirs.length !== 7 || dirs.some((b) => !b.title)) bad.push(`F14 분해 방향 title: ${dirs.length}개 · 빈 것 ${dirs.filter((b) => !b.title).length}`);
     const dist = ex?.querySelector<HTMLInputElement>('input.explode-num');
     if (!dist?.title.startsWith('옮긴 거리 — 수를 쳐 넣고 Enter') || dist.getAttribute('aria-label') !== '옮긴 거리(숫자)' || !dist.parentElement?.querySelector('.explode-unit')) bad.push(`F15 분해 거리 칸: title 「${dist?.title}」 · 이름 ${dist?.getAttribute('aria-label')}`);

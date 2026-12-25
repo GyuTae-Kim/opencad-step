@@ -288,6 +288,11 @@ describe('225차 (ㄴ)·(ㄷ): 받은 보기 링크(app.ts applyViewLink) — �
       explodeOpen: false,
       explodeMode: 'step',
       explodeAxis: 'free',
+      // 582차: 링크의 분해 방식과 방향을 함께 정한다(app.ts putExplode 꼴)
+      putExplode(this: { explodeMode: string; explodeAxis: string }, mode: string, axis: string) {
+        this.explodeMode = mode;
+        this.explodeAxis = axis;
+      },
       explodeView: null,
       explodeUi: null,
       viewer: { setProjection: () => {}, setCamera: () => {}, getCamera: () => ({}), setSection: () => {} },

@@ -179,10 +179,12 @@ describe('language URLs and UI presentation', () => {
     for (const [term, lang, need, ban] of rules)
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {
-          if (!key.includes(term) || (term === '단면' && STRENGTH.test(key))) continue;
+          // 582차: 「조립한 방향으로」의 조립은 조립품이 아니라 끼운 쪽이다(ja 組み立て方向 · de Montagerichtung)
+          if (!key.includes(term) || (term === '단면' && STRENGTH.test(key)) || (term === '조립' && key.startsWith('조립한 방향으로'))) continue;
           if (need) expect(value, `${code}: ${key}`).toMatch(need);
           if (ban) expect(value, `${code}: ${key}`).not.toMatch(ban);
         }
+    expect(['ja', 'de'].map((c) => catalogs[c]!['조립한 방향으로'])).toEqual(['組み立て方向', 'In Montagerichtung']);
     // 열쇠와 상관없이 나오면 안 되는 말: 구(球)를 구역으로, 칸을 커널·거르다를 여과로, 초(second)를 둘째(第二)로, 보이지 않는 글자
     for (const code of codes)
       for (const [key, value] of Object.entries(catalogs[code]))
