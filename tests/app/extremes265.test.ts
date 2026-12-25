@@ -82,6 +82,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 564차: 투영도의 구멍 표 — 속성 탭과 같은 소수 자리를 정하려고 장면 범위를 Fmt에(app.ts makeFmt와 같은 꼴)
       'src/app/projectrun.ts': 1,
       'src/app/propsview.ts': 1,
+      // 587차: 고친 조립 차례에 남기는 부품의 상자(itemBounds를 받는 줄 — 그물이 있는 것만)
+      'src/app/stepedit.ts': 1,
       'src/app/stepText.ts': 2,
       'src/app/viewlink.ts': 1,
       'src/brep.ts': 3,

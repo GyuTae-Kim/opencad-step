@@ -13,6 +13,7 @@
  * 손가락 기기에서도 끄고 켤 수 있다(데스크톱 CAD의 수식 글쇠를 화면 단추로 옮긴 꼴 — SketchUp for iPad의 도구 방식, Fusion의 아래 막대 붙잡기 메뉴).
  * 끄는 동안 다른 손가락으로 눌러도 그 자리에서 바로 다시 본다.
  * 582차: 방식에 「조립한 방향으로」 — 떼는 쪽과 차례를 검사 워커에서 셈하는 동안은 부품이 제자리이고 단계 글 자리에 나아간 만큼을 보인다. 방향은 부품마다 정해지므로 방향 단추는 숨긴다.
+ * 587차: 「조립 차례」 단추 — 단계의 목록을 패널에 연다(stepview.ts). 목록을 열었거나 고친 차례가 남아 있으면 「조립한 방향으로」가 그 차례의 단계를 거꾸로 벌리고, 단계 글은 조립 차례 PDF의 단계 번호다(밀대를 끝까지 밀면 1).
  * 문서 · 방식을 바꾸거나 막대를 닫으면 셈을 멈추고, 다시 고르면 처음부터 셈한다. 셈한 것은 장면마다 둔다
  */
 import type { LineSet3d, Mesh3d, PointSet3d, Scene3d } from 'opencad-viewer3d/types';
@@ -24,6 +25,8 @@ import type { ExplodeTweaks } from './explodetweak';
 import { composing } from './keys';
 import { openMenu } from './menu';
 import { fmtCount, fmtPercent } from './format';
+import { fileSpan } from './ftext';
+import { type OrderHost, StepOrder, storedOrder } from './steporder';
 import { runUnmake } from './unmakerun';
 
 export { ExplodeTweakTool } from './explodetool';
@@ -84,6 +87,11 @@ export interface WayHost {
   lost: (e: Event, again: () => void) => void;
   /** 화면 읽기 프로그램에만 */
   say: (msg: string) => void;
+  /** 587차: 조립 차례 — 부품의 번호와 이름, 최근 문서의 저장소, 목록 열기, 목록으로 가는 단추가 달린 알림 */
+  parts?: OrderHost['parts'];
+  store?: OrderHost['store'];
+  list?: () => unknown;
+  tell?: (msgs: string[]) => void;
 }
 /** 장면마다 셈한 계획. 아직이면 옮길 것이 없는 계획과 나아간 만큼(0~1), 못 했으면 failed */
 interface WayState {
@@ -239,6 +247,8 @@ export class ExplodeControls {
     }
     axes.append(world, h('span', { class: 'explode-screen' }, h('span', { class: 'explode-screen-label', 'aria-hidden': 'true' }, '화면'), screen));
     this.stage = h('span', { class: 'explode-stage', hidden: true });
+    const list = h('button', { type: 'button', class: 'seg-btn explode-order', title: '조립 차례: 단계의 목록을 열어 차례를 바꾸고, 합치고, 부품을 옮기고, 할 일을 적습니다' }, icon('layers', 14), h('span', {}, '조립 차례'));
+    list.addEventListener('click', () => way.list?.());
     // 손질 칸: 옮기기(누름 단추) · 되돌리기 · 모두 되돌리기(손질이 있을 때만)
     this.moveBtn = h(
       'button',
@@ -388,7 +398,7 @@ export class ExplodeControls {
     };
     tweak.bind?.(field);
     const tw = h('div', { class: 'explode-tweak', role: 'group', 'aria-label': '분해 손질' }, h('div', { class: 'seg' }, this.moveBtn, this.snapBtn, fileBtn), this.undoSeg, this.resetSeg, this.distSeg);
-    this.els = [seg, axes, this.stage, tw];
+    this.els = [seg, axes, this.stage, tw, h('div', { class: 'seg explode-steps' }, list)];
   }
 
   /** 붙잡기 단추 맞추기. 설명은 켜짐이 바뀔 때만 다시 건다(번역층이 옮긴 글을 sync마다 덮지 않게) */
@@ -472,7 +482,43 @@ export class ExplodeControls {
 
   /** 582차: 떼는 차례를 셈하는 중인지(끌기는 끝난 뒤에) */
   get waiting(): boolean {
-    return !!this.busy;
+    return !!this.busy || this.finding;
+  }
+  /** 587차: 조립 차례를 처음 셈하는 중인지(고친 뒤 다시 셈하는 동안은 앞 답을 보인다) */
+  private finding = false;
+
+  /** 587차: 문서의 조립 차례(없으면 앱이 셈할 차례로 만든다) */
+  orderFor(d: StepDoc): StepOrder {
+    return (d.order ??= new StepOrder(this.orders, d));
+  }
+  private readonly orders: OrderHost = {
+    parts: (d) => this.way.parts?.(d) ?? Promise.resolve(null),
+    store: () => this.way.store?.() ?? null,
+    changed: (d) => {
+      d.stepList?.refresh();
+      this.showPart(d);
+      if (d.order && (d.order.sheet !== this.drawn || d.order.failed)) {
+        this.drawn = d.order.sheet;
+        this.way.ready();
+      }
+    },
+    lost: (e, again) => this.way.lost(e, again),
+  };
+  /** 마지막으로 그린 차례 */
+  private drawn: StepOrder['sheet'] = null;
+  /** 최근 문서에 남은 고친 차례를 잇는다. still은 그사이 다른 문서를 열지 않았는지 */
+  async recall(d: StepDoc, still: () => boolean): Promise<void> {
+    if (d.order) return;
+    const got = await storedOrder(this.orders, d);
+    if (!got || !still() || d.order) return;
+    d.order = got;
+    if (got.news) this.way.tell?.(['이름이 같은 앞 파일에서 고친 조립 차례를 이어 씁니다.', ...(got.news.lost.length ? [`이 파일에 없는 부품 ${fmtCount(got.news.lost.length)}개는 차례에서 뺐습니다.`] : [])]);
+    this.way.ready();
+  }
+  /** 처음 셈하는 동안 나아간 만큼 */
+  private showPart(d: StepDoc): void {
+    const now = this.stage.querySelector('.num');
+    if (now && this.finding && d.order?.busy != null) now.textContent = fmtPercent(d.order.busy);
   }
 
   /** 셈하던 것을 멈춘다(다시 고르면 처음부터) */
@@ -485,6 +531,11 @@ export class ExplodeControls {
 
   /** 조립한 방향으로의 계획. 처음이면 검사 워커에서 셈하기 시작한다 */
   private wayOf(d: StepDoc): WayState {
+    if (d.order) {
+      this.halt();
+      d.order.need();
+      return { plan: d.order.plan(), part: d.order.busy ?? 0, ...(d.order.failed ? { failed: true as const } : {}) };
+    }
     const { scene } = d;
     const had = this.ways.get(scene);
     if (had) return had;
@@ -565,13 +616,20 @@ export class ExplodeControls {
     if (this.busy && (mode !== 'way' || !open || d?.scene !== this.busy)) this.halt();
     // 셈하지 못했으면 다른 방식을 골랐다 돌아올 때 처음부터
     if (d && mode !== 'way' && this.ways.get(d.scene)?.failed) this.ways.delete(d.scene);
+    if (d?.order?.failed && mode !== 'way') d.order.failed = null;
     const plan = d && open && mode !== 'all' ? this.plan(d, mode, axis, view) : null;
     const levels = plan?.levels ?? 0;
-    const st = mode === 'way' && plan ? this.ways.get(d!.scene) : undefined;
+    const own = mode === 'way' && plan ? d!.order : undefined;
+    const st = own ? this.wayOf(d!) : mode === 'way' && plan ? this.ways.get(d!.scene) : undefined;
+    this.finding = !!own && !own.sheet && !own.failed;
+    const at = own?.sheet && levels ? levels + 1 - Math.max(1, explodeStage(plan!, d!.explode)) : 0;
+    d?.stepList?.mark(at);
+    const note = own?.sheet?.steps[at - 1]?.note;
     // 582차: 셈하는 동안과, 뺄 것이 없을 때(하나뿐이거나 서로 물린 부품들 — 슬라이더를 밀어도 그대로다)
-    if (st && this.busy) this.stage.replaceChildren(h('span', {}, FINDING), ' ', h('span', { class: 'num', 'aria-hidden': 'true' }, fmtPercent(st.part)));
+    if (st && (this.busy || this.finding)) this.stage.replaceChildren(h('span', {}, FINDING), ' ', h('span', { class: 'num', 'aria-hidden': 'true' }, fmtPercent(st.part)));
     else if (st && !levels) this.stage.textContent = st.failed ? '떼는 차례를 찾지 못했습니다' : NONE;
+    else if (at) this.stage.replaceChildren(`단계 ${at}/${levels}`, ...(note ? [' ', fileSpan(note)] : []));
     else if (plan && levels >= 2) this.stage.textContent = `단계 ${explodeStage(plan, d!.explode)}/${levels}`;
-    this.stage.hidden = !st && levels < 2 ? true : !!st && levels === 1;
+    this.stage.hidden = !st && levels < 2 ? true : !!st && !own && levels === 1;
   }
 }

@@ -56,6 +56,8 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/check.worker.ts', "type: 'holes', holes }", false, 'T13 찾은 구멍 — 수 배열(옮길 버퍼 없음)'],
   ['src/app/unmakerun.ts', "type: 'unmake', ...ask }", false, 'T17 떼는 차례를 찾을 그물 · 면 표(582차) — 문서가 계속 쓰므로 복제(T7과 같음)'],
   ['src/worker/check.worker.ts', "type: 'unmade', result }", false, 'T17 부품마다 옮길 거리 — 수 배열(옮길 버퍼 없음)'],
+  ['src/app/steporder.ts', "type: 'order', ...(shape", false, 'T18 조립 차례를 셈할 그물 · 면 표와 고친 단계(587차) — 문서가 계속 쓰므로 복제(T7과 같음)'],
+  ['src/worker/check.worker.ts', "type: 'ordered', sheet:", false, 'T18 단계마다의 그물 번호와 옮길 거리 — 수 배열(옮길 버퍼 없음)'],
   ['src/app/projectrun.ts', "type: 'project', ...projectRequest(", false, 'T14 투영할 그물 · 면 표 · 모서리 표(562차) — 문서가 계속 쓰므로 복제(T7과 같음)'],
   ['src/worker/project.worker.ts', "type: 'progress', done, total", false, 'T14 진행 — 수'],
   ['src/worker/project.worker.ts', "type: 'project', result: draw(tell) }", false, 'T14 만든 DXF 글과 수(옮길 버퍼 없음)'],
@@ -100,7 +102,7 @@ function argCount(line: string): number {
 }
 
 describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가 옮김 표와 같다', () => {
-  it('postMessage( 26줄(리드 셈 11 + 557차 둘 + 562차 다섯 + 566차 둘 + 567차 하나 + 570차 하나 + 582차 둘 + 584차 둘)·감싼 post( 줄 — 표 밖 자리 0·판정 어긋남 0·낡은 표 줄 0, new Worker 파일 6, 옮김 목록 판정(collectTransfers)은 해석·견주기 워커 안에서만', () => {
+  it('postMessage( 28줄(리드 셈 11 + 557차 둘 + 562차 다섯 + 566차 둘 + 567차 하나 + 570차 하나 + 582차 둘 + 584차 둘 + 587차 둘)·감싼 post( 줄 — 표 밖 자리 0·판정 어긋남 0·낡은 표 줄 0, new Worker 파일 7, 옮김 목록 판정(collectTransfers)은 해석·견주기 워커 안에서만', () => {
     const bad: string[] = [];
     const used = new Set<number>();
     let calls = 0;
@@ -123,9 +125,9 @@ describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가
     SITES.forEach((s, k) => {
       if (!used.has(k)) bad.push(`낡은 표 줄: ${s[0]} ${s[1]}`);
     });
-    if (calls !== 26) bad.push(`postMessage( 줄 ${calls} — 26이어야(리드 셈)`);
+    if (calls !== 28) bad.push(`postMessage( 줄 ${calls} — 28이어야(리드 셈)`);
     const workers = src.filter((f) => read(f).includes('new Worker('));
-    if (workers.join(' ') !== 'src/app/app.ts src/app/client.ts src/app/compareview.ts src/app/holesview.ts src/app/projectrun.ts src/app/unmakerun.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
+    if (workers.join(' ') !== 'src/app/app.ts src/app/client.ts src/app/compareview.ts src/app/holesview.ts src/app/projectrun.ts src/app/steporder.ts src/app/unmakerun.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
     // 옮김 목록을 만드는 판정(instanceof ArrayBuffer·isView)은 워커가 만든 것만 본다 — 다른 창(영역)이 없다
     for (const f of ['src/app/app.ts', 'src/app/client.ts', 'src/app/entpick.ts', 'src/worker/check.worker.ts', 'src/worker/project.worker.ts']) if (read(f).includes('collectTransfers')) bad.push(`collectTransfers를 화면·검사 워커에서 부름: ${f}`);
     // ③ 고침 근거: 겹친 부피 결과는 강조 삼각형 없이 보내고, 화면이 먼저 받은 쌍 목록의 것을 잇는다

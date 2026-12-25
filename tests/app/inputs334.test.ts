@@ -45,6 +45,8 @@ const SITES: Record<string, string[]> = {
   'src/app/app.ts': ['file', 'range', 'url'],
   // 575차: 이은 단면의 꺾는 자리(음수를 받아 inputmode 없음 · autocomplete off — 단면 위치 칸과 같음). 단면을 이어야 나와 아래 FIELDS(그린 칸)에는 없다 — 그린 모습은 cutlist574가 본다
   'src/app/cutlist.ts': ['number'],
+  // 587차: 조립 차례의 단계마다 할 일(글 — 받지 않는 글이 없다, autocomplete off). 목록을 열어야 나와 아래 FIELDS에는 없다 — order587이 본다
+  'src/app/stepview.ts': ['text'],
   'src/app/explodebar.ts': ['text'],
   'src/app/explodetool.ts': ['file'],
   // 512차: 「전체 값 보기」가 여는 읽기 전용 글 칸(자판 없음 — KEYLESS)
@@ -85,7 +87,7 @@ const PERSONAL =
 const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
 
 describe('334차 칸을 만드는 자리(소스 글)', () => {
-  it('칸을 만드는 자리 18(자판 있는 칸 6 — search 1·number 3·text 1·url 1, 자판 없는 칸 12 — file 3·range 2·checkbox 6·읽기 전용 textarea 1), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+  it('칸을 만드는 자리 19(자판 있는 칸 7 — search 1·number 3·text 2·url 1, 자판 없는 칸 12 — file 3·range 2·checkbox 6·읽기 전용 textarea 1), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
     const sites: Record<string, string[]> = {};
     const editable: string[] = [];
     const auto = new Set<string>();
@@ -98,7 +100,7 @@ describe('334차 칸을 만드는 자리(소스 글)', () => {
     }
     const all = Object.values(sites).flat();
     const keyed = all.filter((t) => !KEYLESS.includes(t));
-    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 18, 6, [], ['off']]);
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 19, 7, [], ['off']]);
     // 표: 자판 있는 칸 여섯 가운데 이 앱에 그리는 다섯이 FIELDS 다섯(파일 주소로 열기 +1, 575차 꺾는 자리 칸은 위 까닭으로 뺌), 사용자 정보 칸 0 — inputmode 값 url은 PERSONAL 토큰 꼴이라 autocomplete 칸만 본다
     expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row[2] && PERSONAL.test(f.row[2])).length]).toEqual([5, 0]);
   });

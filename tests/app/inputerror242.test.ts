@@ -41,6 +41,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/propsview.ts input.dlg-input[number]', 'revert', '밀도 직접 입력 — 0·음수·읽지 못한 글은 보이던 값으로 되돌리고 경고 알림(155차)'],
   ['src/app/cutlist.ts input[number]', 'revert', '이은 단면의 꺾는 자리 — 읽지 못한 글과 이웃한 꺾는 자리를 넘는 수는 까닭 글(role=alert)로 알리고, 떠나면 보이던 값으로 되돌림(575차)'],
   ['src/app/cutlist.ts select[select]', 'none', '단면마다 온단면 · 반단면(목록 안 값만 — 대칭이 아니라 그릴 수 없는 것을 고르면 앞의 값으로 되돌리고 까닭 글, 578차)'],
+  ['src/app/stepview.ts input[text]', 'any', '조립 차례의 「할 일」 — 어떤 글도 받음(그대로 PDF와 분해 막대에 적는다, 587차)'],
   ['src/app/panel.ts input.tree-filter[search]', 'any', '이름 거르기 — 어떤 글도 받음(맞는 마디가 없으면 결과 안내 「맞는 마디가 없습니다.」)'],
   ['src/app/app.ts input.explode-slider[range]', 'none', '분해 정도 밀대(0~100 — 브라우저가 범위 안으로만)'],
   ['src/app/sectionbar.ts input.section-slider[range]', 'none', '단면 위치 밀대(0~1000)'],
@@ -103,7 +104,7 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
     // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 하나)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'any']);
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'any', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

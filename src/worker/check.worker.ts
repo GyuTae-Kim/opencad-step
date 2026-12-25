@@ -2,9 +2,11 @@
  * 검사 워커: 간섭 검사(src/app/interference.ts)를 화면 밖에서 돌린다. 그물(형상 좌표·자리 변환)을 받아 결과를 돌려준다.
  * 간섭 쌍을 찾으면 먼저 보내고(pairs), 두 그물이 모두 닫힌 입체인 쌍의 겹친 부피를 광선 격자로 어림해 다시 보낸다(done — 강조 삼각형 번호는 빼고(351차),
  * src/app/overlap.ts, 쌍 차례대로 4초 한도). 진행률은 100ms에 한 번 이하로 알린다(겹친 부피를 구하는 동안은 phase 'volume').
+ * 587차: 조립 차례를 고치는 동안(src/app/assembly.ts)은 떼는 셈을 한 번 해 두고, 고칠 때마다 그 답에서 단계를 다시 짓는다 — 이 요청을 받은 워커는 끝내지 않고 둔다.
  * 557차: 구멍 찾기(src/app/holes.ts)도 여기서 — 서로 다른 형상마다 한 번씩 찾아 형상 차례대로 결과를 돌려준다. 571차: 구멍이 고르게 놓인 피치원(src/app/pitch.ts)까지. 572차: 고른 간격으로 늘어선 줄과 격자(src/app/lattice.ts)까지. 582차: 분해 보기 「조립한 방향으로」의 떼는 차례(src/app/unmake.ts)도
  */
 /// <reference lib="webworker" />
+import { orderDesk, type OrderDesk, type OrderRequest, type OrderResponse, sheetOf } from '../app/assembly';
 import type { HoleRequest, HoleResponse } from '../app/holes';
 import { findInterference, volumePair, type CheckRequest, type CheckResponse } from '../app/interference';
 import { overlapVolumes } from '../app/overlap';
@@ -13,7 +15,10 @@ import { unmake, type UnmakeRequest, type UnmakeResponse } from '../app/unmake';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
-ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | UnmakeRequest>) => {
+/** 587차: 고치는 중인 조립의 떼는 셈 */
+let desk: OrderDesk | null = null;
+
+ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | UnmakeRequest | OrderRequest>) => {
   const req = ev.data;
   if (!req) return;
   let last = 0;
@@ -30,6 +35,12 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | UnmakeRequest>) =
         return readHoles(x);
       });
       ctx.postMessage({ id: req.id, type: 'holes', holes } satisfies HoleResponse);
+      return;
+    }
+    if (req.type === 'order') {
+      const { shape } = req;
+      if (shape) desk = orderDesk(shape.pieces, shape.tree, ([i]) => shape.kinds[i!]!, (done, total) => progress(done, total));
+      ctx.postMessage({ id: req.id, type: 'ordered', sheet: sheetOf(desk!, req.edit) } satisfies OrderResponse);
       return;
     }
     if (req.type === 'unmake') {

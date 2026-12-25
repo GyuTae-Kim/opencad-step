@@ -41,14 +41,14 @@ export function nameLines(name: string): { text: string; wide: number; face?: tr
   });
 }
 
-/** 부품 종류들을 워커에 넘길 꼴로. meshes는 그릴 그물의 차례, pdf면 윤곽선도(more는 함께 적을 다른 이름 — 584차 하위 조립, say는 화면 언어로 옮긴 말 — 585차) */
-export function itemsOf({ list }: PartAsk, meshes: readonly { id: string }[], pdf: boolean, more: readonly string[] = [], say?: StepWords | null): NonNullable<ProjectRequest['items']> {
+/** 부품 종류들을 워커에 넘길 꼴로. meshes는 그릴 그물의 차례, pdf면 윤곽선도(more는 함께 적을 다른 이름 — 584차 하위 조립, say는 화면 언어로 옮긴 말 — 585차, said는 단계에 사람이 적은 말 — 587차) */
+export function itemsOf({ list }: PartAsk, meshes: readonly { id: string }[], pdf: boolean, more: readonly string[] = [], say?: StepWords | null, said: readonly string[] = []): NonNullable<ProjectRequest['items']> {
   const at = new Map(meshes.map((m, i) => [m.id, i]));
   // 이름이 같은 다른 부품은 제품 번호까지
   const same = new Map<string, number>();
   for (const { name } of list) same.set(name, (same.get(name) ?? 0) + 1);
   const items = list.map(({ no, name, id, places }) => ({ no, name: nameLines(same.get(name)! > 1 && id && id !== name ? `${name} (${id})`.trim() : name || id || (say?.noname ?? '(no name)')), places: places.map((l) => l.map((x) => at.get(x)!)) }));
-  const faces = [...[...items.map((x) => x.name), ...more.map(nameLines)].flatMap((x) => x.filter((l) => l.face).map((l) => l.text)), ...Object.values(say ?? {}).filter((t) => !PLAIN_TEXT.test(t))];
+  const faces = [...[...items.map((x) => x.name), ...more.map(nameLines)].flatMap((x) => x.filter((l) => l.face).map((l) => l.text)), ...[...Object.values(say ?? {}), ...said].filter((t) => !PLAIN_TEXT.test(t))];
   if (!faces.length) return { list: items };
   const all = faces.join('');
   if (!pdf) return { list: items, font: FONTS.find(([is]) => is.test(all))?.[1] ?? 'arial.ttf' };

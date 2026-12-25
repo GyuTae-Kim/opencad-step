@@ -530,7 +530,8 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
     // 562차: 투영도 워커를 받지 못함 하나 더(경고 일곱 — 아래 알림 수 27 → 29·단추 17 → 19)
     // 566차: 앞 판과 견주기 조각을 받지 못함 하나 더(경고 여덟 — 아래 알림 수 29 → 31·단추 19 → 21)
     // 582차: 떼는 차례를 찾는 워커를 받지 못함 하나 더(경고 아홉 — 아래 알림 수 31 → 33·단추 21 → 23)
-    expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '견주기 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '공유용 HTML 기능을 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '떼는 차례를 찾는 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.', '투영도 기능을 받지 못했습니다.'].sort());
+    // 587차: 조립 차례의 목록을 받지 못함 하나 더(경고 열 — 아래 알림 수 33 → 35·단추 23 → 25)
+    expect([...FAILS].sort()).toEqual(['간섭 검사 기능을 받지 못했습니다.', '견주기 기능을 받지 못했습니다.', '고른 언어를 받지 못했습니다.', '공유용 HTML 기능을 받지 못했습니다.', '내보내기 기능을 받지 못했습니다.', '떼는 차례를 찾는 기능을 받지 못했습니다.', '보기 링크 기능을 받지 못했습니다.', '분해 보기를 받지 못했습니다.', '조립 차례를 받지 못했습니다.', '투영도 기능을 받지 못했습니다.'].sort());
     expect(GONE).toEqual(['예제 모형을 받지 못했습니다.', '3D 보기를 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 여십시오.']);
     expect(LINK_OK).toBe('주소의 보기(카메라·단면·고른 것·분해)를 적용했습니다.');
     expect(LINK_MISSING).toBe('주소의 보기(카메라·단면·분해)를 적용했습니다. 링크의 고른 것은 이 문서에 없습니다.');
@@ -635,7 +636,7 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       expect(views.querySelectorAll('nav.toolbar').length).toBe(2);
       expect(views.querySelectorAll('.status-sel .st-lock').length).toBe(10);
       expect(views.querySelectorAll('.mb-lock-hint').length).toBe(10);
-      expect(views.querySelectorAll('.toast').length).toBe(33);
+      expect(views.querySelectorAll('.toast').length).toBe(35);
       expect(views.querySelectorAll('.start-error').length).toBe(2);
       // 덮개 단계 글은 늦게 넣은 뒤(157차) 글 마디 둘 — 단계와 「…」
       const stages = [...views.querySelectorAll('.busy:not([hidden]) .busy-stage')].map((s) => s.textContent ?? '');
@@ -646,7 +647,7 @@ describe('229차: 209차 시험 밖 상태(늦게 받는 조각이 그린 칸·�
       expect([...views.querySelectorAll('.busy:not([hidden]) .busy-pct')].map((s) => s.textContent)).toEqual(BUSY_STAGES.map((_, i) => BUSY_AMOUNTS[i] ?? fmtPercent(0.42)));
       const actLabels = [...box.querySelectorAll('.toast-act')].map((b) => b.textContent);
       // 공유용 HTML로 저장(sharehtml): 받지 못함 알림의 「다시 시도」·「새로 고침」 둘 더(15 → 17). 562차 투영도 둘 더(17 → 19). 566차 견주기 둘 더(19 → 21)
-      expect(actLabels).toHaveLength(23);
+      expect(actLabels).toHaveLength(25);
       if (code === 'ko') expect(actLabels).toEqual([...[...FAILS, ...GONE].flatMap(() => ['다시 시도', '새로 고침']), '새로 고침']);
       found.push(...leaks(views, code));
       // 230차 (ㄴ): 캔버스 글(번역층이 비키는 칸 — 앱이 넣기 전에 옮김). 한국어 화면은 원문 그대로라 다른 언어만 센다
@@ -1447,6 +1448,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'paper.ts': 2,
       'pdf.ts': 3,
       'explodefile.ts': 1,
+      // 587차: 남기는 조립 차례(기계) — 부품 상자의 가운데와 크기(수로 되돌려)
+      'stepedit.ts': 1,
       // 556차: GLB(기계) — 재질 색의 선형 값 하나, 노드 행렬의 이진 꼬리 떨기 둘(수로 되돌려 JSON으로)
       'glb.ts': 3,
       'viewlink.ts': 1,

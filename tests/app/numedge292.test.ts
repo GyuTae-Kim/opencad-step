@@ -110,7 +110,7 @@ const SBAR = 'src/app/sectionbar.ts';
 const SITES: [name: string, re: RegExp, want: Record<string, number>][] = [
   ["type: 'number'", /type: 'number'/g, { 'src/app/cutlist.ts': 1, [PROPS]: 1, [SBAR]: 1 }],
   ["type: 'range'", /type: 'range'/g, { [APP]: 1, [SBAR]: 1 }],
-  ["type: 'text'", /type: 'text'/g, { 'src/app/explodebar.ts': 1 }],
+  ["type: 'text'", /type: 'text'/g, { 'src/app/explodebar.ts': 1, 'src/app/stepview.ts': 1 }],
   ['parseTypedLengths(', /parseTypedLengths\(/g, { 'src/app/explodetool.ts': 1, 'src/app/explodetweak.ts': 1 }],
   // F3은 새 듣개 없이 283차 탭 숨김 듣개에 — pagehide 듣개 0(274차 bfcache274 표 그대로)
   ["'pagehide'", /'pagehide'/g, {}],

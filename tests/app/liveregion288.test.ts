@@ -126,6 +126,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/holesview.ts': [{ role: 1 }, 'L12 구멍 찾기 오류 줄(role=alert — 갈아 끼울 때만, 557차)'],
   'src/app/compareview.ts': [{ role: 3 }, 'L13 앞 판과 견주기의 상태 줄(role=status — 단계와 결과, 끝난 때의 실패만 alert)과 차이를 오갈 때의 차례 「3 / 12」(role=status, 566차), 차이 보고서를 만드는 중(role=status — 나아간 수는 숨김, 570차)'],
   'src/app/cutlist.ts': [{ role: 1 }, 'L14 꺾는 자리를 받지 않은 까닭 글(role=alert — 받지 않는 수를 낼 때만 글을 넣는 오류 칸, 상자 안이라 알림 칸 대신, 575차)'],
+  'src/app/stepview.ts': [{ role: 2 }, 'L15 조립 차례의 상태 줄(role=status — 셈하는 중. 나아간 수는 숨김)과 셈하지 못한 까닭(role=alert — 갈아 끼울 때만, 587차)'],
   'src/app/panelview.ts': [{ role: 1 }, 'L9 간섭 검사 오류 줄(role=alert — 갈아 끼울 때만)'],
   // 481차: 모달 상자가 열린 동안 상자 밖 알림은 읽히지 않아(inert) 알림 글 사본을 넣는 상자 안 칸(dialogSay — 상태 막대 sayEl 꼴, README 개발 481차 문단)
   'src/app/dialog.ts': [{ role: 1 }, 'L11 대화 상자 안 알림 칸(role=status — 상자가 열린 동안의 알림 사본)'],
@@ -152,7 +153,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       codeOf(read(f))
         .split('\n')
         .filter((l) => /'alert'/.test(l))
-        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || l.includes("role: failed ? this.fresh && 'alert' : 'status'") || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
+        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || l.includes("role: failed ? this.fresh && 'alert' : 'status'") || l.includes("role: 'alert' }, `떼는 차례를 찾지 못했습니다: ${order.failed}`)") || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
     );
     // 'error' 종류 알림을 띄우는 줄(형 글 — kind?: 'info' | 'warn' | 'error' — 과 알림을 만드는 줄은 뺌)
     const errorToasts = files.flatMap((f) =>
@@ -178,6 +179,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/cutlist.ts', true],
         ['src/app/holesview.ts', true],
         ['src/app/panelview.ts', true],
+        ['src/app/stepview.ts', true],
       ],
       // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8. 566차 앞 판과 견주지 못함(탭을 보지 않을 때). 570차 차이 보고서를 만들지 못함
       errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/explodetool.ts', PANEL],

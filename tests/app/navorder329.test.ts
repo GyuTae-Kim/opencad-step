@@ -94,7 +94,7 @@ const ORDER: { rule: string; mark: '지킴' | '결정 거리'; why: string }[] =
   },
   { rule: '— ⟩ .explode-bar > .icon-btn ⟩ order: 1', mark: '지킴', why: '분해 끄기는 DOM에서도 막대 맨 끝 — 혼자서는 차례를 바꾸지 않음(250차 S8). 543차: 자리는 첫 줄 오른쪽 끝에 못 박음(닫기 단추의 보통 자리 — 막대가 두 줄이면 Tab은 휴대폰처럼 갈래(아랫줄) → 끄기)' },
   {
-    rule: `${PHONE_M} ⟩ .explode-axes, .explode-tweak ⟩ order: 1`,
+    rule: `${PHONE_M} ⟩ .explode-axes, .explode-tweak, .explode-steps ⟩ order: 1`,
     mark: '지킴',
     why: '544차 휴대폰 분해 갈래: 단계 글(「단계 1/2」 — 초점 칸 없음)만 방식 단추 옆 빈자리로 — Tab(방식 → 방향 → 손질)은 화면 차례 그대로',
   },

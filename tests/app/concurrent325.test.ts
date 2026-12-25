@@ -103,8 +103,6 @@ describe('325차 소스 글: 판정 자리 표·숨김 표·입력 길을 막는
         '(max-width: 759.98px) and (max-height: 499.98px)',
         // 566차: 견주기의 오가는 줄을 붙이지 않는 화면(좁거나 낮은 창 — 숨김 없음)
         '(max-width: 759.98px), (max-height: 599.98px)',
-        // 586차: 분해 막대가 열린 동안 막대 · 단면 막대 · 3D 화면이 저마다 한 칸(포인터와 상관없이 — 숨김 없음)
-        '(max-width: 759.98px), (min-width: 480px) and (max-height: 499.98px)',
         '(max-width: 759.98px), (pointer: coarse)',
         '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)',
         // 584차: 낮은 창에서 분해 막대를 왼쪽 칸에(포인터와 상관없이 — 숨김 없음)

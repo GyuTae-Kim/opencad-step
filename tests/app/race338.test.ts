@@ -63,7 +63,8 @@ const WAITS: Record<string, number> = {
   // 566차: 앞 판과 견주기 조각 받기 하나 더 77 → 78
   // 574차: 도면에 넣을 단면을 더하기와 그 목록의 조각 받기(C14) 78 → 80
   // 579차: 부품표를 넣는 투영도도 부피 적분이 끝나기를 기다린다(C11) 80 → 81
-  [APP]: 81,
+  // 587차: 조립 차례의 목록 조각 받기(C15) 81 → 82
+  [APP]: 82,
   // 567차: 고른 줄의 달라진 면을 묻는 줄과, 저장 앞에 모두 기다리는 줄(W7) 5 → 7. 570차: 차이 보고서의 조각 받기와 줄의 그림을 묻는 줄(W8) 7 → 9
   'src/app/compareview.ts': 9,
   // 557차: 구멍 찾기 워커의 듣개 셋과 요청(W5)
@@ -73,6 +74,8 @@ const WAITS: Record<string, number> = {
   'src/app/projectrun.ts': 6,
   // 582차: 떼는 셈 워커의 듣개 셋과 요청(W9)
   'src/app/unmakerun.ts': 4,
+  // 587차: 조립 차례 워커의 듣개 셋과 요청, 부품 번호를 기다림, 최근 문서에 쓰는 차례(W10)
+  'src/app/steporder.ts': 6,
   [CLIENT]: 7,
   [ENTPICK]: 3,
   [EXACTD]: 1,
@@ -152,6 +155,9 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['W6', ['살아 있음'], [['src/app/projectrun.ts', /\.then\(\(s\) => \{\s*if \(off\) return;/], ['src/app/projectrun.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/]]],
   // 582차: 조립한 방향으로 떼는 셈 — 다른 방식 · 다른 문서 · 막대를 닫으면 워커를 끝내고 늦은 답을 버린다. 답은 셈을 시킨 장면의 것으로 둔다
   ['W9', ['살아 있음'], [['src/app/unmakerun.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/explodebar.ts', /if \(this\.busy !== scene\) return;/]]],
+  // 587차: 조립 차례 — 고칠 때마다 번호를 올려 앞 물음의 답을 버리고, 저장소에는 앞의 쓰기가 끝난 뒤에 쓴다. 조각을 받는 사이 다른 파일을 열면 열지 않는다
+  ['W10', ['차례', '살아 있음'], [['src/app/steporder.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== this\.seq\)\) return;/], ['src/app/steporder.ts', /if \(this\.seq !== id\) return;/], ['src/app/steporder.ts', /writing = writing\.then\(/]]],
+  ['C15', ['살아 있음'], [[APP, /if \(m && d && this\.doc === d\) m\.openSteps\(/]]],
   // 574차: 도면에 넣을 단면 — 누른 때의 평면을 더한다. 조각을 받는 사이 다른 파일을 열면 더하지도 열지도 않는다
   ['C14', ['막음', '살아 있음'], [[APP, /if \(x && this\.doc === d\) x\.addCut\(this, d, plane\);/], [APP, /if \(x && d && this\.doc === d\) x\.openCuts\(this, d\);/]]],
   // 566차: 앞 판과 견주기 — 조각을 받는 사이 다른 파일을 열면 그만둔다. 멈추거나 새 문서가 뜨면 그 워커를 끝내고 늦은 답을 버린다
@@ -183,19 +189,19 @@ describe('338차 1부: 겹치는 일 표(소스 글)', () => {
   // 파일 주소로 열기(openurl): app.ts 기다림 줄 둘 더(다른 사이트 확인 창 — A10, 주소 열기 끝 — A11) 79 → 81
   // 공유용 HTML로 저장(sharehtml): 공유 모듈 받기(A12)·건네기(A13) 둘 더 81 → 83. 위챗 알림(wechat): 띠 모듈 받기(A14) 83 → 84. 492차 최근 문서 자리 내기 84 → 85.
   // 535차: 첫 문서 load의 코어 받기 뒤 3D 보기 만들기(A15) 85 → 86. 551차: 숨긴 형상도 보이기(A16) 86 → 87. 553차: 부품표 CSV(C5·C6) 87 → 89
-  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 137줄·12파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
+  it('기다림 줄(await import·await this.·fetch·postMessage·onmessage·onerror·.then)이 파일마다 표와 같다 — 144줄·13파일(표 밖 새 자리면 그 자리의 막는 꼴을 정해 표에)', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of TS) {
       const n = t.split('\n').filter((l) => WAIT.test(l)).length;
       if (n) got[f] = n;
     }
-    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 137]);
+    expect([got, Object.values(got).reduce((s, n) => s + n, 0)]).toEqual([WAITS, 144]);
   });
 
-  it('사이에 다른 일을 할 수 있는 자리 60(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14, 535차 A15, 551차 A16, 553차 C5·C6, 555차 A17, 556차 A18·A19, 557차 C7·W5, 558차 C8, 559차 C9, 560차 C10, 562차 C11·W6, 565차 C12, 566차 C13·W7, 570차 W8, 574차 C14, 582차 W9 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
+  it('사이에 다른 일을 할 수 있는 자리 62(파일 주소로 열기 A10·A11, 공유용 HTML A12·A13, 위챗 A14, 535차 A15, 551차 A16, 553차 C5·C6, 555차 A17, 556차 A18·A19, 557차 C7·W5, 558차 C8, 559차 C9, 560차 C10, 562차 C11·W6, 565차 C12, 566차 C13·W7, 570차 W8, 574차 C14, 582차 W9 더함)마다 막는 꼴의 근거 원문이 있다 — 338차 고침 둘(L1·W1), 판단 거리 하나(C4)', () => {
     const missing = SITES.flatMap(([id, , proof]) => proof.filter(([f, re]) => !re.test(textOf(f))).map(([f, re]) => `${id} ${f} ${re}`));
     expect(missing, `근거 원문이 없는 자리 ${missing.length}:\n${missing.join('\n')}`).toEqual([]);
-    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([60, 60, ['W1', 'L1'], ['C4']]);
+    expect([SITES.length, new Set(SITES.map(([id]) => id)).size, SITES.filter(([, g]) => g.includes('고침')).map(([id]) => id), SITES.filter(([, g]) => g.includes('판단')).map(([id]) => id)]).toEqual([62, 62, ['W1', 'L1'], ['C4']]);
   });
 
   it('워커 같음 확인은 모두 엄격 — 「지금 워커가 있을 때만」 버리는 느슨한 꼴(this.x && this.x !== w — NC 327차 어김) 0, 간섭 검사 워커 둘(소식·오류)·해석 워커 하나', () => {
