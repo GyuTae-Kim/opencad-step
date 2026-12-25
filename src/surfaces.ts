@@ -4,7 +4,7 @@
  */
 import type { Curve } from './curves';
 import { BSplineCurve, CompositeCurve, LineCurve, PolylineCurve } from './curves';
-import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, hypot3, len, normalize, scale, sub, type V3 } from './math';
+import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, framePointAt, hypot3, len, normalize, scale, sub, type V3 } from './math';
 import type { Basis, NurbsSurface } from './nurbs';
 
 const TWO_PI = Math.PI * 2;
@@ -15,6 +15,9 @@ const G1 = new Float64Array(9);
 const G2 = new Float64Array(9);
 /** 쓸린 곡선의 점과 접선 */
 const C6 = new Float64Array(6);
+/** 법선의 셈 칸(점 · ∂u · ∂v)과 답 */
+const G3 = new Float64Array(9);
+const N3 = new Float64Array(3);
 /** 곡선을 훑어 다시 찾을 때의 칸 수 */
 const SWEEP = 64;
 
@@ -66,6 +69,20 @@ export abstract class Surface {
   }
 
   abstract point(u: number, v: number): V3;
+  /** point(u, v)를 out[i…i+2]에(583차 — 삼각형을 나누는 셈이 점마다 배열을 만들지 않게. 다시 적은 것은 비트까지 같은 셈이다) */
+  pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const p = this.point(u, v);
+    out[i] = p[0];
+    out[i + 1] = p[1];
+    out[i + 2] = p[2];
+  }
+  /** normal(u, v)를 out[i…i+2]에 */
+  normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    const n = this.normal(u, v);
+    out[i] = n[0];
+    out[i + 1] = n[1];
+    out[i + 2] = n[2];
+  }
 
   /** [점, ∂u, ∂v] (기본: 중심 차분) */
   derivs(u: number, v: number): [V3, V3, V3] {
@@ -115,15 +132,36 @@ export abstract class Surface {
    * 외적 방향도 잡음이라 법선이 곡면과 거의 수직으로 나왔다(67차 표본 — 극점 정점 법선)
    */
   normal(u: number, v: number): V3 {
-    const regular = (du: V3, dv: V3, n: V3): boolean => {
-      const l = len(n);
-      const a = len(du);
-      const b = len(dv);
-      return l > 1e-14 * (a * b + 1e-300) && l > 1e-300 && Math.min(a, b) > 1e-9 * Math.max(a, b);
-    };
-    const [, du, dv] = this.derivs(u, v);
-    const n = cross(du, dv);
-    if (regular(du, dv, n)) return scale(n, 1 / len(n));
+    this.crossAt(u, v, N3, 0);
+    return [N3[0]!, N3[1]!, N3[2]!];
+  }
+  /** 두 미분의 외적으로 구한 단위 법선을 out[i…i+2]에 */
+  protected crossAt(u: number, v: number, out: Float64Array, i: number): void {
+    this.into(u, v, G3);
+    const ux = G3[3]!;
+    const uy = G3[4]!;
+    const uz = G3[5]!;
+    const vx = G3[6]!;
+    const vy = G3[7]!;
+    const vz = G3[8]!;
+    const x = uy * vz - uz * vy;
+    const y = uz * vx - ux * vz;
+    const z = ux * vy - uy * vx;
+    const l = hypot3(x, y, z);
+    if (regular(l, hypot3(ux, uy, uz), hypot3(vx, vy, vz))) {
+      const k = 1 / l;
+      out[i] = x * k;
+      out[i + 1] = y * k;
+      out[i + 2] = z * k;
+      return;
+    }
+    const n = this.normalNear(u, v);
+    out[i] = n[0];
+    out[i + 1] = n[1];
+    out[i + 2] = n[2];
+  }
+  /** 특이점의 법선: 정의역 안쪽으로 조금씩 옮긴 자리의 것 */
+  private normalNear(u: number, v: number): V3 {
     const su = Number.isFinite(this.u1 - this.u0) ? this.u1 - this.u0 : 1;
     const sv = Number.isFinite(this.v1 - this.v0) ? this.v1 - this.v0 : 1;
     // 정의역 안쪽으로(한쪽만 무한하면 그쪽 — 513차 회전 곡면 side: 꼭짓점 너머로 옮기면 건너편 원뿔의 거꾸로 선 법선)
@@ -142,7 +180,7 @@ export abstract class Surface {
         const [, du2, dv2] = this.derivs(a, b);
         const m = cross(du2, dv2);
         const lm = len(m);
-        if (regular(du2, dv2, m)) return scale(m, 1 / lm);
+        if (regular(lm, len(du2), len(dv2))) return scale(m, 1 / lm);
         if (!loose && lm > 1e-300) loose = scale(m, 1 / lm);
       }
     }
@@ -280,6 +318,9 @@ export abstract class Surface {
   }
 }
 
+/** 외적의 길이 l과 두 미분의 길이 a · b로 본 곧은 자리(특이점이 아님) */
+const regular = (l: number, a: number, b: number): boolean => l > 1e-14 * (a * b + 1e-300) && l > 1e-300 && Math.min(a, b) > 1e-9 * Math.max(a, b);
+
 export class PlaneSurface extends Surface {
   readonly kind = 'plane';
   override planar = true;
@@ -308,6 +349,14 @@ export class PlaneSurface extends Surface {
   }
 }
 
+/** 단위 벡터로 만들어 sgn(1 · −1)을 곱한 것을 out[i…i+2]에 */
+function unitAt(x: number, y: number, z: number, sgn: number, out: Float64Array, i: number): void {
+  const l = hypot3(x, y, z);
+  out[i] = l > 0 ? (x / l) * sgn : 0 * sgn;
+  out[i + 1] = l > 0 ? (y / l) * sgn : 0 * sgn;
+  out[i + 2] = l > 0 ? (z / l) * sgn : 0 * sgn;
+}
+
 function angleOf(d: V3, f: Frame): number {
   const a = Math.atan2(dot(d, f.y), dot(d, f.x));
   return a < 0 ? a + TWO_PI : a;
@@ -327,6 +376,9 @@ export class CylinderSurface extends Surface {
   point(u: number, v: number): V3 {
     return framePoint(this.f, this.r * Math.cos(u), this.r * Math.sin(u), v);
   }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    framePointAt(this.f, this.r * Math.cos(u), this.r * Math.sin(u), v, out, i);
+  }
   override derivs(u: number, v: number): [V3, V3, V3] {
     const c = Math.cos(u);
     const s = Math.sin(u);
@@ -337,6 +389,14 @@ export class CylinderSurface extends Surface {
   }
   override normal(u: number): V3 {
     return add(scale(this.f.x, Math.cos(u)), scale(this.f.y, Math.sin(u)));
+  }
+  override normalAt(u: number, _v: number, out: Float64Array, i: number): void {
+    const { x, y } = this.f;
+    const c = Math.cos(u);
+    const s = Math.sin(u);
+    out[i] = x[0] * c + y[0] * s;
+    out[i + 1] = x[1] * c + y[1] * s;
+    out[i + 2] = x[2] * c + y[2] * s;
   }
   project(p: V3): [number, number] {
     const d = sub(p, this.f.o);
@@ -371,6 +431,10 @@ export class ConeSurface extends Surface {
     const rr = this.r + v * this.t;
     return framePoint(this.f, rr * Math.cos(u), rr * Math.sin(u), v);
   }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const rr = this.r + v * this.t;
+    framePointAt(this.f, rr * Math.cos(u), rr * Math.sin(u), v, out, i);
+  }
   override derivs(u: number, v: number): [V3, V3, V3] {
     const c = Math.cos(u);
     const s = Math.sin(u);
@@ -392,6 +456,13 @@ export class ConeSurface extends Surface {
     const sgn = this.r + v * this.t < 0 ? -1 : 1;
     const radial = add(scale(this.f.x, Math.cos(u)), scale(this.f.y, Math.sin(u)));
     return scale(normalize(sub(radial, scale(this.f.z, this.t))), sgn);
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    const { x, y, z } = this.f;
+    const { t } = this;
+    const c = Math.cos(u);
+    const s = Math.sin(u);
+    unitAt(x[0] * c + y[0] * s - z[0] * t, x[1] * c + y[1] * s - z[1] * t, x[2] * c + y[2] * s - z[2] * t, this.r + v * t < 0 ? -1 : 1, out, i);
   }
   project(p: V3): [number, number] {
     const d = sub(p, this.f.o);
@@ -448,6 +519,10 @@ export class SphereSurface extends Surface {
     const cv = Math.cos(v);
     return framePoint(this.f, this.r * cv * Math.cos(u), this.r * cv * Math.sin(u), this.r * Math.sin(v));
   }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const cv = Math.cos(v);
+    framePointAt(this.f, this.r * cv * Math.cos(u), this.r * cv * Math.sin(u), this.r * Math.sin(v), out, i);
+  }
   override derivs(u: number, v: number): [V3, V3, V3] {
     const cu = Math.cos(u);
     const su = Math.sin(u);
@@ -475,6 +550,11 @@ export class SphereSurface extends Surface {
   override normal(u: number, v: number): V3 {
     const n = normalize(sub(this.point(u, v), this.f.o));
     return this.r < 0 ? scale(n, -1) : n;
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    const { o } = this.f;
+    this.pointAt(u, v, out, i);
+    unitAt(out[i]! - o[0], out[i + 1]! - o[1], out[i + 2]! - o[2], this.r < 0 ? -1 : 1, out, i);
   }
   project(p: V3): [number, number] {
     const d = sub(p, this.f.o);
@@ -536,6 +616,10 @@ export class TorusSurface extends Surface {
     const rr = this.R + this.r * Math.cos(v);
     return framePoint(this.f, rr * Math.cos(u), rr * Math.sin(u), this.zs * this.r * Math.sin(v));
   }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const rr = this.R + this.r * Math.cos(v);
+    framePointAt(this.f, rr * Math.cos(u), rr * Math.sin(u), this.zs * this.r * Math.sin(v), out, i);
+  }
   override derivs(u: number, v: number): [V3, V3, V3] {
     const cu = Math.cos(u);
     const su = Math.sin(u);
@@ -570,6 +654,17 @@ export class TorusSurface extends Surface {
     // 방추형(v가 주기가 아님 — 사과 쪽·레몬 쪽)은 뒤집지 않는다: 꼭짓점(rr = 0)에서 반올림으로 부호가 바뀌어도 그 쪽 극한 법선.
     // 레몬 쪽(361차)은 ISO 법선 그대로(관 중심에서 밖 — 둘러싼 부피 밖으로)이고 v를 거꾸로 센 매개화의 ∂u×∂v와 같은 쪽
     return rr * this.r < 0 && this.periodV > 0 ? scale(n, -1) : n;
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    const { x, y, z } = this.f;
+    const cu = Math.cos(u);
+    const su = Math.sin(u);
+    const cv = Math.cos(v);
+    const h = this.zs * Math.sin(v);
+    const k = (this.R + this.r * cv) * this.r < 0 && this.periodV > 0 ? -1 : 1;
+    out[i] = ((x[0] * cu + y[0] * su) * cv + z[0] * h) * k;
+    out[i + 1] = ((x[1] * cu + y[1] * su) * cv + z[1] * h) * k;
+    out[i + 2] = ((x[2] * cu + y[2] * su) * cv + z[2] * h) * k;
   }
   project(p: V3): [number, number] {
     const d = sub(p, this.f.o);
@@ -722,13 +817,35 @@ export class RevolutionSurface extends Surface {
     }
     return best;
   }
-  private rot(q: V3, u: number): V3 {
-    const par = scale(this.ax, dot(q, this.ax));
-    const perp = sub(q, par);
-    return add(add(par, scale(perp, Math.cos(u))), scale(cross(this.ax, perp), Math.sin(u)));
-  }
   point(u: number, v: number): V3 {
-    return add(this.a0, this.rot(sub(this.c.point(v), this.a0), u));
+    this.pointAt(u, v, N3, 0);
+    return [N3[0]!, N3[1]!, N3[2]!];
+  }
+  /** 쓸린 점(a0에서 잰 것)을 축과 나란한 몫 · 직각인 몫 · 축과의 외적으로 나눠 u만큼 돌린다 */
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const { a0, ax } = this;
+    const c = this.c.point(v);
+    const x = ax[0];
+    const y = ax[1];
+    const z = ax[2];
+    const q0 = c[0] - a0[0];
+    const q1 = c[1] - a0[1];
+    const q2 = c[2] - a0[2];
+    const h = q0 * x + q1 * y + q2 * z;
+    const l0 = x * h;
+    const l1 = y * h;
+    const l2 = z * h;
+    const p0 = q0 - l0;
+    const p1 = q1 - l1;
+    const p2 = q2 - l2;
+    const cu = Math.cos(u);
+    const su = Math.sin(u);
+    out[i] = a0[0] + (l0 + p0 * cu + (y * p2 - z * p1) * su);
+    out[i + 1] = a0[1] + (l1 + p1 * cu + (z * p0 - x * p2) * su);
+    out[i + 2] = a0[2] + (l2 + p2 * cu + (x * p1 - y * p0) * su);
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    this.crossAt(u, v, out, i);
   }
   override derivs(u: number, v: number): [V3, V3, V3] {
     const g = new Float64Array(9);
@@ -987,6 +1104,16 @@ export class ExtrusionSurface extends Surface {
   point(u: number, v: number): V3 {
     return addScaled(this.c.point(u), this.d, v);
   }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const { d } = this;
+    const c = this.c.point(u);
+    out[i] = c[0] + d[0] * v;
+    out[i + 1] = c[1] + d[1] * v;
+    out[i + 2] = c[2] + d[2] * v;
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    this.crossAt(u, v, out, i);
+  }
   override derivs(u: number, v: number): [V3, V3, V3] {
     return [this.point(u, v), this.c.d1(u), this.d];
   }
@@ -1210,7 +1337,15 @@ export class BSplineSurface extends Surface {
   }
   point(u: number, v: number): V3 {
     if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
-    return this.ns.eval(u, v, false)[0]!;
+    this.ns.pointAt(u, v, N3, 0);
+    return [N3[0]!, N3[1]!, N3[2]!];
+  }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
+    this.ns.pointAt(u, v, out, i);
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    this.crossAt(u, v, out, i);
   }
   override derivs(u: number, v: number): [V3, V3, V3] {
     if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
@@ -1254,11 +1389,7 @@ export class BSplineSurface extends Surface {
       for (let j = 0; j < this.gv; j++) {
         const u = this.u0 + ((this.u1 - this.u0) * i) / (this.gu - 1);
         const v = this.v0 + ((this.v1 - this.v0) * j) / (this.gv - 1);
-        const p = ns.eval(u, v, false)[0]!;
-        const q = (i * this.gv + j) * 3;
-        g[q] = p[0];
-        g[q + 1] = p[1];
-        g[q + 2] = p[2];
+        ns.pointAt(u, v, g, (i * this.gv + j) * 3);
       }
     this.grid = g;
   }
@@ -1404,6 +1535,20 @@ export class OffsetSurface extends Surface {
   }
   point(u: number, v: number): V3 {
     return addScaled(this.base.point(u, v), this.base.normal(u, v), this.d);
+  }
+  override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    const { d } = this;
+    this.base.normalAt(u, v, out, i);
+    const x = out[i]! * d;
+    const y = out[i + 1]! * d;
+    const z = out[i + 2]! * d;
+    this.base.pointAt(u, v, out, i);
+    out[i] = out[i]! + x;
+    out[i + 1] = out[i + 1]! + y;
+    out[i + 2] = out[i + 2]! + z;
+  }
+  override normalAt(u: number, v: number, out: Float64Array, i: number): void {
+    this.base.normalAt(u, v, out, i);
   }
   override normal(u: number, v: number): V3 {
     return this.base.normal(u, v);

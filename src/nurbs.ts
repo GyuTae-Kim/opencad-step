@@ -503,6 +503,38 @@ export class NurbsSurface {
     ];
   }
 
+  /** 미분 없이 부른 eval의 점을 out[i…i+2]에(583차: 비트까지 같은 셈이고 배열을 만들지 않는다) */
+  pointAt(u: number, v: number, out: Float64Array, i: number): void {
+    u = Math.min(Math.max(u, this.u0), this.u1);
+    v = Math.min(Math.max(v, this.v0), this.v1);
+    const { bu, bv, cw, nv } = this;
+    const p = bu.p;
+    const q = bv.p;
+    const su = bu.span(u);
+    const sv = bv.span(v);
+    bu.eval(su, u, 0);
+    bv.eval(sv, v, 0);
+    const Nu = bu.ders;
+    const Nv = bv.ders;
+    let x = 0, y = 0, z = 0, w = 0;
+    for (let a = 0; a <= p; a++) {
+      const n0 = Nu[a]!;
+      const at = ((su - p + a) * nv + sv - q) * 4;
+      for (let b = 0; b <= q; b++) {
+        const k = at + b * 4;
+        const f = n0 * Nv[b]!;
+        x += f * cw[k]!;
+        y += f * cw[k + 1]!;
+        z += f * cw[k + 2]!;
+        w += f * cw[k + 3]!;
+      }
+    }
+    w = w || 1;
+    out[i] = x / w;
+    out[i + 1] = y / w;
+    out[i + 2] = z / w;
+  }
+
   /** 점과 1차 편도함수 [S, Su, Sv]를 out[0…8]에(581차: 비트까지 같은 셈이고 배열을 만들지 않는다) */
   into(u: number, v: number, out: Float64Array): void {
     u = Math.min(Math.max(u, this.u0), this.u1);

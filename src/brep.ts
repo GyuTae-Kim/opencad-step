@@ -11,7 +11,7 @@ import { BSplineCurve, CircleCurve, type Curve, EllipseCurve, LineCurve, type To
 import { bsplineRecord, conicRecord, ellipseAxis } from './edgecurve';
 import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
-import { cross, dist, dot, len, makeFrame, sub, type V3 } from './math';
+import { cross, dist, dot, hypot3, len, makeFrame, sub, type V3 } from './math';
 import { bool, list, numList, refId, refList, type StepFile, type StepValue } from './part21';
 import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import type { SideColors } from './styles';
@@ -223,9 +223,12 @@ export function needsOrigin(lo: readonly number[], hi: readonly number[]): boole
 
 /** 다시 삼각화할 때 그대로 쓸 면 하나의 결과(정점은 면 안 번호, 면 표 값은 저장한 그대로) */
 interface FaceOut {
-  pos: number[];
-  nrm: number[];
-  idx: number[];
+  /** 삼각형이 든 묶음과 그 안의 자리: 정점 [v0, v1) · 색인 [i0, i1). 다시 삼각화하는 번에만 읽으므로 옮겨 적어 두지 않는다 */
+  b: Builder;
+  v0: number;
+  v1: number;
+  i0: number;
+  i1: number;
   col: Rgba | undefined;
   r: string | null;
   reversed: boolean;
@@ -526,6 +529,8 @@ export class BrepMesher {
   private polyFaces = 0;
   /** 곡선 모서리의 매개변수(넓이·길이 적분용, 모서리 캐시와 함께 비운다) */
   private edgeParams = new Map<number, EdgeParam>();
+  /** 곡선 모서리의 길이(edgeLength) — 모서리 하나를 두 면과 모서리 표가 저마다 묻는다 */
+  private readonly curveLengths = new WeakMap<EdgeParam, number>();
   private tol: Tol = { chord: 1, angle: 0.35 };
   private eps = 1e-6;
   /** 방금 삼각화한 면의 경계 고리가 면 법선과 거꾸로 돌았는지(tessellateFace reversed) */
@@ -727,9 +732,10 @@ export class BrepMesher {
       let cross: Map<number, number> | null;
       let crossChords: CrossChord[] | null;
       if (cached) {
-        for (const x of cached.pos) b.positions.push(x);
-        for (const x of cached.nrm) b.normals.push(x);
-        for (const i of cached.idx) b.indices.push(v0 + i);
+        const { positions, normals, indices } = cached.b;
+        for (let i = cached.v0 * 3; i < cached.v1 * 3; i++) b.positions.push(positions[i]!);
+        for (let i = cached.v0 * 3; i < cached.v1 * 3; i++) b.normals.push(normals[i]!);
+        for (let i = cached.i0; i < cached.i1; i++) b.indices.push(v0 + (indices[i]! - cached.v0));
         this.replayEdgeUse(fr.id, edgeUse, seams);
         r = cached.r;
         reversed = cached.reversed;
@@ -788,11 +794,12 @@ export class BrepMesher {
         for (const [eid, k] of cross) crossEdges.set(eid, Math.max(k, crossEdges.get(eid) ?? 0));
       }
       if (outs) {
-        const t0 = faceTri[fi]! * 3;
         outs.push({
-          pos: b.positions.slice(v0 * 3),
-          nrm: b.normals.slice(v0 * 3),
-          idx: b.indices.slice(t0).map((i) => i - v0),
+          b,
+          v0,
+          v1: b.positions.length / 3,
+          i0: faceTri[fi]! * 3,
+          i1: b.indices.length,
           col,
           r,
           reversed,
@@ -1549,7 +1556,11 @@ export class BrepMesher {
   /** 모서리 길이: 곡선이면 |c'(t)| 적분, 아니면 다각선 길이(이음 꼭짓점을 넣어도 같다) */
   private edgeLength(edgeId: number, poly: V3[]): number {
     const ep = this.edgeParams.get(edgeId);
-    if (ep) return Math.abs(integrate(ep.t, (t) => len(ep.c.d1(t))));
+    if (ep) {
+      let l = this.curveLengths.get(ep);
+      if (l === undefined) this.curveLengths.set(ep, (l = Math.abs(integrate(ep.t, (t) => len(ep.c.d1(t))))));
+      return l;
+    }
     let s = 0;
     for (let i = 1; i < poly.length; i++) s += dist(poly[i - 1]!, poly[i]!);
     return s;
@@ -2282,7 +2293,7 @@ function facetRange(b: Builder, from: number, to: number): number {
     const vx = P[d]! - P[a]!;
     const vy = P[d + 1]! - P[a + 1]!;
     const vz = P[d + 2]! - P[a + 2]!;
-    s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    s += hypot3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
   }
   return s;
 }

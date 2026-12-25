@@ -216,15 +216,20 @@ export function likeFaces(t: FaceTableData, surfs: readonly (Surface | null)[], 
   const eps = ROUNDING_MM / mm;
   let like: Uint8Array | null = null;
   let params = t.params;
+  /** 정점마다 그것을 견준 면(번호 + 1): 삼각형마다 되풀이해 나오는 점을 한 번만 본다 */
+  const seen = new Uint32Array(P.length / 3);
   surfs.forEach((s, f) => {
     const [i0, i1] = [t.triStart[f]! * 3, t.triStart[f + 1]! * 3];
     const q = s && i1 > i0 ? likeQuadric(s, eps) : null;
     if (!q) return;
     let turn = 0;
     for (let i = i0; i < i1; i++) {
+      const facing = q.kind === 'plane' && i % 3 === 0;
+      if (seen[I[i]!] === f + 1 && !facing) continue;
+      seen[I[i]!] = f + 1;
       const p = at(i);
       if (!(Math.abs(offQuadric(q, p).d) <= eps * 2 + len(p) * 2e-7)) return;
-      if (q.kind === 'plane' && i % 3 === 0) turn += dot(cross(sub(at(i + 1), p), sub(at(i + 2), p)), q.a);
+      if (facing) turn += dot(cross(sub(at(i + 1), p), sub(at(i + 2), p)), q.a);
     }
     if (!like) [like, params] = [new Uint8Array(t.kinds.length), t.params.slice()];
     like[f] = FACE_KINDS.indexOf(q.kind) + 1;

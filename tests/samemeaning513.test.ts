@@ -368,7 +368,7 @@ describe('513차 ⑤ 다면체 · ⑥ 색 · ⑦ 원뿔 꼭짓점', () => {
   });
 
   it('⑦ 밑 원 하나로 닫힌 원뿔 면은 버릴 삼각형을 나누지 않는다(꼭짓점 고리 있음 · 없음 · 이음선)', () => {
-    const spy = vi.spyOn(ConeSurface.prototype, 'point');
+    const spies = [vi.spyOn(ConeSurface.prototype, 'point'), vi.spyOn(ConeSurface.prototype, 'pointAt')];
     const count: Record<string, number> = {};
     for (const [rad, deg] of [[2.5, 59], [2.5, 60], [4, 70], [10, 59], [10, 60]] as const)
       for (const form of ['고리 하나', '꼭짓점 고리', '이음선'] as const) {
@@ -383,13 +383,13 @@ describe('513차 ⑤ 다면체 · ⑥ 색 · ⑦ 원뿔 꼭짓점', () => {
         if (form === '꼭짓점 고리') bounds.push(w.bound(w.add('VERTEX_LOOP', `'',#${w.vertex(tip)}`), false));
         const side = w.face(bounds, w.add('CONICAL_SURFACE', `'',#${w.ax2([0, 0, 0], [0, 0, -1])},${r(rad)},${r(half)}`));
         w.product('cone', [w.solid([w.face([w.bound(w.loop([w.oe(B, false)]))], w.plane([0, 0, 0], [0, 0, -1])), side])], c);
-        spy.mockClear();
+        for (const x of spies) x.mockClear();
         const s = stepToScene(w.bytes(), { props: false });
         expect([s.meshes[0]!.closed, s.warnings], `${rad} ${deg} ${form}`).toEqual([true, []]);
-        count[`${rad} ${deg}° ${form}`] = spy.mock.calls.length;
+        count[`${rad} ${deg}° ${form}`] = spies.reduce((n, x) => n + x.mock.calls.length, 0);
       }
-    spy.mockRestore();
-    expect(Object.entries(count).filter(([, n]) => n > 40_000)).toEqual([]);
+    for (const x of spies) x.mockRestore();
+    expect(Object.entries(count).filter(([, n]) => !(n > 100 && n <= 40_000))).toEqual([]);
   }, 60_000);
 });
 

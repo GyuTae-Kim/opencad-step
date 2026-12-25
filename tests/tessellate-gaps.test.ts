@@ -3,10 +3,16 @@
  * - 가는 띠 평면: 곡선 모서리 둘이 현 높이 안에서 나란히 가 경계가 스스로 엇갈리면 earcut이 엇갈린 자리의 고리 점을 빼
  *   이웃 면과 틈이 생기던 것 → 고리 점을 하나도 빼지 않는 귀 자르기(clipAll)로 다시
  * - 아주 세밀한 품질에서 다듬기 되풀이가 모든 모서리·삼각형의 곡면 점을 다시 구하던 것 → 모서리 해시(EdgeHash)와 판정 기억
+ * - 583차: 되풀이마다 모서리 표를 처음부터 만들고 나눌 모서리의 점을 두 번 구하던 것 → 앞 번의 짝과 답을 이어 쓰는 그물(Halves)
  */
-import { describe, expect, it } from 'vitest';
+import { refine } from 'earcut';
+import { describe, expect, it, vi } from 'vitest';
+import { BSplineCurve, PolylineCurve } from '../src/curves';
 import { stepToScene, type StepMeta } from '../src/index';
-import { clipAll, EdgeHash, triangulateRobust } from '../src/tessellate';
+import { makeFrame, type V3 } from '../src/math';
+import { NurbsCurve, NurbsSurface, quasiUniformKnots } from '../src/nurbs';
+import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, OffsetSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from '../src/surfaces';
+import { CALM, clipAll, EdgeHash, Halves, legalize, type MeshOut, splitInto, tessellateFace, triangulateRobust } from '../src/tessellate';
 import { StepText, type P3 } from './stepText';
 
 describe('큰 조립 해석 빠르게 하기(49차) — 결과는 앞 판과 같게', () => {
@@ -174,5 +180,167 @@ describe('다듬기 모서리 해시(EdgeHash)', () => {
     });
     expect(h.find(1, 1)).toBe(-1);
     expect(h.size).toBe(500);
+  });
+});
+
+// ───────────────────────── 583차 ─────────────────────────
+
+/**
+ * 면을 나누는 셈이 같은 일을 되풀이하지 않는지. 전에는 되풀이마다 모든 변을 모서리 표에 다시 넣고(나눔 · 뒤집기 · 셈에서 저마다), 나누기로 한 모서리의 가운데 점을 두 번 구했다.
+ * 삼각형은 전과 비트까지 같다: 여기서는 짝을 이어 쓰는 뒤집기 · 나누기를 처음부터 다시 잇는 것 · earcut의 refine과 견준다
+ */
+describe('583차 나누기를 되풀이할 때 앞 번의 짝과 답을 이어 쓴다', () => {
+  const rng = (seed: number) => {
+    let x = (seed * 2654435761 + 977) >>> 0 || 1;
+    return () => {
+      x ^= x << 13;
+      x >>>= 0;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      x >>>= 0;
+      return x / 4294967296;
+    };
+  };
+  const twins = (g: Halves): number[] => Array.from(g.twin.subarray(0, g.n));
+
+  it('뒤집은 삼각형은 refine과, 짝은 처음부터 이은 것과 같고, 나누지 않기로 한 표시는 그 모서리에 남는다', () => {
+    const wrong: string[] = [];
+    let flips = 0;
+    let splits = 0;
+    const shapes = new Set<number>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const R = rng(seed);
+      const star = (n: number, r: number): number[] => Array.from({ length: n }, (_, i) => [r * (0.5 + R() / 2) * Math.cos((i * 2 * Math.PI) / n), r * (0.5 + R() / 2) * Math.sin((i * 2 * Math.PI) / n)]).flat();
+      const n = 5 + Math.floor(R() * 25);
+      const hole = seed % 2 ? star(6, 0.3) : [];
+      const xy = [...star(n, 1), ...hole];
+      const fresh = (tris: readonly number[]): Halves => {
+        const h = new Halves();
+        h.load(tris);
+        if (!h.link(xy.length / 2)) wrong.push(`${seed} 고르지 않음`);
+        return h;
+      };
+      /** 정점 번호만으로 정한 답(나누지 않을 모서리) */
+      const calm = (a: number, b: number): boolean => (Math.min(a, b) * 31 + Math.max(a, b) * 17) % 3 === 0;
+      let g = fresh(triangulateRobust(xy, hole.length ? [n] : [], xy.length / 2));
+      let to = new Halves();
+      for (let round = 0; round < 4; round++) {
+        const was = g.take();
+        const lib = was.slice();
+        refine(lib, xy, 2);
+        if (!legalize(g, Float64Array.from(xy))) wrong.push(`${seed} 있는 모서리를 또 만듦`);
+        const now = g.take();
+        flips += now.filter((v, e) => v !== was[e]).length;
+        if (now.join() !== lib.join()) wrong.push(`${seed}-${round} 뒤집기`);
+        if (twins(g).join() !== twins(fresh(now)).join()) wrong.push(`${seed}-${round} 뒤집은 짝`);
+        const ends = (h: Halves, e: number): [number, number] => [h.tri[e]!, h.tri[e % 3 === 2 ? e - 2 : e + 1]!];
+        const stray = (h: Halves): boolean => Array.from({ length: h.n }, (_, e) => e).some((e) => (h.seen[e]! & CALM) !== 0 && !calm(...ends(h, e)));
+        if (stray(g)) wrong.push(`${seed}-${round} 뒤집은 표시`);
+        let count = 0;
+        g.mid.fill(-1, 0, g.n);
+        for (let e = 0; e < g.n; e++) {
+          const f = g.twin[e]!;
+          if (f < e) continue;
+          const [a, b] = ends(g, e);
+          if (calm(a, b)) for (const h of [e, f]) g.seen[h] = g.seen[h]! | CALM;
+          if (R() < 0.6) continue;
+          g.mid[e] = g.mid[f] = xy.length / 2;
+          xy.push((xy[a * 2]! + xy[b * 2]!) / 2, (xy[a * 2 + 1]! + xy[b * 2 + 1]!) / 2);
+          count++;
+        }
+        for (let e = 0; e < g.n; e += 3) shapes.add([0, 1, 2].reduce((s, k) => s + (g.mid[e + k]! < 0 ? 0 : 1 << k), 0));
+        splits += count;
+        splitInto(g, to, count);
+        [g, to] = [to, g];
+        if (g.n !== to.n + count * 6 || twins(g).join() !== twins(fresh(g.take())).join()) wrong.push(`${seed}-${round} 나눈 짝`);
+        if (stray(g)) wrong.push(`${seed}-${round} 나눈 표시`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect([flips > 500, splits > 500, shapes.size]).toEqual([true, true, 8]);
+  });
+
+  it('겹친 삼각형은 고른 그물로 보지 않는다', () => {
+    const link = (tris: number[], nv: number): boolean => {
+      const h = new Halves();
+      h.load(tris);
+      return h.link(nv);
+    };
+    expect({
+      '둘이 나눠 쓰는 변': link([0, 1, 2, 1, 0, 3], 4),
+      '한 변을 셋이 씀': link([0, 1, 2, 1, 0, 3, 0, 1, 4], 5),
+      '둘이 같은 쪽으로 돎': link([0, 1, 2, 0, 1, 3], 4),
+      '한 점에서만 만난 두 부채': link([0, 1, 2, 0, 3, 4], 5),
+    }).toEqual({ '둘이 나눠 쓰는 변': true, '한 변을 셋이 씀': false, '둘이 같은 쪽으로 돎': false, '한 점에서만 만난 두 부채': false });
+    // 사면체를 눌러 펴면 0–1을 뒤집은 모서리 2–3이 이미 있다
+    const h = new Halves();
+    h.load([0, 1, 2, 1, 0, 3, 0, 2, 3, 2, 1, 3]);
+    expect(h.link(4)).toBe(true);
+    expect(legalize(h, new Float64Array([0, 0, 10, 0, 5, 1, 5, -1]))).toBe(false);
+  });
+
+  it('나누기로 한 모서리의 가운데 점을 다시 묻지 않고, 모서리 표에는 처음 삼각형의 변만 넣는다', () => {
+    const asked: string[] = [];
+    class Asked extends CylinderSurface {
+      override point(u: number, v: number): V3 {
+        asked.push(`${u},${v}`);
+        return super.point(u, v);
+      }
+      override pointAt(u: number, v: number, out: Float64Array, i: number): void {
+        asked.push(`${u},${v}`);
+        super.pointAt(u, v, out, i);
+      }
+    }
+    const f = makeFrame([0, 0, 0], [0, 0, 1], [1, 0, 0]);
+    const plain = new CylinderSurface(f, 5);
+    const side = (u0: number, v0: number, u1: number, v1: number): V3[] => Array.from({ length: 6 }, (_, i) => plain.point(u0 + ((u1 - u0) * i) / 6, v0 + ((v1 - v0) * i) / 6));
+    const ring = [...side(0.1, 0, 2.5, 0), ...side(2.5, 0, 2.5, 4), ...side(2.5, 4, 0.1, 4), ...side(0.1, 4, 0.1, 0)];
+    const put = vi.spyOn(EdgeHash.prototype, 'add');
+    const out: MeshOut = { positions: [], normals: [], indices: [] };
+    const { triangles } = tessellateFace(new Asked(f, 5), [ring], true, { chord: 0.001, angle: Math.PI / 9 }, 1e-6, out);
+    const edges = put.mock.calls.length;
+    put.mockRestore();
+    const again = asked.length - new Set(asked).size;
+    // 처음 삼각형의 변 66개를 세 번(earcut의 답을 두 번 살피고 짝을 한 번 잇는다). 전에는 되풀이 열네 번마다 모든 변을 넣었다
+    expect({ triangles, edges }).toEqual({ triangles: 5120, edges: (ring.length - 2) * 3 * 3 });
+    // 뒤집혀 없어졌다 다시 생긴 모서리의 것만 남는다(917). 전에는 넣은 점마다 한 번씩 더 물었다(3,362)
+    expect(again).toBeLessThan((out.positions.length / 3 - ring.length) / 2);
+  });
+
+  it('배열을 만들지 않는 점 · 법선이 곡면마다 비트까지 같다', () => {
+    const f = makeFrame([3, -2, 7], [1, 2, 3], [1, 0, 0]);
+    const wave = new BSplineCurve(new NurbsCurve(2, quasiUniformKnots(2, 5), [[1, 0, 0], [2, 0, 1], [1.5, 0, 2], [3, 0, 3], [2, 0, 4]], null));
+    const net = Array.from({ length: 5 }, (_, i) => Array.from({ length: 4 }, (_x, j): V3 => [i, j, Math.sin(i * 1.3 + j)]));
+    const sheet = new BSplineSurface(new NurbsSurface(3, 2, quasiUniformKnots(3, 5), quasiUniformKnots(2, 4), net, net.map((l, i) => l.map((_, j) => 1 + ((i + j) % 3) * 0.4))), 1e-6);
+    const O: V3 = [0, 0, 0];
+    const Z: V3 = [0, 0, 1];
+    const all: Record<string, Surface> = {
+      평면: new PlaneSurface(f),
+      원기둥: new CylinderSurface(f, -2),
+      원뿔: new ConeSurface(f, 1, 0.4),
+      구: new SphereSurface(f, 2),
+      '뒤집힌 구': new SphereSurface(f, -2),
+      원환: new TorusSurface(f, 3, -1),
+      레몬: new TorusSurface(f, 1, 2, false),
+      '돌린 스플라인': new RevolutionSurface(wave, O, Z, 1e-6),
+      '축에 닿는 꺾은선을 돌림': new RevolutionSurface(new PolylineCurve([O, [1, 0, 1], [0.5, 0, 2]]), O, Z, 1e-6),
+      '민 스플라인': new ExtrusionSurface(wave, [0, 2, 0.1]),
+      'B-스플라인': sheet,
+      '띄운 B-스플라인': new OffsetSurface(sheet, 0.3),
+    };
+    const odd: string[] = [];
+    const A = new Float64Array(6);
+    const near = (a: number, b: number, t: number): number => (Number.isFinite(b - a) ? a + (b - a) * t : t * 6 - 3);
+    for (const [name, s] of Object.entries(all))
+      for (let i = 0; i < 35; i++) {
+        const u = near(s.u0, s.u1, (i % 7) / 6);
+        const v = near(s.v0, s.v1, Math.floor(i / 7) / 4);
+        for (const [what, w] of [['점', s.point(u, v)], ['법선', s.normal(u, v)]] as const) {
+          if (what === '점') s.pointAt(u, v, A, 2);
+          else s.normalAt(u, v, A, 2);
+          if (w.some((x, k) => !Object.is(x, A[k + 2]))) odd.push(`${name} ${what} ${u} ${v}`);
+        }
+      }
+    expect(odd).toEqual([]);
   });
 });
