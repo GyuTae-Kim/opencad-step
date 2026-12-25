@@ -307,7 +307,8 @@ export class CompareView {
     private readonly host: CompareHost,
     private readonly panel: Pick<Panel, 'show' | 'open' | 'setTab'>,
     private readonly d: StepDoc,
-    private readonly file: File,
+    /** 고른 앞 판(부품 도면과 견적의 창이 이어 쓴다 — 595차) */
+    readonly file: File,
   ) {
     this.tab = d.panelTab === 'cmp' ? 'info' : d.panelTab;
     this.mm = unitMm(d.scene.units);

@@ -135,7 +135,14 @@ export interface SheetView {
   /** 세 그림일 때 그 이름, 한 그림이면 빈 글 */
   name: string;
   box: readonly number[];
-  spots: { tag: string; row: HoleRow; at: P2; r: number }[];
+  /** old는 앞 판의 같은 구멍(595차): 규격과 그때의 자리(앞 판 그림의 왼쪽 아래에서). null이면 더해진 구멍, 앞 판을 견주지 않았으면 없다 */
+  spots: { tag: string; row: HoleRow; at: P2; r: number; old?: OldSpot | null }[];
+  /** 앞 판에 있다가 빠진 구멍들 */
+  gone?: OldSpot[];
+}
+export interface OldSpot {
+  row: HoleRow;
+  at: P2;
 }
 /** 표의 줄: 그림 이름, 또는 같은 규격의 꼬리표들과 그 설명 */
 type Block = { title: string } | { tags: [string, string, string][]; size: string[] };
@@ -166,18 +173,37 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
   const num = (v: number, dec = ask.places): string => plain(v, dec);
   const angle = (v: number): string => `${num(v, ask.decimals)}%%d`;
   const say = (b: Bit): string => (typeof b === 'string' ? b.replace(/Ø/g, '%%c').replace(/×/g, 'x') : 'ko' in b ? WORDS[b.ko]! : 'len' in b ? num(b.len) : 'deg' in b ? (b.aside ? ` (${angle(b.deg)})` : angle(b.deg)) : String(b.n));
-  const text = ({ hole: x, rounds, arrays }: HoleRow): string[] => [[' Ø', { len: x.d }, ' ', { ko: endWord(x) }, x.approx ? ' ~ ' : ' ', { len: x.depth }] as Bit[], ...holeBits(x), ...rounds.flatMap(pitchBits), ...arrays.flatMap(arrayBits)].map((l) => l.map(say).join('').trim());
+  const written = (l: Bit[][]): string[] => l.map((x) => x.map(say).join('').trim());
+  /** 구멍 하나의 규격(늘어선 꼴은 뺀 것) */
+  const specLines = ({ hole: x }: HoleRow): string[] => written([[' Ø', { len: x.d }, ' ', { ko: endWord(x) }, x.approx ? ' ~ ' : ' ', { len: x.depth }] as Bit[], ...holeBits(x)]);
+  const text = (row: HoleRow): string[] => [...specLines(row), ...written([...row.rounds.flatMap(pitchBits), ...row.arrays.flatMap(arrayBits)])];
   const blocks: Block[] = [];
   for (const v of views) {
     if (v.name) blocks.push({ title: v.name });
-    const rows = new Map<HoleRow, [string, string, string][]>();
-    for (const { tag, row, at } of v.spots) {
-      const line: [string, string, string] = [tag, num(at[0] - v.box[0]!), num(at[1] - v.box[1]!)];
-      const had = rows.get(row);
-      if (had) had.push(line);
-      else rows.set(row, [line]);
+    // 앞 값이 다른 구멍은 같은 규격이어도 따로 적는다(595차)
+    const rows = new Map<string, { row: HoleRow; note: string[] | null; tags: [string, string, string][] }>();
+    const nth = new Map<HoleRow, number>();
+    for (const { tag, row, at, old } of v.spots) {
+      const cell = (k: 0 | 1): string => { const s = num(at[k] - v.box[k]!); const was = old && num(old.at[k]); return was && was !== s ? `${s} (was ${was})` : s; };
+      const note = old === undefined ? null : old ? turnedText(specLines(row), specLines(old.row)) : [...specLines(row), 'Added'];
+      if (!nth.has(row)) nth.set(row, nth.size);
+      const key = `${nth.get(row)} ${note ? note.join('\n') : ''}`;
+      const line: [string, string, string] = [tag, cell(0), cell(1)];
+      const had = rows.get(key);
+      if (had) had.tags.push(line);
+      else rows.set(key, { row, note, tags: [line] });
     }
-    for (const [row, tags] of rows) blocks.push({ tags, size: text(row) });
+    for (const { row, note, tags } of rows.values()) blocks.push({ tags, size: note ? [...note, ...text(row).slice(specLines(row).length)] : text(row) });
+    const gone = new Map<string, { size: string[]; tags: [string, string, string][] }>();
+    for (const { row, at } of v.gone ?? []) {
+      const size = [...specLines(row), 'Removed'];
+      const key = size.join('\n');
+      const line: [string, string, string] = ['-', num(at[0]), num(at[1])];
+      const had = gone.get(key);
+      if (had) had.tags.push(line);
+      else gone.set(key, { size, tags: [line] });
+    }
+    blocks.push(...gone.values());
   }
   // 단: 용지 높이를 넘으면 오른쪽에 새 단. 같은 규격이 나뉘면 설명을 다시 적는다
   const most = Math.floor((tall * 0.95) / ROW) - 3;
@@ -212,6 +238,21 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
   const one = wide.reduce((n, v) => n + v, 0);
   const head = [title(unit), NOTE].map((s) => broad(s) * TEXT);
   return { unit, views, blocks, wide, columns, size: [Math.max(...head, columns.length * one + (columns.length - 1) * ROW), (3 + (columns.length > 1 ? most : columns[0]!.reduce((n, b) => n + linesOf(b), 0))) * ROW], least };
+}
+/** 규격의 줄마다 앞 판의 것과 다르면 그 밑에 앞의 글을 적는다. 줄은 첫 낱말(지름 · 카운터보어 …)로 짝을 짓는다 */
+export function turnedText(now: readonly string[], old: readonly string[]): string[] {
+  const head = (s: string): string => /^%%c/.test(s) ? '' : /^(?:Flat|Conical|Round|Other) bottom/.test(s) ? 'bottom' : s.replace(/[^A-Za-z/ ].*$/, '').trim();
+  const left = [...old];
+  const out: string[] = [];
+  for (const s of now) {
+    const i = left.findIndex((o) => o === s);
+    const j = i >= 0 ? i : left.findIndex((o) => head(o) === head(s) && !now.includes(o));
+    const [o] = j >= 0 ? left.splice(j, 1) : [undefined];
+    if (o === s) out.push(s);
+    else if (o === undefined) out.push(`${s} (added)`);
+    else out.push(s, `(was ${o})`);
+  }
+  return [...out, ...left.map((o) => `Removed: ${o}`)];
 }
 const NOTE = 'X, Y from 0,0 at the lower left of the view';
 const title = (unit: string): string => `${WORDS['구멍 표']}${unit ? ` (${unit})` : ''}`;

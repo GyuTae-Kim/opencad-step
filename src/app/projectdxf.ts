@@ -16,19 +16,23 @@
  * 580차: 분해 보기로 떨어뜨린 자리 그대로 그린다(apart). 부품의 행렬에 옮긴 거리가 이미 들어 있어 가림 · 번호의 셈은 그대로이고, 부품마다 제자리까지 따라간 선(trails.ts — EXPLODE_LINES)을 더한다.
  *        조립한 치수가 아니므로 전체 치수 · 중심선 · 구멍 표 · 단면은 넣지 않는다(projectrun.ts가 뺀다). 고르지 않으면 글이 579차와 바이트까지 같다
  * 584차: 조립 차례(order — steppdf.ts)는 단계마다 이 셈을 한 번씩 부른다. 앞 단계까지 놓은 부품의 선(still)은 가는 선의 층에 담고, 형상마다의 이음은 쪽끼리 나눠 쓴다. 고르지 않으면 글이 583차와 바이트까지 같다
+ * 595차: 앞 판을 함께 받으면(was — 부품 도면 한 벌) 앞 판에만 있는 선(PREVIOUS)과 달라진 데의 구름(REVISION_CLOUD), 번호와 달라진 것의 표(REVISIONS)를 더하고 치수와 구멍 표에 앞 값을 함께 적는다(changes.ts · revised.ts).
+ *        받지 않으면 글이 594차와 바이트까지 같다(단면의 이름을 지나던 상세 그림의 원만 고쳤다)
  * 565차: 셈을 셋으로 갈라 PDF(projectpdf.ts)와 나눠 쓴다 — gather(그림 · 구멍 찾기, 용지와 상관없음) → arrange(용지 1 mm가 도면 단위로 얼마인지를 받아 틈 · 중심선 · 치수 · 꼬리표) → finish(표를 더하고 왼쪽 아래를 원점으로)
  */
 import type { FaceSurfacePayload } from '../facesurf';
 import { reviveFaceSurfaces } from '../facesurf';
 import { type Axle, axles, centerLines, Near } from './centers';
+import { type Box4, cloudsOf, drawClouds, type WasAsk } from './changes';
+import { addChanges, type ChangeRow, changeText, planChanges } from './changewords';
 import { brim, divide, type Half, type Halved, halve, type Uneven } from './cuthalf';
 import { type Band, bandsOf, type Bend, joinBodies, joinCenters, Keeper, nearOf, reachAlong, rimLines, trimmed } from './cutbend';
-import { chain, cutName, type Mark, type Slot, type Spread, spread } from './cutsheet';
-import { type Closeup, closeup, drawnLong, ringName, ringOn, ringSegs, type Source } from './closeup';
-import { type Ground, groundOf, keep, measureInner, placeDim, trying, type Want } from './cutdims';
-import { type Dim, dimBox, outside, overall, type Sides, STYLE, wide } from './dims';
+import { chain, cutName, type Mark, type Slot, type Spread, spread, type Title } from './cutsheet';
+import { type Closeup, closeup, drawnLong, liftTitle, ringName, ringOn, ringSegs, type Source } from './closeup';
+import { type Ground, groundOf, keep, measureInner, placeDim, sameSpan, trying, type Want } from './cutdims';
+import { type Dim, dimBox, dimText, outside, overall, type Sides, STYLE, wide } from './dims';
 import { DIM_LAYER, type DrawLayer, dxfReal, type DrawTags, type DxfUnits, outlineDxf } from './dxf';
-import { addTable, findSights, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox, type Words } from './holesheet';
+import { addTable, findSights, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox, type Words, WRITING } from './holesheet';
 import { type Hatch, hatchOf, moveHatch, type Patterns, pickPatterns } from './hatch';
 import type { HoleResult } from './holes';
 import { chooseCuts, findInner, type Inner, shaftsOf, showsOn } from './inside';
@@ -36,10 +40,12 @@ import { shapeOf } from './holetable';
 import { extremes, type P2, type Seg } from './outline';
 import { acrossDims, type Board, type Wheel } from './pitchdims';
 import type { Letter, SheetAsk, SheetUsed } from './paper';
+import { textWide } from './pdf';
 import { addParts, type Balloons, type Call, callOf, type Deck, type Need, type PartItem, PARTS, placeParts, planParts } from './partsheet';
 import { findSpots, type Spot } from './partspot';
 import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
 import { type Drawn, type Fits, type Front, HIDDEN, joined as fused, type LineKind, type Project, type Projection, projector, type Shapes, slide, type ViewFrame } from './project';
+import { cutsFor, type Eyed, revise, type Revised } from './revised';
 import type { StepWords } from './stepwords';
 import { type Apart, type Lane, lanesOf, sparse, strokesOf, trailsOf } from './trails';
 import type { OrderEdit } from './assembly';
@@ -89,6 +95,8 @@ export interface ProjectRequest {
   surfaces: FaceSurfacePayload | null;
   /** 주면 DXF가 아니라 용지와 축척에 맞춘 PDF로(565차 — projectpdf.ts) */
   sheet?: SheetAsk;
+  /** 앞 판의 부품과 달라진 것들(595차 — 앞 · 위 · 오른쪽 그림에만) */
+  was?: WasAsk;
 }
 export interface ProjectDone {
   /** 그릴 선이 없으면 null */
@@ -118,6 +126,8 @@ export interface ProjectDone {
   cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number; bent?: string[]; shut?: string[]; past?: string[]; half?: string[] } & { [k in Uneven]?: string[] };
   /** 스스로 넣은 단면(594차 — inside를 부탁했을 때만): 바깥에서 깊이가 보이지 않는 규격의 수와 그 가운데 단면에 들지 못한 수, 단면마다 지나는 구멍의 꼬리표와 주머니 · 빈 속의 수. 넣은 치수의 수, 놓을 자리가 없던 수, 구멍 표와 맞춰 보지 못해 적지 않은 수. 상세 그림의 이름들과 그 가운데 다음 쪽에 그린 수 */
   inside?: { found: number; rest: number; cuts: { name: string; tags: string[]; pockets: number; voids: number }[]; dims: number; lost: number; missed: number; closeups: string[]; later: number };
+  /** 앞 판과 달라진 것(595차): 번호마다 보이는 선에서(show) · 숨은 선에서(faint) · 어느 그림에서도 보이지 않음(null)과, 두른 구름의 수, 앞 값을 적은 치수의 수 */
+  revised?: { seen: ('show' | 'faint' | null)[]; clouds: number; dims: number };
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
   sheet?: SheetUsed;
   /** 조립 차례(584차): 단계 · 따로 짓는 묶음의 수, 차례를 알 수 없던 부품(서로 물린 것 · 아무것에도 닿지 않은 것)의 수, 다른 쪽에서 본 쪽과 끼울 것이 끝내 보이지 않은 쪽의 수. 끼울 차례가 없으면 steps가 0 */
@@ -144,6 +154,15 @@ const CUT_LAYERS: readonly DrawLayer[] = [SECTION_LAYERS[2]!, { name: HATCH, col
 const BOLD = 70;
 /** 꺾인 데마다 양쪽으로 굵게 긋는 길이(용지 mm — 575차, 스스로 정한 것) */
 const ELBOW = 3;
+/** 앞 판과 달라진 부품의 층(595차): 앞 판에만 있는 선은 옅은 파선, 구름, 번호의 세모와 표 */
+export const PREVIOUS = 'PREVIOUS';
+const CLOUD = 'REVISION_CLOUD';
+const REVISIONS = 'REVISIONS';
+const WAS_LAYERS: readonly DrawLayer[] = [
+  { name: PREVIOUS, color: 9, dashed: true, weight: 18 },
+  { name: CLOUD, color: 1, weight: 35 },
+  { name: REVISIONS, color: 7, weight: 25 },
+];
 /** 중심선과 치수를 넣을 때 더하는 층. 중심선은 맨 아래에 그린다 */
 const NOTE_LAYERS: readonly DrawLayer[] = [
   { name: 'CENTER', color: 1, dashed: 'CENTER', weight: 25 },
@@ -166,6 +185,8 @@ const VIEW_NAMES = ['Front', 'Top', 'Right'];
 const TINY = 3;
 /** 용지(A3 · ANSI A — dxf.ts의 배치 용지)에 맞춰 뽑을 때 중심선이 끝에서 더 나가는 길이(mm) */
 const OVER = 3;
+/** 상세 그림의 글자와 단면도의 이름 사이(mm — 595차) */
+const ASIDE = 2.5;
 /** 중심선을 넣지 않을 때(반단면의 가운데 선만 긋는다) */
 const NO_CENTERS: ReturnType<typeof centerLines> = { lines: [], arcs: [], circles: 0, wheels: [], discs: [] };
 /** 단위 글 */
@@ -189,7 +210,7 @@ const GAP = 0.15;
 /** 앞 base개가 세 그림(또는 하나)일 때 i번째 그림의 치수를 놓는 쪽 */
 const sidesOf = (g: Gathered, i: number): Sides => (i < g.base ? SIDES[g.r.how][i]! : SIDES.section[0]!);
 
-export type Job = Omit<ProjectRequest, 'id' | 'type'>;
+export type Job = Omit<ProjectRequest, 'id' | 'type'> & { extra?: readonly CutAsk[] };
 export const NOTHING: ProjectDone = { text: null, size: [0, 0], lines: [0, 0, 0], fair: { n: 0, sag: 0 }, bent: { n: 0, sag: 0 } };
 /** bend가 있으면 eyes는 평면마다의 것이다(575차). shut은 꺾은 자리에 본디 없던 윤곽을 닫은 데가 있는지, past는 부품 밖이라 뺀 꺾는 자리가 있는지.
  * want는 반단면으로 그려 달라는 것(578차). 그림을 셈한 뒤에 half · halved(그렸으면)나 fault(대칭이 아니면)를 넣는다 */
@@ -235,6 +256,8 @@ export interface Gathered {
   shapes: Shapes;
   /** 594차: 단면도마다 거기서 깊이를 보일 것들(cuts의 차례)과, 어느 단면에도 들지 못한 규격의 수. inside를 부탁하지 않았으면 null */
   inner: { shows: Inner[][]; found: number; rest: number } | null;
+  /** 595차: 앞 판과 견준 것(앞 판을 받지 않았으면 null)과 번호마다의 글 */
+  was: (Revised & { texts: string[] }) | null;
 }
 /** 조립 차례의 쪽 하나를 셈할 때(584차): 앞 쪽의 답을 이어 쓰는 셈(585차), 곡면의 식, 앞 단계까지 놓은 부품인지, 따라간 선을 찾는 일 */
 export interface Lone {
@@ -289,7 +312,8 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
       const [from, to] = reachAlong(parts, normal);
       return [offset, ...(bend?.turns ?? []).map((t) => t.offset)].some((v) => v > from + (to - from) * 1e-6 && v < to - (to - from) * 1e-6);
     });
-    picked = own.length ? own.map((c, i) => ({ ...c, name: cutName(i) })) : chooseCuts(seen, parts, shaftsOf(parts, (p) => look(p).axles));
+    // 595차: 달라진 것이 어느 그림에도 드러나지 않으면 그것을 지나는 단면(extra)을 뒤에 더한다
+    picked = [...(own.length ? own : chooseCuts(seen, parts, shaftsOf(parts, (p) => look(p).axles))), ...(r.extra ?? [])].map((c, i) => ({ ...c, name: cutName(i) }));
     inner = seen.list;
   }
   const asked = (lone ? [{ name: '', ...r.plane! }] : (picked ?? r.cuts ?? [])).map((x: CutAsk): Slice => (x.bend?.turns.length ? bentSlice(parts, x, x.bend, r) : { name: x.name, ...cutBodies(parts, x, r.names, r.mm), ...(x.half ? { want: x.half } : {}) }));
@@ -395,14 +419,33 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   });
   // 구멍 하나가 위에서 본 그림과 단면도에 함께 보이면 한 번만 센다
   const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
-  const ends = cuts.length ? views.map((v, i) => endsOf(v, [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)])) : [];
+  const ends = cuts.length || r.was ? views.map((v, i) => endsOf(v, [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)])) : [];
   const trails = r.apart && fronts[0] && views[0] ? lanesOf(one ? one.trails(parts, fronts[0].open) : trailsOf(parts, r.apart, r.names).flatMap((t) => fronts[0]!.open(t.from, t.to)), Math.hypot(views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]) * 5e-4) : [];
   const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...(i ? [] : trails.flatMap(strokesOf).map(([a, b]): Seg => ({ kind: 'line', a, b }))), ...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length, !!one);
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
   // 한 규격은 먼저 나온 단면에서만 잰다
   const told = new Set<number>();
   const shows = inner && cuts.map((c) => showsOn(inner!.filter((x) => !told.has(x.kind)), { normal: c.n, offset: c.offset, ...(c.steps ? { bend: { k: c.bend!.k, turns: c.steps.turns } } : {}) }, 1e-6 * Math.hypot(...(views[0] ? [views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]] : [1]))).filter((x) => told.add(x.kind)));
-  return { r, parts, cut, cuts, base, inner: inner && { shows: shows!, found: new Set(inner.map((x) => x.kind)).size, rest: new Set(inner.map((x) => x.kind)).size - told.size }, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, shapes, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+  const was = r.was && !lone ? revise(r.was, revived(r.was.surfaces), parts, frames.map((frame, i): Eyed => { const c = slices[i]; return { frame, list: views[i]?.list ?? [], edges: edges[i]!.flatMap((x) => x.segs), box: views[i]?.box ?? [0, 0, 0, 0], ...(c ? { cut: { offset: c.offset, ...(c.bend ? { bend: { k: c.bend.k, turns: c.steps!.turns } } : {}), ...(c.want ? { half: true } : {}) } } : {}) }; }), base, found || null, r.mm) : null;
+  if (was && r.inside && !r.extra) {
+    const extra = cutsFor(was, r.was!, revived(r.was!.surfaces), parts, r.names, r.mm);
+    if (extra.length) return gather({ ...r, extra: extra.map((c) => ({ ...c, name: '' })) }, progress, one);
+  }
+  // 앞 판에 있다가 빠진 구멍만 보이는 그림도 표에 적는다
+  for (const { view } of was?.gone ?? []) if (!sheets.some((x) => x.i === view)) sheets.push({ name: frames.length > 1 ? names[view]! : '', box: views[view]!.box, spots: [], i: view });
+  sheets.sort((a, b) => a.i - b.i);
+  if (was) for (const x of sheets) {
+    const [ox, oy] = was.origin[x.i] ?? [x.box[0]!, x.box[1]!];
+    const { X, Y } = frames[x.i]!;
+    x.spots = x.spots.map((q) => {
+      const a = was.of.get(q.tag);
+      const p = a?.seat.at[0];
+      return { ...q, old: a && p ? { row: a.row, at: [p[0] * X[0] + p[1] * X[1] + p[2] * X[2] - ox, p[0] * Y[0] + p[1] * Y[1] + p[2] * Y[2] - oy] as P2 } : null };
+    });
+    const gone = was.gone.flatMap((g) => (g.view === x.i ? [{ row: g.hole.row, at: [g.at[0] - ox, g.at[1] - oy] as P2 }] : []));
+    if (gone.length) x.gone = gone;
+  }
+  return { r, parts, cut, cuts, base, was: was && { ...was, texts: r.was!.lines.map((l) => changeText(l, r.mm, r.holes?.places ?? DECIMALS[r.units], r.holes?.decimals ?? 2)) }, inner: inner && { shows: shows!, found: new Set(inner.map((x) => x.kind)).size, rest: new Set(inner.map((x) => x.kind)).size - told.size }, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, shapes, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }
 /** 꺾은 단면(575차): 평면마다 자른 것을 제 구간만 남겨 잇는다. 보이는 부품의 밖에서 꺾는 자리는 뺀다 */
 function bentSlice(parts: readonly CutPart[], x: CutAsk, { k, turns: want }: Bend, { names, mm }: Pick<Job, 'names' | 'mm'>): Slice {
@@ -472,6 +515,9 @@ export interface Arranged {
   joins: number;
   /** 꼬리표(finish가 표를 더한다) */
   sheet: Sheet | null;
+  /** 구름의 번호(finish가 달라진 것의 표를 더한다 — 595차)와 구름의 수 */
+  rev: Sheet | null;
+  clouds: number;
   /** 부품 번호(finish가 부품표를 더한다 — 579차) */
   balloons: Balloons | null;
   /** 그은 따라간 선과 솎은 수(580차) */
@@ -480,6 +526,8 @@ export interface Arranged {
   hatches: Hatch[];
   tips: [P2, P2, P2][];
   names: Words[];
+  /** names 가운데 단면도 위의 글(같은 것 — 상세의 원이 지나면 옮긴다) */
+  heads: Title[];
   loose: string[];
   /** 모두를 두르는 상자 */
   lo: P2;
@@ -504,7 +552,7 @@ function calls(g: Gathered, paper: number, below?: number): Call | null {
 export function spreadOut(g: Gathered, paper: number, area: P2): Spread {
   const { r, views, frames, ends } = g;
   const call = calls(g, paper);
-  const slots = views.map((v, i): Slot | null => v && { frame: frames[i]!, box: v.box, ...(r.notes ? { dims: { sides: sidesOf(g, i), ends: ends[i]! } } : {}), ...(call ? { pad: call.pads[i]! } : {}) });
+  const slots = views.map((v, i): Slot | null => v && { frame: frames[i]!, box: v.box, ...(r.notes ? { dims: { sides: sidesOf(g, i), ends: ends[i]!, ...(g.was ? { was: g.was.spans[i]!, ...(r.sheet ? { broad: textWide } : {}) } : {}) } } : {}), ...(g.was?.reach[i] ? { more: g.was.reach[i]! } : {}), ...(call ? { pad: call.pads[i]! } : {}) });
   return spread(slots, g.base, g.cuts, r.how as 'view' | 'third' | 'first', paper, area, DECIMALS[r.units], g.marks);
 }
 /**
@@ -529,7 +577,8 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
   const fit = (span: P2): number => Number(Math.max(span[0] / ((inch ? 11 : 420) - room), span[1] / (inch ? 8.5 : 297)).toPrecision(2)) || 1;
   let [scale, centers, circles, joins, paper] = [1, 0, 0, 0, fixed ?? 1];
   let spot: Spread | null = null;
-  if (cuts.length) {
+  // 앞 판의 선이 그림 밖으로 나오면 그만큼 띄워야 해서, 앞 판을 받은 도면은 단면이 없어도 같은 길로 놓는다
+  if (cuts.length || g.was) {
     const seat: P2 = area ?? (inch ? [(11 - room) * 25, 8.5 * 25] : [420 - room, 297]);
     if (!fixed) {
       // 글과 표시가 차지하는 자리는 배율을 따라 커진다: 그림만 놓은 배율에서 몇 번 넓혀 본다(글이 자리를 다 쓰는 도면에서 끝없이 커지지 않게 반 배까지)
@@ -616,7 +665,7 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
       discs[i] = got.discs.map((x) => ({ ...x, p: go(x.p) }));
       joins += got.lines.filter((l) => l[2]).length;
       if (!r.notes) return;
-      const own = overall(endsOf(v, segs).map(go), v.box.map((w, k) => w + at[i]![k % 2]!), sidesOf(g, i), paper, dec, spot?.away[i]);
+      const own = overall(endsOf(v, segs).map(go), v.box.map((w, k) => w + at[i]![k % 2]!), sidesOf(g, i), paper, dec, spot?.away[i], g.was?.spans[i], r.sheet ? textWide : undefined);
       dims.push(...own);
       around[i]!.push(...own.flatMap((d) => dimBox(d, paper)));
     });
@@ -666,6 +715,8 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
       if (!balloons || next.tangled < balloons.tangled) balloons = next;
     }
     grow(lo, hi, [...dims.flatMap((d) => dimBox(d, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...tips.flat(), ...names.flatMap(wordBox), ...(balloons ? sheetEnds(balloons) : [])]);
+    // 앞 판에만 있는 선(꼬리표와 구름의 번호가 피한다)
+    g.was?.ghosts.forEach((l, i) => { for (const s of l) loops.push({ hole: false, layer: PREVIOUS, segs: [slide(s, at[i]![0], at[i]![1])] }); });
     if (sheets.length) {
       const art: Seg[] = loops.flatMap((l) => l.segs);
       views.forEach((v, i) => {
@@ -675,16 +726,32 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
         for (const x of list) for (const s of x.segs) art.push(slide(s, at[i]![0], at[i]![1]));
       });
       for (const [a, b] of [...dims.flatMap((d) => [...d.lines, ...sharp(d.tips)]), ...sharp(tips)]) art.push({ kind: 'line', a, b });
-      const moved = sheets.map((x): SheetView => {
+      const moved = sheets.filter((x) => x.spots.length).map((x): SheetView => {
         const [dx, dy] = at[x.i]!;
         return { ...x, box: x.box.map((w, k) => w + (k % 2 ? dy : dx)), spots: x.spots.map((q) => ({ ...q, at: [q.at[0] + dx, q.at[1] + dy] })) };
       });
       for (const [a, b] of balloons?.lines ?? []) art.push({ kind: 'line', a, b });
-      sheet = holeSheet({ views: moved }, art, [...texts, ...roundBoxes(balloons)], paper, balloons?.lines);
+      // 빠진 구멍만 있으면 꼬리표 없이 표만
+      sheet = moved.length ? holeSheet({ views: moved }, art, [...texts, ...roundBoxes(balloons)], paper, balloons?.lines) : { words: [], lines: [], dots: [] };
       grow(lo, hi, sheetEnds(sheet));
     }
   }
-  return { g, at, paper, scale, dims, dec, wheels, discs, across: [], lost: 0, close: { dims: 0, lost: 0, missed: 0, names: [], later: [] }, loops, centers, circles, joins, sheet, balloons, trails: [lanes.length, g.trails.length - lanes.length], hatches: [], tips, names, loose: spot?.loose ?? [], lo, hi, size };
+  let rev: Sheet | null = null;
+  let clouds = 0;
+  if (g.was) {
+    // 달라진 데의 구름과 번호
+    const boxes = views.map((v, i) => (v ? v.box.map((w, k) => w + at[i]![k % 2]!) : [Infinity, Infinity, -Infinity, -Infinity]));
+    const list = cloudsOf(g.was.marks, (i, b) => b.map((w, k) => w + at[i]![k % 2]!) as Box4, paper);
+    const art: Seg[] = [...loops.filter((l) => !l.bold).flatMap((l) => l.segs), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => slide(x.seg, at[i]![0], at[i]![1]))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs.map((s) => slide(s, at[i]![0], at[i]![1]))))];
+    const bars: [P2, P2][] = [...dims.flatMap((d) => [...d.lines, ...sharp(d.tips)]), ...sharp(tips), ...loops.flatMap((l) => (l.bold ? l.segs.flatMap((s): [P2, P2][] => (s.kind === 'line' ? [[s.a, s.b]] : [])) : [])), ...(sheet?.lines ?? [])];
+    const words = [...dims.map((d) => dimBox(d, paper).slice(-2).flat()), ...names.map((w) => wordBox(w).flat()), ...(sheet?.words ?? []).map((w) => wordBox(w).flat())];
+    const got = drawClouds(list, art, bars, words, boxes, paper);
+    for (const s of got.arcs) loops.push({ segs: [s], hole: false, layer: CLOUD });
+    rev = got.sheet;
+    clouds = list.length;
+    grow(lo, hi, [...loops.flatMap((l) => l.segs.flatMap(extremes)), ...sheetEnds(rev)]);
+  }
+  return { g, at, paper, scale, dims, dec, wheels, discs, across: [], lost: 0, close: { dims: 0, lost: 0, missed: 0, names: [], later: [] }, loops, centers, circles, joins, sheet, rev, clouds, balloons, trails: [lanes.length, g.trails.length - lanes.length], hatches: [], tips, names, heads: spot?.titles ?? [], loose: spot?.loose ?? [], lo, hi, size };
 }
 /** 부품 번호의 동그라미와 지시선 끝의 점이 차지하는 상자들 */
 const roundBoxes = (x: Balloons | null): number[][] => [...(x?.dots ?? []), ...(x?.pins ?? [])].map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]);
@@ -721,11 +788,12 @@ export interface Seat {
  * 594차: view는 그림의 축척(종이 ÷ 실물 — DXF는 1), seat는 상세 그림의 상자를 놓을 데(왼쪽 아래)를 찾는 일이다. 없으면(DXF) 그림들의 오른쪽에 차례로 놓는다
  */
 export function settle(d: Arranged, room: readonly number[], tables: readonly (readonly number[])[] = [], view = 1, seat?: Seat): Arranged {
-  const { g, at, paper, dims, dec, wheels, discs, loops, sheet, balloons, tips, names, lo, hi } = d;
+  const { g, at, paper, dims, dec, wheels, discs, loops, sheet, rev, balloons, tips, names, lo, hi } = d;
   const { cuts, views, edges, base } = g;
   /** 새로 놓는 것이 가로지르지 않을 선(전체 치수 · 자르는 선의 굵은 토막과 화살촉)과, 이미 놓은 글 */
-  const bars: [P2, P2][] = [...dims.flatMap((x) => [...x.lines, ...sharp(x.tips)]), ...sharp(tips), ...loops.flatMap((l) => (l.bold ? l.segs.flatMap((s): [P2, P2][] => (s.kind === 'line' ? [[s.a, s.b]] : [])) : [])), ...(balloons?.lines ?? [])];
-  const words = [...dims.map((x) => dimBox(x, paper).slice(-2).flat()), ...names.map((w) => wordBox(w).flat()), ...tables, ...roundBoxes(balloons)];
+  const bars: [P2, P2][] = [...dims.flatMap((x) => [...x.lines, ...sharp(x.tips)]), ...sharp(tips), ...loops.flatMap((l) => (l.bold ? l.segs.flatMap((s): [P2, P2][] => (s.kind === 'line' ? [[s.a, s.b]] : [])) : [])), ...(balloons?.lines ?? []), ...(rev?.lines ?? [])];
+  const fixed = [...dims.map((x) => dimBox(x, paper).slice(-2).flat()), ...tables, ...roundBoxes(balloons), ...(rev?.words ?? []).map((w) => wordBox(w).flat())];
+  const words = [...fixed, ...names.map((w) => wordBox(w).flat())];
   sheet?.bend?.(bars, words, [...lo, ...hi]);
   if (wheels.length) {
     const go = (i: number) => (s: Seg): Seg => slide(s, at[i]![0], at[i]![1]);
@@ -743,13 +811,18 @@ export function settle(d: Arranged, room: readonly number[], tables: readonly (r
     d.lost = got.lost;
     grow(lo, hi, got.dims.flatMap((x) => dimBox(x, paper)));
   }
-  if (g.inner) insideDims(d, room, bars, words, view, seat);
+  if (g.inner) insideDims(d, room, bars, fixed, view, seat);
   cuts.forEach((c, k) => {
     const [{ box }, [dx, dy]] = [views[base + k]!, at[base + k]!];
     const own = (sheet?.words ?? []).map((w) => wordBox(w).flat().map((v, i) => v - (i % 2 ? dy : dx))).filter((b) => b[0]! >= box[0] && b[1]! >= box[1] && b[2]! <= box[2] && b[3]! <= box[3]);
     for (const { mid, text, turn, tilt } of d.across) {
       const [x, y, w, h] = [mid[0] - dx, mid[1] - dy, (wide(text) * paper) / 2, (STYLE.text * paper) / 2];
       if (x >= box[0] && y >= box[1] && x <= box[2] && y <= box[3]) own.push([x - w, y - h, x + w, y + h, (turn ?? tilt)!]);
+    }
+    // 상세의 원에 붙인 글자가 자른 자리에 놓였으면 그 둘레도(595차)
+    for (const w of names) {
+      const [a, b] = wordBox(w) as [P2, P2];
+      if (a[0] - dx >= box[0] && a[1] - dy >= box[1] && b[0] - dx <= box[2] && b[1] - dy <= box[3]) own.push([a[0] - dx, a[1] - dy, b[0] - dx, b[1] - dy]);
     }
     for (const { part, loops: rings } of c.bodies) {
       const x = hatchOf(rings, g.hatch.get(part)!, [box[0], box[1]], paper, own);
@@ -758,25 +831,31 @@ export function settle(d: Arranged, room: readonly number[], tables: readonly (r
   });
   return d;
 }
-/** 단면의 치수와 상세 그림(594차 — cutdims.ts · closeup.ts). bars · words는 이미 놓은 것들 */
+/** 단면의 치수와 상세 그림(594차 — cutdims.ts · closeup.ts). bars · words는 이미 놓은 것들(names의 글은 빼고) */
 function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2][], words: readonly (readonly number[])[], view: number, seat?: Seat): void {
   const { g, at, paper, dec, loops, sheet, names, lo, hi, close } = d;
   const { cuts, views, edges, base } = g;
   const put = (i: number) => (s: Seg): Seg => slide(s, at[i]![0], at[i]![1]);
   const boxes = views.map((v, i) => (v ? v.box.map((w, k) => w + at[i]![k % 2]!) : [Infinity, Infinity, -Infinity, -Infinity]));
-  const fresh = (): Ground =>
+  const fresh = (but: readonly Words[] = []): Ground =>
     groundOf(
       [...loops.filter((l) => !l.bold).flatMap((l) => l.segs), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => put(i)(x.seg))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs).map(put(i)))],
       [...bars, ...(sheet?.lines ?? []), ...d.across.flatMap((x) => [...x.lines, ...sharp(x.tips)])],
-      [...words, ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.map((x) => textBox(x, paper))],
-      { room, shun: [], paper, dec },
+      [...words, ...names.filter((w) => !but.includes(w)).map((w) => wordBox(w).flat()), ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.map((x) => textBox(x, paper))],
+      { room, shun: [], paper, dec, ...(seat ? { broad: seat.wide } : {}) },
     );
   type Spot = { k: number; x: Inner; wants: Want[]; tiny: boolean };
   const all = g.inner!.shows.flatMap((list, k) =>
     list.flatMap((x): Spot[] => {
       const box = boxes[base + k]!;
-      const { wants, missed } = measureInner(x, cuts[k]!, cuts[k]!.bodies.filter((b) => b.part === x.part).flatMap((b) => b.loops.map((l) => l.segs)), Math.max(box[2]! - box[0]!, box[3]! - box[1]!), cuts[k]!.steps && { k: cuts[k]!.bend!.k, at: cuts[k]!.steps!.turns.map((t) => t.at) });
+      const { wants: seen, missed } = measureInner(x, cuts[k]!, cuts[k]!.bodies.filter((b) => b.part === x.part).flatMap((b) => b.loops.map((l) => l.segs)), Math.max(box[2]! - box[0]!, box[3]! - box[1]!), cuts[k]!.steps && { k: cuts[k]!.bend!.k, at: cuts[k]!.steps!.turns.map((t) => t.at) });
       close.missed += missed;
+      const wants = cuts[k]!.steps ? straight(g, x, cuts[k]!, seen) : seen;
+      const olds = wants.length ? g.was?.values(x, cuts[k]!.n) : undefined;
+      for (const w of wants) {
+        const v = olds?.get(w.key);
+        if (v && sameSpan(w, v) && dimText(v.value, dec) !== dimText(w.value, dec)) w.was = v.value;
+      }
       return wants.length ? [{ k, x, wants, tiny: Math.min(...wants.map(drawnLong)) < TINY * paper }] : [];
     }),
   );
@@ -797,11 +876,11 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
     const flat = (p: readonly number[]): P2 => [p[0]! * c.X[0] + p[1]! * c.X[1] + p[2]! * c.X[2], p[0]! * c.Y[0] + p[1]! * c.Y[1] + p[2]! * c.Y[2]];
     const source: Source = {
       cuts: c.bodies.map((b) => ({ loops: b.loops, pattern: g.hatch.get(b.part) })),
-      lines: view2.list.filter((v) => v.kind !== HIDDEN).map((v) => ({ seg: v.seg, layer: LAYERS[v.kind]!.name })),
+      lines: [...(g.was?.ghosts[base + k] ?? []).map((seg) => ({ seg, layer: PREVIOUS })), ...view2.list.filter((v) => v.kind !== HIDDEN).map((v) => ({ seg: v.seg, layer: LAYERS[v.kind]!.name }))],
       axis: x.half ? null : [flat(x.a), flat(x.b)],
       base: [view2.box[0], view2.box[1]],
     };
-    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec }, seat?.wide);
+    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec, ...(seat ? { broad: seat.wide } : {}) }, seat?.wide);
   };
   let [col, down, wide] = [hi[0], hi[1], 0];
   /** 단면도에서 상세 그림 하나로 옮길 데를 원으로 두르고 글자를 적는다 */
@@ -809,7 +888,7 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
     const o: P2 = [got.c[0] + at[i]![0], got.c[1] + at[i]![1]];
     for (const s of ringSegs(o, got.r, [...words, ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.filter((x) => !x.zoom).map((x) => textBox(x, paper)), ...names.map((w) => wordBox(w).flat())], paper)) loops.push({ segs: [s], hole: false, layer: CUTTING, bold: 25 });
     ringOn(ground, o, got.r);
-    names.push(ringName(o, got.r, got.name, ground));
+    names.push(ringName(o, got.r, got.name, ground, boxes[i]!));
   };
   const seatCloseup = (got: Closeup): void => {
     close.names.push(got.name);
@@ -863,9 +942,30 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
     close.lost += s.wants.length - got.length;
   }
   // 상세 그림의 자리는 원을 모두 두른 뒤에: 먼저 놓은 상세가 쪽의 끝에 붙어 있으면, 뒤에 두른 원이 맞은편에서 쪽을 벗어날 수 있다
-  for (const { spot, got } of later) mark(got, base + spot.k, ground);
+  // 595차: 원이 단면도의 이름을 지나면 이름을 원 밖으로 먼저 옮기고, 원의 글자는 그 뒤에
+  const rings = later.map(({ spot: { k }, got: { c, r } }) => ({ c: [c[0] + at[base + k]![0], c[1] + at[base + k]![1]] as P2, r }));
+  let last = ground;
+  cuts.forEach((_, k) => {
+    const own = d.heads.filter((w) => w.view === base + k);
+    const g2 = liftTitle(own, rings, boxes, base + k, () => fresh(own), seat?.wide);
+    if (g2) last = g2;
+  });
+  // 원의 글자가 단면도의 이름에 이어진 글로 읽히지 않게 이름 둘레를 넓게 비운다
+  for (const w of later.length ? d.heads : []) last.field.fill(wordBox({ ...w, ...(seat ? { wide: seat.wide(w.text) } : {}) }).flat().map((v, i) => v / paper + (i < 2 ? -ASIDE : ASIDE)), WRITING);
+  for (const { spot, got } of later) mark(got, base + spot.k, last);
   for (const { got } of later) seatCloseup(got);
   grow(lo, hi, [...d.across.flatMap((x) => dimBox(x, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...names.flatMap(wordBox)]);
+}
+/** 꺾은 단면에서 잰 두께(바닥 · 벽) 가운데 꺾는 자리를 건너간 것은, 저쪽 평면의 다른 구멍까지 잰 것일 수 있다: 그 축을 지나는 곧은 평면에서도 같은 값인 것만 남긴다(595차) */
+function straight(g: Gathered, x: Inner, c: Slice, wants: readonly Want[]): Want[] {
+  const k = c.bend!.k;
+  const over = (w: Want): boolean => (w.key === 'floor' || w.key === 'wall') && c.steps!.turns.some((t) => (w.a[k] - t.at) * (w.b[k] - t.at) < 0);
+  if (!wants.some(over)) return [...wants];
+  const offset = (c.n[0] * (x.a[0] + x.b[0]) + c.n[1] * (x.a[1] + x.b[1]) + c.n[2] * (x.a[2] + x.b[2])) / 2;
+  const loops = cutBodies(g.parts, { normal: c.n, offset }, g.r.names, g.r.mm).bodies.filter((b) => b.part === x.part).flatMap((b) => b.loops.map((l) => l.segs));
+  const box = boxOf(loops.flat());
+  const real = new Map(measureInner(x, c, loops, Math.max(box[2] - box[0], box[3] - box[1])).wants.map((w) => [w.key, w.value]));
+  return wants.filter((w) => !over(w) || Math.abs((real.get(w.key) ?? Infinity) - w.value) <= 1e-4 * w.value);
 }
 /** 치수 글을 두르는 상자(누웠으면 그것까지) */
 function textBox(x: Dim, paper: number): number[] {
@@ -882,9 +982,9 @@ function grow(lo: P2, hi: P2, pts: readonly P2[]): void {
 }
 const sheetEnds = (x: Sheet): P2[] => [...x.words.flatMap(wordBox), ...x.lines.flat(), ...x.dots.flatMap(({ c, r }): P2[] => [[c[0] - r, c[1] - r], [c[0] + r, c[1] + r]])];
 
-/** 왼쪽 아래를 원점으로 옮기고 그림의 선까지 차례로 담는다(한 번만 부른다). put은 구멍 표를, list는 부품표를 도면 안에 더하는 일 */
-export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet: Balloons) => void): { loops: Arranged['loops']; lines: ProjectDone['lines']; whole: P2 } {
-  const { g, at, loops, dims, sheet, balloons, lo, hi } = d;
+/** 왼쪽 아래를 원점으로 옮기고 그림의 선까지 차례로 담는다(한 번만 부른다). put은 구멍 표를, list는 부품표를, changes는 달라진 것의 표를 도면 안에 더하는 일 */
+export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet: Balloons) => void, changes?: (sheet: Sheet) => void): { loops: Arranged['loops']; lines: ProjectDone['lines']; whole: P2 } {
+  const { g, at, loops, dims, sheet, balloons, rev, lo, hi } = d;
   if (balloons) {
     list?.(balloons);
     grow(lo, hi, sheetEnds(balloons));
@@ -893,7 +993,11 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet:
     put?.(sheet);
     grow(lo, hi, sheetEnds(sheet));
   }
-  for (const x of [sheet, balloons]) for (const w of x?.words ?? []) w.at = [w.at[0] - lo[0], w.at[1] - lo[1]];
+  if (rev) {
+    changes?.(rev);
+    grow(lo, hi, sheetEnds(rev));
+  }
+  for (const x of [sheet, balloons, rev]) for (const w of x?.words ?? []) w.at = [w.at[0] - lo[0], w.at[1] - lo[1]];
   for (const x of balloons?.pins ?? []) x.c = [x.c[0] - lo[0], x.c[1] - lo[1]];
   for (const l of loops) l.segs = l.segs.map((x) => slide(x, -lo[0], -lo[1]));
   d.hatches = d.hatches.map((h) => moveHatch(h, -lo[0], -lo[1]));
@@ -913,22 +1017,27 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet:
   g.edges.forEach((list, i) => {
     for (const { segs, open } of list) loops.push({ segs: segs.map((x) => slide(x, at[i]![0] - lo[0], at[i]![1] - lo[1])), hole: false, layer: SECTION, whole: true, ...(open ? { open } : {}) });
   });
-  for (const [x, layer] of [[sheet, TABLE_LAYER.name], [balloons, PARTS]] as const) {
+  for (const [x, layer] of [[sheet, TABLE_LAYER.name], [balloons, PARTS], [rev, REVISIONS]] as const) {
     const own = { hole: false, layer } as const;
     for (const [a, b] of x?.lines ?? []) loops.push({ ...own, segs: [slide({ kind: 'line', a, b }, -lo[0], -lo[1])] });
     for (const { c, r: w } of x?.dots ?? []) loops.push({ ...own, segs: [slide({ kind: 'conic', c, u: [w, 0], v: [0, w], t0: 0, t1: 2 * Math.PI }, -lo[0], -lo[1])] });
   }
   return { loops, lines, whole: [hi[0] - lo[0], hi[1] - lo[1]] };
 }
+/** 달라진 것의 표의 줄: 번호 · 글 · 구름을 두른 그림의 이름 */
+export function changeRows({ was, cuts, base }: Pick<Gathered, 'was' | 'cuts' | 'base'>): ChangeRow[] {
+  const name = (i: number): string => (i < base ? VIEW_NAMES[i]! : `${cuts[i - base]!.name}-${cuts[i - base]!.name}`);
+  return was!.texts.map((text, k) => ({ no: k + 1, text, views: [...new Set(was!.marks.flatMap((m) => (m.no === k + 1 ? [name(m.view)] : [])))] }));
+}
 /** 도면에 쓰는 층(차례대로) */
-export const layersOf = ({ g: { r, cut, cuts, views }, sheet, balloons }: Arranged): readonly DrawLayer[] => {
+export const layersOf = ({ g: { r, cut, cuts, views, was }, sheet, balloons }: Arranged): readonly DrawLayer[] => {
   const still = views[0]?.list.some((x) => x.still);
   const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : r.apart ? [STILL_LAYER, ...LAYERS.slice(0, 2)].slice(still ? 0 : 1) : LAYERS;
   const lines = r.notes ? NOTE_LAYERS : cuts.some((c) => c.halved) ? NOTE_LAYERS.slice(0, 1) : r.apart ? [TRAIL_LAYER] : [];
-  return lines.length || sheet || balloons ? [...layers, ...lines, ...(sheet ? [TABLE_LAYER] : []), ...(balloons ? [PARTS_LAYER] : [])] : layers;
+  return lines.length || sheet || balloons || was ? [...(was ? WAS_LAYERS.slice(0, 1) : []), ...layers, ...lines, ...(sheet ? [TABLE_LAYER] : []), ...(balloons ? [PARTS_LAYER] : []), ...(was ? WAS_LAYERS.slice(1) : [])] : layers;
 };
 /** 알림에 적을 수 */
-export function tally({ g, size, centers, circles, joins, dims, across, lost, close, loose, sheet, trails }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
+export function tally({ g, size, centers, circles, joins, dims, across, lost, close, loose, sheet, trails, clouds }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
   const { r, cut, cuts, off, views } = g;
   const rounds = across.filter((x) => x.turn !== undefined).length;
   const edges = g.edges.flat();
@@ -946,6 +1055,7 @@ export function tally({ g, size, centers, circles, joins, dims, across, lost, cl
     ...(joins ? { joins } : {}),
     ...(g.holes ? { holes: g.holes } : {}),
     ...(g.inner ? { inside: { found: g.inner.found, rest: g.inner.rest, cuts: cuts.map((c, k) => ({ name: c.name, tags: g.inner!.shows[k]!.flatMap((x) => x.hole?.tag ?? []), pockets: g.inner!.shows[k]!.filter((x) => x.half && !x.shut).length, voids: g.inner!.shows[k]!.filter((x) => x.shut).length })), dims: close.dims, lost: close.lost, missed: close.missed, closeups: close.names, later: close.later.length } } : {}),
+    ...(g.was ? { revised: { seen: g.was.seen, clouds, dims: [...dims, ...across].filter((x) => x.was).length } } : {}),
     ...(sheet?.left ? { crowded: sheet.left } : {}),
     ...(g.spots ? { items: [g.spots.filter((x) => x).length, g.spots.filter((x) => !x).length] as [number, number] } : {}),
     ...(r.apart ? { trails } : {}),
@@ -963,22 +1073,24 @@ export function projectionDxf(r: Job, progress?: (done: number, total: number) =
   const plan: Plan | null = g.sheets.length ? planTable(g.sheets, UNIT[r.units], r.holes!, inch ? 212.5 : 297) : null;
   /** 부품표는 구멍 표의 왼쪽에 */
   const list = g.spots && planParts(r.items!.list, (i) => !!g.spots![i], inch ? 212.5 : 297);
+  /** 달라진 것의 표는 맨 오른쪽에(595차) */
+  const rows = g.was && planChanges(changeRows(g), inch ? 212.5 : 297);
   // 표가 오른쪽에 붙으면 그만큼 좁은 데 그림이 든다(넓은 표도 용지의 반까지만 친다)
-  const beside = (plan ? planWidth(plan) : 0) + (list ? planWidth(list) : 0);
+  const beside = (plan ? planWidth(plan) : 0) + (list ? planWidth(list) : 0) + (rows ? planWidth(rows) : 0);
   const d = arrange(g, undefined, beside ? (inch ? Math.min(beside / 25, 5.5) : Math.min(beside, 210)) : 0);
   // 배치 용지에 맞춘 배율은 이미 정했다: 지름 치수가 조금 나가도 다른 것은 그대로다. 구멍 표는 그 뒤에 오른쪽에 붙는다
   const more = 30 * d.paper;
   settle(d, [d.lo[0] - more, d.lo[1] - more, d.hi[0] + more, d.hi[1] + more]);
   const top = d.hi[1];
-  const { loops, lines, whole } = finish(d, plan ? (sheet) => addTable(plan, sheet, [d.hi[0], top], d.paper) : undefined, list ? (sheet) => addParts(list, sheet, d.hi, d.paper) : undefined);
+  const { loops, lines, whole } = finish(d, plan ? (sheet) => addTable(plan, sheet, [d.hi[0], top], d.paper) : undefined, list ? (sheet) => addParts(list, sheet, d.hi, d.paper) : undefined, rows ? (sheet) => addChanges(rows, sheet, [d.hi[0], top], d.paper) : undefined);
   const tags: DrawTags | undefined = d.balloons ? { layer: PARTS, list: d.balloons.words, pins: d.balloons.pins, ...(r.items!.font ? { font: r.items!.font } : {}) } : undefined;
   const done = tally(d, lines);
   if (!loops.length) return { ...NOTHING, lines, fair: done.fair, bent: done.bent };
   const unit = UNIT[r.units] && ` ${UNIT[r.units]}`;
   const fits = ([['cubic splines', done.fair], ['polylines', done.bent]] as const).filter(([, f]) => f.n).map(([how, f]) => `; ${f.n} curve(s) written as ${how}, max deviation ${dxfReal(f.sag, 6)}${unit}`);
-  const what = `${g.cut ? 'section view' : r.apart ? 'exploded view (parts moved apart, not assembled positions)' : r.how === 'view' ? 'one view' : `front, top, right (${r.how}-angle)`}${g.cuts.length ? `; sections ${g.cuts.map((c) => `${c.name}-${c.name}`).join(', ')}` : ''}`;
+  const what = `${g.cut ? 'section view' : r.apart ? 'exploded view (parts moved apart, not assembled positions)' : r.how === 'view' ? 'one view' : `front, top, right (${r.how}-angle)`}${g.cuts.length ? `; sections ${g.cuts.map((c) => `${c.name}-${c.name}`).join(', ')}` : ''}${g.was ? '; compared with the previous file' : ''}`;
   return {
-    text: outlineDxf({ loops, size: whole }, r.units, `OpenCAD STEP projection: ${what}${fits.join('')}`, layersOf(d), r.notes ? { list: [...d.dims, ...d.across], scale: d.scale, dec: d.dec } : undefined, d.sheet ? { layer: TABLE_LAYER.name, list: d.sheet.words } : undefined, g.cuts.length ? { hatch: HATCH, hatches: d.hatches, layer: CUTTING, tips: d.tips, names: d.names } : undefined, tags),
+    text: outlineDxf({ loops, size: whole }, r.units, `OpenCAD STEP projection: ${what}${fits.join('')}`, layersOf(d), r.notes ? { list: [...d.dims, ...d.across], scale: d.scale, dec: d.dec } : undefined, d.sheet ? { layer: TABLE_LAYER.name, list: d.sheet.words } : undefined, g.cuts.length ? { hatch: HATCH, hatches: d.hatches, layer: CUTTING, tips: d.tips, names: d.names } : undefined, tags, d.rev ? { layer: REVISIONS, list: d.rev.words } : undefined),
     ...done,
   };
 }

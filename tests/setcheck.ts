@@ -11,10 +11,10 @@ interface Scope {
 }
 /** trouble은 몇 번째 부품 물음에(1부터) 던질 말. 'crash'면 워커가 죽는다 */
 export const desk = { live: 0, asked: 0, trouble: null as ((n: number) => string | null) | null };
-/** Worker를 갈아 끼운다(되돌리기는 vi.unstubAllGlobals) */
-export async function installWorkers(): Promise<void> {
+/** Worker를 갈아 끼운다(되돌리기는 vi.unstubAllGlobals). compare면 견주기 워커도(595차 — 앞 판을 고르는 시험에서만) */
+export async function installWorkers(compare = false): Promise<void> {
   const scopes: Record<string, Scope> = {};
-  for (const [name, load] of [['project', () => import('../src/worker/project.worker')], ['check', () => import('../src/worker/check.worker')]] as const) {
+  for (const [name, load] of [['project', () => import('../src/worker/project.worker')], ['check', () => import('../src/worker/check.worker')], ...(compare ? [['compare', () => import('../src/worker/compare.worker')] as const] : [])] as const) {
     scopes[name] = { onmessage: null, postMessage: () => {} };
     vi.stubGlobal('self', scopes[name]);
     await load();
@@ -25,9 +25,12 @@ export async function installWorkers(): Promise<void> {
     onerror: Handler = null;
     private off = false;
     private readonly scope: Scope;
+    /** jsdom에서 구조화 복제한 형식 배열은 다른 세계의 것이라 장면을 읽지 못한다(docmake.ts의 instanceof): 견주기 워커의 답은 그대로 건넨다 */
+    private readonly raw: boolean;
     constructor(url: URL) {
       desk.live++;
-      this.scope = scopes[String(url).includes('project') ? 'project' : 'check']!;
+      this.raw = String(url).includes('compare');
+      this.scope = scopes[['project', 'compare'].find((x) => String(url).includes(x)) ?? 'check']!;
     }
     postMessage(m: { id: number; type: string }): void {
       const sent: unknown = structuredClone(m);
@@ -36,7 +39,7 @@ export async function installWorkers(): Promise<void> {
         const bad = m.type === 'part' ? desk.trouble?.(++desk.asked) : null;
         if (bad === 'crash') return this.onerror?.({ preventDefault: () => {}, message: 'worker died' });
         if (bad) return this.onmessage?.({ data: { id: m.id, type: 'error', message: bad } });
-        this.scope.postMessage = (r) => void (this.off || this.onmessage?.({ data: structuredClone(r) }));
+        this.scope.postMessage = (r) => void (this.off || this.onmessage?.({ data: this.raw ? r : structuredClone(r) }));
         this.scope.onmessage?.({ data: sent });
       });
     }

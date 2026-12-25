@@ -3006,6 +3006,50 @@ table.flat-table td:first-child {
 .set-name {
   overflow-wrap: anywhere;
 }
+/* 595차: 앞 판의 칸과, 줄마다 앞 판과 견준 갈래(좁으면 이름 밑으로) */
+.set-was {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: 13px;
+}
+.set-was-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.set-was-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-told .set-row {
+  grid-template-columns: auto minmax(28px, auto) minmax(0, 1fr) auto auto;
+}
+.set-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.set-state {
+  padding: 0 6px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 479.98px) {
+  .set-told .set-row {
+    grid-template-columns: auto minmax(28px, auto) minmax(0, 1fr) auto;
+  }
+  .set-told .set-states {
+    grid-row: 2;
+    grid-column: 3 / -1;
+    padding-bottom: 4px;
+  }
+}
 @media (pointer: coarse) {
   .set-row {
     min-height: 44px;
@@ -3047,6 +3091,9 @@ table.flat-table td:first-child {
 }
 .quote-sum {
   font-weight: 600;
+}
+.quote-was {
+  color: var(--text);
 }
 .quote-save {
   margin-left: auto;

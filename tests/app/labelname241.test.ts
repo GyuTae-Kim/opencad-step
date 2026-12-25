@@ -491,6 +491,8 @@ const NAME_SITES: Record<string, number> = {
   'propsview.ts': 1,
   // 패널 크기 손잡이
   'resize.ts': 1,
+  // 595차: 「앞 판」 묶음의 이름(보이는 이름표와 같다)과 진행 막대의 이름
+  'revisefield.ts': 2,
   // 축 묶음·밀대·숫자 칸·뒤집기·끄기·막대, 241차 숫자 칸 labelledby 둘(달기·떼기), 559차 「DXF」(이름 「단면 윤곽 DXF로 저장」이 보이는 글을 품음), 560차 「단면 성질」(그림 단추 — 보이는 글 없음)
   // 574차 「도면에 더하기」(보이는 글 없는 그림 단추)
   'sectionbar.ts': 11,

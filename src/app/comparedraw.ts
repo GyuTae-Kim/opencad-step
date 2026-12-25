@@ -216,11 +216,15 @@ function share(parts: readonly CutPart[], probes: readonly V3[], { X, Y, n }: Vi
   return seen.filter(Boolean).length / Math.max(1, seen.length);
 }
 
-/** 그물에서 면들의 테두리(세계). 면마다 삼각형 하나만 닿는 변을 이어 낸다. 한 면이 제 자신과 맞닿은 이음선은 나오지 않는다 */
-export function faceLoops(mesh: Mesh3d, triStart: ArrayLike<number>, faces: readonly number[]): V3[][] {
-  const { positions: P, indices: I, matrix, origin: o = [0, 0, 0] } = mesh;
+/** 그물의 좌표에서 가장 큰 값(faceLoops의 눈금) */
+export const reachOf = ({ positions: P }: Pick<Mesh3d, 'positions'>): number => {
   let reach = 0;
   for (let i = 0; i < P.length; i++) reach = Math.max(reach, Math.abs(P[i]!));
+  return reach;
+};
+/** 그물에서 면들의 테두리(세계). 면마다 삼각형 하나만 닿는 변을 이어 낸다. 한 면이 제 자신과 맞닿은 이음선은 나오지 않는다. 면마다 따로 부르면 reach를 한 번만 셈해 준다 */
+export function faceLoops(mesh: Mesh3d, triStart: ArrayLike<number>, faces: readonly number[], reach = reachOf(mesh)): V3[][] {
+  const { positions: P, indices: I, matrix, origin: o = [0, 0, 0] } = mesh;
   /** 같은 자리를 두 꼭짓점으로 적은 것을 하나로 볼 눈금(float32의 반올림) */
   const q = reach * 2e-6 || 1;
   const out: V3[][] = [];

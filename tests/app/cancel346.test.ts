@@ -63,7 +63,7 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
 // 567차: 달라진 면을 모두 셈하면 워커를 놓는 줄과, 늦은 답 · 저장 앞에서 멈춤을 보는 줄 둘(L21) 더해 34줄. 570차: 바뀐 줄을 다 셈해도 워커를 남기고(종이의 그림을 물으려고 −1), 종이를 만들다 멈췄는지 보는 줄 둘(L22)을 더해 35줄
 // 582차: 조립한 방향으로 떼는 셈의 워커를 끝내는 줄 하나(L23) 더해 36줄
 // 587차: 조립 차례를 고치는 동안 두는 워커를 끝내는 줄 하나(L24) 더해 37줄
-const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1 };
+const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';
@@ -89,8 +89,9 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L25', '판금 찾기(검사 워커 — 588차)', '대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/flatview.ts', 'onClose: () => worker?.terminate()']]],
   ['L26', '고른 부품의 STEP 저장(견주기 워커 — 589차)', '대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/stepsave.ts', 'abort.abort();\n      worker?.terminate();']]],
   ['L28', '끼움 · 체결 부품 찾기(검사 워커 — 591 · 593차)', '「멈추기」·다시 누르기·다른 표·새 문서', '멈춤', [['src/app/findgroup.ts', 'stop: (): void => {\n      st.worker?.terminate();'], ['src/app/findgroup.ts', 'if (busy && busy.d !== d) {\n      const old = busy;\n      busy = null;\n      old.stop();']]],
-  ['L29', '가공 견적의 소재 찾기(검사 워커 — 592차)', '대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/quoteview.ts', 'onClose: () => stop?.()'], ['src/app/quoteview.ts', '    off = true;\n    w?.terminate();']]],
-  ['L27', '부품 도면 한 벌(투영도 워커 · 검사 워커 — 590차)', '「멈추고 그때까지 저장」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/drawset.ts', 'onClose: () => job?.cancel()'], ['src/app/setjob.ts', 'this.worker?.terminate();']]],
+  ['L29', '가공 견적의 소재 찾기(검사 워커 — 592차)', '대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/quoteview.ts', 'onClose: () => (stop?.(), field.stop())'], ['src/app/quoteview.ts', '    off = true;\n    w?.terminate();']]],
+  ['L30', '앞 판을 읽어 견주기(견주기 워커 — 595차)', '「멈추기」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/revise.ts', 'off = true;\n      worker?.terminate();'], ['src/app/revisefield.ts', 'stop: () => { cancel?.(); cancel = null; }']]],
+  ['L27', '부품 도면 한 벌(투영도 워커 · 검사 워커 — 590차)', '「멈추고 그때까지 저장」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/drawset.ts', 'onClose: () => (job?.cancel(), was.stop())'], ['src/app/setjob.ts', 'this.worker?.terminate();']]],
   ['L22', '차이 보고서 PDF(570차)', '「보고서 만들기 취소」·「견주기 끄기」·새 문서', '멈춤', [['src/app/compareview.ts', 'const gone = (): boolean => this.making !== job || this.abort.signal.aborted;'], ['src/app/compareview.ts', 'const quit = (): void => {\n      this.making = null;\n      this.drawn(null);'], ['src/app/comparepaper.ts', 'if (s.gone()) return null;']]],
   ['L11', '정확 거리(코어 나눠 돌리기)', 'Esc·다른 짝·새 문서', '멈춤', [[ENTPICK, 'cancel(): void {\n    this.ac?.abort();'], [APP, 'this.entClosest?.cancel();\n    this.drawMarks();']]],
   ['L12', '오목 자리 받기(일 150 ms 한도)', '다른 짝(그 길은 멈춤)·지우기·새 문서', '결과만 버림', [[EXACTD, 'j?.run?.cancel();'], [EXACTD, 'if (job !== mine) return;']]],
@@ -122,7 +123,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
     expect(new Set(TASKS.map(([id]) => id)).size).toBe(TASKS.length);
     expect([by('멈춤'), by('결과만 버림'), by('둠')]).toEqual([
-      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L27', 'L22', 'L11', 'L15', 'L17'],
+      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
       ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
       ['L16'],
     ]);

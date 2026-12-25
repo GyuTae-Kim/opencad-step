@@ -328,6 +328,18 @@ const SENSE: Sense[] = [
   ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
     (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
   ),
+  // 595차: 앞 판과 달라진 부품 — 「모양」은 부품의 형상(갈래는 색 없이 낱말로만 적는다)
+  ...(
+    [
+      ['모양 모름', 'revise', "unknown: '모양 모름'"],
+      ['모양 전체', 'revise'],
+      ['모양을 견줄 수 없는 부품 {0}종', 'revise', '모양을 견줄 수 없는 부품 ${'],
+      ['모양을 견줄 수 없는 부품입니다.', 'revise'],
+      ['모양이 바뀌었습니다.', 'revise'],
+      ['모양이 바뀐 부품 {0}종', 'revise', '모양이 바뀐 부품 ${fmtCount(k)}종'],
+      ['모양이 바뀐 부품 {0}종의 도면에 달라진 곳을 구름과 번호로 두르고, 앞 판의 값을 함께 적었습니다.', 'setjob', '모양이 바뀐 부품 ${'],
+    ] as [string, string, string?][]
+  ).map(([key, file, at], i): Sense => ({ id: `R${i + 1}`, key, at: [[`src/app/${file}.ts`, at ?? key]], mark: 'out', basis: 'shape', why: '앞 판과 견준 부품의 형상 — 화면 칸을 가리키지 않음' })),
   // 593차: 체결 부품 표 — 볼트와 봉의 꼴, 길이를 재는 자리
   ...([['둥근머리 볼트', '둥근머리 볼트'], ['둥근머리 볼트 {0}', '둥근머리 볼트'], ['끝에 공구 홈이 있는 둥근 봉인데 나사 구멍에 들어 있지 않음'], ['두 부품의 구멍에 끼운 둥근 봉이라 핀인지 축인지 모름']] as const).map(
     ([key, at], i): Sense => ({ id: `B${i + 1}`, key, at: [['src/app/fastwords.ts', at ?? key]], mark: 'out', basis: 'shape', why: '볼트와 봉의 꼴 이름 — 화면 칸을 가리키지 않음' }),
@@ -378,13 +390,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 67 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 73 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(67);
+    expect(hits.length).toBe(73);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 
@@ -473,6 +485,8 @@ const SEQ: Seq[] = [
   { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak, .explode-steps', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', "this.els = [seg, axes, this.stage, tw, h('div', { class: 'seg explode-steps' }, list)];"]], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
   { id: 'S13', media: null, sel: '.cmp-row small', decl: 'grid-column: 2 / -1', mark: 'pass', dom: [['src/app/compareview.ts', "h('small', {}, ...rowDetails(x, host.fmt, this.mm)"]], why: '566차 견주기 목록 줄의 세부: 갈래 · 이름 아래 둘째 줄 — DOM에서도 그 뒤(줄 하나가 단추라 Tab 하나)' },
   { id: 'S14', media: null, sel: '.cut-more', decl: 'grid-column: 2 / -1', mark: 'pass', dom: [['src/app/cutlist.ts', "more.length ? h('div', { class: 'cut-more'"]], why: '575차 도면에 넣을 단면의 줄: 꺾는 자리 칸과 잇기 · 풀기는 이름 · 자리 · 단추 셋 아래 둘째 줄 — DOM에서도 그 뒤' },
+  { id: 'S18', media: '@media (max-width: 479.98px)', sel: '.set-told .set-states', decl: 'grid-row: 2', mark: 'pass', dom: [['src/app/drawset.ts', "class: 'set-states'"]], why: '595차 휴대폰 부품 도면의 줄: 바뀐 갈래의 글을 이름 아래 둘째 줄로(개수는 윗줄 끝) — 줄 하나가 이름표 하나라 Tab도 하나, 갈래와 개수는 어느 차례로 읽어도 뜻이 같다' },
+  { id: 'S19', media: '@media (max-width: 479.98px)', sel: '.set-told .set-states', decl: 'grid-column: 3 / -1', mark: 'pass', dom: [['src/app/drawset.ts', "class: 'set-states'"]], why: '〃' },
   // 586차: 분해 막대가 열린 동안 단면 막대 · 분해 막대 · 3D 화면이 저마다 한 칸 — 세운 창은 위아래, 낮은 창은 분해 막대가 왼쪽
   { id: 'S15', media: null, sel: '.view:has(.explode-bar:not([hidden])) .section-bar', decl: 'grid-area: cut', mark: 'pass', dom: [[APP, 'this.dropEl.after(bar.el);'], VIEW_DOM], why: '단면 막대는 맨 위 줄 — DOM에서도 위 띠 묶음 앞' },
   { id: 'S16', media: null, sel: '.view:has(.explode-bar:not([hidden])) .top-bars', decl: 'grid-area: dock', mark: 'pass', dom: [VIEW_DOM], why: '위 띠 묶음은 그 아래(낮은 창은 왼쪽) — DOM 단면 막대 뒤·알림과 측정 띠 앞' },

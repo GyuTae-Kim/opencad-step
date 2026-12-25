@@ -18,13 +18,14 @@ const MANY = 30;
 type Tell = (done: number, total: number) => void;
 /** 물어 놓고 기다리는 일 */
 let held: ((tell: Tell) => ProjectDone) | null = null;
-/** 부품 도면 한 벌의 곡면의 식 */
+/** 부품 도면 한 벌의 곡면의 식과, 견줄 앞 판의 것(595차) */
 let surfaces: FaceSurfacePayload | null = null;
+let before: FaceSurfacePayload | null = null;
 
 ctx.onmessage = ({ data: req }: MessageEvent<ProjectRequest | PartAsk | SurfaceAsk | { id: number; type: 'go' }>) => {
   if (!req) return;
   if (req.type === 'surfaces') {
-    surfaces = req.surfaces;
+    [surfaces, before] = [req.surfaces, req.was ?? null];
     return;
   }
   const { id } = req;
@@ -37,7 +38,7 @@ ctx.onmessage = ({ data: req }: MessageEvent<ProjectRequest | PartAsk | SurfaceA
   };
   try {
     if (req.type === 'part') {
-      ctx.postMessage({ id, type: 'part', result: drawPart(req.job, surfaces, tell) } satisfies PartAnswer);
+      ctx.postMessage({ id, type: 'part', result: drawPart(req.job, surfaces, tell, before) } satisfies PartAnswer);
       return;
     }
     let draw = held;

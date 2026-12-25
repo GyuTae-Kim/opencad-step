@@ -286,7 +286,7 @@ const JOINS: Record<string, number> = {
   "app/measure.ts tmpl ' · '": 2,
   // 둠: 패널 아래 띠·간섭 요약·레이어 이름 버튼 말풍선(사전 안 틀 셋 — 「 · #번호 · 선분 N」·「 · #번호 · 삼각형 N」·「 · N개」, 아래 (다) ` · ` 꼴), 스냅 짝 화살표. 뺌: 간섭 검사 진행 「N / M」
   // 564차: 투영도의 구멍 표 — 표 머리의 단위와 카운터보어의 단 각(DXF의 영어 글 — 화면 글이 아니다)
-  "app/holesheet.ts tmpl ' ('": 2,
+  "app/holesheet.ts tmpl ' ('": 4,
   "app/holesview.ts piece ' · '": 2,
   // 560차: 자리 CSV 머리 줄의 「X (mm)」 4 → 5. 571차: 구멍 표 CSV 머리 줄의 「피치원 간격 (°)」 5 → 6
   "app/holesview.ts tmpl ' ('": 6,
@@ -380,20 +380,34 @@ const JOINS: Record<string, number> = {
   // 592차: 가공 견적 — 소재 · 무게 · 금액의 조각 사이, 까닭의 나열, 이름과 제품 번호(파일 글). 종이와 CSV는 조각마다 옮긴 뒤 잇고(값의 이름: 값, 구멍 규격의 나열), 머리의 단위와 값은 괄호로
   // 593차: 비스듬히 자른 두 끝의 각 「45° / 30°」(수)
   "app/quote.ts join ' / '": 1,
-  "app/quote.ts tmpl ' ('": 1,
+  "app/quote.ts tmpl ' ('": 2,
   "app/quote.ts tmpl ' / '": 1,
-  "app/quotepaper.ts join ' · '": 3,
+  "app/quotepaper.ts join ' · '": 5,
   "app/quotepaper.ts join ', '": 1,
-  "app/quotepaper.ts tmpl ' ('": 8,
+  "app/quotepaper.ts tmpl ' ('": 9,
   "app/quotepaper.ts tmpl ' — '": 1,
-  "app/quotepaper.ts tmpl ': '": 3,
+  "app/quotepaper.ts tmpl ': '": 4,
   "app/quoteview.ts piece ' · '": 1,
   "app/quoteview.ts tmpl ' ('": 2,
-  "app/setjob.ts join ' · '": 2,
+  "app/setjob.ts join ' · '": 4,
   // 594차: 단면이 지나는 구멍의 꼬리표들(A1, B2 — 기호)
-  "app/setjob.ts join ', '": 2,
+  "app/setjob.ts join ', '": 3,
   "app/setjob.ts tmpl ' ('": 2,
   "app/setjob.ts tmpl ' — '": 2,
+  // 595차: 부품표의 앞 판 개수 「2 → 4」(수)와, 옮긴 조각들을 잇는 달라진 것의 칸
+  "app/setjob.ts tmpl ' → '": 2,
+  // 595차: 앞 판의 값 — 견적의 줄과 합 「개수 2 → 3 (+1)」(조각마다 옮긴 뒤 수와 잇는다)
+  "app/quote.ts tmpl ' → '": 1,
+  "app/quotepaper.ts tmpl ' · '": 2,
+  // 595차: 달라진 부품 종류의 수를 잇는 조각과, 재질 · 질량의 앞뒤 「SS400 → SUS304」(파일의 글)
+  "app/revise.ts tmpl ' → '": 4,
+  "app/revisefield.ts piece ' · '": 1,
+  // 595차: 도면 안의 영어 글 「Hole %%c12 (was %%c10), depth 18」 — 구멍 표처럼 옮기지 않는 CAD 글자
+  "app/changewords.ts join ', '": 2,
+  "app/changewords.ts tmpl ' ('": 2,
+  "app/changewords.ts tmpl ': '": 1,
+  "app/dims.ts tmpl ' ('": 1,
+  "app/holesheet.ts tmpl ': '": 1,
   "app/projectrun.ts join ', '": 1,
   "app/projectdxf.ts tmpl ' ('": 1,
   "app/projectdxf.ts tmpl ', '": 1,

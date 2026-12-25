@@ -48,7 +48,7 @@ describe('592차 가공 견적의 대화 상자', () => {
     const pin = w.product('Pin', [revolve(w, pts([0, 0], [5, 0], [5, 40], [0, 40]))], mm);
     [plate, plate, pin, pin, pin, w.product('Label', [], mm, 'SHAPE_REPRESENTATION')].forEach((p, i) => w.place(asm, p, w.ax2([i * 200, 0, 0]), `p${i}`));
     d = { ...opened(w.bytes()), name: 'asm.step', density: null, props: { state: 'done' }, selKey: null, items: null } as unknown as StepDoc;
-    host = { doc: d, fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), isVisible: () => true, saveDxf: (x) => Promise.resolve(void saved.push(x)), measured: () => Promise.resolve(host.doc === d) };
+    host = { doc: d, fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), isVisible: () => true, saveDxf: (x) => Promise.resolve(void saved.push(x)), touch: false, source: null, measured: () => Promise.resolve(host.doc === d) };
   });
   beforeEach(() => {
     closeDialog();

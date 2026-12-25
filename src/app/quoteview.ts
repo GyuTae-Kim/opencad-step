@@ -4,6 +4,7 @@
  *
  * - 처음에 켜 둔 것은 고른 부품, 고른 것이 없으면 보이는 부품이다(부품 도면 한 벌과 같다). 볼트처럼 사는 부품을 이름으로 짐작해 빼지 않는다 — 끄면 합과 파일에서 빠지고, 다시 열어도 꺼져 있다
  * - 앱은 값을 정하지 않는다. 비운 칸은 「값 없음」이고 0이 아니다. 넣은 값과 여유는 이 창에서만 기억한다
+ * - 595차: 앞 판을 고르면(revisefield.ts) 줄마다와 합에서 늘고 준 양을 함께 적는다. 앞 판도 같은 셈으로 읽으므로 넣은 값과 여유가 두 판에 똑같이 든다
  * - 찾은 답은 문서마다 형상으로 기억해, 다시 열면 바로 나온다. 창을 닫으면 워커를 끝낸다
  */
 import { kindRows } from './bom';
@@ -17,13 +18,15 @@ import { growList } from './panelview';
 import { massText } from './physics';
 import { errorText, failReason } from './protocol';
 import { endWords, FORM, grown, holeWords, LACK, priced, type Prices, type QuoteRow, quoteRows, remarksOf, sizeText, stockAsk, sumsOf, type Term, TERMS } from './quote';
-import { foldNote, LEGEND, NONE, PRICE, quoteCsvFile, type Quoted, quotePdf, sumWords } from './quotepaper';
+import { foldNote, LEGEND, NONE, type Past, PAST, pastBits, PRICE, quoteCsvFile, type Quoted, quotePdf, sumWords, turnBits } from './quotepaper';
+import { type Revision, revisionFor } from './revise';
+import { type ReviseHost, reviseField } from './revisefield';
 import type { SetFile } from './setjob';
 import type { StockAnswer, StockRequest, StockResponse } from './stock';
 import { warningNodes } from './warnparts';
 
 /** 앱이 넘기는 것 */
-export interface QuoteHost {
+export interface QuoteHost extends ReviseHost {
   readonly doc: StepDoc | null;
   readonly fmt: Fmt;
   isVisible(id: string): boolean;
@@ -77,36 +80,52 @@ function ask(shapes: StockRequest['shapes'], on: { progress: (part: number) => v
 
 export async function openQuote(host: QuoteHost, d: StepDoc): Promise<void> {
   if (!(await host.measured(d, '부피를 구하는 중입니다 — 끝나면 가공 견적의 창을 엽니다.'))) return;
-  const known = found.get(d) ?? found.set(d, new Map()).get(d)!;
   const kinds = kindRows(d);
-  const { keys, shapes } = stockAsk(d, kinds, known);
+  /** 지금 문서와(골랐으면) 앞 판에서 물어야 할 형상들. 답은 문서마다 기억한다 */
+  const asks = (): { known: Map<Float32Array, StockAnswer>; key: Float32Array; shape: StockRequest['shapes'][number] }[] => {
+    const rev = revisionFor(d);
+    return [{ doc: d, rows: kinds }, ...(rev ? [{ doc: rev.doc, rows: kindRows(rev.doc) }] : [])].flatMap(({ doc, rows }) => {
+      const known = found.get(doc) ?? found.set(doc, new Map()).get(doc)!;
+      const { keys, shapes } = stockAsk(doc, rows, known);
+      return keys.map((key, i) => ({ known, key, shape: shapes[i]! }));
+    });
+  };
   let stop: (() => void) | null = null;
-  const dlg = openDialog('가공 견적 표', [], { cls: 'flat quote', onClose: () => stop?.() });
+  let back = false;
+  const dlg = openDialog('가공 견적 표', [], { cls: 'flat quote', onClose: () => (stop?.(), field.stop()) });
+  const field = reviseField(host, d, '앞 판의 STEP 파일을 고르면 소재와 가공의 수, 금액이 얼마나 늘고 줄었는지 함께 적습니다.', () => find());
   const box = dlg.el.querySelector('.dlg-body')!;
   const show = (): void => {
     stop = null;
-    if (dlg.el.isConnected && host.doc === d) box.replaceChildren(table(host, d, quoteRows(d, known, kinds)));
+    if (!dlg.el.isConnected || host.doc !== d) return;
+    box.replaceChildren(table(host, d, quoteRows(d, found.get(d)!, kinds), field.el, revisionFor(d)));
+    // 앞 판의 칸에서 온 것이면 그 칸으로 돌아간다
+    if (back) field.el.querySelector('button')?.focus({ preventScroll: true });
+    back = false;
   };
-  if (!shapes.length) {
-    show();
-    return;
-  }
-  const bar = h('progress', { class: 'cmp-bar', max: 1, value: 0, 'aria-label': '소재와 가공을 찾는 중' });
-  box.replaceChildren(h('div', { class: 'flat-box' }, h('p', { class: 'dlg-text' }, '부품마다 소재의 꼴과 구멍, 굽힘을 찾는 중입니다. 창을 닫으면 그만둡니다.'), bar));
-  stop = ask(shapes, {
-    progress: (part) => void (bar.value = part),
-    done: (list) => {
-      list.forEach((x, i) => known.set(keys[i]!, x));
-      show();
-    },
-    fail: (why) => {
-      stop = null;
-      box.replaceChildren(h('p', { class: 'dlg-error', role: 'alert' }, h('span', {}, '소재와 가공을 찾지 못했습니다:'), ' ', ...warningNodes(why, true)));
-    },
-  });
+  const find = (): void => {
+    stop?.();
+    back ||= field.el.contains(document.activeElement);
+    const list = asks();
+    if (!list.length) return show();
+    const bar = h('progress', { class: 'cmp-bar', max: 1, value: 0, 'aria-label': '소재와 가공을 찾는 중' });
+    box.replaceChildren(h('div', { class: 'flat-box' }, h('p', { class: 'dlg-text' }, '부품마다 소재의 꼴과 구멍, 굽힘을 찾는 중입니다. 창을 닫으면 그만둡니다.'), bar));
+    stop = ask(list.map((x) => x.shape), {
+      progress: (part) => void (bar.value = part),
+      done: (got) => {
+        got.forEach((x, i) => list[i]!.known.set(list[i]!.key, x));
+        show();
+      },
+      fail: (why) => {
+        stop = null;
+        box.replaceChildren(h('p', { class: 'dlg-error', role: 'alert' }, h('span', {}, '소재와 가공을 찾지 못했습니다:'), ' ', ...warningNodes(why, true)));
+      },
+    });
+  };
+  find();
 }
 
-function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElement {
+function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[], pastEl: HTMLElement, rev: Revision | null): HTMLElement {
   const f = host.fmt;
   const mm = sceneMm(d.scene.units);
   /** 1 mm가 장면 단위로 얼마인지(단위를 모르면 여유도 그 수 그대로) */
@@ -116,13 +135,31 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElem
   const on = held ?? new Set(rows.filter((r) => r.places.some((p) => p.ids.some((id) => (chosen.size ? chosen.has(id) : host.isVisible(id))))).map((r) => r.no));
   picked.set(d, on);
   const prices = (): Prices => ({ ...memory.prices, margin: memory.margin * one });
+  // ── 앞 판(595차): 같은 값과 여유로 ──
+  const mm2 = rev ? sceneMm(rev.doc.scene.units) : mm;
+  /** 앞 판의 길이를 지금 문서의 단위로 */
+  const k = Number.isFinite(mm) && Number.isFinite(mm2) ? mm2 / mm : 1;
+  const olds = rev && new Map(quoteRows(rev.doc, found.get(rev.doc)!).map((r) => [r.no, r]));
+  const old = (no: number, p: Prices): Quoted => {
+    const row = olds!.get(no)!;
+    return { cost: priced(row, { ...p, margin: Number.isFinite(mm2) ? memory.margin / mm2 : memory.margin }, mm2), row: { ...row, cut: row.cut && { ...row.cut, outer: row.cut.outer * k, inner: row.cut.inner * k } } };
+  };
+  const costed = (row: QuoteRow, p: Prices): Quoted => {
+    const x = rev?.kinds.get(row.no);
+    // 갈라진 종류는 앞 판의 양을 처음 짝에만 넣는다
+    return { row, cost: priced(row, p, mm), ...(rev ? { was: x?.was && !x.split ? old(x.was.no, p) : null } : {}) };
+  };
   const quoted = (): Quoted[] => {
     const p = prices();
-    return rows.filter((r) => on.has(r.no)).map((row) => ({ row, cost: priced(row, p, mm) }));
+    return rows.filter((r) => on.has(r.no)).map((row) => costed(row, p));
   };
+  const past = (): Past | undefined => (rev ? { name: rev.name, gone: rev.gone.map((g) => old(g.row.no, prices())) } : undefined);
   const kg = (v: number): string => massText(v, (x, q) => f.num(x, q));
   const span = (s: string): HTMLElement => h('span', {}, s);
   const join = (l: HTMLElement[]): (Node | string)[] => l.flatMap((x, i) => (i ? [' · ', x] : [x]));
+
+  /** 옮길 글과 값 */
+  const bit = ([ko, v]: readonly [string, string?]): HTMLElement => h('span', {}, span(ko), ...(v ? [` ${v}`] : []));
 
   // ── 줄 ──
   const rowsBox = h('div', { class: 'quote-rows' });
@@ -136,7 +173,9 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElem
   ];
   const line = (r: QuoteRow): HTMLElement => {
     const p = prices();
-    const cost = priced(r, p, mm);
+    const one = costed(r, p);
+    const { cost } = one;
+    const turned = turnBits(one, f).map(bit);
     const cb = h('input', { type: 'checkbox' });
     cb.checked = on.has(r.no);
     cb.addEventListener('change', () => {
@@ -160,7 +199,7 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElem
       'li',
       {},
       h('label', { class: 'set-row' }, cb, h('span', { class: 'set-no num' }, String(r.no)), name ? h('span', { class: 'set-name', 'data-i18n-ui': '' }, isolateText(name)) : h('span', { class: 'set-name' }, '(이름 없음)'), h('span', { class: 'set-many num' }, `×${fmtCount(r.count)}`)),
-      h('div', { class: 'quote-more num' }, ...(facts.length ? [h('p', {}, ...join(facts))] : []), ...(more.length ? [h('p', { class: 'quote-less' }, ...join(more))] : []), ...(each.length ? [h('p', { class: 'quote-cost' }, ...each)] : [])),
+      h('div', { class: 'quote-more num' }, ...(facts.length ? [h('p', {}, ...join(facts))] : []), ...(more.length ? [h('p', { class: 'quote-less' }, ...join(more))] : []), ...(turned.length ? [h('p', { class: 'quote-was' }, span('앞 판에서:'), ' ', ...join(turned))] : []), ...(each.length ? [h('p', { class: 'quote-cost' }, ...each)] : [])),
     );
   };
   const draw = (): void => rowsBox.replaceChildren(...growList(d, shown, ROWS, rows, h('ul', { role: 'list' }), line, (n) => `처음 ${fmtCount(n)}개만 보입니다.`));
@@ -172,19 +211,29 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElem
     b.addEventListener('click', () => {
       const list = quoted();
       const off = rows.length - list.length;
-      const file = what === 'csv' ? quoteCsvFile(d, list, prices(), f) : quotePdf(d, list, prices(), f, off);
+      const file = what === 'csv' ? quoteCsvFile(d, list, prices(), f, past()) : quotePdf(d, list, prices(), f, off, past());
       // 저장했다는 알림이 상자 뒤에 있다
       closeDialog();
       if (host.doc === d) void host.saveDxf(file);
     });
     return b;
   });
+  const told = (list: readonly Quoted[], x: Past): HTMLElement[] => {
+    const { turns, lost } = pastBits(list, x, f);
+    return [
+      turns.length ? h('p', { class: 'quote-was' }, span(PAST.sum), ' ', ...join(turns.map(bit))) : h('p', { class: 'quote-was' }, PAST.same),
+      ...(lost.length ? [h('p', { class: 'quote-less' }, span(PAST.lost), ' ', ...join(lost.map(span)))] : []),
+      ...(x.gone.length ? [h('p', { class: 'quote-less' }, span(`${PAST.gone}:`), ' ', ...join(x.gone.map((g) => h('span', { 'data-i18n-ui': '' }, `${isolateText(g.row.name || g.row.id)} ×${fmtCount(g.row.count)}`))))] : []),
+    ];
+  };
   const sum = (): void => {
-    const s = sumsOf(quoted());
+    const list = quoted();
+    const s = sumsOf(list);
+    const before = past();
     for (const b of save) b.disabled = !s.kinds;
     const { facts, notes } = sumWords(s, f);
     const words = s.kinds ? [`켠 부품 ${fmtCount(s.kinds)}종 · ${fmtCount(s.pieces)}개`, ...facts] : ['켠 부품이 없습니다.'];
-    total.replaceChildren(h('p', { class: 'quote-sum' }, ...join(words.map(span))), ...(notes.length ? [h('p', { class: 'quote-less' }, ...notes.flatMap((x) => [span(x), ' ']))] : []));
+    total.replaceChildren(h('p', { class: 'quote-sum' }, ...join(words.map(span))), ...(notes.length ? [h('p', { class: 'quote-less' }, ...notes.flatMap((x) => [span(x), ' ']))] : []), ...(before ? told(list, before) : []));
   };
 
   // ── 값 ──
@@ -228,6 +277,7 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElem
     'div',
     { class: 'flat-box' },
     h('p', { class: 'dlg-text' }, '부품마다 드는 소재와 가공의 수입니다. 값을 넣으면 금액을 셈합니다. 넣지 않은 값은 금액에 들지 않습니다.'),
+    pastEl,
     fields,
     wrong,
     total,

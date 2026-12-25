@@ -6,6 +6,7 @@
  * 585차: 조립 차례의 쪽들은 표제란과 부품표까지 화면 언어로 적는다(Lettering.say — 다른 투영도는 영어 그대로)
  * 구멍 표는 그림의 오른쪽, 아래, 돌린 용지, 남은 빈 네모(594차) 차례로 자리를 찾고, 없으면 다음 쪽에 적는다. 579차: 부품표도 같은 셈으로 구멍 표보다 먼저 자리를 찾고, 다음 쪽들에서도 앞이다
  */
+import { addChanges, type ChangePlan, planChanges } from './changewords';
 import { CLEAR, type Closeup, nooks, roomFor } from './closeup';
 import { dimBox } from './dims';
 import { DIM_LAYER, type DrawLayer } from './dxf';
@@ -16,11 +17,13 @@ import { addParts, PARTS, type PartsPlan, planParts } from './partsheet';
 import { CAP, type MoreFonts, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
 import { ENGLISH, PLAIN_TEXT, type StepWords } from './stepwords';
-import { type Arranged, arrange, finish, gather, type Gathered, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
+import { type Arranged, arrange, changeRows, finish, gather, type Gathered, type Job, layersOf, NOTHING, type ProjectDone, PREVIOUS, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
 
 /** 끊긴 선의 꼴(종이 mm): 숨은 선, 중심선(긴 선 · 틈 · 짧은 선 · 틈) */
 const DASH = [3, 1];
 const CHAIN = [6, 1, 1, 1];
+/** 앞 판에만 있는 선(595차): 숨은 선보다 잘게 */
+const OLD = [1.4, 0.9];
 /** 표제란 · 눈금의 글자 높이와 가는 선 */
 const SMALL = 1.6;
 export const PLAIN = 2.5;
@@ -74,24 +77,26 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
   const room = (p: Paper): P2 => [areaOf(p).w, areaOf(p).h];
   // 축척마다 한 번만 놓는다: 용지는 놓은 자리에 닿지 않는다. 574차: 단면도를 여럿 놓으면 용지의 꼴에 따라 다르므로, 놓은 모양(id)이 같은 것끼리 한 번만
   const laid = new Map<string, Arranged>();
+  /** 단면도가 있거나 앞 판과 견주는 도면(595차): 그림을 놓는 꼴이 용지에 따라 다르다 */
+  const loose = g.cuts.length > 0 || !!g.was;
   const lay = (scale: number, p: Paper): Arranged => {
-    const key = g.cuts.length ? `${scale} ${spreadOut(g, r.mm / scale, room(p)).id}` : String(scale);
+    const key = loose ? `${scale} ${spreadOut(g, r.mm / scale, room(p)).id}` : String(scale);
     let d = laid.get(key);
     if (!d) laid.set(key, (d = arrange(g, r.mm / scale, 0, room(p))));
     return d;
   };
   const reach = ({ lo, hi, paper }: Arranged): P2 => [(hi[0] - lo[0]) / paper, (hi[1] - lo[1]) / paper];
-  const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [], spots: null, trails: [] }).size.map((v) => v / r.mm) as P2);
+  const alone = loose ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [], spots: null, trails: [] }).size.map((v) => v / r.mm) as P2);
   const bare = alone ?? ((p: Paper): P2 => spreadOut(g, 0, room(p)).span.map((v) => v / r.mm) as P2);
   if (!(alone ?? spreadOut(g, 0, [1, 1]).span).every(Number.isFinite)) return NOTHING;
   const { paper: chosen, scale: first, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
   /** 넣을 표들: 부품표가 먼저 자리를 고른다 */
   const tables: Table[] = [
     ...(g.spots ? [{ key: 'parts' as const, plan: (tall: number) => planParts(r.items!.list, (i) => !!g.spots![i], tall, say), add: (p: Grid, s: Sheet, at: P2, unit: number) => addParts(p as PartsPlan, s, at, unit) }] : []),
+    ...(g.was ? [{ key: 'changes' as const, plan: (tall: number) => planChanges(changeRows(g), tall, inkWide), add: (p: Grid, s: Sheet, at: P2, unit: number) => measured(s, (own) => addChanges(p as ChangePlan, own, at, unit)) }] : []),
     ...(g.sheets.length ? [{ key: 'holes' as const, plan: (tall: number, ink?: boolean) => planTable(g.sheets, UNIT[r.units], r.holes!, tall, ink ? inkWide : undefined), add: (p: Grid, s: Sheet, at: P2, unit: number, ink?: boolean) => {
-      const own: Sheet = { words: [], lines: s.lines, dots: [] };
-      addTable(p as Plan, own, at, unit);
-      s.words.push(...(ink ? own.words.map((w) => ({ ...w, wide: inkWide(w.text) })) : own.words));
+      if (ink) measured(s, (own) => addTable(p as Plan, own, at, unit));
+      else addTable(p as Plan, s, at, unit);
     } }] : []),
   ];
   type Laid = { paper: Paper; scale: number; d: Arranged; list: { table: Table; full: Grid; spot: Spot | null }[]; lost: number };
@@ -151,7 +156,7 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     return { ...on, boxes, off, rest, closeups, pages: 1 + Math.max(rest.length, closeups.length) };
   };
   const turned = PAPERS.find((p) => p.w === chosen.h && p.h === chosen.w)!;
-  const cutting = !!r.inside && g.cuts.length > 0;
+  const cutting = (!!r.inside && g.cuts.length > 0) || !!g.was;
   let on = place(chosen, first, false);
   // 용지를 고르지 않았으면 같은 용지를 돌려 놓아 표까지 한 쪽에 드는지도 본다. 594차: 빈 네모는 그래도 들지 않을 때(전에 들던 도면은 그대로) — 단면을 더한 부품 도면은 돌리기 전에
   const ways: [Paper, boolean][] = cutting ? [[chosen, true], [turned, false], [turned, true]] : [[turned, false], [chosen, true], [turned, true]];
@@ -184,7 +189,7 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     return x?.spot ? (s) => x.table.add(x.spot!.plan, s, x.spot!.at, d.paper, x.spot!.ink) : undefined;
   };
   const held = pen.own ? [...taken(d), ...d.across.map((x) => around(dimBox(x, d.paper, inkWide))), ...boxes] : [];
-  const { loops, lines, whole } = finish(d, put('holes'), put('parts'));
+  const { loops, lines, whole } = finish(d, put('holes'), put('parts'), put('changes'));
   if (!loops.length) return { ...NOTHING, lines };
   const sheets = Array.from({ length: pages }, () => paper).map((p, i) => pen.own?.page(p) ?? blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
   const k = shrink / d.paper;
@@ -202,11 +207,11 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     if (!list.length) return;
     const page = sheets[1 + i]!;
     const [across, names] = [list.flatMap((x) => x.dims), list.flatMap((x) => x.names)];
-    drawing(page, { ...d, dims: [], across, hatches: [], tips: [], names, sheet: null, balloons: null }, list.flatMap((x) => x.loops), (p) => [area.x + p[0] * k, area.y + p[1] * k], k, type);
+    drawing(page, { ...d, dims: [], across, hatches: [], tips: [], names, sheet: null, rev: null, balloons: null }, list.flatMap((x) => x.loops), (p) => [area.x + p[0] * k, area.y + p[1] * k], k, type);
   });
   const small = Math.min(Infinity, ...(d.sheet?.words[0] ? [d.sheet.words[0].h * k] : []));
   const digit = (d.balloons?.words.find((w) => w.mid)?.h ?? Infinity) * k;
-  const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(off.length ? { later: off.map((x) => x.table.key) } : {}), ...(digit < 1.8 ? { digit } : {}), ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}), ...(ask.coded ? { coded: true } : {}) };
+  const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(off.length ? { later: off.flatMap(({ table: { key } }) => (key === 'changes' ? [] : [key])) } : {}), ...(digit < 1.8 ? { digit } : {}), ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}), ...(ask.coded ? { coded: true } : {}) };
   return { text: null, ...tally(d, lines), sheet: used, pages: sheets };
 }
 
@@ -260,7 +265,7 @@ function nook(own: readonly number[], busy: readonly (readonly number[])[], size
 
 /** 넣을 표 하나: 용지의 높이(mm)에 맞춰 단을 나누는 셈과, 그 자리에 그리는 일. ink면 제목의 너비를 DXF의 어림이 아니라 PDF에 실제로 적히는 너비로(어림은 한 줄짜리 표를 두 배 가까이 넓게 본다) */
 interface Table {
-  key: 'parts' | 'holes';
+  key: 'parts' | 'changes' | 'holes';
   plan: (tall: number, ink?: boolean) => Grid;
   add: (p: Grid, s: Sheet, at: P2, paper: number, ink?: boolean) => void;
 }
@@ -311,15 +316,15 @@ function squeeze(d: Arranged, plan: Table['plan'], area: { w: number; h: number 
 }
 const around = (pts: readonly P2[]): number[] => pts.reduce<number[]>((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]);
 /** 그려진 것들의 상자: 그림마다 하나, 치수 · 중심선 · 꼬리표마다 하나 */
-function taken({ g, at, dims, loops, sheet, balloons, tips, names, paper }: Arranged): number[][] {
+function taken({ g, at, dims, loops, sheet, balloons, rev, tips, names, paper }: Arranged): number[][] {
   const box = around;
   return [
     ...g.views.flatMap((v, i) => (v ? [v.box.map((w, k) => w + at[i]![k % 2]!)] : [])),
     ...dims.map((x) => box(dimBox(x, paper, inkWide))),
     ...loops.flatMap((l) => l.segs.map((x) => box(extremes(x)))),
     ...tips.map(box),
-    ...[...names, ...(sheet?.words ?? [])].map((x) => box(wordBox({ ...x, wide: x.wide ?? inkWide(x.text) }))),
-    ...[...(sheet?.lines ?? []), ...(balloons?.lines ?? [])].map(box),
+    ...[...names, ...(sheet?.words ?? []), ...(rev?.words ?? [])].map((x) => box(wordBox({ ...x, wide: x.wide ?? inkWide(x.text) }))),
+    ...[...(sheet?.lines ?? []), ...(balloons?.lines ?? []), ...(rev?.lines ?? [])].map(box),
     ...[...(sheet?.dots ?? []), ...(balloons?.dots ?? [])].map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]),
   ];
 }
@@ -351,7 +356,7 @@ export function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (
     else by.set(l.layer, [l]);
   }
   const from = go([0, 0]);
-  const pen = (l: DrawLayer): void => page.pen(l.weight / 100, l.dashed === true ? DASH : [], 0, l.name === 'TANGENT' ? 0.5 : 0);
+  const pen = (l: DrawLayer): void => page.pen(l.weight / 100, l.dashed === true ? (l.name === PREVIOUS ? OLD : DASH) : [], 0, l.name === 'TANGENT' ? 0.5 : l.name === PREVIOUS ? 0.55 : 0);
   // 빗금, 중심선부터 굵은 선까지: 뒤에 그린 것이 위에 놓인다
   const layers = layersOf(d);
   const under = layers.find((l) => l.name === 'HATCH');
@@ -394,6 +399,10 @@ export function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (
     pen(layers.find((l) => l.name === TABLE)!);
     words(page, d.sheet, go, k, type);
   }
+  if (d.rev) {
+    page.pen(THIN);
+    words(page, d.rev, go, k, type);
+  }
   if (d.balloons) {
     const layer = layers.find((l) => l.name === PARTS)!;
     pen(layer);
@@ -404,6 +413,12 @@ export function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (
 /** DXF의 기호를 바꾼 글과, 기본 글꼴로 적은 너비(글자 높이의 배수) */
 const inked = (text: string): string => text.replaceAll('%%c', 'Ø').replaceAll('%%d', '°');
 const inkWide = (text: string): number => textWide(inked(text));
+/** 표를 더하며 글의 너비를 DXF의 어림이 아니라 PDF에 적히는 너비로 */
+function measured(s: Sheet, add: (own: Sheet) => void): void {
+  const own: Sheet = { words: [], lines: s.lines, dots: [] };
+  add(own);
+  for (const w of own.words) s.words.push({ ...w, wide: inkWide(w.text) });
+}
 /** 표와 꼬리표 · 번호의 글: DXF의 글자 폭(글자마다 높이만큼)으로 자리를 잡았으므로 그 폭을 넘지 않는다. 기본 글꼴에 없는 글자가 든 부품 이름은 딴 글자로 */
 export function words(page: Page, s: Sheet, go: (p: P2) => P2, k: number, type: Type): void {
   for (const { at, h, text, mid, face, wide } of s.words) {

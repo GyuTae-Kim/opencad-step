@@ -18,7 +18,7 @@ import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import { massText } from './physics';
 import { PLAIN, THIN } from './projectpdf';
-import { type BodyStock, endWords, FORM, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS } from './quote';
+import { type BodyStock, endWords, FORM, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS, TURN, turnsFor, turnsIn, turnText } from './quote';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
@@ -27,7 +27,25 @@ type File = Omit<FileNote, 'text'> & { text: string };
 export interface Quoted {
   row: QuoteRow;
   cost: Priced;
+  /** 앞 판의 같은 종류(595차). null이면 새 부품, 앞 판을 고르지 않았으면 없다 */
+  was?: Quoted | null;
 }
+/** 앞 판(595차): 파일 이름과, 앞 판에만 있는 종류들 */
+export interface Past {
+  name: string;
+  gone: Quoted[];
+}
+/** 옮길 글과 그 뒤에 그대로 적는 값 */
+type Bit = [ko: string, value?: string];
+const kgText = (f: Pick<Fmt, 'num'>) => (v: number): string => massText(v, (n, g) => f.num(n, g));
+/** 줄 하나가 앞 판에서 어떻게 달라졌는지의 글 조각들 */
+export const turnBits = (x: Quoted, f: Pick<Fmt, 'num' | 'len'>): Bit[] => (x.was === undefined ? [] : x.was === null ? [['새 부품']] : turnsFor(x, x.was).map((t): Bit => [TURN[t.key], turnText(t, f, kgText(f))]));
+/** 모두 더한 것이 달라진 만큼(turns)과, 모르는 부품이 있어 견주지 않은 양의 이름들(lost) */
+export function pastBits(list: readonly Quoted[], past: Past, f: Pick<Fmt, 'num' | 'len'>): { turns: Bit[]; lost: string[] } {
+  const { turns, lost } = turnsIn(list.map((now) => ({ now, was: now.was ?? null })), past.gone);
+  return { turns: turns.map((t): Bit => [TURN[t.key], turnText(t, f, kgText(f))]), lost: lost.flatMap((k) => (k === 'all' ? [] : [TURN[k]])) };
+}
+export const PAST = { sum: '앞 판과 견준 합:', same: '앞 판과 견준 합이 같습니다.', lost: '모르는 부품이 있어 견주지 않은 것:', gone: '앞 판에만 있는 부품' } as const;
 export const PRICE: Record<Term, string> = { kg: '소재 1 kg', metre: '자르는 길이 1 m', hole: '구멍 1개', bend: '굽힘 1곳', part: '부품 1개' };
 const SHARE: Record<Term, string> = { kg: '소재 금액', metre: '자르는 금액', hole: '구멍 금액', bend: '굽힘 금액', part: '부품마다 금액' };
 export const NONE = '값 없음';
@@ -35,7 +53,7 @@ export const NONE = '값 없음';
 /** 바디가 여럿이면 하나씩 이은 소재의 글 */
 export const stockText = (r: QuoteRow, num: (v: number) => string, word: (ko: string) => string, by = 0): string => r.bodies.map((b) => `${word(FORM[b.form])} ${sizeText(b, num, grown(b, by))}${b.n > 1 ? ` ×${fmtCount(b.n)}` : ''}`).join(' + ');
 
-export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick<Fmt, 'factor' | 'unit' | 'lenNum' | 'deg'>, label: (ko: string) => string = (x) => x): (string | number)[][] {
+export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick<Fmt, 'factor' | 'unit' | 'lenNum' | 'deg' | 'num' | 'len'>, label: (ko: string) => string = (x) => x, past?: Past): (string | number)[][] {
   const u = (ko: string, pow = ''): string => `${label(ko)}${f.unit ? ` (${f.unit}${pow})` : ''}`;
   const n = (v: number | null | undefined, k = 1): string | number => (v === null || v === undefined || !Number.isFinite(v) ? '' : Number((v * f.factor ** k).toPrecision(12)));
   const size = (b: BodyStock | null, by: number): (string | number)[] => {
@@ -67,9 +85,19 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
     ...TERMS.map((t) => `${label(SHARE[t])}${p[t] === null ? '' : ` (${p[t]})`}`),
     label('개당 금액'),
     label('금액'),
+    ...(past ? [label('개수(앞 판)'), `${label('소재 무게 합 증감')} (kg)`, u('자르는 길이 합 증감'), label('구멍 수 합 증감'), label('굽힘 수 합 증감'), label('금액 증감')] : []),
     label('비고'),
   ];
-  const rows = list.map(({ row: r, cost }) => {
+  /** 앞 판에서 늘고 준 양의 칸들(줄 하나 · 빠진 부품 하나 · 모두): 달라지지 않았으면 0, 한쪽이라도 모르면 빈칸 */
+  const moves = (now: readonly Quoted[], gone: readonly Quoted[]): (string | number)[] => {
+    const { turns, lost } = turnsIn(now.map((x) => ({ now: x, was: x.was ?? null })), gone);
+    return [
+      [...now.flatMap((x) => x.was ?? []), ...gone].reduce((k, x) => k + x.row.count, 0),
+      ...(['stockKg', 'cut', 'holes', 'bends', 'all'] as const).map((key) => { const t = turns.find((x) => x.key === key); return t ? (key === 'cut' ? n(t.now - t.was) : Number((t.now - t.was).toPrecision(9))) : lost.includes(key) ? '' : 0; }),
+    ];
+  };
+  const rows = list.map((x) => {
+    const { row: r, cost } = x;
     const one = r.bodies.length === 1 && r.bodies[0]!.n === 1 && !r.lost ? r.bodies[0]! : null;
     const many = r.bodies.reduce((k, b) => k + b.n, 0);
     return [
@@ -96,20 +124,29 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
       ...TERMS.map((t) => (cost.terms[t] === null ? label(NONE) : Number.isNaN(cost.terms[t]) ? '' : cost.terms[t]!)),
       cost.each ?? '',
       cost.all ?? '',
+      ...(past ? moves([x], []) : []),
       [...(one || !r.bodies.length ? [] : [stockText(r, f.lenNum.bind(f), label)]), ...remarksOf(r).map(label), ...cost.lacks.map((x) => label(LACK[x]))].filter((s, i, all) => all.indexOf(s) === i).join('; '),
     ];
   });
   const last = head.map((): string | number => '');
   last[1] = label('합계');
   last[3] = sum.pieces;
-  last[head.length - 2] = sum.all ?? '';
+  last[head.length - (past ? 8 : 2)] = sum.all ?? '';
+  if (past) moves(list, past.gone).forEach((v, i) => (last[head.length - 7 + i] = v));
+  const lost = (past?.gone ?? []).map((x) => {
+    const line = head.map((): string | number => '');
+    [line[1], line[2], line[3], line[4]] = [x.row.name || x.row.id || label('(이름 없음)'), x.row.id, 0, x.row.material];
+    moves([], [x]).forEach((v, i) => (line[head.length - 7 + i] = v));
+    line[head.length - 1] = label(PAST.gone);
+    return line;
+  });
   const notes = [...(sum.out ? [label(`금액을 셈하지 못한 부품 ${fmtCount(sum.out)}종은 뺐습니다.`)] : []), ...(Number.isFinite(mm) ? [] : [label(LACK.unit)])];
   last[head.length - 1] = notes.join('; ');
-  return [head, ...rows, last];
+  return [head, ...rows, ...lost, last];
 }
-export function quoteCsvFile(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt): File {
+export function quoteCsvFile(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt, past?: Past): File {
   const tr = (ko: string): string => translate(ko, screenLanguage());
-  return { text: `\ufeff${toCsv(quoteCsv(d, list, p, f, tr))}`, type: 'text/csv', tail: '-quote.csv', notes: [`가공 견적 표를 CSV로 저장했습니다: 부품 ${fmtCount(list.length)}종.`] };
+  return { text: `\ufeff${toCsv(quoteCsv(d, list, p, f, tr, past))}`, type: 'text/csv', tail: '-quote.csv', notes: [`가공 견적 표를 CSV로 저장했습니다: 부품 ${fmtCount(list.length)}종.`] };
 }
 
 /** 종이 mm: 제목 글자, 글줄과 작은 글줄의 높이, 줄의 위아래 여백 */
@@ -121,7 +158,7 @@ const AIR = 1.3;
 /** 칸의 너비: 번호 · (이름은 남는 것) · 개수 · 소재 · 소재 무게 · 부품 무게 · 겉넓이 · 구멍 · 자르는 길이 · 굽힘 · 개당 금액 · 금액 */
 const COLS = [11, 0, 15, 50, 19, 19, 21, 17, 22, 17, 20, 22];
 
-export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt, off: number): File {
+export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt, off: number, past?: Past): File {
   let pen: ReturnType<typeof inker> | null = null;
   try {
     pen = inker();
@@ -158,10 +195,13 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
   const kg = (v: number | null): string => (v === null ? '' : massText(v, (x, q) => f.num(x, q)));
   const money = (v: number | null): string => (v === null ? '' : f.num(v, 2));
   const sum = sumsOf(list);
+  const joined = (l: readonly Bit[]): string => l.map(([ko, v]) => `${tr(ko)}${v ? ` ${v}` : ''}`).join(' · ');
+  const told = (x: Past): string[] => { const { turns, lost } = pastBits(list, x, f); return [turns.length ? `${tr(PAST.sum)} ${joined(turns)}` : tr(PAST.same), ...(lost.length ? [`${tr(PAST.lost)} ${lost.map(tr).join(' · ')}`] : [])]; };
   const said = [
     [...TERMS.map((t) => `${tr(PRICE[t])}: ${p[t] === null ? tr(NONE) : f.num(p[t], 4)}`), `${tr('여유(한쪽)')}: ${f.len(p.margin)}`].join(' · '),
     [tr(`부품 ${fmtCount(sum.kinds)}종 · ${fmtCount(sum.pieces)}개`), ...sumWords(sum, f).facts.map(tr)].join(' · '),
     [...sumWords(sum, f).notes, ...(off ? [`끈 부품 ${fmtCount(off)}종은 넣지 않았습니다.`] : [])].map(tr).join(' '),
+    ...(past ? [`${tr('앞 판:')} ${flat(past.name)}`, ...told(past)] : []),
     ...LEGEND.map(tr),
     ...(list.some((x) => x.row.folded) ? [tr(foldNote(f))] : []),
   ];
@@ -191,10 +231,13 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     page.pen(THIN);
   };
   top();
-  for (const { row: r, cost } of list) {
+  for (const x of list) {
+    const { row: r, cost } = x;
     const part = r.name && r.id && r.id !== r.name ? `${r.name} (${r.id})` : r.name || r.id || tr('(이름 없음)');
     const cells = [type.fold(part, PLAIN, wide[1]! - 2), type.fold(stockText(r, (v) => f.lenNum(v), tr, p.margin), PLAIN, wide[3]! - 5)];
+    const turned = joined(turnBits(x, f));
     const notes = [
+      ...(turned ? [`${tr('앞 판에서:')} ${turned}`] : []),
       ...(r.holes?.length ? [`${tr('구멍')}: ${r.holes.map((x) => holeText(x, f, tr)).join(', ')}`] : []),
       [...r.bodies.flatMap((b) => (b.ends ? [tr(`끝 각 ${endWords(b, (v) => f.deg(v))}`)] : [])), ...(r.cut && !r.uncut && r.cut.windows ? [tr(`안쪽 윤곽 ${fmtCount(r.cut.windows)}곳 ${f.len(r.cut.inner)}`)] : []), ...remarksOf(r).map(tr), ...cost.lacks.map((x) => `${tr('금액 없음:')} ${tr(LACK[x])}`)].join(' · '),
     ].flatMap((s) => (s ? type.fold(s, SMALL, a.w - 14) : []));
@@ -211,6 +254,14 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     const cut = r.uncut || !r.cut ? '' : f.lenNum(r.cut.outer + r.cut.inner);
     ([[2, fmtCount(r.count)], [4, kg(cost.stockKg)], [5, kg(r.kg)], [6, r.area === null ? '' : f.tiny(r.area, 2)], [7, r.drilled === null ? '' : fmtCount(r.drilled)], [8, cut], [9, r.lost ? '' : fmtCount(r.bends)], [10, money(cost.each)], [11, money(cost.all)]] as const).forEach(([i, s]) => s && put(s, [edges[i + 1]! - 1, base], PLAIN, { most: wide[i]! - 2, right: true }));
     notes.forEach((s, k) => put(s, [edges[1]! + 1, y - AIR - lines * ROW - k * LESS - SMALL - 0.4], SMALL, { tint: 0.35 }));
+    y -= high;
+    page.line([a.x, y], [a.x + a.w, y]);
+  }
+  for (const { row: r, cost } of past?.gone ?? []) {
+    const said = type.fold(`${tr(PAST.gone)}: ${r.name || r.id || tr('(이름 없음)')} ×${fmtCount(r.count)}${cost.stockKg === null ? '' : ` · ${tr('소재 무게')} ${kg(cost.stockKg * r.count)}`}${cost.all === null ? '' : ` · ${tr('금액')} ${money(cost.all)}`}`, PLAIN, a.w - 14);
+    const high = said.length * ROW + 2 * AIR;
+    if (y - high < a.y) turn();
+    said.forEach((s, k) => put(s, [edges[1]! + 1, y - AIR - PLAIN - 0.6 - k * ROW], PLAIN));
     y -= high;
     page.line([a.x, y], [a.x + a.w, y]);
   }

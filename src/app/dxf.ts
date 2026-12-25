@@ -71,8 +71,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차), cuts는 단면도의 빗금과 자르는 선(574차 — bold인 토막은 그 층의 선종류 대신 그 굵기의 이어진 선), tags는 부품 번호와 부품표(579차) */
-export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts, tags?: DrawTags): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차), cuts는 단면도의 빗금과 자르는 선(574차 — bold인 토막은 그 층의 선종류 대신 그 굵기의 이어진 선), tags는 부품 번호와 부품표(579차), rev는 구름의 번호와 달라진 것의 표(595차) */
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts, tags?: DrawTags, rev?: DrawWords): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -282,7 +282,7 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
     put(71, 5);
     put(72, 1);
     // 지름 기호는 AutoCAD가 치수의 그림에 적는 꼴로
-    put(1, d.text.replace('Ø', '\\U+2205'));
+    put(1, d.text.replaceAll('Ø', '\\U+2205'));
     put(7, 'Standard');
     if (d.upright) xyz(11, [0, 1]);
     else if ((d.turn ?? d.tilt) !== undefined) xyz(11, [Math.cos((d.turn ?? d.tilt)!), Math.sin((d.turn ?? d.tilt)!)]);
@@ -338,7 +338,7 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
         real(42, 1);
       }
     }
-    const said: { at: P2; h: number; text: string; mid?: true; layer: string; look?: string }[] = [...(cuts?.names ?? []).map((x) => ({ ...x, layer: cuts!.layer })), ...(words?.list ?? []).map((x) => ({ ...x, layer: words!.layer })), ...(tags?.list ?? []).map((x) => ({ ...x, text: coded(x.text), layer: tags!.layer, ...(x.face && tags!.font ? { look: NAME_STYLE } : {}) }))];
+    const said: { at: P2; h: number; text: string; mid?: true; layer: string; look?: string }[] = [...(cuts?.names ?? []).map((x) => ({ ...x, layer: cuts!.layer })), ...(words?.list ?? []).map((x) => ({ ...x, layer: words!.layer })), ...(rev?.list ?? []).map((x) => ({ ...x, layer: rev!.layer })), ...(tags?.list ?? []).map((x) => ({ ...x, text: coded(x.text), layer: tags!.layer, ...(x.face && tags!.font ? { look: NAME_STYLE } : {}) }))];
     for (const { at, h, text, mid, layer, look = 'Standard' } of said) {
       onto(layer)('TEXT', 'AcDbText');
       // 가운데로 맞춘 글은 둘째 점이 그 자리이고 첫 점은 읽는 쪽이 다시 셈한다
@@ -369,7 +369,8 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       put(71, 5);
       // 상세 그림의 길이는 배율만큼 크게 그린 것이다: 잰 값에 곱할 배율을 이 치수에만 달리 준다(아래 DSTYLE 144)
       if (!d.zoom) real(42, d.value);
-      if (d.tilt !== undefined && d.text.startsWith('Ø')) put(1, '%%c<>');
+      const sign = d.tilt !== undefined && d.text.startsWith('Ø') ? '%%c' : '';
+      if (sign || d.was) put(1, `${sign}<>${(d.was ?? '').replace('Ø', '%%c')}`);
       put(3, DIM_STYLE);
       if (round) {
         // 10은 글에서 먼 쪽, 15는 가까운 쪽의 원 위 점. 40은 원 밖으로 늘인 길이

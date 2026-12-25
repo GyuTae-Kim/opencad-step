@@ -2,6 +2,7 @@
  * 부품 도면 한 벌의 대화 상자(590차 — 「부품 도면 한 벌…」을 누를 때 받는 조각): 부품표의 종류마다 도면 한 쪽씩을 PDF 하나나 DXF 묶음으로. 넣을 부품을 고르고, 몇 쪽 얼마쯤 걸릴지 말하고, 그리는 동안 나아간 만큼을 보인다(그리는 일은 setjob.ts).
  *
  * - 처음에 켜 둔 것은 고른 부품, 고른 것이 없으면 보이는 부품이다. 볼트처럼 사는 부품을 이름으로 짐작해 빼지는 않는다. 대신 이름이 같은 종류는 한 줄이고, 이름으로 찾아 나온 줄을 한꺼번에 끌 수 있다
+ * - 595차: 앞 판을 고르면(revisefield.ts) 다시 내야 하는 부품만 켜고, 줄마다 무엇이 바뀌었는지를 적는다
  * - 그리는 도중에 멈추면 그때까지 그린 것을 저장하고, 창을 닫으면 아무것도 남기지 않는다
  */
 import type { FaceSurfacePayload } from '../facesurf';
@@ -17,10 +18,12 @@ import { growList } from './panelview';
 import { PAPERS } from './paper';
 import { errorText, failReason } from './protocol';
 import { makeSet, type SetFile, type SetJob, type SetKind, type SetOptions, titleOf, weigh } from './setjob';
+import { redrawn, revisionFor, STATES } from './revise';
+import { type ReviseHost, reviseField } from './revisefield';
 import { warningNodes } from './warnparts';
 
 /** 앱이 넘기는 것 */
-export interface SetHost {
+export interface SetHost extends ReviseHost {
   readonly doc: StepDoc | null;
   readonly fmt: Fmt;
   isVisible(id: string): boolean;
@@ -52,6 +55,11 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
     const on = places.some((p) => p.ids.some((id) => (chosen.size ? chosen.has(id) : host.isVisible(id))));
     return { row: { ...row, places }, title: titleOf(row), on };
   });
+  let rev = revisionFor(d);
+  /** 앞 판을 고르면 다시 내야 하는 것만, 빼면 처음대로 */
+  const first = new Map(all.map((k) => [k, k.on]));
+  const choose = (): void => { for (const k of all) k.on = rev ? k.row.places.length > 0 && redrawn(rev.kinds.get(k.row.no)) : first.get(k)!; };
+  choose();
   const can = all.filter((k) => k.row.places.length);
   if (!can.length) {
     openDialog('부품 도면 한 벌', [h('p', { class: 'dlg-text' }, '도면을 그릴 부품이 없습니다. 형상이 든 제품 구조가 있어야 부품마다 그립니다.')], { cls: 'flat' });
@@ -62,7 +70,7 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
   const cost = new Map(can.map((k) => [k, weigh(k.row.places[0]!.ids.flatMap((id) => solid.get(id) ?? []))]));
 
   let job: SetJob | null = null;
-  const dlg = openDialog('부품 도면 한 벌', [], { cls: 'flat set', onClose: () => job?.cancel() });
+  const dlg = openDialog('부품 도면 한 벌', [], { cls: 'flat set', onClose: () => (job?.cancel(), was.stop()) });
   const box = dlg.el.querySelector('.dlg-body')!;
 
   // ── 부품 고르기 ──
@@ -80,6 +88,11 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
   let found = groups;
   /** 「N줄 더 보기」로 늘린 줄 수(찾는 글마다) */
   let shown = new WeakMap<StepDoc, number>();
+  /** 앞 판과 견준 갈래(그대로인 것은 적지 않는다) */
+  const tagsOf = (kinds: readonly SetKind[]): HTMLElement[] => {
+    const states = new Set(kinds.flatMap((k) => rev?.kinds.get(k.row.no)?.state ?? []).filter((x) => x !== 'same'));
+    return [...states].map((x) => h('span', { class: 'set-state' }, STATES[x]));
+  };
   const line = ({ name, list: kinds }: (typeof groups)[number]): HTMLElement => {
     const cb = h('input', { type: 'checkbox' });
     const on = kinds.filter((k) => k.on).length;
@@ -90,7 +103,8 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
       count();
     });
     const no = kinds.slice(0, 3).map((k) => k.row.no).join(', ') + (kinds.length > 3 ? ' …' : '');
-    return h('li', {}, h('label', { class: 'set-row' }, cb, h('span', { class: 'set-no num' }, no), name ? h('span', { class: 'set-name', 'data-i18n-ui': '' }, isolateText(name)) : h('span', { class: 'set-name' }, '(이름 없음)'), h('span', { class: 'set-many num' }, `×${fmtCount(kinds.reduce((n, k) => n + k.row.count, 0))}`)));
+    const tags = tagsOf(kinds);
+    return h('li', tags.length ? { class: 'set-told' } : {}, h('label', { class: 'set-row' }, cb, h('span', { class: 'set-no num' }, no), name ? h('span', { class: 'set-name', 'data-i18n-ui': '' }, isolateText(name)) : h('span', { class: 'set-name' }, '(이름 없음)'), ...(tags.length ? [h('span', { class: 'set-states' }, ...tags)] : []), h('span', { class: 'set-many num' }, `×${fmtCount(kinds.reduce((n, k) => n + k.row.count, 0))}`)));
   };
   const list = (): void => {
     rows.replaceChildren(...(found.length ? growList(d, shown, ROWS, found, h('ul', { role: 'list' }), line, (n) => `처음 ${fmtCount(n)}개만 보입니다.`) : [h('p', { class: 'set-none' }, '찾는 이름의 부품이 없습니다.')]));
@@ -106,6 +120,19 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
     return b;
   };
   const [allOn, allOff] = [turn('나온 것 모두 켜기', true), turn('나온 것 모두 끄기', false)];
+  const only = h('button', { type: 'button', class: 'btn small', hidden: !rev }, '바뀐 것만 켜기');
+  only.addEventListener('click', () => {
+    choose();
+    list();
+    count();
+  });
+  const was = reviseField(host, d, '앞 판의 STEP 파일을 고르면 새로 생기거나 바뀐 부품의 도면만 켭니다. 달라진 곳은 구름과 번호로 두르고 앞 판의 치수를 함께 적습니다. 면의 나눔이나 번호만 다른 부품은 바뀐 것으로 보지 않습니다.', (r) => {
+    rev = r;
+    only.hidden = !r;
+    choose();
+    list();
+    count();
+  });
   const find = h('input', { type: 'search', class: 'dlg-input', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
   find.addEventListener('input', () => {
     const want = find.value.trim().toLowerCase();
@@ -124,7 +151,8 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
     'div',
     { class: 'flat-box' },
     h('p', { class: 'dlg-text' }, '부품마다 한 쪽에 세 그림과 전체 치수, 구멍 표, 등각 그림이 들고, 첫 쪽은 부품표입니다. 부품은 조립에 놓인 방향이 아니라 그 부품을 그린 좌표로 놓습니다.'),
-    h('div', { class: 'set-pick', role: 'group', 'aria-label': '도면을 그릴 부품' }, h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '이름·번호로 찾기'), find), rows, h('div', { class: 'set-all' }, allOn, allOff)),
+    was.el,
+    h('div', { class: 'set-pick', role: 'group', 'aria-label': '도면을 그릴 부품' }, h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '이름·번호로 찾기'), find), rows, h('div', { class: 'set-all' }, allOn, allOff, only)),
     ...(bare ? [h('p', { class: 'dlg-hint' }, `형상이 없는 부품 ${fmtCount(bare)}종은 부품표에만 적습니다.`)] : []),
     selectRow('저장할 파일', [['pdf', 'PDF 하나로'], ['dxf', '부품마다 DXF(ZIP)']], memory.file, (v) => {
       memory.file = v as SetOptions['file'];
@@ -177,7 +205,7 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
     const mine = (job = makeSet(d, host.fmt, all, { ...memory, inside: sections() }, host.surfacesOf(d), (done, fraction, left) => {
       bar.value = fraction;
       now.replaceChildren(`${fmtCount(done)} / ${fmtCount(total)}`, ...(left === null ? [] : [' · ', h('span', {}, '남은 시간'), ' ', h('span', {}, lasting(left))]));
-    }));
+    }, rev));
     mine.done.then(
       (file) => {
         if (!file || job !== mine || !dlg.el.isConnected) return;

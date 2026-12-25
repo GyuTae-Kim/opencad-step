@@ -64,6 +64,8 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/check.worker.ts', "type: 'fasteners', result }", false, 'T22 찾은 꼴과 볼트가 지나는 것(593차) — 수(옮길 버퍼 없음)'],
   ['src/app/quoteview.ts', "type: 'stocks', shapes }", false, 'T23 소재를 찾을 형상(592차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/worker/check.worker.ts', "type: 'stocks', list }", false, 'T23 찾은 소재 · 판금 · 구멍 — 수 배열(옮길 버퍼 없음)'],
+  ['src/app/revise.ts', "type: 'revise', old: { name: file.name, data: file }", false, 'T24 앞 판의 파일과 지금 문서의 원본(595차) — Blob 참조(버퍼 없음)'],
+  ['src/worker/compare.worker.ts', 'const tell = (m: ReviseResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);', true, 'T24 읽은 앞 판의 장면과 견준 답 — 큰 버퍼는 옮김(T2와 같은 문턱), 진행과 오류는 글'],
   ['src/app/holesview.ts', "type: 'holes', shapes }", false, 'T13 구멍 찾기 형상(557차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/worker/check.worker.ts', "type: 'holes', holes }", false, 'T13 찾은 구멍 — 수 배열(옮길 버퍼 없음)'],
   ['src/app/unmakerun.ts', "type: 'unmake', ...ask }", false, 'T17 떼는 차례를 찾을 그물 · 면 표(582차) — 문서가 계속 쓰므로 복제(T7과 같음)'],
@@ -80,7 +82,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/app/compareview.ts', 'w.postMessage(req);', false, 'T15 견줄 두 파일(566차) — File·Blob 참조와 글(버퍼 없음)'],
   ['src/app/compareview.ts', 'this.worker.postMessage({ id: this.turn, row: k } satisfies', false, 'T15 달라진 면을 물을 줄(567차) — 수 둘'],
   ['src/app/compareview.ts', 'this.worker.postMessage({ id: this.turn, row: k, draw: true }', false, 'T15 그림을 물을 줄(570차) — 수 둘과 깃발'],
-  ['src/worker/compare.worker.ts', 'ctx.postMessage(m, transfer);', true, 'T15 달라진 것과 겹쳐 그릴 앞 판의 형상 · 달라진 면의 테두리(567차) — 옮김(워커에 남길 까닭이 없다), 진행 · 오류는 수와 글'],
+  ['src/worker/compare.worker.ts', 'const post = (m: CompareResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);', true, 'T15 달라진 것과 겹쳐 그릴 앞 판의 형상 · 달라진 면의 테두리(567차) — 옮김(워커에 남길 까닭이 없다), 진행 · 오류는 수와 글'],
   ['src/app/entpick.ts', 'ch.port2.postMessage(0);', false, 'T11 MessageChannel 신호 — 0'],
 ];
 /** dir 아래 .ts 전부(저장소 기준 경로, 이름 차례) */
@@ -114,7 +116,7 @@ function argCount(line: string): number {
 }
 
 describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가 옮김 표와 같다', () => {
-  it('postMessage( 40줄(리드 셈 11 + 557차 둘 + 562차 다섯 + 566차 둘 + 567차 하나 + 570차 하나 + 582차 둘 + 584차 둘 + 587차 둘 + 588차 둘 + 589차 둘 + 590차 셋 + 591차 둘 + 592차 둘 + 593차 하나)·감싼 post( 줄 — 표 밖 자리 0·판정 어긋남 0·낡은 표 줄 0, new Worker 파일 12, 옮김 목록 판정(collectTransfers)은 해석·견주기 워커 안에서만', () => {
+  it('postMessage( 42줄(리드 셈 11 + 557차 둘 + 562차 다섯 + 566차 둘 + 567차 하나 + 570차 하나 + 582차 둘 + 584차 둘 + 587차 둘 + 588차 둘 + 589차 둘 + 590차 셋 + 591차 둘 + 592차 둘 + 593차 하나 + 595차 둘)·감싼 post( 줄 — 표 밖 자리 0·판정 어긋남 0·낡은 표 줄 0, new Worker 파일 12, 옮김 목록 판정(collectTransfers)은 해석·견주기 워커 안에서만', () => {
     const bad: string[] = [];
     const used = new Set<number>();
     let calls = 0;
@@ -137,9 +139,9 @@ describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가
     SITES.forEach((s, k) => {
       if (!used.has(k)) bad.push(`낡은 표 줄: ${s[0]} ${s[1]}`);
     });
-    if (calls !== 40) bad.push(`postMessage( 줄 ${calls} — 40이어야(리드 셈)`);
+    if (calls !== 42) bad.push(`postMessage( 줄 ${calls} — 42이어야(리드 셈)`);
     const workers = src.filter((f) => read(f).includes('new Worker('));
-    if (workers.join(' ') !== 'src/app/app.ts src/app/client.ts src/app/compareview.ts src/app/findgroup.ts src/app/flatview.ts src/app/holesview.ts src/app/projectrun.ts src/app/quoteview.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/unmakerun.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
+    if (workers.join(' ') !== 'src/app/app.ts src/app/client.ts src/app/compareview.ts src/app/findgroup.ts src/app/flatview.ts src/app/holesview.ts src/app/projectrun.ts src/app/quoteview.ts src/app/revise.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/unmakerun.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
     // 옮김 목록을 만드는 판정(instanceof ArrayBuffer·isView)은 워커가 만든 것만 본다 — 다른 창(영역)이 없다
     for (const f of ['src/app/app.ts', 'src/app/client.ts', 'src/app/entpick.ts', 'src/worker/check.worker.ts', 'src/worker/project.worker.ts']) if (read(f).includes('collectTransfers')) bad.push(`collectTransfers를 화면·검사 워커에서 부름: ${f}`);
     // ③ 고침 근거: 겹친 부피 결과는 강조 삼각형 없이 보내고, 화면이 먼저 받은 쌍 목록의 것을 잇는다

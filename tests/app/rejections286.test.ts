@@ -200,6 +200,13 @@ const SITES: Record<string, Site[]> = {
   ],
   // 592차: 가공 견적의 건네기는 saveText의 try·catch
   'src/app/quoteview.ts': [['if (host.doc === d) void host.saveDxf(file);', 1, 'P17']],
+  // 595차: 앞 판을 읽지 못한 거절은 둘째 인자(그 칸의 까닭 줄)로. 도면 안의 표는 값을 버리는 넣기뿐
+  'src/app/revise.ts': [['done: done.catch((e: unknown) => {', 1, 'P17']],
+  'src/app/revisefield.ts': [['job.done.then(', 1, 'P17']],
+  'src/app/changewords.ts': [
+    ['void out.words.push({', 1, 'P17'],
+    ['void out.lines.push([', 1, 'P17'],
+  ],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
   // 591차: 끼움 표 — 번호를 정하지 못한 거절은 둘째 인자(묶음의 오류 줄)로, 저장 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch. 카메라 옮기기는 P14
   // 593차: 번호 기다리기와 카메라는 나눠 쓰는 틀(findgroup.ts)에, 저장은 표마다. 체결 부품 표도 같은 길

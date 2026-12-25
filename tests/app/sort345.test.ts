@@ -70,7 +70,11 @@ const SORT_LINES: Record<string, number> = {
   'src/app/pitchdims.ts': 2,
   // 594차: 저절로 넣는 단면 — 바닥의 큰 삼각형, 새 규격이 많은 평면, 꺾은 구간의 차례, 가장 굵은 축(내부 — 수)
   'src/app/inside.ts': 6,
-  'src/app/projectdxf.ts': 1,
+  // 595차: 상세 원이 비킬 글 · 달라진 데의 상자와 번호 · 앞 판의 종류를 자리의 수로 짝짓기 · 더할 단면의 차례(모두 셈 안의 차례)
+  'src/app/projectdxf.ts': 2,
+  'src/app/changes.ts': 4,
+  'src/app/revise.ts': 1,
+  'src/app/revised.ts': 1,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,
   'src/app/overlap.ts': 1,

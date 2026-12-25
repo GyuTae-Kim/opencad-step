@@ -13,7 +13,7 @@ import type { FaceSurfaceSet, MassPropsJob, StepMeta } from '../scene';
 import { skinOf } from '../shapesame';
 import { drawRow, faceLoops, type Held, moveHeld, type Rim, type RowPicture } from './comparedraw';
 import { parseStepFile } from './job';
-import { emptyReason, errorText, sceneHasGeometry } from './protocol';
+import { emptyReason, errorText, type ParseResult, sceneHasGeometry } from './protocol';
 
 export interface CompareFile {
   name: string;
@@ -108,29 +108,38 @@ export class ReadFailed extends Error {
   }
 }
 
-/** 파일 둘을 읽고 견준다. keep은 모양이 바뀐 줄의 달라진 면을 셈하는 길과 줄마다의 그림을 그리는 길을 받는다 — 줄에 든 부품의 형상만 쥔다(파일을 다시 읽지 않는다) */
-export async function compareFiles(
-  req: Omit<CompareRequest, 'id'>,
-  onStep: (fraction: number, stage: string) => void = () => {},
-  keep: (detail: (row: number) => RowDetail, picture: (row: number) => RowPicture | null) => void = () => {},
-): Promise<CompareDone> {
+/** 읽은 파일 하나: 장면과 적분 거리(job), 면 표에 식이 없는 곡면 */
+export type ReadSide = Side & { surfs: FaceSurfaceSet | null; job: MassPropsJob | null; result: ParseResult };
+/** 파일 둘을 「파일 열기」와 같은 길로 읽는다(진행의 앞 70%). partial은 한쪽을 다 읽지 못했는지 */
+export async function readBoth(req: Omit<CompareRequest, 'id'>, onStep: (fraction: number, stage: string) => void): Promise<{ old: ReadSide; now: ReadSide; partial: boolean }> {
   const cut: boolean[] = [];
-  const read = async (side: 'old' | 'now', from: number, stage: string): Promise<Side & { surfs: FaceSurfaceSet | null }> => {
+  const read = async (side: 'old' | 'now', from: number, stage: string): Promise<ReadSide> => {
     try {
       let job: MassPropsJob | null = null;
       let surfs: FaceSurfaceSet | null = null;
       const file = req[side];
       onStep(from, stage);
-      const { scene } = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, pmiSplit: true }, (j) => (job = j), (s) => (surfs = s));
+      const result = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, pmiSplit: true }, (j) => (job = j), (s) => (surfs = s));
+      const { scene } = result;
       if (!sceneHasGeometry(scene)) throw new ReadFailed(side, '그릴 형상(B-rep·삼각형)을 찾지 못했습니다.', emptyReason(scene));
       cut.push(!!scene.warnings?.some((w) => w === TRUNCATED_WARNING || w.startsWith(OUTSIDE) || w.startsWith(UNREAD) || /^조립 (자리가|깊이가) /.test(w)));
-      return { scene, jobs: (job as MassPropsJob | null)?.sources() ?? new Map(), surfs };
+      return { scene, jobs: (job as MassPropsJob | null)?.sources() ?? new Map(), surfs, job, result };
     } catch (e) {
       throw e instanceof ReadFailed ? e : new ReadFailed(side, errorText(e));
     }
   };
   const old = await read('old', 0, '앞 판을 읽는 중');
   const now = await read('now', 0.35, '지금 문서를 읽는 중');
+  return { old, now, partial: cut.some(Boolean) };
+}
+
+/** 파일 둘을 읽고 견준다. keep은 모양이 바뀐 줄의 달라진 면을 셈하는 길과 줄마다의 그림을 그리는 길을 받는다 — 줄에 든 부품의 형상만 쥔다(파일을 다시 읽지 않는다) */
+export async function compareFiles(
+  req: Omit<CompareRequest, 'id'>,
+  onStep: (fraction: number, stage: string) => void = () => {},
+  keep: (detail: (row: number) => RowDetail, picture: (row: number) => RowPicture | null) => void = () => {},
+): Promise<CompareDone> {
+  const { old, now, partial } = await readBoth(req, onStep);
   const stage = '달라진 것을 찾는 중';
   onStep(0.7, stage);
   let pairs = new Map<CompareRow, ChangedPair[]>();
@@ -153,7 +162,7 @@ export async function compareFiles(
     });
     keep((row) => rowDetail(rows[row]!, pairs.get(rows[row]!)!, mm, origin), (row) => rowPicture(rows[row]!, held[row]!, pairs.get(rows[row]!)));
   }
-  return { rows, same, total, ...(shift ? { shift } : {}), units: [old.scene.units, now.scene.units], origin, ...(layers ? { layers } : {}), ...(cut.some(Boolean) ? { partial: true } : {}) };
+  return { rows, same, total, ...(shift ? { shift } : {}), units: [old.scene.units, now.scene.units], origin, ...(layers ? { layers } : {}), ...(partial ? { partial: true } : {}) };
 }
 
 const scaling = (k: number, then?: M4): M4 => {
@@ -235,7 +244,7 @@ export function rowPicture(row: CompareRow, { old, now }: { old: Held | null; no
   return drawRow({ old, now }, rims);
 }
 /** 짝의 달라진 면(한 번만 셈한다) */
-const faceDiff = (p: ChangedPair): FaceDiff => (p.diff ??= diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose))));
+export const faceDiff = (p: ChangedPair): FaceDiff => (p.diff ??= diffFaces(p.a, p.b, p.moves.map((D) => mul(mul(invert(p.b.pose)!, D), p.a.pose))));
 
 /** 줄들의 상자 가운데(장면 단위) */
 function middle(rows: readonly CompareRow[], mm: number): V3 {

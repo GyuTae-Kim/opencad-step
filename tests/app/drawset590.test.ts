@@ -44,7 +44,7 @@ describe('590차 부품 도면 한 벌의 대화 상자', () => {
     const list = [['Bolt M6', 3], ['Plate', 20], ['Bolt M6', 4]].map(([name, a]) => w.product(name as string, [cube(w, a as number).solid], mm));
     [list[0]!, list[1]!, list[2]!, list[0]!, w.product('Label', [], mm, 'SHAPE_REPRESENTATION')].forEach((p, i) => w.place(asm, p, w.ax2([i * 50, 0, 0]), `p${i}`));
     d = { ...load(w), name: 'asm.step', density: null, props: { state: 'done' }, selKey: null, items: null } as unknown as StepDoc;
-    host = { doc: d, fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), isVisible: (id) => !hidden.has(id), saveDxf: (x) => Promise.resolve(void saved.push(x)), surfacesOf: () => null, measured: () => Promise.resolve(host.doc === d) };
+    host = { doc: d, fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), isVisible: (id) => !hidden.has(id), saveDxf: (x) => Promise.resolve(void saved.push(x)), surfacesOf: () => null, touch: false, source: null, measured: () => Promise.resolve(host.doc === d) };
   });
   beforeEach(() => {
     closeDialog();

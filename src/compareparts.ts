@@ -87,6 +87,22 @@ export interface ChangedPair {
   /** 569차: 삼각형으로만 적은 형상이 든 짝의 달라진 자리 */
   skin?: SkinDiff;
 }
+/** 595차: 부품 짝 하나(같은 것도) — 부품 도면과 견적이 종류마다 앞 판의 어느 종류였는지를 아는 재료. 길이는 mm */
+export interface PartLink {
+  old: string[];
+  now: string[];
+  /** 모양이 같음 · 바뀜 · 견줄 수 없음 */
+  kind: 'same' | 'changed' | 'unknown';
+  moved: boolean;
+  mirror?: true;
+  spec: SpecLine[];
+  /** 앞 판의 세계 → 지금 세계(달라진 면을 견준 자리에서 겹친다). 모양이 같거나 겹칠 자리를 모르면 놓은 행렬에서 */
+  over: M4;
+  /** 모양이 바뀐 것들: 부품째 견줬으면 하나, 바디로 나눠 견줬으면 바뀐 바디마다 */
+  pairs: ChangedPair[];
+  /** 바디로 나눠 견준 부품에서 옮기거나(거리) 더하거나 뺀 바디 */
+  bodies: { old: string[]; now: string[]; dist?: number }[];
+}
 /** 짝의 달라진 자리(한 번만 셈한다). 면의 식으로 견주는 짝이면 null */
 export function skinDiff(pair: ChangedPair): SkinDiff | null {
   const { a, b, moves, skin } = pair;
@@ -191,8 +207,8 @@ const push = <K, T>(m: Map<K, T[]>, k: K, v: T): void => {
   else m.set(k, [v]);
 };
 
-/** 두 장면을 견준다. onStep은 진행률(0~1), keep은 모양이 바뀐 줄마다의 짝을 받는다 */
-export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) => void = () => {}, keep: (pairs: Map<CompareRow, ChangedPair[]>) => void = () => {}): CompareResult {
+/** 두 장면을 견준다. onStep은 진행률(0~1), keep은 모양이 바뀐 줄마다의 짝을, link는 부품 짝을 모두(595차) 받는다 */
+export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) => void = () => {}, keep: (pairs: Map<CompareRow, ChangedPair[]>) => void = () => {}, link?: (links: PartLink[]) => void): CompareResult {
   const shapes: Shape[] = [];
   const total = oldSide.jobs.size + nowSide.jobs.size;
   let done = 0;
@@ -282,7 +298,41 @@ export function compareParts(oldSide: Side, nowSide: Side, onStep: (f: number) =
     for (const q of subs) if (spec.some((l) => !l.now.length || l.now.some(([id]) => q.b.ids.includes(id)))) q.touched = true;
 
   const { rows, same, changed, first } = cmp.rows(pairs, A, B, opened, lone, extra);
-  keep(new Map([...changed].map(([row, l]) => [row, l.map((p): ChangedPair => ({ a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p), ...(p.diff ? { diff: p.diff } : {}), ...(p.skin ? { skin: p.skin } : {}) }))])));
+  const changedPair = (p: Pair): ChangedPair => ({ a: partAt(p.a, oldSide), b: partAt(p.b, nowSide), moves: movesOf(p), ...(p.diff ? { diff: p.diff } : {}), ...(p.skin ? { skin: p.skin } : {}) });
+  keep(new Map([...changed].map(([row, l]) => [row, l.map(changedPair)])));
+  if (link) {
+    const G4 = G ? G.D : identity();
+    link(
+      parts.map((p): PartLink => {
+        const { a, b } = p;
+        const off = (p.subs ?? []).filter((q) => q.kind !== 'same' || q.motion);
+        const own = p.subs ? off.filter((q) => q.kind === 'changed') : p.kind === 'changed' && !cmp.odd(a, b) ? [p] : [];
+        const twins = new Set((p.subs ?? []).flatMap((q) => [q.a, q.b]));
+        // 짝을 못 찾은 바디(부품 하나뿐인 파일이면 나눈 것 모두에서, 아니면 lone에 모아 두었다)
+        const rest = p.subs ? [...(flat ? [...A, ...B].filter((u) => !twins.has(u)) : [...lone].filter((u) => [a, b].some((w) => u.ids.every((id) => w.ids.includes(id)) && (u.at >= 0) === (w === a))))] : [];
+        const mirror = p.kind === 'changed' && !p.subs && a.cls >= 0 && b.cls >= 0 && cmp.odd(a, b) && !p.a.why && !p.b.why;
+        if (own[0] === p) {
+          const q = changedPair(p);
+          if (q.a.shape.skin || q.b.shape.skin) p.skin ??= skinDiff(q) ?? undefined;
+          else p.diff ??= diffFaces(q.a, q.b, q.moves.map((D) => mul(mul(invert(b.pose)!, D), a.pose)));
+        }
+        const T = p.diff?.why === 'pose' || p.skin?.why ? null : (p.doubt?.T ?? p.skin?.T ?? p.diff?.T);
+        const back = invert(a.pose);
+        const over = p.subs || !back ? identity() : T ? mul(mul(b.pose, T), back) : a.cls >= 0 && a.cls === b.cls ? mul(b.W, invert(a.W)!) : p.motion ? p.motion.D : identity();
+        return {
+          old: a.ids,
+          now: b.ids,
+          kind: p.kind === 'unknown' || off.some((q) => q.kind === 'unknown') ? 'unknown' : p.kind === 'changed' || off.length || rest.length ? 'changed' : 'same',
+          moved: !!p.motion,
+          ...(mirror ? { mirror } : {}),
+          spec: p.spec ?? [],
+          over: mul(over, G4),
+          pairs: own.map(changedPair),
+          bodies: [...off.filter((q) => q.kind === 'moved').map((q) => ({ old: q.a.ids, now: q.b.ids, dist: q.motion?.dist ?? 0 })), ...rest.map((u) => (u.at >= 0 ? { old: u.ids, now: [] } : { old: [], now: u.ids }))],
+        };
+      }),
+    );
+  }
   onStep(1);
   return { rows, same, total: [A.length, B.length], ...(G ? { shift: { dist: G.dist, angle: G.angle } } : {}), old, toNow, first };
 }
