@@ -8,6 +8,7 @@ import { readSheet } from '../src/app/sheetmetal';
 import { readStock, type StockAnswer, type StockForm } from '../src/app/stock';
 import { stepToScene } from '../src/index';
 import { stepEdgeIndex, stepFaceIndex, stepProducts } from '../src/app/doc';
+import { type Side, slope, stacked } from './cellText';
 import { Moved } from './centercheck';
 import { type Bore, drilled } from './holeText';
 import { cross, rng, unit, type V } from './projectcheck';
@@ -139,6 +140,20 @@ export function pressed(what: string, loops: Seg[][], h: number, holes: string[]
     want: { bodies: [{ form, size: section ? [w, l, h] : size, ...(section ? { section: g.area } : {}), least: plate || section || corners, n: 1, ...(plate && !side ? { ties } : {}) }], volume: g.area * h, area: 2 * g.area + g.rim * h, cut: side ? [2 * (size[1]! + size[2]!), 0, 0] : plate ? [g.out.long, g.inner, loops.length - 1] : null, bends: 0, holes },
   };
 }
+/** 593차: 밑그림을 세워 두 끝을 기운 평면(끝마다 [dz/dx, dz/dy], 없으면 직각)으로 자른 것 */
+export const cutOff = (loops: readonly Seg[][], h: number, lo?: P2, hi?: P2) => (w: Moved): number[] => {
+  const at: P2[] = [];
+  const edges: Side[] = [];
+  const cell = loops.map((l) => {
+    const from = at.length;
+    at.push(...l.map((s) => s.p));
+    return l.map(({ arc }, i) => {
+      const [a, b] = [from + i, from + ((i + 1) % l.length)];
+      return arc && !arc[2] ? -edges.push([b, a, [arc[0], arc[1]]]) : edges.push(arc ? [a, b, [arc[0], arc[1]]] : [a, b]);
+    });
+  });
+  return [stacked(w, { at, edges, cells: [cell] }, [0, h], () => false, [lo && slope(0, ...lo), hi && slope(h, ...hi)])];
+};
 /** 돌린 것: (r, z) 단면의 바깥 길과 안쪽 길(위에서 아래로)을 이은 것 */
 export function spun(what: string, prof: P2[], holes: string[], bores: { r: number | null; through: boolean }): Part {
   const [volume, area] = prof.reduce<P2>(

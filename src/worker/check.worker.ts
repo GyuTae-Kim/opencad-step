@@ -3,12 +3,13 @@
  * 간섭 쌍을 찾으면 먼저 보내고(pairs), 두 그물이 모두 닫힌 입체인 쌍의 겹친 부피를 광선 격자로 어림해 다시 보낸다(done — 강조 삼각형 번호는 빼고(351차),
  * src/app/overlap.ts, 쌍 차례대로 4초 한도). 진행률은 100ms에 한 번 이하로 알린다(겹친 부피를 구하는 동안은 phase 'volume').
  * 587차: 조립 차례를 고치는 동안(src/app/assembly.ts)은 떼는 셈을 한 번 해 두고, 고칠 때마다 그 답에서 단계를 다시 짓는다 — 이 요청을 받은 워커는 끝내지 않고 둔다.
- * 591차: 끼움 찾기(src/app/fits.ts)는 놓인 자리까지 받아 축과 구멍의 짝을 한 번에.
+ * 591차: 끼움 찾기(src/app/fits.ts)는 놓인 자리까지 받아 축과 구멍의 짝을 한 번에. 593차: 체결 부품 찾기(src/app/fasten.ts)도
  * 588차: 판금 알아보기(src/app/sheetmetal.ts)도 형상마다 한 번씩. 592차: 가공 견적은 판금 · 소재의 꼴(src/app/stock.ts) · 구멍을 한 번에
  * 557차: 구멍 찾기(src/app/holes.ts)도 여기서 — 서로 다른 형상마다 한 번씩 찾아 형상 차례대로 결과를 돌려준다. 571차: 구멍이 고르게 놓인 피치원(src/app/pitch.ts)까지. 572차: 고른 간격으로 늘어선 줄과 격자(src/app/lattice.ts)까지. 582차: 분해 보기 「조립한 방향으로」의 떼는 차례(src/app/unmake.ts)도
  */
 /// <reference lib="webworker" />
 import { orderDesk, type OrderDesk, type OrderRequest, type OrderResponse, sheetOf } from '../app/assembly';
+import { type FastenRequest, type FastenResponse, findFasteners } from '../app/fasten';
 import { findFits, type FitRequest, type FitResponse } from '../app/fits';
 import type { HoleRequest, HoleResponse } from '../app/holes';
 import { findInterference, volumePair, type CheckRequest, type CheckResponse } from '../app/interference';
@@ -23,7 +24,7 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 /** 587차: 고치는 중인 조립의 떼는 셈 */
 let desk: OrderDesk | null = null;
 
-ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | SheetRequest | StockRequest | FitRequest | UnmakeRequest | OrderRequest>) => {
+ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | SheetRequest | StockRequest | FitRequest | FastenRequest | UnmakeRequest | OrderRequest>) => {
   const req = ev.data;
   if (!req) return;
   let last = 0;
@@ -61,6 +62,11 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | SheetRequest | St
     if (req.type === 'fits') {
       const result = findFits(req.shapes, req.seats, (done, total) => progress(done, total));
       ctx.postMessage({ id: req.id, type: 'fits', result } satisfies FitResponse);
+      return;
+    }
+    if (req.type === 'fasteners') {
+      const result = findFasteners(req.shapes, req.seats, (done, total) => progress(done, total));
+      ctx.postMessage({ id: req.id, type: 'fasteners', result } satisfies FastenResponse);
       return;
     }
     if (req.type === 'order') {

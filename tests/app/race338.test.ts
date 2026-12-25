@@ -79,7 +79,10 @@ const WAITS: Record<string, number> = {
   // 588차: 판금 전개도 조각을 받기(C16)와 그 검사 워커의 듣개 둘 · 요청(W11)
   // 589차: 고른 부품의 STEP 저장 조각을 받기(C17)와 그 워커의 듣개 셋 · 요청(W12)
   // 591차: 끼움 표 — 워커의 듣개와 요청(W14), 부품 번호를 기다림 · 저장 조각을 받은 뒤(W14)
-  'src/app/fitsview.ts': 6,
+  // 593차: 듣개와 요청, 번호를 기다림은 나눠 쓰는 틀(findgroup.ts)에, 저장 조각을 받은 뒤는 두 표에(W14)
+  'src/app/findgroup.ts': 5,
+  'src/app/fitsview.ts': 1,
+  'src/app/fastview.ts': 1,
   // 590차: 부품 도면 한 벌의 조각을 받기(C18)와 두 워커의 듣개 넷 · 요청 둘(W13), 다 그린 뒤(W13)
   // 592차: 가공 견적의 조각을 받기(C19)
   'src/app/projectmenu.ts': 4,
@@ -175,7 +178,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C18', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openSet\(app, d\);/]]],
   ['C19', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openQuote\(app, d\);/]]],
   ['W15', ['살아 있음'], [['src/app/quoteview.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/quoteview.ts', /if \(dlg\.el\.isConnected && host\.doc === d\) box\.replaceChildren/]]],
-  ['W14', ['살아 있음'], [['src/app/fitsview.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/fitsview.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/fitsview.ts', /if \(m && drawn\?\.d === d\) void host\.saveDxf/]]],
+  ['W14', ['살아 있음'], [['src/app/findgroup.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/findgroup.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/findgroup.ts', /\(\) => drawn\?\.d === d\)/], ['src/app/fitsview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/fastview.ts', /if \(m && open\(\)\) void host\.saveDxf/]]],
   ['W13', ['차례', '살아 있음'], [['src/app/setjob.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/drawset.ts', /if \(!file \|\| job !== mine \|\| !dlg\.el\.isConnected\) return;/]]],
   ['W12', ['살아 있음'], [['src/app/stepsave.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/stepsave.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W11', ['살아 있음'], [['src/app/flatview.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/flatview.ts', /if \(dlg\.el\.isConnected\) box\.replaceChildren\(\.\.\.drawn\(/]]],

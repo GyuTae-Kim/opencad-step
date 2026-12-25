@@ -94,6 +94,11 @@ const SORT_LINES: Record<string, number> = {
   'src/app/flatdims.ts': 2,
   // 591차: 끼움 찾기 — 같은 축을 가리는 열쇠, 벽 조각의 높이, 마주 보는 반원 벽, 호의 각, 한 축이 지나는 구멍의 차례(모두 내부 — 수). 끼움 표의 줄은 부품표의 번호 · 지름 · 어긋남의 차례(수)
   'src/app/fits.ts': 5,
+  // 593차: 체결 부품 — 축의 후보 · 머리의 면 · 볼트가 지나는 차례(모두 재는 셈), 호칭 후보의 차례
+  'src/app/fasten.ts': 6,
+  'src/app/fastname.ts': 1,
+  // 살 목록은 종류 · 머리 · 호칭 · 길이, 볼트의 줄은 부품 번호 · 조이는 두께, 번호의 나열(수로만 견준다)
+  'src/app/fasttable.ts': 4,
   'src/app/fittable.ts': 1,
   // 590차: 전개도의 번호가 막힌 구간들과, 번호를 놓을 차례(긴 굽힘선 토막부터 — 내부)
   'src/app/flattags.ts': 2,
@@ -101,7 +106,7 @@ const SORT_LINES: Record<string, number> = {
   // 592차 +1: 구멍 벽을 자리 차례로
   'src/app/sheetmetal.ts': 6,
   // 592차: 소재의 꼴 — 볼록 껍질의 점, 넓은 면의 방향부터 둘, 네모의 세 쪽, 넓은 둥근 면과 축부터(모두 내부 — 수). 가장 작은 네모를 찾을 각을 넓이와 차례로
-  'src/app/stock.ts': 6,
+  'src/app/stock.ts': 10,
   'src/app/quote.ts': 2,
   // 584차: 조립 차례 PDF — 표의 줄과 말에 적는 번호는 부품표의 차례(번호의 수로), 돌려 볼 쪽을 가까운 것부터(내부 — 수)
   // 587차 +1: 길이 닿는 하위 조립의 글자 차례

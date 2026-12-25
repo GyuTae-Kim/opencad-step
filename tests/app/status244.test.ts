@@ -407,11 +407,23 @@ const ROWS: Row[] = [
     what: '끼움 표(591차) — 찾은 수는 say로, 벗어난 자리의 수는 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 한계는 role=alert. 줄은 한계 칸 바로 아래에 다시 그리고, 지금 자리 「2 / 4」는 누른 단추 옆 칩(고른 것은 아래 띠가 읽힌다)',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/fitsview.ts children']: 2, ['src/app/fitsview.ts role']: 3, ['src/app/fitsview.ts say']: 1, ['src/app/fitsview.ts text']: 3 },
+    sites: { ['src/app/fitsview.ts children']: 2, ['src/app/fitsview.ts role']: 2, ['src/app/fitsview.ts say']: 1, ['src/app/findgroup.ts role']: 1, ['src/app/findgroup.ts text']: 2 },
     proof: [
       ['src/app/fitsview.ts', /const found = h\('p', \{ class: 'hint', role: 'status' \}\);/],
       ['src/app/fitsview.ts', /if \(fresh\) host\.say\?\.\(say\);/],
       ['src/app/fitsview.ts', /if \(set && told !== text\)/],
+    ],
+  },
+  {
+    id: 'N27',
+    what: '체결 부품 표(593차) — 끼움 표와 같은 꼴(틀은 findgroup.ts): 찾은 수는 say로, 살펴볼 볼트의 수는 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 한계는 role=alert',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/fastview.ts children']: 2, ['src/app/fastview.ts role']: 2, ['src/app/fastview.ts say']: 1 },
+    proof: [
+      ['src/app/fastview.ts', /const found = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/fastview.ts', /if \(fresh\) host\.say\?\.\(say\);/],
+      ['src/app/fastview.ts', /if \(told !== text\)/],
     ],
   },
   {

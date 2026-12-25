@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_DISPLAY, Fmt } from '../src/app/display';
 import { FORM, leastRect, lengthOf, priced, type Prices, quoteRows, remarksOf, sizeText, sumsOf } from '../src/app/quote';
 import { quoteCsv } from '../src/app/quotepaper';
+import { stacked } from './cellText';
 import { drilled, hexa } from './holeText';
 import { rng } from './projectcheck';
-import { answersOf, checkJob, jobOf, opened, type Part, randomJob } from './quotecheck';
+import { answersOf, checkJob, cutOff, jobOf, opened, type Part, randomJob } from './quotecheck';
 import { foldSheet, rectangle } from './sheetText';
-import { extrude, pts, rect, rev, revolve, type Seg, slot } from './solids';
+import { bottle, extrude, pts, rect, rev, revolve, type Seg, slot } from './solids';
 import type { P3 } from './stepText';
 
 const f = new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR');
@@ -56,6 +57,36 @@ describe('592차 가공 견적의 셈', () => {
       '판 100 × 80 × 5 | 360 + 320/1 | ',
       `판 104 × 24 × 6 | ${n(160 + 24 * Math.PI)} + ${n(20 * Math.PI)}/2 | `,
     ]);
+  });
+
+  it('593차: 끝을 비스듬히 자른 형재 · 각재 · 관은 단면과 가장 긴 길이와 두 끝의 각으로, 회전면으로 적힌 병은 둥근 봉으로 읽고, 가늘어지는 다리 · 짧은 갈비가 붙은 토막 · 두꺼운 거싯은 형재로 보지 않는다', () => {
+    const angle = pts([0, 0], [50, 0], [50, 5], [5, 5], [5, 50], [0, 50]);
+    const tube: Seg[][] = [rect(0, 0, 40, 40), rev(rect(3, 3, 37, 37))];
+    const { d, rows } = read([
+      raw('액자 앵글', cutOff([angle], 400, [1, 0], [-1, 0])),
+      raw('각관', cutOff(tube, 300, [Math.tan(Math.PI / 6), 0], [0, 0.2])),
+      raw('짧은 각재', cutOff([rect(0, 0, 30, 30)], 100, [1, 0], [-1, 0])),
+      raw('관', cutOff([rev(disc(0, 0, 15)), disc(0, 0, 12)], 200, [1, 0])),
+      raw('봉', cutOff([rev(disc(0, 0, 10))], 200, [1, 0], [-1, 0])),
+      raw('병', (w) => [bottle(w, [[20, 0], [30, 20], [25, 50]])]),
+      raw('다리', (w) => [w.solid(hexa(w, [[0, 0, 0], [40, 0, 0], [0, 40, 0], [40, 40, 0], [8, 8, 90], [32, 8, 90], [8, 32, 90], [32, 32, 90]] as P3[]))]),
+      raw('갈비 토막', (w) => [stacked(w, { at: [[0, 0], [50, 0], [50, 10], [30, 10], [20, 10], [0, 10], [30, 40], [20, 40]], edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [3, 6], [6, 7], [7, 4]], cells: [[[1, 2, 3, 4, 5, 6]], [[-4, 7, 8, 9]]] }, [0, 30, 70, 100], (c, k) => c === 1 && k !== 1)]),
+      raw('거싯', (w) => [extrude(w, [pts([0, 0], [60, 0], [0, 60])], 0, 40)]),
+    ]);
+    const n = (v: number): string => String(Number(v.toFixed(2)));
+    expect(rows.map((r) => r.bodies.map((b) => `${FORM[b.form]} ${sizeText(b, n)}${b.section ? ` · ${n(b.section)}` : ''}${b.ends ? ` · ${b.ends.map((v) => (v === null ? '—' : n(v))).join(' / ')}` : ''}${b.least ? '' : ' ~'}${b.rough ? ' ≈' : ''}`).join())).toEqual([
+      '형재 50 × 50 × 400 · 475 · 45 / 45',
+      `형재 40 × 40 × 308 · 444 · 30 / ${n((Math.atan(0.2) * 180) / Math.PI)}`,
+      '각재 30 × 30 × 100 · 45 / 45 ~',
+      '관 Ø30 / Ø24 × 215 · 45 / 0',
+      '둥근 봉 Ø20 × 220 · 45 / 45 ~',
+      '둥근 봉 Ø53.33 × 50 ~ ≈',
+      '각재 40 × 40 × 90 ~',
+      '덩어리 40 × 50 × 100 ~',
+      '덩어리 40 × 60 × 60 ~',
+    ]);
+    const csv = quoteCsv(d, rows.map((row) => ({ row, cost: priced(row, NO, 1) })), NO, f);
+    expect(csv.slice(1, 5).map((r) => r[csv[0]!.indexOf('끝 각')])).toEqual(['45° / 45°', '30° / 11.31°', '45° / 45°', '45° / 0°']);
   });
 
   it('타원과 스플라인의 길이를 적분값과, 비스듬한 타원이 드는 가장 작은 네모를 두 지름과 견준다', () => {

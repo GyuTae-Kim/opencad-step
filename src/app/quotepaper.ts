@@ -18,7 +18,7 @@ import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import { massText } from './physics';
 import { PLAIN, THIN } from './projectpdf';
-import { type BodyStock, FORM, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS } from './quote';
+import { type BodyStock, endWords, FORM, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS } from './quote';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
@@ -53,6 +53,7 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
     label('소재의 꼴'),
     ...['지름', '안지름', '두께', '소재 가로', '소재 세로', '길이'].map((ko) => u(ko)),
     u('단면적', '²'),
+    label('끝 각'),
     ...(more ? [u('여유를 더한 소재')] : []),
     `${label('소재 무게')} (kg)`,
     `${label('부품 무게')} (kg)`,
@@ -81,6 +82,7 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
       one ? label(FORM[one.form]) : many > 1 ? label(`바디 ${fmtCount(many)}`) : '',
       ...size(one, 0),
       n(one?.section, 2),
+      one ? endWords(one, (v) => f.deg(v)) : '',
       ...(more ? [stockText(r, f.lenNum.bind(f), label, p.margin)] : []),
       cost.stockKg ?? '',
       r.kg ?? '',
@@ -194,7 +196,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     const cells = [type.fold(part, PLAIN, wide[1]! - 2), type.fold(stockText(r, (v) => f.lenNum(v), tr, p.margin), PLAIN, wide[3]! - 5)];
     const notes = [
       ...(r.holes?.length ? [`${tr('구멍')}: ${r.holes.map((x) => holeText(x, f, tr)).join(', ')}`] : []),
-      [...(r.cut && !r.uncut && r.cut.windows ? [tr(`안쪽 윤곽 ${fmtCount(r.cut.windows)}곳 ${f.len(r.cut.inner)}`)] : []), ...remarksOf(r).map(tr), ...cost.lacks.map((x) => `${tr('금액 없음:')} ${tr(LACK[x])}`)].join(' · '),
+      [...r.bodies.flatMap((b) => (b.ends ? [tr(`끝 각 ${endWords(b, (v) => f.deg(v))}`)] : [])), ...(r.cut && !r.uncut && r.cut.windows ? [tr(`안쪽 윤곽 ${fmtCount(r.cut.windows)}곳 ${f.len(r.cut.inner)}`)] : []), ...remarksOf(r).map(tr), ...cost.lacks.map((x) => `${tr('금액 없음:')} ${tr(LACK[x])}`)].join(' · '),
     ].flatMap((s) => (s ? type.fold(s, SMALL, a.w - 14) : []));
     const lines = Math.max(...cells.map((x) => x.length));
     const high = lines * ROW + notes.length * LESS + 2 * AIR;
@@ -234,6 +236,7 @@ export function sumWords(s: ReturnType<typeof sumsOf>, f: Pick<Fmt, 'num'>): { f
 export const LEGEND: readonly string[] = [
   '판은 두께가 너비의 ¼까지인 것이고, 관은 안지름이 바깥지름의 반 이상인 것입니다. 관의 안쪽은 구멍으로 세지 않습니다. 판과 판금의 크기는 가로 × 세로 × 두께이고, 그 밖은 길이가 끝에 옵니다.',
   '「면에 맞춘 크기」라고 적은 것은 비스듬히 놓으면 더 작은 소재에 들어갈 수도 있습니다. 그 밖은 더 작은 같은 꼴의 소재에 들어가지 않습니다.',
+  '비스듬히 자른 것의 길이는 가장 긴 데입니다. 「끝 각」은 직각으로 자른 것이 0°이고, 한 평면으로 자르지 않은 끝은 — 로 적습니다.',
   '판과 판금의 구멍은 자르는 길이에도 들어 있습니다. 구멍의 값과 자르는 길이의 값을 모두 넣으면 둘 다 더합니다.',
 ];
 export const foldNote = (f: Pick<Fmt, 'num'>): string => `판금의 크기와 자르는 길이는 K 값 ${f.num(press.k, 4)}에서 펼친 것입니다. K 값과 직접 넣은 굽힘의 길이는 「판금 전개도…」의 것을 씁니다.`;

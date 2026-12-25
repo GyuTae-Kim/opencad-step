@@ -346,11 +346,27 @@ const JOINS: Record<string, number> = {
   "app/drawset.ts join ', '": 1,
   "app/drawset.ts piece ' · '": 3,
   "app/drawset.ts tmpl ' / '": 1,
+  // 593차: 체결 부품 표 — 볼트와 조인 부품 사이의 화살표, 부품 번호의 나열(수), 한계 칸의 단위, 고른 것의 이름 「조인 볼트 2 → 1, 1 · …」(통째 글이 사전 열쇠), 와셔의 규격과 치수 · 두 지름(수)
+  "app/fastview.ts join ', '": 5,
+  "app/fastview.ts piece ' → '": 1,
+  "app/fastview.ts tmpl ' ('": 1,
+  "app/fastview.ts tmpl ' · '": 1,
+  "app/fastview.ts tmpl ' → '": 1,
+  "app/fastwords.ts tmpl ' / '": 1,
+  "app/fastwords.ts tmpl ' · '": 1,
+  // 593차: 그 PDF와 CSV(조각마다 옮긴 뒤 잇는다) — 까닭의 사이, 부품 번호와 이름의 나열(수 · 파일 글), 머리의 단위, 제목과 한계의 이름
+  "app/fastpaper.ts join ' · '": 2,
+  "app/fastpaper.ts join ', '": 5,
+  "app/fastpaper.ts tmpl ' ('": 3,
+  "app/fastpaper.ts tmpl ' — '": 1,
+  "app/fastpaper.ts tmpl ': '": 1,
+  // 593차: 끼움 표와 체결 부품 표의 틀 — 줄 밑 조각의 사이, 찾는 수 「3 / 12」와 지금 자리 「2 / 4」(수)
+  "app/findgroup.ts piece ' · '": 1,
+  "app/findgroup.ts tmpl ' / '": 2,
   // 591차: 끼움 표 — 줄 밑 치수 조각과 까닭의 사이, 두 부품 사이의 화살표, 한계 칸의 단위, 찾는 수 「3 / 12」 · 지금 자리 「2 / 4」 · 두 지름 「Ø8 / Ø9」(수), 고른 것의 이름(통째 글이 사전 열쇠)
-  "app/fitsview.ts piece ' · '": 2,
   "app/fitsview.ts piece ' → '": 1,
   "app/fitsview.ts tmpl ' ('": 1,
-  "app/fitsview.ts tmpl ' / '": 4,
+  "app/fitsview.ts tmpl ' / '": 2,
   "app/fitsview.ts tmpl ' · '": 1,
   // 591차: 그 PDF(조각마다 옮긴 뒤 잇는다)와 CSV 머리의 단위, 부품 이름과 제품 번호 「이름 (번호)」(파일 글)
   "app/fitspaper.ts join ' · '": 2,
@@ -360,6 +376,8 @@ const JOINS: Record<string, number> = {
   "app/fitspaper.ts tmpl ': '": 1,
   "app/fittable.ts tmpl ' ('": 5,
   // 592차: 가공 견적 — 소재 · 무게 · 금액의 조각 사이, 까닭의 나열, 이름과 제품 번호(파일 글). 종이와 CSV는 조각마다 옮긴 뒤 잇고(값의 이름: 값, 구멍 규격의 나열), 머리의 단위와 값은 괄호로
+  // 593차: 비스듬히 자른 두 끝의 각 「45° / 30°」(수)
+  "app/quote.ts join ' / '": 1,
   "app/quote.ts tmpl ' ('": 1,
   "app/quote.ts tmpl ' / '": 1,
   "app/quotepaper.ts join ' · '": 3,

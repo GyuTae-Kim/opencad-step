@@ -202,10 +202,19 @@ const SITES: Record<string, Site[]> = {
   'src/app/quoteview.ts': [['if (host.doc === d) void host.saveDxf(file);', 1, 'P17']],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
   // 591차: 끼움 표 — 번호를 정하지 못한 거절은 둘째 인자(묶음의 오류 줄)로, 저장 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch. 카메라 옮기기는 P14
-  'src/app/fitsview.ts': [
+  // 593차: 번호 기다리기와 카메라는 나눠 쓰는 틀(findgroup.ts)에, 저장은 표마다. 체결 부품 표도 같은 길
+  'src/app/findgroup.ts': [
     ['void partsFor(d, ids.map(', 1, 'P17'],
     ['void v.flyTo(cameraLooking(cam, look, box,', 1, 'P14'],
+  ],
+  'src/app/fitsview.ts': [
     ["void import('./fitspaper')", 1, 'P17'],
+    ['.catch(again)', 1, 'P17'],
+    ['.then((m) => {', 1, 'P17'],
+    ['void host.saveDxf?.(what', 1, 'P17'],
+  ],
+  'src/app/fastview.ts': [
+    ["void import('./fastpaper')", 1, 'P17'],
     ['.catch(again)', 1, 'P17'],
     ['.then((m) => {', 1, 'P17'],
     ['void host.saveDxf?.(what', 1, 'P17'],
