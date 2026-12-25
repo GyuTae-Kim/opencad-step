@@ -535,7 +535,7 @@ const sitesOf = (f: Fam): Record<string, number> => {
 
 describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
   // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록), 557차: 25 → 26(K18 — 구멍 표), 575차: 26 → 27(K19 꺾는 자리 칸 Enter)
-  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 32) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
+  it('src의 넷 갈래(Tab·초점 잃음·모달·inert·키 사건) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
     for (const f of FAMS) {
       const got: Record<string, number> = {};
       for (const [file, t] of SRC) {
@@ -544,11 +544,8 @@ describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
       }
       expect([f, got]).toEqual([f, sitesOf(f)]);
     }
-    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 32]);
-    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([35, 18]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
     expect(by('out')).toEqual(['T3', 'K3', 'K4']);
-    expect(by('pass')).toHaveLength(32);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
   });
 

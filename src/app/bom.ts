@@ -152,6 +152,9 @@ export interface KindRow {
   kg: number | null;
   rough: boolean;
   picked: boolean;
+  /** 592차: 밀도(kg/m³ — 모르면 null)와 하나의 겉넓이(장면 단위², 그려진 면이 없으면 null) */
+  rho: number | null;
+  area: number | null;
   count: number;
   /** 형상이 그려진 자리마다의 그물들과 그 자리의 세계 변환 */
   places: { ids: string[]; matrix?: number[] }[];
@@ -170,6 +173,8 @@ export function kindRows(d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'dens
       kg: phys?.closed && rho && Number.isFinite(mm) ? rho * phys.volume * (mm / 1000) ** 3 : null,
       rough: !!phys?.closed && !phys.exact,
       picked: !n.props?.density,
+      rho: rho ?? null,
+      area: phys && phys.closed + phys.open ? phys.area : null,
       count: places.length,
       places: places.flatMap((x) => (x.meshIds.length ? [{ ids: x.meshIds, ...(x.matrix ? { matrix: x.matrix } : {}) }] : [])),
       files,

@@ -144,7 +144,8 @@ function sidesOf({ positions: P, indices: I, triStart, kinds, edges: E, segStart
   return { pts, face, dir, tri, ends, uses, pid };
 }
 
-export function readSheet(s: SheetShape): SheetResult {
+/** 592차: level이면 굽힌 곳이 없는 판도 윤곽까지 읽는다(가공 견적의 자르는 길이). 아니면 까닭 flat에서 그친다 */
+export function readSheet(s: SheetShape, level = false): SheetResult {
   const { positions: P, indices: I, triStart, params: fp, edges: E, segStart: S, mm } = s;
   const nf = s.kinds.length;
   const ne = s.edgeKinds.length;
@@ -333,7 +334,7 @@ export function readSheet(s: SheetShape): SheetResult {
     // 접하지 않고 만난 두 조각: 맞붙거나 각지게 꺾인 판
     for (const [n, g] of regions.entries()) for (const f of g.faces) for (const i of own.get(f) ?? []) if (of[face[i ^ 1]!]! >= 0 && of[face[i ^ 1]!] !== n && !links.has(i)) return 'sharp';
     // 굽힘이 없으면 윤곽까지 이을 것도 없다(구멍이 만 개인 판)
-    if (!regions.some((g) => g.bend)) return { regions, of, joins: [], loops: [], areas: [] };
+    if (!level && !regions.some((g) => g.bend)) return { regions, of, joins: [], loops: [], areas: [] };
     for (const [n, g] of regions.entries()) {
       if (g.bend && !unroll(g)) return 'closed';
       const bits = g.faces.flatMap((f) => (own.get(f) ?? []).flatMap((i) => (of[face[i ^ 1]!] === n ? [] : bitsOf(g, n, i, links.get(i) ?? -1))));
@@ -652,6 +653,33 @@ export function readSheet(s: SheetShape): SheetResult {
   };
   const [inA, inB] = [inside(A, outA), inside(B, outB)];
   const swap = new Map<Bit[], Seg[]>();
+  /** 살갗의 모서리에서 내려가는 벽이 판에 수직인지(3°까지). 식을 모르는 곡면은 판에 비춘 넓이가 없는지로 */
+  const steep = (g: Region, side: number): boolean => {
+    const f = face[side ^ 1]!;
+    const k = kind(f);
+    if (k === 'plane') return Math.abs(dot(axis(f), g.a)) < 0.05;
+    if (k === 'cylinder' || k === 'cone') return apart(axis(f), g.a) < 0.05 && (k === 'cylinder' || Math.abs(Math.tan(fp[f * 8 + 1]!)) < 0.05);
+    if (k === 'torus' || k === 'sphere') return false;
+    let flat2 = 0;
+    for (let q = triStart[f]! * 3; q < triStart[f + 1]! * 3; q += 3) flat2 += dot(cross(sub(corner(q + 1), corner(q)), sub(corner(q + 2), corner(q))), g.a);
+    return Math.abs(flat2) < 0.05 * area2[f]!;
+  };
+  /** 조각마다, 판에 수직인 오목한 원기둥들의 자리와 반지름(가로 자리의 차례) */
+  const bores = new Map<Region, { c: P2; r: number }[]>();
+  /** 조각 g의 점 c를 지나는 가장 가는 구멍 벽의 반지름 */
+  const narrowest = (g: Region, c: P2): number => {
+    let list = bores.get(g);
+    if (!list) bores.set(g, (list = cylinders.filter((f) => signOf(f) < 0 && apart(axis(f), g.a) < SMOOTH).map((f) => ({ c: planar(g, base(f)), r: fp[f * 8]! })).sort((p, q) => p.c[0] - q.c[0])));
+    let [lo, hi] = [0, list.length];
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (list[m]!.c[0] < c[0] - slack) lo = m + 1;
+      else hi = m;
+    }
+    let least = Infinity;
+    for (; lo < list.length && list[lo]!.c[0] <= c[0] + slack; lo++) if (Math.abs(list[lo]!.c[1] - c[1]) <= slack) least = Math.min(least, list[lo]!.r);
+    return least;
+  };
   const taken = new Set<number>();
   for (const [i, g] of A.regions.entries()) {
     if (g.bend) continue;
@@ -673,6 +701,8 @@ export function readSheet(s: SheetShape): SheetResult {
       const wide = gapOf(bp, bq);
       loose = Math.max(loose, wide);
       if (wide > slim || Math.abs(sum(p) + sum(q)) > slim * around(bp)) return no(wide > 1.5 * t ? 'thick' : 'edge');
+      // 양쪽을 똑같이 모따기하거나 둥글린 가장자리: 두 겉면의 윤곽은 같지만 판은 그보다 크다
+      if (A.loops[outA]!.some((b) => b.on === i && !steep(g, b.side))) return no('edge');
     }
     const theirs = (inB.get(j) ?? []).map((l) => ({ l, segs: across(g, h, l), box: [] as number[], used: false }));
     for (const x of theirs) x.box = boxOf(x.segs);
@@ -696,8 +726,14 @@ export function readSheet(s: SheetShape): SheetResult {
         const equal = gapOf(b, x.box) <= slim && Math.abs(sum(segs) + sum(x.segs)) <= slim * around(b);
         if (!equal && !(whole(segs) && whole(x.segs))) continue;
         x.used = found = true;
-        // 접시 자리 · 카운터보어: 뚫는 것은 작은 쪽이다
-        if (!equal) swap.set(l, around(x.box) < around(b) ? x.segs.map(flip).reverse() : segs);
+        // 접시 자리 · 카운터보어: 뚫는 것은 작은 쪽이다. 양쪽에 접시 자리가 있으면 그 안의 원기둥 벽이 더 작다
+        const least = equal || around(x.box) >= around(b) ? segs : x.segs.map(flip).reverse();
+        const [c] = segs;
+        const r = c?.kind === 'conic' && whole(segs) ? Math.min(around(b), around(x.box)) / 8 : 0;
+        const bore = r && c?.kind === 'conic' ? narrowest(g, c.c) : Infinity;
+        if (bore < r - slack) swap.set(l, least.map((s): Seg => (s.kind === 'conic' ? { ...s, u: [(s.u[0] * bore) / r, (s.u[1] * bore) / r], v: [(s.v[0] * bore) / r, (s.v[1] * bore) / r] } : s)));
+        else if (!equal) swap.set(l, least);
+        else if (l.some((q) => !steep(g, q.side))) return no('edge');
       }
       if (!found) return no('thick');
     }

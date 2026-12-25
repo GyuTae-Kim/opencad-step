@@ -1452,6 +1452,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 589차 +1: 이어진 치수를 적는 자리까지 반올림해 정수로(글은 Fmt.num이 만든다)
       // 591차: 끼움 표 CSV의 값(표 프로그램이 읽는 수 — 언어 꼴이 아니다)
       'fittable.ts': 2,
+      // 592차: 가공 견적 CSV의 값(같은 뜻)
+      'quotepaper.ts': 2,
       // 590차: 그 셈을 flatjob.ts로 나눴다
       'flatjob.ts': 3,
       'flatview.ts': 3,

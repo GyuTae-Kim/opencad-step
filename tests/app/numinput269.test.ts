@@ -41,7 +41,7 @@ const SRC: [file: string, code: string][] = tsFiles('src').map((f) => [f, codeOf
 
 /** 숫자 칸 자리(269차 표 — 칸 셋·막대 둘): type=number 셋(단면·밀도·575차 꺾는 자리), range 둘(분해·단면), 글 칸 하나(분해 거리), 거리 글 읽기 정의 하나·부르는 곳 하나 */
 const SITES: [name: string, re: RegExp, want: Record<string, number>][] = [
-  ["type: 'number'", /type: 'number'/g, { 'src/app/cutlist.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/flatview.ts': 1, 'src/app/propsview.ts': 1, 'src/app/sectionbar.ts': 1 }],
+  ["type: 'number'", /type: 'number'/g, { 'src/app/cutlist.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/flatview.ts': 1, 'src/app/propsview.ts': 1, 'src/app/quoteview.ts': 1, 'src/app/sectionbar.ts': 1 }],
   ["type: 'range'", /type: 'range'/g, { 'src/app/app.ts': 1, 'src/app/sectionbar.ts': 1 }],
   ["type: 'text'", /type: 'text'/g, { 'src/app/explodebar.ts': 1, 'src/app/stepview.ts': 1 }],
   ['parseTypedLengths(', /parseTypedLengths\(/g, { 'src/app/explodetool.ts': 1, 'src/app/explodetweak.ts': 1 }],

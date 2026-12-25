@@ -43,6 +43,8 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/flatview.ts input[number]', 'revert', '판금 전개도의 K 값 · 펼친 길이 · 공제값 — 받지 않는 수는 까닭 글(role=alert)로 알리고 보이던 값으로 되돌림, 비우면 K로(588차)'],
   ['src/app/fitsview.ts input.dlg-input[number]', 'error', '끼움 표의 한계 셋 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
   ['src/app/fitsview.ts input[checkbox]', 'none', '한계를 벗어난 것만 보기(켬·끔, 591차)'],
+  ['src/app/quoteview.ts input.dlg-input[number]', 'error', '가공 견적의 값 다섯과 여유 — 음수와 읽지 못한 글은 까닭 글(role=alert)로 알리고 앞의 값을 그대로 씀, 비우면 값 없음(592차)'],
+  ['src/app/quoteview.ts input[checkbox]', 'none', '견적에 넣을 부품(켬·끔, 592차)'],
   ['src/app/drawset.ts input[checkbox]', 'none', '부품 도면 한 벌에 넣을 부품(켬·끔, 590차)'],
   ['src/app/drawset.ts input.dlg-input[search]', 'any', '부품 도면 한 벌의 부품 찾기 — 어떤 글도 받음(맞는 것이 없으면 「찾는 이름의 부품이 없습니다.」, 590차)'],
   ['src/app/cutlist.ts select[select]', 'none', '단면마다 온단면 · 반단면(목록 안 값만 — 대칭이 아니라 그릴 수 없는 것을 고르면 앞의 값으로 되돌리고 까닭 글, 578차)'],
@@ -109,8 +111,8 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     }
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
-    // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'any', 'any']);
+    // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸, 592차 가공 견적의 값 칸)
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'error', 'error', 'any', 'any', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

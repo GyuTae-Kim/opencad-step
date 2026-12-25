@@ -183,7 +183,10 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 588차: 판금 알아보기 — 윤곽을 한 바퀴 도는 줄(토막 수로 끝을 둠)과 구멍 짝을 반씩 좁혀 찾는 줄
       // 591차: 같은 축의 벽을 한 묶음으로 잇는 뿌리 찾기
       'src/app/fits.ts': 1,
-      'src/app/sheetmetal.ts': 2,
+      // 592차: 양쪽 접시 구멍의 가운데 벽을 반씩 좁혀 찾는 줄
+      'src/app/sheetmetal.ts': 3,
+      // 592차: 볼록 껍질에서 오목한 점을 빼는 줄(점의 수로 끝을 둠)
+      'src/app/stock.ts': 1,
       'src/scene.ts': 1,
       'src/structure.ts': 1,
       'src/surfaces.ts': 1,

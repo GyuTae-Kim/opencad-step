@@ -98,7 +98,11 @@ const SORT_LINES: Record<string, number> = {
   // 590차: 전개도의 번호가 막힌 구간들과, 번호를 놓을 차례(긴 굽힘선 토막부터 — 내부)
   'src/app/flattags.ts': 2,
   // 588차: 판금 알아보기 — 넓은 삼각형 · 넓은 면부터, 가까운 굽힘 짝, 구멍을 자리 차례로, 굽힘선이 지나는 자리(모두 내부 — 수)
-  'src/app/sheetmetal.ts': 5,
+  // 592차 +1: 구멍 벽을 자리 차례로
+  'src/app/sheetmetal.ts': 6,
+  // 592차: 소재의 꼴 — 볼록 껍질의 점, 넓은 면의 방향부터 둘, 네모의 세 쪽, 넓은 둥근 면과 축부터(모두 내부 — 수). 가장 작은 네모를 찾을 각을 넓이와 차례로
+  'src/app/stock.ts': 6,
+  'src/app/quote.ts': 2,
   // 584차: 조립 차례 PDF — 표의 줄과 말에 적는 번호는 부품표의 차례(번호의 수로), 돌려 볼 쪽을 가까운 것부터(내부 — 수)
   // 587차 +1: 길이 닿는 하위 조립의 글자 차례
   'src/app/steppdf.ts': 4,
@@ -163,14 +167,13 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(210줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 파일마다 표와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(210);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

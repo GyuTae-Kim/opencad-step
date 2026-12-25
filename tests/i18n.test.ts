@@ -143,6 +143,10 @@ describe('language URLs and UI presentation', () => {
       ['단면 성질', 'ja', /断面特性/, null],
       ['단면 성질', 'de', /Querschnittswerte/, null],
       ['단면 성질', 'zh-CN', /截面特性/, null],
+      ['단면적', 'en', /[Cc]ross-section/, null],
+      ['단면적', 'ja', /断面積/, null],
+      ['단면적', 'de', /Querschnitt/, null],
+      ['단면적', 'zh-CN', /截面积/, null],
       ['단면 2차 모멘트', 'en', /[Ss]econd moments? of area/, null],
       ['단면 2차 모멘트', 'ja', /断面二次モーメント/, null],
       ['단면 2차 모멘트', 'de', /trägheitsmoment/, /Massenträgheit/],
@@ -176,7 +180,8 @@ describe('language URLs and UI presentation', () => {
       // 「Triangulating curved surfaces」, 끝 알림만 「Re-tessellated」였다)
       ['삼각화', 'en', /[Tt]riangul/, /[Tt]essellat/],
     ];
-    const STRENGTH = /단면 (?:성질|계수|(?:2차|상승) 모멘트)|단면의 축|^도심\(단면|축은 단면에서|^비틀림 상수/;
+    // 592차: 형재의 단면적도 재료의 단면이다
+    const STRENGTH = /^단면적|단면 (?:성질|계수|(?:2차|상승) 모멘트)|단면의 축|^도심\(단면|축은 단면에서|^비틀림 상수/;
     for (const [term, lang, need, ban] of rules)
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {

@@ -57,13 +57,15 @@ const WIDGETS: [id: string, file: string, what: string, kind: string, text: stri
   ['V8', 'src/app/compareview.ts', '앞 판과 견주기의 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「앞 판과 견주기」 — 따로 둔 값 글 없음'],
   ['V12', 'src/app/drawset.ts', '부품 도면을 그리는 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「부품 도면을 그리는 중」, 옆에 그린 수와 남은 시간의 글(590차)'],
   ['V13', 'src/app/fitsview.ts', '끼움 표의 한계 셋', 'number step any', '감싼 라벨이 이름과 단위를 품음(591차)'],
+  ['V14', 'src/app/quoteview.ts', '가공 견적의 소재를 찾는 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「소재와 가공을 찾는 중」, 위에 하는 일의 글(592차)'],
+  ['V15', 'src/app/quoteview.ts', '가공 견적의 값 다섯과 여유', 'number step any', '감싼 라벨이 이름과 단위를 품음(592차)'],
   ['V11', 'src/app/flatview.ts', '판금 전개도의 K 값 · 펼친 길이 · 공제값', 'number step any', '감싼 라벨이나 aria-label이 이름, 단위는 열 머리(588차)'],
   ['V10', 'src/app/cutlist.ts', '이은 단면의 꺾는 자리', 'number step any', '감싼 라벨이 이름과 단위를 품음'],
   ['V9', 'src/app/compareview.ts', '차이 보고서를 만드는 진행', 'progress 0~줄 수(브라우저가 백분율로 읽음)', '이름 「차이 보고서를 만드는 중」 — 따로 둔 값 글 없음'],
 ];
 
 describe('342차 값 위젯 표(소스 글)', () => {
-  it('src의 값 위젯 자리 13이 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
+  it('src의 값 위젯 자리 15가 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
     const count = (re: RegExp): Record<string, number> =>
       Object.fromEntries(
         tsFiles('src').flatMap((f) => {
