@@ -514,7 +514,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     set(1, '');
     expect([shown(), about.hidden]).toEqual([['그림', '용지', '축척'], false]);
     await run(save);
-    expect([saves.at(-1), texts().at(-1)]).toEqual(['a-assembly-steps.pdf', expect.stringMatching(/^조립 차례를 PDF로 저장했습니다: 용지 A4\(\d+ × \d+ mm\) · 단계 1개 · 모두 2쪽 · 부품 2개\. 파일에는 조립 차례가 없어/)]);
+    expect([saves.at(-1), texts().at(-1)]).toEqual(['a-assembly-steps.pdf', expect.stringMatching(/^조립 차례를 PDF로 저장했습니다: 용지 A4 · 단계 1개 · 모두 2쪽 · 부품 2개\. 파일에 조립 차례가 없어/)]);
     expect((await read()).pages.map((p) => p.marks.flatMap((m) => (isText(m) && /^(Step|Parts)/.test(m.text) ? [m.text] : [])))).toEqual([['Step 1 of 1', 'Parts for this step'], ['Parts list']]);
     // 부품이 하나만 보이면 고를 수 없고, 골라 두었으면 지금 보는 방향으로 돌아온다
     app.setItemsVisible([id(1)], false);

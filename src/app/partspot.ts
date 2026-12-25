@@ -7,6 +7,8 @@
  * - 칸은 화면 삼각형으로 어림한 것이라, 점마다 면의 식으로 다시 보아(project.ts sure) 다른 부품이 앞에 있을 수 있는 것은 버린다. 남는 점이 없으면 다음 그림을 본다
  * - 그림에서 보이지 않거나 실금만큼만 보이는 부품은 함께 넣은 단면도에서 찾는다. 칸에 걸리지 않게 얇은 것은 잘린 윤곽이나 제 상자를 따로 나눠 본다. 거기에도 없으면 번호를 놓지 않는다
  *
+ * 585차: 조립 차례의 쪽(few)은 이번에 끼울 것만 가리키므로 그 부품들이 놓인 창만 셈한다. 부품이 덮은 칸의 답은 그 둘레 한 칸까지만 보면 정해진다: 끝의 칸은 어디서 돌아온 거리보다도 가깝다(half)
+ *
  * 일의 양: 그림마다 (삼각형이 지나는 칸 + 칸의 수)이고, 칸에 걸리지 않은 얇은 부품만 제 상자를 따로 나눠 본다
  */
 import type { Band } from './cutbend';
@@ -58,15 +60,22 @@ interface Survey {
   dx: number;
   dy: number;
   seen: Map<number, Seen>;
+  grids: Grid[];
+}
+/** 셈한 창 하나: 온 그림의 칸 (i0, j0)부터 w × h칸. own은 부품, z는 그 깊이, who는 놓인 자리, room은 둘레에 다른 것이 없는 거리 */
+interface Grid {
+  i0: number;
+  j0: number;
+  w: number;
+  h: number;
   own: Int32Array;
-  /** 칸마다 놓인 자리(없으면 -1) */
-  who: Int32Array;
   z: Float64Array;
+  who: Int32Array;
   room: Float32Array;
 }
 
 /** 부품 종류마다의 자리(없으면 null). kinds는 종류마다 놓인 자리들의 부품 번호, base는 자르지 않은 그림(또는 단면도 하나)의 수 */
-export function findSpots(scenes: readonly (Scene | null)[], base: number, kinds: readonly (readonly (readonly number[])[])[], total: number): (Spot | null)[] {
+export function findSpots(scenes: readonly (Scene | null)[], base: number, kinds: readonly (readonly (readonly number[])[])[], total: number, few = false): (Spot | null)[] {
   /** 부품 → 놓인 자리, 놓인 자리 → 종류 */
   const place = new Int32Array(total).fill(-1);
   const kindOf: number[] = [];
@@ -76,7 +85,7 @@ export function findSpots(scenes: readonly (Scene | null)[], base: number, kinds
       kindOf.push(k);
     }
   });
-  const surveys = scenes.map((s) => s && survey(s, place, kindOf));
+  const surveys = scenes.map((s) => s && survey(s, place, kindOf, few));
   const eyeAt = (s: Scene, [x, y]: P2): Front => (s.eyes.find(({ band }) => !band || ((band.k ? y : x) >= band.lo && (band.k ? y : x) < band.hi)) ?? s.eyes[0]!).front;
   return kinds.map((places, k) => {
     /** 본 그림들: 제대로 보이는 그림, 단면도, 겨우 보이는 그림, 단면도 */
@@ -93,13 +102,16 @@ export function findSpots(scenes: readonly (Scene | null)[], base: number, kinds
       const s = scenes[view]!;
       const sure = (cells: readonly number[]): Spot['at'] =>
         cells.flatMap((c) => {
-          const p: P2 = [s.box[0]! + ((c % v.nx) + 0.5) * v.dx, s.box[1]! + (Math.floor(c / v.nx) + 0.5) * v.dy];
-          return eyeAt(s, p).sure(p[0], p[1], v.own[c]!, v.z[c]!) ? [{ p, clear: v.room[c]! }] : [];
+          const [i, j] = [c % v.nx, Math.floor(c / v.nx)];
+          const g = v.grids.find((x) => i >= x.i0 && i < x.i0 + x.w && j >= x.j0 && j < x.j0 + x.h)!;
+          const q = (j - g.j0) * g.w + i - g.i0;
+          const p: P2 = [s.box[0]! + (i + 0.5) * v.dx, s.box[1]! + (j + 0.5) * v.dy];
+          return eyeAt(s, p).sure(p[0], p[1], g.own[q]!, g.z[q]!) ? [{ p, clear: g.room[q]! }] : [];
         });
       let at = sure(seen.cells);
       if (!at.length) {
         // 다른 부품의 면과 꼭 겹친 데(파고든 부품들)만 골랐으면, 보이는 데 전체에서 고르게
-        const all = Array.from(v.who.keys()).filter((c) => v.who[c]! >= 0 && kindOf[v.who[c]!] === k);
+        const all = v.grids.flatMap(({ i0, j0, w, who }) => Array.from(who.keys()).filter((c) => who[c]! >= 0 && kindOf[who[c]!] === k).map((c) => (j0 + Math.floor(c / w)) * v.nx + i0 + (c % w))).sort((a, b) => a - b);
         at = sure(all.filter((_, i) => i % Math.ceil(all.length / RETRY) === 0));
       }
       if (at.length) return { view, at };
@@ -139,67 +151,90 @@ export function findSpots(scenes: readonly (Scene | null)[], base: number, kinds
   });
 }
 
-/** 그림을 칸으로 나눠 종류마다 가장 넓게 보이는 자리의 넓이와, 가리켜 볼 칸들을 고른다 */
-function survey({ box, lines, eyes }: Scene, place: Int32Array, kindOf: readonly number[]): Survey | null {
+/** 그림을 칸으로 나눠 종류마다 가장 넓게 보이는 자리의 넓이와, 가리켜 볼 칸들을 고른다. few면 부품이 놓인 창들만 셈한다 */
+function survey({ box, lines, eyes }: Scene, place: Int32Array, kindOf: readonly number[], few: boolean): Survey | null {
   const [w, h] = [box[2]! - box[0]!, box[3]! - box[1]!];
   if (!(w > 0 && h > 0 && eyes.length)) return null;
   const long = Math.max(w, h);
   const [nx, ny] = [w, h].map((v) => Math.max(LEAST, Math.ceil((v / long) * FINE))) as [number, number];
   const [dx, dy] = [w / nx, h / ny];
-  const [first, ...rest] = eyes.map(({ front, band }) => ({ ...front.scan(box, nx, ny), band }));
-  const { own, z } = first!;
-  /** 어느 눈이 맡은 칸인지: 맡은 구간이 갈리는 데는 경계다 */
-  const eye = new Uint8Array(nx * ny);
-  if (first!.band)
-    for (let c = 0; c < own.length; c++) {
-      const v = first!.band.k ? box[1]! + (Math.floor(c / nx) + 0.5) * dy : box[0]! + ((c % nx) + 0.5) * dx;
-      rest.forEach((r, i) => {
-        if (v >= r.band!.lo && v < r.band!.hi) [own[c], z[c], eye[c]] = [r.own[c]!, r.z[c]!, i + 1];
-      });
-    }
-  const who = own.map((id) => (id < 0 ? -1 : place[id]!));
-  // ── 다른 부품이나 보이는 선까지의 거리 ──
-  const room = new Float32Array(nx * ny).fill(Infinity);
   const [half, diag] = [Math.min(dx, dy) / 2, Math.hypot(dx, dy)];
-  for (let j = 0; j < ny; j++)
-    for (let i = 0; i < nx; i++) {
-      const c = j * nx + i;
-      const edge = !i || !j || i === nx - 1 || j === ny - 1;
-      if (edge || who[c] !== who[c - 1] || who[c] !== who[c + 1] || who[c] !== who[c - nx] || who[c] !== who[c + nx] || eye[c] !== eye[c - 1] || eye[c] !== eye[c - nx]) room[c] = half;
-    }
-  for (const s of lines) {
-    const pts = trail(s, long / FINE);
-    for (let q = 1; q < pts.length; q++) {
-      const [a, b] = [pts[q - 1]!, pts[q]!].map((p): P2 => [(p[0] - box[0]!) / dx, (p[1] - box[1]!) / dy]) as [P2, P2];
-      const n = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) * 2));
-      for (let k = 0; k <= n; k++) {
-        const [i, j] = [Math.floor(a[0] + ((b[0] - a[0]) * k) / n), Math.floor(a[1] + ((b[1] - a[1]) * k) / n)];
-        if (i >= 0 && j >= 0 && i < nx && j < ny) room[j * nx + i] = 0;
+  /** 보이는 선들을 칸의 좌표로 나눈 점들과 그 상자 */
+  const paths = lines.map((s) => {
+    const at = trail(s, long / FINE).map((p): P2 => [(p[0] - box[0]!) / dx, (p[1] - box[1]!) / dy]);
+    return { at, box: at.reduce((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]) };
+  });
+  const parts = Array.from(place.keys()).filter((id) => place[id]! >= 0);
+  const wins = few ? windows(parts.flatMap((id) => {
+    const b = eyes[0]!.front.reach(id);
+    // 부품이 덮는 칸들과 그 둘레 한 칸
+    return b ? [[0, 1, 2, 3].map((k) => (k < 2 ? Math.max(0, Math.floor((b[k]! - box[k]!) / [dx, dy][k]! - 0.5) - 1) : Math.min([nx, ny][k - 2]!, Math.ceil((b[k]! - box[k - 2]!) / [dx, dy][k - 2]! - 0.5) + 2)))] : [];
+  }), nx * ny) : null;
+  const grids = (wins ?? [[0, 0, nx, ny]]).map(([i0, j0, i1, j1]): Grid => {
+    const [first, ...rest] = eyes.map(({ front, band }) => ({ ...front.scan(box, nx, ny, [i0!, j0!, i1!, j1!]), band }));
+    const { own, z } = first!;
+    /** 어느 눈이 맡은 칸인지: 맡은 구간이 갈리는 데는 경계다 */
+    const eye = new Uint8Array(own.length);
+    if (first!.band)
+      for (let c = 0; c < own.length; c++) {
+        const v = first!.band.k ? box[1]! + (Math.floor(c / nx) + 0.5) * dy : box[0]! + ((c % nx) + 0.5) * dx;
+        rest.forEach((r, i) => {
+          if (v >= r.band!.lo && v < r.band!.hi) [own[c], z[c], eye[c]] = [r.own[c]!, r.z[c]!, i + 1];
+        });
+      }
+    const who = own.map((id) => (id < 0 ? -1 : place[id]!));
+    return { i0: i0!, j0: j0!, w: i1! - i0!, h: j1! - j0!, own, z, who, room: roomOf(who, eye, [i0!, j0!, i1!, j1!]) };
+  });
+  // ── 다른 부품이나 보이는 선까지의 거리 ──
+  function roomOf(who: Int32Array, eye: Uint8Array, [i0, j0, i1, j1]: readonly [number, number, number, number]): Float32Array {
+    const [w, h] = [i1 - i0, j1 - j0];
+    const room = new Float32Array(w * h).fill(Infinity);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const c = j * w + i;
+        const p = who[c];
+        // 창의 끝은 그림의 끝이 아니다: 그 너머는 보지 않는다
+        if (i ? p !== who[c - 1] || eye[c] !== eye[c - 1] : !i0) room[c] = half;
+        else if (j ? p !== who[c - w] || eye[c] !== eye[c - w] : !j0) room[c] = half;
+        else if (i < w - 1 ? p !== who[c + 1] : i1 === nx) room[c] = half;
+        else if (j < h - 1 ? p !== who[c + w] : j1 === ny) room[c] = half;
+      }
+    for (const pts of paths) {
+      if (pts.box[2]! < i0 || pts.box[0]! > i1 || pts.box[3]! < j0 || pts.box[1]! > j1) continue;
+      for (let q = 1; q < pts.at.length; q++) {
+        const [a, b] = [pts.at[q - 1]!, pts.at[q]!];
+        const n = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) * 2));
+        for (let k = 0; k <= n; k++) {
+          const i = Math.floor(a[0] + ((b[0] - a[0]) * k) / n);
+          const j = Math.floor(a[1] + ((b[1] - a[1]) * k) / n);
+          if (i >= i0 && j >= j0 && i < i1 && j < j1) room[(j - j0) * w + i - i0] = 0;
+        }
       }
     }
+    const relax = (c: number, o: number, d: number): void => {
+      if (room[o]! + d < room[c]!) room[c] = room[o]! + d;
+    };
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const c = j * w + i;
+        if (i) relax(c, c - 1, dx);
+        if (j) relax(c, c - w, dy);
+        if (i && j) relax(c, c - w - 1, diag);
+        if (j && i < w - 1) relax(c, c - w + 1, diag);
+      }
+    for (let j = h - 1; j >= 0; j--)
+      for (let i = w - 1; i >= 0; i--) {
+        const c = j * w + i;
+        if (i < w - 1) relax(c, c + 1, dx);
+        if (j < h - 1) relax(c, c + w, dy);
+        if (i < w - 1 && j < h - 1) relax(c, c + w + 1, diag);
+        if (j < h - 1 && i) relax(c, c + w - 1, diag);
+      }
+    return room;
   }
-  const relax = (c: number, o: number, d: number): void => {
-    if (room[o]! + d < room[c]!) room[c] = room[o]! + d;
-  };
-  for (let j = 0; j < ny; j++)
-    for (let i = 0; i < nx; i++) {
-      const c = j * nx + i;
-      if (i) relax(c, c - 1, dx);
-      if (j) relax(c, c - nx, dy);
-      if (i && j) relax(c, c - nx - 1, diag);
-      if (j && i < nx - 1) relax(c, c - nx + 1, diag);
-    }
-  for (let j = ny - 1; j >= 0; j--)
-    for (let i = nx - 1; i >= 0; i--) {
-      const c = j * nx + i;
-      if (i < nx - 1) relax(c, c + 1, dx);
-      if (j < ny - 1) relax(c, c + nx, dy);
-      if (i < nx - 1 && j < ny - 1) relax(c, c + nx + 1, diag);
-      if (j < ny - 1 && i) relax(c, c + nx - 1, diag);
-    }
   // ── 종류마다 ──
   const count = new Uint32Array(kindOf.length);
-  for (const p of who) if (p >= 0) count[p]!++;
+  for (const { who } of grids) for (const p of who) if (p >= 0) count[p]!++;
   const seen = new Map<number, Seen>();
   count.forEach((n, p) => {
     if (!n) return;
@@ -218,33 +253,57 @@ function survey({ box, lines, eyes }: Scene, place: Int32Array, kindOf: readonly
     s.cells = new Array<number>(WAYS + 1).fill(-1);
     far.set(s, new Float64Array(WAYS).fill(-Infinity));
   }
-  for (let c = 0; c < who.length; c++) {
-    const s = who[c]! < 0 ? null : useful[who[c]!]!;
-    if (s && (room[c]! > s.clear || s.cells[WAYS]! < 0)) [s.clear, s.cells[WAYS]] = [room[c]!, c];
-  }
-  /** 안쪽인 칸이면 그 종류 */
-  const inner = (c: number): Seen | null => {
-    const s = who[c]! < 0 ? null : useful[who[c]!]!;
-    return s && room[c]! >= Math.min(INNER * s.clear, ENOUGH * long) ? s : null;
-  };
+  // 창이 여럿이어도 고르는 칸은 온 그림을 왼쪽 아래부터 훑은 것과 같다: 값이 같으면 앞의 칸
+  for (const { i0, j0, w, who, room } of grids)
+    for (let c = 0; c < who.length; c++) {
+      const s = who[c]! < 0 ? null : useful[who[c]!]!;
+      if (!s || room[c]! < s.clear) continue;
+      const at = (j0 + Math.floor(c / w)) * nx + i0 + (c % w);
+      if (room[c]! > s.clear || s.cells[WAYS]! < 0 || at < s.cells[WAYS]!) [s.clear, s.cells[WAYS]] = [room[c]!, at];
+    }
   const reach = (s: Seen, i: number, j: number): void => {
     const best = far.get(s)!;
+    const at = j * nx + i;
     for (let k = 0; k < WAYS; k++) {
       const v = i * dx * WAY[k]![0] + j * dy * WAY[k]![1];
-      if (v > best[k]!) [best[k], s.cells[k]] = [v, j * nx + i];
+      if (v > best[k]! || (v === best[k]! && at < s.cells[k]!)) [best[k], s.cells[k]] = [v, at];
     }
   };
   // 가로로 이어진 칸들 가운데 어느 방향으로든 가장 먼 것은 두 끝의 하나다
-  for (let j = 0; j < ny; j++) {
-    let was: Seen | null = null;
-    for (let i = 0; i <= nx; i++) {
-      const s = i < nx ? inner(j * nx + i) : null;
-      if (s === was) continue;
-      if (was) reach(was, i - 1, j);
-      if (s) reach(s, i, j);
-      was = s;
+  for (const { i0, j0, w, h, who, room } of grids) {
+    /** 안쪽인 칸이면 그 종류 */
+    const inner = (c: number): Seen | null => {
+      const s = who[c]! < 0 ? null : useful[who[c]!]!;
+      return s && room[c]! >= Math.min(INNER * s.clear, ENOUGH * long) ? s : null;
+    };
+    for (let j = 0; j < h; j++) {
+      let was: Seen | null = null;
+      for (let i = 0; i <= w; i++) {
+        const s = i < w ? inner(j * w + i) : null;
+        if (s === was) continue;
+        if (was) reach(was, i0 + i - 1, j0 + j);
+        if (s) reach(s, i0 + i, j0 + j);
+        was = s;
+      }
     }
   }
   for (const s of seen.values()) s.cells = [...new Set(s.cells)].filter((c) => c >= 0);
-  return { nx, ny, dx, dy, seen, own, who, z, room };
+  return { nx, ny, dx, dy, seen, grids };
+}
+/** 겹치거나 맞닿은 창을 하나로 이은 것. 모두 더한 넓이가 그림의 반을 넘으면 나눠 볼 것이 없다(null) */
+function windows(list: number[][], whole: number): number[][] | null {
+  const out: number[][] = [];
+  for (let b of list) {
+    // 그림의 상자 밖에 놓인 것은 보이지 않는다
+    if (!(b[2]! > b[0]! && b[3]! > b[1]!)) continue;
+    for (let i = 0; i < out.length; i++) {
+      const o = out[i]!;
+      if (o[0]! > b[2]! || o[2]! < b[0]! || o[1]! > b[3]! || o[3]! < b[1]!) continue;
+      b = [Math.min(o[0]!, b[0]!), Math.min(o[1]!, b[1]!), Math.max(o[2]!, b[2]!), Math.max(o[3]!, b[3]!)];
+      out.splice(i, 1);
+      i = -1;
+    }
+    out.push(b);
+  }
+  return out.length && out.reduce((n, b) => n + (b[2]! - b[0]!) * (b[3]! - b[1]!), 0) < whole / 2 ? out : null;
 }

@@ -72,7 +72,7 @@ describe('584차 조립 차례의 쪽이 많을 때', () => {
     expect(waits.at(-1)).toBe('닫음');
     expect(box()!.querySelector('.dlg-title')!.textContent).toBe('조립 차례 PDF로 저장');
     const texts = [...box()!.querySelectorAll('.dlg-text')].map((p) => p.textContent!);
-    expect(texts[0]).toBe('조립 단계가 46개라 PDF가 적어도 47쪽입니다. 단계마다 새로 그리므로 오래 걸릴 수 있습니다.');
+    expect(texts[0]).toBe('조립 단계가 46개라 PDF가 적어도 47쪽입니다. 부품이 많으면 오래 걸릴 수 있습니다.');
     box()!.querySelector<HTMLButtonElement>('.dlg-actions button')!.click();
     expect([box(), worker.got.map((m) => m.type), worker.ended]).toEqual([null, ['project', 'go'], 0]);
     vi.advanceTimersByTime(500);
@@ -80,8 +80,9 @@ describe('584차 조립 차례의 쪽이 많을 때', () => {
     worker.say({ type: 'project', result: DONE });
     const r = (await job.done)!;
     expect([r.tail, worker.ended, waits.at(-1)]).toEqual(['-assembly-steps.pdf', 1, '닫음']);
-    expect(r.notes[0]).toBe('조립 차례를 PDF로 저장했습니다: 용지 A4(297 × 210 mm) · 단계 46개 · 모두 48쪽 · 부품 1개.');
-    expect(r.notes).toHaveLength(8);
+    expect(r.notes[0]).toBe('조립 차례를 PDF로 저장했습니다: 용지 A4 · 단계 46개 · 모두 48쪽 · 부품 1개.');
+    // 585차: 쪽마다 적은 것은 되풀이하지 않는다
+    expect(r.notes).toHaveLength(3);
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of [...r.notes, ...texts, ...waits.filter((x) => x !== '닫음'), '조립 차례 PDF로 저장', '조립 차례대로 한 단계씩']) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
   });
 

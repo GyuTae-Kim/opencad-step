@@ -15,6 +15,7 @@
 import { crosses, enters, type Grid, type Sheet, toward, type Words } from './holesheet';
 import type { P2 } from './outline';
 import type { Spot } from './partspot';
+import { ENGLISH, type Label, labelOf, type StepWords } from './stepwords';
 
 /** 표의 한 줄에 적을 부품: 이름은 나눈 줄들(wide는 글자 높이의 배수, face면 도면의 기본 글꼴에 없는 글자가 들었다)과, 놓인 자리마다의 부품(요청의 차례) */
 export interface PartItem {
@@ -30,19 +31,19 @@ const TEXT = 2.5;
 const ROW = 5;
 const PAD = 1.5;
 const AWAY = 12;
-const HEAD = ['NO.', 'NAME', 'QTY'] as const;
-const TITLE = 'Parts list';
-const UNSEEN = '* Not visible in these views';
+/** 표의 제목 · 안 보인다는 말 · 칸의 이름(조립 차례 PDF에서는 화면 언어로 — 585차) */
+const labelsOf = (say: StepWords, title: keyof StepWords): Record<'title' | 'unseen', Label> & { heads: Label[] } => ({ title: labelOf(say[title]), unseen: labelOf(say.unseen), heads: [say.no, say.name, say.qty].map(labelOf) });
 
 type Row = { no: string; name: PartItem['name']; many: string };
 export interface PartsPlan extends Grid {
   columns: Row[][];
   /** 머리의 줄 수(그림에 보이지 않는 부품이 있으면 그 말이 한 줄 더 있다) */
   head: number;
-  title: string;
+  labels: ReturnType<typeof labelsOf>;
 }
-/** 표에 적을 글과 단. seen은 번호를 놓았는지, tall은 용지의 높이(mm) */
-export function planParts(items: readonly PartItem[], seen: (i: number) => boolean, tall: number, title = TITLE): PartsPlan {
+/** 표에 적을 글과 단. seen은 번호를 놓았는지, tall은 용지의 높이(mm), title은 제목으로 쓸 말 */
+export function planParts(items: readonly PartItem[], seen: (i: number) => boolean, tall: number, say = ENGLISH, title: 'list' | 'parts' = 'list'): PartsPlan {
+  const labels = labelsOf(say, title);
   const rows = items.map((x, i): Row => ({ no: `${x.no}${seen(i) ? '' : '*'}`, name: x.name, many: String(x.places.length) }));
   const head = rows.some((r) => r.no.endsWith('*')) ? 3 : 2;
   const long = rows.reduce((n, r) => Math.max(n, r.name.length), 1);
@@ -57,13 +58,13 @@ export function planParts(items: readonly PartItem[], seen: (i: number) => boole
     columns[columns.length - 1]!.push(r);
     left -= r.name.length;
   }
-  const wide = [(r: Row) => r.no.length, (r: Row) => r.name.reduce((n, l) => Math.max(n, l.wide), 0), (r: Row) => r.many.length].map((of, k) => rows.reduce((n, r) => Math.max(n, of(r)), HEAD[k]!.length) * TEXT + 2 * PAD);
+  const wide = [(r: Row) => r.no.length, (r: Row) => r.name.reduce((n, l) => Math.max(n, l.wide), 0), (r: Row) => r.many.length].map((of, k) => rows.reduce((n, r) => Math.max(n, of(r)), labels.heads[k]!.wide) * TEXT + 2 * PAD);
   const one = wide.reduce((n, v) => n + v, 0);
   const deep = columns.reduce((n, l) => Math.max(n, l.reduce((m, r) => m + r.name.length, 0)), 0);
-  return { wide, columns, head, title, size: [Math.max((head > 2 ? UNSEEN : title).length * TEXT, columns.length * one + (columns.length - 1) * ROW), (head + deep) * ROW], least: ((head + long + 1e-9) * ROW) / 0.95 };
+  return { wide, columns, head, labels, size: [Math.max((head > 2 ? labels.unseen : labels.title).wide * TEXT, columns.length * one + (columns.length - 1) * ROW), (head + deep) * ROW], least: ((head + long + 1e-9) * ROW) / 0.95 };
 }
 /** 이미 놓은 것들의 오른쪽 위(hi)에 표를 더한다 */
-export function addParts({ wide, columns, head, title }: PartsPlan, out: Sheet, hi: P2, paper: number): void {
+export function addParts({ wide, columns, head, labels }: PartsPlan, out: Sheet, hi: P2, paper: number): void {
   const [x, y] = [hi[0] + AWAY * paper, hi[1]];
   const at = (u: number, v: number): P2 => [x + u * paper, y - v * paper];
   const write = (u: number, v: number, text: string, more: Partial<Words> = {}): void => {
@@ -72,13 +73,14 @@ export function addParts({ wide, columns, head, title }: PartsPlan, out: Sheet, 
   const line = (u0: number, v0: number, u1: number, v1: number): void => {
     out.lines.push([at(u0, v0 * ROW), at(u1, v1 * ROW)]);
   };
-  write(0, 0, title);
-  if (head > 2) write(0, 1, UNSEEN);
+  const put = (u: number, v: number, { text, wide: w, face }: Label): void => write(u, v, text, face ? { wide: w, face } : {});
+  put(0, 0, labels.title);
+  if (head > 2) put(0, 1, labels.unseen);
   const one = wide.reduce((n, v) => n + v, 0);
   const edge = [0, wide[0]!, wide[0]! + wide[1]!, one];
   columns.forEach((list, i) => {
     const u = i * (one + ROW);
-    HEAD.forEach((h, k) => write(u + edge[k]! + PAD, head - 1, h));
+    labels.heads.forEach((h, k) => put(u + edge[k]! + PAD, head - 1, h));
     line(u, head - 1, u + one, head - 1);
     line(u, head, u + one, head);
     let v = head;
@@ -311,30 +313,37 @@ export function placeParts(decks: readonly (Deck | null)[], { bars, thin, words 
     };
     // ── 모두 더한 값이 줄 때까지 옮기거나 둘을 바꾼다 ──
     const now = Array.from(at, (s, i) => cached(i, s));
-    /** x를 놓았을 때 i · j가 아닌 것들과의 값 */
-    const among = (x: Put, i: number, j: number): number => {
+    /** x를 놓았을 때 i · j가 아닌 것들과의 값(정수). most를 넘으면 거기서 그친다: 값은 늘기만 하므로 더 세어도 쓰이지 않는다(585차) */
+    const among = (x: Put, i: number, j: number, most = Infinity): number => {
       let n = 0;
-      for (let k = 0; k < all; k++) if (k !== i && k !== j) n += clash(x, now[k]!);
+      for (let k = 0; k < all && n <= most; k++) if (k !== i && k !== j) n += clash(x, now[k]!);
       return n;
     };
+    /** 지금 자리에서 번호마다 다른 모두와의 값(하나라도 옮기면 다시 센다) */
+    const sums = new Float64Array(all).fill(NaN);
+    const sumOf = (i: number): number => (Number.isNaN(sums[i]!) ? (sums[i] = among(now[i]!, i, -1)) : sums[i]!);
     /** i를 옮겨 모두 더한 값을 줄인다. 자리의 임자와 맞바꾸거나, deep이면 임자를 다른 빈 자리로 보낸다 */
     const improve = (i: number, deep: boolean): boolean => {
       const was = now[i]!;
       let [least, move] = [-1e-9, null as null | [Put, number, Put | null]];
-      const alone = was.cost + among(was, i, -1);
+      const alone = was.cost + sumOf(i);
       for (const x of options[i]!) {
         const j = held[x.s]!;
         if (x === was || j === i || x.cost - alone >= least) continue;
         if (j < 0) {
-          const gain = x.cost + among(x, i, -1) - alone;
+          const gain = x.cost + among(x, i, -1, least + alone - x.cost + 1) - alone;
           if (gain < least) [least, move] = [gain, [x, -1, null]];
           continue;
         }
         const old = now[j]!;
-        const before = was.cost + old.cost + among(was, i, j) + among(old, i, j) + clash(was, old);
+        const own = clash(was, old);
+        const before = was.cost + old.cost + (sumOf(i) - own) + (sumOf(j) - own) + own;
         for (const y of [cached(j, was.s), ...(deep ? options[j]!.filter((q) => held[q.s]! < 0).slice(0, NEXT) : [])]) {
           if (x.cost + y.cost - before >= least) continue;
-          const gain = x.cost + y.cost + among(x, i, j) + among(y, i, j) + clash(x, y) - before;
+          const most = least + before - x.cost - y.cost + 1;
+          const n = among(x, i, j, most);
+          if (n > most) continue;
+          const gain = x.cost + y.cost + n + among(y, i, j, most - n) + clash(x, y) - before;
           if (gain < least) [least, move] = [gain, [x, j, y]];
         }
       }
@@ -343,10 +352,11 @@ export function placeParts(decks: readonly (Deck | null)[], { bars, thin, words 
       held[was.s] = -1;
       [now[i], held[x.s]] = [x, i];
       if (y) [now[j], held[y.s]] = [y, j];
+      sums.fill(NaN);
       return true;
     };
     /** 다른 지시선 · 동그라미 · 점이나 치수선 · 글을 지나는 것 */
-    const tangled = (): number[] => order.filter((i) => now[i]!.block + among(now[i]!, i, -1) > 0);
+    const tangled = (): number[] => order.filter((i) => now[i]!.block + sumOf(i) > 0);
     for (let turn = 0; turn < TURNS; turn++) {
       if (order.filter((i) => improve(i, false)).length) continue;
       // 더 나아지지 않는데 아직 헷갈리는 것이 있으면 그것만 더 깊이

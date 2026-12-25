@@ -132,7 +132,14 @@ interface Host {
   far?: true;
 }
 
-export function trailsOf(parts: readonly CutPart[], { by, seats }: Apart, names: CutNames): Trail[] {
+/** 다음 그림이 다시 쓰는 것(585차): 형상마다의 끝점(tipsOf)과, 제자리에 놓인 그물마다의 상자 · 끝점. 자리를 재는 원점(ref)이 바뀌면 자리의 것은 버린다 */
+export interface Known {
+  shapes: Map<unknown, number[]>;
+  ref: V3 | null;
+  seats: Map<unknown, { box: [V3, V3]; tips: V3[] }>;
+}
+export const nothing = (): Known => ({ shapes: new Map(), ref: null, seats: new Map() });
+export function trailsOf(parts: readonly CutPart[], { by, seats }: Apart, names: CutNames, known = nothing()): Trail[] {
   let ref: V3 | null = null;
   /** 부품 id의 꼭짓점을 조립한 자리로 옮기는 셈 */
   const seatOf = (id: number): ((P: ArrayLike<number>, i: number) => V3) => {
@@ -142,6 +149,29 @@ export function trailsOf(parts: readonly CutPart[], { by, seats }: Apart, names:
     ref ??= [0, 1, 2].map((k) => M[k]! * o[0]! + M[k + 4]! * o[1]! + M[k + 8]! * o[2]! + M[k + 12]! - d[k]!) as V3;
     const base = [0, 1, 2].map((k) => M[k]! * o[0]! + M[k + 4]! * o[1]! + M[k + 8]! * o[2]! + M[k + 12]! - d[k]! - ref![k]!);
     return (P, i) => [0, 1, 2].map((k) => M[k]! * P[i]! + M[k + 4]! * P[i + 1]! + M[k + 8]! * P[i + 2]! + base[k]!) as V3;
+  };
+  /** 부품마다 차지하는 상자와, 어느 방향으로든 가장 먼 점이 든 끝점들 */
+  const spots = new Map<number, { box: [V3, V3]; tips: V3[] }>();
+  const spotOf = (id: number): { box: [V3, V3]; tips: V3[] } => {
+    let x = spots.get(id);
+    if (x) return x;
+    const { mesh } = parts[id]!;
+    const go = seatOf(id);
+    const calm = by[id]!.every((v) => !v);
+    x = calm ? known.seats.get(mesh) : undefined;
+    if (!x) {
+      const box: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+      corners(id, (p) => {
+        for (const k of [0, 1, 2]) [box[0][k], box[1][k]] = [Math.min(box[0][k]!, p[k]!), Math.max(box[1][k]!, p[k]!)];
+      });
+      const { positions: P } = mesh;
+      let list = known.shapes.get(P);
+      if (!list) known.shapes.set(P, (list = tipsOf(P)));
+      x = { box, tips: list.map((i) => go(P, i)) };
+      if (calm) known.seats.set(mesh, x);
+    }
+    spots.set(id, x);
+    return x;
   };
   const corners = (id: number, visit: (p: V3) => void): void => {
     const { positions: P } = parts[id]!.mesh;
@@ -155,22 +185,15 @@ export function trailsOf(parts: readonly CutPart[], { by, seats }: Apart, names:
     const at = (i: number): V3 => go(P, (I ? I[i]! : i) * 3);
     for (let i = 0; i + 2 < n; i += 3) visit(at(i), at(i + 1), at(i + 2));
   };
-  const shapes = new Map<unknown, number[]>();
+  // 원점은 첫 부품의 것이다
+  const [head] = seats.flat();
+  if (head !== undefined) seatOf(head);
+  if (!known.ref || !ref || known.ref.some((v, k) => v !== ref![k])) known.seats.clear();
+  known.ref = ref;
   const items = seats.flatMap((ids, seat): Item[] => {
-    const lo: V3 = [Infinity, Infinity, Infinity];
-    const hi: V3 = [-Infinity, -Infinity, -Infinity];
-    for (const id of ids)
-      corners(id, (p) => {
-        for (const k of [0, 1, 2]) [lo[k], hi[k]] = [Math.min(lo[k]!, p[k]!), Math.max(hi[k]!, p[k]!)];
-      });
+    const [lo, hi] = ([0, 1] as const).map((q) => [0, 1, 2].map((k) => ids.reduce((m, id) => (q ? Math.max(m, spotOf(id).box[1][k]!) : Math.min(m, spotOf(id).box[0][k]!)), q ? -Infinity : Infinity)) as V3) as [V3, V3];
     if (!(lo[0] <= hi[0])) return [];
-    const tips = ids.flatMap((id) => {
-      const { positions: P } = parts[id]!.mesh;
-      let list = shapes.get(P);
-      if (!list) shapes.set(P, (list = tipsOf(P)));
-      const go = seatOf(id);
-      return list.map((i) => go(P, i));
-    });
+    const tips = ids.flatMap((id) => spotOf(id).tips);
     const box = AXES.map((w, k): Slab => [w, lo[k]!, hi[k]!]);
     const M = parts[ids[0]!]!.mesh.matrix;
     const turned = M && AXES.some((_, k) => [0, 1, 2].filter((r) => Math.abs(M[k * 4 + r]!) > 1e-9).length > 1);
@@ -209,25 +232,33 @@ export function trailsOf(parts: readonly CutPart[], { by, seats }: Apart, names:
     });
   };
   const nearOf = (x: Item): number => NEAR * size + THIN * x.thin;
-  /** 부품마다 삼각형들(아홉 칸씩)과 그 나무(물을 때 한 번) */
-  const nets = new Map<Item, { at: Float32Array; tree: Boxes }>();
-  const meets = (big: Item, small: Item): boolean => {
-    let net = nets.get(big);
+  /** 그물마다 삼각형들(아홉 칸씩)과 그 나무(물을 때 한 번 — 585차: 자리마다가 아니라 그물마다. 조립 차례의 쪽에서는 이미 놓인 것 모두가 한 자리라, 곁에 있는 것의 나무만 짓는다) */
+  const nets = new Map<number, { at: Float32Array; tree: Boxes }>();
+  const netOf = (id: number): { at: Float32Array; tree: Boxes } => {
+    let net = nets.get(id);
     if (!net) {
-      const n = big.ids.reduce((m, id) => m + Math.floor((parts[id]!.mesh.indices ?? parts[id]!.mesh.positions).length / (parts[id]!.mesh.indices ? 3 : 9)), 0);
+      const { positions, indices } = parts[id]!.mesh;
+      const n = Math.floor((indices ?? positions).length / (indices ? 3 : 9));
       const [at, box] = [new Float32Array(n * 9), new Float32Array(n * 5)];
       let i = 0;
-      for (const id of big.ids)
-        facets(id, (a, b, c) => {
-          for (const k of [0, 1, 2]) [at[i * 9 + k], at[i * 9 + 3 + k], at[i * 9 + 6 + k]] = [a[k]!, b[k]!, c[k]!];
-          box.set(flat([0, 1, 2].map((k) => Math.min(a[k]!, b[k]!, c[k]!)) as V3, [0, 1, 2].map((k) => Math.max(a[k]!, b[k]!, c[k]!)) as V3), i++ * 5);
-        });
-      nets.set(big, (net = { at, tree: new Boxes(box) }));
+      facets(id, (a, b, c) => {
+        for (const k of [0, 1, 2]) [at[i * 9 + k], at[i * 9 + 3 + k], at[i * 9 + 6 + k]] = [a[k]!, b[k]!, c[k]!];
+        box.set(flat([0, 1, 2].map((k) => Math.min(a[k]!, b[k]!, c[k]!)) as V3, [0, 1, 2].map((k) => Math.max(a[k]!, b[k]!, c[k]!)) as V3), i++ * 5);
+      });
+      nets.set(id, (net = { at, tree: new Boxes(box) }));
     }
+    return net;
+  };
+  const meets = (big: Item, small: Item): boolean => {
     const more = nearOf(small);
     const [lo, hi] = [small.lo.map((v) => v - more), small.hi.map((v) => v + more)] as [V3, V3];
-    const { at } = net;
-    return net.tree.query(lo[a0]!, lo[a1]!, hi[a0]!, hi[a1]!, lo[a2]!, (i) => touches([0, 3, 6].map((k): V3 => [at[i * 9 + k]!, at[i * 9 + k + 1]!, at[i * 9 + k + 2]!]), small.slabs, more));
+    return big.ids.some((id) => {
+      const [low, high] = spotOf(id).box;
+      // 나무의 상자는 짧은 소수(float32)라 끝이 조금 더 나간다
+      if ([0, 1, 2].some((k) => low[k]! - size * 1e-6 > hi[k]! || high[k]! + size * 1e-6 < lo[k]!)) return false;
+      const { at, tree } = netOf(id);
+      return tree.query(lo[a0]!, lo[a1]!, hi[a0]!, hi[a1]!, lo[a2]!, (i) => touches([0, 3, 6].map((k): V3 => [at[i * 9 + k]!, at[i * 9 + k + 1]!, at[i * 9 + k + 2]!]), small.slabs, more));
+    });
   };
   /** 옮긴 방향 e에서 보아 y가 x를 두르는지: e에 직각인 두 방향과, y의 상자에서 e에 직각인 쪽으로 */
   const holds = (y: Item, x: Item, e: V3): boolean =>
