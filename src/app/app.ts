@@ -3538,8 +3538,13 @@ export class StepApp {
     this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
+  /** 면 표에 식이 없는 곡면의 정의(그런 면이 없는 문서면 null) */
+  surfacesOf(d: StepDoc): ReturnType<ParseClient['faceSurfaces']> | null {
+    return this.surfDocs.has(d) ? this.client.faceSurfaces() : null;
+  }
+
   /** 부피 적분이 끝나거나 멈추기를 기다린다: 부품의 종류와 번호는 부피까지 보고 가른다(bom.ts). 그사이 다른 문서를 열었으면 false */
-  private async measured(d: StepDoc, why: string): Promise<boolean> {
+  async measured(d: StepDoc, why: string): Promise<boolean> {
     if (d.props.state === 'running') {
       const close = this.toast(why, 'info', 9000);
       const { ended } = d.props;
@@ -3643,7 +3648,7 @@ export class StepApp {
     const parts = steps || this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
     if (parts === null || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, { how, steps, ...(steps && d.order?.steps ? { hand: d.order.steps } : {}), ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, steps, ...(steps && d.order?.steps ? { hand: d.order.steps } : {}), ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfacesOf(d), (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
@@ -4138,6 +4143,7 @@ export class StepApp {
       { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },
       { label: '투영도 DXF로 저장…', title: '보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다. 중심선·전체 치수와 구멍 표를 넣거나, 켜 둔 단면에서 본 단면도로 저장할 수도 있습니다.', disabled: !d, run: () => at && this.openProjectMenu(at) },
       { label: '투영도 PDF로 저장…', title: '보이는 부품을 앞·위·오른쪽이나 지금 보는 방향에서 본 그림, 또는 켜 둔 단면의 단면도를 용지와 축척에 맞춘 PDF로 저장합니다. 축척대로 인쇄하면 도면의 크기를 자로 잴 수 있습니다.', disabled: !d, run: () => void this.showPdfDialog() },
+      ...(d && this.ent ? [this.ent.drawingsItem(this)] : []),
       { label: '측정 기록 CSV 복사', sep: true, disabled: !d?.measureLog.length, run: () => void this.copyMeasureCsv() },
       { label: 'PMI 표 CSV 복사', disabled: !d?.pmi.semantic.length, run: () => void this.copyPmiCsv() },
       { label: '부품표 CSV로 저장', title: '파일의 제품 구조에 놓인 부품을 모두 세어 이름·개수·재질·부피·질량을 적습니다. 화면에서 숨긴 부품도 셉니다.', disabled: !d?.products.length, run: () => void this.saveBomCsv() },

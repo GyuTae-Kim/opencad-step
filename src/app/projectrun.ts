@@ -39,7 +39,7 @@ export function viewFrame(c: Pick<CameraState, 'yaw' | 'pitch' | 'roll'>): ViewF
 }
 
 /** 그물 · 면 표 · 모서리 표에서 셈에 쓰는 칸만(같은 형상을 여러 자리에 놓았으면 표는 한 번) */
-export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'products'>, meshes: StepDoc['scene']['meshes'], cam: CameraState, what: ProjectWhat | ProjectHow): Omit<ProjectRequest, 'id' | 'type' | 'surfaces'> {
+export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'products'>, meshes: StepDoc['scene']['meshes'], cam: CameraState | null, what: ProjectWhat | ProjectHow): Omit<ProjectRequest, 'id' | 'type' | 'surfaces'> {
   const faces: ProjectRequest['faces'] = {};
   const edges: ProjectRequest['edges'] = {};
   const { units } = d.scene;
@@ -65,7 +65,8 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
     ...(order ? { order: { ...order, ...(say ? { say } : {}), ...(edit ? { edit } : {}) } } : {}),
     ...(apart ? { apart: { by: meshes.map((m) => [...(apart.get(m.id) ?? [0, 0, 0])] as [number, number, number]), seats: seatIds(d.products, meshes) } } : {}),
     ...list,
-    frame: viewFrame(cam),
+    // 앞 · 위 · 오른쪽만 그리면 보는 방향이 없다(부품 도면 한 벌 — 590차)
+    frame: cam ? viewFrame(cam) : { X: [1, 0, 0], Y: [0, 0, 1], n: [0, -1, 0] },
     units,
     mm: MM[units],
     parts: meshes.map(({ id, color, positions, indices, edges: lines, matrix, origin, closed }) => {

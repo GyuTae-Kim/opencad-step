@@ -544,6 +544,43 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/flatview.ts', "h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, 'K 값'), kField,"]],
   },
+  // 590차: 부품 도면 한 벌의 대화 상자를 열어야 나와 이 틀에는 그리지 않는다(drawset590이 그린다)
+  {
+    id: 'F26',
+    at: 'drawset.ts line',
+    file: 'src/app/drawset.ts',
+    line: "const cb = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](도면을 그릴 부품)',
+    seen: '감싼 label.set-row 안 부품의 번호 · 이름 · 개수',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/drawset.ts input[checkbox]',
+    sel: 'label.set-row > input[type=checkbox]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > .set-name')],
+    proof: [['src/app/drawset.ts', "h('label', { class: 'set-row' }, cb, h('span', { class: 'set-no num' }, no),"]],
+  },
+  {
+    id: 'F27',
+    at: 'drawset.ts find',
+    file: 'src/app/drawset.ts',
+    line: "const find = h('input', { type: 'search', class: 'dlg-input'",
+    kind: '찾기 칸 input.dlg-input[search](부품 찾기)',
+    seen: '감싼 label.dlg-row 안 「이름·번호로 찾기」',
+    form: '어떤 글도 받음(받는 꼴 없음 — 빈 칸 = 모두)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/drawset.ts input.dlg-input[search]',
+    sel: '.set-pick input[type=search]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/drawset.ts', "h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '이름·번호로 찾기'), find)"]],
+  },
   // 578차: 단면을 더해야 나와 이 틀에는 그리지 않는다(cutlist574가 그린다)
   {
     id: 'F23',
@@ -833,10 +870,10 @@ afterEach(() => {
 // ───────────────────────── 시험 ─────────────────────────
 
 describe('247차: 입력 칸 감사 표(소스 글)', () => {
-  it('리드 grep 꼴 src 줄 25(19파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 · 566차 앞 판과 견주기 F20·F21 · 575차 꺾는 자리 F22 · 578차 그리는 법 F23 · 587차 할 일 F24 · 588차 판금 전개도 F25 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
+  it('리드 grep 꼴 src 줄 27(20파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 · 566차 앞 판과 견주기 F20·F21 · 575차 꺾는 자리 F22 · 578차 그리는 법 F23 · 587차 할 일 F24 · 588차 판금 전개도 F25 · 590차 부품 도면 F26·F27 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
     const lines = leadLines(SRC);
-    expect(lines.length).toBe(25);
-    expect(new Set(lines.map(([f]) => f)).size).toBe(19);
+    expect(lines.length).toBe(27);
+    expect(new Set(lines.map(([f]) => f)).size).toBe(20);
     const got = lines.map(([f, l]) => {
       const rs = ROWS.filter((r) => r.file === f && l.includes(r.line));
       return rs.length === 1 ? rs[0]!.id : `${f}: ${l.trim()} ×${rs.length}`;
@@ -849,10 +886,10 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     };
     // (가) 보이는 칸 11 통과 · 숨은 파일 칸 2·코드 선택자 3 셈 밖, (나) 받는 꼴이 정해진 칸 5 통과, (다) 꼭 넣을 칸 0 — 실패 0
     // 파일 주소로 열기(openurl): F17(감싼 이름표·안내 글 — 통과)을 더해 보이는 칸 12·받는 꼴 6·17줄
-    expect(tally('ga')).toEqual({ pass: 18, none: 7 });
-    expect(tally('na')).toEqual({ pass: 8, none: 17 });
-    expect(tally('da')).toEqual({ none: 25 });
-    expect(tally('basis')).toEqual({ label: 11, beside: 4, value: 2, icon: 1, out: 7 });
+    expect(tally('ga')).toEqual({ pass: 20, none: 7 });
+    expect(tally('na')).toEqual({ pass: 8, none: 19 });
+    expect(tally('da')).toEqual({ none: 27 });
+    expect(tally('basis')).toEqual({ label: 13, beside: 4, value: 2, icon: 1, out: 7 });
     for (const r of ROWS) {
       expect(r.na === 'pass' ? r.ga : 'pass', `${r.id} 받는 꼴 안내가 있는 칸은 보이는 이름표도`).toBe('pass');
       if (r.basis !== 'out') expect([r.sel, r.find, r.site242].every(Boolean), r.id).toBe(true);
@@ -863,13 +900,13 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표 22·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표 24·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');
     const table242 = [...t242.slice(at, t242.indexOf('\n];', at)).matchAll(/\['(src\/app\/[^']+)', '(\w+)'/g)].map((m) => m[1]!).sort();
-    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16), 566차 견주기 상자와 앞 판 고르기(16 → 18), 575차 꺾는 자리 칸(18 → 19), 578차 그리는 법 칸(19 → 20), 587차 할 일 칸(20 → 21), 588차 판금 전개도의 숫자 칸(21 → 22)
-    expect(table242).toHaveLength(22);
+    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16), 566차 견주기 상자와 앞 판 고르기(16 → 18), 575차 꺾는 자리 칸(18 → 19), 578차 그리는 법 칸(19 → 20), 587차 할 일 칸(20 → 21), 588차 판금 전개도의 숫자 칸(21 → 22), 590차 부품 도면의 상자와 찾기 칸(22 → 24)
+    expect(table242).toHaveLength(24);
     expect(ROWS.flatMap((r) => (r.site242 ? [r.site242] : [])).sort()).toEqual(table242);
     // 241차 갈래(그 시험 글을 읽어): 옆 이름표 BESIDE 셋 · 이름표 없음 BARE 둘
     const t241 = read('tests/app/labelname241.test.ts');

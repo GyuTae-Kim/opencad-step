@@ -3,6 +3,7 @@
  * o는 넣을 것(누르면 바로 바꾼다), on은 목록에 든 단면의 수 · 켜 둔 단면이 있는지 · 분해 보기로 벌린 부품이 있는지. again은 켜고 끈 뒤 그 항목(몇째)에 초점을 두고 메뉴를 다시 여는 일, list는 단면 목록을 여는 일
  */
 import type { StepDoc } from './doc';
+import type { SetHost } from './drawset';
 import type { FlatHost } from './flatview';
 import { fmtCount } from './format';
 import type { MenuItem } from './menu';
@@ -47,3 +48,13 @@ export async function showStepSave(app: SaveApp): Promise<void> {
   if (m && d && app.doc === d) m.openStepSave(app, d);
 }
 export const stepItem = (app: SaveApp, on: boolean): MenuItem => ({ label: 'STEP — 고른 것…', title: '고른 부품이나 하위 조립만 담은 STEP 파일을 만듭니다. 원본의 형상을 그대로 옮겨 다른 CAD에서도 곡면으로 열립니다.', disabled: !on, run: () => void showStepSave(app) });
+
+/** 부품 도면 한 벌을 여는 앱(590차) */
+type SetApp = SetHost & Pick<FlatApp, 'fail'>;
+/** 590차: 부품마다 도면 한 쪽씩 저장하는 대화 상자(drawset.ts)를 받아 연다 */
+export async function showSet(app: SetApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));
+  if (m && d && app.doc === d) await m.openSet(app, d);
+}
+export const drawingsItem = (app: SetApp): MenuItem => ({ label: '부품 도면 한 벌…', title: '부품표의 종류마다 도면을 한 쪽씩 그려 PDF 하나로 저장합니다. 첫 쪽은 부품표이고, 판금이면 전개도도 넣습니다. 부품마다 DXF로 저장할 수도 있습니다.', disabled: !app.doc?.products.length, run: () => void showSet(app) });

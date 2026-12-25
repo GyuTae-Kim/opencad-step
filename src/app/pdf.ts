@@ -90,20 +90,38 @@ export const hex16 = (s: string): string => Array.from({ length: s.length }, (_,
 /** 더 쓰는 글꼴: 첫 개체의 번호를 받아 쪽마다 적을 이름표와 개체들을 돌려준다 */
 export type MoreFonts = (first: number) => { names: string; objects: string[] };
 
+/** 쪽 사이의 길(590차 — 부품 도면 한 벌): 누르면 그 쪽으로 가는 네모(box는 왼쪽 · 아래 · 오른쪽 · 위, 종이 mm)와 책갈피. page · to는 몇째 쪽인지(0부터) */
+export interface Nav {
+  links: { page: number; box: readonly number[]; to: number }[];
+  marks: { title: string; to: number }[];
+}
+
 /** 쪽들 → PDF 글(아스키만이라 글자 수가 곧 바이트 수). title은 뷰어의 제목에 보일 글 — 어느 글자든 된다 */
-export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts): string {
+export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts, nav?: Nav): string {
   const objects: string[] = [];
-  const own = more?.(5 + 2 * pages.length);
+  // 책갈피의 묶음 하나와 그 줄들은 쪽들 바로 뒤에
+  const first = 5 + 2 * pages.length;
+  const marks = nav?.marks ?? [];
+  const count = marks.length;
+  const last = first + count;
+  const own = more?.(count ? last + 1 : first);
+  const goto = (to: number): string => `/Dest [${5 + 2 * to} 0 R /Fit]`;
+  const links = pages.map((): string[] => []);
+  for (const { page, box, to } of nav?.links ?? []) links[page]!.push(`<< /Type /Annot /Subtype /Link /Rect [${box.map((v) => num(v * PT)).join(' ')}] /Border [0 0 0] ${goto(to)} >>`);
   // 1 목록 · 2 쪽 묶음 · 3 글꼴 · 4 문서 정보, 그 뒤로 쪽과 그 내용이 번갈아
   // 인쇄 창의 처음 배율을 100%로(PrintScaling — 따르지 않는 뷰어도 있다)
-  objects.push('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');
+  objects.push(`<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >>${count ? ` /Outlines ${first} 0 R /PageMode /UseOutlines` : ''} >>`);
   objects.push(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${5 + 2 * i} 0 R`).join(' ')}] >>`);
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   objects.push(`<< /Title <feff${hex16(title)}> /Producer (OpenCAD STEP) >>`);
   pages.forEach((p, i) => {
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w * PT)} ${num(p.h * PT)}] /Resources << /Font << /F1 3 0 R${own ? ` ${own.names}` : ''} >> >> /Contents ${6 + 2 * i} 0 R >>`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w * PT)} ${num(p.h * PT)}] /Resources << /Font << /F1 3 0 R${own ? ` ${own.names}` : ''} >> >> /Contents ${6 + 2 * i} 0 R${links[i]!.length ? ` /Annots [${links[i]!.join(' ')}]` : ''} >>`);
     objects.push(stream(p.body()));
   });
+  if (count) {
+    objects.push(`<< /Type /Outlines /First ${first + 1} 0 R /Last ${last} 0 R /Count ${count} >>`);
+    marks.forEach(({ title: t, to }, i) => objects.push(`<< /Title <feff${hex16(t)}> /Parent ${first} 0 R${i ? ` /Prev ${first + i} 0 R` : ''}${i + 1 < count ? ` /Next ${first + i + 2} 0 R` : ''} ${goto(to)} >>`));
+  }
   if (own) for (const o of own.objects) objects.push(o);
   let at = 0;
   const parts: string[] = [];

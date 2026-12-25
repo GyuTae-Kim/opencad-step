@@ -92,6 +92,8 @@ const SORT_LINES: Record<string, number> = {
   // 589차: 담을 개체를 파일 차례로, 이어진 치수의 눈금과 보조선을 끊을 자리(내부 — 수)
   'src/app/extract.ts': 1,
   'src/app/flatdims.ts': 2,
+  // 590차: 전개도의 번호가 막힌 구간들과, 번호를 놓을 차례(긴 굽힘선 토막부터 — 내부)
+  'src/app/flattags.ts': 2,
   // 588차: 판금 알아보기 — 넓은 삼각형 · 넓은 면부터, 가까운 굽힘 짝, 구멍을 자리 차례로, 굽힘선이 지나는 자리(모두 내부 — 수)
   'src/app/sheetmetal.ts': 5,
   // 584차: 조립 차례 PDF — 표의 줄과 말에 적는 번호는 부품표의 차례(번호의 수로), 돌려 볼 쪽을 가까운 것부터(내부 — 수)
@@ -158,14 +160,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(202줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(204줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(202);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(204);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

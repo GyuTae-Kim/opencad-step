@@ -323,7 +323,7 @@ const SENSE: Sense[] = [
   ).map(([key, basis, file], i): Sense => ({ id: `H${i + 1}`, key, at: [[`src/app/${file}.ts`, key.replace('{0}: ', '').replace(': {0}.', '')]], mark: 'out', basis, why: basis === 'shape' ? '부품을 자른 모양의 대칭 — 화면 칸을 가리키지 않음' : '도면의 단면도 안에서 자르는 쪽이나 가운데 선 — 화면 칸을 가리키지 않음' })),
   // 588차: 판금 전개도 — 부품을 펼친 모양과, 구멍이 안쪽 면 · 바깥 면에서 다른 모양
   { id: 'J1', key: '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 펼칩니다.', at: [[DRAW, '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다.']], mark: 'out', basis: 'shape', why: '부품을 펼친 모양 — 화면 칸을 가리키지 않음' },
-  { id: 'J2', key: '굽힘 {0}곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다. 이 그림에서 보이는 면의 모양입니다.', at: [['src/app/flatview.ts', '곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다.']], mark: 'out', basis: 'shape', why: '구멍의 모양이 판의 안쪽 면과 바깥 면에서 다르다는 말 — 화면 칸을 가리키지 않음' },
+  { id: 'J2', key: '굽힘 {0}곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다. 이 그림에서 보이는 면의 모양입니다.', at: [['src/app/flatjob.ts', '곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다.']], mark: 'out', basis: 'shape', why: '구멍의 모양이 판의 안쪽 면과 바깥 면에서 다르다는 말 — 화면 칸을 가리키지 않음' },
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -377,7 +377,7 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatview.ts', 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

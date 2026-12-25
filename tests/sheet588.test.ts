@@ -153,4 +153,31 @@ describe('588차 판금 전개도', () => {
     // 칸이 2.08 mm라 세워서 늘어놓는다: 이웃 글과 글자 높이보다 멀다
     expect([row.length, row.every((m) => m.up), row.slice(1).every((m, i) => m.at[0] - row[i]!.at[0] >= 2.5)]).toEqual([12, true, true]);
   });
+
+  it('590차: 굽힘 번호는 창 · 구멍 · 이웃한 굽힘선을 비켜 선 위나 바로 옆에, 자리가 없으면 지시선 끝에 놓인다', () => {
+    const ring = (l: [number, number][]): FlatPage['flat']['loops'][number]['segs'] => l.map((a, i) => ({ kind: 'line' as const, a, b: l[(i + 1) % l.length]! }));
+    const box = (x0: number, y0: number, x1: number, y1: number): FlatPage['flat']['loops'][number]['segs'] => ring([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+    const up = (no: number, x: number, y0: number, y1: number): FlatPage['flat']['bends'][number] => ({ no, a: [x, y0], b: [x, y1] });
+    // 가운데를 스치는 구멍, 가운데가 막힌 두 토막, 1.5 mm 간격의 굽힘 셋, 구멍이 잇달아 난 짧은 토막들
+    const flat: FlatPage['flat'] = {
+      loops: [box(0, 0, 160, 60), box(21, 27, 26, 33), box(45, 8, 55, 52), ...Array.from({ length: 10 }, (_, i) => box(117, 1 + 6 * i, 123, 5 + 6 * i))].map((segs, i) => ({ segs, hole: i > 0 })),
+      bends: [up(0, 20, 0, 60), up(1, 50, 0, 8), up(1, 50, 52, 60), up(2, 90, 0, 60), up(3, 91.5, 0, 60), up(4, 93, 0, 60), ...Array.from({ length: 9 }, (_, i) => up(5, 120, 5 + 6 * i, 7 + 6 * i))],
+      size: [160, 60],
+      area: 1,
+      rough: 0,
+    };
+    const plan = { bends: Array.from({ length: 6 }, () => ({ up: true })) } as SheetPlan;
+    const { text } = flatPdf([{ flat, plan, rowOf: [0, 1, 2, 3, 4, 5], title: 'T', facts: 'F', size: ['160 mm', '60 mm'], dims: bendDims(flat, 1e-4, DIGITS), lost: String, head: [], rows: [], notes: [] }], { paper: 'A4', scale: 1, name: 'a', date: '2026-12-25' }, 'mm', new Type(null), ENGLISH);
+    const marks = readPdf(text).pages[0]!.marks;
+    const drawn = marks.filter((m) => !isText(m) && !m.fill) as { at: [number, number][][]; width: number; dash: number[] }[];
+    const lines = drawn.filter((m) => m.dash.length || Math.abs(m.width - 0.5) < 1e-6).flatMap((m) => m.at);
+    const outline = drawn.find((m) => Math.abs(m.width - 0.5) < 1e-6 && Math.abs(Math.max(...m.at[0]!.map((p) => p[0])) - Math.min(...m.at[0]!.map((p) => p[0])) - 160) < 1e-3)!;
+    const [x0, y0] = [0, 1].map((k) => outline.at[0]!.reduce((n, p) => Math.min(n, p[k]!), Infinity)) as [number, number];
+    const numbers = marks.filter(isText).filter((m) => Math.abs(m.h - 2.8) < 1e-3).map((m) => ({ no: m.text, x: m.at[0] - x0, y: m.at[1] - y0 }));
+    // 글자(높이 2.8, 너비 2.2 안)의 네모를 지나는 윤곽이나 굽힘선
+    const hit = (n: { x: number; y: number }): boolean => lines.some((l) => l.slice(1).some((q, i) => Math.max(l[i]![0], q[0]) - x0 > n.x + 0.05 && Math.min(l[i]![0], q[0]) - x0 < n.x + 2.1 && Math.max(l[i]![1], q[1]) - y0 > n.y + 0.05 && Math.min(l[i]![1], q[1]) - y0 < n.y + 2.75));
+    const of = (no: string): typeof numbers => numbers.filter((n) => n.no === no);
+    // 첫 굽힘은 제 선 위(글자의 가운데가 20), 둘째는 두 토막에 하나씩, 여섯째는 짧은 토막 아홉에 40 mm마다
+    expect([numbers.filter(hit), Math.abs(of('1')[0]!.x + 1.1 - 20) < 0.2, of('1')[0]!.y + 1.4 < 27 || of('1')[0]!.y + 1.4 > 33, of('2').length, ['3', '4', '5'].map((n) => of(n).length), of('6').length]).toEqual([[], true, true, 2, [1, 1, 1], 2]);
+  });
 });

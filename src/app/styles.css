@@ -2830,6 +2830,10 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   .dlg.image .dlg-row {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* 590차: 독일어의 「Projektionsmethode 3」에서 번호가 잘렸다 */
+  .dlg.set .dlg-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .prop-group .dlg-row {
   margin-top: 8px;
@@ -2879,6 +2883,15 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   fill: var(--card);
   stroke: var(--border-input);
 }
+/* 번호를 굽힘선에 둘 자리가 없을 때의 지시선과, 굽힘선 위의 끝점(590차) */
+.flat-lead {
+  stroke: var(--text);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.flat-end {
+  fill: var(--text);
+}
 .flat-no {
   fill: var(--text);
   /* 그림은 긴 변을 1000으로 그려 줄인다: 휴대폰 폭에서 12px쯤 */
@@ -2918,6 +2931,58 @@ table.flat-table td:first-child {
 }
 .flat-rest p {
   margin: 0;
+}
+
+/* 590차: 부품 도면 한 벌 — 그릴 부품의 목록(찾기 · 모두 켜고 끄기 · 줄마다 번호와 개수) */
+.set-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.set-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.set-rows {
+  max-height: clamp(132px, 30dvh, 280px);
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.set-rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.set-row {
+  display: grid;
+  grid-template-columns: auto minmax(28px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 30px;
+  padding: 2px 10px 2px 8px;
+}
+.set-rows li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.set-no,
+.set-many,
+.set-none {
+  color: var(--text-dim);
+}
+.set-none {
+  margin: 0;
+  padding: 8px;
+}
+.set-name {
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .set-row {
+    min-height: 44px;
+  }
 }
 
 /* 574차: 도면에 넣을 단면의 목록 — 이름 · 자리와 보는 쪽 · 단추 셋 */

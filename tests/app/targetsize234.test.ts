@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 234차(WCAG 2.5.8 대상 크기(최소) 24×24 CSS px — 재발 막기, SKP 235차와 같은 일): 누를 자리 48꼴의 감사 표(아래 TARGETS — README 개발 절 234차 문단과 같음).
+ * 234차(WCAG 2.5.8 대상 크기(최소) 24×24 CSS px — 재발 막기, SKP 235차와 같은 일): 누를 자리 49꼴의 감사 표(아래 TARGETS — README 개발 절 234차 문단과 같음).
  * (가) CSS 셈: styles.css 규칙을 환경 셋 — 넓은 화면 1280×800 마우스, 좁은 창 320×256 마우스(1280px 창 400%), 휴대폰 390×844 손가락 — 의 미디어 조건으로 골라
  *     꼴마다 폭·높이를 손셈한다(jsdom은 배치를 하지 않는다). 「크기」는 둘 다 24 이상, 예외는 그 조건(간격·브라우저 기본·같은 기능·글줄 안·숨김·대상 아님),
  *     「고르지 않음」(패널 크기 손잡이)은 지금 24 미만인지 — 고치면 표를 고쳐야 통과한다.
@@ -13,7 +13,7 @@
  * 163차 a11ymedia 2.5.8 절(보통 규칙 24px·이름 버튼 최소 폭)과 touch.test(손가락 44px)는 그대로다.
  * src/app의 모든 .ts·styles.css·index.html·코어 viewer.ts(뷰 큐브 클래스)를 소스 글로 읽는다(ci-guard 12번 — 누를 마디를 만드는 줄·크기 규칙을 바꾸면 이 시험도).
  *
- * 236차(WCAG 2.1.1 키보드·2.4.7 초점 보임·2.5.7 끌기 움직임 — 재발 막기, NC 223차와 같은 일): 같은 48꼴 표의 꼴마다 키보드 길(아래 KBD — README 개발 절 236차 문단).
+ * 236차(WCAG 2.1.1 키보드·2.4.7 초점 보임·2.5.7 끌기 움직임 — 재발 막기, NC 223차와 같은 일): 같은 49꼴 표의 꼴마다 키보드 길(아래 KBD — README 개발 절 236차 문단).
  * (가) 닿는 길(Tab 멈춤·화살표 무리·감싼 입력 칸·같은 일을 하는 다른 칸과 키 근거)·(나) 키로 누르기(브라우저 기본·앱 keydown 자리와 받는 키·굴림)·(다) 초점 보임(전역 바깥선·안쪽·
  *     바깥선을 끈 세 자리의 대신 표시 — 스타일시트 글)을 그린 DOM 두 꼴의 마디마다 견주고, 원문에서 Tab 멈춤을 빼는 자리·tabindex를 쓰는 파일이 표와 같은지 본다 — 표에 새 줄을 더하면 KBD에도 적어야 통과.
  * (라) 포인터 끌기(DRAGS): src/app에서 pointermove·포인터 붙잡기를 쓰는 파일마다 그 일과 키보드 길·한 점 대안 근거가 있는지, 3D 임의 돌리기·이동은 키가 없다(고르지 않음 — 키를 더하면 표를 고친다).
@@ -478,6 +478,8 @@ const TARGETS: Target[] = [
   // 587차: 조립 차례 — 부품 이름(누르면 3D에서 고름)과 할 일 칸을 감싼 라벨
   { name: '#47 조립 차례의 부품 이름', sel: '.steps-name', keys: ['button.steps-name'], verdict: 'size', size: (R) => [ROW, px(R, '.steps-name', 'min-height')] },
   { name: '#48 할 일 칸 라벨', sel: 'label.steps-todo', keys: ['label.steps-todo'], verdict: 'size', size: (R) => [ROW, px(R, '.dlg-input', 'min-height')] },
+  // 590차: 부품 도면 한 벌 — 부품마다 상자를 감싼 라벨
+  { name: '#49 도면을 그릴 부품 라벨', sel: 'label.set-row', keys: ['label.set-row'], verdict: 'size', size: (R) => [ROW, px(R, '.set-row', 'min-height')] },
   { name: '#44 견주기 갈래 상자 라벨', sel: 'label.cmp-opt', keys: ['label.cmp-opt'], verdict: 'size', size: (R) => [ROW, px(R, '.cmp-opt', 'min-height')] },
 ];
 
@@ -664,7 +666,7 @@ describe('234차: 누를 자리 감사 표 — CSS 셈(넓은 화면 1280 마우
     expect(RULES.narrow.get('.tab')?.['padding-inline']).toBe('8px');
     expect(RULES.wide.get('.tab')?.['padding-inline']).toBeUndefined();
     expect(RULES.narrow.get('.panel-resizer')?.height).toBe('14px');
-    expect(TARGETS).toHaveLength(48);
+    expect(TARGETS).toHaveLength(49);
   });
 
   it('「크기」 꼴은 폭·높이 모두 24px 이상', () => {
@@ -795,7 +797,7 @@ const CORE_VIEWER = 'node_modules/opencad-viewer3d/src/viewer.ts';
 /** 근거 글(src/app 파일 이름 또는 저장소 경로) */
 const textOf = (file: string): string => (file.includes('/') ? read(file) : srcOf(file));
 
-/** 감사 표 48꼴의 키보드 길(.runtime/r236 표 — README 개발 절 236차 문단). 열쇠는 TARGETS 번호 — 표에 새 줄을 더하면 여기에도 적어야 통과한다 */
+/** 감사 표 49꼴의 키보드 길(.runtime/r236 표 — README 개발 절 236차 문단). 열쇠는 TARGETS 번호 — 표에 새 줄을 더하면 여기에도 적어야 통과한다 */
 const KBD: Record<string, Kbd> = {
   '#1': TAB,
   '#2': ROVE,
@@ -881,6 +883,7 @@ const KBD: Record<string, Kbd> = {
   '#46': LABEL,
   '#47': TAB,
   '#48': LABEL,
+  '#49': LABEL,
   '#44': LABEL,
 };
 const kbdOf = (t: Target): Kbd | undefined => KBD[t.name.split(' ')[0]!];
@@ -1078,7 +1081,7 @@ function kbdIssues(els: Element[]): string[] {
   return out;
 }
 
-describe('236차: 누를 자리 48꼴의 키보드 길 — 그린 DOM(넓은 화면·휴대폰 꼴)', () => {
+describe('236차: 누를 자리 49꼴의 키보드 길 — 그린 DOM(넓은 화면·휴대폰 꼴)', () => {
   it('표 줄마다 키보드 판정이 있고, 그린 마디마다 닿는 길·키로 누르기·초점 꼴이 판정과 같다', () => {
     expect(TARGETS.filter((t) => !kbdOf(t)).map((t) => t.name)).toEqual([]);
     expect(Object.keys(KBD)).toEqual(TARGETS.map((t) => t.name.split(' ')[0]));
@@ -1182,15 +1185,15 @@ describe('236차: 포인터 끌기(WCAG 2.5.7)와 키보드 길', () => {
     expect([/\n {2}orbitBy\(dYaw: number, dPitch: number\): void/.test(core), /\n {2}zoomBy\(factor: number\): void/.test(core), /\bpanBy\(/.test(core)]).toEqual([true, true, false]);
   });
 
-  it('표 요약: (가) Tab 24·무리 7·Tab 또는 무리 1·Tab 또는 없음 1·라벨 9·대신 4·없음 2 — 키보드 길 없는 누를 칸 0, (나) 기본 30·앱 키 2·굴림 1·라벨 9·키 없음 6, (다) 전역 24·안쪽 6·바꿈 3·안 칸 9·코어 1·초점 없음 5, (라) 끌기 6꼴', () => {
+  it('표 요약: (가) Tab 24·무리 7·Tab 또는 무리 1·Tab 또는 없음 1·라벨 10·대신 4·없음 2 — 키보드 길 없는 누를 칸 0, (나) 기본 30·앱 키 2·굴림 1·라벨 10·키 없음 6, (다) 전역 24·안쪽 6·바꿈 3·안 칸 10·코어 1·초점 없음 5, (라) 끌기 6꼴', () => {
     const count = (f: (k: Kbd) => string): Record<string, number> => {
       const out: Record<string, number> = {};
       for (const k of Object.values(KBD)) out[f(k)] = (out[f(k)] ?? 0) + 1;
       return out;
     };
-    expect(count((k) => k.reach.join('|'))).toEqual({ tab: 24, rove: 7, 'tab|rove': 1, 'tab|none': 1, label: 9, alt: 4, none: 2 });
-    expect(count((k) => k.press)).toEqual({ native: 30, keys: 2, scroll: 1, label: 9, none: 6 });
-    expect(count((k) => k.focus)).toEqual({ global: 24, inset: 6, replace: 3, inner: 9, core: 1, none: 5 });
+    expect(count((k) => k.reach.join('|'))).toEqual({ tab: 24, rove: 7, 'tab|rove': 1, 'tab|none': 1, label: 10, alt: 4, none: 2 });
+    expect(count((k) => k.press)).toEqual({ native: 30, keys: 2, scroll: 1, label: 10, none: 6 });
+    expect(count((k) => k.focus)).toEqual({ global: 24, inset: 6, replace: 3, inner: 10, core: 1, none: 5 });
     expect(Object.entries(KBD).filter(([, k]) => k.drag).map(([n]) => n)).toEqual(['#28', '#29', '#35', '#36', '#37', '#42']);
   });
 });

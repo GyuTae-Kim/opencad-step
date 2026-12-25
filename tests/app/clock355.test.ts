@@ -99,6 +99,8 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C22', 'src/worker/project.worker.ts', 'const now = performance.now();', 'mono', '투영도 진행 100 ms 거르기(워커 — 562차)'],
   ['C24', 'src/worker/compare.worker.ts', 'const t = performance.now();', 'mono', '견주기 진행 100 ms 거르기(워커 — 566차)'],
   ['C23', 'src/app/pdfdlg.ts', 'now = new Date()', 'wall', '투영도 PDF 표제란의 날짜(저장한 날 — 565차)'],
+  ['C27', 'src/app/setjob.ts', 'const from = performance.now();', 'mono', '부품 도면 한 벌을 그리기 시작한 때(590차 — 남은 시간의 어림)'],
+  ['C27', 'src/app/setjob.ts', 'const ran = performance.now() - from;', 'mono', '그때부터 지난 시간(590차)'],
   ['C26', 'src/app/stepjob.ts', 'now = new Date()', 'wall', '저장한 STEP의 머리에 적는 만든 때(589차)'],
   ['C25', 'src/app/compareview.ts', 'this.when = new Date();', 'wall', '차이 보고서에 적는 견준 때(570차)'],
   ['C18', PRS, 'const now = performance.now();', 'mono', '해석 진행 60 ms 거르기(워커)'],
@@ -154,8 +156,8 @@ describe('355차 (A) 시계 표(소스 글)', () => {
       if (!ok) bad.push(`${r[0]} ${r[3]} ${f}: ${l}`);
     }
     const kinds = (k: Kind): number => SITES.filter((s) => s[3] === k).length;
-    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12, 566차: 견주기 워커의 진행 거르기(C24) 12 → 13. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9. 570차: 차이 보고서의 견준 때(C25) 9 → 10
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 13, 7, 11, 6]);
+    // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12, 566차: 견주기 워커의 진행 거르기(C24) 12 → 13. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9. 570차: 차이 보고서의 견준 때(C25) 9 → 10. 590차: 부품 도면의 남은 시간(C27) 단조 13 → 15
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 15, 7, 11, 6]);
     // 벽시계 자리는 모두 남기는 시각(최근 문서 남긴 때·시각 글·시각 글이 바뀌는 0시, ZIP 항목 만든 때, PDF 표제란의 날짜, 견준 때, 저장한 STEP의 머리) — 걸린 시간·한도·간격 자리에 벽시계 0
     expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C23', 'C26', 'C25', 'C21']);
   });
@@ -193,6 +195,7 @@ const ONE_SIDED: Record<string, string> = {
   'tests/app/remain248.test.ts': 'performance만 — 주소 받기 진행 글 80 ms 거르기(앱도 performance: C3)',
   'tests/app/response352.test.ts': 'performance만 — 주소 받기 진행 글 80 ms 거르기(앱도 performance: C3)',
   'tests/app/valuetext342.test.ts': 'performance만 — 주소 받기 진행 글 80 ms 거르기(앱도 performance: C3)',
+  'tests/drawset590.test.ts': 'performance만 — 부품 도면의 남은 시간(앱도 performance: C27 — 590차)',
   'tests/clock339.test.ts': '셈 밖 — 판정 꼴 견본 글(문자열) 속 낱말, 시계를 바꾸지 않음',
 };
 

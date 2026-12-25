@@ -15,7 +15,7 @@ import { addParts, PARTS, type PartsPlan, planParts } from './partsheet';
 import { CAP, type MoreFonts, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
 import { ENGLISH, PLAIN_TEXT, type StepWords } from './stepwords';
-import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
+import { type Arranged, arrange, finish, gather, type Gathered, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
 
 /** 끊긴 선의 꼴(종이 mm): 숨은 선, 중심선(긴 선 · 틈 · 짧은 선 · 틈) */
 const DASH = [3, 1];
@@ -41,6 +41,8 @@ export interface Lettering {
   fonts: MoreFonts | undefined;
   /** 표제란 · 부품표의 말 */
   say: StepWords;
+  /** 부품 도면 한 벌(590차 — partdraw.ts): 표제란은 화면 쪽이 그리므로 빈 쪽을 주고, 첫 쪽을 다 그린 뒤 남은 자리에 더 그린다. busy는 그린 것들의 상자(종이 mm) */
+  own?: { page: (p: Paper) => Page; more: (x: { g: Gathered; page: Page; paper: Paper; busy: number[][]; k: number }) => void };
 }
 export function lettering({ items, order }: Job, { ink }: SheetAsk): Lettering {
   const inks = items?.inks;
@@ -113,6 +115,7 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     const x = list.find(({ table }) => table.key === key);
     return x?.spot ? (s) => x.table.add(x.spot!.plan, s, x.spot!.at, d.paper) : undefined;
   };
+  const held = pen.own ? [...taken(d), ...d.across.map((x) => around(dimBox(x, d.paper))), ...boxes] : [];
   const { loops, lines, whole } = finish(d, put('holes'), put('parts'));
   if (!loops.length) return { ...NOTHING, lines };
   const off = list.filter((x) => !x.spot);
@@ -127,10 +130,11 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     rest.splice(i, 1);
   }
   const pages = 1 + rest.length;
-  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
+  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => pen.own?.page(p) ?? blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
   const k = shrink / d.paper;
   const [ox, oy] = [area.x + (area.w - whole[0] * k) / 2, area.y + (area.h - whole[1] * k) / 2];
   drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k, type);
+  pen.own?.more({ g, page: sheets[0]!, paper, busy: held.map((b) => b.slice(0, 4).map((v, i) => (i % 2 ? oy : ox) + (v - d.lo[i % 2]!) * k)), k });
   rest.forEach((t, i) => {
     const page = sheets[i + 1]!;
     const go = (p: P2): P2 => [area.x + p[0] * t.k, area.y + area.h + p[1] * t.k];
@@ -173,9 +177,10 @@ function seat(d: Arranged, full: Grid, plan: (tall: number) => Grid, area: { w: 
   const flat = left >= full.least ? plan(left) : null;
   return flat && flat.size[0] <= area.w && flat.size[1] <= left ? { plan: flat, at: [lo[0] - far, lo[1] - far] } : null;
 }
+const around = (pts: readonly P2[]): number[] => pts.reduce<number[]>((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]);
 /** 그려진 것들의 상자: 그림마다 하나, 치수 · 중심선 · 꼬리표마다 하나 */
 function taken({ g, at, dims, loops, sheet, balloons, tips, names, paper }: Arranged): number[][] {
-  const box = (pts: readonly P2[]): number[] => pts.reduce<number[]>((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const box = around;
   return [
     ...g.views.flatMap((v, i) => (v ? [v.box.map((w, k) => w + at[i]![k % 2]!)] : [])),
     ...dims.map((x) => box(dimBox(x, paper))),
@@ -325,7 +330,7 @@ export function blank(p: Paper, r: Pick<Job, 'how' | 'apart' | 'order' | 'units'
   return page;
 }
 /** 투상법 기호: 끝이 잘린 원뿔을 옆에서 본 것과, 좁은 끝 쪽(왼쪽)에서 본 두 원. 제3각법은 본 쪽에, 제1각법은 맞은편에 원을 놓는다 */
-function method(page: Page, x: number, y: number, third: boolean): void {
+export function method(page: Page, x: number, y: number, third: boolean): void {
   const [r, q, l] = [3, 1.5, 6];
   const [cone, ring] = third ? [x + 13, x + 6] : [x + 4, x + 17];
   page.stroke([{ kind: 'poly', pts: [[cone, y - q], [cone + l, y - r], [cone + l, y + r], [cone, y + q]] }], true);

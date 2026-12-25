@@ -55,13 +55,14 @@ const WIDGETS: [id: string, file: string, what: string, kind: string, text: stri
   ['V7', 'src/convert/tool.ts', 'STEP STL 변환 쪽 파일 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 = 파일 이름(aria-labelledby) — 따로 둔 값 글 없음'],
   // 566차: 단계 글은 상태 줄(role=status)이 단계마다 알린다
   ['V8', 'src/app/compareview.ts', '앞 판과 견주기의 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「앞 판과 견주기」 — 따로 둔 값 글 없음'],
+  ['V12', 'src/app/drawset.ts', '부품 도면을 그리는 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「부품 도면을 그리는 중」, 옆에 그린 수와 남은 시간의 글(590차)'],
   ['V11', 'src/app/flatview.ts', '판금 전개도의 K 값 · 펼친 길이 · 공제값', 'number step any', '감싼 라벨이나 aria-label이 이름, 단위는 열 머리(588차)'],
   ['V10', 'src/app/cutlist.ts', '이은 단면의 꺾는 자리', 'number step any', '감싼 라벨이 이름과 단위를 품음'],
   ['V9', 'src/app/compareview.ts', '차이 보고서를 만드는 진행', 'progress 0~줄 수(브라우저가 백분율로 읽음)', '이름 「차이 보고서를 만드는 중」 — 따로 둔 값 글 없음'],
 ];
 
 describe('342차 값 위젯 표(소스 글)', () => {
-  it('src의 값 위젯 자리 11이 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
+  it('src의 값 위젯 자리 12가 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 둘·진행 막대 하나', () => {
     const count = (re: RegExp): Record<string, number> =>
       Object.fromEntries(
         tsFiles('src').flatMap((f) => {

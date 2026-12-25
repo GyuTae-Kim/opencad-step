@@ -39,7 +39,7 @@ export interface BendDims {
   bare: number;
 }
 /** 꺾은선으로 편 고리와 그 상자 [왼쪽, 아래, 오른쪽, 위] */
-interface Rim {
+export interface Rim {
   box: number[];
   pts: P2[];
 }
@@ -135,7 +135,7 @@ export function bendDims(flat: FlatSheet, slack: number, { whole, text }: Digits
   return { chains: [chain(0), chain(1)], slants, rims: slants.length ? flat.loops.map((l) => rimOf(l.segs.flatMap((x, i) => along(x).slice(i ? 1 : 0)))) : [], bare };
 }
 
-const rimOf = (pts: P2[]): Rim => ({ pts, box: pts.reduce((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]) });
+export const rimOf = (pts: P2[]): Rim => ({ pts, box: pts.reduce((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]) });
 
 /** 종이 mm. 그림에서 첫 치수선까지, 보조선이 치수선을 넘는 길이, 글과 선의 사이, 화살촉 */
 const AWAY = 7;
@@ -218,8 +218,8 @@ function rowOf(chain: Chain, k: number): Row {
 }
 const deepOf = (r: Row): number => (r.low.length ? LOWER + (r.stood ? r.low.reduce((m, x) => Math.max(m, wide(r.chain.text[x.i]!)), 0) : PLAIN) : AWAY + GAP + PLAIN);
 
-/** 축척 k(종이 mm ÷ 도면의 길이)에서 놓을 자리. busy는 굽힘 번호의 네모들(그림의 왼쪽 아래가 원점인 종이 mm) */
-export function planDims(dims: BendDims, flat: FlatSheet, k: number, busy: readonly Box[]): DimPlan {
+/** 축척 k(종이 mm ÷ 도면의 길이)에서 놓을 자리. busy는 굽힘 번호의 네모들, leads는 번호의 지시선들(그림의 왼쪽 아래가 원점인 종이 mm) */
+export function planDims(dims: BendDims, flat: FlatSheet, k: number, busy: readonly Box[], leads: readonly [P2, P2][] = []): DimPlan {
   const rows = dims.chains.map((c) => c && rowOf(c, k)) as DimPlan['rows'];
   const far = rows.map((r) => (r ? deepOf(r) + 3 : AWAY)) as DimPlan['far'];
   const [w, h] = flat.size.map((v) => v * k) as P2;
@@ -228,6 +228,7 @@ export function planDims(dims: BendDims, flat: FlatSheet, k: number, busy: reado
   if (dims.slants.length) {
     const small = (p: P2): P2 => [p[0] * k, p[1] * k];
     const walls: [P2, P2][] = [
+      ...leads,
       ...flat.bends.map((b): [P2, P2] => [small(b.a), small(b.b)]),
       ...rows.flatMap((r, up) => (r ? r.chain.at.map((v, i): [P2, P2] => (up ? [[0, v * k], [r.chain.from[i]! * k, v * k]] : [[v * k, 0], [v * k, r.chain.from[i]! * k]])) : [])),
     ];
@@ -246,14 +247,16 @@ export function planDims(dims: BendDims, flat: FlatSheet, k: number, busy: reado
       }
     }
   }
-  return { rows, slants, lost, far, pad: [far[1] + PAST + 0.5 + PLAIN, far[0] + PAST + 0.5 + PLAIN, Math.max(4, rows[0]?.over ?? 0), Math.max(4, rows[1]?.over ?? 0)] };
+  // 번호는 오른쪽과 위로만 판 밖에 나간다
+  const past = [0, 1].map((i) => busy.reduce((m, b) => Math.max(m, b.c[i]! + (i ? b.v : b.u) - [w, h][i]!), 0)) as P2;
+  return { rows, slants, lost, far, pad: [far[1] + PAST + 0.5 + PLAIN, far[0] + PAST + 0.5 + PLAIN, Math.max(4, rows[0]?.over ?? 0, past[0]), Math.max(4, rows[1]?.over ?? 0, past[1])] };
 }
-const pairs = (l: readonly P2[]): [P2, P2][] => l.slice(1).map((p, i) => [l[i]!, p]);
+export const pairs = (l: readonly P2[]): [P2, P2][] => l.slice(1).map((p, i) => [l[i]!, p]);
 const boxOf = (s: Pick<Leaned, 'mid' | 'turn'>, long: number): Box => ({ c: s.mid, d: [Math.cos(s.turn), Math.sin(s.turn)], u: long / 2 + 0.4, v: PLAIN / 2 + 0.4 });
 const cornersOf = ({ c, d, u, v }: Box): P2[] => [[-u, -v], [u, -v], [u, v], [-u, v]].map(([x, y]) => [c[0] + d[0] * x! - d[1] * y!, c[1] + d[1] * x! + d[0] * y!]);
 
 /** 선분이 네모 안을 지나는 구간(선분을 따라 0 ~ 1). 지나지 않으면 null */
-function within([p, q]: readonly [P2, P2], { c, d, u, v }: Box): P2 | null {
+export function within([p, q]: readonly [P2, P2], { c, d, u, v }: Box): P2 | null {
   const [a, b] = [minus(p, c), minus(q, c)];
   let [lo, hi] = [0, 1];
   for (const [s, t, r] of [[dot(a, d), dot(b, d), u], [d[0] * a[1] - d[1] * a[0], d[0] * b[1] - d[1] * b[0], v]] as const) {
@@ -360,4 +363,4 @@ export function drawDims(page: Page, plan: DimPlan, flat: FlatSheet, k: number, 
   }
 }
 /** 화살촉: 끝점과, 몸이 놓이는 쪽 */
-const tip = (c: P2, d: P2): P2[] => [c, [c[0] + d[0] * TIP - d[1] * 0.42, c[1] + d[1] * TIP + d[0] * 0.42], [c[0] + d[0] * TIP + d[1] * 0.42, c[1] + d[1] * TIP - d[0] * 0.42]];
+export const tip = (c: P2, d: P2): P2[] => [c, [c[0] + d[0] * TIP - d[1] * 0.42, c[1] + d[1] * TIP + d[0] * 0.42], [c[0] + d[0] * TIP + d[1] * 0.42, c[1] + d[1] * TIP - d[0] * 0.42]];

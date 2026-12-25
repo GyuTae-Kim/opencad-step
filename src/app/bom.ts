@@ -141,6 +141,42 @@ export async function partsFor(d: StepDoc, meshes: readonly { id: string }[], wa
   return (await wait('부피를 구하는 중입니다 — 끝나면 투영도를 저장합니다.')) ? ask() : null;
 }
 
+/** 590차: 부품 도면 한 벌에 적을 부품 종류 하나(부품표 CSV의 줄 하나 — 번호 · 개수 · 재질 · 질량이 같다) */
+export interface KindRow {
+  no: number;
+  /** 파일의 이름과 제품 번호(없으면 빈 글) */
+  name: string;
+  id: string;
+  material: string;
+  /** 하나의 질량(kg — 부피나 밀도를 모르면 null)과, 삼각형으로 어림한 부피인지, 파일에 없어 화면에서 고른 밀도인지 */
+  kg: number | null;
+  rough: boolean;
+  picked: boolean;
+  count: number;
+  /** 형상이 그려진 자리마다의 그물들과 그 자리의 세계 변환 */
+  places: { ids: string[]; matrix?: number[] }[];
+  /** 형상이 든 다른 파일의 이름(이 파일에 없으면) */
+  files: string;
+}
+export function kindRows(d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'density'>): KindRow[] {
+  const mm = sceneMm(d.scene.units);
+  return bomLines(d).lines.map(({ node: n, places, phys, files }, i): KindRow => {
+    const rho = n.props?.density ?? d.density ?? undefined;
+    return {
+      no: i + 1,
+      name: flat(n.name),
+      id: flat(n.productId),
+      material: flat(n.props?.material ?? ''),
+      kg: phys?.closed && rho && Number.isFinite(mm) ? rho * phys.volume * (mm / 1000) ** 3 : null,
+      rough: !!phys?.closed && !phys.exact,
+      picked: !n.props?.density,
+      count: places.length,
+      places: places.flatMap((x) => (x.meshIds.length ? [{ ids: x.meshIds, ...(x.matrix ? { matrix: x.matrix } : {}) }] : [])),
+      files,
+    };
+  });
+}
+
 /** 부품표 줄(머리 줄 포함)과 부품 종류 · 개수 합, 파일이 숨긴 부품이 있는지. label은 화면 언어로 옮기는 함수 */
 export function bomRows(
   d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'density' | 'order'>,
