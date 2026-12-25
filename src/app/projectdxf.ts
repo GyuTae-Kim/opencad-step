@@ -710,12 +710,17 @@ function sameRounds({ g: { frames }, wheels, at, size }: Arranged): Wheel[][] {
   }
   return out.sort((a, b) => a[0]!.r - b[0]!.r);
 }
+/** 상세 그림을 쪽의 어디에 놓을지(없으면 null)와 글의 너비(글자 높이의 배수). DXF면 없다 */
+export interface Seat {
+  at: (size: P2) => P2 | null;
+  wide: (text: string) => number;
+}
 /**
  * 놓기를 마친 도면을 마무리하는 것(한 번만 부른다): 다른 구멍을 지나는 지시선만 꺾어 다시 놓고(576차), 피치원의 지름 치수를 더하고(576차 — 이미 놓은 것은 옮기지 않는다), 그 뒤에 빗금(글 둘레를 비운다).
  * room은 지름 치수가 벗어나지 않을 상자, tables는 그림들 곁에 놓을 표의 상자들(PDF)
  * 594차: view는 그림의 축척(종이 ÷ 실물 — DXF는 1), seat는 상세 그림의 상자를 놓을 데(왼쪽 아래)를 찾는 일이다. 없으면(DXF) 그림들의 오른쪽에 차례로 놓는다
  */
-export function settle(d: Arranged, room: readonly number[], tables: readonly (readonly number[])[] = [], view = 1, seat?: (size: P2) => P2 | null): Arranged {
+export function settle(d: Arranged, room: readonly number[], tables: readonly (readonly number[])[] = [], view = 1, seat?: Seat): Arranged {
   const { g, at, paper, dims, dec, wheels, discs, loops, sheet, balloons, tips, names, lo, hi } = d;
   const { cuts, views, edges, base } = g;
   /** 새로 놓는 것이 가로지르지 않을 선(전체 치수 · 자르는 선의 굵은 토막과 화살촉)과, 이미 놓은 글 */
@@ -754,7 +759,7 @@ export function settle(d: Arranged, room: readonly number[], tables: readonly (r
   return d;
 }
 /** 단면의 치수와 상세 그림(594차 — cutdims.ts · closeup.ts). bars · words는 이미 놓은 것들 */
-function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2][], words: readonly (readonly number[])[], view: number, seat?: (size: P2) => P2 | null): void {
+function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2][], words: readonly (readonly number[])[], view: number, seat?: Seat): void {
   const { g, at, paper, dec, loops, sheet, names, lo, hi, close } = d;
   const { cuts, views, edges, base } = g;
   const put = (i: number) => (s: Seg): Seg => slide(s, at[i]![0], at[i]![1]);
@@ -796,22 +801,23 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
       axis: x.half ? null : [flat(x.a), flat(x.b)],
       base: [view2.box[0], view2.box[1]],
     };
-    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec });
+    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec }, seat?.wide);
   };
   let [col, down, wide] = [hi[0], hi[1], 0];
-  /** 상세 그림 하나를 두른 원 · 글자와 함께 놓는다 */
-  const seatCloseup = (got: Closeup, i: number, ground: Ground): void => {
-    n++;
+  /** 단면도에서 상세 그림 하나로 옮길 데를 원으로 두르고 글자를 적는다 */
+  const mark = (got: Closeup, i: number, ground: Ground): void => {
     const o: P2 = [got.c[0] + at[i]![0], got.c[1] + at[i]![1]];
     for (const s of ringSegs(o, got.r, [...words, ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.filter((x) => !x.zoom).map((x) => textBox(x, paper)), ...names.map((w) => wordBox(w).flat())], paper)) loops.push({ segs: [s], hole: false, layer: CUTTING, bold: 25 });
     ringOn(ground, o, got.r);
     names.push(ringName(o, got.r, got.name, ground));
+  };
+  const seatCloseup = (got: Closeup): void => {
     close.names.push(got.name);
     close.lost += got.lost;
     close.dims += got.dims.length;
     const size: P2 = [got.box[2] - got.box[0], got.box[3] - got.box[1]];
     let spot: P2 | null;
-    if (seat) spot = seat(size);
+    if (seat) spot = seat.at(size);
     else {
       // DXF: 그림들의 오른쪽에 위에서 아래로, 그림보다 길어지면 다음 단으로
       if (down < hi[1] && down - size[1] < lo[1]) [col, down, wide] = [col + wide + 10 * paper, hi[1], 0];
@@ -856,7 +862,9 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
     close.dims += got.length;
     close.lost += s.wants.length - got.length;
   }
-  for (const { spot, got } of later) seatCloseup(got, base + spot.k, ground);
+  // 상세 그림의 자리는 원을 모두 두른 뒤에: 먼저 놓은 상세가 쪽의 끝에 붙어 있으면, 뒤에 두른 원이 맞은편에서 쪽을 벗어날 수 있다
+  for (const { spot, got } of later) mark(got, base + spot.k, ground);
+  for (const { got } of later) seatCloseup(got);
   grow(lo, hi, [...d.across.flatMap((x) => dimBox(x, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...names.flatMap(wordBox)]);
 }
 /** 치수 글을 두르는 상자(누웠으면 그것까지) */

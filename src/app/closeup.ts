@@ -116,8 +116,8 @@ const reachOf = (w: Want): P2[] => [w.a, w.b, ...(w.run ? [w.a, w.b].map((p): P2
 /** 그려진 길이 */
 export const drawnLong = ({ a, b, w }: Want): number => Math.abs((b[0] - a[0]) * w[0] + (b[1] - a[1]) * w[1]);
 
-/** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null */
-export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec }: Pick<Ground, 'paper' | 'dec'>): Closeup | null {
+/** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null. broad는 제목의 너비(글자 높이의 배수 — 없으면 글자마다 높이만큼) */
+export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec }: Pick<Ground, 'paper' | 'dec'>, broad?: (text: string) => number): Closeup | null {
   const pts = wants.flatMap(reachOf);
   const [x0, y0, x1, y1] = [0, 1, 2, 3].map((k) => pts.reduce((m, p) => (k < 2 ? Math.min(m, p[k]!) : Math.max(m, p[k - 2]!)), k < 2 ? Infinity : -Infinity)) as [number, number, number, number];
   const c: P2 = [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -149,7 +149,8 @@ export function closeup(wants: readonly Want[], source: Source, whole: readonly 
   // ── 치수 ──
   const wide = R + AROUND * paper;
   const name = cutName(n);
-  const title: Words = { at: [0, 0], h: NAME * paper, text: `DETAIL ${name} (${scaleText(scale)})`, mid: true };
+  const text = `DETAIL ${name} (${scaleText(scale)})`;
+  const title: Words = { at: [0, 0], h: NAME * paper, text, mid: true, ...(broad ? { wide: broad(text) } : {}) };
   const ground = groundOf([...art, ...(layers.center ? loops.filter((x) => x.layer === layers.center).flatMap((x) => x.segs) : [])], RIM.map(([c0, s0], i): [P2, P2] => { const [c1, s1] = RIM[(i + 1) % RIM.length]!; return [[R * c0, R * s0], [R * c1, R * s1]]; }), [], { room: [-wide, -wide, wide, wide], shun: [], paper, dec, zoom: k });
   const dims: Dim[] = [];
   let lost = 0;
@@ -172,7 +173,7 @@ export function closeup(wants: readonly Want[], source: Source, whole: readonly 
   }
   for (const s of lines) loops.push(own(layers.hatch, [s]));
   loops.push(own(layers.mark, [ring], THIN));
-  const all: P2[] = [[-R, -R], [R, R], ...dims.flatMap((d) => dimBox(d, paper))];
+  const all: P2[] = [[-R, -R], [R, R], ...dims.flatMap((d) => dimBox(d, paper, broad))];
   const box = [0, 1, 2, 3].map((i) => all.reduce((m, p) => (i < 2 ? Math.min(m, p[i]!) : Math.max(m, p[i - 2]!)), i < 2 ? Infinity : -Infinity)) as Closeup['box'];
   title.at = [0, box[3] + (2 + NAME / 2) * paper];
   for (const p of wordBox(title)) for (const i of [0, 1] as const) [box[i], box[i + 2]] = [Math.min(box[i]!, p[i]), Math.max(box[i + 2]!, p[i])];
@@ -232,7 +233,7 @@ export function ringName(c: P2, r: number, name: string, g: Ground): Words {
 
 /** 빈 데를 찾는 칸(종이 mm), 이미 그린 것과의 사이, 이보다 작은 그림은 넣지 않는다(긴 변) */
 const CELL = 2.5;
-const CLEAR = 5;
+export const CLEAR = 5;
 const SHORT = 18;
 /** 자리 a 안에서 busy를 피해 가로 · 세로 비가 size인 그림을 most배까지 가장 크게 놓을 데. 칸마다의 합으로 네모마다 한 번에 본다 */
 export function roomFor(a: { x: number; y: number; w: number; h: number }, busy: readonly (readonly number[])[], size: P2, most: number): { k: number; at: P2 } | null {
@@ -267,4 +268,24 @@ export function roomFor(a: { x: number; y: number; w: number; h: number }, busy:
   const mid = [0, 1].map((k) => list.reduce((n, p) => n + p[k]!, 0) / list.length) as P2;
   const at = list.reduce((m, p) => (Math.hypot(p[0] - mid[0], p[1] - mid[1]) < Math.hypot(m[0] - mid[0], m[1] - mid[1]) - 1e-9 ? p : m));
   return { k: lo, at };
+}
+/**
+ * 네모 frame 안에서 busy를 피해 size가 들어가는 데들(왼쪽 아래 — 왼쪽부터, 같으면 아래부터). 단위는 받은 대로이고 clear는 이미 그린 것과의 사이.
+ * 들 수 있으면 어느 것의 옆이나 frame의 끝에 붙여도 들므로, 그 자리들만 본다. 다른 것에 덮인 상자는 먼저 빼서 구멍이 많은 그림에서도 남는 것은 몇뿐이다
+ */
+export function nooks(frame: readonly number[], busy: readonly (readonly number[])[], [w, h]: P2, clear: number): P2[] {
+  const kept: number[][] = [];
+  const within = (a: readonly number[], b: readonly number[]): boolean => a[0]! >= b[0]! && a[1]! >= b[1]! && a[2]! <= b[2]! && a[3]! <= b[3]!;
+  for (const b of busy) if (!kept.some((k) => within(b, k))) kept.push(b.slice(0, 4));
+  const list = kept.filter((b, i) => !kept.some((k, j) => j > i && within(b, k))).map(([x0, y0, x1, y1]) => [x0! - clear, y0! - clear, x1! + clear, y1! + clear] as const);
+  const [x0, y0, x1, y1] = [frame[0]!, frame[1]!, frame[2]! - w, frame[3]! - h];
+  const tiny = 1e-6 * clear;
+  const inside = (v: number, lo: number, hi: number): boolean => v >= lo - tiny && v <= hi + tiny;
+  const out: P2[] = [];
+  for (const x of new Set([x0, x1, ...list.flatMap((b) => [b[2], b[0] - w])])) {
+    if (!inside(x, x0, x1)) continue;
+    const near = list.filter((b) => b[0] < x + w - tiny && b[2] > x + tiny);
+    for (const y of new Set([y0, y1, ...near.flatMap((b) => [b[3], b[1] - h])])) if (inside(y, y0, y1) && !near.some((b) => b[1] < y + h - tiny && b[3] > y + tiny)) out.push([x, y]);
+  }
+  return out;
 }

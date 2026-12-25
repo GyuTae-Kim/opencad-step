@@ -7,8 +7,10 @@ import '../site/i18n.mjs';
 import { kindRows } from '../src/app/bom';
 import { DEFAULT_DISPLAY, Fmt } from '../src/app/display';
 import type { StepDoc } from '../src/app/doc';
-import { clipSeg, ringSegs } from '../src/app/closeup';
+import { clipSeg, nooks, ringSegs } from '../src/app/closeup';
+import { sheetAsk } from '../src/app/pdfdlg';
 import { gather, type Job, projectionDxf } from '../src/app/projectdxf';
+import { drawProjection } from '../src/app/projectpdf';
 import { projectRequest } from '../src/app/projectrun';
 import { makeSet, ownCuts, type SetFile, type SetOptions, titleOf } from '../src/app/setjob';
 import { straightened } from '../src/app/cutsheet';
@@ -113,6 +115,50 @@ describe('594차 부품 도면의 단면과 상세', () => {
     expect(dims.every(({ text, long }) => Math.abs(long - Number(text.replace('Ø', ''))) < 1e-4)).toBe(true);
     // 두른 원의 글자와 상세 그림의 글자가 같다
     expect(dxf.words.filter((x) => x.text === 'B').length).toBe(1);
+  });
+
+  it('단면과 상세 그림이 들어와도 구멍 표는 그림 사이나 귀의 빈 네모에 놓아 쪽이 늘지 않는다', () => {
+    const forms: Record<string, (w: Moved) => number[]> = {
+      고리: (w) => [revolve(w, pts([10, 0], [15, 0], [15, 30], [10, 30]))],
+      플랜지: (w) => [revolve(w, pts([12, 0], [40, 0], [40, 10], [20, 10], [20, 35], [12, 35]))],
+      원뿔몸: (w) => [revolve(w, pts([10.5, 0], [40, 0], [40, 20], [20, 90], [20, 125], [30, 125], [30, 140], [20, 140], [20, 154], [10.5, 154]))],
+      깊은접시: (w) => [drilled(w, [60, 60, 10], [csink(30, 30, 3, 10, 10)])],
+      작은구멍둘: (w) => [drilled(w, [400, 260, 40], [blind(50, 60, 1.65, 40, 8), cbore(200, 130, 2.2, 4, 40, 4), thru(350, 200, 12, 40)])],
+    };
+    const drawn = Object.entries(forms).map(([name, make]) => {
+      const done = drawProjection({ ...jobOf(docOf(make)), sheet: sheetAsk({ paper: '', scale: 0 }, 'part.step') });
+      const pages = readPdf(done.text as string).pages;
+      const words = pages[0]!.marks.filter(isText);
+      // 표의 네모(제목 줄의 왼쪽 끝부터 TAG 줄의 오른쪽 끝, 가장 아래 줄까지)에 다른 굵은 선이 없다
+      const head = words.find((m) => m.text.startsWith('Hole table'));
+      if (!head) return [name, pages.length];
+      const thin = pages[0]!.marks.flatMap((m) => (isText(m) || Math.abs(m.width - 0.25) > 1e-3 ? [] : m.at)).filter((l) => l.length === 2);
+      const post = thin.filter((l) => l.every((p) => Math.abs(p[0] - head.at[0]) < 0.01) && l.every((p) => p[1] < head.at[1])).sort((a, b) => Math.max(b[0]![1], b[1]![1]) - Math.max(a[0]![1], a[1]![1]))[0]!;
+      const [low, top] = [Math.min(post[0]![1], post[1]![1]), Math.max(post[0]![1], post[1]![1])];
+      const right = Math.max(...thin.filter((l) => l.every((p) => Math.abs(p[1] - top) < 0.01) && l.some((p) => Math.abs(p[0] - head.at[0]) < 0.01)).flatMap((l) => l.map((p) => p[0])));
+      // 테두리(용지 끝에서 10 mm)는 뺀다
+      const bold = pages[0]!.marks.flatMap((m) => (isText(m) || m.width < 0.45 ? [] : m.at)).filter((l) => l.every((p) => p[0] > 10.1));
+      const over = bold.filter((l) => { const [x, y] = [0, 1].map((k) => l.map((p) => p[k]!)) as [number[], number[]]; return Math.min(...x) < right && Math.max(...x) > head.at[0] && Math.min(...y) < head.at[1] + 2.5 && Math.max(...y) > low; });
+      return [name, pages.length, done.sheet!.paper, done.sheet!.scale, words.filter((m) => m.text.startsWith('DETAIL')).length, over.length];
+    });
+    expect(drawn).toEqual([['고리', 1, 'A4', 2, 0, 0], ['플랜지', 1, 'A4', 1, 0, 0], ['원뿔몸', 1, 'A3P', 1, 0, 0], ['깊은접시', 1, 'A4', 1, 1, 0], ['작은구멍둘', 1, 'A4P', 0.2, 2, 0]]);
+  });
+
+  it('빈 네모는 들어갈 데가 있으면 반드시 찾고, 찾은 데는 비어 있다', () => {
+    let n = 7;
+    const R = (m: number): number => (n = (n * 48271) % 2147483647) % m;
+    const bad: string[] = [];
+    let none = 0;
+    for (let k = 0; k < 400; k++) {
+      const busy = Array.from({ length: 2 + R(7) }, () => { const [x, y] = [R(18), R(12)]; return [x, y, x + 1 + R(8), y + 1 + R(6)]; });
+      const size: [number, number] = [3 + R(8), 3 + R(6)];
+      const free = ([x, y]: readonly number[]): boolean => busy.every((b) => b[0]! - 1 >= x! + size[0] || b[2]! + 1 <= x! || b[1]! - 1 >= y! + size[1] || b[3]! + 1 <= y!);
+      const all = Array.from({ length: 21 * 15 }, (_, i) => [i % 21, Math.floor(i / 21)]).filter(([x, y]) => x! + size[0] <= 20 && y! + size[1] <= 14).filter(free);
+      const got = nooks([0, 0, 20, 14], busy, size, 1);
+      if (!all.length) none++;
+      if (!!all.length !== !!got.length || !got.every(free) || got.some(([x, y]) => x < 0 || y < 0 || x + size[0] > 20 || y + size[1] > 14)) bad.push(JSON.stringify([busy, size]));
+    }
+    expect([bad, none > 40, none < 360]).toEqual([[], true, true]);
   });
 
   it('원에서 끊은 토막은 모두 원 안이고 길이가 식과 같으며, 두른 원은 글이 놓인 데만 빈다', () => {

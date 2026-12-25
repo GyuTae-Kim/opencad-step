@@ -73,9 +73,9 @@ export function overall(pts: readonly P2[], box: readonly number[], s: Sides, sc
   }
   return out;
 }
-/** 치수가 차지하는 상자의 두 귀 */
-export function dimBox(d: Dim, scale: number): P2[] {
-  const [w, h] = [(wide(d.text) * scale) / 2, (STYLE.text * scale) / 2];
+/** 치수가 차지하는 상자의 두 귀. broad는 글의 너비(글자 높이의 배수 — PDF는 제 글꼴의 너비, 없으면 DXF의 어림) */
+export function dimBox(d: Dim, scale: number, broad?: (text: string) => number): P2[] {
+  const [w, h] = [((broad ? broad(d.text) * STYLE.text : wide(d.text)) * scale) / 2, (STYLE.text * scale) / 2];
   const lean = d.turn ?? d.tilt;
   if (lean !== undefined) {
     const [c, s] = [Math.cos(lean), Math.sin(lean)];

@@ -161,8 +161,8 @@ const count = (s: string): number => s.replace(/%%./g, '0').length;
 const linesOf = (b: Block): number => ('title' in b ? 1 : Math.max(b.tags.length, b.size.length));
 const HEAD = ['TAG', 'X', 'Y', 'SIZE'] as const;
 
-/** 표에 적을 글과 단. tall은 용지의 높이(mm) */
-export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, 'places' | 'decimals'>, tall: number): Plan {
+/** 표에 적을 글과 단. tall은 용지의 높이(mm), broad는 표보다 길 수 있는 제목 두 줄의 너비(글자 높이의 배수 — PDF는 제 글꼴의 너비, DXF는 글자마다 높이만큼) */
+export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, 'places' | 'decimals'>, tall: number, broad: (s: string) => number = count): Plan {
   const num = (v: number, dec = ask.places): string => plain(v, dec);
   const angle = (v: number): string => `${num(v, ask.decimals)}%%d`;
   const say = (b: Bit): string => (typeof b === 'string' ? b.replace(/Ø/g, '%%c').replace(/×/g, 'x') : 'ko' in b ? WORDS[b.ko]! : 'len' in b ? num(b.len) : 'deg' in b ? (b.aside ? ` (${angle(b.deg)})` : angle(b.deg)) : String(b.n));
@@ -210,7 +210,7 @@ export function planTable(views: SheetView[], unit: string, ask: Pick<HoleAsk, '
     return n * TEXT + 2 * PAD;
   });
   const one = wide.reduce((n, v) => n + v, 0);
-  const head = [title(unit), NOTE].map((s) => count(s) * TEXT);
+  const head = [title(unit), NOTE].map((s) => broad(s) * TEXT);
   return { unit, views, blocks, wide, columns, size: [Math.max(...head, columns.length * one + (columns.length - 1) * ROW), (3 + (columns.length > 1 ? most : columns[0]!.reduce((n, b) => n + linesOf(b), 0))) * ROW], least };
 }
 const NOTE = 'X, Y from 0,0 at the lower left of the view';

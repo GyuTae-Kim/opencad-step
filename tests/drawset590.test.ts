@@ -113,8 +113,8 @@ describe('590차 부품 도면 한 벌', () => {
     let job: ReturnType<typeof makeSet> | null = null;
     const run = (at: number, how: 'stop' | 'cancel'): Promise<SetFile | null> => (job = makeSet(d, new Fmt(), small, { how: 'first', file: 'pdf', paper: '', flat: false, all: false }, null, (n) => void (n === at && job?.[how]()))).done;
     const lost = [2, 1, ['그리지 못한 부품 1종은 부품표에 까닭을 적었습니다(번호 1).', '좌표축이 면과 비스듬한 부품 1종은 면이 그림과 나란하게 돌려 그렸습니다.']];
-    // 제1각법에서는 구멍 표가 다음 쪽으로 가 한 부품이 두 쪽이다
-    expect([threw, died, said(await run(1, 'stop')), await run(1, 'cancel'), desk.live]).toEqual([lost, lost, [3, 0, ['멈춰서 부품 1종은 그리지 않았습니다.']], null, 0]);
+    // 부품표와 그린 부품 하나. 제1각법의 구멍 표도 그림 곁의 빈 네모에 든다(594차 — 전에는 표만 든 쪽이 하나 더 있었다)
+    expect([threw, died, said(await run(1, 'stop')), await run(1, 'cancel'), desk.live]).toEqual([lost, lost, [2, 0, ['멈춰서 부품 1종은 그리지 않았습니다.']], null, 0]);
   });
 
   it('남은 시간은 1.5초 넘게 그린 뒤부터 잰 빠르기로 말한다', async () => {
