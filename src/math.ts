@@ -8,8 +8,30 @@ export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 export const scale = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 export const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
-export const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/**
+ * 581차: √(x² + y² + z²). V8의 Math.hypot와 비트까지 같은 셈(가장 큰 것으로 나누고, 더하다 잃은 몫을 다음 항에서 되돌림)을 배열을 만들지 않고 적은 것 —
+ * 네 배쯤 빠르다. 넘침 · 0 · NaN은 Math.hypot에 맡긴다
+ */
+export const hypot3 = (x: number, y: number, z: number): number => {
+  const m = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  if (!(m > 0 && m < Infinity)) return Math.hypot(x, y, z);
+  const p = x / m;
+  const q = y / m;
+  const r = z / m;
+  const s = p * p;
+  const t = s + q * q;
+  return Math.sqrt(t + (r * r - (t - s - q * q))) * m;
+};
+/** √(x² + y²): Math.hypot(x, y)와 비트까지 같은 셈 */
+export const hypot2 = (x: number, y: number): number => {
+  const m = Math.max(Math.abs(x), Math.abs(y));
+  if (!(m > 0 && m < Infinity)) return Math.hypot(x, y);
+  const p = x / m;
+  const q = y / m;
+  return Math.sqrt(p * p + q * q) * m;
+};
+export const len = (a: V3): number => hypot3(a[0], a[1], a[2]);
+export const dist = (a: V3, b: V3): number => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const dist2 = (a: V3, b: V3): number => {
   const x = a[0] - b[0];
   const y = a[1] - b[1];

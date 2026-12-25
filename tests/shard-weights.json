@@ -474,6 +474,7 @@
   "tests/sleeps347.test.ts": 10,
   "tests/spreadargs396.test.ts": 3031,
   "tests/steps340.test.ts": 16,
+  "tests/surfstep581.test.ts": 800,
   "tests/sw.test.ts": 88,
   "tests/sweep.test.ts": 3364,
   "tests/tessellate-gaps.test.ts": 114,

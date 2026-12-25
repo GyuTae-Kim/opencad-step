@@ -2,7 +2,7 @@
  * 3D 곡선(ISO 10303-42 매개변수화): 점·도함수·가장 가까운 매개변수·허용 오차에 맞춘 나눔.
  * 2D 곡선(PCURVE 안)은 z=0인 3D 곡선으로 다룬다.
  */
-import { add, addScaled, cross, dist, dot, type Frame, framePoint, len, lerp, scale, sub, type V3 } from './math';
+import { add, addScaled, cross, dist, dot, type Frame, framePoint, hypot3, len, lerp, scale, sub, type V3 } from './math';
 import { NurbsCurve } from './nurbs';
 
 /** 나눔 허용 오차: 현 높이(모형 단위)와 이웃 접선 사이 최대 각(라디안) */
@@ -12,6 +12,42 @@ export interface Tol {
 }
 
 const TWO_PI = Math.PI * 2;
+
+/** 되짚기의 셈 칸(점 셋 · 1차 도함수 셋). 되짚는 동안 다른 되짚기가 끼어들지 않는다 */
+const E1 = new Float64Array(6);
+const E2 = new Float64Array(6);
+
+/**
+ * 581차: at에 세 수씩 적은 점들의 from ~ to(뺌) 가운데 p에 가장 가까운 첫 번째의 번호. limit보다 가까운 것이 없으면 -1.
+ * 제곱으로 먼저 거르고, 반올림만큼 가까운 것끼리만 dist로 견준다(모두 dist로 차례로 견준 것과 같은 답)
+ */
+export function closest(at: Float64Array, from: number, to: number, p: V3, limit: number): number {
+  const px = p[0];
+  const py = p[1];
+  const pz = p[2];
+  const far2 = (i: number): number => {
+    const x = at[i * 3]! - px;
+    const y = at[i * 3 + 1]! - py;
+    const z = at[i * 3 + 2]! - pz;
+    return x * x + y * y + z * z;
+  };
+  let least = Infinity;
+  for (let i = from; i < to; i++) {
+    const s = far2(i);
+    if (s < least) least = s;
+  }
+  const far = least > 1e-280 ? least * (1 + 1e-12) : Infinity;
+  let best = -1;
+  for (let i = from; i < to; i++) {
+    if (far2(i) > far) continue;
+    const d = hypot3(at[i * 3]! - px, at[i * 3 + 1]! - py, at[i * 3 + 2]! - pz);
+    if (d < limit) {
+      limit = d;
+      best = i;
+    }
+  }
+  return best;
+}
 
 export abstract class Curve {
   /** 매개변수 구간(무한일 수 있다) */
@@ -32,6 +68,18 @@ export abstract class Curve {
   pointD1(t: number): [V3, V3] {
     return [this.point(t), this.d1(t)];
   }
+  /** pointD1의 두 벡터를 out[0…5]에 */
+  into(t: number, out: Float64Array): void {
+    const [p, d] = this.pointD1(t);
+    out[0] = p[0];
+    out[1] = p[1];
+    out[2] = p[2];
+    out[3] = d[0];
+    out[4] = d[1];
+    out[5] = d[2];
+  }
+  /** 되짚기에 쓰려고 만든 것을 버린다(다시 쓰면 같은 값으로 다시 만든다) */
+  dropCaches(): void {}
   protected fdStep(t: number): number {
     const span = Number.isFinite(this.t1 - this.t0) ? this.t1 - this.t0 : 1;
     return Math.max(1e-9, Math.abs(t) * 1e-9, span * 1e-7);
@@ -325,6 +373,10 @@ export class PolylineCurve extends Curve {
 export class BSplineCurve extends Curve {
   readonly bp: number[];
   private seedCache: number[] | null = null;
+  /** 씨앗의 점들(셋씩): 접어 잰 것과, 닫힌 곡선에서 그대로 잰 것. 되짚기가 잦은 곡선만 들고 있는다(asked) */
+  private spotsAt: Float64Array | null = null;
+  private rawAt: Float64Array | null = null;
+  private asked = 0;
   private sharpCache: number[] | null = null;
   constructor(readonly nc: NurbsCurve) {
     super();
@@ -364,6 +416,65 @@ export class BSplineCurve extends Curve {
     const r = this.nc.evalDerivs(this.wrap(t), 1);
     return [r[0]!, r[1]!];
   }
+  override into(t: number, out: Float64Array): void {
+    this.nc.into(this.wrap(t), out);
+  }
+  override dropCaches(): void {
+    this.seedCache = null;
+    this.spotsAt = this.rawAt = null;
+    this.asked = 0;
+  }
+  /** 씨앗마다의 점. raw면 매개변수를 접지 않고 잰다(접으면 반올림만큼 다른 자리다) */
+  private spots(raw: boolean): Float64Array {
+    raw &&= this.period > 0;
+    const known = raw ? this.rawAt : this.spotsAt;
+    if (known) return known;
+    const ts = this.seeds();
+    const at = new Float64Array(ts.length * 3);
+    for (let i = 0; i < ts.length; i++) at.set(raw ? this.nc.point(ts[i]!) : this.point(ts[i]!), i * 3);
+    // 모서리 곡선은 끝점 두엇만 되짚고 만다: 그런 것까지 들고 있으면 모서리가 많은 파일에서 메모리만 쓴다
+    if (++this.asked > 4) {
+      if (raw) this.rawAt = at;
+      else this.spotsAt = at;
+    }
+    return at;
+  }
+  /**
+   * 581차: Curve.refine과 비트까지 같은 셈. 걸음을 재며 구한 점과 접선을 다음 걸음에 그대로 써 곡선을 한 번씩만 잰다(전에는 걸음마다 세 번)
+   */
+  protected override refine(p: V3, t: number): number {
+    const { nc, period } = this;
+    let a = E1;
+    let b = E2;
+    nc.into(this.wrap(t), a);
+    let d = hypot3(a[0]! - p[0], a[1]! - p[1], a[2]! - p[2]);
+    for (let it = 0; it < 30; it++) {
+      const dx = a[3]!;
+      const dy = a[4]!;
+      const dz = a[5]!;
+      const l2 = dx * dx + dy * dy + dz * dz;
+      if (!(l2 > 0)) break;
+      let step = (dx * (p[0] - a[0]!) + dy * (p[1] - a[1]!) + dz * (p[2] - a[2]!)) / l2;
+      let nt = t;
+      let nd = d;
+      for (let k = 0; k < 6; k++) {
+        nt = period > 0 ? t + step : Math.min(Math.max(t + step, this.t0), this.t1);
+        nc.into(this.wrap(nt), b);
+        nd = hypot3(b[0]! - p[0], b[1]! - p[1], b[2]! - p[2]);
+        if (nd <= d) break;
+        step *= 0.5;
+      }
+      if (nd > d) break;
+      const moved = Math.abs(nt - t);
+      t = nt;
+      d = nd;
+      const c = a;
+      a = b;
+      b = c;
+      if (moved < 1e-14 * (1 + Math.abs(t))) break;
+    }
+    return this.wrap(t);
+  }
   /**
    * 562차: 두 쪽 접선이 2° 넘게 다른 매듭(겹수가 차수 이상인 안쪽 매듭, 닫힌 곡선은 이음점도)에서 나눈 토막의 경계 — 그런 자리가 없으면 빈 목록
    */
@@ -390,7 +501,13 @@ export class BSplineCurve extends Curve {
    * 공간에서 스스로 엇갈리고 접힌 삼각형을 끝없이 나눴다(면 하나에 37만 개)
    */
   override project(p: V3, hint?: number): number {
-    const t = super.project(p, hint);
+    let from = hint ?? NaN;
+    const near = Number.isNaN(from) ? Infinity : dist(this.point(from), p);
+    if (near > 0) {
+      const i = closest(this.spots(false), 0, this.seeds().length, p, near);
+      if (i >= 0) from = this.seeds()[i]!;
+    }
+    const t = this.refine(p, from);
     const cuts = this.sharp();
     if (!cuts.length) return t;
     let best = t;
@@ -417,27 +534,36 @@ export class BSplineCurve extends Curve {
   }
   /** 토막 [lo, hi] 안에서만 다듬는다(끝의 접선은 토막 쪽 것) */
   private refineIn(p: V3, lo: number, hi: number): number {
-    const at = (t: number): V3 => this.nc.point(t);
-    let t = lo;
-    let d = Infinity;
-    for (const s of this.seeds()) {
-      if (s < lo || s > hi) continue;
-      const e = dist(at(s), p);
-      if (e < d) {
-        d = e;
-        t = s;
-      }
-    }
+    const { nc } = this;
+    const ts = this.seeds();
+    let i0 = 0;
+    while (i0 < ts.length && ts[i0]! < lo) i0++;
+    let i1 = i0;
+    while (i1 < ts.length && !(ts[i1]! > hi)) i1++;
+    const i = closest(this.spots(true), i0, i1, p, Infinity);
+    let t = i < 0 ? lo : ts[i]!;
+    const rim = hi - (hi - lo) * 1e-9;
+    let a = E1;
+    let b = E2;
+    nc.into(t, a);
+    let d = i < 0 ? Infinity : hypot3(a[0]! - p[0], a[1]! - p[1], a[2]! - p[2]);
     for (let it = 0; it < 30; it++) {
-      const dc = this.nc.evalDerivs(Math.min(t, hi - (hi - lo) * 1e-9), 1)[1]!;
-      const l2 = dot(dc, dc);
+      const x = a[0]!;
+      const y = a[1]!;
+      const z = a[2]!;
+      if (t > rim) nc.into(rim, a);
+      const dx = a[3]!;
+      const dy = a[4]!;
+      const dz = a[5]!;
+      const l2 = dx * dx + dy * dy + dz * dz;
       if (!(l2 > 0)) break;
-      let step = dot(dc, sub(p, at(t))) / l2;
+      let step = (dx * (p[0] - x) + dy * (p[1] - y) + dz * (p[2] - z)) / l2;
       let nt = t;
       let nd = d;
       for (let k = 0; k < 6; k++) {
         nt = Math.min(hi, Math.max(lo, t + step));
-        nd = dist(at(nt), p);
+        nc.into(nt, b);
+        nd = hypot3(b[0]! - p[0], b[1]! - p[1], b[2]! - p[2]);
         if (nd <= d) break;
         step *= 0.5;
       }
@@ -445,6 +571,9 @@ export class BSplineCurve extends Curve {
       const moved = Math.abs(nt - t);
       t = nt;
       d = nd;
+      const c = a;
+      a = b;
+      b = c;
       if (moved < 1e-14 * (1 + Math.abs(t))) break;
     }
     return t;
@@ -560,6 +689,14 @@ export class TrimmedCurve extends Curve {
     const [p, d] = this.basis.pointD1(this.ta + (this.tb - this.ta) * s);
     return [p, scale(d, this.tb - this.ta)];
   }
+  override into(s: number, out: Float64Array): void {
+    this.basis.into(this.ta + (this.tb - this.ta) * s, out);
+    const k = this.tb - this.ta;
+    for (let i = 3; i < 6; i++) out[i]! *= k;
+  }
+  override dropCaches(): void {
+    this.basis.dropCaches();
+  }
   override sample(sa: number, sb: number, tol: Tol, out: number[]): void {
     const tmp: number[] = [];
     const k = this.tb - this.ta;
@@ -606,6 +743,13 @@ export class CompositeCurve extends Curve {
   override pointD1(t: number): [V3, V3] {
     const [c, s] = this.at(this.period > 0 && t > this.t1 ? t - this.period : t);
     return c.pointD1(s);
+  }
+  override into(t: number, out: Float64Array): void {
+    const [c, s] = this.at(this.period > 0 && t > this.t1 ? t - this.period : t);
+    c.into(s, out);
+  }
+  override dropCaches(): void {
+    for (const c of this.segs) c.dropCaches();
   }
   override project(p: V3): number {
     let best = 0;

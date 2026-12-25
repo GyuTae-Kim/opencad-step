@@ -4,11 +4,19 @@
  */
 import type { Curve } from './curves';
 import { BSplineCurve, CompositeCurve, LineCurve, PolylineCurve } from './curves';
-import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, len, normalize, scale, sub, type V3 } from './math';
+import { add, addScaled, cross, dist, dist2, dot, type Frame, framePoint, hypot3, len, normalize, scale, sub, type V3 } from './math';
 import type { Basis, NurbsSurface } from './nurbs';
 
 const TWO_PI = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
+
+/** 되짚기의 셈 칸(점 · ∂u · ∂v). 되짚는 동안 다른 되짚기가 끼어들지 않는다 */
+const G1 = new Float64Array(9);
+const G2 = new Float64Array(9);
+/** 쓸린 곡선의 점과 접선 */
+const C6 = new Float64Array(6);
+/** 곡선을 훑어 다시 찾을 때의 칸 수 */
+const SWEEP = 64;
 
 /** 극선: fixed 차원이 value일 때 다른 매개변수가 무엇이든 한 점 */
 export interface Pole {
@@ -67,6 +75,16 @@ export abstract class Surface {
     const du = scale(sub(this.point(u + hu, v), this.point(u - hu, v)), 1 / (2 * hu));
     const dv = scale(sub(this.point(u, v + hv), this.point(u, v - hv)), 1 / (2 * hv));
     return [p, du, dv];
+  }
+  /** derivs의 세 벡터를 out[0…8]에(581차 — 되짚기가 걸음마다 배열을 만들지 않게) */
+  into(u: number, v: number, out: Float64Array): void {
+    const r = this.derivs(u, v);
+    for (let k = 0; k < 3; k++) {
+      const w = r[k]!;
+      out[k * 3] = w[0];
+      out[k * 3 + 1] = w[1];
+      out[k * 3 + 2] = w[2];
+    }
   }
   private fd(t: number, a: number, b: number): number {
     const span = Number.isFinite(b - a) ? b - a : 1;
@@ -172,15 +190,35 @@ export abstract class Surface {
 
   /** 가우스-뉴턴으로 (u,v)를 다듬는다 */
   protected refineUV(p: V3, u: number, v: number, iters = 40): [number, number, number] {
-    let [S, Su, Sv] = this.derivs(u, v);
-    let d2 = dist2(S, p);
+    let g = G1;
+    let next = G2;
+    /** g의 점에서 p까지 거리의 제곱 */
+    const off2 = (q: Float64Array): number => {
+      const x = q[0]! - p[0];
+      const y = q[1]! - p[1];
+      const z = q[2]! - p[2];
+      return x * x + y * y + z * z;
+    };
+    this.into(u, v, g);
+    let d2 = off2(g);
+    // 한 걸음 제한(정의역의 절반)
+    const lu = Number.isFinite(this.u1 - this.u0) ? (this.u1 - this.u0) / 2 : Infinity;
+    const lv = Number.isFinite(this.v1 - this.v0) ? (this.v1 - this.v0) / 2 : Infinity;
     for (let it = 0; it < iters; it++) {
-      const r = sub(p, S);
-      const a = dot(Su, Su);
-      const b = dot(Su, Sv);
-      const c = dot(Sv, Sv);
-      const ru = dot(Su, r);
-      const rv = dot(Sv, r);
+      const rx = p[0] - g[0]!;
+      const ry = p[1] - g[1]!;
+      const rz = p[2] - g[2]!;
+      const ux = g[3]!;
+      const uy = g[4]!;
+      const uz = g[5]!;
+      const vx = g[6]!;
+      const vy = g[7]!;
+      const vz = g[8]!;
+      const a = ux * ux + uy * uy + uz * uz;
+      const b = ux * vx + uy * vy + uz * vz;
+      const c = vx * vx + vy * vy + vz * vz;
+      const ru = ux * rx + uy * ry + uz * rz;
+      const rv = vx * rx + vy * ry + vz * rz;
       const det = a * c - b * b;
       let du: number;
       let dv: number;
@@ -191,20 +229,16 @@ export abstract class Surface {
         du = a > 1e-300 ? ru / a : 0;
         dv = c > 1e-300 ? rv / c : 0;
       }
-      // 한 걸음 제한(정의역의 절반)
-      const lu = Number.isFinite(this.u1 - this.u0) ? (this.u1 - this.u0) / 2 : Infinity;
-      const lv = Number.isFinite(this.v1 - this.v0) ? (this.v1 - this.v0) / 2 : Infinity;
       if (Math.abs(du) > lu) du = Math.sign(du) * lu;
       if (Math.abs(dv) > lv) dv = Math.sign(dv) * lv;
       let improved = false;
       let nu = u;
       let nv = v;
-      let nd: [V3, V3, V3] | null = null;
       for (let k = 0; k < 8; k++) {
         nu = this.clampU(u + du);
         nv = this.clampV(v + dv);
-        nd = this.derivs(nu, nv);
-        const nd2 = dist2(nd[0], p);
+        this.into(nu, nv, next);
+        const nd2 = off2(next);
         if (nd2 <= d2) {
           improved = true;
           d2 = nd2;
@@ -213,11 +247,13 @@ export abstract class Surface {
         du *= 0.5;
         dv *= 0.5;
       }
-      if (!improved || !nd) break;
+      if (!improved) break;
       const moved = Math.abs(nu - u) + Math.abs(nv - v);
       u = nu;
       v = nv;
-      [S, Su, Sv] = nd;
+      const was = g;
+      g = next;
+      next = was;
       if (moved < 1e-15 * (1 + Math.abs(u) + Math.abs(v))) break;
     }
     return [u, v, Math.sqrt(d2)];
@@ -695,16 +731,49 @@ export class RevolutionSurface extends Surface {
     return add(this.a0, this.rot(sub(this.c.point(v), this.a0), u));
   }
   override derivs(u: number, v: number): [V3, V3, V3] {
-    const q = sub(this.c.point(v), this.a0);
-    const par = scale(this.ax, dot(q, this.ax));
-    const perp = sub(q, par);
-    const axp = cross(this.ax, perp);
+    const g = new Float64Array(9);
+    this.into(u, v, g);
+    return [[g[0]!, g[1]!, g[2]!], [g[3]!, g[4]!, g[5]!], [g[6]!, g[7]!, g[8]!]];
+  }
+  /** 점(a0에서 잰 것)과 접선을 저마다 축과 나란한 몫 · 직각인 몫 · 축과의 외적으로 나눠 u만큼 돌린다 */
+  override into(u: number, v: number, out: Float64Array): void {
+    const { a0, ax } = this;
+    this.c.into(v, C6);
+    const x = ax[0];
+    const y = ax[1];
+    const z = ax[2];
     const cu = Math.cos(u);
     const su = Math.sin(u);
-    const p = add(this.a0, add(add(par, scale(perp, cu)), scale(axp, su)));
-    const du = add(scale(perp, -su), scale(axp, cu));
-    const dv = this.rot(this.c.d1(v), u);
-    return [p, du, dv];
+    for (let k = 0; k < 2; k++) {
+      const q0 = k ? C6[3]! : C6[0]! - a0[0];
+      const q1 = k ? C6[4]! : C6[1]! - a0[1];
+      const q2 = k ? C6[5]! : C6[2]! - a0[2];
+      const h = q0 * x + q1 * y + q2 * z;
+      const l0 = x * h;
+      const l1 = y * h;
+      const l2 = z * h;
+      const p0 = q0 - l0;
+      const p1 = q1 - l1;
+      const p2 = q2 - l2;
+      const w0 = y * p2 - z * p1;
+      const w1 = z * p0 - x * p2;
+      const w2 = x * p1 - y * p0;
+      const r0 = l0 + p0 * cu + w0 * su;
+      const r1 = l1 + p1 * cu + w1 * su;
+      const r2 = l2 + p2 * cu + w2 * su;
+      if (k) {
+        out[6] = r0;
+        out[7] = r1;
+        out[8] = r2;
+      } else {
+        out[0] = a0[0] + r0;
+        out[1] = a0[1] + r1;
+        out[2] = a0[2] + r2;
+        out[3] = p0 * -su + w0 * cu;
+        out[4] = p1 * -su + w1 * cu;
+        out[5] = p2 * -su + w2 * cu;
+      }
+    }
   }
   project(p: V3, hint?: readonly [number, number] | null): [number, number] {
     const d = sub(p, this.a0);
@@ -738,8 +807,15 @@ export class RevolutionSurface extends Surface {
       let bd = Infinity;
       let bv = best[1];
       let buu = best[0];
-      for (let i = 0; i <= 64; i++) {
-        const vv = this.v0 + ((this.v1 - this.v0) * i) / 64;
+      const { at, most } = this.swept();
+      // 반평면에서 잰 거리로 먼저 거른다: 돌려 맞춘 점까지의 거리는 이것과 반올림만큼만 다르다
+      const flat = (i: number): number => Math.sqrt((at[i * 2]! - rho) ** 2 + (at[i * 2 + 1]! - h) ** 2);
+      let near = Infinity;
+      for (let i = 0; i <= SWEEP; i++) near = Math.min(near, flat(i));
+      near += (most + len(d) + len(this.a0)) * 1e-12;
+      for (let i = 0; i <= SWEEP; i++) {
+        if (flat(i) > near) continue;
+        const vv = this.v0 + ((this.v1 - this.v0) * i) / SWEEP;
         const cq = sub(this.c.point(vv), this.a0);
         const cr = sub(cq, scale(this.ax, dot(cq, this.ax)));
         let uu = 0;
@@ -755,6 +831,25 @@ export class RevolutionSurface extends Surface {
       if (r[2] < best[2]) best = r;
     }
     return this.canon(best[0], best[1]);
+  }
+  /** 훑는 자리마다 쓸린 곡선의 점에서 축까지의 거리와 축을 따라 잰 높이(둘씩), a0에서 가장 먼 거리 */
+  private sweep: { at: Float64Array; most: number } | null = null;
+  private swept(): { at: Float64Array; most: number } {
+    if (this.sweep) return this.sweep;
+    const at = new Float64Array((SWEEP + 1) * 2);
+    let most = 0;
+    for (let i = 0; i <= SWEEP; i++) {
+      const q = sub(this.c.point(this.v0 + ((this.v1 - this.v0) * i) / SWEEP), this.a0);
+      const h = dot(q, this.ax);
+      at[i * 2] = len(sub(q, scale(this.ax, h)));
+      at[i * 2 + 1] = h;
+      most = Math.max(most, len(q));
+    }
+    return (this.sweep = { at, most });
+  }
+  override dropCaches(): void {
+    this.sweep = null;
+    this.c.dropCaches();
   }
 }
 
@@ -895,6 +990,21 @@ export class ExtrusionSurface extends Surface {
   override derivs(u: number, v: number): [V3, V3, V3] {
     return [this.point(u, v), this.c.d1(u), this.d];
   }
+  override into(u: number, v: number, out: Float64Array): void {
+    const { d } = this;
+    this.c.into(u, C6);
+    for (let k = 0; k < 3; k++) {
+      out[k] = C6[k]! + d[k]! * v;
+      out[k + 3] = C6[k + 3]!;
+      out[k + 6] = d[k]!;
+    }
+  }
+  /** 훑는 자리마다 쓸린 곡선의 점(셋씩) */
+  private sweep: Float64Array | null = null;
+  override dropCaches(): void {
+    this.sweep = null;
+    this.c.dropCaches();
+  }
   /** 현 a + t(b − a)와 꺾임 선 c(uk) + v·d의 가장 가까운 두 점 — 현 안쪽(0 < t < 1)이고 두 점이 lim 안이면 */
   override foldCross(uk: number, a: V3, b: V3, lim: number): { t: number; v: number; p: V3 } | null {
     const e = sub(b, a);
@@ -926,8 +1036,32 @@ export class ExtrusionSurface extends Surface {
       // 곡선이 비스듬하면: u를 훑어 가장 가까운 곳에서 다시
       let bu = best[0];
       let bd = Infinity;
-      for (let i = 0; i <= 64; i++) {
-        const u = this.u0 + ((this.u1 - this.u0) * i) / 64;
+      const uAt = (i: number): number => this.u0 + ((this.u1 - this.u0) * i) / SWEEP;
+      if (!this.sweep) {
+        const at = new Float64Array((SWEEP + 1) * 3);
+        for (let i = 0; i <= SWEEP; i++) at.set(this.c.point(uAt(i)), i * 3);
+        this.sweep = at;
+      }
+      const at = this.sweep;
+      // 민 방향에 직각인 거리로 먼저 거른다: 밀어 맞춘 점까지의 거리는 이것과 반올림만큼만 다르다
+      const { dn } = this;
+      let most = len(p);
+      const flat = (i: number): number => {
+        const x = p[0] - at[i * 3]!;
+        const y = p[1] - at[i * 3 + 1]!;
+        const z = p[2] - at[i * 3 + 2]!;
+        const h = x * dn[0] + y * dn[1] + z * dn[2];
+        return hypot3(x - dn[0] * h, y - dn[1] * h, z - dn[2] * h);
+      };
+      let near = Infinity;
+      for (let i = 0; i <= SWEEP; i++) {
+        near = Math.min(near, flat(i));
+        most = Math.max(most, Math.abs(at[i * 3]!), Math.abs(at[i * 3 + 1]!), Math.abs(at[i * 3 + 2]!));
+      }
+      near += most * 1e-11;
+      for (let i = 0; i <= SWEEP; i++) {
+        if (flat(i) > near) continue;
+        const u = uAt(i);
         const d = dist2(this.point(u, vAt(u)), p);
         if (d < bd) {
           bd = d;
@@ -1082,6 +1216,10 @@ export class BSplineSurface extends Surface {
     if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
     const r = this.ns.eval(u, v, true);
     return [r[0]!, r[1]!, r[2]!];
+  }
+  override into(u: number, v: number, out: Float64Array): void {
+    if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
+    this.ns.into(u, v, out);
   }
   override hess(u: number, v: number): [V3, V3, V3] {
     const r = this.derivs2(u, v);
