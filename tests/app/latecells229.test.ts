@@ -1458,7 +1458,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'fastpaper.ts': 2,
       'quote.ts': 1,
       // 592차: 가공 견적 CSV의 값(같은 뜻)
-      'quotepaper.ts': 2,
+      // 595차 +1: 견적 CSV의 증감 칸(기계가 읽는 수)
+      'quotepaper.ts': 3,
       // 590차: 그 셈을 flatjob.ts로 나눴다
       'flatjob.ts': 3,
       'flatview.ts': 3,

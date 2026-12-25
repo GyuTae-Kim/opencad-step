@@ -8,6 +8,7 @@
 import { shapeKind } from '../facekind';
 import type { FaceSurfacePayload } from '../facesurf';
 import { Near } from './centers';
+import type { WasAsk } from './changes';
 import { roomFor } from './closeup';
 import { straightened } from './cutsheet';
 import { type P2, zoom } from './outline';
@@ -18,8 +19,9 @@ import { type Gathered, type Job, type ProjectDone, projectionDxf } from './proj
 import { lettering, projectionPages } from './projectpdf';
 
 /** 부품 하나를 그려 달라는 말. 곡면의 식은 먼저 한 번만 보낸다(surfaces) */
-export type PartAsk = { id: number; type: 'part'; job: Omit<Job, 'surfaces'> };
-export type SurfaceAsk = { id: number; type: 'surfaces'; surfaces: FaceSurfacePayload | null };
+/** 앞 판의 것(was — 595차)은 그 곡면의 식을 뺀 것 */
+export type PartAsk = { id: number; type: 'part'; job: Omit<Job, 'surfaces' | 'was'> & { was?: Omit<WasAsk, 'surfaces'> } };
+export type SurfaceAsk = { id: number; type: 'surfaces'; surfaces: FaceSurfacePayload | null; was?: FaceSurfacePayload | null };
 export type PartAnswer = { id: number; type: 'part'; result: PartDrawn };
 /** 그린 부품 하나 */
 export interface PartDrawn {
@@ -31,6 +33,8 @@ export interface PartDrawn {
   holes?: ProjectDone['holes'];
   /** 스스로 넣은 단면과 상세 그림(594차 — 부탁했을 때만) */
   inside?: ProjectDone['inside'];
+  /** 앞 판과 달라진 것(595차) */
+  revised?: ProjectDone['revised'];
   /** 제 좌표축에서 돌린 각(도). 돌리지 않았으면 0 */
   turned: number;
   /** 등각 그림을 넣었는지 */
@@ -120,15 +124,25 @@ function turnedBy(rows: readonly V3[], matrix: Job['parts'][number]['mesh']['mat
 
 /** 선의 굵기: 보이는 선, 접선 모서리(세 그림보다 가늘게) */
 const [LINE, SOFT] = [0.3, 0.18];
-export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | null, progress?: (done: number, total: number) => void): PartDrawn {
+export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | null, progress?: (done: number, total: number) => void, wasSurfaces: FaceSurfacePayload | null = null): PartDrawn {
   const turn = squared(ask);
   // 고른 단면의 평면도 함께 돌린다
   const cuts = turn && ask.cuts && straightened(ask.cuts).map((c) => ({ ...c, normal: turn.rows.map((v) => dot(v, c.normal)) }));
-  const r: Job = { ...ask, surfaces, ...(cuts ? { cuts } : {}), ...(turn ? { parts: ask.parts.map((p) => ({ ...p, mesh: { ...p.mesh, matrix: turnedBy(turn.rows, p.mesh.matrix) } })) } : {}) };
+  const turnedParts = (l: Job['parts']): Job['parts'] => (turn ? l.map((p) => ({ ...p, mesh: { ...p.mesh, matrix: turnedBy(turn.rows, p.mesh.matrix) } })) : l);
+  const spun = (l: readonly (readonly V3[])[]): V3[][] => l.map((x) => x.map((p) => turn!.rows.map((v) => dot(v, p)) as V3));
+  const { was, ...own } = ask;
+  const r: Job = {
+    ...own,
+    surfaces,
+    ...(cuts ? { cuts } : {}),
+    parts: turnedParts(ask.parts),
+    // 앞 판도 지금 부품과 함께 돌린다
+    ...(was ? { was: { ...was, surfaces: wasSurfaces, parts: turnedParts(was.parts), lines: turn ? was.lines.map((l) => (l.loops ? { ...l, loops: { now: spun(l.loops.now), old: spun(l.loops.old) } } : l)) : was.lines } } : {}),
+  };
   const turned = turn?.deg ?? 0;
   if (!r.sheet) {
-    const { text, holes, inside } = projectionDxf(r, progress);
-    return { pages: [], text, turned, iso: false, ...(holes ? { holes } : {}), ...(inside ? { inside } : {}) };
+    const { text, holes, inside, revised } = projectionDxf(r, progress);
+    return { pages: [], text, turned, iso: false, ...(holes ? { holes } : {}), ...(inside ? { inside } : {}), ...(revised ? { revised } : {}) };
   }
   let iso = false;
   const more = ({ g, page, paper, busy, k }: { g: Gathered; page: Page; paper: Parameters<typeof areaOf>[0]; busy: number[][]; k: number }): void => {
@@ -145,6 +159,6 @@ export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | nul
       for (const x of list) if ((x.kind === TANGENT) === soft) page.stroke([zoom(x.seg, seat.k, from)]);
     }
   };
-  const { pages, sheet, holes, inside } = projectionPages(r, r.sheet, { ...lettering(r, r.sheet), own: { page: (p) => new Page(p.w, p.h), more } }, progress, true);
-  return { pages: (pages ?? []).map((p) => p.ops()), text: null, turned, iso, ...(sheet ? { sheet } : {}), ...(holes ? { holes } : {}), ...(inside ? { inside } : {}) };
+  const { pages, sheet, holes, inside, revised } = projectionPages(r, r.sheet, { ...lettering(r, r.sheet), own: { page: (p) => new Page(p.w, p.h), more } }, progress, true);
+  return { pages: (pages ?? []).map((p) => p.ops()), text: null, turned, iso, ...(sheet ? { sheet } : {}), ...(holes ? { holes } : {}), ...(inside ? { inside } : {}), ...(revised ? { revised } : {}) };
 }

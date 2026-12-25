@@ -68,8 +68,10 @@ export interface Slice {
 export interface Slot {
   frame: ViewFrame;
   box: readonly number[];
-  dims?: { sides: Sides; ends: readonly P2[] };
+  dims?: { sides: Sides; ends: readonly P2[]; was?: readonly number[] | null; broad?: (text: string) => number };
   pad?: readonly number[];
+  /** 앞 판에만 있는 선까지 두른 상자(595차): 그림의 상자 밖으로 나온 만큼 치수와 이웃 그림을 띄운다 */
+  more?: readonly number[];
 }
 /** 자르는 선 하나(놓인 그림의 좌표). line은 두 굵은 선 사이, bends는 그사이에서 직각으로 꺾이는 점들(차례대로 — 575차) */
 export interface Mark {
@@ -81,6 +83,8 @@ export interface Mark {
   tips: [P2, P2, P2][];
   words: Words[];
 }
+/** 단면도 위의 글 한 줄 */
+export type Title = Words & { view: number };
 export interface Spread {
   /** 놓은 모양의 이름: 같으면 그림의 자리가 같다 */
   id: string;
@@ -88,7 +92,8 @@ export interface Spread {
   at: P2[];
   away: [number, number][];
   marks: Mark[];
-  titles: Words[];
+  /** 단면도의 이름과 그 밑의 글. view는 몇째 그림의 것인지 */
+  titles: Title[];
   /** 자르는 선을 놓을 그림이 없는 단면의 이름 */
   loose: string[];
   /** 단면도까지 놓은 전체 크기와 세 그림만의 크기 */
@@ -216,7 +221,7 @@ interface End {
 }
 /**
  * 그림 하나에 놓을 자르는 선들. 보조선(posts)에는 이름이 걸치지 않게. 하나씩 차례로 놓으며 이름을 선에서 비켜 보고 끝을 바깥으로 밀어 본다. 그래도 이름이나 굵은 선이 겹치면 겹친 것들을 먼저, 이름을 화살표 쪽이나
- * 그 반대쪽으로 비켜 놓는 것부터 다시 놓아 가장 덜 겹친 것을 고른다(같은 자리를 서로 반대쪽에서 보는 두 단면은 자르는 선이 겹쳐 늘 이렇게 된다). 다시 놓기는 한쪽마다 자리를 TRIES개쯤 본 뒤로는 더 하지 않는다: 단면이 여덟을 넘고 이름이 들 틈이 없는 그림에서만 닿고, 나아지는 것은 거의 첫 번에 나온다. 일의 양은 한 번 놓기가 단면 수의 세제곱이고, 다시 놓기는 많아야 네 번이거나 자리 TRIES개의 두 배다
+ * 그 반대쪽으로 비켜 놓는 것부터 다시 놓아 가장 덜 겹친 것을 고른다(같은 자리를 서로 반대쪽에서 보는 두 단면은 자르는 선이 겹쳐 늘 이렇게 된다). 다시 놓기는 한쪽마다 자리를 TRIES개쯤 본 뒤로는 더 하지 않는다: 단면이 여덟을 넘고 이름이 들 틈이 없는 그림에서만 닿고, 나아지는 것은 거의 첫 번에 나온다. 일의 양은 한 번 놓기가 단면 수의 세제곱이고, 다시 놓기는 많아야 네 번이거나 자리 TRIES개의 두 배(그래도 이름에 선이 걸리면 한 번 더 그만큼)다
  */
 function marksOn(view: number, box: readonly number[], list: readonly { name: string; trace: Trace }[], posts: readonly [P2, P2][], paper: number): Mark[] {
   const frame = square([(box[0]! + box[2]!) / 2, (box[1]! + box[3]!) / 2], (box[2]! - box[0]!) / 2, (box[3]! - box[1]!) / 2);
@@ -226,14 +231,18 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
   const routes = list.map(({ trace: { ends, bends } }): [P2, P2][] => (bends.length ? [...bends, ends[1]].map((q, k) => [k ? bends[k - 1]! : ends[0], q]) : []));
   const lanes = list.map((_, i) => routes.flatMap((r, k) => (k === i ? [] : r)));
   let tries = 0;
-  /** 차례대로 놓는다. 겹친 것의 값과, 겹친 단면들 */
-  const lay = (order: readonly number[], shy: ReadonlySet<number>, side0: 1 | -1): { cost: number; marks: Mark[]; bad: number[] } => {
+  /** 자르는 선이 그림 밖으로 나가는 두 길: 저마다의 끝에서 굵은 선까지, 얼마나 멀리 갈지는 놓아 보아야 안다 */
+  const far = (START + push(MOST)) * paper;
+  const ways = list.map(({ trace: { ends, t, exit, arrow } }) => ([-1, 1] as const).map((way, side): [P2, P2] => [ends[side]!, exit === side ? add(ends[side]!, arrow, -far) : add(ends[side]!, t, way * far)]));
+  /** 차례대로 놓는다. 겹친 것의 값과, 겹친 단면들. ahead면 아직 놓지 않은 단면의 선이 지나갈 데도 이름이 비킨다(595차) */
+  const lay = (order: readonly number[], shy: ReadonlySet<number>, side0: 1 | -1, ahead = false): { cost: number; marks: Mark[]; bad: number[] } => {
     const marks = list.map(({ name, trace: { bends } }): Mark => ({ view, name, line: [[0, 0], [0, 0]], ...(bends.length ? { bends } : {}), strokes: [], tips: [], words: [] }));
     const done: End[] = [];
     const bad = new Set<number>();
     let total = 0;
-    for (const i of order) {
+    for (const [nth, i] of order.entries()) {
       const { name, trace } = list[i]!;
+      const later = ahead ? order.slice(nth + 1).flatMap((k) => ways[k]!) : [];
       const { arrow } = trace;
       const half: P2 = [(NAME * name.length) / 2, NAME / 2];
       ([-1, 1] as const).forEach((way, side) => {
@@ -263,7 +272,7 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
             const mine = [...solid, word];
             const most = best?.cost ?? Infinity;
             const met: End[] = [];
-            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + (hits([word], posts) + hits([word], lanes[i]!)) * THIN + (hits(solid, posts) + hits(solid, lanes[i]!)) * SOFT;
+            let cost = mine.filter((p) => !apart(p, frame, (START - 1) * paper)).length * HARD + (hits([word], posts) + hits([word], lanes[i]!)) * THIN + (hits(solid, posts) + hits(solid, lanes[i]!) + hits([word], later)) * SOFT;
             for (const d of done) {
               // 이미 진 자리와 멀리 있는 표시는 더 보지 않는다
               if (cost >= most) break;
@@ -303,7 +312,9 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
   const start = list.map((_, k) => k).sort((a, b) => key[a]![0] - key[b]![0] || key[b]![1] - key[a]![1] || a - b);
   let best = lay(start, new Set(), 1);
   if (!best.bad.length) return best.marks;
-  for (const side0 of [1, -1] as const) {
+  for (const [side0, ahead] of [[1, false], [-1, false], [1, true], [-1, true]] as const) {
+    // 여기까지 겹친 것이 남았을 때만 뒤에 놓을 선까지 본다: 이름을 어느 쪽으로 비킬지가 두 끝에서 다른 가까운 두 단면
+    if (ahead && best.cost < THIN) break;
     const shy = new Set<number>();
     let order = start;
     tries = 0;
@@ -313,7 +324,7 @@ function marksOn(view: number, box: readonly number[], list: readonly { name: st
       const first = fresh.length ? order.filter((k) => bad.includes(k)) : [...bad.slice(1), bad[0]!];
       for (const k of fresh) shy.add(k);
       order = [...first, ...order.filter((k) => !first.includes(k))];
-      const got = lay(order, shy, side0);
+      const got = lay(order, shy, side0, ahead);
       if (got.cost < best.cost) best = got;
       bad = got.bad;
     }
@@ -356,12 +367,12 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
   // ── 그림마다 표시 · 치수 · 제목이 차지하는 둘레 ──
   const away: [number, number][] = views.map(() => [AWAY, AWAY]);
   const marks: Mark[] = [];
-  const titles: (Words & { view: number })[] = [];
+  const titles: Title[] = [];
   const outer = views.map((v, i): Box4 | null => {
     if (!v) return null;
     let b = v.box as Box4;
-    if (!paper) return [...b];
-    const { sides, ends } = v.dims ?? {};
+    if (!paper) return v.more ? both(b, v.more as Box4) : [...b];
+    const { sides, ends, was, broad } = v.dims ?? {};
     const [x0, y0, x1, y1] = b;
     const long = 200 * paper;
     const posts: [P2, P2][] = sides ? [...[x0, x1].map((x): [P2, P2] => [[x, sides.h < 0 ? y0 : y1], [x, sides.h < 0 ? y0 - long : y1 + long]]), ...[y0, y1].map((y): [P2, P2] => [[sides.v < 0 ? x0 : x1, y], [sides.v < 0 ? x0 - long : x1 + long, y]])] : [];
@@ -372,10 +383,11 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
     // 중심선이 나온 만큼. 반단면의 가운데 선은 중심선을 넣지 않는 도면에도 있다
     if (sides || cuts[i - base]?.half) b = [x0 - OVER * paper, y0 - OVER * paper, x1 + OVER * paper, y1 + OVER * paper];
     for (const m of own) b = both(b, around(markPoints(m)));
+    if (v.more) b = both(b, v.more as Box4);
     if (sides && ends) {
       const reach = (d: number): number => (d / paper > OVER + 1e-9 ? Math.max(AWAY, d / paper + BEYOND) : AWAY);
       away[i] = [reach(sides.h < 0 ? y0 - b[1] : b[3] - y1), reach(sides.v < 0 ? x0 - b[0] : b[2] - x1)];
-      const dims: Dim[] = overall(ends, v.box, sides, paper, dec, away[i]);
+      const dims: Dim[] = overall(ends, v.box, sides, paper, dec, away[i], was, broad);
       for (const d of dims) b = both(b, around(dimBox(d, paper)));
     }
     if (v.pad) b = b.map((x, k) => x + (k < 2 ? -1 : 1) * v.pad![k]! * paper) as Box4;
@@ -470,7 +482,7 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
     const b = outer[base + i];
     if (b) at[base + i] = [x - b[0], y - b[3]];
   });
-  return { id: chosen.id, at, away, marks, titles: titles.map(({ view, at: p, ...w }) => ({ ...w, at: [p[0] + at[view]![0], p[1] + at[view]![1]] })), loose, span: chosen.span, size: inner.length ? [boxes[2] - boxes[0], boxes[3] - boxes[1]] : chosen.span };
+  return { id: chosen.id, at, away, marks, titles: titles.map((w) => ({ ...w, at: [w.at[0] + at[w.view]![0], w.at[1] + at[w.view]![1]] })), loose, span: chosen.span, size: inner.length ? [boxes[2] - boxes[0], boxes[3] - boxes[1]] : chosen.span };
 }
 
 /** 자르는 선에서 같은 줄에 놓인 중심선(axes)이 지나는 데를 뺀 토막들: 두 끊긴 선의 무늬가 겹쳐 이어진 선으로 보이지 않게 */

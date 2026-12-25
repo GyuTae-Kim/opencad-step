@@ -230,6 +230,7 @@ const RAW_OK: Record<string, string> = {
   'src/app/exactbound.ts ch.length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/exactbound.ts ch.filter((c) => c.nb < 0).length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/exactbound.ts ch.filter((c) => !Number.isFinite(c.sag)).length': '디버그 추적 글(trace — 화면 아님)',
+  'src/app/changewords.ts l.now.length || l.old.length': '도면 안의 글(HOLE x12 — CAD 글자라 묶음 부호 없이, 595차)',
   'src/app/flatview.ts x.part.ids.length': '파일 이름의 개수(angle_x2.dxf — 묶음 부호 없이, 588차)',
   'src/app/pdf.ts pages.length': 'PDF 파일 글(쪽 수 — 화면 아님)',
   'src/app/pdftext.ts set.length': 'PDF 파일 글(글꼴 하나에 담은 글자 수 — 화면 아님, 570차)',

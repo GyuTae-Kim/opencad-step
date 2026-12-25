@@ -117,7 +117,7 @@ const reachOf = (w: Want): P2[] => [w.a, w.b, ...(w.run ? [w.a, w.b].map((p): P2
 export const drawnLong = ({ a, b, w }: Want): number => Math.abs((b[0] - a[0]) * w[0] + (b[1] - a[1]) * w[1]);
 
 /** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null. broad는 제목의 너비(글자 높이의 배수 — 없으면 글자마다 높이만큼) */
-export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec }: Pick<Ground, 'paper' | 'dec'>, broad?: (text: string) => number): Closeup | null {
+export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec, broad: long }: Pick<Ground, 'paper' | 'dec' | 'broad'>, broad?: (text: string) => number): Closeup | null {
   const pts = wants.flatMap(reachOf);
   const [x0, y0, x1, y1] = [0, 1, 2, 3].map((k) => pts.reduce((m, p) => (k < 2 ? Math.min(m, p[k]!) : Math.max(m, p[k - 2]!)), k < 2 ? Infinity : -Infinity)) as [number, number, number, number];
   const c: P2 = [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -151,7 +151,7 @@ export function closeup(wants: readonly Want[], source: Source, whole: readonly 
   const name = cutName(n);
   const text = `DETAIL ${name} (${scaleText(scale)})`;
   const title: Words = { at: [0, 0], h: NAME * paper, text, mid: true, ...(broad ? { wide: broad(text) } : {}) };
-  const ground = groundOf([...art, ...(layers.center ? loops.filter((x) => x.layer === layers.center).flatMap((x) => x.segs) : [])], RIM.map(([c0, s0], i): [P2, P2] => { const [c1, s1] = RIM[(i + 1) % RIM.length]!; return [[R * c0, R * s0], [R * c1, R * s1]]; }), [], { room: [-wide, -wide, wide, wide], shun: [], paper, dec, zoom: k });
+  const ground = groundOf([...art, ...(layers.center ? loops.filter((x) => x.layer === layers.center).flatMap((x) => x.segs) : [])], RIM.map(([c0, s0], i): [P2, P2] => { const [c1, s1] = RIM[(i + 1) % RIM.length]!; return [[R * c0, R * s0], [R * c1, R * s1]]; }), [], { room: [-wide, -wide, wide, wide], shun: [], paper, dec, zoom: k, ...(long ? { broad: long } : {}) });
   const dims: Dim[] = [];
   let lost = 0;
   for (const w of wants) {
@@ -212,8 +212,43 @@ export function ringOn({ field, straight, paper }: Ground, c: P2, r: number): vo
     straight.push({ a, b });
   });
 }
-/** 원 곁에 글자를 놓을 데: 원 밖 여덟 쪽 가운데 빈 첫 자리(모두 막혔으면 오른쪽 위) */
-export function ringName(c: P2, r: number, name: string, g: Ground): Words {
+/** 이름을 옮겨 볼 거리(종이 mm): 위로, 옆으로. 원과 글 사이 */
+const [LIFT, SLIDE, AWAY] = [40, 60, 0.8];
+/**
+ * 두른 원이 단면도의 이름을 지나면(납작한 단면) 이름을 원 밖의 가장 가까운 빈 데로 옮긴다(595차). own은 그 단면도의 이름과 그 밑의 글(고친다), boxes는 그림들의 상자이고 view가 그 단면도다.
+ * 위로만 올리고, 옆으로는 가운데가 그 그림의 너비를 벗어나지 않게. 옮겼으면 그 뒤에 쓸 바탕(fresh에 원과 옮긴 글을 더한 것)을, 지나지 않거나 자리가 없으면 null. broad는 글의 너비(PDF — closeup과 같다)
+ */
+export function liftTitle(own: readonly Words[], rings: readonly { c: P2; r: number }[], boxes: readonly (readonly number[])[], view: number, fresh: () => Ground, broad?: (text: string) => number): Ground | null {
+  const wide = (w: Words): number[] => { const [a, b] = wordBox({ ...w, ...(broad ? { wide: broad(w.text) } : {}) }) as [P2, P2]; return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
+  const met = (b: readonly number[], more: number): boolean => rings.some(({ c, r }) => Math.hypot(Math.max(b[0]! - c[0], 0, c[0] - b[2]!), Math.max(b[1]! - c[1], 0, c[1] - b[3]!)) < r + more);
+  const list = own.map(wide);
+  if (!list.some((b) => met(b, 0))) return null;
+  const g = fresh();
+  const { paper, field, room } = g;
+  for (const { c, r } of rings) ringOn(g, c, r);
+  const [x0, , x1] = boxes[view] as [number, number, number];
+  const mid = own[0]!.at[0];
+  const fits = (dx: number, dy: number): boolean =>
+    list.every((b) => {
+      const [p, q, s, t] = b.map((v, i) => v + (i % 2 ? dy : dx) * paper + (i < 2 ? -AWAY : AWAY) * paper) as [number, number, number, number];
+      return p >= room[0]! && q >= room[1]! && s <= room[2]! && t <= room[3]! && !met([p, q, s, t], 0) && !boxes.some((o) => p < o[2]! && s > o[0]! && q < o[3]! && t > o[1]!) && field.free([p, q, s, t].map((v) => v / paper));
+    });
+  let best: { cost: number; dx: number; dy: number } | null = null;
+  for (let dy = 0; dy <= LIFT; dy++)
+    for (let k = 0; k <= SLIDE; k++) {
+      const cost = dy + k;
+      if (best && cost >= best.cost) break;
+      for (const dx of k ? [k, -k] : [0]) if (mid + dx * paper >= x0 && mid + dx * paper <= x1 && fits(dx, dy)) best = { cost, dx, dy };
+    }
+  if (!best) return null;
+  for (const w of own) {
+    w.at = [w.at[0] + best.dx * paper, w.at[1] + best.dy * paper];
+    field.fill(wide(w).map((v) => v / paper), 2);
+  }
+  return g;
+}
+/** 원 곁에 글자를 놓을 데: 원 밖 여덟 쪽과 그 사이 가운데 빈 첫 자리(모두 막혔으면 오른쪽 위). 그 단면도(view — 도면 좌표의 상자)의 빗금 위는 다른 데가 없을 때만 */
+export function ringName(c: P2, r: number, name: string, g: Ground, view: readonly number[]): Words {
   const { paper, field, room } = g;
   const [w, h] = [(NAME * name.length) / 2 + 0.4, NAME / 2 + 0.4];
   const at = (deg: number, more: number): P2 => {
@@ -221,12 +256,14 @@ export function ringName(c: P2, r: number, name: string, g: Ground): Words {
     const d = r / paper + more + Math.abs(x) * w + Math.abs(y) * h;
     return [c[0] / paper + x * d, c[1] / paper + y * d];
   };
-  const spots = [1, 3, 6, 10].flatMap((more) => [45, 135, 315, 225, 90, 0, 180, 270].map((deg) => at(deg, more)));
+  const spots = [1, 3, 6, 10, 2, 4.5, 8, 14].flatMap((more) => [45, 135, 315, 225, 90, 0, 180, 270, 28, 152, 332, 208, 62, 118, 298, 242].map((deg) => at(deg, more)));
   const boxOf = ([x, y]: P2): number[] => [x - w, y - h, x + w, y + h];
-  const got = spots.find((p) => {
+  const over = (b: readonly number[]): boolean => b[0]! * paper < view[2]! && b[2]! * paper > view[0]! && b[1]! * paper < view[3]! && b[3]! * paper > view[1]!;
+  const fits = (p: P2): boolean => {
     const b = boxOf(p);
     return b[0]! * paper >= room[0]! && b[1]! * paper >= room[1]! && b[2]! * paper <= room[2]! && b[3]! * paper <= room[3]! && field.free(b);
-  }) ?? spots[0]!;
+  };
+  const got = spots.find((p) => !over(boxOf(p)) && fits(p)) ?? spots.find(fits) ?? spots[0]!;
   field.fill(boxOf(got), 2);
   return { at: [got[0] * paper, got[1] * paper], h: NAME * paper, text: name, mid: true };
 }

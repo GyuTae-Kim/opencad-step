@@ -106,6 +106,8 @@ const CLOCKS: Record<string, number[]> = {
   'src/app/findgroup.ts': [0, 0, 0, 0, 1, 4],
   // 592차: 가공 견적의 검사 워커(대화 상자를 닫거나, 답을 받거나, 받지 못하면 한곳에서 끝낸다)
   'src/app/quoteview.ts': [0, 0, 0, 0, 1, 1],
+  // 595차: 앞 판을 읽는 워커 하나와 끝내기 둘(답을 받았을 때 · 멈추거나 상자를 닫을 때) — 늦은 답은 번호와 off로 버린다
+  'src/app/revise.ts': [0, 0, 0, 0, 1, 2],
   // 590차: 부품 도면 한 벌 — 투영도 워커와 검사 워커(부품을 하나씩 묻는다. 다 그리거나, 멈추거나, 상자를 닫거나, 죽으면 끝낸다)
   'src/app/setjob.ts': [0, 0, 0, 0, 2, 1],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
@@ -262,7 +264,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 590차: 부품 도면 한 벌의 두 워커와 그 끝냄 — 9·20 → 11·21
     // 591차: 끼움 표의 워커와 그 끝냄 셋 — 11·21 → 12·24
     // 592차: 가공 견적의 워커와 그 끝냄 — 12·24 → 13·25
-    expect(total).toEqual([23, 14, 12, 2, 13, 26]);
+    // 595차: 앞 판을 읽는 워커와 그 끝냄 둘 — 13·26 → 14·28
+    expect(total).toEqual([23, 14, 12, 2, 14, 28]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

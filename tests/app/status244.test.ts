@@ -438,6 +438,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N27',
+    what: '앞 판의 칸(595차 — 부품 도면 · 견적의 상자) — 읽는 단계와 견준 결과는 상태 글(role=status), 읽지 못한 까닭은 role=alert, 나아간 만큼은 진행 막대(progress)가 읽힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/revisefield.ts children']: 3, ['src/app/revisefield.ts role']: 3, ['src/app/revisefield.ts text']: 1 },
+    proof: [
+      ['src/app/revisefield.ts', /const say = h\('span', \{ role: 'status' \}, '앞 판을 읽는 중'\);/],
+      ['src/app/revisefield.ts', /h\('p', \{ class: 'dlg-error', role: 'alert' \}, h\('span', \{\}, '앞 판과 견주지 못했습니다:'\)/],
+    ],
+  },
+  {
     id: 'N24',
     what: '부품 도면 한 벌의 상자(590차) — 켠 부품의 수 · 쪽수는 상태 줄(role=status), 저장하지 못한 까닭은 role=alert, 나아간 만큼은 진행 막대(progress)가 읽힌다. 찾은 목록은 찾기 칸 바로 아래에 그린다. 끝나면 상자를 닫고 알림(L1)',
     kind: '안내',

@@ -293,6 +293,53 @@ export function sumsOf(list: readonly { row: QuoteRow; cost: Priced }[]): Sums {
   return s;
 }
 
+// ───────────────────────── 앞 판과 견주기(595차) ─────────────────────────
+
+/** 종류 하나의 양을 개수까지 곱한 것. 모르는 것은 null */
+interface Whole {
+  count: number;
+  stockKg: number | null;
+  kg: number | null;
+  cut: number | null;
+  holes: number | null;
+  bends: number | null;
+  all: number | null;
+}
+interface Costed {
+  row: QuoteRow;
+  cost: Priced;
+}
+const wholeOf = ({ row: r, cost }: Costed): Whole => {
+  const by = (v: number | null): number | null => (v === null ? null : v * r.count);
+  return { count: r.count, stockKg: by(cost.stockKg), kg: by(r.kg), cut: by(r.uncut || r.lost ? null : r.cut ? r.cut.outer + r.cut.inner : 0), holes: by(r.drilled), bends: by(r.lost ? null : r.bends), all: cost.all };
+};
+/** 앞 판에서 달라진 양. was와 now는 모두 개수까지 곱한 것이고, 한쪽을 모르면 뺀다 */
+export interface Turn {
+  key: keyof Whole;
+  was: number;
+  now: number;
+}
+const KEYS: readonly (keyof Whole)[] = ['count', 'stockKg', 'kg', 'cut', 'holes', 'bends', 'all'];
+const NOTHING: Whole = { count: 0, stockKg: 0, kg: 0, cut: 0, holes: 0, bends: 0, all: 0 };
+/** 같은 값으로 볼 상대 차(질량 적분과 파일의 반올림) */
+const apart = (a: number, b: number): boolean => Math.abs(a - b) > 1e-6 * Math.max(Math.abs(a), Math.abs(b));
+const between = (a: Whole, b: Whole): Turn[] => KEYS.flatMap((key) => (a[key] !== null && b[key] !== null && apart(a[key], b[key]) ? [{ key, was: a[key], now: b[key] }] : []));
+/** 줄 하나. was가 null이면 새 부품이다 */
+export const turnsFor = (now: Costed, was: Costed | null): Turn[] => (was ? between(wholeOf(was), wholeOf(now)) : []);
+/** 켠 줄들과 그 앞 판의 것, 빠진 부품을 모두 더한 것. 한쪽이라도 모르는 종류가 있는 양은 뺀다(lost에 그 이름) */
+export function turnsIn(list: readonly { now: Costed; was: Costed | null }[], gone: readonly Costed[]): { turns: Turn[]; lost: (keyof Whole)[] } {
+  const sum = (l: readonly Costed[]): Whole => l.map(wholeOf).reduce<Whole>((m, w) => Object.fromEntries(KEYS.map((k) => [k, m[k] === null || w[k] === null ? null : m[k] + w[k]])) as unknown as Whole, NOTHING);
+  const [a, b] = [sum([...list.flatMap((x) => x.was ?? []), ...gone]), sum(list.map((x) => x.now))];
+  return { turns: between(a, b), lost: KEYS.filter((k) => a[k] === null || b[k] === null) };
+}
+export const TURN: Record<keyof Whole, string> = { count: '개수', stockKg: '소재 무게', kg: '부품 무게', cut: '자르는 길이', holes: '구멍 수', bends: '굽힘 수', all: '금액' };
+/** 「1.2 kg → 1.5 kg (+0.3 kg)」 */
+export function turnText({ key, was, now }: Turn, f: Pick<Fmt, 'num' | 'len'>, kg: (v: number) => string): string {
+  const say = (v: number): string => (key === 'stockKg' || key === 'kg' ? kg(v) : key === 'cut' ? f.len(v) : key === 'all' ? f.num(v, 2) : fmtCount(v));
+  const more = now - was;
+  return `${say(was)} → ${say(now)} (${more < 0 ? '−' : '+'}${say(Math.abs(more))})`;
+}
+
 /** 소재의 꼴 */
 export const FORM: Record<StockForm, string> = { sheet: '판금', plate: '판', round: '둥근 봉', tube: '관', bar: '각재', shape: '형재', block: '덩어리' };
 /** 덩어리로 본 까닭(네모를 꽉 채운 것은 말하지 않는다) */

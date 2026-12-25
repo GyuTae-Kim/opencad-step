@@ -7,7 +7,7 @@
  *
  * 일의 양: 치수마다 놓아 볼 자리 백 남짓 × 그 둘레의 칸. 윤곽의 직선은 재는 것마다 한 번 훑는다
  */
-import { type Dim, dimText, STYLE, wide } from './dims';
+import { type Dim, dimText, STYLE, wasText, wide } from './dims';
 import { alongside, ART, Field, LEADER, trail, WRITING } from './holesheet';
 import type { Inner } from './inside';
 import type { P2, Seg } from './outline';
@@ -15,10 +15,14 @@ import type { ViewFrame } from './project';
 
 /** 잴 것 하나(그림의 좌표): 두 점과 재는 방향 w(길이 1) */
 export interface Want {
+  /** 무엇을 잰 것인지(595차 — 앞 판의 같은 것을 찾을 때) */
+  key: string;
   a: P2;
   b: P2;
   w: P2;
   value: number;
+  /** 앞 판의 값(적힌 글이 달라질 때만 — 595차) */
+  was?: number;
   round?: true;
   /** 두 점이 벽이나 바닥을 따라 이만큼 옮겨도 되는 것: 그 안에 놓은 치수선에는 보조선이 필요 없다(구멍 안의 지름) */
   run?: P2;
@@ -122,16 +126,16 @@ function bored(x: Inner, o: P2, u: P2, v: P2, L: number, segs: readonly Seg[], s
   let missed = 0;
   /** 두 벽이 함께 있는 구간 */
   const both = ([p, q]: [P2[], P2[]]): P2[] => p.flatMap(([a, b]) => q.flatMap(([c, d]): P2[] => (Math.min(b, d) - Math.max(a, c) > near ? [[Math.max(a, c), Math.min(b, d)]] : [])));
-  const across = (r: number, span: P2 | undefined): void => {
+  const across = (key: string, r: number, span: P2 | undefined): void => {
     if (!span) return void missed++;
-    wants.push({ a: at(span[0], -r), b: at(span[0], r), w: v, value: 2 * r, round: true, run: by(u, span[1] - span[0]) });
+    wants.push({ key, a: at(span[0], -r), b: at(span[0], r), w: v, value: 2 * r, round: true, run: by(u, span[1] - span[0]) });
   };
   if (!hole) {
     // 막힌 빈 속: 가장 굵은 벽의 지름과 길이
     const w = walls(x.r);
     const span = both(w).sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
-    across(x.r, span);
-    if (span) wants.push({ a: at(span[0], x.r), b: at(span[1], x.r), w: u, value: span[1] - span[0], side: 1 });
+    across('d', x.r, span);
+    if (span) wants.push({ key: 'long', a: at(span[0], x.r), b: at(span[1], x.r), w: u, value: span[1] - span[0], side: 1 });
     return { wants, missed };
   }
   const bore = walls(hole.d / 2);
@@ -150,15 +154,15 @@ function bored(x: Inner, o: P2, u: P2, v: P2, L: number, segs: readonly Seg[], s
     }
     return { side, lo, hi, rl, rh };
   });
-  across(hole.d / 2, both(bore).sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0]);
+  across('d', hole.d / 2, both(bore).sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0]);
   /** 여는 자리(또는 맞은편)에서 깊이 deep인 데까지: 벽이 거기서 끝나는 쪽 */
-  const down = (r: number, deep: number, ends: [P2[], P2[]], back: boolean): boolean => {
+  const down = (key: string, r: number, deep: number, ends: [P2[], P2[]], back: boolean): boolean => {
     for (const k of [1, 0] as const) {
       const { side, lo, hi, rl, rh } = mouth[k]!;
       const end = ends[k].map(([p, q]) => (back ? hi - p : q - lo)).find((d) => same(d, deep));
       if (end === undefined) continue;
       const [from, to] = back ? [hi, hi - end] : [lo, lo + end];
-      wants.push({ a: at(from, side * (back ? rh : rl)), b: at(to, side * r), w: u, value: deep, side });
+      wants.push({ key, a: at(from, side * (back ? rh : rl)), b: at(to, side * r), w: u, value: deep, side });
       return true;
     }
     return false;
@@ -166,33 +170,37 @@ function bored(x: Inner, o: P2, u: P2, v: P2, L: number, segs: readonly Seg[], s
   // 평평한 바닥은 바닥의 선에서: 바닥의 모서리를 둥글렸으면 벽이 바닥까지 닿지 않는다
   const aside = hole.d * 0.137;
   const foot = hole.bottom === 'flat' && bore.flat().length ? floorOf(at(Math.max(...bore.flat().map((p) => (p[0] + p[1]) / 2)), aside), u, segs) : null;
-  if (!hole.through && !down(hole.d / 2, hole.depth, bore, false)) {
+  if (!hole.through && !down('depth', hole.d / 2, hole.depth, bore, false)) {
     const m = foot && mouth.find(({ lo }) => same(foot.s + dot([foot.o[0] - o[0], foot.o[1] - o[1]], u) - lo, hole.depth));
     const [p, q] = (m && facing(foot.o, u, v, foot.s, segs, near)) || [0, 0];
     if (!m) missed++;
-    else wants.push({ a: at(m.lo, m.side * m.rl), b: add(add(foot.o, u, foot.s), v, m.side > 0 ? q : p), w: u, value: hole.depth, side: m.side });
+    else wants.push({ key: 'depth', a: at(m.lo, m.side * m.rl), b: add(add(foot.o, u, foot.s), v, m.side > 0 ? q : p), w: u, value: hole.depth, side: m.side });
   }
+  const times = new Map<string, number>();
   for (const s of hole.steps) {
     if (s.kind === 'key') continue;
+    const nth = (times.get(s.kind) ?? 0) + 1;
+    times.set(s.kind, nth);
+    const key = `${s.kind}${nth}`;
     const w = walls(s.d / 2);
     if (s.kind === 'sink') {
       if (s.d < 1.5 * hole.d) continue;
       // 접시 자리: 여는 자리의 지름
       const k = mouth.every((m) => same(m.rl, s.d / 2)) ? 'lo' : mouth.every((m) => same(m.rh, s.d / 2)) ? 'hi' : null;
       if (!k) missed++;
-      else wants.push({ a: at(mouth[1]![k], -s.d / 2), b: at(mouth[0]![k], s.d / 2), w: v, value: s.d, round: true });
+      else wants.push({ key, a: at(mouth[1]![k], -s.d / 2), b: at(mouth[0]![k], s.d / 2), w: v, value: s.d, round: true });
       continue;
     }
     if (s.kind === 'groove') {
       const span = both(w).find(([p, q]) => same(q - p, s.depth!));
-      across(s.d / 2, span);
-      if (span) wants.push({ a: at(span[0], s.d / 2), b: at(span[1], s.d / 2), w: u, value: span[1] - span[0], side: 1 });
+      across(key, s.d / 2, span);
+      if (span) wants.push({ key: `${key} long`, a: at(span[0], s.d / 2), b: at(span[1], s.d / 2), w: u, value: span[1] - span[0], side: 1 });
       continue;
     }
-    const front = down(s.d / 2, s.depth!, w, false);
-    const back = front || (hole.through && down(s.d / 2, s.depth!, w, true));
+    const front = down(`${key} depth`, s.d / 2, s.depth!, w, false);
+    const back = front || (hole.through && down(`${key} depth`, s.d / 2, s.depth!, w, true));
     if (!back) missed++;
-    else across(s.d / 2, both(w).find(([p, q]) => (front ? same(q - mouth[0]!.lo, s.depth!) || same(q - mouth[1]!.lo, s.depth!) : same(mouth[0]!.hi - p, s.depth!) || same(mouth[1]!.hi - p, s.depth!))));
+    else across(key, s.d / 2, both(w).find(([p, q]) => (front ? same(q - mouth[0]!.lo, s.depth!) || same(q - mouth[1]!.lo, s.depth!) : same(mouth[0]!.hi - p, s.depth!) || same(mouth[1]!.hi - p, s.depth!))));
   }
   // 평평한 바닥의 두께
   if (foot?.under) {
@@ -200,7 +208,7 @@ function bored(x: Inner, o: P2, u: P2, v: P2, L: number, segs: readonly Seg[], s
     const [p, q] = facing(o2, u, v, foot.under, segs, near) ?? [0, 0];
     const [a, b] = facing(foot.o, u, v, foot.s, segs, near) ?? [0, 0];
     const [from, to] = [Math.max(p, a * 0.9), Math.min(q, b * 0.9)];
-    wants.push({ a: add(o2, v, from), b: add(add(o2, v, from), u, foot.under), w: u, value: foot.under, run: by(v, to - from) });
+    wants.push({ key: 'floor', a: add(o2, v, from), b: add(add(o2, v, from), u, foot.under), w: u, value: foot.under, run: by(v, to - from) });
   }
   // 관의 벽 두께: 벽을 따라 고른 자리에서 재어 가장 많은 값(같으면 얇은 쪽)
   if (x.tube) {
@@ -224,7 +232,7 @@ function bored(x: Inner, o: P2, u: P2, v: P2, L: number, segs: readonly Seg[], s
       const o2 = at(got.s, r);
       const [p, q] = facing(o2, v, u, got.t, segs, near) ?? [0, 0];
       const [from, to] = [Math.max(p, got.span[0] - got.s), Math.min(q, got.span[1] - got.s)];
-      wants.push({ a: add(o2, u, from), b: add(add(o2, u, from), v, got.t), w: v, value: got.t, run: by(u, to - from) });
+      wants.push({ key: 'wall', a: add(o2, u, from), b: add(add(o2, u, from), v, got.t), w: v, value: got.t, run: by(u, to - from) });
     }
   }
   return { wants, missed };
@@ -266,7 +274,7 @@ function pocket(x: Inner, o: P2, u: P2, v: P2, L: number, loops: readonly (reado
   // 낮은 쪽 벽까지가 깊이다
   const low = sides.reduce((m, c) => (c.rim[0] > m.rim[0] + near * 10 ? c : m));
   const foot = low.wall?.[0] ?? [L, low.rim[1]];
-  wants.push({ a: at(...low.rim), b: at(L, foot[1]), w: u, value: L - low.rim[0] });
+  wants.push({ key: 'depth', a: at(...low.rim), b: at(L, foot[1]), w: u, value: L - low.rim[0] });
   const mid = (t[0] + t[1]) / 2;
   const [floor, under] = cast(at(L - near * 4, mid + (t[1] - t[0]) * 0.0137), u, segs, 0);
   if (!x.shut && floor && under?.line) {
@@ -275,7 +283,7 @@ function pocket(x: Inner, o: P2, u: P2, v: P2, L: number, loops: readonly (reado
     const [low2, high] = [Math.min(...t), Math.max(...t)].map((x2) => x2 - mid - (t[1] - t[0]) * 0.0137) as P2;
     const [p, q] = facing(o2, u, v, thick, segs, near * 10) ?? [0, 0];
     const [from, to] = [Math.max(p, low2 * 0.9), Math.min(q, high * 0.9)];
-    wants.push({ a: add(o2, v, from), b: add(add(o2, v, from), u, thick), w: u, value: thick, run: by(v, to - from) });
+    wants.push({ key: 'floor', a: add(o2, v, from), b: add(add(o2, v, from), u, thick), w: u, value: thick, run: by(v, to - from) });
   }
   // 벽의 두께: 얇은 쪽. 주머니 폭의 반보다 두꺼운 것은 벽이 아니라 몸이다
   const walls = sides.flatMap(({ wall }) => {
@@ -290,10 +298,20 @@ function pocket(x: Inner, o: P2, u: P2, v: P2, L: number, loops: readonly (reado
     return [{ s: [Math.max(Math.min(wall[0][0], wall[1][0]), s + p), Math.min(Math.max(wall[0][0], wall[1][0]), s + q)] as P2, t: wall[0][1], way, wide: thick }];
   });
   const thin = walls.reduce<(typeof walls)[number] | null>((m, w) => (!m || w.wide < m.wide - near * 10 ? w : m), null);
-  if (thin && thin.wide <= Math.abs(t[1] - t[0]) / 2) wants.push({ a: at(thin.s[0], thin.t), b: at(thin.s[0], thin.t + thin.way * thin.wide), w: v, value: thin.wide, run: by(u, thin.s[1] - thin.s[0]) });
+  if (thin && thin.wide <= Math.abs(t[1] - t[0]) / 2) wants.push({ key: 'wall', a: at(thin.s[0], thin.t), b: at(thin.s[0], thin.t + thin.way * thin.wide), w: v, value: thin.wide, run: by(u, thin.s[1] - thin.s[0]) });
   return { wants, missed: 0 };
 }
 
+/** 벽과 바닥의 두께는 한 자리에서 잰다. 벽은 관이면 가장 긴 데, 주머니면 얇은 쪽에서 잰다: 단의 높이나 주머니의 자리가 바뀌면 앞 판에서는 다른 벽을 쟀을 수 있다. 같은 쪽이고 두 구간이 반 넘게 겹칠 때만 같은 벽이다(595차) */
+export function sameSpan(now: Want, old: Want): boolean {
+  if ((now.key !== 'wall' && now.key !== 'floor') || !now.run || !old.run) return true;
+  if (dot([now.b[0] - now.a[0], now.b[1] - now.a[1]], [old.b[0] - old.a[0], old.b[1] - old.a[1]]) < 0) return false;
+  const l = Math.hypot(...now.run);
+  if (!(l > 0)) return true;
+  const u: P2 = [now.run[0] / l, now.run[1] / l];
+  const [[a, b], [c, d]] = [now, old].map((w) => { const t = dot(w.a, u); const e = t + dot(w.run!, u); return [Math.min(t, e), Math.max(t, e)]; }) as [P2, P2];
+  return Math.min(b, d) - Math.max(a, c) > 0.5 * Math.max(b - a, d - c);
+}
 /** 이미 놓인 것들의 바탕(종이 mm). 한 번 만들어 치수마다 더해 간다 */
 export interface Ground {
   field: Field;
@@ -306,6 +324,8 @@ export interface Ground {
   dec: number;
   /** 도면에 적힌 길이 ÷ 실물(상세 그림이면 그 배율) */
   zoom?: number;
+  /** 앞 값을 함께 적은 긴 글의 너비(글자 높이의 배수 — PDF. 없으면 DXF의 어림) */
+  broad?: (text: string) => number;
   /** 놓아 보기: 여기 든 것도 함께 피하고, 놓은 것은 바탕이 아니라 여기에만 적는다. 모두 놓였으면 keep이 바탕에 옮긴다 */
   trial?: { field: Field; straight: { a: P2; b: P2 }[]; done: ((g: Pick<Ground, 'field' | 'straight'>) => void)[] };
 }
@@ -315,7 +335,7 @@ export const trying = (g: Ground): Ground => ({ ...g, trial: { field: new Field(
 export const keep = (g: Ground): void => {
   for (const f of g.trial?.done ?? []) f(g);
 };
-export function groundOf(art: readonly Seg[], bars: readonly (readonly [P2, P2])[], words: readonly (readonly number[])[], rest: Pick<Ground, 'room' | 'shun' | 'paper' | 'dec' | 'zoom'>): Ground {
+export function groundOf(art: readonly Seg[], bars: readonly (readonly [P2, P2])[], words: readonly (readonly number[])[], rest: Pick<Ground, 'room' | 'shun' | 'paper' | 'dec' | 'zoom' | 'broad'>): Ground {
   const { paper } = rest;
   const g: Ground = { field: new Field(STYLE.text / 5), straight: [], ...rest };
   const go = (p: P2): P2 => [p[0] / paper, p[1] / paper];
@@ -344,14 +364,17 @@ const LONG = 0.5;
 /** 자리의 값: 보조선이 필요한 것, 글이 화살촉 밖으로 나가는 것, 그림 선을 하나 지나는 것, 먼저 볼 쪽이 아닌 것 */
 const [POSTS, OUT, OVER, WRONG] = [2, 3, 1.5, 4];
 
-/** 치수 하나를 놓는다. 놓을 데가 없으면 null. 놓으면 바탕에 더한다 */
-export function placeDim(x: Want, g: Ground): Dim | null {
+/** 치수 하나를 놓는다. 놓을 데가 없으면 null. 놓으면 바탕에 더한다. 앞 값까지 적을 자리가 없으면 지금 값만 */
+export const placeDim = ({ was, ...x }: Want, g: Ground): Dim | null => (was === undefined ? null : seatDim({ ...x, was }, g)) ?? seatDim(x, g);
+function seatDim(x: Want, g: Ground): Dim | null {
   const { room, shun, paper, dec, trial } = g;
   const straight = trial ? [...g.straight, ...trial.straight] : g.straight;
   const hits = (a: P2, b: P2, mask: number): boolean => g.field.hits(a, b, mask) || !!trial?.field.hits(a, b, mask);
   const zoom = g.zoom ?? 1;
-  const text = `${x.round ? 'Ø' : ''}${dimText(x.value, dec)}`;
-  const long = wide(text);
+  const sign = x.round ? 'Ø' : '';
+  const was = x.was === undefined ? '' : wasText(sign, x.was, dec);
+  const text = `${sign}${dimText(x.value, dec)}${was}`;
+  const long = was && g.broad ? g.broad(text) * TALL : wide(text);
   const value = Math.abs(dot([x.b[0] - x.a[0], x.b[1] - x.a[1]], x.w)) / paper;
   const { w } = x;
   const q: P2 = [-w[1], w[0]];
@@ -366,7 +389,8 @@ export function placeDim(x: Want, g: Ground): Dim | null {
   const rise: P2 = [-read[1], read[0]];
   const fits = value >= long + 2 * GAP;
   const arrows = value >= 2 * ARROW + 2 * GAP;
-  const reach = fits ? 0 : (arrows ? ARROW : 2 * ARROW) + GAP + long;
+  /** 글을 치수선 밖에 둘 때 화살촉에서 나가는 만큼. 앞 값까지 적은 긴 글은 안에 들어도 막히면 밖을 본다 */
+  const out = (arrows ? ARROW : 2 * ARROW) + GAP + long;
   /** 치수선의 자리들: 구멍 안(보조선 없이)과 바깥 */
   const levels: { s: number; cost: number }[] = [];
   const [low, high] = [Math.min(qa, qb), Math.max(qa, qb)];
@@ -382,7 +406,8 @@ export function placeDim(x: Want, g: Ground): Dim | null {
   let best: { cost: number; dim: Dim; lines: [P2, P2][]; corners: P2[]; tips: P2[][] } | null = null;
   const inside = (s: number): boolean => !!x.run && s >= Math.min(...ends) - 1e-6 && s <= Math.max(...ends) + 1e-6;
   for (const { s, cost } of levels)
-    for (const way of fits ? [0] : [1, -1]) {
+    for (const way of !fits ? [1, -1] : was ? [0, 1, -1] : [0]) {
+      const reach = way ? out : 0;
       if (best && cost >= best.cost) continue;
       const [t0, t1] = [Math.min(ta, tb), Math.max(ta, tb)];
       const lines: [P2, P2][] = [];
@@ -419,7 +444,7 @@ export function placeDim(x: Want, g: Ground): Dim | null {
         const total = cost + i * 0.5 + (way ? OUT : 0) + Math.min(over, 8) * OVER;
         if (best && total >= best.cost) continue;
         const back = (p: P2): P2 => [p[0] * paper, p[1] * paper];
-        best = { cost: total, lines, corners, tips, dim: { a: x.a, b: x.b, at: back(at(tb, s)), upright: false, mid: back(c), value: x.value, text, lines: lines.map((l) => l.map(back) as [P2, P2]), tips: tips.map((l) => l.map(back) as [P2, P2, P2]), tilt: turn, ...(zoom === 1 ? {} : { zoom }) } };
+        best = { cost: total, lines, corners, tips, dim: { a: x.a, b: x.b, at: back(at(tb, s)), upright: false, mid: back(c), value: x.value, text, ...(was ? { was } : {}), lines: lines.map((l) => l.map(back) as [P2, P2]), tips: tips.map((l) => l.map(back) as [P2, P2, P2]), tilt: turn, ...(zoom === 1 ? {} : { zoom }) } };
       }
     }
   if (!best) return null;

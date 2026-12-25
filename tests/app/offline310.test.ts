@@ -138,6 +138,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
   // 592차: 가공 견적 — 받지 못하면 대화 상자에 까닭(다시 열면 처음부터)
   'src/app/quoteview.ts': ['../worker/check.worker.ts'],
+  // 595차: 앞 판과 견주기(부품 도면 · 견적의 창) — 받지 못하면 그 칸에 까닭(다시 고르면 처음부터)
+  'src/app/revise.ts': ['../worker/compare.worker.ts'],
   // 590차: 부품 도면 한 벌 — 받지 못하면 그리기를 그치고 대화 상자에 까닭(단추를 다시 누르면 처음부터)
   'src/app/setjob.ts': ['../worker/project.worker.ts', '../worker/check.worker.ts'],
   // 587차: 조립 차례 — 받지 못하면 목록에 까닭과 「다시 시도」, 알림에도
