@@ -228,7 +228,7 @@ describe('279차 1부: safeFileName(줄기, 꼴)', () => {
     ]).toEqual([true, true]);
     // 588차: 판금 전개도 조각(ZIP 안의 부품 이름). 589차: 고른 부품의 STEP(견주기 워커 — 부품 이름의 파일)
     // 첫 화면 JS 밖(apps-firstscreen-allow — 늦은 조각): filename.ts는 뷰어 조각(app.ts는 this.ent로)·내보내기 조각(565차: PDF 표제란의 이름도)·분해 손질 파일만 가져온다
-    expect(tsFiles('src').filter((f) => /from '\.\/filename'/.test(read(f)))).toEqual(['src/app/explodefile.ts', 'src/app/export.ts', 'src/app/flatview.ts', 'src/app/pdfdlg.ts', 'src/app/stepjob.ts', 'src/app/viewerkit.ts']);
+    expect(tsFiles('src').filter((f) => /from '\.\/filename'/.test(read(f)))).toEqual(['src/app/explodefile.ts', 'src/app/export.ts', 'src/app/flatview.ts', 'src/app/pdfdlg.ts', 'src/app/setjob.ts', 'src/app/stepjob.ts', 'src/app/viewerkit.ts']);
   });
 });
 

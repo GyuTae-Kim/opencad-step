@@ -191,8 +191,16 @@ const SITES: Record<string, Site[]> = {
     // 589차: 고른 부품의 STEP 저장도 같은 길
     ["const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.'", 1, 'P17'],
     ['run: () => void showStepSave(app) })', 1, 'P17'],
+    // 590차: 부품 도면 한 벌도 같은 길
+    ["const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['run: () => void showSet(app) })', 1, 'P17'],
   ],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
+  // 590차: 부품마다의 실패는 부품표의 까닭으로, 그 밖의 거절은 둘째 인자(상자의 까닭 줄)로
+  'src/app/drawset.ts': [
+    ['mine.done.then(', 1, 'P17'],
+    ['void host.saveDxf(file);', 1, 'P17'],
+  ],
   // 589차: 원본 읽기와 워커 띄우기의 거절은 상자의 까닭 줄로, 건네기는 saveText의 try·catch
   'src/app/stepsave.ts': [
     ['void host.saveDxf({', 1, 'P17'],

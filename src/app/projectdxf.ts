@@ -222,6 +222,8 @@ export interface Gathered {
   spots: (Spot | null)[] | null;
   /** 분해도의 따라간 선(첫 그림의 좌표 — 580차) */
   trails: Lane[];
+  /** 형상마다의 이음(project.ts shapeOf) — 같은 부품을 다른 방향에서 더 그릴 때 이어 쓴다(590차) */
+  shapes: Shapes;
 }
 /** 조립 차례의 쪽 하나를 셈할 때(584차): 앞 쪽의 답을 이어 쓰는 셈(585차), 곡면의 식, 앞 단계까지 놓은 부품인지, 따라간 선을 찾는 일 */
 export interface Lone {
@@ -230,9 +232,16 @@ export interface Lone {
   still: (part: number) => boolean;
   trails: (parts: readonly CutPart[], open: Front['open']) => [P2, P2][];
 }
+/** 되살린 곡면. 부품 도면 한 벌은 같은 문서의 것으로 부품마다 그린다(590차) */
+const alive = new WeakMap<FaceSurfacePayload, ReturnType<typeof reviveFaceSurfaces>>();
+function revived(p: FaceSurfacePayload | null): ReturnType<typeof reviveFaceSurfaces> {
+  if (!p) return null;
+  if (!alive.has(p)) alive.set(p, reviveFaceSurfaces(p));
+  return alive.get(p)!;
+}
 /** 그릴 것을 찾는다. 단면이 지나는 부품이 없으면 null */
 export function gather(r: Job, progress: (done: number, total: number) => void = () => undefined, one?: Lone): Gathered | null {
-  const surf = one ? one.surf : reviveFaceSurfaces(r.surfaces);
+  const surf = one ? one.surf : revived(r.surfaces);
   const parts = r.parts.map(({ mesh, face, edge }): CutPart => ({ mesh, faces: r.faces[face] ?? null, edges: r.edges[edge] ?? null, ...(surf && face >= 0 ? { surf: (f: number) => surf(face, f) } : {}) }));
   const lone = r.how === 'section';
   const asked = (lone ? [{ name: '', ...r.plane! }] : (r.cuts ?? [])).map((x: CutAsk): Slice => (x.bend?.turns.length ? bentSlice(parts, x, x.bend, r) : { name: x.name, ...cutBodies(parts, x, r.names, r.mm), ...(x.half ? { want: x.half } : {}) }));
@@ -363,7 +372,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const trails = r.apart && fronts[0] && views[0] ? lanesOf(one ? one.trails(parts, fronts[0].open) : trailsOf(parts, r.apart, r.names).flatMap((t) => fronts[0]!.open(t.from, t.to)), Math.hypot(views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]) * 5e-4) : [];
   const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...(i ? [] : trails.flatMap(strokesOf).map(([a, b]): Seg => ({ kind: 'line', a, b }))), ...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length, !!one);
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
-  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, shapes, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }
 /** 꺾은 단면(575차): 평면마다 자른 것을 제 구간만 남겨 잇는다. 보이는 부품의 밖에서 꺾는 자리는 뺀다 */
 function bentSlice(parts: readonly CutPart[], x: CutAsk, { k, turns: want }: Bend, { names, mm }: Pick<Job, 'names' | 'mm'>): Slice {

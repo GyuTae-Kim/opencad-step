@@ -85,7 +85,7 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 587차: 고친 조립 차례에 남기는 부품의 상자(itemBounds를 받는 줄 — 그물이 있는 것만)
       'src/app/stepedit.ts': 1,
       // 588차: 판금 전개도 PDF의 단위 꼴(파일 단위의 Fmt에 넘기는 장면 상자)
-      'src/app/flatview.ts': 1,
+      'src/app/flatjob.ts': 1,
       'src/app/stepText.ts': 2,
       'src/app/viewlink.ts': 1,
       'src/brep.ts': 3,

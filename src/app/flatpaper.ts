@@ -8,7 +8,8 @@ import type { Mesh3d } from 'opencad-viewer3d/types';
 import type { StepDoc } from './doc';
 import { outlineDxf } from './dxf';
 import { MM } from './facedxf';
-import { type BendDims, type Box, type DimPlan, drawDims, planDims } from './flatdims';
+import { type BendDims, type Box, type DimPlan, drawDims, planDims, tip } from './flatdims';
+import { placeTags, type Tag } from './flattags';
 import { shapeOf } from './holetable';
 import { finish, type P2, type Piece, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, type Paper, type SheetAsk } from './paper';
@@ -83,33 +84,18 @@ const BOLD = 0.5;
 const UP = [8, 1.5, 1.5, 1.5];
 const DOWN = [2.5, 1.5];
 
-/** 굽힘선 하나와 그 번호: 번호는 굽힘선의 가운데를 끊고 그 자리에. 선이 짧으면 끊지 않고 옆에. 축척 k의 종이 mm이고 그림의 왼쪽 아래가 원점 */
-interface Tag {
-  text: string;
-  lines: [P2, P2][];
-  box: Box;
-  up: boolean;
-}
-function tagsOf(x: Pick<FlatPage, 'flat' | 'plan' | 'rowOf'>, k: number, type: Type): Tag[] {
-  return x.flat.bends.map((b): Tag => {
-    const text = String(x.rowOf[b.no]! + 1);
-    const [p, q] = [b.a, b.b].map((v) => [v[0] * k, v[1] * k]) as [P2, P2];
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-    const [u, v] = [type.wide(text, NO) / 2 + 0.8, NO / 2 + 0.8];
-    const gap = Math.min(u / Math.max(Math.abs(d[0]), 1e-9), v / Math.max(Math.abs(d[1]), 1e-9));
-    const short = l < 2 * gap + 4;
-    const on = (s: number): P2 => [(p[0] + q[0]) / 2 + d[0] * s, (p[1] + q[1]) / 2 + d[1] * s];
-    const c = on(0);
-    const aside = short ? Math.max(u, v) + 0.5 : 0;
-    return { text, up: x.plan.bends[b.no]!.up, lines: short ? [[p, q]] : [[on(-gap), p], [on(gap), q]], box: { c: [c[0] - d[1] * aside, c[1] + d[0] * aside], d: [1, 0], u, v } };
-  });
-}
+/** 번호의 둘레와 자리(종이 mm — flattags.ts). 치수가 왼쪽과 아래에 있다 */
+const tagsOf = (x: Pick<FlatPage, 'flat' | 'rowOf'>, k: number, type: Type): Tag[] => placeTags(x.flat, k, (no) => String(x.rowOf[no]! + 1), { size: (s) => [type.wide(s, NO) / 2 + 0.8, NO / 2 + 0.8], stub: 2, aside: 0.5, lead: 3.5, near: 40, dims: true });
+const boxesOf = (l: readonly Tag[]): Box[] => l.flatMap((t) => t.box ?? []);
 
-/** 부품마다 한 쪽(표가 길면 이어서 다음 쪽). 용지와 축척은 부품마다 정한다 */
 export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof typeof MM, type: Type, say: StepWords): { text: string; pages: number; scales: { paper: Paper; scale: number }[]; lost: number } {
+  const { pages, ...rest } = flatSheets(list, ask, units, type, say);
+  return { ...rest, text: pdfFile(pages.map((x) => x.page), ask.name, type.fonts), pages: pages.length };
+}
+/** 부품마다 한 쪽(표가 길면 이어서 다음 쪽). 용지와 축척은 부품마다 정한다. empty를 주면 표제란까지 그린 빈 쪽을 거기서 받는다(부품 도면 한 벌 — 590차) */
+export function flatSheets(list: readonly FlatPage[], ask: SheetAsk, units: keyof typeof MM, type: Type, say: StepWords, empty?: (paper: Paper, scale: number) => Page): { pages: { page: Page; paper: Paper }[]; scales: { paper: Paper; scale: number }[]; lost: number } {
   const name = ask.ink && type.given(ask.ink);
-  const draws: ((no: number, all: number) => Page)[] = [];
+  const draws: { paper: Paper; draw: (no: number, all: number) => Page }[] = [];
   const scales: { paper: Paper; scale: number }[] = [];
   let lost = 0;
   const put = (page: Page, text: string | Line, at: P2, h = PLAIN, most = Infinity): void => {
@@ -123,7 +109,7 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
       let had = laid.get(s);
       if (!had) {
         const tags = tagsOf(x, s / MM[units], type);
-        laid.set(s, (had = { tags, dims: planDims(x.dims, x.flat, s / MM[units], tags.map((t) => t.box)) }));
+        laid.set(s, (had = { tags, dims: planDims(x.dims, x.flat, s / MM[units], boxesOf(tags), tags.flatMap((t) => (t.lead ? [t.lead.line] : []))) }));
       }
       return had;
     };
@@ -149,7 +135,7 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
     scales.push({ paper, scale: scale * shrink });
     const a = areaOf(paper);
     const sheet = (no: number, all: number): Page => {
-      const page = blank(paper, { how: 'view', units }, ask, scale * shrink, all > 1 ? `${no}/${all}` : '', { type, name, fonts: undefined, say });
+      const page = empty?.(paper, scale * shrink) ?? blank(paper, { how: 'view', units }, ask, scale * shrink, all > 1 ? `${no}/${all}` : '', { type, name, fonts: undefined, say });
       put(page, x.title, [a.x, a.y + a.h - BIG], BIG, a.w);
       put(page, x.facts, [a.x, a.y + a.h - BIG - 6], PLAIN, a.w);
       return page;
@@ -166,7 +152,10 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
       });
       page.line([a.x, top], [a.x + TABLE, top]);
     };
-    draws.push((no, all) => {
+    const add = (draw: (no: number, all: number) => Page): void => {
+      draws.push({ paper, draw });
+    };
+    add((no, all) => {
       const page = sheet(no, all);
       const k = (scale * shrink) / MM[units];
       const [w, h] = x.flat.size.map((v) => v * k) as P2;
@@ -176,13 +165,22 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
       for (const l of x.flat.loops) page.stroke(l.segs.map((s) => zoom(s, k, o)), true);
       const go = (p: P2): P2 => [o[0] + p[0], o[1] + p[1]];
       for (const t of tags) {
-        page.pen(THIN, t.up ? UP : DOWN);
+        page.pen(THIN, x.plan.bends[t.no]!.up ? UP : DOWN);
         for (const [p, q] of t.lines) page.line(go(p), go(q));
+        if (t.lead) {
+          const [p, q] = t.lead.line.map(go) as [P2, P2];
+          const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          page.pen(THIN);
+          page.line(p, q);
+          // 굽힘선을 늘인 것이 아니면 어느 선을 가리키는지 화살촉으로
+          if (!t.lead.along) page.fill([tip(p, [(q[0] - p[0]) / l, (q[1] - p[1]) / l])]);
+        }
+        if (!t.box) continue;
         const c = go(t.box.c);
         put(page, t.text, [c[0] - type.wide(t.text, NO) / 2, c[1] - NO / 2], NO);
       }
       page.pen(THIN);
-      drawDims(page, dims, x.flat, k, o, x.size, tags.map((t) => t.box));
+      drawDims(page, dims, x.flat, k, o, x.size, boxesOf(tags));
       const n = kept(paper);
       table(page, x.rows.slice(0, n), a.y + under - GAP / 2);
       notes.forEach((l, i) => put(page, l, [a.x, a.y + (notes.length - 1 - i) * NOTE + 0.8]));
@@ -191,13 +189,12 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
     const most = Math.max(1, Math.floor((a.h - HEAD) / ROW) - 1);
     for (let i = kept(paper); i < x.rows.length; i += most) {
       const rows = x.rows.slice(i, i + most);
-      draws.push((no, all) => {
+      add((no, all) => {
         const page = sheet(no, all);
         table(page, rows, a.y + a.h - HEAD);
         return page;
       });
     }
   }
-  const pages = draws.map((f, i) => f(i + 1, draws.length));
-  return { text: pdfFile(pages, ask.name, type.fonts), pages: pages.length, scales, lost };
+  return { pages: draws.map(({ paper, draw }, i) => ({ paper, page: draw(i + 1, draws.length) })), scales, lost };
 }
