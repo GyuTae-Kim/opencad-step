@@ -31,13 +31,15 @@ export interface Paper {
   w: number;
   h: number;
 }
-/** 쓴 용지와 축척. asked는 고른 축척으로 들지 않아 바꿨으면 그 축척, small은 꼬리표의 글자 높이(종이 mm), pages는 쪽수, coded는 이름의 글자를 유니코드 번호로 적었는지 */
+/** 쓴 용지와 축척. asked는 고른 축척으로 들지 않아 바꿨으면 그 축척, small은 꼬리표의 글자 높이(종이 mm), pages는 쪽수, coded는 이름의 글자를 유니코드 번호로 적었는지. later는 다음 쪽에 적은 표들, digit는 작게 한 부품 번호의 글자 높이(종이 mm — 579차) */
 export interface SheetUsed {
   paper: string;
   scale: number;
   asked?: number;
   small?: number;
   coded?: boolean;
+  later?: ('parts' | 'holes')[];
+  digit?: number;
   pages: number;
 }
 /** 이름과 짧은 변 · 긴 변. 끝의 둘은 8.5 × 11 in와 11 × 17 in */

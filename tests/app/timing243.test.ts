@@ -433,7 +433,8 @@ const ROWS: Row[] = [
     proof: [
       [APP, /this\.toast\('단면이 지나는 보이는 부품이 없습니다\. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오\.', 'warn', 6000\);/],
       [APP, /if \(!text\) this\.toast\(notes, 'warn', 6000\);\s*else if \(await this\.saveText\([^\n]*\) this\.toast\(notes, 'info', notes\.length > 1 \? 9000 : 5000\);/],
-      [APP, /const close = this\.toast\('부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다\.', 'info', 9000\);/],
+      [APP, /this\.measured\(d, '부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다\.'\);/],
+      [APP, /const close = this\.toast\(why, 'info', 9000\);/],
       [APP, /, \.\.\.notes\], cut \? 'warn' : 'info', notes\.length \? 9000 : 3500\);/],
     ],
   },

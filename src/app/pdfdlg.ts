@@ -13,6 +13,8 @@ import type { ProjectHow } from './projectdxf';
 export interface DrawOptions {
   notes: boolean;
   holes: boolean;
+  /** 부품 번호와 부품표(579차) */
+  parts: boolean;
   how: ProjectHow;
   paper: string;
   scale: number;
@@ -22,7 +24,7 @@ export interface DrawOptions {
 export function pdfDialogBody(o: DrawOptions, sliced: boolean, cuts: HTMLElement, save: (how: ProjectHow) => void): HTMLElement[] {
   // 단면도를 골라 둔 뒤 단면을 껐으면 고를 수 없다
   if (o.how === 'section' && !sliced) o.how = 'third';
-  const put = (label: string, key: 'notes' | 'holes', hint?: string): HTMLElement =>
+  const put = (label: string, key: 'notes' | 'holes' | 'parts', hint?: string): HTMLElement =>
     selectRow(
       label,
       [
@@ -59,6 +61,7 @@ export function pdfDialogBody(o: DrawOptions, sliced: boolean, cuts: HTMLElement
     selectRow('축척', [['0', '자동(용지에 들어가는 가장 큰 축척)'], ...SCALES.map((s): [string, string] => [String(s), scaleText(s)])], String(o.scale), (x) => (o.scale = Number(x)), '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.'),
     put('중심선·전체 치수', 'notes'),
     put('구멍 표·꼬리표', 'holes', '정면으로 보이는 구멍에 제품 탭과 같은 꼬리표(A1, A2)를 붙이고 위치·지름·깊이를 표에 적습니다. 도면의 글은 영어입니다.'),
+    put('부품 번호·부품표', 'parts', '부품 종류마다 번호 하나를 가장 넓게 보이는 그림에 지시선으로 가리키고, 번호·이름·개수를 표에 적습니다. 번호는 부품표 CSV와 같습니다. 그린 부품이 하나뿐이면 넣지 않습니다.'),
     h('div', { class: 'dlg-actions' }, btn),
   ];
 }

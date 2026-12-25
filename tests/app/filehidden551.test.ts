@@ -343,8 +343,8 @@ describe('551차 실제 앱: 파일이 숨긴 형상도 보이기 · 다시 숨�
     await app.saveBomCsv();
     expect(toasts()).toEqual([['부품표를 CSV로 저장했습니다: 부품 3종 · 4개. 파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.', undefined]]);
     const first = await text(blobs[0]!);
-    expect(first[0]).toBe('\ufeff이름,제품 번호,버전,설명,개수,재질,밀도 (g/cm³),개당 부피 (mm³),개당 겉넓이 (mm²),개당 질량 (kg),질량 합 (kg),비고');
-    expect(first.slice(1)).toEqual(['판,판,,,1,,,8000,2400,,,', '못,못,,,2,,,,,,,파일이 숨긴 형상(INVISIBILITY)', '축,축,,,1,,,512,384,,,', '']);
+    expect(first[0]).toBe('\ufeff번호,이름,제품 번호,버전,설명,개수,재질,밀도 (g/cm³),개당 부피 (mm³),개당 겉넓이 (mm²),개당 질량 (kg),질량 합 (kg),비고');
+    expect(first.slice(1)).toEqual(['1,판,판,,,1,,,8000,2400,,,', '2,못,못,,,2,,,,,,,파일이 숨긴 형상(INVISIBILITY)', '3,축,축,,,1,,,512,384,,,', '']);
     app.setItemsVisible([app.doc!.scene.meshes[0]!.id], false);
     // 적분하는 중: 끝날 때까지 기다리고, 그동안 다시 눌러도 한 번만
     const p = app.doc!.props;

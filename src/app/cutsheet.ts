@@ -55,11 +55,12 @@ export interface Slice {
   /** 반단면(578차): way의 자리 at에서 side 쪽만 자른다 */
   half?: { way: readonly number[]; at: number; side: 1 | -1 };
 }
-/** 그림 하나: 틀 · 상자 · 치수를 놓을 쪽과 그 치수를 재는 점들(치수를 넣지 않으면 없다) */
+/** 그림 하나: 틀 · 상자 · 치수를 놓을 쪽과 그 치수를 재는 점들(치수를 넣지 않으면 없다). pad는 부품 번호가 쓸 둘레(왼쪽 · 아래 · 오른쪽 · 위, 용지 mm — 579차) */
 export interface Slot {
   frame: ViewFrame;
   box: readonly number[];
   dims?: { sides: Sides; ends: readonly P2[] };
+  pad?: readonly number[];
 }
 /** 자르는 선 하나(놓인 그림의 좌표). line은 두 굵은 선 사이, bends는 그사이에서 직각으로 꺾이는 점들(차례대로 — 575차) */
 export interface Mark {
@@ -368,6 +369,7 @@ export function spread(views: readonly (Slot | null)[], base: number, cuts: read
       const dims: Dim[] = overall(ends, v.box, sides, paper, dec, away[i]);
       for (const d of dims) b = both(b, around(dimBox(d, paper)));
     }
+    if (v.pad) b = b.map((x, k) => x + (k < 2 ? -1 : 1) * v.pad![k]! * paper) as Box4;
     const c = cuts[i - base];
     if (!c) return b;
     const lines: [string, number][] = [[`SECTION ${c.name}-${c.name}`, NAME]];

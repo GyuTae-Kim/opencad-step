@@ -152,7 +152,7 @@ describe('손으로 답을 아는 판(120 × 80 × 12)', () => {
   };
   it('용지가 자동이면 세로로 돌려 표까지 한 쪽에 — 그림이 들지 않으면 돌리지 않고 다음 쪽에', () => {
     const at = (wide: number): unknown => savePdf(grid(wide, 12), { how: 'view', ...all }, {}, [0, 0, 1]).sheet;
-    expect([at(154), at(188)]).toEqual([{ paper: 'A4P', scale: 1, pages: 1 }, { paper: 'A4', scale: 1, pages: 2 }]);
+    expect([at(154), at(188)]).toEqual([{ paper: 'A4P', scale: 1, pages: 1 }, { paper: 'A4', scale: 1, pages: 2, later: ['holes'] }]);
   });
 
   it('구멍이 많아 표가 들지 않으면 다음 쪽부터: 꼬리표마다 표에 한 줄, 쪽마다 표제란', () => {

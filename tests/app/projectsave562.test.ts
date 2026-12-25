@@ -19,6 +19,7 @@ import { projectNote } from '../../src/app/projectrun';
 import { packFaceSurfaces } from '../../src/facesurf';
 import type { FaceSurfaceSet } from '../../src/scene';
 import { readDxf } from '../dxfread';
+import { listOf } from '../partcheck';
 import { urn } from '../projectcheck';
 import { drilled } from '../holeText';
 import { isText, readPdf } from '../pdfread';
@@ -228,25 +229,29 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     await settle();
     expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
-    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '구멍 표·꼬리표 넣기', '도면에 넣을 단면…', '지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
+    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '구멍 표·꼬리표 넣기', '부품 번호·부품표 넣기', '도면에 넣을 단면…', '지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
     // 처음에는 켜져 있다. 끄면 메뉴가 그 자리에 다시 열리고 초점도 그 항목이다. 켜 둔 단면이 없어 단면도는 흐리다
     const state = () => items().map((b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.disabled, b === document.activeElement]);
     const rest = [...Array.from({ length: 4 }, () => ['menuitem', null, false, false]), ['menuitem', null, true, false]];
-    const flip = (on: [boolean, boolean], focus: 0 | 1) => [...on.map((v, i) => ['menuitemcheckbox', String(v), false, i === focus]), ...rest];
-    expect(state()).toEqual(flip([true, true], 0));
+    const flip = (on: [boolean, boolean, boolean], focus: 0 | 1 | 2) => [...on.map((v, i) => ['menuitemcheckbox', String(v), false, i === focus]), ...rest];
+    expect(state()).toEqual(flip([true, true, true], 0));
     items()[1]!.click();
     await settle();
-    expect(state()).toEqual(flip([true, false], 1));
+    expect(state()).toEqual(flip([true, false, true], 1));
     items()[1]!.click();
     await settle();
-    expect(state()).toEqual(flip([true, true], 1));
+    expect(state()).toEqual(flip([true, true, true], 1));
     items()[0]!.click();
     await settle();
     expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
-    expect(state()).toEqual(flip([false, true], 0));
+    expect(state()).toEqual(flip([false, true, true], 0));
+    // 579차: 부품 번호와 부품표는 아래의 제 시험에서만 켠다
+    items()[2]!.click();
+    await settle();
+    expect(state()).toEqual(flip([false, true, false], 2));
     expect(drawn).toBe(0);
     void app.viewerRef!.setView('front', false);
-    await run(() => items()[3]!.click());
+    await run(() => items()[4]!.click());
     expect(saves).toEqual(['a-view.dxf']);
     expect(blobs[0]!.type).toBe('image/vnd.dxf');
     expect(texts().at(-1)).toContain('투영도를 DXF로 저장했습니다: 부품 3개 · 보이는 선 ');
@@ -268,7 +273,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     await menu();
     items()[0]!.click();
     await settle();
-    await run(() => items()[3]!.click());
+    await run(() => items()[4]!.click());
     // 병 하나만 둥글다: 앞에서 본 그림에는 축을 따라 하나
     expect(texts().at(-1)).toContain('크기 80.5 × 25 mm. 중심선 1개와 전체 치수 2개를 넣었습니다. 이 방향에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.');
     const { dxf } = await file();
@@ -356,14 +361,14 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     await menu();
     items()[1]!.click();
     await settle();
-    await run(() => items()[3]!.click());
+    await run(() => items()[4]!.click());
     expect(texts().at(-1)).not.toContain('구멍 표');
     const off = (await file()).dxf;
     expect([off.words.length, off.layers.includes('HOLE_TABLE')]).toEqual([0, false]);
     await menu();
     items()[1]!.click();
     await settle();
-    await run(() => items()[3]!.click());
+    await run(() => items()[4]!.click());
     expect((await file()).dxf.words).toHaveLength(dxf.words.length);
     await open(doc());
     void app.viewerRef!.setView('front', false);
@@ -386,7 +391,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     await show();
     expect(plain(box()!.querySelector('.dlg-title')!.textContent)).toBe('투영도 PDF로 저장');
     expect(rows().map((r) => [r.getAttribute('aria-label'), r.selectedOptions[0]!.textContent, r.options.length])).toEqual([
-      ['그림', '앞·위·오른쪽 — 제3각법', 3], ['용지', '자동', 15], ['축척', '자동(용지에 들어가는 가장 큰 축척)', 16], ['중심선·전체 치수', '넣기', 2], ['구멍 표·꼬리표', '넣기', 2],
+      ['그림', '앞·위·오른쪽 — 제3각법', 3], ['용지', '자동', 15], ['축척', '자동(용지에 들어가는 가장 큰 축척)', 16], ['중심선·전체 치수', '넣기', 2], ['구멍 표·꼬리표', '넣기', 2], ['부품 번호·부품표', '넣지 않기', 2],
     ]);
     expect([...rows()[1]!.options].slice(1, 5).map((o) => o.textContent)).toEqual(['A4 가로', 'A4 세로', 'A3 가로', 'A3 세로']);
     // 566차: 북미 용지
@@ -413,12 +418,12 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     box()!.querySelector<HTMLButtonElement>('.dlg-close')!.click();
     void app.viewerRef!.setView('top', false);
     await show();
-    expect(rows().map((r) => r.value)).toEqual(['view', 'A3P', '5', 'off', 'on']);
+    expect(rows().map((r) => r.value)).toEqual(['view', 'A3P', '5', 'off', 'on', 'off']);
     await run(save);
     expect(texts().at(-1)).toContain('투영도를 PDF로 저장했습니다: 용지 A3(297 × 420 mm) · 축척 2:1 · 부품 2개. 고른 축척(5:1)으로는 용지에 다 들지 않아, 들어가는 축척(2:1)으로 저장했습니다. 구멍 3개');
     expect(saves.at(-1)).toBe('a-view.pdf');
     await menu();
-    expect(items().slice(0, 2).map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    expect(items().slice(0, 3).map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
     items()[0]!.click();
     await settle();
     // 켜고 끄면 메뉴가 다시 열린다
@@ -442,6 +447,31 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     box()!.querySelector<HTMLButtonElement>('.dlg-close')!.click();
     await open(doc());
     void app.viewerRef!.setView('front', false);
+  });
+
+  it('579차: 켜면 부품마다 번호를 놓고 부품표를 더하며, 번호와 이름은 그때 저장한 부품표 CSV의 것이다', async () => {
+    await menu();
+    items()[2]!.click();
+    await settle();
+    // 켜면 메뉴가 그 자리에 다시 열린다
+    await run(() => items().find((b) => name(b).includes('제3각법'))!.click());
+    expect(texts().at(-1)).toContain('부품 번호 3개를 놓고 이름·개수를 부품표에 적었습니다. 번호는 부품표 CSV와 같습니다.');
+    const { dxf } = await file();
+    expect(dxf.layers.at(-1)).toBe('PARTS_LIST');
+    await run(() => app.saveBomCsv());
+    const csv = new TextDecoder().decode(await blobs.at(-1)!.arrayBuffer()).split('\r\n').slice(1, -1).map((l) => l.split(',').slice(0, 2).join(' '));
+    // DXF에는 우리말을 유니코드 번호로 적는다
+    expect(listOf(dxf).map((l) => l.replace(/ 1$/, '').replace(/\\U\+([\dA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))))).toEqual(csv);
+    // 부품 하나만 보이면 넣지 않는다
+    app.viewerRef!.setItemVisible(id(0), false);
+    app.viewerRef!.setItemVisible(id(2), false);
+    await run(() => app.saveProjection('third'));
+    expect([(await file()).dxf.layers.includes('PARTS_LIST'), texts().at(-1)!.includes('부품표')]).toEqual([false, false]);
+    [0, 2].forEach((i) => app.viewerRef!.setItemVisible(id(i), true));
+    await menu();
+    items()[2]!.click();
+    await settle();
+    items()[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
   it('오래 걸리면 나아간 만큼과 「멈추기」를 보이고, 멈추면 파일 없이 워커를 끝낸다. 다시 부르면 앞의 것을 멈춘다', async () => {
@@ -517,7 +547,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     anchor().click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     list.push('투영도 DXF로 저장', ...items().flatMap((b) => [name(b), b.title]));
-    expect(list).toHaveLength(25);
+    expect(list).toHaveLength(27);
     list.push(
       '단면도를 DXF로 저장했습니다: 자른 부품 2개 · 자른 윤곽 3개 · 구멍 1개 · 뒤에 보이는 선 12개 · 크기 100 × 60 mm.', '중심선 7개와 전체 치수 6개를 넣었습니다.',
       '전체 치수 2개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.', '그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.',
@@ -527,12 +557,17 @@ describe('562차 실제 앱: 투영도 DXF', () => {
       '구멍 표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 3쪽).', '구멍이 촘촘해 꼬리표의 글자 높이를 0.9 mm로 줄였습니다. 더 큰 용지나 축척을 고르면 커집니다.', '단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.',
       '투영도 PDF로 저장', '그림', '용지', '축척', '자동', '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 A 계열 용지를 씁니다.', 'A4 가로', 'A0 세로', '자동(용지에 들어가는 가장 큰 축척)', '중심선·전체 치수', '구멍 표·꼬리표', '넣기', '넣지 않기',
       '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.', '정면으로 보이는 구멍에 제품 탭과 같은 꼬리표(A1, A2)를 붙이고 위치·지름·깊이를 표에 적습니다. 도면의 글은 영어입니다.',
+      // 579차: 부품 번호와 부품표
+      '부품 번호·부품표', '부품 번호 6개를 놓고 이름·개수를 부품표에 적었습니다. 번호는 부품표 CSV와 같습니다.', '어느 그림에도 보이지 않는 부품 2종은 부품표에만 적고 *를 붙였습니다. 그 부품을 지나는 단면을 도면에 넣으면 번호가 놓입니다.',
+      '부품표의 개수는 그린 부품만 센 8개입니다. 부품표 CSV는 10개입니다.', '제품 구조에 이어지지 않은 형상 3개는 부품표에 넣지 않았습니다.', '부품표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 2쪽).',
+      '부품 종류가 많아 부품 번호의 글자 높이를 1.25 mm로 줄였습니다. 더 큰 용지를 고르면 커집니다.', '구멍이 너무 촘촘해 꼬리표 2,300개는 지시선이 다른 구멍을 지납니다. 지시선 끝의 화살촉이 제 구멍을 가리킵니다.', '부피를 구하는 중입니다 — 끝나면 투영도를 저장합니다.',
+      '부품 종류마다 번호 하나를 가장 넓게 보이는 그림에 지시선으로 가리키고, 번호·이름·개수를 표에 적습니다. 번호는 부품표 CSV와 같습니다. 그린 부품이 하나뿐이면 넣지 않습니다.',
     );
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of list) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
     expect(translate(list[0]!, 'en')).toBe('Projection saved as DXF. Parts: 2 · visible lines: 30 · hidden lines: 4 · size 100 × 60 mm.');
-    expect(translate(list[25]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
-    expect(translate(list[26]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
-    expect(translate(list[35]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
+    expect(translate(list[27]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
+    expect(translate(list[28]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
+    expect(translate(list[37]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
     expect(translate('A0 세로', 'de')).toBe('A0 Hochformat');
   });
 

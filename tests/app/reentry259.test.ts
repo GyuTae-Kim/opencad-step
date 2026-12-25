@@ -156,7 +156,7 @@ const GUARDS: [id: string, what: string, guard: Guard[], proof: [file: string, r
   // 공유용 HTML로 저장(sharehtml): 메뉴가 명령 앞에서 닫히고(V14~V21과 같은 메뉴), 두 번 고르면 같은 파일을 한 번 더 건넬 뿐 — 기다린 뒤 같은 문서인지 본다
   ['V30', '공유용 HTML로 저장 — 메뉴가 닫힌 뒤 시작, 같은 문서일 때만 건넴', ['막음', '살아 있음'], [[APP, /if \(!share \|\| this\.doc !== d\) return;/]]],
   ['V32', '숨긴 형상도 보이기 · 다시 숨기기 — 여는 중이거나 이미 그 상태면 돌려보냄', ['깃발', '멱등'], [[APP, /if \(!src \|\| !d \|\| this\.loading \|\| !!d\.hiddenShown === on\) return;/]]],
-  ['V33', '부품표 CSV로 저장 — 부피를 구하는 동안 다시 눌러도 한 번만 저장', ['막음', '깃발'], [[APP, /if \(d\.props\.ended\) return;/]]],
+  ['V33', '부품표 CSV로 저장 — 부피를 구하는 동안 다시 눌러도 한 번만 저장', ['막음', '깃발'], [[APP, /if \(d\.props\.csv\) return;\s*d\.props\.csv = true;/]]],
   // 562차: 셈이 도는 동안 다시 고르면 앞 셈을 멈추고(워커를 끝내고 null로 풂) 새로 — 두 파일이 겹쳐 나오지 않는다
   ['V34', '투영도 DXF로 저장 — 메뉴가 닫힌 뒤 시작, 다시 고르면 앞 셈을 멈춤', ['막음', '차례'], [
     [APP, /this\.stopDrawing\?\.\(\);\s*const job = x\.runProjection\(/],
