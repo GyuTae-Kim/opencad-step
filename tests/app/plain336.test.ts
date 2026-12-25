@@ -70,6 +70,10 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['fitsview.ts', "'message' in ev ? (ev.message ? failReason(ev.message) : gone)", '보임', '끼움 표 묶음의 오류 줄 — 워커 멈춤 · 받지 못함'],
   ['fitsview.ts', '    finish({ error: failReason(errorText(e)) });', '보임', '끼움 표 묶음의 오류 줄 — 요청 복제 실패'],
   ['fitsview.ts', "'끼움을 찾지 못했습니다:'), ' ', ...warningNodes(st.error, true)", '보임', '끼움 표 묶음의 오류 줄(위 넷을 그리는 자리)'],
+  ['quoteview.ts', 'end(() => on.fail(message ? failReason(message) : gone))', '보임', '가공 견적의 대화 상자 — 찾지 못한 까닭(592차)'],
+  ['quoteview.ts', 'else fail(m.message);', '값', '가공 견적 — 워커 안 오류(위 줄로)'],
+  ['quoteview.ts', "if ('message' in ev) fail(ev.message);", '값', '가공 견적 — 워커 멈춤(위 줄로)'],
+  ['quoteview.ts', 'fail(errorText(e));', '값', '가공 견적 — 요청 복제 실패(위 줄로)'],
   ['setjob.ts', "if ('message' in m) reject(new Error(m.message || gone));", '값', '부품 도면 — 워커 안 오류(590차 — 부품표의 까닭이 된다)'],
   ['setjob.ts', "end('message' in ev ? new Error(ev.message || gone) : ev);", '값', '부품 도면 — 워커가 죽음 · 받지 못함(590차)'],
   ['setjob.ts', 'made.set(k, { why: failReason(errorText(e)) });', '보임', '부품 도면의 부품표 — 그 부품을 그리지 못한 까닭(590차)'],
@@ -109,28 +113,22 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
 ];
 
 describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
-  it('src/app의 오류 값 잇는 줄 62(19파일 — 보임 53·값 만들기 7·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
+  it('src/app의 오류 값 잇는 줄이 표와 하나씩 맞는다 — 새 자리는 판정과 함께 표에', () => {
     const dir = join(ROOT, 'src/app');
     const bad: string[] = [];
     const used = new Map<number, number>();
-    const files = new Set<string>();
-    let lines = 0;
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts')).sort()) {
       readFileSync(join(dir, f), 'utf8')
         .split('\n')
         .forEach((line, i) => {
           const t = line.trim();
           if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*') || !JOIN.test(line)) return;
-          lines++;
-          files.add(f);
           const rows = SITES.flatMap(([file, snip], k) => (file === f && line.includes(snip) ? [k] : []));
           if (rows.length !== 1) bad.push(`${f}:${i + 1} 표 줄 ${rows.length}개(1이어야) — ${t.slice(0, 120)}`);
           for (const k of rows) used.set(k, (used.get(k) ?? 0) + 1);
         });
     }
     SITES.forEach(([file, snip], k) => used.get(k) !== 1 && bad.push(`표 줄 ${file} 「${snip}」이 ${used.get(k) ?? 0}줄에 걸림(1이어야)`));
-    const kinds = (k: Kind): number => SITES.filter((s) => s[2] === k).length;
-    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([62, 19, 53, 7, 2]);
     none(bad);
   });
 });

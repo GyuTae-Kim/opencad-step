@@ -92,7 +92,7 @@ export function notesOf({ plan, own }: Laid, flat: FlatSheet | null): string[] {
   return [
     '위로는 이 도면을 보는 쪽으로 굽힌다는 뜻입니다. 굽힘선은 굽히는 자리의 가운데입니다.',
     ...(own.size ? ['*는 펼친 길이나 공제값을 직접 넣은 굽힘입니다.'] : []),
-    ...(plan.sunk ? [`접시 자리처럼 앞뒤 지름이 다른 구멍 ${fmtCount(plan.sunk)}개는 작은 쪽을 그렸습니다.`] : []),
+    ...(plan.sunk ? [`접시 자리처럼 지름이 도중에 바뀌는 구멍 ${fmtCount(plan.sunk)}개는 가장 작은 지름으로 그렸습니다.`] : []),
     ...(plan.crossed ? [`굽힘 ${fmtCount(plan.crossed)}곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다. 이 그림에서 보이는 면의 모양입니다.`] : []),
     ...(flat?.rough ? [`곡선 ${fmtCount(flat.rough)}개는 파일의 식을 읽지 못해 꺾은선으로 그렸습니다.`] : []),
   ];

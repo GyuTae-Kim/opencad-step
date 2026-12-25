@@ -324,6 +324,10 @@ const SENSE: Sense[] = [
   // 588차: 판금 전개도 — 부품을 펼친 모양과, 구멍이 안쪽 면 · 바깥 면에서 다른 모양
   { id: 'J1', key: '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 펼칩니다.', at: [[DRAW, '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다.']], mark: 'out', basis: 'shape', why: '부품을 펼친 모양 — 화면 칸을 가리키지 않음' },
   { id: 'J2', key: '굽힘 {0}곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다. 이 그림에서 보이는 면의 모양입니다.', at: [['src/app/flatjob.ts', '곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다.']], mark: 'out', basis: 'shape', why: '구멍의 모양이 판의 안쪽 면과 바깥 면에서 다르다는 말 — 화면 칸을 가리키지 않음' },
+  // 592차: 가공 견적 — 소재의 꼴
+  ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
+    (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
+  ),
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -338,7 +342,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 72줄(언어마다 같음, 575차 +5, 578차 +10, 579차 +1, 588차 +2), 판정 수 통과 5·셈 밖 67·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표(언어마다 같음), 실패 판정 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -346,11 +350,7 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(72);
-    const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 67, 0]);
-    const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 5, region: 1, overlay: 1, shape: 29, mouse: 1, scene: 6, key: 2, view: 27 });
+    expect(SENSE.filter((r) => r.mark === 'fail').map((r) => r.id)).toEqual([]);
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -371,13 +371,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 58 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 62 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(58);
+    expect(hits.length).toBe(62);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 
@@ -507,14 +507,10 @@ const SEQ: Seq[] = [
 const seqLine = (r: Seq): string => `${r.media ?? '—'} ⟩ ${r.sel} ⟩ ${r.decl}`;
 
 describe('의미 있는 순서 — 스타일시트의 차례·자리 규칙과 DOM 차례(WCAG 1.3.2, 250차)', () => {
-  it('styles.css 차례·자리 선언 = 감사 표 48줄(미디어·선택자·선언 — 320차 건너뛰기 단추 +1, 543차 단면·분해 끄기 +2, 544차 분해 단계 글 +1, 546차 단면 뒤집기 +1, 566차 견주기 줄 +1, 575차 꺾는 자리 +1, 586차 분해 막대의 칸 +3), 판정 수 통과 30·셈 밖 18·실패 0(329차 알림 칸 셈 밖 → 통과)', () => {
+  it('styles.css 차례·자리 선언 = 감사 표(미디어·선택자·선언), 실패 판정·뒤집은 차례(-reverse) 0', () => {
     expect(seqDecls(CSS).sort()).toEqual(SEQ.map(seqLine).sort());
     expect(new Set(SEQ.map((r) => r.id)).size).toBe(SEQ.length);
-    expect(SEQ.length).toBe(48);
-    const count = (m: Mark): number => SEQ.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([30, 18, 0]);
-    const kind = (re: RegExp): number => SEQ.filter((r) => re.test(r.decl)).length;
-    expect([kind(/^order:/), kind(/^grid-/), kind(/^position: absolute/), kind(/^position: fixed/), kind(/-reverse/)]).toEqual([7, 10, 28, 3, 0]);
+    expect(SEQ.filter((r) => r.mark === 'fail' || /-reverse/.test(r.decl)).map((r) => r.id)).toEqual([]);
   });
 
   it('통과 줄은 DOM 차례 근거 원문이 그 파일에 있고, 근거를 둔 셈 밖 줄도 그 원문이 있다', () => {

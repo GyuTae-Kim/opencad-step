@@ -128,7 +128,7 @@ export const alike = (a: Hole, b: Hole): boolean =>
   [a.steps, [...a.steps].reverse()].some((s) => s.every((x, i) => x.kind === b.steps[i]!.kind && x.n === b.steps[i]!.n && near(x.d, b.steps[i]!.d) && near(x.depth, b.steps[i]!.depth) && near(x.angle, b.steps[i]!.angle)));
 
 /** 자리 행렬의 배율(세 축이 같고 서로 수직이 아니면 0) */
-function scaleOf(m: ArrayLike<number> | undefined): number {
+export function scaleOf(m: ArrayLike<number> | undefined): number {
   if (!m) return 1;
   const c = [0, 4, 8].map((i) => [m[i]!, m[i + 1]!, m[i + 2]!]) as [number, number, number][];
   const s = c.map((v) => Math.hypot(...v));

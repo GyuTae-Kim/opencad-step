@@ -194,7 +194,12 @@ const SITES: Record<string, Site[]> = {
     // 590차: 부품 도면 한 벌도 같은 길
     ["const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.'", 1, 'P17'],
     ['run: () => void showSet(app) })', 1, 'P17'],
+    // 592차: 가공 견적도 같은 길
+    ["const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['run: () => void showQuote(app) })', 1, 'P17'],
   ],
+  // 592차: 가공 견적의 건네기는 saveText의 try·catch
+  'src/app/quoteview.ts': [['if (host.doc === d) void host.saveDxf(file);', 1, 'P17']],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
   // 591차: 끼움 표 — 번호를 정하지 못한 거절은 둘째 인자(묶음의 오류 줄)로, 저장 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch. 카메라 옮기기는 P14
   'src/app/fitsview.ts': [

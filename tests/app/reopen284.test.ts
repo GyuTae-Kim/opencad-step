@@ -111,6 +111,8 @@ const ROWS: Row[] = [
   // 589차: 고른 부품의 STEP 저장 워커 — 누를 때마다 하나, 대화 상자를 닫으면 끝낸다
   // 591차: 끼움 표의 워커 — 누를 때마다 하나, 답을 받거나 멈추거나 다른 문서를 열면 끝낸다
   { id: 'K13', kind: '워커', when: '동작마다', file: 'src/app/fitsview.ts', at: "name: 'opencad-step-fits' });", off: ['src/app/fitsview.ts', 'if (busy && busy !== d) stop();'] },
+  // 592차: 가공 견적의 워커 — 아직 모르는 형상이 있을 때 열면 하나, 답을 받거나 대화 상자를 닫으면 끝낸다
+  { id: 'K14', kind: '워커', when: '동작마다', file: 'src/app/quoteview.ts', at: "name: 'opencad-step-quote' });", off: ['src/app/quoteview.ts', 'onClose: () => stop?.()'] },
   // 590차: 부품 도면 한 벌의 두 워커 — 저장을 누를 때마다 하나씩(죽으면 다시), 다 그리거나 멈추거나 상자를 닫으면 끝낸다
   { id: 'K11', kind: '워커', when: '동작마다', file: 'src/app/setjob.ts', at: "name: 'opencad-step-parts' })", off: ['src/app/setjob.ts', 'this.worker?.terminate();'] },
   { id: 'K12', kind: '워커', when: '동작마다', file: 'src/app/setjob.ts', at: "name: 'opencad-step-part-sheets' })", off: ['src/app/setjob.ts', 'this.worker?.terminate();'] },
@@ -154,7 +156,7 @@ describe('284차 감사 표(소스 글): 문서마다·동작마다 거는 것�
     if (new Set(ROWS.map((r) => r.id)).size !== ROWS.length) off.push('표 id가 겹침');
     const want: [string, RegExp, Record<string, number>][] = [
       // 워커: 해석 하나(다시 씀)·간섭 검사(검사마다)·구멍 표(찾을 때마다 — 557차)·투영도(저장할 때마다 — 562차)·견주기(견줄 때마다 — 566차)
-      ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/compareview.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/flatview.ts': 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1, 'src/app/setjob.ts': 2, 'src/app/steporder.ts': 1, 'src/app/stepsave.ts': 1, 'src/app/unmakerun.ts': 1 }],
+      ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/compareview.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/flatview.ts': 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1, 'src/app/quoteview.ts': 1, 'src/app/setjob.ts': 2, 'src/app/steporder.ts': 1, 'src/app/stepsave.ts': 1, 'src/app/unmakerun.ts': 1 }],
       ['createObjectURL(', /\bcreateObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['revokeObjectURL(', /\brevokeObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['new ResizeObserver(', /\bnew ResizeObserver\(/g, { 'src/app/compareview.ts': 1, [LAVOID]: 1, [MENU]: 1, [RESIZE]: 1, [TREE]: 1 }],

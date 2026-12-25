@@ -8,6 +8,7 @@ import type { FlatHost } from './flatview';
 import { fmtCount } from './format';
 import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
+import type { QuoteHost } from './quoteview';
 import type { StepHost } from './stepsave';
 
 export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: number; sliced: boolean; apart: boolean }, go: (how: Exclude<DrawHow, 'steps'>) => void, again: (focus: number) => void, list: () => void): MenuItem[] {
@@ -58,3 +59,13 @@ export async function showSet(app: SetApp): Promise<void> {
   if (m && d && app.doc === d) await m.openSet(app, d);
 }
 export const drawingsItem = (app: SetApp): MenuItem => ({ label: '부품 도면 한 벌…', title: '부품표의 종류마다 도면을 한 쪽씩 그려 PDF 하나로 저장합니다. 첫 쪽은 부품표이고, 판금이면 전개도도 넣습니다. 부품마다 DXF로 저장할 수도 있습니다.', disabled: !app.doc?.products.length, run: () => void showSet(app) });
+
+/** 가공 견적을 여는 앱(592차) */
+type QuoteApp = QuoteHost & Pick<FlatApp, 'fail'>;
+/** 592차: 부품마다의 소재 · 가공의 수와 금액을 보이는 대화 상자(quoteview.ts)를 받아 연다 */
+export async function showQuote(app: QuoteApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));
+  if (m && d && app.doc === d) await m.openQuote(app, d);
+}
+export const quoteItem = (app: QuoteApp): MenuItem => ({ label: '가공 견적 표…', title: '부품마다 소재의 꼴과 크기, 무게, 구멍과 굽힘의 수, 자르는 길이를 세고, 넣은 값으로 금액을 냅니다. CSV나 PDF로 저장합니다.', disabled: !app.doc?.products.length, run: () => void showQuote(app) });

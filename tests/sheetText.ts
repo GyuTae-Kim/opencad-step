@@ -14,6 +14,8 @@ export interface Hole {
   seam?: boolean;
   /** 윗면의 접시 자리 반지름(원뿔은 45°) */
   sink?: number;
+  /** 592차: 아랫면에도 같은 접시 자리 */
+  both?: boolean;
 }
 export interface Bend {
   /** 부모 윤곽의 몇째 토막(곧은 것)에, 그 시작에서 얼마 떨어져 붙는지 */
@@ -169,7 +171,7 @@ export class Folded {
     this.face(bottom, 'plane', minus(f.n));
     for (const b of bends) this.bend(b, ring, f);
   }
-  private hole({ c, r, seam, sink }: Hole, f: Frame, top: Edge3[][], bottom: Edge3[][]): void {
+  private hole({ c, r, seam, sink, both }: Hole, f: Frame, top: Edge3[][], bottom: Edge3[][]): void {
     const { t, w } = this;
     const put = (p: P2, deep: number): P3 => add(add(add(f.o, f.x, p[0]), f.y, p[1]), f.n, -deep);
     const ringAt = (rad: number, deep: number, ccw: boolean): Edge3[] => {
@@ -186,9 +188,11 @@ export class Folded {
       for (const l of loops) this.faces.push(w.face([w.bound(w.loop(l.map((x) => this.oe(x))))], surface, false));
     };
     if (sink) between(sink, 0, r, deep, w.add('CONICAL_SURFACE', `'',#${w.ax2(put(c, deep), f.n, f.x)},${r},${Math.PI / 4}`));
-    between(r, deep, r, t, w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2(put(c, 0), f.n, f.x)},${r}`));
+    const low = both ? t - deep : t;
+    between(r, deep, r, low, w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2(put(c, 0), f.n, f.x)},${r}`));
+    if (both) between(r, low, sink!, t, w.add('CONICAL_SURFACE', `'',#${w.ax2(put(c, low), minus(f.n), f.x)},${r},${Math.PI / 4}`));
     top.push(ringAt(sink ?? r, 0, false));
-    bottom.push(ringAt(r, t, true));
+    bottom.push(ringAt(both ? sink! : r, t, true));
   }
   private bend({ edge, at, wide, r, angle, up, windows = [], panel }: Bend, ring: readonly Seg2[], f: Frame): void {
     const { t } = this;

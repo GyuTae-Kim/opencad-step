@@ -3012,6 +3012,46 @@ table.flat-table td:first-child {
   }
 }
 
+/* 592차: 가공 견적 — 줄마다 소재와 가공의 수, 구멍 규격과 까닭, 금액(상자째 굴린다) */
+.quote-rows {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.quote-rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quote-rows li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.quote-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 0 10px 6px 30px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.quote-more p,
+.quote-total p {
+  margin: 0;
+}
+.quote-total {
+  line-height: 1.5;
+}
+.quote-less {
+  color: var(--text-dim);
+}
+.quote-sum {
+  font-weight: 600;
+}
+.quote-save {
+  margin-left: auto;
+}
+
 /* 574차: 도면에 넣을 단면의 목록 — 이름 · 자리와 보는 쪽 · 단추 셋 */
 .cut-block {
   display: grid;
