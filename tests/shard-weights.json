@@ -144,6 +144,7 @@
   "tests/app/hover239.test.ts": 248,
   "tests/app/hoversnap.test.ts": 599,
   "tests/app/i18ncollide213.test.ts": 938,
+  "tests/app/i18nplain.test.ts": 250,
   "tests/app/i18nwalk365.test.ts": 443,
   "tests/app/idle311.test.ts": 1265,
   "tests/app/idorder443.test.ts": 580,
