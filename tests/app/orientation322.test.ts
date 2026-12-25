@@ -246,8 +246,7 @@ const LOW: [string, string[], string][] = [
   [SHEET_LOW, [], '322차 손가락 낮은 시트 — 손가락 손잡이 자리, 숨김 없음'],
   ['(pointer: coarse) and (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)', [], '휴대폰 도구 막대 좌우 틈 — 숨김 없음'],
   [PHONE_Q, ['.explode-label'], '휴대폰 위 띠 — 분해 이름표(밀대 이름은 aria), 세로와 같은 덩이'],
-  ['(max-width: 759.98px), (min-width: 480px) and (max-height: 499.98px)', [], '586차 분해 막대 · 함께 켠 단면 막대를 제 칸에 세우고 3D 화면이 나머지를 쓴다(세운 창은 위 칸, 포인터와 상관없이) — 숨김 없음'],
-  ['(min-width: 480px) and (max-height: 499.98px)', [], '584차 낮은 창은 그 칸이 왼쪽 — 숨김 없음'],
+  ['(min-width: 480px) and (max-height: 499.98px)', [], '584차 낮은 창은 분해 막대의 칸이 왼쪽(587차부터 어느 창에서나 제 칸 — 나머지는 위) — 숨김 없음'],
   ['(min-width: 480px) and (max-width: 999.98px) and (max-height: 499.98px)', ['.view:has(.explode-bar:not([hidden])) .measure-bar .mb-btn > span'], '586차 분해 막대의 칸이 좁힌 3D 화면의 카드 단추 글(이름은 title · aria-label) — 세운 휴대폰(폭 480px 밑)과 같은 꼴'],
   [PHONE_Q, ['.section-lbl', '.section-add'], '휴대폰 단면 막대 — 「Z =」 이름표(축 단추가 축을 보임) · 「도면에 더하기」(도구 막대 「단면」 메뉴에 같은 일, 574차), 세로와 같은 덩이'],
   ['(max-width: 759.98px), (max-height: 599.98px)', [], '566차 견주기의 오가는 줄을 목록 위에 붙이지 않음(세부 글이 목록을 덮으므로) — 숨김 없음'],
@@ -262,21 +261,24 @@ const MATCH_MEDIA = [
 ];
 
 describe('322차 1.3.4 소스 글 표: 방향 묶기·방향 읽기 0, 낮은 높이 질의 = 감사 표', () => {
-  it('584 · 586차: 휴대폰과 낮은 창에서 분해 막대 · 함께 켠 단면 막대는 제 칸에 서고, 3D 화면과 거기 얹힌 것은 남은 칸만 쓴다(전체 보기가 막대 뒤까지 맞추지 않는다)', () => {
+  it('584 · 586 · 587차: 어느 창에서나 분해 막대 · 함께 켠 단면 막대는 제 칸에 서고, 3D 화면과 거기 얹힌 것은 남은 칸만 쓴다(전체 보기가 막대 뒤까지 맞추지 않는다)', () => {
     const LAND = '(min-width: 480px) and (max-height: 499.98px)';
+    /** q가 빈 글이면 미디어 밖의 규칙 */
+    const bare = mediaBlocks(CSS).reduce((t, [, b]) => t.replace(b, ''), CSS.replace(/\/\*[\s\S]*?\*\//g, ''));
     const of = (q: string, sel: string): string => {
-      const body = mediaBlocks(CSS).filter(([x]) => x === q).map(([, b]) => b).join('\n');
+      const body = q ? mediaBlocks(CSS).filter(([x]) => x === q).map(([, b]) => b).join('\n') : bare;
       return [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => m[1]!.split(',').map(norm).includes(`.view:has(.explode-bar:not([hidden]))${sel}`))?.[2]?.replace(/\s+/g, ' ').trim() ?? '없음';
     };
-    const both = `(max-width: 759.98px), ${LAND}`;
     // 낮은 창은 왼쪽 칸, 세운 창은 위 칸. 어느 쪽도 칸의 크기에 막대의 내용(auto · max-content)이 들지 않는다 — 손질하며 줄이 늘어도 3D 화면이 그대로다
-    expect(of(both, '')).toBe("--dock: 154px; display: grid; grid-template: 'cut' auto 'dock' minmax(0, var(--dock)) 'model' minmax(50%, 1fr) / minmax(0, 1fr);");
+    expect(of('', '')).toBe("--dock: 86px; --iso: 0px; display: grid; grid-template: 'cut' auto 'dock' minmax(0, calc(var(--dock) + var(--iso))) 'model' minmax(50%, 1fr) / minmax(0, 1fr);");
+    // 587차: 칸의 높이는 창의 폭과 포인터로만 정한다
+    expect(['(max-width: 1439.98px)', '(pointer: coarse)', '(max-width: 759.98px)'].map((q) => of(q, ''))).toEqual(['--dock: 120px;', '--dock: clamp(124px, (1280px - 100vw) * 999, 178px);', '--dock: 154px;']);
     expect(of(LAND, '')).toBe("grid-template: 'cut cut' auto 'dock model' minmax(0, 1fr) / clamp(258px, 37%, 312px) minmax(0, 1fr);");
-    expect(CSS.indexOf(`@media ${both} {`)).toBeLessThan(CSS.indexOf(`@media ${LAND} {`)); // 둘 다 맞는 창(667×375)은 뒤의 왼쪽 칸
+    expect(CSS.indexOf('--dock: 86px;')).toBeLessThan(CSS.indexOf(`@media ${LAND} {`)); // 낮은 창(667×375)은 뒤의 왼쪽 칸
     expect(of('(pointer: coarse) and (max-width: 759.98px)', '')).toBe('--dock: clamp(230px, (480px - 100vw) * 999, 282px);');
-    expect(['.viewer-host', '.section-handle', '.toasts', '.measure-bar'].map((x) => of(both, ` ${x}`))).toEqual(Array(4).fill('grid-area: model;'));
-    expect(['grid-area: dock;', 'position: relative;', 'align-self: stretch;', 'overflow-y: auto;'].filter((x) => !of(both, ' .top-bars').includes(x))).toEqual([]);
-    expect(['grid-area: cut;', 'position: relative;'].filter((x) => !of(both, ' .section-bar').includes(x))).toEqual([]);
+    expect(['.viewer-host', '.section-handle', '.toasts', '.measure-bar'].map((x) => of('', ` ${x}`))).toEqual(Array(4).fill('grid-area: model;'));
+    expect(['grid-area: dock;', 'position: relative;', 'align-self: stretch;', 'overflow-y: auto;'].filter((x) => !of('', ' .top-bars').includes(x))).toEqual([]);
+    expect(['grid-area: cut;', 'position: relative;'].filter((x) => !of('', ' .section-bar').includes(x))).toEqual([]);
     // 칸이 3D 화면을 좁힌 눕힌 휴대폰에서 고른 부품 카드의 단추는 아이콘만(전에는 이름이 한 글자씩 세로로 섰다)
     expect(of('(min-width: 480px) and (max-width: 999.98px) and (max-height: 499.98px)', ' .measure-bar .mb-btn > span')).toBe('display: none;');
   });
@@ -294,7 +296,7 @@ describe('322차 1.3.4 소스 글 표: 방향 묶기·방향 읽기 0, 낮은 �
     expect(bad).toEqual([]);
   });
 
-  it('(나) 낮은 높이 질의 덩이 열둘(392차 낮은 시트 · 566차 견주기 덩이 · 584 · 586차 분해 막대의 칸 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
+  it('(나) 낮은 높이 질의 덩이 열하나(392차 낮은 시트 · 566차 견주기 덩이 · 584 · 586차 분해 막대의 칸 더함)과 숨김 = 감사 표(숨기는 덩이는 세로 좁은 화면에도 같은 덩이), 앱 matchMedia 다섯 — 어긴 것 0', () => {
     const bad: string[] = [];
     const got = mediaBlocks(CSS)
       .filter(([q]) => /max-height/.test(q))

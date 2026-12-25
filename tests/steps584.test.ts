@@ -8,7 +8,7 @@ import { partAsk } from '../src/app/bom';
 import type { ProductNode } from '../src/app/doc';
 import { wayAsk } from '../src/app/explode';
 import { projectNote, viewFrame } from '../src/app/projectrun';
-import { letterOf } from '../src/app/steppdf';
+import { letterOf } from '../src/app/stepwords';
 import { camera, type Loaded } from './centercheck';
 import { assemble, type Item, seenAt } from './partcheck';
 import { dot, type V } from './projectcheck';

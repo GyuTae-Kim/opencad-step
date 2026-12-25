@@ -96,6 +96,8 @@ const CLOCKS: Record<string, number[]> = {
   'src/app/projectrun.ts': [1, 1, 0, 0, 1, 1],
   // 582차: 조립한 방향으로 떼는 셈의 검사 워커(고를 때마다 새로 — 끝나거나 다른 방식 · 다른 문서면 끝내고 늦은 답을 버린다)
   'src/app/unmakerun.ts': [0, 0, 0, 0, 1, 1],
+  // 587차: 조립 차례의 검사 워커(문서마다 하나 — 목록을 닫거나 다른 문서면 끝내고, 앞 물음의 답은 번호로 버린다)와 그 끝냄
+  'src/app/steporder.ts': [0, 0, 0, 0, 1, 1],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
   [KEYSNAP]: [0, 0, 1, 0, 0, 0],
   [PANEL]: [1, 1, 0, 0, 0, 0],
@@ -246,7 +248,7 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 562차: 투영도 진행 알림 시계(T23)와 그 지움 · 투영도 워커와 그 끝냄 — 21·13·3·10 → 22·14·4·11
     // 582차: 떼는 셈 워커와 그 끝냄 — 5·12 → 6·13
     // 566차: 견주기 워커와 그 끝냄 — 4·11 → 5·12. 567차: 그 워커를 일찍 끝냄 12 → 13. 570차: 그 끝냄을 빼고(13 → 12) 차이 보고서의 쉼(T24) 22 → 23
-    expect(total).toEqual([23, 14, 12, 2, 6, 13]);
+    expect(total).toEqual([23, 14, 12, 2, 7, 14]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

@@ -21,11 +21,12 @@ import { itemsOf, nameLines } from './partnames';
 import type { ViewFrame } from './project';
 import type { ProjectDone, ProjectHow, ProjectRequest, ProjectResponse } from './projectdxf';
 import { seatCount, seatsOf } from './seats';
+import { askOf, type HandStep, seatWords } from './stepedit';
 import { spelled, stepWords } from './stepsay';
 import type { Bough } from './unmake';
 
 /** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면, 그림들과 한 장에 넣을 단면들(cuts), PDF면 용지와 축척(sheet), 부품 번호와 부품표를 넣는지(parts — bom.ts partAsk, 579차), 분해 보기로 벌린 자리 그대로 그리면 그물마다 옮긴 거리(apart, 580차 — how는 view), 조립 차례를 한 단계씩 그리는지(steps, 584차 — how는 view이고 sheet · parts가 있다) */
-export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'cuts' | 'sheet'> & { holes?: DisplaySettings; parts?: PartAsk; steps?: boolean; apart?: ReadonlyMap<string, readonly [number, number, number]> };
+export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'cuts' | 'sheet'> & { holes?: DisplaySettings; parts?: PartAsk; steps?: boolean; hand?: readonly HandStep[]; apart?: ReadonlyMap<string, readonly [number, number, number]> };
 
 /** 이보다(ms) 오래 걸리면 알림을 띄운다 */
 const SOON = 400;
@@ -42,13 +43,16 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
   const faces: ProjectRequest['faces'] = {};
   const edges: ProjectRequest['edges'] = {};
   const { units } = d.scene;
-  const { holes, parts, apart, steps, ...all }: ProjectWhat = typeof what === 'string' ? { how: what } : what;
+  const { holes, parts, apart, steps, hand, ...all }: ProjectWhat = typeof what === 'string' ? { how: what } : what;
   // 떨어뜨린 그림에서 잰 것은 조립한 치수가 아니다: 전체 치수 · 중심선 · 구멍 표(그림의 왼쪽 아래에서 잰 자리)와 단면은 넣지 않는다
   const { cuts: _, ...bare } = all;
   const rest = apart || steps ? { ...bare, notes: false } : all;
   const order = steps ? stepAsk(d.products, meshes) : null;
   let say = order && stepWords(screenLanguage());
-  const itemsIn = (): Partial<Pick<ProjectRequest, 'items'>> => (parts ? { items: itemsOf(parts, meshes, !!rest.sheet, order ? Object.keys(order.names) : [], say) } : {});
+  // 587차: 사람이 고친 차례와 적은 말
+  const edit = order && hand ? askOf(hand, meshes.map((m) => m.id), seatWords(d)) : null;
+  const said = edit?.steps.flatMap((s) => s.note ?? []) ?? [];
+  const itemsIn = (): Partial<Pick<ProjectRequest, 'items'>> => (parts ? { items: itemsOf(parts, meshes, !!rest.sheet, order ? Object.keys(order.names) : [], say, said) } : {});
   let list = itemsIn();
   // 글자를 그리지 못하게 막는 브라우저에서는 말이 모두 유니코드 번호가 된다: 영어로
   if (say && !spelled(say, list.items?.inks)) {
@@ -58,7 +62,7 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
   return {
     ...rest,
     ...(holes && !apart && !steps ? { holes: holeAsk(d, meshes, holes) } : {}),
-    ...(order ? { order: { ...order, ...(say ? { say } : {}) } } : {}),
+    ...(order ? { order: { ...order, ...(say ? { say } : {}), ...(edit ? { edit } : {}) } } : {}),
     ...(apart ? { apart: { by: meshes.map((m) => [...(apart.get(m.id) ?? [0, 0, 0])] as [number, number, number]), seats: seatIds(d.products, meshes) } } : {}),
     ...list,
     frame: viewFrame(cam),
@@ -207,7 +211,7 @@ export function projectNote({ text, size, lines, notes, circles, across, joins, 
 }
 
 /** 조립 차례의 알림(584차). 585차: 쪽마다 적은 것(하위 조립의 글자 · 다른 쪽에서 본 그림 · 표의 *)은 되풀이하지 않는다 — 휴대폰에서 알림이 화면의 위 반을 덮었다 */
-function orderNote(text: string | null, { steps, hung, alone }: NonNullable<ProjectDone['order']>, sheet: ProjectDone['sheet'], parts: number, units: keyof typeof MM): FileNote {
+function orderNote(text: string | null, { steps, hung, alone, hand }: NonNullable<ProjectDone['order']>, sheet: ProjectDone['sheet'], parts: number, units: keyof typeof MM): FileNote {
   if (!text || !sheet) return { notes: ['끼우는 차례를 정할 수 있는 부품이 없어 저장하지 않았습니다. 부품이 하나뿐이거나, 서로 닿지 않거나, 서로 물려 곧게 뺄 수 없습니다.'] };
   const lost = hung + alone;
   return {
@@ -216,7 +220,9 @@ function orderNote(text: string | null, { steps, hung, alone }: NonNullable<Proj
     type: 'application/pdf',
     notes: [
       `조립 차례를 PDF로 저장했습니다: 용지 ${PAPERS.find((p) => p.key === sheet.paper)!.name} · 단계 ${fmtCount(steps)}개 · 모두 ${fmtCount(sheet.pages)}쪽 · 부품 ${fmtCount(parts)}개.`,
-      '파일에 조립 차례가 없어 형상에서 셈했습니다. 실제 작업 차례와 다를 수 있습니다.',
+      hand ? '고친 조립 차례대로 그렸습니다. 끼우는 방향은 형상에서 셈했습니다.' : '파일에 조립 차례가 없어 형상에서 셈했습니다. 실제 작업 차례와 다를 수 있습니다.',
+      ...(hand?.hits ? [`곧게 끼우는 길이 먼저 놓인 부품에 닿는 부품 ${fmtCount(hand.hits)}개는 그 쪽에 적었습니다.`] : []),
+      ...(hand?.added ? [`고친 차례에 없던 부품 ${fmtCount(hand.added)}개는 앱이 단계를 골라 넣었습니다. 조립 차례 목록에서 확인하십시오.`] : []),
       ...(lost ? [`끼우는 차례를 알 수 없는 부품 ${fmtCount(lost)}개는 그 쪽에 적었습니다.`] : []),
       ...(sheet.asked ? [`고른 축척(${scaleText(sheet.asked)})으로는 용지에 다 들지 않아, 들어가는 축척(${scaleText(sheet.scale)})으로 저장했습니다.`] : []),
       ...(sheet.digit ? [digitNote(sheet.digit)] : []),

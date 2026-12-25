@@ -9,6 +9,7 @@
  * - 끼울 것이 앞의 것에 반 넘게 가리거나(밑에서 끼우는 와셔), 보는 방향으로 떨어뜨려 떨어진 것이 보이지 않는 쪽은 여덟 등각 방향 가운데 하나로 돌려 본다: 끼우는 쪽에서 보는 것부터, 그 가운데서는 지금
  *   보는 방향에 가까운 것부터. 그렇다고 그 쪽에 적는다. 어느 쪽에서도 보이지 않으면 표에 *를 붙인다
  * - 아는 체하지 않는다: 파일에는 조립 차례가 없고 형상에서 셈한 한 가지 차례라고 첫 쪽에 적는다. 서로 물려 곧게 뺄 수 없던 것과 아무것에도 닿지 않은 것은 차례를 모른다고 그 쪽에 적는다
+ * - 사람이 고친 차례(587차)면 그 차례대로 그리고, 단계마다 사람이 적은 말을 먼저 적는다. 곧게 끼우는 길이 이미 놓인 것에 닿으면 무엇에 닿는지 그 쪽에 적는다
  * - 말은 화면 언어다(585차 — stepwords.ts). 옮긴 말이 없으면 영어다
  *
  * 일의 양: 쪽마다 새로 놓이거나 옮긴 부품의 투영과 그것에 닿는 선의 가림(585차 — project.ts projector가 앞 쪽의 답을 이어 쓴다. 보는 쪽마다 앞 쪽의 것 하나만 든다). 그때까지 놓은 부품을 한 번씩 훑는 가벼운 일은
@@ -24,7 +25,7 @@ import { type Front, type Project, projector, type Shapes, type ViewFrame } from
 import { arrange, finish, gather, type Gathered, type Job, NOTHING, type ProjectDone } from './projectdxf';
 import { between, blank, drawing, lettering, numbered, PLAIN, projectionPages, tablePages, THIN, words, write } from './projectpdf';
 import type { Line } from './pdftext';
-import { fill, labelOf, PLAIN_TEXT } from './stepwords';
+import { fill, labelOf, letterOf, PLAIN_TEXT } from './stepwords';
 import { nothing, trailsOf } from './trails';
 
 type V3 = [number, number, number];
@@ -48,8 +49,6 @@ const PLACES = 4;
 const SIDES = [3, 2] as const;
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-/** 0 → A, 25 → Z, 26 → AA */
-export const letterOf = (i: number): string => (i < 26 ? '' : letterOf(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 /** 여덟 등각 방향의 틀(위는 +Z) */
 const TURNED: readonly ViewFrame[] = /* @__PURE__ */ [0, 1, 2, 3, 4, 5, 6, 7].map((i): ViewFrame => {
   const [x, y, z] = [1, 2, 4].map((b) => (i & b ? -1 : 1) / Math.sqrt(3)) as V3;
@@ -89,12 +88,12 @@ export function assembling(r: Job, ask: SheetAsk, progress?: (done: number, tota
   const itemOf = new Int32Array(r.parts.length).fill(-1);
   list.forEach((x, i) => x.places.forEach((l) => l.forEach((id) => (itemOf[id] = i))));
   const pieces = r.parts.map(({ mesh: { positions, indices, matrix, origin, closed }, face }) => ({ positions, indices, matrix, origin, closed, ...(r.faces[face] ? { faces: { ...r.faces[face], names: r.names.faces } } : {}) }));
-  const order = orderOf(pieces as Parameters<typeof orderOf>[0], r.order!.tree, (own) => itemOf[own[0]!]!, progress);
+  const order = orderOf(pieces as Parameters<typeof orderOf>[0], r.order!.tree, (own) => itemOf[own[0]!]!, progress, r.order!.edit);
   const { steps } = order;
   return { steps: steps.length, pages: steps.length + 1, draw: (tell) => (steps.length ? drawOrder(r, ask, order, itemOf, tell) : { ...NOTHING, order: { steps: 0, groups: 0, hung: 0, alone: 0, turned: 0, unseen: 0 } }) };
 }
 
-function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemOf: Int32Array, progress: (done: number, total: number) => void = () => undefined): ProjectDone {
+function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups, added }: Order, itemOf: Int32Array, progress: (done: number, total: number) => void = () => undefined): ProjectDone {
   const list = r.items!.list;
   const last = steps.length;
   const pen = lettering(r, ask);
@@ -102,6 +101,8 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
   const partsOf = (own: readonly number[]): number[] => own.flatMap((a) => atoms[a]!);
   /** 부품들의 번호(작은 것부터) */
   const numbers = (own: readonly number[]): string => [...new Set(own.map((a) => itemOf[atoms[a]![0]!]!))].sort((a, b) => a - b).map((i) => (i < 0 ? '-' : String(list[i]!.no))).join(', ');
+  /** 부품의 번호와 묶음의 글자 */
+  const marked = (list: readonly Entry[]): string => [...new Set([numbers(list.flatMap((e) => (e.group === undefined ? e.own : []))), ...list.flatMap((e) => e.group ?? []).sort((a, b) => a - b).map(letterOf)])].filter(Boolean).join(', ');
   const nameOf = (g: number): PartItem['name'] => {
     const { name } = groups[g]!;
     return (name !== undefined && r.order!.names[name]) || [labelOf(say.group)];
@@ -120,7 +121,7 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
     return [...by].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   };
   const sheets = steps.map((step, i): Sheet => {
-    const { group, home, base, add, hung, alone } = step;
+    const { group, home, base, add, hung, alone, hits, note } = step;
     const start = rowsOf(base).map((x) => x.no);
     return {
       no: i + 1,
@@ -129,10 +130,12 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
       fresh: [...base, ...add].map(({ list: l, by }) => ({ ids: l.flatMap((e) => partsOf(e.own)), by })),
       rows: rowsOf([...base, ...add]),
       notes: [
-        ...(i ? [] : [say.order]),
+        ...(note ? [note] : []),
+        ...(i ? [] : [r.order!.edit ? say.own : say.order]),
         ...(start.length && add.length ? [fill(say.start, start.join(', '))] : []),
         ...hung.map((l) => fill(say.hung, numbers(l))),
         ...(alone.length ? [fill(say.alone, numbers(alone))] : []),
+        ...new Set(hits.map(({ who, by }) => fill(say.hit, marked([who]), marked(by)))),
       ],
     };
   });
@@ -452,7 +455,7 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
     ...done,
     text: pdfFile(pages, ask.name, pen.fonts),
     sheet: { ...done.sheet!, pages: length },
-    order: { steps: last, groups: groups.length, hung: steps.reduce((n, s) => n + many(s.group) * s.hung.reduce((m, l) => m + l.length, 0), 0), alone: steps.reduce((n, s) => n + many(s.group) * s.alone.length, 0), turned: turns, unseen },
+    order: { steps: last, groups: groups.length, hung: steps.reduce((n, s) => n + many(s.group) * s.hung.reduce((m, l) => m + l.length, 0), 0), alone: steps.reduce((n, s) => n + many(s.group) * s.alone.length, 0), turned: turns, unseen, ...(r.order!.edit ? { hand: { hits: steps.reduce((n, s) => n + s.hits.length, 0), added: added.length } } : {}) },
   };
 }
 

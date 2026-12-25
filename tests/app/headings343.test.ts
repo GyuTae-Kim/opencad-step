@@ -149,6 +149,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     'panelview.ts': 'h2 1',
     'pmiview.ts': 'h2 1',
     'propsview.ts': 'h2 1',
+    // 587차: 조립 차례의 목록 제목
+    'stepview.ts': 'h2 1',
     // 560차: 단면 성질 묶음 제목
     'sectionview.ts': 'h2 1',
   };

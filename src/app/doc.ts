@@ -4,6 +4,8 @@
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { JoinedPart, StepHeader } from '../part21';
 import type { CompareView } from './compareview';
+import type { StepOrder } from './steporder';
+import type { StepList } from './stepview';
 import type { StepEdgeTable, StepFaceTable, StepMeta, StepPmiPresentation, StepPmiSemantic, StepProductNode, StepSavedView } from '../scene';
 import type { SavedCut } from './cutlist';
 import type { MeasureRecord } from './export';
@@ -22,7 +24,7 @@ import { NO_LAYER, type Visibility } from './visibility';
 export * from './docmake';
 
 export type ProductNode = StepProductNode;
-export type PanelTab = 'tree' | 'props' | 'layers' | 'pmi' | 'info' | 'cmp';
+export type PanelTab = 'tree' | 'props' | 'layers' | 'pmi' | 'info' | 'cmp' | 'steps';
 
 /** 화면용 레이어(meta.layers) */
 export interface DocLayer {
@@ -209,6 +211,9 @@ export interface StepDoc {
    * 그 File/Blob(바이트를 따로 들고 있지 않음), 예제·주소로 연 파일은 열 때 받은 바이트의 Blob(200 MB 넘는 주소 파일은 두지 않음 — 공유용 HTML 한도). 다시 삼각화도 잇는다
    */
   original?: Blob;
+  /** 587차: 조립 차례(목록을 열었거나 고친 것이 남아 있으면 — steporder.ts)와, 패널에 연 목록(stepview.ts) */
+  order?: StepOrder;
+  stepList?: StepList;
   /** 투영도에 넣을 단면들(574차 — cutlist.ts). 바꿀 때마다 새 배열 */
   cuts?: SavedCut[];
   /** 홈 뷰(처음 맞춘 보기 또는 "지금 보기를 홈으로") */
@@ -651,6 +656,7 @@ export function carryDocState(from: StepDoc, to: StepDoc): void {
   if (from.isoAs) to.isoAs = from.isoAs;
   if (from.link) to.link = from.link;
   if (from.cuts) to.cuts = from.cuts;
+  if (from.order) to.order = from.order.carry(to);
   if (from.original && !to.original) to.original = from.original;
   const ids = new Set([...to.scene.meshes.map((m) => m.id), ...to.scene.lines.map((l) => l.id), ...(to.scene.points ?? []).map((p) => p.id)]);
   // 318차(WCAG 3.3.7): 여러 개 고르기·레이어·PMI 목록에서 고른 묶음과 「더 보기」로 늘린 나무 줄 수도 잇는다 — 전에는 곡면 품질을 바꾸면 풀려 다시 골라야 했다.

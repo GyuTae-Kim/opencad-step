@@ -117,7 +117,12 @@ const SITES: Record<string, Site[]> = {
     // 562차: 투영도 DXF — 조각 받기는 exporter, 셈의 거절(워커 오류 · 워커 파일을 받지 못함)은 그 자리의 catch가 알림으로, 건네기는 saveText의 try·catch
     ['void this.saveProjection(how)', 1, 'P17'],
     // 565차: 투영도 PDF — 대화 상자를 여는 길의 조각 받기는 exporter, 저장은 바로 위와 같은 길
-    ['void this.showPdfDialog()', 1, 'P17'],
+    // 587차: 조립 차례의 목록에서 여는 것까지 둘
+    ['void this.showPdfDialog()', 2, 'P17'],
+    // 587차: 조립 차례의 목록 — 조각 받기의 거절은 그 자리의 catch(알림과 다시 시도), 앞 차례 잇기(recall)는 storedOrder의 try·catch가 받아 null로 끝난다
+    ['tell: (t) => void this.toast(t,', 1, 'P17'],
+    ["const m = await this.loadExplode().then(() => import('./stepview')).catch(again);", 1, 'P17'],
+    ['void this.explodeUi?.recall(', 1, 'P18'],
     // 574차: 도면에 넣을 단면의 목록 — 조각 받기만 기다린다
     ['void this.showCuts()', 1, 'P17'],
     ['void this.saveProjection(how, true)', 1, 'P17'],
@@ -177,6 +182,11 @@ const SITES: Record<string, Site[]> = {
     ['void this.enterDistance()', 1, 'K'],
     ['void this.importFile(f)', 1, 'P18'],
     ['void storeTweaks(', 1, 'P18'],
+  ],
+  // 587차: 조립 차례 — 셈의 거절은 목록의 까닭 줄로(워커 듣개와 try·catch), 저장소에 쓰는 일은 안에서 잡는다
+  'src/app/steporder.ts': [
+    ['void this.run();', 3, 'P18'],
+    ['writing = writing.then(async () => {', 1, 'P18'],
   ],
   'src/app/i18n.ts': [['void changeLanguage(code)', 1, 'P19']],
   'src/app/main.ts': [

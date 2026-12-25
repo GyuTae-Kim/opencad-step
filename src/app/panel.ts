@@ -291,6 +291,7 @@ export class Panel {
     if (d.pmi.presentations.length || d.pmi.semantic.length || d.pmi.views.length) tabs.push(['pmi', 'PMI']);
     tabs.push(['info', `정보${d.scene.warnings?.length ? ` (경고 ${fmtCount(d.scene.warnings.length)})` : ''}`]);
     if (d.compare) tabs.push(['cmp', '견주기']);
+    if (d.stepList) tabs.push(['steps', '조립 차례']);
     if (!tabs.some(([k]) => k === d.panelTab)) d.panelTab = 'tree';
     // APG Tabs: Tab 멈춤은 고른 탭 하나(나머지는 ←·→·Home·End — keynav.ts), 탭은 본문을 aria-controls로 가리킨다
     for (const [k, label] of tabs) {
@@ -329,6 +330,7 @@ export class Panel {
     else if (d.panelTab === 'pmi') this.renderPmi(d);
     else if (d.panelTab === 'props') this.renderProps(d);
     else if (d.panelTab === 'cmp') d.compare?.render(this.body);
+    else if (d.panelTab === 'steps') d.stepList?.render(this.body);
     else this.renderInfo(d);
     this.body.scrollTop = scroll;
     // 가상 목록은 자리가 정해진 뒤 보이는 줄을 만든다

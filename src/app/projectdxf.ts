@@ -39,6 +39,7 @@ import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
 import { type Drawn, type Fits, type Front, HIDDEN, joined as fused, type LineKind, type Project, type Projection, projector, type Shapes, slide, type ViewFrame } from './project';
 import type { StepWords } from './stepwords';
 import { type Apart, type Lane, lanesOf, sparse, strokesOf, trailsOf } from './trails';
+import type { OrderEdit } from './assembly';
 import type { Bough } from './unmake';
 import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart, sectionFrame } from './sectioncut';
 
@@ -65,7 +66,7 @@ export interface ProjectRequest {
   /** 분해 보기로 떨어뜨린 자리(580차 — how는 view). parts의 행렬에는 이미 더해져 있다 */
   apart?: Apart;
   /** 조립 차례를 한 단계씩(584차 — PDF만. how는 view이고 parts는 조립한 자리다). tree의 부품은 parts의 번호, names는 하위 조립의 이름을 표에 적을 꼴로, say는 화면 언어로 옮긴 말(585차 — 없으면 영어) */
-  order?: { tree: Bough; names: Record<string, PartItem['name']>; say?: StepWords };
+  order?: { tree: Bough; names: Record<string, PartItem['name']>; say?: StepWords; edit?: OrderEdit };
   /** how가 view일 때 보는 틀 */
   frame: ViewFrame;
   /** how가 section일 때 단면 평면(normal 쪽을 잘라 낸다) */
@@ -113,7 +114,7 @@ export interface ProjectDone {
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
   sheet?: SheetUsed;
   /** 조립 차례(584차): 단계 · 따로 짓는 묶음의 수, 차례를 알 수 없던 부품(서로 물린 것 · 아무것에도 닿지 않은 것)의 수, 다른 쪽에서 본 쪽과 끼울 것이 끝내 보이지 않은 쪽의 수. 끼울 차례가 없으면 steps가 0 */
-  order?: { steps: number; groups: number; hung: number; alone: number; turned: number; unseen: number };
+  order?: { steps: number; groups: number; hung: number; alone: number; turned: number; unseen: number; hand?: { hits: number; added: number } };
   fair: Fits;
   bent: Fits;
 }

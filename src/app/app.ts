@@ -1291,6 +1291,7 @@ export class StepApp {
       const more = !!carry && read !== this.source?.read;
       // 566차: 앞 문서의 견주기를 먼저 끈다 — 이어 갈 문서면 켜기 전 보기를 잇는다
       this.doc?.compare?.stop();
+      this.doc?.order?.stop();
       this.showDoc(doc, more ? this.ent!.addedTo(carry, doc) : carry, dlg, more);
       this.source = { name, read, input, quality, hidden };
       // 493차: 주소 줄의 문서 인자를 새 문서에 맞춘다(주소로 연 문서는 받은 주소를 둔 뒤 openUrl이)
@@ -2659,7 +2660,16 @@ export class StepApp {
           (k) => this.setExplodeMode(k),
           (k) => this.setExplodeAxis(k),
           tool,
-          { ready: () => this.redrawExplode(), say: (t) => this.say(t), lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e) },
+          {
+            ready: () => this.redrawExplode(),
+            say: (t) => this.say(t),
+            lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e),
+            // 587차: 조립 차례 고치기
+            parts: (d) => this.ent!.partsFor(d, d.scene.meshes, () => this.measured(d, '부피를 구하는 중입니다 — 끝나면 조립 차례를 셈합니다.')),
+            store: () => this.recent.backend,
+            list: () => this.showSteps(),
+            tell: (t) => void this.toast(t, 'info', 9000, { label: '목록 보기', run: () => void this.showSteps() }),
+          },
         );
         this.explodeOpts.append(...this.explodeUi.els);
         if (this.viewer) tool.attach(this.viewer);
@@ -2684,6 +2694,8 @@ export class StepApp {
       .then(
         (got) => {
           if (got && this.doc === d) this.redrawExplode();
+          // 587차: 고친 조립 차례도
+          void this.explodeUi?.recall(d, () => this.doc === d);
         },
         (e) =>
           this.recent.list().then((l) => {
@@ -3591,6 +3603,20 @@ export class StepApp {
     await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(false, d.explode > 0)] } : r);
   }
 
+  /** 587차: 조립 차례의 목록을 패널에(stepview.ts). 분해 보기가 그 차례를 따라간다 */
+  async showSteps(): Promise<void> {
+    const d = this.doc;
+    const again = this.fail('조립 차례를 받지 못했습니다.', () => void (this.doc === d && this.showSteps()));
+    const m = await this.loadExplode().then(() => import('./stepview')).catch(again);
+    if (m && d && this.doc === d) m.openSteps(this, this.panel, d, this.explodeUi!.orderFor(d));
+  }
+
+  /** 587차: 그 목록에서 투영도 PDF 대화 상자로 */
+  stepsPdf(): void {
+    this.draw.how = 'steps';
+    void this.showPdfDialog();
+  }
+
   /** 그리는 중인 투영도를 멈추는 함수(562차) */
   private stopDrawing: (() => void) | null = null;
 
@@ -3617,7 +3643,7 @@ export class StepApp {
     const parts = steps || this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
     if (parts === null || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, { how, steps, ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, steps, ...(steps && d.order?.steps ? { hand: d.order.steps } : {}), ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
@@ -3628,7 +3654,7 @@ export class StepApp {
   async showPdfDialog(): Promise<void> {
     const d = this.doc;
     const x = await this.exporter(() => void (this.doc === d && this.showPdfDialog()));
-    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true), x.piecesOf(d.products, d.scene.meshes.filter((m) => this.isVisible(m.id))) > 1), { cls: 'image' });
+    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true), x.piecesOf(d.products, d.scene.meshes.filter((m) => this.isVisible(m.id))) > 1, () => void this.showSteps(), !!d.order?.steps), { cls: 'image' });
   }
 
   /** 574차: 도면에 넣을 단면의 목록 */

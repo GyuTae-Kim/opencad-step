@@ -429,7 +429,6 @@ function seqDecls(css: string): string[] {
 
 const M760 = '@media (max-width: 759.98px)';
 const MPHONE = '@media (max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)';
-const MDOCK = '@media (max-width: 759.98px), (min-width: 480px) and (max-height: 499.98px)';
 const MSHEET = '@media (pointer: coarse) and (max-width: 759.98px)';
 const TREE_GRID = '.prop-group:has(> .tree-tools > .tree-more-btn)';
 /** 보기(3D 보기 section) 자식 DOM 차례(329차: 알림 칸이 측정 띠 앞 — 보이는 위아래 차례, navorder329) */
@@ -461,13 +460,13 @@ const SEQ: Seq[] = [
   { id: 'S9', media: MPHONE, sel: '.explode-opts', decl: 'order: 2', mark: 'pass', dom: [EXPLODE_DOM], why: '휴대폰 분해 막대: 갈래 묶음 둘째 줄, 끄기는 윗줄 끝 — 홀로 서는 단추, DOM = 넓은 화면 차례' },
   { id: 'S12', media: '@media (min-width: 360px) and (max-width: 599.98px)', sel: '.section-bar .icon-btn', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, add, dxf, close)"]], why: '546차 휴대폰 단면 「뒤집기」: 밀대 줄의 끄기 앞 — DOM에서도 끄기 바로 앞(둘은 같은 10)' },
   { id: 'S10', media: M760, sel: '.section-dxf, .section-bar > .icon-btn:last-child', decl: 'order: 10', mark: 'pass', dom: [[SECT, "icon('section', 16), axes, this.faceTag, this.slider, value, this.flipBtn, props, add, dxf, close)"]], why: '543차 휴대폰 단면 끄기: 밀대 줄 끝 — DOM에서도 막대 맨 끝. 559차 「DXF」는 DOM에서도 바로 그 앞' },
-  { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', 'this.els = [seg, axes, this.stage, tw];']], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
+  { id: 'S11', media: MPHONE, sel: '.explode-axes, .explode-tweak, .explode-steps', decl: 'order: 1', mark: 'pass', dom: [['src/app/explodebar.ts', "this.els = [seg, axes, this.stage, tw, h('div', { class: 'seg explode-steps' }, list)];"]], why: '544차 휴대폰 분해 갈래: 단계 글(Tab 칸 없음)만 방식 단추 옆으로 — 단추 묶음 차례는 DOM 그대로' },
   { id: 'S13', media: null, sel: '.cmp-row small', decl: 'grid-column: 2 / -1', mark: 'pass', dom: [['src/app/compareview.ts', "h('small', {}, ...rowDetails(x, host.fmt, this.mm)"]], why: '566차 견주기 목록 줄의 세부: 갈래 · 이름 아래 둘째 줄 — DOM에서도 그 뒤(줄 하나가 단추라 Tab 하나)' },
   { id: 'S14', media: null, sel: '.cut-more', decl: 'grid-column: 2 / -1', mark: 'pass', dom: [['src/app/cutlist.ts', "more.length ? h('div', { class: 'cut-more'"]], why: '575차 도면에 넣을 단면의 줄: 꺾는 자리 칸과 잇기 · 풀기는 이름 · 자리 · 단추 셋 아래 둘째 줄 — DOM에서도 그 뒤' },
   // 586차: 분해 막대가 열린 동안 단면 막대 · 분해 막대 · 3D 화면이 저마다 한 칸 — 세운 창은 위아래, 낮은 창은 분해 막대가 왼쪽
-  { id: 'S15', media: MDOCK, sel: '.view:has(.explode-bar:not([hidden])) .section-bar', decl: 'grid-area: cut', mark: 'pass', dom: [[APP, 'this.dropEl.after(bar.el);'], VIEW_DOM], why: '단면 막대는 맨 위 줄 — DOM에서도 위 띠 묶음 앞' },
-  { id: 'S16', media: MDOCK, sel: '.view:has(.explode-bar:not([hidden])) .top-bars', decl: 'grid-area: dock', mark: 'pass', dom: [VIEW_DOM], why: '위 띠 묶음은 그 아래(낮은 창은 왼쪽) — DOM 단면 막대 뒤·알림과 측정 띠 앞' },
-  { id: 'S17', media: MDOCK, sel: '.view:has(.explode-bar:not([hidden])) .viewer-host, .view:has(.explode-bar:not([hidden])) .section-handle, .view:has(.explode-bar:not([hidden])) .toasts, .view:has(.explode-bar:not([hidden])) .measure-bar', decl: 'grid-area: model', mark: 'pass', dom: [VIEW_DOM], why: '3D 화면과 거기 얹힌 것은 남은 칸 — 3D 그림판만 DOM이 앞이고(전부터 막대가 그 위쪽에 떠 있던 것과 같은 위아래), 알림 · 측정 띠는 DOM에서도 막대 뒤' },
+  { id: 'S15', media: null, sel: '.view:has(.explode-bar:not([hidden])) .section-bar', decl: 'grid-area: cut', mark: 'pass', dom: [[APP, 'this.dropEl.after(bar.el);'], VIEW_DOM], why: '단면 막대는 맨 위 줄 — DOM에서도 위 띠 묶음 앞' },
+  { id: 'S16', media: null, sel: '.view:has(.explode-bar:not([hidden])) .top-bars', decl: 'grid-area: dock', mark: 'pass', dom: [VIEW_DOM], why: '위 띠 묶음은 그 아래(낮은 창은 왼쪽) — DOM 단면 막대 뒤·알림과 측정 띠 앞' },
+  { id: 'S17', media: null, sel: '.view:has(.explode-bar:not([hidden])) .viewer-host, .view:has(.explode-bar:not([hidden])) .section-handle, .view:has(.explode-bar:not([hidden])) .toasts, .view:has(.explode-bar:not([hidden])) .measure-bar', decl: 'grid-area: model', mark: 'pass', dom: [VIEW_DOM], why: '3D 화면과 거기 얹힌 것은 남은 칸 — 3D 그림판만 DOM이 앞이고(전부터 막대가 그 위쪽에 떠 있던 것과 같은 위아래), 알림 · 측정 띠는 DOM에서도 막대 뒤' },
   { id: 'P1', media: null, sel: '.sr-only', decl: 'position: absolute !important', mark: 'out', why: '화면에서 숨긴 칸' },
   { id: 'P2', media: null, sel: '.viewer-host', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.hostEl = h('div', { class: 'viewer-host' });"], VIEW_DOM], why: '3D 그림판 감싸개(보기 바탕, DOM 첫째) — 안의 뷰 큐브 등은 코어 몫' },
   { id: 'P3', media: null, sel: '.aim-layer', decl: 'position: absolute', mark: 'out', dom: [[APP, "this.aimLayer = h('div', { class: 'aim-layer', 'aria-hidden': 'true' });"]], why: '조준 층(aria-hidden 꾸밈)' },

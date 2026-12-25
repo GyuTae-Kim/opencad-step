@@ -75,7 +75,7 @@ const ORDERS: [string, string, string, boolean][] = [
   ['@media (min-width: 360px) and (max-width: 599.98px)', '.section-bar .icon-btn', '10', true],
   ['—', '.explode-bar > .icon-btn', '1', true],
   // 544차: 방향 · 손질 묶음의 서로 차례는 그대로 — 초점 칸이 아닌 단계 글만 방식 단추 옆으로 앞선다
-  [PHONE_M, '.explode-axes, .explode-tweak', '1', true],
+  [PHONE_M, '.explode-axes, .explode-tweak, .explode-steps', '1', true],
   [PHONE_M, '.explode-opts', '2', true],
 ];
 /** ② 막대의 소스 차례(= 논리 차례): [막대, 파일, 차례를 쥔 소스 글] */

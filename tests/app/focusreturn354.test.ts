@@ -78,7 +78,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', () => {
-  it('src/app의 focus 부름 43줄 가운데 preventScroll 없는 14줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 29줄은 모두 { preventScroll: true }', () => {
+  it('src/app의 focus 부름 45줄 가운데 preventScroll 없는 14줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 31줄은 모두 { preventScroll: true }', () => {
     const got = new Map<string, number>();
     let all = 0;
     let kept = 0;
@@ -97,7 +97,8 @@ describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', ()
     // 566차: 견주기 탭이 사라질 때 그 안 초점을 새 탭으로(compareview.ts — 39 → 40, preventScroll 26 → 27)
     // 570차: 차이 보고서를 만드는 단추가 취소 단추로 바뀌고 되돌아올 때(40 → 42, preventScroll 27 → 28 — 취소 단추로는 보이게 굴린다)
     // 574차: 도면에 넣을 단면의 차례를 바꾸거나 뺀 뒤 그 줄(없으면 이웃 줄)의 단추로(42 → 43, preventScroll 28 → 29)
-    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([43, 29, 0]);
+    // 587차: 조립 차례를 고친 뒤 그 단계의 단추로, 목록을 닫은 뒤 고른 탭으로(43 → 45, preventScroll 29 → 31)
+    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([45, 31, 0]);
   });
 
   it('354차 고침 줄이 있다(연 버튼 다시 누름·돌려줄 곳·preventScroll 셋)', () => {

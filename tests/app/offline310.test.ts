@@ -105,7 +105,8 @@ afterAll(() => {
 const DYNAMIC: Record<string, string[]> = {
   // 566차: 앞 판과 견주기의 화면은 앞 판을 고른 뒤 받는다
   // 공유용 HTML로 저장(sharehtml): 공유 모듈(요소 원문을 품어 큼)은 누를 때 받는다. 위챗 알림(wechat): 위챗 안에서만 시작 화면 띠 모듈을 받는다
-  'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './compareview', './selink', 'opencad-site-kit/share-html', 'opencad-site-kit/wechat'],
+  'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './compareview', './stepview', './selink', 'opencad-site-kit/share-html', 'opencad-site-kit/wechat'],
+  // 587차: 조립 차례의 목록은 분해 막대의 단추를 누를 때 받는다
   // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
@@ -124,6 +125,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
+  // 587차: 조립 차례 — 받지 못하면 목록에 까닭과 「다시 시도」, 알림에도
+  'src/app/steporder.ts': ['../worker/check.worker.ts'],
   // 582차: 조립한 방향으로 떼는 셈 — 받지 못하면 알림과 「다시 시도」
   'src/app/unmakerun.ts': ['../worker/check.worker.ts'],
 };
@@ -143,6 +146,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/app.ts', "this.fail('투영도 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/app.ts', "const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));"],
+  ['src/app/app.ts', "const again = this.fail('조립 차례를 받지 못했습니다.', () => void (this.doc === d && this.showSteps()));"],
   ['src/app/compareview.ts', "return host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && host.compare(this.file))(e);"],
   ['src/app/compareview.ts', "await import('./comparepaper').catch(host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && !this.abort.signal.aborted && this.paper()));"],
   ['src/app/core.ts', 'if (pending === p) pending = null;'],

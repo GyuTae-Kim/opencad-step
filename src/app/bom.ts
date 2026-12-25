@@ -8,6 +8,7 @@
  * - 554차: 형상이 다른 파일에 있는 부품(StepProductNode.files)은 비고에 그 파일 이름을 적는다(그 아래 마디도). 전에는 「형상 없음」이었다.
  *   사용자 속성은 이름마다 열 하나(비고 뒤, 처음 나온 차례) — 합친 줄에서 값이 다르면 「; 」로 잇는다
  * - 부피 · 질량을 모르면(닫힌 입체 없음 · 밀도 없음 · 단위 모름) 0이 아니라 빈칸, 근삿값은 비고에
+ * - 587차: 조립 차례를 사람이 고쳤으면 「끼우는 단계」 칸 — 그 부품을 놓는 단계(조립 차례 PDF · 분해 보기와 같은 번호). 여러 단계에 나눠 놓으면 모두
  * - 579차: 줄마다 번호(1부터 — 줄의 차례). 투영도의 부품 번호와 부품표(partsheet.ts)도 이 줄에서 나오므로 숨긴 부품이 있어도 CSV와 같은 번호다
  */
 import { kindName } from '../archive';
@@ -142,7 +143,7 @@ export async function partsFor(d: StepDoc, meshes: readonly { id: string }[], wa
 
 /** 부품표 줄(머리 줄 포함)과 부품 종류 · 개수 합, 파일이 숨긴 부품이 있는지. label은 화면 언어로 옮기는 함수 */
 export function bomRows(
-  d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'density'>,
+  d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'density' | 'order'>,
   f: Pick<Fmt, 'factor' | 'unit' | 'num'>,
   label: (ko: string) => string = (x) => x,
 ): { rows: (string | number)[][]; kinds: number; pieces: number; hidden: boolean } {
@@ -150,10 +151,13 @@ export function bomRows(
   const { lines } = bomLines(d);
   const names = [...new Set(lines.flatMap((l) => [...l.attrs.keys()]))];
   const u = (n: '²' | '³') => (f.unit ? ` (${f.unit}${n})` : '');
+  const hand = d.order?.steps ? d.order : null;
+  /** 놓이는 단계들. 형상이 없는 자리는 단계가 없다 */
+  const turns = (l: readonly ProductNode[]): string => [...new Set(l.flatMap((n) => n.meshIds.map((id) => hand!.stepOf(id))))].filter(Boolean).sort((a, b) => a - b).join(', ');
   const rows: (string | number)[][] = [
-    [label('번호'), label('이름'), label('제품 번호'), label('버전'), label('설명'), label('개수'), label('재질'), `${label('밀도')} (g/cm³)`, `${label('개당 부피')}${u('³')}`, `${label('개당 겉넓이')}${u('²')}`, `${label('개당 질량')} (kg)`, `${label('질량 합')} (kg)`, label('비고'), ...names.map((k) => k || label('속성'))],
+    [label('번호'), label('이름'), label('제품 번호'), label('버전'), label('설명'), label('개수'), ...(hand ? [label('끼우는 단계')] : []), label('재질'), `${label('밀도')} (g/cm³)`, `${label('개당 부피')}${u('³')}`, `${label('개당 겉넓이')}${u('²')}`, `${label('개당 질량')} (kg)`, `${label('질량 합')} (kg)`, label('비고'), ...names.map((k) => k || label('속성'))],
   ];
-  for (const [i, { node: n, places: { length: count }, phys, hidden, files, attrs }] of lines.entries()) {
+  for (const [i, { node: n, places, places: { length: count }, phys, hidden, files, attrs }] of lines.entries()) {
     const p = n.props;
     const rho = p?.density ?? d.density ?? undefined;
     const volume = phys?.closed ? phys.volume : null;
@@ -176,6 +180,7 @@ export function bomRows(
       p?.version ?? '',
       p?.description ?? '',
       count,
+      ...(hand ? [turns(places)] : []),
       p?.material ?? '',
       p?.density || kg !== null ? Number((rho! / 1000).toPrecision(12)) : '',
       volume !== null ? Number((volume * f.factor ** 3).toPrecision(15)) : '',

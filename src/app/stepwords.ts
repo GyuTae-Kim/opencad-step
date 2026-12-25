@@ -6,7 +6,7 @@
 /** 짧은 말은 한 줄에 모아 옮긴다: 낱말 하나씩이면 화면의 다른 뜻(「파일」 → Files)과 섞인다 */
 export const FRAME = ['sheet', 'date', 'paper', 'view', 'unit', 'scale', 'file', 'exploded', 'assembled'] as const;
 export const TABLE = ['parts', 'list', 'no', 'name', 'qty', 'unseen', 'noname', 'group', 'outside'] as const;
-export const SAID = ['page', 'sub', 'main', 'many', 'order', 'start', 'hung', 'alone', 'turned', 'later'] as const;
+export const SAID = ['page', 'sub', 'main', 'many', 'order', 'start', 'hung', 'alone', 'turned', 'later', 'own', 'hit'] as const;
 export type StepWords = Record<(typeof FRAME)[number] | (typeof TABLE)[number] | (typeof SAID)[number], string>;
 
 export const ENGLISH: StepWords = {
@@ -38,7 +38,11 @@ export const ENGLISH: StepWords = {
   alone: 'Order not known: {0} touch no other part.',
   turned: 'Drawn from another direction, so that the parts going in can be seen.',
   later: 'The parts for this step are listed on the next sheet.',
+  own: 'The order was set by a person. The direction each part goes in was worked out from the shapes.',
+  hit: '{0}: the straight way in meets {1}, already in place.',
 };
+/** 하위 조립의 글자: 0 → A, 25 → Z, 26 → AA */
+export const letterOf = (i: number): string => (i < 26 ? '' : letterOf(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 export const fill = (text: string, ...with_: (string | number)[]): string => text.replace(/\{(\d)\}/g, (_, i: string) => String(with_[Number(i)]));
 
 /** 기본 글꼴로 폭까지 아는 글 */

@@ -66,6 +66,12 @@ export interface Build {
   /** u를 k 쪽으로 빼는 길을 막을 수 있는 것들(막는지는 blocks로) */
   ahead: (u: number, k: number) => number[];
   blocks: (u: number, v: number, k: number) => boolean;
+  /** 587차(차례를 사람이 고친 것): u가 살피는 방향들 */
+  ways: (u: number) => readonly number[];
+  /** v가 u를 k 쪽으로 빼는 길에 있는지. 축이 같고 얕게 물린 것(그린 나사산)은 돌려 빼므로 길을 막는 것으로 치지 않는다 */
+  bars: (u: number, v: number, k: number) => boolean;
+  /** 다른 차례(뗀 차례대로)로 뗄 때 저마다 옮길 거리: 지금 moves에 적힌 안의 거리를 보고, 나중에 뗀 것들이 지나는 자리의 바깥에 */
+  lay: (order: readonly { u: number; k: number }[], left: Iterable<number>) => readonly V3[];
 }
 /** 이웃한 덩이: 내가 살피는 방향(번호 × 2, −쪽이면 + 1)마다 떨어지는 넓이와 그쪽으로 가면 이것에 걸리는지 */
 interface Mate {
@@ -477,7 +483,7 @@ export function takeApart(pieces: readonly Piece[], tree: Bough, onProgress: (do
 
     // ── 거리: 나중에 뗀 것부터, 그것들이 지나는 자리의 바깥에 ──
     const way = (k: number): V3 => see.frames[k >> 1]![2].map((v) => (k & 1 ? -v : v)) as V3;
-    const by: V3[] = units.map(() => [0, 0, 0]);
+    let by: V3[] = [];
     /** 떼는 동안 지나는 데까지 감싼 상자 */
     const swept = (v: number, w: number): Box => {
       const b = wideOf(v, w);
@@ -492,34 +498,39 @@ export function takeApart(pieces: readonly Piece[], tree: Bough, onProgress: (do
       const t = NEAR * size;
       return k & 1 ? q.lo[2] >= p.hi[2] - t : p.lo[2] >= q.hi[2] - t;
     };
-    const kOf = new Map(order.map(({ u, k }) => [u, k]));
-    const placed = new Set(left);
-    const strays: number[] = [];
-    for (const { u, k } of [...order].reverse()) {
-      const w = k >> 1;
-      const mine = wideOf(u, w);
-      let go = 0;
-      const clear = (v: number): void => {
-        if (!placed.has(v)) return;
-        const its = swept(v, w);
-        const o = kOf.get(v);
-        const m = around[u]!.find((x) => x.v === v);
-        // 저것이 이것에서 곧게 멀어지면 이미 떨어진다
-        if (o !== undefined && Math.abs(dot(way(o), way(k))) < 1e-6 && ahead(v, u, o)) {
-          const [p, q] = [wideOf(v, o >> 1), wideOf(u, o >> 1)];
-          if (dot(by[v]!, way(o)) + (o & 1 ? q.lo[2] - p.hi[2] : p.lo[2] - q.hi[2]) > 0.9 * space) return;
-        }
-        // 나란히 가는 것은 처음에 닿아 있었을 때만 떼어 놓는다
-        if (over(mine, its) <= (m?.need && (o !== k || m.touch) ? -space / 4 : EPS)) return;
-        go = Math.max(go, space + (k & 1 ? mine.hi[2] - its.lo[2] : its.hi[2] - mine.lo[2]));
-      };
-      const pad = space / 4;
-      netOf(w, true).query(mine.lo[0] - pad, mine.lo[1] - pad, mine.hi[0] + pad, mine.hi[1] + pad, -Infinity, (v) => void (v !== u && clear(v)));
-      for (const v of strays) if (Math.abs(dot(way(kOf.get(v)!), way(k))) < 1 - 1e-6) clear(v);
-      by[u] = way(k).map((v) => v * go) as V3;
-      placed.add(u);
-      strays.push(u);
-    }
+    const lay = (order: readonly { u: number; k: number }[], left: Iterable<number>, least = 0): Map<number, number> => {
+      by = units.map(() => [0, 0, 0]);
+      const kOf = new Map(order.map(({ u, k }) => [u, k]));
+      const placed = new Set(left);
+      const strays: number[] = [];
+      for (const { u, k } of [...order].reverse()) {
+        const w = k >> 1;
+        const mine = wideOf(u, w);
+        let go = 0;
+        const clear = (v: number): void => {
+          if (!placed.has(v)) return;
+          const its = swept(v, w);
+          const o = kOf.get(v);
+          const m = around[u]!.find((x) => x.v === v);
+          // 저것이 이것에서 곧게 멀어지면 이미 떨어진다
+          if (o !== undefined && Math.abs(dot(way(o), way(k))) < 1e-6 && ahead(v, u, o)) {
+            const [p, q] = [wideOf(v, o >> 1), wideOf(u, o >> 1)];
+            if (dot(by[v]!, way(o)) + (o & 1 ? q.lo[2] - p.hi[2] : p.lo[2] - q.hi[2]) > 0.9 * space) return;
+          }
+          // 나란히 가는 것은 처음에 닿아 있었을 때만 떼어 놓는다
+          if (over(mine, its) <= (m?.need && (o !== k || m.touch) ? -space / 4 : EPS)) return;
+          go = Math.max(go, space + (k & 1 ? mine.hi[2] - its.lo[2] : its.hi[2] - mine.lo[2]));
+        };
+        const pad = space / 4;
+        netOf(w, true).query(mine.lo[0] - pad, mine.lo[1] - pad, mine.hi[0] + pad, mine.hi[1] + pad, -Infinity, (v) => void (v !== u && clear(v)));
+        for (const v of strays) if (Math.abs(dot(way(kOf.get(v)!), way(k))) < 1 - 1e-6) clear(v);
+        by[u] = way(k).map((v) => v * (go || least)) as V3;
+        placed.add(u);
+        strays.push(u);
+      }
+      return kOf;
+    };
+    const kOf = lay(order, left);
 
     // ── 단계: 먼저 뗀 것이 비켜야 움직일 수 있는 것은 다음 단계에 ──
     const at = new Map<number, number>();
@@ -562,6 +573,18 @@ export function takeApart(pieces: readonly Piece[], tree: Bough, onProgress: (do
         return [...out];
       },
       blocks: (u, v, k) => blocks(u, v, k, pairs[u]!.get(v)),
+      ways: (u) => ways[u]!,
+      bars: (u, v, k) => {
+        const [w, back] = [k >> 1, !!(k & 1)];
+        return blocks(u, v, k, pairs[u]!.get(v)) && units[u]!.own.some((i) => units[v]!.own.some((j) => see.blocks(i, j, w, back) && !see.screwed(i, j, w, back)));
+      },
+      lay: (list, stay) => {
+        wides.clear();
+        nets.clear();
+        // 그 길에 놓인 것이 없어도(닿는 부품을 뒤 단계로 옮겼다) 그 단계에 움직이는 것이 보이게
+        lay(list, stay, space);
+        return by;
+      },
     };
     return { own, phases: Math.max(phases, deep), build };
   };
