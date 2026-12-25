@@ -23,6 +23,9 @@ export interface Dim {
   tips: [P2, P2, P2][];
   /** 576차: 있으면 지름 치수(pitchdims.ts)이고 글자가 누운 각(라디안, -90° ~ 90°)이다. a와 at은 글에서 먼 쪽 화살촉의 끝, b는 가까운 쪽 끝. 화살촉은 둘이거나, 밖에서 가리키기만 하면 b의 것 하나 */
   turn?: number;
+  /** 594차: 단면의 치수(cutdims.ts) — 두 점을 잇는 방향의 곧은 치수이고 이것이 그 각(라디안, 글이 누운 각)이다. 지름이면 text가 Ø로 시작한다. zoom은 상세 그림이면 그 배율(그려진 길이 ÷ 실물) */
+  tilt?: number;
+  zoom?: number;
 }
 /** 치수를 놓을 쪽: h 가로 치수가 그림 위(1) · 아래(-1), v 세로 치수가 그림 오른쪽(1) · 왼쪽(-1). 보조선 사이에 글자가 들지 않을 때 글자가 나갈 쪽 hOut · vOut(1이면 큰 쪽) */
 export interface Sides {
@@ -73,8 +76,9 @@ export function overall(pts: readonly P2[], box: readonly number[], s: Sides, sc
 /** 치수가 차지하는 상자의 두 귀 */
 export function dimBox(d: Dim, scale: number): P2[] {
   const [w, h] = [(wide(d.text) * scale) / 2, (STYLE.text * scale) / 2];
-  if (d.turn !== undefined) {
-    const [c, s] = [Math.cos(d.turn), Math.sin(d.turn)];
+  const lean = d.turn ?? d.tilt;
+  if (lean !== undefined) {
+    const [c, s] = [Math.cos(lean), Math.sin(lean)];
     return [...d.lines.flat(), ...d.tips.flat(), ...[[w, h], [-w, h], [-w, -h], [w, -h]].map(([x, y]): P2 => [d.mid[0] + x! * c - y! * s, d.mid[1] + x! * s + y! * c])];
   }
   const [x, y] = d.upright ? [h, w] : [w, h];

@@ -45,6 +45,15 @@ const GAP = 0.15;
 /** 평면이 선으로 보이는 것으로 볼 각 */
 const EDGE_ON = 1e-6;
 
+const LETTERS = 'ABCDEFGHJKLMNPRTUVWY';
+/** i째(0부터) 단면의 이름: A … Y, AA, AB … */
+export function cutName(i: number): string {
+  const n = LETTERS.length;
+  return (i < n ? '' : cutName(Math.floor(i / n) - 1)) + LETTERS[i % n]!;
+}
+/** 꺾은 단면 · 반단면을 곧은 온단면들로 푼다(594차): 꺾는 축과 가운데 선은 단면 틀을 따라 적은 것이라, 부품을 돌려 놓으면 그대로 쓸 수 없다. 이름은 부르는 쪽이 다시 붙인다 */
+export const straightened = <T extends { offset: number; bend?: { turns: readonly { offset: number }[] }; half?: unknown }>(list: readonly T[]): Omit<T, 'bend' | 'half'>[] =>
+  list.flatMap(({ bend, half: _, ...c }) => [...new Set([c.offset, ...(bend?.turns ?? []).map((t) => t.offset)])].map((offset) => ({ ...c, offset }) as unknown as Omit<T, 'bend' | 'half'>));
 /** 단면 하나: 이름과 평면(n 쪽을 잘라 내고 n 쪽에서 본다) */
 export interface Slice {
   name: string;

@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../site/i18n.mjs';
 import { StepApp } from '../../src/app/app';
-import { cutName, type SavedCut } from '../../src/app/cutlist';
+import type { SavedCut } from '../../src/app/cutlist';
+import { cutName } from '../../src/app/cutsheet';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
 import { packSceneNormals } from '../../src/app/normals';

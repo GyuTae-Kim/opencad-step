@@ -6,11 +6,12 @@
  * 585차: 조립 차례의 쪽들은 표제란과 부품표까지 화면 언어로 적는다(Lettering.say — 다른 투영도는 영어 그대로)
  * 구멍 표는 그림의 오른쪽, 아래 차례로 빈 데를 찾고, 없으면 다음 쪽에 적는다. 579차: 부품표도 같은 셈으로 구멍 표보다 먼저 자리를 찾고, 다음 쪽들에서도 앞이다
  */
+import { type Closeup, roomFor } from './closeup';
 import { dimBox } from './dims';
 import { DIM_LAYER, type DrawLayer } from './dxf';
 import { addTable, type Grid, type Plan, planTable, planWidth, type Sheet, wordBox } from './holesheet';
 import { extremes, type P2, type Seg, zoom } from './outline';
-import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
+import { areaOf, choosePaper, EDGE, type Paper, PAPERS, SCALES, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
 import { addParts, PARTS, type PartsPlan, planParts } from './partsheet';
 import { CAP, type MoreFonts, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
@@ -81,13 +82,13 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
   const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [], spots: null, trails: [] }).size.map((v) => v / r.mm) as P2);
   const bare = alone ?? ((p: Paper): P2 => spreadOut(g, 0, room(p)).span.map((v) => v / r.mm) as P2);
   if (!(alone ?? spreadOut(g, 0, [1, 1]).span).every(Number.isFinite)) return NOTHING;
-  const { paper: chosen, scale, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
+  const { paper: chosen, scale: first, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
   /** 넣을 표들: 부품표가 먼저 자리를 고른다 */
   const tables: Table[] = [
     ...(g.spots ? [{ key: 'parts' as const, plan: (tall: number) => planParts(r.items!.list, (i) => !!g.spots![i], tall, say), add: (p: Grid, s: Sheet, at: P2, unit: number) => addParts(p as PartsPlan, s, at, unit) }] : []),
     ...(g.sheets.length ? [{ key: 'holes' as const, plan: (tall: number) => planTable(g.sheets, UNIT[r.units], r.holes!, tall), add: (p: Grid, s: Sheet, at: P2, unit: number) => addTable(p as Plan, s, at, unit) }] : []),
   ];
-  const place = (paper: Paper): { paper: Paper; d: Arranged; list: { table: Table; full: Grid; spot: ReturnType<typeof seat> }[]; lost: number } => {
+  const place = (paper: Paper, scale = first): { paper: Paper; scale: number; d: Arranged; list: { table: Table; full: Grid; spot: ReturnType<typeof seat> }[]; lost: number } => {
     const d = lay(scale, paper);
     const boxes: number[][] = [];
     const list = tables.map((table) => {
@@ -96,7 +97,7 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
       if (spot) boxes.push(boxAt(spot, d.paper));
       return { table, full, spot };
     });
-    return { paper, d, list, lost: list.filter((x) => !x.spot).length };
+    return { paper, scale, d, list, lost: list.filter((x) => !x.spot).length };
   };
   let on = place(chosen);
   if (on.lost && !ask.paper) {
@@ -104,13 +105,36 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     const turned = place(PAPERS.find((p) => p.w === chosen.h && p.h === chosen.w)!);
     if (turned.lost < on.lost) on = turned;
   }
-  const { paper, d, list } = on;
+  if (on.lost && r.inside && g.cuts.length && !ask.paper && !ask.scale && shrink === 1) {
+    // 594차: 단면을 더해 좁아진 부품 도면은 표 하나를 다음 쪽으로 넘기느니, 실물보다 크게 그렸으면 한 단 작게, 아니면 A3로
+    const less = SCALES.find((s) => s < first);
+    for (const [key, s] of [...(first > 1 && less ? [[chosen.key, less], [chosen.key.endsWith('P') ? chosen.key.slice(0, -1) : `${chosen.key}P`, less]] : []), ['A3', first], ['A3P', first]] as [string, number][]) {
+      const p = PAPERS.find((x) => x.key === key)!;
+      const size = reach(lay(s, p));
+      if (!on.lost || p.w * p.h < on.paper.w * on.paper.h || size[0] > areaOf(p).w || size[1] > areaOf(p).h) continue;
+      const got = place(p, s);
+      if (got.lost < on.lost) on = got;
+    }
+  }
+  const { paper, scale, d, list } = on;
   const area = areaOf(paper);
   // 지름 치수(576차)는 용지 · 축척 · 표의 자리를 모두 정한 뒤에, 그림과 표를 놓고 남은 자리의 반만큼까지 나갈 수 있다
   const boxes = list.flatMap(({ spot }) => (spot ? [boxAt(spot, d.paper)] : []));
   const own = boxes.reduce((m, b) => [Math.min(m[0]!, b[0]!), Math.min(m[1]!, b[1]!), Math.max(m[2]!, b[2]!), Math.max(m[3]!, b[3]!)], [...d.lo, ...d.hi]) as [number, number, number, number];
   const [sx, sy] = [area.w, area.h].map((v, k) => Math.max(0, (v * d.paper - (own[k + 2]! - own[k]!)) / 2)) as P2;
-  settle(d, [own[0] - sx, own[1] - sy, own[2] + sx, own[3] + sy], boxes);
+  const field = [own[0] - sx, own[1] - sy, own[2] + sx, own[3] + sy] as const;
+  /** 상세 그림을 놓을 빈 데(594차): 그림 · 표와 이미 놓은 상세 그림을 피한다 */
+  const extra: number[][] = [];
+  settle(d, field, boxes, scale * shrink, (size) => {
+    const mm = (b: readonly number[]): number[] => b.slice(0, 4).map((v) => v / d.paper);
+    const [x0, y0, x1, y1] = mm(field) as [number, number, number, number];
+    const [w, h] = size.map((v) => v / d.paper) as P2;
+    const got = roomFor({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, [...taken(d), ...d.across.map((x) => around(dimBox(x, d.paper))), ...boxes, ...extra].map(mm), [w, h], 1);
+    if (!got || got.k < 1) return null;
+    const at = [got.at[0] - w / 2, got.at[1] - h / 2].map((v) => v * d.paper) as P2;
+    extra.push([at[0], at[1], at[0] + size[0], at[1] + size[1]]);
+    return at;
+  });
   const put = (key: Table['key']): ((s: Sheet) => void) | undefined => {
     const x = list.find(({ table }) => table.key === key);
     return x?.spot ? (s) => x.table.add(x.spot!.plan, s, x.spot!.at, d.paper) : undefined;
@@ -129,8 +153,9 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     for (const l of b.sheet.lines) a.sheet.lines.push(l.map(([x, y]): P2 => [x, y + down]) as [P2, P2]);
     rest.splice(i, 1);
   }
-  const pages = 1 + rest.length;
-  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => pen.own?.page(p) ?? blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
+  const closeups = closeupPages(d.close.later, area, d.paper);
+  const pages = 1 + rest.length + closeups.length;
+  const sheets = [paper, ...rest.map(() => paper), ...closeups.map(() => paper)].map((p, i) => pen.own?.page(p) ?? blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
   const k = shrink / d.paper;
   const [ox, oy] = [area.x + (area.w - whole[0] * k) / 2, area.y + (area.h - whole[1] * k) / 2];
   drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k, type);
@@ -142,10 +167,42 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     for (const [a, b] of t.sheet.lines) page.line(go(a), go(b));
     words(page, t.sheet, go, t.k, type);
   });
+  closeups.forEach((list, i) => {
+    const page = sheets[1 + rest.length + i]!;
+    const [across, names] = [list.flatMap((x) => x.dims), list.flatMap((x) => x.names)];
+    drawing(page, { ...d, dims: [], across, hatches: [], tips: [], names, sheet: null, balloons: null }, list.flatMap((x) => x.loops), (p) => [area.x + p[0] * k, area.y + p[1] * k], k, type);
+  });
   const small = Math.min(Infinity, ...(d.sheet?.words[0] ? [d.sheet.words[0].h * k] : []));
   const digit = (d.balloons?.words.find((w) => w.mid)?.h ?? Infinity) * k;
   const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(off.length ? { later: off.map((x) => x.table.key) } : {}), ...(digit < 1.8 ? { digit } : {}), ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}), ...(ask.coded ? { coded: true } : {}) };
   return { text: null, ...tally(d, lines), sheet: used, pages: sheets };
+}
+
+/** 그림 곁에 자리가 없던 상세 그림을 다음 쪽들에: 왼쪽 위부터 줄지어. 좌표는 쪽에서 그림이 쓸 자리의 왼쪽 아래를 0으로 */
+function closeupPages(list: readonly Closeup[], area: { w: number; h: number }, paper: number): Closeup[][] {
+  const out: Closeup[][] = [];
+  const gap = 10 * paper;
+  const [wide, high] = [area.w * paper, area.h * paper];
+  let [x, y, tall] = [0, high, 0];
+  for (const c of list) {
+    const [w, h] = [c.box[2] - c.box[0], c.box[3] - c.box[1]];
+    if (x > 0 && x + w > wide) [x, y, tall] = [0, y - tall - gap, 0];
+    if (!out.length || y - h < 0) {
+      out.push([]);
+      [x, y, tall] = [0, high, 0];
+    }
+    const [dx, dy] = [x - c.box[0], y - h - c.box[1]];
+    const go = (p: P2): P2 => [p[0] + dx, p[1] + dy];
+    out[out.length - 1]!.push({
+      ...c,
+      loops: c.loops.map((l) => ({ ...l, segs: l.segs.map((s) => zoom(s, 1, [dx, dy])) })),
+      dims: c.dims.map((d) => ({ ...d, a: go(d.a), b: go(d.b), at: go(d.at), mid: go(d.mid), lines: d.lines.map((l) => l.map(go) as [P2, P2]), tips: d.tips.map((t) => t.map(go) as [P2, P2, P2]) })),
+      names: c.names.map((n) => ({ ...n, at: go(n.at) })),
+    });
+    x += w + gap;
+    tall = Math.max(tall, h);
+  }
+  return out;
 }
 
 /** 넣을 표 하나: 용지의 높이(mm)에 맞춰 단을 나누는 셈과, 그 자리에 그리는 일 */
@@ -250,7 +307,7 @@ export function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (
     for (const x of [...d.dims, ...d.across]) {
       for (const [a, b] of x.lines) page.line(go(a), go(b));
       page.fill(x.tips.map((t) => t.map(go)));
-      page.text(x.text, go(x.mid), PLAIN * k * d.paper, { mid: true, up: x.upright, turn: x.turn });
+      page.text(x.text, go(x.mid), PLAIN * k * d.paper, { mid: true, up: x.upright, turn: x.turn ?? x.tilt });
     }
   }
   if (d.names.length) {

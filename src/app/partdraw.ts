@@ -8,6 +8,8 @@
 import { shapeKind } from '../facekind';
 import type { FaceSurfacePayload } from '../facesurf';
 import { Near } from './centers';
+import { roomFor } from './closeup';
+import { straightened } from './cutsheet';
 import { type P2, zoom } from './outline';
 import { areaOf, type SheetUsed } from './paper';
 import { Page } from './pdf';
@@ -27,6 +29,8 @@ export interface PartDrawn {
   text: string | null;
   sheet?: SheetUsed;
   holes?: ProjectDone['holes'];
+  /** 스스로 넣은 단면과 상세 그림(594차 — 부탁했을 때만) */
+  inside?: ProjectDone['inside'];
   /** 제 좌표축에서 돌린 각(도). 돌리지 않았으면 0 */
   turned: number;
   /** 등각 그림을 넣었는지 */
@@ -114,54 +118,17 @@ function turnedBy(rows: readonly V3[], matrix: Job['parts'][number]['mesh']['mat
   return Array.from({ length: 16 }, (_, i) => (i % 4 === 3 ? M[i]! : dot(rows[i % 4]!, [M[i - (i % 4)]!, M[i - (i % 4) + 1]!, M[i - (i % 4) + 2]!]))) as unknown as NonNullable<typeof matrix>;
 }
 
-/** 빈 데를 찾는 칸(종이 mm), 이미 그린 것과의 사이, 이보다 작은 등각 그림은 넣지 않는다(긴 변) */
-const CELL = 2.5;
-const CLEAR = 5;
-const LEAST = 18;
-/** 자리 a 안에서 busy를 피해 가로 · 세로 비가 size인 그림을 most배까지 가장 크게 놓을 데. 칸마다의 합으로 네모마다 한 번에 본다 */
-export function roomFor(a: { x: number; y: number; w: number; h: number }, busy: readonly (readonly number[])[], size: P2, most: number): { k: number; at: P2 } | null {
-  const [nx, ny] = [Math.floor(a.w / CELL), Math.floor(a.h / CELL)];
-  const S = new Int32Array((nx + 1) * (ny + 1));
-  const full = new Uint8Array(nx * ny);
-  for (const [x0, y0, x1, y1] of busy as [number, number, number, number][])
-    for (let j = Math.max(0, Math.floor((y0 - CLEAR - a.y) / CELL)); j < ny && a.y + j * CELL < y1 + CLEAR; j++)
-      for (let i = Math.max(0, Math.floor((x0 - CLEAR - a.x) / CELL)); i < nx && a.x + i * CELL < x1 + CLEAR; i++) full[j * nx + i] = 1;
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) S[(j + 1) * (nx + 1) + i + 1] = full[j * nx + i]! + S[j * (nx + 1) + i + 1]! + S[(j + 1) * (nx + 1) + i]! - S[j * (nx + 1) + i]!;
-  const seats = (k: number): P2[] => {
-    const [u, v] = [Math.max(1, Math.ceil((size[0] * k) / CELL)), Math.max(1, Math.ceil((size[1] * k) / CELL))];
-    const out: P2[] = [];
-    for (let j = 0; j + v <= ny; j++) for (let i = 0; i + u <= nx; i++) if (S[(j + v) * (nx + 1) + i + u]! - S[j * (nx + 1) + i + u]! - S[(j + v) * (nx + 1) + i]! + S[j * (nx + 1) + i]! === 0) out.push([a.x + (i + u / 2) * CELL, a.y + (j + v / 2) * CELL]);
-    return out;
-  };
-  const long = Math.max(size[0], size[1]);
-  let [lo, hi] = [Math.min(most, LEAST / long), most];
-  let list = seats(lo);
-  // 도면의 축척으로도 작은 부품은 그대로 작게
-  if (!list.length) return null;
-  const top = seats(hi);
-  if (top.length) [lo, list] = [hi, top];
-  else
-    for (let n = 0; n < 10; n++) {
-      const k = (lo + hi) / 2;
-      const got = seats(k);
-      if (got.length) [lo, list] = [k, got];
-      else hi = k;
-    }
-  // 놓을 수 있는 데들의 가운데에 가장 가까운 데
-  const mid = [0, 1].map((k) => list.reduce((n, p) => n + p[k]!, 0) / list.length) as P2;
-  const at = list.reduce((m, p) => (Math.hypot(p[0] - mid[0], p[1] - mid[1]) < Math.hypot(m[0] - mid[0], m[1] - mid[1]) - 1e-9 ? p : m));
-  return { k: lo, at };
-}
-
 /** 선의 굵기: 보이는 선, 접선 모서리(세 그림보다 가늘게) */
 const [LINE, SOFT] = [0.3, 0.18];
 export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | null, progress?: (done: number, total: number) => void): PartDrawn {
   const turn = squared(ask);
-  const r: Job = { ...ask, surfaces, ...(turn ? { parts: ask.parts.map((p) => ({ ...p, mesh: { ...p.mesh, matrix: turnedBy(turn.rows, p.mesh.matrix) } })) } : {}) };
+  // 고른 단면의 평면도 함께 돌린다
+  const cuts = turn && ask.cuts && straightened(ask.cuts).map((c) => ({ ...c, normal: turn.rows.map((v) => dot(v, c.normal)) }));
+  const r: Job = { ...ask, surfaces, ...(cuts ? { cuts } : {}), ...(turn ? { parts: ask.parts.map((p) => ({ ...p, mesh: { ...p.mesh, matrix: turnedBy(turn.rows, p.mesh.matrix) } })) } : {}) };
   const turned = turn?.deg ?? 0;
   if (!r.sheet) {
-    const { text, holes } = projectionDxf(r, progress);
-    return { pages: [], text, turned, iso: false, ...(holes ? { holes } : {}) };
+    const { text, holes, inside } = projectionDxf(r, progress);
+    return { pages: [], text, turned, iso: false, ...(holes ? { holes } : {}), ...(inside ? { inside } : {}) };
   }
   let iso = false;
   const more = ({ g, page, paper, busy, k }: { g: Gathered; page: Page; paper: Parameters<typeof areaOf>[0]; busy: number[][]; k: number }): void => {
@@ -178,6 +145,6 @@ export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | nul
       for (const x of list) if ((x.kind === TANGENT) === soft) page.stroke([zoom(x.seg, seat.k, from)]);
     }
   };
-  const { pages, sheet, holes } = projectionPages(r, r.sheet, { ...lettering(r, r.sheet), own: { page: (p) => new Page(p.w, p.h), more } }, progress, true);
-  return { pages: (pages ?? []).map((p) => p.ops()), text: null, turned, iso, ...(sheet ? { sheet } : {}), ...(holes ? { holes } : {}) };
+  const { pages, sheet, holes, inside } = projectionPages(r, r.sheet, { ...lettering(r, r.sheet), own: { page: (p) => new Page(p.w, p.h), more } }, progress, true);
+  return { pages: (pages ?? []).map((p) => p.ops()), text: null, turned, iso, ...(sheet ? { sheet } : {}), ...(holes ? { holes } : {}), ...(inside ? { inside } : {}) };
 }

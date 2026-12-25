@@ -120,6 +120,23 @@ describe('590차 부품 도면 한 벌의 대화 상자', () => {
     expect([none, bare, drawingsItem(app).disabled, text(box().querySelector('.dlg-title'))]).toEqual([null, true, false, '부품 도면 한 벌']);
   });
 
+  it('594차: 단면은 속이 안 보이는 부품에 저절로가 처음이고, 「도면에 넣을 단면」의 자리는 그 목록이 있는 문서에서만 고를 수 있다', async () => {
+    const pick = (): HTMLSelectElement => [...box().querySelectorAll<HTMLSelectElement>('select')].find((x) => [...x.options].some((o) => o.value === 'auto'))!;
+    const read = (): [string[], string] => [[...pick().options].map((o) => o.value), pick().value];
+    await open();
+    const plain = read();
+    d.cuts = [{ normal: [0, 0, 1], offset: 1 }] as unknown as NonNullable<StepDoc['cuts']>;
+    await open();
+    pick().value = 'list';
+    pick().dispatchEvent(new Event('change'));
+    await open();
+    const listed = read();
+    delete d.cuts;
+    await open();
+    const again = read();
+    expect([plain, listed, again]).toEqual([[['auto', 'off'], 'auto'], [['auto', 'list', 'off'], 'list'], [['auto', 'off'], 'auto']]);
+  });
+
   it('걸릴 시간의 말과 상자의 앱 글이 네 언어 사전에 있다', async () => {
     expect([3, 12, 54, 70, 400].map(lasting)).toEqual(['10초 안쪽', '약 20초', '약 1분', '약 1분', '약 7분']);
     await open();

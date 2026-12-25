@@ -87,6 +87,8 @@ export { SectionBar } from './sectionbar';
 export { holeMarks, holesFollow, holesTagged } from './holesview';
 // 560차: 단면 성질 묶음과 3D의 도심 · 축(sectionview.ts — 셈 sectionprops.ts는 내보내기 조각)
 export { openSheet, sheetMarks, showSheet, staleSheet } from './sectionview';
+// 594차: 두 점 측정의 붙잡기 점 · 이름 · 잠금(snap.ts — 모서리 표 edges.ts와 함께 첫 화면 JS에서 옮김, 뷰어가 있어야 잰다)
+export { arrowLock, circleCenters, hoverSnapLabel, isTrackDir, lockMeet, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
 export { guideSnapLabel, straightEdgeFilter } from './trackdir';
 export { groupGrid, releaseHold, treeView } from './treeview';
 export { holdUpload, sceneUpload, uploadOptions } from './upload';

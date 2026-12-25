@@ -355,7 +355,7 @@ describe('도움말·사전·app.ts 길(216차)', () => {
     expect(method('private arrowMeasureLock(ev: KeyboardEvent): boolean {')).toContain('return this.lockArrow(ev.key, ev.repeat);');
     const lock = method('lockArrow(key: string, hold = false): boolean {');
     expect(lock).toContain('if (!v?.measureMode || this.entMeasuring) return false;');
-    expect(lock).toContain('const want = arrowLock(key, v.measurePointCount, v.measureInferenceLock);');
+    expect(lock).toContain('const want = this.ent!.arrowLock(key, v.measurePointCount, v.measureInferenceLock);');
     expect(lock).toContain('if (want === null || hold) return want !== null;');
     expect(app).toContain('pick: this,');
   });

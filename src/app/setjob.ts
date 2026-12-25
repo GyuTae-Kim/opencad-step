@@ -7,6 +7,8 @@
  */
 import { translate } from '../../site/i18n-core.mjs';
 import { buildZip } from '../convert/zip';
+import { cutAsks, cutTitle } from './cutlist';
+import { straightened } from './cutsheet';
 import type { FaceSurfacePayload } from '../facesurf';
 import { flat, type KindRow } from './bom';
 import { DEFAULT_DISPLAY, type Fmt, screenLanguage } from './display';
@@ -24,9 +26,11 @@ import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { Type } from './pdftext';
 import { massText } from './physics';
+import type { CutAsk } from './projectdxf';
 import { projectRequest } from './projectrun';
 import { errorText, failReason } from './protocol';
 import { type CoverRow, coverOf, emptySheet, numberSheet, type PartHead, type SetWords, type SheetHead } from './setpaper';
+import { sectionFrame } from './sectioncut';
 import type { FlatSheet } from './sheetflat';
 import type { SheetRequest, SheetResponse, SheetResult } from './sheetmetal';
 import { stepWords } from './stepsay';
@@ -38,6 +42,8 @@ export interface SetOptions {
   paper: string;
   /** 판금 부품의 전개도를 잇는지 */
   flat: boolean;
+  /** 단면(594차): 바깥에서 깊이가 보이지 않는 부품에 저절로, 「도면에 넣을 단면」이 지나는 부품은 그 자리로(나머지는 저절로), 넣지 않기(없으면 이것) */
+  inside?: 'auto' | 'list' | 'off';
   /** 부품표에 끈 부품도 적는지 */
   all: boolean;
 }
@@ -60,6 +66,9 @@ interface Made {
   flats: Laid[];
   turned: boolean;
   iso: boolean;
+  /** 넣은 단면과 상세 그림의 수(594차) */
+  cuts: number;
+  closeups: number;
 }
 
 /** 그리지 못한 까닭 */
@@ -87,6 +96,22 @@ export function ownMeshes(meshes: readonly Mesh[], matrix: readonly number[] | u
     });
     const { matrix: _, ...rest } = m;
     return own.every((v, i) => v === +(i % 5 === 0)) ? rest : { ...rest, matrix: own as unknown as NonNullable<Mesh['matrix']> };
+  });
+}
+/** 조립에서 고른 단면들 → 그 자리에서 뗀 부품의 좌표(ownMeshes와 같은 셈). 놓인 자리가 돌아 있으면 꺾은 것 · 반단면은 곧은 온단면으로 푼다 */
+export function ownCuts(list: readonly CutAsk[], matrix: readonly number[] | undefined): CutAsk[] {
+  if (!matrix) return [...list];
+  const size = Math.hypot(matrix[0]!, matrix[1]!, matrix[2]!) || 1;
+  const hand = mirrored(matrix) ? -1 : 1;
+  const R = [0, 1, 2].map((k) => [0, 1, 2].map((r) => (matrix[4 * k + r]! * (k ? 1 : hand)) / size));
+  const plain = R.every((row, k) => row.every((v, r) => Math.abs(v - +(k === r)) < 1e-12));
+  return (plain ? list : straightened(list)).map((c): CutAsk => {
+    const far = c.normal[0]! * matrix[12]! + c.normal[1]! * matrix[13]! + c.normal[2]! * matrix[14]!;
+    const { bend } = c as CutAsk;
+    const frame = sectionFrame(c.normal);
+    const way = bend?.k ? frame.Y : frame.X;
+    const aside = way[0] * matrix[12]! + way[1] * matrix[13]! + way[2] * matrix[14]!;
+    return { ...c, normal: R.map((row) => row.reduce((n, v, r) => n + v * c.normal[r]!, 0)), offset: c.offset - far, ...(bend ? { bend: { ...bend, turns: bend.turns.map((t) => ({ at: t.at - aside, offset: t.offset - far })) } } : {}) };
   });
 }
 const mirrored = (m: readonly number[] | undefined): boolean => !!m && m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!) < 0;
@@ -171,6 +196,7 @@ export function makeSet(d: StepDoc, fmt: Fmt, kinds: readonly SetKind[], o: SetO
   const run = async (): Promise<SetFile | null> => {
     payload = await surfaces;
     const paper = paperOf(d, fmt, o, kinds.length);
+    const chosen = o.inside === 'list' ? cutAsks(d.cuts ?? []) : [];
     const list = kinds.filter((k) => k.on);
     const byId = new Map(d.scene.meshes.map((m) => [m.id, m]));
     const seats = list.map(({ row }) => {
@@ -195,7 +221,7 @@ export function makeSet(d: StepDoc, fmt: Fmt, kinds: readonly SetKind[], o: SetO
       const own = ownMeshes(meshes, place.matrix);
       try {
         const node = { name: k.row.name, productId: k.row.id, meshIds: place.ids, children: [] };
-        const { surfaces: _, ...job } = { ...projectRequest({ ...d, products: [node] }, own, null, { how: o.how, notes: true, holes: { ...DEFAULT_DISPLAY, decimals: fmt.decimals }, ...(o.file === 'pdf' ? { sheet: paper.ask } : {}) }), surfaces: null };
+        const { surfaces: _, ...job } = { ...projectRequest({ ...d, products: [node] }, own, null, { how: o.how, notes: true, holes: { ...DEFAULT_DISPLAY, decimals: fmt.decimals }, ...(o.inside && o.inside !== 'off' ? { inside: true } : {}), ...(chosen.length ? { cuts: ownCuts(chosen, place.matrix) } : {}), ...(o.file === 'pdf' ? { sheet: paper.ask } : {}) }), surfaces: null };
         const [{ result: drawn }, sheets] = await Promise.all([pencil.ask({ type: 'part', job }, show), o.flat ? readSheets(d, meshes, press) : []]);
         if (!(drawn.pages.length || drawn.text)) made.set(k, { why: '세 그림에 그릴 선이 없습니다.' });
         else made.set(k, paper.part(k, drawn, meshes, sheets, mirrored(place.matrix)));
@@ -244,6 +270,21 @@ async function readSheets(d: StepDoc, meshes: readonly Mesh[], press: Desk<Omit<
   return meshes.map((m) => known.get(m.positions) ?? null);
 }
 
+/** 넣은 단면이 무엇을 지나는지와, 넣지 못한 것(594차 — 부품표의 비고) */
+function insideNotes({ cuts, rest, lost, missed, later }: NonNullable<PartDrawn['inside']>): string[] {
+  return [
+    ...cuts.flatMap(({ name, tags, pockets, voids }) => [
+      ...(tags.length ? [`단면 ${cutTitle(name)}의 구멍: ${tags.join(', ')}.`] : []),
+      ...(pockets ? [`단면 ${cutTitle(name)}의 주머니: ${fmtCount(pockets)}곳.`] : []),
+      ...(voids ? [`단면 ${cutTitle(name)}의 막힌 빈 속: ${fmtCount(voids)}곳.`] : []),
+    ]),
+    ...(rest ? [`단면에 들지 못한 구멍·주머니 규격 ${fmtCount(rest)}종. 구멍의 깊이는 구멍 표에 있습니다.`] : []),
+    ...(lost ? [`놓을 자리가 없어 넣지 않은 단면 치수 ${fmtCount(lost)}개.`] : []),
+    ...(missed ? [`단면의 윤곽에서 확인하지 못해 적지 않은 치수 ${fmtCount(missed)}개.`] : []),
+    ...(later ? [`상세 그림 ${fmtCount(later)}개는 다음 쪽에 있습니다.`] : []),
+  ];
+}
+
 /** 종이와 파일을 만드는 쪽 */
 function paperOf(d: StepDoc, fmt: Fmt, o: SetOptions, most: number): { ask: ReturnType<typeof sheetAsk>; part: (k: SetKind, drawn: PartDrawn, meshes: readonly Mesh[], sheets: readonly (SheetResult | null)[], mirror: boolean) => Made; bind: (kinds: readonly SetKind[], made: ReadonlyMap<SetKind, Made | Failed>, stopped: boolean) => Promise<SetFile> } {
   let pen: ReturnType<typeof inker> | null = null;
@@ -270,9 +311,9 @@ function paperOf(d: StepDoc, fmt: Fmt, o: SetOptions, most: number): { ask: Retu
     const others = k.row.places.filter((p) => mirrored(p.matrix) !== mirror).length;
     // 그림을 읽을 때 알아야 하는 것은 그 쪽의 표제란에도
     const own = [...(drawn.turned ? [`부품의 좌표축에서 ${fmt.deg(drawn.turned)} 돌려 그렸습니다.`] : []), ...(others ? [`이 가운데 ${fmtCount(others)}개는 거울에 비친 짝입니다.`] : [])];
-    const notes = [...own, ...(drawn.holes?.[1] ? [`기울었거나 가려져 정면으로 보이지 않는 구멍 ${fmtCount(drawn.holes[1])}개는 구멍 표에 없습니다.`] : []), ...(drawn.holes?.[2] ? [`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(drawn.holes[2])}개는 구멍을 세지 않았습니다.`] : [])];
+    const notes = [...own, ...(drawn.holes?.[1] ? [`기울었거나 가려져 정면으로 보이지 않는 구멍 ${fmtCount(drawn.holes[1])}개는 구멍 표에 없습니다.`] : []), ...(drawn.holes?.[2] ? [`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(drawn.holes[2])}개는 구멍을 세지 않았습니다.`] : []), ...(drawn.inside ? insideNotes(drawn.inside) : [])];
     const head: SheetHead = { ...base, part: headOf(k, own.map(tr)) };
-    const out: Made = { sheets: [], files: [], notes, flats: [], turned: drawn.turned > 0, iso: drawn.iso };
+    const out: Made = { sheets: [], files: [], notes, flats: [], turned: drawn.turned > 0, iso: drawn.iso, cuts: drawn.inside?.cuts.length ?? 0, closeups: drawn.inside?.closeups.length ?? 0 };
     const used = drawn.sheet && PAPERS.find((p) => p.key === drawn.sheet!.paper)!;
     for (const ops of drawn.pages) {
       const page = emptySheet(used!, { ...head, scale: drawn.sheet!.scale, how: o.how }, type, say);
@@ -326,7 +367,11 @@ function paperOf(d: StepDoc, fmt: Fmt, o: SetOptions, most: number): { ask: Retu
     const listed = o.all ? kinds : kinds.filter((k) => k.on);
     const [rough, picked] = (['rough', 'picked'] as const).map((key) => listed.some((k) => k.row.kg !== null && k.row[key]));
     const flats = good.filter(({ x }) => x.flats.length);
+    const cut = good.filter(({ x }) => x.cuts);
+    const close = good.reduce((n, { x }) => n + x.closeups, 0);
     const tail = [
+      ...(cut.length ? [`부품 ${fmtCount(cut.length)}종에 단면도를 넣고, 바깥에서 보이지 않는 깊이와 두께를 치수로 적었습니다.`] : []),
+      ...(close ? [`작은 구멍과 주머니는 상세 그림 ${fmtCount(close)}개로 크게 그렸습니다.`] : []),
       ...(flats.length ? [`판금 부품 ${fmtCount(flats.length)}종은 전개도를 이어 넣었습니다.`, howLong(flats.flatMap(({ x }) => x.flats), fmt)] : []),
       ...(bad.length ? [`그리지 못한 부품 ${fmtCount(bad.length)}종은 부품표에 까닭을 적었습니다(번호 ${names}).`] : []),
       ...(left.length ? [`멈춰서 부품 ${fmtCount(left.length)}종은 그리지 않았습니다.`] : []),

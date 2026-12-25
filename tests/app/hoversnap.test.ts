@@ -849,7 +849,7 @@ describe('app.ts 길(108차 — 106차 sceneSnap을 코어 알림 하나로)', (
   it('116차: 스냅 이름은 뷰어 조각 이름(guideLabelOf = trackdir.ts guideSnapLabel — 끌어온 점 안내 선이 만나는 점·첫 점에서 모서리에 수직인 방향)이 먼저, 없으면 hoverSnapLabel — 미리 보기와 찍은 두 점 모두', () => {
     expect(app).toContain('this.guideLabelOf = core.guideSnapLabel;');
     expect(app).not.toContain('trackMeetLabelOf');
-    expect(method('private showHoverSnap(): void {')).toContain('(this.guideLabelOf?.(h, this.doc.edges) ?? hoverSnapLabel(h, !!this.tangents?.locked(v)))');
+    expect(method('private showHoverSnap(): void {')).toContain('(this.guideLabelOf?.(h, this.doc.edges) ?? this.ent!.hoverSnapLabel(h, !!this.tangents?.locked(v)))');
     const onMeasure = method('private onMeasure(m: MeasureResult | null): void {');
     expect(onMeasure).toContain('this.guideLabelOf?.(pts[0], d.edges)');
     expect(onMeasure).toContain('this.guideLabelOf?.(pts[1], d.edges)');

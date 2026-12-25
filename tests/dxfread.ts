@@ -33,7 +33,8 @@ export interface Dxf {
   /** 563차: 치수(그림은 blocks의 그 이름)와, 도형이 든 블록 — 도형마다 종류 · 칸 · 글자 칸(1) */
   /** 564차: 모형 공간의 글(TEXT) — 놓은 점(at: 가운데로 맞췄으면 그 가운데), 높이 */
   words: { layer: string; text: string; at: [number, number]; h: number; mid: boolean }[];
-  dims: { layer: string; block: string; style: string; c: Map<number, number[]> }[];
+  /** 594차: 적은 글(칸 1 — 없으면 빈 글). 이 치수만의 배율은 c의 1040 */
+  dims: { layer: string; block: string; style: string; text: string; c: Map<number, number[]> }[];
   blocks: Map<string, { type: string; c: Map<number, number[]>; text: string }[]>;
   /** 574차: 빗금과, 채운 세모(SOLID)의 세 귀 */
   hatches: DxfHatch[];
@@ -68,7 +69,7 @@ export function readDxf(text: string): Dxf {
   const done = (): void => {
     if (!cur) return;
     const c = new Map<number, number[]>();
-    for (const [code, v] of cur.tags) if ((code >= 10 && code < 80) || code === 90 || code === 210 || code === 230) c.set(code, [...(c.get(code) ?? []), Number(v)]);
+    for (const [code, v] of cur.tags) if ((code >= 10 && code < 80) || code === 90 || code === 210 || code === 230 || code === 1040) c.set(code, [...(c.get(code) ?? []), Number(v)]);
     if (section === 'TABLES' && cur.type === 'LAYER') out.layers.push(cur.tags.find(([k]) => k === 2)![1]);
     const word = (code: number): string => cur!.tags.find(([k]) => k === code)?.[1] ?? '';
     if (section === 'TABLES' && word(2)) {
@@ -82,7 +83,7 @@ export function readDxf(text: string): Dxf {
       if (cur.type === 'BLOCK') out.blocks.set((block = word(2)), []);
       else if (cur.type !== 'ENDBLK') out.blocks.get(block)!.push({ type: cur.type, c, text: word(1) });
     }
-    if (section === 'ENTITIES' && cur.type === 'DIMENSION') out.dims.push({ layer: word(8), block: word(2), style: word(3), c });
+    if (section === 'ENTITIES' && cur.type === 'DIMENSION') out.dims.push({ layer: word(8), block: word(2), style: word(3), text: word(1), c });
     else if (section === 'ENTITIES' && cur.type === 'TEXT') {
       const mid = c.has(72);
       if (mid && (c.get(72)![0] !== 1 || c.get(73)![0] !== 2)) throw new Error('글의 맞춤이 다름');
