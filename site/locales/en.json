@@ -2427,5 +2427,18 @@
   "두 부품의 구멍에 끼운 둥근 봉이라 핀인지 축인지 모름": "round rod through holes in two parts: could be a pin or a shaft",
   "와셔(볼트 머리 쪽)": "Washers (head side)",
   "이름으로 봄": "identified by name",
-  "물린 너트 {0}": "in nut {0}"
+  "물린 너트 {0}": "in nut {0}",
+  "단면과 상세": "Sections and details",
+  "속이 안 보이는 부품에만": "Only parts with hidden inner shapes",
+  "도면에 넣을 단면의 자리로": "Use “Sections on the drawing”",
+  "막힌 구멍·단이 진 구멍·주머니·관처럼 바깥에서 깊이가 보이지 않으면 그 축을 지나는 단면도와 깊이·두께 치수를 더하고, 작은 것은 상세 그림으로 크게 그립니다. 자를 자리를 바꾸려면 단면 도구로 고른 자리를 「도면에 넣을 단면…」에 더한 뒤 여기서 고르십시오. 그 단면이 지나지 않는 부품은 저절로 고른 자리로 그립니다.": "If the depth cannot be seen from outside, as with blind or stepped holes, pockets and tubes, a section through the axis is added with depth and thickness dimensions, and small features are enlarged as details. To cut elsewhere, add a position from the section tool to “Sections on the drawing…”, then choose it here. Parts that section misses are cut automatically.",
+  "작은 구멍과 주머니는 상세 그림 {0}개로 크게 그렸습니다.": "Small holes and pockets enlarged as details: {0}.",
+  "놓을 자리가 없어 넣지 않은 단면 치수 {0}개.": "Section dimensions left out for lack of space: {0}.",
+  "단면의 윤곽에서 확인하지 못해 적지 않은 치수 {0}개.": "Dimensions left out because they could not be confirmed on the section outline: {0}.",
+  "상세 그림 {0}개는 다음 쪽에 있습니다.": "Details on the next page: {0}.",
+  "단면 {0}의 구멍: {1}.": "Holes cut by section {0}: {1}.",
+  "단면 {0}의 주머니: {1}곳.": "Pockets cut by section {0}: {1}.",
+  "단면 {0}의 막힌 빈 속: {1}곳.": "Closed cavities cut by section {0}: {1}.",
+  "단면에 들지 못한 구멍·주머니 규격 {0}종. 구멍의 깊이는 구멍 표에 있습니다.": "Hole and pocket sizes not cut by a section: {0}. Hole depths are in the hole table.",
+  "부품 {0}종에 단면도를 넣고, 바깥에서 보이지 않는 깊이와 두께를 치수로 적었습니다.": "Part types with a section view added, with dimensions for depths and thicknesses hidden from outside: {0}."
 }

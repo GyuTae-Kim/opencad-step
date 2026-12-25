@@ -10,6 +10,7 @@
 import type { SectionState } from 'opencad-viewer3d';
 import type { Bend } from './cutbend';
 import { type Half, halfFault } from './cuthalf';
+import { cutName } from './cutsheet';
 import { type Picked, pickTurns, turnsOf } from './cutturn';
 import { fieldNum, type Fmt } from './display';
 import type { StepDoc } from './doc';
@@ -25,12 +26,6 @@ import { cutPart } from './sectiondxf';
 /** 단면 하나: normal 쪽을 잘라 내고 그쪽에서 본다(장면 단위). bend가 있으면 거기서 꺾어 나란한 다음 평면으로 옮긴다. half면 반단면(578차 — 이은 단면에는 없다) */
 export type SavedCut = Pick<SectionState, 'normal' | 'offset'> & { bend?: Bend; half?: Half };
 
-const LETTERS = 'ABCDEFGHJKLMNPRTUVWY';
-/** i째(0부터) 단면의 이름: A … Y, AA, AB … */
-export function cutName(i: number): string {
-  const n = LETTERS.length;
-  return (i < n ? '' : cutName(Math.floor(i / n) - 1)) + LETTERS[i % n]!;
-}
 /** 화면에 적는 이름: A–A */
 export const cutTitle = (name: string): string => `${name}–${name}`;
 export const cutAsks = (list: readonly SavedCut[]): CutAsk[] => list.map(({ normal, offset, bend, half }, i) => ({ name: cutName(i), normal, offset, ...(bend ? { bend } : half ? { half } : {}) }));

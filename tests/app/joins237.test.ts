@@ -260,6 +260,8 @@ const JOINS: Record<string, number> = {
   // 뺌: 554차 부품표 CSV 비고 「형상이 다른 파일에 있음: 파일 이름 · 파일 이름」(파일 글 — 앞은 번역기로, 뒤는 파일 이름 그대로)
   "app/bom.ts join ' · '": 1,
   "app/bom.ts tmpl ': '": 1,
+  // 594차: 도면의 상세 그림 제목 「DETAIL C (2:1)」(영어로만 적는 도면의 글)
+  "app/closeup.ts tmpl ' ('": 1,
   // 뺌: 554차 형상이 다른 파일에 있는 부품의 파일 이름들(파일 이름 사이)과 「부품 → 파일」 화살표(언어 없는 글자)
   "app/treeview.ts piece ' → '": 1,
   "extfiles.ts join ' · '": 1,
@@ -388,7 +390,8 @@ const JOINS: Record<string, number> = {
   "app/quoteview.ts piece ' · '": 1,
   "app/quoteview.ts tmpl ' ('": 2,
   "app/setjob.ts join ' · '": 2,
-  "app/setjob.ts join ', '": 1,
+  // 594차: 단면이 지나는 구멍의 꼬리표들(A1, B2 — 기호)
+  "app/setjob.ts join ', '": 2,
   "app/setjob.ts tmpl ' ('": 2,
   "app/setjob.ts tmpl ' — '": 2,
   "app/projectrun.ts join ', '": 1,

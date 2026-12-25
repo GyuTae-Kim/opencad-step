@@ -1044,7 +1044,9 @@ async function draw231(code: string): Promise<Drawn231> {
   for (const self of ents) (self.refreshFmt as () => void)();
   const ks = installKeySnap(hv as unknown as Viewer3d, { tr: translateUi, pickThrough: () => false });
   hs.keySnap = ks;
-  const show = new Function('hoverSnapLabel', SHOW_HOVER).bind(hs, hoverSnapLabel) as () => void;
+  // 594차: 이름은 뷰어 조각에서
+  hs.ent = { hoverSnapLabel };
+  const show = new Function(SHOW_HOVER).bind(hs) as () => void;
   for (const [snap] of HOVERS) {
     // 상태마다 두 칸 한 벌(앱은 한 벌을 바꿔 쓴다 — 여섯 상태를 한 화면에 두려고)
     new Function('h', `${SNAP_MAKE}\n${HOVER_MAKE}`).call(hs, h);

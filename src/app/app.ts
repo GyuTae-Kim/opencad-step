@@ -52,7 +52,7 @@ import { Panel } from './panel';
 import { emptyReason, errorText, failReason, friendlyError, IFC_MESSAGE, ifcViewerUrl, sceneHasGeometry, sniffStep, type MeshFormat } from './protocol';
 import { RECENT_MAX_SIZE, recentFocus, recentId, RecentStore, recentTimeLabel, untilNextDay, type RecentEntry } from './recent';
 import type { SectionBar } from './sectionbar';
-import { arrowLock, circleCenters, type CurveSnap, hoverSnapLabel, isTrackDir, lockMeet, type LockName, measureSnapOptions, refinedKind, snapPair, syncMeasurePickThrough, trackMark, viewerLockHint, viewerLockName } from './snap';
+import type { CurveSnap, LockName } from './snap';
 import type { TangentLock } from './tangent';
 import type { FaceSurfaceLookup } from './facesnap';
 import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
@@ -1982,16 +1982,16 @@ export class StepApp {
     // 찍은 점의 trackFrom·trackOther·segment·face로 가른다
     // (둘째 점의 첫 점 축 방향은 결과의 directionB로도 본다 — 첫 점 축 위 나란한 자리는 그 축 방향 그대로)
     // 끌어온 점에서 모서리와 나란히·수직(코어 0.27.0 trackDirs)으로 찍은 점도 결과에는 나란함·수직만 실리므로 찍은 점의 trackFrom으로 가른다(isTrackDir)
-    const tA = m?.snapA === 'axis' ? trackMark(pts[0]) : isTrackDir(pts[0]);
-    const tB = m?.snapB === 'axis' && pts[1] ? trackMark({ ...pts[1], direction: pts[1].direction ?? m.directionB }) : isTrackDir(pts[1]);
+    const tA = m?.snapA === 'axis' ? this.ent!.trackMark(pts[0]) : this.ent!.isTrackDir(pts[0]);
+    const tB = m?.snapB === 'axis' && pts[1] ? this.ent!.trackMark({ ...pts[1], direction: pts[1].direction ?? m.directionB }) : this.ent!.isTrackDir(pts[1]);
     // 끌어온 점 안내 선이 만나는 점(코어 0.29.0 trackDirs { meets })으로 찍었으면 찍은 점의 axis·direction·trackOther·segment·face로 "… · X축 위" 같은 이름(뷰어 조각),
     // 첫 점에서 모서리에 수직인 방향 위 점(0.115.0 — 결과에는 snapB 'perpendicular'만, 찍은 점에 perpendicularDir)이면 "모서리에 수직"(116차 — 수직 발 「수직점」과 가름)
     const mA = m ? (this.guideLabelOf?.(pts[0], d.edges) ?? null) : null;
     const mB = m ? (this.guideLabelOf?.(pts[1], d.edges) ?? null) : null;
     // 잠근 선이 모서리와 만나는 점·면을 뚫는 점(0.19.0)·끌어온 점의 축과 만나는 점(0.21.0): 결과에는 잠금만 실리므로 찍은 점의 segment·face·trackOther·trackFrom으로
-    const meet = m?.lockedB ? lockMeet(pts[1]) : null;
-    const rA = refinedKind(pts[0]);
-    const rB = refinedKind(pts[1]);
+    const meet = m?.lockedB ? this.ent!.lockMeet(pts[1]) : null;
+    const rA = this.ent!.refinedKind(pts[0]);
+    const rB = this.ent!.refinedKind(pts[1]);
     d.measure = m
       ? {
           ...m,
@@ -2541,7 +2541,7 @@ export class StepApp {
     if (this.pickCb) v.onPick(this.pickCb, { throughTranslucent: on });
     // 가상 커서의 겹친 것 고르기도 같은 선택으로(62차 — 코어 0.47.0 pickCycle)
     this.keySnap?.sync();
-    syncMeasurePickThrough(v, on, () => this.syncMeasureSnap());
+    this.ent!.syncMeasurePickThrough(v, on, () => this.syncMeasureSnap());
   }
 
   /** 고른 것의 불투명도(1 또는 null = 되돌리기) */
@@ -2948,12 +2948,12 @@ export class StepApp {
       return;
     }
     let centers = this.snapCenters.get(d);
-    if (!centers) this.snapCenters.set(d, (centers = circleCenters(d.scene.meshes, d.edges)));
+    if (!centers) this.snapCenters.set(d, (centers = this.ent!.circleCenters(d.scene.meshes, d.edges)));
     // 기준 선분 거르기는 모서리 표가 있을 때만(붙잡기 선택을 다시 줄 때마다 새로 — 코어도 그때 받은 기준을 잊는다)
     const edge = d.edges && this.trackDirEdgeOf ? this.trackDirEdgeOf(d.edges) : null;
     // 접점(43차)은 접선 조각을 받은 뒤 곡선 붙잡기(curveSnapFor)와 함께 — 첫 점은 코어가 pointsFor에 넘긴다(61차 — 코어 0.38.0 pointsForFirst)
     // 코어가 미리 보기를 버린다 — 곡선 계산 조각을 받은 뒤·새 문서에서 마우스를 멈춘 채여도 스냅 이름은 코어 미리 보기 알림이 비운다(108차)
-    v.setMeasureSnap(measureSnapOptions(d.scene.meshes, d.edges, centers, this.curveSnapFor(d), translucentView(d), edge, true));
+    v.setMeasureSnap(this.ent!.measureSnapOptions(d.scene.meshes, d.edges, centers, this.curveSnapFor(d), translucentView(d), edge, true));
   }
 
   /** 문서의 곡선 붙잡기(곡선 계산 조각을 받기 전이면 null — 문서마다 한 번 만든다) */
@@ -3020,7 +3020,7 @@ export class StepApp {
     // 끌어온 점 안내 선이 만나는 점(코어 0.29.0 trackDirs { meets })이면 만난 것을 덧붙인 이름(뷰어 조각의 trackdir.ts — "… · X축 위"·"… · 모서리 위"),
     // 첫 점에서 모서리에 수직인 방향 위 점(0.115.0 perpendicularDir)이면 "모서리에 수직"(116차 — 같은 뷰어 조각 이름, Tab으로 돌린 후보도 같은 알림·같은 길)
     const h = v?.measureHoverSnap;
-    const name = v && this.doc && v.measureMode && !this.entMeasuring ? (this.guideLabelOf?.(h, this.doc.edges) ?? hoverSnapLabel(h, !!this.tangents?.locked(v))) : null;
+    const name = v && this.doc && v.measureMode && !this.entMeasuring ? (this.guideLabelOf?.(h, this.doc.edges) ?? this.ent!.hoverSnapLabel(h, !!this.tangents?.locked(v))) : null;
     // 118차: 마우스 미리 보기 Tab으로 돌린 동안(코어 0.118.0 cycle)만 이름 뒤에 차례·수 「끝점 2/4」(뷰어 조각 keysnap.ts — 가상 커서 알림과 같은 틀 'order').
     // 이름 마디는 한국어 그대로(번역층이 옮긴다)·차례 마디는 따로 넣고, 같은 글을 화면 언어로 가상 커서 알림 영역에 — Tab을 누른 때만이라 마우스 이동으로는 알리지 않는다
     const c = name && h?.cycle ? this.keySnap?.cycleLabel(name, h.cycle) : undefined;
@@ -3042,7 +3042,7 @@ export class StepApp {
   private refreshLock(): void {
     const v = this.viewer;
     const on = !!v && !!this.doc && v.measureMode && !this.entMeasuring;
-    const lock = on ? viewerLockName(v, this.tangents) : null;
+    const lock = on ? this.ent!.viewerLockName(v, this.tangents) : null;
     if (lock) this.dropLockFail();
     const can = on && !lock && v.measurePointCount === 1 && (!!v.measureHoverLock || !!this.tangents?.now(v));
     // 217차: 가상 커서를 켜고 끄면(코어 'start'·'end' 알림 → 다음 프레임) 안내도 그때 맞는 키로(켜진 동안 X·Y·Z·L — snap.ts lockHint).
@@ -3064,7 +3064,7 @@ export class StepApp {
   private measureLockHint(): string | null {
     const v = this.viewer;
     if (!v || !this.doc || !v.measureMode || this.entMeasuring) return null;
-    return viewerLockHint(v, this.touch, this.tangents, this.cursorArrows());
+    return this.ent!.viewerLockHint(v, this.touch, this.tangents, this.cursorArrows());
   }
 
   /**
@@ -3134,7 +3134,7 @@ export class StepApp {
   lockArrow(key: string, hold = false): boolean {
     const v = this.viewer;
     if (!v?.measureMode || this.entMeasuring) return false;
-    const want = arrowLock(key, v.measurePointCount, v.measureInferenceLock);
+    const want = this.ent!.arrowLock(key, v.measurePointCount, v.measureInferenceLock);
     if (want === null || hold) return want !== null;
     if (want === false) this.unlockMeasure(v);
     else if (want === true) {
@@ -4747,7 +4747,7 @@ export class StepApp {
     }
     const sel = d ? this.selectionText(d) : [];
     const detail = d && sel.length ? this.selectionDetail(d) : [];
-    const sp = d?.measure ? snapPair(d.measure) : null;
+    const sp = d?.measure ? this.ent!.snapPair(d.measure) : null;
     // 측정 방향 잠금 안내는 따로 둔다(번역이 안내 글을 한 덩어리로 찾게)
     const lock = this.measureLockHint();
     this.statusSel.replaceChildren(
@@ -4823,7 +4823,7 @@ export class StepApp {
         const m = E.measureLines(d.measure, fm);
         t.append(h('b', { class: 'mb-value' }, m.value), h('span', { class: 'mb-sub' }, m.axes));
         // 붙잡은 종류(끝점·가운데 점·중심 — 이름마다 따로 번역되게 조각으로)
-        const sp = snapPair(d.measure);
+        const sp = this.ent!.snapPair(d.measure);
         if (sp) t.append(h('span', { class: 'mb-sub mb-snap' }, h('span', {}, sp[0]), ' → ', h('span', {}, sp[1])));
       } else t.append(h('span', { class: 'mb-hint' }, E.measureHint(v.measurePointCount, false, this.touch)));
       // 방향 잠금: 안내는 따로(키보드 기기는 Shift·화살표, 잠갔으면 잠근 방향), 단추는 끝점을 잡는 동안과 잠갔을 때
@@ -4965,7 +4965,7 @@ export class StepApp {
         const st = this.viewer?.section;
         return st ? { axis: st.axis, t: st.t, position: st.position, flip: st.flip } : null;
       })(),
-      measureLock: this.viewer?.measureMode ? viewerLockName(this.viewer, this.tangents) : null,
+      measureLock: this.viewer?.measureMode ? this.ent!.viewerLockName(this.viewer, this.tangents) : null,
       props: d ? { state: d.props.state, done: d.props.done, total: d.props.total, ms: d.props.ms } : null,
     };
   }

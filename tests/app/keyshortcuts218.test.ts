@@ -313,7 +313,7 @@ describe('(ㄴ) 커서가 꺼져 있고 마우스가 3D 보기 밖일 때(218차
     };
     expect(method('cursorArrows(): boolean {')).toContain("return !!v && arrowOwner(!!v.keyboardCursor, this.pointerIn || document.activeElement !== v.canvas) === 'core';");
     expect(method('private refreshLock(): void {')).toContain('const key = on ? `${lock}|${v.measurePointCount}|${can}|${this.cursorArrows()}` : \'\';');
-    expect(method('private measureLockHint(): string | null {')).toContain('return viewerLockHint(v, this.touch, this.tangents, this.cursorArrows());');
+    expect(method('private measureLockHint(): string | null {')).toContain('return this.ent!.viewerLockHint(v, this.touch, this.tangents, this.cursorArrows());');
     const between = (a: string, b: string): string => {
       const i = app.indexOf(a);
       expect(i, a).toBeGreaterThan(0);

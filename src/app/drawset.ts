@@ -32,7 +32,7 @@ export interface SetHost {
 }
 
 /** 이 창에서 기억하는 것 */
-const memory: SetOptions = { how: 'third', file: 'pdf', paper: '', flat: true, all: true };
+const memory: SetOptions = { how: 'third', file: 'pdf', paper: '', flat: true, inside: 'auto', all: true };
 /** 한 번에 그리는 줄의 수(나머지는 「N줄 더 보기」) */
 const ROWS = 200;
 
@@ -116,6 +116,8 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
 
   const bare = all.length - can.length;
   const kField = `판금 부품이면 전개도를 이어서 넣습니다. K 값(지금 ${host.fmt.num(press.k, 4)})과 직접 넣은 길이는 「판금 전개도…」의 것을 씁니다.`;
+  /** 기억한 「도면에 넣을 단면의 자리로」는 그 목록이 있는 문서에서만 */
+  const sections = (): 'auto' | 'list' | 'off' => (memory.inside === 'list' && !d.cuts?.length ? 'auto' : (memory.inside ?? 'auto'));
   const sync = (): void => void (paperRow.hidden = memory.file === 'dxf');
   const paperRow = selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, name, w, h: t }): [string, string] => [key, `${name} ${w > t ? '가로' : '세로'}`])], memory.paper, (v) => (memory.paper = v), '자동은 부품마다 A4나 A3에서 고릅니다. 축척은 부품마다 용지에 들어가는 가장 큰 표준 축척입니다.');
   const form = h(
@@ -131,6 +133,13 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
     }),
     selectRow('그림 놓기', [['third', '제3각법(한국·미국·일본)'], ['first', '제1각법(유럽·중국)']], memory.how, (v) => (memory.how = v as SetOptions['how'])),
     paperRow,
+    selectRow(
+      '단면과 상세',
+      [['auto', '속이 안 보이는 부품에만'], ...(d.cuts?.length ? [['list', '도면에 넣을 단면의 자리로'] as [string, string]] : []), ['off', '넣지 않기']],
+      sections(),
+      (v) => (memory.inside = v as SetOptions['inside']),
+      '막힌 구멍·단이 진 구멍·주머니·관처럼 바깥에서 깊이가 보이지 않으면 그 축을 지나는 단면도와 깊이·두께 치수를 더하고, 작은 것은 상세 그림으로 크게 그립니다. 자를 자리를 바꾸려면 단면 도구로 고른 자리를 「도면에 넣을 단면…」에 더한 뒤 여기서 고르십시오. 그 단면이 지나지 않는 부품은 저절로 고른 자리로 그립니다.',
+    ),
     selectRow('판금 전개도', [['on', '넣기'], ['off', '넣지 않기']], memory.flat ? 'on' : 'off', (v) => (memory.flat = v === 'on'), kField),
     selectRow('부품표에 적을 것', [['all', '조립의 모든 부품'], ['on', '켠 부품만']], memory.all ? 'all' : 'on', (v) => (memory.all = v === 'all'), '모든 부품을 적으면 도면을 끈 부품도 개수와 함께 표에 남습니다.'),
     wrong,
@@ -165,7 +174,7 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
     const total = can.filter((k) => k.on).length;
     [form.hidden, work.hidden, wrong.hidden, halt.disabled] = [true, false, true, false];
     halt.focus({ preventScroll: true });
-    const mine = (job = makeSet(d, host.fmt, all, { ...memory }, host.surfacesOf(d), (done, fraction, left) => {
+    const mine = (job = makeSet(d, host.fmt, all, { ...memory, inside: sections() }, host.surfacesOf(d), (done, fraction, left) => {
       bar.value = fraction;
       now.replaceChildren(`${fmtCount(done)} / ${fmtCount(total)}`, ...(left === null ? [] : [' · ', h('span', {}, '남은 시간'), ' ', h('span', {}, lasting(left))]));
     }));

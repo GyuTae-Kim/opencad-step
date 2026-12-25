@@ -135,6 +135,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/facediff.ts', 'const o = side.solids[i]!.mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 567차 달라진 면)'],
   ['src/facediff.ts', 'const g = faceGroup(job, x.faces, f, x.mesh.origin ?? [0, 0, 0], x.k * side.mm, side.mm);', '그물 그리기 원점(셈 값 — 567차 달라진 면)'],
   ['src/app/compareview.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 567차 달라진 면의 덧그림)'],
+  ['src/app/inside.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 594차 속에 있는 것을 도면의 자리로)'],
   ['src/app/holetable.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 564차 구멍 자리를 형상 좌표로)'],
   ['src/app/interference.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/interference.ts', 'const o = w.mesh!.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 546차 면 표의 원점을 세계 좌표로)'],

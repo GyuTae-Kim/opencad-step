@@ -450,6 +450,7 @@
   "tests/i18n.test.ts": 1681,
   "tests/idlewait.test.ts": 10,
   "tests/import-fixes.test.ts": 102,
+  "tests/inside594.test.ts": 2300,
   "tests/isolation351.test.ts": 25,
   "tests/lemon361.test.ts": 980,
   "tests/manyholes577.test.ts": 700,

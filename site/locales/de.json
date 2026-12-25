@@ -2427,5 +2427,18 @@
   "두 부품의 구멍에 끼운 둥근 봉이라 핀인지 축인지 모름": "Rundstab in Bohrungen zweier Teile: Stift oder Welle",
   "와셔(볼트 머리 쪽)": "Scheiben (Kopfseite)",
   "이름으로 봄": "anhand des Namens erkannt",
-  "물린 너트 {0}": "in Mutter {0}"
+  "물린 너트 {0}": "in Mutter {0}",
+  "단면과 상세": "Schnitte und Einzelheiten",
+  "속이 안 보이는 부품에만": "Nur Teile mit verdeckten Innenformen",
+  "도면에 넣을 단면의 자리로": "Wie „Schnitte in der Zeichnung“",
+  "막힌 구멍·단이 진 구멍·주머니·관처럼 바깥에서 깊이가 보이지 않으면 그 축을 지나는 단면도와 깊이·두께 치수를 더하고, 작은 것은 상세 그림으로 크게 그립니다. 자를 자리를 바꾸려면 단면 도구로 고른 자리를 「도면에 넣을 단면…」에 더한 뒤 여기서 고르십시오. 그 단면이 지나지 않는 부품은 저절로 고른 자리로 그립니다.": "Ist die Tiefe von außen nicht zu sehen (Sacklöcher, abgesetzte Bohrungen, Taschen, Rohre), kommt ein Schnitt durch die Achse mit Tiefen- und Dickenmaßen hinzu; Kleines wird als Einzelheit vergrößert. Für eine andere Lage fügen Sie eine Schnittlage unter „Schnitte in der Zeichnung…“ hinzu und wählen sie hier. Teile, die dieser Schnitt nicht trifft, werden automatisch geschnitten.",
+  "작은 구멍과 주머니는 상세 그림 {0}개로 크게 그렸습니다.": "Kleine Bohrungen und Taschen als Einzelheit vergrößert: {0}.",
+  "놓을 자리가 없어 넣지 않은 단면 치수 {0}개.": "Aus Platzgründen ausgelassene Schnittmaße: {0}.",
+  "단면의 윤곽에서 확인하지 못해 적지 않은 치수 {0}개.": "Ausgelassene Maße, die am Schnittumriss nicht bestätigt werden konnten: {0}.",
+  "상세 그림 {0}개는 다음 쪽에 있습니다.": "Einzelheiten auf der nächsten Seite: {0}.",
+  "단면 {0}의 구멍: {1}.": "Vom Schnitt {0} getroffene Bohrungen: {1}.",
+  "단면 {0}의 주머니: {1}곳.": "Vom Schnitt {0} getroffene Taschen: {1}.",
+  "단면 {0}의 막힌 빈 속: {1}곳.": "Vom Schnitt {0} getroffene geschlossene Hohlräume: {1}.",
+  "단면에 들지 못한 구멍·주머니 규격 {0}종. 구멍의 깊이는 구멍 표에 있습니다.": "Bohrungs- und Taschengrößen ohne Schnitt: {0}. Bohrungstiefen stehen in der Bohrungstabelle.",
+  "부품 {0}종에 단면도를 넣고, 바깥에서 보이지 않는 깊이와 두께를 치수로 적었습니다.": "Teilearten mit Schnittansicht und Maßen für von außen nicht sichtbare Tiefen und Dicken: {0}."
 }

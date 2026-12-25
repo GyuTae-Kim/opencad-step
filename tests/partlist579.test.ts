@@ -35,10 +35,18 @@ describe('579차 부품표', () => {
     expect(save(box, one, undefined, alone).text).toBe(save(box, { ...one, parts: undefined }, undefined, alone).text);
   });
 
-  it('PDF: 표가 그림 곁에 들지 않으면 다음 쪽에, 부품표와 구멍 표가 함께 가면 한 쪽에 적는다', () => {
-    const r = savePdf(box, what(box, { how: 'first' }), { paper: 'A4' });
+  it('PDF: 표는 그림 곁이나 사이의 빈 네모에(594차), 들지 않으면 다음 쪽에. 부품표와 구멍 표가 함께 가면 한 쪽에 적는다', () => {
+    const near = savePdf(box, what(box, { how: 'first' }), { paper: 'A4' });
+    expect([near.sheet!.later, near.pdf.pages.length, near.sheet!.scale]).toEqual([undefined, 1, 1]);
+    expect(texts(near.pdf.pages[0]!)).toEqual(expect.arrayContaining(['Parts list', '* Not visible in these views', '6*', 'Pin', 'Hole table (mm)']));
+    // 구멍 열일곱이 모두 다른 두꺼운 판과, 이름이 두 줄인 부품 넷
+    const full = assemble([
+      { name: 'Plate', lumps: [{ box: [0, 0, 150, 60], z: [0, 50], holes: Array.from({ length: 17 }, (_, i) => [8 + 8.375 * i, i % 2 ? 48 : 12, 1 + i / 8] as [number, number, number]) }], at: [[[0, 0, 0]]] },
+      ...Array.from({ length: 4 }, (_, i): Item => ({ name: `Block number ${i + 1}, painted grey on the outside only`, lumps: [{ box: [0, 0, 6, 6], z: [0, 3 + i / 4] }], at: [[[5 + 33.5 * i, 27, 50]]] })),
+    ]);
+    const r = savePdf(full, what(full, { how: 'first' }), { paper: 'A4' });
     expect([r.sheet!.later, r.pdf.pages.length]).toEqual([['parts', 'holes'], 2]);
-    expect(texts(r.pdf.pages[1]!)).toEqual(expect.arrayContaining(['Parts list', '* Not visible in these views', '6*', 'Pin', 'Hole table (mm)']));
+    expect(texts(r.pdf.pages[1]!)).toEqual(expect.arrayContaining(['Parts list', 'Plate', 'Hole table (mm)']));
     // 번호와 채운 점은 그림이 있는 쪽에
     expect(texts(r.pdf.pages[0]!)).toEqual(expect.arrayContaining(['1', '2', '3', '4', '5']));
     expect(split(r.pdf.pages[0]!)[1].filter((m) => !isText(m) && m.fill).some((m) => !isText(m) && m.at.length === 5 && m.at.every((x) => x.length >= 24))).toBe(true);

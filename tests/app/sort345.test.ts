@@ -40,6 +40,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/curvesnap.ts': 3,
   // 574차: 한 장에 넣은 단면도 — 자르는 선의 이름을 놓는 차례 · 겹친 토막을 앞에서부터 잇는 차례(내부 — 수)
   'src/app/cutsheet.ts': 2,
+  // 594차: 단면 치수 — 윤곽을 만난 거리, 벽 · 바닥의 구간들, 가장 긴 벽(내부 — 수)
+  'src/app/cutdims.ts': 6,
   // 575차: 꺾인 단면 — 부품 차례, 꺾은 자리에 닿은 끝과 거기 놓인 윤곽 · 중심선을 자리 차례로(내부 — 수). 꺾는 자리 고르기의 자리들과 평면의 차례(수 — 목록에는 구간 차례로 보인다)
   'src/app/cutbend.ts': 6,
   'src/app/cutturn.ts': 2,
@@ -66,6 +68,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/holesheet.ts': 4,
   // 576차: 피치원의 지름 치수 — 원 위의 구멍을 각 차례로 · 글자리를 싼 것부터, 도면의 피치원을 작은 것부터(내부 — 수)
   'src/app/pitchdims.ts': 2,
+  // 594차: 저절로 넣는 단면 — 바닥의 큰 삼각형, 새 규격이 많은 평면, 꺾은 구간의 차례, 가장 굵은 축(내부 — 수)
+  'src/app/inside.ts': 6,
   'src/app/projectdxf.ts': 1,
   'src/app/interference.ts': 5,
   'src/app/outline.ts': 1,

@@ -285,7 +285,7 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
     put(1, d.text.replace('Ø', '\\U+2205'));
     put(7, 'Standard');
     if (d.upright) xyz(11, [0, 1]);
-    else if (d.turn !== undefined) xyz(11, [Math.cos(d.turn), Math.sin(d.turn)]);
+    else if ((d.turn ?? d.tilt) !== undefined) xyz(11, [Math.cos((d.turn ?? d.tilt)!), Math.sin((d.turn ?? d.tilt)!)]);
     item('ENDBLK', 'AcDbBlockEnd', false);
   }
 
@@ -367,7 +367,9 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       const round = d.turn !== undefined;
       put(70, round ? 163 : 32);
       put(71, 5);
-      real(42, d.value);
+      // 상세 그림의 길이는 배율만큼 크게 그린 것이다: 잰 값에 곱할 배율을 이 치수에만 달리 준다(아래 DSTYLE 144)
+      if (!d.zoom) real(42, d.value);
+      if (d.tilt !== undefined && d.text.startsWith('Ø')) put(1, '%%c<>');
       put(3, DIM_STYLE);
       if (round) {
         // 10은 글에서 먼 쪽, 15는 가까운 쪽의 원 위 점. 40은 원 밖으로 늘인 길이
@@ -379,8 +381,16 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       put(100, 'AcDbAlignedDimension');
       xyz(13, d.a);
       xyz(14, d.b);
-      real(50, d.upright ? 90 : 0);
+      real(50, d.tilt === undefined ? (d.upright ? 90 : 0) : (d.tilt * 180) / Math.PI);
       put(100, 'AcDbRotatedDimension');
+      if (d.zoom) {
+        put(1001, 'ACAD');
+        put(1000, 'DSTYLE');
+        put(1002, '{');
+        put(1070, 144);
+        real(1040, 1 / d.zoom);
+        put(1002, '}');
+      }
     });
   });
   /** 빗금 하나(HATCH): 경계는 원호를 볼록으로 적은 닫힌 꺾은선들, 무늬는 CAD 기본 무늬 파일의 ANSI31(45° 선, 간격 3.175 mm · 0.125 in)을 돌리고 늘린 것. 안팎은 짝홀(75 = 0) */

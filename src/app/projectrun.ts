@@ -26,7 +26,7 @@ import { spelled, stepWords } from './stepsay';
 import type { Bough } from './unmake';
 
 /** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면, 그림들과 한 장에 넣을 단면들(cuts), PDF면 용지와 축척(sheet), 부품 번호와 부품표를 넣는지(parts — bom.ts partAsk, 579차), 분해 보기로 벌린 자리 그대로 그리면 그물마다 옮긴 거리(apart, 580차 — how는 view), 조립 차례를 한 단계씩 그리는지(steps, 584차 — how는 view이고 sheet · parts가 있다) */
-export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'cuts' | 'sheet'> & { holes?: DisplaySettings; parts?: PartAsk; steps?: boolean; hand?: readonly HandStep[]; apart?: ReadonlyMap<string, readonly [number, number, number]> };
+export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'cuts' | 'inside' | 'sheet'> & { holes?: DisplaySettings; parts?: PartAsk; steps?: boolean; hand?: readonly HandStep[]; apart?: ReadonlyMap<string, readonly [number, number, number]> };
 
 /** 이보다(ms) 오래 걸리면 알림을 띄운다 */
 const SOON = 400;
