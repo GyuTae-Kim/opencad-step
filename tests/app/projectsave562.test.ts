@@ -229,10 +229,10 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     await settle();
     expect(document.querySelector('.menu')!.getAttribute('aria-label')).toBe('투영도 DXF로 저장');
-    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '구멍 표·꼬리표 넣기', '부품 번호·부품표 넣기', '도면에 넣을 단면…', '지금 보는 방향', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
-    // 처음에는 켜져 있다. 끄면 메뉴가 그 자리에 다시 열리고 초점도 그 항목이다. 켜 둔 단면이 없어 단면도는 흐리다
+    expect(items().map(name)).toEqual(['중심선·전체 치수 넣기', '구멍 표·꼬리표 넣기', '부품 번호·부품표 넣기', '도면에 넣을 단면…', '지금 보는 방향', '지금 보는 방향 — 분해한 자리로', '앞·위·오른쪽 — 제3각법', '앞·위·오른쪽 — 제1각법', '켜 둔 단면의 단면도']);
+    // 처음에는 켜져 있다. 끄면 메뉴가 그 자리에 다시 열리고 초점도 그 항목이다. 켜 둔 단면과 벌린 부품이 없어 단면도와 분해도(580차)는 흐리다
     const state = () => items().map((b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.disabled, b === document.activeElement]);
-    const rest = [...Array.from({ length: 4 }, () => ['menuitem', null, false, false]), ['menuitem', null, true, false]];
+    const rest = [false, false, true, false, false, true].map((off) => ['menuitem', null, off, false]);
     const flip = (on: [boolean, boolean, boolean], focus: 0 | 1 | 2) => [...on.map((v, i) => ['menuitemcheckbox', String(v), false, i === focus]), ...rest];
     expect(state()).toEqual(flip([true, true, true], 0));
     items()[1]!.click();
@@ -342,6 +342,54 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     expect(texts().at(-1)).toContain('크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.');
     await run(() => pick('제1각법'));
     expect(texts().at(-1)).toContain('제1각법');
+  });
+
+  it('580차: 벌린 자리 그대로 지금 보는 방향을 DXF와 PDF로 저장한다. 자리는 누른 때의 것이고, 분해를 끄면 고를 수 없다', async () => {
+    const n = drawn;
+    app.setExplode(0);
+    await app.saveProjection('apart');
+    expect(drawn).toBe(n);
+    app.setExplode(1);
+    await settle();
+    void app.viewerRef!.setView('front', false);
+    // 누른 뒤에 접어도 누른 때의 자리로 그린다
+    await run(() => {
+      const p = app.saveProjection('apart');
+      app.setExplode(0);
+      return p;
+    });
+    expect(saves.at(-1)).toBe('a-exploded.dxf');
+    expect(texts().at(-1)).toMatch(/분해도를 DXF로 저장했습니다: 부품 3개 · 보이는 선 \d+개 · 크기 .*\. 분해 보기로 벌린 자리 그대로 그렸습니다\./);
+    expect(texts().at(-1)).not.toContain('원래 조립 자리로');
+    const { dxf } = await file();
+    expect(dxf.layers).toEqual(['0', 'VISIBLE', 'TANGENT', 'EXPLODE_LINES']);
+    // 병은 조립의 가운데에서 오른쪽으로 벌어진다: 판의 왼쪽 끝에서 병의 오른쪽 끝까지가 조립했을 때의 80보다 넓다
+    const xs = dxf.entities.filter((e) => e.type === 'LINE').flatMap((e) => e.at.map((p) => p[0]));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(110);
+    const show = async (): Promise<HTMLSelectElement[]> => {
+      await app.showPdfDialog();
+      await settle();
+      return [...document.querySelectorAll<HTMLSelectElement>('dialog.dlg .dlg-row select')];
+    };
+    app.setExplode(1);
+    await settle();
+    const rows = await show();
+    expect([...rows[0]!.options].map((o) => o.value)).toEqual(['third', 'first', 'view', 'apart']);
+    const seen = (): number => rows.filter((r) => !r.closest('[hidden]')).length;
+    const all = seen();
+    rows[0]!.value = 'apart';
+    rows[0]!.dispatchEvent(new Event('change'));
+    // 넣지 않는 것을 고르는 두 줄은 감춘다
+    expect(seen()).toBe(all - 2);
+    await run(() => document.querySelector<HTMLButtonElement>('dialog.dlg .dlg-actions button')!.click());
+    expect([saves.at(-1), texts().at(-1)!.includes('분해도를 PDF로 저장했습니다: 용지 ')]).toEqual(['a-exploded.pdf', true]);
+    app.setExplode(0);
+    await settle();
+    const [how] = await show();
+    expect([how!.value, how!.options.length]).toEqual(['view', 3]);
+    how!.value = 'third';
+    how!.dispatchEvent(new Event('change'));
+    document.querySelector<HTMLButtonElement>('dialog.dlg .dlg-close')!.click();
   });
 
   it('564차: 정면으로 보이는 구멍에 속성 탭의 표와 같은 꼬리표를 붙이고 표를 더한다. 끄면 넣지 않는다. 알림은 문장마다 한 줄이다', async () => {
@@ -522,14 +570,17 @@ describe('562차 실제 앱: 투영도 DXF', () => {
       await run(() => app.saveProjection('view'));
       expect(texts().at(-1)).toContain('파일로 내보내지 못했습니다: 검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)');
       answer = 'gone';
-      await run(() => app.saveProjection('view'));
+      // 580차: 벌린 자리로 누른 것은, 접은 뒤에 다시 시도해도 누른 때의 자리다
+      app.setExplode(1);
+      await run(() => app.saveProjection('apart'));
+      app.setExplode(0);
       expect(texts().at(-1)).toContain('투영도 기능을 받지 못했습니다.');
       expect(saves).toHaveLength(n);
       answer = 'now';
       const again = toasts().at(-1)!.querySelector<HTMLButtonElement>('.toast-act')!;
       expect(again.textContent).toBe('다시 시도');
       await run(() => again.click());
-      expect(saves.slice(n)).toEqual(['a-view.dxf']);
+      expect(saves.slice(n)).toEqual(['a-exploded.dxf']);
     } finally {
       quiet.mockRestore();
       answer = 'now';
@@ -547,7 +598,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     anchor().click();
     items().find((b) => name(b) === '투영도 DXF로 저장…')!.click();
     list.push('투영도 DXF로 저장', ...items().flatMap((b) => [name(b), b.title]));
-    expect(list).toHaveLength(27);
+    expect(list).toHaveLength(29);
     list.push(
       '단면도를 DXF로 저장했습니다: 자른 부품 2개 · 자른 윤곽 3개 · 구멍 1개 · 뒤에 보이는 선 12개 · 크기 100 × 60 mm.', '중심선 7개와 전체 치수 6개를 넣었습니다.',
       '전체 치수 2개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.', '그림의 가로·세로가 축과 나란하지 않아 전체 치수는 부품이 아니라 이 그림의 크기입니다.',
@@ -562,12 +613,16 @@ describe('562차 실제 앱: 투영도 DXF', () => {
       '부품표의 개수는 그린 부품만 센 8개입니다. 부품표 CSV는 10개입니다.', '제품 구조에 이어지지 않은 형상 3개는 부품표에 넣지 않았습니다.', '부품표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 2쪽).',
       '부품 종류가 많아 부품 번호의 글자 높이를 1.25 mm로 줄였습니다. 더 큰 용지를 고르면 커집니다.', '구멍이 너무 촘촘해 꼬리표 2,300개는 지시선이 다른 구멍을 지납니다. 지시선 끝의 화살촉이 제 구멍을 가리킵니다.', '부피를 구하는 중입니다 — 끝나면 투영도를 저장합니다.',
       '부품 종류마다 번호 하나를 가장 넓게 보이는 그림에 지시선으로 가리키고, 번호·이름·개수를 표에 적습니다. 번호는 부품표 CSV와 같습니다. 그린 부품이 하나뿐이면 넣지 않습니다.',
+      // 580차: 분해도
+      '분해도를 DXF로 저장했습니다: 부품 10개 · 보이는 선 60개 · 크기 100 × 60 mm.', '분해도를 PDF로 저장했습니다: 용지 A3(420 × 297 mm) · 축척 1:2 · 부품 10개.',
+      '분해 보기로 벌린 자리 그대로 그렸습니다. 부품 사이의 거리가 조립한 치수가 아니므로 전체 치수·중심선·구멍 표·단면도는 넣지 않았고, 숨은 선도 뺐습니다.', '벌린 부품을 제자리와 가는 일점쇄선 5개로 이었습니다.',
+      '서로 붙어 읽히지 않는 일점쇄선 20개는 넣지 않았습니다. 더 큰 용지나 축척을 고르면 더 들어가고, DXF에는 모두 담습니다.', '가려서 보이지 않는 부품 2종은 부품표에만 적고 *를 붙였습니다. 분해 정도나 보는 방향을 바꿔 보이게 하면 번호가 놓입니다.',
     );
     for (const lang of ['en', 'de', 'ja', 'zh-CN']) for (const t of list) expect.soft(translate(t, lang), `${lang}: ${t}`).not.toMatch(/[가-힣]/);
     expect(translate(list[0]!, 'en')).toBe('Projection saved as DXF. Parts: 2 · visible lines: 30 · hidden lines: 4 · size 100 × 60 mm.');
-    expect(translate(list[27]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
-    expect(translate(list[28]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
-    expect(translate(list[37]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
+    expect(translate(list[29]!, 'en')).toBe('Section view saved as DXF. Cut parts: 2 · cut outlines: 3 · holes: 1 · visible lines behind the cut: 12 · size 100 × 60 mm.');
+    expect(translate(list[30]!, 'en')).toBe('Center lines added: 7 · overall dimensions: 6.');
+    expect(translate(list[39]!, 'en')).toBe('Projection saved as PDF: paper A3 (420 × 297 mm) · scale 1:2 · parts: 3.');
     expect(translate('A0 세로', 'de')).toBe('A0 Hochformat');
   });
 

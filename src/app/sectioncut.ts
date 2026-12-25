@@ -44,8 +44,8 @@ export interface Cut extends Outline {
   /** rough · sag를 3차 스플라인으로 맞춘 것과 꺾은선으로 나눈 것 */
   fair: Fits;
   bent: Fits;
-  /** 잘린 부품 수 */
-  parts: number;
+  /** 잘린 몸체들(준 부품들 가운데 몇 번째) */
+  parts: number[];
 }
 /** 식 그대로 적지 못하고 맞춰 적은 곡선 수와 곡선과의 가장 큰 차이 */
 export interface Fits {
@@ -1287,7 +1287,7 @@ export function sectionOutline(parts: readonly CutPart[], plane: { normal: reado
     bent,
     gap: bodies.reduce((v, x) => Math.max(v, x.gap), 0),
     open: loops.filter((x) => x.open).length,
-    parts: bodies.length,
+    parts: bodies.map((x) => x.part),
   };
 }
 

@@ -244,7 +244,9 @@ const ROWS: Row[] = [
       ['src/app/cutlist.ts', /const show = \{ label: '목록 보기', run: \(\) => void \(host\.doc === d && openCuts\(host, d\)\) \};/],
       ['src/app/cutlist.ts', /'info', 9000, show\);/],
       ['src/app/cutlist.ts', /'info', 6000, show\);/],
-      [APP, /run: \(\) => void this\.showCuts\(\) \}/],
+      // 580차: 메뉴의 항목들은 projectmenu.ts로 옮겼다
+      [APP, /this\.ent!\.projectItems\([^;]*\(\) => void this\.showCuts\(\),\s*\);/],
+      ['src/app/projectmenu.ts', /`도면에 넣을 단면 \$\{fmtCount\(cuts\)\}개…` : '도면에 넣을 단면…'.*run: list \}/],
     ],
   },
   {

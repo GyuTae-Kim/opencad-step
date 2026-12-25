@@ -63,6 +63,8 @@ export interface Front {
   slice(part: number): { p: P2; clear: number }[];
   /** 부품이 차지하는 상자(단면도는 잘려 나간 것까지) */
   reach(part: number): [number, number, number, number] | null;
+  /** 세계의 두 점을 잇는 곧은 선에서 부품에 가리지 않은 토막들(580차 — 분해도의 따라간 선). 그려진 보이는 선 위에 놓인 데도 뺀다 */
+  open(from: readonly number[], to: readonly number[]): [P2, P2][];
 }
 
 const TURN = 2 * Math.PI;
@@ -984,7 +986,9 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     const s = surfOf(x, f);
     if (!s) return m;
     const g = s.at(p).g;
-    return dot(g, m) < 0 ? [-g[0], -g[1], -g[2]] : g;
+    // 580차: 어느 쪽이 바깥인지는 삼각형이 있는 자리에서 본다. 둥근 모서리에서는 p가 그 삼각형에서 72° 떨어져 있어, 관이 굵어 삼각형이 옆으로 기운 원환에서는 두 면의 답이 갈려 매끈한 이음선이 뾰족한 모서리가 됐다
+    const o = s.free ? g : s.at(lerp(lerp(a, corner(x, t * 3 + 1), 0.5), corner(x, t * 3 + 2), 1 / 3)).g;
+    return dot(o, m) < 0 ? [-g[0], -g[1], -g[2]] : g;
   };
   /** 양쪽 면이 같은 곡면을 나눠 적은 것인지(평면은 빼고) */
   const oneSurface = (p: Surf | null, q: Surf | null): boolean => {
@@ -2075,7 +2079,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
         if (mine === undefined) return false;
         // 파일의 반올림만큼 옆도 그 부품이어야 한다: 반지름이 같은 구멍들의 테두리에서는 아래 판이 실금처럼 비친다
         return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([u, v]) => alone(x - ox + 2 * tol * u!, y - oy + 2 * tol * v!, mine, z));
-      },      slice(part) {
+      },
+      slice(part) {
         const out: { p: P2; clear: number }[] = [];
         const own = cut?.bodies.findIndex((b) => b.part === part) ?? -1;
         if (own < 0) return out;
@@ -2101,6 +2106,87 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
           }
         }
         return b;
+      },
+      open(from, to) {
+        const [p, q] = [from, to].map((v) => sub(eye(v), ref!)) as [V3, V3];
+        const l = d2(p, q);
+        if (l <= 4 * tol) return [];
+        const at = (t: number): V3 => lerp(p, q, t);
+        const way: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+        /** 직선에서 벗어난 거리와, 직선 위의 자리(0 ~ 1) */
+        const off = (r: readonly number[]): number => (r[0]! - p[0]) * way[1] - (r[1]! - p[1]) * way[0];
+        const spot = (r: readonly number[]): number => ((r[0]! - p[0]) * way[0] + (r[1]! - p[1]) * way[1]) / l;
+        const cuts = [0, 1];
+        const add = (t: number): void => {
+          if (t > 0 && t < 1) cuts.push(t);
+        };
+        const n = Math.min(200, Math.ceil(l / step));
+        for (let i = 0; i < n; i++) {
+          const [u, v] = [i / n, (i + 1) / n];
+          const [a, b] = [at(u), at(v)];
+          const box = [Math.min(a[0], b[0]) - tol, Math.min(a[1], b[1]) - tol, Math.max(a[0], b[0]) + tol, Math.max(a[1], b[1]) + tol] as const;
+          // 그려진 선을 건너는 데와, 그 위에서 끝나는 선
+          lines.query(...box, -1, (k) => {
+            const o = kept[cTrack[k]!]!;
+            const f = (w: number): number => off(o.at(w));
+            const ws = [0, 1, 2, 3, 4].map((j) => cFrom[k]! + ((cTo[k]! - cFrom[k]!) * j) / 4);
+            for (let j = 1; j < 5; j++) if (f(ws[j - 1]!) * f(ws[j]!) < 0) add(spot(o.at(root(f, ws[j - 1]!, ws[j]!, 40))));
+            for (const w of [ws[0]!, ws[4]!]) if (Math.abs(f(w)) <= tol) add(spot(o.at(w)));
+          });
+          // 면을 뚫는 데
+          const [zl, zh] = [Math.min(a[2], b[2]) - tol, Math.max(a[2], b[2]) + tol];
+          tris.query(...box, zl, (k) => {
+            if (low[k]! > zh) return;
+            const x = bodies[triBody[k]!]!;
+            const c = corner(x, triAt[k]! * 3);
+            const m = unit(cross(sub(corner(x, triAt[k]! * 3 + 1), c), sub(corner(x, triAt[k]! * 3 + 2), c)));
+            const s = surfOf(x, x.sh.faceOf[triAt[k]!]!);
+            const f = (t: number): number => (s && !s.free ? s.at(at(t)).d : dot(sub(at(t), c), m));
+            for (let j = 0; j < 4; j++) {
+              const [s0, s1] = [u + ((v - u) * j) / 4, u + ((v - u) * (j + 1)) / 4];
+              if (f(s0) * f(s1) < 0) add(root(f, s0, s1, 48));
+            }
+          });
+        }
+        const list = Float64Array.from(cuts).sort((a, b) => a - b);
+        const see = (t: number): boolean => {
+          const r = at(t);
+          if (hidden(r, [], 0)) return false;
+          return !lines.query(r[0], r[1], r[0], r[1], -1, (k) => {
+            const j = cTrack[k]!;
+            const w = nearest(kept[j]!, r, (cFrom[k]! + cTo[k]!) / 2);
+            if (w === null || stateAt(j, w) !== VISIBLE) return false;
+            const d = kept[j]!.d(w);
+            return Math.abs(d[0] * way[1] - d[1] * way[0]) <= 0.02 * Math.hypot(d[0], d[1]);
+          });
+        };
+        const out: [number, number][] = [];
+        const put = (s: number, t: number): void => {
+          const last = out[out.length - 1];
+          if (last && (s - last[1]) * l <= 2 * tol) last[1] = t;
+          else out.push([s, t]);
+        };
+        for (let i = 1; i < list.length; i++) {
+          const [a, b] = [list[i - 1]!, list[i]!];
+          if ((b - a) * l <= tol) continue;
+          const spots = [0.13, 0.5, 0.87].map((w) => a + (b - a) * w);
+          const got = spots.map(see);
+          let from = a;
+          // 셋이 다르면 놓친 만남이 있는 것이다
+          for (let k = 1; k < 3; k++) {
+            if (got[k] === got[k - 1]) continue;
+            let [s, t] = [spots[k - 1]!, spots[k]!];
+            while ((t - s) * l > tol) {
+              const m = (s + t) / 2;
+              if (see(m) === got[k - 1]) s = m;
+              else t = m;
+            }
+            if (got[k - 1]) put(from, (s + t) / 2);
+            from = (s + t) / 2;
+          }
+          if (got[2]) put(from, b);
+        }
+        return out.filter(([s, t]) => (t - s) * l > 4 * tol).map(([s, t]) => [s, t].map((w): P2 => [at(w)[0] + ox, at(w)[1] + oy]) as [P2, P2]);
       },
     });
   }

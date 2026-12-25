@@ -39,6 +39,8 @@ const KEYSNAP = 'src/app/keysnap.ts';
 const MEASURE = 'src/app/measure.ts';
 const MENU = 'src/app/menu.ts';
 const PANEL = 'src/app/panel.ts';
+/** 580차: 투영도 DXF 메뉴의 글은 app.ts에서 이 파일로 옮겼다 */
+const DRAW = 'src/app/projectmenu.ts';
 const PDFDLG = 'src/app/pdfdlg.ts';
 const PROPS = 'src/app/propsview.ts';
 const RESIZE = 'src/app/resize.ts';
@@ -251,14 +253,14 @@ const SENSE: Sense[] = [
   // 562차: 투영도 DXF — 보기 이름(앞·위·오른쪽)과 저장한 도면 안에서 그림을 놓는 자리. 화면 칸을 가리키지 않음. 564차: 구멍 표(도면 안의 자리)와 그 알림
   ...(
     [
-      ['화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', 'shape', APP],
-      ['앞·위·오른쪽 — 제3각법', 'view', APP],
-      ['앞·위·오른쪽 — 제1각법', 'view', APP],
-      ['위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', 'view', APP],
-      ['위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', 'view', APP],
+      ['화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', 'shape', DRAW],
+      ['앞·위·오른쪽 — 제3각법', 'view', DRAW],
+      ['앞·위·오른쪽 — 제1각법', 'view', DRAW],
+      ['위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', 'view', DRAW],
+      ['위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', 'view', DRAW],
       ['크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.', 'view', 'src/app/projectrun.ts'],
       ['크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.', 'view', 'src/app/projectrun.ts'],
-      ['정면으로 보이는 구멍 곁에 제품 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', 'view', APP],
+      ['정면으로 보이는 구멍 곁에 제품 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', 'view', DRAW],
       ['앞·위·오른쪽에서 정면으로 보이는 구멍이 없어 구멍 표를 넣지 않았습니다.', 'view', 'src/app/projectrun.ts'],
       // 565차: 투영도 PDF — 메뉴 설명과, 인쇄한 종이에서 「50 mm」라고 적힌 눈금의 자리(보기 이름 둘은 대화 상자에도)
       ['보이는 부품을 앞·위·오른쪽이나 지금 보는 방향에서 본 그림, 또는 켜 둔 단면의 단면도를 용지와 축척에 맞춘 PDF로 저장합니다. 축척대로 인쇄하면 도면의 크기를 자로 잴 수 있습니다.', 'view', APP],
@@ -266,7 +268,7 @@ const SENSE: Sense[] = [
     ] as const
   ).map(([key, basis, file], i): Sense => ({ id: `A${28 + i}`, key, at: [[file, `'${key}'`], ...(key.startsWith('앞·위·오른쪽 — ') ? [[PDFDLG, `'${key}'`] as [string, string]] : [])], mark: 'out', basis, why: '모형을 본 방향과 저장한 도면 안의 자리 — 화면 칸을 가리키지 않음' })),
   // 579차: 투영도의 부품 번호와 부품표
-  { id: 'P1', key: '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.', at: [[APP, '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.']], mark: 'out', basis: 'view', why: '저장한 도면 안의 자리 — 화면 칸을 가리키지 않음' },
+  { id: 'P1', key: '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.', at: [[DRAW, '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.']], mark: 'out', basis: 'view', why: '저장한 도면 안의 자리 — 화면 칸을 가리키지 않음' },
   // 566차: 앞 판과 견주기 — 「모양」은 견주는 부품의 형상(차이 갈래는 색과 함께 낱말로도 적는다). 화면 칸을 가리키지 않음
   ...(
     [
@@ -372,7 +374,7 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 
