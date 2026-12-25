@@ -84,6 +84,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/propsview.ts': 1,
       // 587차: 고친 조립 차례에 남기는 부품의 상자(itemBounds를 받는 줄 — 그물이 있는 것만)
       'src/app/stepedit.ts': 1,
+      // 588차: 판금 전개도 PDF의 단위 꼴(파일 단위의 Fmt에 넘기는 장면 상자)
+      'src/app/flatview.ts': 1,
       'src/app/stepText.ts': 2,
       'src/app/viewlink.ts': 1,
       'src/brep.ts': 3,
@@ -174,6 +176,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 519차 pmitext.ts −1(0이라 뺌): textLiterals가 글 256개 · 들른 개체 1,024개 한도의 while 대신 차례 번호 for 고리
       'src/propsjob.ts': 2,
       // 555차: 제품 구조 읽기를 structure.ts로 옮김 2 → 1 + 1
+      // 588차: 판금 알아보기 — 윤곽을 한 바퀴 도는 줄(토막 수로 끝을 둠)과 구멍 짝을 반씩 좁혀 찾는 줄
+      'src/app/sheetmetal.ts': 2,
       'src/scene.ts': 1,
       'src/structure.ts': 1,
       'src/surfaces.ts': 1,

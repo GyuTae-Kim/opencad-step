@@ -1,0 +1,112 @@
+/**
+ * 588차: 판금 전개도 — 표에서 지은 판금 STEP(sheetText.ts)을 알아보고 펼쳐 저장한 DXF를 되읽어, 같은 표를 평면에서 이어 붙인 답과 견준다(sheetcheck.ts). 판금이 아닌 것은 까닭까지
+ */
+import { describe, expect, it } from 'vitest';
+import { flatDxf, type FlatPage, flatPdf, layFlat, sheetShape } from '../src/app/flatpaper';
+import { Type } from '../src/app/pdftext';
+import { allowance, setback, type SheetPlan } from '../src/app/sheetflat';
+import { readSheet, type SheetResult } from '../src/app/sheetmetal';
+import { ENGLISH } from '../src/app/stepwords';
+import { load } from './centercheck';
+import { readDxf } from './dxfread';
+import { isText, readPdf } from './pdfread';
+import { compareFlat, drawnOf } from './sheetcheck';
+import { type Bend, drilledBend, flatAnswer, foldSheet, line, type Panel, rectangle, slottedBend } from './sheetText';
+import { extrude, pts, rect, revolve, rev, type Seg } from './solids';
+import { type P3, StepText } from './stepText';
+
+const Q = Math.PI / 2;
+const K = 0.4;
+const read = (make: (w: StepText) => number, unit: 'mm' | 'inch' = 'mm'): SheetResult => {
+  const w = new StepText();
+  const mm = w.context(unit);
+  w.product('sheet', [make(w)], mm);
+  const d = load(w);
+  return readSheet(structuredClone(sheetShape(d as never, d.scene.meshes[0]!)!));
+};
+const planOf = (r: SheetResult): SheetPlan => {
+  if ('why' in r) throw new Error(`펼치지 않음: ${r.why}`);
+  return r;
+};
+const bend = (edge: number, at: number, wide: number, high: number, more: Partial<Bend> = {}): Bend => ({ edge, at, wide, r: 2, angle: Q, up: true, panel: { ring: rectangle(wide, high) }, ...more });
+
+/** 한 부품에 모은 꼴들: 변 전체 · 일부 · 한 변에 둘 · 비스듬한 변의 굽힘, 이어 굽힘(지그재그), 사다리꼴 날개, 180° 접은 변, 굽힘에 걸친 창, 귀 자름 · 둥글림 · 따낸 변, 구멍(이음선 하나 · 반원 둘) · 장원 · 접시 자리 */
+const MANY: Panel = {
+  ring: [{ p: [0, 0] }, { p: [160, 0] }, { p: [150, 90] }, { p: [100, 90] }, { p: [100, 80] }, { p: [80, 80] }, { p: [80, 90] }, { p: [10, 90], arc: [10, 80, true] }, { p: [0, 80] }],
+  holes: [{ c: [40, 40], r: 6, seam: true }, { c: [70, 30], r: 4 }, { c: [110, 40], r: 3, sink: 4.5 }],
+  slots: [[{ p: [20, 60], arc: [20, 63, false] }, { p: [20, 66] }, { p: [40, 66], arc: [40, 63, false] }, { p: [40, 60] }]],
+  bends: [
+    bend(0, 5, 60, 30, { panel: { ring: rectangle(60, 30), holes: [{ c: [30, 15], r: 5 }], bends: [bend(2, 0, 60, 12, { up: false, r: 1 })] } }),
+    bend(0, 90, 50, 25, { panel: { ring: line([0, 0], [50, 0], [40, 25], [10, 25]) }, windows: [[10, 20, 0.3, 1.2]] }),
+    bend(1, 10, 60, 20, { angle: 1.1, r: 5 }),
+    bend(8, 0, 80, 9, { angle: Math.PI, r: 0.3 }),
+  ],
+};
+const TURNED = { o: [120, -340, 55] as P3, x: [0.36, 0.48, -0.8] as P3, y: [-0.8, 0.6, 0] as P3, n: [0.48, 0.64, 0.6] as P3 };
+
+describe('588차 판금 전개도', () => {
+  it('저장한 DXF의 바깥 윤곽 · 구멍 · 굽힘선이 표를 평면에서 이어 붙인 답과 0.001 mm 안에서 같다(눕힌 부품 · 뒤집힌 부품 · 좌표를 소수 셋째 자리로 적은 파일)', () => {
+    const got = ([[MANY, 2, TURNED], [MANY, 2, undefined, 3], [{ ...MANY, bends: MANY.bends!.map((b) => ({ ...b, up: !b.up })) }, 2, TURNED]] as const).map(([panel, t, frame, digits]) => {
+      const plan = planOf(read((w) => foldSheet(w, panel, t, frame, digits)));
+      const flat = layFlat(plan, (i) => allowance(plan.bends[i]!, plan.t, K))!;
+      const dxf = readDxf(flatDxf(flat, plan, 'mm', 'K=0.4').replace(/^999\r\n.*\r\n/, ''));
+      const c = compareFlat(drawnOf(dxf.entities), flatAnswer(panel, (b) => b.angle * (b.r + K * t)), digits ? 0.02 : 0.001);
+      return [c.bad, c.mirror, plan.sunk, plan.crossed, plan.bends.filter((b) => b.up).length, dxf.layers.slice(1).join()];
+    });
+    const layers = 'OUTLINE,HOLES,BEND_UP,BEND_DOWN';
+    // 접힘이 올라오는 쪽을 보이므로, 아래로 굽힌 것은 뒤집어 그린다
+    expect(got).toEqual([[[], false, 1, 0, 4, layers], [[], false, 1, 0, 4, layers], [[], true, 1, 0, 5, layers]]);
+  });
+
+  it('접은 채 뚫어 굽힘을 지나는 구멍은 보이는(안쪽) 면의 모양이고, 안팎이 다르다고 센다', () => {
+    const plan = planOf(read((w) => drilledBend(w, { t: 2, r: 6, bore: 4, h: 25 })));
+    const flat = layFlat(plan, (i) => allowance(plan.bends[i]!, plan.t, K))!;
+    const list = readDxf(flatDxf(flat, plan, 'mm', 'K').replace(/^999\r\n.*\r\n/, '')).entities.filter((e) => e.layer === 'HOLES');
+    const c = list.find((e) => e.type === 'ARC')!.c;
+    const [cx, cy, rho] = [c.get(10)![0]!, c.get(20)![0]!, 6 + K * 2];
+    // 손셈: 드릴 각 φ의 점은 굽힘선을 따라 4 cos φ, 펼친 쪽으로 ρ·asin(4 sin φ ÷ 6)
+    const off = list.find((e) => e.type === 'SPLINE')!.at.reduce((m, [x, y]) => Math.max(m, Math.abs(((y - cy) / 4) ** 2 + ((6 * Math.sin((x - cx) / rho)) / 4) ** 2 - 1)), 0);
+    expect([list.map((e) => e.type).sort(), plan.crossed, off < 5e-4, flat.size.map((v) => v.toFixed(4))]).toEqual([['ARC', 'SPLINE'], 1, true, [(65 + rho * Q).toFixed(4), '60.0000']]);
+  });
+
+  it('굽힘을 가로지른 네모 구멍은 한 고리로 이어지고, 두 길로 이어진 바닥과 날개가 한 자리에 놓인다', () => {
+    const plan = planOf(read((w) => slottedBend(w, 2, 3)));
+    const flat = layFlat(plan, (i) => allowance(plan.bends[i]!, plan.t, K))!;
+    const wide = Q * (3 + K * 2);
+    const hole = flat.loops[1]!.segs.flatMap((s) => (s.kind === 'line' ? [Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]).toFixed(6)] : [s.kind]));
+    expect([flat.size.map((v) => v.toFixed(6)), flat.loops.map((l) => l.segs.length), hole.sort(), plan.crossed, flat.bends.map((b) => Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]).toFixed(6))]).toEqual([[(65 + wide).toFixed(6), '60.000000'], [4, 4], [(18 + wide).toFixed(6), (18 + wide).toFixed(6), '20.000000', '20.000000'].sort(), 0, ['20.000000', '20.000000']]);
+  });
+
+  it('판금이 아니면 까닭을 말한다: 깎은 덩이 · 각진 판 · 두께가 다른 굽힘 · 네모관 · 원환 · 막힌 홈이 있는 판, 펼치면 겹치는 것은 자리를 주지 않는다', () => {
+    const tube = (a: number, r: number): Seg[] => [{ p: [r - a, -a] }, { p: [a - r, -a], arc: [a - r, r - a, true] }, { p: [a, r - a] }, { p: [a, a - r], arc: [a - r, a - r, true] }, { p: [a - r, a] }, { p: [r - a, a], arc: [r - a, a - r, true] }, { p: [-a, a - r] }, { p: [-a, r - a], arc: [r - a, r - a, true] }];
+    const angle = (inner: number, leg: number): Seg[] => [{ p: [5, 0] }, ...pts([60, 0], [60, 3]), { p: [leg + inner, 3], arc: [leg + inner, 3 + inner, false] }, ...pts([leg, 3 + inner], [leg, 40], [0, 40]), { p: [0, 5], arc: [5, 5, true] }];
+    const made: Record<string, (w: StepText) => number> = {
+      덩이: (w) => extrude(w, [rect(0, 0, 60, 40)], 0, 30),
+      각진것: (w) => extrude(w, [pts([0, 0], [60, 0], [60, 3], [3, 3], [3, 40], [0, 40])], 0, 50),
+      맞는것: (w) => extrude(w, [angle(2, 3)], 0, 50),
+      안쪽이다른것: (w) => extrude(w, [angle(2.1, 2.9)], 0, 50),
+      네모관: (w) => extrude(w, [tube(20, 5), rev(tube(18, 3))], 0, 100),
+      접시: (w) => revolve(w, [{ p: [0, 0] }, { p: [20, 0], arc: [20, 5, true] }, { p: [25, 5] }, { p: [25, 15] }, { p: [23, 15] }, { p: [23, 5], arc: [20, 5, false] }, { p: [20, 2] }, { p: [0, 2] }]),
+    };
+    const lap = planOf(read((w) => foldSheet(w, { ring: line([0, 0], [60, 0], [60, 40], [45, 40], [45, 10], [15, 10], [15, 40], [0, 40]), bends: [bend(3, 5, 20, 20), bend(5, 5, 20, 20)] }, 1)));
+    expect([Object.entries(made).map(([k, f]) => [k, (read(f) as { why?: string }).why ?? '판금']), layFlat(lap, (i) => allowance(lap.bends[i]!, lap.t, K))]).toEqual([
+      [['덩이', 'flat'], ['각진것', 'sharp'], ['맞는것', '판금'], ['안쪽이다른것', 'bend'], ['네모관', 'closed'], ['접시', 'formed']],
+      null,
+    ]);
+  });
+
+  it('PDF는 축척대로 그린 윤곽과 표를 싣고, 공제값은 두 바깥 치수의 합에서 펼친 전체 길이를 뺀 것이다', () => {
+    const plan = planOf(read((w) => foldSheet(w, { ring: rectangle(300, 50), bends: [bend(1, 0, 50, 30)] }, 2)));
+    const wide = allowance(plan.bends[0]!, plan.t, K);
+    const flat = layFlat(plan, () => wide)!;
+    // 바깥 치수: 바닥 300 + 안쪽 반지름 2 + 두께 2, 날개 30 + 2 + 2
+    expect(setback(plan.bends[0]!, 2)! - wide).toBeCloseTo(304 + 34 - flat.size[0], 9);
+    const page: FlatPage = { flat, plan, rowOf: [0], title: 'Flat: A', facts: 'T 2 mm', size: ['334 mm', '50 mm'], head: ['No.', 'Qty', 'Bend', 'R', 'BA', 'BD'], rows: [['1', '1', 'Up 90', '2', '4.398', '3.602']], notes: ['Note'] };
+    const { text, pages, scales } = flatPdf([page, { ...page, rows: Array.from({ length: 40 }, () => page.rows[0]!) }], { paper: 'A4', scale: 0, name: 'a.step', date: '2026-12-25' }, 'mm', new Type(null), ENGLISH);
+    const pdf = readPdf(text).pages;
+    const outline = pdf[0]!.marks.filter((m) => !isText(m) && !m.fill && Math.abs(m.width - 0.5) < 1e-6).pop() as { at: [number, number][][] };
+    const xs = outline.at.flat().map((p) => p[0]);
+    const said = pdf[0]!.marks.filter(isText).map((m) => m.text);
+    expect([pages, pdf.length, scales[0]!.scale, (Math.max(...xs) - Math.min(...xs)).toFixed(3), ['Flat: A', 'BD', '3.602', '334 mm', 'Note', '1:2', '1/4'].filter((s) => !said.includes(s))]).toEqual([4, 4, 0.5, (flat.size[0] / 2).toFixed(3), []]);
+  });
+});

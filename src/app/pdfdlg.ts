@@ -83,15 +83,20 @@ export function pdfDialogBody(o: DrawOptions, sliced: boolean, apart: boolean, c
     about,
     hand,
     cuts,
-    selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, name, w, h: t }): [string, string] => [key, `${name} ${w > t ? '가로' : '세로'}`])], o.paper, (x) => (o.paper = x), '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 A 계열 용지를 씁니다.'),
-    selectRow('축척', [['0', '자동(용지에 들어가는 가장 큰 축척)'], ...SCALES.map((s): [string, string] => [String(s), scaleText(s)])], String(o.scale), (x) => (o.scale = Number(x)), '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.'),
+    ...sheetRows(o),
     ...rows,
     numbers,
     h('div', { class: 'dlg-actions' }, btn),
   ];
 }
 
+/** 용지와 축척을 고르는 두 줄(588차 — 판금 전개도와 함께 쓴다) */
+export const sheetRows = (o: Pick<DrawOptions, 'paper' | 'scale'>): HTMLElement[] => [
+  selectRow('용지', [['', '자동'], ...PAPERS.map(({ key, name, w, h: t }): [string, string] => [key, `${name} ${w > t ? '가로' : '세로'}`])], o.paper, (x) => (o.paper = x), '자동은 A4나 A3를 씁니다. 축척을 직접 고르면 그 축척으로 들어가는 가장 작은 A 계열 용지를 씁니다.'),
+  selectRow('축척', [['0', '자동(용지에 들어가는 가장 큰 축척)'], ...SCALES.map((s): [string, string] => [String(s), scaleText(s)])], String(o.scale), (x) => (o.scale = Number(x)), '인쇄 창에서 배율을 100%(실제 크기)로 두어야 축척대로 나옵니다. 용지 왼쪽 아래의 50 mm 눈금을 자로 재어 확인하십시오.'),
+];
+
 /** 워커에 넘길 용지 · 축척과 표제란의 파일 이름 · 오늘 날짜 */
-export function sheetAsk(o: DrawOptions, name: string, now = new Date()): SheetAsk {
+export function sheetAsk(o: Pick<DrawOptions, 'paper' | 'scale'>, name: string, now = new Date()): SheetAsk {
   return { paper: o.paper, scale: o.scale, ...nameInk(safeFileName(name, '')), date: [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((v) => String(v).padStart(2, '0')).join('-') };
 }

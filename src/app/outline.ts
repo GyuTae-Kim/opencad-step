@@ -73,7 +73,7 @@ const unit = (a: readonly number[]): V3 => {
 };
 const x2 = (a: P2, b: P2): number => a[0] * b[1] - a[1] * b[0];
 /** 2D 자리: 그물 좌표의 점과 방향(배율 · 거울까지), 면의 바깥 법선(세계) */
-interface Flat {
+export interface Flat {
   n: V3;
   turn: (v: ArrayLike<number>) => V3;
   point: (p: ArrayLike<number>, i?: number) => P2;
@@ -327,7 +327,7 @@ class Spots {
   }
 }
 
-interface Piece {
+export interface Piece {
   seg: Seg;
   from: number;
   to: number;
@@ -438,7 +438,7 @@ function pieces(faces: readonly OutlineFace[], kinds: readonly string[], at2: Fl
 }
 
 /** 모서리 하나의 식(모서리 방향으로). 식이 없으면 null */
-function edgeSegs(table: StepEdgeTable, e: number, kinds: readonly string[], pts: readonly P2[], closed: boolean, { n: normal, turn, point: to2, dir }: Flat): Seg[] | null {
+export function edgeSegs(table: StepEdgeTable, e: number, kinds: readonly string[], pts: readonly P2[], closed: boolean, { n: normal, turn, point: to2, dir }: Flat): Seg[] | null {
   const kind = kinds[table.kinds[e]!];
   const a = pts[0]!;
   const b = pts[pts.length - 1]!;
@@ -495,7 +495,7 @@ function edgeSegs(table: StepEdgeTable, e: number, kinds: readonly string[], pts
 // ───────────────────────── 고리 잇기 ─────────────────────────
 
 /** 토막들을 고리로. 여럿이 만나는 점에서는 면을 왼쪽에 둔 채 가장 안쪽으로 도는 것을 고른다. 끝까지 이어지지 않으면 null */
-function chain(list: readonly Piece[]): Piece[][] | null {
+export function chain(list: readonly Piece[]): Piece[][] | null {
   const from = new Map<number, Piece[]>();
   for (const p of list) {
     const q = from.get(p.from);
@@ -537,7 +537,7 @@ export function joinConics(a: Seg, b: Seg, near: (r: number) => number): Conic |
 }
 
 /** 한 고리의 토막 다듬기: 꺾은선을 모으고, 직선 · 꺾은선의 끝을 이웃 곡선에 붙이고, 한 원 · 타원을 나눠 적은 것을 하나로 */
-function finish(loop: readonly Piece[], near: (r: number) => number): { segs: Seg[]; rough: Seg[]; gap: number } {
+export function finish(loop: readonly Piece[], near: (r: number) => number): { segs: Seg[]; rough: Seg[]; gap: number } {
   const n = loop.length;
   // 표에 없는 변이 이어지면 한 꺾은선으로(고리 시작은 단단한 토막 뒤로)
   const start = Math.max(0, loop.findIndex((p, i) => !p.soft && loop[(i + n - 1) % n]!.soft));

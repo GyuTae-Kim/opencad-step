@@ -2835,6 +2835,91 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   margin-top: 8px;
 }
 
+/* 588차: 판금 전개도 — 그림 · 굽힘 표(칸 둘은 바꿀 수 있는 수) · 펼치지 않은 부품 */
+.dlg.flat {
+  width: min(640px, calc(100vw - 32px));
+}
+.flat-box,
+.flat-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.flat-name {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.flat-pic svg {
+  display: block;
+  width: 100%;
+  max-height: clamp(220px, 42dvh, 360px);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg-input);
+}
+.flat-sheet {
+  fill: var(--accent-soft);
+  stroke: var(--text);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.flat-up,
+.flat-down {
+  stroke: var(--accent-fg);
+  stroke-width: 1.5px;
+  stroke-dasharray: 12 3 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.flat-down {
+  stroke-dasharray: 4 3;
+}
+.flat-dot {
+  fill: var(--card);
+  stroke: var(--border-input);
+}
+.flat-no {
+  fill: var(--text);
+  /* 그림은 긴 변을 1000으로 그려 줄인다: 휴대폰 폭에서 12px쯤 */
+  font-size: 38px;
+  text-anchor: middle;
+}
+.flat-table {
+  font-size: 13px;
+}
+table.flat-table td:first-child {
+  width: auto;
+  max-width: none;
+}
+.flat-table td:nth-child(n + 4) {
+  width: 26%;
+}
+.flat-table th {
+  hyphens: auto;
+  word-break: keep-all;
+}
+.flat-grid {
+  overflow-x: auto;
+}
+.flat-num {
+  width: 100%;
+  min-width: 60px;
+  padding: 0 4px;
+}
+.flat-own[hidden] {
+  display: none;
+}
+.flat-rest ul {
+  margin: 4px 0 0;
+  padding: 0 0 0 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.flat-rest p {
+  margin: 0;
+}
+
 /* 574차: 도면에 넣을 단면의 목록 — 이름 · 자리와 보는 쪽 · 단추 셋 */
 .cut-block {
   display: grid;

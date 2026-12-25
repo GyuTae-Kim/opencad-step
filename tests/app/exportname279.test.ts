@@ -226,8 +226,9 @@ describe('279차 1부: safeFileName(줄기, 꼴)', () => {
       /export function imageFileName\(stem: string, o: \{ scale: number; transparent: boolean \}\): string \{\n\s+return safeFileName\(stem, /.test(read('src/app/filename.ts')),
       /export const tweakFileName = \(stem: string\): string => safeFileName\(stem, '-explode\.json'\);/.test(read('src/app/explodefile.ts')),
     ]).toEqual([true, true]);
+    // 588차: 판금 전개도 조각(ZIP 안의 부품 이름)
     // 첫 화면 JS 밖(apps-firstscreen-allow — 늦은 조각): filename.ts는 뷰어 조각(app.ts는 this.ent로)·내보내기 조각(565차: PDF 표제란의 이름도)·분해 손질 파일만 가져온다
-    expect(tsFiles('src').filter((f) => /from '\.\/filename'/.test(read(f)))).toEqual(['src/app/explodefile.ts', 'src/app/export.ts', 'src/app/pdfdlg.ts', 'src/app/viewerkit.ts']);
+    expect(tsFiles('src').filter((f) => /from '\.\/filename'/.test(read(f)))).toEqual(['src/app/explodefile.ts', 'src/app/export.ts', 'src/app/flatview.ts', 'src/app/pdfdlg.ts', 'src/app/viewerkit.ts']);
   });
 });
 

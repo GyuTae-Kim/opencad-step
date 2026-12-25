@@ -123,6 +123,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   [APP]: [{ live: 2, role: 6, progress: 1 }, 'L1 sayEl·L2 단계 칸·L3 진행 막대·L4 알림 상자와 알림마다 role·L5 측정 띠 글·L6 격리 띠 둘·L10 주소로 열기 까닭 글'],
   [PANEL]: [{ live: 2 }, 'L7 아래 띠(만들 때 polite·footLive 켬끔)'],
   'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
+  'src/app/flatview.ts': [{ role: 3 }, 'L16 판금 전개도의 대화 상자(588차): 찾는 중(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
   'src/app/holesview.ts': [{ role: 1 }, 'L12 구멍 찾기 오류 줄(role=alert — 갈아 끼울 때만, 557차)'],
   'src/app/compareview.ts': [{ role: 3 }, 'L13 앞 판과 견주기의 상태 줄(role=status — 단계와 결과, 끝난 때의 실패만 alert)과 차이를 오갈 때의 차례 「3 / 12」(role=status, 566차), 차이 보고서를 만드는 중(role=status — 나아간 수는 숨김, 570차)'],
   'src/app/cutlist.ts': [{ role: 1 }, 'L14 꺾는 자리를 받지 않은 까닭 글(role=alert — 받지 않는 수를 낼 때만 글을 넣는 오류 칸, 상자 안이라 알림 칸 대신, 575차)'],
@@ -153,7 +154,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       codeOf(read(f))
         .split('\n')
         .filter((l) => /'alert'/.test(l))
-        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || l.includes("role: failed ? this.fresh && 'alert' : 'status'") || l.includes("role: 'alert' }, `떼는 차례를 찾지 못했습니다: ${order.failed}`)") || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
+        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || l.includes("role: failed ? this.fresh && 'alert' : 'status'") || l.includes("role: 'alert' }, `떼는 차례를 찾지 못했습니다: ${order.failed}`)") || l.includes("role: 'alert' }, h('span', {}, '판금 부품을 찾지 못했습니다:')") || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
     );
     // 'error' 종류 알림을 띄우는 줄(형 글 — kind?: 'info' | 'warn' | 'error' — 과 알림을 만드는 줄은 뺌)
     const errorToasts = files.flatMap((f) =>
@@ -177,6 +178,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         [APP, true],
         ['src/app/compareview.ts', true],
         ['src/app/cutlist.ts', true],
+        ['src/app/flatview.ts', true],
+        ['src/app/flatview.ts', true],
         ['src/app/holesview.ts', true],
         ['src/app/panelview.ts', true],
         ['src/app/stepview.ts', true],

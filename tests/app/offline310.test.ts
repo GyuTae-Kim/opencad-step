@@ -111,6 +111,8 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
+  // 588차: 판금 전개도의 대화 상자는 내보내기 메뉴의 항목을 누를 때 받는다
+  'src/app/projectmenu.ts': ['./flatview'],
   'src/app/tangent.ts': ['../facesurf'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
   'src/convert/main.ts': ['./make'],
@@ -122,6 +124,8 @@ const WORKERS: Record<string, string[]> = {
   // 566차: 앞 판과 견주기 — 받지 못하면 견주기를 닫고 알림과 「다시 시도」
   'src/app/compareview.ts': ['../worker/compare.worker.ts'],
   // 557차: 구멍 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
+  // 588차: 판금 전개도 — 받지 못하면 대화 상자에 까닭
+  'src/app/flatview.ts': ['../worker/check.worker.ts'],
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
@@ -145,6 +149,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "if (gone) this.fail('간섭 검사 기능을 받지 못했습니다.', () => this.runInterference())(gone);"],
   ['src/app/app.ts', "lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/app.ts', "this.fail('투영도 기능을 받지 못했습니다.', again)(e)"],
+  ['src/app/projectmenu.ts', "const m = await import('./flatview').catch(app.fail('전개도 기능을 받지 못했습니다.', () => void (app.doc === d && showFlat(app))));"],
   ['src/app/app.ts', "const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));"],
   ['src/app/app.ts', "const again = this.fail('조립 차례를 받지 못했습니다.', () => void (this.doc === d && this.showSteps()));"],
   ['src/app/compareview.ts', "return host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && host.compare(this.file))(e);"],

@@ -1,7 +1,9 @@
 /**
- * 투영도 DXF 메뉴의 항목들(뷰어 조각 viewerkit.ts에 든다). 580차: 문서를 연 뒤에만 여는 메뉴라, 긴 말풍선 글을 첫 화면 JS(app.ts)에서 옮겼다.
+ * 투영도 DXF 메뉴의 항목들과 588차 판금 전개도의 항목(뷰어 조각 viewerkit.ts에 든다). 580차: 문서를 연 뒤에만 여는 메뉴라, 긴 말풍선 글을 첫 화면 JS(app.ts)에서 옮겼다.
  * o는 넣을 것(누르면 바로 바꾼다), on은 목록에 든 단면의 수 · 켜 둔 단면이 있는지 · 분해 보기로 벌린 부품이 있는지. again은 켜고 끈 뒤 그 항목(몇째)에 초점을 두고 메뉴를 다시 여는 일, list는 단면 목록을 여는 일
  */
+import type { StepDoc } from './doc';
+import type { FlatHost } from './flatview';
 import { fmtCount } from './format';
 import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
@@ -23,3 +25,14 @@ export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: nu
     { label: '켜 둔 단면의 단면도', title: '켜 둔 단면을 정면으로 본 그림입니다. 자른 윤곽은 도면층 SECTION에, 그 뒤에 보이는 선은 VISIBLE에 담고 숨은 선은 담지 않습니다.', sep: true, disabled: !sliced, run: () => go('section') },
   ];
 }
+
+/** 판금 전개도를 여는 앱(588차) */
+type FlatApp = FlatHost & { readonly doc: StepDoc | null; fail(msg: string, retry: () => unknown): (e: unknown) => undefined };
+/** 588차: 판금 전개도 대화 상자(flatview.ts)를 받아 연다 — 고른 부품만, 고른 것이 없으면 보이는 부품에서 찾는다 */
+export async function showFlat(app: FlatApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./flatview').catch(app.fail('전개도 기능을 받지 못했습니다.', () => void (app.doc === d && showFlat(app))));
+  if (m && d && app.doc === d) m.openFlat(app, d);
+}
+/** 내보내기 메뉴의 항목(긴 말풍선 글을 첫 화면 JS에 두지 않는다) */
+export const flatItem = (app: FlatApp): MenuItem => ({ label: '판금 전개도…', title: '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 펼칩니다.', run: () => void showFlat(app) });

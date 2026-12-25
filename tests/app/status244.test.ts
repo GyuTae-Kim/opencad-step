@@ -392,6 +392,17 @@ const ROWS: Row[] = [
     proof: [['src/app/compareview.ts', /h\('span', \{ class: 'cmp-at', role: 'status' \}\), h\('div', \{ class: 'cmp-here' \}\)/]],
   },
   {
+    id: 'N22',
+    what: '판금 전개도의 대화 상자(588차) — 찾는 중은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 나머지는 대화 상자의 본문(초점은 친 칸에 남고, 그 값이 바뀐다)',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/flatview.ts children']: 5, ['src/app/flatview.ts role']: 3, ['src/app/flatview.ts text']: 2 },
+    proof: [
+      ['src/app/flatview.ts', /role: 'status' \}, h\('span', \{\}, '판금 부품을 찾는 중…'\), count\)/],
+      ['src/app/flatview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N21',
     what: '조립 차례의 목록(587차) — 고친 결과는 초점이 고친 단계의 단추로 옮겨 가 읽히고, 셈하는 중은 상태 줄(role=status), 못 한 까닭은 role=alert. 나아간 백분율은 숨김(aria-hidden)',
     kind: '안내',
@@ -528,7 +539,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 566차: 앞 판과 견주기(L11 — role 2·text 2, N18 — children 2) 88 → 94·표 36 → 38
   // 582차: 떼는 차례를 찾는 동안과 그 끝(L2 say 1 · N7 text 2 · children 1) 101 → 105
   // 587차: 조립 차례의 목록(N21 — children 1 · role 2 · text 1)과 분해 막대의 단계 글(N7 — text 1 · children 1) 105 → 111·표 40 → 41
-  it('src의 상태 글 쓰는 꼴 여섯 111자리가 파일·꼴마다 표 41줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 20', () => {
+  it('src의 상태 글 쓰는 꼴 여섯 121자리가 파일·꼴마다 표 42줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 21', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -539,7 +550,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([41, 111]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([42, 121]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
@@ -548,7 +559,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3', 'N16'],
       ['N7'],
-      20,
+      21,
     ]);
     expect(ROWS.filter((r) => r.fix).map((r) => [r.id, r.fix])).toEqual([
       ['L6', 'F3'],
@@ -582,15 +593,15 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 567차: 저장 앞에 달라진 면을 찾는 중(timing243 I4)을 더해 104 → 105(띄우는 자리 101 + 넘기는 자리 4). 570차: 차이 보고서를 만들지 못함(timing243 I4) 105 → 106(102 + 4)
   // 574차: 도면에 넣을 단면을 더함 · 이미 있음(timing243 A11)을 더해 106 → 108(띄우는 자리 104 + 넘기는 자리 4)
   // 582차: 떼는 셈의 워커를 받지 못함 · 떼는 셈의 알림(timing243 A2·I2)을 더해 108 → 110(띄우는 자리 106 + 넘기는 자리 4). 587차: 조립 차례 둘을 더해 112(띄우는 자리 108 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 112(띄우는 자리 108 + 넘기는 자리 4)', () => {
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 113(띄우는 자리 109 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(112);
+    expect(n).toBe(113);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([27, 108, 27, 81]);');
+    expect(t243).toContain('.toEqual([27, 109, 28, 81]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });
