@@ -434,16 +434,16 @@ const ROWS: Row[] = [
     sites: { key: { ['src/app/cutlist.ts']: 1 } },
     proof: [['src/app/cutlist.ts', "if (e.key !== 'Enter' || composing(e) || !refused()) return;"]],
   },
-  // 591차: 끼움 표의 한계 칸
+  // 591차: 끼움 표의 한계 칸(593차: 체결 부품 표와 나눠 쓴다)
   {
     id: 'K22',
-    at: 'fitsview.ts field',
+    at: 'findgroup.ts limitField',
     keys: '숫자 칸의 Enter',
     what: '친 한계를 걸고 바로 아래 줄을 다시 그림(초점은 그 칸에)',
     exit: 'Tab 그대로',
     verdict: 'pass',
-    sites: { key: { ['src/app/fitsview.ts']: 1 } },
-    proof: [['src/app/fitsview.ts', "if (e.key === 'Enter' && !composing(e) && !e.repeat) num.dispatchEvent(new Event('change'));"]],
+    sites: { key: { ['src/app/findgroup.ts']: 1 } },
+    proof: [['src/app/findgroup.ts', "if (e.key === 'Enter' && !composing(e) && !e.repeat) num.dispatchEvent(new Event('change'));"]],
   },
   // 588차: 판금 전개도의 숫자 칸(K 값 · 펼친 길이 · 공제값)
   {
@@ -512,7 +512,7 @@ const ROWS: Row[] = [
     what: '앞뒤·처음·끝 쌍 단추로 초점만 — 그 밖의 키와 조합 글쇠는 넘김. 쌍마다 Tab 멈춤은 그대로',
     exit: 'Tab 그대로',
     verdict: 'pass',
-    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/panelview.ts': 1 } },
+    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/findgroup.ts': 1, 'src/app/panelview.ts': 1 } },
     proof: [['src/app/panelview.ts', /if \(i < 0 \|\| to === undefined\) return;\s*e\.preventDefault\(\);\s*all\[to\]\?\.focus\(\);/]],
   },
 ];

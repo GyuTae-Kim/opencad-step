@@ -328,6 +328,13 @@ const SENSE: Sense[] = [
   ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
     (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
   ),
+  // 593차: 체결 부품 표 — 볼트와 봉의 꼴, 길이를 재는 자리
+  ...([['둥근머리 볼트', '둥근머리 볼트'], ['둥근머리 볼트 {0}', '둥근머리 볼트'], ['끝에 공구 홈이 있는 둥근 봉인데 나사 구멍에 들어 있지 않음'], ['두 부품의 구멍에 끼운 둥근 봉이라 핀인지 축인지 모름']] as const).map(
+    ([key, at], i): Sense => ({ id: `B${i + 1}`, key, at: [['src/app/fastwords.ts', at ?? key]], mark: 'out', basis: 'shape', why: '볼트와 봉의 꼴 이름 — 화면 칸을 가리키지 않음' }),
+  ),
+  ...['조이는 두께는 머리 밑에서 첫 너트나 나사 구멍의 입구까지이고, 접시머리는 머리 위에서 잽니다. 조이는 두께와 물린 길이, 나온 길이를 더하면 볼트의 길이입니다.'].map(
+    (key): Sense => ({ id: 'B5', key, at: [['src/app/fastview.ts', key], ['src/app/fastpaper.ts', key]], mark: 'out', basis: 'shape', why: '볼트에서 길이를 재는 자리 — 화면 칸을 가리키지 않음' }),
+  ),
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -371,13 +378,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 62 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 67 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(62);
+    expect(hits.length).toBe(67);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

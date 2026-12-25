@@ -113,7 +113,7 @@ const TREE = 'src/app/treeview.ts';
 const PROPS = 'src/app/propsview.ts';
 const CUTS = 'src/app/cutlist.ts';
 const STEPS = 'src/app/stepview.ts';
-const FITS = 'src/app/fitsview.ts';
+const FITS = 'src/app/findgroup.ts';
 const FLAT = 'src/app/flatview.ts';
 
 /**
@@ -121,7 +121,7 @@ const FLAT = 'src/app/flatview.ts';
  * keysnap 1(캔버스 Shift+F10), menu 1(메뉴 열린 동안), panel 1(거르기 칸 Esc), resize 1(패널 손잡이), sectionbar 1(단면 숫자 칸), treeview 3(창 Ctrl·⌘+F·거르기 칸 ↓·나무 줄).
  * 501차: propsview 1(밀도 칸 Enter — 거절한 글을 남기고 되풀이는 다시 알리지 않음, 단면 칸 꼴).
  * 575차: cutlist 1(꺾는 자리 칸 Enter — 밀도 칸과 같은 꼴).
- * 591차: fitsview 2(끼움 표의 한계 칸 Enter — 되풀이는 다시 걸지 않음 · 줄 사이 ↑↓ — 초점만).
+ * 591차: findgroup 2(끼움 표와 체결 부품 표 — 593차 — 의 한계 칸 Enter — 되풀이는 다시 걸지 않음 · 줄 사이 ↑↓ — 초점만).
  * 588차: flatview 1(판금 전개도의 숫자 칸 Enter).
  * 587차: stepview 2(「할 일」 칸 Enter · 목록의 Ctrl·⌘+Z — 되풀이는 다시 걸지 않음).
  * 548차: panelview 1(간섭 쌍 목록 ↑↓·Home·End — 초점만 옮기므로 되풀이는 그대로 이어 옮김, 나무 줄 화살표와 같음).

@@ -78,25 +78,25 @@ const PIN_GAP = (170 * Math.PI) / 180;
 /** 반지름이 같다고 볼 몫 */
 const SAME = 1e-6;
 
-const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+export const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
 /** a + b·k */
-const along = (a: V3, b: V3, k: number): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
-const unit = (a: V3): V3 => {
+export const along = (a: V3, b: V3, k: number): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+export const unit = (a: V3): V3 => {
   const l = len(a) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 /** a에 수직인 성분 */
-const across = (p: V3, a: V3): V3 => along(p, a, -dot(p, a));
+export const across = (p: V3, a: V3): V3 => along(p, a, -dot(p, a));
 const rootOf = (up: Int32Array, i: number): number => {
   while (up[i] !== i) i = up[i] = up[up[i]!]!;
   return i;
 };
 
 /** 원기둥 벽 하나 */
-interface Wall {
+export interface Wall {
   /** 축 위의 점과 방향, 높이(점에서 잰 것) */
   o: V3;
   a: V3;
@@ -113,10 +113,12 @@ interface Wall {
   half?: true;
 }
 /** 구멍의 입구 하나 */
-interface Mouth {
+export interface Mouth {
   at: V3;
   out: V3;
   r: number;
+  /** 593차: 여는 쪽의 지름의 반(단이나 모따기가 있으면 r보다 넓다) */
+  wide: number;
   depth: number;
   faces: number[];
   /** 그 구멍 벽들의 축 번호 */
@@ -125,14 +127,14 @@ interface Mouth {
   /** 장공의 끝에서 바깥으로 살짝 나간 자리(형상의 좌표). 살 속이면 막힌 바닥이라 입구가 아니다. 떨어져 있는 것과 맞댈 때만 본다 */
   tip?: V3;
 }
-interface Shape {
+export interface Shape {
   walls: Wall[];
   mouths: Mouth[];
   unread: boolean;
 }
 
 /** 직선(점과 방향)들을 같은 것끼리 묶어 번호로. 기준점에서 내린 발을 수 하나로 바꿔 늘어놓고 곁의 것만 견준다 */
-function lines(list: readonly { o: V3; a: V3 }[], from: V3, near: number): Int32Array {
+export function lines(list: readonly { o: V3; a: V3 }[], from: V3, near: number): Int32Array {
   const foot = list.map(({ o, a }) => across(sub(o, from), a));
   const key = foot.map((f) => f[0] * 0.618034 + f[1] * 0.754878 + f[2] * 0.56984);
   const order = list.map((_, i) => i).sort((p, q) => key[p]! - key[q]!);
@@ -146,7 +148,7 @@ function lines(list: readonly { o: V3; a: V3 }[], from: V3, near: number): Int32
   return up.map((_, i) => rootOf(up, i));
 }
 
-function readShape(s: HoleShape): Shape {
+export function readShape(s: HoleShape): Shape {
   const { positions: P, indices: I, triStart, params } = s;
   const vert = (t: number): V3 => {
     const v = (I ? I[t]! : t) * 3;
@@ -243,7 +245,7 @@ function readShape(s: HoleShape): Shape {
       out.walls.push(w);
       for (const side of [-1, 1] as const) {
         const end = along(w.o, w.a, side < 0 ? w.lo : w.hi);
-        out.mouths.push({ at: end, out: along([0, 0, 0], w.a, side), r: w.r, depth: w.hi - w.lo, faces: w.faces, line: w.line, slot, tip: along(along(end, slot, 0.4871), w.a, side * Math.max(near, w.r * 1e-3)) });
+        out.mouths.push({ at: end, out: along([0, 0, 0], w.a, side), r: w.r, wide: w.r, depth: w.hi - w.lo, faces: w.faces, line: w.line, slot, tip: along(along(end, slot, 0.4871), w.a, side * Math.max(near, w.r * 1e-3)) });
       }
     }
   }
@@ -253,7 +255,7 @@ function readShape(s: HoleShape): Shape {
   const lineOf = new Map(out.walls.flatMap((w) => (w.hole ? w.faces.map((f) => [f, w.line] as const) : [])));
   for (const h of holes) {
     const at = lineOf.get(h.faces.find((f) => lineOf.has(f)) ?? -1) ?? -1;
-    h.mouths.forEach((m, i) => out.mouths.push({ at: m.at, out: i ? (h.out.map((v) => 0 - v) as V3) : h.out, r: h.d / 2, depth: h.depth, faces: h.faces, line: at }));
+    h.mouths.forEach((m, i) => out.mouths.push({ at: m.at, out: i ? (h.out.map((v) => 0 - v) as V3) : h.out, r: h.d / 2, wide: m.d / 2, depth: h.depth, faces: h.faces, line: at }));
   }
   return out;
 }
@@ -272,7 +274,7 @@ function widest(arcs: [number, number][]): { gap: number; mid: number } {
 }
 
 /** 점(형상의 좌표)이 살 속인지: 비스듬한 광선이 지나는 삼각형의 홀짝 */
-function solidAt({ positions: P, indices: I }: HoleShape, p: V3): boolean {
+export function solidAt({ positions: P, indices: I }: HoleShape, p: V3): boolean {
   const d: V3 = [0.5377, 0.6183, 0.5732];
   let odd = false;
   for (let t = 0, n = I ? I.length : P.length / 3; t < n; t += 3) {
@@ -289,7 +291,7 @@ function solidAt({ positions: P, indices: I }: HoleShape, p: V3): boolean {
 }
 
 /** 놓인 자리의 변환: 점 · 방향 옮기기와 배율(세 축이 같고 수직이 아니면 0) */
-function placing({ matrix: M, origin = [0, 0, 0] }: FitSeat): { s: number; point: (p: V3) => V3; way: (v: V3) => V3; back: (p: V3) => V3 } {
+export function placing({ matrix: M, origin = [0, 0, 0] }: FitSeat): { s: number; point: (p: V3) => V3; way: (v: V3) => V3; back: (p: V3) => V3 } {
   const cols = M ? ([0, 4, 8].map((i) => [M[i]!, M[i + 1]!, M[i + 2]!]) as [V3, V3, V3]) : ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [V3, V3, V3]);
   const move: V3 = M ? [M[12]!, M[13]!, M[14]!] : [0, 0, 0];
   const l = cols.map(len);
@@ -301,7 +303,7 @@ function placing({ matrix: M, origin = [0, 0, 0] }: FitSeat): { s: number; point
 }
 
 /** 두 끝이 c와 c + v인 토막에서 점 p까지(한 평면 안) */
-const toSeg = (p: V3, c: V3, v?: V3): number => {
+export const toSeg = (p: V3, c: V3, v?: V3): number => {
   const d = sub(p, c);
   return v ? len(along(d, v, -Math.max(0, Math.min(1, dot(d, v) / dot(v, v))))) : len(d);
 };

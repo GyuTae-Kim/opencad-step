@@ -101,13 +101,13 @@ describe('코어 나눠 받기', () => {
     // 555차: 문서 만들기 · meta 읽기(docmake.ts — doc.ts에서 옮김)도 그 조각에서 받는다. 앱 입구가 doc.ts에서 값으로 가져오면 첫 화면 JS가 약 2 KB(gzip) 늘어 휴대폰 예산을 넘는다
     expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).not.toMatch(/import \{[^}]*\b(?:createDoc|createVisibility|defaultExpanded|step(?:Products|Layers|Pmi|FaceIndex|EdgeIndex|Info))\b[^}]*\} from '\.\/doc'/);
     // 557차: 구멍 표(holesview.ts)와 부품을 더한 뒤 보기 잇기(addedto.ts)도 그 조각에만 — 첫 화면 JS 밖
-    for (const m of ['src/app/holesview.ts', 'src/app/fitsview.ts', 'src/app/fitspaper.ts', 'src/app/addedto.ts']) expect(files.has(join(ROOT, m)), m).toBe(false);
+    for (const m of ['src/app/holesview.ts', 'src/app/fitsview.ts', 'src/app/fitspaper.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/findgroup.ts', 'src/app/addedto.ts']) expect(files.has(join(ROOT, m)), m).toBe(false);
     // 566차: 앞 판과 견주기의 화면은 파일을 고른 뒤, 셈은 그 워커가 받는다
     for (const m of ['src/app/compareview.ts', 'src/app/comparejob.ts', 'src/compareparts.ts', 'src/shapesame.ts']) expect(files.has(join(ROOT, m)), m).toBe(false);
     // 558차: 고른 면의 값(faces · measure)과 여러 면 고르기(facepick)도 — 앱 입구에서 닿지 않아 첫 화면 JS가 약 2.5 KB(gzip) 줄었다. 윤곽 DXF는 내보내기 조각에
     // 560차: 단면 성질의 셈(sectionprops)은 내보내기 조각, 보이기(sectionview)는 이 조각
     for (const m of ['faces', 'measure', 'facepick', 'facefacts', 'facedxf', 'outline', 'dxf', 'sectionprops', 'sectionview']) expect(files.has(join(ROOT, `src/app/${m}.ts`)), m).toBe(false);
-    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./addedto', './aim', './bom', './ctxmenu', './docmake', './edges', './entpick', './facepick', './faces', './filename', './fitsview', './gpucontext', './hipaint', './holesview', './imagedlg', './infoview', './keynav', './keysnap', './looks', './measure', './opennotice', './panelview', './picklist', './pmiview', './projectmenu', './propsview', './sectionbar', './sectionview', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
+    expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./addedto', './aim', './bom', './ctxmenu', './docmake', './edges', './entpick', './facepick', './faces', './fastview', './filename', './fitsview', './gpucontext', './hipaint', './holesview', './imagedlg', './infoview', './keynav', './keysnap', './looks', './measure', './opennotice', './panelview', './picklist', './pmiview', './projectmenu', './propsview', './sectionbar', './sectionview', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
     // 66차: 부품 겉모습 걸기(looks.ts LookSync)도 그 조각에만 — 앱은 뷰어를 만든 뒤 조각에서 만들고, 반투명 보기 판정(translucentView)은 doc.ts에서
     expect(files.has(join(ROOT, 'src/app/looks.ts'))).toBe(false);
     expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, d\.compare\?\.looks\(inp\) \?\? inp\);/);

@@ -103,7 +103,7 @@ const CLOCKS: Record<string, number[]> = {
   // 589차: 고른 부품의 STEP 저장 — 견주기 워커(누를 때마다 새로 — 대화 상자를 닫거나, 답을 받거나, 받지 못하면 끝낸다)
   'src/app/stepsave.ts': [0, 0, 0, 0, 1, 3],
   // 591차: 끼움 표의 검사 워커(멈추거나, 답을 받거나, 받지 못하거나, 다른 문서를 열면 끝낸다)
-  'src/app/fitsview.ts': [0, 0, 0, 0, 1, 3],
+  'src/app/findgroup.ts': [0, 0, 0, 0, 1, 4],
   // 592차: 가공 견적의 검사 워커(대화 상자를 닫거나, 답을 받거나, 받지 못하면 한곳에서 끝낸다)
   'src/app/quoteview.ts': [0, 0, 0, 0, 1, 1],
   // 590차: 부품 도면 한 벌 — 투영도 워커와 검사 워커(부품을 하나씩 묻는다. 다 그리거나, 멈추거나, 상자를 닫거나, 죽으면 끝낸다)
@@ -262,7 +262,7 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 590차: 부품 도면 한 벌의 두 워커와 그 끝냄 — 9·20 → 11·21
     // 591차: 끼움 표의 워커와 그 끝냄 셋 — 11·21 → 12·24
     // 592차: 가공 견적의 워커와 그 끝냄 — 12·24 → 13·25
-    expect(total).toEqual([23, 14, 12, 2, 13, 25]);
+    expect(total).toEqual([23, 14, 12, 2, 13, 26]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

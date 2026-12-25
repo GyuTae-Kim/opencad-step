@@ -16,7 +16,7 @@ import { isolateText } from './ftext';
 import { growList } from './panelview';
 import { massText } from './physics';
 import { errorText, failReason } from './protocol';
-import { FORM, grown, holeWords, LACK, priced, type Prices, type QuoteRow, quoteRows, remarksOf, sizeText, stockAsk, sumsOf, type Term, TERMS } from './quote';
+import { endWords, FORM, grown, holeWords, LACK, priced, type Prices, type QuoteRow, quoteRows, remarksOf, sizeText, stockAsk, sumsOf, type Term, TERMS } from './quote';
 import { foldNote, LEGEND, NONE, PRICE, quoteCsvFile, type Quoted, quotePdf, sumWords } from './quotepaper';
 import type { SetFile } from './setjob';
 import type { StockAnswer, StockRequest, StockResponse } from './stock';
@@ -132,7 +132,7 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[]): HTMLElem
       const size = `${sizeText(b, (v) => f.lenNum(v))}${f.unit ? ` ${f.unit}` : ''}`;
       return h('b', {}, span(FORM[b.form]), ` ${size}`, ...(b.n > 1 ? [` ×${fmtCount(b.n)}`] : []), ...(by > 0 ? [' ', span(`(여유 넣어 ${sizeText(b, (v) => f.lenNum(v), grown(b, by))})`)] : []));
     }),
-    ...r.bodies.flatMap((b) => (b.section ? [span(`단면적 ${f.area(b.section)}`)] : [])),
+    ...r.bodies.flatMap((b) => [...(b.section ? [span(`단면적 ${f.area(b.section)}`)] : []), ...(b.ends ? [span(`끝 각 ${endWords(b, (v) => f.deg(v))}`)] : [])]),
   ];
   const line = (r: QuoteRow): HTMLElement => {
     const p = prices();

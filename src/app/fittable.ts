@@ -68,10 +68,15 @@ export function fitAsk(d: Pick<StepDoc, 'scene' | 'faces' | 'edges'>, shown: (id
 
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
 
-/** 짝들을 줄로: 축과 구멍이 먼저, 그 안에서 부품 번호 · 지름 · 어긋남의 차례 */
-export function fitRows(r: Pick<FitResult, 'list'>, ids: readonly string[], parts: Pick<PartAsk, 'list'>, nameOf: (id: string) => string): FitRow[] {
+/** 그물마다 부품표의 번호 · 이름 · 몇째 바디 */
+export function sidesOf(parts: Pick<PartAsk, 'list'>): Map<string, FitSide> {
   const side = new Map<string, FitSide>();
   for (const { no, name, id, places } of parts.list) for (const own of places) own.forEach((m, i) => side.set(m, { no, name: name && id && id !== name ? `${name} (${id})` : name || id, body: own.length > 1 ? i + 1 : 0 }));
+  return side;
+}
+/** 짝들을 줄로: 축과 구멍이 먼저, 그 안에서 부품 번호 · 지름 · 어긋남의 차례 */
+export function fitRows(r: Pick<FitResult, 'list'>, ids: readonly string[], parts: Pick<PartAsk, 'list'>, nameOf: (id: string) => string): FitRow[] {
+  const side = sidesOf(parts);
   const sideOf = (k: number): FitSide => side.get(ids[k]!) ?? { no: null, name: nameOf(ids[k]!), body: 0 };
   const key = (s: FitSide): string => `${s.no ?? s.name}/${s.body}`;
   const rank = (s: FitSide): number => (s.no ?? 1e9) + s.body / 1e4;

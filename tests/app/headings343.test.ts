@@ -145,7 +145,10 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     // 557차: 구멍 표 묶음 제목
     'holesview.ts': 'h2 1',
     // 591차: 끼움 표 묶음과 그 안의 갈래(축과 구멍 · 맞댄 구멍) 제목
-    'fitsview.ts': 'h2 1 · h3 1',
+    // 593차: 두 표의 제목은 나눠 쓰는 틀(findgroup.ts)이, 그 안의 갈래 제목은 저마다
+    'fastview.ts': 'h3 1',
+    'findgroup.ts': 'h2 1',
+    'fitsview.ts': 'h3 1',
     'infoview.ts': 'h2 1',
     'panel.ts': 'h2 1',
     'panelview.ts': 'h2 1',

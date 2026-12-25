@@ -158,7 +158,8 @@ describe('592차 가공 견적의 대화 상자', () => {
     host.measured = () => Promise.resolve(true);
     await openQuote(host, d);
     button('모두 켜기').click();
-    const left = [...box().querySelectorAll('span, p, button, h2')].filter((el) => !el.closest('[data-i18n-ui]') && !el.querySelector('span')).map(text).concat([...box().querySelectorAll('[placeholder]')].map((x) => x.getAttribute('placeholder')!)).filter((s) => /[가-힣]/.test(s));
+    // 593차: 이 조립에 없는 비스듬한 끝의 말
+    const left = ['끝 각 45° / —', '끝 각', ...box().querySelectorAll('span, p, button, h2')].flatMap((el) => (typeof el === 'string' ? [el] : el.closest('[data-i18n-ui]') || el.querySelector('span') ? [] : [text(el)])).concat([...box().querySelectorAll('[placeholder]')].map((x) => x.getAttribute('placeholder')!)).filter((s) => /[가-힣]/.test(s));
     expect(left.length).toBeGreaterThan(20);
     expect((['en', 'de', 'ja', 'zh-CN'] as const).flatMap((lang) => left.filter((s) => /[가-힣]/.test(translate(s, lang))).map((s) => `${lang} ${s}`))).toEqual([]);
   });

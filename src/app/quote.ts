@@ -17,7 +17,7 @@ import type { Hole } from './holes';
 import { type Bit, endWord, holeBits, holeTable, scaleOf, shapeOf } from './holetable';
 import { curveOf, extremes, GW, GX, halves, type P2, type Seg } from './outline';
 import { along, type FlatSheet, mapSeg } from './sheetflat';
-import { hullOf, type StockAnswer, type StockForm, type StockShape, type StockWhy, thin, turnsOf } from './stock';
+import { hullOf, type Stock, type StockAnswer, type StockForm, type StockShape, type StockWhy, thin, turnsOf } from './stock';
 
 type Mesh = StepDoc['scene']['meshes'][number];
 
@@ -87,6 +87,8 @@ export interface BodyStock {
   least: boolean;
   rough: boolean;
   why?: StockWhy;
+  /** 비스듬히 자른 두 끝의 각(593차 — stock.ts) */
+  ends?: Stock['ends'];
   /** 같은 소재의 바디 수 */
   n: number;
 }
@@ -137,7 +139,9 @@ export function stockAsk(d: StepDoc, rows: readonly KindRow[], known: ReadonlyMa
   return out;
 }
 
-const alike = (a: BodyStock, b: BodyStock): boolean => a.form === b.form && a.least === b.least && a.rough === b.rough && a.why === b.why && a.size.every((v, i) => Math.abs(v - b.size[i]!) <= 1e-6 * v) && Math.abs((a.section ?? 0) - (b.section ?? 0)) <= 1e-6 * (a.section ?? 0);
+/** 비스듬히 자른 두 끝의 각: 「45° / 30°」. 한 평면으로 자른 것이 아닌 끝은 「—」. 비스듬한 끝이 없으면 빈 글 */
+export const endWords = ({ ends }: Pick<BodyStock, 'ends'>, deg: (v: number) => string = (v) => v.toFixed(3)): string => (ends ?? []).map((v) => (v === null ? '—' : deg(v))).join(' / ');
+const alike = (a: BodyStock, b: BodyStock): boolean => a.form === b.form && a.least === b.least && a.rough === b.rough && a.why === b.why && endWords(a) === endWords(b) && a.size.every((v, i) => Math.abs(v - b.size[i]!) <= 1e-6 * v) && Math.abs((a.section ?? 0) - (b.section ?? 0)) <= 1e-6 * (a.section ?? 0);
 
 /** 견적의 줄들(부품표의 차례와 번호) */
 export function quoteRows(d: StepDoc, known: ReadonlyMap<Float32Array, StockAnswer>, rows: readonly KindRow[] = kindRows(d)): QuoteRow[] {
