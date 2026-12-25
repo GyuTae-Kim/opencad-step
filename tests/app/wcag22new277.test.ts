@@ -129,7 +129,10 @@ describe('277차 1.3.4 화면 방향(정적 글): 내용을 한 방향으로 묶
     const blocks = mediaBlocks(read('src/app/styles.css').replace(/\/\*[\s\S]*?\*\//g, ''));
     for (const [q] of blocks) if (/orientation/.test(q)) bad.push(`styles.css @media ${q} — 화면 방향으로 가름`);
     // 휴대폰 가로(손가락 기기·높이 500 밑)에 드는 덩이에서 숨기는 것은 휴대폰 세로(폭 760 밑)에도 같은 덩이에서 숨긴다 — 가로에서만 숨기는 것 0
-    for (const [q, body] of blocks) if (/max-height/.test(q) && /display:\s*none/.test(body) && !/max-width:\s*759\.98px/.test(q)) bad.push(`styles.css @media ${q} — 낮은 높이(가로)에서만 숨김`);
+    // (586차: 분해 막대의 칸이 좁힌 3D 화면의 카드 단추 글은 폭 480px 밑의 덩이가 세로에서도 똑같이 숨긴다)
+    const narrow = blocks.filter(([q]) => q === '(max-width: 479.98px)').map(([, body]) => body).join('\n');
+    const only = (body: string): boolean => [...body.matchAll(/([^{}]+)\{[^{}]*display:\s*none/g)].some((m) => !narrow.includes(m[1]!.trim().replace('.view:has(.explode-bar:not([hidden])) ', '')));
+    for (const [q, body] of blocks) if (/max-height/.test(q) && only(body) && !/max-width:\s*759\.98px/.test(q)) bad.push(`styles.css @media ${q} — 낮은 높이(가로)에서만 숨김`);
     for (const f of tsFiles('src')) if (/screen\.orientation|\(orientation:|lockOrientation|orientationchange/.test(read(f))) bad.push(`${f} — 화면 방향을 읽거나 잠금`);
     expect([bad, blocks.length >= 30]).toEqual([[], true]);
   });

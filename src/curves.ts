@@ -2,7 +2,7 @@
  * 3D 곡선(ISO 10303-42 매개변수화): 점·도함수·가장 가까운 매개변수·허용 오차에 맞춘 나눔.
  * 2D 곡선(PCURVE 안)은 z=0인 3D 곡선으로 다룬다.
  */
-import { add, addScaled, cross, dist, dot, type Frame, framePoint, hypot3, len, lerp, scale, sub, type V3 } from './math';
+import { add, addScaled, cross, dist, dot, type Frame, framePoint, framePointAt, hypot3, len, lerp, scale, sub, type V3 } from './math';
 import { NurbsCurve } from './nurbs';
 
 /** 나눔 허용 오차: 현 높이(모형 단위)와 이웃 접선 사이 최대 각(라디안) */
@@ -247,6 +247,15 @@ export class CircleCurve extends Curve {
     const a = -this.r * Math.sin(t);
     const b = this.r * Math.cos(t);
     return [0 + x[0] * a + y[0] * b + z[0] * 0, 0 + x[1] * a + y[1] * b + z[1] * 0, 0 + x[2] * a + y[2] * b + z[2] * 0];
+  }
+  override into(t: number, out: Float64Array): void {
+    const { x, y, z } = this.f;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const a = -this.r * s;
+    const b = this.r * c;
+    framePointAt(this.f, b, this.r * s, 0, out, 0);
+    for (let k = 0; k < 3; k++) out[k + 3] = 0 + x[k]! * a + y[k]! * b + z[k]! * 0;
   }
   override project(p: V3): number {
     const d = sub(p, this.f.o);

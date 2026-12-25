@@ -75,6 +75,7 @@ const HIDES: Record<string, string> = {
   '(pointer: coarse) and (min-width: 375px) and (max-width: 389.98px) → :lang(ja) .brand-icon,\n  :lang(zh) .brand-icon': '꾸밈 그림(이름은 글로)',
   '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px) → .explode-label': 'C9 이름표 글',
   '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px) → .section-lbl': 'C9 이름표 글(축 단추가 축을 보임)',
+  '(min-width: 480px) and (max-width: 999.98px) and (max-height: 499.98px) → .view:has(.explode-bar:not([hidden])) .measure-bar .mb-btn > span': 'C9 이름표 글(586차 — 단추는 아이콘으로 그대로, 이름은 aria-label · 말풍선)',
 };
 
 describe('325차 소스 글: 판정 자리 표·숨김 표·입력 길을 막는 꼴 0·고침 줄', () => {
@@ -102,10 +103,14 @@ describe('325차 소스 글: 판정 자리 표·숨김 표·입력 길을 막는
         '(max-width: 759.98px) and (max-height: 499.98px)',
         // 566차: 견주기의 오가는 줄을 붙이지 않는 화면(좁거나 낮은 창 — 숨김 없음)
         '(max-width: 759.98px), (max-height: 599.98px)',
+        // 586차: 분해 막대가 열린 동안 막대 · 단면 막대 · 3D 화면이 저마다 한 칸(포인터와 상관없이 — 숨김 없음)
+        '(max-width: 759.98px), (min-width: 480px) and (max-height: 499.98px)',
         '(max-width: 759.98px), (pointer: coarse)',
         '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)',
         // 584차: 낮은 창에서 분해 막대를 왼쪽 칸에(포인터와 상관없이 — 숨김 없음)
         '(min-width: 480px) and (max-height: 499.98px)',
+        // 586차: 그 칸이 3D 화면을 좁힌 창에서 카드 단추는 아이콘만(아래 HIDES)
+        '(min-width: 480px) and (max-width: 999.98px) and (max-height: 499.98px)',
         '(pointer: coarse)',
         '(pointer: coarse) and (max-width: 420px)',
         '(pointer: coarse) and (max-width: 479.98px)',

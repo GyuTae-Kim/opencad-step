@@ -8,7 +8,7 @@
  */
 import type { Curve } from './curves';
 import { addSliverFlux, faceFlux, FLUX, fluxToProps, integrableSurface, lineCurve, PROPS_BREP, PROPS_TIMEOUT, PROPS_TRIANGLES, scaleProps, type Seg, splineSurface, trianglesFlux } from './massprops';
-import type { V3 } from './math';
+import { hypot3, type V3 } from './math';
 import type { Surface } from './surfaces';
 import type { FacePolygon, UV } from './tessellate';
 import { workClock } from './workclock';
@@ -82,7 +82,7 @@ export function facetRange(P: ArrayLike<number>, I: ArrayLike<number>, from: num
     const vx = P[d]! - P[a]!;
     const vy = P[d + 1]! - P[a + 1]!;
     const vz = P[d + 2]! - P[a + 2]!;
-    s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    s += hypot3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
   }
   return s;
 }
@@ -90,11 +90,11 @@ export function facetRange(P: ArrayLike<number>, I: ArrayLike<number>, from: num
 /**
  * 삼각형으로 구한 곡면 면의 부피 어림 오차: 삼각형(색인 [from, to))마다 (u,v) 가운데의 곡면 점과 삼각형 무게중심 사이 법선 방향 거리 × 넓이의 합
  * (곡면과 삼각형 사이 부피는 꼭짓점에서 0인 혹 모양이라 대개 가운데 거리 × 넓이의 ¾쯤이다 — 여유를 두어 그대로 더한다).
- * uv는 이 면이 내보낸 정점(번호 vStart부터)의 (u,v)
+ * uv는 이 면이 내보낸 정점(번호 vStart부터)의 (u,v). 합은 늘기만 하므로 enough에 이르면 그만 더한다(586차 — 더 큰지만 볼 때)
  */
-export function facetDeviation(surf: Surface, P: ArrayLike<number>, I: ArrayLike<number>, from: number, to: number, vStart: number, uv: readonly number[]): number {
+export function facetDeviation(surf: Surface, P: ArrayLike<number>, I: ArrayLike<number>, from: number, to: number, vStart: number, uv: readonly number[], enough = Infinity): number {
   let s = 0;
-  for (let t = from; t + 2 < to; t += 3) {
+  for (let t = from; t + 2 < to && s < enough; t += 3) {
     const ia = I[t]!;
     const ib = I[t + 1]!;
     const ic = I[t + 2]!;
@@ -194,12 +194,12 @@ export function faceProps(job: ItemPropsJob, fi: number, out: Float64Array | nul
   }
   let bound = 0;
   if (out) {
-    const triBound = () => (surf.planar ? 0 : f.uv ? facetDeviation(surf, job.P, job.I, t0 * 3, t1 * 3, job.vStart[fi]!, f.uv) : facet * job.chord);
+    const triBound = (enough?: number) => (surf.planar ? 0 : f.uv ? facetDeviation(surf, job.P, job.I, t0 * 3, t1 * 3, job.vStart[fi]!, f.uv, enough) : facet * job.chord);
     let b = integrableSurface(surf) && f.polys ? surfaceFaceFlux(f, surf, f.polys, job.c, job.diag, out, job.slack) : NaN;
     // 조각 다항식 곡면은 곡선이 곡면에서 멀거나(되짚기 실패 포함) 유리 곡면 어림 오차가 크면 삼각형 쪽이 나을 수 있다 — 어림 오차가 작은 쪽
     let tb = NaN;
     if (Number.isFinite(b) && splineSurface(surf)) {
-      tb = triBound();
+      tb = triBound(b);
       if (b > tb) b = NaN;
     }
     if (Number.isFinite(b)) bound = b;

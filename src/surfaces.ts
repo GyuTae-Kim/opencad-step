@@ -126,6 +126,12 @@ export abstract class Surface {
     return [p, du, dv, uu, uv, vv];
   }
 
+  /** derivs2의 여섯 벡터를 out[0…17]에(586차 — 질량 속성 적분이 점마다 배열을 만들지 않게) */
+  into2(u: number, v: number, out: Float64Array): void {
+    const r = this.derivs2(u, v);
+    for (let k = 0; k < 6; k++) for (let i = 0; i < 3; i++) out[k * 3 + i] = r[k]![i]!;
+  }
+
   /**
    * 단위 법선(∂u×∂v 방향). 특이점이면 안쪽으로 조금 옮겨서. 두 미분이 나란하거나 한쪽이 다른 쪽의 1e-9배 아래면(극선 — 한 변이 한 점으로
    * 모인 B-스플라인의 그 변 등) 특이점이다: 모인 변의 조절점이 반올림만큼 어긋나 그 변을 따라가는 미분이 0이 아니라 잡음(1e-14)이면
@@ -332,6 +338,14 @@ export class PlaneSurface extends Surface {
   }
   override derivs(u: number, v: number): [V3, V3, V3] {
     return [this.point(u, v), this.f.x, this.f.y];
+  }
+  override into(u: number, v: number, out: Float64Array): void {
+    const { x, y } = this.f;
+    framePointAt(this.f, u, v, 0, out, 0);
+    for (let k = 0; k < 3; k++) {
+      out[k + 3] = x[k]!;
+      out[k + 6] = y[k]!;
+    }
   }
   override hess(): [V3, V3, V3] {
     return [
@@ -1359,6 +1373,10 @@ export class BSplineSurface extends Surface {
   override hess(u: number, v: number): [V3, V3, V3] {
     const r = this.derivs2(u, v);
     return [r[3], r[4], r[5]];
+  }
+  override into2(u: number, v: number, out: Float64Array): void {
+    if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);
+    this.ns.into2(u, v, out);
   }
   override derivs2(u: number, v: number): [V3, V3, V3, V3, V3, V3] {
     if (this.periodU > 0 || this.periodV > 0) [u, v] = this.wrapPeriodic(u, v);

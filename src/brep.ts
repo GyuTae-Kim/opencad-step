@@ -12,7 +12,7 @@ import { bsplineRecord, conicRecord, ellipseAxis } from './edgecurve';
 import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, hypot3, len, makeFrame, sub, type V3 } from './math';
-import { bool, list, numList, refId, refList, type StepFile, type StepValue } from './part21';
+import { bool, list, numList, refId, refList, type StepEntity, type StepFile, type StepValue } from './part21';
 import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import type { SideColors } from './styles';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
@@ -221,9 +221,19 @@ export function needsOrigin(lo: readonly number[], hi: readonly number[]): boole
   return m >= 1e4 && m > 2000 * Math.max(size, 1e-9);
 }
 
+/** 입체를 다시 돌아도 그대로인 것: 면 목록과 물려받은 색, 닫힌 껍질인지, 꼭짓점 상자와 크기 */
+interface ItemFrame {
+  faces: FaceRef[];
+  closed: boolean;
+  inherited: Map<number, Rgba>;
+  lo: V3;
+  hi: V3;
+  diag: number;
+}
+
 /** 다시 삼각화할 때 그대로 쓸 면 하나의 결과(정점은 면 안 번호, 면 표 값은 저장한 그대로) */
 interface FaceOut {
-  /** 삼각형이 든 묶음과 그 안의 자리: 정점 [v0, v1) · 색인 [i0, i1). 다시 삼각화하는 번에만 읽으므로 옮겨 적어 두지 않는다 */
+  /** 삼각형이 든 묶음(그 면을 삼각화한 번의 것)과 그 안의 자리: 정점 [v0, v1) · 색인 [i0, i1). 옮겨 적지 않고 마지막 번에 한 번 모은다 */
   b: Builder;
   v0: number;
   v1: number;
@@ -244,6 +254,8 @@ interface FaceOut {
   cross: Map<number, number> | null;
   /** 삼각형 넓이가 나눈 고리 넓이와 다른 평면 면에서 서로 엇갈린 현 짝(crossingEdges) */
   crossChords: CrossChord[] | null;
+  /** 접힌 삼각형 수(넓이 문턱을 넘은 것 · 모두). 세기 전에는 null */
+  folds: [number, number] | null;
 }
 
 /** 서로 엇갈린 두 현: [모서리, 다각선 토막 번호, 모서리, 다각선 토막 번호] */
@@ -519,6 +531,16 @@ class Builder implements MeshOut {
     this.faceColors.push(color);
     this.vertsAtFaceStart.push(this.positions.length / 3);
   }
+  /** 다른 묶음의 면 하나를 옮겨 담는다 */
+  take(o: FaceOut): void {
+    this.startFace(o.col);
+    const shift = this.positions.length / 3 - o.v0;
+    for (let i = o.v0 * 3; i < o.v1 * 3; i++) {
+      this.positions.push(o.b.positions[i]!);
+      this.normals.push(o.b.normals[i]!);
+    }
+    for (let i = o.i0; i < o.i1; i++) this.indices.push(o.b.indices[i]! + shift);
+  }
 }
 
 export class BrepMesher {
@@ -549,6 +571,16 @@ export class BrepMesher {
   private readonly edgeRefine = new Map<number, number>();
   /** 70차: 띠 맞춤 나눔으로 모서리 곡선에 더 넣는 매개변수(모서리 → 곡선 t들 — 항목 하나 동안, bandSplits) */
   private readonly edgeBreaks = new Map<number, number[]>();
+  /**
+   * 586차: 항목 하나를 여러 번 도는 동안 들고 있는 것(전에는 번마다 모든 모서리를 다시 나누고 되짚었다).
+   * 면 → 모서리 번호, 곡선을 나눈 모서리 → 그때의 나눗수와 넣은 점(달라졌으면 다시 나눈다), 이번 번에 새로 만든 다각선, T자 이음을 찾을 꼭짓점 격자
+   */
+  private readonly edgeIds = new Map<number, number[]>();
+  private readonly sampled = new Map<number, readonly [number | undefined, number[] | undefined]>();
+  private readonly fresh = new Set<number>();
+  private junctions: { edges: Set<number>; tol: number; cell: number; grid: Map<number, Map<number, Map<number, V3[]>>> } | null | undefined;
+  /** 방향 모서리를 겹겹이 감싼 드문 파일 — 안쪽 모서리가 바뀌어도 바깥 번호로 알 수 없어 모두 다시 만든다 */
+  private wrapped = false;
   /** 513차: 쓸린 곡선의 한쪽만 쓴 회전 곡면(면 → 그 곡면 — RevolutionSurface.side) */
   private readonly sides = new Map<number, Surface>();
   /** 527차: 곡선 경계 곡면 경계 토막의 곡선 번호(모서리 캐시에 함께 둔다 — edgePolyline이 boundPolyline으로) */
@@ -573,39 +605,15 @@ export class BrepMesher {
     } finally {
       this.edgeRefine.clear();
       this.edgeBreaks.clear();
+      this.edgeIds.clear();
+      this.sampled.clear();
+      this.fresh.clear();
+      this.junctions = undefined;
     }
   }
 
-  /**
-   * 한 번 삼각화. 굽은 면(작은 반지름 원환 필렛 등)의 안쪽 점이 성긴 경계 현보다 경계에 가까우면 삼각형이 접혀(3D 법선이 곡면과
-   * 반대) 겹치고 단일면 그리기에서 구멍처럼 보인다 — 접힌 면이 있으면 그 면의 모서리를 더 잘게(현 높이 ¼) 나눠 항목을 다시
-   * 삼각화한다(두 번까지, 이웃 면도 같은 다각선을 쓰므로 틈이 생기지 않는다). 접힌 면이 없는 항목은 그대로다
-   */
-  private meshItemPass(
-    itemId: number,
-    onFace: (() => void) | undefined,
-    pass: number,
-    /** 앞 번의 면 결과와 다시 할 면, 접힌 삼각형 수, 앞 번에 엇갈림 때문에 더 잘게 나눈 모서리 → 그 전 나눗수 */
-    prev?: {
-      outs: FaceOut[];
-      dirty: Set<number>;
-      folded: number;
-      crossTried?: Map<number, number>;
-      chords?: boolean;
-      /** 70차: 띠 맞춤 나눔 — 몇 번째 번인지 */
-      band?: number;
-      /** 띠 맞춤 나눔을 시작한 번의 결과(접힌 삼각형이 줄지 않으면 여기로 되돌린다) */
-      bandStart?: { outs: FaceOut[]; folded: number; folds: number };
-      /** 띠 맞춤 나눔 중 잘못 메워진 적이 있는 평면 면(면 번호) */
-      bandFaces?: Set<number>;
-      /** 띠 맞춤 나눔을 그만둠(되돌린 뒤) */
-      bandDone?: boolean;
-    },
-  ): ItemMesh | null {
-    const e = this.f.get(itemId);
-    if (!e) return null;
-    if (TESS_TYPES.has(e.type)) return this.meshTessellated(itemId);
-    const missBefore = pass <= MAX_REFINE_PASS && !prev?.chords ? new Map(this.unsupported) : null;
+  /** 형상 항목의 면 목록과 크기(그물로 만들 면이 없으면 null) */
+  private itemFrame(itemId: number, e: StepEntity, solidColor: Rgba | undefined): ItemFrame | null {
     const faces: FaceRef[] = [];
     let closed = false;
     const inherited = new Map<number, Rgba>(); // 면 → 껍질·입체에서 물려받은 색
@@ -631,7 +639,6 @@ export class BrepMesher {
         if (col) inherited.set(fid, col);
       }
     };
-    const solidColor = this.colorOf(itemId);
     if (SOLID_TYPES.has(e.type)) {
       addShell(refId(e.args[1]), false, solidColor);
       if (e.type === 'BREP_WITH_VOIDS' || e.type === 'FACETED_BREP_AND_BREP_WITH_VOIDS') for (const v of refList(e.args[2])) addShell(v, false, solidColor);
@@ -667,17 +674,56 @@ export class BrepMesher {
     }
     if (!(diag > surfSize * 1e-3)) diag = Math.max(diag, surfSize);
     if (!(diag > 0)) diag = 1;
+    return { faces, closed, inherited, lo, hi, diag };
+  }
+
+  /**
+   * 한 번 삼각화. 굽은 면(작은 반지름 원환 필렛 등)의 안쪽 점이 성긴 경계 현보다 경계에 가까우면 삼각형이 접혀(3D 법선이 곡면과
+   * 반대) 겹치고 단일면 그리기에서 구멍처럼 보인다 — 접힌 면이 있으면 그 면의 모서리를 더 잘게(현 높이 ¼) 나눠 항목을 다시
+   * 삼각화한다(두 번까지, 이웃 면도 같은 다각선을 쓰므로 틈이 생기지 않는다). 접힌 면이 없는 항목은 그대로다
+   */
+  private meshItemPass(
+    itemId: number,
+    onFace: (() => void) | undefined,
+    pass: number,
+    /** 앞 번의 면 결과와 다시 할 면, 접힌 삼각형 수, 앞 번에 엇갈림 때문에 더 잘게 나눈 모서리 → 그 전 나눗수 */
+    prev?: {
+      outs: FaceOut[];
+      dirty: Set<number>;
+      folded: number;
+      crossTried?: Map<number, number>;
+      chords?: boolean;
+      /** 70차: 띠 맞춤 나눔 — 몇 번째 번인지 */
+      band?: number;
+      /** 띠 맞춤 나눔을 시작한 번의 결과(접힌 삼각형이 줄지 않으면 여기로 되돌린다) */
+      bandStart?: { outs: FaceOut[]; folded: number; folds: number };
+      /** 띠 맞춤 나눔 중 잘못 메워진 적이 있는 평면 면(면 번호) */
+      bandFaces?: Set<number>;
+      /** 띠 맞춤 나눔을 그만둠(되돌린 뒤) */
+      bandDone?: boolean;
+      /** 면 목록과 크기(번마다 다시 읽지 않는다) */
+      item: ItemFrame;
+    },
+  ): ItemMesh | null {
+    const e = this.f.get(itemId);
+    if (!e) return null;
+    if (TESS_TYPES.has(e.type)) return this.meshTessellated(itemId);
+    const solidColor = this.colorOf(itemId);
+    const item = prev?.item ?? this.itemFrame(itemId, e, solidColor);
+    if (!item) return null;
+    const { faces, closed, inherited, lo, hi, diag } = item;
+    const missBefore = pass <= MAX_REFINE_PASS && !prev?.chords ? new Map(this.unsupported) : null;
     const chord = this.opts.absTol ?? Math.max(diag * this.opts.relTol, 1e-9);
     // 큰 좌표면 묶음 원점(꼭짓점 상자 가운데)을 빼서 담는다
     const origin = needsOrigin(lo, hi) ? boxCenter(lo, hi) : undefined;
     this.tol = { chord, angle: this.opts.angle };
     this.eps = Math.max(chord * 1e-3, diag * 1e-9);
-    this.edgeCache = new Map();
-    this.edgeParams = new Map();
+    this.renewEdges(!prev);
     this.healTJunctions(faces);
     const poly0 = this.polyFaces;
 
-    const b = new Builder();
+    /** 이번 번에 삼각화한 면만 담는다(앞 번의 면은 마지막 번에 모은다) */
+    let b = new Builder();
     const edgeUse = new Map<number, number>(); // 모서리 → 쓰인 면 수(이음선 판별은 면 안에서)
     const seams = new Set<number>();
     let failed = 0;
@@ -706,8 +752,8 @@ export class BrepMesher {
     const faceTri = new Uint32Array(nf + 1);
     /** 경계 고리가 면 법선과 거꾸로 돈 면 */
     const suspect: number[] = [];
-    /** 다시 삼각화할 수 있으면 면마다 결과를 남긴다(경계가 바뀌지 않은 면은 다음 번에 그대로 쓴다) */
-    const outs: FaceOut[] | null = missBefore ? [] : null;
+    /** 면마다 결과: 경계가 바뀌지 않은 면은 다음 번에 그대로 쓴다 */
+    const outs: FaceOut[] = [];
     /** 나눈 고리가 엇갈린 평면 면과 그 곡선 모서리 */
     const crossing: number[] = [];
     const crossEdges = new Map<number, number>();
@@ -723,19 +769,13 @@ export class BrepMesher {
       onFace?.();
       const cached = prev && !prev.dirty.has(fi) ? prev.outs[fi] : undefined;
       const col = cached ? cached.col : (this.colorOf(fr.id) ?? inherited.get(fr.id));
-      b.startFace(col);
-      faceTri[fi] = b.indices.length / 3;
       const v0 = b.positions.length / 3;
-      if (table) triStart[fi] = b.indices.length / 3;
+      const i0 = b.indices.length;
       let r: string | null;
       let reversed: boolean;
       let cross: Map<number, number> | null;
       let crossChords: CrossChord[] | null;
       if (cached) {
-        const { positions, normals, indices } = cached.b;
-        for (let i = cached.v0 * 3; i < cached.v1 * 3; i++) b.positions.push(positions[i]!);
-        for (let i = cached.v0 * 3; i < cached.v1 * 3; i++) b.normals.push(normals[i]!);
-        for (let i = cached.i0; i < cached.i1; i++) b.indices.push(v0 + (indices[i]! - cached.v0));
         this.replayEdgeUse(fr.id, edgeUse, seams);
         r = cached.r;
         reversed = cached.reversed;
@@ -751,6 +791,7 @@ export class BrepMesher {
         }
         if (pjobs) pjobs[fi] = cached.pj;
       } else {
+        b.startFace(col);
         if (table) {
           info.stepId = fr.id;
           info.kind = KIND_INDEX.get('unknown')!;
@@ -793,35 +834,35 @@ export class BrepMesher {
         crossing.push(fi);
         for (const [eid, k] of cross) crossEdges.set(eid, Math.max(k, crossEdges.get(eid) ?? 0));
       }
-      if (outs) {
-        outs.push({
-          b,
-          v0,
-          v1: b.positions.length / 3,
-          i0: faceTri[fi]! * 3,
-          i1: b.indices.length,
-          col,
-          r,
-          reversed,
-          stepId: table ? stepIds[fi]! : 0,
-          kind: table ? kinds[fi]! : 0,
-          params: table ? Array.from(params.subarray(fi * FACE_PARAMS, (fi + 1) * FACE_PARAMS)) : [],
-          area: table ? areas[fi]! : NaN,
-          perimeter: table ? perimeters[fi]! : NaN,
-          exact: table ? exact[fi]! : 0,
-          pj: pjobs ? pjobs[fi]! : null,
-          cross,
-          crossChords,
-        });
-      }
+      const out: FaceOut = cached ?? {
+        b,
+        v0,
+        v1: b.positions.length / 3,
+        i0,
+        i1: b.indices.length,
+        col,
+        r,
+        reversed,
+        stepId: table ? stepIds[fi]! : 0,
+        kind: table ? kinds[fi]! : 0,
+        params: table ? Array.from(params.subarray(fi * FACE_PARAMS, (fi + 1) * FACE_PARAMS)) : [],
+        area: table ? areas[fi]! : NaN,
+        perimeter: table ? perimeters[fi]! : NaN,
+        exact: table ? exact[fi]! : 0,
+        pj: pjobs ? pjobs[fi]! : null,
+        cross,
+        crossChords,
+        folds: null,
+      };
+      outs.push(out);
+      faceTri[fi + 1] = faceTri[fi]! + (out.i1 - out.i0) / 3;
       if (crossChords) {
         crossed.push(...crossChords);
         bandFaces.add(fi);
       }
     }
-    const nTri = b.indices.length / 3;
-    faceTri[nf] = nTri;
-    if (table) triStart[nf] = nTri;
+    const nTri = faceTri[nf]!;
+    if (table) triStart.set(faceTri);
     // 접힌 삼각형이 있는 면: 그 면의 모서리를 더 잘게 나눠 다시(MAX_REFINE_PASS번까지)
     if (missBefore && nTri > 0) {
       // 평면은 안쪽 점이 없어 경계를 나눠도 달라지지 않는다. 앞 번보다 접힌 면이 줄지 않으면(경계 탓이 아닌 접힘) 더 하지 않는다
@@ -832,10 +873,9 @@ export class BrepMesher {
       /** 문턱 없이 접힌 곡면 삼각형 수(띠 맞춤 나눔이 줄였는지 볼 때) */
       let foldAll = 0;
       for (let fi = 0; fi < nf; fi++) {
-        const planar = this.isPlanarFace(faces[fi]!.id);
-        const n = planar ? 0 : countFolds(b, faceTri[fi]!, faceTri[fi + 1]!, diag);
+        const o = outs[fi]!;
+        const [n, m] = (o.folds ??= this.isPlanarFace(faces[fi]!.id) ? [0, 0] : [countFolds(o.b, o.i0 / 3, o.i1 / 3, diag), countFolds(o.b, o.i0 / 3, o.i1 / 3, 0)]);
         if (n) folded.push(fi);
-        const m = planar ? 0 : countFolds(b, faceTri[fi]!, faceTri[fi + 1]!, 0);
         if (m) anyFold.push(fi);
         foldTris += n;
         foldAll += m;
@@ -874,45 +914,50 @@ export class BrepMesher {
           this.edgeRefine.set(eid, need);
           changed.add(eid);
         }
-      if (changed.size && outs) {
+      if (changed.size) {
         // 바뀐 모서리를 쓰는 면만 다시(이웃 면도 같은 다각선을 써야 틈이 없다), 나머지는 앞 결과 그대로
         const dirty = new Set<number>();
         for (let fi = 0; fi < nf; fi++) if (this.faceEdgeIds(faces[fi]!.id).some((eid) => changed.has(eid))) dirty.add(fi);
         this.unsupported.clear();
         for (const [k, v] of missBefore) this.unsupported.set(k, v);
-        return this.meshItemPass(itemId, undefined, pass + 1, { outs, dirty, folded: foldTris, ...(crossTried ? { crossTried } : {}) });
+        return this.meshItemPass(itemId, undefined, pass + 1, { item, outs, dirty, folded: foldTris, ...(crossTried ? { crossTried } : {}) });
       }
       // 70차: 띠 폭이 경계 현의 처짐보다 좁은 면 — 세 정점이 모두 경계 점인 접힌 삼각형은 안쪽 점이 없어 경계를 나누는 것 말고는 풀 길이 없다. 평면 면에서 두 곡선이 같은 꼭짓점에서
       // 접하며 벌어지는 끝(초승달)도 현끼리 엇갈려 잘못 메워진다(60차 나눗수는 틈이 0으로 모여 쓸 수 없었다) — 엇갈린 현만 나눈다(bandSplits).
       // 번을 거듭해도 접힌 삼각형·엇갈린 현이 시작보다 줄지 않으면 넣은 점을 모두 되돌린다(시작한 번의 결과 그대로 — 그 뒤 69차 길로)
       const bandScore = foldAll + crossed.length;
       // 엇갈림이 풀린 뒤에도 현 처짐이 띠 폭을 넘는 동안은 같은 번을 잇는다(bandSplits의 띠 폭 기준 — 넓이가 틀리지 않게)
-      if ((bandScore || prev?.bandStart) && outs && !prev?.bandDone) {
+      if ((bandScore || prev?.bandStart) && !prev?.bandDone) {
         const round = prev?.band ?? 0;
-        const added = round < MAX_BAND_PASS ? this.bandSplits(faces, anyFold, faceTri, b, crossed, bandFaces) : null;
+        const added = round < MAX_BAND_PASS ? this.bandSplits(faces, anyFold, outs, crossed, bandFaces) : null;
         if (added?.size) {
           const dirty = new Set<number>();
           for (let fi = 0; fi < nf; fi++) if (this.faceEdgeIds(faces[fi]!.id).some((eid) => added.has(eid))) dirty.add(fi);
           this.unsupported.clear();
           for (const [k, v] of missBefore) this.unsupported.set(k, v);
           const bandStart = prev?.bandStart ?? { outs, folded: foldTris, folds: bandScore };
-          return this.meshItemPass(itemId, undefined, MAX_REFINE_PASS, { outs, dirty, folded: foldTris, band: round + 1, bandStart, bandFaces, ...(prev?.crossTried ? { crossTried: prev.crossTried } : {}) });
+          return this.meshItemPass(itemId, undefined, MAX_REFINE_PASS, { item, outs, dirty, folded: foldTris, band: round + 1, bandStart, bandFaces, ...(prev?.crossTried ? { crossTried: prev.crossTried } : {}) });
         }
         const start = prev?.bandStart;
         if (start && bandScore >= start.folds) {
           this.edgeBreaks.clear();
           this.unsupported.clear();
           for (const [k, v] of missBefore) this.unsupported.set(k, v);
-          return this.meshItemPass(itemId, undefined, MAX_REFINE_PASS, { outs: start.outs, dirty: new Set(), folded: start.folded, bandDone: true, ...(prev?.crossTried ? { crossTried: prev.crossTried } : {}) });
+          return this.meshItemPass(itemId, undefined, MAX_REFINE_PASS, { item, outs: start.outs, dirty: new Set(), folded: start.folded, bandDone: true, ...(prev?.crossTried ? { crossTried: prev.crossTried } : {}) });
         }
       }
       // 69차: 경계를 더 나눠도 접힌 삼각형이 남은 면 — 경계 다각선은 그대로 두고 그 면만 경계 현 둘레의 안쪽 점을 빼고 다시 삼각화한다(tessellate.ts unfoldBoundaryChords,
       // 경계를 더 나누는 것이 먼저 — 그것으로 풀리는 면은 예전과 같다)
-      if (anyFold.length && outs) {
+      if (anyFold.length) {
         this.unsupported.clear();
         for (const [k, v] of missBefore) this.unsupported.set(k, v);
-        return this.meshItemPass(itemId, undefined, MAX_REFINE_PASS, { outs, dirty: new Set(anyFold), folded: foldTris, chords: true, ...(prev?.crossTried ? { crossTried: prev.crossTried } : {}) });
+        return this.meshItemPass(itemId, undefined, MAX_REFINE_PASS, { item, outs, dirty: new Set(anyFold), folded: foldTris, chords: true, ...(prev?.crossTried ? { crossTried: prev.crossTried } : {}) });
       }
+    }
+    // 앞 번에 삼각화한 면이 있으면 여기서 한 번에 모은다(586차 — 전에는 번마다 모든 면을 옮겨 적었다)
+    if (prev) {
+      b = new Builder();
+      for (const o of outs) b.take(o);
     }
     // 모서리 선(과 모서리 표: 선분 범위·곡선 종류·원 중심·반지름·길이)
     const lines: number[] = [];
@@ -1110,29 +1155,39 @@ export class BrepMesher {
   setWireTolerance(chord: number): void {
     this.tol = { chord, angle: this.opts.angle };
     this.eps = Math.max(chord * 1e-3, 1e-12);
-    this.edgeCache = new Map();
-    this.edgeParams = new Map();
+    this.renewEdges(true);
+  }
+
+  /** 모서리 다각선을 비운다. 같은 항목을 다시 도는 번이면 나눗수나 넣은 점이 달라진 모서리만 */
+  private renewEdges(all: boolean): void {
+    this.fresh.clear();
+    if (all || this.wrapped) {
+      this.edgeCache = new Map();
+      this.edgeParams = new Map();
+      this.sampled.clear();
+      this.wrapped = false;
+      return;
+    }
+    // 앞 번의 면은 그 번의 매개변수 표를 든다(FaceFluxJob.edgeParams): 고치지 않고 옮겨 적은 것에서 뺀다
+    this.edgeParams = new Map(this.edgeParams);
+    for (const [id, [k, extra]] of this.sampled) {
+      if (this.edgeRefine.get(id) === k && this.edgeBreaks.get(id) === extra) continue;
+      this.sampled.delete(id);
+      this.edgeCache.delete(id);
+      this.edgeParams.delete(id);
+    }
   }
 
   /**
    * 모서리 다각선을 미리 만들고, 다른 모서리의 꼭짓점이 어떤 모서리 토막 위에 놓이면(B-rep의 T자 이음)
    * 그 점을 다각선에 넣는다. 이웃 면이 같은 다각선을 쓰므로 틈 없이 맞물린다.
+   * 다시 도는 번에는 새로 나눈 모서리만 본다(꼭짓점은 그대로다)
    */
   private healTJunctions(faces: FaceRef[]): void {
-    const edges = new Set<number>();
-    for (const fr of faces) {
-      let fe = this.f.get(fr.id);
-      if (fe && fe.type === 'ORIENTED_FACE') fe = this.f.get(refId(fe.args[2]));
-      if (!fe) continue;
-      for (const bid of refList(fe.args[1])) {
-        const loop = this.f.get(refId(this.f.get(bid)?.args[1]));
-        if (!loop || loop.type !== 'EDGE_LOOP') continue;
-        for (const oid of refList(loop.args[1])) {
-          const { eid } = unwrapEdge(this.f, refId(this.f.get(oid)?.args[3]), true);
-          if (eid) edges.add(eid);
-        }
-      }
-    }
+    const known = this.junctions;
+    // 곡선 경계 곡면은 경계 토막이 B-rep 모서리가 아니라 보지 않는다
+    const bounded = (id: number): boolean => this.f.typeOf(this.f.typeOf(id) === 'ORIENTED_FACE' ? refId(this.f.get(id)?.args[2]) : id) === CBS;
+    const edges = known?.edges ?? new Set(faces.flatMap((fr) => (bounded(fr.id) ? [] : this.faceEdgeIds(fr.id))));
     if (edges.size > 200_000) return;
     const polys = new Map<number, V3[]>();
     const verts: V3[] = [];
@@ -1140,7 +1195,8 @@ export class BrepMesher {
     for (const eid of edges) {
       const pl = this.edgePolyline(eid);
       if (!pl || pl.length < 2) continue;
-      polys.set(eid, pl);
+      if (this.fresh.has(eid) || !this.edgeCache.has(eid)) polys.set(eid, pl);
+      if (known !== undefined) continue;
       for (const p of [pl[0]!, pl[pl.length - 1]!]) {
         const k = `${p[0]},${p[1]},${p[2]}`;
         if (!seen.has(k)) {
@@ -1149,24 +1205,9 @@ export class BrepMesher {
         }
       }
     }
-    if (verts.length < 3) return;
-    const tol = Math.max(this.eps * 2, this.tol.chord * 1e-3);
-    // 격자 해시: 칸 번호 x → y → z 겹 Map(49차 — 토막마다 훑는 칸의 글 열쇠를 만들지 않고, 점이 없는 줄은 건너뛴다.
-    // 훑는 칸·칸 안 점의 차례와 계산은 예전 글 열쇠 판과 같다 — 큰 조립 해석에서 이 함수가 자기 시간 1위였다)
-    const cell = Math.max(this.tol.chord * 20, tol * 100);
-    const grid = new Map<number, Map<number, Map<number, V3[]>>>();
-    for (const p of verts) {
-      const gx = Math.floor(p[0] / cell);
-      const gy = Math.floor(p[1] / cell);
-      const gz = Math.floor(p[2] / cell);
-      let mx = grid.get(gx);
-      if (!mx) grid.set(gx, (mx = new Map()));
-      let my = mx.get(gy);
-      if (!my) mx.set(gy, (my = new Map()));
-      let l = my.get(gz);
-      if (!l) my.set(gz, (l = []));
-      l.push(p);
-    }
+    if (known === undefined) this.junctions = verts.length < 3 ? null : { edges, ...this.vertexGrid(verts) };
+    if (!this.junctions) return;
+    const { tol, cell, grid } = this.junctions;
     for (const [eid, pl] of polys) {
       let changed = false;
       const out: V3[] = [pl[0]!];
@@ -1218,6 +1259,29 @@ export class BrepMesher {
     }
   }
 
+  /**
+   * 꼭짓점의 격자 해시: 칸 번호 x → y → z 겹 Map(49차 — 토막마다 훑는 칸의 글 열쇠를 만들지 않고, 점이 없는 줄은 건너뛴다.
+   * 훑는 칸·칸 안 점의 차례와 계산은 예전 글 열쇠 판과 같다 — 큰 조립 해석에서 이 함수가 자기 시간 1위였다)
+   */
+  private vertexGrid(verts: readonly V3[]): { tol: number; cell: number; grid: Map<number, Map<number, Map<number, V3[]>>> } {
+    const tol = Math.max(this.eps * 2, this.tol.chord * 1e-3);
+    const cell = Math.max(this.tol.chord * 20, tol * 100);
+    const grid = new Map<number, Map<number, Map<number, V3[]>>>();
+    for (const p of verts) {
+      const gx = Math.floor(p[0] / cell);
+      const gy = Math.floor(p[1] / cell);
+      const gz = Math.floor(p[2] / cell);
+      let mx = grid.get(gx);
+      if (!mx) grid.set(gx, (mx = new Map()));
+      let my = mx.get(gy);
+      if (!my) mx.set(gy, (my = new Map()));
+      let l = my.get(gz);
+      if (!l) my.set(gz, (l = []));
+      l.push(p);
+    }
+    return { tol, cell, grid };
+  }
+
   /** 평면(또는 곡면을 모르는·다각 고리) 면인지 — 안쪽 점 없이 고리만으로 삼각화한다 */
   /** 면 개체(ORIENTED_FACE를 벗긴 것 — 면 표 stepIds)의 곡면(없으면 null) */
   private faceSurface(faceId: number): Surface | null {
@@ -1241,13 +1305,10 @@ export class BrepMesher {
    * 잘못 메워진 평면 면의 엇갈린 현 짝(crossed)은 긴 쪽 현을 반으로 나눈다 — 두 곡선이 접하며 벌어지는 끝은 필요한 현 길이가 꼭짓점에서 멀어질수록 길어져, 엇갈린 현만 거듭 나누면
    * 꼭짓점 쪽으로 촘촘해진다(건너편 끝점에 맞추면 엇갈린 자리가 현의 먼 끝 가까이라 현이 조금씩밖에 줄지 않는다)
    */
-  private bandSplits(faces: FaceRef[], fis: number[], faceTri: Uint32Array, b: Builder, crossed: readonly CrossChord[], bandFaces: ReadonlySet<number>): Map<number, number[]> {
+  private bandSplits(faces: FaceRef[], fis: number[], outs: readonly FaceOut[], crossed: readonly CrossChord[], bandFaces: ReadonlySet<number>): Map<number, number[]> {
     const added = new Map<number, number[]>();
     let room = MAX_BAND_POINTS;
     for (const ts of this.edgeBreaks.values()) room -= ts.length;
-    const P = b.positions;
-    const I = b.indices;
-    const pt = (i: number): V3 => [P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!];
     const near = this.eps * 1e-3;
     /** 매개변수 표와 다각선 점 수가 맞는 곡선 모서리(T자 점이 든 다각선은 표와 어긋나 건너뛴다) */
     const curveEdge = (eid: number): { eid: number; pl: V3[]; c: Curve; t: number[] } | null => {
@@ -1285,7 +1346,10 @@ export class BrepMesher {
         const e = curveEdge(eid);
         if (e) edges.push(e);
       }
-      for (let t = faceTri[fi]!; t < faceTri[fi + 1]!; t++) {
+      const { b, i0, i1 } = outs[fi]!;
+      const { positions: P, indices: I } = b;
+      const pt = (i: number): V3 => [P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!];
+      for (let t = i0 / 3; t < i1 / 3; t++) {
         if (!triFolded(b, t, 0) || room <= 0) continue;
         const V = [pt(I[t * 3]!), pt(I[t * 3 + 1]!), pt(I[t * 3 + 2]!)] as const;
         const on = V.map((p) => {
@@ -1398,7 +1462,13 @@ export class BrepMesher {
   }
 
   /** 면 경계 고리의 모서리(EDGE_CURVE) 번호들 */
-  private faceEdgeIds(faceId: number): number[] {
+  private faceEdgeIds(faceId: number): readonly number[] {
+    let ids = this.edgeIds.get(faceId);
+    if (!ids) this.edgeIds.set(faceId, (ids = this.readEdgeIds(faceId)));
+    return ids;
+  }
+
+  private readEdgeIds(faceId: number): number[] {
     const out: number[] = [];
     let fe = this.f.get(faceId);
     if (fe && fe.type === 'ORIENTED_FACE') fe = this.f.get(refId(fe.args[2]));
@@ -1466,6 +1536,7 @@ export class BrepMesher {
     if (!e) return null;
     if (e.type === 'ORIENTED_EDGE') {
       if (depth >= ORIENTED_HOPS) return null;
+      this.wrapped = true;
       const inner = this.edgePolyline(refId(e.args[3]), depth + 1);
       return inner ? (bool(e.args[4], true) ? inner : inner.slice().reverse()) : null;
     }
@@ -1516,6 +1587,7 @@ export class BrepMesher {
       poly.push(P2);
     }
     this.edgeCache.set(edgeId, poly);
+    this.fresh.add(edgeId);
     return poly;
   }
 
@@ -1547,6 +1619,7 @@ export class BrepMesher {
     const k = this.edgeRefine.get(id);
     c.sample(t1, t2, k ? { chord: this.tol.chord / k, angle: this.tol.angle } : this.tol, ts);
     const extra = this.edgeBreaks.get(id);
+    this.sampled.set(id, [k, extra]);
     if (extra) {
       ts.push(...extra);
       ts.sort((p, q) => (t2 > t1 ? p - q : q - p));
