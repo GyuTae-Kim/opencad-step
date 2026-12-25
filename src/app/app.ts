@@ -3503,12 +3503,13 @@ export class StepApp {
     const x = await this.exporter(() => this.saveBomCsv());
     if (!x || this.doc !== d) return;
     if (d.props.state === 'running') {
-      const close = this.toast('부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다.', 'info', 9000);
+      const wait = this.measured(d, '부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다.');
       // 기다리는 동안 다시 눌러도 한 번만 저장한다
-      if (d.props.ended) return;
-      await new Promise<void>((ok) => (d.props.ended = ok));
-      close();
-      if (this.doc !== d) return;
+      if (d.props.csv) return;
+      d.props.csv = true;
+      const same = await wait;
+      d.props.csv = false;
+      if (!same) return;
     }
     const b = this.ent!.bomRows(d, this.fmt, (k) => translateUi(k));
     if (!(await this.saveRows(x, b.rows, '-parts.csv'))) return;
@@ -3516,6 +3517,17 @@ export class StepApp {
     const cut = d.scene.warnings?.some((w) => /^조립 (자리가|깊이가) /.test(w));
     const notes = [...(b.hidden && !d.hiddenShown ? ['파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.'] : []), ...(cut ? ['조립 자리를 다 놓지 못한 파일이라 개수가 모자랄 수 있습니다.'] : [])];
     this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
+  }
+
+  /** 부피 적분이 끝나거나 멈추기를 기다린다: 부품의 종류와 번호는 부피까지 보고 가른다(bom.ts). 그사이 다른 문서를 열었으면 false */
+  private async measured(d: StepDoc, why: string): Promise<boolean> {
+    if (d.props.state === 'running') {
+      const close = this.toast(why, 'info', 9000);
+      const { ended } = d.props;
+      await new Promise<void>((ok) => (d.props.ended = () => (ended?.(), ok())));
+      close();
+    }
+    return this.doc === d;
   }
 
   /** 566차: 연 문서를 고른 앞 판과 견준다(compareview.ts — 셈은 견주기 워커) */
@@ -3575,8 +3587,8 @@ export class StepApp {
   /** 그리는 중인 투영도를 멈추는 함수(562차) */
   private stopDrawing: (() => void) | null = null;
 
-  /** 투영도에 넣을 것(563차 중심선 · 전체 치수, 564차 구멍 표 · 꼬리표)과 PDF의 그림 · 용지 · 축척(565차). 이 창에서만 기억한다 */
-  private draw: DrawOptions = { notes: true, holes: true, how: 'third', paper: '', scale: 0 };
+  /** 투영도에 넣을 것(563차 중심선 · 전체 치수, 564차 구멍 표 · 꼬리표, 579차 부품 번호 · 부품표)과 PDF의 그림 · 용지 · 축척(565차). 이 창에서만 기억한다 */
+  private draw: DrawOptions = { notes: true, holes: true, parts: true, how: 'third', paper: '', scale: 0 };
 
   /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 563차: 켜 둔 단면의 단면도도. 565차: pdf면 고른 용지와 축척의 PDF로. 앞의 것이 아직 돌면 멈추고 새로 */
   async saveProjection(how: ProjectHow, pdf = false): Promise<void> {
@@ -3592,8 +3604,11 @@ export class StepApp {
     const again = (): void => void (this.doc === d && this.saveProjection(how, pdf));
     const x = await this.exporter(again);
     if (!x || this.doc !== d) return;
+    // 579차: 부품 번호와 부품표
+    const parts = this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
+    if (parts === null || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, { how, notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
@@ -3620,6 +3635,7 @@ export class StepApp {
     const items: MenuItem[] = [
       { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선과 볼트 구멍의 피치원은 도면층 CENTER에, 그림마다 가로·세로 전체 치수와 피치원의 지름은 도면층 DIMENSIONS에 넣습니다.', checked: this.draw.notes, toggle: true, run: () => ((this.draw.notes = !this.draw.notes), this.openProjectMenu(at)) },
       { label: '구멍 표·꼬리표 넣기', title: '정면으로 보이는 구멍 곁에 제품 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', checked: this.draw.holes, toggle: true, run: () => ((this.draw.holes = !this.draw.holes), this.openProjectMenu(at, 1)) },
+      { label: '부품 번호·부품표 넣기', title: '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.', checked: this.draw.parts, toggle: true, run: () => ((this.draw.parts = !this.draw.parts), this.openProjectMenu(at, 2)) },
       { label: this.doc?.cuts?.length ? `도면에 넣을 단면 ${fmtCount(this.doc.cuts.length)}개…` : '도면에 넣을 단면…', title: '단면 도구로 고른 단면을 여럿 더해 두면 다른 그림과 한 장에 단면도 A–A, B–B로 넣습니다. 빗금은 도면층 HATCH에, 자르는 선은 CUTTING_PLANE에 담습니다.', run: () => void this.showCuts() },
       { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', sep: true, run: go('view') },
       { label: '앞·위·오른쪽 — 제3각법', title: '위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', sep: true, run: go('third') },

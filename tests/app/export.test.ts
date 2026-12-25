@@ -253,10 +253,10 @@ describe('553차 부품표(BOM) 줄', () => {
   it('하위 조립에 든 부품은 쓰인 만큼 곱해지고, 이름이 같아도 형상이 다르면 다른 줄 — 부피 · 질량은 손셈과 같고 모르는 값은 빈칸', () => {
     const { rows, kinds, pieces, hidden } = bom();
     expect([kinds, pieces, hidden]).toEqual([5, 10, false]);
-    expect(rows[0]).toEqual(['이름', '제품 번호', '버전', '설명', '개수', '재질', '밀도 (g/cm³)', '개당 부피 (mm³)', '개당 겉넓이 (mm²)', '개당 질량 (kg)', '질량 합 (kg)', '비고']);
+    expect(rows[0]).toEqual(['번호', '이름', '제품 번호', '버전', '설명', '개수', '재질', '밀도 (g/cm³)', '개당 부피 (mm³)', '개당 겉넓이 (mm²)', '개당 질량 (kg)', '질량 합 (kg)', '비고']);
     // [이름, 개수, 재질, 밀도, 부피, 겉넓이(554차), 질량, 합, 비고] — 볼트는 묶음 둘에 둘씩 + 하나 = 5
     const num = (x: string | number | undefined): unknown => (typeof x === 'number' ? Number(x.toPrecision(9)) : x);
-    expect(rows.slice(1).map((r) => [0, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => num(r[i])))).toEqual([
+    expect(rows.slice(1).map((r) => [1, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => num(r[i])))).toEqual([
       ['볼트, "M3"', 5, 'Steel', 7.85, 1, 6, 7.85e-6, 3.925e-5, ''],
       ['판', 2, '', '', 2000, 1200, '', '', ''],
       ['판', 1, '', '', 125, 150, '', '', ''],
@@ -264,15 +264,17 @@ describe('553차 부품표(BOM) 줄', () => {
       // 열린 껍질도 겉넓이는 안다(4 × 4 면 셋)
       ['판금', 1, '', '', '', 48, '', '', '닫힌 입체 없음'],
     ]);
+    // 579차: 투영도의 부품 번호와 같은 번호
+    expect(rows.slice(1).map((r) => r[0])).toEqual([1, 2, 3, 4, 5]);
     // 표 프로그램: 쉼표 · 따옴표 · 수식 글
-    expect(toCsv(rows).split('\r\n')[1]).toBe('"볼트, ""M3""","볼트, ""M3""",,\'=1+2,5,Steel,7.85,1,6,0.00000785,0.00003925,');
+    expect(toCsv(rows).split('\r\n')[1]).toBe('1,"볼트, ""M3""","볼트, ""M3""",,\'=1+2,5,Steel,7.85,1,6,0.00000785,0.00003925,');
   });
 
   it('고른 재질의 밀도로 센 줄은 그렇게 적고, 자리마다 재질이 다르면 줄을 나누며, 인치 파일은 표시 단위의 부피와 kg', () => {
     const { rows } = bom('inch', 1000, (w, p) => w.density(p.bolt3!, 2700, p.ctx!));
-    expect(rows[0]!.slice(7, 9)).toEqual(['개당 부피 (in³)', '개당 겉넓이 (in²)']);
+    expect(rows[0]!.slice(8, 10)).toEqual(['개당 부피 (in³)', '개당 겉넓이 (in²)']);
     const cm3 = 2.54 ** 3;
-    const got = rows.slice(1, 5).map((r) => [r[4], r[6], r[7], r[9], r[11]]);
+    const got = rows.slice(1, 5).map((r) => [r[5], r[7], r[8], r[10], r[12]]);
     const want = [
       [4, 7.85, 1, (7.85 * cm3) / 1000, ''],
       [2, 1, 2000, (2000 * cm3) / 1000, '고른 재질의 밀도'],
@@ -285,7 +287,7 @@ describe('553차 부품표(BOM) 줄', () => {
   it('파일이 숨긴 자리도 그려진 같은 부품의 줄에 세고 비고에 적는다 — 모든 자리를 숨긴 부품은 부피 빈칸', () => {
     const hide = (w: StepText, rep: number): number => w.add('INVISIBILITY', `(#${rep})`);
     const all = bom('mm', null, (w, p) => hide(w, p.plateRep!));
-    expect([all.hidden, all.pieces, all.rows[2]!.slice(0, 1), all.rows[2]!.slice(4)]).toEqual([true, 10, ['판'], [2, '', '', '', '', '', '', '파일이 숨긴 형상(INVISIBILITY)']]);
+    expect([all.hidden, all.pieces, all.rows[2]!.slice(1, 2), all.rows[2]!.slice(5)]).toEqual([true, 10, ['판'], [2, '', '', '', '', '', '', '파일이 숨긴 형상(INVISIBILITY)']]);
     // 둘째 묶음 자리의 판만 숨김(CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM)
     // (이름이 같은 다른 「판」의 줄에 더하지 않는 것까지 — 위)
     const one = bom('mm', null, (w, p) => {
@@ -293,7 +295,7 @@ describe('553차 부품표(BOM) 줄', () => {
       const item = w.add('CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM', `'',(#${psa}),#${p.plateRep},$,(#${p.sub2})`);
       hide(w, item);
     });
-    expect([one.pieces, one.rows[2]!.slice(0, 1), one.rows[2]!.slice(4)]).toEqual([10, ['판'], [2, '', '', 2000, 1200, '', '', '파일이 숨긴 형상(INVISIBILITY)']]);
+    expect([one.pieces, one.rows[2]!.slice(1, 2), one.rows[2]!.slice(5)]).toEqual([10, ['판'], [2, '', '', 2000, 1200, '', '', '파일이 숨긴 형상(INVISIBILITY)']]);
   });
 
   it('554차 사용자 속성: 이름마다 열 하나(비고 뒤, 나온 차례) — 합친 줄에서 자리마다 다른 값은 모두, 없는 부품은 빈칸, 수식 글은 글로', () => {
@@ -303,8 +305,8 @@ describe('553차 부품표(BOM) 줄', () => {
       // 바로 놓인 볼트 자리에만(NEXT_ASSEMBLY_USAGE_OCCURRENCE — 줄은 나누지 않는다)
       w.textProperty(p.bolt3!, '도장', '', '백색', p.ctx!);
     });
-    expect([kinds, rows[0]!.slice(12)]).toEqual([5, ['도장', '=공급처']]);
-    expect(rows.slice(1).map((r) => r.slice(12))).toEqual([['흑색; 백색', '+82-A'], ['', ''], ['', ''], ['', ''], ['', '']]);
+    expect([kinds, rows[0]!.slice(13)]).toEqual([5, ['도장', '=공급처']]);
+    expect(rows.slice(1).map((r) => r.slice(13))).toEqual([['흑색; 백색', '+82-A'], ['', ''], ['', ''], ['', ''], ['', '']]);
     expect(toCsv(rows).split('\r\n')[0]).toMatch(/,비고,도장,'=공급처$/);
     expect(toCsv(rows).split('\r\n')[1]).toMatch(/,흑색; 백색,'\+82-A$/);
   });

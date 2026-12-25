@@ -44,6 +44,17 @@ export interface DrawCuts {
   tips: readonly (readonly [P2, P2, P2])[];
   names: DrawWords['list'];
 }
+/** 579차: 부품 번호와 부품표의 글, 지시선 끝의 채운 점. face인 글(기본 글꼴에 없는 글자가 든 부품 이름)은 글꼴 파일 font로 적는다 */
+export interface DrawTags {
+  layer: string;
+  list: readonly { at: P2; h: number; text: string; mid?: true; face?: true }[];
+  pins: readonly { c: P2; r: number }[];
+  font?: string;
+}
+/** 그런 글의 글자 스타일 */
+const NAME_STYLE = 'PART_NAMES';
+/** 글 → TEXT의 글: 파일의 코드 페이지에 없는 글자와 CAD가 따로 읽는 글자(역빗금 · ^)는 유니코드 번호로, 잇단 %는 하나씩 */
+const coded = (s: string): string => Array.from({ length: s.length }, (_, i) => (/[ -[\]_-~]/.test(s[i]!) ? s[i]! : `\\U+${s.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`)).join('').replaceAll('%%', '%%%%%%');
 const CLASSES = [
   ['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'],
   ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'],
@@ -60,8 +71,8 @@ export function dxfReal(v: number, dec = 9): string {
   return s.replace(/0+$/, '').replace(/\.$/, '.0');
 }
 
-/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차), cuts는 단면도의 빗금과 자르는 선(574차 — bold인 토막은 그 층의 선종류 대신 그 굵기의 이어진 선) */
-export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts): string {
+/** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차), cuts는 단면도의 빗금과 자르는 선(574차 — bold인 토막은 그 층의 선종류 대신 그 굵기의 이어진 선), tags는 부품 번호와 부품표(579차) */
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts, tags?: DrawTags): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -171,14 +182,18 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
         put(390, plotNormal);
       }
     });
-    table('STYLE', 1, (t) => {
-      style = record('STYLE', t, 'AcDbTextStyleTableRecord', 'Standard');
-      put(40, '0.0');
-      put(41, '1.0');
-      put(50, '0.0');
-      put(71, 0);
-      put(42, '2.5');
-      put(3, 'txt');
+    const named = tags?.font && tags.list.some((x) => x.face) ? tags.font : '';
+    table('STYLE', named ? 2 : 1, (t) => {
+      for (const [name, font] of [['Standard', 'txt'], ...(named ? [[NAME_STYLE, named]] : [])] as const) {
+        const h = record('STYLE', t, 'AcDbTextStyleTableRecord', name!);
+        style ||= h;
+        put(40, '0.0');
+        put(41, '1.0');
+        put(50, '0.0');
+        put(71, 0);
+        put(42, '2.5');
+        put(3, font!);
+      }
     });
     table('VIEW', 0);
     table('UCS', 0);
@@ -311,14 +326,26 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       onto(cuts!.layer)('SOLID', 'AcDbTrace');
       for (const [k, p] of [b, c, a, a].entries()) xyz(10 + k, p);
     }
-    const said = [...(cuts?.names ?? []).map((x) => ({ ...x, layer: cuts!.layer })), ...(words?.list ?? []).map((x) => ({ ...x, layer: words!.layer }))];
-    for (const { at, h, text, mid, layer } of said) {
+    // 지시선 끝의 점: 굵기가 반지름인 반원 둘(AutoCAD의 DONUT)
+    for (const { c, r } of tags?.pins ?? []) {
+      onto(tags!.layer)('LWPOLYLINE', 'AcDbPolyline');
+      put(90, 2);
+      put(70, 1);
+      real(43, r);
+      for (const x of [c[0] - r / 2, c[0] + r / 2]) {
+        real(10, x);
+        real(20, c[1]);
+        real(42, 1);
+      }
+    }
+    const said: { at: P2; h: number; text: string; mid?: true; layer: string; look?: string }[] = [...(cuts?.names ?? []).map((x) => ({ ...x, layer: cuts!.layer })), ...(words?.list ?? []).map((x) => ({ ...x, layer: words!.layer })), ...(tags?.list ?? []).map((x) => ({ ...x, text: coded(x.text), layer: tags!.layer, ...(x.face && tags!.font ? { look: NAME_STYLE } : {}) }))];
+    for (const { at, h, text, mid, layer, look = 'Standard' } of said) {
       onto(layer)('TEXT', 'AcDbText');
       // 가운데로 맞춘 글은 둘째 점이 그 자리이고 첫 점은 읽는 쪽이 다시 셈한다
       xyz(10, mid ? [at[0] - (text.length * h) / 2, at[1] - h / 2] : at);
       real(40, h);
       put(1, text);
-      put(7, 'Standard');
+      put(7, look);
       if (mid) {
         put(72, 1);
         xyz(11, at);

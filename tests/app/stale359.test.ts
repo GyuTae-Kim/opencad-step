@@ -42,10 +42,11 @@ describe('359차 1부: 기다림 뒤 같은 문서 확인(소스 글)', () => {
     expect(missing, `같은 문서 확인이 없는 기다림: ${missing.join(' · ')}`).toEqual([]);
   });
 
-  it('같은 문서 확인 줄은 여덟(보기 링크 하나 + 359차 다섯 + 공유용 HTML 하나 + 553차 부품표 하나), 문서가 바뀌는 자리는 showDoc의 한 줄뿐(그 밖에 this.doc에 넣는 코드 줄 0)', () => {
+  it('같은 문서 확인 줄은 일곱(보기 링크 하나 + 359차 다섯 + 공유용 HTML 하나. 부피 적분을 기다리는 둘은 measured가 확인해 돌려준다), 문서가 바뀌는 자리는 showDoc의 한 줄뿐(그 밖에 this.doc에 넣는 코드 줄 0)', () => {
     const sets = APP.split('\n').filter((l) => l.includes('this.doc = ') && !l.trim().startsWith('//'));
-    // 공유용 HTML로 저장(sharehtml): HTML을 만든 뒤 같은 문서 확인 한 줄 더(6 → 7 — 공유 모듈 받기 뒤는 「!share ||」와 한 줄). 553차 부품표: 부피 적분을 기다린 뒤 한 줄 더(7 → 8 — 조각 받기 뒤는 「!x ||」와 한 줄)
-    expect([APP.split(SAME).length - 1, sets.map((l) => l.trim())]).toEqual([8, ['this.doc = doc;']]);
+    // 공유용 HTML로 저장(sharehtml): HTML을 만든 뒤 같은 문서 확인 한 줄 더(6 → 7 — 공유 모듈 받기 뒤는 「!share ||」와 한 줄). 553차 부품표: 부피 적분을 기다린 뒤 한 줄 더(7 → 8 — 조각 받기 뒤는 「!x ||」와 한 줄). 579차: 투영도도 기다리게 되어 그 확인을 measured의 끝(return this.doc === d)으로 옮김(8 → 7)
+    expect([APP.split(SAME).length - 1, sets.map((l) => l.trim())]).toEqual([7, ['this.doc = doc;']]);
+    expect(APP).toMatch(/await new Promise<void>\(\(ok\) => \(d\.props\.ended = [^\n]*\n\s*close\(\);\s*\}\s*return this\.doc === d;/);
   });
 });
 

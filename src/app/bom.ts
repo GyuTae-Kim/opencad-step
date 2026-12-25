@@ -8,7 +8,9 @@
  * - 554차: 형상이 다른 파일에 있는 부품(StepProductNode.files)은 비고에 그 파일 이름을 적는다(그 아래 마디도). 전에는 「형상 없음」이었다.
  *   사용자 속성은 이름마다 열 하나(비고 뒤, 처음 나온 차례) — 합친 줄에서 값이 다르면 「; 」로 잇는다
  * - 부피 · 질량을 모르면(닫힌 입체 없음 · 밀도 없음 · 단위 모름) 0이 아니라 빈칸, 근삿값은 비고에
+ * - 579차: 줄마다 번호(1부터 — 줄의 차례). 투영도의 부품 번호와 부품표(partsheet.ts)도 이 줄에서 나오므로 숨긴 부품이 있어도 CSV와 같은 번호다
  */
+import { kindName } from '../archive';
 import { sceneMm, type Fmt } from './display';
 import type { ProductNode, StepDoc } from './doc';
 import { FILE_HIDDEN, OUTSIDE_LABEL } from './looks';
@@ -18,7 +20,8 @@ import { nodeLabel } from './tree';
 interface Line {
   /** 처음 나온 자리 차례(나무 차례로 적는다) */
   at: number;
-  count: number;
+  /** 놓인 자리마다의 마디 */
+  places: ProductNode[];
   node: ProductNode;
   /** 바로 놓인 형상의 부피 · 겉넓이, 그려진 것이 없으면 null */
   phys: PhysProps | null;
@@ -35,18 +38,17 @@ interface Line {
 const SAME = 1e-6;
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME * Math.max(Math.abs(a), Math.abs(b));
 
-/** 부품표 줄(머리 줄 포함)과 부품 종류 · 개수 합, 파일이 숨긴 부품이 있는지. label은 화면 언어로 옮기는 함수 */
-export function bomRows(
-  d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'density'>,
-  f: Pick<Fmt, 'factor' | 'unit' | 'num'>,
-  label: (ko: string) => string = (x) => x,
-): { rows: (string | number)[][]; kinds: number; pieces: number; hidden: boolean } {
+/** 부품 종류마다 한 줄(번호 차례). unsure는 이름 · 재질까지 같은데 그물이 다른 부품이 있는지 — 부피 적분이 끝나면 한 줄로 합쳐질 수 있다 */
+function bomLines(d: Pick<StepDoc, 'products' | 'scene' | 'faces'>): { lines: Line[]; unsure: boolean } {
   const mm = sceneMm(d.scene.units);
   const mesh = new Map(d.scene.meshes.map((m) => [m.id, m]));
   // 같은 형상(정점 배열)을 같은 크기로 놓은 자리는 한 번만 잰다
   const shape = new Map<object, number>();
   const seen = new Map<string, PhysProps>();
-  const measure = (n: ProductNode): PhysProps | null => {
+  /** 줄의 열쇠마다 처음 나온 그물 */
+  const first = new Map<string, string>();
+  let unsure = false;
+  const measure = (n: ProductNode, line: string): PhysProps | null => {
     const own = n.meshIds.flatMap((id) => mesh.get(id) ?? []);
     if (!own.length && !n.lineIds?.length) return null;
     const key = own
@@ -56,6 +58,8 @@ export function bomRows(
         return `${shape.get(positions)}*${s.toPrecision(7)}`;
       })
       .join();
+    if ((first.get(line) ?? key) !== key) unsure = true;
+    first.set(line, key);
     let p = seen.get(key);
     if (!p) seen.set(key, (p = physProps(own, null, { faces: d.faces, sceneMm: mm })));
     return p;
@@ -68,7 +72,7 @@ export function bomRows(
     if (!l) groups.set(key, (l = []));
     const hit = l.find(same);
     if (hit) {
-      hit.count++;
+      hit.places.push(line.node);
       hit.hidden ||= line.hidden;
       hit.defs.add(line.node.def);
       for (const [k, v] of line.attrs) hit.attrs.set(k, new Set([...(hit.attrs.get(k) ?? []), ...v]));
@@ -82,10 +86,10 @@ export function bomRows(
       if (n.meshIds.length || n.lineIds?.length || n.hidden !== undefined || !n.children.length) {
         const p = n.props;
         const key = JSON.stringify([n.name, n.productId, p?.version, p?.description, p?.material, p?.density]);
-        const phys = measure(n);
+        const phys = measure(n, key);
         const attrs: Line['attrs'] = new Map();
         for (const [k, v] of p?.items ?? []) attrs.set(k, (attrs.get(k) ?? new Set()).add(v));
-        const line: Line = { at: at++, count: 1, node: n, phys, hidden: n.hidden !== undefined, defs: new Set([n.def]), files, attrs };
+        const line: Line = { at: at++, places: [n], node: n, phys, hidden: n.hidden !== undefined, defs: new Set([n.def]), files, attrs };
         if (phys) put(key, line, (l) => l.phys!.closed === phys.closed && l.phys!.open === phys.open && near(l.phys!.volume, phys.volume) && near(l.phys!.area, phys.area));
         else bare.push({ key, line });
       }
@@ -98,14 +102,58 @@ export function bomRows(
     const drawn = groups.get(key)?.find((x) => x.phys && x.defs.has(line.node.def));
     put(key, line, (x) => (drawn ? x === drawn : !x.phys && x.files === line.files));
   }
-  const lines = [...groups.values()].flat().sort((a, b) => a.at - b.at);
+  return { lines: [...groups.values()].flat().sort((a, b) => a.at - b.at), unsure };
+}
 
+/** 579차: 투영도에 적을 부품들. 번호 · 이름 · 제품 번호와, 보이는 자리마다의 그물(보이는 것이 없는 줄은 뺀다) */
+export interface PartAsk {
+  list: { no: number; name: string; id: string; places: string[][] }[];
+  /** 부품표 CSV의 개수 합과, 제품 구조에 이어지지 않아 번호가 없는 보이는 그물의 수 */
+  pieces: number;
+  loose: number;
+  /** 부피 적분이 끝나면 번호가 바뀔 수 있는지 */
+  unsure: boolean;
+}
+export function partAsk(d: Pick<StepDoc, 'products' | 'scene' | 'faces'>, shown: (id: string) => boolean): PartAsk {
+  /** 줄바꿈 · 보이지 않는 글자 없이 한 줄로 */
+  const flat = (v: string): string => kindName(v.normalize('NFC')).replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const left = new Set(d.scene.meshes.filter((m) => shown(m.id)).map((m) => m.id));
+  let pieces = 0;
+  const { lines, unsure } = bomLines(d);
+  const list = lines.flatMap(({ node, places }, i) => {
+    pieces += places.length;
+    const own = places.map((n) => n.meshIds.filter((id) => left.delete(id))).filter((x) => x.length);
+    return own.length ? [{ no: i + 1, name: flat(node.name), id: flat(node.productId), places: own }] : [];
+  });
+  return { list, pieces, loose: left.size, unsure };
+}
+
+/**
+ * 그릴 그물들의 부품. 이름이 같고 그물이 다른 부품은 부피까지 보아야 한 종류인지 알므로, 그런 것이 있으면 부피 적분이 끝나기를 기다린다(번호가 부품표 CSV와 같게).
+ * wait는 까닭을 알리고 기다리는 길이고, 그사이 다른 문서를 열었으면 거짓 — 그때는 null
+ */
+export async function partsFor(d: StepDoc, meshes: readonly { id: string }[], wait: (why: string) => Promise<boolean>): Promise<PartAsk | null> {
+  const ids = new Set(meshes.map((m) => m.id));
+  const ask = (): PartAsk => partAsk(d, (id) => ids.has(id));
+  const now = ask();
+  if (!now.unsure || d.props.state !== 'running') return now;
+  return (await wait('부피를 구하는 중입니다 — 끝나면 투영도를 저장합니다.')) ? ask() : null;
+}
+
+/** 부품표 줄(머리 줄 포함)과 부품 종류 · 개수 합, 파일이 숨긴 부품이 있는지. label은 화면 언어로 옮기는 함수 */
+export function bomRows(
+  d: Pick<StepDoc, 'products' | 'scene' | 'faces' | 'density'>,
+  f: Pick<Fmt, 'factor' | 'unit' | 'num'>,
+  label: (ko: string) => string = (x) => x,
+): { rows: (string | number)[][]; kinds: number; pieces: number; hidden: boolean } {
+  const mm = sceneMm(d.scene.units);
+  const { lines } = bomLines(d);
   const names = [...new Set(lines.flatMap((l) => [...l.attrs.keys()]))];
   const u = (n: '²' | '³') => (f.unit ? ` (${f.unit}${n})` : '');
   const rows: (string | number)[][] = [
-    [label('이름'), label('제품 번호'), label('버전'), label('설명'), label('개수'), label('재질'), `${label('밀도')} (g/cm³)`, `${label('개당 부피')}${u('³')}`, `${label('개당 겉넓이')}${u('²')}`, `${label('개당 질량')} (kg)`, `${label('질량 합')} (kg)`, label('비고'), ...names.map((k) => k || label('속성'))],
+    [label('번호'), label('이름'), label('제품 번호'), label('버전'), label('설명'), label('개수'), label('재질'), `${label('밀도')} (g/cm³)`, `${label('개당 부피')}${u('³')}`, `${label('개당 겉넓이')}${u('²')}`, `${label('개당 질량')} (kg)`, `${label('질량 합')} (kg)`, label('비고'), ...names.map((k) => k || label('속성'))],
   ];
-  for (const { node: n, count, phys, hidden, files, attrs } of lines) {
+  for (const [i, { node: n, places: { length: count }, phys, hidden, files, attrs }] of lines.entries()) {
     const p = n.props;
     const rho = p?.density ?? d.density ?? undefined;
     const volume = phys?.closed ? phys.volume : null;
@@ -122,6 +170,7 @@ export function bomRows(
     }
     const name = nodeLabel(n).name;
     rows.push([
+      i + 1,
       n.name || n.productId ? name : label(name),
       n.productId,
       p?.version ?? '',
@@ -137,5 +186,5 @@ export function bomRows(
       ...names.map((k) => [...(attrs.get(k) ?? [])].join('; ')),
     ]);
   }
-  return { rows, kinds: lines.length, pieces: lines.reduce((n, l) => n + l.count, 0), hidden: lines.some((l) => l.hidden) };
+  return { rows, kinds: lines.length, pieces: lines.reduce((n, l) => n + l.places.length, 0), hidden: lines.some((l) => l.hidden) };
 }

@@ -219,7 +219,7 @@ describe('554차 화면: 여는 알림 · ZIP · 나무 · 속성 탭 · 정보 
       const s = stepToScene(w.bytes());
       const { rows } = bomRows({ products: stepProducts(s), scene: s, faces: stepFaceIndex(s), density: null } as unknown as Parameters<typeof bomRows>[0], new Fmt(s.units));
       const k = rows[0]!.indexOf('비고');
-      return rows.slice(1).map((r) => [r[0], r[4], r[k]]);
+      return rows.slice(1).map((r) => [r[1], r[5], r[k]]);
     };
     expect(notes(plateAndBolt((x, b) => ext(x, b, 'bolt.stp')))).toEqual([['판', 1, ''], ['볼트', 2, '형상이 다른 파일에 있음: bolt.stp']]);
     expect(notes(plateAndBolt((x, b) => ext(x, b, 'bolt.pdf', { def: false })))).toEqual([['판', 1, ''], ['볼트', 2, '형상 없음']]);

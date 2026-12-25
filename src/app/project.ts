@@ -53,6 +53,17 @@ export interface Projection {
   /** 물어본 점 묶음(looks)마다 가려지지 않은 점의 몫(564차: 투영도의 구멍 표가 보이는 구멍을 가른다) */
   bare?: number[];
 }
+/** 579차: 그림의 자리마다 맨 앞에 보이는 부품. 부품은 준 부품들 가운데 몇 번째인지로 적는다 */
+export interface Front {
+  /** 상자를 nx × ny 칸으로 나눠, 칸 가운데마다 맨 앞의 부품(없으면 -1)과 그 깊이. 화면 삼각형으로 어림한 것이라 쓸 자리는 sure로 다시 본다. 일의 양은 상자에 닿는 삼각형마다 지나는 칸 */
+  scan(box: readonly number[], nx: number, ny: number): { own: Int32Array; z: Float64Array };
+  /** 그 자리에서 맨 앞에 보이는 것이 틀림없이 이 부품인지: 선의 보임 · 숨음과 같은 셈(면의 식)이다. 다른 부품이 바로 뒤에 붙어 가릴 수 없으면 거짓 */
+  sure(x: number, y: number, part: number, z: number): boolean;
+  /** 단면도: 부품이 잘린 자리의 가운데 점들과 거기서 윤곽까지의 거리(높이를 고르게 나눈 가로줄마다). 칸 사이로 빠지는 얇은 것을 찾는 길이다 */
+  slice(part: number): { p: P2; clear: number }[];
+  /** 부품이 차지하는 상자(단면도는 잘려 나간 것까지) */
+  reach(part: number): [number, number, number, number] | null;
+}
 
 const TURN = 2 * Math.PI;
 const STEP = Math.PI / 12;
@@ -62,6 +73,8 @@ const ROUNDING = 2e-3;
 const FIT = 1e-3;
 /** 매끈하게 이어진 것으로 볼 두 면의 각(라디안) */
 const SMOOTH = 0.01;
+/** 잘린 자리를 훑는 가로줄의 수(Front.slice) */
+const ROWS = 24;
 /** 휜 토막의 처짐은 현의 이만큼보다 작다(20°로 나눈 원호는 0.044, 60°까지) */
 const BOW = 0.15;
 
@@ -413,15 +426,15 @@ interface Track {
 /** 단면도: 자르는 깊이(세계의 점·n)보다 앞을 잘라 냈다. bodies는 frame에서 본 부품마다의 자른 윤곽(cutBodies) */
 export interface Sliced {
   depth: number;
-  bodies: readonly Pick<CutBody, 'loops'>[];
+  bodies: readonly Pick<CutBody, 'loops' | 'part'>[];
   /** 꺾인 단면(575차 — cutbend.ts): 이 평면이 맡은 구간의 것만 남긴다. dx · dy는 토막의 좌표에 더할 원점 */
   keep?: (seg: Seg, kind: LineKind, dx: number, dy: number) => Seg[];
 }
 type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told' | 'rim'>>;
 
 /** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. cut을 주면 그 깊이에서 자른 것(자른 윤곽은 list에 없다). 볼 것이 없으면 null.
- * shapes를 주면 형상마다의 이음(shapeOf — 보는 방향과 상관없는 것)을 거기 두고 다음 그림에서 다시 쓴다(574차) */
-export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[], shapes: Shapes = new Map()): Projection | null {
+ * shapes를 주면 형상마다의 이음(shapeOf — 보는 방향과 상관없는 것)을 거기 두고 다음 그림에서 다시 쓴다(574차). whose를 주면 자리마다 보이는 부품을 묻는 길을 건넨다(그릴 선이 없어도 — 579차) */
+export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[], shapes: Shapes = new Map(), whose?: (front: Front) => void): Projection | null {
   if (!parts.length) return null;
   const { X, Y, n } = frame;
   const eye = (v: readonly number[]): V3 => [dot(v, X), dot(v, Y), dot(v, n)];
@@ -938,7 +951,11 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     }
     return false;
   };
-  const face = cut && cutFace(cut.bodies, ref!, tol);
+  const turned = cut && cutTurns(cut.bodies, ref!, tol);
+  const face = turned && ((p: V3): boolean => {
+    for (const v of turned.at(p).values()) if (v) return true;
+    return false;
+  });
   const hidden = (p: V3, own: readonly number[], off: number): boolean => (face !== undefined && p[2] < top - tol && face(p)) || tris.query(p[0], p[1], p[0], p[1], p[2] + tol, (i) => low[i]! <= top && blocks(i, p, own, off));
 
   // ── 선 모으기 ──
@@ -1949,6 +1966,144 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     });
   }
   progress(9, 10);
+  const [ox, oy] = [ref![0], ref![1]];
+  if (whose) {
+    /** 부품이 몇 번째인지 → bodies의 차례 */
+    const nth = new Map(parts.map((x, i) => [x, i]));
+    const which = bodies.map((x) => nth.get(x.part)!);
+    const seat = new Map(which.map((k, i) => [k, i]));
+    /** 평면마다 테두리의 곡선을 잘게 나눈 토막들(보는 틀의 x0 · y0 · x1 · y1) */
+    const rims = new Map<number, number[]>();
+    /**
+     * 삼각형 t가 놓인 평면이 정말 그 점까지 가는지. 가림 셈(inside)은 휜 테두리에 닿은 삼각형만 식으로 보아, 테두리의 꼭짓점에만 닿은 삼각형은 현과 호 사이의 실금(지름 7의 구멍에서 0.01 mm)까지 면으로 친다.
+     * 여기서는 테두리 전체를 가로질러 센다. 왼쪽으로 센 것과 오른쪽으로 센 것이 다르면 테두리가 닫히지 않은 것이라 묻지 않는다
+     */
+    const holds = (body: number, t: number, px: number, py: number): boolean => {
+      const x = bodies[body]!;
+      const f = x.sh.faceOf[t]!;
+      const E = x.part.edges;
+      if (!E || kindOf(x, f) !== 'plane') return true;
+      let rim = rims.get(x.base + f);
+      if (!rim) {
+        rims.set(x.base + f, (rim = []));
+        for (let e = 0; e < E.kinds.length; e++) {
+          const sides = [x.sh.faces[e * 2]!, x.sh.faces[e * 2 + 1]!];
+          const c = !x.sh.twin[e] && sides.includes(f) && sides[0] !== sides[1] ? curveOf(x, e) : null;
+          if (!c) continue;
+          const fine = c.kind === 'line' ? 1 : 16;
+          for (let j = 0; j < E.segStart[e + 1]! - E.segStart[e]!; j++) {
+            const [a, b] = [c.of(j), c.of(j + 1)];
+            for (let q = 0; q < fine; q++) for (const u of [q, q + 1]) rim.push(...c.at(a + ((b - a) * u) / fine).slice(0, 2));
+          }
+        }
+      }
+      const [left, right] = [0, 0].map((_, side) => {
+        let n = 0;
+        for (let i = 0; i < rim.length; i += 4) {
+          const [ax, ay, bx, by] = [rim[i]!, rim[i + 1]!, rim[i + 2]!, rim[i + 3]!];
+          if (ay <= py !== by <= py && ax + ((bx - ax) * (py - ay)) / (by - ay) > px === !!side) n++;
+        }
+        return n % 2;
+      });
+      return left !== right || left === 1;
+    };
+    /** 점(원점을 옮긴 좌표)에서 맨 앞의 것이 부품 mine 하나인지. z는 어림한 깊이 */
+    const alone = (px: number, py: number, mine: number, z: number): boolean => {
+      // 잘린 자리면 그 윤곽의 부품이다
+      const on = [...(turned?.at([px, py, 0]) ?? [])].flatMap(([k, v]) => (v ? [cut!.bodies[k]!.part] : []));
+      if (on.length) return on.length === 1 && on[0] === which[mine];
+      /** 깊이 h보다 앞에 그런 부품의 면이 있는지 */
+      const over = (h: number, is: (body: number, i: number) => boolean): boolean => tris.query(px, py, px, py, h + tol, (i) => low[i]! <= top && is(triBody[i]!, i) && blocks(i, [px, py, h], [], 0));
+      const only = (h: number, gap: number): boolean => over(h - gap, (b, i) => b === mine && holds(mine, triAt[i]!, px, py)) && !over(h - gap, (b) => b !== mine);
+      const every = (): boolean => true;
+      if (!over(z + 4 * tol, every) && only(z, 4 * tol)) return true;
+      // 화면 삼각형이 곡면에서 벗어난 데: 맨 앞의 깊이를 반씩 좁혀 찾는다
+      let [a, b] = [lo[2] - size * 1e-3 - 9 * tol, Math.min(hi[2], top) + size * 1e-3 + 9 * tol];
+      if (!over(a, every)) return false;
+      for (let i = 0; i < 60 && b - a > tol / 4; i++) {
+        const m = (a + b) / 2;
+        if (over(m, every)) a = m;
+        else b = m;
+      }
+      return only(a, 4 * tol) || only(a, 40 * tol);
+    };
+    whose({
+      scan([x0, y0, x1, y1], nx, ny) {
+        const own = new Int32Array(nx * ny).fill(-1);
+        const z = new Float64Array(nx * ny).fill(-Infinity);
+        const [dx, dy] = [(x1! - x0!) / nx, (y1! - y0!) / ny];
+        if (dx > 0 && dy > 0)
+          tris.query(x0! - ox, y0! - oy, x1! - ox, y1! - oy, -Infinity, (i) => {
+            if (low[i]! > top) return;
+            const x = bodies[triBody[i]!]!;
+            // 칸의 가운데가 정수인 좌표로
+            const [a, b, c] = [0, 1, 2].map((k): V3 => {
+              const q = corner(x, triAt[i]! * 3 + k);
+              return [(q[0] + ox - x0!) / dx - 0.5, (q[1] + oy - y0!) / dy - 0.5, q[2]];
+            }) as [V3, V3, V3];
+            const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            if (Math.abs(area) < 1e-9) return;
+            const [zu, zv] = [((b[2] - a[2]) * (c[1] - a[1]) - (c[2] - a[2]) * (b[1] - a[1])) / area, ((c[2] - a[2]) * (b[0] - a[0]) - (b[2] - a[2]) * (c[0] - a[0])) / area];
+            for (let j = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); j <= Math.min(ny - 1, Math.floor(Math.max(a[1], b[1], c[1]))); j++) {
+              let [from, to] = [Infinity, -Infinity];
+              for (const [p, q] of [[a, b], [b, c], [c, a]] as const) {
+                if (p[1] > j === q[1] > j && p[1] !== j && q[1] !== j) continue;
+                const u = p[1] === q[1] ? [p[0], q[0]] : [p[0] + ((q[0] - p[0]) * (j - p[1])) / (q[1] - p[1])];
+                for (const v of u) [from, to] = [Math.min(from, v), Math.max(to, v)];
+              }
+              for (let k = Math.max(0, Math.ceil(from)); k <= Math.min(nx - 1, Math.floor(to)); k++) {
+                const h = a[2] + zu * (k - a[0]) + zv * (j - a[1]);
+                if (h < top - tol && h > z[j * nx + k]!) [z[j * nx + k], own[j * nx + k]] = [h, which[triBody[i]!]!];
+              }
+            }
+          });
+        // 자른 자리는 자른 부품의 것이다(바로 뒤에 붙은 부품의 면과 깊이가 같다). 둘이 겹쳐 잘린 데는 어느 것도 아니다
+        for (let j = 0; turned && j < ny; j++) {
+          const by = new Int32Array(nx).fill(-1);
+          turned.row(y0! - oy + (j + 0.5) * dy, (body, from, to) => {
+            const { part } = cut!.bodies[body]!;
+            for (let k = Math.max(0, Math.ceil((from + ox - x0!) / dx - 0.5)); k <= Math.min(nx - 1, Math.floor((to + ox - x0!) / dx - 0.5)); k++) by[k] = by[k] === -1 || by[k] === part ? part : -2;
+          });
+          by.forEach((part, k) => {
+            if (part !== -1) [own[j * nx + k], z[j * nx + k]] = [Math.max(-1, part), top];
+          });
+        }
+        return { own, z };
+      },
+      sure(x, y, part, z) {
+        const mine = seat.get(part);
+        if (mine === undefined) return false;
+        // 파일의 반올림만큼 옆도 그 부품이어야 한다: 반지름이 같은 구멍들의 테두리에서는 아래 판이 실금처럼 비친다
+        return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([u, v]) => alone(x - ox + 2 * tol * u!, y - oy + 2 * tol * v!, mine, z));
+      },      slice(part) {
+        const out: { p: P2; clear: number }[] = [];
+        const own = cut?.bodies.findIndex((b) => b.part === part) ?? -1;
+        if (own < 0) return out;
+        const ys = cut!.bodies[own]!.loops.flatMap((l) => l.segs.flatMap((s) => extremes(s).map((q) => q[1])));
+        const [y0, y1] = [ys.reduce((m, v) => Math.min(m, v), Infinity), ys.reduce((m, v) => Math.max(m, v), -Infinity)];
+        for (let j = 0; j < ROWS; j++) {
+          const y = y0 + ((y1 - y0) * (j + 0.5)) / ROWS;
+          turned!.row(y - oy, (body, from, to) => {
+            if (body === own) out.push({ p: [(from + to) / 2 + ox, y], clear: Math.min(to - from, (y1 - y0) / ROWS) / 2 });
+          });
+        }
+        return out;
+      },
+      reach(part) {
+        const V = bodies[seat.get(part) ?? -1]?.V;
+        if (!V) return null;
+        const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < V.length; i += 3) {
+          for (const k of [0, 1] as const) {
+            const v = V[i + k]! + (k ? oy : ox);
+            if (v < b[k]) b[k] = v;
+            if (v > b[k + 2]!) b[k + 2] = v;
+          }
+        }
+        return b;
+      },
+    });
+  }
   if (!drawn.length) return null;
   const bare = looks?.map(
     (list) =>
@@ -1968,7 +2123,6 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     }
   const fits = (k: 'fair' | 'bent'): Fits => [...used.values()].reduce((v, x) => (x.fit === k ? { n: v.n + 1, sag: Math.max(v.sag, x.off) } : v), { n: 0, sag: 0 });
   // 옮긴 원점을 세계의 것으로 되돌린다(세 방향을 한 장에 놓을 때 자리를 맞춘다)
-  const [ox, oy] = [ref![0], ref![1]];
   const base = new Map(cut ? bodies.map((x) => [x.part, x.base]) : []);
   return { list: list.map(({ kind, seg }) => ({ kind, seg: slide(seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent'), ...(cut ? { seen: (part, f) => seen.has(base.get(part)! + f) } : {}), ...(bare ? { bare } : {}) };
 }
@@ -2020,8 +2174,8 @@ function below(s: Shaped, top: number, tol: number): Shaped[] {
   if (from !== null) add(from, s.hi);
   return out;
 }
-/** 자른 자리(부품마다의 윤곽 안)에 2D 점이 드는지. 닫히지 않은 윤곽은 안이 없다 */
-function cutFace(bodies: Sliced['bodies'], ref: V3, tol: number): (p: V3) => boolean {
+/** 자른 자리. at은 2D 점을 부품(bodies의 차례)마다의 윤곽이 몇 번 두르는지 — 0이 아니면 그 안이다. row는 높이 y의 가로줄에서 부품마다 그 안인 구간들. 닫히지 않은 윤곽은 안이 없다 */
+function cutTurns(bodies: Sliced['bodies'], ref: V3, tol: number): { at: (p: V3) => Map<number, number>; row: (y: number, visit: (body: number, from: number, to: number) => void) => void } {
   const at: number[] = [];
   const own: number[] = [];
   bodies.forEach(({ loops }, b) => {
@@ -2043,18 +2197,42 @@ function cutFace(bodies: Sliced['bodies'], ref: V3, tol: number): (p: V3) => boo
     box.set([Math.min(ax, bx) - tol, Math.min(ay, by) - tol, Math.max(ax, bx) + tol, Math.max(ay, by) + tol, 0], i * 5);
   }
   const tree = new Boxes(box);
-  return ([x, y]) => {
+  /** 윤곽 i가 높이 y를 지나는 자리(지나지 않으면 null) */
+  const over = (i: number, y: number): number | null => {
+    const [ax, ay, bx, by] = [at[i * 4]!, at[i * 4 + 1]!, at[i * 4 + 2]!, at[i * 4 + 3]!];
+    return ay <= y === by <= y ? null : ax + ((bx - ax) * (y - ay)) / (by - ay);
+  };
+  const rise = (i: number): number => (at[i * 4 + 3]! > at[i * 4 + 1]! ? 1 : -1);
+  const around = ([x, y]: V3): Map<number, number> => {
     /** 부품마다 오른쪽으로 쏜 반직선을 위로 · 아래로 지난 윤곽의 차이 */
     const turns = new Map<number, number>();
     if (own.length)
       tree.query(x, y, Infinity, y, -1, (i) => {
-        const [ax, ay, bx, by] = [at[i * 4]!, at[i * 4 + 1]!, at[i * 4 + 2]!, at[i * 4 + 3]!];
-        if (ay <= y === by <= y || ax + ((bx - ax) * (y - ay)) / (by - ay) <= x) return;
-        turns.set(own[i]!, (turns.get(own[i]!) ?? 0) + (by > ay ? 1 : -1));
+        const u = over(i, y);
+        if (u !== null && u > x) turns.set(own[i]!, (turns.get(own[i]!) ?? 0) + rise(i));
       });
-    for (const v of turns.values()) if (v) return true;
-    return false;
+    return turns;
   };
+  const row = (y: number, visit: (body: number, from: number, to: number) => void): void => {
+    const cuts = new Map<number, [x: number, turn: number][]>();
+    if (own.length)
+      tree.query(-Infinity, y, Infinity, y, -1, (i) => {
+        const u = over(i, y);
+        if (u === null) return;
+        const had = cuts.get(own[i]!);
+        if (had) had.push([u, rise(i)]);
+        else cuts.set(own[i]!, [[u, rise(i)]]);
+      });
+    for (const [body, list] of cuts) {
+      list.sort((p, q) => p[0] - q[0]);
+      let turns = 0;
+      list.forEach(([x, turn], i) => {
+        turns += turn;
+        if (turns && i + 1 < list.length) visit(body, x, list[i + 1]![0]);
+      });
+    }
+  };
+  return { at: around, row };
 }
 /** 곡선 토막을 처짐이 tol보다 작은 현으로(자른 윤곽 곁을 나란히 가는 선의 안팎이 갈리게 잘게 준다) */
 export function chords(s: Extract<Seg, { kind: 'conic' | 'spline' }>, tol: number): P2[] {

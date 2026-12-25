@@ -2,13 +2,14 @@
  * 투영도 → 용지와 축척을 맞춘 벡터 PDF(565차 — 순수, DOM 없음. 투영도 워커 조각). 그림의 선 · 중심선 · 치수 · 꼬리표 · 표는 DXF와 같은 셈(projectdxf.ts의 gather · arrange · finish, holesheet.ts)의
  * 같은 목록에서 나온다. 다른 것은 용지 1 mm가 도면 단위로 얼마인지를 축척에서 바로 준다는 것뿐이라, 글자 · 화살촉 · 중심선이 나온 길이는 어느 축척에서도 종이에서 같은 크기이고 겹치지 않는 자리도
  * 그 축척에서 다시 찾는다. 선 굵기는 도면층의 굵기, 색은 흑백 프린터에서도 읽히게 검정(접선 모서리만 회색)이다.
- * 구멍 표는 그림의 오른쪽, 아래 차례로 빈 데를 찾고, 없으면 다음 쪽에 적는다
+ * 구멍 표는 그림의 오른쪽, 아래 차례로 빈 데를 찾고, 없으면 다음 쪽에 적는다. 579차: 부품표도 같은 셈으로 구멍 표보다 먼저 자리를 찾고, 다음 쪽들에서도 앞이다
  */
 import { dimBox } from './dims';
 import { DIM_LAYER, type DrawLayer } from './dxf';
-import { addTable, type Plan, planTable, planWidth, type Sheet, wordBox } from './holesheet';
+import { addTable, type Grid, type Plan, planTable, planWidth, type Sheet, wordBox } from './holesheet';
 import { extremes, type P2, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk, type SheetUsed, TITLE, TITLE_WIDE } from './paper';
+import { addParts, PARTS, type PartsPlan, planParts } from './partsheet';
 import { CAP, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
 import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
@@ -21,8 +22,10 @@ const SMALL = 1.6;
 const PLAIN = 2.5;
 const THIN = 0.25;
 const TABLE = 'HOLE_TABLE';
+/** 한 쪽에 잇달아 적는 두 표 사이 */
+const AFTER = 8;
 /** 그림과 표 사이(holesheet.ts가 표를 놓는 거리) */
-const between = (p: Plan): number => planWidth(p) - p.size[0];
+const between = (p: Grid): number => planWidth(p) - p.size[0];
 
 /** 투영도 워커가 부른다: 용지를 골랐으면 PDF, 아니면 DXF */
 export const drawProjection = (r: Job, progress?: (done: number, total: number) => void): ProjectDone => (r.sheet ? projectionPdf(r, r.sheet, progress) : projectionDxf(r, progress));
@@ -41,59 +44,95 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
     return d;
   };
   const reach = ({ lo, hi, paper }: Arranged): P2 => [(hi[0] - lo[0]) / paper, (hi[1] - lo[1]) / paper];
-  const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [] }).size.map((v) => v / r.mm) as P2);
+  const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [], spots: null }).size.map((v) => v / r.mm) as P2);
   const bare = alone ?? ((p: Paper): P2 => spreadOut(g, 0, room(p)).span.map((v) => v / r.mm) as P2);
   if (!(alone ?? spreadOut(g, 0, [1, 1]).span).every(Number.isFinite)) return NOTHING;
   const { paper: chosen, scale, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
-  const plan = (tall: number): Plan | null => (g.sheets.length ? planTable(g.sheets, UNIT[r.units], r.holes!, tall) : null);
-  const place = (paper: Paper): { paper: Paper; d: Arranged; full: Plan | null; spot: ReturnType<typeof seat> } => {
-    const full = plan(areaOf(paper).h);
+  /** 넣을 표들: 부품표가 먼저 자리를 고른다 */
+  const tables: Table[] = [
+    ...(g.spots ? [{ key: 'parts' as const, plan: (tall: number) => planParts(r.items!.list, (i) => !!g.spots![i], tall), add: (p: Grid, s: Sheet, at: P2, unit: number) => addParts(p as PartsPlan, s, at, unit) }] : []),
+    ...(g.sheets.length ? [{ key: 'holes' as const, plan: (tall: number) => planTable(g.sheets, UNIT[r.units], r.holes!, tall), add: (p: Grid, s: Sheet, at: P2, unit: number) => addTable(p as Plan, s, at, unit) }] : []),
+  ];
+  const place = (paper: Paper): { paper: Paper; d: Arranged; list: { table: Table; full: Grid; spot: ReturnType<typeof seat> }[]; lost: number } => {
     const d = lay(scale, paper);
-    return { paper, d, full, spot: full && seat(d, full, plan, areaOf(paper)) };
+    const boxes: number[][] = [];
+    const list = tables.map((table) => {
+      const full = table.plan(areaOf(paper).h);
+      const spot = seat(d, full, table.plan, areaOf(paper), boxes);
+      if (spot) boxes.push(boxAt(spot, d.paper));
+      return { table, full, spot };
+    });
+    return { paper, d, list, lost: list.filter((x) => !x.spot).length };
   };
   let on = place(chosen);
-  if (on.full && !on.spot && !ask.paper) {
+  if (on.lost && !ask.paper) {
     // 용지를 고르지 않았으면, 같은 용지를 돌려 놓아 표까지 한 쪽에 드는지도 본다
     const turned = place(PAPERS.find((p) => p.w === chosen.h && p.h === chosen.w)!);
-    if (turned.spot) on = turned;
+    if (turned.lost < on.lost) on = turned;
   }
-  const { paper, d, full, spot } = on;
+  const { paper, d, list } = on;
   const area = areaOf(paper);
   // 지름 치수(576차)는 용지 · 축척 · 표의 자리를 모두 정한 뒤에, 그림과 표를 놓고 남은 자리의 반만큼까지 나갈 수 있다
-  const table = spot && ([spot.at[0] + between(spot.plan) * d.paper, spot.at[1] - spot.plan.size[1] * d.paper, spot.at[0] + (between(spot.plan) + spot.plan.size[0]) * d.paper, spot.at[1]] as const);
-  const own = [Math.min(d.lo[0], table?.[0] ?? Infinity), Math.min(d.lo[1], table?.[1] ?? Infinity), Math.max(d.hi[0], table?.[2] ?? -Infinity), Math.max(d.hi[1], table?.[3] ?? -Infinity)] as const;
+  const boxes = list.flatMap(({ spot }) => (spot ? [boxAt(spot, d.paper)] : []));
+  const own = boxes.reduce((m, b) => [Math.min(m[0]!, b[0]!), Math.min(m[1]!, b[1]!), Math.max(m[2]!, b[2]!), Math.max(m[3]!, b[3]!)], [...d.lo, ...d.hi]) as [number, number, number, number];
   const [sx, sy] = [area.w, area.h].map((v, k) => Math.max(0, (v * d.paper - (own[k + 2]! - own[k]!)) / 2)) as P2;
-  settle(d, [own[0] - sx, own[1] - sy, own[2] + sx, own[3] + sy], table ?? undefined);
-  const { loops, lines, whole } = finish(d, spot ? (s) => addTable(spot.plan, s, spot.at, d.paper) : undefined);
+  settle(d, [own[0] - sx, own[1] - sy, own[2] + sx, own[3] + sy], boxes);
+  const put = (key: Table['key']): ((s: Sheet) => void) | undefined => {
+    const x = list.find(({ table }) => table.key === key);
+    return x?.spot ? (s) => x.table.add(x.spot!.plan, s, x.spot!.at, d.paper) : undefined;
+  };
+  const { loops, lines, whole } = finish(d, put('holes'), put('parts'));
   if (!loops.length) return { ...NOTHING, lines };
-  const rest = spot ? [] : tablePages(full, area.w);
+  const later = list.filter((x) => !x.spot);
+  const rest = later.flatMap(({ table, full }) => tablePages(full, area.w, table.add));
+  // 다음 쪽에 부품표와 구멍 표가 함께 가면, 앞 표의 아래에 다 드는 것은 한 쪽에
+  for (let i = later.length > 1 ? rest.length - 1 : 0; i > 0; i--) {
+    const [a, b] = [rest[i - 1]!, rest[i]!];
+    const down = lowest(a.sheet) - AFTER;
+    if (a.k < 1 || b.k < 1 || down + lowest(b.sheet) < -area.h) continue;
+    for (const w of b.sheet.words) a.sheet.words.push({ ...w, at: [w.at[0], w.at[1] + down] });
+    for (const l of b.sheet.lines) a.sheet.lines.push(l.map(([x, y]): P2 => [x, y + down]) as [P2, P2]);
+    rest.splice(i, 1);
+  }
   const pages = 1 + rest.length;
-  const type = new Type(null);
+  const inks = r.items?.inks;
+  // 부품 이름의 글자는 화면 쪽이 딴 윤곽선으로
+  const type = new Type(inks ? { wide: (s) => inks[s]?.wide ?? 0, ink: (s) => inks[s] ?? null } : null);
   const name = ask.ink && type.given(ask.ink);
   const sheets = [paper, ...rest.map(() => paper)].map((p, i) => blank(p, r, ask, scale * shrink, pages > 1 ? `${i + 1}/${pages}` : '', type, name));
   const k = shrink / d.paper;
   const [ox, oy] = [area.x + (area.w - whole[0] * k) / 2, area.y + (area.h - whole[1] * k) / 2];
-  drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k);
+  drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k, type);
   rest.forEach((t, i) => {
     const page = sheets[i + 1]!;
     const go = (p: P2): P2 => [area.x + p[0] * t.k, area.y + area.h + p[1] * t.k];
     page.pen(THIN);
     for (const [a, b] of t.sheet.lines) page.line(go(a), go(b));
-    words(page, t.sheet, go, t.k);
+    words(page, t.sheet, go, t.k, type);
   });
   const small = Math.min(Infinity, ...(d.sheet?.words[0] ? [d.sheet.words[0].h * k] : []));
-  const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}), ...(ask.coded ? { coded: true } : {}) };
-  return { text: pdfFile(sheets, ask.name, name && type.fonts), ...tally(d, lines), sheet: used };
+  const digit = (d.balloons?.words.find((w) => w.mid)?.h ?? Infinity) * k;
+  const used: SheetUsed = { paper: paper.key, scale: scale * shrink, pages, ...(later.length ? { later: later.map((x) => x.table.key) } : {}), ...(digit < 1.8 ? { digit } : {}), ...(ask.scale && ask.scale !== scale * shrink ? { asked: ask.scale } : {}), ...(small < 1.25 ? { small } : {}), ...(ask.coded ? { coded: true } : {}) };
+  return { text: pdfFile(sheets, ask.name, name || inks ? type.fonts : undefined), ...tally(d, lines), sheet: used };
 }
 
+/** 넣을 표 하나: 용지의 높이(mm)에 맞춰 단을 나누는 셈과, 그 자리에 그리는 일 */
+interface Table {
+  key: 'parts' | 'holes';
+  plan: (tall: number) => Grid;
+  add: (p: Grid, s: Sheet, at: P2, paper: number) => void;
+}
+/** 놓은 표의 상자 */
+const boxAt = ({ plan, at }: { plan: Grid; at: P2 }, paper: number): number[] => [at[0] + between(plan) * paper, at[1] - plan.size[1] * paper, at[0] + (between(plan) + plan.size[0]) * paper, at[1]];
 /**
  * 그림이 놓인 쪽에서 표의 자리(addTable이 받는 점)를 찾는다: 그림의 위 끝에 맞춘 오른쪽, 왼쪽 끝에 맞춘 아래. 표가 닿는 높이(너비)에 있는 것만 피하므로 세 그림이 비워 둔 귀(제3각법은 오른쪽 위,
- * 제1각법은 왼쪽 아래)에도 든다. 둘 다 들지 않으면 그림 전체의 아래에 표를 낮고 넓게(단을 나눠) 놓아 본다. 그래도 들지 않으면 null
+ * 제1각법은 왼쪽 아래)에도 든다. 둘 다 들지 않으면 그림 전체의 아래에 표를 낮고 넓게(단을 나눠) 놓아 본다. 그래도 들지 않으면 null. more는 먼저 놓은 표의 상자들
  */
-function seat(d: Arranged, full: Plan, plan: (tall: number) => Plan | null, area: { w: number; h: number }): { plan: Plan; at: P2 } | null {
-  const { lo, hi, paper } = d;
+function seat(d: Arranged, full: Grid, plan: (tall: number) => Grid, area: { w: number; h: number }, more: readonly number[][]): { plan: Grid; at: P2 } | null {
+  const { paper } = d;
+  const [lo, hi] = [0, 2].map((o) => [0, 1].map((k) => more.reduce((m, b) => (o ? Math.max(m, b[k + 2]!) : Math.min(m, b[k]!)), (o ? d.hi : d.lo)[k]!))) as [P2, P2];
   const gap = between(full);
-  const boxes = taken(d);
+  const boxes = [...taken(d), ...more];
   const [w, h] = full.size.map((v) => v * paper) as P2;
   const far = gap * paper;
   const [wide, high] = [area.w * paper, area.h * paper];
@@ -107,7 +146,7 @@ function seat(d: Arranged, full: Plan, plan: (tall: number) => Plan | null, area
   return flat && flat.size[0] <= area.w && flat.size[1] <= left ? { plan: flat, at: [lo[0] - far, lo[1] - far] } : null;
 }
 /** 그려진 것들의 상자: 그림마다 하나, 치수 · 중심선 · 꼬리표마다 하나 */
-function taken({ g, at, dims, loops, sheet, tips, names, paper }: Arranged): number[][] {
+function taken({ g, at, dims, loops, sheet, balloons, tips, names, paper }: Arranged): number[][] {
   const box = (pts: readonly P2[]): number[] => pts.reduce<number[]>((b, [x, y]) => [Math.min(b[0]!, x), Math.min(b[1]!, y), Math.max(b[2]!, x), Math.max(b[3]!, y)], [Infinity, Infinity, -Infinity, -Infinity]);
   return [
     ...g.views.flatMap((v, i) => (v ? [v.box.map((w, k) => w + at[i]![k % 2]!)] : [])),
@@ -115,14 +154,15 @@ function taken({ g, at, dims, loops, sheet, tips, names, paper }: Arranged): num
     ...loops.flatMap((l) => l.segs.map((x) => box(extremes(x)))),
     ...tips.map(box),
     ...[...names, ...(sheet?.words ?? [])].map((x) => box(wordBox(x))),
-    ...(sheet?.lines ?? []).map(box),
-    ...(sheet?.dots ?? []).map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]),
+    ...[...(sheet?.lines ?? []), ...(balloons?.lines ?? [])].map(box),
+    ...[...(sheet?.dots ?? []), ...(balloons?.dots ?? [])].map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]),
   ];
 }
 
+/** 표의 맨 아래 */
+const lowest = (s: Sheet): number => s.lines.reduce((m, [a, b]) => Math.min(m, a[1], b[1]), 0);
 /** 다음 쪽에 적을 표: 단을 쪽의 너비만큼씩. 한 단이 쪽보다 넓으면 그만큼 줄인다 */
-function tablePages(p: Plan | null, wide: number): { sheet: Sheet; k: number }[] {
-  if (!p) return [];
+function tablePages(p: Grid, wide: number, add: Table['add']): { sheet: Sheet; k: number }[] {
   const gap = between(p);
   const one = p.wide.reduce((n, v) => n + v, 0);
   const k = Math.min(1, wide / one);
@@ -131,14 +171,14 @@ function tablePages(p: Plan | null, wide: number): { sheet: Sheet; k: number }[]
   const out: { sheet: Sheet; k: number }[] = [];
   for (let i = 0; i < p.columns.length; i += many) {
     const sheet: Sheet = { words: [], lines: [], dots: [] };
-    addTable({ ...p, columns: p.columns.slice(i, i + many) }, sheet, [-gap, 0], 1);
+    add({ ...p, columns: p.columns.slice(i, i + many) }, sheet, [-gap, 0], 1);
     out.push({ sheet, k });
   }
   return out;
 }
 
 /** 도면의 선 · 치수 · 글. go는 도면 좌표 → 종이, k는 그 배율 */
-function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) => P2, k: number): void {
+function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) => P2, k: number, type: Type): void {
   const by = new Map<string, Arranged['loops']>();
   for (const l of loops) {
     const had = by.get(l.layer);
@@ -187,12 +227,23 @@ function drawing(page: Page, d: Arranged, loops: Arranged['loops'], go: (p: P2) 
   }
   if (d.sheet) {
     pen(layers.find((l) => l.name === TABLE)!);
-    words(page, d.sheet, go, k);
+    words(page, d.sheet, go, k, type);
+  }
+  if (d.balloons) {
+    const layer = layers.find((l) => l.name === PARTS)!;
+    pen(layer);
+    page.fill(d.balloons.pins.map(({ c, r }) => Array.from({ length: 24 }, (_, i): P2 => go([c[0] + r * Math.cos((i * Math.PI) / 12), c[1] + r * Math.sin((i * Math.PI) / 12)]))));
+    words(page, d.balloons, go, k, type);
   }
 }
-/** 구멍 표와 꼬리표의 글: DXF의 글자 폭(글자마다 높이만큼)으로 자리를 잡았으므로 그 폭을 넘지 않는다 */
-function words(page: Page, s: Sheet, go: (p: P2) => P2, k: number): void {
-  for (const { at, h, text, mid } of s.words) {
+/** 표와 꼬리표 · 번호의 글: DXF의 글자 폭(글자마다 높이만큼)으로 자리를 잡았으므로 그 폭을 넘지 않는다. 기본 글꼴에 없는 글자가 든 부품 이름은 딴 글자로 */
+function words(page: Page, s: Sheet, go: (p: P2) => P2, k: number, type: Type): void {
+  for (const { at, h, text, mid, face, wide } of s.words) {
+    if (face) {
+      type.draw(page, type.fold(text, h * k)[0]!, go(at), h * k, { most: wide! * h * k });
+      page.pen(THIN);
+      continue;
+    }
     const t = text.replaceAll('%%c', 'Ø').replaceAll('%%d', '°');
     page.text(t, go(at), h * k, { mid, most: t.length * h * k });
   }

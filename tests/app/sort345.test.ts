@@ -61,7 +61,7 @@ const SORT_LINES: Record<string, number> = {
   // 572차: 한 규격의 줄 · 격자들과, 간격이 같은 줄들의 차례 · 한 구멍이 든 것들의 번호 차례 3 → 6
   'src/app/holetable.ts': 6,
   // 573차: 지시선을 다시 놓을 자리를 싼 것부터 — 고리마다 하나, 다른 구멍을 지나는 것들 하나(내부 — 수)
-  // 576차 +2: 꺾은 지시선의 글자리를 가까운 것부터 · 꺾을 데와 글자리의 짝을 짧은 것부터(내부 — 수)
+  // 576차 +2: 꺾은 지시선의 글자리를 가까운 것부터 · 꺾을 데와 글자리의 짝을 짧은 것부터(내부 — 수. 579차: 싼 묶음마다)
   'src/app/holesheet.ts': 4,
   // 576차: 피치원의 지름 치수 — 원 위의 구멍을 각 차례로 · 글자리를 싼 것부터, 도면의 피치원을 작은 것부터(내부 — 수)
   'src/app/pitchdims.ts': 2,
@@ -75,7 +75,10 @@ const SORT_LINES: Record<string, number> = {
   'src/app/pitch.ts': 3,
   // 572차: 줄 · 격자 찾기 — 넓은 쪽 자리(pitch.ts에서 옮김) · 긴 토막 · 자리의 줄과 칸 · 이웃 줄까지의 거리 · 같은 후보를 가리는 번호 · 구멍이 많은 것부터(내부 — 수)
   'src/app/lattice.ts': 6,
-  'src/app/project.ts': 5,
+  // 579차 +1: 자른 자리의 가로줄이 윤곽과 만난 자리를 왼쪽부터(내부 — 수)
+  'src/app/project.ts': 6,
+  // 579차: 부품 번호 — 지시선의 점 · 볼 자리 둘을 싼 것부터, 번호를 가까운 것부터(내부 — 수. 부품표의 줄은 부품표 CSV의 차례 그대로)
+  'src/app/partsheet.ts': 4,
   'src/app/protocol.ts': 1,
   // 571차: 딴 이름의 고리를 넓은 것부터(내부 — 수)
   'src/app/nameink.ts': 1,
@@ -132,14 +135,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(161줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(166줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(161);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(166);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

@@ -81,8 +81,10 @@ export interface DocProps {
   ms: number;
   /** 267차: stopped가 워커가 멈춰서(메모리 등 — 다른 파일을 열어서가 아니다) */
   broken?: boolean;
-  /** 553차: 적분이 끝나거나 멈출 때 부른다(부품표 CSV가 기다린다) */
+  /** 553차: 적분이 끝나거나 멈출 때 부른다(부품표 CSV와, 579차부터 부품표를 넣는 투영도가 기다린다) */
   ended?: () => void;
+  /** 부품표 CSV가 기다리는 중이다(다시 눌러도 한 번만 저장한다) */
+  csv?: boolean;
   /** 466차: 적분이 깨져(워커 소식 failed) 끝났다 — done이어도 값을 받지 못한 면 표는 pending에 남는다(그 입체는 화면용 삼각형 값, 속성 탭 안내) */
   failed?: boolean;
 }

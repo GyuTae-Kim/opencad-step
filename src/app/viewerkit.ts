@@ -41,7 +41,7 @@ import { warmMerging } from './upload';
 export * from 'opencad-viewer3d';
 export { TouchAim } from './aim';
 // 553차: 부품표 CSV 줄(bom.ts — 속성 탭과 같은 물리 속성 계산을 쓴다)
-export { bomRows } from './bom';
+export { bomRows, partsFor } from './bom';
 export { contextAt, contextItems } from './ctxmenu';
 // 555차: 해석 결과 → 문서 상태(docmake.ts — doc.ts에서 옮김, 뷰어를 만든 뒤에만 만든다)
 export { createDoc } from './docmake';
