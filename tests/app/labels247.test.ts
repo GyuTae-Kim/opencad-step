@@ -525,6 +525,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/cutlist.ts', "h('label', { class: 'cut-bend' }, h('span', {}, label), num, unit)"]],
   },
+  // 588차: 판금 전개도의 대화 상자를 열어야 나와 이 틀에는 그리지 않는다(flat588이 그린다)
+  {
+    id: 'F25',
+    at: 'flatview.ts field',
+    file: 'src/app/flatview.ts',
+    line: "const num = h('input', { type: 'number', class: 'dlg-input flat-num'",
+    kind: '숫자 칸 input.dlg-input.flat-num[number](K 값, 굽힘 표의 펼친 길이 · 공제값)',
+    seen: '감싼 label.dlg-row 안 「K 값」, 표의 칸은 열 머리 「펼친 길이 (mm)」 · 「공제값 (mm)」',
+    form: 'K는 0 ~ 1, 길이는 0보다 큰 수(아니면 까닭 글이 말함), 비우면 K로 셈',
+    ga: 'pass',
+    na: 'pass',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/flatview.ts input[number]',
+    sel: 'input.flat-num',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/flatview.ts', "h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, 'K 값'), kField,"]],
+  },
   // 578차: 단면을 더해야 나와 이 틀에는 그리지 않는다(cutlist574가 그린다)
   {
     id: 'F23',
@@ -814,10 +833,10 @@ afterEach(() => {
 // ───────────────────────── 시험 ─────────────────────────
 
 describe('247차: 입력 칸 감사 표(소스 글)', () => {
-  it('리드 grep 꼴 src 줄 24(18파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 · 566차 앞 판과 견주기 F20·F21 · 575차 꺾는 자리 F22 · 578차 그리는 법 F23 · 587차 할 일 F24 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
+  it('리드 grep 꼴 src 줄 25(19파일 — 파일 주소로 열기 F17 · 512차 읽기 전용 글 칸 F18 · 560차 구멍 번호 상자 F19 · 566차 앞 판과 견주기 F20·F21 · 575차 꺾는 자리 F22 · 578차 그리는 법 F23 · 587차 할 일 F24 · 588차 판금 전개도 F25 더함)이 표 줄과 하나씩 맞고(새 줄이면 표에, 없어진 줄도 실패), 판정·근거 갈래 수와 근거 원문이 그대로다', () => {
     const lines = leadLines(SRC);
-    expect(lines.length).toBe(24);
-    expect(new Set(lines.map(([f]) => f)).size).toBe(18);
+    expect(lines.length).toBe(25);
+    expect(new Set(lines.map(([f]) => f)).size).toBe(19);
     const got = lines.map(([f, l]) => {
       const rs = ROWS.filter((r) => r.file === f && l.includes(r.line));
       return rs.length === 1 ? rs[0]!.id : `${f}: ${l.trim()} ×${rs.length}`;
@@ -830,10 +849,10 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     };
     // (가) 보이는 칸 11 통과 · 숨은 파일 칸 2·코드 선택자 3 셈 밖, (나) 받는 꼴이 정해진 칸 5 통과, (다) 꼭 넣을 칸 0 — 실패 0
     // 파일 주소로 열기(openurl): F17(감싼 이름표·안내 글 — 통과)을 더해 보이는 칸 12·받는 꼴 6·17줄
-    expect(tally('ga')).toEqual({ pass: 17, none: 7 });
-    expect(tally('na')).toEqual({ pass: 7, none: 17 });
-    expect(tally('da')).toEqual({ none: 24 });
-    expect(tally('basis')).toEqual({ label: 10, beside: 4, value: 2, icon: 1, out: 7 });
+    expect(tally('ga')).toEqual({ pass: 18, none: 7 });
+    expect(tally('na')).toEqual({ pass: 8, none: 17 });
+    expect(tally('da')).toEqual({ none: 25 });
+    expect(tally('basis')).toEqual({ label: 11, beside: 4, value: 2, icon: 1, out: 7 });
     for (const r of ROWS) {
       expect(r.na === 'pass' ? r.ga : 'pass', `${r.id} 받는 꼴 안내가 있는 칸은 보이는 이름표도`).toBe('pass');
       if (r.basis !== 'out') expect([r.sel, r.find, r.site242].every(Boolean), r.id).toBe(true);
@@ -844,13 +863,13 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표 21·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표 22·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 7줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어 — 칸을 만드는 자리 13)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');
     const table242 = [...t242.slice(at, t242.indexOf('\n];', at)).matchAll(/\['(src\/app\/[^']+)', '(\w+)'/g)].map((m) => m[1]!).sort();
-    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16), 566차 견주기 상자와 앞 판 고르기(16 → 18), 575차 꺾는 자리 칸(18 → 19), 578차 그리는 법 칸(19 → 20), 587차 할 일 칸(20 → 21)
-    expect(table242).toHaveLength(21);
+    // 파일 주소로 열기(openurl): 주소 칸 하나 더(13 → 14), 512차 읽기 전용 글 칸(14 → 15), 560차 구멍 번호 상자(15 → 16), 566차 견주기 상자와 앞 판 고르기(16 → 18), 575차 꺾는 자리 칸(18 → 19), 578차 그리는 법 칸(19 → 20), 587차 할 일 칸(20 → 21), 588차 판금 전개도의 숫자 칸(21 → 22)
+    expect(table242).toHaveLength(22);
     expect(ROWS.flatMap((r) => (r.site242 ? [r.site242] : [])).sort()).toEqual(table242);
     // 241차 갈래(그 시험 글을 읽어): 옆 이름표 BESIDE 셋 · 이름표 없음 BARE 둘
     const t241 = read('tests/app/labelname241.test.ts');

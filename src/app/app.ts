@@ -3679,7 +3679,7 @@ export class StepApp {
   }
 
   /** 만든 DXF · PDF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
-  async saveDxf({ text, tail, type, notes }: FileNote): Promise<void> {
+  async saveDxf({ text, tail, type, notes }: Omit<FileNote, 'text'> & { text?: string | Blob }): Promise<void> {
     if (!text) this.toast(notes, 'warn', 6000);
     else if (await this.saveText(text, type ?? 'image/vnd.dxf', tail!)) this.toast(notes, 'info', notes.length > 1 ? 9000 : 5000);
   }
@@ -3692,7 +3692,7 @@ export class StepApp {
   }
 
   /** 글을 파일로 건넨다. 건넸으면 true */
-  private async saveText(body: string, type: string, tail: string): Promise<boolean> {
+  private async saveText(body: string | Blob, type: string, tail: string): Promise<boolean> {
     try {
       return (await this.deliver(new Blob([body], { type }), this.ent!.safeFileName(stemName(this.doc!.name), tail))) !== 'cancelled';
     } catch (e) {
@@ -4133,6 +4133,7 @@ export class StepApp {
       { label: 'GLB — 보이는 것', title: GLB_HINT, run: () => void this.exportMesh('glb', 'visible') },
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
       { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
+      ...(d && this.ent ? [this.ent.flatItem(this)] : []),
       { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },
       { label: '투영도 DXF로 저장…', title: '보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다. 중심선·전체 치수와 구멍 표를 넣거나, 켜 둔 단면에서 본 단면도로 저장할 수도 있습니다.', disabled: !d, run: () => at && this.openProjectMenu(at) },
       { label: '투영도 PDF로 저장…', title: '보이는 부품을 앞·위·오른쪽이나 지금 보는 방향에서 본 그림, 또는 켜 둔 단면의 단면도를 용지와 축척에 맞춘 PDF로 저장합니다. 축척대로 인쇄하면 도면의 크기를 자로 잴 수 있습니다.', disabled: !d, run: () => void this.showPdfDialog() },

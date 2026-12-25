@@ -10,7 +10,7 @@ import { h, icon, once } from './dom';
 import { clipText, FILE_TEXT_MAX, fileSpan, isolateText } from './ftext';
 import { fullText } from './fulltext';
 import type { Fmt } from './display';
-import { bodyTitle, hasBodies, meshById, productAt, productKeyOf, type FaceIndex, type ProductNode, type StepDoc } from './doc';
+import { bodyTitle, hasBodies, meshById, multiLabel, productAt, productKeyOf, type FaceIndex, type ItemSelection, type PickUnit, type ProductNode, type StepDoc } from './doc';
 import { isFullCircle, type EdgePick } from './edges';
 import { facesText } from './facepick';
 import { faceKindLabel, type FacePick } from './faces';
@@ -21,6 +21,7 @@ import { coneFacts, edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, 
 import { leftOut, MANY_LAYERS } from './looks';
 import { markPair, type PanelHost } from './panel';
 import { pmiTypeLabel } from './pmiview';
+import { seatCount } from './seats';
 import { snapPair } from './snap';
 import { nodeLabel } from './tree';
 import { NO_LAYER } from './visibility';
@@ -178,7 +179,7 @@ const places = new WeakMap<readonly ProductNode[], Map<string, string>>();
 const PLACE_WORDS = /\u2069 · 바디 \d|› \(이름 없음\)|^\(이름 없음\)|↔ \(이름 없음\)/;
 
 /** 간섭 한 쌍의 이름표(고른 묶음 이름과 같다): "A ↔ B" — 안에 든 쌍은 앞이 안쪽 부품. 이름은 파일 글이라 방향을 가둔다(ftext.ts) */
-export function interferenceLabel(d: StepDoc, p: InterferencePair): string {
+export function interferenceLabel(d: StepDoc, p: Pick<InterferencePair, 'a' | 'b'>): string {
   const at = partPlaces(d);
   const name = (id: string) => at.get(id) ?? isolateText(meshById(d.scene, id)?.name ?? id);
   return `${name(p.a)} ↔ ${name(p.b)}`;
@@ -337,6 +338,16 @@ export function layersView(d: StepDoc, host: PanelHost): HTMLElement {
   );
 }
 
+/**
+ * 588차: 고른 묶음의 이름표 뒤에 적는 수. 전에는 형상을 세어, 볼트마다 바디가 둘인 볼트 넷이 「8개」였다. 부품은 부품으로, 부품의 일부 바디만 고른 것은 바디로 센다(multiLabel).
+ * 이름표가 이미 그 수이거나(「부품 4개」) 두 이름을 다 적은 간섭 쌍이면 ''. 면을 칠한 묶음(구멍 표의 줄 · 의미 PMI)은 그 면이 놓인 부품의 수
+ */
+function howMany(d: StepDoc, { ids, label, ranges }: ItemSelection): string {
+  if (ranges) return ids.length === 2 && interferenceLabel(d, { a: ids[0]!, b: ids[1]! }) === label ? '' : `부품 ${fmtCount(seatCount(d.products, ids))}개`;
+  const say = (unit: PickUnit): string => multiLabel(d.products, ids, unit, d.vis.pmiIds);
+  return label === say('part') || label === say('body') ? '' : say('part');
+}
+
 /** 아래 띠 줄(고른 것·측정 결과 — 패널이 띠에 붙이고, 줄이 없으면 띠를 숨긴다) */
 export function footView(d: StepDoc, host: PanelHost): HTMLElement[] {
   const lines: HTMLElement[] = [];
@@ -363,7 +374,8 @@ export function footView(d: StepDoc, host: PanelHost): HTMLElement[] {
   } else if (d.items) {
     // 묶음 이름표의 파일 글(레이어·PMI·간섭 쌍 이름)은 FSI…PDI로 갇혀 번역층이 틀 그대로 끼운다(ftext.ts) — 길이 한도는 이름표를 만들 때
     // 211차: 이름표는 앱 글 칸(i18n.ts uiTranslate — 「PMI {0}」 틀이 의미 PMI 종류도 옮김)
-    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 것 '), h('span', { 'data-i18n-ui': '' }, d.items.label), h('span', { class: 'dim' }, ` · ${fmtCount(d.items.ids.length)}개`)), fitBtn()));
+    const many = howMany(d, d.items);
+    lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, '고른 것 '), h('span', { 'data-i18n-ui': '' }, d.items.label), ...(many ? [h('span', { class: 'dim' }, ' · ', h('span', { 'data-i18n-ui': '' }, many))] : [])), fitBtn()));
   } else if (one) {
     // 나무에 없는 형상(제품에 이어지지 않음)은 바디라 하지 않는다
     lines.push(h('div', { class: 'foot-sel' }, h('span', {}, h('b', {}, productKeyOf(d.products, one) ? '고른 바디 ' : '고른 것 '), h('span', {}, bodyTitle(d.products, d.scene, one, isolateText))), fitBtn()));

@@ -184,6 +184,12 @@ const SITES: Record<string, Site[]> = {
     ['void storeTweaks(', 1, 'P18'],
   ],
   // 587차: 조립 차례 — 셈의 거절은 목록의 까닭 줄로(워커 듣개와 try·catch), 저장소에 쓰는 일은 안에서 잡는다
+  // 588차: 판금 전개도 — 조각 받기의 거절은 그 자리의 catch(알림과 다시 시도), 저장의 거절은 까닭 알림으로
+  'src/app/projectmenu.ts': [
+    ["const m = await import('./flatview').catch(app.fail('전개도 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['run: () => void showFlat(app) })', 1, 'P17'],
+  ],
+  'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
   'src/app/steporder.ts': [
     ['void this.run();', 3, 'P18'],
     ['writing = writing.then(async () => {', 1, 'P18'],

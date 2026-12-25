@@ -321,6 +321,9 @@ const SENSE: Sense[] = [
       ['가운데 선 위에 모서리가 있어 반단면 대신 온단면으로 넣었습니다: {0}.', 'view', 'projectrun'],
     ] as const
   ).map(([key, basis, file], i): Sense => ({ id: `H${i + 1}`, key, at: [[`src/app/${file}.ts`, key.replace('{0}: ', '').replace(': {0}.', '')]], mark: 'out', basis, why: basis === 'shape' ? '부품을 자른 모양의 대칭 — 화면 칸을 가리키지 않음' : '도면의 단면도 안에서 자르는 쪽이나 가운데 선 — 화면 칸을 가리키지 않음' })),
+  // 588차: 판금 전개도 — 부품을 펼친 모양과, 구멍이 안쪽 면 · 바깥 면에서 다른 모양
+  { id: 'J1', key: '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 펼칩니다.', at: [[DRAW, '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다.']], mark: 'out', basis: 'shape', why: '부품을 펼친 모양 — 화면 칸을 가리키지 않음' },
+  { id: 'J2', key: '굽힘 {0}곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다. 이 그림에서 보이는 면의 모양입니다.', at: [['src/app/flatview.ts', '곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다.']], mark: 'out', basis: 'shape', why: '구멍의 모양이 판의 안쪽 면과 바깥 면에서 다르다는 말 — 화면 칸을 가리키지 않음' },
 ];
 
 /** src 코드 줄(주석 줄 밖 — 첫 글자가 * 나 / 가 아닌 줄)에서 그물에 걸리는 줄 */
@@ -335,7 +338,7 @@ function srcHits(src: [string, string][]): [file: string, line: string][] {
 
 describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원문(WCAG 1.3.3, 250차)', () => {
   // STEP STL 변환 쪽 안내 넷(C1~C4 — 모형 곡면)을 더해 18 → 22·셈 밖 13 → 17. 501차 화면 이동 메뉴 둘(A19·A20)로 24·셈 밖 19·보기 6
-  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 70줄(언어마다 같음, 575차 +5, 578차 +10, 579차 +1), 판정 수 통과 5·셈 밖 65·실패 0', () => {
+  it('네 사전 열쇠 가운데 그물에 걸리는 원문 = 감사 표 72줄(언어마다 같음, 575차 +5, 578차 +10, 579차 +1, 588차 +2), 판정 수 통과 5·셈 밖 67·실패 0', () => {
     const keys = SENSE.map((r) => r.key).sort();
     expect(new Set(keys).size).toBe(SENSE.length);
     expect(new Set(SENSE.map((r) => r.id)).size).toBe(SENSE.length);
@@ -343,11 +346,11 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
       expect(Object.keys(cat).filter((k) => KEY_NET.test(k)).sort(), lang).toEqual(keys);
       for (const r of SENSE) expect(cat[r.key], `${lang} ${r.id}`).toBeTruthy();
     }
-    expect(SENSE.length).toBe(70);
+    expect(SENSE.length).toBe(72);
     const count = (m: Mark): number => SENSE.filter((r) => r.mark === m).length;
-    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 65, 0]);
+    expect([count('pass'), count('out'), count('fail')]).toEqual([5, 67, 0]);
     const bases = SENSE.reduce<Record<string, number>>((a, r) => ((a[r.basis] = (a[r.basis] ?? 0) + 1), a), {});
-    expect(bases).toEqual({ name: 5, region: 1, overlay: 1, shape: 27, mouse: 1, scene: 6, key: 2, view: 27 });
+    expect(bases).toEqual({ name: 5, region: 1, overlay: 1, shape: 29, mouse: 1, scene: 6, key: 2, view: 27 });
   });
 
   it('줄마다 원문 자리(src·코어 원문)에 그 글이 있고, 통과 줄은 보이는 이름의 낱말이 원문과 이름 원문에 함께 든다', () => {
@@ -368,13 +371,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 56 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 58 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(56);
+    expect(hits.length).toBe(58);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatview.ts', 'src/app/cutlist.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

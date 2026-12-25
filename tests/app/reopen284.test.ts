@@ -106,6 +106,8 @@ const ROWS: Row[] = [
   // 582차: 떼는 셈 워커 — 조립한 방향으로를 고를 때 문서마다 한 번, 끝나거나 다른 방식 · 다른 문서면 끝낸다
   { id: 'K7', kind: '워커', when: '문서마다', file: 'src/app/unmakerun.ts', at: "name: 'opencad-step-unmake' });", off: ['src/app/explodebar.ts', 'this.ways.get(this.busy)?.stop?.();'] },
   // 587차: 조립 차례의 워커 — 문서마다 하나, 목록을 닫거나 새 문서가 뜨면 끝낸다
+  // 588차: 판금 전개도의 워커 — 대화 상자를 열 때마다 하나, 닫으면 끝낸다
+  { id: 'K9', kind: '워커', when: '문서마다', file: 'src/app/flatview.ts', at: "name: 'opencad-step-sheets' }));", off: ['src/app/flatview.ts', 'onClose: () => worker?.terminate()'] },
   { id: 'K8', kind: '워커', when: '문서마다', file: 'src/app/steporder.ts', at: "name: 'opencad-step-order' });", off: [APP, 'this.doc?.order?.stop();'] },
   // 566차: 견주기 워커 — 견줄 때마다 새로, 끝나거나 멈추면 끝낸다. 새 문서가 뜨면 견주기를 끈다
   { id: 'K6', kind: '워커', when: '동작마다', file: 'src/app/compareview.ts', at: "name: 'opencad-step-compare' }));", off: [APP, 'this.doc?.compare?.stop();'] },
@@ -145,7 +147,7 @@ describe('284차 감사 표(소스 글): 문서마다·동작마다 거는 것�
     if (new Set(ROWS.map((r) => r.id)).size !== ROWS.length) off.push('표 id가 겹침');
     const want: [string, RegExp, Record<string, number>][] = [
       // 워커: 해석 하나(다시 씀)·간섭 검사(검사마다)·구멍 표(찾을 때마다 — 557차)·투영도(저장할 때마다 — 562차)·견주기(견줄 때마다 — 566차)
-      ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/compareview.ts': 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/unmakerun.ts': 1 }],
+      ['new Worker(', /\bnew Worker\(/g, { [APP]: 1, [CLIENT]: 1, 'src/app/compareview.ts': 1, 'src/app/flatview.ts': 1, 'src/app/holesview.ts': 1, 'src/app/projectrun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/unmakerun.ts': 1 }],
       ['createObjectURL(', /\bcreateObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['revokeObjectURL(', /\brevokeObjectURL\(/g, { [APP]: 1, 'src/convert/tool.ts': 1, 'src/parts/page.ts': 1 }],
       ['new ResizeObserver(', /\bnew ResizeObserver\(/g, { 'src/app/compareview.ts': 1, [LAVOID]: 1, [MENU]: 1, [RESIZE]: 1, [TREE]: 1 }],

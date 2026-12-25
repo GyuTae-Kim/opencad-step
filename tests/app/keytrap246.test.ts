@@ -434,6 +434,17 @@ const ROWS: Row[] = [
     sites: { key: { ['src/app/cutlist.ts']: 1 } },
     proof: [['src/app/cutlist.ts', "if (e.key !== 'Enter' || composing(e) || !refused()) return;"]],
   },
+  // 588차: 판금 전개도의 숫자 칸(K 값 · 펼친 길이 · 공제값)
+  {
+    id: 'K21',
+    at: 'flatview.ts field',
+    keys: '숫자 칸의 Enter',
+    what: '친 값을 걸고 그림과 표를 다시 셈함(초점은 그 칸에)',
+    exit: 'Tab 그대로',
+    verdict: 'pass',
+    sites: { key: { ['src/app/flatview.ts']: 1 } },
+    proof: [['src/app/flatview.ts', "if (e.key === 'Enter' && !composing(e) && !e.repeat) num.dispatchEvent(new Event('change'));"]],
+  },
   // 587차: 조립 차례의 목록
   {
     id: 'K20',
@@ -513,7 +524,7 @@ const sitesOf = (f: Fam): Record<string, number> => {
 
 describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
   // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록), 557차: 25 → 26(K18 — 구멍 표), 575차: 26 → 27(K19 꺾는 자리 칸 Enter)
-  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 29) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
+  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 30) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
     for (const f of FAMS) {
       const got: Record<string, number> = {};
       for (const [file, t] of SRC) {
@@ -522,11 +533,11 @@ describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
       }
       expect([f, got]).toEqual([f, sitesOf(f)]);
     }
-    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 29]);
-    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([33, 16]);
+    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 30]);
+    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([34, 17]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
     expect(by('out')).toEqual(['T3', 'K3', 'K4']);
-    expect(by('pass')).toHaveLength(30);
+    expect(by('pass')).toHaveLength(31);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
   });
 
