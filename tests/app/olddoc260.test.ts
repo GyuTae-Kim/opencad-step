@@ -105,6 +105,7 @@ const FIELDS: Record<string, Verdict> = {
   keySnap: '앱',
   explodeMode: '앱',
   explodeAxis: '앱',
+  sideAxis: '앱',
   explodeView: '앱',
   explodeUi: '앱',
   explodeLoad: '앱',
@@ -199,9 +200,9 @@ const missing = (rows: [id: string, what: string, proof: [file: string, re: RegE
   rows.flatMap(([id, what, proof]) => proof.filter(([file, re]) => !re.test(textOf(file))).map(([file, re]) => `${id} ${what} ${file} ${re}`));
 
 describe('260차: 옛 문서 메모리 남음 감사 표', () => {
-  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 60, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses·556차 addTo·558차 faceBar 더함, 558차 faceLook·faceCut 뺌, 559차 surfWait 더함, 562차 stopDrawing · 565차 draw 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
+  it('StepApp 필드(리드 grep 꼴 — 클래스 몸 61, 346차 busyWatch·374차 recentDay·위챗 wechatBar·543차 unitSaid·544차 errorCloses·556차 addTo·558차 faceBar 더함, 558차 faceLook·faceCut 뺌, 559차 surfWait 더함, 562차 stopDrawing · 565차 draw · 582차 sideAxis 더함)가 표와 같다(표 밖 새 필드면 실패 — 문서에 닿는지 판정을 적는다)', () => {
     const got = classFields(textOf(APP));
-    expect(got.length).toBe(60);
+    expect(got.length).toBe(61);
     expect([...got].sort()).toEqual(Object.keys(FIELDS).sort());
   });
 

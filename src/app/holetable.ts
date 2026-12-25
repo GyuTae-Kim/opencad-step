@@ -6,15 +6,19 @@
  * 값으로 쳐서 다음 칸으로 가린다 — 전에는 좌표를 칸으로 반올림해, 1e-12만 달라도 칸의 경계에 걸리면 차례가 바뀌었고, 지름 · 깊이까지 같은 규격은 파일에 적힌 차례였다
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
+import { shapeKind } from '../facekind';
 import type { EdgeIndex, FaceIndex, ProductNode } from './doc';
 import type { Hole, HoleResult, HoleShape, HoleSkip } from './holes';
 import type { LatticeShape } from './lattice';
 
 type FacePart = Pick<FaceIndex['tables'][number], 'triStart' | 'kinds' | 'params' | 'like'>;
 type EdgePart = Pick<EdgeIndex['tables'][number], 'segStart' | 'kinds' | 'params'>;
-/** 그물 하나와 그 면 표 · 모서리 표 → 구멍 찾기 입력. 닫힌 입체가 아니거나 표가 없으면 null */
+/** 모서리 없이 닫히는 면(공 · 원환과, 온 바퀴 닫힌 자유 곡면) */
+const ROUND: ReadonlySet<string> = new Set(['sphere', 'torus', 'revolution', 'bspline']);
+/** 그물 하나와 그 면 표 · 모서리 표 → 구멍 찾기 입력. 닫힌 입체가 아니거나 표가 없으면 null. 582차: 공과 이음선 없이 적은 원환은 모서리가 하나도 없어 표도 없다 — 읽지 못한 것이 아니라 구멍이 없는 것이다 */
 export function shapeOf(m: Pick<Mesh3d, 'positions' | 'indices' | 'edges' | 'closed'>, f: FacePart | null | undefined, e: EdgePart | null | undefined, faceNames: readonly string[], edgeNames: readonly string[]): HoleShape | null {
-  if (!m.closed || !f || !e || !m.edges) return null;
+  const bare = !m.edges && !e && !!f && f.kinds.every((_, i) => ROUND.has(shapeKind(f, i, faceNames)));
+  if (!m.closed || !f || (!bare && (!e || !m.edges))) return null;
   return {
     positions: m.positions,
     ...(m.indices ? { indices: m.indices } : {}),
@@ -23,10 +27,10 @@ export function shapeOf(m: Pick<Mesh3d, 'positions' | 'indices' | 'edges' | 'clo
     ...(f.like ? { like: f.like } : {}),
     params: f.params,
     faceNames,
-    edges: m.edges,
-    segStart: e.segStart,
-    edgeKinds: e.kinds,
-    edgeParams: e.params,
+    edges: m.edges ?? new Float32Array(),
+    segStart: e?.segStart ?? new Uint32Array(1),
+    edgeKinds: e?.kinds ?? new Uint8Array(),
+    edgeParams: e?.params ?? new Float64Array(),
     edgeNames,
   };
 }

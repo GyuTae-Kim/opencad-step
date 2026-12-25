@@ -7,7 +7,7 @@
  * 511차까지의 앱은 1이 아닌 iso를 건너뛰어 격리 없이 연다). dim은 「나머지 흐리게」로 격리한 것 — iso와 같은 꼴(513차, 512차까지의 앱은 건너뛴다).
  * (수는 유효 숫자 7자리, 각은 라디안, p = 원근·o = 평행)
  * sel은 나무 자리 낱말을 쉼표로 이은 것(마디·몸체·이웃 범위 — 만들고 푸는 것은 selink.ts). 예전 링크의 마디 하나(sel:0/2/1)도 같은 꼴이다.
- * exp는 분해 정도(1~100%)와 방식(step = 조립 단계별, all = 한꺼번에 — 방식이 없으면 step), 방향을 고르면 셋째 값으로 그 방향
+ * exp는 분해 정도(1~100%)와 방식(step = 조립 단계별, all = 한꺼번에, 582차 way = 조립한 방향으로 — 방식이 없거나 모르는 것이면 step), 방향을 고르면 셋째 값으로 그 방향
  * (x·y·z, 화면 가로 sx·화면 세로 sy·화면 평면 sp — 예: exp:60,step,z, 없으면 사방). 화면 방향은 넷째·다섯째 값으로 그 방향을 정한
  * 카메라 각(yaw·pitch, 라디안 — 예: exp:60,step,sx,0.7853982,0.5235988)을 담아, 받는 쪽이 링크의 카메라와 상관없이 같은 방향으로 벌린다.
  * 예전 앱은 모르는 열쇠라 건너뛰고, 방향을 모르는 앱(31차까지는 화면 방향을 모른다)은 셋째 값 뒤를 건너뛰어 사방으로 벌린다.
@@ -48,7 +48,7 @@ export interface ViewLink {
   piso?: [number, number][];
   pdim?: [number, number][];
   /** 분해 보기: 정도(0~1, 링크에는 1~100%)와 방식, 방향을 고르면 그 방향(없으면 사방), 화면 방향이면 그 방향을 정한 카메라 각 */
-  exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free'>; view?: ExplodeView };
+  exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free' | 'way'>; view?: ExplodeView };
   /** 분해 손질(exp의 방향에서 끌어 옮긴 부품 — explodetweak.ts 꼴의 글) */
   exm?: string;
   /** 520차: 값을 적은 장면 단위(519차 앞 판과 단위가 다른 문서에서만 — 없으면 받는 문서의 519차 앞 단위) */
@@ -130,7 +130,7 @@ export function encodeViewLink(v: ViewLink): string {
     const a = v.exp.axis;
     const w = v.exp.view;
     const ax = a && AXES.has(a) ? `,${a}${SCREEN.has(a) && w && Number.isFinite(w.yaw) && Number.isFinite(w.pitch) ? `,${n7(w.yaw)},${n7(w.pitch)}` : ''}` : '';
-    parts.push(`exp:${Math.max(1, Math.min(100, Math.round(v.exp.t * 100)))},${v.exp.mode === 'all' ? 'all' : 'step'}${ax}`);
+    parts.push(`exp:${Math.max(1, Math.min(100, Math.round(v.exp.t * 100)))},${v.exp.mode}${ax}`);
     if (v.exm && EXM.test(v.exm)) parts.push(`exm:${v.exm}`);
   }
   if (parts.length && v.unit && UNITS.has(v.unit)) parts.push(`unit:${v.unit}`);
@@ -200,8 +200,9 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
       const [pct, mode, axis, yaw, pitch] = val.split(',');
       const n = Number(pct);
       if (pct && Number.isFinite(n) && n > 0) {
-        out.exp = { t: Math.min(100, n) / 100, mode: mode === 'all' ? 'all' : 'step' };
-        if (axis && AXES.has(axis)) out.exp.axis = axis as Exclude<ExplodeAxis, 'free'>;
+        out.exp = { t: Math.min(100, n) / 100, mode: mode === 'all' || mode === 'way' ? mode : 'step' };
+        // 조립한 방향으로는 방향을 고르지 않는다
+        if (mode !== 'way' && axis && AXES.has(axis)) out.exp.axis = axis as Exclude<ExplodeAxis, 'free' | 'way'>;
         // 화면 방향의 카메라 각(없거나 수가 아니면 받는 쪽이 링크의 카메라로 정한다)
         const w = [yaw, pitch].map((x) => (x ? Number(x) : NaN));
         if (axis && SCREEN.has(axis) && w.every(Number.isFinite)) out.exp.view = { yaw: w[0]!, pitch: w[1]! };

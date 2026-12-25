@@ -5,7 +5,7 @@
  *   0%에서 0, 그 단계가 끝나면 다 간다(조립 단계별은 그 단위의 단계, 한꺼번에는 밀대 그대로 — explodeMoves).
  *   그래서 밀대를 x%에 두고 끌면 끈 자리를 그 진행으로 나눠 담는다(50%의 한꺼번에서 끌면 100%에서는 끈 거리의 두 배 — 분해 이동과 같은 비율).
  * - 덧이동은 방향마다 따로 둔다(사방·X·Y·Z·화면 가로·세로·평면): 방향을 바꾸면 그 방향의 손질로, 되돌아오면 앞의 것이 그대로다.
- *   방식(단계별·한꺼번에)을 바꿔도 같은 손질이다(100% 자리가 같다 — 시기만 그 방식대로). 분해를 끄거나 측정으로 접어도 문서에 남는다.
+ *   방식(단계별·한꺼번에)을 바꿔도 같은 손질이다(100% 자리가 같다 — 시기만 그 방식대로). 조립한 방향으로('way', 582차)는 벌린 자리가 달라 제 것을 따로 둔다. 분해를 끄거나 측정으로 접어도 문서에 남는다.
  * - 성분은 그 방향의 자유도만: 장면 축·화면 가로·세로는 그 축 위 거리 하나, 화면 평면은 계획 카메라의 오른쪽·위 두 성분, 사방은 세계 x·y·z.
  *   화면 방향은 계획 카메라 각(분해 방향을 정한 카메라) 기준이라 같은 단추를 다시 눌러 방향을 다시 맞추면 손질도 새 화면 방향으로 돈다.
  * - 되돌리기: 끌기 한 번(여러 단위를 함께 끌어도)·모두 지우기·링크로 바꾸기·파일 불러오기가 한 단계다. 방향마다 TWEAK_UNDO_MAX 단계까지.
@@ -19,7 +19,7 @@
  */
 import { basisFromAngles, cameraBasis, computeFrame, screenRay, type CameraState } from 'opencad-viewer3d/camera';
 import { fieldNum } from './display';
-import { unitFraction, type ExplodeAxis, type ExplodePlan, type ExplodeView, type PlanTweak, type PlanUnit } from './explode';
+import { isFree, unitFraction, type ExplodeAxis, type ExplodePlan, type ExplodeView, type PlanTweak, type PlanUnit } from './explode';
 
 type V3 = [number, number, number];
 /** 손질 성분(방향의 자유도만) */
@@ -34,7 +34,7 @@ export const DRAG_MIN_FRACTION = 0.05;
 /** 손질 낱말 꼴: 마디 경로, 바로 놓인 형상 덩어리는 끝에 .0 */
 const TOKEN = /^\d+(?:\/\d+)*(?:\.0)?$/;
 /** 손질을 두는 방향(저장·파일 꼴의 차례) */
-export const TWEAK_AXES: readonly ExplodeAxis[] = ['free', 'x', 'y', 'z', 'sx', 'sy', 'sp'];
+export const TWEAK_AXES: readonly ExplodeAxis[] = ['free', 'x', 'y', 'z', 'sx', 'sy', 'sp', 'way'];
 const EMPTY: ReadonlyMap<string, Comps> = new Map();
 /** 손질 낱말 꼴인지 */
 export const isTweakToken = (k: unknown): k is string => typeof k === 'string' && TOKEN.test(k);
@@ -42,12 +42,12 @@ export const isTweakToken = (k: unknown): k is string => typeof k === 'string' &
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 
 /** 방향의 손질 성분 수 */
-export const tweakDims = (axis: ExplodeAxis): number => (axis === 'free' ? 3 : axis === 'sp' ? 2 : 1);
+export const tweakDims = (axis: ExplodeAxis): number => (isFree(axis) ? 3 : axis === 'sp' ? 2 : 1);
 
 /** 손질 성분 → 세계 이동(화면 방향은 계획 카메라 각 view의 오른쪽·위) */
 export function tweakWorld(axis: ExplodeAxis, view: ExplodeView | null | undefined, c: Comps): V3 {
   const a = c[0] ?? 0;
-  if (axis === 'free') return [a, c[1] ?? 0, c[2] ?? 0];
+  if (isFree(axis)) return [a, c[1] ?? 0, c[2] ?? 0];
   if (axis === 'x') return [a, 0, 0];
   if (axis === 'y') return [0, a, 0];
   if (axis === 'z') return [0, 0, a];
@@ -59,7 +59,7 @@ export function tweakWorld(axis: ExplodeAxis, view: ExplodeView | null | undefin
 
 /** 세계 이동 → 손질 성분(그 방향의 자유도에 비춘 것) */
 export function worldComps(axis: ExplodeAxis, view: ExplodeView | null | undefined, d: readonly number[]): number[] {
-  if (axis === 'free') return [d[0]!, d[1]!, d[2]!];
+  if (isFree(axis)) return [d[0]!, d[1]!, d[2]!];
   if (axis === 'x') return [d[0]!];
   if (axis === 'y') return [d[1]!];
   if (axis === 'z') return [d[2]!];
@@ -147,7 +147,7 @@ export function typedDelta(
     const b = basisFromAngles(view?.yaw ?? 0, view?.pitch ?? 0);
     const [r, u] = vals as [number, number];
     d = [r * b.right[0] + u * b.up[0], r * b.right[1] + u * b.up[1], r * b.right[2] + u * b.up[2]];
-  } else if (vals.length === 3 && axis === 'free') d = [vals[0]!, vals[1]!, vals[2]!];
+  } else if (vals.length === 3 && isFree(axis)) d = [vals[0]!, vals[1]!, vals[2]!];
   else return 'count';
   // −0은 0으로(손질·링크·파일에 −0이 남지 않게)
   return Math.hypot(d[0], d[1], d[2]) > limit ? 'far' : [d[0] + 0, d[1] + 0, d[2] + 0];
@@ -227,7 +227,7 @@ export function dragConstraint(axis: ExplodeAxis, view: ExplodeView | null | und
   if (axis === 'x') return { line: [1, 0, 0] };
   if (axis === 'y') return { line: [0, 1, 0] };
   if (axis === 'z') return { line: [0, 0, 1] };
-  if (axis === 'free') return { plane: cameraBasis(cam).back };
+  if (isFree(axis)) return { plane: cameraBasis(cam).back };
   const b = basisFromAngles(view?.yaw ?? 0, view?.pitch ?? 0);
   return axis === 'sx' ? { line: b.right } : axis === 'sy' ? { line: b.up } : { plane: b.back };
 }

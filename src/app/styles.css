@@ -2932,6 +2932,9 @@ html:lang(zh-CN) { --font: -apple-system, "PingFang SC", "Microsoft YaHei", sans
   gap: 6px;
   max-width: 100%;
 }
+.explode-axes[hidden] {
+  display: none;
+}
 .explode-screen {
   display: inline-flex;
   flex: none;

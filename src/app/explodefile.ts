@@ -56,7 +56,7 @@ export const TWEAK_FP_TOLERANCE = 0.02;
 export const TWEAK_FILE_LINE_MAX = 6 + 1 + (TWEAK_TOKEN_MAX + 2) + 1 + (TWEAK_NAME_MAX * 3 + 3 + 2) + 1 + (4 * 24 + 5) + 1 + (3 * 24 + 2) + 1 + 2;
 /** 파일 머리 최대 바이트(문서 이름 1,024자·형식·판·방향·카메라 각·단위·방향 열쇠 줄) */
 export const TWEAK_FILE_HEAD_MAX = 8192;
-/** 읽기 전 파일 크기 한도: 줄 한도 × 줄 최대 바이트 + 머리를 MiB로 올린 것(23 MiB) */
+/** 읽기 전 파일 크기 한도: 줄 한도 × 줄 최대 바이트 + 머리를 MiB로 올린 것(26 MiB) */
 export const TWEAK_FILE_MAX_BYTES = Math.ceil((TWEAK_FILE_MAX_ENTRIES * TWEAK_FILE_LINE_MAX + TWEAK_FILE_HEAD_MAX) / 2 ** 20) * 2 ** 20;
 
 /** 부품 지문: [묶음 수, 범위 상자 X·Y·Z 크기] */

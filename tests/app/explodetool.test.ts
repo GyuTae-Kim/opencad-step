@@ -421,7 +421,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
       ['{ not json', '손질 파일을 읽지 못했습니다 — 이 앱에서 내보낸 분해 손질 JSON이 아닙니다.'],
       [JSON.stringify({ ...JSON.parse(text), format: 'x' }), '손질 파일을 읽지 못했습니다 — 이 앱에서 내보낸 분해 손질 JSON이 아닙니다.'],
       [JSON.stringify({ ...JSON.parse(text), v: 3 }), '판 3의 손질 파일이라 불러오지 않았습니다 — 이 앱은 판 2까지 읽습니다.'],
-      [JSON.stringify({ ...JSON.parse(text), axes: { x: Array(4097).fill(['0/1', 'b', [1, 2, 2, 2], 1]) } }), '손질 줄이 너무 많은 파일이라 불러오지 않았습니다(한도 28,672개).'],
+      [JSON.stringify({ ...JSON.parse(text), axes: { x: Array(4097).fill(['0/1', 'b', [1, 2, 2, 2], 1]) } }), '손질 줄이 너무 많은 파일이라 불러오지 않았습니다(한도 32,768개).'],
     ]) {
       toasts = [];
       expect(tool.importText(other, bad!)).toBe(false);
@@ -431,7 +431,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
   });
 
   it('손질 파일 안전(39차): 크기 한도를 넘는 파일은 읽지 않고 알린다, 값이 범위를 벗어난 줄은 건너뛰고 알린다, 내보내기도 줄 한도를 넘으면 하지 않는다', async () => {
-    const big = '손질 파일이 너무 커서 읽지 않았습니다(한도 약 24 MB).';
+    const big = '손질 파일이 너무 커서 읽지 않았습니다(한도 약 27 MB).';
     let reads = 0;
     const huge = { size: TWEAK_FILE_MAX_BYTES + 1, text: async () => (reads++, '') } as unknown as Blob;
     expect(await tool.importFile(huge)).toBe(false);
@@ -457,7 +457,7 @@ describe('분해 손질 도구(jsdom 끌기)', () => {
     doc.tweaks!.replace('z', Array.from({ length: 4097 }, (_, i) => [`0/${i}`, [1]] as const));
     delivered = [];
     expect(await tool.exportFile()).toBe(false);
-    expect([delivered.length, toasts.at(-1)]).toEqual([0, { m: '손질이 너무 많아 파일로 내보내지 못했습니다(한도 28,672개).', kind: 'warn' }]);
+    expect([delivered.length, toasts.at(-1)]).toEqual([0, { m: '손질이 너무 많아 파일로 내보내지 못했습니다(한도 32,768개).', kind: 'warn' }]);
   });
 
   it('끄는 동안 옮긴 거리 글(38차): 캔버스 부모에 측정 글상자 꼴(사방은 거리·ΔX·ΔY·ΔZ)로 보이고 떼면 사라진다, X로만이면 ΔX 하나', () => {

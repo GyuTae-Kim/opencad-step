@@ -38,7 +38,7 @@ import { translate as translateCatalog } from '../../site/i18n-core.mjs';
 import { savedScale, sceneMm, screenLanguage } from './display';
 import { selectionItemIds, type StepDoc } from './doc';
 import { h } from './dom';
-import { EXPLODE_SCALE, explodeMoves, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
+import { EXPLODE_SCALE, explodeMoves, isFree, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
 import type { DistField, DistState, TweakHandlers, TweakState } from './explodebar';
 import { ExplodeDrag } from './explodedrag';
 import { lineScreen, snapAlong, snapGuide, snapIndex, snapPx, type SnapHit, type SnapIndex } from './explodesnap';
@@ -269,6 +269,11 @@ export class ExplodeTweakTool implements TweakHandlers {
     else this.emit();
   }
 
+  /** 582차: 조립한 방향으로 떼는 셈의 알림(물려 함께 둔 부품 · 뺄 것이 없음 · 셈하지 못함) */
+  note(msg: string, kind: 'info' | 'warn' = 'info'): void {
+    this.host.toast(msg, kind, 6000);
+  }
+
   /** 막대의 거리 칸을 단다(막대를 만들 때 한 번) */
   bind(f: DistField): void {
     this.field = f;
@@ -406,8 +411,8 @@ export class ExplodeTweakTool implements TweakHandlers {
             ? '아직 끈 방향이 없어 거리 하나로는 옮기지 못합니다 — 성분으로 쳐 넣으십시오.'
             : d === 'far'
               ? '너무 멀어 옮기지 않았습니다 — 조립 대각선의 20배까지 옮깁니다.'
-              : r.axis === 'sp' || r.axis === 'free'
-                ? (r === n ? FRESH_HELP : TYPED_HELP)[r.axis]
+              : r.axis === 'sp' || isFree(r.axis)
+                ? (r === n ? FRESH_HELP : TYPED_HELP)[r.axis === 'sp' ? 'sp' : 'free']
                 : TYPED_HELP.line;
       this.host.toast(msg, 'warn', 5000);
       // 242차(WCAG 3.3.1): 같은 글을 거리 칸에도(칸에 받지 못한 글이 남는 동안 막대가 aria-invalid·설명으로 잇는다)

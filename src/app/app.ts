@@ -368,10 +368,11 @@ export class StepApp {
   private readonly explodeOpts: HTMLElement;
   /** 분해 막대를 열었는지(문서를 바꾸면 닫는다) */
   explodeOpen = false;
-  /** 분해 방식: 조립 단계별(바깥 조립부터 한 단계씩) · 한꺼번에 — 이 창에서 마지막에 고른 것 */
+  /** 분해 방식: 조립 단계별(바깥 조립부터 한 단계씩) · 한꺼번에 · 조립한 방향으로(582차) — 이 창에서 마지막에 고른 것 */
   explodeMode: ExplodeMode = 'step';
-  /** 분해 방향: 사방(기본) · 장면 X·Y·Z축 하나로만 · 화면 가로·세로·평면 — 이 창에서 마지막에 고른 것 */
+  /** 분해 방향: 사방(기본) · 장면 X·Y·Z축 하나로만 · 화면 가로·세로·평면 — 이 창에서 마지막에 고른 것. 조립한 방향으로면 'way'이고, 고른 방향은 sideAxis에 둔다 */
   explodeAxis: ExplodeAxis = 'free';
+  private sideAxis: ExplodeAxis = 'free';
   /** 화면 방향 분해의 카메라 각(분해를 켜거나 화면 방향을 고를 때 정한다 — 돌려 보는 동안 계획이 흔들리지 않게, 보기 링크에도 담는다) */
   explodeView: ExplodeView | null = null;
   /** 분해 조각(explodebar.ts·explode.ts — 방식·방향 단추·단계 글·계획, 첫 화면 JS 밖, 문서를 열 때 받는다) */
@@ -2586,13 +2587,19 @@ export class StepApp {
     this.syncExplode();
   }
 
-  /** 분해 방식 바꾸기(조립 단계별 · 한꺼번에) — 분해 정도는 그대로 */
+  /** 분해 방식 바꾸기(조립 단계별 · 한꺼번에 · 조립한 방향으로) — 분해 정도는 그대로. 조립한 방향으로에서 돌아오면 앞에 고른 방향으로 */
   setExplodeMode(mode: ExplodeMode): void {
     if (this.explodeMode === mode) return;
     this.tweakTool?.cancel();
-    this.explodeMode = mode;
+    this.putExplode(mode);
     this.applyLooks();
     this.syncExplode();
+  }
+
+  private putExplode(mode: ExplodeMode, axis?: ExplodeAxis): void {
+    if (this.explodeAxis !== 'way') this.sideAxis = this.explodeAxis;
+    this.explodeMode = mode;
+    this.explodeAxis = mode === 'way' ? 'way' : (axis ?? this.sideAxis);
   }
 
   /**
@@ -2626,7 +2633,7 @@ export class StepApp {
           live: () => {
             const v = this.viewer;
             const d = this.doc;
-            return v && d && this.explodeOpen && d.explode > 0 && !this.loading && !v.measureMode && !this.entMeasuring && !this.faceMode ? { doc: d, viewer: v } : null;
+            return v && d && this.explodeOpen && d.explode > 0 && !this.loading && !this.explodeUi?.waiting && !v.measureMode && !this.entMeasuring && !this.faceMode ? { doc: d, viewer: v } : null;
           },
           opened: () => (this.explodeOpen ? this.doc : null),
           setup: () => ({ mode: this.explodeMode, axis: this.explodeAxis, view: this.explodeView }),
@@ -2643,7 +2650,7 @@ export class StepApp {
           recent: this.recent,
           deliver: (b, name) => this.deliver(b, name),
           aim: (axis, view) => {
-            this.explodeAxis = axis;
+            this.putExplode(axis === 'way' ? 'way' : this.explodeMode === 'way' ? 'step' : this.explodeMode, axis);
             if (view) this.explodeView = view;
           },
           fmt: () => this.fmt,
@@ -2652,6 +2659,7 @@ export class StepApp {
           (k) => this.setExplodeMode(k),
           (k) => this.setExplodeAxis(k),
           tool,
+          { ready: () => this.redrawExplode(), say: (t) => this.say(t), lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e) },
         );
         this.explodeOpts.append(...this.explodeUi.els);
         if (this.viewer) tool.attach(this.viewer);
@@ -3788,7 +3796,7 @@ export class StepApp {
     let tweakCut = false;
     if (d && d.explode > 0) {
       const a = this.explodeAxis;
-      link.exp = { t: d.explode, mode: this.explodeMode, ...(a !== 'free' ? { axis: a } : {}), ...(screenAxis(a) && this.explodeView ? { view: this.explodeView } : {}) };
+      link.exp = { t: d.explode, mode: this.explodeMode, ...(a !== 'free' && a !== 'way' ? { axis: a } : {}), ...(screenAxis(a) && this.explodeView ? { view: this.explodeView } : {}) };
       // 끌어 옮긴 손질(지금 방향 것): 링크 전체를 2,000자 안쪽으로 — 남은 자리(1,500자까지)를 넘으면 담지 않고 알린다
       const s = this.tweakTool?.link(d, 1995 - viewUrl(base, link).length);
       if (s) link.exm = s;
@@ -3975,8 +3983,7 @@ export class StepApp {
     // 화면 방향은 링크에 담긴 카메라 각으로(없으면 위에서 맞춘 링크의 카메라 — 곧 지금 카메라로)
     if (link.exp) {
       this.tweakTool?.cancel();
-      this.explodeMode = link.exp.mode;
-      this.explodeAxis = link.exp.axis ?? 'free';
+      this.putExplode(link.exp.mode, link.exp.axis ?? 'free');
       if (screenAxis(this.explodeAxis)) {
         if (link.exp.view) this.explodeView = { ...link.exp.view };
         else this.aimExplode();

@@ -12,15 +12,19 @@
  * 48차: 옮기기 옆 "붙잡기" 누름 단추(기본 켬) — 끄면 끄는 동안 다른 부품 면에 붙지 않는다. 마우스의 Alt/⌥(누르는 동안만)와 달리 글쇠가 없는
  * 손가락 기기에서도 끄고 켤 수 있다(데스크톱 CAD의 수식 글쇠를 화면 단추로 옮긴 꼴 — SketchUp for iPad의 도구 방식, Fusion의 아래 막대 붙잡기 메뉴).
  * 끄는 동안 다른 손가락으로 눌러도 그 자리에서 바로 다시 본다.
+ * 582차: 방식에 「조립한 방향으로」 — 떼는 쪽과 차례를 검사 워커에서 셈하는 동안은 부품이 제자리이고 단계 글 자리에 나아간 만큼을 보인다. 방향은 부품마다 정해지므로 방향 단추는 숨긴다.
+ * 문서 · 방식을 바꾸거나 막대를 닫으면 셈을 멈추고, 다시 고르면 처음부터 셈한다. 셈한 것은 장면마다 둔다
  */
-import type { Scene3d } from 'opencad-viewer3d/types';
+import type { LineSet3d, Mesh3d, PointSet3d, Scene3d } from 'opencad-viewer3d/types';
 import type { StepDoc } from './doc';
 import { h, icon } from './dom';
-import { EXPLODE_SCALE, explodeMoves, explodePlan, explodeStage, isScreenAxis, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
+import { EXPLODE_SCALE, explodeMoves, explodePlan, explodeStage, isFree, isScreenAxis, wayAsk, wayPlan, type ExplodeAxis, type ExplodeMode, type ExplodePlan, type ExplodeView } from './explode';
 import { REDO_TIP, UNDO_TIP } from './explodetool';
 import type { ExplodeTweaks } from './explodetweak';
 import { composing } from './keys';
 import { openMenu } from './menu';
+import { fmtCount, fmtPercent } from './format';
+import { runUnmake } from './unmakerun';
 
 export { ExplodeTweakTool } from './explodetool';
 
@@ -68,6 +72,25 @@ export interface TweakHandlers {
   typed: (text: string) => boolean;
   /** 거리 칸을 단다 */
   bind: (f: DistField) => void;
+  /** 582차: 떼는 셈의 알림 */
+  note: (msg: string, kind?: 'info' | 'warn') => void;
+}
+
+/** 582차: 조립한 방향으로 떼는 셈이 앱에 부르는 것 */
+export interface WayHost {
+  /** 셈이 끝났다: 겉모습과 막대를 다시 건다 */
+  ready: () => void;
+  /** 워커 파일을 받지 못했다(앱의 「다시 시도」 알림) */
+  lost: (e: Event, again: () => void) => void;
+  /** 화면 읽기 프로그램에만 */
+  say: (msg: string) => void;
+}
+/** 장면마다 셈한 계획. 아직이면 옮길 것이 없는 계획과 나아간 만큼(0~1), 못 했으면 failed */
+interface WayState {
+  plan: ExplodePlan;
+  part: number;
+  stop?: () => void;
+  failed?: true;
 }
 
 /** 손질 칸 상태 */
@@ -137,7 +160,16 @@ const SNAP_TITLES = {
   off: '스냅 끔: 끄는 부품이 다른 부품 면에 붙지 않습니다 — 눌러서 켜기',
 } as const;
 
+/** 582차: 떼는 차례를 셈하는 동안과, 뺄 것이 없을 때의 글(단계 글 자리와 알림이 함께 쓴다) */
+const FINDING = '떼는 차례를 찾는 중…';
+const NONE = '곧게 뺄 수 있는 부품이 없습니다';
+
 export class ExplodeControls {
+  /** 방향 단추 묶음(조립한 방향으로에서는 숨긴다) */
+  private readonly axes: HTMLElement;
+  /** 582차: 조립한 방향으로의 계획들과, 지금 셈하는 장면 */
+  private readonly ways = new WeakMap<Scene3d, WayState>();
+  private busy: Scene3d | null = null;
   /** 방식 단추 묶음·방향 단추 묶음과 단계 글, 손질 칸(막대의 .explode-opts에 넣는다) */
   readonly els: HTMLElement[];
   private readonly btns = new Map<ExplodeMode, HTMLButtonElement>();
@@ -169,18 +201,24 @@ export class ExplodeControls {
   /** 장면·방식·방향마다 계획(묶음 범위를 한 번만 잰다 — 밀대를 움직일 때는 곱하기만). 화면 방향은 마지막 카메라 각 것만 둔다 */
   private readonly plans = new WeakMap<Scene3d, Map<string, ExplodePlan>>();
 
-  constructor(onMode: (mode: ExplodeMode) => void, onAxis: (axis: ExplodeAxis) => void = () => {}, tweak: Partial<TweakHandlers> = {}) {
+  constructor(
+    onMode: (mode: ExplodeMode) => void,
+    onAxis: (axis: ExplodeAxis) => void = () => {},
+    private readonly tweak: Partial<TweakHandlers> = {},
+    private readonly way: WayHost = { ready: () => {}, lost: () => {}, say: () => {} },
+  ) {
     const seg = h('div', { class: 'seg explode-modes', role: 'radiogroup', 'aria-label': '분해 방식' });
     for (const [k, label, title] of [
       ['step', '단계별', '조립 단계별: 바깥 조립부터 벌립니다 — 하위 조립을 통째로 먼저 떼고, 더 밀면 그 안의 부품을 벌립니다'],
       ['all', '한꺼번에', '한꺼번에: 모든 부품을 조립 가운데에서 함께 벌립니다'],
+      ['way', '조립한 방향으로', '조립한 방향으로: 부품마다 끼운 쪽으로 곧게 뺍니다 — 막는 것이 빠진 다음에 빼고, 가장 큰 부품은 제자리에 둡니다'],
     ] as const) {
       const b = h('button', { type: 'button', class: 'seg-btn', role: 'radio', 'aria-checked': 'false', title }, label);
       b.addEventListener('click', () => onMode(k));
       this.btns.set(k, b);
       seg.append(b);
     }
-    const axes = h('div', { class: 'explode-axes', role: 'radiogroup', 'aria-label': '분해 방향' });
+    const axes = (this.axes = h('div', { class: 'explode-axes', role: 'radiogroup', 'aria-label': '분해 방향' }));
     const world = h('div', { class: 'seg' });
     const screen = h('div', { class: 'seg' });
     const AIM = '분해를 켜거나 이 버튼을 누를 때의 카메라로 정하고, 다시 누르면 지금 카메라로 다시 맞춥니다';
@@ -395,7 +433,7 @@ export class ExplodeControls {
     }
     this.distUnit.textContent = s.unit;
     this.distUnit.hidden = !s.unit;
-    const kind = s.axis === 'sp' || s.axis === 'free' ? s.axis : 'line';
+    const kind = isFree(s.axis) ? 'free' : s.axis === 'sp' ? 'sp' : 'line';
     const title = (s.fresh ? FRESH_TITLES : DIST_TITLES)[kind];
     if (this.distInput.title !== title) this.distInput.title = title;
     const name = s.fresh ? FRESH_NAMES[kind] : DIST_NAME;
@@ -406,15 +444,15 @@ export class ExplodeControls {
 
   /** 문서·방식·방향의 분해 계획(표현 PMI는 제자리). 화면 방향은 view(카메라 각)로 */
   plan(d: StepDoc, mode: ExplodeMode, axis: ExplodeAxis = 'free', view?: ExplodeView | null): ExplodePlan {
+    if (mode === 'way') return this.wayOf(d).plan;
     let plans = this.plans.get(d.scene);
     if (!plans) this.plans.set(d.scene, (plans = new Map()));
     const head = `${mode}:${axis}`;
     const key = isScreenAxis(axis) ? `${head}:${viewKey(view)}` : head;
     let p = plans.get(key);
     if (!p) {
-      const fixed = d.vis.pmiIds;
       p = explodePlan(
-        [...d.scene.meshes, ...d.scene.lines, ...(d.scene.points ?? [])].filter((x) => !fixed.has(x.id)),
+        this.items(d),
         d.products,
         mode,
         axis,
@@ -425,6 +463,70 @@ export class ExplodeControls {
       plans.set(key, p);
     }
     return p;
+  }
+
+  /** 움직일 묶음(표현 PMI는 제자리) */
+  private items(d: StepDoc): (Mesh3d | LineSet3d | PointSet3d)[] {
+    return [...d.scene.meshes, ...d.scene.lines, ...(d.scene.points ?? [])].filter((x) => !d.vis.pmiIds.has(x.id));
+  }
+
+  /** 582차: 떼는 차례를 셈하는 중인지(끌기는 끝난 뒤에) */
+  get waiting(): boolean {
+    return !!this.busy;
+  }
+
+  /** 셈하던 것을 멈춘다(다시 고르면 처음부터) */
+  private halt(): void {
+    if (!this.busy) return;
+    this.ways.get(this.busy)?.stop?.();
+    this.ways.delete(this.busy);
+    this.busy = null;
+  }
+
+  /** 조립한 방향으로의 계획. 처음이면 검사 워커에서 셈하기 시작한다 */
+  private wayOf(d: StepDoc): WayState {
+    const { scene } = d;
+    const had = this.ways.get(scene);
+    if (had) return had;
+    this.halt();
+    const items = this.items(d);
+    const st: WayState = { plan: wayPlan(items, scene.meshes, d.products, null), part: 0 };
+    this.ways.set(scene, st);
+    this.busy = scene;
+    this.way.say(FINDING);
+    const end = (go: () => void): void => {
+      if (this.busy !== scene) return;
+      this.busy = null;
+      delete st.stop;
+      go();
+    };
+    st.stop = runUnmake(wayAsk(items, scene.meshes, d.products, d.faces), {
+      progress: (part) => {
+        st.part = part;
+        const now = this.stage.querySelector('.num');
+        if (now && this.busy === scene) now.textContent = fmtPercent(part);
+      },
+      done: (r) =>
+        end(() => {
+          st.plan = wayPlan(items, scene.meshes, d.products, r);
+          this.way.ready();
+          const n = r.stuck.reduce((s, l) => s + l.length, 0);
+          if (!r.phases) this.tweak.note?.(NONE);
+          else if (n) this.tweak.note?.(`서로 물려 곧게 뺄 수 없는 부품 ${fmtCount(n)}개는 함께 두었습니다.`);
+        }),
+      fail: (why) =>
+        end(() => {
+          st.failed = true;
+          this.way.ready();
+          if (typeof why === 'string') this.tweak.note?.(`떼는 차례를 찾지 못했습니다: ${why}`, 'warn');
+          else
+            this.way.lost(why, () => {
+              this.ways.delete(scene);
+              this.way.ready();
+            });
+        }),
+    });
+    return st;
   }
 
   /** 분해 정도 t(0~1)에서 묶음마다 옮길 양(손질이 있으면 그 방향의 덧이동을 더한다) */
@@ -459,9 +561,17 @@ export class ExplodeControls {
       b.classList.toggle('on', k === axis);
       b.setAttribute('aria-checked', String(k === axis));
     }
-    const plan = d && open && mode === 'step' ? this.plan(d, mode, axis, view) : null;
+    this.axes.hidden = mode === 'way';
+    if (this.busy && (mode !== 'way' || !open || d?.scene !== this.busy)) this.halt();
+    // 셈하지 못했으면 다른 방식을 골랐다 돌아올 때 처음부터
+    if (d && mode !== 'way' && this.ways.get(d.scene)?.failed) this.ways.delete(d.scene);
+    const plan = d && open && mode !== 'all' ? this.plan(d, mode, axis, view) : null;
     const levels = plan?.levels ?? 0;
-    this.stage.hidden = levels < 2;
-    if (plan && levels >= 2) this.stage.textContent = `단계 ${explodeStage(plan, d!.explode)}/${levels}`;
+    const st = mode === 'way' && plan ? this.ways.get(d!.scene) : undefined;
+    // 582차: 셈하는 동안과, 뺄 것이 없을 때(하나뿐이거나 서로 물린 부품들 — 슬라이더를 밀어도 그대로다)
+    if (st && this.busy) this.stage.replaceChildren(h('span', {}, FINDING), ' ', h('span', { class: 'num', 'aria-hidden': 'true' }, fmtPercent(st.part)));
+    else if (st && !levels) this.stage.textContent = st.failed ? '떼는 차례를 찾지 못했습니다' : NONE;
+    else if (plan && levels >= 2) this.stage.textContent = `단계 ${explodeStage(plan, d!.explode)}/${levels}`;
+    this.stage.hidden = !st && levels < 2 ? true : !!st && levels === 1;
   }
 }

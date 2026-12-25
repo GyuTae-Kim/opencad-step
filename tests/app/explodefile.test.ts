@@ -101,7 +101,7 @@ describe('분해 손질 파일 꼴', () => {
     expect(unitFingerprint(undefined)).toBeNull();
   });
 
-  it('부품 이름은 앞 120자만(제어 글자는 빈칸), 내보낸 줄은 줄 최대 바이트 안 — 크기 한도는 줄 한도 × 줄 최대 바이트 + 머리를 MiB로 올린 23 MiB', () => {
+  it('부품 이름은 앞 120자만(제어 글자는 빈칸), 내보낸 줄은 줄 최대 바이트 안 — 크기 한도는 줄 한도 × 줄 최대 바이트 + 머리를 MiB로 올린 26 MiB', () => {
     const long = `P\nQ${'가'.repeat(200)}`;
     const products = [N('A', [], [N(long, ['p1']), N('p2', ['p2'])])];
     const t = new ExplodeTweaks();
@@ -123,12 +123,12 @@ describe('분해 손질 파일 꼴', () => {
     };
     const text = tweakFileText(big);
     const lines = text.split('\n').filter((l) => l.startsWith('      ['));
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(8);
     for (const l of lines) expect(bytes(`${l},\n`)).toBeLessThanOrEqual(TWEAK_FILE_LINE_MAX);
     expect(bytes(text) - lines.reduce((s, l) => s + bytes(`${l}\n`), 0)).toBeLessThanOrEqual(TWEAK_FILE_HEAD_MAX);
-    expect(TWEAK_FILE_MAX_ENTRIES).toBe(7 * TWEAK_FILE_MAX_PER_AXIS);
+    expect(TWEAK_FILE_MAX_ENTRIES).toBe(8 * TWEAK_FILE_MAX_PER_AXIS);
     expect(TWEAK_FILE_MAX_ENTRIES * TWEAK_FILE_LINE_MAX + TWEAK_FILE_HEAD_MAX).toBeLessThanOrEqual(TWEAK_FILE_MAX_BYTES);
-    expect([TWEAK_FILE_LINE_MAX, TWEAK_FILE_MAX_BYTES]).toEqual([811, 23 * 2 ** 20]);
+    expect([TWEAK_FILE_LINE_MAX, TWEAK_FILE_MAX_BYTES]).toEqual([811, 26 * 2 ** 20]);
     // 그 꼴은 읽힌다(줄 한도 안)
     expect(readTweakFile(text).kind).toBe('ok');
     // 내보내기 쪽 한도: 방향 하나에 4,096개 넘게 손질했으면 내보내지 않는다

@@ -101,8 +101,9 @@ const ROWS: Row[] = [
     kind: '결과',
     heard: 'status',
     // 288차: 열기 끝 알림도 say로(children 2 → 1·say 1), say는 글을 span으로 넣고 한 번 그린 뒤 읽게(dom.ts hearLate — 같은 글을 다시 알려도 읽힘)
+    // 582차: 떼는 차례를 찾기 시작함(분해 막대가 WayHost.say로 — app.ts 한 자리)
     // 475차: refreshBar가 띠 글 조각(노드)을 say로(say 1 → 2 — 넓은 화면·마우스·패널 닫힘의 고른 면·부품 결과, 만든 글이 바뀔 때만 — selectlive475)
-    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 2, 'src/app/holesview.ts say': 1, 'src/app/sectionview.ts say': 1 },
+    sites: { [`${APP} role`]: 1, [`${APP} children`]: 1, [`${APP} say`]: 3, 'src/app/holesview.ts say': 1, 'src/app/sectionview.ts say': 1 },
     proof: [
       [APP, /private readonly sayEl = h\('div', \{ class: 'sr-only', role: 'status' \}\);/],
       // 482차: say 둘째 인자 dlg — 모달 상자가 열렸으면 상자 안 알림 칸(dialog.ts dialogSay)에도 사본, 다시 삼각화 열기 끝은 거짓(알림 상자 사본 하나만 — dialogsay482)
@@ -293,7 +294,8 @@ const ROWS: Row[] = [
     what: '분해 막대 단계 글(「단계 {0}/{1}」) — 둠: 밀대를 움직일 때 함께 바뀌는 보조 표시(밀대 값이 초점 칸으로 알려짐, 칸으로 알리면 밀대 값과 겹침)',
     kind: '진행',
     heard: 'none',
-    sites: { [`${BAR} text`]: 1 },
+    // 582차: 떼는 차례를 찾는 동안(백분율째 — children 하나, 백분율만 바꾸는 text 하나)과 뺄 것이 없음 · 찾지 못함(text 하나). 찾기 시작은 L2의 say로, 두 결과는 알림 칸으로도 알린다
+    sites: { [`${BAR} text`]: 3, [`${BAR} children`]: 1 },
     proof: [[BAR, /this\.stage = h\('span', \{ class: 'explode-stage', hidden: true \}\);/]],
   },
   {
@@ -512,7 +514,8 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 560차: 단면 성질 — 셈한 넓이 알림(L2 — say)과 막대 단추의 그림(N16 — html) 85 → 87
   // 562차: 투영도 진행 알림의 백분율(N5 — text) 87 → 88
   // 566차: 앞 판과 견주기(L11 — role 2·text 2, N18 — children 2) 88 → 94·표 36 → 38
-  it('src의 상태 글 쓰는 꼴 여섯 101자리가 파일·꼴마다 표 40줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 19', () => {
+  // 582차: 떼는 차례를 찾는 동안과 그 끝(L2 say 1 · N7 text 2 · children 1) 101 → 105
+  it('src의 상태 글 쓰는 꼴 여섯 105자리가 파일·꼴마다 표 40줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 19', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -523,7 +526,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([40, 101]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([40, 105]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
@@ -565,15 +568,16 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 566차: 견주기 조각을 받지 못함 · 견주기 끝 · 견주지 못함(timing243 A2·I4)을 더해 101 → 104(띄우는 자리 100 + 넘기는 자리 4)
   // 567차: 저장 앞에 달라진 면을 찾는 중(timing243 I4)을 더해 104 → 105(띄우는 자리 101 + 넘기는 자리 4). 570차: 차이 보고서를 만들지 못함(timing243 I4) 105 → 106(102 + 4)
   // 574차: 도면에 넣을 단면을 더함 · 이미 있음(timing243 A11)을 더해 106 → 108(띄우는 자리 104 + 넘기는 자리 4)
-  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 108(띄우는 자리 104 + 넘기는 자리 4)', () => {
+  // 582차: 떼는 셈의 워커를 받지 못함 · 떼는 셈의 알림(timing243 A2·I2)을 더해 108 → 110(띄우는 자리 106 + 넘기는 자리 4)
+  it('줄마다 근거 원문(알림 칸 만들기·거듭 막기·셈 밖 까닭), 알림 칸을 띄우는 자리는 243차 셈과 같은 110(띄우는 자리 106 + 넘기는 자리 4)', () => {
     for (const r of ROWS) {
       expect(r.proof.length, r.id).toBeGreaterThan(0);
       for (const [file, re] of r.proof) expect(re.test(textOf(file)), `${r.id} ${file} ${re}`).toBe(true);
     }
     const n = SRC.reduce((s, [, t]) => s + [...codeOf(t).matchAll(LAUNCH)].length, 0);
-    expect(n).toBe(108);
+    expect(n).toBe(110);
     const t243 = read('tests/app/timing243.test.ts');
-    expect(t243).toContain('.toEqual([26, 104, 24, 80]);');
+    expect(t243).toContain('.toEqual([26, 106, 25, 81]);');
     expect(t243).toMatch(/const PASS: Record<string, \[count: number, proof: RegExp\[\]\]> = \{\s*\[`\$\{APP\} toast`\]: \[\s*4,/);
   });
 });

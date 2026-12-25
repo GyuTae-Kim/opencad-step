@@ -37,17 +37,24 @@
  * 단위의 단계(level)는 그 단위가 형제와 함께 부모 가운데에서 벌어지는 계획 단계다 — 조립 단계별은 그 단계(움직이는 것이 없어 건너뛴 단계면
  * 그다음 남은 단계, 없으면 마지막 단계), 한꺼번에는 모두 1. 덧이동은 그 단계의 진행과 함께 늘어(explodeMoves) 0%에서 0, 100%에서 다 간다.
  * 맨 위 전체와 나무에 없는 묶음은 단계가 0이라 손질하지 않는다.
+ *
+ * 582차: 조립한 방향으로('way') — 부품마다 맞닿은 데를 떼는 쪽으로, 막는 것이 빠진 다음에 곧게 뺀다(셈은 검사 워커의 unmake.ts). 가운데에서 거리에 비례해 밀면 덮개를 지나는
+ * 볼트가 덮개와 밑판 사이에 놓인다. wayAsk가 그물과 나무를 넘길 꼴로, wayPlan이 받은 답을 위와 같은 계획으로 바꾼다(답이 오기 전에는 옮길 것이 없는 계획).
  */
 import { basisFromAngles } from 'opencad-viewer3d/camera';
 import { boxCenter, boxDiagonal, boxIsEmpty, emptyBox, itemBounds, unionBox } from 'opencad-viewer3d/bounds';
-import type { Box3 } from 'opencad-viewer3d/types';
-import type { ProductNode } from './doc';
+import type { Box3, Mesh3d } from 'opencad-viewer3d/types';
+import type { FaceIndex, ProductNode } from './doc';
 import type { LookItem } from './looks';
+import type { Bough, Piece, Unmade } from './unmake';
 
-/** 분해 방식: 조립 단계별 · 한꺼번에 */
-export type ExplodeMode = 'step' | 'all';
-/** 분해 방향: 사방(기본) · 장면 X·Y·Z축 하나로만 · 화면 가로·화면 세로 하나로만 · 화면 평면(보는 방향에 수직인 두 축) */
-export type ExplodeAxis = 'free' | 'x' | 'y' | 'z' | 'sx' | 'sy' | 'sp';
+/** 분해 방식: 조립 단계별 · 한꺼번에 · 조립한 방향으로(582차) */
+export type ExplodeMode = 'step' | 'all' | 'way';
+/**
+ * 분해 방향: 사방(기본) · 장면 X·Y·Z축 하나로만 · 화면 가로·화면 세로 하나로만 · 화면 평면(보는 방향에 수직인 두 축).
+ * 582차: 'way'는 조립한 방향으로 벌릴 때의 것이다(방향을 고르지 않는다). 벌린 자리가 달라 손질을 따로 둔다 — 성분은 사방과 같은 세계 x·y·z
+ */
+export type ExplodeAxis = 'free' | 'x' | 'y' | 'z' | 'sx' | 'sy' | 'sp' | 'way';
 /** 화면 방향 분해 */
 export type ScreenAxis = 'sx' | 'sy' | 'sp';
 /** 화면 방향을 정한 카메라 각(라디안 — 코어 카메라의 yaw·pitch, 굴림 없음) */
@@ -62,6 +69,9 @@ const STACK_CAP = 2;
 const STACK_ALLOW = 1.25;
 
 type V3 = [number, number, number];
+
+/** 손질이 세계 x·y·z 세 성분인 방향인지(사방 · 조립한 방향으로) */
+export const isFree = (a: ExplodeAxis): a is 'free' | 'way' => a === 'free' || a === 'way';
 
 /** 화면 방향 분해인지(카메라 각으로 방향을 정한다) */
 export const isScreenAxis = (a: ExplodeAxis | undefined): a is ScreenAxis => a === 'sx' || a === 'sy' || a === 'sp';
@@ -120,18 +130,8 @@ function along(b: Box3, v: readonly number[]): [number, number] {
   return [c, h];
 }
 
-/**
- * 장면 묶음과 제품 나무로 분해 계획을 세운다. items는 움직일 묶음만(표현 PMI는 빼고) 준다.
- * 같은 묶음이 나무에 두 번 나오면 먼저 나온 자리만 쓴다(부품 색의 자리 나누기와 같다).
- * opts.view: 화면 방향 분해의 카메라 각(없으면 앞에서 본 yaw 0·pitch 0). opts.stack: 축 하나로 벌릴 때 겹친 자리 떼기(기본 켬 — 끄면 31차 계획 그대로)
- */
-export function explodePlan(
-  items: readonly LookItem[],
-  products: readonly ProductNode[],
-  mode: ExplodeMode,
-  axis: ExplodeAxis = 'free',
-  opts: { view?: ExplodeView; stack?: boolean } = {},
-): ExplodePlan {
+/** 제품 나무에서 함께 움직일 단위들(자식이 하나뿐인 마디는 줄인다). 같은 묶음이 두 번 나오면 먼저 나온 자리만 쓴다 */
+function unitsOf(items: readonly LookItem[], products: readonly ProductNode[]): { units: Map<string, Unit>; owner: Map<string, Unit>; root: Unit | null } {
   const boxOf = new Map<string, Box3>();
   for (const m of items) boxOf.set(m.id, itemBounds(m));
   const seen = new Set<string>();
@@ -183,11 +183,25 @@ export function explodePlan(
     if (u) top.push(u);
   });
   for (const m of items) if (!seen.has(m.id)) top.push(leaf([m.id]));
+  return { units, owner, root: top.length > 1 ? group(top) : (top[0] ?? null) };
+}
+
+/**
+ * 장면 묶음과 제품 나무로 분해 계획을 세운다. items는 움직일 묶음만(표현 PMI는 빼고) 준다.
+ * 같은 묶음이 나무에 두 번 나오면 먼저 나온 자리만 쓴다(부품 색의 자리 나누기와 같다).
+ * opts.view: 화면 방향 분해의 카메라 각(없으면 앞에서 본 yaw 0·pitch 0). opts.stack: 축 하나로 벌릴 때 겹친 자리 떼기(기본 켬 — 끄면 31차 계획 그대로)
+ */
+export function explodePlan(
+  items: readonly LookItem[],
+  products: readonly ProductNode[],
+  mode: ExplodeMode,
+  axis: ExplodeAxis = 'free',
+  opts: { view?: ExplodeView; stack?: boolean } = {},
+): ExplodePlan {
+  const { units, owner, root } = unitsOf(items, products);
   const view = isScreenAxis(axis) ? { yaw: opts.view?.yaw ?? 0, pitch: opts.view?.pitch ?? 0 } : undefined;
   const plan: ExplodePlan = { mode, axis, ...(view ? { view } : {}), levels: 0, steps: new Map(), stacked: 0, units, owner, size: 0 };
-  if (!top.length) return plan;
-  const root = top.length === 1 ? top[0]! : group(top);
-  if (boxIsEmpty(root.box)) return plan;
+  if (!root || boxIsEmpty(root.box)) return plan;
   plan.size = boxDiagonal(root.box);
   // 방향: 장면 축 하나는 그 성분만(다른 성분은 정확히 0), 화면 방향은 카메라 틀에 비춘 성분(아주 작은 성분은 0 — 같은 자리는 제자리)
   const keep = axis === 'x' ? 0 : axis === 'y' ? 1 : axis === 'z' ? 2 : -1;
@@ -265,6 +279,63 @@ export function explodePlan(
     u.level = raw === undefined ? 1 : rank ? rank.get(raw)! : raw;
   }
   return plan;
+}
+
+/** 조립한 방향으로 떼는 셈에 넘길 것: 움직일 묶음 가운데 그물들과 나무. 같은 형상을 여러 자리에 놓았으면 표는 한 번이다. 그물이 없는 단위(선 형상)는 넘기지 않는다 */
+export function wayAsk(items: readonly LookItem[], meshes: readonly Mesh3d[], products: readonly ProductNode[], faces: FaceIndex | null): { pieces: Piece[]; tree: Bough } {
+  const { root, owner } = unitsOf(items, products);
+  const nth = new Map<string, number>();
+  const pieces: Piece[] = [];
+  const tables = new Map<number, Piece['faces']>();
+  for (const { id, positions, indices, matrix, origin, closed } of meshes) {
+    if (!owner.has(id) || positions.length < 9) continue;
+    const i = faces?.tableOf.get(id);
+    const t = i === undefined ? undefined : faces!.tables[i];
+    if (t && !tables.has(i!)) tables.set(i!, { triStart: t.triStart, kinds: t.kinds, params: t.params, names: faces!.kinds, ...(t.like ? { like: t.like } : {}) });
+    nth.set(id, pieces.push({ positions, ...(indices ? { indices } : {}), ...(matrix ? { matrix: Array.from(matrix) } : {}), ...(origin ? { origin: [...origin] } : {}), ...(closed ? { closed } : {}), ...(t ? { faces: tables.get(i!)! } : {}) }) - 1);
+  }
+  const tree = (u: Unit): Bough | null => {
+    if (!u.kids.length) {
+      const own = u.ids.flatMap((id) => nth.get(id) ?? []);
+      return own.length ? { own } : null;
+    }
+    const kids = u.kids.flatMap((k) => tree(k) ?? []);
+    return kids.length > 1 ? { kids } : (kids[0] ?? null);
+  };
+  return { pieces, tree: (root && tree(root)) ?? { kids: [] } };
+}
+
+/** 받은 답(없으면 아직 셈하는 중 — 옮길 것이 없다)으로 세운 계획. 나무의 차례는 wayAsk와 같다 */
+export function wayPlan(items: readonly LookItem[], meshes: readonly Mesh3d[], products: readonly ProductNode[], got: Unmade | null): ExplodePlan {
+  const { units, owner, root } = unitsOf(items, products);
+  const plan: ExplodePlan = { mode: 'way', axis: 'way', levels: got?.phases ?? 0, steps: new Map(), stacked: 0, units, owner, size: root ? boxDiagonal(root.box) : 0 };
+  if (!root) return plan;
+  const solid = new Set(meshes.flatMap((m) => (m.positions.length >= 9 ? [m.id] : [])));
+  let n = 0;
+  /** 단위 안의 부품들이 함께 움직이는 앞부분을 뺀, 첫 단계가 이 단위가 벌어지는 단계다 */
+  const walk = (u: Unit): number[] | null => {
+    let own: number[] | null = null;
+    if (u.kids.length) {
+      const l = u.kids.map((k) => walk(k));
+      for (const m of l) if (m) own = own ? own.slice(0, common(own, m)) : m;
+      const same = own?.length ?? 0;
+      u.kids.forEach((k, i) => (k.level = l[i]?.[same] ?? Math.max(1, own?.[same - 4] ?? 1)));
+      return own;
+    }
+    if (!u.ids.some((id) => solid.has(id))) return null;
+    own = (got?.moves[n++] ?? []).map((v, i) => (i % 4 ? v / EXPLODE_SCALE : v));
+    if (own.length) for (const id of u.ids) plan.steps.set(id, own);
+    return own;
+  };
+  walk(root);
+  root.level = 0;
+  return plan;
+}
+/** 두 목록([단계, x, y, z]를 이은 것)이 앞에서 함께하는 칸의 수 */
+function common(a: readonly number[], b: readonly number[]): number {
+  let k = 0;
+  while (k < a.length && k < b.length && [0, 1, 2, 3].every((i) => a[k + i] === b[k + i])) k += 4;
+  return k;
 }
 
 /** 단위 손질의 진행(0~1): 밀대 t에서 그 단위가 벌어지는 단계의 진행(계획에 단계가 없으면 t 그대로) */
