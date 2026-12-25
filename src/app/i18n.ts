@@ -2,7 +2,7 @@ import { createLanguageMenu } from 'opencad-site-kit/i18n/language-menu';
 // 66차: 코어 0.54.0 작은 모듈의 표(뷰어 조각의 코어 입구·camera와 같은 객체 — 코어는 이 표를 개발 화면에만 쓴다)
 import { VIEW_LABELS } from 'opencad-viewer3d/viewkeys';
 /** Localize only presentation DOM. CAD data, input values and command keys stay intact. */
-import { currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
+import { catalogs, currentLanguage, languages, languageUrl, metadataForLanguage, registerCatalog, sourceMessage, translate } from '../../site/i18n-core.mjs';
 import { setScreenLanguage } from './display';
 
 const loaders: Record<string, () => Promise<{default: Record<string,string>}>> = {
@@ -94,8 +94,13 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
   const texts = new WeakMap<Node, RecordValue>();
   const attributes = new WeakMap<Element, Map<string, RecordValue>>();
   const control = createLanguageMenu(languages, language, changeLanguage);
+  /**
+   * 한국어(원문) 화면이고 받은 사전이 없는 동안: 옮길 글도 되찾을 원문도 없다(sourceMessage와 translate가 받은 글을 그대로 준다). 링크의 주소만 본다 — 전에는 바뀐 요소마다
+   * 속성 여섯과 글 마디를 모두 훑어, 큰 목록을 다시 그릴 때마다 그 시간이 들었다. 처음 다른 언어로 바꾸는 훑기(changeLanguage)에서는 화면의 글이 모두 원문이다
+   */
+  let plain = language === 'ko' && !Object.keys(catalogs).length;
   function value(current: string, record?: RecordValue, ui?: boolean): RecordValue {
-    const source = record && current === record.rendered ? record.source : sourceMessage(current);
+    const source = record && current === record.rendered ? record.source : plain ? current : sourceMessage(current);
     const rendered = ui ? uiTranslate(source, language) : translate(source, language);
     // Keep spacing around split text nodes and inline elements.
     return { source, rendered: rendered === source ? source : (source.match(/^\s*/)?.[0] ?? '') + rendered + (source.match(/\s*$/)?.[0] ?? '') };
@@ -137,6 +142,12 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     if (skipped(node)) { if (node.matches('input, textarea, canvas, [contenteditable]') && !node.closest('[translate="no"], [data-i18n-skip]')) element(node, ui); return; }
     element(node, ui);
     for (const child of [...node.childNodes]) update(child, true, ui);
+  }
+  /** 원문 화면에서 바뀐 것(plain). deep이 아니면 그 요소만(속성이나 글이 바뀐 것) */
+  function links(node: Node, deep = true): void {
+    if (!(node instanceof Element)) return;
+    if (node.localName === 'a') update(node);
+    else if (deep) for (const a of node.querySelectorAll('a')) update(a);
   }
   function mountSelector(): void {
     // The shared widget preserves native language names with translate="no".
@@ -196,18 +207,19 @@ export async function installLocalization(root: HTMLElement, failed?: (e: unknow
     // 303차: 출처 없는 틀(다른 사이트에 넣은 화면 — sandbox)은 경로를 바꾸는 replaceState가 SecurityError(쿼리·해시만 됨) — 전에는 여기서 던져 화면 언어가 절반만 바뀌고
     // 잡히지 않은 거부였다. 주소만 그대로 둔다(화면은 고른 언어, 새로 고치면 처음 언어)
     try { history.replaceState(history.state,'',url.pathname+url.search+url.hash); } catch { /* 주소는 그대로 */ }
-    metadata(); canvasLabels(); update(presentationRoot);
+    metadata(); canvasLabels(); update(presentationRoot); plain &&= next === 'ko';
     mountSelector();
     root.dispatchEvent(new CustomEvent('languagechange',{detail:language}));
   }
   const observer = new MutationObserver(records => {
     for (const record of records) {
-      if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) update(node);
+      if (record.type === 'childList') for (const node of Array.from(record.addedNodes)) plain ? links(node) : update(node);
+      else if (plain) links(record.target, false);
       else update(record.target);
     }
     mountSelector();
   });
-  metadata(); update(presentationRoot); mountSelector();
+  metadata(); if (plain) links(presentationRoot); else update(presentationRoot); mountSelector();
   const title = document.querySelector('title');
   const titleObserver = new MutationObserver(() => {
     const current = document.title;
