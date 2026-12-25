@@ -15,6 +15,7 @@ import { fileSpan } from './ftext';
 import type { PanelHost } from './panel';
 import { meshNodes } from './physics';
 import type { SectionShape, SectionSheet } from './sectionprops';
+import { seatCount } from './seats';
 
 type V3 = [number, number, number];
 interface State {
@@ -210,7 +211,9 @@ export function sheetView(d: StepDoc, host: PanelHost): HTMLElement | null {
     const total = st.pick === null;
     const of = bodies.filter((b) => (total ? b.shape : b.id === st.pick));
     const rough = s ? of.reduce((n, b) => n + b.rough, 0) : 0;
-    const open = bodies.filter((b) => !b.shape).length;
+    /** 몸체가 아니라 부품의 수(580차 — 상태 막대 · 부품표와 같게) */
+    const pieces = (l: typeof bodies): number => seatCount(d.products, l.map((b) => b.id));
+    const open = pieces(bodies.filter((b) => !b.shape));
     if (bodies.length > 1) {
       // 부품이 많아도 한 줄 — 값이 바로 밑에 보인다. 부품 이름은 파일 글이라 줄마다 옮기지 않고 앱 낱말만 옮겨 섞는다
       const tr = (ko: string): string => translate(ko, screenLanguage());
@@ -219,7 +222,7 @@ export function sheetView(d: StepDoc, host: PanelHost): HTMLElement | null {
       const row = selectRow(
         '부품',
         [
-          ...(sum ? [['', `${tr(`부품 ${fmtCount(bodies.length - open)}개의 합계`)} · ${size(sum, bodies.some((b) => b.shape && b.rough))}`] as [string, string]] : []),
+          ...(sum ? [['', `${tr(`부품 ${fmtCount(pieces(bodies.filter((b) => b.shape)))}개의 합계`)} · ${size(sum, bodies.some((b) => b.shape && b.rough))}`] as [string, string]] : []),
           ...bodies.map((b, i): [string, string] => [b.id, `${name(i)} · ${size(b.shape, b.rough > 0)}`]),
         ],
         st.pick ?? '',

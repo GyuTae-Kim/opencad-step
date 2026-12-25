@@ -18,9 +18,10 @@ import { PAPERS, scaleText } from './paper';
 import { itemsOf } from './partnames';
 import type { ViewFrame } from './project';
 import type { ProjectDone, ProjectHow, ProjectRequest, ProjectResponse } from './projectdxf';
+import { seatCount, seatsOf } from './seats';
 
-/** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면, 그림들과 한 장에 넣을 단면들(cuts), PDF면 용지와 축척(sheet), 부품 번호와 부품표를 넣는지(parts — bom.ts partAsk, 579차) */
-export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'cuts' | 'sheet'> & { holes?: DisplaySettings; parts?: PartAsk };
+/** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면, 그림들과 한 장에 넣을 단면들(cuts), PDF면 용지와 축척(sheet), 부품 번호와 부품표를 넣는지(parts — bom.ts partAsk, 579차), 분해 보기로 벌린 자리 그대로 그리면 그물마다 옮긴 거리(apart, 580차 — how는 view) */
+export type ProjectWhat = Pick<ProjectRequest, 'how' | 'notes' | 'plane' | 'cuts' | 'sheet'> & { holes?: DisplaySettings; parts?: PartAsk; apart?: ReadonlyMap<string, readonly [number, number, number]> };
 
 /** 이보다(ms) 오래 걸리면 알림을 띄운다 */
 const SOON = 400;
@@ -37,10 +38,14 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
   const faces: ProjectRequest['faces'] = {};
   const edges: ProjectRequest['edges'] = {};
   const { units } = d.scene;
-  const { holes, parts, ...rest }: ProjectWhat = typeof what === 'string' ? { how: what } : what;
+  const { holes, parts, apart, ...all }: ProjectWhat = typeof what === 'string' ? { how: what } : what;
+  // 떨어뜨린 그림에서 잰 것은 조립한 치수가 아니다: 전체 치수 · 중심선 · 구멍 표(그림의 왼쪽 아래에서 잰 자리)와 단면은 넣지 않는다
+  const { cuts: _, ...bare } = all;
+  const rest = apart ? { ...bare, notes: false } : all;
   return {
     ...rest,
-    ...(holes ? { holes: holeAsk(d, meshes, holes) } : {}),
+    ...(holes && !apart ? { holes: holeAsk(d, meshes, holes) } : {}),
+    ...(apart ? { apart: { by: meshes.map((m) => [...(apart.get(m.id) ?? [0, 0, 0])] as [number, number, number]), seats: seatIds(d.products, meshes) } } : {}),
     ...(parts ? { items: itemsOf(parts, meshes, !!rest.sheet) } : {}),
     frame: viewFrame(cam),
     units,
@@ -52,7 +57,7 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
       const e = d.edges?.tables[edge];
       if (f) faces[face] ??= { triStart: f.triStart, kinds: f.kinds, params: f.params, like: f.like };
       if (e) edges[edge] ??= { segStart: e.segStart, kinds: e.kinds, params: e.params, curveStart: e.curveStart, curves: e.curves };
-      return { mesh: { id, color, positions, indices, edges: lines, matrix, origin, closed }, face, edge };
+      return { mesh: { id, color, positions, indices, edges: lines, matrix: moved(matrix, apart?.get(id)), origin, closed }, face, edge };
     }),
     faces,
     edges,
@@ -60,6 +65,25 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
   };
 }
 
+/** 옮긴 거리를 더한 배치(옮기지 않았으면 그대로) */
+function moved(matrix: StepDoc['scene']['meshes'][number]['matrix'], d?: readonly number[]): typeof matrix {
+  if (!d) return matrix;
+  const m = [...(matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])] as unknown as NonNullable<typeof matrix>;
+  for (const k of [0, 1, 2]) m[12 + k]! += d[k]!;
+  return m;
+}
+/** 한 자리에 놓여 함께 움직이는 그물들(meshes의 차례) */
+function seatIds(products: readonly ProductNode[], meshes: readonly { id: string }[]): number[][] {
+  const seats = seatsOf(products);
+  const out = new Map<ProductNode | string, number[]>();
+  meshes.forEach(({ id }, i) => {
+    const key = seats.get(id) ?? id;
+    const had = out.get(key);
+    if (had) had.push(i);
+    else out.set(key, [i]);
+  });
+  return [...out.values()];
+}
 /** 구멍에 번호를 매길 때 쓰는 것: 보이는 그물이 든 마디만 남긴 제품 나무(차례는 화면의 나무 그대로), 나무에 없는 그물의 이름 */
 function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene']['meshes'], show: DisplaySettings): HoleAsk {
   const { places, decimals } = new Fmt(d.scene.units, { ...show, unit: 'file' }, 'en', d.scene.bounds);
@@ -77,7 +101,7 @@ function holeAsk(d: Pick<StepDoc, 'scene' | 'products'>, meshes: StepDoc['scene'
 }
 
 /** 받은 결과 → 저장할 파일과 알림 글. aslant면 그림의 가로 · 세로가 축과 나란하지 않은 것(비스듬히 보았거나, 축을 따라 보되 화면을 돌린 것). asked는 넣은 부품표 */
-export function projectNote({ text, size, lines, notes, circles, across, joins, holes, crowded, items, cut, cuts, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false, asked?: PartAsk): FileNote {
+export function projectNote({ text, size, lines, notes, circles, across, joins, holes, crowded, items, trails, cut, cuts, sheet, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false, asked?: PartAsk): FileNote {
   if (!text) return { notes: [how === 'section' ? '단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.' : '이 방향에서 그릴 선이 없어 저장하지 않았습니다.'] };
   const unit = unitTail(units);
   // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
@@ -87,17 +111,28 @@ export function projectNote({ text, size, lines, notes, circles, across, joins, 
   const paper = own && `${own.name}(${own.w} × ${own.h} mm)`;
   return {
     text,
-    tail: `${cut ? '-section-view' : how === 'view' ? '-view' : '-3views'}.${sheet ? 'pdf' : 'dxf'}`,
+    tail: `${trails ? '-exploded' : cut ? '-section-view' : how === 'view' ? '-view' : '-3views'}.${sheet ? 'pdf' : 'dxf'}`,
     ...(sheet ? { type: 'application/pdf' } : {}),
     notes: [
       sheet
         ? cut
           ? `단면도를 PDF로 저장했습니다: 용지 ${paper} · 축척 ${scaleText(sheet.scale)} · 자른 부품 ${fmtCount(cut.parts)}개.`
+          : trails
+          ? `분해도를 PDF로 저장했습니다: 용지 ${paper} · 축척 ${scaleText(sheet.scale)} · 부품 ${fmtCount(parts)}개.`
           : `투영도를 PDF로 저장했습니다: 용지 ${paper} · 축척 ${scaleText(sheet.scale)} · 부품 ${fmtCount(parts)}개.`
         : cut
         ? `단면도를 DXF로 저장했습니다: 자른 부품 ${fmtCount(cut.parts)}개 · 자른 윤곽 ${fmtCount(cut.outer)}개 · 구멍 ${fmtCount(cut.holes)}개 · 뒤에 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 크기 ${w} × ${t}${unit}.`
+        : trails
+        ? `분해도를 DXF로 저장했습니다: 부품 ${fmtCount(parts)}개 · 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 크기 ${w} × ${t}${unit}.`
         : `투영도를 DXF로 저장했습니다: 부품 ${fmtCount(parts)}개 · 보이는 선 ${fmtCount(lines[0] + lines[1])}개 · 숨은 선 ${fmtCount(lines[2])}개 · 크기 ${w} × ${t}${unit}.`,
       ...(sheet?.asked ? [`고른 축척(${scaleText(sheet.asked)})으로는 용지에 다 들지 않아, 들어가는 축척(${scaleText(sheet.scale)})으로 저장했습니다.`] : []),
+      ...(trails
+        ? [
+            '분해 보기로 벌린 자리 그대로 그렸습니다. 부품 사이의 거리가 조립한 치수가 아니므로 전체 치수·중심선·구멍 표·단면도는 넣지 않았고, 숨은 선도 뺐습니다.',
+            ...(trails[0] ? [`벌린 부품을 제자리와 가는 일점쇄선 ${fmtCount(trails[0])}개로 이었습니다.`] : []),
+            ...(trails[1] ? [`서로 붙어 읽히지 않는 일점쇄선 ${fmtCount(trails[1])}개는 넣지 않았습니다. 더 큰 용지나 축척을 고르면 더 들어가고, DXF에는 모두 담습니다.`] : []),
+          ]
+        : []),
       ...(how === 'view' || cut || sheet ? [] : [how === 'third' ? '크기는 앞·위·오른쪽에서 본 세 그림을 제3각법으로 놓은 전체입니다.' : '크기는 앞·위·오른쪽에서 본 세 그림을 제1각법으로 놓은 전체입니다.']),
       ...(cuts ? cutNotes(cuts, units) : []),
       ...(notes ? [notes[0] ? `중심선 ${fmtCount(notes[0])}개와 전체 치수 ${fmtCount(notes[1])}개를 넣었습니다.` : `전체 치수 ${fmtCount(notes[1])}개를 넣었습니다. 이 방향에서 그을 중심선은 없습니다.`] : []),
@@ -116,7 +151,7 @@ export function projectNote({ text, size, lines, notes, circles, across, joins, 
             ...(holes[2] ? [`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(holes[2])}개는 구멍을 세지 않았습니다.`] : []),
           ]
         : []),
-      ...(items && asked ? itemNotes(items, asked, sheet) : []),
+      ...(items && asked ? itemNotes(items, asked, sheet, !!trails) : []),
       ...(fair.n ? [`곡선 ${fmtCount(fair.n)}개는 원이나 타원이 아니어서 3차 스플라인으로 적었습니다(곡선과의 차이 ${short(fair.sag, 2)}${unit} 이하).`] : []),
       ...(bent.n ? [`곡선 ${fmtCount(bent.n)}개는 식을 읽지 못했거나 스플라인으로 맞추지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(bent.sag, 2)}${unit}).`] : []),
       ...(cut?.open ? [`윤곽 ${fmtCount(cut.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),
@@ -127,19 +162,18 @@ export function projectNote({ text, size, lines, notes, circles, across, joins, 
   };
 }
 
-/** 그린 부품의 수: 몸체가 여럿인 부품도 하나(상태 막대 · 부품표와 같게 — 579차), 제품에 이어지지 않은 그물은 하나씩 */
-export function piecesOf(products: readonly ProductNode[], meshes: readonly { id: string }[]): number {
-  const left = new Set(meshes.map((m) => m.id));
-  const walk = (l: readonly ProductNode[]): number => l.reduce((n, x) => n + (x.meshIds.filter((id) => left.delete(id)).length ? 1 : 0) + walk(x.children), 0);
-  return walk(products) + left.size;
-}
+/** 그린 부품의 수: 몸체가 여럿인 부품도 하나(상태 막대 · 부품표와 같게 — 579차) */
+export const piecesOf = (products: readonly ProductNode[], meshes: readonly { id: string }[]): number => seatCount(products, meshes.map((m) => m.id));
+/** 단면도의 「자른 부품」도 몸체가 아니라 부품으로 센다(580차) */
+export const cutPieces = (r: ProjectDone, products: readonly ProductNode[], meshes: readonly { id: string }[]): ProjectDone => (r.cut ? { ...r, cut: { ...r.cut, parts: piecesOf(products, r.cut.on.map((i) => meshes[i]!)) } } : r);
 
 /** 부품 번호와 부품표의 알림(579차) */
-function itemNotes([placed, unseen]: NonNullable<ProjectDone['items']>, { list, pieces, loose }: PartAsk, sheet: ProjectDone['sheet']): string[] {
+function itemNotes([placed, unseen]: NonNullable<ProjectDone['items']>, { list, pieces, loose }: PartAsk, sheet: ProjectDone['sheet'], apart: boolean): string[] {
   const drawn = list.reduce((n, x) => n + x.places.length, 0);
   return [
     ...(placed ? [`부품 번호 ${fmtCount(placed)}개를 놓고 이름·개수를 부품표에 적었습니다. 번호는 부품표 CSV와 같습니다.`] : []),
-    ...(unseen ? [`어느 그림에도 보이지 않는 부품 ${fmtCount(unseen)}종은 부품표에만 적고 *를 붙였습니다. 그 부품을 지나는 단면을 도면에 넣으면 번호가 놓입니다.`] : []),
+    ...(unseen && apart ? [`가려서 보이지 않는 부품 ${fmtCount(unseen)}종은 부품표에만 적고 *를 붙였습니다. 분해 정도나 보는 방향을 바꿔 보이게 하면 번호가 놓입니다.`] : []),
+    ...(unseen && !apart ? [`어느 그림에도 보이지 않는 부품 ${fmtCount(unseen)}종은 부품표에만 적고 *를 붙였습니다. 그 부품을 지나는 단면을 도면에 넣으면 번호가 놓입니다.`] : []),
     ...(drawn !== pieces ? [`부품표의 개수는 그린 부품만 센 ${fmtCount(drawn)}개입니다. 부품표 CSV는 ${fmtCount(pieces)}개입니다.`] : []),
     ...(loose ? [`제품 구조에 이어지지 않은 형상 ${fmtCount(loose)}개는 부품표에 넣지 않았습니다.`] : []),
     ...(sheet?.later?.includes('parts') ? [`부품표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 ${fmtCount(sheet.pages)}쪽).`] : []),
@@ -209,7 +243,7 @@ export function runProjection(
         w.onmessage = ({ data: m }: MessageEvent<ProjectResponse>) => {
           if (off || (m.id && m.id !== id)) return;
           if (m.type === 'progress') pct.textContent = fmtPercent(m.done / m.total);
-          else if (m.type === 'project') end(() => resolve(projectNote(m.result, what.how, piecesOf(d.products, meshes), d.scene.units, aslant, what.parts)));
+          else if (m.type === 'project') end(() => resolve(projectNote(cutPieces(m.result, d.products, meshes), what.how, piecesOf(d.products, meshes), d.scene.units, aslant, what.parts)));
           else fail(m.message);
         };
         w.onerror = (ev) => {

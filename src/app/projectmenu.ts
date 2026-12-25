@@ -1,0 +1,25 @@
+/**
+ * 투영도 DXF 메뉴의 항목들(뷰어 조각 viewerkit.ts에 든다). 580차: 문서를 연 뒤에만 여는 메뉴라, 긴 말풍선 글을 첫 화면 JS(app.ts)에서 옮겼다.
+ * o는 넣을 것(누르면 바로 바꾼다), on은 목록에 든 단면의 수 · 켜 둔 단면이 있는지 · 분해 보기로 벌린 부품이 있는지. again은 켜고 끈 뒤 그 항목(몇째)에 초점을 두고 메뉴를 다시 여는 일, list는 단면 목록을 여는 일
+ */
+import { fmtCount } from './format';
+import type { MenuItem } from './menu';
+import type { DrawHow, DrawOptions } from './pdfdlg';
+
+export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: number; sliced: boolean; apart: boolean }, go: (how: DrawHow) => void, again: (focus: number) => void, list: () => void): MenuItem[] {
+  const flip = (key: 'notes' | 'holes' | 'parts', i: number) => (): void => {
+    o[key] = !o[key];
+    again(i);
+  };
+  return [
+    { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선과 볼트 구멍의 피치원은 도면층 CENTER에, 그림마다 가로·세로 전체 치수와 피치원의 지름은 도면층 DIMENSIONS에 넣습니다.', checked: o.notes, toggle: true, run: flip('notes', 0) },
+    { label: '구멍 표·꼬리표 넣기', title: '정면으로 보이는 구멍 곁에 제품 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', checked: o.holes, toggle: true, run: flip('holes', 1) },
+    { label: '부품 번호·부품표 넣기', title: '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.', checked: o.parts, toggle: true, run: flip('parts', 2) },
+    { label: cuts ? `도면에 넣을 단면 ${fmtCount(cuts)}개…` : '도면에 넣을 단면…', title: '단면 도구로 고른 단면을 여럿 더해 두면 다른 그림과 한 장에 단면도 A–A, B–B로 넣습니다. 빗금은 도면층 HATCH에, 자르는 선은 CUTTING_PLANE에 담습니다.', run: list },
+    { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', sep: true, run: () => go('view') },
+    { label: '지금 보는 방향 — 분해한 자리로', title: '분해 보기로 벌린 자리 그대로 그리고, 부품마다 제자리까지 가는 일점쇄선으로 잇습니다(도면층 EXPLODE_LINES). 조립한 치수가 아니므로 전체 치수·중심선·구멍 표·단면도는 넣지 않습니다. 숨은 선도 뺍니다.', disabled: !apart, run: () => go('apart') },
+    { label: '앞·위·오른쪽 — 제3각법', title: '위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', sep: true, run: () => go('third') },
+    { label: '앞·위·오른쪽 — 제1각법', title: '위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', run: () => go('first') },
+    { label: '켜 둔 단면의 단면도', title: '켜 둔 단면을 정면으로 본 그림입니다. 자른 윤곽은 도면층 SECTION에, 그 뒤에 보이는 선은 VISIBLE에 담고 숨은 선은 담지 않습니다.', sep: true, disabled: !sliced, run: () => go('section') },
+  ];
+}

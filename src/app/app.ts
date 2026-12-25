@@ -59,8 +59,7 @@ import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
 import type { ExplodeControls } from './explodebar';
 import type { ExplodeTweakTool } from './explodetool';
 import type { MeasureRecord } from './export';
-import type { DrawOptions } from './pdfdlg';
-import type { ProjectHow } from './projectdxf';
+import type { DrawHow, DrawOptions } from './pdfdlg';
 import { decodeViewLink, scaleViewLink, viewUrl, type ViewLink } from './viewlink';
 import { triRanges, withTris, type CheckRequest, type CheckResponse, type InterferencePair } from './interference';
 import { translate as translateCatalog } from '../../site/i18n-core.mjs';
@@ -2765,7 +2764,7 @@ export class StepApp {
 
   groups(): PartGroup[] {
     const d = this.doc;
-    return d && this.ent ? this.ent.partGroups(d.scene, d.vis) : [];
+    return d && this.ent ? this.ent.partGroups(d.scene, d.vis, d.products) : [];
   }
 
   // ───────────────────────── 보기 명령(도구 막대) ─────────────────────────
@@ -3590,36 +3589,37 @@ export class StepApp {
   /** 투영도에 넣을 것(563차 중심선 · 전체 치수, 564차 구멍 표 · 꼬리표, 579차 부품 번호 · 부품표)과 PDF의 그림 · 용지 · 축척(565차). 이 창에서만 기억한다 */
   private draw: DrawOptions = { notes: true, holes: true, parts: true, how: 'third', paper: '', scale: 0 };
 
-  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 563차: 켜 둔 단면의 단면도도. 565차: pdf면 고른 용지와 축척의 PDF로. 앞의 것이 아직 돌면 멈추고 새로 */
-  async saveProjection(how: ProjectHow, pdf = false): Promise<void> {
+  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 563차: 켜 둔 단면의 단면도도. 565차: pdf면 고른 용지와 축척의 PDF로. 앞의 것이 아직 돌면 멈추고 새로. 580차: kind가 apart면 지금 보는 방향을 분해 보기로 벌린 자리(누른 때의 것 — 다시 시도해도 그대로)로 */
+  async saveProjection(kind: DrawHow, pdf = false, apart = kind === 'apart' ? this.lookMoves : null): Promise<void> {
+    const how = kind === 'apart' ? 'view' : kind;
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
     const meshes = d.scene.meshes.filter((m) => v.isVisible(m.id));
     const [cam, plane, sliced] = [v.getCamera(), v.section, how === 'section'];
     // 574차: 누른 때의 목록(바꾸면 새 배열이라 기다리는 동안에도 그대로)
-    const cuts = (!sliced && d.cuts?.length && d.cuts) || null;
-    if (sliced && !plane) return;
+    const cuts = (!sliced && !apart && d.cuts?.length && d.cuts) || null;
+    if ((sliced && !plane) || apart?.size === 0) return;
     if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');
-    const again = (): void => void (this.doc === d && this.saveProjection(how, pdf));
+    const again = (): void => void (this.doc === d && this.saveProjection(kind, pdf, apart));
     const x = await this.exporter(again);
     if (!x || this.doc !== d) return;
     // 579차: 부품 번호와 부품표
     const parts = this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
     if (parts === null || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, { how, notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
-    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...(cuts ? x.strayNote(d, cuts, plane) : []), ...x.viewNotes(!!plane && !sliced && !cuts, d.explode > 0)] } : r);
+    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...(cuts ? x.strayNote(d, cuts, plane) : []), ...x.viewNotes(!!plane && !sliced && !cuts, !apart && d.explode > 0)] } : r);
   }
 
   /** 565차: 투영도 PDF 대화 상자 — 본문은 내보내기 조각(pdfdlg.ts) */
   async showPdfDialog(): Promise<void> {
     const d = this.doc;
     const x = await this.exporter(() => void (this.doc === d && this.showPdfDialog()));
-    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, x.cutBlock(this, d), (how) => void this.saveProjection(how, true)), { cls: 'image' });
+    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true)), { cls: 'image' });
   }
 
   /** 574차: 도면에 넣을 단면의 목록 */
@@ -3629,19 +3629,15 @@ export class StepApp {
     if (x && d && this.doc === d) x.openCuts(this, d);
   }
 
-  /** 투영도 메뉴(내보내기 메뉴의 「투영도 DXF로 저장…」). 켜고 끄는 항목을 누르면 다시 연 메뉴에서도 초점이 그 항목(focus째)이다 */
+  /** 투영도 메뉴(내보내기 메뉴의 「투영도 DXF로 저장…」 — 항목은 뷰어 조각 projectmenu.ts). 켜고 끄는 항목을 누르면 다시 연 메뉴에서도 초점이 그 항목(focus째)이다 */
   private openProjectMenu(at: HTMLElement, focus = 0): void {
-    const go = (how: ProjectHow) => () => void this.saveProjection(how);
-    const items: MenuItem[] = [
-      { label: '중심선·전체 치수 넣기', title: '구멍과 축의 중심선과 볼트 구멍의 피치원은 도면층 CENTER에, 그림마다 가로·세로 전체 치수와 피치원의 지름은 도면층 DIMENSIONS에 넣습니다.', checked: this.draw.notes, toggle: true, run: () => ((this.draw.notes = !this.draw.notes), this.openProjectMenu(at)) },
-      { label: '구멍 표·꼬리표 넣기', title: '정면으로 보이는 구멍 곁에 제품 탭의 구멍 표와 같은 A1, A2를 적고, 그 위치·지름·깊이를 도면 오른쪽 표에 적습니다. 도면층은 HOLE_TABLE이고, 표의 글은 어느 CAD에서나 읽히게 영어로 적습니다.', checked: this.draw.holes, toggle: true, run: () => ((this.draw.holes = !this.draw.holes), this.openProjectMenu(at, 1)) },
-      { label: '부품 번호·부품표 넣기', title: '부품 종류마다 번호 하나를 지시선으로 가리키고, 번호·이름·개수를 도면 오른쪽 표에 적습니다. 번호는 부품표 CSV와 같고 도면층은 PARTS_LIST입니다.', checked: this.draw.parts, toggle: true, run: () => ((this.draw.parts = !this.draw.parts), this.openProjectMenu(at, 2)) },
-      { label: this.doc?.cuts?.length ? `도면에 넣을 단면 ${fmtCount(this.doc.cuts.length)}개…` : '도면에 넣을 단면…', title: '단면 도구로 고른 단면을 여럿 더해 두면 다른 그림과 한 장에 단면도 A–A, B–B로 넣습니다. 빗금은 도면층 HATCH에, 자르는 선은 CUTTING_PLANE에 담습니다.', run: () => void this.showCuts() },
-      { label: '지금 보는 방향', title: '화면의 방향에서 평행하게 본 모양입니다. 원근은 담지 않습니다.', sep: true, run: go('view') },
-      { label: '앞·위·오른쪽 — 제3각법', title: '위에서 본 그림을 앞에서 본 그림의 위에, 오른쪽에서 본 그림을 그 오른쪽에 놓습니다. 한국·미국·일본에서 흔히 쓰는 배치입니다.', sep: true, run: go('third') },
-      { label: '앞·위·오른쪽 — 제1각법', title: '위에서 본 그림을 앞에서 본 그림의 아래에, 오른쪽에서 본 그림을 그 왼쪽에 놓습니다. 유럽·중국에서 흔히 쓰는 배치입니다.', run: go('first') },
-      { label: '켜 둔 단면의 단면도', title: '켜 둔 단면을 정면으로 본 그림입니다. 자른 윤곽은 도면층 SECTION에, 그 뒤에 보이는 선은 VISIBLE에 담고 숨은 선은 담지 않습니다.', sep: true, disabled: !this.sectionOn, run: go('section') },
-    ];
+    const items = this.ent!.projectItems(
+      this.draw,
+      { cuts: this.doc?.cuts?.length ?? 0, sliced: this.sectionOn, apart: this.lookMoves.size > 0 },
+      (how) => void this.saveProjection(how),
+      (i) => this.openProjectMenu(at, i),
+      () => void this.showCuts(),
+    );
     openMenu(at, items, '투영도 DXF로 저장');
     // openMenu는 켜진 첫 항목에 초점을 준다: 앞 항목을 끄면 뒤 항목으로 가므로 늘 다시 준다
     document.querySelectorAll<HTMLElement>('.menu .menu-item')[focus]?.focus({ preventScroll: true });

@@ -44,7 +44,7 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
     return d;
   };
   const reach = ({ lo, hi, paper }: Arranged): P2 => [(hi[0] - lo[0]) / paper, (hi[1] - lo[1]) / paper];
-  const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [], spots: null }).size.map((v) => v / r.mm) as P2);
+  const alone = g.cuts.length ? null : (arrange({ ...g, r: { ...r, notes: false }, sheets: [], spots: null, trails: [] }).size.map((v) => v / r.mm) as P2);
   const bare = alone ?? ((p: Paper): P2 => spreadOut(g, 0, room(p)).span.map((v) => v / r.mm) as P2);
   if (!(alone ?? spreadOut(g, 0, [1, 1]).span).every(Number.isFinite)) return NOTHING;
   const { paper: chosen, scale, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
@@ -273,6 +273,8 @@ function blank(p: Paper, r: Job, ask: SheetAsk, scale: number, sheet: string, ty
   cell(25, 'Date', ask.date);
   cell(14, 'Paper', p.name);
   if (r.how === 'third' || r.how === 'first') method(page, cell(23, '', ''), y0 + TITLE / 2, r.how === 'third');
+  // 580차: 부품을 떨어뜨려 그린 그림(부품 사이의 거리가 조립한 치수가 아니다)
+  if (r.apart) cell(20, 'View', 'Exploded');
   cell(12, 'Unit', UNIT[r.units] || '-');
   cell(22, 'Scale', scaleText(scale));
   const room = x - from - 3;

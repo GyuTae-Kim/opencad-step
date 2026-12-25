@@ -13,6 +13,8 @@
  * 575차: 단면 하나가 나란한 평면 여럿을 직각으로 이은 것일 수 있다(cutbend.ts). 평면마다 단면도를 따로 셈해 제 구간만 잇는다. 꺾은 단면이 없으면 글이 574차와 바이트까지 같다
  * 579차: 고르면 부품 종류마다 번호 하나와 지시선(partspot.ts · partsheet.ts — PARTS_LIST), 부품표를 더한다. 번호는 치수와 자르는 선 다음, 구멍의 꼬리표보다 먼저 놓는다(꼬리표는 구멍 곁에서 자리를 바꿀 수 있지만 번호의
  *        지시선은 그림을 가로지른다). 고르지 않거나 그린 부품이 하나뿐이면 글이 578차와 바이트까지 같다
+ * 580차: 분해 보기로 떨어뜨린 자리 그대로 그린다(apart). 부품의 행렬에 옮긴 거리가 이미 들어 있어 가림 · 번호의 셈은 그대로이고, 부품마다 제자리까지 따라간 선(trails.ts — EXPLODE_LINES)을 더한다.
+ *        조립한 치수가 아니므로 전체 치수 · 중심선 · 구멍 표 · 단면은 넣지 않는다(projectrun.ts가 뺀다). 고르지 않으면 글이 579차와 바이트까지 같다
  * 565차: 셈을 셋으로 갈라 PDF(projectpdf.ts)와 나눠 쓴다 — gather(그림 · 구멍 찾기, 용지와 상관없음) → arrange(용지 1 mm가 도면 단위로 얼마인지를 받아 틈 · 중심선 · 치수 · 꼬리표) → finish(표를 더하고 왼쪽 아래를 원점으로)
  */
 import type { FaceSurfacePayload } from '../facesurf';
@@ -34,6 +36,7 @@ import { addParts, type Balloons, type Call, callOf, type Deck, type Need, type 
 import { findSpots, type Spot } from './partspot';
 import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
 import { type Drawn, type Fits, type Front, HIDDEN, joined as fused, type LineKind, type Projection, projectView, type Shapes, slide, type ViewFrame } from './project';
+import { type Apart, type Lane, lanesOf, sparse, strokesOf, trailsOf } from './trails';
 import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart, sectionFrame } from './sectioncut';
 
 /** 지금 보는 방향 하나, 앞 · 위 · 오른쪽 셋(제3각법 · 제1각법), 또는 단면 평면에서 본 단면도 */
@@ -56,6 +59,8 @@ export interface ProjectRequest {
   holes?: HoleAsk;
   /** 부품 번호와 부품표를 넣는다(579차 — 번호 차례). inks는 PDF의 기본 글꼴에 없는 글자(이어 쓰는 글이면 줄)마다의 윤곽선, font는 그런 이름을 DXF에 적을 글꼴 파일 */
   items?: { list: PartItem[]; inks?: Record<string, Letter>; font?: string };
+  /** 분해 보기로 떨어뜨린 자리(580차 — how는 view). parts의 행렬에는 이미 더해져 있다 */
+  apart?: Apart;
   /** how가 view일 때 보는 틀 */
   frame: ViewFrame;
   /** how가 section일 때 단면 평면(normal 쪽을 잘라 낸다) */
@@ -94,8 +99,10 @@ export interface ProjectDone {
   crowded?: number;
   /** 번호를 놓은 부품 종류 · 어느 그림에도 보이지 않아 표에만 적은 종류의 수(넣지 않았으면 없음 — 579차) */
   items?: [placed: number, unseen: number];
-  /** 단면도: 잘린 부품 · 바깥 윤곽 · 구멍 · 닫히지 않은 윤곽의 수와 가장 큰 틈 */
-  cut?: { parts: number; outer: number; holes: number; open: number; gap: number };
+  /** 분해도: 그은 따라간 선의 수(한 직선이 하나)와, 종이에서 서로 붙어 솎은 수(580차 — PDF만) */
+  trails?: [drawn: number, crowded: number];
+  /** 단면도: 잘린 몸체 · 바깥 윤곽 · 구멍 · 닫히지 않은 윤곽의 수와 가장 큰 틈. on은 잘린 몸체들이 요청의 몇 번째인지(화면 쪽이 부품의 수로 바꾼다 — 580차) */
+  cut?: { parts: number; on: number[]; outer: number; holes: number; open: number; gap: number };
   /** 한 장에 넣은 단면도(목록이 있을 때만): 넣은 이름, 지나는 부품이 없어 뺀 이름, 자르는 선을 놓을 그림이 없던 이름, 닫히지 않아 빗금을 긋지 않은 자른 자리 · 닫히지 않은 윤곽의 수와 가장 큰 틈. 575차: 꺾은 단면의 이름, 그 가운데 꺾은 자리에 윤곽을 닫은 것, 꺾는 자리가 보이는 부품의 밖이라 뺀 것(있을 때만). 578차: 반단면으로 그린 것과, 양쪽이 같지 않거나(odd) 가운데 선 위에 모서리가 있어(ridge) 온단면으로 넣은 것 */
   cuts?: { on: string[]; off: string[]; loose: string[]; plain: number; open: number; gap: number; bent?: string[]; shut?: string[]; past?: string[]; half?: string[] } & { [k in Uneven]?: string[] };
   /** PDF: 쓴 용지 · 축척 · 쪽수 */
@@ -128,6 +135,10 @@ const NOTE_LAYERS: readonly DrawLayer[] = [
 ];
 /** 구멍 표와 꼬리표의 층 */
 const TABLE_LAYER: DrawLayer = { name: 'HOLE_TABLE', color: 7, weight: 25 };
+/** 분해도의 따라간 선의 층(580차). 번호의 지시선(가는 실선 · 끝의 점)과 헷갈리지 않게 더 가는 일점쇄선이다 */
+const TRAIL_LAYER: DrawLayer = { name: 'EXPLODE_LINES', color: 8, dashed: 'CENTER', weight: 18 };
+/** 종이에서 이보다(mm) 가까이 나란히 가는 따라간 선은 솎는다(PDF — 스스로 정한 것). DXF에는 확대해 볼 수 있어 모두 담는다 */
+const APART = 1;
 /** 부품 번호와 부품표의 층 */
 const PARTS_LAYER: DrawLayer = { name: PARTS, color: 7, weight: 25 };
 /** 여는 자리 둘레가 이만큼은 보여야 정면으로 보이는 구멍이다: 다른 구멍 너머로 한 조각만 보이는 것은 뺀다. 기울거나 둥근 면에 난 구멍은 가운데 높이에서 재어 반쯤만 보이는 것으로 나온다 */
@@ -198,6 +209,8 @@ interface Gathered {
   holes?: [tagged: number, rest: number, unread: number];
   /** 부품 종류마다 번호가 가리킬 자리(그림에 보이지 않으면 null — 579차). 넣지 않으면 null */
   spots: (Spot | null)[] | null;
+  /** 분해도의 따라간 선(첫 그림의 좌표 — 580차) */
+  trails: Lane[];
 }
 /** 그릴 것을 찾는다. 단면이 지나는 부품이 없으면 null */
 export function gather(r: Job, progress: (done: number, total: number) => void = () => undefined): Gathered | null {
@@ -256,7 +269,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   /** 눈마다 어느 자리에 어느 부품이 보이는지 */
   const fronts: Front[] = [];
   const drawn = eyes.map(({ frame, cut: c, keeper }, i) =>
-    projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes, items ? (front) => void (fronts[i] = front) : undefined),
+    projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes, items || r.apart ? (front) => void (fronts[i] = front) : undefined),
   );
   slices.forEach((c, i) => {
     if (!c?.want) return;
@@ -275,22 +288,22 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const views = slices.map((c, i): Gathered['views'][number] => {
     const got = eyesOf[i]!.map((e) => drawn[e]!);
     const [v] = got;
+    // 분해도에는 숨은 선을 넣지 않는다(580차): 떨어뜨려 보이게 한 그림이라 필요가 없고, 따라간 선의 무늬와 헷갈린다
+    if (!c && v && r.apart) {
+      const list = v.list.filter((x) => x.kind !== HIDDEN);
+      return { ...v, list, fair: remain([v.fair], list, FAIR), bent: remain([v.bent], list, BENT) };
+    }
     if (!c) return v!;
     if (c.halved) {
       const { list, box, bands } = c.halved;
-      /** 남은 토막 가운데 맞춘 곡선의 수(버린 반쪽의 것은 세지 않는다) */
-      const fits = (which: 'fair' | 'bent', is: (s: Seg) => boolean): Fits => {
-        const { n, sag } = joined(got.map((x) => x?.[which] ?? NOTHING.fair));
-        const left = Math.min(n, list.filter((x) => is(x.seg)).length);
-        return { n: left, sag: left ? sag : 0 };
-      };
+      const fits = (which: 'fair' | 'bent', is: (s: Seg) => boolean): Fits => remain(got.map((x) => x?.[which] ?? NOTHING.fair), list, is);
       return {
         list,
         box,
         planes: bands.map((band, k) => ({ depth: eyes[eyesOf[i]![k]!]!.cut!.offset, band, seen: got[k]?.seen ?? (() => false) })),
         halved: c.halved,
-        fair: joined([...c.bodies.map((x) => x.fair), fits('fair', (s) => s.kind === 'spline' && s.degree === 3)]),
-        bent: joined([...c.bodies.map((x) => x.bent), fits('bent', (s) => s.kind === 'poly')]),
+        fair: joined([...c.bodies.map((x) => x.fair), fits('fair', FAIR)]),
+        bent: joined([...c.bodies.map((x) => x.bent), fits('bent', BENT)]),
       };
     }
     const list = c.eyes ? bentLines(c, got) : (v?.list ?? []);
@@ -329,9 +342,10 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   // 구멍 하나가 위에서 본 그림과 단면도에 함께 보이면 한 번만 센다
   const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
   const ends = cuts.length ? views.map((v, i) => endsOf(v, [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)])) : [];
-  const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length);
+  const trails = r.apart && fronts[0] && views[0] ? lanesOf(trailsOf(parts, r.apart, r.names).flatMap((t) => fronts[0]!.open(t.from, t.to)), Math.hypot(views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]) * 5e-4) : [];
+  const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...(i ? [] : trails.flatMap(strokesOf).map(([a, b]): Seg => ({ kind: 'line', a, b }))), ...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length);
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
-  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+  return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }
 /** 꺾은 단면(575차): 평면마다 자른 것을 제 구간만 남겨 잇는다. 보이는 부품의 밖에서 꺾는 자리는 뺀다 */
 function bentSlice(parts: readonly CutPart[], x: CutAsk, { k, turns: want }: Bend, { names, mm }: Pick<Job, 'names' | 'mm'>): Slice {
@@ -365,6 +379,16 @@ function endsOf(v: Gathered['views'][number] | undefined, segs: readonly Seg[]):
 }
 const joined = (list: readonly Fits[]): Fits => ({ n: list.reduce((n, f) => n + f.n, 0), sag: list.reduce((m, f) => Math.max(m, f.sag), 0) });
 
+/** 맞춘 곡선으로 적은 토막인지 */
+const FAIR = (s: Seg): boolean => s.kind === 'spline' && s.degree === 3;
+const BENT = (s: Seg): boolean => s.kind === 'poly';
+/** 남은 토막 가운데 맞춘 곡선의 수(버린 토막의 것은 세지 않는다) */
+const remain = (fits: readonly Fits[], list: readonly Drawn[], is: (s: Seg) => boolean): Fits => {
+  const { n, sag } = joined(fits);
+  const left = Math.min(n, list.filter((x) => is(x.seg)).length);
+  return { n: left, sag: left ? sag : 0 };
+};
+
 /** 자리를 맞춰 놓은 도면. finish 앞에는 도면 좌표 그대로, 뒤에는 왼쪽 아래가 원점 */
 export interface Arranged {
   g: Gathered;
@@ -391,6 +415,8 @@ export interface Arranged {
   sheet: Sheet | null;
   /** 부품 번호(finish가 부품표를 더한다 — 579차) */
   balloons: Balloons | null;
+  /** 그은 따라간 선과 솎은 수(580차) */
+  trails: [drawn: number, crowded: number];
   /** 단면도의 빗금 · 자르는 선의 화살촉 · 단면 이름과 제목 · 자르는 선을 놓지 못한 단면(cuts가 있을 때만 든다) */
   hatches: Hatch[];
   tips: [P2, P2, P2][];
@@ -474,7 +500,8 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
   let sheet: Sheet | null = null;
   let balloons: Balloons | null = null;
   let size: P2 = spot?.size ?? [hi[0] - lo[0], hi[1] - lo[1]];
-  if ((r.notes || sheets.length || spot || g.spots) && views.some((v) => v)) {
+  const lanes = fixed ? sparse(g.trails, APART * paper) : g.trails;
+  if ((r.notes || sheets.length || spot || g.spots || lanes.length) && views.some((v) => v)) {
     if (!spot) {
       /** 세 그림 사이에 놓을 번호가 들 만큼 벌린 틈(579차) */
       const widened = (p: number): number => {
@@ -556,6 +583,8 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
       names.push(...m.words.map((w) => ({ ...w, at: go(w.at) })));
       around[m.view]!.push(...[...m.strokes.flat(), ...m.tips.flat()].map(go), ...m.words.flatMap((w) => wordBox({ ...w, at: go(w.at) })));
     }
+    const trails = lanes.flatMap(strokesOf).map(([a, b]): [P2, P2] => [[a[0] + at[0]![0], a[1] + at[0]![1]], [b[0] + at[0]![0], b[1] + at[0]![1]]]);
+    for (const [a, b] of trails) loops.push({ segs: [{ kind: 'line', a, b }], hole: false, layer: TRAIL_LAYER.name });
     /** 치수 글과 자르는 선의 이름 · 단면도의 제목 */
     const texts = [...dims.map((d) => dimBox(d, paper).slice(-2).flat()), ...names.map((w) => wordBox(w).flat())];
     const rings = views.map((v, i): Pick<Deck, 'box' | 'ring'> | null => {
@@ -574,7 +603,7 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
         const list = g.spots!.flatMap((q, n) => (q?.view === i ? [{ no: r.items!.list[n]!.no, at: q.at.map(({ p, clear }) => ({ p: [p[0] + at[i]![0], p[1] + at[i]![1]] as P2, clear })) }] : []));
         return x && { ...x, sides: sides[i]!, rows: rows[i]!, list };
       });
-      const next = placeParts(decks, { bars: [...dims.flatMap((d) => [...d.lines.slice(2), ...sharp(d.tips)]), ...sharp(tips), ...straight((l) => !!l.bold)], thin: [...dims.flatMap((d) => d.lines.slice(0, 2)), ...straight((l) => !l.bold)], words: texts }, call, paper);
+      const next = placeParts(decks, { bars: [...dims.flatMap((d) => [...d.lines.slice(2), ...sharp(d.tips)]), ...sharp(tips), ...straight((l) => !!l.bold)], thin: [...dims.flatMap((d) => d.lines.slice(0, 2)), ...straight((l) => !l.bold), ...trails], words: texts }, call, paper);
       if (!balloons || next.tangled < balloons.tangled) balloons = next;
     }
     grow(lo, hi, [...dims.flatMap((d) => dimBox(d, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...tips.flat(), ...names.flatMap(wordBox), ...(balloons ? sheetEnds(balloons) : [])]);
@@ -596,7 +625,7 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
       grow(lo, hi, sheetEnds(sheet));
     }
   }
-  return { g, at, paper, scale, dims, dec, wheels, discs, across: [], lost: 0, loops, centers, circles, joins, sheet, balloons, hatches: [], tips, names, loose: spot?.loose ?? [], lo, hi, size };
+  return { g, at, paper, scale, dims, dec, wheels, discs, across: [], lost: 0, loops, centers, circles, joins, sheet, balloons, trails: [lanes.length, g.trails.length - lanes.length], hatches: [], tips, names, loose: spot?.loose ?? [], lo, hi, size };
 }
 /** 부품 번호의 동그라미와 지시선 끝의 점이 차지하는 상자들 */
 const roundBoxes = (x: Balloons | null): number[][] => [...(x?.dots ?? []), ...(x?.pins ?? [])].map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]);
@@ -713,12 +742,12 @@ export function finish(d: Arranged, put?: (sheet: Sheet) => void, list?: (sheet:
 }
 /** 도면에 쓰는 층(차례대로) */
 export const layersOf = ({ g: { r, cut, cuts }, sheet, balloons }: Arranged): readonly DrawLayer[] => {
-  const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : LAYERS;
-  const lines = r.notes ? NOTE_LAYERS : cuts.some((c) => c.halved) ? NOTE_LAYERS.slice(0, 1) : [];
+  const layers = cut ? SECTION_LAYERS : cuts.length ? [...LAYERS, ...CUT_LAYERS] : r.apart ? LAYERS.slice(0, 2) : LAYERS;
+  const lines = r.notes ? NOTE_LAYERS : cuts.some((c) => c.halved) ? NOTE_LAYERS.slice(0, 1) : r.apart ? [TRAIL_LAYER] : [];
   return lines.length || sheet || balloons ? [...layers, ...lines, ...(sheet ? [TABLE_LAYER] : []), ...(balloons ? [PARTS_LAYER] : [])] : layers;
 };
 /** 알림에 적을 수 */
-export function tally({ g, size, centers, circles, joins, dims, across, lost, loose, sheet }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
+export function tally({ g, size, centers, circles, joins, dims, across, lost, loose, sheet, trails }: Arranged, lines: ProjectDone['lines']): Omit<ProjectDone, 'text'> {
   const { r, cut, cuts, off, views } = g;
   const edges = g.edges.flat();
   const wide = (list: readonly CutBody[]): number => list.reduce((m, x) => Math.max(m, x.gap), 0);
@@ -736,7 +765,8 @@ export function tally({ g, size, centers, circles, joins, dims, across, lost, lo
     ...(g.holes ? { holes: g.holes } : {}),
     ...(sheet?.left ? { crowded: sheet.left } : {}),
     ...(g.spots ? { items: [g.spots.filter((x) => x).length, g.spots.filter((x) => !x).length] as [number, number] } : {}),
-    ...(cut ? { cut: { parts: cut.bodies.length, outer: edges.filter((x) => !x.hole).length, holes: edges.filter((x) => x.hole).length, open, gap: wide(cut.bodies) } } : {}),
+    ...(r.apart ? { trails } : {}),
+    ...(cut ? { cut: { parts: cut.bodies.length, on: cut.bodies.map((x) => x.part), outer: edges.filter((x) => !x.hole).length, holes: edges.filter((x) => x.hole).length, open, gap: wide(cut.bodies) } } : {}),
     ...(cuts.length || off.length ? { cuts: { on: cuts.map((c) => c.name), off, loose, plain: cuts.reduce((n, c) => n + c.bodies.filter((x) => x.loops.some((l) => l.open)).length, 0), open, gap: wide(cuts.flatMap((c) => c.bodies)), ...named('bent', (c) => !!c.bend), ...named('shut', (c) => !!c.shut), ...named('past', (c) => !!c.past), ...named('half', (c) => !!c.halved), ...named('odd', (c) => c.fault === 'odd'), ...named('ridge', (c) => c.fault === 'ridge') } } : {}),
     fair,
     bent,
@@ -763,7 +793,7 @@ export function projectionDxf(r: Job, progress?: (done: number, total: number) =
   if (!loops.length) return { ...NOTHING, lines, fair: done.fair, bent: done.bent };
   const unit = UNIT[r.units] && ` ${UNIT[r.units]}`;
   const fits = ([['cubic splines', done.fair], ['polylines', done.bent]] as const).filter(([, f]) => f.n).map(([how, f]) => `; ${f.n} curve(s) written as ${how}, max deviation ${dxfReal(f.sag, 6)}${unit}`);
-  const what = `${g.cut ? 'section view' : r.how === 'view' ? 'one view' : `front, top, right (${r.how}-angle)`}${g.cuts.length ? `; sections ${g.cuts.map((c) => `${c.name}-${c.name}`).join(', ')}` : ''}`;
+  const what = `${g.cut ? 'section view' : r.apart ? 'exploded view (parts moved apart, not assembled positions)' : r.how === 'view' ? 'one view' : `front, top, right (${r.how}-angle)`}${g.cuts.length ? `; sections ${g.cuts.map((c) => `${c.name}-${c.name}`).join(', ')}` : ''}`;
   return {
     text: outlineDxf({ loops, size: whole }, r.units, `OpenCAD STEP projection: ${what}${fits.join('')}`, layersOf(d), r.notes ? { list: [...d.dims, ...d.across], scale: d.scale, dec: d.dec } : undefined, d.sheet ? { layer: TABLE_LAYER.name, list: d.sheet.words } : undefined, g.cuts.length ? { hatch: HATCH, hatches: d.hatches, layer: CUTTING, tips: d.tips, names: d.names } : undefined, tags),
     ...done,

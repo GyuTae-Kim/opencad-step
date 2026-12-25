@@ -14,6 +14,7 @@ import type { LineSet3d, Mesh3d, PointSet3d, Rgba } from 'opencad-viewer3d/types
 /** 겉모습을 거는 묶음(그물·선·점) */
 export type LookItem = Mesh3d | LineSet3d | PointSet3d;
 import { isFileHiddenId, type ProductNode, type StepDoc } from './doc';
+import { seatCount, seatsOf } from './seats';
 import type { Visibility } from './visibility';
 
 /** 550차: 파일이 숨겨(INVISIBILITY) 그리지 않은 형상의 이름표(나무 칩 · 눈 말풍선, 정보 탭 줄) */
@@ -266,6 +267,7 @@ export class LookSync {
 /** 512차: 「부품별 보이기」 줄 — 같은 이름 부품(해석기가 단 group)의 항목과 켜짐(visible = 하나라도, mixed = 일부만) */
 export interface PartGroup {
   name: string;
+  /** 놓인 자리의 수(580차 — 몸체가 여럿인 부품도 하나) */
   count: number;
   visible: boolean;
   mixed?: boolean;
@@ -273,7 +275,7 @@ export interface PartGroup {
 }
 
 /** 부품별 보이기 줄(처음 나온 차례 — 코어 groups()와 같음). 켜짐은 문서의 보이기 상태(visibility.ts on)에서 — 눈·「숨기기」·격리와 같은 상태다 */
-export function partGroups(scene: { meshes: readonly Grouped[]; lines: readonly Grouped[]; points?: readonly Grouped[] }, vis: { on(id: string): boolean }): PartGroup[] {
+export function partGroups(scene: { meshes: readonly Grouped[]; lines: readonly Grouped[]; points?: readonly Grouped[] }, vis: { on(id: string): boolean }, products: readonly ProductNode[]): PartGroup[] {
   const out = new Map<string, string[]>();
   for (const x of [...scene.meshes, ...scene.lines, ...(scene.points ?? [])]) {
     if (x.group === undefined) continue;
@@ -281,9 +283,10 @@ export function partGroups(scene: { meshes: readonly Grouped[]; lines: readonly 
     if (ids) ids.push(x.id);
     else out.set(x.group, [x.id]);
   }
+  const seats = seatsOf(products);
   return [...out].map(([name, ids]) => {
     const n = ids.filter((id) => vis.on(id)).length;
-    return { name, count: ids.length, visible: n > 0, mixed: n > 0 && n < ids.length, ids };
+    return { name, count: seatCount(products, ids, seats), visible: n > 0, mixed: n > 0 && n < ids.length, ids };
   });
 }
 type Grouped = { id: string; group?: string };

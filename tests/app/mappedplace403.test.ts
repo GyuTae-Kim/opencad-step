@@ -120,6 +120,8 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/hipaint.ts', 'const origin = faces[0]!.boundaryOrigin ?? [0, 0, 0];', '면 경계 원점(셈 값)'],
   ['src/app/outline.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],
   ['src/app/project.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 562차 투영도)'],
+  ['src/app/trails.ts', 'const [o, d] = [origin ?? [0, 0, 0], by[id]!];', '그물 그리기 원점(셈 값 — 580차 분해도의 따라간 선)'],
+  ['src/app/projectrun.ts', '...(apart ? { apart: { by: meshes.map((m) => [...(apart.get(m.id) ?? [0, 0, 0])] as [number, number, number]), seats: seatIds(d.products, meshes) } } : {}),', '580차 분해 옮김 셈 값(옮기지 않은 부품)'],
   ['src/app/cutbend.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 575차 보이는 부품이 차지한 범위)'],
   ['src/app/sectioncut.ts', 'const from = turn(origin ?? [0, 0, 0]).map((v, k) => v + M[12 + k]!) as V3;', '그물 그리기 원점(셈 값 — 559차 단면 윤곽)'],
   ['src/quadric.ts', 'const from = g.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 559차)'],

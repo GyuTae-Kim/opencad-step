@@ -76,7 +76,10 @@ const SORT_LINES: Record<string, number> = {
   // 572차: 줄 · 격자 찾기 — 넓은 쪽 자리(pitch.ts에서 옮김) · 긴 토막 · 자리의 줄과 칸 · 이웃 줄까지의 거리 · 같은 후보를 가리는 번호 · 구멍이 많은 것부터(내부 — 수)
   'src/app/lattice.ts': 6,
   // 579차 +1: 자른 자리의 가로줄이 윤곽과 만난 자리를 왼쪽부터(내부 — 수)
-  'src/app/project.ts': 6,
+  // 580차 +1: 분해도의 따라간 선을 나누는 자리(내부 — 수)
+  'src/app/project.ts': 7,
+  // 580차: 따라간 선 — 넓게 흩어진 축부터 · 덜 떨어진 부품부터 · 긴 토막부터 · 한 직선 위의 구간(내부 — 수)
+  'src/app/trails.ts': 4,
   // 579차: 부품 번호 — 지시선의 점 · 볼 자리 둘을 싼 것부터, 번호를 가까운 것부터(내부 — 수. 부품표의 줄은 부품표 CSV의 차례 그대로)
   'src/app/partsheet.ts': 4,
   'src/app/protocol.ts': 1,
@@ -135,14 +138,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(166줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(171줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(166);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(171);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

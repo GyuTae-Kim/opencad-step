@@ -157,7 +157,7 @@ describe('측정 「거리」와 분해 거리 칸 이름표를 다른 열쇠로
     const all = Object.entries(catalogs.de!).filter(([key]) => key.includes('거리'));
     const explode = all.filter(([key]) => EXPLODE.test(key));
     const measure = all.filter(([key]) => !EXPLODE.test(key));
-    expect([explode.length, measure.length]).toEqual([20, 28]);
+    expect([explode.length, measure.length]).toEqual([20, 29]);
     for (const [key, value] of explode) {
       expect(value, key).toMatch(/Entfernung/);
       expect(value, key).not.toMatch(/abst[aä]nd/i);
