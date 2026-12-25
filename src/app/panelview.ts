@@ -180,10 +180,10 @@ const PLACE_WORDS = /\u2069 · 바디 \d|› \(이름 없음\)|^\(이름 없음\
 
 /** 간섭 한 쌍의 이름표(고른 묶음 이름과 같다): "A ↔ B" — 안에 든 쌍은 앞이 안쪽 부품. 이름은 파일 글이라 방향을 가둔다(ftext.ts) */
 export function interferenceLabel(d: StepDoc, p: Pick<InterferencePair, 'a' | 'b'>): string {
-  const at = partPlaces(d);
-  const name = (id: string) => at.get(id) ?? isolateText(meshById(d.scene, id)?.name ?? id);
-  return `${name(p.a)} ↔ ${name(p.b)}`;
+  return `${placeName(d, p.a)} ↔ ${placeName(d, p.b)}`;
 }
+/** 그물 하나의 이름: 같은 부품이 여럿이면 자리까지(591차: 끼움 표 CSV도 이 이름이다) */
+export const placeName = (d: StepDoc, id: string): string => partPlaces(d).get(id) ?? isolateText(meshById(d.scene, id)?.name ?? id);
 
 /** 511차: 문서마다 「더 보기」로 늘린 간섭 쌍 줄 수(새 검사를 시작하면 처음으로) */
 const pairsShown = new WeakMap<StepDoc, number>();

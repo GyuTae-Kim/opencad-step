@@ -1450,6 +1450,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'explodefile.ts': 1,
       // 588차: 판금 전개도 — 굽힘 갈래의 열쇠(각 · 반지름)와 SVG 좌표(기계)
       // 589차 +1: 이어진 치수를 적는 자리까지 반올림해 정수로(글은 Fmt.num이 만든다)
+      // 591차: 끼움 표 CSV의 값(표 프로그램이 읽는 수 — 언어 꼴이 아니다)
+      'fittable.ts': 2,
       // 590차: 그 셈을 flatjob.ts로 나눴다
       'flatjob.ts': 3,
       'flatview.ts': 3,

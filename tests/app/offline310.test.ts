@@ -110,6 +110,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
+  // 591차: 끼움 표의 CSV · PDF를 만드는 조각은 저장을 누를 때 받는다
+  'src/app/fitsview.ts': ['./fitspaper'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   // 588차: 판금 전개도의 대화 상자는 내보내기 메뉴의 항목을 누를 때 받는다
   // 589차: 고른 부품의 STEP 저장도
@@ -126,6 +128,8 @@ const WORKERS: Record<string, string[]> = {
   // 566차: 앞 판과 견주기 — 받지 못하면 견주기를 닫고 알림과 「다시 시도」
   'src/app/compareview.ts': ['../worker/compare.worker.ts'],
   // 557차: 구멍 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
+  // 591차: 끼움 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
+  'src/app/fitsview.ts': ['../worker/check.worker.ts'],
   // 588차: 판금 전개도 — 받지 못하면 대화 상자에 까닭
   'src/app/flatview.ts': ['../worker/check.worker.ts'],
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
@@ -158,6 +162,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/projectmenu.ts', "const m = await import('./flatview').catch(app.fail('전개도 기능을 받지 못했습니다.', () => void (app.doc === d && showFlat(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));"],
+  ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/drawset.ts', "e instanceof Event ? ['부품 도면 기능을 받지 못했습니다.']"],
   ['src/app/app.ts', "const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));"],
   ['src/app/app.ts', "const again = this.fail('조립 차례를 받지 못했습니다.', () => void (this.doc === d && this.showSteps()));"],

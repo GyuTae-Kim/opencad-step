@@ -196,6 +196,15 @@ const SITES: Record<string, Site[]> = {
     ['run: () => void showSet(app) })', 1, 'P17'],
   ],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
+  // 591차: 끼움 표 — 번호를 정하지 못한 거절은 둘째 인자(묶음의 오류 줄)로, 저장 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch. 카메라 옮기기는 P14
+  'src/app/fitsview.ts': [
+    ['void partsFor(d, ids.map(', 1, 'P17'],
+    ['void v.flyTo(cameraLooking(cam, look, box,', 1, 'P14'],
+    ["void import('./fitspaper')", 1, 'P17'],
+    ['.catch(again)', 1, 'P17'],
+    ['.then((m) => {', 1, 'P17'],
+    ['void host.saveDxf?.(what', 1, 'P17'],
+  ],
   // 590차: 부품마다의 실패는 부품표의 까닭으로, 그 밖의 거절은 둘째 인자(상자의 까닭 줄)로
   'src/app/drawset.ts': [
     ['mine.done.then(', 1, 'P17'],

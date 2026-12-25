@@ -434,6 +434,17 @@ const ROWS: Row[] = [
     sites: { key: { ['src/app/cutlist.ts']: 1 } },
     proof: [['src/app/cutlist.ts', "if (e.key !== 'Enter' || composing(e) || !refused()) return;"]],
   },
+  // 591차: 끼움 표의 한계 칸
+  {
+    id: 'K22',
+    at: 'fitsview.ts field',
+    keys: '숫자 칸의 Enter',
+    what: '친 한계를 걸고 바로 아래 줄을 다시 그림(초점은 그 칸에)',
+    exit: 'Tab 그대로',
+    verdict: 'pass',
+    sites: { key: { ['src/app/fitsview.ts']: 1 } },
+    proof: [['src/app/fitsview.ts', "if (e.key === 'Enter' && !composing(e) && !e.repeat) num.dispatchEvent(new Event('change'));"]],
+  },
   // 588차: 판금 전개도의 숫자 칸(K 값 · 펼친 길이 · 공제값)
   {
     id: 'K21',
@@ -501,7 +512,7 @@ const ROWS: Row[] = [
     what: '앞뒤·처음·끝 쌍 단추로 초점만 — 그 밖의 키와 조합 글쇠는 넘김. 쌍마다 Tab 멈춤은 그대로',
     exit: 'Tab 그대로',
     verdict: 'pass',
-    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/panelview.ts': 1 } },
+    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/panelview.ts': 1 } },
     proof: [['src/app/panelview.ts', /if \(i < 0 \|\| to === undefined\) return;\s*e\.preventDefault\(\);\s*all\[to\]\?\.focus\(\);/]],
   },
 ];
@@ -524,7 +535,7 @@ const sitesOf = (f: Fam): Record<string, number> => {
 
 describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
   // 501차: 키 사건 23 → 24(K17 밀도 칸 Enter), 548차: 24 → 25(K18 간섭 쌍 목록), 557차: 25 → 26(K18 — 구멍 표), 575차: 26 → 27(K19 꺾는 자리 칸 Enter)
-  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 30) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
+  it('src의 넷 갈래(Tab 3·초점 잃음 5·모달·inert 3·키 사건 32) 자리가 파일마다 표 줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 나올 수 없는 칸 0', () => {
     for (const f of FAMS) {
       const got: Record<string, number> = {};
       for (const [file, t] of SRC) {
@@ -533,11 +544,11 @@ describe('246차: 키보드 함정 감사 표(WCAG 2.1.2)', () => {
       }
       expect([f, got]).toEqual([f, sitesOf(f)]);
     }
-    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 30]);
-    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([34, 17]);
+    expect(FAMS.map((f) => Object.values(sitesOf(f)).reduce((a, b) => a + b, 0))).toEqual([3, 5, 3, 32]);
+    expect([ROWS.length, Object.keys(sitesOf('key')).length]).toEqual([35, 18]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
     expect(by('out')).toEqual(['T3', 'K3', 'K4']);
-    expect(by('pass')).toHaveLength(31);
+    expect(by('pass')).toHaveLength(32);
     expect(new Set(ROWS.map((r) => r.id)).size).toBe(ROWS.length);
   });
 

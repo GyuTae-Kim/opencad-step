@@ -56,6 +56,8 @@ export { imageFileName, safeFileName } from './filename';
 export { watchGraphicsContext } from './gpucontext';
 // 557차: 구멍 표(holesview.ts — 찾기 holes.ts는 검사 워커가)
 export { faceRanges, holesView } from './holesview';
+// 591차: 끼움 표(fitsview.ts — 찾기 fits.ts는 검사 워커가, CSV · PDF fitspaper.ts는 저장할 때 받는다)
+export { fitsView } from './fitsview';
 export { paintHi } from './hipaint';
 // 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)
 export { imageDialogBody, printShot } from './imagedlg';
