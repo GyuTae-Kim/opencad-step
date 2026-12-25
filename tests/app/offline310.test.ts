@@ -112,7 +112,8 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/core.ts': ['./tangent', './viewerkit'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   // 588차: 판금 전개도의 대화 상자는 내보내기 메뉴의 항목을 누를 때 받는다
-  'src/app/projectmenu.ts': ['./flatview'],
+  // 589차: 고른 부품의 STEP 저장도
+  'src/app/projectmenu.ts': ['./flatview', './stepsave'],
   'src/app/tangent.ts': ['../facesurf'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
   'src/convert/main.ts': ['./make'],
@@ -131,6 +132,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
   // 587차: 조립 차례 — 받지 못하면 목록에 까닭과 「다시 시도」, 알림에도
   'src/app/steporder.ts': ['../worker/check.worker.ts'],
+  // 589차: 고른 부품의 STEP 저장 — 받지 못하면 대화 상자에 까닭(단추를 다시 누르면 처음부터)
+  'src/app/stepsave.ts': ['../worker/compare.worker.ts'],
   // 582차: 조립한 방향으로 떼는 셈 — 받지 못하면 알림과 「다시 시도」
   'src/app/unmakerun.ts': ['../worker/check.worker.ts'],
 };
@@ -150,6 +153,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/app.ts', "this.fail('투영도 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/projectmenu.ts', "const m = await import('./flatview').catch(app.fail('전개도 기능을 받지 못했습니다.', () => void (app.doc === d && showFlat(app))));"],
+  ['src/app/projectmenu.ts', "const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));"],
   ['src/app/app.ts', "const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));"],
   ['src/app/app.ts', "const again = this.fail('조립 차례를 받지 못했습니다.', () => void (this.doc === d && this.showSteps()));"],
   ['src/app/compareview.ts', "return host.fail('견주기 기능을 받지 못했습니다.', () => host.doc === d && host.compare(this.file))(e);"],

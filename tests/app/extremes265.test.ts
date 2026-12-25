@@ -111,6 +111,10 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/dom.ts': 1,
       'src/app/edges.ts': 2,
       'src/app/exactbound.ts': 1,
+      // 589차: 고른 부품 담기 — 제품마다 닿는 개체 훑기(개체마다 이름표가 두 번까지만 바뀐다)와 쓰지 않은 번호 찾기(파일의 번호가 유한하다), 이은 번호의 파일 찾기, 종이의 치수 글을 겹치지 않게 묶기(묶음이 하나씩 준다)
+      'src/app/extract.ts': 2,
+      'src/app/flatdims.ts': 1,
+      'src/app/stepjob.ts': 1,
       // 582차 +1: 함께 움직이는 앞부분을 네 칸씩 세기(목록 길이로 끝)
       'src/app/explode.ts': 2,
       'src/app/explodesnap.ts': 1,

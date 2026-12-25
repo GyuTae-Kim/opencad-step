@@ -3679,9 +3679,9 @@ export class StepApp {
   }
 
   /** 만든 DXF · PDF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
-  async saveDxf({ text, tail, type, notes }: Omit<FileNote, 'text'> & { text?: string | Blob }): Promise<void> {
+  async saveDxf({ text, tail, name, type, notes }: Omit<FileNote, 'text'> & { text?: string | Blob }): Promise<void> {
     if (!text) this.toast(notes, 'warn', 6000);
-    else if (await this.saveText(text, type ?? 'image/vnd.dxf', tail!)) this.toast(notes, 'info', notes.length > 1 ? 9000 : 5000);
+    else if (await this.saveText(text, type ?? 'image/vnd.dxf', tail!, name)) this.toast(notes, 'info', notes.length > 1 ? 9000 : 5000);
   }
 
   /** 줄들을 CSV 파일로 건넨다. 건넸으면 true */
@@ -3692,9 +3692,9 @@ export class StepApp {
   }
 
   /** 글을 파일로 건넨다. 건넸으면 true */
-  private async saveText(body: string | Blob, type: string, tail: string): Promise<boolean> {
+  private async saveText(body: string | Blob, type: string, tail: string, name?: string): Promise<boolean> {
     try {
-      return (await this.deliver(new Blob([body], { type }), this.ent!.safeFileName(stemName(this.doc!.name), tail))) !== 'cancelled';
+      return (await this.deliver(new Blob([body], { type }), name ?? this.ent!.safeFileName(stemName(this.doc!.name), tail))) !== 'cancelled';
     } catch (e) {
       this.toast(exportFailed(e), 'error');
       return false;
@@ -4132,6 +4132,7 @@ export class StepApp {
       { label: 'OBJ — 고른 것', disabled: !sel, run: () => void this.exportMesh('obj', 'selected') },
       { label: 'GLB — 보이는 것', title: GLB_HINT, run: () => void this.exportMesh('glb', 'visible') },
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
+      ...(d && this.ent ? [this.ent.stepItem(this, sel)] : []),
       { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
       ...(d && this.ent ? [this.ent.flatItem(this)] : []),
       { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },

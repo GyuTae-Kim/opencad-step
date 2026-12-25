@@ -124,6 +124,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   [PANEL]: [{ live: 2 }, 'L7 아래 띠(만들 때 polite·footLive 켬끔)'],
   'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
   'src/app/flatview.ts': [{ role: 3 }, 'L16 판금 전개도의 대화 상자(588차): 찾는 중(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
+  'src/app/stepsave.ts': [{ role: 2 }, 'L17 고른 부품의 STEP 저장(589차): 옮기는 중(role=status — 나아간 백분율은 숨김)과 저장하지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/holesview.ts': [{ role: 1 }, 'L12 구멍 찾기 오류 줄(role=alert — 갈아 끼울 때만, 557차)'],
   'src/app/compareview.ts': [{ role: 3 }, 'L13 앞 판과 견주기의 상태 줄(role=status — 단계와 결과, 끝난 때의 실패만 alert)과 차이를 오갈 때의 차례 「3 / 12」(role=status, 566차), 차이 보고서를 만드는 중(role=status — 나아간 수는 숨김, 570차)'],
   'src/app/cutlist.ts': [{ role: 1 }, 'L14 꺾는 자리를 받지 않은 까닭 글(role=alert — 받지 않는 수를 낼 때만 글을 넣는 오류 칸, 상자 안이라 알림 칸 대신, 575차)'],
@@ -182,6 +183,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/flatview.ts', true],
         ['src/app/holesview.ts', true],
         ['src/app/panelview.ts', true],
+        ['src/app/stepsave.ts', true],
         ['src/app/stepview.ts', true],
       ],
       // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8. 566차 앞 판과 견주지 못함(탭을 보지 않을 때). 570차 차이 보고서를 만들지 못함

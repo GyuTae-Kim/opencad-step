@@ -2,12 +2,13 @@
  * 판금 전개도의 파일(588차 — 순수, DOM 없음. 전개도 조각): 문서의 그물 → 알아보는 셈의 입력, 펼친 그림 → DXF와 PDF.
  *
  * - DXF는 실제 크기이고 바깥 윤곽 OUTLINE · 구멍 HOLES · 굽힘선 BEND_UP/BEND_DOWN으로 도면층을 나눈다. 글은 적지 않고(절단기가 글까지 새긴다) K는 맨 앞 주석 줄에 둔다
- * - PDF는 부품 하나가 한 쪽이다: 용지에 맞춘 그림과 전체 치수, 굽힘선마다의 번호, 굽힘 표, 말. 사람이 보고 굽히는 종이라 화면 언어로 적는다(585차 조립 차례와 같은 뜻). 표가 길면 다음 쪽에
+ * - PDF는 부품 하나가 한 쪽이다: 용지에 맞춘 그림과 전체 치수 · 굽힘선의 자리(589차 — flatdims.ts), 굽힘선마다의 번호, 굽힘 표, 말. 사람이 보고 굽히는 종이라 화면 언어로 적는다(585차 조립 차례와 같은 뜻). 표가 길면 다음 쪽에
  */
 import type { Mesh3d } from 'opencad-viewer3d/types';
 import type { StepDoc } from './doc';
 import { outlineDxf } from './dxf';
 import { MM } from './facedxf';
+import { type BendDims, type Box, type DimPlan, drawDims, planDims } from './flatdims';
 import { shapeOf } from './holetable';
 import { finish, type P2, type Piece, type Seg, zoom } from './outline';
 import { areaOf, choosePaper, type Paper, type SheetAsk } from './paper';
@@ -59,16 +60,18 @@ export interface FlatPage {
   rowOf: readonly number[];
   title: string;
   facts: string;
-  /** 전체 치수 */
+  /** 전체 치수와, 굽힘선의 자리 */
   size: readonly [string, string];
+  dims: BendDims;
+  /** 자리를 적지 못한 굽힘선이 있을 때의 말 */
+  lost: (n: number) => string;
   head: readonly string[];
   rows: readonly (readonly string[])[];
   notes: readonly string[];
 }
-/** 종이 mm: 제목의 글자 높이와 머리의 높이, 치수가 쓰는 자리, 표의 줄과 칸의 너비, 말의 줄 */
+/** 종이 mm: 제목의 글자 높이와 머리의 높이, 표의 줄과 칸의 너비, 말의 줄 */
 const BIG = 4;
 const HEAD = 15;
-const DIM = 11;
 const ROW = 5.5;
 const CELLS = [16, 14, 36, 34, 34, 34];
 const TABLE = CELLS.reduce((n, v) => n + v, 0);
@@ -80,27 +83,69 @@ const BOLD = 0.5;
 const UP = [8, 1.5, 1.5, 1.5];
 const DOWN = [2.5, 1.5];
 
+/** 굽힘선 하나와 그 번호: 번호는 굽힘선의 가운데를 끊고 그 자리에. 선이 짧으면 끊지 않고 옆에. 축척 k의 종이 mm이고 그림의 왼쪽 아래가 원점 */
+interface Tag {
+  text: string;
+  lines: [P2, P2][];
+  box: Box;
+  up: boolean;
+}
+function tagsOf(x: Pick<FlatPage, 'flat' | 'plan' | 'rowOf'>, k: number, type: Type): Tag[] {
+  return x.flat.bends.map((b): Tag => {
+    const text = String(x.rowOf[b.no]! + 1);
+    const [p, q] = [b.a, b.b].map((v) => [v[0] * k, v[1] * k]) as [P2, P2];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+    const [u, v] = [type.wide(text, NO) / 2 + 0.8, NO / 2 + 0.8];
+    const gap = Math.min(u / Math.max(Math.abs(d[0]), 1e-9), v / Math.max(Math.abs(d[1]), 1e-9));
+    const short = l < 2 * gap + 4;
+    const on = (s: number): P2 => [(p[0] + q[0]) / 2 + d[0] * s, (p[1] + q[1]) / 2 + d[1] * s];
+    const c = on(0);
+    const aside = short ? Math.max(u, v) + 0.5 : 0;
+    return { text, up: x.plan.bends[b.no]!.up, lines: short ? [[p, q]] : [[on(-gap), p], [on(gap), q]], box: { c: [c[0] - d[1] * aside, c[1] + d[0] * aside], d: [1, 0], u, v } };
+  });
+}
+
 /** 부품마다 한 쪽(표가 길면 이어서 다음 쪽). 용지와 축척은 부품마다 정한다 */
-export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof typeof MM, type: Type, say: StepWords): { text: string; pages: number; scales: { paper: Paper; scale: number }[] } {
+export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof typeof MM, type: Type, say: StepWords): { text: string; pages: number; scales: { paper: Paper; scale: number }[]; lost: number } {
   const name = ask.ink && type.given(ask.ink);
   const draws: ((no: number, all: number) => Page)[] = [];
   const scales: { paper: Paper; scale: number }[] = [];
+  let lost = 0;
   const put = (page: Page, text: string | Line, at: P2, h = PLAIN, most = Infinity): void => {
     type.draw(page, typeof text === 'string' ? type.fold(text, h)[0]! : text, at, h, { most });
     page.pen(THIN);
   };
   for (const x of list) {
+    /** 축척마다의 번호와 치수의 자리 */
+    const laid = new Map<number, { tags: Tag[]; dims: DimPlan }>();
+    const layAt = (s: number): { tags: Tag[]; dims: DimPlan } => {
+      let had = laid.get(s);
+      if (!had) {
+        const tags = tagsOf(x, s / MM[units], type);
+        laid.set(s, (had = { tags, dims: planDims(x.dims, x.flat, s / MM[units], tags.map((t) => t.box)) }));
+      }
+      return had;
+    };
     const folded = new Map<string, Line[]>();
-    const notesIn = (p: Paper): Line[] => {
-      let l = folded.get(p.key);
-      if (!l) folded.set(p.key, (l = x.notes.flatMap((s) => type.fold(s, PLAIN, areaOf(p).w))));
+    const notesIn = (p: Paper, n: number): Line[] => {
+      const key = `${p.key} ${n}`;
+      let l = folded.get(key);
+      if (!l) folded.set(key, (l = [...x.notes, ...(n ? [x.lost(n)] : [])].flatMap((s) => type.fold(s, PLAIN, areaOf(p).w))));
       return l;
     };
     /** 그림과 한 쪽에 두는 표의 줄 수 */
     const kept = (p: Paper): number => Math.min(x.rows.length, Math.max(4, Math.floor((areaOf(p).h * 0.35) / ROW)));
-    const foot = (p: Paper): number => (kept(p) + 1) * ROW + GAP + notesIn(p).length * NOTE;
+    const foot = (p: Paper, n: number): number => (kept(p) + 1) * ROW + GAP + notesIn(p, n).length * NOTE;
     const own = x.flat.size.map((v) => v / MM[units]) as P2;
-    const { paper, scale, shrink } = choosePaper(ask, own, (s, p) => [Math.max(own[0] * s + 2 * DIM, TABLE), own[1] * s + 2 * DIM + HEAD + foot(p)]);
+    const { paper, scale, shrink } = choosePaper(ask, own, (s, p) => {
+      const { pad, lost: n } = layAt(s).dims;
+      return [Math.max(own[0] * s + pad[0] + pad[2], TABLE), own[1] * s + pad[1] + pad[3] + HEAD + foot(p, n)];
+    });
+    const { tags, dims } = layAt(scale * shrink);
+    const notes = notesIn(paper, dims.lost);
+    const under = foot(paper, dims.lost);
+    lost += dims.lost;
     scales.push({ paper, scale: scale * shrink });
     const a = areaOf(paper);
     const sheet = (no: number, all: number): Page => {
@@ -124,39 +169,23 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
     draws.push((no, all) => {
       const page = sheet(no, all);
       const k = (scale * shrink) / MM[units];
-      const low = a.y + foot(paper);
       const [w, h] = x.flat.size.map((v) => v * k) as P2;
-      const o: P2 = [a.x + (a.w - w) / 2, low + (a.h - HEAD - foot(paper) - h) / 2];
-      const go = (p: P2): P2 => [o[0] + p[0] * k, o[1] + p[1] * k];
+      const [left, low, right, top] = dims.pad;
+      const o: P2 = [a.x + left + (a.w - left - right - w) / 2, a.y + under + low + (a.h - HEAD - under - low - top - h) / 2];
       page.pen(BOLD);
       for (const l of x.flat.loops) page.stroke(l.segs.map((s) => zoom(s, k, o)), true);
-      // 번호는 굽힘선의 가운데를 끊고 그 자리에. 선이 짧으면 끊지 않고 옆에
-      for (const b of x.flat.bends) {
-        const text = String(x.rowOf[b.no]! + 1);
-        const [p, q] = [go(b.a), go(b.b)];
-        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-        const half = type.wide(text, NO) / 2;
-        const [u, v] = [half + 0.8, NO / 2 + 0.8];
-        const gap = Math.min(u / Math.max(Math.abs(d[0]), 1e-9), v / Math.max(Math.abs(d[1]), 1e-9));
-        const short = l < 2 * gap + 4;
-        const on = (s: number): P2 => [(p[0] + q[0]) / 2 + d[0] * s, (p[1] + q[1]) / 2 + d[1] * s];
-        page.pen(THIN, x.plan.bends[b.no]!.up ? UP : DOWN);
-        if (short) page.line(p, q);
-        else {
-          page.line(on(-gap), p);
-          page.line(on(gap), q);
-        }
-        const c = on(0);
-        const aside = short ? Math.max(u, v) + 0.5 : 0;
-        put(page, text, [c[0] - d[1] * aside - half, c[1] + d[0] * aside - NO / 2], NO);
+      const go = (p: P2): P2 => [o[0] + p[0], o[1] + p[1]];
+      for (const t of tags) {
+        page.pen(THIN, t.up ? UP : DOWN);
+        for (const [p, q] of t.lines) page.line(go(p), go(q));
+        const c = go(t.box.c);
+        put(page, t.text, [c[0] - type.wide(t.text, NO) / 2, c[1] - NO / 2], NO);
       }
       page.pen(THIN);
-      dimension(page, [o[0], o[1]], [o[0] + w, o[1]], x.size[0], type);
-      dimension(page, [o[0], o[1] + h], [o[0], o[1]], x.size[1], type);
+      drawDims(page, dims, x.flat, k, o, x.size, tags.map((t) => t.box));
       const n = kept(paper);
-      table(page, x.rows.slice(0, n), a.y + foot(paper) - GAP / 2);
-      notesIn(paper).forEach((l, i, all2) => put(page, l, [a.x, a.y + (all2.length - 1 - i) * NOTE + 0.8]));
+      table(page, x.rows.slice(0, n), a.y + under - GAP / 2);
+      notes.forEach((l, i) => put(page, l, [a.x, a.y + (notes.length - 1 - i) * NOTE + 0.8]));
       return page;
     });
     const most = Math.max(1, Math.floor((a.h - HEAD) / ROW) - 1);
@@ -170,21 +199,5 @@ export function flatPdf(list: readonly FlatPage[], ask: SheetAsk, units: keyof t
     }
   }
   const pages = draws.map((f, i) => f(i + 1, draws.length));
-  return { text: pdfFile(pages, ask.name, type.fonts), pages: pages.length, scales };
-}
-
-/** 전체 치수 하나: a에서 b로 가는 변의 오른쪽(그림 밖)에 보조선 · 치수선 · 화살촉 · 글. 가로 아니면 세로다 */
-function dimension(page: Page, a: P2, b: P2, text: string, type: Type): void {
-  const flat = Math.abs(a[1] - b[1]) < Math.abs(a[0] - b[0]);
-  const off = (p: P2, d: number): P2 => (flat ? [p[0], p[1] - d] : [p[0] - d, p[1]]);
-  const [p, q] = [off(a, 7), off(b, 7)];
-  for (const c of [a, b]) page.line(off(c, 1), off(c, 8.5));
-  page.line(p, q);
-  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-  const d: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
-  const tip = (c: P2, s: number): P2[] => [c, [c[0] + s * d[0] * 2.5 - d[1] * 0.42, c[1] + s * d[1] * 2.5 + d[0] * 0.42], [c[0] + s * d[0] * 2.5 + d[1] * 0.42, c[1] + s * d[1] * 2.5 - d[0] * 0.42]];
-  if (l > 6) page.fill([tip(p, 1), tip(q, -1)]);
-  const wide = type.wide(text, PLAIN);
-  if (flat) return type.draw(page, type.fold(text, PLAIN)[0]!, [(p[0] + q[0]) / 2 - wide / 2, p[1] - PLAIN - 1], PLAIN);
-  page.text(text, [p[0] - 1 - PLAIN / 2, (p[1] + q[1]) / 2], PLAIN, { mid: true, up: true });
+  return { text: pdfFile(pages, ask.name, type.fonts), pages: pages.length, scales, lost };
 }

@@ -21,6 +21,8 @@ export const MM = { mm: 1, inch: 1 / 25.4, m: 1e-3, unknown: 1 } as const;
 export interface FileNote {
   text?: string;
   tail?: string;
+  /** 589차: 문서 이름 + tail 대신 쓸 파일 이름 */
+  name?: string;
   type?: string;
   notes: string[];
 }

@@ -2,6 +2,7 @@
  * 588차: 판금 전개도 — 표에서 지은 판금 STEP(sheetText.ts)을 알아보고 펼쳐 저장한 DXF를 되읽어, 같은 표를 평면에서 이어 붙인 답과 견준다(sheetcheck.ts). 판금이 아닌 것은 까닭까지
  */
 import { describe, expect, it } from 'vitest';
+import { bendDims, type Digits } from '../src/app/flatdims';
 import { flatDxf, type FlatPage, flatPdf, layFlat, sheetShape } from '../src/app/flatpaper';
 import { Type } from '../src/app/pdftext';
 import { allowance, setback, type SheetPlan } from '../src/app/sheetflat';
@@ -17,6 +18,8 @@ import { type P3, StepText } from './stepText';
 
 const Q = Math.PI / 2;
 const K = 0.4;
+/** 소수 셋째 자리까지 */
+const DIGITS: Digits = { whole: (v) => Math.round(v * 1000), text: (n) => String(n / 1000) };
 const read = (make: (w: StepText) => number, unit: 'mm' | 'inch' = 'mm'): SheetResult => {
   const w = new StepText();
   const mm = w.context(unit);
@@ -101,12 +104,53 @@ describe('588차 판금 전개도', () => {
     const flat = layFlat(plan, () => wide)!;
     // 바깥 치수: 바닥 300 + 안쪽 반지름 2 + 두께 2, 날개 30 + 2 + 2
     expect(setback(plan.bends[0]!, 2)! - wide).toBeCloseTo(304 + 34 - flat.size[0], 9);
-    const page: FlatPage = { flat, plan, rowOf: [0], title: 'Flat: A', facts: 'T 2 mm', size: ['334 mm', '50 mm'], head: ['No.', 'Qty', 'Bend', 'R', 'BA', 'BD'], rows: [['1', '1', 'Up 90', '2', '4.398', '3.602']], notes: ['Note'] };
+    const page: FlatPage = { flat, plan, rowOf: [0], title: 'Flat: A', facts: 'T 2 mm', size: ['334 mm', '50 mm'], dims: bendDims(flat, plan.near, DIGITS), lost: () => '', head: ['No.', 'Qty', 'Bend', 'R', 'BA', 'BD'], rows: [['1', '1', 'Up 90', '2', '4.398', '3.602']], notes: ['Note'] };
     const { text, pages, scales } = flatPdf([page, { ...page, rows: Array.from({ length: 40 }, () => page.rows[0]!) }], { paper: 'A4', scale: 0, name: 'a.step', date: '2026-12-25' }, 'mm', new Type(null), ENGLISH);
     const pdf = readPdf(text).pages;
     const outline = pdf[0]!.marks.filter((m) => !isText(m) && !m.fill && Math.abs(m.width - 0.5) < 1e-6).pop() as { at: [number, number][][] };
     const xs = outline.at.flat().map((p) => p[0]);
     const said = pdf[0]!.marks.filter(isText).map((m) => m.text);
     expect([pages, pdf.length, scales[0]!.scale, (Math.max(...xs) - Math.min(...xs)).toFixed(3), ['Flat: A', 'BD', '3.602', '334 mm', 'Note', '1:2', '1/4'].filter((s) => !said.includes(s))]).toEqual([4, 4, 0.5, (flat.size[0] / 2).toFixed(3), []]);
+  });
+
+  it('589차: 종이의 이어진 치수는 합이 전체와 같고 눈금이 굽힘선에 놓이며, 비스듬한 굽힘선은 나란한 변까지 적고, 적지 못한 것은 센다', () => {
+    // 아래 변에 높이가 다른 날개 둘, 오른쪽에 두 번 굽힌 날개, 왼쪽 비스듬한 변에 나란한 끝이 있는 날개와 뾰족한 날개
+    const root: Panel = { ring: line([0, 0], [150, 0], [150, 90], [36, 90], [0, 42]), bends: [bend(0, 10, 50, 30), bend(0, 90, 40, 12), bend(1, 0, 90, 20, { panel: { ring: rectangle(90, 20), bends: [bend(2, 0, 90, 4, { r: 1 })] } }), bend(3, 2, 25, 18), bend(3, 32, 26, 0, { panel: { ring: line([0, 0], [26, 0], [13, 15]) } })] };
+    const plan = planOf(read((w) => foldSheet(w, root, 2)));
+    const flat = layFlat(plan, (i) => allowance(plan.bends[i]!, plan.t, K))!;
+    const page: FlatPage = { flat, plan, rowOf: plan.bends.map(() => 0), title: 'T', facts: 'F', size: [`${flat.size[0].toFixed(3)} mm`, `${flat.size[1].toFixed(3)} mm`], dims: bendDims(flat, plan.near, DIGITS), lost: (n) => `Lost ${n}`, head: [], rows: [], notes: [] };
+    const { text, scales, lost } = flatPdf([page], { paper: 'A3', scale: 0, name: 'a', date: '2026-12-25' }, 'mm', new Type(null), ENGLISH);
+    const marks = readPdf(text).pages[0]!.marks;
+    const own = marks.filter(isText).filter((m) => /^[\d.]{2,}$/.test(m.text));
+    // 펼친 날개 = 평평한 길이 + 굽힘의 반
+    const [half, less] = [(Q * (2 + K * 2)) / 2, (Q * (1 + K * 2)) / 2];
+    const at = (up: boolean): string[] => own.filter((m) => m.up === up && m.turn === undefined).map((m) => m.text).sort((a, b) => Number(a) - Number(b));
+    const want = (...l: number[]): string[] => l.map((v) => String(Math.round(v * 1000) / 1000));
+    // 가운데 칸은 반올림한 전체에서 양쪽을 뺀 것
+    const rest = (k: 0 | 1, ...l: number[]): string[] => want(...l, want(...l).reduce((n, v) => n - Number(v), Number(flat.size[k].toFixed(3))));
+    const sum = (l: string[]): string => l.reduce((n, v) => n + Number(v), 0).toFixed(3);
+    // 눈금(화살촉의 끝과 점의 가운데)이 굽힘선의 자리인지: 종이에서 재어 축척으로 나눈다
+    const ring = marks.filter((m) => !isText(m) && !m.fill && Math.abs(m.width - 0.5) < 1e-6).pop() as { at: [number, number][][] };
+    const left = Math.min(...ring.at.flat().map((p) => p[0]));
+    const low = Math.min(...ring.at.flat().map((p) => p[1]));
+    const ticks = marks.flatMap((m) => (!isText(m) && m.fill ? m.at.map((r) => (r.length > 6 ? [(r[0]![0] + r[6]![0]) / 2, (r[0]![1] + r[6]![1]) / 2] : r[0]!)) : []));
+    const off = flat.bends.filter((b) => Math.abs(b.a[0] - b.b[0]) < 1e-6).map((b) => Math.min(...ticks.filter((t) => Math.abs(t[1]! - low + 7) < 1e-3).map((t) => Math.abs((t[0]! - left) / scales[0]!.scale - b.a[0]))));
+    const [across, high] = [at(false), at(true)];
+    expect([across, sum(across), high, sum(high), off.map((v) => v < 1e-3), own.filter((m) => m.turn !== undefined).map((m) => m.text), lost, marks.some((m) => isText(m) && m.text === 'Lost 1')]).toEqual([
+      rest(0, 4 + less, 20 + half + less), flat.size[0].toFixed(3), rest(1, 12 + half, 18), flat.size[1].toFixed(3), [true, true], want(18 + half), 1, true,
+    ]);
+  });
+
+  it('589차: 반올림하고 남은 것은 가운데를 지나는 칸에 두고, 칸보다 넓은 글은 겹치지 않게 내린다', () => {
+    const strip = (n: number): FlatPage['flat'] => ({ loops: [{ segs: rectangle(10.4 * n, 40).map(({ p }, i, l) => ({ kind: 'line' as const, a: p, b: l[(i + 1) % 4]!.p })), hole: false }], bends: Array.from({ length: n - 1 }, (_, i) => ({ no: 0, a: [10.4 * (i + 1), 0] as [number, number], b: [10.4 * (i + 1), 40] as [number, number] })), size: [10.4 * n, 40], area: 1, rough: 0 });
+    const whole: Digits = { whole: Math.round, text: String };
+    const [even, many] = [bendDims(strip(4), 1e-4, whole).chains[0]!.text, strip(12)];
+    // 41.6 → 42: 양쪽 두 자리는 가까운 끝에서 10 · 21
+    expect(even).toEqual(['10', '11', '11', '10']);
+    const plan = { bends: [{ up: true }] } as SheetPlan;
+    const { text } = flatPdf([{ flat: many, plan, rowOf: [0], title: 'T', facts: 'F', size: ['124.8 mm', '40 mm'], dims: bendDims(many, 1e-4, DIGITS), lost: String, head: [], rows: [], notes: [] }], { paper: 'A4', scale: 0.2, name: 'a', date: '2026-12-25' }, 'mm', new Type(null), ENGLISH);
+    const row = readPdf(text).pages[0]!.marks.filter(isText).filter((m) => m.text === '10.4').sort((a, b) => a.at[0] - b.at[0]);
+    // 칸이 2.08 mm라 세워서 늘어놓는다: 이웃 글과 글자 높이보다 멀다
+    expect([row.length, row.every((m) => m.up), row.slice(1).every((m, i) => m.at[0] - row[i]!.at[0] >= 2.5)]).toEqual([12, true, true]);
   });
 });

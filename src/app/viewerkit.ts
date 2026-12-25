@@ -71,7 +71,7 @@ export { openNotice, sceneIssueLines } from './opennotice';
 export { checkMeshes, footView, growList, interferenceLabel, interferenceView, layersView } from './panelview';
 export { pickGroup } from './picklist';
 // 580차: 투영도 DXF 메뉴의 항목(문서를 연 뒤에만 여는 메뉴의 긴 글 — 첫 화면 JS에서 옮김)
-export { flatItem, projectItems } from './projectmenu';
+export { flatItem, projectItems, stepItem } from './projectmenu';
 // 뷰 큐브 면 글(코어가 캔버스에 그린다 — 앱이 화면 언어로 바꾼다, app.ts relabelCube). 61차: 코어 0.44.0에서 커진 viewcube 모듈을 첫 화면 JS에서 빼려고
 // i18n.ts에서 이 조각으로 옮겼다(코어 뷰어가 이미 이 모듈을 쓴다)
 export { CUBE_FACES } from 'opencad-viewer3d/viewcube';
