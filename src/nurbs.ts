@@ -201,6 +201,23 @@ export class Basis {
     const ders = this.ders;
     for (let j = 0; j <= p; j++) ders[j] = ndu[j * p1 + p]!;
     if (nd <= 0) return;
+    if (nd === 1) {
+      // 1차만: 아래의 되풀이를 그대로 푼 것(581차 — 되짚기의 거의 모든 물음)
+      const q = p * p1;
+      for (let r = 0; r <= p; r++) {
+        let d = 0;
+        if (r > 0) {
+          const den = ndu[q + r - 1]!;
+          d = (den !== 0 ? 1 / den : 0) * ndu[(r - 1) * p1 + p - 1]!;
+        }
+        if (r < p) {
+          const den = ndu[q + r]!;
+          d += (den !== 0 ? -1 / den : 0) * ndu[r * p1 + p - 1]!;
+        }
+        ders[p1 + r] = d * p;
+      }
+      return;
+    }
     nd = Math.min(nd, 2, p);
     const a = this.a;
     for (let r = 0; r <= p; r++) {
@@ -313,8 +330,67 @@ export class NurbsCurve {
     return out;
   }
 
+  /** evalDerivs(t, 1)의 점과 1차 도함수를 out[0…5]에(581차: 비트까지 같은 셈이고 배열을 만들지 않는다) */
+  into(t: number, out: Float64Array): void {
+    const b = this.basis;
+    const p = b.p;
+    const p1 = p + 1;
+    t = Math.min(Math.max(t, this.t0), this.t1);
+    const s = b.span(t);
+    b.eval(s, t, 1);
+    const D = b.ders;
+    const cw = this.cw;
+    let x0 = 0, y0 = 0, z0 = 0, w0 = 0, x1 = 0, y1 = 0, z1 = 0, w1 = 0;
+    for (let j = 0; j <= p; j++) {
+      const q = (s - p + j) * 4;
+      const x = cw[q]!, y = cw[q + 1]!, z = cw[q + 2]!, w = cw[q + 3]!;
+      const N = D[j]!;
+      const M = D[p1 + j]!;
+      if (N !== 0) {
+        x0 += N * x;
+        y0 += N * y;
+        z0 += N * z;
+        w0 += N * w;
+      }
+      if (M !== 0) {
+        x1 += M * x;
+        y1 += M * y;
+        z1 += M * z;
+        w1 += M * w;
+      }
+    }
+    w0 = w0 || 1;
+    x0 /= w0;
+    y0 /= w0;
+    z0 /= w0;
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = z0;
+    out[3] = (x1 - w1 * x0) / w0;
+    out[4] = (y1 - w1 * y0) / w0;
+    out[5] = (z1 - w1 * z0) / w0;
+  }
+
+  /** evalDerivs(t, 0)의 점(비트까지 같은 셈) */
   point(t: number): V3 {
-    return this.evalDerivs(t, 0)[0]!;
+    const { basis: b, cw } = this;
+    const p = b.p;
+    t = Math.min(Math.max(t, this.t0), this.t1);
+    const s = b.span(t);
+    b.eval(s, t, 0);
+    const D = b.ders;
+    let x = 0, y = 0, z = 0, w = 0;
+    for (let j = 0; j <= p; j++) {
+      const N = D[j]!;
+      if (N === 0) continue;
+      const q = (s - p + j) * 4;
+      x += N * cw[q]!;
+      y += N * cw[q + 1]!;
+      z += N * cw[q + 2]!;
+      w += N * cw[q + 3]!;
+    }
+    w = w || 1;
+    return [x / w, y / w, z / w];
   }
 
   /** 서로 다른 매듭 값(구간 안) */
@@ -425,6 +501,60 @@ export class NurbsSurface {
       [(t[4]! - wu * S[0]) / w0, (t[5]! - wu * S[1]) / w0, (t[6]! - wu * S[2]) / w0],
       [(t[8]! - wv * S[0]) / w0, (t[9]! - wv * S[1]) / w0, (t[10]! - wv * S[2]) / w0],
     ];
+  }
+
+  /** 점과 1차 편도함수 [S, Su, Sv]를 out[0…8]에(581차: 비트까지 같은 셈이고 배열을 만들지 않는다) */
+  into(u: number, v: number, out: Float64Array): void {
+    u = Math.min(Math.max(u, this.u0), this.u1);
+    v = Math.min(Math.max(v, this.v0), this.v1);
+    const { bu, bv, cw, nv } = this;
+    const p = bu.p;
+    const q = bv.p;
+    const su = bu.span(u);
+    const sv = bv.span(v);
+    bu.eval(su, u, 1);
+    bv.eval(sv, v, 1);
+    const Nu = bu.ders;
+    const Nv = bv.ders;
+    let x0 = 0, y0 = 0, z0 = 0, w0 = 0, xu = 0, yu = 0, zu = 0, wu = 0, xv = 0, yv = 0, zv = 0, wv = 0;
+    for (let a = 0; a <= p; a++) {
+      const iu = su - p + a;
+      const n0 = Nu[a]!;
+      const n1 = Nu[p + 1 + a]!;
+      for (let b = 0; b <= q; b++) {
+        const m0 = Nv[b]!;
+        const idx = (iu * nv + sv - q + b) * 4;
+        const x = cw[idx]!, y = cw[idx + 1]!, z = cw[idx + 2]!, w = cw[idx + 3]!;
+        const f = n0 * m0;
+        const fu = n1 * m0;
+        const fv = n0 * Nv[q + 1 + b]!;
+        x0 += f * x;
+        y0 += f * y;
+        z0 += f * z;
+        w0 += f * w;
+        xu += fu * x;
+        yu += fu * y;
+        zu += fu * z;
+        wu += fu * w;
+        xv += fv * x;
+        yv += fv * y;
+        zv += fv * z;
+        wv += fv * w;
+      }
+    }
+    w0 = w0 || 1;
+    x0 /= w0;
+    y0 /= w0;
+    z0 /= w0;
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = z0;
+    out[3] = (xu - wu * x0) / w0;
+    out[4] = (yu - wu * y0) / w0;
+    out[5] = (zu - wu * z0) / w0;
+    out[6] = (xv - wv * x0) / w0;
+    out[7] = (yv - wv * y0) / w0;
+    out[8] = (zv - wv * z0) / w0;
   }
 
   /** 점과 1·2차 편도함수: [S, Su, Sv, Suu, Suv, Svv](유리면 몫의 미분) */

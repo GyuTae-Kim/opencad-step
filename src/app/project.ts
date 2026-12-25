@@ -15,7 +15,8 @@
  */
 import { bsplineBreaks, bsplineEval, edgeCurve, ellipseEval, nearestOnBspline } from '../edgecurve';
 import { shapeKind } from '../facekind';
-import type { FaceSurface, ParamSurface } from './facesnap';
+import { hypot2, hypot3 } from '../math';
+import type { FaceSurface } from './facesnap';
 import { clipSpline, type Conic, extremes, flip, joinConics, type P2, sagitta, type Seg, segEnd, segStart } from './outline';
 import { Points } from './points';
 import type { CutBody, CutNames, CutPart } from './sectioncut';
@@ -84,14 +85,14 @@ const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
 const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
 const along = (a: readonly number[], d: readonly number[], t: number): V3 => [a[0]! + d[0]! * t, a[1]! + d[1]! * t, a[2]! + d[2]! * t];
-const len = (a: readonly number[]): number => Math.hypot(a[0]!, a[1]!, a[2]!);
+const len = (a: readonly number[]): number => hypot3(a[0]!, a[1]!, a[2]!);
 const unit = (a: readonly number[]): V3 => {
   const l = len(a) || 1;
   return [a[0]! / l, a[1]! / l, a[2]! / l];
 };
 const lerp = (a: readonly number[], b: readonly number[], t: number): V3 => [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t];
 const near0 = (t: number): number => t - TURN * Math.round(t / TURN);
-const d2 = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+const d2 = (a: readonly number[], b: readonly number[]): number => hypot2(a[0]! - b[0]!, a[1]! - b[1]!);
 /** ts 차례로 볼 때 f의 부호가 바뀌는 자리들(0인 표본은 건너뛴다 — 대칭인 곡선은 되돌아가는 자리가 표본에 꼭 놓인다) */
 function turns(f: (t: number) => number, ts: readonly number[], rounds = 52): number[] {
   const out: number[] = [];
@@ -104,28 +105,70 @@ function turns(f: (t: number) => number, ts: readonly number[], rounds = 52): nu
   }
   return out;
 }
-/** 토막 안에서 점 p에 가장 가까운 곡면의 매개변수(가우스 · 뉴턴법, uv에서 시작). done은 멎었고 시작한 자리보다 멀지 않은 것 */
-function within(derivs: ParamSurface['derivs'], p: V3, uv: readonly [number, number], cell: Cell, rounds: number): { uv: [number, number]; done: boolean } {
-  const keep = (v: number, d: 0 | 1): number => Math.min(cell[d][1], Math.max(cell[d][0], v));
-  let [u, v] = [keep(uv[0], 0), keep(uv[1], 1)];
+/** 곡면의 점 · ∂u · ∂v를 out[0…8]에 */
+type Into = (u: number, v: number, out: Float64Array) => void;
+/** within의 답: 매개변수와, 그 자리에서 잰 곡면(LAST[0] · LAST[1]에서 쟀다) */
+const FOOT = new Float64Array(2);
+const LAST = new Float64Array(2);
+const NET = new Float64Array(9);
+/**
+ * 토막 안에서 점 p에 가장 가까운 곡면의 매개변수를 FOOT에(가우스 · 뉴턴법, u · v에서 시작). 멎었고 시작한 자리보다 멀지 않으면 참.
+ * 581차: 굽은 면이 많은 그림에서 셈의 절반이 여기라 배열을 만들지 않는다
+ */
+function within(into: Into, p: V3, u0: number, v0: number, cell: Cell, rounds: number): boolean {
+  const [a0, a1] = cell[0];
+  const [b0, b1] = cell[1];
+  let u = Math.min(a1, Math.max(a0, u0));
+  let v = Math.min(b1, Math.max(b0, v0));
+  const near = 1e-12 * (1 + len(p));
   let from = Infinity;
+  let done = false;
   for (let i = 0; i < rounds; i++) {
-    const [q, su, sv] = derivs(u, v);
-    const r = sub(p, q);
-    if (!i) from = len(r);
-    const [a, b, c, f, g] = [dot(su, su), dot(su, sv), dot(sv, sv), dot(su, r), dot(sv, r)];
+    into(u, v, NET);
+    LAST[0] = u;
+    LAST[1] = v;
+    const rx = p[0] - NET[0]!;
+    const ry = p[1] - NET[1]!;
+    const rz = p[2] - NET[2]!;
+    if (!i) from = hypot3(rx, ry, rz);
+    const ux = NET[3]!;
+    const uy = NET[4]!;
+    const uz = NET[5]!;
+    const vx = NET[6]!;
+    const vy = NET[7]!;
+    const vz = NET[8]!;
+    const a = ux * ux + uy * uy + uz * uz;
+    const b = ux * vx + uy * vy + uz * vz;
+    const c = vx * vx + vy * vy + vz * vz;
+    const f = ux * rx + uy * ry + uz * rz;
+    const g = vx * rx + vy * ry + vz * rz;
     const det = a * c - b * b;
     if (!(det > 1e-14 * a * c)) break;
-    let nu = keep(u + (f * c - g * b) / det, 0);
-    let nv = keep(v + (g * a - f * b) / det, 1);
+    let nu = Math.min(a1, Math.max(a0, u + (f * c - g * b) / det));
+    let nv = Math.min(b1, Math.max(b0, v + (g * a - f * b) / det));
     // 한쪽이 끝에 걸리면 그 끝을 따라 다른 쪽만 푼다
-    if (nu === cell[0][0] || nu === cell[0][1]) nv = keep(v + (g - b * (nu - u)) / c, 1);
-    else if (nv === cell[1][0] || nv === cell[1][1]) nu = keep(u + (f - b * (nv - v)) / a, 0);
+    if (nu === a0 || nu === a1) nv = Math.min(b1, Math.max(b0, v + (g - b * (nu - u)) / c));
+    else if (nv === b0 || nv === b1) nu = Math.min(a1, Math.max(a0, u + (f - b * (nv - v)) / a));
     const go = Math.abs(nu - u) * Math.sqrt(a) + Math.abs(nv - v) * Math.sqrt(c);
-    [u, v] = [nu, nv];
-    if (go <= 1e-12 * (1 + len(p))) return { uv: [u, v], done: len(r) <= from };
+    u = nu;
+    v = nv;
+    if (go <= near) {
+      done = hypot3(rx, ry, rz) <= from;
+      break;
+    }
   }
-  return { uv: [u, v], done: false };
+  FOOT[0] = u;
+  FOOT[1] = v;
+  return done;
+}
+/** 한 번 셈한 것을 적어 두는 f(맞춘 곡선은 나눈 토막의 끝을 양쪽에서 거듭 묻는다 — 581차) */
+function once<T>(f: (u: number) => T): (u: number) => T {
+  const known = new Map<number, T>();
+  return (u) => {
+    let v = known.get(u);
+    if (v === undefined) known.set(u, (v = f(u)));
+    return v;
+  };
 }
 /** [lo, hi]에서 f의 부호가 바뀌는 자리 */
 function root(f: (t: number) => number, lo: number, hi: number, rounds = 52): number {
@@ -486,7 +529,12 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   const top = cut ? cut.depth - ref![2] : Infinity;
   /** 긴 직선을 나눠 상자를 작게 */
   const step = size / 100;
-  const lin = (x: Body, v: ArrayLike<number>, i = 0): V3 => [0, 3, 6].map((r) => x.M[r]! * v[i]! + x.M[r + 1]! * v[i + 1]! + x.M[r + 2]! * v[i + 2]!) as V3;
+  const lin = ({ M }: Body, v: ArrayLike<number>, i = 0): V3 => {
+    const a = v[i]!;
+    const b = v[i + 1]!;
+    const c = v[i + 2]!;
+    return [M[0]! * a + M[1]! * b + M[2]! * c, M[3]! * a + M[4]! * b + M[5]! * c, M[6]! * a + M[7]! * b + M[8]! * c];
+  };
   const move = (x: Body, v: ArrayLike<number>, i = 0): V3 => {
     const q = lin(x, v, i);
     return [q[0] + x.b[0], q[1] + x.b[1], q[2] + x.b[2]];
@@ -513,13 +561,20 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     const a = unit(lin(x, T.params, f * 8 + 2));
     const o = move(x, T.params, f * 8 + 5);
     const split = (p: V3): { z: number; rho: number; e: V3 } => {
-      const w = sub(p, o);
-      const z = dot(w, a);
-      const out = along(w, a, -z);
-      return { z, rho: len(out), e: unit(out) };
+      const x = p[0] - o[0];
+      const y = p[1] - o[1];
+      const w = p[2] - o[2];
+      const z = x * a[0] + y * a[1] + w * a[2];
+      const e: V3 = [x + a[0] * -z, y + a[1] * -z, w + a[2] * -z];
+      const rho = hypot3(e[0], e[1], e[2]);
+      const l = rho || 1;
+      e[0] /= l;
+      e[1] /= l;
+      e[2] /= l;
+      return { z, rho, e };
     };
     const made = (at: Surf['at'], free = false): Surf => ({ kind, r1, r2, a, o, free, at });
-    if (kind === 'plane') return made((p) => ({ d: dot(sub(p, o), a), g: a }));
+    if (kind === 'plane') return made((p) => ({ d: (p[0] - o[0]) * a[0] + (p[1] - o[1]) * a[1] + (p[2] - o[2]) * a[2], g: a }));
     if (kind === 'cylinder')
       return made((p) => {
         const { rho, e } = split(p);
@@ -542,9 +597,12 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     const q: FaceSurface | null | undefined = x.part.surf?.(f);
     if (!q) return null;
     const { M, b, k } = x;
+    const shrink = k * k * q.k;
     const file = (p: V3): V3 => {
-      const v = sub(p, b);
-      return [0, 1, 2].map((i) => (M[i]! * v[0] + M[i + 3]! * v[1] + M[i + 6]! * v[2]) / (k * k * q.k) + q.origin[i]!) as V3;
+      const x = p[0] - b[0];
+      const y = p[1] - b[1];
+      const z = p[2] - b[2];
+      return [(M[0]! * x + M[3]! * y + M[6]! * z) / shrink + q.origin[0], (M[1]! * x + M[4]! * y + M[7]! * z) / shrink + q.origin[1], (M[2]! * x + M[5]! * y + M[8]! * z) / shrink + q.origin[2]];
     };
     const fold = (pts: readonly V3[]): FoldLine | null => {
       const uv = pts.map((p) => q.surf.project(file(p)));
@@ -564,25 +622,40 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     const [P, base] = [[q.surf.periodU ?? 0, q.surf.periodV ?? 0], [q.surf.u0 ?? 0, q.surf.v0 ?? 0]] as const;
     const wrap = (v: number, d: 0 | 1): number => (P[d]! > 0 ? v - P[d]! * Math.floor((v - base[d]!) / P[d]!) : v);
     const derivs = (u: number, v: number): [V3, V3, V3] => q.surf.derivs(wrap(u, 0), wrap(v, 1));
+    const into: Into = (u, v, out) => {
+      if (q.surf.into) q.surf.into(wrap(u, 0), wrap(v, 1), out);
+      else derivs(u, v).forEach((w, i) => out.set(w, i * 3));
+    };
     const whole: Cell = [P[0] > 0 ? [-Infinity, Infinity] : [q.surf.u0 ?? -Infinity, q.surf.u1 ?? Infinity], P[1] > 0 ? [-Infinity, Infinity] : [q.surf.v0 ?? -Infinity, q.surf.v1 ?? Infinity]];
     const on = (cell: Cell | null): Surf =>
       made((p, hint) => {
         const w = file(p);
         // 앞에서 센 자리가 있으면 거기서 이어 간다: 처음부터 찾는 것(project)은 곡면에서 뜬 점마다 곡면을 훑어 수십 배 비싸다
-        const next = hint?.uv ? within(derivs, w, hint.uv, cell ?? whole, 12) : null;
-        let uv = next?.done ? next.uv : q.surf.project(w, hint?.uv);
-        if (cell && !next?.done) {
+        const done = hint?.uv ? within(into, w, hint.uv[0], hint.uv[1], cell ?? whole, 12) : false;
+        let uv: [number, number] = done ? [FOOT[0]!, FOOT[1]!] : q.surf.project(w, hint?.uv);
+        let known = done;
+        if (cell && !done) {
           const near = ([0, 1] as const).map((d) => {
             const mid = (cell[d][0] + cell[d][1]) / 2;
             return P[d]! > 0 && Number.isFinite(mid) ? uv[d]! + P[d]! * Math.round((mid - uv[d]!) / P[d]!) : uv[d]!;
           }) as [number, number];
-          uv = ([0, 1] as const).every((d) => near[d] >= cell[d][0] && near[d] <= cell[d][1]) ? near : within(derivs, w, near, cell, 24).uv;
+          if (([0, 1] as const).every((d) => near[d] >= cell[d][0] && near[d] <= cell[d][1])) uv = near;
+          else {
+            within(into, w, near[0], near[1], cell, 24);
+            uv = [FOOT[0]!, FOOT[1]!];
+            known = true;
+          }
         }
-        if (cell && hint) hint.edge = [0, 1].some((d) => uv[d] === cell[d]![0] || uv[d] === cell[d]![1]);
+        if (cell && hint) hint.edge = uv[0] === cell[0][0] || uv[0] === cell[0][1] || uv[1] === cell[1][0] || uv[1] === cell[1][1];
         if (hint) hint.uv = uv;
-        const [at, su, sv] = derivs(uv[0], uv[1]);
-        const g = unit(cross(su, sv));
-        return { d: dot(sub(w, at), g) * q.k * k, g: unit(lin(x, g)) };
+        // 멎은 자리가 마지막으로 잰 자리면 다시 재지 않는다
+        if (!known || LAST[0] !== uv[0] || LAST[1] !== uv[1]) into(uv[0], uv[1], NET);
+        const gx = NET[4]! * NET[8]! - NET[5]! * NET[7]!;
+        const gy = NET[5]! * NET[6]! - NET[3]! * NET[8]!;
+        const gz = NET[3]! * NET[7]! - NET[4]! * NET[6]!;
+        const l = hypot3(gx, gy, gz) || 1;
+        const g: V3 = [gx / l, gy / l, gz / l];
+        return { d: ((w[0] - NET[0]!) * g[0] + (w[1] - NET[1]!) * g[1] + (w[2] - NET[2]!) * g[2]) * q.k * k, g: unit(lin(x, g)) };
       }, true);
     const s = on(null);
     /** uv가 든 토막 */
@@ -837,48 +910,85 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     if (Math.abs(t - (ta + tb) / 2) > Math.abs(tb - ta) * 0.75) return NaN;
     return dot(cross(up, d), r) * Math.sign(tb - ta);
   };
-  /** 곡면 위의 점 h(법선 g)가 삼각형 t가 맡은 자리인지 */
-  const inside = (x: Body, t: number, h: V3, g: V3, curved: boolean): boolean => {
-    const c = [corner(x, t * 3), corner(x, t * 3 + 1), corner(x, t * 3 + 2)] as const;
-    const [e1, e2, w] = [sub(c[1], c[0]), sub(c[2], c[0]), sub(h, c[0])];
-    const m = cross(e1, e2);
-    const dm = dot(m, g);
-    if (!(Math.abs(dm) > (curved ? 0.3 : 1e-3) * len(m))) return false;
-    const be = dot(cross(w, e2), g) / dm;
-    const ga = dot(cross(e1, w), g) / dm;
-    const part = [ga, 1 - be - ga, be];
+  /** 곡면 위의 점 (hx, hy, hz)(법선 g)가 삼각형 t가 맡은 자리인지 */
+  const inside = (x: Body, t: number, hx: number, hy: number, hz: number, g: V3, curved: boolean): boolean => {
+    const { V } = x;
+    const I = x.part.mesh.indices;
+    const i = t * 3;
+    const a = (I ? I[i]! : i) * 3;
+    const b = (I ? I[i + 1]! : i + 1) * 3;
+    const c = (I ? I[i + 2]! : i + 2) * 3;
+    const ax = V[a]!;
+    const ay = V[a + 1]!;
+    const az = V[a + 2]!;
+    const e1x = V[b]! - ax;
+    const e1y = V[b + 1]! - ay;
+    const e1z = V[b + 2]! - az;
+    const e2x = V[c]! - ax;
+    const e2y = V[c + 1]! - ay;
+    const e2z = V[c + 2]! - az;
+    const mx = e1y * e2z - e1z * e2y;
+    const my = e1z * e2x - e1x * e2z;
+    const mz = e1x * e2y - e1y * e2x;
+    const gx = g[0];
+    const gy = g[1];
+    const gz = g[2];
+    const dm = mx * gx + my * gy + mz * gz;
+    const steep = Math.abs(dm);
+    if (!(steep > (curved ? 0.3 : 1e-3) * hypot3(mx, my, mz))) return false;
+    const wx = hx - ax;
+    const wy = hy - ay;
+    const wz = hz - az;
+    const be = ((wy * e2z - wz * e2y) * gx + (wz * e2x - wx * e2z) * gy + (wx * e2y - wy * e2x) * gz) / dm;
+    const ga = ((e1y * wz - e1z * wy) * gx + (e1z * wx - e1x * wz) * gy + (e1x * wy - e1y * wx) * gz) / dm;
     let long = 0;
     for (let k = 0; k < 3; k++) {
-      const side = len(sub(c[(k + 1) % 3]!, c[k]!));
+      const share = k === 0 ? ga : k === 1 ? 1 - be - ga : be;
+      const p = k === 0 ? a : k === 1 ? b : c;
+      const q = k === 0 ? b : k === 1 ? c : a;
+      const side = hypot3(V[q]! - V[p]!, V[q + 1]! - V[p + 1]!, V[q + 2]! - V[p + 2]!);
       long = Math.max(long, side);
-      const off = (part[k]! * Math.abs(dm)) / side;
+      const off = (share * steep) / side;
       if (off < -BOW * side) return false;
-      const code = x.sh.side[t * 3 + k]!;
-      const fold = x.folds.get(t * 3 + k);
+      const code = x.sh.side[i + k]!;
+      const fold = x.folds.size ? x.folds.get(i + k) : undefined;
       if ((code >= 0 || fold) && off < BOW * side) {
-        const up: V3 = dm > 0 ? g : [-g[0], -g[1], -g[2]];
-        const [a, b] = [c[k]!, c[(k + 1) % 3]!];
-        const s = fold ? leftOf(fold, fold.a, fold.b, h, up, a, b) : sideOf(x, code, h, up, a, b);
+        const up: V3 = dm > 0 ? g : [-gx, -gy, -gz];
+        const h: V3 = [hx, hy, hz];
+        const from: V3 = [V[p]!, V[p + 1]!, V[p + 2]!];
+        const to: V3 = [V[q]!, V[q + 1]!, V[q + 2]!];
+        const s = fold ? leftOf(fold, fold.a, fold.b, h, up, from, to) : sideOf(x, code, h, up, from, to);
         if (s <= 0) return false;
         if (s > 0) continue;
       }
-      if (part[k]! < -1e-9) return false;
+      if (share < -1e-9) return false;
     }
-    return !curved || Math.abs(dot(along(along(w, e1, -be), e2, -ga), g)) <= 0.35 * long + tol;
+    return !curved || Math.abs((wx + e1x * -be + e2x * -ga) * gx + (wy + e1y * -be + e2y * -ga) * gy + (wz + e1z * -be + e2z * -ga) * gz) <= 0.35 * long + tol;
   };
 
   // ── 보는 사람 쪽으로 쏜 직선 ──
   /** p를 지나는 직선이 곡면과 만나는 깊이(p에서 잰 것). 풀 수 없는 곡면이면 null */
-  const cast = (s: Surf, p: V3): number[] | null => {
-    const w = sub(p, s.o);
-    if (s.kind === 'sphere') return quadratic(1, w[2], dot(w, w) - s.r1 * s.r1);
-    const [h, az] = [dot(w, s.a), s.a[2]];
-    const [q, z] = [along(w, s.a, -h), along([0, 0, 1], s.a, -az)];
-    if (s.kind === 'cylinder') return quadratic(dot(z, z), dot(q, z), dot(q, q) - s.r1 * s.r1);
-    if (s.kind !== 'cone') return null;
-    const k = Math.tan(s.r2);
-    const r = s.r1 + k * h;
-    return quadratic(dot(z, z) - k * k * az * az, dot(q, z) - k * az * r, dot(q, q) - r * r).filter((v) => r + k * az * v >= 0);
+  const cast = ({ kind, r1, r2, a, o }: Surf, p: V3): number[] | null => {
+    const x = p[0] - o[0];
+    const y = p[1] - o[1];
+    const w = p[2] - o[2];
+    if (kind === 'sphere') return quadratic(1, w, x * x + y * y + w * w - r1 * r1);
+    if (kind !== 'cylinder' && kind !== 'cone') return null;
+    const h = x * a[0] + y * a[1] + w * a[2];
+    const az = a[2];
+    const q0 = x + a[0] * -h;
+    const q1 = y + a[1] * -h;
+    const q2 = w + a[2] * -h;
+    const z0 = a[0] * -az;
+    const z1 = a[1] * -az;
+    const z2 = 1 + a[2] * -az;
+    const zz = z0 * z0 + z1 * z1 + z2 * z2;
+    const qz = q0 * z0 + q1 * z1 + q2 * z2;
+    const qq = q0 * q0 + q1 * q1 + q2 * q2;
+    if (kind === 'cylinder') return quadratic(zz, qz, qq - r1 * r1);
+    const k = Math.tan(r2);
+    const r = r1 + k * h;
+    return quadratic(zz - k * k * az * az, qz - k * az * r, qq - r * r).filter((v) => r + k * az * v >= 0);
   };
   /** 안에서 꺾인 곡면을 삼각형 t 쪽 토막에 묶은 것 */
   const lockOf = (x: Body, t: number, s: Surf): Surf => {
@@ -886,26 +996,57 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     if (!one) x.locks.set(t, (one = s.held!([lerp(lerp(corner(x, t * 3), corner(x, t * 3 + 1), 0.5), corner(x, t * 3 + 2), 1 / 3)])));
     return one;
   };
-  /** 삼각형 i가 맡은 면이 점 p를 가리는지. own은 p가 놓인 면들 */
+  /** 물음 하나(점 p와 own · off)의 번호와, 면마다 그 물음에서 시선이 만나는 깊이와 법선: 둥근 면 하나를 나눈 삼각형 수십 개가 같은 이차식을 다시 풀지 않는다(581차) */
+  let ask = 0;
+  const asked = new Int32Array(surfs.length);
+  const met: { z: number; g: V3 }[][] = [];
+  const NONE: { z: number; g: V3 }[] = [];
+  const meets = (s: Surf, p: V3): { z: number; g: V3 }[] | null => {
+    let out = NONE;
+    const list = cast(s, p);
+    if (!list) return null;
+    for (const z of list) {
+      if (!(z > tol * 0.999 && p[2] + z < top - tol)) continue;
+      const { g } = s.at([p[0], p[1], p[2] + z]);
+      if (z * Math.abs(g[2]) > tol) (out = out === NONE ? [] : out).push({ z, g });
+    }
+    return out;
+  };
+  /** 삼각형 i가 맡은 면이 점 p를 가리는지. own은 p가 놓인 면들. p나 own이 바뀌면 부르기 전에 ask를 늘린다 */
   const blocks = (i: number, p: V3, own: readonly number[], off: number): boolean => {
     const x = bodies[triBody[i]!]!;
     const t = triAt[i]!;
     const f = x.sh.faceOf[t]!;
     const s = surfOf(x, f);
     if (!s || s.kind === 'plane') {
-      const a = corner(x, t * 3);
+      const a = s ? s.o : corner(x, t * 3);
       const g = s ? s.a : unit(cross(sub(corner(x, t * 3 + 1), a), sub(corner(x, t * 3 + 2), a)));
-      if (Math.abs(g[2]) < 1e-9) return false;
-      const z = -dot(sub(p, s ? s.o : a), g) / g[2];
+      const steep = Math.abs(g[2]);
+      if (steep < 1e-9) return false;
+      const z = -((p[0] - a[0]) * g[0] + (p[1] - a[1]) * g[1] + (p[2] - a[2]) * g[2]) / g[2];
+      if (!(p[2] + z < top - tol && z * steep > tol)) return false;
       // 제 면의 점은 모서리가 면에서 벗어난 만큼 봐준다. 그물로만 적힌 면은 점이 삼각형 위에 꼭 놓이고, 한 면이 얇은 판의 앞뒤를 다 맡기도 해 봐주지 않는다
       const lax = own.includes(x.base + f) && kindOf(x, f) !== 'triangulated' && Math.abs(z * g[2]) < size * 1e-2;
-      return !lax && p[2] + z < top - tol && z * Math.abs(g[2]) > tol && inside(x, t, [p[0], p[1], p[2] + z], g, false);
+      return !lax && inside(x, t, p[0], p[1], p[2] + z, g, false);
     }
     // 제 면 위의 점: 파일의 모서리가 곡면에서 벗어난 만큼은 봐준다
-    const eps = tol + (own.includes(x.base + f) ? 2 * Math.abs(s.at(p).d) + 4 * off : 0);
-    const list = cast(s, p);
-    const hit = (z: number, g: V3): boolean => z * Math.abs(g[2]) > eps && p[2] + z < top - tol && inside(x, t, [p[0], p[1], p[2] + z], g, true);
-    if (list) return list.some((z) => z > 0 && hit(z, s.at([p[0], p[1], p[2] + z]).g));
+    // (재는 데 처음부터 되짚으니 다른 것이 모두 맞은 뒤에만 — 581차)
+    let eps = own.includes(x.base + f) ? NaN : tol;
+    const beyond = (v: number): boolean => {
+      if (!(v > tol)) return false;
+      if (Number.isNaN(eps)) eps = tol + (2 * Math.abs(s.at(p).d) + 4 * off);
+      return v > eps;
+    };
+    if (s.kind === 'cylinder' || s.kind === 'cone' || s.kind === 'sphere') {
+      const face = x.base + f;
+      if (asked[face] !== ask) {
+        asked[face] = ask;
+        met[face] = meets(s, p) ?? NONE;
+      }
+      for (const { z, g } of met[face]!) if (inside(x, t, p[0], p[1], p[2] + z, g, true) && beyond(z * Math.abs(g[2]))) return true;
+      return false;
+    }
+    const hit = (z: number, g: V3): boolean => z * Math.abs(g[2]) > tol && p[2] + z < top - tol && inside(x, t, p[0], p[1], p[2] + z, g, true) && beyond(z * Math.abs(g[2]));
     // 원환 · 자유 곡면: 삼각형에서 시작해 직선을 따라 뉴턴법(안에서 꺾인 곡면은 이 삼각형 쪽 토막만)
     const one = s.held ? lockOf(x, t, s) : s;
     const [a, b, c] = [corner(x, t * 3), corner(x, t * 3 + 1), corner(x, t * 3 + 2)];
@@ -932,7 +1073,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
           // 꺾임 선에 붙은 가는 삼각형에서는 멀리 뒤집힌 자리까지 가기도 한다
           if (Math.abs(z - mid) <= 2 * long && dot(m, g) * way.turned >= 0 && hit(z, g)) return true;
           // 거의 옆에서 본 삼각형은 시선이 두 번 지난다: 하나가 점 자신이면 나머지 하나를 마저 찾는다
-          shy = Math.abs(g[2]) < 0.35 && z * Math.abs(g[2]) <= eps;
+          shy = Math.abs(g[2]) < 0.35 && !beyond(z * Math.abs(g[2]));
           break;
         }
         if (Math.abs(g[2]) < 1e-4) break;
@@ -958,7 +1099,33 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     for (const v of turned.at(p).values()) if (v) return true;
     return false;
   });
-  const hidden = (p: V3, own: readonly number[], off: number): boolean => (face !== undefined && p[2] < top - tol && face(p)) || tris.query(p[0], p[1], p[0], p[1], p[2] + tol, (i) => low[i]! <= top && blocks(i, p, own, off));
+  /** 앞의 물음을 가린 삼각형 */
+  let last = -1;
+  const hidden = (p: V3, own: readonly number[], off: number): boolean => {
+    if (face !== undefined && p[2] < top - tol && face(p)) return true;
+    ask++;
+    const [px, py] = p;
+    const z = p[2] + tol;
+    // 581차: 하나라도 가리면 가린 것이라 보는 차례는 답과 상관없다. 이웃한 점은 대개 같은 삼각형이 가리니 그것부터(나무가 건네줄 때와 같은 조건으로) 본다
+    const o = last * 5;
+    if (last >= 0 && !(boxes[o]! > px || boxes[o + 2]! < px || boxes[o + 1]! > py || boxes[o + 3]! < py || boxes[o + 4]! < z) && blocks(last, p, own, off)) return true;
+    // 자유 곡면은 수백 배 비싸다: 다른 면이 모두 가리지 않을 때만 본다
+    const late: number[] = [];
+    const now = (i: number): boolean => {
+      if (low[i]! > top) return false;
+      const x = bodies[triBody[i]!]!;
+      if (surfOf(x, x.sh.faceOf[triAt[i]!]!)?.free) late.push(i);
+      else if (blocks(i, p, own, off)) {
+        last = i;
+        return true;
+      }
+      return false;
+    };
+    if (tris.query(px, py, px, py, z, now)) return true;
+    const by = late.find((i) => blocks(i, p, own, off));
+    if (by !== undefined) last = by;
+    return by !== undefined;
+  };
 
   // ── 선 모으기 ──
   const tracks: Track[] = [];
@@ -1531,8 +1698,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       return settle(lerp(p, q, u - i), unit(sub(q, p)));
     };
     let bad = false;
-    const sure = (u: number): V3 => at(u) ?? ((bad = true), pts[Math.floor(u) % m]!);
-    const tangent = (u: number): P2 => heading(s.at(sure(u)).g);
+    const sure = once((u): V3 => at(u) ?? ((bad = true), pts[Math.floor(u) % m]!));
+    const tangent = once((u): P2 => heading(s.at(sure(u)).g));
     const made = fitted(sure, tangent, Array.from({ length: m + 1 }, (_, i) => i), (p, u, t) => settle(p, [t[0], t[1], 0]) ?? foot(at, tangent, p, u, 1e-4, 1), closed);
     if (!bad && made) return made;
     // 내려 앉힐 데가 없는 점(그물이 테두리 곁에서 튄 것)과 제자리로 돌아온 점은 빼고 한 번 더
@@ -1797,6 +1964,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       mark(j, t);
     }
   };
+  /** 면마다 마지막으로 견준 현(면의 식은 삼각형과 상관없으니, 삼각형 수십 개로 나뉜 구멍도 현마다 한 번이면 된다 — 581차) */
+  const probed = new Int32Array(surfs.length).fill(-1);
   const every = Math.max(1, Math.ceil(cTrack.length / 100));
   for (let c = 0; c < cTrack.length; c++) {
     if (c % every === 0) progress(2 + (2 * c) / cTrack.length, 10);
@@ -1820,22 +1989,33 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
     tris.query(cBox[o]!, cBox[o + 1]!, cBox[o + 2]!, cBox[o + 3]!, zl, (k) => {
       if (triBody[k] === t.body || low[k]! > zh) return;
       const x = bodies[triBody[k]!]!;
-      const p = corner(x, triAt[k]! * 3);
-      const m = cross(sub(corner(x, triAt[k]! * 3 + 1), p), sub(corner(x, triAt[k]! * 3 + 2), p));
-      const l = len(m) || 1;
-      const s = surfOf(x, x.sh.faceOf[triAt[k]!]!);
+      const face = x.sh.faceOf[triAt[k]!]!;
+      const s = surfOf(x, face);
+      const [w0, w1] = [cFrom[c]!, cTo[c]!];
+      if (s && !s.free) {
+        if (probed[x.base + face] === c) return;
+        probed[x.base + face] = c;
+      }
+      let f = (w: number): number => s!.at(t.at(w)).d;
+      if (!s || s.free) {
+        const p = corner(x, triAt[k]! * 3);
+        const m = cross(sub(corner(x, triAt[k]! * 3 + 1), p), sub(corner(x, triAt[k]! * 3 + 2), p));
+        const l = len(m) || 1;
+        f = (w) => dot(sub(t.at(w), p), m) / l;
+      }
       if (s?.free) {
         // 자유 곡면은 삼각형 평면과 만나는 자리로 넉넉하다(보임 · 숨음은 토막 안에서 다시 잰다)
-        const f = (w: number): number => dot(sub(t.at(w), p), m) / l;
-        if (f(cFrom[c]!) * f(cTo[c]!) < 0) mark(i, root(f, cFrom[c]!, cTo[c]!, 40));
+        if (f(w0) * f(w1) < 0) mark(i, root(f, w0, w1, 40));
         return;
       }
-      const f = s ? (w: number): number => s.at(t.at(w)).d : (w: number): number => dot(sub(t.at(w), p), m) / l;
-      const [w0, w1] = [cFrom[c]!, cTo[c]!];
       // 현 안에서 들어갔다 나오는 것까지: 넷으로 나눠 부호를 본다
-      for (let q = 0; q < 4; q++) {
-        const [u, v] = [w0 + ((w1 - w0) * q) / 4, w0 + ((w1 - w0) * (q + 1)) / 4];
-        if (f(u) * f(v) < 0) mark(i, root(f, u, v, 48));
+      let from = w0;
+      let was = f(from);
+      for (let q = 1; q <= 4; q++) {
+        const to = w0 + ((w1 - w0) * q) / 4;
+        const now = f(to);
+        if (was * now < 0) mark(i, root(f, from, to, 48));
+        [from, was] = [to, now];
       }
     });
   }
@@ -2001,14 +2181,14 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
           }
         }
       }
-      const [left, right] = [0, 0].map((_, side) => {
-        let n = 0;
-        for (let i = 0; i < rim.length; i += 4) {
-          const [ax, ay, bx, by] = [rim[i]!, rim[i + 1]!, rim[i + 2]!, rim[i + 3]!];
-          if (ay <= py !== by <= py && ax + ((bx - ax) * (py - ay)) / (by - ay) > px === !!side) n++;
-        }
-        return n % 2;
-      });
+      let [left, right] = [0, 0];
+      for (let i = 0; i < rim.length; i += 4) {
+        const ay = rim[i + 1]!;
+        const by = rim[i + 3]!;
+        if (ay <= py === by <= py) continue;
+        if (rim[i]! + ((rim[i + 2]! - rim[i]!) * (py - ay)) / (by - ay) > px) right ^= 1;
+        else left ^= 1;
+      }
       return left !== right || left === 1;
     };
     /** 점(원점을 옮긴 좌표)에서 맨 앞의 것이 부품 mine 하나인지. z는 어림한 깊이 */
@@ -2017,8 +2197,12 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
       const on = [...(turned?.at([px, py, 0]) ?? [])].flatMap(([k, v]) => (v ? [cut!.bodies[k]!.part] : []));
       if (on.length) return on.length === 1 && on[0] === which[mine];
       /** 깊이 h보다 앞에 그런 부품의 면이 있는지 */
-      const over = (h: number, is: (body: number, i: number) => boolean): boolean => tris.query(px, py, px, py, h + tol, (i) => low[i]! <= top && is(triBody[i]!, i) && blocks(i, [px, py, h], [], 0));
-      const only = (h: number, gap: number): boolean => over(h - gap, (b, i) => b === mine && holds(mine, triAt[i]!, px, py)) && !over(h - gap, (b) => b !== mine);
+      const over = (h: number, is: (body: number) => boolean, real?: (i: number) => boolean): boolean => {
+        const p: V3 = [px, py, h];
+        ask++;
+        return tris.query(px, py, px, py, h + tol, (i) => low[i]! <= top && is(triBody[i]!) && blocks(i, p, [], 0) && (!real || real(i)));
+      };
+      const only = (h: number, gap: number): boolean => over(h - gap, (b) => b === mine, (i) => holds(mine, triAt[i]!, px, py)) && !over(h - gap, (b) => b !== mine);
       const every = (): boolean => true;
       if (!over(z + 4 * tol, every) && only(z, 4 * tol)) return true;
       // 화면 삼각형이 곡면에서 벗어난 데: 맨 앞의 깊이를 반씩 좁혀 찾는다
@@ -2039,25 +2223,49 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
         if (dx > 0 && dy > 0)
           tris.query(x0! - ox, y0! - oy, x1! - ox, y1! - oy, -Infinity, (i) => {
             if (low[i]! > top) return;
-            const x = bodies[triBody[i]!]!;
+            const { V, part } = bodies[triBody[i]!]!;
+            const I = part.mesh.indices;
+            const t = triAt[i]! * 3;
+            const a = (I ? I[t]! : t) * 3;
+            const b = (I ? I[t + 1]! : t + 1) * 3;
+            const c = (I ? I[t + 2]! : t + 2) * 3;
             // 칸의 가운데가 정수인 좌표로
-            const [a, b, c] = [0, 1, 2].map((k): V3 => {
-              const q = corner(x, triAt[i]! * 3 + k);
-              return [(q[0] + ox - x0!) / dx - 0.5, (q[1] + oy - y0!) / dy - 0.5, q[2]];
-            }) as [V3, V3, V3];
-            const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            const ax = (V[a]! + ox - x0!) / dx - 0.5;
+            const ay = (V[a + 1]! + oy - y0!) / dy - 0.5;
+            const az = V[a + 2]!;
+            const bx = (V[b]! + ox - x0!) / dx - 0.5;
+            const by = (V[b + 1]! + oy - y0!) / dy - 0.5;
+            const bz = V[b + 2]!;
+            const cx = (V[c]! + ox - x0!) / dx - 0.5;
+            const cy = (V[c + 1]! + oy - y0!) / dy - 0.5;
+            const cz = V[c + 2]!;
+            const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
             if (Math.abs(area) < 1e-9) return;
-            const [zu, zv] = [((b[2] - a[2]) * (c[1] - a[1]) - (c[2] - a[2]) * (b[1] - a[1])) / area, ((c[2] - a[2]) * (b[0] - a[0]) - (b[2] - a[2]) * (c[0] - a[0])) / area];
-            for (let j = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]))); j <= Math.min(ny - 1, Math.floor(Math.max(a[1], b[1], c[1]))); j++) {
-              let [from, to] = [Infinity, -Infinity];
-              for (const [p, q] of [[a, b], [b, c], [c, a]] as const) {
-                if (p[1] > j === q[1] > j && p[1] !== j && q[1] !== j) continue;
-                const u = p[1] === q[1] ? [p[0], q[0]] : [p[0] + ((q[0] - p[0]) * (j - p[1])) / (q[1] - p[1])];
-                for (const v of u) [from, to] = [Math.min(from, v), Math.max(to, v)];
+            const zu = ((bz - az) * (cy - ay) - (cz - az) * (by - ay)) / area;
+            const zv = ((cz - az) * (bx - ax) - (bz - az) * (cx - ax)) / area;
+            const who = which[triBody[i]!]!;
+            const last = Math.min(ny - 1, Math.floor(Math.max(ay, by, cy)));
+            for (let j = Math.max(0, Math.ceil(Math.min(ay, by, cy))); j <= last; j++) {
+              let from = Infinity;
+              let to = -Infinity;
+              for (let k = 0; k < 3; k++) {
+                const px = k === 0 ? ax : k === 1 ? bx : cx;
+                const py = k === 0 ? ay : k === 1 ? by : cy;
+                const qx = k === 0 ? bx : k === 1 ? cx : ax;
+                const qy = k === 0 ? by : k === 1 ? cy : ay;
+                if (py > j === qy > j && py !== j && qy !== j) continue;
+                const u = py === qy ? px : px + ((qx - px) * (j - py)) / (qy - py);
+                const v = py === qy ? qx : u;
+                from = Math.min(from, u, v);
+                to = Math.max(to, u, v);
               }
-              for (let k = Math.max(0, Math.ceil(from)); k <= Math.min(nx - 1, Math.floor(to)); k++) {
-                const h = a[2] + zu * (k - a[0]) + zv * (j - a[1]);
-                if (h < top - tol && h > z[j * nx + k]!) [z[j * nx + k], own[j * nx + k]] = [h, which[triBody[i]!]!];
+              const end = Math.min(nx - 1, Math.floor(to));
+              for (let k = Math.max(0, Math.ceil(from)); k <= end; k++) {
+                const h = az + zu * (k - ax) + zv * (j - ay);
+                if (h < top - tol && h > z[j * nx + k]!) {
+                  z[j * nx + k] = h;
+                  own[j * nx + k] = who;
+                }
               }
             }
           });

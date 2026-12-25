@@ -32,6 +32,8 @@ export interface SnapFaceIndex {
 /** 면 표에 식이 없는 곡면의 계산(surfaces.ts Surface — 점·편도함수, 점에서 (u, v) 되짚기, 정의역 — 무한하면 다시 풀기의 매개변수 격자를 쓰지 않는다) */
 export interface ParamSurface {
   derivs(u: number, v: number): [V3, V3, V3];
+  /** derivs의 세 벡터를 out[0…8]에 */
+  into?(u: number, v: number, out: Float64Array): void;
   project(p: V3, hint?: readonly [number, number] | null): [number, number];
   readonly u0?: number;
   readonly u1?: number;
