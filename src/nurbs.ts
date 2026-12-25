@@ -114,10 +114,15 @@ export class Basis {
   readonly n: number;
   readonly lo: number;
   readonly hi: number;
-  private left: Float64Array;
-  private right: Float64Array;
-  private ndu: Float64Array;
-  private a: Float64Array;
+  /** 셈하는 차수의 기저 값, p − 2차 값과 그것을 올릴 때의 매듭 차이(2차 도함수) */
+  private row: Float64Array;
+  private low: Float64Array;
+  private gap: Float64Array;
+  /** 마지막에 찾은 구간(span)과, ders에 든 답의 자리 · 구간 · 도함수 차수 */
+  private last: number;
+  private at = NaN;
+  private seg = -1;
+  private deep = -1;
   /** ders[k*(p+1)+j]: k차 도함수, j번째 기저 */
   readonly ders: Float64Array;
 
@@ -128,10 +133,10 @@ export class Basis {
     this.lo = knots[this.p]!;
     this.hi = knots[this.n + 1]!;
     const p1 = this.p + 1;
-    this.left = new Float64Array(p1);
-    this.right = new Float64Array(p1);
-    this.ndu = new Float64Array(p1 * p1);
-    this.a = new Float64Array(2 * p1);
+    this.row = new Float64Array(p1);
+    this.low = new Float64Array(p1);
+    this.gap = new Float64Array(p1);
+    this.last = this.p;
     this.ders = new Float64Array(3 * p1);
   }
 
@@ -164,6 +169,9 @@ export class Basis {
       while (s < n && U[s]! >= U[s + 1]!) s++;
       return s;
     }
+    // 되짚기와 적분은 같은 구간을 거듭 묻는다(구간끼리 겹치지 않아 어떻게 찾아도 같은 답)
+    const k = this.last;
+    if (u >= U[k]! && u < U[k + 1]!) return k;
     let low = p;
     let high = n + 1;
     let mid = (low + high) >> 1;
@@ -172,90 +180,187 @@ export class Basis {
       else low = mid;
       mid = (low + high) >> 1;
     }
+    this.last = mid;
     return mid;
   }
 
-  /** 구간 s에서 기저 함수와 nd차까지 도함수를 ders에 채운다 */
+  /**
+   * 구간 s에서 기저 함수와 nd차(≤ 2)까지 도함수를 ders에 채운다.
+   * 586차: 차수를 올리는 셈(The NURBS Book A2.2)을 한 줄에서 하고, 도함수의 되풀이(A2.3)를 2차까지 풀어 마지막 차수와 함께 적는다.
+   * 곱하고 나누는 차례는 표를 만들던 때와 같아 비트까지 같다. 질량 속성 적분은 이 물음이 시간의 4분의 1이었다
+   */
   eval(s: number, u: number, nd: number): void {
-    const p = this.p;
+    // 앞과 같은 자리면 이미 채워져 있다: 곡면의 가장자리를 따라 되짚으면 한 방향은 줄곧 같은 값이다(0과 −0은 다른 자리로 본다)
+    if (u === this.at && s === this.seg && nd <= this.deep && (u !== 0 || 1 / u === 1 / this.at)) return;
+    this.at = u;
+    this.seg = s;
+    this.deep = nd;
+    const { p, U, row, ders } = this;
+    if (p === 3 && nd < 2) return this.cubic(s, u, nd);
+    if (p === 1) return this.linear(s, u);
+    if (p === 2 && nd < 2) return this.square(s, u);
     const p1 = p + 1;
-    const U = this.U;
-    const left = this.left;
-    const right = this.right;
-    const ndu = this.ndu;
-    ndu[0] = 1;
-    for (let j = 1; j <= p; j++) {
-      left[j] = u - U[s + 1 - j]!;
-      right[j] = U[s + j]! - u;
+    row[0] = 1;
+    // 1 ~ p − 1차 값을 row에서 고쳐 쓴다. i번째 매듭 차이는 (U[s+1+i] − u) + (u − U[s+1+i−j])
+    for (let j = 1; j < p; j++) {
+      if (nd > 1 && j === p - 1) this.keep(s, u, j);
       let saved = 0;
-      for (let r = 0; r < j; r++) {
-        // 아래 삼각: 매듭 차이, 위 삼각: 기저 값
-        const den = right[r + 1]! + left[j - r]!;
-        ndu[j * p1 + r] = den;
-        const temp = den !== 0 ? ndu[r * p1 + j - 1]! / den : 0;
-        ndu[r * p1 + j] = saved + right[r + 1]! * temp;
-        saved = left[j - r]! * temp;
+      for (let i = 0, k = s + 1; i < j; i++, k++) {
+        const b = U[k]! - u;
+        const a = u - U[k - j]!;
+        const e = b + a;
+        const t = e !== 0 ? row[i]! / e : 0;
+        row[i] = saved + b * t;
+        saved = a * t;
       }
-      ndu[j * p1 + j] = saved;
+      row[j] = saved;
     }
-    const ders = this.ders;
-    for (let j = 0; j <= p; j++) ders[j] = ndu[j * p1 + p]!;
-    if (nd <= 0) return;
-    if (nd === 1) {
-      // 1차만: 아래의 되풀이를 그대로 푼 것(581차 — 되짚기의 거의 모든 물음)
-      const q = p * p1;
-      for (let r = 0; r <= p; r++) {
-        let d = 0;
-        if (r > 0) {
-          const den = ndu[q + r - 1]!;
-          d = (den !== 0 ? 1 / den : 0) * ndu[(r - 1) * p1 + p - 1]!;
-        }
-        if (r < p) {
-          const den = ndu[q + r]!;
-          d += (den !== 0 ? -1 / den : 0) * ndu[r * p1 + p - 1]!;
-        }
-        ders[p1 + r] = d * p;
+    let saved = 0;
+    if (nd <= 0) {
+      for (let i = 0, k = s + 1; i < p; i++, k++) {
+        const b = U[k]! - u;
+        const a = u - U[k - p]!;
+        const e = b + a;
+        const t = e !== 0 ? row[i]! / e : 0;
+        ders[i] = saved + b * t;
+        saved = a * t;
       }
+      ders[p] = saved;
       return;
     }
-    nd = Math.min(nd, 2, p);
-    const a = this.a;
-    for (let r = 0; r <= p; r++) {
-      let s1 = 0;
-      let s2 = 1;
-      a[0] = 1;
-      for (let k = 1; k <= nd; k++) {
+    // 앞 기저의 역수 g0와 값 m0: 1차 도함수는 (앞 값 ÷ 앞 차이) − (제 값 ÷ 제 차이)
+    let g0 = 0;
+    let m0 = 0;
+    const { low, gap } = this;
+    const two = nd > 1 && p > 1;
+    for (let i = 0, k = s + 1; i < p; i++, k++) {
+      const b = U[k]! - u;
+      const a = u - U[k - p]!;
+      const e = b + a;
+      const m = row[i]!;
+      const t = e !== 0 ? m / e : 0;
+      const g = e !== 0 ? 1 / e : 0;
+      ders[i] = saved + b * t;
+      saved = a * t;
+      ders[p1 + i] = (g0 * m0 + -g * m) * p;
+      if (two) {
+        // 2차의 계수는 이웃한 두 역수의 차이를 한 차수 밑의 매듭 차이로 다시 나눈 것
         let d = 0;
-        const rk = r - k;
-        const pk = p - k;
-        if (r >= k) {
-          const den = ndu[(pk + 1) * p1 + rk]!;
-          a[s2 * p1] = den !== 0 ? a[s1 * p1]! / den : 0;
-          d = a[s2 * p1]! * ndu[rk * p1 + pk]!;
+        if (i > 1) {
+          const w = gap[i - 2]!;
+          d = (w !== 0 ? g0 / w : 0) * low[i - 2]!;
         }
-        const j1 = rk >= -1 ? 1 : -rk;
-        const j2 = r - 1 <= pk ? k - 1 : p - r;
-        for (let j = j1; j <= j2; j++) {
-          const den = ndu[(pk + 1) * p1 + rk + j]!;
-          a[s2 * p1 + j] = den !== 0 ? (a[s1 * p1 + j]! - a[s1 * p1 + j - 1]!) / den : 0;
-          d += a[s2 * p1 + j]! * ndu[(rk + j) * p1 + pk]!;
+        if (i > 0) {
+          const w = gap[i - 1]!;
+          d += (w !== 0 ? (-g - g0) / w : 0) * low[i - 1]!;
         }
-        if (r <= pk) {
-          const den = ndu[(pk + 1) * p1 + r]!;
-          a[s2 * p1 + k] = den !== 0 ? -a[s1 * p1 + k - 1]! / den : 0;
-          d += a[s2 * p1 + k]! * ndu[r * p1 + pk]!;
+        if (i < p - 1) {
+          const w = gap[i]!;
+          d += (w !== 0 ? g / w : 0) * low[i]!;
         }
-        ders[k * p1 + r] = d;
-        const t = s1;
-        s1 = s2;
-        s2 = t;
+        ders[2 * p1 + i] = d * (p * (p - 1));
       }
+      g0 = g;
+      m0 = m;
     }
-    let f = p;
-    for (let k = 1; k <= nd; k++) {
-      for (let j = 0; j <= p; j++) ders[k * p1 + j] = ders[k * p1 + j]! * f;
-      f *= p - k;
+    ders[p] = saved;
+    ders[p1 + p] = g0 * m0 * p;
+    if (two) {
+      const w = gap[p - 2]!;
+      ders[2 * p1 + p] = (w !== 0 ? g0 / w : 0) * low[p - 2]! * (p * (p - 1));
     }
+  }
+
+  /** 1차(괘선면 · 꺾인 선)의 eval: 도함수까지 늘 적는다 */
+  private linear(s: number, u: number): void {
+    const { U, ders } = this;
+    const b = U[s + 1]! - u;
+    const a = u - U[s]!;
+    const e = b + a;
+    const g = e !== 0 ? 1 / e : 0;
+    ders[0] = 0 + b * g;
+    ders[1] = a * g;
+    ders[2] = 0 + -g;
+    ders[3] = g;
+  }
+
+  /** 2차의 eval: 1차 도함수까지 늘 적는다 */
+  private square(s: number, u: number): void {
+    const { U, ders } = this;
+    const l1 = u - U[s]!;
+    const r1 = U[s + 1]! - u;
+    const l2 = u - U[s - 1]!;
+    const r2 = U[s + 2]! - u;
+    let e = r1 + l1;
+    let t = e !== 0 ? 1 / e : 0;
+    const a0 = 0 + r1 * t;
+    const a1 = l1 * t;
+    e = r1 + l2;
+    t = e !== 0 ? a0 / e : 0;
+    const g0 = e !== 0 ? 1 / e : 0;
+    ders[0] = 0 + r1 * t;
+    const saved = l2 * t;
+    e = r2 + l1;
+    t = e !== 0 ? a1 / e : 0;
+    const g1 = e !== 0 ? 1 / e : 0;
+    ders[1] = saved + r2 * t;
+    ders[2] = l1 * t;
+    ders[3] = (0 + -g0 * a0) * 2;
+    ders[4] = (g0 * a0 + -g1 * a1) * 2;
+    ders[5] = g1 * a1 * 2;
+  }
+
+  /** 2차 도함수에 쓸 j − 1차 값과 j차로 올릴 때의 매듭 차이 */
+  private keep(s: number, u: number, j: number): void {
+    for (let i = 0; i < j; i++) {
+      this.low[i] = this.row[i]!;
+      this.gap[i] = this.U[s + 1 + i]! - u + (u - this.U[s + 1 + i - j]!);
+    }
+  }
+
+  /** 3차(CAD가 쓰는 곡선 · 곡면의 거의 전부)의 eval: 위의 되풀이를 그대로 푼 것 */
+  private cubic(s: number, u: number, nd: number): void {
+    const U = this.U;
+    const o = this.ders;
+    const l1 = u - U[s]!;
+    const r1 = U[s + 1]! - u;
+    const l2 = u - U[s - 1]!;
+    const r2 = U[s + 2]! - u;
+    const l3 = u - U[s - 2]!;
+    const r3 = U[s + 3]! - u;
+    // 1차 a0 a1 → 2차 b0 b1 b2 → 3차
+    let e = r1 + l1;
+    let t = e !== 0 ? 1 / e : 0;
+    const a0 = 0 + r1 * t;
+    const a1 = l1 * t;
+    e = r1 + l2;
+    t = e !== 0 ? a0 / e : 0;
+    const b0 = 0 + r1 * t;
+    let saved = l2 * t;
+    e = r2 + l1;
+    t = e !== 0 ? a1 / e : 0;
+    const b1 = saved + r2 * t;
+    const b2 = l1 * t;
+    const d0 = r1 + l3;
+    t = d0 !== 0 ? b0 / d0 : 0;
+    o[0] = 0 + r1 * t;
+    saved = l3 * t;
+    const d1 = r2 + l2;
+    t = d1 !== 0 ? b1 / d1 : 0;
+    o[1] = saved + r2 * t;
+    saved = l2 * t;
+    const d2 = r3 + l1;
+    t = d2 !== 0 ? b2 / d2 : 0;
+    o[2] = saved + r3 * t;
+    o[3] = l1 * t;
+    if (nd <= 0) return;
+    const k0 = d0 !== 0 ? 1 / d0 : 0;
+    const k1 = d1 !== 0 ? 1 / d1 : 0;
+    const k2 = d2 !== 0 ? 1 / d2 : 0;
+    o[4] = (0 + -k0 * b0) * 3;
+    o[5] = (k0 * b0 + -k1 * b1) * 3;
+    o[6] = (k1 * b1 + -k2 * b2) * 3;
+    o[7] = k2 * b2 * 3;
   }
 }
 
@@ -442,68 +547,25 @@ export class NurbsSurface {
     this.u1 = this.bu.hi;
     this.v0 = this.bv.lo;
     this.v1 = this.bv.hi;
-    this.tmp = new Float64Array(12);
+    this.tmp = new Float64Array(18);
   }
 
   /** 점(와 1차 편도함수): out = [S, Su, Sv] */
   eval(u: number, v: number, derivs: boolean): V3[] {
-    u = Math.min(Math.max(u, this.u0), this.u1);
-    v = Math.min(Math.max(v, this.v0), this.v1);
-    const bu = this.bu;
-    const bv = this.bv;
-    const p = bu.p;
-    const q = bv.p;
-    const su = bu.span(u);
-    const sv = bv.span(v);
-    const nd = derivs ? 1 : 0;
-    bu.eval(su, u, nd);
-    bv.eval(sv, v, nd);
-    const Nu = bu.ders;
-    const Nv = bv.ders;
-    const cw = this.cw;
-    const nv = this.nv;
-    const t = this.tmp.fill(0);
-    // t[0..3]=A, t[4..7]=A_u, t[8..11]=A_v
-    for (let a = 0; a <= p; a++) {
-      const iu = su - p + a;
-      const n0 = Nu[a]!;
-      const n1 = derivs ? Nu[p + 1 + a]! : 0;
-      for (let b = 0; b <= q; b++) {
-        const m0 = Nv[b]!;
-        const idx = (iu * nv + sv - q + b) * 4;
-        const x = cw[idx]!, y = cw[idx + 1]!, z = cw[idx + 2]!, w = cw[idx + 3]!;
-        const f = n0 * m0;
-        t[0] += f * x;
-        t[1] += f * y;
-        t[2] += f * z;
-        t[3] += f * w;
-        if (derivs) {
-          const fu = n1 * m0;
-          const fv = n0 * Nv[q + 1 + b]!;
-          t[4] += fu * x;
-          t[5] += fu * y;
-          t[6] += fu * z;
-          t[7] += fu * w;
-          t[8] += fv * x;
-          t[9] += fv * y;
-          t[10] += fv * z;
-          t[11] += fv * w;
-        }
-      }
+    const t = this.tmp;
+    if (!derivs) {
+      this.pointAt(u, v, t, 0);
+      return [[t[0]!, t[1]!, t[2]!]];
     }
-    const w0 = t[3]! || 1;
-    const S: V3 = [t[0]! / w0, t[1]! / w0, t[2]! / w0];
-    if (!derivs) return [S];
-    const wu = t[7]!;
-    const wv = t[11]!;
+    this.into(u, v, t);
     return [
-      S,
-      [(t[4]! - wu * S[0]) / w0, (t[5]! - wu * S[1]) / w0, (t[6]! - wu * S[2]) / w0],
-      [(t[8]! - wv * S[0]) / w0, (t[9]! - wv * S[1]) / w0, (t[10]! - wv * S[2]) / w0],
+      [t[0]!, t[1]!, t[2]!],
+      [t[3]!, t[4]!, t[5]!],
+      [t[6]!, t[7]!, t[8]!],
     ];
   }
 
-  /** 미분 없이 부른 eval의 점을 out[i…i+2]에(583차: 비트까지 같은 셈이고 배열을 만들지 않는다) */
+  /** 점을 out[i…i+2]에(583차 — 배열을 만들지 않는다) */
   pointAt(u: number, v: number, out: Float64Array, i: number): void {
     u = Math.min(Math.max(u, this.u0), this.u1);
     v = Math.min(Math.max(v, this.v0), this.v1);
@@ -535,7 +597,7 @@ export class NurbsSurface {
     out[i + 2] = z / w;
   }
 
-  /** 점과 1차 편도함수 [S, Su, Sv]를 out[0…8]에(581차: 비트까지 같은 셈이고 배열을 만들지 않는다) */
+  /** 점과 1차 편도함수 [S, Su, Sv]를 out[0…8]에(581차 — 배열을 만들지 않는다) */
   into(u: number, v: number, out: Float64Array): void {
     u = Math.min(Math.max(u, this.u0), this.u1);
     v = Math.min(Math.max(v, this.v0), this.v1);
@@ -549,13 +611,13 @@ export class NurbsSurface {
     const Nu = bu.ders;
     const Nv = bv.ders;
     let x0 = 0, y0 = 0, z0 = 0, w0 = 0, xu = 0, yu = 0, zu = 0, wu = 0, xv = 0, yv = 0, zv = 0, wv = 0;
-    for (let a = 0; a <= p; a++) {
-      const iu = su - p + a;
+    let row = ((su - p) * nv + sv - q) * 4;
+    for (let a = 0; a <= p; a++, row += nv * 4) {
       const n0 = Nu[a]!;
       const n1 = Nu[p + 1 + a]!;
-      for (let b = 0; b <= q; b++) {
+      let idx = row;
+      for (let b = 0; b <= q; b++, idx += 4) {
         const m0 = Nv[b]!;
-        const idx = (iu * nv + sv - q + b) * 4;
         const x = cw[idx]!, y = cw[idx + 1]!, z = cw[idx + 2]!, w = cw[idx + 3]!;
         const f = n0 * m0;
         const fu = n1 * m0;
@@ -589,12 +651,18 @@ export class NurbsSurface {
     out[8] = (zv - wv * z0) / w0;
   }
 
-  /** 점과 1·2차 편도함수: [S, Su, Sv, Suu, Suv, Svv](유리면 몫의 미분) */
+  /** 점과 1·2차 편도함수: [S, Su, Sv, Suu, Suv, Svv] */
   eval2(u: number, v: number): V3[] {
+    const t = this.tmp;
+    this.into2(u, v, t);
+    return [0, 3, 6, 9, 12, 15].map((i): V3 => [t[i]!, t[i + 1]!, t[i + 2]!]);
+  }
+
+  /** 점과 1·2차 편도함수 [S, Su, Sv, Suu, Suv, Svv]를 out[0…17]에(유리면 몫의 미분) */
+  into2(u: number, v: number, out: Float64Array): void {
     u = Math.min(Math.max(u, this.u0), this.u1);
     v = Math.min(Math.max(v, this.v0), this.v1);
-    const bu = this.bu;
-    const bv = this.bv;
+    const { bu, bv, cw, nv } = this;
     const p = bu.p;
     const q = bv.p;
     const p1 = p + 1;
@@ -605,50 +673,74 @@ export class NurbsSurface {
     bv.eval(sv, v, 2);
     const Nu = bu.ders;
     const Nv = bv.ders;
-    const cw = this.cw;
-    const nv = this.nv;
-    // 동차 합 A, A_u, A_v, A_uu, A_uv, A_vv(4개씩) — 1차 기저의 2차 도함수는 0
-    const t = new Float64Array(24);
+    // 동차 합 A, A_u, A_v, A_uu, A_uv, A_vv — 1차 기저의 2차 도함수는 0
+    let x0 = 0, y0 = 0, z0 = 0, w0 = 0, x1 = 0, y1 = 0, z1 = 0, w1 = 0, x2 = 0, y2 = 0, z2 = 0, w2 = 0;
+    let x3 = 0, y3 = 0, z3 = 0, w3 = 0, x4 = 0, y4 = 0, z4 = 0, w4 = 0, x5 = 0, y5 = 0, z5 = 0, w5 = 0;
     for (let a = 0; a <= p; a++) {
-      const iu = su - p + a;
       const n0 = Nu[a]!;
       const n1 = Nu[p1 + a]!;
       const n2 = p >= 2 ? Nu[2 * p1 + a]! : 0;
-      for (let b = 0; b <= q; b++) {
+      let idx = ((su - p + a) * nv + sv - q) * 4;
+      for (let b = 0; b <= q; b++, idx += 4) {
         const m0 = Nv[b]!;
         const m1 = Nv[q1 + b]!;
         const m2 = q >= 2 ? Nv[2 * q1 + b]! : 0;
-        const idx = (iu * nv + sv - q + b) * 4;
-        const f0 = n0 * m0, fu = n1 * m0, fv = n0 * m1, fuu = n2 * m0, fuv = n1 * m1, fvv = n0 * m2;
-        for (let k = 0; k < 4; k++) {
-          const x = cw[idx + k]!;
-          t[k]! += f0 * x;
-          t[4 + k]! += fu * x;
-          t[8 + k]! += fv * x;
-          t[12 + k]! += fuu * x;
-          t[16 + k]! += fuv * x;
-          t[20 + k]! += fvv * x;
-        }
+        const x = cw[idx]!, y = cw[idx + 1]!, z = cw[idx + 2]!, w = cw[idx + 3]!;
+        const f0 = n0 * m0, f1 = n1 * m0, f2 = n0 * m1, f3 = n2 * m0, f4 = n1 * m1, f5 = n0 * m2;
+        x0 += f0 * x;
+        y0 += f0 * y;
+        z0 += f0 * z;
+        w0 += f0 * w;
+        x1 += f1 * x;
+        y1 += f1 * y;
+        z1 += f1 * z;
+        w1 += f1 * w;
+        x2 += f2 * x;
+        y2 += f2 * y;
+        z2 += f2 * z;
+        w2 += f2 * w;
+        x3 += f3 * x;
+        y3 += f3 * y;
+        z3 += f3 * z;
+        w3 += f3 * w;
+        x4 += f4 * x;
+        y4 += f4 * y;
+        z4 += f4 * z;
+        w4 += f4 * w;
+        x5 += f5 * x;
+        y5 += f5 * y;
+        z5 += f5 * z;
+        w5 += f5 * w;
       }
     }
-    const w = t[3]! || 1;
-    const wu = t[7]!, wv = t[11]!, wuu = t[15]!, wuv = t[19]!, wvv = t[23]!;
-    const S: V3 = [t[0]! / w, t[1]! / w, t[2]! / w];
-    const Su: V3 = [0, 0, 0];
-    const Sv: V3 = [0, 0, 0];
-    const Suu: V3 = [0, 0, 0];
-    const Suv: V3 = [0, 0, 0];
-    const Svv: V3 = [0, 0, 0];
-    for (let k = 0; k < 3; k++) {
-      Su[k] = (t[4 + k]! - wu * S[k]!) / w;
-      Sv[k] = (t[8 + k]! - wv * S[k]!) / w;
-    }
-    for (let k = 0; k < 3; k++) {
-      Suu[k] = (t[12 + k]! - 2 * wu * Su[k]! - wuu * S[k]!) / w;
-      Suv[k] = (t[16 + k]! - wu * Sv[k]! - wv * Su[k]! - wuv * S[k]!) / w;
-      Svv[k] = (t[20 + k]! - 2 * wv * Sv[k]! - wvv * S[k]!) / w;
-    }
-    return [S, Su, Sv, Suu, Suv, Svv];
+    w0 = w0 || 1;
+    x0 /= w0;
+    y0 /= w0;
+    z0 /= w0;
+    x1 = (x1 - w1 * x0) / w0;
+    y1 = (y1 - w1 * y0) / w0;
+    z1 = (z1 - w1 * z0) / w0;
+    x2 = (x2 - w2 * x0) / w0;
+    y2 = (y2 - w2 * y0) / w0;
+    z2 = (z2 - w2 * z0) / w0;
+    out[0] = x0;
+    out[1] = y0;
+    out[2] = z0;
+    out[3] = x1;
+    out[4] = y1;
+    out[5] = z1;
+    out[6] = x2;
+    out[7] = y2;
+    out[8] = z2;
+    out[9] = (x3 - 2 * w1 * x1 - w3 * x0) / w0;
+    out[10] = (y3 - 2 * w1 * y1 - w3 * y0) / w0;
+    out[11] = (z3 - 2 * w1 * z1 - w3 * z0) / w0;
+    out[12] = (x4 - w1 * x2 - w2 * x1 - w4 * x0) / w0;
+    out[13] = (y4 - w1 * y2 - w2 * y1 - w4 * y0) / w0;
+    out[14] = (z4 - w1 * z2 - w2 * z1 - w4 * z0) / w0;
+    out[15] = (x5 - 2 * w2 * x2 - w5 * x0) / w0;
+    out[16] = (y5 - 2 * w2 * y2 - w5 * y0) / w0;
+    out[17] = (z5 - 2 * w2 * z2 - w5 * z0) / w0;
   }
 
   /** 조절점(직교 좌표) */

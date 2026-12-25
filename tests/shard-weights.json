@@ -447,6 +447,7 @@
   "tests/massprops.test.ts": 4811,
   "tests/meshskin569.test.ts": 10000,
   "tests/network349.test.ts": 184,
+  "tests/openfast586.test.ts": 800,
   "tests/order369.test.ts": 50,
   "tests/part21.test.ts": 216,
   "tests/partcut579.test.ts": 2750,
