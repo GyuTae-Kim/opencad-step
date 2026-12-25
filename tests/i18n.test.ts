@@ -68,7 +68,8 @@ describe('language URLs and UI presentation', () => {
         const screwHead = /볼트|머리 지름|머리 높이|원통 머리|육각 머리|머리 밑/.test(key);
         expect(value, `${code}: ${key}`).not.toMatch(screwHead ? /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/ : /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|頭部|头部|\bhead\b|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/);
         // 독일어 Datum은 날짜다(데이텀은 Bezug), Draufsicht(위에서 본 모습)는 윗면 보기에만, Abschnitt(토막)는 구간에만(단면은 Schnitt)
-        if (code === 'de') expect(value, `${code}: ${key}`).not.toMatch(/\bDatum\b/);
+        // 585차: 조립 차례 PDF의 표제란(날짜 칸)만은 정말 날짜다
+        if (code === 'de' && !key.startsWith('쪽 | 날짜 | ')) expect(value, `${code}: ${key}`).not.toMatch(/\bDatum\b/);
         if (code === 'de' && /Draufsicht/.test(value)) expect(key, value).toBe('윗면 보기');
         if (code === 'de' && /Abschnitt/.test(value)) expect(key, value).toMatch(/구간/);
       }
@@ -179,8 +180,8 @@ describe('language URLs and UI presentation', () => {
     for (const [term, lang, need, ban] of rules)
       for (const code of lang === '*' ? codes : [lang])
         for (const [key, value] of Object.entries(catalogs[code])) {
-          // 582차: 「조립한 방향으로」의 조립은 조립품이 아니라 끼운 쪽이다(ja 組み立て方向 · de Montagerichtung). 584차: 「조립 차례」와 그 「조립 단계 {0}개」도 끼우는 일이다(ja 組み立て順 · 手順 / de Montagereihenfolge · Montageschritte)
-          if (!key.includes(term) || (term === '단면' && STRENGTH.test(key)) || (term === '조립' && /^조립한 방향으로|조립 차례|^조립 단계가 /.test(key))) continue;
+          // 582차: 「조립한 방향으로」의 조립은 조립품이 아니라 끼운 쪽이다(ja 組み立て方向 · de Montagerichtung). 584차: 「조립 차례」와 그 「조립 단계 {0}개」도 끼우는 일이다(ja 組み立て順 · 手順 / de Montagereihenfolge · Montageschritte). 585차: 그 PDF의 쪽 제목과, 표제란의 「분해도 | 조립도」(ja 分解図 · 組立図)
+          if (!key.includes(term) || (term === '단면' && STRENGTH.test(key)) || (term === '조립' && /^조립한 방향으로|조립 차례|^조립 단계가 |^조립 \{0\}단계|\| 조립도$/.test(key))) continue;
           if (need) expect(value, `${code}: ${key}`).toMatch(need);
           if (ban) expect(value, `${code}: ${key}`).not.toMatch(ban);
         }

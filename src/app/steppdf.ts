@@ -9,9 +9,10 @@
  * - 끼울 것이 앞의 것에 반 넘게 가리거나(밑에서 끼우는 와셔), 보는 방향으로 떨어뜨려 떨어진 것이 보이지 않는 쪽은 여덟 등각 방향 가운데 하나로 돌려 본다: 끼우는 쪽에서 보는 것부터, 그 가운데서는 지금
  *   보는 방향에 가까운 것부터. 그렇다고 그 쪽에 적는다. 어느 쪽에서도 보이지 않으면 표에 *를 붙인다
  * - 아는 체하지 않는다: 파일에는 조립 차례가 없고 형상에서 셈한 한 가지 차례라고 첫 쪽에 적는다. 서로 물려 곧게 뺄 수 없던 것과 아무것에도 닿지 않은 것은 차례를 모른다고 그 쪽에 적는다
- * - 도면의 글은 다른 표처럼 영어다
+ * - 말은 화면 언어다(585차 — stepwords.ts). 옮긴 말이 없으면 영어다
  *
- * 일의 양: 쪽마다 그때까지 놓은 부품의 투영 한 번. 형상마다의 이음은 쪽끼리 나눠 쓴다. 보는 쪽은 투영하기 전에, 끼울 것의 상자에 걸친 부품의 삼각형만 거친 칸에 비춰 고른다
+ * 일의 양: 쪽마다 새로 놓이거나 옮긴 부품의 투영과 그것에 닿는 선의 가림(585차 — project.ts projector가 앞 쪽의 답을 이어 쓴다. 보는 쪽마다 앞 쪽의 것 하나만 든다). 그때까지 놓은 부품을 한 번씩 훑는 가벼운 일은
+ * 남아 (쪽 × 놓은 부품)으로 는다. 다 끼운 마지막 그림은 부품의 차례가 달라 처음부터 셈한다. 보는 쪽은 투영하기 전에, 끼울 것의 상자에 걸친 부품의 삼각형만 거친 칸에 비춰 고른다
  */
 import { reviveFaceSurfaces } from '../facesurf';
 import { type Entry, orderOf, type Order, type Put } from './assembly';
@@ -19,10 +20,12 @@ import type { P2 } from './outline';
 import { areaOf, choosePaper, type Paper, type SheetAsk } from './paper';
 import { addParts, callOf, type PartItem, type PartsPlan, planParts } from './partsheet';
 import { type Page, pdfFile, textWide } from './pdf';
-import type { Front, Shapes, ViewFrame } from './project';
+import { type Front, type Project, projector, type Shapes, type ViewFrame } from './project';
 import { arrange, finish, gather, type Gathered, type Job, NOTHING, type ProjectDone } from './projectdxf';
-import { between, blank, drawing, lettering, numbered, PLAIN, projectionPages, tablePages, THIN, words } from './projectpdf';
-import { trailsOf } from './trails';
+import { between, blank, drawing, lettering, numbered, PLAIN, projectionPages, tablePages, THIN, words, write } from './projectpdf';
+import type { Line } from './pdftext';
+import { fill, labelOf, PLAIN_TEXT } from './stepwords';
+import { nothing, trailsOf } from './trails';
 
 type V3 = [number, number, number];
 /** 용지 mm: 「Step 3 of 12」의 글자 높이와 줄, 그 밑의 줄, 머리와 그림 사이, 표와 말 사이 */
@@ -94,12 +97,14 @@ export function assembling(r: Job, ask: SheetAsk, progress?: (done: number, tota
 function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemOf: Int32Array, progress: (done: number, total: number) => void = () => undefined): ProjectDone {
   const list = r.items!.list;
   const last = steps.length;
+  const pen = lettering(r, ask);
+  const { type, say } = pen;
   const partsOf = (own: readonly number[]): number[] => own.flatMap((a) => atoms[a]!);
   /** 부품들의 번호(작은 것부터) */
   const numbers = (own: readonly number[]): string => [...new Set(own.map((a) => itemOf[atoms[a]![0]!]!))].sort((a, b) => a - b).map((i) => (i < 0 ? '-' : String(list[i]!.no))).join(', ');
   const nameOf = (g: number): PartItem['name'] => {
     const { name } = groups[g]!;
-    return (name !== undefined && r.order!.names[name]) || [{ text: '(subassembly)', wide: 13 }];
+    return (name !== undefined && r.order!.names[name]) || [labelOf(say.group)];
   };
 
   // ── 단계마다 적을 것 ──
@@ -110,7 +115,7 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
       const i = group === undefined ? itemOf[atoms[own[0]!]![0]!]! : list.length + group;
       const had = by.get(i);
       if (had) had.places.push(partsOf(own));
-      else by.set(i, { ...(group !== undefined ? { no: letterOf(group), name: nameOf(group) } : i < 0 ? { no: '-', name: [{ text: '(not in the parts list)', wide: 23 }] } : { no: list[i]!.no, name: list[i]!.name }), places: [partsOf(own)] });
+      else by.set(i, { ...(group !== undefined ? { no: letterOf(group), name: nameOf(group) } : i < 0 ? { no: '-', name: [labelOf(say.outside)] } : { no: list[i]!.no, name: list[i]!.name }), places: [partsOf(own)] });
     }
     return [...by].sort((a, b) => a[0] - b[0]).map(([, x]) => x);
   };
@@ -124,10 +129,10 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
       fresh: [...base, ...add].map(({ list: l, by }) => ({ ids: l.flatMap((e) => partsOf(e.own)), by })),
       rows: rowsOf([...base, ...add]),
       notes: [
-        ...(i ? [] : ['The file holds no assembly order. This is one order worked out from the shapes: each part goes in straight, clear of the parts already in place.']),
-        ...(start.length && add.length ? [`Start with ${start.join(', ')} in place.`] : []),
-        ...hung.map((l) => `Order not known: ${numbers(l)} interlock, so no straight way in was found. They are drawn together.`),
-        ...(alone.length ? [`Order not known: ${numbers(alone)} touch no other part.`] : []),
+        ...(i ? [] : [say.order]),
+        ...(start.length && add.length ? [fill(say.start, start.join(', '))] : []),
+        ...hung.map((l) => fill(say.hung, numbers(l))),
+        ...(alone.length ? [fill(say.alone, numbers(alone))] : []),
       ],
     };
   });
@@ -186,8 +191,6 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
   };
 
   // ── 머리: 몇째 단계, 묶음, 끼울 것의 표, 말 ──
-  const pen = lettering(r, ask);
-  const { type } = pen;
   interface Head {
     high: number;
     /** 이 쪽에 들지 않아 다음 쪽에 적을 표 */
@@ -196,26 +199,26 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
   }
   function headOf({ no, group, rows, notes }: Sheet, p: Paper, seen: (i: number) => boolean, turned = false): Head {
     const a = areaOf(p);
-    const plan = planParts(rows, seen, a.h * TALL, 'Parts for this step');
+    const plan = planParts(rows, seen, a.h * TALL, say, 'parts');
     const over = plan.size[0] > a.w || plan.size[1] > a.h * TALL + LINE;
     const [w, h] = over ? [0, 0] : plan.size;
     const top = TITLE + (groups.length ? LINE : 0);
-    const said = [...notes, ...(turned ? ['Drawn from another direction, so that the parts going in can be seen.'] : []), ...(over ? ['The parts for this step are listed on the next sheet.'] : [])];
+    const said = [...notes, ...(turned ? [say.turned] : []), ...(over ? [say.later] : [])];
     const beside = a.w - w - ASIDE >= ROOM;
-    const text = said.flatMap((s) => folded(s, beside ? a.w - (w && w + ASIDE) : a.w));
+    const text = said.flatMap((s) => rowsIn(s, beside ? a.w - (w && w + ASIDE) : a.w));
     const tall = text.length * LINE;
     return {
       high: top + (beside ? Math.max(h, tall) : h + tall) + UNDER,
       over: over ? plan : null,
       draw: (page) => {
         const y = a.y + a.h;
-        page.text(`Step ${no} of ${last}`, [a.x, y - BIG], BIG);
+        write(page, type, fill(say.page, no, last), [a.x, y - BIG], BIG);
         if (groups.length) {
           const base = y - TITLE - PLAIN;
           const g = groups[group];
-          const lead = g ? `Subassembly ${letterOf(group)}` : 'Main assembly';
-          page.text(lead, [a.x, base], PLAIN);
-          let x = a.x + textWide(lead) * PLAIN;
+          const lead = g ? fill(say.sub, letterOf(group)) : say.main;
+          write(page, type, lead, [a.x, base], PLAIN);
+          let x = a.x + (PLAIN_TEXT.test(lead) ? textWide(lead) * PLAIN : type.wide(lead, PLAIN));
           for (const { text: t, face } of g?.name === undefined ? [] : nameOf(group)) {
             if (face) {
               type.draw(page, type.fold(t, PLAIN)[0]!, [x + 2, base], PLAIN);
@@ -226,15 +229,24 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
               x += 2 + textWide(t) * PLAIN;
             }
           }
-          if (g && g.many > 1) page.text(`- make ${g.many} (quantities are for one)`, [x + 2, base], PLAIN);
+          if (g && g.many > 1) write(page, type, fill(say.many, g.many), [x + 2, base], PLAIN);
         }
         page.pen(THIN);
         const from = y - top;
         if (!over) table(page, parts(plan), a.x, from, 1);
         const [x, z] = beside ? [a.x + (w && w + ASIDE), from] : [a.x, from - h];
-        text.forEach((s, i) => page.text(s, [x, z - i * LINE - (LINE + PLAIN) / 2], PLAIN));
+        text.forEach((s, i) => {
+          const at: P2 = [x, z - i * LINE - (LINE + PLAIN) / 2];
+          if (typeof s === 'string') return page.text(s, at, PLAIN);
+          type.draw(page, s, at, PLAIN);
+          page.pen(THIN);
+        });
       },
     };
+  }
+  /** 말을 너비(mm)에 맞춰 줄로. 기본 글꼴의 글자뿐이면 글 그대로 */
+  function rowsIn(text: string, room: number): (string | Line)[] {
+    return PLAIN_TEXT.test(text) ? folded(text, room) : type.fold(text, PLAIN, room);
   }
   function table(page: Page, t: Parameters<typeof words>[1], x: number, y: number, k: number): void {
     const go = (q: P2): P2 => [x + q[0] * k, y + q[1] * k];
@@ -246,8 +258,14 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
   // ── 그리기 ──
   const { notes: _n, holes: _h, cuts: _c, order: _o, sheet: _s, ...bare } = r;
   const shapes: Shapes = new Map();
+  const known = nothing();
   const surf = reviveFaceSurfaces(r.surfaces);
-  const look = ({ home, fresh, rows }: Sheet, frame: ViewFrame, tell: (done: number, total: number) => void): Gathered => {
+  /** 짓고 있는 묶음과, 보는 쪽마다 앞 쪽의 답을 이어 쓰는 셈(585차). 부품마다의 답은 자리가 그대로인 동안만 맞으므로 묶음이 바뀌면 놓아준다 */
+  let [track, eyes] = [NaN, new Map<ViewFrame, Project>()];
+  const look = ({ group, home, fresh, rows }: Sheet, frame: ViewFrame, tell: (done: number, total: number) => void): Gathered => {
+    if (group !== track) [track, eyes] = [group, new Map()];
+    let view = eyes.get(frame);
+    if (!view) eyes.set(frame, (view = projector(frame, r.names, r.mm, shapes, true)));
     const all = [...home.map((id) => ({ id, by: [0, 0, 0] as V3 })), ...fresh.flatMap(({ ids, by }) => ids.map((id) => ({ id, by })))];
     const by = all.map((x) => x.by);
     const nth = new Map(all.map(({ id }, i) => [id, i]));
@@ -268,7 +286,7 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
     const lines = (list: Parameters<typeof trailsOf>[0], open: Front['open']): [P2, P2][] => {
       if (seats.length < 2) return [];
       const got = seats.map((): [P2, P2][] => []);
-      for (const t of trailsOf(list, { by, seats }, r.names)) got[t.seat]!.push(...open(t.from, t.to));
+      for (const t of trailsOf(list, { by, seats }, r.names, known)) got[t.seat]!.push(...open(t.from, t.to));
       return got.flatMap((l, i) => {
         // 이미 놓인 것 쪽에서 그은 선(그것이 끼울 것보다 작을 때)도 이은 것이다
         if (!i || l.length || (seats.length === 2 && got[0]!.length)) return l;
@@ -281,7 +299,7 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
         });
       });
     };
-    return gather(job, tell, { shapes, surf, still: (i) => i < home.length, trails: (list, open) => lines(list, open) })!;
+    return gather(job, tell, { view, surf, still: (i) => i < home.length, trails: (list, open) => lines(list, open) })!;
   };
   /** 부품의 꼭짓점을 제자리의 세계 좌표로 */
   function placed(id: number): (P: ArrayLike<number>, i: number) => V3 {
@@ -413,13 +431,13 @@ function drawOrder(r: Job, ask: SheetAsk, { atoms, steps, groups }: Order, itemO
       const [start, size] = [[area.x, area.y][c]!, whole[c] * k * less];
       return Math.min(Math.max(at[c] + (d.lo[c] - mid[c]) * k, start), start + room[c] - size);
     }) as P2;
-    const page = blank(paper, { how: 'view', units: r.units, ...(x.fresh.some(({ by }) => by.some((v) => v)) ? { apart: g.r.apart! } : { order: r.order! }) }, ask, k * less * r.mm, null, type, pen.name);
+    const page = blank(paper, { how: 'view', units: r.units, ...(x.fresh.some(({ by }) => by.some((v) => v)) ? { apart: g.r.apart! } : { order: r.order! }) }, ask, k * less * r.mm, null, pen);
     drawing(page, d, loops, (p) => [from[0] + p[0] * k * less, from[1] + p[1] * k * less], k * less, type);
     head.draw(page);
     pages.push(page);
     for (const t of head.over ? tablePages(head.over, area.w, (p, s, q, unit) => addParts(p as PartsPlan, s, q, unit)) : []) {
-      const more = blank(paper, { how: 'view', units: r.units }, ask, k * less * r.mm, null, type, pen.name);
-      more.text(`Step ${x.no} of ${last}`, [area.x, area.y + area.h - BIG], BIG);
+      const more = blank(paper, { how: 'view', units: r.units }, ask, k * less * r.mm, null, pen);
+      write(more, type, fill(say.page, x.no, last), [area.x, area.y + area.h - BIG], BIG);
       table(more, t.sheet, area.x, area.y + area.h - TITLE, t.k);
       pages.push(more);
     }

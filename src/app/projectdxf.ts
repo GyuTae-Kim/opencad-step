@@ -36,7 +36,8 @@ import type { Letter, SheetAsk, SheetUsed } from './paper';
 import { addParts, type Balloons, type Call, callOf, type Deck, type Need, type PartItem, PARTS, placeParts, planParts } from './partsheet';
 import { findSpots, type Spot } from './partspot';
 import { type Patterns as Rounds, pinRounds, readHoles } from './pitch';
-import { type Drawn, type Fits, type Front, HIDDEN, joined as fused, type LineKind, type Projection, projectView, type Shapes, slide, type ViewFrame } from './project';
+import { type Drawn, type Fits, type Front, HIDDEN, joined as fused, type LineKind, type Project, type Projection, projector, type Shapes, slide, type ViewFrame } from './project';
+import type { StepWords } from './stepwords';
 import { type Apart, type Lane, lanesOf, sparse, strokesOf, trailsOf } from './trails';
 import type { Bough } from './unmake';
 import { boxOf, type CutBody, cutBodies, type CutFrame, type CutLoop, type CutNames, type CutPart, sectionFrame } from './sectioncut';
@@ -63,8 +64,8 @@ export interface ProjectRequest {
   items?: { list: PartItem[]; inks?: Record<string, Letter>; font?: string };
   /** 분해 보기로 떨어뜨린 자리(580차 — how는 view). parts의 행렬에는 이미 더해져 있다 */
   apart?: Apart;
-  /** 조립 차례를 한 단계씩(584차 — PDF만. how는 view이고 parts는 조립한 자리다). tree의 부품은 parts의 번호, names는 하위 조립의 이름을 표에 적을 꼴로 */
-  order?: { tree: Bough; names: Record<string, PartItem['name']> };
+  /** 조립 차례를 한 단계씩(584차 — PDF만. how는 view이고 parts는 조립한 자리다). tree의 부품은 parts의 번호, names는 하위 조립의 이름을 표에 적을 꼴로, say는 화면 언어로 옮긴 말(585차 — 없으면 영어) */
+  order?: { tree: Bough; names: Record<string, PartItem['name']>; say?: StepWords };
   /** how가 view일 때 보는 틀 */
   frame: ViewFrame;
   /** how가 section일 때 단면 평면(normal 쪽을 잘라 낸다) */
@@ -221,9 +222,9 @@ export interface Gathered {
   /** 분해도의 따라간 선(첫 그림의 좌표 — 580차) */
   trails: Lane[];
 }
-/** 조립 차례의 쪽 하나를 셈할 때(584차): 쪽끼리 나눠 쓰는 형상마다의 이음, 곡면의 식, 앞 단계까지 놓은 부품인지, 따라간 선을 찾는 일 */
+/** 조립 차례의 쪽 하나를 셈할 때(584차): 앞 쪽의 답을 이어 쓰는 셈(585차), 곡면의 식, 앞 단계까지 놓은 부품인지, 따라간 선을 찾는 일 */
 export interface Lone {
-  shapes: Shapes;
+  view: Project;
   surf: ReturnType<typeof reviveFaceSurfaces>;
   still: (part: number) => boolean;
   trails: (parts: readonly CutPart[], open: Front['open']) => [P2, P2][];
@@ -279,13 +280,13 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
     }
     return x;
   };
-  const shapes: Shapes = one?.shapes ?? new Map();
+  const shapes: Shapes = new Map();
   /** 부품이 하나뿐인 그림에는 번호를 넣지 않는다(조립 차례의 쪽은 끼울 것이 하나여도 넣는다) */
   const items = one || (r.items?.list ?? []).reduce((n, x) => n + x.places.length, 0) > 1 ? r.items!.list : null;
   /** 눈마다 어느 자리에 어느 부품이 보이는지 */
   const fronts: Front[] = [];
   const drawn = eyes.map(({ frame, cut: c, keeper }, i) =>
-    projectView(parts, frame, r.names, r.mm, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), shapes, items || r.apart ? (front) => void (fronts[i] = front) : undefined, one?.still),
+    (one?.view ?? projector(frame, r.names, r.mm, shapes, false))(parts, (done, total) => progress((i + lead) * total + done, slots * total), c ? { depth: c.offset, bodies: c.bodies, ...(keeper ? { keep: keeper.keep.bind(keeper) } : {}) } : undefined, found?.sights[i]!.map((x) => x.ring), items || r.apart ? (front) => void (fronts[i] = front) : undefined, one?.still),
   );
   slices.forEach((c, i) => {
     if (!c?.want) return;
@@ -359,7 +360,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const tagged = new Set(sheets.flatMap((x) => x.spots.map((q) => q.tag))).size;
   const ends = cuts.length ? views.map((v, i) => endsOf(v, [...(v?.list ?? []).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)])) : [];
   const trails = r.apart && fronts[0] && views[0] ? lanesOf(one ? one.trails(parts, fronts[0].open) : trailsOf(parts, r.apart, r.names).flatMap((t) => fronts[0]!.open(t.from, t.to)), Math.hypot(views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]) * 5e-4) : [];
-  const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...(i ? [] : trails.flatMap(strokesOf).map(([a, b]): Seg => ({ kind: 'line', a, b }))), ...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length);
+  const spots = items && findSpots(views.map((v, i) => v && { box: v.box, lines: [...(i ? [] : trails.flatMap(strokesOf).map(([a, b]): Seg => ({ kind: 'line', a, b }))), ...v.list.filter((x) => x.kind !== HIDDEN).map((x) => x.seg), ...edges[i]!.flatMap((x) => x.segs)], eyes: eyesOf[i]!.flatMap((e, k) => (fronts[e] ? [{ front: fronts[e], ...(v.planes ? { band: v.planes[k]!.band } : {}) }] : [])) }), base, items.map((x) => x.places), parts.length, !!one);
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
   return { r, parts, cut, cuts, base, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
 }

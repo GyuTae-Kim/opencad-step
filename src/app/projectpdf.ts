@@ -3,6 +3,7 @@
  * 같은 목록에서 나온다. 다른 것은 용지 1 mm가 도면 단위로 얼마인지를 축척에서 바로 준다는 것뿐이라, 글자 · 화살촉 · 중심선이 나온 길이는 어느 축척에서도 종이에서 같은 크기이고 겹치지 않는 자리도
  * 그 축척에서 다시 찾는다. 선 굵기는 도면층의 굵기, 색은 흑백 프린터에서도 읽히게 검정(접선 모서리만 회색)이다.
  * 584차: 쪽을 만드는 일(projectionPages)과 파일로 묶는 일을 갈라, 조립 차례(steppdf.ts)의 마지막 쪽이 같은 길을 쓴다
+ * 585차: 조립 차례의 쪽들은 표제란과 부품표까지 화면 언어로 적는다(Lettering.say — 다른 투영도는 영어 그대로)
  * 구멍 표는 그림의 오른쪽, 아래 차례로 빈 데를 찾고, 없으면 다음 쪽에 적는다. 579차: 부품표도 같은 셈으로 구멍 표보다 먼저 자리를 찾고, 다음 쪽들에서도 앞이다
  */
 import { dimBox } from './dims';
@@ -13,6 +14,7 @@ import { areaOf, choosePaper, EDGE, type Paper, PAPERS, scaleText, type SheetAsk
 import { addParts, PARTS, type PartsPlan, planParts } from './partsheet';
 import { CAP, type MoreFonts, Page, pdfFile, textWide } from './pdf';
 import { type Line, Type } from './pdftext';
+import { ENGLISH, PLAIN_TEXT, type StepWords } from './stepwords';
 import { type Arranged, arrange, finish, gather, type Job, layersOf, NOTHING, type ProjectDone, projectionDxf, settle, spreadOut, tally, UNIT } from './projectdxf';
 
 /** 끊긴 선의 꼴(종이 mm): 숨은 선, 중심선(긴 선 · 틈 · 짧은 선 · 틈) */
@@ -37,12 +39,20 @@ export interface Lettering {
   name: Line | undefined;
   /** 파일에 넣을 글꼴(기본 글꼴만 쓰면 없다) */
   fonts: MoreFonts | undefined;
+  /** 표제란 · 부품표의 말 */
+  say: StepWords;
 }
-export function lettering({ items }: Job, { ink }: SheetAsk): Lettering {
+export function lettering({ items, order }: Job, { ink }: SheetAsk): Lettering {
   const inks = items?.inks;
   const type = new Type(inks ? { wide: (s) => inks[s]?.wide ?? 0, ink: (s) => inks[s] ?? null } : null);
   const name = ink && type.given(ink);
-  return { type, name, fonts: name || inks ? type.fonts : undefined };
+  return { type, name, fonts: name || inks ? type.fonts : undefined, say: order?.say ?? ENGLISH };
+}
+/** 앱의 말 하나(at은 기준선의 왼쪽): 기본 글꼴에 없는 글자가 들었으면 딴 글자로 */
+export function write(page: Page, type: Type, text: string, at: P2, h: number, most = Infinity): void {
+  if (PLAIN_TEXT.test(text)) return page.text(text, at, h, { most });
+  type.draw(page, type.fold(text, h)[0]!, at, h, { most });
+  page.pen(THIN);
 }
 
 export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, total: number) => void): ProjectDone {
@@ -51,7 +61,8 @@ export function projectionPdf(r: Job, ask: SheetAsk, progress?: (done: number, t
   return pages ? { ...done, text: pdfFile(pages, ask.name, pen.fonts) } : done;
 }
 /** 그림이 놓인 쪽과 표만 있는 다음 쪽들. 그릴 것이 없으면 pages가 없다. later면 쪽 번호의 칸만 비워 둔다(numbered로 뒤에 적는다) */
-export function projectionPages(r: Job, ask: SheetAsk, { type, name }: Lettering, progress?: (done: number, total: number) => void, later = false): ProjectDone & { pages?: Page[] } {
+export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?: (done: number, total: number) => void, later = false): ProjectDone & { pages?: Page[] } {
+  const { type, say } = pen;
   const g = gather(r, progress);
   if (!g) return NOTHING;
   /** 단면도를 여럿 놓을 때 그림이 쓸 자리 */
@@ -71,7 +82,7 @@ export function projectionPages(r: Job, ask: SheetAsk, { type, name }: Lettering
   const { paper: chosen, scale, shrink } = choosePaper(ask, bare, (s, p) => reach(lay(s, p)));
   /** 넣을 표들: 부품표가 먼저 자리를 고른다 */
   const tables: Table[] = [
-    ...(g.spots ? [{ key: 'parts' as const, plan: (tall: number) => planParts(r.items!.list, (i) => !!g.spots![i], tall), add: (p: Grid, s: Sheet, at: P2, unit: number) => addParts(p as PartsPlan, s, at, unit) }] : []),
+    ...(g.spots ? [{ key: 'parts' as const, plan: (tall: number) => planParts(r.items!.list, (i) => !!g.spots![i], tall, say), add: (p: Grid, s: Sheet, at: P2, unit: number) => addParts(p as PartsPlan, s, at, unit) }] : []),
     ...(g.sheets.length ? [{ key: 'holes' as const, plan: (tall: number) => planTable(g.sheets, UNIT[r.units], r.holes!, tall), add: (p: Grid, s: Sheet, at: P2, unit: number) => addTable(p as Plan, s, at, unit) }] : []),
   ];
   const place = (paper: Paper): { paper: Paper; d: Arranged; list: { table: Table; full: Grid; spot: ReturnType<typeof seat> }[]; lost: number } => {
@@ -116,7 +127,7 @@ export function projectionPages(r: Job, ask: SheetAsk, { type, name }: Lettering
     rest.splice(i, 1);
   }
   const pages = 1 + rest.length;
-  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', type, name));
+  const sheets = [paper, ...rest.map(() => paper)].map((p, i) => blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
   const k = shrink / d.paper;
   const [ox, oy] = [area.x + (area.w - whole[0] * k) / 2, area.y + (area.h - whole[1] * k) / 2];
   drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k, type);
@@ -273,7 +284,7 @@ export function numbered(page: Page, p: Paper, text: string): void {
   page.text(text, [p.w - EDGE - SHEET + 1.5, EDGE + 3], PLAIN, { most: SHEET - 3 });
 }
 /** 테두리 · 표제란 · 눈금만 있는 쪽. sheet가 null이면 쪽 번호는 뒤에 적는다(numbered) */
-export function blank(p: Paper, r: Pick<Job, 'how' | 'apart' | 'order' | 'units'>, ask: SheetAsk, scale: number, sheet: string | null, type: Type, name: Line | undefined): Page {
+export function blank(p: Paper, r: Pick<Job, 'how' | 'apart' | 'order' | 'units'>, ask: SheetAsk, scale: number, sheet: string | null, { type, name, say }: Lettering): Page {
   const page = new Page(p.w, p.h);
   const [x0, y0, x1, y1] = [EDGE, EDGE, p.w - EDGE, p.h - EDGE];
   const box = (a: number, b: number, c: number, e: number): void => page.stroke([{ kind: 'poly', pts: [[a, b], [c, b], [c, e], [a, e]] }], true);
@@ -288,21 +299,21 @@ export function blank(p: Paper, r: Pick<Job, 'how' | 'apart' | 'order' | 'units'
   const cell = (wide: number, label: string, value: string): number => {
     x -= wide;
     page.line([x, y0], [x, top]);
-    page.text(label, [x + 1.5, top - 1.2 - SMALL], SMALL);
-    page.text(value, [x + 1.5, y0 + 3], PLAIN, { most: wide - 3 });
+    write(page, type, label, [x + 1.5, top - 1.2 - SMALL], SMALL, wide - 3);
+    write(page, type, value, [x + 1.5, y0 + 3], PLAIN, wide - 3);
     return x;
   };
-  if (sheet !== '') cell(SHEET, 'Sheet', sheet ?? '');
-  cell(25, 'Date', ask.date);
-  cell(14, 'Paper', p.name);
+  if (sheet !== '') cell(SHEET, say.sheet, sheet ?? '');
+  cell(25, say.date, ask.date);
+  cell(14, say.paper, p.name);
   if (r.how === 'third' || r.how === 'first') method(page, cell(23, '', ''), y0 + TITLE / 2, r.how === 'third');
   // 580차: 부품을 떨어뜨려 그린 그림(부품 사이의 거리가 조립한 치수가 아니다)
-  if (r.apart) cell(20, 'View', 'Exploded');
-  else if (r.order) cell(20, 'View', 'Assembled');
-  cell(12, 'Unit', UNIT[r.units] || '-');
-  cell(22, 'Scale', scaleText(scale));
+  if (r.apart) cell(20, say.view, say.exploded);
+  else if (r.order) cell(20, say.view, say.assembled);
+  cell(12, say.unit, UNIT[r.units] || '-');
+  cell(22, say.scale, scaleText(scale));
   const room = x - from - 3;
-  page.text('File', [from + 1.5, top - 1.2 - SMALL], SMALL);
+  write(page, type, say.file, [from + 1.5, top - 1.2 - SMALL], SMALL);
   const at: P2 = [from + 1.5, y0 + 3];
   if (name) {
     type.draw(page, name, at, Math.min(PLAIN, (room * CAP) / name.w));

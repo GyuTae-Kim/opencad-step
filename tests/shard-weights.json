@@ -478,6 +478,7 @@
   "tests/spreadargs396.test.ts": 3031,
   "tests/steps340.test.ts": 16,
   "tests/steps584.test.ts": 4000,
+  "tests/steps585.test.ts": 3950,
   "tests/surfstep581.test.ts": 800,
   "tests/sw.test.ts": 88,
   "tests/sweep.test.ts": 3364,

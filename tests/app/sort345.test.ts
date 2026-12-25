@@ -87,6 +87,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/assembly.ts': 2,
   // 584차: 조립 차례 PDF — 표의 줄과 말에 적는 번호는 부품표의 차례(번호의 수로), 돌려 볼 쪽을 가까운 것부터(내부 — 수)
   'src/app/steppdf.ts': 3,
+  // 585차: 번호를 가리켜 볼 칸을 온 그림의 차례로(내부 — 수)
+  'src/app/partspot.ts': 1,
   // 579차: 부품 번호 — 지시선의 점 · 볼 자리 둘을 싼 것부터, 번호를 가까운 것부터(내부 — 수. 부품표의 줄은 부품표 CSV의 차례 그대로)
   'src/app/partsheet.ts': 4,
   'src/app/protocol.ts': 1,
@@ -145,14 +147,14 @@ const SHOWN: [file: string, snip: string, list: string, key: string][] = [
 ];
 
 describe('345차 (A) 정렬 표(소스 글): 사람에게 보이는 목록 정렬 자리와 비교 꼴', () => {
-  it('`.sort(`·`toSorted(` 줄이 표(181줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
+  it('`.sort(`·`toSorted(` 줄이 표(182줄)와 같고, 사람에게 보이는 목록을 세우는 줄이 그 자리에 있다 — 새 정렬 자리면 보이는 목록인지 판정해 표에', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = t.split('\n').filter((l) => /\.sort\(|\.toSorted\(/.test(l)).length;
       if (n) got[f] = n;
     }
     expect(got).toEqual(SORT_LINES);
-    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(181);
+    expect(Object.values(got).reduce((a, b) => a + b, 0)).toBe(182);
     const lost = SHOWN.filter(([f, snip]) => !SRC.find(([p]) => p === f)?.[1].includes(snip)).map(([f, , list]) => `${f}: ${list}`);
     expect(lost).toEqual([]);
   });

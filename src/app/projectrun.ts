@@ -7,7 +7,7 @@ import { cameraBasis } from 'opencad-viewer3d/camera';
 import type { FaceSurfacePayload } from '../facesurf';
 import { flat, type PartAsk } from './bom';
 import { cutTitle } from './cutlist';
-import { type DisplaySettings, Fmt } from './display';
+import { type DisplaySettings, Fmt, screenLanguage } from './display';
 import type { ProductNode, StepDoc } from './doc';
 import { closeDialog, type DialogHandle, openDialog } from './dialog';
 import { h, icon, toastOf } from './dom';
@@ -21,6 +21,7 @@ import { itemsOf, nameLines } from './partnames';
 import type { ViewFrame } from './project';
 import type { ProjectDone, ProjectHow, ProjectRequest, ProjectResponse } from './projectdxf';
 import { seatCount, seatsOf } from './seats';
+import { spelled, stepWords } from './stepsay';
 import type { Bough } from './unmake';
 
 /** 무엇을 어떻게 그릴지: 중심선 · 전체 치수를 넣는지(notes), 구멍 표와 꼬리표를 넣는지(holes — 표시 설정. 속성 탭과 같은 소수 자리로, 단위는 파일의 것으로 적는다), 단면도면 그 평면, 그림들과 한 장에 넣을 단면들(cuts), PDF면 용지와 축척(sheet), 부품 번호와 부품표를 넣는지(parts — bom.ts partAsk, 579차), 분해 보기로 벌린 자리 그대로 그리면 그물마다 옮긴 거리(apart, 580차 — how는 view), 조립 차례를 한 단계씩 그리는지(steps, 584차 — how는 view이고 sheet · parts가 있다) */
@@ -46,12 +47,20 @@ export function projectRequest(d: Pick<StepDoc, 'scene' | 'faces' | 'edges' | 'p
   const { cuts: _, ...bare } = all;
   const rest = apart || steps ? { ...bare, notes: false } : all;
   const order = steps ? stepAsk(d.products, meshes) : null;
+  let say = order && stepWords(screenLanguage());
+  const itemsIn = (): Partial<Pick<ProjectRequest, 'items'>> => (parts ? { items: itemsOf(parts, meshes, !!rest.sheet, order ? Object.keys(order.names) : [], say) } : {});
+  let list = itemsIn();
+  // 글자를 그리지 못하게 막는 브라우저에서는 말이 모두 유니코드 번호가 된다: 영어로
+  if (say && !spelled(say, list.items?.inks)) {
+    say = null;
+    list = itemsIn();
+  }
   return {
     ...rest,
     ...(holes && !apart && !steps ? { holes: holeAsk(d, meshes, holes) } : {}),
-    ...(order ? { order } : {}),
+    ...(order ? { order: { ...order, ...(say ? { say } : {}) } } : {}),
     ...(apart ? { apart: { by: meshes.map((m) => [...(apart.get(m.id) ?? [0, 0, 0])] as [number, number, number]), seats: seatIds(d.products, meshes) } } : {}),
-    ...(parts ? { items: itemsOf(parts, meshes, !!rest.sheet, order ? Object.keys(order.names) : []) } : {}),
+    ...list,
     frame: viewFrame(cam),
     units,
     mm: MM[units],
@@ -131,12 +140,12 @@ function askMany({ steps, pages }: { steps: number; pages: number }, answer: (ye
     say(true);
     closeDialog();
   });
-  return openDialog('조립 차례 PDF로 저장', [h('p', { class: 'dlg-text' }, `조립 단계가 ${fmtCount(steps)}개라 PDF가 적어도 ${fmtCount(pages)}쪽입니다. 단계마다 새로 그리므로 오래 걸릴 수 있습니다.`), h('p', { class: 'dlg-text' }, '쪽수를 줄이려면 창을 닫고 필요한 부품만 보이게 한 뒤 다시 저장하십시오.'), h('div', { class: 'dlg-actions' }, btn)], { onClose: () => say(false) });
+  return openDialog('조립 차례 PDF로 저장', [h('p', { class: 'dlg-text' }, `조립 단계가 ${fmtCount(steps)}개라 PDF가 적어도 ${fmtCount(pages)}쪽입니다. 부품이 많으면 오래 걸릴 수 있습니다.`), h('p', { class: 'dlg-text' }, '쪽수를 줄이려면 창을 닫고 필요한 부품만 보이게 한 뒤 다시 저장하십시오.'), h('div', { class: 'dlg-actions' }, btn)], { onClose: () => say(false) });
 }
 
 /** 받은 결과 → 저장할 파일과 알림 글. aslant면 그림의 가로 · 세로가 축과 나란하지 않은 것(비스듬히 보았거나, 축을 따라 보되 화면을 돌린 것). asked는 넣은 부품표 */
 export function projectNote({ text, size, lines, notes, circles, across, joins, holes, crowded, items, trails, cut, cuts, sheet, order, fair, bent }: ProjectDone, how: ProjectHow, parts: number, units: keyof typeof MM, aslant = false, asked?: PartAsk): FileNote {
-  if (order) return orderNote(text, order, sheet, items, parts, units, asked);
+  if (order) return orderNote(text, order, sheet, parts, units);
   if (!text) return { notes: [how === 'section' ? '단면이 지나는 보이는 부품이 없습니다. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오.' : '이 방향에서 그릴 선이 없어 저장하지 않았습니다.'] };
   const unit = unitTail(units);
   // 맞춘 곡선이 있으면 크기는 그 차이보다 잔 자리를 보이지 않는다
@@ -191,36 +200,34 @@ export function projectNote({ text, size, lines, notes, circles, across, joins, 
       ...(bent.n ? [`곡선 ${fmtCount(bent.n)}개는 식을 읽지 못했거나 스플라인으로 맞추지 못해 꺾은선으로 적었습니다(곡선과의 차이 약 ${short(bent.sag, 2)}${unit}).`] : []),
       ...(cut?.open ? [`윤곽 ${fmtCount(cut.open)}개는 닫히지 않습니다. 파일의 면이 그 자리에서 이어져 있지 않습니다.`] : []),
       ...(cut ? gapNote(cut.gap, units) : []),
-      ...(sheet?.coded ? ['파일 이름의 글자를 브라우저가 그리지 못해, 표제란에는 유니코드 번호로 적었습니다.'] : []),
-      ...(units === 'unknown' ? [sheet ? '단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.' : NO_UNIT] : []),
+      ...(sheet?.coded ? [CODED] : []),
+      ...(units === 'unknown' ? [sheet ? NO_UNIT_SHEET : NO_UNIT] : []),
     ],
   };
 }
 
-/** 조립 차례의 알림(584차) */
-function orderNote(text: string | null, { steps, groups, hung, alone, turned, unseen }: NonNullable<ProjectDone['order']>, sheet: ProjectDone['sheet'], items: ProjectDone['items'], parts: number, units: keyof typeof MM, asked?: PartAsk): FileNote {
+/** 조립 차례의 알림(584차). 585차: 쪽마다 적은 것(하위 조립의 글자 · 다른 쪽에서 본 그림 · 표의 *)은 되풀이하지 않는다 — 휴대폰에서 알림이 화면의 위 반을 덮었다 */
+function orderNote(text: string | null, { steps, hung, alone }: NonNullable<ProjectDone['order']>, sheet: ProjectDone['sheet'], parts: number, units: keyof typeof MM): FileNote {
   if (!text || !sheet) return { notes: ['끼우는 차례를 정할 수 있는 부품이 없어 저장하지 않았습니다. 부품이 하나뿐이거나, 서로 닿지 않거나, 서로 물려 곧게 뺄 수 없습니다.'] };
-  const own = PAPERS.find((p) => p.key === sheet.paper)!;
+  const lost = hung + alone;
   return {
     text,
     tail: '-assembly-steps.pdf',
     type: 'application/pdf',
     notes: [
-      `조립 차례를 PDF로 저장했습니다: 용지 ${own.name}(${own.w} × ${own.h} mm) · 단계 ${fmtCount(steps)}개 · 모두 ${fmtCount(sheet.pages)}쪽 · 부품 ${fmtCount(parts)}개.`,
-      '파일에는 조립 차례가 없어 형상에서 셈한 한 가지 차례입니다. 앞에 놓은 부품에 걸리지 않고 곧게 끼울 수 있는 차례이지만, 실제 작업 차례와 다를 수 있습니다.',
-      ...(groups ? [`하위 조립 ${fmtCount(groups)}종은 짓는 쪽이 먼저 나오고, 다 지은 것을 통째로 끼웁니다. 그림과 표에는 A, B처럼 글자로 적었습니다.`] : []),
-      ...(hung ? [`서로 물려 곧게 뺄 수 없는 부품 ${fmtCount(hung)}개는 끼우는 차례를 알 수 없어, 함께 그리고 그 쪽에 그렇게 적었습니다.`] : []),
-      ...(alone ? [`다른 부품에 닿지 않는 부품 ${fmtCount(alone)}개는 끼우는 차례를 알 수 없어, 그 쪽에 그렇게 적었습니다.`] : []),
-      ...(turned ? [`지금 보는 방향에서 끼울 부품이 잘 보이지 않는 단계 ${fmtCount(turned)}개는 다른 쪽에서 본 그림입니다.`] : []),
-      ...(unseen ? [`어느 쪽에서도 보이지 않는 부품이 든 단계 ${fmtCount(unseen)}개는 표의 번호에 *를 붙였습니다.`] : []),
-      ...(items?.[1] ? [`다 끼운 그림에서 가려진 부품 ${fmtCount(items[1])}종은 부품표에 *를 붙였습니다. 끼우는 단계의 쪽에서 볼 수 있습니다.`] : []),
-      ...(asked ? itemNotes([0, 0], asked, sheet, false) : []),
+      `조립 차례를 PDF로 저장했습니다: 용지 ${PAPERS.find((p) => p.key === sheet.paper)!.name} · 단계 ${fmtCount(steps)}개 · 모두 ${fmtCount(sheet.pages)}쪽 · 부품 ${fmtCount(parts)}개.`,
+      '파일에 조립 차례가 없어 형상에서 셈했습니다. 실제 작업 차례와 다를 수 있습니다.',
+      ...(lost ? [`끼우는 차례를 알 수 없는 부품 ${fmtCount(lost)}개는 그 쪽에 적었습니다.`] : []),
       ...(sheet.asked ? [`고른 축척(${scaleText(sheet.asked)})으로는 용지에 다 들지 않아, 들어가는 축척(${scaleText(sheet.scale)})으로 저장했습니다.`] : []),
-      ...(sheet.coded ? ['파일 이름의 글자를 브라우저가 그리지 못해, 표제란에는 유니코드 번호로 적었습니다.'] : []),
-      ...(units === 'unknown' ? ['단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.'] : []),
+      ...(sheet.digit ? [digitNote(sheet.digit)] : []),
+      ...(sheet.coded ? [CODED] : []),
+      ...(units === 'unknown' ? [NO_UNIT_SHEET] : []),
     ],
   };
 }
+const digitNote = (h: number): string => `부품 종류가 많아 부품 번호의 글자 높이를 ${short(h, 2)} mm로 줄였습니다. 더 큰 용지를 고르면 커집니다.`;
+const CODED = '파일 이름의 글자를 브라우저가 그리지 못해, 표제란에는 유니코드 번호로 적었습니다.';
+const NO_UNIT_SHEET = '단위를 모르는 파일이라 파일의 1을 1 mm로 보고 축척을 맞췄습니다.';
 
 /** 그린 부품의 수: 몸체가 여럿인 부품도 하나(상태 막대 · 부품표와 같게 — 579차) */
 export const piecesOf = (products: readonly ProductNode[], meshes: readonly { id: string }[]): number => seatCount(products, meshes.map((m) => m.id));
@@ -237,7 +244,7 @@ function itemNotes([placed, unseen]: NonNullable<ProjectDone['items']>, { list, 
     ...(drawn !== pieces ? [`부품표의 개수는 그린 부품만 센 ${fmtCount(drawn)}개입니다. 부품표 CSV는 ${fmtCount(pieces)}개입니다.`] : []),
     ...(loose ? [`제품 구조에 이어지지 않은 형상 ${fmtCount(loose)}개는 부품표에 넣지 않았습니다.`] : []),
     ...(sheet?.later?.includes('parts') ? [`부품표는 그림 곁에 들 자리가 없어 다음 쪽에 적었습니다(모두 ${fmtCount(sheet.pages)}쪽).`] : []),
-    ...(sheet?.digit ? [`부품 종류가 많아 부품 번호의 글자 높이를 ${short(sheet.digit, 2)} mm로 줄였습니다. 더 큰 용지를 고르면 커집니다.`] : []),
+    ...(sheet?.digit ? [digitNote(sheet.digit)] : []),
   ];
 }
 
