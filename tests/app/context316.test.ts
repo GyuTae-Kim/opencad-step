@@ -51,6 +51,7 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
   'ctxmenu.ts': { focus: 1, value: 0, why: '겹친 것 고르기 목록 줄 초점 → 3D 미리 강조만(닫으면 되돌림)' },
   'cutlist.ts': { focus: 0, value: 2, why: '꺾는 자리 숫자 칸 change(Enter·떠남, 575차) → 그 단면의 꺾는 자리(칸 글과 받지 않은 까닭 글만 바뀜 — 다시 그리지 않음), 그리는 법 고르기 change(578차) → 그 단면이 온단면인지 반단면인지(목록을 다시 그려도 초점은 같은 줄의 같은 칸)' },
   'flatview.ts': { focus: 0, value: 1, why: '판금 전개도의 K 값 · 펼친 길이 · 공제값 칸 change(Enter·떠남, 588차) → 그림 · 크기 · 표의 다른 값(칸은 그대로 두어 초점을 지킴)' },
+  'fitsview.ts': { focus: 0, value: 2, why: '끼움 표의 한계 칸 셋 change(Enter·떠남, 591차) → 바로 아래 줄과 벗어난 수의 말, 「한계를 벗어난 것만 보기」 상자 → 바로 아래 줄(칸은 그대로 두어 초점을 지킴)' },
   'drawset.ts': { focus: 0, value: 2, why: '부품 도면 한 벌의 부품 상자 change(590차) → 그 부품을 그릴지와 아래 쪽수의 말, 찾기 칸 input → 바로 아래 목록(칸은 그대로)' },
   'stepview.ts': { focus: 0, value: 1, why: '조립 차례의 「할 일」 칸 change(Enter·떠남, 587차) → 그 단계에 적은 말(목록과 분해 막대의 글. 다시 그려도 초점은 옮겨 간 그 칸에)' },
   'dialog.ts': { focus: 0, value: 1, why: '고르기 칸 change → onChange(부르는 곳: 단위·소수 자리·곡면 품질(예고)·그림 저장 셋·재질)' },
@@ -90,7 +91,7 @@ describe('316차 맥락 바뀜 없이(정적 글)', () => {
       value += nv;
     }
     for (const f of Object.keys(SITES)) if (!files.includes(f)) bad.push(`표의 ${f}가 없음`);
-    expect([focus, value, bad], bad.join('\n')).toEqual([10, 27, []]);
+    expect([focus, value, bad], bad.join('\n')).toEqual([10, 29, []]);
   });
 
   it('(나)(마) 큰 바뀜 하나(곡면 품질 — 다시 삼각화)는 예고가 칸 설명(aria-describedby)이고 네 사전에 한국어 없이 옮겨진다 — 같은 자리 표시인 길이 단위 설명도', () => {

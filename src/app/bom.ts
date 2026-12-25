@@ -133,12 +133,12 @@ export function partAsk(d: Pick<StepDoc, 'products' | 'scene' | 'faces'>, shown:
  * 그릴 그물들의 부품. 이름이 같고 그물이 다른 부품은 부피까지 보아야 한 종류인지 알므로, 그런 것이 있으면 부피 적분이 끝나기를 기다린다(번호가 부품표 CSV와 같게).
  * wait는 까닭을 알리고 기다리는 길이고, 그사이 다른 문서를 열었으면 거짓 — 그때는 null
  */
-export async function partsFor(d: StepDoc, meshes: readonly { id: string }[], wait: (why: string) => Promise<boolean>): Promise<PartAsk | null> {
+export async function partsFor(d: StepDoc, meshes: readonly { id: string }[], wait: (why: string) => Promise<boolean>, why = '부피를 구하는 중입니다 — 끝나면 투영도를 저장합니다.'): Promise<PartAsk | null> {
   const ids = new Set(meshes.map((m) => m.id));
   const ask = (): PartAsk => partAsk(d, (id) => ids.has(id));
   const now = ask();
   if (!now.unsure || d.props.state !== 'running') return now;
-  return (await wait('부피를 구하는 중입니다 — 끝나면 투영도를 저장합니다.')) ? ask() : null;
+  return (await wait(why)) ? ask() : null;
 }
 
 /** 590차: 부품 도면 한 벌에 적을 부품 종류 하나(부품표 CSV의 줄 하나 — 번호 · 개수 · 재질 · 질량이 같다) */

@@ -144,6 +144,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     'dialog.ts': 'h2 1',
     // 557차: 구멍 표 묶음 제목
     'holesview.ts': 'h2 1',
+    // 591차: 끼움 표 묶음과 그 안의 갈래(축과 구멍 · 맞댄 구멍) 제목
+    'fitsview.ts': 'h2 1 · h3 1',
     'infoview.ts': 'h2 1',
     'panel.ts': 'h2 1',
     'panelview.ts': 'h2 1',

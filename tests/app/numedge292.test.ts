@@ -108,7 +108,7 @@ const SBAR = 'src/app/sectionbar.ts';
 
 /** 숫자 칸 자리(269차 표와 같다 — 칸 셋·막대 둘·거리 글 읽기): 새 숫자 칸이면 그 칸을 (가)~(마)로 보고 표에. 575차 꺾는 자리 칸: 받은 수는 앱이 쓰는 값의 꼴(fieldNum)로 다시 보이고, 넘친 수 · 이웃을 넘는 수는 받지 않는다 */
 const SITES: [name: string, re: RegExp, want: Record<string, number>][] = [
-  ["type: 'number'", /type: 'number'/g, { 'src/app/cutlist.ts': 1, 'src/app/flatview.ts': 1, [PROPS]: 1, [SBAR]: 1 }],
+  ["type: 'number'", /type: 'number'/g, { 'src/app/cutlist.ts': 1, 'src/app/fitsview.ts': 1, 'src/app/flatview.ts': 1, [PROPS]: 1, [SBAR]: 1 }],
   ["type: 'range'", /type: 'range'/g, { [APP]: 1, [SBAR]: 1 }],
   ["type: 'text'", /type: 'text'/g, { 'src/app/explodebar.ts': 1, 'src/app/stepview.ts': 1 }],
   ['parseTypedLengths(', /parseTypedLengths\(/g, { 'src/app/explodetool.ts': 1, 'src/app/explodetweak.ts': 1 }],

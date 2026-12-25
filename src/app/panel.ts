@@ -29,7 +29,8 @@ export type TreeKit = Partial<
     Pick<typeof import('./pmiview'), 'pmiView'> &
     Pick<typeof import('./infoview'), 'infoView'> &
     Pick<typeof import('./panelview'), 'layersView' | 'interferenceView' | 'footView'> &
-    Pick<typeof import('./holesview'), 'holesView'>
+    Pick<typeof import('./holesview'), 'holesView'> &
+    Pick<typeof import('./fitsview'), 'fitsView'>
 >;
 
 /**
@@ -337,6 +338,8 @@ export class Panel {
     this.tree?.list.update();
     this.groupList?.update();
     this.pmi?.lists.forEach((l) => l.update());
+    // 591차: 손가락 화면에서는 목록이 줄 높이를 재며 길어진다 — 그만큼 아래로 밀려 누른 줄이 화면 밖으로 나갔다
+    this.body.scrollTop = scroll;
     if (refocus) {
       const inp = this.body.querySelector<HTMLInputElement>('.tree-filter');
       if (inp) {
@@ -488,6 +491,9 @@ export class Panel {
     // 557차: 구멍 표 묶음과 도구 단추(holesview.ts)
     const holes = kit?.holesView?.(d, this.host, tools);
     if (holes) this.body.append(holes);
+    // 591차: 끼움 표 묶음과 도구 단추(fitsview.ts)
+    const fits = kit?.fitsView?.(d, this.host, tools);
+    if (fits) this.body.append(fits);
     // 간섭 검사 묶음(223차 — 나무 조각 panelview.ts interferenceView)
     this.interferenceEl = (d.interference && kit?.interferenceView?.(d, this.host)) || null;
     if (this.interferenceEl) this.body.append(this.interferenceEl);

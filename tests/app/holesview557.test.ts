@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addedTo } from '../../src/app/addedto';
 import { StepApp } from '../../src/app/app';
 import { bundleStep } from '../../src/app/bundle';
+import { findFits, type FitRequest } from '../../src/app/fits';
 import type { HoleRequest } from '../../src/app/holes';
 import { installLocalization } from '../../src/app/i18n';
 import { parseStepFile } from '../../src/app/job';
@@ -14,6 +15,7 @@ import { packSceneNormals } from '../../src/app/normals';
 import { readHoles } from '../../src/app/pitch';
 import { translate } from '../../site/i18n.mjs';
 import { asm, away, part } from '../asmText';
+import { bolt, Kit, plate, through } from '../fitcheck';
 import { drilled } from '../holeText';
 import { pts, revolve } from '../solids';
 import { cube, StepText } from '../stepText';
@@ -49,7 +51,10 @@ class FakeWorker {
     else if (m.type === 'bundle') setTimeout(() => void bundleStep(m.files!, undefined, m.add).then((result) => say({ id: m.id, type: 'bundle', result })), 0);
     else if (m.type === 'surfaces') setTimeout(() => say({ id: m.id, type: 'surfaces', data: null }), 0);
     else if (m.type === 'props') setTimeout(() => say({ id: m.id, type: 'props', results: [], done: 0, total: 0, finished: true, timedOut: 0, ms: 0 }), 0);
-    else if (m.type === 'holes') {
+    else if (m.type === 'fits') {
+      const { shapes, seats } = structuredClone(m) as unknown as FitRequest;
+      setTimeout(() => say({ id: m.id, type: 'fits', result: findFits(shapes, seats) }), 0);
+    } else if (m.type === 'holes') {
       const { shapes } = structuredClone(m) as unknown as HoleRequest;
       this.shapes = shapes.length;
       this.answer = () => say({ id: m.id, type: 'holes', holes: shapes.map(readHoles) });
@@ -327,6 +332,31 @@ describe('557차 실제 앱: 구멍 표', () => {
     await find();
     expect(hints().slice(0, 2)).toEqual(['보이는 바디에서 구멍을 찾지 못했습니다.', '보이는 바디 1개에서 셌습니다.']);
     expect(button('구멍 표 CSV로 저장', section())).toBeUndefined();
+  });
+
+  it('591차 끼움 표: 줄을 누르면 실제 앱에서 두 부품만 남고 줄과 초점이 그대로이며, 다시 누르면 다음 볼트로, 격리를 풀어도 표는 남는다', async () => {
+    const k = new Kit();
+    const b = k.part('볼트', bolt(4, 25, 6.5, 5));
+    k.add('판', plate([80, 40, 10], [-20, 0, through(4.5, 10)], [20, 0, through(4.5, 10)])).put(b, [-20, 0, -15]).put(b, [20, 0, -15]);
+    k.load();
+    await open(k.w.bytes());
+    button('끼움 표').click();
+    await settle();
+    const row = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('[data-pair^="끼움"]')!;
+    const ids = app.doc!.scene.meshes.map((m) => m.id);
+    const now = (): unknown[] => [[...(app.doc!.vis.isolated ?? [])], plain(row().closest('[role=listitem]')!.querySelector('.chip')!.textContent), row().classList.contains('sel'), document.activeElement === row()];
+    expect(now()).toEqual([[], '×2', false, false]);
+    row().focus();
+    row().click();
+    await settle();
+    expect(now()).toEqual([[ids[1], ids[0]], '1 / 2', true, true]);
+    row().click();
+    await settle();
+    expect([now(), plain(document.querySelector('.iso-bar')?.textContent)]).toEqual([[[ids[2], ids[0]], '2 / 2', true, true], expect.stringContaining('끼움 2 ↔ 1 · Ø8 / Ø9 · 어긋남 0')]);
+    app.unisolate();
+    app.clearSelection();
+    await settle();
+    expect(now()).toEqual([[], '2 / 2', false, true]);
   });
 
   it('워커가 멈추면 까닭을 말하고(메모리 · 받지 못한 조각), 다시 누르면 처음부터', async () => {

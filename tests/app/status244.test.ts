@@ -403,6 +403,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N25',
+    what: '끼움 표(591차) — 찾은 수는 say로, 벗어난 자리의 수는 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 한계는 role=alert. 줄은 한계 칸 바로 아래에 다시 그리고, 지금 자리 「2 / 4」는 누른 단추 옆 칩(고른 것은 아래 띠가 읽힌다)',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/fitsview.ts children']: 2, ['src/app/fitsview.ts role']: 3, ['src/app/fitsview.ts say']: 1, ['src/app/fitsview.ts text']: 3 },
+    proof: [
+      ['src/app/fitsview.ts', /const found = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/fitsview.ts', /if \(fresh\) host\.say\?\.\(say\);/],
+      ['src/app/fitsview.ts', /if \(set && told !== text\)/],
+    ],
+  },
+  {
     id: 'N24',
     what: '부품 도면 한 벌의 상자(590차) — 켠 부품의 수 · 쪽수는 상태 줄(role=status), 저장하지 못한 까닭은 role=alert, 나아간 만큼은 진행 막대(progress)가 읽힌다. 찾은 목록은 찾기 칸 바로 아래에 그린다. 끝나면 상자를 닫고 알림(L1)',
     kind: '안내',
@@ -561,7 +573,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
   // 566차: 앞 판과 견주기(L11 — role 2·text 2, N18 — children 2) 88 → 94·표 36 → 38
   // 582차: 떼는 차례를 찾는 동안과 그 끝(L2 say 1 · N7 text 2 · children 1) 101 → 105
   // 587차: 조립 차례의 목록(N21 — children 1 · role 2 · text 1)과 분해 막대의 단계 글(N7 — text 1 · children 1) 105 → 111·표 40 → 41
-  it('src의 상태 글 쓰는 꼴 여섯 132자리가 파일·꼴마다 표 44줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 23', () => {
+  it('src의 상태 글 쓰는 꼴 여섯 141자리가 파일·꼴마다 표 45줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — 알리는 칸 15·같은 글을 다른 칸이 5·둔 것 1·셈 밖 24', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC)
       for (const [p, re] of Object.entries(PATS)) {
@@ -572,7 +584,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = (rs: Row[]): number => rs.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum(ROWS)]).toEqual([44, 132]);
+    expect([ROWS.length, sum(ROWS)]).toEqual([45, 141]);
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none'), by('out').length]).toEqual([
       ['L1'],
@@ -581,7 +593,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3', 'N16'],
       ['N7'],
-      23,
+      24,
     ]);
     expect(ROWS.filter((r) => r.fix).map((r) => [r.id, r.fix])).toEqual([
       ['L6', 'F3'],

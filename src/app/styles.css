@@ -1900,6 +1900,33 @@ table.grid td.mono {
   overflow-wrap: anywhere;
 }
 
+/* 591차: 끼움 표 — 한계 칸 셋(좁으면 둘씩 · 하나씩), 갈래 제목, 한계를 벗어난 줄(왼쪽 굵은 선과 까닭 글) */
+.fit-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  align-items: end;
+  gap: 6px 8px;
+  margin: 6px 0;
+}
+.fit-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.fit-kind {
+  margin: 10px 0 2px;
+  font-size: 12px;
+}
+.fit-off {
+  padding-left: 7px;
+  border-left: 3px solid var(--danger);
+}
+.fit-why {
+  color: var(--danger);
+}
+
 /* 제품 나무 이름 거르기·줄 수 제한 */
 .tree-search {
   display: flex;

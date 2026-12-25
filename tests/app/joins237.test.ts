@@ -346,6 +346,19 @@ const JOINS: Record<string, number> = {
   "app/drawset.ts join ', '": 1,
   "app/drawset.ts piece ' · '": 3,
   "app/drawset.ts tmpl ' / '": 1,
+  // 591차: 끼움 표 — 줄 밑 치수 조각과 까닭의 사이, 두 부품 사이의 화살표, 한계 칸의 단위, 찾는 수 「3 / 12」 · 지금 자리 「2 / 4」 · 두 지름 「Ø8 / Ø9」(수), 고른 것의 이름(통째 글이 사전 열쇠)
+  "app/fitsview.ts piece ' · '": 2,
+  "app/fitsview.ts piece ' → '": 1,
+  "app/fitsview.ts tmpl ' ('": 1,
+  "app/fitsview.ts tmpl ' / '": 4,
+  "app/fitsview.ts tmpl ' · '": 1,
+  // 591차: 그 PDF(조각마다 옮긴 뒤 잇는다)와 CSV 머리의 단위, 부품 이름과 제품 번호 「이름 (번호)」(파일 글)
+  "app/fitspaper.ts join ' · '": 2,
+  "app/fitspaper.ts tmpl ' ('": 1,
+  "app/fitspaper.ts tmpl ' · '": 1,
+  "app/fitspaper.ts tmpl ' — '": 2,
+  "app/fitspaper.ts tmpl ': '": 1,
+  "app/fittable.ts tmpl ' ('": 5,
   "app/setjob.ts join ' · '": 2,
   "app/setjob.ts join ', '": 1,
   "app/setjob.ts tmpl ' ('": 2,
@@ -414,11 +427,11 @@ describe('237차: 코드가 이어 붙이는 문장부호 자리(원문 셈)', (
   // 558차: 고른 면들의 값(piece 3) 146 → 149
   // 559차: 측정 기록의 두 면 사이 값과 단면 윤곽 DXF의 설명 줄(tmpl 2) 149 → 151
   // 560차: 단면 성질(piece 1·join 1·tmpl 7)과 구멍 자리 CSV(tmpl 1) 151 → 161. 562차: 투영도 DXF의 설명 줄(tmpl 3) 161 → 164. 564차: 투영도의 구멍 표(tmpl 2) 164 → 166. 565차: PDF의 글 명령(tmpl 1) 166 → 167. 566차: 앞 판과 견주기(piece 1·join 3·tmpl 6) 167 → 177. 567차: 달라진 면의 CSV 비고(join 1 — 조각마다 옮긴 뒤 잇는다)와 앞뒤 값 「8 → 9 mm」(tmpl 1 — 수뿐) 177 → 179. 568차: 달라진 치수 · 색 · 속성(piece 3·join 5·tmpl 2) 179 → 189. 570차: 차이 보고서(piece 4·join 5·tmpl 4) 189 → 202. 571차: 피치원(tmpl 3) 202 → 205. 572차: 줄 · 격자(tmpl 2) 205 → 207. 574차: 단면 이름과 평면의 방향(join 3) 207 → 210. 575차: 꺾는 자리와 이은 평면들의 자리(join 2) · 꺾는 자리 칸의 이름표(tmpl 1) 210 → 213. 579차: 도면의 부품표(tmpl 1) 213 → 214. 584차: 조립 차례 PDF에 적는 영어 말(join 2·tmpl 3) 214 → 219. 585차: 그 말을 사전에서 옮긴 틀로(tmpl −3) 219 → 216
-  it('src의 이어 붙이는 자리가 감사 표와 같다 — 250자리(piece 48·join 63·tmpl 139), 새 자리는 판정과 함께 표에', () => {
+  it('src의 이어 붙이는 자리가 감사 표와 같다 — 271자리(piece 51·join 65·tmpl 155), 새 자리는 판정과 함께 표에', () => {
     const got = joinCounts(SRC);
     expect(got).toEqual(JOINS);
     const sum = (kind: string) => Object.entries(got).filter(([k]) => k.includes(` ${kind} '`)).reduce((a, [, v]) => a + v, 0);
-    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([48, 63, 139]);
+    expect([sum('piece'), sum('join'), sum('tmpl')]).toEqual([51, 65, 155]);
   });
 
   it('코드 쌍점 조각은 0이고(중국어 쌍점은 모든 묶음 「：」), 쉼표·괄호 조각은 고르지 않은 해석기 경고 까닭 목록뿐', () => {
