@@ -7,6 +7,7 @@ import type { FlatHost } from './flatview';
 import { fmtCount } from './format';
 import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
+import type { StepHost } from './stepsave';
 
 export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: number; sliced: boolean; apart: boolean }, go: (how: Exclude<DrawHow, 'steps'>) => void, again: (focus: number) => void, list: () => void): MenuItem[] {
   const flip = (key: 'notes' | 'holes' | 'parts', i: number) => (): void => {
@@ -36,3 +37,13 @@ export async function showFlat(app: FlatApp): Promise<void> {
 }
 /** 내보내기 메뉴의 항목(긴 말풍선 글을 첫 화면 JS에 두지 않는다) */
 export const flatItem = (app: FlatApp): MenuItem => ({ label: '판금 전개도…', title: '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 펼칩니다.', run: () => void showFlat(app) });
+
+/** 고른 부품의 STEP 저장을 여는 앱(589차) */
+type SaveApp = StepHost & Pick<FlatApp, 'fail'>;
+/** 589차: 고른 부품을 STEP으로 저장하는 대화 상자(stepsave.ts)를 받아 연다 */
+export async function showStepSave(app: SaveApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));
+  if (m && d && app.doc === d) m.openStepSave(app, d);
+}
+export const stepItem = (app: SaveApp, on: boolean): MenuItem => ({ label: 'STEP — 고른 것…', title: '고른 부품이나 하위 조립만 담은 STEP 파일을 만듭니다. 원본의 형상을 그대로 옮겨 다른 CAD에서도 곡면으로 열립니다.', disabled: !on, run: () => void showStepSave(app) });

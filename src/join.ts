@@ -362,14 +362,14 @@ interface Part {
 }
 
 /** 색인된 파일 여럿을 하나처럼 보이는 문서(번호는 파일마다 base만큼 옮긴 것) */
-class JoinedFile extends StepFile {
+export class JoinedFile extends StepFile {
   private lists = new Map<string, number[]>();
   private all: Uint32Array | null = null;
   /** 바로 앞에 본 파일 */
   private at = 0;
 
   constructor(
-    private readonly list: readonly Part[],
+    readonly list: readonly Part[],
     joined: Joined,
   ) {
     super(new Uint8Array(0));

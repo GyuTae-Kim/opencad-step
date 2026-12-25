@@ -13,6 +13,7 @@ import { bodyTitle, productAt, productKeyOf, selectionItemIds, type StepDoc } fr
 import { h, icon } from './dom';
 import { type FileNote, NO_UNIT } from './facedxf';
 import { safeFileName } from './filename';
+import { bendDims, type Digits } from './flatdims';
 import { flatDxf, type FlatPage, flatPdf, layFlat, sheetShape } from './flatpaper';
 import { fmtCount } from './format';
 import { isolateText } from './ftext';
@@ -334,6 +335,9 @@ const LAYERS = '바깥 윤곽은 OUTLINE, 구멍은 HOLES, 굽힘선은 BEND_UP(
 const howLong = (l: readonly Laid[], f: Fmt): string => (l.some((x) => x.own.size) ? `펼칠 때 쓴 K 값: ${f.num(memory.k, 4)}. 길이를 직접 넣은 굽힘은 그 길이를 썼습니다.` : `펼칠 때 쓴 K 값: ${f.num(memory.k, 4)}.`);
 const lapNote = (n: number): string[] => (n ? [`펼치면 서로 겹치는 부품 ${fmtCount(n)}개는 뺐습니다.`] : []);
 
+/** 종이에 자리를 적지 못한 비스듬한 굽힘선(flatdims.ts) */
+const lostNote = (n: number): string => `비스듬한 굽힘선 ${fmtCount(n)}개는 나란한 변이 없거나 적을 자리가 없어 치수를 넣지 못했습니다. DXF로 저장하면 잴 수 있습니다.`;
+
 /** 펼칠 수 있는 것과, 겹쳐서 뺀 수 */
 function laidOut(d: StepDoc, parts: readonly Part[]): { list: (Laid & { flat: FlatSheet })[]; lost: number } {
   const all = parts.map((p) => lay(d, p)!);
@@ -373,6 +377,9 @@ async function savePdf(host: FlatHost, d: StepDoc, parts: readonly Part[]): Prom
   // 종이의 길이는 표제란의 단위(파일의 것)로
   const f = new Fmt(d.scene.units, { ...DEFAULT_DISPLAY, unit: 'file', decimals: host.fmt.decimals }, host.fmt.locale, d.scene.bounds);
   const unit = f.unit ? ` (${f.unit})` : '';
+  // 이어진 치수는 적는 자리까지 반올림한 정수로 더하고 뺀다: 합이 전체 치수의 글과 꼭 같다
+  const ten = 10 ** f.places;
+  const digits: Digits = { whole: (v) => Math.round(Number((v * f.factor).toFixed(f.places)) * ten), text: (n) => f.num(n / ten, f.places) };
   let pen: ReturnType<typeof inker> | null = null;
   try {
     pen = inker();
@@ -386,6 +393,8 @@ async function savePdf(host: FlatHost, d: StepDoc, parts: readonly Part[]): Prom
     title: `${tr('판금 전개도')} — ${plainName({ ...x.part, name: tr(x.part.name) })}${times(x.part)}`,
     facts: [`${tr('두께')} ${f.len(x.plan.t)}`, `${tr('펼친 크기')} ${f.lenNum(x.flat.size[0])} × ${f.len(x.flat.size[1])}`, `K ${f.num(memory.k, 4)}`].join(' · '),
     size: [f.len(x.flat.size[0]), f.len(x.flat.size[1])],
+    dims: bendDims(x.flat, x.plan.near, digits),
+    lost: (n) => tr(lostNote(n)),
     head: [tr('굽힘 번호'), tr('개수'), tr('방향과 각'), `${tr('안쪽 반지름')}${unit}`, `${tr('펼친 길이')}${unit}`, `${tr('공제값')}${unit}`],
     rows: x.kinds.map((q, i) => {
       const b = x.plan.bends[q.list[0]!]!;
@@ -403,6 +412,7 @@ async function savePdf(host: FlatHost, d: StepDoc, parts: readonly Part[]): Prom
     notes: [
       list.length > 1 ? `전개도 ${fmtCount(list.length)}개를 PDF로 저장했습니다: 모두 ${fmtCount(done.pages)}쪽. 축척은 쪽마다 적었습니다.` : `전개도를 PDF로 저장했습니다: 용지 ${paper.name} · 축척 ${scaleText(scale)}.`,
       howLong(list, host.fmt),
+      ...(done.lost ? [lostNote(done.lost)] : []),
       ...lapNote(lost),
     ],
   });

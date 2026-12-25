@@ -632,7 +632,7 @@ export class StepFile {
   }
 
   /** i부터 문자열·주석 밖의 ;를 찾는다(없으면 파일 끝) */
-  private scanToSemicolon(i: number): number {
+  scanToSemicolon(i: number): number {
     const b = this.bytes;
     const len = b.length;
     while (i < len) {
@@ -750,6 +750,11 @@ export class StepFile {
         i++;
         continue;
       }
+      // 589차: 부분 사이에 낀 주석의 글자를 이름으로 읽지 않는다
+      if (c === C_SLASH && b[i + 1] === C_STAR) {
+        i = this.skipComment(i);
+        continue;
+      }
       if (c === C_LP) depth++;
       else if (c === C_RP) depth--;
       else if (depth === 0 && isKeyChar(c) && !isDigit(c)) {
@@ -786,6 +791,11 @@ export class StepFile {
     if (q < 0 || this.types[q] !== COMPLEX) return undefined;
     this.typeIndex();
     return this.complexParts!.get(id);
+  }
+
+  /** 589차: 파일 순서 q째 인스턴스의 「=」 뒤부터 「;」 앞까지의 바이트 자리(고른 부품만 담을 때 글을 그대로 옮긴다 — extract.ts) */
+  span(q: number): [start: number, end: number] {
+    return [this.starts[q]!, this.ends[q]!];
   }
 
   /** 모든 인스턴스 번호(파일 순서) */
@@ -1015,7 +1025,7 @@ export class StepFile {
   }
 }
 
-function latin1(b: Uint8Array, s: number, e: number): string {
+export function latin1(b: Uint8Array, s: number, e: number): string {
   if (e - s < 64) {
     let r = '';
     for (let i = s; i < e; i++) r += String.fromCharCode(b[i]!);

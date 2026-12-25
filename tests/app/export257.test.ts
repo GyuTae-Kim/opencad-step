@@ -101,6 +101,9 @@ const SITES: Record<string, number[]> = {
   [RECENT]: [0, 0, 0, 0, 0, 0, 2, 0],
   // 566차: 지금 문서를 다시 읽은 바이트를 견주기 워커에 넘기는 Blob(내보내기가 아니다)
   'src/app/compareview.ts': [0, 0, 0, 0, 0, 0, 1, 0],
+  // 589차: 고른 부품의 STEP — 워커가 만든 파일(한 파일로 · 하나만 골랐을 때)과, 원본을 다시 읽은 바이트를 워커에 넘기는 Blob. 건네기는 saveDxf(app.ts)가 한다
+  'src/app/stepjob.ts': [0, 0, 0, 0, 0, 0, 2, 0],
+  'src/app/stepsave.ts': [0, 0, 0, 0, 0, 0, 1, 0],
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 결과 Blob(make.ts — 워커가 준 STL·OBJ 바이트), 내려받기·ZIP 저장(tool.ts — 임시 주소 만들고 거둠·trackExport 하나: 파일 하나·ZIP이 함께 쓰는 track — 556차, 통계에 갈래가 없는 GLB는 남기지 않는다),
   // ZIP 쓰기(zip.ts — deflate에 넘길 Blob·조각을 묶은 ZIP Blob)
   'src/convert/make.ts': [0, 0, 0, 0, 0, 0, 1, 0],

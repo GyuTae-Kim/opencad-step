@@ -65,6 +65,9 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['flatview.ts', "fail('message' in ev ? (ev.message ? failReason(ev.message) : gone)", '보임', '판금 전개도의 대화 상자 — 워커 멈춤 · 받지 못함'],
   ['flatview.ts', 'fail(failReason(errorText(e)));', '보임', '판금 전개도의 대화 상자 — 요청 복제 실패'],
   ['flatview.ts', '파일로 내보내지 못했습니다: ${failReason(errorText(e))}', '보임', '판금 전개도를 저장하지 못한 알림'],
+  ['stepsave.ts', 'fail(m.message ? failReason(m.message) : gone)', '보임', '고른 부품의 STEP 저장 상자 — 워커 안 오류(589차)'],
+  ['stepsave.ts', "fail('message' in ev ? (ev.message ? failReason(ev.message) : gone)", '보임', '고른 부품의 STEP 저장 상자 — 워커 멈춤 · 받지 못함'],
+  ['stepsave.ts', 'fail(failReason(errorText(e)))', '보임', '고른 부품의 STEP 저장 상자 — 원본을 읽지 못함 · 요청 복제 실패'],
   ['holesview.ts', 'finish({ error: m.message ? failReason(m.message) : gone })', '보임', '구멍 표 묶음의 오류 줄 — 워커 안 오류(557차)'],
   ['holesview.ts', "'message' in ev ? (ev.message ? failReason(ev.message) : gone)", '보임', '구멍 표 묶음의 오류 줄 — 워커 멈춤 · 받지 못함'],
   ['holesview.ts', 'finish({ error: failReason(errorText(e)) })', '보임', '구멍 표 묶음의 오류 줄 — 요청 복제 실패'],
@@ -97,7 +100,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
 ];
 
 describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
-  it('src/app의 오류 값 잇는 줄 50(15파일 — 보임 43·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
+  it('src/app의 오류 값 잇는 줄 53(16파일 — 보임 46·값 만들기 5·셈 밖 2 — 356차 errorText 두 줄이 한 줄)이 표와 같다 — 새 자리는 판정과 함께 표에', () => {
     const dir = join(ROOT, 'src/app');
     const bad: string[] = [];
     const used = new Map<number, number>();
@@ -118,7 +121,7 @@ describe('336차 1부 소스 글: 오류 값 잇는 줄 표', () => {
     }
     SITES.forEach(([file, snip], k) => used.get(k) !== 1 && bad.push(`표 줄 ${file} 「${snip}」이 ${used.get(k) ?? 0}줄에 걸림(1이어야)`));
     const kinds = (k: Kind): number => SITES.filter((s) => s[2] === k).length;
-    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([50, 15, 43, 5, 2]);
+    expect([lines, files.size, kinds('보임'), kinds('값'), kinds('셈 밖')]).toEqual([53, 16, 46, 5, 2]);
     none(bad);
   });
 });

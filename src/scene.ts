@@ -1067,6 +1067,8 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
     // 555차: 이 자리에 선 부품 파일의 제품(그 파일의 PMI · 저장된 보기가 여기에 놓인다)
     for (let b = f.joined?.stands.get(pd)?.pd; b && !pdWorld.has(b); b = f.joined!.stands.get(b)?.pd) pdWorld.set(b, matrix);
     if (!isIdentity(matrix) && !node.matrix) node.matrix = Array.from(matrix);
+    // 589차: 사상 항목으로 놓은 쓰임은 이 자리에서 새로 센다 — 전에는 그런 하위 조립을 두 번 놓으면 둘째 자리의 부품이 나무와 부품 수에서 빠지고 형상은 하위 조립에 붙었다
+    for (const use of children.get(pd) ?? []) consumedNauo.delete(use.nauo);
     const reps = repsOfPd(pd);
     for (const r of reps) visitRep(r, matrix, node, pd, depth, color);
     // 조립의 표현을 모두 숨겼으면 그 아래 부품도
