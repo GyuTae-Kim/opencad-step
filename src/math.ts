@@ -90,6 +90,14 @@ export function framePoint(f: Frame, a: number, b: number, c: number): V3 {
   ];
 }
 
+/** framePoint를 out[i…i+2]에 */
+export function framePointAt(f: Frame, a: number, b: number, c: number, out: Float64Array, i: number): void {
+  const { o, x, y, z } = f;
+  out[i] = o[0] + x[0] * a + y[0] * b + z[0] * c;
+  out[i + 1] = o[1] + x[1] * a + y[1] * b + z[1] * c;
+  out[i + 2] = o[2] + x[2] * a + y[2] * b + z[2] * c;
+}
+
 /** 4×4 열 우선 행렬 */
 export type M4 = Float64Array;
 

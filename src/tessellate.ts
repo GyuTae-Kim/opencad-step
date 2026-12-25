@@ -15,7 +15,7 @@
 import { deviation, refine as lawson } from 'earcut';
 import type { Tol } from './curves';
 import { cutEars } from './manyholes';
-import { cross, dist, dot, len, normalize, scale, sub, type V3 } from './math';
+import { cross, dist, dot, hypot3, len, normalize, scale, sub, type V3 } from './math';
 import { ConeSurface, CylinderSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 
 /** 면 하나의 삼각형 그물(정점은 면마다 따로) */
@@ -725,47 +725,109 @@ class FaceDomain {
   }
 }
 
-/** 삼각화 결과를 다듬는 데 쓰는 정점 저장소 */
+const onFolds = (x: number, folds: readonly number[]): boolean => folds.some((k) => Math.abs(x - k) <= 1e-9 * (1 + Math.abs(k)));
+
+/** 삼각화 결과를 다듬는 데 쓰는 정점 저장소. 583차: 자라는 형식 배열이고(앞의 n개만 뜻이 있다) 면마다 다시 쓴다(takeVerts) */
 class Verts {
-  u: number[] = [];
-  v: number[] = [];
-  xy: number[] = [];
-  p: number[] = [];
-  n: number[] = [];
+  n = 0;
+  u = new Float64Array(64);
+  v = new Float64Array(64);
+  xy = new Float64Array(128);
+  p = new Float64Array(192);
+  nrm = new Float64Array(192);
+  /** 꺾임 선 위 정점(1) — 곡면에 꺾임 선이 있을 때만 적는다 */
+  private fold = new Uint8Array(64);
+  /** 곡면에 꺾임 선(foldsU · foldsV)이 있다 */
+  folded = false;
   constructor(
-    readonly s: Surface,
-    readonly su: number,
-    readonly sv: number,
+    public s: Surface,
+    public su: number,
+    public sv: number,
   ) {
+    this.start(s, su, sv);
+  }
+  /** 비우고 새 다각형을 시작한다 */
+  start(s: Surface, su: number, sv: number): void {
+    this.n = 0;
+    this.s = s;
+    this.su = su;
+    this.sv = sv;
     this.folded = s.foldsU.length > 0 || s.foldsV.length > 0;
   }
-  /** 곡면에 꺾임 선(foldsU · foldsV)이 있다 */
-  readonly folded: boolean;
   onFold(i: number): boolean {
-    const on = (x: number, folds: readonly number[]) => folds.some((k) => Math.abs(x - k) <= 1e-9 * (1 + Math.abs(k)));
-    return this.folded && (on(this.u[i]!, this.s.foldsU) || on(this.v[i]!, this.s.foldsV));
+    return this.folded && this.fold[i] === 1;
   }
   /** 정점 i의 법선 — 꺾임 선 위 정점은 두 쪽 법선이 다르니 매개변수 (u, v) 쪽 것 */
   toward(i: number, u: number, v: number): V3 {
     if (!this.onFold(i)) return this.N(i);
     return this.s.normal(this.u[i]! + (u - this.u[i]!) * 1e-6, this.v[i]! + (v - this.v[i]!) * 1e-6);
   }
-  add(u: number, v: number, p: V3, nrm?: V3): number {
-    const i = this.u.length;
-    this.u.push(u);
-    this.v.push(v);
-    this.xy.push(u * this.su, v * this.sv);
-    this.p.push(p[0], p[1], p[2]);
-    const nn = nrm ?? this.s.normal(u, v);
-    this.n.push(nn[0], nn[1], nn[2]);
+  /** 정점을 넣는다: 3D 점은 부르는 쪽이 p의 그 자리에 적는다 */
+  private push(u: number, v: number): number {
+    const i = this.n++;
+    if (i === this.u.length) this.grow();
+    this.u[i] = u;
+    this.v[i] = v;
+    this.xy[i * 2] = u * this.su;
+    this.xy[i * 2 + 1] = v * this.sv;
+    if (this.folded) this.fold[i] = onFolds(u, this.s.foldsU) || onFolds(v, this.s.foldsV) ? 1 : 0;
+    this.s.normalAt(u, v, this.nrm, i * 3);
+    return i;
+  }
+  private grow(): void {
+    const wide = (a: Float64Array) => {
+      const b = new Float64Array(a.length * 2);
+      b.set(a);
+      return b;
+    };
+    this.v = wide(this.v);
+    this.xy = wide(this.xy);
+    this.p = wide(this.p);
+    this.nrm = wide(this.nrm);
+    const f = new Uint8Array(this.fold.length * 2);
+    f.set(this.fold);
+    this.fold = f;
+    // 크기를 재는 배열은 맨 나중에(Halves.size와 같은 까닭)
+    this.u = wide(this.u);
+  }
+  add(u: number, v: number, p: V3): number {
+    const i = this.push(u, v);
+    this.p[i * 3] = p[0];
+    this.p[i * 3 + 1] = p[1];
+    this.p[i * 3 + 2] = p[2];
+    return i;
+  }
+  /** 3D 점이 from[k…k+2]인 정점을 넣는다 */
+  addAt(u: number, v: number, from: Float64Array, k: number): number {
+    const i = this.push(u, v);
+    this.p[i * 3] = from[k]!;
+    this.p[i * 3 + 1] = from[k + 1]!;
+    this.p[i * 3 + 2] = from[k + 2]!;
+    return i;
+  }
+  /** 곡면 위 점(u, v)을 넣는다 */
+  addOn(u: number, v: number): number {
+    const i = this.push(u, v);
+    this.s.pointAt(u, v, this.p, i * 3);
     return i;
   }
   P(i: number): V3 {
     return [this.p[i * 3]!, this.p[i * 3 + 1]!, this.p[i * 3 + 2]!];
   }
   N(i: number): V3 {
-    return [this.n[i * 3]!, this.n[i * 3 + 1]!, this.n[i * 3 + 2]!];
+    return [this.nrm[i * 3]!, this.nrm[i * 3 + 1]!, this.nrm[i * 3 + 2]!];
   }
+}
+
+/** 다시 쓰는 정점 저장소와 지금 다각형이 가져간 수(극점 둘레를 따로 나누는 면은 둘을 함께 쓴다) */
+let VERTS: Verts[] = [];
+let vertsTaken = 0;
+/** 이보다 큰 저장소(정점 수)는 면을 마치면 버린다 */
+const VERTS_KEEP = 1 << 16;
+function takeVerts(s: Surface, su: number, sv: number): Verts {
+  const vs = VERTS[vertsTaken];
+  if (vs) vs.start(s, su, sv);
+  return (VERTS[vertsTaken++] = vs ?? new Verts(s, su, sv));
 }
 
 const KEY = 67108864; // 2^26
@@ -775,12 +837,26 @@ const KEY = 67108864; // 2^26
  * 120°보다 크게 꺾인 선에 변을 댄 삼각형이 반대쪽 법선 둘에 눌려 접힌 것으로 읽혀, 꺾임 선을 따라 끝없이 나뉘었다
  */
 function foldDot(vs: Verts, a: number, b: number, c: number): number {
-  const p = vs.P(a);
-  const n = cross(sub(vs.P(b), p), sub(vs.P(c), p));
-  const u = (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3;
-  const v = (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3;
-  const [na, nb, nc] = [vs.toward(a, u, v), vs.toward(b, u, v), vs.toward(c, u, v)];
-  return dot(n, [na[0] + nb[0] + nc[0], na[1] + nb[1] + nc[1], na[2] + nb[2] + nc[2]]);
+  const { p, nrm } = vs;
+  const px = p[a * 3]!;
+  const py = p[a * 3 + 1]!;
+  const pz = p[a * 3 + 2]!;
+  const ax = p[b * 3]! - px;
+  const ay = p[b * 3 + 1]! - py;
+  const az = p[b * 3 + 2]! - pz;
+  const bx = p[c * 3]! - px;
+  const by = p[c * 3 + 1]! - py;
+  const bz = p[c * 3 + 2]! - pz;
+  const x = ay * bz - az * by;
+  const y = az * bx - ax * bz;
+  const z = ax * by - ay * bx;
+  if (vs.onFold(a) || vs.onFold(b) || vs.onFold(c)) {
+    const u = (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3;
+    const v = (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3;
+    const [na, nb, nc] = [vs.toward(a, u, v), vs.toward(b, u, v), vs.toward(c, u, v)];
+    return x * (na[0] + nb[0] + nc[0]) + y * (na[1] + nb[1] + nc[1]) + z * (na[2] + nb[2] + nc[2]);
+  }
+  return x * (nrm[a * 3]! + nrm[b * 3]! + nrm[c * 3]!) + y * (nrm[a * 3 + 1]! + nrm[b * 3 + 1]! + nrm[c * 3 + 1]!) + z * (nrm[a * 3 + 2]! + nrm[b * 3 + 2]! + nrm[c * 3 + 2]!);
 }
 
 /**
@@ -847,26 +923,365 @@ export class EdgeHash {
   }
 }
 
+/** Halves.seen의 표시 */
+export const CALM = 1;
+const LEGAL = 2;
+const MADE = 4;
+
+/** 같은 삼각형의 다음 · 앞 반모서리 */
+const after = (e: number): number => (e % 3 === 2 ? e - 2 : e + 1);
+const before = (e: number): number => (e % 3 === 0 ? e + 2 : e - 1);
+
 /**
- * 곡면 오차·법선 각·매개변수 간격으로 안쪽 모서리를 나누는 되풀이.
+ * 583차: 다듬는 동안의 그물. 반모서리 e = 3t + k는 삼각형 t의 k번째 정점에서 다음 정점으로 가는 변이다. 앞 번의 짝과 판정을 이어 쓰므로 되풀이마다 모서리 표를
+ * 처음부터 만들지 않는다. 면마다 새로 만들지 않고 다시 쓴다(앞의 n개만 뜻이 있다)
+ */
+export class Halves {
+  /** 반모서리 수(삼각형 × 3) */
+  n = 0;
+  /** 반모서리마다 시작 정점 */
+  tri = new Int32Array(0);
+  /** 맞은편 반모서리. 삼각형 둘이 쓰는 모서리만, 아니면 −1 */
+  twin = new Int32Array(0);
+  /**
+   * 앞서 본 답을 잇는 표시: CALM = 나누지 않아도 되는 모서리(두 반모서리에 함께), LEGAL = 이 반모서리에서 보아 뒤집지 않아도 되는 모서리.
+   * 정점은 한번 넣으면 바뀌지 않으므로 앞은 두 끝 정점이, 뒤는 두 쪽 삼각형이 그대로면 답도 같다. MADE는 legalize가 도는 동안 뒤집어 만든 모서리
+   */
+  seen = new Uint8Array(0);
+  /** 그대로 두어도 되는 삼각형으로 본 것(1) — 세 정점이 그대로일 때만 이어 쓴다 */
+  fine = new Uint8Array(0);
+  /** 나누는 모서리의 가운데 정점(없으면 −1)과, 나눈 뒤 앞쪽 · 뒤쪽 토막이 간 반모서리 */
+  mid = new Int32Array(0);
+  head = new Int32Array(0);
+  tail = new Int32Array(0);
+
+  size(n: number): void {
+    this.n = n;
+    if (n <= this.tri.length) return;
+    const m = Math.max(384, Math.ceil((n * 1.5) / 3) * 3);
+    this.twin = new Int32Array(m);
+    this.seen = new Uint8Array(m);
+    this.fine = new Uint8Array(m / 3);
+    this.mid = new Int32Array(m);
+    this.head = new Int32Array(m);
+    this.tail = new Int32Array(m);
+    // 크기를 재는 배열은 맨 나중에: 메모리를 잡지 못해 멈춘 뒤 다시 쓰여도 길이가 어긋나지 않는다
+    this.tri = new Int32Array(m);
+  }
+  load(tris: readonly number[]): void {
+    this.size(tris.length);
+    for (let e = 0; e < tris.length; e++) this.tri[e] = tris[e]!;
+    this.seen.fill(0, 0, this.n);
+    this.fine.fill(0, 0, this.n / 3);
+  }
+  take(): number[] {
+    const { n, tri } = this;
+    const out = new Array<number>(n);
+    for (let e = 0; e < n; e++) out[e] = tri[e]!;
+    return out;
+  }
+
+  /**
+   * 정점 번호로 짝을 잇는다. 고른 그물이면 참: 모서리마다 삼각형이 많아야 둘이고, 둘은 서로 반대로 돌고, 정점마다 삼각형이 한 부채로 이어진다.
+   * 고른 그물은 나누고 뒤집어도 고르게 남아(legalize가 이미 있는 모서리를 또 만들지 않는 한) 짝을 다시 잇지 않아도 된다. 깨진 경계의 겹친 삼각형은 아니다
+   */
+  link(nv: number): boolean {
+    const { n, tri, twin } = this;
+    const edges = new EdgeHash(Math.ceil(n * 0.6));
+    const first = new Int32Array(n);
+    const count = new Uint8Array(n);
+    let even = true;
+    for (let e = 0; e < n; e++) {
+      const a = tri[e]!;
+      const b = tri[after(e)]!;
+      const i = edges.add(a, b);
+      twin[e] = -1;
+      if (!count[i]) {
+        first[i] = e;
+        count[i] = 1;
+        if (a === b) even = false;
+        continue;
+      }
+      const f = first[i]!;
+      if (count[i] === 1) {
+        twin[e] = f;
+        twin[f] = e;
+        count[i] = 2;
+        if (tri[f] !== b) even = false;
+      } else {
+        if (count[i] === 2) {
+          twin[twin[f]!] = -1;
+          twin[f] = -1;
+          count[i] = 3;
+        }
+        even = false;
+      }
+    }
+    if (!even) return false;
+    // 정점의 부채: 나가는 반모서리 하나에서 두 쪽으로 돌아 모두 만나는지
+    const from = new Int32Array(nv).fill(-1);
+    const deg = new Int32Array(nv);
+    for (let e = 0; e < n; e++) {
+      from[tri[e]!] = e;
+      deg[tri[e]!]!++;
+    }
+    for (let v = 0; v < nv; v++) {
+      const e0 = from[v]!;
+      if (e0 < 0) continue;
+      let met = 1;
+      let e = twin[before(e0)]!;
+      for (; e >= 0 && e !== e0; e = twin[before(e)]!) met++;
+      if (e < 0) for (let t = twin[e0]!; t >= 0; t = twin[after(t)]!) met++;
+      if (met !== deg[v]) return false;
+    }
+    return true;
+  }
+}
+
+/** 번갈아 쓰는 그물 둘과 뒤집기의 셈 칸 */
+let HALVES: [Halves, Halves] = [new Halves(), new Halves()];
+let STACK = new Int32Array(0);
+/** 쌓아 둔 반모서리(1). 뒤집기가 끝나면 모두 0이다 */
+let QUEUED = new Uint8Array(0);
+/** 이보다 큰 그물(반모서리 수)의 셈 칸은 면을 마치면 버린다 */
+const HALVES_KEEP = 1 << 18;
+
+/**
+ * 모서리 e의 두 끝을 잇는 모서리가 또 있는지. 두 정점의 부채를 번갈아 돌아 작은 쪽이 끝나면 그친다: 한 정점에 삼각형이 아주 많아도
+ * (한 점에서 뻗은 부채 꼴) 맞은편 정점의 부채만큼만 본다
+ */
+function twice(tri: Int32Array, twin: Int32Array, e: number): boolean {
+  const f = twin[e]!;
+  const p = tri[e]!;
+  const q = tri[f]!;
+  let a = e;
+  let b = f;
+  // 부채를 한쪽으로 돌다 경계에 닿으면 처음 자리에서 반대쪽으로
+  let backA = false;
+  let backB = false;
+  for (;;) {
+    const x = before(a);
+    const y = before(b);
+    if ((tri[x] === q && x !== f) || (tri[y] === p && y !== e)) return true;
+    a = twin[backA ? after(a) : x]!;
+    if (a < 0 && !backA) {
+      backA = true;
+      a = f;
+    }
+    b = twin[backB ? after(b) : y]!;
+    if (b < 0 && !backB) {
+      backB = true;
+      b = e;
+    }
+    if (a < 0 || a === e || b < 0 || b === f) return false;
+  }
+}
+
+/**
+ * 고른 그물의 Lawson 뒤집기. earcut의 refine과 같은 차례 · 같은 셈이라 답이 같고, 짝을 모서리 표로 찾는 대신 이어 온 것을 쓴다(되풀이마다 모든 변을 표에 넣고 찾던 몫을 던다).
+ * 이미 있는 모서리를 또 만들었으면(겹친 삼각형 — 깨진 경계) 거짓: 그 뒤로는 짝을 정점 번호로 다시 이어야 한다
+ */
+export function legalize(g: Halves, xy: Float64Array): boolean {
+  const { n, tri: t, twin, seen, fine } = g;
+  if (STACK.length < n) {
+    QUEUED = new Uint8Array(g.tri.length);
+    STACK = new Int32Array(g.tri.length);
+  }
+  const stack = STACK;
+  const queued = QUEUED;
+  let flipped = false;
+  let i = 0;
+  for (let e = 0; e < n; e++) {
+    const s = twin[e]!;
+    if (s < 0 || s > e) continue;
+    queued[s] = 1;
+    stack[i++] = s;
+  }
+  while (i > 0) {
+    const a = stack[--i]!;
+    queued[a] = 0;
+    const b = twin[a]!;
+    // 앞 번에 이 반모서리에서 본 네 점이 그대로면 답도 그대로다
+    if (b < 0 || seen[a]! & LEGAL) continue;
+    const ka = a % 3;
+    const kb = b % 3;
+    const al = ka === 2 ? a - 2 : a + 1;
+    const ar = ka ? a - 1 : a + 2;
+    const br = kb === 2 ? b - 2 : b + 1;
+    const bl = kb ? b - 1 : b + 2;
+    const p0 = t[ar]!;
+    const pr = t[a]!;
+    const pl = t[al]!;
+    const p1 = t[bl]!;
+    const x0 = xy[p0 * 2]!;
+    const y0 = xy[p0 * 2 + 1]!;
+    const xr = xy[pr * 2]!;
+    const yr = xy[pr * 2 + 1]!;
+    const xl = xy[pl * 2]!;
+    const yl = xy[pl * 2 + 1]!;
+    const x1 = xy[p1 * 2]!;
+    const y1 = xy[p1 * 2 + 1]!;
+    // 외접원 안인지 먼저 — 거의 모든 모서리가 여기서 끝난다
+    const dx = x0 - x1;
+    const dy = y0 - y1;
+    const ex = xr - x1;
+    const ey = yr - y1;
+    const fx = xl - x1;
+    const fy = yl - y1;
+    const ap = dx * dx + dy * dy;
+    const bp = ex * ex + ey * ey;
+    const cp = fx * fx + fy * fy;
+    const s = ap + bp + cp;
+    if (dx * (ey * cp - bp * fy) - dy * (ex * cp - bp * fx) + ap * (ex * fy - ey * fx) <= 1e-13 * s * s) {
+      seen[a] = seen[a]! | LEGAL;
+      continue;
+    }
+    // 네 점이 볼록해야 뒤집는다
+    if (!((xr - x0) * (y1 - y0) - (yr - y0) * (x1 - x0) > 0 && (x1 - x0) * (yl - y0) - (y1 - y0) * (xl - x0) > 0)) continue;
+    flipped = true;
+    t[a] = p1;
+    t[b] = p0;
+    const hbl = twin[bl]!;
+    const har = twin[ar]!;
+    twin[a] = hbl;
+    if (hbl >= 0) twin[hbl] = a;
+    twin[b] = har;
+    if (har >= 0) twin[har] = b;
+    twin[ar] = bl;
+    twin[bl] = ar;
+    seen[a] = seen[bl]! & ~LEGAL;
+    seen[b] = seen[ar]! & ~LEGAL;
+    seen[ar] = seen[bl] = MADE;
+    seen[al] = seen[al]! & ~LEGAL;
+    seen[br] = seen[br]! & ~LEGAL;
+    fine[(a / 3) | 0] = 0;
+    fine[(b / 3) | 0] = 0;
+    // 둘레 네 모서리는 한쪽 삼각형이 바뀌었으니 다시 본다
+    for (let k = 0; k < 4; k++) {
+      const e = k === 0 ? a : k === 1 ? b : k === 2 ? al : br;
+      const f = twin[e]!;
+      if (f < 0) continue;
+      seen[f] = seen[f]! & ~LEGAL;
+      if (queued[e]) continue;
+      queued[e] = 1;
+      stack[i++] = e;
+    }
+  }
+  let even = true;
+  if (flipped)
+    for (let e = 0; e < n; e++) {
+      if (!(seen[e]! & MADE)) continue;
+      seen[e] = seen[e]! & ~MADE;
+      if (even && twin[e]! > e && twice(t, twin, e)) even = false;
+    }
+  return even;
+}
+
+/** 뒤집기를 하고 짝을 맞춰 둔다. 고른 그물로 남으면 참 */
+function settle(g: Halves, vs: Verts, even: boolean): boolean {
+  if (even) {
+    if (legalize(g, vs.xy)) return true;
+  } else {
+    // 겹친 삼각형이 있는 그물은 정점 번호로 짝을 찾는 원래 셈으로. 정점이 바뀐 자리는 판정을 지운다
+    const { n, seen, fine } = g;
+    const tri = g.tri.subarray(0, n);
+    const was = tri.slice();
+    lawson(tri as unknown as number[], vs.xy, 2);
+    for (let e = 0; e < n; e += 3) if (tri[e] !== was[e] || tri[e + 1] !== was[e + 1] || tri[e + 2] !== was[e + 2]) seen[e] = seen[e + 1] = seen[e + 2] = fine[e / 3] = 0;
+  }
+  g.link(vs.n);
+  return false;
+}
+
+/**
+ * 삼각형 a·b·c를 나누는 모양. 색인은 나누는 변의 표(ab 1 · bc 2 · ca 4의 합)이고, 저마다 [새 삼각형의 정점(0 ~ 2 = a · b · c, 3 ~ 5 = ab · bc · ca의 가운데),
+ * 변마다 앞쪽 · 뒤쪽 토막이 간 자리 여섯(나누지 않은 변은 둘이 같다), 안에 생긴 변의 두 자리씩]
+ */
+const SPLITS: readonly (readonly [readonly number[], readonly number[], readonly number[]])[] = [
+  [[0, 1, 2], [0, 0, 1, 1, 2, 2], []],
+  [[0, 3, 2, 3, 1, 2], [0, 3, 4, 4, 2, 2], [1, 5]],
+  [[0, 1, 4, 0, 4, 2], [0, 0, 1, 4, 5, 5], [2, 3]],
+  [[3, 1, 4, 0, 3, 4, 0, 4, 2], [3, 0, 1, 7, 8, 8], [2, 4, 5, 6]],
+  [[0, 1, 5, 5, 1, 2], [0, 0, 4, 4, 5, 2], [1, 3]],
+  [[0, 3, 5, 3, 1, 2, 3, 2, 5], [0, 3, 4, 4, 7, 2], [1, 8, 5, 6]],
+  [[5, 4, 2, 0, 1, 4, 0, 4, 5], [3, 3, 4, 1, 2, 8], [0, 7, 5, 6]],
+  [[0, 3, 5, 3, 1, 4, 5, 4, 2, 3, 4, 5], [0, 3, 4, 7, 8, 2], [1, 11, 5, 9, 6, 10]],
+];
+
+/** 나눈 그물을 to에 적는다. 나누지 않은 변과 삼각형의 판정은 그대로 이어 쓴다 */
+export function splitInto(g: Halves, to: Halves, splits: number): void {
+  const { n, tri, twin, seen, fine, mid, head, tail } = g;
+  // 삼각형 수는 (삼각형마다 나누는 변의 수)만큼 는다: 나누는 모서리는 모두 삼각형 둘이 쓴다
+  to.size(n + splits * 6);
+  const { tri: T, twin: W, seen: C, fine: F } = to;
+  C.fill(0, 0, to.n);
+  let q = 0;
+  for (let e = 0; e < n; e += 3) {
+    const m0 = mid[e]!;
+    const m1 = mid[e + 1]!;
+    const m2 = mid[e + 2]!;
+    if (m0 < 0 && m1 < 0 && m2 < 0) {
+      F[q / 3] = fine[e / 3]!;
+      for (let k = 0; k < 3; k++) {
+        T[q + k] = tri[e + k]!;
+        C[q + k] = seen[e + k]!;
+        head[e + k] = tail[e + k] = q + k;
+      }
+      q += 3;
+      continue;
+    }
+    const [v, out, inner] = SPLITS[(m0 >= 0 ? 1 : 0) | (m1 >= 0 ? 2 : 0) | (m2 >= 0 ? 4 : 0)]!;
+    for (let k = 0; k < v.length; k++) {
+      const x = v[k]!;
+      T[q + k] = x < 3 ? tri[e + x]! : mid[e + x - 3]!;
+    }
+    for (let k = 0; k < 3; k++) {
+      head[e + k] = q + out[k * 2]!;
+      tail[e + k] = q + out[k * 2 + 1]!;
+      if (mid[e + k]! >= 0) continue;
+      C[q + out[k * 2]!] = seen[e + k]! & CALM;
+      // 맞은편 삼각형이 그대로 옮겨도 이쪽이 바뀌었다
+      const f = twin[e + k]!;
+      if (f < 0) continue;
+      seen[f] = seen[f]! & CALM;
+      if (f < e) C[head[f]!] = C[head[f]!]! & CALM;
+    }
+    for (let k = 0; k < inner.length; k += 2) {
+      W[q + inner[k]!] = q + inner[k + 1]!;
+      W[q + inner[k + 1]!] = q + inner[k]!;
+    }
+    for (let k = 0; k < v.length; k += 3) F[(q + k) / 3] = 0;
+    q += v.length;
+  }
+  // 맞은편은 거꾸로 가므로 앞쪽 토막이 뒤쪽 토막과 짝이다
+  for (let e = 0; e < n; e++) {
+    const f = twin[e]!;
+    const h = head[e]!;
+    if (f < 0) W[h] = -1;
+    else {
+      W[h] = tail[f]!;
+      W[tail[e]!] = head[f]!;
+    }
+  }
+}
+
+/** want의 셈 칸(모서리 가운데의 곡면 점)과, 나누기로 한 모서리마다 적어 둔 그 점(셋씩) */
+const MID = new Float64Array(3);
+let SPOTS = new Float64Array(384);
+
+/**
+ * 뒤집기(Lawson)로 모양을 다듬고, 곡면 오차·법선 각·매개변수 간격으로 안쪽 모서리를 나누기를 되풀이한다.
  * minSplit > 0이면 삼각형 단위 나누기(곡면에서 먼 삼각형·접힌 삼각형의 가장 긴 안쪽 모서리)는 그 모서리가 이보다 길 때만 한다
  * (극점 둘레를 따로 나눈 면 — 폭이 0으로 모이는 곳에서 짧은 모서리를 거듭 나눠 점이 겹치지 않게).
- * ringFold가 참이면 고리 점 하나에 닿은 접힌 삼각형도 나눈다(528차 — 경계를 더 나눠도 접힘이 남은 면을 다시 삼각화하는 번만)
+ * ringFold가 참이면 고리 점 하나에 닿은 접힌 삼각형도 나눈다(528차 — 경계를 더 나눠도 접힘이 남은 면을 다시 삼각화하는 번만).
+ * 일의 양: 되풀이마다 삼각형 수에 비례한다(곡면 점은 새 모서리와 새 삼각형에서만 구한다)
  */
 function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSplit = 0, ringFold = false): number[] {
-  const s = vs.s;
+  const { s, folded } = vs;
+  const { chord } = tol;
   const cosLim = Math.cos(tol.angle);
-  // 접힘 판정: 곡면 법선은 ∂u×∂v 쪽(Surface.normal 약속)이라 반시계(uv) 삼각형의 3D 법선은 정점 법선과 같은 쪽이어야 한다
-  const sign = 1;
   /** 경계(고리) 정점 수 — 처음 정점은 모두 고리 점이다 */
-  const nRing = vs.u.length;
-  // 정점은 한번 넣으면 바뀌지 않으므로 모서리를 나눌지(want)와 삼각형이 곡면에 맞는지는 정점 번호만으로 정해진다 —
-  // 앞 번에 잰 결과를 다시 쓴다(결과는 같고, 아주 세밀한 품질에서 되풀이마다 모든 모서리·삼각형의 곡면 점을 다시 구하던 시간을 던다)
-  const memo = new EdgeHash();
-  /** 모서리(memo 번호)마다 나눌지: 0 아직 모름, 1 아니오, 2 예 */
-  let memoWant = new Uint8Array(64);
-  /** 삼각형 자리마다 앞 번에 "그대로 두어도 됨"으로 본 것(1) — 자리의 세 정점이 그대로일 때만 이어 쓴다 */
-  let triOk = new Uint8Array(tris.length / 3);
+  const nRing = vs.n;
   /**
    * 곡면에서 현 높이보다 먼 고리 점(1): 곡선을 읽지 못해 현으로 대신한 모서리, 곡면 밖 꼭짓점(깨진·끊긴 파일).
    * 그런 점에 닿은 모서리·삼각형은 가운데가 곡면에서 먼 것을 나눠도 풀리지 않아(경계가 곡면 밖이다) 나누기를 현 높이의 ¼까지
@@ -876,197 +1291,211 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
   const ringOff = new Uint8Array(nRing);
   let far = false;
   for (let i = 0; i < nRing; i++) {
-    const d = dist(s.point(vs.u[i]!, vs.v[i]!), vs.P(i));
-    if (d > tol.chord) ringOff[i] = 1;
-    if (d > 10 * tol.chord) far = true;
+    s.pointAt(vs.u[i]!, vs.v[i]!, MID, 0);
+    const d = hypot3(MID[0]! - vs.p[i * 3]!, MID[1]! - vs.p[i * 3 + 1]!, MID[2]! - vs.p[i * 3 + 2]!);
+    if (d > chord) ringOff[i] = 1;
+    if (d > 10 * chord) far = true;
   }
   // 고리 점이 곡면에서 현 높이의 열 배 넘게 먼 면(곡면 자리·축이 깨진 파일 — 경계와 곡면이 서로 다른 곳에 있다)은 무엇을 그려도 맞지 않는다.
   // 다듬기를 고리 점 수에 맞춘 상한까지만 한다(57차 퍼징: 그런 면 하나가 삼각형 20만 개·수 초). 실제 파일의 고리 점은 곡면 위에 있다
   // (투영한 점 — 표본 하나에서 현 높이의 0.0033배 안쪽, 훑기 1,765쌍에서 결과가 바뀐 파일 없음)
   if (far) maxTris = Math.min(maxTris, Math.max(2048, 8 * nRing));
-  const offRing = (a: number) => a < nRing && ringOff[a] === 1;
+  const offRing = (a: number): boolean => a < nRing && ringOff[a] === 1;
+  // 길이가 현 높이보다 긴지는 거의 언제나 제곱으로 갈린다. 반올림이 닿을 만큼 가까우면(또는 제곱이 넘치거나 사라지면) 길이로 본다
+  const c2 = chord * chord;
+  const plain = c2 > 1e-200 && c2 < 1e200;
+  const sure = plain ? c2 * (1 + 1e-9) : Infinity;
+  const never = plain ? c2 * (1 - 1e-9) : -1;
+  const longer = (x: number, y: number, z: number): boolean => {
+    const d = x * x + y * y + z * z;
+    return d > sure || (!(d < never) && hypot3(x, y, z) > chord);
+  };
+  const gap = (a: number, b: number): number => {
+    const { p } = vs;
+    return hypot3(p[a * 3]! - p[b * 3]!, p[a * 3 + 1]! - p[b * 3 + 1]!, p[a * 3 + 2]! - p[b * 3 + 2]!);
+  };
   // 428차: 곡면의 꺾임 선(foldsU·foldsV — 꺾은선을 민·돌린 곡면) 둘레. 꺾임 위 정점의 법선(곡선 미분이 한쪽 토막 것)은 맞은편 토막으로 가는
   // 모서리의 끝 법선과 늘 꺾인 각만큼 달라 그 모서리를 현 높이까지 거듭 나눴고, 꺾임을 걸친 모서리는 가운데에서 나눠 꺾임 선을 쫓았다(꺾은선을
   // 돌린 4분의 1 면 삼각형 4만 5천~5만 5천·곡면에서 30° 넘게 기운 삼각형 7천~9천). 꺾임 위 정점은 모서리 맞은편 쪽으로 조금 옮긴 곳의 법선으로
   // 견주고, 걸친 모서리는 꺾임 선 위에서 나눈다(splitUV — 꺾임이 그물의 선이 된다)
-  const { folded } = vs;
-  const edgeN = (a: number, b: number): V3 => vs.toward(a, vs.u[b]!, vs.v[b]!);
-  /** 모서리를 나눌 매개변수 점 — 꺾임 선을 걸치면 그 선 위(걸친 자리가 끝에서 10% 안이면 가운데 — 나눈 뒤 걸친 모서리에서 가운데 쪽으로 온다) */
+  /** 모서리 두 끝 법선의 내적 */
+  const turn = (a: number, b: number): number => {
+    if (vs.onFold(a) || vs.onFold(b)) return dot(vs.toward(a, vs.u[b]!, vs.v[b]!), vs.toward(b, vs.u[a]!, vs.v[a]!));
+    const { nrm } = vs;
+    return nrm[a * 3]! * nrm[b * 3]! + nrm[a * 3 + 1]! * nrm[b * 3 + 1]! + nrm[a * 3 + 2]! * nrm[b * 3 + 2]!;
+  };
+  /** 꺾임 선을 걸친 모서리를 나눌 매개변수 점 — 그 선 위(걸친 자리가 끝에서 10% 안이면 가운데 — 나눈 뒤 걸친 모서리에서 가운데 쪽으로 온다) */
   const splitUV = (a: number, b: number): [number, number] => {
     const ua = vs.u[a]!;
     const ub = vs.u[b]!;
     const va = vs.v[a]!;
     const vb = vs.v[b]!;
-    if (folded) {
-      for (const k of s.foldsV) {
-        const t = (k - va) / (vb - va);
-        if (t >= 0.1 && t <= 0.9) return [ua + (ub - ua) * t, k];
-      }
-      for (const k of s.foldsU) {
-        const t = (k - ua) / (ub - ua);
-        if (t >= 0.1 && t <= 0.9) return [k, va + (vb - va) * t];
-      }
+    for (const k of s.foldsV) {
+      const t = (k - va) / (vb - va);
+      if (t >= 0.1 && t <= 0.9) return [ua + (ub - ua) * t, k];
+    }
+    for (const k of s.foldsU) {
+      const t = (k - ua) / (ub - ua);
+      if (t >= 0.1 && t <= 0.9) return [k, va + (vb - va) * t];
     }
     return [(ua + ub) / 2, (va + vb) / 2];
   };
-  const want = (a: number, b: number): boolean => {
-    const Pa = vs.P(a);
-    const Pb = vs.P(b);
-    const l = dist(Pa, Pb);
-    const du = Math.abs(vs.u[a]! - vs.u[b]!);
-    const dv = Math.abs(vs.v[a]! - vs.v[b]!);
+  const stepU = s.maxStepU * (1 + 1e-9);
+  const stepV = s.maxStepV * (1 + 1e-9);
+  /** 모서리를 나눌지: 0 아니오, 1 예, 2 예(가운데의 곡면 점이 MID에 있다) */
+  const want = (a: number, b: number): 0 | 1 | 2 => {
+    const { u, v, p } = vs;
+    const x = p[a * 3]! - p[b * 3]!;
+    const y = p[a * 3 + 1]! - p[b * 3 + 1]!;
+    const z = p[a * 3 + 2]! - p[b * 3 + 2]!;
+    /** 길이(현 높이보다 길면 얼마인지는 묻지 않는다) */
+    const l = longer(x, y, z) ? Infinity : hypot3(x, y, z);
     // 521차: 걸음 한도와 같은 간격은 한도 안이다(1 + 1e-9). 정의역 끝(0 · 1)을 반으로 나눈 모서리가 한도 0.5와 딱 같은데, 경계 점의 u · v는 곡면 투영이라
     // 1e-16만큼 흔들려 어느 모서리는 한도를 넘은 것(현 높이의 반보다 길면 나눔)으로 갔다 — 크기만 다른 같은 B-스플라인 모형의 삼각형이 3.6%까지,
     // 한 파일의 같은 원기둥 두 반쪽도 146 · 162개로 달랐다
-    if (du > s.maxStepU * (1 + 1e-9) || dv > s.maxStepV * (1 + 1e-9)) return l > tol.chord * 0.5;
-    if (l <= tol.chord * 0.25) return false;
-    const um = (vs.u[a]! + vs.u[b]!) / 2;
-    const vm = (vs.v[a]! + vs.v[b]!) / 2;
-    const pm = s.point(um, vm);
-    const err = dist(pm, [(Pa[0] + Pb[0]) / 2, (Pa[1] + Pb[1]) / 2, (Pa[2] + Pb[2]) / 2]);
-    if (err > tol.chord && !offRing(a) && !offRing(b)) return true;
-    return dot(edgeN(a, b), edgeN(b, a)) < cosLim && l > tol.chord;
+    if (Math.abs(u[a]! - u[b]!) > stepU || Math.abs(v[a]! - v[b]!) > stepV) return l > chord * 0.5 ? 1 : 0;
+    if (l <= chord * 0.25) return 0;
+    s.pointAt((u[a]! + u[b]!) / 2, (v[a]! + v[b]!) / 2, MID, 0);
+    const err = longer(MID[0]! - (p[a * 3]! + p[b * 3]!) / 2, MID[1]! - (p[a * 3 + 1]! + p[b * 3 + 1]!) / 2, MID[2]! - (p[a * 3 + 2]! + p[b * 3 + 2]!) / 2);
+    if (err && !offRing(a) && !offRing(b)) return 2;
+    return turn(a, b) < cosLim && l > chord ? 2 : 0;
   };
+  /**
+   * 반모서리 e에서 시작하는 삼각형의 가장 긴 안쪽 모서리. 세 길이 가운데 어느 둘이 비슷하거나(1e-8 안 — 아래에서 1e-9 안을 같은 길이로 본다) 견줄 수 없는
+   * 크기면, 또 안쪽 모서리가 없으면 −1
+   */
+  const longest = (e: number): number => {
+    const { tri, twin } = cur;
+    const { p } = vs;
+    const a = tri[e]! * 3;
+    const b = tri[e + 1]! * 3;
+    const c = tri[e + 2]! * 3;
+    const l0 = (p[a]! - p[b]!) ** 2 + (p[a + 1]! - p[b + 1]!) ** 2 + (p[a + 2]! - p[b + 2]!) ** 2;
+    const l1 = (p[b]! - p[c]!) ** 2 + (p[b + 1]! - p[c + 1]!) ** 2 + (p[b + 2]! - p[c + 2]!) ** 2;
+    const l2 = (p[c]! - p[a]!) ** 2 + (p[c + 1]! - p[a + 1]!) ** 2 + (p[c + 2]! - p[a + 2]!) ** 2;
+    const near = Math.max(l0, l1, l2) * 2e-8;
+    if (!(near > 1e-200 && near < 1e200 && Math.abs(l0 - l1) > near && Math.abs(l1 - l2) > near && Math.abs(l2 - l0) > near)) return -1;
+    let best = -1;
+    let most = -1;
+    if (twin[e]! >= 0) [best, most] = [e, l0];
+    if (twin[e + 1]! >= 0 && l1 > most) [best, most] = [e + 1, l1];
+    if (twin[e + 2]! >= 0 && l2 > most) best = e + 2;
+    return best;
+  };
+  let [cur, next] = HALVES;
+  // 처음 한 번은 짝이 아직 없어 라이브러리가 표로 찾는다
+  lawson(tris, vs.xy, 2);
+  cur.load(tris);
+  let even = cur.link(vs.n);
+  /** 나눌 모서리(처음 나온 반모서리)를 나눌 차례대로, 그 가운데 점을 SPOTS에 적어 두었는지 */
+  const splits: number[] = [];
+  const known: boolean[] = [];
   for (let round = 0; round < 14; round++) {
-    const ntri = tris.length / 3;
-    // 모서리 → 삼각형 수(처음 나온 차례대로 번호)
-    const edges = new EdgeHash(Math.ceil(ntri * 1.6));
-    let count = new Uint8Array(Math.max(64, ntri * 2));
-    for (let t = 0; t < ntri; t++)
-      for (let e = 0; e < 3; e++) {
-        const i = edges.add(tris[t * 3 + e]!, tris[t * 3 + ((e + 1) % 3)]!);
-        if (i >= count.length) {
-          const c = new Uint8Array(count.length * 2);
-          c.set(count);
-          count = c;
-        }
-        if (count[i]! < 255) count[i]!++;
-      }
-    const ne = edges.size;
-    /** 나눌 모서리(차례대로)와 그 가운데 정점 */
-    const splitList: number[] = [];
-    const splitMid = new Int32Array(ne).fill(-1);
-    const marked = new Uint8Array(ne);
-    const mark = (a: number, b: number) => {
-      const i = edges.find(a, b);
-      if (i < 0 || marked[i] || count[i] !== 2) return;
-      marked[i] = 1;
-      splitList.push(i);
+    const { n, tri, twin, seen, fine, mid } = cur;
+    splits.length = known.length = 0;
+    mid.fill(-1, 0, n);
+    // 가운데 정점의 번호는 나눌 차례대로다
+    const mark = (e: number): void => {
+      mid[e] = mid[twin[e]!] = vs.n + splits.length;
+      splits.push(e);
     };
-    for (let i = 0; i < ne; i++) {
-      if (count[i] !== 2) continue;
-      const a = edges.lo[i]!;
-      const b = edges.hi[i]!;
-      const m = memo.add(a, b);
-      if (m >= memoWant.length) {
-        const w = new Uint8Array(memoWant.length * 2);
-        w.set(memoWant);
-        memoWant = w;
+    for (let e = 0; e < n; e++) {
+      const f = twin[e]!;
+      if (f < e || seen[e]! & CALM) continue;
+      const a = tri[e]!;
+      const b = tri[after(e)]!;
+      const w = a < b ? want(a, b) : want(b, a);
+      if (!w) {
+        seen[e] = seen[e]! | CALM;
+        seen[f] = seen[f]! | CALM;
+        continue;
       }
-      if (!memoWant[m]) memoWant[m] = want(a, b) ? 2 : 1;
-      if (memoWant[m] === 2) {
-        marked[i] = 1;
-        splitList.push(i);
+      const k = splits.length;
+      if (k * 3 === SPOTS.length) {
+        const wide = new Float64Array(SPOTS.length * 2);
+        wide.set(SPOTS);
+        SPOTS = wide;
       }
+      SPOTS[k * 3] = MID[0]!;
+      SPOTS[k * 3 + 1] = MID[1]!;
+      SPOTS[k * 3 + 2] = MID[2]!;
+      known.push(w === 2 && !folded);
+      mark(e);
     }
     // 삼각형 가운데가 곡면에서 멀면 가장 긴 안쪽 모서리를 나눈다
-    for (let t = 0; t < ntri; t++) {
-      if (triOk[t]) continue;
-      const a = tris[t * 3]!;
-      const b = tris[t * 3 + 1]!;
-      const c = tris[t * 3 + 2]!;
-      const uc = (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3;
-      const vc = (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3;
-      const Pa = vs.P(a);
-      const Pb = vs.P(b);
-      const Pc = vs.P(c);
-      const flat: V3 = [(Pa[0] + Pb[0] + Pc[0]) / 3, (Pa[1] + Pb[1] + Pc[1]) / 3, (Pa[2] + Pb[2] + Pc[2]) / 3];
+    const { u, v, p } = vs;
+    for (let t = 0; t * 3 < n; t++) {
+      if (fine[t]) continue;
+      const a = tri[t * 3]!;
+      const b = tri[t * 3 + 1]!;
+      const c = tri[t * 3 + 2]!;
+      // 가장 긴 안쪽 모서리를 이미 나누기로 했으면 삼각형이 맞든 아니든 더 나눌 것이 없다(나뉜 삼각형은 다음 번에 새로 본다)
+      const top = mid[t * 3]! >= 0 || mid[t * 3 + 1]! >= 0 || mid[t * 3 + 2]! >= 0 ? longest(t * 3) : -1;
+      if (top >= 0 && mid[top]! >= 0) continue;
       // 접힌 삼각형(3D 법선이 곡면 법선과 반대 — 굽은 띠에서 현 높이 안의 긴 안쪽 모서리가 맞은편 줄을 넘어간 것)도 나눈다.
       // 세 정점이 모두 안쪽 점일 때만: 경계 현 때문에 접힌 것은 안쪽을 나눠도 풀리지 않고 경계 가까이 점만 늘린다
       // (그런 면은 BrepMesher가 경계 모서리를 더 잘게 나눠 다시 삼각화한다).
       // 528차: 그래도 접힘이 남은 면(ringFold)은 고리 점 하나에 닿은 것도 — 관 반지름이 현 높이보다 가는 원환 필렛(큰 반지름 2.6 · 관 0.1 mm, 부품 대각선
       // 1.7 m)에서 고리 점 하나와 u로 30° 떨어진 안쪽 점 둘의 삼각형이 u 방향 처짐(0.09 mm)이 v 쪽 높이 차보다 커 뒤집혔다. 그 삼각형에는 경계 현이 없어 안쪽 모서리를 나누면 풀린다
-      const off = dist(s.point(uc, vc), flat) > tol.chord && !offRing(a) && !offRing(b) && !offRing(c);
+      let off = false;
+      if (!offRing(a) && !offRing(b) && !offRing(c)) {
+        s.pointAt((u[a]! + u[b]! + u[c]!) / 3, (v[a]! + v[b]! + v[c]!) / 3, MID, 0);
+        off = longer(
+          MID[0]! - (p[a * 3]! + p[b * 3]! + p[c * 3]!) / 3,
+          MID[1]! - (p[a * 3 + 1]! + p[b * 3 + 1]! + p[c * 3 + 1]!) / 3,
+          MID[2]! - (p[a * 3 + 2]! + p[b * 3 + 2]! + p[c * 3 + 2]!) / 3,
+        );
+      }
       const ringIn = (a < nRing ? 1 : 0) + (b < nRing ? 1 : 0) + (c < nRing ? 1 : 0);
-      if (!off && (ringIn >= (ringFold ? 2 : 1) || foldDot(vs, a, b, c) * sign >= 0)) {
-        triOk[t] = 1;
+      // 곡면 법선은 ∂u×∂v 쪽(Surface.normal 약속)이라 반시계(uv) 삼각형의 3D 법선은 정점 법선과 같은 쪽이어야 한다
+      if (!off && (ringIn >= (ringFold ? 2 : 1) || foldDot(vs, a, b, c) >= 0)) {
+        fine[t] = 1;
         continue;
       }
-      const es: [number, number, number][] = [
-        [a, b, dist(Pa, Pb)],
-        [b, c, dist(Pb, Pc)],
-        [c, a, dist(Pc, Pa)],
+      const e = longest(t * 3);
+      if (e >= 0) {
+        if (mid[e]! < 0 && !(minSplit > 0 && gap(tri[e]!, tri[after(e)]!) <= minSplit)) mark(e);
+        continue;
+      }
+      const es: [number, number][] = [
+        [t * 3, gap(a, b)],
+        [t * 3 + 1, gap(b, c)],
+        [t * 3 + 2, gap(c, a)],
       ];
       // 522차: 길이가 같은(1e-9 안) 모서리는 적힌 차례(ab · bc · ca)대로 — 이등변 삼각형의 같은 두 변은 3D 점의 1e-16 흔들림(곡면 점 · 수 크기)으로 갈려,
       // 한 파일의 같은 반쪽 구 면 둘이 615 · 613개, 크기만 다른 같은 모형의 극점에 닿는 구 면이 단위마다 달랐다(earcut · 뒤집기 결과는 같고 여기서만 갈림)
-      es.sort((x, y) => (Math.abs(y[2] - x[2]) <= 1e-9 * Math.max(x[2], y[2]) ? 0 : y[2] - x[2]));
-      for (const [x, y, l] of es) {
-        if (count[edges.find(x, y)] === 2) {
-          if (!(minSplit > 0 && l <= minSplit)) mark(x, y);
-          break;
-        }
+      es.sort((x, y) => (Math.abs(y[1] - x[1]) <= 1e-9 * Math.max(x[1], y[1]) ? 0 : y[1] - x[1]));
+      for (const [e, l] of es) {
+        if (twin[e]! < 0) continue;
+        if (mid[e]! < 0 && !(minSplit > 0 && l <= minSplit)) mark(e);
+        break;
       }
     }
-    if (!splitList.length) break;
-    if (ntri + splitList.length * 2 > maxTris) break;
-    for (const i of splitList) {
-      const [um, vm] = splitUV(edges.lo[i]!, edges.hi[i]!);
-      splitMid[i] = vs.add(um, vm, s.point(um, vm));
+    const count = splits.length;
+    if (!count) break;
+    if (n / 3 + count * 2 > maxTris) break;
+    for (let k = 0; k < count; k++) {
+      const e = splits[k]!;
+      const x = tri[e]!;
+      const y = tri[after(e)]!;
+      if (folded) {
+        const [um, vm] = splitUV(Math.min(x, y), Math.max(x, y));
+        vs.addOn(um, vm);
+      } else if (known[k]) vs.addAt((vs.u[x]! + vs.u[y]!) / 2, (vs.v[x]! + vs.v[y]!) / 2, SPOTS, k * 3);
+      else vs.addOn((vs.u[x]! + vs.u[y]!) / 2, (vs.v[x]! + vs.v[y]!) / 2);
     }
-    const mid = (a: number, b: number) => {
-      const i = edges.find(a, b);
-      return i < 0 ? -1 : splitMid[i]!;
-    };
-    const nt: number[] = [];
-    /** 그대로 옮긴 삼각형의 새 자리 → 앞 번 판정 */
-    const carried: number[] = [];
-    for (let t = 0; t < ntri; t++) {
-      const a = tris[t * 3]!;
-      const b = tris[t * 3 + 1]!;
-      const c = tris[t * 3 + 2]!;
-      const m0 = mid(a, b);
-      const m1 = mid(b, c);
-      const m2 = mid(c, a);
-      const code = (m0 >= 0 ? 1 : 0) | (m1 >= 0 ? 2 : 0) | (m2 >= 0 ? 4 : 0);
-      switch (code) {
-        case 0:
-          if (triOk[t]) carried.push(nt.length / 3);
-          nt.push(a, b, c);
-          break;
-        case 1:
-          nt.push(a, m0, c, m0, b, c);
-          break;
-        case 2:
-          nt.push(a, b, m1, a, m1, c);
-          break;
-        case 4:
-          nt.push(a, b, m2, m2, b, c);
-          break;
-        case 3:
-          nt.push(m0, b, m1, a, m0, m1, a, m1, c);
-          break;
-        case 6:
-          nt.push(m2, m1, c, a, b, m1, a, m1, m2);
-          break;
-        case 5:
-          nt.push(a, m0, m2, m0, b, c, m0, c, m2);
-          break;
-        default:
-          nt.push(a, m0, m2, m0, b, m1, m2, m1, c, m0, m1, m2);
-      }
-    }
-    // 뒤집기(Lawson) 전 그대로 옮긴 삼각형의 정점을 적어 두고, 뒤집기로 정점이 바뀐 자리는 판정을 지운다
-    const keep = new Int32Array(carried.length * 3);
-    for (let i = 0; i < carried.length; i++) for (let e = 0; e < 3; e++) keep[i * 3 + e] = nt[carried[i]! * 3 + e]!;
-    tris = nt;
-    lawson(tris, vs.xy, 2);
-    triOk = new Uint8Array(tris.length / 3);
-    for (let i = 0; i < carried.length; i++) {
-      const t = carried[i]!;
-      if (tris[t * 3] === keep[i * 3] && tris[t * 3 + 1] === keep[i * 3 + 1] && tris[t * 3 + 2] === keep[i * 3 + 2]) triOk[t] = 1;
-    }
+    splitInto(cur, next, count);
+    [cur, next] = [next, cur];
+    even = settle(cur, vs, even);
   }
-  return tris;
+  const out = cur.take();
+  if (cur.tri.length > HALVES_KEEP || next.tri.length > HALVES_KEEP) {
+    HALVES = [new Halves(), new Halves()];
+    STACK = new Int32Array(0);
+    QUEUED = new Uint8Array(0);
+    SPOTS = new Float64Array(384);
+  }
+  return out;
 }
 
 /** 면 하나에서 경계 현 쪽으로 접을 수 있는 안쪽 점 수의 상한(현마다 열 남짓 — 깨진 면에서 끝없이 돌지 않게) */
@@ -1269,7 +1698,7 @@ const QUADRATURE_KINDS = new Set(['cylinder', 'cone', 'sphere', 'torus']);
  * - 구 r²·|cos v|, 원환 |r|·|R + r·cos v| — 삼각형마다 3점 공식(2차 정확, 화면용 삼각형보다 훨씬 작은 오차)
  * 그 밖의 곡면은 미분으로 같은 3점 공식을 쓴다.
  */
-export function uvArea(s: Surface, u: readonly number[], v: readonly number[], tris: readonly number[]): number {
+export function uvArea(s: Surface, u: ArrayLike<number>, v: ArrayLike<number>, tris: readonly number[]): number {
   const A = 2 / 3;
   const B = 1 / 6;
   let total = 0;
@@ -1357,6 +1786,7 @@ export function tessellateFace(
 
   let total = 0;
   for (const pg of polys) {
+    vertsTaken = 0;
     let m = meshPolygon(s, pg, tol, su, sv, maxTris, undefined, chords);
     if (!m) continue;
     // 극점 둘레 바늘 삼각형: 극점에서 나간 모서리를 거듭 나눈 점들이 3D로 거의 겹치면(극점 가까이 폭이 0으로 모이는 곡면)
@@ -1389,6 +1819,7 @@ export function tessellateFace(
     if (acc && QUADRATURE_KINDS.has(s.kind)) acc.area += uvArea(s, vs.u, vs.v, tris);
     total += emit(vs, tris, sameSense, out, acc?.uv);
   }
+  if (VERTS.some((x) => x.u.length > VERTS_KEEP)) VERTS = [];
   return flags.reversed ? { triangles: total, reversed: true } : { triangles: total };
 }
 
@@ -1400,23 +1831,25 @@ const POLE_NEEDLE = 10;
  * (빛살 끝 점은 다각형 고리 점이라 다듬기가 나누지 않는다). pole: 정점마다 극점(3D가 극점)인지
  */
 function meshPolygon(s: Surface, pg: Polygon, tol: Tol, su: number, sv: number, maxTris: number, caps?: PoleCap[], chords = false): { vs: Verts; tris: number[]; pole: Uint8Array } | null {
-  const vs = new Verts(s, su, sv);
+  const vs = takeVerts(s, su, sv);
+  const xy: number[] = [];
   const holeIdx: number[] = [];
   const index = caps ? new Map<UV, number>() : null;
   const poleIdx: number[] = [];
   const ring = (r: UV[]) => {
     for (const q of r) {
-      index?.set(q, vs.u.length);
-      if (q.pole >= 0) poleIdx.push(vs.u.length);
-      vs.add(q.u, q.v, q.p);
+      const i = vs.add(q.u, q.v, q.p);
+      index?.set(q, i);
+      if (q.pole >= 0) poleIdx.push(i);
+      xy.push(vs.xy[i * 2]!, vs.xy[i * 2 + 1]!);
     }
   };
   ring(pg.outer);
   for (const h of pg.holes) {
-    holeIdx.push(vs.u.length);
+    holeIdx.push(vs.n);
     ring(h);
   }
-  let tris = triangulateRobust(vs.xy, holeIdx, vs.u.length);
+  let tris = triangulateRobust(xy, holeIdx, vs.n);
   if (!tris.length) return null;
   // 반시계(uv)로 맞추기: earcut 결과는 한 방향으로 감기므로 넓이 합의 부호로 한꺼번에(거의 평평한 삼각형의 반올림 부호에 휘둘리지 않게)
   let signed = 0;
@@ -1424,7 +1857,7 @@ function meshPolygon(s: Surface, pg: Polygon, tol: Tol, su: number, sv: number, 
     const a = tris[t]!;
     const b = tris[t + 1]!;
     const c = tris[t + 2]!;
-    signed += (vs.xy[b * 2]! - vs.xy[a * 2]!) * (vs.xy[c * 2 + 1]! - vs.xy[a * 2 + 1]!) - (vs.xy[c * 2]! - vs.xy[a * 2]!) * (vs.xy[b * 2 + 1]! - vs.xy[a * 2 + 1]!);
+    signed += (xy[b * 2]! - xy[a * 2]!) * (xy[c * 2 + 1]! - xy[a * 2 + 1]!) - (xy[c * 2]! - xy[a * 2]!) * (xy[b * 2 + 1]! - xy[a * 2 + 1]!);
   }
   if (signed < 0)
     for (let t = 0; t < tris.length; t += 3) {
@@ -1433,14 +1866,13 @@ function meshPolygon(s: Surface, pg: Polygon, tol: Tol, su: number, sv: number, 
       tris[t + 2] = b;
     }
   if (!s.planar) {
-    lawson(tris, vs.xy, 2);
-    const nRing = vs.u.length;
+    const nRing = vs.n;
     const unfold = chords && !caps && !poleIdx.length;
     tris = refineMesh(vs, tris, tol, maxTris, caps ? tol.chord * 0.25 : 0, unfold);
     if (unfold) tris = unfoldBoundaryChords(vs, tris, nRing, tol);
   }
   if (caps && index) for (const cap of caps) capTriangles(vs, cap, index, tris, poleIdx);
-  const pole = new Uint8Array(vs.u.length);
+  const pole = new Uint8Array(vs.n);
   for (const i of poleIdx) pole[i] = 1;
   return { vs, tris, pole };
 }
@@ -1454,7 +1886,7 @@ function poleSeparation(vs: Verts, tris: number[], pole: Uint8Array): number {
       const a = tris[t + e]!;
       const b = tris[t + ((e + 1) % 3)]!;
       if (pole[a] && pole[b]) continue;
-      const d = Math.hypot(P[a * 3]! - P[b * 3]!, P[a * 3 + 1]! - P[b * 3 + 1]!, P[a * 3 + 2]! - P[b * 3 + 2]!);
+      const d = hypot3(P[a * 3]! - P[b * 3]!, P[a * 3 + 1]! - P[b * 3 + 1]!, P[a * 3 + 2]! - P[b * 3 + 2]!);
       if (d < min) min = d;
     }
   return min;
@@ -1901,7 +2333,7 @@ function capTriangles(vs: Verts, cap: PoleCap, index: Map<UV, number>, tris: num
       const x = cap.c + sg * d;
       const u = cap.fx === 0 ? x : coord(q, fd);
       const v = cap.fx === 0 ? coord(q, fd) : x;
-      col.push({ d, i: vs.add(u, v, vs.s.point(u, v)) });
+      col.push({ d, i: vs.addOn(u, v) });
     }
     col.push({ d: depth(q), i: vertex(q) });
     return col;
@@ -2551,46 +2983,49 @@ function angleBetween(a: V3, b: V3): number {
 }
 
 function emit(vs: Verts, tris: number[], sameSense: boolean, out: MeshOut, uvOut?: number[]): number {
-  const base = out.positions.length / 3;
+  const { positions, normals, indices } = out;
+  const { p, nrm } = vs;
   const sign = sameSense ? 1 : -1;
-  const nv = vs.u.length;
-  const used = new Int32Array(nv).fill(-1);
+  const used = new Int32Array(vs.n).fill(-1);
   let count = 0;
-  let next = base;
-  const push = (i: number, n: V3): number => {
-    out.positions.push(vs.p[i * 3]!, vs.p[i * 3 + 1]!, vs.p[i * 3 + 2]!);
-    out.normals.push(n[0] * sign, n[1] * sign, n[2] * sign);
+  let next = positions.length / 3;
+  const push = (i: number, x: number, y: number, z: number): number => {
+    positions.push(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!);
+    normals.push(x * sign, y * sign, z * sign);
     uvOut?.push(vs.u[i]!, vs.v[i]!);
     return next++;
   };
+  const same = (a: number, b: number): boolean => p[a * 3] === p[b * 3] && p[a * 3 + 1] === p[b * 3 + 1] && p[a * 3 + 2] === p[b * 3 + 2];
   /** 꺾임 선 위 정점은 쪽마다 따로 낸다(법선이 다르다 — 하나로 내면 꺾인 모서리 한쪽이 번진 듯 칠해진다): 정점 → [법선, 번호] */
   const sides = new Map<number, [V3, number][]>();
+  const side = (i: number, a: number, b: number, c: number): number => {
+    const m = vs.toward(i, (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3, (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3);
+    const list = sides.get(i) ?? [];
+    if (!list.length) sides.set(i, list);
+    let hit = list.find(([n]) => dot(n, m) > 0.9999);
+    if (!hit) {
+      const n = dot(vs.N(i), m) > 0.9999 ? vs.N(i) : m;
+      list.push((hit = [n, push(i, n[0], n[1], n[2])]));
+    }
+    return hit[1];
+  };
+  const put = (i: number, a: number, b: number, c: number): void => {
+    if (vs.onFold(i)) {
+      indices.push(side(i, a, b, c));
+      return;
+    }
+    if (used[i]! < 0) used[i] = push(i, nrm[i * 3]!, nrm[i * 3 + 1]!, nrm[i * 3 + 2]!);
+    indices.push(used[i]!);
+  };
   for (let t = 0; t < tris.length; t += 3) {
     const a = tris[t]!;
     const b = tris[t + 1]!;
     const c = tris[t + 2]!;
-    const Pa = vs.P(a);
-    const Pb = vs.P(b);
-    const Pc = vs.P(c);
     // 3D에서 넓이 없는 삼각형(극선 위)은 버린다
-    if (samePt(Pa, Pb) || samePt(Pb, Pc) || samePt(Pc, Pa)) continue;
-    const ids = sameSense ? [a, b, c] : [a, c, b];
-    for (const i of ids) {
-      if (vs.onFold(i)) {
-        const m = vs.toward(i, (vs.u[a]! + vs.u[b]! + vs.u[c]!) / 3, (vs.v[a]! + vs.v[b]! + vs.v[c]!) / 3);
-        const list = sides.get(i) ?? [];
-        if (!list.length) sides.set(i, list);
-        let hit = list.find(([n]) => dot(n, m) > 0.9999);
-        if (!hit) {
-          const n = dot(vs.N(i), m) > 0.9999 ? vs.N(i) : m;
-          list.push((hit = [n, push(i, n)]));
-        }
-        out.indices.push(hit[1]);
-        continue;
-      }
-      if (used[i]! < 0) used[i] = push(i, vs.N(i));
-      out.indices.push(used[i]!);
-    }
+    if (same(a, b) || same(b, c) || same(c, a)) continue;
+    put(a, a, b, c);
+    put(sameSense ? b : c, a, b, c);
+    put(sameSense ? c : b, a, b, c);
     count++;
   }
   return count;

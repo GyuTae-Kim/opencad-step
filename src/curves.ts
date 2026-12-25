@@ -242,7 +242,11 @@ export class CircleCurve extends Curve {
     return framePoint(this.f, this.r * Math.cos(t), this.r * Math.sin(t), 0);
   }
   override d1(t: number): V3 {
-    return framePoint({ o: [0, 0, 0], x: this.f.x, y: this.f.y, z: this.f.z }, -this.r * Math.sin(t), this.r * Math.cos(t), 0);
+    // 원점이 (0,0,0)인 framePoint와 비트까지 같은 셈
+    const { x, y, z } = this.f;
+    const a = -this.r * Math.sin(t);
+    const b = this.r * Math.cos(t);
+    return [0 + x[0] * a + y[0] * b + z[0] * 0, 0 + x[1] * a + y[1] * b + z[1] * 0, 0 + x[2] * a + y[2] * b + z[2] * 0];
   }
   override project(p: V3): number {
     const d = sub(p, this.f.o);
