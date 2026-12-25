@@ -16,8 +16,8 @@ import { Boxes } from './project';
 import { type Box, dot, type Piece, Seen, type V3 } from './unmakesee';
 
 export type { Piece } from './unmakesee';
-/** 제품 나무에서 함께 움직이는 것: 부품(그물 번호들)이거나 하위 조립 */
-export type Bough = { own: number[] } | { kids: Bough[] };
+/** 제품 나무에서 함께 움직이는 것: 부품(그물 번호들)이거나 하위 조립. 하위 조립에는 이름과 제품 정의의 번호를 적을 수 있다(같은 번호면 안도 같다 — 584차 조립 차례) */
+export type Bough = { own: number[] } | { kids: Bough[]; name?: string; def?: number };
 /** 검사 워커에 보내는 것과 받는 것 */
 export interface UnmakeRequest {
   id: number;
@@ -45,10 +45,27 @@ const THIN = 0.02;
 /** 부품 하나에서 살피는 방향의 수 */
 const MANY = 12;
 
-/** 함께 움직이는 덩이: 든 부품들과 안에서 쓰는 단계의 수 */
-interface Unit {
+/** 함께 움직이는 덩이: 든 부품들과 안에서 쓰는 단계의 수. 부품이 여럿이면 그 안을 어떻게 떼었는지 */
+export interface Unit {
   own: number[];
   phases: number;
+  build?: Build;
+  name?: string;
+  def?: number;
+}
+/** 584차: 덩이 하나의 안을 뗀 차례. 조립 차례(assembly.ts)는 이것을 거꾸로 읽는다. 덩이는 units의 몇 번째인지로 적는다 */
+export interface Build {
+  units: readonly Unit[];
+  /** 뗀 차례대로: 덩이와 방향(번호 × 2, −쪽이면 + 1) */
+  order: readonly { u: number; k: number }[];
+  /** 끝내 제자리에 남은 것과, 그 가운데 서로 물려 뺄 수 없던 것 */
+  left: readonly number[];
+  hung: readonly number[];
+  /** u에서 떼어야 하는 이웃(맞닿았거나 끼워진 것) */
+  near: (u: number) => number[];
+  /** u를 k 쪽으로 빼는 길을 막을 수 있는 것들(막는지는 blocks로) */
+  ahead: (u: number, k: number) => number[];
+  blocks: (u: number, v: number, k: number) => boolean;
 }
 /** 이웃한 덩이: 내가 살피는 방향(번호 × 2, −쪽이면 + 1)마다 떨어지는 넓이와 그쪽으로 가면 이것에 걸리는지 */
 interface Mate {
@@ -98,7 +115,15 @@ class Heap {
   }
 }
 
-export function unmake(pieces: readonly Piece[], tree: Bough, onProgress: (done: number, total: number) => void = () => {}): Unmade {
+export function unmake(pieces: readonly Piece[], tree: Bough, onProgress?: (done: number, total: number) => void): Unmade {
+  const { phases, moves, stuck } = takeApart(pieces, tree, onProgress);
+  return { phases, moves, stuck };
+}
+/**
+ * 떼는 셈과, 584차: 어떻게 떼었는지(whole — 부품이 둘보다 적으면 없다) · 부품의 상자를 묻는 눈(see).
+ * firm은 조립 차례를 읽으려는 것: 층마다 가장 큰 것(비슷하게 큰 것이 밑에 깔렸으면 가장 밑의 것)은 다른 것이 하나라도 빠질 수 있으면 움직이지 않고(축에 헐겁게 끼운 고리는 고리가 빠진다), 벌린 다음에야 닿는 것은 이웃으로 치지 않는다
+ */
+export function takeApart(pieces: readonly Piece[], tree: Bough, onProgress: (done: number, total: number) => void = () => {}, firm = false): Unmade & { whole?: Unit; see?: Seen } {
   const atoms: number[][] = [];
   const count = (b: Bough): void => {
     if ('own' in b) atoms.push(b.own);
@@ -204,7 +229,13 @@ export function unmake(pieces: readonly Piece[], tree: Bough, onProgress: (done:
     const space = Math.max(1e-3 * size, Math.min(0.15 * Math.hypot(...whole), 0.5 * longest));
     /** 이 층에서 가장 큰 것은 제자리에 둔다: 맞닿은 데를 떼며 빠지는 다른 것이 없을 때만 움직인다 */
     const bulk = units.map((u) => (u.own.length > 1 ? homeVol(u) : see.atoms[u.own[0]!]!.vol));
-    const anchor = bulk.reduce((m, v, u) => (v > bulk[m]! * (1 + 1e-6) ? u : m), 0);
+    let anchor = bulk.reduce((m, v, u) => (v > bulk[m]! * (1 + 1e-6) ? u : m), 0);
+    if (firm) {
+      // 비슷하게 큰 것이 그 밑에 깔려 있으면 가장 밑의 것: 쌓은 판은 밑에서부터 쌓는다
+      const [up, big] = [see.way([0, 0, 1]), bulk[anchor]! / 2];
+      const floor = homeOf(anchor, up).lo[2] + NEAR * size;
+      units.forEach((_, u) => void (bulk[u]! >= big && homeOf(u, up).hi[2] <= floor && homeOf(u, up).lo[2] < homeOf(anchor, up).lo[2] && (anchor = u)));
+    }
 
     // ── 덩이마다 살피는 방향: 제 면과 축의 방향, 이웃의 것, 이 층에서 가장 넓은 것 ──
     const pairs = units.map((x, u) => {
@@ -272,7 +303,7 @@ export function unmake(pieces: readonly Piece[], tree: Bough, onProgress: (done:
       step(l.length);
     }));
     // 안을 떼면 서로 닿을 덩이들도 떼어야 한다
-    if (units.some((x) => x.phases)) {
+    if (!firm && units.some((x) => x.phases)) {
       const net = netOf(0, true);
       units.forEach((x, u) => {
         const b = wideOf(u, 0);
@@ -353,7 +384,7 @@ export function unmake(pieces: readonly Piece[], tree: Bough, onProgress: (done:
       k.forEach((_, x) => live[x] && open(u, x) && weigh(x, first[u]![x]! > 0.9 * most ? 3 : 2, ((score[u]![x]! / area[u]!) * space) / (space + travel(u, x))));
       // 떼는 넓이는 없지만 미끄러져 나오는 것(구멍에 꼭 맞은 핀): 처음에 막던 것이 적은 쪽, 그다음 짧은 쪽
       if (best[0]! < 0) k.forEach((_, x) => open(u, x) && weigh(x, 1, -firstHeld[u]![x]! - travel(u, x) / (8 * size)));
-      if (best[0]! >= 0) tell(best[0]!, best[1]! - (u === anchor ? 1.5 : 0), best[2]!);
+      if (best[0]! >= 0) tell(best[0]!, best[1]! - (u === anchor ? (firm ? 4 : 1.5) : 0), best[2]!);
     };
     const order: { u: number; k: number }[] = [];
     const take = (u: number, x: number): void => {
@@ -518,14 +549,32 @@ export function unmake(pieces: readonly Piece[], tree: Bough, onProgress: (done:
         if (at.has(u) && by[u]!.some((v) => v)) l.unshift(at.get(u)!, ...by[u]!);
       }
     });
-    return { own, phases: Math.max(phases, deep) };
+    const build: Build = {
+      units,
+      order,
+      left: [...left],
+      hung,
+      near: (u) => around[u]!.filter((m) => m.need).map((m) => m.v),
+      ahead: (u, k) => {
+        const b = homeOf(u, k >> 1);
+        const out = new Set(around[u]!.map((m) => m.v));
+        netOf(k >> 1, false).query(b.lo[0], b.lo[1], b.hi[0], b.hi[1], k & 1 ? -Infinity : b.lo[2], (v) => void (v !== u && out.add(v)));
+        return [...out];
+      },
+      blocks: (u, v, k) => blocks(u, v, k, pairs[u]!.get(v)),
+    };
+    return { own, phases: Math.max(phases, deep), build };
   };
 
   let next = 0;
-  const solve = (b: Bough): Unit => ('own' in b ? { own: [next++], phases: 0 } : level(b.kids.map(solve)));
-  const { phases } = solve(tree);
+  const solve = (b: Bough): Unit => {
+    if ('own' in b) return { own: [next++], phases: 0 };
+    const { kids, name, def } = b;
+    return { ...level(kids.map(solve)), ...(name === undefined ? {} : { name }), ...(def === undefined ? {} : { def }) };
+  };
+  const whole = solve(tree);
   onProgress(total, total);
-  return { phases, moves, stuck };
+  return { phases: whole.phases, moves, stuck, whole, see };
 }
 
 /** 상자를 by만큼 옮긴 상자까지 넓힌다 */

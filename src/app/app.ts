@@ -3597,37 +3597,38 @@ export class StepApp {
   /** 투영도에 넣을 것(563차 중심선 · 전체 치수, 564차 구멍 표 · 꼬리표, 579차 부품 번호 · 부품표)과 PDF의 그림 · 용지 · 축척(565차). 이 창에서만 기억한다 */
   private draw: DrawOptions = { notes: true, holes: true, parts: true, how: 'third', paper: '', scale: 0 };
 
-  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 563차: 켜 둔 단면의 단면도도. 565차: pdf면 고른 용지와 축척의 PDF로. 앞의 것이 아직 돌면 멈추고 새로. 580차: kind가 apart면 지금 보는 방향을 분해 보기로 벌린 자리(누른 때의 것 — 다시 시도해도 그대로)로 */
+  /** 562차: 보이는 부품을 지금 보는 방향, 또는 앞 · 위 · 오른쪽에서 본 선을 실제 크기 DXF로(projectrun.ts — 셈은 투영도 워커). 563차: 켜 둔 단면의 단면도도. 565차: pdf면 고른 용지와 축척의 PDF로. 앞의 것이 아직 돌면 멈추고 새로. 580차: kind가 apart면 지금 보는 방향을 분해 보기로 벌린 자리(누른 때의 것 — 다시 시도해도 그대로)로. 584차: steps면 조립 차례를 한 쪽에 한 단계씩(PDF만) */
   async saveProjection(kind: DrawHow, pdf = false, apart = kind === 'apart' ? this.lookMoves : null): Promise<void> {
-    const how = kind === 'apart' ? 'view' : kind;
+    const steps = kind === 'steps';
+    const how = steps || kind === 'apart' ? 'view' : kind;
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
     const meshes = d.scene.meshes.filter((m) => v.isVisible(m.id));
     const [cam, plane, sliced] = [v.getCamera(), v.section, how === 'section'];
     // 574차: 누른 때의 목록(바꾸면 새 배열이라 기다리는 동안에도 그대로)
-    const cuts = (!sliced && !apart && d.cuts?.length && d.cuts) || null;
+    const cuts = (!sliced && !apart && !steps && d.cuts?.length && d.cuts) || null;
     if ((sliced && !plane) || apart?.size === 0) return;
     if (!meshes.length) return void this.toast('내보낼 형상이 없습니다(보이는 메시가 없음).', 'warn');
     const again = (): void => void (this.doc === d && this.saveProjection(kind, pdf, apart));
     const x = await this.exporter(again);
     if (!x || this.doc !== d) return;
     // 579차: 부품 번호와 부품표
-    const parts = this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
+    const parts = steps || this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
     if (parts === null || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, { how, ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, steps, ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfDocs.has(d) ? this.client.faceSurfaces() : null, (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
-    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...(cuts ? x.strayNote(d, cuts, plane) : []), ...x.viewNotes(!!plane && !sliced && !cuts, !apart && d.explode > 0)] } : r);
+    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...(cuts ? x.strayNote(d, cuts, plane) : []), ...x.viewNotes(!!plane && !sliced && !cuts, !apart && !steps && d.explode > 0)] } : r);
   }
 
   /** 565차: 투영도 PDF 대화 상자 — 본문은 내보내기 조각(pdfdlg.ts) */
   async showPdfDialog(): Promise<void> {
     const d = this.doc;
     const x = await this.exporter(() => void (this.doc === d && this.showPdfDialog()));
-    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true)), { cls: 'image' });
+    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true), x.piecesOf(d.products, d.scene.meshes.filter((m) => this.isVisible(m.id))) > 1), { cls: 'image' });
   }
 
   /** 574차: 도면에 넣을 단면의 목록 */

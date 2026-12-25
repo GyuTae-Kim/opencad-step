@@ -115,6 +115,8 @@ interface Unit {
   token?: string;
   level?: number;
   parent?: Unit;
+  /** 이 단위인 마디(자식이 하나뿐이라 줄인 것이면 가장 바깥의 것) */
+  node?: ProductNode;
 }
 
 const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
@@ -174,7 +176,10 @@ function unitsOf(items: readonly LookItem[], products: readonly ProductNode[]): 
       if (u) kids.push(u);
     });
     const u = kids.length === 0 ? null : kids.length === 1 ? kids[0]! : group(kids);
-    if (u) name(u, key);
+    if (u) {
+      name(u, key);
+      u.node = n;
+    }
     return u;
   };
   const top: Unit[] = [];
@@ -281,8 +286,8 @@ export function explodePlan(
   return plan;
 }
 
-/** 조립한 방향으로 떼는 셈에 넘길 것: 움직일 묶음 가운데 그물들과 나무. 같은 형상을 여러 자리에 놓았으면 표는 한 번이다. 그물이 없는 단위(선 형상)는 넘기지 않는다 */
-export function wayAsk(items: readonly LookItem[], meshes: readonly Mesh3d[], products: readonly ProductNode[], faces: FaceIndex | null): { pieces: Piece[]; tree: Bough } {
+/** 조립한 방향으로 떼는 셈에 넘길 것: 움직일 묶음 가운데 그물들과 나무. 같은 형상을 여러 자리에 놓았으면 표는 한 번이다. 그물이 없는 단위(선 형상)는 넘기지 않는다. named를 주면 하위 조립에 이름과 제품 정의도 적는다(584차 — 조립 차례) */
+export function wayAsk(items: readonly LookItem[], meshes: readonly Mesh3d[], products: readonly ProductNode[], faces: FaceIndex | null, named?: (n: ProductNode) => string): { pieces: Piece[]; tree: Bough } {
   const { root, owner } = unitsOf(items, products);
   const nth = new Map<string, number>();
   const pieces: Piece[] = [];
@@ -300,7 +305,8 @@ export function wayAsk(items: readonly LookItem[], meshes: readonly Mesh3d[], pr
       return own.length ? { own } : null;
     }
     const kids = u.kids.flatMap((k) => tree(k) ?? []);
-    return kids.length > 1 ? { kids } : (kids[0] ?? null);
+    if (kids.length < 2) return kids[0] ?? null;
+    return named && u.node ? { kids, name: named(u.node), ...(u.node.def === undefined ? {} : { def: u.node.def }) } : { kids };
   };
   return { pieces, tree: (root && tree(root)) ?? { kids: [] } };
 }

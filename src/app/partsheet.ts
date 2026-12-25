@@ -18,7 +18,8 @@ import type { Spot } from './partspot';
 
 /** 표의 한 줄에 적을 부품: 이름은 나눈 줄들(wide는 글자 높이의 배수, face면 도면의 기본 글꼴에 없는 글자가 들었다)과, 놓인 자리마다의 부품(요청의 차례) */
 export interface PartItem {
-  no: number;
+  /** 부품표의 번호. 조립 차례의 쪽에서는 묶음의 글자일 수 있다(584차 — steppdf.ts) */
+  no: number | string;
   name: { text: string; wide: number; face?: true }[];
   places: number[][];
 }
@@ -38,9 +39,10 @@ export interface PartsPlan extends Grid {
   columns: Row[][];
   /** 머리의 줄 수(그림에 보이지 않는 부품이 있으면 그 말이 한 줄 더 있다) */
   head: number;
+  title: string;
 }
 /** 표에 적을 글과 단. seen은 번호를 놓았는지, tall은 용지의 높이(mm) */
-export function planParts(items: readonly PartItem[], seen: (i: number) => boolean, tall: number): PartsPlan {
+export function planParts(items: readonly PartItem[], seen: (i: number) => boolean, tall: number, title = TITLE): PartsPlan {
   const rows = items.map((x, i): Row => ({ no: `${x.no}${seen(i) ? '' : '*'}`, name: x.name, many: String(x.places.length) }));
   const head = rows.some((r) => r.no.endsWith('*')) ? 3 : 2;
   const long = rows.reduce((n, r) => Math.max(n, r.name.length), 1);
@@ -58,10 +60,10 @@ export function planParts(items: readonly PartItem[], seen: (i: number) => boole
   const wide = [(r: Row) => r.no.length, (r: Row) => r.name.reduce((n, l) => Math.max(n, l.wide), 0), (r: Row) => r.many.length].map((of, k) => rows.reduce((n, r) => Math.max(n, of(r)), HEAD[k]!.length) * TEXT + 2 * PAD);
   const one = wide.reduce((n, v) => n + v, 0);
   const deep = columns.reduce((n, l) => Math.max(n, l.reduce((m, r) => m + r.name.length, 0)), 0);
-  return { wide, columns, head, size: [Math.max((head > 2 ? UNSEEN : TITLE).length * TEXT, columns.length * one + (columns.length - 1) * ROW), (head + deep) * ROW], least: ((head + long + 1e-9) * ROW) / 0.95 };
+  return { wide, columns, head, title, size: [Math.max((head > 2 ? UNSEEN : title).length * TEXT, columns.length * one + (columns.length - 1) * ROW), (head + deep) * ROW], least: ((head + long + 1e-9) * ROW) / 0.95 };
 }
 /** 이미 놓은 것들의 오른쪽 위(hi)에 표를 더한다 */
-export function addParts({ wide, columns, head }: PartsPlan, out: Sheet, hi: P2, paper: number): void {
+export function addParts({ wide, columns, head, title }: PartsPlan, out: Sheet, hi: P2, paper: number): void {
   const [x, y] = [hi[0] + AWAY * paper, hi[1]];
   const at = (u: number, v: number): P2 => [x + u * paper, y - v * paper];
   const write = (u: number, v: number, text: string, more: Partial<Words> = {}): void => {
@@ -70,7 +72,7 @@ export function addParts({ wide, columns, head }: PartsPlan, out: Sheet, hi: P2,
   const line = (u0: number, v0: number, u1: number, v1: number): void => {
     out.lines.push([at(u0, v0 * ROW), at(u1, v1 * ROW)]);
   };
-  write(0, 0, TITLE);
+  write(0, 0, title);
   if (head > 2) write(0, 1, UNSEEN);
   const one = wide.reduce((n, v) => n + v, 0);
   const edge = [0, wide[0]!, wide[0]! + wide[1]!, one];
@@ -159,7 +161,7 @@ export interface Deck {
   ring: readonly number[];
   sides: readonly Side[];
   rows: number;
-  list: { no: number; at: Spot['at'] }[];
+  list: { no: PartItem['no']; at: Spot['at'] }[];
 }
 /** 피할 것(도면 좌표): 가로지르지 않을 선(치수선 · 자르는 선의 표시), 되도록 가로지르지 않을 선(치수 보조선 — 가장 먼 점에서 나와 그림 위를 지나기도 한다 · 자르는 선), 글의 상자 */
 export interface Around {

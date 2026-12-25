@@ -122,6 +122,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/project.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 562차 투영도)'],
   ['src/app/unmakesee.ts', 'const at = turn(r, m.origin ?? [0, 0, 0]).map((v, k) => v + (M ? M[12 + k]! : 0)) as V3;', '그물 그리기 원점(셈 값 — 582차 조립한 방향으로 떼기)'],
   ['src/app/trails.ts', 'const [o, d] = [origin ?? [0, 0, 0], by[id]!];', '그물 그리기 원점(셈 값 — 580차 분해도의 따라간 선)'],
+  ['src/app/steppdf.ts', 'const o = origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 584차 조립 차례의 쪽마다 부품이 차지하는 자리)'],
   ['src/app/projectrun.ts', '...(apart ? { apart: { by: meshes.map((m) => [...(apart.get(m.id) ?? [0, 0, 0])] as [number, number, number]), seats: seatIds(d.products, meshes) } } : {}),', '580차 분해 옮김 셈 값(옮기지 않은 부품)'],
   ['src/app/cutbend.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 575차 보이는 부품이 차지한 범위)'],
   ['src/app/sectioncut.ts', 'const from = turn(origin ?? [0, 0, 0]).map((v, k) => v + M[12 + k]!) as V3;', '그물 그리기 원점(셈 값 — 559차 단면 윤곽)'],

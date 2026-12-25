@@ -114,9 +114,9 @@ export interface PartAsk {
   /** 부피 적분이 끝나면 번호가 바뀔 수 있는지 */
   unsure: boolean;
 }
+/** 줄바꿈 · 보이지 않는 글자 없이 한 줄로 */
+export const flat = (v: string): string => kindName(v.normalize('NFC')).replace(/[\s\p{Cc}]+/gu, ' ').trim();
 export function partAsk(d: Pick<StepDoc, 'products' | 'scene' | 'faces'>, shown: (id: string) => boolean): PartAsk {
-  /** 줄바꿈 · 보이지 않는 글자 없이 한 줄로 */
-  const flat = (v: string): string => kindName(v.normalize('NFC')).replace(/[\s\p{Cc}]+/gu, ' ').trim();
   const left = new Set(d.scene.meshes.filter((m) => shown(m.id)).map((m) => m.id));
   let pieces = 0;
   const { lines, unsure } = bomLines(d);

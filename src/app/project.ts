@@ -37,6 +37,8 @@ export interface ViewFrame {
 export interface Drawn {
   kind: LineKind;
   seg: Seg;
+  /** 앞 단계까지 놓은 부품의 선(584차 — 조립 차례의 쪽. projectView의 still) */
+  still?: true;
 }
 /** 맞춰 적은 곡선의 수와 가장 큰 차이 */
 export interface Fits {
@@ -478,8 +480,9 @@ export interface Sliced {
 type Shaped = Pick<Track, 'flat' | 'lo' | 'hi' | 'at' | 'd' | 'cut' | 'marks'> & Partial<Pick<Track, 'off' | 'fit' | 'told' | 'rim'>>;
 
 /** 부품들을 frame에서 본 선들. mm은 1 mm가 장면 단위로 얼마인지. cut을 주면 그 깊이에서 자른 것(자른 윤곽은 list에 없다). 볼 것이 없으면 null.
- * shapes를 주면 형상마다의 이음(shapeOf — 보는 방향과 상관없는 것)을 거기 두고 다음 그림에서 다시 쓴다(574차). whose를 주면 자리마다 보이는 부품을 묻는 길을 건넨다(그릴 선이 없어도 — 579차) */
-export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[], shapes: Shapes = new Map(), whose?: (front: Front) => void): Projection | null {
+ * shapes를 주면 형상마다의 이음(shapeOf — 보는 방향과 상관없는 것)을 거기 두고 다음 그림에서 다시 쓴다(574차). whose를 주면 자리마다 보이는 부품을 묻는 길을 건넨다(그릴 선이 없어도 — 579차).
+ * still을 주면 그 부품들의 선에 표시를 붙인다(584차) */
+export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: CutNames, mm = 1, progress: (done: number, total: number) => void = () => undefined, cut?: Sliced, looks?: readonly (readonly (readonly number[])[])[], shapes: Shapes = new Map(), whose?: (front: Front) => void, still?: (part: number) => boolean): Projection | null {
   if (!parts.length) return null;
   const { X, Y, n } = frame;
   const eye = (v: readonly number[]): V3 => [dot(v, X), dot(v, Y), dot(v, n)];
@@ -2098,6 +2101,8 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   const used = new Map<number, { fit: 'fair' | 'bent'; off: number }>();
   /** 단면도: 그려진 선이 놓인 면들 */
   const seen = new Set<number>();
+  const order = still && new Map(parts.map((x, i) => [x, i]));
+  const calm = order && bodies.map((x) => still(order.get(x.part)!));
   kept.forEach((t, i) => {
     if (t.edge) return;
     let from = t.lo;
@@ -2109,7 +2114,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
         for (const seg of cut?.keep ? cut.keep(whole, kind, ref![0], ref![1]) : [whole]) {
           const was = used.get(t.one);
           if (t.fit) used.set(t.one, { fit: t.fit, off: Math.max(was?.off ?? 0, seg.kind === 'poly' && !t.told ? sagitta(seg.pts).max : t.off) });
-          drawn.push({ kind, seg });
+          drawn.push({ kind, seg, ...(calm?.[t.body] ? { still: true as const } : {}) });
           if (cut && !t.rim) for (const f of t.own) seen.add(f);
         }
       }
@@ -2418,7 +2423,7 @@ export function projectView(parts: readonly CutPart[], frame: ViewFrame, names: 
   const fits = (k: 'fair' | 'bent'): Fits => [...used.values()].reduce((v, x) => (x.fit === k ? { n: v.n + 1, sag: Math.max(v.sag, x.off) } : v), { n: 0, sag: 0 });
   // 옮긴 원점을 세계의 것으로 되돌린다(세 방향을 한 장에 놓을 때 자리를 맞춘다)
   const base = new Map(cut ? bodies.map((x) => [x.part, x.base]) : []);
-  return { list: list.map(({ kind, seg }) => ({ kind, seg: slide(seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent'), ...(cut ? { seen: (part, f) => seen.has(base.get(part)! + f) } : {}), ...(bare ? { bare } : {}) };
+  return { list: list.map((x) => ({ ...x, seg: slide(x.seg, ox, oy) })), box: [box[0] + ox, box[1] + oy, box[2] + ox, box[3] + oy], fair: fits('fair'), bent: fits('bent'), ...(cut ? { seen: (part, f) => seen.has(base.get(part)! + f) } : {}), ...(bare ? { bare } : {}) };
 }
 
 /** 자른 윤곽 한 토막을 자르는 깊이 z에 놓은 선(그리지 않으니 cut은 쓰지 않는다) */
@@ -2831,7 +2836,7 @@ export function joined(list: readonly Drawn[], tol: number): Drawn[] {
         const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].flatMap((dy) => by.get(keyOf(p, dx, dy)) ?? []));
         for (const j of near) {
           const y = out[j];
-          if (j === i || !y || y.kind !== x.kind || y.seg.kind !== x.seg.kind) continue;
+          if (j === i || !y || y.kind !== x.kind || y.still !== x.still || y.seg.kind !== x.seg.kind) continue;
           const b: Seg | null = d2(segStart(y.seg), p) <= tol ? y.seg : d2(segEnd(y.seg), p) <= tol ? flip(y.seg) : null;
           const got: Seg | null = b && one(a, b);
           if (!got) continue;

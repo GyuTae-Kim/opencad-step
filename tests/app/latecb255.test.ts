@@ -143,7 +143,7 @@ const SITES: Site[] = [
   // 560차: 카메라가 멈춘 뒤 지금 문서의 덧그림을 다시 그림 — 늦게 울려 다른 문서여도 그 문서의 것을 그릴 뿐(문서가 없으면 비움)
   { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, what: '카메라가 멈춘 뒤 구멍 번호 다시 고르기', guard: ['거둠', '해 없음'], proof: [[null, /clearTimeout\(st\.timer\);\s*st\.timer = window\.setTimeout\(redraw, 160\);/], [APP, /holesFollow\(this\.doc, \(\) => this\.drawMarks\(\)\);/]] },
   // 562차: 셈이 0.4초를 넘기면 진행 알림을 띄움 — 끝나거나 멈출 때(새 문서 포함) 지우고, 띄운 알림도 닫는다
-  { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, what: '투영도 진행 알림 띄우기', guard: ['거둠'], proof: [[null, /off = true;\s*clearTimeout\(timer\);\s*w\?\.terminate\(\);\s*close\?\.\(\);/], [APP, /this\.stopDrawing\?\.\(\);\s*this\.checkWorker\?\.terminate\(\);/]] },
+  { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, what: '투영도 진행 알림 띄우기', guard: ['거둠'], proof: [[null, /off = true;\s*hush\(\);\s*box\?\.close\(\);\s*w\?\.terminate\(\);/], [APP, /this\.stopDrawing\?\.\(\);\s*this\.checkWorker\?\.terminate\(\);/]] },
   // 570차: 쉰 뒤에도 글자를 마저 그리고, 다 그린 뒤 그만두었는지 본다
   { id: 'T24', file: 'src/app/comparepaper.ts', kind: 'setTimeout', n: 1, what: '차이 보고서 — 글자를 그리는 사이 쉼', guard: ['살아 있음'], proof: [[null, /await type\.warm\(words\(t\), rest\);\s*if \(s\.gone\(\)\) return null;/]] },
   { id: 'R1', file: APP, kind: 'requestAnimationFrame', n: 1, what: '질량 속성 맡기 시작(T4와 같은 go)', guard: ['살아 있음'], proof: [[null, /requestAnimationFrame\(\(\) => setTimeout\(go, 0\)\);/]] },

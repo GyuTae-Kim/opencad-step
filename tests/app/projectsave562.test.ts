@@ -16,6 +16,7 @@ import type { ProjectRequest } from '../../src/app/projectdxf';
 import { drawProjection } from '../../src/app/projectpdf';
 import { packSceneNormals } from '../../src/app/normals';
 import { projectNote } from '../../src/app/projectrun';
+import { assembling } from '../../src/app/steppdf';
 import { packFaceSurfaces } from '../../src/facesurf';
 import type { FaceSurfaceSet } from '../../src/scene';
 import { readDxf } from '../dxfread';
@@ -67,7 +68,7 @@ class FakeWorker {
     else if (m.type === 'project') {
       drawn++;
       const req = sent(m) as unknown as ProjectRequest;
-      const go = (): void => say({ id: m.id, type: 'project', result: drawProjection(req) });
+      const go = (): void => say({ id: m.id, type: 'project', result: req.order ? assembling(req, req.sheet!).draw() : drawProjection(req) });
       if (answer === 'hold') {
         held.push({ w: this, go });
         say({ id: m.id, type: 'progress', done: 3, total: 10 });
@@ -112,6 +113,17 @@ function drilledPlate(): Uint8Array {
   const plate = w.product('판', [drilled(w, [60, 40, 10], [[10, 10, pts([4, 10], [4, 0])], [50, 10, pts([4, 10], [4, 0])], [30, 30, pts([2.5, 10], [2.5, 2], [0, 2])]])], c);
   const side = w.product('옆판', [drilled(w, [20, 10, 6], [[10, 5, pts([1.5, 6], [1.5, 0])]])], c);
   [plate, side].forEach((p, i) => w.place(root, p, at[i]!, `자리-${i + 1}`));
+  return w.bytes();
+}
+
+/** 판(40 × 30 × 5) 위에 얹은 네모(20 × 10 × 8) */
+function stacked(): Uint8Array {
+  const w = new StepText();
+  const c = w.context();
+  const at = [w.ax2([0, 0, 0]), w.ax2([0, 0, 5])];
+  const root = w.product('조립', at, c, 'SHAPE_REPRESENTATION');
+  const list = [w.product('판', [extrude(w, [rect(0, 0, 40, 30)], 0, 5)], c), w.product('네모', [extrude(w, [rect(10, 10, 30, 20)], 0, 8)], c)];
+  list.forEach((p, i) => w.place(root, p, at[i]!, `자리-${i + 1}`));
   return w.bytes();
 }
 
@@ -374,7 +386,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     app.setExplode(1);
     await settle();
     const rows = await show();
-    expect([...rows[0]!.options].map((o) => o.value)).toEqual(['third', 'first', 'view', 'apart']);
+    expect([...rows[0]!.options].map((o) => o.value)).toEqual(['third', 'first', 'view', 'apart', 'steps']);
     const seen = (): number => rows.filter((r) => !r.closest('[hidden]')).length;
     const all = seen();
     rows[0]!.value = 'apart';
@@ -386,7 +398,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     app.setExplode(0);
     await settle();
     const [how] = await show();
-    expect([how!.value, how!.options.length]).toEqual(['view', 3]);
+    expect([how!.value, how!.options.length]).toEqual(['view', 4]);
     how!.value = 'third';
     how!.dispatchEvent(new Event('change'));
     document.querySelector<HTMLButtonElement>('dialog.dlg .dlg-close')!.click();
@@ -439,7 +451,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     await show();
     expect(plain(box()!.querySelector('.dlg-title')!.textContent)).toBe('투영도 PDF로 저장');
     expect(rows().map((r) => [r.getAttribute('aria-label'), r.selectedOptions[0]!.textContent, r.options.length])).toEqual([
-      ['그림', '앞·위·오른쪽 — 제3각법', 3], ['용지', '자동', 15], ['축척', '자동(용지에 들어가는 가장 큰 축척)', 16], ['중심선·전체 치수', '넣기', 2], ['구멍 표·꼬리표', '넣기', 2], ['부품 번호·부품표', '넣지 않기', 2],
+      ['그림', '앞·위·오른쪽 — 제3각법', 4], ['용지', '자동', 15], ['축척', '자동(용지에 들어가는 가장 큰 축척)', 16], ['중심선·전체 치수', '넣기', 2], ['구멍 표·꼬리표', '넣기', 2], ['부품 번호·부품표', '넣지 않기', 2],
     ]);
     expect([...rows()[1]!.options].slice(1, 5).map((o) => o.textContent)).toEqual(['A4 가로', 'A4 세로', 'A3 가로', 'A3 세로']);
     // 566차: 북미 용지
@@ -482,7 +494,7 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     app.viewerRef!.setSectionPosition(5, { world: true });
     await settle();
     await show();
-    expect([...rows()[0]!.options].map((o) => o.value)).toEqual(['third', 'first', 'view', 'section']);
+    expect([...rows()[0]!.options].map((o) => o.value)).toEqual(['third', 'first', 'view', 'steps', 'section']);
     set(0, 'section');
     set(2, '0');
     await run(save);
@@ -491,7 +503,25 @@ describe('562차 실제 앱: 투영도 DXF', () => {
     app.setSectionAxis(null);
     await settle();
     await show();
-    expect([rows()[0]!.value, rows()[0]!.options.length]).toEqual(['third', 3]);
+    expect([rows()[0]!.value, rows()[0]!.options.length]).toEqual(['third', 4]);
+    // 584차: 조립 차례를 고르면 넣지 않는 것의 줄을 숨기고 무엇을 그리는지 적는다. 부품 번호를 넣지 않기로 두었어도 번호를 놓는다
+    await open(stacked());
+    await show();
+    const shown = (): (string | null)[] => rows().flatMap((r) => (r.closest<HTMLElement>('.dlg-row')!.hidden ? [] : [r.getAttribute('aria-label')]));
+    const about = box()!.querySelector<HTMLElement>('p.dlg-hint')!;
+    expect(about.hidden).toBe(true);
+    set(0, 'steps');
+    set(1, '');
+    expect([shown(), about.hidden]).toEqual([['그림', '용지', '축척'], false]);
+    await run(save);
+    expect([saves.at(-1), texts().at(-1)]).toEqual(['a-assembly-steps.pdf', expect.stringMatching(/^조립 차례를 PDF로 저장했습니다: 용지 A4\(\d+ × \d+ mm\) · 단계 1개 · 모두 2쪽 · 부품 2개\. 파일에는 조립 차례가 없어/)]);
+    expect((await read()).pages.map((p) => p.marks.flatMap((m) => (isText(m) && /^(Step|Parts)/.test(m.text) ? [m.text] : [])))).toEqual([['Step 1 of 1', 'Parts for this step'], ['Parts list']]);
+    // 부품이 하나만 보이면 고를 수 없고, 골라 두었으면 지금 보는 방향으로 돌아온다
+    app.setItemsVisible([id(1)], false);
+    await settle();
+    await show();
+    expect([rows()[0]!.value, [...rows()[0]!.options].map((o) => o.value)]).toEqual(['view', ['third', 'first', 'view']]);
+    set(0, 'third');
     box()!.querySelector<HTMLButtonElement>('.dlg-close')!.click();
     await open(doc());
     void app.viewerRef!.setView('front', false);

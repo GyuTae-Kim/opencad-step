@@ -104,6 +104,8 @@ describe('325차 소스 글: 판정 자리 표·숨김 표·입력 길을 막는
         '(max-width: 759.98px), (max-height: 599.98px)',
         '(max-width: 759.98px), (pointer: coarse)',
         '(max-width: 759.98px), (pointer: coarse) and (max-height: 499.98px)',
+        // 584차: 낮은 창에서 분해 막대를 왼쪽 칸에(포인터와 상관없이 — 숨김 없음)
+        '(min-width: 480px) and (max-height: 499.98px)',
         '(pointer: coarse)',
         '(pointer: coarse) and (max-width: 420px)',
         '(pointer: coarse) and (max-width: 479.98px)',
