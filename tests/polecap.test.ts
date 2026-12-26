@@ -118,7 +118,8 @@ describe('극점 둘레 삼각화(한 변이 한 점으로 모인 B-스플라인
     const vf = meshVolume(fine.positions, fine.indices);
     const vn = meshVolume(normal.positions, normal.indices);
     expect(vf).toBeGreaterThan(10);
-    expect(Math.abs(vf - vn) / vf).toBeLessThan(0.01);
+    // 보통 품질은 겉에서 현 높이(0.0147)까지 벌어질 수 있다: 겉넓이 120쯤 × 그 거리의 3분의 2 ÷ 부피 58 = 2%. 601차에 약속보다 잘게 나누던 것을 덜어 0.8%에서 1.1%가 되었다
+    expect(Math.abs(vf - vn) / vf).toBeLessThan(0.012);
     // 위·아래가 거울 대칭이라 z 범위도 대칭
     let zmin = Infinity;
     let zmax = -Infinity;

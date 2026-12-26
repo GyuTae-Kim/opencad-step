@@ -156,7 +156,8 @@ describe('개체 측정 최소 거리를 정확한 정의로(40차)', { timeout:
     ]);
     const exact = min2((u, v) => d3(roofAt(u, v), ctr)) - 1.5;
     const { tri, ex } = both(c, face(c, 1, 'sphere'), face(c, 0, 'bspline'));
-    expect(tri.distance - exact).toBeGreaterThan(0.005);
+    // 601차에 그물의 점이 달라져 0.005보다 크던 차가 0.0006이 되었다(가장 가까운 두 점 곁에 꼭짓점이 놓임)
+    expect(tri.distance - exact).toBeGreaterThan(1e-4);
     expect(Math.abs(ex!.distance - exact)).toBeLessThan(1e-6);
     expect(ex!.distance).toBeLessThanOrEqual(tri.distance);
     // 꼭짓점(점)과 지붕

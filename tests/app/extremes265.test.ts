@@ -214,7 +214,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 566차: 매듭 칸을 반씩 찾기(정수 번호 사이가 0이면 끝, 좌표에 기대지 않음)
       'src/shapesame.ts': 1,
       // 583차 +1: 뒤집기의 쌓은 모서리(legalize) — earcut refine과 같은 고리라 뒤집을수록 외접원 조건이 나아져 끝나고, 좌표가 NaN이면 뒤집지 않는다
-      'src/tessellate.ts': 8,
+      // 601차 +1: 점을 담는 칸의 수를 두 배씩 늘리기(spaced) — 모서리 수(정수)에만 기댄다
+      'src/tessellate.ts': 9,
       'src/wire.ts': 1,
       'src/worker/parse.worker.ts': 1,
     });

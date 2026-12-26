@@ -106,7 +106,8 @@ describe('pickFaceRanges(66차)', () => {
   });
 
   it('코어 표식 한도(4,096)를 넘는 B-rep 면도 구간을 준다 — 코어 0.56.0은 칠하지 않고 면 전체로 센 테두리만(69차 — 예제 원환 면은 닫힌 면이라 앱 면 경계처럼 0변)', () => {
-    const sc = stepToScene(sampleStepBytes(), { name: 's.stp' });
+    // 601차부터 원환 면은 보통 품질에서 한도 안이다: 세밀 품질로 읽는다
+    const sc = stepToScene(sampleStepBytes(), { name: 's.stp', angleTolerance: 10, tolerance: 0.0003 });
     const d = createDoc('s.stp', 1, { scene: sc, ms: 1 });
     let big = 0;
     for (const m of sc.meshes) {

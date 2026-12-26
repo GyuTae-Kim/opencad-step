@@ -105,7 +105,7 @@ describe('569차: 삼각형으로만 적은 부품', () => {
     /** 머리와 필렛이 있는 축. 크기 k로 줄여 적으면 필렛의 삼각형마다 부푼 거리가 0.003 mm 안이 된다 */
     const axle = (r: number, l: number, f: number): Solid => (w) =>
       revolve(w, [{ p: [0, 0] }, { p: [r + 5, 0] }, { p: [r + 5, 8] }, { p: [r + f, 8], arc: [r + f, 8 + f, false] }, { p: [r, 8 + f] }, { p: [r, l] }, { p: [0, l] }]);
-    const pin = (s: Solid, deg: number, scale: number, more = false): string => write({ name: '조립', kids: [{ name: '판', solid: pen(more ? recut(soupOf(s, deg), 'split', R) : soupOf(s, deg)) }, cubeAt(400)] }, { scale });
+    const pin = (s: Solid, deg: number, scale: number, more = false, chord = 0.1): string => write({ name: '조립', kids: [{ name: '판', solid: pen(more ? recut(soupOf(s, deg, chord), 'split', R) : soupOf(s, deg, chord)) }, cubeAt(400)] }, { scale });
     // 둥근 면이 큰 판을 다른 프로그램으로 다시 내보내 이름과 나눔이 모두 달라졌다(반지름 4인 구멍)
     const again = (solid: Node['solid']): string => write({ name: '조립', kids: [{ name: 'Part__Feature001', solid }, cubeAt(400)] });
     const rows = (b: string): string[] => told(compareParts(side(base), side(b)));
@@ -113,7 +113,8 @@ describe('569차: 삼각형으로만 적은 부품', () => {
       wrong({
         '필렛 2를 0.2배로': [both(pin(axle(6, 60, 2), 15, 0.2), pin(axle(6, 60, 2), 10, 0.2)), 'unknown facets'],
         '필렛 0.5를 0.1배로': [both(pin(axle(6, 30, 0.5), 15, 0.1), pin(axle(6, 30, 0.5), 12, 0.1, true)), 'unknown facets'],
-        '길이가 0.02 다름': [both(pin(axle(6, 60, 2), 20, 0.2), pin(axle(6, 60.1, 2), 15, 0.2)), 'changed'],
+        // 가운데를 맞춘 두 끝은 0.01씩 다르다. 필렛의 삼각형이 부푼 거리가 그보다 작아야 가를 수 있어 곱게 나눈다(601차 앞에는 20°로 나눠도 필렛이 네 배 넘게 잘았다)
+        '길이가 0.02 다름': [both(pin(axle(6, 60, 2), 10, 0.2, false, 0.02), pin(axle(6, 60.1, 2), 8, 0.2, false, 0.02)), 'changed'],
         '이름과 나눔이 다름': [rows(again(pen(soupOf(plate(), 13)))), ['unknown Part__Feature001←판 facets']],
         '이름과 나눔이 다르고 구멍도 옮김': [rows(again(pen(soupOf(plate(2), 13)))).length > 1, true],
       }),
@@ -227,4 +228,4 @@ const NEED = [
 ];
 // 꼴을 모두 덮고 빠른 것(큰 무작위는 저장소 밖에서 한 번)
 const SEEDS = [67, 151, 64, 60, 75, 111, 90, 122, 141, 78, 83, 88, 79, 16, 94, 66, 96, 159, 48, 143, 47, 7, 155, 139, 345];
-const COUNT = { 견준: 50, '옮김 값': 8, 자리: 22, '뺌: 여러 번 놓아 서로 바꿔 짝지을 수 있는 옮김 값': 2, '뺌: 꼭짓점을 옮기고 나눔도 다른 자리': 2, '뺌: 좌표에 바로 적은 자리': 4 };
+const COUNT = { 견준: 50, '옮김 값': 10, 자리: 22, '뺌: 여러 번 놓아 서로 바꿔 짝지을 수 있는 옮김 값': 2, '뺌: 꼭짓점을 옮기고 나눔도 다른 자리': 2, '뺌: 좌표에 바로 적은 자리': 4 };
