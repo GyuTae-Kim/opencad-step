@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { alike, beyond, cutLength, level, planOf, reversed, seated, shorts, type Tube } from '../src/app/bendtable';
 import { fitAsk } from '../src/app/fittable';
-import { readTube, type TubeResult } from '../src/app/tubes';
+import { bentTube, readTube, type TubeResult } from '../src/app/tubes';
 import { Kit, plate, rod, round } from './fitcheck';
 import { centerline, tube, type TubeSpec } from './tubetext';
 
@@ -31,15 +31,24 @@ const wanted = (t: TubeSpec): string => `${t.bends.map((q, i) => `${t.straights[
 
 describe('602차 굽힌 관', () => {
   const got = new Map<string, TubeResult>();
+  /** 깎기 표가 깎는 부품이 아니라며 거르는 것 */
+  const bent: string[] = [];
   beforeAll(() => {
     const k = new Kit();
     for (const [name, spec] of Object.entries(TUBES)) k.add(name, (w) => tube(w, spec));
     // 관도 봉도 아닌 것
     k.add('핀', rod(3, 30)).add('단이 진 축', round([0, 0], [10, 0], [10, 40], [7, 40], [7, 90], [0, 90])).add('플랜지', round([8, 0], [40, 0], [40, 8], [15, 8], [15, 60], [8, 60])).add('부시', round([9, 0], [12, 0], [12, 15], [9, 15]));
     k.add('굽힌 띠', (w) => tube(w, { w: 3, h: 40, straights: [50, 50], bends: [b(90, 6)] })).add('판', plate([100, 80, 3]));
+    // 606차: 한 바디로 붙은 플랜지와 너트. 곧은 관에 붙은 것과, 굵기의 네 배보다 긴 것은 관으로 보지 않는다
+    k.add('플랜지와 너트', (w) => tube(w, { d: 20, wall: 2, straights: [60, 80], bends: [b(90, 40)], fit: [{ d: 60, t: 8 }, { hex: 30, t: 14 }] }));
+    k.add('봉의 머리', (w) => tube(w, { d: 10, straights: [40, 30], bends: [b(45, 25)], fit: [null, { d: 22, t: 6 }] }));
+    k.add('곧은 관의 플랜지', (w) => tube(w, { d: 20, wall: 2, straights: [100], bends: [], fit: [{ d: 50, t: 8 }, null] })).add('긴 덩이', (w) => tube(w, { d: 10, wall: 1, straights: [40, 40], bends: [b(90, 20)], fit: [{ d: 16, t: 45 }, null] }));
     const d = k.load();
     const { ask } = fitAsk(d as never, () => true);
-    ask.shapes.forEach((s, i) => got.set(k.names[i]!, readTube({ ...s, mm: 1 })));
+    ask.shapes.forEach((s, i) => {
+      got.set(k.names[i]!, readTube({ ...s, mm: 1 }));
+      if (bentTube({ ...s, mm: 1 })) bent.push(k.names[i]!);
+    });
   });
 
   it('보냄 · 돌림 · 굽힘 · 반지름이 지은 값과 같고, 돌림의 부호로 거울상을 가른다', () => {
@@ -85,5 +94,21 @@ describe('602차 굽힌 관', () => {
 
   it('핀 · 축 · 플랜지 · 부시 · 굽힌 판은 관이나 봉이 아니라 하고 까닭을 말한다', () => {
     expect(['핀', '단이 진 축', '플랜지', '부시', '굽힌 띠', '판'].map((n) => `${n} ${(got.get(n) as { why?: string }).why}`)).toEqual(['핀 bar', '단이 진 축 thick', '플랜지 thick', '부시 short', '굽힌 띠 plate', '판 plate']);
+  });
+
+  it('606차: 굽힌 관에 한 바디로 붙은 플랜지와 너트는 떼어 놓고 그 앞까지를 관으로 본다', () => {
+    const at = (name: string): unknown => {
+      const t = got.get(name)!;
+      if ('why' in t) return t.why;
+      const { section: s, ends } = t;
+      return [text(t), s.kind === 'round' && [n2(s.d), s.wall === null ? null : n2(s.wall)], ends.map((e) => (e.fit ? `Ø${n2(e.fit.wide)} × ${n2(e.fit.long)}` : null)), t.cut];
+    };
+    const n2 = (v: number): number => Number(v.toFixed(2));
+    const both = at('플랜지와 너트') as [string, unknown, unknown[], boolean];
+    // 읽기 시작하는 끝은 어느 쪽이어도 된다
+    const [line, fits] = both[0].startsWith('60/') ? [both[0], both[2]] : [text(reversed(got.get('플랜지와 너트') as Tube)), [...both[2]].reverse()];
+    expect([line, both[1], fits, both[3]]).toEqual(['60/-/90@40 80', [20, 2], ['Ø60 × 8', 'Ø34.64 × 14'], false]);
+    expect([(at('봉의 머리') as unknown[])[1], ((at('봉의 머리') as unknown[])[2] as unknown[]).filter(Boolean), at('곧은 관의 플랜지'), at('긴 덩이')]).toEqual([[10, null], ['Ø22 × 6'], 'thick', 'thick']);
+    expect(['플랜지와 너트', '봉의 머리', '비틀린 관', '곧은 관의 플랜지', '긴 덩이'].filter((name) => bent.includes(name))).toEqual(['플랜지와 너트', '봉의 머리', '비틀린 관']);
   });
 });

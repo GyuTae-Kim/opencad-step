@@ -30,7 +30,7 @@ export type SheetFail = 'mesh' | 'flat' | 'thick' | 'bend' | 'sharp' | 'formed' 
 export type SheetResult = SheetPlan | { why: SheetFail };
 
 /** 검사 워커 메시지: 서로 다른 형상들 → 보낸 차례대로의 답 */
-export type SheetRequest = { id: number; type: 'sheets'; shapes: SheetShape[] };
+export type SheetRequest = { id: number; type: 'sheets'; shapes: SheetShape[]; level?: true };
 export type SheetResponse =
   | { id: number; type: 'progress'; done: number; total: number }
   | { id: number; type: 'sheets'; sheets: SheetResult[] }

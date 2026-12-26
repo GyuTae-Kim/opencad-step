@@ -403,6 +403,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N34',
+    what: '원판에 앉히기의 대화 상자(606차) — 찾는 중과 앉히는 중 · 멈춘 뒤의 말은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 나머지는 대화 상자의 본문(누른 단추에 초점이 남고, 그 배치가 바뀐다)',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/nestview.ts children']: 8, ['src/app/nestview.ts role']: 4, ['src/app/nestview.ts text']: 5 },
+    proof: [
+      ['src/app/nestview.ts', /const told = h\('p', \{ class: 'dlg-text nest-told', role: 'status' \}\);/],
+      ['src/app/nestview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N25',
     what: '끼움 표(591차) — 찾은 수는 say로, 벗어난 자리의 수는 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 한계는 role=alert. 줄은 한계 칸 바로 아래에 다시 그리고, 지금 자리 「2 / 4」는 누른 단추 옆 칩(고른 것은 아래 띠가 읽힌다)',
     kind: '안내',

@@ -281,32 +281,36 @@ describe('583차 나누기를 되풀이할 때 앞 번의 짝과 답을 이어 �
 
   it('나누기로 한 모서리의 가운데 점을 다시 묻지 않고, 모서리 표에는 처음 삼각형의 변만 넣는다', () => {
     const asked: string[] = [];
-    class Asked extends CylinderSurface {
-      override point(u: number, v: number): V3 {
-        asked.push(`${u},${v}`);
-        return super.point(u, v);
-      }
-      override pointAt(u: number, v: number, out: Float64Array, i: number): void {
-        asked.push(`${u},${v}`);
-        super.pointAt(u, v, out, i);
-      }
-    }
     const f = makeFrame([0, 0, 0], [0, 0, 1], [1, 0, 0]);
-    const plain = new CylinderSurface(f, 5);
-    const side = (u0: number, v0: number, u1: number, v1: number): V3[] => Array.from({ length: 6 }, (_, i) => plain.point(u0 + ((u1 - u0) * i) / 6, v0 + ((v1 - v0) * i) / 6));
-    const ring = [...side(0.1, 0, 2.5, 0), ...side(2.5, 0, 2.5, 4), ...side(2.5, 4, 0.1, 4), ...side(0.1, 4, 0.1, 0)];
-    const put = vi.spyOn(EdgeHash.prototype, 'add');
-    const out: MeshOut = { positions: [], normals: [], indices: [] };
-    const { triangles } = tessellateFace(new Asked(f, 5), [ring], true, { chord: 0.001, angle: Math.PI / 9 }, 1e-6, out);
-    const edges = put.mock.calls.length;
-    put.mockRestore();
-    const again = asked.length - new Set(asked).size;
+    /** 네 변을 저마다 n토막으로 나눈 조각 */
+    const patch = (s: Surface, n: number, u0: number, v0: number, u1: number, v1: number): { triangles: number; edges: number; sides: number; again: number; inner: number } => {
+      const side = (a: number, b: number, c: number, d: number): V3[] => Array.from({ length: n }, (_, i) => s.point(a + ((c - a) * i) / n, b + ((d - b) * i) / n));
+      const ring = [...side(u0, v0, u1, v0), ...side(u1, v0, u1, v1), ...side(u1, v1, u0, v1), ...side(u0, v1, u0, v0)];
+      const put = vi.spyOn(EdgeHash.prototype, 'add');
+      const point = vi.spyOn(s, 'point').mockImplementation(function (this: Surface, u, v) {
+        asked.push(`${u},${v}`);
+        return Object.getPrototypeOf(this).point.call(this, u, v);
+      });
+      const at = vi.spyOn(s, 'pointAt').mockImplementation(function (this: Surface, u, v, to, k) {
+        asked.push(`${u},${v}`);
+        Object.getPrototypeOf(this).pointAt.call(this, u, v, to, k);
+      });
+      const out: MeshOut = { positions: [], normals: [], indices: [] };
+      asked.length = 0;
+      const { triangles } = tessellateFace(s, [ring], true, { chord: 0.001, angle: Math.PI / 9 }, 1e-6, out);
+      const edges = put.mock.calls.length;
+      for (const spy of [put, point, at]) spy.mockRestore();
+      return { triangles, edges, sides: (ring.length - 2) * 3, again: asked.length - new Set(asked).size, inner: out.positions.length / 3 - ring.length };
+    };
     // 처음 삼각형의 변 66개를 세 번(earcut의 답을 두 번 살피고 짝을 한 번 잇는다). 전에는 되풀이 열네 번마다 모든 변을 넣었다
     // 601차에 5,120개에서 늘었다: 경계가 허용보다 열 배 성긴 조각이라 끝나지 않는데, 열네 번에 그치지 않고 마흔 번까지 간다(앱의 경계는 허용 안으로 나뉘어 있어 이렇게 되지 않는다).
     // 602차에 6,896개에서 늘었다: 원기둥은 마흔 번 뒤에도 넣은 적이 없는 자리에만 이어서 넣고, 그런 자리가 없으면 끝난다
-    expect({ triangles, edges }).toEqual({ triangles: 7360, edges: (ring.length - 2) * 3 * 3 });
-    // 뒤집혀 없어졌다 다시 생긴 모서리와 미뤘다 나눈 모서리의 것만 남는다. 583차 앞에는 넣은 점마다 한 번씩 더 물었다(3,362)
-    expect(again).toBeLessThan((out.positions.length / 3 - ring.length) / 2);
+    // 606차에 7,360개에서 줄었다: 성긴 경계의 변에 납작하게 붙은 점으로 가는 변은 더 나누지 않는다(천에 하나보다 납작한 삼각형 4,418 → 1,610, 허용을 넘은 변 364 → 322)
+    const rough = patch(new CylinderSurface(f, 5), 6, 0.1, 0, 2.5, 4);
+    expect([rough.triangles, rough.edges]).toEqual([7302, rough.sides * 3]);
+    // 경계가 허용 안인 조각에서 다시 묻는 것은 뒤집혀 없어졌다 다시 생긴 모서리와 미뤘다 나눈 모서리의 것뿐이다(점 3,145개에 1,557번). 583차 앞에는 넣은 점마다 한 번씩 더 물었다
+    const close = patch(new TorusSurface(f, 8, 2), 64, 0.1, 0.2, 1.5, 2.2);
+    expect([close.triangles, close.again < close.inner * 0.6]).toEqual([6544, true]);
   });
 
   it('배열을 만들지 않는 점 · 법선이 곡면마다 비트까지 같다', () => {

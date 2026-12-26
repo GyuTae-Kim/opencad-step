@@ -214,15 +214,20 @@ function levelOf(segs: readonly Seg[], bends: readonly FlatBend[]): number {
 export function crossing(loops: readonly (readonly Seg[])[], size: number, slack: number): boolean {
   const S: { a: P2; b: P2 }[] = [];
   const inner: P2[] = [];
-  for (const s of loops.flat()) {
-    const pts = along(s);
-    const m = (pts.length - 1) >> 1;
-    pts.forEach((b, i) => {
-      const a = pts[i - 1];
-      if (!a || !(len2(a, b) > 0)) return;
-      S.push({ a, b });
-      const l = len2(a, b) / (4 * slack);
-      if (i === m + 1) inner.push([(a[0] + b[0]) / 2 - (b[1] - a[1]) / l, (a[1] + b[1]) / 2 + (b[0] - a[0]) / l]);
+  for (const loop of loops) {
+    const runs = loop.map((s) => along(s));
+    runs.forEach((run, k) => {
+      // 606차: 앞 토막의 끝점을 그대로 이어 쓴다. 두 원호가 만나는 점을 저마다 셈하면 높이가 1e-14쯤 달라, 변의 가운데와 높이가 같은 구멍(판의 가운데에 뚫은 구멍)에서 드나듦을 한 번 잘못 세어 겹친다고 했다
+      const was = runs[(k + runs.length - 1) % runs.length]!;
+      const pts = [was[was.length - 1]!, ...run.slice(1)];
+      const m = (pts.length - 1) >> 1;
+      pts.forEach((b, i) => {
+        const a = pts[i - 1];
+        if (!a || !(len2(a, b) > 0)) return;
+        S.push({ a, b });
+        const l = len2(a, b) / (4 * slack);
+        if (i === m + 1) inner.push([(a[0] + b[0]) / 2 - (b[1] - a[1]) / l, (a[1] + b[1]) / 2 + (b[0] - a[0]) / l]);
+      });
     });
   }
   const n = Math.min(400, Math.max(1, Math.ceil(Math.sqrt(S.length))));

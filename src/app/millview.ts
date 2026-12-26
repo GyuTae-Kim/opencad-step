@@ -104,15 +104,16 @@ const times = (v: number, f: Fmt): string => f.num(v, v < 10 ? 2 : 1);
 export function groupBits(g: MillGroup, f: Fmt): string[] {
   const ratio = ratioOf(g);
   const by = ratio === null ? [] : [`비 ${times(ratio, f)}`];
+  const skew = g.skew ? ['바닥의 귀에서 비스듬히'] : [];
   switch (g.what) {
     case 'corner':
       return [`R${f.lenNum(g.size)}`, `깊이 ${f.len(g.deep)}`, ...by];
     case 'sharp':
       return ['돌리는 날로는 만들 수 없음', `깊이 ${f.len(g.deep)}`];
     case 'slot':
-      return [`폭 ${f.lenNum(g.size)}`, `깊이 ${f.len(g.deep)}`, ...by, ...(g.near === undefined ? [] : [`바닥에 남은 살 ${f.len(g.near)}`])];
+      return [`폭 ${f.lenNum(g.size)}`, `깊이 ${f.len(g.deep)}`, ...by, ...(g.near === undefined ? [] : [`바닥에 남은 살 ${f.len(g.near)}`]), ...skew];
     case 'base':
-      return [`두께 ${f.lenNum(g.size)}`, `꼭대기에서 ${f.len(g.deep)}`];
+      return [`두께 ${f.lenNum(g.size)}`, ...skew, `꼭대기에서 ${f.len(g.deep)}`];
     case 'wall':
       return [`두께 ${f.lenNum(g.size)}`, `높이 ${f.len(g.deep)}`, ...by];
     case 'floor':
@@ -144,7 +145,7 @@ function pairWas(x: MillRow, g: MillGroup, own: MillRowWas, q: MillGroup | null,
   const flag = (ko: string, was = false, now = false): WasBit[] => (was === now ? [] : [now ? ['— → ', { ko }] : [{ ko }, ' → —']]);
   return [
     ...(SIZE[g.what] ? turnBit(SIZE[g.what], len(q.size, k), len(g.size)) : []), ...turnBit(DEEP[g.what], len(q.deep, k), len(g.deep)), ...turnBit(g.what === 'hole' ? '남는 살' : '바닥에 남은 살', len(q.near, k), len(g.near)),
-    ...flag('관통', q.through, g.through), ...flag('평평한 바닥', q.flat, g.flat), ...turnBit('시작하는 면의 기울기', start(q.slant), start(g.slant)),
+    ...flag('관통', q.through, g.through), ...flag('평평한 바닥', q.flat, g.flat), ...flag('바닥의 귀에서 비스듬히', q.skew, g.skew), ...turnBit('시작하는 면의 기울기', start(q.slant), start(g.slant)),
     ...turnBit('깎는 방향', q.dir < 0 ? '' : way(own.turn(own.old.r.dirs[q.dir]!.d)), g.dir < 0 ? '' : way(x.r.dirs[g.dir]!.d)),
   ];
 }
@@ -367,7 +368,7 @@ export const millView = findGroup<MillTable, MillMore, MillAnswer[]>({
     if (t.rest.length) kids.push(hintLine('깎는 부품으로 보지 않은 바디:', ...t.rest.flatMap(([why, n], i) => [i ? ' · ' : ' ', h('span', {}, WHY[why as keyof typeof WHY]), ` ${fmtCount(n)}`])));
     if (t.unread) kids.push(hintLine(`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(t.unread)}개는 보지 못했습니다.`));
     if (t.rows.length) {
-      kids.push(hintLine('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 바닥에 남은 살은 바닥에서 깎는 방향으로 곧장 더 들어가 처음 나오는 데까지의 가장 얇은 데입니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'));
+      kids.push(hintLine('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 바닥에 남은 살은 바닥에서 깎는 방향으로 곧장 더 들어가 처음 나오는 데까지의 가장 얇은 데이고, 바닥의 귀에서 비스듬히 잰 것이 더 얇으면 그것을 적습니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'));
       const save = (what: 'csv' | 'xlsx' | 'pdf') => (): void => {
         const retry = host.fail?.('깎기 표 저장 기능을 받지 못했습니다.', save(what));
         void import('./millpaper')

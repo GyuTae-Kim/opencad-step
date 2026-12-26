@@ -8,6 +8,7 @@ import type { FlatHost } from './flatview';
 import { fmtCount } from './format';
 import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
+import type { NestHost } from './nestview';
 import type { QuoteHost } from './quoteview';
 import type { StepHost } from './stepsave';
 
@@ -69,3 +70,13 @@ export async function showQuote(app: QuoteApp): Promise<void> {
   if (m && d && app.doc === d) await m.openQuote(app, d);
 }
 export const quoteItem = (app: QuoteApp): MenuItem => ({ label: '가공 견적 표…', title: '부품마다 소재의 꼴과 크기, 무게, 구멍과 굽힘의 수, 자르는 길이를 세고, 넣은 값으로 금액을 냅니다. CSV나 PDF로 저장합니다.', disabled: !app.doc?.products.length, run: () => void showQuote(app) });
+
+/** 원판에 앉히기를 여는 앱(606차) */
+type NestApp = NestHost & Pick<FlatApp, 'fail'>;
+/** 606차: 판과 판금을 원판에 앉히는 대화 상자(nestview.ts)를 받아 연다 */
+export async function showNest(app: NestApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./nestview').catch(app.fail('원판에 앉히는 기능을 받지 못했습니다.', () => void (app.doc === d && showNest(app))));
+  if (m && d && app.doc === d) m.openNest(app, d);
+}
+export const nestItem = (app: NestApp): MenuItem => ({ label: '원판에 앉히기…', title: '판과 판금을 두께와 재질마다 모아 원판에 앉히고, 드는 장수와 쓴 몫을 셉니다. 원판마다의 배치를 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 앉힙니다.', run: () => void showNest(app) });

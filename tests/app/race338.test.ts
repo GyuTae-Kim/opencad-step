@@ -99,7 +99,8 @@ const WAITS: Record<string, number> = {
   'src/app/fastview.ts': 1,
   // 590차: 부품 도면 한 벌의 조각을 받기(C18)와 두 워커의 듣개 넷 · 요청 둘(W13), 다 그린 뒤(W13)
   // 592차: 가공 견적의 조각을 받기(C19)
-  'src/app/projectmenu.ts': 4,
+  // 606차: 원판에 앉히기 조각도(4 → 5)
+  'src/app/projectmenu.ts': 5,
   // 596차: 두께와 구배 — 묶음의 조각을 받은 뒤(C20), 워커의 듣개 셋과 요청 · 저장 조각을 받은 뒤(W17)
   'src/app/moldtool.ts': 1,
   'src/app/moldview.ts': 5,
@@ -122,6 +123,8 @@ const WAITS: Record<string, number> = {
   'src/app/revisefield.ts': 1,
   'src/app/setjob.ts': 5,
   'src/app/flatview.ts': 3,
+  // 606차: 두 워커의 듣개 셋과 요청, 저장(W25)
+  'src/app/nestview.ts': 5,
   'src/app/stepsave.ts': 4,
   [CLIENT]: 7,
   [ENTPICK]: 3,
@@ -208,6 +211,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C17', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) m\.openStepSave\(app, d\);/]]],
   ['C18', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openSet\(app, d\);/]]],
   ['C19', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openQuote\(app, d\);/]]],
+  ['C26', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) m\.openNest\(app, d\);/]]],
   ['C20', ['살아 있음'], [['src/app/moldtool.ts', /if \(!m \|\| d\.mold \|\| !tools\.isConnected\) return;/]]],
   ['W17', ['차례', '살아 있음'], [['src/app/moldview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/moldview.ts', /if \(m && d\.mold === this\) void host\.saveDxf/]]],
   ['C21', ['살아 있음'], [['src/app/movetool.ts', /if \(!live\(\)\) return null;/], ['src/app/app.ts', /if \(this\.applyingLink !== link \|\| this\.doc !== d\) return;\n    this\.toolbar\.refresh\(\);/]]],
@@ -222,6 +226,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['W13', ['차례', '살아 있음'], [['src/app/setjob.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/drawset.ts', /if \(!file \|\| job !== mine \|\| !dlg\.el\.isConnected\) return;/]]],
   ['W12', ['살아 있음'], [['src/app/stepsave.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/stepsave.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W11', ['살아 있음'], [['src/app/flatview.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/flatview.ts', /if \(dlg\.el\.isConnected\) box\.replaceChildren\(\.\.\.drawn\(/]]],
+  ['W25', ['살아 있음'], [['src/app/nestview.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/nestview.ts', /if \(dlg\.el\.isConnected && host\.doc === d\) box\.replaceChildren\(/], ['src/app/nestview.ts', /closeDialog\(\);\n {6}if \(host\.doc !== d\) return;/]]],
   ['W10', ['차례', '살아 있음'], [['src/app/steporder.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== this\.seq\)\) return;/], ['src/app/steporder.ts', /if \(this\.seq !== id\) return;/], ['src/app/steporder.ts', /writing = writing\.then\(/]]],
   ['C15', ['살아 있음'], [[APP, /if \(m && d && this\.doc === d\) m\.openSteps\(/]]],
   // 574차: 도면에 넣을 단면 — 누른 때의 평면을 더한다. 조각을 받는 사이 다른 파일을 열면 더하지도 열지도 않는다

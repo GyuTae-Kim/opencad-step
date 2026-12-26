@@ -52,7 +52,7 @@ export function groupsOf(items: readonly MillItem[], near: number): MillGroup[] 
   const out: MillGroup[] = [];
   const eq = (a = 0, b = 0): boolean => Math.abs(a - b) <= near + 1e-6 * Math.abs(a) || (Number.isNaN(a) && Number.isNaN(b));
   for (const { faces, at, ...x } of items) {
-    const had = out.find((g) => g.what === x.what && g.dir === x.dir && eq(g.size, x.size) && eq(g.deep, x.deep) && !g.through === !x.through && !g.flat === !x.flat && (g.near === undefined) === (x.near === undefined) && eq(g.near, x.near) && (g.slant === undefined) === (x.slant === undefined) && eq(g.slant, x.slant));
+    const had = out.find((g) => g.what === x.what && g.dir === x.dir && eq(g.size, x.size) && eq(g.deep, x.deep) && !g.through === !x.through && !g.flat === !x.flat && (g.near === undefined) === (x.near === undefined) && eq(g.near, x.near) && !g.skew === !x.skew && (g.slant === undefined) === (x.slant === undefined) && eq(g.slant, x.slant));
     if (had) had.places.push({ faces, at });
     else out.push({ ...x, places: [{ faces, at }] });
   }

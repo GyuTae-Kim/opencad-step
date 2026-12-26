@@ -49,7 +49,7 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | SheetRequest | St
     if (req.type === 'sheets') {
       const sheets = req.shapes.map((x, i) => {
         progress(i, req.shapes.length);
-        return readSheet(x);
+        return readSheet(x, req.level);
       });
       ctx.postMessage({ id: req.id, type: 'sheets', sheets } satisfies SheetResponse);
       return;

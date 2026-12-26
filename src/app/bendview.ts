@@ -92,6 +92,7 @@ export function bendNotes(t: Tube, use: BendUse, f: Fmt, near: number): { text: 
     ...(all.length > 1 ? [{ text: `굽힘 반지름이 여럿: ${all.map((r) => f.lenNum(r)).join(', ')}`, bad: false }] : []),
     ...(t.ends.some((e) => e.tilt) ? [{ text: `비스듬히 자른 끝: ${t.ends.map((e) => `${degText(e.tilt, f)}°`).join(' · ')}`, bad: false }] : []),
     ...(t.ends.some((e) => e.shaped) ? [{ text: '한 평면으로 자르지 않은 끝이 있어 가장 먼 데까지 쟀습니다', bad: false }] : []),
+    ...t.ends.flatMap(({ fit }, i) => (fit ? [{ text: `${i ? '뒤' : '첫'} 끝에 붙은 것 Ø${f.lenNum(fit.wide)} × ${f.lenNum(fit.long)} 앞까지 쟀습니다`, bad: false }] : [])),
     ...(t.cut ? [{ text: '벽에 구멍이나 따낸 데가 있음', bad: false }] : []),
   ];
 }
@@ -103,7 +104,7 @@ export function wasBits(x: BendGroup, st: Pick<BendMore, 'use' | 'was'>, f: Fmt,
   if (old === 'other') return [['앞 판에서는 관이나 봉이 아니었습니다.']];
   const nameOf = ({ what, at = 0 }: BendTurn): string => {
     const n = fmtCount(at + 1);
-    return { bends: '굽힘 수', feed: `굽힘 ${n}의 보냄`, roll: `굽힘 ${n}의 돌림`, angle: `굽힘 ${n}의 각`, r: `굽힘 ${n}의 반지름`, tail: '마지막 곧은 길이', d: '바깥 지름', w: '넓은 쪽', h: '좁은 쪽', wall: '두께', tilt: at ? '뒤 끝의 각' : '첫 끝의 각', cut: '자를 길이' }[what];
+    return { bends: '굽힘 수', feed: `굽힘 ${n}의 보냄`, roll: `굽힘 ${n}의 돌림`, angle: `굽힘 ${n}의 각`, r: `굽힘 ${n}의 반지름`, tail: '마지막 곧은 길이', d: '바깥 지름', w: '넓은 쪽', h: '좁은 쪽', wall: '두께', tilt: at ? '뒤 끝의 각' : '첫 끝의 각', fitwide: at ? '뒤 끝에 붙은 것의 지름' : '첫 끝에 붙은 것의 지름', fitlong: at ? '뒤 끝에 붙은 것의 길이' : '첫 끝에 붙은 것의 길이', cut: '자를 길이' }[what];
   };
   const say = ({ what }: BendTurn, v: number | null): string => (v === null ? '—' : what === 'bends' ? fmtCount(v) : what === 'roll' || what === 'angle' || what === 'tilt' ? `${degText(v, f)}°` : f.lenNum(v));
   const turns = bendTurns(x.places[0]!.tube, old.tube, near, st.use);

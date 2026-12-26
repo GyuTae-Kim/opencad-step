@@ -3361,6 +3361,146 @@ table.flat-table td:first-child {
   margin-left: auto;
 }
 
+/* 606차: 원판에 앉히기 — 묶음마다의 칸과 부품, 원판의 배치도(고른 부품은 굵은 테두리, 어긋난 부품은 붉은 점선), 옮기는 단추들 */
+.dlg.nest {
+  width: min(860px, calc(100vw - 32px));
+}
+.nest p {
+  margin: 0;
+}
+.nest-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+.nest-title {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.nest-parts {
+  max-height: clamp(120px, 26dvh, 240px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  font-size: 13px;
+  list-style: none;
+}
+.nest-parts li + li {
+  border-top: 1px solid var(--border-soft);
+}
+.nest-facts {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.nest-parts .nest-facts {
+  padding: 0 10px 4px 30px;
+  color: var(--text-dim);
+}
+.nest-across,
+.nest-flip,
+.nest-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.nest-across {
+  padding: 0 10px 6px 30px;
+}
+.nest-sum {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.nest-boards,
+.nest-board,
+.nest-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.nest-boards {
+  gap: 14px;
+}
+.nest-head,
+.nest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.nest-head .nest-facts {
+  flex: 1 1 200px;
+}
+.nest-row .dlg-select {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.nest-step .dlg-input {
+  width: 72px;
+}
+.nest-pic {
+  display: block;
+  width: 100%;
+  max-height: 70dvh;
+}
+.nest-old .nest-pic {
+  opacity: 0.45;
+}
+.nest-sheet {
+  fill: var(--bg-input);
+  stroke: var(--text);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.nest-left {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1px;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+.nest-part {
+  cursor: pointer;
+  fill: var(--accent-soft);
+  stroke: var(--text);
+  stroke-width: 1px;
+}
+.nest-shape {
+  vector-effect: non-scaling-stroke;
+}
+.nest-part text {
+  fill: var(--text);
+  stroke: none;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.nest-edit .nest-part {
+  cursor: move;
+  touch-action: none;
+}
+.nest-save {
+  flex-wrap: wrap;
+}
+.nest-on {
+  stroke: var(--accent-fg);
+  stroke-width: 3px;
+}
+.nest-bad {
+  stroke: var(--danger);
+  stroke-width: 2.5px;
+  stroke-dasharray: 5 3;
+}
+.nest-told:empty,
+.nest-sum[hidden] {
+  display: none;
+}
+
 /* 574차: 도면에 넣을 단면의 목록 — 이름 · 자리와 보는 쪽 · 단추 셋 */
 .cut-block {
   display: grid;

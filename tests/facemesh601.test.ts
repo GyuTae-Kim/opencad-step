@@ -74,3 +74,18 @@ it('601차: 삼각형 한도가 있어도 고르게 나눠, 한도에 닿기 전
   const r = look(s, [rim(s, [0, 3], [0, 3], [40, 20])], 0.05, 10, tube(40, 8), 8_000);
   expect([r.far < 1.1, r.lean < 1.001, r.n < 8_000]).toEqual([true, true, true]);
 });
+
+it('606차: 고리의 변을 따라 법선이 허용 각보다 도는 물결 면에서, 새 점이 그 변 위로 끝없이 다가가지 않는다', () => {
+  const pole = (i: number, j: number): V3 => [i * 10, j * 10, (i + j) % 2 ? 3 : -3];
+  const knots = Float64Array.from([0, 0, 0, 0, 1, 2, 2, 2, 2]);
+  const s = new BSplineSurface(new NurbsSurface(3, 3, knots, knots, Array.from({ length: 5 }, (_, i) => Array.from({ length: 5 }, (__, j) => pole(i, j))), null), 1e-6);
+  const loop = rim(s, [0, 2], [0, 2], [16, 16]);
+  const out: MeshOut = { positions: [], normals: [], indices: [] };
+  const acc = { area: 0, uv: [] as number[] };
+  tessellateFace(s, [loop], true, { chord: 0.2, angle: (8 * Math.PI) / 180 }, 2e-4, out, undefined, acc);
+  const edge = new Set(loop.map((p) => p.join()));
+  let near = 0;
+  for (let i = 0; i < acc.uv.length; i += 2) if (Math.min(acc.uv[i]!, acc.uv[i + 1]!, 2 - acc.uv[i]!, 2 - acc.uv[i + 1]!) < 1e-4 && !edge.has(out.positions.slice((i / 2) * 3, (i / 2) * 3 + 3).join())) near++;
+  // 앞 판: 삼각형 1,524개 · 변에서 매개변수의 만분의 하나 안에 놓인 안쪽 점 452개
+  expect([near, out.indices.length / 3 < 700]).toEqual([0, true]);
+});

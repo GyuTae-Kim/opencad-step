@@ -122,6 +122,10 @@ const SORT_LINES: Record<string, number> = {
   'src/app/millwas.ts': 1,
   'src/app/print.ts': 2,
   'src/app/printtable.ts': 5,
+  // 606차: 원판에 앉히기 — 묶음은 얇은 것부터, 부품은 부품표의 번호 차례, 까닭은 많은 것부터, 종이의 표는 번호의 차례(모두 수). 같은 배치를 가리는 열쇠는 코드 단위로. nest.ts는 모두 셈(놓는 차례는 큰 것부터)
+  'src/app/nest.ts': 6,
+  'src/app/nestask.ts': 4,
+  'src/app/nestpaper.ts': 1,
   'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,

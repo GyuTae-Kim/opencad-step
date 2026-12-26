@@ -123,6 +123,11 @@ function touch(b: Body, x: V3, n: V3, u: number, best: number): Touch | null {
 }
 
 const BALL = deep();
+/** 구는 중심에서, 그 밖은 축에서 c까지 */
+const offAxis = (q: NonNullable<Body['q'][number]>, c: V3): number => {
+  const w = sub(c, q.o);
+  return len(q.kind === 'sphere' ? w : addScaled(w, q.a, -dot(w, q.a)));
+};
 /**
  * x에 닿는 공이 처음 닿는 것(best보다 작을 때만). skip이 참인 삼각형과 own 곡면은 보지 않고, ok가 거짓인 닿음은 버린다.
  * 식이 있는 면은 곡면마다 한 번만 식으로 푼다: 풀리면 그 곡면의 답은 그것이고(공 · 원기둥 안에서는 모든 삼각형이 함께 닿아, 하나씩 보면 삼각형 수만큼 든다), 풀리지 않으면 테두리에 닿은 것만 남는다.
@@ -135,13 +140,23 @@ function ball(b: Body, x: V3, n: V3, best: number, skip: (t: number) => boolean,
   const tiny = 1e-6 * b.size;
   const solved: number[] = [own];
   const edges: number[] = [];
+  const met: number[] = [];
   const [x0, x1, x2] = x;
   const [n0, n1, n2] = n;
   /** 삼각형 하나를 본다. 더 볼 것이 없으면 참 */
   const visit = (t: number): boolean => {
     const f = b.F[t]!;
-    if (solved.includes(b.same[f]!) || (!b.rim[t] && edges.includes(b.same[f]!)) || skip(t)) return false;
+    if (solved.includes(b.same[f]!) || (!b.rim[t] && edges.includes(b.same[f]!))) return false;
     const q = b.q[f];
+    // 606차: x가 평면의 바깥쪽이거나 볼록하게 빈 면의 속이면 그 곡면의 어느 삼각형도 x의 살 쪽에 있지 않다. 처음 만날 때 한 번만 본다(하나씩 물으면, 안팎이 엇갈린 껍질에서 자리마다 삼각형 수백 개를 물었다)
+    if (q && (q.kind === 'plane' || (q.kind !== 'torus' && b.out[f]! < 0)) && !met.includes(b.same[f]!)) {
+      met.push(b.same[f]!);
+      if (offQuadric(q, x).d * b.out[f]! > 4 * b.sag[f]! + 1e-6 * b.size) {
+        solved.push(b.same[f]!);
+        return false;
+      }
+    }
+    if (skip(t)) return false;
     // 굽은 테두리를 자른 현과 곡선 사이의 자리는 재료 밖이다(두꺼운 데를 볼 때만)
     if (!ok && q && b.sag[f]! > 0 && offQuadric(q, x).d * b.out[f]! >= 0 && dist(closestPtTri(x, at(b, t, 0), at(b, t, 1), at(b, t, 2)), x) <= 2 * b.sag[f]!) {
       out = { d: 0, y: x, t, rim: true };
@@ -153,8 +168,9 @@ function ball(b: Body, x: V3, n: V3, best: number, skip: (t: number) => boolean,
       const e = edges.includes(b.same[f]!) ? null : exact(b, x, n, h, 'ball');
       if (e && !(ok && dot(e.m!, n) > OPPOSED)) {
         if (e.d < best && ok && !ok(e)) {
-          // 밖을 건너 닿은 평면이나 구멍의 벽: 닿는 공이 하나뿐이라 그 곡면의 다른 삼각형도 같은 답이다
-          if (q.kind === 'plane' || (q.kind === 'cylinder' && b.out[f]! < 0)) solved.push(b.same[f]!);
+          // 밖을 건너 닿은 평면 · 구 · 원기둥 · 원뿔: x에 접한 채 커지는 공이 처음 닿는 크기와 자리는 하나뿐이라(공의 가운데가 그 축이나 중심에 놓인 때만 빼고) 그 곡면의 다른 삼각형도 같은 답이다.
+          // 606차 앞에는 평면과 구멍의 벽만 그렇게 봐, 다른 면에 가린 큰 구의 삼각형마다 다시 물었다
+          if (q.kind === 'plane' || (q.kind !== 'torus' && (b.out[f]! < 0 || offAxis(q, addScaled(x, n, -e.d / 2)) > 1e-6 * b.size))) solved.push(b.same[f]!);
           return false;
         }
         solved.push(b.same[f]!);

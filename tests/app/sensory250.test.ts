@@ -324,6 +324,12 @@ const SENSE: Sense[] = [
   // 588차: 판금 전개도 — 부품을 펼친 모양과, 구멍이 안쪽 면 · 바깥 면에서 다른 모양
   { id: 'J1', key: '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 펼칩니다.', at: [[DRAW, '판금 부품을 펼친 모양과 굽힘선을 DXF나 PDF로 저장합니다.']], mark: 'out', basis: 'shape', why: '부품을 펼친 모양 — 화면 칸을 가리키지 않음' },
   { id: 'J2', key: '굽힘 {0}곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다. 이 그림에서 보이는 면의 모양입니다.', at: [['src/app/flatjob.ts', '곳은 지나는 구멍이나 따낸 자리의 모양이 안과 밖에서 다릅니다.']], mark: 'out', basis: 'shape', why: '구멍의 모양이 판의 안쪽 면과 바깥 면에서 다르다는 말 — 화면 칸을 가리키지 않음' },
+  // 606차: 원판에 앉히기 — 배치도에서 부품을 옮기는 쪽(단추의 이름 그대로가 하는 일)과, 네모를 재는 법
+  ...(['왼쪽으로', '오른쪽으로', '왼쪽 끝까지 밀기', '아래 끝까지 밀기'] as const).map(
+    (key, i): Sense => ({ id: `Z${i + 1}`, key, at: [['src/app/nestview.ts', key]], mark: 'out', basis: 'shape', why: '원판 위에서 부품을 옮기는 쪽 — 화면 칸을 가리키지 않음' }),
+  ),
+  { id: 'Z5', key: '두른 네모로', at: [['src/app/nestask.ts', '두른 네모로']], mark: 'out', basis: 'shape', why: '부품을 두른 네모로 앉히는 법 — 화면 칸을 가리키지 않음' },
+  { id: 'Z6', key: '남는 토막은 부품을 두른 네모에서 부품 사이만큼 뗀 가장 넓은 빈 네모입니다. 자르는 길이는 윤곽의 길이이고, 윤곽마다 한 번 뚫는 것으로 셉니다.', at: [['src/app/nestview.ts', '남는 토막은 부품을 두른 네모에서'], ['src/app/nestpaper.ts', '남는 토막은 부품을 두른 네모에서']], mark: 'out', basis: 'shape', why: '남는 토막을 재는 법 — 화면 칸을 가리키지 않음' },
   // 592차: 가공 견적 — 소재의 꼴
   ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
     (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
@@ -390,13 +396,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 73 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 77 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(73);
+    expect(hits.length).toBe(77);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

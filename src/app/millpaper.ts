@@ -169,7 +169,7 @@ function pdfOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt, viewer: Viewer3d 
         ]
       : []),
     ...(tinted ? [[...tinted.r.dirs.flatMap((_, i): Bit[] => [...(i ? ['   '] : []), { rgb: [...WAYS[i % WAYS.length]!] as [number, number, number] }, ` ${i + 1} ${wayOf(d, tinted, st, i, f)}`]), ...(tinted.r.hidden.length ? ['   ', { rgb: [...LOST] as [number, number, number] }, ` ${tr('어느 방향에서도 닿지 않는 면')}`] : [])] as Bit[]] : []),
-    tr('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 바닥에 남은 살은 바닥에서 깎는 방향으로 곧장 더 들어가 처음 나오는 데까지의 가장 얇은 데입니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'),
+    tr('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 바닥에 남은 살은 바닥에서 깎는 방향으로 곧장 더 들어가 처음 나오는 데까지의 가장 얇은 데이고, 바닥의 귀에서 비스듬히 잰 것이 더 얇으면 그것을 적습니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'),
   ];
   for (const s of said)
     for (const line of s.length ? type.fold(s, PLAIN, a.w) : []) {

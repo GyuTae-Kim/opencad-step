@@ -7,6 +7,8 @@
  * - 가운데 선: 곧은 데 한 자리에서 앞뒤로 따라간다. 앞쪽에서 가장 먼저 만나는, 도는 축이 진행 방향에 수직이고 벽의 반지름이 맞는 굽은 면이 다음 굽힘이고, 그 면이 이어지는 데까지가 굽힘 각이다. 굽은 뒤의
  *   방향과 자리는 거기 있는 원기둥의 축(파일의 값)에 맞춘다: float32 꼭짓점에서 잰 각의 끝자리가 뒤의 굽힘으로 쌓이지 않는다
  * - 끝: 벽을 자른 평면이 가운데 선과 만나는 데까지. 한 평면으로 자른 것이 아니면 벽이 닿는 가장 먼 데까지이고 그렇다고 알린다
+ * - 붙은 것(606차): 굽힌 관이나 봉의 두 끝에 한 바디로 붙은 플랜지 · 너트 · 머리는 떼어 놓고 벽이 거기에 들어가는 데까지를 관으로 본다. 관이 그 속에 얼마나 들었는지는 한 바디에서 알 수 없어, 붙은 것의 크기를 함께 돌려준다.
+ *   축을 따라 관 굵기의 네 배, 옆으로 여덟 배까지다. 가운데에 두른 고리처럼 그 앞에 관이 다시 나오는 것은 끝이 아니다
  * - 확인: 그물의 모든 꼭짓점이 그 가운데 선을 따라간 단면 안에 있고(밖으로 나온 플랜지나 머리가 없고), 관이면 빈 속으로 들어온 것이 없고, 바깥벽의 넓이가 온 벽의 ¾ 이상일 때만 관이나 봉이다
  * - 굽힌 판(속이 찬 네모이고 넓은 쪽이 두께의 네 배 이상)과 굽히지 않은 봉(핀 · 축 · 각재)은 넣지 않는다
  * 일의 양: 토막의 수(굽힘의 두 배 남짓) × 꼭짓점의 수
@@ -85,7 +87,8 @@ export function bentStock(s: SheetShape, was: Stock | null): Stock | null {
   if (was?.form === 'bar' || was?.form === 'shape' || (was?.form === 'plate' && !hollow(s, was.size[0]!))) return was;
   if (!mayBend(s)) return was;
   const t = readTube(s);
-  if ('why' in t || !t.bends.length) return was;
+  // 플랜지나 너트가 한 바디로 붙은 것은 관 하나로 깎지 않는다
+  if ('why' in t || !t.bends.length || t.ends.some((e) => e.fit)) return was;
   const long = planOf(t).long + beyond(t);
   const { section: q, ends } = t;
   const tilts = ends.map((e) => (e.shaped ? null : (e.tilt * 180) / Math.PI)) as [number | null, number | null];
@@ -95,6 +98,12 @@ export function bentStock(s: SheetShape, was: Stock | null): Stock | null {
   if (q.wall === null) return { form: 'bar', size, ...rest };
   const area = (w: number, h: number, c: number): number => w * h - (4 - Math.PI) * c * c;
   return { form: 'shape', size, section: area(q.w, q.h, q.corner) - area(q.w - 2 * q.wall, q.h - 2 * q.wall, Math.max(0, q.corner - q.wall)), ...rest };
+}
+/** 깎는 부품이 아니라 굽힌 관이나 봉인지(깎기 표가 거른다). 플랜지나 너트가 한 바디로 붙은 것도 깎아 만들지 않는다 */
+export function bentTube(s: SheetShape): boolean {
+  if (!mayBend(s)) return false;
+  const t = readTube(s);
+  return !('why' in t) && t.bends.length > 0;
 }
 /**
  * 굽힌 관이나 봉일 수 있는지(아니면 단면을 마흔 번 잘라 보지 않는다 — 구멍 900개인 덩어리에서 1.5초). 굽힌 데에는 단면의 반지름을 관 반지름으로 한 원환이나, 바깥벽의 볼록한 원기둥이 있다.
@@ -360,10 +369,29 @@ export function readTube(s: SheetShape): TubeResult {
     }
     return far;
   }
+  /** 벽이 그친 far에서 단면 밖으로 퍼지는 면이 있는지: 한쪽 꼭짓점은 벽의 끝에, 다른 쪽은 단면 밖에 놓인 삼각형 */
+  function swells(now: Spot, shape: Shape, far: number): boolean {
+    for (let t = 0; t < triStart[nf]! * 3; t += 3) {
+      let [on, out] = [false, false];
+      for (let k = 0; k < 3; k++) {
+        const w = seen([P[at(t + k)]!, P[at(t + k) + 1]!, P[at(t + k) + 2]!], now);
+        if (w[0] < far - TWO * near) {
+          on = false;
+          break;
+        }
+        const v = shape.off(w[1], w[2]);
+        if (v > 8 * near) out = true;
+        else if (Math.abs(v) <= TWO * near && w[0] < far + TWO * near) on = true;
+      }
+      if (on && out) return true;
+    }
+    return false;
+  }
   /** 끝까지의 길이와 끝의 꼴, 끝을 자른 평면의 법선(바깥쪽) */
   function endOf(now: Spot, shape: Shape): [number, TubeEnd, V3] {
     const tips: V3[] = [];
     const far = wallTo(now, shape, tips);
+    if (swells(now, shape, far)) return [far, { tilt: 0, more: 0, shaped: false, fit: { long: 0, wide: 0 } }, now.d];
     const caps: { s: number; tilt: number; area: number; n: V3 }[] = [];
     for (const f of planes) {
       const n = axis(f);
@@ -454,7 +482,41 @@ export function readTube(s: SheetShape): TubeResult {
       return best;
     };
     const wide = TWO * near + shape.reach * 1e-5;
-    for (let i = 0; i < nv * 3; i += 3) if (offAt([P[i]!, P[i + 1]!, P[i + 2]!]) > wide) return { why: 'thick' };
+    /** 두 끝에 붙은 것과, 그것이 시작하는 자리 */
+    const fits = [a, b].flatMap(({ legs, end }) => (end.fit ? [{ ...legs[legs.length - 1]!, fit: end.fit }] : []));
+    if (fits.length && !bends.length) return { why: 'thick' };
+    for (let i = 0; i < nv * 3; i += 3) {
+      const p0: V3 = [P[i]!, P[i + 1]!, P[i + 2]!];
+      if (offAt(p0) <= wide) continue;
+      // 가까운 쪽 끝의 것
+      let [own, high, out]: [TubeEnd['fit'], number, number] = [undefined, 0, 0];
+      for (const x of fits) {
+        const w = seen(p0, x.at);
+        const [k, r1] = [w[0] - x.long, Math.hypot(w[1], w[2])];
+        if (k < -TWO * near || k > 8 * shape.reach || r1 > 8 * shape.reach || (own && Math.hypot(k, r1) >= Math.hypot(high, out))) continue;
+        [own, high, out] = [x.fit, k, r1];
+      }
+      if (!own) return { why: 'thick' };
+      own.long = Math.max(own.long, high);
+      own.wide = Math.max(own.wide, TWO * out);
+    }
+    /** 붙은 것의 점인지(벽이 거기로 들어가는 테두리는 아니다) */
+    const attached = (p0: V3): boolean =>
+      fits.some(({ at: spot, long: l, fit }) => {
+        const [k, u, v] = seen(p0, spot);
+        return k > l - TWO * near && k < l + fit.long + TWO * near && TWO * Math.hypot(u, v) < fit.wide + TWO * near && (k > l + TWO * near || shape.off(u, v) > wide);
+      });
+    // 붙은 것 너머에 같은 벽이 다시 나오면 끝이 아니라 가운데에 두른 고리다
+    for (let t = 0; fits.length && t < triStart[nf]! * 3; t += 3) {
+      const q = [0, 1, 2].map((k) => v3(P, at(t + k))) as [V3, V3, V3];
+      const n = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+      for (const x of fits) {
+        const w = q.map((p0) => seen(p0, x.at));
+        const m = [0, 1, 2].map((c) => (w[0]![c]! + w[1]![c]! + w[2]![c]!) / 3) as V3;
+        const [, u, v] = seen(go(x.at.c, n, 1), x.at);
+        if (w.every((k) => k[0] > x.long - near && k[0] <= x.long + x.fit.long + near && Math.abs(shape.off(k[1], k[2])) < TWO * near) && m[0] > x.long + near && shape.off(m[1], m[2]) > -shape.sag - TWO * near && u * m[1] + v * m[2] > 0) return { why: 'thick' };
+      }
+    }
     let wall = 0;
     for (let t = 0; t < triStart[nf]! * 3; t += 3) {
       const q = [0, 1, 2].map((k) => v3(P, at(t + k))) as [V3, V3, V3];
@@ -467,7 +529,7 @@ export function readTube(s: SheetShape): TubeResult {
     }
     const long = straights.reduce((n, v) => n + v, 0) + bends.reduce((n, x) => n + x.angle * x.r, 0);
     if (!(wall > LEFT * shape.round * long)) return { why: 'thick' };
-    const t = wanted === null ? null : innerWall(offAt, inner, (v) => 0.6 * long * (shape.round - (r !== null ? TURN : 8) * v));
+    const t = wanted === null ? null : innerWall((x) => (attached(x) ? Infinity : offAt(x)), inner, (v) => 0.6 * long * (shape.round - (r !== null ? TURN : 8) * v));
     if (t === false || (wanted && (t === null || Math.abs(t - wanted) > 4 * near))) return { why: 'thick' };
     if (t === null && !bends.length) return { why: 'bar' };
     if (!bends.length && long < 4 * Math.min(shape.reach, shape.toward(1, 0) ?? Infinity)) return { why: 'short' };
@@ -484,6 +546,7 @@ export function readTube(s: SheetShape): TubeResult {
           const w = seen(x, spot);
           if (Math.abs(dot(sub(x, tip), face)) < TWO * near && shape.off(w[1], w[2]) < wide) return false;
         }
+        if (attached(x)) continue;
         const v = offAt(x);
         if (v < least) least = v;
         if (v > most) most = v;
@@ -502,6 +565,8 @@ export function readTube(s: SheetShape): TubeResult {
       let v = NaN;
       for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) {
         const q = -off(v3(P, at(t)));
+        // 붙은 것의 속까지 이어진 안벽
+        if (q === -Infinity) continue;
         if (Number.isNaN(v)) v = q;
         else if (Math.abs(q - v) > TWO * near) {
           v = NaN;
@@ -533,7 +598,8 @@ export function readTube(s: SheetShape): TubeResult {
     }
   thick.sort((p, q) => q.n - p.n);
   for (const { r, n } of thick.slice(0, 4)) {
-    if (n < 0.2 * total) break;
+    // 넓은 플랜지가 붙은 짧은 관은 벽이 온 겉의 여덟에 하나쯤이다(그런 것은 관이 아니어도 까닭으로 삼지 않는다)
+    if (n < 0.12 * total) break;
     const straight = rounds.flatMap((g) => g.walls.filter((w) => !w.tube && Math.abs(w.r - r) < near).map((w) => ({ g, w }))).sort((p, q) => area[q.w.f]! - area[p.w.f]!)[0];
     let from: Spot;
     if (straight) {
@@ -566,7 +632,7 @@ export function readTube(s: SheetShape): TubeResult {
     }
     const got = follow(from, circle(r), r, rounds.flatMap((g) => g.walls.filter((w) => (w.tube || w.r) < r - near).map((w) => w.f)));
     if (!('why' in got)) return got;
-    keep(got.why);
+    if (n >= 0.2 * total) keep(got.why);
   }
 
   // ── 네모난 것: 가장 긴 곧은 모서리에 수직으로 자른 단면 ──
