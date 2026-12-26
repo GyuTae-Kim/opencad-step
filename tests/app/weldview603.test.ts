@@ -19,6 +19,10 @@ import { isText, readPdf } from '../pdfread';
 import { installWorkers } from '../setcheck';
 import { pts } from '../solids';
 
+/** 그림(jsdom에는 없다): at을 넣은 동안만 찍힌 것으로 */
+const photo = vi.hoisted(() => ({ at: null as null | ((p: readonly number[]) => [number, number] | null) }));
+vi.mock('../../src/app/shot', async (real) => ({ ...(await real<object>()), shoot: () => photo.at && { jpeg: Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]), w: 800, h: 400, at: photo.at } }));
+
 const text = (el: Element | null | undefined): string => (el?.textContent ?? '').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
 type File = Parameters<FitsHost['saveDxf']>[0];
 
@@ -162,6 +166,11 @@ describe('603차 용접 표의 묶음', () => {
     const code = (ko: string): string => [...ko].map((c) => `<${c.codePointAt(0)!.toString(16).toUpperCase()}>`).join('');
     const said = readPdf(String((await save('용접 표 PDF로 저장')).text)).pages.flatMap((p) => p.marks.filter(isText).map((t) => t.text)).join('').replace(/ /g, '');
     expect([code('리브'), '4×30@60', `${code('이음')}1${code('곳은')}`, '4,320mm³', code('덮개')].map((x) => said.includes(x))).toEqual([true, true, true, true, false]);
+    // 그림의 번호(603차 검토): 이름표의 자리(긴 쪽의 가운데)가 가려져도 선의 끝이 보이면 놓고, 아무 데도 보이지 않으면 놓지 않는다. 왼 리브는 x -110 ~ -10이다
+    photo.at = (p) => (p[0]! < -100 ? [0.5, 0.5] : null);
+    const pinned = readPdf(String((await save('용접 표 PDF로 저장')).text)).pages.flatMap((p) => p.marks.filter(isText).map((t) => t.text));
+    photo.at = null;
+    expect(['1-1', '1-2'].map((x) => pinned.includes(x))).toEqual([true, false]);
     // 다른 이름으로 연 고친 판에서도: 이름이 같은 부품의 이음에
     button('결과 지우기').click();
     (d as { name: string }).name = 'weld-b.step';

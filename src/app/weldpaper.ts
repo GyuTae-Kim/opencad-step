@@ -25,6 +25,7 @@ import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { type Shot, shoot } from './shot';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
+import type { WeldJoint } from './weld';
 import { beads, KIND, placeNo, reaches, weldOf, type WeldRow, weldSums, WHERE, wheres, WHY } from './weldtable';
 import { sumBits, sumNotes, unitOf, type WeldMore, weldNotes, type WeldTable } from './weldview';
 import { type Cell, writeXlsx } from './xlsx';
@@ -114,6 +115,27 @@ async function xlsxOf(t: WeldTable, f: Fmt): Promise<File> {
 /** 종이 mm: 제목, 줄 높이, 작은 글, 줄의 위아래 여백, 그림의 가장 큰 높이, 번호 동그라미의 반지름 */
 const [BIG, ROW, SMALL, AIR, TALL, BALL] = [4.5, 4.2, 2, 1.1, 118, 2.1];
 
+/** 쪽마다 살펴볼 자리의 수 */
+const PEEKS = 12;
+/** 그림에서 이음의 번호를 놓을 데: 이름표의 자리가 가려졌으면 쪽의 선을 고르게 나눈 자리 가운데 처음 보이는 데(603차 검토 — 전에는 그 한 점만 봐, 선이 보이는 이음도 번호가 없었다) */
+function sightOf(shot: Shot, { at, sides }: WeldJoint): P2 | null {
+  const first = shot.at(at);
+  if (first) return first;
+  for (const { segs } of sides) {
+    let whole = 0;
+    const upto = Array.from({ length: segs.length / 6 }, (_, i) => (whole += Math.hypot(segs[6 * i + 3]! - segs[6 * i]!, segs[6 * i + 4]! - segs[6 * i + 1]!, segs[6 * i + 5]! - segs[6 * i + 2]!)));
+    for (let k = 0; k < PEEKS && whole > 0; k++) {
+      const want = ((k + 0.5) / PEEKS) * whole;
+      const i = upto.findIndex((l) => l >= want);
+      const from = upto[i - 1] ?? 0;
+      const u = (want - from) / (upto[i]! - from);
+      const seen = shot.at([0, 1, 2].map((c) => at[c]! + segs[6 * i + c]! * (1 - u) + segs[6 * i + 3 + c]! * u));
+      if (seen) return seen;
+    }
+  }
+  return null;
+}
+
 function pdfOf(d: StepDoc, t: WeldTable, st: WeldMore, f: Fmt, viewer: Viewer3d | null, photo: (v: Viewer3d) => Shot | null = shoot): File {
   let pen: ReturnType<typeof inker> | null = null;
   try {
@@ -202,7 +224,7 @@ function pdfOf(d: StepDoc, t: WeldTable, st: WeldMore, f: Fmt, viewer: Viewer3d 
     let left = y - foot.length * 3.2 - 3 - deep - a.y;
     const first = rows.filter((r) => (left -= r.high) >= 0);
     const pins = first.flatMap(({ x }) => x.places.flatMap((j, i) => {
-      const at = shot.at(j.at);
+      const at = sightOf(shot, j);
       return at ? [{ at: [from[0] + at[0] * pw, from[1] + at[1] * ph] as P2, texts: [placeNo(x, i)] }] : [];
     }));
     const room = [a.x, from[1], a.x + a.w, from[1] + ph] as const;
