@@ -247,6 +247,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     const LIMIT = 200;
     const list = h('div', { role: 'list' });
     list.addEventListener('keydown', pairKeys);
+    // 603차 검토: 저장 단추는 목록 앞에 — 묶음을 갈아 끼울 때 초점은 뒤에서 센 차례로 돌려주므로(panel.ts swap), 셈이 끝나며 뒤에 생기는 단추는 보던 쌍의 초점을 한 줄 밀었다
+    if (r.pairs.length && !st.running) kids.push(h('div', { class: 'tree-tools' }, clashSaver(d, host as Host)));
     if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, list, item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
     if (inside) kids.push(h('p', { class: 'hint' }, '안에 든 부품은 바깥 부품에 가려 보이지 않을 수 있습니다 — X-ray 그리기나 나머지 흐리게로 보십시오.'));
     if (r.pairs.some((p) => p.snug))
@@ -261,7 +263,7 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     for (const t of leftOut(d)) kids.push(h('p', { class: 'hint' }, t));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));
   }
-  const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, ...(st.result?.pairs.length && !st.running ? [clashSaver(d, host as Host)] : []), clear));
+  const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));
   if (line) shownChecks.set(el, [st, line]);
   return el;
 }
