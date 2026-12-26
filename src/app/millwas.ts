@@ -43,7 +43,7 @@ const off = (p: V3, q: V3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] 
 /** 한 부품의 치수와 방향을 앞 판의 것과. k는 앞 판의 길이를 지금의 단위로, near는 같다고 볼 차이, far는 같은 자리로 볼 거리(지금의 단위), mids는 지금과 앞 판의 부품을 둘러싼 상자의 가운데(저마다 제 단위) */
 export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: number; near: number; far: number; mids: [V3, V3] }): MillRowWas {
   const eq = (a = 0, b = 0): boolean => Math.abs(a - b * k) <= near + 1e-6 * Math.abs(a);
-  const same = (g: MillGroup, q: MillGroup): boolean => g.what === q.what && eq(g.size, q.size) && eq(g.deep, q.deep) && !g.through === !q.through && !g.flat === !q.flat && (g.near === undefined) === (q.near === undefined) && eq(g.near, q.near) && (g.slant === undefined) === (q.slant === undefined) && (Number.isNaN(g.slant) ? Number.isNaN(q.slant) : Math.abs((g.slant ?? 0) - (q.slant ?? 0)) < 0.05);
+  const same = (g: MillGroup, q: MillGroup): boolean => g.what === q.what && eq(g.size, q.size) && eq(g.deep, q.deep) && !g.through === !q.through && !g.flat === !q.flat && (g.near === undefined) === (q.near === undefined) && eq(g.near, q.near) && !g.skew === !q.skew && (g.slant === undefined) === (q.slant === undefined) && (Number.isNaN(g.slant) ? Number.isNaN(q.slant) : Math.abs((g.slant ?? 0) - (q.slant ?? 0)) < 0.05);
   /** 앞 판의 방향이 지금의 어느 방향인지(없으면 −1) */
   const waysOf = (m: Turn): number[] => old.r.dirs.map((q) => x.r.dirs.findIndex((p) => dot(p.d, turned(m, q.d)) > 1 - 1e-6));
   const like = (g: MillGroup, q: MillGroup, ways: readonly number[]): boolean => same(g, q) && (q.dir < 0 ? g.dir < 0 : ways[q.dir] === g.dir);

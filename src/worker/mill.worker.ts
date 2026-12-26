@@ -6,7 +6,7 @@
 import { type MillAnswer, readMill } from '../app/mill';
 import type { MillRequest, MillResponse } from '../app/millask';
 import { readSheet } from '../app/sheetmetal';
-import { bentStock } from '../app/tubes';
+import { bentTube } from '../app/tubes';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 const say = (m: MillResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);
@@ -28,7 +28,7 @@ ctx.onmessage = (ev: MessageEvent<MillRequest>) => {
       step(0);
       const sheet = readSheet({ ...s, mm: 1 / mm }, true);
       if (!('why' in sheet) && sheet.bends.length) return { why: 'sheet' };
-      if (bentStock({ ...s, mm: 1 / mm }, null)?.bent) return { why: 'tube' };
+      if (bentTube({ ...s, mm: 1 / mm })) return { why: 'tube' };
       return readMill(s, mm, { reach }, step) ?? { why: 'mesh' };
     });
     const paints = result.flatMap((r) => ('why' in r ? [] : [r.paint]));

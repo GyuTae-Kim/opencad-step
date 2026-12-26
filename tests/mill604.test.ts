@@ -8,7 +8,7 @@ import { faultsOf, groupsOf, sumUp, wayAt, wayText } from '../src/app/milltable'
 import { Moved } from './centercheck';
 import { boxed, bowl, type Cut, milled, millOne, millText, round } from './millcheck';
 import { DEFAULT_DISPLAY, Fmt } from '../src/app/display';
-import { groupWas, rowWas } from '../src/app/millview';
+import { groupBits, groupWas, rowWas } from '../src/app/millview';
 import { rowTurn } from '../src/app/millwas';
 import { extrude, pts, revolve } from './solids';
 
@@ -28,12 +28,35 @@ describe('604차 깎기 표의 셈', () => {
       ['얇은 세모 포켓과 턱', (w) => milled(w, boxed(0, 0, 100, 60), 20, [{ loop: pts([-40, -20], [0, -20], [-40, 20]), deep: 18 }, { loop: boxed(25, 0, 30, 30, 4), deep: 5 }, { loop: boxed(25, 0, 20, 20, 3), deep: 14, under: true }]), '얇은 바닥2 깊이18 +Z | 방향 +Z -Z | 날카로움 깊이18 +Z ×3 | 모서리R3 깊이14 -Z ×4 | 모서리R4 깊이5 +Z ×4 | 벽10 깊이18 +Z ×2 | 홈20 깊이14 -Z 살1 | 홈30 깊이5 +Z 살1'],
       ['끝이 열린 T 홈', (w) => extrude(w, [TEE], 0, 200), '방향 +Y +Z | 날카로움 깊이200 +Z ×4 | 벽12 깊이200 +Z ×2 | 벽18 깊이200 +Z | 벽26 깊이200 +Z ×2 | 벽34 깊이200 +Z ×2 | 홈10 깊이200 +Z | 홈12 깊이200 +Z'],
       ['V 홈', (w) => extrude(w, [pts([-40, 0], [40, 0], [40, 40], [15, 40], [0, 25], [-15, 40], [-40, 40])], 0, 200), '방향 +Y -Y | 기울임 1'],
-      ['기운 면에 판 포켓', (w) => milled(w, pts([-40, -30], [40, -30], [40, 10], [40 - 20 * Math.sqrt(3), 30], [-40, 30]), 40, [{ loop: boxed(20, 20, 16, 12, 2), deep: 6, side: 2 }]), '방향 (0.5,0.866,0) +Z | 모서리R2 깊이6 (0.5,0.866,0) ×4 | 홈12 깊이6 (0.5,0.866,0) 살47.12'],
+      // 바닥에서 곧장 47.12, 귀 (26.61, 10.8)에서 y = −30인 면까지 비스듬히 40.8(606차)
+      ['기운 면에 판 포켓', (w) => milled(w, pts([-40, -30], [40, -30], [40, 10], [40 - 20 * Math.sqrt(3), 30], [-40, 30]), 40, [{ loop: boxed(20, 20, 16, 12, 2), deep: 6, side: 2 }]), '방향 (0.5,0.866,0) +Z | 모서리R2 깊이6 (0.5,0.866,0) ×4 | 홈12 깊이6 (0.5,0.866,0) 살40.8'],
       ['단이 진 축', (w) => revolve(w, pts([0, 0], [10, 0], [10, 30], [15, 30], [15, 60], [8, 60], [8, 90], [0, 90])), '축 30×90 | 방향 없음'],
       ['포켓이 난 원판', (w) => milled(w, round(0, 0, 50), 12, [{ loop: boxed(15, 0, 40, 20, 4), deep: 6 }]), '축 100×12 | 방향 +Z | 모서리R4 깊이6 +Z ×4 | 홈20 깊이6 +Z 살6'],
     ];
     const got = cases.map(([name, make, , reach = null]) => [name, sorted(millText(millOne(make, new Moved(), 1, { reach })))]);
     expect(got).toEqual(cases.map(([name, , want]) => [name, sorted(want)]));
+  });
+
+  it('606차: 바닥의 귀에서 비스듬히 더 얇은 데가 있으면 그것을 적고, 얇은 옆벽이나 살짝 기운 밑면은 곧장 잰 것을 적는다', () => {
+    const floor = (make: (w: Moved) => number): string => {
+      const r = millOne(make, new Moved());
+      return r.items.flatMap((i) => (i.near !== undefined && (i.what === 'hole' ? i.flat : i.size > 25) ? [`${i.what} ${Number(i.near.toFixed(3))}${i.skew ? ' 비스듬히' : ''}`] : [])).join();
+    };
+    // 60 × 40 깊이 20인 포켓(바닥 10, 옆벽 20): 귀는 (y −20, z 10)
+    const pocket = (h: number, W: number, ...more: Cut[]) => (w: Moved): number => milled(w, boxed(0, 0, W, 80), h, [{ loop: boxed(0, 0, 60, 40), deep: 20 }, ...more]);
+    const bore = (y: number, z: number, r: number): Cut => ({ loop: round(y + 40, z, r), side: 1, thru: { side: 3, far: 100 } });
+    expect([
+      floor(pocket(30, 100)), floor(pocket(30, 66)),
+      // 앞에서 깊이 15로 판 홈의 귀 (−25, 6)까지, 옆을 지나는 Ø6 구멍 (−26, 5)까지
+      floor(pocket(30, 100, { loop: boxed(50, 4, 80, 4), side: 0, deep: 15 })), floor(pocket(30, 100, bore(-26, 5, 3))),
+      // 막힌 Ø10 구멍의 바닥 귀 (−5, 10)에서 Ø4 구멍 (−10, 6)까지
+      floor((w) => milled(w, boxed(0, 0, 100, 80), 30, [{ loop: round(0, 0, 5), deep: 20 }, bore(-10, 6, 2)])),
+      // 모를 28로 딴 덩어리: 귀 (70, 20)에서 x + y = 102까지
+      floor((w) => milled(w, pts([0, 0], [100, 0], [100, 2], [72, 30], [0, 30]), 60, [{ loop: boxed(50, 30, 40, 30), side: 0, deep: 20 }])),
+    ]).toEqual(['slot 10', 'slot 10', `slot ${Number(Math.hypot(5, 4).toFixed(3))} 비스듬히`, `slot ${Number((Math.hypot(6, 5) - 3).toFixed(3))} 비스듬히`, `hole ${Number((Math.hypot(5, 4) - 2).toFixed(3))}`, `slot ${Number((12 / Math.SQRT2).toFixed(3))} 비스듬히`]);
+    const f = new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR');
+    const g = groupsOf(millOne(pocket(30, 100, bore(-26, 5, 3)), new Moved()).items, 1e-3).find((x) => x.what === 'slot')!;
+    expect(groupBits(g, f).slice(-2)).toEqual(['바닥에 남은 살 4.81 mm', '바닥의 귀에서 비스듬히']);
   });
 
   it('날이 들어가는 깊이를 넣으면 그보다 깊은 데는 닿지 않는 것으로 친다', () => {

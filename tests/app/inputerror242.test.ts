@@ -41,6 +41,12 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/propsview.ts input.dlg-input[number]', 'revert', '밀도 직접 입력 — 0·음수·읽지 못한 글은 보이던 값으로 되돌리고 경고 알림(155차)'],
   ['src/app/cutlist.ts input[number]', 'revert', '이은 단면의 꺾는 자리 — 읽지 못한 글과 이웃한 꺾는 자리를 넘는 수는 까닭 글(role=alert)로 알리고, 떠나면 보이던 값으로 되돌림(575차)'],
   ['src/app/flatview.ts input[number]', 'revert', '판금 전개도의 K 값 · 펼친 길이 · 공제값 — 받지 않는 수는 까닭 글(role=alert)로 알리고 보이던 값으로 되돌림, 비우면 K로(588차)'],
+  ['src/app/nestview.ts input.dlg-input[number]', 'revert', '원판에 앉히기의 벌 수 · 사이 · 여유 · 원판의 크기 · 값(606차) — 받지 않는 수는 까닭 글(role=alert)로 알리고 앉히기에 쓰지 않음, 비우면 값은 없음'],
+  ['src/app/nestview.ts input[checkbox]', 'none', '원판에 앉히기(606차): 뒤집어 놓아도 되는지(켬·끔)'],
+  ['src/app/nestview.ts input[checkbox]', 'none', '원판에 앉히기(606차): 앉힐 부품(켬·끔)'],
+  ['src/app/nestview.ts input[checkbox]', 'none', '원판에 앉히기(606차): 결에 직각으로 놓을 부품(켬·끔)'],
+  ['src/app/nestview.ts input[number]', 'revert', '배치에서 한 번에 옮기는 거리(606차) — 0보다 크지 않으면 쓰던 거리로 되돌림'],
+  ['src/app/nestview.ts select.dlg-select[select]', 'none', '배치에서 옮길 부품(606차) — 그 원판에 놓인 것뿐'],
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
   ['src/app/bendview.ts input[checkbox]', 'none', '벤딩 표(602차): 3D에 번호 보이기 · 뒤 끝에서부터 읽기 · 첫 끝에서 재기(켬·끔)'],
@@ -134,7 +140,7 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
     // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸, 592차 가공 견적의 값 칸)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'error', 'error', 'error', 'error', 'any', 'any', 'any']);
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'error', 'error', 'error', 'error', 'any', 'any', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

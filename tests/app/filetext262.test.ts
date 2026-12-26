@@ -128,6 +128,8 @@ describe('262차 감사 표(소스 글): 파일 글을 HTML·속성으로 넣는
       "src/app/comparespec.ts style: `border-color: ${s.slice(0",
       // 566차: 견주기 갈래의 색 견본 — 색과 점선 여부 모두 앱 상수(KINDS)
       "src/app/compareview.ts style: `border-top: 4px ${dash ? 'dashed' : 'solid'} ${css(color)}` } : {}) });",
+      // 606차: 배치도에서 나눠 쓰는 윤곽의 이름표 — 앱이 매긴 수와 부품의 차례 · 각뿐
+      "src/app/nestview.ts href: `#${shapeOf(kind",
       'src/app/treeview.ts style: `--depth:${r.depth}`',
     ]);
     // 사건 처리 속성 이름(on + 셋 이상 소문자 — oncut·onload·onerror …; tangent.ts의 매개변수 ons 같은 낱말은 뺀다)

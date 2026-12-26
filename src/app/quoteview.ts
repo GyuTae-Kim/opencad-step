@@ -24,6 +24,7 @@ import { type ReviseHost, reviseField } from './revisefield';
 import type { SetFile } from './setjob';
 import type { StockAnswer, StockRequest, StockResponse } from './stock';
 import { warningNodes } from './warnparts';
+import { nestLine } from './nestline';
 import { weldLine } from './weldline';
 
 /** 앱이 넘기는 것 */
@@ -236,7 +237,8 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[], pastEl: H
     const words = s.kinds ? [`켠 부품 ${fmtCount(s.kinds)}종 · ${fmtCount(s.pieces)}개`, ...facts] : ['켠 부품이 없습니다.'];
     // 603차: 제품 탭의 용접 표에서 켠 이음의 합도(부품 하나의 몫이 아니라 줄에는 넣지 않는다)
     const weld = weldLine(d, f);
-    total.replaceChildren(h('p', { class: 'quote-sum' }, ...join(words.map(span))), ...(weld ? [h('p', { class: 'quote-less' }, ...join(weld.map(span)))] : []), ...(notes.length ? [h('p', { class: 'quote-less' }, ...notes.flatMap((x) => [span(x), ' ']))] : []), ...(before ? told(list, before) : []));
+    const plates = nestLine(d, f);
+    total.replaceChildren(h('p', { class: 'quote-sum' }, ...join(words.map(span))), ...(weld ? [h('p', { class: 'quote-less' }, ...join(weld.map(span)))] : []), ...(plates ? [h('p', { class: 'quote-less' }, ...join(plates.map(span)))] : []), ...(notes.length ? [h('p', { class: 'quote-less' }, ...notes.flatMap((x) => [span(x), ' ']))] : []), ...(before ? told(list, before) : []));
   };
 
   // ── 값 ──

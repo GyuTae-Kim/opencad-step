@@ -22,6 +22,8 @@ export interface TubeEnd {
   more: number;
   /** 한 평면으로 자른 것이 아니다: 길이는 가장 먼 데까지 */
   shaped: boolean;
+  /** 한 바디로 붙은 플랜지나 너트(606차): 관의 축을 따라 잰 길이와 축에서 가장 먼 데의 두 배. 관의 길이는 벽이 여기에 들어가는 데까지다 */
+  fit?: { long: number; wide: number };
 }
 export type TubeSection = { kind: 'round'; d: number; wall: number | null } | { kind: 'box'; w: number; h: number; corner: number; wall: number | null };
 export interface Tube {
@@ -168,7 +170,7 @@ export function alike(a: Tube, b: Tube, near: number): 'same' | 'back' | null {
   if (a.bends.length !== b.bends.length || !close(p.wall, q.wall) || a.cut !== b.cut) return null;
   if (p.kind === 'round' ? q.kind !== 'round' || !close(p.d, q.d) : q.kind !== 'box' || !close(p.corner, q.corner) || !((close(p.w, q.w) && close(p.h, q.h)) || (close(p.w, q.h) && close(p.h, q.w)))) return null;
   const same = (x: Tube, y: Tube): boolean => {
-    if (!x.straights.every((v, i) => close(v, y.straights[i]!)) || !x.ends.every((e, i) => e.shaped === y.ends[i]!.shaped && fine(e.tilt, y.ends[i]!.tilt))) return false;
+    if (!x.straights.every((v, i) => close(v, y.straights[i]!)) || !x.ends.every((e, i) => e.shaped === y.ends[i]!.shaped && fine(e.tilt, y.ends[i]!.tilt) && close(e.fit?.long ?? null, y.ends[i]!.fit?.long ?? null) && close(e.fit?.wide ?? null, y.ends[i]!.fit?.wide ?? null))) return false;
     const [m, n] = [planOf(x).rows, planOf(y).rows];
     // −180°와 180°는 같은 자리
     return m.every((r, i) => fine(r.angle, n[i]!.angle) && close(r.r, n[i]!.r) && (r.roll === null || fine(Math.abs(Math.sin((r.roll - n[i]!.roll!) / 2)) * 2, 0)));
@@ -178,7 +180,7 @@ export function alike(a: Tube, b: Tube, near: number): 'same' | 'back' | null {
 
 /** 앞 판과 견줘 달라진 것 하나(603차). 길이는 장면 단위, 각은 라디안. at은 몇째 굽힘인지(0부터 — 없으면 관 전체의 것), tail은 마지막 곧은 길이 */
 export interface BendTurn {
-  what: 'bends' | 'feed' | 'roll' | 'angle' | 'r' | 'tail' | 'd' | 'w' | 'h' | 'wall' | 'tilt' | 'cut';
+  what: 'bends' | 'feed' | 'roll' | 'angle' | 'r' | 'tail' | 'd' | 'w' | 'h' | 'wall' | 'tilt' | 'fitwide' | 'fitlong' | 'cut';
   at?: number;
   was: number | null;
   now: number | null;
@@ -222,6 +224,7 @@ function turnsOf(now: Tube, was: Tube, near: number, use: Pick<BendUse, 'stretch
   const tilt = (t: Tube, i: 0 | 1): number => t.ends[i].tilt;
   if (Math.abs(tilt(was, 0) - tilt(now, 0)) > FINE) out.push({ what: 'tilt', at: 0, was: tilt(was, 0), now: tilt(now, 0) });
   if (Math.abs(tilt(was, 1) - tilt(now, 1)) > FINE) out.push({ what: 'tilt', at: 1, was: tilt(was, 1), now: tilt(now, 1) });
+  for (const i of [0, 1] as const) for (const [what, k] of [['fitwide', 'wide'], ['fitlong', 'long']] as const) put(what, was.ends[i].fit?.[k] ?? null, now.ends[i].fit?.[k] ?? null, near, i);
   put('cut', cutLength(was, a, use), cutLength(now, b, use), near);
   return out;
 }

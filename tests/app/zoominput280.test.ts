@@ -8,7 +8,7 @@
  * 앱 상태가 깨지면 어김(NaN·무한대), (라) 휴대폰 두 손가락 벌리기로 패널·시트·처음 화면이 확대되지 않으면 어김(touch-action: none이 넓게).
  * 280차 감사에서 어긴 자리는 없었다 — 이 파일은 지금 꼴을 고정한다(휠·3D 확대·캔버스 touch-action은 코어 몫이라 앱 쪽만).
  * - 1부 정적 글: 앱의 wheel 듣개는 tangent.ts 하나(passive — 막을 수 없음), delta를 읽는 자리·터치·제스처 듣개·touchAction 0, viewport는 확대를 막지 않고,
- *   CSS touch-action: none은 패널 크기 손잡이·단면 손잡이 둘뿐(패널·시트·처음 화면은 auto).
+ *   CSS touch-action: none은 패널 크기 손잡이·단면 손잡이, 고치기로 연 배치의 부품(606차)뿐(패널·시트·처음 화면은 auto).
  * - 2부 실제 앱(StepApp — jsdom, main.ts 차례, 실제 코어·가짜 WebGL2, 해석은 가짜 Worker — 278차 꼴): 처음 화면·문서 화면의 칸마다 확대 키·Ctrl+휠을
  *   보내 막히지 않는지(캔버스의 Ctrl+휠만 코어가 3D 확대로 막음), 3D 보기에 휠을 몰아친 뒤 카메라·단면 손잡이·화면 글에 NaN·무한대가 없는지.
  *   시험은 어긴 것 목록 전체를 메시지로 낸다.
@@ -106,7 +106,7 @@ afterAll(() => {
 // ───────────────────────── 1부: 정적 글 ─────────────────────────
 
 describe('280차 확대 입력(정적 글)', () => {
-  it('(가)~(라) wheel 듣개는 tangent.ts 하나(passive)·delta 읽기·터치 듣개·touchAction 0, viewport는 확대를 막지 않고, touch-action: none은 손잡이 둘뿐 — 어긴 것 0', () => {
+  it('(가)~(라) wheel 듣개는 tangent.ts 하나(passive)·delta 읽기·터치 듣개·touchAction 0, viewport는 확대를 막지 않고, touch-action: none은 손잡이 둘과 고치기로 연 배치의 부품(606차)뿐 — 어긴 것 0', () => {
     const bad: string[] = [];
     const wheel: string[] = [];
     for (const f of tsFiles('src')) {
@@ -136,7 +136,7 @@ describe('280차 확대 입력(정적 글)', () => {
       for (const a of m[2]!.matchAll(/-webkit-text-size-adjust:\s*([^;]+);/g)) adjust.add(a[1]!.trim());
       if (/(^|[;\s])zoom:/.test(m[2]!)) bad.push(`styles.css ${m[1]!.trim()}: zoom 속성`);
     }
-    expect([wheel, touch, [...adjust], bad]).toEqual([['src/app/tangent.ts passive'], ['.panel-resizer none', '.section-handle none'], ['100%'], []]);
+    expect([wheel, touch, [...adjust], bad]).toEqual([['src/app/tangent.ts passive'], ['.panel-resizer none', '.nest-edit .nest-part none', '.section-handle none'], ['100%'], []]);
   });
 });
 

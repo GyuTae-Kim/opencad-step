@@ -1426,6 +1426,10 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'millpaper.ts': 3,
       // 605차: 3D 프린트 표의 CSV · 엑셀에 적는 수
       'printpaper.ts': 2,
+      // 606차: 묶음의 열쇠와 같은 배치를 가리는 열쇠, 엑셀과 CSV에 적는 수, 화면 칸에 넣는 수와 배치도의 좌표(svg — 화면 글이 아니다)
+      'nestask.ts': 3,
+      'nestpaper.ts': 2,
+      'nestview.ts': 10,
       'display.ts': 2,
       'format.ts': 2,
       // 어림 오차 반올림·accuracyText 기본 num(앱은 Fmt.num을 넘김 — propsview)

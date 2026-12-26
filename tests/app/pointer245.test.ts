@@ -223,10 +223,21 @@ const ROWS: Row[] = [
       [TREE, /if \(!holdTaken\(e\)\) return;\n {8}e\.preventDefault\(\);\n {8}e\.stopPropagation\(\);/],
     ],
   },
+  {
+    id: 'P15',
+    at: 'nestview.ts grab',
+    what: '배치도에서 부품 끌기 시작(606차): 고치기로 연 배치에서만, 놓을 때 옮김 — 거두면(pointercancel) 제자리, 옮긴 뒤 「되돌리기」',
+    verdict: 'undo',
+    sites: { ['src/app/nestview.ts']: 1 },
+    proof: [
+      ['src/app/nestview.ts', /g\.addEventListener\('pointercancel', \(\) => \{\n {8}from = null;/],
+      ['src/app/nestview.ts', /act\('undo', '되돌리기', \(\) => back\(t\.past\.length - 1\)/],
+    ],
+  },
 ];
 
 describe('245차: 누름 사건 자리 감사 표(WCAG 2.5.2)', () => {
-  it('src의 누름 사건 꼴 14자리가 파일마다 표 14줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — ① 4·② 0·③ 2·④ 3·셈 밖 5, 실패 0', () => {
+  it('src의 누름 사건 꼴 15자리가 파일마다 표 15줄의 자리 수와 같다(새 자리면 표에 넣어야 통과) — ① 4·② 0·③ 3·④ 3·셈 밖 5, 실패 0', () => {
     const got: Record<string, number> = {};
     for (const [f, t] of SRC) {
       const n = countPress(t);
@@ -236,9 +247,9 @@ describe('245차: 누름 사건 자리 감사 표(WCAG 2.5.2)', () => {
     for (const r of ROWS) for (const [k, n] of Object.entries(r.sites)) want[k] = (want[k] ?? 0) + n;
     expect(got).toEqual(want);
     const sum = ROWS.reduce((s, r) => s + Object.values(r.sites).reduce((a, b) => a + b, 0), 0);
-    expect([ROWS.length, sum, Object.keys(want).length]).toEqual([14, 14, 8]);
+    expect([ROWS.length, sum, Object.keys(want).length]).toEqual([15, 15, 9]);
     const by = (v: Verdict): string[] => ROWS.filter((r) => r.verdict === v).map((r) => r.id);
-    expect([by('click'), by('reverse'), by('undo'), by('essential'), by('out')]).toEqual([['P2', 'P3', 'P6', 'P14'], [], ['P5', 'P9'], ['P4', 'P10', 'P11'], ['P1', 'P7', 'P8', 'P12', 'P13']]);
+    expect([by('click'), by('reverse'), by('undo'), by('essential'), by('out')]).toEqual([['P2', 'P3', 'P6', 'P14'], [], ['P5', 'P9', 'P15'], ['P4', 'P10', 'P11'], ['P1', 'P7', 'P8', 'P12', 'P13']]);
     // mousedown·touchstart는 없다(포인터 사건 하나로) — 새로 생기면 위 셈과 함께 걸린다
     expect(SRC.filter(([, t]) => /mousedown|touchstart/.test(codeOf(t))).map(([f]) => f)).toEqual([]);
   });

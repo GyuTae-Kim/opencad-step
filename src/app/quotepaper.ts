@@ -22,6 +22,8 @@ import { type BodyStock, endWords, formText, grown, holeText, LACK, type Priced,
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
+import { nested } from './nestask';
+import { nestLine } from './nestline';
 import { weldLine } from './weldline';
 
 type File = Omit<FileNote, 'text'> & { text: string };
@@ -147,7 +149,11 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
   const weld = weldLine(d, f);
   const seams = head.map((): string | number => '');
   if (weld) [seams[1], seams[3], seams[head.length - 1]] = [label('용접'), d.weld!.total().sums.places, weld.map(label).join('; ')];
-  return [head, ...rows, ...lost, ...(weld ? [seams] : []), last];
+  // 원판의 장수도(606차)
+  const plates = nestLine(d, f);
+  const plate = head.map((): string | number => '');
+  if (plates) [plate[1], plate[3], plate[head.length - 1]] = [label('원판'), nested.get(d)!.reduce((m, t) => m + t.sum.sheets, 0), plates.map(label).join('; ')];
+  return [head, ...rows, ...lost, ...(weld ? [seams] : []), ...(plates ? [plate] : []), last];
 }
 export function quoteCsvFile(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt, past?: Past): File {
   const tr = (ko: string): string => translate(ko, screenLanguage());
@@ -207,6 +213,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     [tr(`부품 ${fmtCount(sum.kinds)}종 · ${fmtCount(sum.pieces)}개`), ...sumWords(sum, f).facts.map(tr)].join(' · '),
     [...sumWords(sum, f).notes, ...(off ? [`끈 부품 ${fmtCount(off)}종은 넣지 않았습니다.`] : [])].map(tr).join(' '),
     (weldLine(d, f) ?? []).map(tr).join(' · '),
+    (nestLine(d, f) ?? []).map(tr).join(' · '),
     ...(past ? [`${tr('앞 판:')} ${flat(past.name)}`, ...told(past)] : []),
     ...LEGEND.map(tr),
     ...(list.some((x) => x.row.folded) ? [tr(foldNote(f))] : []),

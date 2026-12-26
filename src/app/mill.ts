@@ -11,9 +11,10 @@
  * 하는 일의 양: 칸의 수 × 방향의 수만큼 빛 한 번. 길이는 mm, 자리는 바디의 가운데(b.o)에서 잰다
  */
 import { addScaled, cross, dot, len, normalize, scale, sub, type V3 } from '../math';
+import { offQuadric } from '../quadric';
 import { blocked, shaded } from './draft';
 import { findHoles, type Hole } from './holes';
-import { restOf } from './millrest';
+import { aslant, restOf, THINNER } from './millrest';
 import { type Body, bodyOf, type Facet, halves, isFlat, type L3, lies, longest, middle, mix, NUDGE, onFace, type Paint, painted, poly, shoot, WHOLE } from './wallbody';
 import { normalAt as edgeNormal, type Solid, solidOf, type WeldShape } from './weld';
 
@@ -36,6 +37,8 @@ export interface MillItem {
   slant?: number;
   /** 구멍은 옆과 바닥, 홈은 바닥 밑의 가장 얇은 살 */
   near?: number;
+  /** 바닥의 살(홈의 near, 얇은 바닥의 size)을 귀에서 비스듬히 쟀다(606차) */
+  skew?: true;
 }
 export interface MillDir {
   d: V3;
@@ -571,6 +574,7 @@ export function millOf(b: Body, x: Solid, mm: number, holes: readonly Hole[], { 
       seen.add(key);
       const rest = under(groups.filter((g) => nookOf(g) === nook), chosen[x.dir]!);
       if (rest) x.near = rest.s;
+      if (rest?.skew) x.skew = true;
     }
     // 마주 보는 벽이 없는 바닥: 오목한 모서리로 벽에 이어진 평면
     const open = new Map<string, number[]>();
@@ -588,15 +592,35 @@ export function millOf(b: Body, x: Solid, mm: number, holes: readonly Hole[], { 
       const faces = own.flatMap((g) => members.get(g)!);
       // 부품의 맨 위 면은 판 바닥이 아니다
       if (!rest || tops[dir]! - dot(rest.p, d) < 1e-3 || faces.reduce((n, f) => n + area[f]!, 0) < rest.s ** 2) return [];
-      return [{ what: 'base', dir, size: rest.s, deep: tops[dir]! - dot(rest.p, d), faces, at: rest.p }];
+      return [{ what: 'base', dir, size: rest.s, deep: tops[dir]! - dot(rest.p, d), faces, at: rest.p, ...(rest.skew ? { skew: true } : {}) }];
     });
     items.push(...slots.values(), ...walls.values(), ...bases);
   }
   /** 벌들의 d를 보는 데에서 곧장 더 들어가 살이 끝나는 데까지. 모서리를 나눠 쓰는 면은 보지 않는다 */
-  function under(own: readonly number[], d: V3): ReturnType<typeof restOf> {
+  function under(own: readonly number[], d: V3): (NonNullable<ReturnType<typeof restOf>> & { skew?: true }) | null {
     const floors = own.filter((g) => inHole[g]! < 0 && !spun[g] && !isWall(g, d));
     const beside = new Set(floors.flatMap((g) => [...(nextTo.get(g) ?? [])]));
-    return restOf(b, new Set(floors.flatMap((g) => members.get(g)!)), floors.flatMap((g) => trisOf.get(g) ?? []), d, (f) => beside.has(root(f)));
+    return thinnest(new Set(floors.flatMap((g) => members.get(g)!)), floors.flatMap((g) => trisOf.get(g) ?? []), d, (f) => beside.has(root(f)));
+  }
+  /** 바닥에서 곧장 밑으로와, 바닥의 귀에서 비스듬히 밑으로 가운데 얇은 쪽(606차) */
+  function thinnest(floors: ReadonlySet<number>, tris: readonly number[], d: V3, skip: (f: number) => boolean): ReturnType<typeof under> {
+    const rest = restOf(b, floors, tris, d, skip);
+    const side = rest && aslant(b, floors, tris, d, skip, rest.s * THINNER, onto);
+    return side ? { ...side, skew: true } : rest;
+  }
+  /** 면 f에서 p에 가장 가까운 자리: 면의 식 위, 그 자리가 면의 밖이면 테두리의 곡선 위 */
+  function onto(f: number, p: V3): V3 | null {
+    const q = b.q[f];
+    if (!q) return null;
+    const { n, d } = offQuadric(q, p);
+    const foot = addScaled(p, n, -d);
+    if (lies(b, foot, 3 * b.sag[f]! + 1e-6 * b.size, b.same[f]!)) return foot;
+    let best: V3 | null = null;
+    for (const e of x.rims[f]!) {
+      const v = put(x.edges[e]!.at(x.edges[e]!.foot([0, 1, 2].map((c) => (p[c]! + b.o[c]!) / k0) as V3)));
+      if (!best || len(sub(v, p)) < len(sub(best, p))) best = v;
+    }
+    return best;
   }
   /** 한 벌에 그 방향(과 그 맞은편)에서 닿는 데가 있는지 */
   function touched(g: number, dir: number): boolean {
@@ -758,7 +782,7 @@ export function millOf(b: Body, x: Solid, mm: number, holes: readonly Hole[], { 
       }
       if (!q.through && q.bottom) {
         const low = [...own].filter((g) => b.q[g]?.kind !== 'cylinder');
-        near = Math.min(near, restOf(b, new Set(q.faces), low.flatMap((g) => trisOf.get(g) ?? []), a, (f) => own.has(root(f)))?.s ?? Infinity);
+        near = Math.min(near, thinnest(new Set(q.faces), low.flatMap((g) => trisOf.get(g) ?? []), a, (f) => own.has(root(f)))?.s ?? Infinity);
       }
       items.push({
         what: 'hole', dir: chosen.findIndex((c) => dot(c, a) > SAME || (q.through && dot(c, a) < -SAME)), size: d, deep, faces: q.faces, at: mouth,

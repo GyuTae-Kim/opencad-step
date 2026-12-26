@@ -51,6 +51,7 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
   'ctxmenu.ts': { focus: 1, value: 0, why: '겹친 것 고르기 목록 줄 초점 → 3D 미리 강조만(닫으면 되돌림)' },
   'cutlist.ts': { focus: 0, value: 2, why: '꺾는 자리 숫자 칸 change(Enter·떠남, 575차) → 그 단면의 꺾는 자리(칸 글과 받지 않은 까닭 글만 바뀜 — 다시 그리지 않음), 그리는 법 고르기 change(578차) → 그 단면이 온단면인지 반단면인지(목록을 다시 그려도 초점은 같은 줄의 같은 칸)' },
   'flatview.ts': { focus: 0, value: 1, why: '판금 전개도의 K 값 · 펼친 길이 · 공제값 칸 change(Enter·떠남, 588차) → 그림 · 크기 · 표의 다른 값(칸은 그대로 두어 초점을 지킴)' },
+  'nestview.ts': { focus: 0, value: 6, why: '원판에 앉히기(606차): 수 칸 change와 돌려 놓기 · 뒤집기 · 부품 켜기 · 결에 직각 → 저장을 막고 까닭을 적을 뿐 앉히기는 단추로. 원판의 값은 금액만 다시 셈. 옮길 부품 고르기 → 그 배치의 고른 표시와 단추만' },
   'findgroup.ts': { focus: 0, value: 1, why: '끼움 표와 체결 부품 표의 한계 칸 셋씩 change(Enter·떠남, 591 · 593차) → 바로 아래 줄과 벗어난 수의 말(칸은 그대로 두어 초점을 지킴)' },
   'bendview.ts': { focus: 0, value: 1, why: '벤딩 표(602차): 3D에 번호 보이기 상자 → 3D의 덧그림만, 뒤 끝에서부터 읽기 · 첫 끝에서 재기 상자 → 바로 아래의 두 표만 갈아 끼운다(상자는 그대로)' },
   'millview.ts': { focus: 0, value: 2, why: '깎기 표(604차): 3D에 깎는 방향의 색과 화살 보이기 상자 → 3D의 덧그림만. 605차: 달라진 것만 보기 상자 → 바로 밑의 목록만' },
@@ -83,7 +84,7 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
 };
 
 describe('316차 맥락 바뀜 없이(정적 글)', () => {
-  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 56, onfocus·onchange·oninput 속성 0', () => {
+  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 62, onfocus·onchange·oninput 속성 0', () => {
     const bad: string[] = [];
     const files = readdirSync(join(ROOT, APP_DIR))
       .filter((f) => f.endsWith('.ts'))
@@ -102,7 +103,7 @@ describe('316차 맥락 바뀜 없이(정적 글)', () => {
       value += nv;
     }
     for (const f of Object.keys(SITES)) if (!files.includes(f)) bad.push(`표의 ${f}가 없음`);
-    expect([focus, value, bad], bad.join('\n')).toEqual([10, 56, []]);
+    expect([focus, value, bad], bad.join('\n')).toEqual([10, 62, []]);
   });
 
   it('(나)(마) 큰 바뀜 하나(곡면 품질 — 다시 삼각화)는 예고가 칸 설명(aria-describedby)이고 네 사전에 한국어 없이 옮겨진다 — 같은 자리 표시인 길이 단위 설명도', () => {

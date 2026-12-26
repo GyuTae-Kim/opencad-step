@@ -4,11 +4,13 @@
  * - 자리를 찍어 재지 않는다: 바닥의 삼각형마다 그 밑에서 등을 보이는 삼각형과 깎는 방향으로 내려다본 그림이 겹치는 데를 잘라, 그 귀에서 잰다(두 평면 사이의 거리는 귀에서 가장 작다). 좁게 겹친 데도 놓치지 않는다
  * - 바닥 밑에서 처음 만나는 면이 살의 끝이므로 가장 가까운 것이 답이다. 굽은 면은 찾은 자리 둘레에서 식으로 다시 잰다
  * - 등을 보이는 면은 바닥과 이루는 각이 59°보다 작은 것만이고(두께 wall.ts와 같다), 바닥과 모서리를 나눠 쓰는 면은 보지 않는다(날카롭게 끝나는 가장자리는 늘 0이다)
+ * - 606차 aslant: 바닥의 테두리(벽과 만나는 귀)와 둥글린 귀에서 비스듬히 밑으로 가장 가까운 겉까지. 곧장 밑과 곧장 옆은 두꺼워도 바깥 모를 딴 데나 옆에서 판 홈의 귀가 가까우면 거기가 가장 얇다
  * 하는 일의 양: 바닥의 삼각형마다 나무를 한 번 내려간다. 길이는 mm, 자리는 바디의 가운데(b.o)에서
  */
-import { addScaled, cross, dot, normalize, sub, type V3 } from '../math';
+import { closestPtTri, closestTriTri } from 'opencad-viewer3d/closest';
+import { addScaled, cross, dist, dot, normalize, scale, sub, type V3 } from '../math';
 import { offQuadric } from '../quadric';
-import { around, type Body, corners3, isFlat, lies } from './wallbody';
+import { around, type Body, corners3, isFlat, lies, planeGap } from './wallbody';
 
 type P2 = readonly [number, number];
 /** 바닥과 등진 면으로 볼 기울기 */
@@ -138,4 +140,78 @@ function finer(b: Body, p: V3, s: number, f: number, g: number, d: V3, x: V3, y:
   }
   // 식의 자리가 찾은 것과 딴판이면 다른 데로 넘어간 것이다
   return best.s < s + 4 * (b.sag[f]! + b.sag[g]!) + 1e-3 ? best : null;
+}
+
+/** 바닥에 나란한 데서 이만큼은 밑으로 가야 비스듬한 것이다(10° 안팎의 기운 바깥 벽은 벽의 두께다) */
+const DOWN = 0.17;
+/** 곧장 밑의 두께보다 이 몫은 얇아야 적는다: 살짝 기운 밑면에서는 둘이 같은 말이다 */
+export const THINNER = 0.99;
+
+/** p에서 r 안에 닿는 상자의 삼각형마다 visit. visit이 참을 돌려주면 그친다 */
+function close(b: Body, lo: V3, hi: V3, r: () => number, visit: (t: number) => boolean): boolean {
+  const { box, node, order } = b.few;
+  for (const B of b.boards) {
+    const mid = scale([lo[0] + hi[0], lo[1] + hi[1], lo[2] + hi[2]], 0.5);
+    const half = dist(lo, hi) / 2;
+    if (planeGap(b, B.g, mid) <= half + r() + B.dev && around(B, mid, half + r(), visit)) return true;
+  }
+  const stack = order.length ? [0] : [];
+  while (stack.length) {
+    const i = stack.pop()!;
+    const o = i * 6;
+    let far = 0;
+    for (let c = 0; c < 3; c++) far += Math.max(0, box[o + c]! - hi[c]!, lo[c]! - box[o + 3 + c]!) ** 2;
+    if (far > r() ** 2) continue;
+    const [a, count] = [node[i * 2]!, node[i * 2 + 1]!];
+    if (count) {
+      for (let j = a; j < a + count; j++) if (visit(order[j]!)) return true;
+    } else if (a !== 0xffffffff) stack.push(a, a + 1);
+  }
+  return false;
+}
+
+/**
+ * 바닥 floors의 테두리와 굽은 데에서, d의 맞은편으로 비스듬히 살을 지나 나오는 가장 가까운 데(606차). least보다 가까운 것만. onto(f, p)는 면 f에서 p에 가장 가까운 자리(식으로, 모르면 null).
+ * 평평한 바닥의 안쪽에서 가장 가까운 데는 언제나 곧장 밑이라 테두리만 본다. 찾은 자리는 그 둘레의 삼각형 가운데서도 가장 가까워야 한다: 삼각형을 나눈 금 위의 점은 그 면을 따라 더 가까워지면 답이 아니다
+ */
+export function aslant(b: Body, floors: ReadonlySet<number>, tris: readonly number[], d: V3, skip: (f: number) => boolean, least: number, onto: (f: number, p: V3) => V3 | null): { s: number; p: V3; f: number } | null {
+  const tiny = 1e-6 * b.size;
+  let best = least;
+  let got: { p: V3; q: V3; t: number; u: number } | null = null;
+  const facing = (t: number): V3 => (b.q[b.F[t]!]?.kind === 'plane' ? b.q[b.F[t]!]!.a : [b.N[t * 3]!, b.N[t * 3 + 1]!, b.N[t * 3 + 2]!]);
+  for (const t of tris) {
+    const n = facing(t);
+    if (isFlat(b, t) || !(dot(n, d) > -1e-6) || !(b.bent[b.F[t]!] || b.rim[t])) continue;
+    const T = corners3(b, t);
+    const [lo, hi] = [Math.min, Math.max].map((m) => [0, 1, 2].map((c) => m(T[0][c]!, T[1][c]!, T[2][c]!)) as V3) as [V3, V3];
+    close(b, lo, hi, () => best, (u) => {
+      const f = b.F[u]!;
+      if (isFlat(b, u) || floors.has(f) || skip(f)) return false;
+      const { c1, c2, d2 } = closestTriTri(T, corners3(b, u));
+      const s = Math.sqrt(d2);
+      if (!(s > tiny && s < best - tiny)) return false;
+      const g = scale(sub(c2, c1), 1 / s);
+      if (!(dot(g, d) < -DOWN) || !(dot(g, n) < -0.05) || !(dot(g, facing(u)) > 1e-3)) return false;
+      if (close(b, c2, c2, () => tiny, (k) => !isFlat(b, k) && dist(closestPtTri(c2, ...corners3(b, k)), c2) <= tiny && dist(closestPtTri(c1, ...corners3(b, k)), c1) < s - tiny)) return false;
+      best = s;
+      got = { p: c1, q: c2, t, u };
+      return false;
+    });
+  }
+  if (!got) return null;
+  const at = got as { p: V3; q: V3; t: number; u: number };
+  const [f, g] = [b.F[at.t]!, b.F[at.u]!];
+  // 두 면의 식과 모서리의 곡선 위에서 번갈아 가장 가까운 데로
+  let [p, q]: [V3, V3] = [at.p, at.q];
+  for (let i = 0; i < 200; i++) {
+    const p1 = onto(f, q);
+    const q1 = p1 && onto(g, p1);
+    if (!q1) return { s: best, p: at.p, f: g };
+    const moved = dist(p1!, p) + dist(q1, q);
+    [p, q] = [p1!, q1];
+    if (moved < 1e-9 * b.size) break;
+  }
+  const s = dist(p, q);
+  // 식의 자리가 찾은 것과 딴판이면 다른 데로 넘어간 것이다(평평한 면도 둥근 테두리는 처진다)
+  return Math.abs(s - best) <= 8 * b.rough + 1e-3 && dot(sub(q, p), d) < -DOWN * s ? { s, p, f: g } : { s: best, p: at.p, f: g };
 }

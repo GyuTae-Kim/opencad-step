@@ -135,7 +135,7 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/moveview.ts': ['./hitcsv'],
   'src/app/panelview.ts': ['./hitcsv'],
   'src/app/printview.ts': ['./printpaper'],
-  'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview'],
+  'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview'],
   // 599차: 공차 쌓기는 도구 단추를 누를 때 받는다
   'src/app/stacktool.ts': ['./stackview'],
   // 600차: 그 그림과 표(PDF · 엑셀 · CSV)는 저장을 누를 때
@@ -170,6 +170,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/moldview.ts': ['../worker/mold.worker.ts'],
   // 597차: 움직여 보기 — 걸리는 데를 찾는 워커를 받지 못하면 묶음의 오류 줄과 「다시 찾기」, 끼움의 축을 찾는 워커를 받지 못하면 그 축이 목록에 없을 뿐이다
   'src/app/moveview.ts': ['../worker/check.worker.ts', '../worker/move.worker.ts'],
+  // 606차: 원판에 앉히기 — 받지 못하면 대화 상자에 까닭
+  'src/app/nestview.ts': ['../worker/check.worker.ts', '../worker/nest.worker.ts'],
   // 605차: 3D 프린트 표 — 받지 못하면 틀(findgroup.ts)이 까닭을 적는다
   'src/app/printview.ts': ['../worker/print.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
@@ -205,6 +207,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/app.ts', "lost: (e, again) => this.fail('떼는 차례를 찾는 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/app.ts', "this.fail('투영도 기능을 받지 못했습니다.', again)(e)"],
   ['src/app/projectmenu.ts', "const m = await import('./flatview').catch(app.fail('전개도 기능을 받지 못했습니다.', () => void (app.doc === d && showFlat(app))));"],
+  ['src/app/projectmenu.ts', "const m = await import('./nestview').catch(app.fail('원판에 앉히는 기능을 받지 못했습니다.', () => void (app.doc === d && showNest(app))));"],
+  ['src/app/nestview.ts', "'원판에 앉히는 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'"],
   ['src/app/projectmenu.ts', "const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));"],

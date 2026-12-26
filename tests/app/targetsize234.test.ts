@@ -941,6 +941,14 @@ const DRAGS: Drag[] = [
     tap: '같은 작업 메뉴(오른쪽 누르기·길게 누르기·고른 부품 카드 「작업」)',
     verdict: 'alt',
   },
+  {
+    name: '배치도에서 부품 끌기(606차)',
+    at: ['nestview.ts', /g\.addEventListener\('pointermove'/],
+    key: '「왼쪽으로」 · 「위로」 … 「왼쪽 끝까지 밀기」 단추(옮길 부품은 고르기 칸)',
+    keyEv: [['nestview.ts', /act\('left', '왼쪽으로', by\(-1, 0\)\)/]],
+    tap: '같은 단추',
+    verdict: 'alt',
+  },
   { name: '정밀 조준', at: ['aim.ts', /this\.listen\('pointermove'/], key: '가상 커서(화살표·Enter)', keyEv: [['keysnap.ts', /v\.setKeyboardSnap\(\{/]], tap: '그냥 누르기', verdict: 'alt' },
   { name: '파일 끌어다 놓기', at: ['app.ts', /window\.addEventListener\('drop'/], key: 'Ctrl·⌘+O', keyEv: [['keys.ts', /\(k\.key === 'o' \|\| k\.key === 'O'\)\) return 'open'/]], tap: '「파일 열기」', verdict: 'alt' },
   {
@@ -1178,9 +1186,9 @@ describe('236차: 초점 보임(스타일시트 글 — 164차 감사)', () => {
 });
 
 describe('236차: 포인터 끌기(WCAG 2.5.7)와 키보드 길', () => {
-  it('pointermove·포인터 붙잡기를 쓰는 src/app 파일 여덟이 모두 DRAGS에 있고, 일마다 받는 자리·키 근거가 원문에 있다', () => {
+  it('pointermove·포인터 붙잡기를 쓰는 src/app 파일 아홉이 모두 DRAGS에 있고, 일마다 받는 자리·키 근거가 원문에 있다', () => {
     expect(pointerFiles(SRC)).toEqual([...new Set(DRAGS.map((d) => d.at[0]).filter((f) => !f.includes('/')))].sort());
-    expect(pointerFiles(SRC)).toHaveLength(8);
+    expect(pointerFiles(SRC)).toHaveLength(9);
     for (const d of DRAGS) {
       expect(textOf(d.at[0]), d.name).toMatch(d.at[1]);
       for (const [file, re] of d.keyEv) expect(textOf(file), `${d.name} ${file}`).toMatch(re);

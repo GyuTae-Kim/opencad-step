@@ -1289,6 +1289,7 @@ const LATE = 12;
 const ROUNDS = 40;
 /**
  * 602차: 민 곡면과 원기둥(곧은 선으로 된 면)은 이만큼까지. 40번이면 칸이 수백인 민 곡면의 띠 스물에 하나가 끝나기 전에 멈춰 허용 거리의 여덟 배까지 남았다. 끝까지 가도 삼각형은 두어 할 는다.
+ * 606차: 돌린 곡면도. 한 번에 한 칸씩 돌아가는 모서리 스무남은 개가 40번에 멈춰 허용 거리의 2.9배가 남은 면이 있었다(백오십에 하나, 끝까지 가도 삼각형은 0.01% 는다)
  * 다른 곡면은 40번이면 허용 안에 들고, 더 가면 경계 때문에 풀리지 않는 데만 되풀이해 나눠 삼각형이 세 배로 늘거나(반지름이 변하는 둥글기) 겹친 삼각형이 생긴다(자유 곡면 한 장)
  */
 const ROUNDS_STRAIGHT = 400;
@@ -1298,6 +1299,9 @@ const GROWN = 3;
 const STUCK = 3;
 /** 이번 번에 미룬 모서리(Halves.mid의 −1은 나누지 않는 모서리) */
 const LATER = -2;
+/** 고리의 변에 이보다(현 높이의 몫) 가까이, 그리고 그 변의 길이의 SLIM보다 가까이 붙은 점으로 가는 변은 나누지 않는다. 앞의 것은 이보다 짧은 변을 나누지 않는 것(want)과 같은 몫이다. 허용 거리보다 가는 둥글기는 온 면이 그 안이라 뒤의 것도 본다 */
+const HUG = 0.25;
+const SLIM = 0.05;
 /**
  * 601차: 나눌 모서리 list(반모서리) 가운데 이번에 나눌 것의 자리들을 out에 담고, 나머지는 LATER로 적어 다음 번에 다시 본다.
  * 떨어진 두 줄 사이의 모서리들은 가운데 점이 모두 그 사이의 한 줄에 놓인다. 한꺼번에 나누면 그 줄의 점이 번마다 두 배로 촘촘해져, 가는 고리 하나가 허용 거리에 드는 나눔의 네 배가 넘는
@@ -1533,6 +1537,37 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
     if (twin[e + 2]! >= 0 && l2 > most) best = e + 2;
     return best;
   };
+  /** hugs의 지난 답: 고리의 변(첫 점)마다 맞은편 점의 번호 × 2 + 답 */
+  const met = new Int32Array(nRing).fill(-1);
+  /**
+   * 반모서리 e의 삼각형이 고리의 변 하나에 납작하게 붙었는지(606차): 맞은편 안쪽 점이, 매개변수에서 곧게 이은 그 변 위의 곡면 점에서 현 높이의 ¼과 변 길이의 1/20 안이다. 고리의 변은 나누지 못하므로 그 변을 따라
+   * 법선이 허용 각보다 도는 데서는 두 끝과 안쪽 점을 잇는 변을 나눌 때마다 새 점이 반만큼 더 다가가, 40번을 다 돌 때까지 변 위에 점이 쌓이고 현과 호 사이에 선 실낱 같은 삼각형이 거꾸로 섰다
+   */
+  const hugs = (e: number): boolean => {
+    const { tri, twin } = cur;
+    const { xy, u, v, p } = vs;
+    const o = e - (e % 3);
+    for (let k = o; k < o + 3; k++) {
+      const w = tri[before(k)]!;
+      if (twin[k]! >= 0 || w < nRing) continue;
+      const a = tri[k]!;
+      // 고리의 변은 첫 점마다 하나다. 맞은편 점이 그대로면 지난 답을 쓴다
+      if (met[a]! >> 1 === w) {
+        if (met[a]! & 1) return true;
+        continue;
+      }
+      const b = tri[after(k)]!;
+      const x = xy[b * 2]! - xy[a * 2]!;
+      const y = xy[b * 2 + 1]! - xy[a * 2 + 1]!;
+      const t = Math.min(1, Math.max(0, ((xy[w * 2]! - xy[a * 2]!) * x + (xy[w * 2 + 1]! - xy[a * 2 + 1]!) * y) / (x * x + y * y)));
+      s.pointAt(u[a]! + (u[b]! - u[a]!) * t, v[a]! + (v[b]! - v[a]!) * t, FOOT, 0);
+      const side = hypot3(p[b * 3]! - p[a * 3]!, p[b * 3 + 1]! - p[a * 3 + 1]!, p[b * 3 + 2]! - p[a * 3 + 2]!);
+      const flat = hypot3(FOOT[0]! - p[w * 3]!, FOOT[1]! - p[w * 3 + 1]!, FOOT[2]! - p[w * 3 + 2]!) <= Math.min(chord * HUG, side * SLIM);
+      met[a] = w * 2 + (flat ? 1 : 0);
+      if (flat) return true;
+    }
+    return false;
+  };
   let [cur, next] = HALVES;
   // 처음 한 번은 짝이 아직 없어 라이브러리가 표로 찾는다
   lawson(tris, vs.xy, 2);
@@ -1548,7 +1583,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
   let [extra, rising] = [0, 0];
   /** ROUNDS번을 넘어 넣은 점의 자리(뒤집기와 같은 자로 두 끝의 합). 매개변수에서 곧은 경계의 줄 위에 넣은 점은 그 줄의 긴 변을 풀지 못해 번마다 같은 변을 나눈다. 끝자리는 흔들리니 반올림해 견준다 */
   const put = new Set<string>();
-  const rounds = s.kind === 'extrusion' || s.kind === 'cylinder' ? ROUNDS_STRAIGHT : ROUNDS;
+  const rounds = s.kind === 'extrusion' || s.kind === 'cylinder' || s.kind === 'revolution' ? ROUNDS_STRAIGHT : ROUNDS;
   for (let round = 0; round < (even ? rounds : MANY) && cur.n <= most; round++) {
     const { n, tri, twin, seen, fine, mid } = cur;
     if (round === MANY) most = n * GROWN;
@@ -1568,7 +1603,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
     };
     for (let e = 0; e < n; e++) {
       const f = twin[e]!;
-      if (f < e || seen[e]! & CALM) continue;
+      if (f < e || seen[e]! & CALM || hugs(e) || hugs(f)) continue;
       const a = tri[e]!;
       const b = tri[after(e)]!;
       const w = seen[e]! & FAR ? 1 : a < b ? want(a, b) : want(b, a);
@@ -1629,7 +1664,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
       }
       const ringIn = (a < nRing ? 1 : 0) + (b < nRing ? 1 : 0) + (c < nRing ? 1 : 0);
       // 곡면 법선은 ∂u×∂v 쪽(Surface.normal 약속)이라 반시계(uv) 삼각형의 3D 법선은 정점 법선과 같은 쪽이어야 한다
-      if (!wide && (ringIn >= 2 || foldDot(vs, a, b, c) >= 0) && (ringIn > 0 || !leans(a, b, c))) {
+      if ((!wide || (ringIn === 2 && hugs(t * 3))) && (ringIn >= 2 || foldDot(vs, a, b, c) >= 0) && (ringIn > 0 || !leans(a, b, c))) {
         fine[t] = 1;
         continue;
       }

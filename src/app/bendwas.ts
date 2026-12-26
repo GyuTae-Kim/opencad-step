@@ -45,7 +45,7 @@ const scaled = (t: BendGroup['places'][number]['tube'], k: number): BendGroup['p
   const s = t.section;
   const by = (v: number): number => v * k;
   return {
-    ...t, p: t.p.map(by) as typeof t.p, straights: t.straights.map(by), bends: t.bends.map((b) => ({ ...b, r: b.r * k })), ends: t.ends.map((e) => ({ ...e, more: e.more * k })) as typeof t.ends,
+    ...t, p: t.p.map(by) as typeof t.p, straights: t.straights.map(by), bends: t.bends.map((b) => ({ ...b, r: b.r * k })), ends: t.ends.map((e) => ({ ...e, more: e.more * k, ...(e.fit ? { fit: { long: e.fit.long * k, wide: e.fit.wide * k } } : {}) })) as typeof t.ends,
     section: s.kind === 'round' ? { ...s, d: s.d * k, wall: s.wall === null ? null : s.wall * k } : { ...s, w: s.w * k, h: s.h * k, corner: s.corner * k, wall: s.wall === null ? null : s.wall * k },
   };
 };
