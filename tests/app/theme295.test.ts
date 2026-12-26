@@ -59,7 +59,7 @@ describe('295차 감사 표(소스 글): 테마 색을 쥐는 자리', () => {
     const off: string[] = [];
     const want: [name: string, re: RegExp, n: Record<string, number>][] = [
       // T9: 글자 모양(알파)만 재는 화면 밖 캔버스 — 색은 코어가 입힌다
-      ['2D 캔버스·인라인 색', /fillStyle|strokeStyle|style\.color|style\.background/, { 'src/app/glyphs.ts': 1 }],
+      ['2D 캔버스·인라인 색', /fillStyle|strokeStyle|style\.color|style\.background/, { 'src/app/glyphs.ts': 1, 'src/app/shot.ts': 1 }],
       // T13: 강제 색·대비는 CSS(styles.css)만 — JS가 읽어 쥐는 자리 0. 시스템 어두움은 앱 생성자 한 번
       ['색 미디어 질의(JS)', /forced-colors|prefers-contrast|prefers-color-scheme/, { [APP]: 1 }],
       ['시스템 어두움 change 듣개', /this\.systemDark\?\.addEventListener\('change'/, { [APP]: 1 }],

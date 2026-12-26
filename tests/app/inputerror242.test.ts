@@ -49,6 +49,10 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/moveview.ts input[checkbox]', 'none', '함께 움직일 부품(켬, 597차)'],
   ['src/app/moveview.ts input.move-slider[range]', 'none', '움직이는 막대(범위 안의 값뿐, 597차)'],
   ['src/app/moveview.ts select.dlg-select[select]', 'none', '움직임 · 축(정한 것 가운데 고르기, 597차)'],
+  ['src/app/inspectview.ts input.dlg-input[text]', 'error', '검사표(598차): 공차 칸은 읽지 못한 글이면 칸 밑에 까닭을 적고 전의 공차를 지킴, 잰 값 칸은 적은 글을 그대로 두고 판정에 「읽지 못함」으로 적음, 공칭은 까닭을 적음, 나머지(이름 · 판 · 사람 · 날짜)는 어떤 글이든'],
+  ['src/app/inspectview.ts input[checkbox]', 'none', '3D에 번호 보이기(598차)'],
+  ['src/app/inspectview.ts select.dlg-select[select]', 'none', '시료 · 그림 놓기(정한 것 가운데 고르기, 598차)'],
+  ['src/app/inspectview.ts textarea[textarea]', 'error', '일반 공차의 표(598차) — 읽지 못한 줄이 있으면 그 줄의 번호와 까닭을 칸 밑에 적고 전의 표를 지킴'],
   ['src/app/quoteview.ts input.dlg-input[number]', 'error', '가공 견적의 값 다섯과 여유 — 음수와 읽지 못한 글은 까닭 글(role=alert)로 알리고 앞의 값을 그대로 씀, 비우면 값 없음(592차)'],
   ['src/app/quoteview.ts input[checkbox]', 'none', '견적에 넣을 부품(켬·끔, 592차)'],
   ['src/app/drawset.ts input[checkbox]', 'none', '부품 도면 한 벌에 넣을 부품(켬·끔, 590차)'],
@@ -118,7 +122,7 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
     // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸, 592차 가공 견적의 값 칸)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'any', 'any', 'any']);
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'error', 'error', 'any', 'any', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

@@ -188,6 +188,16 @@ const ROWS: Row[] = [
     sites: { lose: { [ETOOL]: 1 } },
     proof: [[ETOOL, /const blur = \(\): void => this\.altTo\(false\);\s*window\.addEventListener\('keydown', key, true\);\s*window\.addEventListener\('keyup', key, true\);\s*window\.addEventListener\('blur', blur\);/]],
   },
+  {
+    id: 'B6',
+    at: 'inspectview.ts 한 번 더 눌러야 하는 단추(598차)',
+    keys: '단추 blur',
+    what: '「정말 …」으로 바뀐 글을 처음 글로 — 초점을 가져오지 않음',
+    exit: '—',
+    verdict: 'pass',
+    sites: { lose: { 'src/app/inspectview.ts': 1 } },
+    proof: [['src/app/inspectview.ts', /b\.addEventListener\('blur', \(\) => \{\s*delete b\.dataset\.sure;\s*b\.textContent = text;\s*\}\);/]],
+  },
   // 모달·inert
   {
     id: 'M1',
@@ -516,13 +526,23 @@ const ROWS: Row[] = [
     proof: [['src/app/moveview.ts', /if \(!way \|\| e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey\) return;\s*e\.preventDefault\(\);/]],
   },
   {
+    id: 'K24',
+    at: 'inspectview.ts 검사표의 칸(598차)',
+    keys: 'Enter',
+    what: '적은 값을 넣고, 잰 값 칸이면 다음 줄의 칸으로 — 그 밖의 키는 브라우저 몫',
+    exit: 'Tab 그대로',
+    verdict: 'pass',
+    sites: { key: { 'src/app/inspectview.ts': 1 } },
+    proof: [['src/app/inspectview.ts', /if \(e\.key !== 'Enter' \|\| composing\(e\) \|\| e\.repeat\) return;/]],
+  },
+  {
     id: 'K18',
     at: 'panelview.ts pairKeys(548차 — 557차 구멍 표도)',
-    keys: '↑·↓·Home·End(간섭 쌍 목록 · 구멍 표 · 끼움 표 · 두께와 구배 · 움직여 보기)',
+    keys: '↑·↓·Home·End(간섭 쌍 목록 · 구멍 표 · 끼움 표 · 두께와 구배 · 움직여 보기 · 검사표)',
     what: '앞뒤·처음·끝 쌍 단추로 초점만 — 그 밖의 키와 조합 글쇠는 넘김. 쌍마다 Tab 멈춤은 그대로',
     exit: 'Tab 그대로',
     verdict: 'pass',
-    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/findgroup.ts': 1, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 1, 'src/app/panelview.ts': 1 } },
+    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/findgroup.ts': 1, 'src/app/inspectview.ts': 1, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 1, 'src/app/panelview.ts': 1 } },
     proof: [['src/app/panelview.ts', /if \(i < 0 \|\| to === undefined\) return;\s*e\.preventDefault\(\);\s*all\[to\]\?\.focus\(\);/]],
   },
 ];

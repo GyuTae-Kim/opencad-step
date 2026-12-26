@@ -483,6 +483,22 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'I5',
+    what: '검사표(598차): 이 브라우저에 남기지 못함 · 표를 들이지 않은 까닭 · 저장하지 못하거나 읽지 못한 까닭',
+    times: [
+      ['warn', 8000],
+      ['error', 8000],
+    ],
+    action: null,
+    elsewhere: '검사표 묶음의 번호와 값은 그대로 남아 다시 누를 수 있다',
+    verdict: '나',
+    sites: { ['src/app/inspectview.ts host.toast']: 5 },
+    proof: [
+      ['src/app/inspectview.ts', /this\.host\.toast\?\.\('이 브라우저에 검사표를 남기지 못했습니다\./],
+      ['src/app/inspectview.ts', /host\.toast\?\.\(`표를 읽지 못했습니다: /],
+    ],
+  },
+  {
     id: 'K1',
     // 491차: 잃은 뒤 10초 안에 되찾지 못하면 할 일 안내(info · data-keep — 되찾거나 풀면 닫음, stuckcontext491)를 더해 자리 1 → 2
     what: '그래픽 문맥 잃음·끝내 못 되찾을 때 할 일 안내(data-keep — 되찾으면 닫음)',

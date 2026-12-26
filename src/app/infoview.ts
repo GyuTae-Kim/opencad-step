@@ -44,8 +44,8 @@ export const partsButton = (pick: () => unknown): HTMLElement => {
  * 566차: 견줄 앞 판 고르기. 고르기 상자를 누른 자리에 두고 고르거나 취소하면 거둔다. 손가락 기기는 「파일 열기」처럼 확장자로 거르지 않는다
  * (휴대폰 파일 앱이 .stp를 모르는 형식으로 보아 흐리게 막는다)
  */
-export function pickFile(at: HTMLElement, touch: boolean, run: (f: File) => void): void {
-  const input = h('input', { type: 'file', accept: touch ? null : OPEN_ACCEPT, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+export function pickFile(at: HTMLElement, touch: boolean, run: (f: File) => void, accept = OPEN_ACCEPT): void {
+  const input = h('input', { type: 'file', accept: touch ? null : accept, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
   input.addEventListener('change', () => {
     const f = input.files?.[0];
     input.remove();

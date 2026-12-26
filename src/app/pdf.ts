@@ -74,6 +74,10 @@ export class Page {
   place(ops: string, [x, y]: P2): void {
     this.put(`q 1 0 0 1 ${num(x)} ${num(y)} cm\n${ops}\nQ`);
   }
+  /** 파일에 담은 그림(pdfFile의 pictures — nth는 0부터)을 왼쪽 아래가 at, 크기가 w × h인 네모에 */
+  picture(nth: number, [x, y]: P2, w: number, h: number): void {
+    this.put(`q ${num(w)} 0 0 ${num(h)} ${num(x)} ${num(y)} cm /Im${nth} Do Q`);
+  }
   /** 그린 것(mm 좌표의 명령들) */
   ops(): string {
     return this.out.join('\n');
@@ -96,8 +100,34 @@ export interface Nav {
   marks: { title: string; to: number }[];
 }
 
+/** 쪽에 놓을 그림(598차): JPEG의 바이트와 화소 수 */
+export interface Picture {
+  jpeg: Uint8Array;
+  w: number;
+  h: number;
+}
+/** 바이트 → 아스키 글(PDF의 ASCII85Decode): 4바이트마다 다섯 글자 */
+export function ascii85(b: Uint8Array): string {
+  const out: string[] = [];
+  for (let i = 0; i < b.length; i += 4) {
+    const n = Math.min(4, b.length - i);
+    let v = 0;
+    for (let k = 0; k < 4; k++) v = v * 256 + (b[i + k] ?? 0);
+    if (!v && n === 4) out.push('z');
+    else {
+      let s = '';
+      for (let k = 0; k < 5; k++) [s, v] = [String.fromCharCode(33 + (v % 85)) + s, Math.floor(v / 85)];
+      out.push(s.slice(0, n + 1));
+    }
+    // 아주 긴 줄을 읽지 못하는 뷰어가 있다
+    if (i % 80 === 76) out.push('\n');
+  }
+  return `${out.join('')}~>`;
+}
+const pictureObject = ({ jpeg, w, h }: Picture): string => stream(ascii85(jpeg)).replace('<<', `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCII85Decode /DCTDecode]`);
+
 /** 쪽들 → PDF 글(아스키만이라 글자 수가 곧 바이트 수). title은 뷰어의 제목에 보일 글 — 어느 글자든 된다 */
-export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts, nav?: Nav): string {
+export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts, nav?: Nav, pictures: readonly Picture[] = []): string {
   const objects: string[] = [];
   // 책갈피의 묶음 하나와 그 줄들은 쪽들 바로 뒤에
   const first = 5 + 2 * pages.length;
@@ -105,6 +135,9 @@ export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts,
   const count = marks.length;
   const last = first + count;
   const own = more?.(count ? last + 1 : first);
+  // 그림은 글꼴까지 모두 적은 뒤에
+  const art = (count ? last + 1 : first) + (own?.objects.length ?? 0);
+  const drawn = pictures.length ? ` /XObject << ${pictures.map((_, i) => `/Im${i} ${art + i} 0 R`).join(' ')} >>` : '';
   const goto = (to: number): string => `/Dest [${5 + 2 * to} 0 R /Fit]`;
   const links = pages.map((): string[] => []);
   for (const { page, box, to } of nav?.links ?? []) links[page]!.push(`<< /Type /Annot /Subtype /Link /Rect [${box.map((v) => num(v * PT)).join(' ')}] /Border [0 0 0] ${goto(to)} >>`);
@@ -115,7 +148,7 @@ export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts,
   objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   objects.push(`<< /Title <feff${hex16(title)}> /Producer (OpenCAD STEP) >>`);
   pages.forEach((p, i) => {
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w * PT)} ${num(p.h * PT)}] /Resources << /Font << /F1 3 0 R${own ? ` ${own.names}` : ''} >> >> /Contents ${6 + 2 * i} 0 R${links[i]!.length ? ` /Annots [${links[i]!.join(' ')}]` : ''} >>`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w * PT)} ${num(p.h * PT)}] /Resources << /Font << /F1 3 0 R${own ? ` ${own.names}` : ''} >>${drawn} >> /Contents ${6 + 2 * i} 0 R${links[i]!.length ? ` /Annots [${links[i]!.join(' ')}]` : ''} >>`);
     objects.push(stream(p.body()));
   });
   if (count) {
@@ -123,6 +156,7 @@ export function pdfFile(pages: readonly Page[], title: string, more?: MoreFonts,
     marks.forEach(({ title: t, to }, i) => objects.push(`<< /Title <feff${hex16(t)}> /Parent ${first} 0 R${i ? ` /Prev ${first + i} 0 R` : ''}${i + 1 < count ? ` /Next ${first + i + 2} 0 R` : ''} ${goto(to)} >>`));
   }
   if (own) for (const o of own.objects) objects.push(o);
+  for (const x of pictures) objects.push(pictureObject(x));
   let at = 0;
   const parts: string[] = [];
   const put = (s: string): void => {

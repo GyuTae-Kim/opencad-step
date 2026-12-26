@@ -3,6 +3,7 @@
  */
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { JoinedPart, StepHeader } from '../part21';
+import type { InspectView } from './inspectview';
 import type { MoldView } from './moldview';
 import type { MoveView } from './moveview';
 import type { CompareView } from './compareview';
@@ -169,6 +170,8 @@ export interface StepDoc {
   mold?: MoldView;
   /** 597차: 부품을 돌리거나 밀어 보는 중(제품 탭의 묶음 — moveview.ts) */
   move?: MoveView;
+  /** 598차: 검사표(제품 탭의 묶음 · 3D의 번호 — inspectview.ts) */
+  inspect?: InspectView;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

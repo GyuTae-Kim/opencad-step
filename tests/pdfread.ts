@@ -128,6 +128,7 @@ function marks(body: string, fonts: Fonts): PdfPage['marks'] {
   /** 옮긴 만큼과 갈무리한 것들 */
   let [ox, oy] = [0, 0];
   const kept: [number, number, number][] = [];
+  let picture = false;
   let args: (number | number[] | string)[] = [];
   let at: P2[][] = [];
   let curves = 0;
@@ -142,7 +143,8 @@ function marks(body: string, fonts: Fonts): PdfPage['marks'] {
   const last = (): P2 => at[at.length - 1]!.at(-1)!;
   const done = (fill: boolean): void => {
     const tint = fill ? ink : pen.gray;
-    if (!at.length || tint === 1) throw new Error('PDF: 빈 길');
+    // 598차: 흰 칠은 동그라미 번호가 밑의 선을 비울 때만 쓴다(balloon.ts) — 처음 그리는 것이 희면 보이지 않는 그림이다
+    if (!at.length || (tint === 1 && !out.length)) throw new Error('PDF: 빈 길');
     out.push({ at, fill, curves, ...pen, gray: typeof tint === 'number' ? tint : tint[0]! * 0.299 + tint[1]! * 0.587 + tint[2]! * 0.114, ...(typeof tint === 'number' ? {} : { rgb: tint }) });
     [at, curves] = [[], 0];
   };
@@ -160,9 +162,15 @@ function marks(body: string, fonts: Fonts): PdfPage['marks'] {
       if (token === 'q') kept.push([k, ox, oy]);
       else if (token === 'Q') [k, ox, oy] = kept.pop()!;
       else if (token === 'cm' && kept.length) {
-        if (n(0) !== 1 || n(1) || n(2) || n(3) !== 1) throw new Error('PDF: 그림의 자리');
-        [ox, oy] = [ox + n(4) * k, oy + n(5) * k];
-      } else if (token === 'cm') {
+        // 598차: 담은 그림(/Im… Do)의 네모는 크기까지 늘린다. 다른 것을 그 안에 그리면 안 된다
+        if ((n(0) !== 1 || n(3) !== 1) && !n(1) && !n(2) && n(0) > 0 && n(3) > 0) [picture, args] = [true, []];
+        else if (n(0) !== 1 || n(1) || n(2) || n(3) !== 1) throw new Error('PDF: 그림의 자리');
+        else [ox, oy] = [ox + n(4) * k, oy + n(5) * k];
+      } else if (token === 'Do') {
+        if (!picture || !/^\/Im\d+$/.test(String(args[0]))) throw new Error('PDF: 담은 그림');
+        picture = false;
+      } else if (picture) throw new Error('PDF: 그림의 자리');
+      else if (token === 'cm') {
         k = n(0) * MM;
         if (n(3) !== n(0) || [1, 2, 4, 5].some((i) => n(i))) throw new Error('PDF: 늘리기');
       } else if (token === 'w') pen.width = n(0) * k;

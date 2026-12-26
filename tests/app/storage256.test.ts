@@ -70,6 +70,8 @@ const STORES: Record<string, number[]> = {
   // 295차: app.ts safeLocalStorage() 7 → 8 — 다른 탭 테마 따라가기(storage 듣개)가 사건의 저장소 대신 테마를 남기는 저장소를 읽는다(저장소 비우기 key null도 — theme295 G2)
   [APP]: [0, 0, 0, 8, 0, 0, 0],
   [DISPLAY]: [1, 1, 0, 0, 0, 0, 0],
+  // 598차: 검사표(부품마다 열쇠 하나)와 일반 공차의 표 — 사용자가 단추를 눌러 지운다
+  'src/app/inspectstore.ts': [2, 2, 1, 5, 0, 0, 0],
   [KEYS]: [1, 1, 0, 0, 0, 0, 0],
   [RECENT]: [0, 0, 0, 0, 3, 1, 1],
   [RESIZE]: [2, 1, 1, 0, 0, 0, 0],

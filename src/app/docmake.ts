@@ -170,6 +170,8 @@ export function stepPmi(scene: Scene3d): DocPmi {
       ...entityOf(joined, Number(x.stepId) || 0),
     };
     if (Array.isArray(x.faces) && x.faces.length) o.faces = x.faces.map(Number).filter((n) => n > 0);
+    // 598차: 검사표가 견줄 수들
+    if (x.spec && typeof x.spec === 'object') o.spec = x.spec as NonNullable<StepPmiSemantic['spec']>;
     return o;
   });
   const v3 = (v: unknown): [number, number, number] | null => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? (v as [number, number, number]) : null);

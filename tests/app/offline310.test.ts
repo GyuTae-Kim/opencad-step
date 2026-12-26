@@ -114,6 +114,9 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/fastview.ts': ['./fastpaper'],
   'src/app/fitsview.ts': ['./fitspaper'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
+  // 598차: 검사표는 도구 단추를 누를 때, 그 PDF · 엑셀 · CSV와 표 읽기는 저장하거나 들일 때 받는다
+  'src/app/inspecttool.ts': ['./inspectview'],
+  'src/app/inspectview.ts': ['./inspectpaper'],
   // 596차: 두께와 구배는 도구 단추를 누를 때, 그 CSV는 저장을 누를 때 받는다
   'src/app/moldtool.ts': ['./moldview'],
   'src/app/moldview.ts': ['./moldpaper'],
@@ -139,6 +142,8 @@ const WORKERS: Record<string, string[]> = {
   // 588차: 판금 전개도 — 받지 못하면 대화 상자에 까닭
   'src/app/flatview.ts': ['../worker/check.worker.ts'],
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
+  // 598차: 검사표 — 부품을 읽는 투영도 워커를 받지 못하면 묶음의 오류 줄, 저장할 때면 알림
+  'src/app/inspectview.ts': ['../worker/project.worker.ts'],
   // 596차: 두께와 구배 — 받지 못하면 묶음의 오류 줄과 「다시 재기」
   'src/app/moldview.ts': ['../worker/mold.worker.ts'],
   // 597차: 움직여 보기 — 걸리는 데를 찾는 워커를 받지 못하면 묶음의 오류 줄과 「다시 찾기」, 끼움의 축을 찾는 워커를 받지 못하면 그 축이 목록에 없을 뿐이다
@@ -179,10 +184,13 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/projectmenu.ts', "const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));"],
   ['src/app/quoteview.ts', "else end(() => on.fail('가공 견적 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'));"],
   ['src/app/moldtool.ts', "void import('./moldview').catch(host.fail?.('두께와 구배 기능을 받지 못했습니다.', open))"],
-  ['src/app/moldview.ts', "const again = host.fail?.('두께와 구배 저장 기능을 받지 못했습니다.', () => this.save());"],
+  ['src/app/moldview.ts', "const again = host.fail?.('두께와 구배 저장 기능을 받지 못했습니다.', () => this.save(what));"],
   ['src/app/moldview.ts', "'두께와 구배 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, open))'],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, again))'],
+  ['src/app/inspecttool.ts', "void import('./inspectview').catch(host.fail?.('검사표 기능을 받지 못했습니다.', open))"],
+  ['src/app/inspectview.ts', ".catch(this.host.fail?.('검사표 저장 기능을 받지 못했습니다.', again));"],
+  ['src/app/inspectview.ts', "[e instanceof Event ? '검사표 저장 기능을 받지 못했습니다.'"],
   ['src/app/moveview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

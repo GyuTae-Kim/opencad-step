@@ -7,8 +7,8 @@ import type { LookInput } from './looks';
 import type { Paint } from './wallbody';
 
 type Rgba = [number, number, number, number];
-/** 얇음 · 두꺼움 · 빼는 쪽 · 반대쪽 · 모자람 · 걸림(패널의 견본은 styles.css .mold-key가 같은 값으로) */
-const COLORS = {
+/** 얇음 · 두꺼움 · 빼는 쪽 · 반대쪽 · 모자람 · 걸림(패널의 견본은 styles.css .mold-key가 같은 값으로. 598차: PDF의 견본도) */
+export const COLORS = {
   thin: [0.86, 0.12, 0.12, 1], thick: [0.12, 0.36, 0.86, 1], up: [0.3, 0.66, 0.42, 1], down: [0.36, 0.56, 0.86, 1], lack: [0.95, 0.68, 0.12, 1], hook: [0.82, 0.12, 0.16, 1],
 } satisfies Record<string, Rgba>;
 /** 종류의 번호 → 색(0은 바디의 색). 번호는 wall.ts와 draft.ts의 것 */

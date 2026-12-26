@@ -56,6 +56,7 @@ const TREE = 'src/app/treeview.ts';
  * 501차(pan501): propsview.ts 1(밀도 칸 Enter — 단면 칸과 같은 꼴, 되풀이는 다시 알리지 않음)
  * 575차: cutlist.ts 1(꺾는 자리 칸 Enter — 밀도 칸과 같은 꼴)
  * 591차: findgroup.ts 1(끼움 표와 체결 부품 표 — 593차 — 의 한계 칸 Enter — 되풀이는 다시 걸지 않음)
+ * 598차: inspectview.ts 1(검사표의 칸 Enter — 되풀이는 다시 걸지 않음: 누르고 있어도 줄을 건너뛰지 않는다)
  * 588차: flatview.ts 1(판금 전개도의 숫자 칸 Enter — 되풀이는 다시 걸지 않음)
  * 587차: stepview.ts 2(「할 일」 칸 Enter와 목록의 Ctrl·⌘+Z — 되풀이는 다시 걸지 않음: 고칠 때마다 다시 셈한다)
  */
@@ -67,7 +68,8 @@ const CUTS = 'src/app/cutlist.ts';
 const STEPS = 'src/app/stepview.ts';
 const FITS = 'src/app/findgroup.ts';
 const FLAT = 'src/app/flatview.ts';
-const REPEAT_SITES: Record<string, number> = { [APP]: 7, [CUTS]: 1, [EBAR]: 1, [FITS]: 1, [FLAT]: 1, [KEYNAV]: 1, [KSNAP]: 2, [PROPS]: 1, [RESIZE]: 3, [SBAR]: 1, [STEPS]: 2, [TANG]: 1, [TREE]: 2 };
+const INSP = 'src/app/inspectview.ts';
+const REPEAT_SITES: Record<string, number> = { [APP]: 7, [CUTS]: 1, [EBAR]: 1, [FITS]: 1, [FLAT]: 1, [INSP]: 1, [KEYNAV]: 1, [KSNAP]: 2, [PROPS]: 1, [RESIZE]: 3, [SBAR]: 1, [STEPS]: 2, [TANG]: 1, [TREE]: 2 };
 
 /** 270차 고침 줄(표 고침 A~E) */
 const FIXES: [id: string, what: string, proof: [file: string, p: string | RegExp][]][] = [
