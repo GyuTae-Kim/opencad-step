@@ -118,6 +118,10 @@ const SORT_LINES: Record<string, number> = {
   'src/app/weld.ts': 13,
   // 604차: 깎기 표 — 줄은 부품 번호의 차례, 치수는 종류의 차례와 깊이의 비가 큰 것부터, 깎는 부품이 아닌 까닭은 많은 것부터. mill.ts는 모두 재는 셈(방향의 차례는 넓게 닿는 것부터)
   'src/app/milltable.ts': 4,
+  // 605차: 앞 판과 견주기 — 자리의 짝을 가까운 것부터(보이는 차례는 표의 것). 3D 프린트 표 — 줄은 부품 번호의 차례, 놓는 쪽은 앞세운 것의 차례(ranked), 나머지는 셈(볼록 테두리 · 돌리는 각)
+  'src/app/millwas.ts': 1,
+  'src/app/print.ts': 2,
+  'src/app/printtable.ts': 5,
   'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,

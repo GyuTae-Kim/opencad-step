@@ -7,6 +7,7 @@ import type { InspectView } from './inspectview';
 import type { BendMarks } from './bendview';
 import type { WeldMarks } from './weldview';
 import type { MillMarks } from './millview';
+import type { PrintMarks } from './printview';
 import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
 import type { MoveView } from './moveview';
@@ -184,6 +185,8 @@ export interface StepDoc {
   weld?: WeldMarks;
   /** 604차: 깎는 방향의 색과 화살, 부품마다의 방향 수(제품 탭의 묶음 — millview.ts. 가공 견적도 읽는다) */
   mill?: MillMarks;
+  /** 605차: 3D 프린트 표에서 고른 자세(제품 탭의 묶음 — printview.ts) */
+  print?: PrintMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

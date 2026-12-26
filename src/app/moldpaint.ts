@@ -11,10 +11,10 @@ type Rgba = [number, number, number, number];
 export const COLORS = {
   thin: [0.86, 0.12, 0.12, 1], thick: [0.12, 0.36, 0.86, 1], up: [0.3, 0.66, 0.42, 1], down: [0.36, 0.56, 0.86, 1], lack: [0.95, 0.68, 0.12, 1], hook: [0.82, 0.12, 0.16, 1],
 } satisfies Record<string, Rgba>;
-/** 종류의 번호 → 색(0은 바디의 색). 번호는 wall.ts와 draft.ts의 것 */
-const LOOK: Record<'wall' | 'draft', (Rgba | null)[]> = { wall: [null, COLORS.thin, COLORS.thick], draft: [null, COLORS.up, COLORS.down, COLORS.lack, COLORS.hook] };
+/** 종류의 번호 → 색(0은 바디의 색). 번호는 wall.ts · draft.ts · print.ts(닿음 · 받침 · 다리 — 605차)의 것 */
+const LOOK: Record<'wall' | 'draft' | 'print', (Rgba | null)[]> = { wall: [null, COLORS.thin, COLORS.thick], draft: [null, COLORS.up, COLORS.down, COLORS.lack, COLORS.hook], print: [null, COLORS.down, COLORS.hook, COLORS.lack] };
 
-export function cover(m: Mesh3d, p: Paint, id: string, what: 'wall' | 'draft'): Mesh3d {
+export function cover(m: Mesh3d, p: Paint, id: string, what: 'wall' | 'draft' | 'print'): Mesh3d {
   const colors = LOOK[what];
   const nv = m.positions.length / 3;
   const vertex = (t: number, i: number): number => (m.indices ? m.indices[t * 3 + i]! : t * 3 + i);

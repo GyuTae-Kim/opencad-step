@@ -140,6 +140,9 @@ export function draftOf(b: Body, p: V3, limit: number | null, onStep?: (done: nu
     }
     return hook ? HOOK : Math.abs(angle) < least ? LACK : s > 0 ? UP : level ? LACK : DOWN;
   };
+  const inset = b.sag.map((v) => 5 * (v + b.rough) + 2 * ROUNDING);
+  /** 칸의 i째 귀 곁. by는 안으로 들일 몫(칸의 가장 긴 변에서) */
+  const near = (c: Facet['c'], i: number, by: number): L3 => mix(c, [0, 1, 2].map((k) => (k === i ? 1 - 2 * Math.max(NUDGE, Math.min(0.15, by)) : Math.max(NUDGE, Math.min(0.15, by)))) as L3);
   const settle = (x: Facet): void => {
     const c = poly(b, x);
     const wide = longest(c)[1];
@@ -151,7 +154,8 @@ export function draftOf(b: Body, p: V3, limit: number | null, onStep?: (done: nu
     }
     x.kind = look(x, middle(x), open);
     if (wide > fine && (!open || b.bent[b.F[x.t]!])) {
-      const all = [0, 1, 2].map((i) => look(x, mix(x.c, [0, 1, 2].map((k) => (k === i ? 1 - 2 * NUDGE : NUDGE)) as L3), open));
+      // 덮인 칸의 귀는 보지 못하는 폭(blind)보다 안에서 본다: 테두리 바로 곁은 막은 살의 끝도 얕아 막히지 않은 것으로 나와, 구멍마다 두 테두리를 모두 잘게 나눴다(605차)
+      const all = [0, 1, 2].map((i) => look(x, near(x.c, i, open ? 0 : inset[b.F[x.t]!]! / wide), open));
       if (all.some((k) => k !== x.kind) || (!open && x.kind !== HOOK)) {
         for (const h of halves(b, x)) settle(h);
         return;

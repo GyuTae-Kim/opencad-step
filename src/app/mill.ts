@@ -7,31 +7,34 @@
  * - 가장 적은 방향: 칸과 모서리마다 닿는 방향의 모임을 모두 덮는 가장 작은 것을 찾는다(꼭 드는 방향을 먼저 넣고 남은 것은 다 해 본다). 수가 같으면 날이 덜 들어가는 쪽
  * - 돌려 깎는 부품: 한 축의 둘레로 도는 바깥 면이 옆면의 반을 넘고 가장 먼 데도 그 면이면 축이다. 도는 면은 빼고 남은 면(키 홈 · 옆구멍 · 평평하게 따낸 데)만 방향을 센다
  * - 벽과 홈은 마주 보는 두 나란한 벽 사이(살이면 벽, 비었으면 홈)이고, 높이와 깊이는 바닥에서 두 벽 가운데 낮은 쪽의 위까지다
+ * - 홈과 막힌 구멍의 바닥 밑에 남은 살(605차 — millrest.ts)을 함께 적는다. 마주 보는 벽이 없는 바닥(열린 턱 · 세모 포켓)은 제 너비보다 얇을 때만 따로 한 줄이다
  * 하는 일의 양: 칸의 수 × 방향의 수만큼 빛 한 번. 길이는 mm, 자리는 바디의 가운데(b.o)에서 잰다
  */
 import { addScaled, cross, dot, len, normalize, scale, sub, type V3 } from '../math';
 import { blocked, shaded } from './draft';
 import { findHoles, type Hole } from './holes';
+import { restOf } from './millrest';
 import { type Body, bodyOf, type Facet, halves, isFlat, type L3, lies, longest, middle, mix, NUDGE, onFace, type Paint, painted, poly, shoot, WHOLE } from './wallbody';
 import { normalAt as edgeNormal, type Solid, solidOf, type WeldShape } from './weld';
 
-/** corner 안쪽 모서리의 둥글림, sharp 날카로운 안쪽 모서리, slot 홈, wall 벽, floor 바닥 모서리의 둥글림, hole 구멍 */
-export type MillWhat = 'corner' | 'sharp' | 'slot' | 'wall' | 'floor' | 'hole';
+/** corner 안쪽 모서리의 둥글림, sharp 날카로운 안쪽 모서리, slot 홈, wall 벽, floor 바닥 모서리의 둥글림, hole 구멍, base 마주 보는 벽이 없는 얇은 바닥(605차) */
+export type MillWhat = 'corner' | 'sharp' | 'slot' | 'wall' | 'floor' | 'hole' | 'base';
 export interface MillItem {
   what: MillWhat;
   /** 깎는 방향의 번호(MillResult.dirs) — 구멍은 여는 쪽이 고른 방향이 아니면 −1 */
   dir: number;
-  /** 모서리의 반지름 · 홈의 폭 · 벽의 두께 · 구멍의 지름 */
+  /** 모서리의 반지름 · 홈의 폭 · 벽과 얇은 바닥의 두께 · 구멍의 지름 */
   size: number;
-  /** 모서리 · 홈 · 구멍의 깊이, 벽의 높이 */
+  /** 모서리 · 홈 · 구멍의 깊이, 벽의 높이, 얇은 바닥은 꼭대기에서 */
   deep: number;
   faces: number[];
   /** 그 자리의 점(구멍은 어귀의 가운데) */
   at: V3;
-  /** 구멍: 관통 · 평평한 바닥 · 시작하는 면이 축에 수직에서 기운 각(도, 굽은 면이면 NaN) · 옆의 가장 얇은 살 */
+  /** 구멍: 관통 · 평평한 바닥 · 시작하는 면이 축에 수직에서 기운 각(도, 굽은 면이면 NaN) */
   through?: boolean;
   flat?: boolean;
   slant?: number;
+  /** 구멍은 옆과 바닥, 홈은 바닥 밑의 가장 얇은 살 */
   near?: number;
 }
 export interface MillDir {
@@ -560,7 +563,40 @@ export function millOf(b: Body, x: Solid, mm: number, holes: readonly Hole[], { 
         }
       }
     });
-    items.push(...slots.values(), ...walls.values());
+    // ── 바닥 밑에 남은 살 ──
+    const seen = new Set<string>();
+    for (const [key, x] of slots) {
+      const nook = Number(key.split(' ')[1]);
+      if (key.split(' ').length !== 2) continue;
+      seen.add(key);
+      const rest = under(groups.filter((g) => nookOf(g) === nook), chosen[x.dir]!);
+      if (rest) x.near = rest.s;
+    }
+    // 마주 보는 벽이 없는 바닥: 오목한 모서리로 벽에 이어진 평면
+    const open = new Map<string, number[]>();
+    for (const g of groups) {
+      const q = b.q[g];
+      const dir = q?.kind === 'plane' && !spun[g] && inHole[g]! < 0 ? ownDir(g) : -1;
+      const key = `${dir} ${nookOf(g)}`;
+      if (dir < 0 || seen.has(key) || !(dot(q!.a, chosen[dir]!) > 1 - 1e-6) || !groups.some((h) => h !== g && nookOf(h) === nookOf(g))) continue;
+      open.set(key, [...(open.get(key) ?? []), g]);
+    }
+    const bases = [...open].flatMap(([key, own]): MillItem[] => {
+      const dir = Number(key.split(' ')[0]);
+      const d = chosen[dir]!;
+      const rest = under(own, d);
+      const faces = own.flatMap((g) => members.get(g)!);
+      // 부품의 맨 위 면은 판 바닥이 아니다
+      if (!rest || tops[dir]! - dot(rest.p, d) < 1e-3 || faces.reduce((n, f) => n + area[f]!, 0) < rest.s ** 2) return [];
+      return [{ what: 'base', dir, size: rest.s, deep: tops[dir]! - dot(rest.p, d), faces, at: rest.p }];
+    });
+    items.push(...slots.values(), ...walls.values(), ...bases);
+  }
+  /** 벌들의 d를 보는 데에서 곧장 더 들어가 살이 끝나는 데까지. 모서리를 나눠 쓰는 면은 보지 않는다 */
+  function under(own: readonly number[], d: V3): ReturnType<typeof restOf> {
+    const floors = own.filter((g) => inHole[g]! < 0 && !spun[g] && !isWall(g, d));
+    const beside = new Set(floors.flatMap((g) => [...(nextTo.get(g) ?? [])]));
+    return restOf(b, new Set(floors.flatMap((g) => members.get(g)!)), floors.flatMap((g) => trisOf.get(g) ?? []), d, (f) => beside.has(root(f)));
   }
   /** 한 벌에 그 방향(과 그 맞은편)에서 닿는 데가 있는지 */
   function touched(g: number, dir: number): boolean {
@@ -721,13 +757,8 @@ export function millOf(b: Body, x: Solid, mm: number, holes: readonly Hole[], { 
         }
       }
       if (!q.through && q.bottom) {
-        const low = addScaled(mouth, a, -deep);
-        const tip = shoot(b, addScaled(low, a, Math.min(deep / 2, d / 4)), scale(a, -1), 0, -1);
-        if (tip) {
-          const from = addScaled(low, a, Math.min(deep / 2, d / 4) - tip.s - 1e-5 * b.size);
-          const m = shoot(b, from, scale(a, -1), 0, 1);
-          if (m) near = Math.min(near, m.s + 1e-5 * b.size);
-        }
+        const low = [...own].filter((g) => b.q[g]?.kind !== 'cylinder');
+        near = Math.min(near, restOf(b, new Set(q.faces), low.flatMap((g) => trisOf.get(g) ?? []), a, (f) => own.has(root(f)))?.s ?? Infinity);
       }
       items.push({
         what: 'hole', dir: chosen.findIndex((c) => dot(c, a) > SAME || (q.through && dot(c, a) < -SAME)), size: d, deep, faces: q.faces, at: mouth,

@@ -104,14 +104,14 @@ describe('604차 깎기 표의 묶음', () => {
 
   it('같은 형상은 한 줄이고, 줄을 누르면 방향마다 칠과 화살을 그리며, 치수의 줄은 그 면으로 간다', () => {
     expect(parts().map((r) => [r.querySelector('button'), r.querySelector('.chip'), r.querySelector('.vol-line')].map(text).join(' | '))).toEqual([
-      '1 받침 | ×2 | 깎는 방향 2개 · 가장 작은 안쪽 반지름 5 mm · 가장 큰 깊이의 비 1.5 · 가장 얇은 벽 15 mm',
+      '1 받침 | ×2 | 깎는 방향 2개 · 가장 작은 안쪽 반지름 5 mm · 가장 큰 깊이의 비 1.5 · 가장 얇은 벽 15 mm · 가장 얇은 바닥 5 mm',
       '2 축 | ×1 | 돌려 깎는 부품 Ø30 × 60 mm · 돌려 깎는 면뿐',
     ]);
     expect([d.mill!.tagged, layer.mesh]).toEqual([false, null]);
     parts()[0]!.querySelector('button')!.click();
     expect(done.splice(0)).toEqual(['깎기 1 면 0', '이것만']);
     expect(lines('깎는 방향')).toEqual(['1 +Z 닿는 면 14개 · 이 방향에서만 10개 · 가장 깊은 데 20 mm', '2 −Z 닿는 면 5개 · 이 방향에서만 1개 · 가장 깊은 데 0 mm']);
-    expect([lines('안쪽 세로 모서리'), lines('홈 · 포켓'), lines('벽')]).toEqual([['R5 · 깊이 15 mm · 비 1.5×4방향 1 +Z'], ['폭 30 · 깊이 15 mm · 비 0.5×1방향 1 +Z'], ['두께 15 · 높이 15 mm · 비 1×2방향 1 +Z']]);
+    expect([lines('안쪽 세로 모서리'), lines('홈 · 포켓'), lines('벽')]).toEqual([['R5 · 깊이 15 mm · 비 1.5×4방향 1 +Z'], ['폭 30 · 깊이 15 mm · 비 0.5 · 바닥에 남은 살 5 mm×1방향 1 +Z'], ['두께 15 · 높이 15 mm · 비 1×2방향 1 +Z']]);
     // 칠: 두 색뿐이고 온 겉을 덮는다. 화살의 이름은 보는 자리의 좌표다
     const tones = (): number => new Set(Array.from({ length: layer.mesh!.colors!.length / 4 }, (_, i) => layer.mesh!.colors![i * 4])).size;
     const names = (): string[] => d.mill!.marks(host.viewer!).flatMap((m) => (m.kind === 'point' ? [m.label!] : []));

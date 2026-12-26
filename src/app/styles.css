@@ -2165,6 +2165,25 @@ table.bend-table td:first-child {
 .mill-way.lost {
   --mold: rgb(219 31 31);
 }
+/* 3D 프린트 표(605차) */
+.print-way {
+  margin: 6px 0;
+}
+.print-way .link-btn {
+  text-align: left;
+  white-space: normal;
+}
+.print-way .link-btn[aria-current] {
+  font-weight: 600;
+}
+.print-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.print-aim {
+  margin: 8px 0;
+}
 .mill-kind {
   margin: 8px 0 2px;
   font-size: 12px;

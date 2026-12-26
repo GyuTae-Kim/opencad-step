@@ -12,11 +12,12 @@ import { millView } from './millview';
 import { moldTool } from './moldtool';
 import { moveTool } from './movetool';
 import type { PanelHost } from './panel';
+import { printView } from './printview';
 import { stackTool } from './stacktool';
 import { weldView } from './weldview';
 
-/** 끼움 표(591차) · 체결 부품 표(593차) · 벤딩 표(602차) · 용접 표(603차) · 깎기 표(604차) · 두께와 구배(596차) · 움직여 보기(597차) · 검사표(598차) · 공차 쌓기(599차): 나무 도구 줄에 단추를 더하고, 연 묶음들을 돌려준다 */
-export const toolViews = (d: StepDoc, host: PanelHost, tools: HTMLElement): HTMLElement[] => [fitsView, fastView, bendView, weldView, millView, moldTool, moveTool, inspectTool, stackTool].flatMap((view) => view(d, host, tools) ?? []);
-/** 3D의 번호: 구멍 번호(holesview.ts)와 검사 번호(inspectview.ts), 공차 쌓기의 화살표(600차 — stackview.ts), 벤딩 표의 꺾인 점(602차 — bendview.ts), 용접 이음(603차 — weldview.ts), 깎는 방향(604차 — millview.ts) */
-export const holeMarks = (d: StepDoc, v: Viewer3d, f: Fmt): Annotation3d[] => [...holes.holeMarks(d, v, f), ...(d.inspect?.marks(v) ?? []), ...(d.stack?.marks(v) ?? []), ...(d.bend?.marks(v) ?? []), ...(d.weld?.marks(v) ?? []), ...(d.mill?.marks(v) ?? [])];
-export const holesTagged = (d: StepDoc, fresh?: boolean): boolean => holes.holesTagged(d, fresh) || !!d.inspect?.tagged || !!d.stack?.tagged || !!d.bend?.tagged || !!d.weld?.tagged || !!d.mill?.tagged;
+/** 끼움 표(591차) · 체결 부품 표(593차) · 벤딩 표(602차) · 용접 표(603차) · 깎기 표(604차) · 3D 프린트 표(605차) · 두께와 구배(596차) · 움직여 보기(597차) · 검사표(598차) · 공차 쌓기(599차): 나무 도구 줄에 단추를 더하고, 연 묶음들을 돌려준다 */
+export const toolViews = (d: StepDoc, host: PanelHost, tools: HTMLElement): HTMLElement[] => [fitsView, fastView, bendView, weldView, millView, printView, moldTool, moveTool, inspectTool, stackTool].flatMap((view) => view(d, host, tools) ?? []);
+/** 3D의 번호: 구멍 번호(holesview.ts)와 검사 번호(inspectview.ts), 공차 쌓기의 화살표(600차 — stackview.ts), 벤딩 표의 꺾인 점(602차 — bendview.ts), 용접 이음(603차 — weldview.ts), 깎는 방향(604차 — millview.ts), 뽑을 자세의 높이(605차 — printview.ts) */
+export const holeMarks = (d: StepDoc, v: Viewer3d, f: Fmt): Annotation3d[] => [...holes.holeMarks(d, v, f), ...(d.inspect?.marks(v) ?? []), ...(d.stack?.marks(v) ?? []), ...(d.bend?.marks(v) ?? []), ...(d.weld?.marks(v) ?? []), ...(d.mill?.marks(v) ?? []), ...(d.print?.marks(v) ?? [])];
+export const holesTagged = (d: StepDoc, fresh?: boolean): boolean => holes.holesTagged(d, fresh) || !!d.inspect?.tagged || !!d.stack?.tagged || !!d.bend?.tagged || !!d.weld?.tagged || !!d.mill?.tagged || !!d.print?.tagged;
