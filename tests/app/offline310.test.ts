@@ -108,7 +108,8 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './compareview', './stepview', './selink', 'opencad-site-kit/share-html', 'opencad-site-kit/wechat'],
   // 587차: 조립 차례의 목록은 분해 막대의 단추를 누를 때 받는다
   // 602차: 벤딩 표의 PDF · 엑셀 · CSV · DXF를 만드는 조각은 저장을 누를 때 받는다
-  'src/app/bendview.ts': ['./bendpaper'],
+  // 603차: 앞 판과 견주는 칸도 누를 때 받는다
+  'src/app/bendview.ts': ['./bendwas', './bendpaper'],
   // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
@@ -127,18 +128,25 @@ const DYNAMIC: Record<string, string[]> = {
   // 588차: 판금 전개도의 대화 상자는 내보내기 메뉴의 항목을 누를 때 받는다
   // 589차: 고른 부품의 STEP 저장도
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
+  // 603차: 걸리는 부품의 CSV
+  'src/app/moveview.ts': ['./hitcsv'],
+  'src/app/panelview.ts': ['./hitcsv'],
   'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview'],
   // 599차: 공차 쌓기는 도구 단추를 누를 때 받는다
   'src/app/stacktool.ts': ['./stackview'],
   // 600차: 그 그림과 표(PDF · 엑셀 · CSV)는 저장을 누를 때
   'src/app/stackview.ts': ['./stackpaper'],
   'src/app/tangent.ts': ['../facesurf'],
+  // 603차: 용접 표의 PDF · 엑셀 · CSV
+  'src/app/weldview.ts': ['./weldpaper'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
   'src/convert/main.ts': ['./make'],
 };
 /** 워커 파일(new Worker(new URL('…'))) 자리 표 */
 const WORKERS: Record<string, string[]> = {
   'src/app/app.ts': ['../worker/check.worker.ts'],
+  // 603차: 앞 판의 관 찾기 — 받지 못하면 그 칸에 까닭
+  'src/app/bendwas.ts': ['../worker/check.worker.ts'],
   'src/app/client.ts': ['../worker/parse.worker.ts'],
   // 566차: 앞 판과 견주기 — 받지 못하면 견주기를 닫고 알림과 「다시 시도」
   'src/app/compareview.ts': ['../worker/compare.worker.ts'],
@@ -202,6 +210,11 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/moveview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/bendview.ts', "const again = host.fail?.('벤딩 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/bendview.ts', "'벤딩 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/bendview.ts', "const again = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
+  ['src/app/moveview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());"],
+  ['src/app/panelview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);"],
+  ['src/app/weldview.ts', "const retry = host.fail?.('용접 표 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/weldview.ts', "'용접 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fastview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', save(what));"],

@@ -62,7 +62,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('294차: 연타 고침 줄·새 듣개 0', () => {
-  it('고침 줄이 있고, 한 번만 누르기 열다섯(app.ts)·하나(panelview.ts), 듣개 수는 그대로', () => {
+  it('고침 줄이 있고, 한 번만 누르기 열다섯(app.ts)·둘(panelview.ts), 듣개 수는 그대로', () => {
     const bad = FIXES.filter(([, , file, re]) => !re.test(read(file))).map(([id, what, file, re]) => `${id} ${what} ${file} ${re}`);
     const count = (file: string, re: RegExp): number => read(file).match(re)?.length ?? 0;
     const listen = /addEventListener\(/g;
@@ -81,7 +81,8 @@ describe('294차: 연타 고침 줄·새 듣개 0', () => {
     // 548차: panelview.ts 7 → 8(간섭 쌍 목록 keydown — ↑↓·Home·End가 초점만 옮김, 누르기 아님)
     // 556차: app.ts 듣기 60 → 61(부품 파일 더하기의 멈춤 신호 abort — 따로 띄운 워커를 끝냄, 누르기 아님)
     // 558차: app.ts 듣기 61 → 59(면 띠 단추 둘은 뷰어 조각 facepick.ts FaceBar로 — 생성자 한 번)
-    expect(got).toEqual({ bad: [], once: [15, 1], listen: [59, 6, 5, 6, 18, 8], ro: 1 });
+    // 603차: panelview.ts 8 → 9 · 한 번만 누르기 1 → 2(간섭 쌍의 「CSV로 저장」 — 두 번 누르면 파일이 둘이 된다)
+    expect(got).toEqual({ bad: [], once: [15, 2], listen: [59, 6, 5, 6, 18, 9], ro: 1 });
   });
 });
 

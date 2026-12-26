@@ -16,6 +16,7 @@ import { facesText } from './facepick';
 import { faceKindLabel, type FacePick } from './faces';
 import { idText } from './entityid';
 import { fmtCount } from './format';
+import type { Host } from './findgroup';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { coneFacts, edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
 import { leftOut, MANY_LAYERS } from './looks';
@@ -246,6 +247,8 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     const LIMIT = 200;
     const list = h('div', { role: 'list' });
     list.addEventListener('keydown', pairKeys);
+    // 603차 검토: 저장 단추는 목록 앞에 — 묶음을 갈아 끼울 때 초점은 뒤에서 센 차례로 돌려주므로(panel.ts swap), 셈이 끝나며 뒤에 생기는 단추는 보던 쌍의 초점을 한 줄 밀었다
+    if (r.pairs.length && !st.running) kids.push(h('div', { class: 'tree-tools' }, clashSaver(d, host as Host)));
     if (r.pairs.length) kids.push(...growList(d, pairsShown, LIMIT, r.pairs, list, item, (n) => `그 밖 ${fmtCount(r.pairs.length - n)}쌍은 목록에 넣지 않았습니다.`));
     if (inside) kids.push(h('p', { class: 'hint' }, '안에 든 부품은 바깥 부품에 가려 보이지 않을 수 있습니다 — X-ray 그리기나 나머지 흐리게로 보십시오.'));
     if (r.pairs.some((p) => p.snug))
@@ -263,6 +266,21 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
   const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));
   if (line) shownChecks.set(el, [st, line]);
   return el;
+}
+
+/** 603차: 찾은 쌍을 모두 CSV로(저장하는 조각은 누를 때 받는다) */
+function clashSaver(d: StepDoc, host: Host): HTMLElement {
+  const b = h('button', { type: 'button', class: 'btn small', title: '간섭한 두 부품과 겹친 부피를 쌍마다 한 줄씩 저장합니다' }, 'CSV로 저장');
+  const save = (): void => {
+    const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);
+    void import('./hitcsv').catch(again).then((m) => {
+      const pairs = d.interference?.result?.pairs;
+      // 받는 사이 다른 문서를 열었으면 그 문서의 이름으로 저장하게 된다
+      if (m && pairs && (host as { doc?: StepDoc | null }).doc === d) void host.saveDxf?.(m.clashCsv(d, pairs, host.fmt));
+    });
+  };
+  b.addEventListener('click', once(save));
+  return b;
 }
 
 /** 548차: 간섭 쌍 목록(557차: 구멍 표도)의 ↑↓·Home·End는 앞뒤·처음·끝 쌍으로 초점만 옮긴다(모델 트리 줄과 같은 글쇠 — 전에는 패널이 굴렀다). 고르기는 Enter·Space, Tab 차례는 그대로 */

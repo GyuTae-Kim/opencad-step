@@ -83,7 +83,12 @@ const WAITS: Record<string, number> = {
   // 593차: 듣개와 요청, 번호를 기다림은 나눠 쓰는 틀(findgroup.ts)에, 저장 조각을 받은 뒤는 두 표에(W14)
   'src/app/findgroup.ts': 5,
   // 602차: 저장할 때 받는 조각을 기다린 뒤 그 문서가 아직 열려 있는지 본다(W14)
-  'src/app/bendview.ts': 1,
+  // 603차: 앞 판과 견주는 조각을 받은 뒤에도 같은 물음
+  'src/app/bendview.ts': 2,
+  // 603차: 앞 판의 관 찾기 — 늦은 답은 워커와 번호로 버린다(W20). 저장 조각을 받은 뒤 그 문서가 아직 열려 있는지(W14)
+  'src/app/bendwas.ts': 4,
+  'src/app/panelview.ts': 1,
+  'src/app/weldview.ts': 1,
   'src/app/fitsview.ts': 1,
   'src/app/fastview.ts': 1,
   // 590차: 부품 도면 한 벌의 조각을 받기(C18)와 두 워커의 듣개 넷 · 요청 둘(W13), 다 그린 뒤(W13)
@@ -94,7 +99,8 @@ const WAITS: Record<string, number> = {
   'src/app/moldview.ts': 5,
   // 597차: 움직여 보기 — 묶음의 조각을 받은 뒤(C21), 두 워커의 듣개 여섯과 요청 셋(W18)
   'src/app/movetool.ts': 2,
-  'src/app/moveview.ts': 9,
+  // 603차: CSV 조각을 받은 뒤 그 묶음이 아직 열려 있는지
+  'src/app/moveview.ts': 10,
   // 598차: 검사표 — 묶음의 조각을 받은 뒤(C22), 읽고 저장하고 들이는 넷(C23)
   'src/app/inspecttool.ts': 1,
   // 599차: 공차 쌓기 — 묶음의 조각을 받은 뒤(C24)
@@ -205,7 +211,8 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['W18', ['차례', '살아 있음'], [['src/app/moveview.ts', /if \(this\.worker !== w\) return;/], ['src/app/moveview.ts', /if \(this\.finder !== w \|\| ev\.data\.type === 'progress'\) return;/]]],
   ['W15', ['살아 있음'], [['src/app/quoteview.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/quoteview.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W16', ['차례', '살아 있음'], [['src/app/revise.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/revise.ts', /if \(off\) return null;/], ['src/app/revisefield.ts', /if \(cancel !== mine\) return;/]]],
-  ['W14', ['살아 있음'], [['src/app/findgroup.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/findgroup.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/findgroup.ts', /\(\) => drawn\?\.d === d\)/], ['src/app/fitsview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/fastview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/bendview.ts', /if \(m && open\(\)\) await host\.saveDxf/]]],
+  ['W20', ['차례'], [['src/app/bendwas.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\) \|\| m\.type === 'progress'\) return;/]]],
+  ['W14', ['살아 있음'], [['src/app/findgroup.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/findgroup.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/findgroup.ts', /\(\) => drawn\?\.d === d, /], ['src/app/fitsview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/fastview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/bendview.ts', /if \(m && open\(\)\) await host\.saveDxf/], ['src/app/bendview.ts', /if \(!m \|\| !open\(\)\) return;/], ['src/app/weldview.ts', /if \(m && open\(\)\) await host\.saveDxf/], ['src/app/moveview.ts', /if \(m && answer && d\.move === this\) void host\.saveDxf/], ['src/app/panelview.ts', /if \(m && pairs && \(host as \{ doc\?: StepDoc \| null \}\)\.doc === d\) void host\.saveDxf/]]],
   ['W13', ['차례', '살아 있음'], [['src/app/setjob.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/drawset.ts', /if \(!file \|\| job !== mine \|\| !dlg\.el\.isConnected\) return;/]]],
   ['W12', ['살아 있음'], [['src/app/stepsave.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/stepsave.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W11', ['살아 있음'], [['src/app/flatview.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/flatview.ts', /if \(dlg\.el\.isConnected\) box\.replaceChildren\(\.\.\.drawn\(/]]],

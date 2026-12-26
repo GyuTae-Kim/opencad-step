@@ -114,6 +114,8 @@ const CLOCKS: Record<string, number[]> = {
   'src/app/quoteview.ts': [0, 0, 0, 0, 1, 1],
   // 595차: 앞 판을 읽는 워커 하나와 끝내기 둘(답을 받았을 때 · 멈추거나 상자를 닫을 때) — 늦은 답은 번호와 off로 버린다
   'src/app/revise.ts': [0, 0, 0, 0, 1, 2],
+  // 603차: 앞 판의 관을 찾는 검사 워커(답을 받거나, 받지 못하거나, 묶음을 지우거나, 칸을 다시 열면 끝낸다)
+  'src/app/bendwas.ts': [0, 0, 0, 0, 1, 4],
   // 590차: 부품 도면 한 벌 — 투영도 워커와 검사 워커(부품을 하나씩 묻는다. 다 그리거나, 멈추거나, 상자를 닫거나, 죽으면 끝낸다)
   'src/app/setjob.ts': [0, 0, 0, 0, 2, 1],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
@@ -273,7 +275,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 595차: 앞 판을 읽는 워커와 그 끝냄 둘 — 13·26 → 14·28
     // 596차: 두께와 구배의 워커와 그 끝냄 — 14·28 → 15·29
     // 597차: 움직여 보기의 두 워커(걸리는 데 · 끼움의 축)와 그 끝냄 — 15·29 → 17·36
-    expect(total).toEqual([23, 14, 12, 2, 18, 36]);
+    // 603차: 앞 판의 관을 찾는 워커와 그 끝냄 넷 — 18·36 → 19·40
+    expect(total).toEqual([23, 14, 12, 2, 19, 40]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

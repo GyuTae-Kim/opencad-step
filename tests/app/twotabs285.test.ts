@@ -72,10 +72,10 @@ describe('285차 감사 표(소스 글): 두 탭이 함께 쓰는 저장 자리'
     const want: [name: string, re: RegExp, n: Record<string, number>][] = [
       ['저장소 이름 줄(localStorage·sessionStorage·indexedDB·openDB)', /localStorage|sessionStorage|indexedDB|openDB/, { [DISPLAY]: 1, [RECENT]: 2, [THEME]: 3, [SW]: 1 }],
       // (가) 쓰기는 열쇠 하나씩: 테마·한 글자 키·패널 폭/높이(값 하나), 표시 설정(묶음 — 쓰기 직전 다시 읽어 합침 266차)
-      ['setItem(', /\.setItem\(/, { [DISPLAY]: 1, 'src/app/inspectstore.ts': 2, [KEYS]: 1, [RESIZE]: 1, 'src/app/stackkeep.ts': 1, [THEME]: 1 }],
+      ['setItem(', /\.setItem\(/, { [DISPLAY]: 1, 'src/app/inspectstore.ts': 2, [KEYS]: 1, [RESIZE]: 1, 'src/app/stackkeep.ts': 1, [THEME]: 1, 'src/app/weldkeep.ts': 1 }],
       // 598차: 검사표는 부품마다 열쇠 하나(다른 부품의 것을 덮지 않는다). 같은 부품을 두 탭에서 고치면 나중에 적은 것
       ['removeItem(', /\.removeItem\(/, { 'src/app/inspectstore.ts': 1, [RESIZE]: 1, 'src/app/stackkeep.ts': 1, [THEME]: 1 }],
-      ['묶음(JSON)으로 쓰는 열쇠', /setItem\(.*JSON\.stringify\(/, { [DISPLAY]: 1, 'src/app/inspectstore.ts': 1, 'src/app/stackkeep.ts': 1 }],
+      ['묶음(JSON)으로 쓰는 열쇠', /setItem\(.*JSON\.stringify\(/, { [DISPLAY]: 1, 'src/app/inspectstore.ts': 1, 'src/app/stackkeep.ts': 1, 'src/app/weldkeep.ts': 1 }],
       // (나) 다른 탭을 따라가는 듣개: 테마 하나(285 G1). 그 밖(표시 설정·한 글자 키·패널 크기·최근 문서)은 다시 열 때·274 되살림·283 보임에 다시 읽음
       ["storage 듣개", /addEventListener\(\s*'storage'/, { [APP]: 1 }],
       ['BroadcastChannel·onversionchange', /BroadcastChannel|onversionchange/, {}],

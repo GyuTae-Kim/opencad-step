@@ -74,6 +74,8 @@ const STORES: Record<string, number[]> = {
   'src/app/inspectstore.ts': [2, 2, 1, 5, 0, 0, 0],
   // 600차: 이름을 붙여 기억한 공차의 사슬(사슬마다 열쇠 하나) — 사용자가 단추를 눌러 지운다
   'src/app/stackkeep.ts': [1, 1, 1, 3, 0, 0, 0],
+  // 603차: 용접 표에 정한 것(파일 이름마다 열쇠 하나)
+  'src/app/weldkeep.ts': [1, 1, 0, 2, 0, 0, 0],
   [KEYS]: [1, 1, 0, 0, 0, 0, 0],
   [RECENT]: [0, 0, 0, 0, 3, 1, 1],
   [RESIZE]: [2, 1, 1, 0, 0, 0, 0],

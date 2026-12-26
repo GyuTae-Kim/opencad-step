@@ -17,13 +17,14 @@ import { isolateText } from './ftext';
 import { growList } from './panelview';
 import { massText } from './physics';
 import { errorText, failReason } from './protocol';
-import { endWords, FORM, grown, holeWords, LACK, priced, type Prices, type QuoteRow, quoteRows, remarksOf, sizeText, stockAsk, sumsOf, type Term, TERMS } from './quote';
+import { endWords, formText, grown, holeWords, LACK, priced, type Prices, type QuoteRow, quoteRows, remarksOf, sizeText, stockAsk, sumsOf, type Term, TERMS } from './quote';
 import { foldNote, LEGEND, NONE, type Past, PAST, pastBits, PRICE, quoteCsvFile, type Quoted, quotePdf, sumWords, turnBits } from './quotepaper';
 import { type Revision, revisionFor } from './revise';
 import { type ReviseHost, reviseField } from './revisefield';
 import type { SetFile } from './setjob';
 import type { StockAnswer, StockRequest, StockResponse } from './stock';
 import { warningNodes } from './warnparts';
+import { weldLine } from './weldline';
 
 /** 앱이 넘기는 것 */
 export interface QuoteHost extends ReviseHost {
@@ -167,7 +168,7 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[], pastEl: H
   const bits = (r: QuoteRow, by: number): HTMLElement[] => [
     ...r.bodies.map((b) => {
       const size = `${sizeText(b, (v) => f.lenNum(v))}${f.unit ? ` ${f.unit}` : ''}`;
-      return h('b', {}, span(FORM[b.form]), ` ${size}`, ...(b.n > 1 ? [` ×${fmtCount(b.n)}`] : []), ...(by > 0 ? [' ', span(`(여유 넣어 ${sizeText(b, (v) => f.lenNum(v), grown(b, by))})`)] : []));
+      return h('b', {}, span(formText(b)), ` ${size}`, ...(b.n > 1 ? [` ×${fmtCount(b.n)}`] : []), ...(by > 0 ? [' ', span(`(여유 넣어 ${sizeText(b, (v) => f.lenNum(v), grown(b, by))})`)] : []));
     }),
     ...r.bodies.flatMap((b) => [...(b.section ? [span(`단면적 ${f.area(b.section)}`)] : []), ...(b.ends ? [span(`끝 각 ${endWords(b, (v) => f.deg(v))}`)] : [])]),
   ];
@@ -233,7 +234,9 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[], pastEl: H
     for (const b of save) b.disabled = !s.kinds;
     const { facts, notes } = sumWords(s, f);
     const words = s.kinds ? [`켠 부품 ${fmtCount(s.kinds)}종 · ${fmtCount(s.pieces)}개`, ...facts] : ['켠 부품이 없습니다.'];
-    total.replaceChildren(h('p', { class: 'quote-sum' }, ...join(words.map(span))), ...(notes.length ? [h('p', { class: 'quote-less' }, ...notes.flatMap((x) => [span(x), ' ']))] : []), ...(before ? told(list, before) : []));
+    // 603차: 제품 탭의 용접 표에서 켠 이음의 합도(부품 하나의 몫이 아니라 줄에는 넣지 않는다)
+    const weld = weldLine(d, f);
+    total.replaceChildren(h('p', { class: 'quote-sum' }, ...join(words.map(span))), ...(weld ? [h('p', { class: 'quote-less' }, ...join(weld.map(span)))] : []), ...(notes.length ? [h('p', { class: 'quote-less' }, ...notes.flatMap((x) => [span(x), ' ']))] : []), ...(before ? told(list, before) : []));
   };
 
   // ── 값 ──

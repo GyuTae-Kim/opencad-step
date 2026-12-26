@@ -7,7 +7,7 @@
 import { translate } from '../../site/i18n-core.mjs';
 import { buildZip } from '../convert/zip';
 import { type BendPlan, cross, cutLength, dot, go, planOf, type Tube, turn, unit, type V3, walk } from './bendtable';
-import { type BendGroup, type BendMore, bendNotes, type BendTable, chosenTube, degText, pointName, sectionText, unitOf } from './bendview';
+import { type BendGroup, type BendMore, bendNotes, type BendTable, chosenTube, degText, pointName, sectionText, unitOf, wasBits } from './bendview';
 import { flat } from './bom';
 import { type Fmt, screenLanguage } from './display';
 import type { StepDoc } from './doc';
@@ -55,6 +55,11 @@ function stepsOf({ plan }: Item): { name: string; at: V3; row: BendPlan['rows'][
     return { name: pointName(p, i), at: p.at, row, feed: row ? row.feed : p.bend === null && i ? plan.tail : null };
   });
 }
+/** 비고: 살펴볼 것과, 앞 판과 견줬으면 달라진 것(603차) */
+function remarks({ x, tube }: Pick<Item, 'x' | 'tube'>, st: BendMore, f: Fmt, near: number, tr: Say): string[] {
+  const was = wasBits(x, st, f, near);
+  return [...bendNotes(tube, st.use, f, near).map((n) => tr(n.text)), ...(was?.length ? [`${tr('앞 판에서:')} ${was.map(([ko, v]) => `${tr(ko)}${v ? ` ${v}` : ''}`).join(', ')}`] : was ? [tr('앞 판과 같은 벤딩입니다.')] : [])];
+}
 /** 값의 글: 화면보다 한 자리 곱게(각은 셋째 자리까지) */
 const digits = (v: number, places: number): string => String(Number(v.toFixed(places)) + 0);
 
@@ -82,7 +87,7 @@ function bendRows(d: StepDoc, items: readonly Item[], st: BendMore, f: Fmt, tr: 
         ...at.map(len),
         i ? '' : len(item.plan.long),
         i ? '' : len(cutLength(item.tube, item.plan, st.use)),
-        i ? '' : bendNotes(item.tube, st.use, f, near).map((n) => tr(n.text)).join('; '),
+        i ? '' : remarks(item, st, f, near, tr).join('; '),
       ]),
     ),
   ];
@@ -93,7 +98,7 @@ function cutRows(d: StepDoc, items: readonly Item[], st: BendMore, f: Fmt, tr: S
   const head = (ko: string, long = false): Cell => ({ text: `${tr(ko)}${long && f.unit ? ` (${f.unit})` : ''}`, bold: true });
   return [
     [head('번호'), head('이름'), head('바깥 치수와 두께'), head('굽힘'), head('온 길이', true), head('자를 길이', true), head('개수'), head('비고')],
-    ...items.map(({ x, tube, plan }): Cell[] => [nos(x), names(x, tr), tr(sectionText(tube, f)), { num: String(plan.rows.length) }, len(plan.long), len(cutLength(tube, plan, st.use)), { num: String(x.places.length) }, bendNotes(tube, st.use, f, near).map((n) => tr(n.text)).join('; ')]),
+    ...items.map(({ x, tube, plan }): Cell[] => [nos(x), names(x, tr), tr(sectionText(tube, f)), { num: String(plan.rows.length) }, len(plan.long), len(cutLength(tube, plan, st.use)), { num: String(x.places.length) }, remarks({ x, tube }, st, f, near, tr).join('; ')]),
   ];
 }
 const screen: Say = (ko) => translate(ko, screenLanguage());
@@ -267,10 +272,10 @@ function pdfOf(d: StepDoc, items: readonly Item[], st: BendMore, f: Fmt): File {
 
   for (const item of items.filter((x) => x.plan.rows.length)) {
     const { x, tube, plan } = item;
-    const notes = bendNotes(tube, st.use, f, near);
+    const notes = remarks(item, st, f, near, tr);
     const facts = [tr(sectionText(tube, f)), tr(`굽힘 ${fmtCount(plan.rows.length)}곳`), tr(`온 길이 ${f.len(plan.long)}`), tr(`자를 길이 ${f.len(cutLength(tube, plan, st.use))}`)].join(' · ');
     const title2 = type.fold(`${who(x)}  ×${fmtCount(x.places.length)}`, 3.2, a.w);
-    const under = [facts, ...(notes.length ? [notes.map((n) => tr(n.text)).join(' · ')] : [])].flatMap((s) => type.fold(s, PLAIN, a.w));
+    const under = [facts, ...(notes.length ? [notes.join(' · ')] : [])].flatMap((s) => type.fold(s, PLAIN, a.w));
     const steps = stepsOf(item);
     // 그림과 표의 앞 세 줄까지는 한 쪽에
     if (y - 9 - title2.length * 4.6 - under.length * ROW - TALL - 26 < a.y) sheet();

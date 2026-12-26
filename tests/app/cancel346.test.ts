@@ -63,7 +63,7 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
 // 567차: 달라진 면을 모두 셈하면 워커를 놓는 줄과, 늦은 답 · 저장 앞에서 멈춤을 보는 줄 둘(L21) 더해 34줄. 570차: 바뀐 줄을 다 셈해도 워커를 남기고(종이의 그림을 물으려고 −1), 종이를 만들다 멈췄는지 보는 줄 둘(L22)을 더해 35줄
 // 582차: 조립한 방향으로 떼는 셈의 워커를 끝내는 줄 하나(L23) 더해 36줄
 // 587차: 조립 차례를 고치는 동안 두는 워커를 끝내는 줄 하나(L24) 더해 37줄
-const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 7, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1 };
+const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 7, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1, 'src/app/bendwas.ts': 4 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';
@@ -92,6 +92,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L29', '가공 견적의 소재 찾기(검사 워커 — 592차)', '대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/quoteview.ts', 'onClose: () => (stop?.(), field.stop())'], ['src/app/quoteview.ts', '    off = true;\n    w?.terminate();']]],
   ['L31', '두께와 구배 재기(두께 워커 — 596차)', '「멈추기」 · 한계나 방향을 바꿈 · 「결과 지우기」 · 새 문서', '멈춤', [['src/app/moldview.ts', 'stop(): void {\n    this.worker?.terminate();\n    this.worker = null;'], ['src/app/moldtool.ts', 'last.stop();\n    last = null;']]],
   ['L32', '움직여 보기의 걸리는 데 찾기와 끼움의 축 찾기(움직임 워커 · 검사 워커 — 597차)', '「멈추기」 · 축이나 범위를 바꿈 · 「제자리로 하고 닫기」 · 새 문서', '멈춤', [['src/app/moveview.ts', '    this.worker?.terminate();\n    this.finder?.terminate();\n    this.worker = this.finder = null;'], ['src/app/movetool.ts', 'last.stop();\n  last = null;']]],
+  ['L33', '앞 판에서 굽힌 관 찾기(검사 워커 — 603차)', '「결과 지우기」·다시 찾기·칸을 다시 열기', '멈춤', [['src/app/bendwas.ts', 'field.stop();\n      worker?.terminate();'], ['src/app/bendview.ts', 'gone: (d, host) => {\n    quit?.();']]],
   ['L30', '앞 판을 읽어 견주기(견주기 워커 — 595차)', '「멈추기」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/revise.ts', 'off = true;\n      worker?.terminate();'], ['src/app/revisefield.ts', 'stop: () => { cancel?.(); cancel = null; }']]],
   ['L27', '부품 도면 한 벌(투영도 워커 · 검사 워커 — 590차)', '「멈추고 그때까지 저장」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/drawset.ts', 'onClose: () => (job?.cancel(), was.stop())'], ['src/app/setjob.ts', 'this.worker?.terminate();']]],
   ['L22', '차이 보고서 PDF(570차)', '「보고서 만들기 취소」·「견주기 끄기」·새 문서', '멈춤', [['src/app/compareview.ts', 'const gone = (): boolean => this.making !== job || this.abort.signal.aborted;'], ['src/app/compareview.ts', 'const quit = (): void => {\n      this.making = null;\n      this.drawn(null);'], ['src/app/comparepaper.ts', 'if (s.gone()) return null;']]],
@@ -125,7 +126,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
     expect(new Set(TASKS.map(([id]) => id)).size).toBe(TASKS.length);
     expect([by('멈춤'), by('결과만 버림'), by('둠')]).toEqual([
-      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L31', 'L32', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
+      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L31', 'L32', 'L33', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
       ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
       ['L16'],
     ]);

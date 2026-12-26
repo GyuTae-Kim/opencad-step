@@ -175,3 +175,53 @@ export function alike(a: Tube, b: Tube, near: number): 'same' | 'back' | null {
   };
   return same(a, b) ? 'same' : same(a, reversed(b)) ? 'back' : null;
 }
+
+/** 앞 판과 견줘 달라진 것 하나(603차). 길이는 장면 단위, 각은 라디안. at은 몇째 굽힘인지(0부터 — 없으면 관 전체의 것), tail은 마지막 곧은 길이 */
+export interface BendTurn {
+  what: 'bends' | 'feed' | 'roll' | 'angle' | 'r' | 'tail' | 'd' | 'w' | 'h' | 'wall' | 'tilt' | 'cut';
+  at?: number;
+  was: number | null;
+  now: number | null;
+}
+/**
+ * 앞 판의 관(was)에서 달라진 굽힘들. 앞에서 읽은 것과 뒤에서 읽은 것 가운데 달라진 것이 적은 쪽으로 견준다: 한쪽 끝이 바뀌면 읽기 시작하는 끝도 바뀐다.
+ * 굽힘의 수가 다르면 앞에서부터 같은 데까지만 짝을 짓고(뒤에서부터 같은 것이 더 많으면 뒤에서), 나머지는 몇 곳이 되었는지만 말한다. cut은 자를 길이(넣은 늘어남을 두 판에 똑같이)
+ */
+export function bendTurns(now: Tube, was: Tube, near: number, use: Pick<BendUse, 'stretch'>): BendTurn[] {
+  const tries = [was, reversed(was)].map((t) => turnsOf(now, t, near, use));
+  return tries[1]!.length < tries[0]!.length ? tries[1]! : tries[0]!;
+}
+function turnsOf(now: Tube, was: Tube, near: number, use: Pick<BendUse, 'stretch'>): BendTurn[] {
+  const FINE = 1.75e-4;
+  const out: BendTurn[] = [];
+  const put = (what: BendTurn['what'], a: number | null, b: number | null, by: number, at?: number): void => {
+    if (a === b || (a !== null && b !== null && Math.abs(a - b) <= by)) return;
+    out.push({ what, ...(at === undefined ? {} : { at }), was: a, now: b });
+  };
+  const [p, q] = [was.section, now.section];
+  // 둥근 것이 네모난 것이 되었으면 앞 판의 크기는 없는 것으로
+  if (q.kind === 'round') put('d', p.kind === 'round' ? p.d : null, q.d, near);
+  else {
+    const old = p.kind === 'box' ? [Math.max(p.w, p.h), Math.min(p.w, p.h)] : [null, null];
+    put('w', old[0]!, Math.max(q.w, q.h), near);
+    put('h', old[1]!, Math.min(q.w, q.h), near);
+  }
+  put('wall', p.wall, q.wall, near);
+  const [a, b] = [planOf(was), planOf(now)];
+  if (a.rows.length === b.rows.length) {
+    b.rows.forEach((r, i) => {
+      const o = a.rows[i]!;
+      put('feed', o.feed, r.feed, near, i);
+      // −180°와 180°는 같은 돌림이다
+      if (o.roll !== null && r.roll !== null && 2 * Math.abs(Math.sin((o.roll - r.roll) / 2)) > FINE) out.push({ what: 'roll', at: i, was: o.roll, now: r.roll });
+      put('angle', o.angle, r.angle, FINE, i);
+      put('r', o.r, r.r, near, i);
+    });
+    put('tail', a.tail, b.tail, near);
+  } else out.push({ what: 'bends', was: a.rows.length, now: b.rows.length });
+  const tilt = (t: Tube, i: 0 | 1): number => t.ends[i].tilt;
+  if (Math.abs(tilt(was, 0) - tilt(now, 0)) > FINE) out.push({ what: 'tilt', at: 0, was: tilt(was, 0), now: tilt(now, 0) });
+  if (Math.abs(tilt(was, 1) - tilt(now, 1)) > FINE) out.push({ what: 'tilt', at: 1, was: tilt(was, 1), now: tilt(now, 1) });
+  put('cut', cutLength(was, a, use), cutLength(now, b, use), near);
+  return out;
+}
