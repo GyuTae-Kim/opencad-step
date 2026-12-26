@@ -3099,7 +3099,7 @@
   "깎는 부품으로 보지 않은 바디:": "Nicht als Frästeile behandelte Körper:",
   "굽힌 판금(판금 전개도로 폅니다)": "gekantetes Blech (über die Abwicklung)",
   "굽힌 관과 봉(벤딩 표에서 봅니다)": "gebogene Rohre und Stäbe (siehe Rohrbiegetabelle)",
-  "곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.": "Geprüft wird nur, ob ein gerades Werkzeug die Fläche aus dieser Richtung direkt erreicht. Werkzeugdicke, Spannung und eine günstigere Reihenfolge werden nicht berücksichtigt. Das Tiefenverhältnis ist die Tiefe geteilt durch den Durchmesser des passenden Werkzeugs.",
+  "곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 홈과 포켓의 바닥에 남은 두께는 재지 않습니다(「두께와 구배」에서 봅니다). 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.": "Geprüft wird nur, ob ein gerades Werkzeug die Fläche aus dieser Richtung direkt erreicht. Werkzeugdicke, Spannung und eine günstigere Reihenfolge werden nicht berücksichtigt. Die Restdicke am Grund von Nuten und Taschen wird nicht gemessen (siehe „Wandstärke und Entformungsschräge“). Das Tiefenverhältnis ist die Tiefe geteilt durch den Durchmesser des passenden Werkzeugs.",
   "깎기 표 저장 기능을 받지 못했습니다.": "Die Funktion zum Speichern der Frästabelle konnte nicht geladen werden.",
   "깎기 표 PDF로 저장": "Frästabelle speichern (PDF)",
   "깎기 표 엑셀로 저장": "Frästabelle speichern (Excel)",

@@ -151,7 +151,7 @@ function pdfOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt, viewer: Viewer3d 
     tr(`깎는 방향을 잰 부품 ${fmtCount(t.rows.length)}종`),
     asked.length ? `${tr('한계')}: ${asked.join(' · ')}` : tr('넣은 한계가 없어 벗어난 데를 가리지 않았습니다.'),
     ...(tinted ? [[...tinted.r.dirs.flatMap((_, i): Bit[] => [...(i ? ['   '] : []), { rgb: [...WAYS[i % WAYS.length]!] as [number, number, number] }, ` ${i + 1} ${wayOf(d, tinted, st, i, f)}`]), ...(tinted.r.hidden.length ? ['   ', { rgb: [...LOST] as [number, number, number] }, ` ${tr('어느 방향에서도 닿지 않는 면')}`] : [])] as Bit[]] : []),
-    tr('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'),
+    tr('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 홈과 포켓의 바닥에 남은 두께는 재지 않습니다(「두께와 구배」에서 봅니다). 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'),
   ];
   for (const s of said)
     for (const line of s.length ? type.fold(s, PLAIN, a.w) : []) {

@@ -3099,7 +3099,7 @@
   "깎는 부품으로 보지 않은 바디:": "Bodies not treated as machined parts:",
   "굽힌 판금(판금 전개도로 폅니다)": "bent sheet metal (unfold it with the flat pattern)",
   "굽힌 관과 봉(벤딩 표에서 봅니다)": "bent tubes and bars (see the tube bending table)",
-  "곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.": "Only checks whether a straight tool can reach the face directly from that direction. Tool thickness, clamping and a better order of operations are not considered. The depth ratio is the depth divided by the diameter of the tool that fits.",
+  "곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 홈과 포켓의 바닥에 남은 두께는 재지 않습니다(「두께와 구배」에서 봅니다). 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.": "Only checks whether a straight tool can reach the face directly from that direction. Tool thickness, clamping and a better order of operations are not considered. The thickness left under a slot or pocket floor is not measured (see “Thickness and draft”). The depth ratio is the depth divided by the diameter of the tool that fits.",
   "깎기 표 저장 기능을 받지 못했습니다.": "The feature for saving the milling table could not be loaded.",
   "깎기 표 PDF로 저장": "Save milling table (PDF)",
   "깎기 표 엑셀로 저장": "Save milling table (Excel)",

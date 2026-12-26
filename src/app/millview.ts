@@ -260,7 +260,7 @@ export const millView = findGroup<MillTable, MillMore, MillAnswer[]>({
     if (t.rest.length) kids.push(hintLine('깎는 부품으로 보지 않은 바디:', ...t.rest.flatMap(([why, n], i) => [i ? ' · ' : ' ', h('span', {}, WHY[why as keyof typeof WHY]), ` ${fmtCount(n)}`])));
     if (t.unread) kids.push(hintLine(`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(t.unread)}개는 보지 못했습니다.`));
     if (t.rows.length) {
-      kids.push(hintLine('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'));
+      kids.push(hintLine('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 홈과 포켓의 바닥에 남은 두께는 재지 않습니다(「두께와 구배」에서 봅니다). 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'));
       const save = (what: 'csv' | 'xlsx' | 'pdf') => (): void => {
         const retry = host.fail?.('깎기 표 저장 기능을 받지 못했습니다.', save(what));
         void import('./millpaper')
