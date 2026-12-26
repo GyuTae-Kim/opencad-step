@@ -280,8 +280,8 @@ export interface Judged {
   off: Dec | null;
   /** 공칭에서 가장 멀리 벗어난 것(값 − 공칭). 기하 공차면 없다 */
   dev: Dec | null;
-  /** 재료 조건으로 더한 여유 */
-  bonus: Dec | null;
+  /** 재료 조건으로 더한 여유: 잰 크기마다 하나씩, 잰 차례대로 */
+  bonus: Dec[] | null;
   /** 잘못 적은 듯한 것 */
   doubt?: 'radius' | 'diameter' | 'inch' | 'mm' | 'sign';
 }
@@ -299,11 +299,11 @@ export function judge(x: Row, cell: string, general: readonly General[] = [], si
   const most = (l: readonly Dec[]): Dec | null => l.reduce<Dec | null>((m, d) => (!m || cmp(abs(d), abs(m)) > 0 ? d : m), null);
   const dev = x.group === 'geo' || !n ? null : most(values.map((d) => minus(d, n)));
   const doubt = doubtOf(x, values, n, limits);
-  const say = (verdict: Verdict, off: Dec | null = null, bonus: Dec | null = null): Judged => ({ verdict, reads, off, dev, bonus, ...(doubt ? { doubt } : {}) });
+  const say = (verdict: Verdict, off: Dec | null = null, bonus: Dec[] | null = null): Judged => ({ verdict, reads, off, dev, bonus, ...(doubt ? { doubt } : {}) });
   if (!reads.length) return say(limits ? 'blank' : t?.ref ? 'ref' : t?.fit ? 'fit' : 'blank');
   if (reads.some((r) => 'gauge' in r && !r.gauge)) return say('out');
   /** 재료 조건: 크기가 가장 큰 살의 한계(구멍은 아래, 축은 위. Ⓛ은 반대)에서 떨어진 만큼 */
-  let [bonus, open] = [null as Dec | null, false];
+  let [bonus, open] = [null as Dec[] | null, false];
   const cond = x.group === 'geo' && limits ? /[ⓂⓁ]/.exec(x.mods)?.[0] : undefined;
   if (cond) {
     const { lo, hi } = size?.limits ?? {};
@@ -313,10 +313,10 @@ export function judge(x: Row, cell: string, general: readonly General[] = [], si
     else {
       const gaps = size.values.map((d) => (low ? minus(d, edge) : minus(edge, d)));
       const span = minus(hi, lo);
-      // 여럿을 쟀으면 차례대로 짝이고, 가장 작은 여유로 적어 보인다
+      // 여럿을 쟀으면 차례대로 짝이다. 여유도 모두 적는다: 가장 작은 것 하나만 적으면 0.2 + 0.02에 0.29가 합격으로 보였다(598차 검토)
       const each = gaps.map((g) => (g.n < 0n ? { n: 0n, s: 0 } : cmp(g, span) > 0 ? span : g));
       const outs = values.map((d, i) => minus(d, plus(limits!.hi!, each[each.length > 1 ? i : 0]!)));
-      bonus = each.reduce((m, g) => (cmp(g, m) < 0 ? g : m));
+      bonus = each;
       const worst = outs.reduce<Dec | null>((m, d) => (d.n > 0n && (!m || cmp(d, m) > 0) ? d : m), null);
       if (worst) return say(/[ⓂⓁ]/.test(x.datums) ? 'size' : 'out', worst, bonus);
     }
@@ -529,8 +529,13 @@ export function notesOf(x: Row, cells: readonly Judged[], l: Limits | null): str
   if (x.was?.count) out.push(`앞 판의 개수 ${fmtCount(x.was.count)}`);
   if (x.was?.moved) out.push('자리가 옮겨졌습니다');
   if (cells.some((c) => c.verdict === 'part')) out.push(`모두 재야 합격입니다: ${fmtCount(x.count)}곳`);
-  const bonus = cells.reduce<Dec | null>((m, c) => (c.bonus && c.bonus.n > 0n && (!m || cmp(c.bonus, m) < 0) ? c.bonus : m), null);
-  if (bonus) out.push(`재료 조건으로 더한 여유 ${show(bonus)}`);
+  // 시료마다 「 / 」로. 많으면 가장 작은 것과 큰 것만
+  const bonus = cells.flatMap(({ bonus: l }) => {
+    if (!l?.some((d) => d.n > 0n)) return [];
+    const [lo, hi] = [l.reduce((m, d) => (cmp(d, m) < 0 ? d : m)), l.reduce((m, d) => (cmp(d, m) > 0 ? d : m))];
+    return [l.length > 6 ? `${show(lo)} ~ ${show(hi)}` : l.map((d) => show(d)).join(' ')];
+  });
+  if (bonus.length) out.push(`재료 조건으로 더한 여유 ${[...new Set(bonus)].join(' / ')}`);
   if (cells.some((c) => c.verdict === 'size')) out.push(/[ⓂⓁ]/.test(x.datums) && (x.size || !/[ⓂⓁ]/.test(x.mods)) ? '데이텀에 붙은 재료 조건은 셈하지 않습니다' : '같은 형체의 크기를 재야 재료 조건의 여유를 셈합니다');
   for (const q of new Set(cells.flatMap((c) => c.doubt ?? []))) out.push(DOUBTS[q]);
   return out;

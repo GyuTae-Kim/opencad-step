@@ -397,6 +397,8 @@ const JOINS: Record<string, number> = {
   "app/moveview.ts tmpl ' ('": 2,
   "app/moveview.ts tmpl ' · '": 1,
   // 598차: 검사표 — 구멍의 꼬리표들과 데이텀 차례(기계 글자), PDF의 셈 · 머리 · 일반 공차의 줄, 줄 밑의 조각들, 비고(CSV는 쌍반점). 두께와 구배의 PDF — 머리의 줄과 견본의 뜻
+  // 598차 검토: 시료마다 더한 여유의 수를 「0.02 0.05 / 0.1」로 가른다. 수만 잇는다
+  "app/inspect.ts join ' / '": 1,
   "app/inspect.ts join ', '": 1,
   "app/inspect.ts piece ' | '": 1,
   "app/inspectfind.ts join ', '": 1,

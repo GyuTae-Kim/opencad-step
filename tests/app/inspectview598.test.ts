@@ -102,7 +102,7 @@ describe('598차 검사표 묶음', () => {
     expect(rows().map((r) => r.replace(/ \[.*/, ''))).toEqual(['1 크기 치수 diameter', '2 위치도 ⌖', '3 전체 가로', '4 전체 세로', '5 전체 높이', '6 구멍 지름 A1, A2', '7 구멍 지름 B1', '8 구멍 깊이 B1']);
     put(cell(0), '8.02 8,05');
     put(cell(1), '0.21 0.26');
-    expect(rows().slice(0, 2)).toEqual(['1 크기 치수 diameter [합격] 2× Ø8 +0.1/0 · 8 ~ 8.1 · 읽은 값 8.02 8.05 · 공칭과의 차 +0.05', '2 위치도 ⌖ [벗어남] 2× 0.2 Ⓜ | A · ≤ 0.2 · 벗어난 양 +0.01 · 재료 조건으로 더한 여유 0.02']);
+    expect(rows().slice(0, 2)).toEqual(['1 크기 치수 diameter [합격] 2× Ø8 +0.1/0 · 8 ~ 8.1 · 읽은 값 8.02 8.05 · 공칭과의 차 +0.05', '2 위치도 ⌖ [벗어남] 2× 0.2 Ⓜ | A · ≤ 0.2 · 벗어난 양 +0.01 · 재료 조건으로 더한 여유 0.02 0.05']);
     // 공차가 없는 전체 치수: 넣기 전에는 가리지 않고, 틀린 글은 까닭을 말하고 전의 것을 지킨다
     put(cell(2), '120.12');
     const tol = side.querySelectorAll<HTMLInputElement>('.insp-in input:not([data-cell])')[2]!;
@@ -150,7 +150,7 @@ describe('598차 검사표 묶음', () => {
     // 엑셀에서 값을 고쳐 다시 들인다
     const again = await writeXlsx([{ name: 'x', rows: sheet!.rows.map((r) => (r[0] === '3' ? r.map((v, i) => (i === 10 ? '119.95' : v)) : r)) }, { name: 'OpenCAD STEP', rows: plan!.rows }]);
     await d.inspect!.taken(blob(await bytes(again)));
-    expect([rows().length, rows()[1], text(side.querySelector('.insp-news'))]).toEqual([8, '2 위치도 ⌖ [벗어남] 2× 0.2 Ⓜ | A · ≤ 0.2 · 벗어난 양 +0.01 · 재료 조건으로 더한 여유 0.02', '앞에 매긴 번호 8개를 이어서 씁니다. · 잰 값 6칸을 넣었습니다.']);
+    expect([rows().length, rows()[1], text(side.querySelector('.insp-news'))]).toEqual([8, '2 위치도 ⌖ [벗어남] 2× 0.2 Ⓜ | A · ≤ 0.2 · 벗어난 양 +0.01 · 재료 조건으로 더한 여유 0.02 0.05', '앞에 매긴 번호 8개를 이어서 씁니다. · 잰 값 6칸을 넣었습니다.']);
     const pick = side.querySelector<HTMLSelectElement>('.insp-samples select')!;
     pick.value = '1';
     pick.dispatchEvent(new Event('change'));

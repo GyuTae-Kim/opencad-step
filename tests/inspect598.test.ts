@@ -18,7 +18,7 @@ const sheetOf = (items: Item[], cells: string[][]): Sheet => {
 const told = (items: Item[], cells: string[][], k = 0, general: General[] = []): string => {
   const s = sheetOf(items, cells);
   const j = judgeRow(s, s.rows[k]!, general);
-  return [j.verdict, j.off && signedText(j.off), ...new Set(j.cells.flatMap((c) => c.doubt ?? [])), ...new Set(j.cells.flatMap((c) => (c.bonus ? [`여유 ${show(c.bonus)}`] : [])))].filter(Boolean).join(' ');
+  return [j.verdict, j.off && signedText(j.off), ...new Set(j.cells.flatMap((c) => c.doubt ?? [])), ...new Set(j.cells.flatMap((c) => (c.bonus ? [`여유 ${c.bonus.map((d) => show(d)).join(' ')}`] : [])))].filter(Boolean).join(' ');
 };
 const one = (cell: string, x: Partial<Item> = {}, general: General[] = []): string => told([{ ...size, ...x }], [[cell]], 0, general);
 /** 표: 이름 → [나온 것, 답] 가운데 다른 칸 */
@@ -63,7 +63,7 @@ describe('598차 검사표의 셈', () => {
     ];
     expect(wrong(list.map(([d, p, mods, inner, w]) => [`${mods} ${inner ? '구멍' : '축'} ${d} ${p}`, told([hole, mmc(mods, inner)], [[d], [p]], 1), w]))).toEqual([]);
     const all = [four, { ...mmc('Ⓜ', true), count: 4 }];
-    expect([told(all, [['8 8.1 8.05 8'], ['0.2 0.3 0.25 0.2']], 1), told(all, [['8 8.1 8.05'], ['0.2 0.3 0.25 0.2']], 1), told([{ ...place, datums: 'A|BⓂ' }], [['0.21']])]).toEqual(['ok 여유 0', 'size +0.1', 'size +0.01']);
+    expect([told(all, [['8 8.1 8.05 8'], ['0.2 0.3 0.25 0.2']], 1), told(all, [['8 8.1 8.05'], ['0.2 0.3 0.25 0.2']], 1), told([{ ...place, datums: 'A|BⓂ' }], [['0.21']])]).toEqual(['ok 여유 0 0.1 0.05 0', 'size +0.1', 'size +0.01']);
     // 나눈 줄은 같은 차례의 크기와
     const s = sheetOf([{ ...four, at: [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]] }, all[1]!], [['8 8.1 8.05 8'], ['0.2 0.3 0.25 0.2']]);
     splitRow(s, s.rows[0]!);
