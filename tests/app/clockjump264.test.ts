@@ -73,9 +73,10 @@ const CLOCKS: [name: string, re: RegExp, want: Record<string, number>][] = [
   // 288차: dom.ts 하나(hearLate — 알림 칸 마디를 한 번 그린 뒤 알리기: 다음 그림만 기다려 시계 뜀과 무관) 1 → 2
   ['requestAnimationFrame(', /\brequestAnimationFrame\(/g, { [APP]: 8, [DOM]: 2, [KSNAP]: 1, [TREE]: 1 }],
   // 562차: 투영도 워커 하나(진행 100 ms 거르기 — 뛰면 진행 글 한 번이 늦거나 이를 뿐) 18 → 19
-  ['performance.now()', /\bperformance\.now\(\)/g, { [APP]: 6, [EXB]: 1, [EXD]: 2, [INTF]: 2, [JOB]: 2, [OVL]: 1, [PJOB]: 1, [SCENE]: 1, [CHK]: 1, 'src/worker/compare.worker.ts': 1, 'src/worker/mold.worker.ts': 2, 'src/worker/move.worker.ts': 2, [PRS]: 1, 'src/worker/project.worker.ts': 1, 'src/app/setjob.ts': 2 }],
+  ['performance.now()', /\bperformance\.now\(\)/g, { [APP]: 6, [EXB]: 1, [EXD]: 2, [INTF]: 2, [JOB]: 2, [OVL]: 1, [PJOB]: 1, [SCENE]: 1, [CHK]: 1, 'src/worker/compare.worker.ts': 1, 'src/worker/mold.worker.ts': 2, 'src/worker/move.worker.ts': 2, [PRS]: 1, 'src/worker/project.worker.ts': 1, 'src/app/setjob.ts': 2, 'src/app/moveview.ts': 2 }],
+  // 600차: 움직여 보기의 남은 시간 둘(뛰면 어림이 한 번 틀릴 뿐), 기억한 사슬의 때 하나(차례를 세우는 벽시계)
   // 374차: 앱 하나(시작 화면을 켜 둔 채 0시를 넘기면 최근 문서 때 글을 다시 쓸 때의 지금 — 시각을 보이는 자리라 벽시계, recentmidnight374) 1 → 2
-  ['Date.now()', /\bDate\.now\(\)/g, { [APP]: 2, [EXD]: 2, 'src/app/inspectstore.ts': 1, [INTF]: 2, [OVL]: 1, [RECENT]: 1, [PJOB]: 1, [SCENE]: 1 }],
+  ['Date.now()', /\bDate\.now\(\)/g, { [APP]: 2, [EXD]: 2, 'src/app/inspectstore.ts': 1, 'src/app/stackkeep.ts': 1, [INTF]: 2, [OVL]: 1, [RECENT]: 1, [PJOB]: 1, [SCENE]: 1 }],
   ['사건 timeStamp', /\b(?:e|up)\.timeStamp\b/g, { [APP]: 2, [EBAR]: 2, [TREE]: 2 }],
 ];
 

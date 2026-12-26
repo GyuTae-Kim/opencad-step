@@ -12,6 +12,7 @@ import type { Fmt } from './display';
 import { selectionItemIds, type StepDoc } from './doc';
 import { h, icon } from './dom';
 import { memory as press } from './flatjob';
+import { lasting } from './findgroup';
 import { fmtCount } from './format';
 import { isolateText } from './ftext';
 import { growList } from './panelview';
@@ -34,17 +35,11 @@ export interface SetHost extends ReviseHost {
   measured(d: StepDoc, why: string): Promise<boolean>;
 }
 
+export { lasting };
 /** 이 창에서 기억하는 것 */
 const memory: SetOptions = { how: 'third', file: 'pdf', paper: '', flat: true, inside: 'auto', all: true };
 /** 한 번에 그리는 줄의 수(나머지는 「N줄 더 보기」) */
 const ROWS = 200;
-
-/** 걸릴 시간을 사람이 읽는 꼴로 */
-export function lasting(seconds: number): string {
-  if (seconds < 10) return '10초 안쪽';
-  if (seconds <= 50) return `약 ${fmtCount(Math.ceil(seconds / 10) * 10)}초`;
-  return `약 ${fmtCount(Math.max(1, Math.round(seconds / 60)))}분`;
-}
 
 export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
   if (!(await host.measured(d, '부피를 구하는 중입니다 — 끝나면 부품 도면의 창을 엽니다.'))) return;

@@ -57,6 +57,8 @@ export interface Chain {
   loose: Loose[];
   /** 형상에서 바로 잰 틈과, 맞닿지 않은 두 평면(면의 차례와 떨어진 만큼) */
   measured: number;
+  /** 틈의 두 끝(첫 면과 끝 면의 겉)을 방향으로 잰 자리 */
+  ends: [number, number];
   apart: { faces: [number, number]; off: number }[];
 }
 /** 틈을 재는 방향: 평면에 수직(auto), 좌표축, 또는 등진 두 면의 바깥 길이(out — 평면에 수직이되 반대쪽으로) */
@@ -164,7 +166,8 @@ export function chainOf(faces: readonly Face[], pick: Way, places: number): Chai
     }
   }
   if (last.kind === 'round') round(faces.length - 1, half(!!last.inner === gap));
-  return { way: w, links, loose, apart, measured: pos(last) - rim(last) - pos(first) - rim(first) };
+  const ends: [number, number] = [pos(first) + rim(first), pos(last) - rim(last)];
+  return { way: w, links, loose, apart, measured: ends[1] - ends[0], ends };
 }
 
 /** 치수마다 사람이 넣은 것과 파일에서 읽은 것 */

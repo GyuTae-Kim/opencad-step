@@ -157,7 +157,7 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     // 598차: 검사표 묶음(여는 중 · 연 뒤 두 자리)과 후보의 제목
     'inspectview.ts': 'h2 2 · h3 1',
     // 599차: 공차 쌓기 묶음과 그 안의 이어지는 면 · 치수 · 틈 · 몫
-    'stackview.ts': 'h2 1 · h3 4',
+    'stackview.ts': 'h2 1 · h3 5',
     'panel.ts': 'h2 1',
     'panelview.ts': 'h2 1',
     'pmiview.ts': 'h2 1',

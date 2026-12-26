@@ -1,0 +1,51 @@
+/** 600차: 움직여 보기의 거리 셈(src/app/movenear.ts)과, 둥근 면이 든 조립에서 하는 일의 양(src/app/movesweep.ts). 답은 손셈이다. 무작위 견줌은 저장소 밖에서 한 번 */
+import { expect, it } from 'vitest';
+import { ballFlat, between, flatten, nearing, span, windows, work } from '../src/app/movenear';
+import { sweep } from '../src/app/movesweep';
+import type { V3 } from '../src/math';
+import { shift, write } from './comparecheck';
+import { box, hexa } from './holeText';
+import { revolve } from './solids';
+import { readText, shapeOf, type Solid } from './wallcheck';
+
+const flat = flatten([[0, 0, 0], [4, 0, 0], [0, 4, 0]]);
+const far = (p: V3[], s = 0, turn = false): number => Number(between(turn, flatten(p), flat, s).toFixed(9));
+
+it('600차: 두 삼각형의 거리는 면 · 변 · 귀 · 꿰뚫음에서 손셈과 같고, 한 점으로 모인 것(두른 공의 가운데)도 상대 변의 안쪽까지 잰다', () => {
+  const at = (x: number, y: number, z: number): V3[] => [[x, y, z], [x + 1, y, z + 1], [x, y + 1, z + 1]];
+  expect({
+    '면 위': far(at(1, 1, 3)),
+    '밀어서': far(at(1, 1, -9), 7),
+    '반 바퀴 돌려': far(at(-1, -1, 3), Math.PI, true),
+    '귀 밖': far([[-3, -4, 0], [-4, -4, 1], [-3, -5, 1]]),
+    '꿰뚫음': far([[1, 1, -5], [1, 1, 5], [1.5, 1, 5]]),
+    // 점에서 변 (0,0) → (4,0)까지: 두 끝이 아니라 가운데가 가깝다
+    '점에서 변': Number(between(false, flat, ballFlat(2, -3, 4, 1), 0).toFixed(9)),
+    '점에서 점': Number(between(true, ballFlat(3, 0, 0, 1), ballFlat(0, 3, 4, 1), Math.PI / 2).toFixed(9)),
+  }).toEqual({ '면 위': 3, '밀어서': 1, '반 바퀴 돌려': 3, '귀 밖': 5, '꿰뚫음': 0, '점에서 변': 5, '점에서 점': 4 });
+});
+
+it('600차: 가까울 수 있는 때를 식으로 좁힌 구간은 그런 때를 모두 담고, 멀어지기만 하는 짝은 없다고 한다', () => {
+  // 반지름 10인 자리의 작은 조각이 x축의 벽(y = 0 둘레)을 지나는 때는 90°와 270° 둘레다
+  const small = flatten([[0, -10, 0], [0.1, -10, 0], [0, -10, 0.1]]);
+  const wall = flatten([[5, 0, -5], [15, 0, -5], [10, 0, 5]]);
+  const n = windows(true, small, wall, 0, 2 * Math.PI, 0.5);
+  const one = [...span.subarray(0, 2 * n)].map((v) => (v * 180) / Math.PI);
+  expect([n, one[0]! > 86 && one[0]! < 90, one[1]! > 90 && one[1]! < 94, windows(false, small, wall, 0, 30, 0.5)]).toEqual([1, true, true, 0]);
+  // 두 공: 한쪽이 z로 7을 가면 옆으로 3만 남는다. 돌리기는 닿지 못한 각만큼
+  expect([nearing(false, ballFlat(0, 0, 0, 1), ballFlat(3, 0, 7, 0.5), 0, 20), nearing(false, ballFlat(0, 0, 0, 1), ballFlat(3, 0, 7, 0.5), 0, 3), Number(nearing(true, ballFlat(5, 0, 0, 1), ballFlat(0, 5, 0, 1), 0, Math.PI / 6).toFixed(9))]).toEqual([1.5, 3.5, 3]);
+});
+
+it('600차: 둥글린 기둥과 고리 사이의 걸림과 틈이 손셈과 같고, 거리를 재는 횟수가 삼각형 짝의 수와 견주어 아주 적다', () => {
+  const ring: Solid = (w) => revolve(w, [{ p: [6, 0], arc: [5, 0, true] }, { p: [4, 0], arc: [5, 0, true] }]);
+  const soft: Solid = (w) => revolve(w, [{ p: [0, -4] }, { p: [2, -4], arc: [2, -3, true] }, { p: [3, -3] }, { p: [3, 3], arc: [2, 3, true] }, { p: [2, 4] }, { p: [0, 4] }]);
+  const d = readText(write({ name: '조립', kids: [{ name: '움직임', solid: soft }, { name: '벽', solid: (w) => w.solid(hexa(w, box(20, -9, -9, 22, 9, 9))) }, { name: '고리', solid: ring, at: shift(9, 11, 0) }] }));
+  const shapes = d.scene.meshes.map((m, k) => ({ ...shapeOf(d, k), closed: !!m.closed }));
+  const many = shapes.map((s) => (s.indices?.length ?? s.positions.length) / 3);
+  const before = work.looks;
+  const r = sweep({ shapes, moving: 1, mm: 1, motion: { kind: 'slide', o: [0, 0, 0], a: [1, 0, 0] }, from: 0, to: 30 });
+  // 반지름 3인 기둥은 17을 가서 벽에 닿고, 고리의 바깥(반지름 6)과는 11 − 6 − 3 = 2까지 가까워진다
+  expect([r.up!.hits.map((h) => [h.b, Number(h.s.toFixed(3))]), r.up!.near!.b, Number(r.up!.near!.d.toFixed(3)), Number(r.up!.near!.s.toFixed(1))]).toEqual([[[1, 17]], 2, 2, 9]);
+  const share = (work.looks - before) / (many[0]! * many[2]!);
+  expect([share > 0, share < 0.02]).toEqual([true, true]);
+});

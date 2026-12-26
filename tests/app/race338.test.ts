@@ -97,6 +97,8 @@ const WAITS: Record<string, number> = {
   'src/app/inspecttool.ts': 1,
   // 599차: 공차 쌓기 — 묶음의 조각을 받은 뒤(C24)
   'src/app/stacktool.ts': 1,
+  // 600차: 저장하는 조각을 받은 뒤 — 묶음을 닫았거나 다른 문서면 그만둔다(C25)
+  'src/app/stackview.ts': 1,
   'src/app/inspectview.ts': 4,
   // 592차: 가공 견적의 워커 듣개 셋과 요청(W15)
   'src/app/quoteview.ts': 4,

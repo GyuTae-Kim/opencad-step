@@ -10,7 +10,9 @@
  * - 처음부터 겹쳐 있던 짝(억지 끼움 · 골지름으로 그린 나사)은 갈라 둔다. 그 짝에서는 떨어져 있다가 새로 닿는 데만 본다
  * - 가장 가까워지는 틈도 때를 나눠 보지 않고, 움직이는 동안 가장 가까울 수 있는 거리로 짝을 가려 찾는다. 처음 자리보다 가까워지는 짝만 센다
  *
- * 하는 일의 양: 움직이는 삼각형마다 상대의 나무를 한 번 내려간다. 닿을 수 있는 둘레의 삼각형만 나눈다. 길이는 mm, 각은 라디안
+ * - 600차: 두 조각이 가까울 수 있는 때는 재어 보기 전에 식으로 좁히고(movenear.ts), 가장 가까운 틈은 더 가까울 수 있는 짝부터 본다. 답은 그대로다
+ *
+ * 하는 일의 양: 움직이는 삼각형마다 상대의 나무를 한 번 내려간다. 닿을 수 있는 둘레의 삼각형만 나눈다. 틈은 답의 둘레에 있는 마디만 펼친다. 길이는 mm, 각은 라디안
  */
 import { closestPtTri } from 'opencad-viewer3d/closest';
 import { weldExact } from '../analysis';
@@ -18,6 +20,7 @@ import { cross, dot, len, normalize, scale, sub, type V3 } from '../math';
 import { offQuadric, type Quadric } from '../quadric';
 import { findInterference, type InterferenceMesh } from './interference';
 import { poseMatrix } from './moveask';
+import { ballFlat, between, type Flat, flatten, nearing, span, spot, TURN, wideOf, windows } from './movenear';
 import { type Body, bodyOf, type WallShape } from './wallbody';
 
 export interface MotionShape extends WallShape {
@@ -72,15 +75,15 @@ export interface MotionAnswer {
   touch: [number, number][];
 }
 
-const TURN = 2 * Math.PI;
 /** 이보다 얕게 겹치는 것은 맞닿아 미끄러지는 것이다(mm). 큰 조립에서는 좌표의 반올림만큼 */
 export const TOL = 1.2e-3;
 /** 둥근 면을 이만큼까지 다가가 본다(TOL의 몫) */
 const FINE = 1 / 6;
 /** 맞닿은 것으로 볼 틈(mm) */
 const TOUCH = 0.01;
-/** 가장 가까운 틈을 이만큼(또는 틈의 1/200)까지 좁힌다. 그때 둥근 면은 ROUND까지 다가가 본다(mm) */
+/** 가장 가까운 틈을 이만큼(또는 틈의 SHARE)까지 좁힌다. 그때 둥근 면은 ROUND까지 다가가 본다(mm) */
 const NEAR = 5e-3;
+const SHARE = 1e-3;
 const ROUND = 1e-3;
 /** 삼각형의 가운데가 곡면에서 벌어진 것은 변의 가운데가 벌어진 것의 이만큼까지(공 위의 정삼각형이 4/3) */
 const BULGE = 1.4;
@@ -108,8 +111,8 @@ const speed = (turn: boolean, p: V3): V3 => (turn ? [-p[1], p[0], 0] : [0, 0, 1]
 /** 삼각형(또는 그것을 나눈 조각) 하나 */
 interface Piece {
   p: [V3, V3, V3];
-  /** 줄일 방향: TOL 1에서의 몫(u)과 식이 없는 면의 현만큼(w — 없으면 null) */
-  u: [V3, V3, V3];
+  /** 줄일 방향: TOL 1에서의 몫(u — 틈만 재는 조각에는 없다)과 식이 없는 면의 현만큼(w — 없으면 null) */
+  u: [V3, V3, V3] | null;
   w: [V3, V3, V3] | null;
   f: number;
   /** 변마다 건너편 면(같은 곡면이나 나눈 금이면 −1, 건너편이 없으면 −2) */
@@ -123,12 +126,11 @@ interface Piece {
   /** 앞을 보는 데가 있는지 · 뒤를 보는 데가 있는지 */
   front: boolean;
   back: boolean;
-  /** 줄인 만큼 벗어날 수 있는 거리 */
-  pad: number;
   /** (u, v, w)의 상자 */
   box: Float64Array;
-  /** 나누지 않은 자리의 xyz 상자(틈을 잴 때) */
-  xyz: Float64Array | null;
+  /** 거리를 재는 수와, 줄인 자리의 것(어느 TOL로 줄였는지) */
+  flat: Flat | null;
+  thin: { tol: number; flat: Flat } | null;
   kids: [Piece, Piece] | null;
 }
 class Part {
@@ -142,10 +144,12 @@ class Part {
   readonly nt: number;
   /** 축에서 가장 먼 꼭짓점까지 */
   readonly reach: number;
-  private readonly pieces = new Map<number, Piece>();
+  /** 닿는 때를 찾는 조각과 틈을 재는 조각. 틈을 재는 데에는 줄일 방향이 들지 않는다 */
+  private readonly pieces = [new Map<number, Piece>(), new Map<number, Piece>()] as const;
+  private weld: Int32Array | Uint32Array | null = null;
   private nb: Int32Array | null = null;
   private D: { u: Float64Array; w: Float64Array | null } | null = null;
-  readonly wood = new Map<string, Tree>();
+  private readonly wood: { front?: Tree; back?: Tree; all?: Tree } = {};
 
   constructor(readonly b: Body, E: readonly [V3, V3, V3], o: V3, private readonly turn: boolean, private readonly tol: number) {
     const go = (x: number, y: number, z: number): V3 => [E[0][0] * x + E[0][1] * y + E[0][2] * z, E[1][0] * x + E[1][1] * y + E[1][2] * z, E[2][0] * x + E[2][1] * y + E[2][2] * z];
@@ -191,11 +195,11 @@ class Part {
     return (q.kind === 'cone' || q.kind === 'torus') && len(cross(sub(p, q.o), q.a)) < this.tol / 8;
   }
 
-  /** 변마다 건너편 삼각형의 면(같은 곡면이면 −1)과, 꼭짓점마다 줄일 방향 */
-  private around(): { nb: Int32Array; D: { u: Float64Array; w: Float64Array | null } } {
-    if (this.nb) return { nb: this.nb, D: this.D! };
-    const { b, nt, N } = this;
-    const weld = weldExact(Float32Array.from(b.X));
+  /** 변마다 건너편 삼각형의 면(같은 곡면이면 −1) */
+  private beside(): Int32Array {
+    if (this.nb) return this.nb;
+    const { b, nt } = this;
+    const weld = (this.weld = weldExact(Float32Array.from(b.X)));
     const nv = weld.length;
     const nb = new Int32Array(nt * 3).fill(-2);
     const seen = new Map<number, number>();
@@ -211,6 +215,15 @@ class Part {
         const [f, g] = [b.F[t]!, b.F[(was / 3) | 0]!];
         [nb[t * 3 + i], nb[was]] = b.same[f] === b.same[g] ? [-1, -1] : [g, f];
       }
+    return (this.nb = nb);
+  }
+  /** 꼭짓점마다 줄일 방향 */
+  private inward(): { u: Float64Array; w: Float64Array | null } {
+    if (this.D) return this.D;
+    this.beside();
+    const { b, nt, N } = this;
+    const weld = this.weld!;
+    const nv = weld.length;
     // 꼭짓점마다 둘레의 면이 모두 1만큼(식이 없는 면은 현만큼 더) 들어가는 옮김: n·d = −1을 가장 잘 맞추는 d
     const list: { n: V3; by: number }[][] = Array.from({ length: nv }, () => []);
     let rough = false;
@@ -253,21 +266,22 @@ class Part {
       u.set(m[0]!, v * 3);
       if (m[1]) w!.set(m[1], v * 3);
     }
-    [this.nb, this.D] = [nb, { u, w }];
-    return { nb, D: this.D };
+    return (this.D = { u, w });
   }
 
-  /** 삼각형 t의 조각(처음 쓸 때 만든다). 넓이가 없으면 null */
-  piece(t: number): Piece | null {
-    const was = this.pieces.get(t);
+  /** 삼각형 t의 조각(처음 쓸 때 만든다). 넓이가 없으면 null. thin이면 줄일 방향까지 */
+  piece(t: number, thin: boolean): Piece | null {
+    const memo = this.pieces[thin ? 0 : 1];
+    const was = memo.get(t);
     if (was) return was;
     const { b, N } = this;
     if (!(b.A[t]! > 0)) return null;
-    const { nb, D } = this.around();
+    const nb = this.beside();
+    const D = thin ? this.inward() : null;
     const ids = [b.I[t * 3]!, b.I[t * 3 + 1]!, b.I[t * 3 + 2]!];
     const of = (a: Float64Array): [V3, V3, V3] => ids.map((v): V3 => [a[v * 3]!, a[v * 3 + 1]!, a[v * 3 + 2]!]) as [V3, V3, V3];
-    const x = this.make(of(this.P), of(D.u), D.w ? of(D.w) : null, b.F[t]!, [nb[t * 3]!, nb[t * 3 + 1]!, nb[t * 3 + 2]!], [N[t * 3]!, N[t * 3 + 1]!, N[t * 3 + 2]!]);
-    this.pieces.set(t, x);
+    const x = this.make(of(this.P), D && of(D.u), D?.w ? of(D.w) : null, b.F[t]!, [nb[t * 3]!, nb[t * 3 + 1]!, nb[t * 3 + 2]!], [N[t * 3]!, N[t * 3 + 1]!, N[t * 3 + 2]!]);
+    memo.set(t, x);
     return x;
   }
   /** 두 점 사이 변의 가운데를 제 면(테두리면 두 면이 만나는 곡선)에 붙인다. 붙일 것이 없으면 null. n은 그 삼각형의 법선 */
@@ -295,7 +309,7 @@ class Part {
     }
     return m;
   }
-  private make(p: [V3, V3, V3], u: [V3, V3, V3], w: [V3, V3, V3] | null, f: number, e: [number, number, number], flat: V3): Piece {
+  private make(p: [V3, V3, V3], u: [V3, V3, V3] | null, w: [V3, V3, V3] | null, f: number, e: [number, number, number], flat: V3): Piece {
     const long = [0, 1, 2].map((i) => len(sub(p[(i + 1) % 3]!, p[i]!)));
     const raw = cross(sub(p[1], p[0]), sub(p[2], p[0]));
     const l = len(raw);
@@ -323,6 +337,7 @@ class Part {
     const longest = long.indexOf(long.reduce((m, v) => Math.max(m, v), 0));
     if (this.q[f]?.kind === 'torus' && long[cut]! < 0.9 * long[longest]! && (off[longest]! > (this.tol * FINE) / 10 || l < 0.1 * long[longest]! ** 2)) cut = longest;
     const n = this.free[f] || curved(this.q[f]) ? own : flat;
+    if (!u) return { p, u, w, f, e, mid, dev, cut, n, front: true, back: true, box: NO_BOX, flat: null, thin: null, kids: null };
     // 삼각형이 움직이는 쪽을 보는지. 곡면의 법선은 꼭짓점 셋에서 벗어난 만큼까지, 자리는 벌어진 만큼까지 삼각형과 다를 수 있다
     let [most, least, turn, fast] = [-Infinity, Infinity, 0, 0];
     for (const x of p) {
@@ -336,18 +351,18 @@ class Part {
     if (this.free[f]) turn = 0;
     const slack = turn * fast + (this.turn ? 2 * dev : 0);
     const pad = this.tol * Math.max(len(u[0]), len(u[1]), len(u[2])) + (w ? Math.max(len(w[0]), len(w[1]), len(w[2])) : 0);
-    return { p, u, w, f, e, mid, dev, cut, n, pad, front: most + slack > 1e-9 * fast, back: least - slack < -1e-9 * fast, box: this.turn ? around(p, 2 * dev + pad) : flatBox(p, 2 * dev + pad), xyz: null, kids: null };
+    return { p, u, w, f, e, mid, dev, cut, n, front: most + slack > 1e-9 * fast, back: least - slack < -1e-9 * fast, box: this.turn ? around(p, 2 * dev + pad) : flatBox(p, 2 * dev + pad), flat: null, thin: null, kids: null };
   }
   /** 가장 많이 벗어난 변에서 둘로 */
   halves(x: Piece): [Piece, Piece] {
     if (x.kids) return x.kids;
     const [i, j, k] = [x.cut, (x.cut + 1) % 3, (x.cut + 2) % 3];
     const m = x.mid[i] ?? half(x.p[i]!, x.p[j]!);
-    const um = half(x.u[i]!, x.u[j]!);
+    const um = x.u && half(x.u[i]!, x.u[j]!);
     const wm = x.w && half(x.w[i]!, x.w[j]!);
     const one = (a: number, first: boolean): Piece => {
       const put = (l: [V3, V3, V3], c: V3): [V3, V3, V3] => (first ? [l[a]!, c, l[k]!] : [c, l[a]!, l[k]!]);
-      return this.make(put(x.p, m), put(x.u, um), x.w && put(x.w, wm!), x.f, first ? [x.e[i]!, -1, x.e[k]!] : [x.e[i]!, x.e[j]!, -1], x.n);
+      return this.make(put(x.p, m), x.u && put(x.u, um!), x.w && put(x.w, wm!), x.f, first ? [x.e[i]!, -1, x.e[k]!] : [x.e[i]!, x.e[j]!, -1], x.n);
     };
     return (x.kids = [one(i, true), one(j, false)]);
   }
@@ -361,7 +376,7 @@ class Part {
     const { b } = this;
     if (!this.rims) {
       this.rims = new Map();
-      const { nb } = this.around();
+      const nb = this.beside();
       for (let t = 0; t < this.nt; t++)
         for (let i = 0; i < 3; i++) {
           const g = nb[t * 3 + i]!;
@@ -400,18 +415,39 @@ class Part {
     const up = dot(w, n);
     return best < 1.5 * b.sag[f]! + ROUND && len([w[0] - n[0] * up, w[1] - n[1] * up, w[2] - n[2] * up]) < ROUND;
   }
-  /** 고른 삼각형들의 나무(name마다 하나) */
-  tree(name: string, pick: (x: Piece) => boolean, box: (x: Piece) => Float64Array): Tree {
-    let t = this.wood.get(name);
-    if (!t) {
-      const list: Piece[] = [];
-      for (let i = 0; i < this.nt; i++) {
-        const x = this.piece(i);
-        if (x && pick(x)) list.push(x);
-      }
-      this.wood.set(name, (t = new Tree(list, box)));
+  /** 움직이는 쪽을 보는(front) · 등진(back) 조각들의 나무. 움직여도 제자리인 면은 뺀다 */
+  facing(name: 'front' | 'back'): Tree {
+    const had = this.wood[name];
+    if (had) return had;
+    const list: Piece[] = [];
+    for (let t = 0; t < this.nt; t++) {
+      if (this.still[this.b.F[t]!]) continue;
+      const x = this.piece(t, true);
+      if (x?.[name]) list.push(x);
     }
-    return t;
+    const boxes = new Float64Array(list.length * 6);
+    list.forEach((x, i) => boxes.set(x.box, i * 6));
+    return (this.wood[name] = new Tree(boxes, (i) => list[i]!, true));
+  }
+  /** 모든 삼각형의 나무(xyz의 상자). 조각은 볼 때 만든다: 틈은 대개 삼각형 수만 개 가운데 몇 백 개에서 난다 */
+  whole(): Tree {
+    if (this.wood.all) return this.wood.all;
+    const { b, P } = this;
+    const nb = this.beside();
+    const ids: number[] = [];
+    for (let t = 0; t < this.nt; t++) if (b.A[t]! > 0) ids.push(t);
+    const boxes = new Float64Array(ids.length * 6);
+    ids.forEach((t, i) => {
+      // 테두리는 두 면이 만나는 곡선이라 면의 현보다 더 벌어지기도 한다: 그런 것만 미리 잰다
+      const rim = [0, 1, 2].some((k) => nb[t * 3 + k]! >= 0 && (curved(this.q[b.F[t]!]) || curved(this.q[nb[t * 3 + k]!])));
+      const pad = 2 * (rim ? this.piece(t, false)!.dev : curved(this.q[b.F[t]!]) ? b.sag[b.F[t]!]! : 0);
+      const [p, q, r] = [b.I[t * 3]! * 3, b.I[t * 3 + 1]! * 3, b.I[t * 3 + 2]! * 3];
+      for (let c = 0; c < 3; c++) {
+        boxes[i * 6 + c * 2] = Math.min(P[p + c]!, P[q + c]!, P[r + c]!) - pad;
+        boxes[i * 6 + c * 2 + 1] = Math.max(P[p + c]!, P[q + c]!, P[r + c]!) + pad;
+      }
+    });
+    return (this.wood.all = new Tree(boxes, (i) => this.piece(ids[i]!, false)!, false));
   }
 }
 const half = (p: V3, q: V3): V3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
@@ -455,57 +491,90 @@ function around(p: readonly V3[], pad: number): Float64Array {
   }
   return Float64Array.of(Math.max(0, near - pad), far + pad, Math.min(...z) - pad, Math.max(...z) + pad, lo, hi);
 }
-function xyzOf(x: Piece): Float64Array {
-  return (x.xyz ??= flatBox(x.p, 2 * x.dev));
-}
+const flatOf = (x: Piece): Flat => (x.flat ??= flatten(x.p));
+const NO_BOX = new Float64Array(6);
 
+/** order의 lo ~ hi를 mid 앞은 key가 작은 것, 뒤는 큰 것으로 가른다(차례는 맞추지 않는다) */
+function part(order: Int32Array, key: Float64Array, lo: number, hi: number, mid: number): void {
+  let [a, b] = [lo, hi - 1];
+  while (a < b) {
+    const pivot = key[order[(a + b) >> 1]!]!;
+    let [i, j] = [a, b];
+    while (i <= j) {
+      while (key[order[i]!]! < pivot) i++;
+      while (key[order[j]!]! > pivot) j--;
+      if (i > j) break;
+      const t = order[i]!;
+      order[i++] = order[j]!;
+      order[j--] = t;
+    }
+    if (mid <= j) b = j;
+    else if (mid >= i) a = i;
+    else return;
+  }
+}
 /** 조각들의 상자 나무(상자는 [최소, 최대]씩 셋) */
 class Tree {
   readonly box: Float64Array;
   readonly kid: Int32Array;
   readonly count: number;
-  constructor(readonly list: Piece[], of: (x: Piece) => Float64Array) {
-    const n = (this.count = list.length);
+  /** 줄 세운 차례 */
+  private readonly order: Int32Array;
+  /** all은 조각마다의 상자, get은 그 조각. sorted면 반으로 가를 때 차례까지 맞춘다(먼저 본 것이 답이 되는 꼭 같은 때에 늘 같은 면을 말하게) */
+  constructor(all: Float64Array, private readonly get: (i: number) => Piece, sorted: boolean) {
+    const n = (this.count = all.length / 6);
     this.box = new Float64Array(Math.max(1, 2 * n) * 6);
     this.kid = new Int32Array(Math.max(1, 2 * n) * 2);
+    // 번호만 줄 세운다: 삼각형 수만 개인 고리에서는 나무를 짓는 데에 셈의 반이 들었다
+    const order = (this.order = Int32Array.from({ length: n }, (_, i) => i));
+    const key = new Float64Array(n);
     let used = 1;
     const build = (i: number, lo: number, hi: number): void => {
       const o = i * 6;
-      for (let c = 0; c < 3; c++) [this.box[o + c * 2], this.box[o + c * 2 + 1]] = [Infinity, -Infinity];
-      for (let j = lo; j < hi; j++) {
-        const b = of(list[j]!);
-        for (let c = 0; c < 3; c++) {
-          this.box[o + c * 2] = Math.min(this.box[o + c * 2]!, b[c * 2]!);
-          this.box[o + c * 2 + 1] = Math.max(this.box[o + c * 2 + 1]!, b[c * 2 + 1]!);
+      // 가운데들이 가장 넓게 퍼진 쪽으로(각은 반지름만큼의 길이로)
+      let [axis, wide] = [0, -1];
+      for (let c = 0; c < 6; c += 2) {
+        let [least, most, a, z] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let j = lo; j < hi; j++) {
+          const at = order[j]! * 6 + c;
+          const p = all[at]!;
+          const q = all[at + 1]!;
+          if (p < least) least = p;
+          if (q > most) most = q;
+          if (p + q < a) a = p + q;
+          if (p + q > z) z = p + q;
         }
+        this.box[o + c] = least;
+        this.box[o + c + 1] = most;
+        if (z - a > wide) [axis, wide] = [c, z - a];
       }
       if (hi - lo <= 2) {
         [this.kid[i * 2], this.kid[i * 2 + 1]] = [~lo, hi];
         return;
       }
-      // 가운데들이 가장 넓게 퍼진 쪽으로(각은 반지름만큼의 길이로)
-      let [axis, wide] = [0, -1];
-      for (let c = 0; c < 3; c++) {
-        let [a, z] = [Infinity, -Infinity];
-        for (let j = lo; j < hi; j++) {
-          const b = of(list[j]!);
-          const m = b[c * 2]! + b[c * 2 + 1]!;
-          a = Math.min(a, m);
-          z = Math.max(z, m);
-        }
-        const w = z - a;
-        if (w > wide) [axis, wide] = [c, w];
-      }
-      const part = list.slice(lo, hi).sort((p, q) => of(p)[axis * 2]! + of(p)[axis * 2 + 1]! - of(q)[axis * 2]! - of(q)[axis * 2 + 1]!);
-      part.forEach((x, j) => (list[lo + j] = x));
+      for (let j = lo; j < hi; j++) key[order[j]!] = all[order[j]! * 6 + axis]! + all[order[j]! * 6 + axis + 1]!;
+      const mid = (lo + hi) >> 1;
+      if (sorted) order.subarray(lo, hi).sort((p, q) => key[p]! - key[q]!);
+      else part(order, key, lo, hi, mid);
       const k = used;
       used += 2;
       [this.kid[i * 2], this.kid[i * 2 + 1]] = [k, 0];
-      const mid = (lo + hi) >> 1;
       build(k, lo, mid);
       build(k + 1, mid, hi);
     };
     if (n) build(0, 0, n);
+  }
+  /** 줄 세운 차례로 i번째 조각 */
+  at(i: number): Piece {
+    return this.get(this.order[i]!);
+  }
+  private readonly around: (Flat | undefined)[] = [];
+  /** 마디 i를 두른 공(xyz의 나무에서만. 처음 쓸 때 만든다) */
+  ball(i: number): Flat {
+    const b = this.box;
+    const o = i * 6;
+    const [x, y, z] = [b[o + 1]! - b[o]!, b[o + 3]! - b[o + 2]!, b[o + 5]! - b[o + 4]!];
+    return (this.around[i] ??= ballFlat(b[o]! + x / 2, b[o + 2]! + y / 2, b[o + 4]! + z / 2, Math.hypot(x, y, z) / 2));
   }
 }
 
@@ -550,9 +619,12 @@ function blend(p: readonly V3[], n: V3, x: V3, l: readonly V3[]): V3 {
 }
 /** 줄인 꼭짓점들과 줄인 만큼 */
 const shrunk = (x: Piece, tol: number): { p: V3[]; d: V3[] } => {
-  const d = x.u.map((u, i): V3 => (x.w ? [u[0] * tol + x.w[i]![0], u[1] * tol + x.w[i]![1], u[2] * tol + x.w[i]![2]] : [u[0] * tol, u[1] * tol, u[2] * tol]));
+  const d = x.u!.map((u, i): V3 => (x.w ? [u[0] * tol + x.w[i]![0], u[1] * tol + x.w[i]![1], u[2] * tol + x.w[i]![2]] : [u[0] * tol, u[1] * tol, u[2] * tol]));
   return { p: x.p.map((p, i): V3 => [p[0] + d[i]![0], p[1] + d[i]![1], p[2] + d[i]![2]]), d };
 };
+
+/** 줄인 조각의 셈에 쓰는 수. 가만히 있는 쪽(tol 0)은 식이 없는 면의 현만큼만 줄인다 */
+const thinOf = (x: Piece, tol: number): Flat => (x.thin?.tol === tol ? x.thin.flat : (x.thin = { tol, flat: tol || x.w ? flatten(shrunk(x, tol).p) : flatOf(x) }).flat);
 
 /** 움직이는 조각 a가 b에 처음 닿는 때(best보다 이를 때만) */
 function meet(A: Part, B: Part, a: Piece, b: Piece, turn: boolean, tol: number, best: number, floor: number): Contact | null {
@@ -680,8 +752,8 @@ function firstMeet(A: Part, B: Part, turn: boolean, tol: number, top: number, fl
       if (c) [out, best] = [c, c.s];
       return;
     }
-    // 굽은 조각은 벌어진 만큼 더 다가온다. 그래도 닿을 수 없으면 나누지 않는다
-    if (!comes(turn, a, b, best, BULGE * (a.dev + b.dev) + a.pad + b.pad)) return;
+    // 닿는 것은 줄인 조각끼리다. 굽은 조각은 거기서 벌어진 만큼 더 다가온다. 그래도 닿을 수 없으면 나누지 않는다
+    if (!comes(turn, a, b, tol, floor, best, BULGE * (a.dev + b.dev) + 1e-7)) return;
     if (x >= y) {
       const [p, q] = A.halves(a);
       const first = soonest(turn, p.box, 0, b.box, 0) <= soonest(turn, q.box, 0, b.box, 0);
@@ -694,9 +766,9 @@ function firstMeet(A: Part, B: Part, turn: boolean, tol: number, top: number, fl
       pair(a, first ? q : p);
     }
   };
-  const [ta, tb] = [A.tree('front', (x) => x.front && !A.still[x.f], (x) => x.box), B.tree('back', (x) => x.back && !B.still[x.f], (x) => x.box)];
+  const [ta, tb] = [A.facing('front'), B.facing('back')];
   if (!ta.count || !tb.count) return null;
-  const lead = ta.list.map((x) => ({ x, s: soonest(turn, x.box, 0, tb.box, 0) })).filter((x) => x.s < best).sort((p, q) => p.s - q.s);
+  const lead = Array.from({ length: ta.count }, (_, i) => ta.at(i)).map((x) => ({ x, s: soonest(turn, x.box, 0, tb.box, 0) })).filter((x) => x.s < best).sort((p, q) => p.s - q.s);
   const stack: number[] = [];
   for (const { x, s } of lead) {
     if (s >= best) break;
@@ -706,7 +778,7 @@ function firstMeet(A: Part, B: Part, turn: boolean, tol: number, top: number, fl
       if (!(t < best)) continue;
       const k = tb.kid[i * 2]!;
       if (k < 0) {
-        for (let j = ~k; j < tb.kid[i * 2 + 1]!; j++) pair(x, tb.list[j]!);
+        for (let j = ~k; j < tb.kid[i * 2 + 1]!; j++) pair(x, tb.at(j));
         continue;
       }
       const [p, q] = [soonest(turn, x.box, 0, tb.box, k * 6), soonest(turn, x.box, 0, tb.box, k * 6 + 6)];
@@ -724,55 +796,27 @@ function firstMeet(A: Part, B: Part, turn: boolean, tol: number, top: number, fl
 
 // ───────────────────────── 틈 ─────────────────────────
 
-/** 변 p-q가 삼각형 t를 꿰뚫는 점(없으면 null) */
-function pierce(p: V3, q: V3, t: readonly [V3, V3, V3], n: V3): V3 | null {
-  const [a, b] = [dot(n, sub(p, t[0])), dot(n, sub(q, t[0]))];
-  if (!(a * b < 0)) return null;
-  const x = nearest(p, q, [0, 1, 2].map((c) => p[c]! + ((q[c]! - p[c]!) * a) / (a - b)) as V3);
-  return holds(t, n, x) ? x : null;
-}
-/** s만큼 움직인 a와 b의 가장 가까운 두 점. 서로 꿰뚫었으면 거리는 0이다: 귀와 변끼리만 재면 깊이 겹친 두 조각이 멀리 떨어진 것으로 보인다 */
-function between(turn: boolean, a: Piece, b: Piece, s: number): { d: number; p: V3; q: V3 } {
-  const p = [moved(turn, a.p[0], s), moved(turn, a.p[1], s), moved(turn, a.p[2], s)] as const;
-  const q = b.p;
-  let got: { d: number; p: V3; q: V3 } = { d: Infinity, p: p[0], q: q[0] };
-  const take = (v: V3, w: V3): void => {
-    const d = Math.hypot(v[0] - w[0], v[1] - w[1], v[2] - w[2]);
-    if (d < got.d) got = { d, p: v, q: w };
-  };
-  for (let i = 0; i < 3; i++) {
-    take(p[i]!, closestPtTri(p[i]!, q[0], q[1], q[2]));
-    take(closestPtTri(q[i]!, p[0], p[1], p[2]), q[i]!);
-    for (let j = 0; j < 3; j++) take(...segments(p[i]!, p[i === 2 ? 0 : i + 1]!, q[j]!, q[j === 2 ? 0 : j + 1]!));
-  }
-  // 한 평면의 한쪽에만 있으면 꿰뚫지 않는다
-  const side = p.map((v) => dot(b.n, sub(v, q[0])));
-  if (!(got.d > 0) || side.every((v) => v > 0) || side.every((v) => v < 0)) return got;
-  const n = turn ? spin(a.n, s) : a.n;
-  for (let i = 0; i < 3; i++) {
-    const x = pierce(p[i]!, p[i === 2 ? 0 : i + 1]!, q, b.n) ?? pierce(q[i]!, q[i === 2 ? 0 : i + 1]!, p, n);
-    if (x) return { d: 0, p: x, q: x };
-  }
-  return got;
-}
+/** 마지막으로 잰 가장 가까운 두 점 */
+const last = (): { p: V3; q: V3 } => ({ p: [spot[0]!, spot[1]!, spot[2]!], q: [spot[3]!, spot[4]!, spot[5]!] });
 /**
- * 0 ~ end를 움직이는 동안 두 조각이 aim()보다 가까울 수 있는 때를 훑는다(room보다 멀면 보지 않는다). see가 참을 내면 그치고 참. 끝까지 보면 거짓이고, 그때 더 가까운 때는 없다.
- * 밀기는 거리가 볼록해 두 접선이 만나는 데로, 돌리기는 한 번 볼 때마다 그 둘레에서 더 가까울 수 없는 각을 덜어 내며 좁힌다
+ * from ~ end를 움직이는 동안 두 조각이 aim()보다 가까울 수 있는 때를 훑는다(room보다 멀면 보지 않는다). see가 참을 내면 그치고 참. 끝까지 보면 거짓이고, 그때 더 가까운 때는 없다.
+ * 가까울 수 있는 때를 식으로 먼저 좁힌다. 밀기는 거리가 볼록해 두 접선이 만나는 데로, 돌리기는 한 번 볼 때마다 그 둘레에서 더 가까울 수 없는 각을 덜어 내며 좁힌다
  */
-function scan(turn: boolean, a: Piece, b: Piece, end: number, room: number, aim: () => number, see: (g: { d: number; p: V3; q: V3 }, s: number) => boolean): boolean {
+function scan(turn: boolean, a: Flat, b: Flat, from: number, end: number, room: number, aim: () => number, see: (d: number, s: number) => boolean): boolean {
+  const n = windows(turn, a, b, from, end, room);
+  if (!n) return false;
   if (!turn) {
-    const more = Math.min(room, 1e9);
-    let [lo, hi] = [Math.max(0, b.box[4]! - a.box[5]! - more), Math.min(end, b.box[5]! - a.box[4]! + more)];
+    let [lo, hi] = [span[0]!, span[1]!];
     // 두 끝에서 그은 접선(거리와 기울기)보다 아래로는 내려가지 않는다
     let [left, right]: ([number, number] | null)[] = [null, null];
     let s = (lo + hi) / 2;
     for (let i = 0; i < 60 && lo <= hi; i++) {
-      const g = between(turn, a, b, s);
-      if (see(g, s)) return true;
-      const rise = g.p[2] - g.q[2];
-      if (Math.abs(rise) < 1e-9 || !(g.d > 0)) break;
-      if (rise > 0) [hi, right] = [s, [g.d, rise / g.d]];
-      else [lo, left] = [s, [g.d, rise / g.d]];
+      const d = between(turn, a, b, s);
+      const rise = spot[2]! - spot[5]!;
+      if (see(d, s)) return true;
+      if (Math.abs(rise) < 1e-9 || !(d > 0)) break;
+      if (rise > 0) [hi, right] = [s, [d, rise / d]];
+      else [lo, left] = [s, [d, rise / d]];
       if (hi - lo < 1e-7) break;
       let low = -Infinity;
       if (left && right) {
@@ -787,121 +831,183 @@ function scan(turn: boolean, a: Piece, b: Piece, end: number, room: number, aim:
     }
     return false;
   }
-  const fast = Math.max(...a.p.map((v) => Math.hypot(v[0], v[1])));
-  const more = room < b.box[0]! ? Math.asin(room / b.box[0]!) : Math.PI;
-  const [w0, w1] = [b.box[4]! - a.box[5]! - more, b.box[5]! - a.box[4]! + more];
-  const spans = w1 - w0 >= TURN ? [[0, end]] : [-2, -1, 0, 1, 2].map((k) => [Math.max(0, w0 + k * TURN), Math.min(end, w1 + k * TURN)]).filter(([p, q]) => q! > p!);
+  const fast = Math.max(Math.hypot(a[0]!, a[1]!), Math.hypot(a[3]!, a[4]!), Math.hypot(a[6]!, a[7]!));
   // 가장 가까운 두 점을 잇는 쪽(u)으로 두 조각은 d만큼 갈라져 있다. t만큼 돌면 그 쪽으로 적어도 (꼭짓점들의 빠르기 가운데 가장 작은 것) × t − r·t²/2 만큼 움직인다
-  const list = spans as [number, number][];
+  const list: number[] = Array.from(span.subarray(0, n * 2));
   while (list.length) {
-    const [p, q] = list.pop()!;
+    const [q, p] = [list.pop()!, list.pop()!];
     const s = (p + q) / 2;
-    const g = between(turn, a, b, s);
-    if (see(g, s)) return true;
+    const d = between(turn, a, b, s);
+    const [ux, uy] = [(spot[0]! - spot[3]!) / d, (spot[1]! - spot[4]!) / d];
+    if (see(d, s)) return true;
     // 닿았으면 더 가까운 때는 없다
-    if (!(g.d > 0)) return false;
-    const room0 = g.d - aim();
+    if (!(d > 0)) return false;
+    const room0 = d - aim();
     if (!(room0 > 0)) {
-      if (q - p > 1e-9) list.push([p, s], [s, q]);
+      if (q - p > 1e-9) list.push(p, s, s, q);
       continue;
     }
-    const u = scale(sub(g.p, g.q), 1 / g.d);
+    const [c, k] = [Math.cos(s), Math.sin(s)];
     let [least, most] = [Infinity, -Infinity];
-    for (const x of a.p) {
-      const v = dot(u, speed(turn, moved(turn, x, s)));
+    for (let i = 0; i < 9; i += 3) {
+      const v = uy * (c * a[i]! - k * a[i + 1]!) - ux * (k * a[i]! + c * a[i + 1]!);
       least = Math.min(least, v);
       most = Math.max(most, v);
     }
     const free = (v: number): number => (v + Math.sqrt(v * v + 2 * fast * room0)) / fast;
     const [back, on] = [s - free(-most), s + free(least)];
-    if (back > p + 1e-9) list.push([p, back]);
-    if (on < q - 1e-9) list.push([on, q]);
+    if (back > p + 1e-9) list.push(p, back);
+    if (on < q - 1e-9) list.push(on, q);
   }
   return false;
 }
-/** 0 ~ end를 움직이는 동안 두 조각이 aim보다 가까워질 수 있는지. 몇 번 보아 가리지 못하면(aim과 거의 같은 틈으로 스친다) 그럴 수 있다고 한다: 더 나눠 보는 쪽이 싸다 */
-const comes = (turn: boolean, a: Piece, b: Piece, end: number, aim: number): boolean => {
+/** from ~ end를 움직이는 동안 줄인 두 조각이 aim보다 가까워질 수 있는지. 몇 번 보아 가리지 못하면(aim과 거의 같은 틈으로 스친다) 그럴 수 있다고 한다: 더 나눠 보는 쪽이 싸다 */
+const comes = (turn: boolean, a: Piece, b: Piece, tol: number, from: number, end: number, aim: number): boolean => {
   let looks = 12;
-  return aim > 0 && scan(turn, a, b, end, aim, () => aim, (g) => g.d < aim || !--looks);
+  return scan(turn, thinOf(a, tol), thinOf(b, 0), from, end, aim, () => aim, (d) => d < aim || !--looks);
 };
 
-/** 두 선분의 가장 가까운 점들 */
-export function segments(p: V3, q: V3, r: V3, s: V3): [V3, V3] {
-  const [d, e, w] = [sub(q, p), sub(s, r), sub(p, r)];
-  const [a, g, f, c, h] = [dot(d, d), dot(e, e), dot(e, w), dot(d, w), dot(d, e)];
-  const den = a * g - h * h;
-  const clip = (v: number): number => Math.min(1, Math.max(0, v));
-  let u = den > 1e-12 * a * g ? clip((h * f - c * g) / den) : 0;
-  let v = g > 0 ? (h * u + f) / g : 0;
-  if (v < 0 || v > 1) {
-    v = clip(v);
-    u = a > 0 ? clip((h * v - c) / a) : 0;
-  }
-  return [[p[0] + d[0] * u, p[1] + d[1] * u, p[2] + d[2] * u], [r[0] + e[0] * v, r[1] + e[1] * v, r[2] + e[2] * v]];
-}
 interface Close {
   d: number;
   p: V3;
   q: V3;
   a: Piece;
   b: Piece;
+  /** 그때 */
+  s: number;
 }
-/** s만큼 움직인 A와 B 사이의 거리(top보다 가까울 때만). all이면 움직여도 제자리인 면끼리도. any면 top보다 가까운 것을 하나 찾는 대로 끝낸다 */
-function apart(A: Part, B: Part, turn: boolean, s: number, top: number, eps: number, all: boolean, any = false): Close | null {
+/** 아직 보지 않은 짝: 나무의 마디 둘이나 조각 둘, 그리고 그보다 가까울 수 없는 거리 */
+interface Pending {
+  g: number;
+  i: number;
+  j: number;
+  two: readonly [Piece, Piece] | null;
+}
+/** 거리가 작은 것부터 꺼내는 더미 */
+class Heap {
+  private readonly list: Pending[] = [];
+  push(x: Pending): void {
+    const l = this.list;
+    let i = l.push(x) - 1;
+    for (let up = (i - 1) >> 1; i > 0 && l[up]!.g > x.g; up = (i - 1) >> 1) {
+      l[i] = l[up]!;
+      i = up;
+    }
+    l[i] = x;
+  }
+  pop(): Pending | undefined {
+    const l = this.list;
+    const out = l[0];
+    const x = l.pop();
+    if (!x || !l.length) return out;
+    let i = 0;
+    for (let k = 1; k < l.length; k = 2 * i + 1) {
+      if (k + 1 < l.length && l[k + 1]!.g < l[k]!.g) k++;
+      if (l[k]!.g >= x.g) break;
+      l[i] = l[k]!;
+      i = k;
+    }
+    l[i] = x;
+    return out;
+  }
+}
+/**
+ * from ~ end를 움직이는 동안 A와 B가 가장 가까워지는 자리와 때(top보다 가까울 때만). 때를 나눠 보지 않는다. 답보다 near만큼도 가까울 수 없는 것은 보지 않는다.
+ * 둥근 면은 eps까지 다가가 본다. all이면 움직여도 제자리인 면끼리도. any면 top보다 가까운 것을 하나 찾는 대로 끝낸다
+ *
+ * 더 가까울 수 있는 짝부터 꺼내 나눈다: 답보다 멀 수밖에 없는 마디는 펼치지 않는다. 마디와 조각 사이는 두른 공의 가운데에서 그 조각까지의 거리로 본다. 삼각형 수만 개인 고리와 부품만큼 긴 조각 사이에서도 그 둘레만 본다
+ */
+function closest(A: Part, B: Part, turn: boolean, from: number, end: number, top: number, { eps, near, all = false, any = false }: { eps: (best: number) => number; near: (best: number) => number; all?: boolean; any?: boolean }): Close | null {
   let best = top;
   let out: Close | null = null;
-  const [c, k] = turn ? [Math.cos(s), Math.sin(s)] : [1, 0];
-  /** 움직인 상자와 상자 사이의 거리 */
-  const gap = (a: Float64Array, i: number, b: Float64Array, j: number): number => {
-    let [x0, x1, y0, y1, z0, z1] = [a[i]!, a[i + 1]!, a[i + 2]!, a[i + 3]!, a[i + 4]!, a[i + 5]!];
-    if (turn) {
-      const [mx, my, hx, hy] = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
-      const [nx, ny] = [c * mx - k * my, k * mx + c * my];
-      const [gx, gy] = [Math.abs(c) * hx + Math.abs(k) * hy, Math.abs(k) * hx + Math.abs(c) * hy];
-      [x0, x1, y0, y1] = [nx - gx, nx + gx, ny - gy, ny + gy];
-    } else {
-      z0 += s;
-      z1 += s;
-    }
-    const dx = Math.max(0, b[j]! - x1, x0 - b[j + 1]!);
-    const dy = Math.max(0, b[j + 2]! - y1, y0 - b[j + 3]!);
-    const dz = Math.max(0, b[j + 4]! - z1, z0 - b[j + 5]!);
-    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  // 나누지 않은 조각으로 잰 거리에 벌어진 만큼을 더한 것보다 참값이 클 수 없다: 끝까지 나눠 보기 전에도 먼 것을 버린다
+  let cap = top;
+  const aim = (): number => Math.min(best < Infinity ? best - near(best) : best, cap);
+  const heap = new Heap();
+  /** 움직이는 동안 두 것 사이의 거리가 이보다 작을 수 없다(room 안으로 오지 않으면 Infinity). seen은 실제로 잰 가장 작은 것 */
+  let seen: { d: number; s: number; p: V3; q: V3 } | null = null;
+  const least = (a: Flat, b: Flat, room: number): number => {
+    let m = Infinity;
+    seen = null;
+    const low = (): number => Math.min(room, m - Math.max(1e-6, 5e-4 * m));
+    scan(turn, a, b, from, end, room, low, (d, s) => {
+      if (d < m) [m, seen] = [d, { d, s, ...last() }];
+      return !(d > 0);
+    });
+    return m < Infinity ? Math.max(0, low()) : m;
   };
-  const pair = (a: Piece, b: Piece): void => {
-    if ((any && out) || !(gap(xyzOf(a), 0, xyzOf(b), 0) < best) || (!all && A.still[a.f] && B.still[b.f])) return;
-    const g = between(turn, a, b, s);
-    const more = BULGE * (a.dev + b.dev);
-    const [x, y] = [a.dev > eps ? a.dev : 0, b.dev > eps ? b.dev : 0];
-    if (!x && !y) {
-      if (g.d < best) [best, out] = [g.d, { ...g, a, b }];
+  const weigh = (a: Piece, b: Piece): void => {
+    if (!all && A.still[a.f] && B.still[b.f]) return;
+    const fine = eps(best);
+    const [p, q] = [flatOf(a), flatOf(b)];
+    if (a.dev <= fine && b.dev <= fine) {
+      scan(turn, p, q, from, end, aim(), aim, (d, s) => {
+        if (d < best) [best, out] = [d, { d, ...last(), a, b, s }];
+        return any && !!out;
+      });
       return;
     }
-    // 벌어진 만큼 더 가까울 수도, 더 멀 수도 있다: 답이 될 수 없으면 나누지 않는다
-    if (g.d - more >= best) return;
-    if (x >= y) for (const h of A.halves(a)) pair(h, b);
-    else for (const h of B.halves(b)) pair(a, h);
+    // 굽은 조각은 벌어진 만큼 더 가까울 수 있다. 그래도 답보다 가까울 수 없으면 나누지 않는다
+    const more = BULGE * (a.dev + b.dev);
+    const g = least(p, q, aim() + more) - more;
+    if (!seen) return;
+    const { d } = seen as { d: number };
+    cap = Math.min(cap, d + more + 1e-6);
+    if (any && d + more < top) out = { ...(seen as Omit<Close, 'a' | 'b'>), a, b };
+    else if (g < aim()) heap.push({ g, i: 0, j: 0, two: [a, b] });
   };
-  const [ta, tb] = [A.tree('xyz', () => true, xyzOf), B.tree('xyz', () => true, xyzOf)];
+  const [ta, tb] = [A.whole(), B.whole()];
   if (!ta.count || !tb.count) return null;
-  const stack: number[] = [0, 0, gap(ta.box, 0, tb.box, 0)];
-  while (stack.length && !(any && out)) {
-    const [g, j, i] = [stack.pop()!, stack.pop()!, stack.pop()!];
-    if (!(g < best)) continue;
-    const [ka, kb] = [ta.kid[i * 2]!, tb.kid[j * 2]!];
-    if (ka < 0 && kb < 0) {
-      for (let x = ~ka; x < ta.kid[i * 2 + 1]!; x++) for (let y = ~kb; y < tb.kid[j * 2 + 1]!; y++) pair(ta.list[x]!, tb.list[y]!);
+  const each = (t: Tree, k: number, go: (x: Piece) => void): void => {
+    for (let n = ~t.kid[k * 2]!; n < t.kid[k * 2 + 1]!; n++) go(t.at(n));
+  };
+  /** 잎 k의 조각들이 상대 마디의 공(ball)에 이보다 가까울 수 없다. 잎이 아니면 -Infinity */
+  const leaf = (t: Tree, k: number, ball: Flat): number => {
+    if (t.kid[k * 2]! >= 0) return -Infinity;
+    let m = Infinity;
+    each(t, k, (x) => {
+      const own = wideOf(ball) + BULGE * x.dev;
+      m = Math.min(m, (t === ta ? least(flatOf(x), ball, aim() + own) : least(ball, flatOf(x), aim() + own)) - own);
+    });
+    return m;
+  };
+  /** 마디 둘이 이보다 가까울 수 없다 */
+  const floor = (i: number, j: number): number => {
+    const [p, q] = [ta.ball(i), tb.ball(j)];
+    const g = nearing(turn, p, q, from, end);
+    if (!(g < aim())) return g;
+    const m = leaf(tb, j, p);
+    return m < aim() ? Math.max(g, m, leaf(ta, i, q)) : m;
+  };
+  heap.push({ g: nearing(turn, ta.ball(0), tb.ball(0), from, end), i: 0, j: 0, two: null });
+  for (let x = heap.pop(); x && x.g < aim() && !(any && out); x = heap.pop()) {
+    const { i, j, two } = x;
+    if (two) {
+      const [a, b] = two;
+      const fine = eps(best);
+      if ((a.dev > fine ? a.dev : 0) >= (b.dev > fine ? b.dev : 0)) for (const h of A.halves(a)) weigh(h, b);
+      else for (const h of B.halves(b)) weigh(a, h);
       continue;
     }
-    // 큰 쪽을 나눈다
-    const size = (b: Float64Array, o: number): number => b[o + 1]! - b[o]! + b[o + 3]! - b[o + 2]! + b[o + 5]! - b[o + 4]!;
-    const left = kb < 0 || (ka >= 0 && size(ta.box, i * 6) >= size(tb.box, j * 6));
-    const two = left ? [[ka, j], [ka + 1, j]] : [[i, kb], [i, kb + 1]];
-    const d = two.map(([x, y]) => gap(ta.box, x! * 6, tb.box, y! * 6));
-    for (const n of d[0]! <= d[1]! ? [1, 0] : [0, 1]) if (d[n]! < best) stack.push(two[n]![0]!, two[n]![1]!, d[n]!);
+    const [ka, kb] = [ta.kid[i * 2]!, tb.kid[j * 2]!];
+    if (ka < 0 && kb < 0) {
+      each(ta, i, (a) => each(tb, j, (b) => weigh(a, b)));
+      continue;
+    }
+    // 두른 공이 큰 쪽을 나눈다
+    const left = kb < 0 || (ka >= 0 && wideOf(ta.ball(i)) >= wideOf(tb.ball(j)));
+    for (const k of [0, 1]) {
+      const [p, q] = left ? [ka + k, j] : [i, kb + k];
+      const g = floor(p, q);
+      if (g < aim()) heap.push({ g, i: p, j: q, two: null });
+    }
   }
   return out;
 }
+/** 움직이는 동안의 틈을 어디까지 좁힐지 */
+const WAY = { near: (best: number): number => Math.max(NEAR, SHARE * best), eps: (best: number): number => (best < Infinity ? Math.max(ROUND, Math.max(NEAR, SHARE * best) / 8) : ROUND) };
+/** s만큼 움직인 자리에서 top보다 가까운 데가 있는지 */
+const isNear = (A: Part, B: Part, turn: boolean, s: number, top: number, eps: number): boolean => !!closest(A, B, turn, s, s, top, { eps: () => eps, near: () => 0, all: true, any: true });
 
 // ───────────────────────── 모두 ─────────────────────────
 
@@ -970,8 +1076,8 @@ export function overlapsAt({ shapes, motion }: MotionAsk, s: number, pairs: read
     return !!met && !met.snug;
   });
 }
-/** 움직여 본다. 길이와 자리는 장면 단위로 돌려준다 */
-export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => void): MotionAnswer {
+/** 움직여 본다. 길이와 자리는 장면 단위로 돌려준다. onHits는 걸리는 데를 모두 찾고 틈을 찾기 전의 답(near가 모두 null) */
+export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => void, onHits?: (answer: MotionAnswer) => void): MotionAnswer {
   const { shapes, moving, mm, motion } = ask;
   const turn = motion.kind === 'turn';
   const unit = turn ? 1 : mm;
@@ -1011,14 +1117,15 @@ export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => 
       if (met && !met.snug) held.push([a, b]);
       else {
         const [A, B] = [partAt(start, E0, a), partAt(start, E0, b)];
-        if (!met && !(A && B && apart(A, B, turn, 0, TOUCH, tol, true, true))) continue;
+        if (!met && !(A && B && isNear(A, B, turn, 0, TOUCH, tol))) continue;
         touch.push([a, b]);
       }
       known.add(a * shapes.length + b);
     }
   const isHeld = new Set(held.map(([a, b]) => a * shapes.length + b));
 
-  const one = (end: number, way: 1 | -1): Swept | null => {
+  /** 한쪽의 걸림과, 부르면 그쪽의 틈까지 찾는 함수 */
+  const one = (end: number, way: 1 | -1): { swept: Swept; gap: () => void } | null => {
     if (!(end > 0)) return null;
     const E = way > 0 ? E0 : frame(scale(motion.a, -1));
     const memo = way > 0 ? start : new Map<number, Part | null>();
@@ -1055,7 +1162,11 @@ export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => 
         if (!known.has(key)) clear.push({ a, b, least });
       }
     hits.sort((p, q) => p.s - q.s);
-    // 가장 가까운 틈
+    const swept: Swept = { hits, near: null };
+    return { swept, gap: () => (swept.near = nearest(clear, memo, E, end, world)) };
+  };
+  /** 가장 가까운 틈 */
+  const nearest = (clear: { a: number; b: number; least: number }[], memo: Map<number, Part | null>, E: readonly [V3, V3, V3], end: number, world: (p: V3) => V3): MotionGap | null => {
     clear.sort((p, q) => p.least - q.least);
     let near: MotionGap | null = null;
     let top = Infinity;
@@ -1064,26 +1175,29 @@ export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => 
       if (least >= top) continue;
       const [A, B] = [partAt(memo, E, a), partAt(memo, E, b)];
       if (!A || !B) continue;
-      const g = closest(A, B, turn, end, top);
+      const g = closest(A, B, turn, 0, end, top, WAY);
       if (!g) continue;
       const { d, p, q, s } = settle(A, B, turn, g, end);
       // 처음 자리보다 다가오지 않는 짝(구멍에 끼운 축 · 멀어지는 것)은 움직여서 생긴 틈이 아니다
-      if (apart(A, B, turn, 0, d + NEAR, ROUND, true, true)) continue;
+      if (between(turn, flatOf(g.a), flatOf(g.b), 0) < d + NEAR || isNear(A, B, turn, 0, d + NEAR, ROUND)) continue;
       top = g.d;
       near = { a, b, d: d > tol ? d / mm : 0, s: s / unit, p: world(p), q: world(q), ...(A.free[g.a.f] || B.free[g.b.f] ? { approx: true } : {}) };
     }
-    return { hits, near };
+    return near;
   };
-  const [up, down] = [one(ends[0]!, 1), one(ends[1]!, -1)];
+  const both = [one(ends[0]!, 1), one(ends[1]!, -1)] as const;
+  const answer: MotionAnswer = { up: both[0]?.swept ?? null, down: both[1]?.swept ?? null, tol: tol / mm, held, touch };
+  onHits?.(answer);
+  for (const x of both) x?.gap();
   onStep?.(total, total);
-  return { up, down, tol: tol / mm, held, touch };
+  return answer;
 }
 
 /**
  * 삼각형으로 찾은 가장 가까운 자리를 다듬는다: 두 점을 두 면의 식 위로 번갈아 옮기고(맞는 식이 없으면 두 조각 그대로), 그 둘레에서 거리가 가장 작은 때를 황금비로 좁힌다.
  * 테두리에서 가까운 것은 건너편 면의 식으로도 본다. 삼각형이 벌어진 만큼보다 많이 바뀌면(그 식의 자리는 면 밖이다) 그 식은 쓰지 않는다
  */
-function settle(A: Part, B: Part, turn: boolean, g: Close & { s: number }, end: number): { d: number; p: V3; q: V3; s: number } {
+function settle(A: Part, B: Part, turn: boolean, g: Close, end: number): { d: number; p: V3; q: V3; s: number } {
   const near = (x: Piece): number[] => [x.f, ...x.e.filter((e) => e >= 0)];
   const pairs = near(g.a).flatMap((fa) => near(g.b).flatMap((fb) => {
     const [a, b] = [A.q[fa], B.q[fb]];
@@ -1091,7 +1205,7 @@ function settle(A: Part, B: Part, turn: boolean, g: Close & { s: number }, end: 
   }));
   let from = moved(turn, g.p, -g.s);
   const at = (s: number, pair: readonly [Quadric, Quadric, number, number] | undefined): { d: number; p: V3; q: V3; s: number } => {
-    if (!pair) return { ...between(turn, g.a, g.b, s), s };
+    if (!pair) return { d: between(turn, flatOf(g.a), flatOf(g.b), s), ...last(), s };
     let p = moved(turn, from, s);
     let q = p;
     for (let i = 0; i < 200; i++) {
@@ -1122,79 +1236,4 @@ function settle(A: Part, B: Part, turn: boolean, g: Close & { s: number }, end: 
     if (!pair || sits(best, pair)) return best;
   }
   return g;
-}
-/**
- * 0 ~ end를 움직이는 동안 가장 가까워지는 자리와 때(top보다 가까울 때만). 때를 나눠 보지 않는다: 두 상자가 그 사이에 가장 가까울 수 있는 거리로 나무를 내려가고,
- * 삼각형 짝마다 가장 가까운 때를 찾는다(밀기는 거리가 볼록해 기울기의 부호로, 돌리기는 거리가 움직인 길이보다 빨리 줄지 않는 것으로 구간을 좁혀). 답보다 NEAR만큼도 가까울 수 없는 것은 보지 않는다
- */
-function closest(A: Part, B: Part, turn: boolean, end: number, top: number): (Close & { s: number }) | null {
-  let best = top;
-  let out: (Close & { s: number }) | null = null;
-  const near = (): number => (best < Infinity ? Math.max(NEAR, 5e-3 * best) : 0);
-  // 나누지 않은 조각으로 잰 거리에 벌어진 만큼을 더한 것보다 참값이 클 수 없다: 끝까지 나눠 보기 전에도 먼 것을 버린다
-  let cap = top;
-  const aim = (): number => Math.min(best - near(), cap);
-  /** 움직이는 동안의 하한(상자는 u · v · w) */
-  const low = (a: Float64Array, i: number, b: Float64Array, j: number): number => {
-    const du = Math.max(0, b[j]! - a[i + 1]!, a[i]! - b[j + 1]!);
-    const dv = Math.max(0, b[j + 2]! - a[i + 3]!, a[i + 2]! - b[j + 3]!);
-    const [lo, hi] = [b[j + 4]! - a[i + 5]!, b[j + 5]! - a[i + 4]!];
-    if (!turn) return Math.sqrt(du * du + dv * dv + Math.max(0, lo - end, -hi) ** 2);
-    // 맞댈 수 있는 각이면 (r, z)의 거리, 아니면 모자란 각만큼 벌어진 자리
-    let off = hi - lo >= TURN ? 0 : Infinity;
-    for (let k = -2; k <= 2 && off > 0; k++) off = Math.min(off, Math.max(0, lo + k * TURN - end, -(hi + k * TURN)));
-    if (!(off > 0)) return Math.sqrt(du * du + dv * dv);
-    // 두 반지름 구간에서 그 각만큼 벌어진 두 점이 가장 가까운 것: 한쪽이 끝에 있고 다른 쪽은 거기서 내린 발
-    const c = Math.cos(Math.min(off, Math.PI));
-    let least = Infinity;
-    for (const [r, lo1, hi1] of [[a[i]!, b[j]!, b[j + 1]!], [a[i + 1]!, b[j]!, b[j + 1]!], [b[j]!, a[i]!, a[i + 1]!], [b[j + 1]!, a[i]!, a[i + 1]!]] as const) {
-      const q = Math.min(hi1, Math.max(lo1, r * c));
-      least = Math.min(least, r * r + q * q - 2 * r * q * c);
-    }
-    return Math.sqrt(Math.max(du * du, least) + dv * dv);
-  };
-  const pair = (a: Piece, b: Piece): void => {
-    if ((A.still[a.f] && B.still[b.f]) || !(low(a.box, 0, b.box, 0) < aim())) return;
-    const round = Math.max(ROUND, near() / 8);
-    const [x, y] = [a.dev > round ? a.dev : 0, b.dev > round ? b.dev : 0];
-    // 굽은 조각은 벌어진 만큼 더 가까울 수 있다. 그래도 답보다 가까울 수 없으면 나누지 않는다
-    if (!x && !y) {
-      scan(turn, a, b, end, aim(), aim, (g, s) => {
-        if (g.d < best) [best, out] = [g.d, { ...g, a, b, s }];
-        return false;
-      });
-      return;
-    }
-    const more = BULGE * (a.dev + b.dev);
-    let looks = 12;
-    const come = scan(turn, a, b, end, aim() + more, () => aim() + more, (g) => {
-      const was = aim() + more;
-      cap = Math.min(cap, g.d + more + 1e-6);
-      return g.d < was || !--looks;
-    });
-    if (!come) return;
-    const two = x >= y ? A.halves(a).map((h) => [h, b] as const) : B.halves(b).map((h) => [a, h] as const);
-    if (low(two[0]![0].box, 0, two[0]![1].box, 0) > low(two[1]![0].box, 0, two[1]![1].box, 0)) two.reverse();
-    for (const [p, q] of two) pair(p, q);
-  };
-  const all = (x: Part): Tree => x.tree('all', () => true, (y) => y.box);
-  const [ta, tb] = [all(A), all(B)];
-  if (!ta.count || !tb.count) return null;
-  const first = apart(A, B, turn, 0, top, 0.02, false);
-  if (first) cap = Math.min(cap, first.d + 4 * BULGE * 0.02);
-  const stack: number[] = [0, 0, low(ta.box, 0, tb.box, 0)];
-  while (stack.length) {
-    const [g, j, i] = [stack.pop()!, stack.pop()!, stack.pop()!];
-    if (!(g < aim())) continue;
-    const [ka, kb] = [ta.kid[i * 2]!, tb.kid[j * 2]!];
-    if (ka < 0 && kb < 0) {
-      for (let x = ~ka; x < ta.kid[i * 2 + 1]!; x++) for (let y = ~kb; y < tb.kid[j * 2 + 1]!; y++) pair(ta.list[x]!, tb.list[y]!);
-      continue;
-    }
-    const left = kb < 0 || (ka >= 0 && i <= j);
-    const two = left ? [[ka, j], [ka + 1, j]] : [[i, kb], [i, kb + 1]];
-    const d = two.map(([x, y]) => low(ta.box, x! * 6, tb.box, y! * 6));
-    for (const n of d[0]! <= d[1]! ? [1, 0] : [0, 1]) stack.push(two[n]![0]!, two[n]![1]!, d[n]!);
-  }
-  return out;
 }

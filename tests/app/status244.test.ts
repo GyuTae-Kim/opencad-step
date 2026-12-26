@@ -419,7 +419,7 @@ const ROWS: Row[] = [
     what: '움직여 보기(597차) — 찾는 동안은 상태 줄(role=status), 끝나면 처음 걸리는 데를 say로, 찾지 못한 까닭과 받지 않은 범위는 role=alert. 줄과 칸은 다시 그린다. 지금 각 · 길이는 막대의 aria-valuetext가 읽힌다',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/moveview.ts children']: 10, ['src/app/moveview.ts role']: 3, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 2 },
+    sites: { ['src/app/moveview.ts children']: 12, ['src/app/moveview.ts role']: 3, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 1 },
     proof: [
       ['src/app/moveview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, h\('span', \{\}, '걸리는 데를 찾는 중…'\)/],
       ['src/app/moveview.ts', /role: bad \? 'alert' : 'status'/],
@@ -440,12 +440,12 @@ const ROWS: Row[] = [
   },
   {
     id: 'N31',
-    what: '공차 쌓기(599차) — 값을 바꾼 뒤의 새 범위와 더한 면의 수는 앱의 알리는 칸(say)이 말하고, 사슬이 되지 않는 까닭은 상태 줄(role=status), 받지 않은 값의 까닭은 role=alert. 줄마다 고쳐 적는 공칭 · 흔드는 만큼은 그 범위와 함께 바뀌는 것',
+    what: '공차 쌓기(599차) — 기억하거나 연 사슬과 넣은 잰 값의 말은 상태 줄(600차), 값을 바꾼 뒤의 새 범위와 더한 면의 수는 앱의 알리는 칸(say)이 말하고, 사슬이 되지 않는 까닭은 상태 줄(role=status), 받지 않은 값의 까닭은 role=alert. 줄마다 고쳐 적는 공칭 · 흔드는 만큼은 그 범위와 함께 바뀌는 것',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/stackview.ts children']: 3, ['src/app/stackview.ts role']: 2, ['src/app/stackview.ts say']: 2, ['src/app/stackview.ts text']: 3 },
+    sites: { ['src/app/stackview.ts children']: 3, ['src/app/stackview.ts role']: 3, ['src/app/stackview.ts say']: 3, ['src/app/stackview.ts text']: 6 },
     proof: [
-      ['src/app/stackview.ts', /if \(tell\) this\.host\.say\?\.\(say\);/],
+      ['src/app/stackview.ts', /if \(tell\) this\.host\.say\?\.\(\[first\.text, /],
       ['src/app/stackview.ts', /role: 'alert', hidden: true/],
     ],
   },

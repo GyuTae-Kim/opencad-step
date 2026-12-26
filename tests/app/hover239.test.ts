@@ -142,6 +142,7 @@ const SITES: Record<string, { events: string[]; what: string; row: 'H4' | 'S2' |
   'src/app/explodedrag.ts': { events: ['pointermove'], what: '분해 손질 끌기', row: 'press' },
   'src/app/explodetool.ts': { events: ['blur'], what: '창이 흐려지면 끌기 취소', row: 'none' },
   'src/app/inspectview.ts': { events: ['blur'], what: '한 번 더 눌러야 하는 단추(검사표 지우기 · 빼기 — 598차): 떠나면 처음 글로', row: 'none' },
+  'src/app/stackview.ts': { events: ['blur'], what: '기억한 사슬의 「지우기」(한 번 더 눌러야 지움 — 600차): 떠나면 처음 글로', row: 'none' },
   'src/app/keynav.ts': { events: ['focusin'], what: '도구 막대 Tab 멈춤 맞춤', row: 'none' },
   'src/app/menu.ts': { events: ['focusin'], what: '초점이 메뉴 밖으로 가면 닫기', row: 'none' },
   'src/app/resize.ts': { events: ['pointermove'], what: '패널 크기 끌기', row: 'press' },
@@ -239,14 +240,14 @@ describe('239차: 올림·초점으로 뜨는 내용 감사 표(WCAG 1.4.13)', (
     for (const h of HOVERS.filter((x) => x.b[0] === 'na')) expect(h.b[1], h.id).toMatch(/포인터 자리 읽기|커서 자리 표식|따라 움직임/);
   });
 
-  it('올림·초점 사건 자리: src 전체 28곳(268차 창 pointermove 하나 · 598차 검사표 단추 blur 하나 더함)이 표와 같다(새 자리가 생기면 표에 더해야 통과), 속성 꼴(.onfocus =·h 속성 onpointer…)은 0', () => {
+  it('올림·초점 사건 자리: src 전체 29곳(268차 창 pointermove 하나 · 598차 검사표 단추와 600차 사슬 지우기 단추의 blur 하나씩 더함)이 표와 같다(새 자리가 생기면 표에 더해야 통과), 속성 꼴(.onfocus =·h 속성 onpointer…)은 0', () => {
     const got: Record<string, string[]> = {};
     for (const [f, t] of SRC) {
       const s = sitesOf(t);
       if (s.length) got[f] = s;
     }
     expect(got).toEqual(Object.fromEntries(Object.entries(SITES).map(([f, s]) => [f, s.events])));
-    expect(Object.values(got).flat()).toHaveLength(28);
+    expect(Object.values(got).flat()).toHaveLength(29);
     expect(SRC.filter(([, t]) => /\.on(?:pointer|mouse)(?:enter|over|move|leave|out)\s*=|\.on(?:focus|focusin|focusout|blur)\s*=|\bon(?:pointer|mouse)(?:enter|over|move|leave|out)\s*:/.test(t)).map(([f]) => f)).toEqual([]);
     // 내용을 띄우는 자리는 표 줄 H4(미리 강조)·S2(제자리 안내)뿐 — 나머지는 누름·알림 멈춤·보이는 내용 없음
     expect(Object.entries(SITES).filter(([, s]) => s.row === 'H4' || s.row === 'S2').map(([f]) => f)).toEqual(['src/app/app.ts', 'src/app/ctxmenu.ts']);

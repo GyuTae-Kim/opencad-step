@@ -2,11 +2,12 @@
 import type { MotionAnswer, MotionAsk } from './movesweep';
 
 export type V3 = [number, number, number];
-/** 물음: 셈(run)은 한 번, 그 뒤 자세마다 지금 겹친 것(pose) */
-export type MoveRequest = ({ id: number; type: 'run' } & MotionAsk) | { id: number; type: 'pose'; s: number; pairs: [number, number][] };
+/** 물음: 셈(run)은 한 번, 그 뒤 자세마다 지금 겹친 것(pose). hold는 셈하지 않고 바디들만 맡긴다 */
+export type MoveRequest = ({ id: number; type: 'run' | 'hold' } & MotionAsk) | { id: number; type: 'pose'; s: number; pairs: [number, number][] };
 export type MoveResponse =
   | { id: number; type: 'progress'; done: number; total: number }
-  | { id: number; type: 'moved'; answer: MotionAnswer }
+  /** seeking이면 걸리는 데까지의 답이다: 틈을 찾아 한 번 더 답한다 */
+  | { id: number; type: 'moved'; answer: MotionAnswer; seeking?: true }
   | { id: number; type: 'pose'; pairs: [number, number][] }
   | { id: number; type: 'error'; message: string };
 

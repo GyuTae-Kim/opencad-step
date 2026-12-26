@@ -1467,7 +1467,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'inspectview.ts': 1,
       // 599차: 공차 쌓기 — 형상에서 잰 길이와 제곱합을 십진수로 바꾸는 자리와 같은 치수를 가리는 글(화면 글은 십진수 그대로)
       'stack.ts': 4,
-      'stackview.ts': 1,
+      // 600차: 저장하는 표와 도면 — 비스듬한 각, 틈을 흔드는 양과 몫의 끝자리(기계 — 점 소수, 도면의 다른 수와 같게), 눈금의 자리를 가리는 열쇠. 화면과 함께 쓰는 답은 형상에서 잰 것을 십진수로
+      'stackpaper.ts': 8,
+      'stacksay.ts': 1,
       'xlsx.ts': 1,
       'moldview.ts': 1,
       'quotepaper.ts': 3,

@@ -76,6 +76,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['moveview.ts', 'else fail(m.message ? failReason(m.message) : lost);', '보임', '움직여 보기 묶음의 오류 줄 — 워커 안 오류(597차)'],
   ['moveview.ts', "fail('message' in ev ? (ev.message ? failReason(ev.message) : lost)", '보임', '움직여 보기 묶음의 오류 줄 — 워커 멈춤 · 받지 못함'],
   ['moveview.ts', 'this.tell(failReason(errorText(e)));', '보임', '움직여 보기 묶음의 오류 줄 — 요청 복제 실패'],
+  ['stackview.ts', '`공차 쌓기를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '공차 쌓기의 그림이나 표를 만들지 못한 알림(600차)'],
   ['inspectview.ts', 'void this.begin().catch((e: unknown) => this.say(failReason(errorText(e)), true));', '보임', '검사표 묶음의 오류 줄 — 부품을 읽지 못함(워커 안 오류 · 멈춤, 598차)'],
   ['inspectview.ts', '`검사표를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '검사표의 도면을 그리지 못한 알림(598차)'],
   ['inspectview.ts', '`표를 읽지 못했습니다: ${failReason(errorText(e))}`', '보임', '들인 표를 읽지 못한 알림(598차)'],

@@ -223,6 +223,12 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
   };
 }
 
+/** 걸릴 시간을 사람이 읽는 꼴로 */
+export function lasting(seconds: number): string {
+  if (seconds < 10) return '10초 안쪽';
+  if (seconds <= 50) return `약 ${fmtCount(Math.ceil(seconds / 10) * 10)}초`;
+  return `약 ${fmtCount(Math.max(1, Math.round(seconds / 60)))}분`;
+}
 export const hintLine = (...x: (Node | string)[]): HTMLElement => h('p', { class: 'hint' }, ...x);
 
 /**
