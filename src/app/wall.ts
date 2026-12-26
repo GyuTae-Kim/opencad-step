@@ -13,7 +13,7 @@ import { closestPtTri } from 'opencad-viewer3d/closest';
 import { addScaled, cross, dist, dot, len, scale, sub, type V3 } from '../math';
 import { clusters } from '../meshskin';
 import { offQuadric } from '../quadric';
-import { at, type Body, corners3, type Facet, halves, isFlat, type L3, leastWay, lies, longest, middle, mix, normalAt, NUDGE, onFace, openView, type Paint, painted, planeGap, poly, shoot, weights, WHOLE } from './wallbody';
+import { around, at, type Body, corners3, deep, type Facet, halves, isFlat, type L3, leastWay, lies, longest, middle, mix, normalAt, NUDGE, onFace, openView, type Paint, painted, planeGap, poly, shoot, weights, WHOLE, type Wood } from './wallbody';
 
 export interface WallAsk {
   by: 'ball' | 'ray';
@@ -122,21 +122,77 @@ function touch(b: Body, x: V3, n: V3, u: number, best: number): Touch | null {
   return out;
 }
 
+const BALL = deep();
 /**
  * x에 닿는 공이 처음 닿는 것(best보다 작을 때만). skip이 참인 삼각형과 own 곡면은 보지 않고, ok가 거짓인 닿음은 버린다.
- * 식이 있는 면은 곡면마다 한 번만 식으로 푼다: 풀리면 그 곡면의 답은 그것이고(공 · 원기둥 안에서는 모든 삼각형이 함께 닿아, 하나씩 보면 삼각형 수만큼 든다), 풀리지 않으면 테두리에 닿은 것만 남는다
+ * 식이 있는 면은 곡면마다 한 번만 식으로 푼다: 풀리면 그 곡면의 답은 그것이고(공 · 원기둥 안에서는 모든 삼각형이 함께 닿아, 하나씩 보면 삼각형 수만큼 든다), 풀리지 않으면 테두리에 닿은 것만 남는다.
+ * enough보다 작은 것을 하나 찾으면 바로 끝낸다(597차 — 한계보다 작은지만 물을 때)
  */
-function ball(b: Body, x: V3, n: V3, best: number, skip: (t: number) => boolean, own: number, ok?: (h: Touch) => boolean): Touch | null {
-  const { box, node, order } = b.tree;
+function ball(b: Body, x: V3, n: V3, best: number, skip: (t: number) => boolean, own: number, ok?: (h: Touch) => boolean, enough = 0): Touch | null {
   let out: Touch | null = null;
   // 식의 면은 삼각형보다 가까울 수 있다
   const loose = 4 * b.rough;
+  const tiny = 1e-6 * b.size;
   const solved: number[] = [own];
   const edges: number[] = [];
-  // 상자 안의 점에 닿는 공의 지름은 (가장 가까운 거리)² ÷ (가장 깊은 깊이)보다 작지 않다
   const [x0, x1, x2] = x;
   const [n0, n1, n2] = n;
+  /** 삼각형 하나를 본다. 더 볼 것이 없으면 참 */
+  const visit = (t: number): boolean => {
+    const f = b.F[t]!;
+    if (solved.includes(b.same[f]!) || (!b.rim[t] && edges.includes(b.same[f]!)) || skip(t)) return false;
+    const q = b.q[f];
+    // 굽은 테두리를 자른 현과 곡선 사이의 자리는 재료 밖이다(두꺼운 데를 볼 때만)
+    if (!ok && q && b.sag[f]! > 0 && offQuadric(q, x).d * b.out[f]! >= 0 && dist(closestPtTri(x, at(b, t, 0), at(b, t, 1), at(b, t, 2)), x) <= 2 * b.sag[f]!) {
+      out = { d: 0, y: x, t, rim: true };
+      return true;
+    }
+    let h = touch(b, x, n, t, best + (q ? 4 * b.sag[f]! : 0));
+    if (!h) return false;
+    if (q) {
+      const e = edges.includes(b.same[f]!) ? null : exact(b, x, n, h, 'ball');
+      if (e && !(ok && dot(e.m!, n) > OPPOSED)) {
+        if (e.d < best && ok && !ok(e)) {
+          // 밖을 건너 닿은 평면이나 구멍의 벽: 닿는 공이 하나뿐이라 그 곡면의 다른 삼각형도 같은 답이다
+          if (q.kind === 'plane' || (q.kind === 'cylinder' && b.out[f]! < 0)) solved.push(b.same[f]!);
+          return false;
+        }
+        solved.push(b.same[f]!);
+        h = e.d < best ? e : null;
+      } else {
+        if (!edges.includes(b.same[f]!)) edges.push(b.same[f]!);
+        if (!h.rim) h = null;
+      }
+    }
+    if (h && h.d < best && (!ok || ok(h))) {
+      out = h;
+      best = h.d;
+      return best <= enough;
+    }
+    return false;
+  };
+  const wood = b.all;
+  const { box, node, order, only, rimmed, slab, slabOf, lean } = wood;
+  // 597차: 삼각형이 많은 평면 가운데 더 작은 공이 닿을 수 없는 것은 처음부터 뺀다. 꼭 같은 크기로 닿는 것(판의 맞은편)은 닿는 자리의 삼각형만 본다
+  let far = b.boards.length > 0;
+  for (const B of b.boards) {
+    if (B.g === own) continue;
+    const { a, o } = b.q[B.g]!;
+    const mn = a[0] * n0 + a[1] * n1 + a[2] * n2;
+    const s = (o[0] - x0) * a[0] + (o[1] - x1) * a[1] + (o[2] - x2) * a[2];
+    const m = 2 * B.dev + 1e-8 * b.size;
+    const r = s / (1 - mn);
+    if (s < -m || (ok && mn > OPPOSED + 1e-6) || !((2 * (s - m)) / (1 - mn) < best)) solved.push(B.g);
+    else if (s > m && best - 2 * r <= 1e-9 * best && !around(B, [x0 + r * (a[0] - n0), x1 + r * (a[1] - n1), x2 + r * (a[2] - n2)], tiny + 2 * Math.sqrt((m * best) / (1 - mn)), (t) => touch(b, x, n, t, best) !== null)) solved.push(B.g);
+    else far = false;
+  }
+  // 상자 안의 점에 닿는 공의 지름은 (가장 가까운 거리)² ÷ (가장 깊은 깊이)보다 작지 않다
   const least = (i: number): number => {
+    const v = reach(box, i);
+    // 큰 평면을 모두 뺐으면 그 삼각형을 뺀 상자로도 본다(차례는 온 상자로 정해 앞서와 같은 것을 먼저 본다)
+    return far && v < Infinity && reach(lean, i) === Infinity ? Infinity : v;
+  };
+  const reach = (box: Float32Array, i: number): number => {
     const o = i * 6;
     const a0 = box[o]! - x0;
     const a1 = box[o + 1]! - x1;
@@ -149,54 +205,65 @@ function ball(b: Body, x: V3, n: V3, best: number, skip: (t: number) => boolean,
     const d0 = a0 > 0 ? a0 : c0 < 0 ? c0 : 0;
     const d1 = a1 > 0 ? a1 : c1 < 0 ? c1 : 0;
     const d2 = a2 > 0 ? a2 : c2 < 0 ? c2 : 0;
-    return ((d0 * d0 + d1 * d1 + d2 * d2) * (1 - 1e-6)) / deep;
+    const off = d0 * d0 + d1 * d1 + d2 * d2;
+    // 597차: 지금까지 가장 작은 공(가운데 x − n·r)에 닿지 않는 상자에는 더 작은 답이 없다. x 바로 곁은 테두리의 현을 보러 든다
+    const r = (best + loose) / 2;
+    const e0 = Math.max(0, a0 + n0 * r, -c0 - n0 * r);
+    const e1 = Math.max(0, a1 + n1 * r, -c1 - n1 * r);
+    const e2 = Math.max(0, a2 + n2 * r, -c2 - n2 * r);
+    if (e0 * e0 + e1 * e1 + e2 * e2 > (r + tiny) * (r + tiny) && off > loose * loose) return Infinity;
+    return (off * (1 - 1e-6)) / deep;
   };
-  const stack: number[] = [0, least(0)];
-  while (stack.length) {
-    const g = stack.pop()!;
-    const i = stack.pop()!;
+  const { i: todo, s: near } = BALL;
+  let top = 0;
+  todo[0] = 0;
+  near[0] = least(0);
+  while (top >= 0) {
+    const g = near[top]!;
+    const i = todo[top--]!;
     if (!(g < best + loose)) continue;
-    const whole = b.only[i]!;
-    if (ok && leastWay(b, i, n) > OPPOSED) continue;
-    if (whole >= 0 && (solved.includes(whole) || (!b.rimmed[i] && edges.includes(whole)))) continue;
+    const whole = only[i]!;
+    if (ok && leastWay(wood, i, n) > OPPOSED) continue;
+    if (whole >= 0) {
+      if (solved.includes(whole) || (!rimmed[i] && edges.includes(whole))) continue;
+      const k = slabOf[i]!;
+      if (k >= 0) {
+        // 한 평면의 삼각형뿐이면 지금까지 가장 작은 공이 그 평면을 자른 원만 본다
+        const { a, o } = b.q[whole]!;
+        const r = best / 2;
+        const [c0, c1, c2] = [x0 - n0 * r, x1 - n1 * r, x2 - n2 * r];
+        const m = 2 * slab[k + 5]!;
+        const h = Math.max(0, Math.abs((c0 - o[0]) * a[0] + (c1 - o[1]) * a[1] + (c2 - o[2]) * a[2]) - m);
+        if (h > r + m) continue;
+        const round = Math.sqrt((r + m) * (r + m) - h * h) + tiny;
+        const w = c0 * slab[k]! + c1 * slab[k + 1]! + c2 * slab[k + 2]!;
+        if (w < slab[k + 3]! - round || w > slab[k + 4]! + round) continue;
+      }
+    }
     const a = node[i * 2]!;
     const count = node[i * 2 + 1]!;
     if (count) {
       for (let j = a; j < a + count; j++) {
-        const t = order[j]!;
-        const f = b.F[t]!;
-        if (solved.includes(b.same[f]!) || (!b.rim[t] && edges.includes(b.same[f]!)) || skip(t)) continue;
-        const q = b.q[f];
-        // 굽은 테두리를 자른 현과 곡선 사이의 자리는 재료 밖이다(두꺼운 데를 볼 때만)
-        if (!ok && q && b.sag[f]! > 0 && offQuadric(q, x).d * b.out[f]! >= 0 && dist(closestPtTri(x, at(b, t, 0), at(b, t, 1), at(b, t, 2)), x) <= 2 * b.sag[f]!) return { d: 0, y: x, t, rim: true };
-        let h = touch(b, x, n, t, best + (q ? 4 * b.sag[f]! : 0));
-        if (!h) continue;
-        if (q) {
-          const e = edges.includes(b.same[f]!) ? null : exact(b, x, n, h, 'ball');
-          if (e && !(ok && dot(e.m!, n) > OPPOSED)) {
-            if (e.d < best && ok && !ok(e)) continue;
-            solved.push(b.same[f]!);
-            h = e.d < best ? e : null;
-          } else {
-            if (!edges.includes(b.same[f]!)) edges.push(b.same[f]!);
-            if (!h.rim) h = null;
-          }
-        }
-        if (h && h.d < best && (!ok || ok(h))) {
-          out = h;
-          best = h.d;
-        }
+        if (visit(order[j]!)) return out;
       }
     } else if (a !== 0xffffffff) {
-      const p = least(a);
-      const q = least(a + 1);
+      const p = only[a]! >= 0 && solved.includes(only[a]!) ? Infinity : least(a);
+      const q = only[a + 1]! >= 0 && solved.includes(only[a + 1]!) ? Infinity : least(a + 1);
       const most = best + loose;
       if (p < q) {
-        if (q < most) stack.push(a + 1, q);
-        stack.push(a, p);
+        if (q < most) {
+          todo[++top] = a + 1;
+          near[top] = q;
+        }
+        todo[++top] = a;
+        near[top] = p;
       } else {
-        if (p < most) stack.push(a, p);
-        stack.push(a + 1, q);
+        if (p < most) {
+          todo[++top] = a;
+          near[top] = p;
+        }
+        todo[++top] = a + 1;
+        near[top] = q;
       }
     }
   }
@@ -258,8 +325,8 @@ interface Sample {
   u: number;
   v: number;
 }
-/** 삼각형 t의 자리 l에서 잰다. full이면 두꺼운 쪽만 */
-function sample(b: Body, t: number, l: L3, by: WallAsk['by'], full = false): Sample {
+/** 삼각형 t의 자리 l에서 잰다. only를 주면 그쪽만 */
+function sample(b: Body, t: number, l: L3, by: WallAsk['by'], only?: 'thin' | 'thick'): Sample {
   const { p: x, n } = onFace(b, t, l);
   const f = b.F[t]!;
   const back = scale(n, -1);
@@ -287,8 +354,9 @@ function sample(b: Body, t: number, l: L3, by: WallAsk['by'], full = false): Sam
   const known = b.q[f] ? b.same[f]! : -1;
   // 바로 맞은편에 닿는 공에서 시작해 줄인다
   const far = 4 * b.size;
-  const near = full ? null : ball(b, x, n, Math.min(far, out.thin), (u) => faces(u) > OPPOSED, known, clear);
+  const near = only === 'thick' ? null : ball(b, x, n, Math.min(far, out.thin), (u) => faces(u) > OPPOSED, known, clear);
   if (near) Object.assign(out, { thin: near.d, y: near.y, u: near.t });
+  if (only === 'thin') return out;
   // 볼록한 제 면은 곡률로, 평평한 제 면은 닿지 않는다. 식이 없는 굽은 제 면은 같은 쪽을 보는 삼각형만 뺀다
   const most = Math.min(out.thin, bend(b, f, x, n));
   const h = ball(b, x, n, Math.min(far, most), (u) => b.F[u] === f && faces(u) > 0, known);
@@ -296,6 +364,27 @@ function sample(b: Body, t: number, l: L3, by: WallAsk['by'], full = false): Sam
   else if (most === out.thin) Object.assign(out, { thick: Math.min(far, most), z: out.y, v: out.u });
   else Object.assign(out, { thick: most, z: addScaled(x, n, -most), v: t });
   return out;
+}
+
+/**
+ * 597차: 삼각형 t의 자리 l에서 두꺼운 쪽이 most를 넘는지(sample(…, 'thick').thick > most와 같은 답). most만 한 공이 무엇에든 걸리는지만 보면 되므로 하나를 찾는 대로 끝내고,
+ * 판의 맞은편처럼 most보다 먼 것은 보지 않는다. 좌표의 반올림만큼 most와 가까우면(만든 두께를 그대로 한계로 넣은 때) 끝자리까지 같게 처음부터 잰다
+ */
+function over(b: Body, t: number, l: L3, by: WallAsk['by'], most: number): boolean {
+  const slack = 1e-6 * b.size;
+  const [lo, hi] = [most - slack, most + slack];
+  if (by === 'ball' && hi < 4 * b.size) {
+    const { p: x, n } = onFace(b, t, l);
+    const f = b.F[t]!;
+    const faces = (u: number): number => n[0] * b.D[u * 3]! + n[1] * b.D[u * 3 + 1]! + n[2] * b.D[u * 3 + 2]!;
+    const own = bend(b, f, x, n);
+    if (own <= lo) return false;
+    if (own > hi) {
+      const h = ball(b, x, n, hi, (u) => b.F[u] === f && faces(u) > 0, b.q[f] ? b.same[f]! : -1, undefined, lo);
+      if (h ? h.d <= lo : !shoot(b, x, scale(n, -1), 1e-7 * b.size, 1, hi)) return !h;
+    }
+  }
+  return sample(b, t, l, by, 'thick').thick > most;
 }
 
 // ───────────────────────── 칸 ─────────────────────────
@@ -346,6 +435,13 @@ const depths = (o: V3, n: V3, q: readonly V3[]): [number, number] => {
   const d = q.map((v) => (o[0] - v[0]) * n[0] + (o[1] - v[1]) * n[1] + (o[2] - v[2]) * n[2]);
   return [Math.min(d[0]!, d[1]!, d[2]!), Math.max(d[0]!, d[1]!, d[2]!)];
 };
+/** 칸 p에서 마디 i의 띠까지의 거리(띠가 없으면 0) */
+function beside({ slab, slabOf }: Wood, i: number, p: readonly V3[]): number {
+  const k = slabOf[i]!;
+  if (k < 0) return 0;
+  const w = p.map((v) => v[0] * slab[k]! + v[1] * slab[k + 1]! + v[2] * slab[k + 2]!);
+  return Math.max(0, slab[k + 3]! - Math.max(w[0]!, w[1]!, w[2]!), Math.min(w[0]!, w[1]!, w[2]!) - slab[k + 4]!) * (1 - 1e-6);
+}
 /** 칸 안쪽의 맞은편 삼각형 가운데 reach보다 가까운 것에서 가장 가까운 것: 거리 · 칸 위의 자리 */
 function facing(b: Body, x: Cell, reach: number): { d: number; x: V3; u: number } | null {
   const p = poly(b, x);
@@ -355,7 +451,7 @@ function facing(b: Body, x: Cell, reach: number): { d: number; x: V3; u: number 
   const flat = normalAt(b, x.t);
   const lo = [0, 1, 2].map((c) => Math.min(p[0][c]!, p[1][c]!, p[2][c]!)) as V3;
   const hi = [0, 1, 2].map((c) => Math.max(p[0][c]!, p[1][c]!, p[2][c]!)) as V3;
-  const { box, node, order } = b.tree;
+  const { box, node, order, only } = b.all;
   let best = reach;
   let out: { d: number; x: V3; u: number } | null = null;
   const gap = (i: number): number => {
@@ -370,8 +466,9 @@ function facing(b: Body, x: Cell, reach: number): { d: number; x: V3; u: number 
   while (stack.length) {
     const g = stack.pop()!;
     const i = stack.pop()!;
-    if (!(g < best) || leastWay(b, i, n) > OPPOSED + 0.2) continue;
-    if (b.only[i]! >= 0 && Math.min(planeGap(b, b.only[i]!, p[0]), planeGap(b, b.only[i]!, p[1]), planeGap(b, b.only[i]!, p[2])) >= best - 1e-6 * b.size) continue;
+    if (!(g < best) || leastWay(b.all, i, n) > OPPOSED + 0.2) continue;
+    const e0 = only[i]!;
+    if (e0 >= 0 && (Math.min(planeGap(b, e0, p[0]), planeGap(b, e0, p[1]), planeGap(b, e0, p[2])) >= best - 1e-6 * b.size || beside(b.all, i, p) >= best)) continue;
     const a = node[i * 2]!;
     const count = node[i * 2 + 1]!;
     if (count) {
@@ -470,11 +567,11 @@ export function measureWall(b: Body, ask: WallAsk, onStep?: (done: number, total
     const wide = longest(poly(b, x))[1];
     const side = (l: L3): boolean => {
       count++;
-      return sample(b, x.t, l, ask.by, true).thick > most;
+      return over(b, x.t, l, ask.by, most);
     };
-    const over = x.full > most;
+    const fat = x.full > most;
     // 꼭짓점은 대개 테두리에 있어 늘 얇다: 조금 안쪽의 세 점으로 갈리는지 본다
-    const even = (): boolean => [0, 1, 2].every((i) => side(mix(x.c, [0, 1, 2].map((k) => (k === i ? 0.7 : 0.15)) as L3)) === over);
+    const even = (): boolean => [0, 1, 2].every((i) => side(mix(x.c, [0, 1, 2].map((k) => (k === i ? 0.7 : 0.15)) as L3)) === fat);
     if (x.kind || wide <= sized(x.t, step / 4, 4 * step) || Math.abs(x.full - most) >= 1.4 * wide || even()) out.push(x);
     else
       for (const h of halves(b, x)) {
@@ -556,7 +653,8 @@ function polish(b: Body, s: Sample, t: number, by: WallAsk['by'], end: 'thin' | 
       if (!(by1 > 0)) continue;
       n[i0] = n[i0]! - by1;
       n[i1] = n[i1]! + by1;
-      const w = sample(b, t, n, by);
+      // 두꺼운 쪽은 얇은 쪽에서 시작해 끝자리까지 같게 재므로 둘 다 본다
+      const w = sample(b, t, n, by, end === 'thin' ? end : undefined);
       if (better(w, s)) {
         [s, l, moved] = [w, n, true];
       }

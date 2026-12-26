@@ -195,20 +195,20 @@ function covers(b: Body, x: Facet, c: readonly [V3, V3, V3], wide: number, p: V3
   const s = dot(n, p);
   const m = [0, 1, 2].map((k) => (c[0][k]! + c[1][k]! + c[2][k]!) / 3) as V3;
   const hit = (d: V3): boolean => {
-    const { box, node, order } = b.tree;
+    const { box, node, order, only } = b.all;
     const stack = [0];
     const own = b.F[x.t]!;
     while (stack.length) {
       const i = stack.pop()!;
       // 빼는 방향을 똑바로 보는 평면이 뒤에 있으면 그 삼각형들은 볼 것 없다
-      const e = b.only[i]! < 0 ? null : b.q[b.only[i]!];
+      const e = only[i]! < 0 ? null : b.q[only[i]!];
       if (e && e.kind === 'plane' && Math.abs(dot(e.a, d)) > 1 - 1e-9 && dot(sub(e.o, m), d) <= ROUNDING) continue;
       const o = i * 6;
       const [h0, h1, h2] = [(box[o + 3]! - box[o]!) / 2, (box[o + 4]! - box[o + 1]!) / 2, (box[o + 5]! - box[o + 2]!) / 2];
       const w: V3 = [box[o]! + h0 - m[0], box[o + 1]! + h1 - m[1], box[o + 2]! + h2 - m[2]];
       const r = Math.sqrt(h0 * h0 + h1 * h1 + h2 * h2) + wide;
       const along = dot(w, d);
-      if (along < -r || dot(w, w) - along * along > r * r || leastWay(b, i, d) > -1e-5) continue;
+      if (along < -r || dot(w, w) - along * along > r * r || leastWay(b.all, i, d) > -1e-5) continue;
       const a = node[i * 2]!;
       const count = node[i * 2 + 1]!;
       if (!count) {

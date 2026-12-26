@@ -425,6 +425,15 @@ const TARGETS: Target[] = [
     check: (R) => authored(R, ['.explode-slider'], ['height', 'min-height']),
   },
   {
+    // 597차: 움직여 보기의 막대 — 폭은 묶음을 채우고 높이는 브라우저 기본, 바로 아래 숫자 칸이 같은 일을 한다
+    name: '#36b 움직이는 밀대',
+    sel: '.move-slider',
+    keys: ['input.move-slider'],
+    verdict: mouse('equivalent', 'size'),
+    size: (R) => [px(R, '.move-slider', 'min-width'), px(R, '.move-slider', 'height')],
+    check: (R) => authored(R, ['.move-slider'], ['height', 'min-height']),
+  },
+  {
     name: '#37 패널 크기 손잡이',
     sel: '.panel-resizer',
     keys: [],
@@ -481,6 +490,7 @@ const TARGETS: Target[] = [
   // 590차: 부품 도면 한 벌 — 부품마다 상자를 감싼 라벨
   { name: '#49 도면을 그릴 부품 라벨', sel: 'label.set-row', keys: ['label.set-row'], verdict: 'size', size: (R) => [ROW, px(R, '.set-row', 'min-height')] },
   // 591차: 끼움 표 — 한계 칸을 감싼 라벨
+  { name: '#50b 움직여 보기의 값 칸 라벨(597차)', sel: 'label.move-num', keys: ['label.move-num'], verdict: 'size', size: (R) => [120, px(R, '.dlg-input', 'min-height')] },
   { name: '#50 끼움 표의 한계 칸 라벨', sel: 'label.fit-field', keys: ['label.fit-field'], verdict: 'size', size: (R) => [84, px(R, '.dlg-input', 'min-height')] },
   { name: '#44 견주기 갈래 상자 라벨', sel: 'label.cmp-opt', keys: ['label.cmp-opt'], verdict: 'size', size: (R) => [ROW, px(R, '.cmp-opt', 'min-height')] },
 ];
@@ -704,9 +714,9 @@ describe('234차: 누를 자리 감사 표 — CSS 셈(넓은 화면 1280 마우
     expect(t.size!(RULES.phone)).toEqual([ROW, 24]);
   });
 
-  it('표 요약: 마우스 화면 24px 미만 8꼴 — 예외 7(간격 3·브라우저 기본 3·글줄 안 1)·고친 것 0·고르지 않음 1, 휴대폰은 앱 전 소개 링크(글줄 안)뿐', () => {
+  it('표 요약: 마우스 화면 24px 미만 9꼴 — 예외 8(간격 3·브라우저 기본 4·글줄 안 1)·고친 것 0·고르지 않음 1, 휴대폰은 앱 전 소개 링크(글줄 안)뿐', () => {
     const under = (env: Env) => TARGETS.filter((t) => ['spacing', 'ua', 'equivalent', 'inline', 'design'].includes(verdictOf(t, env))).map((t) => t.sel);
-    const MOUSE = ['label.cb-hit', 'input[type=checkbox]', 'label.all-check', '.link-btn', '.section-slider', '.explode-slider', '.panel-resizer', '.boot a'];
+    const MOUSE = ['label.cb-hit', 'input[type=checkbox]', 'label.all-check', '.link-btn', '.section-slider', '.explode-slider', '.move-slider', '.panel-resizer', '.boot a'];
     expect(under('wide')).toEqual(MOUSE);
     expect(under('narrow')).toEqual(MOUSE);
     expect(under('phone')).toEqual(['.boot a']);
@@ -860,6 +870,7 @@ const KBD: Record<string, Kbd> = {
   '#34': TAB,
   '#35': kb('tab', 'native', 'global', { drag: '밀대 손잡이 끌기' }),
   '#36': kb('tab', 'native', 'global', { drag: '밀대 손잡이 끌기' }),
+  '#36b': kb('tab', 'native', 'global', { drag: '밀대 손잡이 끌기' }),
   '#37': kb('tab', 'keys', 'replace', { keys: { file: 'resize.ts', at: 'private key(e: KeyboardEvent)', keys: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Home'] }, drag: '패널 크기 끌기' }),
   // 속성·정보 탭은 본문이 Tab 멈춤(굴림 칸), 다른 탭은 본문 안 칸이 멈춤
   '#38': kb(['tab', 'none'], 'scroll', 'inset'),
@@ -885,6 +896,7 @@ const KBD: Record<string, Kbd> = {
   '#47': TAB,
   '#48': LABEL,
   '#49': LABEL,
+  '#50b': LABEL,
   '#50': LABEL,
   '#44': LABEL,
 };
@@ -1189,7 +1201,7 @@ describe('236차: 포인터 끌기(WCAG 2.5.7)와 키보드 길', () => {
 
   it('표 요약: 키보드로 닿을 길이 없는 두 꼴은 표가 적은 것뿐, 끌기 6꼴', () => {
     expect(Object.entries(KBD).filter(([, k]) => k.reach.join() === 'none').map(([n]) => n)).toEqual(['#39', '#40']);
-    expect(Object.entries(KBD).filter(([, k]) => k.drag).map(([n]) => n)).toEqual(['#28', '#29', '#35', '#36', '#37', '#42']);
+    expect(Object.entries(KBD).filter(([, k]) => k.drag).map(([n]) => n)).toEqual(['#28', '#29', '#35', '#36', '#36b', '#37', '#42']);
   });
 });
 

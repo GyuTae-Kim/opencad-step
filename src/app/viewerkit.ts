@@ -62,6 +62,8 @@ export { fitsView } from './fitsview';
 export { fastView } from './fastview';
 // 596차: 두께와 구배의 도구 단추(moldtool.ts — 묶음 moldview.ts는 누를 때 받고, 재기는 mold.worker.ts가)
 export { moldTool } from './moldtool';
+// 597차: 움직여 보기의 도구 단추와 보기 링크로 열기(movetool.ts — 묶음 moveview.ts는 누를 때 받고, 걸리는 데 찾기는 move.worker.ts가)
+export { moveTool, openMove } from './movetool';
 export { paintHi } from './hipaint';
 // 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)
 export { imageDialogBody, printShot } from './imagedlg';

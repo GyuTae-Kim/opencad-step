@@ -188,7 +188,7 @@ const CELLS: Cell[] = [
   { sels: ['.twisty', '.eye'], kind: 'notext', text: '나무 펼침·눈', why: '아이콘' },
   { sels: ['.tool-sep', '.menu-sep'], kind: 'notext', text: '구분선', why: '선' },
   { sels: ['.busy-bar'], kind: 'notext', text: '여는 중 진행 막대', why: '막대' },
-  { sels: ['.section-slider', '.explode-slider', '.cb-hit input'], kind: 'notext', text: '밀대·확인 칸', why: '입력 꼴(글 없음)' },
+  { sels: ['.section-slider', '.explode-slider', '.move-slider', '.cb-hit input'], kind: 'notext', text: '밀대·확인 칸', why: '입력 꼴(글 없음)' },
   { sels: ['.panel-resizer', '.panel-resizer::after'], kind: 'notext', text: '패널 크기 손잡이', why: '손잡이 막대' },
   { sels: ['.section-handle', '.aim-reticle'], kind: 'notext', text: '단면 손잡이·정밀 조준 십자선', why: '그림(svg)' },
   { sels: ['.tree-row.match .tree-name::before', '.tree-row.match .tree-name-gen::before'], kind: 'notext', text: '거르기에 맞은 줄 점', why: '점 6px' },

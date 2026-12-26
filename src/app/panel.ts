@@ -32,7 +32,8 @@ export type TreeKit = Partial<
     Pick<typeof import('./holesview'), 'holesView'> &
     Pick<typeof import('./fitsview'), 'fitsView'> &
     Pick<typeof import('./fastview'), 'fastView'> &
-    Pick<typeof import('./moldtool'), 'moldTool'>
+    Pick<typeof import('./moldtool'), 'moldTool'> &
+    Pick<typeof import('./movetool'), 'moveTool'>
 >;
 
 /**
@@ -494,8 +495,8 @@ export class Panel {
     const holes = kit?.holesView?.(d, this.host, tools);
     if (holes) this.body.append(holes);
     // 591 · 593차: 끼움 표(fitsview.ts)와 체결 부품 표(fastview.ts)의 묶음과 도구 단추
-    // 596차: 두께와 구배(moldtool.ts)
-    for (const view of [kit?.fitsView, kit?.fastView, kit?.moldTool]) {
+    // 596차: 두께와 구배(moldtool.ts). 597차: 움직여 보기(movetool.ts)
+    for (const view of [kit?.fitsView, kit?.fastView, kit?.moldTool, kit?.moveTool]) {
       const el = view?.(d, this.host, tools);
       if (el) this.body.append(el);
     }

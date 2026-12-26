@@ -158,8 +158,8 @@ const GUARDS: [id: string, what: string, proof: [file: string, re: RegExp][]][] 
   ]],
   ['A8', '최소 거리 짝의 cancel은 짝 열쇠를 놓는다(「새 짝·지우기·문서 바꾸기」)', [[ENTPICK, /cancel\(\): void \{\s*this\.ac\?\.abort\(\);\s*this\.ac = null;\s*this\.key = null;/]]],
   ['A9', '문서마다 표는 약한 표(열쇠가 문서·측정 짝)', [
-    [APP, /private readonly snapCenters = new WeakMap<StepDoc,/],
-    [APP, /private readonly curveSnaps = new WeakMap<StepDoc,/],
+    [APP, /private readonly snapCenters = new WeakMap<object,/],
+    [APP, /private readonly curveSnaps = new WeakMap<object,/],
     [APP, /private readonly surfDocs = new WeakSet<StepDoc>\(\);/],
     [APP, /private readonly faceSurfs = new WeakMap<StepDoc,/],
     [APP, /private entLogged = new WeakMap<StepDoc\['ent'\],/],

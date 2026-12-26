@@ -67,6 +67,10 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/app/revise.ts', "type: 'revise', old: { name: file.name, data: file }", false, 'T24 앞 판의 파일과 지금 문서의 원본(595차) — Blob 참조(버퍼 없음)'],
   ['src/worker/compare.worker.ts', 'const tell = (m: ReviseResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);', true, 'T24 읽은 앞 판의 장면과 견준 답 — 큰 버퍼는 옮김(T2와 같은 문턱), 진행과 오류는 글'],
   ['src/app/moldview.ts', 'w.postMessage({ id, shapes: this.ids.map(', false, 'T25 두께와 구배를 잴 바디(596차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
+  ['src/app/moveview.ts', 'w.postMessage({ id: ++this.seq, ...ask });', false, 'T26 끼움의 축을 찾을 형상(597차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
+  ['src/app/moveview.ts', "w.postMessage({ id, type: 'run', shapes,", false, 'T26 걸리는 데를 찾을 바디들(597차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
+  ['src/app/moveview.ts', "this.worker!.postMessage({ id: ++this.seq, type: 'pose',", false, 'T26 지금 자세와 볼 짝의 번호(597차) — 수 몇 개'],
+  ['src/worker/move.worker.ts', 'const say = (m: MoveResponse): void => ctx.postMessage(m);', false, 'T26 걸린 자리들과 진행(597차) — 수와 글'],
   ['src/worker/mold.worker.ts', 'const say = (m: MoldResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);', true, 'T25 자리와 면의 값, 칠할 칸의 배열(596차) — 칠의 버퍼는 옮김, 진행과 오류는 글'],
   ['src/app/holesview.ts', "type: 'holes', shapes }", false, 'T13 구멍 찾기 형상(557차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/worker/check.worker.ts', "type: 'holes', holes }", false, 'T13 찾은 구멍 — 수 배열(옮길 버퍼 없음)'],
@@ -118,7 +122,7 @@ function argCount(line: string): number {
 }
 
 describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가 옮김 표와 같다', () => {
-  it('postMessage( 44줄(리드 셈 11 + 557차 둘 + 562차 다섯 + 566차 둘 + 567차 하나 + 570차 하나 + 582차 둘 + 584차 둘 + 587차 둘 + 588차 둘 + 589차 둘 + 590차 셋 + 591차 둘 + 592차 둘 + 593차 하나 + 595차 둘 + 596차 둘)·감싼 post( 줄 — 표 밖 자리 0·판정 어긋남 0·낡은 표 줄 0, new Worker 파일 12, 옮김 목록 판정(collectTransfers)은 해석·견주기 워커 안에서만', () => {
+  it('postMessage( 48줄(리드 셈 11 + 557차 둘 + 562차 다섯 + 566차 둘 + 567차 하나 + 570차 하나 + 582차 둘 + 584차 둘 + 587차 둘 + 588차 둘 + 589차 둘 + 590차 셋 + 591차 둘 + 592차 둘 + 593차 하나 + 595차 둘 + 596차 둘 + 597차 넷)·감싼 post( 줄 — 표 밖 자리 0·판정 어긋남 0·낡은 표 줄 0, new Worker 파일 12, 옮김 목록 판정(collectTransfers)은 해석·견주기 워커 안에서만', () => {
     const bad: string[] = [];
     const used = new Set<number>();
     let calls = 0;
@@ -141,9 +145,9 @@ describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가
     SITES.forEach((s, k) => {
       if (!used.has(k)) bad.push(`낡은 표 줄: ${s[0]} ${s[1]}`);
     });
-    if (calls !== 44) bad.push(`postMessage( 줄 ${calls} — 44이어야(리드 셈)`);
+    if (calls !== 48) bad.push(`postMessage( 줄 ${calls} — 48이어야(리드 셈)`);
     const workers = src.filter((f) => read(f).includes('new Worker('));
-    if (workers.join(' ') !== 'src/app/app.ts src/app/client.ts src/app/compareview.ts src/app/findgroup.ts src/app/flatview.ts src/app/holesview.ts src/app/moldview.ts src/app/projectrun.ts src/app/quoteview.ts src/app/revise.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/unmakerun.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
+    if (workers.join(' ') !== 'src/app/app.ts src/app/client.ts src/app/compareview.ts src/app/findgroup.ts src/app/flatview.ts src/app/holesview.ts src/app/moldview.ts src/app/moveview.ts src/app/projectrun.ts src/app/quoteview.ts src/app/revise.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/unmakerun.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
     // 옮김 목록을 만드는 판정(instanceof ArrayBuffer·isView)은 워커가 만든 것만 본다 — 다른 창(영역)이 없다
     for (const f of ['src/app/app.ts', 'src/app/client.ts', 'src/app/entpick.ts', 'src/worker/check.worker.ts', 'src/worker/project.worker.ts']) if (read(f).includes('collectTransfers')) bad.push(`collectTransfers를 화면·검사 워커에서 부름: ${f}`);
     // ③ 고침 근거: 겹친 부피 결과는 강조 삼각형 없이 보내고, 화면이 먼저 받은 쌍 목록의 것을 잇는다

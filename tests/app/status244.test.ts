@@ -415,6 +415,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N29',
+    what: '움직여 보기(597차) — 찾는 동안은 상태 줄(role=status), 끝나면 처음 걸리는 데를 say로, 찾지 못한 까닭과 받지 않은 범위는 role=alert. 줄과 칸은 다시 그린다. 지금 각 · 길이는 막대의 aria-valuetext가 읽힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/moveview.ts children']: 10, ['src/app/moveview.ts role']: 3, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 2 },
+    proof: [
+      ['src/app/moveview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, h\('span', \{\}, '걸리는 데를 찾는 중…'\)/],
+      ['src/app/moveview.ts', /role: bad \? 'alert' : 'status'/],
+      ['src/app/moveview.ts', /if \(fresh\) this\.host\.say\?\.\(said\.join\(' · '\)\);/],
+    ],
+  },
+  {
     id: 'N27',
     what: '체결 부품 표(593차) — 끼움 표와 같은 꼴(틀은 findgroup.ts): 찾은 수는 say로, 살펴볼 볼트의 수는 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 한계는 role=alert',
     kind: '안내',

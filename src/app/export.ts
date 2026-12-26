@@ -93,8 +93,8 @@ export function farNote(shift: V3): string | null {
  * 전에는 「보이는 것」을 골라 반으로 잘린 화면에서 내보내도 온전한 부품이 나간다는 말이 없었다.
  * 556차: 색을 담는 GLB는 화면에서만 바꾼 색(불투명도 · 흐리게 · 부품 색 — tint)도
  */
-export function viewNotes(cut: boolean, spread: boolean, tint = false): string[] {
-  return [...(cut ? ['단면은 보기만 자르므로 자르지 않은 온전한 부품을 담았습니다.'] : []), ...(spread ? ['분해해 벌린 자리가 아니라 원래 조립 자리로 담았습니다.'] : []), ...(tint ? ['화면에서 바꾼 색·불투명도가 아니라 파일의 색으로 담았습니다.'] : [])];
+export function viewNotes(cut: boolean, spread: boolean | 'moved', tint = false): string[] {
+  return [...(cut ? ['단면은 보기만 자르므로 자르지 않은 온전한 부품을 담았습니다.'] : []), ...(spread ? [spread === 'moved' ? '움직여 본 자세가 아니라 원래 조립 자리로 담았습니다.' : '분해해 벌린 자리가 아니라 원래 조립 자리로 담았습니다.'] : []), ...(tint ? ['화면에서 바꾼 색·불투명도가 아니라 파일의 색으로 담았습니다.'] : [])];
 }
 
 /** 이진 STL(80바이트 머리 + 삼각형 수 + 삼각형마다 법선·세 점·속성 2바이트). 515차: shift만큼 빼서 담는다(farShift) */

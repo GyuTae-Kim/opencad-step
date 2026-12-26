@@ -110,6 +110,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/fittable.ts': 1,
   // 596차: 두께의 줄은 얇은 것(두꺼운 것)부터, 구배의 줄은 걸린 넓이 · 면의 넓이가 큰 것부터(모두 수). 안에서는 칸을 두께 차례로, 닿은 면 번호, 바라볼 쪽을 위에 가까운 차례로
   'src/app/moldview.ts': 2,
+  // 597차: 걸리는 부품의 줄은 먼저 걸리는 것부터(수). 안에서는 나무를 나누는 차례, 먼저 닿을 수 있는 삼각형과 짝부터
+  'src/app/movesweep.ts': 4,
   'src/app/wall.ts': 5,
   'src/app/wallbody.ts': 1,
   // 590차: 전개도의 번호가 막힌 구간들과, 번호를 놓을 차례(긴 굽힘선 토막부터 — 내부)

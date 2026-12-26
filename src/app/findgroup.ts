@@ -7,7 +7,7 @@
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import { type PartAsk, partsFor } from './bom';
-import type { StepDoc } from './doc';
+import { spread, type StepDoc } from './doc';
 import { h, once } from './dom';
 import type { FileNote } from './facedxf';
 import type { FitSeat } from './fits';
@@ -279,8 +279,8 @@ export function goTo(d: StepDoc, host: Host, faces: ReadonlyMap<string, readonly
   host.showFaces(faces, label);
   if (host.isolated) host.unisolate?.();
   host.isolateSelection?.('hide');
-  // 분해로 벌린 부품은 이 자리에 없다: 그 부품들이 다 보이게 맞춘 것에서 그친다
-  if (!v || d.explode > 0) return;
+  // 분해로 벌리거나 움직여 본 부품은 이 자리에 없다: 그 부품들이 다 보이게 맞춘 것에서 그친다
+  if (!v || spread(d)) return;
   const cam = v.getCamera();
   const eye = cameraBack(cam);
   const s = eye[0] * dir[0]! + eye[1] * dir[1]! + eye[2] * dir[2]!;

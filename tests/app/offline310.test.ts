@@ -117,6 +117,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 596차: 두께와 구배는 도구 단추를 누를 때, 그 CSV는 저장을 누를 때 받는다
   'src/app/moldtool.ts': ['./moldview'],
   'src/app/moldview.ts': ['./moldpaper'],
+  // 597차: 움직여 보기는 도구 단추를 누르거나 자세를 담은 링크를 열 때 받는다
+  'src/app/movetool.ts': ['./moveview'],
   // 588차: 판금 전개도의 대화 상자는 내보내기 메뉴의 항목을 누를 때 받는다
   // 589차: 고른 부품의 STEP 저장도
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
@@ -139,6 +141,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
   // 596차: 두께와 구배 — 받지 못하면 묶음의 오류 줄과 「다시 재기」
   'src/app/moldview.ts': ['../worker/mold.worker.ts'],
+  // 597차: 움직여 보기 — 걸리는 데를 찾는 워커를 받지 못하면 묶음의 오류 줄과 「다시 찾기」, 끼움의 축을 찾는 워커를 받지 못하면 그 축이 목록에 없을 뿐이다
+  'src/app/moveview.ts': ['../worker/check.worker.ts', '../worker/move.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
   // 592차: 가공 견적 — 받지 못하면 대화 상자에 까닭(다시 열면 처음부터)
@@ -177,6 +181,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/moldtool.ts', "void import('./moldview').catch(host.fail?.('두께와 구배 기능을 받지 못했습니다.', open))"],
   ['src/app/moldview.ts', "const again = host.fail?.('두께와 구배 저장 기능을 받지 못했습니다.', () => this.save());"],
   ['src/app/moldview.ts', "'두께와 구배 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, open))'],
+  ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, again))'],
+  ['src/app/moveview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fastview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', save(what));"],

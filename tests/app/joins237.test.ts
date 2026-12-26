@@ -391,6 +391,11 @@ const JOINS: Record<string, number> = {
   "app/moldpaper.ts tmpl ' ('": 4,
   "app/moldview.ts piece ' · '": 2,
   "app/moldview.ts tmpl ' ('": 2,
+  // 597차: 움직여 보기 — 움직이는 부품 · 겹쳐 있던 짝의 이름들과 두 쪽의 알림, 줄 밑의 조각과 걸린 부품, 칸의 단위, 끼움 축의 지름과 부품
+  "app/moveview.ts join ' · '": 3,
+  "app/moveview.ts piece ' · '": 2,
+  "app/moveview.ts tmpl ' ('": 2,
+  "app/moveview.ts tmpl ' · '": 1,
   "app/quoteview.ts piece ' · '": 1,
   "app/quoteview.ts tmpl ' ('": 2,
   "app/setjob.ts join ' · '": 4,

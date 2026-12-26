@@ -324,7 +324,7 @@ const CELLS: Cell[] = [
   { sels: ['.twisty', '.eye'], text: '#15·#16 나무 펼침·눈', kind: 'notext', why: '아이콘' },
   { sels: ['.tool-sep', '.menu-sep'], text: '구분선', kind: 'notext', why: '선' },
   { sels: ['.busy-bar'], text: '여는 중 진행 막대', kind: 'notext', why: '막대(글은 위 줄)' },
-  { sels: ['.section-slider', '.explode-slider', '.cb-hit input'], text: '#35·#36 밀대·#31 확인 칸', kind: 'notext', why: '입력 꼴(글 없음)' },
+  { sels: ['.section-slider', '.explode-slider', '.move-slider', '.cb-hit input'], text: '#35·#36·#36b 밀대·#31 확인 칸', kind: 'notext', why: '입력 꼴(글 없음)' },
   { sels: ['.panel-resizer', '.panel-resizer::after'], text: '#37 패널 크기 손잡이', kind: 'notext', why: '손잡이 막대' },
   { sels: ['.section-handle'], text: '#28 단면 손잡이', kind: 'notext', why: '그림(svg)' },
   { sels: ['.flat-pic svg'], text: '판금 전개도의 그림(588차)', kind: 'notext', why: '그림(svg — 굽힘 번호는 그림과 함께 줄고 커짐)' },
@@ -424,10 +424,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 97(590차 부품 도면의 부품 목록 +1, 588차 판금 전개도의 그림 +1, 560차 단면 성질의 부품 고르기 칸 +1, 551차 의미 PMI 두 줄 칸 +2, 512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 98(597차 움직여 보기의 밀대 +1, 590차 부품 도면의 부품 목록 +1, 588차 판금 전개도의 그림 +1, 560차 단면 성질의 부품 고르기 칸 +1, 551차 의미 PMI 두 줄 칸 +2, 512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(97);
+    expect(KNOWN.size).toBe(98);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -469,10 +469,10 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
     expect(proofs(CELLS.filter((c) => mainKind(c) === 'over'), SRC)).toEqual([]);
   });
 
-  it('표 요약: 97선택자 — 맞음 11·다른 길 19(238차 고침 3, 273차 +1, 551차 +2)·따라 큼 12(296차 −2)·굴림 6(512차 긴 글 칸 +1, 590차 부품 목록 +1)·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 23·골격 3·위 칸 11', () => {
+  it('표 요약: 98선택자 — 맞음 11·다른 길 19(238차 고침 3, 273차 +1, 551차 +2)·따라 큼 12(296차 −2)·굴림 6(512차 긴 글 칸 +1, 590차 부품 목록 +1)·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 24·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 20, grows: 12, scroll: 6, label: 11, notext: 23, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 20, grows: 12, scroll: 6, label: 11, notext: 24, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });

@@ -20,7 +20,7 @@ import type { RowPicture } from './comparedraw';
 import { type CompareDone, type CompareRequest, type CompareResponse, type DetailLine, type DetailRequest, type Layer, type LayerKey, LAYERS, type RowDetail } from './comparejob';
 import { specCells, specKinds, specNodes, specNotes } from './comparespec';
 import type { Fmt } from './display';
-import { lonePick, resetSelection, type StepDoc } from './doc';
+import { lonePick, resetSelection, spread, type StepDoc } from './doc';
 import { h, icon } from './dom';
 import { faceAt } from './faces';
 import { fmtCount } from './format';
@@ -525,7 +525,7 @@ export class CompareView {
     const r = this.result;
     if (!this.kept || !r) return inp;
     const [dim, opacity, colors] = [new Set<string>(), new Map(inp.opacity), new Map<string, Rgba>()];
-    const faint = this.d.explode > 0 ? -1 : this.faint;
+    const faint = spread(this.d) ? -1 : this.faint;
     this.follows();
     r.rows.forEach((x, k) => {
       const { color, alpha } = kindOf(x.kind);
@@ -546,7 +546,7 @@ export class CompareView {
   /** 덧그린 면의 보이기: 부품을 숨겼거나, 분해해 제자리에 남으면 거둔다(분해하면 부품을 따라가는 강조만 남는다) */
   follows(): void {
     const { d, faint } = this;
-    if (faint >= 0) this.host.viewer?.setItemVisible(NOW, !(d.explode > 0) && this.painted.some((id) => d.vis.on(id)));
+    if (faint >= 0) this.host.viewer?.setItemVisible(NOW, !spread(d) && this.painted.some((id) => d.vis.on(id)));
   }
 
   /** 3D에서 누른 것이 달라진 부품이면 그 줄로(앱의 고르기 대신). 겹쳐 그린 앞 판의 형상은 측정 · 면 고르기 중에도 앱에 넘기지 않는다 */

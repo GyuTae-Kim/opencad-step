@@ -81,6 +81,9 @@ export interface LookInput {
   partColors: boolean;
   /** 분해 보기로 옮길 양(묶음 id → 세계 이동, 없으면 제자리 — explode.ts explodeMoves) */
   moves?: ReadonlyMap<string, readonly [number, number, number]>;
+  /** 597차: 움직여 본 부품의 자세(묶음 id → 열 우선 4×4)와, 걸린 부품에 입힐 색(moveview.ts) */
+  poses?: ReadonlyMap<string, readonly number[]>;
+  tint?: ReadonlyMap<string, Rgba>;
   /** 부품 색·분해에서 빼는 묶음(표현 PMI — 불투명도·흐리게만 따른다) */
   fixed?: ReadonlySet<string>;
   /** 부품 색 표를 미리 구했으면(partColorMap — LookSync가 묶음·나무가 같으면 다시 쓴다, 566차: 앞 판과 견주기의 갈래 색). partColors일 때만 본다 */
@@ -140,11 +143,12 @@ export function partColorMap(items: readonly Pick<LookItem, 'id'>[], products: r
 }
 
 /** 앞 겉모습 p가 이 값들과 같은지(색은 성분마다, 행렬은 옮길 양 셋 — desiredLooks가 p를 그대로 다시 쓴다) */
-function sameLook(p: Look, alpha: number | null, pickable: boolean, color: Rgba | null, d: readonly [number, number, number] | undefined): boolean {
+function sameLook(p: Look, alpha: number | null, pickable: boolean, color: Rgba | null, d: readonly [number, number, number] | undefined, full: readonly number[] | undefined): boolean {
   if (p.alpha !== alpha || p.pickable !== pickable) return false;
   const c = p.color;
   if (c !== color && (!c || !color || c[0] !== color[0] || c[1] !== color[1] || c[2] !== color[2] || c[3] !== color[3])) return false;
   const m = p.matrix;
+  if (full) return !!m && full.every((v, i) => v === m[i]);
   return d ? !!m && m[12] === d[0] && m[13] === d[1] && m[14] === d[2] : !m;
 }
 
@@ -160,12 +164,13 @@ export function desiredLooks(inp: LookInput, prev?: ReadonlyMap<string, Look> | 
     const user = inp.opacity.get(id);
     const dimmed = !!inp.dim && !inp.dim.has(id);
     const alpha = dimmed ? Math.min(DIM_ALPHA, user ?? 1) : user !== undefined && user < 1 ? user : null;
-    const color = colorOf?.get(id) ?? null;
+    const color = inp.tint?.get(id) ?? colorOf?.get(id) ?? null;
     const d = inp.fixed?.has(id) ? undefined : inp.moves?.get(id);
-    if (alpha === null && !color && !d) continue;
+    const full = inp.fixed?.has(id) ? undefined : inp.poses?.get(id);
+    if (alpha === null && !color && !d && !full) continue;
     const pickable = !dimmed;
     const p = prev?.get(id);
-    out.set(id, p && sameLook(p, alpha, pickable, color, d) ? p : { alpha, pickable, color, matrix: d ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, d[0], d[1], d[2], 1] : null });
+    out.set(id, p && sameLook(p, alpha, pickable, color, d, full) ? p : { alpha, pickable, color, matrix: full ? [...full] : d ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, d[0], d[1], d[2], 1] : null });
   }
   return out;
 }
@@ -175,7 +180,7 @@ export { translucentView } from './doc';
 
 /** 겉모습 비교 열쇠(같으면 코어에 다시 넘기지 않는다) */
 export function lookKey(l: Look): string {
-  return `${l.alpha ?? ''}|${l.pickable ? 1 : 0}|${l.color ? l.color.map((x) => x.toFixed(4)).join(',') : ''}|${l.matrix ? l.matrix.slice(12, 15).map((x) => x.toPrecision(9)).join(',') : ''}`;
+  return `${l.alpha ?? ''}|${l.pickable ? 1 : 0}|${l.color ? l.color.map((x) => x.toFixed(4)).join(',') : ''}|${l.matrix ? l.matrix.slice(l.matrix[0] === 1 && l.matrix[5] === 1 ? 12 : 0, 15).map((x) => x.toPrecision(9)).join(',') : ''}`;
 }
 
 /** 코어에 건 겉모습(묶음 id → 건 겉모습 객체와 그 열쇠 — putLooks가 고친다) */
@@ -235,6 +240,9 @@ export class LookSync {
     this.moveMap = null;
   }
 
+  /** 움직여 본 묶음(분해로 옮긴 것이 아니다) */
+  private poses: LookInput['poses'];
+
   /** 원하는 겉모습을 구해 바뀐 묶음만 건다. 건 묶음 수 */
   apply(v: Pick<Viewer3d, 'setItemLooks'>, inp: LookInput): number {
     let colors: ReadonlyMap<string, Rgba> | undefined;
@@ -245,6 +253,7 @@ export class LookSync {
     }
     this.want = desiredLooks(colors ? { ...inp, colors } : inp, this.want);
     this.moveMap = null;
+    this.poses = inp.poses;
     return putLooks(v, this.applied, this.want);
   }
 
@@ -252,7 +261,7 @@ export class LookSync {
   moves(): ReadonlyMap<string, readonly [number, number, number]> {
     if (!this.moveMap) {
       this.moveMap = new Map();
-      for (const [id, l] of this.want) if (l.matrix) this.moveMap.set(id, [l.matrix[12]!, l.matrix[13]!, l.matrix[14]!]);
+      for (const [id, l] of this.want) if (l.matrix && !this.poses?.has(id)) this.moveMap.set(id, [l.matrix[12]!, l.matrix[13]!, l.matrix[14]!]);
     }
     return this.moveMap;
   }

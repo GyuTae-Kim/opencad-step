@@ -4,6 +4,7 @@
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { JoinedPart, StepHeader } from '../part21';
 import type { MoldView } from './moldview';
+import type { MoveView } from './moveview';
 import type { CompareView } from './compareview';
 import type { StepOrder } from './steporder';
 import type { StepList } from './stepview';
@@ -166,6 +167,8 @@ export interface StepDoc {
   compare?: CompareView;
   /** 596차: 두께와 구배를 재는 중(제품 탭의 묶음 · 3D 칠 — moldview.ts) */
   mold?: MoldView;
+  /** 597차: 부품을 돌리거나 밀어 보는 중(제품 탭의 묶음 — moveview.ts) */
+  move?: MoveView;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;
@@ -390,6 +393,10 @@ export function selectionMeshIds(d: Pick<StepDoc, 'products' | 'selKey' | 'pick'
  * 고른 것의 모든 항목 id(맞춰 보기용): 나무 마디면 그 아래 그물·선 모두, 레이어·PMI에서 골랐으면 그 항목들,
  * 아니면 3D에서 고른 항목 하나(나무 몸체 줄에서 고른 몸체).
  */
+/** 597차: 지금 보이는 자세의 장면. 움직여 본 부품은 옮긴 자리의 행렬을 단다(측정 · 면 고르기 · 단면 성질이 읽는다. 저장하는 것은 제자리의 d.scene) */
+export const sceneNow = (d: Pick<StepDoc, 'scene' | 'move'>): Scene3d => d.move?.scene ?? d.scene;
+/** 보이는 부품이 제자리가 아닌지: 분해해 벌렸거나(참) 움직여 보는 중('moved') */
+export const spread = (d: Pick<StepDoc, 'explode' | 'move'>): boolean | 'moved' => d.explode > 0 || (!!d.move?.posed && 'moved');
 export function selectionItemIds(d: Pick<StepDoc, 'products' | 'selKey' | 'pick' | 'items'> & { body?: string | null }): string[] {
   const node = d.selKey ? productAt(d.products, d.selKey) : null;
   if (node) return subtreeItemIds(node);
