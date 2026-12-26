@@ -19,7 +19,7 @@ import { BEND_DOWN, BEND_UP } from './flatpaper';
 import { fmtCount } from './format';
 import { inker } from './nameink';
 import { boxOf } from './nest';
-import { HOW, type Layout, type NestKind, type NestPrices, type NestTab, numbersText, placed, TURNS } from './nestask';
+import { BENDS, HOW, type Layout, type NestKind, type NestPrices, type NestTab, numbersText, placed, TURNS } from './nestask';
 import { type P2, zoom } from './outline';
 import { areaOf, PAPERS } from './paper';
 import { type Page, pdfFile } from './pdf';
@@ -277,7 +277,10 @@ function pdfOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, f: Fmt)
     write(`${groupText(t, d, f)}: ${[...termsOf(t, d, f, tr), ...priceText(t, prices, f, tr)].join(' · ')}`);
     for (const s of missing(t, tr)) write(`   ${s}`);
   }
-  if (tabs.some((t) => t.g.kinds.some((x, i) => !t.off.has(i) && x.flat.bends.length))) write(tr(`판금은 K 값 ${f.num(Number(kText()), 4)}에서 펼친 것입니다.`));
+  if (tabs.some((t) => t.g.kinds.some((x, i) => !t.off.has(i) && x.flat.bends.length))) {
+    write(tr(`판금은 K 값 ${f.num(Number(kText()), 4)}에서 펼친 것입니다.`));
+    write(tr(BENDS));
+  }
   write(tr('가장 적은 장수라고 약속하지 않습니다. 넓이로만 본 하한은 부품의 넓이를 모두 더해 원판으로 나눈 것이라, 이보다 적은 장수는 없습니다.'));
   write(tr('남는 토막은 부품을 두른 네모에서 부품 사이만큼 뗀 가장 넓은 빈 네모입니다. 자르는 길이는 윤곽의 길이이고, 윤곽마다 한 번 뚫는 것으로 셉니다.'));
 
@@ -288,6 +291,8 @@ function pdfOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, f: Fmt)
       const [W, H] = t.use.sheet;
       write([groupText(t, d, f), tr(l.nos.length > 1 ? `원판 번호 ${numbersText(l.nos)}(같은 배치 ${fmtCount(l.nos.length)}장)` : `원판 번호 ${numbersText(l.nos)}`)].join(' · '), 3);
       write([`${tr('원판')} ${sizeText(t.use.sheet, d, f)}`, tr(`부품 ${fmtCount(l.seats.length)}개`), `${tr('쓴 몫')} ${share(l.area / W / H, f)}`, `${tr('자르는 길이')} ${m(l.cut)}`, `${tr('뚫는 수')} ${fmtCount(l.loops)}`, ...(l.rest ? [`${tr('남는 토막')} ${sizeText([l.rest[2], l.rest[3]], d, f)}`] : [])].join(' · '));
+      // 이 쪽만 들고 가서 굽힌다
+      if (l.seats.some((q) => t.g.kinds[q.part]!.flat.bends.length)) write(tr(BENDS));
       const z = Math.min(a.w / W, TALL / H);
       const o: P2 = [a.x + (a.w - W * z) / 2, y - 2 - H * z];
       const go = (p: readonly number[]): P2 => [o[0] + p[0]! * z, o[1] + p[1]! * z];

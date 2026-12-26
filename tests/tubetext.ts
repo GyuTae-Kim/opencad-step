@@ -33,10 +33,14 @@ export interface TubeSpec {
   hole?: { at: number; d: number };
   /** 두 끝에 한 바디로 붙은 플랜지(지름 d)나 육각 너트(맞변의 거리 hex), 두께 t(606차). 관의 속은 끝 면까지 뚫린다. 직각으로 자른 끝에만 */
   fit?: [Fitted | null, Fitted | null];
+  /** U자로 굽혀 한 평면에 놓인 두 끝이 함께 붙은 네모 판의 두께(606차) */
+  plate?: number;
 }
 export interface Fitted {
   d?: number;
   hex?: number;
+  /** 네모의 반(u · v) */
+  box?: P2;
   t: number;
 }
 interface Seat {
@@ -102,9 +106,12 @@ export function tube(w: StepText, t: TubeSpec): number {
   /** 단면이 놓이는 자리: 붙은 것이 있는 끝에서는 속이 그 끝 면까지 더 간다 */
   const home = (k: number, out: boolean): V => {
     const f = k === 0 ? t.fit?.[0] : k === last ? t.fit?.[1] : null;
-    return f && !out ? add(seats[k]!.c, seats[k]!.d, k ? f.t : -f.t) : seats[k]!.c;
+    const deep = f?.t ?? ((k === 0 || k === last) && t.plate ? t.plate : 0);
+    return deep && !out ? add(seats[k]!.c, seats[k]!.d, k ? deep : -deep) : seats[k]!.c;
   };
   let rim: { e: number; v: number; p: V } | null = null;
+  /** 두 끝이 함께 붙은 판에 뚫린 테두리와 구멍 */
+  const shared: [number, number | null][] = [];
   for (const [prof, out] of [[outer, true], ...(inner ? [[inner, false] as const] : [])] as [{ pts: P2[]; sides: Side[] }, boolean][]) {
     /** k째 자리의 단면 위 점(비스듬한 끝이면 진행 방향으로 밀어 그 평면 위로) */
     const put = (k: number, [a, b]: P2): V => {
@@ -190,31 +197,38 @@ export function tube(w: StepText, t: TubeSpec): number {
         const list = caps[side]!;
         const back = (l: number[]): number[] => (side ? l : l.slice().reverse());
         const fit = t.fit?.[side];
-        if (fit) {
-          fitted(seats[k]!, fit, side === 1, w.bound(w.loop(back(list.slice(0, n))), false), inner ? w.bound(w.loop(back(list.slice(n)).slice().reverse()), false) : null);
-          return;
+        const [foot, bore] = fit || t.plate ? [w.bound(w.loop(back(list.slice(0, n))), false), inner ? w.bound(w.loop(back(list.slice(n)).slice().reverse()), false) : null] : [0, null];
+        if (fit) return fitted(seats[k]!, fit, side === 1, [foot], bore ? [bore] : []);
+        if (t.plate) {
+          shared.push([foot, bore]);
+          if (!side) return;
+          const [p, q] = [seats[0]!.c, seats[last]!.c];
+          const along = add(q, p, -1);
+          const r = 2 * Math.max(...outer.pts.map((x) => Math.hypot(...x)));
+          return fitted({ c: add(p, along, 0.5), d: seats[last]!.d, u: norm(along) }, { box: [Math.hypot(...along) / 2 + r, r], t: t.plate }, true, shared.map((x) => x[0]), shared.flatMap((x) => (x[1] ? [x[1]] : [])));
         }
         faces.push(w.face([w.bound(w.loop(back(list.slice(0, n)))), ...(inner ? [w.bound(w.loop(back(list.slice(n)).slice().reverse()), false)] : [])], w.plane(seats[k]!.c, add([0, 0, 0], cut[k]!, side ? 1 : -1), seats[k]!.u)));
       });
     }
   }
   /** 끝에 붙은 원판이나 육각 기둥: 관 쪽 면(관의 테두리가 뚫린 자리) · 바깥 면 · 옆면 */
-  function fitted({ c, d, u }: Seat, { d: wide, hex, t: thick }: Fitted, ahead: boolean, foot: number, bore: number | null): void {
+  function fitted({ c, d, u }: Seat, { d: wide, hex, box, t: thick }: Fitted, ahead: boolean, feet: number[], bores: number[]): void {
     const [lo, hi] = ahead ? [c, add(c, d, thick)] : [add(c, d, -thick), c];
     const v = cross(d, u);
-    const r = wide ? wide / 2 : hex! / Math.sqrt(3);
-    const pts = Array.from({ length: hex ? 6 : 1 }, (_, i): V => add(add([0, 0, 0], u, r * Math.cos((i * Math.PI) / 3)), v, r * Math.sin((i * Math.PI) / 3)));
+    const r = wide ? wide / 2 : (hex ?? 0) / Math.sqrt(3);
+    const flat = !wide;
+    const pts = box ? ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as P2[]).map(([x, y]): V => add(add([0, 0, 0], u, x * box[0]), v, y * box[1])) : Array.from({ length: hex ? 6 : 1 }, (_, i): V => add(add([0, 0, 0], u, r * Math.cos((i * Math.PI) / 3)), v, r * Math.sin((i * Math.PI) / 3)));
     const [A, B] = [lo, hi].map((o) => pts.map((p) => w.vertex(add(o, p)))) as [number[], number[]];
-    const [ea, eb] = ([[A, lo], [B, hi]] as const).map(([V, o]) => pts.map((p, i) => (hex ? w.edge(V[i]!, V[(i + 1) % 6]!, w.line(add(o, p), add(o, pts[(i + 1) % 6]!))) : w.edge(V[0]!, V[0]!, w.circle(o, r, d, u))))) as [number[], number[]];
+    const [ea, eb] = ([[A, lo], [B, hi]] as const).map(([V, o]) => pts.map((p, i) => (flat ? w.edge(V[i]!, V[(i + 1) % pts.length]!, w.line(add(o, p), add(o, pts[(i + 1) % pts.length]!))) : w.edge(V[0]!, V[0]!, w.circle(o, r, d, u))))) as [number[], number[]];
     const rail = pts.map((p, i) => w.edge(A[i]!, B[i]!, w.line(add(lo, p), add(hi, p))));
     pts.forEach((p, i) => {
       const j = (i + 1) % pts.length;
       const loop = w.loop([w.oe(ea[i]!, true), w.oe(rail[j]!, true), w.oe(eb[i]!, false), w.oe(rail[i]!, false)]);
-      faces.push(w.face([w.bound(loop)], hex ? w.plane(add(lo, p), norm(cross(add(pts[j]!, p, -1), d)), d) : w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2(lo, d, u)},${r}`)));
+      faces.push(w.face([w.bound(loop)], flat ? w.plane(add(lo, p), norm(cross(add(pts[j]!, p, -1), d)), d) : w.add('CYLINDRICAL_SURFACE', `'',#${w.ax2(lo, d, u)},${r}`)));
     });
-    const [down, up] = [[foot, bore], [bore, foot]].map((l) => l[ahead ? 0 : 1]!);
-    faces.push(w.face([w.bound(w.loop(ea.map((e) => w.oe(e, false)).reverse())), ...(down ? [down] : [])], w.plane(lo, add([0, 0, 0], d, -1), u)));
-    faces.push(w.face([w.bound(w.loop(eb.map((e) => w.oe(e, true)))), ...(up ? [up] : [])], w.plane(hi, d, u)));
+    const [down, up] = ahead ? [feet, bores] : [bores, feet];
+    faces.push(w.face([w.bound(w.loop(ea.map((e) => w.oe(e, false)).reverse())), ...down], w.plane(lo, add([0, 0, 0], d, -1), u)));
+    faces.push(w.face([w.bound(w.loop(eb.map((e) => w.oe(e, true)))), ...up], w.plane(hi, d, u)));
   }
   /** 구멍의 테두리: 벽(반지름 r)과 만나는 곡선을 꺾은선으로. 안쪽 것을 만들 때 구멍의 벽도 */
   function bore(k: number, r: number, q: number, out: boolean): number {

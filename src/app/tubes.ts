@@ -18,8 +18,8 @@ import { beyond, cross, dot, go, planOf, type Tube, type TubeBend, type TubeEnd,
 import type { SheetShape } from './sheetmetal';
 import { type Stock, thin } from './stock';
 
-/** mesh 닫힌 입체의 면으로 읽을 수 없음, none 같은 굵기로 이어지는 벽이 없음, thick 굵기가 한결같지 않음, free 자유 곡면이 섞임, ring 끝이 없는 고리, plate 굽힌 판, bar 굽힌 데가 없는 봉, short 길이가 굵기의 두 배보다 짧음 */
-export type TubeFail = 'mesh' | 'none' | 'thick' | 'free' | 'ring' | 'plate' | 'bar' | 'short';
+/** mesh 닫힌 입체의 면으로 읽을 수 없음, none 같은 굵기로 이어지는 벽이 없음, thick 굵기가 한결같지 않음, joined 끝에 붙은 것이 다른 끝이나 관의 다른 데에도 이어짐, free 자유 곡면이 섞임, ring 끝이 없는 고리, plate 굽힌 판, bar 굽힌 데가 없는 봉, short 길이가 굵기의 두 배보다 짧음 */
+export type TubeFail = 'mesh' | 'none' | 'thick' | 'joined' | 'free' | 'ring' | 'plate' | 'bar' | 'short';
 export type TubeResult = Tube | { why: TubeFail };
 export type TubeRequest = { id: number; type: 'tubes'; shapes: SheetShape[] };
 export type TubeResponse = { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'tubes'; result: TubeResult[] } | { id: number; type: 'error'; message: string };
@@ -485,20 +485,72 @@ export function readTube(s: SheetShape): TubeResult {
     /** 두 끝에 붙은 것과, 그것이 시작하는 자리 */
     const fits = [a, b].flatMap(({ legs, end }) => (end.fit ? [{ ...legs[legs.length - 1]!, fit: end.fit }] : []));
     if (fits.length && !bends.length) return { why: 'thick' };
-    for (let i = 0; i < nv * 3; i += 3) {
-      const p0: V3 = [P[i]!, P[i + 1]!, P[i + 2]!];
-      if (offAt(p0) <= wide) continue;
-      // 가까운 쪽 끝의 것
-      let [own, high, out]: [TubeEnd['fit'], number, number] = [undefined, 0, 0];
-      for (const x of fits) {
-        const w = seen(p0, x.at);
-        const [k, r1] = [w[0] - x.long, Math.hypot(w[1], w[2])];
-        if (k < -TWO * near || k > 8 * shape.reach || r1 > 8 * shape.reach || (own && Math.hypot(k, r1) >= Math.hypot(high, out))) continue;
-        [own, high, out] = [x.fit, k, r1];
+    /** 단면 밖의 자리마다: 이어진 덩이의 우두머리. 자리가 같은 꼭짓점은 하나다 */
+    const lump: number[] = [];
+    const head = (i: number): number => {
+      let r0 = i;
+      while (lump[r0] !== r0) r0 = lump[r0] = lump[lump[r0]!]!;
+      return r0;
+    };
+    const spots = new Map<string, number>();
+    /** 꼭짓점마다: 단면 밖이면 그 자리의 번호, 바깥벽 위면 −1, 속이면 −2 */
+    const where = new Int32Array(nv);
+    for (let i = 0; i < nv; i++) {
+      const v = offAt(v3(P, i * 3));
+      if (v <= wide) where[i] = v < -wide ? -TWO : -1;
+      else if (!fits.length) return { why: 'thick' };
+      else {
+        const key = `${P[i * 3]},${P[i * 3 + 1]},${P[i * 3 + 2]}`;
+        const had = spots.get(key);
+        where[i] = had ?? lump.length;
+        if (had === undefined) {
+          spots.set(key, lump.length);
+          lump.push(lump.length);
+        }
       }
-      if (!own) return { why: 'thick' };
-      own.long = Math.max(own.long, high);
-      own.wide = Math.max(own.wide, TWO * out);
+    }
+    /** 덩이가 벽에 붙은 데: 자리의 번호와 끝(fits의 차례 — 끝이 아닌 데면 −1) */
+    const roots: [number, number][] = [];
+    for (let t = 0; fits.length && t < triStart[nf]! * 3; t += 3) {
+      const ids = [0, 1, 2].map((k) => at(t + k) / 3);
+      const off = ids.map((i) => where[i]!).filter((k) => k >= 0);
+      for (const k of off) lump[head(k)] = head(off[0]!);
+      for (const i of off.length ? ids : []) {
+        if (where[i] !== -1) continue;
+        const end = fits.findIndex((x) => {
+          const [k, u, v] = seen(v3(P, i * 3), x.at);
+          return Math.abs(k - x.long) < TWO * near && Math.abs(shape.off(u, v)) <= TWO * near;
+        });
+        roots.push([off[0]!, end]);
+      }
+    }
+    /** 바깥벽을 따라온 것인지. 관의 안벽을 따라오면 바깥벽이 두 끝에 붙은 한 덩이로 보인다 */
+    const outward = (): boolean => {
+      for (let t = 0; t < triStart[nf]! * 3; t += 3) {
+        if ([0, 1, 2].some((k) => where[at(t + k) / 3] !== -1)) continue;
+        const q = [0, 1, 2].map((k) => v3(P, at(t + k))) as [V3, V3, V3];
+        const n = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+        const mid: V3 = [0, 1, 2].map((k) => (q[0][k]! + q[1][k]! + q[2][k]!) / 3) as V3;
+        const v = offAt(mid);
+        if (len(n) > 0 && v !== Infinity && Math.abs(dot(n, way)) < 0.5 * len(n)) return offAt(go(mid, n, (0.01 * shape.reach) / len(n))) > v;
+      }
+      return false;
+    };
+    /** 덩이가 붙은 끝. 가까운 끝의 것으로 치지 않는다: 크게 굽은 관에서는 플랜지의 귀가 저쪽 끝에 더 가깝다. 두 끝이 한 덩이에 붙었으면 어디까지가 어느 끝의 것인지 말할 수 없다 */
+    const owner = new Map<number, number>();
+    for (const [k, end] of roots) {
+      if ((owner.get(head(k)) ?? end) !== end) return { why: outward() ? 'joined' : 'thick' };
+      owner.set(head(k), end);
+    }
+    for (let i = 0; i < nv; i++) {
+      if (where[i]! < 0) continue;
+      const x = fits[owner.get(head(where[i]!)) ?? -1];
+      if (!x) return { why: 'thick' };
+      const w = seen(v3(P, i * 3), x.at);
+      const [k, r1] = [w[0] - x.long, Math.hypot(w[1], w[2])];
+      if (k < -TWO * near || k > 8 * shape.reach || r1 > 8 * shape.reach) return { why: 'thick' };
+      x.fit.long = Math.max(x.fit.long, k);
+      x.fit.wide = Math.max(x.fit.wide, TWO * r1);
     }
     /** 붙은 것의 점인지(벽이 거기로 들어가는 테두리는 아니다) */
     const attached = (p0: V3): boolean =>
@@ -585,7 +637,7 @@ export function readTube(s: SheetShape): TubeResult {
 
   let why: TubeFail | null = null;
   const keep = (x: TubeFail): void => {
-    if (!why || why === 'none' || x === 'ring') why = x;
+    if (!why || why === 'none' || x === 'ring' || x === 'joined') why = x;
   };
   // ── 둥근 것: 굵은 벽(원기둥의 반지름 · 원환의 관 반지름)부터 ──
   const thick: { r: number; n: number }[] = [];
@@ -632,7 +684,7 @@ export function readTube(s: SheetShape): TubeResult {
     }
     const got = follow(from, circle(r), r, rounds.flatMap((g) => g.walls.filter((w) => (w.tube || w.r) < r - near).map((w) => w.f)));
     if (!('why' in got)) return got;
-    if (n >= 0.2 * total) keep(got.why);
+    if (n >= 0.2 * total || got.why === 'joined') keep(got.why);
   }
 
   // ── 네모난 것: 가장 긴 곧은 모서리에 수직으로 자른 단면 ──
@@ -778,5 +830,5 @@ export function readTube(s: SheetShape): TubeResult {
     return { from: { c, d, x }, shape, wall, corner, plate: wall === null && thin(TWO * Math.min(hw, hh), TWO * Math.max(hw, hh)) };
   }
   const free = faces.reduce((n, f) => n + (FREE.has(kinds[f]!) ? area[f]! : 0), 0);
-  return { why: why === 'ring' || why === 'plate' || why === 'bar' || why === 'short' ? why : free > 0.05 * total ? 'free' : (why ?? 'none') };
+  return { why: why === 'ring' || why === 'plate' || why === 'bar' || why === 'short' || why === 'joined' ? why : free > 0.05 * total ? 'free' : (why ?? 'none') };
 }

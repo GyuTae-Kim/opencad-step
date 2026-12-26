@@ -41,6 +41,9 @@ describe('602차 굽힌 관', () => {
     k.add('굽힌 띠', (w) => tube(w, { w: 3, h: 40, straights: [50, 50], bends: [b(90, 6)] })).add('판', plate([100, 80, 3]));
     // 606차: 한 바디로 붙은 플랜지와 너트. 곧은 관에 붙은 것과, 굵기의 네 배보다 긴 것은 관으로 보지 않는다
     k.add('플랜지와 너트', (w) => tube(w, { d: 20, wall: 2, straights: [60, 80], bends: [b(90, 40)], fit: [{ d: 60, t: 8 }, { hex: 30, t: 14 }] }));
+    // 142.8° 굽어 플랜지의 귀가 저쪽 끝의 턱에 더 가까운 관과, 두 끝이 한 판에 붙은 U자 관(606차 검토)
+    k.add('마주 보는 두 끝', (w) => tube(w, { d: 59.7, wall: 4.8, straights: [280, 139.9, 247.2], bends: [b(142.8, 161.5, 90), b(90, 235.2)], fit: [{ d: 63.28, t: 6.2 }, { d: 277.6, t: 80.1 }] }));
+    k.add('한 판에 붙은 U자', (w) => tube(w, { d: 20, wall: 2, straights: [80, 80], bends: [b(180, 60)], plate: 8 }));
     k.add('봉의 머리', (w) => tube(w, { d: 10, straights: [40, 30], bends: [b(45, 25)], fit: [null, { d: 22, t: 6 }] }));
     k.add('곧은 관의 플랜지', (w) => tube(w, { d: 20, wall: 2, straights: [100], bends: [], fit: [{ d: 50, t: 8 }, null] })).add('긴 덩이', (w) => tube(w, { d: 10, wall: 1, straights: [40, 40], bends: [b(90, 20)], fit: [{ d: 16, t: 45 }, null] }));
     const d = k.load();
@@ -109,6 +112,7 @@ describe('602차 굽힌 관', () => {
     const [line, fits] = both[0].startsWith('60/') ? [both[0], both[2]] : [text(reversed(got.get('플랜지와 너트') as Tube)), [...both[2]].reverse()];
     expect([line, both[1], fits, both[3]]).toEqual(['60/-/90@40 80', [20, 2], ['Ø60 × 8', 'Ø34.64 × 14'], false]);
     expect([(at('봉의 머리') as unknown[])[1], ((at('봉의 머리') as unknown[])[2] as unknown[]).filter(Boolean), at('곧은 관의 플랜지'), at('긴 덩이')]).toEqual([[10, null], ['Ø22 × 6'], 'thick', 'thick']);
+    expect([([...((at('마주 보는 두 끝') as unknown[])[2] as string[])]).sort(), at('한 판에 붙은 U자')]).toEqual([['Ø277.6 × 80.1', 'Ø63.28 × 6.2'], 'joined']);
     expect(['플랜지와 너트', '봉의 머리', '비틀린 관', '곧은 관의 플랜지', '긴 덩이'].filter((name) => bent.includes(name))).toEqual(['플랜지와 너트', '봉의 머리', '비틀린 관']);
   });
 });

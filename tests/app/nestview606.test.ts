@@ -7,12 +7,13 @@ import { translate } from '../../site/i18n.mjs';
 import { closeDialog } from '../../src/app/dialog';
 import { DEFAULT_DISPLAY, Fmt } from '../../src/app/display';
 import type { StepDoc } from '../../src/app/doc';
-import { nested } from '../../src/app/nestask';
+import { nested, placed } from '../../src/app/nestask';
 import { nestLine } from '../../src/app/nestline';
 import { type NestHost, openNest } from '../../src/app/nestview';
 import { nestItem, showNest } from '../../src/app/projectmenu';
 import { readXlsx } from '../../src/app/xlsx';
 import { load } from '../centercheck';
+import { isText, type PdfPath, readPdf } from '../pdfread';
 import { foldSheet, rectangle } from '../sheetText';
 import { extrude, pts, rect, rev, type Seg } from '../solids';
 import { StepText } from '../stepText';
@@ -185,6 +186,17 @@ describe('606차 원판에 앉히기의 대화 상자', () => {
     expect(book[0]!.rows[1]![9]).toBe('원판 220 × 120 mm · 부품 사이 4 mm · 가장자리 여유 10 mm · 돌려 놓기: 90°씩 · 뒤집지 않음 · 놓는 법: 윤곽 그대로(오목한 데와 큰 구멍 안에도) · 조립 2벌 · 원판 1장: 1,000 · 뚫기 1번: 10');
     const pdf = await save('배치도 PDF로 저장');
     expect([pdf.tail, (pdf.text as string).match(/\/Type \/Page\b/g)!.length]).toEqual(['-nest.pdf', 1 + tabs.reduce((n, t) => n + t.all.length, 0)]);
+    // 굽힘선이 있는 쪽마다(첫 쪽에도) 어느 선이 위로인지 적고, 그린 선의 꼴이 그 말과 같다. jsdom은 글자를 그리지 못해 종이가 영어다
+    const seen = readPdf(pdf.text as string).pages.map(({ marks }) => {
+      const thin = marks.filter((x): x is PdfPath => !isText(x) && Math.abs(x.width - 0.13) < 1e-3);
+      return [marks.some((x) => isText(x) && x.text.startsWith('Bend lines: dash-dot lines bend up (toward you), dashed lines bend down.')), thin.filter((x) => x.dash.length === 4).length, thin.filter((x) => x.dash.length === 2).length];
+    });
+    const drawn = tabs.flatMap((t) => t.all.map((l) => l.seats.flatMap((q) => placed(t.g.kinds[q.part]!, q).bends.map((b) => b.up))));
+    expect(seen).toEqual([[true, 0, 0], ...drawn.map((ups) => [ups.length > 0, ups.filter(Boolean).length, ups.filter((v) => !v).length])]);
+    expect(drawn.map((ups) => ups.length).filter(Boolean).length).toBeGreaterThan(0);
+    await open();
+    expect([...dlg().querySelectorAll('.nest-group')].map((g) => [...g.querySelectorAll<HTMLElement>(':scope > .dlg-hint')].filter((x) => !x.hidden).map(text))).toEqual([[], ['굽힘선: 일점쇄선은 위로(보는 쪽으로), 점선은 아래로 굽힙니다.']]);
+    closeDialog();
   });
 
   it('메뉴에서 열고, 고른 부품만 앉힌다. 앉힐 판이 없으면 그렇게 말한다', async () => {

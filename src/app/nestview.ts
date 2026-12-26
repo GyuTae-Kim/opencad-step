@@ -17,7 +17,7 @@ import { sheetShape } from './flatpaper';
 import { fmtCount } from './format';
 import { isolateText } from './ftext';
 import { boxOf, type Fault, goBy, type P2, placeOf, pushed, type Seat } from './nest';
-import { askOf, gather, HOW, type Layout, nested, type NestGroup, type NestKind, type NestPrices, type NestRequest, type NestResponse, type NestTab, type NestUse, type NestWhy, numbersText, placed, settle, TURNS } from './nestask';
+import { BENDS, askOf, gather, HOW, type Layout, nested, type NestGroup, type NestKind, type NestPrices, type NestRequest, type NestResponse, type NestTab, type NestUse, type NestWhy, numbersText, placed, settle, TURNS } from './nestask';
 import { groupText, nestFile, type NestWhat } from './nestpaper';
 import { errorText, failReason } from './protocol';
 import { along } from './sheetflat';
@@ -377,6 +377,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
     const sum = h('p', { class: 'nest-sum num' });
     const less = h('div', {});
     const boards = h('div', { class: 'nest-boards' });
+    const bendy = h('p', { class: 'dlg-hint', hidden: true }, BENDS);
     /** 고치는 배치(첫 원판의 번호)와 고른 부품 */
     let open: { no: number; seat: number } | null = null;
 
@@ -413,6 +414,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
         run([i], true);
       });
       less.replaceChildren(...(lost.length ? [h('p', { class: 'dlg-error' }, span('원판보다 커서 놓지 못한 부품:'), ' ', ...join(lost))] : []), ...(out.length ? [h('p', { class: 'dlg-text' }, span('원판에서 뺀 부품:'), ' ', ...join(out), ' ', again)] : []));
+      bendy.hidden = !t.all.some((l) => l.seats.some((q) => t.g.kinds[q.part]!.flat.bends.length));
       boards.replaceChildren(...t.all.map((l, at) => board(l, at)));
       if (focus) (boards.querySelector<HTMLElement>(`[data-act="${focus}"]:not(:disabled)`) ?? boards.querySelector<HTMLElement>('[data-act]:not(:disabled)'))?.focus({ preventScroll: true });
     };
@@ -568,6 +570,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
       parts,
       sum,
       less,
+      bendy,
       boards,
     );
     const dim = (): void => {

@@ -329,6 +329,8 @@ export function numbersText(nos: readonly number[]): string {
   return runs.map(([a, b]) => (a === b ? `${a + 1}` : `${a + 1}–${b + 1}`)).join(', ');
 }
 /** 돌려 놓는 법과 놓는 법의 글(화면의 고르기 칸과 종이의 조건이 같다) */
+/** 배치도(화면 · 종이)의 두 굽힘선. 뒤집어 놓은 부품은 놓인 그대로의 쪽이다(placed) */
+export const BENDS = '굽힘선: 일점쇄선은 위로(보는 쪽으로), 점선은 아래로 굽힙니다.';
 export const TURNS: Record<NestAsk['turns'], string> = { grain: '돌리지 않거나 반 바퀴만(결 방향)', quarter: '90°씩', fine: '15°씩' };
 export const HOW: Record<NestAsk['how'], string> = { shape: '윤곽 그대로(오목한 데와 큰 구멍 안에도)', box: '두른 네모로' };
 

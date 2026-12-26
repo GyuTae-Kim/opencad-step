@@ -70,6 +70,7 @@ const shown = { bent: new WeakMap<StepDoc, number>(), straight: new WeakMap<Step
 const WHY: Record<Exclude<TubeFail, 'mesh'>, string> = {
   none: '같은 굵기로 이어지는 벽이 없음',
   thick: '굵기가 한결같지 않음',
+  joined: '끝에 붙은 것이 관의 다른 데에도 닿음',
   free: '자유 곡면이 섞임',
   ring: '끝이 없는 고리',
   plate: '판금 전개도로 펴는 판',
