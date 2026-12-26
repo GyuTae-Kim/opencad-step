@@ -11,7 +11,7 @@
  * - 비틀림 상수는 식이 분명한 단면(원 · 동심 고리 · 타원 · 닮은 타원 고리 · 네모 · 정삼각형)만. 그 밖(네모관 · 형강)은 두께가 얇다는 어림이나 수치 풀이가 있어야 해서 적지 않는다
  * - 닫히지 않은 고리가 있는 부품은 안쪽이 어디인지 정해지지 않아 셈하지 않는다
  */
-import type { StepDoc } from './doc';
+import { sceneNow, type StepDoc } from './doc';
 import { MM } from './facedxf';
 import type { FaceSurfaceLookup } from './facesnap';
 import { curveOf, extremes, GW, GX, halves, onConic, type P2, type Seg, segEnd, segStart, shift } from './outline';
@@ -378,13 +378,13 @@ function finish(r: Raw, f: CutFrame, corner: P2, mm: number, loops: readonly Cut
 
 /** 켜 둔 단면이 자른 보이는 부품들의 성질. 자른 것이 없으면 null */
 export function sectionProps(
-  d: Pick<StepDoc, 'scene' | 'edges' | 'faces'>,
+  d: Pick<StepDoc, 'scene' | 'edges' | 'faces' | 'move'>,
   plane: { normal: readonly number[]; offset: number },
   shown: (id: string) => boolean,
   surf: FaceSurfaceLookup | null,
 ): SectionSheet | null {
   const mm = MM[d.scene.units];
-  const parts = d.scene.meshes.filter((m) => shown(m.id)).map((m) => cutPart(d, m, surf));
+  const parts = sceneNow(d).meshes.filter((m) => shown(m.id)).map((m) => cutPart(d, m, surf));
   const { bodies, ...frame } = cutBodies(parts, plane, { faces: d.faces?.kinds ?? [], edges: d.edges?.kinds ?? [] }, mm);
   if (!bodies.length) return null;
   const box = boxOf(bodies.flatMap((b) => b.loops.flatMap((l) => l.segs)));

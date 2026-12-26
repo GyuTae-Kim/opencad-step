@@ -7,7 +7,7 @@ import type { Pick3d } from 'opencad-viewer3d';
 import type { StepApp } from './app';
 import type { CurveSnap } from './snap';
 import type { Fmt } from './display';
-import type { StepDoc } from './doc';
+import { sceneNow, type StepDoc } from './doc';
 import type { FaceRef, MeasureRecord } from './export';
 import { h, icon } from './dom';
 import { edgeAt, edgeDetails, isFullCircle, type EdgePick } from './edges';
@@ -26,7 +26,7 @@ export function findFace(d: StepDoc, p: Pick3d): FacePick | null {
   const fx = d.faces;
   const ti = fx?.tableOf.get(p.id);
   if (!fx || ti === undefined) return null;
-  const mesh = d.scene.meshes.find((m) => m.id === p.id);
+  const mesh = sceneNow(d).meshes.find((m) => m.id === p.id);
   const table = fx.tables[ti];
   if (!mesh || !table) return null;
   const f = faceAt(table, p.raw ?? p.index);
@@ -39,7 +39,7 @@ export function findEdge(d: StepDoc, p: Pick3d, curves: CurveSnap | null): EdgeP
   const ex = d.edges;
   const ti = ex?.tableOf.get(p.id);
   if (!ex || ti === undefined) return null;
-  const mesh = d.scene.meshes.find((m) => m.id === p.id);
+  const mesh = sceneNow(d).meshes.find((m) => m.id === p.id);
   const table = ex.tables[ti];
   if (!mesh || !table) return null;
   const e = edgeAt(table, p.raw ?? p.index);
@@ -66,7 +66,7 @@ export function logPick(d: StepDoc): void {
 
 /** 559차: 고른 두 면 사이 값(두께 등)을 측정 기록에. 같은 두 면의 줄이 있으면 더 적지 않는다(셋째 면을 더했다 뺀 때) */
 function logPair(d: StepDoc, faces: readonly FacePick[]): void {
-  const fact = pairFact(d.scene.meshes, faces, MM[d.scene.units]);
+  const fact = pairFact(sceneNow(d).meshes, faces, MM[d.scene.units]);
   if (!fact) return;
   const row: MeasureRecord = { type: 'pair', label: fact.label, value: fact.value, ...(fact.approx ? { approx: true } : {}), faces: faces.map((f) => ({ kind: f.kind, ...entityId(f) })) as [FaceRef, FaceRef] };
   const key = JSON.stringify(row);
@@ -89,7 +89,7 @@ export function toggledFaces(sel: FaceSelection, face: FacePick, pick: Pick3d): 
 /** 여러 면의 글 조각: 머리(면 수와 두 면 사이 값), 이름 · 값 줄(종류별 수, 넓이 합) */
 export function facesText(d: StepDoc, f: Fmt): { head: string; pair: [string, string] | null; facts: [string, string][] } {
   const faces = chosenFaces(d);
-  const p = pairFact(d.scene.meshes, faces, MM[d.scene.units]);
+  const p = pairFact(sceneNow(d).meshes, faces, MM[d.scene.units]);
   return {
     head: `면 ${fmtCount(faces.length)}개`,
     pair: p && [p.label, `${p.approx ? '≈ ' : ''}${f.len(p.value)}`],

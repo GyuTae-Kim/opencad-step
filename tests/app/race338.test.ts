@@ -64,7 +64,8 @@ const WAITS: Record<string, number> = {
   // 574차: 도면에 넣을 단면을 더하기와 그 목록의 조각 받기(C14) 78 → 80
   // 579차: 부품표를 넣는 투영도도 부피 적분이 끝나기를 기다린다(C11) 80 → 81
   // 587차: 조립 차례의 목록 조각 받기(C15) 81 → 82
-  [APP]: 82,
+  // 597차: 보기 링크의 움직인 자세 — 낱말 조각과 묶음의 조각을 받는 자리(C21) 82 → 85
+  [APP]: 85,
   // 567차: 고른 줄의 달라진 면을 묻는 줄과, 저장 앞에 모두 기다리는 줄(W7) 5 → 7. 570차: 차이 보고서의 조각 받기와 줄의 그림을 묻는 줄(W8) 7 → 9
   'src/app/compareview.ts': 9,
   // 557차: 구멍 찾기 워커의 듣개 셋과 요청(W5)
@@ -89,6 +90,9 @@ const WAITS: Record<string, number> = {
   // 596차: 두께와 구배 — 묶음의 조각을 받은 뒤(C20), 워커의 듣개 셋과 요청 · 저장 조각을 받은 뒤(W17)
   'src/app/moldtool.ts': 1,
   'src/app/moldview.ts': 5,
+  // 597차: 움직여 보기 — 묶음의 조각을 받은 뒤(C21), 두 워커의 듣개 여섯과 요청 셋(W18)
+  'src/app/movetool.ts': 2,
+  'src/app/moveview.ts': 9,
   // 592차: 가공 견적의 워커 듣개 셋과 요청(W15)
   'src/app/quoteview.ts': 4,
   'src/app/drawset.ts': 1,
@@ -185,6 +189,8 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C19', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openQuote\(app, d\);/]]],
   ['C20', ['살아 있음'], [['src/app/moldtool.ts', /if \(!m \|\| d\.mold \|\| !tools\.isConnected\) return;/]]],
   ['W17', ['차례', '살아 있음'], [['src/app/moldview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/moldview.ts', /if \(m && d\.mold === this\) void host\.saveDxf/]]],
+  ['C21', ['살아 있음'], [['src/app/movetool.ts', /if \(!live\(\)\) return null;/], ['src/app/app.ts', /if \(this\.applyingLink !== link \|\| this\.doc !== d\) return;\n    this\.toolbar\.refresh\(\);/]]],
+  ['W18', ['차례', '살아 있음'], [['src/app/moveview.ts', /if \(this\.worker !== w\) return;/], ['src/app/moveview.ts', /if \(this\.finder !== w \|\| ev\.data\.type === 'progress'\) return;/]]],
   ['W15', ['살아 있음'], [['src/app/quoteview.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/quoteview.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W16', ['차례', '살아 있음'], [['src/app/revise.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/revise.ts', /if \(off\) return null;/], ['src/app/revisefield.ts', /if \(cancel !== mine\) return;/]]],
   ['W14', ['살아 있음'], [['src/app/findgroup.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/findgroup.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/findgroup.ts', /\(\) => drawn\?\.d === d\)/], ['src/app/fitsview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/fastview.ts', /if \(m && open\(\)\) void host\.saveDxf/]]],

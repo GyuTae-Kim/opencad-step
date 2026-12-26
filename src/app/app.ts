@@ -29,7 +29,7 @@ import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextF
 import { clipText, fileSpan, isolateText } from './ftext';
 import { DEFAULT_DISPLAY, Fmt, MAX_DECIMALS, numberLocale, QUALITY_OPTIONS, readDisplaySettings, savedScale, screenLanguage, writeDisplaySettings, type DisplaySettings } from './display';
 import { closeDialog, dialogOpen, dialogSay, openDialog, selectRow } from './dialog';
-import { applyDocProps, bodyTitle, carryDocState, docStatus, fileLayers, itemById, lonePick, multiLabel, productAt, resetSelection, selectionItemIds, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
+import { applyDocProps, bodyTitle, carryDocState, docStatus, fileLayers, itemById, lonePick, multiLabel, productAt, resetSelection, sceneNow, selectionItemIds, spread, subtreeItemIds, toggledItems, translucentView, unitItemIds, type PickUnit, type StepDoc } from './doc';
 import type { Picked } from './entpick';
 import type { Hi } from './hipaint';
 import { ADD_PARTS, OUTSIDE } from '../messages';
@@ -273,7 +273,7 @@ export class StepApp {
   /** 작업 메뉴를 연 자리의 B-rep 면(정면으로 보기·면으로 자르기 — 뷰어 조각 ctxmenu.ts contextAt이 잡는다) */
   ctxFace: FacePick | null = null;
   /** 문서마다 두 점 측정 붙잡기 점(원·원호 중심) */
-  private readonly snapCenters = new WeakMap<StepDoc, SnapPoint[]>();
+  private readonly snapCenters = new WeakMap<object, SnapPoint[]>();
   /** 주소 해시의 보기 링크(다음에 연 문서에 한 번 적용) */
   private pendingView: ViewLink | null = null;
   /** 259차: 지금 거는 보기 링크(applyViewLink — 조각을 기다리는 사이 다른 링크가 오면 앞 것은 그만둔다) */
@@ -321,7 +321,7 @@ export class StepApp {
   /** 같은 조각의 거리 글상자 비키기(labelavoid.ts — 받기 전에는 정밀 조준 자리만 코어에 바로) */
   private labelAvoid: InstanceType<typeof import('./tangent').LabelAvoid> | null = null;
   /** 문서마다 곡선 붙잡기(곡선 위로 다듬기·곡선 가운데 점) */
-  private readonly curveSnaps = new WeakMap<StepDoc, CurveSnap | null>();
+  private readonly curveSnaps = new WeakMap<object, CurveSnap | null>();
   /** 면 표에 식이 없는 곡면을 워커에 남긴 문서와, 받은 곡면 정의(축이 곡면을 뚫는 점 — 받는 중이면 0) */
   private readonly surfDocs = new WeakSet<StepDoc>();
   private readonly faceSurfs = new WeakMap<StepDoc, FaceSurfaceLookup | 0 | null>();
@@ -1651,7 +1651,7 @@ export class StepApp {
     // 122차: 접선 잠금은 3D 보기 캔버스의 포인터 자리를 들어 같은 누름의 Shift+Tab 되돌리기를 둔다
     void loadCurveTangents().then(
       (m) => {
-        this.tangents ??= new m.TangentLock(() => (this.doc ? { meshes: this.doc.scene.meshes, ex: this.doc.edges } : null), v.canvas);
+        this.tangents ??= new m.TangentLock(() => (this.doc ? { meshes: sceneNow(this.doc).meshes, ex: this.doc.edges } : null), v.canvas);
         // 거리 글상자가 측정 띠·위 띠·단면 막대·뷰 큐브를 비켜 그리게(휴대폰에서 띠·큐브 밑으로 들어가던 것)
         this.labelAvoid ??= new m.LabelAvoid(v, this.viewEl);
         this.exactOf ??= m;
@@ -2158,7 +2158,7 @@ export class StepApp {
     const d = this.doc;
     const v = this.viewer;
     if (!d || !v) return;
-    const meshes = d.scene.meshes.filter((m) => v.isVisible(m.id));
+    const meshes = sceneNow(d).meshes.filter((m) => v.isVisible(m.id));
     if (meshes.length < 2) {
       this.toast('보이는 메시가 둘 이상이어야 간섭을 검사합니다.', 'warn');
       return;
@@ -2525,7 +2525,7 @@ export class StepApp {
       ...(ui ? { moves: ui.moves(d, this.explodeMode, d.explode, this.explodeAxis, this.explodeView, d.tweaks) } : {}),
       fixed: d.vis.pmiIds,
     };
-    (this.lookSync ??= new this.ent!.LookSync()).apply(v, [d.compare, d.mold].reduce((x, y) => y?.looks(x) ?? x, inp));
+    (this.lookSync ??= new this.ent!.LookSync()).apply(v, [d.compare, d.mold, d.move].reduce((x, y) => y?.looks(x) ?? x, inp));
     this.syncPickThrough();
   }
 
@@ -2573,11 +2573,24 @@ export class StepApp {
     this.toolbar.refresh();
   }
 
+  /** 597차: 움직여 본 자세가 바뀌었다(moveview.ts). 앞 자리에서 재던 것을 거두고 붙잡을 점을 새 자리로 */
+  reposed(): void {
+    const v = this.viewer;
+    if (!v || !this.doc) return;
+    if (this.entMeasuring) this.clearEntities();
+    else if (v.measureMode) {
+      v.clearMeasure();
+      this.syncMeasureSnap();
+    }
+    this.syncMarks();
+  }
+
   /** 분해 정도(0~1) */
   setExplode(t: number): void {
     const d = this.doc;
     if (!d) return;
     const k = Math.max(0, Math.min(1, t));
+    if (k > 0) d.move?.rest();
     if (k > 0 && (this.measuring || this.faceMode)) {
       // 측정·면 정보는 제자리 형상으로 잰다
       if (this.measuring) this.toggleMeasure(false);
@@ -2730,7 +2743,7 @@ export class StepApp {
   }
 
   /** 측정·면 고르기를 켜면 분해를 접는다(제자리 형상으로 잰다) */
-  private collapseExplode(): void {
+  collapseExplode(): void {
     if (!this.doc?.explode) return;
     this.tweakTool?.cancel();
     this.doc.explode = 0;
@@ -2948,21 +2961,23 @@ export class StepApp {
       v.setMeasureSnap(null);
       return;
     }
-    let centers = this.snapCenters.get(d);
-    if (!centers) this.snapCenters.set(d, (centers = this.ent!.circleCenters(d.scene.meshes, d.edges)));
+    const now = sceneNow(d);
+    let centers = this.snapCenters.get(now);
+    if (!centers) this.snapCenters.set(now, (centers = this.ent!.circleCenters(now.meshes, d.edges)));
     // 기준 선분 거르기는 모서리 표가 있을 때만(붙잡기 선택을 다시 줄 때마다 새로 — 코어도 그때 받은 기준을 잊는다)
     const edge = d.edges && this.trackDirEdgeOf ? this.trackDirEdgeOf(d.edges) : null;
     // 접점(43차)은 접선 조각을 받은 뒤 곡선 붙잡기(curveSnapFor)와 함께 — 첫 점은 코어가 pointsFor에 넘긴다(61차 — 코어 0.38.0 pointsForFirst)
     // 코어가 미리 보기를 버린다 — 곡선 계산 조각을 받은 뒤·새 문서에서 마우스를 멈춘 채여도 스냅 이름은 코어 미리 보기 알림이 비운다(108차)
-    v.setMeasureSnap(this.ent!.measureSnapOptions(d.scene.meshes, d.edges, centers, this.curveSnapFor(d), translucentView(d), edge, true));
+    v.setMeasureSnap(this.ent!.measureSnapOptions(now.meshes, d.edges, centers, this.curveSnapFor(d), translucentView(d), edge, true));
   }
 
   /** 문서의 곡선 붙잡기(곡선 계산 조각을 받기 전이면 null — 문서마다 한 번 만든다) */
   private curveSnapFor(d: StepDoc): CurveSnap | null {
     const make = this.curveSnapOf;
     if (!make) return null;
-    let c = this.curveSnaps.get(d);
-    if (c === undefined) this.curveSnaps.set(d, (c = make(d.scene.meshes, d.edges, d.faces, this.surfDocs.has(d) ? (t, f) => this.faceSurfaceAt(d, t, f) : null)));
+    const now = sceneNow(d);
+    let c = this.curveSnaps.get(now);
+    if (c === undefined) this.curveSnaps.set(now, (c = make(now.meshes, d.edges, d.faces, this.surfDocs.has(d) ? (t, f) => this.faceSurfaceAt(d, t, f) : null)));
     return c;
   }
 
@@ -3261,7 +3276,7 @@ export class StepApp {
     if (!v || !E || d.ent.picks.length !== 2) return;
     const [a, b] = d.ent.picks as [Picked, Picked];
     const diag = this.sceneDiag(d);
-    const meshOf = (id: string) => d.scene.meshes.find((m) => m.id === id);
+    const meshOf = (id: string) => sceneNow(d).meshes.find((m) => m.id === id);
     const again = () => this.doc === d && this.measureEntityPair(d);
     const near = (this.entClosest ??= new E.EntClosest()).get(d.ent, a, b, v, meshOf, again);
     if (!near) {
@@ -3460,7 +3475,7 @@ export class StepApp {
     const far = shift && x.farNote(shift);
     // 551차: 내보낸 범위(모두 · 고른 부품)에 파일이 숨긴 형상이 있으면 뺐다고(격리 중이거나 여러 개를 고른 것이면 고른 만큼이라 말하지 않는다)
     const at = pick && d.selKey ? productAt(d.products, d.selKey) : null;
-    const notes = [...(far ? [far] : []), ...(glb ? x.glbNotes(u) : []), ...x.viewNotes(!!v.section, d.explode > 0, glb && (this.partColors || translucentView(d))), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
+    const notes = [...(far ? [far] : []), ...(glb ? x.glbNotes(u) : []), ...x.viewNotes(!!v.section, spread(d), glb && (this.partColors || translucentView(d))), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
     this.toast(notes.length ? [done, ...notes] : done, far ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
@@ -3606,7 +3621,7 @@ export class StepApp {
     const v = this.viewer;
     if (!x || !v || this.doc !== d) return;
     const r = x.sectionDxf(d, plane, (id) => v.isVisible(id), this.faceSurfs.get(d) || null);
-    await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(false, d.explode > 0)] } : r);
+    await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...x.viewNotes(false, spread(d))] } : r);
   }
 
   /** 587차: 조립 차례의 목록을 패널에(stepview.ts). 분해 보기가 그 차례를 따라간다 */
@@ -3653,7 +3668,7 @@ export class StepApp {
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
-    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...(cuts ? x.strayNote(d, cuts, plane) : []), ...x.viewNotes(!!plane && !sliced && !cuts, !apart && !steps && d.explode > 0)] } : r);
+    if (r && this.doc === d) await this.saveDxf(r.text ? { ...r, notes: [...r.notes, ...(cuts ? x.strayNote(d, cuts, plane) : []), ...x.viewNotes(!!plane && !sliced && !cuts, !apart && !steps && spread(d))] } : r);
   }
 
   /** 565차: 투영도 PDF 대화 상자 — 본문은 내보내기 조각(pdfdlg.ts) */
@@ -3745,7 +3760,7 @@ export class StepApp {
    * 지금 보기(카메라·단면·고른 것 — 나무 마디·몸체·여러 개, 분해 정도·방식)를 담은 주소 — 파일은 담지 않는다.
    * 나무 마디 하나가 아닌 고른 것은 자리 낱말 모듈(sel — selink.ts)로 바꾸고, 글 한도를 넘으면 앞의 것만 담아 담은·고른 형상 수를 함께 돌려준다
    */
-  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean; hidCut?: boolean; pmiCut?: boolean } {
+  viewLinkUrl(sel: typeof import('./selink') | null): { url: string; kept: number; total: number; tweakCut?: boolean; isoCut?: boolean; hidCut?: boolean; pmiCut?: boolean; movCut?: boolean } {
     const v = this.viewer;
     const d = this.doc;
     const base = this.viewBase();
@@ -3835,7 +3850,11 @@ export class StepApp {
       if (s) link.exm = s;
       tweakCut = s === null;
     }
-    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}), ...(hidCut ? { hidCut } : {}), ...(pmiCut ? { pmiCut } : {}) };
+    // 597차: 움직여 본 자세. 부품을 다 담지 못하면 담지 않는다
+    const mv = d?.move?.link();
+    const own = mv && sel ? sel.isoTokens(d!.products, mv.ids, 1800 - viewUrl(base, link).length, undefined, skip) : null;
+    if (mv && own?.length) link.mov = { ...mv, ids: own };
+    return { url: viewUrl(base, link), kept, total: ids.length, ...(tweakCut ? { tweakCut } : {}), ...(isoCut ? { isoCut } : {}), ...(hidCut ? { hidCut } : {}), ...(pmiCut ? { pmiCut } : {}), ...(mv && !link.mov ? { movCut: true } : {}) };
   }
 
   /** 516차: 끈 표현 PMI(PMI 탭 차례 번호, 이웃은 범위 — 상자 · 「숨기기」로 끈 것)와 「표현 PMI 보이기」 끔, 모두 켜져 있으면 null(보기 링크에 담지 않는다) */
@@ -3915,14 +3934,15 @@ export class StepApp {
     const d = this.doc;
     if (!d) return;
     // 나무 마디 하나는 기다리지 않고(클립보드 쓰기는 누른 직후여야 하는 브라우저가 있다), 그 밖의 고른 것은 낱말 모듈(문서를 열 때 미리 받음)을 받아
-    const sel = (!d.selKey && selectionItemIds(d).length) || this.isoApart(d) || d.vis.userHidden.size ? await this.linker(() => this.copyViewLink()) : null;
+    const sel = (!d.selKey && selectionItemIds(d).length) || this.isoApart(d) || d.vis.userHidden.size || d.move?.posed ? await this.linker(() => this.copyViewLink()) : null;
     // 224차: 낱말 조각을 받지 못했으면(알림과 다시 시도는 linker) 고른 것을 뺀 링크를 복사하지 않는다
     if (sel === undefined) return;
-    const { url, kept, total, tweakCut, isoCut, hidCut, pmiCut } = this.viewLinkUrl(sel);
+    const { url, kept, total, tweakCut, isoCut, hidCut, pmiCut, movCut } = this.viewLinkUrl(sel);
     // 고른 것이 많아 일부만 담았거나 손질을 담지 못했으면 알림에 덧붙인다(조각마다 따로 번역되게)
     const cut = [
       ...(kept < total ? [`고른 것이 많아 형상 ${fmtCount(total)}개 가운데 ${fmtCount(kept)}개만 담았습니다.`] : []),
       ...(isoCut ? ['격리한 부품이 많아 격리는 링크에 담지 못했습니다 — 받는 쪽은 모든 부품을 봅니다.'] : []),
+      ...(movCut ? ['움직인 부품이 많아 움직인 자세는 링크에 담지 못했습니다 — 받는 쪽은 제자리에서 봅니다.'] : []),
       ...(hidCut ? ['숨긴 부품이 많아 숨김은 링크에 담지 못했습니다 — 받는 쪽은 숨긴 부품도 봅니다.'] : []),
       ...(pmiCut ? ['끈 PMI가 많아 PMI 켜고 끄기는 링크에 담지 못했습니다 — 받는 쪽은 모든 PMI를 봅니다.'] : []),
       ...(d.hiddenShown === 'some' ? ['파일이 숨긴 형상(INVISIBILITY)은 링크에 담지 않았습니다 — 받는 쪽은 파일대로 숨긴 채 봅니다.'] : []),
@@ -3991,6 +4011,21 @@ export class StepApp {
     }
   }
 
+  /** 597차: 링크에 담긴 움직인 자세를 건다. 이 문서에 없는 부품이 있으면 제자리에 두고 알린다(일부만 옮기면 다른 자세가 된다) */
+  private async openPose(d: StepDoc, mov: NonNullable<ViewLink['mov']>, again: () => unknown): Promise<boolean> {
+    const sel = await this.linker(again);
+    if (!sel || this.doc !== d) return false;
+    const { ids, missing } = sel.resolveTokens(d.products, mov.ids, sel.fileSkip(d));
+    if (!ids.length || missing) {
+      d.move?.rest();
+      this.toast('링크에서 움직인 부품이 이 문서에 없어 제자리로 보입니다.', 'warn');
+      return false;
+    }
+    const done = await this.ent!.openMove(d, this, () => this.doc === d, { ...mov, ids }, again);
+    if (done && d.panelTab === 'tree') this.panel.redraw();
+    return done;
+  }
+
   /**
    * 보기 링크 적용(지금 문서에): 카메라·단면·분해는 바로, 고른 것(마디·몸체·여러 개)과 격리는 자리 낱말을 푼 뒤.
    * 225차: 다 걸었으면 true — 고른 것·분해 조각을 받지 못했거나(그 알림과 다시 시도가 대신) 그새 다른 문서면 아니다(주소의 보기 안내는 true일 때만 — showDoc)
@@ -4035,6 +4070,10 @@ export class StepApp {
         this.redrawExplode();
       }
     } else if (d.explode || this.explodeOpen) this.toggleExplode(false);
+    // 597차: 움직여 본 자세도 링크대로(없으면 제자리)
+    if (at.mov) ok = (await this.openPose(d, at.mov, () => this.applyViewLink(link))) && ok;
+    else d.move?.rest();
+    if (this.applyingLink !== link || this.doc !== d) return;
     this.toolbar.refresh();
     // 515차: 끈 레이어는 링크대로(없으면 파일 처음 — 낱말 조각 없이 바로). 이 문서에 없는 번호는 건너뛴다
     let off = this.layersFirst(d);

@@ -71,6 +71,8 @@ const SITES: Record<string, string[]> = {
   'src/app/pmiview.ts': ['checkbox', 'checkbox'],
   'src/app/propsview.ts': ['number'],
   'src/app/sectionbar.ts': ['range', 'number'],
+  // 597차: 움직여 보기의 막대와 지금 값, 함께 움직일 부품
+  'src/app/moveview.ts': ['range', 'number', 'checkbox'],
   'src/app/treeview.ts': ['checkbox'],
 };
 
@@ -98,7 +100,7 @@ const PERSONAL =
 const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
 
 describe('334차 칸을 만드는 자리(소스 글)', () => {
-  it('칸을 만드는 자리 27(자판 있는 칸 11 — search 2·number 6·text 2·url 1, 자판 없는 칸 16 — file 3·range 2·checkbox 10·읽기 전용 textarea 1), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+  it('칸을 만드는 자리 30(자판 있는 칸 12 — search 2·number 7·text 2·url 1, 자판 없는 칸 18 — file 3·range 3·checkbox 11·읽기 전용 textarea 1), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
     const sites: Record<string, string[]> = {};
     const editable: string[] = [];
     const auto = new Set<string>();
@@ -111,7 +113,7 @@ describe('334차 칸을 만드는 자리(소스 글)', () => {
     }
     const all = Object.values(sites).flat();
     const keyed = all.filter((t) => !KEYLESS.includes(t));
-    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 27, 11, [], ['off']]);
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 30, 12, [], ['off']]);
     // 표: 자판 있는 칸 여섯 가운데 이 앱에 그리는 다섯이 FIELDS 다섯(파일 주소로 열기 +1, 575차 꺾는 자리 칸은 위 까닭으로 뺌), 사용자 정보 칸 0 — inputmode 값 url은 PERSONAL 토큰 꼴이라 autocomplete 칸만 본다
     expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row[2] && PERSONAL.test(f.row[2])).length]).toEqual([5, 0]);
   });

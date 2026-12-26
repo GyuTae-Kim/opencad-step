@@ -200,6 +200,9 @@ const SITES: Record<string, Site[]> = {
   ],
   // 596차: 두께와 구배 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch, 카메라 옮기기는 코어가 거절하지 않는다
   'src/app/moldtool.ts': [["void import('./moldview').catch(host.fail?.(", 1, 'P17']],
+  // 597차: 움직여 보기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 카메라 옮기기는 코어가 거절하지 않는다
+  'src/app/movetool.ts': [['const view = await make(d, host, live).catch(host.fail?.(NO_KIT, again));', 1, 'P17'], ['void make(d, host, () => tools.isConnected, button).catch(host.fail?.(NO_KIT, open)).then(', 1, 'P17']],
+  'src/app/moveview.ts': [['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P14']],
   'src/app/moldview.ts': [
     ["void import('./moldpaper').catch(again).then(", 1, 'P17'],
     ['if (m && d.mold === this) void host.saveDxf?.(', 1, 'P17'],

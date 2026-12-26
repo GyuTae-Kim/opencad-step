@@ -22,6 +22,7 @@
  * 520차: unit은 카메라 · 단면 · 손질 값을 적은 장면 단위(mm · inch · m) — 519차 앞 판과 장면 단위가 다른 문서(데시미터 · 밀 · 피트 · 야드 · 마일 등 — doc oldUnits)에서만 담는다.
  * unit이 없는 링크는 받는 문서의 519차 앞 단위로 적힌 것으로 읽고(그 판들이 만든 링크), 다르면 앱이 scaleViewLink · 손질 도구로 이 문서 단위로 바꾼다.
  * 전에는 519차가 그 파일들의 장면 단위를 바꿔 옛 링크가 25.4배 · 39.37배 다른 크기로 걸렸다. 519차까지의 앱은 건너뛴다.
+ * 597차: mov는 움직여 본 자세(모델 트리의 「움직여 보기」) — t(돌리기) · s(밀기), 축 위의 점 셋, 방향 셋, 처음 · 끝 · 지금(각은 도, 길이는 장면 단위), 그 뒤 움직인 부품(sel과 같은 낱말). 596차까지의 앱은 건너뛴다.
  */
 import type { CameraState } from 'opencad-viewer3d';
 import type { ExplodeAxis, ExplodeMode, ExplodeView } from './explode';
@@ -51,10 +52,22 @@ export interface ViewLink {
   exp?: { t: number; mode: ExplodeMode; axis?: Exclude<ExplodeAxis, 'free' | 'way'>; view?: ExplodeView };
   /** 분해 손질(exp의 방향에서 끌어 옮긴 부품 — explodetweak.ts 꼴의 글) */
   exm?: string;
+  /** 움직여 본 자세(597차) */
+  mov?: MoveLink;
   /** 520차: 값을 적은 장면 단위(519차 앞 판과 단위가 다른 문서에서만 — 없으면 받는 문서의 519차 앞 단위) */
   unit?: 'mm' | 'inch' | 'm';
 }
 
+/** 돌리거나 민 부품들(sel과 같은 낱말)과 축, 범위와 지금(각은 도) */
+export interface MoveLink {
+  kind: 'turn' | 'slide';
+  o: [number, number, number];
+  a: [number, number, number];
+  from: number;
+  to: number;
+  s: number;
+  ids: string[];
+}
 /** 격리 두 꼴의 열쇠(이것만 보기 · 나머지 흐리게) */
 const ISO = ['iso', 'dim'] as const;
 /** 517차: 고른 · 격리한 표현 PMI의 열쇠 */
@@ -133,6 +146,10 @@ export function encodeViewLink(v: ViewLink): string {
     parts.push(`exp:${Math.max(1, Math.min(100, Math.round(v.exp.t * 100)))},${v.exp.mode}${ax}`);
     if (v.exm && EXM.test(v.exm)) parts.push(`exm:${v.exm}`);
   }
+  if (v.mov && okSel(v.mov.ids)) {
+    const { kind, o, a, from, to, s, ids } = v.mov;
+    parts.push(`mov:${kind === 'turn' ? 't' : 's'},${[...o.map((x) => n7(x, v.cam?.distance)), ...[...a, from, to, s].map((x) => n7(x))].join()},${ids.join()}`);
+  }
   if (parts.length && v.unit && UNITS.has(v.unit)) parts.push(`unit:${v.unit}`);
   return parts.length ? `view=${parts.join(';')}` : '';
 }
@@ -210,6 +227,13 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
     } else if (key === 'exm') {
       if (EXM.test(val)) out.exm = val;
       else dropped?.push(key);
+    } else if (key === 'mov') {
+      const [kind, ...t] = val.split(',');
+      const n = t.slice(0, 9).map(Number);
+      const ids = t.slice(9);
+      if ((kind === 't' || kind === 's') && n.length === 9 && n.every((x) => Number.isFinite(x) && inLimit(x)) && Math.hypot(n[3]!, n[4]!, n[5]!) > 0 && n[6]! <= 0 && n[7]! >= 0 && n[8]! >= n[6]! && n[8]! <= n[7]! && okSel(ids))
+        out.mov = { kind: kind === 't' ? 'turn' : 'slide', o: [n[0]!, n[1]!, n[2]!], a: [n[3]!, n[4]!, n[5]!], from: n[6]!, to: n[7]!, s: n[8]!, ids };
+      else dropped?.push(key);
     } else if (key === 'unit') {
       if (UNITS.has(val)) out.unit = val as ViewLink['unit'];
       else dropped?.push(key);
@@ -217,7 +241,7 @@ export function decodeViewLink(hash: string, dropped?: string[]): ViewLink | nul
   }
   for (const k of ISO) if (out[k] === true && !out.sel && !out.psel) delete out[k];
   if (out.exm && !out.exp) delete out.exm;
-  return out.cam || out.sec || out.sel || out.exp || out.hid || out.lay || out.pmi || PMI_SETS.some((k) => out[k]) || ISO.some((k) => Array.isArray(out[k])) ? out : null;
+  return out.cam || out.sec || out.sel || out.exp || out.mov || out.hid || out.lay || out.pmi || PMI_SETS.some((k) => out[k]) || ISO.some((k) => Array.isArray(out[k])) ? out : null;
 }
 
 /**
@@ -237,6 +261,10 @@ export function scaleViewLink(v: ViewLink, k: number): ViewLink {
     const offset = v.sec.offset * k;
     if (inLimit(offset / Math.hypot(...v.sec.normal))) out.sec = { ...v.sec, offset };
     else delete out.sec;
+  }
+  if (v.mov) {
+    const q = v.mov.kind === 'slide' ? k : 1;
+    out.mov = { ...v.mov, o: v.mov.o.map((x) => x * k) as MoveLink['o'], from: v.mov.from * q, to: v.mov.to * q, s: v.mov.s * q };
   }
   return out;
 }

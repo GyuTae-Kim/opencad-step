@@ -8,7 +8,7 @@
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import { fieldNum, sceneMm } from './display';
-import { meshById, selectionItemIds, type StepDoc } from './doc';
+import { meshById, selectionItemIds, spread, type StepDoc } from './doc';
 import { h, once } from './dom';
 import type { DraftFace } from './draft';
 import type { FileNote } from './facedxf';
@@ -19,12 +19,12 @@ import type { Hi } from './hipaint';
 import type { LookInput } from './looks';
 import type { MoldAsk, MoldBody, MoldRequest, MoldResponse } from './moldask';
 import { bared, cover } from './moldpaint';
+import { shapeOf } from './moldshape';
 import type { PanelHost } from './panel';
 import { growList, pairKeys, placeName } from './panelview';
 import { errorText, failReason } from './protocol';
 import { cameraLooking } from './viewhelp';
 import type { Spot } from './wall';
-import type { WallShape } from './wallbody';
 import { warningNodes } from './warnparts';
 
 export type MoldHost = PanelHost &
@@ -62,18 +62,6 @@ export type Verdict = 'hook' | 'lack' | 'up' | 'down' | 'both';
 /** 걸린 데가 있는지: 넓이의 만분의 일보다 작은 것은 경계를 나눈 몫이다 */
 export const verdictOf = (f: DraftFace): Verdict => (f.hook > 1e-4 * f.area ? 'hook' : f.short ? 'lack' : f.lo > 0 ? 'up' : f.hi < 0 ? 'down' : 'both');
 export const VERDICT: Record<Verdict, string> = { hook: '뒤로 걸림', lack: '구배가 모자람', up: '빼는 쪽으로 빠짐', down: '반대쪽으로 빠짐', both: '두 쪽으로 나뉘어 빠짐' };
-
-/** 문서의 바디 하나를 워커가 읽는 꼴로. 닫힌 입체가 아니거나 면 표가 없으면 null */
-export function shapeOf(d: Pick<StepDoc, 'scene' | 'faces'>, id: string): WallShape | null {
-  const m = meshById(d.scene, id);
-  const f = d.faces?.tables[d.faces.tableOf.get(id) ?? -1];
-  if (!m?.closed || !f) return null;
-  return {
-    positions: m.positions, ...(m.indices ? { indices: m.indices } : {}), ...(m.normals instanceof Float32Array ? { normals: m.normals } : {}),
-    triStart: f.triStart, kinds: f.kinds, ...(f.like ? { like: f.like } : {}), params: f.params, faceNames: d.faces!.kinds,
-    ...(m.matrix ? { matrix: Array.from(m.matrix) } : {}), ...(m.origin ? { origin: [...m.origin] } : {}),
-  };
-}
 
 export class MoldView {
   readonly el = h('section', { class: 'prop-group mold' });
@@ -233,12 +221,12 @@ export class MoldView {
   }
   /** 바디의 겉모습(app.ts applyLooks): 칠이 덮은 바디는 보이지 않게만 둔다 */
   looks(inp: LookInput): LookInput {
-    return this.d.explode > 0 ? inp : bared(inp, this.painted);
+    return spread(this.d) ? inp : bared(inp, this.painted);
   }
   /** 부품을 숨기거나 분해하면 칠도(app.ts applyVisibility) */
   follows(): void {
     const v = this.host.viewer;
-    const on = !(this.d.explode > 0);
+    const on = !spread(this.d);
     for (const id of this.painted) {
       v?.setItemVisible(coverId(id), on && this.d.vis.on(id));
       v?.setItemPickOpaque(id, on);
@@ -439,7 +427,7 @@ export class MoldView {
       host.isolateSelection?.('hide');
     }
     host.paint?.({ old });
-    if (!v || d.explode > 0) return;
+    if (!v || spread(d)) return;
     const box = { min: at.map((c) => c - half) as V3, max: at.map((c) => c + half) as V3 };
     void v.flyTo(cameraLooking(v.getCamera(), look, box, v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight)));
   }

@@ -9,7 +9,7 @@ import { translate } from '../../site/i18n-core.mjs';
 import { selectRow } from './dialog';
 import { h, once } from './dom';
 import { type Fmt, screenLanguage } from './display';
-import { hasBodies, meshById, type StepDoc } from './doc';
+import { hasBodies, meshById, sceneNow, type StepDoc } from './doc';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
 import type { PanelHost } from './panel';
@@ -24,6 +24,8 @@ interface State {
   /** 셈할 때의 평면과 보이던 그물 */
   normal: readonly number[];
   offset: number;
+  /** 셈할 때의 자세(597차 — 움직여 본 부품) */
+  scene: object;
   ids: readonly string[];
   /** 보이는 값의 그물, 합계는 null. 다시 셈해도 같은 부품을 이어 보인다 */
   pick: string | null;
@@ -50,7 +52,7 @@ export function openSheet(d: StepDoc, sheet: SectionSheet, v: Viewer3d): void {
     const name = meshById(d.scene, id)!.name ?? id;
     return { name, ...(nth.has(id) && name === node.get(id)!.name ? { body: nth.get(id)! } : {}) };
   });
-  states.set(d, { sheet, normal, offset, ids: shownIds(d, v), pick, names });
+  states.set(d, { sheet, normal, offset, scene: sceneNow(d), ids: shownIds(d, v), pick, names });
 }
 
 /** 단면 · 보이기 · 분해가 바뀌었으면 낡은 값을 지운다. 지웠으면 true(앱이 3D 표시를 다시 그린다) */
@@ -61,7 +63,7 @@ export function staleSheet(d: StepDoc, v: Viewer3d): boolean {
   if (!now) states.delete(d);
   else {
     if (!st.sheet) return false;
-    const same = now.offset === st.offset && now.normal.every((x, k) => x === st.normal[k]) && !(d.explode > 0);
+    const same = now.offset === st.offset && now.normal.every((x, k) => x === st.normal[k]) && !(d.explode > 0) && st.scene === sceneNow(d);
     if (same) {
       const ids = shownIds(d, v);
       if (ids.length === st.ids.length && ids.every((id, i) => id === st.ids[i])) return false;
