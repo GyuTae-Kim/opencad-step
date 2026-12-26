@@ -366,6 +366,15 @@ const JOINS: Record<string, number> = {
   "app/findgroup.ts piece ' · '": 1,
   "app/findgroup.ts tmpl ' / '": 2,
   // 591차: 끼움 표 — 줄 밑 치수 조각과 까닭의 사이, 두 부품 사이의 화살표, 한계 칸의 단위, 찾는 수 「3 / 12」 · 지금 자리 「2 / 4」 · 두 지름 「Ø8 / Ø9」(수), 고른 것의 이름(통째 글이 사전 열쇠)
+  // 602차: 벤딩 표 — 끝의 각과 반지름의 나열(수), 줄 밑의 조각 사이, 이름 「벤딩 3 · Ø16 × 1.5 · 574」, 머리의 단위. 파일(bendpaper.ts)은 조각마다 옮긴 뒤 잇는다
+  "app/bendpaper.ts join ' · '": 3,
+  "app/bendpaper.ts tmpl ' ('": 6,
+  "app/bendpaper.ts tmpl ' — '": 1,
+  "app/bendview.ts join ' · '": 1,
+  "app/bendview.ts join ', '": 1,
+  "app/bendview.ts piece ' · '": 1,
+  "app/bendview.ts tmpl ' ('": 1,
+  "app/bendview.ts tmpl ' · '": 2,
   "app/fitsview.ts piece ' → '": 1,
   "app/fitsview.ts tmpl ' ('": 1,
   "app/fitsview.ts tmpl ' / '": 2,

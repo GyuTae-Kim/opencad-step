@@ -169,7 +169,7 @@ export abstract class Curve {
   }
 }
 
-/** 적응 나눔: 중간점이 현에서 벗어나거나 접선이 많이 꺾이면 반으로 나눈다 */
+/** 적응 나눔: 중간점이 현에서 벗어나거나 접선이 많이 꺾이거나 S자로 굽었으면 반으로 나눈다 */
 export function adaptive(c: Curve, ta: number, tb: number, tol: Tol, seeds: number[], out: number[]): void {
   const ts = [ta, ...seeds, tb];
   let pa = c.point(ta);
@@ -188,7 +188,17 @@ export function adaptive(c: Curve, ta: number, tb: number, tol: Tol, seeds: numb
     const la = len(Da);
     const lb = len(Db);
     const bend = la > 0 && lb > 0 ? dot(Da, Db) / (la * lb) < cosLim : false;
-    if (depth < 16 && (dev > tol.chord || (bend && cl > tol.chord * 0.05))) {
+    // 602차: S자로 굽은 토막은 가운데가 현 위이고 두 끝의 접선도 나란해, 허용 거리의 몇 배로 벌어져도 곧은 것으로 보였다. 두 끝의 기울기로 이은 3차 곡선이
+    // ¼과 ¾ 자리에서 현에서 떨어지는 만큼도 본다(활처럼 한쪽으로 굽은 것은 늘 가운데가 더 멀어 달라지지 않는다)
+    let wave = false;
+    if (!bend && cl > 0 && la > 0 && lb > 0 && dev <= tol.chord) {
+      const p = cross(Da, chord);
+      const q = cross(Db, chord);
+      const A = len(p) / la;
+      const B = A > 0 ? dot(p, q) / (len(p) * lb) : len(q) / lb;
+      wave = Math.max(Math.abs(3 * A - B), Math.abs(A - 3 * B)) * (3 / 64) > tol.chord;
+    }
+    if (depth < 16 && (dev > tol.chord || wave || (bend && cl > tol.chord * 0.05))) {
       const Dm = c.d1(m);
       rec(a, Pa, Da, m, Pm, Dm, depth + 1);
       out.push(m);

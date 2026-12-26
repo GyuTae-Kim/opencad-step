@@ -9,6 +9,7 @@
 import type { Rgba } from 'opencad-viewer3d/types';
 import { BSplineCurve, CircleCurve, type Curve, EllipseCurve, LineCurve, type Tol, TrimmedCurve } from './curves';
 import { bsplineRecord, conicRecord, ellipseAxis } from './edgecurve';
+import { curveReach, Extent, growCurve, surfaceReach } from './extent';
 import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, hypot3, len, makeFrame, sub, type V3 } from './math';
@@ -221,7 +222,7 @@ export function needsOrigin(lo: readonly number[], hi: readonly number[]): boole
   return m >= 1e4 && m > 2000 * Math.max(size, 1e-9);
 }
 
-/** 입체를 다시 돌아도 그대로인 것: 면 목록과 물려받은 색, 닫힌 껍질인지, 꼭짓점 상자와 크기 */
+/** 입체를 다시 돌아도 그대로인 것: 면 목록과 물려받은 색, 닫힌 껍질인지, 꼭짓점 상자와 실제 크기 */
 interface ItemFrame {
   faces: FaceRef[];
   closed: boolean;
@@ -651,7 +652,7 @@ export class BrepMesher {
     else return null;
     if (!faces.length) return null;
 
-    // 크기(꼭짓점 상자) → 허용 오차
+    // 꼭짓점 상자(그리기 원점의 바탕)와, 아무것도 재지 못할 때 쓸 크기 → 허용 오차는 partSize
     const lo: V3 = [Infinity, Infinity, Infinity];
     const hi: V3 = [-Infinity, -Infinity, -Infinity];
     const grow = (p: V3) => {
@@ -674,7 +675,60 @@ export class BrepMesher {
     }
     if (!(diag > surfSize * 1e-3)) diag = Math.max(diag, surfSize);
     if (!(diag > 0)) diag = 1;
+    // 602차: 꼭짓점이 하나뿐인 렌즈는 위의 곡면 크기(공 전체)로 열 배 넘게 크게, 이음선에만 꼭짓점이 있는 고리는 몇십 분의 일로 재였다
+    if (Number.isFinite(lo[0]) && this.opts.absTol === undefined) diag = this.partSize(faces, new Extent([...lo], [...hi]), diag) || diag;
     return { faces, closed, inherited, lo, hi, diag };
+  }
+
+  /**
+   * 602차: 부품의 실제 크기(축에 나란한 상자의 대각선, 1% 안). 꼭짓점 상자 box에서 시작해 그 밖으로 나가는 모서리와 면만 잰다(extent.ts) —
+   * 모서리마다 곡선 하나, 상자를 넘는 볼록한 면마다 성긴 삼각화 한 번이라 대부분의 부품에서는 면을 하나도 나누지 않는다
+   */
+  private partSize(faces: FaceRef[], box: Extent, diag: number): number {
+    const beyond = (r: Extent | null): boolean => !r || r.sizeWith(box) > box.size() * (1 + 1e-9);
+    const unwrap = (id: number): StepEntity | undefined => {
+      const fe = this.f.get(id);
+      return fe?.type === 'ORIENTED_FACE' ? this.f.get(refId(fe.args[2])) : fe;
+    };
+    this.eps = (box.size() || diag) * 1e-6;
+    const seen = new Set<number>();
+    for (const fr of faces) {
+      if (unwrap(fr.id)?.type === CBS) continue;
+      for (const eid of this.faceEdgeIds(fr.id)) {
+        if (seen.has(eid)) continue;
+        seen.add(eid);
+        const e = this.f.get(eid);
+        // 꼭짓점 상자는 모서리의 시작 꼭짓점만 두른다 — 어느 모서리도 거기서 시작하지 않는 귀가 빠질 수 있다
+        const end = e && this.g.point(refId(e.args[2]));
+        if (end) box.add(end[0], end[1], end[2]);
+        const c = e?.type === 'EDGE_CURVE' ? this.g.curve(refId(e.args[3]), true) : null;
+        if (!e || !c || c.linear || !beyond(curveReach(c))) continue;
+        const span = this.edgeSpan(e, c);
+        if (span && Number.isFinite(span.t1) && Number.isFinite(span.t2)) growCurve(c, span.t1, span.t2, box, 0.003 * (box.size() || diag));
+      }
+    }
+    // 곡면이 상자를 넘을 수 있는 면: 크게 넘는 것부터 성기게 나눠 잰다(앞의 면이 상자를 키우면 뒤의 면은 대개 볼 것이 없다)
+    const wide: { fr: FaceRef; r: Extent | null; s: number }[] = [];
+    for (const fr of faces) {
+      const fe = unwrap(fr.id);
+      const s = fe && fe.type !== 'FACE' ? this.g.surface(fe.type === CBS ? refId(fe.args[1]) : refId(fe.args[2])) : null;
+      const r = s && surfaceReach(s);
+      if (r) wide.push({ fr, r: r === '넓음' ? null : r, s: r === '넓음' ? Infinity : r.sizeWith(box) });
+    }
+    wide.sort((a, b) => b.s - a.s);
+    const known = new Map(this.unsupported);
+    for (const { fr, r } of wide) {
+      if (r && r.sizeWith(box) <= box.size() * 1.01) continue;
+      this.tol = { chord: 0.005 * (box.size() || diag), angle: Math.PI / 6 };
+      this.renewEdges(true);
+      const b = new Builder();
+      b.startFace(undefined);
+      this.meshFace(fr, b, new Map(), new Set(), null);
+      for (let i = 0; i < b.positions.length; i += 3) box.add(b.positions[i]!, b.positions[i + 1]!, b.positions[i + 2]!);
+    }
+    this.unsupported.clear();
+    for (const [k, v] of known) this.unsupported.set(k, v);
+    return box.size();
   }
 
   /**
@@ -1527,6 +1581,37 @@ export class BrepMesher {
     }
   }
 
+  /** 모서리 개체 e가 곡선 c에서 차지하는 토막(시작 꼭짓점 t1 → 끝 꼭짓점 t2, 꼭짓점이 없으면 null) */
+  private edgeSpan(e: StepEntity, c: Curve): { t1: number; t2: number } | null {
+    const P1 = this.g.point(refId(e.args[1]));
+    const P2 = this.g.point(refId(e.args[2]));
+    if (!P1 || !P2) return null;
+    const same = bool(e.args[4], true);
+    // 닫힌 곡선(한 바퀴)은 시작·끝 꼭짓점이 같은 개체이거나(edge_start = edge_end), 다른 개체라도 사실상 같은 점(eps의 1/1000 안 —
+    // 고리 점 합치기와 같은 거리)일 때만이다. 꼭짓점 개체가 다르면 그 사이 곡선 토막이다 — 두 꼭짓점이 eps 안인 아주 짧은 원호
+    // (표본: 7.4e-5 mm, 보통 품질 eps 7.9e-5)를 한 바퀴 원으로 읽어 면 고리가 원기둥을 한 바퀴 돌아 그리지 못하거나(67차 표본 1면)
+    // 이웃 면과 틈이 났다(표본 2파일). 아주 세밀 품질은 eps가 작아 짧은 호로 읽었다
+    const closed = refId(e.args[1]) === refId(e.args[2]) || dist(P1, P2) <= this.eps * 1e-3;
+    let t1 = c.project(P1);
+    let t2 = closed ? t1 : c.project(P2, t1);
+    if (c.period > 0) {
+      const P = c.period;
+      if (same) {
+        let d = (((t2 - t1) % P) + P) % P;
+        if (closed || d < 1e-12 * P) d = closed ? P : d;
+        t2 = t1 + d;
+      } else {
+        let d = (((t1 - t2) % P) + P) % P;
+        if (closed || d < 1e-12 * P) d = closed ? P : d;
+        t2 = t1 - d;
+      }
+    } else if (closed) {
+      t1 = same ? c.t0 : c.t1;
+      t2 = same ? c.t1 : c.t0;
+    }
+    return { t1, t2 };
+  }
+
   /** 모서리 다각선(시작 꼭짓점 → 끝 꼭짓점) */
   edgePolyline(edgeId: number, depth = 0): V3[] | null {
     const hit = this.edgeCache.get(edgeId);
@@ -1552,29 +1637,7 @@ export class BrepMesher {
     if (!c) poly = [P1, P2];
     else if (c.linear) poly = [P1, P2];
     else {
-      const same = bool(e.args[4], true);
-      // 닫힌 곡선(한 바퀴)은 시작·끝 꼭짓점이 같은 개체이거나(edge_start = edge_end), 다른 개체라도 사실상 같은 점(eps의 1/1000 안 —
-      // 고리 점 합치기와 같은 거리)일 때만이다. 꼭짓점 개체가 다르면 그 사이 곡선 토막이다 — 두 꼭짓점이 eps 안인 아주 짧은 원호
-      // (표본: 7.4e-5 mm, 보통 품질 eps 7.9e-5)를 한 바퀴 원으로 읽어 면 고리가 원기둥을 한 바퀴 돌아 그리지 못하거나(67차 표본 1면)
-      // 이웃 면과 틈이 났다(표본 2파일). 아주 세밀 품질은 eps가 작아 짧은 호로 읽었다
-      const closed = refId(e.args[1]) === refId(e.args[2]) || dist(P1, P2) <= this.eps * 1e-3;
-      let t1 = c.project(P1);
-      let t2 = closed ? t1 : c.project(P2, t1);
-      if (c.period > 0) {
-        const P = c.period;
-        if (same) {
-          let d = (((t2 - t1) % P) + P) % P;
-          if (closed || d < 1e-12 * P) d = closed ? P : d;
-          t2 = t1 + d;
-        } else {
-          let d = (((t1 - t2) % P) + P) % P;
-          if (closed || d < 1e-12 * P) d = closed ? P : d;
-          t2 = t1 - d;
-        }
-      } else if (closed) {
-        t1 = same ? c.t0 : c.t1;
-        t2 = same ? c.t1 : c.t0;
-      }
+      const { t1, t2 } = this.edgeSpan(e, c)!;
       const ts: number[] = [];
       if (Number.isFinite(t1) && Number.isFinite(t2) && t1 !== t2) {
         this.sampleEdge(edgeId, c, t1, t2, ts);

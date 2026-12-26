@@ -581,6 +581,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/fitsview.ts', "const onlyRow = h('label', { class: 'check' }, only, h('span', {}, '한계를 벗어난 것만 보기'));"]],
   },
+  // 602차: 굽힌 관을 찾아야 나와 이 틀에는 그리지 않는다(bendview602가 그린다)
+  {
+    id: 'F51',
+    at: 'bendview.ts check',
+    file: 'src/app/bendview.ts',
+    line: "const box = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](3D에 번호 보이기 · 뒤 끝에서부터 읽기 · 첫 끝에서 재기)',
+    seen: '감싼 label.check 안 「3D에 꺾인 점의 번호 보이기」 · 「뒤 끝에서부터 읽기」 · 「XYZ를 첫 끝에서 재기(첫 곧은 데가 +X, 첫 굽힘이 +Y 쪽)」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/bendview.ts input[checkbox]',
+    sel: '.bend-open label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/bendview.ts', "return h('label', { class: 'check' }, box, span(label));"]],
+  },
   // 593차: 체결 부품을 찾아야 나와 이 틀에는 그리지 않는다(fastview593이 그린다)
   {
     id: 'F32',

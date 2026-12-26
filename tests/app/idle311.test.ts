@@ -97,7 +97,7 @@ const SITES: Site[] = [
   // 491차: 그래픽 문맥을 잃을 때마다 10초 시계 하나(되찾지 못했으면 할 일 안내) — 되찾음·다음 잃음·듣기 풂이 지운다(dropHint, stuckcontext491)
   { id: 'T21', file: 'src/app/gpucontext.ts', kind: 'setTimeout', n: 1, start: '문맥 잃음 — 10초 뒤 할 일 안내', stop: '한 번(울림)·되찾음·다음 잃음·풂(dropHint의 clearTimeout)', idle: '한 번', proof: [/hintTimer = setTimeout\(\(\) => \{/, /const dropHint = \(\): void => \{\s*clearTimeout\(hintTimer\);/] },
   // 560차: 3D 구멍 번호를 켠 동안 카메라가 바뀔 때마다 앞 것을 지우고 다시 — 멈추고 160 ms 뒤 한 번. 다시 그려도 카메라는 그대로라 되풀이하지 않는다
-  { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, start: '구멍 번호를 켠 동안 카메라 바뀜', stop: '한 번(앞 것을 지움)·번호 끄기·결과 지우기', idle: '한 번', proof: [/if \(!states\.get\(d\)\?\.tags && !d\.inspect\?\.tagged && !d\.stack\?\.tagged\) return;\s*clearTimeout\(settle\);\s*settle = window\.setTimeout\(redraw, 160\);/] },
+  { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, start: '구멍 번호를 켠 동안 카메라 바뀜', stop: '한 번(앞 것을 지움)·번호 끄기·결과 지우기', idle: '한 번', proof: [/if \(!states\.get\(d\)\?\.tags && !d\.inspect\?\.tagged && !d\.stack\?\.tagged && !d\.bend\?\.tagged\) return;\s*clearTimeout\(settle\);\s*settle = window\.setTimeout\(redraw, 160\);/] },
   // 562차: 투영도 저장마다 0.4초 시계 하나(오래 걸리면 진행 알림) — 끝나거나 멈추면 지운다
   { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, start: '투영도 저장 — 0.4초 뒤 진행 알림(584차: 조립 차례의 쪽이 많아 물었으면 답한 뒤 다시)', stop: '한 번(울림)·셈 끝·멈추기·묻기(hush의 clearTimeout)', idle: '한 번', proof: [/timer = setTimeout\(\(\) => \{/, /const hush = \(\): void => \{\s*clearTimeout\(timer\);/, /off = true;\s*hush\(\);/] },
   // 570차: 차이 보고서의 글자를 25개 그릴 때마다 한 번 쉼 — 저장할 때만 돌고 글자가 끝나면 그친다
@@ -140,7 +140,7 @@ describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길'
     if (JSON.stringify(cam) !== JSON.stringify({ [APP]: 1 })) off.push(`onCameraChange 자리 ${JSON.stringify(cam)} — 앱 하나여야`);
     if (!codeAt(APP).includes('v.onCameraChange(() => {\n      this.sectionBar?.place();\n      if (this.doc) this.ent?.holesFollow(this.doc, () => this.drawMarks());\n    });')) off.push('카메라 알림 안의 일이 단면 손잡이 자리와 구멍 번호 시계 둘이 아님');
     // 560차: 번호를 켜지 않았으면 시계를 걸지 않고, 걸 때는 앞의 것을 지운다(카메라가 멈춘 뒤 한 번)
-    if (!codeAt('src/app/holesview.ts').includes('if (!states.get(d)?.tags && !d.inspect?.tagged && !d.stack?.tagged) return;\n  clearTimeout(settle);\n  settle = window.setTimeout(redraw, 160);')) off.push('구멍 번호 시계: 켰을 때만 · 하나만 줄 없음');
+    if (!codeAt('src/app/holesview.ts').includes('if (!states.get(d)?.tags && !d.inspect?.tagged && !d.stack?.tagged && !d.bend?.tagged) return;\n  clearTimeout(settle);\n  settle = window.setTimeout(redraw, 160);')) off.push('구멍 번호 시계: 켰을 때만 · 하나만 줄 없음');
     const sect = codeAt(SECT);
     if (!F1_NEW.test(sect)) off.push(`F1: ${SECT} place에 「손잡이 점이 있을 때만 크기를 읽고 숨은 손잡이에 쓰지 않음」 줄 없음`);
     if (F1_OLD.test(sect)) off.push(`F1: ${SECT} place가 아직 손잡이 점 전에 캔버스 크기를 읽음`);

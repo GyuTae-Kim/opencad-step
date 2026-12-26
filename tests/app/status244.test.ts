@@ -415,6 +415,14 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N33',
+    what: '벤딩 표(602차) — 찾은 수는 say로, 받지 않은 늘어남 · 스프링백 · 척이 무는 길이는 role=alert. 줄과 두 표는 켠 상자 바로 아래에서 다시 그리고, 고른 것은 아래 띠가 읽힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/bendview.ts children']: 2, ['src/app/bendview.ts role']: 1, ['src/app/bendview.ts say']: 1 },
+    proof: [['src/app/bendview.ts', /if \(fresh\) host\.say\?\.\(say\);/]],
+  },
+  {
     id: 'N29',
     what: '움직여 보기(597차) — 찾는 동안은 상태 줄(role=status), 끝나면 처음 걸리는 데를 say로, 찾지 못한 까닭과 받지 않은 범위는 role=alert. 줄과 칸은 다시 그린다. 지금 각 · 길이는 막대의 aria-valuetext가 읽힌다',
     kind: '안내',

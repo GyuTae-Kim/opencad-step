@@ -107,6 +107,10 @@ const SORT_LINES: Record<string, number> = {
   'src/app/fastname.ts': 1,
   // 살 목록은 종류 · 머리 · 호칭 · 길이, 볼트의 줄은 부품 번호 · 조이는 두께, 번호의 나열(수로만 견준다)
   'src/app/fasttable.ts': 4,
+  // 602차: 벤딩 표의 줄은 굽힌 것이 먼저, 그 안에서 부품 번호의 차례(수)이고 까닭은 많은 것부터. 반지름은 작은 것부터. 관 찾기 안의 여덟은 재는 셈(덮는 각 · 이어지는 벽 · 끝 평면 · 넓은 벽 · 긴 모서리)
+  'src/app/bendtable.ts': 1,
+  'src/app/bendview.ts': 2,
+  'src/app/tubes.ts': 8,
   'src/app/fittable.ts': 1,
   // 596차: 두께의 줄은 얇은 것(두꺼운 것)부터, 구배의 줄은 걸린 넓이 · 면의 넓이가 큰 것부터(모두 수). 안에서는 칸을 두께 차례로, 닿은 면 번호, 바라볼 쪽을 위에 가까운 차례로
   'src/app/moldview.ts': 2,
@@ -149,7 +153,8 @@ const SORT_LINES: Record<string, number> = {
   'src/archive.ts': 1,
   // 568차: 달라진 치수 · 색 · 속성 — 보이는 줄의 차례 하나와 붙은 면의 번호를 한 글로 잇는 차례(내부) 하나
   'src/attrdiff.ts': 2,
-  'src/brep.ts': 4,
+  // 602차 +1: 부품의 실제 크기를 잴 때 상자를 크게 넘는 면부터(내부 — 수)
+  'src/brep.ts': 5,
   // 566차: 앞 판과 견주기 — 보이는 차이 목록 한 줄과 짝 후보의 차례(내부 — 수) 다섯
   'src/compareparts.ts': 6,
   'src/curves.ts': 2,

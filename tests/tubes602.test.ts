@@ -1,0 +1,89 @@
+/**
+ * 602차: 굽힌 관 · 봉 · 각관 알아보기(src/app/tubes.ts)와 벤딩 표의 셈(src/app/bendtable.ts). 답을 아는 관(tests/tubetext.ts)을 STEP으로 적어 읽고, 지은 보냄 · 돌림 · 굽힘 · 반지름 · 꺾인 점과 견준다(실제 CAD 파일 아님)
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { alike, beyond, cutLength, level, planOf, reversed, seated, shorts, type Tube } from '../src/app/bendtable';
+import { fitAsk } from '../src/app/fittable';
+import { readTube, type TubeResult } from '../src/app/tubes';
+import { Kit, plate, rod, round } from './fitcheck';
+import { centerline, tube, type TubeSpec } from './tubetext';
+
+const DEG = 180 / Math.PI;
+const b = (angle: number, r: number, roll = 0): TubeSpec['bends'][number] => ({ angle, r, roll });
+const TUBES: Record<string, TubeSpec> = {
+  '비틀린 관': { d: 20, wall: 2, straights: [50, 30, 50, 40], bends: [b(40, 40), b(70, 40, 35), b(90, 40, -120)] },
+  '거울상': { d: 20, wall: 2, straights: [50, 30, 50, 40], bends: [b(40, 40), b(70, 40, -35), b(90, 40, 120)] },
+  'U자와 잇달은 굽힘, 반쪽 둘로 적은 벽': { d: 12, straights: [120, 0, 15, 60], bends: [b(180, 30), b(45, 24, 90), b(100, 24, 180)], split: true },
+  '끝이 굽은 데, 회전면': { d: 16, wall: 1, straights: [0, 40, 0], bends: [b(90, 30), b(30, 30, 180)], form: '회전' },
+  'B-스플라인으로 적은 굽힘, 벽의 구멍': { d: 20, wall: 2, straights: [100, 80], bends: [b(110, 45)], form: 'B-스플라인', hole: { at: 0, d: 8 } },
+  '한 직선에 놓인 두 다리': { d: 10, wall: 1, straights: [40, 5, 30, 5, 40], bends: [b(90, 15), b(90, 15, 180), b(90, 15), b(90, 15, 180)] },
+  '비스듬히 자른 각관': { w: 40, h: 20, corner: 3, wall: 2, straights: [100, 80, 60], bends: [b(90, 60), b(45, 60, 90)], tilt: [45, 0] },
+  // 두 굽힘이 한 축에 나란히 놓인다
+  '되돌아온 각봉': { w: 10, h: 10, straights: [30, 40, 40, 20], bends: [b(90, 20), b(180, 20, -90), b(30, 20, -90)] },
+};
+/** 읽은 표를 지은 값의 꼴로: 보냄/돌림/굽힘@반지름 … 끝 */
+const text = (t: Tube): string => {
+  const p = planOf(t);
+  const n = (v: number): string => String(Number(v.toFixed(2)) + 0);
+  return `${p.rows.map((r) => `${n(r.feed)}/${r.roll === null ? '-' : n(r.roll * DEG)}/${n(r.angle * DEG)}@${n(r.r)}`).join(' ')} ${n(p.tail)}`;
+};
+const wanted = (t: TubeSpec): string => `${t.bends.map((q, i) => `${t.straights[i]}/${i ? q.roll : '-'}/${q.angle}@${q.r}`).join(' ')} ${t.straights[t.bends.length]}`;
+
+describe('602차 굽힌 관', () => {
+  const got = new Map<string, TubeResult>();
+  beforeAll(() => {
+    const k = new Kit();
+    for (const [name, spec] of Object.entries(TUBES)) k.add(name, (w) => tube(w, spec));
+    // 관도 봉도 아닌 것
+    k.add('핀', rod(3, 30)).add('단이 진 축', round([0, 0], [10, 0], [10, 40], [7, 40], [7, 90], [0, 90])).add('플랜지', round([8, 0], [40, 0], [40, 8], [15, 8], [15, 60], [8, 60])).add('부시', round([9, 0], [12, 0], [12, 15], [9, 15]));
+    k.add('굽힌 띠', (w) => tube(w, { w: 3, h: 40, straights: [50, 50], bends: [b(90, 6)] })).add('판', plate([100, 80, 3]));
+    const d = k.load();
+    const { ask } = fitAsk(d as never, () => true);
+    ask.shapes.forEach((s, i) => got.set(k.names[i]!, readTube({ ...s, mm: 1 })));
+  });
+
+  it('보냄 · 돌림 · 굽힘 · 반지름이 지은 값과 같고, 돌림의 부호로 거울상을 가른다', () => {
+    const bad = Object.entries(TUBES).flatMap(([name, spec]) => {
+      const t = got.get(name)!;
+      if ('why' in t) return [`${name}: ${t.why}`];
+      const [a, z] = [text(t), text(reversed(t))];
+      return a === wanted(spec) || z === wanted(spec) ? [] : [`${name}: ${a} ≠ ${wanted(spec)}`];
+    });
+    expect(bad).toEqual([]);
+    const [p, q] = [got.get('비틀린 관') as Tube, got.get('거울상') as Tube];
+    expect([alike(p, p, 0.01), alike(p, reversed(p), 0.01), alike(p, q, 0.01), (got.get('B-스플라인으로 적은 굽힘, 벽의 구멍') as Tube).cut, p.cut]).toEqual(['same', 'back', null, true, false]);
+  });
+
+  it('꺾인 점은 따로 셈한 가운데 선의 것과 같고, 150°가 넘는 굽힘은 둘로 나눈다', () => {
+    const bad = Object.entries(TUBES).flatMap(([name, spec]) => {
+      const c = centerline(spec);
+      const own = got.get(name) as Tube;
+      const t = Math.hypot(...own.p.map((v, i) => v - c.points[0]![i]!)) < 0.1 ? own : reversed(own);
+      const { points, long } = planOf(t);
+      // 나누지 않은 점만: 180° 굽힘의 꺾인 점은 없다
+      const far = c.points.filter((p) => p).map((p) => Math.min(...points.map((q) => Math.hypot(...q.at.map((v, i) => v - p![i]!)))));
+      return far.some((v) => v > 0.005) || Math.abs(long - c.long) > 0.005 ? [`${name}: ${far.map((v) => v.toFixed(3)).join()} ${long} ${c.long}`] : [];
+    });
+    expect(bad).toEqual([]);
+    const u = planOf(got.get('U자와 잇달은 굽힘, 반쪽 둘로 적은 벽') as Tube).points;
+    expect(u.map((p) => `${p.bend}:${p.part}`).sort().filter((s) => !s.endsWith(':0'))).toEqual([expect.stringMatching(/:1$/), expect.stringMatching(/:2$/)]);
+  });
+
+  it('비스듬한 끝은 더 나온 만큼 길게 자르고, 늘어남은 넣은 때만 뺀다. 짧은 곧은 데와 첫 끝에서 잰 좌표', () => {
+    const t = got.get('비스듬히 자른 각관') as Tube;
+    const p = planOf(t);
+    expect(t.section).toEqual({ kind: 'box', w: expect.closeTo(40, 3), h: expect.closeTo(20, 3), corner: expect.closeTo(3, 6), wall: expect.closeTo(2, 3) });
+    // 45°로 자른 높이 20의 반
+    expect([beyond(t), cutLength(t, p, { stretch: null }) - p.long, p.long - cutLength({ ...t, ends: [t.ends[1], t.ends[1]] }, p, { stretch: 0.1 })].map((v) => Number(v.toFixed(3)))).toEqual([10, 10, Number((60 * (135 / DEG) * 0.1).toFixed(3))]);
+    expect([shorts(t, 70).length, shorts(t, 60).length, shorts(t, null).length]).toEqual([1, 0, 0]);
+    const own = planOf(level(t));
+    expect(own.points.slice(0, 2).map((q) => q.at.map((v) => Number(v.toFixed(2)) + 0))).toEqual([[0, 0, 0], [expect.any(Number), 0, 0]]);
+    expect([own.points[2]!.at[1] > 1, Math.abs(own.points[2]!.at[2]) < 1e-6, text(level(t)) === text(t)]).toEqual([true, true, true]);
+    // 어느 쪽으로 읽었든 X가 작은 끝에서 시작한다
+    expect(seated(reversed(t), 0.01).p.map((v) => Number(v.toFixed(3)))).toEqual(seated(t, 0.01).p.map((v) => Number(v.toFixed(3))));
+  });
+
+  it('핀 · 축 · 플랜지 · 부시 · 굽힌 판은 관이나 봉이 아니라 하고 까닭을 말한다', () => {
+    expect(['핀', '단이 진 축', '플랜지', '부시', '굽힌 띠', '판'].map((n) => `${n} ${(got.get(n) as { why?: string }).why}`)).toEqual(['핀 bar', '단이 진 축 thick', '플랜지 thick', '부시 short', '굽힌 띠 plate', '판 plate']);
+  });
+});

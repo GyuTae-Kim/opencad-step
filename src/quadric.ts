@@ -135,6 +135,23 @@ function ruled(s: BSplineSurface, swap: boolean, eps: number): Quadric | null {
   return c < 1 ? { kind: 'cone', r1: 0, r2: Math.acos(c), a: normalize(x as V3), o } : null;
 }
 
+/** 점들이 놓인 원(한 평면 위가 아니면 뒤의 견줌에서 걸러진다) */
+function hoop(pts: readonly V3[]): { o: V3; n: V3; r: number } | null {
+  const far = pts.reduce((m, p) => (len(sub(p, pts[0]!)) > len(sub(m, pts[0]!)) ? p : m));
+  const n = normalize(pts.map((p) => cross(sub(far, pts[0]!), sub(p, pts[0]!))).reduce((m, v) => (len(v) > len(m) ? v : m)));
+  const q = len(n) > 0 ? round(pts, across(n)) : null;
+  return q && { ...q, n };
+}
+/** 602차: 한 방향의 줄들이 반지름이 같은 원이고 그 중심들도 원 위에 놓인 B-스플라인 곡면이면 원환(굽힌 관의 벽 · 모의 둥글기를 스플라인으로 적은 것) */
+function ringed(s: BSplineSurface, swap: boolean, eps: number): Quadric | null {
+  const { bu, bv } = s.ns;
+  const [b, l] = swap ? [bv, bu] : [bu, bv];
+  const lines = Array.from({ length: 7 }, (_, i) => b.lo + ((b.hi - b.lo) * i) / 7).map((t) => hoop(Array.from({ length: 9 }, (_, k) => (swap ? s.point(l.lo + ((l.hi - l.lo) * k) / 9, t) : s.point(t, l.lo + ((l.hi - l.lo) * k) / 9)))));
+  if (lines.some((c) => !c || Math.abs(c.r - lines[0]!.r) > eps * 4)) return null;
+  const c = hoop(lines.map((x) => x!.o));
+  return c && c.r >= lines[0]!.r ? { kind: 'torus', r1: c.r, r2: lines[0]!.r, a: c.n, o: c.o } : null;
+}
+
 /** 곡면이 다른 꼴로 적힌 평면 · 원기둥 · 원뿔 · 구 · 원환이면 그 식. eps는 파일 좌표의 반올림(형상 항목 단위) */
 export function likeQuadric(s: Surface, eps: number): Quadric | null {
   if (s instanceof RevolutionSurface) {
@@ -201,6 +218,10 @@ export function likeQuadric(s: Surface, eps: number): Quadric | null {
   }
   for (const swap of [false, true]) {
     const q = ruled(s, swap, eps);
+    if (fits(q)) return q;
+  }
+  for (const swap of [false, true]) {
+    const q = ringed(s, swap, eps);
     if (fits(q)) return q;
   }
   const b = round(few, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
