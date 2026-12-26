@@ -116,12 +116,25 @@ const reachOf = (w: Want): P2[] => [w.a, w.b, ...(w.run ? [w.a, w.b].map((p): P2
 /** 그려진 길이 */
 export const drawnLong = ({ a, b, w }: Want): number => Math.abs((b[0] - a[0]) * w[0] + (b[1] - a[1]) * w[1]);
 
-/** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null. broad는 제목의 너비(글자 높이의 배수 — 없으면 글자마다 높이만큼) */
-export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec, broad: long }: Pick<Ground, 'paper' | 'dec' | 'broad'>, broad?: (text: string) => number): Closeup | null {
+/** 이름을 피해 원을 줄일 때 잴 것과 원 사이, 원과 이름 사이에 남길 만큼(종이 mm) */
+const [NIP, SLIM] = [0.5, 0.4];
+/** 가운데 c · 반지름 r인 원이 boxes의 글을 지나면, least보다 작아지지 않는 데까지 줄여 비킨다. 그래도 지나면 그대로(원을 글 둘레에서 끊는다 — ringSegs) */
+export function roundOff(c: P2, r: number, least: number, boxes: readonly (readonly number[])[], gap: number): number {
+  let out = r;
+  for (const [x0, y0, x1, y1] of boxes as readonly [number, number, number, number][]) {
+    const near = Math.hypot(Math.max(x0 - c[0], 0, c[0] - x1), Math.max(y0 - c[1], 0, c[1] - y1));
+    const far = Math.hypot(Math.max(c[0] - x0, x1 - c[0]), Math.max(c[1] - y0, y1 - c[1]));
+    if (near < r + gap && far > r) out = Math.min(out, near - gap);
+  }
+  return out >= least ? out : r;
+}
+/** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null. broad는 제목의 너비(글자 높이의 배수 — 없으면 글자마다 높이만큼). shy는 원이 지나지 않아야 할 이웃 그림의 이름들(599차) */
+export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec, broad: long }: Pick<Ground, 'paper' | 'dec' | 'broad'>, broad?: (text: string) => number, shy: readonly (readonly number[])[] = []): Closeup | null {
   const pts = wants.flatMap(reachOf);
   const [x0, y0, x1, y1] = [0, 1, 2, 3].map((k) => pts.reduce((m, p) => (k < 2 ? Math.min(m, p[k]!) : Math.max(m, p[k - 2]!)), k < 2 ? Infinity : -Infinity)) as [number, number, number, number];
   const c: P2 = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const r = (Math.hypot(x1 - x0, y1 - y0) / 2) * (1 + MORE) + LEAST * paper;
+  const least = Math.hypot(x1 - x0, y1 - y0) / 2;
+  const r = roundOff(c, least * (1 + MORE) + LEAST * paper, least + NIP * paper, shy, SLIM * paper);
   // 그림을 거의 다 두르면 상세가 아니다
   if (!(r > 0) || 2 * r > 0.9 * Math.hypot(whole[2]! - whole[0]!, whole[3]! - whole[1]!)) return null;
   const small = Math.min(...wants.map(drawnLong)) / paper;

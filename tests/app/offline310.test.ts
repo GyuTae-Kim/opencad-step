@@ -126,6 +126,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 589차: 고른 부품의 STEP 저장도
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
   'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview'],
+  // 599차: 공차 쌓기는 도구 단추를 누를 때 받는다
+  'src/app/stacktool.ts': ['./stackview'],
   'src/app/tangent.ts': ['../facesurf'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
   'src/convert/main.ts': ['./make'],
@@ -188,6 +190,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/moldview.ts', "'두께와 구배 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, open))'],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, again))'],
+  ['src/app/stacktool.ts', "void import('./stackview').catch(host.fail?.('공차 쌓기 기능을 받지 못했습니다.', open))"],
   ['src/app/inspecttool.ts', "void import('./inspectview').catch(host.fail?.('검사표 기능을 받지 못했습니다.', open))"],
   ['src/app/inspectview.ts', ".catch(this.host.fail?.('검사표 저장 기능을 받지 못했습니다.', again));"],
   ['src/app/inspectview.ts', "[e instanceof Event ? '검사표 저장 기능을 받지 못했습니다.'"],

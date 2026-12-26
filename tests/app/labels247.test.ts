@@ -692,6 +692,61 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/moveview.ts', "return [h('label', { class: 'check' }, box, h('span', {}, placeName(this.d, id)),"]],
   },
+  // 599차: 공차 쌓기를 열어야 나와 이 틀에는 그리지 않는다(stackview599가 그린다)
+  {
+    id: 'F44',
+    at: 'stackview.ts input',
+    file: 'src/app/stackview.ts',
+    line: "const x = h('input', { type: 'text', class: 'dlg-input', value, autocomplete: 'off', spellcheck: 'false', ...(hint ? { placeholder: hint } : {}), ...(full ? { 'aria-label': full } : {}) }) as HTMLInputElement;",
+    kind: '글 칸 input.dlg-input[text](공차 · 잰 값 · 요구하는 틈)',
+    seen: '감싼 label.fit-field 안 「공차」 · 「잰 값」 · 「요구하는 틈 최소」 …',
+    form: '공차는 ±0.1 꼴(아니면 칸 밑에 세 꼴을 적은 까닭)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/stackview.ts input.dlg-input[text]',
+    sel: '.stk .fit-field input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/stackview.ts', "return h('label', { class: 'fit-field' }, h('span', {}, label), x);"]],
+  },
+  {
+    id: 'F45',
+    at: 'stackview.ts way',
+    file: 'src/app/stackview.ts',
+    line: "const way = h('select', { class: 'dlg-select' }, ...([['auto', '평면에 수직'], ['out', '평면에 수직 · 바깥 길이'], ['x', 'X'], ['y', 'Y'], ['z', 'Z']] as const).map(([v, text]) => h('option', { value: v }, text))) as HTMLSelectElement;",
+    kind: '고르기 칸 select.dlg-select(틈을 재는 방향)',
+    seen: '감싼 label.fit-field 안 「틈을 재는 방향」',
+    form: '정한 것 가운데 고르기',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/stackview.ts select.dlg-select[select]',
+    sel: '.stk .fit-field select',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/stackview.ts', "h('span', {}, '틈을 재는 방향'), way)"]],
+  },
+  {
+    id: 'F46',
+    at: 'stackview.ts check',
+    file: 'src/app/stackview.ts',
+    line: "const box = h('input', { type: 'checkbox' }) as HTMLInputElement;",
+    kind: '확인 칸 input[checkbox](제곱합도 보기 · 곧게 잰 거리에 붙은 공차)',
+    seen: '감싼 label.check 안의 글',
+    form: '켬',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/stackview.ts input[checkbox]',
+    sel: '.stk .check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/stackview.ts', "return h('label', { class: 'check' }, box, h('span', {}, text));"]],
+  },
   // 598차: 검사표를 열어야 나와 이 틀에는 그리지 않는다(inspectview598이 그린다)
   {
     id: 'F40',
@@ -888,6 +943,7 @@ const PLACEHOLDERS: [file: string, line: string, what: string][] = [
   [APP, "placeholder: 'https://'", 'F17 파일 주소 — 보이는 이름표·안내 글이 따로(자리 글만이 아님)'],
   ['src/app/inspectview.ts', "{ placeholder: '±0.1',", 'F40 검사표의 공차 — 보이는 이름표가 따로(적는 꼴을 덧붙임)'],
   ['src/app/inspectview.ts', "placeholder: '0.5 6 0.1", 'F42 일반 공차의 표 — 접이 칸의 제목과 안내 줄이 따로(적는 꼴을 덧붙임)'],
+  ['src/app/stackview.ts', '{ placeholder: hint }', 'F44 공차 쌓기의 공차 — 보이는 이름표가 따로(적는 꼴 ±0.1을 덧붙임)'],
   ['src/app/quoteview.ts', "placeholder: tail ? '0' : NONE", 'F30 가공 견적의 값 — 보이는 이름표가 따로(비우면 무엇인지 덧붙임)'],
   ['src/app/styles.css', 'input::placeholder {', '자리 글 색(대비 — 칸 아님)'],
   ['src/app/styles.css', '.tree-filter::placeholder {', '542차: 이름 거르기 자리 글 크기(손가락 기기 — 칸 아님)'],
@@ -1150,7 +1206,7 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 10줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 11줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');

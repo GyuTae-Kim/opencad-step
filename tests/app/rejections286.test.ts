@@ -204,6 +204,8 @@ const SITES: Record<string, Site[]> = {
   'src/app/movetool.ts': [['const view = await make(d, host, live).catch(host.fail?.(NO_KIT, again));', 1, 'P17'], ['void make(d, host, () => tools.isConnected, button).catch(host.fail?.(NO_KIT, open)).then(', 1, 'P17']],
   'src/app/moveview.ts': [['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P14']],
   // 598차: 검사표 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 읽기의 거절은 묶음의 오류 줄, 저장과 들이기는 저마다 try·catch
+  // 599차: 공차 쌓기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도)
+  'src/app/stacktool.ts': [["void import('./stackview').catch(host.fail?.(", 1, 'P17']],
   'src/app/inspecttool.ts': [["void import('./inspectview').catch(host.fail?.(", 1, 'P17']],
   'src/app/inspectview.ts': [
     ['void this.begin().catch((e: unknown) => this.say(', 1, 'P17'],

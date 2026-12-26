@@ -114,7 +114,7 @@ interface Piece {
   f: number;
   /** 변마다 건너편 면(같은 곡면이나 나눈 금이면 −1, 건너편이 없으면 −2) */
   e: [number, number, number];
-  /** 변마다 곡면에 붙인 가운데(붙일 것이 없으면 null)와 가장 많이 벗어난 거리 */
+  /** 변마다 곡면에 붙인 가운데(붙일 것이 없으면 null)와 삼각형이 곡면에서 벌어진 거리 */
   mid: (V3 | null)[];
   dev: number;
   /** 어느 변을 나눌지 */
@@ -182,10 +182,13 @@ class Part {
   private vertex(v: number): V3 {
     return [this.P[v * 3]!, this.P[v * 3 + 1]!, this.P[v * 3 + 2]!];
   }
-  /** 그 자리에서 면 f의 바깥 법선 */
+  /** 그 자리에서 면 f의 바깥 법선. 원뿔의 꼭짓점처럼 곡면이 제 축에 닿는 데는 식의 법선이 없어 삼각형의 것(n)으로 본다: 그 자리에 모인 삼각형마다 한 번씩 부른다 */
   normal(f: number, n: V3, p: V3): V3 {
     const q = this.q[f];
-    return curved(q) ? scale(offQuadric(q, p).n, this.b.out[f]!) : n;
+    return curved(q) && !this.tip(q, p) ? scale(offQuadric(q, p).n, this.b.out[f]!) : n;
+  }
+  private tip(q: Quadric, p: V3): boolean {
+    return (q.kind === 'cone' || q.kind === 'torus') && len(cross(sub(p, q.o), q.a)) < this.tol / 8;
   }
 
   /** 변마다 건너편 삼각형의 면(같은 곡면이면 −1)과, 꼭짓점마다 줄일 방향 */
@@ -267,11 +270,22 @@ class Part {
     this.pieces.set(t, x);
     return x;
   }
-  /** 두 점 사이 변의 가운데를 제 면(테두리면 두 면이 만나는 곡선)에 붙인다. 붙일 것이 없으면 null */
-  private snap(f: number, g: number, p: V3, q: V3): V3 | null {
+  /** 두 점 사이 변의 가운데를 제 면(테두리면 두 면이 만나는 곡선)에 붙인다. 붙일 것이 없으면 null. n은 그 삼각형의 법선 */
+  private snap(f: number, g: number, p: V3, q: V3, n: V3 = [0, 0, 0]): V3 | null {
     const [a, c] = [this.q[Math.min(f, g < 0 ? f : g)], g < 0 ? null : this.q[Math.max(f, g)]];
     if (!curved(a) && !curved(c)) return null;
-    let m: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    let m = half(p, q);
+    if (g < 0 && a?.kind === 'torus') {
+      // 큰 부품의 가는 관은 변 하나가 관을 가로지르기도 한다: 가운데가 관의 속 깊이 있으면 어느 쪽 겉인지 식으로는 모르니 삼각형이 보는 쪽으로
+      const w = sub(m, a.o);
+      const e = normalize(sub(w, scale(a.a, dot(w, a.a))));
+      const o: V3 = [a.o[0] + e[0] * a.r1, a.o[1] + e[1] * a.r1, a.o[2] + e[2] * a.r1];
+      const up = normalize(cross(cross(a.a, e), sub(q, p)));
+      if (len(sub(m, o)) < 0.4 * a.r2 && len(up) > 0) {
+        const k = dot(up, n) * this.b.out[f]! < 0 ? -a.r2 : a.r2;
+        return [o[0] + up[0] * k, o[1] + up[1] * k, o[2] + up[2] * k];
+      }
+    }
     if (!a || !c) return project((curved(a) ? a : c)!, m);
     for (let i = 0; i < 24; i++) {
       const n = project(c, project(a, m));
@@ -282,42 +296,55 @@ class Part {
     return m;
   }
   private make(p: [V3, V3, V3], u: [V3, V3, V3], w: [V3, V3, V3] | null, f: number, e: [number, number, number], flat: V3): Piece {
-    const mid = [0, 1, 2].map((i) => this.snap(f, e[i]!, p[i]!, p[(i + 1) % 3]!));
-    let [dev, cut] = [0, 0];
-    mid.forEach((m, i) => {
-      if (!m) return;
-      const [a, c] = [p[i]!, p[(i + 1) % 3]!];
-      const d = Math.hypot(m[0] - (a[0] + c[0]) / 2, m[1] - (a[1] + c[1]) / 2, m[2] - (a[2] + c[2]) / 2);
-      if (d > dev) [dev, cut] = [d, i];
-    });
+    const long = [0, 1, 2].map((i) => len(sub(p[(i + 1) % 3]!, p[i]!)));
     const raw = cross(sub(p[1], p[0]), sub(p[2], p[0]));
     const l = len(raw);
     // 테두리에 낀 실오라기는 제 넓이로 방향을 알 수 없다
-    const own = l > 1e-9 * Math.max(1e-6, len(sub(p[1], p[0])) * len(sub(p[2], p[0]))) ? scale(raw, 1 / l) : flat;
+    const own = l > 1e-9 * Math.max(1e-6, long[0]! * long[2]!) ? scale(raw, 1 / l) : flat;
+    let [dev, cut] = [0, 0];
+    const off = [0, 0, 0];
+    const mid = [0, 1, 2].map((i) => {
+      const [a, c] = [p[i]!, p[(i + 1) % 3]!];
+      const m = this.snap(f, e[i]!, a, c, own);
+      // 한쪽 끝으로 되돌아가는 가운데(곡면에서 떨어져 적힌 꼭짓점 바로 곁)로는 나눌 수 없다
+      if (!m || Math.min(len(sub(m, a)), len(sub(m, c))) < 0.1 * long[i]!) return null;
+      const h = half(a, c);
+      let d = len(sub(m, h));
+      // 꼭짓점이 파일의 반올림만큼 곡면에서 떨어져 있으면 아무리 나눠도 그만큼은 남는다: 두 끝이 떨어진 몫을 뺀다
+      if (32 * d > long[i]!) {
+        const [u, v] = [this.snap(f, e[i]!, a, a), this.snap(f, e[i]!, c, c)];
+        if (u && v) d = Math.min(d, len(sub(sub(m, h), half(sub(u, a), sub(v, c)))));
+      }
+      off[i] = d;
+      if (d > dev) [dev, cut] = [d, i];
+      return m;
+    });
+    // 안장처럼 굽은 원환 안쪽에서는 긴 변이 짧은 변보다 덜 벌어지기도 한다. 그 변을 두고 나머지만 나누면 새 변이 다시 길어져 끝없이 나뉜다: 긴 변도 나눠야 하거나 거의 한 줄로 누웠으면 긴 변부터
+    const longest = long.indexOf(long.reduce((m, v) => Math.max(m, v), 0));
+    if (this.q[f]?.kind === 'torus' && long[cut]! < 0.9 * long[longest]! && (off[longest]! > (this.tol * FINE) / 10 || l < 0.1 * long[longest]! ** 2)) cut = longest;
     const n = this.free[f] || curved(this.q[f]) ? own : flat;
-    // 꼭짓점의 법선 셋이 도는 쪽을 보는지. 가운데의 법선은 셋에서 벗어난 만큼만 다를 수 있다
+    // 삼각형이 움직이는 쪽을 보는지. 곡면의 법선은 꼭짓점 셋에서 벗어난 만큼까지, 자리는 벌어진 만큼까지 삼각형과 다를 수 있다
     let [most, least, turn, fast] = [-Infinity, Infinity, 0, 0];
     for (const x of p) {
-      const m = this.normal(f, n, x);
       const v = speed(this.turn, x);
-      const k = dot(m, v);
+      const k = dot(n, v);
       most = Math.max(most, k);
       least = Math.min(least, k);
       fast = Math.max(fast, len(v));
-      turn = Math.max(turn, len(sub(m, n)));
+      turn = Math.max(turn, len(sub(this.normal(f, n, x), n)));
     }
     if (this.free[f]) turn = 0;
+    const slack = turn * fast + (this.turn ? 2 * dev : 0);
     const pad = this.tol * Math.max(len(u[0]), len(u[1]), len(u[2])) + (w ? Math.max(len(w[0]), len(w[1]), len(w[2])) : 0);
-    return { p, u, w, f, e, mid, dev, cut, n, pad, front: most + turn * fast > 1e-9 * fast, back: least - turn * fast < -1e-9 * fast, box: this.turn ? around(p, 2 * dev + pad) : flatBox(p, 2 * dev + pad), xyz: null, kids: null };
+    return { p, u, w, f, e, mid, dev, cut, n, pad, front: most + slack > 1e-9 * fast, back: least - slack < -1e-9 * fast, box: this.turn ? around(p, 2 * dev + pad) : flatBox(p, 2 * dev + pad), xyz: null, kids: null };
   }
   /** 가장 많이 벗어난 변에서 둘로 */
   halves(x: Piece): [Piece, Piece] {
     if (x.kids) return x.kids;
     const [i, j, k] = [x.cut, (x.cut + 1) % 3, (x.cut + 2) % 3];
-    const m = x.mid[i]!;
-    const half = (l: [V3, V3, V3]): V3 => [(l[i]![0] + l[j]![0]) / 2, (l[i]![1] + l[j]![1]) / 2, (l[i]![2] + l[j]![2]) / 2];
-    const um = half(x.u);
-    const wm = x.w && half(x.w);
+    const m = x.mid[i] ?? half(x.p[i]!, x.p[j]!);
+    const um = half(x.u[i]!, x.u[j]!);
+    const wm = x.w && half(x.w[i]!, x.w[j]!);
     const one = (a: number, first: boolean): Piece => {
       const put = (l: [V3, V3, V3], c: V3): [V3, V3, V3] => (first ? [l[a]!, c, l[k]!] : [c, l[a]!, l[k]!]);
       return this.make(put(x.p, m), put(x.u, um), x.w && put(x.w, wm!), x.f, first ? [x.e[i]!, -1, x.e[k]!] : [x.e[i]!, x.e[j]!, -1], x.n);
@@ -387,6 +414,7 @@ class Part {
     return t;
   }
 }
+const half = (p: V3, q: V3): V3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
 /** 선분 위에서 x와 가장 가까운 점 */
 function nearest(p: V3, q: V3, x: V3): V3 {
   const e = sub(q, p);
@@ -696,7 +724,14 @@ function firstMeet(A: Part, B: Part, turn: boolean, tol: number, top: number, fl
 
 // ───────────────────────── 틈 ─────────────────────────
 
-/** s만큼 움직인 a와 b의 가장 가까운 두 점 */
+/** 변 p-q가 삼각형 t를 꿰뚫는 점(없으면 null) */
+function pierce(p: V3, q: V3, t: readonly [V3, V3, V3], n: V3): V3 | null {
+  const [a, b] = [dot(n, sub(p, t[0])), dot(n, sub(q, t[0]))];
+  if (!(a * b < 0)) return null;
+  const x = nearest(p, q, [0, 1, 2].map((c) => p[c]! + ((q[c]! - p[c]!) * a) / (a - b)) as V3);
+  return holds(t, n, x) ? x : null;
+}
+/** s만큼 움직인 a와 b의 가장 가까운 두 점. 서로 꿰뚫었으면 거리는 0이다: 귀와 변끼리만 재면 깊이 겹친 두 조각이 멀리 떨어진 것으로 보인다 */
 function between(turn: boolean, a: Piece, b: Piece, s: number): { d: number; p: V3; q: V3 } {
   const p = [moved(turn, a.p[0], s), moved(turn, a.p[1], s), moved(turn, a.p[2], s)] as const;
   const q = b.p;
@@ -709,6 +744,14 @@ function between(turn: boolean, a: Piece, b: Piece, s: number): { d: number; p: 
     take(p[i]!, closestPtTri(p[i]!, q[0], q[1], q[2]));
     take(closestPtTri(q[i]!, p[0], p[1], p[2]), q[i]!);
     for (let j = 0; j < 3; j++) take(...segments(p[i]!, p[i === 2 ? 0 : i + 1]!, q[j]!, q[j === 2 ? 0 : j + 1]!));
+  }
+  // 한 평면의 한쪽에만 있으면 꿰뚫지 않는다
+  const side = p.map((v) => dot(b.n, sub(v, q[0])));
+  if (!(got.d > 0) || side.every((v) => v > 0) || side.every((v) => v < 0)) return got;
+  const n = turn ? spin(a.n, s) : a.n;
+  for (let i = 0; i < 3; i++) {
+    const x = pierce(p[i]!, p[i === 2 ? 0 : i + 1]!, q, b.n) ?? pierce(q[i]!, q[i === 2 ? 0 : i + 1]!, p, n);
+    if (x) return { d: 0, p: x, q: x };
   }
   return got;
 }
@@ -755,6 +798,8 @@ function scan(turn: boolean, a: Piece, b: Piece, end: number, room: number, aim:
     const s = (p + q) / 2;
     const g = between(turn, a, b, s);
     if (see(g, s)) return true;
+    // 닿았으면 더 가까운 때는 없다
+    if (!(g.d > 0)) return false;
     const room0 = g.d - aim();
     if (!(room0 > 0)) {
       if (q - p > 1e-9) list.push([p, s], [s, q]);
