@@ -121,30 +121,31 @@ function both(c: Ctx, a: Picked, b: Picked) {
 
 // 따로 푸는 정확한 값(격자 탐색)이 부하가 높은 기계에서 느릴 수 있어 시험마다 시간을 넉넉히
 describe('개체 측정 최소 거리를 정확한 정의로(40차)', { timeout: 30_000 }, () => {
-  it('민 원기둥 옆면 둘(반지름 2, 축 사이 7): 삼각형 값은 현 때문에 0.0092 크고, 다듬으면 3 — 부품 사이 최소 거리도', () => {
+  it('민 원기둥 옆면 둘(반지름 2, 축 사이 7): 삼각형 값은 현 때문에 0.0032 크고, 다듬으면 3 — 부품 사이 최소 거리도', () => {
     const c = assembly([
       ['x1', (w) => extrudedCylinder(w, 2, 10), [0, 0, 0]],
       ['x2', (w) => extrudedCylinder(w, 2, 10), at40(7), x17],
     ]);
     const { tri, ex } = both(c, face(c, 0, 'extrusion'), face(c, 1, 'extrusion'));
-    expect(tri.distance - 3).toBeGreaterThan(0.005);
+    // 602차부터 모서리를 허용 거리의 ¼로 나눠 삼각형 값이 참값에 가깝다(601차까지 0.0092)
+    expect(tri.distance - 3).toBeGreaterThan(0.002);
     expect(Math.abs(ex!.distance - 3)).toBeLessThan(1e-9);
     // 두 점은 축을 잇는 선 위(40° 쪽 반지름 2 자리와 그 맞은편)
     expect(d3(ex!.a, [2 * Math.cos(deg(40)), 2 * Math.sin(deg(40)), ex!.a[2]])).toBeLessThan(1e-9);
     expect(d3(ex!.b, [5 * Math.cos(deg(40)), 5 * Math.sin(deg(40)), ex!.b[2]])).toBeLessThan(1e-9);
     const [ma, mb] = c.scene.meshes as [Mesh3d, Mesh3d];
     const r = closestBetween(partShape(ma), partShape(mb))!;
-    expect(r.distance - 3).toBeGreaterThan(0.005);
+    expect(r.distance - 3).toBeGreaterThan(0.002);
     expect(Math.abs(exactParts(ma.id, mb.id, r, c.s, 30, 1000)!.distance - 3)).toBeLessThan(1e-9);
   });
 
-  it('거의 닿는 민 원기둥 둘(틈 0.01): 삼각형 값은 두 배 가까이(0.0194), 다듬으면 0.01', () => {
+  it('거의 닿는 민 원기둥 둘(틈 0.01): 삼각형 값은 셋에 하나 크고(0.0133), 다듬으면 0.01', () => {
     const c = assembly([
       ['x1', (w) => extrudedCylinder(w, 2, 10), [0, 0, 0]],
       ['x2', (w) => extrudedCylinder(w, 2, 10), at40(4.01), x17],
     ]);
     const { tri, ex } = both(c, face(c, 0, 'extrusion'), face(c, 1, 'extrusion'));
-    expect(tri.distance).toBeGreaterThan(0.015);
+    expect(tri.distance).toBeGreaterThan(0.012);
     expect(Math.abs(ex!.distance - 0.01)).toBeLessThan(1e-9);
   });
 

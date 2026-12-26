@@ -96,13 +96,14 @@ const LOW_PHI = Math.atan2(3, 18) - Math.PI / 2;
 // 앱이 50토막(7.2°)으로 나누므로 칸 [φ − 3.6°, φ + 3.6°]가 φ를 가운데에 두게
 const LOW_SEAM = LOW_PHI - (3.6 * Math.PI) / 180 + (12 * 7.2 * Math.PI) / 180;
 
-const scene = stepToScene(axisStep());
+// 602차: 이 시험의 자리들은 테두리가 50토막(현 높이가 원기둥 높이의 1/1000)일 때의 꼭짓점과 토막 사이에 놓여 있다. 앱의 나눔은 부품의 크기를 따라가므로 여기서는 허용 거리를 못박는다(모서리는 그 ¼로 나뉜다)
+const scene = stepToScene(axisStep(), { chordTolerance: 0.08 });
 const ex = stepEdgeIndex(scene)!;
 const fx = stepFaceIndex(scene);
 const BASE = { scene, ex, fx };
-const tallScene = stepToScene(cylPlateStep(TALL_R, TALL_H, TALL_SEAM, [TA, TB, TC], [0, -1, 0]));
+const tallScene = stepToScene(cylPlateStep(TALL_R, TALL_H, TALL_SEAM, [TA, TB, TC], [0, -1, 0]), { chordTolerance: 0.004 * TALL_H });
 const TALL = { scene: tallScene, ex: stepEdgeIndex(tallScene)!, fx: stepFaceIndex(tallScene) };
-const lowScene = stepToScene(cylPlateStep(LOW_R, LOW_H, LOW_SEAM, [LA, LB, LC], [LOW_E[1], -LOW_E[0], 0]));
+const lowScene = stepToScene(cylPlateStep(LOW_R, LOW_H, LOW_SEAM, [LA, LB, LC], [LOW_E[1], -LOW_E[0], 0]), { chordTolerance: 0.004 * LOW_H });
 const LOWCYL = { scene: lowScene, ex: stepEdgeIndex(lowScene)!, fx: stepFaceIndex(lowScene) };
 const dist = (p: readonly number[], q: readonly number[]): number => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
 

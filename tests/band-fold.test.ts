@@ -219,8 +219,9 @@ describe('곡선을 모서리 범위 밖으로 늘인 자리에 놓인 끝점(71
   for (const [R2, end] of [[10.05, 9.99], [10.1, 9.95]] as const)
     it(`엇갈린 현을 나눠 면을 바르게 메운다(안쪽 원호 반지름 ${R2}, 끝 반지름 ${end} — 나눔을 끄면 넓이가 틀린다)`, () => {
       const bytes = extension(R2, end);
-      const m = meshCrescent(bytes, 0.5, 20, true);
-      const off = meshCrescent(bytes, 0.5, 20, false);
+      // 602차: 모서리는 허용 거리의 ¼로 나뉜다. 두 원호가 20°마다 나뉘어 현이 엇갈리는 허용 거리로 본다(0.5면 더 잘게 나뉘어 엇갈리지 않는다)
+      const m = meshCrescent(bytes, 1, 20, true);
+      const off = meshCrescent(bytes, 1, 20, false);
       expect(m.failedFaces).toBe(0);
       const A = m.faceTable!.area![0]!;
       expect(A).toBeGreaterThan(0);

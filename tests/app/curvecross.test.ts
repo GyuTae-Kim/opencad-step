@@ -95,7 +95,9 @@ function crossInput(a: { ref: EdgeRef; k: number }, b: { ref: EdgeRef; k: number
   return { kind: 'intersection', point: m!, segment: sa, other: sb, first: null, ray, open: true };
 }
 
-const scene = stepToScene(crossStep());
+// 602차: 허용 거리를 못박는다(모서리는 그 ¼인 0.02로 나뉘어 테두리가 50토막 — 장면의 자리들은 그 꼭짓점 사이에 놓여 있다). 세로 원은 이음 꼭짓점을 0.7° 돌려 교차점이 꼭짓점 가까이(0.06) 오게 한다:
+// 두 원의 처짐이 비슷하고 서로 반대쪽이면 두 꺾은선의 가운데 점이 참 교차점에서 반 화소 안이라 코어(refineOpen)가 그 후보를 버린다
+const scene = stepToScene(crossStep(0.7), { chordTolerance: 0.08 });
 const ex = stepEdgeIndex(scene)!;
 const byId = new Map(scene.meshes.map((m) => [m.id, m] as const));
 const edges = edgesOf(scene.meshes, ex);

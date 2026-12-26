@@ -50,8 +50,8 @@ export const splAt = (u: number): V3 => {
 export const FAR: V3 = [50, 0, 0];
 export const FAR_FOOT: V3 = [10, 0, 20];
 
-/** 조립 STEP 바이트 */
-export function crossStep(): Uint8Array {
+/** 조립 STEP 바이트. seam은 세로 원의 이음 꼭짓점이 맨 위에서 돌아간 각(도) */
+export function crossStep(seam = 0): Uint8Array {
   const w = new StepText();
   const mm = w.context('mm');
   const surfaceModel = (face: number): number => w.add('FACE_BASED_SURFACE_MODEL', `'',(#${w.add('CONNECTED_FACE_SET', `'',(#${face})`)})`);
@@ -69,10 +69,12 @@ export function crossStep(): Uint8Array {
   const tri = w.face([w.bound(w.loop([w.oe(lAB, true), w.oe(lBC, true), w.oe(lCA, true)]))], w.plane(LINE_A, [0.8, 0.6, 0], [0, 0, 1]));
   const line = w.product('cross-line', [surfaceModel(tri)], mm, 'SHAPE_REPRESENTATION');
 
-  // 세로 원판: 한 바퀴 원(이음 꼭짓점은 맨 위)
-  const top: P3 = [RING_C[0], RING_C[1], RING_C[2] + RING_R];
+  // 세로 원판: 한 바퀴 원(이음 꼭짓점은 맨 위에서 seam만큼)
+  const [sc, ss] = [Math.cos((seam * Math.PI) / 180), Math.sin((seam * Math.PI) / 180)];
+  const up: P3 = [RING_N[1] * ss, -RING_N[0] * ss, sc];
+  const top: P3 = [RING_C[0] + RING_R * up[0], RING_C[1] + RING_R * up[1], RING_C[2] + RING_R * up[2]];
   const VR = w.vertex(top);
-  const ring = w.edge(VR, VR, w.circle(RING_C, RING_R, RING_N, [0, 0, 1]));
+  const ring = w.edge(VR, VR, w.circle(RING_C, RING_R, RING_N, up));
   const disc = w.face([w.bound(w.loop([w.oe(ring, true)]))], w.plane(RING_C, RING_N, [0, 0, 1]));
   const ringP = w.product('cross-ring', [surfaceModel(disc)], mm, 'SHAPE_REPRESENTATION');
 

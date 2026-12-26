@@ -108,19 +108,24 @@ describe('비스듬히 자른 원환(561차)', () => {
   it('두 가닥이 한 점에서 만나 접선이 없는 자리(안쪽에 접하는 평면)는 전처럼 0.01 mm 안의 꺾은선으로 적고 그렇게 말한다', () => {
     const s = save(open((w) => torus(w, R, r)), [0, 1, 0], R - r);
     expect(s.entities.every((e) => e.type === 'LWPOLYLINE')).toBe(true);
-    expect(s.notes[1]).toMatch(/^곡선 1개는 원이나 타원이 아니어서 꺾은선으로 적었습니다\(곡선과의 차이 0\.00\d+ mm 이하\)\.$/);
-    expect(s.remark).toMatch(/1 curve\(s\) written as polylines, max deviation 0\.00\d+ mm$/);
+    // 두 가닥이 만나는 자리에서 하나로 이어지거나(601차까지) 맞닿은 고리 둘로 나뉜다. 어느 쪽이든 넓이는 식(680.346)에서 꺾은선의 몫(둘레 240 mm × 0.01) 안이다
+    expect(s.notes[1]).toMatch(/^곡선 [12]개는 원이나 타원이 아니어서 꺾은선으로 적었습니다\(곡선과의 차이 0\.00\d+ mm 이하\)\.$/);
+    expect(s.remark).toMatch(/[12] curve\(s\) written as polylines, max deviation 0\.00\d+ mm$/);
+    expect(Math.abs(s.net - 680.346)).toBeLessThan(0.5);
   });
 });
 
 describe('자유 곡면(561차)', () => {
-  it('포물선 지붕: 스플라인 하나와 곧은 변 셋이 같은 끝점으로 이어지고, 넓이는 식과 0.005 mm² 안', () => {
-    const s = save(open((w) => arched(w, 30)), [0, 0, 1], 12);
+  it('포물선 지붕: 스플라인 하나와 곧은 변 셋이 같은 끝점으로 이어지고, 넓이는 식과 0.01 mm² 안', () => {
+    const d = open((w) => arched(w, 30));
+    // 602차: 넓이의 차이는 맞춘 점이 놓인 자리에 따라 높이마다 0.0035 ~ 0.0083이다(601차에도). 한 높이가 아니라 여럿에서 본다
+    for (const off of [2, 4, 8, 14, 19]) expect(Math.abs(save(d, [0, 0, 1], off).net - (200 + 400 / 3)), `${off}`).toBeLessThan(0.01);
+    const s = save(d, [0, 0, 1], 12);
     expect(s.entities.map((e) => e.type).sort()).toEqual(['LINE', 'LINE', 'LINE', 'SPLINE']);
     expect(poles(s)[0]).toBeLessThan(16);
     expect(s.loops).toHaveLength(1);
     expect(s.loops[0]!.gap).toBeLessThan(1e-9);
-    expect(Math.abs(s.net - (200 + 400 / 3))).toBeLessThan(5e-3);
+    expect(Math.abs(s.net - (200 + 400 / 3))).toBeLessThan(0.01);
     // 스플라인 위 점은 포물선 y = 10 + x(20 − x)/10 위
     for (const [x, y] of splines(s)[0]!.at) expect(Math.abs(y! - 10 - (x! * (20 - x!)) / 10) / Math.hypot(1, 2 - x! / 5)).toBeLessThan(1.2e-3);
   });

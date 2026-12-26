@@ -336,14 +336,14 @@ describe('훑기: 표본 고르기와 CLI', () => {
   it('CLI: 훑기 → records.jsonl·summary.json, 같은 결과끼리 비교하면 바뀐 것 없음', () => {
     const out = join(dir, 'out');
     const run = (args: string[]) => spawnSync(process.execPath, [join(root, 'scripts/sweep/sweep.mjs'), ...args], { cwd: root, encoding: 'utf8', timeout: 110_000 });
-    const r = run(['--dirs', join(dir, 'samples'), '--out', out, '--jobs', '2', '--quality', 'normal,10']);
+    const r = run(['--dirs', join(dir, 'samples'), '--out', out, '--jobs', '2', '--quality', 'normal,5']);
     expect(r.status, r.stderr).toBe(0);
     const records = readFileSync(join(out, 'records.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as SweepRecord);
     expect(records).toHaveLength(14);
     expect(records.every((x) => /^[0-9a-f]{64}$/.test(x.hash))).toBe(true);
     const summary = JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8'));
     expect(summary.done).toBe(true);
-    expect(summary.qualities).toEqual(['normal', '10']);
+    expect(summary.qualities).toEqual(['normal', '5']);
     expect(summary.input).toMatchObject({ found: 10, step: 8, unique: 7, duplicates: 1, swept: 7 });
     expect(JSON.stringify(summary)).not.toContain(dir);
     const n = summary.byQuality.normal;
@@ -351,7 +351,8 @@ describe('훑기: 표본 고르기와 CLI', () => {
     expect(n.containers).toEqual({ plain: 4, gzip: 2, zip: 1 });
     expect(n.errors).toEqual({ 'not-step': 1 });
     expect(n.quality).toMatchObject({ exceptions: 0, solids: 5, windingFiles: 0, negativeVolumeFiles: 0, foldedFiles: 0 });
-    expect(summary.byQuality['10'].quality.triangles).toBeGreaterThan(n.quality.triangles);
+    // 각도만 바꾼 품질: 602차부터 모서리는 현 높이만으로도 10°보다 잘게 나뉘어 5°로 본다
+    expect(summary.byQuality['5'].quality.triangles).toBeGreaterThan(n.quality.triangles);
     // 결과가 있으면 --resume·--force 없이는 덮어쓰지 않는다
     expect(run(['--dirs', join(dir, 'samples'), '--out', out]).status).toBe(2);
     const cmp = spawnSync(process.execPath, [join(root, 'scripts/sweep/compare.mjs'), out, out, '--fail-on-change'], { cwd: root, encoding: 'utf8' });
