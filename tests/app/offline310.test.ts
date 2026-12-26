@@ -121,7 +121,8 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/inspecttool.ts': ['./inspectview'],
   'src/app/inspectview.ts': ['./inspectpaper'],
   // 604차: 깎기 표의 PDF · 엑셀 · CSV
-  'src/app/millview.ts': ['./millpaper'],
+  // 605차: 깎기 표의 앞 판. 3D 프린트 표의 PDF · 엑셀 · CSV · STL(printview.ts)
+  'src/app/millview.ts': ['./millwas', './millpaper'],
   // 596차: 두께와 구배는 도구 단추를 누를 때, 그 CSV는 저장을 누를 때 받는다
   'src/app/moldtool.ts': ['./moldview'],
   'src/app/moldview.ts': ['./moldpaper'],
@@ -133,6 +134,7 @@ const DYNAMIC: Record<string, string[]> = {
   // 603차: 걸리는 부품의 CSV
   'src/app/moveview.ts': ['./hitcsv'],
   'src/app/panelview.ts': ['./hitcsv'],
+  'src/app/printview.ts': ['./printpaper'],
   'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview'],
   // 599차: 공차 쌓기는 도구 단추를 누를 때 받는다
   'src/app/stacktool.ts': ['./stackview'],
@@ -162,10 +164,14 @@ const WORKERS: Record<string, string[]> = {
   'src/app/inspectview.ts': ['../worker/project.worker.ts'],
   // 604차: 깎기 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   'src/app/millview.ts': ['../worker/mill.worker.ts'],
+  // 605차: 앞 판의 깎는 방향 — 받지 못하면 그 칸에 까닭
+  'src/app/millwas.ts': ['../worker/mill.worker.ts'],
   // 596차: 두께와 구배 — 받지 못하면 묶음의 오류 줄과 「다시 재기」
   'src/app/moldview.ts': ['../worker/mold.worker.ts'],
   // 597차: 움직여 보기 — 걸리는 데를 찾는 워커를 받지 못하면 묶음의 오류 줄과 「다시 찾기」, 끼움의 축을 찾는 워커를 받지 못하면 그 축이 목록에 없을 뿐이다
   'src/app/moveview.ts': ['../worker/check.worker.ts', '../worker/move.worker.ts'],
+  // 605차: 3D 프린트 표 — 받지 못하면 틀(findgroup.ts)이 까닭을 적는다
+  'src/app/printview.ts': ['../worker/print.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
   // 592차: 가공 견적 — 받지 못하면 대화 상자에 까닭(다시 열면 처음부터)
@@ -220,6 +226,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/moveview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());"],
   ['src/app/panelview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);"],
   ['src/app/weldview.ts', "const retry = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
+  ['src/app/millview.ts', "const retry = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
+  ['src/app/printview.ts', "const retry = host.fail?.('3D 프린트 표 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/printview.ts', "'3D 프린트 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/millview.ts', "const retry = host.fail?.('깎기 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/millview.ts', "'깎기 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/weldview.ts', "const retry = host.fail?.('용접 표 저장 기능을 받지 못했습니다.', save(what));"],

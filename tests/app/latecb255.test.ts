@@ -119,6 +119,9 @@ const CLOCKS: Record<string, number[]> = {
   // 604차: 앞 판의 이음을 찾는 검사 워커(끝내는 데는 halt 하나)와, 깎기 표가 틀(findgroup.ts)에 건네는 워커(끝내는 것도 틀이 한다)
   'src/app/weldwas.ts': [0, 0, 0, 0, 1, 1],
   'src/app/millview.ts': [0, 0, 0, 0, 1, 0],
+  // 605차: 앞 판의 깎는 방향을 재는 워커(끝내는 데는 halt 하나)와, 3D 프린트 표가 틀(findgroup.ts)에 건네는 워커(끝내는 것도 틀이 한다)
+  'src/app/millwas.ts': [0, 0, 0, 0, 1, 1],
+  'src/app/printview.ts': [0, 0, 0, 0, 1, 0],
   // 590차: 부품 도면 한 벌 — 투영도 워커와 검사 워커(부품을 하나씩 묻는다. 다 그리거나, 멈추거나, 상자를 닫거나, 죽으면 끝낸다)
   'src/app/setjob.ts': [0, 0, 0, 0, 2, 1],
   [KEYNAV]: [1, 0, 0, 0, 0, 0],
@@ -279,7 +282,7 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 596차: 두께와 구배의 워커와 그 끝냄 — 14·28 → 15·29
     // 597차: 움직여 보기의 두 워커(걸리는 데 · 끼움의 축)와 그 끝냄 — 15·29 → 17·36
     // 603차: 앞 판의 관을 찾는 워커와 그 끝냄 넷 — 18·36 → 19·40. 604차: 앞 판의 이음 하나와 끝냄 하나, 깎기 표 하나 — 21·41
-    expect(total).toEqual([23, 14, 12, 2, 21, 41]);
+    expect(total).toEqual([23, 14, 12, 2, 23, 42]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

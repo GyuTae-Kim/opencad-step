@@ -15,8 +15,9 @@ import type { FileNote } from './facedxf';
 import type { FitSide } from './fittable';
 import { fmtCount } from './format';
 import { faultsOf, FAULT, type MillGroup, type MillRow, ratioOf, spotAt, sumUp, wayAt, wayText, WHAT } from './milltable';
-import { dirBits, groupBits, LOST, type MillMore, type MillTable, rowNotes, wayCount, WAYS } from './millview';
+import { dirBits, goneBits, groupBits, groupWas, LOST, type MillMore, type MillTable, rowNotes, rowWas, wasTally, wayCount, WAYS } from './millview';
 import { peeks } from './moldpaper';
+import type { WasBit } from './weldview';
 import { inker } from './nameink';
 import type { P2 } from './outline';
 import { areaOf, PAPERS } from './paper';
@@ -47,10 +48,19 @@ const digits = (v: number, places: number): string => String(Number(v.toFixed(pl
 const meshOf = (d: StepDoc, x: MillRow, st: MillMore): NonNullable<ReturnType<typeof meshById>> => meshById(d.scene, x.ids[st.at.get(x) ?? 0]!)!;
 /** 방향의 글(글자 폭이 고른 하이픈으로 — 표를 읽는 프로그램이 부호로 알게) */
 const wayOf = (d: StepDoc, x: MillRow, st: MillMore, i: number, f: Fmt): string => (i < 0 ? '' : wayText(wayAt(meshOf(d, x, st), x.r.dirs[i]!.d), (n, p) => f.num(n, p)).replace('−', '-'));
-/** 치수의 비고: 관통 · 평평한 바닥 · 기운 면 · 옆의 살 · 벗어난 한계. 크기와 깊이와 비는 칸에 따로 있다 */
-function remark(g: MillGroup, st: MillMore, f: Fmt, tr: Say): string {
-  const bits = g.what === 'hole' ? groupBits(g, f).slice(3) : g.what === 'sharp' ? groupBits(g, f).slice(0, 1) : [];
-  return [...bits, ...faultsOf(g, st.limits).map((b) => FAULT[b])].map(tr).join('; ');
+/** 앞 판에서 달라진 것들의 글 */
+const wasText = (l: readonly WasBit[], tr: Say, by = ' · '): string => l.map((bit) => bit.map((q) => (typeof q === 'string' ? q : tr(q.ko))).join('')).join(by);
+/** 부품 한 줄의 앞 판: 달라진 것과, 앞 판에만 있는 치수(605차) */
+function pastOf(d: StepDoc, x: MillRow, st: MillMore, f: Fmt, tr: Say): string[] {
+  const was = rowWas(x, st, f, (v) => wayText(wayAt(meshOf(d, x, st), v), (n, p) => f.num(n, p)));
+  const gone = goneBits(x, st, f);
+  return [...(was ? [was.length ? `${tr('앞 판에서:')} ${wasText(was, tr)}` : tr('앞 판과 같습니다.')] : []), ...(gone.length ? [`${tr('앞 판에만 있는 치수:')} ${wasText(gone, tr, ' / ')}`] : [])];
+}
+/** 치수의 비고: 관통 · 평평한 바닥 · 기운 면 · 옆과 바닥의 살 · 벗어난 한계 · 앞 판에서 달라진 것. 크기와 깊이와 비는 칸에 따로 있다 */
+function remark(d: StepDoc, x: MillRow, g: MillGroup, st: MillMore, f: Fmt, tr: Say): string {
+  const bits = g.what === 'hole' || g.what === 'slot' ? groupBits(g, f).slice(3) : g.what === 'sharp' ? groupBits(g, f).slice(0, 1) : [];
+  const was = groupWas(x, g, st, f, (v) => wayText(wayAt(meshOf(d, x, st), v), (n, p) => f.num(n, p)));
+  return [...[...bits, ...faultsOf(g, st.limits).map((b) => FAULT[b])].map(tr), ...(was?.length ? [`${tr('앞 판에서:')} ${wasText(was, tr)}`] : [])].join('; ');
 }
 
 function csvOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt): File {
@@ -66,9 +76,11 @@ function csvOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt): File {
     if (x.r.turn) rows.push([...head, tr('돌려 깎는 부품'), '', n(x.r.turn.d), n(x.r.turn.long), '', '', '', '', '', '']);
     x.r.dirs.forEach((q, i) => rows.push([...head, tr('깎는 방향'), way(i), '', n(q.deep), '', '', '', '', '', dirBits(q, f).slice(0, -1).map(tr).join('; ')]));
     if (x.r.hidden.length) rows.push([...head, tr('어느 방향에서도 닿지 않는 면'), '', '', '', '', '', '', '', n(x.r.hidden.reduce((s, q) => s + q.area, 0), 2), tr(`면 ${fmtCount(x.r.hidden.length)}개`)]);
+    const past = pastOf(d, x, st, f, tr);
+    if (past.length) rows.push([...head, tr('앞 판'), '', '', '', '', '', '', '', '', past.join('; ')]);
     for (const g of x.groups) {
       const ratio = ratioOf(g);
-      for (const p of g.places) rows.push([...head, tr(WHAT[g.what]), way(g.dir), n(g.size), n(g.deep), ratio === null ? '' : Number(ratio.toFixed(3)), ...spotAt(m, p.at).map((v) => n(v)), '', remark(g, st, f, tr)]);
+      for (const p of g.places) rows.push([...head, tr(WHAT[g.what]), way(g.dir), n(g.size), n(g.deep), ratio === null ? '' : Number(ratio.toFixed(3)), ...spotAt(m, p.at).map((v) => n(v)), '', remark(d, x, g, st, f, tr)]);
     }
   }
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-milling.csv', notes: [`깎기 표를 CSV로 저장했습니다: 방향과 치수마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`] };
@@ -83,18 +95,18 @@ async function xlsxOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt): Promise<F
   const ratio = (v: number | null): Cell => (v === null ? '' : { num: digits(v, 3), places: 2 });
   const who = (x: MillRow): Cell[] => [x.sides.map(noOf).join(', '), x.sides.map((s) => nameOf(s, tr)).join(', '), count(x.ids.length)];
   const parts: Cell[][] = [
-    [head('번호'), head('이름'), head('개수'), head('방향의 수'), head('깎는 방향'), head('돌려 깎는 지름', u), head('돌려 깎는 길이', u), head('닿지 않는 넓이', f.unit ? ` (${f.unit}²)` : ''), head('가장 작은 안쪽 반지름', u), head('가장 큰 깊이의 비'), head('가장 얇은 벽', u), head('비고')],
+    [head('번호'), head('이름'), head('개수'), head('방향의 수'), head('깎는 방향'), head('돌려 깎는 지름', u), head('돌려 깎는 길이', u), head('닿지 않는 넓이', f.unit ? ` (${f.unit}²)` : ''), head('가장 작은 안쪽 반지름', u), head('가장 큰 깊이의 비'), head('가장 얇은 벽', u), head('가장 얇은 바닥', u), head('비고')],
     ...t.rows.map((x): Cell[] => {
       const s = sumUp(x);
-      return [...who(x), count(x.r.dirs.length), x.r.dirs.map((_, i) => wayOf(d, x, st, i, f)).join(' '), len(x.r.turn?.d ?? null), len(x.r.turn?.long ?? null), s.hidden ? { num: digits(s.hidden * f.factor ** 2, 2) } : '', len(s.round), ratio(s.ratio), len(s.wall), rowNotes(x).map(tr).join('; ')];
+      return [...who(x), count(x.r.dirs.length), x.r.dirs.map((_, i) => wayOf(d, x, st, i, f)).join(' '), len(x.r.turn?.d ?? null), len(x.r.turn?.long ?? null), s.hidden ? { num: digits(s.hidden * f.factor ** 2, 2) } : '', len(s.round), ratio(s.ratio), len(s.wall), len(s.base), [...rowNotes(x).map(tr), ...pastOf(d, x, st, f, tr)].join('; ')];
     }),
   ];
   const sizes: Cell[][] = [
     [head('번호'), head('이름'), head('개수'), head('종류'), head('방향 번호'), head('깎는 방향'), head('크기', u), head('깊이 · 높이', u), head('깊이의 비'), head('자리 수'), head('비고')],
-    ...t.rows.flatMap((x) => x.groups.map((g): Cell[] => [...who(x), tr(WHAT[g.what]), g.dir < 0 ? '' : count(g.dir + 1), wayOf(d, x, st, g.dir, f), len(g.size), len(g.deep), ratio(ratioOf(g)), count(g.places.length), remark(g, st, f, tr)])),
+    ...t.rows.flatMap((x) => x.groups.map((g): Cell[] => [...who(x), tr(WHAT[g.what]), g.dir < 0 ? '' : count(g.dir + 1), wayOf(d, x, st, g.dir, f), len(g.size), len(g.deep), ratio(ratioOf(g)), count(g.places.length), remark(d, x, g, st, f, tr)])),
   ];
   const text = await writeXlsx([
-    { name: tr('깎기 표').slice(0, 31), rows: parts, wide: [8, 28, 8, 11, 22, 13, 13, 15, 14, 12, 12, 40], head: 1 },
+    { name: tr('깎기 표').slice(0, 31), rows: parts, wide: [8, 28, 8, 11, 22, 13, 13, 15, 14, 12, 12, 12, 40], head: 1 },
     { name: tr('깎는 치수').slice(0, 31), rows: sizes, wide: [8, 28, 8, 24, 9, 14, 11, 11, 11, 9, 40], head: 1 },
   ]);
   return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-milling.xlsx', notes: [`깎기 표를 엑셀 파일로 저장했습니다: 부품 ${fmtCount(t.rows.length)}줄, 치수 ${fmtCount(sizes.length - 1)}줄은 둘째 장입니다.`] };
@@ -150,8 +162,14 @@ function pdfOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt, viewer: Viewer3d 
   const said: (string | Bit[])[] = [
     tr(`깎는 방향을 잰 부품 ${fmtCount(t.rows.length)}종`),
     asked.length ? `${tr('한계')}: ${asked.join(' · ')}` : tr('넣은 한계가 없어 벗어난 데를 가리지 않았습니다.'),
+    ...(st.was
+      ? [
+          `${tr('앞 판:')} ${flat(st.was.name)} · ${tr(wasTally(t.rows, st, st.was, f))}`,
+          ...(st.was.gone.length ? [`${tr('앞 판에만 있는 부품:')} ${st.was.gone.map((x) => [noOf(x.sides[0]!), nameOf(x.sides[0]!, tr)].filter(Boolean).join(' ')).join(' · ')}`] : []),
+        ]
+      : []),
     ...(tinted ? [[...tinted.r.dirs.flatMap((_, i): Bit[] => [...(i ? ['   '] : []), { rgb: [...WAYS[i % WAYS.length]!] as [number, number, number] }, ` ${i + 1} ${wayOf(d, tinted, st, i, f)}`]), ...(tinted.r.hidden.length ? ['   ', { rgb: [...LOST] as [number, number, number] }, ` ${tr('어느 방향에서도 닿지 않는 면')}`] : [])] as Bit[]] : []),
-    tr('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 홈과 포켓의 바닥에 남은 두께는 재지 않습니다(「두께와 구배」에서 봅니다). 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'),
+    tr('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 바닥에 남은 살은 바닥에서 깎는 방향으로 곧장 더 들어가 처음 나오는 데까지의 가장 얇은 데입니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'),
   ];
   for (const s of said)
     for (const line of s.length ? type.fold(s, PLAIN, a.w) : []) {
@@ -174,12 +192,12 @@ function pdfOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt, viewer: Viewer3d 
   let no = 0;
   const blocks = t.rows.map((x) => {
     const says = type.fold([wayCount(x), ...x.r.dirs.map((_, i) => `${i + 1} ${wayOf(d, x, st, i, f)}`), ...(x.r.turn ? [`돌려 깎는 부품 Ø${f.lenNum(x.r.turn.d)} × ${f.len(x.r.turn.long)}`] : []), ...(x.r.hidden.length ? [`닿지 않는 면 ${fmtCount(x.r.hidden.length)}개`, `넓이 ${f.area(sumUp(x).hidden)}`] : [])].map(tr).join(' · '), PLAIN, a.w);
-    const notes = rowNotes(x).flatMap((s) => type.fold(tr(s), SMALL, a.w));
+    const notes = [...rowNotes(x).map(tr), ...pastOf(d, x, st, f, tr)].flatMap((s) => type.fold(s, SMALL, a.w));
     const name = type.fold(`${x.sides.map((s) => [noOf(s), nameOf(s, tr)].filter(Boolean).join(' ')).join(', ')} ×${fmtCount(x.ids.length)}`, 3, a.w);
     const rows = x.groups.map((g) => {
       const ratio = ratioOf(g);
-      const mark = { corner: 'R', floor: 'R', hole: 'Ø', slot: '', wall: '', sharp: '' }[g.what];
-      const cells = [String(++no), tr(WHAT[g.what]), g.what === 'sharp' ? '' : `${mark}${f.lenNum(g.size)}`, f.lenNum(g.deep), ratio === null ? '' : f.num(ratio, 2), g.dir < 0 ? '' : `${g.dir + 1} ${wayOf(d, x, st, g.dir, f)}`, fmtCount(g.places.length), remark(g, st, f, tr)].map((s, i) => type.fold(s, PLAIN, wide[i]! - 1.6));
+      const mark = { corner: 'R', floor: 'R', hole: 'Ø', slot: '', wall: '', sharp: '', base: '' }[g.what];
+      const cells = [String(++no), tr(WHAT[g.what]), g.what === 'sharp' ? '' : `${mark}${f.lenNum(g.size)}`, f.lenNum(g.deep), ratio === null ? '' : f.num(ratio, 2), g.dir < 0 ? '' : `${g.dir + 1} ${wayOf(d, x, st, g.dir, f)}`, fmtCount(g.places.length), remark(d, x, g, st, f, tr)].map((s, i) => type.fold(s, PLAIN, wide[i]! - 1.6));
       return { g, no, cells, high: Math.max(...cells.map((l) => l.length)) * ROW + 2 * AIR };
     });
     return { x, name, says, notes, rows, high: name.length * 4.8 + says.length * ROW + notes.length * 3.2 + 4 };

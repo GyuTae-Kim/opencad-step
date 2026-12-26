@@ -439,11 +439,27 @@ const ROWS: Row[] = [
     proof: [['src/app/weldwas.ts', /role: 'status' \}, '앞 판에서 맞닿은 가장자리를 찾는 중…'\)/]],
   },
   {
+    id: 'N38',
+    what: '깎기 표의 앞 판(605차) — 재는 중은 role=status, 재지 못한 까닭은 role=alert. 견준 결과는 고른 칸 바로 아래의 줄마다 적힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/millwas.ts children']: 3, ['src/app/millwas.ts role']: 2 },
+    proof: [['src/app/millwas.ts', /role: 'status' \}, '앞 판의 깎는 방향을 재는 중…'\)/]],
+  },
+  {
+    id: 'N39',
+    what: '3D 프린트 표(605차) — 잰 부품의 수는 say로, 받지 않은 조건과 판의 크기는 role=alert. 줄은 칸 바로 아래에서 다시 그린다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/printview.ts children']: 2, ['src/app/printview.ts role']: 1, ['src/app/printview.ts say']: 1 },
+    proof: [['src/app/printview.ts', /if \(fresh\) host\.say\?\.\(say\);/]],
+  },
+  {
     id: 'N37',
     what: '깎기 표(604차) — 잰 부품의 수는 say로, 받지 않은 한계와 깊이는 role=alert. 줄은 한계 칸 바로 아래에서 다시 그린다',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/millview.ts children']: 2, ['src/app/millview.ts role']: 1, ['src/app/millview.ts say']: 1 },
+    sites: { ['src/app/millview.ts children']: 4, ['src/app/millview.ts role']: 1, ['src/app/millview.ts say']: 1 },
     proof: [['src/app/millview.ts', /if \(fresh\) host\.say\?\.\(say\);/]],
   },
   {

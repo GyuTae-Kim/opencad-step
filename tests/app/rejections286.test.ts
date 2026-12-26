@@ -252,6 +252,15 @@ const SITES: Record<string, Site[]> = {
   'src/app/millview.ts': [
     ['void v.flyTo(cameraLooking(v.getCamera(), wayAt(m, way),', 1, 'P14'],
     ["void import('./millpaper')", 1, 'P17'],
+    // 605차: 앞 판과 견주는 칸의 조각도
+    ["void import('./millwas').catch(retry).then((m) => {", 1, 'P17'],
+    ['.catch(retry)', 1, 'P17'],
+    ['.then(async (m) => {', 1, 'P17'],
+  ],
+  // 605차: 3D 프린트 표 — 깎기 표와 같은 길
+  'src/app/printview.ts': [
+    ['void v.flyTo(cameraLooking(cam, side, box,', 1, 'P14'],
+    ["void import('./printpaper')", 1, 'P17'],
     ['.catch(retry)', 1, 'P17'],
     ['.then(async (m) => {', 1, 'P17'],
   ],

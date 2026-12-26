@@ -33,18 +33,18 @@ export interface MillLimits {
 export type MillFault = 'deep' | 'fine' | 'thin';
 export const FAULT: Record<MillFault, string> = { deep: '깊이의 비가 한계보다 큼', fine: '가장 가는 날보다 좁음', thin: '한계보다 얇음' };
 /** 종류의 이름과, 크기가 무엇인지 */
-export const WHAT: Record<MillWhat, string> = { corner: '안쪽 세로 모서리', sharp: '날카로운 안쪽 모서리', slot: '홈 · 포켓', wall: '벽', floor: '바닥 모서리의 둥글림', hole: '구멍' };
-export const ORDER: readonly MillWhat[] = ['corner', 'sharp', 'slot', 'wall', 'hole', 'floor'];
+export const WHAT: Record<MillWhat, string> = { corner: '안쪽 세로 모서리', sharp: '날카로운 안쪽 모서리', slot: '홈 · 포켓', wall: '벽', floor: '바닥 모서리의 둥글림', hole: '구멍', base: '벽이 마주 보지 않는 얇은 바닥' };
+export const ORDER: readonly MillWhat[] = ['corner', 'sharp', 'slot', 'wall', 'base', 'hole', 'floor'];
 
-/** 깊이가 폭의 몇 배인지(안쪽 모서리는 들어갈 날의 지름, 벽은 높이 ÷ 두께). 날카로운 모서리와 바닥의 둥글림은 없다 */
-export const ratioOf = ({ what, size, deep }: Pick<MillItem, 'what' | 'size' | 'deep'>): number | null => (what === 'sharp' || what === 'floor' ? null : deep / (what === 'corner' ? 2 * size : size));
+/** 깊이가 폭의 몇 배인지(안쪽 모서리는 들어갈 날의 지름, 벽은 높이 ÷ 두께). 날카로운 모서리와 바닥은 없다 */
+export const ratioOf = ({ what, size, deep }: Pick<MillItem, 'what' | 'size' | 'deep'>): number | null => (what === 'sharp' || what === 'floor' || what === 'base' ? null : deep / (what === 'corner' ? 2 * size : size));
 export function faultsOf(g: Pick<MillGroup, 'what' | 'size' | 'deep' | 'near'>, l: MillLimits): MillFault[] {
   const ratio = ratioOf(g);
   const near = (v: number): number => 1e-6 * v;
   return [
     ...(l.ratio !== null && ratio !== null && g.what !== 'wall' && ratio > l.ratio + near(l.ratio) ? (['deep'] as const) : []),
     ...(l.tool !== null && ((g.what === 'corner' && 2 * g.size < l.tool - near(l.tool)) || (g.what === 'slot' && g.size < l.tool - near(l.tool))) ? (['fine'] as const) : []),
-    ...(l.wall !== null && ((g.what === 'wall' && g.size < l.wall - near(l.wall)) || (g.what === 'hole' && g.near !== undefined && g.near < l.wall - near(l.wall))) ? (['thin'] as const) : []),
+    ...(l.wall !== null && (((g.what === 'wall' || g.what === 'base') && g.size < l.wall - near(l.wall)) || (g.near !== undefined && g.near < l.wall - near(l.wall))) ? (['thin'] as const) : []),
   ];
 }
 /** 같은 치수끼리 묶어, 종류의 차례로, 그 안에서는 비가 큰 것(없으면 작은 것)부터 */
@@ -106,14 +106,15 @@ export function wayText(v: V3, num: (v: number, places: number) => string): stri
   const k = v.findIndex((c) => Math.abs(c) > 1 - 5e-7);
   return k < 0 ? `(${v.map((c) => num(Math.abs(c) < 5e-4 ? 0 : c, 3)).join(', ')})` : `${v[k]! < 0 ? '−' : '+'}${'XYZ'[k]}`;
 }
-/** 줄마다의 요약: 비가 가장 큰 것, 가장 작은 안쪽 반지름, 가장 얇은 벽, 닿지 않는 넓이 */
-export function sumUp({ r, groups }: Pick<MillRow, 'r' | 'groups'>): { ratio: number | null; round: number | null; wall: number | null; hidden: number } {
+/** 줄마다의 요약: 비가 가장 큰 것, 가장 작은 안쪽 반지름, 가장 얇은 벽과 바닥(막힌 구멍은 옆의 살과 함께 재므로 넣지 않는다), 닿지 않는 넓이 */
+export function sumUp({ r, groups }: Pick<MillRow, 'r' | 'groups'>): { ratio: number | null; round: number | null; wall: number | null; base: number | null; hidden: number } {
   const least = (l: number[]): number | null => (l.length ? l.reduce((m, v) => Math.min(m, v)) : null);
   const ratios = groups.flatMap((g) => (g.what === 'wall' ? [] : [ratioOf(g) ?? 0])).filter((v) => v > 0);
   return {
     ratio: ratios.length ? ratios.reduce((m, v) => Math.max(m, v)) : null,
     round: least(groups.filter((g) => g.what === 'corner').map((g) => g.size)),
     wall: least(groups.filter((g) => g.what === 'wall').map((g) => g.size)),
+    base: least(groups.flatMap((g) => (g.what === 'base' ? [g.size] : g.what === 'slot' && g.near !== undefined ? [g.near] : []))),
     hidden: r.hidden.reduce((n, h) => n + h.area, 0),
   };
 }

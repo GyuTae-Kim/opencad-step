@@ -156,7 +156,7 @@ export const wayText = (d: readonly number[]): string => {
   const k = d.findIndex((v) => Math.abs(v) > 1 - 1e-6);
   return k < 0 ? `(${d.map((v) => n4(Number(v.toFixed(3)))).join(',')})` : `${d[k]! < 0 ? '-' : '+'}${'XYZ'[k]}`;
 };
-const NAMES: Record<MillItem['what'], string> = { corner: '모서리R', sharp: '날카로움', slot: '홈', wall: '벽', floor: '바닥R', hole: '구멍' };
+const NAMES: Record<MillItem['what'], string> = { corner: '모서리R', sharp: '날카로움', slot: '홈', wall: '벽', floor: '바닥R', hole: '구멍', base: '얇은 바닥' };
 const n2 = (v: number): string => n4(Number(v.toFixed(2)));
 export const itemText = (i: MillItem, r: MillResult): string =>
   [

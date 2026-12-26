@@ -107,8 +107,8 @@ export const at = (b: Body, t: number, i: number): V3 => {
 };
 export const normalAt = (b: Body, t: number): V3 => [b.N[t * 3]!, b.N[t * 3 + 1]!, b.N[t * 3 + 2]!];
 
-/** 그물을 바디로. mm은 장면 단위 → mm. 삼각형이 없으면 null. wood가 거짓이면 나무와 테두리는 만들지 않는다(움직여 보기 movesweep.ts) */
-export function bodyOf(s: WallShape, mm: number, wood = true): Body | null {
+/** 그물을 바디로. mm은 장면 단위 → mm. 삼각형이 없으면 null. wood가 거짓이면 나무와 테두리는 만들지 않는다(움직여 보기 movesweep.ts). air면 안팎을 바꿔 본다: 살의 두께를 재는 셈이 빈 틈을 잰다(3D 프린트 표 print.ts — 605차) */
+export function bodyOf(s: WallShape, mm: number, wood = true, air = false): Body | null {
   const m = s.matrix;
   const so = s.origin ?? [0, 0, 0];
   const turn = (x: number, y: number, z: number): V3 => (m ? [m[0]! * x + m[4]! * y + m[8]! * z, m[1]! * x + m[5]! * y + m[9]! * z, m[2]! * x + m[6]! * y + m[10]! * z] : [x, y, z]);
@@ -140,14 +140,15 @@ export function bodyOf(s: WallShape, mm: number, wood = true): Body | null {
     const [a, b, c] = [I[t * 3]! * 3, I[t * 3 + 1]! * 3, I[t * 3 + 2]! * 3];
     vol += X[a]! * (X[b + 1]! * X[c + 2]! - X[b + 2]! * X[c + 1]!) + X[a + 1]! * (X[b + 2]! * X[c]! - X[b]! * X[c + 2]!) + X[a + 2]! * (X[b]! * X[c + 1]! - X[b + 1]! * X[c]!);
   }
-  if (vol < 0) for (let t = 0; t < nt; t++) [I[t * 3 + 1], I[t * 3 + 2]] = [I[t * 3 + 2]!, I[t * 3 + 1]!];
+  const flip = vol < 0 !== air;
+  if (flip) for (let t = 0; t < nt; t++) [I[t * 3 + 1], I[t * 3 + 2]] = [I[t * 3 + 2]!, I[t * 3 + 1]!];
   const N = new Float64Array(nt * 3);
   const A = new Float64Array(nt);
   const F = new Uint32Array(nt);
   const nf = s.kinds.length;
   for (let f = 0; f < nf; f++) for (let t = s.triStart[f]!; t < s.triStart[f + 1]!; t++) F[t] = f;
   const H = new Float64Array(nt);
-  const b = { o, X, I, F, N, A, H, flip: vol < 0, size: len(sub(hi, lo)), half: scale(sub(hi, lo), 0.5) } as Body;
+  const b = { o, X, I, F, N, A, H, flip, size: len(sub(hi, lo)), half: scale(sub(hi, lo), 0.5) } as Body;
   for (let t = 0; t < nt; t++) {
     const p = at(b, t, 0);
     const n = cross(sub(at(b, t, 1), p), sub(at(b, t, 2), p));
@@ -157,6 +158,7 @@ export function bodyOf(s: WallShape, mm: number, wood = true): Body | null {
     if (l > 0) for (let c = 0; c < 3; c++) N[t * 3 + c] = n[c]! / l;
   }
   b.VN = s.normals?.length === nv * 3 ? turned(s.normals, m, nv) : null;
+  if (air && b.VN) b.VN = b.VN.map((v) => 0 - v);
   // 축마다 같은 배율인지(식의 반지름은 그 배율만큼)
   const ex = [turn(1, 0, 0), turn(0, 1, 0), turn(0, 0, 1)];
   const k = len(ex[0]!);
@@ -780,22 +782,16 @@ export function planeGap(b: Body, g: number, p: V3): number {
   const q = b.q[g];
   return q && q.kind === 'plane' ? Math.abs(dot(sub(p, q.o), q.a)) : 0;
 }
-/** p에서 마디 i의 띠까지의 거리(띠가 없으면 0) */
-export function slabGap({ slab, slabOf }: Wood, i: number, p: V3): number {
-  const k = slabOf[i]!;
-  if (k < 0) return 0;
-  const w = p[0] * slab[k]! + p[1] * slab[k + 1]! + p[2] * slab[k + 2]!;
-  return Math.max(0, slab[k + 3]! - w, w - slab[k + 4]!);
-}
 /** p에서 r 안에 겉이 있는지(group을 주면 그 곡면의 것만) */
 export function lies(b: Body, p: V3, r: number, group = -1): boolean {
   const B = group < 0 ? undefined : b.boards[b.boardOf[group]!];
   if (B) return planeGap(b, group, p) <= r + B.dev + 1e-6 * b.size && around(B, p, r, (t) => dist(closestPtTri(p, ...corners3(b, t)), p) <= r);
-  // 바둑판에 없는 곡면은 빛 쏘기의 나무에 모두 있다
-  if (group >= 0) return within(b, b.few, p, r, group);
-  return within(b, b.all, p, r, -1, b.all.only);
+  // 큰 평면은 그 자리의 칸만 보고(605차 — 구멍이 많은 판의 부챗살 같은 삼각형을 모두 들렀다), 바둑판에 없는 것은 빛 쏘기의 나무에 모두 있다
+  if (group < 0 && b.boards.some((q) => planeGap(b, q.g, p) <= r + q.dev + 1e-6 * b.size && around(q, p, r, (t) => dist(closestPtTri(p, ...corners3(b, t)), p) <= r))) return true;
+  return within(b, p, r, group);
 }
-function within(b: Body, { box, node, order }: Pick<Wood, 'box' | 'node' | 'order'>, p: V3, r: number, group: number, only?: Int32Array): boolean {
+function within(b: Body, p: V3, r: number, group: number): boolean {
+  const { box, node, order } = b.few;
   const { i: at } = NEAR;
   const e = r + 1e-6 * b.size;
   let top = order.length ? 0 : -1;
@@ -804,7 +800,6 @@ function within(b: Body, { box, node, order }: Pick<Wood, 'box' | 'node' | 'orde
     const i = at[top--]!;
     const o = i * 6;
     if (box[o]! > p[0] + e || box[o + 1]! > p[1] + e || box[o + 2]! > p[2] + e || box[o + 3]! < p[0] - e || box[o + 4]! < p[1] - e || box[o + 5]! < p[2] - e) continue;
-    if (only && only[i]! >= 0 && (planeGap(b, only[i]!, p) > e || slabGap(b.all, i, p) > e)) continue;
     const a = node[i * 2]!;
     const n = node[i * 2 + 1]!;
     if (n) {

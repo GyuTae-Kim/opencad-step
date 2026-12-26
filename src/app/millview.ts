@@ -4,6 +4,7 @@
  *
  * - 잰 값만 말한다. 깊이의 비 · 가장 가는 날 · 벽 두께의 한계는 사람이 넣은 것과만 견주고, 만들 수 있다거나 없다고 하지 않는다
  * - 날이 들어갈 수 있는 깊이를 넣으면 그보다 깊은 데는 닿지 않는 것으로 쳐 다시 잰다
+ * - 앞 판의 파일을 고르면 부품마다 달라진 방향과 치수를 적고, 달라진 것만 볼 수 있다(605차 — millwas.ts)
  * - 칠은 바디의 겉에서 아주 조금 띄운 그물이다(누르기는 바디가 받는다). 부품을 숨기거나 분해하면 함께 거둔다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -22,6 +23,7 @@ import { FAULT, faultsOf, type MillGroup, type MillLimits, type MillRow, millRow
 import { growList } from './panelview';
 import { cameraLooking } from './viewhelp';
 import type { Paint } from './wallbody';
+import type { WasBit } from './weldview';
 
 type V3 = [number, number, number];
 export interface MillTable {
@@ -43,6 +45,31 @@ export interface MillMore {
   /** 줄마다 보는 자리와, 치수 줄마다 보는 자리 */
   at: Map<MillRow, number>;
   spot: Map<MillGroup, number>;
+  /** 앞 판과 견준 것과, 달라진 것만 보는지, 앞 판의 칸을 열었는지 */
+  was: MillWas | null;
+  only: boolean;
+  asked?: boolean;
+}
+/** 자리 n곳의 짝이던 앞 판의 치수(없던 것은 null) */
+export interface MillTurn {
+  old: MillGroup | null;
+  n: number;
+}
+/** 앞 판과 견준 것(605차 — millwas.ts): 부품마다 짝인 앞 판의 부품(new 새 부품, other 앞 판에서는 깎는 부품으로 보지 않음). gone은 앞 판에만 있는 부품, k는 앞 판의 길이를 지금 문서의 단위로 */
+export interface MillWas {
+  name: string;
+  k: number;
+  of: Map<MillRow, MillRowWas | 'new' | 'other'>;
+  gone: MillRow[];
+}
+/** 짝인 두 부품: turn은 앞 판의 방향을 지금 부품의 좌표로, more는 늘어난 방향의 번호, less는 없어진 방향(지금 부품의 좌표), of는 치수 묶음마다의 짝, gone은 앞 판에만 있는 치수 */
+export interface MillRowWas {
+  old: MillRow;
+  turn(v: V3): V3;
+  more: number[];
+  less: V3[];
+  of: Map<MillGroup, MillTurn[]>;
+  gone: { old: MillGroup; n: number }[];
 }
 /** 3D의 칠과 화살(doc.ts StepDoc.mill) */
 export interface MillMarks {
@@ -52,7 +79,7 @@ export interface MillMarks {
   ways(id: string): { dirs: number; turn: boolean } | null;
 }
 
-const mmOf = (d: Pick<StepDoc, 'scene'>): number => sceneMm(d.scene.units) || 1;
+export const mmOf = (d: Pick<StepDoc, 'scene'>): number => sceneMm(d.scene.units) || 1;
 /** 날이 들어갈 수 있는 깊이(mm). 문서를 바꿔도 이 창에서 기억한다 */
 let reach: number | null = null;
 const shown = { rows: new WeakMap<StepDoc, number>(), items: new WeakMap<object, number>() };
@@ -83,7 +110,9 @@ export function groupBits(g: MillGroup, f: Fmt): string[] {
     case 'sharp':
       return ['돌리는 날로는 만들 수 없음', `깊이 ${f.len(g.deep)}`];
     case 'slot':
-      return [`폭 ${f.lenNum(g.size)}`, `깊이 ${f.len(g.deep)}`, ...by];
+      return [`폭 ${f.lenNum(g.size)}`, `깊이 ${f.len(g.deep)}`, ...by, ...(g.near === undefined ? [] : [`바닥에 남은 살 ${f.len(g.near)}`])];
+    case 'base':
+      return [`두께 ${f.lenNum(g.size)}`, `꼭대기에서 ${f.len(g.deep)}`];
     case 'wall':
       return [`두께 ${f.lenNum(g.size)}`, `높이 ${f.len(g.deep)}`, ...by];
     case 'floor':
@@ -103,6 +132,56 @@ export const rowNotes = ({ r }: Pick<MillRow, 'r'>): string[] => [
   ...(r.tilted ? [`기울여 물리거나 각진 날이 드는 안쪽 모서리 ${fmtCount(r.tilted)}개`] : []),
   ...(r.least ? [] : ['방향이 많아 가장 적은 수인지는 끝까지 확인하지 못했습니다.']),
 ];
+
+const SIZE: Record<MillGroup['what'], string> = { corner: '반지름', sharp: '', slot: '폭', wall: '두께', base: '두께', hole: '지름', floor: '반지름' };
+const DEEP: Record<MillGroup['what'], string> = { corner: '깊이', sharp: '깊이', slot: '깊이', wall: '높이', base: '꼭대기에서', hole: '깊이', floor: '꼭대기에서' };
+const turnBit = (ko: string, was: string, now: string): WasBit[] => (was === now ? [] : [[{ ko }, ` ${was || '—'} → ${now || '—'}`]]);
+/** 짝 하나에서 달라진 것 */
+function pairWas(x: MillRow, g: MillGroup, own: MillRowWas, q: MillGroup | null, k: number, f: Fmt, way: (v: V3) => string): WasBit[] {
+  if (!q) return [[{ ko: '새 치수' }]];
+  const len = (v: number | undefined, by = 1): string => (v === undefined ? '' : f.lenNum(v * by));
+  const start = (v: number | undefined): string => (v === undefined ? '' : Number.isNaN(v) ? '~' : `${f.num(v, 1)}°`);
+  const flag = (ko: string, was = false, now = false): WasBit[] => (was === now ? [] : [now ? ['— → ', { ko }] : [{ ko }, ' → —']]);
+  return [
+    ...(SIZE[g.what] ? turnBit(SIZE[g.what], len(q.size, k), len(g.size)) : []), ...turnBit(DEEP[g.what], len(q.deep, k), len(g.deep)), ...turnBit(g.what === 'hole' ? '남는 살' : '바닥에 남은 살', len(q.near, k), len(g.near)),
+    ...flag('관통', q.through, g.through), ...flag('평평한 바닥', q.flat, g.flat), ...turnBit('시작하는 면의 기울기', start(q.slant), start(g.slant)),
+    ...turnBit('깎는 방향', q.dir < 0 ? '' : way(own.turn(own.old.r.dirs[q.dir]!.d)), g.dir < 0 ? '' : way(x.r.dirs[g.dir]!.d)),
+  ];
+}
+/** 치수 한 줄이 앞 판에서 달라진 것(605차). 견주지 않았으면 null, 그대로면 빈 것. 자리마다 짝이 다르면 그 수를 함께. way는 부품의 방향을 글로 */
+export function groupWas(x: MillRow, g: MillGroup, st: Pick<MillMore, 'was'>, f: Fmt, way: (v: V3) => string): WasBit[] | null {
+  const own = st.was?.of.get(x);
+  if (!own) return null;
+  if (typeof own === 'string') return [];
+  const all = (own.of.get(g) ?? []).map(({ old, n }) => ({ bits: pairWas(x, g, own, old, st.was!.k, f, way), n }));
+  if (all.every((q) => !q.bits.length)) return [];
+  return all.length === 1 ? all[0]!.bits : all.map(({ bits, n }): WasBit => [...(bits.length ? bits.flatMap((b, i) => (i ? [' · ', ...b] : b)) : [{ ko: '그대로' }]), ` ×${fmtCount(n)}`]);
+}
+/** 부품 한 줄이 앞 판에서 달라진 것: 방향 · 돌려 깎는 크기 · 닿지 않는 넓이 · 달라진 치수의 수. 견주지 않았으면 null, 그대로면 빈 것 */
+export function rowWas(x: MillRow, st: Pick<MillMore, 'was'>, f: Fmt, way: (v: V3) => string): WasBit[] | null {
+  const own = st.was?.of.get(x);
+  if (!own) return null;
+  if (own === 'new') return [[{ ko: '새 부품' }]];
+  if (own === 'other') return [[{ ko: '앞 판에서는 깎는 부품으로 보지 않음' }]];
+  const { k } = st.was!;
+  const { old, more, less } = own;
+  const turn = (r: MillRow['r'], by = 1): string => (r.turn ? `Ø${f.lenNum(r.turn.d * by)} × ${f.lenNum(r.turn.long * by)}` : '');
+  const lost = (r: MillRow, by = 1): string => (r.r.hidden.length ? f.area(sumUp(r).hidden * by * by) : '');
+  const sizes = [...own.of].reduce((n, [g, l]) => n + l.reduce((s, q) => s + (pairWas(x, g, own, q.old, k, f, way).length ? q.n : 0), 0), 0);
+  const gone = own.gone.reduce((n, q) => n + q.n, 0);
+  return [
+    ...turnBit('방향의 수', fmtCount(old.r.dirs.length), fmtCount(x.r.dirs.length)), ...(more.length ? [[{ ko: '늘어난 방향' }, ` ${more.map((i) => way(x.r.dirs[i]!.d)).join(' ')}`] as WasBit] : []), ...(less.length ? [[{ ko: '없어진 방향' }, ` ${less.map(way).join(' ')}`] as WasBit] : []),
+    ...turnBit('돌려 깎는 부품', turn(old.r, k), turn(x.r)), ...turnBit('닿지 않는 넓이', lost(old, k), lost(x)),
+    ...(sizes ? [[{ ko: `달라졌거나 새로 생긴 치수 ${fmtCount(sizes)}곳` }] as WasBit] : []), ...(gone ? [[{ ko: `없어진 치수 ${fmtCount(gone)}곳` }] as WasBit] : []),
+  ];
+}
+/** 없어진 치수들의 글: 「홈 · 포켓 폭 12 · 깊이 6 ×2」 */
+export const goneBits = (x: MillRow, { was }: Pick<MillMore, 'was'>, f: Fmt): WasBit[] => {
+  const own = was?.of.get(x);
+  return !own || typeof own === 'string' ? [] : own.gone.map(({ old: q, n }): WasBit => [{ ko: WHAT[q.what] }, ...(q.what === 'sharp' ? [] : [` ${{ corner: 'R', floor: 'R', hole: 'Ø', slot: '', wall: '', base: '' }[q.what]}${f.lenNum(q.size * was!.k)}`]), ' · ', { ko: DEEP[q.what] }, ` ${f.lenNum(q.deep * was!.k)} ×${fmtCount(n)}`]);
+};
+/** 견준 것의 셈 */
+export const wasTally = (rows: readonly MillRow[], st: Pick<MillMore, 'was'>, was: MillWas, f: Fmt): string => `앞 판에서 달라졌거나 새로 생긴 부품 ${fmtCount(rows.filter((x) => rowWas(x, st, f, String)?.length).length)}종 · 앞 판에만 있는 부품 ${fmtCount(was.gone.length)}종`;
 
 /** 칠: 방향마다 색을 준 그물. 꼭짓점의 법선으로 lift만큼 띄운다(삼각형마다 제 법선으로 띄우면 굽은 면이 삼각형 사이로 갈라진다). 도는 면(0)과 bare가 참인 삼각형은 칠하지 않는다 */
 function cover(m: Mesh3d, p: Paint, lift: number, bare: (t: number) => boolean): Mesh3d | null {
@@ -196,6 +275,33 @@ class Marks implements MillMarks {
   }
 }
 
+/** 앞 판의 칸이 하던 일(604차 용접 표와 같은 꼴)을 그만두는 것 */
+let quit: (() => void) | null = null;
+
+/** 보이는 그물들을 워커에 묻는 꼴 */
+export function millAsk(d: StepDoc, visible: (id: string) => boolean): { ask: Omit<MillRequest, 'id'>; ids: string[]; skipped: number; seatOf: number[] } {
+  const mm = mmOf(d);
+  const ask: Omit<MillRequest, 'id'> = { type: 'mills', shapes: [], mm, reach: reach === null ? null : reach / mm };
+  const ids: string[] = [];
+  const seatOf: number[] = [];
+  const known = new Map<object, number>();
+  let skipped = 0;
+  for (const m of d.scene.meshes) {
+    if (!visible(m.id)) continue;
+    let k = known.get(m.positions);
+    if (k === undefined) {
+      const s = shapeOfMesh(m, d.faces, d.edges);
+      known.set(m.positions, (k = s ? ask.shapes.push(s) - 1 : -1));
+    }
+    if (k < 0) skipped++;
+    else {
+      ids.push(m.id);
+      seatOf.push(k);
+    }
+  }
+  return { ask, ids, skipped, seatOf };
+}
+
 export const millView = findGroup<MillTable, MillMore, MillAnswer[]>({
   title: '깎기 표',
   alone: true,
@@ -207,37 +313,18 @@ export const millView = findGroup<MillTable, MillMore, MillAnswer[]>({
   worker: 'opencad-step-mills',
   spawn: (name) => new Worker(new URL('../worker/mill.worker.ts', import.meta.url), { type: 'module', name }),
   answer: 'mills',
-  ask: (d, visible) => {
-    const mm = mmOf(d);
-    const ask: Omit<MillRequest, 'id'> = { type: 'mills', shapes: [], mm, reach: reach === null ? null : reach / mm };
-    const ids: string[] = [];
-    const seatOf: number[] = [];
-    const known = new Map<object, number>();
-    let skipped = 0;
-    for (const m of d.scene.meshes) {
-      if (!visible(m.id)) continue;
-      let k = known.get(m.positions);
-      if (k === undefined) {
-        const s = shapeOfMesh(m, d.faces, d.edges);
-        known.set(m.positions, (k = s ? ask.shapes.push(s) - 1 : -1));
-      }
-      if (k < 0) skipped++;
-      else {
-        ids.push(m.id);
-        seatOf.push(k);
-      }
-    }
-    return { ask, ids, skipped, seatOf };
-  },
+  ask: millAsk,
   table: (d, result, { ids, skipped, seatOf }, parts) => {
     const mm = mmOf(d);
     const { rows, rest } = millRows(result, ids, seatOf!, sidesOf(parts), (id) => meshById(d.scene, id)?.name ?? id, 2e-3 / mm);
     const mesh = rest.find(([why]) => why === 'mesh')?.[1] ?? 0;
     return { rows, shown: ids.length + skipped, unread: skipped + mesh, rest: rest.filter(([why]) => why !== 'mesh'), reach: reach === null ? null : reach / mm };
   },
-  more: (was) => ({ limits: was?.limits ?? { ratio: null, tool: null, wall: null }, open: null, tint: was?.tint ?? true, lit: [], at: new Map(), spot: new Map() }),
+  more: (was) => ({ limits: was?.limits ?? { ratio: null, tool: null, wall: null }, open: null, tint: was?.tint ?? true, lit: [], at: new Map(), spot: new Map(), was: null, only: was?.only ?? false }),
   reset: (d) => shown.rows.delete(d),
   gone: (d, host) => {
+    quit?.();
+    quit = null;
     if (!d.mill) return;
     (d.mill as Marks).drop();
     d.mill = undefined;
@@ -256,11 +343,31 @@ export const millView = findGroup<MillTable, MillMore, MillAnswer[]>({
     const say = t.rows.length ? `깎는 방향을 잰 부품 ${fmtCount(t.rows.length)}종` : '깎는 방향을 잴 부품이 없습니다.';
     kids.push(hintLine(say), hintLine(`누른 때 보이던 바디 ${fmtCount(t.shown)}개에서 찾았습니다.`));
     if (fresh) host.say?.(say);
-    kids.push(...body(d, host, more, t, again));
+    const { nodes, redraw } = body(d, host, more, t, again);
+    if (t.rows.length) {
+      const at = h('div', {});
+      kids.push(at);
+      /** 앞 판의 칸을 편다. 조각은 처음 누를 때 받는다 */
+      const past = (): void => {
+        const retry = host.fail?.('견주기 기능을 받지 못했습니다.', past);
+        void import('./millwas').catch(retry).then((m) => {
+          if (!m || !open()) return;
+          more.asked = true;
+          quit?.();
+          const x = m.millWas(host, d, t, more, redraw);
+          quit = x.stop;
+          at.replaceChildren(x.el);
+        });
+      };
+      // 제품 탭을 다시 그려도 열어 둔 칸은 그대로 연다
+      if (more.asked) past();
+      tools.push(['앞 판과 견주기…', past]);
+    }
+    kids.push(...nodes);
     if (t.rest.length) kids.push(hintLine('깎는 부품으로 보지 않은 바디:', ...t.rest.flatMap(([why, n], i) => [i ? ' · ' : ' ', h('span', {}, WHY[why as keyof typeof WHY]), ` ${fmtCount(n)}`])));
     if (t.unread) kids.push(hintLine(`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(t.unread)}개는 보지 못했습니다.`));
     if (t.rows.length) {
-      kids.push(hintLine('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 홈과 포켓의 바닥에 남은 두께는 재지 않습니다(「두께와 구배」에서 봅니다). 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'));
+      kids.push(hintLine('곧은 날이 그 방향에서 곧장 들어가 닿는지만 봅니다. 날의 굵기 · 물리는 법 · 차례를 바꿔 덜 들일 수 있는지는 말하지 않습니다. 바닥에 남은 살은 바닥에서 깎는 방향으로 곧장 더 들어가 처음 나오는 데까지의 가장 얇은 데입니다. 깊이의 비는 깊이를 들어갈 날의 지름으로 나눈 것입니다.'));
       const save = (what: 'csv' | 'xlsx' | 'pdf') => (): void => {
         const retry = host.fail?.('깎기 표 저장 기능을 받지 못했습니다.', save(what));
         void import('./millpaper')
@@ -275,7 +382,7 @@ export const millView = findGroup<MillTable, MillMore, MillAnswer[]>({
   },
 });
 
-function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => void): HTMLElement[] {
+function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => void): { nodes: HTMLElement[]; redraw: () => void } {
   const f = host.fmt;
   const mm = mmOf(d);
   const span = (s: string): HTMLElement => h('span', {}, s);
@@ -304,12 +411,17 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
     }
     host.drawMarks();
   };
+  const past = h('div', {});
+  const wayOf = (x: MillRow) => (v: V3): string => wayText(wayAt(seatOf(x).m, v), (n, p) => f.num(n, p));
+  const spell = (bit: WasBit): HTMLElement => h('span', {}, ...bit.map((q) => (typeof q === 'string' ? q : span(q.ko))));
+  const wasLine = (was: WasBit[]): HTMLElement => h('div', { class: 'vol-line bend-was' }, ...(was.length ? [span('앞 판에서:'), ' ', ...was.flatMap((bit, i) => [i ? ' · ' : '', spell(bit)])] : [span('앞 판과 같습니다.')]));
   const item = (x: MillRow) => (g: MillGroup): HTMLElement => {
     const bad = faultsOf(g, st.limits);
     const { m } = seatOf(x);
     const way = g.dir < 0 ? null : wayText(wayAt(m, x.r.dirs[g.dir]!.d), (n, p) => f.num(n, p));
-    const label = `${WHAT[g.what]} ${g.what === 'sharp' ? '' : `${g.what === 'hole' ? 'Ø' : g.what === 'slot' || g.what === 'wall' ? '' : 'R'}${f.lenNum(g.size)} `}· ${sideText(x.sides[0]!)} · ${f.lenNum(g.deep)}`;
-    return placeRow(d, {
+    const label = `${WHAT[g.what]} ${g.what === 'sharp' ? '' : `${g.what === 'hole' ? 'Ø' : g.what === 'slot' || g.what === 'wall' || g.what === 'base' ? '' : 'R'}${f.lenNum(g.size)} `}· ${sideText(x.sides[0]!)} · ${f.lenNum(g.deep)}`;
+    const was = groupWas(x, g, st, f, wayOf(x));
+    const el = placeRow(d, {
       at: st.spot, key: g, many: g.places.length, label, off: bad.length > 0,
       title: g.places.length > 1 ? '누르면 그 자리로 갑니다. 다시 누르면 다음 자리로 갑니다.' : '누르면 그 자리로 갑니다.',
       nodes: join(groupBits(g, f).map(span)),
@@ -322,6 +434,8 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
         host.drawMarks();
       },
     });
+    if (was?.length) el.append(wasLine(was));
+    return el;
   };
   const detail = (x: MillRow): HTMLElement => {
     const { r } = x;
@@ -339,7 +453,7 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
       ...(r.hidden.length ? [press([...join([h('b', {}, span('어느 방향에서도 닿지 않는 면'), ` ${fmtCount(r.hidden.length)}`), span(`넓이 ${f.area(lost)}`)])], 'lost', () => look(x, r.hidden.map((q) => q.f), `닿지 않는 면 ${fmtCount(r.hidden.length)}개`, null))] : []),
     );
     const parts = ORDER.flatMap((what) => {
-      const some = x.groups.filter((g) => g.what === what);
+      const some = x.groups.filter((g) => g.what === what && (!st.was || !st.only || !!groupWas(x, g, st, f, wayOf(x))?.length));
       if (!some.length) return [];
       const key = some[0]!;
       return [h('h4', { class: 'mill-kind' }, span(WHAT[what]), ` ${fmtCount(some.reduce((n, g) => n + g.places.length, 0))}`), ...growList(key, shown.items, 12, some, h('div', { role: 'list', 'aria-label': WHAT[what] }), item(x), (n) => `그 밖 ${fmtCount(some.length - n)}줄은 목록에 넣지 않았습니다.`)];
@@ -360,6 +474,7 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
         ...(s.round === null ? [] : [span(`가장 작은 안쪽 반지름 ${f.len(s.round)}`)]),
         ...(s.ratio === null ? [] : [span(`가장 큰 깊이의 비 ${times(s.ratio, f)}`)]),
         ...(s.wall === null ? [] : [span(`가장 얇은 벽 ${f.len(s.wall)}`)]),
+        ...(s.base === null ? [] : [span(`가장 얇은 바닥 ${f.len(s.base)}`)]),
         ...(bad ? [h('b', {}, `한계를 벗어난 데 ${fmtCount(bad)}곳`)] : []),
       ],
       go: () => {
@@ -369,13 +484,34 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
       },
     });
     el.classList.add('weld-line');
+    const was = rowWas(x, st, f, wayOf(x));
+    if (was) el.append(wasLine(was));
+    const gone = goneBits(x, st, f);
+    if (gone.length) el.append(h('div', { class: 'vol-line bend-was' }, span('앞 판에만 있는 치수:'), ' ', ...gone.flatMap((bit, i) => [i ? ' / ' : '', spell(bit)])));
     if (st.open === x) el.append(detail(x));
     return el;
   };
   function fill(): void {
     const held = list.contains(document.activeElement) ? [...list.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
     list.replaceChildren();
-    more.replaceChildren(...growList(d, shown.rows, 100, t.rows, list, row, (n) => `그 밖 ${fmtCount(t.rows.length - n)}줄은 목록에 넣지 않았습니다.`));
+    const { was } = st;
+    const only = h('input', { type: 'checkbox' });
+    only.checked = st.only;
+    only.addEventListener('change', () => {
+      st.only = only.checked;
+      fill();
+      past.querySelector('input')?.focus({ preventScroll: true });
+    });
+    past.replaceChildren(
+      ...(was
+        ? [
+            h('label', { class: 'check mill-only' }, only, span('달라진 것만 보기')), hintLine(wasTally(t.rows, st, was, f)),
+            ...(was.gone.length ? [hintLine(span('앞 판에만 있는 부품:'), ' ', ...was.gone.flatMap((x, i) => [i ? ' · ' : '', ...sideNodes(x.sides[0]!)]))] : []),
+          ]
+        : []),
+    );
+    const some = was && st.only ? t.rows.filter((x) => rowWas(x, st, f, wayOf(x))?.length) : t.rows;
+    more.replaceChildren(...growList(d, shown.rows, 100, some, list, row, (n) => `그 밖 ${fmtCount(some.length - n)}줄은 목록에 넣지 않았습니다.`));
     if (held >= 0) [...list.querySelectorAll<HTMLElement>('button')][held]?.focus({ preventScroll: true });
   }
   const field = (label: string, key: keyof MillLimits): HTMLElement => {
@@ -394,7 +530,7 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
     again();
     return null;
   });
-  if (!t.rows.length) return [];
+  if (!t.rows.length) return { nodes: [], redraw: () => {} };
   fill();
   const tint = h('input', { type: 'checkbox' });
   tint.checked = st.tint;
@@ -402,11 +538,13 @@ function body(d: StepDoc, host: Host, st: MillMore, t: MillTable, again: () => v
     st.tint = tint.checked;
     host.drawMarks();
   });
-  return [
+  const nodes = [
     h('div', { class: 'fit-limits weld-four', role: 'group', 'aria-label': '견줄 한계' }, field('깊이의 비', 'ratio'), field('가장 가는 날의 지름', 'tool'), field('가장 얇은 벽', 'wall'), depth),
     wrong,
     hintLine('한계는 넣은 것만 견줍니다. 날이 들어가는 깊이를 넣으면 그보다 깊은 데는 닿지 않는 것으로 쳐 다시 잽니다.'),
     h('label', { class: 'check mill-tint' }, tint, span('3D에 깎는 방향의 색과 화살 보이기')),
+    past,
     more,
   ];
+  return { nodes, redraw: fill };
 }

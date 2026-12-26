@@ -8,6 +8,7 @@
  * - 끝과 옆: 닿은 면이 그 부품의 잘린 끝인지(벽을 뚫은 두께가 닿은 쪽의 깊이보다 얇음) 넓은 옆인지로 이음의 꼴을 가른다. 끝과 옆이면 모서리(필릿)나 귀, 끝과 끝이면 맞대기나 귀, 옆과 옆이면 겹치기, 끝을 둥근 옆에 붙인 고리면 새들
  * - 쪽: 판의 두 끝(두께만큼의 짧은 가장자리)을 빼고 남은 줄이 저마다 한 쪽이다. 각관처럼 끊기지 않는 둘레는 한 쪽이다. 속이 빈 데의 안쪽 둘레는, 깊이가 너비보다 크면 손이 닿지 않는 것으로 보고 뺀다
  * - 벌어진 데: 폭이 같은 각관의 T처럼 잘린 끝의 바깥 둘레 밑에서 상대의 둥글린 모가 벽 두께의 2.5배 안으로 물러난 데도 그 둘레에 넣는다(얼마인지 따로 적는다)
+ * - 끝이 뾰족한 V 홈을 받침 없이 맞댄 것(605차): 닿은 면이 없이 두 모서리가 한 금에서 만난다. 두 판이 한 평면으로 이어질 때만 맞대기로 보고, 금의 앞뒤가 저마다 한 쪽이다. 귀끼리 만난 상자는 스치는 짝이다
  * - 모서리 하나로만 닿은 것(기울여 세운 판)은 그 모서리의 두 쪽이다. 둥근 면이 선이나 점으로 스치는 짝과, 서로 파고든 짝은 가장자리가 없어 세지 못하고 그 수를 돌려준다
  * - 세 부품이 모인 금(604차): 부품 둘씩 보면 같은 금이 두세 이음에 든다. 둘레가 모두 살이면 살대가 서는 자리의 구석처럼 닿을 데가 없어 이음에서 빼고(얼마인지 적는다), 공기가 남으면 한 줄의 용접이라 어느 이음과 겹치는지 적어
  *   합에서 한 번만 센다(weldtable.ts)
@@ -546,8 +547,8 @@ interface Wall {
   /** 속이 빈 데의 깊은 안쪽 */
   inside: boolean;
 }
-/** contact 닿은 자리의 테두리, line 모서리로만 닿음, flare 벌어진 데 */
-type Touch = 'contact' | 'line' | 'flare';
+/** contact 닿은 자리의 테두리, line 모서리로만 닿음, flare 벌어진 데, tip 두 모서리가 한 금에서 만남(605차) */
+type Touch = 'contact' | 'line' | 'flare' | 'tip';
 interface Piece {
   /** 그 모서리와 놓인 바디, 모서리에서 차지한 구간 */
   e: Edge;
@@ -585,6 +586,8 @@ interface Look {
   fb: number;
   d: number;
   cont: boolean;
+  /** 두 모서리가 만난 금: 상대의 모서리 */
+  edge?: Edge;
 }
 
 /** A의 모서리들을 B에 대어 본다. flush면 B도 함께 끝나는 데까지(한 번만 세려고 첫 바디의 것만) */
@@ -648,10 +651,22 @@ function scan(A: Placed, B: Placed, own: 0 | 1, gap: number, mm: number): Piece[
     const cuts = hard.map((u) => ({ u, hard: true }));
     for (let i = 1; i < soft; i++) if (!hard.some((u) => Math.abs(u - i / soft) * L < step)) cuts.push({ u: i / soft, hard: false });
     cuts.sort((p, q) => p.u - q.u);
+    // 두 모서리가 만난 금은 한 번만(첫 바디의 것)
+    const beside = rivals.filter(({ other }) => other.some((p, i) => i && closestSegSeg(other[i - 1]!, p, world[0]!, world[world.length - 1]!).d2 <= (g + (e.sag * A.k + e.long(0, 1) * A.k * (e.line ? 0 : 1))) ** 2)).map(({ h }) => h);
+    const see = (u: number): Look | null => {
+      const x = lookAt(A, B, e, u, g, step);
+      // 틈을 두고 나란한 두 모서리는 상대의 면 끝에 겨우 얹힌 것이 아니라 금끼리 만난 것이다
+      if (x && (x.what !== 'line' || !beside.some((h) => meets(B, h, x.p, A.dir(e.tan(u)), g)))) return x;
+      return own ? null : tipAt(A, B, e, u, g, beside);
+    };
     const key = (x: Look | null): string => (x ? `${x.what}${x.fc}${x.cont}` : '');
     let run: { from: number; look: Look; key: string; best: number } | null = null;
     const finish = (to: number): void => {
-      if (run && (to - run.from) * L > 2 * step) out.push(pieceOf(A, B, e, own, run.from, to, lookAt(A, B, e, (run.from + to) / 2, g, step) ?? run.look, L, step));
+      if (run && (to - run.from) * L > 2 * step) {
+        const look = see((run.from + to) / 2) ?? run.look;
+        if (look.edge) out.push(...tipPieces(A, B, e, run.from, to, look, look.edge, L, step));
+        else out.push(pieceOf(A, B, e, own, run.from, to, look, L, step));
+      }
       run = null;
     };
     let last: { u: number; look: Look | null } | null = null;
@@ -659,13 +674,13 @@ function scan(A: Placed, B: Placed, own: 0 | 1, gap: number, mm: number): Piece[
       const [c0, c1] = [cuts[i]!, cuts[i + 1]!];
       if ((c1.u - c0.u) * L <= 1e-6 * mm) continue;
       const u = (c0.u + c1.u) / 2;
-      const look = lookAt(A, B, e, u, g, step);
+      const look = see(u);
       let from = c0.u;
       if (last && key(last.look) !== key(look) && !c0.hard) {
         let [p, q] = [last.u, u];
         for (let n = 0; n < 34; n++) {
           const w = (p + q) / 2;
-          if (key(lookAt(A, B, e, w, g, step)) === key(last.look)) p = w;
+          if (key(see(w)) === key(last.look)) p = w;
           else q = w;
         }
         from = (p + q) / 2;
@@ -734,6 +749,86 @@ function lookAt(A: Placed, B: Placed, e: Edge, u: number, g: number, step: numbe
     return { what: 'flare', p, m: [0 - c.inn[0], 0 - c.inn[1], 0 - c.inn[2]], up, fc: c.f, fw: w.f, fb: h.f, d: 0, cont: true };
   }
   return null;
+}
+
+/** 놓인 바디 P의 모서리 h가 점 p에서 g 안에 나란히 있으면 그 자리의 u와 거리 */
+function meets(P: Placed, h: Edge, p: V3, T: V3, g: number): { v: number; d: number } | null {
+  const v = h.foot(P.back(p));
+  const w = sub(p, P.point(h.at(v)));
+  const d = len(w);
+  // 모서리의 끝을 지나친 자리는 아니다
+  return d <= g && Math.abs(dot(w, T)) <= 1e-3 * g && Math.abs(dot(T, P.dir(h.tan(v)))) > 1 - 1e-5 ? { v, d } : null;
+}
+/** 한 금에서 만난 두 모서리의 그 자리: 둘 다 볼록하고 살이 겹치지 않을 때만. m은 두 살을 가르는 면을 따라 금에서 나가는 쪽, up은 그 면에서 A의 살 쪽 */
+function tipAt(A: Placed, B: Placed, e: Edge, u: number, g: number, rivals: readonly Edge[]): Look | null {
+  const local = e.at(u);
+  const p = A.point(local);
+  const T = A.dir(e.tan(u));
+  const wedge = (P: Placed, h: Edge, v: number): { f: number; n: V3; inn: V3 }[] => h.faces.map(({ f, s }) => {
+    const n = normalAt(P.x, f, h.at(v));
+    const w = cross(n, h.tan(v));
+    return { f, n: P.dir(n), inn: P.dir([w[0] * s, w[1] * s, w[2] * s]) };
+  });
+  const convex = ([a, b]: ReturnType<typeof wedge>): boolean => dot(a!.inn, b!.n) < -0.03;
+  const within = (d: V3, w: ReturnType<typeof wedge>): boolean => w.every((x) => dot(d, x.n) < -0.01);
+  for (const h of rivals) {
+    const hit = meets(B, h, p, T, g);
+    if (!hit) continue;
+    const { v, d } = hit;
+    const [a, b] = [wedge(A, e, u), wedge(B, h, v)];
+    if (!convex(a) || !convex(b)) continue;
+    const half = (w: typeof a): V3 => unit(along(w[0]!.inn, w[1]!.inn, 1));
+    if ([half(a), ...a.map((x) => x.inn)].some((x) => within(x, b)) || [half(b), ...b.map((x) => x.inn)].some((x) => within(x, a))) continue;
+    // 한 평면으로 이어지는 두 면이 있으면 그 쪽으로, 없으면(양쪽에 판 홈) 두 살의 가운데를 잇는 쪽으로
+    const flush = b.find((y) => a.some((x) => dot(x.inn, y.inn) < -1 + 1e-4));
+    const N = flush ? flush.inn : unit(sub(half(b), half(a)));
+    const m = unit(cross(T, N));
+    const side = (w: typeof a, s: number): number => (dot(w[0]!.inn, m) * s > dot(w[1]!.inn, m) * s ? w[0]! : w[1]!).f;
+    return { what: 'tip', p, m, up: [0 - N[0], 0 - N[1], 0 - N[2]], fc: side(a, -1), fw: side(a, 1), fb: side(b, 1), d, cont: false, edge: h };
+  }
+  return null;
+}
+/** 만난 금의 앞뒤 두 쪽을 저마다 한 조각으로. 두 판의 두께가 서로 반 넘게 겹쳐 이어질 때만: 엇갈려 놓은 상자의 귀끼리도 한 금에서 만난다 */
+function tipPieces(A: Placed, B: Placed, e: Edge, from: number, to: number, look: Look, h: Edge, L: number, step: number): Piece[] {
+  const { p, d } = look;
+  const T = A.dir(e.tan(e.foot(A.back(p))));
+  const flip = (v: V3): V3 => [0 - v[0], 0 - v[1], 0 - v[2]];
+  // 각이 다른 홈을 양쪽에 판 것은 두 살의 가운데가 판의 쪽과 다르다: 개선을 지난 넓은 벽을 따라 다시 잡는다
+  const { phi } = wallOf(A, look.fw, e, p, T, look.m, look.up, step);
+  const up = unit(along([look.m[0] * Math.cos(phi), look.m[1] * Math.cos(phi), look.m[2] * Math.cos(phi)], look.up, Math.sin(phi)));
+  const m0 = unit(cross(T, flip(up)));
+  const n = e.line ? 1 : Math.max(2, Math.ceil((to - from) * Math.max(24, e.pts.length)));
+  const us = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
+  const pts = us.map((u) => A.point(e.at(u)));
+  const long = e.line ? (to - from) * L : e.long(from, to) * A.k;
+  const fb2 = h.faces.find((x) => x.f !== look.fb)!.f;
+  const down = flip(up);
+  const both = ([[1, look.fw, look.fb], [-1, look.fc, fb2]] as const).map(([s, fa, fb]) => {
+    const m: V3 = [m0[0] * s, m0[1] * s, m0[2] * s];
+    return { s, m, fa, fb, walls: [wallOf(A, fa, e, p, T, m, up, step), wallOf(B, fb, h, p, T, m, down, step)] as [Wall, Wall] };
+  });
+  /** 개선을 지난 데서 잰, 금에서 앞뒤로 차지한 데 */
+  const [[a0, a1], [b0, b1]] = ([[A, up, 0], [B, down, 1]] as const).map(([P, way, k]): [number, number] => {
+    const thin = Math.max(both[0]!.walls[k].thin, both[1]!.walls[k].thin);
+    const far = P.k * len(sub(P.x.hi, P.x.lo));
+    if (!(thin < far)) return [0, 0];
+    const o = along(along(p, way, 2 * thin), m0, far);
+    const back = flip(m0);
+    const hit = P.ray(o, back);
+    return hit?.enter ? [far - hit.t - P.through(along(o, back, hit.t - step), back), far - hit.t] : [0, 0];
+  }) as [[number, number], [number, number]];
+  if (!(Math.min(a1, b1) - Math.max(a0, b0) > Math.min(a1 - a0, b1 - b0) / 2)) return [];
+  return both.map(({ s, m, fa, fb, walls }): Piece => {
+    const outs = us.map((u) => {
+      const at = tipAt(A, B, e, u, 2 * d + 1e-3 * step + step, [h]);
+      return at ? unit([at.m[0] * s, at.m[1] * s, at.m[2] * s]) : m;
+    });
+    const turn = (walls[0].phi - walls[1].phi) / 2;
+    return {
+      e, P: A, from, to, hid: [], what: 'tip', own: 0, long, pts, outs, lean: [walls[0].phi, walls[0].phi], gap: d, view: unit(along([m[0] * Math.cos(turn), m[1] * Math.cos(turn), m[2] * Math.cos(turn)], up, Math.sin(turn))),
+      walls, faces: [fa, fb], round: null,
+    };
+  });
 }
 
 function pieceOf(A: Placed, B: Placed, e: Edge, own: 0 | 1, from: number, to: number, look: Look, L: number, step: number): Piece {
@@ -858,7 +953,9 @@ function wallOf(S: Placed, fw: number, e: Edge, p: V3, T: V3, m: V3, up: V3, ste
     const n1 = next ? S.normal(f, next.q) : n0;
     const half = next ? mid(at, next.q) : at;
     // 굽은 벽의 가운데는 현이 아니라 면 위의 자리다
-    leaves.push(even || !next ? { phi: a0, wide: next?.d ?? Infinity, n: n0, way: head, at: along(at, head, Math.min(3 * step, (next?.d ?? Infinity) / 4)), far: next ? along(at, sub(next.q, at), 0.9) : at } : { phi: (a0 + phiOf(n1)) / 2, wide: next.d, n: unit(along(n0, n1, 1)), way: headOf((a0 + phiOf(n1)) / 2), at: half, far: half });
+    // 원뿔 개선도 모선을 따라서는 곧다(605차 — 가운데의 얇은 두께로 넓은 벽이라 보아, 40°가 넘는 관의 개선을 벽으로 알았다)
+    const flush = even || (!!next && q0?.kind === 'cone' && dot(n0, n1) > 1 - 1e-9 && dot(sub(next.q, at), head) > 0.999 * next.d);
+    leaves.push(flush || !next ? { phi: a0, wide: next?.d ?? Infinity, n: n0, way: head, at: along(at, head, Math.min(3 * step, (next?.d ?? Infinity) / 4)), far: next ? along(at, sub(next.q, at), 0.9) : at } : { phi: (a0 + phiOf(n1)) / 2, wide: next.d, n: unit(along(n0, n1, 1)), way: headOf((a0 + phiOf(n1)) / 2), at: half, far: half });
     const f2 = next?.h.faces.find((x) => x.f !== f)?.f;
     if (!next || f2 === undefined || phiOf(S.normal(f2, next.q)) > 170 * DEG || wideEnough(leaves[leaves.length - 1]!)) break;
     [f, edge, at] = [f2, next.h, next.q];
@@ -940,7 +1037,7 @@ function along2(x: Piece, y: Piece, tol: number, least: number): [number, number
 }
 /** 금의 한 자리 둘레를 돌며 어디가 공기인지: 쪽마다 이어진 공기의 번호(살이면 −1). 두 끝이 이어진 것은 한 번호 */
 const ROUND = 64;
-function airAt(p: V3, T: V3, bodies: readonly Placed[], r: number): { of(way: V3): number; runs: number } {
+function airAt(p: V3, T: V3, bodies: readonly Placed[], r: number): { of(way: V3): number; open(way: V3): boolean; runs: number } {
   const x = unit(cross(T, Math.abs(T[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
   const y = cross(T, x);
   const free = Array.from({ length: ROUND }, (_, i) => {
@@ -963,8 +1060,9 @@ function airAt(p: V3, T: V3, bodies: readonly Placed[], r: number): { of(way: V3
     }
     i += n;
   }
-  return { runs, of: (way) => {
-    const at = Math.round((Math.atan2(dot(way, y), dot(way, x)) / TURN) * ROUND - 0.5) + ROUND;
+  const seat = (way: V3): number => Math.round((Math.atan2(dot(way, y), dot(way, x)) / TURN) * ROUND - 0.5) + ROUND;
+  return { runs, open: (way) => label[seat(way) % ROUND]! >= 0, of: (way) => {
+    const at = seat(way);
     for (let k = 0; k <= ROUND / 2; k++) for (const s of [k, -k]) if (label[(at + s + ROUND) % ROUND]! >= 0) return label[(at + s + ROUND) % ROUND]!;
     return -1;
   } };
@@ -982,7 +1080,7 @@ function corners(lists: readonly { ids: [number, number]; list: Piece[] }[], pla
   const of = new Map<number, Item[]>();
   lists.forEach(({ ids, list }, n) => {
     for (const x of list) {
-      if (x.what !== 'contact') continue;
+      if (x.what !== 'contact' && x.what !== 'tip') continue;
       const by = tol + x.e.sag * x.P.k;
       const item: Item = { x, n, lo: [0, 1, 2].map((k) => x.pts.reduce((m, p) => Math.min(m, p[k]!), Infinity) - by) as V3, hi: [0, 1, 2].map((k) => x.pts.reduce((m, p) => Math.max(m, p[k]!), -Infinity) + by) as V3 };
       for (const id of ids) of.set(id, [...(of.get(id) ?? []), item]);
@@ -1016,15 +1114,16 @@ function corners(lists: readonly { ids: [number, number]; list: Piece[] }[], pla
       const p = x.P.point(x.e.at(m));
       const sag = bodies.reduce((v, q) => Math.max(v, q.x.sag * q.k), 0);
       const air = airAt(p, x.P.dir(x.e.tan(m)), bodies, Math.max(10 * STEP * mm, 6 * Math.max(x.gap, ...here.map((q) => q.y.gap)), 3 * sag));
-      if (!air.runs) {
+      const outAt = (q: Piece): V3 => q.outs[q.pts.reduce((best, w, k) => (len(sub(w, p)) < len(sub(q.pts[best]!, p)) ? k : best), 0)]!;
+      // 만난 금의 한 쪽은 그 쪽이 막혔으면 덮인 것이다(받침을 댄 V 홈의 밑)
+      if (!air.runs || (x.what === 'tip' && !air.open(outAt(x)))) {
         const last = x.hid[x.hid.length - 1];
         if (last && a - last[1] < 1e-9) last[1] = b;
         else x.hid.push([a, b]);
         continue;
       }
-      const outAt = (q: Piece): V3 => q.outs[q.pts.reduce((best, w, k) => (len(sub(w, p)) < len(sub(q.pts[best]!, p)) ? k : best), 0)]!;
       const mine = air.of(outAt(x));
-      for (const { y } of here) if (air.of(outAt(y)) === mine) out.push({ x, y, from: a, to: b });
+      for (const { y } of here) if ((y.what !== 'tip' || air.open(outAt(y))) && air.of(outAt(y)) === mine) out.push({ x, y, from: a, to: b });
     }
   }
   return out;
@@ -1046,7 +1145,7 @@ function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number, se
     return !(x.what === 'contact' && !other.ended && mine.first < 5 * DEG && flared.has(`${1 - x.own}${x.faces[1 - x.own]}`));
   });
   // 모서리로만 닿은 것은 면이 닿은 데가 없을 때만(닿은 데의 귀에서 짧게 나온다)
-  if (list.some((x) => x.what === 'contact')) list = list.filter((x) => x.what !== 'line');
+  if (list.some((x) => x.what === 'contact')) list = list.filter((x) => x.what !== 'line' && x.what !== 'tip');
   if (!list.length) return [];
 
   // ── 두 면이 같은 조각들이 이음 하나 ──
@@ -1119,6 +1218,8 @@ function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number, se
     const curved = !!axis || l.some((x) => x.round);
     const shut = chains.length === 1 && !tail.size && facing[0]!.v === null;
     const kind: WeldKind = line ? 'fillet' : lap ? 'lap' : E[0] && E[1] && !curved ? (touched.every((x) => straight(x) || x.walls.some((w) => !w.ended)) ? 'butt' : 'corner') : curved ? (wound || !shut ? 'fillet' : 'saddle') : touched.some((x) => straight(x) && !ends(x.walls[E[0] ? 1 : 0])) ? 'corner' : 'fillet';
+    // 두 모서리가 만난 것은 두 판이 한 평면으로 이어질 때만 이음이다: 엇갈려 놓은 상자의 귀끼리도 한 금에서 만난다
+    if (outer.every((x) => x.what === 'tip') && kind !== 'butt') return [];
     const swap = E[1] && !E[0];
     const thick = (k: 0 | 1): number => {
       const v = touched.length ? touched : outer;
@@ -1157,7 +1258,7 @@ function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number, se
     return [joint];
   });
 }
-const near = (x: Piece, y: Piece, tol: number): boolean => x.walls.some((w, k) => w.ended && y.walls[k]!.ended) && [x.pts[0]!, x.pts[x.pts.length - 1]!].some((p) => [y.pts[0]!, y.pts[y.pts.length - 1]!].some((q) => len(sub(p, q)) <= tol));
+const near = (x: Piece, y: Piece, tol: number): boolean => !(x.what === 'tip' && y.what === 'tip' && dot(x.outs[0]!, y.outs[0]!) < 0) && x.walls.some((w, k) => w.ended && y.walls[k]!.ended) && [x.pts[0]!, x.pts[x.pts.length - 1]!].some((p) => [y.pts[0]!, y.pts[y.pts.length - 1]!].some((q) => len(sub(p, q)) <= tol));
 /** 줄의 두 끝이 만나 닫혔는지: 조각마다 두 끝에 저마다 다른 조각(하나뿐이면 제 다른 끝)이 있다 */
 function closed(l: readonly Piece[], tol: number): boolean {
   const tips = l.flatMap((x, i) => [{ i, k: 0, p: x.pts[0]! }, { i, k: 1, p: x.pts[x.pts.length - 1]! }]);

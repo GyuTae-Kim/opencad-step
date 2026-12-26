@@ -44,6 +44,8 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
   ['src/app/bendview.ts input[checkbox]', 'none', '벤딩 표(602차): 3D에 번호 보이기 · 뒤 끝에서부터 읽기 · 첫 끝에서 재기(켬·끔)'],
+  ['src/app/millview.ts input[checkbox]', 'none', '깎기 표(605차): 앞 판에서 달라진 것만 보기(켬·끔)'],
+  ['src/app/printview.ts select.dlg-select[select]', 'none', '3D 프린트 표(605차): 앞세울 것 — 고를 수 있는 셋뿐. 조건과 판의 칸은 findgroup.ts의 것'],
   ['src/app/millview.ts input[checkbox]', 'none', '깎기 표(604차): 3D에 깎는 방향의 색과 화살 보이기(켬·끔). 한계 칸은 findgroup.ts의 것'],
   ['src/app/weldview.ts input[checkbox]', 'none', '용접 표(603차): 줄마다의 「용접함」 · 3D에 이음의 번호와 선 보이기(켬·끔). 다리 길이 · 토막 · 값의 칸은 findgroup.ts의 것'],
   ['src/app/weldview.ts select.dlg-select[select]', 'none', '용접할 쪽(그 이음에 있는 쪽 가운데 고르기, 603차)'],

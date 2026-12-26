@@ -13,7 +13,7 @@ import { wasBits } from '../src/app/weldview';
 import { weldCompare } from '../src/app/weldwas';
 import { Kit, plate } from './fitcheck';
 import { opened } from './quotecheck';
-import { extrude, pts, type Seg } from './solids';
+import { extrude, pts, revolve, type Seg } from './solids';
 import { StepText } from './stepText';
 import { tube } from './tubetext';
 import { weldsOf } from './weldcheck';
@@ -29,7 +29,7 @@ describe('604차 용접 표와 굽힌 관', () => {
     const cases: [string, Kit, string[], number[]][] = [
       ['살대가 구석을 막음', base().add('살대', P(6, 60, 60), [0, 34, 10]), ['선판→판 모서리 90° 200/194 바퀴 410 덮임 6 두께 8/10', '살대→판 모서리 90° 60/60 바퀴 126 덮임 6 두께 6/10', '살대→선판 모서리 90° 60/60 바퀴 126 덮임 6 두께 6/8'], [634, 662, 0]],
       ['귀를 따낸 살대', base().add('살대', ex(pts([0, 10], [10, 0], [60, 0], [60, 60], [0, 60]), 6), [-3, 4, 10], [1, 0, 0], [0, 1, 0]), ['선판→판 모서리 90° 200/200 바퀴 416 두께 8/10', '살대→판 모서리 90° 50/50 바퀴 112 두께 6/10', '살대→선판 모서리 90° 50/50 바퀴 112 두께 6/8'], [600, 640, 0]],
-      ['뾰족한 홈과 받침', new Kit().add('왼판', ex(pts([-100, 0], [0, 0], [-T, 8], [-100, 8]), 120)).add('오른판', ex(pts([0, 0], [100, 0], [100, 8], [T, 8]), 120)).add('받침', ex(pts([-15, -6], [15, -6], [15, 0], [-15, 0]), 120)), ['왼판→받침 겹치기 270 바퀴 270 두께 4.9/6', '오른판→받침 겹치기 270 바퀴 270 두께 4.9/6'], [420, 420, 120]],
+      ['뾰족한 홈과 받침', new Kit().add('왼판', ex(pts([-100, 0], [0, 0], [-T, 8], [-100, 8]), 120)).add('오른판', ex(pts([0, 0], [100, 0], [100, 8], [T, 8]), 120)).add('받침', ex(pts([-15, -6], [15, -6], [15, 0], [-15, 0]), 120)), ['왼판→오른판 맞대기 120 바퀴 120 덮임 120 두께 8/8', '왼판→받침 겹치기 270 바퀴 270 두께 4.9/6', '오른판→받침 겹치기 270 바퀴 270 두께 4.9/6'], [420, 420, 240]],
     ];
     const sums = (k: Kit, r: ReturnType<typeof weldsOf>): number[] => {
       const of = (where: WeldWhere) => {
@@ -43,6 +43,19 @@ describe('604차 용접 표와 굽힌 관', () => {
       return [name, r.said, sums(k, r)];
     });
     expect(got).toEqual(cases.map(([name, , said, want]) => [name, said, want]));
+  });
+
+  it('끝이 뾰족한 홈을 받침 없이 맞댄 것은 앞뒤 두 쪽의 맞대기이고, 귀끼리 만난 상자는 스치는 짝이다(605차)', () => {
+    const V = (a: number, t = 8): number => t * Math.tan((a * Math.PI) / 180);
+    const left = pts([-100, 0], [0, 0], [-V(30), 8], [-100, 8]);
+    const cases: [string, Kit, string[], number][] = [
+      ['V', new Kit().add('가', ex(left, 120)).add('나', ex(pts([0, 0], [100, 0], [100, 8], [V(20), 8]), 80), [0, 0, 20]), ['가→나 맞대기 80/80 바퀴 160 두께 8/8'], 0],
+      ['양쪽에 판 홈, 얇은 틈', new Kit().add('가', ex(pts([-100, 0], [-V(30, 3), 0], [0, 3], [-V(40, 5), 8], [-100, 8]), 120)).add('나', ex(pts([V(30, 3), 0], [100, 0], [100, 8], [V(40, 5), 8], [0, 3]), 120), [0.06, 0, 0]), ['가→나 맞대기 120/120 바퀴 240 두께 8/8'], 0],
+      ['50° 개선을 한 두 관', new Kit().add('가', (w) => revolve(w, pts([25, -80], [30, -80], [30, -V(50, 5)], [25, 0]))).add('나', (w) => revolve(w, pts([25, 0], [30, V(50, 5)], [30, 90], [25, 90]))), ['가→나 맞대기 157.08 바퀴 157.08 안쪽 157.08 두께 5/5'], 0],
+      ['귀끼리 만난 상자', new Kit().add('가', P(50, 50, 50)).add('나', P(50, 50, 50), [50, 50, 0]), [], 1],
+      ['엇갈려 놓은 판', new Kit().add('가', ex(pts([-60, -8], [0, -8], [0, 0], [-60, 0]), 90)).add('나', ex(pts([0, 0], [60, 0], [60, 9], [0, 9]), 90)), [], 1],
+    ];
+    expect(cases.map(([name, k]) => { const r = weldsOf(k); return [name, r.said, r.graze]; })).toEqual(cases.map(([name, , said, graze]) => [name, said, graze]));
   });
 
   it('앞 판과 견줘 자리마다 달라진 것만 말하고, 조립을 옮겨 놓아도 같은 이음은 같다', () => {

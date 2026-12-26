@@ -7,6 +7,9 @@ import { fewest } from '../src/app/mill';
 import { faultsOf, groupsOf, sumUp, wayAt, wayText } from '../src/app/milltable';
 import { Moved } from './centercheck';
 import { boxed, bowl, type Cut, milled, millOne, millText, round } from './millcheck';
+import { DEFAULT_DISPLAY, Fmt } from '../src/app/display';
+import { groupWas, rowWas } from '../src/app/millview';
+import { rowTurn } from '../src/app/millwas';
 import { extrude, pts, revolve } from './solids';
 
 const block = (...cuts: Cut[]) => (w: Moved): number => milled(w, boxed(0, 0, 100, 60), 20, cuts);
@@ -16,17 +19,18 @@ const TEE = pts([-40, 0], [40, 0], [40, 40], [6, 40], [6, 28], [14, 28], [14, 18
 describe('604차 깎기 표의 셈', () => {
   it('방향의 수 · 안쪽 모서리 · 홈 · 벽 · 구멍이 손셈과 같다', () => {
     const cases: [string, (w: Moved) => number, string, number?][] = [
-      ['바닥을 둥글린 포켓', block(bowl(0, 0, 60, 30, 5, 2, 10)), '방향 +Z -Z | 바닥R2 깊이10 +Z ×8 | 모서리R5 깊이10 +Z ×4 | 홈30 깊이10 +Z'],
-      ['각진 포켓에 선 섬', block({ loop: boxed(0, 0, 60, 40), deep: 10, islands: [boxed(5, 3, 20, 20)] }), '방향 +Z -Z | 날카로움 깊이10 +Z ×4 | 벽10 깊이10 +Z ×2 | 홈7 깊이10 +Z'],
-      ['두 포켓 사이의 벽', block({ loop: boxed(-20, 0, 38, 30, 5), deep: 12 }, { loop: boxed(20, 0, 38, 30, 5), deep: 8 }), '방향 +Z -Z | 모서리R5 깊이12 +Z ×4 | 모서리R5 깊이8 +Z ×4 | 벽2 깊이8 +Z | 벽11 깊이12 +Z | 홈30 깊이12 +Z | 홈30 깊이8 +Z'],
-      ['옆 포켓과 옆으로 뚫은 창', block({ loop: boxed(50, 10, 40, 10, 2), deep: 15, side: 0 }, { loop: boxed(30, 10, 20, 8, 3), side: 1, thru: { side: 3, far: 100 } }), '방향 +X -Y | 모서리R2 깊이15 -Y ×4 | 모서리R3 깊이100 +X ×4 | 벽20 깊이100 +X ×2 | 벽5 깊이15 -Y ×2 | 벽6 깊이100 +X ×2 | 홈10 깊이15 -Y | 홈8 깊이100 +X'],
+      ['바닥을 둥글린 포켓', block(bowl(0, 0, 60, 30, 5, 2, 10)), '방향 +Z -Z | 바닥R2 깊이10 +Z ×8 | 모서리R5 깊이10 +Z ×4 | 홈30 깊이10 +Z 살10'],
+      ['각진 포켓에 선 섬', block({ loop: boxed(0, 0, 60, 40), deep: 10, islands: [boxed(5, 3, 20, 20)] }), '방향 +Z -Z | 날카로움 깊이10 +Z ×4 | 벽10 깊이10 +Z ×2 | 홈7 깊이10 +Z 살10'],
+      ['두 포켓 사이의 벽', block({ loop: boxed(-20, 0, 38, 30, 5), deep: 12 }, { loop: boxed(20, 0, 38, 30, 5), deep: 8 }), '방향 +Z -Z | 모서리R5 깊이12 +Z ×4 | 모서리R5 깊이8 +Z ×4 | 벽2 깊이8 +Z | 벽11 깊이12 +Z | 홈30 깊이12 +Z 살8 | 홈30 깊이8 +Z 살12'],
+      ['옆 포켓과 옆으로 뚫은 창', block({ loop: boxed(50, 10, 40, 10, 2), deep: 15, side: 0 }, { loop: boxed(30, 10, 20, 8, 3), side: 1, thru: { side: 3, far: 100 } }), '방향 +X -Y | 모서리R2 깊이15 -Y ×4 | 모서리R3 깊이100 +X ×4 | 벽20 깊이100 +X ×2 | 벽5 깊이15 -Y ×2 | 벽6 깊이100 +X ×2 | 홈10 깊이15 -Y 살5 | 홈8 깊이100 +X'],
       ['엇갈려 지나는 두 구멍', block({ loop: round(20, 0, 4), deep: 14 }, { loop: round(42, 6, 3), side: 1, thru: { side: 3, far: 100 } }), '구멍6 깊이100 +X 관통 살3 | 구멍8 깊이14 +Z 평평 살5 | 방향 +X +Z'],
       ['귀퉁이 홈의 날카로운 모서리', (w) => milled(w, pts([-50, -30], [50, -30], [50, 10], [20, 10], [20, 30], [-50, 30]), 20), '방향 +Y +Z'],
+      ['얇은 세모 포켓과 턱', (w) => milled(w, boxed(0, 0, 100, 60), 20, [{ loop: pts([-40, -20], [0, -20], [-40, 20]), deep: 18 }, { loop: boxed(25, 0, 30, 30, 4), deep: 5 }, { loop: boxed(25, 0, 20, 20, 3), deep: 14, under: true }]), '얇은 바닥2 깊이18 +Z | 방향 +Z -Z | 날카로움 깊이18 +Z ×3 | 모서리R3 깊이14 -Z ×4 | 모서리R4 깊이5 +Z ×4 | 벽10 깊이18 +Z ×2 | 홈20 깊이14 -Z 살1 | 홈30 깊이5 +Z 살1'],
       ['끝이 열린 T 홈', (w) => extrude(w, [TEE], 0, 200), '방향 +Y +Z | 날카로움 깊이200 +Z ×4 | 벽12 깊이200 +Z ×2 | 벽18 깊이200 +Z | 벽26 깊이200 +Z ×2 | 벽34 깊이200 +Z ×2 | 홈10 깊이200 +Z | 홈12 깊이200 +Z'],
       ['V 홈', (w) => extrude(w, [pts([-40, 0], [40, 0], [40, 40], [15, 40], [0, 25], [-15, 40], [-40, 40])], 0, 200), '방향 +Y -Y | 기울임 1'],
-      ['기운 면에 판 포켓', (w) => milled(w, pts([-40, -30], [40, -30], [40, 10], [40 - 20 * Math.sqrt(3), 30], [-40, 30]), 40, [{ loop: boxed(20, 20, 16, 12, 2), deep: 6, side: 2 }]), '방향 (0.5,0.866,0) +Z | 모서리R2 깊이6 (0.5,0.866,0) ×4 | 홈12 깊이6 (0.5,0.866,0)'],
+      ['기운 면에 판 포켓', (w) => milled(w, pts([-40, -30], [40, -30], [40, 10], [40 - 20 * Math.sqrt(3), 30], [-40, 30]), 40, [{ loop: boxed(20, 20, 16, 12, 2), deep: 6, side: 2 }]), '방향 (0.5,0.866,0) +Z | 모서리R2 깊이6 (0.5,0.866,0) ×4 | 홈12 깊이6 (0.5,0.866,0) 살47.12'],
       ['단이 진 축', (w) => revolve(w, pts([0, 0], [10, 0], [10, 30], [15, 30], [15, 60], [8, 60], [8, 90], [0, 90])), '축 30×90 | 방향 없음'],
-      ['포켓이 난 원판', (w) => milled(w, round(0, 0, 50), 12, [{ loop: boxed(15, 0, 40, 20, 4), deep: 6 }]), '축 100×12 | 방향 +Z | 모서리R4 깊이6 +Z ×4 | 홈20 깊이6 +Z'],
+      ['포켓이 난 원판', (w) => milled(w, round(0, 0, 50), 12, [{ loop: boxed(15, 0, 40, 20, 4), deep: 6 }]), '축 100×12 | 방향 +Z | 모서리R4 깊이6 +Z ×4 | 홈20 깊이6 +Z 살6'],
     ];
     const got = cases.map(([name, make, , reach = null]) => [name, sorted(millText(millOne(make, new Moved(), 1, { reach })))]);
     expect(got).toEqual(cases.map(([name, , want]) => [name, sorted(want)]));
@@ -51,9 +55,33 @@ describe('604차 깎기 표의 셈', () => {
     const by = (l: Partial<Parameters<typeof faultsOf>[1]>): string[] => groups.map((g) => faultsOf(g, { ratio: null, tool: null, wall: null, ...l }).join());
     // 비: 모서리 15 ÷ 10, 구멍 18 ÷ 6. 구멍 밑의 살은 2
     expect([by({}), by({ ratio: 1.5 }), by({ ratio: 1.4 }), by({ tool: 12 }), by({ wall: 3 })]).toEqual([['', '', '', ''], ['', '', '', 'deep'], ['deep', '', '', 'deep'], ['fine', '', '', ''], ['', '', '', 'thin']]);
-    expect(sumUp({ r, groups })).toEqual({ ratio: 3, round: 5, wall: 15, hidden: 0 });
+    expect(sumUp({ r, groups })).toEqual({ ratio: 3, round: 5, wall: 15, base: 5, hidden: 0 });
     const num = (v: number, p: number): string => v.toFixed(p);
     const turned = { matrix: [0, 2, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 5, 6, 7, 1] };
     expect([wayText(wayAt(turned, [0, 0, -1]), num), wayText([0.6, 0, 0.8], num)]).toEqual(['−X', '(0.600, 0.000, 0.800)']);
+  });
+
+  it('앞 판과 견줘 달라진 방향과 치수만 말하고, 축과 원점을 다시 잡은 앞 판도 맞춘다(605차)', () => {
+    const f = new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR');
+    const seen = (turned: boolean, ...cuts: Cut[]) => {
+      const w = new Moved();
+      if (turned) [w.m, w.o] = [[[0, 0, 1], [1, 0, 0], [0, 1, 0]], [70, -30, 11]];
+      const r = millOne(block(...cuts), w);
+      return { no: 1, sides: [], ids: [], r, groups: groupsOf(r.items, 2e-3) };
+    };
+    const hole = (x: number, y: number, d: number, deep?: number): Cut => ({ loop: round(x, y, d / 2), ...(deep ? { deep } : {}) });
+    const pocket = (r: number): Cut => ({ loop: boxed(-10, 0, 40, 30, r), deep: 8 });
+    const now = seen(false, pocket(3), hole(30, 15, 8), hole(30, -15, 8), hole(42, 0, 5, 9), { loop: round(20, 10, 2), side: 0, deep: 6 });
+    const text = (turned: boolean): string[] => {
+      const old = seen(turned, pocket(5), hole(30, 15, 8), hole(30, -15, 6.6), hole(-42, 0, 4, 9));
+      const was = { name: '', k: 1, of: new Map([[now, rowTurn(now, old, { k: 1, near: 5e-3, far: 118 / 4, mids: [[0, 0, 10], turned ? [80, -30, 11] : [0, 0, 10]] })]]), gone: [] };
+      const say = (l: ReturnType<typeof rowWas>): string => l!.map((bit) => bit.map((q) => (typeof q === 'string' ? q : q.ko)).join('')).join(' · ');
+      const way = (v: readonly number[]): string => wayText([...v] as [number, number, number], (n, p) => n.toFixed(p));
+      return [say(rowWas(now, { was }, f, way)), ...now.groups.filter((g) => g.what !== 'wall').map((g) => `${g.what} ${n2(g.size)}: ${say(groupWas(now, g, { was }, f, way))}`)];
+    };
+    const n2 = (v: number): string => String(Number(v.toFixed(2)));
+    const want = ['늘어난 방향 −Y · 없어진 방향 −Z · 달라졌거나 새로 생긴 치수 7곳 · 없어진 치수 1곳', 'corner 3: 반지름 5 → 3', 'slot 30: ', 'hole 8: 그대로 ×1 · 지름 6.6 → 8 ×1', 'hole 5: 새 치수', 'hole 4: 새 치수'];
+    expect(text(false).map((x) => x.replace(/ · 남는 살 [\d.]+ → [\d.]+/g, ''))).toEqual(want);
+    expect(text(true)).toEqual(text(false));
   });
 });
