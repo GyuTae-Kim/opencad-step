@@ -3,6 +3,7 @@
  */
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { JoinedPart, StepHeader } from '../part21';
+import type { MoldView } from './moldview';
 import type { CompareView } from './compareview';
 import type { StepOrder } from './steporder';
 import type { StepList } from './stepview';
@@ -163,6 +164,8 @@ export interface StepDoc {
   panelTab: PanelTab;
   /** 566차: 앞 판과 견주는 중(견주기 탭 · 3D 색 — compareview.ts) */
   compare?: CompareView;
+  /** 596차: 두께와 구배를 재는 중(제품 탭의 묶음 · 3D 칠 — moldview.ts) */
+  mold?: MoldView;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

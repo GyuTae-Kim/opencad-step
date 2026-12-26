@@ -121,13 +121,14 @@ const FLAT = 'src/app/flatview.ts';
  * keysnap 1(캔버스 Shift+F10), menu 1(메뉴 열린 동안), panel 1(거르기 칸 Esc), resize 1(패널 손잡이), sectionbar 1(단면 숫자 칸), treeview 3(창 Ctrl·⌘+F·거르기 칸 ↓·나무 줄).
  * 501차: propsview 1(밀도 칸 Enter — 거절한 글을 남기고 되풀이는 다시 알리지 않음, 단면 칸 꼴).
  * 575차: cutlist 1(꺾는 자리 칸 Enter — 밀도 칸과 같은 꼴).
+ * 596차: moldview 1(두께와 구배의 줄 사이 ↑↓ — 초점만).
  * 591차: findgroup 2(끼움 표와 체결 부품 표 — 593차 — 의 한계 칸 Enter — 되풀이는 다시 걸지 않음 · 줄 사이 ↑↓ — 초점만).
  * 588차: flatview 1(판금 전개도의 숫자 칸 Enter).
  * 587차: stepview 2(「할 일」 칸 Enter · 목록의 Ctrl·⌘+Z — 되풀이는 다시 걸지 않음).
  * 548차: panelview 1(간섭 쌍 목록 ↑↓·Home·End — 초점만 옮기므로 되풀이는 그대로 이어 옮김, 나무 줄 화살표와 같음).
  * keyup 2 — app 1(Shift·291차 letGo), explodetool 1(Alt). 새 자리면 그 자리의 되풀이를 (가)~(마)로 보고 표에
  */
-const KEYDOWN: Record<string, number> = { [APP]: 2, [CUTS]: 1, [DOM]: 1, [EBAR]: 1, [ETOOL]: 1, [FITS]: 2, 'src/app/flatview.ts': 1, 'src/app/holesview.ts': 1, [KEYNAV]: 2, [KSNAP]: 1, [MENU]: 1, [PANEL]: 1, 'src/app/panelview.ts': 1, [PROPS]: 1, [RESIZE]: 1, [SBAR]: 1, [STEPS]: 2, [TREE]: 3 };
+const KEYDOWN: Record<string, number> = { [APP]: 2, [CUTS]: 1, [DOM]: 1, [EBAR]: 1, [ETOOL]: 1, [FITS]: 2, 'src/app/flatview.ts': 1, 'src/app/holesview.ts': 1, [KEYNAV]: 2, [KSNAP]: 1, [MENU]: 1, 'src/app/moldview.ts': 1, [PANEL]: 1, 'src/app/panelview.ts': 1, [PROPS]: 1, [RESIZE]: 1, [SBAR]: 1, [STEPS]: 2, [TREE]: 3 };
 const KEYUP: Record<string, number> = { [APP]: 1, [ETOOL]: 1 };
 /** 키 사건의 repeat를 보는 자리(문자열 되풀이 함수 .repeat( 는 빼고) — keyrepeat270 REPEAT_SITES와 같다(291차: app 4 → 7 — F1·F3 둘, resize 3 — F2, keynav 1 — F4; 318차: sectionbar 1 — 단면 숫자 칸 Enter 되풀이; 501차: propsview 1 — 밀도 칸 Enter 되풀이) */
 const REPEAT_SITES: Record<string, number> = { [APP]: 7, [CUTS]: 1, [EBAR]: 1, [FITS]: 1, [FLAT]: 1, [KEYNAV]: 1, [KSNAP]: 2, [PROPS]: 1, [RESIZE]: 3, [SBAR]: 1, [STEPS]: 2, [TANG]: 1, [TREE]: 2 };

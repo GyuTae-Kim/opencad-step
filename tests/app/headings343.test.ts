@@ -150,6 +150,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     'findgroup.ts': 'h2 1',
     'fitsview.ts': 'h3 1',
     'infoview.ts': 'h2 1',
+    // 596차: 두께와 구배 묶음과 그 안의 두 목록(얇은 자리 · 두꺼운 자리 / 걸린 면 · 모자란 면) 제목
+    'moldview.ts': 'h2 1 · h3 2',
     'panel.ts': 'h2 1',
     'panelview.ts': 'h2 1',
     'pmiview.ts': 'h2 1',

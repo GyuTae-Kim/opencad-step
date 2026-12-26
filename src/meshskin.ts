@@ -13,7 +13,7 @@ import { type Bvh, buildBvh } from 'opencad-viewer3d/bvh';
 import { closestPtTri } from 'opencad-viewer3d/closest';
 import { weldExact } from './analysis';
 import { symEigen3 } from './app/physics';
-import { add, addScaled, cross, dist, dot, identity, invert, len, type M4, mul, normalize, scale, sub, transformDir, transformPoint, type V3 } from './math';
+import { add, addScaled, cross, dist, dot, hypot2, hypot3, identity, invert, len, type M4, mul, normalize, scale, sub, transformDir, transformPoint, type V3 } from './math';
 import type { ItemPropsJob } from './propsjob';
 
 /** 겉 하나. 좌표는 o에서 잰 값이다(먼 자리에 적은 부품도 자릿수를 잃지 않게) */
@@ -51,6 +51,10 @@ interface Bend {
   slack: number;
   /** 휜 삼각형의 수 */
   count: number;
+  /** 휜 삼각형인지 */
+  bent: Uint8Array;
+  /** 점마다 매끈한 면이 꺾이는지(1 꺾임 · 2 아님 · 0 아직 보지 않음) */
+  ridge: Uint8Array;
 }
 
 const vert = (s: Skin, v: number): V3 => [s.X[v * 3]!, s.X[v * 3 + 1]!, s.X[v * 3 + 2]!];
@@ -163,126 +167,283 @@ const FAN = 256;
 export function bendOf(s: Skin): Bend {
   if (s.bend) return s.bend;
   const nt = s.A.length;
-  const width = (p: readonly V3[], d: V3): number => {
-    const h = p.map((q) => dot(q, d));
-    return Math.max(...h) - Math.min(...h);
-  };
-  const [k, first] = [new Float32Array(nt * EACH), new Float32Array(nt * EACH)];
+  const { I, N, A, H, weld, at, tris, tol } = s;
+  const first = new Float32Array(nt * EACH);
+  let k = first;
   let [most, slack, count] = [0, 0, 0];
-  for (const [pass, out] of [first, k].entries())
-    for (let t = 0; t < nt; t++) {
-      if (pass) out.set(first.subarray(t * EACH, (t + 1) * EACH), t * EACH);
-      const n = normalOf(s, t);
-      const p = triOf(s, t);
-      const own = [0, 1, 2].map((i) => s.weld[s.I[t * 3 + i]!]!);
-      const seen = new Set<number>([t]);
-      const list: { l: number; e: V3; c: number; at: V3[] }[] = [];
-      let late = false;
-      for (const v of own) {
-        const [from, to] = [s.at[v]!, s.at[v + 1]!];
-        for (let j = from; j < to; j += Math.ceil((to - from) / FAN)) {
-          const g = s.tris[j]!;
-          if (seen.has(g)) continue;
-          seen.add(g);
-          const m = normalOf(s, g);
-          const turn = dot(n, m);
-          // 실오라기 같은 삼각형은 법선이 반올림에 흔들린다 — 꼭짓점만 쓴다
-          const firm = Math.min(s.H[t]!, s.H[g]!) > 3 * s.tol;
-          if (turn < SMOOTH && firm) continue;
-          const q = triOf(s, g);
-          const flat = addScaled(m, n, -turn);
-          // 꼭짓점이 허용 거리만큼 흔들려 생길 수 있는 꺾임은 꺾이지 않은 것이다
-          const l = len(flat) > s.tol * (1 / s.H[t]! + 1 / s.H[g]!) ? len(flat) : 0;
-          const e = scale(flat, l ? 1 / l : 0);
-          const [x, y] = !l ? [1, 1] : [width(p, e), width(q, e)];
-          // 그쪽 곡률: 꺾인 각을 두 조각의 가운데 사이 거리로 나눈 것(넓은 이웃은 평평한 면이라 경계까지)
-          const c = !l || !firm ? 0 : Math.asin(Math.min(1, l)) / Math.max(y > 3 * x ? x / 2 : (x + y) / 2, s.tol);
-          const others = [0, 1, 2].filter((i) => !own.includes(s.weld[s.I[g * 3 + i]!]!));
-          if (x > 3 * y) {
-            // 좁은 이웃: 평평한 면이면 그 이웃이 휜 것보다 훨씬 덜 떨어져 있다
-            if (!pass) continue;
-            const far = p.reduce((a, b) => (Math.abs(dot(sub(b, q[0]), m)) > Math.abs(dot(sub(a, q[0]), m)) ? b : a));
-            const at = lambda(s, g, q, m, far);
-            const want = TURNS.map((_, i) => height(first, g * EACH + i * 3, at)).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
-            if (!(Math.abs(want) > s.tol) || dot(sub(far, q[0]), m) / want < 0.5) continue;
-            late = true;
+  // 이웃과 가장 꺾인 만큼과, 좁은 이웃이 있는지: 둘째 바퀴는 좁은 이웃이 있는 삼각형만 다시 본다(나머지는 이웃도 답도 첫 바퀴와 같다)
+  const turned = new Float64Array(nt);
+  const thin = new Uint8Array(nt);
+  const seen = new Uint32Array(nt);
+  const P = new Float64Array(9);
+  const Q = new Float64Array(9);
+  const side = new Float64Array(9);
+  const fits = new Fit(s, P, side);
+  /** 삼각형 t의 이웃들을 보아 휜 정도를 out에 적는다. 다시 적지 않았으면 false */
+  const look = (t: number, again: boolean, out: Float32Array): boolean => {
+    const mark = (again ? nt : 0) + t + 1;
+    const n0 = N[t * 3]!;
+    const n1 = N[t * 3 + 1]!;
+    const n2 = N[t * 3 + 2]!;
+    corners(s, t, P);
+    const o0 = weld[I[t * 3]!]!;
+    const o1 = weld[I[t * 3 + 1]!]!;
+    const o2 = weld[I[t * 3 + 2]!]!;
+    seen[t] = mark;
+    for (let i = 0; i < 3; i++) for (let c = 0; c < 3; c++) side[i * 3 + c] = P[((i + 1) % 3) * 3 + c]! - P[i * 3 + c]!;
+    fits.start(t);
+    let bent = 0;
+    let late = false;
+    let c0 = 0;
+    let c1 = 0;
+    let c2 = 0;
+    for (let w = 0; w < 3; w++) {
+      const v = w === 0 ? o0 : w === 1 ? o1 : o2;
+      const from = at[v]!;
+      const to = at[v + 1]!;
+      for (let j = from, step = Math.ceil((to - from) / FAN); j < to; j += step) {
+        const g = tris[j]!;
+        if (seen[g] === mark) continue;
+        seen[g] = mark;
+        const m0 = N[g * 3]!;
+        const m1 = N[g * 3 + 1]!;
+        const m2 = N[g * 3 + 2]!;
+        const turn = n0 * m0 + n1 * m1 + n2 * m2;
+        // 실오라기 같은 삼각형은 법선이 반올림에 흔들린다 — 꼭짓점만 쓴다
+        const firm = Math.min(H[t]!, H[g]!) > 3 * tol;
+        if (turn < SMOOTH && firm) continue;
+        corners(s, g, Q);
+        let e0 = m0 + n0 * -turn;
+        let e1 = m1 + n1 * -turn;
+        let e2 = m2 + n2 * -turn;
+        // 꼭짓점이 허용 거리만큼 흔들려 생길 수 있는 꺾임은 꺾이지 않은 것이다
+        let l = hypot3(e0, e1, e2);
+        if (!(l > tol * (1 / H[t]! + 1 / H[g]!))) l = 0;
+        const un = l ? 1 / l : 0;
+        e0 *= un;
+        e1 *= un;
+        e2 *= un;
+        const x = l ? width(P, e0, e1, e2) : 1;
+        const y = l ? width(Q, e0, e1, e2) : 1;
+        // 그쪽 곡률: 꺾인 각을 두 조각의 가운데 사이 거리로 나눈 것(넓은 이웃은 평평한 면이라 경계까지)
+        const c = !l || !firm ? 0 : Math.asin(Math.min(1, l)) / Math.max(y > 3 * x ? x / 2 : (x + y) / 2, tol);
+        if (x > 3 * y) {
+          // 좁은 이웃: 평평한 면이면 그 이웃이 휜 것보다 훨씬 덜 떨어져 있다
+          if (!again) {
+            thin[t] = 1;
+            continue;
           }
-          if (y > 3 * x) {
-            if (turn < START) continue;
-            const o = q[[0, 1, 2].find((i) => !others.includes(i))!]!;
-            list.push({ l, e, c, at: others.map((i) => addScaled(o, sub(q[i]!, o), Math.min(1, x / 4 / Math.max(1e-12, width([q[i]!, o], e))))) });
-          } else list.push({ l, e, c, at: others.map((i) => q[i]!) });
+          const q = triOf(s, g);
+          const m: V3 = [m0, m1, m2];
+          const far = triOf(s, t).reduce((a, b) => (Math.abs(dot(sub(b, q[0]), m)) > Math.abs(dot(sub(a, q[0]), m)) ? b : a));
+          const on = lambda(s, g, q, m, far);
+          const want = TURNS.map((_, i) => height(first, g * EACH + i * 3, on)).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+          if (!(Math.abs(want) > tol) || dot(sub(far, q[0]), m) / want < 0.5) continue;
+          late = true;
         }
-      }
-      const bent = list.reduce((m, x) => Math.max(m, x.l), 0);
-      if (!pass || late) {
-        TURNS.forEach((most, i) => fit(s, t, p, n, list.filter((x) => x.l <= most).flatMap((x) => x.at), out, t * EACH + i * 3));
+        const wide = y > 3 * x;
+        if (wide && turn < START) continue;
+        bent = Math.max(bent, l);
+        // 이 삼각형의 꼭짓점이 아닌 점들. 넓은 이웃은 함께 쓰는 점(own)에서 경계의 기울기만큼만
+        const mine = (i: number): boolean => {
+          const u = weld[I[g * 3 + i]!]!;
+          return u === o0 || u === o1 || u === o2;
+        };
+        const own = mine(0) ? 0 : mine(1) ? 3 : 6;
         for (let i = 0; i < 3; i++) {
-          const v = sub(p[(i + 1) % 3]!, p[i]!);
-          out[t * EACH + TURNS.length * 3 + i] = list.reduce((m, x) => Math.max(m, x.c * dot(v, x.e) ** 2), 0);
+          if (mine(i)) continue;
+          let q0 = Q[i * 3]!;
+          let q1 = Q[i * 3 + 1]!;
+          let q2 = Q[i * 3 + 2]!;
+          if (wide) {
+            const a0 = Q[own]!;
+            const a1 = Q[own + 1]!;
+            const a2 = Q[own + 2]!;
+            const p = q0 * e0 + q1 * e1 + q2 * e2;
+            const q = a0 * e0 + a1 * e1 + a2 * e2;
+            const f = Math.min(1, x / 4 / Math.max(1e-12, Math.max(p, q) - Math.min(p, q)));
+            q0 = a0 + (q0 - a0) * f;
+            q1 = a1 + (q1 - a1) * f;
+            q2 = a2 + (q2 - a2) * f;
+          }
+          fits.add(l, q0, q1, q2);
         }
-        // 부푼 거리가 허용 거리도 안 되면 평평한 면이다
-        const mine = out.subarray(t * EACH, (t + 1) * EACH);
-        if (mine.every((v) => Math.abs(v) <= 8 * s.tol)) mine.fill(0);
-      }
-      if (pass && out.subarray(t * EACH, (t + 1) * EACH).some((v) => v !== 0)) count++;
-      if (!pass || !bent) continue;
-      slack += (s.A[t]! * bent * bent) / 12;
-      for (let i = 0; i < 3; i++) {
-        const c = out[t * EACH + TURNS.length * 3 + i]!;
-        most = Math.max(most, c / 6);
-        // 곡면이 끝나는 변에 붙은 평평한 면은 현과 곡선 사이만큼 넓이가 다르다
-        if (c > s.tol && across(s, t, i) < 0) slack += (c / 12) * dist(p[i]!, p[(i + 1) % 3]!);
+        if (!c) continue;
+        const d0 = side[0]! * e0 + side[1]! * e1 + side[2]! * e2;
+        const d1 = side[3]! * e0 + side[4]! * e1 + side[5]! * e2;
+        const d2 = side[6]! * e0 + side[7]! * e1 + side[8]! * e2;
+        c0 = Math.max(c0, c * (d0 * d0));
+        c1 = Math.max(c1, c * (d1 * d1));
+        c2 = Math.max(c2, c * (d2 * d2));
       }
     }
-  const rise = new Float32Array(s.weld.length);
-  s.bend = { k, rise, most, slack, count };
+    if (again && !late) return false;
+    turned[t] = bent;
+    const o = t * EACH;
+    fits.put(bent, out, o);
+    out[o + TURNS.length * 3] = c0;
+    out[o + TURNS.length * 3 + 1] = c1;
+    out[o + TURNS.length * 3 + 2] = c2;
+    // 부푼 거리가 허용 거리도 안 되면 평평한 면이다
+    let flat = true;
+    for (let i = o; flat && i < o + EACH; i++) flat = Math.abs(out[i]!) <= 8 * tol;
+    if (flat) out.fill(0, o, o + EACH);
+    return true;
+  };
+  for (let t = 0; t < nt; t++) look(t, false, first);
+  if (thin.includes(1)) {
+    k = first.slice();
+    for (let t = 0; t < nt; t++) if (thin[t]) look(t, true, k);
+  }
+  const flags = new Uint8Array(nt);
+  for (let t = 0; t < nt; t++) {
+    for (let i = t * EACH; !flags[t] && i < (t + 1) * EACH; i++) if (k[i]) flags[t] = 1;
+    count += flags[t]!;
+    const bent = turned[t]!;
+    if (!bent) continue;
+    slack += (A[t]! * bent * bent) / 12;
+    for (let i = 0; i < 3; i++) {
+      const c = k[t * EACH + TURNS.length * 3 + i]!;
+      most = Math.max(most, c / 6);
+      // 곡면이 끝나는 변에 붙은 평평한 면은 현과 곡선 사이만큼 넓이가 다르다
+      if (c > tol && across(s, t, i) < 0) slack += (c / 12) * dist(corner(s, t, i), corner(s, t, (i + 1) % 3));
+    }
+  }
+  const rise = new Float32Array(weld.length);
+  s.bend = { k, rise, most, slack, count, bent: flags, ridge: new Uint8Array(weld.length) };
   for (let t = 0; t < nt; t++)
-    if (bent(s, t))
+    if (flags[t])
       for (let i = 0; i < 3; i++) {
-        const [w, at] = [s.weld[s.I[t * 3 + i]!]!, t * EACH + TURNS.length * 3];
+        const [w, o] = [weld[I[t * 3 + i]!]!, t * EACH + TURNS.length * 3];
         // 조각 가운데 놓인 점이면 부푼 거리는 (꺾인 각 × 조각 너비) / 8, 이웃과 맞댄 반쪽에서 잰 휨의 1/4이다
-        const c = Math.max(k[at + i]!, k[at + ((i + 2) % 3)]!) / 4;
+        const c = Math.max(k[o + i]!, k[o + ((i + 2) % 3)]!) / 4;
         if (c > rise[w]! && !ridge(s, w)) rise[w] = c;
       }
   for (const v of rise) s.bend.most = Math.max(s.bend.most, v);
   return s.bend;
 }
-/** 삼각형 t의 세 꼭짓점과 점들을 지나는 이차 곡면의 휨 셋을 out의 at부터 적는다. 점들이 정하지 못하는 쪽은 휘지 않은 것으로 본다(원기둥의 축 방향) */
-function fit(s: Skin, t: number, p: [V3, V3, V3], n: V3, points: readonly V3[], out: Float32Array, at: number): void {
-  const sides = [sub(p[1], p[0]), sub(p[2], p[1]), sub(p[0], p[2])];
-  const x = normalize(sides[0]!);
-  const y = cross(n, x);
-  const size = 1 / Math.max(...sides.map(len));
-  // 변마다 [가² · √2·가·나 · 나²]: 곡률 텐서(대칭, 셋)와 곱하면 그 변의 휨이다
-  const E = sides.map((e): V3 => {
-    const [a, b] = [dot(e, x) * size, dot(e, y) * size];
-    return [a * a, Math.SQRT2 * a * b, b * b];
-  });
-  const [M, r] = [[0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0] as V3];
-  for (const q of points) {
-    const l = lambda(s, t, p, n, q);
-    const c = add(add(scale(E[0]!, l[0] * l[1]), scale(E[1]!, l[1] * l[2])), scale(E[2]!, l[2] * l[0]));
-    const sum = Math.abs(l[0] * l[1]) + Math.abs(l[1] * l[2]) + Math.abs(l[2] * l[0]);
-    // 삼각형에 바짝 붙은 점은 반올림에 흔들린다
-    const w = 1 / (sum + 0.1) ** 2;
-    // 세 꼭짓점이 허용 거리만큼 흔들리면 먼 점의 높이는 그만큼 곱으로 흔들린다
-    const up = dot(sub(q, p[0]), n);
-    const h = Math.abs(up) > s.tol * (1 + Math.abs(l[0]) + Math.abs(l[1]) + Math.abs(l[2])) ? 2 * up : 0;
-    for (let i = 0; i < 3; i++) {
-      r[i]! += w * c[i]! * h;
-      for (let j = 0; j < 3; j++) M[i * 3 + j]! += w * c[i]! * c[j]!;
+/** 삼각형 t의 점 셋을 잇달아 p에 적는다 */
+function corners({ X, I }: Skin, t: number, p: Float64Array): void {
+  for (let i = 0; i < 3; i++) {
+    const v = I[t * 3 + i]! * 3;
+    p[i * 3] = X[v]!;
+    p[i * 3 + 1] = X[v + 1]!;
+    p[i * 3 + 2] = X[v + 2]!;
+  }
+}
+/** 삼각형(점 셋을 잇달아 적은 것)이 단위 방향으로 뻗은 폭 */
+function width(p: Float64Array, x: number, y: number, z: number): number {
+  const a = p[0]! * x + p[1]! * y + p[2]! * z;
+  const b = p[3]! * x + p[4]! * y + p[5]! * z;
+  const c = p[6]! * x + p[7]! * y + p[8]! * z;
+  return Math.max(a, b, c) - Math.min(a, b, c);
+}
+/** 삼각형 t의 세 꼭짓점과 점들을 지나는 이차 곡면의 휨 셋을, 이웃이 꺾인 만큼(TURNS)마다 하나씩 함께 맞춘다 */
+class Fit {
+  /** TURNS마다 정규 방정식의 3×3 행렬과 오른쪽 셋 */
+  private S = new Float64Array(TURNS.length * 12);
+  /** 변마다 [가² · √2·가·나 · 나²]: 곡률 텐서(대칭, 셋)와 곱하면 그 변의 휨이다 */
+  private E = new Float64Array(9);
+  private t = 0;
+  /** p는 삼각형의 점 셋, side는 변 셋(01 · 12 · 20)을 잇달아 적은 것(삼각형마다 다시 채워 쓴다) */
+  constructor(private s: Skin, private p: Float64Array, private side: Float64Array) {}
+  /** 삼각형 t를 맞추기 시작한다 */
+  start(t: number): void {
+    const { s, side, E } = this;
+    this.t = t;
+    this.S.fill(0);
+    const l = hypot3(side[0]!, side[1]!, side[2]!);
+    const x0 = l > 0 ? side[0]! / l : 0;
+    const x1 = l > 0 ? side[1]! / l : 0;
+    const x2 = l > 0 ? side[2]! / l : 0;
+    const n0 = s.N[t * 3]!;
+    const n1 = s.N[t * 3 + 1]!;
+    const n2 = s.N[t * 3 + 2]!;
+    const y0 = n1 * x2 - n2 * x1;
+    const y1 = n2 * x0 - n0 * x2;
+    const y2 = n0 * x1 - n1 * x0;
+    const size = 1 / Math.max(l, hypot3(side[3]!, side[4]!, side[5]!), hypot3(side[6]!, side[7]!, side[8]!));
+    for (let i = 0; i < 9; i += 3) {
+      const a = (side[i]! * x0 + side[i + 1]! * x1 + side[i + 2]! * x2) * size;
+      const b = (side[i]! * y0 + side[i + 1]! * y1 + side[i + 2]! * y2) * size;
+      E[i] = a * a;
+      E[i + 1] = Math.SQRT2 * a * b;
+      E[i + 2] = b * b;
     }
   }
-  const e = 1e-5 * (M[0]! + M[4]! + M[8]!);
-  if (!(e > 0)) return;
-  const [a, b, c]: V3[] = [[M[0]! + e, M[1]!, M[2]!], [M[3]!, M[4]! + e, M[5]!], [M[6]!, M[7]!, M[8]! + e]];
-  const d = dot(cross(a!, b!), c!);
-  const u = [cross(b!, c!), cross(c!, a!), cross(a!, b!)].map((v) => dot(v, r) / d) as V3;
-  E.forEach((v, i) => {
-    const w = dot(v, u);
-    out[at + i] = Math.abs(w) > 1e-9 ? w : 0;
-  });
+  /** l만큼 꺾인 이웃의 점 하나 */
+  add(l: number, q0: number, q1: number, q2: number): void {
+    const { s, t, p, side, E, S } = this;
+    const n0 = s.N[t * 3]!;
+    const n1 = s.N[t * 3 + 1]!;
+    const n2 = s.N[t * 3 + 2]!;
+    const f = 1 / (2 * s.A[t]!);
+    // 무게중심 좌표(lambda와 같은 셈)
+    const b0 = q0 - p[3]!;
+    const b1 = q1 - p[4]!;
+    const b2 = q2 - p[5]!;
+    const x = ((side[4]! * b2 - side[5]! * b1) * n0 + (side[5]! * b0 - side[3]! * b2) * n1 + (side[3]! * b1 - side[4]! * b0) * n2) * f;
+    const c0 = q0 - p[6]!;
+    const c1 = q1 - p[7]!;
+    const c2 = q2 - p[8]!;
+    const y = ((side[7]! * c2 - side[8]! * c1) * n0 + (side[8]! * c0 - side[6]! * c2) * n1 + (side[6]! * c1 - side[7]! * c0) * n2) * f;
+    const z = 1 - x - y;
+    const xy = x * y;
+    const yz = y * z;
+    const zx = z * x;
+    const u = E[0]! * xy + E[3]! * yz + E[6]! * zx;
+    const v = E[1]! * xy + E[4]! * yz + E[7]! * zx;
+    const w = E[2]! * xy + E[5]! * yz + E[8]! * zx;
+    // 삼각형에 바짝 붙은 점은 반올림에 흔들린다
+    const sum = Math.abs(xy) + Math.abs(yz) + Math.abs(zx) + 0.1;
+    const g = 1 / (sum * sum);
+    // 세 꼭짓점이 허용 거리만큼 흔들리면 먼 점의 높이는 그만큼 곱으로 흔들린다
+    const up = (q0 - p[0]!) * n0 + (q1 - p[1]!) * n1 + (q2 - p[2]!) * n2;
+    const h = Math.abs(up) > s.tol * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z)) ? 2 * up : 0;
+    const gu = g * u;
+    const gv = g * v;
+    const gw = g * w;
+    for (let k = 0; k < TURNS.length && l <= TURNS[k]!; k++) {
+      const o = k * 12;
+      S[o] = S[o]! + gu * u;
+      S[o + 1] = S[o + 1]! + gu * v;
+      S[o + 2] = S[o + 2]! + gu * w;
+      S[o + 3] = S[o + 3]! + gv * u;
+      S[o + 4] = S[o + 4]! + gv * v;
+      S[o + 5] = S[o + 5]! + gv * w;
+      S[o + 6] = S[o + 6]! + gw * u;
+      S[o + 7] = S[o + 7]! + gw * v;
+      S[o + 8] = S[o + 8]! + gw * w;
+      S[o + 9] = S[o + 9]! + gu * h;
+      S[o + 10] = S[o + 10]! + gv * h;
+      S[o + 11] = S[o + 11]! + gw * h;
+    }
+  }
+  /** out의 at부터 TURNS마다 셋씩 적는다. 점들이 정하지 못하는 쪽은 휘지 않은 것으로 본다(원기둥의 축 방향). bent는 가장 꺾인 이웃 */
+  put(bent: number, out: Float32Array, at: number): void {
+    const { S, E } = this;
+    for (let k = 0; k < TURNS.length; k++) {
+      // 이웃이 모두 덜 꺾였으면 앞의 것과 같은 점들이다
+      if (k && bent <= TURNS[k]!) {
+        for (let i = 0; i < 3; i++) out[at + k * 3 + i] = out[at + k * 3 - 3 + i]!;
+        continue;
+      }
+      const o = k * 12;
+      const e = 1e-5 * (S[o]! + S[o + 4]! + S[o + 8]!);
+      if (!(e > 0)) continue;
+      const a: V3 = [S[o]! + e, S[o + 1]!, S[o + 2]!];
+      const b: V3 = [S[o + 3]!, S[o + 4]! + e, S[o + 5]!];
+      const c: V3 = [S[o + 6]!, S[o + 7]!, S[o + 8]! + e];
+      const r: V3 = [S[o + 9]!, S[o + 10]!, S[o + 11]!];
+      const ab = cross(a, b);
+      const d = dot(ab, c);
+      const [u, v, w] = [dot(cross(b, c), r) / d, dot(cross(c, a), r) / d, dot(ab, r) / d];
+      for (let i = 0; i < 3; i++) {
+        const x = E[i * 3]! * u + E[i * 3 + 1]! * v + E[i * 3 + 2]! * w;
+        out[at + k * 3 + i] = Math.abs(x) > 1e-9 ? x : 0;
+      }
+    }
+  }
 }
 /** 삼각형 t의 평면에 내린 점 q의 무게중심 좌표(밖이면 음수도 된다) */
 const lambda = (s: Skin, t: number, p: readonly [V3, V3, V3], n: V3, q: V3): V3 => {
@@ -331,12 +492,20 @@ function sunk(s: Skin, { t, d, q }: Hit, p: V3): boolean {
 }
 /** 점 w에서 매끈한 면이 꺾이는지(평평한 조각 위에 더한 점은 곡면 위의 점이 아닐 수 있다) */
 function ridge(s: Skin, w: number): boolean {
-  const fan = [...s.tris.subarray(s.at[w]!, s.at[w + 1]!)].slice(0, FAN).filter((t) => s.H[t]! > 3 * s.tol);
-  const first = fan.find((t) => bent(s, t));
-  return first !== undefined && fan.some((t) => {
-    const c = dot(normalOf(s, first), normalOf(s, t));
-    return c > SMOOTH && c < 1 - 1e-5;
-  });
+  const memo = bendOf(s).ridge;
+  if (memo[w]) return memo[w] === 1;
+  let first = -1;
+  const end = Math.min(s.at[w + 1]!, s.at[w]! + FAN);
+  for (let j = s.at[w]!; first < 0 && j < end; j++) if (s.H[s.tris[j]!]! > 3 * s.tol && bent(s, s.tris[j]!)) first = s.tris[j]!;
+  let is = false;
+  for (let j = s.at[w]!; first >= 0 && !is && j < end; j++) {
+    const [t, N] = [s.tris[j]!, s.N];
+    if (!(s.H[t]! > 3 * s.tol)) continue;
+    const c = N[first * 3]! * N[t * 3]! + N[first * 3 + 1]! * N[t * 3 + 1]! + N[first * 3 + 2]! * N[t * 3 + 2]!;
+    is = c > SMOOTH && c < 1 - 1e-5;
+  }
+  memo[w] = is ? 1 : 2;
+  return is;
 }
 
 // ───────────────────────── 가까운 삼각형 ─────────────────────────
@@ -348,20 +517,28 @@ function within(s: Skin, lo: V3, hi: V3, side: { n: V3; d: number; e: number } |
   while (stack.length) {
     const i = stack.pop()!;
     const b = i * 6;
-    if (box[b]! > hi[0] || box[b + 1]! > hi[1] || box[b + 2]! > hi[2] || box[b + 3]! < lo[0] || box[b + 4]! < lo[1] || box[b + 5]! < lo[2]) continue;
+    const x0 = box[b]!;
+    const y0 = box[b + 1]!;
+    const z0 = box[b + 2]!;
+    const x1 = box[b + 3]!;
+    const y1 = box[b + 4]!;
+    const z1 = box[b + 5]!;
+    if (x0 > hi[0] || y0 > hi[1] || z0 > hi[2] || x1 < lo[0] || y1 < lo[1] || z1 < lo[2]) continue;
     if (side) {
       const { n, d, e } = side;
-      let [c, r] = [-d, e];
-      for (let k = 0; k < 3; k++) [c, r] = [c + (n[k]! * (box[b + k]! + box[b + k + 3]!)) / 2, r + (Math.abs(n[k]!) * (box[b + k + 3]! - box[b + k]!)) / 2];
-      if (Math.abs(c) > r) continue;
+      const c = -d + (n[0] * (x0 + x1)) / 2 + (n[1] * (y0 + y1)) / 2 + (n[2] * (z0 + z1)) / 2;
+      if (Math.abs(c) > e + (Math.abs(n[0]) * (x1 - x0)) / 2 + (Math.abs(n[1]) * (y1 - y0)) / 2 + (Math.abs(n[2]) * (z1 - z0)) / 2) continue;
     }
-    const [a, count] = [node[i * 2]!, node[i * 2 + 1]!];
+    const a = node[i * 2]!;
+    const count = node[i * 2 + 1]!;
     if (count) {
       for (let j = a; j < a + count; j++) if (each(order[j]!)) return true;
     } else if (a !== 0xffffffff) stack.push(a, a + 1);
   }
   return false;
 }
+/** p에서 r 안에 겉이 있는지 */
+const reaches = (s: Skin, p: V3, r: number): boolean => nearest(s, p, r, 0, null, true).hits.length > 0;
 /** 가까운 삼각형을 찾은 횟수 */
 let work = 0;
 interface Hit {
@@ -369,20 +546,22 @@ interface Hit {
   d: number;
   q: V3;
 }
-/** p에서 r 안의 가장 가까운 거리(없으면 Infinity)와, 그보다 more까지 먼 것 */
-function nearest(s: Skin, p: V3, r: number, more: number, only?: (t: number) => boolean): { d: number; hits: Hit[] } {
+/** p에서 r 안의 가장 가까운 거리(없으면 Infinity)와, 그보다 more까지 먼 것. any면 r 안의 것을 하나 찾는 대로 끝낸다 */
+function nearest(s: Skin, p: V3, r: number, more: number, only?: ((t: number) => boolean) | null, any = false): { d: number; hits: Hit[] } {
   work++;
   const { box, node, order } = s.tree;
+  const { X, I, N } = s;
+  const [p0, p1, p2] = p;
   let best = r;
-  let hits: Hit[] = [];
+  const hits: Hit[] = [];
   // 나무의 상자는 float32로 반올림한 것이다
   const e = s.tol * 0.1;
   const far = (i: number): number => {
-    let d = 0;
-    for (let k = 0, b = i * 6; k < 3; k++, b++) {
-      const v = Math.max(box[b]! - p[k]!, p[k]! - box[b + 3]!);
-      if (v > 0) d += v * v;
-    }
+    const b = i * 6;
+    const x = Math.max(box[b]! - p0, p0 - box[b + 3]!);
+    const y = Math.max(box[b + 1]! - p1, p1 - box[b + 4]!);
+    const z = Math.max(box[b + 2]! - p2, p2 - box[b + 5]!);
+    const d = (x > 0 ? x * x : 0) + (y > 0 ? y * y : 0) + (z > 0 ? z * z : 0);
     return d ? Math.sqrt(d) * (1 - 1e-6) - e : 0;
   };
   // [상자, 거리]를 번갈아
@@ -391,28 +570,38 @@ function nearest(s: Skin, p: V3, r: number, more: number, only?: (t: number) => 
     const d0 = stack.pop()!;
     const i = stack.pop()!;
     if (d0 > best + more) continue;
-    const [a, count] = [node[i * 2]!, node[i * 2 + 1]!];
+    const a = node[i * 2]!;
+    const count = node[i * 2 + 1]!;
     if (count) {
       for (let j = a; j < a + count; j++) {
         const t = order[j]!;
         if (only && !only(t)) continue;
         // 삼각형의 평면이 이미 멀면 볼 것 없다
-        const [n, c] = [t * 3, s.I[t * 3]! * 3];
-        if (Math.abs((p[0] - s.X[c]!) * s.N[n]! + (p[1] - s.X[c + 1]!) * s.N[n + 1]! + (p[2] - s.X[c + 2]!) * s.N[n + 2]!) > best + more + e) continue;
-        const q = closestPtTri(p, ...triOf(s, t));
+        const n = t * 3;
+        const c = I[n]! * 3;
+        if (Math.abs((p0 - X[c]!) * N[n]! + (p1 - X[c + 1]!) * N[n + 1]! + (p2 - X[c + 2]!) * N[n + 2]!) > best + more + e) continue;
+        const q = closestPtTri(p, corner(s, t, 0), corner(s, t, 1), corner(s, t, 2));
         const d = dist(p, q);
         if (d > best + more) continue;
         hits.push({ t, d, q });
+        if (any) return { d, hits };
         best = Math.min(best, d);
       }
     } else if (a !== 0xffffffff) {
-      const [x, y] = [far(a), far(a + 1)];
-      if (x < y) stack.push(a + 1, y, a, x);
-      else stack.push(a, x, a + 1, y);
+      const x = far(a);
+      const y = far(a + 1);
+      // 이미 먼 상자는 쌓지 않는다
+      const m = best + more;
+      if (x < y) {
+        if (y <= m) stack.push(a + 1, y);
+        if (x <= m) stack.push(a, x);
+      } else {
+        if (x <= m) stack.push(a, x);
+        if (y <= m) stack.push(a + 1, y);
+      }
     }
   }
-  hits = hits.filter((h) => h.d <= best + more);
-  return { d: hits.length ? best : Infinity, hits };
+  return { d: hits.length ? best : Infinity, hits: hits.filter((h) => h.d <= best + more) };
 }
 
 // ───────────────────────── 덮이지 않은 조각 ─────────────────────────
@@ -424,15 +613,45 @@ const areaOf = (p: Poly): number => {
   for (let i = 2; i + 3 < p.length; i += 2) s += (p[i]! - p[0]!) * (p[i + 3]! - p[1]!) - (p[i + 1]! - p[1]!) * (p[i + 2]! - p[0]!);
   return s / 2;
 };
-/** a·x + b·y + c ≥ 0인 쪽 */
-function clip(p: Poly, a: number, b: number, c: number): Poly {
-  const out: Poly = [];
+/** a·x + b·y + c ≥ 0인 쪽. rest를 주면 반대쪽을 거기 담는다. 모두 그쪽이면 p 그대로(반대쪽은 비어 있다) */
+function clip(p: Poly, a: number, b: number, c: number, rest?: Poly): Poly {
   const n = p.length;
+  let [some, all] = [false, true];
   for (let i = 0; i < n; i += 2) {
-    const [x, y, u, v] = [p[i]!, p[i + 1]!, p[(i + 2) % n]!, p[(i + 3) % n]!];
-    const [d, e] = [a * x + b * y + c, a * u + b * v + c];
-    if (d >= 0) out.push(x, y);
-    if (d * e < 0) out.push(x + ((u - x) * d) / (d - e), y + ((v - y) * d) / (d - e));
+    const d = a * p[i]! + b * p[i + 1]! + c;
+    if (d >= 0) some = true;
+    else all = false;
+  }
+  if (all) return p;
+  const out: Poly = [];
+  if (!some && !rest) return out;
+  let x = p[n - 2]!;
+  let y = p[n - 1]!;
+  let d = a * x + b * y + c;
+  // 앞 점과 다음 점 사이에서 자르므로, 마지막 변의 자른 점은 끝에 둔다
+  const last: Poly = [];
+  for (let i = 0; i < n; i += 2) {
+    const u = p[i]!;
+    const v = p[i + 1]!;
+    const e = a * u + b * v + c;
+    if (d * e < 0) {
+      const s = x + ((u - x) * d) / (d - e);
+      const t = y + ((v - y) * d) / (d - e);
+      if (!i) last.push(s, t);
+      else {
+        out.push(s, t);
+        rest?.push(s, t);
+      }
+    }
+    if (e >= 0) out.push(u, v);
+    if (e <= 0) rest?.push(u, v);
+    x = u;
+    y = v;
+    d = e;
+  }
+  if (last.length) {
+    out.push(last[0]!, last[1]!);
+    rest?.push(last[0]!, last[1]!);
   }
   return out;
 }
@@ -444,17 +663,22 @@ const real = (p: Poly, eps: number): boolean => {
 };
 const boxOf = (p: Poly): [number, number, number, number] => {
   const l: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i += 2) [l[0], l[1], l[2], l[3]] = [Math.min(l[0], p[i]!), Math.min(l[1], p[i + 1]!), Math.max(l[2], p[i]!), Math.max(l[3], p[i + 1]!)];
+  for (let i = 0; i < p.length; i += 2) {
+    l[0] = Math.min(l[0], p[i]!);
+    l[1] = Math.min(l[1], p[i + 1]!);
+    l[2] = Math.max(l[2], p[i]!);
+    l[3] = Math.max(l[3], p[i + 1]!);
+  }
   return l;
 };
-/** 덮개 하나: 반평면들(그 안이 덮인 자리)과 둘러싼 상자 */
+/** 덮개 하나: 반평면들(그 안이 덮인 자리, a · b · c를 잇달아)과 둘러싼 상자 */
 interface Lid {
-  h: [number, number, number][];
+  h: number[];
   box: [number, number, number, number];
 }
+const apart = (a: Lid['box'], b: Lid['box']): boolean => a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
 /** 조각들에서 덮개들을 지우고 남은 것 */
 function strip(start: Poly[], lids: readonly Lid[], eps: number, depth = 0): Poly[] {
-  const apart = (a: Lid['box'], b: Lid['box']): boolean => a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
   // 덮개가 많으면 조각을 반으로 나눠 저마다 닿는 것만(한 점에 모인 덮개는 나눠도 줄지 않는다)
   if (lids.length > 48 && depth < 24)
     return start.flatMap((p) => {
@@ -468,25 +692,33 @@ function strip(start: Poly[], lids: readonly Lid[], eps: number, depth = 0): Pol
         return q.length < 6 ? [] : strip([q], on, eps, depth + 1);
       });
     });
-  let left = start;
+  let left = start.map((p) => ({ p, box: boxOf(p) }));
+  const cut: Poly[] = [];
   for (const { h, box } of lids) {
     if (!left.length) break;
-    left = left.flatMap((p) => {
-      if (apart(boxOf(p), box)) return [p];
-      let q = p;
-      for (const [a, b, c] of h) if ((q = clip(q, a, b, c)).length < 6) return [p];
-      if (!(areaOf(q) > 0)) return [p];
-      const out: Poly[] = [];
-      q = p;
-      for (const [a, b, c] of h) {
-        const rest = clip(q, -a, -b, -c);
-        if (real(rest, eps)) out.push(rest);
-        q = clip(q, a, b, c);
+    // 덮개가 조각에 닿지 않으면 배열을 새로 만들지 않는다
+    let next: typeof left | null = null;
+    for (let i = 0; i < left.length; i++) {
+      const x = left[i]!;
+      cut.length = 0;
+      let q = x.p;
+      if (!apart(x.box, box))
+        for (let j = 0; j < h.length && q.length >= 6; j += 3) {
+          const rest: Poly = [];
+          q = clip(q, h[j]!, h[j + 1]!, h[j + 2]!, rest);
+          cut.push(rest);
+        }
+      // 덮개가 덮은 데가 없으면 조각은 그대로다
+      if (!cut.length || q.length < 6 || !(areaOf(q) > 0)) {
+        next?.push(x);
+        continue;
       }
-      return out;
-    });
+      next ??= left.slice(0, i);
+      for (const p of cut) if (real(p, eps)) next.push({ p, box: boxOf(p) });
+    }
+    if (next) left = next;
   }
-  return left;
+  return left.map((x) => x.p);
 }
 
 /** 상대에게 덮이지 않은 삼각형 하나: 남은 조각들(상대 좌표)과, 조각이 없이 반대쪽을 보는 삼각형으로만 덮였는지 */
@@ -510,6 +742,11 @@ function chop(p: readonly [V3, V3, V3]): V3[][] {
     return [q, s, t, r];
   });
 }
+/** 삼각형 t의 i째 꼭짓점과 p의 거리 */
+const gap = (s: Skin, t: number, i: number, p: V3): number => {
+  const v = s.I[t * 3 + i]! * 3;
+  return hypot3(p[0] - s.X[v]!, p[1] - s.X[v + 1]!, p[2] - s.X[v + 2]!);
+};
 /** a의 삼각형마다 b의 겉이 eps 안에서 덮는지. M은 a의 좌표 → b의 좌표(둘 다 o에서 잰 것). each가 참이면 멈춘다 */
 function uncovered(a: Skin, b: Skin, M: M4, eps: number, each: (x: Bare) => boolean): boolean {
   const nt = a.A.length;
@@ -517,7 +754,7 @@ function uncovered(a: Skin, b: Skin, M: M4, eps: number, each: (x: Bare) => bool
     const p = triOf(a, t).map((x) => transformPoint(M, x)) as [V3, V3, V3];
     // 허용 거리만큼 좁은 삼각형은 법선이 반올림에 흔들린다 — 자리만 본다
     if (a.H[t]! < 3 * eps) {
-      const off = (q: readonly V3[]): boolean => [...q, scale(q.reduce(add), 1 / q.length)].some((x) => nearest(b, x, eps, 0).d > eps);
+      const off = (q: readonly V3[]): boolean => [...q, scale(q.reduce(add), 1 / q.length)].some((x) => !reaches(b, x, eps));
       // 길게 뻗은 것은 토막을 내 덮이지 않은 데만
       if (!off(p)) continue;
       const parts = chop(p).filter(off);
@@ -530,41 +767,61 @@ function uncovered(a: Skin, b: Skin, M: M4, eps: number, each: (x: Bare) => bool
     const hi = [0, 1, 2].map((c) => Math.max(p[0][c]!, p[1][c]!, p[2][c]!) + pad) as V3;
     const near: number[] = [];
     const twin = (u: number): boolean => {
-      const q = triOf(b, u);
-      return [0, 1, 2].some((k) => [0, 1, 2].every((i) => dist(p[i]!, q[(i + k) % 3]!) <= eps));
+      for (let k = 0; k < 3; k++) {
+        let i = 0;
+        while (i < 3 && gap(b, u, (i + k) % 3, p[i]!) <= eps) i++;
+        if (i === 3) return true;
+      }
+      return false;
     };
     if (within(b, lo, hi, { n, d: dot(n, p[0]), e: pad }, (u) => twin(u) || (near.push(u), false))) continue;
     const x = normalize(sub(p[1], p[0]));
     const y = cross(n, x);
-    const flat = (q: V3): [number, number, number] => {
-      const w = sub(q, p[0]);
-      return [dot(w, x), dot(w, y), dot(w, n)];
+    const o = p[0];
+    const flat = (q: V3): V3 => {
+      const a = q[0] - o[0];
+      const b = q[1] - o[1];
+      const c = q[2] - o[2];
+      return [a * x[0] + b * x[1] + c * x[2], a * y[0] + b * y[1] + c * y[2], a * n[0] + b * n[1] + c * n[2]];
     };
-    const lidsOf = (side: 1 | -1): Lid[] =>
-      near.flatMap((u): Lid[] => {
-        if (dot(n, normalOf(b, u)) * side < 0.5) return [];
-        const q = triOf(b, u).map(flat);
-        if (q.every((v) => v[2] > eps) || q.every((v) => v[2] < -eps)) return [];
-        if (side < 0) q.reverse();
-        const h: Lid['h'] = [0, 1, 2].map((i) => {
-          const [e, f] = [q[i]!, q[(i + 1) % 3]!];
-          const l = Math.hypot(f[0] - e[0], f[1] - e[1]);
-          const [c, d] = [-(f[1] - e[1]) / l, (f[0] - e[0]) / l];
-          return [c, d, eps - c * e[0] - d * e[1]];
-        });
-        // 실오라기 같은 삼각형을 옆에서 본 것
-        if (!h.every((v) => Number.isFinite(v[2]))) return [];
-        // 기운 삼각형은 평면에서 eps 안인 자리만 덮는다
-        if (q.some((v) => Math.abs(v[2]) > eps)) {
-          const m = cross(sub(q[1]!, q[0]!), sub(q[2]!, q[0]!));
-          const [c, d] = [-m[0] / m[2], -m[1] / m[2]];
-          const e = q[0]![2] - c * q[0]![0] - d * q[0]![1];
-          h.push([-c, -d, eps - e], [c, d, eps + e]);
-        }
-        const l = boxOf(q.flatMap((v) => [v[0], v[1]]));
+    const span = boxOf(p.flatMap((q) => flat(q).slice(0, 2)));
+    const lidsOf = (side: 1 | -1): Lid[] => {
+      const out: Lid[] = [];
+      for (const u of near) {
+        if ((n[0] * b.N[u * 3]! + n[1] * b.N[u * 3 + 1]! + n[2] * b.N[u * 3 + 2]!) * side < 0.5) continue;
+        const q0 = flat(corner(b, u, side < 0 ? 2 : 0));
+        const q1 = flat(corner(b, u, 1));
+        const q2 = flat(corner(b, u, side < 0 ? 0 : 2));
+        const low = Math.min(q0[2], q1[2], q2[2]);
+        const top = Math.max(q0[2], q1[2], q2[2]);
+        if (low > eps || top < -eps) continue;
         // 뾰족한 모서리는 여유만큼 넓힌 변이 더 멀리 만난다 — 그 몫은 폭이 여유의 두 배 안이다
-        return [{ h, box: [l[0] - eps, l[1] - eps, l[2] + eps, l[3] + eps] }];
-      });
+        const box: Lid['box'] = [Math.min(q0[0], q1[0], q2[0]) - eps, Math.min(q0[1], q1[1], q2[1]) - eps, Math.max(q0[0], q1[0], q2[0]) + eps, Math.max(q0[1], q1[1], q2[1]) + eps];
+        if (apart(box, span)) continue;
+        const h: number[] = [];
+        const wall = (e: V3, f: V3): void => {
+          const l = hypot2(f[0] - e[0], f[1] - e[1]);
+          const c = -(f[1] - e[1]) / l;
+          const d = (f[0] - e[0]) / l;
+          h.push(c, d, eps - c * e[0] - d * e[1]);
+        };
+        wall(q0, q1);
+        wall(q1, q2);
+        wall(q2, q0);
+        // 실오라기 같은 삼각형을 옆에서 본 것
+        if (!Number.isFinite(h[2]! + h[5]! + h[8]!)) continue;
+        // 기운 삼각형은 평면에서 eps 안인 자리만 덮는다
+        if (low < -eps || top > eps) {
+          const m = cross(sub(q1, q0), sub(q2, q0));
+          const c = -m[0] / m[2];
+          const d = -m[1] / m[2];
+          const e = q0[2] - c * q0[0] - d * q0[1];
+          h.push(-c, -d, eps - e, c, d, eps + e);
+        }
+        out.push({ h, box });
+      }
+      return out;
+    };
     const whole = p.flatMap((q) => flat(q).slice(0, 2));
     let left = strip([whole], lidsOf(1), eps);
     if (!left.length) continue;
@@ -678,11 +935,7 @@ function byFacets(a: Skin, b: Skin, M: M4, back: M4, { t, parts }: Bare, eps: nu
   return gap;
 }
 /** 휜 삼각형인지 */
-function bent(s: Skin, t: number): boolean {
-  const { k } = bendOf(s);
-  for (let i = t * EACH; i < (t + 1) * EACH; i++) if (k[i]) return true;
-  return false;
-}
+const bent = (s: Skin, t: number): boolean => bendOf(s).bent[t] === 1;
 /** 둥근 면을 나눈 수가 뚜렷이 다른지 */
 export function recut(a: Skin, b: Skin): boolean {
   const [x, y] = [bendOf(a).count, bendOf(b).count];
@@ -775,7 +1028,7 @@ export function fitSkins(a: Skin, b: Skin, T: M4 | null, slack = 1, strict = fal
   const back = invert(M)!;
   const near = eps + (strict ? 0 : LOOSE * (bendOf(a).most + bendOf(b).most));
   // 틀린 자리는 꼭짓점 몇 개로 버린다
-  for (let i = 0, n = a.I.length, step = Math.max(1, Math.floor(n / 24)); i < n; i += step) if (nearest(b, transformPoint(M, vert(a, a.I[i]!)), near, 0).d > near) return OTHER;
+  for (let i = 0, n = a.I.length, step = Math.max(1, Math.floor(n / 24)); i < n; i += step) if (!reaches(b, transformPoint(M, vert(a, a.I[i]!)), near)) return OTHER;
   let gap = 0;
   let turned = 0;
   let least = 0;
@@ -869,7 +1122,7 @@ export function mostly(a: Skin, b: Skin, T: M4): boolean {
   return ([[a, b, M], [b, a, invert(M)!]] as const).every(([x, y, P]) => {
     const v = points(x);
     let left = v.length / 10;
-    return v.every((i) => nearest(y, transformPoint(P, vert(x, i)), eps, 0).hits.length || left-- > 0);
+    return v.every((i) => reaches(y, transformPoint(P, vert(x, i)), eps) || left-- > 0);
   });
 }
 /** 짐작한 옮김을 맞닿은 꼭짓점들로 고친다(점 둘로 정한 돌림은 그 점의 반올림만큼 기울어 있다). 가까이 맞닿지 않으면 null(edited면 먼 점은 손질한 자리로 보고 뺀다) */
@@ -1137,7 +1390,7 @@ function rimOf(polys: readonly V3[][], h: number): V3[][] {
   return out;
 }
 /** 서로 h쯤 안에 있는 조각끼리 묶는다: 테두리를 h마다 짚은 점을 칸에 담아 같거나 이웃한 칸의 것끼리 */
-function clusters(polys: readonly V3[][], h: number): number[][] {
+export function clusters(polys: readonly V3[][], h: number): number[][] {
   const up = polys.map((_, i) => i);
   const root = (i: number): number => {
     while (up[i] !== i) i = up[i] = up[up[i]!]!;

@@ -78,7 +78,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', () => {
-  it('src/app의 focus 부름 52줄 가운데 preventScroll 없는 14줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 38줄은 모두 { preventScroll: true }', () => {
+  it('src/app의 focus 부름 54줄 가운데 preventScroll 없는 14줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 40줄은 모두 { preventScroll: true }', () => {
     const got = new Map<string, number>();
     let all = 0;
     let kept = 0;
@@ -101,7 +101,8 @@ describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', ()
     // 590차: 부품 도면을 그리기 시작하면 멈추는 단추로, 저장하지 못하고 돌아오면 저장 단추로(45 → 47, preventScroll 31 → 33 — 누른 단추가 숨는다)
     // 591차: 끼움 표를 갈아 끼울 때 그 안에 있던 초점만 도구 단추로, 줄을 누르면 다시 그린 그 줄로(47 → 49, 33 → 35)
     // 595차: 앞 판을 읽기 시작하면 멈추는 단추로, 끝나거나 멈추면 그 자리에 다시 선 단추로, 견적의 창을 앞 판과 다시 그릴 때(49 → 52, 35 → 38)
-    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([52, 38, 0]);
+    // 596차: 재는 것(두께 · 구배)을 바꾸면 칸이 새로 서므로 그 고르기 칸으로, 결과를 지우면 도구 단추로(52 → 54, 38 → 40)
+    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([54, 40, 0]);
   });
 
   it('354차 고침 줄이 있다(연 버튼 다시 누름·돌려줄 곳·preventScroll 셋)', () => {

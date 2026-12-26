@@ -387,6 +387,10 @@ const JOINS: Record<string, number> = {
   "app/quotepaper.ts tmpl ' ('": 9,
   "app/quotepaper.ts tmpl ' — '": 1,
   "app/quotepaper.ts tmpl ': '": 4,
+  // 596차: 두께와 구배 — CSV 머리의 단위, 부품 이름과 바디 수 · 줄 밑의 조각, 한계 칸의 단위와 고른 방향
+  "app/moldpaper.ts tmpl ' ('": 4,
+  "app/moldview.ts piece ' · '": 2,
+  "app/moldview.ts tmpl ' ('": 2,
   "app/quoteview.ts piece ' · '": 1,
   "app/quoteview.ts tmpl ' ('": 2,
   "app/setjob.ts join ' · '": 4,

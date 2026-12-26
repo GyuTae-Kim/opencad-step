@@ -600,6 +600,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/fastview.ts', "h('label', { class: 'check' }, only, span('살펴볼 것만 보기')),"]],
   },
+  // 596차: 두께와 구배를 열어야 나와 이 틀에는 그리지 않는다(moldview596이 그린다)
+  {
+    id: 'F35',
+    at: 'moldview.ts select',
+    file: 'src/app/moldview.ts',
+    line: "const s = h('select', { class: 'dlg-select' }, ...list.map(",
+    kind: '고르기 칸 select.dlg-select(재는 것 · 재는 법 · 빼는 방향)',
+    seen: '감싼 label.fit-field 안 「재는 것」 · 「재는 법」 · 「빼는 방향」',
+    form: '정한 것 가운데 고르기',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/moldview.ts select.dlg-select[select]',
+    sel: '.mold .fit-field select',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/moldview.ts', "return h('label', { class: 'fit-field' }, h('span', {}, label), s);"]],
+  },
   // 592차: 가공 견적의 대화 상자를 열어야 나와 이 틀에는 그리지 않는다(quoteview592가 그린다)
   {
     id: 'F30',

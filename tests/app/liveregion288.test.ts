@@ -127,6 +127,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/fitsview.ts': [{ role: 2 }, 'L19 끼움 표(591차): 한계를 벗어난 자리의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/findgroup.ts': [{ role: 1 }, 'L19 끼움 표와 체결 부품 표의 틀(593차): 찾지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/fastview.ts': [{ role: 2 }, 'L21 체결 부품 표(593차): 살펴볼 볼트의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
+  'src/app/moldview.ts': [{ role: 3 }, 'L22 두께와 구배(596차): 재는 중(role=status), 재지 못한 까닭(role=alert — 오류일 때만, 멈춤과 고르라는 말은 status)과 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/quoteview.ts': [{ role: 3 }, 'L20 가공 견적(592차): 켠 부품의 수와 무게 · 금액의 합(role=status — 사용자가 켜고 끄거나 값을 바꿀 때), 찾지 못한 까닭과 받지 않은 값의 까닭(role=alert — 오류일 때만). 나아간 만큼은 진행 막대'],
   'src/app/revisefield.ts': [{ role: 3 }, 'L21 앞 판의 칸(595차): 읽는 단계와 견준 결과(role=status — 사용자가 고른 뒤), 읽지 못한 까닭(role=alert — 오류일 때만). 나아간 만큼은 진행 막대'],
   'src/app/drawset.ts': [{ role: 2 }, 'L18 부품 도면 한 벌(590차): 켠 부품의 수 · 쪽수(role=status — 사용자가 켜고 끌 때)와 저장하지 못한 까닭(role=alert — 오류일 때만). 나아간 만큼은 진행 막대와 알림 아닌 글'],
@@ -161,7 +162,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       codeOf(read(f))
         .split('\n')
         .filter((l) => /'alert'/.test(l))
-        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || l.includes("role: failed ? this.fresh && 'alert' : 'status'") || l.includes("role: 'alert' }, `떼는 차례를 찾지 못했습니다: ${order.failed}`)") || l.includes("role: 'alert' }, h('span', {}, '판금 부품을 찾지 못했습니다:')") || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
+        .map((l) => [f, l.includes("role: kind === 'error' ? 'alert' : 'status'") || (l.includes('else if (st.error)') && l.includes("role: fresh && 'alert'")) || l.includes("role: failed ? this.fresh && 'alert' : 'status'") || l.includes("role: bad ? 'alert' : 'status'") || l.includes("role: 'alert' }, `떼는 차례를 찾지 못했습니다: ${order.failed}`)") || l.includes("role: 'alert' }, h('span', {}, '판금 부품을 찾지 못했습니다:')") || (l.includes("class: 'dlg-error'") && l.includes("role: 'alert'"))] as const),
     );
     // 'error' 종류 알림을 띄우는 줄(형 글 — kind?: 'info' | 'warn' | 'error' — 과 알림을 만드는 줄은 뺌)
     const errorToasts = files.flatMap((f) =>
@@ -192,6 +193,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/flatview.ts', true],
         ['src/app/flatview.ts', true],
         ['src/app/holesview.ts', true],
+        ['src/app/moldview.ts', true],
+        ['src/app/moldview.ts', true],
         ['src/app/panelview.ts', true],
         ['src/app/quoteview.ts', true],
         ['src/app/quoteview.ts', true],

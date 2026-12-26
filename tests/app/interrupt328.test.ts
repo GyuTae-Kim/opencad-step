@@ -48,6 +48,7 @@ const BACKGROUND: [string, string, string, Urgency, string, string][] = [
   ['src/app/app.ts', "'간섭을 찾지 못했습니다(맞닿음은 간섭으로 치지 않습니다).', n ? 'warn' : 'info')", '간섭 검사 워커가 쌍을 찾음', 'polite', '✕·시간', '지킴 — 진척은 알림 밖(319차)'],
   ['src/app/panel.ts', "this.host.toast?.(['검사하지 못했습니다:', err], 'error', 9000)", '간섭 검사 실패(패널 닫힘)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
   ['src/app/findgroup.ts', "role: fresh && 'alert'", '끼움 · 체결 부품 찾기 실패 줄(워커 알림 때만 — 591 · 593차)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
+  ['src/app/moldview.ts', "role: bad ? 'alert' : 'status'", '두께와 구배를 재지 못한 줄(워커 알림 때만 alert — 596차)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
   ['src/app/holesview.ts', "role: fresh && 'alert'", '구멍 찾기 실패 줄(워커 알림 때만 — 557차)', 'alert', '「결과 지우기」', '지킴 — 하던 일 실패'],
   ['src/app/compareview.ts', "role: failed ? this.fresh && 'alert' : 'status'", '앞 판과 견주기 실패 줄(끝난 때만 — 566차)', 'alert', '「다른 파일 고르기…」·「견주기 끄기」', '지킴 — 하던 일 실패'],
   ['src/app/compareview.ts', "host.toast(['견주지 못했습니다:', ...this.failed], 'error', 9000)", '앞 판과 견주기 실패(탭을 보지 않을 때 — 566차)', 'alert', '✕·시간', '지킴 — 하던 일 실패'],
@@ -86,6 +87,8 @@ const FOCUS: Record<string, [number, string]> = {
   'src/app/findgroup.ts': [2, '끼움 표나 체결 부품 표를 갈아 끼우거나 빠질 때 그 안 초점만 묶음의 단추 · 도구 단추로, 줄을 누르면 다시 그린 그 줄로(사용자가 누른 그 자리 — 591차)'],
   'src/app/drawset.ts': [2, '부품 도면을 그리기 시작하면 숨는 저장 단추에서 멈추는 단추로, 저장하지 못하면 되돌아온 저장 단추로(사용자가 연 상자 안 — 590차)'],
   'src/app/revisefield.ts': [2, '앞 판을 고르면 사라진 고르기 단추에서 멈추는 단추로, 다 읽거나 멈추거나 빼면 그 자리에 선 단추로(사용자가 연 상자 안 — 595차)'],
+  'src/app/moldview.ts': [1, '재는 것(두께 · 구배)을 바꾸면 새로 선 그 고르기 칸으로(사용자가 고른 그 자리 — 596차)'],
+  'src/app/moldtool.ts': [1, '「결과 지우기」로 묶음이 빠지면 도구 단추로(사용자가 누른 그 자리 — 596차)'],
   'src/app/quoteview.ts': [1, '앞 판을 고르거나 빼서 견적의 창을 다시 그릴 때 「앞 판」 칸의 단추로(사용자가 누른 그 자리 — 595차)'],
   'src/app/stepview.ts': [2, '조립 차례를 고치면 고친 단계의 단추로, 목록을 닫으면 고른 탭으로(사용자가 누른 그 자리 — 587차)'],
   'src/app/sectionview.ts': [1, '단면 성질 묶음을 다시 그릴 때 그 안 초점만 같은 차례 칸으로(560차)'],
@@ -104,7 +107,7 @@ describe('328차 소스 글: 뒤에서 뜨는 알림 자리(가)·(다), 스스�
     const src = readdirSync(join(ROOT, 'src/app')).filter((f) => f.endsWith('.ts'));
     for (const f of src) if (/assertive/.test(codeOf(read(`src/app/${f}`)))) bad.push(`src/app/${f}: assertive — 데이터를 잃는 일만 긴급(role=alert 알림)`);
     const n = (u: Urgency) => BACKGROUND.filter(([, , , x]) => x === u).length;
-    expect([bad, n('polite'), n('alert')], bad.join('\n')).toEqual([[], 11, 8]);
+    expect([bad, n('polite'), n('alert')], bad.join('\n')).toEqual([[], 11, 9]);
   });
 
   it('스스로 초점을 주는 자리 수가 파일마다 표(FOCUS)와 같다 — 새 자리는 뒤에서 끝난 일이 부르는지 판정해 표에', () => {

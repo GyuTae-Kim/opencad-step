@@ -224,6 +224,7 @@
   "tests/app/menu.test.ts": 131,
   "tests/app/menukeys474.test.ts": 6275,
   "tests/app/merging.test.ts": 7706,
+  "tests/app/moldview596.test.ts": 4300,
   "tests/app/motion.test.ts": 110,
   "tests/app/motion306.test.ts": 1652,
   "tests/app/motion319.test.ts": 3235,
@@ -503,6 +504,7 @@
   "tests/unmake582.test.ts": 1200,
   "tests/unused345.test.ts": 55,
   "tests/uvarea.test.ts": 117,
+  "tests/wall596.test.ts": 9650,
   "tests/weights348.test.ts": 5,
   "tests/workflow-shell333.test.ts": 307,
   "tests/workflows289.test.ts": 570

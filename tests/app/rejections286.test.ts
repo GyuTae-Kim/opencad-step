@@ -198,6 +198,13 @@ const SITES: Record<string, Site[]> = {
     ["const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.'", 1, 'P17'],
     ['run: () => void showQuote(app) })', 1, 'P17'],
   ],
+  // 596차: 두께와 구배 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch, 카메라 옮기기는 코어가 거절하지 않는다
+  'src/app/moldtool.ts': [["void import('./moldview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/moldview.ts': [
+    ["void import('./moldpaper').catch(again).then(", 1, 'P17'],
+    ['if (m && d.mold === this) void host.saveDxf?.(', 1, 'P17'],
+    ['void v.flyTo(cameraLooking(v.getCamera(), look, box,', 1, 'P14'],
+  ],
   // 592차: 가공 견적의 건네기는 saveText의 try·catch
   'src/app/quoteview.ts': [['if (host.doc === d) void host.saveDxf(file);', 1, 'P17']],
   // 595차: 앞 판을 읽지 못한 거절은 둘째 인자(그 칸의 까닭 줄)로. 도면 안의 표는 값을 버리는 넣기뿐

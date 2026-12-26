@@ -114,6 +114,9 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/fastview.ts': ['./fastpaper'],
   'src/app/fitsview.ts': ['./fitspaper'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
+  // 596차: 두께와 구배는 도구 단추를 누를 때, 그 CSV는 저장을 누를 때 받는다
+  'src/app/moldtool.ts': ['./moldview'],
+  'src/app/moldview.ts': ['./moldpaper'],
   // 588차: 판금 전개도의 대화 상자는 내보내기 메뉴의 항목을 누를 때 받는다
   // 589차: 고른 부품의 STEP 저장도
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
@@ -134,6 +137,8 @@ const WORKERS: Record<string, string[]> = {
   // 588차: 판금 전개도 — 받지 못하면 대화 상자에 까닭
   'src/app/flatview.ts': ['../worker/check.worker.ts'],
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
+  // 596차: 두께와 구배 — 받지 못하면 묶음의 오류 줄과 「다시 재기」
+  'src/app/moldview.ts': ['../worker/mold.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
   // 592차: 가공 견적 — 받지 못하면 대화 상자에 까닭(다시 열면 처음부터)
@@ -169,6 +174,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/projectmenu.ts', "const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));"],
   ['src/app/quoteview.ts', "else end(() => on.fail('가공 견적 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'));"],
+  ['src/app/moldtool.ts', "void import('./moldview').catch(host.fail?.('두께와 구배 기능을 받지 못했습니다.', open))"],
+  ['src/app/moldview.ts', "const again = host.fail?.('두께와 구배 저장 기능을 받지 못했습니다.', () => this.save());"],
+  ['src/app/moldview.ts', "'두께와 구배 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fastview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', save(what));"],
