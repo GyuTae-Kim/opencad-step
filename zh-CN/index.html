@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <base href="../">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- localized-metadata:start --><title translate="no">免费在线STEP/STP查看器 | OpenCAD</title>
+    <link rel="canonical" href="https://gyutae-kim.github.io/opencad-step/zh-CN/">
+    <link rel="sitemap" type="application/xml" href="https://gyutae-kim.github.io/opencad-step/sitemap.xml">
+    <meta name="description" content="无需安装，在浏览器中免费打开STEP和STP三维CAD文件。查看AP203、AP214和AP242模型的装配结构、零件颜色和单位，测量距离或导出PNG图片。文件在本机浏览器中处理。">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <meta name="author" content="Sean Kim">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="免费在线STEP/STP查看器 | OpenCAD">
+    <meta name="twitter:description" content="无需安装，在浏览器中免费打开STEP和STP三维CAD文件。查看AP203、AP214和AP242模型的装配结构、零件颜色和单位，测量距离或导出PNG图片。文件在本机浏览器中处理。">
+    <meta name="twitter:image" content="https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg">
+    <meta name="twitter:image:alt" content="OpenCAD 的 DWG·DXF、STEP、SketchUp、NC 免费查看器屏幕">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="OpenCAD STEP 查看器">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:title" content="免费在线STEP/STP查看器 | OpenCAD">
+    <meta property="og:description" content="无需安装，在浏览器中免费打开STEP和STP三维CAD文件。查看AP203、AP214和AP242模型的装配结构、零件颜色和单位，测量距离或导出PNG图片。文件在本机浏览器中处理。">
+    <meta property="og:url" content="https://gyutae-kim.github.io/opencad-step/zh-CN/">
+    <meta property="og:image" content="https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg">
+    <meta property="og:image:secure_url" content="https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="OpenCAD 的 DWG·DXF、STEP、SketchUp、NC 免费查看器屏幕">
+    <link rel="alternate" hreflang="ko" href="https://gyutae-kim.github.io/opencad-step/">
+    <link rel="alternate" hreflang="en" href="https://gyutae-kim.github.io/opencad-step/en/">
+    <link rel="alternate" hreflang="ja" href="https://gyutae-kim.github.io/opencad-step/ja/">
+    <link rel="alternate" hreflang="zh-CN" href="https://gyutae-kim.github.io/opencad-step/zh-CN/">
+    <link rel="alternate" hreflang="de" href="https://gyutae-kim.github.io/opencad-step/de/">
+    <link rel="alternate" hreflang="x-default" href="https://gyutae-kim.github.io/opencad-step/">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://gyutae-kim.github.io/opencad-step/zh-CN/#app","name":"OpenCAD STEP 查看器","alternateName":"OpenCAD 免费 STEP 查看器","applicationCategory":"DesignApplication","operatingSystem":"Web browser","browserRequirements":"JavaScript 和 WebGL2 支持的浏览器","isAccessibleForFree":true,"license":"https://github.com/GyuTae-Kim/opencad-step/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"featureList":["查看 STEP AP203·AP214·AP242 B-rep","装配模型树与零件的选择、隐藏","零件颜色和单位确认","两点测量与 PNG 保存"],"sameAs":"https://github.com/GyuTae-Kim/opencad-step","url":"https://gyutae-kim.github.io/opencad-step/zh-CN/","description":"无需安装，在浏览器中免费打开STEP和STP三维CAD文件。查看AP203、AP214和AP242模型的装配结构、零件颜色和单位，测量距离或导出PNG图片。文件在本机浏览器中处理。","inLanguage":"zh-CN","image":"https://gyutae-kim.github.io/assets/i18n/zh-CN/og/opencad.jpg","author":{"@type":"Person","name":"Sean Kim","url":"https://gyutae-kim.github.io/zh-CN/"},"dateModified":"2026-12-26T16:52:44Z"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Sean Kim","item":"https://gyutae-kim.github.io/zh-CN/"},{"@type":"ListItem","position":2,"name":"OpenCAD","item":"https://gyutae-kim.github.io/zh-CN/opencad"},{"@type":"ListItem","position":3,"name":"OpenCAD STEP 查看器","item":"https://gyutae-kim.github.io/opencad-step/zh-CN/"}]}]}</script><!-- localized-metadata:end -->
+    <meta name="theme-color" content="#232830" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <!-- 홈 화면에 추가: 앱 이름·아이콘과 주소창 없는 창(standalone) -->
+    <link rel="manifest" href="./zh-CN/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="STEP 查看器" />
+    <style>
+      html,body{margin:0;height:100%}
+      .boot{max-width:760px;margin:auto;padding:32px 20px;font:15px/1.7 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#1d2530}
+      .boot a{color:#1f6fd1}
+      .boot h2{font-size:20px;line-height:1.4;margin-top:32px}.boot h3{font-size:17px;margin-top:24px}.boot figure{margin:16px 0}.boot img{max-width:100%;height:auto;border-radius:8px}.boot figcaption{font-size:14px;opacity:.75}
+      @media (prefers-color-scheme:dark){body{background:#1e232a}.boot{color:#e8ebf0}.boot a{color:#8cc5ff}}
+    </style>
+    <script type="module" crossorigin src="./assets/index-DHI-Afz_.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/analytics-B4P5pXS9.js">
+    <link rel="modulepreload" crossorigin href="./assets/warnparts-CMwjAfxw.js">
+    <link rel="modulepreload" crossorigin href="./assets/client-yP_CLpgC.js">
+    <link rel="modulepreload" crossorigin href="./assets/recent-DL-hStlz.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CfJxHb03.css">
+  </head>
+  <body>
+    <div id="app">
+      <!-- 앱이 준비되면 같은 내용을 안내하는 시작 화면으로 바뀝니다. -->
+      <main class="boot"><nav data-static-languages aria-label="Language"><a href="https://gyutae-kim.github.io/opencad-step/" lang="ko" hreflang="ko">한국어</a> · <a href="https://gyutae-kim.github.io/opencad-step/en/" lang="en" hreflang="en">English</a> · <a href="https://gyutae-kim.github.io/opencad-step/ja/" lang="ja" hreflang="ja">日本語</a> · <a href="https://gyutae-kim.github.io/opencad-step/zh-CN/" lang="zh-CN" hreflang="zh-CN" aria-current="true">简体中文</a> · <a href="https://gyutae-kim.github.io/opencad-step/de/" lang="de" hreflang="de">Deutsch</a></nav>
+        <h1>OpenCAD STEP 查看器</h1>
+        <p>STEP（ISO 10303-21、AP203·AP214·AP242）无需安装或注册即可在浏览器中打开 3D CAD 文件（.stp·.step·.p21、压缩的 .stp.gz·.stpZ·.zip）。您可以查看装配模型树、零件颜色、单位、图层、线框、PMI 注释、文件头信息、选择或隐藏零件或面、测量两点之间的距离以及将屏幕保存为 PNG。</p>
+        <p>该文件在此浏览器中读取和绘制，无需发送到服务器。需要支持 JavaScript 和 WebGL2 的现代浏览器。</p>
+        <!-- 시작 페이지 안내(예제로 따라 하기 — site/start-guide.html): 빌드가 이 자리에 넣고 앱은 이 절을 시작 화면으로 옮긴다 -->
+        <section id="start-guide" class="start-guide" aria-labelledby="start-guide-title">
+<h2 id="start-guide-title">用示例动手试：在装配树中选择零件并查看尺寸</h2>
+<p>以下步骤使用应用内置的示例装配，查看 STEP 文件的装配结构和零件尺寸。示例在本浏览器中生成并打开，无需选择或上传文件。</p>
+<p class="sg-open"><a href="https://gyutae-kim.github.io/opencad-step/zh-CN/?sample">打开示例装配</a></p>
+<ol class="sg-steps">
+<li><b>打开示例</b> 选择“打开示例装配”链接或起始界面中的“打开示例”按钮。由 5 个零件组成的示例装配会打开。</li>
+<li><b>查看装配树</b> 面板的“产品”选项卡中显示装配树：一块底板、两个块，以及包含销和环的销子装配。示例中的零件名称为韩文。</li>
+<li><b>选择零件</b> 在树中选择底板行（零件 · 实例 1，装配下的第一个零件）。底板会高亮显示，状态栏显示“已选”。</li>
+<li><b>查看尺寸</b> 打开“属性”选项卡。会显示外形尺寸 ≈ 20 × 10 × 2 mm、材料 Aluminium 6061、体积 374.867 mm³、质量 1.012 g。</li>
+<li><b>查看设计尺寸</b> 在“PMI”选项卡中查看文件中的设计尺寸：底板宽 20 mm ±0.1，孔径 4 mm +0.05/0。</li>
+</ol>
+<figure class="sg-figure"><img src="guide-sample-assembly-720.webp" width="720" height="450" loading="lazy" decoding="async" alt="打开示例装配后的画面：可以看到底板、两个块、销和环，“产品”选项卡中有装配树"><figcaption>打开示例装配后的画面。“产品”选项卡中有装配树和各零件的数量。</figcaption></figure>
+<h3>如何解读结果</h3>
+<ul class="sg-list">
+<li>外形尺寸前的 ≈ 表示该值是用屏幕上绘制的三角形测得的。体积、质量和质心通过对 B-rep 曲面积分求得。</li>
+<li>树中的 ×2 表示同一个零件在装配中用了两次。块 · 实例 1 为 ≈ 3 × 3 × 3 mm，旋转 45° 放置的块 · 实例 2 为 ≈ 4.243 × 4.243 × 3 mm。外形尺寸按放置方向测量，所以旋转后的零件显得更大。</li>
+<li>状态栏显示 STEP 应用协议（示例为 AP214）、文件的长度单位（示例为 mm）和零件数。</li>
+<li>要测量两点之间，请使用工具栏上的“测量”。结果中也会显示 dx·dy·dz。</li>
+</ul>
+<h3>可打开的文件和常见提示</h3>
+<ul class="sg-list">
+<li>可打开 STEP AP203、AP214、AP242 文件（.stp、.step、.p21）和压缩文件（.stp.gz、.stpZ、.zip）。</li>
+<li>“这不是 STEP 文件（没有 ISO-10303-21 文件头）。”表示文件只是扩展名为 STEP，实际是其他格式。请在 CAD 程序中重新导出为 STEP。</li>
+<li>不支持 STEP-XML（.stpx）文件。请重新导出为 STEP Part 21 格式（.stp、.step）后打开。</li>
+<li>出现“文件没有长度单位”时，无法知道尺寸的单位。请在原 CAD 程序中设置单位后重新导出。</li>
+</ul>
+<p class="sg-more">了解更多： <a href="https://gyutae-kim.github.io/zh-CN/opencad/guides/open-step-stp">免费在线 STEP、STP 查看器：打开文件与测量尺寸</a> · <a href="https://gyutae-kim.github.io/zh-CN/opencad/projects/step-viewer">OpenCAD STEP 查看器的使用方法与支持范围</a></p>
+</section>
+        <p><a href="https://gyutae-kim.github.io/zh-CN/opencad">OpenCAD 工具列表</a> · <a href="https://github.com/GyuTae-Kim/opencad-step">源代码（MIT 许可）</a></p>
+      <p><a href="https://gyutae-kim.github.io/zh-CN/opencad/projects/step-viewer">OpenCAD STEP 查看器的使用方法与支持范围</a> · <a href="https://gyutae-kim.github.io/zh-CN/">开发者作品集</a></p>
+        <p><a href="https://gyutae-kim.github.io/zh-CN/opencad/guides/open-step-stp">免费在线 STEP、STP 查看器：打开文件与测量尺寸</a> · <a href="https://gyutae-kim.github.io/opencad-dwgdxf/zh-CN/">OpenCAD 免费 DWG·DXF CAD</a></p>
+        <!-- 앱 안 도구 쪽(site/pages.mjs). 앱 뿌리 기준 주소라 빌드 번역기가 언어 쪽마다 그 언어 도구 주소(step-stl-converter/en/ · standard-parts/en/ …)로 바꾼다 -->
+        <p>工具： <a href="https://gyutae-kim.github.io/opencad-step/step-stl-converter/zh-CN/">STEP 转 STL</a> · <a href="https://gyutae-kim.github.io/opencad-step/standard-parts/zh-CN/">标准件 CAD</a></p>
+      </main>
+    </div>
+    <noscript>此查看器需要 JavaScript。</noscript>
+  </body>
+</html>

@@ -1,0 +1,2 @@
+import{al as n}from"./index-DHI-Afz_.js";function t(a,r){const i=n(a.scene,r),s=a.faces?.tables[a.faces.tableOf.get(r)??-1];return!i?.closed||!s?null:{positions:i.positions,...i.indices?{indices:i.indices}:{},...i.normals instanceof Float32Array?{normals:i.normals}:{},triStart:s.triStart,kinds:s.kinds,...s.like?{like:s.like}:{},params:s.params,faceNames:a.faces.kinds,...i.matrix?{matrix:Array.from(i.matrix)}:{},...i.origin?{origin:[...i.origin]}:{}}}export{t as s};
+//# sourceMappingURL=moldshape-Cmbs5IYG.js.map
