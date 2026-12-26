@@ -69,7 +69,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/compare.worker.ts', 'const tell = (m: ReviseResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);', true, 'T24 읽은 앞 판의 장면과 견준 답 — 큰 버퍼는 옮김(T2와 같은 문턱), 진행과 오류는 글'],
   ['src/app/moldview.ts', 'w.postMessage({ id, shapes: this.ids.map(', false, 'T25 두께와 구배를 잴 바디(596차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/app/moveview.ts', 'w.postMessage({ id: ++this.seq, ...ask });', false, 'T26 끼움의 축을 찾을 형상(597차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
-  ['src/app/moveview.ts', "w.postMessage({ id, type: 'run', shapes,", false, 'T26 걸리는 데를 찾을 바디들(597차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
+  ['src/app/moveview.ts', "w.postMessage({ id, type, shapes,", false, 'T26 걸리는 데를 찾을 바디들(597차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/app/moveview.ts', "this.worker!.postMessage({ id: ++this.seq, type: 'pose',", false, 'T26 지금 자세와 볼 짝의 번호(597차) — 수 몇 개'],
   ['src/worker/move.worker.ts', 'const say = (m: MoveResponse): void => ctx.postMessage(m);', false, 'T26 걸린 자리들과 진행(597차) — 수와 글'],
   ['src/worker/mold.worker.ts', 'const say = (m: MoldResponse, transfer: Transferable[] = []): void => ctx.postMessage(m, transfer);', true, 'T25 자리와 면의 값, 칠할 칸의 배열(596차) — 칠의 버퍼는 옮김, 진행과 오류는 글'],

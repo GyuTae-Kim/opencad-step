@@ -1,4 +1,4 @@
-/** 공차 쌓기의 도구 단추(599차 — 뷰어 조각 viewerkit.ts): 나무 도구 줄에 단추만 두고, 누르면 묶음(stackview.ts)을 받아 연다. 연 묶음은 하나뿐이고 제품 탭을 다시 그려도 고른 면과 넣은 공차가 그대로다 */
+/** 공차 쌓기의 도구 단추(599차 — 뷰어 조각 viewerkit.ts): 나무 도구 줄에 단추만 두고, 누르면 묶음(stackview.ts)을 받아 연다. 연 묶음은 하나뿐이고 제품 탭을 다시 그려도 고른 면과 넣은 공차가 그대로다. 닫으면 3D의 화살표도 거둔다 */
 import type { StepDoc } from './doc';
 import { h, once } from './dom';
 import type { PanelHost } from './panel';
@@ -17,6 +17,7 @@ export function stackTool(d: StepDoc, panel: PanelHost, tools: HTMLElement): HTM
       const view = (d.stack ??= new m.StackView(d, host, () => {
         d.stack?.el.remove();
         d.stack = undefined;
+        host.drawMarks();
         now?.focus({ preventScroll: true });
       }));
       if (!view.el.isConnected) tools.closest('.prop-group')?.after(view.el);

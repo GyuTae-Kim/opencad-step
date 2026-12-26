@@ -81,6 +81,7 @@ const WIPES: Record<string, [number, string]> = {
   'src/app/recent.ts': [9, 'I8 remove·clear 몸 넷 · I5 넘침(RECENT_MAX — 있던 동작) · I2 판 1 → 2 올림 · 492차 가득 참이면 가장 오래된 최근 문서부터 지워 자리를 냄(MDN 권고)'],
   'src/app/resize.ts': [1, 'S10 손잡이 두 번 누름(기본 크기 — 사용자)'],
   'src/app/inspectstore.ts': [1, 'S11 검사표의 「번호와 잰 값 모두 지우기」를 두 번 누름(사용자 — 598차)'],
+  'src/app/stackkeep.ts': [1, 'S12 기억한 사슬의 「지우기」를 두 번 누름(사용자 — 600차)'],
   'src/app/theme.ts': [1, 'S2 「시스템 설정 따름」 고름(사용자)'],
   [SW]: [2, 'C4 새 판 활성 때 옛 판 캐시 · I10 공유 받기 판 1 → 2 올림'],
 };

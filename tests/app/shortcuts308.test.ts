@@ -85,6 +85,8 @@ const WRITTEN: Record<string, string[]> = {
   'propsview.ts': [PROPS_TIP],
   'resize.ts': ['패널 높이 바꾸기(끌기·위아래 화살표, 두 번 누르면 기본)', '패널 폭 바꾸기(끌기·좌우 화살표, 두 번 누르면 기본)'],
   'snap.ts': [LOCK_HINT, 'X·Y·Z로 축 방향, L로 지금 방향 잠금', 'X·Y·Z로 축 잠금', '화살표로 축 잠금'],
+  // 600차: 키가 아니라 사슬의 화살표(그림)
+  'stackview.ts': ['3D에 화살표 보이기'],
   'toolbar.ts': ['Alt', 'F', 'F7', 'Home', MEASURE_TIP, PICK_TIP, '바닥 격자 (F7)', '전체 보기 (F)'],
   'treeview.ts': ['Control+F Meta+F', 'Ctrl·⌘+F로 이 칸에 옵니다 — 칸에서 한 번 더 누르면 브라우저 찾기(화면 밖 나무 줄은 브라우저 찾기에 걸리지 않습니다)'],
 };

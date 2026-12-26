@@ -46,11 +46,19 @@ const unit = (a: V3): V3 => {
 };
 const WORLD: readonly [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
+/** 면 f의 삼각형들의 꼭짓점(파일의 자리에서, 셋씩) */
+export function corners({ mesh: { positions: P, indices: I, origin: o = [0, 0, 0], matrix: M }, table: t }: Body1, f: number): V3[] {
+  const out: V3[] = [];
+  for (let q = 3 * (t.triStart[f] ?? 0); q < 3 * (t.triStart[f + 1] ?? 0); q++) {
+    const i = 3 * (I ? I[q]! : q);
+    const [x, y, z] = [P[i]! + o[0]!, P[i + 1]! + o[1]!, P[i + 2]! + o[2]!];
+    out.push(M ? [M[0]! * x + M[4]! * y + M[8]! * z + M[12]!, M[1]! * x + M[5]! * y + M[9]! * z + M[13]!, M[2]! * x + M[6]! * y + M[10]! * z + M[14]!] : [x, y, z]);
+  }
+  return out;
+}
 /** 면 f를 읽는다. 평평하지도 둥글지도 않으면 null. E는 범위를 잴 틀 */
 export function readFace({ mesh, table: t, part }: Body1, f: number, names: readonly string[], E: readonly [V3, V3, V3] = WORLD): Spread | null {
-  const { positions: P, indices: I, origin: o, matrix: M } = mesh;
-  const [t0, t1] = [t.triStart[f], t.triStart[f + 1]];
-  if (t0 === undefined || t1 === undefined || t1 <= t0) return null;
+  const { origin: o, matrix: M } = mesh;
   const turn = (x: number, y: number, z: number, w: number): V3 => (M ? [M[0]! * x + M[4]! * y + M[8]! * z + M[12]! * w, M[1]! * x + M[5]! * y + M[9]! * z + M[13]! * w, M[2]! * x + M[6]! * y + M[10]! * z + M[14]! * w] : [x, y, z]);
   const put = (x: number, y: number, z: number): V3 => (o ? turn(x + o[0]!, y + o[1]!, z + o[2]!, 1) : turn(x, y, z, 1));
   const kind = shapeKind(t, f, names);
@@ -59,12 +67,12 @@ export function readFace({ mesh, table: t, part }: Body1, f: number, names: read
   const at = put(p[5]!, p[6]!, p[7]!);
   const round: Seen['round'] = kind === 'cylinder' || kind === 'sphere' ? kind : null;
   if (!round && !['plane', 'polygon', 'triangulated'].includes(kind)) return null;
+  const P = corners({ mesh, table: t, part }, f);
+  if (!P.length) return null;
   const [lo, hi]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   let [n, out, area]: [V3, number, number] = [[0, 0, 0], 0, 0];
-  let first: V3 | null = null;
-  for (let q = t0; q < t1; q++) {
-    const [a, b, c] = [0, 1, 2].map((k) => { const i = 3 * (I ? I[q * 3 + k]! : q * 3 + k); return put(P[i]!, P[i + 1]!, P[i + 2]!); }) as [V3, V3, V3];
-    first ??= a;
+  for (let q = 0; q < P.length; q += 3) {
+    const [a, b, c] = [P[q]!, P[q + 1]!, P[q + 2]!];
     const m = cross(sub(b, a), sub(c, a));
     area += Math.hypot(...m);
     n = [n[0] + m[0], n[1] + m[1], n[2] + m[2]];
@@ -92,7 +100,7 @@ export function readFace({ mesh, table: t, part }: Body1, f: number, names: read
   const own = unit([n[0] * mirror, n[1] * mirror, n[2] * mirror]);
   // 적힌 법선이 있으면 그 배정밀도의 값을, 바깥쪽은 삼각형에서
   const told = kind === 'plane' && Math.abs(dot(axis, own)) > 0.999;
-  return { ...seen, use: { ...base, kind: 'plane', at: told ? at : first!, dir: told ? (dot(axis, own) < 0 ? [-axis[0], -axis[1], -axis[2]] : axis) : own } };
+  return { ...seen, use: { ...base, kind: 'plane', at: told ? at : P[0]!, dir: told ? (dot(axis, own) < 0 ? [-axis[0], -axis[1], -axis[2]] : axis) : own } };
 }
 
 /** 틈의 방향 w에 맞는 면인지 */

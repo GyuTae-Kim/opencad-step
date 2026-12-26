@@ -90,8 +90,9 @@ describe('332차 (A) 자료 자리 표·persist 부름·사전(소스 글)', () 
       localStorage: ['src/app/theme.ts'],
       sessionStorage: [],
       caches: [],
+      // 600차: 이름을 붙여 기억한 공차의 사슬 — 사용자가 줄마다 「지우기」로 지운다
       // 598차: 검사표(부품마다 하나)와 일반 공차의 표 — 사용자가 「번호와 잰 값 모두 지우기」로 지운다
-      item: ['src/app/display.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/resize.ts', 'src/app/theme.ts'],
+      item: ['src/app/display.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts'],
     });
   });
 

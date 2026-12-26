@@ -499,6 +499,16 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'I6',
+    what: '공차 쌓기(600차): 그림이나 표를 만들지 못한 까닭',
+    times: [['error', 8000]],
+    action: null,
+    elsewhere: '고른 면과 공차는 묶음에 그대로 남아 다시 누를 수 있다',
+    verdict: '나',
+    sites: { ['src/app/stackview.ts host.toast']: 1 },
+    proof: [['src/app/stackview.ts', /host\.toast\?\.\(\[`공차 쌓기를 저장하지 못했습니다: /]],
+  },
+  {
     id: 'K1',
     // 491차: 잃은 뒤 10초 안에 되찾지 못하면 할 일 안내(info · data-keep — 되찾거나 풀면 닫음, stuckcontext491)를 더해 자리 1 → 2
     what: '그래픽 문맥 잃음·끝내 못 되찾을 때 할 일 안내(data-keep — 되찾으면 닫음)',

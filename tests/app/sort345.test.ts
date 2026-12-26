@@ -112,8 +112,12 @@ const SORT_LINES: Record<string, number> = {
   'src/app/moldview.ts': 2,
   // 598차: 검사표 — 검사 번호의 차례(나눈 번호 5.1 · 5.2까지)와 일반 공차의 구간, 번호가 먼저 가리킬 둥근 면. 두께와 구배의 PDF는 화면의 줄과 같은 차례(얇은 것 · 두꺼운 것 · 넓이가 큰 것부터)
   'src/app/inspect.ts': 5,
-  // 599차: 공차 쌓기 — 틈을 크게 흔드는 치수부터
+  // 599차: 공차 쌓기 — 틈을 크게 흔드는 치수부터(600차: 화면과 저장하는 표가 함께 쓰는 자리로). 기억한 사슬은 최근 것부터, 같은 이름의 검사표는 이 파일의 것 · 나중 것부터, 그림의 번호는 틈의 방향으로 놓인 차례, 자를 자리의 후보(내부 — 수)
+  'src/app/stacksay.ts': 1,
+  'src/app/stackkeep.ts': 1,
   'src/app/stackview.ts': 1,
+  'src/app/stackpaper.ts': 1,
+  'src/app/stackpic.ts': 1,
   'src/app/inspectfind.ts': 1,
   'src/app/moldpaper.ts': 3,
   // 597차: 걸리는 부품의 줄은 먼저 걸리는 것부터(수). 안에서는 나무를 나누는 차례, 먼저 닿을 수 있는 삼각형과 짝부터

@@ -60,7 +60,7 @@ beforeAll(() => {
     { name: 'Cone', solid: (w) => revolve(w, pts([0, 30], [5, 30], [0, 40])) },
   ] });
   d = readText(text1);
-  host = { fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), showFaces: (m: Map<string, number[]>, label: string) => void seen.push(`${label} ${[...m.values()].flat().length}`), say: () => {} } as unknown as StackHost;
+  host = { fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), showFaces: (m: Map<string, number[]>, label: string) => void seen.push(`${label} ${[...m.values()].flat().length}`), say: () => {}, drawMarks: () => {} } as unknown as StackHost;
   panel = document.body.appendChild(document.createElement('div'));
 });
 
@@ -101,7 +101,7 @@ it('599차: 고른 면이 치수의 사슬이 되고, 파일의 공차와 넣은
   type('치수 1 → 2 공차', '0/-0,1');
   type('치수 5 → 6 공차', '±0.1');
   type('요구하는 틈 최소', '0.4');
-  [...group().querySelectorAll<HTMLInputElement>('input[type=checkbox]')].at(-1)!.click();
+  [...group().querySelectorAll('label.check')].find((l) => text(l) === '제곱합으로 셈한 범위도 보기')!.querySelector('input')!.click();
   type('치수 5 → 6 잰 값', '49,95');
   expect([says(), lines('틈을 크게 흔드는 차례')]).toEqual([
     ['공칭 0.5 mm', '가장 나쁠 때 0.35 mm ~ 0.75 mm · 가장 작을 때 요구보다 0.05 mm 작습니다', '제곱합 0.42753 mm ~ 0.67247 mm · 요구하는 틈을 지킵니다', '잰 값으로 0.4 mm ~ 0.6 mm · 요구하는 틈을 지킵니다'],

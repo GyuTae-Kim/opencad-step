@@ -198,6 +198,16 @@ const ROWS: Row[] = [
     sites: { lose: { 'src/app/inspectview.ts': 1 } },
     proof: [['src/app/inspectview.ts', /b\.addEventListener\('blur', \(\) => \{\s*delete b\.dataset\.sure;\s*b\.textContent = text;\s*\}\);/]],
   },
+  {
+    id: 'B7',
+    at: 'stackview.ts 기억한 사슬의 「지우기」(600차)',
+    keys: '단추 blur',
+    what: '「정말 지우기」로 바뀐 글을 처음 글로 — 초점을 가져오지 않음',
+    exit: '—',
+    verdict: 'pass',
+    sites: { lose: { 'src/app/stackview.ts': 1 } },
+    proof: [['src/app/stackview.ts', /drop\.addEventListener\('blur', \(\) => \{\s*delete drop\.dataset\.sure;\s*drop\.textContent = '지우기';\s*\}\);/]],
+  },
   // 모달·inert
   {
     id: 'M1',

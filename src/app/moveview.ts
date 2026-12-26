@@ -10,7 +10,7 @@ import type { Scene3d } from 'opencad-viewer3d/types';
 import { fieldNum, sceneMm } from './display';
 import { meshById, type ProductNode, selectionItemIds, type StepDoc } from './doc';
 import { h, nextFrame, once } from './dom';
-import { type FindHost, hintLine, limitField } from './findgroup';
+import { type FindHost, hintLine, lasting, limitField } from './findgroup';
 import type { Fit, FitResponse } from './fits';
 import { fitAsk } from './fittable';
 import { fmtCount } from './format';
@@ -73,6 +73,9 @@ export class MoveView {
   private seq = 0;
   private asking = 0;
   private answer: MotionAnswer | null = null;
+  /** 걸리는 데를 보이는 동안 틈을 찾고 있는지와, 그 진행을 적는 칸 */
+  private seeking = false;
+  private readonly rate = h('span', { class: 'num' });
   /** 셈에 보낸 바디들(앞의 것이 움직이는 것)과, 닫힌 입체가 아니라 보내지 못한 수 */
   private sent: string[] = [];
   private moving = 0;
@@ -330,17 +333,18 @@ export class MoveView {
     if (!b.length) return this.tell('가만히 있을 부품이 보이지 않습니다. 다른 부품을 보이게 한 뒤 다시 찾으십시오.', false);
     this.sent = [...a, ...b];
     this.moving = a.length;
+    this.seeking = false;
+    this.rate.replaceChildren();
+    this.out.replaceChildren(h('p', { class: 'hint', role: 'status' }, h('span', {}, '걸리는 데를 찾는 중…'), ' ', this.rate), h('div', { class: 'tree-tools' }, this.stopper()));
+    this.boot('run', axis);
+  }
+  /** 워커를 띄워 보낸 바디들을 맡긴다. hold면 셈하지 않고 자세마다 겹친 짝만 답한다(틈을 찾다 멈춘 뒤) */
+  private boot(type: 'run' | 'hold', axis: Axis): void {
+    const { d } = this;
     const unit = sceneMm(d.scene.units);
     const k = this.kind === 'turn' ? RAD : 1;
     const id = ++this.seq;
-    const now = h('span', {});
-    const stop = h('button', { type: 'button', class: 'btn small' }, '멈추기');
-    stop.addEventListener('click', once(() => {
-      this.worker?.terminate();
-      this.worker = null;
-      this.tell('찾기를 멈췄습니다. 부품은 그대로 움직여 볼 수 있습니다.', false);
-    }));
-    this.out.replaceChildren(h('p', { class: 'hint', role: 'status' }, h('span', {}, '걸리는 데를 찾는 중…'), ' ', now), h('div', { class: 'tree-tools' }, stop));
+    const t0 = performance.now();
     const lost = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
     try {
       const w = new Worker(new URL('../worker/move.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-move' });
@@ -354,8 +358,12 @@ export class MoveView {
       w.onmessage = (ev: MessageEvent<MoveResponse>) => {
         const m = ev.data;
         if (this.worker !== w) return;
-        if (m.type === 'progress') now.textContent = `${Math.min(99, Math.floor((m.done / Math.max(1, m.total)) * 100))}%`;
-        else if (m.type === 'moved') this.done(m.answer);
+        if (m.type === 'progress') {
+          const part = m.done / Math.max(1, m.total);
+          const spent = performance.now() - t0;
+          // 처음 몇 초로는 어림할 수 없다
+          this.rate.replaceChildren(`${Math.min(99, Math.floor(part * 100))}%`, ...(spent > 3000 && part > 0.05 ? [' · ', h('span', {}, '남은 시간'), ' ', h('span', {}, lasting((spent * (1 - part)) / part / 1000))] : []));
+        } else if (m.type === 'moved') this.done(m.answer, !!m.seeking);
         else if (m.type === 'pose') this.overlap(m.pairs);
         else fail(m.message ? failReason(m.message) : lost);
       };
@@ -365,16 +373,35 @@ export class MoveView {
       };
       w.onmessageerror = () => fail(lost);
       const shapes = this.sent.map((x): MotionShape => ({ ...shapeOf(d, x)!, closed: true }));
-      w.postMessage({ id, type: 'run', shapes, moving: this.moving, mm: Number.isFinite(unit) ? unit : 1, motion: { kind: this.kind, o: axis.o, a: axis.a }, from: this.lo * k, to: this.hi * k } satisfies MoveRequest);
+      w.postMessage({ id, type, shapes, moving: this.moving, mm: Number.isFinite(unit) ? unit : 1, motion: { kind: this.kind, o: axis.o, a: axis.a }, from: this.lo * k, to: this.hi * k } satisfies MoveRequest);
     } catch (e) {
       this.tell(failReason(errorText(e)));
     }
   }
-  private done(answer: MotionAnswer): void {
+  /** 셈을 멈추는 단추. 걸리는 데를 이미 보였으면 그것은 남긴다 */
+  private stopper(): HTMLElement {
+    const stop = h('button', { type: 'button', class: 'btn small' }, '멈추기');
+    stop.addEventListener('click', once(() => {
+      this.worker?.terminate();
+      this.worker = null;
+      if (!this.seeking) return this.tell('찾기를 멈췄습니다. 부품은 그대로 움직여 볼 수 있습니다.', false);
+      this.seeking = false;
+      this.asking = 0;
+      this.result(false);
+      // 줄을 눌러 그 자세로 가면 겹친 부품을 칠해야 한다
+      this.boot('hold', this.axis!);
+      this.settle();
+    }));
+    return stop;
+  }
+  private done(answer: MotionAnswer, seeking = false): void {
+    // 걸리는 데를 이미 읽어 주었으면 틈이 온 것은 다시 읽지 않는다
+    const told = this.seeking;
+    this.seeking = seeking;
     const k = this.kind === 'turn' ? RAD : 1;
     const each = (s: MotionAnswer['up'], sign: number): MotionAnswer['up'] => s && { hits: s.hits.map((x) => ({ ...x, s: (sign * x.s) / k })), near: s.near && { ...s.near, s: (sign * s.near.s) / k } };
     this.answer = { ...answer, up: each(answer.up, 1), down: each(answer.down, -1) };
-    this.result(true);
+    this.result(!told);
     this.settle();
   }
 
@@ -671,6 +698,7 @@ export class MoveView {
         ], false, () => this.goGap(g))));
       }
     }
+    if (this.seeking) kids.push(h('p', { class: 'hint' }, h('span', {}, '가장 가까워지는 틈을 찾는 중…'), ' ', this.rate), h('div', { class: 'tree-tools' }, this.stopper()));
     if (fresh) this.host.say?.(said.join(' · '));
     if (held.length) kids.push(hintLine(h('span', {}, `처음부터 겹쳐 있던 짝 ${fmtCount(held.length)}개는 새로 닿는 데만 봅니다.`), ' ', h('span', {}, held.slice(0, 5).map(([a, b]) => pair(a, b)).join(' · ')), ...(held.length > 5 ? [' …'] : [])));
     kids.push(...this.together([...held, ...touch]));

@@ -129,7 +129,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/fastview.ts': [{ role: 2 }, 'L21 체결 부품 표(593차): 살펴볼 볼트의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/moldview.ts': [{ role: 3 }, 'L22 두께와 구배(596차): 재는 중(role=status), 재지 못한 까닭(role=alert — 오류일 때만, 멈춤과 고르라는 말은 status)과 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/moveview.ts': [{ role: 3 }, 'L23 움직여 보기(597차): 찾는 중(role=status), 찾지 못한 까닭(role=alert — 오류일 때만, 멈춤과 고르라는 말은 status)과 받지 않은 범위의 까닭(role=alert — 오류일 때만)'],
-  'src/app/stackview.ts': [{ role: 2 }, 'L25 공차 쌓기(599차): 사슬이 되지 않는 까닭(role=status — 면을 더한 뒤), 받지 않은 공차 · 잰 값 · 요구와 더하지 못한 면의 까닭(role=alert — 오류일 때만). 값을 바꾼 뒤의 새 범위는 앱의 알리는 칸(say)이 말한다'],
+  'src/app/stackview.ts': [{ role: 3 }, 'L25 공차 쌓기(599차): 사슬이 되지 않는 까닭(role=status — 면을 더한 뒤), 사슬을 기억하거나 열거나 검사표의 값을 넣은 뒤의 말(role=status — 600차), 받지 않은 공차 · 잰 값 · 요구와 더하지 못한 면의 까닭(role=alert — 오류일 때만). 값을 바꾼 뒤의 새 범위는 앱의 알리는 칸(say)이 말한다'],
   'src/app/inspectview.ts': [{ role: 6 }, 'L24 검사표(598차): 여는 중과 판정마다의 수 · 이어 쓴 번호와 들인 값의 말(role=status — 사용자가 열거나 값을 적은 뒤), 열지 못한 까닭과 받지 않은 공차 · 이름 · 일반 공차의 까닭(role=alert — 오류일 때만)'],
   'src/app/quoteview.ts': [{ role: 3 }, 'L20 가공 견적(592차): 켠 부품의 수와 무게 · 금액의 합(role=status — 사용자가 켜고 끄거나 값을 바꿀 때), 찾지 못한 까닭과 받지 않은 값의 까닭(role=alert — 오류일 때만). 나아간 만큼은 진행 막대'],
   'src/app/revisefield.ts': [{ role: 3 }, 'L21 앞 판의 칸(595차): 읽는 단계와 견준 결과(role=status — 사용자가 고른 뒤), 읽지 못한 까닭(role=alert — 오류일 때만). 나아간 만큼은 진행 막대'],
@@ -213,7 +213,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/stepview.ts', true],
       ],
       // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8. 566차 앞 판과 견주지 못함(탭을 보지 않을 때). 570차 차이 보고서를 만들지 못함
-      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/explodetool.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', PANEL],
+      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/explodetool.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', PANEL, 'src/app/stackview.ts'],
       notFailure: [],
       showError: true,
     });
