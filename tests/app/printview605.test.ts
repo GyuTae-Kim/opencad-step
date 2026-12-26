@@ -147,6 +147,9 @@ describe('605차 3D 프린트 표의 묶음', () => {
     expect([sheets.map((s) => [s.name, s.rows.length]), sheets[0]!.rows[1]!.slice(3, 8)]).toEqual([[['놓는 쪽', 7], ['찾은 자리', 3]], ['1', '+Y', '3000', '0', '0']]);
     const words = readPdf(String((await save('3D 프린트 표 PDF로 저장')).text)).pages.flatMap((p) => p.marks.filter(isText).map((t) => t.text));
     expect(['31.5', '158', '60,000', '1.5'].map((x) => words.includes(x))).toEqual([true, true, true, true]);
+    // 한 판의 수를 되짚을 수 있게 부품 사이도 적는다(605차 검토). 시험 환경에는 캔버스가 없어 한글은 유니코드 번호로 적힌다
+    const code = [...'부품사이'].map((c) => `<${c.codePointAt(0)!.toString(16).toUpperCase()}>`).join('');
+    expect(words.join('').replace(/ /g, '')).toContain(`${code}5mm`);
     ways()[0]!.querySelector('button')!.click();
     const stl = await save('이 자세로 STL 저장');
     const dv = new DataView((await bytes(stl.text as Blob)).buffer);

@@ -79,7 +79,7 @@ function askedOf(d: StepDoc, t: PrintTable, st: PrintMore, f: Fmt, tr: Say): str
   const { asked: a } = t;
   return [
     `${tr('받침 없이 되는 각')} ${f.num(a.angle, 1)}°`, `${tr('층의 두께')} ${f.len(k.layer)}`, ...(a.span === null ? [] : [`${tr('건널 수 있는 다리')} ${len(a.span)}`]), ...(a.thin === null ? [] : [`${tr('가장 얇은 벽')} ${len(a.thin)}`]),
-    ...(a.gap === null ? [] : [`${tr('가장 좁은 틈')} ${len(a.gap)}`]), ...(a.hole === null ? [] : [`${tr('가장 작은 구멍')} ${len(a.hole)}`]), ...(k.w === null || k.d === null ? [] : [`${tr('출력판')} ${[k.w, k.d, ...(k.h === null ? [] : [k.h])].map((v) => f.lenNum(v)).join(' × ')}${f.unit ? ` ${f.unit}` : ''}`]),
+    ...(a.gap === null ? [] : [`${tr('가장 좁은 틈')} ${len(a.gap)}`]), ...(a.hole === null ? [] : [`${tr('가장 작은 구멍')} ${len(a.hole)}`]), ...(k.w === null || k.d === null ? [] : [`${tr('출력판')} ${[k.w, k.d, ...(k.h === null ? [] : [k.h])].map((v) => f.lenNum(v)).join(' × ')}${f.unit ? ` ${f.unit}` : ''}`]), ...(k.w === null || k.d === null || !k.gap ? [] : [`${tr('부품 사이')} ${len(k.gap)}`]),
     `${tr('앞세운 것')}: ${tr(AIM[st.aim])}`,
   ];
 }
