@@ -2304,6 +2304,7 @@ export class StepApp {
     this.ent!.putVisibility(v, d.vis, d.scene, ids);
     // 567차: 견주기가 부품에 덧그린 면도 함께
     d.compare?.follows();
+    d.mold?.follows();
     this.syncMarks(true);
   }
 
@@ -2524,7 +2525,7 @@ export class StepApp {
       ...(ui ? { moves: ui.moves(d, this.explodeMode, d.explode, this.explodeAxis, this.explodeView, d.tweaks) } : {}),
       fixed: d.vis.pmiIds,
     };
-    (this.lookSync ??= new this.ent!.LookSync()).apply(v, d.compare?.looks(inp) ?? inp);
+    (this.lookSync ??= new this.ent!.LookSync()).apply(v, [d.compare, d.mold].reduce((x, y) => y?.looks(x) ?? x, inp));
     this.syncPickThrough();
   }
 

@@ -508,11 +508,11 @@ const ROWS: Row[] = [
   {
     id: 'K18',
     at: 'panelview.ts pairKeys(548차 — 557차 구멍 표도)',
-    keys: '↑·↓·Home·End(간섭 쌍 목록 · 구멍 표)',
+    keys: '↑·↓·Home·End(간섭 쌍 목록 · 구멍 표 · 끼움 표 · 두께와 구배)',
     what: '앞뒤·처음·끝 쌍 단추로 초점만 — 그 밖의 키와 조합 글쇠는 넘김. 쌍마다 Tab 멈춤은 그대로',
     exit: 'Tab 그대로',
     verdict: 'pass',
-    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/findgroup.ts': 1, 'src/app/panelview.ts': 1 } },
+    sites: { key: { 'src/app/holesview.ts': 1, 'src/app/findgroup.ts': 1, 'src/app/moldview.ts': 1, 'src/app/panelview.ts': 1 } },
     proof: [['src/app/panelview.ts', /if \(i < 0 \|\| to === undefined\) return;\s*e\.preventDefault\(\);\s*all\[to\]\?\.focus\(\);/]],
   },
 ];

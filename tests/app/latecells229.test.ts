@@ -1459,6 +1459,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'quote.ts': 1,
       // 592차: 가공 견적 CSV의 값(같은 뜻)
       // 595차 +1: 견적 CSV의 증감 칸(기계가 읽는 수)
+      // 596차: 두께와 구배의 CSV — 길이 · 넓이는 유효 숫자 일곱, 각은 넷째 자리(기계, 점 소수) · 면의 테두리를 찾는 좌표 열쇠
+      'moldpaper.ts': 3,
+      'moldview.ts': 1,
       'quotepaper.ts': 3,
       // 590차: 그 셈을 flatjob.ts로 나눴다
       'flatjob.ts': 3,

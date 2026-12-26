@@ -86,6 +86,9 @@ const WAITS: Record<string, number> = {
   // 590차: 부품 도면 한 벌의 조각을 받기(C18)와 두 워커의 듣개 넷 · 요청 둘(W13), 다 그린 뒤(W13)
   // 592차: 가공 견적의 조각을 받기(C19)
   'src/app/projectmenu.ts': 4,
+  // 596차: 두께와 구배 — 묶음의 조각을 받은 뒤(C20), 워커의 듣개 셋과 요청 · 저장 조각을 받은 뒤(W17)
+  'src/app/moldtool.ts': 1,
+  'src/app/moldview.ts': 5,
   // 592차: 가공 견적의 워커 듣개 셋과 요청(W15)
   'src/app/quoteview.ts': 4,
   'src/app/drawset.ts': 1,
@@ -180,6 +183,8 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C17', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) m\.openStepSave\(app, d\);/]]],
   ['C18', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openSet\(app, d\);/]]],
   ['C19', ['살아 있음'], [['src/app/projectmenu.ts', /if \(m && d && app\.doc === d\) await m\.openQuote\(app, d\);/]]],
+  ['C20', ['살아 있음'], [['src/app/moldtool.ts', /if \(!m \|\| d\.mold \|\| !tools\.isConnected\) return;/]]],
+  ['W17', ['차례', '살아 있음'], [['src/app/moldview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/moldview.ts', /if \(m && d\.mold === this\) void host\.saveDxf/]]],
   ['W15', ['살아 있음'], [['src/app/quoteview.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/quoteview.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W16', ['차례', '살아 있음'], [['src/app/revise.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/revise.ts', /if \(off\) return null;/], ['src/app/revisefield.ts', /if \(cancel !== mine\) return;/]]],
   ['W14', ['살아 있음'], [['src/app/findgroup.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/findgroup.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/findgroup.ts', /\(\) => drawn\?\.d === d\)/], ['src/app/fitsview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/fastview.ts', /if \(m && open\(\)\) void host\.saveDxf/]]],

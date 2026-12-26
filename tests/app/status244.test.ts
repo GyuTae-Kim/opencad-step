@@ -438,6 +438,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N28',
+    what: '두께와 구배(596차) — 재는 동안은 상태 줄(role=status), 끝나면 벗어난 자리의 수를 say로, 재지 못한 까닭과 받지 않은 한계는 role=alert. 줄과 칸은 다시 그린다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/moldview.ts children']: 5, ['src/app/moldview.ts role']: 3, ['src/app/moldview.ts say']: 2, ['src/app/moldview.ts text']: 1 },
+    proof: [
+      ['src/app/moldview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, h\('span', \{\}, '재는 중…'\)/],
+      ['src/app/moldview.ts', /role: bad \? 'alert' : 'status'/],
+      ['src/app/moldview.ts', /if \(fresh\) this\.host\.say\?\.\(say\);/],
+    ],
+  },
+  {
     id: 'N27',
     what: '앞 판의 칸(595차 — 부품 도면 · 견적의 상자) — 읽는 단계와 견준 결과는 상태 글(role=status), 읽지 못한 까닭은 role=alert, 나아간 만큼은 진행 막대(progress)가 읽힌다',
     kind: '안내',

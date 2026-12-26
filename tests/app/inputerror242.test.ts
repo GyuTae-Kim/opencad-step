@@ -44,6 +44,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
   ['src/app/fitsview.ts input[checkbox]', 'none', '한계를 벗어난 것만 보기(켬·끔, 591차)'],
+  ['src/app/moldview.ts select.dlg-select[select]', 'none', '두께와 구배의 재는 것 · 재는 법 · 빼는 방향(정한 것 가운데 고르기, 596차). 한계 칸은 findgroup.ts의 것'],
   ['src/app/quoteview.ts input.dlg-input[number]', 'error', '가공 견적의 값 다섯과 여유 — 음수와 읽지 못한 글은 까닭 글(role=alert)로 알리고 앞의 값을 그대로 씀, 비우면 값 없음(592차)'],
   ['src/app/quoteview.ts input[checkbox]', 'none', '견적에 넣을 부품(켬·끔, 592차)'],
   ['src/app/drawset.ts input[checkbox]', 'none', '부품 도면 한 벌에 넣을 부품(켬·끔, 590차)'],

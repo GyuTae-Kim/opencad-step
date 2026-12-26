@@ -307,6 +307,7 @@ const CONTENT: Record<string, [kind: '꾸밈' | '뜻' | 'site-kit', why: string]
   '.doc-name:not(:empty)::before': ['꾸밈', '「— 」 이음표 — 제목 막대 앱 이름과 문서 이름 사이(뒤 글이 문서 이름)'],
   '.toolbar .btn.has-menu::after': ['꾸밈', '아래 삼각(빈 글) — 메뉴가 있음은 aria-haspopup="menu"'],
   '.panel-resizer::after': ['꾸밈', '손잡이 막대(빈 글) — 손잡이는 role=separator와 이름'],
+  '.mold-key::before': ['꾸밈', '두께와 구배(596차)의 색 견본(빈 글) — 뜻은 바로 뒤 글이 말한다'],
   '.tree-row.match .tree-name::before': ['뜻', `맞은 줄 점(빈 글) — 줄 이름 끝 숨긴 칸 「${MATCH}」(323차)`],
   '.tree-row.match .tree-name-gen::before': ['뜻', `맞은 줄 점(빈 글) — 줄 이름 끝 숨긴 칸 「${MATCH}」(323차)`],
   '.status-doc > span + span::before': ['꾸밈', '「·」 상태 칸 사이 가운뎃점'],

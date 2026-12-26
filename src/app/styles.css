@@ -1926,6 +1926,42 @@ table.grid td.mono {
 .fit-why {
   color: var(--danger);
 }
+/* 596차: 두께와 구배 — 3D의 칠과 같은 색의 견본과 그 뜻 */
+/* 고르는 칸의 글이 잘리지 않게 두 칸씩 */
+.mold .fit-limits {
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+}
+.mold-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.mold-key::before {
+  flex: none;
+  border: 7px solid var(--mold);
+  border-radius: 3px;
+  content: '';
+}
+.mold-key.thin {
+  --mold: rgb(219 31 31);
+}
+.mold-key.thick {
+  --mold: rgb(31 92 219);
+}
+.mold-key.up {
+  --mold: rgb(76 168 107);
+}
+.mold-key.down {
+  --mold: rgb(92 143 219);
+}
+.mold-key.lack {
+  --mold: rgb(242 173 31);
+}
+.mold-key.hook {
+  --mold: rgb(209 31 41);
+}
 
 /* 제품 나무 이름 거르기·줄 수 제한 */
 .tree-search {
