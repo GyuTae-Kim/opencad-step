@@ -730,7 +730,8 @@ export class Geometry {
         if (!o) return null;
         const d = ax.args[2] instanceof StepRef ? this.direction(refId(ax.args[2])) : ([0, 0, 1] as V3);
         if (!d || len(d) === 0) return null;
-        return new RevolutionSurface(c, o, normalize(d), curveSize(c) * 1e-6 + 1e-12);
+        // 599차: 끝없는 선의 길이는 VECTOR에 적은 크기일 뿐이라 허용오차가 되지 못한다 — 크기 198인 선을 돌린 반지름 0.00039(인치 파일의 지름 0.02 mm 핀)를 축 위의 선으로 보아 옆면이 빠졌다
+        return new RevolutionSurface(c, o, normalize(d), (c instanceof LineCurve ? Math.min(curveSize(c), 2) : curveSize(c)) * 1e-6 + 1e-12);
       }
       case 'SURFACE_OF_LINEAR_EXTRUSION': {
         const c = this.curve(refId(a[1]), true);

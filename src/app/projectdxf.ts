@@ -882,13 +882,15 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
       axis: x.half ? null : [flat(x.a), flat(x.b)],
       base: [view2.box[0], view2.box[1]],
     };
-    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec, ...(seat ? { broad: seat.wide } : {}) }, seat?.wide);
+    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec, ...(seat ? { broad: seat.wide } : {}) }, seat?.wide, shy(base + k));
   };
+  /** 단면도 i의 원이 비킬 이웃 그림의 글자(자르는 선의 이름 · 꼬리표)들. 단면도의 제목은 원이 지나면 제목을 옮긴다(liftTitle) */
+  const shy = (i: number): number[][] => names.flatMap((w) => (d.heads.some((h) => h === w) ? [] : [wordBox({ ...w, ...(seat ? { wide: seat.wide(w.text) } : {}) }).flat().map((v, q) => v - at[i]![q % 2]!)]));
   let [col, down, wide] = [hi[0], hi[1], 0];
   /** 단면도에서 상세 그림 하나로 옮길 데를 원으로 두르고 글자를 적는다 */
   const mark = (got: Closeup, i: number, ground: Ground): void => {
     const o: P2 = [got.c[0] + at[i]![0], got.c[1] + at[i]![1]];
-    for (const s of ringSegs(o, got.r, [...words, ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.filter((x) => !x.zoom).map((x) => textBox(x, paper)), ...names.map((w) => wordBox(w).flat())], paper)) loops.push({ segs: [s], hole: false, layer: CUTTING, bold: 25 });
+    for (const s of ringSegs(o, got.r, [...words, ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.filter((x) => !x.zoom).map((x) => textBox(x, paper)), ...names.map((w) => wordBox({ ...w, ...(seat ? { wide: w.wide ?? seat.wide(w.text) } : {}) }).flat())], paper)) loops.push({ segs: [s], hole: false, layer: CUTTING, bold: 25 });
     ringOn(ground, o, got.r);
     names.push(ringName(o, got.r, got.name, ground, boxes[i]!));
   };

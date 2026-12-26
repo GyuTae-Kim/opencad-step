@@ -1979,6 +1979,10 @@ table.grid td.mono {
   padding: 4px 0;
   cursor: pointer;
 }
+/* 599차: 공차 쌓기(stackview.ts) — 목록 바로 밑의 단추 줄 */
+.stk .tree-tools {
+  margin-top: 6px;
+}
 /* 597차: 움직여 보기(moveview.ts) — 막대 한 줄 아래에 값 칸과 두 단추 */
 .move-bar {
   display: flex;

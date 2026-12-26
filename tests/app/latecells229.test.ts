@@ -1465,6 +1465,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'inspect.ts': 3,
       'inspectfind.ts': 5,
       'inspectview.ts': 1,
+      // 599차: 공차 쌓기 — 형상에서 잰 길이와 제곱합을 십진수로 바꾸는 자리와 같은 치수를 가리는 글(화면 글은 십진수 그대로)
+      'stack.ts': 4,
+      'stackview.ts': 1,
       'xlsx.ts': 1,
       'moldview.ts': 1,
       'quotepaper.ts': 3,

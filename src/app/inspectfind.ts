@@ -15,9 +15,9 @@ import { semanticLabel } from './pmiview';
 
 type Mesh = StepDoc['scene']['meshes'][number];
 type Units = StepDoc['scene']['units'];
-const UNIT: Readonly<Partial<Record<Units, string>>> = { mm: 'mm', inch: 'in', m: 'm' };
+export const UNIT: Readonly<Partial<Record<Units, string>>> = { mm: 'mm', inch: 'in', m: 'm' };
 /** 형상에서 읽은 길이의 소수 자리(파일 좌표의 끝자리를 뺀다) */
-const PLACES: Readonly<Partial<Record<Units, number>>> = { mm: 4, inch: 5, m: 7 };
+export const PLACES: Readonly<Partial<Record<Units, number>>> = { mm: 4, inch: 5, m: 7 };
 const minus = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const long = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
@@ -158,7 +158,7 @@ function signOf(x: StepPmiSemantic): string {
   return s && /spher/.test(n) ? `S${s}` : s;
 }
 /** 파일의 공차. 값의 종류로만 적힌 한쪽 한계(maximum · minimum)와 이론 · 참고 치수까지 */
-function tolOf({ kind, spec: s }: StepPmiSemantic): Tol | null {
+export function tolOf({ kind, spec: s }: Pick<StepPmiSemantic, 'kind' | 'spec'>): Tol | null {
   if (!s) return null;
   if (kind === 'tolerance') return s.nominal ? { max: s.nominal } : null;
   const note = (s.note ?? '').toLowerCase();
