@@ -7,6 +7,12 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 import { installLocalization } from '../src/app/i18n';
 import { catalogs, currentLanguage, languageUrl, languages, translate } from '../site/i18n.mjs';
 
+// 사전의 글마다 expect를 부르면 그것이 시험 시간의 대부분이다: 어긋난 것만 말하고, 멈추지 않아 걸린 글이 한꺼번에 보인다
+const must = (value: string, re: RegExp, why: string): void => void (re.test(value) || expect.soft(value, why).toMatch(re));
+const never = (value: string, re: RegExp, why: string): void => void (!re.test(value) || expect.soft(value, why).not.toMatch(re));
+const contains = (value: string, part: string, why: string): void => void (value.includes(part) || expect.soft(value, why).toContain(part));
+const same = (a: unknown, b: unknown, why: string): void => void (Object.is(a, b) || expect.soft(a, why).toBe(b));
+
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); vi.unstubAllGlobals(); });
 describe('language URLs and UI presentation', () => {
@@ -57,19 +63,19 @@ describe('language URLs and UI presentation', () => {
   it('has no machine-translation leftovers: stray extra lines or wrong-sense words', () => {
     for (const {code} of languages.filter(item => item.code !== 'ko'))
       for (const [key, value] of Object.entries(catalogs[code])) {
-        expect(value.split('\n').length, `${code}: ${key}`).toBe(key.split('\n').length);
+        same(value.split('\n').length, key.split('\n').length, `${code}: ${key}`);
         // 해석기(parser)를 통역사로, 그릴(draw)을 석쇠로, 자리(placement)를 맞춤으로 옮긴 말
-        expect(value, `${code}: ${key}`).not.toMatch(/译员|Dolmetsch|Grill|grill|グリル|烤架|Justification/);
+        never(value, /译员|Dolmetsch|Grill|grill|グリル|烤架|Justification/, `${code}: ${key}`);
         // 재다(measure)를 재고(stock)로, 나무(tree)를 목재로, 머리(header)를 머리(head)로 옮긴 말
-        expect(value, `${code}: ${key}`).not.toMatch(/ストック|製品木|頭の情報/);
+        never(value, /ストック|製品木|頭の情報/, `${code}: ${key}`);
         // 34차: 면(face)을 솜·얼굴로, 고른(selected)을 고른(even)으로, 단면(section)을 한 면(single-sided)으로, 머리(header)를 머리(head)로,
         // 평면도(flatness)를 평면도(plan view)로, 흔들림(runout)을 떨림으로, 데이텀(datum)을 날짜로, 나무(tree)를 나무(trees)로, "다룹니다"를 1인칭으로 옮긴 말
         // 규격 부품 CAD 쪽: 볼트 머리(머리 지름·머리 높이·육각 머리 — 나사 부품의 head)는 업계 용어 그대로(head·頭部·头部). 머리(header)를 head로 옮긴 말은 그 밖 열쇠에서 그대로 막는다
         const screwHead = /볼트|머리 지름|머리 높이|원통 머리|육각 머리|머리 밑/.test(key);
-        expect(value, `${code}: ${key}`).not.toMatch(screwHead ? /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/ : /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|頭部|头部|\bhead\b|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/);
+        never(value, screwHead ? /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/ : /綿|面部|Gesicht|偶数|相等 PMI|Single-sided|Einseitig|頭がありません|頭部|头部|\bhead\b|Plan view|平面视图|平面図|Jitter|Wackeln|摆动|符文|树木|\bI work\b|Ich arbeite/, `${code}: ${key}`);
         // 독일어 Datum은 날짜다(데이텀은 Bezug), Draufsicht(위에서 본 모습)는 윗면 보기에만, Abschnitt(토막)는 구간에만(단면은 Schnitt)
         // 585차: 조립 차례 PDF의 표제란(날짜 칸)만은 정말 날짜다
-        if (code === 'de' && !key.startsWith('쪽 | 날짜 | ')) expect(value, `${code}: ${key}`).not.toMatch(/\bDatum\b/);
+        if (code === 'de' && !key.startsWith('쪽 | 날짜 | ')) never(value, /\bDatum\b/, `${code}: ${key}`);
         if (code === 'de' && /Draufsicht/.test(value)) expect(key, value).toBe('윗면 보기');
         if (code === 'de' && /Abschnitt/.test(value)) expect(key, value).toMatch(/구간/);
       }
@@ -187,14 +193,14 @@ describe('language URLs and UI presentation', () => {
         for (const [key, value] of Object.entries(catalogs[code])) {
           // 582차: 「조립한 방향으로」의 조립은 조립품이 아니라 끼운 쪽이다(ja 組み立て方向 · de Montagerichtung). 584차: 「조립 차례」와 그 「조립 단계 {0}개」도 끼우는 일이다(ja 組み立て順 · 手順 / de Montagereihenfolge · Montageschritte). 585차: 그 PDF의 쪽 제목과, 표제란의 「분해도 | 조립도」(ja 分解図 · 組立図)
           if (!key.includes(term) || (term === '단면' && STRENGTH.test(key)) || (term === '조립' && /^조립한 방향으로|조립 차례|^조립 단계가 |^조립 \{0\}단계|\| 조립도$/.test(key))) continue;
-          if (need) expect(value, `${code}: ${key}`).toMatch(need);
-          if (ban) expect(value, `${code}: ${key}`).not.toMatch(ban);
+          if (need) must(value, need, `${code}: ${key}`);
+          if (ban) never(value, ban, `${code}: ${key}`);
         }
     expect(['ja', 'de'].map((c) => catalogs[c]!['조립한 방향으로'])).toEqual(['組み立て方向', 'In Montagerichtung']);
     // 열쇠와 상관없이 나오면 안 되는 말: 구(球)를 구역으로, 칸을 커널·거르다를 여과로, 초(second)를 둘째(第二)로, 보이지 않는 글자
     for (const code of codes)
       for (const [key, value] of Object.entries(catalogs[code]))
-        expect(value, `${code}: ${key}`).not.toMatch(/District|Bezirk|正義駅|カーネル|ろ過|第二$|[​-‍﻿]/);
+        never(value, /District|Bezirk|正義駅|カーネル|ろ過|第二$|[​-‍﻿]/, `${code}: ${key}`);
     expect(codes.map((code) => translate('구', code))).toEqual(['Sphere', '球', '球体', 'Kugel']);
     expect(codes.map((code) => translate('허용', code))).toEqual(['Allow', '許可', '允许', 'Zulassen']);
     // 228차: 일본어 풀이 괄호는 전각(아래 괄호 시험 — 그 언어 다수 꼴, 중국어와 같은 꼴)
@@ -221,8 +227,8 @@ describe('language URLs and UI presentation', () => {
     for (const [term, code, need, ban] of rules)
       for (const [key, value] of Object.entries(catalogs[code])) {
         if (!key.includes(term)) continue;
-        expect(value, `${code}: ${key}`).toMatch(need);
-        expect(value, `${code}: ${key}`).not.toMatch(ban);
+        must(value, need, `${code}: ${key}`);
+        never(value, ban, `${code}: ${key}`);
       }
     expect(translate('잘라 내는 쪽 뒤집기', 'de')).toBe('Schnittseite umdrehen');
     for (const tail of ['(음수는 반대쪽)', '(가로; 세로 두 수도 됩니다)', '(ΔX; ΔY; ΔZ 세 수도 됩니다)'])
@@ -243,8 +249,8 @@ describe('language URLs and UI presentation', () => {
     for (const [term, code, need, ban] of rules)
       for (const [key, value] of Object.entries(catalogs[code])) {
         if (!key.includes(term)) continue;
-        expect(value, `${code}: ${key}`).toMatch(need);
-        expect(value, `${code}: ${key}`).not.toMatch(ban);
+        must(value, need, `${code}: ${key}`);
+        never(value, ban, `${code}: ${key}`);
       }
     expect(translate('레이어가 꺼져 있어 보이지 않는 형상이 있습니다 — 레이어 탭에서 켜십시오.', 'ja')).toBe('レイヤーがオフになっているため表示されない形状があります。レイヤータブでオンにしてください。');
     expect(translate('크기', 'zh-CN')).toBe('大小');
@@ -286,8 +292,8 @@ describe('language URLs and UI presentation', () => {
     for (const [term, code, need, ban] of rules)
       for (const [key, value] of Object.entries(catalogs[code])) {
         if (!key.includes(term)) continue;
-        expect(value, `${code}: ${key}`).toMatch(need);
-        expect(value, `${code}: ${key}`).not.toMatch(ban);
+        must(value, need, `${code}: ${key}`);
+        never(value, ban, `${code}: ${key}`);
       }
     // 빈 고르기의 문맥 메뉴에 함께 나오는 두 항목(전체 보기 F · 모두 보이기)은 네 언어 모두 다른 말
     for (const {code} of languages.filter(item => item.code !== 'ko'))
@@ -402,28 +408,28 @@ describe('language URLs and UI presentation', () => {
     const cjkHalf = /\([^()]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー][^()]*\)/u;
     for (const code of ['ja', 'zh-CN'])
       for (const [key, value] of Object.entries(catalogs[code])) {
-        if (keyTip(key)) expect(value, `${code}: ${key}`).toMatch(/ \([^()（）]+\)$/);
-        expect(keyTip(key) ? value.replace(/ \([^()（）]+\)$/, '') : value, `${code}: ${key}`).not.toMatch(cjkHalf);
-        expect(value, `${code}: ${key}`).not.toMatch(/ （/);
+        if (keyTip(key)) must(value, / \([^()（）]+\)$/, `${code}: ${key}`);
+        never(keyTip(key) ? value.replace(/ \([^()（）]+\)$/, '') : value, cjkHalf, `${code}: ${key}`);
+        never(value, / （/, `${code}: ${key}`);
       }
     // 거르개가 말풍선 키 글 열쇠를 잡는지(228차 9 — 227차 여섯·표준 뷰 둘·측정 버튼)
     expect(Object.keys(catalogs.ja).filter(keyTip).length).toBeGreaterThanOrEqual(9);
     // 228차 (ㄷ): 독일어 띄어 쓴 줄표(Gedankenstrich)는 반각 줄표 「 – 」 하나로(원문 「 — 」 든 열쇠 80에서 「 — 」 34 : 「 – 」 36으로 갈렸다 — 독일어 조판 꼴)
-    for (const [key, value] of Object.entries(catalogs.de)) expect(value, `de: ${key}`).not.toMatch(/ — /);
+    for (const [key, value] of Object.entries(catalogs.de)) never(value, / — /, `de: ${key}`);
     for (const code of ['en', 'ja', 'zh-CN', 'de'])
       for (const [key, value] of Object.entries(catalogs[code])) {
-        expect(value, `${code}: ${key}`).not.toMatch(/[가-힣]/);
-        for (const name of key.match(identifier) ?? []) expect(value, `${code}: ${key}`).toContain(name);
+        never(value, /[가-힣]/, `${code}: ${key}`);
+        for (const name of key.match(identifier) ?? []) contains(value, name, `${code}: ${key}`);
         // 문장 끝에 덧붙는 {0}(" 빈 ZIP입니다." 같은 설명)은 옮긴 글에서도 끝에 둔다("ZIP.{0} 中没有…"처럼 가운데로 간 것)
         const tail = key.match(/[.。](\{\d+\})$/);
-        if (tail) expect(value, `${code}: ${key}`).toMatch(new RegExp(`\\${tail[1].slice(0, -1)}\\}$`));
+        if (tail) must(value, new RegExp(`\\${tail[1].slice(0, -1)}\\}$`), `${code}: ${key}`);
         // 괄호 짝(독일어 "Doppelklicken) Grundlagen)"·중국어 "双击“基本”）"처럼 깨진 글)
-        if (depth(key) === 0) expect(depth(value), `${code}: ${key}`).toBe(0);
-        if (/다$/.test(key) && !tailDotKnown.has(key)) expect(value, `${code}: ${key}`).not.toMatch(/[.。]$/);
+        if (depth(key) === 0) same(depth(value), 0, `${code}: ${key}`);
+        if (/다$/.test(key) && !tailDotKnown.has(key)) never(value, /[.。]$/, `${code}: ${key}`);
         // 원문의 수(60MB·4096·20배 등)는 그대로(검색 제목의 "3D"만 뺀다)
         if (key !== 'OpenCAD 무료 STEP 뷰어 | STP·STEP 3D 모델 열기')
           // 「단면 2차 모멘트」의 2는 이름의 일부(560차 — second moment of area · 断面二次モーメント · 惯性矩). 「1차 모멘트」(first moment · 静矩)와 「3차 스플라인」(cubic spline)도(561차). 「제3각법」·「제1각법」(third-angle · 第三角法)도(562차)
-          for (const n of key.replace(/\{\d+\}|[12]차(?= 모멘트)|3차(?= 스플라인)|[13](?=각법)/g, '').match(/\d+/g) ?? []) expect(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), `${code}: ${key}`).toContain(n);
+          for (const n of key.replace(/\{\d+\}|[12]차(?= 모멘트)|3차(?= 스플라인)|[13](?=각법)/g, '').match(/\d+/g) ?? []) contains(value.replace(/\{\d+\}/g, '').replace('三维', '3D'), n, `${code}: ${key}`);
       }
   });
   it('keeps one colon, comma and key-text bracket form per UI bundle in Chinese and Japanese (235th)', () => {
