@@ -110,6 +110,8 @@ export interface QuoteRow extends KindRow {
   /** 식을 읽지 못해 꺾은선으로 잰 윤곽이 있음 */
   roughCut: boolean;
   bends: number;
+  /** 깎기 표(604차 — millview.ts)를 재어 두었으면 바디마다의 깎는 방향의 수와 돌려 깎는지 */
+  ways?: { dirs: number; turn: boolean }[];
   /** 전개도의 길이에 K를 쓴 판금이 있음 */
   folded: boolean;
 }
@@ -163,17 +165,19 @@ export function quoteRows(d: StepDoc, known: ReadonlyMap<Float32Array, StockAnsw
       if (had) had.n++;
       else out.bodies.push(body);
     }
+    const ways = meshes.flatMap((m) => d.mill?.ways(m.id) ?? []);
+    if (ways.length) out.ways = ways;
     const read = meshes.filter((m) => known.has(m.positions));
     if (read.length && read.length === meshes.length) {
       const node = { name: row.name, productId: row.id, meshIds: read.map((m) => m.id), children: [] };
       const t = holeTable({ products: [node], scene: d.scene }, read.map((m) => known.get(m.positions)!.holes), new Map(read.map((m, i) => [m.id, i])), (id) => node.meshIds.includes(id));
       if (!t.unread) {
-        // 관의 안쪽은 소재에 있던 것이다. 굽힌 관은 곧은 데마다 막힌 구멍 하나로 보인다
+        // 관의 안쪽은 소재에 있던 것이다. 굽힌 관의 안쪽은 구멍으로 세지 않는다(604차 — holes.ts bend)
         const pipes = out.bodies.filter((b) => b.form === 'tube');
-        const bore = (x: Hole): number => pipes.reduce((n, b) => n + ((b.bent || x.through) && Math.abs(x.d - b.size[1]!) <= 1e-5 * x.d ? (b.bent ? Infinity : b.n) : 0), 0);
+        const bore = (x: Hole): number => pipes.reduce((n, b) => n + (!b.bent && x.through && Math.abs(x.d - b.size[1]!) <= 1e-5 * x.d ? b.n : 0), 0);
         out.holes = t.parts.filter((p) => p.node === node).flatMap((p) => p.rows.map((r) => ({ hole: r.hole, n: Math.max(0, r.per - bore(r.hole)) })).filter((x) => x.n));
         out.drilled = out.holes.reduce((n, x) => n + x.n, 0);
-        out.skips = t.skips.reduce((n, x) => n + x.n, 0);
+        out.skips = t.skips.reduce((n, x) => n + (x.why === 'bend' && pipes.some((b) => b.bent) ? 0 : x.n), 0);
       }
     }
     return out;
@@ -369,6 +373,7 @@ export function remarksOf(r: QuoteRow): string[] {
     ...(r.bodies.some((b) => !b.least) ? ['면에 맞춘 크기'] : []),
     ...[...new Set(r.bodies.flatMap((b) => (b.why && b.why !== 'full' ? [WHY[b.why]] : [])))],
     ...(r.bodies.some((b) => b.bent) ? ['굽힌 관과 봉의 길이는 가운데 선을 편 길이입니다. 늘어나는 만큼은 빼지 않았습니다.'] : []),
+    ...(r.ways ?? []).map(({ dirs, turn }) => (turn ? (dirs ? `돌려 깎는 부품, 도는 면 밖은 방향 ${fmtCount(dirs)}개` : '돌려 깎는 부품') : `깎는 방향 ${fmtCount(dirs)}개`)),
     ...(r.uncut ? ['두께가 고르지 않거나 가장자리가 비스듬한 판이라 자르는 길이를 재지 못했습니다.'] : []),
     ...(r.bodies.some((b) => b.rough) || r.roughCut ? ['자유 곡면에서 어림한 크기'] : []),
     ...(!r.rho && r.places.length ? ['밀도 없음'] : r.picked && r.rho ? ['고른 재질의 밀도'] : []),

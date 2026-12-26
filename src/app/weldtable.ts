@@ -5,6 +5,7 @@
  * - 한 줄은 같은 부품 종류의 짝에서 꼴 · 쪽마다의 길이 · 두께 · 각까지 같은 이음들이다. 정하는 것도 줄마다 하나다
  * - 처음에는 모두 켜되, 볼트로 죈 짝과 축과 구멍으로 끼운 짝은 끈다. 다리 길이 · 쪽 · 끊는 길이는 사람이 넣은 것만 쓴다: 앱은 크기를 권하지 않는다
  * - 끊어서 때우면 한 쪽(닫힌 둘레는 그 둘레)마다 간격(앞 토막의 시작에서 다음 토막의 시작까지)으로 들어가는 토막의 수 × 토막의 길이다. 쪽이 토막보다 짧으면 그 쪽은 끝까지
+ * - 두 이음이 같은 금을 나눠 가지면(세 부품이 모인 데 — weld.ts) 합에는 번호가 앞선 켠 이음에서 한 번만 센다(604차). 이음마다의 길이는 그대로 적고 겹친 만큼을 따로 말한다
  * - 용착 부피는 다리 길이의 제곱의 반 × 용접 길이다(볼록한 살과 각에 따른 차이는 넣지 않는다). 맞대기는 홈의 꼴을 모르므로 셈하지 않고 그렇게 적는다
  */
 import { sceneMm } from './display';
@@ -118,6 +119,30 @@ export function weldOf(x: Pick<WeldRow, 'joint' | 'pick' | 'kind'>): { seam: num
   }
   return { seam: l.reduce((s, v) => s + v, 0), weld, beads: n, volume: x.kind === 'butt' || x.pick.leg === null ? null : (x.pick.leg ** 2 / 2) * weld };
 }
+/** 켠 이음들에서 앞의 이음이 이미 센 용접 길이(604차): 줄마다 자리의 차례로. 같은 금은 고른 쪽끼리 겹칠 때만이다 */
+export function weldTwice(rows: readonly WeldRow[]): Map<WeldRow, { seam: number; weld: number }[]> {
+  const out = new Map<WeldRow, { seam: number; weld: number }[]>();
+  const took = new Map<number, ReadonlySet<number>>();
+  for (const x of rows) {
+    if (!x.pick.on) continue;
+    const w = weldOf(x);
+    const { where } = x.pick;
+    const round = where === 'round' && wheres(x).includes('round');
+    const sides = new Set([...(where === 'one' ? [0] : x.joint.sides.map((_, i) => i)), ...(round ? [-1] : [])]);
+    out.set(x, x.places.map((j) => {
+      const runs = (j.shared ?? []).filter((s) => sides.has(s.side) && took.get(s.joint)?.has(s.theirs)).sort((p, q) => p.side - q.side || p.from - q.from);
+      let [seam, side, end] = [0, NaN, 0];
+      for (const s of runs) {
+        if (s.side !== side) [side, end] = [s.side, 0];
+        seam += Math.max(0, s.to - Math.max(end, s.from));
+        end = Math.max(end, s.to);
+      }
+      took.set(j.nth, sides);
+      return { seam, weld: w.seam > 0 ? (seam * w.weld) / w.seam : 0 };
+    }));
+  }
+  return out;
+}
 export interface WeldSums {
   /** 켠 이음의 자리 수와, 이음 길이 · 용접 길이의 합 */
   places: number;
@@ -127,17 +152,24 @@ export interface WeldSums {
   volume: number;
   butt: number;
   noLeg: number;
+  /** 두 이음에 겹쳐 한 번만 센 이음 길이(604차) */
+  twice: number;
 }
+/** 줄의 모든 자리에서 앞의 이음이 이미 센 것 */
+export const twiceOf = (m: ReturnType<typeof weldTwice>, x: WeldRow, k: 'seam' | 'weld'): number => (m.get(x) ?? []).reduce((n, v) => n + v[k], 0);
 export function weldSums(rows: readonly WeldRow[]): WeldSums {
-  const s: WeldSums = { places: 0, seam: 0, weld: 0, volume: 0, butt: 0, noLeg: 0 };
+  const s: WeldSums = { places: 0, seam: 0, weld: 0, volume: 0, butt: 0, noLeg: 0, twice: 0 };
+  const twice = weldTwice(rows);
   for (const x of rows) {
     if (!x.pick.on) continue;
     const n = x.places.length;
     const w = weldOf(x);
+    const [seam, weld] = [twiceOf(twice, x, 'seam'), twiceOf(twice, x, 'weld')];
     s.places += n;
-    s.seam += w.seam * n;
-    s.weld += w.weld * n;
-    if (w.volume !== null) s.volume += w.volume * n;
+    s.seam += w.seam * n - seam;
+    s.weld += w.weld * n - weld;
+    s.twice += seam;
+    if (w.volume !== null) s.volume += w.volume * n - (x.pick.leg! ** 2 / 2) * weld;
     else if (x.kind === 'butt') s.butt += n;
     else s.noLeg += n;
   }

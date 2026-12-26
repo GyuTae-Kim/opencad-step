@@ -74,13 +74,15 @@ export interface Hole {
 
 /**
  * 세지 않은 까닭: side 옆이 열린 벽, end 끝이 열렸는지 막혔는지 가리지 못함, void 두 끝이 막힌 안쪽 빈 곳, ring 가운데가 남은 고리 홈,
- * cone 원기둥 없이 원뿔뿐, free 식을 모르는 곡면 벽
+ * cone 원기둥 없이 원뿔뿐, free 식을 모르는 곡면 벽, bend 같은 굵기로 굽어 이어지는 통로(604차 — 굽힌 관의 안쪽)
  */
-export type HoleSkip = 'side' | 'end' | 'void' | 'ring' | 'cone' | 'free';
+export type HoleSkip = 'side' | 'end' | 'void' | 'ring' | 'cone' | 'free' | 'bend';
 
 export interface HoleResult {
   holes: Hole[];
   skips: { why: HoleSkip; faces: number[] }[];
+  /** 604차: 굽은 통로의 두 끝에 있는 곧은 데(바닥이 막힌 것이 아니라 구멍으로 세지 않지만, 마개나 이음관을 끼우는 자리다 — fits.ts) */
+  bent?: Hole[];
   /** 삼각형 · 다각형 면뿐이라 원기둥을 읽을 수 없는 형상 */
   unread?: true;
   /** 571차: 같은 구멍이 고르게 놓인 원들(pitch.ts readHoles가 더한다. 없으면 없음) */
@@ -112,7 +114,7 @@ interface Part {
   to: Ring;
 }
 interface End {
-  type: 'open' | 'flat' | 'cone' | 'ball' | 'other' | 'unsure' | 'ring';
+  type: 'open' | 'flat' | 'cone' | 'ball' | 'other' | 'unsure' | 'ring' | 'bend';
   parts: Part[];
   /** 끝에서 만난 다른 축 원기둥 벽 */
   meets: number[];
@@ -571,6 +573,9 @@ export function findHoles(s: HoleShape): HoleResult {
     return next.length > 0 && next.every((i) => walls.has(across(i)) && side(across(i), a));
   };
 
+  /** 관 반지름이 r인 원환 */
+  const elbow = (g: number, r: number): boolean => kind(g) === 'torus' && Math.abs(p2(g) - r) <= near(r) && p1(g) > near(r);
+
   // ── 벽 끝에서 같은 축 면을 따라 걷기 ──
   const walk = (wall: number, start: number, o: V3, a: V3, dir: 1 | -1): End => {
     const parts: Part[] = [];
@@ -640,6 +645,9 @@ export function findHoles(s: HoleShape): HoleResult {
           continue;
         }
       }
+      // 604차: 벽과 굵기가 같은 원환이 옆으로 굽어 나가면 바닥이 아니라 통로가 이어진다(바닥의 둥글림은 축이 이 벽과 나란하다)
+      const on = [...new Set(loop.map(across))];
+      if (on.every((x) => x >= 0 && elbow(x, r) && Math.abs(dot(axis(x), a)) < 1e-3)) return end('bend', on);
       // 같은 축 면으로 이어지지 않는 끝: 이웃 면이 축에서 벌어지면 열린 끝, 축 쪽으로 닫히면 바닥
       const meets = [...new Set(loop.map(across))].filter((x) => x >= 0 && kind(x) === 'cylinder' && inward(x));
       const [open, shut] = [new Set<number>(), new Set<number>()];
@@ -1253,6 +1261,8 @@ export function findHoles(s: HoleShape): HoleResult {
     if (m) m.push(i);
     else whole.set(r, [i]);
   });
+  /** 굽은 통로의 토막들: 벽 묶음과, 거기서 이어지는 원환 묶음 */
+  const passes: { walls: number[]; elbows: number[] }[] = [];
   for (const list of whole.values()) {
     const { o, a } = chains[list[0]!]!;
     // 토막들을 첫 토막의 축에 맞춰 차례로
@@ -1270,6 +1280,9 @@ export function findHoles(s: HoleShape): HoleResult {
     const parts = runs.flatMap((x) => x.parts);
     const [L, H] = [runs[0]!.lo, runs[runs.length - 1]!.hi];
     const groups = [...new Set([...parts.map((x) => x.g), ...[L, H].flatMap((x) => (x.type !== 'ring' ? x.cap : []))])];
+    const bent = [L, H].some((x) => x.type === 'bend');
+    if (bent) passes.push({ walls: parts.map((x) => x.g), elbows: [L, H].flatMap((x) => (x.type === 'bend' ? x.cap : [])) });
+    if (bent && L.type !== 'open' && H.type !== 'open') continue;
     const bad: HoleSkip | null = [L, H].some((x) => x.type === 'unsure') ? 'end' : [L, H].some((x) => x.type === 'ring') ? 'ring' : L.type !== 'open' && H.type !== 'open' ? 'void' : null;
     if (bad) {
       skip(bad, groups);
@@ -1359,10 +1372,26 @@ export function findHoles(s: HoleShape): HoleResult {
       faces: groups.flatMap((g) => members.get(g)!),
     };
     if (cap) {
-      hole.bottom = cap.type as Hole['bottom'] & string;
+      hole.bottom = bent ? 'other' : (cap.type as Hole['bottom'] & string);
       if (cap.type === 'cone') hole.angle = (Math.abs(p2(cap.cap[0]!)) * 360) / Math.PI;
     }
-    out.holes.push(hole);
+    if (bent) (out.bent ??= []).push(hole);
+    else out.holes.push(hole);
+  }
+  // 통로마다 하나로: 곧은 데 없이 이어진 원환들을 지나 같은 원환에 닿는 토막들
+  for (; passes.length; ) {
+    const all = passes.pop()!;
+    const [g0, seen] = [all.elbows[0]!, new Set(all.elbows)];
+    for (const g of seen) {
+      for (const i of rim.get(g) ?? []) if (across(i) >= 0 && elbow(across(i), p2(g0))) seen.add(across(i));
+      for (let k = passes.length - 1; k >= 0; k--) {
+        if (!passes[k]!.elbows.includes(g)) continue;
+        const [x] = passes.splice(k, 1);
+        all.walls.push(...x!.walls);
+        for (const e of x!.elbows) seen.add(e);
+      }
+    }
+    skip('bend', [...new Set([...all.walls, ...seen])]);
   }
 
   // ── 세지 않은 자리 ──

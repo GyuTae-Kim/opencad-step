@@ -431,11 +431,27 @@ const ROWS: Row[] = [
     proof: [['src/app/bendwas.ts', /role: 'status' \}, '앞 판에서 굽힌 관과 봉을 찾는 중…'\)/]],
   },
   {
+    id: 'N36',
+    what: '용접 표의 앞 판(604차) — 찾는 중은 role=status, 찾지 못한 까닭은 role=alert. 견준 결과는 고른 칸 바로 아래의 줄마다 적힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/weldwas.ts children']: 3, ['src/app/weldwas.ts role']: 2 },
+    proof: [['src/app/weldwas.ts', /role: 'status' \}, '앞 판에서 맞닿은 가장자리를 찾는 중…'\)/]],
+  },
+  {
+    id: 'N37',
+    what: '깎기 표(604차) — 잰 부품의 수는 say로, 받지 않은 한계와 깊이는 role=alert. 줄은 한계 칸 바로 아래에서 다시 그린다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/millview.ts children']: 2, ['src/app/millview.ts role']: 1, ['src/app/millview.ts say']: 1 },
+    proof: [['src/app/millview.ts', /if \(fresh\) host\.say\?\.\(say\);/]],
+  },
+  {
     id: 'N35',
     what: '용접 표(603차) — 찾은 수는 say로, 켠 이음의 합은 상태 칸(role=status), 받지 않은 길이와 값은 role=alert. 줄은 정한 칸 바로 아래에서 다시 그린다',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/weldview.ts children']: 2, ['src/app/weldview.ts role']: 2, ['src/app/weldview.ts say']: 1 },
+    sites: { ['src/app/weldview.ts children']: 4, ['src/app/weldview.ts role']: 2, ['src/app/weldview.ts say']: 1 },
     proof: [['src/app/weldview.ts', /const total = h\('div', \{ class: 'weld-total', role: 'status' \}\);/]],
   },
   {

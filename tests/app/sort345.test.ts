@@ -111,8 +111,14 @@ const SORT_LINES: Record<string, number> = {
   'src/app/bendtable.ts': 1,
   'src/app/bendview.ts': 2,
   // 603차: 용접 — 표의 줄은 켠 것이 먼저, 그 안에서 두 부품의 번호와 긴 것의 차례. 이어받을 이음은 가까운 것부터, 부품마다의 장은 번호의 차례(수). weld.ts는 모두 재는 셈, 남긴 것은 이름이 많이 맞는 것 · 나중 것
-  'src/app/weldtable.ts': 2,
-  'src/app/weld.ts': 9,
+  // 604차: 겹친 구간을 앞에서부터(수). 앞 판의 이음은 가까운 것부터 잇고, 앞 판에만 있는 것은 번호의 차례. weld.ts의 넷은 세 부품이 모인 금의 구간과 덮이지 않은 긴 데(모두 수)
+  'src/app/weldtable.ts': 3,
+  'src/app/weldview.ts': 1,
+  'src/app/weldwas.ts': 3,
+  'src/app/weld.ts': 13,
+  // 604차: 깎기 표 — 줄은 부품 번호의 차례, 치수는 종류의 차례와 깊이의 비가 큰 것부터, 깎는 부품이 아닌 까닭은 많은 것부터. mill.ts는 모두 재는 셈(방향의 차례는 넓게 닿는 것부터)
+  'src/app/milltable.ts': 4,
+  'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,
   'src/app/tubes.ts': 8,

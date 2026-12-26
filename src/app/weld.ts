@@ -9,6 +9,8 @@
  * - 쪽: 판의 두 끝(두께만큼의 짧은 가장자리)을 빼고 남은 줄이 저마다 한 쪽이다. 각관처럼 끊기지 않는 둘레는 한 쪽이다. 속이 빈 데의 안쪽 둘레는, 깊이가 너비보다 크면 손이 닿지 않는 것으로 보고 뺀다
  * - 벌어진 데: 폭이 같은 각관의 T처럼 잘린 끝의 바깥 둘레 밑에서 상대의 둥글린 모가 벽 두께의 2.5배 안으로 물러난 데도 그 둘레에 넣는다(얼마인지 따로 적는다)
  * - 모서리 하나로만 닿은 것(기울여 세운 판)은 그 모서리의 두 쪽이다. 둥근 면이 선이나 점으로 스치는 짝과, 서로 파고든 짝은 가장자리가 없어 세지 못하고 그 수를 돌려준다
+ * - 세 부품이 모인 금(604차): 부품 둘씩 보면 같은 금이 두세 이음에 든다. 둘레가 모두 살이면 살대가 서는 자리의 구석처럼 닿을 데가 없어 이음에서 빼고(얼마인지 적는다), 공기가 남으면 한 줄의 용접이라 어느 이음과 겹치는지 적어
+ *   합에서 한 번만 센다(weldtable.ts)
  * - 볼트로 죈 짝(fasten.ts)과 축과 구멍으로 끼운 짝(닿은 원기둥을 한 바퀴 두른 것)은 까닭을 단다. 처음에는 끄고, 사람이 켤 수 있다
  *
  * 일의 양: 상자가 닿는 짝마다, 그 자리에 걸친 두 쪽의 모서리의 수의 곱(만나는 자리)과 구간마다 상대의 삼각형 나무에서 곁의 것 몇 개
@@ -32,7 +34,18 @@ export interface WeldSide {
   /** 그릴 선분들(at에서 잰 xyz 쌍) */
   segs: Float32Array;
 }
+/** 다른 이음의 쪽과 같은 금(604차): 쪽마다 제 줄을 따라 잰 구간. 쪽 −1은 두 끝 */
+export interface WeldShare {
+  side: number;
+  /** 겹친 이음(nth)과 그 쪽 */
+  joint: number;
+  theirs: number;
+  from: number;
+  to: number;
+}
 export interface WeldJoint {
+  /** 찾은 차례 */
+  nth: number;
   /** 두 자리(보낸 차례). 끝과 옆이면 a가 끝을 붙인 것이다 */
   a: number;
   b: number;
@@ -49,6 +62,9 @@ export interface WeldJoint {
   ends: Float32Array;
   /** 속이 빈 데라 뺀 안쪽 둘레 */
   inner: number;
+  /** 다른 부품이 덮어 뺀 데(쪽과 두 끝 — 604차) */
+  hid: number;
+  shared?: WeldShare[];
   /** 쪽들의 길이 가운데 벌어진 데 */
   flare: number;
   /** 모서리 하나로만 닿았다 */
@@ -96,7 +112,7 @@ const FLARE = 2.5;
 
 // ───────────────────────── 형상 하나 ─────────────────────────
 
-interface Edge {
+export interface Edge {
   /** u는 0 ~ 1 */
   at(u: number): V3;
   /** 도함수(단위가 아니다) */
@@ -114,7 +130,7 @@ interface Edge {
   /** 두 면과, 법선 × 접선에 곱하면 그 면의 안쪽을 보는 부호 */
   faces: { f: number; s: number }[];
 }
-interface Solid {
+export interface Solid {
   s: WeldShape;
   bvh: Bvh;
   faceOf: Int32Array;
@@ -242,7 +258,8 @@ function edgeOf(s: WeldShape, e: number): Omit<Edge, 'faces'> | null {
   }
 }
 
-function solidOf(s: WeldShape): Solid {
+/** 형상의 면마다의 식과, 모서리마다의 두 면(깎기 표 mill.ts도 쓴다) */
+export function solidOf(s: WeldShape): Solid {
   const { positions: P, indices: I, triStart, params: fp } = s;
   const nf = s.kinds.length;
   const nt = triStart[nf]!;
@@ -327,7 +344,7 @@ function solidOf(s: WeldShape): Solid {
 }
 
 /** 면 f의 p 곁의 바깥 법선(형상의 좌표). 식이 없으면 가장 가까운 삼각형의 것 */
-function normalAt(x: Solid, f: number, p: V3): V3 {
+export function normalAt(x: Solid, f: number, p: V3): V3 {
   const q = x.quads[f];
   if (q) {
     const { n } = offQuadric(q, p);
@@ -532,6 +549,13 @@ interface Wall {
 /** contact 닿은 자리의 테두리, line 모서리로만 닿음, flare 벌어진 데 */
 type Touch = 'contact' | 'line' | 'flare';
 interface Piece {
+  /** 그 모서리와 놓인 바디, 모서리에서 차지한 구간 */
+  e: Edge;
+  P: Placed;
+  from: number;
+  to: number;
+  /** 세 부품이 모여 둘레에 공기가 없는 구간들(모서리의 u, 차례대로 — 604차) */
+  hid: [number, number][];
   what: Touch;
   /** 이 모서리를 가진 쪽(0 첫 바디) */
   own: 0 | 1;
@@ -690,7 +714,9 @@ function lookAt(A: Placed, B: Placed, e: Edge, u: number, g: number, step: numbe
   const on = B.touch(p, sides[0].n, g, true);
   if (on && B.x.quads[on.f]?.kind === 'plane') {
     const n = B.normal(on.f, p);
-    if (sides.every((x) => dot(x.inn, n) > 0.03)) {
+    const w = unit(cross(n, A.dir(T)));
+    // 상대의 면도 그 금에서 끝나면(끝이 뾰족한 V 홈) 금끼리 스치는 것이다: 좌표의 끝자리에 따라 토막토막 닿았다 떨어졌다 한다(604차)
+    if (sides.every((x) => dot(x.inn, n) > 0.03) && [step, -step].every((v) => B.touch(along(p, w, v), sides[0].n, g, true)?.f === on.f)) {
       // 두 쪽 가운데 더 좁은 쪽을 앞으로
       const [c, w] = dot(sides[0].inn, n) >= dot(sides[1].inn, n) ? [sides[1], sides[0]] : [sides[0], sides[1]];
       return { what: 'line', p, m: unit(along(c.inn, n, -dot(c.inn, n))), up: n, fc: w.f, fw: c.f, fb: on.f, d: on.d, cont: true };
@@ -759,7 +785,7 @@ function pieceOf(A: Placed, B: Placed, e: Edge, own: 0 | 1, from: number, to: nu
   const long = e.line ? (to - from) * L : e.long(from, to) * A.k;
   const turn = (a.phi - b.phi) / 2;
   return {
-    what: look.what, own, long, pts, outs, lean, gap: look.d, view: unit(along([m[0] * Math.cos(turn), m[1] * Math.cos(turn), m[2] * Math.cos(turn)], up, Math.sin(turn))),
+    e, P: A, from, to, hid: [], what: look.what, own, long, pts, outs, lean, gap: look.d, view: unit(along([m[0] * Math.cos(turn), m[1] * Math.cos(turn), m[2] * Math.cos(turn)], up, Math.sin(turn))),
     walls: own ? [b, a] : [a, b],
     faces: own ? [look.fb, look.fc] : [look.fc, look.fb],
     round: quad?.kind === 'cylinder' && look.what === 'contact' ? { o: B.point(quad.o), a: B.dir(quad.a) } : null,
@@ -874,8 +900,140 @@ function wallOf(S: Placed, fw: number, e: Edge, p: V3, T: V3, m: V3, up: V3, ste
 const flat = (l: readonly V3[][], o: V3): Float32Array => Float32Array.from(l.flatMap((pts) => pts.slice(1).flatMap((q, i) => [...sub(pts[i]!, o), ...sub(q, o)])));
 const sum = <X>(l: readonly X[], f: (x: X) => number): number => l.reduce((n, x) => n + f(x), 0);
 
+// ── 세 부품이 모인 금(604차) ──
+/** 조각의 u0 ~ u1의 길이와 그릴 점들 */
+const lengthOf = ({ e, P }: Piece, u0: number, u1: number): number => e.long(u0, u1) * P.k;
+function pointsOf({ e, P, from, to, pts }: Piece, u0: number, u1: number): V3[] {
+  if (u0 === from && u1 === to) return pts;
+  const n = Math.max(1, Math.ceil((pts.length - 1) * ((u1 - u0) / (to - from))));
+  return Array.from({ length: n + 1 }, (_, i) => P.point(e.at(u0 + ((u1 - u0) * i) / n)));
+}
+/** 덮이지 않은 구간들 */
+function bareOf({ from, to, hid }: Piece): [number, number][] {
+  const out: [number, number][] = [];
+  let at = from;
+  for (const [a, b] of hid) {
+    if (a > at) out.push([at, a]);
+    at = Math.max(at, b);
+  }
+  if (to > at) out.push([at, to]);
+  return out;
+}
+const bareLong = (x: Piece): number => (x.hid.length ? bareOf(x).reduce((n, [a, b]) => n + lengthOf(x, a, b), 0) : x.long);
+const barePts = (x: Piece): V3[][] => (x.hid.length ? bareOf(x).map(([a, b]) => pointsOf(x, a, b)) : [x.pts]);
+/** x가 y와 같은 금인 구간들(x의 u) */
+function along2(x: Piece, y: Piece, tol: number, least: number): [number, number][] {
+  const foot = (p: V3): number => Math.min(x.to, Math.max(x.from, x.e.foot(x.P.back(p))));
+  const marks = [x.from, foot(y.pts[0]!), foot(y.pts[y.pts.length - 1]!), x.to].sort((a, b) => a - b);
+  const near = (u: number): boolean => {
+    const p = x.P.point(x.e.at(u));
+    const v = y.e.foot(y.P.back(p));
+    const q = y.P.point(y.e.at(Math.min(y.to, Math.max(y.from, v))));
+    return len(sub(p, q)) <= tol;
+  };
+  const out: [number, number][] = [];
+  for (let i = 1; i < marks.length; i++) {
+    const [a, b] = [marks[i - 1]!, marks[i]!];
+    if (lengthOf(x, a, b) > least && [0.1, 0.5, 0.9].every((k) => near(a + (b - a) * k))) out.push([a, b]);
+  }
+  return out;
+}
+/** 금의 한 자리 둘레를 돌며 어디가 공기인지: 쪽마다 이어진 공기의 번호(살이면 −1). 두 끝이 이어진 것은 한 번호 */
+const ROUND = 64;
+function airAt(p: V3, T: V3, bodies: readonly Placed[], r: number): { of(way: V3): number; runs: number } {
+  const x = unit(cross(T, Math.abs(T[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
+  const y = cross(T, x);
+  const free = Array.from({ length: ROUND }, (_, i) => {
+    const w = ((i + 0.5) * TURN) / ROUND;
+    const q = along(along(p, x, r * Math.cos(w)), y, r * Math.sin(w));
+    return bodies.every((P) => P.ray(q, [0.5377, 0.6183, 0.5732])?.enter !== false);
+  });
+  const label = new Int32Array(ROUND).fill(-1);
+  let runs = 0;
+  const start = free.indexOf(false);
+  for (let i = 0; i < ROUND; i++) {
+    const k = (start + i + ROUND) % ROUND;
+    if (!free[k] || label[k]! >= 0) continue;
+    let n = 1;
+    for (; n < ROUND && free[(k + n) % ROUND]; ) n++;
+    // 부품 사이의 틈(좌표의 반올림, 넓힌 틈)은 용접할 데가 아니다: 17°보다 좁은 것은 살로 본다
+    if (n >= 3) {
+      for (let j = 0; j < n; j++) label[(k + j) % ROUND] = runs;
+      runs++;
+    }
+    i += n;
+  }
+  return { runs, of: (way) => {
+    const at = Math.round((Math.atan2(dot(way, y), dot(way, x)) / TURN) * ROUND - 0.5) + ROUND;
+    for (let k = 0; k <= ROUND / 2; k++) for (const s of [k, -k]) if (label[(at + s + ROUND) % ROUND]! >= 0) return label[(at + s + ROUND) % ROUND]!;
+    return -1;
+  } };
+}
+/** 짝마다의 조각들에서 세 부품이 모인 금을 찾는다: 공기가 없는 구간은 조각의 hid에 적고, 한 줄의 용접으로 겹치는 구간들을 돌려준다. 일의 양: 부품마다 그 둘레의 조각들을 x로 늘어놓고 상자가 닿는 둘 */
+function corners(lists: readonly { ids: [number, number]; list: Piece[] }[], placed: readonly (Placed | null)[], g: number, mm: number): { x: Piece; y: Piece; from: number; to: number }[] {
+  interface Item {
+    x: Piece;
+    n: number;
+    lo: V3;
+    hi: V3;
+  }
+  const tol = 3 * (g + STEP * mm);
+  const least = 4 * STEP * mm;
+  const of = new Map<number, Item[]>();
+  lists.forEach(({ ids, list }, n) => {
+    for (const x of list) {
+      if (x.what !== 'contact') continue;
+      const by = tol + x.e.sag * x.P.k;
+      const item: Item = { x, n, lo: [0, 1, 2].map((k) => x.pts.reduce((m, p) => Math.min(m, p[k]!), Infinity) - by) as V3, hi: [0, 1, 2].map((k) => x.pts.reduce((m, p) => Math.max(m, p[k]!), -Infinity) + by) as V3 };
+      for (const id of ids) of.set(id, [...(of.get(id) ?? []), item]);
+    }
+  });
+  const met = new Map<Piece, { y: Piece; n: number; a: number; b: number }[]>();
+  const put = (p: Item, q: Item): void => {
+    for (const [a, b] of along2(p.x, q.x, tol, least)) met.set(p.x, [...(met.get(p.x) ?? []), { y: q.x, n: q.n, a, b }]);
+  };
+  for (const items of of.values()) {
+    items.sort((p, q) => p.lo[0] - q.lo[0]);
+    items.forEach((p, i) => {
+      for (let j = i + 1; j < items.length && items[j]!.lo[0] <= p.hi[0]; j++) {
+        const q = items[j]!;
+        if (p.n === q.n || p.lo[1] > q.hi[1] || q.lo[1] > p.hi[1] || p.lo[2] > q.hi[2] || q.lo[2] > p.hi[2]) continue;
+        put(p, q);
+        put(q, p);
+      }
+    });
+  }
+  const out: { x: Piece; y: Piece; from: number; to: number }[] = [];
+  const homes = new Map(lists.flatMap(({ ids, list }) => list.map((x) => [x, ids] as const)));
+  for (const [x, list] of met) {
+    const cuts = [...new Set(list.flatMap(({ a, b }) => [a, b]))].sort((p, q) => p - q);
+    for (let i = 1; i < cuts.length; i++) {
+      const [a, b] = [cuts[i - 1]!, cuts[i]!];
+      const m = (a + b) / 2;
+      const here = list.filter((q) => q.a <= m && q.b >= m);
+      if (!here.length || lengthOf(x, a, b) <= least) continue;
+      const bodies = [...new Set([homes.get(x)!, ...here.map((q) => homes.get(q.y)!)].flat())].map((k) => placed[k]!);
+      const p = x.P.point(x.e.at(m));
+      const sag = bodies.reduce((v, q) => Math.max(v, q.x.sag * q.k), 0);
+      const air = airAt(p, x.P.dir(x.e.tan(m)), bodies, Math.max(10 * STEP * mm, 6 * Math.max(x.gap, ...here.map((q) => q.y.gap)), 3 * sag));
+      if (!air.runs) {
+        const last = x.hid[x.hid.length - 1];
+        if (last && a - last[1] < 1e-9) last[1] = b;
+        else x.hid.push([a, b]);
+        continue;
+      }
+      const outAt = (q: Piece): V3 => q.outs[q.pts.reduce((best, w, k) => (len(sub(w, p)) < len(sub(q.pts[best]!, p)) ? k : best), 0)]!;
+      const mine = air.of(outAt(x));
+      for (const { y } of here) if (air.of(outAt(y)) === mine) out.push({ x, y, from: a, to: b });
+    }
+  }
+  return out;
+}
+
+/** 조각이 어느 이음의 몇째 쪽인지와, 그 쪽을 따라 잰 시작 */
+type Seats = Map<Piece, { joint: WeldJoint; side: number; at: number }>;
 /** 짝 하나의 조각들을 이음으로 */
-function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number): WeldJoint[] {
+function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number, seats: Seats): WeldJoint[] {
   const tol = 3 * (g + STEP * mm);
   const ends = (w: Wall): boolean => w.thin < w.reach;
   // 벌어진 데는 그 끝이 정말 닿은 데가 있을 때만
@@ -952,7 +1110,10 @@ function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number): W
       else sides.push({ l: c, v });
     }
     if (line) sides.push({ l: main, v: null });
-    sides.sort((p, q) => sum(q.l, (x) => x.long) - sum(p.l, (x) => x.long));
+    // 다른 부품이 모두 덮은 쪽은 쪽이 아니다
+    if (outer.some((x) => x.hid.length)) sides.splice(0, sides.length, ...sides.filter((s) => sum(s.l, bareLong) > 4 * STEP * mm));
+    if (!sides.length) return [];
+    sides.sort((p, q) => sum(q.l, bareLong) - sum(p.l, bareLong));
     // ── 꼴 ──
     const touched = main.filter((x) => x.what !== 'flare');
     const curved = !!axis || l.some((x) => x.round);
@@ -971,21 +1132,29 @@ function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number): W
     const broad = angles.reduce((m, v) => Math.max(m, v), 0);
     const angle: [number, number] = kind === 'lap' ? [0, 0] : kind === 'butt' ? [Math.PI, Math.PI] : line ? [Math.min(tight, Math.PI - tight), Math.max(tight, Math.PI - tight)] : kind === 'saddle' ? [main.reduce((v, x) => Math.min(v, x.lean[0]), Infinity), main.reduce((v, x) => Math.max(v, x.lean[1]), 0)] : [tight, kind === 'fillet' ? Math.max(tight, Math.min(broad, Math.PI)) : tight];
     const top = sides[0]!.l.filter((x) => x.what !== 'flare').sort((p, q) => q.long - p.long)[0] ?? sides[0]!.l[0]!;
-    const half = Math.floor((top.pts.length - 1) / 2);
-    const at = top.pts.length === 2 ? mid(top.pts[0]!, top.pts[1]!) : top.pts[half]!;
+    // 이름표는 덮이지 않은 가장 긴 데의 가운데
+    const seen = barePts(top).sort((p, q) => len(sub(q[0]!, q[q.length - 1]!)) - len(sub(p[0]!, p[p.length - 1]!)))[0] ?? top.pts;
+    const half = Math.floor((seen.length - 1) / 2);
+    const at = seen.length === 2 ? mid(seen[0]!, seen[1]!) : seen[half]!;
     const faces = [0, 1].map((k) => [...new Set(l.map((x) => x.faces[k]!))].sort((p, q) => p - q)) as [number[], number[]];
     const [ta, tb] = swap ? [thick(1), thick(0)] : [thick(0), thick(1)];
-    return [
-      {
-        a: ids[swap ? 1 : 0], b: ids[swap ? 0 : 1], kind, angle, ta, tb,
-        sides: sides.map((s) => ({ long: sum(s.l, (x) => x.long), segs: flat(s.l.map((x) => x.pts), at) })),
-        round: total * (line ? 2 : 1), ends: flat([...tail].map((x) => x.pts), at),
+    const joint: WeldJoint = {
+        nth: 0, a: ids[swap ? 1 : 0], b: ids[swap ? 0 : 1], kind, angle, ta, tb,
+        sides: sides.map((s) => ({ long: sum(s.l, bareLong), segs: flat(s.l.flatMap(barePts), at) })),
+        round: sum(outer, bareLong) * (line ? 2 : 1), ends: flat([...tail].flatMap(barePts), at), hid: sum(outer, (x) => (x.hid.length ? x.long - bareLong(x) : 0)),
         inner: sum(l.filter(inside), (x) => x.long), flare: sum(main, (x) => (x.what === 'flare' ? x.long : 0)),
         ...(line ? { line: true as const } : {}), gap: l.reduce((m, x) => Math.max(m, x.gap), 0),
         at, out: top.view, faces: swap ? [faces[1], faces[0]] : faces,
         ...(wound ? { why: 'fit' as const } : {}),
-      },
-    ];
+    };
+    for (const [side, l2] of [...sides.map((s, i) => [i, s.l] as const), [-1, [...tail]] as const]) {
+      let from = 0;
+      for (const x of l2) {
+        seats.set(x, { joint, side, at: from });
+        from += x.long;
+      }
+    }
+    return [joint];
   });
 }
 const near = (x: Piece, y: Piece, tol: number): boolean => x.walls.some((w, k) => w.ended && y.walls[k]!.ended) && [x.pts[0]!, x.pts[x.pts.length - 1]!].some((p) => [y.pts[0]!, y.pts[y.pts.length - 1]!].some((q) => len(sub(p, q)) <= tol));
@@ -1071,18 +1240,28 @@ export function findWelds(shapes: readonly WeldShape[], seats: readonly FitSeat[
     }
   });
   pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  pairs.forEach(([i, j], n) => {
+  const lists = pairs.map(([i, j], n) => {
     onProgress(n, pairs.length);
     const [A, B] = [placed[i]!, placed[j]!];
-    const list = [...scan(A, B, 0, gap, mm), ...scan(B, A, 1, gap, mm).filter((x) => x.what !== 'contact' || !x.walls[0].ended)];
-    const joints = jointsOf(list, [i, j], gap, mm);
+    return { ids: [i, j] as [number, number], list: [...scan(A, B, 0, gap, mm), ...scan(B, A, 1, gap, mm).filter((x) => x.what !== 'contact' || !x.walls[0].ended)] };
+  });
+  const over = corners(lists, placed, gap, mm);
+  const seats2: Seats = new Map();
+  lists.forEach(({ ids: [i, j], list }) => {
+    const [A, B] = [placed[i]!, placed[j]!];
+    const joints = jointsOf(list, [i, j], gap, mm, seats2);
+    for (const x of joints) x.nth = out.joints.push(x) - 1;
     if (bolted.has(key(i, j))) for (const x of joints) x.why = 'bolt';
-    out.joints.push(...joints);
-    if (joints.length) return;
+    // 다른 부품이 다 덮은 짝도 닿아 있는 짝이다
+    if (joints.length || list.some((x) => x.hid.length)) return;
     const how = clash(A, B, gap + NOISE * mm);
     if (how === 'deep') out.bare.push([i, j]);
     else if (how) out.graze++;
   });
+  for (const { x, y, from, to } of over) {
+    const [p, q] = [seats2.get(x), seats2.get(y)];
+    if (p && q) (p.joint.shared ??= []).push({ side: p.side, joint: q.joint.nth, theirs: q.side, from: p.at + lengthOf(x, x.from, from), to: p.at + lengthOf(x, x.from, to) });
+  }
   return out;
 }
 

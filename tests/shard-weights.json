@@ -228,6 +228,7 @@
   "tests/app/menu.test.ts": 131,
   "tests/app/menukeys474.test.ts": 6275,
   "tests/app/merging.test.ts": 7706,
+  "tests/app/millview604.test.ts": 1400,
   "tests/app/moldview596.test.ts": 4300,
   "tests/app/motion.test.ts": 110,
   "tests/app/motion306.test.ts": 1652,
@@ -473,6 +474,7 @@
   "tests/manyholes578.test.ts": 3000,
   "tests/massprops.test.ts": 4811,
   "tests/meshskin569.test.ts": 10000,
+  "tests/mill604.test.ts": 2950,
   "tests/movenear600.test.ts": 2200,
   "tests/movesweep597.test.ts": 8050,
   "tests/movesweep599.test.ts": 4800,
@@ -529,6 +531,7 @@
   "tests/wall596.test.ts": 9650,
   "tests/weights348.test.ts": 5,
   "tests/weld603.test.ts": 1100,
+  "tests/weld604.test.ts": 1150,
   "tests/workflow-shell333.test.ts": 307,
   "tests/workflows289.test.ts": 570
 }

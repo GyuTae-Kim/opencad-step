@@ -2116,6 +2116,60 @@ table.bend-table td:first-child {
   --mold: rgb(209 31 41);
 }
 
+/* 깎기 표(604차): 방향의 색 견본(millview.ts WAYS와 같은 값) */
+.mill-more {
+  margin: 4px 0 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+}
+.mill-way {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 4px 0;
+}
+.mill-way .link-btn {
+  text-align: left;
+  white-space: normal;
+}
+.mill-way::before {
+  flex: none;
+  border: 6px solid var(--mold);
+  border-radius: 3px;
+  content: '';
+}
+.mill-way.way0 {
+  --mold: rgb(41 115 209);
+}
+.mill-way.way1 {
+  --mold: rgb(51 158 92);
+}
+.mill-way.way2 {
+  --mold: rgb(237 153 26);
+}
+.mill-way.way3 {
+  --mold: rgb(140 92 194);
+}
+.mill-way.way4 {
+  --mold: rgb(20 158 168);
+}
+.mill-way.way5 {
+  --mold: rgb(153 107 61);
+}
+.mill-way.way6 {
+  --mold: rgb(224 115 168);
+}
+.mill-way.way7 {
+  --mold: rgb(115 128 143);
+}
+.mill-way.lost {
+  --mold: rgb(219 31 31);
+}
+.mill-kind {
+  margin: 8px 0 2px;
+  font-size: 12px;
+}
+
 /* 제품 나무 이름 거르기·줄 수 제한 */
 .tree-search {
   display: flex;
