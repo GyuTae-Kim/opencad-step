@@ -65,8 +65,8 @@ describe('297차 감사 표(소스 글): 문맥 잃음·되찾음 듣개와 GPU�
       ['잃음·되찾음 듣기', /onContextLost\(|onContextRestore\(/, { [GPU]: 2 }],
       ['캔버스 문맥 사건을 앱이 직접 들음', /webglcontext(?:lost|restored)/, {}],
       ['잃음 안내 달기(뷰어를 만들 때 한 번)', /watchGraphicsContext\(/, { [APP]: 1, [GPU]: 1 }],
-      // C4·C5 그림 저장(toBlob)·크기(snapshotSize), C6 인쇄 그림(renderImage) — 그 밖에 GPU에 닿는 앱 부름 0
-      ['GPU에 닿는 앱 부름', /\.(?:toBlob|renderImage|snapshotSize)\(/, { [APP]: 3, [SHOT]: 2 }],
+      // C4·C5 그림 저장(toBlob)·크기(snapshotSize), C6 인쇄 그림(renderImage), 598차 PDF에 넣을 그림(shot.ts renderImage — 잃었으면 던진 것을 잡아 표만 적는다) — 그 밖에 GPU에 닿는 앱 부름 0
+      ['GPU에 닿는 앱 부름', /\.(?:toBlob|renderImage|snapshotSize)\(/, { [APP]: 3, [SHOT]: 2, 'src/app/shot.ts': 1 }],
       // 앱은 놓기 선택(release)·무늬를 쓰지 않는다 — 되찾을 때 다시 줄 배열·그림이 없다
       ['다시 줄 것(놓기·무늬)', /release:|restoreMeshArrays|restoreTexture|setTexture\(/, {}],
     ];

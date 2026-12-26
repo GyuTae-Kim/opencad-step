@@ -1,0 +1,18 @@
+/** 제품 탭의 도구 단추와 묶음들(598차 — 뷰어 조각 viewerkit.ts): 패널(첫 화면)은 이 하나만 부르고, 도구가 늘어도 첫 화면은 그대로다 */
+import type { Viewer3d } from 'opencad-viewer3d';
+import type { Annotation3d } from 'opencad-viewer3d/annotate';
+import type { Fmt } from './display';
+import type { StepDoc } from './doc';
+import { fastView } from './fastview';
+import { fitsView } from './fitsview';
+import * as holes from './holesview';
+import { inspectTool } from './inspecttool';
+import { moldTool } from './moldtool';
+import { moveTool } from './movetool';
+import type { PanelHost } from './panel';
+
+/** 끼움 표(591차) · 체결 부품 표(593차) · 두께와 구배(596차) · 움직여 보기(597차) · 검사표(598차): 나무 도구 줄에 단추를 더하고, 연 묶음들을 돌려준다 */
+export const toolViews = (d: StepDoc, host: PanelHost, tools: HTMLElement): HTMLElement[] => [fitsView, fastView, moldTool, moveTool, inspectTool].flatMap((view) => view(d, host, tools) ?? []);
+/** 3D의 번호: 구멍 번호(holesview.ts)와 검사 번호(inspectview.ts) */
+export const holeMarks = (d: StepDoc, v: Viewer3d, f: Fmt): Annotation3d[] => [...holes.holeMarks(d, v, f), ...(d.inspect?.marks(v) ?? [])];
+export const holesTagged = (d: StepDoc, fresh?: boolean): boolean => holes.holesTagged(d, fresh) || !!d.inspect?.tagged;

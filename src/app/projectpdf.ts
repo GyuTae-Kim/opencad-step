@@ -48,7 +48,7 @@ export interface Lettering {
   /** 표제란 · 부품표의 말 */
   say: StepWords;
   /** 부품 도면 한 벌(590차 — partdraw.ts): 표제란은 화면 쪽이 그리므로 빈 쪽을 주고, 첫 쪽을 다 그린 뒤 남은 자리에 더 그린다. busy는 그린 것들의 상자(종이 mm) */
-  own?: { page: (p: Paper) => Page; more: (x: { g: Gathered; page: Page; paper: Paper; busy: number[][]; k: number }) => void };
+  own?: { page: (p: Paper) => Page; more: (x: { g: Gathered; page: Page; paper: Paper; busy: number[][]; k: number; d: Arranged; loops: Arranged['loops']; go: (p: P2) => P2 }) => void };
 }
 export function lettering({ items, order }: Job, { ink }: SheetAsk): Lettering {
   const inks = items?.inks;
@@ -194,8 +194,9 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
   const sheets = Array.from({ length: pages }, () => paper).map((p, i) => pen.own?.page(p) ?? blank(p, r, ask, scale * shrink, later ? null : pages > 1 ? `${i + 1}/${pages}` : '', pen));
   const k = shrink / d.paper;
   const [ox, oy] = [area.x + (area.w - whole[0] * k) / 2, area.y + (area.h - whole[1] * k) / 2];
-  drawing(sheets[0]!, d, loops, (p) => [ox + p[0] * k, oy + p[1] * k], k, type);
-  pen.own?.more({ g, page: sheets[0]!, paper, busy: held.map((b) => b.slice(0, 4).map((v, i) => (i % 2 ? oy : ox) + (v - d.lo[i % 2]!) * k)), k });
+  const go = (p: P2): P2 => [ox + p[0] * k, oy + p[1] * k];
+  drawing(sheets[0]!, d, loops, go, k, type);
+  pen.own?.more({ g, page: sheets[0]!, paper, busy: held.map((b) => b.slice(0, 4).map((v, i) => (i % 2 ? oy : ox) + (v - d.lo[i % 2]!) * k)), k, d, loops, go });
   rest.forEach((t, i) => {
     const page = sheets[i + 1]!;
     const go = (p: P2): P2 => [area.x + p[0] * t.k, area.y + area.h + p[1] * t.k];

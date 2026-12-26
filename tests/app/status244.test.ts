@@ -427,6 +427,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N30',
+    what: '검사표(598차) — 여는 동안과 판정마다의 수, 이어 쓴 번호와 들인 값의 말은 상태 줄(role=status), 열지 못한 까닭과 받지 않은 공차 · 이름 · 일반 공차는 role=alert. 줄마다의 판정 칩은 다시 적고, 바뀐 수는 위의 상태 줄이 말한다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/inspectview.ts children']: 4, ['src/app/inspectview.ts role']: 6, ['src/app/inspectview.ts say']: 3, ['src/app/inspectview.ts text']: 7 },
+    proof: [
+      ['src/app/inspectview.ts', /const sum = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/inspectview.ts', /role: bad \? 'alert' : 'status'/],
+      ['src/app/inspectview.ts', /if \(text === told\) return;/],
+    ],
+  },
+  {
     id: 'N27',
     what: '체결 부품 표(593차) — 끼움 표와 같은 꼴(틀은 findgroup.ts): 찾은 수는 say로, 살펴볼 볼트의 수는 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 한계는 role=alert',
     kind: '안내',

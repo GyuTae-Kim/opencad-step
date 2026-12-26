@@ -47,6 +47,32 @@ export interface StepPmiSemantic {
   faces?: number[];
   /** 568차(두 파일 견주기만 — semanticPmi의 split): 값 글을 몫마다 가른 것 */
   split?: PmiSplit;
+  /** 598차: 값 글과 같은 데서 읽은 수(검사표 — 데이텀에는 없다) */
+  spec?: PmiSpec;
+}
+
+/** 598차: 검사표가 견줄 수들. 수는 모두 화면 글과 같은 유효 숫자 10자리의 글이고(다시 읽어도 같은 수), 파일에 없는 것은 없다 */
+export interface PmiSpec {
+  /** 공칭(기하 공차면 그 크기) */
+  nominal?: string;
+  /** 파일이 적은 한계 */
+  lower?: string;
+  upper?: string;
+  /** ± 공차의 아래 · 위 허용차(부호까지). 공칭의 단위로 옮긴 것 */
+  minus?: string;
+  plus?: string;
+  /** 단위 기호 */
+  unit: string;
+  /** 파일이 값마다 정해 둔 소수 자리(VALUE_FORMAT_TYPE_QUALIFIER의 NR2) */
+  places?: number;
+  /** 한계 없이 기호만 있는 끼움(H7) */
+  fit?: string;
+  /** 치수의 뜻을 적은 글(이론 · 참고) */
+  note?: string;
+  /** 기하 공차: 공차역의 ⌀, 수정자들과 데이텀 차례 */
+  sign?: string;
+  mods?: string;
+  datums?: string;
 }
 
 /** 568차: 의미 PMI 값의 몫 — value 공칭 값(공칭이 없으면 한계 · 기하 공차의 크기 · 데이텀 글자), tol 치수의 한계와 공차, datums 기하 공차의 데이텀 차례 */
@@ -463,6 +489,8 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
   const dimValue = new Map<number, string>();
   /** 치수 → [공칭과 덧붙은 글, 한계](split일 때만 쓴다) */
   const dimParts = new Map<number, [string, string]>();
+  /** 치수 → 검사표가 견줄 수들과, 그 단위 개체(허용차를 옮길 때) */
+  const dimSpec = new Map<number, PmiSpec & { uid: number }>();
   /** 치수 → 화면 값의 단위 기호(공칭, 없으면 한계) — 단위가 다른 ± 공차 한계에 단위를 붙이는 데 씀(418차) */
   const dimUnit = new Map<number, string>();
   for (const id of f.idsOfType('DIMENSIONAL_CHARACTERISTIC_REPRESENTATION')) {
@@ -476,12 +504,18 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
     let upper = '';
     let unit = '';
     let lostLimit = false;
+    const spec: PmiSpec & { uid: number } = { unit: '', uid: 0 };
+    let mixed = false;
     // 550차: 값 옆에 적힌 글 — 치수의 뜻을 적은 글 항목(이론 치수 theoretical · 참고 치수 auxiliary 등)과 값의 종류(TYPE_QUALIFIER — maximum · minimum)를 적힌 그대로 괄호에
     const said: string[] = [];
     for (const it of items) {
       const ie = f.get(it);
       if (ie?.type === 'DESCRIPTIVE_REPRESENTATION_ITEM') said.push(text(ie.args[1]));
-      if (ie?.parts) for (const q of refList(partOf(ie, 'QUALIFIED_REPRESENTATION_ITEM')?.args[0])) if (f.typeOf(q) === 'TYPE_QUALIFIER') said.push(text(f.get(q)?.args[0]));
+      if (ie?.parts) for (const q of refList(partOf(ie, 'QUALIFIED_REPRESENTATION_ITEM')?.args[0])) {
+        if (f.typeOf(q) === 'TYPE_QUALIFIER') said.push(text(f.get(q)?.args[0]));
+        const places = f.typeOf(q) === 'VALUE_FORMAT_TYPE_QUALIFIER' ? /^NR2\s+\d*\.(\d+)/i.exec(text(f.get(q)?.args[0]).trim())?.[1] : undefined;
+        if (places) spec.places = Math.max(spec.places ?? 0, Math.min(9, Number(places)));
+      }
       const m = measure(f, it);
       if (!m) continue;
       const n = m.name.toLowerCase();
@@ -492,6 +526,13 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
         continue;
       }
       const t = `${fmt(m.value)}${m.unit ? (m.unit === '°' ? '°' : ` ${m.unit}`) : ''}`;
+      const which = n.includes('lower') ? 'lower' : n.includes('upper') ? 'upper' : 'nominal';
+      if (!spec[which]) {
+        // 단위가 서로 다른 값은 한 줄의 수로 견줄 수 없다
+        if (spec.uid && spec.unit !== m.unit) mixed = true;
+        else [spec.unit, spec.uid] = [m.unit, spec.uid || m.uid];
+        spec[which] = fmt(m.value);
+      }
       if (n.includes('lower') || n.includes('upper')) {
         if (n.includes('lower')) lower = t;
         else upper = t;
@@ -509,6 +550,9 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
     let v = nominal && range ? `${nominal} (${range})` : nominal || range;
     const note = said.map((x) => x.trim()).filter(Boolean).join(', ');
     if (note) v += v ? ` (${note})` : note;
+    if (lostLimit) delete spec.lower, delete spec.upper;
+    if (note) spec.note = note;
+    if (!mixed) dimSpec.set(refId(e.args[0]), spec);
     if (v) dimValue.set(refId(e.args[0]), v);
     dimParts.set(refId(e.args[0]), [[nominal || range, note && `(${note})`].filter(Boolean).join(' '), nominal && range]);
     if (v && unit) dimUnit.set(refId(e.args[0]), unit);
@@ -545,19 +589,32 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
           : both
             ? both[0]! - both[1]! <= 1e-9 * (Math.abs(both[0]!) + Math.abs(both[1]!))
             : hi.value <= 0 && lo.value >= 0;
+        const own = dimSpec.get(dim);
         if (!Number.isFinite(lo.value) || !Number.isFinite(hi.value) || reversed) onBad();
-        else
+        else {
+          // 598차: 검사표의 허용차는 공칭의 단위로(배율을 모르면 넣지 않는다)
+          const into = (m: { value: number; unit: string; uid: number }): string | undefined => {
+            if (!own?.unit || m.unit === own.unit || !m.unit) return fmt(m.value);
+            const [a, b] = [unitFactor(f, m.uid), unitFactor(f, own.uid)];
+            return a && b && a.kind === b.kind && a.factor > 0 && b.factor > 0 ? fmt((m.value * a.factor) / b.factor) : undefined;
+          };
+          const [minus, plus] = [into(lo), into(hi)];
+          if (own && minus !== undefined && plus !== undefined) Object.assign(own, { minus, plus });
           dimTol.set(
             dim,
             !mixed && hi.value > 0 && Math.abs(hi.value + lo.value) < 1e-12 ? `±${withUnit(fmt(hi.value), hi.unit || lo.unit)}` : `${sign(hi)}/${sign(lo)}`,
           );
+        }
       }
     } else if (range.type === 'LIMITS_AND_FITS') {
       // 550차: 끼움 기호 = 기초 치수 허용차 글자(form_variance 「H」) + 등급(grade 「IT7」 · 「7」). zone_variance는 원기둥인지 나란한 두 평면인지라 기호가 아니다 —
       // 전에는 그것과 등급을 이어 「H7」이 「cylinderIT7」(비었으면 「IT7」)이었다
       const [form, zone, grade] = [0, 1, 2].map((i) => text(range.args[i]).trim()) as [string, string, string];
       const letter = [form, zone].find((x) => /^[a-z]{1,2}$/i.test(x));
-      dimTol.set(dim, letter ? letter + grade.replace(/^IT\s*/i, '') : zone + grade || form);
+      const fit = letter ? letter + grade.replace(/^IT\s*/i, '') : zone + grade || form;
+      dimTol.set(dim, fit);
+      const own = dimSpec.get(dim);
+      if (own && fit) own.fit = fit;
     }
   }
   const seen = new Set<number>();
@@ -576,6 +633,11 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       const row: StepPmiSemantic = { kind: 'dimension', type: part.type, name, value, stepId: id };
       const fc = isSize ? faces(refId(part.args[0])) : faces(refId(part.args[2]), refId(part.args[3]));
       if (fc) row.faces = fc;
+      const own = dimSpec.get(id);
+      if (own) {
+        const { uid: _, ...spec } = own;
+        row.spec = spec;
+      }
       const [said, limits] = dimParts.get(id) ?? ['', ''];
       parted(row, said, [limits, tol].filter(Boolean).join(' '), '', dimUnit.get(id));
       out.push(row);
@@ -600,13 +662,15 @@ export function semanticPmi(f: StepFile, limit = Infinity, onBad: () => void = (
       const okMag = !!gm && Number.isFinite(gm.value) && gm.value >= 0;
       if (gm && !okMag) onBad();
       const zone = zoneOf.get(id);
-      const mag = `${okMag ? (zone?.sign ?? '') + measureText(f, refId(gt[2])) : ''}${toleranceExtras(f, e, onBad)}${zone?.projected ?? ''}`.trim();
+      const extras = `${toleranceExtras(f, e, onBad)}${zone?.projected ?? ''}`;
+      const mag = `${okMag ? (zone?.sign ?? '') + measureText(f, refId(gt[2])) : ''}${extras}`.trim();
       const letters = datums
         .sort((a, b) => precedence(f, a) - precedence(f, b))
         .map((d) => datumLetters(f, d, onBad))
         .filter(Boolean);
       const value = [mag, ...letters].filter(Boolean).join(' | ');
       const row: StepPmiSemantic = { kind: 'tolerance', type, name: text(gt[0]), value, stepId: id };
+      if (okMag) row.spec = { nominal: fmt(gm.value), unit: gm.unit, ...(zone?.sign ? { sign: zone.sign } : {}), ...(extras.trim() ? { mods: extras.trim() } : {}), ...(letters.length ? { datums: letters.join('|') } : {}) };
       parted(row, mag, '', letters.join('|'));
       // 공차 대상(toleranced_shape_aspect): 모양 측면, 또는 치수(그 치수가 가리키는 측면)
       const target = refId(gt[3]);

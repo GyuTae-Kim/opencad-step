@@ -203,6 +203,17 @@ const SITES: Record<string, Site[]> = {
   // 597차: 움직여 보기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 카메라 옮기기는 코어가 거절하지 않는다
   'src/app/movetool.ts': [['const view = await make(d, host, live).catch(host.fail?.(NO_KIT, again));', 1, 'P17'], ['void make(d, host, () => tools.isConnected, button).catch(host.fail?.(NO_KIT, open)).then(', 1, 'P17']],
   'src/app/moveview.ts': [['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P14']],
+  // 598차: 검사표 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 읽기의 거절은 묶음의 오류 줄, 저장과 들이기는 저마다 try·catch
+  'src/app/inspecttool.ts': [["void import('./inspectview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/inspectview.ts': [
+    ['void this.begin().catch((e: unknown) => this.say(', 1, 'P17'],
+    ["return import('./inspectpaper').catch(this.host.fail?.(", 1, 'P17'],
+    ['void this.paper(() => this.out(what)).then(async (m) => {', 1, 'P17'],
+    ['(file) => void this.taken(file)', 1, 'P17'],
+    ['await this.paper(() => void this.taken(file));', 1, 'P17'],
+  ],
+  // 엑셀에 담긴 파일을 풀 때 쓰는 쪽의 거절(깨진 바이트) — 같은 까닭의 거절을 읽는 쪽이 받아 「엑셀 파일을 읽지 못했습니다.」로 말한다
+  'src/app/xlsx.ts': [['void pen.write(body).catch(() => {});', 1, 'P17'], ['void pen.close().catch(() => {});', 1, 'P17']],
   'src/app/moldview.ts': [
     ["void import('./moldpaper').catch(again).then(", 1, 'P17'],
     ['if (m && d.mold === this) void host.saveDxf?.(', 1, 'P17'],

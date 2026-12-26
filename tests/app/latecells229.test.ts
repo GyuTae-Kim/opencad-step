@@ -1461,6 +1461,11 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 595차 +1: 견적 CSV의 증감 칸(기계가 읽는 수)
       // 596차: 두께와 구배의 CSV — 길이 · 넓이는 유효 숫자 일곱, 각은 넷째 자리(기계, 점 소수) · 면의 테두리를 찾는 좌표 열쇠
       'moldpaper.ts': 3,
+      // 598차: 검사표 — 도분초의 각과 후보를 알아보는 글(기계), 형상에서 읽은 수의 이진 꼬리 떨기(수로 되돌려 — 화면 글은 적힌 십진수 그대로), 같은 자리의 번호를 묶는 열쇠, 엑셀 칸의 끝자리
+      'inspect.ts': 3,
+      'inspectfind.ts': 5,
+      'inspectview.ts': 1,
+      'xlsx.ts': 1,
       'moldview.ts': 1,
       'quotepaper.ts': 3,
       // 590차: 그 셈을 flatjob.ts로 나눴다

@@ -32,7 +32,7 @@ import { type Closeup, closeup, drawnLong, liftTitle, ringName, ringOn, ringSegs
 import { type Ground, groundOf, keep, measureInner, placeDim, sameSpan, trying, type Want } from './cutdims';
 import { type Dim, dimBox, dimText, outside, overall, type Sides, STYLE, wide } from './dims';
 import { DIM_LAYER, type DrawLayer, dxfReal, type DrawTags, type DxfUnits, outlineDxf } from './dxf';
-import { addTable, findSights, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox, type Words, WRITING } from './holesheet';
+import { addTable, findSights, type Found, type HoleAsk, holeSheet, type Plan, planTable, planWidth, type Sheet, type SheetView, wordBox, type Words, WRITING } from './holesheet';
 import { type Hatch, hatchOf, moveHatch, type Patterns, pickPatterns } from './hatch';
 import type { HoleResult } from './holes';
 import { chooseCuts, findInner, type Inner, shaftsOf, showsOn } from './inside';
@@ -248,6 +248,8 @@ export interface Gathered {
   /** i는 몇째 그림인지 */
   sheets: (SheetView & { i: number })[];
   holes?: [tagged: number, rest: number, unread: number];
+  /** 찾은 구멍을 규격마다 묶은 표(그림에 정면으로 보이지 않는 것까지 — 598차 검사표가 읽는다) */
+  table?: Found['table'];
   /** 부품 종류마다 번호가 가리킬 자리(그림에 보이지 않으면 null — 579차). 넣지 않으면 null */
   spots: (Spot | null)[] | null;
   /** 분해도의 따라간 선(첫 그림의 좌표 — 580차) */
@@ -445,7 +447,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
     const gone = was.gone.flatMap((g) => (g.view === x.i ? [{ row: g.hole.row, at: [g.at[0] - ox, g.at[1] - oy] as P2 }] : []));
     if (gone.length) x.gone = gone;
   }
-  return { r, parts, cut, cuts, base, was: was && { ...was, texts: r.was!.lines.map((l) => changeText(l, r.mm, r.holes?.places ?? DECIMALS[r.units], r.holes?.decimals ?? 2)) }, inner: inner && { shows: shows!, found: new Set(inner.map((x) => x.kind)).size, rest: new Set(inner.map((x) => x.kind)).size - told.size }, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, shapes, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread] } : {}) };
+  return { r, parts, cut, cuts, base, was: was && { ...was, texts: r.was!.lines.map((l) => changeText(l, r.mm, r.holes?.places ?? DECIMALS[r.units], r.holes?.decimals ?? 2)) }, inner: inner && { shows: shows!, found: new Set(inner.map((x) => x.kind)).size, rest: new Set(inner.map((x) => x.kind)).size - told.size }, off: lone ? [] : asked.filter((x) => !x.bodies.length).map((x) => x.name), frames, views, edges, ends, marks: new Map(), hatch, look, sheets, spots, trails, shapes, ...(found ? { holes: [tagged, found.table.total - tagged, found.table.unread], table: found.table } : {}) };
 }
 /** 꺾은 단면(575차): 평면마다 자른 것을 제 구간만 남겨 잇는다. 보이는 부품의 밖에서 꺾는 자리는 뺀다 */
 function bentSlice(parts: readonly CutPart[], x: CutAsk, { k, turns: want }: Bend, { names, mm }: Pick<Job, 'names' | 'mm'>): Slice {
@@ -954,7 +956,8 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
   for (const w of later.length ? d.heads : []) last.field.fill(wordBox({ ...w, ...(seat ? { wide: seat.wide(w.text) } : {}) }).flat().map((v, i) => v / paper + (i < 2 ? -ASIDE : ASIDE)), WRITING);
   for (const { spot, got } of later) mark(got, base + spot.k, last);
   for (const { got } of later) seatCloseup(got);
-  grow(lo, hi, [...d.across.flatMap((x) => dimBox(x, paper)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...names.flatMap(wordBox)]);
+  // 598차: PDF는 글의 너비를 실제로 적히는 너비로 놓았으니 도면의 크기도 그것으로 잰다. DXF의 어림(더 넓다)으로 재면 용지에 꼭 맞게 놓은 상세 그림의 앞 값이 용지보다 큰 것으로 세어져, 그림 전체가 자리 밖으로 밀렸다
+  grow(lo, hi, [...d.across.flatMap((x) => dimBox(x, paper, seat?.wide)), ...loops.flatMap((l) => l.segs.flatMap(extremes)), ...names.flatMap(wordBox)]);
 }
 /** 꺾은 단면에서 잰 두께(바닥 · 벽) 가운데 꺾는 자리를 건너간 것은, 저쪽 평면의 다른 구멍까지 잰 것일 수 있다: 그 축을 지나는 곧은 평면에서도 같은 값인 것만 남긴다(595차) */
 function straight(g: Gathered, x: Inner, c: Slice, wants: readonly Want[]): Want[] {

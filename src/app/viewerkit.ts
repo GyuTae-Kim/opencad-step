@@ -56,14 +56,10 @@ export { imageFileName, safeFileName } from './filename';
 export { watchGraphicsContext } from './gpucontext';
 // 557차: 구멍 표(holesview.ts — 찾기 holes.ts는 검사 워커가)
 export { faceRanges, holesView } from './holesview';
-// 591차: 끼움 표(fitsview.ts — 찾기 fits.ts는 검사 워커가, CSV · PDF fitspaper.ts는 저장할 때 받는다)
-export { fitsView } from './fitsview';
-// 593차: 체결 부품 표(fastview.ts — 찾기 fasten.ts는 검사 워커가, CSV · PDF fastpaper.ts는 저장할 때 받는다)
-export { fastView } from './fastview';
-// 596차: 두께와 구배의 도구 단추(moldtool.ts — 묶음 moldview.ts는 누를 때 받고, 재기는 mold.worker.ts가)
-export { moldTool } from './moldtool';
-// 597차: 움직여 보기의 도구 단추와 보기 링크로 열기(movetool.ts — 묶음 moveview.ts는 누를 때 받고, 걸리는 데 찾기는 move.worker.ts가)
-export { moveTool, openMove } from './movetool';
+// 591 · 593 · 596 ~ 598차: 제품 탭의 도구들(toolviews.ts — 끼움 표 · 체결 부품 표 · 두께와 구배 · 움직여 보기 · 검사표. 찾기와 재기는 워커가, 큰 묶음과 파일은 누를 때 받는다)
+export { holeMarks, holesTagged, toolViews } from './toolviews';
+export { holesFollow } from './holesview';
+export { openMove } from './movetool';
 export { paintHi } from './hipaint';
 // 275차: 인쇄 동안 3D 보기를 지금 화면 그림으로 바꿔 두기(printShot — 같은 모듈, 뷰어가 있어야 그린다)
 export { imageDialogBody, printShot } from './imagedlg';
@@ -88,7 +84,6 @@ export { pmiTypeLabel, pmiView, semanticLabel } from './pmiview';
 export { densityText } from './propsview';
 export { propsView } from './propsview';
 export { SectionBar } from './sectionbar';
-export { holeMarks, holesFollow, holesTagged } from './holesview';
 // 560차: 단면 성질 묶음과 3D의 도심 · 축(sectionview.ts — 셈 sectionprops.ts는 내보내기 조각)
 export { openSheet, sheetMarks, showSheet, staleSheet } from './sectionview';
 // 594차: 두 점 측정의 붙잡기 점 · 이름 · 잠금(snap.ts — 모서리 표 edges.ts와 함께 첫 화면 JS에서 옮김, 뷰어가 있어야 잰다)

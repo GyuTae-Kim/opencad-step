@@ -109,6 +109,9 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/cuthalf.ts': 1,
       'src/app/cutturn.ts': 2,
       'src/app/dom.ts': 1,
+      // 598차: 검사표 — 십진수의 끝 0 지우기(자릿수가 하나씩 줄어 0에서 끝), 들인 표에 있는 시료까지 칸 늘리기(하나씩 늘어 끝)
+      'src/app/inspect.ts': 1,
+      'src/app/inspectpaper.ts': 1,
       // 596차: 빼기 구배 · 두께 — 삼각형 나무 내려가기(마디를 한 번씩, 쌓은 것이 비면 끝)
       'src/app/draft.ts': 1,
       'src/app/wall.ts': 2,

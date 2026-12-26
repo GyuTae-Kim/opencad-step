@@ -129,6 +129,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/app/wallbody.ts', 'const so = s.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 596차 두께와 구배의 바디)'],
   ['src/app/movesweep.ts', 'const deep = dot(m, sub(turn ? spin(dA, s) : dA, dB ?? [0, 0, 0]));', '줄인 만큼(없으면 0 — 597차 움직여 보기의 셈)'],
   ['src/app/moveview.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 597차 움직이는 부품의 상자)'],
+  ['src/app/partread.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 598차 번호가 가리키는 점이 가렸는지)'],
   ['src/quadric.ts', 'const from = g.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 559차)'],
   ['src/app/comparejob.ts', 'const o = l.origin ?? [0, 0, 0];', '선 그리기 원점(셈 값 — 570차 종이에 그릴 형상)'],
   ['src/app/comparejob.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 566차 겹쳐 그릴 앞 판의 형상)'],

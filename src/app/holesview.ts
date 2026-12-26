@@ -141,8 +141,6 @@ interface State {
   spots?: { text: string; group: string; seat: HoleSeat }[] | null;
   /** spots의 줄 이름을 지은 표시 꼴 */
   spotFmt?: Fmt;
-  /** 카메라가 멈춘 뒤 다시 고를 때까지 */
-  timer?: number;
 }
 /** 문서마다 찾은 구멍(문서를 놓으면 함께 놓인다) */
 const states = new WeakMap<StepDoc, State>();
@@ -230,12 +228,12 @@ export function holesTagged(d: StepDoc, fresh = false): boolean {
   return true;
 }
 
-/** 카메라가 움직이면 멈춘 뒤 한 번 redraw를 부른다 — 움직이는 동안은 고른 번호가 구멍을 따라간다 */
+let settle: number | undefined;
+/** 카메라가 움직이면 멈춘 뒤 한 번 redraw를 부른다 — 움직이는 동안은 고른 번호가 구멍을 따라간다. 598차: 검사표의 번호도(화면 밖으로 나간 것을 거두고 들어온 것을 보인다) */
 export function holesFollow(d: StepDoc, redraw: () => void): void {
-  const st = states.get(d);
-  if (!st?.tags) return;
-  clearTimeout(st.timer);
-  st.timer = window.setTimeout(redraw, 160);
+  if (!states.get(d)?.tags && !d.inspect?.tagged) return;
+  clearTimeout(settle);
+  settle = window.setTimeout(redraw, 160);
 }
 
 /** 구멍 찾기를 검사 워커에서 시작한다 */
@@ -372,7 +370,7 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
   };
   const clear = (): void => {
     if (busy === d) stop();
-    clearTimeout(st.timer);
+    clearTimeout(settle);
     states.delete(d);
     if (st.tags) host.drawMarks();
     // 여기서 고른 강조만 거둔다
@@ -421,7 +419,7 @@ function draw(d: StepDoc, host: PanelHost, fresh: boolean): HTMLElement | null {
         st.tags = cb.checked;
         note.hidden = !cb.checked;
         st.spots = null;
-        clearTimeout(st.timer);
+        clearTimeout(settle);
         host.drawMarks();
       });
       kids.push(h('label', { class: 'check' }, cb, h('span', {}, '3D에 구멍 번호 표시')), note);

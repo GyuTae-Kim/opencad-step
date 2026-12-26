@@ -108,6 +108,8 @@ const CLOCKS: Record<string, number[]> = {
   'src/app/moldview.ts': [0, 0, 0, 0, 1, 1],
   // 597차: 움직여 보기의 두 워커 — 답을 받거나 받지 못하면, 멈추거나 축을 바꾸면, 다른 문서를 열거나 닫으면 끝낸다(걸리는 데를 찾은 워커는 자세마다 물으려고 닫을 때까지 둔다)
   'src/app/moveview.ts': [0, 0, 0, 0, 2, 7],
+  // 598차: 검사표의 투영도 워커(끝냄은 setjob.ts Desk가)
+  'src/app/inspectview.ts': [0, 0, 0, 0, 1, 0],
   // 592차: 가공 견적의 검사 워커(대화 상자를 닫거나, 답을 받거나, 받지 못하면 한곳에서 끝낸다)
   'src/app/quoteview.ts': [0, 0, 0, 0, 1, 1],
   // 595차: 앞 판을 읽는 워커 하나와 끝내기 둘(답을 받았을 때 · 멈추거나 상자를 닫을 때) — 늦은 답은 번호와 off로 버린다
@@ -159,7 +161,7 @@ const SITES: Site[] = [
   // 491차: 문맥을 잃을 때마다 10초 시계 — 되찾음·다음 잃음·듣기 풂이 지우고(거둠), 울릴 때 아직 잃은 채인지 본다(살아 있음)
   { id: 'T21', file: 'src/app/gpucontext.ts', kind: 'setTimeout', n: 1, what: '문맥 잃은 뒤 10초 할 일 안내', guard: ['거둠', '살아 있음'], proof: [[null, /const dropHint = \(\): void => \{\s*clearTimeout\(hintTimer\);/], [null, /hintTimer = undefined;\s*if \(lost\) closeHint = toast\(/]] },
   // 560차: 카메라가 멈춘 뒤 지금 문서의 덧그림을 다시 그림 — 늦게 울려 다른 문서여도 그 문서의 것을 그릴 뿐(문서가 없으면 비움)
-  { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, what: '카메라가 멈춘 뒤 구멍 번호 다시 고르기', guard: ['거둠', '해 없음'], proof: [[null, /clearTimeout\(st\.timer\);\s*st\.timer = window\.setTimeout\(redraw, 160\);/], [APP, /holesFollow\(this\.doc, \(\) => this\.drawMarks\(\)\);/]] },
+  { id: 'T22', file: 'src/app/holesview.ts', kind: 'setTimeout', n: 1, what: '카메라가 멈춘 뒤 구멍 번호 다시 고르기', guard: ['거둠', '해 없음'], proof: [[null, /clearTimeout\(settle\);\s*settle = window\.setTimeout\(redraw, 160\);/], [APP, /holesFollow\(this\.doc, \(\) => this\.drawMarks\(\)\);/]] },
   // 562차: 셈이 0.4초를 넘기면 진행 알림을 띄움 — 끝나거나 멈출 때(새 문서 포함) 지우고, 띄운 알림도 닫는다
   { id: 'T23', file: 'src/app/projectrun.ts', kind: 'setTimeout', n: 1, what: '투영도 진행 알림 띄우기', guard: ['거둠'], proof: [[null, /off = true;\s*hush\(\);\s*box\?\.close\(\);\s*w\?\.terminate\(\);/], [APP, /this\.stopDrawing\?\.\(\);\s*this\.checkWorker\?\.terminate\(\);/]] },
   // 570차: 쉰 뒤에도 글자를 마저 그리고, 다 그린 뒤 그만두었는지 본다
@@ -271,7 +273,7 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 595차: 앞 판을 읽는 워커와 그 끝냄 둘 — 13·26 → 14·28
     // 596차: 두께와 구배의 워커와 그 끝냄 — 14·28 → 15·29
     // 597차: 움직여 보기의 두 워커(걸리는 데 · 끼움의 축)와 그 끝냄 — 15·29 → 17·36
-    expect(total).toEqual([23, 14, 12, 2, 17, 36]);
+    expect(total).toEqual([23, 14, 12, 2, 18, 36]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

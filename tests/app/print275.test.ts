@@ -117,9 +117,9 @@ describe('275차 감사 표(소스 글): 인쇄에 닿는 자리', () => {
     expect(onPaper(tokens(/^:root\[data-theme='dark'\] \{/m)['--text']!)).toBeLessThan(1.5);
   });
 
-  it('앱 듣기 줄: 인쇄 사건 듣기는 창에 하나씩(앱 bindWindow), 인쇄 그림은 동기 길(renderImage — 비동기 toBlob은 인쇄에 늦다), window.print·toDataURL 0', () => {
+  it('앱 듣기 줄: 인쇄 사건 듣기는 창에 하나씩(앱 bindWindow), 인쇄 그림은 동기 길(renderImage — 비동기 toBlob은 인쇄에 늦다), window.print 0 · toDataURL은 598차 PDF에 넣을 그림 하나(인쇄가 아니라 파일)', () => {
     const count = (re: RegExp): Record<string, number> => Object.fromEntries(SRC.map(([f, t]): [string, number] => [f, t.match(re)?.length ?? 0]).filter(([, n]) => n > 0));
-    expect([count(/addEventListener\('beforeprint'/g), count(/addEventListener\('afterprint'/g), count(/window\.print\(|toDataURL\(/g)]).toEqual([{ 'src/app/app.ts': 1 }, { 'src/app/app.ts': 1 }, {}]);
+    expect([count(/addEventListener\('beforeprint'/g), count(/addEventListener\('afterprint'/g), count(/window\.print\(|toDataURL\(/g)]).toEqual([{ 'src/app/app.ts': 1 }, { 'src/app/app.ts': 1 }, { 'src/app/shot.ts': 1 }]);
     expect([
       APP.includes("window.addEventListener('beforeprint', () => {"),
       APP.includes('if (this.doc && this.viewer) unshot = this.ent?.printShot(this.viewer) ?? null;'),

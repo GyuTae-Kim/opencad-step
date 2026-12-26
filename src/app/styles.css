@@ -1928,6 +1928,57 @@ table.grid td.mono {
 }
 /* 596차: 두께와 구배 — 3D의 칠과 같은 색의 견본과 그 뜻 */
 /* 고르는 칸의 글이 잘리지 않게 두 칸씩 */
+/* 598차: 검사표(inspectview.ts) — 번호의 동그라미, 줄마다 공차와 잰 값의 두 칸, 판정 칩(벗어남만 붉게 — 줄의 왼쪽 선과 글로도 가린다) */
+.insp-no {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  text-align: center;
+}
+.insp-chip {
+  background: var(--bg-hover);
+  color: var(--text-dim);
+}
+.insp-chip.ok {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+.insp-chip.out {
+  color: var(--danger);
+}
+.insp-in {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: end;
+  gap: 6px 8px;
+  padding: 2px 0 4px 6px;
+}
+.insp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.insp-foot .vol-line {
+  flex: 1 1 150px;
+  border-bottom: 0;
+}
+.insp-foot .tree-tools {
+  margin: 0;
+}
+.insp-general {
+  width: 100%;
+  resize: vertical;
+}
+.insp summary {
+  padding: 4px 0;
+  cursor: pointer;
+}
 /* 597차: 움직여 보기(moveview.ts) — 막대 한 줄 아래에 값 칸과 두 단추 */
 .move-bar {
   display: flex;
@@ -1974,7 +2025,8 @@ table.grid td.mono {
   overflow-wrap: anywhere;
 }
 .mold .fit-limits,
-.move .fit-limits {
+.move .fit-limits,
+.insp .fit-limits {
   grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
 }
 .mold-key {

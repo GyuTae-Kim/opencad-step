@@ -300,17 +300,19 @@ export class MoldView {
     const kids = asked.what === 'wall' ? this.walls(fresh) : this.drafts(fresh);
     const tools = h('div', { class: 'tree-tools' });
     const csv = h('button', { type: 'button', class: 'btn small' }, 'CSV로 저장');
-    csv.addEventListener('click', once(() => this.save()));
+    csv.addEventListener('click', once(() => this.save('csv')));
+    const pdf = h('button', { type: 'button', class: 'btn small', title: '지금 보는 방향의 칠한 그림과 한계, 벗어난 자리의 표를 한 벌로 저장합니다' }, 'PDF로 저장');
+    pdf.addEventListener('click', once(() => this.save('pdf')));
     const again = h('button', { type: 'button', class: 'btn small', title: '지금 고른 부품으로 다시 잽니다' }, '고른 부품으로 다시 재기');
     again.addEventListener('click', once(() => this.start()));
-    tools.append(csv, again, this.closer());
+    tools.append(pdf, csv, again, this.closer());
     this.out.replaceChildren(...kids, tools);
   }
-  private save(): void {
+  private save(what: 'csv' | 'pdf'): void {
     const { d, parts, host } = this;
-    const again = host.fail?.('두께와 구배 저장 기능을 받지 못했습니다.', () => this.save());
+    const again = host.fail?.('두께와 구배 저장 기능을 받지 못했습니다.', () => this.save(what));
     void import('./moldpaper').catch(again).then((m) => {
-      if (m && d.mold === this) void host.saveDxf?.(m.moldCsv(d, { ...this.asked }, parts, host.fmt));
+      if (m && d.mold === this) void host.saveDxf?.(what === 'csv' ? m.moldCsv(d, { ...this.asked }, parts, host.fmt) : m.moldPdf(d, { ...this.asked }, parts, host.fmt, host.viewer));
     });
   }
 

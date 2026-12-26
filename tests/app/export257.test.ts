@@ -124,7 +124,7 @@ describe('257차 감사 표(소스 글): 내보내기·복사 자리', () => {
       if (n.some(Boolean)) got[f] = n;
     }
     expect(got).toEqual(SITES);
-    expect(SRC.filter(([, t]) => /\bClipboardItem\b|execCommand\(|\btoDataURL\(/.test(t)).map(([f]) => f)).toEqual([]);
+    expect(SRC.filter(([, t]) => /\bClipboardItem\b|execCommand\(|\btoDataURL\(/.test(t)).map(([f]) => f)).toEqual(['src/app/shot.ts']); // 598차: PDF에 넣을 그림의 JPEG 바이트(클립보드도 내려받기도 아니다)
   });
 
   it('파일을 건네는 줄(this.deliver·host.deliver 부름)과 클립보드 쓰기 줄은 바로 위 4줄 안에 try(던지면 실패 알림 길로), 분해 손질 도구에 넘기는 줄은 뺀다', () => {

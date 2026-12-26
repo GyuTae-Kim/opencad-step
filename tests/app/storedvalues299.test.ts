@@ -57,13 +57,13 @@ const FIXES: [id: string, file: string, line: string][] = [
 ];
 
 describe('299차 소스 글: 고침 줄과 지우는 길', () => {
-  it('고침 줄 둘(D1·R1)이 있고 옛 꼴(Number(o.decimals))이 없으며, 저장소 열쇠를 지우는 줄은 사용자가 고른 두 자리(패널 「기본으로」·「시스템 테마」)뿐, clear 0', () => {
+  it('고침 줄 둘(D1·R1)이 있고 옛 꼴(Number(o.decimals))이 없으며, 저장소 열쇠를 지우는 줄은 사용자가 고른 세 자리(패널 「기본으로」·「시스템 테마」·598차 검사표 지우기)뿐, clear 0', () => {
     const bad: string[] = [];
     const textOf = (f: string): string => APP_SRC.find(([x]) => x === f)![1];
     for (const [id, file, line] of FIXES) if (!textOf(file).includes(line)) bad.push(`${id}: ${file}에 「${line}」 없음`);
     if (textOf(DISPLAY).includes('Number(o.decimals)')) bad.push(`${DISPLAY}: 옛 줄 Number(o.decimals)가 남음`);
     const removes = Object.fromEntries(APP_SRC.map(([f, t]): [string, number] => [f, (t.match(/\.removeItem\(/g) ?? []).length]).filter(([, n]) => n > 0));
-    if (JSON.stringify(removes) !== JSON.stringify({ [RESIZE]: 1, [THEME]: 1 })) bad.push(`removeItem 줄: ${JSON.stringify(removes)} — 표 {resize 1, theme 1}`);
+    if (JSON.stringify(removes) !== JSON.stringify({ 'src/app/inspectstore.ts': 1, [RESIZE]: 1, [THEME]: 1 })) bad.push(`removeItem 줄: ${JSON.stringify(removes)} — 표 {inspectstore 1, resize 1, theme 1}`);
     const clears = APP_SRC.filter(([, t]) => /(?:localStorage|store|storage|Storage)\??\.clear\(/.test(t)).map(([f]) => f);
     if (clears.length) bad.push(`저장소 clear 줄: ${clears.join(', ')}`);
     expect(bad).toEqual([]);

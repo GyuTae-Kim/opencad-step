@@ -9,18 +9,23 @@ import { shapeKind } from '../facekind';
 import type { FaceSurfacePayload } from '../facesurf';
 import { Near } from './centers';
 import type { WasAsk } from './changes';
+import type { Mark, PartRead } from './inspectask';
 import { roomFor } from './closeup';
 import { straightened } from './cutsheet';
 import { type P2, zoom } from './outline';
 import { areaOf, type SheetUsed } from './paper';
+import { markPart, readPart } from './partread';
 import { Page } from './pdf';
 import { HIDDEN, projectView, TANGENT, type ViewFrame } from './project';
-import { type Gathered, type Job, type ProjectDone, projectionDxf } from './projectdxf';
-import { lettering, projectionPages } from './projectpdf';
+import { type Job, type ProjectDone, projectionDxf } from './projectdxf';
+import { type Lettering, lettering, projectionPages } from './projectpdf';
 
 /** 부품 하나를 그려 달라는 말. 곡면의 식은 먼저 한 번만 보낸다(surfaces) */
 /** 앞 판의 것(was — 595차)은 그 곡면의 식을 뺀 것 */
-export type PartAsk = { id: number; type: 'part'; job: Omit<Job, 'surfaces' | 'was'> & { was?: Omit<WasAsk, 'surfaces'> } };
+export type PartAsk = { id: number; type: 'part'; job: Omit<Job, 'surfaces' | 'was'> & { was?: Omit<WasAsk, 'surfaces'> }; marks?: readonly Mark[] };
+/** 검사표에 적을 것을 부품에서 읽는다(598차) */
+export type ReadAsk = { id: number; type: 'read'; job: PartAsk['job'] };
+export type ReadAnswer = { id: number; type: 'read'; result: PartRead | null };
 export type SurfaceAsk = { id: number; type: 'surfaces'; surfaces: FaceSurfacePayload | null; was?: FaceSurfacePayload | null };
 export type PartAnswer = { id: number; type: 'part'; result: PartDrawn };
 /** 그린 부품 하나 */
@@ -124,7 +129,15 @@ function turnedBy(rows: readonly V3[], matrix: Job['parts'][number]['mesh']['mat
 
 /** 선의 굵기: 보이는 선, 접선 모서리(세 그림보다 가늘게) */
 const [LINE, SOFT] = [0.3, 0.18];
-export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | null, progress?: (done: number, total: number) => void, wasSurfaces: FaceSurfacePayload | null = null): PartDrawn {
+/** 검사표(598차): 그 부품의 전체 치수와 구멍을 도면과 같은 셈으로 */
+export function readOne(ask: PartAsk['job'], surfaces: FaceSurfacePayload | null, progress?: (done: number, total: number) => void): PartRead | null {
+  const turn = squared(ask);
+  const parts = turn ? ask.parts.map((p) => ({ ...p, mesh: { ...p.mesh, matrix: turnedBy(turn.rows, p.mesh.matrix) } })) : ask.parts;
+  const { was: _, ...own } = ask;
+  return readPart({ ...own, surfaces, parts }, turn?.rows ?? null, turn?.deg ?? 0, progress);
+}
+/** marks는 도면에 붙일 검사표의 번호(598차 — PDF만) */
+export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | null, progress?: (done: number, total: number) => void, wasSurfaces: FaceSurfacePayload | null = null, marks: readonly Mark[] = []): PartDrawn {
   const turn = squared(ask);
   // 고른 단면의 평면도 함께 돌린다
   const cuts = turn && ask.cuts && straightened(ask.cuts).map((c) => ({ ...c, normal: turn.rows.map((v) => dot(v, c.normal)) }));
@@ -145,7 +158,9 @@ export function drawPart(ask: PartAsk['job'], surfaces: FaceSurfacePayload | nul
     return { pages: [], text, turned, iso: false, ...(holes ? { holes } : {}), ...(inside ? { inside } : {}), ...(revised ? { revised } : {}) };
   }
   let iso = false;
-  const more = ({ g, page, paper, busy, k }: { g: Gathered; page: Page; paper: Parameters<typeof areaOf>[0]; busy: number[][]; k: number }): void => {
+  const more: NonNullable<Lettering['own']>['more'] = ({ g, page, paper, busy, k, d, loops, go }): void => {
+    const area = areaOf(paper);
+    if (marks.length) busy.push(...markPart(marks, turn?.rows ?? null, { g, d, loops, go, k, page, room: [area.x - 2, area.y - 2, area.x + area.w + 2, area.y + area.h + 2] }));
     const v = projectView(g.parts, ISO, r.names, r.mm, undefined, undefined, undefined, g.shapes);
     const list = v?.list.filter((x) => x.kind !== HIDDEN) ?? [];
     if (!v || !list.length) return;

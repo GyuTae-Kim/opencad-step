@@ -154,6 +154,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     'moldview.ts': 'h2 1 · h3 2',
     // 597차: 움직여 보기 묶음과 걸리는 부품의 목록 제목
     'moveview.ts': 'h2 1 · h3 1',
+    // 598차: 검사표 묶음(여는 중 · 연 뒤 두 자리)과 후보의 제목
+    'inspectview.ts': 'h2 2 · h3 1',
     'panel.ts': 'h2 1',
     'panelview.ts': 'h2 1',
     'pmiview.ts': 'h2 1',

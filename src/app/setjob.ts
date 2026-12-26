@@ -107,7 +107,7 @@ export function ownMeshes(meshes: readonly Mesh[], matrix: readonly number[] | u
   });
 }
 /** 세계의 점 → 그 자리에서 뗀 부품의 좌표(ownMeshes와 같은 셈) */
-function ownPoint(matrix: readonly number[] | undefined): (p: readonly [number, number, number]) => [number, number, number] {
+export function ownPoint(matrix: readonly number[] | undefined): (p: readonly [number, number, number]) => [number, number, number] {
   if (!matrix) return (p) => [...p];
   const size = Math.hypot(matrix[0]!, matrix[1]!, matrix[2]!) || 1;
   const hand = mirrored(matrix) ? -1 : 1;
@@ -144,15 +144,15 @@ export function ownCuts(list: readonly CutAsk[], matrix: readonly number[] | und
     return { ...c, normal: R.map((row) => row.reduce((n, v, r) => n + v * c.normal[r]!, 0)), offset: c.offset - far, ...(bend ? { bend: { ...bend, turns: bend.turns.map((t) => ({ at: t.at - aside, offset: t.offset - far })) } } : {}) };
   });
 }
-const mirrored = (m: readonly number[] | undefined): boolean => !!m && m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!) < 0;
+export const mirrored = (m: readonly number[] | undefined): boolean => !!m && m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!) < 0;
 
 /** 부품 하나를 그리는 데 걸릴 시간의 어림(ms). 삼각형과 모서리 토막의 수에서 — 개발 기계에서 잰 것의 두 배쯤이다. 처음 말할 때만 쓰고, 그리는 동안은 잰 빠르기로 고친다 */
 export function weigh(meshes: readonly Mesh[]): number {
   return meshes.reduce((n, m) => n + 0.012 * (m.indices ? m.indices.length : m.positions.length / 3) + 0.02 * ((m.edges?.length ?? 0) / 6), 10);
 }
 
-/** 하나씩 묻는 워커. 죽으면 다음 물음에 새로 띄운다 */
-class Desk<A extends object, B extends { id: number; type: string }> {
+/** 하나씩 묻는 워커. 죽으면 다음 물음에 새로 띄운다(598차: 검사표 inspectview.ts도 쓴다) */
+export class Desk<A extends object, B extends { id: number; type: string }> {
   private worker: Worker | null = null;
   private seq = 0;
   private fail: ((e: unknown) => void) | null = null;

@@ -6,7 +6,7 @@
  */
 /// <reference lib="webworker" />
 import type { FaceSurfacePayload } from '../facesurf';
-import { drawPart, type PartAnswer, type PartAsk, type SurfaceAsk } from '../app/partdraw';
+import { drawPart, type PartAnswer, type PartAsk, type ReadAnswer, type ReadAsk, readOne, type SurfaceAsk } from '../app/partdraw';
 import type { ProjectDone, ProjectRequest, ProjectResponse } from '../app/projectdxf';
 import { drawProjection } from '../app/projectpdf';
 import { assembling } from '../app/steppdf';
@@ -22,7 +22,7 @@ let held: ((tell: Tell) => ProjectDone) | null = null;
 let surfaces: FaceSurfacePayload | null = null;
 let before: FaceSurfacePayload | null = null;
 
-ctx.onmessage = ({ data: req }: MessageEvent<ProjectRequest | PartAsk | SurfaceAsk | { id: number; type: 'go' }>) => {
+ctx.onmessage = ({ data: req }: MessageEvent<ProjectRequest | PartAsk | ReadAsk | SurfaceAsk | { id: number; type: 'go' }>) => {
   if (!req) return;
   if (req.type === 'surfaces') {
     [surfaces, before] = [req.surfaces, req.was ?? null];
@@ -38,7 +38,12 @@ ctx.onmessage = ({ data: req }: MessageEvent<ProjectRequest | PartAsk | SurfaceA
   };
   try {
     if (req.type === 'part') {
-      ctx.postMessage({ id, type: 'part', result: drawPart(req.job, surfaces, tell, before) } satisfies PartAnswer);
+      ctx.postMessage({ id, type: 'part', result: drawPart(req.job, surfaces, tell, before, req.marks) } satisfies PartAnswer);
+      return;
+    }
+    // 598차: 검사표에 적을 것을 부품에서 읽는다
+    if (req.type === 'read') {
+      ctx.postMessage({ id, type: 'read', result: readOne(req.job, surfaces, tell) } satisfies ReadAnswer);
       return;
     }
     let draw = held;

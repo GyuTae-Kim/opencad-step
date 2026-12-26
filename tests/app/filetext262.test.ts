@@ -63,6 +63,8 @@ const SITES: Record<string, number[]> = {
   'src/app/panel.ts': [3, 1, 0, 0, 0],
   // 560차: 단면 성질 단추의 I형강 그림(끼움 없는 상수)
   'src/app/sectionbar.ts': [3, 0, 0, 0, 0],
+  // 598차: 엑셀의 XML을 읽는다(application/xml — 글만 꺼내고 화면에 넣지 않는다)
+  'src/app/xlsx.ts': [0, 0, 0, 0, 1],
 };
 /**
  * HTML 넣기·읽기 자리마다 꼴(파일 차례): 빈 글(`= ''`)·읽기(만든 칸의 HTML을 읽어 앞 글과 견줌 — 마디는 replaceChildren으로 옮긴다)·h() html(부르는 곳 0)·

@@ -30,10 +30,7 @@ export type TreeKit = Partial<
     Pick<typeof import('./infoview'), 'infoView'> &
     Pick<typeof import('./panelview'), 'layersView' | 'interferenceView' | 'footView'> &
     Pick<typeof import('./holesview'), 'holesView'> &
-    Pick<typeof import('./fitsview'), 'fitsView'> &
-    Pick<typeof import('./fastview'), 'fastView'> &
-    Pick<typeof import('./moldtool'), 'moldTool'> &
-    Pick<typeof import('./movetool'), 'moveTool'>
+    Pick<typeof import('./toolviews'), 'toolViews'>
 >;
 
 /**
@@ -494,12 +491,8 @@ export class Panel {
     // 557차: 구멍 표 묶음과 도구 단추(holesview.ts)
     const holes = kit?.holesView?.(d, this.host, tools);
     if (holes) this.body.append(holes);
-    // 591 · 593차: 끼움 표(fitsview.ts)와 체결 부품 표(fastview.ts)의 묶음과 도구 단추
-    // 596차: 두께와 구배(moldtool.ts). 597차: 움직여 보기(movetool.ts)
-    for (const view of [kit?.fitsView, kit?.fastView, kit?.moldTool, kit?.moveTool]) {
-      const el = view?.(d, this.host, tools);
-      if (el) this.body.append(el);
-    }
+    // 591차 ~: 끼움 표 · 체결 부품 표 · 두께와 구배 · 움직여 보기 · 검사표의 묶음과 도구 단추(toolviews.ts)
+    for (const el of kit?.toolViews?.(d, this.host, tools) ?? []) this.body.append(el);
     // 간섭 검사 묶음(223차 — 나무 조각 panelview.ts interferenceView)
     this.interferenceEl = (d.interference && kit?.interferenceView?.(d, this.host)) || null;
     if (this.interferenceEl) this.body.append(this.interferenceEl);
