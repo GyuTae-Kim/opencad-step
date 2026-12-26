@@ -128,7 +128,7 @@ export function roundOff(c: P2, r: number, least: number, boxes: readonly (reado
   }
   return out >= least ? out : r;
 }
-/** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null. broad는 제목의 너비(글자 높이의 배수 — 없으면 글자마다 높이만큼). shy는 원이 지나지 않아야 할 이웃 그림의 이름들(599차) */
+/** 상세 그림 하나. wants는 거기서 잴 것들(단면도의 좌표), whole은 단면도의 상자, view는 그 그림의 축척(종이 ÷ 실물 — DXF면 1). 크게 그릴 수 없으면 null. broad는 제목의 너비(글자 높이의 배수 — 없으면 글자마다 높이만큼). shy는 원이 지나지 않아야 할 글들(599차 이웃 그림의 이름, 601차 옮길 데가 없는 제 이름) */
 export function closeup(wants: readonly Want[], source: Source, whole: readonly number[], n: number, view: number, layers: Layers, { paper, dec, broad: long }: Pick<Ground, 'paper' | 'dec' | 'broad'>, broad?: (text: string) => number, shy: readonly (readonly number[])[] = []): Closeup | null {
   const pts = wants.flatMap(reachOf);
   const [x0, y0, x1, y1] = [0, 1, 2, 3].map((k) => pts.reduce((m, p) => (k < 2 ? Math.min(m, p[k]!) : Math.max(m, p[k - 2]!)), k < 2 ? Infinity : -Infinity)) as [number, number, number, number];
@@ -229,9 +229,9 @@ export function ringOn({ field, straight, paper }: Ground, c: P2, r: number): vo
 const [LIFT, SLIDE, AWAY] = [40, 60, 0.8];
 /**
  * 두른 원이 단면도의 이름을 지나면(납작한 단면) 이름을 원 밖의 가장 가까운 빈 데로 옮긴다(595차). own은 그 단면도의 이름과 그 밑의 글(고친다), boxes는 그림들의 상자이고 view가 그 단면도다.
- * 위로만 올리고, 옆으로는 가운데가 그 그림의 너비를 벗어나지 않게. 옮겼으면 그 뒤에 쓸 바탕(fresh에 원과 옮긴 글을 더한 것)을, 지나지 않거나 자리가 없으면 null. broad는 글의 너비(PDF — closeup과 같다)
+ * 위로만 올리고, 옆으로는 가운데가 그 그림의 너비를 벗어나지 않게. 옮겼으면 그 뒤에 쓸 바탕(fresh에 원과 옮긴 글을 더한 것)을, 지나지 않으면 null을, 지나는데 옮길 자리가 없으면 'stuck'을(601차 — 그때는 원을 줄인다). broad는 글의 너비(PDF — closeup과 같다)
  */
-export function liftTitle(own: readonly Words[], rings: readonly { c: P2; r: number }[], boxes: readonly (readonly number[])[], view: number, fresh: () => Ground, broad?: (text: string) => number): Ground | null {
+export function liftTitle(own: readonly Words[], rings: readonly { c: P2; r: number }[], boxes: readonly (readonly number[])[], view: number, fresh: () => Ground, broad?: (text: string) => number): Ground | 'stuck' | null {
   const wide = (w: Words): number[] => { const [a, b] = wordBox({ ...w, ...(broad ? { wide: broad(w.text) } : {}) }) as [P2, P2]; return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const met = (b: readonly number[], more: number): boolean => rings.some(({ c, r }) => Math.hypot(Math.max(b[0]! - c[0], 0, c[0] - b[2]!), Math.max(b[1]! - c[1], 0, c[1] - b[3]!)) < r + more);
   const list = own.map(wide);
@@ -253,7 +253,7 @@ export function liftTitle(own: readonly Words[], rings: readonly { c: P2; r: num
       if (best && cost >= best.cost) break;
       for (const dx of k ? [k, -k] : [0]) if (mid + dx * paper >= x0 && mid + dx * paper <= x1 && fits(dx, dy)) best = { cost, dx, dy };
     }
-  if (!best) return null;
+  if (!best) return 'stuck';
   for (const w of own) {
     w.at = [w.at[0] + best.dx * paper, w.at[1] + best.dy * paper];
     field.fill(wide(w).map((v) => v / paper), 2);

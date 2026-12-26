@@ -744,7 +744,7 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
     // 달라진 데의 구름과 번호
     const boxes = views.map((v, i) => (v ? v.box.map((w, k) => w + at[i]![k % 2]!) : [Infinity, Infinity, -Infinity, -Infinity]));
     const list = cloudsOf(g.was.marks, (i, b) => b.map((w, k) => w + at[i]![k % 2]!) as Box4, paper);
-    const art: Seg[] = [...loops.filter((l) => !l.bold).flatMap((l) => l.segs), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => slide(x.seg, at[i]![0], at[i]![1]))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs.map((s) => slide(s, at[i]![0], at[i]![1]))))];
+    const art: Seg[] = [...loops.filter((l) => !l.bold).flatMap((l) => l.segs), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => slide(x.seg, at[i]![0], at[i]![1]))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs.map((s) => slide(s, at[i]![0], at[i]![1])))), ...originRings(sheet)];
     const bars: [P2, P2][] = [...dims.flatMap((d) => [...d.lines, ...sharp(d.tips)]), ...sharp(tips), ...loops.flatMap((l) => (l.bold ? l.segs.flatMap((s): [P2, P2][] => (s.kind === 'line' ? [[s.a, s.b]] : [])) : [])), ...(sheet?.lines ?? [])];
     const words = [...dims.map((d) => dimBox(d, paper).slice(-2).flat()), ...names.map((w) => wordBox(w).flat()), ...(sheet?.words ?? []).map((w) => wordBox(w).flat())];
     const got = drawClouds(list, art, bars, words, boxes, paper);
@@ -756,6 +756,8 @@ export function arrange(g: Gathered, fixed?: number, room = 0, area?: P2): Arran
   return { g, at, paper, scale, dims, dec, wheels, discs, across: [], lost: 0, close: { dims: 0, lost: 0, missed: 0, names: [], later: [] }, loops, centers, circles, joins, sheet, rev, clouds, balloons, trails: [lanes.length, g.trails.length - lanes.length], hatches: [], tips, names, heads: spot?.titles ?? [], loose: spot?.loose ?? [], lo, hi, size };
 }
 /** 부품 번호의 동그라미와 지시선 끝의 점이 차지하는 상자들 */
+/** 구멍 표의 원점(0,0)에 두른 작은 원들. 치수와 달라진 것의 번호(601차)가 비킨다 */
+const originRings = (sheet: Sheet | null): Seg[] => (sheet?.dots ?? []).map(({ c, r }): Seg => ({ kind: 'conic', c, u: [r, 0], v: [0, r], t0: 0, t1: 2 * Math.PI }));
 const roundBoxes = (x: Balloons | null): number[][] => [...(x?.dots ?? []), ...(x?.pins ?? [])].map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]);
 /** 화살촉의 세 변 */
 const sharp = (l: readonly [P2, P2, P2][]): [P2, P2][] => l.flatMap(([p, q, w]): [P2, P2][] => [[p, q], [q, w], [w, p]]);
@@ -800,7 +802,7 @@ export function settle(d: Arranged, room: readonly number[], tables: readonly (r
   if (wheels.length) {
     const go = (i: number) => (s: Seg): Seg => slide(s, at[i]![0], at[i]![1]);
     const got = acrossDims(sameRounds(d), {
-      art: [...loops.flatMap((l) => (l.bold || l.segs[0]!.kind === 'conic' ? [] : l.segs)), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => x.seg).map(go(i))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs).map(go(i))), ...(sheet?.dots ?? []).map(({ c, r }): Seg => ({ kind: 'conic', c, u: [r, 0], v: [0, r], t0: 0, t1: 2 * Math.PI }))],
+      art: [...loops.flatMap((l) => (l.bold || l.segs[0]!.kind === 'conic' ? [] : l.segs)), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => x.seg).map(go(i))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs).map(go(i))), ...originRings(sheet)],
       bars: [...bars, ...(sheet?.lines ?? [])],
       words: [...words, ...(sheet?.words ?? []).map((w) => wordBox(w).flat())],
       views: views.map((v, i) => ({ box: v ? v.box.map((w, k) => w + at[i]![k % 2]!) : [Infinity, Infinity, -Infinity, -Infinity], discs: discs[i]! })),
@@ -871,8 +873,8 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
     keep(own);
     return got.flatMap((x) => x ?? []);
   };
-  let n = cuts.length;
-  const enlarge = ({ k, x, wants }: Spot): Closeup | null => {
+  /** n번째 글자의 상세 그림. stuck은 옮기지 못한 그 단면도의 이름과 그 밑의 글 */
+  const enlarge = ({ k, x, wants }: Spot, n: number, stuck: readonly Words[] = []): Closeup | null => {
     const c = cuts[k]!;
     const view2 = views[base + k]!;
     const flat = (p: readonly number[]): P2 => [p[0]! * c.X[0] + p[1]! * c.X[1] + p[2]! * c.X[2], p[0]! * c.Y[0] + p[1]! * c.Y[1] + p[2]! * c.Y[2]];
@@ -882,10 +884,10 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
       axis: x.half ? null : [flat(x.a), flat(x.b)],
       base: [view2.box[0], view2.box[1]],
     };
-    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec, ...(seat ? { broad: seat.wide } : {}) }, seat?.wide, shy(base + k));
+    return closeup(wants, source, view2.box, n, view, { section: SECTION, hatch: HATCH, mark: CUTTING, center: g.r.notes ? NOTE_LAYERS[0]!.name : null }, { paper, dec, ...(seat ? { broad: seat.wide } : {}) }, seat?.wide, shy(base + k, stuck));
   };
-  /** 단면도 i의 원이 비킬 이웃 그림의 글자(자르는 선의 이름 · 꼬리표)들. 단면도의 제목은 원이 지나면 제목을 옮긴다(liftTitle) */
-  const shy = (i: number): number[][] => names.flatMap((w) => (d.heads.some((h) => h === w) ? [] : [wordBox({ ...w, ...(seat ? { wide: seat.wide(w.text) } : {}) }).flat().map((v, q) => v - at[i]![q % 2]!)]));
+  /** 단면도 i의 원이 비킬 이웃 그림의 글자(자르는 선의 이름 · 꼬리표)들. 단면도의 제목은 원이 지나면 제목을 옮기고(liftTitle), 옮길 데가 없는 것(stuck)만 비킨다 */
+  const shy = (i: number, stuck: readonly Words[]): number[][] => names.flatMap((w) => (d.heads.some((h) => h === w) && !stuck.includes(w) ? [] : [wordBox({ ...w, ...(seat ? { wide: seat.wide(w.text) } : {}) }).flat().map((v, q) => v - at[i]![q % 2]!)]));
   let [col, down, wide] = [hi[0], hi[1], 0];
   /** 단면도에서 상세 그림 하나로 옮길 데를 원으로 두르고 글자를 적는다 */
   const mark = (got: Closeup, i: number, ground: Ground): void => {
@@ -929,16 +931,14 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
       rest.push(s);
       continue;
     }
-    const got = enlarge(s);
+    const got = enlarge(s, cuts.length + later.length);
     if (!got) rest.push(s);
     else {
-      n++;
       later.push({ spot: s, got });
       const i = base + s.k;
       ringOn(ground, [got.c[0] + at[i]![0], got.c[1] + at[i]![1]], got.r);
     }
   }
-  n = cuts.length;
   for (const s of rest) {
     const got = beside(ground, s, true)!;
     d.across.push(...got);
@@ -952,7 +952,13 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
   cuts.forEach((_, k) => {
     const own = d.heads.filter((w) => w.view === base + k);
     const g2 = liftTitle(own, rings, boxes, base + k, () => fresh(own), seat?.wide);
-    if (g2) last = g2;
+    if (g2 === 'stuck') {
+      // 601차: 이름 위가 용지의 끝이라 옮길 데가 없으면, 두른 것이 다 드는 데까지 원을 줄인다
+      later.forEach((l, i) => {
+        const less = l.spot.k === k ? enlarge(l.spot, cuts.length + i, own) : null;
+        if (less && less.lost <= l.got.lost) l.got = less;
+      });
+    } else if (g2) last = g2;
   });
   // 원의 글자가 단면도의 이름에 이어진 글로 읽히지 않게 이름 둘레를 넓게 비운다
   for (const w of later.length ? d.heads : []) last.field.fill(wordBox({ ...w, ...(seat ? { wide: seat.wide(w.text) } : {}) }).flat().map((v, i) => v / paper + (i < 2 ? -ASIDE : ASIDE)), WRITING);

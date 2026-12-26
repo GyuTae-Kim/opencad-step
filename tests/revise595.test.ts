@@ -12,6 +12,9 @@ import type { StepDoc } from '../src/app/doc';
 import { turnedText } from '../src/app/holesheet';
 import type { Seg } from '../src/app/outline';
 import { gather, type Job, projectionDxf } from '../src/app/projectdxf';
+import { drawPart } from '../src/app/partdraw';
+import { PAPERS } from '../src/app/paper';
+import { Page, pdfFile } from '../src/app/pdf';
 import { projectionPdf } from '../src/app/projectpdf';
 import { sheetAsk } from '../src/app/pdfdlg';
 import { projectRequest } from '../src/app/projectrun';
@@ -217,6 +220,21 @@ describe('595차 594차에서 남은 것', () => {
     const under = arcs.map(mid).filter(([x, top]) => x > x0 && x < x1 && top < y1 + 40 && top > y0 - 40);
     expect([under.length > 0, under.every(([, top]) => top < y0 || top > y1 + 2)]).toEqual([true, true]);
     expect(letter.at[1] + letter.h < y0 - 1 || letter.at[0] > x1 + 1 || letter.at[0] < x0 - 1 - letter.h || letter.at[1] > y1 + 1).toBe(true);
+  });
+
+  it('601차: 달라진 것의 번호가 구멍 표의 원점에 두른 작은 원 위에 놓이지 않는다', async () => {
+    // 단이 진 관의 안지름만 줄였다. 구멍이 보이는 그림의 왼쪽 아래 귀 곁에서 빈자리를 찾게 되는 크기
+    const tube = (r: number): Kind => ({ name: 'P-101', make: (w) => [revolve(w, pts([r, 0], [10.2, 0], [10.2, 12.2], [8.4, 12.2], [8.4, 50.3], [r, 50.3]))] });
+    const { d, rev, rows } = await revised(bytesOf([tube(5.7)]), bytesOf([tube(5.2)]));
+    const got = drawPart(structuredClone({ ...askFor(d, rev, rows[0]!), sheet: sheetAsk({ paper: '', scale: 0 }, 'x') }), null);
+    const size = PAPERS.find((q) => q.key === got.sheet!.paper)!;
+    const page = new Page(size.w, size.h);
+    page.put(got.pages[0]!);
+    const { marks } = readPdf(pdfFile([page], 'x')).pages[0]!;
+    // 원점의 원은 반지름 1 mm
+    const rings = marks.flatMap((m) => (isText(m) ? [] : m.at)).filter((l) => l.length > 8 && Math.hypot(l[0]![0] - l.at(-1)![0], l[0]![1] - l.at(-1)![1]) < 1e-3 && Math.max(...l.map((q) => q[0])) - Math.min(...l.map((q) => q[0])) < 2.2);
+    const near = marks.filter(isText).filter((t) => t.text === '1' && rings.some((l) => Math.hypot(l[0]![0] - t.at[0], l[0]![1] - t.at[1]) < 4));
+    expect([rings.length, near.length]).toEqual([1, 0]);
   });
 
   it('꺾은 단면에서 꺾는 자리를 건너 저쪽 평면의 구멍까지 잰 바닥 두께는 적지 않는다', () => {

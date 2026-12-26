@@ -187,10 +187,10 @@ describe('고리 점 하나에 닿은 접힌 삼각형 풀기(528차 — 관이 
   const exact = (R: number, rr: number) => Math.PI * rr * ((R * Math.PI) / 2 + rr);
 
   it.each([
-    { R: 2.6, rr: 0.1, chord: 1.7 },
-    { R: 2.6, rr: 0.1, chord: 0.5 },
-    { R: 6.5, rr: 0.5, chord: 1.7 },
-  ])('R $R · 관 $rr · 현 높이 $chord: chords를 켜면 뒤집힌 삼각형 0, 고리 점은 모두 남고 넓이가 B-rep 넓이에 더 가깝다', ({ R, rr, chord }) => {
+    { R: 2.6, rr: 0.1, chord: 1.7, left: 0 },
+    { R: 2.6, rr: 0.1, chord: 0.5, left: 1 },
+    { R: 6.5, rr: 0.5, chord: 1.7, left: 0 },
+  ])('R $R · 관 $rr · 현 높이 $chord: chords를 켜면 뒤집힌 삼각형 0, 고리 점은 모두 남고 넓이가 B-rep 넓이에 더 가깝다', ({ R, rr, chord, left }) => {
     const s = new TorusSurface(F, R, rr);
     const ring = filletRing(s, 9, 5);
     const tol = { chord, angle: (20 * Math.PI) / 180 };
@@ -200,15 +200,17 @@ describe('고리 점 하나에 닿은 접힌 삼각형 풀기(528차 — 관이 
       return out;
     };
     const before = run(false);
-    // 경계를 더 나눠도 남는 접힘(고리 점 하나 — 경계 현 풀기가 보지 않는 꼴)이라 BrepMesher가 이 면을 chords 번으로 다시 삼각화한다
-    expect(folds(before)).toBeGreaterThan(0);
+    // 601차부터는 고리 점 하나에 닿은 접힘을 처음 번에 푼다(전에는 1 · 8 · 1개가 남아 BrepMesher가 면을 chords 번으로 다시 삼각화했다)
+    expect(folds(before)).toBe(left);
     const after = run(true);
     expect(folds(after)).toBe(0);
     const pts = new Set<string>();
     for (let i = 0; i < after.positions.length; i += 3) pts.add(after.positions.slice(i, i + 3).join(','));
     for (const p of ring) expect(pts.has(p.join(','))).toBe(true);
     const A = exact(R, rr);
-    expect(Math.abs(area3(after) - A)).toBeLessThan(Math.abs(area3(before) - A));
+    // 남은 접힘이 없으면 두 번의 답이 같다
+    if (left) expect(Math.abs(area3(after) - A)).toBeLessThan(Math.abs(area3(before) - A));
+    else expect(after).toEqual(before);
   });
 
   it.each([1700, 100])('합성 STEP(판 길이 %s mm): 원환 필렛 면에 접힌 삼각형 0, 빠진 면 · 경고 0', (L) => {

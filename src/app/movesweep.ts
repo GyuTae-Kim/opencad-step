@@ -85,6 +85,8 @@ const TOUCH = 0.01;
 const NEAR = 5e-3;
 const SHARE = 1e-3;
 const ROUND = 1e-3;
+/** 줄일 방향을 푸는 행렬의 대각선에 더하는 값 */
+const LIFT = 1e-6;
 /** 삼각형의 가운데가 곡면에서 벌어진 것은 변의 가운데가 벌어진 것의 이만큼까지(공 위의 정삼각형이 4/3) */
 const BULGE = 1.4;
 
@@ -242,8 +244,9 @@ class Part {
         else old.by = Math.max(old.by, by);
       }
     }
+    // 매끈한 자리는 법선이 하나라 행렬이 납작하다. 대각선에 더하는 값(LIFT)의 제곱이 행렬식이니, 그것이 셈의 반올림(1e-16)에 묻히지 않을 만큼은 커야 한다(601차)
     const solve = (l: readonly { n: V3; by: number }[], want: (x: { by: number }) => number): V3 => {
-      const [A, r] = [[1e-9, 0, 0, 1e-9, 0, 1e-9], [0, 0, 0] as V3];
+      const [A, r] = [[LIFT, 0, 0, LIFT, 0, LIFT], [0, 0, 0] as V3];
       for (const x of l) {
         const [a, c, d] = x.n;
         [a * a, a * c, a * d, c * c, c * d, d * d].forEach((v, i) => (A[i] = A[i]! + v));

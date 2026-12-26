@@ -302,8 +302,9 @@ describe('583차 나누기를 되풀이할 때 앞 번의 짝과 답을 이어 �
     put.mockRestore();
     const again = asked.length - new Set(asked).size;
     // 처음 삼각형의 변 66개를 세 번(earcut의 답을 두 번 살피고 짝을 한 번 잇는다). 전에는 되풀이 열네 번마다 모든 변을 넣었다
-    expect({ triangles, edges }).toEqual({ triangles: 5120, edges: (ring.length - 2) * 3 * 3 });
-    // 뒤집혀 없어졌다 다시 생긴 모서리의 것만 남는다(917). 전에는 넣은 점마다 한 번씩 더 물었다(3,362)
+    // 601차에 5,120개에서 늘었다: 경계가 허용보다 열 배 성긴 조각이라 끝나지 않는데, 열네 번에 그치지 않고 마흔 번까지 간다(앱의 경계는 허용 안으로 나뉘어 있어 이렇게 되지 않는다)
+    expect({ triangles, edges }).toEqual({ triangles: 6896, edges: (ring.length - 2) * 3 * 3 });
+    // 뒤집혀 없어졌다 다시 생긴 모서리와 미뤘다 나눈 모서리의 것만 남는다. 583차 앞에는 넣은 점마다 한 번씩 더 물었다(3,362)
     expect(again).toBeLessThan((out.positions.length / 3 - ring.length) / 2);
   });
 

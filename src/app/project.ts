@@ -83,6 +83,8 @@ const SMOOTH = 0.01;
 const ROWS = 24;
 /** 휜 토막의 처짐은 현의 이만큼보다 작다(20°로 나눈 원호는 0.044, 60°까지) */
 const BOW = 0.15;
+/** 식의 법선이 늘 바깥인 둥근 면 */
+const ROUND = new Set(['cylinder', 'cone', 'sphere', 'torus']);
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
@@ -444,6 +446,8 @@ interface Surf {
   o: V3;
   free: boolean;
   at: (p: V3, hint?: Near) => { d: number; g: V3 };
+  /** 원기둥 · 원뿔 · 구 · 원환: 삼각형이 도는 쪽이 식의 법선과 같은 쪽이면 1, 반대면 −1(처음 물을 때 셈한다 — turnOf) */
+  turned?: number;
   /** 자유 곡면이 안에서 꺾인 선: 그 위의 점들 pts를 지나는 매개변수 선(w ↦ 점)과 점마다의 w. 찾지 못하면 null */
   fold?: (pts: readonly V3[]) => FoldLine | null;
   /** 안에서 꺾인 자유 곡면을 이 길이 지나는 토막에 묶은 것: 꺾임 선 곁에서도 건너편 토막을 읽지 않고, 토막 밖은 그 끝의 접평면이다 */
@@ -966,8 +970,22 @@ export function projector(frame: ViewFrame, names: CutNames, mm: number, shapes:
     if (Math.abs(t - (ta + tb) / 2) > Math.abs(tb - ta) * 0.75) return NaN;
     return dot(cross(up, d), r) * Math.sign(tb - ta);
   };
-  /** 곡면 위의 점 (hx, hy, hz)(법선 g)가 삼각형 t가 맡은 자리인지 */
-  const inside = (x: Body, t: number, hx: number, hy: number, hz: number, g: V3, curved: boolean): boolean => {
+  /** 면 f의 삼각형이 도는 쪽(Surf.turned): 면에서 가장 넓은 삼각형으로 본다 */
+  const turnOf = (x: Body, f: number, s: Surf): number => {
+    if (s.turned) return s.turned;
+    const { triStart } = x.part.faces!;
+    let [most, m, p]: [number, V3, V3] = [0, [0, 0, 0], s.o];
+    for (let t = triStart[f]!; t < triStart[f + 1]!; t++) {
+      const [a, b, c] = [corner(x, t * 3), corner(x, t * 3 + 1), corner(x, t * 3 + 2)];
+      const n = cross(sub(b, a), sub(c, a));
+      const wide = dot(n, n);
+      if (wide > most) [most, m, p] = [wide, n, lerp(lerp(a, b, 0.5), c, 1 / 3)];
+    }
+    return (s.turned = dot(m, s.at(p).g) < 0 ? -1 : 1);
+  };
+  /** 곡면 위의 점 (hx, hy, hz)(법선 g)가 삼각형 t가 맡은 자리인지. s는 평면이 아니면 그 식 */
+  const inside = (x: Body, t: number, hx: number, hy: number, hz: number, g: V3, s: Surf | null): boolean => {
+    const curved = !!s;
     const { V } = x;
     const I = x.part.mesh.indices;
     const i = t * 3;
@@ -992,6 +1010,8 @@ export function projector(frame: ViewFrame, names: CutNames, mm: number, shapes:
     const dm = mx * gx + my * gy + mz * gz;
     const steep = Math.abs(dm);
     if (!(steep > (curved ? 0.3 : 1e-3) * hypot3(mx, my, mz))) return false;
+    // 601차: 지름보다 긴 삼각형은 맞은편 벽의 점까지 제 자리로 읽었다. 원뿔은 법선이 축 쪽으로 기울어, 끝을 넘은 자리(면이 없는 데)의 점도 맞은편에서 면 안으로 비쳤다
+    if (s && ROUND.has(s.kind) && dm * turnOf(x, x.sh.faceOf[t]!, s) < 0) return false;
     const wx = hx - ax;
     const wy = hy - ay;
     const wz = hz - az;
@@ -1013,9 +1033,9 @@ export function projector(frame: ViewFrame, names: CutNames, mm: number, shapes:
         const h: V3 = [hx, hy, hz];
         const from: V3 = [V[p]!, V[p + 1]!, V[p + 2]!];
         const to: V3 = [V[q]!, V[q + 1]!, V[q + 2]!];
-        const s = fold ? leftOf(fold, fold.a, fold.b, h, up, from, to) : sideOf(x, code, h, up, from, to);
-        if (s <= 0) return false;
-        if (s > 0) continue;
+        const left = fold ? leftOf(fold, fold.a, fold.b, h, up, from, to) : sideOf(x, code, h, up, from, to);
+        if (left <= 0) return false;
+        if (left > 0) continue;
       }
       if (share < -1e-9) return false;
     }
@@ -1083,7 +1103,7 @@ export function projector(frame: ViewFrame, names: CutNames, mm: number, shapes:
       if (!(p[2] + z < top - tol && z * steep > tol)) return false;
       // 제 면의 점은 모서리가 면에서 벗어난 만큼 봐준다. 그물로만 적힌 면은 점이 삼각형 위에 꼭 놓이고, 한 면이 얇은 판의 앞뒤를 다 맡기도 해 봐주지 않는다
       const lax = own.includes(x.base + f) && kindOf(x, f) !== 'triangulated' && Math.abs(z * g[2]) < size * 1e-2;
-      return !lax && inside(x, t, p[0], p[1], p[2] + z, g, false);
+      return !lax && inside(x, t, p[0], p[1], p[2] + z, g, null);
     }
     // 제 면 위의 점: 파일의 모서리가 곡면에서 벗어난 만큼은 봐준다
     // (재는 데 처음부터 되짚으니 다른 것이 모두 맞은 뒤에만 — 581차)
@@ -1099,10 +1119,10 @@ export function projector(frame: ViewFrame, names: CutNames, mm: number, shapes:
         asked[face] = ask;
         met[face] = meets(s, p) ?? NONE;
       }
-      for (const { z, g } of met[face]!) if (inside(x, t, p[0], p[1], p[2] + z, g, true) && beyond(z * Math.abs(g[2]))) return true;
+      for (const { z, g } of met[face]!) if (inside(x, t, p[0], p[1], p[2] + z, g, s) && beyond(z * Math.abs(g[2]))) return true;
       return false;
     }
-    const hit = (z: number, g: V3): boolean => z * Math.abs(g[2]) > tol && p[2] + z < top - tol && inside(x, t, p[0], p[1], p[2] + z, g, true) && beyond(z * Math.abs(g[2]));
+    const hit = (z: number, g: V3): boolean => z * Math.abs(g[2]) > tol && p[2] + z < top - tol && inside(x, t, p[0], p[1], p[2] + z, g, s) && beyond(z * Math.abs(g[2]));
     // 원환 · 자유 곡면: 삼각형에서 시작해 직선을 따라 뉴턴법(안에서 꺾인 곡면은 이 삼각형 쪽 토막만)
     const one = s.held ? lockOf(x, t, s) : s;
     const [a, b, c] = [corner(x, t * 3), corner(x, t * 3 + 1), corner(x, t * 3 + 2)];
