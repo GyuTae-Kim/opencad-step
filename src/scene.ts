@@ -57,7 +57,7 @@ export const partErrorHook: { onError?: (e: unknown) => void } = {};
 export interface StepOptions {
   /** 장면 이름(기본: 파일 머리의 FILE_NAME 또는 'STEP') */
   name?: string;
-  /** 부품 크기(꼭짓점 상자 대각선) 대비 현 높이. 기본 0.001 */
+  /** 부품의 실제 크기(축에 나란한 상자의 대각선 — 602차) 대비 현 높이. 기본 0.001 */
   tolerance?: number;
   /** 절대 현 높이(모형 단위). 주면 tolerance 대신 */
   chordTolerance?: number;

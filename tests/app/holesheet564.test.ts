@@ -60,12 +60,17 @@ describe('564차 구멍 표와 꼬리표', () => {
     expect(checkSheet(r.dxf, own)).toEqual({ bad: [], near: 7, led: 0 });
   });
 
-  it('끄면 563차와 바이트까지 같은 파일이고, 켜도 정면으로 보이는 구멍이 없으면 같다', () => {
+  it('끄면 563차와 같은 파일이고, 켜도 정면으로 보이는 구멍이 없으면 같다', () => {
     const d = load(plateModel());
-    const sha = (how: What['how'], notes: boolean): string => createHash('sha256').update(save(d, { how, notes, plane: { normal: [0, 0, 1], offset: 9 } }, [0, 0, 1]).text!).digest('hex').slice(0, 16);
+    // 중심선이 원에서 나오는 길이는 원의 꺾은선을 두른 상자에서 와, 원을 나눈 수가 바뀌면 1e-8 mm쯤 움직인다(602차). 중심선이 있는 넷은 0.00001 mm까지, 없는 넷은 바이트까지 본다
+    const near = (t: string): string => t.replace(/-?\d+\.\d{5,}/g, (v) => (Number(v) + 1e-9).toFixed(5));
+    const sha = (how: What['how'], notes: boolean): string => {
+      const { text } = save(d, { how, notes, plane: { normal: [0, 0, 1], offset: 9 } }, [0, 0, 1]);
+      return createHash('sha256').update(notes ? near(text!) : text!).digest('hex').slice(0, 16);
+    };
     // 563차 소스로 저장한 파일의 값. 중심선을 넣은 넷은 572차에 바뀌었다: 네 귀의 구멍이 2 × 2 격자라 중심선 넷으로 잇는다
     expect((['third', 'first', 'view', 'section'] as const).flatMap((how) => [sha(how, true), sha(how, false)])).toEqual([
-      'faf48a2cfbfe2121', 'de991ba5ce99218d', 'a568ee42b6c97356', '8678bd96a5a18947', '8f3c0780acc2eb5d', '6bbdb758ed4d91af', 'f6832cd598070e55', '88a4ad8ff6b831c5',
+      'e6904e0bafa97293', 'de991ba5ce99218d', '49beb31ef0c8e8ec', '8678bd96a5a18947', 'fde144f224d37c4b', '6bbdb758ed4d91af', '623bd35a0482425f', '88a4ad8ff6b831c5',
     ]);
     const side = draw(d, {}, [1, 0, 0]);
     expect([side.holes, side.text === save(d, { how: 'view', notes: true }, [1, 0, 0]).text]).toEqual([[0, 7, 0], true]);

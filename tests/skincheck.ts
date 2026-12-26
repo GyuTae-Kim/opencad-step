@@ -19,12 +19,12 @@ const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: P3): P3 => a.map((v) => v / Math.hypot(...a)) as P3;
 
 const seen = new Map<Solid, Map<string, Soup>>();
-/** 정확한 면으로 적은 부품을 삼각형으로. deg는 둥근 면을 나누는 각, chord는 곡면에서 벌어지는 거리(mm) */
+/** 정확한 면으로 적은 부품을 삼각형으로. deg는 둥근 면을 나누는 각, chord는 구멍의 둘레 같은 모서리가 곡선에서 벌어지는 거리(mm — 앱은 모서리를 허용 거리의 ¼로 나눈다, 602차) */
 export function soupOf(solid: Solid, deg = 15, chord = 0.1): Soup {
   const memo = seen.get(solid) ?? seen.set(solid, new Map()).get(solid)!;
   const was = memo.get(`${deg}/${chord}`);
   if (was) return was;
-  const scene = stepToScene(new TextEncoder().encode(write({ name: '', solid })), { angleTolerance: deg, chordTolerance: chord, props: false });
+  const scene = stepToScene(new TextEncoder().encode(write({ name: '', solid })), { angleTolerance: deg, chordTolerance: chord * 4, props: false });
   const out: Soup = { P: [], T: [] };
   const at = new Map<string, number>();
   let f0 = 0;

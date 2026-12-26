@@ -49,7 +49,8 @@ import {
   type V3,
 } from './curvescene';
 
-const scene = stepToScene(curveStep());
+// 602차: 이 시험의 자리들은 테두리가 50토막(현 높이 0.02)일 때의 꼭짓점과 토막 사이에 놓여 있다. 앱의 나눔은 부품의 크기를 따라가므로 여기서는 허용 거리를 못박는다(모서리는 그 ¼로 나뉜다)
+const scene = stepToScene(curveStep(), { chordTolerance: 0.08 });
 const ex = stepEdgeIndex(scene)!;
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const neg = (a: readonly number[]): V3 => [-a[0]!, -a[1]!, -a[2]!];

@@ -239,6 +239,11 @@ const SITES: Record<string, Site[]> = {
     ['void partsFor(d, ids.map(', 1, 'P17'],
     ['void v.flyTo(cameraLooking(cam, look, box,', 1, 'P14'],
   ],
+  'src/app/bendview.ts': [
+    ["void import('./bendpaper')", 1, 'P17'],
+    ['.catch(again)', 1, 'P17'],
+    ['.then(async (m) => {', 1, 'P17'],
+  ],
   'src/app/fitsview.ts': [
     ["void import('./fitspaper')", 1, 'P17'],
     ['.catch(again)', 1, 'P17'],

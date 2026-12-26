@@ -202,9 +202,12 @@ export function crossingsOf(
         st.tests++;
         const d0 = dot(n, sub(p0, a)) / nl;
         const d1 = dot(n, sub(p1, a)) / nl;
-        // 서로 다른 쪽, 둘 다 평면에서 허용치 밖(토막이 그 면 위거나 끝이 평면 위면 아니다)
-        if (!(d0 * d1 < 0) || Math.abs(d0) <= leps || Math.abs(d1) <= leps) continue;
-        const tau = d0 / (d0 - d1);
+        if (Math.abs(d0) <= leps) continue;
+        // 서로 다른 쪽, 둘 다 평면에서 허용치 밖(토막이 그 면 위면 아니다). 602차: 끝이 꼭 평면 위면 다음 토막이 반대쪽으로 나갈 때 그 끝이 뚫는 점이다(가운데가 평면 위인 원은 4의 배수로 나뉘면 늘 그렇다)
+        const on = Math.abs(d1) <= leps;
+        const d2 = !on ? d1 : k + 3 < L.length ? dot(n, sub(L[k + 3]!, a)) / nl : 0;
+        if (!(d0 * d2 < 0) || Math.abs(d2) <= leps) continue;
+        const tau = on ? 1 : d0 / (d0 - d1);
         const X: V3 = [p0[0] + (p1[0] - p0[0]) * tau, p0[1] + (p1[1] - p0[1]) * tau, p0[2] + (p1[2] - p0[2]) * tau];
         if (!inTri(X, a, bb, c, n)) continue;
         const f = faceAt(ft!, t);

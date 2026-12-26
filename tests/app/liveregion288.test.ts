@@ -124,6 +124,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   [PANEL]: [{ live: 2 }, 'L7 아래 띠(만들 때 polite·footLive 켬끔)'],
   'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
   'src/app/flatview.ts': [{ role: 3 }, 'L16 판금 전개도의 대화 상자(588차): 찾는 중(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
+  'src/app/bendview.ts': [{ role: 1 }, 'L26 벤딩 표(602차): 받지 않은 늘어남 · 스프링백 · 척이 무는 길이의 까닭(role=alert — 오류일 때만). 찾은 수는 say로'],
   'src/app/fitsview.ts': [{ role: 2 }, 'L19 끼움 표(591차): 한계를 벗어난 자리의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/findgroup.ts': [{ role: 1 }, 'L19 끼움 표와 체결 부품 표의 틀(593차): 찾지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/fastview.ts': [{ role: 2 }, 'L21 체결 부품 표(593차): 살펴볼 볼트의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
@@ -187,6 +188,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
       alerts: [
         [APP, true],
         [APP, true],
+        ['src/app/bendview.ts', true],
         ['src/app/compareview.ts', true],
         ['src/app/cutlist.ts', true],
         ['src/app/drawset.ts', true],

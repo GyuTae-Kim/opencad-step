@@ -45,14 +45,18 @@ export interface State<T, M> {
 }
 /** 워커에 묻는 것 */
 interface Ask {
-  ask: { type: string; shapes: HoleShape[]; seats: FitSeat[] };
+  ask: { type: string; shapes: HoleShape[]; seats?: FitSeat[] };
   ids: string[];
   /** 닫힌 입체가 아니거나 면 표가 없어 보내지 않은 그물의 수 */
   skipped: number;
+  /** 그물마다 몇째 형상인지(자리를 보내지 않는 물음) */
+  seatOf?: number[];
 }
 /** 표 하나의 말과 셈 */
 interface Kind<T, M, R> {
   title: string;
+  /** 바디 하나에서도 찾는다(602차 벤딩 표). 없으면 둘 이상이어야 한다 */
+  alone?: true;
   /** 도구 단추의 설명 */
   about: string;
   finding: string;
@@ -70,6 +74,8 @@ interface Kind<T, M, R> {
   more(was: M | undefined): M;
   /** 표를 새로 찾았다(「더 보기」로 늘린 줄 수를 되돌린다) */
   reset(d: StepDoc): void;
+  /** 찾은 것을 지웠다(3D에 단 것을 거둔다) */
+  gone?(d: StepDoc, host: Host | undefined): void;
   /** open은 그 문서가 아직 열려 있는지(조각을 받는 사이 다른 문서를 열 수 있다) */
   body(d: StepDoc, host: Host, st: State<T, M>, t: T, fresh: boolean, open: () => boolean): { kids: HTMLElement[]; tools: [label: string, run: () => void][] };
 }
@@ -84,14 +90,16 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
   let drawn: { d: StepDoc; host: Host; tools: HTMLElement; button: HTMLElement; el: HTMLElement | null } | null = null;
 
   function run(d: StepDoc, host: Host): void {
-    const { ask, ids, skipped } = kind.ask(d, (id) => host.isVisible(id));
+    const { ask, ...rest } = kind.ask(d, (id) => host.isVisible(id));
+    const { ids, skipped } = rest;
     const st: State<T, M> = { running: true, done: 0, total: 0, more: kind.more(states.get(d)?.more) };
     const old = busy;
     busy = null;
     old?.stop();
     states.set(d, st);
-    if (ids.length + skipped < 2) {
-      Object.assign(st, { running: false, error: '보이는 바디가 둘 이상이어야 합니다.' });
+    kind.gone?.(d, host);
+    if (ids.length + skipped < (kind.alone ? 1 : 2)) {
+      Object.assign(st, { running: false, error: kind.alone ? '보이는 바디가 없습니다.' : '보이는 바디가 둘 이상이어야 합니다.' });
       return;
     }
     kind.reset(d);
@@ -124,7 +132,7 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
           w.terminate();
           // 번호는 부품표의 것이다: 이름이 같은 부품이 여럿이면 부피까지 보아야 정해진다
           void partsFor(d, ids.map((x) => ({ id: x })), async (why) => (await host.measured?.(d, why)) ?? true, kind.waiting).then(
-            (parts) => (parts ? finish({ table: kind.table(d, result, { ids, skipped }, parts) }) : clear(d)),
+            (parts) => (parts ? finish({ table: kind.table(d, result, rest, parts) }) : clear(d)),
             (e: unknown) => finish({ error: failReason(errorText(e)) }),
           );
         } else finish({ error: m.message ? failReason(m.message) : gone });
@@ -145,6 +153,7 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
     states.get(d)?.worker?.terminate();
     if (busy?.d === d && states.get(d)?.running) busy = null;
     states.delete(d);
+    kind.gone?.(d, drawn?.host);
     // 여기서 고른 강조만 거둔다
     if (drawn?.d === d && drawn.el?.querySelector('.sel')) drawn.host.selectItems(null, '');
     refresh(d);
@@ -208,7 +217,7 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
       old.stop();
     }
     drawn = null;
-    if (!d.faces || !d.edges || d.scene.meshes.length < 2) return null;
+    if (!d.faces || !d.edges || d.scene.meshes.length < (kind.alone ? 1 : 2)) return null;
     const button = h('button', { type: 'button', class: 'btn small', title: kind.about }, kind.title);
     button.addEventListener('click', () => {
       run(d, host);

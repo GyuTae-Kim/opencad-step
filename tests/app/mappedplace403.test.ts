@@ -89,6 +89,7 @@ describe('읽지 못한 사상 항목 자리 값을 원점·기본 축으로 채
 /** 허용 목록: 원점·기본 축 기본값 줄마다 까닭(파일에서 읽은 자리·방향 값이 아님, 또는 앞 차수 판단) */
 const ALLOW: [file: string, line: string, why: string][] = [
   ['src/savedviews.ts', 'const pp = g.point(refId(vol.args[1])) ?? [0, 0, 1];', '387차 판단 — 투영점 기본값 채움은 그대로 둠(평행 투영은 쓰지 않음)'],
+  ['src/app/bendview.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점 — 관의 가운데 선을 장면의 자리로(셈 값, 602차)'],
   ['src/edgecurve.ts', 'const o = origin ?? [0, 0, 0];', '함수 인자 — 그리기 원점 옮김(셈 값)'],
   ['src/edgecurve.ts', 'return [d[0]!, d[1]!, d[2] ?? [0, 0, 0]];', '곡선 2차 도함수 셈 값'],
   ['src/scene.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값)'],

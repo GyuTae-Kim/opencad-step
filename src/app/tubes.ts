@@ -1,0 +1,632 @@
+/**
+ * 굽힌 관과 봉 알아보기(602차 — 순수, DOM 없음. 검사 워커 check.worker.ts가 화면 밖에서 돌린다): 닫힌 입체 하나가 처음부터 끝까지 단면이 같은 관 · 봉 · 각관이면 그 가운데 선을
+ * 곧은 길이와 굽힘(각 · 가운데 선의 반지름 · 도는 축)의 차례로 돌려준다. 벤딩 표의 셈(XYZ · 보냄 · 돌림)은 bendtable.ts.
+ *
+ * - 벽: 둥근 것은 반지름이 같은 원기둥(곧은 데)과 관 반지름이 그것과 같은 원환(굽은 데), 네모난 것은 곧은 모서리에 수직으로 자른 단면이 네모인 것. 다른 꼴(회전면 · B-스플라인)로 적힌 원기둥과 원환도 quadric.ts가
+ *   알아본 것은 같다
+ * - 가운데 선: 곧은 데 한 자리에서 앞뒤로 따라간다. 앞쪽에서 가장 먼저 만나는, 도는 축이 진행 방향에 수직이고 벽의 반지름이 맞는 굽은 면이 다음 굽힘이고, 그 면이 이어지는 데까지가 굽힘 각이다. 굽은 뒤의
+ *   방향과 자리는 거기 있는 원기둥의 축(파일의 값)에 맞춘다: float32 꼭짓점에서 잰 각의 끝자리가 뒤의 굽힘으로 쌓이지 않는다
+ * - 끝: 벽을 자른 평면이 가운데 선과 만나는 데까지. 한 평면으로 자른 것이 아니면 벽이 닿는 가장 먼 데까지이고 그렇다고 알린다
+ * - 확인: 그물의 모든 꼭짓점이 그 가운데 선을 따라간 단면 안에 있고(밖으로 나온 플랜지나 머리가 없고), 관이면 빈 속으로 들어온 것이 없고, 바깥벽의 넓이가 온 벽의 ¾ 이상일 때만 관이나 봉이다
+ * - 굽힌 판(속이 찬 네모이고 넓은 쪽이 두께의 네 배 이상)과 굽히지 않은 봉(핀 · 축 · 각재)은 넣지 않는다
+ * 일의 양: 토막의 수(굽힘의 두 배 남짓) × 꼭짓점의 수
+ */
+import { shapeKind } from '../facekind';
+import { cross, dot, go, type Tube, type TubeBend, type TubeEnd, type TubeSection, turn, unit, type V3 } from './bendtable';
+import type { SheetShape } from './sheetmetal';
+import { thin } from './stock';
+
+/** mesh 닫힌 입체의 면으로 읽을 수 없음, none 같은 굵기로 이어지는 벽이 없음, thick 굵기가 한결같지 않음, free 자유 곡면이 섞임, ring 끝이 없는 고리, plate 굽힌 판, bar 굽힌 데가 없는 봉, short 길이가 굵기의 두 배보다 짧음 */
+export type TubeFail = 'mesh' | 'none' | 'thick' | 'free' | 'ring' | 'plate' | 'bar' | 'short';
+export type TubeResult = Tube | { why: TubeFail };
+export type TubeRequest = { id: number; type: 'tubes'; shapes: SheetShape[] };
+export type TubeResponse = { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'tubes'; result: TubeResult[] } | { id: number; type: 'error'; message: string };
+
+const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const TURN = 2 * Math.PI;
+const TWO = 2;
+/** 파일 좌표의 반올림(mm — 소수 넷째 자리로 적은 인치 파일까지)과, 나란하다고 볼 각 */
+const ROUNDING = 5e-3;
+const SAME = 2e-3;
+/** 이보다 많은 벽이 남아 있어야 관이다 */
+const LEFT = 0.75;
+const FREE = new Set(['revolution', 'bspline', 'offset', 'extrusion', 'unknown']);
+
+/** 단면: 가운데가 0인 (x, y)에서 바깥벽까지의 부호 있는 거리(안이 음수), 둘레, 방향 (x, y)로 벽까지, 가장 먼 데까지 */
+interface Shape {
+  off(x: number, y: number): number;
+  /** 방향 (x, y)로 가장 먼 데까지에 그 길이를 곱한 것 */
+  far(x: number, y: number): number;
+  round: number;
+  reach: number;
+  /** 벽 위의 세 점을 이은 삼각형의 가운데가 벽에서 안으로 들어갈 수 있는 만큼(20°로 나눈 호의 처짐의 세 배쯤). 이보다 깊으면 벽을 가로지른 것이다 */
+  sag: number;
+  /** 도는 축을 보는 방향 (x, y)로 벽까지의 길이(둥근 것은 null — 원환으로 본다). 네모의 두 방향이 아니면 NaN */
+  toward(x: number, y: number): number | null;
+}
+const circle = (r: number): Shape => ({ off: (x, y) => Math.hypot(x, y) - r, far: (x, y) => r * Math.hypot(x, y), round: TURN * r, reach: r, sag: 0.05 * r, toward: () => null });
+const box = (hw: number, hh: number, c: number): Shape => ({
+  off: (x, y) => {
+    const [a, b] = [Math.abs(x) - hw + c, Math.abs(y) - hh + c];
+    return (a > 0 && b > 0 ? Math.hypot(a, b) : Math.max(a, b)) - c;
+  },
+  far: (x, y) => Math.abs(x) * (hw - c) + Math.abs(y) * (hh - c) + c * Math.hypot(x, y),
+  round: 4 * (hw + hh) - (8 - TURN) * c,
+  reach: Math.hypot(hw - c, hh - c) + c,
+  sag: 0.05 * c,
+  toward: (x, y) => (Math.abs(x) > 1 - SAME ? hw : Math.abs(y) > 1 - SAME ? hh : NaN),
+});
+
+/** 가운데 선 위의 한 자리: 점 · 방향 · 단면의 x축 */
+interface Spot {
+  c: V3;
+  d: V3;
+  x: V3;
+}
+interface Leg {
+  at: Spot;
+  long: number;
+  bend: (TubeBend & { o: V3; group: number }) | null;
+}
+/** 한 축의 둘레로 도는 면들 */
+interface Round {
+  o: V3;
+  a: V3;
+  /** 원기둥이면 r은 반지름이고 tube는 0. 원환이면 큰 반지름 · 관 반지름. at은 원환 중심의 축 위 자리, lo · hi는 면이 축을 따라 놓인 데(o에서) */
+  walls: { f: number; r: number; tube: number; at: number; lo: number; hi: number }[];
+}
+
+export function readTube(s: SheetShape): TubeResult {
+  const { positions: P, indices: I, triStart, params: fp } = s;
+  const nf = s.kinds.length;
+  const nv = P.length / 3;
+  const v3 = (a: ArrayLike<number>, i: number): V3 => [a[i]!, a[i + 1]!, a[i + 2]!];
+  const at = (t: number): number => (I ? I[t]! : t) * 3;
+  const lo: V3 = [Infinity, Infinity, Infinity];
+  const hi: V3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < nv * 3; i++) {
+    const [v, k] = [P[i]!, i % 3];
+    if (v < lo[k]!) lo[k] = v;
+    if (v > hi[k]!) hi[k] = v;
+  }
+  const size = len(sub(hi, lo));
+  if (!nf || !(size > 0 && size < Infinity)) return { why: 'mesh' };
+  const near = Math.max(ROUNDING * s.mm, size * 1e-6);
+  /** 그물의 허용 거리(크기의 1/1000)만큼: 비스듬히 잘린 둥근 벽의 안쪽 꼭짓점은 끝 곡선의 현을 따라 놓여 자른 평면을 이만큼 넘기도 하고, 굽은 벽의 삼각형은 가운데가 이만큼 안으로 처진다 */
+  const loose = size * 1.5e-3;
+  const kinds = Array.from({ length: nf }, (_, f) => shapeKind(s, f, s.faceNames));
+  const axis = (f: number): V3 => unit(v3(fp, f * 8 + 2));
+  const base = (f: number): V3 => v3(fp, f * 8 + 5);
+  const area = Float64Array.from({ length: nf }, (_, f) => {
+    let n = 0;
+    for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t += 3) n += len(cross(sub(v3(P, at(t + 1)), v3(P, at(t))), sub(v3(P, at(t + 2)), v3(P, at(t))))) / 2;
+    return n;
+  });
+  const total = area.reduce((n, v) => n + v, 0);
+  const faces = Array.from({ length: nf }, (_, f) => f);
+  const planes = faces.filter((f) => kinds[f] === 'plane' && area[f]! > 0);
+
+  // ── 축마다 그 둘레로 도는 면 ──
+  const rounds: Round[] = [];
+  /** 축에서 부품의 가운데에 가장 가까운 점의 칸 → 거기 있는 축들(구멍이 수만 개인 판에서도 면마다 둘레의 칸 스물일곱만 본다) */
+  const cells = new Map<string, Round[]>();
+  const wideCell = 8 * near;
+  const heart = go(lo, sub(hi, lo), 0.5);
+  for (const f of faces) {
+    const torus = kinds[f] === 'torus';
+    if (!torus && kinds[f] !== 'cylinder') continue;
+    const [a, o] = [axis(f), base(f)];
+    const w = sub(o, heart);
+    const spot = go(w, a, -dot(w, a)).map((v) => Math.floor(v / wideCell)) as V3;
+    let g: Round | undefined;
+    for (let k = 0; k < 27 && !g; k++) g = cells.get(`${spot[0] - 1 + (k % 3)},${spot[1] - 1 + (Math.floor(k / 3) % 3)},${spot[2] - 1 + Math.floor(k / 9)}`)?.find((x) => len(cross(x.a, a)) < SAME && len(cross(sub(o, x.o), x.a)) < near);
+    if (!g) {
+      rounds.push((g = { o, a, walls: [] }));
+      const key = spot.join();
+      cells.set(key, [...(cells.get(key) ?? []), g]);
+    }
+    let [from, to] = [Infinity, -Infinity];
+    for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) {
+      const v = dot(sub(v3(P, at(t)), g.o), g.a);
+      if (v < from) from = v;
+      if (v > to) to = v;
+    }
+    g.walls.push({ f, r: fp[f * 8]!, tube: torus ? fp[f * 8 + 1]! : 0, at: dot(sub(o, g.o), g.a), lo: from, hi: to });
+  }
+
+  /** 면들이 축 둘레로 각 0(x쪽)에서 y쪽으로 끊기지 않고 덮는 각 */
+  const spanOf = (list: readonly number[], o: V3, x: V3, y: V3, slack: number): number => {
+    const runs: [number, number][] = [];
+    const angle = (i: number): number => {
+      const q = sub(v3(P, i), o);
+      return Math.atan2(dot(q, y), dot(q, x));
+    };
+    for (const f of list)
+      for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t += 3) {
+        const a = angle(at(t));
+        let [p, q] = [a, a];
+        for (const k of [1, 2]) {
+          let b = angle(at(t + k)) - a;
+          b = a + b - TURN * Math.round(b / TURN);
+          if (b < p) p = b;
+          if (b > q) q = b;
+        }
+        const back = TURN * Math.floor((p + slack) / TURN);
+        runs.push([p - back, q - back]);
+        // 0을 걸친 것은 한 바퀴 앞에도
+        if (q - back > TURN - slack) runs.push([p - back - TURN, q - back - TURN]);
+      }
+    runs.sort((p, q) => p[0] - q[0]);
+    let end = 0;
+    for (const [p, q] of runs) {
+      if (p > end + slack) break;
+      if (q > end) end = q;
+    }
+    return end;
+  };
+
+  /** 곧은 데의 자리에서 본 점: [진행 방향, 단면의 x, 단면의 y] */
+  const seen = (p: ArrayLike<number>, { c, d, x }: Spot): V3 => {
+    const q = sub(p, c);
+    return [dot(q, d), dot(q, x), dot(q, cross(d, x))];
+  };
+  /** 굽은 데를 t만큼 지난 자리 */
+  const past = ({ c, d, x }: Spot, o: V3, a: V3, t: number): Spot => ({ c: go(o, turn(sub(c, o), a, t), 1), d: turn(d, a, t), x: turn(x, a, t) });
+
+  /** 자리의 방향을 거기 있는 벽의 축에 맞춘다: 둥근 것은 같은 반지름의 원기둥, 네모난 것은 진행 방향에 나란한 두 평면 */
+  const settle = (at0: Spot, shape: Shape, r: number | null): Spot => {
+    let { c, d } = at0;
+    if (r !== null) {
+      const g = rounds.find((x) => len(cross(x.a, d)) < SAME && len(cross(sub(c, x.o), x.a)) < TWO * near && x.walls.some((w) => !w.tube && Math.abs(w.r - r) < near));
+      if (!g) return at0;
+      d = dot(g.a, d) < 0 ? [0 - g.a[0], 0 - g.a[1], 0 - g.a[2]] : g.a;
+      c = go(g.o, g.a, dot(sub(c, g.o), g.a));
+    } else {
+      // 이 단면의 두 쪽에 놓인 평면만(다른 다리의 거의 나란한 면이 아니라)
+      const y = cross(d, at0.x);
+      const sides = planes.flatMap((f) => {
+        const n = axis(f);
+        return Math.abs(dot(n, d)) < SAME && Math.abs(Math.abs(dot(sub(base(f), c), n)) - shape.toward(dot(n, at0.x), dot(n, y))!) < TWO * near + SAME * shape.reach ? [n] : [];
+      });
+      const other = sides.find((n) => len(cross(n, sides[0]!)) > 0.5);
+      if (!other) return at0;
+      const q = unit(cross(sides[0]!, other));
+      d = dot(q, d) < 0 ? [0 - q[0], 0 - q[1], 0 - q[2]] : q;
+    }
+    return { c, d, x: unit(go(at0.x, d, -dot(at0.x, d))) };
+  };
+
+  type Trace = { legs: Leg[]; end: TubeEnd; face: V3 } | 'ring';
+  /** 한 자리에서 진행 방향으로 끝까지 */
+  function trace(from: Spot, shape: Shape, r: number | null): Trace {
+    const legs: Leg[] = [];
+    let now = from;
+    for (;;) {
+      let best: { s: number; bend: NonNullable<Leg['bend']> } | null = null;
+      // 벽이 이어지는 데까지만: 끝을 지나 저 앞에 다른 다리의 굽힘이 이 줄에 맞게 놓이기도 한다
+      const far = wallTo(now, shape);
+      rounds.forEach((g, group) => {
+        if (Math.abs(dot(g.a, now.d)) > SAME) return;
+        const s = dot(sub(g.o, now.c), now.d);
+        if (s > far + TWO * near || (best && s >= best.s)) return;
+        const q = go(now.c, now.d, s);
+        const w = sub(g.o, q);
+        const high = dot(w, g.a);
+        const e = go(w, g.a, -high);
+        const R = len(e);
+        // 스플라인으로 적은 짧은 호는 좌표의 반올림이 축의 자리를 반지름의 만분의 셋까지 민다
+        const give = near + 3e-4 * R;
+        if (R < near || s < -give) return;
+        const y = cross(now.d, now.x);
+        const wide = shape.toward(dot(e, now.x) / R, dot(e, y) / R);
+        // 둥근 것은 관의 중심이 이 원 위에 있는 원환, 네모난 것은 바깥벽과 안쪽 벽의 원기둥. 한 축에 두 굽힘이 나란히 놓이기도 하니(되돌아온 다리) 이 자리를 지나는 것만
+        const list = g.walls.filter((x) => (r !== null ? x.tube > 0 && Math.abs(x.tube - r) < near && Math.abs(x.r - R) < give && Math.abs(x.at + high) < give : !x.tube && Math.abs(Math.abs(x.r - R) - wide!) < near && x.lo < near - high && x.hi > 0 - near - high));
+        if (!list.length || (r === null && !list.some((x) => x.r > R))) return;
+        const angle = spanOf(list.map((x) => x.f), g.o, [0 - e[0] / R, 0 - e[1] / R, 0 - e[2] / R], now.d, (TWO * give) / R + 1e-6);
+        if (angle * R < 4 * near) return;
+        best = { s: Math.max(0, s), bend: { angle, r: R, axis: unit(cross(now.d, e)), o: go(g.o, g.a, -high), group } };
+      });
+      if (!best) break;
+      const { s, bend } = best as { s: number; bend: NonNullable<Leg['bend']> };
+      if (bend.angle > TURN - 1e-3) return 'ring';
+      const next = settle(past({ ...now, c: go(now.c, now.d, s) }, bend.o, bend.axis, bend.angle), shape, r);
+      // 두 방향이 파일의 값이면 그 사이의 각도 파일의 값이다(반 바퀴를 넘은 것은 접어서)
+      const fine = Math.atan2(dot(cross(now.d, next.d), bend.axis), dot(now.d, next.d));
+      const exact = fine + TURN * Math.round((bend.angle - fine) / TURN);
+      if (Math.abs(exact - bend.angle) < SAME) bend.angle = exact;
+      legs.push({ at: now, long: s, bend });
+      if (legs.length > 1000) return 'ring';
+      // 처음 자리로 돌아왔으면 끝이 없다
+      if (len(sub(next.c, from.c)) < near && dot(next.d, from.d) > 1 - 1e-6) return 'ring';
+      const first = legs.length > 1 && dot(next.d, from.d) > 1 - 1e-6 ? seen(from.c, next) : null;
+      now = next;
+      if (first && first[0] > 0 && Math.hypot(first[1], first[2]) < near && wallTo(now, shape) > first[0] + near) return 'ring';
+    }
+    const [long, end, face] = endOf(now, shape);
+    legs.push({ at: now, long, bend: null });
+    return { legs, end, face };
+  }
+
+  /** 벽의 삼각형들(세 꼭짓점이 모두 바깥벽 위)이 now에서 끊기지 않고 이어지는 데까지 */
+  function wallTo(now: Spot, shape: Shape, tips?: V3[]): number {
+    const runs: [number, number, number][] = [];
+    for (let t = 0; t < triStart[nf]! * 3; t += 3) {
+      let [p, q] = [Infinity, -Infinity];
+      let [x, y] = [0, 0];
+      for (let k = 0; k < 3; k++) {
+        const w = seen([P[at(t + k)]!, P[at(t + k) + 1]!, P[at(t + k) + 2]!], now);
+        if (Math.abs(shape.off(w[1], w[2])) > TWO * near) {
+          p = NaN;
+          break;
+        }
+        if (w[0] < p) p = w[0];
+        if (w[0] > q) q = w[0];
+        x += w[1] / 3;
+        y += w[2] / 3;
+      }
+      if (q > -near && p <= q && shape.off(x, y) > -shape.sag - TWO * near) runs.push([p, q, t]);
+    }
+    runs.sort((p, q) => p[0] - q[0]);
+    let far = 0;
+    for (const [p, q, t] of runs) {
+      if (p > far + near) break;
+      if (q > far) far = q;
+      if (tips) for (let k = 0; k < 3; k++) tips.push(v3(P, at(t + k)));
+    }
+    return far;
+  }
+  /** 끝까지의 길이와 끝의 꼴, 끝을 자른 평면의 법선(바깥쪽) */
+  function endOf(now: Spot, shape: Shape): [number, TubeEnd, V3] {
+    const tips: V3[] = [];
+    const far = wallTo(now, shape, tips);
+    const caps: { s: number; tilt: number; area: number; n: V3 }[] = [];
+    for (const f of planes) {
+      const n = axis(f);
+      const k = dot(n, now.d);
+      if (Math.abs(k) < 0.05) continue;
+      const s0 = dot(sub(base(f), now.c), n) / k;
+      const side = Math.sign(k);
+      const slope = shape.reach * Math.tan(Math.acos(Math.min(1, Math.abs(k))));
+      if (s0 < -near || s0 < far - slope - near || s0 > far + slope + shape.reach) continue;
+      let ok = true;
+      let top = -Infinity;
+      for (let t = triStart[f]! * 3; ok && t < triStart[f + 1]! * 3; t++) {
+        const w = seen(v3(P, at(t)), now);
+        ok = shape.off(w[1], w[2]) < TWO * near;
+        if (w[0] > top) top = w[0];
+      }
+      // 끝에 닿은 면만(다른 다리의 끝이 이 다리의 앞에 놓일 수 있다). 모따기한 끝은 벽보다 그만큼 더 나온다
+      if (ok && top > far - near && !tips.some((p) => side * dot(sub(p, base(f)), n) > loose)) caps.push({ s: s0, tilt: Math.acos(Math.min(1, Math.abs(k))), area: area[f]!, n: go([0, 0, 0], n, side) });
+    }
+    caps.sort((a, b) => a.s - b.s || b.area - a.area);
+    const main = caps[0];
+    // 같은 평면이 여러 조각이면 하나로, 다른 평면이 더 있으면 한 평면으로 자른 것이 아니다
+    if (main && caps.every((x) => Math.abs(x.s - main.s) < TWO * near && Math.abs(x.tilt - main.tilt) < SAME)) {
+      const [k, i, j] = seen(go(now.c, main.n, 1), now);
+      return [Math.max(0, main.s), main.tilt < SAME ? { tilt: 0, more: 0, shaped: false } : { tilt: main.tilt, more: shape.far(i, j) / k, shaped: false }, main.n];
+    }
+    let tip = far;
+    for (let i = 0; i < nv * 3; i += 3) {
+      const w = seen([P[i]!, P[i + 1]!, P[i + 2]!], now);
+      if (w[0] > tip && w[0] < far + TWO * shape.reach && shape.off(w[1], w[2]) < near) tip = w[0];
+    }
+    return [tip, { tilt: 0, more: 0, shaped: true }, now.d];
+  }
+
+  /** 곧은 데 한 자리에서 앞뒤로 따라가 가운데 선을 잇고, 부품이 모두 그 안인지 본다 */
+  function follow(from: Spot, shape: Shape, r: number | null, inner: readonly number[], wanted?: number | null): TubeResult {
+    const back: Spot = { c: from.c, d: [0 - from.d[0], 0 - from.d[1], 0 - from.d[2]], x: from.x };
+    const [a, b] = [trace(back, shape, r), trace(from, shape, r)];
+    if (a === 'ring' || b === 'ring') return { why: 'ring' };
+    // 뒤로 간 것을 뒤집어 앞으로 간 것에 잇는다: 첫 곧은 데는 둘의 합
+    const straights = [...a.legs.map((l) => l.long).reverse()];
+    straights[straights.length - 1]! += b.legs[0]!.long;
+    straights.push(...b.legs.slice(1).map((l) => l.long));
+    const bends: TubeBend[] = [
+      ...a.legs.flatMap(({ bend }) => (bend ? [{ angle: bend.angle, r: bend.r, axis: [0 - bend.axis[0], 0 - bend.axis[1], 0 - bend.axis[2]] as V3 }] : [])).reverse(),
+      ...b.legs.flatMap(({ bend }) => (bend ? [{ angle: bend.angle, r: bend.r, axis: bend.axis }] : [])),
+    ];
+    const last = a.legs[a.legs.length - 1]!;
+    const p = go(last.at.c, last.at.d, last.long);
+    const d: V3 = [0 - last.at.d[0], 0 - last.at.d[1], 0 - last.at.d[2]];
+    const ends: [TubeEnd, TubeEnd] = [a.end, b.end];
+
+    // ── 확인 ──
+    const pieces: { at: Spot; lo: number; hi: number; bend: Leg['bend'] }[] = [];
+    let way: V3 = d;
+    [a, b].forEach((side) =>
+      side.legs.forEach((l, i) => {
+        const free = i === side.legs.length - 1;
+        const more = free ? side.end.more + loose : near;
+        pieces.push({ at: l.at, lo: -near, hi: l.long + more, bend: null });
+        if (l.bend) pieces.push({ at: { ...l.at, c: go(l.at.c, l.at.d, l.long) }, lo: (-TWO * near) / l.bend.r, hi: l.bend.angle + (TWO * near) / l.bend.r, bend: l.bend });
+      }),
+    );
+    /** 점이 단면의 바깥벽에서 떨어진 거리(안이 음수). way에 그 자리의 진행 방향 */
+    const offAt = (p0: V3): number => {
+      let best = Infinity;
+      for (const x of pieces) {
+        let q = p0;
+        let to = x.at.d;
+        if (x.bend) {
+          const { o, axis: ax } = x.bend;
+          const w = sub(p0, o);
+          const e = sub(x.at.c, o);
+          let t = Math.atan2(dot(w, x.at.d), dot(w, unit(e)));
+          if (t < x.lo) t += TURN;
+          if (t > x.hi) continue;
+          q = go(o, turn(w, ax, -t), 1);
+          to = turn(x.at.d, ax, t);
+        }
+        const w = seen(q, x.at);
+        if (!x.bend && (w[0] < x.lo || w[0] > x.hi)) continue;
+        const v = shape.off(w[1], w[2]);
+        if (v < best) {
+          best = v;
+          way = to;
+        }
+      }
+      return best;
+    };
+    const wide = TWO * near + shape.reach * 1e-5;
+    for (let i = 0; i < nv * 3; i += 3) if (offAt([P[i]!, P[i + 1]!, P[i + 2]!]) > wide) return { why: 'thick' };
+    let wall = 0;
+    for (let t = 0; t < triStart[nf]! * 3; t += 3) {
+      const q = [0, 1, 2].map((k) => v3(P, at(t + k))) as [V3, V3, V3];
+      if (q.some((x) => Math.abs(offAt(x)) > wide)) continue;
+      const n = cross(sub(q[1], q[0]), sub(q[2], q[0]));
+      const mid: V3 = [0, 1, 2].map((k) => (q[0][k]! + q[1][k]! + q[2][k]!) / 3) as V3;
+      const depth = offAt(mid);
+      if (depth === Infinity || depth < -shape.sag - loose || Math.abs(dot(n, way)) > 0.5 * len(n)) continue;
+      wall += len(n) / 2;
+    }
+    const long = straights.reduce((n, v) => n + v, 0) + bends.reduce((n, x) => n + x.angle * x.r, 0);
+    if (!(wall > LEFT * shape.round * long)) return { why: 'thick' };
+    const t = wanted === null ? null : innerWall(offAt, inner, (v) => 0.6 * long * (shape.round - (r !== null ? TURN : 8) * v));
+    if (t === false || (wanted && (t === null || Math.abs(t - wanted) > 4 * near))) return { why: 'thick' };
+    if (t === null && !bends.length) return { why: 'bar' };
+    if (!bends.length && long < 4 * Math.min(shape.reach, shape.toward(1, 0) ?? Infinity)) return { why: 'short' };
+    // 따낸 데: 바깥벽에서의 깊이가 고르지 않으면서 어느 끝에도 닿지 않는 면(구멍의 벽 · 홈의 옆면). 끝에 닿은 것은 끝을 자른 면이나 모따기다
+    const tips = [a, b].map(({ legs, face }) => {
+      const { at: spot, long: l } = legs[legs.length - 1]!;
+      return { spot, face, tip: go(spot.c, spot.d, l) };
+    });
+    const notched = (f: number): boolean => {
+      let [least, most] = [Infinity, -Infinity];
+      for (let q = triStart[f]! * 3; q < triStart[f + 1]! * 3; q++) {
+        const x = v3(P, at(q));
+        for (const { spot, face, tip } of tips) {
+          const w = seen(x, spot);
+          if (Math.abs(dot(sub(x, tip), face)) < TWO * near && shape.off(w[1], w[2]) < wide) return false;
+        }
+        const v = offAt(x);
+        if (v < least) least = v;
+        if (v > most) most = v;
+      }
+      return most - least > 4 * near;
+    };
+    const section: TubeSection = r !== null ? { kind: 'round', d: TWO * r, wall: t } : { kind: 'box', w: TWO * shape.toward(1, 0)!, h: TWO * shape.toward(0, 1)!, corner: 0, wall: t };
+    return { section, p, d, straights: straights.map((v) => (v < near ? 0 : v)), bends, ends, cut: faces.some(notched) };
+
+  }
+
+  /** 관의 두께: 바깥벽에서 안으로 같은 깊이에 놓인 벽. 봉이면 null, 빈 속으로 들어온 것이 있으면 false */
+  const innerWall = (off: (p: V3) => number, list: readonly number[], least: (t: number) => number): number | null | false => {
+    const depth = new Map<number, number>();
+    for (const f of list) {
+      let v = NaN;
+      for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) {
+        const q = -off(v3(P, at(t)));
+        if (Number.isNaN(v)) v = q;
+        else if (Math.abs(q - v) > TWO * near) {
+          v = NaN;
+          break;
+        }
+      }
+      if (!(v > 4 * near)) continue;
+      const key = [...depth.keys()].find((k) => Math.abs(k - v) < 4 * near) ?? v;
+      depth.set(key, (depth.get(key) ?? 0) + area[f]!);
+    }
+    const [t, n] = [...depth].reduce<[number, number]>((m, x) => (x[1] > m[1] ? x : m), [0, 0]);
+    if (!(n > 0 && n > least(t))) return null;
+    for (let i = 0; i < nv * 3; i += 3) if (-off([P[i]!, P[i + 1]!, P[i + 2]!]) > t + 4 * near) return false;
+    return t;
+  };
+
+  let why: TubeFail | null = null;
+  const keep = (x: TubeFail): void => {
+    if (!why || why === 'none' || x === 'ring') why = x;
+  };
+  // ── 둥근 것: 굵은 벽(원기둥의 반지름 · 원환의 관 반지름)부터 ──
+  const thick: { r: number; n: number }[] = [];
+  for (const g of rounds)
+    for (const { f, r, tube } of g.walls) {
+      const v = tube || r;
+      const had = thick.find((x) => Math.abs(x.r - v) < near);
+      if (had) had.n += area[f]!;
+      else thick.push({ r: v, n: area[f]! });
+    }
+  thick.sort((p, q) => q.n - p.n);
+  for (const { r, n } of thick.slice(0, 4)) {
+    if (n < 0.2 * total) break;
+    const straight = rounds.flatMap((g) => g.walls.filter((w) => !w.tube && Math.abs(w.r - r) < near).map((w) => ({ g, w }))).sort((p, q) => area[q.w.f]! - area[p.w.f]!)[0];
+    let from: Spot;
+    if (straight) {
+      const { g, w } = straight;
+      // 가장 넓은 삼각형의 가운데에서 시작한다(한 축에 두 다리가 놓인 것도 있다)
+      let [mid, most] = [0, -1];
+      for (let t = triStart[w.f]! * 3; t < triStart[w.f + 1]! * 3; t += 3) {
+        const q = [0, 1, 2].map((k) => v3(P, at(t + k))) as [V3, V3, V3];
+        const a = len(cross(sub(q[1], q[0]), sub(q[2], q[0])));
+        if (a > most) [mid, most] = [q.reduce((m, x) => m + dot(sub(x, g.o), g.a), 0) / 3, a];
+      }
+      const x = unit(cross(g.a, Math.abs(g.a[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
+      from = { c: go(g.o, g.a, mid), d: g.a, x };
+    } else {
+      const { g, w } = rounds.flatMap((q) => q.walls.filter((z) => Math.abs(z.tube - r) < near).map((z) => ({ g: q, w: z }))).sort((p, q) => area[q.w.f]! - area[p.w.f]!)[0]!;
+      // 곧은 데가 없으면 굽은 데가 시작하는 자리에서
+      const c = go(g.o, g.a, w.at);
+      const same = g.walls.filter((z) => Math.abs(z.tube - r) < near && Math.abs(z.r - w.r) < near && Math.abs(z.at - w.at) < near).map((z) => z.f);
+      const e = sub(v3(P, at(triStart[w.f]! * 3)), c);
+      const x = unit(go(e, g.a, -dot(e, g.a)));
+      const y = cross(g.a, x);
+      const slack = (TWO * near) / w.r + 1e-6;
+      const down = spanOf(same, c, x, [0 - y[0], 0 - y[1], 0 - y[2]], slack);
+      if (down + spanOf(same, c, x, y, slack) > TURN - 1e-3) {
+        keep('ring');
+        continue;
+      }
+      const u = turn(x, g.a, -down);
+      from = { c: go(c, u, w.r), d: cross(g.a, u), x: g.a };
+    }
+    const got = follow(from, circle(r), r, rounds.flatMap((g) => g.walls.filter((w) => (w.tube || w.r) < r - near).map((w) => w.f)));
+    if (!('why' in got)) return got;
+    keep(got.why);
+  }
+
+  // ── 네모난 것: 가장 긴 곧은 모서리에 수직으로 자른 단면 ──
+  const lines: { a: V3; b: V3; l: number }[] = [];
+  for (let e = 0; e < s.edgeKinds.length; e++) {
+    if (s.edgeNames[s.edgeKinds[e]!] !== 'line') continue;
+    const [a, b] = [v3(s.edgeParams, e * 8), v3(s.edgeParams, e * 8 + 5)];
+    lines.push({ a, b, l: len(sub(b, a)) });
+  }
+  lines.sort((p, q) => q.l - p.l);
+  /** 방향마다의 모서리(긴 것부터). 가장 긴 것이 곧은 데가 아니라 뒤 끝의 단면의 변이기도 하니(직각으로 굽은 짧은 관) 방향마다 여럿을 번갈아 본다 */
+  const ways: { d: V3; list: { a: V3; b: V3 }[] }[] = [];
+  for (const { a, b, l } of planes.length > 3 ? lines : []) {
+    if (!(l > 8 * near)) break;
+    const d = unit(sub(b, a));
+    const had = ways.find((x) => len(cross(x.d, d)) < SAME);
+    if (had && had.list.length < 8) had.list.push({ a, b });
+    else if (!had && ways.length < 6) ways.push({ d, list: [{ a, b }] });
+  }
+  const walls = faces.filter((f) => kinds[f] === 'plane' || kinds[f] === 'cylinder');
+  /** 잘라 볼 수(하나가 삼각형 수만큼의 일이다) */
+  let left = 40;
+  for (const k of [0.4871, 0.3313, 0.6719])
+    for (let i = 0; i < 8; i++)
+      for (const way of ways.slice()) {
+        const line = way.list[i];
+        if (!line || left-- <= 0) continue;
+        const got = squareAt(go(line.a, sub(line.b, line.a), k), way.d);
+        if (!got) continue;
+        const res = follow(got.from, got.shape, null, walls, got.wall);
+        // 처음부터 끝까지 얇은 네모인 것은 판이다
+        if (got.plate && (!('why' in res) || res.why === 'bar')) return { why: 'plate' };
+        if ('why' in res && (res.why === 'bar' || res.why === 'ring')) return res;
+        if (!('why' in res)) return { ...res, section: { ...(res.section as Extract<TubeSection, { kind: 'box' }>), corner: got.corner } };
+        keep(res.why);
+        // 단면이 네모인 자리를 찾아 따라갔는데 아니면 이 방향은 그만 본다
+        ways.splice(ways.indexOf(way), 1);
+      }
+
+  /** 점 m을 지나고 d에 수직인 평면으로 자른 것 가운데 m이 든 조각이 네모(모를 둥글린 것도)면 그 단면 */
+  function squareAt(m: V3, d: V3): { from: Spot; shape: Shape; wall: number | null; corner: number; plate: boolean } | null {
+    const cuts: [V3, V3][] = [];
+    const [u0, v0] = [unit(cross(d, Math.abs(d[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0])), cross(d, unit(cross(d, Math.abs(d[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0])))];
+    const level0 = dot(m, d);
+    const height = (i: number): number => P[i]! * d[0] + P[i + 1]! * d[1] + P[i + 2]! * d[2] - level0;
+    for (let t = 0; t < triStart[nf]! * 3; t += 3) {
+      const h = [height(at(t)), height(at(t + 1)), height(at(t + 2))];
+      if (h[0]! < 0 === h[1]! < 0 && h[1]! < 0 === h[2]! < 0) continue;
+      const q = [0, 1, 2].map((k) => v3(P, at(t + k))) as [V3, V3, V3];
+      const out: V3[] = [];
+      for (let k = 0; k < 3; k++) {
+        const [i, j] = [k, (k + 1) % 3];
+        if (h[i]! < 0 === h[j]! < 0) continue;
+        out.push(go(q[i]!, sub(q[j]!, q[i]!), h[i]! / (h[i]! - h[j]!)));
+      }
+      if (out.length === 2) cuts.push([out[0]!, out[1]!]);
+    }
+    // 끝이 맞닿은 토막끼리 묶는다
+    const cell = 4 * near;
+    const key = (x: number, y: number): number => x * 2 ** 26 + y;
+    const root = cuts.map((_, i) => i);
+    const find = (i: number): number => {
+      while (root[i] !== i) i = root[i] = root[root[i]!]!;
+      return i;
+    };
+    const spots = new Map<number, { p: V3; i: number }[]>();
+    cuts.forEach((c, i) => {
+      for (const p of c) {
+        const [i0, j0] = [dot(p, u0) / cell, dot(p, v0) / cell];
+        const [x, y] = [Math.floor(i0), Math.floor(j0)];
+        // 칸이 닿는 거리의 네 배라, 점에서 가까운 쪽의 칸 넷이면 모자라지 않는다
+        const [p0, q0] = [i0 - x < 0.5 ? x - 1 : x, j0 - y < 0.5 ? y - 1 : y];
+        for (let k = 0; k < 4; k++) for (const o of spots.get(key(p0 + (k & 1), q0 + (k >> 1))) ?? []) if (len(sub(o.p, p)) < near) root[find(i)] = find(o.i);
+        const list = spots.get(key(x, y));
+        if (list) list.push({ p, i });
+        else spots.set(key(x, y), [{ p, i }]);
+      }
+    });
+    const mine = cuts.findIndex((c) => c.some((p) => len(sub(p, m)) < TWO * near));
+    if (mine < 0) return null;
+    const spans = new Map<number, [number, number, number, number]>();
+    cuts.forEach((c, i) => {
+      const b = spans.get(find(i)) ?? [Infinity, Infinity, -Infinity, -Infinity];
+      for (const p of c) {
+        const [i0, j0] = [dot(p, u0), dot(p, v0)];
+        b[0] = Math.min(b[0], i0);
+        b[1] = Math.min(b[1], j0);
+        b[2] = Math.max(b[2], i0);
+        b[3] = Math.max(b[3], j0);
+      }
+      spans.set(find(i), b);
+    });
+    // m이 안쪽 벽의 모서리에 있으면 그것을 두른 바깥벽으로
+    const own = spans.get(find(mine))!;
+    const [outer] = [...spans].filter(([, b]) => b[0] < own[0] - near && b[1] < own[1] - near && b[2] > own[2] + near && b[3] > own[3] + near).sort(([, p], [, q]) => p[2] - p[0] - (q[2] - q[0]));
+    const home = outer?.[0] ?? find(mine);
+    const ring = cuts.filter((_, i) => find(i) === home);
+    const side = ring.reduce((p, q) => (len(sub(q[1], q[0])) > len(sub(p[1], p[0])) ? q : p));
+    const x = unit(sub(side[1], side[0]));
+    const y = cross(d, x);
+    const boxOf = (list: readonly [V3, V3][]): [number, number, number, number] => {
+      const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const p of list.flat()) {
+        const [i, j] = [dot(sub(p, m), x), dot(sub(p, m), y)];
+        b[0] = Math.min(b[0], i);
+        b[1] = Math.min(b[1], j);
+        b[2] = Math.max(b[2], i);
+        b[3] = Math.max(b[3], j);
+      }
+      return b;
+    };
+    const b = boxOf(ring);
+    const [hw, hh] = [(b[2] - b[0]) / 2, (b[3] - b[1]) / 2];
+    if (!(Math.min(hw, hh) > 4 * near)) return null;
+    const c = go(go(m, x, (b[0] + b[2]) / 2), y, (b[1] + b[3]) / 2);
+    const flat = ring.flat().map((p) => [Math.abs(dot(sub(p, c), x)), Math.abs(dot(sub(p, c), y))] as const);
+    // 모의 반지름: 진행 방향에 나란하고 두 쪽에 함께 닿는 원기둥의 것(자른 점들에서는 닿는 자리가 흐리다)
+    let corner = 0;
+    for (const g of rounds) {
+      if (len(cross(g.a, d)) > SAME) continue;
+      const q = sub(g.o, c);
+      const [i, j] = [hw - Math.abs(dot(go(q, d, -dot(q, d)), x)), hh - Math.abs(dot(go(q, d, -dot(q, d)), y))];
+      for (const w of g.walls) if (!w.tube && w.r > corner && w.r < Math.min(hw, hh) + near && Math.abs(i - w.r) < TWO * near && Math.abs(j - w.r) < TWO * near) corner = w.r;
+    }
+    const shape = box(hw, hh, corner);
+    if (flat.some(([i, j]) => Math.abs(shape.off(i, j)) > TWO * near + 0.04 * corner)) return null;
+    // 안쪽 벽: 같은 가운데에 두께가 네 쪽 모두 같은 네모
+    const holes = new Map<number, [V3, V3][]>();
+    cuts.forEach((q, i) => {
+      if (find(i) === home || shape.off(dot(sub(q[0], c), x), dot(sub(q[0], c), y)) > -near) return;
+      const list = holes.get(find(i));
+      if (list) list.push(q);
+      else holes.set(find(i), [q]);
+    });
+    let wall: number | null = null;
+    if (holes.size > 1) return null;
+    for (const list of holes.values()) {
+      const q = boxOf(list);
+      const gaps = [q[0] - b[0], q[1] - b[1], b[2] - q[2], b[3] - q[3]];
+      if (gaps.some((g) => Math.abs(g - gaps[0]!) > 4 * near)) return null;
+      wall = gaps[0]!;
+    }
+    return { from: { c, d, x }, shape, wall, corner, plate: wall === null && thin(TWO * Math.min(hw, hh), TWO * Math.max(hw, hh)) };
+  }
+  const free = faces.reduce((n, f) => n + (FREE.has(kinds[f]!) ? area[f]! : 0), 0);
+  return { why: why === 'ring' || why === 'plate' || why === 'bar' || why === 'short' ? why : free > 0.05 * total ? 'free' : (why ?? 'none') };
+}

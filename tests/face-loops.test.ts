@@ -144,8 +144,8 @@ describe('엇갈린 고리(60차)', () => {
 
   it('구멍이 원에서 넉넉히 떨어지면(반지름 8) 예전처럼 한 번에 그린다(원 나눔 그대로)', () => {
     const m = disk(8).meshes[0]!;
-    // 원 18토막(20°) + 구멍 4점 — 다시 나누지 않았다. 넓이는 정18각형 − 구멍
-    expect(m.positions.length / 3).toBe(22);
-    expect(meshArea(m.positions, m.indices!)).toBeCloseTo(9 * 100 * Math.sin(Math.PI / 9) - 2 * 64, 4);
+    // 원 20토막(602차: 모서리의 현 높이는 허용 거리 0.5의 ¼ — 10(1 − cos 9°) = 0.123) + 구멍 4점 — 다시 나누지 않았다. 넓이는 정20각형 − 구멍
+    expect(m.positions.length / 3).toBe(24);
+    expect(meshArea(m.positions, m.indices!)).toBeCloseTo(10 * 100 * Math.sin(Math.PI / 10) - 2 * 64, 4);
   });
 });

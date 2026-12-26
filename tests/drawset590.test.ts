@@ -72,10 +72,10 @@ describe('590차 부품 도면 한 벌', () => {
     const { links, marks } = waysOf(pdf);
     const cover = pdf.pages[0]!.marks.filter(isText);
     const rows = links.map(({ box, to }) => [cover.filter((m) => m.at[1] > box[1]! && m.at[1] < box[3]!).map((m) => m.text).join(' '), to]);
-    // 손셈: 질량은 22,366 mm³ × 8 g/cm³ = 178.93 g(여기서는 삼각형의 부피라 ~), 돌린 각은 arccos((cos 0.436 + cos 0.436 cos 0.7 + cos 0.7 − 1) ÷ 2) = 46.977°
+    // 손셈: 질량은 22,366 mm³ × 8 g/cm³ = 178.93 g(여기서는 삼각형의 부피라 ~. 601차까지 179.119, 모서리를 곱게 나눈 602차부터 178.988), 돌린 각은 arccos((cos 0.436 + cos 0.436 cos 0.7 + cos 0.7 − 1) ÷ 2) = 46.977°
     expect([pdf.pages.length, rows, marks.slice(1), cover.some((m) => m.text === 'Empty'), desk.live]).toEqual([
       5,
-      [['1 Plate Mirror-image pieces included in the quantity: 1. SUS304 ~179.119 g 3 2', 1], ['2 Tilted Drawn turned 46.977° from the part axes. 1 3', 2], ['3 Sheet 1 4', 3]],
+      [['1 Plate Mirror-image pieces included in the quantity: 1. SUS304 ~178.988 g 3 2', 1], ['2 Tilted Drawn turned 46.977° from the part axes. 1 3', 2], ['3 Sheet 1 4', 3]],
       [{ title: '1 Plate', to: 1 }, { title: '2 Tilted', to: 2 }, { title: '3 Sheet', to: 3 }],
       true,
       0,

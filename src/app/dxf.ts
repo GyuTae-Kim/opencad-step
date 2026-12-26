@@ -65,6 +65,14 @@ const TURN = 2 * Math.PI;
 export const DIM_LAYER = 'DIMENSIONS';
 const DIM_STYLE = 'OPENCAD';
 
+/** 602차: 공간에 놓인 길의 토막 — 곧은 선(a → b)이나, c 둘레로 법선 n에 대해 반시계로 도는 호(a → b) */
+export interface SpaceLeg {
+  layer: string;
+  a: readonly [number, number, number];
+  b: readonly [number, number, number];
+  arc?: { c: readonly [number, number, number]; r: number; n: readonly [number, number, number] };
+}
+
 /** 실수 글: 지수 꼴 없이 소수 dec자리까지, 끝 0은 지우되 한 자리는 둔다 */
 export function dxfReal(v: number, dec = 9): string {
   const s = (Math.abs(v) < 0.5 * 10 ** -dec ? 0 : v).toFixed(dec);
@@ -72,7 +80,7 @@ export function dxfReal(v: number, dec = 9): string {
 }
 
 /** remark는 파일 맨 앞 주석 줄(999 — 아스키로, 맞춰 적은 곡선의 오차). layers를 주면 고리마다 layer에 토막 그대로 적는다(562차 — whole이면 직선만의 고리는 한 도형으로). dims는 전체 치수(563차), words는 구멍 표의 글(564차), cuts는 단면도의 빗금과 자르는 선(574차 — bold인 토막은 그 층의 선종류 대신 그 굵기의 이어진 선), tags는 부품 번호와 부품표(579차), rev는 구름의 번호와 달라진 것의 표(595차) */
-export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2 }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts, tags?: DrawTags, rev?: DrawWords): string {
+export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & { open?: true; layer?: string; whole?: true; bold?: number })[]; size: P2; space?: readonly SpaceLeg[] }, units: DxfUnits, remark?: string, layers?: readonly DrawLayer[], dims?: DrawDims, words?: DrawWords, cuts?: DrawCuts, tags?: DrawTags, rev?: DrawWords): string {
   const body: string[] = [];
   const put = (code: number, value: string | number): void => {
     body.push(String(code).padStart(3), String(value));
@@ -322,6 +330,7 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       }
       for (const s of loop.segs) draw(s, entity, poly);
     }
+    for (const x of o.space ?? []) spaced(x, onto(x.layer));
     for (const [a, b, c] of cuts?.tips ?? []) {
       onto(cuts!.layer)('SOLID', 'AcDbTrace');
       for (const [k, p] of [b, c, a, a].entries()) xyz(10 + k, p);
@@ -394,6 +403,29 @@ export function outlineDxf(o: { loops: readonly (Pick<Loop, 'segs' | 'hole'> & {
       }
     });
   });
+  /** 공간의 토막. 호의 중심과 각은 법선에서 정해지는 좌표(DXF의 임의 축 규칙: 법선이 Z에 가까우면 Y축, 아니면 Z축과의 외적이 X)로 적는다 */
+  function spaced({ a, b, arc }: SpaceLeg, entity: (type: string, marker: string) => void): void {
+    if (!arc) {
+      entity('LINE', 'AcDbLine');
+      xyz(10, a);
+      xyz(11, b);
+      return;
+    }
+    const { c, r, n } = arc;
+    const cross = (p: readonly number[], q: readonly number[]): number[] => [p[1]! * q[2]! - p[2]! * q[1]!, p[2]! * q[0]! - p[0]! * q[2]!, p[0]! * q[1]! - p[1]! * q[0]!];
+    const raw = cross(Math.abs(n[0]) < 1 / 64 && Math.abs(n[1]) < 1 / 64 ? [0, 1, 0] : [0, 0, 1], n);
+    const x = raw.map((v) => v / Math.hypot(...(raw as [number, number, number])));
+    const y = cross(n, x);
+    const on = (p: readonly number[], q: readonly number[]): number => p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!;
+    const at = (p: readonly number[]): number => ((Math.atan2(on(p, y) - on(c, y), on(p, x) - on(c, x)) * 180) / Math.PI + 360) % 360;
+    entity('ARC', 'AcDbCircle');
+    xyz(10, [on(c, x), on(c, y), on(c, n)]);
+    real(40, r);
+    n.forEach((v, k) => real(210 + k * 10, v, 15));
+    put(100, 'AcDbArc');
+    real(50, at(a), 12);
+    real(51, at(b), 12);
+  }
   /** 빗금 하나(HATCH): 경계는 원호를 볼록으로 적은 닫힌 꺾은선들, 무늬는 CAD 기본 무늬 파일의 ANSI31(45° 선, 간격 3.175 mm · 0.125 in)을 돌리고 늘린 것. 안팎은 짝홀(75 = 0) */
   function hatching({ rings, angle, step, base }: DrawCuts['hatches'][number], entity: (type: string, marker: string) => void): void {
     entity('HATCH', 'AcDbHatch');

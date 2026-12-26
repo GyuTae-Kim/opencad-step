@@ -107,6 +107,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 공유용 HTML로 저장(sharehtml): 공유 모듈(요소 원문을 품어 큼)은 누를 때 받는다. 위챗 알림(wechat): 위챗 안에서만 시작 화면 띠 모듈을 받는다
   'src/app/app.ts': ['./sample', './export', './selink', './explodebar', './export', './compareview', './stepview', './selink', 'opencad-site-kit/share-html', 'opencad-site-kit/wechat'],
   // 587차: 조립 차례의 목록은 분해 막대의 단추를 누를 때 받는다
+  // 602차: 벤딩 표의 PDF · 엑셀 · CSV · DXF를 만드는 조각은 저장을 누를 때 받는다
+  'src/app/bendview.ts': ['./bendpaper'],
   // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
@@ -198,6 +200,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/inspectview.ts', ".catch(this.host.fail?.('검사표 저장 기능을 받지 못했습니다.', again));"],
   ['src/app/inspectview.ts', "[e instanceof Event ? '검사표 저장 기능을 받지 못했습니다.'"],
   ['src/app/moveview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/bendview.ts', "const again = host.fail?.('벤딩 표 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/bendview.ts', "'벤딩 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fastview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', save(what));"],

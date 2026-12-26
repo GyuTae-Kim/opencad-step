@@ -61,7 +61,7 @@ export interface ItemPropsJob {
   flips: Uint8Array | null;
   /** 모멘트 기준점(항목 꼭짓점 상자 가운데) */
   c: V3;
-  /** 항목 크기(꼭짓점 상자 대각선) */
+  /** 항목의 실제 크기(축에 나란한 상자의 대각선) */
   diag: number;
   /** 현 높이(삼각형으로 구하는 곡면의 어림 오차) */
   chord: number;

@@ -432,23 +432,23 @@ describe('547차: 같은 모양끼리의 끼움(꼭 맞음 → 아님, 0.05 mm �
   }, 30_000);
 
   it('548차: 살 속에 든 꼭짓점이 달린 삼각형을 강조하고(턱은 턱의 면만), 겹친 부피는 현의 몫에 묻히면 싣지 않는다', () => {
-    const check = (a: Make, b: Make, turn = 0) => {
+    const check = (a: Make, b: Make, turn = 0, chordTolerance?: number) => {
       const w = new StepText();
       const ctx = w.context('mm');
       const at = [0, (turn * Math.PI) / 180].map((t) => w.ax2([0, 0, 0], [0, 0, 1], [Math.cos(t), Math.sin(t), 0]));
       const parts = [w.product('a', [a(w)], ctx), w.product('b', [b(w)], ctx)];
       const root = w.product('asm', at, ctx, 'SHAPE_REPRESENTATION');
       parts.forEach((p, i) => w.place(root, p, at[i]!, 'ab'[i]!));
-      const scene = stepToScene(w.bytes());
+      const scene = stepToScene(w.bytes(), { chordTolerance });
       const { pairs } = findInterference(checkMeshes(scene.meshes, stepFaceIndex(scene)));
       return { scene, p: pairs[0], volumes: overlapVolumes(scene.meshes, pairs) };
     };
     const nut = check(pocket(hex), cut([hex], 1, 14));
     // 반지름 6 육각의 넓이 × 깊이 3
     expect(nut.p!.volume! / (((3 * Math.sqrt(3)) / 2) * 36 * 3)).toBeCloseTo(1, 2);
-    const { scene, p, volumes } = check(lipped(100, 0.05), banded(100, 0));
+    const { p: thin, volumes } = check(lipped(100, 0.05), banded(100, 0));
     // 턱의 겹친 부피는 126 mm³ — 어림은 현의 몫까지 더해 860쯤이라 싣지 않는다
-    expect([p!.volume, volumes.done, volumes.left, volumes.thin]).toEqual([undefined, 1, 0, 1]);
+    expect([thin!.volume, volumes.done, volumes.left, volumes.thin]).toEqual([undefined, 1, 0, 1]);
     // 나눈 자리를 어긋나게 돌려 놓아 뚫는 자리가 생긴 턱도 같다
     const spun = check(lipped(100, 0.05), banded(100, 0), 9.7);
     expect([spun.p!.volume, spun.volumes.thin]).toEqual([undefined, 1]);
@@ -456,6 +456,10 @@ describe('547차: 같은 모양끼리의 끼움(꼭 맞음 → 아님, 0.05 mm �
     const deep = check(lipped(10, 0.5), banded(10, 0));
     expect(deep.volumes.thin).toBeUndefined();
     expect(Math.abs(deep.p!.volume! / (Math.PI * (10 ** 2 - 9.5 ** 2) * 4) - 1)).toBeLessThan(0.1);
+    // 강조는 두 부품의 원이 같은 자리에서 나뉘어 벽끼리 뚫지 않을 때 턱의 면만이다. 601차까지는 핀이 구멍의 꼭 두 배로 나뉘어(138 · 69토막) 이 장면이 저절로 그랬다. 크기가 다른 부품은 나눈 수가
+    // 다르므로 둘을 같은 허용 거리로 읽는다. 현의 몫이 없으니 겹친 부피도 답(π(100² − 99.95²) × 4)과 10% 안으로 싣는다
+    const { scene, p } = check(lipped(100, 0.05), banded(100, 0), 0, 0.4);
+    expect(Math.abs(p!.volume! / (Math.PI * (100 ** 2 - 99.95 ** 2) * 4) - 1)).toBeLessThan(0.1);
     const lip = scene.meshes.find((m) => m.name === 'a')!;
     const z = (lip.id === p!.a ? p!.trisA : p!.trisB).flatMap((t) => [0, 1, 2].map((c) => lip.positions[lip.indices![t * 3 + c]! * 3 + 2]! + (lip.origin?.[2] ?? 0)));
     expect([p!.inside, p!.count > 0, Math.min(...z), Math.max(...z)]).toEqual([undefined, true, 10, 14]);

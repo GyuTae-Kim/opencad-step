@@ -4,6 +4,7 @@
 import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer3d';
 import type { JoinedPart, StepHeader } from '../part21';
 import type { InspectView } from './inspectview';
+import type { BendMarks } from './bendview';
 import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
 import type { MoveView } from './moveview';
@@ -175,6 +176,8 @@ export interface StepDoc {
   inspect?: InspectView;
   /** 599차: 공차 쌓기(제품 탭의 묶음 — stackview.ts) */
   stack?: StackView;
+  /** 602차: 벤딩 표에서 고른 관의 번호(제품 탭의 묶음 — bendview.ts) */
+  bend?: BendMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

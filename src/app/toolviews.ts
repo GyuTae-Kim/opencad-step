@@ -3,6 +3,7 @@ import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
 import type { Fmt } from './display';
 import type { StepDoc } from './doc';
+import { bendView } from './bendview';
 import { fastView } from './fastview';
 import { fitsView } from './fitsview';
 import * as holes from './holesview';
@@ -12,8 +13,8 @@ import { moveTool } from './movetool';
 import type { PanelHost } from './panel';
 import { stackTool } from './stacktool';
 
-/** 끼움 표(591차) · 체결 부품 표(593차) · 두께와 구배(596차) · 움직여 보기(597차) · 검사표(598차) · 공차 쌓기(599차): 나무 도구 줄에 단추를 더하고, 연 묶음들을 돌려준다 */
-export const toolViews = (d: StepDoc, host: PanelHost, tools: HTMLElement): HTMLElement[] => [fitsView, fastView, moldTool, moveTool, inspectTool, stackTool].flatMap((view) => view(d, host, tools) ?? []);
-/** 3D의 번호: 구멍 번호(holesview.ts)와 검사 번호(inspectview.ts), 공차 쌓기의 화살표(600차 — stackview.ts) */
-export const holeMarks = (d: StepDoc, v: Viewer3d, f: Fmt): Annotation3d[] => [...holes.holeMarks(d, v, f), ...(d.inspect?.marks(v) ?? []), ...(d.stack?.marks(v) ?? [])];
-export const holesTagged = (d: StepDoc, fresh?: boolean): boolean => holes.holesTagged(d, fresh) || !!d.inspect?.tagged || !!d.stack?.tagged;
+/** 끼움 표(591차) · 체결 부품 표(593차) · 벤딩 표(602차) · 두께와 구배(596차) · 움직여 보기(597차) · 검사표(598차) · 공차 쌓기(599차): 나무 도구 줄에 단추를 더하고, 연 묶음들을 돌려준다 */
+export const toolViews = (d: StepDoc, host: PanelHost, tools: HTMLElement): HTMLElement[] => [fitsView, fastView, bendView, moldTool, moveTool, inspectTool, stackTool].flatMap((view) => view(d, host, tools) ?? []);
+/** 3D의 번호: 구멍 번호(holesview.ts)와 검사 번호(inspectview.ts), 공차 쌓기의 화살표(600차 — stackview.ts), 벤딩 표의 꺾인 점(602차 — bendview.ts) */
+export const holeMarks = (d: StepDoc, v: Viewer3d, f: Fmt): Annotation3d[] => [...holes.holeMarks(d, v, f), ...(d.inspect?.marks(v) ?? []), ...(d.stack?.marks(v) ?? []), ...(d.bend?.marks(v) ?? [])];
+export const holesTagged = (d: StepDoc, fresh?: boolean): boolean => holes.holesTagged(d, fresh) || !!d.inspect?.tagged || !!d.stack?.tagged || !!d.bend?.tagged;

@@ -88,7 +88,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       'src/app/flatjob.ts': 1,
       'src/app/stepText.ts': 2,
       'src/app/viewlink.ts': 1,
-      'src/brep.ts': 3,
+      // 602차: 실제 크기를 재는 상자(extent.ts)를 들이고 부름 둘 — 꼭짓점이 없으면 부르지 않고, 0이면 앞의 크기
+      'src/brep.ts': 5,
       'src/pmitext.ts': 2,
       // 규격 부품 CAD 쪽 도면 범위(drawing.ts bounds — 자료 치수로 그린 유한 좌표만 · DXF 머리 범위와 SVG viewBox)
       'src/parts/drawing.ts': 2,
@@ -166,6 +167,8 @@ describe('265차 감사 표(소스 글): 끝값에 기대는 자리', () => {
       // 580차: 이어진 부품들의 묶음 대표 찾기(거칠 때마다 대표 쪽으로 간다)
       'src/app/trails.ts': 1,
       // 582차: 서로 막는 부품들의 묶음 찾기(부품과 화살을 한 번씩 보면 끝난다)
+      // 602차: 자른 토막을 묶는 뿌리 찾기 — 번마다 뿌리 쪽으로 한 칸(토막 수까지)
+      'src/app/tubes.ts': 1,
       'src/app/unmake.ts': 1,
       // 584차: 조립 차례 — 단계마다 적어도 하나는 끼우므로 끼울 것이 하나씩 넘게 준다
       'src/app/assembly.ts': 1,
