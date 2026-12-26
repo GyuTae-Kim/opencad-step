@@ -5,6 +5,7 @@ import type { CameraState, MeasureResult, Pick3d, Scene3d } from 'opencad-viewer
 import type { JoinedPart, StepHeader } from '../part21';
 import type { InspectView } from './inspectview';
 import type { BendMarks } from './bendview';
+import type { WeldMarks } from './weldview';
 import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
 import type { MoveView } from './moveview';
@@ -178,6 +179,8 @@ export interface StepDoc {
   stack?: StackView;
   /** 602차: 벤딩 표에서 고른 관의 번호(제품 탭의 묶음 — bendview.ts) */
   bend?: BendMarks;
+  /** 603차: 찾은 용접 이음의 번호와 선, 그 합(제품 탭의 묶음 — weldview.ts. 가공 견적도 읽는다) */
+  weld?: WeldMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

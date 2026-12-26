@@ -285,7 +285,8 @@ describe('296차: 최소 글꼴 크기(16·20·24px) — 글 칸 셈(넓은 화�
     // 늘이는 부모(기본 stretch)는 자식이 같은 칸 하나뿐이거나 모두 같은 칸
     expect(src('app.ts')).toMatch(/h\('div', \{ class: 'busy-actions' \}, cancel\)/);
     expect(src('imagedlg.ts')).toMatch(/h\('div', \{ class: 'dlg-actions' \}, btn\)/);
-    expect(src('panelview.ts')).toMatch(/h\('div', \{ class: 'tree-tools' \}, clear\)/);
+    // 603차: 간섭 쌍이 있으면 「CSV로 저장」도(같은 꼴의 단추)
+    expect(src('panelview.ts')).toMatch(/h\('div', \{ class: 'tree-tools' \}, \.\.\.\(st\.result\?\.pairs\.length && !st\.running \? \[clashSaver\(d, host as Host\)\] : \[\]\), clear\)/);
     expect(src('panel.ts')).toMatch(/const b = h\('button', \{ type: 'button', class: 'btn small', title \}, label\);/);
     expect(src('pmiview.ts')).toMatch(/class: 'btn small view-btn'/);
     // 거르기 입력은 칸 높이를 % 대신 늘임으로 채운다(최소 높이 칸은 높이가 정해지지 않아 100%가 auto가 된다 — 한 줄 flex 줄은 칸 최소 높이로 묶임)

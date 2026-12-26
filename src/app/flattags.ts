@@ -34,36 +34,50 @@ export interface TagStyle {
   dims: boolean;
 }
 
-/** o에서 d를 따라 가는 네모(반 너비 u · 반 높이 v)가 선분 pq에 닿는 구간. 닿지 않으면 null */
+/**
+ * o에서 d를 따라 가는 네모(반 너비 u · 반 높이 v)가 선분 pq에 닿는 구간. 닿지 않으면 null.
+ * 네모와 선분은 가로 · 세로 · 선분에 수직인 세 축에서 모두 겹칠 때만 닿는다: 축마다 겹치는 구간의 공통된 데다(603차 — 전에는 네모만큼 부풀린 선분의 여덟 점을 둘씩 모두 견줬다)
+ */
 function hits(o: P2, d: P2, u: number, v: number, p: P2, q: P2): P2 | null {
-  const wide = u * Math.abs(d[1]) + v * Math.abs(d[0]);
-  const off = (a: P2): number => d[0] * (a[1] - o[1]) - d[1] * (a[0] - o[0]);
-  const [m, n] = [off(p), off(q)];
-  if (Math.min(m, n) >= wide || Math.max(m, n) <= -wide) return null;
-  // 네모만큼 부풀린 선분(볼록)의 꼭짓점들을 d를 따라 · d에 수직으로
-  const ring = [p, q].flatMap((a) => [[u, v], [u, -v], [-u, v], [-u, -v]].map(([x, y]): P2 => [(a[0] + x! - o[0]) * d[0] + (a[1] + y! - o[1]) * d[1], d[0] * (a[1] + y! - o[1]) - d[1] * (a[0] + x! - o[0])]));
-  let [lo, hi] = [Infinity, -Infinity];
-  for (const [i, a] of ring.entries())
-    for (const b of ring.slice(0, i)) {
-      if (a[1] > 0 === b[1] > 0) continue;
-      const s = a[0] + ((b[0] - a[0]) * a[1]) / (a[1] - b[1]);
-      lo = Math.min(lo, s);
-      hi = Math.max(hi, s);
+  let [lo, hi] = [-Infinity, Infinity];
+  for (let k = 0; k < 3; k++) {
+    const nx = k === 0 ? 1 : k === 1 ? 0 : p[1] - q[1];
+    const ny = k === 0 ? 0 : k === 1 ? 1 : q[0] - p[0];
+    const size = Math.abs(nx) + Math.abs(ny);
+    if (!size) continue;
+    const [a, b] = [nx * (p[0] - o[0]) + ny * (p[1] - o[1]), nx * (q[0] - o[0]) + ny * (q[1] - o[1])];
+    const r = u * Math.abs(nx) + v * Math.abs(ny);
+    const [from, to] = [Math.min(a, b) - r, Math.max(a, b) + r];
+    const go = nx * d[0] + ny * d[1];
+    if (Math.abs(go) < 1e-12 * size) {
+      if (from >= 0 || to <= 0) return null;
+      continue;
     }
-  return hi > lo ? [lo, hi] : null;
+    const [x, y] = go > 0 ? [from / go, to / go] : [to / go, from / go];
+    if (x > lo) lo = x;
+    if (y < hi) hi = y;
+    if (!(hi > lo)) return null;
+  }
+  return [lo, hi];
 }
 /** o에서 d를 따라 가는 점이 네모(가운데 c, 반 너비 u · 반 높이 v) 안에 드는 구간 */
 function passes(o: P2, d: P2, c: P2, u: number, v: number): P2 | null {
-  let [lo, hi] = [-Infinity, Infinity];
-  for (const k of [0, 1] as const) {
-    const [m, r] = [c[k] - o[k], k ? v : u];
-    if (Math.abs(d[k]) < 1e-12) {
+  // 구멍마다 부르는 셈이라 배열을 만들지 않는다
+  let lo = -Infinity;
+  let hi = Infinity;
+  for (let k = 0; k < 2; k++) {
+    const m = c[k]! - o[k]!;
+    const r = k ? v : u;
+    const go = d[k]!;
+    if (Math.abs(go) < 1e-12) {
       if (Math.abs(m) >= r) return null;
       continue;
     }
-    const [x, y] = [(m - r) / d[k], (m + r) / d[k]];
+    const x = (m - r) / go;
+    const y = (m + r) / go;
     lo = Math.max(lo, Math.min(x, y));
     hi = Math.min(hi, Math.max(x, y));
+    if (hi <= lo) return null;
   }
   return hi > lo ? [lo, hi] : null;
 }
@@ -83,7 +97,7 @@ function nearest(blocks: readonly P2[], lo: number, hi: number, want: number): n
   }
   tries.push(end);
   if (hit) tries.shift();
-  return tries.reduce<number | null>((m, s) => (s >= lo && s <= hi && (m === null || Math.abs(s - want) < Math.abs(m - want)) ? s : m), null);
+  return tries.reduce<number | null>((m, s) => (s >= lo && s <= hi && (m === null || Math.abs(s - want) < Math.abs(m - want) - slack) ? s : m), null);
 }
 const on = (o: P2, d: P2, s: number): P2 => [o[0] + d[0] * s, o[1] + d[1] * s];
 /** 네모의 가운데에서 d 쪽 테두리까지 */
@@ -184,6 +198,8 @@ export function placeTags(flat: FlatSheet, k: number, textOf: (bend: number) => 
     // 다른 번호를 지나지 않는 길이 하나도 없을 때만 지나는 길도
     for (const strict of [true, false]) {
       for (const { from, d, along: own } of ways) {
+        // 이 길의 가장 싼 값이 이미 찾은 것보다 싸지 않으면 구멍을 모두 보지 않는다
+        if (best && lead + (own ? 0 : lead) >= best.cost - 1e-9) continue;
         const rim = rimAt(d, u, v);
         const s = nearest(blocks(from, d, x.size, [...lines, [x.p, x.q]], true), rim + lead, Infinity, 0);
         if (s === null) continue;

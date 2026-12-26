@@ -202,7 +202,11 @@ const SITES: Record<string, Site[]> = {
   'src/app/moldtool.ts': [["void import('./moldview').catch(host.fail?.(", 1, 'P17']],
   // 597차: 움직여 보기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 카메라 옮기기는 코어가 거절하지 않는다
   'src/app/movetool.ts': [['const view = await make(d, host, live).catch(host.fail?.(NO_KIT, again));', 1, 'P17'], ['void make(d, host, () => tools.isConnected, button).catch(host.fail?.(NO_KIT, open)).then(', 1, 'P17']],
-  'src/app/moveview.ts': [['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P14']],
+  'src/app/moveview.ts': [
+    ['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P14'],
+    ["void import('./hitcsv').catch(again).then((m) => {", 1, 'P17'],
+    ['void host.saveDxf?.(m.moveCsv(', 1, 'P17'],
+  ],
   // 598차: 검사표 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 읽기의 거절은 묶음의 오류 줄, 저장과 들이기는 저마다 try·catch
   // 599차: 공차 쌓기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도)
   'src/app/stacktool.ts': [["void import('./stackview').catch(host.fail?.(", 1, 'P17']],
@@ -239,9 +243,22 @@ const SITES: Record<string, Site[]> = {
     ['void partsFor(d, ids.map(', 1, 'P17'],
     ['void v.flyTo(cameraLooking(cam, look, box,', 1, 'P14'],
   ],
+  // 603차: 걸리는 부품의 CSV와 용접 표 — 저장 조각을 받지 못하면 그 자리의 catch, 건네기는 saveText의 try·catch, 카메라 옮기기는 P14
+  'src/app/panelview.ts': [
+    ["void import('./hitcsv').catch(again).then((m) => {", 1, 'P17'],
+    ['void host.saveDxf?.(m.clashCsv(', 1, 'P17'],
+  ],
+  'src/app/weldview.ts': [
+    ['return void v.removeMesh?.(SEAMS);', 1, 'K'],
+    ['void v.flyTo(cameraLooking(v.getCamera(), j.out,', 1, 'P14'],
+    ["void import('./weldpaper')", 1, 'P17'],
+    ['.catch(retry)', 1, 'P17'],
+    ['.then(async (m) => {', 1, 'P17'],
+  ],
   'src/app/bendview.ts': [
     ["void import('./bendpaper')", 1, 'P17'],
-    ['.catch(again)', 1, 'P17'],
+    // 603차: 앞 판과 견주는 칸의 조각도(1 → 2)
+    ['.catch(again)', 2, 'P17'],
     ['.then(async (m) => {', 1, 'P17'],
   ],
   'src/app/fitsview.ts': [

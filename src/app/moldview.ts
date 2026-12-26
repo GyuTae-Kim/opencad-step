@@ -31,6 +31,8 @@ export type MoldHost = PanelHost &
   Partial<Pick<FindHost, 'saveDxf' | 'fail' | 'isolated' | 'isolateSelection' | 'unisolate'>> & {
     readonly viewer: Viewer3d | null;
     applyLooks?(): void;
+    /** 지금 3D 강조(paint가 넣은 것) */
+    readonly hi?: Hi;
     paint?(h: Hi): void;
   };
 
@@ -206,6 +208,8 @@ export class MoldView {
     }
     this.host.applyLooks?.();
     this.follows();
+    // 고른 바디의 강조를 거둔다(hipaint.ts — 보이지 않는 바디의 강조가 칠의 모서리 선을 지운다)
+    if (this.painted.length && this.host.hi) this.host.paint?.(this.host.hi);
   }
   private clear(): void {
     const v = this.host.viewer;
@@ -217,6 +221,7 @@ export class MoldView {
     }
     if (had.length) this.host.applyLooks?.();
     if (this.at) this.host.paint?.({});
+    else if (had.length && this.host.hi) this.host.paint?.(this.host.hi);
     this.at = '';
   }
   /** 바디의 겉모습(app.ts applyLooks): 칠이 덮은 바디는 보이지 않게만 둔다 */

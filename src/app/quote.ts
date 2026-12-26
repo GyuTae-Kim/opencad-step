@@ -89,6 +89,8 @@ export interface BodyStock {
   why?: StockWhy;
   /** 비스듬히 자른 두 끝의 각(593차 — stock.ts) */
   ends?: Stock['ends'];
+  /** 굽힌 관 · 봉의 굽힘 수(603차 — tubes.ts). 길이는 펴서 자를 길이 */
+  bent?: number;
   /** 같은 소재의 바디 수 */
   n: number;
 }
@@ -141,7 +143,7 @@ export function stockAsk(d: StepDoc, rows: readonly KindRow[], known: ReadonlyMa
 
 /** 비스듬히 자른 두 끝의 각: 「45° / 30°」. 한 평면으로 자른 것이 아닌 끝은 「—」. 비스듬한 끝이 없으면 빈 글 */
 export const endWords = ({ ends }: Pick<BodyStock, 'ends'>, deg: (v: number) => string = (v) => v.toFixed(3)): string => (ends ?? []).map((v) => (v === null ? '—' : deg(v))).join(' / ');
-const alike = (a: BodyStock, b: BodyStock): boolean => a.form === b.form && a.least === b.least && a.rough === b.rough && a.why === b.why && endWords(a) === endWords(b) && a.size.every((v, i) => Math.abs(v - b.size[i]!) <= 1e-6 * v) && Math.abs((a.section ?? 0) - (b.section ?? 0)) <= 1e-6 * (a.section ?? 0);
+const alike = (a: BodyStock, b: BodyStock): boolean => a.form === b.form && a.least === b.least && a.rough === b.rough && a.why === b.why && a.bent === b.bent && endWords(a) === endWords(b) && a.size.every((v, i) => Math.abs(v - b.size[i]!) <= 1e-6 * v) && Math.abs((a.section ?? 0) - (b.section ?? 0)) <= 1e-6 * (a.section ?? 0);
 
 /** 견적의 줄들(부품표의 차례와 번호) */
 export function quoteRows(d: StepDoc, known: ReadonlyMap<Float32Array, StockAnswer>, rows: readonly KindRow[] = kindRows(d)): QuoteRow[] {
@@ -166,9 +168,9 @@ export function quoteRows(d: StepDoc, known: ReadonlyMap<Float32Array, StockAnsw
       const node = { name: row.name, productId: row.id, meshIds: read.map((m) => m.id), children: [] };
       const t = holeTable({ products: [node], scene: d.scene }, read.map((m) => known.get(m.positions)!.holes), new Map(read.map((m, i) => [m.id, i])), (id) => node.meshIds.includes(id));
       if (!t.unread) {
-        // 관의 안쪽은 소재에 있던 것이다
+        // 관의 안쪽은 소재에 있던 것이다. 굽힌 관은 곧은 데마다 막힌 구멍 하나로 보인다
         const pipes = out.bodies.filter((b) => b.form === 'tube');
-        const bore = (x: Hole): number => pipes.reduce((n, b) => n + (x.through && Math.abs(x.d - b.size[1]!) <= 1e-5 * x.d ? b.n : 0), 0);
+        const bore = (x: Hole): number => pipes.reduce((n, b) => n + ((b.bent || x.through) && Math.abs(x.d - b.size[1]!) <= 1e-5 * x.d ? (b.bent ? Infinity : b.n) : 0), 0);
         out.holes = t.parts.filter((p) => p.node === node).flatMap((p) => p.rows.map((r) => ({ hole: r.hole, n: Math.max(0, r.per - bore(r.hole)) })).filter((x) => x.n));
         out.drilled = out.holes.reduce((n, x) => n + x.n, 0);
         out.skips = t.skips.reduce((n, x) => n + x.n, 0);
@@ -200,14 +202,16 @@ function bodyOf(d: StepDoc, m: Mesh, { sheet, stock: found }: StockAnswer, k: nu
     }
   }
   if (!stock) return null;
+  row.bends += stock.bent ?? 0;
   if (stock.form === 'plate') row.uncut = true;
   if (stock.why === 'mixed' && !('why' in sheet)) stock = { ...stock, why: 'thick' };
   return { ...stock, size: stock.size.map((v) => v * k), ...(stock.section === undefined ? {} : { section: stock.section * k * k }), n: 1 };
 }
 
-/** 여유(한쪽)를 더한 소재: 둥근 봉 · 관 · 각재 · 덩어리는 모든 쪽에, 판과 판금은 두께를 빼고, 형재는 길이에만 */
+/** 여유(한쪽)를 더한 소재: 둥근 봉 · 관 · 각재 · 덩어리는 모든 쪽에, 판과 판금은 두께를 빼고, 형재와 굽힐 관 · 봉은 길이에만 */
 export function grown(b: BodyStock, by: number): number[] {
   const s = b.size;
+  if (b.bent) return s.map((v, i) => (i < s.length - 1 ? v : v + 2 * by));
   if (b.form === 'tube') return [s[0]! + 2 * by, Math.max(0, s[1]! - 2 * by), s[2]! + 2 * by];
   const still = b.form === 'plate' || b.form === 'sheet' ? 1 : b.form === 'shape' ? 2 : 0;
   return s.map((v, i) => (i < still ? v : v + 2 * by));
@@ -342,6 +346,9 @@ export function turnText({ key, was, now }: Turn, f: Pick<Fmt, 'num' | 'len'>, k
 
 /** 소재의 꼴 */
 export const FORM: Record<StockForm, string> = { sheet: '판금', plate: '판', round: '둥근 봉', tube: '관', bar: '각재', shape: '형재', block: '덩어리' };
+/** 굽힌 관과 봉은 단면의 이름으로(벤딩 표와 같은 말) */
+const BENT: Partial<Record<StockForm, string>> = { round: '굽힌 봉', tube: '굽힌 관', bar: '굽힌 각봉', shape: '굽힌 각관' };
+export const formText = (b: Pick<BodyStock, 'form' | 'bent'>): string => (b.bent && BENT[b.form]) || FORM[b.form];
 /** 덩어리로 본 까닭(네모를 꽉 채운 것은 말하지 않는다) */
 export const WHY: Record<Exclude<StockWhy, 'full'>, string> = {
   thick: '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.',
@@ -361,6 +368,7 @@ export function remarksOf(r: QuoteRow): string[] {
     ...(!r.places.length ? ['형상 없음'] : r.lost ? ['닫힌 입체가 아니거나 면을 읽지 못해 소재를 정하지 못한 형상이 있습니다.'] : []),
     ...(r.bodies.some((b) => !b.least) ? ['면에 맞춘 크기'] : []),
     ...[...new Set(r.bodies.flatMap((b) => (b.why && b.why !== 'full' ? [WHY[b.why]] : [])))],
+    ...(r.bodies.some((b) => b.bent) ? ['굽힌 관과 봉의 길이는 가운데 선을 편 길이입니다. 늘어나는 만큼은 빼지 않았습니다.'] : []),
     ...(r.uncut ? ['두께가 고르지 않거나 가장자리가 비스듬한 판이라 자르는 길이를 재지 못했습니다.'] : []),
     ...(r.bodies.some((b) => b.rough) || r.roughCut ? ['자유 곡면에서 어림한 크기'] : []),
     ...(!r.rho && r.places.length ? ['밀도 없음'] : r.picked && r.rho ? ['고른 재질의 밀도'] : []),

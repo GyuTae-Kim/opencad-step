@@ -16,6 +16,7 @@ import { facesText } from './facepick';
 import { faceKindLabel, type FacePick } from './faces';
 import { idText } from './entityid';
 import { fmtCount } from './format';
+import type { Host } from './findgroup';
 import type { FitFaces, InterferenceMesh, InterferencePair } from './interference';
 import { coneFacts, edgeSummary, edgeTitle, entityHint, faceSummary, lineValue, panelMeasureHint } from './measure';
 import { leftOut, MANY_LAYERS } from './looks';
@@ -260,9 +261,24 @@ export function interferenceView(d: StepDoc, host: PanelHost, fresh = false, old
     for (const t of leftOut(d)) kids.push(h('p', { class: 'hint' }, t));
     if (!r.pairs.length) kids.push(h('p', { class: 'hint' }, '간섭을 찾지 못했습니다. 맞닿은 면·모서리는 간섭으로 치지 않습니다(닫히지 않은 면 모형은 안에 들었는지 보지 않습니다).'));
   }
-  const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, clear));
+  const el = section('간섭 검사', ...kids, h('div', { class: 'tree-tools' }, ...(st.result?.pairs.length && !st.running ? [clashSaver(d, host as Host)] : []), clear));
   if (line) shownChecks.set(el, [st, line]);
   return el;
+}
+
+/** 603차: 찾은 쌍을 모두 CSV로(저장하는 조각은 누를 때 받는다) */
+function clashSaver(d: StepDoc, host: Host): HTMLElement {
+  const b = h('button', { type: 'button', class: 'btn small', title: '간섭한 두 부품과 겹친 부피를 쌍마다 한 줄씩 저장합니다' }, 'CSV로 저장');
+  const save = (): void => {
+    const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);
+    void import('./hitcsv').catch(again).then((m) => {
+      const pairs = d.interference?.result?.pairs;
+      // 받는 사이 다른 문서를 열었으면 그 문서의 이름으로 저장하게 된다
+      if (m && pairs && (host as { doc?: StepDoc | null }).doc === d) void host.saveDxf?.(m.clashCsv(d, pairs, host.fmt));
+    });
+  };
+  b.addEventListener('click', once(save));
+  return b;
 }
 
 /** 548차: 간섭 쌍 목록(557차: 구멍 표도)의 ↑↓·Home·End는 앞뒤·처음·끝 쌍으로 초점만 옮긴다(모델 트리 줄과 같은 글쇠 — 전에는 패널이 굴렀다). 고르기는 Enter·Space, Tab 차례는 그대로 */

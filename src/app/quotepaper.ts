@@ -18,10 +18,11 @@ import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import { massText } from './physics';
 import { PLAIN, THIN } from './projectpdf';
-import { type BodyStock, endWords, FORM, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS, TURN, turnsFor, turnsIn, turnText } from './quote';
+import { type BodyStock, endWords, formText, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS, TURN, turnsFor, turnsIn, turnText } from './quote';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
+import { weldLine } from './weldline';
 
 type File = Omit<FileNote, 'text'> & { text: string };
 export interface Quoted {
@@ -51,7 +52,7 @@ const SHARE: Record<Term, string> = { kg: '소재 금액', metre: '자르는 금
 export const NONE = '값 없음';
 
 /** 바디가 여럿이면 하나씩 이은 소재의 글 */
-export const stockText = (r: QuoteRow, num: (v: number) => string, word: (ko: string) => string, by = 0): string => r.bodies.map((b) => `${word(FORM[b.form])} ${sizeText(b, num, grown(b, by))}${b.n > 1 ? ` ×${fmtCount(b.n)}` : ''}`).join(' + ');
+export const stockText = (r: QuoteRow, num: (v: number) => string, word: (ko: string) => string, by = 0): string => r.bodies.map((b) => `${word(formText(b))} ${sizeText(b, num, grown(b, by))}${b.n > 1 ? ` ×${fmtCount(b.n)}` : ''}`).join(' + ');
 
 export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick<Fmt, 'factor' | 'unit' | 'lenNum' | 'deg' | 'num' | 'len'>, label: (ko: string) => string = (x) => x, past?: Past): (string | number)[][] {
   const u = (ko: string, pow = ''): string => `${label(ko)}${f.unit ? ` (${f.unit}${pow})` : ''}`;
@@ -107,7 +108,7 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
       r.count,
       r.material,
       r.rho ? Number((r.rho / 1000).toPrecision(12)) : '',
-      one ? label(FORM[one.form]) : many > 1 ? label(`바디 ${fmtCount(many)}`) : '',
+      one ? label(formText(one)) : many > 1 ? label(`바디 ${fmtCount(many)}`) : '',
       ...size(one, 0),
       n(one?.section, 2),
       one ? endWords(one, (v) => f.deg(v)) : '',
@@ -142,7 +143,11 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
   });
   const notes = [...(sum.out ? [label(`금액을 셈하지 못한 부품 ${fmtCount(sum.out)}종은 뺐습니다.`)] : []), ...(Number.isFinite(mm) ? [] : [label(LACK.unit)])];
   last[head.length - 1] = notes.join('; ');
-  return [head, ...rows, ...lost, last];
+  // 용접은 부품 하나의 몫이 아니라 합 앞에 따로 한 줄로(603차)
+  const weld = weldLine(d, f);
+  const seams = head.map((): string | number => '');
+  if (weld) [seams[1], seams[3], seams[head.length - 1]] = [label('용접'), d.weld!.total().sums.places, weld.map(label).join('; ')];
+  return [head, ...rows, ...lost, ...(weld ? [seams] : []), last];
 }
 export function quoteCsvFile(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt, past?: Past): File {
   const tr = (ko: string): string => translate(ko, screenLanguage());
@@ -201,6 +206,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     [...TERMS.map((t) => `${tr(PRICE[t])}: ${p[t] === null ? tr(NONE) : f.num(p[t], 4)}`), `${tr('여유(한쪽)')}: ${f.len(p.margin)}`].join(' · '),
     [tr(`부품 ${fmtCount(sum.kinds)}종 · ${fmtCount(sum.pieces)}개`), ...sumWords(sum, f).facts.map(tr)].join(' · '),
     [...sumWords(sum, f).notes, ...(off ? [`끈 부품 ${fmtCount(off)}종은 넣지 않았습니다.`] : [])].map(tr).join(' '),
+    (weldLine(d, f) ?? []).map(tr).join(' · '),
     ...(past ? [`${tr('앞 판:')} ${flat(past.name)}`, ...told(past)] : []),
     ...LEGEND.map(tr),
     ...(list.some((x) => x.row.folded) ? [tr(foldNote(f))] : []),

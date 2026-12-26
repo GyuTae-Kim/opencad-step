@@ -76,8 +76,8 @@ interface Kind<T, M, R> {
   reset(d: StepDoc): void;
   /** 찾은 것을 지웠다(3D에 단 것을 거둔다) */
   gone?(d: StepDoc, host: Host | undefined): void;
-  /** open은 그 문서가 아직 열려 있는지(조각을 받는 사이 다른 문서를 열 수 있다) */
-  body(d: StepDoc, host: Host, st: State<T, M>, t: T, fresh: boolean, open: () => boolean): { kids: HTMLElement[]; tools: [label: string, run: () => void][] };
+  /** open은 그 문서가 아직 열려 있는지(조각을 받는 사이 다른 문서를 열 수 있다), again은 지금 보이는 부품에서 다시 찾기(603차) */
+  body(d: StepDoc, host: Host, st: State<T, M>, t: T, fresh: boolean, open: () => boolean, again: () => void): { kids: HTMLElement[]; tools: [label: string, run: () => void][] };
 }
 
 /** 찾는 중인 표를 멈추는 함수와 그 문서 */
@@ -199,7 +199,7 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
     if (st.running) kids.push(hintLine(h('span', {}, kind.finding), st.total ? ` ${fmtCount(st.done)} / ${fmtCount(st.total)}` : ''));
     else if (st.error) kids.push(h('p', { class: 'hint', role: fresh && 'alert' }, h('span', {}, kind.failed), ' ', ...warningNodes(st.error, true)));
     else if (st.table) {
-      const x = kind.body(d, host, st, st.table, fresh, () => drawn?.d === d);
+      const x = kind.body(d, host, st, st.table, fresh, () => drawn?.d === d, () => (run(d, host), refresh(d)));
       kids.push(...x.kids);
       for (const [label, act] of x.tools) button(label, act);
     }

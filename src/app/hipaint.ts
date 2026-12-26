@@ -27,11 +27,13 @@ export interface Hi {
 }
 
 /** 강조를 그린다(세 길 모두 — 없는 것은 푼다) */
-export function paintHi(v: Pick<Viewer3d, 'highlight' | 'highlightRanges' | 'setHighlightSegments'>, h: Hi): void {
+export function paintHi(v: Pick<Viewer3d, 'highlight' | 'highlightRanges' | 'setHighlightSegments' | 'itemLook'>, h: Hi): void {
   const faces = h.faces ?? (h.face ? [h.face] : []);
   const f = faces[0];
   const e = f ? null : h.edge;
-  v.highlight(!f && !e && h.ids?.length ? h.ids : null);
+  // 603차: 보이지 않게 둔 바디(불투명도 0 — 두께와 구배의 칠이 덮은 것)는 강조하지 않는다. 코어가 보이지 않는 굵은 윤곽선을 깊이에 먼저 적어, 같은 자리에 놓인 칠의 모서리 선이 토막마다 반씩 빠졌다
+  const lit = !f && !e ? h.ids?.filter((id) => v.itemLook(id)?.opacity !== 0) : null;
+  v.highlight(lit?.length ? lit : null);
   const of: Record<string, { start: number; count: number }[]> = {};
   for (const x of faces) (of[x.meshId] ??= []).push({ start: x.triStart, count: x.triangles });
   v.highlightRanges(f ? of : e ? { [e.meshId]: { edges: [{ start: e.segStart, count: e.segCount }] } } : (h.ranges ?? null));

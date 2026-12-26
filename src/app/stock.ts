@@ -35,6 +35,8 @@ export interface Stock {
   why?: StockWhy;
   /** 비스듬히 자른 끝이 있으면 두 끝의 각(도 — 직각으로 자른 것이 0). 한 평면으로 자른 것이 아닌 끝은 null */
   ends?: [number | null, number | null];
+  /** 굽힌 관 · 봉이면 굽힘의 수(603차 — tubes.ts bentStock). 길이는 펴서 자를 길이다 */
+  bent?: number;
 }
 export type StockShape = SheetShape & {
   /** 면마다의 넓이(면 표 — 못 구한 것은 NaN) */

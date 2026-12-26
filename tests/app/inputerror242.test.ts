@@ -44,6 +44,8 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
   ['src/app/bendview.ts input[checkbox]', 'none', '벤딩 표(602차): 3D에 번호 보이기 · 뒤 끝에서부터 읽기 · 첫 끝에서 재기(켬·끔)'],
+  ['src/app/weldview.ts input[checkbox]', 'none', '용접 표(603차): 줄마다의 「용접함」 · 3D에 이음의 번호와 선 보이기(켬·끔). 다리 길이 · 토막 · 값의 칸은 findgroup.ts의 것'],
+  ['src/app/weldview.ts select.dlg-select[select]', 'none', '용접할 쪽(그 이음에 있는 쪽 가운데 고르기, 603차)'],
   ['src/app/fitsview.ts input[checkbox]', 'none', '한계를 벗어난 것만 보기(켬·끔, 591차)'],
   ['src/app/moldview.ts select.dlg-select[select]', 'none', '두께와 구배의 재는 것 · 재는 법 · 빼는 방향(정한 것 가운데 고르기, 596차). 한계 칸은 findgroup.ts의 것'],
   ['src/app/moveview.ts input.dlg-input[number]', 'any', '움직여 보기의 지금 각 · 길이(597차) — 범위 밖이면 가장 가까운 끝, 읽지 못한 글은 지금 값으로 되돌림. 범위 칸은 findgroup.ts의 것'],

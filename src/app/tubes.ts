@@ -12,9 +12,9 @@
  * 일의 양: 토막의 수(굽힘의 두 배 남짓) × 꼭짓점의 수
  */
 import { shapeKind } from '../facekind';
-import { cross, dot, go, type Tube, type TubeBend, type TubeEnd, type TubeSection, turn, unit, type V3 } from './bendtable';
+import { beyond, cross, dot, go, planOf, type Tube, type TubeBend, type TubeEnd, type TubeSection, turn, unit, type V3 } from './bendtable';
 import type { SheetShape } from './sheetmetal';
-import { thin } from './stock';
+import { type Stock, thin } from './stock';
 
 /** mesh 닫힌 입체의 면으로 읽을 수 없음, none 같은 굵기로 이어지는 벽이 없음, thick 굵기가 한결같지 않음, free 자유 곡면이 섞임, ring 끝이 없는 고리, plate 굽힌 판, bar 굽힌 데가 없는 봉, short 길이가 굵기의 두 배보다 짧음 */
 export type TubeFail = 'mesh' | 'none' | 'thick' | 'free' | 'ring' | 'plate' | 'bar' | 'short';
@@ -75,6 +75,90 @@ interface Round {
   a: V3;
   /** 원기둥이면 r은 반지름이고 tube는 0. 원환이면 큰 반지름 · 관 반지름. at은 원환 중심의 축 위 자리, lo · hi는 면이 축을 따라 놓인 데(o에서) */
   walls: { f: number; r: number; tube: number; at: number; lo: number; hi: number }[];
+}
+
+/**
+ * 가공 견적의 소재(603차): 굽힌 관과 봉은 부품을 두른 네모 덩어리가 아니라, 가운데 선의 길이(비스듬한 끝에서 더 나온 만큼을 더해)로 자른 관이나 봉이다. 굽힌 데가 없거나 관이 아니면 받은 답 그대로.
+ * 넓은 쪽이 평평하고 얇은 것은 속이 빈 것(부피가 넓은 면 × 두께의 90%를 넘지 않음)만 본다: 구멍이 많은 판에서 관을 찾는 셈은 크고, 속이 찬 것은 판에서 자를 수도 있다
+ */
+export function bentStock(s: SheetShape, was: Stock | null): Stock | null {
+  if (was?.form === 'bar' || was?.form === 'shape' || (was?.form === 'plate' && !hollow(s, was.size[0]!))) return was;
+  if (!mayBend(s)) return was;
+  const t = readTube(s);
+  if ('why' in t || !t.bends.length) return was;
+  const long = planOf(t).long + beyond(t);
+  const { section: q, ends } = t;
+  const tilts = ends.map((e) => (e.shaped ? null : (e.tilt * 180) / Math.PI)) as [number | null, number | null];
+  const rest = { least: true, rough: false, bent: t.bends.length, ...(tilts.some((v) => v === null || v > 0.115) ? { ends: tilts } : {}) };
+  if (q.kind === 'round') return q.wall === null ? { form: 'round', size: [q.d, long], ...rest } : { form: 'tube', size: [q.d, q.d - 2 * q.wall, long], ...rest };
+  const size = [Math.min(q.w, q.h), Math.max(q.w, q.h), long];
+  if (q.wall === null) return { form: 'bar', size, ...rest };
+  const area = (w: number, h: number, c: number): number => w * h - (4 - Math.PI) * c * c;
+  return { form: 'shape', size, section: area(q.w, q.h, q.corner) - area(q.w - 2 * q.wall, q.h - 2 * q.wall, Math.max(0, q.corner - q.wall)), ...rest };
+}
+/**
+ * 굽힌 관이나 봉일 수 있는지(아니면 단면을 마흔 번 잘라 보지 않는다 — 구멍 900개인 덩어리에서 1.5초). 굽힌 데에는 단면의 반지름을 관 반지름으로 한 원환이나, 바깥벽의 볼록한 원기둥이 있다.
+ * 부피를 겉넓이로 나눈 값은 속이 찬 봉에서 가장 커서, 둥근 것은 반지름의 반, 네모난 것은 가로 × 세로 ÷ (2 × (가로 + 세로))를 넘지 못한다. 가로는 바깥벽의 반지름보다 작고, 세로는 그 벽의 높이에 둥글린 모(원환) 둘을 더한 것이다
+ */
+function mayBend(s: SheetShape): boolean {
+  const { positions: P, indices: I, triStart, params: fp } = s;
+  let volume = 0;
+  let area = 0;
+  let ring = 0;
+  const outer: [r: number, high: number][] = [];
+  const at = (i: number): V3 => {
+    const v = (I ? I[i]! : i) * 3;
+    return [P[v]!, P[v + 1]!, P[v + 2]!];
+  };
+  const o = at(0);
+  for (let f = 0; f < s.kinds.length; f++) {
+    const kind = shapeKind(s, f, s.faceNames);
+    const round = kind === 'cylinder' ? fp[f * 8]! : 0;
+    const a = unit([fp[f * 8 + 2]!, fp[f * 8 + 3]!, fp[f * 8 + 4]!]);
+    const b: V3 = [fp[f * 8 + 5]!, fp[f * 8 + 6]!, fp[f * 8 + 7]!];
+    let [lo, hi, out] = [Infinity, -Infinity, 0];
+    for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t += 3) {
+      const [p, q, r] = [at(t), at(t + 1), at(t + 2)];
+      const n = cross(sub(q, p), sub(r, p));
+      volume += dot(sub(p, o), n) / 6;
+      area += len(n) / 2;
+      if (!round) continue;
+      for (const c of [p, q, r]) {
+        const h = dot(sub(c, b), a);
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+        out += dot(go(sub(c, b), a, -h), n);
+      }
+    }
+    if (kind === 'torus') ring = Math.max(ring, fp[f * 8 + 1]!);
+    // 구멍의 벽은 오목하다
+    else if (round && out > 0) outer.push([round, hi - lo]);
+  }
+  const most = outer.reduce((m, [r, h]) => Math.max(m, (r * (h + 2 * ring)) / (2 * (r + h + 2 * ring))), ring / 2);
+  // 벽의 구멍과 나눈 현의 몫으로 1.3배까지
+  return 1.3 * most * area >= Math.abs(volume);
+}
+/** 두께 t인 판으로 본 것의 속이 비었는지: 그물의 부피를, 가장 넓은 방향의 평평한 면(두 쪽)의 넓이 × 두께의 반과 견준다 */
+function hollow({ positions: P, indices: I, triStart }: SheetShape, t: number): boolean {
+  let volume = 0;
+  const ways: { n: V3; area: number }[] = [];
+  const n3 = triStart[triStart.length - 1]! * 3;
+  const o: V3 = [P[0]!, P[1]!, P[2]!];
+  for (let i = 0; i < n3; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => {
+      const v = (I ? I[i + k]! : i + k) * 3;
+      return [P[v]! - o[0], P[v + 1]! - o[1], P[v + 2]! - o[2]] as V3;
+    }) as [V3, V3, V3];
+    const n = cross(sub(b, a), sub(c, a));
+    volume += dot(a, n) / 6;
+    const l = len(n);
+    if (!(l > 0)) continue;
+    const u = go([0, 0, 0], n, 1 / l);
+    const had = ways.find((w) => Math.abs(dot(w.n, u)) > 1 - 1e-6);
+    if (had) had.area += l / 2;
+    else if (ways.length < 64) ways.push({ n: u, area: l / 2 });
+  }
+  return Math.abs(volume) < 0.9 * (ways.reduce((m, w) => Math.max(m, w.area), 0) / 2) * t;
 }
 
 export function readTube(s: SheetShape): TubeResult {

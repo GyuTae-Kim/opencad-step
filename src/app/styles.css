@@ -1914,6 +1914,42 @@ table.bend-table td:first-child {
   max-width: none;
 }
 
+/* 603차: 용접 표 — 켠 이음의 합(값의 칸 밑), 줄마다의 「용접함」과 정한 것, 끈 줄은 옅게 */
+.weld-total {
+  margin: 8px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+}
+.weld-total p {
+  margin: 0;
+}
+.weld-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 0 0 6px 6px;
+}
+.weld-set .hint {
+  margin: 0;
+}
+/* 줄의 금은 「용접함」과, 벤딩 표의 앞 판에서 달라진 것 밑에 */
+.weld-line .vol-line {
+  border-bottom: 0;
+}
+.weld-line {
+  border-bottom: 1px solid var(--border-soft);
+}
+.vol-line.bend-was {
+  padding-bottom: 6px;
+  color: var(--text);
+}
+.weld-off .prop-row,
+.weld-off .vol-line {
+  color: var(--text-dim);
+}
+
 /* 591차: 끼움 표 — 한계 칸 셋(좁으면 둘씩 · 하나씩), 갈래 제목, 한계를 벗어난 줄(왼쪽 굵은 선과 까닭 글) */
 .fit-limits {
   display: grid;
@@ -2042,6 +2078,7 @@ table.bend-table td:first-child {
 .move-with .check {
   overflow-wrap: anywhere;
 }
+.weld-four,
 .mold .fit-limits,
 .move .fit-limits,
 .insp .fit-limits {

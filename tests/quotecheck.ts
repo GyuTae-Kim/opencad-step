@@ -6,6 +6,7 @@ import { readHoles } from '../src/app/pitch';
 import { type Prices, priced, quoteRows, type QuoteRow, stockAsk } from '../src/app/quote';
 import { readSheet } from '../src/app/sheetmetal';
 import { readStock, type StockAnswer, type StockForm } from '../src/app/stock';
+import { bentStock } from '../src/app/tubes';
 import { stepToScene } from '../src/index';
 import { stepEdgeIndex, stepFaceIndex, stepProducts } from '../src/app/doc';
 import { type Side, slope, stacked } from './cellText';
@@ -312,7 +313,11 @@ export function opened(bytes: Uint8Array) {
 /** 검사 워커가 하는 일(구조화 복제까지) */
 export function answersOf(d: ReturnType<typeof opened>, rows?: Parameters<typeof stockAsk>[1]): Map<Float32Array, StockAnswer> {
   const { keys, shapes } = stockAsk(d, rows ?? quoteRows(d, new Map()), new Map());
-  const got = structuredClone(shapes).map((x): StockAnswer => ({ sheet: readSheet(x, true), stock: readStock(x), holes: readHoles(x) }));
+  const got = structuredClone(shapes).map((x): StockAnswer => {
+    const sheet = readSheet(x, true);
+    const stock = readStock(x);
+    return { sheet, stock: 'why' in sheet || !sheet.bends.length ? bentStock(x, stock) : stock, holes: readHoles(x) };
+  });
   return new Map(keys.map((k, i) => [k, structuredClone(got[i]!)]));
 }
 

@@ -110,6 +110,11 @@ const SORT_LINES: Record<string, number> = {
   // 602차: 벤딩 표의 줄은 굽힌 것이 먼저, 그 안에서 부품 번호의 차례(수)이고 까닭은 많은 것부터. 반지름은 작은 것부터. 관 찾기 안의 여덟은 재는 셈(덮는 각 · 이어지는 벽 · 끝 평면 · 넓은 벽 · 긴 모서리)
   'src/app/bendtable.ts': 1,
   'src/app/bendview.ts': 2,
+  // 603차: 용접 — 표의 줄은 켠 것이 먼저, 그 안에서 두 부품의 번호와 긴 것의 차례. 이어받을 이음은 가까운 것부터, 부품마다의 장은 번호의 차례(수). weld.ts는 모두 재는 셈, 남긴 것은 이름이 많이 맞는 것 · 나중 것
+  'src/app/weldtable.ts': 2,
+  'src/app/weld.ts': 9,
+  'src/app/weldpaper.ts': 1,
+  'src/app/weldkeep.ts': 1,
   'src/app/tubes.ts': 8,
   'src/app/fittable.ts': 1,
   // 596차: 두께의 줄은 얇은 것(두꺼운 것)부터, 구배의 줄은 걸린 넓이 · 면의 넓이가 큰 것부터(모두 수). 안에서는 칸을 두께 차례로, 닿은 면 번호, 바라볼 쪽을 위에 가까운 차례로

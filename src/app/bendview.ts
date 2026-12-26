@@ -7,7 +7,7 @@
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
-import { alike, type BendPlan, type BendUse, cutLength, level, planOf, radii, reversed, seated, shorts, type Tube, type V3 } from './bendtable';
+import { alike, type BendPlan, type BendTurn, bendTurns, type BendUse, cutLength, level, planOf, radii, reversed, seated, shorts, type Tube, type V3 } from './bendtable';
 import { type Fmt, fieldNum, sceneMm, screenLanguage } from './display';
 import { meshById, type StepDoc } from './doc';
 import { h } from './dom';
@@ -37,9 +37,17 @@ export interface BendTable {
   /** 관도 봉도 아닌 바디의 까닭과 수 */
   rest: [TubeFail, number][];
 }
+/** 앞 판과 견준 것(603차 — bendwas.ts): 줄마다 앞 판의 관과 자리 수, new는 새 부품, other는 앞 판에서는 관도 봉도 아니던 것 */
+export interface BendWas {
+  name: string;
+  of: Map<BendGroup, { tube: Tube; count: number } | 'new' | 'other'>;
+  /** 앞 판에만 있는 것 */
+  gone: BendGroup[];
+}
 /** 사용자가 고른 것 */
 export interface BendMore {
   use: BendUse;
+  was: BendWas | null;
   /** 펼친 줄과, 뒤에서부터 읽는 줄 */
   open: BendGroup | null;
   back: Set<BendGroup>;
@@ -47,6 +55,8 @@ export interface BendMore {
   own: boolean;
   tags: boolean;
   at: Map<BendGroup, number>;
+  /** 앞 판의 칸을 열었다 */
+  asked?: boolean;
 }
 /** 3D에 단 번호(doc.ts StepDoc.bend) */
 export interface BendMarks {
@@ -83,6 +93,23 @@ export function bendNotes(t: Tube, use: BendUse, f: Fmt, near: number): { text: 
     ...(t.ends.some((e) => e.tilt) ? [{ text: `비스듬히 자른 끝: ${t.ends.map((e) => `${degText(e.tilt, f)}°`).join(' · ')}`, bad: false }] : []),
     ...(t.ends.some((e) => e.shaped) ? [{ text: '한 평면으로 자르지 않은 끝이 있어 가장 먼 데까지 쟀습니다', bad: false }] : []),
     ...(t.cut ? [{ text: '벽에 구멍이나 따낸 데가 있음', bad: false }] : []),
+  ];
+}
+/** 앞 판에서 달라진 것의 글 조각들 [옮길 글, 그대로 적는 값]. 견주지 않았으면 null, 그대로면 빈 것 */
+export function wasBits(x: BendGroup, st: Pick<BendMore, 'use' | 'was'>, f: Fmt, near: number): [ko: string, value?: string][] | null {
+  const old = st.was?.of.get(x);
+  if (!old) return null;
+  if (old === 'new') return [['새 부품입니다.']];
+  if (old === 'other') return [['앞 판에서는 관이나 봉이 아니었습니다.']];
+  const nameOf = ({ what, at = 0 }: BendTurn): string => {
+    const n = fmtCount(at + 1);
+    return { bends: '굽힘 수', feed: `굽힘 ${n}의 보냄`, roll: `굽힘 ${n}의 돌림`, angle: `굽힘 ${n}의 각`, r: `굽힘 ${n}의 반지름`, tail: '마지막 곧은 길이', d: '바깥 지름', w: '넓은 쪽', h: '좁은 쪽', wall: '두께', tilt: at ? '뒤 끝의 각' : '첫 끝의 각', cut: '자를 길이' }[what];
+  };
+  const say = ({ what }: BendTurn, v: number | null): string => (v === null ? '—' : what === 'bends' ? fmtCount(v) : what === 'roll' || what === 'angle' || what === 'tilt' ? `${degText(v, f)}°` : f.lenNum(v));
+  const turns = bendTurns(x.places[0]!.tube, old.tube, near, st.use);
+  return [
+    ...turns.map((t): [string, string] => [nameOf(t), `${say(t, t.was)} → ${say(t, t.now)}`]),
+    ...(old.count === x.places.length ? [] : [['개수', `${fmtCount(old.count)} → ${fmtCount(x.places.length)}`] as [string, string]]),
   ];
 }
 /** 줄의 관을 지금 고른 쪽에서 읽은 것. own이면 첫 끝과 첫 굽힘에서 잰 좌표로 */
@@ -156,6 +183,9 @@ class Marks implements BendMarks {
   }
 }
 
+/** 앞 판을 읽거나 그 관을 찾던 것을 그만둔다(한 번에 하나) */
+let quit: (() => void) | null = null;
+
 export const bendView = findGroup<BendTable, BendMore, TubeResult[]>({
   title: '벤딩 표',
   alone: true,
@@ -176,9 +206,10 @@ export const bendView = findGroup<BendTable, BendMore, TubeResult[]>({
     const mesh = rest.find(([why]) => why === 'mesh')?.[1] ?? 0;
     return { groups, shown: ids.length + skipped, unread: skipped + mesh, rest: rest.filter(([why]) => why !== 'mesh') };
   },
-  more: (was) => ({ use: was?.use ?? { stretch: null, spring: null, grip: null }, open: null, back: new Set(), own: was?.own ?? false, tags: was?.tags ?? true, at: new Map() }),
+  more: (was) => ({ was: null, use: was?.use ?? { stretch: null, spring: null, grip: null }, open: null, back: new Set(), own: was?.own ?? false, tags: was?.tags ?? true, at: new Map() }),
   reset: (d) => Object.values(shown).forEach((m) => m.delete(d)),
   gone: (d, host) => {
+    quit?.();
     if (!d.bend) return;
     d.bend = undefined;
     host?.drawMarks();
@@ -193,7 +224,25 @@ export const bendView = findGroup<BendTable, BendMore, TubeResult[]>({
     kids.push(hintLine(say), hintLine(`누른 때 보이던 바디 ${fmtCount(t.shown)}개에서 찾았습니다.`));
     if (fresh) host.say?.(say);
     if (t.groups.length) {
-      kids.push(...body(d, host, more, t));
+      const { nodes, redraw } = body(d, host, more, t);
+      kids.push(...nodes);
+      const at = h('div', {});
+      kids.splice(2, 0, at);
+      /** 앞 판의 칸을 편다. 조각은 처음 누를 때 받는다 */
+      const past = (): void => {
+        const again = host.fail?.('견주기 기능을 받지 못했습니다.', past);
+        void import('./bendwas').catch(again).then((m) => {
+          if (!m || !open()) return;
+          more.asked = true;
+          quit?.();
+          const x = m.bendWas(host, d, t, more, redraw);
+          quit = x.stop;
+          at.replaceChildren(x.el);
+        });
+      };
+      // 제품 탭을 다시 그려도 열어 둔 칸은 그대로 연다
+      if (more.asked) past();
+      tools.push(['앞 판과 견주기…', past]);
       kids.push(hintLine('돌림은 보내는 쪽으로 보아 시계 방향이 +입니다. 첫 굽힘은 돌림이 없습니다. 150°가 넘는 굽힘은 꺾인 점이 너무 멀어 둘로 나눠 적습니다.'));
       const save = (what: 'csv' | 'xlsx' | 'pdf' | 'dxf') => (): void => {
         const again = host.fail?.('벤딩 표 저장 기능을 받지 못했습니다.', save(what));
@@ -211,7 +260,7 @@ export const bendView = findGroup<BendTable, BendMore, TubeResult[]>({
   },
 });
 
-function body(d: StepDoc, host: Host, st: BendMore, t: BendTable): HTMLElement[] {
+function body(d: StepDoc, host: Host, st: BendMore, t: BendTable): { nodes: HTMLElement[]; redraw: () => void } {
   const f = host.fmt;
   const near = 0.01 * unitOf(d);
   const span = (s: string): HTMLElement => h('span', {}, s);
@@ -295,6 +344,11 @@ function body(d: StepDoc, host: Host, st: BendMore, t: BendTable): HTMLElement[]
         if (list.isConnected) fill();
       },
     });
+    const was = wasBits(x, st, f, near);
+    if (was) {
+      row.classList.add('weld-line');
+      row.append(h('div', { class: 'vol-line bend-was' }, ...(was.length ? [span('앞 판에서:'), ' ', ...was.flatMap(([ko, v], i) => [i ? ' · ' : '', h('span', {}, span(ko), v ? ` ${v}` : '')])] : [span('앞 판과 같은 벤딩입니다.')])));
+    }
     if (st.open === x) row.append(detail(x));
     return row;
   };
@@ -306,6 +360,7 @@ function body(d: StepDoc, host: Host, st: BendMore, t: BendTable): HTMLElement[]
         const title = kind === 'bent' ? '굽힌 것' : '곧은 관';
         return [h('h3', { class: 'fit-kind' }, title), ...growList(d, shown[kind], 200, some, h('div', { role: 'list', 'aria-label': title }), item, (n) => `그 밖 ${fmtCount(some.length - n)}줄은 목록에 넣지 않았습니다.`)];
       }),
+      ...(st.was?.gone.length ? [hintLine(span('앞 판에만 있는 관과 봉:'), ' ', ...st.was.gone.flatMap((g, i) => [i ? ' · ' : '', h('span', {}, ...sideNodes(g.sides[0]!)), ` ×${fmtCount(g.places.length)}`]))] : []),
     );
   }
   const field = (label: string, key: keyof BendUse): HTMLElement => {
@@ -319,11 +374,12 @@ function body(d: StepDoc, host: Host, st: BendMore, t: BendTable): HTMLElement[]
     });
   };
   fill();
-  return [
+  const nodes = [
     h('div', { class: 'fit-limits', role: 'group', 'aria-label': '쓰는 기계의 값' }, field('굽은 데가 늘어나는 만큼', 'stretch'), field('스프링백', 'spring'), field('척이 무는 길이', 'grip')),
     wrong,
     hintLine('늘어남과 스프링백은 재료와 기계마다 달라, 넣은 값만 셈에 씁니다.'),
     check('3D에 꺾인 점의 번호 보이기', st.tags, (v) => void (st.tags = v)),
     list,
   ];
+  return { nodes, redraw: fill };
 }

@@ -138,6 +138,7 @@
   "tests/app/hiddenpress373.test.ts": 285,
   "tests/app/hiddentab283.test.ts": 641,
   "tests/app/hintlink.test.ts": 112,
+  "tests/app/hitcsv603.test.ts": 1400,
   "tests/app/holddrag375.test.ts": 207,
   "tests/app/holdupload.test.ts": 1761,
   "tests/app/holes557.test.ts": 1200,
@@ -409,6 +410,7 @@
   "tests/app/warnparts.test.ts": 86,
   "tests/app/wcag22new277.test.ts": 2052,
   "tests/app/wechat.test.ts": 290,
+  "tests/app/weldview603.test.ts": 1050,
   "tests/app/wirebody.test.ts": 202,
   "tests/app/wirecircle411.test.ts": 81,
   "tests/app/wirecurve412.test.ts": 95,
@@ -421,6 +423,7 @@
   "tests/archive.test.ts": 245,
   "tests/attrdiff568.test.ts": 2800,
   "tests/band-fold.test.ts": 591,
+  "tests/bend603.test.ts": 1350,
   "tests/build-repro335.test.ts": 7,
   "tests/cbsurface527.test.ts": 300,
   "tests/chord-fold.test.ts": 134,
@@ -525,6 +528,7 @@
   "tests/uvarea.test.ts": 117,
   "tests/wall596.test.ts": 9650,
   "tests/weights348.test.ts": 5,
+  "tests/weld603.test.ts": 1100,
   "tests/workflow-shell333.test.ts": 307,
   "tests/workflows289.test.ts": 570
 }

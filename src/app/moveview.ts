@@ -28,7 +28,7 @@ import type { MoveLink } from './viewlink';
 import { warningNodes } from './warnparts';
 
 export type MoveHost = PanelHost &
-  Partial<Pick<FindHost, 'fail'>> & {
+  Partial<Pick<FindHost, 'fail' | 'saveDxf'>> & {
     readonly viewer: Viewer3d | null;
     applyLooks?(): void;
     paint?(h: Hi): void;
@@ -706,7 +706,18 @@ export class MoveView {
     kids.push(hintLine(h('span', {}, `맞닿아 미끄러지는 면은 걸린 것이 아닙니다. ${f.num(tol * f.factor, 4)}${f.unit ? ` ${f.unit}` : ''}보다 얕게 스치는 것도 치지 않습니다.`), ' ', h('span', {}, '목록은 막는 부품이 없다고 치고 끝까지 움직였을 때 저마다 처음 걸리는 데입니다.')));
     const again = h('button', { type: 'button', class: 'btn small', title: '지금 고른 부품으로 다시 시작합니다' }, '고른 부품으로 다시');
     again.addEventListener('click', once(() => this.start()));
-    this.out.replaceChildren(...kids, h('div', { class: 'tree-tools' }, again, this.closer()));
+    // 틈을 찾는 동안의 표는 다 된 것이 아니다
+    const rows = (up?.hits.length ?? 0) + (down?.hits.length ?? 0) + (up?.near ? 1 : 0) + (down?.near ? 1 : 0);
+    const csv = h('button', { type: 'button', class: 'btn small', title: '걸리는 자세와 두 부품, 닿는 자리를 한 줄씩 저장합니다' }, 'CSV로 저장');
+    csv.addEventListener('click', once(() => this.save()));
+    this.out.replaceChildren(...kids, h('div', { class: 'tree-tools' }, ...(rows && !this.seeking ? [csv] : []), again, this.closer()));
+  }
+  private save(): void {
+    const { d, host, answer, sent } = this;
+    const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());
+    void import('./hitcsv').catch(again).then((m) => {
+      if (m && answer && d.move === this) void host.saveDxf?.(m.moveCsv(d, answer, this.kind === 'turn', sent, (k, f) => this.faceName(k, f).replace(/^\S+ /, ''), host.fmt));
+    });
   }
   private readonly shown = new WeakMap<object, number>();
 
