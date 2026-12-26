@@ -154,7 +154,9 @@ export function readShape(s: HoleShape): Shape {
     const v = (I ? I[t]! : t) * 3;
     return [P[v]!, P[v + 1]!, P[v + 2]!];
   };
-  const { holes, unread } = findHoles(s);
+  const { holes: straight, bent = [], unread } = findHoles(s);
+  // 굽힌 관의 끝에도 마개나 이음관을 끼운다(604차)
+  const holes = [...straight, ...bent];
   const out: Shape = { walls: [], mouths: [], unread: !!unread };
   const own: { f: number; o: V3; a: V3; r: number; hole: boolean }[] = [];
   for (let f = 0; f < s.kinds.length; f++) {

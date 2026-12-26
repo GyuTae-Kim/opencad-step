@@ -120,6 +120,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 598차: 검사표는 도구 단추를 누를 때, 그 PDF · 엑셀 · CSV와 표 읽기는 저장하거나 들일 때 받는다
   'src/app/inspecttool.ts': ['./inspectview'],
   'src/app/inspectview.ts': ['./inspectpaper'],
+  // 604차: 깎기 표의 PDF · 엑셀 · CSV
+  'src/app/millview.ts': ['./millpaper'],
   // 596차: 두께와 구배는 도구 단추를 누를 때, 그 CSV는 저장을 누를 때 받는다
   'src/app/moldtool.ts': ['./moldview'],
   'src/app/moldview.ts': ['./moldpaper'],
@@ -138,7 +140,7 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/stackview.ts': ['./stackpaper'],
   'src/app/tangent.ts': ['../facesurf'],
   // 603차: 용접 표의 PDF · 엑셀 · CSV
-  'src/app/weldview.ts': ['./weldpaper'],
+  'src/app/weldview.ts': ['./weldwas', './weldpaper'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
   'src/convert/main.ts': ['./make'],
 };
@@ -158,6 +160,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
   // 598차: 검사표 — 부품을 읽는 투영도 워커를 받지 못하면 묶음의 오류 줄, 저장할 때면 알림
   'src/app/inspectview.ts': ['../worker/project.worker.ts'],
+  // 604차: 깎기 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
+  'src/app/millview.ts': ['../worker/mill.worker.ts'],
   // 596차: 두께와 구배 — 받지 못하면 묶음의 오류 줄과 「다시 재기」
   'src/app/moldview.ts': ['../worker/mold.worker.ts'],
   // 597차: 움직여 보기 — 걸리는 데를 찾는 워커를 받지 못하면 묶음의 오류 줄과 「다시 찾기」, 끼움의 축을 찾는 워커를 받지 못하면 그 축이 목록에 없을 뿐이다
@@ -176,6 +180,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/stepsave.ts': ['../worker/compare.worker.ts'],
   // 582차: 조립한 방향으로 떼는 셈 — 받지 못하면 알림과 「다시 시도」
   'src/app/unmakerun.ts': ['../worker/check.worker.ts'],
+  // 604차: 앞 판의 이음 찾기 — 받지 못하면 그 칸에 까닭
+  'src/app/weldwas.ts': ['../worker/check.worker.ts'],
 };
 /** 받지 못할 때의 길(자리마다 — 표에 든 원문이 있어야): 알림과 다시 시도·약속 비우기·조용히 미리 받기 */
 const FAIL_PATHS: [file: string, text: string][] = [
@@ -213,6 +219,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/bendview.ts', "const again = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
   ['src/app/moveview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());"],
   ['src/app/panelview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);"],
+  ['src/app/weldview.ts', "const retry = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
+  ['src/app/millview.ts', "const retry = host.fail?.('깎기 표 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/millview.ts', "'깎기 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/weldview.ts', "const retry = host.fail?.('용접 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/weldview.ts', "'용접 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fitsview.ts', "const again = host.fail?.('끼움 표 저장 기능을 받지 못했습니다.', save(what));"],

@@ -39,8 +39,8 @@ const ROUNDING = 2e-3;
 const DEG = 180 / Math.PI;
 const deg = (s: number): number => Math.asin(Math.min(1, Math.max(-1, s))) * DEG;
 
-/** p에서 d로 나아가는 길을 살이 막는지. own은 떠난 면의 번호 */
-function blocked(b: Body, x: V3, n: V3, d: V3, own: number): boolean {
+/** p에서 d로 나아가는 길을 살이 막는지. own은 떠난 면의 번호(깎기 표 mill.ts도 쓴다) */
+export function blocked(b: Body, x: V3, n: V3, d: V3, own: number): boolean {
   const p = addScaled(x, n, 1e-6 * b.size);
   let from = 1e-6 * b.size;
   for (let i = 0; i < 64; i++) {
@@ -191,45 +191,50 @@ export function draftOf(b: Body, p: V3, limit: number | null, onStep?: (done: nu
 
 /** 칸이 빠질 길(빼는 쪽을 보면 그쪽, 아니면 반대쪽. 나란하면 두 쪽 모두)에 걸친 삼각형이 있는지. 넉넉히 본다: 없다고 하면 정말 없다 */
 function covers(b: Body, x: Facet, c: readonly [V3, V3, V3], wide: number, p: V3): boolean {
-  const n = normalAt(b, x.t);
-  const s = dot(n, p);
-  const m = [0, 1, 2].map((k) => (c[0][k]! + c[1][k]! + c[2][k]!) / 3) as V3;
-  const hit = (d: V3): boolean => {
-    const { box, node, order, only } = b.all;
-    const stack = [0];
-    const own = b.F[x.t]!;
-    while (stack.length) {
-      const i = stack.pop()!;
-      // 빼는 방향을 똑바로 보는 평면이 뒤에 있으면 그 삼각형들은 볼 것 없다
-      const e = only[i]! < 0 ? null : b.q[only[i]!];
-      if (e && e.kind === 'plane' && Math.abs(dot(e.a, d)) > 1 - 1e-9 && dot(sub(e.o, m), d) <= ROUNDING) continue;
-      const o = i * 6;
-      const [h0, h1, h2] = [(box[o + 3]! - box[o]!) / 2, (box[o + 4]! - box[o + 1]!) / 2, (box[o + 5]! - box[o + 2]!) / 2];
-      const w: V3 = [box[o]! + h0 - m[0], box[o + 1]! + h1 - m[1], box[o + 2]! + h2 - m[2]];
-      const r = Math.sqrt(h0 * h0 + h1 * h1 + h2 * h2) + wide;
-      const along = dot(w, d);
-      if (along < -r || dot(w, w) - along * along > r * r || leastWay(b.all, i, d) > -1e-5) continue;
-      const a = node[i * 2]!;
-      const count = node[i * 2 + 1]!;
-      if (!count) {
-        if (a !== 0xffffffff) stack.push(a, a + 1);
-        continue;
-      }
-      for (let j = a; j < a + count; j++) {
-        const t = order[j]!;
-        const lean = -(d[0] * b.D[t * 3]! + d[1] * b.D[t * 3 + 1]! + d[2] * b.D[t * 3 + 2]!);
-        if (!(lean > 1e-5)) continue;
-        const q = corners3(b, t);
-        const tol = 2 * (b.sag[own]! + b.sag[b.F[t]!]!) + ROUNDING;
-        // 0.1° 안에서 나란한 삼각형이 막는 깊이는 제 길이 × 기운 만큼이다(좌표의 반올림에 흔들린 구멍 벽). 더 기운 것은 여럿이 모여 깊어질 수 있어 그대로 본다
-        if (lean < 2e-3 && longest(q)[1] * lean <= tol) continue;
-        // 칸의 평면보다 앞(빠질 쪽)에 있고, 빼는 쪽에서 본 그림이 겹치는 것
-        if (q.some((v) => dot(sub(v, m), d) > tol) && q.some((v) => dot(sub(v, m), n) > (b.bent[own] ? -wide : tol)) && over(c, q, d, tol)) return true;
-      }
-    }
-    return false;
-  };
+  const s = dot(normalAt(b, x.t), p);
+  const hit = (d: V3): boolean => shaded(b, x, c, wide, d);
   return hit(s > 0 ? p : scale(p, -1)) && (Math.abs(deg(s)) > 2 + (b.bent[b.F[x.t]!] ? 45 : 0) || hit(s > 0 ? scale(p, -1) : p));
+}
+/** 칸에서 d로 나아가는 길에 걸친 삼각형이 있는지(넉넉히) */
+export function shaded(b: Body, x: Facet, c: readonly [V3, V3, V3], wide: number, d: V3): boolean {
+  const own = b.F[x.t]!;
+  // 가는 삼각형의 법선은 좌표의 끝자리에 흔들린다(48 × 0.2 mm에서 2e-5): 평면이면 식의 것으로
+  const n = b.q[own]?.kind === 'plane' ? b.q[own]!.a : normalAt(b, x.t);
+  const m = [0, 1, 2].map((k) => (c[0][k]! + c[1][k]! + c[2][k]!) / 3) as V3;
+  const { box, node, order, only } = b.all;
+  const stack = [0];
+  while (stack.length) {
+    const i = stack.pop()!;
+    // 빼는 방향을 똑바로 보는 평면이 뒤에 있으면 그 삼각형들은 볼 것 없다
+    const e = only[i]! < 0 ? null : b.q[only[i]!];
+    if (e && e.kind === 'plane' && Math.abs(dot(e.a, d)) > 1 - 1e-9 && dot(sub(e.o, m), d) <= ROUNDING) continue;
+    const o = i * 6;
+    const [h0, h1, h2] = [(box[o + 3]! - box[o]!) / 2, (box[o + 4]! - box[o + 1]!) / 2, (box[o + 5]! - box[o + 2]!) / 2];
+    const w: V3 = [box[o]! + h0 - m[0], box[o + 1]! + h1 - m[1], box[o + 2]! + h2 - m[2]];
+    const r = Math.sqrt(h0 * h0 + h1 * h1 + h2 * h2) + wide;
+    const along = dot(w, d);
+    if (along < -r || dot(w, w) - along * along > r * r || leastWay(b.all, i, d) > -1e-5) continue;
+    // 평평한 칸이면 그 평면 너머로 나온 것만 막는다(604차 — 구멍이 많은 판의 윗면에서 옆으로 볼 때 밑의 구멍을 모두 들렀다)
+    if (!b.bent[own] && w[0] * n[0] + w[1] * n[1] + w[2] * n[2] + h0 * Math.abs(n[0]) + h1 * Math.abs(n[1]) + h2 * Math.abs(n[2]) <= ROUNDING) continue;
+    const a = node[i * 2]!;
+    const count = node[i * 2 + 1]!;
+    if (!count) {
+      if (a !== 0xffffffff) stack.push(a, a + 1);
+      continue;
+    }
+    for (let j = a; j < a + count; j++) {
+      const t = order[j]!;
+      const lean = -(d[0] * b.D[t * 3]! + d[1] * b.D[t * 3 + 1]! + d[2] * b.D[t * 3 + 2]!);
+      if (!(lean > 1e-5)) continue;
+      const q = corners3(b, t);
+      const tol = 2 * (b.sag[own]! + b.sag[b.F[t]!]!) + ROUNDING;
+      // 0.1° 안에서 나란한 삼각형이 막는 깊이는 제 길이 × 기운 만큼이다(좌표의 반올림에 흔들린 구멍 벽). 더 기운 것은 여럿이 모여 깊어질 수 있어 그대로 본다
+      if (lean < 2e-3 && longest(q)[1] * lean <= tol) continue;
+      // 칸의 평면보다 앞(빠질 쪽)에 있고, 빼는 쪽에서 본 그림이 겹치는 것
+      if (q.some((v) => dot(sub(v, m), d) > tol) && q.some((v) => dot(sub(v, m), n) > (b.bent[own] ? -wide : tol)) && over(c, q, d, tol)) return true;
+    }
+  }
+  return false;
 }
 /** 두 삼각형을 d로 내려다본 그림이 겹치는지(변마다 가르는 선이 있는지). pad 안에서 스치는 것도 겹친 것이다: 빼는 방향과 나란한 벽은 선으로 보이고, 그 끝의 턱과는 스치기만 한다 */
 function over(a: readonly V3[], c: readonly V3[], d: V3, pad: number): boolean {

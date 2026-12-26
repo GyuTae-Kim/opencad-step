@@ -248,10 +248,19 @@ const SITES: Record<string, Site[]> = {
     ["void import('./hitcsv').catch(again).then((m) => {", 1, 'P17'],
     ['void host.saveDxf?.(m.clashCsv(', 1, 'P17'],
   ],
+  // 604차: 깎기 표 — 용접 표와 같은 길
+  'src/app/millview.ts': [
+    ['void v.flyTo(cameraLooking(v.getCamera(), wayAt(m, way),', 1, 'P14'],
+    ["void import('./millpaper')", 1, 'P17'],
+    ['.catch(retry)', 1, 'P17'],
+    ['.then(async (m) => {', 1, 'P17'],
+  ],
   'src/app/weldview.ts': [
     ['return void v.removeMesh?.(SEAMS);', 1, 'K'],
     ['void v.flyTo(cameraLooking(v.getCamera(), j.out,', 1, 'P14'],
     ["void import('./weldpaper')", 1, 'P17'],
+    // 604차: 앞 판과 견주는 칸의 조각도
+    ["void import('./weldwas').catch(retry).then((m) => {", 1, 'P17'],
     ['.catch(retry)', 1, 'P17'],
     ['.then(async (m) => {', 1, 'P17'],
   ],

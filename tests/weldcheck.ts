@@ -64,6 +64,7 @@ export const wordOf = (x: WeldJoint, name: (seat: number) => string): string => 
     `바퀴 ${n4(Number(x.round.toFixed(2)))}`,
     x.flare ? `벌어짐 ${n4(Number(x.flare.toFixed(2)))}` : '',
     x.inner ? `안쪽 ${n4(Number(x.inner.toFixed(2)))}` : '',
+    x.hid ? `덮임 ${n4(Number(x.hid.toFixed(2)))}` : '',
     `두께 ${n4(Number(x.ta.toFixed(2)))}/${n4(Number(x.tb.toFixed(2)))}`,
     x.why ? { bolt: '볼트', fit: '끼움' }[x.why] : '',
   ].filter(Boolean).join(' ');

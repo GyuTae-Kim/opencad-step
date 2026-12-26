@@ -42,6 +42,7 @@ const SKIPS: Record<HoleSkip, string> = {
   ring: '가운데가 남은 고리 홈',
   cone: '원기둥 없이 원뿔뿐인 자리',
   free: '식을 모르는 곡면 벽',
+  bend: '굽힌 관의 안쪽이나 굽은 통로',
 };
 
 const partName = (p: HolePart, label: (ko: string) => string): string => {
@@ -231,7 +232,7 @@ export function holesTagged(d: StepDoc, fresh = false): boolean {
 let settle: number | undefined;
 /** 카메라가 움직이면 멈춘 뒤 한 번 redraw를 부른다 — 움직이는 동안은 고른 번호가 구멍을 따라간다. 598차: 검사표의 번호도(화면 밖으로 나간 것을 거두고 들어온 것을 보인다) */
 export function holesFollow(d: StepDoc, redraw: () => void): void {
-  if (!states.get(d)?.tags && !d.inspect?.tagged && !d.stack?.tagged && !d.bend?.tagged && !d.weld?.tagged) return;
+  if (!states.get(d)?.tags && !d.inspect?.tagged && !d.stack?.tagged && !d.bend?.tagged && !d.weld?.tagged && !d.mill?.tagged) return;
   clearTimeout(settle);
   settle = window.setTimeout(redraw, 160);
 }

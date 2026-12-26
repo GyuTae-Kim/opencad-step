@@ -26,8 +26,8 @@ import { type Shot, shoot } from './shot';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
 import type { WeldJoint } from './weld';
-import { beads, KIND, placeNo, reaches, weldOf, type WeldRow, weldSums, WHERE, wheres, WHY } from './weldtable';
-import { sumBits, sumNotes, unitOf, type WeldMore, weldNotes, type WeldTable } from './weldview';
+import { beads, KIND, placeNo, reaches, twiceOf, weldOf, type WeldRow, weldSums, weldTwice, WHERE, wheres, WHY } from './weldtable';
+import { sumBits, sumNotes, unitOf, wasBits, wasTally, type WeldMore, weldNotes, type WeldTable } from './weldview';
 import { type Cell, writeXlsx } from './xlsx';
 
 type Say = (ko: string) => string;
@@ -35,7 +35,7 @@ type File = Omit<FileNote, 'text'> & { text: string | Blob };
 const screen: Say = (ko) => translate(ko, screenLanguage());
 
 export async function weldFile(what: 'csv' | 'xlsx' | 'pdf', d: StepDoc, t: WeldTable, st: WeldMore, f: Fmt, viewer?: Viewer3d | null, photo?: (v: Viewer3d) => Shot | null): Promise<File> {
-  return what === 'csv' ? csvOf(t, f) : what === 'xlsx' ? xlsxOf(t, f) : pdfOf(d, t, st, f, viewer ?? null, photo);
+  return what === 'csv' ? csvOf(t, st, f) : what === 'xlsx' ? xlsxOf(t, st, f) : pdfOf(d, t, st, f, viewer ?? null, photo);
 }
 
 // ───────────────────────── 표 ─────────────────────────
@@ -54,7 +54,8 @@ const whereOf = (x: WeldRow): string => WHERE[wheres(x).includes(x.pick.where) ?
 const digits = (v: number, places: number): string => String(Number(v.toFixed(places)) + 0);
 
 /** 표의 줄들. one이면 이음 번호마다 한 줄(개수), 아니면 자리마다 한 줄(자리의 XYZ) */
-function rowsOf(t: WeldTable, f: Fmt, tr: Say, one: boolean): Cell[][] {
+function rowsOf(t: WeldTable, st: WeldMore, f: Fmt, tr: Say, one: boolean): Cell[][] {
+  const twice = weldTwice(t.rows);
   const len = (v: number | null): Cell => (v === null ? '' : { num: digits(v * f.factor, f.places + 1), places: f.places });
   const vol = (v: number | null): Cell => (v === null ? '' : { num: String(Number((v * f.factor ** 3).toPrecision(8)) + 0) });
   const count = (v: number): Cell => ({ num: String(v) });
@@ -72,18 +73,25 @@ function rowsOf(t: WeldTable, f: Fmt, tr: Say, one: boolean): Cell[][] {
       return (one ? [x.joint] : x.places).map((j, i): Cell[] => [
         one ? String(x.no) : placeNo(x, i), noOf(x.a), nameOf(x.a, tr), noOf(x.b), nameOf(x.b, tr), tr(KIND[x.kind]), angleOf(x), len(j.ta), len(j.tb), j.sides.map((s) => digits(s.long * f.factor, f.places + 1)).join(' / '), len(j.round),
         tr(on ? '용접함' : '안 함'), on ? tr(whereOf(x)) : '', len(on ? x.pick.leg : null), len(on && w.beads ? x.pick.bead : null), len(on && w.beads ? x.pick.pitch : null), on && w.beads ? count(w.beads) : '', len(on ? w.seam : null), len(on ? w.weld : null), vol(on ? w.volume : null),
-        ...(one ? [count(x.places.length), len(on ? w.weld * x.places.length : null)] : j.at.map((v) => len(v))),
-        [...weldNotes({ joint: j }, f), ...(x.why ? [WHY[x.why]] : [])].map(tr).join('; '),
+        ...(one ? [count(x.places.length), len(on ? w.weld * x.places.length - twiceOf(twice, x, 'weld') : null)] : j.at.map((v) => len(v))),
+        [...weldNotes({ joint: j }, f), ...(x.why ? [WHY[x.why]] : [])].map(tr).concat(wasText(x, st, f, tr)).join('; '),
       ]);
     }),
   ];
 }
+/** 앞 판에서 달라진 것의 글(견주지 않았으면 없음) */
+function wasText(x: WeldRow, st: WeldMore, f: Fmt, tr: Say): string[] {
+  const was = wasBits(x, st, f);
+  if (!was) return [];
+  return [was.length ? `${tr('앞 판에서:')} ${was.map((bit) => bit.map((q) => (typeof q === 'string' ? q : tr(q.ko))).join('')).join(' · ')}` : tr('앞 판과 같은 이음입니다.')];
+}
 /** 부품마다: 그 부품에 드는 켠 이음의 수와 용접 길이 */
 function partRows(t: WeldTable, f: Fmt, tr: Say): Cell[][] {
   const sums = new Map<string, { s: FitSide; places: number; weld: number }>();
+  const twice = weldTwice(t.rows);
   for (const x of t.rows) {
     if (!x.pick.on) continue;
-    const w = weldOf(x).weld * x.places.length;
+    const w = weldOf(x).weld * x.places.length - twiceOf(twice, x, 'weld');
     for (const s of [x.a, x.b]) {
       const key = `${s.no ?? s.name}/${s.body}`;
       const had = sums.get(key) ?? { s, places: 0, weld: 0 };
@@ -98,13 +106,13 @@ function partRows(t: WeldTable, f: Fmt, tr: Say): Cell[][] {
     ...[...sums.values()].sort((p, q) => (p.s.no ?? 1e9) - (q.s.no ?? 1e9) || p.s.body - q.s.body).map(({ s, places, weld }): Cell[] => [noOf(s), nameOf(s, tr), { num: String(places) }, { num: digits(weld * f.factor, f.places + 1), places: f.places }]),
   ];
 }
-function csvOf(t: WeldTable, f: Fmt): File {
-  const rows = rowsOf(t, f, screen, false).map((r) => r.map((c) => (typeof c === 'string' ? c : 'num' in c ? c.num : c.text)));
+function csvOf(t: WeldTable, st: WeldMore, f: Fmt): File {
+  const rows = rowsOf(t, st, f, screen, false).map((r) => r.map((c) => (typeof c === 'string' ? c : 'num' in c ? c.num : c.text)));
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-welds.csv', notes: [`용접 표를 CSV로 저장했습니다: 자리마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`] };
 }
-async function xlsxOf(t: WeldTable, f: Fmt): Promise<File> {
+async function xlsxOf(t: WeldTable, st: WeldMore, f: Fmt): Promise<File> {
   const text = await writeXlsx([
-    { name: screen('용접 표').slice(0, 31), rows: rowsOf(t, f, screen, true), wide: [7, 8, 22, 8, 22, 10, 12, 10, 10, 20, 14, 9, 12, 11, 11, 11, 9, 12, 12, 13, 8, 14, 34], head: 1 },
+    { name: screen('용접 표').slice(0, 31), rows: rowsOf(t, st, f, screen, true), wide: [7, 8, 22, 8, 22, 10, 12, 10, 10, 20, 14, 9, 12, 11, 11, 11, 9, 12, 12, 13, 8, 14, 34], head: 1 },
     { name: screen('부품마다의 용접').slice(0, 31), rows: partRows(t, f, screen), wide: [8, 28, 10, 16], head: 1 },
   ]);
   return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-welds.xlsx', notes: [`용접 표를 엑셀 파일로 저장했습니다: 이음 ${fmtCount(t.rows.length)}줄, 부품마다의 용접 길이는 둘째 장입니다.`] };
@@ -175,7 +183,13 @@ function pdfOf(d: StepDoc, t: WeldTable, st: WeldMore, f: Fmt, viewer: Viewer3d 
   const off = t.rows.reduce((n, x) => n + (x.pick.on ? 0 : x.places.length), 0);
   for (const words2 of [
     sumBits(s, st.rates, unitOf(d), f).map(tr).join(' · '),
-    [...sumNotes(s), ...(off ? [`끈 이음 ${fmtCount(off)}곳은 넣지 않았습니다.`] : [])].map(tr).join(' '),
+    [...sumNotes(s, f), ...(off ? [`끈 이음 ${fmtCount(off)}곳은 넣지 않았습니다.`] : [])].map(tr).join(' '),
+    ...(st.was
+      ? [
+          `${tr('앞 판:')} ${flat(st.was.name)} · ${tr(wasTally(t.rows, st, st.was, f))}`,
+          ...(st.was.gone.length ? [`${tr('앞 판에만 있는 이음:')} ${st.was.gone.map(({ row, n }) => `${nameOf(row.a, tr)} ↔ ${nameOf(row.b, tr)} ${tr(KIND[row.kind])} ${f.lenNum(row.joint.sides[0]!.long * st.was!.k)} ×${fmtCount(n)}`).join(' · ')}`] : []),
+        ]
+      : []),
     tr('앱은 두 부품이 맞닿은 가장자리를 말할 뿐, 정말 용접인지와 튼튼한지는 말하지 않습니다. 용착 부피는 다리 길이의 제곱의 반에 용접 길이를 곱한 값입니다.'),
   ])
     for (const line of words2 ? type.fold(words2, PLAIN, a.w) : []) {
@@ -209,7 +223,9 @@ function pdfOf(d: StepDoc, t: WeldTable, st: WeldMore, f: Fmt, viewer: Viewer3d 
   const deep = Math.max(...heads.map((l) => l.length)) * 3.2 + 2 * AIR;
   const rows = on.map((x, k) => {
     const cells = texts[k]!.map((text, i) => type.fold(text, PLAIN, wide[i]! - 1.6));
-    return { x, cells, high: Math.max(...cells.map((l) => l.length)) * ROW + 2 * AIR };
+    // 604차: 벌어진 데, 뺀 안쪽 둘레, 앞 판에서 달라진 것은 줄 밑에 이름의 칸부터 끝까지
+    const more = type.fold([...weldNotes(x, f).map(tr), ...wasText(x, st, f, tr)].join(' · '), SMALL, a.w - wide[0]! - 1.6).filter((l) => l.units.length);
+    return { x, cells, more, high: Math.max(...cells.map((l) => l.length)) * ROW + more.length * 3.2 + (more.length ? 0.6 : 0) + 2 * AIR };
   });
 
   // ── 그림: 첫 쪽에 드는 줄까지의 번호를 놓는다 ──
@@ -250,13 +266,15 @@ function pdfOf(d: StepDoc, t: WeldTable, st: WeldMore, f: Fmt, viewer: Viewer3d 
   if (rows.length) {
     if (y - deep - rows[0]!.high < a.y) turn();
     top();
-    for (const { cells, high } of rows) {
+    for (const { cells, more, high } of rows) {
       if (y - high < a.y) {
         turn();
         y -= 2;
         top();
       }
       cells.forEach((l, i) => l.forEach((q, n) => cell(q, i, y - AIR - PLAIN - 0.5 - n * ROW, PLAIN)));
+      const under = y - AIR - Math.max(...cells.map((l) => l.length)) * ROW - 0.6;
+      more.forEach((q, n) => put(q, [edges[1]! + 0.8, under - SMALL - n * 3.2], SMALL));
       y -= high;
       page.line([a.x, y], [a.x + a.w, y]);
     }

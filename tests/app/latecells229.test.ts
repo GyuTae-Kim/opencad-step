@@ -1421,6 +1421,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 603차: 용접 표와 걸리는 부품의 CSV · 엑셀에 적는 수(기계가 읽는 글)
       'hitcsv.ts': 3,
       'weldpaper.ts': 2,
+      // 604차: 깎기 표의 CSV · 엑셀에 적는 수와, 같은 방향인지 보는 셈의 열쇠
+      'mill.ts': 1,
+      'millpaper.ts': 3,
       'display.ts': 2,
       'format.ts': 2,
       // 어림 오차 반올림·accuracyText 기본 num(앱은 Fmt.num을 넘김 — propsview)

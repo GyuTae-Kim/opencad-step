@@ -7,7 +7,7 @@ import { translate } from '../../site/i18n-core.mjs';
 import { crossesBox, drawBalls, seatBalls } from './balloon';
 import { flat } from './bom';
 import { type Fmt, screenLanguage } from './display';
-import type { StepDoc } from './doc';
+import { meshById, type StepDoc } from './doc';
 import type { DraftFace } from './draft';
 import { toCsv } from './export';
 import { faceKindLabel } from './faces';
@@ -234,13 +234,35 @@ function wallTable(d: StepDoc, parts: readonly MoldPart[], f: Fmt, tr: (ko: stri
   const unit = f.unit ? ` (${f.unit})` : '';
   return { heads: ['No.', tr('종류'), `${tr('두께')}${unit}`, tr('면'), `X${unit}`, `Y${unit}`, `Z${unit}`, `${tr('넓이')}${f.unit ? ` (${f.unit}²)` : ''}`], wide: [9, 0, 17, 0, 18, 18, 18, 24], rows };
 }
+/** 한 면에서 살펴볼 자리의 수 */
+const PEEKS = 12;
+/** 면을 넓이로 고르게 나눈 자리들(604차): 걸린 자리는 대개 살 뒤에 숨어 있다. 그 면의 다른 데가 그림에 보이면 거기에 번호를 놓는다 */
+export function peeks(d: StepDoc, id: string, g: number): number[][] {
+  const m = meshById(d.scene, id)!;
+  const { triStart } = d.faces!.tables[d.faces!.tableOf.get(id)!]!;
+  const M = m.matrix;
+  const at = (i: number): number[] => {
+    const v = (m.indices ? m.indices[i]! : i) * 3;
+    const p = [0, 1, 2].map((c) => m.positions[v + c]! + (m.origin?.[c] ?? 0));
+    return M ? [0, 1, 2].map((c) => M[c]! * p[0]! + M[4 + c]! * p[1]! + M[8 + c]! * p[2]! + M[12 + c]!) : p;
+  };
+  const list: { c: number[]; upto: number }[] = [];
+  let whole = 0;
+  for (let t = triStart[g]!; t < triStart[g + 1]!; t++) {
+    const [a, b, c] = [at(t * 3), at(t * 3 + 1), at(t * 3 + 2)] as [number[], number[], number[]];
+    const [u, v] = [b, c].map((q) => q.map((x, k) => x - a[k]!)) as [number[], number[]];
+    whole += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!);
+    list.push({ c: a.map((x, k) => (x + b[k]! + c[k]!) / 3), upto: whole });
+  }
+  return Array.from({ length: PEEKS }, (_, k) => list.find((x) => x.upto >= ((k + 0.5) / PEEKS) * whole)?.c ?? []).filter((p) => p.length);
+}
 /** 뒤로 걸린 면(걸린 넓이가 큰 것부터)과 구배가 모자란 면 */
 function draftTable(d: StepDoc, parts: readonly MoldPart[], f: Fmt, tr: (ko: string) => string, many: boolean): Table {
   const all = parts.flatMap(({ id, got }, i) => (got?.draft?.faces ?? []).map((x) => ({ id, i, x, v: verdictOf(x) })));
   const by = (v: Verdict, size: (x: DraftFace) => number): typeof all => all.filter((q) => q.v === v).sort((p, q) => size(q.x) - size(p.x));
   const rows = [...by('hook', (x) => x.hook), ...by('lack', (x) => x.area)].map(({ id, i, x, v }): Row => ({
     cells: [`${tr(VERDICT[v])}${many ? ` · ${tr(`바디 ${fmtCount(i + 1)}`)}` : ''}`, `${stepNo(d, id, x.f)} ${tr(faceKindLabel(d.faces!.kinds[d.faces!.tables[d.faces!.tableOf.get(id)!]!.kinds[x.f]!] ?? 'unknown'))}`, f.num(x.lo, 2), f.num(x.hi, 2), f.tiny(v === 'hook' ? x.hook : x.lack, 2), f.tiny(x.area, 2)],
-    spots: [x.p],
+    spots: [x.p, ...peeks(d, id, x.f)],
   }));
   return { heads: ['No.', tr('판정'), tr('면'), `${tr('가장 작은 각')} (°)`, `${tr('가장 큰 각')} (°)`, ...[tr('벗어난 넓이'), tr('넓이')].map((t) => `${t}${f.unit ? ` (${f.unit}²)` : ''}`)], wide: [9, 0, 0, 20, 20, 26, 26], rows };
 }

@@ -66,6 +66,8 @@ interface Kind<T, M, R> {
   /** 부피를 기다릴 때 */
   waiting: string;
   worker: string;
+  /** 검사 워커가 아닌 워커를 쓰면 그것을 띄우는 것(604차 깎기 표) */
+  spawn?(name: string): Worker;
   ask(d: StepDoc, shown: (id: string) => boolean): Ask;
   /** 워커가 돌려주는 답의 이름 */
   answer: string;
@@ -119,7 +121,7 @@ export function findGroup<T, M, R>(kind: Kind<T, M, R>): (d: StepDoc, host: Host
     };
     const gone = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
     try {
-      const w = new Worker(new URL('../worker/check.worker.ts', import.meta.url), { type: 'module', name: kind.worker });
+      const w = kind.spawn?.(kind.worker) ?? new Worker(new URL('../worker/check.worker.ts', import.meta.url), { type: 'module', name: kind.worker });
       st.worker = w;
       w.onmessage = (ev: MessageEvent<{ id: number; type: string; result?: R; done?: number; total?: number; message?: string }>) => {
         const m = ev.data;

@@ -205,5 +205,9 @@ describe('598차 검사표 묶음', () => {
     const bare = moldPdf(d, asked, parts, f, null);
     expect([read(got), got.notes, read(bare), bare.notes]).toEqual([{ texts: ['1', '2', '3'], dots: 1 }, ['두께를 PDF로 저장했습니다: 표 4줄, 모두 1쪽.'], { texts: [], dots: 0 }, ['두께를 PDF로 저장했습니다: 표 4줄, 모두 1쪽.', '3D 그림을 그리지 못해 표만 적었습니다.']]);
     expect((['en', 'de', 'ja', 'zh-CN'] as const).filter((l) => bare.notes.some((n) => /[가-힣]/.test(translate(n, l))))).toEqual([]);
+    // 604차: 뒤로 걸린 자리는 살 뒤에 숨어 있어도, 그 면의 다른 데가 보이면 거기에 번호를 놓는다
+    const hook = [{ id: d.scene.meshes[0]!.id, got: { box: [[0, 0, 0], [1, 1, 1]], draft: { faces: [{ f: 0, lo: -5, hi: 0, area: 10, lack: 0, hook: 5, short: false, approx: false, p: [-30, 0, 0], look: [0, 0, 1] }], blind: 0 } } }] as unknown as MoldPart[];
+    const drawn = (at: (x: number) => boolean): string[] => read(moldPdf(d, { ...asked, what: 'draft', thin: null }, hook, f, {} as Viewer3d, () => ({ ...shot, at: (p) => (at(p[0]!) ? [0.5, 0.5] : null) }))).texts;
+    expect([drawn((x) => x > 0), drawn(() => false)]).toEqual([['1'], []]);
   });
 });

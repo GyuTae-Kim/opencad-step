@@ -12,9 +12,9 @@ interface Scope {
 /** trouble은 몇 번째 부품 물음에(1부터) 던질 말. 'crash'면 워커가 죽는다 */
 export const desk = { live: 0, asked: 0, trouble: null as ((n: number) => string | null) | null };
 /** Worker를 갈아 끼운다(되돌리기는 vi.unstubAllGlobals). compare면 견주기 워커도(595차 — 앞 판을 고르는 시험에서만) */
-export async function installWorkers(compare = false): Promise<void> {
+export async function installWorkers(compare = false, mill = false): Promise<void> {
   const scopes: Record<string, Scope> = {};
-  for (const [name, load] of [['project', () => import('../src/worker/project.worker')], ['check', () => import('../src/worker/check.worker')], ...(compare ? [['compare', () => import('../src/worker/compare.worker')] as const] : [])] as const) {
+  for (const [name, load] of [['project', () => import('../src/worker/project.worker')], ['check', () => import('../src/worker/check.worker')], ...(compare ? [['compare', () => import('../src/worker/compare.worker')] as const] : []), ...(mill ? [['mill', () => import('../src/worker/mill.worker')] as const] : [])] as const) {
     scopes[name] = { onmessage: null, postMessage: () => {} };
     vi.stubGlobal('self', scopes[name]);
     await load();
@@ -30,7 +30,7 @@ export async function installWorkers(compare = false): Promise<void> {
     constructor(url: URL) {
       desk.live++;
       this.raw = String(url).includes('compare');
-      this.scope = scopes[['project', 'compare'].find((x) => String(url).includes(x)) ?? 'check']!;
+      this.scope = scopes[['project', 'compare', 'mill'].find((x) => String(url).includes(x)) ?? 'check']!;
     }
     postMessage(m: { id: number; type: string }): void {
       const sent: unknown = structuredClone(m);

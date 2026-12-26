@@ -80,7 +80,7 @@ describe('603차 용접할 수 있는 이음', () => {
     Object.assign(post.pick, { where: 'all', leg: 3 });
     expect(weldOf(post)).toEqual({ seam: 160, weld: 160, beads: 0, volume: 720 });
     const s = weldSums(rows);
-    expect(s).toEqual({ places: 2, seam: 580, weld: 360, volume: 4320, butt: 0, noLeg: 0 });
+    expect(s).toEqual({ places: 2, seam: 580, weld: 360, volume: 4320, butt: 0, noLeg: 0, twice: 0 });
     expect(weldCost(s, { metre: 2.5, speed: 300 }, 1)).toEqual({ minutes: 1.2, money: 0.9 });
     // 리브가 길어지고 관을 끈 판: 정한 것은 그대로 이어지고, 없어진 이음은 센다
     post.pick.on = false;
