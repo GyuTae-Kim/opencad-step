@@ -1283,11 +1283,15 @@ const SHARE = 0.45;
 /** 이 번부터는 짧은 모서리를 SHARE로 잰다(그 앞에서는 허용 걸음보다 짧은 모서리도 APART로: 점이 한 줄에 몰리는 것은 처음 몇 번에 생긴다) */
 const LATE = 12;
 /**
- * 다듬기를 되풀이하는 수의 한도. 거의 모든 면은 열 번 안팎에서 끝난다. 길쭉한 띠에서는 새 점 하나가 옆 칸의 모서리를 다시 걸리게 해 한 번에 한 칸씩 나아가므로 ROUNDS번까지 두되
- * (602차: 40번이면 칸이 수백인 민 곡면의 띠 스물에 하나가 끝나기 전에 멈춰 허용 거리의 여덟 배까지 남았다. 끝까지 가도 삼각형은 두어 할 는다),
+ * 다듬기를 되풀이하는 수의 한도. 거의 모든 면은 열 번 안팎에서 끝난다. 길쭉한 띠에서는 새 점 하나가 옆 칸의 모서리를 다시 걸리게 해 한 번에 한 칸씩 나아가므로 ROUNDS번까지 두되,
  * MANY번 뒤에는 삼각형이 그때의 GROWN배가 될 때까지만: 경계가 성긴 면은 고리 점 둘레를 끝없이 나눈다. 겹친 삼각형이 있는 그물(even이 거짓)은 MANY번까지: 번마다 짝을 처음부터 찾는다
  */
-const ROUNDS = 400;
+const ROUNDS = 40;
+/**
+ * 602차: 민 곡면과 원기둥(곧은 선으로 된 면)은 이만큼까지. 40번이면 칸이 수백인 민 곡면의 띠 스물에 하나가 끝나기 전에 멈춰 허용 거리의 여덟 배까지 남았다. 끝까지 가도 삼각형은 두어 할 는다.
+ * 다른 곡면은 40번이면 허용 안에 들고, 더 가면 경계 때문에 풀리지 않는 데만 되풀이해 나눠 삼각형이 세 배로 늘거나(반지름이 변하는 둥글기) 겹친 삼각형이 생긴다(자유 곡면 한 장)
+ */
+const ROUNDS_STRAIGHT = 400;
 const MANY = 14;
 const GROWN = 3;
 /** 삼각형이 접히거나 멀어서 나누는 변이 이만큼 잇달아 늘면 풀리지 않는 것이라 그만둔다: 파일의 반올림으로 극점이 이음선의 끝과 갈라진 구는 그 둘레의 접힌 삼각형이 번마다 두 배로 늘어 35만 개까지 갔다 */
@@ -1542,19 +1546,17 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
   let most = Infinity;
   /** 삼각형 때문에 나눈 변의 수와, 그것이 벗어난 변보다 많으면서 잇달아 는 번의 수 */
   let [extra, rising] = [0, 0];
-  /**
-   * MANY번부터 넣은 점의 자리(뒤집기와 같은 자로 두 끝의 합). 매개변수에서 곧은 경계의 줄 위에 넣은 점은 그 줄의 긴 변을 풀지 못해, 번마다 같은 변을 나눠 겹친 점을 쌓았다(602차).
-   * 겹친 점들의 자리는 끝자리만 흔들리니 반올림해 견준다
-   */
+  /** ROUNDS번을 넘어 넣은 점의 자리(뒤집기와 같은 자로 두 끝의 합). 매개변수에서 곧은 경계의 줄 위에 넣은 점은 그 줄의 긴 변을 풀지 못해 번마다 같은 변을 나눈다. 끝자리는 흔들리니 반올림해 견준다 */
   const put = new Set<string>();
-  for (let round = 0; round < (even ? ROUNDS : MANY) && cur.n <= most; round++) {
+  const rounds = s.kind === 'extrusion' || s.kind === 'cylinder' ? ROUNDS_STRAIGHT : ROUNDS;
+  for (let round = 0; round < (even ? rounds : MANY) && cur.n <= most; round++) {
     const { n, tri, twin, seen, fine, mid } = cur;
     if (round === MANY) most = n * GROWN;
     splits.length = off.length = known.length = 0;
     mid.fill(-1, 0, n);
     /** 이 변의 가운데에 아직 점을 넣지 않았는지 */
     const fresh = (e: number): boolean => {
-      if (round < MANY) return true;
+      if (round < ROUNDS) return true;
       const [x, y] = [tri[e]!, tri[after(e)]!];
       const spot = `${Math.round((vs.xy[x * 2]! + vs.xy[y * 2]!) * 1e7)},${Math.round((vs.xy[x * 2 + 1]! + vs.xy[y * 2 + 1]!) * 1e7)}`;
       return !put.has(spot) && !!put.add(spot);
@@ -1591,7 +1593,7 @@ function refineMesh(vs: Verts, tris: number[], tol: Tol, maxTris: number, minSpl
       now.length = 0;
       for (let k = 0; k < off.length; k++) now.push(k);
     } else spaced(cur, vs.xy, off, now, round < LATE ? Infinity : SHARE);
-    if (round >= MANY) {
+    if (round >= ROUNDS) {
       let n1 = 0;
       for (const k of now) if (fresh(off[k]!)) now[n1++] = k;
       now.length = n1;

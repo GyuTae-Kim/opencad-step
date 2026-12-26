@@ -12,8 +12,9 @@ import { type MeshOut, tessellateFace } from '../src/tessellate';
 import { write } from './comparecheck';
 import { revolve, type Seg } from './solids';
 
-/** 단면을 돌린 부품 하나를 읽은 삼각형 수 */
-const count = (...prof: Seg[]): number => stepToScene(new TextEncoder().encode(write({ name: 'x', kids: [{ name: 'a', solid: (w) => revolve(w, prof) }] })), { props: false }).meshes[0]!.indices!.length / 3;
+/** 단면을 돌린 부품 하나를 읽은 그물 */
+const read = (...prof: Seg[]) => stepToScene(new TextEncoder().encode(write({ name: 'x', kids: [{ name: 'a', solid: (w) => revolve(w, prof) }] })), { props: false }).meshes[0]!;
+const count = (...prof: Seg[]): number => read(...prof).indices!.length / 3;
 
 it('602차: 고리 · 원판은 실제 크기에 맞게 성기고, 렌즈는 공이 아니라 렌즈의 크기만큼 곱다', () => {
   const ring = count({ p: [6.3, 0], arc: [6, 0, true] }, { p: [5.7, 0], arc: [6, 0, true] });
@@ -21,7 +22,19 @@ it('602차: 고리 · 원판은 실제 크기에 맞게 성기고, 렌즈는 공
   // 반지름 100인 공에서 잘라 낸 너비 28 · 두께 1의 렌즈: 허용 거리는 0.04이지 0.35가 아니다
   const lens = count({ p: [0, 99] }, { p: [Math.sqrt(100 ** 2 - 99 ** 2), 99], arc: [0, 0, true] }, { p: [0, 100] });
   // 고치기 전에는 44,306 · 1,404 · 170개
-  expect([ring > 1000 && ring < 4000, disc > 100 && disc < 200, lens > 300]).toEqual([true, true, true]);
+  expect([ring > 1000 && ring < 4000, disc > 200 && disc < 400, lens > 300]).toEqual([true, true, true]);
+});
+
+it('602차: 모서리는 면의 허용 거리의 ¼로 나눠, 당겨 보아도 곡선 위의 자리를 찍을 수 있다', () => {
+  const m = read({ p: [0, 0] }, { p: [50, 0] }, { p: [50, 2] }, { p: [0, 2] });
+  const o = m.origin ?? [0, 0, 0];
+  let sag = 0;
+  for (let i = 0; i < m.edges!.length; i += 6) {
+    const mid = [0, 1].map((k) => (m.edges![i + k]! + m.edges![i + 3 + k]!) / 2 + o[k]!);
+    if (Math.abs(m.edges![i + 2]! - m.edges![i + 5]!) < 1e-6) sag = Math.max(sag, 50 - Math.hypot(mid[0]!, mid[1]!));
+  }
+  const chord = Math.hypot(100, 100, 2) * 0.001;
+  expect([sag / chord < 0.251, sag / chord > 0.15]).toEqual([true, true]);
 });
 
 it('602차: S자로 굽은 모서리도 허용 거리 안에서 나눈다', () => {

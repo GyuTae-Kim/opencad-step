@@ -14,7 +14,7 @@ import type { Geometry } from './geometry';
 import { isBalancedMesh, isClosedMesh, orientFaces } from './analysis';
 import { cross, dist, dot, hypot3, len, makeFrame, sub, type V3 } from './math';
 import { bool, list, numList, refId, refList, type StepEntity, type StepFile, type StepValue } from './part21';
-import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
+import { BSplineSurface, ConeSurface, CylinderSurface, ExtrusionSurface, OffsetSurface, PlaneSurface, RevolutionSurface, SphereSurface, type Surface, TorusSurface } from './surfaces';
 import type { SideColors } from './styles';
 import { FLUX, fluxToProps, PROPS_BREP, trianglesFlux } from './massprops';
 import type { EdgeParam, FaceFluxJob, ItemPropsJob, LoopEdge } from './propsjob';
@@ -230,6 +230,8 @@ interface ItemFrame {
   lo: V3;
   hi: V3;
   diag: number;
+  /** 꼭짓점 상자의 대각선(601차까지의 크기) — 자유 곡면의 허용 거리에만 */
+  spread: number;
 }
 
 /** 다시 삼각화할 때 그대로 쓸 면 하나의 결과(정점은 면 안 번호, 면 표 값은 저장한 그대로) */
@@ -264,6 +266,18 @@ type CrossChord = [number, number, number, number];
 
 /** 접힌 면 때문에 모서리를 더 잘게 나눠 다시 삼각화하는 최대 횟수 */
 const MAX_REFINE_PASS = 2;
+/**
+ * 602차: 모서리는 면의 허용 거리의 이만큼 나눈 거리로 나눈다. 화면에서 모서리 위의 점 · 교차점 · 수직점을 찍는 것은 이 꺾은선에서 시작해 참 곡선으로 옮기는데, 꺾은선이 곡선에서 붙잡는 거리보다
+ * 멀면 찍을 자리를 찾지 못한다. 허용 거리를 부품의 실제 크기로 재면서 둥근 부품의 모서리가 성겨져 당겨 볼 때 붙잡지 못하게 됐다. 면의 안쪽은 그대로라 삼각형은 조금만 는다
+ */
+const EDGE_FINER = 4;
+/**
+ * 602차: 회전면 · 자유 곡면 · 그것을 띄운 면은 허용 거리를 꼭짓점 상자의 크기로 정한 것까지 줄여 쓴다(실제 크기로 정한 것의 이만큼 나눈 거리까지). 투영도는 이런 면의 윤곽선을 그물에서 찾기 시작해, 그물이 성겨지면
+ * 꺾인 자리 곁의 윤곽선을 놓치거나 꺾은선으로 두는 일이 는다. 식이 있는 면(원기둥 · 원뿔 · 구 · 원환)은 윤곽선도 식에서 나와 줄이지 않는다
+ */
+const FREE_FINER = 4;
+/** 윤곽선을 그물에서 찾기 시작하는 면인지 */
+const isFree = (s: Surface): boolean => (s instanceof BSplineSurface ? !s.flat : s instanceof RevolutionSurface ? !s.flat && !s.c.linear : s instanceof OffsetSurface && isFree(s.base));
 
 /**
  * 70차: 세 정점이 모두 경계 점인 접힌 삼각형·서로 엇갈린 평면 고리의 현을 풀려고 그 경계 현을 건너편 점에 맞춰 나눠 다시 삼각화하는 최대 횟수.
@@ -555,6 +569,10 @@ export class BrepMesher {
   /** 곡선 모서리의 길이(edgeLength) — 모서리 하나를 두 면과 모서리 표가 저마다 묻는다 */
   private readonly curveLengths = new WeakMap<EdgeParam, number>();
   private tol: Tol = { chord: 1, angle: 0.35 };
+  /** 모서리를 나눌 현 높이(tol.chord ÷ EDGE_FINER) */
+  private edgeChord = 1;
+  /** 자유 곡면을 나눌 현 높이(isFree) */
+  private freeChord = 1;
   private eps = 1e-6;
   /** 방금 삼각화한 면의 경계 고리가 면 법선과 거꾸로 돌았는지(tessellateFace reversed) */
   private faceReversed = false;
@@ -675,13 +693,14 @@ export class BrepMesher {
     }
     if (!(diag > surfSize * 1e-3)) diag = Math.max(diag, surfSize);
     if (!(diag > 0)) diag = 1;
+    const spread = diag;
     // 602차: 꼭짓점이 하나뿐인 렌즈는 위의 곡면 크기(공 전체)로 열 배 넘게 크게, 이음선에만 꼭짓점이 있는 고리는 몇십 분의 일로 재였다
     if (Number.isFinite(lo[0]) && this.opts.absTol === undefined) diag = this.partSize(faces, new Extent([...lo], [...hi]), diag) || diag;
-    return { faces, closed, inherited, lo, hi, diag };
+    return { faces, closed, inherited, lo, hi, diag, spread };
   }
 
   /**
-   * 602차: 부품의 실제 크기(축에 나란한 상자의 대각선, 1% 안). 꼭짓점 상자 box에서 시작해 그 밖으로 나가는 모서리와 면만 잰다(extent.ts) —
+   * 602차: 부품의 실제 크기(축에 나란한 상자의 대각선, 2% 안). 꼭짓점 상자 box에서 시작해 그 밖으로 나가는 모서리와 면만 잰다(extent.ts) —
    * 모서리마다 곡선 하나, 상자를 넘는 볼록한 면마다 성긴 삼각화 한 번이라 대부분의 부품에서는 면을 하나도 나누지 않는다
    */
   private partSize(faces: FaceRef[], box: Extent, diag: number): number {
@@ -720,6 +739,7 @@ export class BrepMesher {
     for (const { fr, r } of wide) {
       if (r && r.sizeWith(box) <= box.size() * 1.01) continue;
       this.tol = { chord: 0.005 * (box.size() || diag), angle: Math.PI / 6 };
+      this.edgeChord = this.freeChord = this.tol.chord;
       this.renewEdges(true);
       const b = new Builder();
       b.startFace(undefined);
@@ -765,12 +785,14 @@ export class BrepMesher {
     const solidColor = this.colorOf(itemId);
     const item = prev?.item ?? this.itemFrame(itemId, e, solidColor);
     if (!item) return null;
-    const { faces, closed, inherited, lo, hi, diag } = item;
+    const { faces, closed, inherited, lo, hi, diag, spread } = item;
     const missBefore = pass <= MAX_REFINE_PASS && !prev?.chords ? new Map(this.unsupported) : null;
     const chord = this.opts.absTol ?? Math.max(diag * this.opts.relTol, 1e-9);
     // 큰 좌표면 묶음 원점(꼭짓점 상자 가운데)을 빼서 담는다
     const origin = needsOrigin(lo, hi) ? boxCenter(lo, hi) : undefined;
     this.tol = { chord, angle: this.opts.angle };
+    this.edgeChord = chord / EDGE_FINER;
+    this.freeChord = this.opts.absTol ?? Math.min(chord, Math.max(chord / FREE_FINER, spread * this.opts.relTol));
     this.eps = Math.max(chord * 1e-3, diag * 1e-9);
     this.renewEdges(!prev);
     this.healTJunctions(faces);
@@ -1208,6 +1230,7 @@ export class BrepMesher {
   /** 와이어프레임 모서리용 허용 오차를 정하고 모서리 캐시를 비운다(그 뒤 edgePolyline을 부른다) */
   setWireTolerance(chord: number): void {
     this.tol = { chord, angle: this.opts.angle };
+    this.edgeChord = chord;
     this.eps = Math.max(chord * 1e-3, 1e-12);
     this.renewEdges(true);
   }
@@ -1680,7 +1703,7 @@ export class BrepMesher {
   /** 모서리(곡선 경계 곡면 경계 토막도) 곡선을 t1 → t2로 나눈 매개변수를 ts에 — 접힌 면 때문에 더 잘게 나눈 나눗수와 띠 맞춤 점(70차)을 넣어 */
   private sampleEdge(id: number, c: Curve, t1: number, t2: number, ts: number[]): void {
     const k = this.edgeRefine.get(id);
-    c.sample(t1, t2, k ? { chord: this.tol.chord / k, angle: this.tol.angle } : this.tol, ts);
+    c.sample(t1, t2, { chord: this.edgeChord / (k ?? 1), angle: this.tol.angle }, ts);
     const extra = this.edgeBreaks.get(id);
     this.sampled.set(id, [k, extra]);
     if (extra) {
@@ -1980,7 +2003,7 @@ export class BrepMesher {
     // 420차: 넓이가 없는 다른 곡면(띄움 거리가 반지름을 상쇄한 OFFSET_SURFACE, 쓸린 곡선이 한 점인 돌출 곡면 — surfaces.ts collapsed)도 같은 까닭으로 센다
     if (surf.collapsed) return `곡면 ${this.f.typeOf(surfId) || '?'}을(를) 읽지 못함(가리키는 개체가 없거나 값이 잘못됨)`;
     const acc: { area: number; polys?: FacePolygon[]; uv?: number[] } = { area: 0, ...(pj ? { uv: [] } : {}) };
-    const r = tessellateFace(surf, loops, sameSense, this.tol, this.eps, b, undefined, info || pj ? acc : undefined, this.faceChords, cbs);
+    const r = tessellateFace(surf, loops, sameSense, isFree(surf) ? { chord: this.freeChord, angle: this.tol.angle } : this.tol, this.eps, b, undefined, info || pj ? acc : undefined, this.faceChords, cbs);
     if (r.error) return r.error;
     if (r.reversed) this.faceReversed = true;
     if (!r.triangles) return '삼각형 없음';
@@ -2076,8 +2099,8 @@ export class BrepMesher {
     const need = (s: Seg, t: Seg) => {
       if (!s.c) return;
       const g = gap(s, t);
-      if (!(g > this.eps * 10) || !(this.tol.chord > 0.8 * g)) return;
-      const k = 2 ** Math.max(1, Math.ceil(Math.log2(this.tol.chord / (0.8 * g))));
+      if (!(g > this.eps * 10) || !(this.edgeChord > 0.8 * g)) return;
+      const k = 2 ** Math.max(1, Math.ceil(Math.log2(this.edgeChord / (0.8 * g))));
       if (k <= CROSS_REFINE_MAX && k > (out.get(s.eid) ?? 0)) out.set(s.eid, k);
     };
     for (let i = 0; i < segs.length; i++) {

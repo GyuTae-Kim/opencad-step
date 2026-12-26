@@ -100,7 +100,7 @@ describe('곡선–면 교차점 붙잡기(46차)', () => {
     expect(st.truncated).toBe(false);
   });
 
-  it('기운 원판의 두 원이 판 윗면(평면)을 뚫는 점 — 곡선과 평면', () => {
+  it('기운 원판의 두 원이 판 윗면(평면)을 뚫는 점 — 곡선과 평면(h = 0인 원은 나눈 꼭짓점이 꼭 평면 위에 놓인다, 602차)', () => {
     const ax: V3 = [Math.sin(T), 0, Math.cos(T)];
     const u: V3 = [Math.cos(T), 0, -Math.sin(T)];
     for (const h of [0, 0.5]) {
