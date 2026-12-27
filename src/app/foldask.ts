@@ -58,12 +58,14 @@ export const PRESS = 1.6;
 export const forceOf = (x: Fold, b: Bench, strong: number): number => (PRESS * strong * b.sheet.t ** 2 * x.long) / b.V / 1000;
 
 /** 화면 언어로 옮기기 전의 말들: 하나하나가 사전의 한 줄이다 */
-const HITS: Record<Extract<Stuck, 'punch' | 'ram' | 'die' | 'bed' | 'sheet'>, (at: string) => string> = {
+const HITS: Record<Exclude<Stuck, 'tip' | 'round' | 'long' | 'short'>, (at: string) => string> = {
   punch: (at) => `${at} 접었을 때 펀치에 닿음`,
   ram: (at) => `${at} 접었을 때 펀치 위의 램에 닿음`,
   die: (at) => `${at} 접었을 때 다이에 닿음`,
   bed: (at) => `${at} 접었을 때 다이 밑의 받침에 닿음`,
   sheet: (at) => `${at} 접었을 때 이미 접은 다른 데에 닿음`,
+  load: () => '펀치를 감싸게 되어 접을 자리에 판을 넣을 수 없음',
+  trap: () => '접은 뒤 펀치를 감싸고 양옆도 막혀 판을 뺄 수 없음',
 };
 export interface Talk {
   f: Fmt;
@@ -109,9 +111,20 @@ export function factText(x: Fold, { f, len, bench, use }: Talk): string[] {
     ...(kn === null ? [] : [`힘 약 ${f.num(kn, kn < 10 ? 1 : 0)} kN(${f.num(kn / 9.80665, kn < 100 ? 1 : 0)} t)`]),
   ];
 }
-/** 접히기는 하지만 살필 것 */
-export function careText(x: Fold, { len }: Talk): string[] {
+/** 판을 펀치에 넣고 빼는 길(610차). 곧게 되면 말하지 않는다. mirror는 거울에 비친 자리의 부품이라 왼쪽과 오른쪽이 바뀐다 */
+function pathText({ into, off }: Fold, { len }: Talk, mirror: boolean): string[] {
+  const [a, b] = [into, off].map((x) => ({ ...x, right: x.right !== mirror, long: len(Math.ceil(x.slide)) })) as [Fold['off'] & { long: string }, Fold['off'] & { long: string }];
   return [
+    ...(a.way === 'side' ? [a.right ? `판을 오른쪽에서 ${a.long} 밀어 넣어야 함` : `판을 왼쪽에서 ${a.long} 밀어 넣어야 함`] : a.way === 'sway' ? ['펀치를 덜 올린 채 판을 앞뒤로 움직여 넣어야 함'] : []),
+    ...(b.way === 'side' ? [b.right ? `접은 뒤 판을 오른쪽으로 ${b.long} 밀어야 펀치에서 빠짐` : `접은 뒤 판을 왼쪽으로 ${b.long} 밀어야 펀치에서 빠짐`] : b.way === 'sway' ? ['접은 뒤 펀치를 조금씩 올리며 판을 앞뒤로 움직여야 빠짐'] : []),
+    ...(a.loose || b.loose ? ['옆으로 밀기 전에 판을 공구에서 띄워야 지나감'] : []),
+  ];
+}
+/** 접히기는 하지만 살필 것 */
+export function careText(x: Fold, talk: Talk, mirror: boolean): string[] {
+  const { len } = talk;
+  return [
+    ...pathText(x, talk, mirror),
     ...(x.holes ? [x.hole > 0 ? `구멍 ${fmtCount(x.holes)}개가 V 홈 안에 들어 늘어날 수 있음(가장 가까운 것이 굽힘선에서 ${len(x.hole)})` : `구멍 ${fmtCount(x.holes)}개가 V 홈 안에 들어 늘어날 수 있음(굽힘선에 걸친 것이 있음)`] : []),
     ...(x.bare > 0.5 ? [`V 홈의 두 어깨가 받치지 않는 길이 ${len(x.bare)}: 덜 접힐 수 있음`] : []),
     ...(x.bends.length > 1 ? [`한 줄에 놓인 굽힘 ${fmtCount(x.bends.length)}곳을 한 번에 접음`] : []),
@@ -136,7 +149,8 @@ export const FIELDS: readonly { key: Exclude<keyof Brake, 'punch'>; name: string
 export const PUNCH: Record<Brake['punch'], string> = { straight: '곧은 펀치', goose: '거위목 펀치' };
 /** 셈하지 않은 것과 본 것: 화면과 종이에 함께 */
 export const LIMITS = [
-  '튕겨 돌아오는 각, 기계의 휨, 판을 넣고 빼는 길, 백게이지의 손가락이 닿는지는 셈하지 않았습니다. 처음 한 장은 천천히 접어 확인하십시오.',
+  '튕겨 돌아오는 각, 기계의 휨, 백게이지의 손가락이 닿는지는 셈하지 않았습니다. 처음 한 장은 천천히 접어 확인하십시오.',
+  '판을 펀치에 넣고 빼는 길은 앞뒤와 위아래로 움직이거나 굽힘선을 따라 곧게 미는 것만 봅니다. 판을 기울이는 것과 램이 얼마나 올라가는지는 보지 않습니다. 오른쪽과 왼쪽은 기계 앞에 선 사람의 것입니다.',
   '펀치와 다이는 굽힘선의 길이만큼만 놓는 것으로 봅니다. 공구와 0.5 mm보다 가까우면 닿는 것으로 칩니다.',
   '백게이지의 거리는 접기 전의 판에서 굽힘선의 가운데부터 댄 변까지이고, 이미 접은 날개에 대면 그 바깥 면까지입니다.',
 ] as const;

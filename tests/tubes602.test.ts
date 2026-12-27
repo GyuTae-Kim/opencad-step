@@ -6,6 +6,7 @@ import { alike, beyond, cutLength, level, planOf, reversed, seated, shorts, type
 import { fitAsk } from '../src/app/fittable';
 import { bentTube, readTube, type TubeResult } from '../src/app/tubes';
 import { Kit, plate, rod, round } from './fitcheck';
+import type { P3 } from './stepText';
 import { centerline, tube, type TubeSpec } from './tubetext';
 
 const DEG = 180 / Math.PI;
@@ -21,8 +22,17 @@ const TUBES: Record<string, TubeSpec> = {
   // 두 굽힘이 한 축에 나란히 놓인다
   // 608차: 끝면의 변(60)이 첫 곧은 데(59.8)와 같은 방향이고 더 길다. 그 변에서 먼저 잘라 본 단면이 관이 아니라고 그 방향을 버렸다
   '굽은 데서 끝나는 짧은 각봉': { w: 60, h: 80, straights: [59.8, 0], bends: [b(90, 105, 180)] },
+  // 610차: 굽은 데서 시작해 잇달아 굽히면, 끝면과 이음의 단면을 셋까지 따라가 보고 그 방향을 버렸다
+  '곧은 데가 끝에만 있는 짧은 각봉': { w: 113.36, h: 119.65, straights: [0, 0, 47.29], bends: [b(180, 101.24), b(90, 101.24, 180)] },
+  // 610차: 원점에서 먼 부품(FAR)에서 곧은 데 없이 잇달아 굽힌 두 데의 경계. float32 꼭짓점에서 재어 44.99° · 30.01°라고 했다
+  '먼 자리에서 잇달아 굽힌 관': { d: 3.54, wall: 1.22, straights: [4.67, 10.07, 0, 21.29], bends: [b(90, 7.54), b(45, 5.85), b(30, 2.31)] },
+  // 끝이 굽은 데에서 바로 잘리면 자른 평면에서
+  '먼 자리에서 굽힘만 있는 관': { d: 3, wall: 0.6, straights: [0, 0], bends: [b(41.4, 2.4)] },
   '되돌아온 각봉': { w: 10, h: 10, straights: [30, 40, 40, 20], bends: [b(90, 20), b(180, 20, -90), b(30, 20, -90)] },
 };
+/** 파일의 좌표가 원점에서 먼 것: 그 자리와 자세 */
+const FAR: Record<string, P3> = { '먼 자리에서 잇달아 굽힌 관': [0.066, -3.447, 4849.55], '먼 자리에서 굽힘만 있는 관': [-5100.3, 6200.7, 7900.1] };
+const TURNED: P3[] = [[-0.6, 0, -0.8], [0.64, 0.6, -0.48], [0.48, -0.8, -0.36]];
 /** 읽은 표를 지은 값의 꼴로: 보냄/돌림/굽힘@반지름 … 끝 */
 const text = (t: Tube): string => {
   const p = planOf(t);
@@ -37,7 +47,13 @@ describe('602차 굽힌 관', () => {
   const bent: string[] = [];
   beforeAll(() => {
     const k = new Kit();
-    for (const [name, spec] of Object.entries(TUBES)) k.add(name, (w) => tube(w, spec));
+    for (const [name, spec] of Object.entries(TUBES)) k.add(name, (w) => {
+      const [m, o] = [w.m, w.o];
+      if (FAR[name]) [w.m, w.o] = [TURNED, FAR[name]!];
+      const made = tube(w, spec);
+      [w.m, w.o] = [m, o];
+      return made;
+    });
     // 관도 봉도 아닌 것
     k.add('핀', rod(3, 30)).add('단이 진 축', round([0, 0], [10, 0], [10, 40], [7, 40], [7, 90], [0, 90])).add('플랜지', round([8, 0], [40, 0], [40, 8], [15, 8], [15, 60], [8, 60])).add('부시', round([9, 0], [12, 0], [12, 15], [9, 15]));
     k.add('굽힌 띠', (w) => tube(w, { w: 3, h: 40, straights: [50, 50], bends: [b(90, 6)] })).add('판', plate([100, 80, 3]));
@@ -69,7 +85,7 @@ describe('602차 굽힌 관', () => {
   });
 
   it('꺾인 점은 따로 셈한 가운데 선의 것과 같고, 150°가 넘는 굽힘은 둘로 나눈다', () => {
-    const bad = Object.entries(TUBES).flatMap(([name, spec]) => {
+    const bad = Object.entries(TUBES).filter(([name]) => !FAR[name]).flatMap(([name, spec]) => {
       const c = centerline(spec);
       const own = got.get(name) as Tube;
       const t = Math.hypot(...own.p.map((v, i) => v - c.points[0]![i]!)) < 0.1 ? own : reversed(own);

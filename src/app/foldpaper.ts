@@ -57,7 +57,7 @@ function csvOf(d: StepDoc, x: Whole, b: Bench, a: FoldAnswer, use: FoldUse, f: F
   const n = (mm: number): number => Number(((mm / mmOf(d)) * f.factor).toPrecision(8));
   const deg = (g: number): number => Number(((b.sheet.bends[g]!.angle * 180) / Math.PI).toFixed(3));
   const rows: (string | number)[][] = [[tr('차례'), `${tr('각')} (°)`, tr('판을 놓는 법'), `${tr('백게이지')}${u}`, `${tr('접은 뒤 바깥 치수')}${u}`, `${tr('안쪽 반지름')}${u}`, `${tr('V 홈의 폭')}${u}`, `${tr('굽힘선')}${u}`, `${tr('펀치의 길이')}${u}`, `${tr('힘')} (kN)`, tr('비고')]];
-  a.steps.forEach((s, i) => rows.push([i + 1, deg(s.bends[0]!), moveText(s, !i, talk, x.part.mirror).map(tr).join('; '), s.gauge === null ? '' : n(s.gauge), s.outer === null ? '' : n(s.outer), n(b.sheet.bends[s.bends[0]!]!.r), n(b.V), n(s.line[1] - s.line[0]), n(s.tool[1] - s.tool[0]), use.strong === null ? '' : Number(forceOf(s, b, use.strong).toFixed(2)), [...(s.stuck ? whyText(s.stuck, talk) : []), ...gaugeText(s, talk).slice(s.gauge === null ? 0 : 1), ...careText(s, talk)].map(tr).join('; ')]));
+  a.steps.forEach((s, i) => rows.push([i + 1, deg(s.bends[0]!), moveText(s, !i, talk, x.part.mirror).map(tr).join('; '), s.gauge === null ? '' : n(s.gauge), s.outer === null ? '' : n(s.outer), n(b.sheet.bends[s.bends[0]!]!.r), n(b.V), n(s.line[1] - s.line[0]), n(s.tool[1] - s.tool[0]), use.strong === null ? '' : Number(forceOf(s, b, use.strong).toFixed(2)), [...(s.stuck ? whyText(s.stuck, talk) : []), ...gaugeText(s, talk).slice(s.gauge === null ? 0 : 1), ...careText(s, talk, x.part.mirror)].map(tr).join('; ')]));
   a.left.forEach((s, i) => rows.push([a.steps.length + i + 1, deg(s.bends[0]!), tr('접지 못함'), '', '', n(b.sheet.bends[s.bends[0]!]!.r), n(b.V), '', '', '', whyText(s.stuck!, talk).map(tr).join('; ')]));
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-fold.csv', notes: [`접는 차례를 CSV로 저장했습니다: 모두 ${fmtCount(rows.length - 1)}줄.`] };
 }
@@ -198,7 +198,7 @@ function pdfOf(d: StepDoc, x: Whole, b: Bench, a: FoldAnswer, use: FoldUse, own:
       write(tr(SOLID));
     }
     const angle = f.deg((b.sheet.bends[s.bends[0]!]!.angle * 180) / Math.PI);
-    const facts = [...(s.stuck ? [line(whyText(s.stuck, talk))] : []), ...(i < a.steps.length ? [line(gaugeText(s, talk)), line(factText(s, talk)), ...careText(s, talk).map(tr)] : [])];
+    const facts = [...(s.stuck ? [line(whyText(s.stuck, talk))] : []), ...(i < a.steps.length ? [line(gaugeText(s, talk)), line(factText(s, talk)), ...careText(s, talk, x.part.mirror).map(tr)] : [])];
     const tall = 9 + facts.reduce((n, t) => n + type.fold(t, PLAIN, area.w).length, 0) * PLAIN * 1.7 + TALL + 4;
     if (y - tall < area.y) turn();
     y -= 3;

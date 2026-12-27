@@ -3,6 +3,7 @@
  *
  * - 공구는 원기둥(소켓 · 스패너의 머리 · 육각 렌치의 세운 팔)과 축에서 뻗은 네모 막대(자루)로 본다. 막대가 막히는 각은 삼각형을 공구의 높이로 자른 조각과 돌아가는 네모가 만나는 구간을 식으로 푼다: 각을 띄엄띄엄 대어 보지 않는다
  * - 된다고 하려면 셋이 다 되어야 한다: 끼운 자리가 비고, 들어 올려 빼는 길이 비고(위로 곧게, 아니면 자루 쪽으로 곧게, 스패너는 옆으로도), 그 사이에서 넣은 각만큼 돈다. 끼울 수 없는 각에서 끝나는 구간은 세지 않는다
+ * - 육각이 아닌 홈(십자 · 별 · 일자)은 곧은 드라이버로 본다(610차): 날대와 손잡이의 원기둥이 홈의 위로 들어가는지만. 홈의 꼴과 날의 크기가 맞는지는 모른다
  * - 곧은 길만 본다. 굽은 길로 넣는 것은 말하지 않는다. 손이 들어가는지는 보지 않는다
  * - 곡면은 삼각형의 현만큼 안쪽으로 그려진다: 볼록한 면은 그만큼(pad) 부풀려 본다. 볼트와 축이 같은 우물의 벽은 식의 반지름으로 본다
  * - 너트가 있으면 한쪽을 돌리는 동안 다른 쪽을 잡아야 한다. 읽지 못한 것이 있으면 「모름」이다
@@ -18,8 +19,8 @@ export type WrenchShape = Pick<HoleShape, 'positions' | 'indices'> & { faces?: P
 export interface End {
   o: V3;
   u: V3;
-  /** 공구가 무는 육각. 모르면 까닭 */
-  drive: { how: 'out' | 'in'; s: number; lo: number; hi: number } | 'other' | 'plain' | 'named';
+  /** 공구가 무는 육각이나 홈(rec — s는 홈을 두른 원의 지름). 모르면 까닭 */
+  drive: { how: 'out' | 'in' | 'rec'; s: number; lo: number; hi: number } | 'plain' | 'named';
   /** 끼울 때 지나는 원기둥: 반지름, 제자리에서 부품 위로 나온 높이의 띠, 끼우려고 물러난 거리. 볼트는 자루의 반지름과, 부품에 묻힌 머리의 높이도 */
   body: { r: number; lo: number; hi: number; back: number; stem?: number; sunk?: number };
   /** 너트 밖으로 나온 볼트 끝의 높이 */
@@ -48,6 +49,13 @@ export interface InSize {
   long: number;
   short: number;
 }
+export interface DriverSize {
+  /** 날대의 지름 · 길이, 손잡이의 지름 · 길이 */
+  blade: number;
+  reach: number;
+  grip: number;
+  hand: number;
+}
 export interface Tools {
   /** 공구와 부품 사이에 둘 여유 */
   gap: number;
@@ -61,6 +69,8 @@ export interface Tools {
   /** 맞변(mm, 소수 둘째 자리) → 치수 */
   out: Record<string, OutSize>;
   in: Record<string, InSize>;
+  /** 홈의 지름 → 드라이버의 치수 */
+  rec: Record<string, DriverSize>;
 }
 export interface WrenchAsk {
   shapes: WrenchShape[];
@@ -70,10 +80,10 @@ export interface WrenchAsk {
   joints: Joint[];
   tools: Tools;
 }
-export type ToolKind = 'socket' | 'spanner' | 'keyLong' | 'keyShort';
+export type ToolKind = 'socket' | 'spanner' | 'keyLong' | 'keyShort' | 'driver';
 /** 안 되는 까닭: deep 볼트 끝이 소켓 속보다 김, short 끼우는 팔이 홈보다 짧음, seat 끼운 자리가 막힘, lift 들어 올릴 데가 막힘, path 밖에서 오는 곧은 길이 없음, turn 도는 각이 모자람, again 돌고 나서 다시 끼울 수 없음 */
 export type Why = 'deep' | 'short' | 'seat' | 'lift' | 'path' | 'turn' | 'again';
-export type Dim = 'wide' | 'long' | 'deep' | 'jaw' | 'thick' | 'arm' | 'short' | 'extend' | 'handle';
+export type Dim = 'wide' | 'long' | 'deep' | 'jaw' | 'thick' | 'arm' | 'short' | 'extend' | 'handle' | 'blade' | 'reach' | 'grip' | 'hand';
 export interface Say {
   tool: ToolKind;
   ok: boolean;
@@ -102,7 +112,7 @@ export interface EndSay {
   /** 볼트나 너트를 제자리까지 넣는 길 */
   path: PathSay;
   tools: Say[];
-  unknown?: 'other' | 'plain' | 'named';
+  unknown?: 'plain' | 'named';
 }
 export type State = 'yes' | 'order' | 'before' | 'no' | 'unknown';
 export interface JointSay {
@@ -631,6 +641,15 @@ function formsOf(kind: ToolKind, e: End, t: Tools): Form[] | { why: 'deep' | 'sh
     const spots = [...new Set([Math.max(d.lo, d.hi - x.thick), d.lo])];
     return spots.map((at): Form => ({ discs: [{ r: x.jaw / 2 + c, lo: at + EPS, hi: at + x.thick + c }], bar: { long: x.arm + c, c: barOf(x) / 2 + c, lo: at + EPS, hi: at + x.thick + c }, lift: d.hi - at, flat: d.s, ratchet: false, slide: SLANT, need: t.turn.spanner }));
   }
+  if (kind === 'driver') {
+    const x = t.rec[sizeKey(d.s)]!;
+    const by = d.hi - d.lo - x.reach;
+    if (by > 1e-6) return { why: 'short', by };
+    const at = d.lo + x.reach;
+    const r = x.blade / 2 + c;
+    // 도는 막대가 없다: 날대 속에 든 작은 막대라, 날대가 들어가면 한 바퀴를 돈다
+    return [{ discs: [{ r, lo: d.hi + EPS, hi: at }, { r: x.grip / 2 + c, lo: at, hi: at + x.hand + c }], bar: { long: r / 2, c: r / 4, lo: d.hi + EPS, hi: at }, lift: d.hi - d.lo, flat: d.s, ratchet: true, need: 0 }];
+  }
   const x = t.in[sizeKey(d.s)]!;
   const [down, side] = kind === 'keyShort' ? [x.short, x.long] : [x.long, x.short];
   const by = d.hi - d.lo - (down - d.s);
@@ -728,20 +747,23 @@ if (!hits.size) continue;
   return { ok: false, ...got, why: got.hold ? 'again' : 'path', hits: [...new Set([...shut, ...hits])] };
 }
 
-const KINDS: Record<'out' | 'in', readonly ToolKind[]> = { out: ['socket', 'spanner'], in: ['keyShort', 'keyLong'] };
+const KINDS: Record<'out' | 'in' | 'rec', readonly ToolKind[]> = { out: ['socket', 'spanner'], in: ['keyShort', 'keyLong'], rec: ['driver'] };
+const SIDE: Record<ToolKind, 'out' | 'in' | 'rec'> = { socket: 'out', spanner: 'out', keyShort: 'in', keyLong: 'in', driver: 'rec' };
 /** 공구마다 바꿔 볼 치수와 그 가장 작은 값(맞변에서). 연장대는 길어지는 쪽이다 */
-const DIMS: Record<ToolKind, readonly Dim[]> = { socket: ['deep', 'wide', 'long', 'handle', 'extend'], spanner: ['jaw', 'thick', 'arm'], keyShort: ['short', 'long'], keyLong: ['long', 'short'] };
-const leastOf = (dim: Dim, s: number, kind: ToolKind): number => (kind === 'keyShort' || kind === 'keyLong' ? 2 * s : dim === 'wide' ? 1.25 * s : dim === 'jaw' ? 1.7 * s : dim === 'thick' ? 2 : dim === 'long' ? 15 : 40);
+const DIMS: Record<ToolKind, readonly Dim[]> = { socket: ['deep', 'wide', 'long', 'handle', 'extend'], spanner: ['jaw', 'thick', 'arm'], keyShort: ['short', 'long'], keyLong: ['long', 'short'], driver: ['blade', 'reach', 'grip', 'hand'] };
+const leastOf = (dim: Dim, s: number, kind: ToolKind): number => (kind === 'driver' ? (dim === 'blade' ? s : dim === 'grip' ? 15 : 40) : kind === 'keyShort' || kind === 'keyLong' ? 2 * s : dim === 'wide' ? 1.25 * s : dim === 'jaw' ? 1.7 * s : dim === 'thick' ? 2 : dim === 'long' ? 15 : 40);
 function withDim(t: Tools, kind: ToolKind, s: number, dim: Dim, value: number): Tools {
   if (dim === 'handle' || dim === 'extend') return { ...t, [dim]: value };
-  const [side, key] = [kind === 'socket' || kind === 'spanner' ? 'out' : 'in', sizeKey(s)] as const;
-  const x = { ...t[side][key]!, [dim]: value } as OutSize & InSize;
+  const [side, key] = [SIDE[kind], sizeKey(s)] as const;
+  const x = { ...t[side][key]!, [dim]: value } as OutSize & InSize & DriverSize;
   // 짧은 소켓은 속도 그만큼 얕다
   if (kind === 'socket' && dim === 'long') x.deep = Math.min(x.deep, value);
   return { ...t, [side]: { ...t[side], [key]: x } };
 }
-export const dimOf = (t: Tools, kind: ToolKind, s: number, dim: Dim): number => (dim === 'handle' || dim === 'extend' ? t[dim] : ((kind === 'socket' || kind === 'spanner' ? t.out : t.in)[sizeKey(s)] as unknown as Record<Dim, number>)[dim]);
+export const dimOf = (t: Tools, kind: ToolKind, s: number, dim: Dim): number => (dim === 'handle' || dim === 'extend' ? t[dim] : (t[SIDE[kind]][sizeKey(s)] as unknown as Record<Dim, number>)[dim]);
 
+/** 드라이버의 손잡이: 3D에서 막대 자리에 원기둥으로 그린다 */
+const driverBar = ({ discs }: Form, c: number): Say['bar'] => ({ lo: discs[1]!.lo, hi: discs[1]!.hi - c, long: discs[1]!.r - c, wide: 2 * (discs[1]!.r - c) });
 function sayTool(a: Around, e: End, kind: ToolKind, t: Tools, has: Has, quick = false): Omit<Say, 'fix'> {
   const s = (e.drive as { s: number }).s;
   const forms = formsOf(kind, e, t);
@@ -751,7 +773,7 @@ function sayTool(a: Around, e: End, kind: ToolKind, t: Tools, has: Has, quick = 
     const x = fit(a, f, has, quick);
     const c = t.gap;
     const [d] = f.discs;
-    const now = { tool: kind, ...x, bar: { lo: f.bar.lo, hi: f.bar.hi, long: f.bar.long - c, wide: 2 * (f.bar.c - c) }, head: { r: kind === 'keyLong' || kind === 'keyShort' ? s / 2 : d!.r - c, lo: d!.lo, hi: d!.hi } };
+    const now = { tool: kind, ...x, bar: kind === 'driver' ? driverBar(f, c) : { lo: f.bar.lo, hi: f.bar.hi, long: f.bar.long - c, wide: 2 * (f.bar.c - c) }, head: { r: kind === 'keyLong' || kind === 'keyShort' ? s / 2 : d!.r - c, lo: d!.lo, hi: d!.hi } };
     if (!best || Number(x.ok) > Number(best.ok) || (x.ok === best.ok && (Number(x.hold) > Number(best.hold) || (x.hold === best.hold && x.turn > best.turn)))) best = now;
     if (x.ok && (quick || x.turn >= TURN - 1e-9)) break;
   }
@@ -765,10 +787,10 @@ function fixesOf(a: Around, e: End, x: Omit<Say, 'fix'>, t: Tools, has: Has): Sa
   const out: Say['fix'] = [];
   for (const dim of DIMS[kind]) {
     const now = dimOf(t, kind, s, dim);
-    const more = dim === 'extend' || dim === 'deep' || (x.why === 'short' && dim === DIMS[kind][0]);
+    const more = dim === 'extend' || dim === 'reach' || dim === 'deep' || (x.why === 'short' && dim === DIMS[kind][0]);
     if (dim === 'deep' && x.why !== 'deep') continue;
     if (x.why === 'deep' && dim !== 'deep') continue;
-    let [good, bad] = more ? [dim === 'extend' ? now + 600 : now + x.by!, now] : [leastOf(dim, s, kind), now];
+    let [good, bad] = more ? [dim === 'extend' || dim === 'reach' ? now + 600 : now + x.by!, now] : [leastOf(dim, s, kind), now];
     if ((!more && good >= now) || !ok(dim, good)) continue;
     for (let i = 0; i < 11 && Math.abs(good - bad) > 0.05; i++) ok(dim, (good + bad) / 2) ? (good = (good + bad) / 2) : (bad = (good + bad) / 2);
     // 말할 때 반올림해도 되는 쪽으로: 0.1 mm
@@ -813,9 +835,9 @@ export function findWrench(ask: WrenchAsk, onProgress: (done: number, total: num
     const own = new Set(j.own);
     const views = j.ends.map((e) => {
       const d = typeof e.drive === 'string' ? null : e.drive;
-      const x = d && (d.how === 'out' ? tools.out[sizeKey(d.s)]! : tools.in[sizeKey(d.s)]!);
-      const arms = !x ? [0] : 'arm' in x ? [tools.handle, x.arm, x.wide, x.jaw] : [x.long, x.short];
-      const tall = !x ? 0 : 'arm' in x ? Math.max(x.long, x.thick) + tools.extend + tools.handleThick + Math.max(d!.hi, e.tip) - d!.lo : x.long + d!.hi - d!.lo;
+      const x = d && tools[d.how][sizeKey(d.s)]!;
+      const arms = !x ? [0] : 'arm' in x ? [tools.handle, x.arm, x.wide, x.jaw] : 'grip' in x ? [x.blade, x.grip] : [x.long, x.short];
+      const tall = !x ? 0 : 'grip' in x ? x.reach + x.hand + d!.hi - d!.lo : 'arm' in x ? Math.max(x.long, x.thick) + tools.extend + tools.handleThick + Math.max(d!.hi, e.tip) - d!.lo : x.long + d!.hi - d!.lo;
       const reach = Math.max(...arms, e.body.r) + tools.gap + tools.handleThick + 5;
       return new Around(world, e, own, reach, Math.min(e.body.lo, d?.lo ?? 0), Math.max(e.body.hi + e.body.back, (d?.hi ?? 0) + tall + tools.extend) + tools.gap + 700);
     });

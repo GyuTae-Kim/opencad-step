@@ -97,7 +97,22 @@ describe('609차 조일 공구', () => {
       // 짧은 팔 9: 홈 4 + 굵기 6이 필요하다
       one(hexIn(22), { in: { 6: { long: 96, short: 9 } } }), one(screw({ stem: stem(8, 22), head: cap(22, 6.5, 5), drive: { s: 9, t: 2, deep: 2 } })), one(screw({ stem: stem(8, 22), head: cap(22, 6.5, 5) })),
       words(reach(inch), '볼트') === words(reach(wall(), {}, { mirror: true }), '볼트'), words(reach(wall()), '볼트'), keySize(5.5),
-    ]).toEqual(['yes | keyShort short 0 −1 {short 10}, keyLong 됨 360', 'unknown | other', 'unknown | plain', true, expect.stringMatching(/^yes \| socket 됨 1\d\d(\.\d)?, spanner 됨 1\d\d(\.\d)?$/), { long: 90.5, short: 35.5 }]);
+    ]).toEqual(['yes | keyShort short 0 −1 {short 10}, keyLong 됨 360', 'yes | driver 됨 360', 'unknown | plain', true, expect.stringMatching(/^yes \| socket 됨 1\d\d(\.\d)?, spanner 됨 1\d\d(\.\d)?$/), { long: 90.5, short: 35.5 }]);
+  });
+
+  it('610차: 육각이 아닌 홈은 곧은 드라이버로 — 날대와 손잡이가 들어가는지, 하나만 바꾸면 되는 치수', () => {
+    // 홈 9 × 2, 깊이 2. 머리 위(축에서 45.0)에 놓인 것: 홈의 바닥(43)에서 날대 100 + 손잡이 105 = 248, 빼려면 2를 더
+    const slot = screw({ stem: stem(8, 22), head: cap(22, 6.5, 5), drive: { s: 9, t: 2, deep: 2 } });
+    const by = (kit: (k: Kit) => Kit, tools = {}): string => words(reach(kit(tapped().add('볼트', slot, [0, 0, 18])), tools), '볼트');
+    const size = { blade: 6, reach: 100, grip: 32, hand: 105 };
+    const got = [
+      by((k) => k, { rec: { 9: size } }),
+      // 홈의 바닥에서 60 높이까지 선 벽이 축에서 12: 손잡이(반지름 16)는 벽 위에 있다
+      by((k) => k.add('벽', block(10, 60, 60), [17, 0, 40]), { rec: { 9: size } }),
+      // 벽이 손잡이의 높이까지(200) 섰다: 반지름 16 + 0.5가 12에 걸림 → 손잡이 지름은 2 × (12 − 0.5) = 23보다 작게, 아니면 날대를 200 − 43 = 157보다 길게
+      by((k) => k.add('벽', block(10, 60, 160), [17, 0, 40]), { rec: { 9: size } }),
+    ];
+    expect(got).toEqual(['yes | driver 됨 360', 'yes | driver 됨 360', 'before | 뒤에 놓을 것 벽 | driver seat 0 −4.5(벽) {reach 157.2, grip 22.9} | → driver 됨 360']);
   });
 
   it('둥근 기둥은 현만큼 부풀려 보아, 닿는 공구를 된다고 하지 않는다', () => {

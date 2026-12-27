@@ -337,6 +337,12 @@ const SENSE: Sense[] = [
   { id: 'Z10', key: '좌우로 뒤집기', at: [['src/app/foldask.ts', '좌우로 뒤집기']], mark: 'out', basis: 'shape', why: '손에 든 판을 뒤집는 쪽 — 화면 칸을 가리키지 않음' },
   { id: 'Z11', key: '아래의 차례로 접은 뒤에', at: [['src/app/foldview.ts', '아래의 차례로 접은 뒤에']], mark: 'out', basis: 'shape', why: '읽는 차례에서 바로 뒤에 오는 걸음의 목록' },
   { id: 'Z12', key: '어느 모양에서도 접지 못함', at: [['src/app/foldview.ts', '어느 모양에서도 접지 못함']], mark: 'out', basis: 'shape', why: '접어 가는 판의 모양 — 화면 칸의 꼴이 아님' },
+  // 610차: 접는 차례의 판을 넣고 빼는 길 — 기계 앞에 선 사람의 오른쪽과 왼쪽(안내 글이 그렇다고 말한다)
+  { id: 'Z25', key: '접은 뒤 판을 오른쪽으로 {0} 밀어야 펀치에서 빠짐', at: [['src/app/foldask.ts', '접은 뒤 판을 오른쪽으로']], mark: 'out', basis: 'shape', why: '기계에서 판을 미는 쪽 — 화면 칸을 가리키지 않음' },
+  { id: 'Z26', key: '접은 뒤 판을 왼쪽으로 {0} 밀어야 펀치에서 빠짐', at: [['src/app/foldask.ts', '접은 뒤 판을 왼쪽으로']], mark: 'out', basis: 'shape', why: '기계에서 판을 미는 쪽 — 화면 칸을 가리키지 않음' },
+  { id: 'Z27', key: '판을 오른쪽에서 {0} 밀어 넣어야 함', at: [['src/app/foldask.ts', '판을 오른쪽에서']], mark: 'out', basis: 'shape', why: '기계에서 판을 미는 쪽 — 화면 칸을 가리키지 않음' },
+  { id: 'Z28', key: '판을 왼쪽에서 {0} 밀어 넣어야 함', at: [['src/app/foldask.ts', '판을 왼쪽에서']], mark: 'out', basis: 'shape', why: '기계에서 판을 미는 쪽 — 화면 칸을 가리키지 않음' },
+  { id: 'Z29', key: '판을 펀치에 넣고 빼는 길은 앞뒤와 위아래로 움직이거나 굽힘선을 따라 곧게 미는 것만 봅니다. 판을 기울이는 것과 램이 얼마나 올라가는지는 보지 않습니다. 오른쪽과 왼쪽은 기계 앞에 선 사람의 것입니다.', at: [['src/app/foldask.ts', '판을 펀치에 넣고 빼는 길은']], mark: 'out', basis: 'shape', why: '오른쪽과 왼쪽이 누구의 것인지 말하는 글' },
   { id: 'Z13', key: '옆에서 본 모습: {0}', at: [['src/app/foldview.ts', '옆에서 본 모습: ']], mark: 'out', basis: 'shape', why: '그림의 이름 — 옆에서 본 그림' },
   { id: 'Z14', key: '접은 모양: {0}', at: [['src/app/foldview.ts', '접은 모양: ']], mark: 'out', basis: 'shape', why: '그림의 이름 — 접은 판의 입체' },
   // 608차: 드릴 프로그램 — 그림의 범례와, 부품과 기계의 자리를 말하는 낱말
@@ -416,9 +422,9 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 89 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 92 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(89);
+    expect(hits.length).toBe(92);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);

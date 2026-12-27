@@ -68,6 +68,30 @@ describe('607차 접는 차례', () => {
     expect([cut.stuck, cut.bare, cut.gauge]).toEqual([null, expect.closeTo((40 / 30) * (6 * Math.SQRT2 - 3.5), 1), expect.closeTo(30 + HALF, 1)]);
   });
 
+  it('610차: 거위목 펀치를 감싸는 판을 빼는 길 — 옆으로만 빠지면 미는 거리와 쪽, 양옆이 막히면 접지 못함', () => {
+    // 앞 날개의 립이 펀치의 물러난 데로 들고(갈고리), 뒤 날개가 펀치의 등에 걸려 앞으로도 나오지 못한다. 끝의 날개는 그 끝에서 옆으로 미는 길을 막는다
+    const goose: Partial<Brake> = { punch: 'goose', back: 25, body: 15, high: 200 };
+    const hook = (lipLong: number, ...ends: number[]): string[] => {
+      const b = benchOf(box(200, 100, flange(0, 200, 45, lip(lipLong)), flange(2, 200, 40), ...ends.map((e) => flange(e, 100, 30))), 1.5, goose);
+      // 앞 날개를 맨 끝에: 립이 붙은 묶음
+      const last = b.sheet.groups.findIndex((g, i) => b.sheet.links[g.parts[0]!]!.from === b.sheet.root && b.sheet.groups.some((q, k) => k !== i && g.past[q.parts[0]!]));
+      const order = [...b.sheet.groups.keys()].filter((i) => i !== last);
+      // 거위목의 앞을 립 쪽으로 둔 것
+      const front = 1;
+      const t = b.try(order.reduce((n, i) => n | (1n << BigInt(i)), 0n), last, front);
+      return [t.stuck?.why ?? t.off.way, ...(t.off.way === 'side' ? [`${Math.round(t.off.slide)}`] : [])];
+    };
+    expect({ 짧은립: hook(12), 갈고리: hook(45), 오른끝: hook(45, 1), 두끝: hook(45, 1, 3) }).toEqual({ 짧은립: ['up'], 갈고리: ['side', '200'], 오른끝: ['side', '200'], 두끝: ['trap'] });
+    // 사람이 보는 쪽: 앞 날개를 앞에 두고 도면의 앞(−Y)에 서면 +X가 오른쪽이다. 1번 변(+X)의 날개는 오른쪽으로, 3번 변의 것은 왼쪽으로 나가야 펀치에 걸리지 않는다
+    const side = (end: number): unknown[] => {
+      const b = benchOf(box(200, 100, flange(0, 200, 45, lip(45)), flange(2, 200, 40), flange(end, 100, 30)), 1.5, goose);
+      const at = (g: number): boolean => b.sheet.links[b.sheet.groups[g]!.parts[0]!]!.from === b.sheet.root && b.sheet.groups.some((q, k) => k !== g && !!b.sheet.groups[g]!.past[q.parts[0]!]);
+      const x = followOrder(b, [...b.sheet.groups.keys()].sort((p, q) => +at(p) - +at(q))).steps[3]!;
+      return [x.stuck, x.front, x.off.way, x.off.right];
+    };
+    expect([side(1), side(3)]).toEqual([[null, 1, 'side', true], [null, 1, 'side', false]]);
+  });
+
   it('손으로 바꾼 차례는 닿는 걸음도 이어서 보고, 다 접은 크기는 모형의 것이다', () => {
     const b = benchOf(box(200, 100, flange(0, 200, 40, lip(12)), flange(2, 200, 40, lip(12))), 1.5);
     const lips = b.sheet.groups.flatMap((g, i) => (b.sheet.links[g.parts[0]!]!.from === b.sheet.root ? [] : [i]));

@@ -128,7 +128,12 @@ const SORT_LINES: Record<string, number> = {
   'src/app/nestask.ts': 4,
   'src/app/nestpaper.ts': 1,
   // 607차: 접는 차례 — 고리는 넓은 것부터, 구멍은 가까운 것부터, 구간과 볼록한 테두리의 점은 자리의 차례, 많을 때 남길 모양은 값이 싼 것부터, 입체는 넓은 면부터 가름(모두 수). 걸음의 줄은 찾은 차례 그대로다
-  'src/app/foldorder.ts': 7,
+  'src/app/foldorder.ts': 6,
+  // 610차: 볼록한 테두리의 점(foldorder.ts에서 떼어 냄), 판을 옆으로 밀어 볼 거리는 짧은 것부터(보이지 않음). 들어 올릴 때 — 대어 볼 모임은 작은 것부터(보이지 않음), 찾은 짝은 덜 기우는 것부터(보이는 목록 — 기울기와 힘의 수), 고른 구멍의 입은 위를 보는 쪽부터
+  'src/app/foldhull.ts': 1,
+  'src/app/foldexit.ts': 1,
+  'src/app/lift.ts': 2,
+  'src/app/liftview.ts': 1,
   'src/app/foldpic.ts': 1,
   // 608차: 드릴 프로그램 — 방향은 구멍이 많은 쪽부터, 공구는 종류와 지름, 일은 공구의 차례, 번호는 A1 · A2 · A10(모두 코드의 비교). 나사는 밑구멍이 맞는 것부터. 되읽기의 벽은 높은 것부터. 화면의 규격 줄과 번호의 나열은 번호의 차례
   'src/app/drill.ts': 4,

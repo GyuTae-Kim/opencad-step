@@ -877,6 +877,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 610차: 들어 올릴 때를 열어야 나와 이 틀에는 그리지 않는다(liftview610이 그린다)
+  {
+    id: 'F81',
+    at: 'liftview.ts ghost',
+    file: 'src/app/liftview.ts',
+    line: "const ghost = h('input', { type: 'checkbox' }) as HTMLInputElement;",
+    kind: '확인 칸 input[checkbox](매달린 자세를 3D에 겹쳐 보기)',
+    seen: '감싼 label.check 안 「매달린 자세를 3D에 겹쳐 보기」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/liftview.ts input[checkbox]',
+    sel: '.lift label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/liftview.ts', "h('label', { class: 'check' }, ghost, span('매달린 자세를 3D에 겹쳐 보기')),"]],
+  },
   // 609차: 조일 공구를 열어야 나와 이 틀에는 그리지 않는다(wrenchview609가 그린다)
   {
     id: 'F80',

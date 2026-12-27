@@ -3,7 +3,8 @@
  * 입체는 판의 조각을 서로의 평면으로 갈라(BSP) 뒤에서 앞으로 칠하는 차례를 정한다: 가운데의 깊이로 줄을 세우면 길게 겹친 날개에서 앞뒤가 바뀐다.
  * 일의 양: 조각의 수의 제곱까지(판금 하나에 백 안팎)
  */
-import { type Bench, type Facet, type Fold, shapeAfter, sideView, type V3 } from './foldorder';
+import type { V3 } from './foldhull';
+import { type Bench, type Facet, type Fold, shapeAfter, sideView } from './foldorder';
 import type { P2 } from './outline';
 
 /** 칠하는 것: 공구 · 받침, 판의 자른 모습과 넓은 면, 접기 전의 테두리, 입체의 보이는 면과 뒷면 · 방금 접은 띠 · 가장자리, 백게이지, 닿은 걸음의 판 */

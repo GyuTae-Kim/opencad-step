@@ -10,7 +10,8 @@ import type { FastTable } from './fastview';
 import type { Joint as FastJoint } from './fasttable';
 import type { FitSeat, V3 } from './fits';
 import { holeShape } from './holetable';
-import { type Dim, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Say, sizeKey, type ToolKind, type Tools, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
+import { safeLocalStorage } from './theme';
+import { type Dim, type DriverSize, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Say, sizeKey, type ToolKind, type Tools, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
 
 export interface WrenchRequest extends WrenchAsk {
   id: number;
@@ -33,7 +34,41 @@ export function keySize(s: number): InSize {
 }
 /** 소켓과 스패너의 처음 치수(mm): 규격의 표를 읽지 못해 앱이 정한 값이다. 가진 공구를 재어 고친다 */
 export const outSize = (s: number): OutSize => ({ wide: round(1.25 * s + 5, 0.5), long: s > 32 ? 60 : 38, deep: round(Math.max(12, s > 32 ? 35 : 22), 1), jaw: round(2.1 * s + 3, 0.5), thick: round(0.33 * s + 2, 0.5), arm: round(8 * s + 70, 5) });
-export const startTools = (): Tools => ({ gap: 0.5, extend: 0, extendWide: 16, handle: 250, handleThick: 25, turn: { socket: 30, spanner: 30, key: 60 }, out: {}, in: {} });
+/** 드라이버의 처음 치수(mm): 앱이 정한 값이다. 날대는 홈보다 조금 굵다 */
+export const driverSize = (s: number): DriverSize => ({ blade: round(Math.max(3, 1.15 * s + 0.5), 0.5), reach: 100, grip: 32, hand: 105 });
+export const startTools = (): Tools => ({ gap: 0.5, extend: 0, extendWide: 16, handle: 250, handleThick: 25, turn: { socket: 30, spanner: 30, key: 60 }, out: {}, in: {}, rec: {} });
+const KEY = 'opencad-step.wrench';
+const FIRST = { out: outSize, in: keySize, rec: driverSize } as const;
+/** 이 브라우저에 남긴 치수(610차). 없거나 깨진 것은 처음 값 */
+export function keptTools(): Tools {
+  const start = startTools();
+  /** 처음 값의 꼴대로: 0보다 큰 수만 받는다(연장대는 0도) */
+  const read = <T extends object>(from: T, had: unknown): T =>
+    Object.fromEntries(Object.entries(from).map(([k, v]) => {
+      const x = (had as Record<string, unknown> | null | undefined)?.[k];
+      return [k, typeof x === 'number' && Number.isFinite(x) && (x > 0 || (k === 'extend' && x === 0)) ? x : v];
+    })) as T;
+  try {
+    const x = JSON.parse(safeLocalStorage()?.getItem(KEY) ?? 'null') as Partial<Tools> | null;
+    if (!x) return start;
+    const { turn, out, in: keys, rec, ...rest } = start;
+    const sizes = (side: keyof typeof FIRST): Record<string, never> => Object.fromEntries(Object.entries(x[side] ?? {}).flatMap(([s, v]) => (Number(s) > 0 ? [[s, read(FIRST[side](Number(s)), v)]] : []))) as Record<string, never>;
+    return { ...read(rest, x), turn: read(turn, x.turn), out: { ...out, ...sizes('out') }, in: { ...keys, ...sizes('in') }, rec: { ...rec, ...sizes('rec') } };
+  } catch {
+    return start;
+  }
+}
+/** 처음 값에서 고친 치수만 남긴다. null이면 비운다 */
+export function keepTools(x: Tools | null): void {
+  const had = keptTools();
+  /** 이 표에 없는 맞변의 것은 그대로 두고, 처음 값으로 되돌린 것은 지운다 */
+  const own = (side: keyof typeof FIRST): object => (x ? Object.fromEntries(Object.entries({ ...had[side], ...x[side] }).filter(([s, v]) => Object.entries(FIRST[side](Number(s))).some(([k, w]) => (v as unknown as Record<string, number>)[k] !== w))) : {});
+  try {
+    safeLocalStorage()?.setItem(KEY, JSON.stringify(x && { ...x, out: own('out'), in: own('in'), rec: own('rec') }));
+  } catch {
+    // 저장소가 막혔거나 가득 차도 지금 창에서는 그대로 쓴다
+  }
+}
 
 /** 공구가 물 데가 있는 볼트들과, 부품들의 자리. seen은 표를 찾을 때 보이던 그물 모두(면의 표가 없거나 닫히지 않은 것도 막는 것으로 본다) */
 export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'ids'>, seen: readonly string[], mm: number, tools: Tools): { ask: WrenchAsk; ids: string[] } {
@@ -53,12 +88,14 @@ export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'i
     return { shape, ...(m.matrix ? { matrix: [...m.matrix] } : {}), ...(m.origin ? { origin: m.origin } : {}) };
   });
   const joints = t.joints.map((j) => jointOf(j, t, mm));
-  const full: Tools = { ...tools, out: { ...tools.out }, in: { ...tools.in } };
+  // 이 볼트들이 쓰는 크기만: 다른 파일에서 남긴 크기는 화면과 종이에 적지 않는다
+  const full: Tools = { ...tools, out: {}, in: {}, rec: {} };
   for (const e of joints.flatMap((j) => j.ends)) {
     if (typeof e.drive === 'string') continue;
     const key = sizeKey(e.drive.s);
-    if (e.drive.how === 'out') full.out[key] ??= outSize(e.drive.s);
-    else full.in[key] ??= keySize(e.drive.s);
+    if (e.drive.how === 'out') full.out[key] = tools.out[key] ?? outSize(e.drive.s);
+    else if (e.drive.how === 'rec') full.rec[key] = tools.rec[key] ?? driverSize(e.drive.s);
+    else full.in[key] = tools.in[key] ?? keySize(e.drive.s);
   }
   return { ask: { shapes, seats, mm, joints, tools: full }, ids };
 }
@@ -70,7 +107,7 @@ function jointOf(j: FastJoint, t: Pick<FastTable, 'items'>, mm: number): Joint {
   const back = (v: readonly number[]): V3 => v.map((c) => 0 - c) as V3;
   const ends: End[] = [];
   const L = x.hi * mm;
-  const drive = (v: NonNullable<typeof x.drive>, s = mm): End['drive'] => (v === 'other' ? 'other' : { how: v.how, s: v.s * s, lo: v.lo * s, hi: v.hi * s });
+  const drive = (v: NonNullable<typeof x.drive>): End['drive'] => ({ how: v.how, s: v.s * mm, lo: v.lo * mm, hi: v.hi * mm });
   if (j.bolt.kind !== 'stud') {
     const r = (x.make === 'set' ? 0.4 * x.d : x.head === 'hex' ? x.wide / Math.sqrt(3) : x.wide / 2) * mm;
     const flush = x.make === 'set' || x.head === 'sunk';
@@ -86,7 +123,7 @@ function jointOf(j: FastJoint, t: Pick<FastTable, 'items'>, mm: number): Joint {
     const face = w > 0 ? out.pass.lo : out.pass.hi;
     const tip = (w > 0 ? x.hi - out.pass.lo : out.pass.hi) * mm;
     const o = by(x.o, x.a, face);
-    if (!n?.drive || n.drive === 'other') {
+    if (!n?.drive) {
       ends.push({ o, u, drive: 'named', body: { r: 0, lo: 0, hi: 0, back: 0 }, tip });
       return;
     }
@@ -105,10 +142,10 @@ function jointOf(j: FastJoint, t: Pick<FastTable, 'items'>, mm: number): Joint {
 
 // ───────────────────────── 말 ─────────────────────────
 
-export const TOOL: Record<ToolKind, string> = { socket: '소켓', spanner: '양구 스패너', keyShort: '육각 렌치(짧은 쪽을 끼움)', keyLong: '육각 렌치(긴 쪽을 끼움)' };
-export const DIM: Record<Dim, string> = { wide: '소켓 바깥지름', long: '소켓 길이', deep: '소켓 속 깊이', jaw: '스패너 입의 바깥 폭', thick: '스패너 두께', arm: '스패너 길이', short: '짧은 쪽', extend: '연장대 길이', handle: '라쳇 자루의 길이' };
+export const TOOL: Record<ToolKind, string> = { socket: '소켓', spanner: '양구 스패너', keyShort: '육각 렌치(짧은 쪽을 끼움)', keyLong: '육각 렌치(긴 쪽을 끼움)', driver: '드라이버' };
+export const DIM: Record<Dim, string> = { wide: '소켓 바깥지름', long: '소켓 길이', deep: '소켓 속 깊이', jaw: '스패너 입의 바깥 폭', thick: '스패너 두께', arm: '스패너 길이', short: '짧은 쪽', extend: '연장대 길이', handle: '라쳇 자루의 길이', blade: '날대 지름', reach: '날대 길이', grip: '손잡이 지름', hand: '손잡이 길이' };
 export const STATE = { yes: '조일 수 있음', order: '먼저 조여야 함', before: '부품을 놓기 전에 조여야 함', no: '넣은 공구로는 안 됨', unknown: '모름' } as const;
-export const UNKNOWN = { other: '공구 홈이 육각이 아니라 맞는 공구를 모름', plain: '볼트 머리에 공구 홈을 그리지 않아 모름', named: '너트의 육각을 읽지 못해 모름' } as const;
+export const UNKNOWN = { plain: '볼트 머리에 공구 홈을 그리지 않아 모름', named: '너트의 육각을 읽지 못해 모름' } as const;
 /** 끝의 이름 */
 const HEAD = '볼트 머리 쪽';
 const endName = (j: Pick<FastJoint, 'bolt'>, i: number): string => (j.bolt.kind !== 'stud' && !i ? HEAD : j.bolt.kind === 'stud' && i ? '반대쪽 너트' : '너트 쪽');
@@ -122,7 +159,7 @@ export function sayText(x: Say, k: Talk): string {
   const by = x.by === undefined || !Number.isFinite(x.by) ? null : k.len(x.by);
   switch (x.why) {
     case 'deep': return `볼트 끝이 길어 소켓 속에 들지 않음: ${by} 모자람`;
-    case 'short': return `끼우는 쪽이 짧아 자루가 볼트 머리에 닿음: ${by} 모자람`;
+    case 'short': return x.tool === 'driver' ? `날대가 짧아 홈의 바닥에 닿지 않음: ${by} 모자람` : `끼우는 쪽이 짧아 자루가 볼트 머리에 닿음: ${by} 모자람`;
     case 'seat': return `끼운 자리가 막힘: ${by} 겹침`;
     case 'lift': return by === null ? '들어 올려 뺄 데가 막힘' : `들어 올려 뺄 데가 막힘: ${by} 모자람`;
     case 'path': return '끼울 수 있는 각에서 밖으로 나가는 곧은 길이 없음';
@@ -136,7 +173,7 @@ export const KEY_DIM = { long: '긴 쪽', short: '짧은 쪽' } as const;
 export function fixText(x: Say, { dim, value }: Say['fix'][number], k: Talk): [string, string] {
   const key = x.tool === 'keyShort' || x.tool === 'keyLong';
   const name = key ? KEY_DIM[dim as keyof typeof KEY_DIM] : DIM[dim];
-  const more = dim === 'extend' || dim === 'deep' || (x.why === 'short' && dim === (x.tool === 'keyShort' ? 'short' : 'long'));
+  const more = dim === 'extend' || dim === 'reach' || dim === 'deep' || (x.why === 'short' && dim === (x.tool === 'keyShort' ? 'short' : 'long'));
   return [name, `${k.len(value)} ${more ? '이상' : '이하'}이면 됨`];
 }
 const pathText = (p: EndSay['path'], nut: boolean): string => (p.why === 'lift' ? (nut ? '너트를 볼트 끝 위로 뺄 데가 막힘' : '볼트를 길이만큼 물릴 데가 막힘') : nut ? '너트가 밖에서 들어오는 곧은 길이 없음' : '볼트가 밖에서 들어오는 곧은 길이 없음');

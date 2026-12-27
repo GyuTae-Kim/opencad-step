@@ -120,6 +120,9 @@ const DYNAMIC: Record<string, string[]> = {
   // 598차: 검사표는 도구 단추를 누를 때, 그 PDF · 엑셀 · CSV와 표 읽기는 저장하거나 들일 때 받는다
   'src/app/inspecttool.ts': ['./inspectview'],
   'src/app/inspectview.ts': ['./inspectpaper'],
+  // 610차: 들어 올릴 때의 묶음과 그 파일
+  'src/app/lifttool.ts': ['./liftview'],
+  'src/app/liftview.ts': ['./liftpaper'],
   // 604차: 깎기 표의 PDF · 엑셀 · CSV
   // 605차: 깎기 표의 앞 판. 3D 프린트 표의 PDF · 엑셀 · CSV · STL(printview.ts)
   'src/app/millview.ts': ['./millwas', './millpaper'],
@@ -167,6 +170,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
   // 598차: 검사표 — 부품을 읽는 투영도 워커를 받지 못하면 묶음의 오류 줄, 저장할 때면 알림
   'src/app/inspectview.ts': ['../worker/project.worker.ts'],
+  // 610차: 들어 올릴 때의 구멍 찾기 — 받지 못하면 그 묶음에 까닭
+  'src/app/liftview.ts': ['../worker/check.worker.ts'],
   // 604차: 깎기 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   'src/app/millview.ts': ['../worker/mill.worker.ts'],
   // 605차: 앞 판의 깎는 방향 — 받지 못하면 그 칸에 까닭
@@ -230,6 +235,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, open))'],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, again))'],
   ['src/app/stacktool.ts', "void import('./stackview').catch(host.fail?.('공차 쌓기 기능을 받지 못했습니다.', open))"],
+  ['src/app/lifttool.ts', "void import('./liftview').catch(host.fail?.('들어 올릴 때의 기능을 받지 못했습니다.', open))"],
+  ['src/app/liftview.ts', "void import('./liftpaper').catch(host.fail?.('들어 올릴 때의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/liftview.ts', "'들어 올릴 때의 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/stackview.ts', "void import('./stackpaper').catch(host.fail?.('공차 쌓기 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/inspecttool.ts', "void import('./inspectview').catch(host.fail?.('검사표 기능을 받지 못했습니다.', open))"],
   ['src/app/inspectview.ts', ".catch(this.host.fail?.('검사표 저장 기능을 받지 못했습니다.', again));"],
