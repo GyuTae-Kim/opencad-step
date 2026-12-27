@@ -3,7 +3,7 @@
  * 워커(src/worker/parse.worker.ts)는 메시지만 주고받고 실제 일은 여기서 한다(Node 시험에서도 부를 수 있게).
  */
 import { isStepXml, sniffContainer, STEP_XML_MESSAGE, unpackStep } from '../archive';
-import { type FaceSurfaceSet, type MassPropsJob, stepToScene, stepToSceneDeferred, type StepOptions } from '../scene';
+import { type FaceSurfaceSet, type MassPropsJob, stepToScene, stepToSceneDeferred, type StepMeta, type StepOptions } from '../scene';
 import { type Assembly, joinStep, type StepSource } from '../join';
 import { ALL_HIDDEN, ALL_SHOWN } from '../messages';
 import { browserGlyphs } from './glyphs';
@@ -75,6 +75,7 @@ export async function parseStepFile(
     ...(options.tolerance ? { tolerance: options.tolerance } : {}),
     ...(options.angleTolerance ? { angleTolerance: options.angleTolerance } : {}),
     ...(options.hidden ? { hidden: true } : {}),
+    ...(options.placements ? { placements: options.placements } : {}),
     ...(options.pmiSplit ? { pmiSplit: true } : {}),
     // 내장 획 글꼴에 없는 PMI 글자(한글 등)는 브라우저 글꼴 윤곽선으로(워커의 OffscreenCanvas — Node에서는 없어 예전처럼 빈 상자)
     glyphs: browserGlyphs(),
@@ -82,15 +83,23 @@ export async function parseStepFile(
   let scene: ParseResult['scene'];
   let job: MassPropsJob | null = null;
   let surfaces: FaceSurfaceSet | null | undefined = null;
-  for (let all = false; ; all = stepOpts.hidden = true) {
+  let whole: true | undefined;
+  for (let all = false; ; ) {
     if (onProps) ({ scene, props: job, surfaces } = stepToSceneDeferred(doc, stepOpts));
     else scene = stepToScene(doc, stepOpts);
     const has = sceneHasGeometry(scene);
+    // 608차: 낮은 한도까지 놓은 앞부분에 그릴 것이 없으면(형상이 뒤쪽 부품에만 있음) 해석기의 한도까지
+    if (!has && stepOpts.placements && (scene.meta as unknown as StepMeta).cut) {
+      delete stepOpts.placements;
+      whole = true;
+      continue;
+    }
     if (all && has) scene.warnings = [ALL_SHOWN, ...(scene.warnings ?? [])];
     if (all || has || !scene.warnings?.includes(ALL_HIDDEN)) break;
+    all = stepOpts.hidden = true;
   }
   if (notes.length) scene.warnings = [...notes, ...(scene.warnings ?? [])];
-  const res: ParseResult = { scene, ms: performance.now() - t0 };
+  const res: ParseResult = { scene, ms: performance.now() - t0, ...(whole ? { whole } : {}) };
   if (source) res.source = source;
   if (job && onProps) {
     res.props = { tables: job.tables(), solids: job.total };

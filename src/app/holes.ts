@@ -35,6 +35,8 @@ export interface HoleShape {
   edgeKinds: Uint8Array;
   edgeParams: Float64Array;
   edgeNames: readonly string[];
+  /** 608차: 구멍마다 벽의 토막(Hole.cuts)도 */
+  cuts?: true;
 }
 
 /** 구멍의 단: bore 더 넓은 원기둥(깊이는 여는 면에서 단까지), sink 여는 쪽으로 벌어진 원뿔(접시 자리 · 모따기 — 꼴로는 가를 수 없다), groove 안쪽 홈(depth는 너비), key 키 홈(d는 폭, n은 수. depth는 중간에서 멈춘 홈의 길이, 끝에서 끝까지면 없다) */
@@ -47,6 +49,13 @@ export interface HoleStep {
   angle?: number;
 }
 
+/** 608차: 벽의 토막 하나(여는 쪽에서 안으로 차례대로). near · far는 앞 여는 쪽의 가운데에서 잰 깊이의 범위(기운 테두리면 둘이 다르다), r은 두 끝의 반지름 */
+export interface HoleCut {
+  kind: 'cylinder' | 'cone' | 'other';
+  near: [number, number];
+  far: [number, number];
+  r: [number, number];
+}
 export interface Hole {
   /** 가장 가는 원기둥의 지름 */
   d: number;
@@ -70,6 +79,8 @@ export interface Hole {
   out: [number, number, number];
   /** 면 표의 면 번호 */
   faces: number[];
+  /** 608차: 벽의 토막들(드릴 프로그램이 달라고 할 때만) */
+  cuts?: HoleCut[];
 }
 
 /**
@@ -1371,6 +1382,14 @@ export function findHoles(s: HoleShape): HoleResult {
       out: back ? [-a[0], -a[1], -a[2]] : a,
       faces: groups.flatMap((g) => members.get(g)!),
     };
+    if (s.cuts) {
+      const zm = back ? (foot.lo + foot.hi) / 2 : (top.lo + top.hi) / 2;
+      const deep = (q: Ring): [number, number] => (back ? [q.lo - zm, q.hi - zm] : [zm - q.hi, zm - q.lo]);
+      hole.cuts = (back ? parts : [...parts].reverse()).map((x): HoleCut => {
+        const [near0, far] = back ? [x.from, x.to] : [x.to, x.from];
+        return { kind: x.kind, near: deep(near0), far: deep(far), r: x.kind === 'cylinder' ? [p1(x.g), p1(x.g)] : [near0.r, far.r] };
+      });
+    }
     if (cap) {
       hole.bottom = bent ? 'other' : (cap.type as Hole['bottom'] & string);
       if (cap.type === 'cone') hole.angle = (Math.abs(p2(cap.cap[0]!)) * 360) / Math.PI;

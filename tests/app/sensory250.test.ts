@@ -339,6 +339,17 @@ const SENSE: Sense[] = [
   { id: 'Z12', key: '어느 모양에서도 접지 못함', at: [['src/app/foldview.ts', '어느 모양에서도 접지 못함']], mark: 'out', basis: 'shape', why: '접어 가는 판의 모양 — 화면 칸의 꼴이 아님' },
   { id: 'Z13', key: '옆에서 본 모습: {0}', at: [['src/app/foldview.ts', '옆에서 본 모습: ']], mark: 'out', basis: 'shape', why: '그림의 이름 — 옆에서 본 그림' },
   { id: 'Z14', key: '접은 모양: {0}', at: [['src/app/foldview.ts', '접은 모양: ']], mark: 'out', basis: 'shape', why: '그림의 이름 — 접은 판의 입체' },
+  // 608차: 드릴 프로그램 — 그림의 범례와, 부품과 기계의 자리를 말하는 낱말
+  { id: 'Z15', key: '공구 쪽에서 내려다본 그림입니다. 파란 구멍은 이 프로그램이 뚫고, 점선 구멍은 고르지 않았거나 까닭이 있어 뺀 것입니다. X와 Y를 적은 두 선은 프로그램의 축이고, 만나는 데가 원점입니다.', at: [['src/app/drillview.ts', '공구 쪽에서 내려다본 그림입니다.']], mark: 'out', basis: 'shape', why: '그림의 범례 — 뺀 구멍과 까닭은 규격의 줄에 번호로 적힘' },
+  { id: 'Z16', key: '곁의 벽이나 위의 구멍 때문에 접근 높이를 {0} 올림', at: [['src/app/drillask.ts', '곁의 벽이나 위의 구멍 때문에']], mark: 'out', basis: 'shape', why: '부품에서 그 구멍의 위에 있는 구멍 — 화면 칸을 가리키지 않음' },
+  { id: 'Z17', key: '두른 네모의 가운데', at: [['src/app/drillask.ts', '두른 네모의 가운데']], mark: 'out', basis: 'shape', why: '부품을 두른 네모 — 화면 칸의 꼴이 아님' },
+  { id: 'Z18', key: '바이스와 클램프, 공구의 길이와 홀더는 모릅니다. OpenCAD NC에서 프로그램을 열어 움직임을 보고, 기계에서는 부품 위에서 한 번 헛돌려 확인하십시오.', at: [['src/app/drillask.ts', '바이스와 클램프']], mark: 'out', basis: 'shape', why: '기계에 물린 부품의 위 — 화면 칸을 가리키지 않음' },
+  { id: 'Z19', key: '왼쪽 아래 모서리', at: [['src/app/drillask.ts', '왼쪽 아래 모서리']], mark: 'out', basis: 'shape', why: '공구 쪽에서 본 부품의 모서리 — 화면 칸을 가리키지 않음' },
+  { id: 'Z20', key: '오른쪽 아래 모서리', at: [['src/app/drillask.ts', '오른쪽 아래 모서리']], mark: 'out', basis: 'shape', why: '위와 같음' },
+  { id: 'Z21', key: '왼쪽 위 모서리', at: [['src/app/drillask.ts', '왼쪽 위 모서리']], mark: 'out', basis: 'shape', why: '위와 같음' },
+  { id: 'Z22', key: '오른쪽 위 모서리', at: [['src/app/drillask.ts', '오른쪽 위 모서리']], mark: 'out', basis: 'shape', why: '위와 같음' },
+  { id: 'Z23', key: '위에 살이 있어 공구가 내려가지 못함', at: [['src/app/drillask.ts', '위에 살이 있어 공구가 내려가지 못함']], mark: 'out', basis: 'shape', why: '부품에서 그 구멍의 위 — 화면 칸을 가리키지 않음' },
+  { id: 'Z24', key: '이 프로그램에 없는 위의 구멍을 먼저 뚫어 두어야 함: {0}', at: [['src/app/drillask.ts', '이 프로그램에 없는 위의 구멍을 먼저']], mark: 'out', basis: 'shape', why: '부품에서 그 구멍의 위에 있는 구멍 — 번호를 함께 적음' },
   // 592차: 가공 견적 — 소재의 꼴
   ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
     (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
@@ -405,13 +416,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 83 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 89 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(83);
+    expect(hits.length).toBe(89);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/foldask.ts', 'src/app/foldview.ts', 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/drillask.ts', 'src/app/drillview.ts', 'src/app/foldask.ts', 'src/app/foldview.ts', 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

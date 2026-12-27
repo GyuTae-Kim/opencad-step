@@ -180,7 +180,7 @@ describe('606차 원판에 앉히기의 대화 상자', () => {
     expect([zip.tail, [...new Set(names)]]).toEqual(['-nest.zip', expect.arrayContaining(['SS400_t2_1-4_x4.dxf', 't3_1.dxf'])]);
     const csv = ((await save('CSV로 저장')).text as string).replace('\ufeff', '').trim().split(/\r?\n/);
     const tabs = nested.get(d)!;
-    expect([csv[0], csv.length - 1, csv[1]]).toEqual(['두께 (mm),재질,원판 번호,장수,번호,이름,X (mm),Y (mm),돌린 각,뒤집음,가로 (mm),세로 (mm),비고', tabs.reduce((n, t) => n + t.all.reduce((m, l) => m + l.seats.length, 0), 0), '2,SS400,1–4,4,1,cover,10,10,0,,200,100,']);
+    expect([csv[0], csv.length - 1, csv[1]]).toEqual(['두께 (mm),재질,원판 번호,장수,번호,이름,X (mm),Y (mm),돌린 각,뒤집음,가로 (mm),세로 (mm),비고,원판 가로 (mm),원판 세로 (mm)', tabs.reduce((n, t) => n + t.all.reduce((m, l) => m + l.seats.length, 0), 0), '2,SS400,1–4,4,1,cover,10,10,0,,200,100,,220,120']);
     const book = await readXlsx(await bytes((await save('엑셀로 저장')).text as Blob));
     expect(book.map((s) => [s.name, s.rows.length])).toEqual([['합계', 3], ['원판', 1 + tabs.reduce((n, t) => n + t.all.length, 0)], ['부품', 4], ['놓은 자리', csv.length]]);
     expect(book[0]!.rows[1]![9]).toBe('원판 220 × 120 mm · 부품 사이 4 mm · 가장자리 여유 10 mm · 돌려 놓기: 90°씩 · 뒤집지 않음 · 놓는 법: 윤곽 그대로(오목한 데와 큰 구멍 안에도) · 조립 2벌 · 원판 1장: 1,000 · 뚫기 1번: 10');
@@ -197,6 +197,35 @@ describe('606차 원판에 앉히기의 대화 상자', () => {
     await open();
     expect([...dlg().querySelectorAll('.nest-group')].map((g) => [...g.querySelectorAll<HTMLElement>(':scope > .dlg-hint')].filter((x) => !x.hidden).map(text))).toEqual([[], ['굽힘선: 일점쇄선은 위로(보는 쪽으로), 점선은 아래로 굽힙니다.']]);
     closeDialog();
+  });
+
+  it('608차: 다른 크기와 남은 토막의 줄을 더하고 빼며, 토막부터 채운 장수를 따로 센다', async () => {
+    if (!document.querySelector('dialog.nest')) await open();
+    const group = (): HTMLElement => dlg().querySelector<HTMLElement>('.nest-group')!;
+    const add = (): void => group().querySelector<HTMLButtonElement>('[data-act=stock]')!.click();
+    add();
+    const first = '1. 가로: 2 mm · SS400';
+    expect([document.activeElement?.getAttribute('aria-label'), saves()[0]]).toEqual([first, true]);
+    type(first, '230');
+    type('1. 세로: 2 mm · SS400', '130');
+    type('1. 있는 장수: 2 mm · SS400', '1.5');
+    expect(text(dlg().querySelector('.dlg-error[role=alert]:not([hidden])'))).toBe('있는 장수는 1이거나 그보다 큰 정수입니다. 비우면 얼마든지 사는 크기로 봅니다.');
+    type('1. 있는 장수: 2 mm · SS400', '2');
+    button('앉히기').click();
+    await vi.waitFor(() => expect(saves()[0]).toBe(false));
+    const t = nested.get(d)![0]!;
+    // 덮개 넷 가운데 둘은 토막에: 새 원판이 둘 준다
+    expect([t.sum.scraps, t.sum.pieces, t.of.filter((k) => k === 1).length, all('.nest-group > .nest-sum')[0]]).toEqual([2, 10, 2, expect.stringContaining(`원판 ${t.sum.sheets}장 · 남은 토막 2장 · 넓이로만 본 하한`)]);
+    expect([all('.nest-board .nest-facts')[0], nestLine(d, host.fmt)![1]]).toEqual([expect.stringContaining('남은 토막 230 × 130 mm'), '남은 토막 2장']);
+    const csv = ((await save('CSV로 저장')).text as string).trim().split(/\r?\n/);
+    expect(csv.filter((l) => l.endsWith(',230,130')).length).toBeGreaterThan(0);
+    await open();
+    group().querySelector<HTMLButtonElement>('button[aria-label="빼기: 1"]')!.click();
+    expect([group().querySelectorAll('.nest-stock li').length, document.activeElement?.getAttribute('data-act'), saves()[0]]).toEqual([0, 'stock', true]);
+    button('앉히기').click();
+    await vi.waitFor(() => expect(saves()[0]).toBe(false));
+    closeDialog();
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((l) => ['남은 토막 2장', '새 원판의 크기 수 2', '값이 없는 원판 1장은 빠짐', '1. 있는 장수: 2 mm', '다른 크기의 원판'].filter((w) => translate(w, l) === w))).toEqual([]);
   });
 
   it('메뉴에서 열고, 고른 부품만 앉힌다. 앉힐 판이 없으면 그렇게 말한다', async () => {

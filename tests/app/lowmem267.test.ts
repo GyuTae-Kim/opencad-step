@@ -121,6 +121,7 @@ const OTHER_FORMS = [
 const LIMITS: [file: string, name: string, value: string][] = [
   ['src/archive.ts', 'MAX_UNPACKED_BYTES', '2 * 1024 * 1024 * 1024 - 1'],
   ['src/archive.ts', 'MAX_DEFLATE_RATIO', '1032'],
+  // 608차(리드 결정 — 사용자: 「한도로 부하가 높은 상태라면 낮추는것도 필요해보인다」): 앱은 이보다 낮은 한도(client.ts placeLimit 10만 · 5만)로 먼저 열고, 이 값은 「모두 놓기」의 한도다
   ['src/scene.ts', 'MAX_PLACEMENTS', '250_000'],
   ['src/app/doc.ts', 'TREE_LIMIT', '50000'],
   ['src/part21.ts', 'CACHE_LIMIT', '400_000'],

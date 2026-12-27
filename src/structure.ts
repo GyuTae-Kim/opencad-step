@@ -128,3 +128,70 @@ export function repItems(f: StepFile, id: number): number[] {
 export function drawable(f: StepFile, rep: number): boolean {
   return repItems(f, rep).some((it) => isMeshableType(f.typeOf(it)) || f.typeOf(it) === 'MAPPED_ITEM' || isWireItemType(f, it));
 }
+
+/** 놓은 조립 자리와 모두의 수(608차). more면 모두는 그보다 많다: 셀 수 없거나 너무 많은 것 */
+export interface PlacementCut {
+  placed: number;
+  total: number;
+  more?: true;
+}
+/** 이보다 많으면 「넘게」로 */
+const MANY = 1e12;
+/** total은 seatsOf의 답 */
+export const cutAt = (placed: number, total: number | null): PlacementCut =>
+  total !== null && total > placed && total <= MANY ? { placed, total } : { placed, total: total !== null && total > MANY ? MANY : placed, more: true };
+
+/** 세다가 그만두는 일의 양(쓰임과 사상 항목의 수) */
+const COUNT_STEPS = 1_000_000;
+const COUNT_DEEP = 1000;
+/**
+ * 608차: 모형에 든 조립 자리가 모두 몇인지. 자리는 제품 나무의 마디(뿌리와 쓰임)와, 제품 없이 사상 항목으로 놓은 표현이다. scene.ts의 visitPd · visitRep과 같은 차례로 보되,
+ * 놓지 않고 제품 정의와 표현마다 한 번만 세어 곱한다: 같은 하위 조립을 층마다 거듭 써 자리가 수십억인 파일도 곧 끝난다.
+ * itemsOf는 표현의 항목들(읽지 못한 표현이면 undefined). 일의 양은 쓰임의 수 + 사상 항목의 수. 자기를 담은 조립(깨진 파일)이거나 너무 깊거나 일이 COUNT_STEPS를 넘으면 null(셀 수 없음)
+ */
+export function seatsOf(f: StepFile, roots: readonly number[], itemsOf: (rep: number) => readonly number[] | undefined, { children, repsOfPd, linkedReps, repOwner }: Pick<Structure, 'children' | 'repsOfPd' | 'linkedReps' | 'repOwner'>): number | null {
+  /** 제품 정의 · (쓰임이 없는 제품의) 표현마다의 답. NaN은 세는 중(다시 만나면 고리) */
+  const [ofPd, ofRep] = [new Map<number, number>(), new Map<number, number>()];
+  let steps = 0;
+  /** left: 그 제품의 쓰임 가운데 아직 사상 항목과 짝짓지 않은 것(부품마다의 수). 짝인 사상 항목은 쓰임 쪽에서 센다 */
+  const inRep = (rep: number, left: Map<number, number>, deep: number): number => {
+    const had = left.size ? undefined : ofRep.get(rep);
+    if (had !== undefined) return had;
+    if (deep > COUNT_DEEP) return NaN;
+    if (!left.size) ofRep.set(rep, NaN);
+    let n = 0;
+    for (const it of itemsOf(rep) ?? []) {
+      if (f.typeOf(it) !== 'MAPPED_ITEM') continue;
+      if (++steps > COUNT_STEPS) return NaN;
+      const mapped = refId(f.get(refId(f.get(it)?.args[1]))?.args[1]);
+      if (!itemsOf(mapped)) continue;
+      const owner = repOwner.get(mapped);
+      const free = owner === undefined ? 0 : (left.get(owner) ?? 0);
+      if (free) left.set(owner!, free - 1);
+      else {
+        n++;
+        for (const r of linkedReps([mapped], owner)) n += inRep(r, left, deep + 1);
+      }
+    }
+    if (!left.size) ofRep.set(rep, n);
+    return n;
+  };
+  const inPd = (pd: number, deep: number): number => {
+    const had = ofPd.get(pd);
+    if (had !== undefined) return had;
+    if (deep > COUNT_DEEP) return NaN;
+    ofPd.set(pd, NaN);
+    const uses = children.get(pd) ?? [];
+    steps += uses.length;
+    if (steps > COUNT_STEPS) return NaN;
+    const left = new Map<number, number>();
+    for (const u of uses) left.set(u.child, (left.get(u.child) ?? 0) + 1);
+    let n = 0;
+    for (const r of repsOfPd(pd)) n += inRep(r, left, deep + 1);
+    for (const u of uses) n += 1 + inPd(u.child, deep + 1);
+    ofPd.set(pd, n);
+    return n;
+  };
+  const all = roots.reduce((n, pd) => n + 1 + inPd(pd, 0), 0);
+  return Number.isNaN(all) ? null : all;
+}

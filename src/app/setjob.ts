@@ -27,6 +27,7 @@ import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { Type } from './pdftext';
 import { massText } from './physics';
+import { paperName } from './placed';
 import type { CutAsk } from './projectdxf';
 import { projectRequest } from './projectrun';
 import { errorText, failReason } from './protocol';
@@ -338,7 +339,7 @@ function paperOf(d: StepDoc, fmt: Fmt, o: SetOptions, most: number, rev: Revisio
   const tr = (ko: string): string => translate(ko, lang);
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: tr('재질'), mass: tr('질량') };
   const ask = { ...sheetAsk({ paper: o.paper, scale: 0 }, d.name) };
-  const base: SheetHead = { file: flat(d.name), date: ask.date, unit: d.scene.units === 'inch' ? 'in' : d.scene.units === 'unknown' ? '' : d.scene.units };
+  const base: SheetHead = { file: flat(paperName(d)), date: ask.date, unit: d.scene.units === 'inch' ? 'in' : d.scene.units === 'unknown' ? '' : d.scene.units };
   const nameFor = (k: SetKind): string => k.title || tr('(이름 없음)');
   const massOf = ({ kg, rough }: KindRow): string => (kg === null ? '' : `${rough ? '~' : ''}${massText(kg, (v, g) => fmt.num(v, g))}`);
   /** 종이에는 방향을 가두는 글자를 넣지 않는다 */

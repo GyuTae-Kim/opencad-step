@@ -14,7 +14,6 @@ import { STEP_EXTENSIONS as APP_STEP_EXTENSIONS } from '../src/app/files';
 import { IFC_MESSAGE } from '../src/app/protocol';
 import { droppedParts, dropErrorCode, errorCode, failReasons, sceneClass, schemaLabel, warningCode } from '../scripts/sweep/classify';
 import { BrepMesher } from '../src/brep';
-import { MAX_PLACEMENTS } from '../src/scene';
 import { areaMismatch, itemQuality, massPropsStats, propsSignature, sceneQuality, transferStats } from '../scripts/sweep/metrics';
 import { watertightness } from '../src/analysis';
 import { qualityOptions } from '../scripts/sweep/quality';
@@ -55,7 +54,8 @@ describe('훑기: 분류 코드', () => {
     expect([warningCode('개체 번호가 이 앱의 한도(4,294,967,295)를 넘어 건너뛴 문장 3개'), warningCode('문법 오류로 건너뛴 문장 2개')]).toEqual(['id-over-limit', 'syntax-skipped']);
     expect(warningCode('새 경고 12개와 3.5')).toBe('other:새 경고 N개와 N');
     expect(warningCode('읽지 못해 뺀 부분 3곳(형상·선·PMI·색·레이어·속성 — 읽다가 오류가 났거나 좌표가 잘못됨)')).toBe('parts-dropped');
-    expect(warningCode(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`)).toBe('placements-capped');
+    // 608차에 글이 바뀌었다: 앞의 훑기 기록(옛 글)도 같은 갈래로 읽는다
+    for (const w of ['조립 자리가 250000개를 넘어 나머지는 놓지 않았다', '조립 자리가 많아 31개 가운데 앞의 12개만 놓았다', '조립 자리가 많아 12개가 넘는 가운데 앞의 12개만 놓았다']) expect(warningCode(`${w}(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`)).toBe('placements-capped');
   });
   it('읽지 못해 뺀 부분: 곳 수와 잡은 예외 코드(58차)', () => {
     expect(droppedParts(['다른 경고', '읽지 못해 뺀 부분 3곳(형상)', '읽지 못해 뺀 부분 2곳(선)'])).toBe(5);

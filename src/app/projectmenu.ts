@@ -3,6 +3,7 @@
  * o는 넣을 것(누르면 바로 바꾼다), on은 목록에 든 단면의 수 · 켜 둔 단면이 있는지 · 분해 보기로 벌린 부품이 있는지. again은 켜고 끈 뒤 그 항목(몇째)에 초점을 두고 메뉴를 다시 여는 일, list는 단면 목록을 여는 일
  */
 import type { StepDoc } from './doc';
+import type { DrillHost } from './drillview';
 import type { SetHost } from './drawset';
 import type { FlatHost } from './flatview';
 import type { FoldHost } from './foldview';
@@ -91,3 +92,13 @@ export async function showFold(app: FoldApp): Promise<void> {
   if (m && d && app.doc === d) m.openFold(app, d);
 }
 export const foldItem = (app: FoldApp): MenuItem => ({ label: '접는 차례…', title: '판금을 절곡기에서 어떤 차례로 접어야 이미 접은 날개가 펀치나 다이에 닿지 않는지 찾고, 차례마다의 옆모습과 백게이지의 거리를 보입니다. 고른 부품이 있으면 그것만 봅니다.', run: () => void showFold(app) });
+
+/** 드릴 프로그램을 여는 앱(608차) */
+type DrillApp = DrillHost & Pick<FlatApp, 'fail'>;
+/** 608차: 구멍에서 드릴 프로그램을 짓는 대화 상자(drillview.ts)를 받아 연다 */
+export async function showDrill(app: DrillApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./drillview').catch(app.fail('드릴 프로그램 기능을 받지 못했습니다.', () => void (app.doc === d && showDrill(app))));
+  if (m && d && app.doc === d) m.openDrill(app, d);
+}
+export const drillItem = (app: DrillApp): MenuItem => ({ label: '드릴 프로그램…', title: '부품의 구멍을 한쪽에서 뚫는 머시닝센터 프로그램(Fanuc)을 짓습니다. 지은 글을 도로 읽어 모형의 구멍과 같을 때만 저장합니다. 고른 부품이 있으면 그것만 봅니다.', run: () => void showDrill(app) });

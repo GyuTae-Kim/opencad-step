@@ -307,6 +307,8 @@ const JOINS: Record<string, number> = {
   "app/partinfo.ts tmpl ' ('": 1,
   // 579차: 도면의 부품표 — 이름이 같은 부품을 가르는 제품 번호(파일의 글 둘. 도면의 글이라 옮기지 않는다)
   "app/partnames.ts tmpl ' ('": 1,
+  // 608차: 다 놓지 못한 조립에서 저장하는 종이의 파일 이름 뒤(옮긴 말을 넣은 뒤에 잇는다. 도면의 글이라 화면 사전을 타지 않는다)
+  "app/placed.ts tmpl ' ('": 1,
   // 둠: 겹친 것 고르기 목록 「#번호 · 이름」·「이름 · 자리 이름」
   "app/picklist.ts tmpl ' · '": 3,
   // 사전 안: PMI 표 이름 버튼 말풍선 둘(틀 「{0} · #{1}{2} · 누르면 강조(…)」 — 아래 (다)), 둠: 의미 PMI 칸 말풍선 「형식 이름 · #번호」·저장된 보기 말풍선
@@ -416,16 +418,16 @@ const JOINS: Record<string, number> = {
   "app/nestask.ts join ', '": 1,
   "app/nestpaper.ts join ' · '": 5,
   "app/nestpaper.ts join ', '": 1,
-  "app/nestpaper.ts tmpl ' ('": 3,
+  "app/nestpaper.ts tmpl ' ('": 4,
   "app/nestpaper.ts tmpl ' — '": 1,
-  "app/nestpaper.ts tmpl ', '": 5,
-  "app/nestpaper.ts tmpl ': '": 7,
+  "app/nestpaper.ts tmpl ', '": 6,
+  "app/nestpaper.ts tmpl ': '": 9,
   "app/nestview.ts piece ' · '": 2,
   "app/nestview.ts tmpl ' ('": 2,
   "app/nestview.ts tmpl ' / '": 2,
   "app/nestview.ts tmpl ' · '": 2,
   "app/nestview.ts tmpl ', '": 1,
-  "app/nestview.ts tmpl ': '": 2,
+  "app/nestview.ts tmpl ': '": 3,
   // 607차: 접는 차례 — 걸음 밑의 조각 사이와 번호의 나열, 진행. 파일(foldpaper.ts)은 조각마다 옮긴 뒤 잇는다. DXF 맨 앞의 주석(아스키)은 옮기지 않는 글
   "app/foldask.ts tmpl ' ('": 1,
   "app/foldpaper.ts join ' · '": 4,
@@ -439,6 +441,17 @@ const JOINS: Record<string, number> = {
   "app/foldview.ts piece ' — '": 1,
   "app/foldview.ts tmpl ' ('": 1,
   "app/foldview.ts tmpl ' / '": 2,
+  // 608차: 드릴 프로그램 — 기계의 글(주석과 G코드)은 옮기지 않는 아스키. 화면은 조각마다 옮긴 뒤 잇는다: 구멍 번호의 나열, 규격의 설명, 없는 값
+  "app/drill.ts tmpl ' ('": 2,
+  "app/drill.ts tmpl ', '": 1,
+  "app/drillask.ts join ' · '": 1,
+  "app/drillask.ts tmpl ', '": 3,
+  "app/drillview.ts join ', '": 2,
+  "app/drillview.ts piece ' · '": 1,
+  "app/drillview.ts piece ' — '": 1,
+  "app/drillview.ts tmpl ' ('": 3,
+  "app/drillview.ts tmpl ' / '": 2,
+  "app/drillview.ts tmpl ': '": 2,
   "app/millpaper.ts join ', '": 5,
   "app/millpaper.ts tmpl ' ('": 5,
   "app/millpaper.ts tmpl ' — '": 1,

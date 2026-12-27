@@ -22,7 +22,7 @@
 import type { MeasureResult, Pick3d, PickEvent, Projection, RenderMode, SectionAxis, SectionState, SnapPoint, ViewName, Viewer3d } from 'opencad-viewer3d';
 import { loadCurveTangents, loadViewerCore } from './core';
 import { isStepXml, isStepXmlName, sniffContainer, STEP_XML_MESSAGE } from '../archive';
-import { ParseCancelled, ParseClient } from './client';
+import { ParseCancelled, ParseClient, placeLimit } from './client';
 import { beginOpen, showAnalyticsSettings, trackExport, type InputKind, type OpenAttempt } from 'opencad-site-kit/analytics';
 import type { TouchAim } from './aim';
 import { ChunkGone, closeWatch, h, hearLate, icon, iconButton, loadFailed, nextFrame, OFFLINE_NOTE, offlineBare, offlineNoted, once, page, pushToast } from './dom';
@@ -279,7 +279,7 @@ export class StepApp {
   /** 259차: 지금 거는 보기 링크(applyViewLink — 조각을 기다리는 사이 다른 링크가 오면 앞 것은 그만둔다) */
   private applyingLink: ViewLink | null = null;
   /** 연 문서를 다시 읽을 방법(곡면 품질을 바꿔 다시 삼각화)과 그 문서를 해석한 곡면 품질(177차) */
-  source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality']; hidden: boolean } | null = null;
+  source: { name: string; read: (signal: AbortSignal, progress: (fraction: number, stage: string) => void, rename: (name: string) => void) => Promise<ArrayBuffer>; input: InputKind; quality: DisplaySettings['quality']; hidden: boolean; all: boolean } | null = null;
   /** 556차: 부품 파일을 더할 조립(「부품 파일 더하기」로 고르기 상자를 연 동안 — 상자는 「파일 열기」와 하나를 함께 쓴다) */
   private addTo: PartsOf | null = null;
   /** 큰 장면을 GPU에 나눠 올리는 중이면 0~1 */
@@ -783,7 +783,7 @@ export class StepApp {
     }
     const read = () => file.arrayBuffer();
     if (notes) readNotes.set(read, notes);
-    const ok = await this.load(file.name, read, 'local', attempt, onto, again, !!onto && this.source?.hidden);
+    const ok = await this.load(file.name, read, 'local', attempt, onto, again, !!onto && this.source?.hidden, !!onto && this.source?.all);
     // 최근 문서 항목(같은 이름·크기)에 남긴 분해 손질을 받고, 이 문서에서 끌어 옮긴 것을 그 항목에 남긴다
     const d = ok ? this.doc : null;
     if (d) {
@@ -1196,6 +1196,8 @@ export class StepApp {
     again?: () => unknown,
     /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(showFileHidden) */
     hidden = false,
+    /** 608차: 조립 자리를 해석기의 한도까지 놓는다(placeAll) */
+    all = false,
   ): Promise<boolean> {
     let reading = true;
     // 178차: 다 열었는지(finally에서 곡면 품질을 견줄 때)
@@ -1260,13 +1262,14 @@ export class StepApp {
       const size = buf.byteLength;
       // 177차: 해석에 쓰는 곡면 품질 — 다 열면 source에 남겨, 끝(finally — 178차)에서 그새 바뀐 설정과 견준다(retessellate)
       const quality = this.display.quality;
+      const most = all ? undefined : placeLimit(this.coarse?.matches);
       const res = await this.client.parse(
         name,
         buf,
         (f, stage) => {
           if (seq === this.loadSeq) this.setLoading({ name, fraction: base + f * (1 - base), stage: stageLabel(stage) });
         },
-        { ...QUALITY_OPTIONS[quality], hidden },
+        { ...QUALITY_OPTIONS[quality], hidden, placements: most },
       );
       if (seq !== this.loadSeq) return false;
       if (!sceneHasGeometry(res.scene)) {
@@ -1285,6 +1288,7 @@ export class StepApp {
       await this.ensureViewer();
       if (seq !== this.loadSeq) return false;
       const doc = this.ent!.createDoc(name, size, res);
+      if (!res.whole) doc.most = most;
       if (kept) doc.original = kept;
       if (res.surfaces) this.surfDocs.add(doc);
       // 557차: 부품 파일을 더한 문서는 그물 번호가 달라 앞 문서의 것을 새 번호로 바꿔 잇는다
@@ -1293,7 +1297,7 @@ export class StepApp {
       this.doc?.compare?.stop();
       this.doc?.order?.stop();
       this.showDoc(doc, more ? this.ent!.addedTo(carry, doc) : carry, dlg, more);
-      this.source = { name, read, input, quality, hidden };
+      this.source = { name, read, input, quality, hidden, all: !doc.most };
       // 493차: 주소 줄의 문서 인자를 새 문서에 맞춘다(주소로 연 문서는 받은 주소를 둔 뒤 openUrl이)
       if (input !== 'url') this.fitAddress();
       doc.openMs = performance.now() - t0;
@@ -1442,6 +1446,7 @@ export class StepApp {
     // 새 장면은 단면이 꺼진 채로 온다(코어 setScene → onSectionChange가 막대를 맞춘다). 문서가 바뀐 것만 다시 그린다
     this.syncSection(v.section);
     this.syncIsolate();
+    this.ent!.placedBar(this.isoBar, doc, () => this.placeAll(), () => this.viewer?.canvas.focus({ preventScroll: true }));
     this.panel.show(doc);
     this.panel.setOpen(this.panelOpen);
     document.title = `${isolateText(doc.name)} - OpenCAD STEP 뷰어`;
@@ -1453,6 +1458,9 @@ export class StepApp {
       // 551차: 숨긴 형상도 보이기 · 다시 숨기기도 이 길이다
       if (more) {
         if (dlg) closeDialog();
+      } else if (carry.most !== doc.most) {
+        // 608차: 해석기의 한도로도 모자라면 띠가 말한다
+        if (!this.ent!.partialNote(doc)) this.toast('남은 조립 자리도 놓았습니다.');
       } else if (carry.hiddenShown !== doc.hiddenShown) this.toast(doc.hiddenShown ? this.ent!.FILE_SHOWN_NOTE : this.ent!.FILE_HIDDEN_NOTE);
       else this.toast(`곡면 품질을 바꿔 다시 삼각화했습니다(삼각형 ${fmtCount(Math.round(tris))}개).`);
       return;
@@ -2350,10 +2358,19 @@ export class StepApp {
     if (!src || !d || this.loading || !!d.hiddenShown === on) return;
     const body = this.panel.el.querySelector('.panel-body')!;
     const top = body.scrollTop;
-    if (!(await this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, on))) return;
+    if (!(await this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, on, src.all))) return;
     if (on) this.setItemsVisible(this.ent!.fileHiddenIds(this.doc!.scene), true, true);
     // 새 문서의 패널은 맨 위로 굴러 있다 — 속성 탭에서 눌렀으면 그 단추(초점이 돌아온 자리)가 보이던 자리로
     if (body.contains(document.activeElement)) body.scrollTop = top;
+  }
+
+  /** 608차: 낮은 한도(client.ts placeLimit)에서 멈춘 조립 자리를 해석기의 한도까지 모두 놓는다 — 같은 파일을 다시 해석한다(보기 · 고르기는 showFileHidden처럼 잇는다) */
+  async placeAll(): Promise<void> {
+    const src = this.source;
+    const d = this.doc;
+    // 누른 단추(띠 · 정보 탭)는 새 문서에 없다 — 초점은 3D 보기로
+    if (src && !src.all) this.viewer?.canvas.focus({ preventScroll: true });
+    if (src && d && !this.loading && !src.all) await this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden, true);
   }
 
   setGroupVisible(group: string, on: boolean): void {
@@ -3462,7 +3479,7 @@ export class StepApp {
     const glb = format === 'glb';
     try {
       const blob = new Blob(glb ? x.meshesToGlb(meshes, d.products, stemName(d.name), u).parts : [shift ? x.meshesToStl(meshes, head, shift) : x.meshesToObj(meshes, head)], { type: glb ? 'model/gltf-binary' : `model/${format}` });
-      if ((await this.deliver(blob, this.ent!.safeFileName(stemName(d.name), `${pick ? '-selection' : ''}.${format}`))) === 'cancelled') return;
+      if ((await this.deliver(blob, this.ent!.safeFileName(stemName(d.name), `${this.ent!.partialTail(d)}${pick ? '-selection' : ''}.${format}`))) === 'cancelled') return;
     } catch (e) {
       this.toast(exportFailed(e), 'error');
       return;
@@ -3473,10 +3490,11 @@ export class StepApp {
     for (const m of meshes) tris += Math.floor((m.indices ? m.indices.length : m.positions.length / 3) / 3);
     const done = `${format.toUpperCase()}로 내보냈습니다: 메시 ${fmtCount(meshes.length)}개 · 삼각형 ${fmtCount(tris)}개 · 단위 ${glb ? 'm' : u === 'unknown' ? '모름' : u === 'inch' ? 'in' : u}.`;
     const far = shift && x.farNote(shift);
+    const cut = this.ent!.partialNote(d);
     // 551차: 내보낸 범위(모두 · 고른 부품)에 파일이 숨긴 형상이 있으면 뺐다고(격리 중이거나 여러 개를 고른 것이면 고른 만큼이라 말하지 않는다)
     const at = pick && d.selKey ? productAt(d.products, d.selKey) : null;
-    const notes = [...(far ? [far] : []), ...(glb ? x.glbNotes(u) : []), ...x.viewNotes(!!v.section, spread(d), glb && (this.partColors || translucentView(d))), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
-    this.toast(notes.length ? [done, ...notes] : done, far ? 'warn' : 'info', notes.length ? 9000 : 3500);
+    const notes = [...(cut ? [cut] : []), ...(far ? [far] : []), ...(glb ? x.glbNotes(u) : []), ...x.viewNotes(!!v.section, spread(d), glb && (this.partColors || translucentView(d))), ...this.ent!.leftOut(d, at ? [at] : pick || d.vis.isolated ? [] : d.products)];
+    this.toast(notes.length ? [done, ...notes] : done, far || cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
   /**
@@ -3549,8 +3567,8 @@ export class StepApp {
     const b = this.ent!.bomRows(d, this.fmt, (k) => translateUi(k));
     if (!(await this.saveRows(x, b.rows, '-parts.csv'))) return;
     // 자리 수 · 깊이 한도로 다 놓지 못한 파일(해석 경고)이면 개수가 모자란다
-    const cut = d.scene.warnings?.some((w) => /^조립 (자리가|깊이가) /.test(w));
-    const notes = [...(b.hidden && !d.hiddenShown ? ['파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.'] : []), ...(cut ? ['조립 자리를 다 놓지 못한 파일이라 개수가 모자랄 수 있습니다.'] : [])];
+    const cut = this.ent!.partialNote(d);
+    const notes = [...(b.hidden && !d.hiddenShown ? ['파일이 숨긴 부품도 세고 "비고" 칸에 적었습니다.'] : []), ...(cut ? [cut] : [])];
     this.toast([`부품표를 CSV로 저장했습니다: 부품 ${fmtCount(b.kinds)}종 · ${fmtCount(b.pieces)}개.`, ...notes], cut ? 'warn' : 'info', notes.length ? 9000 : 3500);
   }
 
@@ -3664,7 +3682,7 @@ export class StepApp {
     const parts = steps || this.draw.parts ? await this.ent!.partsFor(d, meshes, (why) => this.measured(d, why)) : undefined;
     if (parts === null || this.doc !== d) return;
     this.stopDrawing?.();
-    const job = x.runProjection(d, meshes, cam, { how, steps, ...(steps && d.order?.steps ? { hand: d.order.steps } : {}), ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, d.name) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfacesOf(d), (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
+    const job = x.runProjection(d, meshes, cam, { how, steps, ...(steps && d.order?.steps ? { hand: d.order.steps } : {}), ...(apart ? { apart } : {}), notes: this.draw.notes, ...(this.draw.holes ? { holes: this.display } : {}), ...(parts ? { parts } : {}), ...(pdf ? { sheet: x.sheetAsk(this.draw, this.ent!.paperName(d)) } : {}), ...(sliced && plane ? { plane: { normal: plane.normal, offset: plane.offset } } : {}), ...(cuts ? { cuts: x.cutAsks(cuts) } : {}) }, this.surfacesOf(d), (msg, stop) => this.toast(msg, 'info', 864e5, { label: '멈추기', run: stop }, true));
     this.stopDrawing = job.stop;
     const r = await job.done.catch((e: unknown) => void (e instanceof Event ? this.fail('투영도 기능을 받지 못했습니다.', again)(e) : this.toast(exportFailed(e), 'error')));
     if (this.stopDrawing === job.stop) this.stopDrawing = null;
@@ -3675,7 +3693,7 @@ export class StepApp {
   async showPdfDialog(): Promise<void> {
     const d = this.doc;
     const x = await this.exporter(() => void (this.doc === d && this.showPdfDialog()));
-    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true), x.piecesOf(d.products, d.scene.meshes.filter((m) => this.isVisible(m.id))) > 1, () => void this.showSteps(), !!d.order?.steps), { cls: 'image' });
+    if (x && d && this.doc === d) openDialog('투영도 PDF로 저장', x.pdfDialogBody(this.draw, this.sectionOn, this.lookMoves.size > 0, x.cutBlock(this, d), (how) => void this.saveProjection(how, true), x.piecesOf(d.products, d.scene.meshes.filter((m) => this.isVisible(m.id))) > 1, () => void this.showSteps(), !!d.order?.steps), { cls: 'image', note: this.ent!.partialNote(d) });
   }
 
   /** 574차: 도면에 넣을 단면의 목록 */
@@ -3701,8 +3719,9 @@ export class StepApp {
 
   /** 만든 DXF · PDF를 건네고 알린다(글이 없으면 만들지 못한 까닭만) */
   async saveDxf({ text, tail, name, type, notes }: Omit<FileNote, 'text'> & { text?: string | Blob }): Promise<void> {
+    const cut = this.ent!.partialNote(this.doc!);
     if (!text) this.toast(notes, 'warn', 6000);
-    else if (await this.saveText(text, type ?? 'image/vnd.dxf', tail!, name)) this.toast(notes, 'info', notes.length > 1 ? 9000 : 5000);
+    else if (await this.saveText(text, type ?? 'image/vnd.dxf', tail!, name)) this.toast(cut ? [...notes, cut] : notes, cut ? 'warn' : 'info', notes.length > 1 || cut ? 9000 : 5000);
   }
 
   /** 줄들을 CSV 파일로 건넨다. 건넸으면 true */
@@ -3712,10 +3731,12 @@ export class StepApp {
     return true;
   }
 
-  /** 글을 파일로 건넨다. 건넸으면 true */
+  /** 글을 파일로 건넨다. 건넸으면 true. 다 놓지 못한 조립의 CSV는 끝에 그 말을 한 줄 더 적는다 */
   private async saveText(body: string | Blob, type: string, tail: string, name?: string): Promise<boolean> {
+    const d = this.doc!;
+    const cut = type === 'text/csv' && this.ent!.partialNote(d);
     try {
-      return (await this.deliver(new Blob([body], { type }), name ?? this.ent!.safeFileName(stemName(this.doc!.name), tail))) !== 'cancelled';
+      return (await this.deliver(new Blob([body, ...(cut ? [`"${translateUi(cut)}"\r\n`] : [])], { type }), name ?? this.ent!.safeFileName(stemName(d.name), `${this.ent!.partialTail(d)}${tail}`))) !== 'cancelled';
     } catch (e) {
       this.toast(exportFailed(e), 'error');
       return false;
@@ -4179,7 +4200,7 @@ export class StepApp {
       { label: 'GLB — 고른 것', title: GLB_HINT, disabled: !sel, run: () => void this.exportMesh('glb', 'selected') },
       ...(d && this.ent ? [this.ent.stepItem(this, sel)] : []),
       { label: '면 윤곽 DXF로 저장', sep: true, title: '면 고르기로 고른 평평한 면의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다.', disabled: !d?.face, run: () => void this.saveFaceDxf() },
-      ...(d && this.ent ? [this.ent.flatItem(this), this.ent.foldItem(this), this.ent.nestItem(this)] : []),
+      ...(d && this.ent ? [this.ent.flatItem(this), this.ent.foldItem(this), this.ent.nestItem(this), this.ent.drillItem(this)] : []),
       { label: '단면 윤곽 DXF로 저장', title: '켜 둔 단면이 자른 자리의 바깥 윤곽과 구멍을 실제 크기 2D 도면으로 저장합니다. 보이는 부품만 담습니다.', disabled: !this.sectionOn, run: () => void this.saveSectionDxf() },
       { label: '투영도 DXF로 저장…', title: '보이는 부품을 한 방향에서 본 보이는 선과 숨은 선을 실제 크기 2D 도면으로 저장합니다. 도면층 VISIBLE·TANGENT(매끈하게 이어진 모서리)·HIDDEN으로 나눕니다. 중심선·전체 치수와 구멍 표를 넣거나, 켜 둔 단면에서 본 단면도로 저장할 수도 있습니다.', disabled: !d, run: () => at && this.openProjectMenu(at) },
       { label: '투영도 PDF로 저장…', title: '보이는 부품을 앞·위·오른쪽이나 지금 보는 방향에서 본 그림, 또는 켜 둔 단면의 단면도를 용지와 축척에 맞춘 PDF로 저장합니다. 축척대로 인쇄하면 도면의 크기를 자로 잴 수 있습니다.', disabled: !d, run: () => void this.showPdfDialog() },
@@ -4249,7 +4270,7 @@ export class StepApp {
     const d = this.doc;
     // 177·178차: 품질을 견주는 곳은 여기 하나 — setDisplay와 load 끝(다 연 뒤·다시 삼각화를 마친 뒤)이 부른다. 여는 중(loading)에 부르면 돌려보내고 그 load의 끝이 다시 부른다
     if (!src || !d || this.loading || src.quality === this.display.quality) return false;
-    return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden);
+    return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden, src.all);
   }
 
   get displaySettings(): DisplaySettings {

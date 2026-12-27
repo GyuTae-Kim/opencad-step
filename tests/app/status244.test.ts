@@ -148,6 +148,14 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'L5b',
+    what: '조립 자리를 다 놓지 못한 문서의 띠(608차, role=status) — 문서를 보인 뒤 새로 만들어 넣고, 한 번 그린 뒤의 글로 알린다(hearLate)',
+    kind: '결과',
+    heard: 'status',
+    sites: { ['src/app/placed.ts role']: 1 },
+    proof: [['src/app/placed.ts', /hearLate\(\[line\]\);\s*say\.append\(line\);/]],
+  },
+  {
     id: 'L6',
     what: '패널 아래 띠(aria-live — 측정·여러 개 띠가 보이는 동안 off, 53·147차) — 고른 것·점·법선·치수·측정 결과. 244차: 만든 글이 그대로면 바꾸지 않음',
     kind: '결과',
@@ -403,6 +411,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N41',
+    what: '드릴 프로그램의 대화 상자(608차) — 찾는 중과 지은 답의 한 줄(없는 값 · 도로 읽어 본 답)은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 규격마다의 까닭과 공구 칸, 그림, 지은 글은 대화 상자의 본문',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/drillview.ts children']: 8, ['src/app/drillview.ts role']: 4, ['src/app/drillview.ts text']: 4 },
+    proof: [
+      ['src/app/drillview.ts', /const told = h\('p', \{ class: 'dlg-text drill-told', role: 'status' \}\);/],
+      ['src/app/drillview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N40',
     what: '접는 차례의 대화 상자(607차) — 찾는 중과 찾은 답의 한 줄은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 걸음과 그림은 대화 상자의 본문이고 저장 단추 밑의 한 줄은 저장할 수 없는 까닭',
     kind: '안내',
@@ -418,7 +437,7 @@ const ROWS: Row[] = [
     what: '원판에 앉히기의 대화 상자(606차) — 찾는 중과 앉히는 중 · 멈춘 뒤의 말은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 나머지는 대화 상자의 본문(누른 단추에 초점이 남고, 그 배치가 바뀐다)',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/nestview.ts children']: 8, ['src/app/nestview.ts role']: 4, ['src/app/nestview.ts text']: 5 },
+    sites: { ['src/app/nestview.ts children']: 9, ['src/app/nestview.ts role']: 4, ['src/app/nestview.ts text']: 5 },
     proof: [
       ['src/app/nestview.ts', /const told = h\('p', \{ class: 'dlg-text nest-told', role: 'status' \}\);/],
       ['src/app/nestview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
@@ -745,7 +764,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none')]).toEqual([
       ['L1'],
-      ['L2', 'L3', 'L5', 'L11', 'N1', 'S1', 'S5'],
+      ['L2', 'L3', 'L5', 'L5b', 'L11', 'N1', 'S1', 'S5'],
       ['L8', 'L10', 'N20', 'S2'],
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3', 'N16'],

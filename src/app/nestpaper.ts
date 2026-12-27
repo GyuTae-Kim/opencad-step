@@ -18,13 +18,14 @@ import { kText } from './flatjob';
 import { BEND_DOWN, BEND_UP } from './flatpaper';
 import { fmtCount } from './format';
 import { inker } from './nameink';
-import { boxOf } from './nest';
+import { boxOf, scrap } from './nest';
 import { BENDS, HOW, type Layout, type NestKind, type NestPrices, type NestTab, numbersText, placed, TURNS } from './nestask';
 import { type P2, zoom } from './outline';
 import { areaOf, PAPERS } from './paper';
 import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
+import { paperName } from './placed';
 import { PLAIN, THIN } from './projectpdf';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { mapSeg } from './sheetflat';
@@ -52,9 +53,10 @@ const share = (v: number, f: Fmt): string => `${f.num(v * 100, 1)}%`;
 /** 앉힌 조건을 다시 셈할 수 있게 */
 export function termsOf(t: NestTab, d: StepDoc, f: Fmt, tr: Say): string[] {
   const { sheet, gap, edge, turns, flip, how, sets } = t.use;
+  const { more } = t.use;
   const cross = [...t.across].filter((i) => !t.off.has(i));
   return [
-    `${tr('원판')} ${sizeText(sheet, d, f)}`, `${tr('부품 사이')} ${f.len(gap * unitOf(d))}`, `${tr('가장자리 여유')} ${f.len(edge * unitOf(d))}`, `${tr('돌려 놓기')}: ${tr(TURNS[turns])}`,
+    `${tr('원판')} ${sizeText(sheet, d, f)}`, ...more.map((x) => `${tr(x.n === null ? '다른 크기의 원판' : '남은 토막')} ${sizeText(x.size, d, f)}${x.n === null ? '' : ` ×${fmtCount(x.n)}`}${x.price === null ? '' : ` (${tr('원판 1장')}: ${f.num(x.price, 4)})`}`), `${tr('부품 사이')} ${f.len(gap * unitOf(d))}`, `${tr('가장자리 여유')} ${f.len(edge * unitOf(d))}`, `${tr('돌려 놓기')}: ${tr(TURNS[turns])}`,
     ...(turns === 'grain' && cross.length ? [`${tr('결에 직각으로')}: ${cross.map((i) => t.g.kinds[i]!.label).join(', ')}`] : []),
     tr(flip ? '뒤집어 놓음' : '뒤집지 않음'), `${tr('놓는 법')}: ${tr(HOW[how])}`, tr(`조립 ${fmtCount(sets)}벌`),
   ];
@@ -75,7 +77,7 @@ export function layoutDxf(d: StepDoc, t: NestTab, l: Layout): string {
   const k = unitOf(d);
   const go = (p: readonly number[]): P2 => [p[0]! * k, p[1]! * k];
   const put = l.seats.map((s) => ({ x: placed(t.g.kinds[s.part]!, s), k: t.g.kinds[s.part]! }));
-  const [w, h] = go(t.use.sheet);
+  const [w, h] = go(l.size);
   const { gap, edge, turns, flip, how } = t.use;
   const mm = (v: number): string => fieldNum(v, 6);
   return outlineDxf(
@@ -90,7 +92,7 @@ export function layoutDxf(d: StepDoc, t: NestTab, l: Layout): string {
       size: [w, h],
     },
     d.scene.units,
-    `OpenCAD STEP nesting, sheet ${mm(t.use.sheet[0])} x ${mm(t.use.sheet[1])} mm, thickness ${mm(t.g.t)} mm, cut ${l.nos.length} of this layout, gap ${mm(gap)}, edge ${mm(edge)}, turns ${turns}, flip ${flip ? 'yes' : 'no'}, by ${how}, K=${kText()}`,
+    `OpenCAD STEP nesting, ${scrap(t.use, l.of) ? 'leftover sheet' : 'sheet'} ${mm(l.size[0])} x ${mm(l.size[1])} mm, thickness ${mm(t.g.t)} mm, cut ${l.nos.length} of this layout, gap ${mm(gap)}, edge ${mm(edge)}, turns ${turns}, flip ${flip ? 'yes' : 'no'}, by ${how}, K=${kText()}`,
     LAYERS,
     undefined,
     { layer: 'LABELS', list: put.map(({ x, k: kind }) => ({ at: go(x.spot), h: letter(kind) * k, text: kind.label, mid: true as const })) },
@@ -100,7 +102,7 @@ export function layoutDxf(d: StepDoc, t: NestTab, l: Layout): string {
 const letter = (k: NestKind): number => Math.max(0.5, Math.min(20, k.spot.r, (1.6 * k.spot.r) / (0.45 * k.label.length)));
 
 async function dxfOf(d: StepDoc, tabs: readonly NestTab[]): Promise<File> {
-  const files = tabs.flatMap((t) => t.all.map((l) => ({ stem: [flat(t.g.material), `t${fieldNum(t.g.t, 3)}`, numbersText(l.nos).replace('–', '-').replaceAll(', ', '+')].filter(Boolean).join('_'), many: l.nos.length, text: layoutDxf(d, t, l) })));
+  const files = tabs.flatMap((t) => t.all.map((l) => ({ stem: [flat(t.g.material), `t${fieldNum(t.g.t, 3)}`, numbersText(l.nos).replace('–', '-').replaceAll(', ', '+'), t.use.more.length ? `${fieldNum(l.size[0], 1)}x${fieldNum(l.size[1], 1)}` : ''].filter(Boolean).join('_'), many: l.nos.length, text: layoutDxf(d, t, l) })));
   const tail = [
     '자르는 선은 OUTLINE·HOLES, 굽힘선은 BEND_UP(위로)·BEND_DOWN(아래로), 부품 번호는 LABELS, 원판의 테두리는 SHEET 도면층입니다. 자를 때는 자르는 선만 쓰십시오.',
     ...(d.scene.units === 'unknown' ? [NO_UNIT] : []),
@@ -135,16 +137,16 @@ function csvOf(d: StepDoc, tabs: readonly NestTab[], f: Fmt): File {
   const k = unitOf(d) * f.factor;
   const u = f.unit ? ` (${f.unit})` : '';
   const n = (v: number): number => Number((v * k).toPrecision(8));
-  const rows: (string | number)[][] = [[`${tr('두께')}${u}`, tr('재질'), tr('원판 번호'), tr('장수'), tr('번호'), tr('이름'), `X${u}`, `Y${u}`, tr('돌린 각'), tr('뒤집음'), `${tr('가로')}${u}`, `${tr('세로')}${u}`, tr('비고')]];
+  const rows: (string | number)[][] = [[`${tr('두께')}${u}`, tr('재질'), tr('원판 번호'), tr('장수'), tr('번호'), tr('이름'), `X${u}`, `Y${u}`, tr('돌린 각'), tr('뒤집음'), `${tr('가로')}${u}`, `${tr('세로')}${u}`, tr('비고'), `${tr('원판 가로')}${u}`, `${tr('원판 세로')}${u}`]];
   for (const t of tabs) {
     for (const l of t.all)
       for (const s of l.seats) {
         const kind = t.g.kinds[s.part]!;
         const [w, h] = boxOf(kind.part, s);
-        rows.push([n(t.g.t), t.g.material, numbersText(l.nos), l.nos.length, kind.label, nameText(kind, tr), n(s.x), n(s.y), s.turn, s.flip ? tr('예') : '', n(w), n(h), '']);
+        rows.push([n(t.g.t), t.g.material, numbersText(l.nos), l.nos.length, kind.label, nameText(kind, tr), n(s.x), n(s.y), s.turn, s.flip ? tr('예') : '', n(w), n(h), '', n(l.size[0]), n(l.size[1])]);
       }
     t.g.kinds.forEach((kind, i) => {
-      for (const [many, why] of [[t.left[i] ?? 0, '원판에 들어가지 않음'], [t.out[i] ?? 0, '원판에서 뺌']] as const) if (many) rows.push([n(t.g.t), t.g.material, '', many, kind.label, nameText(kind, tr), '', '', '', '', n(kind.flat.size[0]), n(kind.flat.size[1]), tr(why)]);
+      for (const [many, why] of [[t.left[i] ?? 0, '원판에 들어가지 않음'], [t.out[i] ?? 0, '원판에서 뺌']] as const) if (many) rows.push([n(t.g.t), t.g.material, '', many, kind.label, nameText(kind, tr), '', '', '', '', n(kind.flat.size[0]), n(kind.flat.size[1]), tr(why), '', '']);
     });
   }
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-nest.csv', notes: [`원판에 놓은 자리를 CSV로 저장했습니다: 자리마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`] };
@@ -160,12 +162,12 @@ async function xlsxOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, 
   const part = (v: number): Cell => ({ num: digits(v * 100, 2), places: 1 });
   const money = (v: number | null): Cell => (v === null ? '' : { num: digits(v, 2), places: 2 });
   const sheets: Cell[][] = [
-    [head('두께', u), head('재질'), head('원판 번호'), head('장수'), head('원판 가로', u), head('원판 세로', u), head('부품 수(한 장)'), head('쓴 몫', ' (%)'), head('남는 토막 가로', u), head('남는 토막 세로', u), head('자르는 길이(한 장)', u), head('뚫는 수(한 장)')],
-    ...tabs.flatMap((t) => t.all.map((l): Cell[] => [len(t.g.t), t.g.material, numbersText(l.nos), count(l.nos.length), len(t.use.sheet[0]), len(t.use.sheet[1]), count(l.seats.length), part(l.area / t.use.sheet[0] / t.use.sheet[1]), l.rest ? len(l.rest[2]) : '', l.rest ? len(l.rest[3]) : '', len(l.cut), count(l.loops)])),
+    [head('두께', u), head('재질'), head('원판 번호'), head('장수'), head('원판 가로', u), head('원판 세로', u), head('부품 수(한 장)'), head('쓴 몫', ' (%)'), head('남는 토막 가로', u), head('남는 토막 세로', u), head('자르는 길이(한 장)', u), head('뚫는 수(한 장)'), head('남은 토막')],
+    ...tabs.flatMap((t) => t.all.map((l): Cell[] => [len(t.g.t), t.g.material, numbersText(l.nos), count(l.nos.length), len(l.size[0]), len(l.size[1]), count(l.seats.length), part(l.area / l.size[0] / l.size[1]), l.rest ? len(l.rest[2]) : '', l.rest ? len(l.rest[3]) : '', len(l.cut), count(l.loops), scrap(t.use, l.of) ? tr('예') : ''])),
   ];
   const sums: Cell[][] = [
-    [head('두께', u), head('재질'), head('장수'), head('넓이로만 본 하한'), head('부품 수'), head('쓴 몫', ' (%)'), head('자르는 길이', u), head('뚫는 수'), head('금액'), head('조건'), head('놓지 않은 것')],
-    ...tabs.map((t): Cell[] => [len(t.g.t), t.g.material, count(t.sum.sheets), count(t.sum.least), count(t.sum.pieces), part(t.sum.used), len(t.sum.cut), count(t.sum.loops), money(t.sum.money), [...termsOf(t, d, f, tr), ...priceText(t, prices, f, tr)].join(' · '), missing(t, tr).join('; ')]),
+    [head('두께', u), head('재질'), head('장수'), head('넓이로만 본 하한'), head('부품 수'), head('쓴 몫', ' (%)'), head('자르는 길이', u), head('뚫는 수'), head('금액'), head('조건'), head('놓지 않은 것'), head('쓴 남은 토막')],
+    ...tabs.map((t): Cell[] => [len(t.g.t), t.g.material, count(t.sum.sheets), count(t.sum.least), count(t.sum.pieces), part(t.sum.used), len(t.sum.cut), count(t.sum.loops), money(t.sum.money), [...termsOf(t, d, f, tr), ...priceText(t, prices, f, tr)].join(' · '), missing(t, tr).join('; '), count(t.sum.scraps)]),
   ];
   const kinds: Cell[][] = [
     [head('두께', u), head('재질'), head('번호'), head('이름'), head('가로', u), head('세로', u), head('놓은 수'), head('넓이', f.unit ? ` (${f.unit}²)` : ''), head('자르는 길이(하나)', u), head('뚫는 수(하나)'), head('굽힘')],
@@ -176,8 +178,8 @@ async function xlsxOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, 
     ...tabs.flatMap((t) => t.all.flatMap((l) => l.seats.map((s): Cell[] => [len(t.g.t), t.g.material, numbersText(l.nos), t.g.kinds[s.part]!.label, nameText(t.g.kinds[s.part]!, tr), len(s.x), len(s.y), count(s.turn), s.flip ? tr('예') : '']))),
   ];
   const text = await writeXlsx([
-    { name: tr('합계').slice(0, 31), rows: sums, wide: [9, 14, 8, 16, 9, 9, 14, 9, 12, 70, 40], head: 1 },
-    { name: tr('원판').slice(0, 31), rows: sheets, wide: [9, 14, 11, 8, 12, 12, 14, 10, 15, 15, 18, 14], head: 1 },
+    { name: tr('합계').slice(0, 31), rows: sums, wide: [9, 14, 8, 16, 9, 9, 14, 9, 12, 70, 40, 13], head: 1 },
+    { name: tr('원판').slice(0, 31), rows: sheets, wide: [9, 14, 11, 8, 12, 12, 14, 10, 15, 15, 18, 14, 11], head: 1 },
     { name: tr('부품').slice(0, 31), rows: kinds, wide: [9, 14, 11, 28, 11, 11, 9, 14, 17, 14, 8], head: 1 },
     { name: tr('놓은 자리').slice(0, 31), rows: seats, wide: [9, 14, 11, 11, 28, 11, 11, 10, 9], head: 1 },
   ]);
@@ -209,7 +211,7 @@ function pdfOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, f: Fmt)
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: '', mass: '' };
   const paper = PAPERS.find((p) => p.key === 'A4P')!;
   const a = areaOf(paper);
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const k = unitOf(d);
   const pages: Page[] = [];
   let page!: Page;
@@ -271,9 +273,11 @@ function pdfOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, f: Fmt)
   y -= 1;
   table(
     [[tr('두께'), 20], [tr('재질'), 0], [tr('장수'), 13, true], [tr('넓이로만 본 하한'), 17, true], [tr('부품 수'), 15, true], [tr('쓴 몫'), 15, true], [tr('자르는 길이'), 24, true], [tr('뚫는 수'), 15, true], [tr('금액'), 24, true]],
-    tabs.map((t) => [f.len(t.g.t * k), flat(t.g.material), fmtCount(t.sum.sheets), fmtCount(t.sum.least), fmtCount(t.sum.pieces), share(t.sum.used, f), m(t.sum.cut), fmtCount(t.sum.loops), t.sum.money === null ? '' : f.num(t.sum.money, 2)]),
+    tabs.map((t) => [f.len(t.g.t * k), flat(t.g.material), `${fmtCount(t.sum.sheets)}${t.sum.scraps ? ` + ${fmtCount(t.sum.scraps)}` : ''}`, fmtCount(t.sum.least), fmtCount(t.sum.pieces), share(t.sum.used, f), m(t.sum.cut), fmtCount(t.sum.loops), t.sum.money === null ? '' : f.num(t.sum.money, 2)]),
   );
+  if (tabs.some((t) => t.sum.scraps)) write(tr('장수의 + 뒤는 쓴 남은 토막의 수입니다.'));
   for (const t of tabs) {
+    if (t.sum.unpriced) write(`${groupText(t, d, f)}: ${tr(`값이 없는 원판 ${fmtCount(t.sum.unpriced)}장은 빠짐`)}`);
     write(`${groupText(t, d, f)}: ${[...termsOf(t, d, f, tr), ...priceText(t, prices, f, tr)].join(' · ')}`);
     for (const s of missing(t, tr)) write(`   ${s}`);
   }
@@ -288,9 +292,9 @@ function pdfOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, f: Fmt)
   for (const t of tabs)
     for (const l of t.all) {
       turn();
-      const [W, H] = t.use.sheet;
+      const [W, H] = l.size;
       write([groupText(t, d, f), tr(l.nos.length > 1 ? `원판 번호 ${numbersText(l.nos)}(같은 배치 ${fmtCount(l.nos.length)}장)` : `원판 번호 ${numbersText(l.nos)}`)].join(' · '), 3);
-      write([`${tr('원판')} ${sizeText(t.use.sheet, d, f)}`, tr(`부품 ${fmtCount(l.seats.length)}개`), `${tr('쓴 몫')} ${share(l.area / W / H, f)}`, `${tr('자르는 길이')} ${m(l.cut)}`, `${tr('뚫는 수')} ${fmtCount(l.loops)}`, ...(l.rest ? [`${tr('남는 토막')} ${sizeText([l.rest[2], l.rest[3]], d, f)}`] : [])].join(' · '));
+      write([`${tr(scrap(t.use, l.of) ? '남은 토막' : '원판')} ${sizeText(l.size, d, f)}`, tr(`부품 ${fmtCount(l.seats.length)}개`), `${tr('쓴 몫')} ${share(l.area / W / H, f)}`, `${tr('자르는 길이')} ${m(l.cut)}`, `${tr('뚫는 수')} ${fmtCount(l.loops)}`, ...(l.rest ? [`${tr('남는 토막')} ${sizeText([l.rest[2], l.rest[3]], d, f)}`] : [])].join(' · '));
       // 이 쪽만 들고 가서 굽힌다
       if (l.seats.some((q) => t.g.kinds[q.part]!.flat.bends.length)) write(tr(BENDS));
       const z = Math.min(a.w / W, TALL / H);

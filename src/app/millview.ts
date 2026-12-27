@@ -19,7 +19,7 @@ import { sidesOf } from './fittable';
 import { fmtCount } from './format';
 import { HIDDEN, type MillAnswer, type MillDir, type MillWhy } from './mill';
 import { type MillRequest, shapeOfMesh } from './millask';
-import { FAULT, faultsOf, type MillGroup, type MillLimits, type MillRow, millRows, ORDER, ratioOf, spotAt, sumUp, wayAt, wayText, WHAT } from './milltable';
+import { FAULT, faultsOf, type MillGroup, type MillLimits, type MillRow, millRows, ORDER, ratioOf, sameWay, spotAt, sumUp, wayAt, wayText, WHAT } from './milltable';
 import { growList } from './panelview';
 import { cameraLooking } from './viewhelp';
 import type { Paint } from './wallbody';
@@ -143,10 +143,11 @@ function pairWas(x: MillRow, g: MillGroup, own: MillRowWas, q: MillGroup | null,
   const len = (v: number | undefined, by = 1): string => (v === undefined ? '' : f.lenNum(v * by));
   const start = (v: number | undefined): string => (v === undefined ? '' : Number.isNaN(v) ? '~' : `${f.num(v, 1)}°`);
   const flag = (ko: string, was = false, now = false): WasBit[] => (was === now ? [] : [now ? ['— → ', { ko }] : [{ ko }, ' → —']]);
+  const [was, now] = [q.dir < 0 ? undefined : own.turn(own.old.r.dirs[q.dir]!.d), x.r.dirs[g.dir]?.d];
   return [
     ...(SIZE[g.what] ? turnBit(SIZE[g.what], len(q.size, k), len(g.size)) : []), ...turnBit(DEEP[g.what], len(q.deep, k), len(g.deep)), ...turnBit(g.what === 'hole' ? '남는 살' : '바닥에 남은 살', len(q.near, k), len(g.near)),
     ...flag('관통', q.through, g.through), ...flag('평평한 바닥', q.flat, g.flat), ...flag('바닥의 귀에서 비스듬히', q.skew, g.skew), ...turnBit('시작하는 면의 기울기', start(q.slant), start(g.slant)),
-    ...turnBit('깎는 방향', q.dir < 0 ? '' : way(own.turn(own.old.r.dirs[q.dir]!.d)), g.dir < 0 ? '' : way(x.r.dirs[g.dir]!.d)),
+    ...(sameWay(g, q, now, was) ? [] : turnBit('깎는 방향', was ? way(was) : '', now ? way(now) : '')),
   ];
 }
 /** 치수 한 줄이 앞 판에서 달라진 것(605차). 견주지 않았으면 null, 그대로면 빈 것. 자리마다 짝이 다르면 그 수를 함께. way는 부품의 방향을 글로 */

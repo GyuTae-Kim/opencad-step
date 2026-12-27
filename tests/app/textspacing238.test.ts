@@ -284,6 +284,7 @@ const CELLS: Cell[] = [
   { sels: ['.panel-foot'], text: '패널 아래 띠', kind: 'scroll', scroller: ['.panel-foot', 'overflow', 'auto'], why: '최대 높이 34% 안 굴림' },
   { sels: ['.dlg'], text: '대화 상자', kind: 'scroll', scroller: ['.dlg-body', 'overflow-y', 'auto'], why: '최대 높이 안 본문 굴림' },
   { sels: ['.set-rows'], text: '부품 도면 한 벌의 부품 목록(590차)', kind: 'scroll', scroller: ['.set-rows', 'overflow-y', 'auto'], why: '화면 높이 30%까지 — 줄은 목록 안에서 굴림' },
+  { sels: ['.drill-text'], text: '지은 드릴 프로그램(608차)', kind: 'scroll', scroller: ['.drill-text', 'overflow', 'auto'], why: '화면 높이 40%까지 — 줄은 칸 안에서 굴림(Tab으로 닿음)' },
   { sels: ['.nest-parts'], text: '원판에 앉힐 부품의 목록(606차)', kind: 'scroll', scroller: ['.nest-parts', 'overflow-y', 'auto'], why: '화면 높이 26%까지 — 줄은 목록 안에서 굴림' },
   { sels: ['.full-text'], text: '「전체 값 보기」가 연 읽기 전용 글 칸(512차)', kind: 'scroll', scroller: ['.full-text', 'overflow-y', 'auto'], why: '화면 높이 40%까지 — 글은 칸 안에서 굴림(아래로 끌어 키움)' },
   { sels: ['.key-help th'], text: '키 도움말 키 칸', kind: 'scroll', scroller: ['.dlg-body', 'overflow-y', 'auto'], why: 'nowrap — 대화 상자 본문이 옆으로도 굴림' },
@@ -330,6 +331,7 @@ const CELLS: Cell[] = [
   { sels: ['.section-handle'], text: '#28 단면 손잡이', kind: 'notext', why: '그림(svg)' },
   { sels: ['.flat-pic svg'], text: '판금 전개도의 그림(588차)', kind: 'notext', why: '그림(svg — 굽힘 번호는 그림과 함께 줄고 커짐)' },
   { sels: ['.nest-pic'], text: '원판의 배치도(606차)', kind: 'notext', why: '그림(svg — 부품 번호는 그림과 함께 줄고 커짐)' },
+  { sels: ['.drill-pic svg'], text: '공구 쪽에서 본 부품의 그림(608차)', kind: 'notext', why: '그림(svg — 구멍의 번호는 그림과 함께 줄고 커짐)' },
   { sels: ['.aim-layer', '.aim-reticle'], text: '정밀 조준 십자선', kind: 'notext', why: '그림(svg)' },
   { sels: ['.viewer-host'], text: '3D 보기 캔버스', kind: 'notext', why: '안 글(측정·좌표축·PMI)은 캔버스 그림 — 1.4.12 밖' },
   { sels: ['.tree-row.match .tree-name::before', '.tree-row.match .tree-name-gen::before'], text: '거르기에 맞은 줄 점', kind: 'notext', why: '점 6px' },
@@ -426,10 +428,10 @@ const proofs = (cells: Cell[], src: Record<SrcFile, string>): string[] =>
   cells.flatMap((c) => (c.proof ?? []).filter(([f, re]) => !re.test(src[f])).map(([f, re]) => `${c.sels[0]} ${f} ${re.source}`));
 
 describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우스·320px 마우스 창·휴대폰 390 손가락)', () => {
-  it('글 간격에 닿는 선언을 둔 선택자 100(606차 앉힐 부품의 목록과 배치도 +2, 597차 움직여 보기의 밀대 +1, 590차 부품 도면의 부품 목록 +1, 588차 판금 전개도의 그림 +1, 560차 단면 성질의 부품 고르기 칸 +1, 551차 의미 PMI 두 줄 칸 +2, 512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
+  it('글 간격에 닿는 선언을 둔 선택자 102(608차 드릴 프로그램의 그림과 지은 글 +2, 606차 앉힐 부품의 목록과 배치도 +2, 597차 움직여 보기의 밀대 +1, 590차 부품 도면의 부품 목록 +1, 588차 판금 전개도의 그림 +1, 560차 단면 성질의 부품 고르기 칸 +1, 551차 의미 PMI 두 줄 칸 +2, 512차 긴 글 칸 +1, 273차 저장된 보기 이름 +1, 296차 칩·메뉴 키 글 −2, 320차 건너뛰기 단추 +1)이 모두 표에 판정과 함께 있다 — 표 밖 새 선택자(새 고정 높이 + 넘침 자름 글 칸 등)·낡은 줄 없음', () => {
     expect(audit(RULES)).toEqual({ missing: [], unused: [] });
     expect(CELLS.flatMap((c) => c.sels)).toHaveLength(KNOWN.size);
-    expect(KNOWN.size).toBe(100);
+    expect(KNOWN.size).toBe(102);
     expect(CELLS.filter((c) => !c.why || !c.text).map((c) => c.sels[0])).toEqual([]);
   });
 
@@ -471,10 +473,10 @@ describe('238차: 글 칸 표 — 스타일시트 셈(넓은 화면 1280 마우�
     expect(proofs(CELLS.filter((c) => mainKind(c) === 'over'), SRC)).toEqual([]);
   });
 
-  it('표 요약: 100선택자 — 맞음 11·다른 길 19(238차 고침 3, 273차 +1, 551차 +2)·따라 큼 12(296차 −2)·굴림 7(512차 긴 글 칸 +1, 590차 부품 목록 +1, 606차 앉힐 부품의 목록 +1)·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 25·골격 3·위 칸 11', () => {
+  it('표 요약: 102선택자 — 맞음 11·다른 길 19(238차 고침 3, 273차 +1, 551차 +2)·따라 큼 12(296차 −2)·굴림 8(608차 지은 드릴 프로그램 +1, 512차 긴 글 칸 +1, 590차 부품 목록 +1, 606차 앉힐 부품의 목록 +1)·숨긴 이름 11(320차 건너뛰기 단추 +1)·글 없음 26(608차 드릴 프로그램의 그림 +1)·골격 3·위 칸 11', () => {
     const count: Partial<Record<Kind, number>> = {};
     for (const c of CELLS) count[mainKind(c)] = (count[mainKind(c)] ?? 0) + c.sels.length;
-    expect(count).toEqual({ fits: 11, alt: 20, grows: 12, scroll: 7, label: 11, notext: 25, frame: 3, over: 11 });
+    expect(count).toEqual({ fits: 11, alt: 20, grows: 12, scroll: 8, label: 11, notext: 26, frame: 3, over: 11 });
     expect(CELLS.filter((c) => c.fixed).flatMap((c) => c.sels)).toEqual(['.recent-name', '.busy-name', '.menu-file']);
   });
 });

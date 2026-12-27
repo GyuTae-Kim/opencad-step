@@ -1433,6 +1433,10 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 607차: 접는 차례 — CSV의 각과 힘(기계가 읽는 수), 그림 좌표, 값 칸의 수
       'foldpaper.ts': 3,
       'foldview.ts': 8,
+      // 608차: 드릴 프로그램 — 기계의 글에 적는 좌표와 이송, 모형에서 읽은 각의 끝자리 다듬기, 접시 자리를 묶는 열쇠, 자세가 같은지의 열쇠, 그림 좌표(svg)와 칸의 수
+      'drill.ts': 3,
+      'drillread.ts': 2,
+      'drillview.ts': 19,
       'display.ts': 2,
       'format.ts': 2,
       // 어림 오차 반올림·accuracyText 기본 num(앱은 Fmt.num을 넘김 — propsview)

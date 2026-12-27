@@ -45,7 +45,7 @@ export function dialogSay(node: Node): boolean {
   return true;
 }
 
-export function openDialog(title: string, body: (HTMLElement | null)[], opts: { onClose?: () => void; cls?: string } = {}): DialogHandle {
+export function openDialog(title: string, body: (HTMLElement | null)[], opts: { onClose?: () => void; cls?: string; note?: string | null } = {}): DialogHandle {
   closeDialog();
   // 닫으면 연 자리(단추)로 초점을 돌려준다(그 사이 사라졌으면 그대로)
   const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -56,7 +56,8 @@ export function openDialog(title: string, body: (HTMLElement | null)[], opts: { 
   const content = h('div', { class: 'dlg-body' }, ...body.filter((x): x is HTMLElement => !!x));
   // 481차: 상자 안 보이지 않는 알림 칸(dialogSay — 모달이 열린 동안 상자 밖 알림은 읽히지 않음). 상태 막대 알림 칸(app sayEl)과 같은 꼴
   const say = h('div', { class: 'sr-only dlg-say', role: 'status' });
-  const el = h('dialog', { class: `dlg${opts.cls ? ` ${opts.cls}` : ''}`, 'aria-label': title }, head, content, say) as HTMLDialogElement;
+  // 608차: 본문을 갈아 끼워도 남는 한 줄(다 놓지 못한 조립의 수라는 말 — placed.ts)
+  const el = h('dialog', { class: `dlg${opts.cls ? ` ${opts.cls}` : ''}`, 'aria-label': title }, head, opts.note ? h('p', { class: 'dlg-note' }, opts.note) : null, content, say) as HTMLDialogElement;
   let closed = false;
   const done = () => {
     if (closed) return;

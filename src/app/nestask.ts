@@ -11,7 +11,7 @@ import type { StepDoc } from './doc';
 import { sceneMm } from './display';
 import { lay, nameOf } from './flatjob';
 import { scaleOf } from './holetable';
-import { boxOf, type Fault, faults, goBy, leastSheets, type NestAsk, type NestPart, type NestResult, type P2, placeOf, poseOf, restOf, type Seat, within } from './nest';
+import { boxOf, type Fault, faults, goBy, type NestAsk, type NestPart, type NestResult, type P2, placeOf, poseOf, restOf, scrap, type Seat, sizeAt, type Stock, within } from './nest';
 import { type Conic, curveOf, flip, onConic, type Seg } from './outline';
 import { lengthOf } from './quote';
 import { type FlatSheet, mapSeg, type SheetPlan } from './sheetflat';
@@ -211,6 +211,8 @@ export function gather(d: StepDoc, ids: ReadonlySet<string>, known: ReadonlyMap<
 /** 창에 넣은 것(길이는 mm) */
 export interface NestUse {
   sheet: P2;
+  /** 608차: 그 밖의 원판. 수가 있으면 남은 토막이다 */
+  more: Stock[];
   gap: number;
   edge: number;
   turns: NestAsk['turns'];
@@ -226,9 +228,9 @@ export interface NestPrices {
   pierce: number | null;
 }
 /** 묶음 하나의 물음. off는 끈 부품의 자리, across는 결에 직각으로 놓을 부품의 자리 */
-export function askOf(g: NestGroup, use: NestUse, off: ReadonlySet<number>, across: ReadonlySet<number>, how: 'part' | 'fine' = 'part'): NestAsk {
-  const { sheet, gap, edge, turns, flip } = use;
-  return { sheet, gap, edge, turns, flip, how: use.how, parts: g.kinds.map((k, i) => ({ ...k[how], n: off.has(i) ? 0 : k.ids.length * use.sets, ...(across.has(i) ? { across: true } : {}) })) };
+export function askOf(g: NestGroup, use: NestUse, off: ReadonlySet<number>, across: ReadonlySet<number>, how: 'part' | 'fine' = 'part', price: number | null = null): NestAsk {
+  const { sheet, more, gap, edge, turns, flip } = use;
+  return { sheet, gap, edge, turns, flip, how: use.how, ...(more.length ? { more, price } : {}), parts: g.kinds.map((k, i) => ({ ...k[how], n: off.has(i) ? 0 : k.ids.length * use.sets, ...(across.has(i) ? { across: true } : {}) })) };
 }
 export type NestRequest = { id: number; type: 'nests'; asks: NestAsk[] };
 /** best는 몇째 묶음의 지금까지 가장 나은 답 */
@@ -237,6 +239,9 @@ export type NestResponse = { id: number; type: 'progress'; at: number; part: num
 /** 원판 한 장(같은 배치가 여럿이면 그 번호들) */
 export interface Layout {
   seats: Seat[];
+  /** 원판의 크기와 그 번호(nest.ts sizeAt) */
+  size: P2;
+  of: number;
   /** 몇째 원판들인지(0부터) */
   nos: number[];
   /** 부품이 차지한 넓이 · 자르는 길이 · 뚫는 수(한 장) */
@@ -246,25 +251,33 @@ export interface Layout {
   /** 남는 가장 넓은 네모 [x, y, 가로, 세로] */
   rest: readonly [number, number, number, number] | null;
 }
-export function layouts(g: NestGroup, ask: NestAsk, sheets: readonly Seat[][]): Layout[] {
+export function layouts(g: NestGroup, ask: NestAsk, sheets: readonly Seat[][], of: readonly number[]): Layout[] {
   const out: (Layout & { key: string })[] = [];
   sheets.forEach((seats, no) => {
-    const key = seats.map((s) => `${s.part} ${s.x.toFixed(3)} ${s.y.toFixed(3)} ${s.turn} ${s.flip}`).sort((a, b) => (a < b ? -1 : 1)).join();
+    const own = of[no] ?? 0;
+    const key = `${own} ${seats.map((s) => `${s.part} ${s.x.toFixed(3)} ${s.y.toFixed(3)} ${s.turn} ${s.flip}`).sort((a, b) => (a < b ? -1 : 1)).join()}`;
     const had = out.find((x) => x.key === key);
     if (had) {
       had.nos.push(no);
       return;
     }
     const sum = (of: (k: NestKind) => number): number => seats.reduce((n, s) => n + of(g.kinds[s.part]!), 0);
-    out.push({ key, seats, nos: [no], area: sum((k) => k.area), cut: sum((k) => k.cut), loops: sum((k) => k.loops), rest: restOf(ask, seats.map((s) => [s.x, s.y, ...boxOf(ask.parts[s.part]!, s)])) });
+    const size = sizeAt(ask, own);
+    out.push({ key, seats, size, of: own, nos: [no], area: sum((k) => k.area), cut: sum((k) => k.cut), loops: sum((k) => k.loops), rest: restOf({ sheet: size, gap: ask.gap }, seats.map((s) => [s.x, s.y, ...boxOf(ask.parts[s.part]!, s)])) });
   });
   return out;
 }
 export interface NestSum {
+  /** 새 원판의 장수와, 쓴 남은 토막의 수 */
   sheets: number;
-  /** 넓이의 합으로만 본 하한 */
+  scraps: number;
+  /** 넓이의 합으로만 본 새 원판의 하한(남은 토막은 모두 꽉 채운 것으로) */
   least: number;
   pieces: number;
+  /** 온 원판의 넓이의 합 */
+  room: number;
+  /** 값을 넣지 않아 금액에서 빠진 새 원판의 장수(넣은 값이 하나도 없으면 0) */
+  unpriced: number;
   /** 온 원판의 넓이 가운데 부품의 몫 */
   used: number;
   cut: number;
@@ -274,9 +287,18 @@ export interface NestSum {
 const cents = (v: number): number => Math.round((v + Number.EPSILON * v) * 100) / 100;
 export function sumOf(ask: NestAsk, all: readonly Layout[], p: NestPrices): NestSum {
   const sum = (of: (l: Layout) => number): number => all.reduce((n, l) => n + of(l) * l.nos.length, 0);
-  const [sheets, area, cut, loops] = [sum(() => 1), sum((l) => l.area), sum((l) => l.cut), sum((l) => l.loops)];
-  const terms = [p.sheet === null ? null : cents(p.sheet * sheets), p.metre === null ? null : cents((p.metre * cut) / 1000), p.pierce === null ? null : cents(p.pierce * loops)].filter((v): v is number => v !== null);
-  return { sheets, least: leastSheets(area, ask), pieces: sum((l) => l.seats.length), used: sheets ? area / (sheets * ask.sheet[0] * ask.sheet[1]) : 0, cut, loops, money: terms.length ? cents(terms.reduce((n, v) => n + v, 0)) : null };
+  const inner = ([w, h]: P2): number => Math.max(0, w - 2 * ask.edge) * Math.max(0, h - 2 * ask.edge);
+  const worth = (l: Layout): number | null => (l.of ? ask.more![l.of - 1]!.price : p.sheet);
+  const [sheets, scraps, area, cut, loops, room] = [sum((l) => Number(!scrap(ask, l.of))), sum((l) => Number(scrap(ask, l.of))), sum((l) => l.area), sum((l) => l.cut), sum((l) => l.loops), sum((l) => l.size[0] * l.size[1])];
+  const priced = all.some((l) => worth(l) !== null);
+  const terms = [priced ? cents(sum((l) => worth(l) ?? 0)) : null, p.metre === null ? null : cents((p.metre * cut) / 1000), p.pierce === null ? null : cents(p.pierce * loops)].filter((v): v is number => v !== null);
+  const more = ask.more ?? [];
+  const biggest = Math.max(inner(ask.sheet), ...more.map((x) => (x.n === null ? inner(x.size) : 0)));
+  const old = more.reduce((n, x) => n + (x.n ?? 0) * inner(x.size), 0);
+  return {
+    sheets, scraps, least: biggest > 0 ? Math.max(0, Math.ceil((area - old) / biggest - 1e-9)) : 0, pieces: sum((l) => l.seats.length), room, used: room ? area / room : 0, cut, loops,
+    unpriced: priced ? sum((l) => Number(!scrap(ask, l.of) && worth(l) === null)) : 0, money: terms.length ? cents(terms.reduce((n, v) => n + v, 0)) : null,
+  };
 }
 /** 묶음 하나의 지금: 넣은 것과 앉힌 것 */
 export interface NestTab {
@@ -288,6 +310,8 @@ export interface NestTab {
   off: Set<number>;
   across: Set<number>;
   sheets: Seat[][];
+  /** 원판마다의 크기(nest.ts sizeAt의 번호 — sheets와 같은 차례) */
+  of: number[];
   /** 부품마다 사람이 원판에서 뺀 수와, 원판에 들어가지 않은 수 */
   out: number[];
   left: number[];
@@ -296,23 +320,24 @@ export interface NestTab {
   /** 어긋난 데(sheet는 몇째 배치인지) */
   faults: Fault[];
   /** 되돌릴 앞의 배치들 */
-  past: { sheets: Seat[][]; out: number[] }[];
+  past: { sheets: Seat[][]; of: number[]; out: number[] }[];
 }
 const measured = new WeakMap<Seat[], Fault[]>();
 /** 놓은 자리가 바뀐 뒤 셀 것을 다시 센다. 고운 꺾은선으로 처음부터 재고, 바뀌지 않은 원판은 앞의 답을 쓴다 */
 export function settle(t: NestTab, metre: NestPrices): void {
+  t.of = t.of.filter((_, i) => t.sheets[i]!.length);
   t.sheets = t.sheets.filter((l) => l.length);
   const ask = askOf(t.g, t.use, t.off, t.across);
-  t.all = layouts(t.g, ask, t.sheets);
+  t.all = layouts(t.g, ask, t.sheets, t.of);
   t.sum = sumOf(ask, t.all, { ...metre, sheet: t.price });
   const fine = askOf(t.g, t.use, t.off, t.across, 'fine');
   const got = fine.parts.map(() => 0);
   for (const l of t.sheets) for (const s of l) got[s.part]!++;
   t.faults = [
     // 같은 배치는 한 번만 잰다
-    ...t.all.flatMap(({ seats }, sheet) => {
+    ...t.all.flatMap(({ seats, size }, sheet) => {
       let had = measured.get(seats);
-      if (!had) measured.set(seats, (had = faults(fine, [seats])));
+      if (!had) measured.set(seats, (had = faults({ ...fine, sheet: size }, [seats])));
       return had.map((x) => ({ ...x, sheet }));
     }),
     ...fine.parts.flatMap((p, a): Fault[] => (got[a]! + (t.out[a] ?? 0) + (t.left[a] ?? 0) === p.n ? [] : [{ sheet: -1, why: 'count', a, d: got[a]! }])),

@@ -1,8 +1,8 @@
 /**
  * 문서를 연 뒤 띄울 알림 한 줄(58차 — 순수, DOM 없음. 뷰어 조각 viewerkit.ts에 든다 — 문서를 뷰어에 올린 뒤에만 쓴다, 앱 입구에서 옮김).
  * - 끊긴 파일: 읽은 데까지만 보이니 다시 받으라고
- * - 조립 자리 상한(해석기 MAX_PLACEMENTS — 경고 "조립 자리가 N개를 넘어…"): 앞부분만 보인다고. 예전에는 "해석기 경고 1개"로만 알려 지나치기 쉬웠다
- *   (같은 부품 25만 자리 합성 조립 — 그물 82,780개만 그린다). 수는 경고 글에서 읽는다(해석기 모듈을 이 조각에 끌어오지 않게)
+ * - 조립 자리의 한도(해석기 meta.cut): 여기서 말하지 않는다 — 문서를 보는 동안 3D 위의 띠가 모두 몇 자리 가운데 몇 자리인지와 「모두 놓기」를 보인다(608차 placed.ts.
+ *   전에는 8초 뒤 사라지는 알림이라, 그 뒤에 본 부품표 · 간섭 · 견적의 수가 모자란 것을 알 수 없었다). 그 밖의 경고가 더 있으면 그 수만
  * - 그 밖의 경고: 개수와 정보 탭
  * 61차: 코어가 장면을 받을 때 깨진 입력을 빼거나 고쳐 그린 알림(코어 0.50.0 onSceneIssues)도 경고 목록에 한 줄씩(sceneIssueLines — 종류마다 묶어서)
  */
@@ -60,10 +60,7 @@ export function sceneIssueLines(issues: readonly SceneIssue[]): string[] {
 /** 알림 글과 보이는 시간(ms), 모자란 부품 파일을 더하는 단추를 달지(parts — 556차) · 경고가 아닌 알림의 꼴(kind). 경고가 없으면 null */
 export function openNotice(warnings: readonly string[], joined?: readonly JoinedPart[]): { text: string; ms: number; parts?: true; kind?: 'info' } | null {
   if (warnings.includes(TRUNCATED_WARNING)) return { text: '파일이 중간에 끊긴 것 같습니다 — 읽은 데까지만 보입니다. 파일을 다시 받아 여십시오.', ms: 6000 };
-  for (const w of warnings) {
-    const m = /^조립 자리가 (\d+)개를 넘어/.exec(w);
-    if (m) return { text: `조립 자리가 ${fmtCount(Number(m[1]))}개를 넘어 앞부분만 보입니다 — 같은 하위 조립을 층마다 거듭 쓴 파일일 수 있습니다(패널의 "정보" 탭).`, ms: 8000 };
-  }
+  if (warnings.length && warnings.every((w) => w.startsWith('조립 자리가 '))) return null;
   // 554차: 형상이 다른 파일에 있는 부품은 수가 아니라 이름까지 — 전에는 말없이 빠졌다. 긴 목록의 나머지는 정보 탭에.
   // 555차: 부품 파일을 이어 연 조립은 모자란 부품, 그다음 읽지 못한 파일 · 쓰지 않은 파일. 알릴 것이 없으면 이었다는 것(경고가 아니다)
   const names = [OUTSIDE, UNREAD, UNUSED].map((s) => warnings.find((w) => w.startsWith(s))).find((w) => w);

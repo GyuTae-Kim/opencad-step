@@ -166,7 +166,7 @@ export function readRevision(d: StepDoc, file: File, now: () => Promise<Blob>, t
         else reject(ev);
       };
       w.onmessageerror = () => dead();
-      w.postMessage({ id, type: 'revise', old: { name: file.name, data: file }, now: { name: d.name, data }, hidden: !!d.hiddenShown } satisfies ReviseRequest);
+      w.postMessage({ id, type: 'revise', old: { name: file.name, data: file }, now: { name: d.name, data }, hidden: !!d.hiddenShown, placements: d.most } satisfies ReviseRequest);
     });
     if (!got) return null;
     const r = revisionOf(d, file.name, file.size, got);

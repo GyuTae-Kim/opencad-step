@@ -7,16 +7,18 @@
  * 주석 · 보기 · 형상 셋을 함께 본다. 보기가 원점에 놓이는 것은 같은 `place()` 길(코드 읽기 — 고치기 전 시험이 앞 단언에서 멈춰 안 봄).
  * 후: 한도에서 멈춘 조립 아래 부품의 주석 · 보기는 원점에 놓지 않고 기존 장면 한도 경고에 든다(새 원문 0), 한도에 걸린 파일은 홀로 있는
  * 입체 길을 타지 않는다. 한도 안 조립은 그대로 그 자리에 놓는다(대조).
- * 작은 합성 입력: 형상 없는 하위 조립을 층마다 8벌씩 6층(자리 약 60만 — 한도를 넘김) + 그 뒤 부품 하나(정육면체 1 · x 10에 놓음).
+ * 작은 합성 입력: 형상 없는 하위 조립을 층마다 8벌씩 쌓고 그 뒤 부품 하나(정육면체 1 · x 10에 놓음). 608차: 한도를 작게 넘겨 3층으로 본다(전에는 25만을 넘기려고 6층 — 자리 약 60만).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { describe, expect, it } from 'vitest';
-import { MAX_PLACEMENTS, type StepMeta, stepToScene } from '../../src/scene';
+import { type StepMeta, stepToScene } from '../../src/scene';
 import { cube, StepText } from '../stepText';
 
-const CAPPED = `조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`;
+/** 뿌리 1 + 쌓은 것 1 + 8 + 64 + 512 + 끝의 부품 1 */
+const CAPPED = expect.stringMatching(/^조립 자리가 많아 587개 가운데 앞의 \d+개만 놓았다\(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음\)$/) as unknown as string;
+const LIMIT = 500;
 const NOTHING = '그릴 형상을 찾지 못했다(B-rep·삼각형 형식 없음)';
 const FAN = 8;
 const meta = (s: Scene3d): StepMeta => s.meta as unknown as StepMeta;
@@ -67,8 +69,8 @@ const CAP_CASES: CapCase[] = [
   { what: '대조 — 한도 안(2층): 맨 뒤 부품 · 주석 · 보기는 그 자리(x 10~11)에, 경고 0', layers: 2, sibling: true, meshes: 2, pmiX: [10, 11], viewMinX: 9, warnings: [] },
   { what: '대조 — 형상이 맨 뒤 부품뿐 · 한도 안(2층): 그 자리에 그린다', layers: 2, sibling: false, meshes: 1, pmiX: [10, 11], viewMinX: 9, warnings: [] },
   {
-    what: '형상이 맨 뒤 부품뿐 · 한도를 넘음(6층): 그 입체 · 주석 · 보기를 원점에 놓지 않고 장면 한도 경고에 든다',
-    layers: 6,
+    what: '형상이 맨 뒤 부품뿐 · 한도를 넘음(3층): 그 입체 · 주석 · 보기를 원점에 놓지 않고 장면 한도 경고에 든다',
+    layers: 3,
     sibling: false,
     meshes: 0,
     pmiX: null,
@@ -79,7 +81,7 @@ const CAP_CASES: CapCase[] = [
 
 describe('장면 한도로 놓지 못한 부품의 PMI · 저장된 보기 · 형상은 원점에 놓지 않는다(430차)', () => {
   it.each(CAP_CASES)('$what', (c) => {
-    const s = stepToScene(capAsm(c.layers, c.sibling), { faceTable: false, props: false });
+    const s = stepToScene(capAsm(c.layers, c.sibling), { faceTable: false, props: false, placements: LIMIT });
     expect(s.meshes).toHaveLength(c.meshes);
     const pres = meta(s).pmi?.presentations ?? [];
     if (c.pmiX) {

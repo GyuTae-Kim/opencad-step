@@ -1095,7 +1095,10 @@ describe('511차 실제 앱: 같은 일을 하는 길은 같은 결과', () => {
         // 변환 쪽: 변환기(MeshMaker — 해석 워커 'mesh')가 결과 줄 몫으로 넘기는 알림
         const out = await maker.make(fileOf(name, bytes), bytes.slice().buffer, { format: 'stl', quality: 'normal' }, () => {});
         counts.push(`${name} 삼각형 ${out.triangles} 경고 ${shown.length}`);
-        if (JSON.stringify(out.notes ?? []) !== JSON.stringify(shown)) diff.push(`${name}: 앱 ${JSON.stringify(shown)} · 변환 ${JSON.stringify(out.notes ?? [])}`);
+        // 608차: 앱은 낮은 한도(client.ts placeLimit)에서 먼저 멈추고 변환은 해석기의 한도까지 놓는다 — 놓은 수만 다르고 말과 모두 몇 자리인지는 같다
+        const said = (l: readonly string[]): string => JSON.stringify(l).replace(/(가운데 앞의 )\d+(개만)/g, '$1N$2');
+        if (said(out.notes ?? []) !== said(shown)) diff.push(`${name}: 앱 ${JSON.stringify(shown)} · 변환 ${JSON.stringify(out.notes ?? [])}`);
+        if (name === 'asm.stp') expect([shown, out.notes].map((l) => /가운데 앞의 (\d+)개만/.exec(String(l))?.[1])).toEqual(['50000', '125000']);
       }
     } finally {
       maker.release();

@@ -29,7 +29,7 @@ import type { GlyphSource } from './strokefont';
 import { atPlace, joinProps, readProductProps, type StepProductProps } from './props';
 import { readSavedViews } from './savedviews';
 import { type ContextColor, overColor, readStyles, type SideStyle } from './styles';
-import { drawable, readStructure } from './structure';
+import { cutAt, drawable, type PlacementCut, readStructure, seatsOf } from './structure';
 import { type ContextUnits, contextUnits, DEFAULT_UNITS, oldSceneUnitOf, sceneUnitMm, sceneUnitOf } from './units';
 import { likeFaces } from './quadric';
 import { isWireItemType, type WireGeom, WireSampler } from './wire';
@@ -47,7 +47,8 @@ export { MassPropsJob, type PropsResult } from './propsjob';
  * 장면에 놓는 자리(제품 나무 마디·따라간 표현·그물 자리·선 형상 자리) 상한. 같은 하위 조립(또는 사상 항목)을 층마다 두 번씩 쓰면 자리가 층 수의
  * 거듭제곱이 된다(깊이 상한 32면 40억) — 57차 퍼징의 합성 조립은 깊이 20(자리 약 200만)에서 해석기만 2.5 GB를 넘었다.
  * 25만 자리(부품 하나에 셋쯤 — 부품 자리 8만 개쯤)는 해석기에서 수백 MB·1~2초이고, 로컬 실제 표본 1,765쌍에서 그물 자리가 가장 많은 파일도 31개다.
- * 넘으면 더 놓지 않고 경고를 남긴다
+ * 넘으면 더 놓지 않고 경고와, 모두 몇 자리 가운데 몇 자리인지를 남긴다(meta.cut). 608차: 앱은 처음에 10만(메모리가 적은 기기는 5만 — app/placed.ts)에서 멈추고
+ * 「모두 놓기」가 여기까지 놓는다. 실제 GPU에서 25만 자리의 화면은 2.6 GB였다(README 58차)
  */
 export const MAX_PLACEMENTS = 250_000;
 
@@ -74,6 +75,8 @@ export interface StepOptions {
    * (앱이 다시 해석해도 고르기 · 숨기기 · 격리를 잇는다). 숨긴 주석(표현 PMI)은 그대로 그리지 않는다
    */
   hidden?: boolean;
+  /** 608차: 조립 자리의 한도(MAX_PLACEMENTS까지, 기본 MAX_PLACEMENTS). 앱은 처음에 낮은 한도로 열고, 거기서 멈췄으면 「모두 놓기」로 다시 해석한다. 넘으면 meta.cut */
+  placements?: number;
   /** 표현 PMI(주석 선)를 scene.lines로 그리고 의미 PMI를 meta.pmi에 모을지. 기본 true */
   pmi?: boolean;
   /** 568차: 의미 PMI 줄마다 값의 몫(StepPmiSemantic.split)도 낼지 — 두 파일 견주기만. 기본 false */
@@ -184,6 +187,8 @@ export interface StepMeta {
   header: StepFile['header'];
   /** 제품 나무(뿌리들) */
   products: StepProductNode[];
+  /** 608차: 조립 자리의 한도에서 멈췄으면 놓은 수와 모두의 수(more면 그보다 많다: 셀 수 없거나 너무 많음) */
+  cut?: PlacementCut;
   /** 제품별 인스턴스 수 */
   productCounts: { name: string; productId: string; instances: number }[];
   entityCount: number;
@@ -718,14 +723,17 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
   let meshSeq = 0;
   /** 551차: 파일이 숨겼지만 그린 그물 · 선 · 점 묶음 수(StepOptions.hidden — id도 이것으로 센다) */
   let hiddenSeq = 0;
-  /** 장면에 놓은 자리(제품 나무 마디·그물·선 형상) 수 — MAX_PLACEMENTS를 넘으면 더 따라가지 않는다 */
+  /** 장면에 놓은 자리(제품 나무 마디·그물·선 형상) 수 — 한도(StepOptions.placements)를 넘으면 더 따라가지 않는다 */
   let placed = 0;
   let capped = false;
+  const most = Math.min(opts.placements ?? MAX_PLACEMENTS, MAX_PLACEMENTS);
+  /** 608차: 그 가운데 화면에 세어 보이는 조립 자리: 제품 나무의 마디와, 제품 없이 사상 항목으로 놓은 표현(seatsOf와 같게 센다) */
+  let seats = 0;
   /** 조립 깊이 상한(32단)에서 멈춘 자리 수와 그 제품 정의(429차 — 전에는 말없이 빠지고 그 부품의 PMI는 원점에 그려졌다) */
   let deepCut = 0;
   const deepPd = new Set<number>();
   const full = (): boolean => {
-    if (placed < MAX_PLACEMENTS) return false;
+    if (placed < most) return false;
     capped = true;
     return true;
   };
@@ -1004,6 +1012,7 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
           // 441차: 원천 표현에 같은 좌표로 이은 표현(SRR — 형상을 이은 표현에 둔 꼴)도 같은 행렬로 놓는다(제품 쪽 repsOfPd 꼴 — 다른 제품의 표현은 넘지 않음).
           // 전에는 원천 표현 하나만 보아 사상 자리마다 형상이 빠졌다. 원천이 지금 길에 있으면(자기·조상을 비추는 고리) 옛 동작대로 통째로 끊는다
           const M = mul(matrix, T);
+          seats++;
           for (const lr of linkedReps([mappedRep], owner)) visitRep(lr, M, node, pd, depth + 1, col);
         }
         under -= off;
@@ -1028,6 +1037,7 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
   const productProps = guard(new Map<number, StepProductProps>(), () => joinProps(f, readProductProps(f)));
   const makeNode = (pd: number, instanceName?: string, nauo = 0): StepProductNode => {
     placed++;
+    seats++;
     const pn = productName(pd);
     productCount.set(pd, (productCount.get(pd) ?? 0) + 1);
     const n: StepProductNode = { name: pn.name, productId: pn.id, def: pd, meshIds: [], children: [] };
@@ -1522,7 +1532,9 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
   if (skippedSurf) warnings.push(`선 형상 묶음 안의 곡면 ${skippedSurf}개는 그리지 않았다(경계가 없는 곡면)`);
   if (pmiText) warnings.push(`PMI 글자(ANNOTATION_TEXT 등) ${pmiText}개는 그리지 못했다(글이 비었거나 배치가 없음)`);
   if (outsideParts.size) warnings.push(outsideWarning([...outsideParts.values()]));
-  if (capped) warnings.push(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`);
+  // 608차: 모두 몇 개 가운데 몇 개인지 — 전에는 한도만 적어, 얼마나 빠졌는지 알 수 없었다
+  const cut = capped ? cutAt(seats, guard(null, () => seatsOf(f, roots, (id) => rep(id)?.items, { children, repsOfPd, linkedReps, repOwner }))) : undefined;
+  if (cut) warnings.push(cut.more ? `조립 자리가 많아 ${cut.total}개가 넘는 가운데 앞의 ${cut.placed}개만 놓았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)` : `조립 자리가 많아 ${cut.total}개 가운데 앞의 ${cut.placed}개만 놓았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`);
   // 429차: 조립 깊이 상한(32단)에서 멈춘 자리(제품·사상 항목)와 그 아래 부품의 PMI·저장된 보기 — 전에는 말없이 빠지고 PMI는 원점에 그려졌다
   if (deepCut) warnings.push(`조립 깊이가 32단을 넘는 자리 ${deepCut}곳은 놓지 않았다(형상·PMI)`);
   // 402차: 읽지 못한 점이 있어 그리지 않은 선 형상·PMI의 다각 고리
@@ -1577,6 +1589,7 @@ export function stepToSceneDeferred(bytes: Uint8Array | StepFile, opts: StepOpti
     schema: f.header.schemas,
     header: f.header,
     products,
+    ...(cut ? { cut } : {}),
     productCounts,
     entityCount: f.count,
     ...(f.joined ? { joined: f.joined.files } : {}),

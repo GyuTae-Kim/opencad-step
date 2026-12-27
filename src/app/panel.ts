@@ -30,6 +30,7 @@ export type TreeKit = Partial<
     Pick<typeof import('./infoview'), 'infoView'> &
     Pick<typeof import('./panelview'), 'layersView' | 'interferenceView' | 'footView'> &
     Pick<typeof import('./holesview'), 'holesView'> &
+    Pick<typeof import('./placed'), 'placedLine'> &
     Pick<typeof import('./toolviews'), 'toolViews'>
 >;
 
@@ -66,6 +67,8 @@ export interface PanelHost {
   showAll(): void;
   /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그려 보이기 · 다시 숨기기(같은 파일을 다시 해석한다) */
   showFileHidden(on: boolean): unknown;
+  /** 608차: 낮은 한도에서 멈춘 조립 자리를 모두 놓기(같은 파일을 다시 해석한다) */
+  placeAll(): unknown;
   /** 556차: 연 조립에 모자란 부품 파일을 골라 잇기 */
   pickParts(): unknown;
   isVisible(id: string): boolean;
@@ -333,6 +336,9 @@ export class Panel {
     else if (d.panelTab === 'cmp') d.compare?.render(this.body);
     else if (d.panelTab === 'steps') d.stepList?.render(this.body);
     else this.renderInfo(d);
+    // 608차: 다 놓지 못한 조립이면 이 탭의 수가 모자란다
+    const less = this.kit?.placedLine?.(d, d.panelTab, () => this.host.placeAll());
+    if (less) this.body.prepend(less);
     this.body.scrollTop = scroll;
     // 가상 목록은 자리가 정해진 뒤 보이는 줄을 만든다
     this.tree?.list.update();

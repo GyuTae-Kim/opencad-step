@@ -125,6 +125,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/keysnap.ts': [{ live: 1 }, 'L8 가상 커서 알림(셈 밖 — 코어 알림 글)'],
   'src/app/flatview.ts': [{ role: 3 }, 'L16 판금 전개도의 대화 상자(588차): 찾는 중(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
   'src/app/nestview.ts': [{ role: 4 }, 'L33 원판에 앉히기의 대화 상자(606차): 찾는 중과 앉히는 중(role=status — 사용자가 연 뒤 · 누른 뒤), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
+  'src/app/drillview.ts': [{ role: 4 }, 'L35 드릴 프로그램의 대화 상자(608차): 찾는 중과 지은 답의 한 줄(role=status — 사용자가 연 뒤 · 값을 바꾼 뒤), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
   'src/app/foldview.ts': [{ role: 4 }, 'L34 접는 차례의 대화 상자(607차): 찾는 중과 찾은 답의 한 줄(role=status — 사용자가 연 뒤 · 값을 바꾼 뒤), 찾지 못한 까닭과 받지 않은 수의 까닭 글(role=alert — 오류일 때만)'],
   'src/app/bendview.ts': [{ role: 1 }, 'L26 벤딩 표(602차): 받지 않은 늘어남 · 스프링백 · 척이 무는 길이의 까닭(role=alert — 오류일 때만). 찾은 수는 say로'],
   'src/app/millwas.ts': [{ role: 2 }, 'L31 깎기 표의 앞 판(605차): 재는 중(role=status — 사용자가 고른 뒤), 재지 못한 까닭(role=alert — 오류일 때만)'],
@@ -148,6 +149,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/compareview.ts': [{ role: 3 }, 'L13 앞 판과 견주기의 상태 줄(role=status — 단계와 결과, 끝난 때의 실패만 alert)과 차이를 오갈 때의 차례 「3 / 12」(role=status, 566차), 차이 보고서를 만드는 중(role=status — 나아간 수는 숨김, 570차)'],
   'src/app/cutlist.ts': [{ role: 1 }, 'L14 꺾는 자리를 받지 않은 까닭 글(role=alert — 받지 않는 수를 낼 때만 글을 넣는 오류 칸, 상자 안이라 알림 칸 대신, 575차)'],
   'src/app/stepview.ts': [{ role: 2 }, 'L15 조립 차례의 상태 줄(role=status — 셈하는 중. 나아간 수는 숨김)과 셈하지 못한 까닭(role=alert — 갈아 끼울 때만, 587차)'],
+  'src/app/placed.ts': [{ role: 1 }, 'L36 조립 자리를 다 놓지 못한 문서의 띠(608차): 모두 몇 자리 가운데 몇 자리인지(role=status — 문서를 연 뒤 한 번)'],
   'src/app/panelview.ts': [{ role: 1 }, 'L9 간섭 검사 오류 줄(role=alert — 갈아 끼울 때만)'],
   // 481차: 모달 상자가 열린 동안 상자 밖 알림은 읽히지 않아(inert) 알림 글 사본을 넣는 상자 안 칸(dialogSay — 상태 막대 sayEl 꼴, README 개발 481차 문단)
   'src/app/dialog.ts': [{ role: 1 }, 'L11 대화 상자 안 알림 칸(role=status — 상자가 열린 동안의 알림 사본)'],
@@ -201,6 +203,8 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/compareview.ts', true],
         ['src/app/cutlist.ts', true],
         ['src/app/drawset.ts', true],
+        ['src/app/drillview.ts', false],
+        ['src/app/drillview.ts', true],
         ['src/app/fastview.ts', true],
         ['src/app/findgroup.ts', true],
         ['src/app/fitsview.ts', true],
@@ -267,7 +271,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ),
     }).toEqual({
       // 481차: 대화 상자 안 알림 칸(dialog.ts dialogSay)도 같은 글을 다시 알릴 때 읽게 한 그림 뒤에
-      calls: { [APP]: 3, [DOM]: 1, [PANEL]: 1, 'src/app/dialog.ts': 1 },
+      calls: { [APP]: 3, [DOM]: 1, [PANEL]: 1, 'src/app/dialog.ts': 1, 'src/app/placed.ts': 1 },
       define: true,
       hover: [true, true],
       barShown: [true, true],

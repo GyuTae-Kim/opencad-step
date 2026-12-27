@@ -93,7 +93,7 @@ const ROWS: Row[] = [
     // 582차: 조립한 방향으로 떼는 셈의 검사 워커 파일을 받지 못함 하나 더(10 → 11 — 다시 시도는 그 셈을 처음부터)
     // 587차: 조립 차례의 목록 조각을 받지 못함 하나 더(11 → 12 — 다시 시도는 그 목록 열기를 처음부터)
     // 588차: 판금 전개도 조각을 받지 못함(projectmenu.ts). 589차: 고른 부품의 STEP 저장 조각도. 590차: 부품 도면 조각도. 592차: 가공 견적 조각도. 606차: 원판에 앉히는 조각도. 607차: 접는 차례 조각도
-    sites: { [`${APP} fail`]: 12, [`${MAIN} fail`]: 1, 'src/app/projectmenu.ts fail': 6 },
+    sites: { [`${APP} fail`]: 12, [`${MAIN} fail`]: 1, 'src/app/projectmenu.ts fail': 7 },
     proof: [
       // 310차: 연결이 끊긴 때 「연결되면 다시」 조각(n)을 같은 알림 글 뒤에(offline310) — 자리·시간·동작 그대로
       // 448차: 끝 인자 key(「다시 시도」 기억 열쇠 — 언어 사전은 언어 코드, langretry448)
@@ -431,7 +431,8 @@ const ROWS: Row[] = [
     // 498차: 60 MB가 넘어 최근 문서에 남기지 않는 파일 알림 하나 더(15 → 16 — recentfields498)
     // 551차: 숨긴 형상도 보이기 · 다시 숨기기의 끝 하나 더(16 → 17)
     // 582차: 조립한 방향으로 떼는 셈의 알림 하나 더(분해 도구 3 → 4, 6초 — 뺄 것이 없음 · 셈하지 못함은 분해 막대의 단계 글 자리에 남는다)
-    sites: { [`${APP} toast`]: 17, [`${EXPT} host.toast`]: 4, [`${GPU} toast`]: 1 },
+    // 608차: 「남은 조립 자리도 놓았습니다」(모두 놓기의 끝 — 다 놓지 못한 것은 거둘 때까지 남는 띠) 하나 더(17 → 18)
+    sites: { [`${APP} toast`]: 18, [`${EXPT} host.toast`]: 4, [`${GPU} toast`]: 1 },
     proof: [
       [APP, /toast\(msg: string \| string\[\], kind: 'info' \| 'warn' \| 'error' = 'info', ms = 3500,/],
       [GPU, /toast\(CONTEXT_RESTORED_MESSAGE, 'info', 3500\);/],
@@ -454,7 +455,7 @@ const ROWS: Row[] = [
     sites: { [`${APP} toast`]: 6 },
     proof: [
       [APP, /this\.toast\('단면이 지나는 보이는 부품이 없습니다\. 단면 위치나 보이는 부품을 바꾼 뒤 다시 누르십시오\.', 'warn', 6000\);/],
-      [APP, /if \(!text\) this\.toast\(notes, 'warn', 6000\);\s*else if \(await this\.saveText\([^\n]*\) this\.toast\(notes, 'info', notes\.length > 1 \? 9000 : 5000\);/],
+      [APP, /if \(!text\) this\.toast\(notes, 'warn', 6000\);\s*else if \(await this\.saveText\([^\n]*\) this\.toast\(cut \? \[\.\.\.notes, cut\] : notes, cut \? 'warn' : 'info', notes\.length > 1 \|\| cut \? 9000 : 5000\);/],
       [APP, /this\.measured\(d, '부피를 구하는 중입니다 — 끝나면 부품표를 저장합니다\.'\);/],
       [APP, /const close = this\.toast\(why, 'info', 9000\);/],
       [APP, /, \.\.\.notes\], cut \? 'warn' : 'info', notes\.length \? 9000 : 3500\);/],

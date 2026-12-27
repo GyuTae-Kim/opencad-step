@@ -16,6 +16,7 @@ import { fmtCount } from './format';
 import { isolateText } from './ftext';
 import { growList } from './panelview';
 import { massText } from './physics';
+import { partialNote } from './placed';
 import { errorText, failReason } from './protocol';
 import { endWords, formText, grown, holeWords, LACK, priced, type Prices, type QuoteRow, quoteRows, remarksOf, sizeText, stockAsk, sumsOf, type Term, TERMS } from './quote';
 import { foldNote, LEGEND, NONE, type Past, PAST, pastBits, PRICE, quoteCsvFile, type Quoted, quotePdf, sumWords, turnBits } from './quotepaper';
@@ -94,7 +95,7 @@ export async function openQuote(host: QuoteHost, d: StepDoc): Promise<void> {
   };
   let stop: (() => void) | null = null;
   let back = false;
-  const dlg = openDialog('가공 견적 표', [], { cls: 'flat quote', onClose: () => (stop?.(), field.stop()) });
+  const dlg = openDialog('가공 견적 표', [], { cls: 'flat quote', note: partialNote(d), onClose: () => (stop?.(), field.stop()) });
   const field = reviseField(host, d, '앞 판의 STEP 파일을 고르면 소재와 가공의 수, 금액이 얼마나 늘고 줄었는지 함께 적습니다.', () => find());
   const box = dlg.el.querySelector('.dlg-body')!;
   const show = (): void => {

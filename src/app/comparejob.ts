@@ -25,6 +25,8 @@ export interface CompareRequest {
   now: CompareFile;
   /** 지금 문서가 파일이 숨긴 형상도 보이는 중인지(그물 id가 화면의 문서와 같아야 한다) */
   hidden: boolean;
+  /** 608차: 지금 문서를 연 조립 자리의 한도(StepDoc.most) */
+  placements?: number;
 }
 
 /** 567차: 견준 뒤 모양이 바뀐 줄 하나의 달라진 면을 묻는다(id는 그 견주기의 번호) */
@@ -119,7 +121,7 @@ export async function readBoth(req: Omit<CompareRequest, 'id'>, onStep: (fractio
       let surfs: FaceSurfaceSet | null = null;
       const file = req[side];
       onStep(from, stage);
-      const result = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, pmiSplit: true }, (j) => (job = j), (s) => (surfs = s));
+      const result = await parseStepFile(file.name, await file.data.arrayBuffer(), (f) => onStep(from + 0.35 * f, stage), { hidden: req.hidden, placements: req.placements, pmiSplit: true }, (j) => (job = j), (s) => (surfs = s));
       const { scene } = result;
       if (!sceneHasGeometry(scene)) throw new ReadFailed(side, '그릴 형상(B-rep·삼각형)을 찾지 못했습니다.', emptyReason(scene));
       cut.push(!!scene.warnings?.some((w) => w === TRUNCATED_WARNING || w.startsWith(OUTSIDE) || w.startsWith(UNREAD) || /^조립 (자리가|깊이가) /.test(w)));

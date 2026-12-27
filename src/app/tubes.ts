@@ -696,13 +696,13 @@ export function readTube(s: SheetShape): TubeResult {
   }
   lines.sort((p, q) => q.l - p.l);
   /** 방향마다의 모서리(긴 것부터). 가장 긴 것이 곧은 데가 아니라 뒤 끝의 단면의 변이기도 하니(직각으로 굽은 짧은 관) 방향마다 여럿을 번갈아 본다 */
-  const ways: { d: V3; list: { a: V3; b: V3 }[] }[] = [];
+  const ways: { d: V3; list: { a: V3; b: V3 }[]; tried: { c: V3; wide: number }[] }[] = [];
   for (const { a, b, l } of planes.length > 3 ? lines : []) {
     if (!(l > 8 * near)) break;
     const d = unit(sub(b, a));
     const had = ways.find((x) => len(cross(x.d, d)) < SAME);
     if (had && had.list.length < 8) had.list.push({ a, b });
-    else if (!had && ways.length < 6) ways.push({ d, list: [{ a, b }] });
+    else if (!had && ways.length < 6) ways.push({ d, list: [{ a, b }], tried: [] });
   }
   const walls = faces.filter((f) => kinds[f] === 'plane' || kinds[f] === 'cylinder');
   /** 잘라 볼 수(하나가 삼각형 수만큼의 일이다) */
@@ -714,14 +714,17 @@ export function readTube(s: SheetShape): TubeResult {
         if (!line || left-- <= 0) continue;
         const got = squareAt(go(line.a, sub(line.b, line.a), k), way.d);
         if (!got) continue;
+        // 이미 따라가 본 단면이면 답도 같다
+        const [c, wide] = [got.from.c, got.shape.reach];
+        if (way.tried.some((x) => Math.abs(x.wide - wide) < TWO * near && len(cross(sub(c, x.c), way.d)) < TWO * near)) continue;
         const res = follow(got.from, got.shape, null, walls, got.wall);
         // 처음부터 끝까지 얇은 네모인 것은 판이다
         if (got.plate && (!('why' in res) || res.why === 'bar')) return { why: 'plate' };
         if ('why' in res && (res.why === 'bar' || res.why === 'ring')) return res;
         if (!('why' in res)) return { ...res, section: { ...(res.section as Extract<TubeSection, { kind: 'box' }>), corner: got.corner } };
         keep(res.why);
-        // 단면이 네모인 자리를 찾아 따라갔는데 아니면 이 방향은 그만 본다
-        ways.splice(ways.indexOf(way), 1);
+        // 단면이 네모인 자리를 셋까지 따라갔는데 아니면 이 방향은 그만 본다. 하나로 그만두면, 끝면의 변이 첫 곧은 데보다 긴 짧은 각봉에서 끝면 쪽만 보고 만다(608차)
+        if (way.tried.push({ c, wide }) > 2) ways.splice(ways.indexOf(way), 1);
       }
 
   /** 점 m을 지나고 d에 수직인 평면으로 자른 것 가운데 m이 든 조각이 네모(모를 둥글린 것도)면 그 단면 */
