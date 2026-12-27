@@ -113,4 +113,27 @@ describe('604차 깎기 표의 셈', () => {
     expect(text(false).map((x) => x.replace(/ · 남는 살 [\d.]+ → [\d.]+/g, ''))).toEqual(want);
     expect(text(true)).toEqual(text(false));
   });
+
+  it('관통 구멍은 어느 쪽에서 뚫어도 같아, 뒤집어 다시 그린 앞 판에서도 지름이 달라진 구멍으로 잇는다(608차)', () => {
+    const f = new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR');
+    const hole = (x: number, y: number, d: number, deep?: number): Cut => ({ loop: round(x, y, d / 2), ...(deep ? { deep } : {}) });
+    const seen = (turned: boolean, ...cuts: Cut[]) => {
+      const w = new Moved();
+      if (turned) [w.m, w.o] = [[[0, 0, -1], [0, 1, 0], [1, 0, 0]], [-147, 50, 170]];
+      const r = millOne((v) => milled(v, boxed(0, 0, 240, 160), 30, cuts), w);
+      return { no: 1, sides: [], ids: [], r, groups: groupsOf(r.items, 2e-3) };
+    };
+    const mids: [[number, number, number], [number, number, number]] = [[0, 0, 15], [-162, 50, 170]];
+    const say = (now: ReturnType<typeof seen>, old: ReturnType<typeof seen>): string[] => {
+      const got = rowTurn(now, old, { k: 1, near: 5e-3, far: 72, mids });
+      const st = { was: { name: '', k: 1, of: new Map([[now, got]]), gone: [] } };
+      const bits = (l: ReturnType<typeof groupWas>): string => l!.map((bit) => bit.map((q) => (typeof q === 'string' ? q : q.ko)).join('')).join(' · ').replace(/ · 남는 살 [\d.]+ → [\d.]+/g, '');
+      return [...now.groups.filter((g) => g.what === 'hole').map((g) => `${g.size.toFixed(1)}: ${bits(groupWas(now, g, st, f, String))}`).sort(), `없어진 것 ${got.gone.length}`];
+    };
+    const old = seen(true, hole(0, -40, 6.6), hole(0, 40, 6.6), hole(80, -40, 19.9), hole(80, 40, 14.8));
+    // 앞에서는 19.9를 16.5와, 14.8을 21.6과 이었다
+    expect(say(seen(false, hole(0, -40, 6.6), hole(0, 40, 6.6), hole(80, -40, 21.6), hole(80, 40, 16.5), hole(-80, 40, 4.2), hole(-80, -40, 8, 12)), old)).toEqual([
+      '16.5: 지름 14.8 → 16.5', '21.6: 지름 19.9 → 21.6', '4.2: 새 치수', '6.6: ', '8.0: 새 치수', '없어진 것 0',
+    ]);
+  });
 });

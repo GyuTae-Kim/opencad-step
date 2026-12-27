@@ -17,6 +17,7 @@ import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import { massText } from './physics';
+import { paperName } from './placed';
 import { PLAIN, THIN } from './projectpdf';
 import { type BodyStock, endWords, formText, grown, holeText, LACK, type Priced, type Prices, type QuoteRow, remarksOf, sizeText, sumsOf, type Term, TERMS, TURN, turnsFor, turnsIn, turnText } from './quote';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
@@ -184,7 +185,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
   const tr = (ko: string): string => translate(ko, lang);
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: '', mass: '' };
   const paper = PAPERS.find((x) => x.key === 'A4')!;
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const head = { file, date: sheetAsk({ paper: '', scale: 0 }, d.name).date, unit: f.unit };
   const a = areaOf(paper);
   const pages: Page[] = [];

@@ -508,6 +508,8 @@ const NAME_SITES: Record<string, number> = {
   'panel.ts': 5,
   // 레이어 보이기 상자, 317차 레이어 표 이름(labelledby → 지금 탭 단추)
   'panelview.ts': 2,
+  // 608차: 조립 자리의 띠를 거두는 ✕(보이는 글 없음 — 격리 띠 곁의 같은 단추들과 같은 이름)
+  'placed.ts': 1,
   // PMI 표(labelledby)·줄 보이기 상자, 313차 이름 없는 의미 PMI 이름 단추(labelledby → 종류·값 칸 — 이름 있는 줄은 달지 않음)
   'pmiview.ts': 3,
   // 밀도 칸

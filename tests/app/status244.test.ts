@@ -148,6 +148,14 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'L5b',
+    what: '조립 자리를 다 놓지 못한 문서의 띠(608차, role=status) — 문서를 보인 뒤 새로 만들어 넣고, 한 번 그린 뒤의 글로 알린다(hearLate)',
+    kind: '결과',
+    heard: 'status',
+    sites: { ['src/app/placed.ts role']: 1 },
+    proof: [['src/app/placed.ts', /hearLate\(\[line\]\);\s*say\.append\(line\);/]],
+  },
+  {
     id: 'L6',
     what: '패널 아래 띠(aria-live — 측정·여러 개 띠가 보이는 동안 off, 53·147차) — 고른 것·점·법선·치수·측정 결과. 244차: 만든 글이 그대로면 바꾸지 않음',
     kind: '결과',
@@ -756,7 +764,7 @@ describe('244차: 상태 글을 쓰는 자리 감사 표(WCAG 4.1.3)', () => {
     const by = (h: Heard): string[] => ROWS.filter((r) => r.heard === h).map((r) => r.id);
     expect([by('toast'), by('status'), by('alert'), by('live'), by('same'), by('none')]).toEqual([
       ['L1'],
-      ['L2', 'L3', 'L5', 'L11', 'N1', 'S1', 'S5'],
+      ['L2', 'L3', 'L5', 'L5b', 'L11', 'N1', 'S1', 'S5'],
       ['L8', 'L10', 'N20', 'S2'],
       ['L4', 'L6', 'L7'],
       ['L9', 'N2', 'N8', 'S3', 'N16'],

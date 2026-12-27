@@ -74,11 +74,12 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   // 555차: 함께 고른 파일에서 조립 찾기 · 묶기 — 같은 해석 워커라 L1과 같은 길(ParseClient.cancel — 워커 끝냄)로 멈춘다. 556차 부품 파일 더하기는 따로 띄운 워커 — 같은 신호로 끝낸다
   ['L18', '함께 고른 파일 잇기(해석 워커 bundle)', 'L1과 같음', '멈춤', [[APP, 'const got = await client.bundle(own ? [...own, ...many] : many, show, !!to);'], [WORKER, 'await bundleStep(req.files,'], [APP, "if (to) ac.signal.addEventListener('abort', () => client.dispose());"]]],
   ['L3', '주소 받기', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'const res = await fetch(target.url, { signal, ...openUrlInit(target) }).catch(net);']]],
-  ['L4', '로컬 파일 읽기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "const read = () => file.arrayBuffer();"], [APP, "const ok = await this.load(file.name, read, 'local', attempt, onto, again, !!onto && this.source?.hidden);"], [APP, 'if (seq !== this.loadSeq) return false;\n      reading = false;']]],
+  ['L4', '로컬 파일 읽기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "const read = () => file.arrayBuffer();"], [APP, "const ok = await this.load(file.name, read, 'local', attempt, onto, again, !!onto && this.source?.hidden, !!onto && this.source?.all);"], [APP, 'if (seq !== this.loadSeq) return false;\n      reading = false;']]],
   ['L5', '예제 받기', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "await import('./sample').catch((e: unknown) => {"]]],
   ['L6', '최근 문서 읽기', '다른 열기(차례)', '결과만 버림', [[APP, 'const got = await this.recent.read(r.id);']]],
   ['L7', '화면에 올리기(첫 문서 — 뷰어 조각)', '단추·Esc·뒤로·다른 열기', '결과만 버림', [[APP, "ac.signal.addEventListener('abort', () => left && !done && this.client.dispose());"]]],
-  ['L8', '다시 읽기(곡면 품질)', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden);'], [APP, "this.keepDocQuality();\n    this.toast('열기를 취소했습니다.');"]]],
+  ['L8', '다시 읽기(곡면 품질)', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'return this.load(src.name, src.read, src.input, { success() {}, error() {} }, d, undefined, src.hidden, src.all);'], [APP, "this.keepDocQuality();\n    this.toast('열기를 취소했습니다.');"]]],
+  ['L8b', '다시 읽기(조립 자리 모두 놓기 — 608차)', '단추·Esc·뒤로·다른 열기', '멈춤', [[APP, 'd, undefined, src.hidden, true);']]],
   ['L9', '질량 속성 적분(해석 워커)', '다른 열기·워커 멈춤', '멈춤', [[WORKER, 'while (props === entry) {'], [CLIENT, 'this.stopProps();\n    this.lastDone = 0;']]],
   ['L10', '간섭 검사(검사 워커)', '「멈추기」·새 문서', '멈춤', [[APP, 'clearInterference(): void {\n    this.checkWorker?.terminate();']]],
   ['L19', '구멍 찾기(검사 워커 — 557차)', '「멈추기」·다시 누르기·새 문서', '멈춤', [['src/app/holesview.ts', 'const st = busy && states.get(busy);\n  if (st) {\n    st.worker?.terminate();'], ['src/app/holesview.ts', 'if (busy && busy !== d) stop();']]],
@@ -131,7 +132,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
     expect(new Set(TASKS.map(([id]) => id)).size).toBe(TASKS.length);
     expect([by('멈춤'), by('결과만 버림'), by('둠')]).toEqual([
-      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
+      ['L1', 'L2', 'L18', 'L3', 'L8', 'L8b', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
       ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
       ['L16'],
     ]);

@@ -21,6 +21,7 @@ import { inker } from './nameink';
 import { scaleText } from './paper';
 import { Type } from './pdftext';
 import { sheetAsk, sheetRows } from './pdfdlg';
+import { paperName, partialNote } from './placed';
 import { errorText, failReason } from './protocol';
 import { allowance, along, type FlatSheet, setback } from './sheetflat';
 import type { SheetFail, SheetRequest, SheetResponse } from './sheetmetal';
@@ -55,7 +56,7 @@ export function openFlat(host: FlatHost, d: StepDoc): void {
   const known = found.get(d) ?? found.set(d, new Map()).get(d)!;
   const box = h('div', { class: 'flat-box' });
   let worker: Worker | null = null;
-  const dlg = openDialog('판금 전개도', [box], { cls: 'flat', onClose: () => worker?.terminate() });
+  const dlg = openDialog('판금 전개도', [box], { cls: 'flat', note: partialNote(d), onClose: () => worker?.terminate() });
   const show = (): void => {
     if (dlg.el.isConnected) box.replaceChildren(...drawn(host, d, partsOf(d, meshes, known)));
   };
@@ -289,7 +290,7 @@ async function savePdf(host: FlatHost, d: StepDoc, parts: readonly Part[]): Prom
     // 캔버스를 쓸 수 없으면 글자의 유니코드 번호로 적힌다
   }
   const pages = list.map((x) => pageOf(d, x, host.fmt, lang));
-  const done = flatPdf(pages, sheetAsk(memory, d.name), d.scene.units, new Type(pen), stepWords(lang) ?? ENGLISH);
+  const done = flatPdf(pages, sheetAsk(memory, paperName(d)), d.scene.units, new Type(pen), stepWords(lang) ?? ENGLISH);
   const [{ paper, scale }] = done.scales as [(typeof done.scales)[number]];
   await host.saveDxf({
     text: done.text,

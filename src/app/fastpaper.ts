@@ -20,6 +20,7 @@ import { areaOf, PAPERS } from './paper';
 import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
+import { paperName } from './placed';
 import { PLAIN, THIN } from './projectpdf';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { stepWords } from './stepsay';
@@ -90,7 +91,7 @@ export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt): File {
   const tr: Say = (ko) => translate(ko, lang);
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: '', mass: '' };
   const paper = PAPERS.find((p) => p.key === 'A4P')!;
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const head = { file, date: sheetAsk({ paper: '', scale: 0 }, d.name).date, unit: f.unit };
   const a = areaOf(paper);
   const pages: Page[] = [];

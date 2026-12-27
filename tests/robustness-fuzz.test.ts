@@ -115,16 +115,17 @@ describe('지수로 불어나는 조립(같은 하위 조립을 층마다 두 �
     expect(s.meshes.length).toBeLessThan(MAX_PLACEMENTS);
     // 자리는 제품 나무 마디·표현·그물을 함께 센다 — 부품 하나에 셋쯤
     expect(s.meshes.length).toBeGreaterThan(MAX_PLACEMENTS / 10);
-    expect(s.warnings).toContain(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`);
+    expect(s.warnings![0]).toMatch(/^조립 자리가 많아 4294967295개 가운데 앞의 \d+개만 놓았다/);
   });
 
   it('끝의 형상을 읽지 못해 그물이 생기지 않는 깨진 깊이 31 조립도 따라가는 표현을 세어 멈춘다(퍼징 둘째 판: 20초 넘게 멈춤)', () => {
     // 맨 아래 정육면체의 닫힌 껍질을 지워 그물이 하나도 생기지 않게 한다
     const t = new TextDecoder().decode(dag(31)).replace(/#\d+=CLOSED_SHELL\([^;]*;\n/, '');
-    const [s, ms] = timed(() => stepToScene(enc(t), { faceTable: false, props: false }));
+    // 608차: 한도를 작게 넘겨 가볍게(따라가는 표현을 세어 멈추는 길은 같다)
+    const [s, ms] = timed(() => stepToScene(enc(t), { faceTable: false, props: false, placements: 20_000 }));
     expect(ms).toBeLessThan(20_000);
     expect(s.meshes).toHaveLength(0);
-    expect(s.warnings).toContain(`조립 자리가 ${MAX_PLACEMENTS}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)`);
+    expect(s.warnings![0]).toMatch(/^조립 자리가 많아 4294967295개 가운데 앞의 \d+개만 놓았다/);
   });
 });
 

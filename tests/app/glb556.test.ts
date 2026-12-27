@@ -200,7 +200,7 @@ describe('556차 GLB: 변환 쪽과 앱', () => {
       doc: d,
       viewer: { isVisible: (id: string) => !off.has(id), section: null as object | null },
       partColors: false,
-      ent: { safeFileName: (s: string, t: string) => s + t, leftOut: () => [] },
+      ent: { safeFileName: (s: string, t: string) => s + t, leftOut: () => [], partialNote: () => null, partialTail: () => '' },
       exporter: () => Promise.resolve(X),
       deliver: (blob: Blob, name: string) => ((file = { blob, name }), Promise.resolve('saved')),
       toast: (m: string | string[]) => void note.push(...[m].flat()),

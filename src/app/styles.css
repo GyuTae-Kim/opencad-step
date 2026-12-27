@@ -4724,3 +4724,32 @@ tr.sel td {
   stroke: var(--danger);
   stroke-width: 3px;
 }
+/* 608차: 조립 자리를 다 놓지 못한 문서의 띠(수와 「모두 놓기」)는 글이 잘리지 않게 줄을 바꾼다. 패널과 대화 상자의 한 줄도 */
+.placed-bar {
+  border-color: var(--warn);
+}
+.placed-text {
+  min-width: 0;
+  color: var(--text);
+  line-height: 1.4;
+}
+.iso-bar.placed-bar .mb-btn {
+  flex: none;
+  padding: 0 10px;
+}
+.placed-line {
+  padding: 10px 10px 0;
+}
+.placed-line .hint {
+  margin: 0;
+}
+.placed-line .tree-tools {
+  margin: 8px 0 0;
+}
+.dlg-note {
+  margin: 0;
+  padding: 0 16px 6px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.45;
+}

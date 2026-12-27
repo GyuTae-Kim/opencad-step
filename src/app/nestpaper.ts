@@ -25,6 +25,7 @@ import { areaOf, PAPERS } from './paper';
 import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
+import { paperName } from './placed';
 import { PLAIN, THIN } from './projectpdf';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { mapSeg } from './sheetflat';
@@ -210,7 +211,7 @@ function pdfOf(d: StepDoc, tabs: readonly NestTab[], prices: NestPrices, f: Fmt)
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: '', mass: '' };
   const paper = PAPERS.find((p) => p.key === 'A4P')!;
   const a = areaOf(paper);
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const k = unitOf(d);
   const pages: Page[] = [];
   let page!: Page;

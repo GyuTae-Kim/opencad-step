@@ -17,6 +17,7 @@ import { fmtCount } from './format';
 import { isolateText } from './ftext';
 import { growList } from './panelview';
 import { PAPERS } from './paper';
+import { partialNote } from './placed';
 import { errorText, failReason } from './protocol';
 import { makeSet, type SetFile, type SetJob, type SetKind, type SetOptions, titleOf, weigh } from './setjob';
 import { redrawn, revisionFor, STATES } from './revise';
@@ -65,7 +66,7 @@ export async function openSet(host: SetHost, d: StepDoc): Promise<void> {
   const cost = new Map(can.map((k) => [k, weigh(k.row.places[0]!.ids.flatMap((id) => solid.get(id) ?? []))]));
 
   let job: SetJob | null = null;
-  const dlg = openDialog('부품 도면 한 벌', [], { cls: 'flat set', onClose: () => (job?.cancel(), was.stop()) });
+  const dlg = openDialog('부품 도면 한 벌', [], { cls: 'flat set', note: partialNote(d), onClose: () => (job?.cancel(), was.stop()) });
   const box = dlg.el.querySelector('.dlg-body')!;
 
   // ── 부품 고르기 ──

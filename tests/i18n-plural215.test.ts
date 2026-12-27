@@ -63,11 +63,10 @@ const ONE_OK: Record<string, { why: string; src?: [string, string]; only?: Lang 
   },
   '부품 {0}개의 합계': { why: '값이 있는 부품이 둘 이상일 때만(560차 — 하나면 그 부품의 값)', src: ['src/app/sectionprops.ts', 'sum: good.length > 1 ? finish('] },
   '이 부품이 모형에 {0}번 놓였습니다': { why: '두 번 이상 놓인 부품의 ×n 칩에만(221차 — 그래서 영어는 복수 꼴 times만, 전에는 time(s))', src: ['src/app/treeview.ts', "n > 1 ? h('span', { class: 'chip', title: `이 부품이 모형에 ${fmtCount(n)}번 놓였습니다` }"] }, // 353차: 수는 셈 수 꼴(fmtCount) — 조건 n > 1 그대로
-  '조립 자리가 {0}개를 넘어 나머지는 놓지 않았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)': { why: '상수 MAX_PLACEMENTS', src: ['src/scene.ts', 'export const MAX_PLACEMENTS = 250_000;'] },
-  '조립 자리가 {0}개를 넘어 앞부분만 보입니다 — 같은 하위 조립을 층마다 거듭 쓴 파일일 수 있습니다(패널의 "정보" 탭).': {
-    why: '경고 글에서 읽은 MAX_PLACEMENTS',
-    src: ['src/app/opennotice.ts', '/^조립 자리가 (\\d+)개를 넘어/.exec(w)'],
-  },
+  '조립 자리가 많아 {0}개 가운데 앞의 {1}개만 놓았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)': { why: '한도에서 멈췄을 때만 — 모두가 놓은 것보다 많고, 놓은 것은 한도(5만) ÷ 한 자리의 셈', src: ['src/structure.ts', 'total > placed && total <= MANY'] },
+  '조립 자리가 많아 {0}개가 넘는 가운데 앞의 {1}개만 놓았다(같은 하위 조립을 층마다 거듭 쓴 파일일 수 있음)': { why: '위와 같음', src: ['src/scene.ts', 'const cut = capped ? cutAt(seats,'] },
+  '조립 자리 {0}개 가운데 앞의 {1}개만 놓았습니다.': { why: '한도에서 멈췄을 때만(위와 같은 수)', src: ['src/app/placed.ts', 'const c = cutOf(d);\n  if (!c) return null;'] },
+  '조립 자리가 {0}개를 넘어 앞의 {1}개만 놓았습니다.': { why: '위와 같음', src: ['src/app/client.ts', '? 50_000 : 100_000;'] },
   '처음 {0}개만 보입니다.': { why: '상수 LIMIT 300', src: ['src/app/infoview.ts', 'const LIMIT = 300;'] },
 };
 

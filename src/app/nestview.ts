@@ -20,6 +20,7 @@ import { isolateText } from './ftext';
 import { boxOf, type Fault, goBy, type P2, placeOf, pushed, scrap, type Seat, type Stock } from './nest';
 import { BENDS, askOf, gather, HOW, type Layout, nested, type NestGroup, type NestKind, type NestPrices, type NestRequest, type NestResponse, type NestTab, type NestUse, type NestWhy, numbersText, placed, settle, TURNS } from './nestask';
 import { groupText, nestFile, type NestWhat } from './nestpaper';
+import { partialNote } from './placed';
 import { errorText, failReason } from './protocol';
 import { work } from './askwork';
 import { along } from './sheetflat';
@@ -61,7 +62,7 @@ export function openNest(host: NestHost, d: StepDoc): void {
   const read = known.get(d) ?? known.set(d, new Map()).get(d)!;
   const box = h('div', { class: 'flat-box nest' });
   let stop: (() => void) | null = null;
-  const dlg = openDialog('원판에 앉히기', [box], { cls: 'flat nest', onClose: () => stop?.() });
+  const dlg = openDialog('원판에 앉히기', [box], { cls: 'flat nest', note: partialNote(d), onClose: () => stop?.() });
   const show = (): void => {
     stop = null;
     if (dlg.el.isConnected && host.doc === d) box.replaceChildren(...table(host, d, new Set(meshes.map((m) => m.id)), read, (s) => (stop = s)));

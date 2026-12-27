@@ -65,7 +65,8 @@ const WAITS: Record<string, number> = {
   // 579차: 부품표를 넣는 투영도도 부피 적분이 끝나기를 기다린다(C11) 80 → 81
   // 587차: 조립 차례의 목록 조각 받기(C15) 81 → 82
   // 597차: 보기 링크의 움직인 자세 — 낱말 조각과 묶음의 조각을 받는 자리(C21) 82 → 85
-  [APP]: 85,
+  // 608차: 조립 자리 모두 놓기(A20) 85 → 86
+  [APP]: 86,
   // 567차: 고른 줄의 달라진 면을 묻는 줄과, 저장 앞에 모두 기다리는 줄(W7) 5 → 7. 570차: 차이 보고서의 조각 받기와 줄의 그림을 묻는 줄(W8) 7 → 9
   'src/app/compareview.ts': 9,
   // 557차: 구멍 찾기 워커의 듣개 셋과 요청(W5)
@@ -144,14 +145,14 @@ type Guard = '차례' | '살아 있음' | '깃발' | '막음' | '지금 상태�
 const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][] = [
   ['A1', ['살아 있음'], [[APP, /if \(!this\.viewer && !this\.doc && !this\.loading\) await this\.ensureViewer\(\);/]]],
   ['A2', ['차례'], [[APP, /if \(turn !== this\.openSeq\) return false;\s*const kind = sniffContainer\(head\);/]]],
-  ['A3', ['차례'], [[APP, /const ok = await this\.load\(file\.name, read, 'local', attempt, onto, again, !!onto && this\.source\?\.hidden\);\s*(?:\/\/[^\n]*\n\s*)*const d = ok \? this\.doc : null;/]]],
+  ['A3', ['차례'], [[APP, /const ok = await this\.load\(file\.name, read, 'local', attempt, onto, again, !!onto && this\.source\?\.hidden, !!onto && this\.source\?\.all\);\s*(?:\/\/[^\n]*\n\s*)*const d = ok \? this\.doc : null;/]]],
   ['A17', ['차례'], [[APP, /const got = await client\.bundle\(own \? \[\.\.\.own, \.\.\.many\] : many, show, !!to\);\s*\/\/[^\n]*\n\s*if \(seq !== this\.loadSeq \|\| turn !== this\.openSeq\) return false;/]]],
   // 556차: 부품 파일 더하기 — 연 조립의 원본을 읽는 사이 다른 것을 열거나 그만두면 묶기를 시작하지 않는다. 함께 공유한 파일들 — 최근 문서에서 읽는 사이 다른 것을 열면 버리고,
   // 연 뒤의 정리(넘기려고만 넣은 항목 빼기)는 그 id들에 대한 일이라 지금 문서와 상관없다
   ['A18', ['차례'], [[APP, /await to\.read\(ac\.signal, \(\) => \{\}, \(\) => \{\}\)\)\], name\)\];\s*if \(seq !== this\.loadSeq\) return false;/]]],
   ['A19', ['차례', '사실'], [[APP, /\(x\.kind === 'ok' \? \[x\.file\] : \[\]\)\);\s*if \(turn !== this\.openSeq\) return false;/], [APP, /await this\.recent\.dropPassed\(ids, ok \? this\.doc\?\.recentKey : undefined\);/]]],
   ['A4', ['차례'], [[APP, /const seq = \+\+this\.loadSeq;\s*this\.abort\?\.abort\(\);\s*this\.client\.cancel\(\);\s*const ac = new AbortController\(\);/]]],
-  ['A5', ['차례'], [[APP, /QUALITY_OPTIONS\[quality\], hidden \},\s*\);\s*if \(seq !== this\.loadSeq\) return false;/]]],
+  ['A5', ['차례'], [[APP, /QUALITY_OPTIONS\[quality\], hidden, placements: most \},\s*\);\s*if \(seq !== this\.loadSeq\) return false;/]]],
   ['A6', ['차례'], [[APP, /await nextPaint\(\);\s*if \(seq !== this\.loadSeq\) return false;\s*await this\.ensureViewer\(\);\s*if \(seq !== this\.loadSeq\) return false;/]]],
   ['A7', ['차례', '깃발'], [[APP, /if \(this\.recentReading === r\.id\) return false;\s*this\.recentReading = r\.id;\s*const turn = \+\+this\.openSeq;/]]],
   ['A8', ['차례'], [[APP, /const turn = \+\+this\.openSeq;\s*const list = await this\.recent\.list\(Infinity\);\s*if \(turn !== this\.openSeq\) return false;/]]],
@@ -170,7 +171,9 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   // 535차: 첫 문서를 여는 동안 코어를 받으면 3D 보기를 만들어 본다 — 그사이 다른 열기·취소(차례)거나 올리는 단계에 들었으면(그 단계의 ensureViewer가 알림) 열기를 끊지 않는다
   ['A15', ['차례'], [[APP, /this\.ensureViewer\(\)\.catch\(\(e: unknown\) => \{\s*if \(seq !== this\.loadSeq \|\| shown \|\| e instanceof ChunkGone\) return;/]]],
   // 551차: 파일이 숨긴 형상도 보이기 — 여는 중이면 부르지 않고, 다시 해석하는 사이 다른 파일을 열거나 취소하면 load가 false라 새 문서를 건드리지 않는다
-  ['A16', ['막음', '차례'], [[APP, /if \(!src \|\| !d \|\| this\.loading \|\| !!d\.hiddenShown === on\) return;[^!]*!;\s*const top = body\.scrollTop;\s*if \(!\(await this\.load\([^\n]*, on\)\)\) return;/]]],
+  ['A16', ['막음', '차례'], [[APP, /if \(!src \|\| !d \|\| this\.loading \|\| !!d\.hiddenShown === on\) return;[^!]*!;\s*const top = body\.scrollTop;\s*if \(!\(await this\.load\([^\n]*, on, src\.all\)\)\) return;/]]],
+  // 608차: 조립 자리 모두 놓기 — 여는 중이거나 이미 모두 놓은 문서면 부르지 않고, 다시 해석하는 사이 다른 파일을 열면 load가 그만둔다(뒤에 할 일 없음)
+  ['A20', ['막음', '차례'], [[APP, /if \(src && d && !this\.loading && !src\.all\) await this\.load\([^\n]*, src\.hidden, true\);/]]],
   ['R1', ['차례', '살아 있음'], [[APP, /const seq = \+\+this\.recentSeq;\s*const list = await this\.recent\.list\(\);\s*if \(seq !== this\.recentSeq\) return;/], [RECENT, /if \(!held \|\| \(a !== btn && a !== document\.body\)\) return;/]]],
   ['R2', ['사실'], [[APP, /this\.toast\('저장해 둔 파일을 찾지 못해 목록에서 지웠습니다\.', 'warn'\);\s*await this\.recent\.remove\(r\.id\);/]]],
   ['D1', ['살아 있음'], [[APP, /applyDocProps\(doc, u, broken\);\s*if \(this\.doc !== doc\) return;/], [CLIENT, /if \(!to \|\| to\.id !== m\.id\) return;/]]],
@@ -189,7 +192,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C3', ['막음', '사실'], [[APP, /const x = await this\.exporter\(\(\) => this\.copyMeasureCsv\(\)\);\s*if \(!x\) return;/], [APP, /const x = await this\.exporter\(\(\) => this\.copyPmiCsv\(\)\);\s*if \(!x\) return;/]]],
   // 553차: 부품표 CSV — 조각을 받거나 부피 적분이 끝나기를 기다리는 사이 다른 파일을 열면 그만두고(적분을 멈춰도 ended가 풀려 매달리지 않는다), 다시 눌러도 한 번만
   ['C5', ['막음', '살아 있음', '깃발'], [[APP, /const x = await this\.exporter\(\(\) => this\.saveBomCsv\(\)\);\s*if \(!x \|\| this\.doc !== d\) return;/], [APP, /if \(d\.props\.csv\) return;\s*d\.props\.csv = true;\s*const same = await wait;\s*d\.props\.csv = false;\s*if \(!same\) return;/], [APP, /await new Promise<void>\(\(ok\) => \(d\.props\.ended = \(\) => \(ended\?\.\(\), ok\(\)\)\)\);\s*close\(\);\s*\}\s*return this\.doc === d;/]]],
-  ['C6', ['사실'], [[APP, /'-parts\.csv'\)\)\) return;/], [APP, /tail\)\)\) !== 'cancelled';/]]],
+  ['C6', ['사실'], [[APP, /'-parts\.csv'\)\)\) return;/], [APP, /tail\}`\)\)\) !== 'cancelled';/]]],
   // 558차: 고른 면 윤곽 DXF — 조각을 받는 사이 다른 파일을 열면 그만둔다(알림의 「다시 시도」도 그 문서일 때만)
   ['C8', ['막음', '살아 있음'], [[APP, /const x = await this\.exporter\(\(\) => void \(this\.doc === d && this\.saveFaceDxf\(pick\)\)\);\s*if \(!x \|\| this\.doc !== d\) return;/]]],
   // 559차: 단면 윤곽 DXF — 누른 때의 단면으로 저장한다. 조각과 곡면 정의를 받는 사이 다른 파일을 열면 그만둔다

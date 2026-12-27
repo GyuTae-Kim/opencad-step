@@ -17,6 +17,7 @@ import { fmtCount } from './format';
 import { faultsOf, FAULT, type MillGroup, type MillRow, ratioOf, spotAt, sumUp, wayAt, wayText, WHAT } from './milltable';
 import { dirBits, goneBits, groupBits, groupWas, LOST, type MillMore, type MillTable, rowNotes, rowWas, wasTally, wayCount, WAYS } from './millview';
 import { peeks } from './moldpaper';
+import { paperName } from './placed';
 import type { WasBit } from './weldview';
 import { inker } from './nameink';
 import type { P2 } from './outline';
@@ -133,7 +134,7 @@ function pdfOf(d: StepDoc, t: MillTable, st: MillMore, f: Fmt, viewer: Viewer3d 
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: '', mass: '' };
   const paper = PAPERS.find((p) => p.key === 'A4P')!;
   const a = areaOf(paper);
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const head = { file, date: sheetAsk({ paper: '', scale: 0 }, d.name).date, unit: f.unit };
   const pages: Page[] = [];
   let page!: Page;

@@ -21,6 +21,7 @@ import { areaOf, PAPERS } from './paper';
 import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Bit, type Line, Type } from './pdftext';
+import { paperName } from './placed';
 import { PLAIN, THIN } from './projectpdf';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { type Shot, shoot } from './shot';
@@ -94,7 +95,7 @@ export function moldPdf(d: StepDoc, asked: MoldAsked, parts: readonly MoldPart[]
 
   const paper = PAPERS.find((p) => p.key === 'A4P')!;
   const a = areaOf(paper);
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const head = { file, date: sheetAsk({ paper: '', scale: 0 }, d.name).date, unit: f.unit };
   const pages: Page[] = [];
   let page!: Page;

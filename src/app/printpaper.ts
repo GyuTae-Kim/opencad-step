@@ -21,6 +21,7 @@ import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Bit, type Line, Type } from './pdftext';
 import { COLORS } from './moldpaint';
+import { paperName } from './placed';
 import type { Pose } from './print';
 import { footOf, layers, onPlate, poseMatrix, type PrintRow, ranked } from './printtable';
 import { AIM, cubic, deskOf, downText, foundBits, type PrintMore, type PrintTable } from './printview';
@@ -168,7 +169,7 @@ function pdfOf(d: StepDoc, t: PrintTable, st: PrintMore, f: Fmt, viewer: Viewer3
   const say: SetWords = { say: (lang === own && words) || ENGLISH, material: '', mass: '' };
   const paper = PAPERS.find((p) => p.key === 'A4P')!;
   const a = areaOf(paper);
-  const file = flat(d.name);
+  const file = flat(paperName(d));
   const head = { file, date: sheetAsk({ paper: '', scale: 0 }, d.name).date, unit: f.unit };
   const title = `${tr('3D 프린트 표')} — ${file}`;
   const pages: Page[] = [];

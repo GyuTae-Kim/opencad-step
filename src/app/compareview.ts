@@ -323,7 +323,7 @@ export class CompareView {
     this.redraw(true);
     try {
       const data = d.original ?? new Blob([await host.source!.read(this.abort.signal, () => {}, () => {})]);
-      const r = await this.run({ id: (this.turn = ++seq), old: { name: this.file.name, data: this.file }, now: { name: d.name, data }, hidden: !!d.hiddenShown });
+      const r = await this.run({ id: (this.turn = ++seq), old: { name: this.file.name, data: this.file }, now: { name: d.name, data }, hidden: !!d.hiddenShown, placements: d.most });
       if (!r) return;
       this.busy = null;
       this.when = new Date();

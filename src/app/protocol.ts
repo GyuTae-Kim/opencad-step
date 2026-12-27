@@ -62,6 +62,8 @@ export interface ParseOptions {
   angleTolerance?: number;
   /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린다(scene.ts StepOptions.hidden). 552차: 변환 쪽은 숨긴 레이어의 그물까지 넣는다(convert/meshjob.ts) */
   hidden?: boolean;
+  /** 608차: 조립 자리의 한도(scene.ts StepOptions.placements — 없으면 해석기의 한도까지) */
+  placements?: number;
   /** 568차: 의미 PMI 값의 몫도(scene.ts StepOptions.pmiSplit — 견주기 워커만) */
   pmiSplit?: boolean;
 }
@@ -139,6 +141,8 @@ export interface ParseResult {
   ms: number;
   /** 압축을 풀어 열었으면 그 내력(gzip·ZIP) */
   source?: ParseSource;
+  /** 608차: 부른 한도(ParseOptions.placements)까지 놓은 데에 그릴 것이 없어 해석기의 한도까지 놓았다 */
+  whole?: true;
   /**
    * 질량 속성을 나중에 구하면(워커) 값을 기다리는 면 표 번호와 입체 수 — 면 표 props는 아직 없다(PropsRequest로 구한다).
    * 없으면 장면에 이미 들었거나 구할 것이 없다

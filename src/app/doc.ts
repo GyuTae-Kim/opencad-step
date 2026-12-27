@@ -133,6 +133,8 @@ export interface StepDoc {
   readonly info: StepInfo;
   /** 551차: 파일이 숨긴 형상(INVISIBILITY)도 그린 문서인지(scene.ts StepMeta.hiddenShown — 'all'이면 그린 것이 그것뿐), 아니면 없음 */
   readonly hiddenShown?: 'some' | 'all';
+  /** 608차: 이 문서를 연 조립 자리의 한도(client.ts placeLimit). 「모두 놓기」로 연 것은 없음 — 앞 판과 견줄 때 두 파일을 같은 한도로 읽는다 */
+  most?: number;
   /** 워커 안 해석 시간(ms) */
   readonly parseMs: number;
   /** 파일 고른 뒤 화면에 올라가기까지(ms) — 열기 끝에 채운다 */

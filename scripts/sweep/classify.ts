@@ -26,7 +26,7 @@ const WARNING_CODES: [RegExp, string | ((m: RegExpExecArray) => string)][] = [
   [/^ZIP 안 STEP 파일 \d+개 가운데/, 'zip-several-steps'],
   // 57차 견고성 경고: 덧붙은 부분을 읽다 예외가 났거나 좌표가 잘못돼 뺀 곳, 조립 자리 상한(MAX_PLACEMENTS)
   [/^읽지 못해 뺀 부분 \d+곳/, 'parts-dropped'],
-  [/^조립 자리가 \d+개를 넘어/, 'placements-capped'],
+  [/^조립 자리가 (많아 )?\d+개/, 'placements-capped'],
 ];
 
 /** "읽지 못해 뺀 부분 N곳(…)" 경고의 N(없으면 0) — 멀쩡한 파일에서 0이 아니면 해석기 버그 후보라 훑기가 센다(58차) */

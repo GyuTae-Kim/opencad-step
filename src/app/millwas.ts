@@ -3,6 +3,7 @@
  * 지금의 부품마다 짝인 앞 판의 부품(revise.ts의 종류끼리의 짝)과 깎는 방향과 치수를 견준다. 달라진 것의 글은 millview.ts groupWas · rowWas
  *
  * - 방향과 자리는 부품의 좌표로 본다: 조립에서 옮기거나 돌려 놓은 것은 달라진 것이 아니다. 부품을 다른 축으로 다시 그렸으면(90°씩 스물네 자세) 가장 많이 맞는 자세로 맞춘다
+ * - 관통 구멍은 어느 쪽에서 뚫어도 같다: 표의 방향은 고른 방향 가운데 축이 맞는 첫째일 뿐이라, 축을 다시 잡거나 다른 치수가 늘면 앞뒤가 바뀐다. 거꾸로인 것도 같은 방향으로 보고, 입구의 자리는 두 끝 가운데 어느 것이든 같은 자리로 친다(608차)
  * - 치수는 제자리의 것끼리 먼저 잇고, 다음은 다른 자리의 같은 치수끼리(옮긴 것), 남은 것은 같은 종류의 가까운 자리끼리 하나씩 잇는다. 제 크기나 깊이보다 멀리 떨어진 것은 새로 생긴 것과 없어진 것이다. 자리만 옮긴 것은 말하지 않는다
  * 일의 양: 부품마다 치수 묶음의 수의 곱 × 스물넷, 남은 자리의 수의 곱
  */
@@ -13,7 +14,7 @@ import type { Host } from './findgroup';
 import type { FitSide } from './fittable';
 import type { MillAnswer } from './mill';
 import type { MillResponse } from './millask';
-import { millRows, type MillGroup, type MillRow } from './milltable';
+import { millRows, type MillGroup, type MillRow, sameWay } from './milltable';
 import { millAsk, type MillMore, type MillRowWas, type MillTable, type MillTurn, type MillWas, mmOf } from './millview';
 import { errorText, failReason } from './protocol';
 import { type Revision, revisionFor } from './revise';
@@ -44,9 +45,26 @@ const off = (p: V3, q: V3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] 
 export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: number; near: number; far: number; mids: [V3, V3] }): MillRowWas {
   const eq = (a = 0, b = 0): boolean => Math.abs(a - b * k) <= near + 1e-6 * Math.abs(a);
   const same = (g: MillGroup, q: MillGroup): boolean => g.what === q.what && eq(g.size, q.size) && eq(g.deep, q.deep) && !g.through === !q.through && !g.flat === !q.flat && (g.near === undefined) === (q.near === undefined) && eq(g.near, q.near) && !g.skew === !q.skew && (g.slant === undefined) === (q.slant === undefined) && (Number.isNaN(g.slant) ? Number.isNaN(q.slant) : Math.abs((g.slant ?? 0) - (q.slant ?? 0)) < 0.05);
+  /** 자세마다 돌린 앞 판의 방향들 */
+  const spunBy = new Map<Turn, V3[]>();
+  const spin = (m: Turn): V3[] => {
+    const had = spunBy.get(m) ?? old.r.dirs.map((q) => turned(m, q.d));
+    spunBy.set(m, had);
+    return had;
+  };
   /** 앞 판의 방향이 지금의 어느 방향인지(없으면 −1) */
-  const waysOf = (m: Turn): number[] => old.r.dirs.map((q) => x.r.dirs.findIndex((p) => dot(p.d, turned(m, q.d)) > 1 - 1e-6));
-  const like = (g: MillGroup, q: MillGroup, ways: readonly number[]): boolean => same(g, q) && (q.dir < 0 ? g.dir < 0 : ways[q.dir] === g.dir);
+  const waysOf = (m: Turn): number[] => spin(m).map((d) => x.r.dirs.findIndex((p) => dot(p.d, d) > 1 - 1e-6));
+  /** 앞 판의 것을 m으로 돌렸을 때 깎는 방향이 같은지 */
+  const along = (g: MillGroup, q: MillGroup, m: Turn): boolean => sameWay(g, q, x.r.dirs[g.dir]?.d, spin(m)[q.dir]);
+  const like = (g: MillGroup, q: MillGroup, m: Turn): boolean => same(g, q) && along(g, q, m);
+  /** 두 자리의 거리. 관통끼리는 축을 따라 구멍의 깊이 안에서 어긋난 것을 뺀다 */
+  const apart = (g: MillGroup, p: V3, q: MillGroup, r: V3): number => {
+    const all = off(p, r);
+    const a = x.r.dirs[g.dir]?.d;
+    if (!g.through || !q.through || !a) return all;
+    const down = Math.abs(dot(a, [p[0] - r[0], p[1] - r[1], p[2] - r[2]]));
+    return Math.hypot(Math.sqrt(Math.max(0, all * all - down * down)), Math.max(0, down - Math.max(g.deep, q.deep * k) * (1 + 1e-6)));
+  };
   const move = (m: Turn, by: V3) => (p: V3): V3 => turned(m, p.map((v) => v * k) as V3).map((v, c) => v + by[c]!) as V3;
   /** 그 자세에서 꼭 같은 방향과 치수의 수와, 치수마다 같은 종류의 앞 판의 것 가운데 자리와 크기가 가장 가까운 것까지(far까지) */
   const odd = (now: number, was: number): number => (eq(now, was) ? 0 : Math.abs(now - was * k) + far / 8);
@@ -54,10 +72,21 @@ export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: n
     const [ways, to] = [waysOf(m), move(m, by)];
     let [n, sum] = [ways.reduce((v, i) => v + (i < 0 ? 0 : 1), 0), 0];
     for (const g of x.groups) for (const q of old.groups) {
-      if (like(g, q, ways)) n += Math.min(g.places.length, q.places.length);
+      if (like(g, q, m)) n += Math.min(g.places.length, q.places.length);
     }
-    const spots = old.groups.flatMap((q) => q.places.map((p) => ({ q, way: q.dir < 0 ? -1 : ways[q.dir]!, at: to(p.at) })));
-    for (const g of x.groups) for (const p of g.places) sum += spots.reduce((v, w) => (w.q.what === g.what ? Math.min(v, off(p.at, w.at) + odd(g.size, w.q.size) + odd(g.deep, w.q.deep) + (w.way === g.dir ? 0 : far)) : v), far);
+    const spots = old.groups.map((q) => ({ q, at: q.places.map((p) => to(p.at)) }));
+    for (const g of x.groups) {
+      // 크기와 방향의 차만으로 이미 먼 것은 자리를 보지 않는다
+      const some = spots.flatMap(({ q, at }) => (q.what === g.what ? [{ q, at, d: odd(g.size, q.size) + odd(g.deep, q.deep) + (along(g, q, m) ? 0 : far) }] : [])).sort((v, w) => v.d - w.d);
+      for (const p of g.places) {
+        let v = far;
+        for (const w of some) {
+          if (w.d >= v) break;
+          for (const r of w.at) v = Math.min(v, apart(g, p.at, w.q, r) + w.d);
+        }
+        sum += v;
+      }
+    }
     return { m, by, n, far: sum };
   };
   // 같은 좌표 그대로 이어 보고, 달라진 것이 있으면 원점만 옮긴 것과 축을 다시 잡은 것(상자의 가운데를 맞춘 스물세 자세에서 가장 많이 맞는 것)으로도 이어 본다. 달라진 것이 가장 적은(다른 자리에서 이은 것은 반으로 쳐) 것이 답이다
@@ -86,14 +115,14 @@ export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: n
       const m = of.get(g) ?? new Map<MillGroup | null, number>();
       of.set(g, m.set(q, (m.get(q) ?? 0) + 1));
       // 크기와 깊이가 둘 다 다른 짝은 하나를 빼고 하나를 더한 것과 같은 무게로
-      if (!q || !like(g, q, ways)) changed += q && !eq(g.size, q.size) && !eq(g.deep, q.deep) ? 2 : 1;
+      if (!q || !like(g, q, turn)) changed += q && !eq(g.size, q.size) && !eq(g.deep, q.deep) ? 2 : 1;
     };
     const left = (l: readonly Place[]): Place[] => l.filter((p) => !p.used);
     /** 가까운 짝부터 하나씩. cost가 null이면 짝이 아니다 */
     const tie = (cost: (p: Place, r: Place, d: number) => number | null): void => {
       const some = left(theirs);
       const pairs = left(mine).flatMap((p) => some.flatMap((r) => {
-        const v = p.g.what === r.g.what ? cost(p, r, off(p.at, r.at)) : null;
+        const v = p.g.what === r.g.what ? cost(p, r, apart(p.g, p.at, r.g, r.at)) : null;
         return v === null ? [] : [{ p, r, v }];
       }));
       for (const { p, r } of pairs.sort((u, v) => u.v - v.v)) {
@@ -102,16 +131,16 @@ export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: n
         put(p.g, r.g);
       }
     };
-    const change = (p: Place, r: Place): number => Math.abs(p.g.size - r.g.size * k) + Math.abs(p.g.deep - r.g.deep * k) + ((r.g.dir < 0 ? -1 : ways[r.g.dir]) === p.g.dir ? 0 : far);
+    const change = (p: Place, r: Place): number => Math.abs(p.g.size - r.g.size * k) + Math.abs(p.g.deep - r.g.deep * k) + (along(p.g, r.g, turn) ? 0 : far);
     /** 제자리로 볼 거리: 모서리는 둥글림과 깊이의 반(점은 벽의 가운데다), 나머지는 크기의 반 */
     const here = (g: MillGroup, q: MillGroup): number => (g.what === 'corner' ? Math.max(g.size, q.size * k) + Math.max(g.deep, q.deep * k) / 2 : Math.max(g.size, q.size * k) / 2);
     /** 옮긴 것으로 볼 거리: 제 크기의 3/4이나 깊이까지. 모서리는 이웃한 포켓의 것과 잇지 않게 제자리의 것만 */
     const reach = (g: MillGroup, q: MillGroup): number => (g.what === 'corner' ? 0 : Math.min(far, Math.max(0.75 * g.size, 0.75 * q.size * k, g.deep, q.deep * k)));
     // 제자리에 그대로 있는 것, 제자리에서 달라진 것, 다른 자리의 같은 치수(옮긴 것), 가까운 자리의 달라진 것의 차례로
-    tie((p, r, d) => (d <= near && like(p.g, r.g, ways) ? d : null));
+    tie((p, r, d) => (d <= near && like(p.g, r.g, turn) ? d : null));
     tie((p, r, d) => (d <= here(p.g, r.g) ? d + change(p, r) : null));
     moved = left(mine).length;
-    tie((p, r, d) => (like(p.g, r.g, ways) ? d : null));
+    tie((p, r, d) => (like(p.g, r.g, turn) ? d : null));
     moved -= left(mine).length;
     tie((p, r, d) => (d <= reach(p.g, r.g) ? d + change(p, r) : null));
     for (const p of left(mine)) put(p.g, null);

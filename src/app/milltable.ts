@@ -58,6 +58,12 @@ export function groupsOf(items: readonly MillItem[], near: number): MillGroup[] 
   }
   return out.sort((p, q) => ORDER.indexOf(p.what) - ORDER.indexOf(q.what) || (ratioOf(q) ?? -q.size) - (ratioOf(p) ?? -p.size) || p.size - q.size);
 }
+/** 깎는 방향이 같은지. 관통끼리는 거꾸로여도 같다. a와 b는 저마다의 방향(지금 부품의 좌표), 없으면 축이 어느 방향에도 없는 것 */
+export function sameWay(g: Pick<MillGroup, 'through'>, q: Pick<MillGroup, 'through'>, a: V3 | undefined, b: V3 | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  const c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return (g.through && q.through ? Math.abs(c) : c) > 1 - 1e-6;
+}
 /** 잰 답들을 줄로: 같은 형상이 한 줄이고, 부품표의 번호 차례. rest는 재지 않은 까닭마다의 수 */
 export function millRows(result: readonly MillAnswer[], ids: readonly string[], shapeOf: readonly number[], side: ReadonlyMap<string, FitSide>, nameOf: (id: string) => string, near: number): { rows: MillRow[]; rest: [MillWhy, number][] } {
   const rest = new Map<MillWhy, number>();

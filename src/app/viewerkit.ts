@@ -79,6 +79,8 @@ export { drawingsItem, drillItem, flatItem, foldItem, nestItem, projectItems, qu
 // 뷰 큐브 면 글(코어가 캔버스에 그린다 — 앱이 화면 언어로 바꾼다, app.ts relabelCube). 61차: 코어 0.44.0에서 커진 viewcube 모듈을 첫 화면 JS에서 빼려고
 // i18n.ts에서 이 조각으로 옮겼다(코어 뷰어가 이미 이 모듈을 쓴다)
 export { CUBE_FACES } from 'opencad-viewer3d/viewcube';
+// 608차: 조립 자리를 다 놓지 못한 문서의 띠와 말
+export { paperName, partialNote, partialTail, placedBar, placedLine } from './placed';
 export { pmiTypeLabel, pmiView, semanticLabel } from './pmiview';
 // 568차: 앞 판과 견주기의 밀도 줄(comparespec.ts)도 속성 탭과 같은 글로
 export { densityText } from './propsview';
