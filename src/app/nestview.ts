@@ -20,6 +20,7 @@ import { boxOf, type Fault, goBy, type P2, placeOf, pushed, type Seat } from './
 import { BENDS, askOf, gather, HOW, type Layout, nested, type NestGroup, type NestKind, type NestPrices, type NestRequest, type NestResponse, type NestTab, type NestUse, type NestWhy, numbersText, placed, settle, TURNS } from './nestask';
 import { groupText, nestFile, type NestWhat } from './nestpaper';
 import { errorText, failReason } from './protocol';
+import { work } from './askwork';
 import { along } from './sheetflat';
 import type { SheetRequest, SheetResponse, SheetResult } from './sheetmetal';
 import { warningNodes } from './warnparts';
@@ -49,10 +50,9 @@ const START = { mm: { sheet: [2438, 1219], gap: 5, edge: 10, step: 10 }, inch: {
 const memory: { use: Omit<NestUse, 'sheet'>; sheet: P2; prices: Omit<NestPrices, 'sheet'>; step: number; own: boolean } = { use: { gap: 0, edge: 0, turns: 'quarter', flip: false, how: 'shape', sets: 1 }, sheet: [0, 0], prices: { metre: null, pierce: null }, step: 0, own: false };
 /** 형상마다의 판금 답(굽힌 곳이 없는 판까지) */
 const known = new WeakMap<StepDoc, Map<Float32Array, SheetResult>>();
-let seq = 0;
 /** 그림마다의 번호(윤곽을 나눠 쓰는 이름표가 문서에서 하나뿐이게) */
 let pictures = 0;
-const gone = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
+const MISSING = '원판에 앉히는 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.';
 
 export function openNest(host: NestHost, d: StepDoc): void {
   const chosen = new Set(selectionItemIds(d));
@@ -95,42 +95,8 @@ export function openNest(host: NestHost, d: StepDoc): void {
       stop = null;
       box.replaceChildren(h('p', { class: 'dlg-text', role: 'alert' }, h('span', {}, '판과 판금을 찾지 못했습니다:'), ' ', ...warningNodes(why, true)));
     },
+    MISSING,
   );
-}
-
-/** 워커 하나에 묻는다. 멈추는 함수를 돌려준다 */
-function work<M extends { id: number; type: string }>(make: () => Worker, ask: (id: number) => object, on: (m: M, end: () => void) => void, fail: (why: string) => void): () => void {
-  const id = ++seq;
-  let w: Worker | null = null;
-  let off = false;
-  const end = (): void => {
-    if (off) return;
-    off = true;
-    w?.terminate();
-  };
-  const lose = (why: string): void => {
-    if (off) return;
-    end();
-    fail(why);
-  };
-  try {
-    w = make();
-    w.onmessage = ({ data: m }: MessageEvent<M>) => {
-      if (off || (m.id && m.id !== id)) return;
-      const { message } = m as { message?: string };
-      if (m.type === 'error') lose(message ? failReason(message) : gone);
-      else on(m, end);
-    };
-    w.onerror = (ev) => {
-      ev.preventDefault();
-      lose('message' in ev ? (ev.message ? failReason(ev.message) : gone) : '원판에 앉히는 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.');
-    };
-    w.onmessageerror = () => lose(gone);
-    w.postMessage(ask(id));
-  } catch (e) {
-    lose(failReason(errorText(e)));
-  }
-  return end;
 }
 
 const span = (s: string): HTMLElement => h('span', {}, s);
@@ -297,6 +263,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
         working(false);
         told.replaceChildren(span('앉히지 못했습니다:'), ' ', ...warningNodes(why, true));
       },
+      MISSING,
     );
     halt = () => {
       cut();

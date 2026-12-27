@@ -44,13 +44,15 @@ const LAYERS = [
   { name: BEND_UP, color: 5, dashed: 'CENTER', weight: 18 },
   { name: BEND_DOWN, color: 3, dashed: true, weight: 18 },
 ] as const;
-/** remark는 파일 맨 앞의 주석(어느 K로 폈는지 — 아스키) */
-export function flatDxf(s: FlatSheet, plan: SheetPlan, units: keyof typeof MM, remark: string): string {
+/** 607차: 접는 차례의 번호를 적는 도면층 */
+export const BEND_ORDER = 'BEND_ORDER';
+/** remark는 파일 맨 앞의 주석(어느 K로 폈는지 — 아스키). order는 굽힘선에 적을 차례의 번호(접는 차례 — foldpaper.ts). 없으면 글이 없다 */
+export function flatDxf(s: FlatSheet, plan: SheetPlan, units: keyof typeof MM, remark: string, order?: readonly { at: P2; h: number; text: string; mid: true }[]): string {
   const loops = [
     ...s.loops.map((l) => ({ ...l, layer: l.hole ? 'HOLES' : 'OUTLINE', whole: true as const })),
     ...s.bends.map((b) => ({ segs: [{ kind: 'line' as const, a: b.a, b: b.b }], hole: false, layer: plan.bends[b.no]!.up ? BEND_UP : BEND_DOWN })),
   ];
-  return outlineDxf({ loops, size: s.size }, units, remark, LAYERS);
+  return order ? outlineDxf({ loops, size: s.size }, units, remark, [...LAYERS, { name: BEND_ORDER, color: 2, weight: 18 }], undefined, { layer: BEND_ORDER, list: order }) : outlineDxf({ loops, size: s.size }, units, remark, LAYERS);
 }
 
 /** 종이 한 벌에 적을 것(글은 모두 화면 언어로 옮긴 것) */

@@ -126,6 +126,9 @@ const SORT_LINES: Record<string, number> = {
   'src/app/nest.ts': 6,
   'src/app/nestask.ts': 4,
   'src/app/nestpaper.ts': 1,
+  // 607차: 접는 차례 — 고리는 넓은 것부터, 구멍은 가까운 것부터, 구간과 볼록한 테두리의 점은 자리의 차례, 많을 때 남길 모양은 값이 싼 것부터, 입체는 넓은 면부터 가름(모두 수). 걸음의 줄은 찾은 차례 그대로다
+  'src/app/foldorder.ts': 7,
+  'src/app/foldpic.ts': 1,
   'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,

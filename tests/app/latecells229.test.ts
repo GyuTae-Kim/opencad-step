@@ -1430,6 +1430,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'nestask.ts': 3,
       'nestpaper.ts': 2,
       'nestview.ts': 10,
+      // 607차: 접는 차례 — CSV의 각과 힘(기계가 읽는 수), 그림 좌표, 값 칸의 수
+      'foldpaper.ts': 3,
+      'foldview.ts': 8,
       'display.ts': 2,
       'format.ts': 2,
       // 어림 오차 반올림·accuracyText 기본 num(앱은 Fmt.num을 넘김 — propsview)

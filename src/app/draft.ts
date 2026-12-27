@@ -242,6 +242,11 @@ export function shaded(b: Body, x: Facet, c: readonly [V3, V3, V3], wide: number
 }
 /** 두 삼각형을 d로 내려다본 그림이 겹치는지(변마다 가르는 선이 있는지). pad 안에서 스치는 것도 겹친 것이다: 빼는 방향과 나란한 벽은 선으로 보이고, 그 끝의 턱과는 스치기만 한다 */
 function over(a: readonly V3[], c: readonly V3[], d: V3, pad: number): boolean {
+  // 가운데끼리 잇는 쪽으로도(607차): 옆에서 본 가는 그림 둘이 한 줄로 놓이면, 멀리 떨어져 있어도 변에 수직인 쪽에서는 겹쳐 보인다
+  const way = [0, 1, 2].map((k) => (c[0]![k]! + c[1]![k]! + c[2]![k]! - a[0]![k]! - a[1]![k]! - a[2]![k]!) / 3) as V3;
+  const u = addScaled(way, d, -dot(way, d));
+  const [h, g] = [a.map((v) => dot(v, u)), c.map((v) => dot(v, u))];
+  if (Math.min(g[0]!, g[1]!, g[2]!) - Math.max(h[0]!, h[1]!, h[2]!) > pad * len(u)) return false;
   for (const [p, q] of [[a, c], [c, a]] as const)
     for (let i = 0; i < 3; i++) {
       const m = cross(sub(p[(i + 1) % 3]!, p[i]!), d);

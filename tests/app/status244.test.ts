@@ -403,6 +403,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N40',
+    what: '접는 차례의 대화 상자(607차) — 찾는 중과 찾은 답의 한 줄은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 걸음과 그림은 대화 상자의 본문이고 저장 단추 밑의 한 줄은 저장할 수 없는 까닭',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/foldview.ts children']: 8, ['src/app/foldview.ts role']: 4, ['src/app/foldview.ts text']: 4 },
+    proof: [
+      ['src/app/foldview.ts', /const told = h\('p', \{ class: 'dlg-text fold-told', role: 'status' \}\);/],
+      ['src/app/foldview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N34',
     what: '원판에 앉히기의 대화 상자(606차) — 찾는 중과 앉히는 중 · 멈춘 뒤의 말은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 나머지는 대화 상자의 본문(누른 단추에 초점이 남고, 그 배치가 바뀐다)',
     kind: '안내',

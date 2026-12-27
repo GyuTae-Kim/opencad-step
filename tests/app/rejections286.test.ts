@@ -198,8 +198,11 @@ const SITES: Record<string, Site[]> = {
     ["const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.'", 1, 'P17'],
     ['run: () => void showQuote(app) })', 1, 'P17'],
     // 606차: 원판에 앉히기
+    ["const m = await import('./foldview').catch(app.fail('접는 차례 기능을 받지 못했습니다.'", 1, 'P17'],
     ["const m = await import('./nestview').catch(app.fail('원판에 앉히는 기능을 받지 못했습니다.'", 1, 'P17'],
     ['run: () => void showNest(app) })', 1, 'P17'],
+    // 607차: 접는 차례
+    ['run: () => void showFold(app) })', 1, 'P17'],
   ],
   // 596차: 두께와 구배 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch, 카메라 옮기기는 코어가 거절하지 않는다
   'src/app/moldtool.ts': [["void import('./moldview').catch(host.fail?.(", 1, 'P17']],
@@ -240,6 +243,11 @@ const SITES: Record<string, Site[]> = {
     ['void out.lines.push([', 1, 'P17'],
   ],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
+  // 607차: 접는 차례의 파일(그 자리에서 지어 건넨다. 짓다 실패하면 그 까닭을 알림으로)
+  'src/app/foldview.ts': [
+    ['void host.saveDxf(foldFile(', 1, 'P17'],
+    ['void host.saveDxf({ notes: [`파일로 내보내지 못했습니다:', 1, 'P17'],
+  ],
   // 606차: 파일을 만들다 실패하면 그 까닭을 알림으로
   'src/app/nestview.ts': [
     ['void nestFile(what satisfies NestWhat, d, tabs, prices(), f)', 1, 'P17'],

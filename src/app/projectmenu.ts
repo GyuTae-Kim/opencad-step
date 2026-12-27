@@ -5,6 +5,7 @@
 import type { StepDoc } from './doc';
 import type { SetHost } from './drawset';
 import type { FlatHost } from './flatview';
+import type { FoldHost } from './foldview';
 import { fmtCount } from './format';
 import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
@@ -80,3 +81,13 @@ export async function showNest(app: NestApp): Promise<void> {
   if (m && d && app.doc === d) m.openNest(app, d);
 }
 export const nestItem = (app: NestApp): MenuItem => ({ label: '원판에 앉히기…', title: '판과 판금을 두께와 재질마다 모아 원판에 앉히고, 드는 장수와 쓴 몫을 셉니다. 원판마다의 배치를 DXF나 PDF로 저장합니다. 고른 부품이 있으면 그것만 앉힙니다.', run: () => void showNest(app) });
+
+/** 접는 차례를 여는 앱(607차) */
+type FoldApp = FoldHost & Pick<FlatApp, 'fail'>;
+/** 607차: 판금을 절곡기에서 접는 차례를 찾는 대화 상자(foldview.ts)를 받아 연다 */
+export async function showFold(app: FoldApp): Promise<void> {
+  const d = app.doc;
+  const m = await import('./foldview').catch(app.fail('접는 차례 기능을 받지 못했습니다.', () => void (app.doc === d && showFold(app))));
+  if (m && d && app.doc === d) m.openFold(app, d);
+}
+export const foldItem = (app: FoldApp): MenuItem => ({ label: '접는 차례…', title: '판금을 절곡기에서 어떤 차례로 접어야 이미 접은 날개가 펀치나 다이에 닿지 않는지 찾고, 차례마다의 옆모습과 백게이지의 거리를 보입니다. 고른 부품이 있으면 그것만 봅니다.', run: () => void showFold(app) });

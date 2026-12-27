@@ -4460,3 +4460,148 @@ tr.sel td {
   color: var(--text-dim);
   font-size: 12px;
 }
+
+/* 607차: 접는 차례 — 걸음마다 놓는 법 · 치수 · 그림 둘(옆모습과 입체). 닿는 걸음은 왼쪽 굵은 선과 까닭 글로도 가린다 */
+.dlg.fold {
+  width: min(860px, calc(100vw - 32px));
+}
+.fold p {
+  margin: 0;
+}
+.fold-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.fold-old {
+  opacity: 0.45;
+}
+.fold-no {
+  color: var(--danger);
+}
+.fold-steps,
+.fold-left ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fold-left ul {
+  gap: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fold-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+.fold-left .fold-pic {
+  max-width: 420px;
+  margin-top: 4px;
+}
+.fold-stuck {
+  padding-left: 8px;
+  border-left: 3px solid var(--danger);
+}
+.fold-title {
+  flex: 1 1 200px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fold-care {
+  color: var(--warn);
+}
+.fold-dim {
+  color: var(--text-dim);
+}
+.fold-pics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+.fold-pic {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: clamp(150px, 26dvh, 230px);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg-input);
+}
+.fold-punch,
+.fold-die {
+  fill: var(--border-input);
+  stroke: var(--text-dim);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.fold-die {
+  fill: var(--text-dim);
+}
+.fold-sheet {
+  fill: var(--text);
+}
+.fold-bad {
+  fill: var(--danger);
+}
+.fold-face {
+  fill: var(--accent-soft);
+}
+.fold-was {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1px;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+}
+.fold-stop {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+/* 입체의 면: 밝기 넷. 보이는 면은 밝게, 전개도에서 보이지 않는 면은 짙게, 방금 접은 띠는 강조색 */
+.fold-lit0 {
+  --lit: 40%;
+}
+.fold-lit1 {
+  --lit: 28%;
+}
+.fold-lit2 {
+  --lit: 16%;
+}
+.fold-lit3 {
+  --lit: 6%;
+}
+.fold-front,
+.fold-rear,
+.fold-now {
+  fill: color-mix(in srgb, var(--fold-face), #000 var(--lit));
+  stroke: color-mix(in srgb, var(--fold-face), #000 var(--lit));
+  stroke-width: 0.5px;
+  vector-effect: non-scaling-stroke;
+}
+.fold-front {
+  --fold-face: #e6eaf0;
+}
+.fold-rear {
+  --fold-face: #98a2b0;
+}
+.fold-now {
+  --fold-face: #5b9cf5;
+}
+.fold-edge {
+  fill: none;
+  stroke: #1c2430;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.fold-dot {
+  stroke: var(--danger);
+  stroke-width: 3px;
+}

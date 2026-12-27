@@ -330,6 +330,15 @@ const SENSE: Sense[] = [
   ),
   { id: 'Z5', key: '두른 네모로', at: [['src/app/nestask.ts', '두른 네모로']], mark: 'out', basis: 'shape', why: '부품을 두른 네모로 앉히는 법 — 화면 칸을 가리키지 않음' },
   { id: 'Z6', key: '남는 토막은 부품을 두른 네모에서 부품 사이만큼 뗀 가장 넓은 빈 네모입니다. 자르는 길이는 윤곽의 길이이고, 윤곽마다 한 번 뚫는 것으로 셉니다.', at: [['src/app/nestview.ts', '남는 토막은 부품을 두른 네모에서'], ['src/app/nestpaper.ts', '남는 토막은 부품을 두른 네모에서']], mark: 'out', basis: 'shape', why: '남는 토막을 재는 법 — 화면 칸을 가리키지 않음' },
+  // 607차: 접는 차례 — 옆모습의 쪽 · 선 · 색은 그림을 읽는 법이고, 같은 것을 걸음의 글(백게이지의 거리 · 닿은 데와 까닭)이 말한다
+  { id: 'Z7', key: '옆모습은 앞(사람 쪽)이 오른쪽입니다. 가는 점선은 접기 전의 판, 왼쪽의 네모는 백게이지입니다.', at: [['src/app/foldask.ts', '옆모습은 앞(사람 쪽)이']], mark: 'out', basis: 'shape', why: '그림의 범례 — 백게이지의 거리와 놓는 법은 걸음의 글에 있음' },
+  { id: 'Z8', key: '입체에서 파란 띠는 그 걸음에 접은 자리이고, 짙은 회색은 전개도에서 보이지 않는 면입니다. 옆모습의 붉은 판은 그 자리에서 공구나 다른 데에 닿은 것입니다.', at: [['src/app/foldask.ts', '입체에서 파란 띠는']], mark: 'out', basis: 'shape', why: '그림의 범례 — 닿은 데와 까닭은 걸음의 글에 있음' },
+  { id: 'Z9', key: '{0} 접었을 때 펀치 위의 램에 닿음', at: [['src/app/foldask.ts', '접었을 때 펀치 위의 램에 닿음']], mark: 'out', basis: 'shape', why: '기계에서 펀치 위에 있는 램 — 화면 칸을 가리키지 않음' },
+  { id: 'Z10', key: '좌우로 뒤집기', at: [['src/app/foldask.ts', '좌우로 뒤집기']], mark: 'out', basis: 'shape', why: '손에 든 판을 뒤집는 쪽 — 화면 칸을 가리키지 않음' },
+  { id: 'Z11', key: '아래의 차례로 접은 뒤에', at: [['src/app/foldview.ts', '아래의 차례로 접은 뒤에']], mark: 'out', basis: 'shape', why: '읽는 차례에서 바로 뒤에 오는 걸음의 목록' },
+  { id: 'Z12', key: '어느 모양에서도 접지 못함', at: [['src/app/foldview.ts', '어느 모양에서도 접지 못함']], mark: 'out', basis: 'shape', why: '접어 가는 판의 모양 — 화면 칸의 꼴이 아님' },
+  { id: 'Z13', key: '옆에서 본 모습: {0}', at: [['src/app/foldview.ts', '옆에서 본 모습: ']], mark: 'out', basis: 'shape', why: '그림의 이름 — 옆에서 본 그림' },
+  { id: 'Z14', key: '접은 모양: {0}', at: [['src/app/foldview.ts', '접은 모양: ']], mark: 'out', basis: 'shape', why: '그림의 이름 — 접은 판의 입체' },
   // 592차: 가공 견적 — 소재의 꼴
   ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
     (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
@@ -396,13 +405,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 77 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 83 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(77);
+    expect(hits.length).toBe(83);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/foldask.ts', 'src/app/foldview.ts', 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

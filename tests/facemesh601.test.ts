@@ -89,3 +89,25 @@ it('606차: 고리의 변을 따라 법선이 허용 각보다 도는 물결 면
   // 앞 판: 삼각형 1,524개 · 변에서 매개변수의 만분의 하나 안에 놓인 안쪽 점 452개
   expect([near, out.indices.length / 3 < 700]).toEqual([0, true]);
 });
+
+it('607차: 경계가 허용 안인 용수철 면은 끝까지 나눠, 거꾸로 선 삼각형을 남기지 않는다', () => {
+  const knots = (n: number): Float64Array => Float64Array.from({ length: n + 4 }, (_, i) => Math.min(n - 3, Math.max(0, i - 3)));
+  const pole = (i: number, j: number): V3 => {
+    const [a, b] = [(i * Math.PI) / 6, (j * Math.PI) / 4];
+    return [(10 + 0.6 * Math.cos(b)) * Math.cos(a), (10 + 0.6 * Math.cos(b)) * Math.sin(a), 0.6 * Math.sin(b) + (2.4 * a) / (2 * Math.PI)];
+  };
+  const s = new BSplineSurface(new NurbsSurface(3, 3, knots(15), knots(11), Array.from({ length: 15 }, (_, i) => Array.from({ length: 11 }, (__, j) => pole(i, j))), null), 1e-6);
+  const loop = rim(s, [0, 12], [0, 4], [256, 16]);
+  const out: MeshOut = { positions: [], normals: [], indices: [] };
+  tessellateFace(s, [loop], true, { chord: 0.02, angle: Math.PI / 18 }, 2e-5, out);
+  const at = (l: number[], i: number): V3 => [l[i * 3]!, l[i * 3 + 1]!, l[i * 3 + 2]!];
+  let back = 0;
+  for (let t = 0; t < out.indices.length; t += 3) {
+    const q = out.indices.slice(t, t + 3);
+    if (q.some((i) => i < loop.length)) continue;
+    const [a, b, c] = q.map((i) => at(out.positions, i)) as [V3, V3, V3];
+    if (q.reduce((n, i) => n + dot(at(out.normals, i), cross(sub(b, a), sub(c, a))), 0) < 0) back++;
+  }
+  // 앞 판은 마흔 번에서 멈춰 둘이 거꾸로 섰다
+  expect([back, out.indices.length / 3 < 15000]).toEqual([0, true]);
+});
