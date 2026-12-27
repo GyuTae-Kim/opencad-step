@@ -7,6 +7,7 @@ import type { InspectView } from './inspectview';
 import type { BendMarks } from './bendview';
 import type { WeldMarks } from './weldview';
 import type { MillMarks } from './millview';
+import type { WrenchMarks } from './wrenchask';
 import type { PrintMarks } from './printview';
 import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
@@ -189,6 +190,8 @@ export interface StepDoc {
   mill?: MillMarks;
   /** 605차: 3D 프린트 표에서 고른 자세(제품 탭의 묶음 — printview.ts) */
   print?: PrintMarks;
+  /** 609차: 볼트에 겹친 공구와 도는 구간(체결 부품 표의 묶음 — wrenchview.ts) */
+  wrench?: WrenchMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

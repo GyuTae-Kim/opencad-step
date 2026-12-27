@@ -97,7 +97,9 @@ const WAITS: Record<string, number> = {
   'src/app/millwas.ts': 4,
   'src/app/printview.ts': 1,
   'src/app/fitsview.ts': 1,
-  'src/app/fastview.ts': 1,
+  'src/app/fastview.ts': 2,
+  'src/app/wrenchview.ts': 1,
+  'src/app/drillview.ts': 1,
   // 590차: 부품 도면 한 벌의 조각을 받기(C18)와 두 워커의 듣개 넷 · 요청 둘(W13), 다 그린 뒤(W13)
   // 592차: 가공 견적의 조각을 받기(C19)
   // 606차: 원판에 앉히기 조각도(4 → 5)

@@ -1433,6 +1433,38 @@ export class BSplineSurface extends Surface {
     const j = best % this.gv;
     return [this.u0 + ((this.u1 - this.u0) * i) / (this.gu - 1), this.v0 + ((this.v1 - this.v0) * j) / (this.gv - 1)];
   }
+  /**
+   * 609차: 용수철처럼 곁을 지나는 다른 바퀴의 격자 점이 제 바퀴의 것보다 가까우면 거기서 시작해 그 바퀴에 멈췄다(구멍 고리의 처음 네 점이 다른 바퀴로 가 구멍을 잃음). 격자에서 거리가 골을 이루는 다른 자리들에서도
+   * 시작해 본다. 격자 점에서 이웃 점까지의 거리만큼 다가가도 지금 답보다 멀면 그 골에는 더 가까운 자리가 없다. 일의 양: 되짚은 점이 허용을 벗어난 때만, 격자 한 번과 골의 수(많아야 여덟)
+   */
+  private otherTurns(p: V3, res: [number, number, number]): [number, number, number] {
+    const [g, nu, nv] = [this.grid!, this.gu, this.gv];
+    const d = new Float64Array(nu * nv);
+    for (let q = 0; q < d.length; q++) d[q] = Math.hypot(g[q * 3]! - p[0], g[q * 3 + 1]! - p[1], g[q * 3 + 2]! - p[2]);
+    const seeds: number[] = [];
+    for (let i = 0; i < nu; i++)
+      for (let j = 0; j < nv; j++) {
+        const q = i * nv + j;
+        let step = 0;
+        let low = true;
+        for (let a = Math.max(0, i - 1); low && a <= Math.min(nu - 1, i + 1); a++)
+          for (let b = Math.max(0, j - 1); b <= Math.min(nv - 1, j + 1); b++) {
+            const r = a * nv + b;
+            if (d[r]! < d[q]!) {
+              low = false;
+              break;
+            }
+            step = Math.max(step, Math.hypot(g[r * 3]! - g[q * 3]!, g[r * 3 + 1]! - g[q * 3 + 1]!, g[r * 3 + 2]! - g[q * 3 + 2]!));
+          }
+        if (low && d[q]! - step < res[2]) seeds.push(q);
+      }
+    for (const q of seeds.sort((a, b) => d[a]! - d[b]!).slice(0, 8)) {
+      const r = this.refineUV(p, this.u0 + ((this.u1 - this.u0) * Math.floor(q / nv)) / (nu - 1), this.v0 + ((this.v1 - this.v0) * (q % nv)) / (nv - 1));
+      if (r[2] < res[2]) res = r;
+      if (res[2] <= this.projTol) break;
+    }
+    return res;
+  }
   project(p: V3, hint?: readonly [number, number] | null): [number, number] {
     let res: [number, number, number] | null = null;
     if (hint) res = this.refineUV(p, hint[0], hint[1]);
@@ -1447,6 +1479,7 @@ export class BSplineSurface extends Surface {
         const r3 = this.refineUV(p, i[0], i[1]);
         if (r3[2] < res[2]) res = r3;
       }
+      if (res[2] > this.projTol) res = this.otherTurns(p, res);
     }
     if (this.cuts[0].length || this.cuts[1].length) res = this.across(p, res);
     return this.canon(res[0], res[1]);

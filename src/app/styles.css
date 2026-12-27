@@ -2025,7 +2025,8 @@ table.bend-table td:first-child {
   width: 100%;
   resize: vertical;
 }
-.insp summary {
+.insp summary,
+.wrench summary {
   padding: 4px 0;
   cursor: pointer;
 }
@@ -4752,4 +4753,32 @@ tr.sel td {
   color: var(--text-dim);
   font-size: 12px;
   line-height: 1.45;
+}
+/* 609차: 볼트를 조일 공구(wrenchview.ts) — 다시 셈하는 동안 앞의 답은 흐리게, 연 줄 밑에 끝마다 공구마다의 답(안 되는 것은 왼쪽 굵은 선과 글로도 가린다) */
+.wrench-old > div:last-of-type {
+  opacity: 0.5;
+}
+.wrench-why {
+  color: var(--text);
+}
+.wrench-more {
+  padding: 2px 0 6px 8px;
+}
+.wrench-more .hint {
+  margin: 6px 0 2px;
+}
+.wrench-yes,
+.wrench-no {
+  padding: 2px 0 2px 7px;
+  border-left: 3px solid var(--border-soft);
+}
+.wrench-no {
+  border-left-color: var(--danger);
+}
+.wrench-more .vol-line {
+  border-bottom: 0;
+}
+.drill-facts {
+  display: grid;
+  gap: 2px;
 }

@@ -247,7 +247,7 @@ const SITES: Record<string, Site[]> = {
   ],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
   // 608차: 드릴 프로그램의 파일(건네다 실패하면 그 까닭을 알림으로)
-  'src/app/drillview.ts': [['void host.saveDxf({ text: body, type:', 1, 'P17']],
+  'src/app/drillview.ts': [['void Promise.resolve(file).then((x) => host.saveDxf(x)).catch(', 1, 'P17']],
   // 607차: 접는 차례의 파일(그 자리에서 지어 건넨다. 짓다 실패하면 그 까닭을 알림으로)
   'src/app/foldview.ts': [
     ['void host.saveDxf(foldFile(', 1, 'P17'],
@@ -307,10 +307,18 @@ const SITES: Record<string, Site[]> = {
     ['.then((m) => {', 1, 'P17'],
     ['void host.saveDxf?.(what', 1, 'P17'],
   ],
-  'src/app/fastview.ts': [
+  // 609차: 조일 공구의 조각과 그 CSV(받지 못하면 알림과 다시 시도)
+  'src/app/wrenchview.ts': [
     ["void import('./fastpaper')", 1, 'P17'],
     ['.catch(again)', 1, 'P17'],
     ['.then((m) => {', 1, 'P17'],
+    ['void host.saveDxf?.(m.wrenchCsvFile(', 1, 'P17'],
+  ],
+  'src/app/fastview.ts': [
+    ["void import('./wrenchview')", 1, 'P17'],
+    ["void import('./fastpaper')", 1, 'P17'],
+    ['.catch(again)', 2, 'P17'],
+    ['.then((m) => {', 2, 'P17'],
     ['void host.saveDxf?.(what', 1, 'P17'],
   ],
   // 590차: 부품마다의 실패는 부품표의 까닭으로, 그 밖의 거절은 둘째 인자(상자의 까닭 줄)로

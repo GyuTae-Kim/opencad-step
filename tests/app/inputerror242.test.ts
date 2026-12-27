@@ -51,6 +51,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/drillview.ts input.dlg-input[number]', 'revert', '드릴 프로그램의 높이 · 공구의 값 · 나사 깊이(608차) — 받지 않는 수는 까닭 글(role=alert)로 알리고 쓰던 값으로 지음, 회전수와 이송은 비면 무엇이 없는지 말하고 짓지 않음'],
   ['src/app/drillview.ts input[checkbox]', 'none', '드릴 프로그램의 센터 · 절삭유 · M29(608차) — 틀린 값이 없다'],
   ['src/app/drillview.ts input[checkbox]', 'none', '드릴 프로그램에 넣을 구멍의 규격(608차) — 틀린 값이 없다'],
+  ['src/app/wrenchview.ts input[checkbox]', 'none', '조일 공구(609차): 바로 조일 수 없는 것만 보기(켬·끔). 치수의 칸은 findgroup.ts의 것'],
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
   ['src/app/bendview.ts input[checkbox]', 'none', '벤딩 표(602차): 3D에 번호 보이기 · 뒤 끝에서부터 읽기 · 첫 끝에서 재기(켬·끔)'],

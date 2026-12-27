@@ -58,9 +58,8 @@ ctx.onmessage = (ev: MessageEvent<CheckRequest | HoleRequest | SheetRequest | St
       const list = req.shapes.map((x, i) => {
         progress(i, req.shapes.length);
         const sheet = readSheet(x, true);
-        const stock = readStock(x);
-        // 603차: 굽힌 관과 봉은 펴서 자를 길이의 소재로
-        return { sheet, stock: 'why' in sheet || !sheet.bends.length ? bentStock(x, stock) : stock, holes: readHoles(x) };
+        // 603차: 굽힌 관과 봉은 펴서 자를 길이의 소재로. 609차: 판금으로 읽힌 것도 — 두 쪽으로 굽힌 각봉은 판금으로도 읽히지만 펴면 겹쳐, 전에는 덩어리로 적었다(펴지는 판금은 견적이 이 답을 쓰지 않는다)
+        return { sheet, stock: bentStock(x, readStock(x)), holes: readHoles(x) };
       });
       ctx.postMessage({ id: req.id, type: 'stocks', list } satisfies StockResponse);
       return;

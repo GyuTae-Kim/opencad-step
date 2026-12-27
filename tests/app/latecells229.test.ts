@@ -1437,6 +1437,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'drill.ts': 3,
       'drillread.ts': 2,
       'drillview.ts': 19,
+      // 609차: 놓는 차례 표의 원점(기계가 읽는 CSV)
+      'drillsheet.ts': 1,
       'display.ts': 2,
       'format.ts': 2,
       // 어림 오차 반올림·accuracyText 기본 num(앱은 Fmt.num을 넘김 — propsview)
@@ -1476,7 +1478,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 591차: 끼움 표 CSV의 값(표 프로그램이 읽는 수 — 언어 꼴이 아니다)
       'fittable.ts': 2,
       // 593차: 체결 부품 표 CSV의 값(같은 뜻), 견적에서 두 끝의 각이 같은지 견주는 열쇠(화면 글은 Fmt.deg)
-      'fastpaper.ts': 2,
+      // 609차: 조일 공구 CSV의 좌표(+1)
+      'fastpaper.ts': 3,
       'quote.ts': 1,
       // 592차: 가공 견적 CSV의 값(같은 뜻)
       // 595차 +1: 견적 CSV의 증감 칸(기계가 읽는 수)

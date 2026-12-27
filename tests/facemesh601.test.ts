@@ -111,3 +111,22 @@ it('607차: 경계가 허용 안인 용수철 면은 끝까지 나눠, 거꾸로
   // 앞 판은 마흔 번에서 멈춰 둘이 거꾸로 섰다
   expect([back, out.indices.length / 3 < 15000]).toEqual([0, true]);
 });
+
+it('609차: 용수철 면의 점을 되짚으면 곁을 지나는 다른 바퀴에 멈추지 않는다', () => {
+  const knots = (n: number): Float64Array => Float64Array.from({ length: n + 4 }, (_, i) => Math.min(n - 3, Math.max(0, i - 3)));
+  const s = new BSplineSurface(new NurbsSurface(3, 3, knots(24), knots(11), Array.from({ length: 24 }, (_, i) => Array.from({ length: 11 }, (__, j): V3 => {
+    const [a, b] = [(i * Math.PI) / 6, (j * Math.PI) / 4];
+    return [(20 + 4 * Math.cos(b)) * Math.cos(a), (20 + 4 * Math.cos(b)) * Math.sin(a), 4 * Math.sin(b) + (10 * a) / (2 * Math.PI)];
+  })), null), 1e-6);
+  s.projTol = 1e-4;
+  let [seen, far] = [0, 0];
+  for (let i = 0; i <= 30; i++)
+    for (let j = 0; j <= 14; j++) {
+      const p = s.point(0.7 * i, 0.5 * j);
+      const d = sub(s.point(...s.project(p)), p);
+      seen++;
+      if (dot(d, d) > 1e-6) far++;
+    }
+  // 앞 판은 27곳에서 멀게는 2.9 mm 떨어진 다른 바퀴로 갔다
+  expect([seen, far]).toEqual([465, 0]);
+});

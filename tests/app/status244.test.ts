@@ -415,7 +415,7 @@ const ROWS: Row[] = [
     what: '드릴 프로그램의 대화 상자(608차) — 찾는 중과 지은 답의 한 줄(없는 값 · 도로 읽어 본 답)은 상태 줄(role=status), 찾지 못한 까닭과 받지 않은 수의 까닭 글은 role=alert. 규격마다의 까닭과 공구 칸, 그림, 지은 글은 대화 상자의 본문',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/drillview.ts children']: 8, ['src/app/drillview.ts role']: 4, ['src/app/drillview.ts text']: 4 },
+    sites: { ['src/app/drillview.ts children']: 13, ['src/app/drillview.ts role']: 4, ['src/app/drillview.ts text']: 6 },
     proof: [
       ['src/app/drillview.ts', /const told = h\('p', \{ class: 'dlg-text drill-told', role: 'status' \}\);/],
       ['src/app/drillview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
@@ -544,6 +544,17 @@ const ROWS: Row[] = [
     proof: [
       ['src/app/stackview.ts', /if \(tell\) this\.host\.say\?\.\(\[first\.text, /],
       ['src/app/stackview.ts', /role: 'alert', hidden: true/],
+    ],
+  },
+  {
+    id: 'N45',
+    what: '조일 공구(609차) — 대어 보는 중과 답의 수는 상태 줄(role=status — 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수는 role=alert',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/wrenchview.ts children']: 8, ['src/app/wrenchview.ts role']: 2, ['src/app/wrenchview.ts text']: 1 },
+    proof: [
+      ['src/app/wrenchview.ts', /private readonly told = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/wrenchview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
     ],
   },
   {

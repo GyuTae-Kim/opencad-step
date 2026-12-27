@@ -48,6 +48,8 @@ export interface HoleUse {
   tap: Thread | null;
   /** 나사가 온전한 깊이(막힌 구멍 — 관통이면 쓰지 않는다) */
   deep: number | null;
+  /** 관통 구멍의 이쪽 넓은 자리와 접시 자리만(609차): 드릴과 탭은 저쪽에서 한다 */
+  wide?: true;
 }
 export interface DrillUse {
   up: V3;
@@ -227,6 +229,8 @@ export interface Work {
   sinks: { r: number; at: number; angle: number }[];
   /** 이쪽에서 팔 수 없어 남는 것 */
   left: ('undercut' | 'round')[];
+  /** 이쪽에서 팔 수 없는 원기둥과 원뿔(cuts의 번호 — 앞 여는 쪽부터) */
+  rest: number[];
   /** 여는 쪽 테두리가 기운 만큼(가운데에서 높은 데까지) */
   tilt: number;
 }
@@ -238,20 +242,24 @@ export function workOf(h: DrillHole, side: 1 | -1): Work {
   const r = Math.min(...walls.map((i) => cuts[i]!.r[0]));
   const thin = walls.filter((i) => cuts[i]!.r[0] <= r + tol(r));
   const [first, last] = [thin[0]!, thin[thin.length - 1]!];
-  const w: Work = { r, full: 0, bores: [], sinks: [], left: [], tilt: cuts.length ? Math.max(0, -cuts[0]!.near[0]) : 0 };
+  const w: Work = { r, full: 0, bores: [], sinks: [], left: [], rest: [], tilt: cuts.length ? Math.max(0, -cuts[0]!.near[0]) : 0 };
   let room = Infinity;
+  const miss = (i: number): void => {
+    w.left.push('undercut');
+    w.rest.push(side > 0 ? i : cuts.length - 1 - i);
+  };
   cuts.forEach((c, i) => {
     const [a, b] = c.r;
     if (c.kind === 'cylinder') {
       if (i < first) {
-        if (a > room + tol(a)) w.left.push('undercut');
+        if (a > room + tol(a)) miss(i);
         else {
           const had = w.bores.find((q) => Math.abs(q.r - a) <= tol(a));
           if (had) had.deep = Math.max(had.deep, c.far[1]);
           else w.bores.push({ r: a, deep: c.far[1] });
           room = Math.min(room, a);
         }
-      } else if (a > r + tol(r)) w.left.push('undercut');
+      } else if (a > r + tol(r)) miss(i);
       return;
     }
     const high = c.far[1] - c.near[0];
@@ -262,7 +270,7 @@ export function workOf(h: DrillHole, side: 1 | -1): Work {
       else w.sinks.push({ r: a, at: (c.near[0] + c.near[1]) / 2, angle });
     } else if (c.kind === 'cone') {
       // 여는 쪽에서 안으로 벌어지거나, 가장 가는 벽 너머의 모따기
-      if (i < first || i > last) w.left.push('undercut');
+      if (i < first || i > last) miss(i);
     } else if (high > 1e-3 && Math.abs(a - b) > 1e-4) w.left.push('round');
   });
   // 가장 가는 벽 너머가 넓어도(안쪽 홈, 저쪽의 단) 드릴은 끝까지 간다
@@ -274,12 +282,13 @@ export function workOf(h: DrillHole, side: 1 | -1): Work {
 const CLEAR = 0.5;
 /** 드릴 끝 밑에 남아야 하는 살과, 넉넉하지 않다고 말할 두께 */
 const [SKIN, THIN] = [0.3, 1];
-const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+/** 셋째 자리까지. 인치의 흔한 치수(3/16″ = 4.7625)가 반올림의 경계라, 끝자리가 흔들려도 한 공구가 둘로 갈리지 않게 살짝 올려 자른다 */
+const round3 = (v: number): number => Math.round(v * 1000 + 0.01) / 1000;
 export const drillKey = (d: number, angle?: number): string => `drill ${round3(d)}${angle === undefined ? '' : ` ${angle}`}`;
 const ORDER: readonly ToolKind[] = ['centre', 'drill', 'bore', 'sink', 'tap'];
 
-/** 고른 구멍들에서 일과 공구를 낸다. useOf는 구멍의 번호 → 고른 것, tool은 공구의 값(각과 탭의 끝을 읽는다) */
-export function planDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) => HoleUse, tool: (t: Tool) => Pick<ToolUse, 'tip' | 'lead'>): DrillPlan {
+/** 고른 구멍들에서 일과 공구를 낸다. useOf는 구멍의 번호 → 고른 것, tool은 공구의 값(각과 탭의 끝을 읽는다). sinks는 다른 쪽의 프로그램과 함께 쓰는 접시 자리 공구의 반지름(각마다) */
+export function planDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) => HoleUse, tool: (t: Tool) => Pick<ToolUse, 'tip' | 'lead'>, sinks?: ReadonlyMap<number, number>): DrillPlan {
   const frame = frameOf(part, use);
   const solid = solidIn(part.tri, part.face, frame);
   const plan: DrillPlan = { frame, solid, tools: [], ops: [], skips: new Map(), cares: new Map(), below: 0 };
@@ -328,7 +337,7 @@ export function planDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) 
     };
 
     // ── 나사 ──
-    const { tap } = pick;
+    const tap = pick.wide ? null : pick.tap;
     const nominal = !!tap && Math.abs(2 * work.r - tap.d) <= 0.02 * tap.d;
     const d = round3(tap && nominal ? tap.d - tap.p : 2 * work.r);
     if (tap && !nominal) {
@@ -342,28 +351,30 @@ export function planDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) 
     if (shut(Math.max(d / 2, s.wide, tap ? tap.d / 2 : 0))) return skip({ why: 'covered' });
 
     // ── 드릴 ──
-    const drill: Tool = { key: drillKey(d), kind: 'drill', d };
-    const { tip } = tool(drill);
-    const point = tipOf(d, tip);
-    const flat = !h.through && h.bottom !== 'cone';
-    const deep = h.through ? work.full + point + use.over : flat && use.flat === 'point' ? work.full : work.full + point;
-    const z = at[2] - deep;
-    // 밑의 구멍이 드릴보다 조금 좁으면 그 테두리까지의 거리도
-    const under = rings.reduce((m, q) => (q.high < high - 1e-3 && q.mouth < d / 2 ? Math.min(m, z + slopeOf(tip) * Math.max(0, q.mouth) - q.high) : m), solid.under(at[0], at[1], d / 2, z, slopeOf(tip), high, own));
-    if (under < SKIN) return skip({ why: h.through ? 'far' : 'back', has: under });
-    if (under < THIN) care.push({ why: 'thin', v: under });
-    // 다른 구멍의 밑에 있는 것은 위의 구멍이 드릴을 잡아 준다. 위가 아직 막혀 있으면 짧은 센터 드릴로는 뚫고 내려가지 못한다
-    const over = rings.filter((q) => q.high > high + 1e-3);
-    if (over.length) above.set(i, over.map((q) => q.k));
-    if (use.centre && !over.length) {
-      const spot: Tool = { key: 'centre', kind: 'centre', d: 0 };
-      // 센터의 자리가 구멍보다 넓게 남지 않게
-      add(spot, at[2] - Math.min(use.spot, 0.9 * tipOf(d, tool(spot).tip)), d / 2);
+    if (!pick.wide) {
+      const drill: Tool = { key: drillKey(d), kind: 'drill', d };
+      const { tip } = tool(drill);
+      const point = tipOf(d, tip);
+      const flat = !h.through && h.bottom !== 'cone';
+      const deep = h.through ? work.full + point + use.over : flat && use.flat === 'point' ? work.full : work.full + point;
+      const z = at[2] - deep;
+      // 밑의 구멍이 드릴보다 조금 좁으면 그 테두리까지의 거리도
+      const under = rings.reduce((m, q) => (q.high < high - 1e-3 && q.mouth < d / 2 ? Math.min(m, z + slopeOf(tip) * Math.max(0, q.mouth) - q.high) : m), solid.under(at[0], at[1], d / 2, z, slopeOf(tip), high, own));
+      if (under < SKIN) return skip({ why: h.through ? 'far' : 'back', has: under });
+      if (under < THIN) care.push({ why: 'thin', v: under });
+      // 다른 구멍의 밑에 있는 것은 위의 구멍이 드릴을 잡아 준다. 위가 아직 막혀 있으면 짧은 센터 드릴로는 뚫고 내려가지 못한다
+      const over = rings.filter((q) => q.high > high + 1e-3);
+      if (over.length) above.set(i, over.map((q) => q.k));
+      if (use.centre && !over.length) {
+        const spot: Tool = { key: 'centre', kind: 'centre', d: 0 };
+        // 센터의 자리가 구멍보다 넓게 남지 않게
+        add(spot, at[2] - Math.min(use.spot, 0.9 * tipOf(d, tool(spot).tip)), d / 2);
+      }
+      add(drill, z, d / 2);
+      if (h.through) plan.below = Math.max(plan.below, solid.lo[2] - z);
+      if (flat) care.push({ why: 'flat' });
+      if (h.bottom === 'cone' && Math.abs(h.angle! - tip) > 2) care.push({ why: 'tip', v: h.angle!, w: tip });
     }
-    add(drill, z, d / 2);
-    if (h.through) plan.below = Math.max(plan.below, solid.lo[2] - z);
-    if (flat) care.push({ why: 'flat' });
-    if (h.bottom === 'cone' && Math.abs(h.angle! - tip) > 2) care.push({ why: 'tip', v: h.angle!, w: tip });
 
     // ── 넓은 자리와 접시 자리 ──
     for (const b of work.bores) {
@@ -384,7 +395,7 @@ export function planDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) 
         add(t, end, tap.d / 2);
       } else if (pick.deep === null) return skip({ why: 'tapless' });
       else {
-        const round = flat && use.flat === 'point' ? work.full - point : work.full;
+        const round = h.bottom !== 'cone' && use.flat === 'point' ? work.full - tipOf(d, tool({ key: drillKey(d), kind: 'drill', d }).tip) : work.full;
         if (pick.deep + lead > round + 1e-6) return skip({ why: 'deep', has: round, need: pick.deep + lead });
         add(t, at[2] - pick.deep - lead, tap.d / 2);
       }
@@ -419,7 +430,7 @@ export function planDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) 
   // 넓은 공구가 위의 구멍이나 곁의 벽에 걸리는 자리에는 제 크기의 공구를 따로 둔다
   for (const angle of new Set(flares.map((q) => q.angle))) {
     const own = flares.filter((q) => q.angle === angle);
-    const most = own.reduce((m, q) => Math.max(m, q.r), 0);
+    const most = own.reduce((m, q) => Math.max(m, q.r), sinks?.get(angle) ?? 0);
     for (const q of own) {
       const all = q.reach(most);
       const d = round3(2 * (all === null ? q.r : most));
@@ -498,7 +509,7 @@ export function numberIn(mm: number, inch: boolean): string {
 const feedText = (v: number): string => v.toFixed(3).replace(/0+$/, '');
 
 /** 글을 짓는다. lacksOf가 빈 때만 부른다 */
-export function writeDrill(part: DrillPart, use: DrillUse, plan: DrillPlan, of: (t: Tool) => ToolUse, words: { part: string; from: string; x: string; origin: string }): string {
+export function writeDrill(part: DrillPart, use: DrillUse, plan: DrillPlan, of: (t: Tool) => ToolUse, words: { part: string; from: string; x: string; origin: string; setup?: string }): string {
   const { inch } = use;
   const n = (v: number): string => numberIn(v, inch);
   const { solid, ops, tools } = plan;
@@ -522,6 +533,7 @@ export function writeDrill(part: DrillPart, use: DrillUse, plan: DrillPlan, of: 
     `O${String(use.number).padStart(4, '0')} (${plain(words.part) || 'PART'})`,
     '(MADE BY OPENCAD STEP FROM THE MODEL)',
     `(UNITS ${inch ? 'INCH' : 'MM'})`,
+    ...(words.setup ? [`(${plain(words.setup)})`] : []),
     `(TOOL SIDE ${plain(words.from)}, X AXIS ${plain(words.x)} OF THE MODEL)`,
     `(ORIGIN ${plain(words.origin)})`,
     '(CLAMPS AND HOLDERS ARE NOT CHECKED)',

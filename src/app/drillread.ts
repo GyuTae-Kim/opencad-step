@@ -250,17 +250,19 @@ export function checkDrill(p: Program, part: DrillPart, f: Frame, wants: readonl
       continue;
     }
     const [spot, drills, bores, coned, sinks, taps] = [kinds('centre'), kinds('drill'), kinds('bore'), kinds('drill', true), kinds('sink'), kinds('tap')];
-    const { tap } = useOf(i);
+    const { wide: brim, ...pick } = useOf(i);
+    const tap = brim ? null : pick.tap;
     // 다른 구멍의 밑에 있는 구멍에는 센터를 뚫지 않는다
     const roofed = part.holes.some((q, k) => k !== i && Math.abs(Math.abs(dot(q.out, f.up)) - 1) < 1e-6 && q.mouths.some((m) => {
       const [d, z] = seen(h.mouths[0]!.at, m.at);
       return d < m.d / 2 && z > Math.max(...h.mouths.map((v) => seen(h.mouths[0]!.at, v.at)[1])) + 1e-3;
     }));
-    if (!round.length || drills.length !== 1 || spot.length !== Number(use.centre && !roofed) || taps.length !== Number(!!tap)) {
+    // 넓은 자리만 파는 쪽이면 드릴 · 센터 · 탭이 없고, 자리는 그 일들에서 본다
+    if (!round.length || drills.length !== Number(!brim) || spot.length !== Number(use.centre && !roofed && !brim) || taps.length !== Number(!!tap) || !list.length) {
       bad({ why: 'count' });
       continue;
     }
-    const drill = drills[0]!;
+    const drill = drills[0] ?? list[0]!;
     const { t, x } = tools.get(drill.tool)!;
     const o = at(drill);
     // ── 지름과 자리: 벽의 모든 꼭짓점이 축에서 그 벽의 반지름만큼 ──
@@ -275,11 +277,13 @@ export function checkDrill(p: Program, part: DrillPart, f: Frame, wants: readonl
     const exit = cones.reduce((m, c) => c.reduce((n, q) => Math.min(n, seen(o, q)[1]), m), bottom);
     if (off > NEAR) bad({ why: 'place', by: off });
     const want = tap && Math.abs(2 * r - tap.d) <= 0.02 * tap.d ? tap.d - tap.p : 2 * r;
-    if (Math.abs(t.d - want) > 0.0011) bad({ why: 'size', by: t.d - want });
+    if (!brim && Math.abs(t.d - want) > 0.0011) bad({ why: 'size', by: t.d - want });
     // ── 깊이: 온지름이 벽의 가장 깊은 데까지 ──
     const point = (t.d / 2) * cot(x.tip);
     const full = drill.z + point;
-    if (h.through) {
+    if (brim) {
+      if (!h.through) bad({ why: 'count' });
+    } else if (h.through) {
       if (full > bottom + NEAR) bad({ why: 'depth', by: full - bottom });
     } else {
       const by = use.flat === 'point' && h.bottom !== 'cone' ? drill.z - bottom : full - bottom;

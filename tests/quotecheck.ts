@@ -315,8 +315,7 @@ export function answersOf(d: ReturnType<typeof opened>, rows?: Parameters<typeof
   const { keys, shapes } = stockAsk(d, rows ?? quoteRows(d, new Map()), new Map());
   const got = structuredClone(shapes).map((x): StockAnswer => {
     const sheet = readSheet(x, true);
-    const stock = readStock(x);
-    return { sheet, stock: 'why' in sheet || !sheet.bends.length ? bentStock(x, stock) : stock, holes: readHoles(x) };
+    return { sheet, stock: bentStock(x, readStock(x)), holes: readHoles(x) };
   });
   return new Map(keys.map((k, i) => [k, structuredClone(got[i]!)]));
 }

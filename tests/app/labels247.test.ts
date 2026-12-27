@@ -877,6 +877,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 609차: 조일 공구를 열어야 나와 이 틀에는 그리지 않는다(wrenchview609가 그린다)
+  {
+    id: 'F80',
+    at: 'wrenchview.ts only',
+    file: 'src/app/wrenchview.ts',
+    line: "const only = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](바로 조일 수 없는 것만 보기)',
+    seen: '감싼 label.check 안 「바로 조일 수 없는 것만 보기」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/wrenchview.ts input[checkbox]',
+    sel: '.wrench label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/wrenchview.ts', "h('label', { class: 'check' }, only, span('바로 조일 수 없는 것만 보기')),"]],
+  },
   // 593차: 체결 부품을 찾아야 나와 이 틀에는 그리지 않는다(fastview593이 그린다)
   {
     id: 'F32',
