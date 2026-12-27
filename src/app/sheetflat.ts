@@ -41,6 +41,8 @@ export interface SheetPlan {
   bends: SheetBend[];
   /** 바깥 윤곽이 먼저 */
   loops: SheetSeg[][];
+  /** 607차: 조각마다의 고리(제 좌표, 재료가 왼쪽)와, 토막이 이웃 조각과 이어지는 선인지. 접는 차례(foldorder.ts)가 접은 모양을 짓는 데 쓴다 */
+  skins: { seg: Seg; seam: boolean }[][][];
   /** 두 면의 지름이 다른 구멍(접시 자리 — 작은 쪽을 그린다)의 수와, 접은 채 뚫은 구멍이나 따낸 곳이 지나 안과 밖의 모양이 다른 굽힘의 수 */
   sunk: number;
   crossed: number;

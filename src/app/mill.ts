@@ -82,13 +82,15 @@ const TRIES = 200000;
 interface Cell extends Facet {
   /** 닿는 방향의 모임 */
   mask: bigint;
+  /** 더 나눠 보지 않아 닿는지 모르는 방향의 모임(607차) */
+  maybe: bigint;
   area: number;
 }
 const bit = (k: number): bigint => 1n << BigInt(k);
 const areaOf = (p: readonly [V3, V3, V3]): number => len(cross(sub(p[1], p[0]), sub(p[2], p[0]))) / 2;
 
-/** 겉을 칸으로 나누고 칸마다 닿는 방향들을 */
-function reachOf(b: Body, dirs: readonly V3[], skip: Uint8Array, limit: number | null, step: (done: number) => void): Cell[] {
+/** 겉을 칸으로 나누고 칸마다 닿는 방향들을. again을 주면 그 칸들만, 모르던 방향 가운데 ask에 든 것을 나눠 본다(coarse면 크기의 1/8까지만) */
+function reachOf(b: Body, dirs: readonly V3[], skip: Uint8Array, limit: number | null, step: (done: number) => void, again: readonly Cell[] = [], ask = 0n, coarse = false): Cell[] {
   const nt = b.A.length;
   const wideStep = b.size / 64;
   const fine = wideStep / 8;
@@ -114,10 +116,19 @@ function reachOf(b: Body, dirs: readonly V3[], skip: Uint8Array, limit: number |
     });
     const clear = (i: number, d: V3): boolean => !blocked(b, spots[i]!.p, spots[i]!.n, d, f);
     let mask = 0n;
-    // 온 칸이 한 방향에서 트여 있으면 더 나누지 않는다: 다른 방향은 네 자리가 모두 트인 때만 닿는 것으로 친다(모자라게 말할 수는 있어도 지어내지는 않는다)
-    if (seen.some((s) => s.free && s.all)) {
-      for (const s of seen) if (s.all && (s.free || (wide <= 8 * wideStep && [0, 1, 2, 3].every((i) => clear(i, s.d))))) mask |= bit(s.k);
-      out.push({ ...x, mask, area: areaOf(c) });
+    // 온 칸이 한 방향에서 트여 있으면 더 나누지 않는다: 다른 방향은 네 자리가 모두 트인 때만 닿는 것으로 치고, 나머지는 모르는 것으로 남긴다(그것이 방향의 수를 바꿀 때만 again으로 다시 본다)
+    if (coarse ? wide <= 8 * wideStep || seen.every((s) => s.free && s.all) : !again.length && seen.some((s) => s.free && s.all)) {
+      let maybe = 0n;
+      for (const s of seen) {
+        const got = s.free && s.all ? 4 : wide <= 8 * wideStep ? s.can.filter((v, i) => v && (s.free || clear(i, s.d))).length : -1;
+        if (got === 4) mask |= bit(s.k);
+        else if (got) maybe |= bit(s.k);
+      }
+      out.push({ ...x, mask, maybe, area: areaOf(c) });
+      return;
+    }
+    if (coarse) {
+      for (const h of halves(b, x)) settle(h, seen.map((s) => s.k), over);
       return;
     }
     // 굽은 면은 자리마다 보는 쪽이 달라, 먼저 잘게
@@ -140,8 +151,14 @@ function reachOf(b: Body, dirs: readonly V3[], skip: Uint8Array, limit: number |
       for (const h of halves(b, x)) settle(h, doubt, over);
       return;
     }
-    out.push({ ...x, mask, area: areaOf(c) });
+    out.push({ ...x, mask, maybe: 0n, area: areaOf(c) });
   };
+  for (const { t, c, mask, maybe } of again) {
+    const from = out.length;
+    settle({ t, c, kind: 0 }, all.filter((k) => maybe & ask & bit(k)), 0n);
+    for (let i = from; i < out.length; i++) [out[i]!.mask, out[i]!.maybe] = [out[i]!.mask | mask, out[i]!.maybe | (maybe & ~ask)];
+  }
+  if (again.length) return out;
   for (let t = 0; t < nt; t++) {
     if (!(t % 64)) step(t / nt);
     if (isFlat(b, t) || skip[b.F[t]!]) continue;
@@ -377,17 +394,39 @@ export function millOf(b: Body, x: Solid, mm: number, holes: readonly Hole[], { 
   }
 
   // ── 가장 적은 방향 ──
-  const byFace = new Map<number, Map<bigint, number>>();
-  for (const c of cells) {
-    const f = b.F[c.t]!;
-    const m = byFace.get(f) ?? new Map<bigint, number>();
-    byFace.set(f, m.set(c.mask, (m.get(c.mask) ?? 0) + c.area));
-  }
-  const need: bigint[] = [];
-  for (const [f, m] of byFace) for (const [mask, v] of m) if (mask && v > crumb[f]!) need.push(mask);
-  for (const s of sharps) if (s.mask) need.push(s.mask);
   const height = dirs.map((d) => reachUp(b, d) + reachUp(b, scale(d, -1)));
-  const got = fewest(need, height.map((h, k) => h / b.size + (k < 6 ? 0 : 0.01) + k * 1e-6));
+  /** 면마다 닿는 방향의 모임과 그 넓이, 그것을 모두 덮는 가장 적은 방향. easy면 모르는 방향도 닿는 것으로 친다 */
+  const choose = (easy: boolean): { byFace: Map<number, Map<bigint, number>>; got: ReturnType<typeof fewest> } => {
+    const byFace = new Map<number, Map<bigint, number>>();
+    for (const c of cells) {
+      const f = b.F[c.t]!;
+      const m = byFace.get(f) ?? new Map<bigint, number>();
+      const mask = easy ? c.mask | c.maybe : c.mask;
+      byFace.set(f, m.set(mask, (m.get(mask) ?? 0) + c.area));
+    }
+    const need: bigint[] = [];
+    for (const [f, m] of byFace) for (const [mask, v] of m) if (mask && v > crumb[f]!) need.push(mask);
+    for (const s of sharps) if (s.mask) need.push(s.mask);
+    return { byFace, got: fewest(need, height.map((h, k) => h / b.size + (k < 6 ? 0 : 0.01) + k * 1e-6)) };
+  };
+  let { byFace, got } = choose(false);
+  // 모르는 방향이 모두 닿는다면 더 적을 때만, 그 답이 딛고 선 칸들을 끝까지 나눠 본다(607차): 확인하지 않은 채 가장 적다고 하지 않는다
+  for (let hope: number[]; cells.some((c) => c.maybe) && (hope = choose(true).got.pick).length < got.pick.length; ) {
+    const ask = hope.reduce((m, k) => m | bit(k), 0n);
+    const guess = (c: Cell): boolean => !(c.mask & ask) && !!(c.maybe & ask);
+    // 부스러기로 뺀 칸들 때문에만 다르다: 더 볼 칸이 없으니 확인하지 못한 것으로 둔다
+    if (!cells.some(guess)) {
+      got.least = false;
+      break;
+    }
+    // 큰 칸이 있으면 그것부터 성기게: 막힌 데가 넓게 드러나면 그 답은 거기서 버린다
+    const big = (c: Cell): boolean => longest(poly(b, c))[1] > b.size / 8;
+    const coarse = cells.some((c) => guess(c) && big(c));
+    const again = cells.filter((c) => guess(c) && (!coarse || big(c)));
+    const seen = new Set(again);
+    cells = [...cells.filter((c) => !seen.has(c)), ...reachOf(b, dirs, spun, reach, onStep, again, ask, coarse)];
+    ({ byFace, got } = choose(false));
+  }
   // 차례: 아직 닿지 않은 데를 가장 넓게 덮는 것부터
   const order: number[] = [];
   const left = [...got.pick].sort((i, j) => i - j);

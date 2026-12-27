@@ -657,6 +657,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/millview.ts', "h('label', { class: 'check mill-only' }, only, span('달라진 것만 보기'))"]],
   },
+  // 607차: 대화 상자를 열어야 나와 이 틀에는 그리지 않는다(foldview607이 그린다)
+  {
+    id: 'F67',
+    at: 'foldview.ts field',
+    file: 'src/app/foldview.ts',
+    line: "const el = h('input', { type: 'number', class: 'dlg-input', step: 'any', min: '0', inputmode: 'decimal', autocomplete: 'off', value: text(), 'aria-label': label });",
+    kind: '수 칸 input[number](접는 차례의 공구)',
+    seen: '감싼 label.fit-field 안 이름과 단위',
+    form: '단위와 0 이상',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/foldview.ts input.dlg-input[number]',
+    sel: '.fold .fit-field input',
+    undrawn: true,
+    find: (el) => [el.closest('label')],
+    proof: [['src/app/foldview.ts', "h('label', { class: 'fit-field' }, h('span', {}, span(label), tail), el)"]],
+  },
   // 606차: 대화 상자를 열어야 나와 이 틀에는 그리지 않는다(nestview606이 그린다)
   {
     id: 'F61',

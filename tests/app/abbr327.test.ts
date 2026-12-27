@@ -136,6 +136,8 @@ const ABBR: Record<string, [Verdict, string]> = {
   // 606차: 원판에 앉힌 DXF의 도면층 둘
   LABELS: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「부품 번호는 LABELS」)'],
   SHEET: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「원판의 테두리는 SHEET」)'],
+  // 607차: 접는 차례의 번호를 적은 전개도 DXF의 도면층
+  BEND_ORDER: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「차례의 번호는 BEND_ORDER」)'],
   HIDDEN: ['ok', 'DXF 레이어 이름 — 풀이가 바로 앞(「숨은선 HIDDEN」)'],
   // 562차: 투영도 DXF 메뉴 설명 — HIDDEN도 같은 글의 「숨은 선」
   VISIBLE: ['ok', 'DXF 도면층 이름 — 풀이가 같은 글 앞(「보이는 선과 숨은 선」)'],
@@ -287,7 +289,7 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
     // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
     // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88. 562차: 도면층 이름 둘(ok) 88 → 90. 563차: 도면층 이름 둘(ok) 90 → 92. 564차: 도면층 이름 하나(ok) 92 → 93. 565차: PDF(judge)와 용지 이름 A4 · A3(out) 93 → 96. 574차: 도면층 이름 둘(ok) 96 → 98
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 108, 5, 37, 33, 33]);
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 109, 5, 38, 33, 33]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

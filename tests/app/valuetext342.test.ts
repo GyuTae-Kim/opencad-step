@@ -65,13 +65,14 @@ const WIDGETS: [id: string, file: string, what: string, kind: string, text: stri
   ['V19', 'src/app/nestview.ts', '원판에 앉히기의 값 칸들', 'number step any', 'aria-label이 보이는 글에 묶음의 이름을 더한 것, 단위는 감싼 라벨에(606차)'],
   ['V20', 'src/app/nestview.ts', '배치에서 한 번에 옮기는 거리', 'number step any', '감싼 라벨이 단위를 품음(606차)'],
   ['V21', 'src/app/nestview.ts', '원판에 앉히는 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「원판에 앉히는 중」, 아래에 하는 일의 글(606차)'],
+  ['V22', 'src/app/foldview.ts', '접는 차례의 공구와 인장 강도', 'number step any', '감싼 라벨이 이름과 단위를 품음(607차)'],
   ['V11', 'src/app/flatview.ts', '판금 전개도의 K 값 · 펼친 길이 · 공제값', 'number step any', '감싼 라벨이나 aria-label이 이름, 단위는 열 머리(588차)'],
   ['V10', 'src/app/cutlist.ts', '이은 단면의 꺾는 자리', 'number step any', '감싼 라벨이 이름과 단위를 품음'],
   ['V9', 'src/app/compareview.ts', '차이 보고서를 만드는 진행', 'progress 0~줄 수(브라우저가 백분율로 읽음)', '이름 「차이 보고서를 만드는 중」 — 따로 둔 값 글 없음'],
 ];
 
 describe('342차 값 위젯 표(소스 글)', () => {
-  it('src의 값 위젯 자리 21이 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 셋·진행 막대 하나', () => {
+  it('src의 값 위젯 자리 22가 표와 같고(새 위젯은 표에 적고 감사), 값 글을 두는 자리는 밀대 셋·진행 막대 하나', () => {
     const count = (re: RegExp): Record<string, number> =>
       Object.fromEntries(
         tsFiles('src').flatMap((f) => {

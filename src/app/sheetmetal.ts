@@ -781,6 +781,7 @@ export function readSheet(s: SheetShape, level = false): SheetResult {
       const other = swap.get(l);
       return other ? other.map((seg): SheetSeg => ({ on: l[0]!.on, seg, soft: false })) : l.map(({ on, seg, soft }): SheetSeg => ({ on, seg, soft }));
     }),
+    skins: A.regions.map((g) => g.loops.map((l) => l.map((b) => ({ seg: b.seg, seam: b.over >= 0 })))),
     sunk: swap.size,
     crossed,
   };
