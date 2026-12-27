@@ -4,14 +4,17 @@
  * - 훅의 자리를 물건의 좌표에서 본다. 줄은 늘어나지 않고 당기기만 하니 훅은 걸 자리마다 줄 길이의 공 안에 있고, 매달린 물건은 무게중심이 훅에서 가장 멀어지는 데(가장 낮은 자세)에서 멈춘다.
  *   물건을 바로 놓은 채 줄을 팽팽하게 당긴 자리에서 시작해 그 데까지 따라간다: 줄 하나나 둘에 매달려 도는 것과, 돌다가 다른 줄이 팽팽해지는 것이 식으로 풀린다. 수를 대어 찾지 않는다
  * - 들보는 수평을 지키고 줄은 곧게 내려온다고 본다. 물건의 좌표에서 위쪽 v가 도는 것으로 보면, 들보의 높이는 줄마다의 (걸 자리 · v + 길이) 가운데 가장 작은 것이고 무게중심이 거기서 가장 멀어지는 v에서 멈춘다
- * - 줄이 셋보다 많으면 어느 줄이 늘어지는지 모른다. 줄마다 PLAY만큼 더 긴 것과 아닌 것을 모두 대어 줄마다의 가장 큰 힘을 낸다(네 줄이면 대개 마주 보는 두 줄이 다 받는 것). 셋도 같다
+ * - 줄이 셋보다 많으면 어느 줄이 늘어지는지 모르고, 넷이 다 팽팽하면 나눠 받는 힘도 하나로 정해지지 않는다. 줄의 길이가 저마다 제 길이와 PLAY만큼 긴 것 사이의 아무 값일 때 줄 셋 · 둘 · 하나로 버티는 자세를 모두 보아 줄마다의 가장 큰 힘을 낸다(네 줄이면 대개 마주 보는 두 줄이 다 받는 것). 셋도 같다.
+ *   길이를 촘촘히 바꾸어 보지 않고, 그 자세들이 이루는 자리의 귀만 본다(`corners`)
  * - 가만히 매달린 것만 본다. 흔들림 · 바람 · 걸이와 줄의 세기는 모른다
- * 하는 일의 양: 걸 자리가 넷이면 열다섯 번 몇 걸음씩
+ * 하는 일의 양: 걸 자리가 넷이면 열다섯 번 몇 걸음씩과 귀 몇백 곳(1 ms), 30° 넘게 기울 수 있으면 사이의 자리까지 만 곳 안팎(13 ms)
  */
 export type V3 = [number, number, number];
 export const G0 = 9.80665;
 /** 줄의 길이가 이만큼(몫) 다를 수 있다고 본다. 이 안에서 늘어질 수 있는 줄은 받지 않는 것으로도 셈한다 */
 export const PLAY = 0.02;
+/** 이보다 많이 기울 수 있으면(라디안) 줄의 길이를 귀와 귀 사이의 일곱 군데에서도 본다 */
+const STEEP = Math.PI / 6;
 
 export interface Rig {
   hang: 'hook' | 'beam';
@@ -315,6 +318,96 @@ function blend3(p: V3, q: V3, r: V3, v: V3): number[] | null {
   return Math.abs(s) < 1e-9 * wide ? null : [a / s, b / s, c / s];
 }
 
+/** 물건이 기운 한 자세: 위쪽, 걸 자리에서 줄의 방향, 거기까지 닿는 데 드는 줄의 길이 */
+interface Pose {
+  v: V3;
+  to: (i: number) => V3;
+  need: (i: number) => number;
+}
+const hookPose = (points: readonly V3[], g: V3, h: V3): Pose => ({ v: unit(sub(h, g)), to: (i) => unit(sub(h, points[i]!)), need: (i) => len(sub(h, points[i]!)) });
+/** 줄 i의 길이가 l인 들보 */
+const beamPose = (points: readonly V3[], v: V3, i: number, l: number): Pose => ({ v, to: () => v, need: (k) => l + dot(sub(points[i]!, points[k]!), v) });
+/** 줄 s만으로 버틸 때 저마다 받는 몫(줄이 당기는 힘 ÷ 무게). 그 줄들로는 멈추지 않거나 밀어야 하면 null */
+function shares(points: readonly V3[], g: V3, x: Pose, s: readonly number[], beam: boolean): number[] | null {
+  // 줄 하나나 둘로는 무게중심이 걸 자리(둘을 잇는 선)보다 낮아야 멈춘다. 높으면 셋째 줄이 붙들고 있어야 한다
+  const up = sub(points[s[0]!]!, g);
+  if (s.length < 3 && dot(s.length < 2 ? up : flat(up, unit(sub(points[s[1]!]!, points[s[0]!]!))), x.v) <= 0) return null;
+  let k: number[] | null;
+  if (beam) {
+    const p = s.map((i) => flat(sub(points[i]!, g), x.v));
+    k = p.length === 1 ? [1] : p.length === 2 ? blend2(p[0]!, p[1]!) : blend3(p[0]!, p[1]!, p[2]!, x.v);
+    if (k && s.length < 3 && len(p.reduce<V3>((m, q, i) => add(m, q, k![i]!), [0, 0, 0])) > 1e-7 * points.reduce((m, q) => Math.max(m, len(sub(q, g))), 0)) return null;
+  } else {
+    const got = split(x.v, s.map(x.to));
+    if (got && s.length < 3 && len(got.w) > 1e-7) return null;
+    k = got && got.k;
+  }
+  return !k || k.some((q) => q < -1e-9) ? null : k.map((q) => Math.max(0, q));
+}
+/**
+ * 줄마다의 길이가 lo와 hi 사이의 아무 값일 때 물건이 멈출 수 있는 자리들의 귀. 힘과 기울기는 대개 그 사이에서 한쪽으로만 커지므로 귀에서 가장 크다. 많이 기운 자세에서는 그렇지 않을 때가 있어 steps를 늘려 사이의 값도 댄다.
+ * - 줄 셋으로 버팀: 세 줄이 저마다 lo나 hi. 한 줄이 hi에서 막혀 다른 줄이 사이의 값이 되는 자리도 여기에 든다(넷이 다 팽팽함)
+ * - 줄 둘로 버팀: 무게중심이 두 줄의 평면 안에 있다. 두 줄이 lo나 hi이거나, 한 줄과 다른 줄 하나가 그럼. 무게중심이 걸 자리보다 높으면 셋째 줄이 거의 받지 않으면서 붙들고 있는 자리다
+ * - 줄 하나로 버팀: 무게중심의 바로 위
+ */
+function corners(points: readonly V3[], g: V3, lo: readonly number[], hi: readonly number[], beam: boolean, steps = 1): Pose[] {
+  const out: Pose[] = [];
+  const ends = (i: number): number[] => Array.from({ length: steps + 1 }, (_, k) => lo[i]! + ((hi[i]! - lo[i]!) * k) / steps);
+  const n = points.length;
+  const put = (h: V3): void => {
+    out.push(hookPose(points, g, h));
+  };
+  for (let i = 0; i < n; i++) {
+    const p = points[i]!;
+    const up = sub(p, g);
+    if (len(up) > 0) for (const l of ends(i)) out.push(beam ? beamPose(points, unit(up), i, l) : hookPose(points, g, add(p, unit(up), l)));
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const e = unit(sub(points[j]!, p));
+      const arm = flat(up, e);
+      const some = len(arm) > 1e-9 * len(up);
+      /** 두 줄의 평면에 수직 */
+      const side = some ? cross(e, unit(arm)) : e;
+      for (const l of ends(i)) {
+        if (some)
+          for (let k = 0; k < n; k++) {
+            if (k === i || k === j) continue;
+            for (const q of ends(k))
+              if (beam) for (const v of tilted(sub(points[k]!, p), l - q, { c: [0, 0, 0], e: side, h: 1 }, e)) out.push(beamPose(points, v, i, l));
+              else for (const t of meets({ c: p, e: side, h: l }, e, { p: points[k]!, l: q })) put(on({ c: p, e: side, h: l }, e, t));
+          }
+        if (j < i) continue;
+        for (const m of ends(j)) {
+          let o: { c: V3; e: V3; h: number } | null;
+          if (beam) {
+            const c = (l - m) / len(sub(points[j]!, p));
+            o = Math.abs(c) < 1 ? { c: add([0, 0, 0], e, c), e, h: Math.sqrt(1 - c * c) } : null;
+          } else o = ring({ p, l }, { p: points[j]!, l: m });
+          if (!o) continue;
+          const x = some ? unit(arm) : aside(e);
+          if (some)
+            for (const h of [add(o.c, x, o.h), add(o.c, x, -o.h)])
+              if (beam) out.push(beamPose(points, unit(h), i, l));
+              else put(h);
+          for (let k = j + 1; k < n; k++)
+            for (const q of ends(k))
+              if (beam) for (const v of tilted(sub(points[k]!, p), l - q, o, x)) out.push(beamPose(points, v, i, l));
+              else for (const t of meets(o, x, { p: points[k]!, l: q })) put(on(o, x, t));
+        }
+      }
+    }
+  }
+  return out;
+}
+/** 원 o 위(x에서 잰 각)의 방향 가운데 w · v = k인 것 */
+function tilted(w: V3, k: number, o: { c: V3; e: V3; h: number }, x: V3): V3[] {
+  const [P, Q, K] = [o.h * dot(w, x), o.h * dot(w, cross(o.e, x)), k - dot(w, o.c)];
+  const m = Math.hypot(P, Q);
+  if (!(m > 0) || Math.abs(K) > m) return [];
+  const [mid, by] = [Math.atan2(Q, P), Math.acos(K / m)];
+  return [mid - by, mid + by].map((t) => unit(on(o, x, t)));
+}
+
 /** 걸 자리 points를 rig로 매단 물건(무게중심 g, 무게 kg)이 멈추는 자세. up은 바로 놓았을 때 위. quick이면 줄의 길이가 다른 경우를 보지 않는다 */
 export function hang(points: readonly V3[], rig: Rig, g: V3, kg: number, up: V3, quick = false): Hang | LiftFault {
   const n = points.length;
@@ -325,35 +418,66 @@ export function hang(points: readonly V3[], rig: Rig, g: V3, kg: number, up: V3,
   if (points.some((p, i) => points.some((q, k) => k > i && len(sub(p, q)) < 1e-6 * size))) return 'same';
   const u = unit(up);
   const W = kg * G0;
-  /** 줄의 길이가 l일 때: 위쪽, 팽팽한 줄, 줄마다의 힘(하나로 정해지지 않으면 null), 걸 자리에서 줄의 방향. 만나지 못하면 null */
-  const run = (l: readonly number[]): { v: V3; force: Map<number, number> | null; to: (i: number) => V3; hook: V3 | null; loose: boolean; far: (i: number) => number } | null => {
-    if (rig.hang === 'beam') {
+  const beam = rig.hang === 'beam';
+  /** 줄의 길이가 l일 때 멈춘 자세와 팽팽한 줄들. 만나지 못하면 null */
+  const run = (l: readonly number[]): (Pose & { taut: number[]; hook: V3 | null; loose: boolean; force: Map<number, number> | null }) | null => {
+    /** 넷이 다 팽팽하면 하나로 정해지지 않는다: null */
+    const pulled = (taut: number[], k: readonly number[] | undefined): Map<number, number> | null => (taut.length > 3 || !k ? null : new Map(taut.map((i, q) => [i, Math.max(0, k[q]! * W)])));
+    if (beam) {
       const x = settleBeam(points.map((p) => sub(p, g)), l, u);
-      const top = points.reduce((m, p, i) => Math.min(m, dot(p, x.v) + l[i]!), Infinity);
-      return { far: (i) => top - dot(points[i]!, x.v), v: x.v, force: x.taut.length > 3 ? null : new Map([...x.part].map(([k, q]) => [k, Math.max(0, q * W)])), to: () => x.v, hook: null, loose: x.loose };
+      const low = points.reduce((m, p, i) => (dot(p, x.v) + l[i]! < dot(points[m]!, x.v) + l[m]! ? i : m), 0);
+      return { ...beamPose(points, x.v, low, l[low]!), taut: x.taut, hook: null, loose: x.loose, force: pulled(x.taut, x.taut.map((i) => x.part.get(i) ?? 0)) };
     }
     const x = settle(points.map((p, i): Ball => ({ p, l: l[i]! })), g, u);
     if (!x) return null;
-    const v = unit(sub(x.h, g));
-    const to = (i: number): V3 => unit(sub(x.h, points[i]!));
-    const k = x.taut.length > 3 ? null : split(v, x.taut.map(to));
-    return { far: (i) => len(sub(x.h, points[i]!)), v, force: k && new Map(x.taut.map((i, q) => [i, Math.max(0, k.k[q]! * W)])), to, hook: x.h, loose: x.loose };
+    const pose = hookPose(points, g, x.h);
+    return { ...pose, taut: x.taut, hook: x.h, loose: x.loose, force: pulled(x.taut, x.taut.length > 3 ? undefined : split(pose.v, x.taut.map(pose.to))?.k) };
   };
-  const all = points.map((_, i) => i);
   const got = run(rig.long);
   if (!got) return 'short';
   const { v } = got;
   const slopeOf = (way: V3, w: V3): number => Math.asin(Math.max(-1, Math.min(1, dot(way, w))));
-  const pulls = all.map((i): Pull => ({ now: got.force ? (got.force.get(i) ?? 0) : null, most: got.force?.get(i) ?? 0, gap: Math.max(0, rig.long[i]! - got.far(i)), way: got.to(i), slope: slopeOf(got.to(i), v) }));
+  const pulls = points.map((_, i): Pull => ({ now: got.force ? (got.force.get(i) ?? 0) : null, most: got.force?.get(i) ?? 0, gap: Math.max(0, rig.long[i]! - got.need(i)), way: got.to(i), slope: slopeOf(got.to(i), v) }));
   let most = angleOf(u, v);
-  // 줄마다 제 길이이거나 PLAY만큼 긴 것을 모두
-  if (n > 2 && !quick)
+  /** 자세 x에서 줄 taut 가운데 셋 · 둘 · 하나로 버티는 것마다의 힘을 가장 큰 힘에 넣는다. 멈추는 자세면 true */
+  const weigh = (x: Pose, taut: readonly number[]): boolean => {
+    let still = false;
+    for (const at of subsets(taut.length, 3)) {
+      const s = at.map((i) => taut[i]!);
+      const k = s.length ? shares(points, g, x, s, beam) : null;
+      if (!k) continue;
+      still = true;
+      s.forEach((i, q) => {
+        const f = k[q]! * W;
+        if (f > pulls[i]!.most * (1 + 1e-9)) Object.assign(pulls[i]!, { most: f, way: x.to(i), slope: slopeOf(x.to(i), x.v) });
+      });
+    }
+    return still;
+  };
+  if (got.taut.length > 3) weigh(got, got.taut);
+  if (n > 2 && !quick) {
+    const hi = rig.long.map((l) => l * (1 + PLAY));
+    /** 따라가 멈춘 자세들: 이것과 90° 넘게 다른 데는 갈 수 없다고 본다 */
+    const stops = [v];
+    // 줄마다 제 길이이거나 PLAY만큼 긴 것을 모두: 넘어가는 것까지 따라가 본다
     for (let m = 1; m < (1 << n) - 1; m++) {
-      const x = run(rig.long.map((l, i) => (m & (1 << i) ? l * (1 + PLAY) : l)));
+      const x = run(rig.long.map((l, i) => (m & (1 << i) ? hi[i]! : l)));
       if (!x) continue;
       most = Math.max(most, angleOf(u, x.v));
-      for (const [i, f] of x.force ?? []) if (f > pulls[i]!.most) Object.assign(pulls[i]!, { most: f, way: x.to(i), slope: slopeOf(x.to(i), x.v) });
+      weigh(x, x.taut);
+      stops.push(x.v);
     }
+    // 그 사이의 길이까지. STEEP보다 많이 기울 수 있으면 더 촘촘히
+    for (const steps of [1, 8]) {
+      if (steps > 1 && most <= STEEP) break;
+      for (const x of corners(points, g, rig.long, hi, beam, steps)) {
+        if (stops.every((w) => dot(x.v, w) <= 0)) continue;
+        const need = points.map((_, i) => x.need(i));
+        if (need.some((l, i) => l > hi[i]! * (1 + 1e-9))) continue;
+        if (weigh(x, need.flatMap((l, i) => (l >= rig.long[i]! * (1 - 1e-9) ? [i] : [])))) most = Math.max(most, angleOf(u, x.v));
+      }
+    }
+  }
   const line = n === 1 ? len(sub(points[0]!, g)) : n === 2 ? len(flat(sub(g, points[0]!), unit(sub(points[1]!, points[0]!)))) : null;
   return { up: v, tilt: angleOf(u, v), most, hook: got.hook, pulls, arm: line, loose: got.loose, above: dot(g, v) - points.reduce((m, p) => Math.max(m, dot(p, v)), -Infinity) };
 }
