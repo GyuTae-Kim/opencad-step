@@ -114,7 +114,7 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
   // 591차: 끼움 표의 CSV · PDF를 만드는 조각은 저장을 누를 때 받는다. 593차: 체결 부품 표도
-  'src/app/fastview.ts': ['./fastpaper'],
+  'src/app/fastview.ts': ['./fastpaper', './wrenchview'],
   'src/app/fitsview.ts': ['./fitspaper'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   // 598차: 검사표는 도구 단추를 누를 때, 그 PDF · 엑셀 · CSV와 표 읽기는 저장하거나 들일 때 받는다
@@ -143,6 +143,8 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/tangent.ts': ['../facesurf'],
   // 603차: 용접 표의 PDF · 엑셀 · CSV
   'src/app/weldview.ts': ['./weldwas', './weldpaper'],
+  // 609차: 조일 공구의 CSV
+  'src/app/wrenchview.ts': ['./fastpaper'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
   'src/convert/main.ts': ['./make'],
 };
@@ -193,6 +195,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/unmakerun.ts': ['../worker/check.worker.ts'],
   // 604차: 앞 판의 이음 찾기 — 받지 못하면 그 칸에 까닭
   'src/app/weldwas.ts': ['../worker/check.worker.ts'],
+  // 609차: 조일 공구 — 받지 못하면 그 칸에 까닭
+  'src/app/wrenchview.ts': ['../worker/wrench.worker.ts'],
 };
 /** 받지 못할 때의 길(자리마다 — 표에 든 원문이 있어야): 알림과 다시 시도·약속 비우기·조용히 미리 받기 */
 const FAIL_PATHS: [file: string, text: string][] = [
@@ -248,6 +252,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/fitsview.ts', "'끼움 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fastview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/fastview.ts', "'체결 부품 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/fastview.ts', "const again = host.fail?.('조일 공구 기능을 받지 못했습니다.', reach);"],
+  ['src/app/wrenchview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', () => this.save());"],
+  ['src/app/wrenchview.ts', "'조일 공구 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/findgroup.ts', "finish({ error: 'message' in ev ? (ev.message ? failReason(ev.message) : gone) : kind.missing });"],
   ['src/app/drawset.ts', "e instanceof Event ? ['부품 도면 기능을 받지 못했습니다.']"],
   ['src/app/app.ts', "const m = await import('./compareview').catch(this.fail('견주기 기능을 받지 못했습니다.', () => void (this.doc === d && this.compare(file))));"],

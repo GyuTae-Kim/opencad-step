@@ -147,6 +147,11 @@ const DOWN = 0.17;
 /** 곧장 밑의 두께보다 이 몫은 얇아야 적는다: 살짝 기운 밑면에서는 둘이 같은 말이다 */
 export const THINNER = 0.99;
 
+/** 삼각형 A의 점에서 B의 점으로 갈 때 d 쪽으로 가는 길이의 가장 작은 것 */
+function span(A: readonly V3[], B: readonly V3[], d: V3): number {
+  return Math.min(dot(B[0]!, d), dot(B[1]!, d), dot(B[2]!, d)) - Math.max(dot(A[0]!, d), dot(A[1]!, d), dot(A[2]!, d));
+}
+
 /** p에서 r 안에 닿는 상자의 삼각형마다 visit. visit이 참을 돌려주면 그친다 */
 function close(b: Body, lo: V3, hi: V3, r: () => number, visit: (t: number) => boolean): boolean {
   const { box, node, order } = b.few;
@@ -187,7 +192,10 @@ export function aslant(b: Body, floors: ReadonlySet<number>, tris: readonly numb
     close(b, lo, hi, () => best, (u) => {
       const f = b.F[u]!;
       if (isFlat(b, u) || floors.has(f) || skip(f)) return false;
-      const { c1, c2, d2 } = closestTriTri(T, corners3(b, u));
+      const U = corners3(b, u);
+      // 어느 두 점을 이어도 밑으로 가지 않거나, 살 쪽이 아니거나, 저쪽 면을 안에서 만나지 않으면 거리를 재지 않는다(아래의 세 조건을 꼭짓점으로 미리 — 609차)
+      if (span(T, U, d) >= 0 || span(T, U, n) >= 0 || span(U, T, facing(u)) >= 0) return false;
+      const { c1, c2, d2 } = closestTriTri(T, U);
       const s = Math.sqrt(d2);
       if (!(s > tiny && s < best - tiny)) return false;
       const g = scale(sub(c2, c1), 1 / s);

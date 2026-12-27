@@ -10,9 +10,11 @@ import { closeDialog, openDialog, selectRow } from './dialog';
 import { fieldNum, type Fmt, sceneMm } from './display';
 import { selectionItemIds, type StepDoc } from './doc';
 import { h } from './dom';
-import { drillPart, careText, DRILL_LIMITS, faultText, FLATS, BIG, LACK, type Made, makeDrill, ORIGINS, originWords, skipText, startTool, startUse, threadsFor, toolText, ZEROS } from './drillask';
-import { byTag, type DrillPart, type DrillUse, type HoleUse, lacksOf, type Origin, plain, sideOf, type Tool, type ToolUse, turnsOf, waysOf } from './drill';
-import { toFrame } from './drillbody';
+import { drillPart, careText, DRILL_LIMITS, faultText, finishDrill, FLATS, BIG, LACK, LEAN_HINT, leanText, type Made, makeDrill, ORIGINS, originWords, RESTS, skipText, startTool, startUse, threadsFor, toolText, turnText, ZEROS } from './drillask';
+import { byTag, type Care, type DrillPart, type DrillUse, type HoleUse, lacksOf, type Origin, plain, planDrill, sideOf, type Tool, type ToolUse, turnsOf, waysOf } from './drill';
+import { type Frame, toFrame, type V3 } from './drillbody';
+import { type SheetRow, sheetCsv, sheetZip } from './drillsheet';
+import { easyTurn, planSides, type SidePlan, turnFrom, useIn } from './drillsides';
 import type { FileNote } from './facedxf';
 import { nameOf } from './flatjob';
 import { fmtCount } from './format';
@@ -41,17 +43,21 @@ interface Job {
   picks: Map<string, HoleUse>;
   /** 규격의 글자 → 이미 저장한 프로그램의 쪽 */
   done: Map<string, string>;
+  /** 모든 쪽을 한 번에 짓는지와, 쪽마다 고른 X축과 원점 */
+  every: { on: boolean; seats: Map<string, { x?: V3; origin?: Origin }> };
 }
 interface Kept {
   /** 형상마다 찾은 구멍 */
   found: Map<Float32Array, HoleResult | null>;
   use: Omit<DrillUse, 'up' | 'x'> | null;
-  jobs: Map<string, Pick<Job, 'use' | 'picks' | 'done'>>;
+  jobs: Map<string, Pick<Job, 'use' | 'picks' | 'done' | 'every'>>;
   tools: Map<string, ToolUse>;
   last: string;
 }
 /** 문서마다 넣은 값: 닫았다 열어도 그대로다 */
 const memory = new WeakMap<StepDoc, Kept>();
+const TOO_BIG = '드릴보다 보링이나 엔드밀의 일이라 처음에는 꺼 둠';
+const KINDS: readonly Tool['kind'][] = ['centre', 'drill', 'bore', 'sink', 'tap'];
 const MISSING = '드릴 프로그램 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.';
 
 const span = (s: string): HTMLElement => h('span', {}, s);
@@ -141,7 +147,7 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
     if (!part) continue;
     const old = kept.jobs.get(m.id);
     const { up } = waysOf(part.holes)[0]!;
-    const job: Job = { mesh: m, name: nameOf(d, m.id), part, use: old?.use ?? { ...(kept.use ?? startUse(inch)), origin: 'bl', up, x: turnsOf(part.rim, up)[0]! }, picks: old?.picks ?? new Map(), done: old?.done ?? new Map() };
+    const job: Job = { mesh: m, name: nameOf(d, m.id), part, use: old?.use ?? { ...(kept.use ?? startUse(inch)), origin: 'bl', up, x: turnsOf(part.rim, up)[0]! }, picks: old?.picks ?? new Map(), done: old?.done ?? new Map(), every: old?.every ?? { on: false, seats: new Map() } };
     kept.jobs.set(m.id, job);
     jobs.push(job);
   }
@@ -172,9 +178,14 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
   const tooBig = (spec: string): boolean => job.part.holes.find((q) => specOf(q.tag) === spec)!.d > BIG;
   const specOf = (tag: string): string => tag.replace(/\d/g, '');
   const pickOf = (tag: string): HoleUse => {
-    const [spec, here] = [specOf(tag), wayText(job.use.up, plainNum)];
+    const [spec, here] = [specOf(tag), job.every.on ? '*' : wayText(job.use.up, plainNum)];
     const key = `${here} ${spec}`;
     let x = job.picks.get(key);
+    // 모든 쪽에서는 쪽을 고르고 넣은 나사를 이어 쓴다
+    if (!x && job.every.on) {
+      const had = [...job.picks].find(([k, v]) => k.endsWith(` ${spec}`) && v.tap)?.[1];
+      job.picks.set(key, (x = { on: !tooBig(spec), tap: had?.tap ?? null, deep: had?.deep ?? null }));
+    }
     // 관통 구멍은 두 쪽에서 다 나온다: 다른 쪽의 프로그램에 넣어 저장했으면 여기서는 끈 채로
     if (!x) job.picks.set(key, (x = { on: !tooBig(spec) && (job.done.get(spec) ?? here) === here, tap: null, deep: null }));
     return x;
@@ -267,7 +278,7 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
   const others = h('p', { class: 'dlg-hint' });
   const specs = (): void => {
     const { holes } = job.part;
-    const mine = holes.filter((x) => sideOf(x, job.use.up));
+    const mine = holes.filter((x) => job.every.on || sideOf(x, job.use.up));
     const keys = [...new Set(mine.map((x) => specOf(x.tag)))].sort(byTag);
     rows = keys.map((key): Row => {
       const own = mine.filter((x) => specOf(x.tag) === key);
@@ -302,7 +313,7 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
     });
     list.replaceChildren(...rows.map((r) => r.el));
     const rest = holes.length - mine.length;
-    others.hidden = !rest;
+    others.hidden = !rest || job.every.on;
     others.textContent = `다른 쪽에서 뚫어야 하는 구멍 ${fmtCount(rest)}개는 이 프로그램에 없습니다. 쪽을 바꿔 따로 저장하십시오.`;
   };
 
@@ -351,66 +362,209 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
   const pic = h('div', { class: 'flat-pic drill-pic' });
   const text = h('pre', { class: 'drill-text', tabindex: 0, role: 'region', 'aria-label': '지은 프로그램', translate: 'no', dir: 'ltr' });
   const save = h('button', { type: 'button', class: 'btn primary', disabled: true }, 'NC 파일로 저장');
+  const numberText = (v: number): string => String(v).padStart(4, '0');
+  /** 모든 쪽을 담은 파일을 짓는다. 지을 수 없으면 null */
+  let whole: (() => Promise<Parameters<DrillHost['saveDxf']>[0]>) | null = null;
+  /** 부품이 여럿이면 파일 이름에 부품의 이름을 */
+  const own = (): string => (jobs.length > 1 ? `-${plain(job.name).replace(/[^A-Z0-9]+/g, '_')}` : '');
+  const send = (file: Parameters<DrillHost['saveDxf']>[0] | Promise<Parameters<DrillHost['saveDxf']>[0]>): void => {
+    // 저장했다는 알림이 상자 뒤에 있다
+    closeDialog();
+    if (host.doc !== d) return;
+    void Promise.resolve(file).then((x) => host.saveDxf(x)).catch((e: unknown) => host.saveDxf({ notes: [`파일로 내보내지 못했습니다: ${failReason(errorText(e))}`] }));
+  };
   save.addEventListener('click', () => {
+    if (job.every.on) return void (whole && send(whole()));
     const body = made?.text;
     if (!body || made!.check!.faults.length) return;
     const n = made!.check!.holes;
     const here = wayText(job.use.up, plainNum);
     for (const o of made!.plan.ops) job.done.set(specOf(job.part.holes[o.hole]!.tag), here);
-    const own = jobs.length > 1 ? plain(job.name).replace(/[^A-Z0-9]+/g, '_') : '';
-    // 저장했다는 알림이 상자 뒤에 있다
-    closeDialog();
-    if (host.doc !== d) return;
-    void host.saveDxf({ text: body, type: 'text/plain', tail: `${own ? `-${own}` : ''}-O${String(job.use.number).padStart(4, '0')}.nc`, notes: [`드릴 프로그램을 저장했습니다: 구멍 ${fmtCount(n)}개.`, DRILL_LIMITS[0]] }).catch((e: unknown) => host.saveDxf({ notes: [`파일로 내보내지 못했습니다: ${failReason(errorText(e))}`] }));
+    send({ text: body, type: 'text/plain', tail: `${own()}-O${numberText(job.use.number)}.nc`, notes: [`드릴 프로그램을 저장했습니다: 구멍 ${fmtCount(n)}개.`, DRILL_LIMITS[0]] });
   });
-  /** 번호들과 까닭: 「A1, A2: 까닭」 */
-  const note = (cls: string, by: ReadonlyMap<string, string[]>): HTMLElement[] => [...by].map(([why, tags]) => h('p', { class: `nest-facts ${cls}` }, h('span', { class: 'num' }, `${[...tags].sort(byTag).join(', ')}: `), span(why)));
-  function build(): void {
-    kept.last = job.mesh.id;
-    const { part, use } = job;
-    const m = (made = makeDrill(part, use, (i) => pickOf(part.holes[i]!.tag), toolOf, { part: job.name.replace(/[\u2066-\u2069]/g, ''), from: wayText(use.up, plainNum).replaceAll('−', '-'), x: wayText(use.x, plainNum).replaceAll('−', '-'), origin: originWords(use.origin, use.zero) }, (p) => !lacksOf(p.tools, toolOf).length));
-    const { plan } = m;
-    settle(tools, plan.tools.map((t) => {
-      const x = item(t);
-      const holes = plan.ops.filter((o) => o.tool === t.key).length;
-      x.name.replaceChildren(h('b', {}, span(toolText(t, len, (v) => f.deg(v)))), ` ×${fmtCount(holes)}`);
-      return x.el;
-    }));
-    tools.hidden = !plan.tools.length;
+  /** 번호들과 까닭: 「A1, A2: 까닭」. 까닭의 토막은 줄바꿈으로 가른다 */
+  const note = (cls: string, by: ReadonlyMap<string, string[]>): HTMLElement[] => [...by].map(([why, tags]) => h('p', { class: `nest-facts ${cls}` }, h('span', { class: 'num' }, `${[...tags].sort(byTag).join(', ')}: `), ...why.split('\n').flatMap((x, i) => [...(i ? [' '] : []), span(x)])));
+  const angle = (v: number): string => f.deg(v);
+  /** 규격마다 뺀 까닭과 살필 것을 적는다. bad는 번호 → 까닭의 토막들, off는 꺼진 규격의 말 */
+  const remark = (bad: ReadonlyMap<number, string[]>, cares: ReadonlyMap<number, readonly Care[]>, off: (spec: string) => string[]): void => {
     for (const r of rows) {
-      const [bad, care] = [new Map<string, string[]>(), new Map<string, string[]>()];
-      part.holes.forEach((x, i) => {
+      const [no, care] = [new Map<string, string[]>(), new Map<string, string[]>()];
+      job.part.holes.forEach((x, i) => {
         if (specOf(x.tag) !== r.key) return;
-        const s = plan.skips.get(i);
-        if (s) bad.set(skipText(s, len), [...(bad.get(skipText(s, len)) ?? []), x.tag]);
-        for (const c of plan.cares.get(i) ?? []) {
-          const why = careText(c, len, (v) => f.deg(v));
-          care.set(why, [...(care.get(why) ?? []), x.tag]);
+        const s = bad.get(i)?.join('\n');
+        if (s) no.set(s, [...(no.get(s) ?? []), x.tag]);
+        for (const c of cares.get(i) ?? []) {
+          const why = careText(c, len, angle);
+          if (!care.get(why)?.includes(x.tag)) care.set(why, [...(care.get(why) ?? []), x.tag]);
         }
       });
-      const there = job.done.get(r.key);
-      const off = pickOf(`${r.key}1`).on ? [] : there !== undefined && there !== wayText(use.up, plainNum) ? [`${there} 쪽의 프로그램에 넣어 저장한 구멍`] : tooBig(r.key) ? ['드릴보다 보링이나 엔드밀의 일이라 처음에는 꺼 둠'] : [];
-      r.notes.replaceChildren(...note('dlg-error', bad), ...note('fold-care', care), ...off.map((s) => h('p', { class: 'nest-facts' }, s)));
+      r.notes.replaceChildren(...note('dlg-error', no), ...note('fold-care', care), ...off(r.key).map((s) => h('p', { class: 'nest-facts' }, s)));
     }
+  };
+  /** 두른 네모의 크기 */
+  const sizes = ({ solid: { lo, hi } }: Made['plan']): string => `${f.lenNum((hi[0] - lo[0]) / mm)} × ${len(hi[1] - lo[1])}`;
+  const wordsOf = (use: DrillUse, setup?: string): Parameters<typeof makeDrill>[4] => ({ part: job.name.replace(/[\u2066-\u2069]/g, ''), from: wayText(use.up, plainNum).replaceAll('−', '-'), x: wayText(use.x, plainNum).replaceAll('−', '-'), origin: originWords(use.origin, use.zero), ...(setup ? { setup } : {}) });
+  const showTools = (list: readonly Tool[], many: (t: Tool) => number): void => {
+    settle(tools, list.map((t) => {
+      const x = item(t);
+      x.name.replaceChildren(h('b', {}, span(toolText(t, len, angle))), ` ×${fmtCount(many(t))}`);
+      return x.el;
+    }));
+    tools.hidden = !list.length;
+  };
+  const lackWords = (lacks: ReturnType<typeof lacksOf>): (Node | string)[] => [span('넣지 않은 값이 있어 아직 짓지 않았습니다:'), ' ', ...lacks.flatMap((x, i) => [...(i ? ['; '] : []), h('span', {}, span(toolText(x.tool, len, angle)), ' — ', ...join(x.lacks.map((l) => span(LACK[l]))))])];
+  const skipWords = (n: number): (Node | string)[] => (n ? [' ', h('b', {}, span(`까닭이 있어 뺀 구멍 ${fmtCount(n)}개는 뚫지 않습니다.`))] : []);
+  const belowWords = (v: number): (Node | string)[] => (v > 0.01 ? [span(`드릴이 부품의 밑으로 ${len(v)} 나옵니다. 그만큼 받침을 비우십시오.`)] : []);
+  const wrongWords = (list: readonly { program?: string; x: NonNullable<Made['check']>['faults'][number] }[]): (Node | string)[] => [span('지은 프로그램을 도로 읽으니 모형과 달라 저장하지 않습니다:'), ' ', ...list.slice(0, 20).flatMap(({ program, x }, i) => [...(i ? ['; '] : []), h('span', {}, ...(program ? [`${program} `] : []), ...(x.hole ? [`${x.hole} `] : []), span(faultText(x, len)))])];
+
+  function build(): void {
+    kept.last = job.mesh.id;
+    whole = null;
+    if (job.every.on) return buildEvery();
+    const { part, use } = job;
+    const m = (made = makeDrill(part, use, (i) => pickOf(part.holes[i]!.tag), toolOf, wordsOf(use), (p) => !lacksOf(p.tools, toolOf).length));
+    const { plan } = m;
+    showTools(plan.tools, (t) => plan.ops.filter((o) => o.tool === t.key).length);
+    remark(new Map([...plan.skips].map(([i, s]) => [i, [skipText(s, len)]])), plan.cares, (key) => {
+      const there = job.done.get(key);
+      return pickOf(`${key}1`).on ? [] : there !== undefined && there !== wayText(use.up, plainNum) ? [`${there} 쪽의 프로그램에 넣어 저장한 구멍`] : tooBig(key) ? [TOO_BIG] : [];
+    });
     const lacks = lacksOf(plan.tools, toolOf);
     const faults = m.check?.faults ?? [];
-    const out = plan.skips.size;
     told.className = `dlg-text drill-told${m.text && faults.length ? ' dlg-error' : ''}`;
     told.replaceChildren(
       ...(!plan.ops.length
         ? [span('이 쪽에서 뚫을 구멍이 없습니다.')]
         : lacks.length
-          ? [span('넣지 않은 값이 있어 아직 짓지 않았습니다:'), ' ', ...lacks.flatMap((x, i) => [...(i ? ['; '] : []), h('span', {}, span(toolText(x.tool, len, (v) => f.deg(v))), ' — ', ...join(x.lacks.map((l) => span(LACK[l]))))])]
+          ? lackWords(lacks)
           : faults.length
-            ? [span('지은 프로그램을 도로 읽으니 모형과 달라 저장하지 않습니다:'), ' ', ...faults.slice(0, 20).flatMap((x, i) => [...(i ? ['; '] : []), h('span', {}, ...(x.hole ? [`${x.hole} `] : []), span(faultText(x, len)))])]
+            ? wrongWords(faults.map((x) => ({ x })))
             : [span(`지은 프로그램을 도로 읽어, 구멍 ${fmtCount(m.check!.holes)}개의 자리와 지름과 깊이가 모형과 같고 급속이 살에 닿지 않는 것을 확인했습니다.`)]),
-      ...(out ? [' ', h('b', {}, span(`까닭이 있어 뺀 구멍 ${fmtCount(out)}개는 뚫지 않습니다.`))] : []),
-      ...(plan.below > 0.01 ? [' ', span(`드릴이 부품의 밑으로 ${len(plan.below)} 나옵니다. 그만큼 받침을 비우십시오.`)] : []),
+      ...skipWords(plan.skips.size),
+      ...(plan.below > 0.01 ? [' ', ...belowWords(plan.below)] : []),
     );
     save.disabled = !m.text || faults.length > 0;
     text.hidden = !m.text;
     text.textContent = m.text?.replaceAll('\r', '') ?? '';
-    pic.replaceChildren(picture(job, m, `${f.lenNum((plan.solid.hi[0] - plan.solid.lo[0]) / mm)} × ${len(plan.solid.hi[1] - plan.solid.lo[1])}`, (i) => pickOf(part.holes[i]!.tag).on));
+    pic.replaceChildren(picture(job, m, sizes(plan), (i) => pickOf(part.holes[i]!.tag).on));
+  }
+
+  // ── 모든 쪽을 한 번에(609차): 쪽마다의 놓기를 카드로, 저마다의 X축과 원점을 고른다 ──
+  const picHint = h('p', { class: 'dlg-hint' }, '공구 쪽에서 내려다본 그림입니다. 파란 구멍은 이 프로그램이 뚫고, 점선 구멍은 고르지 않았거나 까닭이 있어 뺀 것입니다. X와 Y를 적은 두 선은 프로그램의 축이고, 만나는 데가 원점입니다.');
+  const seatsHint = h('p', { class: 'dlg-label' }, '놓는 차례');
+  const seats = h('ol', { class: 'fold-steps drill-seats', role: 'list' });
+  interface Card {
+    el: HTMLElement;
+    turn: ReturnType<typeof choose>;
+    origin: ReturnType<typeof choose>;
+    head: HTMLElement;
+    facts: HTMLElement;
+    pic: HTMLElement;
+  }
+  const cards = new Map<string, Card>();
+  const cardOf = (key: string): Card => {
+    const had = cards.get(key);
+    if (had) return had;
+    const [turn, origin] = [choose('프로그램의 X축'), choose('원점(X0 Y0)')];
+    const [head, facts, view] = [h('p', { class: 'fold-title num' }), h('div', { class: 'drill-facts' }), h('div', { class: 'flat-pic drill-pic' })];
+    const card = { el: h('li', { class: 'fold-step', role: 'group' }, head, facts, turn.el, origin.el, view), turn, origin, head, facts, pic: view };
+    cards.set(key, card);
+    return card;
+  };
+  function buildEvery(): void {
+    const { part } = job;
+    const { holes } = part;
+    const pick = (i: number): HoleUse => pickOf(holes[i]!.tag);
+    const sides: SidePlan = planSides(part, job.use, pick, toolOf);
+    let was: Frame | null = null;
+    const steps = sides.setups.map((s, n) => {
+      const key = wayText(s.up, plainNum);
+      const mine = job.every.seats.get(key) ?? {};
+      const use: DrillUse = { ...job.use, up: s.up, x: mine.x ?? easyTurn(part.rim, s.up, was), origin: mine.origin ?? 'bl', number: job.use.number + n };
+      const plan = planDrill(part, use, useIn(s, pick), toolOf, sides.sinks);
+      const turn = was && turnFrom(was, plan.frame);
+      const first = !was;
+      was = plan.frame;
+      return { s, key, use, plan, turn, first, program: `O${numberText(use.number)}` };
+    });
+    // ── 공구: 모든 프로그램이 함께 쓴다 ──
+    const all = new Map<string, Tool>();
+    for (const { plan } of steps) for (const t of plan.tools) if (!all.has(t.key) || all.get(t.key)!.d < t.d) all.set(t.key, t);
+    const list = [...all.values()].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.d - b.d);
+    showTools(list, (t) => steps.reduce((n, x) => n + x.plan.ops.filter((o) => o.tool === t.key).length, 0));
+    // ── 까닭과 살필 것 ──
+    const bad = new Map<number, string[]>();
+    for (const x of sides.left) bad.set(x.hole, x.sides.length ? x.sides.flatMap(({ up, skip }) => [...(x.sides.length > 1 ? [`${wayText(up, num)} 쪽:`] : []), skipText(skip, len)]) : [leanText(x.lean === undefined ? null : angle(x.lean)), LEAN_HINT]);
+    const cares = new Map<number, Care[]>();
+    steps.forEach(({ plan }, n) => {
+      const early = new Set(steps.slice(0, n).flatMap((x) => [...x.s.holes].flatMap(([i, how]) => (how === 'all' ? [holes[i]!.tag] : []))));
+      for (const [i, l] of plan.cares)
+        for (const c of l) {
+          // 저쪽에서 파는 넓은 자리와, 앞선 프로그램이 뚫은 위의 구멍은 살필 것이 아니다
+          if ((c.why === 'undercut' && !sides.grooved.has(i)) || (c.why === 'above' && c.tags!.every((t) => early.has(t)))) continue;
+          cares.set(i, [...(cares.get(i) ?? []), c]);
+        }
+    });
+    remark(bad, cares, (key) => (pickOf(`${key}1`).on || !tooBig(key) ? [] : [TOO_BIG]));
+    // ── 짓기 ──
+    const lacks = lacksOf(list, toolOf);
+    const over = job.use.number + steps.length - 1 > 9999;
+    const done = !steps.length || lacks.length || over ? null : steps.map((x, n) => ({ ...x, made: finishDrill(part, x.use, useIn(x.s, pick), toolOf, wordsOf(x.use, `SETUP ${n + 1} OF ${steps.length}`), x.plan) }));
+    const faults = done?.flatMap(({ program, made }) => made.check!.faults.map((x) => ({ program, x }))) ?? [];
+    told.className = `dlg-text drill-told${faults.length || over ? ' dlg-error' : ''}`;
+    told.replaceChildren(
+      ...(!steps.length
+        ? [span('뚫을 수 있는 구멍이 없습니다.')]
+        : over
+          ? [span('프로그램 번호가 9999를 넘습니다. 첫 번호를 줄이십시오.')]
+          : !done
+            ? lackWords(lacks)
+            : faults.length
+              ? wrongWords(faults)
+              : [span(`지은 프로그램 ${fmtCount(done.length)}개를 도로 읽어, 구멍 ${fmtCount(new Set(steps.flatMap((x) => [...x.s.holes.keys()])).size)}개의 자리와 지름과 깊이가 모형과 같고 급속이 살에 닿지 않는 것을 확인했습니다.`)]),
+      ...skipWords(sides.left.length),
+    );
+    text.hidden = !done;
+    text.textContent = done?.map((x) => x.made.text!.replaceAll('\r', '')).join('\n') ?? '';
+    save.disabled = !done || faults.length > 0;
+    // ── 카드 ──
+    const places = (v: V3): V3 => v.map((c) => (c / mm) * f.factor) as V3;
+    const rows: SheetRow[] = steps.map((x): SheetRow => {
+      const tagged = (how: 'all' | 'wide'): string[] => [...x.s.holes].flatMap(([i, w]) => (w === how ? [holes[i]!.tag] : [])).sort(byTag);
+      return {
+        program: x.program, up: x.key, rest: RESTS[x.s.rest], turn: x.first ? '' : turnText(x.turn, angle), x: wayText(x.use.x, plainNum),
+        origin: ORIGINS.find(([k]) => k === x.use.origin)?.[1] ?? `구멍 ${x.use.origin.slice(5)}의 가운데`,
+        at: places(x.plan.frame.o), offset: x.use.offset, holes: tagged('all'), wide: tagged('wide'), below: (Math.max(0, x.plan.below) / mm) * f.factor, tools: x.plan.tools.map((t) => toolOf(t).no ?? 0).filter(Boolean),
+      };
+    });
+    steps.forEach((x, n) => {
+      const [card, r] = [cardOf(x.key), rows[n]!];
+      const change = (v: { x?: V3; origin?: Origin }): void => {
+        job.every.seats.set(x.key, { ...job.every.seats.get(x.key), ...v });
+        build();
+      };
+      const turns = turnsOf(part.rim, x.s.up);
+      card.el.setAttribute('aria-label', `${fmtCount(n + 1)}. ${x.program}`);
+      card.head.replaceChildren(h('b', {}, `${fmtCount(n + 1)}. ${x.program} — `, span(`${wayText(x.s.up, num)} 쪽을 위로`)), ' · ', span(`구멍 ${fmtCount(x.s.holes.size)}개`));
+      const line = (label: string, ...tail: (Node | string)[]): HTMLElement => h('p', { class: 'nest-facts num' }, span(label), ' ', ...tail);
+      card.facts.replaceChildren(
+        h('p', { class: 'nest-facts num' }, ...join([span(r.rest), ...(r.turn ? [h('span', {}, span('앞 놓기에서'), ' ', span(r.turn))] : [])])),
+        line('모형에서 원점의 자리:', `X ${f.lenNum(x.plan.frame.o[0] / mm)} · Y ${f.lenNum(x.plan.frame.o[1] / mm)} · Z ${len(x.plan.frame.o[2])}`),
+        ...(r.holes.length ? [line('뚫는 구멍:', r.holes.join(', '))] : []),
+        ...(r.wide.length ? [line('넓은 자리만 파는 구멍:', r.wide.join(', '))] : []),
+        ...(x.plan.below > 0.01 ? [h('p', { class: 'nest-facts num' }, ...belowWords(x.plan.below))] : []),
+      );
+      card.turn.put(turns.map((v, i) => [String(i), `X는 부품의 ${wayText(v, num)} 방향`]), String(Math.max(0, turns.findIndex((v) => v.every((c, k) => Math.abs(c - x.use.x[k]!) < 1e-6)))), (v) => change({ x: turns[Number(v)]! }));
+      card.origin.put([...ORIGINS, ...holes.filter((q) => sideOf(q, x.s.up)).map((q): [string, string] => [`hole:${q.tag}`, `구멍 ${q.tag}의 가운데`])], x.use.origin, (v) => change({ origin: v as Origin }));
+      card.pic.replaceChildren(picture({ part, use: x.use }, x, sizes(x.plan), (i) => x.s.holes.has(i)));
+    });
+    settle(seats, steps.map((x) => cardOf(x.key).el));
+    whole = !done || faults.length ? null : async () => {
+      const by = new Map<string, string[]>();
+      for (const [i, why] of bad) by.set(why.join('\n'), [...(by.get(why.join('\n')) ?? []), holes[i]!.tag]);
+      const csv = sheetCsv(rows, [...by].map(([why, tags]) => ({ why, tags: tags.sort(byTag).join(' ') })), f.unit);
+      return { text: await sheetZip([...done.map((x) => ({ name: `${x.program}.nc`, text: x.made.text! })), { name: 'setups.csv', text: csv }]), type: 'application/zip', tail: `${own()}-drill.zip`, notes: [`드릴 프로그램 ${fmtCount(done.length)}개와 놓는 차례의 표(setups.csv)를 ZIP 하나에 담았습니다.`, DRILL_LIMITS[0]] };
+    };
   }
 
   /** 부품이나 뚫을 쪽을 바꾼 뒤 칸들을 다시 채운다 */
@@ -418,13 +572,24 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
     const { part, use } = job;
     const ways = waysOf(part.holes);
     const which = Math.max(0, ways.findIndex((w) => w.up.every((v, k) => Math.abs(v - use.up[k]!) < 1e-6)));
-    side.put(ways.map((w, i) => [String(i), `${wayText(w.up, num)} 쪽에서: 구멍 ${fmtCount(w.n)}개`]), String(which), (v) => {
+    const every: [string, string][] = ways.length > 1 ? [['every', '모든 쪽을 한 번에: 쪽마다 프로그램 하나씩']] : [];
+    side.put([...ways.map((w, i): [string, string] => [String(i), `${wayText(w.up, num)} 쪽에서: 구멍 ${fmtCount(w.n)}개`]), ...every], job.every.on ? 'every' : String(which), (v) => {
+      job.every.on = v === 'every';
+      if (job.every.on) {
+        refill();
+        return build();
+      }
       const { up } = ways[Number(v)]!;
       const keep = use.origin.startsWith('hole:') && !part.holes.some((x) => `hole:${x.tag}` === use.origin && sideOf(x, up));
       Object.assign(use, { up, x: turnsOf(part.rim, up)[0]!, ...(keep ? { origin: 'bl' } : {}) });
       refill();
       build();
     });
+    for (const x of [turn.el, origin.el, pic, picHint]) x.hidden = job.every.on;
+    seats.hidden = seatsHint.hidden = !job.every.on;
+    save.textContent = job.every.on ? '모든 프로그램을 ZIP으로 저장' : 'NC 파일로 저장';
+    if (!job.every.on) seats.replaceChildren();
+    cards.clear();
     const turns = turnsOf(part.rim, use.up);
     turn.put(turns.map((x, i) => [String(i), `X는 부품의 ${wayText(x, num)} 방향`]), String(Math.max(0, turns.findIndex((x) => x.every((v, k) => Math.abs(v - use.x[k]!) < 1e-6)))), (v) => {
       use.x = turns[Number(v)]!;
@@ -461,14 +626,14 @@ function body(host: DrillHost, d: StepDoc, kept: Kept, meshes: readonly Mesh[], 
       build();
     })] : [h('p', { class: 'flat-name', 'data-i18n-ui': '' }, job.name)]),
     side.el, turn.el, origin.el, zero.el,
-    pic,
-    h('p', { class: 'dlg-hint' }, '공구 쪽에서 내려다본 그림입니다. 파란 구멍은 이 프로그램이 뚫고, 점선 구멍은 고르지 않았거나 까닭이 있어 뺀 것입니다. X와 Y를 적은 두 선은 프로그램의 축이고, 만나는 데가 원점입니다.'),
+    pic, picHint,
     h('div', { class: 'fit-limits', role: 'group', 'aria-label': '높이와 번호' }, ...heights, number),
     flat.el, offset.el,
     ...flags.map((x) => x.el),
     wrong,
     h('p', { class: 'dlg-label' }, '구멍 규격'), list, others,
     h('p', { class: 'dlg-label' }, '공구'), tools,
+    seatsHint, seats,
     told,
     text,
     h('div', { class: 'dlg-actions nest-save' }, save),
@@ -485,7 +650,7 @@ const el = (tag: string, attrs: Record<string, string | number>, ...kids: (Node 
   return e;
 };
 /** 공구 쪽에서 본 그림: 모서리, 이 쪽의 구멍과 번호, 원점과 두 축 */
-function picture({ part, use }: Job, { plan }: Made, sizes: string, on: (hole: number) => boolean): SVGElement {
+function picture({ part, use }: Pick<Job, 'part' | 'use'>, { plan }: Pick<Made, 'plan'>, sizes: string, on: (hole: number) => boolean): SVGElement {
   const F = plan.frame;
   const { lo, hi } = plan.solid;
   const [w, t] = [hi[0] - lo[0], hi[1] - lo[1]];

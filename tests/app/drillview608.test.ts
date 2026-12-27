@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../site/i18n.mjs';
+import { zipEntries, zipEntryData } from '../../src/archive';
 import { closeDialog } from '../../src/app/dialog';
 import { DEFAULT_DISPLAY, Fmt } from '../../src/app/display';
 import type { StepDoc } from '../../src/app/doc';
@@ -30,6 +31,18 @@ class Direct {
     Direct.live--;
   }
 }
+
+/** jsdom의 Blob은 arrayBuffer가 없다 */
+const unzip = async (b: Blob): Promise<Record<string, string>> => {
+  const raw = await new Promise<Uint8Array>((done) => {
+    const r = new FileReader();
+    r.onload = () => done(new Uint8Array(r.result as ArrayBuffer));
+    r.readAsArrayBuffer(b);
+  });
+  const out: Record<string, string> = {};
+  for (const e of zipEntries(raw)) out[e.name] = new TextDecoder().decode(await zipEntryData(raw, e));
+  return out;
+};
 
 describe('608차 드릴 프로그램의 대화 상자', () => {
   type Saved = { text?: string | Blob; tail?: string; type?: string; notes: string[] };
@@ -85,7 +98,7 @@ describe('608차 드릴 프로그램의 대화 상자', () => {
 
   it('구멍이 가장 많은 쪽을 고르고, 없는 값을 말하며, 다 넣으면 도로 읽어 확인한 글을 저장한다', async () => {
     await open();
-    expect([Direct.live, all('option').slice(0, 5), all('.drill-holes .set-row')]).toEqual([0, ['base', 'strip', '+Z 쪽에서: 구멍 4개', '−Z 쪽에서: 구멍 2개', 'X는 부품의 +X 방향'], ['BØ6.8 mm 막힘 15 mm · 평평한 바닥×2', 'CØ8 mm 관통 · 카운터보어 Ø14 mm 깊이 8 mm×1', 'DØ10 mm 막힘 19.5 mm · 평평한 바닥×1']]);
+    expect([Direct.live, all('option').slice(0, 6), all('.drill-holes .set-row')]).toEqual([0, ['base', 'strip', '+Z 쪽에서: 구멍 4개', '−Z 쪽에서: 구멍 2개', '모든 쪽을 한 번에: 쪽마다 프로그램 하나씩', 'X는 부품의 +X 방향'], ['BØ6.8 mm 막힘 15 mm · 평평한 바닥×2', 'CØ8 mm 관통 · 카운터보어 Ø14 mm 깊이 8 mm×1', 'DØ10 mm 막힘 19.5 mm · 평평한 바닥×1']]);
     expect([all('.drill-notes .dlg-error'), told(), button().disabled, dlg().querySelector<HTMLElement>('.drill-text')!.hidden]).toEqual([
       ['D1: 드릴 끝이 뒤로 뚫고 나감'], '넣지 않은 값이 있어 아직 짓지 않았습니다: 센터 드릴 — 회전수 · 이송; 드릴 Ø6.8 mm — 회전수 · 이송; 드릴 Ø8 mm — 회전수 · 이송; 카운터보어 Ø14 mm — 회전수 · 이송 · 머무는 시간 까닭이 있어 뺀 구멍 1개는 뚫지 않습니다. 드릴이 부품의 밑으로 3.403 mm 나옵니다. 그만큼 받침을 비우십시오.', true, true,
     ]);
@@ -139,5 +152,41 @@ describe('608차 드릴 프로그램의 대화 상자', () => {
     type('회전수: 드릴 Ø4 mm', '2000');
     type('이송: 드릴 Ø4 mm', '80');
     expect([told().split(' 확인')[0]!.includes('구멍 1개'), text(dlg().querySelector('.drill-text')).includes('Z-7.202')]).toEqual([true, true]);
+  });
+
+  it('609차: 모든 쪽을 고르면 쪽마다 프로그램 하나씩 짓고, 놓는 차례의 표와 함께 ZIP 하나로 저장한다', async () => {
+    await open();
+    const parts = [...dlg().querySelectorAll('select')].find((s) => [...s.options].some((o) => o.textContent!.includes('strip')))!;
+    parts.value = '0';
+    parts.dispatchEvent(new Event('change'));
+    pick('뚫을 쪽', '모든 쪽을 한 번에: 쪽마다 프로그램 하나씩');
+    const cards = (): string[] => all('.drill-seats > li .fold-title');
+    // 앞서 넣은 나사와 회전수를 이어 쓴다. 관통 구멍은 카운터보어가 있는 위에서만
+    expect([cards(), all('.drill-seats .drill-facts').map((s) => s.replace(/ mm/g, '')), all('.drill-notes .dlg-error'), input('B: 나사 깊이').value]).toEqual([
+      ['1. O1000 — +Z 쪽을 위로 · 구멍 3개', '2. O1001 — −Z 쪽을 위로 · 구멍 1개'],
+      ['평평한 바닥에 놓음모형에서 원점의 자리: X 0 · Y 0 · Z 20뚫는 구멍: B1, B2, C1드릴이 부품의 밑으로 3.403 나옵니다. 그만큼 받침을 비우십시오.', '평평한 바닥에 놓음 · 앞 놓기에서 기계의 X축 둘레로 180° 돌림모형에서 원점의 자리: X 0 · Y 60 · Z 0뚫는 구멍: A1'],
+      ['D1: 드릴 끝이 뒤로 뚫고 나감'], '10',
+    ]);
+    expect([told().split(':')[0], button()]).toEqual(['넣지 않은 값이 있어 아직 짓지 않았습니다', undefined]);
+    type('회전수: 드릴 Ø5 mm', '1500');
+    type('이송: 드릴 Ø5 mm', '100');
+    // 뒤집은 쪽의 원점만 바꾼다. 카드는 다시 만들지 않는다
+    const second = dlg().querySelectorAll<HTMLSelectElement>('.drill-seats select')[3]!;
+    second.value = 'tr';
+    second.dispatchEvent(new Event('change'));
+    expect([second.isConnected, second.value, all('.drill-seats .drill-facts')[1]!.includes('X 100 · Y 0 · Z 0'), told()]).toEqual([true, 'tr', true, '지은 프로그램 2개를 도로 읽어, 구멍 4개의 자리와 지름과 깊이가 모형과 같고 급속이 살에 닿지 않는 것을 확인했습니다. 까닭이 있어 뺀 구멍 1개는 뚫지 않습니다.']);
+    const han = /[\uac00-\ud7a3]/;
+    const words = [dlg(), ...dlg().querySelectorAll('.drill-seats *, .drill-told *, select *, button')].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue!)).filter((s) => han.test(s));
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...new Set(words)].filter((s) => han.test(translate(s.trim(), l))).map((s) => `${l} ${s}`))).toEqual([]);
+    saved.length = 0;
+    [...dlg().querySelectorAll('button')].find((b) => b.textContent === '모든 프로그램을 ZIP으로 저장')!.click();
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    const zip = await unzip(saved[0]!.text as Blob);
+    expect([saved[0]!.tail, saved[0]!.notes[0], Object.keys(zip)]).toEqual(['-BASE-drill.zip', '드릴 프로그램 2개와 놓는 차례의 표(setups.csv)를 ZIP 하나에 담았습니다.', ['O1000.nc', 'O1001.nc', 'setups.csv']]);
+    // 뒤집으면 모형의 (20, 45)가 오른쪽 위 원점에서 (−80, −45)다
+    expect([zip['O1001.nc']!.split('\r\n').filter((l) => /SETUP|G81/.test(l)), zip['setups.csv']!.split('\r\n').slice(1, 4)]).toEqual([
+      ['(SETUP 2 OF 2)', 'G98 G81 X-80. Y-45. Z-2. R2. F120. (A1)', expect.stringMatching(/^G98 G81 X-80\. Y-45\. Z-9\.502 R2\. F100\. \(A1\)$/)],
+      ['1,O1000,Z+,평평한 바닥에 놓음,,X+,왼쪽 아래 모서리,0,0,20,G54,3,B1 B2 C1,,3.4034,2 1 3 5 6,', '2,O1001,Z−,평평한 바닥에 놓음,기계의 X축 둘레로 180° 돌림,X+,오른쪽 위 모서리,100,0,0,G54,1,A1,,0,2 7,', ',뚫지 않음,,,,,,,,,,1,D1,,,,드릴 끝이 뒤로 뚫고 나감'],
+    ]);
   });
 });

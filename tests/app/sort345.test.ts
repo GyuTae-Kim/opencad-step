@@ -134,7 +134,13 @@ const SORT_LINES: Record<string, number> = {
   'src/app/drill.ts': 4,
   'src/app/drillask.ts': 2,
   'src/app/drillread.ts': 1,
-  'src/app/drillview.ts': 3,
+  // 609차: 놓기마다의 구멍 번호와 공구, 뺀 까닭의 번호(보이는 목록 — 번호의 차례 byTag, +3)
+  'src/app/drillview.ts': 6,
+  // 609차: 놓는 쪽의 차례 · 가장 가까운 면(보이지 않음), 막히는 각과 가까운 삼각형의 차례(보이지 않음), 볼트의 줄(표의 차례)과 맞변(작은 것부터)
+  'src/app/drillsides.ts': 3,
+  'src/app/wrench.ts': 4,
+  'src/app/wrenchask.ts': 1,
+  'src/app/wrenchview.ts': 1,
   'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,
@@ -204,7 +210,8 @@ const SORT_LINES: Record<string, number> = {
   // 566차: 같은 모양인지 — 맞춰 볼 방향의 차례 둘과 잘린 곡선의 조각 경계(모두 내부 — 수)
   'src/shapesame.ts': 3,
   'src/styles.ts': 1,
-  'src/surfaces.ts': 1,
+  // 609차: 되짚기에서 시작해 볼 골(보이지 않음, +1)
+  'src/surfaces.ts': 2,
   'src/tessellate.ts': 11,
 };
 /** 사람에게 보이는 목록을 세우는 정렬(파일·코드 조각·목록·열쇠) — 나머지는 기하·내부 차례(화면에 안 보임) */

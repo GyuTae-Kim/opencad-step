@@ -107,7 +107,10 @@ export interface Made {
 /** 짓고, 지은 글을 도로 읽어 견준다. ready가 거짓이면(없는 값이 있으면) 일만 낸다 */
 export function makeDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) => HoleUse, toolOf: (t: Tool) => ToolUse, words: Parameters<typeof writeDrill>[4], ready: (p: DrillPlan) => boolean): Made {
   const plan = planDrill(part, use, useOf, toolOf);
-  if (!plan.ops.length || !ready(plan)) return { plan, text: null, check: null };
+  return plan.ops.length && ready(plan) ? finishDrill(part, use, useOf, toolOf, words, plan) : { plan, text: null, check: null };
+}
+/** 낸 일을 글로 짓고 도로 읽어 견준다 */
+export function finishDrill(part: DrillPart, use: DrillUse, useOf: (hole: number) => HoleUse, toolOf: (t: Tool) => ToolUse, words: Parameters<typeof writeDrill>[4], plan: DrillPlan): Made {
   const text = writeDrill(part, use, plan, toolOf, words);
   const wants = part.holes.flatMap((h, i) => (sideOf(h, use.up) && useOf(i).on && !plan.skips.has(i) ? [i] : []));
   return { plan, text, check: checkDrill(readDrill(text), part, plan.frame, wants, new Map(plan.tools.map((t) => [toolOf(t).no!, { t, x: toolOf(t) }])), use, useOf) };
@@ -176,6 +179,12 @@ export function faultText(f: DrillFault, len: Len): string {
     case 'tool': return '공구가 다름';
   }
 }
+/** 어느 쪽으로 놓아도 곧게 내려가지 못하는 구멍. lean은 놓이는 면에서 기운 각의 글 */
+export const leanText = (lean: string | null): string => (lean === null ? '이쪽을 위로 놓을 평평한 바닥이 없음' : `축이 놓이는 면에서 ${lean} 기울어 곧게 내려가지 못함`);
+export const LEAN_HINT = '기운 바이스에 놓고 「뚫을 쪽」에서 그 방향을 골라 따로 지으십시오';
+export const RESTS = { flat: '평평한 바닥에 놓음', round: '원기둥 면으로 놓음(V 블록)' } as const;
+/** 앞 놓기에서 돌리는 법 */
+export const turnText = (t: { axis: string; deg: number } | null, deg: (v: number) => string): string => (!t ? '그림의 축을 보고 새로 놓음' : Math.abs(t.deg) < 0.01 ? '그대로' : `기계의 ${t.axis}축 둘레로 ${Math.abs(t.deg) > 179.99 ? '' : t.deg > 0 ? '+' : '−'}${deg(Math.abs(t.deg))} 돌림`);
 /** 셈하지 않은 것: 화면에 */
 export const DRILL_LIMITS = [
   '바이스와 클램프, 공구의 길이와 홀더는 모릅니다. OpenCAD NC에서 프로그램을 열어 움직임을 보고, 기계에서는 부품 위에서 한 번 헛돌려 확인하십시오.',

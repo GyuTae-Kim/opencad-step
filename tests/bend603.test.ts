@@ -39,6 +39,8 @@ describe('603차 굽힌 관', () => {
       [{ d: 25, wall: 2, straights: [80, 50, 120], bends: [bend(90, 60), bend(90, 60, 90)] }, ['tube', 2, [25, 21, long], undefined]],
       [{ d: 12, straights: [80, 50, 120], bends: [bend(90, 60), bend(90, 60, 180)], tilt: [0, 45] }, ['round', 2, [12, long + 6], undefined]],
       [{ w: 40, h: 20, corner: 4, wall: 2, straights: [80, 50, 120], bends: [bend(90, 60), bend(90, 60)] }, ['shape', 2, [20, 40, long], 40 * 20 - (4 - PI) * 16 - (36 * 16 - (4 - PI) * 4)]],
+      // 609차: 두 쪽으로 굽힌 각봉은 판금으로도 읽히지만 펴면 겹친다. 그때 658 × 797 × 1045 덩어리로 적었다
+      [{ w: 44, h: 13, straights: [500, 485, 55, 304, 211, 148, 402], bends: [bend(145, 136), bend(106, 127, 270), bend(76, 136, 270), bend(141, 120), bend(102, 155, 90), bend(128, 181, 180)] }, ['bar', 6, [13, 44, 2105 + ((145 * 136 + 106 * 127 + 76 * 136 + 141 * 120 + 102 * 155 + 128 * 181) * PI) / 180], undefined]],
     ];
     for (const [spec, want] of cases) {
       const d = docOf(spec);
@@ -47,7 +49,7 @@ describe('603차 굽힌 관', () => {
       const round = (v: number): number => Number(v.toFixed(2));
       expect([x.form, x.bent, x.size.map(round), x.section === undefined ? undefined : round(x.section)]).toEqual([want[0], want[1], (want[2] as number[]).map(round), want[3] === undefined ? undefined : round(want[3] as number)]);
       // 관의 안쪽은 곧은 데마다 막힌 구멍으로 보이지만 뚫은 것이 아니다
-      expect([row!.drilled, row!.bends]).toEqual([0, 2]);
+      expect([row!.drilled, row!.bends]).toEqual([0, want[1]]);
     }
   });
 });

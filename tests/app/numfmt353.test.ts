@@ -232,6 +232,7 @@ const RAW_OK: Record<string, string> = {
   'src/app/exactbound.ts ch.filter((c) => !Number.isFinite(c.sag)).length': '디버그 추적 글(trace — 화면 아님)',
   'src/app/changewords.ts l.now.length || l.old.length': '도면 안의 글(HOLE x12 — CAD 글자라 묶음 부호 없이, 595차)',
   'src/app/flatview.ts x.part.ids.length': '파일 이름의 개수(angle_x2.dxf — 묶음 부호 없이, 588차)',
+  'src/app/drillview.ts steps.length': '프로그램의 주석(SETUP 1 OF 4 — 기계의 글, 609차)',
   'src/app/drillask.ts p': '나사의 호칭(M8×1.25 — 도면과 같은 꼴로, 608차)',
   'src/app/nestpaper.ts l.nos.length': 'DXF 맨 앞의 주석(아스키 — 묶음 부호 없이, 606차)',
   'src/app/pdf.ts pages.length': 'PDF 파일 글(쪽 수 — 화면 아님)',

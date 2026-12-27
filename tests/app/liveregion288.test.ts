@@ -136,6 +136,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/weldview.ts': [{ role: 2 }, 'L28 용접 표(603차): 켠 이음의 수와 길이 · 용착 부피 · 금액의 합(role=status — 사용자가 켜고 끄거나 값을 바꿀 때), 받지 않은 길이와 값의 까닭(role=alert — 오류일 때만). 찾은 수는 say로'],
   'src/app/fitsview.ts': [{ role: 2 }, 'L19 끼움 표(591차): 한계를 벗어난 자리의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/findgroup.ts': [{ role: 1 }, 'L19 끼움 표와 체결 부품 표의 틀(593차): 찾지 못한 까닭(role=alert — 오류일 때만)'],
+  'src/app/wrenchview.ts': [{ role: 2 }, 'L36 조일 공구(609차): 대어 보는 중과 답의 수(role=status — 사용자가 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수의 까닭(role=alert — 오류일 때만)'],
   'src/app/fastview.ts': [{ role: 2 }, 'L21 체결 부품 표(593차): 살펴볼 볼트의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/moldview.ts': [{ role: 3 }, 'L22 두께와 구배(596차): 재는 중(role=status), 재지 못한 까닭(role=alert — 오류일 때만, 멈춤과 고르라는 말은 status)과 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
   'src/app/moveview.ts': [{ role: 3 }, 'L23 움직여 보기(597차): 찾는 중(role=status), 찾지 못한 까닭(role=alert — 오류일 때만, 멈춤과 고르라는 말은 status)과 받지 않은 범위의 까닭(role=alert — 오류일 때만)'],
@@ -235,6 +236,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/stepview.ts', true],
         ['src/app/weldview.ts', true],
         ['src/app/weldwas.ts', true],
+        ['src/app/wrenchview.ts', true],
       ],
       // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8. 566차 앞 판과 견주지 못함(탭을 보지 않을 때). 570차 차이 보고서를 만들지 못함
       errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/explodetool.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', PANEL, 'src/app/stackview.ts'],

@@ -52,6 +52,8 @@ const SITES: Record<string, string[]> = {
   // 591차: 끼움 표의 한계 칸(음수도 받아 inputmode를 두지 않는다)과 벗어난 것만 보는 상자. 끼움을 찾아야 나와 아래 FIELDS에는 없다 — fitsview591이 본다
   // 593차: 끼움 표와 체결 부품 표가 나눠 쓰는 한계 칸(findgroup.ts), 살펴볼 것만 보기
   'src/app/fastview.ts': ['checkbox'],
+  // 609차: 조일 공구의 켜고 끄는 상자 하나(wrenchview609가 본다). 치수의 칸은 findgroup.ts의 것
+  'src/app/wrenchview.ts': ['checkbox'],
   'src/app/findgroup.ts': ['number'],
   // 602차: 벤딩 표의 켜고 끄는 상자 셋을 만드는 자리 하나(bendview602가 본다). 늘어남 · 스프링백 · 척이 무는 길이는 findgroup.ts의 칸이다
   'src/app/bendview.ts': ['checkbox'],
@@ -117,7 +119,7 @@ const PERSONAL =
 const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
 
 describe('334차 칸을 만드는 자리(소스 글)', () => {
-  it('칸을 만드는 자리 50(자판 있는 칸 19 — search 2·number 11·text 5·url 1, 자판 없는 칸으로 세는 31 — file 3·range 3·checkbox 23·textarea 2), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+  it('칸을 만드는 자리 51(자판 있는 칸 19 — search 2·number 11·text 5·url 1, 자판 없는 칸으로 세는 32 — file 3·range 3·checkbox 24·textarea 2), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
     const sites: Record<string, string[]> = {};
     const editable: string[] = [];
     const auto = new Set<string>();
@@ -130,7 +132,7 @@ describe('334차 칸을 만드는 자리(소스 글)', () => {
     }
     const all = Object.values(sites).flat();
     const keyed = all.filter((t) => !KEYLESS.includes(t));
-    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 50, 19, [], ['off']]);
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 51, 19, [], ['off']]);
     // 표: 자판 있는 칸 여섯 가운데 이 앱에 그리는 다섯이 FIELDS 다섯(파일 주소로 열기 +1, 575차 꺾는 자리 칸은 위 까닭으로 뺌), 사용자 정보 칸 0 — inputmode 값 url은 PERSONAL 토큰 꼴이라 autocomplete 칸만 본다
     expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row[2] && PERSONAL.test(f.row[2])).length]).toEqual([5, 0]);
   });
