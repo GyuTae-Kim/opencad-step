@@ -8,6 +8,7 @@ import type { BendMarks } from './bendview';
 import type { WeldMarks } from './weldview';
 import type { MillMarks } from './millview';
 import type { LiftMarks } from './liftask';
+import type { TorchMarks } from './torchask';
 import type { WrenchMarks } from './wrenchask';
 import type { PrintMarks } from './printview';
 import type { StackView } from './stackview';
@@ -193,6 +194,8 @@ export interface StepDoc {
   print?: PrintMarks;
   /** 609차: 볼트에 겹친 공구와 도는 구간(체결 부품 표의 묶음 — wrenchview.ts) */
   wrench?: WrenchMarks;
+  /** 611차: 이음에 겹친 용접 토치와 댈 수 있는 데(용접 표의 묶음 — torchview.ts) */
+  torch?: TorchMarks;
   /** 610차: 매달린 자세와 줄(제품 탭의 묶음 — liftview.ts) */
   lift?: LiftMarks;
   /** 레이어(없으면 빈 배열) */

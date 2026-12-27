@@ -22,7 +22,7 @@ import type { HoleRequest, HoleResponse, HoleResult } from './holes';
 import { holeShape } from './holetable';
 import { uiTranslate } from './i18n';
 import { add, cross, dot, len, sub, unit, type V3 } from './lift';
-import { type Answer, answerOf, careText, deg1, type Eye, eyesOf, eyeText, FAULT, type Fault, type Found, LIFT_LIMITS, type LiftMarks, type Load, loadOf, mmOf, PLAY_TEXT, searchSets, Solids, startUse, talkOf, tiltText, UPS, upText, type Use, WAY, type Way } from './liftask';
+import { type Answer, answerOf, BEAM_HIGH, careText, deg1, type Eye, eyesOf, eyeText, FAULT, type Fault, type Found, keepLift, KEEPS, keptLift, type LiftKeep, LIFT_LIMITS, type LiftMarks, type Load, loadOf, mmOf, PLAY_TEXT, searchSets, Solids, startUse, talkOf, tiltText, UPS, upText, type Use, USE_NAME, WAY, type Way } from './liftask';
 import { MATERIALS } from './physics';
 import { PARTIAL, partial } from './placed';
 import { growList, pairKeys, placeName } from './panelview';
@@ -48,6 +48,9 @@ export class LiftView implements LiftMarks {
   private load: Load | null = null;
   private solids: Solids | null = null;
   private use: Use | null = null;
+  /** 이 브라우저에 남긴 값과, 그 가운데 지난번의 것(이번에 넣지 않은 것) */
+  private keep: LiftKeep = {};
+  private past = new Set<string>();
   private picks: Eye[] = [];
   private each: number[] = [];
   private sets: Found | null = null;
@@ -59,6 +62,7 @@ export class LiftView implements LiftMarks {
   private ghost = true;
   private drawn = '';
   private readonly wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+  private readonly reminded = h('p', { class: 'hint lift-past', hidden: true });
   private readonly told = h('div', {});
   private readonly list = h('div', {});
 
@@ -100,8 +104,38 @@ export class LiftView implements LiftMarks {
   private weigh(): void {
     const { d } = this;
     this.load = loadOf(d, kindRows(d), (id) => this.shown.has(id), this.typed);
-    this.use ??= startUse(this.load.box);
+    if (!this.use) {
+      this.keep = keptLift();
+      this.past = new Set(Object.keys(this.keep));
+      this.use = { ...startUse(this.load.box), ...this.keep };
+    }
     this.draw();
+  }
+  /** 넣은 값을 남긴다. 처음 값과 같은 것은 남기지 않는다 */
+  private put<K extends keyof LiftKeep>(key: K, v: Use[K]): void {
+    const u = this.use!;
+    u[key] = v;
+    if (startUse(this.load!.box)[key] === v) delete this.keep[key];
+    else this.keep = { ...this.keep, [key]: v };
+    this.past.delete(key);
+    keepLift(this.keep);
+    this.remind();
+  }
+  /** 지난번의 값은 이번에 쓸 걸이와 줄의 것이 아닐 수 있다: 화면에 있는 칸의 이름을 적는다 */
+  private remind(): void {
+    const { way } = this.use!;
+    const old = KEEPS.filter((k) => this.past.has(k) && (k === 'long' ? way === 'one' || way === 'each' : k !== 'high' || way === 'level' || way === 'beam'));
+    this.reminded.hidden = !old.length;
+    this.reminded.replaceChildren(...(old.length ? [span('지난번에 넣은 값입니다. 이번에 쓸 걸이와 줄의 것인지 보십시오:'), ' ', ...join(old.map((k) => (k === 'high' && way === 'beam' ? BEAM_HIGH : USE_NAME[k])))] : []));
+  }
+  private reset(): void {
+    this.keep = {};
+    this.past.clear();
+    keepLift(this.keep);
+    this.use = { ...startUse(this.load!.box), up: this.use!.up };
+    this.sets = null;
+    this.draw();
+    this.el.querySelector<HTMLElement>('.fit-limits input')?.focus({ preventScroll: true });
   }
   private get talk(): ReturnType<typeof talkOf> {
     return talkOf(this.d, this.host.fmt);
@@ -258,7 +292,7 @@ export class LiftView implements LiftMarks {
       : null;
     const weights = h('details', { open: lost.length > 0 }, h('summary', {}, span('부품마다의 무게')), ...(pick ? [pick] : []), ...rows);
     const way = selectRow('매다는 법', Object.entries(WAY), u.way, (v) => {
-      u.way = v as Way;
+      this.put('way', v as Way);
       this.draw();
     });
     const side = selectRow('위로 드는 쪽', UPS.map((v, i): [string, string] => [String(i), upText(v, f)]), String(UPS.findIndex((v) => dot(v, u.up) > 0.999)), (v) => {
@@ -267,9 +301,9 @@ export class LiftView implements LiftMarks {
       this.sites();
       this.count();
     });
-    const num = (label: string, kind: Parameters<LiftView['field']>[1], key: 'long' | 'high' | 'rise' | 'thick' | 'shake' | 'eye' | 'sling' | 'tilt', empty = false): HTMLElement =>
+    const num = (label: string, kind: Parameters<LiftView['field']>[1], key: (typeof KEEPS)[number], empty = false): HTMLElement =>
       this.field(label, kind, () => u[key], (v) => {
-        (u as unknown as Record<string, number | null>)[key] = v;
+        this.put(key, v as never);
         if (key === 'long' || key === 'high' || key === 'rise') this.sets = null;
         this.sites();
         this.count();
@@ -281,17 +315,21 @@ export class LiftView implements LiftMarks {
       weights,
       h('h3', { class: 'fit-kind' }, '매다는 법'),
       side, way,
-      h('div', { class: 'fit-limits', role: 'group', 'aria-label': '줄과 걸이' }, ...(u.way === 'one' || u.way === 'each' ? [num('줄의 길이', 'len', 'long')] : [num(u.way === 'beam' ? '들보까지의 높이' : '훅까지의 높이', 'len', 'high')]), num('걸이의 눈이 면에서 나온 높이', 'zero', 'rise'), num('줄의 굵기', 'zero', 'thick')),
+      h('div', { class: 'fit-limits', role: 'group', 'aria-label': '줄과 걸이' }, ...(u.way === 'one' || u.way === 'each' ? [num(USE_NAME.long, 'len', 'long')] : [num(u.way === 'beam' ? BEAM_HIGH : USE_NAME.high, 'len', 'high')]), num(USE_NAME.rise, 'zero', 'rise'), num(USE_NAME.thick, 'zero', 'thick')),
       h('h3', { class: 'fit-kind' }, '걸 자리'),
       this.list,
       h('h3', { class: 'fit-kind' }, '한계'),
-      h('div', { class: 'fit-limits', role: 'group', 'aria-label': '한계' }, num('걸이 하나가 버티는 값', 'kg', 'eye', true), num('줄 하나가 버티는 값', 'kg', 'sling', true), num('기울기의 한도', 'deg', 'tilt', true), num('흔들림을 보아 힘에 곱할 수', 'times', 'shake')),
+      h('div', { class: 'fit-limits', role: 'group', 'aria-label': '한계' }, num(USE_NAME.eye, 'kg', 'eye', true), num(USE_NAME.sling, 'kg', 'sling', true), num(USE_NAME.tilt, 'deg', 'tilt', true), num(USE_NAME.shake, 'times', 'shake')),
       hintLine('비워 두면 그 한도와 견주지 않습니다. 버티는 값은 걸이와 줄에 적힌 것을 넣으십시오.'),
+      hintLine('넣은 걸이와 줄의 값은 이 브라우저에 남아 다음에도 씁니다.'),
+      this.reminded,
+      h('div', { class: 'tree-tools' }, this.button('걸이와 줄을 처음 값으로', () => this.reset(), '이 브라우저에 남긴 값을 지우고 앱이 정한 처음 값으로 되돌립니다')),
       this.wrong,
       this.told,
       ...LIFT_LIMITS.map((s) => hintLine(s)),
-      h('div', { class: 'tree-tools' }, this.button('닫기', () => this.gone(), '들어 올릴 때를 닫습니다. 고른 걸 자리와 넣은 값은 지워집니다.')),
+      h('div', { class: 'tree-tools' }, this.button('닫기', () => this.gone(), '들어 올릴 때를 닫습니다. 고른 걸 자리와 넣은 무게는 지워집니다.')),
     );
+    this.remind();
     this.sites();
     this.count();
   }

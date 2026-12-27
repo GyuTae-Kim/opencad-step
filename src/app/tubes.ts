@@ -312,7 +312,7 @@ export function readTube(s: SheetShape): TubeResult {
   };
 
   /**
-   * 곧은 데 없이 다음 굽힘으로 넘어가는 자리의 진행 방향(610차): 맞출 원기둥이 없으니 두 굽힘의 축에서. 방향은 두 축에 모두 수직이고, 두 축이 나란하면 두 중심을 이은 줄에 수직이다. 꼭짓점(float32)에서 잰 각은
+   * 곧은 데 없이 다음 굽힘으로 넘어가는 자리의 진행 방향(610차): 맞출 원기둥이 없으니 두 굽힘의 축에서. 방향은 두 축에 모두 수직이고, 두 축이 나란하거나 거의 나란하면 한 축과 두 중심을 이은 줄에 수직이다. 꼭짓점(float32)에서 잰 각은
    * 원점에서 5 m 떨어진 부품에서 0.01°까지 어긋난다. 두 중심이 반지름의 1/4보다 가까우면 파일의 반올림이 더 크게 흔들어 쓰지 않는다
    */
   const seam = (at0: Spot, bend: NonNullable<Leg['bend']>, shape: Shape, r: number | null): V3 | null => {
@@ -321,16 +321,17 @@ export function readTube(s: SheetShape): TubeResult {
       if (!hit || Math.abs(hit.s) > TWO * hit.give) continue;
       let d = cross(bend.axis, g.a);
       if (len(d) < 0.25) {
-        const w = sub(g.o, bend.o);
+        // 넘어가는 점에서 두 중심으로 가는 쪽이 모두 진행 방향에 수직이라, 두 축이 몇 도 어긋나도 두 중심을 이은 줄은 수직이다(611차)
+        const w = sub(go(g.o, g.a, -hit.high), bend.o);
         const line = go(w, bend.axis, -dot(w, bend.axis));
-        if (len(d) > SAME || len(line) < bend.r / 4) continue;
+        if (len(line) < bend.r / 4) continue;
         d = cross(bend.axis, line);
       }
       const u = unit(d);
       if (len(cross(u, at0.d)) < SAME) return along(u, at0.d);
     }
     // 굽힘이 끝난 데서 바로 잘렸으면 자른 평면의 법선(그 평면이 도는 축을 품을 때만 — 굽힘의 가운데를 비스듬히 자른 것이 아니라)
-    const cap = planes.find((f) => len(cross(axis(f), at0.d)) < SAME && Math.abs(dot(axis(f), bend.axis)) < 1e-5 && Math.abs(dot(sub(base(f), at0.c), at0.d)) < TWO * near && Math.abs(dot(sub(base(f), bend.o), axis(f))) < near);
+    const cap = planes.find((f) => len(cross(axis(f), at0.d)) < SAME && Math.abs(dot(axis(f), bend.axis)) < 1e-4 && Math.abs(dot(sub(base(f), at0.c), at0.d)) < TWO * near && Math.abs(dot(sub(base(f), bend.o), axis(f))) < near);
     return cap === undefined ? null : along(axis(cap), at0.d);
   };
 
@@ -349,12 +350,14 @@ export function readTube(s: SheetShape): TubeResult {
         const { s, high, e, R, give, list } = hit;
         const angle = spanOf(list.map((x) => x.f), g.o, [0 - e[0] / R, 0 - e[1] / R, 0 - e[2] / R], now.d, (TWO * give) / R + 1e-6);
         if (angle * R < 4 * near) return;
-        best = { s: Math.max(0, s), bend: { angle, r: R, axis: unit(cross(now.d, e)), o: go(g.o, g.a, -high), group } };
+        best = { s, bend: { angle, r: R, axis: unit(cross(now.d, e)), o: go(g.o, g.a, -high), group } };
       });
       if (!best) break;
-      const { s, bend } = best as { s: number; bend: NonNullable<Leg['bend']> };
+      const { s: s0, bend } = best as { s: number; bend: NonNullable<Leg['bend']> };
+      const s = Math.max(0, s0);
       if (bend.angle > TURN - 1e-3) return 'ring';
-      const from0 = { ...now, c: go(now.c, now.d, s) };
+      // 굽힘이 시작하는 자리는 축에서 내린 발이다: 반올림만큼 뒤에 있는 것을 0으로 두면 잇달은 굽힘마다 쌓여 끝 평면을 지나친다(611차)
+      const from0 = { ...now, c: go(now.c, now.d, s0) };
       const bent = past(from0, bend.o, bend.axis, bend.angle);
       let next = settle(bent, shape, r);
       if (next === bent) {
@@ -649,24 +652,28 @@ export function readTube(s: SheetShape): TubeResult {
 
   /** 관의 두께: 바깥벽에서 안으로 같은 깊이에 놓인 벽. 봉이면 null, 빈 속으로 들어온 것이 있으면 false */
   const innerWall = (off: (p: V3) => number, list: readonly number[], least: (t: number) => number): number | null | false => {
-    const depth = new Map<number, number>();
+    /** 깊이마다의 넓이와 넓이 × 깊이. 깊이는 면의 가장 얕은 데와 깊은 데의 가운데: 좌표의 반올림으로 꼭짓점마다 조금씩 다르다 */
+    const depth: { v: number; area: number; sum: number }[] = [];
     for (const f of list) {
-      let v = NaN;
+      let [shallow, most] = [Infinity, -Infinity];
       for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) {
         const q = -off(v3(P, at(t)));
         // 붙은 것의 속까지 이어진 안벽
         if (q === -Infinity) continue;
-        if (Number.isNaN(v)) v = q;
-        else if (Math.abs(q - v) > TWO * near) {
-          v = NaN;
-          break;
-        }
+        if (q < shallow) shallow = q;
+        if (q > most) most = q;
+        if (most - shallow > 4 * near) break;
       }
-      if (!(v > 4 * near)) continue;
-      const key = [...depth.keys()].find((k) => Math.abs(k - v) < 4 * near) ?? v;
-      depth.set(key, (depth.get(key) ?? 0) + area[f]!);
+      const v = (shallow + most) / 2;
+      if (most - shallow > 4 * near || !(v > 4 * near)) continue;
+      const had = depth.find((x) => Math.abs(x.v - v) < 4 * near);
+      if (had) {
+        had.area += area[f]!;
+        had.sum += area[f]! * v;
+      } else depth.push({ v, area: area[f]!, sum: area[f]! * v });
     }
-    const [t, n] = [...depth].reduce<[number, number]>((m, x) => (x[1] > m[1] ? x : m), [0, 0]);
+    const main = depth.reduce<(typeof depth)[number] | null>((m, x) => (m && m.area >= x.area ? m : x), null);
+    const [t, n] = main ? [main.sum / main.area, main.area] : [0, 0];
     if (!(n > 0 && n > least(t))) return null;
     for (let i = 0; i < nv * 3; i += 3) if (-off([P[i]!, P[i + 1]!, P[i + 2]!]) > t + 4 * near) return false;
     return t;
@@ -744,7 +751,8 @@ export function readTube(s: SheetShape): TubeResult {
     if (had && had.list.length < 8) had.list.push({ a, b });
     else if (!had && ways.length < 6) ways.push({ d, list: [{ a, b }], tried: [] });
   }
-  const walls = faces.filter((f) => kinds[f] === 'plane' || kinds[f] === 'cylinder');
+  // 굽은 데의 둥글린 모는 원환이다: 곧은 데가 없는 관에서 이것을 빼면 안벽의 넓이가 모자라 봉으로 본다
+  const walls = faces.filter((f) => kinds[f] === 'plane' || kinds[f] === 'cylinder' || kinds[f] === 'torus');
   /** 잘라 볼 수(하나가 삼각형 수만큼의 일이다) */
   let left = 40;
   for (const k of [0.4871, 0.3313, 0.6719])
@@ -766,6 +774,35 @@ export function readTube(s: SheetShape): TubeResult {
         // 단면이 네모인 자리를 다섯까지 따라갔는데 아니면 이 방향은 그만 본다. 하나로 그만두면, 끝면의 변이 첫 곧은 데보다 긴 짧은 각봉에서 끝면 쪽만 보고 만다(608차). 굽은 데서 시작해 잇달아 굽힌 각봉은 끝면과 이음의 단면이 셋이라 넷째에야 곧은 데가 나온다(610차)
         if (way.tried.push({ c, wide }) > 4) ways.splice(ways.indexOf(way), 1);
       }
+  // ── 곧은 데가 단면보다 짧거나 아예 없는 네모난 것(611차): 긴 모서리는 모두 단면의 변이라 위에서 곧은 데가 나오지 않는다. 굽힘이 시작하는 자리의 단면에서 시작한다 ──
+  // 굽은 벽(축에서 바깥으로 보는 원기둥)의 끝 모서리는 도는 축에 나란하고, 그 자리의 진행 방향은 축과 축에서 그 모서리로 가는 쪽에 모두 수직이다. 넓은 벽 여섯의 끝 둘씩만 본다
+  const curved = planes.length > 1 ? rounds.flatMap((g, group) => g.walls.filter((w) => !w.tube).map((w) => ({ g, w, group }))).sort((p, q) => area[q.w.f]! - area[p.w.f]!) : [];
+  const cutAt: Spot[] = [];
+  for (const { g, w, group } of curved.slice(0, 6)) {
+    let ends = 0;
+    for (const { a, b, l } of lines) {
+      if (ends > 1 || !(l > 8 * near)) break;
+      const out = (p: V3): V3 => go(sub(p, g.o), g.a, -dot(sub(p, g.o), g.a));
+      const e = out(a);
+      const high = dot(sub(a, g.o), g.a);
+      if (Math.abs(len(e) - w.r) > near || len(sub(out(b), e)) > near || high < w.lo - near || high > w.hi + near) continue;
+      ends++;
+      const got = squareAt(a, unit(cross(g.a, e)));
+      if (!got || cutAt.some((x) => len(sub(x.c, got.from.c)) < TWO * near && Math.abs(dot(x.d, got.from.d)) > 1 - SAME)) continue;
+      cutAt.push(got.from);
+      // 모서리에서 잰 방향은 스플라인으로 적은 벽에서 0.02°까지 어긋난다: 짧은 곧은 데의 평면이나 앞의 굽힘에 맞춘다
+      let from = settle(got.from, got.shape, null);
+      if (from === got.from) {
+        const { c, x } = from;
+        const o = go(g.o, g.a, dot(sub(c, g.o), g.a));
+        const d = seam(from, { angle: 0, r: len(sub(c, o)), axis: g.a, o, group }, got.shape, null);
+        if (d) from = { c, d, x: unit(go(x, d, -dot(x, d))) };
+      }
+      const res = follow(from, got.shape, null, walls, got.wall);
+      if (!('why' in res)) return got.plate ? { why: 'plate' } : { ...res, section: { ...(res.section as Extract<TubeSection, { kind: 'box' }>), corner: got.corner } };
+      keep(res.why);
+    }
+  }
 
   /** 점 m을 지나고 d에 수직인 평면으로 자른 것 가운데 m이 든 조각이 네모(모를 둥글린 것도)면 그 단면 */
   function squareAt(m: V3, d: V3): { from: Spot; shape: Shape; wall: number | null; corner: number; plate: boolean } | null {
@@ -851,6 +888,18 @@ export function readTube(s: SheetShape): TubeResult {
       const q = sub(g.o, c);
       const [i, j] = [hw - Math.abs(dot(go(q, d, -dot(q, d)), x)), hh - Math.abs(dot(go(q, d, -dot(q, d)), y))];
       for (const w of g.walls) if (!w.tube && w.r > corner && w.r < Math.min(hw, hh) + near && Math.abs(i - w.r) < TWO * near && Math.abs(j - w.r) < TWO * near) corner = w.r;
+    }
+    // 이 자리에 곧은 데가 없으면 모는 굽은 데의 원환이다: 관 반지름의 원이 이 단면에 놓인 중심에서
+    for (const g of corner ? [] : rounds) {
+      if (Math.abs(dot(g.a, d)) > SAME) continue;
+      for (const w of g.walls) {
+        const q = w.tube > corner && w.tube < Math.min(hw, hh) + near ? go(sub(g.o, c), g.a, w.at) : null;
+        if (!q || Math.abs(dot(q, d)) > TWO * near) continue;
+        for (const side of [w.r, 0 - w.r]) {
+          const p = go(q, cross(g.a, d), side);
+          if (Math.abs(hw - Math.abs(dot(p, x)) - w.tube) < TWO * near && Math.abs(hh - Math.abs(dot(p, y)) - w.tube) < TWO * near) corner = w.tube;
+        }
+      }
     }
     const shape = box(hw, hh, corner);
     if (flat.some(([i, j]) => Math.abs(shape.off(i, j)) > TWO * near + 0.04 * corner)) return null;

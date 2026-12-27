@@ -144,8 +144,10 @@ const DYNAMIC: Record<string, string[]> = {
   // 600차: 그 그림과 표(PDF · 엑셀 · CSV)는 저장을 누를 때
   'src/app/stackview.ts': ['./stackpaper'],
   'src/app/tangent.ts': ['../facesurf'],
+  // 611차: 용접 토치의 PDF · CSV
+  'src/app/torchview.ts': ['./torchpaper'],
   // 603차: 용접 표의 PDF · 엑셀 · CSV
-  'src/app/weldview.ts': ['./weldwas', './weldpaper'],
+  'src/app/weldview.ts': ['./weldwas', './weldpaper', './torchview'],
   // 609차: 조일 공구의 CSV
   'src/app/wrenchview.ts': ['./fastpaper'],
   // STEP STL 변환 쪽: 변환기(해석 워커 손님·STL·OBJ 쓰기)는 첫 파일을 넣을 때 받는다(page.ts lazyWork)
@@ -196,6 +198,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/steporder.ts': ['../worker/check.worker.ts'],
   // 589차: 고른 부품의 STEP 저장 — 받지 못하면 대화 상자에 까닭(단추를 다시 누르면 처음부터)
   'src/app/stepsave.ts': ['../worker/compare.worker.ts'],
+  // 611차: 용접 토치 — 받지 못하면 그 칸에 까닭
+  'src/app/torchview.ts': ['../worker/torch.worker.ts'],
   // 582차: 조립한 방향으로 떼는 셈 — 받지 못하면 알림과 「다시 시도」
   'src/app/unmakerun.ts': ['../worker/check.worker.ts'],
   // 604차: 앞 판의 이음 찾기 — 받지 못하면 그 칸에 까닭
@@ -262,6 +266,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/fastview.ts', "'체결 부품 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/fastview.ts', "const again = host.fail?.('조일 공구 기능을 받지 못했습니다.', reach);"],
   ['src/app/wrenchview.ts', "const again = host.fail?.('체결 부품 표 저장 기능을 받지 못했습니다.', () => this.save());"],
+  ['src/app/weldview.ts', "const retry = host.fail?.('용접 토치 기능을 받지 못했습니다.', reach);"],
+  ['src/app/torchview.ts', "const again = host.fail?.('용접 토치 저장 기능을 받지 못했습니다.', () => this.save(what));"],
+  ['src/app/torchview.ts', "'용접 토치 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/wrenchview.ts', "'조일 공구 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/findgroup.ts', "finish({ error: 'message' in ev ? (ev.message ? failReason(ev.message) : gone) : kind.missing });"],
   ['src/app/drawset.ts', "e instanceof Event ? ['부품 도면 기능을 받지 못했습니다.']"],

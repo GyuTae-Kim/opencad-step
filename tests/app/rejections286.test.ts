@@ -299,8 +299,11 @@ const SITES: Record<string, Site[]> = {
     ["void import('./weldpaper')", 1, 'P17'],
     // 604차: 앞 판과 견주는 칸의 조각도
     ["void import('./weldwas').catch(retry).then((m) => {", 1, 'P17'],
-    ['.catch(retry)', 1, 'P17'],
+    // 611차: 용접 토치의 조각도(1 → 2)
+    ["void import('./torchview')", 1, 'P17'],
+    ['.catch(retry)', 2, 'P17'],
     ['.then(async (m) => {', 1, 'P17'],
+    ['.then((m) => {', 1, 'P17'],
   ],
   'src/app/bendview.ts': [
     ["void import('./bendpaper')", 1, 'P17'],
@@ -310,6 +313,13 @@ const SITES: Record<string, Site[]> = {
   ],
   'src/app/fitsview.ts': [
     ["void import('./fitspaper')", 1, 'P17'],
+    ['.catch(again)', 1, 'P17'],
+    ['.then((m) => {', 1, 'P17'],
+    ['void host.saveDxf?.(what', 1, 'P17'],
+  ],
+  // 611차: 용접 토치의 PDF · CSV(받지 못하면 알림과 다시 시도)
+  'src/app/torchview.ts': [
+    ["void import('./torchpaper')", 1, 'P17'],
     ['.catch(again)', 1, 'P17'],
     ['.then((m) => {', 1, 'P17'],
     ['void host.saveDxf?.(what', 1, 'P17'],

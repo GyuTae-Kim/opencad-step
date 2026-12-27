@@ -37,6 +37,7 @@ describe('610차 들어 올릴 때의 묶음', () => {
   const said = (): string => text(view().querySelector('.move-say[role=status]'));
 
   beforeAll(async () => {
+    localStorage.clear();
     await installWorkers();
     const k = new Kit().add('Base', plate([400, 200, 40], ...[[-180, -80], [180, -80], [180, 80], [-180, 80]].map(([x, y]): [number, number, ReturnType<typeof pts>] => [x!, y!, pts([5.1, 40], [5.1, 15], [0, 12])]))).add('Motor', rod(50, 100), [100, 0, 40]);
     d = { ...k.load(), name: 'asm.step', density: null, props: { state: 'done', pending: new Set() }, explode: 0, faceSel: [] } as unknown as StepDoc;
@@ -127,5 +128,18 @@ describe('610차 들어 올릴 때의 묶음', () => {
     expect([text(view().querySelector('.move-say')).startsWith('드는 부품 1개'), listed('걸 자리').length]).toEqual([true, 2]);
     button('닫기').click();
     expect([d.lift, panel.querySelector('.lift'), meshes.size, text(document.activeElement)]).toEqual([undefined, null, 0, '들어 올릴 때']);
+    // 611차: 넣은 걸이와 줄의 값은 남아 다시 열 때 쓰고, 지난번의 것이라고 말한다. 처음 값으로 되돌리면 지운다
+    const kept = (): unknown => JSON.parse(localStorage.getItem('opencad-step.lift') ?? 'null');
+    expect(kept()).toEqual({ way: 'level', sling: 10, shake: 1.25 });
+    hidden.clear();
+    button('들어 올릴 때').click();
+    await vi.waitFor(() => expect(view()).toBeTruthy());
+    const past = (): string => text(view().querySelector('.lift-past:not([hidden])'));
+    expect([field('줄 하나가 버티는 값').value, view().querySelector<HTMLSelectElement>('select[aria-label="매다는 법"]')!.value, past()]).toEqual(['10', 'level', '지난번에 넣은 값입니다. 이번에 쓸 걸이와 줄의 것인지 보십시오: 줄 하나가 버티는 값 · 흔들림을 보아 힘에 곱할 수']);
+    type('줄 하나가 버티는 값', '12');
+    expect([past().endsWith('보십시오: 흔들림을 보아 힘에 곱할 수'), kept()]).toEqual([true, { way: 'level', sling: 12, shake: 1.25 }]);
+    button('걸이와 줄을 처음 값으로').click();
+    expect([kept(), field('줄 하나가 버티는 값').value, field('줄의 길이').value !== '', past()]).toEqual([{}, '', true, '']);
+    button('닫기').click();
   });
 });

@@ -356,6 +356,8 @@ const SENSE: Sense[] = [
   { id: 'Z22', key: '오른쪽 위 모서리', at: [['src/app/drillask.ts', '오른쪽 위 모서리']], mark: 'out', basis: 'shape', why: '위와 같음' },
   { id: 'Z23', key: '위에 살이 있어 공구가 내려가지 못함', at: [['src/app/drillask.ts', '위에 살이 있어 공구가 내려가지 못함']], mark: 'out', basis: 'shape', why: '부품에서 그 구멍의 위 — 화면 칸을 가리키지 않음' },
   { id: 'Z24', key: '이 프로그램에 없는 위의 구멍을 먼저 뚫어 두어야 함: {0}', at: [['src/app/drillask.ts', '이 프로그램에 없는 위의 구멍을 먼저']], mark: 'out', basis: 'shape', why: '부품에서 그 구멍의 위에 있는 구멍 — 번호를 함께 적음' },
+  // 611차: 용접 토치 — 종이 그림의 세 색(같은 답을 밑의 표가 글로 적는다)
+  { id: 'Z30', key: '그림의 번호는 용접 표의 이음 번호입니다. 초록은 댈 수 있는 데, 노랑은 넣는 길을 모르는 데, 빨강은 댈 수 없는 데입니다.', at: [['src/app/torchpaper.ts', '그림의 번호는 용접 표의 이음 번호입니다.']], mark: 'out', basis: 'shape', why: '종이에 저장한 그림의 범례 — 화면 칸을 가리키지 않고, 이음마다의 답은 같은 종이의 표에 글로 있음' },
   // 592차: 가공 견적 — 소재의 꼴
   ...['둥근 봉', '두께는 한결같지만 너비의 ¼보다 두꺼워 판으로 보지 않고 네모 소재로 쟀습니다.', '자유 곡면이 많아(주물이나 성형품일 수 있음) 네모 소재로 쟀습니다.', '판이나 봉, 같은 모양이 끝까지 이어지는 소재 가운데 어느 것에도 맞지 않아 네모 소재로 쟀습니다.'].map(
     (key, i): Sense => ({ id: `Q${i + 1}`, key, at: [['src/app/quote.ts', key]], mark: 'out', basis: 'shape', why: '부품을 깎을 소재의 꼴 — 화면 칸을 가리키지 않음' }),
@@ -422,13 +424,13 @@ describe('감각 특성 — 자리·모양·색·소리 낱말이 든 안내 원
   });
 
   // 501차: toolbar.ts 화면 이동 메뉴 줄 둘(A19·A20)로 13 → 15
-  it('src 코드 줄의 그물 줄 92 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
+  it('src 코드 줄의 그물 줄 93 = 표의 앱 원문 줄(줄마다 표 원문 하나 이상, 그물에 걸리는 앱 원문마다 줄 하나 이상), 정적 쪽·사이트 정보는 0', () => {
     const hits = srcHits(SRC);
-    expect(hits.length).toBe(92);
+    expect(hits.length).toBe(93);
     const appAt = SENSE.flatMap((r) => r.at.filter(([f]) => f.startsWith('src/')).map(([f, t]): [string, string, string] => [r.id, f, t]));
     for (const [f, l] of hits) expect(appAt.some(([, af, t]) => af === f && l.includes(t)), `${f}: ${l.trim()}`).toBe(true);
     for (const [id, f, t] of appAt) if (SRC_NET.test(t)) expect(hits.some(([hf, l]) => hf === f && l.includes(t)), `${id} ${f}`).toBe(true);
-    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/drillask.ts', 'src/app/drillview.ts', 'src/app/foldask.ts', 'src/app/foldview.ts', 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR]));
+    expect(new Set(hits.map(([f]) => f))).toEqual(new Set([APP, DRAW, 'src/app/drillask.ts', 'src/app/drillview.ts', 'src/app/foldask.ts', 'src/app/foldview.ts', 'src/app/flatjob.ts', 'src/app/nestask.ts', 'src/app/nestpaper.ts', 'src/app/nestview.ts', 'src/app/cutlist.ts', 'src/app/quote.ts', 'src/app/revise.ts', 'src/app/setjob.ts', 'src/app/fastwords.ts', 'src/app/fastview.ts', 'src/app/fastpaper.ts', 'src/app/comparepaper.ts', 'src/app/compareview.ts', 'src/app/infoview.ts', 'src/app/holesheet.ts', 'src/app/holetable.ts', 'src/app/holesview.ts', PDFDLG, 'src/app/projectrun.ts', 'src/app/sectionview.ts', KEYSNAP, MEASURE, PANEL, PROPS, RESIZE, TOOLBAR, 'src/app/torchpaper.ts']));
     for (const f of ['index.html', 'site/metadata.json']) expect(KEY_NET.test(read(f).replace(/<!--[\s\S]*?-->/g, '')), f).toBe(false);
   });
 

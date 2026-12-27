@@ -15,6 +15,7 @@ import { scaleOf } from './holetable';
 import { bestSets, type Hang, hang, levelLengths, type LiftFault, type Pair, PLAY, type Rig, sub, add, dot, touch, unit, type V3 } from './lift';
 import { spotAt, wayAt, wayText } from './milltable';
 import { physProps } from './physics';
+import { safeLocalStorage } from './theme';
 
 type Mesh = StepDoc['scene']['meshes'][number];
 export const mmOf = (d: Pick<StepDoc, 'scene'>): number => sceneMm(d.scene.units) || 1;
@@ -237,6 +238,30 @@ export const startUse = (box: Load['box']): Use => {
   };
   return { up: UPS[0]!, way: 'one', long: nice(wide), high: nice(wide), rise: 0, thick: 10, shake: 1, eye: null, sling: null, tilt: null };
 };
+/** 넣는 칸의 이름 */
+export const USE_NAME: Record<(typeof KEEPS)[number], string> = { long: '줄의 길이', high: '훅까지의 높이', rise: '걸이의 눈이 면에서 나온 높이', thick: '줄의 굵기', eye: '걸이 하나가 버티는 값', sling: '줄 하나가 버티는 값', tilt: '기울기의 한도', shake: '흔들림을 보아 힘에 곱할 수' };
+export const BEAM_HIGH = '들보까지의 높이';
+const KEY = 'opencad-step.lift';
+/** 이 브라우저에 남기는 것: 걸이와 줄의 값과 매다는 법. 위쪽은 파일마다 다르고 줄마다의 길이는 걸 자리의 것이라 남기지 않는다 */
+export type LiftKeep = Partial<Omit<Use, 'up'>>;
+export const KEEPS = ['long', 'high', 'rise', 'thick', 'eye', 'sling', 'tilt', 'shake'] as const;
+/** 넣은 것만. 없거나 깨졌으면 비어 있다 */
+export function keptLift(): LiftKeep {
+  try {
+    const x = JSON.parse(safeLocalStorage()?.getItem(KEY) ?? 'null') as Record<string, unknown> | null;
+    const ok = (k: (typeof KEEPS)[number], v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && (k === 'shake' ? v >= 1 : k === 'rise' || k === 'thick' ? v >= 0 : v > 0);
+    return { ...Object.fromEntries(KEEPS.filter((k) => ok(k, x?.[k])).map((k) => [k, x![k]])), ...(['one', 'each', 'level', 'beam'].includes(x?.way as string) ? { way: x!.way as Way } : {}) };
+  } catch {
+    return {};
+  }
+}
+export function keepLift(x: LiftKeep): void {
+  try {
+    safeLocalStorage()?.setItem(KEY, JSON.stringify(x));
+  } catch {
+    // 저장소가 막혔거나 가득 차도 지금 창에서는 그대로 쓴다
+  }
+}
 export const rigOf = (u: Use, points: readonly V3[], g: V3, each: readonly number[] = []): Rig =>
   u.way === 'level' ? { hang: 'hook', long: levelLengths(points, 'hook', g, u.up, u.high) } : u.way === 'beam' ? { hang: 'beam', long: points.map(() => u.high) } : { hang: 'hook', long: points.map((_, i) => (u.way === 'each' ? (each[i] ?? u.long) : u.long)) };
 

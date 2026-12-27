@@ -551,10 +551,21 @@ const ROWS: Row[] = [
     what: '들어 올릴 때(610차) — 기다리는 중과 매달린 자세는 상태 줄(role=status — 연 뒤 · 값을 바꾼 뒤), 더한 걸 자리의 수는 say로, 받지 않은 수와 더하지 못한 자리는 role=alert',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/liftview.ts children']: 6, ['src/app/liftview.ts role']: 5, ['src/app/liftview.ts say']: 1, ['src/app/liftview.ts text']: 1 },
+    sites: { ['src/app/liftview.ts children']: 7, ['src/app/liftview.ts role']: 5, ['src/app/liftview.ts say']: 1, ['src/app/liftview.ts text']: 1 },
     proof: [
       ['src/app/liftview.ts', /role: 'status' \}, h\('b', \{\}, tiltText\(x\.hang, f\)\)\)/],
       ['src/app/liftview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
+    id: 'N47',
+    what: '용접 토치(611차) — 대어 보는 중과 답의 수는 상태 줄(role=status — 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수는 role=alert',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/torchview.ts children']: 7, ['src/app/torchview.ts role']: 2, ['src/app/torchview.ts text']: 1 },
+    proof: [
+      ['src/app/torchview.ts', /private readonly told = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/torchview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
     ],
   },
   {

@@ -1438,6 +1438,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'drillread.ts': 2,
       'drillview.ts': 19,
       // 610차: 들어 올릴 때 — CSV의 좌표와 힘(기계가 읽는 수), 값 칸의 수
+      // 611차: 용접 토치 — CSV의 길이와 자리(기계가 읽는 수), 값 칸의 수
+      'torchpaper.ts': 1,
+      'torchview.ts': 1,
       'liftpaper.ts': 2,
       'liftview.ts': 1,
       // 609차: 놓는 차례 표의 원점(기계가 읽는 CSV)
