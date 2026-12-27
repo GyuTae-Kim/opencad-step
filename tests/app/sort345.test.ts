@@ -149,7 +149,13 @@ const SORT_LINES: Record<string, number> = {
   'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,
-  'src/app/tubes.ts': 8,
+  // 611차: 짧은 각관의 굽은 벽은 넓은 것부터(보이지 않음 — 8 → 9)
+  'src/app/tubes.ts': 9,
+  // 611차: 용접 토치 — 대어 볼 각과 씨 · 나갈 쪽 · 막는 부품의 번호(보이지 않음), 종이와 CSV의 줄은 용접 표의 차례, 누르면 먼저 보일 구간은 안 되는 긴 것부터
+  'src/app/torch.ts': 6,
+  'src/app/torchask.ts': 3,
+  'src/app/torchpaper.ts': 1,
+  'src/app/torchview.ts': 1,
   'src/app/fittable.ts': 1,
   // 596차: 두께의 줄은 얇은 것(두꺼운 것)부터, 구배의 줄은 걸린 넓이 · 면의 넓이가 큰 것부터(모두 수). 안에서는 칸을 두께 차례로, 닿은 면 번호, 바라볼 쪽을 위에 가까운 차례로
   'src/app/moldview.ts': 2,

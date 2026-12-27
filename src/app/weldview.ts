@@ -13,10 +13,11 @@ import { meshById, spread, type StepDoc } from './doc';
 import { h } from './dom';
 import { findGroup, hintLine, type Host, limitField, placeRow } from './findgroup';
 import { sideNodes, sideText } from './fitsview';
-import { sidesOf } from './fittable';
+import { type FitSide, sidesOf } from './fittable';
 import { fmtCount } from './format';
 import type { Hi } from './hipaint';
 import { growList } from './panelview';
+import type { TorchPane } from './torchview';
 import { cameraLooking } from './viewhelp';
 import type { WeldJoint, WeldResult } from './weld';
 import { keepWelds, keptWelds } from './weldkeep';
@@ -34,6 +35,8 @@ export interface WeldTable {
   fasteners: number;
   /** 앞에 정한 것을 이은 줄의 수와, 짝을 찾지 못한 것의 수. 이은 것이 없으면 null */
   carried: { joined: number; lost: number; rates: WeldRates } | null;
+  /** 그물마다 부품표의 번호와 이름(611차 — 토치를 막는 부품을 말할 때) */
+  who: ReadonlyMap<string, FitSide>;
 }
 export interface WeldMore {
   rates: WeldRates;
@@ -46,6 +49,9 @@ export interface WeldMore {
   was: WeldWas | null;
   only: boolean;
   asked?: boolean;
+  /** 용접 토치의 칸(611차 — torchview.ts)과, 그것을 끼울 데 */
+  torch: TorchPane | null;
+  place: HTMLElement;
 }
 /** 앞 판과 견준 것(604차 — weldwas.ts): 줄마다 자리들의 짝이던 앞 판의 줄(없던 이음은 null)과 그 수. gone은 앞 판에만 있는 이음, k는 앞 판의 길이를 지금 문서의 단위로 */
 export interface WeldWas {
@@ -64,6 +70,8 @@ export interface WeldMarks {
 
 /** 1 mm가 장면 단위로 얼마인지(단위를 모르면 1) */
 export const unitOf = (d: Pick<StepDoc, 'scene'>): number => 1 / (sceneMm(d.scene.units) || 1);
+/** 표를 찾을 때 보이던 그물: 토치를 막는 것으로 본다(볼트와 면의 표가 없는 것까지) */
+const around = new WeakMap<StepDoc, string[]>();
 /** 닿은 것으로 볼 틈(mm). 문서를 바꿔도 이 창에서 기억한다 */
 let gap = 0.1;
 export const gapNow = (): number => gap;
@@ -237,18 +245,26 @@ export const weldView = findGroup<WeldTable, WeldMore, WeldResult>({
   waiting: '부피를 구하는 중입니다 — 끝나면 용접 표를 보입니다.',
   worker: 'opencad-step-welds',
   answer: 'welds',
-  ask: (d, visible) => weldAsk(d, visible, gap),
+  ask: (d, visible) => {
+    around.set(d, d.scene.meshes.flatMap((m) => (visible(m.id) ? [m.id] : [])));
+    return weldAsk(d, visible, gap);
+  },
   table: (d, result, { ids, skipped }, parts) => {
     const mm = unitOf(d);
-    const rows = weldRows(result, ids, sidesOf(parts), (id) => meshById(d.scene, id)?.name ?? id, mm, { where: 'one', leg: null, bead: null, pitch: null });
+    const who = sidesOf(parts);
+    const rows = weldRows(result, ids, who, (id) => meshById(d.scene, id)?.name ?? id, mm, { where: 'one', leg: null, bead: null, pitch: null });
     const had = mine.get(d) ?? keptWelds(d.name, new Set(rows.map((x) => keptWeld(x, mm)).map((k) => `${k.a} ${k.b}`)));
     const carried = had?.rows.length ? carryWelds(rows, had.rows, mm) : null;
-    return { rows, ids, shown: ids.length + skipped, unread: skipped + result.unread, bare: result.bare.map(([a, b]) => [ids[a]!, ids[b]!]), graze: result.graze, fasteners: result.fasteners, carried: carried?.joined ? { ...carried, rates: had!.rates } : null };
+    return { rows, ids, shown: ids.length + skipped, unread: skipped + result.unread, bare: result.bare.map(([a, b]) => [ids[a]!, ids[b]!]), graze: result.graze, fasteners: result.fasteners, who, carried: carried?.joined ? { ...carried, rates: had!.rates } : null };
   },
-  more: (was) => ({ rates: was?.rates ?? { metre: null, speed: null }, base: was?.base ?? { where: 'one', leg: null, bead: null, pitch: null }, open: null, tags: was?.tags ?? true, at: new Map(), was: null, only: false }),
+  more: (was) => ({ rates: was?.rates ?? { metre: null, speed: null }, base: was?.base ?? { where: 'one', leg: null, bead: null, pitch: null }, open: null, tags: was?.tags ?? true, at: new Map(), was: null, only: false, torch: null, place: h('div') }),
   reset: (d) => Object.values(shown).forEach((m) => m.delete(d)),
   gone: (d, host) => {
     quit?.();
+    if (d.torch) {
+      (d.torch as unknown as Pick<TorchPane, 'drop'>).drop();
+      d.torch = undefined;
+    }
     if (!d.weld) return;
     (d.weld as Marks).drop();
     d.weld = undefined;
@@ -292,6 +308,8 @@ export const weldView = findGroup<WeldTable, WeldMore, WeldResult>({
       tools.push(['앞 판과 견주기…', past]);
     }
     kids.push(...nodes);
+    more.place = h('div', {}, more.torch?.follow(host).el);
+    kids.push(more.place);
     if (t.bare.length) kids.push(hintLine(`서로 파고들어 이음을 세지 못한 부품 ${fmtCount(t.bare.length)}쌍: 간섭 검사로 보십시오.`));
     if (t.graze) kids.push(hintLine(`선이나 점으로만 스치는 부품 ${fmtCount(t.graze)}쌍은 넣지 않았습니다.`));
     if (t.fasteners) kids.push(hintLine(`볼트 · 너트 · 와셔 ${fmtCount(t.fasteners)}개는 보지 않았습니다.`));
@@ -306,6 +324,25 @@ export const weldView = findGroup<WeldTable, WeldMore, WeldResult>({
             if (m && open()) await host.saveDxf?.(await m.weldFile(what, d, t, more, f, host.viewer));
           });
       };
+      const reach = (): void => {
+        const see = (): void => {
+          const box = more.place.closest('.panel-body');
+          if (box) box.scrollTop += more.place.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        };
+        if (more.torch) return see();
+        const retry = host.fail?.('용접 토치 기능을 받지 못했습니다.', reach);
+        void import('./torchview')
+          .catch(retry)
+          .then((m) => {
+            if (!m || !open() || more.torch) return;
+            const pane = new m.TorchPane(d, host, t, around.get(d) ?? t.ids, sceneMm(d.scene.units) || 1);
+            more.torch = pane;
+            d.torch = pane;
+            more.place.append(pane.el);
+            see();
+          });
+      };
+      tools.unshift(['토치가 들어가는지 보기', reach]);
       tools.push(['용접 표 PDF로 저장', save('pdf')], ['용접 표 엑셀로 저장', save('xlsx')], ['용접 표 CSV로 저장', save('csv')]);
     }
     return { kids, tools };
@@ -333,6 +370,7 @@ function body(d: StepDoc, host: Host, st: WeldMore, t: WeldTable, again: () => v
     mine.set(d, kept);
     keepWelds({ file: d.name, ...kept });
     sum();
+    st.torch?.picked();
     host.drawMarks();
   };
   const sum = (): void => {

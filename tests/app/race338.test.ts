@@ -90,7 +90,8 @@ const WAITS: Record<string, number> = {
   'src/app/bendwas.ts': 4,
   'src/app/panelview.ts': 1,
   // 604차: 앞 판과 견주는 조각을 받은 뒤에도 같은 물음(1 → 2). 앞 판의 이음 찾기(W20)와 깎기 표의 저장(W14)도 같은 꼴
-  'src/app/weldview.ts': 2,
+  // 611차: 용접 토치의 조각을 받는 자리도(2 → 3 — 그 표가 아직 열려 있고 칸이 없을 때만)
+  'src/app/weldview.ts': 3,
   'src/app/weldwas.ts': 4,
   // 605차: 깎기 표의 앞 판 칸을 받은 뒤에도 같은 물음(1 → 2). 앞 판을 재는 워커(W20)와 3D 프린트 표의 저장(W14)도 같은 꼴
   'src/app/millview.ts': 2,
@@ -99,6 +100,8 @@ const WAITS: Record<string, number> = {
   'src/app/fitsview.ts': 1,
   'src/app/fastview.ts': 2,
   'src/app/wrenchview.ts': 1,
+  // 611차: 용접 토치의 저장(그 문서의 같은 칸일 때만)
+  'src/app/torchview.ts': 1,
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)
   'src/app/lifttool.ts': 1,
   'src/app/liftview.ts': 2,

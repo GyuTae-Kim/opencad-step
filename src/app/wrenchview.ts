@@ -8,7 +8,7 @@
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
-import type { Mesh3d, Rgba } from 'opencad-viewer3d/types';
+import type { Rgba } from 'opencad-viewer3d/types';
 import { work } from './askwork';
 import { fieldNum } from './display';
 import { meshById, spread, type StepDoc } from './doc';
@@ -17,6 +17,7 @@ import type { FastTable } from './fastview';
 import { goTo, hintLine, type Host, limitField, placeRow } from './findgroup';
 import { itemName } from './fastwords';
 import { fmtCount } from './format';
+import { tint } from './hitmesh';
 import { growList } from './panelview';
 import { warningNodes } from './warnparts';
 import { type DriverSize, frameAt, type OutSize, type Say, type Tools } from './wrench';
@@ -28,7 +29,6 @@ const span = (s: string): HTMLElement => h('span', {}, s);
 const [TOOL_ID, FAN_ID, HIT_ID] = ['wrench-tool', 'wrench-fan', 'wrench-hit'];
 const STEEL: Rgba = [0.35, 0.45, 0.62, 1];
 const FAN: Rgba = [0.13, 0.6, 0.33, 1];
-const HIT: Rgba = [0.86, 0.2, 0.18, 1];
 
 /** 3D에 겹친 공구 하나 */
 interface Shown {
@@ -357,24 +357,6 @@ export class WrenchPane implements WrenchMarks {
   }
 }
 
-/** 붉게 덮는 그물: 삼각형마다 제 법선 쪽으로 살짝 띄운다 */
-function tint(m: Mesh3d, id: string): Mesh3d {
-  const n = m.indices ? m.indices.length : m.positions.length / 3;
-  const P = new Float32Array(n * 3);
-  let size = 0;
-  for (let i = 0; i < m.positions.length; i++) size = Math.max(size, Math.abs(m.positions[i]! - m.positions[i % 3]!));
-  for (let t = 0; t < n; t += 3) {
-    const q = [0, 1, 2].map((c) => {
-      const k = (m.indices ? m.indices[t + c]! : t + c) * 3;
-      return [m.positions[k]!, m.positions[k + 1]!, m.positions[k + 2]!];
-    }) as [V3, V3, V3];
-    const [a, b] = [0, 1, 2].reduce<[V3, V3]>(([x, y], k) => ((x[k] = q[1][k]! - q[0][k]!), (y[k] = q[2][k]! - q[0][k]!), [x, y]), [[0, 0, 0], [0, 0, 0]]);
-    const c: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    const l = Math.hypot(...c) || 1;
-    q.forEach((p, i) => p.forEach((v, k) => (P[(t + i) * 3 + k] = v + (c[k]! / l) * 6e-4 * size)));
-  }
-  return { id, positions: P, color: [...HIT], triangleEdges: false, fit: false, ...(m.matrix ? { matrix: m.matrix } : {}), ...(m.origin ? { origin: m.origin } : {}) };
-}
 /** 공구의 그물(축의 자리가 원점, 장면의 단위): 머리의 원기둥, 연장대, 구간의 처음에 놓은 자루와, 도는 구간의 부채꼴 */
 export function toolMesh(u: V3, s: Say, rod: number, mm: number): Record<'tool' | 'fan', { p: number[]; edges: number[] }> {
   const [X, Y] = frameAt(u);

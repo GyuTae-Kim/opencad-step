@@ -52,6 +52,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/drillview.ts input[checkbox]', 'none', '드릴 프로그램의 센터 · 절삭유 · M29(608차) — 틀린 값이 없다'],
   ['src/app/drillview.ts input[checkbox]', 'none', '드릴 프로그램에 넣을 구멍의 규격(608차) — 틀린 값이 없다'],
   ['src/app/wrenchview.ts input[checkbox]', 'none', '조일 공구(609차): 바로 조일 수 없는 것만 보기(켬·끔). 치수의 칸은 findgroup.ts의 것'],
+  ['src/app/torchview.ts input[checkbox]', 'none', '용접 토치(611차): 끝까지 댈 수 없는 것만 보기 · 3D에 색으로 보이기(켬·끔). 치수와 각의 칸은 findgroup.ts의 것'],
   ['src/app/liftview.ts input[checkbox]', 'none', '들어 올릴 때(610차): 매달린 자세를 3D에 겹쳐 보기(켬·끔). 무게 · 길이 · 한도의 칸은 findgroup.ts의 것'],
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],

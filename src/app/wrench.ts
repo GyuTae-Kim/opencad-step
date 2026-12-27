@@ -302,7 +302,7 @@ function away(p: readonly P2[]): number {
 }
 
 /** 형상 하나: 삼각형마다 볼록한 곡면의 부풀림(형상의 길이), 원기둥 면마다의 축과 반지름 */
-interface Read {
+export interface Read {
   P: ArrayLike<number>;
   I: ArrayLike<number> | undefined;
   n: number;
@@ -313,7 +313,7 @@ interface Read {
   r: number;
 }
 /** 매끈한 곡면에서 이웃한 두 삼각형이 꺾인 만큼 진짜 면은 현의 밖에 있다: 폭 b인 조각이 δ씩 꺾이면 (b/2)·tan(δ/4) */
-function readForm(s: WrenchShape): Read {
+export function readForm(s: WrenchShape): Read {
   const [P, I, f] = [s.positions, s.indices, s.faces];
   const n = Math.floor((I ? I.length : P.length / 3) / 3);
   const pad = new Float32Array(n);

@@ -600,6 +600,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/bendview.ts', "return h('label', { class: 'check' }, box, span(label));"]],
   },
+  // 611차: 용접 토치를 열어야 나와 이 틀에는 그리지 않는다(torchview611이 그린다)
+  {
+    id: 'F82',
+    at: 'torchview.ts check',
+    file: 'src/app/torchview.ts',
+    line: "const box = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](끝까지 댈 수 없는 것만 보기 · 댈 수 있는 구간과 없는 구간을 3D에 색으로 보이기)',
+    seen: '감싼 label.check 안 「끝까지 댈 수 없는 것만 보기」 · 「댈 수 있는 구간과 없는 구간을 3D에 색으로 보이기」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/torchview.ts input[checkbox]',
+    sel: '.torch label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/torchview.ts', "return h('label', { class: 'check' }, box, span(label));"]],
+  },
   // 603차: 용접할 이음을 찾아야 나와 이 틀에는 그리지 않는다(weldview603이 그린다)
   {
     id: 'F56',

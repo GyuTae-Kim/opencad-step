@@ -34,7 +34,11 @@ export interface WeldSide {
   long: number;
   /** 그릴 선분들(at에서 잰 xyz 쌍) */
   segs: Float32Array;
+  /** 토치를 대어 볼 줄들(611차 — torch.ts) */
+  path?: WeldPath[];
 }
+/** 이음의 이어진 줄 하나: 점마다 여섯 수 — 자리(at에서 잰 것)와, 그 자리에서 두 벽 사이를 반으로 가르는 쪽(단위). 굽은 줄은 2.5°마다 */
+export type WeldPath = Float32Array;
 /** 다른 이음의 쪽과 같은 금(604차): 쪽마다 제 줄을 따라 잰 구간. 쪽 −1은 두 끝 */
 export interface WeldShare {
   side: number;
@@ -61,6 +65,7 @@ export interface WeldJoint {
   /** 두 끝까지 한 바퀴 돌린 길이와, 쪽들에 들지 않은 끝의 선분들 */
   round: number;
   ends: Float32Array;
+  endPath?: WeldPath[];
   /** 속이 빈 데라 뺀 안쪽 둘레 */
   inner: number;
   /** 다른 부품이 덮어 뺀 데(쪽과 두 끝 — 604차) */
@@ -569,8 +574,9 @@ interface Piece {
   outs: V3[];
   /** 가장자리를 따라가며 이 벽이 닿은 면과 이루는 각의 가장 좁은 데와 넓은 데(관의 새들은 둘레를 따라 바뀐다) */
   lean: [number, number];
-  /** 두 벽 사이를 반으로 가르는 쪽 */
+  /** 두 벽 사이를 반으로 가르는 쪽: 조각의 가운데와, 모서리의 u마다(back은 모서리로만 닿은 것의 뒤쪽) */
   view: V3;
+  ray(u: number, back?: boolean): V3;
   faces: [number, number];
   gap: number;
   /** 닿은 면이 둥근 것이면 그 축(세계) */
@@ -827,6 +833,11 @@ function tipPieces(A: Placed, B: Placed, e: Edge, from: number, to: number, look
     return {
       e, P: A, from, to, hid: [], what: 'tip', own: 0, long, pts, outs, lean: [walls[0].phi, walls[0].phi], gap: d, view: unit(along([m[0] * Math.cos(turn), m[1] * Math.cos(turn), m[2] * Math.cos(turn)], up, Math.sin(turn))),
       walls, faces: [fa, fb], round: null,
+      ray: (u) => {
+        const at = tipAt(A, B, e, u, 2 * d + 1e-3 * step + step, [h]);
+        const w = at ? unit([at.m[0] * s, at.m[1] * s, at.m[2] * s]) : m;
+        return unit(along([w[0] * Math.cos(turn), w[1] * Math.cos(turn), w[2] * Math.cos(turn)], up, Math.sin(turn)));
+      },
     };
   });
 }
@@ -865,24 +876,40 @@ function pieceOf(A: Placed, B: Placed, e: Edge, own: 0 | 1, from: number, to: nu
   const us = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
   const pts = us.map((u) => A.point(e.at(u)));
   const lean: [number, number] = [Infinity, 0];
-  const outs = us.map((u) => {
-    const side = e.faces.find((x) => x.f === look.fc)!;
+  const side = e.faces.find((x) => x.f === look.fc)!;
+  /** u에서 닿은 면을 따라 밖으로 나가는 쪽 v, 그 면의 바깥 법선 n, 벽이 닿은 면과 이루는 각 t */
+  const seatAt = (u: number): { v: V3; n: V3; t: number } => {
     const local = e.at(u);
     const n = normalAt(A.x, look.fc, local);
     const w = cross(n, e.tan(u));
     const v = A.dir([w[0] * -side.s, w[1] * -side.s, w[2] * -side.s]);
     const wall = A.dir(normalAt(A.x, look.fw, local));
-    const t = Math.atan2(0 - dot(wall, A.dir(n)), dot(wall, v)) + Math.PI / 2;
+    return { v, n: A.dir(n), t: Math.atan2(0 - dot(wall, A.dir(n)), dot(wall, v)) + Math.PI / 2 };
+  };
+  const outs = us.map((u) => {
+    const { v, t } = seatAt(u);
     [lean[0], lean[1]] = [Math.min(lean[0], t), Math.max(lean[1], t)];
     return look.what === 'line' ? m : v;
   });
+  // 관의 새들은 벽의 각이 둘레를 따라 바뀐다: 잰 자리와의 차를 더한다
+  const t0 = look.what === 'line' ? 0 : seatAt(e.foot(A.back(p))).t;
+  const ray = (u: number, back = false): V3 => {
+    if (look.what === 'line') {
+      const w = back ? (Math.PI - a.phi) / 2 : a.phi / 2;
+      const k = (back ? -1 : 1) * Math.cos(w);
+      return unit(along([m[0] * k, m[1] * k, m[2] * k], up, Math.sin(w)));
+    }
+    const { v, n, t } = seatAt(u);
+    const w = (a.phi + t - t0 - b.phi) / 2;
+    return unit(along([v[0] * Math.cos(w), v[1] * Math.cos(w), v[2] * Math.cos(w)], n, 0 - Math.sin(w)));
+  };
   const quad = B.x.quads[look.fb];
   const long = e.line ? (to - from) * L : e.long(from, to) * A.k;
   const turn = (a.phi - b.phi) / 2;
   return {
     e, P: A, from, to, hid: [], what: look.what, own, long, pts, outs, lean, gap: look.d, view: unit(along([m[0] * Math.cos(turn), m[1] * Math.cos(turn), m[2] * Math.cos(turn)], up, Math.sin(turn))),
     walls: own ? [b, a] : [a, b],
-    faces: own ? [look.fb, look.fc] : [look.fc, look.fb],
+    faces: own ? [look.fb, look.fc] : [look.fc, look.fb], ray,
     round: quad?.kind === 'cylinder' && look.what === 'contact' ? { o: B.point(quad.o), a: B.dir(quad.a) } : null,
   };
 }
@@ -1018,6 +1045,26 @@ function bareOf({ from, to, hid }: Piece): [number, number][] {
 }
 const bareLong = (x: Piece): number => (x.hid.length ? bareOf(x).reduce((n, [a, b]) => n + lengthOf(x, a, b), 0) : x.long);
 const barePts = (x: Piece): V3[][] => (x.hid.length ? bareOf(x).map(([a, b]) => pointsOf(x, a, b)) : [x.pts]);
+/** 토치를 대어 볼 줄: 곧은 것은 두 끝, 굽은 것은 2.5° 돌 때마다. at에서 잰다 */
+function pathOf(x: Piece, at: V3, back = false): WeldPath[] {
+  const { e, P } = x;
+  return bareOf(x).map(([a, b]) => {
+    let turn = 0;
+    if (!e.line) {
+      const n = Math.max(8, x.pts.length);
+      const ts = Array.from({ length: n + 1 }, (_, i) => unit(e.tan(a + ((b - a) * i) / n)));
+      for (let i = 1; i <= n; i++) turn += Math.acos(Math.min(1, dot(ts[i - 1]!, ts[i]!)));
+    }
+    const n = e.line ? 1 : Math.min(1440, Math.max(x.pts.length, Math.ceil(turn / (2.5 * DEG))));
+    const out = new Float32Array((n + 1) * 6);
+    for (let i = 0; i <= n; i++) {
+      const u = a + ((b - a) * i) / n;
+      out.set(sub(P.point(e.at(u)), at), i * 6);
+      out.set(x.ray(u, back), i * 6 + 3);
+    }
+    return out;
+  });
+}
 /** x가 y와 같은 금인 구간들(x의 u) */
 function along2(x: Piece, y: Piece, tol: number, least: number): [number, number][] {
   const foot = (p: V3): number => Math.min(x.to, Math.max(x.from, x.e.foot(x.P.back(p))));
@@ -1241,8 +1288,8 @@ function jointsOf(all: Piece[], ids: [number, number], g: number, mm: number, se
     const [ta, tb] = swap ? [thick(1), thick(0)] : [thick(0), thick(1)];
     const joint: WeldJoint = {
         nth: 0, a: ids[swap ? 1 : 0], b: ids[swap ? 0 : 1], kind, angle, ta, tb,
-        sides: sides.map((s) => ({ long: sum(s.l, bareLong), segs: flat(s.l.flatMap(barePts), at) })),
-        round: sum(outer, bareLong) * (line ? 2 : 1), ends: flat([...tail].flatMap(barePts), at), hid: sum(outer, (x) => (x.hid.length ? x.long - bareLong(x) : 0)),
+        sides: sides.map((s, i) => ({ long: sum(s.l, bareLong), segs: flat(s.l.flatMap(barePts), at), path: s.l.flatMap((x) => pathOf(x, at, line && i > 0)) })),
+        round: sum(outer, bareLong) * (line ? 2 : 1), ends: flat([...tail].flatMap(barePts), at), ...(tail.size ? { endPath: [...tail].flatMap((x) => pathOf(x, at)) } : {}), hid: sum(outer, (x) => (x.hid.length ? x.long - bareLong(x) : 0)),
         inner: sum(l.filter(inside), (x) => x.long), flare: sum(main, (x) => (x.what === 'flare' ? x.long : 0)),
         ...(line ? { line: true as const } : {}), gap: l.reduce((m, x) => Math.max(m, x.gap), 0),
         at, out: top.view, faces: swap ? [faces[1], faces[0]] : faces,
