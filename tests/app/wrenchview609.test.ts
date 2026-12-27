@@ -10,7 +10,9 @@ import { fastView } from '../../src/app/fastview';
 import type { FindHost } from '../../src/app/findgroup';
 import type { PanelHost } from '../../src/app/panel';
 import '../../src/app/fastpaper';
+import type { WrenchPane } from '../../src/app/wrenchview';
 import '../../src/app/wrenchview';
+import { keptTools, outSize, startTools } from '../../src/app/wrenchask';
 import { cap, screw, stem } from '../fastcheck';
 import { Kit, plate, through } from '../fitcheck';
 import { isText, readPdf } from '../pdfread';
@@ -72,6 +74,7 @@ describe('609차 조일 공구의 칸', () => {
     await settled();
   });
   afterAll(() => {
+    localStorage.removeItem('opencad-step.wrench');
     panel.remove();
     vi.unstubAllGlobals();
   });
@@ -143,5 +146,31 @@ describe('609차 조일 공구의 칸', () => {
     await vi.waitFor(() => expect(saved).toHaveLength(2));
     const page = readPdf(saved[1]!.text as string).pages[0]!.marks.filter(isText).map((t) => t.text);
     expect(page).toEqual(expect.arrayContaining(['3-1', '3-2', '4', '5', 'M8 × 22 mm', '1/1'].slice(0, 4)));
+  });
+
+  it('610차: 고친 치수는 모두 셈에 들고 이 브라우저에 남아 다음 표에서도 쓴다. 되돌리면 지운다', async () => {
+    const field = (label: string): HTMLInputElement => [...pane.querySelectorAll('.fit-field')].find((q) => text(q).startsWith(label))!.querySelector('input')!;
+    const type = (label: string, v: string): void => {
+      field(label).value = v;
+      field(label).dispatchEvent(new Event('change'));
+    };
+    const used = (): number[] => {
+      const { tools } = (d.wrench as unknown as WrenchPane).table!.ask;
+      return [tools.gap, tools.extend, tools.handle, tools.out[13]!.jaw, tools.turn.spanner];
+    };
+    type('부품과의 여유', '0.8');
+    type('연장대 길이', '75');
+    type('라쳇 자루의 길이', '180');
+    type('스패너 입의 바깥 폭', '29');
+    await settled();
+    expect(used()).toEqual([0.8, 75, 180, 29, 30]);
+    // 새로 여는 표: 고친 것만 남았고, 이 표에 없는 크기는 처음 값이다
+    const { gap, extend, handle, out, rec } = keptTools();
+    expect([gap, extend, handle, Object.keys(out), out[13]!.jaw, out[13]!.long, rec]).toEqual([0.8, 75, 180, ['13'], 29, 38, {}]);
+    localStorage.setItem('opencad-step.wrench', '{"gap":-1,"extend":0,"handle":"x","out":{"13":{"jaw":null}},"turn":3}');
+    expect(keptTools()).toEqual({ ...startTools(), out: { 13: outSize(13) } });
+    button('처음 치수로 되돌리기').click();
+    await settled();
+    expect([used(), localStorage.getItem('opencad-step.wrench'), field('부품과의 여유').value, text(document.activeElement)]).toEqual([[0.5, 0, 250, 30.5, 30], 'null', '0.5', '처음 치수로 되돌리기']);
   });
 });

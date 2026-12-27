@@ -76,6 +76,8 @@ const STORES: Record<string, number[]> = {
   'src/app/stackkeep.ts': [1, 1, 1, 3, 0, 0, 0],
   // 607차: 접는 차례의 공구와 인장 강도(열쇠 하나)
   'src/app/foldask.ts': [1, 1, 0, 2, 0, 0, 0],
+  // 610차: 조일 공구의 고친 치수
+  'src/app/wrenchask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 603차: 용접 표에 정한 것(파일 이름마다 열쇠 하나)
   'src/app/weldkeep.ts': [1, 1, 0, 2, 0, 0, 0],
   [KEYS]: [1, 1, 0, 0, 0, 0, 0],

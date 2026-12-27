@@ -7,6 +7,7 @@ import type { InspectView } from './inspectview';
 import type { BendMarks } from './bendview';
 import type { WeldMarks } from './weldview';
 import type { MillMarks } from './millview';
+import type { LiftMarks } from './liftask';
 import type { WrenchMarks } from './wrenchask';
 import type { PrintMarks } from './printview';
 import type { StackView } from './stackview';
@@ -192,6 +193,8 @@ export interface StepDoc {
   print?: PrintMarks;
   /** 609차: 볼트에 겹친 공구와 도는 구간(체결 부품 표의 묶음 — wrenchview.ts) */
   wrench?: WrenchMarks;
+  /** 610차: 매달린 자세와 줄(제품 탭의 묶음 — liftview.ts) */
+  lift?: LiftMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

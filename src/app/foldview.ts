@@ -270,7 +270,7 @@ function body(host: FoldHost, d: StepDoc, parts: Part[], hold: (stop: (() => voi
       h('div', { class: 'nest-head' }, h('p', { class: 'fold-title num' }, h('b', {}, `${n}. `, span(`${angle} 접기`)), ' — ', ...join(moveText(x, !i, talk, now.part.mirror).map(span))), h('div', { class: 'nest-row' }, act('up', '앞으로', `앞으로: ${n}`, up, !i), act('down', '뒤로', `뒤로: ${n}`, down, i + 1 >= all || i + 1 >= a.steps.length))),
       ...(x.stuck ? [h('p', { class: 'dlg-error' }, ...join(whyText(x.stuck, talk).map(span)))] : []),
       h('p', { class: 'nest-facts num' }, ...join([...gaugeText(x, talk).map((s, k) => (k ? span(s) : h('b', {}, span(s)))), ...factText(x, talk).map(span)])),
-      ...careText(x, talk).map((s) => h('p', { class: 'nest-facts fold-care' }, s)),
+      ...careText(x, talk, now.part.mirror).map((s) => h('p', { class: 'nest-facts fold-care' }, s)),
       h('div', { class: 'fold-pics' }, svg(sidePic(q, a.steps, i), `옆에서 본 모습: ${n}`), svg(solidPic(q, a.steps, i, now.part.mirror), `접은 모양: ${n}`)),
     );
   }

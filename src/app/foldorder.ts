@@ -1,6 +1,6 @@
 /**
  * 판금을 절곡기에서 접는 차례의 셈(607차 — 순수, DOM 없음. 워커 fold.worker.ts): 펼친 판(sheetmetal.ts의 조각과 이음)을 굽힘 하나씩 접어 가며, 그때마다의 모양이 펀치 · 램 · 다이 · 받침 · 이미 접은 데에
- * 닿는지를 접는 동안 내내 본다. 닿지 않는 차례 가운데 뒤집고 돌리는 횟수가 가장 적은 것을 찾고, 없으면 어느 굽힘이 왜 안 되는지 말한다. 길이는 모두 mm이다.
+ * 닿는지를 접는 동안 내내 본다. 닿지 않는 차례 가운데 뒤집고 돌리고 옆으로 미는 횟수가 가장 적은 것을 찾고, 없으면 어느 굽힘이 왜 안 되는지 말한다. 길이는 모두 mm이다.
  *
  * - 자리: 가로 Y는 앞뒤(앞이 +), 세로 Z는 위, X는 굽힘선을 따라간다. 다이의 두 어깨가 Z = 0이고 판은 그 위에 놓인다. 각 φ까지 접으면 두 쪽이 φ ÷ 2씩 올라오고, 판의 바깥쪽이 두 어깨를 지난다(공기 굽힘).
  *   펀치의 끝은 굽힘의 안쪽 바닥에 닿아 있다. 두 어깨를 넘어 떨어진 거리는 판을 따라 잰 것이라, 접을수록 날개의 끝이 어깨 쪽으로 끌려온다
@@ -9,14 +9,16 @@
  * - 판끼리는 X가 겹치는 데서만 만난다. 옆에서 본 그림이 겹치면 X를 1 mm까지 나눠 다시 본다
  * - 같은 조각에 한 줄로 붙은 같은 굽힘은 한 번에 접는다
  * - 차례: 굽힘(묶음)이 ALL개까지는 접힌 것의 모임마다 모두 대어 본다. 그보다 많으면 걸음마다 값이 싼 WIDE개만 남기고, 모두 대어 보지 않았다고 말한다
- * - 셈하지 않는 것: 튕겨 돌아오는 각, 기계의 휨, 판을 넣고 빼는 길, 백게이지의 손가락이 닿는지
+ * - 접을 때마다 판을 펀치 밑에 넣고 빼는 길도 본다(foldexit.ts — 610차). 길이 없으면 그 접기는 안 되는 것이다
+ * - 셈하지 않는 것: 튕겨 돌아오는 각, 기계의 휨, 백게이지의 손가락이 닿는지
  * 하는 일의 양: 모임의 수(많아야 2의 ALL제곱) × 남은 굽힘 × 두 방향 × (판의 조각 × 공구 토막)
  */
 import { cutEars } from '../manyholes';
+import { type Exit, exitOf } from './foldexit';
+import { type Body, gapOf, type Hull, hullOf, least, most, POINT, shade, type V3 } from './foldhull';
 import type { P2, Seg } from './outline';
 import { along, seatAt, seatsOf, type SheetJoin, type SheetPlan } from './sheetflat';
 
-export type V3 = [number, number, number];
 /** 절곡기와 공구(mm · 도) */
 export interface Brake {
   /** V 홈의 폭 ÷ 두께 */
@@ -39,9 +41,9 @@ export interface Brake {
 }
 /**
  * 접지 못하는 까닭: tip 끝 각보다 뾰족하게 접음, round 안쪽 반지름이 V 폭에 견줘 큼, long 기계보다 김, short 두 어깨에 얹히지 않음,
- * punch · ram · die · bed · sheet 접는 동안 판이 거기에 닿음
+ * punch · ram · die · bed · sheet 접는 동안 판이 거기에 닿음, load 이미 접은 날개 때문에 판을 펀치 밑에 넣을 수 없음, trap 접은 판이 펀치를 감싸 빠지지 않음(610차)
  */
-export type Stuck = 'tip' | 'round' | 'long' | 'short' | 'punch' | 'ram' | 'die' | 'bed' | 'sheet';
+export type Stuck = 'tip' | 'round' | 'long' | 'short' | 'punch' | 'ram' | 'die' | 'bed' | 'sheet' | 'load' | 'trap';
 export interface Why {
   why: Stuck;
   /** 닿은 데: 어느 굽힘으로 접은(아직이면 접을) 날개인지. 없으면 −1(가운데 판) */
@@ -76,8 +78,12 @@ export interface Fold {
   /** V 홈의 두 어깨 안에 드는 구멍의 수와, 그 가장 가까운 거리(굽힘선에서) */
   holes: number;
   hole: number;
+  /** 접기 전에 판을 펀치 밑에 넣는 길과, 접은 뒤에 빼는 길. right는 기계 앞에 선 사람의 오른쪽으로 밀어 넣거나 빼는지 */
+  into: Path;
+  off: Path;
   stuck: Why | null;
 }
+export type Path = Pick<Exit, 'way' | 'slide'> & { right: boolean; /** 옆으로 밀기 앞서 판을 공구에서 띄운다 */ loose: boolean };
 export interface FoldAnswer {
   /** 접는 차례. 끝까지 접지 못하면 접을 수 있는 데까지 */
   steps: Fold[];
@@ -165,8 +171,6 @@ interface Frame {
 }
 
 const areaOf = (l: readonly P2[]): number => l.reduce((n, p, i) => n + p[0] * l[(i + 1) % l.length]![1] - p[1] * l[(i + 1) % l.length]![0], 0) / 2;
-const least = (l: readonly number[]): number => l.reduce((m, v) => Math.min(m, v), Infinity);
-const most = (l: readonly number[]): number => l.reduce((m, v) => Math.max(m, v), -Infinity);
 
 /** 이음에서 자식의 가로축이 부모의 좌표에서 놓인 쪽(코사인 · 사인) */
 const twist = ({ u, v }: SheetJoin): P2 => [u[0] * v[0] + u[1] * v[1], v[0] * u[1] - v[1] * u[0]];
@@ -399,21 +403,6 @@ const anglesOf = (s: Sheet, folded: (g: number) => number): number[] => s.bends.
 
 // ───────────────────────── 접는 한 번 ─────────────────────────
 
-/** 접기 전의 판을 굽힘선에 맞춰 본 것: 꼭짓점마다 [X, 굽힘선에서 제 쪽으로 s, 판의 바깥 면에서 높이]를 두 면에 */
-interface Body {
-  part: number;
-  side: 1 | -1;
-  a: V3[];
-  b: V3[];
-  x: P2;
-  /** 판과 나란하다(아직 평평한 데) */
-  level: boolean;
-  /** 법선의 X 쪽 */
-  nx: number;
-}
-/** 옆에서 본 볼록한 그림(s, 높이)의 꼭짓점들 */
-type Hull = Float64Array;
-
 /** 펀치 토막들(끝이 원점, 앞이 +Y) */
 export function punchOf(m: Brake): P2[][] {
   const c = Math.tan((m.tip * DEG) / 2);
@@ -445,22 +434,6 @@ export function dieOf(m: Brake, t: number): P2[][] {
 }
 const ramOf = (m: Brake): P2[] => [[-m.beam / 2, m.high], [m.beam / 2, m.high], [m.beam / 2, FAR], [-m.beam / 2, FAR]];
 const bedOf = (m: Brake): P2[] => [[-m.beam / 2, -m.dieHigh], [m.beam / 2, -m.dieHigh], [m.beam / 2, -FAR], [-m.beam / 2, -FAR]];
-const hullOf = (l: readonly P2[]): Hull => {
-  const p = [...l].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const half = (list: readonly P2[]): P2[] => {
-    const h: P2[] = [];
-    for (const q of list) {
-      for (; h.length > 1; h.pop()) {
-        const [a, b] = [h[h.length - 2]!, h[h.length - 1]!];
-        if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 1e-12) break;
-      }
-      h.push(q);
-    }
-    return h.slice(0, -1);
-  };
-  return Float64Array.from([...half(p), ...half(p.reverse())].flat());
-};
-
 /** 접는 동안의 자리: 굽힘 하나의 치수 */
 class Swing {
   readonly ro: number;
@@ -505,58 +478,6 @@ class Swing {
     return (this.V / 2 + this.ro) / (2 * Math.cos(f / 2) ** 2);
   }
 }
-/** 볼록한 둘의 사이(겹치면 음수 — 가장 얕은 쪽) */
-function gapOf(p: Hull, q: Hull): number {
-  let best = -Infinity;
-  for (const [a, b] of [[p, q], [q, p]] as const) {
-    const n = a.length;
-    // 도는 쪽을 모르니(거울에 비친 쪽이 있다) 제 점으로 바깥을 정한다
-    for (let i = 0; i < n; i += 2) {
-      const j = i + 2 === n ? 0 : i + 2;
-      let [x, y] = [a[j + 1]! - a[i + 1]!, a[i]! - a[j]!];
-      const l = Math.sqrt(x * x + y * y);
-      if (!(l > 1e-9)) continue;
-      const k = j + 2 === n ? 0 : j + 2;
-      if ((a[k]! - a[i]!) * x + (a[k + 1]! - a[i + 1]!) * y > 0) [x, y] = [-x, -y];
-      let m = Infinity;
-      for (let u = 0; u < b.length; u += 2) m = Math.min(m, (b[u]! - a[i]!) * x + (b[u + 1]! - a[i + 1]!) * y);
-      if (m / l > best) best = m / l;
-    }
-  }
-  return best;
-}
-
-const POINT: Hull = Float64Array.of(0, 0);
-
-/** X가 lo ~ hi인 데를 옆에서 본 그림 */
-function shade(q: Body, lo: number, hi: number, t: number): Hull | null {
-  // 기운 판은 두께가 X로도 뻗는다
-  const pad = t * Math.abs(q.nx);
-  const [from, to] = [lo - pad, hi + pad];
-  if (q.x[0] >= hi - 0.02 || q.x[1] <= lo + 0.02) return null;
-  if (q.a.every((p) => p[0] >= from && p[0] <= to)) return hullOf([...q.a, ...q.b].map((p): P2 => [p[1], p[2]]));
-  const out: P2[] = [];
-  const n = q.a.length;
-  const part = (x: number, y: number): void => {
-    // 변 i의 lo ~ hi인 토막의 두 끝
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const [p, r] = [q.a[i]![0], q.a[j]![0]];
-      let [u, v] = [0, 1];
-      if (p === r) {
-        if (p < x || p > y) continue;
-      } else {
-        const [m, w] = [(x - p) / (r - p), (y - p) / (r - p)];
-        [u, v] = [Math.max(0, Math.min(m, w)), Math.min(1, Math.max(m, w))];
-        if (u > v) continue;
-      }
-      for (const k of [u, v]) for (const l of [q.a, q.b]) out.push([l[i]![1] + (l[j]![1] - l[i]![1]) * k, l[i]![2] + (l[j]![2] - l[i]![2]) * k]);
-    }
-  };
-  part(from, to);
-  return out.length > 2 ? hullOf(out) : null;
-}
-
 export interface Trial {
   stuck: Why | null;
   line: P2;
@@ -565,7 +486,10 @@ export interface Trial {
   bare: number;
   /** 뒤에 붙은 쪽과 앞쪽(1 · −1)의 댈 변까지 */
   gauge: [Gauge | null, Gauge | null];
+  into: Exit;
+  off: Exit;
 }
+const UP: Exit = { way: 'up', slide: 0, to: 1, at: [0, 0], part: -1 };
 interface Gauge {
   s: number;
   low: boolean;
@@ -645,7 +569,7 @@ export class Bench {
     const line: P2 = [runs[0]?.[0] ?? 0, most(runs.map((q) => q[1]))];
     const long = runs.reduce((n, q) => n + q[1] - q[0], 0);
     const sw = new Swing(G, t, V);
-    const out: Trial = { stuck: null, line, tool: line, long, bare: 0, gauge: [null, null] };
+    const out: Trial = { stuck: null, line, tool: line, long, bare: 0, gauge: [null, null], into: UP, off: UP };
     const no = (why: Stuck, more: Partial<Why> = {}): Trial => ({ ...out, stuck: { why, ...more } });
     const deg = G.angle / DEG;
     if (deg > 180 - m.tip + 0.01) return no('tip', { has: 180 - deg, need: m.tip });
@@ -730,6 +654,14 @@ export class Bench {
     const sheet = this.selves(sw, list);
     if (sheet) return { ...out, stuck: sheet };
     out.gauge = [1, -1].map((side) => gaugeOf(list.filter((q) => q.side === side), t, V, veeOf(m, t).wide)) as Trial['gauge'];
+    // ── 넣고 빼는 길 ──
+    // 곧은 펀치는 위로 갈수록 넓어, 올라가는 동안 새로 지나는 데가 없다
+    if (m.punch === 'straight' && m.beam >= m.body) return out;
+    const exit = (f: number): Exit => exitOf(list, (h, side) => sw.put(h, side, f, 0, new Float64Array(h.length)), this.punch[front === 1 ? 0 : 1]!, this.ram, out.tool, t, CLEAR);
+    out.into = exit(0);
+    if (out.into.way === 'shut') return { ...out, stuck: { why: 'load', bend: s.own[out.into.part]!, at: 0 } };
+    out.off = exit(G.angle);
+    if (out.off.way === 'shut') return { ...out, stuck: { why: 'trap', bend: s.own[out.off.part]!, at: deg } };
     return out;
   }
   /** 접는 동안 볼록한 하나가 공구와 room보다 가까워지는 첫 각(도). before보다 늦으면 null */
@@ -911,10 +843,14 @@ function stepOf(b: Bench, n: Node): Fold {
   const gauge = t.gauge[n.front === 1 ? 1 : 0]!;
   const near = G.holes.filter((v) => v < new Swing(G, s.t, b.V).reach(Math.min(G.angle, Math.PI * 0.9)));
   const { flip, turn } = handling(s, n.was, n.g, n.front);
+  // 굽힘선의 X가 커지는 쪽이 사람의 오른쪽인지: 앞을 보는 쪽 d와 위 n에서 사람의 오른쪽은 −d × n
+  const part = G.parts[0]!;
+  const right = (Math.sign(s.links[part]!.x1 - s.links[part]!.x0) * n.front * (G.up ? 1 : -1)) as 1 | -1;
+  const path = (x: Exit): Path => ({ way: x.way, slide: x.slide, right: x.to === right, loose: x.at.some((v) => v !== 0) });
   return {
     bends: G.bends, up: G.up, front: n.front, flip, turn, gauge: gauge?.s ?? null, low: !!gauge?.low,
     outer: gauge === null ? null : gauge.s - G.wide / 2 + (G.r + s.t) * Math.tan(G.angle / 2),
-    line: t.line, tool: t.tool, long: t.long, bare: t.bare, holes: near.length, hole: near[0] ?? 0, stuck: t.stuck,
+    line: t.line, tool: t.tool, long: t.long, bare: t.bare, holes: near.length, hole: near[0] ?? 0, into: path(t.into), off: path(t.off), stuck: t.stuck,
   };
 }
 const back = (n: Node | null): Node[] => (n ? [...back(n.was), n] : []);
@@ -922,7 +858,7 @@ const ways = [1, -1] as const;
 /** 앞에 front를 놓을 때 더 드는 값 */
 const priceOf = (b: Bench, was: Node | null, g: number, front: Way, t: Trial): number => {
   const gauge = t.gauge[front === 1 ? 1 : 0]!;
-  return handling(b.sheet, was, g, front).n * HANDLE + (gauge === null ? NO_GAUGE : Math.min(gauge.s, 5e4) / 10) + (t.stuck ? STUCK : 0);
+  return handling(b.sheet, was, g, front).n * HANDLE + (gauge === null ? NO_GAUGE : Math.min(gauge.s, 5e4) / 10) + (t.stuck ? STUCK : 0) + [t.into, t.off].filter((x) => x.way === 'side').length * HANDLE;
 };
 
 /** 차례를 찾는다. 한 걸음(모임 하나를 다 대어 볼 때)마다 한 몫(0 ~ 1)을 낸다 */

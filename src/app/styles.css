@@ -2026,6 +2026,7 @@ table.bend-table td:first-child {
   resize: vertical;
 }
 .insp summary,
+.lift summary,
 .wrench summary {
   padding: 4px 0;
   cursor: pointer;
@@ -2082,7 +2083,8 @@ table.bend-table td:first-child {
 .weld-four,
 .mold .fit-limits,
 .move .fit-limits,
-.insp .fit-limits {
+.insp .fit-limits,
+.lift .fit-limits {
   grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
 }
 .mold-key {
@@ -4781,4 +4783,28 @@ tr.sel td {
 .drill-facts {
   display: grid;
   gap: 2px;
+}
+/* 610차: 들어 올릴 때(liftview.ts) — 부품마다의 무게 칸과 지금 값, 살필 것들 */
+.lift-kind {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+.lift-kind .hint {
+  margin: 0 0 6px;
+}
+.lift-care {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.lift .tree-tools {
+  margin: 6px 0;
+}
+.lift .link-btn {
+  white-space: normal;
+}
+.wrench-reset {
+  margin: 8px 0;
 }

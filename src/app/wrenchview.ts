@@ -19,8 +19,8 @@ import { itemName } from './fastwords';
 import { fmtCount } from './format';
 import { growList } from './panelview';
 import { warningNodes } from './warnparts';
-import { frameAt, type OutSize, type Say, type Tools } from './wrench';
-import { DIM, endWords, KEY_DIM, sayText, startTools, swing, talkOf, TOOL, WRENCH_LIMITS, wrenchAsk, type WrenchMarks, type WrenchRequest, type WrenchResponse, type WrenchRow, wrenchRows, type WrenchTable } from './wrenchask';
+import { type DriverSize, frameAt, type OutSize, type Say, type Tools } from './wrench';
+import { DIM, endWords, keepTools, keptTools, KEY_DIM, sayText, startTools, swing, talkOf, TOOL, WRENCH_LIMITS, wrenchAsk, type WrenchMarks, type WrenchRequest, type WrenchResponse, type WrenchRow, wrenchRows, type WrenchTable } from './wrenchask';
 
 type V3 = [number, number, number];
 const SHOWN = new WeakMap<StepDoc, number>();
@@ -42,7 +42,7 @@ interface Shown {
 export class WrenchPane implements WrenchMarks {
   readonly el = h('div', { class: 'wrench' });
   table: WrenchTable | null = null;
-  private tools: Tools = startTools();
+  private tools: Tools = keptTools();
   private stop: (() => void) | null = null;
   private error = '';
   private only = false;
@@ -78,7 +78,8 @@ export class WrenchPane implements WrenchMarks {
     this.stop?.();
     const { d, t, seen, mm } = this;
     const { ask, ids } = wrenchAsk(d, t, seen, mm, this.tools);
-    this.tools = ask.tools;
+    // 치수 칸들이 쥔 물건을 그대로 둔다: 갈아 끼우면 두 번째로 고친 여유나 연장대가 셈에 들지 않는다(610차)
+    Object.assign(this.tools, ask.tools);
     if (!this.fields.firstChild) this.fill();
     this.error = '';
     this.el.classList.add('wrench-old');
@@ -134,6 +135,7 @@ export class WrenchPane implements WrenchMarks {
     const by = f.factor / mm;
     const set = (change: () => void): string | null => {
       change();
+      keepTools(x);
       this.run();
       return null;
     };
@@ -157,6 +159,10 @@ export class WrenchPane implements WrenchMarks {
       const name = `맞변 ${f.len(Number(s) / mm)}의 육각 렌치`;
       parts.push(...group(name, (['long', 'short'] as const).map((k) => field(KEY_DIM[k], () => x.in[s]![k], (v) => (x.in[s]![k] = v)))));
     }
+    for (const s of sizes(x.rec)) {
+      const name = `너비 ${f.len(Number(s) / mm)} 홈의 드라이버`;
+      parts.push(...group(name, (['blade', 'reach', 'grip', 'hand'] as const).map((k) => field(DIM[k], () => x.rec[s]![k], (v) => ((x.rec[s] as DriverSize)[k] = v)))));
+    }
     const all = '모든 공구';
     const outer = sizes(x.out).length > 0;
     parts.push(
@@ -174,8 +180,18 @@ export class WrenchPane implements WrenchMarks {
     this.notes.replaceChildren(
       ...(outer ? [hintLine('소켓과 스패너의 치수는 앱이 정한 값입니다. 가진 공구를 재어 고치십시오. 소켓은 라쳇에 끼워 쓰고, 스패너는 뒤집어 가며 30°씩 돌리는 것으로 봅니다.')] : []),
       ...(sizes(x.in).length ? [hintLine('육각 렌치의 길이는 ISO 2936의 표준형입니다. 여섯 모라 60°마다 다시 끼웁니다.')] : []),
+      ...(sizes(x.rec).length ? [hintLine('육각이 아닌 홈(십자 · 별 · 일자)은 곧은 드라이버로 봅니다. 날대와 손잡이가 들어가는지만 보고, 날이 홈에 맞는지는 모릅니다. 치수는 앱이 정한 값이니 가진 것을 재어 고치십시오.')] : []),
     );
-    this.fields.replaceChildren(...parts);
+    const reset = h('button', { type: 'button', class: 'btn small' }, '처음 치수로 되돌리기');
+    reset.addEventListener('click', () => {
+      keepTools(null);
+      this.tools = startTools();
+      this.wrong.hidden = true;
+      this.fields.replaceChildren();
+      this.run();
+      this.fields.querySelector<HTMLElement>('.wrench-reset button')?.focus({ preventScroll: true });
+    });
+    this.fields.replaceChildren(...parts, h('div', { class: 'wrench-reset' }, reset, ' ', h('span', { class: 'hint' }, '고친 치수는 이 브라우저에 남아 다음에도 씁니다.')));
   }
 
   // ───────────── 줄 ─────────────
@@ -286,8 +302,10 @@ export class WrenchPane implements WrenchMarks {
     [j.bolt.seat, ...j.parts, ...j.washers.flat(), ...j.into.map((q) => q.seat), ...hits].forEach(whole);
     const u = e?.u ?? (j.bolt.found!.a.map((c) => 0 - c) as V3);
     const o = (e?.o ?? j.bolt.found!.o.map((c) => c * mm)).map((c) => c / mm);
+    // 드라이버는 위로 길다: 손잡이의 끝까지 가운데에
+    const tall = best?.say.tool === 'driver' ? best.say.bar.hi / mm : 0;
     const long = Math.max(best?.say.bar.long ?? 0, best?.say.head.hi ?? 0, 3 * j.bolt.d * mm) / mm;
-    goTo(d, this.host, faces, x.label, { at: o.map((c, k) => c + u[k]! * 0.15 * long), dir: u, half: 0.75 * long });
+    goTo(d, this.host, faces, x.label, tall ? { at: o.map((c, k) => c + u[k]! * 0.5 * tall), dir: u, half: 0.6 * tall } : { at: o.map((c, k) => c + u[k]! * 0.15 * long), dir: u, half: 0.75 * long });
     this.host.drawMarks();
   }
   get tagged(): boolean {
@@ -379,6 +397,11 @@ export function toolMesh(u: V3, s: Say, rod: number, mm: number): Record<'tool' 
   const drum = (r: number, lo: number, hi: number): void => column(Array.from({ length: 32 }, (_, i) => round(r, (Math.PI * i) / 16)), lo, hi, false);
   const { head, bar } = s;
   drum(head.r, head.lo, head.hi);
+  // 드라이버는 도는 자루가 없다: 날대 위의 손잡이만
+  if (s.tool === 'driver') {
+    drum(bar.long, bar.lo, bar.hi);
+    return out;
+  }
   if (bar.lo > head.hi + 1e-6) drum(rod, head.hi, bar.lo);
   const [c, q, w] = [Math.cos(s.from), Math.sin(s.from), bar.wide / 2];
   column(([[0, -w], [bar.long, -w], [bar.long, w], [0, w]] as const).map(([x, y]) => [x * c - y * q, x * q + y * c] as const), bar.lo, bar.hi, true);

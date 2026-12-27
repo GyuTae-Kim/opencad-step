@@ -61,6 +61,7 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
   'weldview.ts': { focus: 0, value: 2, why: '용접 표(603차): 줄마다의 「용접함」과 3D에 번호와 선 보이기 상자 → 3D의 덧그림과 합의 글만, 용접할 쪽 고르기 → 그 줄과 합의 글(목록을 다시 그려도 초점은 같은 차례의 칸)' },
   'fitsview.ts': { focus: 0, value: 1, why: '「한계를 벗어난 것만 보기」 상자 → 바로 아래 줄(591차)' },
   'wrenchview.ts': { focus: 0, value: 1, why: '조일 공구의 「바로 조일 수 없는 것만 보기」 상자 → 바로 아래 볼트의 줄(609차)' },
+  'liftview.ts': { focus: 0, value: 1, why: '들어 올릴 때의 「매달린 자세를 3D에 겹쳐 보기」 상자 → 3D의 덧그림만(610차)' },
   'fastview.ts': { focus: 0, value: 1, why: '「살펴볼 것만 보기」 상자 → 바로 아래 볼트의 줄(593차)' },
   'moldview.ts': { focus: 0, value: 1, why: '두께와 구배의 고르기 칸 셋 change(596차) → 바로 아래에서 다시 재기(재는 것을 바꾸면 그 옆의 칸이 바뀌고 초점은 고른 칸에)' },
   'moveview.ts': { focus: 0, value: 5, why: '움직여 보기(597차): 고르기 칸 둘 change → 바로 아래에서 다시 찾기(초점은 고른 칸에), 막대 input · change와 값 칸 change → 3D의 부품과 막대 옆 값, 함께 움직일 부품 상자 → 다시 찾기' },
@@ -87,7 +88,7 @@ const SITES: Record<string, { focus: number; value: number; why: string }> = {
 };
 
 describe('316차 맥락 바뀜 없이(정적 글)', () => {
-  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 67, onfocus·onchange·oninput 속성 0', () => {
+  it('(가)(나) src/app 초점·값 듣개 자리가 파일마다 표의 수와 같다(새 자리면 판정과 함께 표에 넣어야 통과) — 초점 10·값 68, onfocus·onchange·oninput 속성 0', () => {
     const bad: string[] = [];
     const files = readdirSync(join(ROOT, APP_DIR))
       .filter((f) => f.endsWith('.ts'))
@@ -106,7 +107,7 @@ describe('316차 맥락 바뀜 없이(정적 글)', () => {
       value += nv;
     }
     for (const f of Object.keys(SITES)) if (!files.includes(f)) bad.push(`표의 ${f}가 없음`);
-    expect([focus, value, bad], bad.join('\n')).toEqual([10, 67, []]);
+    expect([focus, value, bad], bad.join('\n')).toEqual([10, 68, []]);
   });
 
   it('(나)(마) 큰 바뀜 하나(곡면 품질 — 다시 삼각화)는 예고가 칸 설명(aria-describedby)이고 네 사전에 한국어 없이 옮겨진다 — 같은 자리 표시인 길이 단위 설명도', () => {

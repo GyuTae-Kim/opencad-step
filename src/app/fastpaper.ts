@@ -220,6 +220,7 @@ export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, w: Wren
     const used = [
       ...Object.entries(tools.out).map(([s, x]) => `${tr(`맞변 ${size(Number(s))}의 소켓과 스패너`)}: ${(['wide', 'long', 'deep', 'jaw', 'thick', 'arm'] as const).map((q) => `${tr(DIM[q])} ${size(x[q])}`).join(', ')}`),
       ...Object.entries(tools.in).map(([s, x]) => `${tr(`맞변 ${size(Number(s))}의 육각 렌치`)}: ${tr(KEY_DIM.long)} ${size(x.long)}, ${tr(KEY_DIM.short)} ${size(x.short)}`),
+      ...Object.entries(tools.rec).map(([s, x]) => `${tr(`너비 ${size(Number(s))} 홈의 드라이버`)}: ${(['blade', 'reach', 'grip', 'hand'] as const).map((q) => `${tr(DIM[q])} ${size(x[q])}`).join(', ')}`),
       `${tr('부품과의 여유')} ${size(tools.gap)}`,
       ...(Object.keys(tools.out).length ? [`${tr(DIM.extend)} ${size(tools.extend)}`, `${tr(DIM.handle)} ${size(tools.handle)}`, `${tr('라쳇 자루의 굵기')} ${size(tools.handleThick)}`, `${tr('소켓을 한 번에 돌리는 각')} ${f.deg(tools.turn.socket)}`, `${tr('스패너를 한 번에 돌리는 각')} ${f.deg(tools.turn.spanner)}`] : []),
       ...(Object.keys(tools.in).length ? [`${tr('육각 렌치를 한 번에 돌리는 각')} ${f.deg(tools.turn.key)}`] : []),

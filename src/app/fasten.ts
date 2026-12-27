@@ -40,12 +40,12 @@ export interface Body {
   high: number;
   /**
    * 공구가 무는 육각(609차): out 바깥 육각, in 육각 홈. s는 맞변. lo ~ hi는 o에서 공구 쪽으로 잰 높이 — 볼트는 끝의 반대쪽이 +, 너트는 a 쪽이 +.
-   * 공구 홈이 있는데 육각이 아니면(십자 · 별 모양) other, 돌릴 데가 없으면 없음
+   * 공구 홈이 있는데 육각이 아니면(십자 · 별 모양 · 일자) rec이고 s는 홈을 두른 원의 지름(610차), 돌릴 데가 없으면 없음
    */
-  drive?: Drive | 'other';
+  drive?: Drive;
 }
 export interface Drive {
-  how: 'out' | 'in';
+  how: 'out' | 'in' | 'rec';
   s: number;
   lo: number;
   hi: number;
@@ -309,10 +309,12 @@ export function readBody(s: HoleShape): Body | null {
       const list = sides.filter((q) => q.inward && q.r1 <= 0.93 * r && S * ((S > 0 ? q.z0 : q.z1) - far) <= 0.4 * high && S * ((S > 0 ? q.z1 : q.z0) - far) <= Math.max(1.3 * high, 1.6 * r));
       return empty >= 0.1 * r && list.length > 1 ? list : [];
     };
-    /** 공구 홈의 육각. 높이는 from에서 끝의 반대쪽으로 */
-    const keyed = (drive: readonly Side[], from: number, S: number): Drive | 'other' | undefined => {
+    /** 공구 홈의 육각, 아니면 홈을 두른 원. 높이는 from에서 끝의 반대쪽으로 */
+    const keyed = (drive: readonly Side[], from: number, S: number): Drive | undefined => {
       const six = hexagon(drive.filter((q) => q.dist !== null));
-      return six ? { how: 'in', s: 2 * six.r, lo: S > 0 ? from - six.z1 : six.z0 - from, hi: S > 0 ? from - six.z0 : six.z1 - from } : drive.length ? 'other' : undefined;
+      if (!six && !drive.length) return undefined;
+      const [z0, z1] = six ? [six.z0, six.z1] : [Math.min(...drive.map((q) => q.z0)), Math.max(...drive.map((q) => q.z1))];
+      return { how: six ? 'in' : 'rec', s: 2 * (six ? six.r : Math.max(...drive.map((q) => q.r1))), lo: S > 0 ? from - z1 : z0 - from, hi: S > 0 ? from - z0 : z1 - from };
     };
     for (const S of [1, -1] as const) {
       const [tip, far] = S > 0 ? [Z1, Z0] : [Z0, Z1];
@@ -360,7 +362,7 @@ export function readBody(s: HoleShape): Body | null {
     return spare([]) ? null : bolt('rod', undefined, Z0, Z1, stem, 0, 0);
 
     /** 자루를 읽어 볼트로. from은 길이를 재기 시작하는 자리 */
-    function bolt(make: Make, head: Head | undefined, from: number, tip: number, stem: Turned[], wideHead: number, high: number, drive?: Drive | 'other'): Body | null {
+    function bolt(make: Make, head: Head | undefined, from: number, tip: number, stem: Turned[], wideHead: number, high: number, drive?: Drive): Body | null {
       const long = Math.abs(tip - from);
       const whole = stem.filter((t) => t.kind === 'cylinder' || t.z1 - t.z0 > 0.1 * long);
       const list = whole.length ? whole : stem;
@@ -437,7 +439,7 @@ export function findFasteners(shapes: readonly HoleShape[], seats: readonly FitS
     }
     const b = x.body;
     if (b) {
-      own[seat] = { ...b, seat, o: point(b.o), a: unit(way(b.a)), lo: b.lo * s, hi: b.hi * s, d: b.d * s, wide: b.wide * s, high: b.high * s, ...(b.thin ? { thin: b.thin * s } : {}), ...(b.shoulder ? { shoulder: b.shoulder * s } : {}), ...(b.drive && b.drive !== 'other' ? { drive: { ...b.drive, s: b.drive.s * s, lo: b.drive.lo * s, hi: b.drive.hi * s } } : {}) };
+      own[seat] = { ...b, seat, o: point(b.o), a: unit(way(b.a)), lo: b.lo * s, hi: b.hi * s, d: b.d * s, wide: b.wide * s, high: b.high * s, ...(b.thin ? { thin: b.thin * s } : {}), ...(b.shoulder ? { shoulder: b.shoulder * s } : {}), ...(b.drive ? { drive: { ...b.drive, s: b.drive.s * s, lo: b.drive.lo * s, hi: b.drive.hi * s } } : {}) };
       out.list.push(own[seat]!);
     }
     // 너트와 고리는 읽은 꼴 그대로 한 구멍이다(나사산이 곡면이어도)

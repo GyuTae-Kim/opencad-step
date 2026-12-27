@@ -219,6 +219,13 @@ const SITES: Record<string, Site[]> = {
   // 598차: 검사표 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 읽기의 거절은 묶음의 오류 줄, 저장과 들이기는 저마다 try·catch
   // 599차: 공차 쌓기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도)
   'src/app/stacktool.ts': [["void import('./stackview').catch(host.fail?.(", 1, 'P17']],
+  // 610차: 들어 올릴 때 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
+  'src/app/lifttool.ts': [["void import('./liftview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/liftview.ts': [
+    ["void import('./liftpaper').catch(host.fail?.(", 1, 'P17'],
+    ["void host.measured(d, '부피를 구하는 중입니다 — 끝나면 무게중심을 셈합니다.')", 1, 'P17'],
+    ['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P17'],
+  ],
   // 600차: 저장 — 조각을 받지 못하면 그 자리의 catch, 만들다 난 오류는 then 안의 try·catch가 알림으로
   'src/app/stackview.ts': [["void import('./stackpaper').catch(host.fail?.(", 1, 'P17']],
   'src/app/inspecttool.ts': [["void import('./inspectview').catch(host.fail?.(", 1, 'P17']],
