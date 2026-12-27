@@ -4461,6 +4461,125 @@ tr.sel td {
   font-size: 12px;
 }
 
+/* 608차: 원판의 다른 크기와 남은 토막 — 한 줄에 칸 넷과 빼기 */
+.nest-stock {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.nest-stock ul {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nest-stock .fit-limits {
+  margin: 0 0 6px;
+}
+
+/* 608차: 드릴 프로그램 — 규격과 공구의 줄, 공구 쪽에서 본 그림(뚫는 구멍은 채운 원, 아니면 점선), 지은 글 */
+.dlg.drill {
+  width: min(820px, calc(100vw - 32px));
+}
+.drill p {
+  margin: 0;
+}
+.drill-holes,
+.drill-tools {
+  max-height: none;
+}
+.drill-more,
+.drill-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 0 10px 0 30px;
+}
+.drill-notes:not(:empty) {
+  padding-bottom: 6px;
+}
+.drill-more:not([hidden]) {
+  padding-bottom: 6px;
+}
+.drill-notes .nest-facts {
+  padding: 0;
+}
+.drill-notes .dlg-error {
+  color: var(--danger);
+}
+.drill-notes .fold-care {
+  color: var(--text);
+}
+.drill-more[hidden],
+.drill-tools[hidden],
+.drill-text[hidden] {
+  display: none;
+}
+.drill-tool {
+  padding: 6px 10px 0;
+}
+.drill-tools .fit-limits {
+  margin: 4px 10px 8px;
+}
+.drill-pic svg {
+  max-height: 56dvh;
+}
+.drill-edge {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.drill-on {
+  fill: var(--accent);
+  fill-opacity: 0.55;
+  stroke: var(--accent-fg);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.drill-off {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.drill-tag,
+.drill-word {
+  fill: var(--text);
+}
+/* 좁은 화면에서는 그림이 줄어드는 만큼 번호를 크게 */
+@media (max-width: 759.98px) {
+  .drill-few {
+    font-size: 44px;
+  }
+}
+.drill-word {
+  font-size: 34px;
+  font-weight: 700;
+}
+.drill-axis {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.drill-zero {
+  fill: var(--text);
+}
+.drill-text {
+  max-height: 40dvh;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+}
+
 /* 607차: 접는 차례 — 걸음마다 놓는 법 · 치수 · 그림 둘(옆모습과 입체). 닿는 걸음은 왼쪽 굵은 선과 까닭 글로도 가린다 */
 .dlg.fold {
   width: min(860px, calc(100vw - 32px));

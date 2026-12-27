@@ -5,6 +5,7 @@
  * - 처음에 든 원판의 크기 · 사이 · 가장자리는 앱이 정한 값이고 화면에 그렇게 적는다. 값은 넣은 것만 셈한다
  * - 앉히는 동안 진행을 보이고, 멈추면 그때까지 가장 나은 것을 쓴다. 창을 닫으면 워커를 끝낸다. 앉힌 것과 손으로 옮긴 자리는 문서마다 남아 다시 열면 그대로다
  * - 부품이 겹치거나 사이가 좁거나 넣은 값이 앉힌 뒤에 바뀌었으면 저장하지 않는다
+ * - 608차: 원판의 크기를 여럿 넣을 수 있고, 장수를 적은 것은 남은 토막으로 보아 먼저 채운다. 크기와 장수는 묶음마다다
  * - 같은 배치가 여러 장이면 그림은 하나이고, 고치면 그 장들이 모두 바뀐다
  */
 import { closeDialog, openDialog, selectRow } from './dialog';
@@ -16,7 +17,7 @@ import { kText } from './flatjob';
 import { sheetShape } from './flatpaper';
 import { fmtCount } from './format';
 import { isolateText } from './ftext';
-import { boxOf, type Fault, goBy, type P2, placeOf, pushed, type Seat } from './nest';
+import { boxOf, type Fault, goBy, type P2, placeOf, pushed, scrap, type Seat, type Stock } from './nest';
 import { BENDS, askOf, gather, HOW, type Layout, nested, type NestGroup, type NestKind, type NestPrices, type NestRequest, type NestResponse, type NestTab, type NestUse, type NestWhy, numbersText, placed, settle, TURNS } from './nestask';
 import { groupText, nestFile, type NestWhat } from './nestpaper';
 import { errorText, failReason } from './protocol';
@@ -47,7 +48,7 @@ const WHY: Record<NestWhy, string> = {
 };
 /** 이 창에서 기억하는 것(길이는 mm). 원판의 크기와 값은 묶음마다. own은 사람이 고쳤는지: 아니면 인치 문서에서는 인치로 떨어지는 값에서 시작한다 */
 const START = { mm: { sheet: [2438, 1219], gap: 5, edge: 10, step: 10 }, inch: { sheet: [2438.4, 1219.2], gap: 5.08, edge: 10.16, step: 12.7 } } as const;
-const memory: { use: Omit<NestUse, 'sheet'>; sheet: P2; prices: Omit<NestPrices, 'sheet'>; step: number; own: boolean } = { use: { gap: 0, edge: 0, turns: 'quarter', flip: false, how: 'shape', sets: 1 }, sheet: [0, 0], prices: { metre: null, pierce: null }, step: 0, own: false };
+const memory: { use: Omit<NestUse, 'sheet'>; sheet: P2; prices: Omit<NestPrices, 'sheet'>; step: number; own: boolean } = { use: { more: [], gap: 0, edge: 0, turns: 'quarter', flip: false, how: 'shape', sets: 1 }, sheet: [0, 0], prices: { metre: null, pierce: null }, step: 0, own: false };
 /** 형상마다의 판금 답(굽힌 곳이 없는 판까지) */
 const known = new WeakMap<StepDoc, Map<Float32Array, SheetResult>>();
 /** 그림마다의 번호(윤곽을 나눠 쓰는 이름표가 문서에서 하나뿐이게) */
@@ -123,12 +124,13 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
   const tabs = groups.map((g): NestTab => {
     const had = kept.find((t) => same(t.g, g));
     if (had) return had;
-    const t: NestTab = { g, use: { ...memory.use, sheet: [...memory.sheet] }, price: null, off: new Set(), across: new Set(), sheets: [], out: [], left: [], all: [], sum: { sheets: 0, least: 0, pieces: 0, used: 0, cut: 0, loops: 0, money: null }, faults: [], past: [] };
+    const t: NestTab = { g, use: { ...memory.use, more: [], sheet: [...memory.sheet] }, price: null, off: new Set(), across: new Set(), sheets: [], of: [], out: [], left: [], all: [], sum: { sheets: 0, scraps: 0, least: 0, pieces: 0, room: 0, used: 0, cut: 0, loops: 0, unpriced: 0, money: null }, faults: [], past: [] };
     return t;
   });
   nested.set(d, tabs);
   /** 앉힌 때의 물음과, 지금 칸들의 물음 */
-  const drafts = tabs.map((t) => ({ use: { ...t.use, sheet: [...t.use.sheet] as P2 }, off: new Set(t.off), across: new Set(t.across) }));
+  const own = (u: NestUse): NestUse => ({ ...u, sheet: [...u.sheet], more: u.more.map((x) => ({ ...x, size: [...x.size] })) });
+  const drafts = tabs.map((t) => ({ use: own(t.use), off: new Set(t.off), across: new Set(t.across) }));
   const stale = (i: number): boolean => {
     const [t, x] = [tabs[i]!, drafts[i]!];
     const same = (p: ReadonlySet<number>, q: ReadonlySet<number>): boolean => p.size === q.size && [...p].every((k) => q.has(k));
@@ -216,12 +218,12 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
   const run = (list: readonly number[], more = false): void => {
     halt?.();
     const best = new Map<number, Extract<NestResponse, { type: 'best' }>['result']>();
-    const used = list.map((i) => ({ use: { ...drafts[i]!.use, sheet: [...drafts[i]!.use.sheet] as P2 }, off: new Set(drafts[i]!.off), across: new Set(drafts[i]!.across) }));
+    const used = list.map((i) => ({ use: own(drafts[i]!.use), off: new Set(drafts[i]!.off), across: new Set(drafts[i]!.across) }));
     const asks = list.map((i, n) => {
       const t = tabs[i]!;
-      if (!more) return askOf(t.g, used[n]!.use, used[n]!.off, used[n]!.across);
-      const ask = askOf(t.g, t.use, t.off, t.across);
-      return { ...ask, fixed: t.sheets, parts: ask.parts.map((p, k) => ({ ...p, n: t.out[k] ?? 0 })) };
+      if (!more) return askOf(t.g, used[n]!.use, used[n]!.off, used[n]!.across, 'part', t.price);
+      const ask = askOf(t.g, t.use, t.off, t.across, 'part', t.price);
+      return { ...ask, fixed: t.sheets, fixedOf: t.of, parts: ask.parts.map((p, k) => ({ ...p, n: t.out[k] ?? 0 })) };
     });
     const finish = (say: string): void => {
       halt = null;
@@ -234,10 +236,11 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
         const t = tabs[i]!;
         if (!got) return;
         const lost = t.g.kinds.map((_, k) => got.left.find((x) => x.part === k)?.n ?? 0);
-        if (more) t.past.push({ sheets: t.sheets, out: t.out });
+        if (more) t.past.push({ sheets: t.sheets, of: t.of, out: t.out });
         else Object.assign(t, { ...used[n], left: lost, past: [] });
         t.out = more ? lost : [];
         t.sheets = got.sheets.map((l) => l.slice());
+        t.of = got.of;
         settle(t, prices());
       });
       views.forEach((x) => x.draw());
@@ -298,7 +301,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
     why.textContent = none ? '' : old ? '넣은 값이나 부품이 앉힌 뒤에 바뀌었습니다. 다시 앉히면 저장할 수 있습니다.' : bad ? `겹치거나 사이가 좁은 데가 ${fmtCount(bad)}곳 있어 저장하지 않습니다. 붉은 부품을 옮기거나 되돌리십시오.` : '앉힌 뒤에 부품끼리의 거리와 가장자리 여유, 개수를 처음부터 다시 재어 맞는지 봤습니다.';
     const paid = tabs.filter((t) => t.sum.money !== null);
     whole.hidden = none || tabs.length < 2;
-    whole.replaceChildren(...join([h('b', {}, span(`원판 모두 ${fmtCount(tabs.reduce((n, t) => n + t.sum.sheets, 0))}장`)), ...(paid.length ? [span(`금액 ${f.num(paid.reduce((n, t) => n + t.sum.money!, 0), 2)}`)] : [])]));
+    whole.replaceChildren(...join([h('b', {}, span(`원판 모두 ${fmtCount(tabs.reduce((n, t) => n + t.sum.sheets, 0))}장`)), ...(tabs.some((t) => t.sum.scraps) ? [span(`남은 토막 ${fmtCount(tabs.reduce((n, t) => n + t.sum.scraps, 0))}장`)] : []), ...(paid.length ? [span(`금액 ${f.num(paid.reduce((n, t) => n + t.sum.money!, 0), 2)}`)] : [])]));
     views.forEach((x) => x.stale());
   }
   const views = tabs.map((t, i) => section(i, t));
@@ -314,6 +317,49 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
         memory.sheet[k] = x.use.sheet[k];
         return '';
       }, `${label}: ${name}`);
+    /** 다른 크기의 원판과 남은 토막: 한 줄에 하나 */
+    const stock = h('div', { class: 'nest-stock' });
+    const lines = (): void => {
+      const cell = (label: string, n: number, get: () => number | null, take: (v: number | null) => string): HTMLElement => field(label, label === '가로' || label === '세로' ? unit : '', get, take, `${n}. ${label}: ${name}`);
+      const add = h('button', { type: 'button', class: 'btn small', 'data-act': 'stock' }, '다른 크기나 남은 토막 더하기');
+      add.addEventListener('click', () => {
+        x.use.more.push({ size: [...x.use.sheet], n: null, price: null });
+        lines();
+        mark();
+        stock.querySelector<HTMLInputElement>('li:last-child input')?.focus({ preventScroll: true });
+      });
+      const side = (m: Stock, k: 0 | 1) => (v: number | null): string => {
+        if (v === null || !(v > 0)) return '원판의 크기는 0보다 큰 수입니다.';
+        m.size[k] = taken(v);
+        return '';
+      };
+      stock.replaceChildren(
+        ...(x.use.more.length
+          ? [
+              h('ul', { role: 'list', 'aria-label': `다른 크기와 남은 토막: ${name}` }, ...x.use.more.map((m, k) => {
+                const drop = h('button', { type: 'button', class: 'btn small', 'aria-label': `빼기: ${k + 1}` }, '빼기');
+                drop.addEventListener('click', () => {
+                  x.use.more.splice(k, 1);
+                  lines();
+                  mark();
+                  stock.querySelector<HTMLElement>('[data-act=stock]')?.focus({ preventScroll: true });
+                });
+                return h('li', { class: 'fit-limits' }, cell('가로', k + 1, () => shown(m.size[0]), side(m, 0)), cell('세로', k + 1, () => shown(m.size[1]), side(m, 1)), cell('있는 장수', k + 1, () => m.n, (v) => {
+                  if (v !== null && (!(v >= 1) || !Number.isInteger(v))) return '있는 장수는 1이거나 그보다 큰 정수입니다. 비우면 얼마든지 사는 크기로 봅니다.';
+                  m.n = v;
+                  return '';
+                }), cell('원판 1장의 값', k + 1, () => m.price, (v) => {
+                  if (v !== null && v < 0) return '값은 0이거나 그보다 큰 수입니다. 비우면 값이 없는 것으로 봅니다.';
+                  m.price = v;
+                  return '';
+                }), drop);
+              })),
+              h('p', { class: 'dlg-hint' }, '있는 장수를 적은 것은 남은 토막으로 보아 작은 것부터 먼저 채웁니다. 비운 것은 새로 사는 크기이고, 모든 크기에 값을 넣으면 값이 적은 쪽으로, 아니면 넓이가 작은 쪽으로 섞습니다.'),
+            ]
+          : []),
+        add,
+      );
+    };
     const parts = h('ul', { class: 'nest-parts', role: 'list' });
     const list = (): void =>
       parts.replaceChildren(
@@ -350,7 +396,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
 
     /** 배치 하나를 고친다: 그 배치인 원판이 모두 바뀐다 */
     const edit = (l: Layout, next: Seat[], out: number[] | null, seat: number): void => {
-      t.past.push({ sheets: t.sheets, out: t.out });
+      t.past.push({ sheets: t.sheets, of: t.of, out: t.out });
       t.sheets = t.sheets.map((s, no) => (l.nos.includes(no) ? next : s));
       if (out) t.out = t.g.kinds.map((_, k) => (t.out[k] ?? 0) + (out[k] ?? 0) * l.nos.length);
       open = next.length ? { no: l.nos[0]!, seat } : null;
@@ -362,7 +408,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
       const was = t.past[to];
       if (!was) return;
       t.past.length = to;
-      Object.assign(t, { sheets: was.sheets, out: was.out });
+      Object.assign(t, { sheets: was.sheets, of: was.of, out: was.out });
       settle(t, prices());
       open = open && t.sheets[open.no] ? { no: open.no, seat: Math.min(open.seat, t.sheets[open.no]!.length - 1) } : null;
       draw();
@@ -371,8 +417,9 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
     const draw = (): void => {
       const { sum: s } = t;
       const focus = boards.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.act : undefined;
-      sum.hidden = !s.sheets;
-      sum.replaceChildren(...join([h('b', {}, span(`원판 ${fmtCount(s.sheets)}장`)), span(`넓이로만 본 하한 ${fmtCount(s.least)}장`), span(`부품 ${fmtCount(s.pieces)}개`), span(`쓴 몫 ${f.num(s.used * 100, 1)}%`), span(`자르는 길이 ${long(s.cut)}`), span(`뚫기 ${fmtCount(s.loops)}번`), ...(s.money === null ? [] : [h('b', {}, span(`금액 ${f.num(s.money, 2)}`))])]));
+      sum.hidden = !t.sheets.length;
+      const kinds = new Set(t.of.filter((k) => !scrap(t.use, k)));
+      sum.replaceChildren(...join([h('b', {}, span(`원판 ${fmtCount(s.sheets)}장`)), ...(s.scraps ? [span(`남은 토막 ${fmtCount(s.scraps)}장`)] : []), ...(kinds.size > 1 ? [span(`새 원판의 크기 수 ${fmtCount(kinds.size)}`)] : []), span(`넓이로만 본 하한 ${fmtCount(s.least)}장`), span(`부품 ${fmtCount(s.pieces)}개`), span(`쓴 몫 ${f.num(s.used * 100, 1)}%`), span(`자르는 길이 ${long(s.cut)}`), span(`뚫기 ${fmtCount(s.loops)}번`), ...(s.money === null ? [] : [h('b', {}, span(`금액 ${f.num(s.money, 2)}`))]), ...(s.unpriced ? [span(`값이 없는 원판 ${fmtCount(s.unpriced)}장은 빠짐`)] : [])]));
       const lines = (counts: readonly number[]): HTMLElement[] => counts.flatMap((n, k) => (n ? [h('span', {}, `${t.g.kinds[k]!.label} `, h('span', { 'data-i18n-ui': '' }, t.g.kinds[k]!.name), ` ×${fmtCount(n)}`)] : []));
       const [lost, out] = [lines(t.left), lines(t.out)];
       const again = h('button', { type: 'button', class: 'btn small', 'data-act': 'again' }, '뺀 것 다시 앉히기');
@@ -392,7 +439,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
     const board = (l: Layout, at: number): HTMLElement => {
       const mine = open && l.nos.includes(open.no) ? open : null;
       const wrongs = t.faults.filter((x) => x.sheet === at);
-      const [W, H] = t.use.sheet;
+      const [W, H] = l.size;
       const title = l.nos.length > 1 ? `원판 번호 ${numbersText(l.nos)}(같은 배치 ${fmtCount(l.nos.length)}장)` : `원판 번호 ${numbersText(l.nos)}`;
       const pen = h('button', { type: 'button', class: 'btn small', 'aria-expanded': String(!!mine), 'data-act': `open${at}` }, '배치 고치기');
       pen.addEventListener('click', () => {
@@ -402,7 +449,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
       return h(
         'section',
         { class: 'nest-board', 'aria-label': `${name}: ${title}` },
-        h('div', { class: 'nest-head' }, h('p', { class: 'nest-facts num' }, ...join([h('b', {}, span(title)), span(`부품 ${fmtCount(l.seats.length)}개`), span(`쓴 몫 ${f.num((l.area / W / H) * 100, 1)}%`), ...(l.rest ? [span(`남는 토막 ${num(l.rest[2])} × ${len(l.rest[3])}`)] : [])])), pen),
+        h('div', { class: 'nest-head' }, h('p', { class: 'nest-facts num' }, ...join([h('b', {}, span(title)), ...(t.use.more.length ? [span(`${scrap(t.use, l.of) ? '남은 토막' : '원판'} ${num(W)} × ${len(H)}`)] : []), span(`부품 ${fmtCount(l.seats.length)}개`), span(`쓴 몫 ${f.num((l.area / W / H) * 100, 1)}%`), ...(l.rest ? [span(`남는 토막 ${num(l.rest[2])} × ${len(l.rest[3])}`)] : [])])), pen),
         picture(l, wrongs, mine),
         ...(wrongs.length ? [h('p', { class: 'dlg-error' }, ...join(wrongs.slice(0, 20).map((x) => span(faultText(x, l)))))] : []),
         ...(mine ? [tools(l, mine)] : []),
@@ -449,7 +496,7 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
     };
     const picture = (l: Layout, wrongs: readonly Fault[], mine: { no: number; seat: number } | null): SVGSVGElement => {
       const NS = 'http://www.w3.org/2000/svg';
-      const [W, H] = t.use.sheet;
+      const [W, H] = l.size;
       // 화면 좌표: 긴 변이 1000, 세로는 아래로
       const k = 1000 / Math.max(W, H);
       const X = (v: number): string => (v * k).toFixed(2);
@@ -528,12 +575,14 @@ function table(host: NestHost, d: StepDoc, ids: ReadonlySet<string>, read: Reado
       });
     };
     list();
+    lines();
     draw();
     const el = h(
       'section',
       { class: 'nest-group', 'aria-label': name },
       h('h3', { class: 'nest-title' }, h('span', {}, `두께 ${len(t.g.t)}`), ...(t.g.material ? [' · ', h('span', { 'data-i18n-ui': '' }, isolateText(t.g.material))] : [])),
       h('div', { class: 'fit-limits', role: 'group', 'aria-label': `원판: ${name}` }, side('원판 가로', 0), side('원판 세로', 1), priceField('원판 1장의 값', () => t.price, (v) => (t.price = v), `원판 1장의 값: ${name}`)),
+      stock,
       parts,
       sum,
       less,

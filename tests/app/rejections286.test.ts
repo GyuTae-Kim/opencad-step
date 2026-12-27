@@ -203,6 +203,9 @@ const SITES: Record<string, Site[]> = {
     ['run: () => void showNest(app) })', 1, 'P17'],
     // 607차: 접는 차례
     ['run: () => void showFold(app) })', 1, 'P17'],
+    // 608차: 드릴 프로그램
+    ["const m = await import('./drillview').catch(app.fail('드릴 프로그램 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['run: () => void showDrill(app) })', 1, 'P17'],
   ],
   // 596차: 두께와 구배 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도), 건네기는 saveText의 try·catch, 카메라 옮기기는 코어가 거절하지 않는다
   'src/app/moldtool.ts': [["void import('./moldview').catch(host.fail?.(", 1, 'P17']],
@@ -243,6 +246,8 @@ const SITES: Record<string, Site[]> = {
     ['void out.lines.push([', 1, 'P17'],
   ],
   'src/app/flatview.ts': [['void job.catch((e: unknown) => host.saveDxf(', 1, 'P17']],
+  // 608차: 드릴 프로그램의 파일(건네다 실패하면 그 까닭을 알림으로)
+  'src/app/drillview.ts': [['void host.saveDxf({ text: body, type:', 1, 'P17']],
   // 607차: 접는 차례의 파일(그 자리에서 지어 건넨다. 짓다 실패하면 그 까닭을 알림으로)
   'src/app/foldview.ts': [
     ['void host.saveDxf(foldFile(', 1, 'P17'],

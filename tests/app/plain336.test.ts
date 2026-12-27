@@ -69,6 +69,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['askwork.ts', "lose('message' in ev ? (ev.message ? failReason(ev.message) : GONE)", '보임', '원판에 앉히기 · 접는 차례의 대화 상자 — 워커 멈춤 · 받지 못함(606 · 607차)'],
   ['askwork.ts', 'lose(failReason(errorText(e)));', '보임', '원판에 앉히기 · 접는 차례의 대화 상자 — 요청 복제 실패(606 · 607차)'],
   ['foldview.ts', '파일로 내보내지 못했습니다: ${failReason(errorText(e))}', '보임', '접는 차례를 저장하지 못한 알림(607차)'],
+  ['drillview.ts', '파일로 내보내지 못했습니다: ${failReason(errorText(e))}', '보임', '드릴 프로그램을 저장하지 못한 알림(608차)'],
   ['nestview.ts', '파일로 내보내지 못했습니다: ${failReason(errorText(e))}', '보임', '원판의 배치를 저장하지 못한 알림(606차)'],
   ['findgroup.ts', '(e: unknown) => finish({ error: failReason(errorText(e)) }),', '보임', '끼움 표 · 체결 부품 표 묶음의 오류 줄 — 부품 번호를 정하지 못함(591차)'],
   ['findgroup.ts', '} else finish({ error: m.message ? failReason(m.message) : gone });', '보임', '끼움 표 · 체결 부품 표 묶음의 오류 줄 — 워커 안 오류'],

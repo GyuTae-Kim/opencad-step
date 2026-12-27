@@ -135,7 +135,7 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/moveview.ts': ['./hitcsv'],
   'src/app/panelview.ts': ['./hitcsv'],
   'src/app/printview.ts': ['./printpaper'],
-  'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview', './foldview'],
+  'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview', './foldview', './drillview'],
   // 599차: 공차 쌓기는 도구 단추를 누를 때 받는다
   'src/app/stacktool.ts': ['./stackview'],
   // 600차: 그 그림과 표(PDF · 엑셀 · CSV)는 저장을 누를 때
@@ -156,6 +156,7 @@ const WORKERS: Record<string, string[]> = {
   'src/app/compareview.ts': ['../worker/compare.worker.ts'],
   // 557차: 구멍 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   // 591차: 끼움 표 · 593차: 체결 부품 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
+  'src/app/drillview.ts': ['../worker/check.worker.ts'],
   'src/app/findgroup.ts': ['../worker/check.worker.ts'],
   // 588차: 판금 전개도 — 받지 못하면 대화 상자에 까닭
   'src/app/flatview.ts': ['../worker/check.worker.ts'],
@@ -213,6 +214,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/nestview.ts', "'원판에 앉히는 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'"],
   ['src/app/projectmenu.ts', "const m = await import('./foldview').catch(app.fail('접는 차례 기능을 받지 못했습니다.', () => void (app.doc === d && showFold(app))));"],
   ['src/app/foldview.ts', "'접는 차례 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'"],
+  ['src/app/projectmenu.ts', "const m = await import('./drillview').catch(app.fail('드릴 프로그램 기능을 받지 못했습니다.', () => void (app.doc === d && showDrill(app))));"],
+  ['src/app/drillview.ts', "'드릴 프로그램 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'"],
   ['src/app/projectmenu.ts', "const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));"],

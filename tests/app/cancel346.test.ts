@@ -97,6 +97,7 @@ const TASKS: [id: string, what: string, ways: string, verdict: Verdict, proof: [
   ['L35', '앞 판의 깎는 방향 재기(깎기 표 워커 — 605차)', '「결과 지우기」·다시 재기·칸을 다시 열기', '멈춤', [['src/app/millwas.ts', 'field.stop();\n      halt();'], ['src/app/millview.ts', 'gone: (d, host) => {\n    quit?.();']]],
   ['L36', '판금 찾기와 원판에 앉히기(검사 워커 · 앉히기 워커 — 606차)', '「멈추고 이 결과 쓰기」(그때까지 찾은 배치를 씀) · 창을 닫기', '멈춤', [['src/app/nestview.ts', "onClose: () => stop?.() });"], ['src/app/nestview.ts', "cease.addEventListener('click', () => halt?.());"]]],
   ['L37', '접는 차례 찾기(검사 워커 · 접는 차례 워커 — 607차)', '창을 닫거나 값 · 부품을 바꾸면 앞의 셈을 끝냄', '멈춤', [['src/app/foldview.ts', "onClose: () => stop?.() });"], ['src/app/foldview.ts', 'halt?.();'], ['src/app/askwork.ts', 'w?.terminate();']]],
+  ['L38', '드릴 프로그램의 구멍 찾기(검사 워커 — 608차)', '대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/drillview.ts', "onClose: () => stop?.() });"], ['src/app/askwork.ts', 'w?.terminate();']]],
   ['L30', '앞 판을 읽어 견주기(견주기 워커 — 595차)', '「멈추기」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/revise.ts', 'off = true;\n      worker?.terminate();'], ['src/app/revisefield.ts', 'stop: () => { cancel?.(); cancel = null; }']]],
   ['L27', '부품 도면 한 벌(투영도 워커 · 검사 워커 — 590차)', '「멈추고 그때까지 저장」 단추, 대화 상자 닫기(Esc·바깥·닫기)', '멈춤', [['src/app/drawset.ts', 'onClose: () => (job?.cancel(), was.stop())'], ['src/app/setjob.ts', 'this.worker?.terminate();']]],
   ['L22', '차이 보고서 PDF(570차)', '「보고서 만들기 취소」·「견주기 끄기」·새 문서', '멈춤', [['src/app/compareview.ts', 'const gone = (): boolean => this.making !== job || this.abort.signal.aborted;'], ['src/app/compareview.ts', 'const quit = (): void => {\n      this.making = null;\n      this.drawn(null);'], ['src/app/comparepaper.ts', 'if (s.gone()) return null;']]],
@@ -130,7 +131,7 @@ describe('346차 1부: 긴 작업 표(소스 글)', () => {
     const by = (v: Verdict): string[] => TASKS.filter(([, , , x]) => x === v).map(([id]) => id);
     expect(new Set(TASKS.map(([id]) => id)).size).toBe(TASKS.length);
     expect([by('멈춤'), by('결과만 버림'), by('둠')]).toEqual([
-      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
+      ['L1', 'L2', 'L18', 'L3', 'L8', 'L9', 'L10', 'L19', 'L20', 'L21', 'L23', 'L24', 'L25', 'L26', 'L28', 'L29', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L30', 'L27', 'L22', 'L11', 'L15', 'L17'],
       ['L4', 'L5', 'L6', 'L7', 'L12', 'L13', 'L14'],
       ['L16'],
     ]);

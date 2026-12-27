@@ -6,6 +6,8 @@
  * - 윤곽 그대로: 원판을 칸으로 나눠 부품이 걸치는 칸을 넉넉히 칠하고(윤곽에서 사이의 반만큼까지), 겹치지 않는 가장 왼쪽 자리를 찾은 뒤, 칸이 아니라 윤곽으로 재며 왼쪽과 아래로 닿을 때까지 민다.
  *   오목한 데와 큰 구멍 안에도 들어간다. 네모로 놓은 것보다 장수가 많거나 남는 토막이 작으면 네모로 놓은 것을 쓴다
  * - 가장 적은 장수라고 약속하지 않는다. 넓이의 합으로만 본 하한(leastSheets)을 함께 보인다
+ * - 608차: 남은 토막(수가 정해진 것)을 작은 것부터 먼저 채우고, 새 원판의 크기가 여럿이면 한 크기로만 · 두 크기를 이어 쓴 것을 네모로 대어 보고 나은 셋을 끝까지 앉힌 뒤, 원판마다 거기 든 것이 더 싼 크기에 드는지
+ *   본다. 싼 쪽은 모든 크기에 값을 넣었으면 값, 아니면 넓이다
  * - 곡선은 꺾은선으로 보고, 꺾은선이 곡선에서 벗어난 만큼(dev) 더 벌린다. 다 놓은 뒤 faults가 다른 길로(윤곽끼리의 거리를 처음부터) 다시 잰다
  * 일의 양: 한 번 앉히는 데 (부품의 수) × (놓는 각의 수) × (원판의 가로줄의 수). 같은 부품은 앞서 찾은 자리부터 이어 본다: 원판은 차기만 한다
  */
@@ -34,9 +36,26 @@ export interface NestAsk {
   /** 뒤집어 놓아도 되는지 */
   flip: boolean;
   how: 'box' | 'shape';
-  /** 이미 놓은 것(손으로 옮긴 것까지). 그대로 두고 빈 데와 새 원판에 parts의 수만큼 더 앉힌다 */
+  /** 이미 놓은 것(손으로 옮긴 것까지). 그대로 두고 빈 데와 새 원판에 parts의 수만큼 더 앉힌다. fixedOf는 그 원판마다의 크기(of와 같은 번호) */
   fixed?: Seat[][];
+  fixedOf?: number[];
+  /** 608차: 기본 원판(sheet) 말고 쓸 수 있는 것. n이 있으면 그 수만큼 있는 남은 토막, null이면 얼마든지 사는 다른 크기 */
+  more?: Stock[];
+  /** 기본 원판 한 장의 값 */
+  price?: number | null;
 }
+export interface Stock {
+  size: P2;
+  n: number | null;
+  price: number | null;
+}
+/** 원판의 크기: 0은 기본, 그 밖은 more의 (번호 − 1)째 */
+export const sizeAt = (ask: Pick<NestAsk, 'sheet' | 'more'>, of: number): P2 => (of ? ask.more![of - 1]!.size : ask.sheet);
+/** 남은 토막인지 */
+export const scrap = (ask: Pick<NestAsk, 'more'>, of: number): boolean => of > 0 && ask.more![of - 1]!.n !== null;
+/** 새 원판의 크기들 가운데 싼 것을 무엇으로 고르는지: 모든 크기에 값이 있으면 값, 아니면 넓이 */
+const byPrice = (ask: Pick<NestAsk, 'more' | 'price'>): boolean => typeof ask.price === 'number' && (ask.more ?? []).every((x) => x.n !== null || x.price !== null);
+const costAt = (ask: NestAsk, of: number): number => (scrap(ask, of) ? 0 : !ask.more?.some((x) => x.n === null) ? 1 : byPrice(ask) ? (of ? ask.more[of - 1]!.price! : ask.price!) : sizeAt(ask, of)[0] * sizeAt(ask, of)[1]);
 /** 놓은 자리: (뒤집고) turn도만큼 반시계로 돌린 것을 두른 네모의 왼쪽 아래 */
 export interface Seat {
   part: number;
@@ -47,6 +66,8 @@ export interface Seat {
 }
 export interface NestResult {
   sheets: Seat[][];
+  /** 원판마다의 크기(sizeAt의 번호) */
+  of: number[];
   /** 원판에 들어가지 않는 부품 */
   left: { part: number; n: number }[];
 }
@@ -142,7 +163,7 @@ function posesOf(ask: NestAsk, no: number, keep: (hole: P2[]) => boolean): Pose[
   for (const flip of ask.flip ? [false, true] : [false])
     for (const turn of anglesOf(part, ask.turns, false)) {
       const p = poseOf(part, no, turn, flip, keep);
-      if (holds(ask, p.w, p.h, turn % 90 ? p.dev : 0) && !out.some((q) => alike(p, q))) out.push(p);
+      if (holdsAny(ask, p.w, p.h, turn % 90 ? p.dev : 0) && !out.some((q) => alike(p, q))) out.push(p);
     }
   return out;
 }
@@ -161,6 +182,7 @@ function alike(p: Pose, q: Pose): boolean {
   return on(p.E, q.E) && on(q.E, p.E);
 }
 const holds = (ask: Pick<NestAsk, 'sheet' | 'edge'>, w: number, h: number, dev = 0): boolean => w + 2 * (ask.edge + dev) <= ask.sheet[0] + 1e-6 && h + 2 * (ask.edge + dev) <= ask.sheet[1] + 1e-6;
+const holdsAny = (ask: Pick<NestAsk, 'sheet' | 'edge' | 'more'>, w: number, h: number, dev = 0): boolean => holds(ask, w, h, dev) || !!ask.more?.some((x) => holds({ sheet: x.size, edge: ask.edge }, w, h, dev));
 
 /** 다각형의 넓이(구멍은 음수) */
 export const areaOf = (l: readonly P2[]): number => l.reduce((n, p, i) => n + p[0] * l[(i + 1) % l.length]![1] - p[1] * l[(i + 1) % l.length]![0], 0) / 2;
@@ -212,9 +234,23 @@ interface Item {
   /** 놓는 각마다의 네모(사이만큼 키운 것) */
   ways: { turn: number; w: number; h: number }[];
 }
-/** 적은 장수가 먼저, 같으면 마지막 원판에서 부품이 차지한 길이가 짧은 쪽 */
-type Score = [sheets: number, tail: number];
-const better = (a: Score, b: Score): boolean => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1] - 1e-6);
+/** 놓지 못한 것이 적은 쪽, 새 원판의 값(크기가 하나면 장수)이 적은 쪽, 같으면 마지막 원판에서 부품이 차지한 길이가 짧은 쪽 */
+type Score = [lost: number, cost: number, tail: number];
+const WORST: Score = [Infinity, Infinity, Infinity];
+const better = (a: Score, b: Score): boolean => a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] - 1e-9 * Math.abs(b[1]) || (a[1] <= b[1] + 1e-9 * Math.abs(b[1]) && a[2] < b[2] - 1e-6)));
+/** 원판을 쓰는 차례: 크기의 번호들. 다 쓰면 마지막 크기를 되풀이한다 */
+type Plan = readonly number[];
+interface Laying {
+  sheets: Seat[][];
+  of: number[];
+  lost: number[];
+  score: Score;
+}
+/** 빈 원판(쓰지 않은 토막)을 빼고 셈한다. fixed는 처음부터 있던 원판의 수 */
+function laying(ask: NestAsk, sheets: Seat[][], of: readonly number[], lost: number[], tail: number): Laying {
+  const on = sheets.flatMap((l, i) => (l.length ? [i] : []));
+  return { sheets: on.map((i) => sheets[i]!), of: on.map((i) => of[i]!), lost, score: [lost.length, on.reduce((n, i) => n + costAt(ask, of[i]!), 0), tail] };
+}
 
 const RULES: readonly ((r: Rect, w: number, h: number) => number)[] = [
   // 왼쪽부터, 짧은 쪽이 꼭 맞게, 넓이가 꼭 맞게
@@ -225,15 +261,17 @@ const RULES: readonly ((r: Rect, w: number, h: number) => number)[] = [
 const ORDERS: readonly ((w: number, h: number) => number)[] = [(w, h) => w * h, (w, h) => Math.max(w, h), (w, h) => Math.min(w, h), (w, h) => w + h];
 
 /** 네모로 앉힌다. done은 한 일의 몫 */
-function* boxes(ask: NestAsk, items: readonly Item[]): Generator<number, Seat[][]> {
-  const [W, H] = [ask.sheet[0] - 2 * ask.edge + ask.gap, ask.sheet[1] - 2 * ask.edge + ask.gap];
-  let best: Seat[][] = [];
-  let score: Score = [Infinity, Infinity];
+function* boxes(ask: NestAsk, items: readonly Item[], plan: Plan): Generator<number, Laying> {
+  const roomAt = (k: number): P2 => {
+    const [w, h] = sizeAt(ask, plan[Math.min(k, plan.length - 1)]!);
+    return [w - 2 * ask.edge + ask.gap, h - 2 * ask.edge + ask.gap];
+  };
+  const kindAt = (k: number): number => plan[Math.min(k, plan.length - 1)]!;
+  let best: Laying = { sheets: [], of: [], lost: [], score: WORST };
   const seat = (it: Item, turn: number, x: number, y: number): Seat => ({ part: it.part, x: x + ask.edge, y: y + ask.edge, turn, flip: false });
-  const keep = (sheets: Seat[][], tail: number): void => {
-    const now: Score = [sheets.length, tail];
-    if (!better(now, score)) return;
-    [best, score] = [sheets, now];
+  const keep = (sheets: Seat[][], lost: number[], tail: number): void => {
+    const now = laying(ask, sheets, sheets.map((_, k) => kindAt(k)), lost, tail);
+    if (better(now.score, best.score)) best = now;
   };
   let tried = 0;
   for (const size of ORDERS) {
@@ -241,11 +279,17 @@ function* boxes(ask: NestAsk, items: readonly Item[]): Generator<number, Seat[][
     for (const rule of RULES) {
       const rooms: Room[] = [];
       const sheets: Seat[][] = [];
+      const lost: number[] = [];
       let tail = 0;
       for (const it of order) {
         for (let k = 0; ; k++) {
           if (k === rooms.length) {
-            rooms.push(new Room(W, H));
+            // 되풀이하는 크기의 빈 원판에도 들지 않으면 놓을 데가 없다
+            if (k >= plan.length && !it.ways.some((w) => w.w <= roomAt(k)[0] + 1e-6 && w.h <= roomAt(k)[1] + 1e-6)) {
+              lost.push(it.part);
+              break;
+            }
+            rooms.push(new Room(...roomAt(k)));
             sheets.push([]);
             tail = 0;
           }
@@ -264,15 +308,15 @@ function* boxes(ask: NestAsk, items: readonly Item[]): Generator<number, Seat[][
           break;
         }
       }
-      keep(sheets, tail);
+      keep(sheets, lost, tail);
       yield ++tried / (ORDERS.length * RULES.length);
     }
   }
   // 몇 개뿐이면 한 장 덜 쓰는 놓기를 끝까지 찾아본다
-  while (items.length <= 10 && score[0] > 1) {
-    const fewer = squeeze(items, W, H, score[0] - 1);
+  while (plan.length === 1 && !best.score[0] && items.length <= 10 && best.sheets.length > 1) {
+    const fewer = squeeze(items, ...roomAt(0), best.sheets.length - 1);
     if (!fewer) break;
-    keep(fewer.map((l) => l.map(({ it, turn, x, y }) => seat(it, turn, x, y))), 0);
+    keep(fewer.map((l) => l.map(({ it, turn, x, y }) => seat(it, turn, x, y))), [], 0);
   }
   return best;
 }
@@ -386,6 +430,10 @@ class Board {
   readonly known = new Map<Pose, Int32Array>();
   tail = 0;
   constructor(
+    /** 가장자리 여유를 뺀 크기 */
+    readonly W: number,
+    readonly H: number,
+    readonly of: number,
     readonly nx: number,
     readonly ny: number,
     readonly pad: number,
@@ -521,9 +569,14 @@ function shaker(seed: number): () => number {
   };
 }
 
-function* shapes(ask: NestAsk, items: readonly number[], base: Seat[][]): Generator<number | NestResult['sheets'], Seat[][]> {
-  const { gap, edge, sheet, fixed = [] } = ask;
-  const [W, H] = [sheet[0] - 2 * edge, sheet[1] - 2 * edge];
+function* shapes(ask: NestAsk, items: readonly number[], base: Laying | null, plan: Plan, few = false): Generator<number | Laying, Laying> {
+  const { gap, edge, fixed = [], fixedOf = [] } = ask;
+  const inner = (of: number): P2 => {
+    const [w, h] = sizeAt(ask, of);
+    return [w - 2 * edge, h - 2 * edge];
+  };
+  const kindAt = (n: number): number => (n < fixed.length ? (fixedOf[n] ?? 0) : plan[Math.min(n - fixed.length, plan.length - 1)]!);
+  const [W, H] = [...plan, ...fixedOf].map(inner).reduce(([a, b], [c, d]) => [Math.max(a, c), Math.max(b, d)]);
   const still = new Map<string, Pose>();
   const stay = (s: Seat): Pose => {
     const key = `${s.part} ${s.turn} ${s.flip}`;
@@ -540,45 +593,62 @@ function* shapes(ask: NestAsk, items: readonly number[], base: Seat[][]): Genera
   const r = gap / 2;
   const grow = (p: Pose): number => r + p.dev + 1e-6;
   const pad = Math.ceil((r + ask.parts.reduce((m, p) => Math.max(m, p.dev), 0) + 1e-6) / cell) + 2;
-  const [nx, ny] = [Math.ceil(W / cell) + 1, Math.ceil(H / cell) + 1];
+  const blank = (n: number): Board => {
+    const of = kindAt(n);
+    const [w, h] = inner(of);
+    return new Board(w, h, of, Math.ceil(w / cell) + 1, Math.ceil(h / cell) + 1, pad);
+  };
   const masks = new Map<Pose, Mask>();
   for (const l of poses.values()) for (const p of l) masks.set(p, maskOf(p, 0, 0, grow(p), cell));
   const tailOf = (l: readonly Seat[]): number => l.reduce((m, s) => Math.max(m, s.x + boxOf(ask.parts[s.part]!, s)[0]), 0);
-  let best = base;
-  let score: Score = base.length ? [base.length, tailOf(base[base.length - 1]!)] : [Infinity, Infinity];
+  let best: Laying = base ? { ...base, score: [base.score[0], base.score[1], base.sheets.length ? tailOf(base.sheets[base.sheets.length - 1]!) : 0] } : { sheets: [], of: [], lost: [], score: WORST };
   const net = (k: number): number => ask.parts[k]!.loops.reduce((n, l) => n + areaOf(l), 0);
   const box = (k: number): number => ask.parts[k]!.size[0] * ask.parts[k]!.size[1];
   const keys: readonly ((k: number) => number)[] = [box, box, net, net, (k) => ask.parts[k]!.size[0], (k) => Math.min(...ask.parts[k]!.size)];
   const many = kinds.reduce((n, k) => n + poses.get(k)!.length, 0) / kinds.length;
-  const tries = Math.max(6, Math.min(48, Math.floor(10_000 / (items.length * many))));
+  const tries = few ? keys.length : Math.max(6, Math.min(48, Math.floor(10_000 / (items.length * many))));
   /** 넓이의 하한까지 줄였으면 남는 토막만 나아진다: 여덟 번 잇달아 그대로면 그만한다 */
-  const floor = leastSheets(items.reduce((n, k) => n + net(k), 0), ask);
+  const floor = ask.more?.length ? 0 : leastSheets(items.reduce((n, k) => n + net(k), 0), ask);
   let idle = 0;
   const random = shaker(items.length * 7919 + 1);
-  for (let t = 0; t < tries && !(score[0] <= floor && idle >= 8); t++) {
+  for (let t = 0; t < tries && !(!best.score[0] && best.score[1] <= floor && idle >= 8); t++) {
     const key = keys[t % keys.length]!;
     // 처음 여섯은 차례 그대로, 그 뒤는 크기를 조금씩 흔들어
     const mix = t < keys.length ? 0 : 0.35;
     const order = items.map((k, i) => ({ k, i, s: key(k) * (1 + mix * (random() - 0.5)) })).sort((a, b) => b.s - a.s || a.k - b.k || a.i - b.i);
     // 오른쪽 끝이 가장 왼쪽인 쪽으로(같으면 살이 왼쪽에 몰린 쪽: 오목한 데가 빈 쪽을 보게)와, 살이 가장 왼쪽에 몰린 쪽으로를 번갈아
     const goal = (p: Pose, x: number): number => (t & 1 ? x + p.mid + 1e-3 * p.w : x + p.w + 1e-3 * p.mid);
-    const boards = fixed.map((l) => {
-      const b = new Board(nx, ny, pad);
+    const boards = fixed.map((l, n) => {
+      const b = blank(n);
       for (const s of l) b.put({ p: stay(s), x: s.x, y: s.y }, s, maskOf(stay(s), s.x - edge, s.y - edge, grow(stay(s)), cell));
       return b;
     });
-    let lost = false;
+    let worse = false;
+    const lost: number[] = [];
+    let cost = boards.reduce((n, b) => n + costAt(ask, b.of), 0);
     for (let i = 0; i < order.length; i++) {
       const { k } = order[i]!;
+      const over = (b: Board, p: Pose): boolean => {
+        const e = p.turn % 90 ? p.dev : 0;
+        return p.w + e > b.W + 1e-6 || p.h + e > b.H + 1e-6;
+      };
       for (let n = 0; ; n++) {
-        if (n === boards.length) boards.push(new Board(nx, ny, pad));
+        if (n === boards.length) {
+          const b = blank(n);
+          if (n >= fixed.length + plan.length && poses.get(k)!.every((p) => over(b, p))) {
+            lost.push(k);
+            break;
+          }
+          boards.push(b);
+        }
         const b = boards[n]!;
         let got: { p: Pose; x: number; y: number; at: number } | null = null;
         for (const p of poses.get(k)!) {
+          if (over(b, p)) continue;
           const m = masks.get(p)!;
           const e = p.turn % 90 ? p.dev : 0;
-          const right = Math.floor((W - p.w - e + 1e-6) / cell);
-          const up = Math.floor((H - p.h - e + 1e-6) / cell);
+          const right = Math.floor((b.W - p.w - e + 1e-6) / cell);
+          const up = Math.floor((b.H - p.h - e + 1e-6) / cell);
           let own = b.known.get(p);
           if (!own) b.known.set(p, (own = new Int32Array(up + 1)));
           for (let y = 0; y <= up; y++) {
@@ -592,8 +662,8 @@ function* shapes(ask: NestAsk, items: readonly number[], base: Seat[][]): Genera
         }
         if (!got) {
           // 빈 원판에도 칸으로는 들어가지 않는 것(꼭 맞는 크기)은 귀에
-          if (b.seats.length) continue;
-          const p = poses.get(k)![0]!;
+          const p = b.seats.length ? undefined : poses.get(k)!.find((q) => !over(b, q));
+          if (!p) continue;
           got = { p, x: p.turn % 90 ? p.dev : 0, y: p.turn % 90 ? p.dev : 0, at: 0 };
         }
         const me: Put = { p: got.p, x: got.x + edge, y: got.y + edge };
@@ -606,21 +676,22 @@ function* shapes(ask: NestAsk, items: readonly number[], base: Seat[][]): Genera
           me.y -= dy;
           if (dx + dy < 1e-4) break;
         }
+        if (!b.seats.length) cost += costAt(ask, b.of);
         b.put(me, { part: k, x: me.x, y: me.y, turn: me.p.turn, flip: me.p.flip }, maskOf(me.p, me.x - edge, me.y - edge, grow(me.p), cell));
         break;
       }
       // 이미 찾은 것보다 많이 쓰면 그만 본다
-      if (boards.length > score[0]) {
-        lost = true;
+      if (lost.length > best.score[0] || (lost.length === best.score[0] && cost > best.score[1] * (1 + 1e-9))) {
+        worse = true;
         break;
       }
       yield (t + (i + 1) / order.length) / tries;
     }
     idle++;
-    if (lost) continue;
-    const now: Score = [boards.length, boards[boards.length - 1]!.tail];
-    if (better(now, score)) {
-      [best, score] = [boards.map((b) => b.seats), now];
+    if (worse) continue;
+    const now = laying(ask, boards.map((b) => b.seats), boards.map((b) => b.of), lost, boards.reduce((m, b) => (b.seats.length ? b.tail : m), 0));
+    if (better(now.score, best.score)) {
+      best = now;
       idle = 0;
       yield best;
     }
@@ -649,6 +720,31 @@ export function boxOf(part: Pick<NestPart, 'loops' | 'size'>, seat: Pick<Seat, '
   }, [0, 0]);
 }
 
+/** 원판을 쓰는 차례들: 남은 토막(작은 것부터) 뒤에 새 원판을 한 크기로만, 두 크기를 이어. most는 부품의 수, sheets는 그 크기로만 쓸 때의 장수를 재는 일 */
+function plansOf(ask: NestAsk, most: number, sheets: (plan: Plan) => number): Plan[] {
+  const more = ask.more ?? [];
+  const area = (k: number): number => sizeAt(ask, k)[0] * sizeAt(ask, k)[1];
+  const used = (k: number): number => (ask.fixedOf ?? []).filter((x) => x === k).length;
+  const first = more
+    .flatMap((x, i) => (x.n === null ? [] : [{ k: i + 1, n: Math.min(most, Math.max(0, x.n - used(i + 1))) }]))
+    .sort((a, b) => area(a.k) - area(b.k))
+    .flatMap(({ k, n }) => Array.from({ length: n }, () => k));
+  const free = [0, ...more.flatMap((x, i) => (x.n === null ? [i + 1] : []))];
+  const out: Plan[] = free.map((k) => [...first, k]);
+  if (free.length > 1)
+    for (const k of free) {
+      const n = sheets([...first, k]);
+      // 큰 조립에서도 차례의 수는 짝마다 여덟까지
+      const cuts = [...new Set(Array.from({ length: Math.min(8, n - 1) }, (_, i) => Math.round(((i + 1) * (n - 1)) / Math.min(8, n - 1))))];
+      for (const j of free) if (j !== k) for (const c of cuts) out.push([...first, ...Array.from({ length: c }, () => k), j]);
+    }
+  return out;
+}
+/** 끝까지 돌려 마지막 답만 */
+function drain<T, R>(run: Generator<T, R>): R {
+  for (let s = run.next(); ; s = run.next()) if (s.done) return s.value;
+}
+
 /** 앉힌다. 도는 동안 한 일의 몫(0 ~ 1)이나 지금까지 가장 나은 답을 내놓는다 */
 export function* nest(ask: NestAsk): Generator<number | NestResult, NestResult> {
   const left: NestResult['left'] = [];
@@ -659,7 +755,7 @@ export function* nest(ask: NestAsk): Generator<number | NestResult, NestResult> 
     const ways: Item['ways'] = [];
     for (const turn of anglesOf(p, ask.turns, true)) {
       const [w, h] = turn % 180 ? [p.size[1], p.size[0]] : p.size;
-      if (holds(ask, w, h) && !ways.some((q) => Math.abs(q.w - w - ask.gap) < TINY && Math.abs(q.h - h - ask.gap) < TINY)) ways.push({ turn, w: w + ask.gap, h: h + ask.gap });
+      if (holdsAny(ask, w, h) && !ways.some((q) => Math.abs(q.w - w - ask.gap) < TINY && Math.abs(q.h - h - ask.gap) < TINY)) ways.push({ turn, w: w + ask.gap, h: h + ask.gap });
     }
     // 비스듬히만 들어가는 긴 것
     if (!ways.length && !(ask.how === 'shape' && posesOf(ask, part, () => false).length)) {
@@ -671,27 +767,67 @@ export function* nest(ask: NestAsk): Generator<number | NestResult, NestResult> 
       if (ways.length) items.push({ part, ways });
     }
   });
-  if (!list.length) return { sheets: ask.fixed ?? [], left };
+  if (!list.length) return { sheets: ask.fixed ?? [], of: ask.fixedOf ?? (ask.fixed ?? []).map(() => 0), left };
+  /** 놓지 못한 것(토막에만 드는데 토막이 모자란 것)을 들어가지 않는 것과 함께 */
+  const say = (x: Laying): NestResult => ({ sheets: x.sheets, of: x.of, left: [...left, ...[...new Set(x.lost)].map((part) => ({ part, n: x.lost.filter((k) => k === part).length }))] });
   const whole = items.length === list.length;
   const part = ask.how === 'box' ? 1 : 0.1;
-  let base: Seat[][] = [];
+  let base: Laying | null = null;
+  let plans: Plan[] = [[0]];
   if (items.length && whole && !ask.fixed) {
-    const run = boxes(ask, items);
+    if (ask.more?.length) {
+      plans = plansOf(ask, items.length, (p) => drain(boxes(ask, items, p)).sheets.length);
+      const all: { plan: Plan; x: Laying }[] = [];
+      for (const plan of plans) {
+        all.push({ plan, x: drain(boxes(ask, items, plan)) });
+        yield (part * all.length) / plans.length;
+      }
+      all.sort((a, b) => (better(a.x.score, b.x.score) ? -1 : better(b.x.score, a.x.score) ? 1 : 0));
+      plans = all.slice(0, 3).map((x) => x.plan);
+      base = all[0]!.x;
+    } else {
+      const run = boxes(ask, items, plans[0]!);
+      for (let s = run.next(); ; s = run.next()) {
+        if (s.done) {
+          base = s.value;
+          break;
+        }
+        yield s.value * part;
+      }
+    }
+  } else if (ask.more?.length) plans = plansOf(ask, list.length, () => 1);
+  const byBox = (set: readonly number[], of: number): Laying => drain(boxes(ask, set.flatMap((k) => items.find((x) => x.part === k) ?? []), [of]));
+  if (ask.how === 'box' && !ask.fixed) return say(base ? cheaper(ask, base, byBox) : { sheets: [], of: [], lost: [], score: WORST });
+  if (base) yield say(base);
+  let best = base;
+  for (const [i, plan] of plans.entries()) {
+    const run = shapes(ask, list, best, plan);
     for (let s = run.next(); ; s = run.next()) {
       if (s.done) {
-        base = s.value;
+        best = s.value;
         break;
       }
-      yield s.value * part;
+      yield typeof s.value === 'number' ? part + (1 - part) * ((i + s.value) / plans.length) : say(s.value);
     }
   }
-  if (ask.how === 'box' && !ask.fixed) return { sheets: base, left };
-  if (base.length) yield { sheets: base, left };
-  const run = shapes(ask, list, base);
-  for (let s = run.next(); ; s = run.next()) {
-    if (s.done) return { sheets: s.value, left };
-    yield typeof s.value === 'number' ? part + (1 - part) * s.value : { sheets: s.value, left };
-  }
+  return say(cheaper(ask, best!, (set, of) => drain(shapes({ ...ask, fixed: [] }, set, null, [of], true)), ask.fixed?.length));
+}
+/** 새 원판마다, 거기 든 것이 모두 더 싼 크기 한 장에 드는지. 손으로 놓은 원판(앞의 kept장)은 그대로 둔다 */
+function cheaper(ask: NestAsk, x: Laying, lay: (set: readonly number[], of: number) => Laying, kept = 0): Laying {
+  const free = [0, ...(ask.more ?? []).flatMap((s, i) => (s.n === null ? [i + 1] : []))].sort((a, b) => costAt(ask, a) - costAt(ask, b));
+  if (free.length < 2) return x;
+  const [sheets, of] = [x.sheets.slice(), x.of.slice()];
+  sheets.forEach((l, n) => {
+    if (n < kept || scrap(ask, of[n]!)) return;
+    for (const k of free) {
+      if (costAt(ask, k) >= costAt(ask, of[n]!) * (1 - 1e-9)) return;
+      const y = lay(l.map((s) => s.part), k);
+      if (y.lost.length || y.sheets.length !== 1 || y.sheets[0]!.length !== l.length) continue;
+      [sheets[n], of[n]] = [y.sheets[0]!, k];
+      return;
+    }
+  });
+  return { ...x, sheets, of };
 }
 
 // ───────────────────────── 다시 재기 ─────────────────────────

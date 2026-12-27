@@ -238,6 +238,8 @@ describe('276차 감사 표(소스 글): 브라우저 쪽 번역에 닿는 자�
         // 파일 주소로 열기(openurl): 다른 사이트 확인 창의 주소 전체(code — 남이 준 주소 글) 하나 더(2 → 3)
         'src/app/app.ts': 3,
         [ETOOL]: 1,
+        // 608차: 지은 드릴 프로그램(기계의 글)
+        'src/app/drillview.ts': 1,
         'src/app/ftext.ts': 1,
         'src/app/keysnap.ts': 1,
         'src/app/menu.ts': 1,

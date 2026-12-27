@@ -70,7 +70,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/app/bendwas.ts', "type: 'tubes', shapes: ask.shapes.map(", false, 'T27 앞 판에서 관을 찾을 형상(603차) — 견준 뒤에도 앞 판의 장면이 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/worker/check.worker.ts', "type: 'welds', result }", false, 'T22 찾은 이음의 선과 길이(603차) — 수(옮길 버퍼 없음)'],
   ['src/app/quoteview.ts', "type: 'stocks', shapes }", false, 'T23 소재를 찾을 형상(592차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
-  ['src/app/askwork.ts', 'w.postMessage(ask(id));', false, 'T34 판금을 찾을 형상과, 앉힐 부품의 꺾은선(606차) · 접을 판의 조각과 이음(607차) — 문서와 창이 계속 쓰므로 복제(T7과 같음)'],
+  ['src/app/askwork.ts', 'w.postMessage(ask(id));', false, 'T34 판금을 찾을 형상과, 앉힐 부품의 꺾은선(606차) · 접을 판의 조각과 이음(607차) · 구멍을 찾을 형상(608차) — 문서와 창이 계속 쓰므로 복제(T7과 같음)'],
   ['src/worker/fold.worker.ts', 'const say = (m: FoldResponse): void => ctx.postMessage(m);', false, 'T35 접는 걸음과 진행(607차) — 수 몇 개씩의 객체라 옮길 버퍼가 없음'],
   ['src/worker/nest.worker.ts', 'const say = (m: NestResponse): void => ctx.postMessage(m);', false, 'T34 놓은 자리와 진행(606차) — 수 몇 개씩의 객체라 옮길 버퍼가 없음'],
   ['src/worker/check.worker.ts', "type: 'tubes', result }", false, 'T23 찾은 관의 가운데 선(602차) — 수(옮길 버퍼 없음)'],
@@ -158,7 +158,7 @@ describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가
     });
     if (calls !== 59) bad.push(`postMessage( 줄 ${calls} — 59이어야(리드 셈 48 + 598차 하나 + 602차 하나 + 603차 둘 + 604차 둘 + 605차 둘 + 606차 둘 + 607차 하나)`);
     const workers = src.filter((f) => read(f).includes('new Worker('));
-    if (workers.join(' ') !== 'src/app/app.ts src/app/bendwas.ts src/app/client.ts src/app/compareview.ts src/app/findgroup.ts src/app/flatview.ts src/app/foldview.ts src/app/holesview.ts src/app/inspectview.ts src/app/millview.ts src/app/millwas.ts src/app/moldview.ts src/app/moveview.ts src/app/nestview.ts src/app/printview.ts src/app/projectrun.ts src/app/quoteview.ts src/app/revise.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/unmakerun.ts src/app/weldwas.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
+    if (workers.join(' ') !== 'src/app/app.ts src/app/bendwas.ts src/app/client.ts src/app/compareview.ts src/app/drillview.ts src/app/findgroup.ts src/app/flatview.ts src/app/foldview.ts src/app/holesview.ts src/app/inspectview.ts src/app/millview.ts src/app/millwas.ts src/app/moldview.ts src/app/moveview.ts src/app/nestview.ts src/app/printview.ts src/app/projectrun.ts src/app/quoteview.ts src/app/revise.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/unmakerun.ts src/app/weldwas.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
     // 옮김 목록을 만드는 판정(instanceof ArrayBuffer·isView)은 워커가 만든 것만 본다 — 다른 창(영역)이 없다
     for (const f of ['src/app/app.ts', 'src/app/client.ts', 'src/app/entpick.ts', 'src/worker/check.worker.ts', 'src/worker/project.worker.ts']) if (read(f).includes('collectTransfers')) bad.push(`collectTransfers를 화면·검사 워커에서 부름: ${f}`);
     // ③ 고침 근거: 겹친 부피 결과는 강조 삼각형 없이 보내고, 화면이 먼저 받은 쌍 목록의 것을 잇는다

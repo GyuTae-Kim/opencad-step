@@ -1114,7 +1114,7 @@ describe('236차: 누를 자리의 꼴마다 키보드 길 — 그린 DOM(넓은
     expect(els.filter((el) => reachOf(el) === 'alt').map(tagOf).sort()).toContain('div.section-handle');
   });
 
-  it('원문: Tab 멈춤을 빼거나 옮기는 자리(tabindex·aria-hidden)는 무리·대신·없음 줄뿐이고, tabindex를 쓰는 파일은 열(294차 dialog.ts — 찾기만 · 511차 panelview.ts — 초점 자리만 · 566차 infoview.ts — 숨은 파일 칸), 링크는 모두 href·download가 있다', () => {
+  it('원문: Tab 멈춤을 빼거나 옮기는 자리(tabindex·aria-hidden)는 무리·대신·없음 줄뿐이고, tabindex를 쓰는 파일은 열하나(608차 drillview.ts — 굴려 읽는 글 칸에 Tab으로 닿게 · 294차 dialog.ts — 찾기만 · 511차 panelview.ts — 초점 자리만 · 566차 infoview.ts — 숨은 파일 칸), 링크는 모두 href·download가 있다', () => {
     const odd = SITES.filter((s) => /\btabindex:|'aria-hidden': 'true'/.test(s.attrs));
     // 나무 눈·패널 탭(roving tabindex)·메뉴 항목(tabindex −1 — 화살표로 옮김)·나무 펼침(줄의 →·←)·숨은 파일 칸 셋(566차 앞 판 고르기)
     expect(odd.map((s) => s.key).sort()).toEqual(['button.eye', 'button.menu-item', 'button.tab', 'button.twisty', 'input.explode-file', 'input[type=file]', 'input[type=file]']);
@@ -1126,7 +1126,7 @@ describe('236차: 누를 자리의 꼴마다 키보드 길 — 그린 DOM(넓은
     // 그 밖의 칸은 기본 Tab 멈춤(무리 칸은 keynav.ts·treeview.ts·panel.ts가 tabIndex를 옮긴다 — resize.ts 손잡이·panel.ts 탭 본문은 0)
     // 294차: dialog.ts는 연 단추가 그사이 숨었으면 그 도구 막대의 Tab 멈춤([tabindex="0"])을 찾아 초점만 준다(293차 menu.ts back 꼴 — Tab 멈춤을 빼거나 옮기지 않음, doubletap294 A2①)
     // 511차: panelview.ts는 「N줄 더 보기」 뒤 새로 보인 첫 경고 줄(누를 것이 아닌 li)에 초점을 줄 −1만(Tab 멈춤은 늘거나 줄지 않음)
-    expect(SRC.filter(([, t]) => /\btabindex\b|\btabIndex\b/.test(t)).map(([f]) => f)).toEqual(['app.ts', 'dialog.ts', 'explodetool.ts', 'infoview.ts', 'keynav.ts', 'menu.ts', 'panel.ts', 'panelview.ts', 'resize.ts', 'treeview.ts']);
+    expect(SRC.filter(([, t]) => /\btabindex\b|\btabIndex\b/.test(t)).map(([f]) => f)).toEqual(['app.ts', 'dialog.ts', 'drillview.ts', 'explodetool.ts', 'infoview.ts', 'keynav.ts', 'menu.ts', 'panel.ts', 'panelview.ts', 'resize.ts', 'treeview.ts']);
     expect(SITES.filter((s) => s.key === 'a' || s.key.startsWith('a.')).every((s) => /\b(href|download):/.test(s.attrs))).toBe(true);
   });
 

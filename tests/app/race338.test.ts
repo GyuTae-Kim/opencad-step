@@ -100,7 +100,7 @@ const WAITS: Record<string, number> = {
   // 590차: 부품 도면 한 벌의 조각을 받기(C18)와 두 워커의 듣개 넷 · 요청 둘(W13), 다 그린 뒤(W13)
   // 592차: 가공 견적의 조각을 받기(C19)
   // 606차: 원판에 앉히기 조각도(4 → 5)
-  'src/app/projectmenu.ts': 6,
+  'src/app/projectmenu.ts': 7,
   // 596차: 두께와 구배 — 묶음의 조각을 받은 뒤(C20), 워커의 듣개 셋과 요청 · 저장 조각을 받은 뒤(W17)
   'src/app/moldtool.ts': 1,
   'src/app/moldview.ts': 5,

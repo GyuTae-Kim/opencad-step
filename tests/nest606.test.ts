@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { StepDoc } from '../src/app/doc';
 import { sheetShape } from '../src/app/flatpaper';
-import { faults, leastSheets, nest, type NestAsk, type NestPart, type NestResult, type P2, pushed, restOf, type Seat, squeeze } from '../src/app/nest';
+import { faults, leastSheets, nest, type NestAsk, type NestPart, type NestResult, type P2, pushed, restOf, type Seat, sizeAt, squeeze } from '../src/app/nest';
 import { askOf, gather, type NestTab, type NestUse, numbersText, partOf, placed, settle, sumOf } from '../src/app/nestask';
 import { layoutDxf } from '../src/app/nestpaper';
 import { readSheet, type SheetResult } from '../src/app/sheetmetal';
@@ -57,6 +57,23 @@ describe('606차 원판에 앉히는 셈', () => {
     expect([more.sheets.length, more.sheets[0]!.length, more.sheets[0]![0]]).toEqual([1, 3, { part: 0, x: 5, y: 5, turn: 0, flip: false }]);
   });
 
+  it('608차: 남은 토막을 작은 것부터 먼저 채우고, 새 원판은 값이나 넓이가 적은 크기로 섞는다', () => {
+    const of = (parts: NestPart[], more: Partial<NestAsk>): { of: number[]; left: NestResult['left']; bad: number } => {
+      const q = ask(parts, more);
+      const r = run(q);
+      return { of: r.of, left: r.left, bad: r.sheets.reduce((n, l, i) => n + faults({ ...q, sheet: sizeAt(q, r.of[i]!) }, [l]).length, 0) };
+    };
+    const five = [part(5, box(100, 100))];
+    // 200 × 100에 둘씩: 세 장(넓이 6). 100 × 100도 살 수 있으면 넓이 5로
+    expect([of(five, {}).of, of(five, { more: [{ size: [100, 100], n: null, price: null }] })]).toEqual([[0, 0, 0], { of: [1, 1, 1, 1, 1], left: [], bad: 0 }]);
+    // 값: 큰 것 10, 작은 것 7이면 큰 것 둘과 작은 것 하나(27). 값이 하나라도 없으면 넓이로
+    expect([of(five, { price: 10, more: [{ size: [100, 100], n: null, price: 7 }] }).of.sort(), of(five, { price: null, more: [{ size: [100, 100], n: null, price: 7 }] }).of.length]).toEqual([[0, 0, 1], 5]);
+    // 토막 둘(하나는 너무 작다)을 먼저 쓰고 나머지 셋은 새 원판 두 장
+    for (const how of ['box', 'shape'] as const) expect(of(five, { how, more: [{ size: [120, 110], n: 2, price: null }, { size: [90, 300], n: 4, price: null }] })).toEqual({ of: [1, 1, 0, 0], left: [], bad: 0 });
+    // 새 원판에는 들지 않고 토막에만 드는 긴 것은 토막의 수만큼만
+    expect(of([part(3, box(300, 20))], { more: [{ size: [310, 50], n: 1, price: null }] })).toEqual({ of: [1], left: [{ part: 0, n: 1 }], bad: 0 });
+  });
+
   it('겹침 · 좁은 사이 · 모자란 여유 · 빠진 수를 다시 재어 찾고, 닿을 때까지 민 자리는 어긋나지 않는다', () => {
     const a = ask([part(3, box(50, 40)), part(1, box(90, 90), [[20, 20], [20, 70], [70, 70], [70, 20]])], { gap: 3, edge: 5 });
     const at = (p: number, x: number, y: number): Seat => ({ part: p, x, y, turn: 0, flip: false });
@@ -78,8 +95,8 @@ describe('606차 문서에서 원판의 DXF까지', () => {
   let d: StepDoc;
   let known: Map<Float32Array, SheetResult>;
   const disc = (x: number, y: number, r: number): Seg[] => rev([{ p: [x + r, y], arc: [x, y, true] }, { p: [x - r, y], arc: [x, y, true] }]);
-  const use: NestUse = { sheet: [400, 300], gap: 4, edge: 6, turns: 'quarter', flip: true, how: 'shape', sets: 2 };
-  const tab = (g: NestTab['g'], sheets: Seat[][]): NestTab => ({ g, use, price: 10, off: new Set(), across: new Set(), sheets, out: [], left: [], all: [], sum: sumOf(askOf(g, use, new Set(), new Set()), [], { sheet: null, metre: null, pierce: null }), faults: [], past: [] });
+  const use: NestUse = { sheet: [400, 300], more: [], gap: 4, edge: 6, turns: 'quarter', flip: true, how: 'shape', sets: 2 };
+  const tab = (g: NestTab['g'], sheets: Seat[][]): NestTab => ({ g, use, price: 10, off: new Set(), across: new Set(), sheets, of: sheets.map(() => 0), out: [], left: [], all: [], sum: sumOf(askOf(g, use, new Set(), new Set()), [], { sheet: null, metre: null, pierce: null }), faults: [], past: [] });
 
   beforeAll(() => {
     const k = new Kit('inch');
