@@ -14,11 +14,11 @@ import type { BundleRequest, BundleResult, MeshFormat, MeshRequest, MeshResult, 
 
 /**
  * 608차: 파일을 열 때 먼저 멈추는 조립 자리의 한도(부품 하나가 셋쯤). 해석기의 한도 25만 자리(그물 8만 3천)를 다 놓으면 브라우저와 그래픽의 메모리가 2.6 GB였다(README 58차).
- * 메모리가 4 GB 이하인 기기와, 메모리를 알려 주지 않는 손가락 기기(iPhone · iPad)는 5만, 그 밖은 10만. 넘으면 띠로 알리고 거기서 「모두 놓기」로 해석기의 한도까지 놓는다(placed.ts)
+ * 메모리가 4 GB 이하인 기기와, 메모리를 알려 주지 않는 손가락 기기(iPhone · iPad)는 5만, 그 밖은 10만. 손가락 기기인지는 앱이 들고 있는 것(coarse)을 받는다 — 열 때마다 새로 물으면 듣개 목록이 쌓인다(theme295). 넘으면 띠로 알리고 거기서 「모두 놓기」로 해석기의 한도까지 놓는다(placed.ts)
  */
-export function placeLimit(): number {
+export function placeLimit(coarse: boolean | undefined): number {
   const m = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return (m ? m <= 4 : window.matchMedia?.('(pointer: coarse)').matches) ? 50_000 : 100_000;
+  return (m ? m <= 4 : coarse) ? 50_000 : 100_000;
 }
 
 /** 질량 속성 적분 소식: 진행(끝낸 입체의 값) 또는 멈춤(다른 파일을 열었거나 워커가 멈춤) */

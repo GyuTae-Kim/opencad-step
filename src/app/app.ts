@@ -1262,7 +1262,7 @@ export class StepApp {
       const size = buf.byteLength;
       // 177차: 해석에 쓰는 곡면 품질 — 다 열면 source에 남겨, 끝(finally — 178차)에서 그새 바뀐 설정과 견준다(retessellate)
       const quality = this.display.quality;
-      const most = all ? undefined : placeLimit();
+      const most = all ? undefined : placeLimit(this.coarse?.matches);
       const res = await this.client.parse(
         name,
         buf,

@@ -205,14 +205,11 @@ describe('608차 실제 앱: 조립 자리를 다 놓지 못한 문서', () => {
   });
 
   it('메모리가 4 GB 이하이거나 모르는 손가락 기기는 5만 자리', () => {
-    const was = g.matchMedia;
     const at = (deviceMemory: number | undefined, coarse: boolean): number => {
       Object.defineProperty(navigator, 'deviceMemory', { value: deviceMemory, configurable: true });
-      g.matchMedia = (q: string) => ({ media: q, matches: coarse });
-      return placeLimit();
+      return placeLimit(coarse);
     };
     expect([at(8, true), at(undefined, false), at(4, false), at(undefined, true)]).toEqual([100_000, 100_000, 50_000, 50_000]);
     Reflect.deleteProperty(navigator, 'deviceMemory');
-    g.matchMedia = was;
   });
 });
