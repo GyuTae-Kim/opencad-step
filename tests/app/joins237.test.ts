@@ -363,9 +363,10 @@ const JOINS: Record<string, number> = {
   "app/fastpaper.ts join ' → '": 1,
   "app/fastpaper.ts tmpl ', '": 1,
   "app/fastpaper.ts join ' · '": 3,
-  "app/fastpaper.ts join ', '": 9,
+  "app/fastpaper.ts join ', '": 14,
   "app/fastpaper.ts tmpl ' ('": 4,
-  "app/fastpaper.ts tmpl ' — '": 1,
+  "app/fastpaper.ts tmpl ' — '": 2,
+  "app/fastpaper.ts tmpl ' / '": 1,
   "app/fastpaper.ts tmpl ': '": 5,
   // 609차: 조일 공구의 칸 — 볼트 번호와 부품 이름(파일의 글)의 나열, 조이는 차례, 옮긴 조각들 사이, 공구와 그 답, 단위, 진행
   // 611차: 용접 토치 — 부품의 이름과 이음의 번호를 잇는 쉼표, 차례의 화살표, 조각 사이의 가운뎃점(화면 · 종이)
@@ -392,6 +393,18 @@ const JOINS: Record<string, number> = {
   "app/wrenchview.ts piece ' — '": 1,
   "app/wrenchview.ts tmpl ' ('": 1,
   "app/wrenchview.ts tmpl ' / '": 1,
+  // 614차: 상자에 담기 — 옮긴 조각들 사이, 부품 번호의 목록, 단위, 상자의 번호와 수
+  "app/packpaper.ts join ' · '": 6,
+  "app/packpaper.ts join ', '": 6,
+  "app/packpaper.ts tmpl ' ('": 11,
+  "app/packpaper.ts tmpl ' / '": 2,
+  "app/packpaper.ts tmpl ' · '": 7,
+  "app/packpaper.ts tmpl ' — '": 2,
+  "app/packpaper.ts tmpl ': '": 5,
+  "app/packview.ts join ', '": 2,
+  "app/packview.ts piece ' · '": 13,
+  "app/packview.ts tmpl ' ('": 1,
+  "app/packview.ts tmpl ' / '": 1,
   // 612차: 액이 고이는 데 — 자세와 부피, 겹친 두 부품, 옮긴 조각들 사이, 단위와 진행
   "app/drainask.ts tmpl ' · '": 1,
   // 613차: 까닭이 같은 고임의 번호들

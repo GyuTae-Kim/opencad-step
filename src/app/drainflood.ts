@@ -490,6 +490,8 @@ export interface Flood {
 /** 다시 자른 선이 이보다 많아지면(Node에서 3초쯤) 가까운 높이들을 한 무리로 보고 다시 훑는다 */
 const MOST = 3e6;
 const ROUGH = 1500;
+/** 그릴 때는 다시 자른 선이 이만큼(0.2초, 겉의 삼각형 30만 개쯤)까지만 높이마다 자르고, 넘으면 성글게 나눈다 */
+const DRAW = 1.5e5;
 
 class Heap {
   private readonly l: number[] = [];
@@ -534,10 +536,10 @@ function pile({ spans }: Walk, s: number, t: number): number {
   return sum;
 }
 
-/** 위쪽을 정해 한 번 붓는다. fine은 이보다 가까운 높이를 하나로 보는 값, how가 draw면 고인 것의 겉도 내고, plain이면 귀만 고치지 않고 늘 다시 자른다(시험이 견준다) */
-export function flood(g: Swollen, axes: readonly [V3, V3, V3], fine: number, how?: 'draw' | 'plain'): Flood {
-  const [draw, plain] = [how === 'draw', how !== undefined];
-  const got = g.many ? null : pour(g, axes, fine, draw, plain, MOST);
+/** 위쪽을 정해 한 번 붓는다. fine은 이보다 가까운 높이를 하나로 보는 값, how가 plain이면 귀만 고치지 않고 늘 다시 자른다(시험이 견준다) */
+export function flood(g: Swollen, axes: readonly [V3, V3, V3], fine: number, how?: 'plain'): Flood {
+  const plain = how === 'plain';
+  const got = g.many ? null : pour(g, axes, fine, false, plain, MOST);
   if (got) return got;
   g.many = true;
   // 삼각형이 아주 많다: 높이를 성글게 나눈다
@@ -546,8 +548,10 @@ export function flood(g: Swollen, axes: readonly [V3, V3, V3], fine: number, how
     const z = dot([g.G[i]!, g.G[i + 1]!, g.G[i + 2]!], axes[2]);
     [lo, hi] = [Math.min(lo, z), Math.max(hi, z)];
   }
-  return pour(g, axes, Math.max(fine, (hi - lo) / ROUGH), draw, plain, Infinity)!;
+  return pour(g, axes, Math.max(fine, (hi - lo) / ROUGH), false, plain, Infinity)!;
 }
+/** 고인 것의 겉까지 내는 한 번(614차). 높이마다 자르면 겉이 벽을 고르게 따르고, 그 일이 많으면 rough 안의 높이들을 한 무리로 본다 */
+export const dressed = (g: Swollen, axes: readonly [V3, V3, V3], fine: number, rough: number): Flood => (g.many ? null : pour(g, axes, fine, true, true, DRAW)) ?? pour(g, axes, rough, true, true, Infinity)!;
 
 function pour(g: Swollen, axes: readonly [V3, V3, V3], fine: number, draw: boolean, plain: boolean, most: number): Flood | null {
   const { G, b: { T, E, mate, ends, body, star, side } } = g;
@@ -1298,9 +1302,12 @@ function pour(g: Swollen, axes: readonly [V3, V3, V3], fine: number, draw: boole
 
 /** 한 조각의 옆(테두리마다 두 높이의 귀를 이은 띠)과, 위가 물의 겉이면 뚜껑(윗그림을 귀의 y마다 끊은 사다리꼴) */
 function dress(out: number[], own: readonly Isle[], top: number, lid: boolean): void {
-  /** 테두리 w의 k번째 귀가 높이 z에서 놓인 자리 */
+  /**
+   * 테두리 w의 k번째 귀가 높이 z에서 놓인 자리. 두 높이의 귀는 꼴이 바뀌는 무리의 바깥 끝(a · b)에서 잰 것이고 조각은 무리의 가운데에서 끊기니, 벗어난 만큼은 귀가 가던 줄을 따라 내다본다(614차): a · b에 붙들어 두면
+   * 띠마다 벽에서 1°쯤 기울어 톱니가 되고, 벽을 드나들며 겉에 가는 줄무늬로 보였다. 얇은 층에서는 그 층이 움직인 만큼까지만
+   */
   const at = ({ spans: [a = 0, b = 0], lo, hi }: Walk, k: number, z: number): [number, number] => {
-    const t = b > a && hi ? Math.max(0, Math.min(1, (z - a) / (b - a))) : 0;
+    const t = b > a && hi ? Math.max(-1, Math.min(2, (z - a) / (b - a))) : 0;
     const q = hi ?? lo!;
     return [lo![k * 2]! + (q[k * 2]! - lo![k * 2]!) * t, lo![k * 2 + 1]! + (q[k * 2 + 1]! - lo![k * 2 + 1]!) * t];
   };

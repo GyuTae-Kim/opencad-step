@@ -510,6 +510,16 @@ const ROWS: Row[] = [
     proof: [['src/app/liftview.ts', /host\.toast\?\.\(\[`들어 올릴 때를 저장하지 못했습니다: /]],
   },
   {
+    id: 'I9',
+    what: '상자에 담기(614차): 그림이나 표를 만들지 못한 까닭',
+    times: [['error', 8000]],
+    action: null,
+    elsewhere: '담은 답과 넣은 값은 묶음에 그대로 남아 다시 누를 수 있다',
+    verdict: '나',
+    sites: { ['src/app/packview.ts host.toast']: 1 },
+    proof: [['src/app/packview.ts', /host\.toast\?\.\(\[`상자에 담은 것을 저장하지 못했습니다: /]],
+  },
+  {
     id: 'I8',
     what: '액이 고이는 데(612차): 그림이나 표를 만들지 못한 까닭',
     times: [['error', 8000]],

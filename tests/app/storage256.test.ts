@@ -82,6 +82,8 @@ const STORES: Record<string, number[]> = {
   'src/app/wrenchkinds.ts': [1, 1, 0, 2, 0, 0, 0],
   // 611차: 걸이와 줄의 값, 용접 토치의 고친 치수
   'src/app/liftask.ts': [1, 1, 0, 2, 0, 0, 0],
+  // 614차: 담을 상자와 판 · 완충 · 팔레트
+  'src/app/packask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 612차: 고이는 데의 틈 · 양 · 각
   'src/app/drainask.ts': [1, 1, 0, 2, 0, 0, 0],
   'src/app/torchask.ts': [1, 1, 0, 2, 0, 0, 0],

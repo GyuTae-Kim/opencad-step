@@ -141,7 +141,7 @@ describe('609차 조일 공구의 칸', () => {
     button('조일 공구 CSV로 저장').click();
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     const csv = (saved[0]!.text as string).split('\r\n');
-    expect([saved[0]!.tail, csv.length, csv[1], csv[7]]).toEqual(['-wrenches.csv', 9, '3-1,육각 볼트,M8,먼저 조여야 함,4,,볼트 머리 쪽,소켓,아니요,0,끼운 자리가 막힘: 1.76 mm 겹침,#4 Cap,소켓 바깥지름 17.9 mm 이하이면 됨,-40,0,40', '5,기둥머리 볼트,M8,모름,,,볼트 머리 쪽,,,,볼트 머리에 공구 홈을 그리지 않아 모름,,,40,0,40']);
+    expect([saved[0]!.tail, csv.length, csv[1], csv[7]]).toEqual(['-wrenches.csv', 9, '3-1,육각 볼트,M8,먼저 조여야 함,4,,볼트 머리 쪽,소켓,넣은 소켓,"소켓 바깥지름 21.5 mm, 소켓 길이 38 mm, 소켓 속 깊이 22 mm",아니요,0,끼운 자리가 막힘: 1.76 mm 겹침,#4 Cap,소켓 바깥지름 17.9 mm 이하이면 됨,-40,0,40', '5,기둥머리 볼트,M8,모름,,,볼트 머리 쪽,,,,,,볼트 머리에 공구 홈을 그리지 않아 모름,,,40,0,40']);
     button('체결 부품 표 PDF로 저장').click();
     await vi.waitFor(() => expect(saved).toHaveLength(2));
     const page = readPdf(saved[1]!.text as string).pages[0]!.marks.filter(isText).map((t) => t.text);
@@ -203,6 +203,21 @@ describe('609차 조일 공구의 칸', () => {
     await tried();
     // 이웃 볼트의 머리까지 16 − 6.5 = 9.5: 반지름 8.75에 여유 0.5면 든다
     expect(list().filter((s) => /소켓|가는/.test(s))).toEqual(['넣은 소켓 Ø21.5 mm × 38 mm됨 1 / 2들어가고 돎: 3-23-1 — 끼운 자리가 막힘: 1.76 mm 겹침', '가는 13 Ø17.5 mm × 38 mm됨 2 / 2이 치수로 넣기지우기']);
+    // 614차: 견준 답은 CSV와 PDF에도. 넣은 공구의 아홉 줄 뒤에, 읽은 스패너 둘과 제 소켓이 볼트 둘마다, 읽은 육각 렌치가 하나: 일곱 줄
+    const files = async (label: string): Promise<File> => {
+      const n = saved.length;
+      button(label).click();
+      await vi.waitFor(() => expect(saved.length).toBe(n + 1));
+      return saved[n]!;
+    };
+    const csv = (await files('조일 공구 CSV로 저장')).text as string;
+    expect([csv.split('\r\n').length, csv.split('\r\n').filter((s) => s.includes('가는 13'))]).toEqual([16, [
+      '3-1,육각 볼트,M8,,,,볼트 머리 쪽,소켓,가는 13,"소켓 바깥지름 17.5 mm, 소켓 길이 38 mm, 소켓 속 깊이 22 mm",예,360,,,,-40,0,40',
+      expect.stringMatching(/^3-2,육각 볼트,M8,,,,볼트 머리 쪽,소켓,가는 13,.*,예,/),
+    ]]);
+    const print = async (): Promise<string> => readPdf((await files('체결 부품 표 PDF로 저장')).text as string).pages.flatMap((p) => p.marks.filter(isText).map((t) => t.text)).join(' ');
+    const paper = await print();
+    expect(['Compared tools', 'Entered socket', 'Socket outer diameter 17.5', '2 / 2', '1 / 2'].filter((s) => !paper.includes(s))).toEqual([]);
     const han = /[\uac00-\ud7a3]/;
     const words = [...box.querySelectorAll('*')].flatMap((e) => [e.getAttribute('aria-label') ?? '', ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue!)]).filter((s) => han.test(s) && !s.includes('가는 13'));
     expect(['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...new Set(words)].filter((s) => han.test(translate(s.trim(), l))).map((s) => `${l} ${s}`))).toEqual([]);
@@ -210,6 +225,8 @@ describe('609차 조일 공구의 칸', () => {
     [...box.querySelectorAll('[role=listitem]')].find((r) => text(r).startsWith('가는 13'))!.querySelector<HTMLElement>('button')!.click();
     await settled();
     expect([(d.wrench as unknown as WrenchPane).table!.ask.tools.out[13]!.wide, text(document.activeElement)]).toEqual([17.5, '한 번에 대어 보기']);
+    // 다시 셈하면 앞의 견준 답은 파일에도 없다
+    expect([((await files('조일 공구 CSV로 저장')).text as string).includes('가는 13'), (await print()).includes('Compared tools')]).toEqual([false, false]);
     button('지우기').click();
     expect([list().some((s) => s.startsWith('가는')), localStorage.getItem('opencad-step.wrench-own')]).toEqual([false, '[]']);
     localStorage.removeItem('opencad-step.wrench-own');

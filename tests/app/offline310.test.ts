@@ -139,6 +139,9 @@ const DYNAMIC: Record<string, string[]> = {
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
   // 603차: 걸리는 부품의 CSV
   'src/app/moveview.ts': ['./hitcsv'],
+  // 614차: 상자에 담기의 묶음과 그 파일
+  'src/app/packtool.ts': ['./packview'],
+  'src/app/packview.ts': ['./packpaper'],
   'src/app/panelview.ts': ['./hitcsv'],
   'src/app/printview.ts': ['./printpaper'],
   'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview', './foldview', './drillview'],
@@ -190,6 +193,8 @@ const WORKERS: Record<string, string[]> = {
   // 606차: 원판에 앉히기 — 받지 못하면 대화 상자에 까닭
   'src/app/nestview.ts': ['../worker/check.worker.ts', '../worker/nest.worker.ts'],
   // 605차: 3D 프린트 표 — 받지 못하면 틀(findgroup.ts)이 까닭을 적는다
+  // 614차: 상자에 담기의 셈 — 받지 못하면 그 묶음에 까닭
+  'src/app/packview.ts': ['../worker/pack.worker.ts'],
   'src/app/printview.ts': ['../worker/print.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
@@ -244,6 +249,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, open))'],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, again))'],
   ['src/app/stacktool.ts', "void import('./stackview').catch(host.fail?.('공차 쌓기 기능을 받지 못했습니다.', open))"],
+  ['src/app/packtool.ts', "void import('./packview').catch(host.fail?.('상자에 담기 기능을 받지 못했습니다.', open))"],
+  ['src/app/packview.ts', "void import('./packpaper').catch(host.fail?.('상자에 담기의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/packview.ts', "'상자에 담기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/draintool.ts', "void import('./drainview').catch(host.fail?.('액이 고이는 데를 보는 기능을 받지 못했습니다.', open))"],
   ['src/app/drainview.ts', "void import('./drainpaper').catch(host.fail?.('액이 고이는 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/drainview.ts', "'액이 고이는 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

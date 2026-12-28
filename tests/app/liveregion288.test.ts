@@ -139,6 +139,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/wrenchtries.ts': [{ role: 3 }, 'L40 여러 공구를 견주기(613차): 대어 보는 중(role=status — 사용자가 누른 뒤), 셈하지 못한 까닭과 빈 이름의 까닭(role=alert — 오류일 때만)'],
   'src/app/wrenchview.ts': [{ role: 2 }, 'L36 조일 공구(609차): 대어 보는 중과 답의 수(role=status — 사용자가 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수의 까닭(role=alert — 오류일 때만)'],
   'src/app/torchview.ts': [{ role: 2 }, 'L38 용접 토치(611차): 대어 보는 중과 답의 수(role=status — 사용자가 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수의 까닭(role=alert — 오류일 때만)'],
+  'src/app/packview.ts': [{ role: 4 }, 'L41 상자에 담기(614차): 부피를 기다리는 중 · 재고 담는 중과 답의 수 · 넣는 차례(role=status — 사용자가 연 뒤 · 값을 바꾸거나 차례를 밟은 뒤), 받지 않은 수와 묶지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/drainview.ts': [{ role: 7 }, 'L39 액이 고이는 데(612차): 셈하는 중 · 답의 합 · 셈하지 않은 까닭 · 자세를 바꾼 것(role=status — 사용자가 연 뒤 · 값이나 자세를 바꾼 뒤), 받지 않은 수의 까닭(role=alert — 오류일 때만)'],
   'src/app/liftview.ts': [{ role: 5 }, 'L37 들어 올릴 때(610차): 부피를 기다리는 중 · 구멍을 찾는 중 · 매달렸을 때의 자세나 아직 셈하지 않는 까닭(role=status — 사용자가 연 뒤 · 값을 바꾼 뒤), 받지 않은 수와 더하지 못한 자리의 까닭(role=alert — 오류일 때만)'],
   'src/app/fastview.ts': [{ role: 2 }, 'L21 체결 부품 표(593차): 살펴볼 볼트의 수(role=status — 사용자가 한계를 바꿀 때), 받지 않은 한계의 까닭(role=alert — 오류일 때만)'],
@@ -232,6 +233,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/moveview.ts', true],
         ['src/app/nestview.ts', true],
         ['src/app/nestview.ts', true],
+        ['src/app/packview.ts', true],
         ['src/app/panelview.ts', true],
         ['src/app/printview.ts', true],
         ['src/app/quoteview.ts', true],
@@ -248,7 +250,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/wrenchview.ts', true],
       ],
       // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8. 566차 앞 판과 견주지 못함(탭을 보지 않을 때). 570차 차이 보고서를 만들지 못함
-      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/drainview.ts', 'src/app/explodetool.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', 'src/app/liftview.ts', PANEL, 'src/app/stackview.ts'],
+      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/drainview.ts', 'src/app/explodetool.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', 'src/app/liftview.ts', 'src/app/packview.ts', PANEL, 'src/app/stackview.ts'],
       notFailure: [],
       showError: true,
     });

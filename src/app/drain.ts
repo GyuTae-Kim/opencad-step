@@ -8,7 +8,7 @@
  * - 겹친 부품은 합친 모양으로 본다(끼워 넣은 볼트). 닫히지 않은 부품이 있으면 셈하지 않는다
  */
 import { buildBvh, raycastTriangles } from 'opencad-viewer3d/bvh';
-import { type FloodPool, flood, knit, type Knit, overlaps, swell, type Swollen } from './drainflood';
+import { dressed, type FloodPool, flood, knit, type Knit, overlaps, swell, type Swollen } from './drainflood';
 import { cross, dot, type FitSeat, placing, sub, unit, type V3 } from './fits';
 
 export interface DrainShape {
@@ -330,8 +330,8 @@ export function findPools(ask: DrainAsk, b: Block = blockOf(ask)): DrainResult {
     const z = b.P[i]! * axes[2][0] + b.P[i + 1]! * axes[2][1] + b.P[i + 2]! * axes[2][2];
     [bottom, top] = [Math.min(bottom, z), Math.max(top, z)];
   }
-  // 그리기만 하므로 높이를 성글게 나눠 따로 붓고, 답과는 자리로 잇는다
-  const drawn = flood(swell(b, grow), axes, (top - bottom) / 200, 'draw').pools;
+  // 그리는 겉은 따로 붓고, 답과는 자리로 잇는다
+  const drawn = dressed(swell(b, grow), axes, FINE, (top - bottom) / 200).pools;
   const [F, I] = [Float32Array.from(b.P), Uint32Array.from(b.T)];
   const bvh = buildBvh('triangle', F, I);
   const list = one.pools.filter((p) => p.volume > DUST).map((p): Pool => {
