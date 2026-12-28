@@ -86,6 +86,8 @@ const STORES: Record<string, number[]> = {
   'src/app/packask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 615차: 칠할 넓이의 틈 · 두께와 가릴 것
   'src/app/coatask.ts': [1, 1, 0, 2, 0, 0, 0],
+  // 616차: 부품을 뺄 때 옆으로 남길 틈
+  'src/app/pullask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 612차: 고이는 데의 틈 · 양 · 각
   'src/app/drainask.ts': [1, 1, 0, 2, 0, 0, 0],
   'src/app/torchask.ts': [1, 1, 0, 2, 0, 0, 0],

@@ -110,6 +110,9 @@ const WAITS: Record<string, number> = {
   // 615차: 칠할 넓이의 묶음과 저장, 부피 기다리기(그 문서의 같은 묶음일 때만 — C29)
   'src/app/coattool.ts': 1,
   'src/app/coatview.ts': 2,
+  // 616차: 빼는 차례의 묶음과 저장, 부피 기다리기(그 문서의 같은 묶음일 때만 — C30)
+  'src/app/pulltool.ts': 1,
+  'src/app/pullview.ts': 2,
   // 612차: 고이는 데의 묶음과 저장(그 문서의 같은 묶음일 때만 — C27)
   'src/app/draintool.ts': 1,
   'src/app/drainview.ts': 1,
@@ -239,6 +242,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C24', ['살아 있음'], [['src/app/stacktool.ts', /if \(!m \|\| !tools\.isConnected\) return;/]]],
   ['C28', ['살아 있음'], [['src/app/packtool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/packview.ts', /same && d\.pack === this && this\.weigh\(\)/], ['src/app/packview.ts', /if \(!m \|\| d\.pack !== this\) return;/]]],
   ['C29', ['살아 있음'], [['src/app/coattool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/coatview.ts', /same && d\.coat === this && go\(\)/], ['src/app/coatview.ts', /if \(!m \|\| d\.coat !== this\) return;/]]],
+  ['C30', ['살아 있음'], [['src/app/pulltool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/pullview.ts', /same && d\.pull === this && go\(\)/], ['src/app/pullview.ts', /if \(!m \|\| d\.pull !== this\) return;/]]],
   ['C27', ['살아 있음'], [['src/app/draintool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/drainview.ts', /if \(!m \|\| d\.drain !== this\) return;/]]],
   ['C25', ['살아 있음'], [['src/app/lifttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/liftview.ts', /same && d\.lift === this && this\.weigh\(\)/], ['src/app/liftview.ts', /if \(!m \|\| d\.lift !== this\) return;/]]],
   ['C22', ['살아 있음'], [['src/app/inspecttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/]]],

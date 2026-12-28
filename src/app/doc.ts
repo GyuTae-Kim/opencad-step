@@ -16,7 +16,9 @@ import type { WrenchMarks } from './wrenchask';
 import type { PrintMarks } from './printview';
 import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
-import type { MoveView } from './moveview';
+import type { LookInput } from './looks';
+import type { PullMarks } from './pullask';
+import type { MoveLink } from './viewlink';
 import type { CompareView } from './compareview';
 import type { StepOrder } from './steporder';
 import type { StepList } from './stepview';
@@ -181,8 +183,8 @@ export interface StepDoc {
   compare?: CompareView;
   /** 596차: 두께와 구배를 재는 중(제품 탭의 묶음 · 3D 칠 — moldview.ts) */
   mold?: MoldView;
-  /** 597차: 부품을 돌리거나 밀어 보는 중(제품 탭의 묶음 — moveview.ts) */
-  move?: MoveView;
+  /** 597차: 부품을 돌리거나 밀어 보는 중(제품 탭의 묶음 — moveview.ts). 616차: 빼는 차례의 걸음(pullview.ts)도 이 자리를 쓴다 — 한 번에 하나 */
+  move?: Poser;
   /** 598차: 검사표(제품 탭의 묶음 · 3D의 번호 — inspectview.ts) */
   inspect?: InspectView;
   /** 599차: 공차 쌓기(제품 탭의 묶음 — stackview.ts) */
@@ -207,6 +209,8 @@ export interface StepDoc {
   pack?: PackMarks;
   /** 615차: 칠할 데와 가릴 데(제품 탭의 묶음 — coatview.ts) */
   coat?: CoatMarks;
+  /** 616차: 고른 부품을 빼는 차례의 걸음과 화살(제품 탭의 묶음 — pullview.ts) */
+  pull?: PullMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;
@@ -431,6 +435,15 @@ export function selectionMeshIds(d: Pick<StepDoc, 'products' | 'selKey' | 'pick'
  * 고른 것의 모든 항목 id(맞춰 보기용): 나무 마디면 그 아래 그물·선 모두, 레이어·PMI에서 골랐으면 그 항목들,
  * 아니면 3D에서 고른 항목 하나(나무 몸체 줄에서 고른 몸체).
  */
+/** 부품을 제자리에서 옮겨 보이는 묶음(597차 움직여 보기 · 616차 빼는 차례) */
+export interface Poser {
+  readonly posed: boolean;
+  readonly scene: Scene3d | undefined;
+  looks(inp: LookInput): LookInput;
+  rest(): void;
+  link(): MoveLink | null;
+  close(): void;
+}
 /** 597차: 지금 보이는 자세의 장면. 움직여 본 부품은 옮긴 자리의 행렬을 단다(측정 · 면 고르기 · 단면 성질이 읽는다. 저장하는 것은 제자리의 d.scene) */
 export const sceneNow = (d: Pick<StepDoc, 'scene' | 'move'>): Scene3d => d.move?.scene ?? d.scene;
 /** 보이는 부품이 제자리가 아닌지: 분해해 벌렸거나(참) 움직여 보는 중('moved') */

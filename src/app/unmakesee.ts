@@ -6,11 +6,13 @@
  * - 둥근 면을 나눈 현의 틈은 가늘다. 겹친 자리에 반지름 fine의 동그라미가 들지 않으면 걸린 것이 아니다(지름이 같은 구멍과 축에서 서로 엇갈린 각)
  * - 처음부터 파고든 것(암나사를 골지름으로 그린 구멍에 든 볼트)은 파고든 깊이만큼 너그러이 본다: 옆으로는 막히고 축으로는 빠진다. 구멍 없이 박힌 것은 가장 짧게 나오는 쪽으로만 빠진다
  * - 같은 형상을 같은 자세로 여러 자리에 놓았으면 본 것을 나눠 쓴다
+ * - 616차(부품을 빼는 차례 pullout.ts): 옆으로 조금 비켜 놓고도 걸리는지(crowds), 어디에 얹혀 있고 얼마나 떨어지는지(rests), 처음부터 그만큼 가까운지(close), 부품의 가운데(middle)
  *
  * 일의 양: 형상 × 자세 × 보는 방향마다 삼각형을 한 번 비추고 상자 나무를 짓는다. 짝마다 적은 쪽의 삼각형 × 나무에서 겹치는 것, 걸리는 데를 찾으면 거기서 그친다
  */
 import { shapeKind } from '../facekind';
 import type { InterferenceMesh } from './interference';
+import { between, type Flat, flatten } from './movenear';
 import { Boxes } from './project';
 
 export type V3 = [number, number, number];
@@ -73,6 +75,8 @@ interface Ring {
   out: number;
   up: boolean;
 }
+/** 옆으로 비켜 놓는 만큼(그 틀의 가로 · 세로) */
+export type Aside = readonly [number, number];
 /** 놓인 부품 하나 */
 export interface Atom {
   meshes: number[];
@@ -361,9 +365,9 @@ export class Seen {
    * 겹쳐 보이는 삼각형들: a의 한쪽과 b의 한쪽에서, 상자가 겹치는 짝마다 visit(다각형의 점 수). 다각형은 POLY[0]에 (a에서 잰 가로, 세로, b의 깊이 − a의 깊이)로.
    * 깊이의 차가 [least, most] 안인 데만 남긴다. visit이 참을 돌려주면 그친다
    */
-  private meet(a: number, sa: 'front' | 'back', b: number, sb: 'front' | 'back', way: number, [least, most]: readonly [number, number], visit: (n: number) => boolean | void): boolean {
+  private meet(a: number, sa: 'front' | 'back', b: number, sb: 'front' | 'back', way: number, [least, most]: readonly [number, number], visit: (n: number) => boolean | void, aside?: Aside): boolean {
     const [va, vb] = [this.view(a, way), this.view(b, way)];
-    const by = this.frames[way]!.map((e) => dot(this.seat[b]!, e) - dot(this.seat[a]!, e)) as V3;
+    const by = this.gapOf(a, b, way, aside);
     const [A, B] = [va[sa], vb[sb]];
     const small = A.tris.length <= B.tris.length;
     const [loop, those] = small ? [A, B] : [B, A];
@@ -389,6 +393,12 @@ export class Seen {
     return false;
   }
 
+  /** 그 틀에서 b의 자리 − a의 자리. aside만큼 a를 옆으로 비켜 놓고 본다 */
+  private gapOf(a: number, b: number, way: number, aside?: Aside): V3 {
+    const by = this.frames[way]!.map((e) => dot(this.seat[b]!, e) - dot(this.seat[a]!, e)) as V3;
+    return aside ? [by[0] - aside[0], by[1] - aside[1], by[2]] : by;
+  }
+
   /** (x, y)에 겹친 a의 앞면 가운데 가장 뒤의 것과, b의 뒷면 가운데 가장 앞의 것(a의 틀). 없으면 ±Infinity */
   private through(mesh: number, side: 'front' | 'back', way: number, x: number, y: number, far: 1 | -1): number {
     const { q, [side]: s } = this.view(mesh, way);
@@ -403,10 +413,10 @@ export class Seen {
   /**
    * a를 그 방향(+쪽)으로 곧게 밀면 b에 걸리는지. fine: 이보다 가는 것은 걸린 것이 아니다, slack: 이만큼은 이미 지나쳐 있어도 앞에 있는 것이다, lip: 이보다 좁은 턱은 지나간다
    */
-  private hits(a: number, b: number, way: number, fine: number, slack: number, lip = 0): boolean {
+  private hits(a: number, b: number, way: number, fine: number, slack: number, lip = 0, aside?: Aside): boolean {
     for (const i of this.atoms[a]!.meshes)
       for (const j of this.atoms[b]!.meshes) {
-        const by = this.frames[way]!.map((e) => dot(this.seat[j]!, e) - dot(this.seat[i]!, e)) as V3;
+        const by = this.gapOf(i, j, way, aside);
         const tried = new Set<string>();
         if (this.meet(i, 'front', j, 'back', way, [-slack, Infinity], (n) => {
           const [area, round, x, y] = measure(n);
@@ -420,7 +430,8 @@ export class Seen {
             if (!(this.through(j, 'back', way, u - by[0], v - by[1], 1) + by[2] >= this.through(i, 'front', way, u, v, -1) - slack)) return false;
           }
           return true;
-        })) return true;
+        }, aside)) return true;
+        if (aside) continue;
         // 축이 같은 단과 턱은 반지름을 그대로 견준다: 0.5 mm짜리 턱이 현의 틈보다 얕을 수 있다
         const [A, B] = [this.rings(i, way), this.rings(j, way)];
         for (const r of A) for (const s of B) if (r.up && !s.up && s.z + by[2] >= r.z - slack && Math.hypot(s.x + by[0] - r.x, s.y + by[1] - r.y) < 1e-4 * r.out && Math.min(r.out, s.out) - Math.max(r.in, s.in) > Math.max(1e-3 * r.out, lip)) return true;
@@ -615,6 +626,133 @@ export class Seen {
       return Math.min(hi[0] - lo[0], hi[1] - lo[1]) / 2;
     }));
     return this.coaxial(u, v, way, t.fine + 0.02 * thin) && !this.hits(u, v, way, Math.max(t.fine, 0.15 * thin), t.slack, 0.3 * thin);
+  }
+
+  /** a를 옆으로 aside만큼 비켜 놓고 그 방향의 +쪽(back이면 −쪽)으로 곧게 밀면 b에 걸리는지 */
+  crowds(a: number, b: number, way: number, back: boolean, aside: Aside): boolean {
+    const [u, v] = back ? [b, a] : [a, b];
+    const by: Aside = back ? [-aside[0], -aside[1]] : aside;
+    const [p, q] = [this.box(u, way), this.box(v, way)];
+    if (q.hi[2] <= p.lo[2] || [0, 1].some((c) => Math.min(p.hi[c]! + by[c]!, q.hi[c]!) <= Math.max(p.lo[c]! + by[c]!, q.lo[c]!))) return false;
+    const t = this.tie(u, v);
+    return this.hits(u, v, way, t.fine, t.slack, 0, by);
+  }
+
+  /** a를 그 방향으로 놓으면 b까지 얼마나 가는지와, 그만큼(near 안)에서 닿는 자리들(그 틀의 가로 · 세로 — 모든 부품이 같은 원점). 만나지 않으면 null */
+  rests(a: number, b: number, way: number, back: boolean, near: number): { gap: number; at: [number, number][] } | null {
+    const [u, v] = back ? [b, a] : [a, b];
+    const [p, q] = [this.box(u, way), this.box(v, way)];
+    if (q.hi[2] <= p.lo[2] || [0, 1].some((c) => Math.min(p.hi[c]!, q.hi[c]!) <= Math.max(p.lo[c]!, q.lo[c]!))) return null;
+    const t = this.tie(u, v);
+    const got: [gap: number, x: number, y: number][] = [];
+    for (const i of this.atoms[u]!.meshes)
+      for (const j of this.atoms[v]!.meshes) {
+        const [x0, y0] = this.frames[way]!.map((e) => dot(this.seat[i]!, e)) as V3;
+        this.meet(i, 'front', j, 'back', way, [-t.slack, Infinity], (n) => {
+          const [area, round] = measure(n);
+          if (area <= t.fine * round) return;
+          for (let k = 0; k < n; k++) got.push([Math.max(0, POLY[0][k * 3 + 2]!), POLY[0][k * 3]! + x0, POLY[0][k * 3 + 1]! + y0]);
+        });
+      }
+    if (!got.length) return null;
+    const gap = got.reduce((m, g) => Math.min(m, g[0]), Infinity);
+    return { gap, at: got.flatMap(([g, x, y]) => (g <= gap + near ? [[x, y] as [number, number]] : [])) };
+  }
+
+  /**
+   * 함께 옮기는 것들(list)을 그 방향으로 얼마나 빼야 others에게서 벗어나는지. 앞길(두른 상자)에 든 살과, 마주 보는 두 옆(좌우나 앞뒤)이 다 막힌 데의 끝까지다.
+   * 한쪽만 닿은 것(얹혀 있던 바닥)은 치지 않는다. 옆은 폭의 반까지 떨어진 것을 막힌 것으로 본다
+   */
+  clears(list: readonly number[], others: Iterable<number>, way: number, back: boolean): number {
+    const p: Box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
+    for (const a of list) for (let c = 0; c < 3; c++) [p.lo[c], p.hi[c]] = [Math.min(p.lo[c]!, this.box(a, way).lo[c]!), Math.max(p.hi[c]!, this.box(a, way).hi[c]!)];
+    const s = back ? -1 : 1;
+    const from = back ? -p.hi[2] : p.lo[2];
+    const [x0, y0, x1, y1] = [p.lo[0], p.lo[1], p.hi[0], p.hi[1]];
+    const wide = Math.min(x1 - x0, y1 - y0);
+    const [pad, skin] = [0.5 * wide, 1e-3 * wide];
+    /** 앞길 · 왼쪽 · 오른쪽 · 앞 · 뒤에서 가장 높은 데 */
+    const zones = [[x0 + skin, y0 + skin, x1 - skin, y1 - skin], [x0 - pad, y0 + skin, x0 + skin, y1 - skin], [x1 - skin, y0 + skin, x1 + pad, y1 - skin], [x0 + skin, y0 - pad, x1 - skin, y0 + skin], [x0 + skin, y1 - skin, x1 - skin, y1 + pad]] as const;
+    const top = zones.map(() => from);
+    for (const b of others) {
+      const q = this.box(b, way);
+      if ((back ? -q.lo[2] : q.hi[2]) <= from || q.hi[0] <= x0 - pad || q.hi[1] <= y0 - pad || q.lo[0] >= x1 + pad || q.lo[1] >= y1 + pad) continue;
+      for (const j of this.atoms[b]!.meshes) {
+        const { q: Q } = this.view(j, way);
+        const at = this.frames[way]!.map((e) => dot(this.seat[j]!, e)) as V3;
+        for (let t = 0; t < Q.length; t += 9) {
+          const high = Math.max(s * (Q[t + 2]! + at[2]), s * (Q[t + 5]! + at[2]), s * (Q[t + 8]! + at[2]));
+          zones.forEach(([l, d, r, u], z) => {
+            if (high <= top[z]!) return;
+            for (let k = 0; k < 9; k++) POLY[0][k] = Q[t + k]! + at[k % 3]!;
+            let n = 3;
+            let k: 0 | 1 = 0;
+            for (const [x, y, c] of [[1, 0, -l], [-1, 0, r], [0, 1, -d], [0, -1, u]] as const) {
+              n = clip(k, n, x, y, 0, c);
+              k = (1 - k) as 0 | 1;
+              if (!n) return;
+            }
+            for (let i = 0; i < n; i++) top[z] = Math.max(top[z]!, s * POLY[k][i * 3 + 2]!);
+          });
+        }
+      }
+    }
+    return Math.max(top[0]!, Math.min(top[1]!, top[2]!), Math.min(top[3]!, top[4]!)) - from;
+  }
+
+  private readonly flats = new Map<number, Flat[]>();
+  /** 두 부품의 겉이 처음부터 far보다 가까운지 */
+  close(a: number, b: number, far: number): boolean {
+    const of = (atom: number): Flat[] => {
+      let l = this.flats.get(atom);
+      if (l) return l;
+      this.flats.set(atom, (l = []));
+      for (const i of this.atoms[atom]!.meshes) {
+        const s = this.shapes[this.shapeOf[i]!]!;
+        const m = this.turns[this.turnOf[i]!]!;
+        for (let t = 0; t < s.tris; t++) l.push(flatten([0, 1, 2].map((c) => { const k = point(s, t, c); return turn(m, [s.p[k]!, s.p[k + 1]!, s.p[k + 2]!]).map((v, q) => v + this.seat[i]![q]!) as V3; })));
+      }
+      return l;
+    };
+    const boxOf = (f: Flat, c: number): [number, number] => [Math.min(f[c]!, f[c + 3]!, f[c + 6]!), Math.max(f[c]!, f[c + 3]!, f[c + 6]!)];
+    const near = (l: Flat[], o: Flat[]): Flat[] => {
+      const lim = [0, 1, 2].map((c) => o.reduce((m, f) => { const [p, q] = boxOf(f, c); return [Math.min(m[0]!, p), Math.max(m[1]!, q)]; }, [Infinity, -Infinity]));
+      return l.filter((f) => [0, 1, 2].every((c) => { const [p, q] = boxOf(f, c); return p <= lim[c]![1]! + far && q >= lim[c]![0]! - far; }));
+    };
+    const A = near(of(a), of(b));
+    const B = near(of(b), A);
+    if (!A.length || !B.length) return false;
+    const tree = new Boxes(Float32Array.from(B.flatMap((f) => { const [[x0, x1], [y0, y1], [, z1]] = [0, 1, 2].map((c) => boxOf(f, c)) as [[number, number], [number, number], [number, number]]; return [x0, y0, x1, y1, z1]; })));
+    for (const f of A) {
+      const [[x0, x1], [y0, y1], [z0, z1]] = [0, 1, 2].map((c) => boxOf(f, c)) as [[number, number], [number, number], [number, number]];
+      const some: number[] = [];
+      tree.query(x0 - far, y0 - far, x1 + far, y1 + far, z0 - far, (i) => void (boxOf(B[i]!, 2)[0] <= z1 + far && some.push(i)));
+      if (some.some((i) => between(false, f, B[i]!, 0) < far)) return true;
+    }
+    return false;
+  }
+
+  /** 부품의 가운데(닫힌 것은 부피의, 아니면 겉넓이의)와 그 무게로 쓸 부피 · 겉넓이. 자리는 모든 부품이 같은 원점 */
+  middle(atom: number): { at: V3; size: number; solid: boolean } {
+    const all = { solid: { at: [0, 0, 0] as V3, size: 0 }, skin: { at: [0, 0, 0] as V3, size: 0 } };
+    for (const i of this.atoms[atom]!.meshes) {
+      const s = this.shapes[this.shapeOf[i]!]!;
+      const m = this.turns[this.turnOf[i]!]!;
+      for (let t = 0; t < s.tris; t++) {
+        const [a, b, c] = [0, 1, 2].map((k) => { const v = point(s, t, k); return turn(m, [s.p[v]!, s.p[v + 1]!, s.p[v + 2]!]).map((x, q) => x + this.seat[i]![q]!) as V3; }) as [V3, V3, V3];
+        const n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+        const put = (o: { at: V3; size: number }, w: number, k: number): void => {
+          o.size += w;
+          for (let q = 0; q < 3; q++) o.at[q]! += (w * (a[q]! + b[q]! + c[q]!)) / k;
+        };
+        // 자리의 값이 크지 않게 원점은 첫 부품의 것이다: 사면체의 합으로 충분히 맞다
+        if (s.sign) put(all.solid, dot(a, cross(b, c)) / 6, 4);
+        put(all.skin, len(n) / 2, 3);
+      }
+    }
+    const solid = Math.abs(all.solid.size) > 0;
+    const o = solid ? all.solid : all.skin;
+    return { at: o.at.map((v) => v / (o.size || 1)) as V3, size: Math.abs(o.size), solid };
   }
 
   /** 그 방향으로 난 같은 축이 있는지 */

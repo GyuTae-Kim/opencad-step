@@ -160,9 +160,13 @@ const SORT_LINES: Record<string, number> = {
   'src/app/pack.ts': 9,
   'src/app/packask.ts': 2,
   // 615차: 칠할 넓이 — 꺾이는 자리 · 줄의 변 · 상자 나무 · 넓은 조각부터(보이지 않음). 가릴 데는 까닭 · 부품 번호 · 지름의 차례, 마개와 모르는 구멍은 지름의 차례(수)
-  'src/app/carve.ts': 5,
+  // 616차: 띠의 경계를 고르려 꼭짓점의 높이를 세움(5 → 6)
+  'src/app/carve.ts': 6,
   'src/app/coat.ts': 2,
   'src/app/coatask.ts': 3,
+  // 616차: 빼는 차례 — 부품 이름은 번호의 차례(수). 나머지는 방향 · 볼트를 고르는 셈의 차례(보이지 않음)
+  'src/app/pullask.ts': 1,
+  'src/app/pullout.ts': 8,
   'src/app/packpic.ts': 1,
   // 612차: 고이는 데 — 자른 높이 · 만나는 자리 · 짝 · 위아래 그림의 토막(보이지 않음), 닿는 부품의 번호. 보이는 고임은 많은 것부터(부피의 수), 본 자세는 적은 것부터(부피의 수 — 화면과 종이)
   // 613차: 셈을 drainflood.ts로 나눔(보이지 않음). 보이는 고임의 차례는 그대로 drain.ts에

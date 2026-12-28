@@ -510,6 +510,16 @@ const ROWS: Row[] = [
     proof: [['src/app/liftview.ts', /host\.toast\?\.\(\[`들어 올릴 때를 저장하지 못했습니다: /]],
   },
   {
+    id: 'I11',
+    what: '이 부품을 빼려면(616차): 그림이나 표를 만들지 못한 까닭',
+    times: [['error', 8000]],
+    action: null,
+    elsewhere: '찾은 차례와 고른 것은 묶음에 그대로 남아 다시 누를 수 있다',
+    verdict: '나',
+    sites: { ['src/app/pullview.ts host.toast']: 1 },
+    proof: [['src/app/pullview.ts', /host\.toast\?\.\(\[`빼는 차례를 저장하지 못했습니다: /]],
+  },
+  {
     id: 'I10',
     what: '칠할 넓이(615차): 그림이나 표를 만들지 못한 까닭',
     times: [['error', 8000]],

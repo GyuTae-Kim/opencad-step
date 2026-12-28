@@ -12,8 +12,17 @@ export interface Plug {
   faces: number[];
   deep: number;
 }
+/** 핀이 끼워진 장공의 벽(616차): 두 반원 벽과 그 사이의 평평한 벽(형상의 면 번호)과 폭 · 온 길이 · 깊이(형상의 단위) */
+export interface SlotWall {
+  faces: number[];
+  wide: number;
+  long: number;
+  deep: number;
+}
 export interface CoatFound {
   coat: CoatResult;
+  /** fits.list의 차례대로. 장공에 끼운 것이 아니거나 평평한 벽을 찾지 못하면 null */
+  slots: (SlotWall | null)[];
   holes: { list: Hole[]; plugs: (Plug | null)[] }[];
   fits: FitResult;
   bolts: FastenResult;
@@ -23,7 +32,49 @@ export function seekCoat(ask: CoatAsk, coat: CoatResult): CoatFound {
     const { holes: list } = findHoles(s);
     return { list, plugs: list.map((x) => plugOf(s, x)) };
   });
-  return { coat, holes, fits: findFits(ask.shapes, ask.seats), bolts: findFasteners(ask.shapes, ask.seats) };
+  const fits = findFits(ask.shapes, ask.seats);
+  const known = new Map<string, SlotWall | null>();
+  const slots = fits.list.map((x): SlotWall | null => {
+    if (x.kind !== 'pin' || !(x.slot & 2)) return null;
+    const { shape } = ask.seats[x.b]!;
+    const key = `${shape} ${x.fb.join()}`;
+    let had = known.get(key);
+    if (had === undefined) known.set(key, (had = slotWall(ask.shapes[shape]!, x.fb)));
+    return had;
+  });
+  return { coat, holes, fits, slots, bolts: findFasteners(ask.shapes, ask.seats) };
+}
+
+/** 두 반원 벽 사이의 평평한 벽: 두 축을 잇는 선에서 옆으로 반지름만큼 떨어져 그 선과 나란하고, 두 축 사이 · 벽의 높이 안에 든 평면. 양쪽에 다 있어야 장공으로 읽는다 */
+export function slotWall(s: CoatShape, ends: readonly number[]): SlotWall | null {
+  const { positions: P, indices: I, triStart, params } = s;
+  const v3 = (f: number, k: number): V3 => [params[f * 8 + k]!, params[f * 8 + k + 1]!, params[f * 8 + k + 2]!];
+  const first = ends[0]!;
+  const [r, a, o] = [params[first * 8]!, unit(v3(first, 2)), v3(first, 5)];
+  const off = ends.map((f) => across(sub(v3(f, 5), o), a)).reduce((m, v) => (dot(v, v) > dot(m, m) ? v : m), [0, 0, 0] as V3);
+  const [dist, u] = [Math.sqrt(dot(off, off)), unit(off)];
+  if (!(dist > 0)) return null;
+  const side = cross(a, u);
+  /** 면이 두 축을 잇는 쪽 · 옆 · 축에서 차지하는 처음과 끝 */
+  const span = (f: number): [number, number][] => {
+    const out: [number, number][] = [u, side, a].map(() => [Infinity, -Infinity]);
+    for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) {
+      const v = (I ? I[t]! : t) * 3;
+      const q: V3 = [P[v]! - o[0], P[v + 1]! - o[1], P[v + 2]! - o[2]];
+      [u, side, a].forEach((d, k) => (out[k] = [Math.min(out[k]![0], dot(q, d)), Math.max(out[k]![1], dot(q, d))]));
+    }
+    return out;
+  };
+  const tol = 1e-3 * r;
+  const high = ends.map((f) => span(f)[2]!).reduce((m, v) => [Math.min(m[0], v[0]), Math.max(m[1], v[1])] as [number, number]);
+  const flat: [number[], number[]] = [[], []];
+  for (let f = 0; f < s.kinds.length; f++) {
+    if (triStart[f + 1]! <= triStart[f]! || shapeKind(s, f, s.faceNames) !== 'plane') continue;
+    const [l, w, h] = span(f) as [[number, number], [number, number], [number, number]];
+    if (w[1] - w[0] > tol || Math.abs(Math.abs(w[0]) - r) > tol || l[0] < -tol || l[1] > dist + tol || h[0] < high[0] - tol || h[1] > high[1] + tol) continue;
+    flat[w[0] < 0 ? 0 : 1].push(f);
+  }
+  return flat[0].length && flat[1].length ? { faces: [...ends, ...flat[0], ...flat[1]], wide: 2 * r, long: dist + 2 * r, deep: high[1] - high[0] } : null;
 }
 
 /** 구멍 하나에 마개를 꽂으면 막히는 면들: 가장 가는 벽과, 막힌 구멍이면 그 뒤의 바닥까지. 여는 쪽의 모따기와 넓은 자리는 넣지 않는다 */

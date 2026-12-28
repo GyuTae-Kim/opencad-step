@@ -85,6 +85,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['stackview.ts', '`공차 쌓기를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '공차 쌓기의 그림이나 표를 만들지 못한 알림(600차)'],
   ['packview.ts', '`상자에 담은 것을 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '상자에 담기의 그림이나 표를 만들지 못한 알림(614차)'],
   ['coatview.ts', '`칠할 넓이를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '칠할 넓이의 그림이나 표를 만들지 못한 알림(615차)'],
+  ['pullview.ts', '`빼는 차례를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '빼는 차례의 그림이나 표를 만들지 못한 알림(616차)'],
   ['drainview.ts', '`액이 고이는 데를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '고이는 데의 그림이나 표를 만들지 못한 알림(612차)'],
   ['liftview.ts', '`들어 올릴 때를 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '들어 올릴 때의 그림이나 표를 만들지 못한 알림(610차)'],
   ['inspectview.ts', 'void this.begin().catch((e: unknown) => this.say(failReason(errorText(e)), true));', '보임', '검사표 묶음의 오류 줄 — 부품을 읽지 못함(워커 안 오류 · 멈춤, 598차)'],

@@ -7,7 +7,7 @@ import { sceneNow, type StepDoc } from '../../src/app/doc';
 import { desiredLooks, type LookInput } from '../../src/app/looks';
 import { moveTool, openMove } from '../../src/app/movetool';
 import '../../src/app/moveview';
-import type { MoveHost } from '../../src/app/moveview';
+import type { MoveHost, MoveView } from '../../src/app/moveview';
 import type { PanelHost } from '../../src/app/panel';
 import { decodeViewLink, encodeViewLink } from '../../src/app/viewlink';
 import { type Node, shift, through, write } from '../comparecheck';
@@ -107,7 +107,7 @@ describe('597차 움직여 보기 묶음', () => {
     for (const l of [asked, done, said]) l.length = 0;
   });
   afterAll(() => {
-    d.move?.stop();
+    (d.move as MoveView | undefined)?.stop();
     vi.unstubAllGlobals();
     panel.remove();
   });

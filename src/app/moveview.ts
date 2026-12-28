@@ -8,7 +8,7 @@
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Scene3d } from 'opencad-viewer3d/types';
 import { fieldNum, sceneMm } from './display';
-import { meshById, type ProductNode, selectionItemIds, type StepDoc } from './doc';
+import { meshById, type Poser, type ProductNode, selectionItemIds, type StepDoc } from './doc';
 import { h, nextFrame, once } from './dom';
 import { type FindHost, hintLine, lasting, limitField } from './findgroup';
 import type { Fit, FitResponse } from './fits';
@@ -53,7 +53,7 @@ const HIT = [0.86, 0.2, 0.18, 1] as const;
 /** 끝까지 한 번 움직이는 시간(ms) */
 const PLAY = 4000;
 
-export class MoveView {
+export class MoveView implements Poser {
   readonly el = h('section', { class: 'prop-group move' });
   /** 움직이는 것들(그물 · 선 · 점의 id) */
   private ids = new Set<string>();
@@ -189,7 +189,8 @@ export class MoveView {
     this.finder?.terminate();
     this.worker = this.finder = null;
   }
-  private close(): void {
+  /** 묶음을 닫는다(빼는 차례를 열 때도 — pulltool.ts) */
+  close(): void {
     this.stop();
     this.go(0);
     this.host.paint?.({});
