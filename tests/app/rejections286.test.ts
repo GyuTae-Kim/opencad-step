@@ -221,6 +221,12 @@ const SITES: Record<string, Site[]> = {
   'src/app/stacktool.ts': [["void import('./stackview').catch(host.fail?.(", 1, 'P17']],
   // 610차: 들어 올릴 때 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
   // 614차: 상자에 담기 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
+  // 615차: 칠할 넓이 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음)
+  'src/app/coattool.ts': [["void import('./coatview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/coatview.ts': [
+    ["void import('./coatpaper').catch(host.fail?.(", 1, 'P17'],
+    ['void host.measured(d, why).then(', 1, 'P17'],
+  ],
   'src/app/packtool.ts': [["void import('./packview').catch(host.fail?.(", 1, 'P17']],
   'src/app/packview.ts': [
     ["void import('./packpaper').catch(host.fail?.(", 1, 'P17'],

@@ -203,6 +203,28 @@ function sagOf(loop: readonly V3[]): number {
 }
 const flat = ({ X, Y }: Pick<ViewFrame, 'X' | 'Y'>, l: readonly V3[]): P2[] => l.map((p) => [dot(p, X), dot(p, Y)]);
 
+/** 테두리에서 그 그림에 선 하나로 눌려 보이는 굽은 데(옆에서 본 구멍의 여는 자리). 본디 곧은 옆선은 넣지 않는다 */
+function pressed(loop: readonly V3[], frame: Pick<ViewFrame, 'X' | 'Y'>, tol: number): P2[][] {
+  const pts = flat(frame, loop);
+  const out: P2[][] = [];
+  let from = 0;
+  let bent = false;
+  const end = (to: number): void => {
+    if (bent) out.push(pts.slice(from, to + 1));
+    [from, bent] = [to, false];
+  };
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const [p, q, r] = [loop[i - 1]!, loop[i]!, loop[i + 1]!];
+    const [u, v] = [q.map((x, k) => x - p[k]!), r.map((x, k) => x - q[k]!)] as [V3, V3];
+    const [a, b] = [Math.hypot(...u), Math.hypot(...v)];
+    const [[ux, uy], [vx, vy]] = [[pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]], [pts[i + 1]![0] - pts[i]![0], pts[i + 1]![1] - pts[i]![1]]] as [P2, P2];
+    if (Math.abs(ux * vy - uy * vx) > tol * Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy))) end(i);
+    else if (dot(u, v) < a * b * (1 - 1e-9)) bent = true;
+  }
+  end(pts.length - 1);
+  return out;
+}
+
 /** 두 판의 그림에서: 앞 판에만 있는 선(ghosts)과, 달라진 것마다 어느 그림에 구름을 두를지. seen은 번호마다 보이는 선에서 찾은 것(show) · 숨은 선에서(faint) · 찾지 못함(null) */
 export interface Seen {
   ghosts: Seg[][];
@@ -284,8 +306,16 @@ export function findMarks(lines: readonly ChangeLine[], frames: readonly Pick<Vi
         return [whole ? all4 : hull(got.flatMap((s) => pointsOf(s, tol)))];
       });
     };
-    const put = (get: (d: (typeof diffs)[number]) => readonly Seg[]): boolean => {
-      const got = diffs.map((d, i): Mark => ({ view: i, no: k + 1, boxes: hits(i, get(d)) })).filter((m) => m.boxes.length);
+    /** 옆에서 본 구멍의 여는 자리는 그 면의 변에 묻힌다: 거기 놓인 보이는 선이 달라진 것은 구멍이 아니라 그 면이 길어지거나 짧아진 것이다(615차). 단면에서는 여는 자리가 변을 끊으니 그대로 본다 */
+    const bare = (i: number, all: readonly Seg[]): readonly Seg[] => {
+      if (l.what !== 'hole' || now[i]!.solid || !all.length) return all;
+      const lids = loops.flatMap((x) => pressed(x, frames[i]!, tols[i]!)).map((pts): Seg => ({ kind: 'poly', pts }));
+      if (!lids.length) return all;
+      const net = netOf(lids, tols[i]!, sizes[i]!);
+      return all.flatMap((s) => pick(s, net, tols[i]!, false));
+    };
+    const put = (get: (d: (typeof diffs)[number], i: number) => readonly Seg[]): boolean => {
+      const got = diffs.map((d, i): Mark => ({ view: i, no: k + 1, boxes: hits(i, get(d, i)) })).filter((m) => m.boxes.length);
       marks.push(...got);
       return got.length > 0;
     };
@@ -295,7 +325,7 @@ export function findMarks(lines: readonly ChangeLine[], frames: readonly Pick<Vi
       marks.push(...got);
       return got.length ? 'show' : null;
     }
-    if (put((d) => [...d.gone, ...d.fresh])) return 'show';
+    if (put((d, i) => bare(i, [...d.gone, ...d.fresh]))) return 'show';
     if (put((d) => [...d.dimGone, ...d.dimFresh])) return 'faint';
     // 선이 달라질 만큼 바뀌지 않았으면(치수가 아주 조금) 그 면이 가장 넓게 보이는 그림에. 테두리가 모두 선으로만 보이는 그림(판을 옆에서 보면 구멍의 여는 자리가 판의 변에 묻힌다)은 뒤로
     const edgeOn = (i: number): boolean => loops.every((x) => { const b = hull(flat(frames[i]!, x)); return thinness(x, frames[i]!.X, frames[i]!.Y) < 1e-3 * Math.hypot(b[2] - b[0], b[3] - b[1]); });

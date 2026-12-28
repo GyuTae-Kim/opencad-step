@@ -174,6 +174,8 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[], pastEl: H
     }),
     ...r.bodies.flatMap((b) => [...(b.section ? [span(`단면적 ${f.area(b.section)}`)] : []), ...(b.ends ? [span(`끝 각 ${endWords(b, (v) => f.deg(v))}`)] : [])]),
   ];
+  /** 615차: 「칠할 넓이」에서 견적에 쓰기로 했으면 번호마다 하나의 칠할 넓이 */
+  const coated = d.coat?.painted() ?? null;
   const line = (r: QuoteRow): HTMLElement => {
     const p = prices();
     const one = costed(r, p);
@@ -192,6 +194,8 @@ function table(host: QuoteHost, d: StepDoc, rows: readonly QuoteRow[], pastEl: H
       ...(cost.stockKg === null ? [] : [span(`소재 무게 ${kg(cost.stockKg)}`)]),
       ...(r.kg === null ? [] : [span(`부품 무게 ${kg(r.kg)}`)]),
       ...(r.area === null ? [] : [span(`겉넓이 ${f.area(r.area)}`)]),
+      // 615차: 「칠할 넓이」에서 켰을 때만
+      ...(coated?.has(r.no) ? [span(`칠할 넓이 ${f.area(coated.get(r.no))}`)] : []),
       ...(r.cut && !r.uncut ? [span(`자르는 길이 ${f.len(r.cut.outer + r.cut.inner)}`), ...(r.cut.windows ? [span(`안쪽 윤곽 ${fmtCount(r.cut.windows)}곳`)] : [])] : []),
       ...(r.bends ? [span(`굽힘 ${fmtCount(r.bends)}곳`)] : []),
       ...(r.drilled ? [span(`구멍 ${fmtCount(r.drilled)}개`)] : []),

@@ -58,6 +58,8 @@ const SITES: Record<string, string[]> = {
   'src/app/torchview.ts': ['checkbox'],
   // 614차: 상자에 담기의 켜고 끄는 상자(줄마다 둘 — packview614가 본다)
   'src/app/packview.ts': ['checkbox'],
+  // 615차: 칠할 넓이의 켜고 끄는 상자(coatview615가 본다)
+  'src/app/coatview.ts': ['checkbox'],
   // 610차: 들어 올릴 때의 켜고 끄는 상자 하나(liftview610이 본다). 수의 칸은 findgroup.ts의 것
   'src/app/liftview.ts': ['checkbox'],
   'src/app/findgroup.ts': ['number'],
@@ -127,7 +129,7 @@ const PERSONAL =
 const none = (bad: string[]): void => expect(bad, `어긴 것 ${bad.length}:\n${bad.join('\n')}`).toEqual([]);
 
 describe('334차 칸을 만드는 자리(소스 글)', () => {
-  it('칸을 만드는 자리 55(자판 있는 칸 20 — search 2·number 11·text 6·url 1, 자판 없는 칸으로 세는 35 — file 3·range 3·checkbox 27·textarea 2), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
+  it('칸을 만드는 자리 56(자판 있는 칸 20 — search 2·number 11·text 6·url 1, 자판 없는 칸으로 세는 36 — file 3·range 3·checkbox 28·textarea 2), contenteditable을 만드는 자리 0, autocomplete 값은 off뿐', () => {
     const sites: Record<string, string[]> = {};
     const editable: string[] = [];
     const auto = new Set<string>();
@@ -140,7 +142,7 @@ describe('334차 칸을 만드는 자리(소스 글)', () => {
     }
     const all = Object.values(sites).flat();
     const keyed = all.filter((t) => !KEYLESS.includes(t));
-    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 55, 20, [], ['off']]);
+    expect([sites, all.length, keyed.length, editable, [...auto]]).toEqual([SITES, 56, 20, [], ['off']]);
     // 표: 자판 있는 칸 여섯 가운데 이 앱에 그리는 다섯이 FIELDS 다섯(파일 주소로 열기 +1, 575차 꺾는 자리 칸은 위 까닭으로 뺌), 사용자 정보 칸 0 — inputmode 값 url은 PERSONAL 토큰 꼴이라 autocomplete 칸만 본다
     expect([Object.keys(FIELDS).length, Object.values(FIELDS).filter((f) => f.row[2] && PERSONAL.test(f.row[2])).length]).toEqual([5, 0]);
   });

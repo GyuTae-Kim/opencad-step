@@ -120,7 +120,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/milltable.ts': 4,
   // 605차: 앞 판과 견주기 — 자리의 짝을 가까운 것부터(보이는 차례는 표의 것). 3D 프린트 표 — 줄은 부품 번호의 차례, 놓는 쪽은 앞세운 것의 차례(ranked), 나머지는 셈(볼록 테두리 · 돌리는 각)
   // 608차: 둘째는 견줄 치수를 크기의 차로 세운 것(보이는 차례가 아님)
-  'src/app/millwas.ts': 2,
+  // 615차: 이어 볼 자세를 많이 맞는 것부터(보이지 않음 — 2 → 3)
+  'src/app/millwas.ts': 3,
   'src/app/print.ts': 2,
   'src/app/printtable.ts': 5,
   // 606차: 원판에 앉히기 — 묶음은 얇은 것부터, 부품은 부품표의 번호 차례, 까닭은 많은 것부터, 종이의 표는 번호의 차례(모두 수). 같은 배치를 가리는 열쇠는 코드 단위로. nest.ts는 모두 셈(놓는 차례는 큰 것부터. 608차: 남은 토막은 작은 것부터, 나은 차례, 싼 크기부터 6 → 9)
@@ -158,6 +159,10 @@ const SORT_LINES: Record<string, number> = {
   'src/app/hug.ts': 1,
   'src/app/pack.ts': 9,
   'src/app/packask.ts': 2,
+  // 615차: 칠할 넓이 — 꺾이는 자리 · 줄의 변 · 상자 나무 · 넓은 조각부터(보이지 않음). 가릴 데는 까닭 · 부품 번호 · 지름의 차례, 마개와 모르는 구멍은 지름의 차례(수)
+  'src/app/carve.ts': 5,
+  'src/app/coat.ts': 2,
+  'src/app/coatask.ts': 3,
   'src/app/packpic.ts': 1,
   // 612차: 고이는 데 — 자른 높이 · 만나는 자리 · 짝 · 위아래 그림의 토막(보이지 않음), 닿는 부품의 번호. 보이는 고임은 많은 것부터(부피의 수), 본 자세는 적은 것부터(부피의 수 — 화면과 종이)
   // 613차: 셈을 drainflood.ts로 나눔(보이지 않음). 보이는 고임의 차례는 그대로 drain.ts에

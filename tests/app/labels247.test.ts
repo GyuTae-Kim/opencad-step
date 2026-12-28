@@ -896,6 +896,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 615차: 칠할 넓이를 열어야 나와 이 틀에는 그리지 않는다(coatview615가 그린다)
+  {
+    id: 'F95',
+    at: 'coatview.ts box',
+    file: 'src/app/coatview.ts',
+    line: "const box = h('input', { type: 'checkbox', ...(own ? { 'aria-label': own } : {}) }) as HTMLInputElement;",
+    kind: '확인 칸 input[checkbox](가릴 것 · 가리기 · 칠하기 · 나사로 정하기 · 3D의 색 · 견적에 쓰기)',
+    seen: '감싼 label.check 안의 글, 줄마다의 것은 이름에 그 줄의 번호까지',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/coatview.ts input[checkbox]',
+    sel: '.lift [role=listitem] label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/coatview.ts', "return h('label', { class: 'check' }, box, span(label));"]],
+  },
   // 614차: 상자에 담기를 열어야 나와 이 틀에는 그리지 않는다(packview614가 그린다)
   {
     id: 'F94',
