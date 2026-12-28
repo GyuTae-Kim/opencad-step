@@ -450,6 +450,9 @@ export class LiftView implements LiftMarks {
   get tagged(): boolean {
     return typeof this.answer !== 'string';
   }
+  get hung(): V3 | null {
+    return typeof this.answer === 'string' ? null : unit(this.answer.hang.up);
+  }
   /** 물건의 좌표(mm) → 매달린 자세(장면 단위): 무게중심을 붙들고 위쪽이 연직이 되게 돌린다(파일의 부품 곁에 겹치게) */
   private seat(a: Answer): (p: V3) => V3 {
     const { up } = this.use!;

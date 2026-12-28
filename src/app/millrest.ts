@@ -200,6 +200,14 @@ export function aslant(b: Body, floors: ReadonlySet<number>, tris: readonly numb
       if (!(s > tiny && s < best - tiny)) return false;
       const g = scale(sub(c2, c1), 1 / s);
       if (!(dot(g, d) < -DOWN) || !(dot(g, n) < -0.05) || !(dot(g, facing(u)) > 1e-3)) return false;
+      // 평평한 면에서는 그 면을 따라 조금 옮긴 자리도 면 위면 답이 아니다: 바늘처럼 가는 삼각형은 이웃으로 넘어가도 끝자리만큼만 가까워져, 바깥 옆벽의 금을 답으로 냈다(612차)
+      if (!b.bent[f]) {
+        const m = facing(u);
+        const w = addScaled(sub(c1, c2), m, s * dot(g, m));
+        const l = Math.hypot(w[0], w[1], w[2]);
+        const o = addScaled(c2, w, (20 * tiny) / (l || 1));
+        if (l > 1e-3 * s && close(b, o, o, () => tiny, (k) => dist(closestPtTri(o, ...corners3(b, k)), o) <= tiny)) return false;
+      }
       if (close(b, c2, c2, () => tiny, (k) => !isFlat(b, k) && dist(closestPtTri(c2, ...corners3(b, k)), c2) <= tiny && dist(closestPtTri(c1, ...corners3(b, k)), c1) < s - tiny)) return false;
       best = s;
       got = { p: c1, q: c2, t, u };

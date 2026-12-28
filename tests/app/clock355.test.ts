@@ -106,6 +106,7 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C31', 'src/app/stackkeep.ts', 'const at = Date.now();', 'wall', '공차 쌓기의 사슬을 기억한 때(목록은 최근 것부터 — 600차). 새 열쇠의 이름도 이 수'],
   ['C35', 'src/worker/print.worker.ts', 'const now = performance.now();', 'mono', '3D 프린트 표 진행 100 ms 거르기(워커 — 605차)'],
   ['C36', 'src/worker/nest.worker.ts', 'const now = performance.now();', 'mono', '원판에 앉히기 진행 100 ms 거르기(워커 — 606차)'],
+  ['C40', 'src/worker/drain.worker.ts', 'const t = performance.now();', 'mono', '덜 고이는 자세 찾기의 진행 100 ms 거르기(워커 — 612차)'],
   ['C39', 'src/worker/torch.worker.ts', 'const now = performance.now();', 'mono', '용접 토치 진행 100 ms 거르기(워커 — 611차)'],
   ['C38', 'src/worker/wrench.worker.ts', 'const now = performance.now();', 'mono', '조일 공구 진행 100 ms 거르기(워커 — 609차)'],
   ['C37', 'src/worker/fold.worker.ts', 'const now = performance.now();', 'mono', '접는 차례 찾기 진행 100 ms 거르기(워커 — 607차)'],
@@ -172,7 +173,7 @@ describe('355차 (A) 시계 표(소스 글)', () => {
     }
     const kinds = (k: Kind): number => SITES.filter((s) => s[3] === k).length;
     // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12, 566차: 견주기 워커의 진행 거르기(C24) 12 → 13. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9. 570차: 차이 보고서의 견준 때(C25) 9 → 10. 590차: 부품 도면의 남은 시간(C27) 단조 13 → 15
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 27, 7, 14, 6]);
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 28, 7, 14, 6]);
     // 벽시계 자리는 모두 남기는 시각(최근 문서 남긴 때·시각 글·시각 글이 바뀌는 0시, ZIP 항목 만든 때, PDF 표제란의 날짜, 견준 때, 저장한 STEP의 머리) — 걸린 시간·한도·간격 자리에 벽시계 0
     expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C30', 'C31', 'C33', 'C23', 'C26', 'C25', 'C21']);
   });

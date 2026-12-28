@@ -93,9 +93,10 @@ describe('332차 (A) 자료 자리 표·persist 부름·사전(소스 글)', () 
       // 600차: 이름을 붙여 기억한 공차의 사슬 — 사용자가 줄마다 「지우기」로 지운다
       // 598차: 검사표(부품마다 하나)와 일반 공차의 표 — 사용자가 「번호와 잰 값 모두 지우기」로 지운다
       // 603차: 용접 표에 정한 것(파일 이름 하나에 하나 — 켜고 끔 · 쪽 · 다리 길이 · 토막). 파일의 내용은 남기지 않는다
+      // 612차: 고이는 데를 볼 때의 틈 · 적지 않을 양 · 기울일 각(열쇠 하나 — 수 셋)
       // 611차: 걸이와 줄의 값, 용접 토치의 치수(열쇠 하나씩 — 수 열쯤). 파일의 내용은 남기지 않는다
       // 607차: 절곡기 공구의 값(열쇠 하나 — 수 열둘쯤). 파일의 내용은 남기지 않는다
-      item: ['src/app/display.ts', 'src/app/foldask.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/liftask.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts', 'src/app/torchask.ts', 'src/app/weldkeep.ts', 'src/app/wrenchask.ts'],
+      item: ['src/app/display.ts', 'src/app/drainask.ts', 'src/app/foldask.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/liftask.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts', 'src/app/torchask.ts', 'src/app/weldkeep.ts', 'src/app/wrenchask.ts'],
     });
   });
 

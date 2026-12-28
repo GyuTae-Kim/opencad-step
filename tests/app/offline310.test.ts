@@ -113,6 +113,9 @@ const DYNAMIC: Record<string, string[]> = {
   // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
+  // 612차: 액이 고이는 데의 묶음과 그 파일
+  'src/app/draintool.ts': ['./drainview'],
+  'src/app/drainview.ts': ['./drainpaper'],
   // 591차: 끼움 표의 CSV · PDF를 만드는 조각은 저장을 누를 때 받는다. 593차: 체결 부품 표도
   'src/app/fastview.ts': ['./fastpaper', './wrenchview'],
   'src/app/fitsview.ts': ['./fitspaper'],
@@ -161,6 +164,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/client.ts': ['../worker/parse.worker.ts'],
   // 566차: 앞 판과 견주기 — 받지 못하면 견주기를 닫고 알림과 「다시 시도」
   'src/app/compareview.ts': ['../worker/compare.worker.ts'],
+  // 612차: 고이는 데의 셈 — 받지 못하면 그 묶음에 까닭
+  'src/app/drainview.ts': ['../worker/drain.worker.ts'],
   // 557차: 구멍 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   // 591차: 끼움 표 · 593차: 체결 부품 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   'src/app/drillview.ts': ['../worker/check.worker.ts'],
@@ -239,6 +244,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, open))'],
   ['src/app/movetool.ts', '.catch(host.fail?.(NO_KIT, again))'],
   ['src/app/stacktool.ts', "void import('./stackview').catch(host.fail?.('공차 쌓기 기능을 받지 못했습니다.', open))"],
+  ['src/app/draintool.ts', "void import('./drainview').catch(host.fail?.('액이 고이는 데를 보는 기능을 받지 못했습니다.', open))"],
+  ['src/app/drainview.ts', "void import('./drainpaper').catch(host.fail?.('액이 고이는 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/drainview.ts', "'액이 고이는 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/lifttool.ts', "void import('./liftview').catch(host.fail?.('들어 올릴 때의 기능을 받지 못했습니다.', open))"],
   ['src/app/liftview.ts', "void import('./liftpaper').catch(host.fail?.('들어 올릴 때의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/liftview.ts', "'들어 올릴 때의 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

@@ -388,6 +388,18 @@ const JOINS: Record<string, number> = {
   "app/wrenchview.ts piece ' — '": 1,
   "app/wrenchview.ts tmpl ' ('": 1,
   "app/wrenchview.ts tmpl ' / '": 1,
+  // 612차: 액이 고이는 데 — 자세와 부피, 겹친 두 부품, 옮긴 조각들 사이, 단위와 진행
+  "app/drainask.ts tmpl ' · '": 1,
+  "app/drainpaper.ts join ' / '": 1,
+  "app/drainpaper.ts join ' · '": 1,
+  "app/drainpaper.ts tmpl ' ('": 1,
+  "app/drainpaper.ts tmpl ' · '": 1,
+  "app/drainpaper.ts tmpl ' — '": 1,
+  "app/drainview.ts piece ' / '": 1,
+  "app/drainview.ts piece ' → '": 1,
+  "app/drainview.ts piece ' · '": 4,
+  "app/drainview.ts tmpl ' ('": 1,
+  "app/drainview.ts tmpl ' · '": 2,
   // 610차: 들어 올릴 때 — 줄의 번호와 좌표의 나열, 나사 호칭의 갈래, 옮긴 조각들 사이, 단위와 진행
   "app/liftask.ts join ' / '": 1,
   "app/liftask.ts join ', '": 1,

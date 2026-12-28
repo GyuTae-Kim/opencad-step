@@ -558,6 +558,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N48',
+    what: '액이 고이는 데(612차) — 셈하는 중 · 답의 합 · 셈하지 않은 까닭은 상태 줄(role=status — 연 뒤 · 값이나 자세를 바꾼 뒤), 고른 자리의 번호와 양은 say로, 받지 않은 수는 role=alert',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/drainview.ts children']: 9, ['src/app/drainview.ts role']: 7, ['src/app/drainview.ts say']: 4, ['src/app/drainview.ts text']: 1 },
+    proof: [
+      ['src/app/drainview.ts', /\.\.\.\(i \? \{\} : \{ role: 'status' \}\) \}, h\('b', \{\}, s\)\)/],
+      ['src/app/drainview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N47',
     what: '용접 토치(611차) — 대어 보는 중과 답의 수는 상태 줄(role=status — 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수는 role=alert',
     kind: '안내',
