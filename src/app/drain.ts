@@ -68,8 +68,8 @@ export interface Pose {
 const SUNK = 0.1;
 /** 부풀리는 만큼을 부품마다 조금씩 달리한다(0.9 ~ 1.1배) */
 const apart = (i: number): number => 0.9 + 0.2 * ((i * 0.6180339887 + 0.31) % 1);
-/** 부풀리지 않은 때로 되돌릴 때 보는 두 벌: 먼저 넓게, 안 되면 좁게 */
-const BACK = [[0.7, 0.4], [0.9, 0.8]] as const;
+/** 부풀리지 않은 때로 되돌릴 때 보는 두 벌: 먼저 넓게, 안 되면 좁게. 넣은 값에 가까운 틈은 조금만 덜 부풀려도 새므로, 그때는 조금 더 부풀린 두 벌로(막힌 틈은 그대로 막혀 있다) */
+const BACK = [[0.7, 0.4], [0.9, 0.8], [1.05, 1.1]] as const;
 
 // ───────────────────────── 부품들 ─────────────────────────
 
@@ -1028,7 +1028,7 @@ export function findPools(ask: DrainAsk, b: Block = blockOf(ask)): DrainResult {
     const near = l.filter((q) => Math.abs(q.low3[2] - p.low3[2]) < 6 * grow && (q.level === p.level || Math.abs(q.level - p.level) < 6 * grow) && q.parts.some((x) => p.parts.includes(x)));
     return near.sort((q, r) => Math.hypot(q.low3[0] - p.low3[0], q.low3[1] - p.low3[1]) - Math.hypot(r.low3[0] - p.low3[0], r.low3[1] - p.low3[1]))[0];
   };
-  /** 덜 부풀린 한 벌(한 번만 셈한다) */
+  /** 달리 부풀린 한 벌(한 번만 셈한다) */
   const less = new Map<number, Got[]>();
   const at = (f: number): Got[] => {
     const had = less.get(f) ?? flood(b, axes, grow * f, fine).pools;

@@ -49,6 +49,14 @@ describe('612차 액이 고이는 데', () => {
     // 벽을 0.6 띄운 상자, 반지름 0.4와 3의 구멍
     expect([n(bin(0.6), 1), n(bin(0.6), 0.3), n(bin(0, 0.4), 1), n(bin(0, 0.4), 0.3), n(bin(0, 3), 1)]).toEqual([1, 0, 1, 0, 0]);
   });
+  it('막히고 새는 것이 갈리기 직전의 틈에서도 양을 적게 말하지 않는다', () => {
+    // 벽을 띄운 틈이 넣은 값의 85 ~ 93%: 조금만 덜 부풀려도 새어, 부풀린 채의 양(안쪽이 그만큼 좁다)을 그대로 말했다
+    for (const [lift, pass] of [[0.85, 1], [0.93, 1], [2.6, 3]] as const) {
+      const [p, ...more] = findPools(ask(bin(lift), Z, pass)).pools;
+      const want = 90 * 70 * (50 + lift);
+      expect([more.length, Math.abs(p!.volume / want - 1) < 0.002, Math.abs(p!.deep - 50 - lift) < 0.02], `${lift} ${pass}: ${p!.volume} · ${p!.deep}, 손셈 ${want}`).toEqual([0, true, true]);
+    }
+  });
 
   it('빼는 구멍을 뚫을 부품과 넘치는 자리를 말하고, 관 속이면 관이 둘러싼 것이다', () => {
     const cup = (hole: boolean): Kit => new Kit().add('판', hole ? (w) => extrude(w, [boxed(0, 0, 120, 120), rev(round(0, 0, 5))], 0, 6) : P(120, 120, 6)).add('관', tube(20, 24, 80), [0, 0, 6]);
