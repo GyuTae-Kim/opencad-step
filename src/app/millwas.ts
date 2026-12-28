@@ -2,10 +2,10 @@
  * 깎기 표를 앞 판과 견주기(605차 — 「앞 판과 견주기…」를 누를 때 받는 조각): 앞 판의 파일을 골라(revisefield.ts — 용접 표 · 벤딩 표와 같은 칸이고 읽어 둔 것을 함께 쓴다) 그 부품들을 깎기 표 워커에 물어,
  * 지금의 부품마다 짝인 앞 판의 부품(revise.ts의 종류끼리의 짝)과 깎는 방향과 치수를 견준다. 달라진 것의 글은 millview.ts groupWas · rowWas
  *
- * - 방향과 자리는 부품의 좌표로 본다: 조립에서 옮기거나 돌려 놓은 것은 달라진 것이 아니다. 부품을 다른 축으로 다시 그렸으면(90°씩 스물네 자세) 가장 많이 맞는 자세로 맞춘다
+ * - 방향과 자리는 부품의 좌표로 본다: 조립에서 옮기거나 돌려 놓은 것은 달라진 것이 아니다. 부품을 다른 축으로 다시 그렸으면(90°씩 스물네 자세) 달라진 것이 가장 적은 자세로 맞춘다(615차)
  * - 관통 구멍은 어느 쪽에서 뚫어도 같다: 표의 방향은 고른 방향 가운데 축이 맞는 첫째일 뿐이라, 축을 다시 잡거나 다른 치수가 늘면 앞뒤가 바뀐다. 거꾸로인 것도 같은 방향으로 보고, 입구의 자리는 두 끝 가운데 어느 것이든 같은 자리로 친다(608차)
  * - 치수는 제자리의 것끼리 먼저 잇고, 다음은 다른 자리의 같은 치수끼리(옮긴 것), 남은 것은 같은 종류의 가까운 자리끼리 하나씩 잇는다. 제 크기나 깊이보다 멀리 떨어진 것은 새로 생긴 것과 없어진 것이다. 자리만 옮긴 것은 말하지 않는다
- * 일의 양: 부품마다 치수 묶음의 수의 곱 × 스물넷, 남은 자리의 수의 곱
+ * 일의 양: 부품마다 치수 묶음의 수의 곱 × 스물넷, 자리의 수의 곱 × 이어 보는 자세의 수(달라진 것이 있을 때만, 많아야 스물넷 — 더 적게 달라질 수 없는 자세는 이어 보지 않는다)
  */
 import { kindRows } from './bom';
 import { meshById, type StepDoc } from './doc';
@@ -89,17 +89,25 @@ export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: n
     }
     return { m, by, n, far: sum };
   };
-  // 같은 좌표 그대로 이어 보고, 달라진 것이 있으면 원점만 옮긴 것과 축을 다시 잡은 것(상자의 가운데를 맞춘 스물세 자세에서 가장 많이 맞는 것)으로도 이어 본다. 달라진 것이 가장 적은(다른 자리에서 이은 것은 반으로 쳐) 것이 답이다
+  // 같은 좌표 그대로 이어 보고, 달라진 것이 있으면 원점만 옮긴 것과 축을 다시 잡은 것(상자의 가운데를 맞춘 스물네 자세)으로도 이어 본다. 달라진 것이 가장 적은(다른 자리에서 이은 것은 반으로 쳐) 것이 답이다
   const still = pairUp(fit(TURNS[0]!, [0, 0, 0]));
   if (!still.odds) return still;
+  const spots = (l: readonly MillGroup[]): number => l.reduce((v, g) => v + g.places.length, 0);
+  // 같은 방향과 치수가 n이면 달라진 것은 적어도 이만큼이다(모든 방향과 자리에서 n을 뺀 것)
+  const most = Math.max(x.r.dirs.length + spots(x.groups), old.r.dirs.length + spots(old.groups));
   const all = TURNS.map((m) => {
     const to = turned(m, mids[1].map((v) => v * k) as V3);
     return fit(m, mids[0].map((v, c) => v - to[c]!) as V3);
   });
-  const spun = all.slice(1).reduce((p, q) => (q.n > p.n || (q.n === p.n && q.far < p.far) ? q : p));
+  // 많이 맞는 자세부터 모두 이어 본다: 관통 구멍만 더 겹치는 뒤집은 자세가 깊어진 구멍을 없어짐과 새로 생김으로 적지 않게(615차). 이미 이은 것보다 적게 달라질 수 없는 자세는 건너뛴다
+  let best = pairUp(all[0]!);
+  for (const f of all.slice(1).sort((p, q) => q.n - p.n || p.far - q.far)) {
+    if (most - f.n >= best.cost) break;
+    const p = pairUp(f);
+    if (p.cost < best.cost) best = p;
+  }
   // 상자의 가운데가 그대로면 축도 그대로일 때가 많다: 돌려 본 것이 반보다 적게 달라졌을 때만
   const least = off(mids[0], mids[1].map((v) => v * k) as V3) <= near ? still.cost / 2 : still.cost;
-  const best = [all[0]!, spun].map(pairUp).reduce((p, q) => (q.cost < p.cost ? q : p));
   return best.cost < least ? best : still;
 
   function pairUp({ m: turn, by }: { m: Turn; by: V3 }): MillRowWas & { odds: number; cost: number } {

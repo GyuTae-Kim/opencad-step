@@ -67,6 +67,8 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
     return [n(b.form === 'round' || b.form === 'tube' ? x : null), n(b.form === 'tube' ? y : null), n(b.form === 'plate' || b.form === 'sheet' ? x : null), n(wide), n(high), n(b.form === 'round' ? y : b.form === 'tube' ? z : long)];
   };
   const more = p.margin > 0;
+  /** 615차: 「칠할 넓이」에서 켰을 때만 — 번호마다 하나의 칠할 넓이 */
+  const coated = d.coat?.painted() ?? null;
   const mm = sceneMm(d.scene.units);
   const sum = sumsOf(list);
   const head = [
@@ -80,6 +82,7 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
     `${label('소재 무게')} (kg)`,
     `${label('부품 무게')} (kg)`,
     u('겉넓이', '²'),
+    ...(coated ? [u('칠할 넓이', '²')] : []),
     label('구멍 수'),
     label('구멍 규격'),
     u('바깥 자르는 길이'),
@@ -119,6 +122,7 @@ export function quoteCsv(d: StepDoc, list: readonly Quoted[], p: Prices, f: Pick
       cost.stockKg ?? '',
       r.kg ?? '',
       n(r.area, 2),
+      ...(coated ? [n(coated.get(r.no), 2)] : []),
       r.drilled ?? '',
       (r.holes ?? []).map((x) => holeText(x, f, label)).join('; '),
       r.uncut ? '' : n(r.cut?.outer),
@@ -226,6 +230,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     }
   y -= 4;
 
+  const coated = d.coat?.painted() ?? null;
   const name = a.w - COLS.reduce((k, v) => k + v, 0);
   const wide = COLS.map((v) => v || name);
   const edges = wide.reduce<number[]>((e, v) => [...e, e[e.length - 1]! + v], [a.x]);
@@ -233,7 +238,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
   /** 소재는 앞 칸의 개수에서 조금 띄운다 */
   const from = (i: number): number => edges[i]! + (i === 3 ? 4 : 1);
   const unit = f.unit ? ` (${f.unit})` : '';
-  const names = [tr('번호'), tr('이름'), tr('개수'), `${tr(p.margin ? '여유를 더한 소재' : '소재')}${unit}`, tr('소재 무게'), tr('부품 무게'), `${tr('겉넓이')}${f.unit ? ` (${f.unit}²)` : ''}`, tr('구멍 수'), `${tr('자르는 길이')}${unit}`, tr('굽힘 수'), tr('개당 금액'), tr('금액')];
+  const names = [tr('번호'), tr('이름'), tr('개수'), `${tr(p.margin ? '여유를 더한 소재' : '소재')}${unit}`, tr('소재 무게'), tr('부품 무게'), `${tr(coated ? '칠할 넓이' : '겉넓이')}${f.unit ? ` (${f.unit}²)` : ''}`, tr('구멍 수'), `${tr('자르는 길이')}${unit}`, tr('굽힘 수'), tr('개당 금액'), tr('금액')];
   const heads = names.map((s, i) => type.fold(s, SMALL, wide[i]! - 2));
   const deep = Math.max(...heads.map((x) => x.length)) * LESS + 2 * AIR;
   const top = (): void => {
@@ -266,7 +271,7 @@ export function quotePdf(d: StepDoc, list: readonly Quoted[], p: Prices, f: Fmt,
     put(String(r.no), [edges[0]! + 1, base], PLAIN, { most: wide[0]! - 2 });
     cells.forEach((l, i) => l.forEach((s, k) => put(s, [from(i ? 3 : 1), base - k * ROW], PLAIN)));
     const cut = r.uncut || !r.cut ? '' : f.lenNum(r.cut.outer + r.cut.inner);
-    ([[2, fmtCount(r.count)], [4, kg(cost.stockKg)], [5, kg(r.kg)], [6, r.area === null ? '' : f.tiny(r.area, 2)], [7, r.drilled === null ? '' : fmtCount(r.drilled)], [8, cut], [9, r.lost ? '' : fmtCount(r.bends)], [10, money(cost.each)], [11, money(cost.all)]] as const).forEach(([i, s]) => s && put(s, [edges[i + 1]! - 1, base], PLAIN, { most: wide[i]! - 2, right: true }));
+    ([[2, fmtCount(r.count)], [4, kg(cost.stockKg)], [5, kg(r.kg)], [6, (coated ? coated.get(r.no) : r.area) == null ? '' : f.tiny(coated ? coated.get(r.no) : r.area, 2)], [7, r.drilled === null ? '' : fmtCount(r.drilled)], [8, cut], [9, r.lost ? '' : fmtCount(r.bends)], [10, money(cost.each)], [11, money(cost.all)]] as const).forEach(([i, s]) => s && put(s, [edges[i + 1]! - 1, base], PLAIN, { most: wide[i]! - 2, right: true }));
     notes.forEach((s, k) => put(s, [edges[1]! + 1, y - AIR - lines * ROW - k * LESS - SMALL - 0.4], SMALL, { tint: 0.35 }));
     y -= high;
     page.line([a.x, y], [a.x + a.w, y]);

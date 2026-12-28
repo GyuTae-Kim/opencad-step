@@ -111,6 +111,9 @@ const DYNAMIC: Record<string, string[]> = {
   // 603차: 앞 판과 견주는 칸도 누를 때 받는다
   'src/app/bendview.ts': ['./bendwas', './bendpaper'],
   // 570차: 차이 보고서를 만드는 조각은 단추를 누를 때 받는다
+  // 615차: 칠할 넓이의 묶음과 그 파일
+  'src/app/coattool.ts': ['./coatview'],
+  'src/app/coatview.ts': ['./coatpaper'],
   'src/app/compareview.ts': ['./comparepaper'],
   'src/app/core.ts': ['./tangent', './viewerkit'],
   // 612차: 액이 고이는 데의 묶음과 그 파일
@@ -166,6 +169,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/bendwas.ts': ['../worker/check.worker.ts'],
   'src/app/client.ts': ['../worker/parse.worker.ts'],
   // 566차: 앞 판과 견주기 — 받지 못하면 견주기를 닫고 알림과 「다시 시도」
+  // 615차: 칠할 넓이의 셈 — 받지 못하면 그 묶음에 까닭
+  'src/app/coatview.ts': ['../worker/coat.worker.ts'],
   'src/app/compareview.ts': ['../worker/compare.worker.ts'],
   // 612차: 고이는 데의 셈 — 받지 못하면 그 묶음에 까닭
   'src/app/drainview.ts': ['../worker/drain.worker.ts'],
@@ -252,6 +257,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/packtool.ts', "void import('./packview').catch(host.fail?.('상자에 담기 기능을 받지 못했습니다.', open))"],
   ['src/app/packview.ts', "void import('./packpaper').catch(host.fail?.('상자에 담기의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/packview.ts', "'상자에 담기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/coattool.ts', "void import('./coatview').catch(host.fail?.('칠할 넓이를 셈하는 기능을 받지 못했습니다.', open))"],
+  ['src/app/coatview.ts', "void import('./coatpaper').catch(host.fail?.('칠할 넓이의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/coatview.ts', "'칠할 넓이를 셈하는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/draintool.ts', "void import('./drainview').catch(host.fail?.('액이 고이는 데를 보는 기능을 받지 못했습니다.', open))"],
   ['src/app/drainview.ts', "void import('./drainpaper').catch(host.fail?.('액이 고이는 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/drainview.ts', "'액이 고이는 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

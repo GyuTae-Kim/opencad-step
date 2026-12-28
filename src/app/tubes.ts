@@ -871,20 +871,26 @@ export function readTube(s: SheetShape): TubeResult {
       const high = dot(sub(a, g.o), g.a);
       if (Math.abs(len(e) - w.r) > near || len(sub(out(b), e)) > near || high < w.lo - near || high > w.hi + near) continue;
       ends++;
-      const got = squareAt(a, unit(cross(g.a, e)));
-      if (!got || cutAt.some((x) => len(sub(x.c, got.from.c)) < TWO * near && Math.abs(dot(x.d, got.from.d)) > 1 - SAME)) continue;
-      cutAt.push(got.from);
-      // 모서리에서 잰 방향은 스플라인으로 적은 벽에서 0.02°까지 어긋난다: 짧은 곧은 데의 평면이나 앞의 굽힘에 맞춘다
-      let from = settle(got.from, got.shape, null);
-      if (from === got.from) {
-        const { c, x } = from;
-        const o = go(g.o, g.a, dot(sub(c, g.o), g.a));
-        const d = seam(from, { angle: 0, r: len(sub(c, o)), axis: g.a, o, group }, got.shape, null);
-        if (d) from = { c, d, x: unit(go(x, d, -dot(x, d))) };
+      const d0 = unit(cross(g.a, e));
+      // 굽은 데가 바로 잘린 끝이면 그 평면은 끝면에 겹쳐 자른 것이 없거나 끝면을 가로지른다: 반올림만큼 안쪽을 잘라 보고 제자리로 되돌린다(615차). 어느 쪽이 안쪽인지는 잘라 보아야 안다
+      const capped = planes.some((f) => len(cross(axis(f), d0)) < SAME && Math.abs(dot(sub(base(f), a), d0)) < near);
+      for (const step of capped ? [near, 0 - near, 0] : [0]) {
+        const cut = squareAt(go(a, d0, step), d0);
+        const got = cut && { ...cut, from: { ...cut.from, c: go(cut.from.c, d0, 0 - step) } };
+        if (!got || cutAt.some((x) => len(sub(x.c, got.from.c)) < TWO * near && Math.abs(dot(x.d, got.from.d)) > 1 - SAME)) continue;
+        cutAt.push(got.from);
+        // 모서리에서 잰 방향은 스플라인으로 적은 벽에서 0.02°까지 어긋난다: 짧은 곧은 데의 평면이나 앞의 굽힘에 맞춘다
+        let from = settle(got.from, got.shape, null);
+        if (from === got.from) {
+          const { c, x } = from;
+          const o = go(g.o, g.a, dot(sub(c, g.o), g.a));
+          const d = seam(from, { angle: 0, r: len(sub(c, o)), axis: g.a, o, group }, got.shape, null);
+          if (d) from = { c, d, x: unit(go(x, d, -dot(x, d))) };
+        }
+        const res = follow(from, got.shape, null, walls, got.wall);
+        if (!('why' in res)) return got.plate ? { why: 'plate' } : { ...res, section: { ...(res.section as Extract<TubeSection, { kind: 'box' }>), corner: got.corner } };
+        keep(res.why);
       }
-      const res = follow(from, got.shape, null, walls, got.wall);
-      if (!('why' in res)) return got.plate ? { why: 'plate' } : { ...res, section: { ...(res.section as Extract<TubeSection, { kind: 'box' }>), corner: got.corner } };
-      keep(res.why);
     }
   }
 

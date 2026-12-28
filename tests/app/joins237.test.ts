@@ -405,6 +405,16 @@ const JOINS: Record<string, number> = {
   "app/packview.ts piece ' · '": 13,
   "app/packview.ts tmpl ' ('": 1,
   "app/packview.ts tmpl ' / '": 1,
+  // 615차: 칠할 넓이 — 옮긴 조각들 사이, 가릴 것의 목록과 번호의 목록, 단위, 이론 값의 풀이
+  "app/coatpaper.ts join ' · '": 2,
+  "app/coatpaper.ts join ', '": 2,
+  "app/coatpaper.ts tmpl ' ('": 2,
+  "app/coatpaper.ts tmpl ' · '": 5,
+  "app/coatpaper.ts tmpl ' — '": 2,
+  "app/coatpaper.ts tmpl ': '": 2,
+  "app/coatview.ts piece ' / '": 1,
+  "app/coatview.ts piece ' · '": 16,
+  "app/coatview.ts tmpl ' ('": 1,
   // 612차: 액이 고이는 데 — 자세와 부피, 겹친 두 부품, 옮긴 조각들 사이, 단위와 진행
   "app/drainask.ts tmpl ' · '": 1,
   // 613차: 까닭이 같은 고임의 번호들

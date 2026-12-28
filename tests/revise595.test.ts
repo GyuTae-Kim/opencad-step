@@ -160,6 +160,15 @@ describe('595차 앞 판과 달라진 부품', () => {
     expect([marks.map((m) => [m.view > 2, m.boxes.map((b) => b.map(Math.round))]), bare.seen, bare.marks.map((m) => m.view)]).toEqual([[[true, [[19, 12, 31, 24], [19, 12, 31, 12], [19, 0, 31, 24]]]], ['faint'], [0, 2]]);
   });
 
+  it('615차: 판을 늘이면서 늘어난 데에 구멍을 더하면, 앞 그림에서는 늘어난 변에만 구름을 두르고 구멍은 위 그림에서 두른다', async () => {
+    const wide = (more: boolean) => plate([more ? 190 : 180, 60, 16], thru(more ? 50 : 40, 45, 5, 16), ...(more ? [thru(180, 12, 5.5, 16)] : []));
+    const { d: q, rev: r, rows: [row] } = await revised(bytesOf([{ name: 'P', make: wide(false) }]), bytesOf([{ name: 'P', make: wide(true) }]));
+    const { marks, seen } = gather(structuredClone(askFor(q, r, row!)))!.was!;
+    const lines = r.kinds.get(row!.no)!.links![0]!.lines;
+    const added = lines.findIndex((l) => l.what === 'hole' && l.op === 'new') + 1;
+    expect([added > 0, seen[added - 1], marks.filter((m) => m.no === added).map((m) => m.view)]).toEqual([true, 'show', [1]]);
+  });
+
   it('단면의 깊이에도 앞 값을 적되, 단의 높이가 바뀌어 다른 벽을 재게 된 것에는 적지 않는다', async () => {
     const turnedBody = (s: number) => (w: Moved): number[] => [revolve(w, pts([10, 0], [22, 0], [22, s], [15, s], [15, 30], [10, 30]))];
     const pair = async (a: Kind['make'], b: Kind['make']): Promise<string[]> => {

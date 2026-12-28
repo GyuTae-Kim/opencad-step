@@ -7,6 +7,7 @@ import type { InspectView } from './inspectview';
 import type { BendMarks } from './bendview';
 import type { WeldMarks } from './weldview';
 import type { MillMarks } from './millview';
+import type { CoatMarks } from './coatask';
 import type { DrainMarks } from './drainask';
 import type { PackMarks } from './packask';
 import type { LiftMarks } from './liftask';
@@ -204,6 +205,8 @@ export interface StepDoc {
   drain?: DrainMarks;
   /** 614차: 담은 상자(제품 탭의 묶음 — packview.ts) */
   pack?: PackMarks;
+  /** 615차: 칠할 데와 가릴 데(제품 탭의 묶음 — coatview.ts) */
+  coat?: CoatMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

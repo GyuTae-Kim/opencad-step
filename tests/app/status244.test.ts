@@ -547,6 +547,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N51',
+    what: '칠할 넓이(615차) — 찾는 중과 칠할 넓이는 상태 줄(role=status — 연 뒤 · 값을 바꾼 뒤), 받지 않은 수와 고른 면이 없는 것은 role=alert. 나머지 합과 목록은 그 아래에 이어지는 글',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/coatview.ts children']: 5, ['src/app/coatview.ts role']: 5, ['src/app/coatview.ts say']: 4, ['src/app/coatview.ts text']: 2 },
+    proof: [
+      ['src/app/coatview.ts', /h\('p', \{ class: 'move-say', role: 'status' \}, h\('b', \{\}, `칠할 넓이 /],
+      ['src/app/coatview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N49',
     what: '상자에 담기(614차) — 재고 담는 중과 답의 수는 상태 줄(role=status — 연 뒤 · 값을 바꾼 뒤), 넣는 차례도 상태 줄(밟은 뒤), 받지 않은 수와 묶지 못한 까닭은 role=alert',
     kind: '안내',
