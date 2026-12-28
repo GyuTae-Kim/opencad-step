@@ -177,6 +177,7 @@ const ABBR: Record<string, [Verdict, string]> = {
   FreeCAD: ['out', '고유 이름(캐드 제품)'],
   SKF: ['out', '고유 이름(베어링 제조사 — 치수 출처)'],
   NSK: ['out', '고유 이름(베어링 제조사 — 치수 출처)'],
+  'McMaster-Carr': ['out', '고유 이름(부품 판매사 — 소켓 치수의 출처, 613차)'],
   JTEKT: ['out', '고유 이름(베어링 제조사 — 치수 출처, 「JTEKT(Koyo)」)'],
 };
 /** 사전 밖 UI 글(한글 없음 — 번역하지 않는 이름 칸·재료·스키마 판): 낱말 → 소스 파일 */
@@ -297,7 +298,8 @@ describe('327차 소스 글·사전: 약어 표(가)·풀이 원문 자리·용�
     // STEP STL 변환 쪽: MTL(ok)·PrusaSlicer·GB(out)를 더해 59 → 62. 규격 부품 CAD 쪽: 레이어 이름 다섯(ok)·R12(judge)·기관·호칭·제품·제조사 이름 열넷(out) — 62 → 82
     // 파일 주소로 열기(openurl): IP(ok)를 더해 82 → 83. 공유용 HTML로 저장(sharehtml): HTML(ok)을 더해 83 → 84
     // 556차: GLB(ok)·glTF(judge)를 더해 84 → 86. 560차: 번호의 보기 A1·A2(out) 86 → 88. 562차: 도면층 이름 둘(ok) 88 → 90. 563차: 도면층 이름 둘(ok) 90 → 92. 564차: 도면층 이름 하나(ok) 92 → 93. 565차: PDF(judge)와 용지 이름 A4 · A3(out) 93 → 96. 574차: 도면층 이름 둘(ok) 96 → 98
-    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 116, 5, 45, 33, 33]);
+    // 613차: 소켓 치수의 출처 McMaster-Carr(out)를 더해 116 → 117
+    expect([bad, words.size, count('fix'), count('ok'), count('judge'), count('out')], bad.join('\n')).toEqual([[], 117, 5, 45, 33, 34]);
   });
 
   it('고친 약어의 풀이 원문이 그 자리 소스에(PMI 탭·정보 탭 S1, 시작 화면 S2), 지킨 용어의 풀이 원문도 소스에', () => {

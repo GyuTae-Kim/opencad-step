@@ -14,7 +14,7 @@ import { fieldNum } from './display';
 import { type StepDoc, spread } from './doc';
 import { h } from './dom';
 import type { Pool } from './drain';
-import { DRAIN_LIMITS, drainAsk, type DrainMarks, drainOk, type DrainRequest, type DrainResponse, type DrainUse, type DrainWhat, keepDrain, keptDrain, KIND, kindOf, type PoolKind, type Seen, seenText, SHUT_CARE, spotOf, START, stepText, sumText, volOf, WORDS } from './drainask';
+import { careOf, DRAIN_LIMITS, drainAsk, type DrainMarks, drainOk, type DrainRequest, type DrainResponse, type DrainUse, type DrainWhat, keepDrain, keptDrain, KIND, kindOf, type PoolKind, type Seen, seenText, SHUT_CARE, spotOf, START, stepText, sumText, volOf, WORDS } from './drainask';
 import { type FindHost, hintLine, type Host, limitField } from './findgroup';
 import { dot, unit, type V3 } from './fits';
 import { fmtCount } from './format';
@@ -240,6 +240,7 @@ export class DrainView implements DrainMarks {
         h('div', { class: 'prop-row has-vol' }, go, h('span', { class: 'chip dim-chip' }, KIND[what][kind])),
         h('div', { class: 'vol-line' }, h('span', {}, `깊이 ${f.len(p.deep / this.mm)}`), ...(p.lip ? [' · ', span(w.lip), ' ', h('span', { class: 'num' }, spotOf(d, f, p.lip))] : [' · ', span('어느 쪽으로 기울여도 나가지 못합니다')])),
         h('div', { class: 'vol-line' }, span(w.hole), ' → ', ...(floor ? [fileSpan(placeName(d, floor)), ' '] : []), h('span', { class: 'num' }, spotOf(d, f, p.low))),
+        ...careOf(p).map((x) => h('div', { class: 'vol-line lift-care' }, span(x))),
         h('div', { class: 'vol-line' }, ...names.slice(0, 4).flatMap((n, i) => (i ? [' · ', fileSpan(n)] : [fileSpan(n)])), ...(names.length > 4 ? [' ', h('span', {}, `외 ${fmtCount(names.length - 4)}개`)] : [])));
     };
     const list = t.pools.map((x, i) => ({ ...x, no: i + 1 }));

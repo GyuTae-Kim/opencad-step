@@ -480,6 +480,8 @@ const NAME_SITES: Record<string, number> = {
   // 593차: 체결 부품 표 — 한계 칸 셋의 묶음과 세 목록(바로 위 갈래 제목과 같은 글)의 이름
   'fastview.ts': 2,
   // 609차: 조일 공구 — 치수의 묶음과 볼트의 목록
+  // 613차: 맞변마다의 목록 이름(위의 글과 같음)
+  'wrenchtries.ts': 1,
   'wrenchview.ts': 2,
   // 611차: 용접 토치의 칸 묶음(보이는 묶음 이름과 같은 글)과 줄의 목록
   'torchview.ts': 2,

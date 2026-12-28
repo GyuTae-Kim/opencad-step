@@ -68,6 +68,8 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/moveview.ts input[checkbox]', 'none', '함께 움직일 부품(켬, 597차)'],
   ['src/app/moveview.ts input.move-slider[range]', 'none', '움직이는 막대(범위 안의 값뿐, 597차)'],
   ['src/app/moveview.ts select.dlg-select[select]', 'none', '움직임 · 축(정한 것 가운데 고르기, 597차)'],
+  ['src/app/wrenchtries.ts input.dlg-input[text]', 'error', '제 공구의 이름(613차) — 비었으면 칸 밑에 까닭을 적고 남기지 않음'],
+  ['src/app/wrenchtries.ts select.dlg-select[select]', 'none', '어느 공구로 남길지(이 볼트들의 맞변에 맞는 것 가운데 고르기, 613차)'],
   ['src/app/stackview.ts input.dlg-input[text]', 'error', '공차 쌓기(599차): 공차 · 잰 값 · 요구하는 틈 — 읽지 못한 글이면 그 칸 밑에 까닭을 적고 전의 값을 지킴(적은 글은 칸에 그대로)'],
   ['src/app/stackview.ts input.dlg-input[text]', 'error', '기억할 사슬의 이름(600차) — 비었으면 칸 밑에 까닭을 적고 기억하지 않음'],
   ['src/app/stackview.ts input[checkbox]', 'none', '3D에 화살표 보이기(600차)'],
@@ -146,8 +148,8 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     }
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
-    // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸, 592차 가공 견적의 값 칸, 607차 되돌리는 것에 접는 차례의 공구 칸, 608차 드릴 프로그램의 수 칸)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'error', 'error', 'error', 'error', 'any', 'any', 'any']);
+    // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸, 592차 가공 견적의 값 칸, 607차 되돌리는 것에 접는 차례의 공구 칸, 608차 드릴 프로그램의 수 칸, 613차 오류 글에 제 공구의 이름)
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'error', 'error', 'error', 'error', 'error', 'any', 'any', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

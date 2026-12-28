@@ -4808,6 +4808,16 @@ tr.sel td {
 .wrench-reset {
   margin: 8px 0;
 }
+/* 613차: 여러 공구를 한 번에 견주기(wrenchtries.ts) */
+.wrench-kinds {
+  margin-bottom: 8px;
+}
+.wrench-tries .tree-tools {
+  margin: 4px 0;
+}
+.wrench-tries .prop-row {
+  overflow-wrap: anywhere;
+}
 /* 611차: 용접 토치(torchview.ts) — 3D의 세 색이 무엇인지 */
 .torch-key {
   display: flex;

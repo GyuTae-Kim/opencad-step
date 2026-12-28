@@ -813,6 +813,63 @@ function pathOf(a: Around, e: End, has: Has): PathSay {
   return out.length ? { ok: true, hits: [] } : { ok: false, why: 'path', hits: [...hits] };
 }
 
+/** 끝 하나의 둘레: 이 공구들이 닿는 데까지 */
+function around(world: World, e: End, own: ReadonlySet<number>, list: readonly Tools[]): Around {
+  const d = typeof e.drive === 'string' ? null : e.drive;
+  let [reach, tall] = [0, 0];
+  for (const t of list) {
+    const x = d && t[d.how][sizeKey(d.s)]!;
+    const arms = !x ? [0] : 'arm' in x ? [t.handle, x.arm, x.wide, x.jaw] : 'grip' in x ? [x.blade, x.grip] : [x.long, x.short];
+    const high = !x ? 0 : 'grip' in x ? x.reach + x.hand + d!.hi - d!.lo : 'arm' in x ? Math.max(x.long, x.thick) + t.extend + t.handleThick + Math.max(d!.hi, e.tip) - d!.lo : x.long + d!.hi - d!.lo;
+    reach = Math.max(reach, Math.max(...arms, e.body.r) + t.gap + t.handleThick + 5);
+    tall = Math.max(tall, Math.max(e.body.hi + e.body.back, (d?.hi ?? 0) + high + t.extend) + t.gap + 700);
+  }
+  return new Around(world, e, own, reach, Math.min(e.body.lo, d?.lo ?? 0), tall);
+}
+
+/** 대어 볼 공구 하나(613차): 맞변의 열쇠와, 넣은 치수에서 바꿀 것 */
+export interface Trial {
+  tool: 'socket' | 'spanner' | 'key';
+  key: string;
+  dims: Partial<OutSize & InSize>;
+}
+/** 볼트의 끝 하나에 공구 하나를 대어 본 답. 육각 렌치는 두 쪽 가운데 나은 것 */
+export interface TrySay {
+  end: number;
+  trial: number;
+  say: Omit<Say, 'fix'>;
+}
+/** 다 놓인 채로 공구마다 볼트마다 되는지. 맞변이 같은 끝에만 대어 본다 */
+export function tryTools(ask: WrenchAsk, trials: readonly Trial[], onProgress: (done: number, total: number) => void = () => {}): TrySay[][] {
+  const { joints, tools } = ask;
+  const total = ask.shapes.length + joints.length;
+  let done = 0;
+  const world = worldOf(ask, () => onProgress(done++, total));
+  const own = trials.map(({ tool, key, dims }): Tools => {
+    const side = tool === 'key' ? 'in' : 'out';
+    const x = { ...tools[side][key]!, ...dims } as OutSize & InSize;
+    // 소켓의 속은 길이보다 깊을 수 없다
+    if (tool === 'socket') x.deep = Math.min(x.deep, x.long);
+    return { ...tools, [side]: { ...tools[side], [key]: x } };
+  });
+  const score = (x: Omit<Say, 'fix'>): number => Number(x.ok) * 100 + Number(x.hold) * 10 + x.turn;
+  return joints.map((j) => {
+    onProgress(done++, total);
+    return j.ends.flatMap((e, end): TrySay[] => {
+      const { drive: d } = e;
+      if (typeof d === 'string') return [];
+      const mine = trials.flatMap((t, i) => ((t.tool === 'key') === (d.how === 'in') && d.how !== 'rec' && t.key === sizeKey(d.s) ? [i] : []));
+      if (!mine.length) return [];
+      const view = around(world, e, new Set(j.own), mine.map((i) => own[i]!));
+      return mine.map((trial) => {
+        const { tool } = trials[trial]!;
+        const says = (tool === 'key' ? KINDS.in : [tool]).map((k) => sayTool(view, e, k, own[trial]!, () => true));
+        return { end, trial, say: says.reduce((m, x) => (score(x) > score(m) ? x : m)) };
+      });
+    });
+  });
+}
+
 type Maybe = 0 | 1 | 2;
 /** 볼트 하나를 조일 수 있는지(2 됨, 1 모름, 0 안 됨): 어느 한 끝을 돌리고 나머지를 잡는다 */
 export function verdict(ends: readonly EndSay[]): Maybe {
@@ -833,14 +890,7 @@ export function findWrench(ask: WrenchAsk, onProgress: (done: number, total: num
   const out = joints.map((j, me): JointSay => {
     onProgress(done++, total);
     const own = new Set(j.own);
-    const views = j.ends.map((e) => {
-      const d = typeof e.drive === 'string' ? null : e.drive;
-      const x = d && tools[d.how][sizeKey(d.s)]!;
-      const arms = !x ? [0] : 'arm' in x ? [tools.handle, x.arm, x.wide, x.jaw] : 'grip' in x ? [x.blade, x.grip] : [x.long, x.short];
-      const tall = !x ? 0 : 'grip' in x ? x.reach + x.hand + d!.hi - d!.lo : 'arm' in x ? Math.max(x.long, x.thick) + tools.extend + tools.handleThick + Math.max(d!.hi, e.tip) - d!.lo : x.long + d!.hi - d!.lo;
-      const reach = Math.max(...arms, e.body.r) + tools.gap + tools.handleThick + 5;
-      return new Around(world, e, own, reach, Math.min(e.body.lo, d?.lo ?? 0), Math.max(e.body.hi + e.body.back, (d?.hi ?? 0) + tall + tools.extend) + tools.gap + 700);
-    });
+    const views = j.ends.map((e) => around(world, e, own, [tools]));
     const look = (has: Has): EndSay[] =>
       j.ends.map((e, i) => {
         const path = pathOf(views[i]!, e, has);

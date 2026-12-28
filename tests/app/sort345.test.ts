@@ -144,8 +144,8 @@ const SORT_LINES: Record<string, number> = {
   // 609차: 놓는 쪽의 차례 · 가장 가까운 면(보이지 않음), 막히는 각과 가까운 삼각형의 차례(보이지 않음), 볼트의 줄(표의 차례)과 맞변(작은 것부터)
   'src/app/drillsides.ts': 3,
   'src/app/wrench.ts': 4,
-  'src/app/wrenchask.ts': 1,
-  'src/app/wrenchview.ts': 1,
+  // 613차: 맞변을 작은 것부터 세우는 것을 wrenchask.ts로 옮김
+  'src/app/wrenchask.ts': 2,
   'src/app/mill.ts': 8,
   'src/app/weldpaper.ts': 1,
   'src/app/weldkeep.ts': 1,
@@ -155,7 +155,9 @@ const SORT_LINES: Record<string, number> = {
   // 612차: 손잡이의 쪽마다 고른 자세는 넉넉한 것부터(보이지 않음 — 6 → 7)
   'src/app/torch.ts': 7,
   // 612차: 고이는 데 — 자른 높이 · 만나는 자리 · 짝 · 위아래 그림의 토막(보이지 않음), 닿는 부품의 번호. 보이는 고임은 많은 것부터(부피의 수), 본 자세는 적은 것부터(부피의 수 — 화면과 종이)
-  'src/app/drain.ts': 13,
+  // 613차: 셈을 drainflood.ts로 나눔(보이지 않음). 보이는 고임의 차례는 그대로 drain.ts에
+  'src/app/drain.ts': 3,
+  'src/app/drainflood.ts': 10,
   'src/app/drainpaper.ts': 1,
   'src/app/drainview.ts': 1,
   'src/app/torchask.ts': 3,
