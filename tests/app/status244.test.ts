@@ -547,6 +547,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N49',
+    what: '상자에 담기(614차) — 재고 담는 중과 답의 수는 상태 줄(role=status — 연 뒤 · 값을 바꾼 뒤), 넣는 차례도 상태 줄(밟은 뒤), 받지 않은 수와 묶지 못한 까닭은 role=alert',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/packview.ts children']: 9, ['src/app/packview.ts role']: 4, ['src/app/packview.ts text']: 2 },
+    proof: [
+      ['src/app/packview.ts', /private readonly told = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/packview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N46',
     what: '들어 올릴 때(610차) — 기다리는 중과 매달린 자세는 상태 줄(role=status — 연 뒤 · 값을 바꾼 뒤), 더한 걸 자리의 수는 say로, 받지 않은 수와 더하지 못한 자리는 role=alert',
     kind: '안내',

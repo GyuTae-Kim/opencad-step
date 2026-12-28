@@ -335,6 +335,74 @@ export function readTube(s: SheetShape): TubeResult {
     return cap === undefined ? null : along(axis(cap), at0.d);
   };
 
+  /**
+   * 꼭짓점마다의 번호(614차): 반올림(near) 안에 놓인 것은 같은 번호. 두 끝이 마주 보는 틀이나 고리에서는 저쪽 끝의 벽이 이 다리의 줄에 그대로 놓여, 자리만 보면 틈 너머까지 한 벽으로 보인다 — 같은 꼭짓점으로 이어진 것만 이 다리의 벽이다.
+   * 칸은 near의 다섯 배이고, 점에서 near의 반까지의 칸(많아야 여덟)에 모두 넣는다: near 안의 두 점은 적어도 한 칸을 함께 쓴다
+   */
+  let marks: Int32Array | null = null;
+  function spotIds(): Int32Array {
+    if (marks) return marks;
+    const root = Int32Array.from({ length: nv }, (_, i) => i);
+    const find = (i: number): number => {
+      while (root[i] !== i) i = root[i] = root[root[i]!]!;
+      return i;
+    };
+    const cell = 5 * near;
+    // 한 축에 200,002칸까지(near는 크기의 백만분의 하나보다 작지 않다)라 셋을 이은 수가 2^53을 넘지 않는다
+    const side = 200_010;
+    const spots = new Map<number, number>();
+    for (let i = 0; i < nv; i++) {
+      const [a, b] = [-1, 1].map((k) => [0, 1, 2].map((c) => Math.floor((P[i * 3 + c]! - lo[c]! + (k * near) / 2) / cell) + 1)) as [V3, V3];
+      for (let x = a[0]; x <= b[0]; x++)
+        for (let y = a[1]; y <= b[1]; y++)
+          for (let z = a[2]; z <= b[2]; z++) {
+            const key = (x * side + y) * side + z;
+            const had = spots.get(key);
+            if (had === undefined) spots.set(key, i);
+            else root[find(i)] = find(had);
+          }
+    }
+    for (let i = 0; i < nv; i++) root[i] = find(i);
+    return (marks = root);
+  }
+  /** 벽(꼭짓점의 번호 walls)에서 시작해, 단면 안에 모두 놓이고 꼭짓점을 나눠 가진 면으로 번져 간 것(614차). 이 끝의 면은 여기에 들고, 앞을 가로지르는 다른 다리의 끝은 거기까지의 벽이 단면 밖으로 나가 들지 않는다 */
+  function linked(now: Spot, shape: Shape, walls: ReadonlySet<number>): Uint8Array {
+    const id = spotIds();
+    const list = new Map<number, number[]>();
+    const got = new Uint8Array(nf);
+    const todo: number[] = [];
+    const own: number[][] = [];
+    for (const f of faces) {
+      const ids = new Set<number>();
+      let ok = triStart[f + 1]! > triStart[f]!;
+      for (let t = triStart[f]! * 3; ok && t < triStart[f + 1]! * 3; t++) {
+        const i = id[at(t) / 3]!;
+        if (ids.has(i)) continue;
+        ids.add(i);
+        const w = seen(v3(P, at(t)), now);
+        ok = shape.off(w[1], w[2]) < TWO * near;
+      }
+      own.push(ok ? [...ids] : []);
+      if (!ok) continue;
+      let on = false;
+      for (const i of ids) {
+        if (walls.has(i)) on = true;
+        const had = list.get(i);
+        if (had) had.push(f);
+        else list.set(i, [f]);
+      }
+      if (on) got[f] = todo.push(f) && 1;
+    }
+    for (let f = todo.pop(); f !== undefined; f = todo.pop())
+      for (const i of own[f]!)
+        for (const g of list.get(i)!)
+          if (!got[g]) {
+            got[g] = 1;
+            todo.push(g);
+          }
+    return got;
+  }
+
   type Trace = { legs: Leg[]; end: TubeEnd; face: V3 } | 'ring';
   /** 한 자리에서 진행 방향으로 끝까지 */
   function trace(from: Spot, shape: Shape, r: number | null): Trace {
@@ -382,8 +450,8 @@ export function readTube(s: SheetShape): TubeResult {
     return { legs, end, face };
   }
 
-  /** 벽의 삼각형들(세 꼭짓점이 모두 바깥벽 위)이 now에서 끊기지 않고 이어지는 데까지 */
-  function wallTo(now: Spot, shape: Shape, tips?: V3[]): number {
+  /** 벽의 삼각형들(세 꼭짓점이 모두 바깥벽 위)이 now에서 꼭짓점을 나눠 가지며 이어지는 데까지. tips에 그 꼭짓점들 */
+  function wallTo(now: Spot, shape: Shape, tips?: Set<number>): number {
     const runs: [number, number, number][] = [];
     for (let t = 0; t < triStart[nf]! * 3; t += 3) {
       let [p, q] = [Infinity, -Infinity];
@@ -401,17 +469,26 @@ export function readTube(s: SheetShape): TubeResult {
       }
       if (q > -near && p <= q && shape.off(x, y) > -shape.sag - TWO * near) runs.push([p, q, t]);
     }
-    runs.sort((p, q) => p[0] - q[0]);
+    // 이 자리를 지나는 것에서 시작해, 앞에 놓인 차례로 이어 간다. 뒤에 놓인 것을 거쳐 이어지는 것이 있어 늘지 않을 때까지(대개 두 번)
+    const id = spotIds();
+    const mine = tips ?? new Set<number>();
+    let left = runs.sort((p, q) => p[0] - q[0]);
     let far = 0;
-    for (const [p, q, t] of runs) {
-      if (p > far + near) break;
-      if (q > far) far = q;
-      if (tips) for (let k = 0; k < 3; k++) tips.push(v3(P, at(t + k)));
+    for (let had = -1; left.length !== had; ) {
+      had = left.length;
+      left = left.filter(([p, q, t]) => {
+        const ids = [id[at(t) / 3]!, id[at(t + 1) / 3]!, id[at(t + 2) / 3]!];
+        if (p > near && !ids.some((i) => mine.has(i))) return true;
+        for (const i of ids) mine.add(i);
+        if (q > far) far = q;
+        return false;
+      });
     }
     return far;
   }
-  /** 벽이 그친 far에서 단면 밖으로 퍼지는 면이 있는지: 한쪽 꼭짓점은 벽의 끝에, 다른 쪽은 단면 밖에 놓인 삼각형 */
-  function swells(now: Spot, shape: Shape, far: number): boolean {
+  /** 벽(꼭짓점의 번호 tips)이 그친 far에서 단면 밖으로 퍼지는 면이 있는지: 한쪽 꼭짓점은 벽의 끝에, 다른 쪽은 단면 밖에 놓인 삼각형 */
+  function swells(now: Spot, shape: Shape, far: number, tips: ReadonlySet<number>): boolean {
+    const id = spotIds();
     for (let t = 0; t < triStart[nf]! * 3; t += 3) {
       let [on, out] = [false, false];
       for (let k = 0; k < 3; k++) {
@@ -422,7 +499,7 @@ export function readTube(s: SheetShape): TubeResult {
         }
         const v = shape.off(w[1], w[2]);
         if (v > 8 * near) out = true;
-        else if (Math.abs(v) <= TWO * near && w[0] < far + TWO * near) on = true;
+        else if (Math.abs(v) <= TWO * near && w[0] < far + TWO * near && tips.has(id[at(t + k) / 3]!)) on = true;
       }
       if (on && out) return true;
     }
@@ -430,11 +507,19 @@ export function readTube(s: SheetShape): TubeResult {
   }
   /** 끝까지의 길이와 끝의 꼴, 끝을 자른 평면의 법선(바깥쪽) */
   function endOf(now: Spot, shape: Shape): [number, TubeEnd, V3] {
-    const tips: V3[] = [];
+    const tips = new Set<number>();
     const far = wallTo(now, shape, tips);
-    if (swells(now, shape, far)) return [far, { tilt: 0, more: 0, shaped: false, fit: { long: 0, wide: 0 } }, now.d];
+    // 곧은 데가 없이 굽은 데에서 바로 잘렸으면 벽의 삼각형이 없다: 그 자리의 단면에 놓인 꼭짓점에서 시작한다
+    const id = spotIds();
+    for (let i = 0; !far && i < nv; i++) {
+      const w = seen(v3(P, i * 3), now);
+      if (Math.abs(w[0]) < TWO * near && Math.abs(shape.off(w[1], w[2])) < TWO * near) tips.add(id[i]!);
+    }
+    if (swells(now, shape, far, tips)) return [far, { tilt: 0, more: 0, shaped: false, fit: { long: 0, wide: 0 } }, now.d];
     const caps: { s: number; tilt: number; area: number; n: V3 }[] = [];
+    const mine = linked(now, shape, tips);
     for (const f of planes) {
+      if (!mine[f]) continue;
       const n = axis(f);
       const k = dot(n, now.d);
       if (Math.abs(k) < 0.05) continue;
@@ -442,15 +527,12 @@ export function readTube(s: SheetShape): TubeResult {
       const side = Math.sign(k);
       const slope = shape.reach * Math.tan(Math.acos(Math.min(1, Math.abs(k))));
       if (s0 < -near || s0 < far - slope - near || s0 > far + slope + shape.reach) continue;
-      let ok = true;
       let top = -Infinity;
-      for (let t = triStart[f]! * 3; ok && t < triStart[f + 1]! * 3; t++) {
-        const w = seen(v3(P, at(t)), now);
-        ok = shape.off(w[1], w[2]) < TWO * near;
-        if (w[0] > top) top = w[0];
-      }
-      // 끝에 닿은 면만(다른 다리의 끝이 이 다리의 앞에 놓일 수 있다). 모따기한 끝은 벽보다 그만큼 더 나온다
-      if (ok && top > far - near && !tips.some((p) => side * dot(sub(p, base(f)), n) > loose)) caps.push({ s: s0, tilt: Math.acos(Math.min(1, Math.abs(k))), area: area[f]!, n: go([0, 0, 0], n, side) });
+      for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t++) top = Math.max(top, seen(v3(P, at(t)), now)[0]);
+      // 벽의 끝까지 닿은 면만. 모따기한 끝은 벽보다 그만큼 더 나온다
+      let over = false;
+      for (const i of tips) if (side * dot(sub(v3(P, i * 3), base(f)), n) > loose) over = true;
+      if (top > far - near && !over) caps.push({ s: s0, tilt: Math.acos(Math.min(1, Math.abs(k))), area: area[f]!, n: go([0, 0, 0], n, side) });
     }
     caps.sort((a, b) => a.s - b.s || b.area - a.area);
     const main = caps[0];
@@ -460,10 +542,11 @@ export function readTube(s: SheetShape): TubeResult {
       return [Math.max(0, main.s), main.tilt < SAME ? { tilt: 0, more: 0, shaped: false } : { tilt: main.tilt, more: shape.far(i, j) / k, shaped: false }, main.n];
     }
     let tip = far;
-    for (let i = 0; i < nv * 3; i += 3) {
-      const w = seen([P[i]!, P[i + 1]!, P[i + 2]!], now);
-      if (w[0] > tip && w[0] < far + TWO * shape.reach && shape.off(w[1], w[2]) < near) tip = w[0];
-    }
+    for (const f of faces)
+      for (let t = triStart[f]! * 3; mine[f] && t < triStart[f + 1]! * 3; t++) {
+        const s0 = seen(v3(P, at(t)), now)[0];
+        if (s0 > tip && s0 < far + TWO * shape.reach) tip = s0;
+      }
     return [tip, { tilt: 0, more: 0, shaped: true }, now.d];
   }
 

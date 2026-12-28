@@ -63,7 +63,7 @@ export class WrenchPane implements WrenchMarks {
 
   /** seen은 표를 찾을 때 보이던 그물, mm은 장면 단위 하나의 mm */
   constructor(private readonly d: StepDoc, private host: Host, private readonly t: FastTable, private readonly seen: readonly string[], private readonly mm: number) {
-    this.tries = new Tries({ tools: () => this.tools, mm, t, fmt: () => this.host.fmt, ask: () => this.table?.ask ?? null, use: (k) => this.use(k), send: (trials, got, fail) => this.send({ ...this.table!.ask, tools: this.tools, trials }, (m) => m.type === 'tries' && got(m.says), fail) });
+    this.tries = new Tries({ tools: () => this.tools, mm, t, fmt: () => this.host.fmt, ask: () => this.table?.ask ?? null, use: (k) => this.use(k), keep: (x) => void (this.table && (this.table.tried = x ?? undefined)), send: (trials, got, fail) => this.send({ ...this.table!.ask, tools: this.tools, trials }, (m) => m.type === 'tries' && got(m.says), fail) });
     this.el.append(h('h3', { class: 'fit-kind' }, '조일 공구'), this.notes, h('details', {}, h('summary', {}, span('공구의 치수와 여유 고치기')), this.fields), this.tries.el, this.wrong, this.told, this.list, ...WRENCH_LIMITS.map((s) => hintLine(s)));
     this.run();
   }

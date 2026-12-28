@@ -13,6 +13,7 @@ import type { FastTable } from './fastview';
 import { CLASH_KIND, DOUBT, FAULT, flagText, itemBits, itemName, kindName, specText } from './fastwords';
 import type { FitSide } from './fittable';
 import { fmtCount } from './format';
+import { sizeKey } from './wrench';
 import { inker } from './nameink';
 import type { P2 } from './outline';
 import { placeName } from './panelview';
@@ -25,7 +26,8 @@ import { PLAIN, THIN } from './projectpdf';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
-import { DIM, endWords, fixText, KEY_DIM, sayText, swing, talkOf, TOOL, WRENCH_LIMITS, type WrenchTable } from './wrenchask';
+import { boltTags, DIM, endWords, fixText, KEY_DIM, sayText, swing, talkOf, TOOL, TRY_NOTES, triedSize, WRENCH_LIMITS, type WrenchTable } from './wrenchask';
+import { tallies } from './wrenchkinds';
 
 type File = Omit<FileNote, 'text'> & { text: string };
 type Say = (ko: string) => string;
@@ -70,14 +72,24 @@ export function fastCsvFile(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, wha
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: buy ? '-fasteners.csv' : '-bolts.csv', notes: [buy ? `체결 부품의 살 목록을 CSV로 저장했습니다: 모두 ${fmtCount(rows.length - 1)}줄.` : `볼트마다의 표를 CSV로 저장했습니다: 볼트마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`] };
 }
 
-/** 볼트의 끝마다 공구마다 한 줄 */
+/** 공구가 되는지: 끼워서 잡고 있을 수만 있는 것은 따로(614차) */
+const canText = (x: { ok: boolean; hold: boolean }): string => (x.ok ? '예' : x.hold ? '잡을 수만 있음' : '아니요');
+const NOW = { socket: '넣은 소켓', spanner: '넣은 스패너', keyShort: '넣은 육각 렌치', keyLong: '넣은 육각 렌치', driver: '넣은 드라이버' } as const;
+/** 볼트의 끝마다 공구마다 한 줄. 한 번에 견준 공구가 있으면(614차) 넣은 공구의 줄 뒤에 같은 칸으로 적는다: 그 답은 모두 놓인 채로 본 것이라 볼트를 조일 수 있는지의 칸들은 비운다 */
 export function wrenchCsv(t: Pick<FastTable, 'joints'>, w: WrenchTable, f: Fmt, tr: Say = (x) => x): (string | number)[][] {
   const { mm } = w.ask;
   const u = (ko: string): string => `${tr(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const n = (v: number): number => Number(((v / mm) * f.factor).toFixed(5)) + 0;
   const k = talkOf(f, mm);
+  const { tools } = w.ask;
+  const dims = (s: number | string, side: 'out' | 'in' | 'rec', keys: readonly (keyof typeof DIM)[], over: object = {}): string => {
+    const x = { ...(tools[side][s] as unknown as Record<string, number>), ...over } as Record<string, number>;
+    return keys.map((q) => `${tr(side === 'in' ? KEY_DIM[q as keyof typeof KEY_DIM] : DIM[q])} ${k.len(x[q]!)}`).join(', ');
+  };
+  const KEYS_OF = { socket: ['out', ['wide', 'long', 'deep']], spanner: ['out', ['arm', 'thick', 'jaw']], key: ['in', ['long', 'short']], keyShort: ['in', ['long', 'short']], keyLong: ['in', ['long', 'short']], driver: ['rec', ['blade', 'reach', 'grip', 'hand']] } as const;
+  const tried = w.tried?.kinds.map((q) => (q.now ? null : q)) ?? [];
   return [
-    [tr('번호'), tr('종류'), tr('호칭'), tr('조일 수 있는지'), tr('뒤에 끼울 볼트'), tr('뒤에 놓을 부품'), tr('볼트 머리나 너트'), tr('공구'), tr('되는 공구'), tr('한 번에 도는 각'), tr('까닭'), tr('막는 것'), tr('하나만 바꾸면 되는 치수'), u('X'), u('Y'), u('Z')],
+    [tr('번호'), tr('종류'), tr('호칭'), tr('조일 수 있는지'), tr('뒤에 끼울 볼트'), tr('뒤에 놓을 부품'), tr('볼트 머리나 너트'), tr('공구'), tr('공구의 이름'), tr('공구의 치수'), tr('되는 공구'), tr('한 번에 도는 각'), tr('까닭'), tr('막는 것'), tr('하나만 바꾸면 되는 치수'), u('X'), u('Y'), u('Z')],
     ...w.rows.flatMap((x) =>
       x.joints.flatMap((i) => {
         const [j, say] = [w.result.joints[i]!, t.joints[i]!];
@@ -87,8 +99,18 @@ export function wrenchCsv(t: Pick<FastTable, 'joints'>, w: WrenchTable, f: Fmt, 
         return j.ends.flatMap((e, end) => {
           const at = w.ask.joints[i]!.ends[end]!.o.map(n);
           const path = endWords(w, i, end, x.ends[end]!).map(tr);
-          if (!e.tools.length) return [[...left, tr(x.ends[end]!), '', '', '', path.join('; '), '', '', ...at]];
-          return e.tools.map((s) => [...left, tr(x.ends[end]!), tr(TOOL[s.tool]), tr(s.ok ? '예' : '아니요'), swing(s), [...path, ...(s.ok ? [] : [tr(sayText(s, k))])].join('; '), x.under({ ...s, fix: [] }, f)[0]?.[1] ?? '', s.fix.map((q) => fixText(s, q, k).map(tr).join(' ')).join('; '), ...at]);
+          if (!e.tools.length) return [[...left, tr(x.ends[end]!), '', '', '', '', '', path.join('; '), '', '', ...at]];
+          const { drive } = w.ask.joints[i]!.ends[end]!;
+          const size = typeof drive === 'string' ? '' : sizeKey(drive.s);
+          return [
+            ...e.tools.map((s) => [...left, tr(x.ends[end]!), tr(TOOL[s.tool]), tr(NOW[s.tool]), dims(size, KEYS_OF[s.tool][0], KEYS_OF[s.tool][1]), tr(canText(s)), swing(s), [...path, ...(s.ok ? [] : [tr(sayText(s, k))])].join('; '), x.under({ ...s, fix: [] }, f)[0]?.[1] ?? '', s.fix.map((q) => fixText(s, q, k).map(tr).join(' ')).join('; '), ...at]),
+            ...(w.tried?.says[i] ?? []).flatMap(({ end: at0, trial, say: s0 }) => {
+              const q = tried[trial];
+              if (!q || at0 !== end) return [];
+              const s = { ...s0, fix: [] };
+              return [[...left.slice(0, 3), '', '', '', tr(x.ends[end]!), tr(TOOL[s.tool]), q.own === undefined ? tr(q.name) : flat(q.name), dims(q.key, KEYS_OF[q.tool][0], KEYS_OF[q.tool][1], triedSize(tools, q)), tr(canText(s)), swing(s), s.ok ? '' : tr(sayText(s, k)), x.under(s, f)[0]?.[1] ?? '', '', ...at]];
+            }),
+          ];
         });
       }),
     ),
@@ -236,6 +258,22 @@ export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, w: Wren
         notes: [...rest.map(say), ...ends.flatMap((e, i) => e.tools.flatMap((s) => (s.ok ? [] : [`${tr(x.ends[i]!)} ${tr(TOOL[s.tool])}: ${[tr(sayText(s, k)), ...x.under(s, f).map(say)].join(', ')}`])))],
       };
     }), [...WRENCH_LIMITS.map(tr), used.join(' · '), ...(order ? [`${tr('앞뒤가 매인 볼트를 조이는 차례:')} ${order}`] : [])]);
+    if (w.tried) {
+      // 614차: 한 번에 견준 공구. 화면은 까닭을 넷까지만 보이지만 종이에는 모두 적는다
+      const { kinds, says } = w.tried;
+      const ends = w.ask.joints.map((j) => j.ends.length);
+      const list = tallies(says, kinds.length, boltTags(t), ends, (x) => sayText({ ...x.say, fix: [] }, k));
+      const some = (tool: string): boolean => kinds.some((q) => q.tool === tool && !q.now && q.own === undefined);
+      table('견준 공구', [['공구', 0], ['맞변', 23], ['공구의 치수', 72], ['되는 데', 20, true]], kinds.map((q, i) => {
+        const [x, v] = [list[i]!, triedSize(tools, q)];
+        const all = x.yes.length + x.hold.length + x.no.reduce((n, y) => n + y.tags.length, 0);
+        const cell = q.tool === 'key' ? [[KEY_DIM.long, v.long], [KEY_DIM.short, v.short]] as const : q.tool === 'socket' ? [[DIM.wide, v.wide], [DIM.long, v.long]] as const : [[DIM.arm, v.arm], [DIM.thick, v.thick]] as const;
+        return {
+          cells: [q.own === undefined ? tr(q.name) : flat(q.name), size(Number(q.key)), cell.map(([ko, n]) => `${tr(ko)} ${size(n)}`).join(', '), `${fmtCount(x.yes.length)} / ${fmtCount(all)}`], off: !x.yes.length,
+          notes: [...(x.yes.length ? [`${tr('들어가고 돎:')} ${x.yes.join(', ')}`] : []), ...(x.hold.length ? [`${tr('잡을 수만 있음:')} ${x.hold.join(', ')}`] : []), ...x.no.map((y) => `${y.tags.join(', ')} — ${tr(y.why)}`)],
+        };
+      }), [TRY_NOTES.how, ...(ends.some((n) => n > 1) ? [TRY_NOTES.two] : []), ...(some('socket') ? [TRY_NOTES.socket] : []), ...(some('spanner') ? [TRY_NOTES.spanner] : [])].map(tr));
+    }
   }
   table('체결 부품인지 모름', [['번호', 20], ['이름', 0], ['잰 지름과 길이', 44], ['개수', 15, true]], t.doubts.map((x) => ({ cells: [x.nos.join(', '), names(x), x.first.found ? specText(x.first, f) : '—', fmtCount(x.items.length)], notes: [tr(DOUBT[x.first.doubt!]), ...clashText(x.first, f, tr)], off: false })));
   pages.forEach((p, i) => numberSheet(p, paper, i + 1, pages.length));

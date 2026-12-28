@@ -4,8 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Trial } from '../src/app/wrench';
 import { tryTools } from '../src/app/wrench';
-import { keepOwn, kindsOf, type OwnTool, ownTools, readKinds } from '../src/app/wrenchkinds';
-import { tallies } from '../src/app/wrenchtries';
+import { keepOwn, kindsOf, type OwnTool, ownTools, readKinds, tallies } from '../src/app/wrenchkinds';
 import { nut, screw, stem } from './fastcheck';
 import { Kit, plate, through } from './fitcheck';
 import { reach } from './wrenchcheck';

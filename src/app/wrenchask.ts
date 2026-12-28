@@ -221,7 +221,23 @@ export interface WrenchTable {
   /** 자리 → 그물 */
   ids: string[];
   rows: WrenchRow[];
+  /** 한 번에 견준 공구들의 답(614차). 치수를 고치거나 다시 셈하면 없어진다 */
+  tried?: Tried;
 }
+/** 「여러 공구를 한 번에 견주기」의 답: 공구들(wrenchkinds.ts)과, 볼트마다 끝마다 공구마다의 답 */
+export interface Tried {
+  kinds: readonly (Trial & { name: string; now?: true; own?: number })[];
+  says: readonly (readonly TrySay[])[];
+}
+/** 견줄 때 셈한 법과, 읽은 치수의 근거: 화면과 PDF에 */
+export const TRY_NOTES = {
+  how: '넣은 치수, 직접 읽은 규격과 제품표의 치수, 남겨 둔 제 공구를 볼트마다 대어 봅니다. 모두 놓인 채로 보고, 여유 · 자루 · 연장대는 넣은 값입니다.',
+  two: '번호 뒤의 ′는 너트 쪽(스터드는 반대쪽 너트)입니다. 한쪽을 돌리는 동안 다른 쪽도 잡을 수 있어야 합니다.',
+  socket: '소켓의 바깥지름과 길이는 McMaster-Carr의 DIN 3124 제품표(2026-12-28에 읽음)에서 옮기고, 1/64″까지 반올림된 값이라 바깥지름에 0.2 mm를 더했습니다. 속 깊이는 표에 없어 넣은 값입니다.',
+  spanner: '스패너의 길이와 가장 큰 두께는 2018년판 ISO 10102를 옮긴 표(amesweb.info, 2026-12-28에 읽음)의 것입니다. 입의 바깥 폭은 표에 없어 넣은 값이니 가진 것을 재어 넣으십시오.',
+} as const;
+/** 이 공구의 치수들: 넣은 치수에 갈래의 것을 덮은 것 */
+export const triedSize = (tools: Pick<Tools, 'out' | 'in'>, k: Trial): OutSize & InSize => ({ ...(tools[k.tool === 'key' ? 'in' : 'out'][k.key]! as OutSize & InSize), ...k.dims });
 /** 같은 부품을 같게 조이고 답도 같은 볼트들. 글은 한국어의 토막들(토막마다 옮긴다) */
 export interface WrenchRow {
   joints: number[];

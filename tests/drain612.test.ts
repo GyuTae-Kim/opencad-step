@@ -95,6 +95,24 @@ describe('612차 액이 고이는 데', () => {
     expect([two.pools.length, four.pools.length, plain.work > 5 * two.work, four.work < 2.6 * two.work]).toEqual([2, 4, true, true]);
   });
 
+  it('614차: 그리는 물의 옆면은 벽에서 틈의 반만큼 고르게 떨어진다', () => {
+    // 옆에 세운 관의 귀들이 높이를 여러 층으로 나눈다. 층마다 귀의 높이를 가운데로 어림해 띠가 1°쯤 기울고 벽을 드나들었다
+    const [r] = findPools(ask(pocket().add('관', tube(20, 24, 40), [90, 0, -10]), [-0.361, -0.346, 0.866])).pools;
+    const out: number[] = [];
+    let sides = 0;
+    for (let t = 0; t < r!.skin.length; t += 9) {
+      const q = [0, 3, 6].map((o) => [0, 1, 2].map((c) => r!.skin[t + o + c]! + r!.at[c]!) as V3);
+      const [u, v] = [q[1]!.map((c, k) => c - q[0]![k]!), q[2]!.map((c, k) => c - q[0]![k]!)] as [V3, V3];
+      const n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const l = Math.hypot(...n);
+      // 물의 겉(위쪽을 봄)과 넓이가 없는 것은 뺀다. 포켓은 x ±30, y ±15, 바닥 10
+      if (l < 1e-6 || n[0] * -0.361 + n[1] * -0.346 + n[2] * 0.866 > 0.99 * l) continue;
+      sides++;
+      for (const p of q) out.push(Math.min(30 - Math.abs(p[0]), 15 - Math.abs(p[1]), p[2] - 10));
+    }
+    expect([sides > 4, out.filter((v) => Math.abs(v - 0.5) > 0.02)]).toEqual([true, []]);
+  });
+
   it('넣은 각 안에서 덜 고이는 자세를 찾는다', () => {
     const { now, best } = bestPose(ask(pocket(), Z), 30 * DEG);
     // 귀 쪽으로 30° 기울이면 세모뿔만 남는다: 긴 쪽으로만 기울인 2,598보다 적다

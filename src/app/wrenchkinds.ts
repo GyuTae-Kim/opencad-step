@@ -7,7 +7,7 @@
  * - 육각 렌치: 609차의 ISO 2936 표준형(wrenchask.ts KEYS)
  */
 import { safeLocalStorage } from './theme';
-import type { InSize, OutSize, Tools, Trial } from './wrench';
+import type { InSize, OutSize, Tools, Trial, TrySay } from './wrench';
 import { KEYS, sizesOf } from './wrenchask';
 
 const INCH = 25.4;
@@ -62,6 +62,32 @@ export function kindsOf(t: Pick<Tools, 'out' | 'in'>, own: readonly OwnTool[]): 
     return { side, key, read: read.length > 0, list: [...now, ...read, ...own.flatMap((o, i): Kind[] => ((o.tool === 'key') === (side === 'in') && same(Number(o.key), Number(key)) ? [{ ...o, key, own: i }] : []))] };
   };
   return [...sizesOf(t.out).map((k) => of('out', k)), ...sizesOf(t.in).map((k) => of('in', k))];
+}
+
+/** 공구 하나의 답: 되는 끝 · 잡을 수만 있는 끝 · 안 되는 끝과 그 까닭 */
+export interface Tally {
+  yes: string[];
+  hold: string[];
+  no: { why: string; tags: string[] }[];
+}
+/** 끝마다의 답을 공구마다로 모은다. 두 끝을 다 보는 볼트는 어느 끝인지도 적는다. 까닭은 글이 같은 것끼리 */
+export function tallies(says: readonly (readonly TrySay[])[], count: number, tags: readonly string[], ends: readonly number[], say: (x: TrySay) => string): Tally[] {
+  const out = Array.from({ length: count }, (): Tally => ({ yes: [], hold: [], no: [] }));
+  says.forEach((l, j) => {
+    for (const x of l) {
+      const tag = ends[j]! > 1 ? `${tags[j]!}${x.end ? '′' : ''}` : tags[j]!;
+      const one = out[x.trial]!;
+      if (x.say.ok) one.yes.push(tag);
+      else if (x.say.hold) one.hold.push(tag);
+      else {
+        const why = say(x);
+        const had = one.no.find((n) => n.why === why);
+        if (had) had.tags.push(tag);
+        else one.no.push({ why, tags: [tag] });
+      }
+    }
+  });
+  return out;
 }
 
 // ───────────────────────── 제 공구 ─────────────────────────

@@ -896,6 +896,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 614차: 상자에 담기를 열어야 나와 이 틀에는 그리지 않는다(packview614가 그린다)
+  {
+    id: 'F94',
+    at: 'packview.ts box',
+    file: 'src/app/packview.ts',
+    line: "const box = h('input', { type: 'checkbox', 'aria-label': own }) as HTMLInputElement;",
+    kind: '확인 칸 input[checkbox](눕혀도 됨 · 위에 얹어도 됨)',
+    seen: '감싼 label.check 안 「눕혀도 됨」 · 「위에 얹어도 됨」, 이름에는 그 줄의 번호까지',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/packview.ts input[checkbox]',
+    sel: '.lift [role=listitem] label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/packview.ts', "return h('label', { class: 'check' }, box, span(label));"]],
+  },
   // 610차: 들어 올릴 때를 열어야 나와 이 틀에는 그리지 않는다(liftview610이 그린다)
   {
     id: 'F81',

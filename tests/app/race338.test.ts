@@ -104,6 +104,9 @@ const WAITS: Record<string, number> = {
   'src/app/torchview.ts': 1,
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)
   'src/app/lifttool.ts': 1,
+  // 614차: 상자에 담기의 묶음과 저장, 부피 기다리기(그 문서의 같은 묶음일 때만 — C28)
+  'src/app/packtool.ts': 1,
+  'src/app/packview.ts': 2,
   // 612차: 고이는 데의 묶음과 저장(그 문서의 같은 묶음일 때만 — C27)
   'src/app/draintool.ts': 1,
   'src/app/drainview.ts': 1,
@@ -231,6 +234,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['W17', ['차례', '살아 있음'], [['src/app/moldview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/moldview.ts', /if \(m && d\.mold === this\) void host\.saveDxf/]]],
   ['C21', ['살아 있음'], [['src/app/movetool.ts', /if \(!live\(\)\) return null;/], ['src/app/app.ts', /if \(this\.applyingLink !== link \|\| this\.doc !== d\) return;\n    this\.toolbar\.refresh\(\);/]]],
   ['C24', ['살아 있음'], [['src/app/stacktool.ts', /if \(!m \|\| !tools\.isConnected\) return;/]]],
+  ['C28', ['살아 있음'], [['src/app/packtool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/packview.ts', /same && d\.pack === this && this\.weigh\(\)/], ['src/app/packview.ts', /if \(!m \|\| d\.pack !== this\) return;/]]],
   ['C27', ['살아 있음'], [['src/app/draintool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/drainview.ts', /if \(!m \|\| d\.drain !== this\) return;/]]],
   ['C25', ['살아 있음'], [['src/app/lifttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/liftview.ts', /same && d\.lift === this && this\.weigh\(\)/], ['src/app/liftview.ts', /if \(!m \|\| d\.lift !== this\) return;/]]],
   ['C22', ['살아 있음'], [['src/app/inspecttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/]]],
