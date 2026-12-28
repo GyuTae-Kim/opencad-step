@@ -510,7 +510,8 @@ class Placed {
       const m = normalAt(x, f, q);
       const d = w ? Math.abs(w.d) : 0;
       if (d > g || (!any && dot(m, to) > (quad && !rough ? FACING : ROUGH))) continue;
-      if ((this.beside(f, q) ?? inMesh) && (!best || d * k < best.d)) best = { f, d: d * k };
+      // 틈을 둔 점은 면 위로 내려서 안팎을 가린다: 뜬 채로는 틈이 처짐보다 클 때 굽은 테두리의 상자 밖으로 나가, 관 둘레의 반을 빠뜨렸다(612차)
+      if ((this.beside(f, w ? along(q, w.n, 0 - w.d) : q) ?? inMesh) && (!best || d * k < best.d)) best = { f, d: d * k };
     }
     return best;
   }
@@ -860,7 +861,7 @@ function pieceOf(A: Placed, B: Placed, e: Edge, own: 0 | 1, from: number, to: nu
     const start = along(along(p, m, step), down, look.d + Math.min(deep / 2, 2 * step + 1.5 * B.x.sag * B.k));
     b = { ended: false, first: 0, phi: 0, deep, reach, thin: even ? Math.min(both(start, m), q!.kind === 'plane' ? both(start, T) : Infinity) : Infinity, inside: false };
   } else {
-    // 함께 끝난다: 상대의 그 모서리와 그 너머의 벽
+    // 함께 끝난다: 상대의 그 모서리와 그 너머의 벽. 틈을 둔 p가 아니라 상대의 모서리에서 잰다(612차 — 비스듬히 자른 관의 안쪽 귀를 손이 닿는 바깥으로 보았다)
     const q = B.back(p);
     let [near, d]: [Edge | null, number] = [null, Infinity];
     for (const no of B.x.rims[look.fb]!) {
@@ -869,7 +870,7 @@ function pieceOf(A: Placed, B: Placed, e: Edge, own: 0 | 1, from: number, to: nu
       if (w < d) [near, d] = [h, w];
     }
     const fw = near?.faces.find((x) => x.f !== look.fb)?.f;
-    b = near && fw !== undefined ? wallOf(B, fw, near, p, T, m, down, step) : { ended: true, first: Math.PI / 2, phi: Math.PI / 2, deep: Infinity, reach: Infinity, thin: Infinity, inside: false };
+    b = near && fw !== undefined ? wallOf(B, fw, near, B.point(near.at(near.foot(q))), T, m, down, step) : { ended: true, first: Math.PI / 2, phi: Math.PI / 2, deep: Infinity, reach: Infinity, thin: Infinity, inside: false };
   }
   // 벽을 뚫은 자리에서 더한 걸음은 두께에 들어 있다
   const n = e.line ? 1 : Math.max(2, Math.ceil((to - from) * Math.max(24, e.pts.length)));
@@ -1000,7 +1001,8 @@ function wallOf(S: Placed, fw: number, e: Edge, p: V3, T: V3, m: V3, up: V3, ste
   // ── 속이 빈 데의 안쪽인지: 벽이 보는 쪽에 제 벽이 있고, 그 사이의 둘레가 모두 제 살이며, 깊이가 너비보다 크다 ──
   let inside = false;
   // 비스듬히 자른 관은 자른 자리 곁에서 맞은편 벽이 아직 없다: 벽을 따라 더 들어간 자리에서도 본다
-  for (const v of [0, 0.3, 0.5]) {
+  // 짧고 굵은 관을 뾰족하게 자르면 가운데까지도 없다(612차)
+  for (const v of [0, 0.3, 0.5, 0.7]) {
     const root = along(along(wall.at, wall.way, v * (wall.wide < Infinity && wall.far !== wall.at ? long : 0)), wall.n, 2 * step);
     const across0 = S.clear(root, wall.n);
     if (!(across0 < Infinity)) continue;

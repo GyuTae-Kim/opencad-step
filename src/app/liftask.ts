@@ -443,5 +443,7 @@ export function careText(a: Answer, u: Use, { f, len, kg }: Talk, name: (mesh: s
 /** 3D에 겹친 것(doc.ts StepDoc.lift) */
 export interface LiftMarks {
   readonly tagged: boolean;
+  /** 매달려 멈춘 자세에서 위가 되는 쪽(파일의 좌표 — 고이는 데가 쓴다). 답이 없으면 null */
+  readonly hung?: V3 | null;
   marks(v: Viewer3d): Annotation3d[];
 }

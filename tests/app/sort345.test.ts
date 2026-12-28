@@ -152,7 +152,12 @@ const SORT_LINES: Record<string, number> = {
   // 611차: 짧은 각관의 굽은 벽은 넓은 것부터(보이지 않음 — 8 → 9)
   'src/app/tubes.ts': 9,
   // 611차: 용접 토치 — 대어 볼 각과 씨 · 나갈 쪽 · 막는 부품의 번호(보이지 않음), 종이와 CSV의 줄은 용접 표의 차례, 누르면 먼저 보일 구간은 안 되는 긴 것부터
-  'src/app/torch.ts': 6,
+  // 612차: 손잡이의 쪽마다 고른 자세는 넉넉한 것부터(보이지 않음 — 6 → 7)
+  'src/app/torch.ts': 7,
+  // 612차: 고이는 데 — 자른 높이 · 만나는 자리 · 짝 · 위아래 그림의 토막(보이지 않음), 닿는 부품의 번호. 보이는 고임은 많은 것부터(부피의 수), 본 자세는 적은 것부터(부피의 수 — 화면과 종이)
+  'src/app/drain.ts': 13,
+  'src/app/drainpaper.ts': 1,
+  'src/app/drainview.ts': 1,
   'src/app/torchask.ts': 3,
   'src/app/torchpaper.ts': 1,
   'src/app/torchview.ts': 1,

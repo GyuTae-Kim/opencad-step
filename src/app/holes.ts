@@ -693,7 +693,9 @@ export function findHoles(s: HoleShape): HoleResult {
   const sides: number[] = [];
   for (const g of members.keys()) {
     if (kind(g) !== 'cylinder' || !inward(g)) continue;
-    if (turns(g, base(g), axis(g)).length === 2) walls.add(g);
+    // 테두리가 모서리와 하나도 맞지 않는 벽(면이 바탕 곡면의 폭을 벗어난 파일)은 따라갈 것이 없다: 전에는 여기서 셈 전체가 멈췄다(612차)
+    if (!rim.has(g)) skip('end', [g]);
+    else if (turns(g, base(g), axis(g)).length === 2) walls.add(g);
     else sides.push(g);
   }
 

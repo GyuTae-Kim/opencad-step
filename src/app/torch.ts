@@ -112,6 +112,8 @@ interface Body {
   r: number;
   /** 가장 큰 부풀림(형상의 길이) */
   pad: number;
+  /** 원기둥의 갈래마다 마지막에 막은 삼각형 */
+  hot: number[];
 }
 /** 원기둥 하나: 축 위의 두 자리와 반지름. s는 축을 따라 o에서 잰다 */
 interface Rod {
@@ -122,6 +124,18 @@ interface Rod {
   r: number;
 }
 const T9 = new Float64Array(9);
+/** 원기둥의 좌표: 원점 · 축에 수직인 두 쪽 · 축(형상의 좌표에서) */
+const LAY = new Float64Array(12);
+/** 삼각형 t의 꼭짓점을 원기둥의 좌표로 옮겨 T9에 */
+function lay(P: ArrayLike<number>, I: ArrayLike<number> | null | undefined, t: number): void {
+  for (let g = 0; g < 3; g++) {
+    const w = (I ? I[t * 3 + g]! : t * 3 + g) * 3;
+    const x = P[w]! - LAY[0]!, y = P[w + 1]! - LAY[1]!, z = P[w + 2]! - LAY[2]!;
+    T9[g * 3] = x * LAY[3]! + y * LAY[4]! + z * LAY[5]!;
+    T9[g * 3 + 1] = x * LAY[6]! + y * LAY[7]! + z * LAY[8]!;
+    T9[g * 3 + 2] = x * LAY[9]! + y * LAY[10]! + z * LAY[11]!;
+  }
+}
 const [PX, PY, PZ, QX, QY, QZ] = [new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8), new Float64Array(8)];
 /** 축이 z이고 원점에서 시작하는 원기둥(반지름 r, z0 ~ z1)이 T9의 삼각형에 닿는지 */
 function pierced(r: number, z0: number, z1: number): boolean {
@@ -210,7 +224,7 @@ class World {
       for (let k = 0; k < 3; k++) [this.lo[k], this.hi[k]] = [Math.min(this.lo[k]!, mid[k]! - r), Math.max(this.hi[k]!, mid[k]! + r)];
       const o = back([0, 0, 0]);
       const axes = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map((v) => back([v[0] / mm, v[1] / mm, v[2] / mm]));
-      return { f, bvh, k: scale * mm, m: Float64Array.from([0, 1, 2].flatMap((i) => [...axes.map((v) => v[i]! - o[i]!), o[i]!])), mid, r, pad: f.pad.reduce((m, v) => Math.max(m, v), 0) };
+      return { f, bvh, k: scale * mm, m: Float64Array.from([0, 1, 2].flatMap((i) => [...axes.map((v) => v[i]! - o[i]!), o[i]!])), mid, r, pad: f.pad.reduce((m, v) => Math.max(m, v), 0), hot: [-1, -1, -1, -1] };
     });
   }
   /** 지금 보는 둘레(공)와 거기 걸친 부품들: 부품이 수천 개여도 원기둥마다 모두 보지 않게 */
@@ -234,33 +248,42 @@ class World {
     const x = wx - d[0] * s, y = wy - d[1] * s, z = wz - d[2] * s;
     return Math.sqrt(x * x + y * y + z * z) - b.r - 1.5 * r - b.pad * b.k;
   }
+  /** 이 갈래의 원기둥을 마지막에 막은 삼각형이 lo만큼 부풀린 c도 막는지: 막으면 볼 것 없다(아니라고 비었다는 말은 아니다) */
+  stuck(c: Rod, has: Has, lo: number, kind: number): boolean {
+    const hot = this.hot[kind]!;
+    return hot >= 0 && has(hot) && this.touches(this.bodies[hot]!, c, lo, lo, kind, true) === -Infinity;
+  }
   /** 원기둥을 이만큼 부풀려도(음수면 줄여야) 비는 가장 큰 값: lo ~ hi. lo에서도 닿으면 −Infinity */
-  room(c: Rod, has: Has, lo: number, hi: number): number {
+  room(c: Rod, has: Has, lo: number, hi: number, kind = 0): number {
     let m = hi;
     for (const i of this.around({ ...c, r: c.r + Math.max(0, hi), s0: c.s0 - hi, s1: c.s1 + hi })) {
       const b = this.bodies[i]!;
       if (!has(i) || this.apart(b, c) > 1.5 * Math.max(0, m)) continue;
-      m = this.touches(b, c, m, lo);
+      const was = m;
+      m = this.touches(b, c, m, lo, kind);
+      if (m < was) this.hot[kind] = i;
       if (m <= lo) return -Infinity;
     }
     return m;
   }
   /** 원기둥에 닿는 부품 하나(없으면 −1). all을 주면 닿는 것을 모두 모은다 */
-  hit(c: Rod, has: Has, all?: Set<number>): number {
+  hit(c: Rod, has: Has, all?: Set<number>, kind = 0): number {
     this.tried++;
     if (c.r <= 0 || c.s1 <= c.s0) return -1;
     let first = -1;
     for (const i of this.around(c)) {
       const b = this.bodies[i]!;
-      if (this.apart(b, c) > 0 || !has(i) || all?.has(i) || this.touches(b, c, 0, -Infinity) === 0) continue;
+      if (this.apart(b, c) > 0 || !has(i) || all?.has(i) || this.touches(b, c, 0, -Infinity, kind) === 0) continue;
       if (!all) return i;
       all.add(i);
       first = i;
     }
     return first;
   }
+  /** 원기둥의 갈래(와이어 · 노즐 · 목 · 손잡이)마다 마지막에 막은 부품(612차): 이웃한 자세는 대개 같은 삼각형에 걸리니 그것부터 본다. 답은 바뀌지 않는다 */
+  private readonly hot = [-1, -1, -1, -1];
   /** hi만큼 부풀린 원기둥에 b가 닿지 않으면 hi. 닿으면 lo까지 줄여 가며 비는 값(lo가 −Infinity면 처음 닿은 데서 그친다) */
-  private touches(b: Body, c: Rod, hi: number, lo: number): number {
+  private touches(b: Body, c: Rod, hi: number, lo: number, kind: number, only = false): number {
     const { k, bvh, f } = b;
     let m = hi / k;
     const M = b.m, o = c.o, d = c.d;
@@ -280,6 +303,17 @@ class World {
     const { box, node, order } = bvh;
     if (!bvh.count) return hi;
     const { P, I, pad } = f;
+    LAY[0] = q0; LAY[1] = q1; LAY[2] = q2;
+    LAY[3] = x0; LAY[4] = x1; LAY[5] = x2;
+    LAY[6] = y0; LAY[7] = y1; LAY[8] = y2;
+    LAY[9] = v0; LAY[10] = v1; LAY[11] = v2;
+    const hot = b.hot[kind]!;
+    if (hot >= 0) {
+      const grow = pad[hot]! + (lo === -Infinity ? m : lo / k);
+      lay(P, I, hot);
+      if (pierced(r + grow, s0 - grow, s1 + grow)) return -Infinity;
+    }
+    if (only) return hi;
     const by = r + b.pad + Math.max(0, m);
     const [z0, z1] = [s0 - b.pad - Math.max(0, m), s1 + b.pad + Math.max(0, m)];
     STACK[0] = 0;
@@ -311,15 +345,10 @@ class World {
       }
       for (let j = a; j < a + n; j++) {
         const t = order[j]!;
-        for (let g = 0; g < 3; g++) {
-          const w = (I ? I[t * 3 + g]! : t * 3 + g) * 3;
-          const dx = P[w]! - q0, dy = P[w + 1]! - q1, dz = P[w + 2]! - q2;
-          T9[g * 3] = dx * x0 + dy * x1 + dz * x2;
-          T9[g * 3 + 1] = dx * y0 + dy * y1 + dz * y2;
-          T9[g * 3 + 2] = dx * v0 + dy * v1 + dz * v2;
-        }
+        lay(P, I, t);
         const grow = pad[t]! + m;
         if (!pierced(r + grow, s0 - grow, s1 + grow)) continue;
+        b.hot[kind] = t;
         if (lo === -Infinity) return -Infinity;
         // 이 삼각형이 비는 데까지 줄인다
         let [bad, good] = [m, lo / k];
@@ -348,11 +377,13 @@ interface Frame {
   y: V3;
 }
 export function frameOf(s: Spot, [w, v]: Hold): Frame {
-  const side = cross(s.t, s.n);
-  const [cw, sw, cv, sv] = [Math.cos(w), Math.sin(w), Math.cos(v), Math.sin(v)];
-  const m = [0, 1, 2].map((k) => s.n[k]! * cw + side[k]! * sw) as V3;
-  const a = [0, 1, 2].map((k) => m[k]! * cv + s.t[k]! * sv) as V3;
-  const x = [0, 1, 2].map((k) => s.t[k]! * cv - m[k]! * sv) as V3;
+  // 자세 하나를 볼 때마다 부른다: 배열을 거치지 않고 적는다(612차)
+  const { t, n } = s;
+  const b = cross(t, n);
+  const cw = Math.cos(w), sw = Math.sin(w), cv = Math.cos(v), sv = Math.sin(v);
+  const m0 = n[0] * cw + b[0] * sw, m1 = n[1] * cw + b[1] * sw, m2 = n[2] * cw + b[2] * sw;
+  const a: V3 = [m0 * cv + t[0] * sv, m1 * cv + t[1] * sv, m2 * cv + t[2] * sv];
+  const x: V3 = [t[0] * cv - m0 * sv, t[1] * cv - m1 * sv, t[2] * cv - m2 * sv];
   return { a, x, y: cross(a, x) };
 }
 /** 비키지 않은 쪽에서 벗어난 각 */
@@ -361,9 +392,10 @@ export const leanOf = ([w, v]: Hold): number => Math.acos(Math.min(1, Math.cos(w
 export function rodsOf(s: Spot, h: Hold, t: Torch): Rod[] {
   const f = frameOf(s, h);
   const top = t.reach + t.long;
-  const [cb, sb] = [Math.cos(t.bend * DEG), Math.sin(t.bend * DEG)];
-  const [cf, sf] = [Math.cos(h[2]) * sb, Math.sin(h[2]) * sb];
-  const d = [0, 1, 2].map((k) => f.a[k]! * cb + f.x[k]! * cf + f.y[k]! * sf) as V3;
+  const cb = Math.cos(t.bend * DEG), sb = Math.sin(t.bend * DEG);
+  const cf = Math.cos(h[2]) * sb, sf = Math.sin(h[2]) * sb;
+  const { a, x, y } = f;
+  const d: V3 = [a[0] * cb + x[0] * cf + y[0] * sf, a[1] * cb + x[1] * cf + y[1] * sf, a[2] * cb + x[2] * cf + y[2] * sf];
   const o = along(s.p, f.a, top);
   return [
     { o: s.p, d: f.a, s0: ROOT, s1: t.reach, r: WIRE },
@@ -400,7 +432,7 @@ class Hand {
   }
   /** 조각 i를 by만큼 부풀려(음수면 줄여) 닿는 부품. 와이어는 부풀리지 않는다 */
   part(c: Rod, i: number, by: number, has: Has, all?: Set<number>): number {
-    return this.w.hit(i ? { ...c, r: c.r + by, s0: c.s0 - by, s1: c.s1 + by } : c, has, all);
+    return this.w.hit(i ? { ...c, r: c.r + by, s0: c.s0 - by, s1: c.s1 + by } : c, has, all, i);
   }
   /** 자세 하나가 비었는지: by만큼 부풀려서 */
   free(s: Spot, h: Hold, has: Has, by = 0, all?: Set<number>): boolean {
@@ -422,10 +454,12 @@ class Hand {
   /** 자세의 여유: 이만큼 부풀려도 빈 가장 큰 것(good까지). 닿으면 음수이고, 어느 조각이 제 굵기의 0.9배 넘게 파고들었거나 least에 못 미치면 −Infinity */
   room(s: Spot, h: Hold, has: Has, good: number, least = -Infinity): number {
     const rods = rodsOf(s, h, this.t);
+    // 다듬는 걸음은 대개 앞의 것보다 못하다: 마지막에 막은 삼각형으로 먼저 거른다(612차)
+    for (let i = 1; i < 4; i++) if (this.w.stuck(rods[i]!, has, Math.max(least, -0.9 * rods[i]!.r), i)) return -Infinity;
     if (this.part(rods[0]!, 0, 0, has) >= 0) return -Infinity;
     let m = good;
     for (let i = 1; i < 4; i++) {
-      m = this.w.room(rods[i]!, has, Math.max(least, -0.9 * rods[i]!.r), m);
+      m = this.w.room(rods[i]!, has, Math.max(least, -0.9 * rods[i]!.r), m, i);
       if (m <= least) return -Infinity;
     }
     return m;
@@ -489,7 +523,7 @@ class Hand {
       if (at >= 0) hits?.add(at);
       // 이미 찾은 씨들보다 못하면 볼 것 없다
       const least = best.length < SEEDS ? -Infinity : best[best.length - 1]!.room;
-      const top = !free ? -Infinity : at < 0 ? this.w.room(nozzle, has, 0, 1) : this.w.room(nozzle, has, Math.max(least, -0.9 * nozzle.r), 0);
+      const top = !free ? -Infinity : at < 0 ? this.w.room(nozzle, has, 0, 1, 1) : this.w.room(nozzle, has, Math.max(least, -0.9 * nozzle.r), 0, 1);
       if (top === -Infinity) continue;
       for (const f of ROUND) {
         const h: Hold = [w, v, f];
@@ -500,7 +534,7 @@ class Hand {
             const q = this.part(rods[i]!, i, 0, has);
             if (q >= 0) hits.add(q);
           }
-          if (m > least) m = this.w.room(rods[i]!, has, Math.max(least, -0.9 * rods[i]!.r), m);
+          if (m > least) m = this.w.room(rods[i]!, has, Math.max(least, -0.9 * rods[i]!.r), m, i);
         }
         if (m >= 1) return { h, room: m };
         if (m > least) put(h, m);
@@ -517,6 +551,25 @@ class Hand {
       return { h: null, room: got?.room ?? -Infinity };
     }
     return { h: this.ease(s, got.h, has, Math.min(0.5, got.room * 0.6)), room: got.room };
+  }
+  /** 손잡이의 쪽 30°마다 가장 넉넉한 빈 자세 하나씩(612차): 넣는 길은 이음을 따라갈 때의 자세가 아니라 손잡이가 열린 데를 보는 자세에 있다. 넉넉한 것부터 */
+  around(s: Spot, has: Has): Hold[] {
+    const best: ({ h: Hold; room: number } | undefined)[] = [];
+    for (const [w, v] of this.nodes) {
+      const [wire, nozzle] = rodsOf(s, [w, v, 0], this.t) as [Rod, Rod];
+      if (this.part(wire, 0, 0, has) >= 0) continue;
+      const top = this.w.room(nozzle, has, -0.9 * nozzle.r, 2, 1);
+      if (top === -Infinity) continue;
+      ROUND.forEach((f, i) => {
+        const k = Math.floor((i * 12) / RING);
+        const least = best[k]?.room ?? -Infinity;
+        const rods = rodsOf(s, [w, v, f], this.t);
+        let m = top;
+        for (const j of [2, 3]) if (m > least) m = this.w.room(rods[j]!, has, Math.max(least, -0.9 * rods[j]!.r), m, j);
+        if (m > least) best[k] = { h: [w, v, f], room: m };
+      });
+    }
+    return best.flatMap((x) => (x ? [this.polish(s, x.h, has, 2)] : [])).filter((x) => x.room > 0.05).sort((p, q) => q.room - p.room).map((x) => x.h);
   }
 }
 /** 눈금 하나의 둘레 스물넷: 가까운 것부터 */
@@ -599,7 +652,7 @@ class Walk {
   /** 마지막에 못 찾은 자리에서 모자란 만큼 */
   private short = 0;
   constructor(readonly hand: Hand, readonly line: Line, readonly has: Has) {}
-  private take(u: number, was: Hold | null): Hold | null {
+  take(u: number, was: Hold | null): Hold | null {
     const { hand, has } = this;
     const s = this.line.at(u);
     if (was) {
@@ -624,7 +677,7 @@ class Walk {
     const h: Hold = [(p.h[0] + q.h[0]) / 2, (p.h[1] + q.h[1]) / 2, p.h[2] + spin / 2];
     const bend = Math.acos(Math.min(1, dot(s0.t, s1.t))) + Math.acos(Math.min(1, dot(s0.n, s1.n)));
     const turn = Math.abs(p.h[0] - q.h[0]) + Math.abs(p.h[1] - q.h[1]) + bend;
-    const move = q.u - p.u;
+    const move = Math.abs(q.u - p.u);
     if (hand.sweeps(s, h, move / 2, turn / 2, Math.abs(spin) / 2, has)) {
       out.push(q);
       return true;
@@ -675,6 +728,26 @@ class Walk {
     }
     this.hand.tries = tries;
     return a;
+  }
+  /** u에서 자세 h로 넣은 토치를 떼지 않고 앞뒤로 어디까지 갈 수 있는지(612차): 그 자세들, 차례대로 */
+  grow(u: number, h: Hold, from: number, to: number): Seat[] {
+    const one = (end: number): Seat[] => {
+      const got: Seat[] = [];
+      let last: Seat = { u, h };
+      while (Math.abs(end - last.u) > 1e-9) {
+        const by = Math.min(this.line.pace(last.u), Math.abs(end - last.u));
+        const next = last.u + Math.sign(end - last.u) * by;
+        const x = this.take(next, last.h);
+        const seat: Seat = x ? { u: next, h: x } : this.edge(last, next);
+        const [more, cuts]: [Seat[], number[]] = [[], []];
+        const ok = Math.abs(seat.u - last.u) > 1e-9 && this.join(last, seat, more, cuts);
+        got.push(...(cuts.length ? more.slice(0, cuts[0]) : more));
+        if (!x || !ok || cuts.length) break;
+        last = seat;
+      }
+      return got;
+    };
+    return [...one(from).reverse(), { u, h }, ...one(to)];
   }
   /** from에서 to까지 되는 구간들 */
   run(from: number, to: number, onStep: (u: number) => void = () => {}): Reach[] {
@@ -822,44 +895,30 @@ function exitAt(hand: Hand, s: Spot, h: Hold, has: Has, hits?: Set<number>): { h
       const d = hand.free(s, x, has, 0.1) ? exit(hand, s, x, has, null, hits) : null;
       if (d) return { h: x, d };
     }
+  for (const x of hand.around(s, has)) {
+    const d = exit(hand, s, x, has, null, hits);
+    if (d) return { h: x, d };
+  }
   return null;
 }
 
 // ───────────────────────── 이음마다 ─────────────────────────
 
+/** 넣는 길이 있거나(ok) 없는 토막. out은 나가는 자리와 자세와 쪽 */
+interface Part {
+  from: number;
+  to: number;
+  seats: Seat[];
+  turns: number;
+  ok: boolean;
+  out?: { u: number; h: Hold; d: V3 };
+}
 /** 이어진 구간을 넣는 길이 있는 것과 없는 것으로: 이어 갈 수 있는 토막마다 하나만 있으면 된다 */
-function routed(hand: Hand, line: Line, has: Has, r: Reach): { from: number; to: number; seats: Seat[]; turns: number; ok: boolean; out?: { u: number; h: Hold; d: V3 } }[] {
+function routed(hand: Hand, line: Line, has: Has, r: Reach): Part[] {
   const ends = [0, ...r.cuts, r.seats.length];
-  const parts: { from: number; to: number; seats: Seat[]; turns: number; ok: boolean; out?: { u: number; h: Hold; d: V3 } }[] = [];
+  const parts: Part[] = [];
   let way: V3 | null = null;
-  for (let i = 1; i < ends.length; i++) {
-    const seats = r.seats.slice(ends[i - 1]!, ends[i]!);
-    if (!seats.length) continue;
-    let ok = false;
-    let out: { u: number; h: Hold; d: V3 } | undefined;
-    for (const k of [...new Set([seats.length >> 1, 0, seats.length - 1])]) {
-      const s = line.at(seats[k]!.u);
-      way = exit(hand, s, seats[k]!.h, has, way);
-      if (way) {
-        ok = true;
-        out = { u: seats[k]!.u, h: seats[k]!.h, d: way };
-        break;
-      }
-    }
-    // 손잡이를 다른 쪽으로 쥐면 나갈 수 있는 자리가 있으면: 그 자리에서 돌려 쥘 수 있거나, 그 자세로 이 토막을 다 갈 수 있으면 된다
-    for (const k of ok ? [] : [...new Set([0.5, 0, 1, 0.25, 0.75].map((v) => Math.round(v * (seats.length - 1))))]) {
-      const m = seats[k]!;
-      const s = line.at(m.u);
-      const got = exitAt(hand, s, m.h, has);
-      if (!got) continue;
-      const { h, d } = got;
-      const swung = [0, TURN, -TURN].some((g) => swings(hand, s, m.h, [h[0], h[1], m.h[2] + near(m.h[2], h[2]) + g], has));
-      if (!swung && !spans(hand, line, has, seats, h)) continue;
-      if (!swung) seats.forEach((x) => (x.h = h));
-      out = { u: m.u, h, d };
-      ok = true;
-      break;
-    }
+  const add = (seats: Seat[], ok: boolean, out?: Part['out']): void => {
     const last = parts[parts.length - 1];
     const [from, to] = [seats[0]!.u, seats[seats.length - 1]!.u];
     // 고쳐 잡는 데 곁의 짧은 토막은 그 자세들로만 보면 나갈 길이 없기도 하다: 다른 자세를 새로 찾아 본다
@@ -871,8 +930,76 @@ function routed(hand: Hand, line: Line, has: Has, r: Reach): { from: number; to:
       });
     if (last && last.ok === ok) Object.assign(last, { to, seats: [...last.seats, ...seats], turns: last.turns + 1 });
     else parts.push({ from: last ? last.to : from, to, seats, turns: 0, ok, ...(out ? { out } : {}) });
+  };
+  for (let i = 1; i < ends.length; i++) {
+    const seats = r.seats.slice(ends[i - 1]!, ends[i]!);
+    if (!seats.length) continue;
+    let ok = false;
+    let out: Part['out'];
+    for (const k of [...new Set([seats.length >> 1, 0, seats.length - 1])]) {
+      const s = line.at(seats[k]!.u);
+      way = exit(hand, s, seats[k]!.h, has, way);
+      if (way) {
+        ok = true;
+        out = { u: seats[k]!.u, h: seats[k]!.h, d: way };
+        break;
+      }
+    }
+    // 손잡이를 다른 쪽으로 쥐면 나갈 수 있는 자리가 있으면: 그 자리에서 돌려 쥘 수 있거나, 그 자세로 이 토막을 다 갈 수 있으면 된다
+    let first: Part['out'];
+    for (const m of ok ? [] : spread(seats)) {
+      const s = line.at(m.u);
+      const got = exitAt(hand, s, m.h, has);
+      if (!got) continue;
+      const { h, d } = got;
+      const swung = [0, TURN, -TURN].some((g) => swings(hand, s, m.h, [h[0], h[1], m.h[2] + near(m.h[2], h[2]) + g], has));
+      first ??= { u: m.u, h, d };
+      if (!swung && !spans(hand, line, has, seats, h)) continue;
+      if (!swung) seats.forEach((x) => (x.h = h));
+      out = { u: m.u, h, d };
+      ok = true;
+      break;
+    }
+    if (ok || !first) add(seats, ok, out);
+    else for (const p of pieces(hand, line, has, seats, first)) add(p.seats, p.ok, p.out);
   }
   return parts;
+}
+/** 토막에서 나갈 길을 찾아볼 자리 다섯 */
+const spread = (seats: readonly Seat[]): Seat[] => [...new Set([0.5, 0, 1, 0.25, 0.75].map((v) => Math.round(v * (seats.length - 1))))].map((k) => seats[k]!);
+/**
+ * 걸어온 자세로는 나갈 수 없지만 다른 자세로 나갈 수 있는 자리가 있는 토막을, 그 자세로 넣어 이어 갈 수 있는 데까지씩 나눈다(612차 — 전에는 토막 하나를 한 자세로 다 갈 수 없으면 모른다고 했다).
+ * 남은 데에서 다시 찾는다. 나누는 것은 열두 번까지
+ */
+function pieces(hand: Hand, line: Line, has: Has, seats: readonly Seat[], first: NonNullable<Part['out']>): Pick<Part, 'seats' | 'ok' | 'out'>[] {
+  const walk = new Walk(hand, line, has);
+  let left = 12;
+  const cut = (l: Seat[], known?: NonNullable<Part['out']>): Pick<Part, 'seats' | 'ok' | 'out'>[] => {
+    let out = known;
+    if (!out && left > 0)
+      for (const m of spread(l)) {
+        const got = exitAt(hand, line.at(m.u), m.h, has);
+        if (got) {
+          out = { u: m.u, ...got };
+          break;
+        }
+      }
+    if (!out) return [{ seats: l, ok: false }];
+    left--;
+    const [from, to] = [l[0]!.u, l[l.length - 1]!.u];
+    const own = walk.grow(out.u, out.h, from, to);
+    const [a, b] = [own[0]!.u, own[own.length - 1]!.u];
+    /** 남은 데: 끝을 이어 온 자리에 맞춘다(사이의 몇 mm를 본 것으로 치지 않게) */
+    const rest = (p: number, q: number): Seat[] => {
+      const at = (u: number): Seat => {
+        const by = l.reduce((m, x) => (Math.abs(x.u - u) < Math.abs(m.u - u) ? x : m));
+        return { u, h: walk.take(u, by.h) ?? by.h };
+      };
+      return [at(p), ...l.filter((x) => x.u > p + FINE && x.u < q - FINE), at(q)];
+    };
+    return [...(a > from + FINE ? cut(rest(from, a)) : []), { seats: own, ok: true, out }, ...(b < to - FINE ? cut(rest(b, to)) : [])];
+  };
+  return cut([...seats], first);
 }
 /** 한 자리에서 자세 p를 q로 돌려 쥐는 동안 닿는 것이 없는지 */
 function swings(hand: Hand, s: Spot, p: Hold, q: Hold, has: Has, deep = 0): boolean {

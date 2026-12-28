@@ -220,6 +220,12 @@ const SITES: Record<string, Site[]> = {
   // 599차: 공차 쌓기 — 조각을 받지 못하면 그 자리의 catch(알림과 다시 시도)
   'src/app/stacktool.ts': [["void import('./stackview').catch(host.fail?.(", 1, 'P17']],
   // 610차: 들어 올릴 때 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
+  // 612차: 고이는 데 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 시점 옮기기
+  'src/app/draintool.ts': [["void import('./drainview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/drainview.ts': [
+    ["void import('./drainpaper').catch(host.fail?.(", 1, 'P17'],
+    ['void v.flyTo(', 1, 'P4'],
+  ],
   'src/app/lifttool.ts': [["void import('./liftview').catch(host.fail?.(", 1, 'P17']],
   'src/app/liftview.ts': [
     ["void import('./liftpaper').catch(host.fail?.(", 1, 'P17'],

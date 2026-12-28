@@ -7,6 +7,7 @@ import type { InspectView } from './inspectview';
 import type { BendMarks } from './bendview';
 import type { WeldMarks } from './weldview';
 import type { MillMarks } from './millview';
+import type { DrainMarks } from './drainask';
 import type { LiftMarks } from './liftask';
 import type { TorchMarks } from './torchask';
 import type { WrenchMarks } from './wrenchask';
@@ -198,6 +199,8 @@ export interface StepDoc {
   torch?: TorchMarks;
   /** 610차: 매달린 자세와 줄(제품 탭의 묶음 — liftview.ts) */
   lift?: LiftMarks;
+  /** 612차: 고인 액과 갇힌 공기(제품 탭의 묶음 — drainview.ts) */
+  drain?: DrainMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

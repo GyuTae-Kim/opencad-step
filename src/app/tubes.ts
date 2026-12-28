@@ -373,7 +373,8 @@ export function readTube(s: SheetShape): TubeResult {
       // 처음 자리로 돌아왔으면 끝이 없다
       if (len(sub(next.c, from.c)) < near && dot(next.d, from.d) > 1 - 1e-6) return 'ring';
       const first = legs.length > 1 && dot(next.d, from.d) > 1 - 1e-6 ? seen(from.c, next) : null;
-      now = next;
+      // 다음 곧은 데는 굽힘의 가운데에서 그 축에 내린 발에서 시작한다: 삼각형에서 잰 각으로 돌린 자리는 먼 자리의 큰 굽힘에서 그 줄을 따라 몇 µm 밀려, 곧은 데가 그만큼 짧게 나왔다(612차)
+      now = { ...next, c: go(next.c, next.d, dot(sub(bend.o, next.c), next.d)) };
       if (first && first[0] > 0 && Math.hypot(first[1], first[2]) < near && wallTo(now, shape) > first[0] + near) return 'ring';
     }
     const [long, end, face] = endOf(now, shape);
