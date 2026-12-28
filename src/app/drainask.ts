@@ -117,6 +117,10 @@ export interface Seen {
 export const seenText = (d: Pick<StepDoc, 'scene'>, f: Fmt, x: Seen): string => `${upText(x.up, f)} · ${volOf(d, f, x.volume)}`;
 /** 영국 아연도금협회의 설계 글(612차에 읽음)이 막힌 속에는 반드시 구멍을 내라고 하고, 막힌 데의 공기와 물기가 끓어 터질 수 있다고 한다 */
 export const SHUT_CARE = '막힌 속의 공기나 물기는 뜨거운 액에서 끓어 터질 수 있습니다. 녹은 아연에 담그기 전에 구멍을 내고 도금하는 곳에 물으십시오.';
+/** 넣은 값에 가까운 틈 곁의 고임(613차): 틈이 막아 줘서 남는 것과, 부풀려 본 양을 끝까지 되돌리지 못한 것 */
+export const NEAR = '넣은 값에 가까운 틈이 막아 줘서 남습니다. 조금만 더 벌어지면 새어 나갑니다.';
+export const ROUGH = '틈이 넣은 값에 가까워 양은 어림입니다. 실제는 더 많을 수 있습니다.';
+export const careOf = (p: Pick<Pool, 'near' | 'rough'>): string[] => [...(p.near ? [NEAR] : []), ...(p.rough ? [ROUGH] : [])];
 /** 큰 모형에서 한 높이로 본 폭(mm)이 이보다 넓으면 알린다 */
 const STEP = 0.05;
 export const stepText = (d: Pick<StepDoc, 'scene'>, f: Fmt, step: number): string | null => (step > STEP ? `모형이 커서 높이 ${f.len(Number((step / mmOf(d)).toPrecision(2)))} 안의 것을 한 높이로 봤습니다. 깊이와 양이 그만큼 어긋날 수 있습니다.` : null);

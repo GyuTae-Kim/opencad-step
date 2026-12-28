@@ -580,11 +580,22 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N46',
+    what: '여러 공구를 한 번에 견주기(613차) — 대어 보는 중은 상태 줄(role=status — 누른 뒤), 셈하지 못한 까닭과 빈 이름의 까닭은 role=alert',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/wrenchtries.ts children']: 2, ['src/app/wrenchtries.ts role']: 3, ['src/app/wrenchtries.ts text']: 1 },
+    proof: [
+      ['src/app/wrenchtries.ts', /h\('span', \{ class: 'hint', role: 'status' \}, '대어 보는 중…'\)/],
+      ['src/app/wrenchtries.ts', /h\('p', \{ class: 'dlg-error', role: 'alert' \}, this\.error\)/],
+    ],
+  },
+  {
     id: 'N45',
     what: '조일 공구(609차) — 대어 보는 중과 답의 수는 상태 줄(role=status — 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수는 role=alert',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/wrenchview.ts children']: 9, ['src/app/wrenchview.ts role']: 2, ['src/app/wrenchview.ts text']: 1 },
+    sites: { ['src/app/wrenchview.ts children']: 10, ['src/app/wrenchview.ts role']: 2, ['src/app/wrenchview.ts text']: 1 },
     proof: [
       ['src/app/wrenchview.ts', /private readonly told = h\('p', \{ class: 'hint', role: 'status' \}\);/],
       ['src/app/wrenchview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],

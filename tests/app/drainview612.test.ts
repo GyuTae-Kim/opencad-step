@@ -93,6 +93,8 @@ describe('612차 액이 고이는 데의 칸', () => {
     await vi.waitFor(() => expect(saved.length).toBe(1));
     const [head, line, ...more] = String(saved[0]!.text).replace(/^\ufeff/, '').trim().split('\r\n');
     expect([head!.startsWith('번호,종류,부피 (mm³),깊이 (mm),가장 낮은 자리 X (mm)'), line!.startsWith('1,부품 사이에 고임,315000,50,'), more.length, saved[0]!.tail]).toEqual([true, true, 0, '-drain.csv']);
+    // 셈의 끝자리(−4.6e-14 따위)가 칸에 남지 않는다. 틈에 가까운 고임이 아니면 비고는 비어 있다
+    expect([/e-\d/.test(line!), head!.endsWith(',비고'), line!.endsWith(',')]).toEqual([false, true, true]);
     button('그림과 표 PDF로 저장').click();
     await vi.waitFor(() => expect(saved.length).toBe(2));
     expect(saved[1]!.notes).toEqual(['액이 고이는 데를 PDF로 저장했습니다: 1곳, 모두 1쪽.']);

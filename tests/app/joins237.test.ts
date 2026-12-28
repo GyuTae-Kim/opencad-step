@@ -383,6 +383,10 @@ const JOINS: Record<string, number> = {
   "app/torchview.ts piece ' — '": 1,
   "app/torchview.ts tmpl ' ('": 1,
   "app/wrenchask.ts join ', '": 4,
+  // 613차: 여러 공구를 견주기 — 볼트의 번호들, 번호와 까닭 사이, 되는 수 / 모두
+  "app/wrenchtries.ts join ', '": 2,
+  "app/wrenchtries.ts piece ' — '": 1,
+  "app/wrenchtries.ts tmpl ' / '": 1,
   "app/wrenchview.ts join ' → '": 1,
   "app/wrenchview.ts piece ' · '": 3,
   "app/wrenchview.ts piece ' — '": 1,
@@ -390,11 +394,13 @@ const JOINS: Record<string, number> = {
   "app/wrenchview.ts tmpl ' / '": 1,
   // 612차: 액이 고이는 데 — 자세와 부피, 겹친 두 부품, 옮긴 조각들 사이, 단위와 진행
   "app/drainask.ts tmpl ' · '": 1,
+  // 613차: 까닭이 같은 고임의 번호들
+  "app/drainpaper.ts join ', '": 1,
   "app/drainpaper.ts join ' / '": 1,
   "app/drainpaper.ts join ' · '": 1,
   "app/drainpaper.ts tmpl ' ('": 1,
   "app/drainpaper.ts tmpl ' · '": 1,
-  "app/drainpaper.ts tmpl ' — '": 1,
+  "app/drainpaper.ts tmpl ' — '": 2,
   "app/drainview.ts piece ' / '": 1,
   "app/drainview.ts piece ' → '": 1,
   "app/drainview.ts piece ' · '": 4,

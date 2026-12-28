@@ -78,6 +78,8 @@ const STORES: Record<string, number[]> = {
   'src/app/foldask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 610차: 조일 공구의 고친 치수
   'src/app/wrenchask.ts': [1, 1, 0, 2, 0, 0, 0],
+  // 613차: 이름을 붙여 남긴 제 공구들
+  'src/app/wrenchkinds.ts': [1, 1, 0, 2, 0, 0, 0],
   // 611차: 걸이와 줄의 값, 용접 토치의 고친 치수
   'src/app/liftask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 612차: 고이는 데의 틈 · 양 · 각

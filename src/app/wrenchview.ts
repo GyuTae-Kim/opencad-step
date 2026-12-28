@@ -21,7 +21,10 @@ import { tint } from './hitmesh';
 import { growList } from './panelview';
 import { warningNodes } from './warnparts';
 import { type DriverSize, frameAt, type OutSize, type Say, type Tools } from './wrench';
-import { DIM, endWords, keepTools, keptTools, KEY_DIM, sayText, startTools, swing, talkOf, TOOL, WRENCH_LIMITS, wrenchAsk, type WrenchMarks, type WrenchRequest, type WrenchResponse, type WrenchRow, wrenchRows, type WrenchTable } from './wrenchask';
+import { DIM, endWords, keepTools, keptTools, KEY_DIM, sayText, sizesOf, startTools, swing, talkOf, TOOL, WRENCH_LIMITS, wrenchAsk, type WrenchMarks, type WrenchRequest, type WrenchResponse, type WrenchRow, wrenchRows, type WrenchTable } from './wrenchask';
+
+import { type Kind } from './wrenchkinds';
+import { Tries } from './wrenchtries';
 
 type V3 = [number, number, number];
 const SHOWN = new WeakMap<StepDoc, number>();
@@ -56,10 +59,12 @@ export class WrenchPane implements WrenchMarks {
   private readonly told = h('p', { class: 'hint', role: 'status' });
   private readonly list = h('div', {});
   private readonly wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+  private readonly tries: Tries;
 
   /** seen은 표를 찾을 때 보이던 그물, mm은 장면 단위 하나의 mm */
   constructor(private readonly d: StepDoc, private host: Host, private readonly t: FastTable, private readonly seen: readonly string[], private readonly mm: number) {
-    this.el.append(h('h3', { class: 'fit-kind' }, '조일 공구'), this.notes, h('details', {}, h('summary', {}, span('공구의 치수와 여유 고치기')), this.fields), this.wrong, this.told, this.list, ...WRENCH_LIMITS.map((s) => hintLine(s)));
+    this.tries = new Tries({ tools: () => this.tools, mm, t, fmt: () => this.host.fmt, ask: () => this.table?.ask ?? null, use: (k) => this.use(k), send: (trials, got, fail) => this.send({ ...this.table!.ask, tools: this.tools, trials }, (m) => m.type === 'tries' && got(m.says), fail) });
+    this.el.append(h('h3', { class: 'fit-kind' }, '조일 공구'), this.notes, h('details', {}, h('summary', {}, span('공구의 치수와 여유 고치기')), this.fields), this.tries.el, this.wrong, this.told, this.list, ...WRENCH_LIMITS.map((s) => hintLine(s)));
     this.run();
   }
   /** 제품 탭을 다시 그렸다 */
@@ -83,6 +88,7 @@ export class WrenchPane implements WrenchMarks {
     if (!this.fields.firstChild) this.fill();
     this.error = '';
     this.el.classList.add('wrench-old');
+    this.tries.clear();
     const count = h('span', {}, '');
     const quit = h('button', { type: 'button', class: 'btn small' }, '멈추기');
     quit.addEventListener('click', () => {
@@ -91,13 +97,11 @@ export class WrenchPane implements WrenchMarks {
       this.draw();
     });
     this.told.replaceChildren(span('볼트마다 공구를 대어 보는 중…'), count, ' ', quit);
-    const end = work<WrenchResponse & { id: number; type: string }>(
-      () => new Worker(new URL('../worker/wrench.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-wrench' }),
-      (id) => ({ id, type: 'wrench', ...ask }) satisfies WrenchRequest,
-      (m, over) => {
+    this.stop = this.send(
+      ask,
+      (m) => {
         if (m.type === 'progress') count.textContent = ` ${fmtCount(m.done)} / ${fmtCount(m.total)}`;
         else if (m.type === 'wrench') {
-          over();
           this.stop = null;
           this.table = { result: m.result, ask, ids, rows: wrenchRows(m.result, ask, t, ids, mm, d) };
           this.open = null;
@@ -113,9 +117,20 @@ export class WrenchPane implements WrenchMarks {
         this.error = why;
         this.draw();
       },
+    );
+  }
+  /** 워커에 한 번 묻는다: 답을 받으면 워커를 끝낸다 */
+  private send(ask: Omit<WrenchRequest, 'id' | 'type'>, on: (m: WrenchResponse) => void, fail: (why: string) => void): () => void {
+    return work<WrenchResponse & { id: number; type: string }>(
+      () => new Worker(new URL('../worker/wrench.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-wrench' }),
+      (id) => ({ id, type: 'wrench', ...ask }) satisfies WrenchRequest,
+      (m, over) => {
+        if (m.type !== 'progress') over();
+        on(m);
+      },
+      fail,
       '조일 공구 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.',
     );
-    this.stop = end;
   }
   private halt(): void {
     this.stop?.();
@@ -123,9 +138,20 @@ export class WrenchPane implements WrenchMarks {
   }
   drop(): void {
     this.halt();
+    this.tries.halt();
     this.shown = null;
     if (this.key) for (const id of this.ids()) this.host.viewer?.removeMesh?.(id);
     this.key = '';
+  }
+
+  /** 견준 공구의 치수를 넣고 다시 본다 */
+  private use({ tool, key, dims }: Kind): void {
+    const x = this.tools[tool === 'key' ? 'in' : 'out'][key] as unknown as Record<string, number>;
+    Object.assign(x, dims);
+    if (tool === 'socket') x.deep = Math.min(x.deep!, x.long!);
+    keepTools(this.tools);
+    this.fields.replaceChildren();
+    this.run();
   }
 
   // ───────────── 치수 ─────────────
@@ -150,21 +176,20 @@ export class WrenchPane implements WrenchMarks {
     };
     const group = (name: string, kids: HTMLElement[]): HTMLElement[] => [h('p', { class: 'hint' }, name), h('div', { class: 'fit-limits', role: 'group', 'aria-label': name }, ...kids)];
     const parts: HTMLElement[] = [];
-    const sizes = (o: Record<string, unknown>): string[] => Object.keys(o).sort((a, b) => Number(a) - Number(b));
-    for (const s of sizes(x.out)) {
+    for (const s of sizesOf(x.out)) {
       const name = `맞변 ${f.len(Number(s) / mm)}의 소켓과 스패너`;
       parts.push(...group(name, (['wide', 'long', 'deep', 'jaw', 'thick', 'arm'] as const).map((k) => field(DIM[k], () => x.out[s]![k], (v) => ((x.out[s] as OutSize)[k] = v)))));
     }
-    for (const s of sizes(x.in)) {
+    for (const s of sizesOf(x.in)) {
       const name = `맞변 ${f.len(Number(s) / mm)}의 육각 렌치`;
       parts.push(...group(name, (['long', 'short'] as const).map((k) => field(KEY_DIM[k], () => x.in[s]![k], (v) => (x.in[s]![k] = v)))));
     }
-    for (const s of sizes(x.rec)) {
+    for (const s of sizesOf(x.rec)) {
       const name = `너비 ${f.len(Number(s) / mm)} 홈의 드라이버`;
       parts.push(...group(name, (['blade', 'reach', 'grip', 'hand'] as const).map((k) => field(DIM[k], () => x.rec[s]![k], (v) => ((x.rec[s] as DriverSize)[k] = v)))));
     }
     const all = '모든 공구';
-    const outer = sizes(x.out).length > 0;
+    const outer = sizesOf(x.out).length > 0;
     parts.push(
       ...group(all, [
         field('부품과의 여유', () => x.gap, (v) => (x.gap = v)),
@@ -174,13 +199,13 @@ export class WrenchPane implements WrenchMarks {
               field('소켓을 한 번에 돌리는 각', () => x.turn.socket, (v) => (x.turn.socket = v), 'deg'), field('스패너를 한 번에 돌리는 각', () => x.turn.spanner, (v) => (x.turn.spanner = v), 'deg'),
             ]
           : []),
-        ...(sizes(x.in).length ? [field('육각 렌치를 한 번에 돌리는 각', () => x.turn.key, (v) => (x.turn.key = v), 'deg')] : []),
+        ...(sizesOf(x.in).length ? [field('육각 렌치를 한 번에 돌리는 각', () => x.turn.key, (v) => (x.turn.key = v), 'deg')] : []),
       ]),
     );
     this.notes.replaceChildren(
       ...(outer ? [hintLine('소켓과 스패너의 치수는 앱이 정한 값입니다. 가진 공구를 재어 고치십시오. 소켓은 라쳇에 끼워 쓰고, 스패너는 뒤집어 가며 30°씩 돌리는 것으로 봅니다.')] : []),
-      ...(sizes(x.in).length ? [hintLine('육각 렌치의 길이는 ISO 2936의 표준형입니다. 여섯 모라 60°마다 다시 끼웁니다.')] : []),
-      ...(sizes(x.rec).length ? [hintLine('육각이 아닌 홈(십자 · 별 · 일자)은 곧은 드라이버로 봅니다. 날대와 손잡이가 들어가는지만 보고, 날이 홈에 맞는지는 모릅니다. 치수는 앱이 정한 값이니 가진 것을 재어 고치십시오.')] : []),
+      ...(sizesOf(x.in).length ? [hintLine('육각 렌치의 길이는 ISO 2936의 표준형입니다. 여섯 모라 60°마다 다시 끼웁니다.')] : []),
+      ...(sizesOf(x.rec).length ? [hintLine('육각이 아닌 홈(십자 · 별 · 일자)은 곧은 드라이버로 봅니다. 날대와 손잡이가 들어가는지만 보고, 날이 홈에 맞는지는 모릅니다. 치수는 앱이 정한 값이니 가진 것을 재어 고치십시오.')] : []),
     );
     const reset = h('button', { type: 'button', class: 'btn small' }, '처음 치수로 되돌리기');
     reset.addEventListener('click', () => {

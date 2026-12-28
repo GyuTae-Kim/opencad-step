@@ -11,19 +11,21 @@ import type { Joint as FastJoint } from './fasttable';
 import type { FitSeat, V3 } from './fits';
 import { holeShape } from './holetable';
 import { safeLocalStorage } from './theme';
-import { type Dim, type DriverSize, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Say, sizeKey, type ToolKind, type Tools, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
+import { type Dim, type DriverSize, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Say, sizeKey, type ToolKind, type Tools, type Trial, type TrySay, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
 
 export interface WrenchRequest extends WrenchAsk {
   id: number;
   type: 'wrench';
+  /** 있으면 이 공구들을 한 번에 대어 본다(613차) */
+  trials?: readonly Trial[];
 }
-export type WrenchResponse = { id: number; type: 'wrench'; result: WrenchResult } | { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'error'; message: string };
+export type WrenchResponse = { id: number; type: 'wrench'; result: WrenchResult } | { id: number; type: 'tries'; says: TrySay[][] } | { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'error'; message: string };
 
 const round = (v: number, by: number): number => Math.round(v / by) * by;
 /**
  * 육각 렌치의 두 길이(mm): ISO 2936:2001의 표준형을 옮긴 두 표(fasten.it · amesweb.info)를 읽어 같은 것을 확인함. 표에 없는 맞변은 가까운 두 줄 사이를 잇는다
  */
-const KEYS: readonly (readonly [s: number, long: number, short: number])[] = [
+export const KEYS: readonly (readonly [s: number, long: number, short: number])[] = [
   [1.5, 46.5, 15.5], [2, 52, 18], [2.5, 58.5, 20.5], [3, 66, 23], [4, 74, 29], [5, 85, 33], [6, 96, 38], [7, 102, 41], [8, 108, 44], [10, 122, 50], [12, 137, 57], [14, 154, 70], [17, 177, 80],
 ];
 export function keySize(s: number): InSize {
@@ -37,6 +39,8 @@ export const outSize = (s: number): OutSize => ({ wide: round(1.25 * s + 5, 0.5)
 /** 드라이버의 처음 치수(mm): 앱이 정한 값이다. 날대는 홈보다 조금 굵다 */
 export const driverSize = (s: number): DriverSize => ({ blade: round(Math.max(3, 1.15 * s + 0.5), 0.5), reach: 100, grip: 32, hand: 105 });
 export const startTools = (): Tools => ({ gap: 0.5, extend: 0, extendWide: 16, handle: 250, handleThick: 25, turn: { socket: 30, spanner: 30, key: 60 }, out: {}, in: {}, rec: {} });
+/** 맞변들을 작은 것부터 */
+export const sizesOf = (o: Record<string, unknown>): string[] => Object.keys(o).sort((a, b) => Number(a) - Number(b));
 const KEY = 'opencad-step.wrench';
 const FIRST = { out: outSize, in: keySize, rec: driverSize } as const;
 /** 이 브라우저에 남긴 치수(610차). 없거나 깨진 것은 처음 값 */
@@ -232,7 +236,7 @@ export interface WrenchRow {
   first(joint: number): { end: number; say: Say } | null;
 }
 /** 부품의 이름표: 번호가 있으면 번호와 이름 */
-const partName = (t: Pick<FastTable, 'sideOf' | 'ids'>, ids: readonly string[], d: Pick<StepDoc, 'scene'>, seat: number): string => {
+export const partName = (t: Pick<FastTable, 'sideOf' | 'ids'>, ids: readonly string[], d: Pick<StepDoc, 'scene'>, seat: number): string => {
   const s = seat < t.ids.length ? t.sideOf(seat) : { no: null, name: meshById(d.scene, ids[seat]!)?.name ?? ids[seat]!, body: 0 };
   return `${s.no === null ? '' : `#${s.no} `}${flat(s.name.replace(/[\u2066-\u2069]/g, ''))}`.trim() || '—';
 };

@@ -2,7 +2,8 @@
  * 612차: 걸어 놓으면 액이 고이는 데(src/app/drain.ts). 답은 지은 치수의 손셈이다(실제 CAD 파일 아님). 칸에 물을 부어 견준 무작위 조립 수백 개는 저장소 밖에서 했다
  */
 import { describe, expect, it } from 'vitest';
-import { bestPose, type DrainAsk, findPools, type Pool } from '../src/app/drain';
+import { axesOf, bestPose, blockOf, type DrainAsk, findPools, type Pool } from '../src/app/drain';
+import { flood, swell } from '../src/app/drainflood';
 import type { V3 } from '../src/app/fits';
 import { weldAsk } from '../src/app/weldtable';
 import type { Moved } from './centercheck';
@@ -49,13 +50,15 @@ describe('612차 액이 고이는 데', () => {
     // 벽을 0.6 띄운 상자, 반지름 0.4와 3의 구멍
     expect([n(bin(0.6), 1), n(bin(0.6), 0.3), n(bin(0, 0.4), 1), n(bin(0, 0.4), 0.3), n(bin(0, 3), 1)]).toEqual([1, 0, 1, 0, 0]);
   });
-  it('막히고 새는 것이 갈리기 직전의 틈에서도 양을 적게 말하지 않는다', () => {
-    // 벽을 띄운 틈이 넣은 값의 85 ~ 93%: 조금만 덜 부풀려도 새어, 부풀린 채의 양(안쪽이 그만큼 좁다)을 그대로 말했다
-    for (const [lift, pass] of [[0.85, 1], [0.93, 1], [2.6, 3]] as const) {
-      const [p, ...more] = findPools(ask(bin(lift), Z, pass)).pools;
-      const want = 90 * 70 * (50 + lift);
-      expect([more.length, Math.abs(p!.volume / want - 1) < 0.002, Math.abs(p!.deep - 50 - lift) < 0.02], `${lift} ${pass}: ${p!.volume} · ${p!.deep}, 손셈 ${want}`).toEqual([0, true, true]);
-    }
+  it('막히고 새는 것이 갈리기 직전의 틈에서도 양을 적게 말하지 않고, 틈이 막아 줘서 남는다고 말한다', () => {
+    // 벽을 띄운 틈이 넣은 값의 85 ~ 99%: 조금만 덜 부풀려도 새어, 부풀린 채의 양(안쪽이 그만큼 좁다)을 그대로 말했다. 612차에는 97%에서 고이지 않는다고도 했다
+    const got = [[0.85, 1], [0.93, 1], [2.6, 3], [0.97, 1], [11.5, 12]].map(([lift, pass]) => {
+      const [p, ...more] = findPools(ask(bin(lift!), Z, pass!)).pools;
+      const want = 90 * 70 * (50 + lift!);
+      return [lift, more.length, Math.abs((p?.volume ?? 0) / want - 1) < 5e-4, Math.abs((p?.deep ?? 0) - 50 - lift!) < 0.02, p?.near, p?.rough];
+    });
+    expect(got).toEqual([0.85, 0.93, 2.6, 0.97, 11.5].map((v) => [v, 0, true, true, true, false]));
+    expect(findPools(ask(bin(), Z)).pools.map((p) => [p.near, p.rough])).toEqual([[false, false]]);
   });
 
   it('빼는 구멍을 뚫을 부품과 넘치는 자리를 말하고, 관 속이면 관이 둘러싼 것이다', () => {
@@ -76,6 +79,20 @@ describe('612차 액이 고이는 데', () => {
     const [first] = q.shapes;
     q.shapes[0] = { positions: first!.positions, indices: Array.from(first!.indices!).slice(3) };
     expect(findPools(q)).toEqual({ open: [0], pools: [], small: { n: 0, volume: 0 }, over: [], step: 0 });
+  });
+
+  it('귀만 고쳐 가는 셈은 높이마다 다시 자르는 셈과 같고, 다시 자르는 선의 수는 부품 수에 비례한다', () => {
+    const row = (n: number): DrainAsk => {
+      const k = new Kit().add('판', P(40 * n, 50, 6));
+      const t = k.part('관', tube(12, 15, 30));
+      for (let i = 0; i < n; i++) k.put(t, [(i - (n - 1) / 2) * 40, 0, 6]);
+      return ask(k, [0.1, 0.2, 0.97]);
+    };
+    const run = (q: DrainAsk, how?: 'plain') => flood(swell(blockOf(q), 0.5), axesOf(q.up), 1e-5, how);
+    const [two, plain, four] = [run(row(2)), run(row(2), 'plain'), run(row(4))];
+    const say = (r: typeof two): string[][] => r.pools.map((p) => [p.volume.toFixed(4), p.level.toFixed(6), p.deep.toFixed(6), p.parts.join()]);
+    expect(say(two)).toEqual(say(plain));
+    expect([two.pools.length, four.pools.length, plain.work > 5 * two.work, four.work < 2.6 * two.work]).toEqual([2, 4, true, true]);
   });
 
   it('넣은 각 안에서 덜 고이는 자세를 찾는다', () => {

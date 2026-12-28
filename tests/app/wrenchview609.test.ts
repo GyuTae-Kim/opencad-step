@@ -173,4 +173,45 @@ describe('609차 조일 공구의 칸', () => {
     await settled();
     expect([used(), localStorage.getItem('opencad-step.wrench'), field('부품과의 여유').value, text(document.activeElement)]).toEqual([[0.5, 0, 250, 30.5, 30], 'null', '0.5', '처음 치수로 되돌리기']);
   });
+
+  it('613차: 넣은 치수 · 읽은 치수 · 이름을 붙인 제 공구를 한 번에 대어 보고, 고른 것을 넣는다. 고치면 앞의 답을 지운다', async () => {
+    const box = pane.querySelector<HTMLDetailsElement>('.wrench-tries')!;
+    const list = (): string[] => [...box.querySelectorAll('[role=listitem]')].map(text);
+    const tried = async (): Promise<void> => {
+      button('한 번에 대어 보기').click();
+      expect(text(box.querySelector('[role=status]'))).toBe('대어 보는 중…');
+      await vi.waitFor(() => expect(box.querySelector('.chip')).toBeTruthy());
+    };
+    box.open = true;
+    box.dispatchEvent(new Event('toggle'));
+    // M8 육각 볼트(맞변 13)에는 읽은 소켓이 없고, 육각 홈(맞변 6)에는 표준형이 있다
+    expect(list().map((s) => s.replace(/이 치수로 넣기$/, ''))).toEqual(['넣은 소켓 Ø21.5 mm × 38 mm', '넣은 스패너 175 mm × 6.5 mm', '스패너 가장 긴 것 (ISO 10102) 223 mm × 8.5 mm', '스패너 가장 짧은 것 (ISO 10102) 135 mm × 8.5 mm', '넣은 육각 렌치 96 mm × 38 mm', '육각 렌치 표준형 (ISO 2936) 96 mm × 38 mm']);
+    await tried();
+    expect([list()[0], text(document.activeElement)]).toEqual(['넣은 소켓 Ø21.5 mm × 38 mm됨 1 / 2들어가고 돎: 3-23-1 — 끼운 자리가 막힘: 1.76 mm 겹침', '한 번에 대어 보기']);
+    // 재어 넣은 가는 소켓을 이름을 붙여 남긴다. 앞의 답은 지워지고 다시 대어 봐야 나온다
+    const field = [...pane.querySelectorAll('.fit-field')].find((q) => text(q).startsWith('소켓 바깥지름'))!.querySelector('input')!;
+    field.value = '17.5';
+    field.dispatchEvent(new Event('change'));
+    await settled();
+    expect(box.querySelector('.chip')).toBeNull();
+    button('제 공구로 남기기').click();
+    expect(text(box.querySelector('[role=alert]:not([hidden])'))).toBe('공구의 이름을 넣으십시오.');
+    box.querySelector<HTMLInputElement>('.wrench-own input')!.value = '가는 13';
+    button('제 공구로 남기기').click();
+    button('처음 치수로 되돌리기').click();
+    await settled();
+    await tried();
+    // 이웃 볼트의 머리까지 16 − 6.5 = 9.5: 반지름 8.75에 여유 0.5면 든다
+    expect(list().filter((s) => /소켓|가는/.test(s))).toEqual(['넣은 소켓 Ø21.5 mm × 38 mm됨 1 / 2들어가고 돎: 3-23-1 — 끼운 자리가 막힘: 1.76 mm 겹침', '가는 13 Ø17.5 mm × 38 mm됨 2 / 2이 치수로 넣기지우기']);
+    const han = /[\uac00-\ud7a3]/;
+    const words = [...box.querySelectorAll('*')].flatMap((e) => [e.getAttribute('aria-label') ?? '', ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue!)]).filter((s) => han.test(s) && !s.includes('가는 13'));
+    expect(['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...new Set(words)].filter((s) => han.test(translate(s.trim(), l))).map((s) => `${l} ${s}`))).toEqual([]);
+    // 고른 것을 넣으면 그 치수로 다시 셈한다
+    [...box.querySelectorAll('[role=listitem]')].find((r) => text(r).startsWith('가는 13'))!.querySelector<HTMLElement>('button')!.click();
+    await settled();
+    expect([(d.wrench as unknown as WrenchPane).table!.ask.tools.out[13]!.wide, text(document.activeElement)]).toEqual([17.5, '한 번에 대어 보기']);
+    button('지우기').click();
+    expect([list().some((s) => s.startsWith('가는')), localStorage.getItem('opencad-step.wrench-own')]).toEqual([false, '[]']);
+    localStorage.removeItem('opencad-step.wrench-own');
+  });
 });

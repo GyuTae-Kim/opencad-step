@@ -6,7 +6,7 @@ import { translate } from '../../site/i18n-core.mjs';
 import { flat } from './bom';
 import { type Fmt, screenLanguage } from './display';
 import type { StepDoc } from './doc';
-import { DRAIN_LIMITS, KIND, type Seen, SHUT_CARE, spotOf, stepText, sumText, volOf, WORDS } from './drainask';
+import { careOf, DRAIN_LIMITS, KIND, NEAR, ROUGH, type Seen, SHUT_CARE, spotOf, stepText, sumText, volOf, WORDS } from './drainask';
 import type { Table } from './drainview';
 import { toCsv } from './export';
 import type { FileNote } from './facedxf';
@@ -43,10 +43,11 @@ export function drainCsv(s: DrainSource, f: Fmt): File {
   const { use: u, pools } = s.table;
   const w = WORDS[u.what];
   const unit = (p: string): string => (f.unit ? ` (${f.unit}${p})` : '');
-  const n = (v: number, pow = 1): number => Number((v * (f.factor / mm) ** pow).toPrecision(8));
+  // 1 nm 아래는 셈의 끝자리다
+  const n = (v: number, pow = 1): number => (Math.abs(v) < 1e-6 ? 0 : Number((v * (f.factor / mm) ** pow).toPrecision(8)));
   const rows: (string | number)[][] = [
-    [tr('번호'), tr('종류'), `${tr('부피')}${unit('³')}`, `${tr('깊이')}${unit('')}`, ...'XYZ'.split('').map((c) => `${tr(w.low)} ${c}${unit('')}`), ...'XYZ'.split('').map((c) => `${tr(w.lip)} ${c}${unit('')}`), tr('구멍을 뚫을 부품'), tr('닿는 부품'), tr('걸었을 때 위로 오는 쪽'), `${tr('지나가지 못하는 틈')}${unit('')}`],
-    ...pools.map(({ p, kind }, i): (string | number)[] => [i + 1, tr(KIND[u.what][kind]), n(p.volume, 3), n(p.deep), ...p.low.map((v) => n(v)), ...(p.lip ? p.lip.map((v) => n(v)) : ['', '', '']), nameOf(s, s.table.ids[p.floor]), partsOf(s, p.parts).join('; '), upText(u.up, f), n(u.pass)]),
+    [tr('번호'), tr('종류'), `${tr('부피')}${unit('³')}`, `${tr('깊이')}${unit('')}`, ...'XYZ'.split('').map((c) => `${tr(w.low)} ${c}${unit('')}`), ...'XYZ'.split('').map((c) => `${tr(w.lip)} ${c}${unit('')}`), tr('구멍을 뚫을 부품'), tr('닿는 부품'), tr('걸었을 때 위로 오는 쪽'), `${tr('지나가지 못하는 틈')}${unit('')}`, tr('비고')],
+    ...pools.map(({ p, kind }, i): (string | number)[] => [i + 1, tr(KIND[u.what][kind]), n(p.volume, 3), n(p.deep), ...p.low.map((v) => n(v)), ...(p.lip ? p.lip.map((v) => n(v)) : ['', '', '']), nameOf(s, s.table.ids[p.floor]), partsOf(s, p.parts).join('; '), upText(u.up, f), n(u.pass), careOf(p).map(tr).join(' ')]),
   ];
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-drain.csv', notes: [`액이 고이는 데를 CSV로 저장했습니다: ${fmtCount(rows.length - 1)}줄.`, ...(partial(s.d) ? [PARTIAL] : [])] };
 }
@@ -161,6 +162,10 @@ export function drainPdf(s: DrainSource, f: Fmt, viewer: Viewer3d | null, photo:
       [['No.', 8, true], [tr('종류'), 24], [tr('부피'), 24, true], [tr('깊이'), 16, true], [tr(w.lip), 34], [tr(w.hole), 0]],
       t.pools.map(({ p, kind }, i) => [String(i + 1), tr(KIND[u.what][kind]), volOf(d, f, p.volume), f.lenNum(p.deep / mm), p.lip ? spotOf(d, f, p.lip) : '—', `${nameOf(s, t.ids[p.floor])} ${spotOf(d, f, p.low)}`]),
     );
+  for (const x of [NEAR, ROUGH]) {
+    const own = t.pools.flatMap(({ p }, i) => (careOf(p).includes(x) ? [i + 1] : []));
+    if (own.length) para(`! No. ${own.join(', ')} — ${tr(x)}`, 3, 5);
+  }
   if (s.seen.length > 1) {
     y -= 2;
     table([[tr('본 자세'), 0], [tr('부피'), 34, true], [tr('자리 수'), 24, true], [tr('막힌 빈 속'), 24, true]], [...s.seen].sort((p, q) => p.volume - q.volume).map((x) => [upText(x.up, f), volOf(d, f, x.volume), fmtCount(x.n), fmtCount(x.shut)]));
