@@ -277,7 +277,7 @@ export class CoatView implements CoatMarks {
     return h('div', { role: 'listitem', class: !x.on && 'fit-off' },
       h('div', { class: 'prop-row has-vol' }, b, h('span', { class: 'chip dim-chip' }, `×${fmtCount(x.list.length)}`)),
       h('div', { class: 'vol-line' }, fileSpan(name), ...(other === null ? [] : [' ↔ ', fileSpan(placeName(this.d, this.source!.table.ids[other]!))])),
-      h('div', { class: 'vol-line' }, ...(plug ? [...plugText({ d: x.d!, deep: x.deep!, through: x.through }), ' · '] : x.d !== null ? [num(`Ø${this.host.fmt.lenNum(Number((x.d / this.mm).toPrecision(9)))}`), ' · ', h('span', {}, `감쌀 길이 ${long(x.deep!)}`), ' · '] : []), num(`${x.rough ? '≈ ' : ''}${area(x.area)}`), ...(!plug && x.edge ? [' · ', h('span', {}, `둘레 ${long(x.edge)}`)] : []), ...(x.told && x.why === 'thread' ? [' · ', span('직접 정함')] : [])),
+      h('div', { class: 'vol-line' }, ...(plug ? [...plugText({ d: x.d!, deep: x.deep!, through: x.through }), ' · '] : x.long !== undefined ? [h('span', {}, `폭 ${long(x.d!)}`), ' · ', h('span', {}, `길이 ${long(x.long)}`), ' · ', h('span', {}, `깊이 ${long(x.deep!)}`), ' · '] : x.d !== null ? [num(`Ø${this.host.fmt.lenNum(Number((x.d / this.mm).toPrecision(9)))}`), ' · ', h('span', {}, `감쌀 길이 ${long(x.deep!)}`), ' · '] : []), num(`${x.rough ? '≈ ' : ''}${area(x.area)}`), ...(!plug && x.edge ? [' · ', h('span', {}, `둘레 ${long(x.edge)}`)] : []), ...(x.told && x.why === 'thread' ? [' · ', span('직접 정함')] : [])),
       ...(x.why === 'pick' || x.why === 'part' ? [] : [this.tick('가리기', own, x.on, (on) => {
         for (const m of x.list) {
           if (on) this.edits.off.delete(m.key);

@@ -34,6 +34,21 @@ describe('615차 칠할 넓이와 가릴 데의 셈', () => {
     expect(x.area.map((v) => Number(v.toFixed(6)))).toEqual([8, 8]);
   });
 
+  it('616차: 구멍이 많은 면은 가로띠로 나눠, 구멍이 네 배면 사다리꼴도 네 배쯤이다. 넓이 · 둘레 · 이어진 조각은 표와 같다', () => {
+    /** 간격 10의 격자마다 네모 구멍(반 폭 2)과 그것을 두른 덮개(반 폭 3) */
+    const grid = (n: number): { cells: number; rows: number; area: number[]; free: number; edge: number } => {
+      const box = (x: number, y: number, r: number, layer: number): Hem[] => ([[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]] as [number, number][]).map((a, i, l) => ({ a, b: l[(i + 1) % 4]!, layer }));
+      const at = Array.from({ length: n * n }, (_, i): [number, number] => [(i % n) * 10 + 5 + (i / n) * 0.1, Math.floor(i / n) * 10 + 5]);
+      const size = 10 * n + 10;
+      const c = carve([...box(size / 2, size / 2, size / 2, 0), ...at.flatMap(([x, y], i) => [...box(x, y, 2, 0), ...box(x, y, 3, i + 1)])], n * n, FLAT, 1e-6);
+      const free = c.pieces.filter((p) => !p.state);
+      return { cells: c.cells.length, rows: c.rows.length, area: [...new Set(c.area.slice(1).map((v) => Number(v.toFixed(6))))], free: free.length, edge: Number(free[0]!.edge.toFixed(4)) };
+    };
+    const [few, many] = [grid(6), grid(12)];
+    expect([few.area, few.free, few.edge, many.area, many.free, many.edge]).toEqual([[20], 1, 4 * 70 + 36 * 24, [20], 1, 4 * 130 + 144 * 24]);
+    expect([many.rows > few.rows, many.cells / few.cells < 5]).toEqual([true, true]);
+  });
+
   it('닿은 만큼만: 걸친 블록, 구멍 위, 끼운 핀, 골지름으로 그린 나사 구멍의 볼트, 접시머리, 파고든 블록, 뜬 것', () => {
     const top = (at: [number, number, number], size: [number, number, number] = [30, 30, 10]): Kit => new Kit().add('판', plate([100, 60, 20], [10, 5, through(4, 20)])).add('블록', plate(size), at);
     expect(near(sums(findCoat(ask(top([50, 0, 20]).load()))), [[450, 0], [450, 0]])).toEqual([]);
@@ -46,7 +61,7 @@ describe('615차 칠할 넓이와 가릴 데의 셈', () => {
     expect(near(sums(findCoat(ask(new Kit().add('판', plate([100, 60, 20], [0, 0, [{ p: [8, 20] }, { p: [4, 16] }, { p: [4, 0] }]])).add('나사', round([0, 0], [4, 0], [4, 16], [8, 20], [0, 20])).load()))), [sink, sink])).toEqual([]);
   });
 
-  it('두 발로 선 받침은 닿는 데가 둘이고, 장공에 끼운 핀은 함께 지나는 길이만 감싸고 장공의 벽은 못 넣었다고 센다. 같은 부품의 나사 구멍은 볼트가 없는 것도 나사다', () => {
+  it('두 발로 선 받침은 닿는 데가 둘이고, 장공에 끼운 핀은 함께 지나는 길이만 감싸고 장공의 벽은 평평한 데까지 가린다(616차). 같은 부품의 나사 구멍은 볼트가 없는 것도 나사다', () => {
     const table = (k: Kit, how: CoatUse['how'] = 'each'): ReturnType<typeof coatTable> => {
       const { ask: q, ids } = coatAsk(k.load(), () => true, 0.05);
       return coatTable(seekCoat(q, findCoat(q)), q, ids, kindsOf(k.names, ids), (id) => id, { ...START, how }, noEdits());
@@ -62,7 +77,11 @@ describe('615차 칠할 넓이와 가릴 데의 셈', () => {
       return k.add('볼트', bolt(5, 20, 8, 6));
     };
     expect([table(three()), table(three(), 'built')].map((t) => [t.plain.length, t.masks.filter((m) => m.why === 'thread').length])).toEqual([[0, 3], [0, 2]]);
-    expect([slotted.slots, slotted.masks.map((m) => [m.why, Math.round(m.area)])]).toEqual([1, [['shaft', Math.round(PI * 11.9 * 15)]]]);
+    // 벽 = 깊이 15 × (곧은 데 20 둘 + Ø12의 둘레), 둘레 = 위아래 테두리. 핀이 둘이어도 장공은 하나다
+    const wall = 40 + 12 * PI;
+    expect([slotted.slots, slotted.masks.map((m) => [m.why, Math.round(m.area), Math.round(m.edge!), m.long ?? null])]).toEqual([0, [['slot', Math.round(15 * wall), Math.round(2 * wall), 32], ['shaft', Math.round(PI * 11.9 * 15), Math.round(2 * PI * 11.9), null]]]);
+    const two = table(new Kit().add('판', (w) => extrude(w, [rect(-40, -30, 40, 30), rev(slot(20, 6))], 0, 15)).add('핀', rod(5.95, 30), [-8, 0, 0]).add('핀', rod(5.95, 30), [8, 0, 0]));
+    expect([two.masks.filter((m) => m.why === 'slot').length, two.masks.filter((m) => m.why === 'shaft').length, two.gaps.map((g) => g.sides)]).toEqual([1, 2, [0, 0]]);
   });
 
   it('막힌 데: 덮은 관의 속과 핀 아래는 바깥과 이어지지 않고, 작은 구멍이 하나 나면 이어진다', () => {

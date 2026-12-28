@@ -286,19 +286,25 @@ export function explodePlan(
   return plan;
 }
 
-/** 조립한 방향으로 떼는 셈에 넘길 것: 움직일 묶음 가운데 그물들과 나무. 같은 형상을 여러 자리에 놓았으면 표는 한 번이다. 그물이 없는 단위(선 형상)는 넘기지 않는다. named를 주면 하위 조립에 이름과 제품 정의도 적는다(584차 — 조립 차례) */
-export function wayAsk(items: readonly LookItem[], meshes: readonly Mesh3d[], products: readonly ProductNode[], faces: FaceIndex | null, named?: (n: ProductNode) => string): { pieces: Piece[]; tree: Bough } {
-  const { root, owner } = unitsOf(items, products);
+/** 떼는 셈이 보는 그물들과, 그물 → 몇째인지. 같은 형상을 여러 자리에 놓았으면 면의 표는 한 번이다 */
+export function waySolids(meshes: readonly Mesh3d[], faces: FaceIndex | null): { pieces: Piece[]; nth: Map<string, number> } {
   const nth = new Map<string, number>();
   const pieces: Piece[] = [];
   const tables = new Map<number, Piece['faces']>();
   for (const { id, positions, indices, matrix, origin, closed } of meshes) {
-    if (!owner.has(id) || positions.length < 9) continue;
+    if (positions.length < 9) continue;
     const i = faces?.tableOf.get(id);
     const t = i === undefined ? undefined : faces!.tables[i];
     if (t && !tables.has(i!)) tables.set(i!, { triStart: t.triStart, kinds: t.kinds, params: t.params, names: faces!.kinds, ...(t.like ? { like: t.like } : {}) });
     nth.set(id, pieces.push({ positions, ...(indices ? { indices } : {}), ...(matrix ? { matrix: Array.from(matrix) } : {}), ...(origin ? { origin: [...origin] } : {}), ...(closed ? { closed } : {}), ...(t ? { faces: tables.get(i!)! } : {}) }) - 1);
   }
+  return { pieces, nth };
+}
+
+/** 조립한 방향으로 떼는 셈에 넘길 것: 움직일 묶음 가운데 그물들과 나무. 같은 형상을 여러 자리에 놓았으면 표는 한 번이다. 그물이 없는 단위(선 형상)는 넘기지 않는다. named를 주면 하위 조립에 이름과 제품 정의도 적는다(584차 — 조립 차례) */
+export function wayAsk(items: readonly LookItem[], meshes: readonly Mesh3d[], products: readonly ProductNode[], faces: FaceIndex | null, named?: (n: ProductNode) => string): { pieces: Piece[]; tree: Bough } {
+  const { root, owner } = unitsOf(items, products);
+  const { pieces, nth } = waySolids(meshes.filter((m) => owner.has(m.id)), faces);
   const tree = (u: Unit): Bough | null => {
     if (!u.kids.length) {
       const own = u.ids.flatMap((id) => nth.get(id) ?? []);

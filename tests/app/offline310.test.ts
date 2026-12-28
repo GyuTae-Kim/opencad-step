@@ -148,6 +148,9 @@ const DYNAMIC: Record<string, string[]> = {
   'src/app/panelview.ts': ['./hitcsv'],
   'src/app/printview.ts': ['./printpaper'],
   'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview', './foldview', './drillview'],
+  // 616차: 이 부품을 빼려면의 묶음과 그 파일
+  'src/app/pulltool.ts': ['./pullview'],
+  'src/app/pullview.ts': ['./pullpaper'],
   // 599차: 공차 쌓기는 도구 단추를 누를 때 받는다
   'src/app/stacktool.ts': ['./stackview'],
   // 600차: 그 그림과 표(PDF · 엑셀 · CSV)는 저장을 누를 때
@@ -203,6 +206,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/printview.ts': ['../worker/print.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
+  // 616차: 빼는 차례의 셈 — 받지 못하면 그 묶음에 까닭
+  'src/app/pullview.ts': ['../worker/pull.worker.ts'],
   // 592차: 가공 견적 — 받지 못하면 대화 상자에 까닭(다시 열면 처음부터)
   'src/app/quoteview.ts': ['../worker/check.worker.ts'],
   // 595차: 앞 판과 견주기(부품 도면 · 견적의 창) — 받지 못하면 그 칸에 까닭(다시 고르면 처음부터)
@@ -260,6 +265,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/coattool.ts', "void import('./coatview').catch(host.fail?.('칠할 넓이를 셈하는 기능을 받지 못했습니다.', open))"],
   ['src/app/coatview.ts', "void import('./coatpaper').catch(host.fail?.('칠할 넓이의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/coatview.ts', "'칠할 넓이를 셈하는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/pulltool.ts', "void import('./pullview').catch(host.fail?.('빼는 차례를 셈하는 기능을 받지 못했습니다.', open))"],
+  ['src/app/pullview.ts', "void import('./pullpaper').catch(host.fail?.('빼는 차례의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/pullview.ts', "'빼는 차례를 셈하는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/draintool.ts', "void import('./drainview').catch(host.fail?.('액이 고이는 데를 보는 기능을 받지 못했습니다.', open))"],
   ['src/app/drainview.ts', "void import('./drainpaper').catch(host.fail?.('액이 고이는 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/drainview.ts', "'액이 고이는 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

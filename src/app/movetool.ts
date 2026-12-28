@@ -9,6 +9,7 @@ const NO_KIT = '움직여 보기 기능을 받지 못했습니다.';
 let last: MoveView | null = null;
 /** 다른 문서를 열었으면 셈하던 것을 멈춘다 */
 function drop(d: StepDoc): void {
+  // 빼는 차례(616차)가 자리를 가져갔으면 그 묶음은 이미 닫혔다
   if (!last || last === d.move) return;
   last.stop();
   last = null;
@@ -18,12 +19,16 @@ async function make(d: StepDoc, host: MoveHost, live: () => boolean, back?: HTML
   const m = await import('./moveview');
   if (!live()) return null;
   drop(d);
-  return (last = d.move ??= new m.MoveView(d, host, () => {
-    d.move?.el.remove();
+  if (last) return last;
+  // 빼는 차례를 보고 있었으면 닫고 자리를 넘겨받는다
+  d.move?.close();
+  const view = new m.MoveView(d, host, () => {
+    view.el.remove();
     d.move = undefined;
     last = null;
     back?.focus({ preventScroll: true });
-  }));
+  });
+  return (last = d.move = view);
 }
 /** 자세를 담은 보기 링크(app.ts applyViewLink): 부품들을 그 축으로 그만큼 움직여 둔다. 받지 못하면 알리고 다시 시도(again)를 둔다. 다 걸었으면 참 */
 export async function openMove(d: StepDoc, host: MoveHost, live: () => boolean, link: MoveLink, again: () => unknown): Promise<boolean> {
@@ -48,6 +53,6 @@ export function moveTool(d: StepDoc, panel: PanelHost, tools: HTMLElement): HTML
   };
   button.addEventListener('click', once(open));
   tools.append(button);
-  d.move?.redraw();
-  return d.move?.el ?? null;
+  last?.redraw();
+  return last?.el ?? null;
 }

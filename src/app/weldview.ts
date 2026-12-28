@@ -64,6 +64,8 @@ export interface WeldWas {
 export interface WeldMarks {
   readonly tagged: boolean;
   marks(v: Viewer3d): Annotation3d[];
+  /** 용접하기로 정한 이음(켜고 다리 길이를 넣은 줄)의 두 부품들: 빼는 차례가 떼지 않는 것으로 본다(616차) */
+  pairs(): [string, string][];
   /** 켠 이음의 합과 넣은 값(가공 견적이 읽는다) */
   total(): { sums: WeldSums; money: number | null };
 }
@@ -209,6 +211,9 @@ class Marks implements WeldMarks {
   drop(): void {
     if (this.key) this.host.viewer?.removeMesh?.(SEAMS);
     this.key = '';
+  }
+  pairs(): [string, string][] {
+    return this.t.rows.flatMap((x) => (x.pick.on && x.pick.leg !== null ? x.places.map((j): [string, string] => [this.t.ids[j.a]!, this.t.ids[j.b]!]) : []));
   }
   total(): ReturnType<WeldMarks['total']> {
     const sums = weldSums(this.t.rows);

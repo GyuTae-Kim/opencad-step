@@ -10,7 +10,7 @@ import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
 import type { KindRow } from './bom';
 import type { CoatAsk, CoatFace, CoatShape, Cover } from './coat';
-import type { CoatFound } from './coatseek';
+import type { CoatFound, SlotWall } from './coatseek';
 import type { Fmt } from './display';
 import type { StepDoc } from './doc';
 import { threadsFor } from './drillask';
@@ -104,9 +104,9 @@ export function coatAsk(d: Pick<StepDoc, 'scene' | 'faces' | 'edges'>, shown: (i
 }
 // ───────────────────────── 가릴 데 ─────────────────────────
 
-/** 까닭: thread 나사 구멍, fit 끼운 구멍, shaft 끼운 축, screw 물린 나사산(축), touch 닿는 면, pick 고른 면, part 칠하지 않을 부품 */
-export type MaskWhy = 'thread' | 'fit' | 'shaft' | 'screw' | 'touch' | 'pick' | 'part';
-export const WHY: Record<MaskWhy, string> = { thread: '나사 구멍', fit: '끼우는 구멍', shaft: '끼우는 축', screw: '물리는 나사산', touch: '닿는 면', pick: '고른 면', part: '칠하지 않을 부품' };
+/** 까닭: thread 나사 구멍, fit 끼운 구멍, slot 끼운 장공의 벽, shaft 끼운 축, screw 물린 나사산(축), touch 닿는 면, pick 고른 면, part 칠하지 않을 부품 */
+export type MaskWhy = 'thread' | 'fit' | 'slot' | 'shaft' | 'screw' | 'touch' | 'pick' | 'part';
+export const WHY: Record<MaskWhy, string> = { thread: '나사 구멍', fit: '끼우는 구멍', slot: '끼우는 장공의 벽', shaft: '끼우는 축', screw: '물리는 나사산', touch: '닿는 면', pick: '고른 면', part: '칠하지 않을 부품' };
 /** 가릴 자리 하나(mm). 마개로 막는 것은 d와 deep, 감싸는 축은 d와 deep(감쌀 길이), 테이프는 넓이와 둘레 */
 export interface Mask {
   key: string;
@@ -117,6 +117,8 @@ export interface Mask {
   edge: number | null;
   d: number | null;
   deep: number | null;
+  /** 장공의 온 길이(d는 그 폭) */
+  long?: number;
   through: boolean;
   /** 사람이 나사로 정한 것 */
   told: boolean;
@@ -168,7 +170,7 @@ export interface CoatTable {
   rooms: number;
   /** 체결 부품이라 칠하지 않는 것으로 둔 자리들 */
   hardware: number[];
-  /** 장공에 끼운 것의 수: 장공의 평평한 벽은 끼움 표에 없어 가릴 데에 넣지 못한다 */
+  /** 평평한 벽을 찾지 못해 가릴 데에 넣지 못한 장공의 수 */
   slots: number;
   rough: boolean;
 }
@@ -212,21 +214,27 @@ export function coatTable(found: CoatFound, ask: CoatAsk, ids: readonly string[]
   // ── 끼움 ──
   const fitted = new Map<string, { pin: number; d: number }>();
   const shafts: { seat: number; other: number; d: number; long: number; half: boolean; faces: number[]; at: V3; dir: V3 }[] = [];
-  const gapList: { hole: string; pinSeat: number; holeSeat: number; d: number; now: number; fa: number[] }[] = [];
+  const gapList: { hole: string; pinSeat: number; holeSeat: number; d: number; now: number; fa: number[]; fb?: number[] }[] = [];
   /** 구멍으로 읽히지 않는 끼운 벽(반쪽 베어링 자리 · 옆이 트인 구멍) */
   const sides: { seat: number; other: number; faces: number[]; at: V3; dir: V3 }[] = [];
   let slots = 0;
-  for (const f of fits.list) {
+  /** 끼운 장공: 자리와 벽의 첫 면마다 하나(핀이 여럿이어도) */
+  const long = new Map<string, { seat: number; other: number; wall: SlotWall; at: V3; dir: V3 }>();
+  for (const [no, f] of fits.list.entries()) {
     if (f.kind !== 'pin') continue;
     const now = (f.db - f.da) * mm;
     const i = holeAt(f.b, f.fb);
     const key = `${f.b}:${i}`;
     if (now > use.play + 1e-9 || bitten.has(`${f.b} ${f.a}`) || (passed.has(key) && metal.has(f.a)) || (metal.has(f.a) && metal.has(f.b))) continue;
-    if (f.slot & 2) slots++;
+    const wall = found.slots[no];
+    if (wall) {
+      const own = `${f.b}/${wall.faces[0]}`;
+      if (!long.has(own)) long.set(own, { seat: f.b, other: f.a, wall, at: f.at.map((v) => v * mm) as V3, dir: f.dir });
+    } else if (f.slot & 2) slots++;
     else if (i >= 0) fitted.set(key, { pin: f.a, d: f.db * mm });
     else sides.push({ seat: f.b, other: f.a, faces: f.fb, at: f.at.map((v) => v * mm) as V3, dir: f.dir });
     shafts.push({ seat: f.a, other: f.b, d: f.da * mm, long: f.len * mm, half: !!f.half, faces: f.fa, at: f.at.map((v) => v * mm) as V3, dir: f.dir });
-    gapList.push({ hole: key, pinSeat: f.a, holeSeat: f.b, d: f.db * mm, now, fa: f.fa });
+    gapList.push({ hole: key, pinSeat: f.a, holeSeat: f.b, d: f.db * mm, now, fa: f.fa, ...(wall ? { fb: wall.faces } : {}) });
   }
 
   const masks: Mask[] = [];
@@ -265,6 +273,19 @@ export function coatTable(found: CoatFound, ask: CoatAsk, ids: readonly string[]
       for (const g of groups) whole.set(`${seat} ${g}`, m);
     });
   });
+
+  // 끼운 장공의 벽: 핀이 미끄러지는 데라 벽을 통째로. 조립한 뒤에는 핀이 막고 있어 가릴 수 없다
+  if (!built) for (const [own, { seat, other, wall, ...spot }] of long) {
+    if (skipped(seat)) continue;
+    const k = scale[seat]!;
+    const groups = [...new Set(wall.faces.flatMap((f) => groupOf[seat]!.get(f) ?? []))].filter((g) => !whole.has(`${seat} ${g}`));
+    const area = groups.reduce((n, g) => n + coat.bodies[seat]!.faces[g]!.area, 0);
+    const key = `l${own}`;
+    if (!(area > 0)) continue;
+    const m: Mask = { key, why: 'slot', seat, other, area, edge: 2 * (2 * (wall.long - wall.wide) + Math.PI * wall.wide) * k, d: wall.wide * k, deep: wall.deep * k, long: wall.long * k, through: false, told: false, rough: false, on: use.fit && !edits.off.has(key), at: spot.at, out: spot.dir, faces: wall.faces };
+    masks.push(m);
+    for (const g of groups) whole.set(`${seat} ${g}`, m);
+  }
 
   // ── 닿은 데마다의 가릴 자리(조립하기 앞에만) ──
   const partOf = new Map<Cover, Mask>();
@@ -408,7 +429,7 @@ export function coatTable(found: CoatFound, ask: CoatAsk, ids: readonly string[]
   const gaps = built ? [] : gapList.map((g): Gap => {
     const i = Number(g.hole.split(':')[1]);
     const plug = i >= 0 ? holes[seats[g.holeSeat]!.shape]!.plugs[i] : null;
-    return { hole: g.holeSeat, pin: g.pinSeat, d: g.d, now: g.now, sides: (Number(!!plug && painted(g.holeSeat, plug.faces)) + Number(painted(g.pinSeat, g.fa))) as Gap['sides'] };
+    return { hole: g.holeSeat, pin: g.pinSeat, d: g.d, now: g.now, sides: (Number(!!(g.fb ?? plug) && painted(g.holeSeat, g.fb ?? plug!.faces)) + Number(painted(g.pinSeat, g.fa))) as Gap['sides'] };
   });
   const deep = { n: 0, area: 0 };
   for (const { seat, groups } of deepHoles) {
@@ -487,6 +508,7 @@ export interface MaskRow {
   name: string;
   d: number | null;
   deep: number | null;
+  long?: number;
   through: boolean;
   /** 하나의 넓이와 둘레 */
   area: number;
@@ -506,17 +528,17 @@ export function sideOf(t: Pick<CoatTable, 'ids'>, rows: readonly KindRow[], name
   const by = new Map(rows.flatMap((r) => r.places.flatMap((p) => p.ids.map((id) => [id, { no: r.no, name: r.name || r.id }] as const))));
   return (seat) => by.get(t.ids[seat]!) ?? { no: null, name: nameOf(t.ids[seat]!) };
 }
-const ORDER: readonly MaskWhy[] = ['thread', 'fit', 'shaft', 'screw', 'touch', 'pick', 'part'];
+const ORDER: readonly MaskWhy[] = ['thread', 'fit', 'slot', 'shaft', 'screw', 'touch', 'pick', 'part'];
 export function maskRows(t: CoatTable, side: Sides): MaskRow[] {
   const sorted = [...t.masks].sort((p, q) => ORDER.indexOf(p.why) - ORDER.indexOf(q.why) || (side(p.seat).no ?? 1e9) - (side(q.seat).no ?? 1e9) || (p.d ?? 0) - (q.d ?? 0) || (p.deep ?? 0) - (q.deep ?? 0) || q.area - p.area);
   const out: MaskRow[] = [];
   for (const m of sorted) {
     const { no, name } = side(m.seat);
-    const had = out.find((x) => x.why === m.why && x.part === no && x.name === name && x.on === m.on && x.told === m.told && x.through === m.through && alike(x.d, m.d) && alike(x.deep, m.deep) && Math.abs(x.area - m.area) <= 0.01 + 1e-3 * x.area && (x.edge === null) === (m.edge === null) && Math.abs((x.edge ?? 0) - (m.edge ?? 0)) <= 0.05 + 2e-3 * (x.edge ?? 0));
+    const had = out.find((x) => x.why === m.why && x.part === no && x.name === name && x.on === m.on && x.told === m.told && x.through === m.through && alike(x.d, m.d) && alike(x.deep, m.deep) && alike(x.long ?? null, m.long ?? null) && Math.abs(x.area - m.area) <= 0.01 + 1e-3 * x.area && (x.edge === null) === (m.edge === null) && Math.abs((x.edge ?? 0) - (m.edge ?? 0)) <= 0.05 + 2e-3 * (x.edge ?? 0));
     if (had) {
       had.list.push(m);
       had.rough ||= m.rough;
-    } else out.push({ no: 0, why: m.why, part: no, name, d: m.d, deep: m.deep, through: m.through, area: m.area, edge: m.edge, told: m.told, rough: m.rough, on: m.on, list: [m] });
+    } else out.push({ no: 0, why: m.why, part: no, name, d: m.d, deep: m.deep, ...(m.long === undefined ? {} : { long: m.long }), through: m.through, area: m.area, edge: m.edge, told: m.told, rough: m.rough, on: m.on, list: [m] });
   }
   // 끄고 켜도 번호가 밀리지 않게 끈 것에도 준다
   out.forEach((x, i) => (x.no = i + 1));

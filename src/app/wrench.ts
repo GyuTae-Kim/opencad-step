@@ -870,6 +870,23 @@ export function tryTools(ask: WrenchAsk, trials: readonly Trial[], onProgress: (
   });
 }
 
+/** 부품을 차례로 빼며 볼트마다 대어 보는 눈(616차): 그 볼트를 풀 때 이미 없는 것(자리)들을 빼고 본 답 */
+export function wrenchEyes(ask: WrenchAsk): (joint: number, gone: ReadonlySet<number>) => EndSay[] {
+  const world = worldOf(ask, () => {});
+  const known = new Map<number, Around[]>();
+  return (joint, gone) => {
+    const j = ask.joints[joint]!;
+    let views = known.get(joint);
+    if (!views) known.set(joint, (views = j.ends.map((e) => around(world, e, new Set(j.own), [ask.tools]))));
+    const has: Has = (s) => !gone.has(s);
+    return j.ends.map((e, i): EndSay => {
+      const path = pathOf(views[i]!, e, has);
+      if (typeof e.drive === 'string') return { path, tools: [], unknown: e.drive };
+      return { path, tools: KINDS[e.drive.how].map((k) => ({ ...sayTool(views[i]!, e, k, ask.tools, has), fix: [] })) };
+    });
+  };
+}
+
 type Maybe = 0 | 1 | 2;
 /** 볼트 하나를 조일 수 있는지(2 됨, 1 모름, 0 안 됨): 어느 한 끝을 돌리고 나머지를 잡는다 */
 export function verdict(ends: readonly EndSay[]): Maybe {

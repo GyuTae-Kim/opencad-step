@@ -64,6 +64,8 @@ const TURN = 2 * Math.PI;
 /** 마주 본다고 볼 각과, 원호 한 토막을 나누는 각 */
 const LEAN = 1e-3;
 const FAN = (2.5 * Math.PI) / 180;
+/** 삼각형으로 나눈 호 한 토막의 가장 큰 각 */
+const FACET = Math.PI / 9;
 /** 끼운 구멍이 축보다 가늘어도(골지름으로 그린 나사 구멍) 한 짝으로 볼 몫 */
 const BITE = 0.25;
 
@@ -201,6 +203,47 @@ function hemsOf(x: Local, fs: readonly number[]): [number, number][] {
   return [...seen.values()].filter((v): v is [number, number] => !!v);
 }
 
+/** 테두리의 고리 하나와 그 상자 */
+interface Loop {
+  line: [V3, V3][];
+  lo: V3;
+  hi: V3;
+}
+interface Loops {
+  list: Loop[];
+  tree: Crates;
+}
+/** 테두리의 변들을 닫힌 고리로 잇는다. shut이 아니면 끝내 닫히지 않은 줄이다(찢어진 그물) */
+function loopsOf(hems: readonly [number, number][]): { hems: [number, number][]; shut: boolean }[] {
+  const at = new Map<number, number[]>();
+  hems.forEach((h, i) => h.forEach((v) => {
+    const l = at.get(v);
+    if (l) l.push(i);
+    else at.set(v, [i]);
+  }));
+  const used = new Uint8Array(hems.length);
+  const out: { hems: [number, number][]; shut: boolean }[] = [];
+  hems.forEach(([from, to], i) => {
+    if (used[i]) return;
+    used[i] = 1;
+    const line: [number, number][] = [[from, to]];
+    let v = to;
+    while (v !== from) {
+      const l = at.get(v)!;
+      while (l.length && used[l[l.length - 1]!]) l.pop();
+      const k = l.pop();
+      if (k === undefined) break;
+      used[k] = 1;
+      const [a, b] = hems[k]!;
+      const next = a === v ? b : a;
+      line.push([v, next]);
+      v = next;
+    }
+    out.push({ hems: line, shut: v === from });
+  });
+  return out;
+}
+
 /** 상자들의 나무: 상자 하나와 겹치는 것들 */
 class Crates {
   private readonly order: number[];
@@ -310,17 +353,39 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
   const tree = new Crates(faces);
   const size = Math.max(1, len(sub(hi, lo)));
 
-  /** 면의 테두리(mm). 평면이면 원호를 잘게 나눠 넓이가 식의 원과 같게 한다 */
-  const rim = (x: Face): [V3, V3][] => {
+  /** 면의 테두리(mm)를 고리마다. 평면이면 원호를 잘게 나눠 넓이가 식의 원과 같게 한다 */
+  const rims = new Map<Face, Loops>();
+  const rim = (x: Face): Loops => {
+    const had = rims.get(x);
+    if (had) return had;
     const own = local[seats[x.seat]!.shape]!;
     const { s, arcs } = own;
-    return hemsOf(own, x.fs).flatMap(([a, b]): [V3, V3][] => {
-      const [p, q] = [vertex(x.seat, a), vertex(x.seat, b)];
-      const e = x.kind === 'plane' ? arcs.get(a < b ? `${a} ${b}` : `${b} ${a}`) : undefined;
-      if (e === undefined) return [[p, q]];
-      const c = put(x.seat, [5, 6, 7].map((k) => s.edgeParams[e * 8 + k]!) as V3);
-      return fan(p, q, c, s.edgeParams[e * 8]! * spots[x.seat]!.by, x.a);
+    const list = loopsOf(hemsOf(own, x.fs)).map(({ hems, shut }): Loop => {
+      let turned = 0;
+      const [lo, hi]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+      const line = hems.flatMap(([a, b]): [V3, V3][] => {
+        const [p, q] = [vertex(x.seat, a), vertex(x.seat, b)];
+        const e = x.kind === 'plane' ? arcs.get(a < b ? `${a} ${b}` : `${b} ${a}`) : undefined;
+        if (x.kind !== 'plane') {
+          const [u, w] = [across(sub(p, x.o), x.a), across(sub(q, x.o), x.a)];
+          turned += Math.atan2(dot(cross(u, w), x.a), dot(u, w));
+        }
+        if (e === undefined) return [[p, q]];
+        const c = put(x.seat, [5, 6, 7].map((k) => s.edgeParams[e * 8 + k]!) as V3);
+        return fan(p, q, c, s.edgeParams[e * 8]! * spots[x.seat]!.by, x.a);
+      });
+      for (const [p] of line) for (let k = 0; k < 3; k++) [lo[k], hi[k]] = [Math.min(lo[k]!, p[k]!), Math.max(hi[k]!, p[k]!)];
+      // 닫히지 않았거나 축을 한 바퀴 두른 고리는 멀리 있어도 안팎을 가른다
+      return shut && Math.abs(turned) < Math.PI ? { line, lo, hi } : { line, lo: [-Infinity, -Infinity, -Infinity], hi: [Infinity, Infinity, Infinity] };
     });
+    const out = { list, tree: new Crates(list) };
+    rims.set(x, out);
+    return out;
+  };
+  /** 면 x에 닿을 수 있는 고리들만: 떨어진 고리는 안팎을 바꾸지 않는다(구멍 수백 개의 판에 놓인 작은 블록) */
+  const near = (y: Face, x: Face): [V3, V3][] => {
+    const { list, tree: own } = rim(y);
+    return own.near(x.lo, x.hi, gap).flatMap((i) => list[i]!.line);
   };
 
   // ── 닿은 데 ──
@@ -338,7 +403,7 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
     const deep = round ? [] : [...(pierced.get(no) ?? [])];
     if (!others.length && !deep.length) return;
     // 편 좌표
-    const own = rim(x);
+    const own = rim(x).list.flatMap((l) => l.line);
     const long = own.reduce<[V3, V3] | null>((m, e) => (m && len(sub(m[1], m[0])) >= len(sub(e[1], e[0])) ? m : e), null);
     if (!long) return;
     const X = round ? unit(cross(x.a, Math.abs(x.a[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0])) : unit(across(sub(long[0], long[1]), x.a));
@@ -370,16 +435,18 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
       }
     };
     add(own, 0);
-    const layers: { other: number; kind: CoverKind; key: string }[] = [];
+    const layers: { other: number; kind: CoverKind }[] = [];
+    const layerNo = new Map<string, number>();
     const layerOf = (other: number, kind: CoverKind): number => {
       const key = `${other} ${kind}`;
-      const had = layers.findIndex((l) => l.key === key);
-      return had >= 0 ? had + 1 : layers.push({ other, kind, key });
+      let k = layerNo.get(key);
+      if (!k) layerNo.set(key, (k = layers.push({ other, kind })));
+      return k;
     };
-    for (const { y, kind } of others) add(rim(y), layerOf(y.seat, kind));
+    for (const { y, kind } of others) add(near(y, x), layerOf(y.seat, kind));
     // 파고든 데: 면에서 틈만큼 안과 밖이 모두 상대의 속이다. 밖만이면 닿은 것이고, 안만이면 나란히 끝난 것이다
     const cuts = deep.flatMap((seat) => {
-      const [low, high] = [-1.01, 1.01].map((k) => section(seat, x, k * gap)) as [[V3, V3][], [V3, V3][]];
+      const [low, high] = [-1.01, 1.01].map((k) => section(seat, x, k * gap, X, Y)) as [[V3, V3][], [V3, V3][]];
       return low.length && high.length ? [{ layer: layerOf(seat, 'sunk'), low, high }] : [];
     });
     const both = new Map(cuts.map(({ layer }, i) => [layer, layers.length + 1 + i]));
@@ -421,15 +488,31 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
     opened.set(no, { c, covers, flat, solid, out, shut: new Uint8Array(c.pieces.length), hair });
   });
 
-  /** 자리 seat의 바디를 면 x의 평면에서 바깥으로 lift만큼 옮긴 데서 자른 테두리. 그 평면에 수직인 원기둥에서 온 토막은 원으로 되돌린다 */
-  function section(seat: number, x: Face, lift: number): [V3, V3][] {
+  /** 상자가 방향 d에서 차지하는 처음과 끝 */
+  function reach(b: { lo: V3; hi: V3 }, d: V3): P2 {
+    let [from, to] = [0, 0];
+    for (let c = 0; c < 3; c++) {
+      from += (d[c]! > 0 ? b.lo[c]! : b.hi[c]!) * d[c]!;
+      to += (d[c]! > 0 ? b.hi[c]! : b.lo[c]!) * d[c]!;
+    }
+    return [from, to];
+  }
+  /**
+   * 자리 seat의 바디를 면 x의 평면에서 바깥으로 lift만큼 옮긴 데서 자른 테두리. 그 평면에 수직인 원기둥에서 온 토막은 원으로 되돌린다.
+   * 가로(X)로 비켜 있거나 세로(Y)로 위에 있는 면은 안팎을 바꾸지 않으므로 자르지 않는다
+   */
+  function section(seat: number, x: Face, lift: number, X: V3, Y: V3): [V3, V3][] {
+    const [across0, above] = [reach(x, X), reach(x, Y)[1]];
     const own = local[seats[seat]!.shape]!;
     const { indices: I, triStart } = own.s;
     const level = dot(x.o, x.a) + lift;
     const out: [V3, V3][] = [];
     for (let i = firstOf[seat]!; i < (firstOf[seat + 1] ?? faces.length); i++) {
       const y = faces[i]!;
-      if ([0, 1, 2].reduce((n, c) => n + (x.a[c]! > 0 ? y.hi[c]! : y.lo[c]!) * x.a[c]!, 0) < level || [0, 1, 2].reduce((n, c) => n + (x.a[c]! > 0 ? y.lo[c]! : y.hi[c]!) * x.a[c]!, 0) > level) continue;
+      const [low, high] = reach(y, x.a);
+      if (high < level || low > level) continue;
+      const wide = reach(y, X);
+      if (wide[1] < across0[0] - gap || wide[0] > across0[1] + gap || reach(y, Y)[0] > above + gap) continue;
       const pillar = y.kind === 'cylinder' && len(cross(y.a, x.a)) < LEAN ? along(y.o, y.a, (level - dot(y.o, x.a)) / dot(y.a, x.a)) : null;
       for (const f of y.fs) for (let t = triStart[f]! * 3; t < triStart[f + 1]! * 3; t += 3) {
         const q = [0, 1, 2].map((k) => vertex(seat, own.id[I ? I[t + k]! : t + k]!)) as [V3, V3, V3];
@@ -510,7 +593,7 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
           const [u, v] = middle(c);
           const n = o.out(u, v);
           // 오목한 벽의 삼각형은 식의 원보다 이만큼 축 쪽에 있다: 그 앞에서 시작한다
-          const sag = x.kind === 'plane' || x.bulge ? 0 : Math.abs(x.r + x.slope * v) * (1 - Math.cos((c.u[1] - c.u[0]) / 2));
+          const sag = x.kind === 'plane' || x.bulge ? 0 : Math.abs(x.r + x.slope * v) * (1 - Math.cos(Math.min(FACET, c.u[1] - c.u[0]) / 2));
           return { p: along(o.solid(u, v), n, sag), n };
         }), open: false, links: [] }) - 1;
       }
@@ -604,15 +687,16 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
     if (typeof own === 'number') return own;
     const o = opened.get(no)!;
     const [u, v] = o.flat(q);
-    // 사다리꼴은 u의 차례로 놓여 있다: 그 줄부터만 본다
-    const { cells } = o.c;
-    let [lo0, hi0] = [0, cells.length];
+    // 사다리꼴은 띠마다 u의 차례로 놓여 있다: 그 띠의 그 줄부터만 본다
+    const { cells, rows } = o.c;
+    const row = rows.find((r) => v <= r.top) ?? rows[rows.length - 1]!;
+    let [lo0, hi0] = [row.from, row.to];
     while (lo0 < hi0) {
       const mid = (lo0 + hi0) >> 1;
       if (cells[mid]!.u[1] < u) lo0 = mid + 1;
       else hi0 = mid;
     }
-    for (let i = lo0; i < cells.length && cells[i]!.u[0] <= u; i++) {
+    for (let i = lo0; i < row.to && cells[i]!.u[0] <= u; i++) {
       const c = cells[i]!;
       if (c.state) continue;
       const k = (u - c.u[0]) / (c.u[1] - c.u[0] || 1);
@@ -721,16 +805,18 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
         if (o) {
           const by = x.area / o.c.area.reduce((n, v) => n + v, 0);
           const list = nodeOf[no] as Int32Array;
+          const sunk = new Map<number, number>();
           o.c.pieces.forEach((p, i) => {
             const x0 = p.state || list[i]! < 0 ? null : nodes[list[i]!]!;
             if (x0?.deep === undefined) return void (o.shut[i] = x0 && !x0.open ? 1 : 0);
             // 남은 조각이 통째로 다른 부품의 속이다
             p.state = -1;
-            for (const c of o.c.cells) if (c.piece === i) c.state = o.covers.length + 1;
+            sunk.set(i, o.covers.length + 1);
             o.covers.push({ other: x0.deep, kind: 'sunk', area: p.area * by, edge: 0, at: x.lo.map((v, k) => (v + x.hi[k]!) / 2) as V3, out: x.a });
           });
           const shut = o.c.pieces.reduce((n, p, i) => n + (o.shut[i] ? p.area * by : 0), 0);
-          const cells = joined(o.c.cells);
+          const { cells } = o.c;
+          if (sunk.size) for (const c of cells) c.state = sunk.get(c.piece) ?? c.state;
           const at = new Float32Array(cells.length * 18);
           const state = new Uint16Array(cells.length * 2);
           cells.forEach((c, i) => {
@@ -740,6 +826,9 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
             // 거의 곧추선 변을 그대로 늘이면 멀리 뻗는다: 세로로도 그만큼까지만
             const wider = (v: P2): P2 => { const d = Math.max(-most, Math.min(most, ((v[1] - v[0]) * lap) / (c.u[1] - c.u[0]))); return [v[0] - d, v[1] + d]; };
             const [lo2, hi2] = [wider(c.lo), wider(c.hi)];
+            // 띠의 경계에서는 위아래로도 겹친다
+            if (c.rails[0] < 0) for (const k of [0, 1] as const) lo2[k] -= most;
+            if (c.rails[1] < 0) for (const k of [0, 1] as const) hi2[k] += most;
             const q = [[c.u[0] - lap, lo2[0]], [c.u[1] + lap, lo2[1]], [c.u[1] + lap, hi2[1]], [c.u[0] - lap, hi2[0]]].map(([u, v]) => o.solid(u!, v!));
             const [p0, , p2] = q as [V3, V3, V3, V3];
             const mid = middle(c);
@@ -766,23 +855,6 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
   return { bodies, rooms: rooms() };
 }
 
-/** 같은 두 테두리 사이에서 이어지는 사다리꼴들을 하나로: 다른 데의 테두리 때문에 잘게 나뉜 것을 그대로 그리면 가는 삼각형들이 얼룩진다 */
-function joined(cells: readonly Cell[]): Cell[] {
-  const last = new Map<string, Cell>();
-  const out: Cell[] = [];
-  for (const c of cells) {
-    const key = `${c.rails[0]} ${c.rails[1]} ${c.piece}`;
-    const had = last.get(key);
-    if (had && had.u[1] === c.u[0]) {
-      [had.u[1], had.lo[1], had.hi[1]] = [c.u[1], c.lo[1], c.hi[1]];
-      continue;
-    }
-    const mine: Cell = { ...c, u: [...c.u], lo: [...c.lo], hi: [...c.hi] };
-    last.set(key, mine);
-    out.push(mine);
-  }
-  return out;
-}
 /** 사다리꼴의 가운데 */
 const middle = (c: Cell): P2 => [(c.u[0] + c.u[1]) / 2, (c.lo[0] + c.lo[1] + c.hi[0] + c.hi[1]) / 4];
 /** 원 위의 두 점 사이를 잘게 나눈다. 새 점들은 넓이가 부채꼴과 같아지게 살짝 밖에 둔다 */

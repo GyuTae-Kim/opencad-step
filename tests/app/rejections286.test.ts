@@ -222,6 +222,13 @@ const SITES: Record<string, Site[]> = {
   // 610차: 들어 올릴 때 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
   // 614차: 상자에 담기 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
   // 615차: 칠할 넓이 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음)
+  // 616차: 이 부품을 빼려면 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
+  'src/app/pulltool.ts': [["void import('./pullview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/pullview.ts': [
+    ["void import('./pullpaper').catch(host.fail?.(", 1, 'P17'],
+    ['void host.measured(d, why).then(', 1, 'P17'],
+    ['void v.flyTo(', 1, 'P17'],
+  ],
   'src/app/coattool.ts': [["void import('./coatview').catch(host.fail?.(", 1, 'P17']],
   'src/app/coatview.ts': [
     ["void import('./coatpaper').catch(host.fail?.(", 1, 'P17'],

@@ -29,6 +29,8 @@ export interface Want {
   bends: number;
   /** 지름과 깊이마다 하나 */
   holes: string[];
+  /** 바디가 여럿인 부품이면 바디마다의 답: 하나를 잴 수 없어도 나머지는 앉힌다(616차 — 자 r606/nestdoc) */
+  each?: Want[];
 }
 export interface Part {
   what: string;
@@ -273,6 +275,7 @@ export function grouped(what: string, list: readonly Part[], apart: number): Par
       cut: cuts.includes('no') ? 'no' : cuts.some((c) => c) ? cuts.reduce<[number, number, number]>((n, c) => (c && c !== 'no' ? [n[0] + c[0], n[1] + c[1], n[2] + c[2]] : n), [0, 0, 0]) : null,
       bends: add((w) => w.bends),
       holes: list.flatMap((p) => p.want.holes),
+      each: list.map((p) => p.want),
     },
   };
 }

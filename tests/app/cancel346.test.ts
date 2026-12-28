@@ -63,7 +63,8 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
 // 567차: 달라진 면을 모두 셈하면 워커를 놓는 줄과, 늦은 답 · 저장 앞에서 멈춤을 보는 줄 둘(L21) 더해 34줄. 570차: 바뀐 줄을 다 셈해도 워커를 남기고(종이의 그림을 물으려고 −1), 종이를 만들다 멈췄는지 보는 줄 둘(L22)을 더해 35줄
 // 582차: 조립한 방향으로 떼는 셈의 워커를 끝내는 줄 하나(L23) 더해 36줄
 // 587차: 조립 차례를 고치는 동안 두는 워커를 끝내는 줄 하나(L24) 더해 37줄
-const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 7, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/askwork.ts': 1, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1, 'src/app/bendwas.ts': 4, 'src/app/weldwas.ts': 1, 'src/app/millwas.ts': 1 };
+// 616차: 빼는 차례를 셈하려고 두는 워커를 끝내는 줄 하나 더해 — 묻는 동안의 멈추기는 askwork.ts, 묶음을 닫거나 다른 문서를 열면 pullview.ts drop()
+const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 7, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/askwork.ts': 1, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1, 'src/app/bendwas.ts': 4, 'src/app/weldwas.ts': 1, 'src/app/millwas.ts': 1, 'src/app/pullview.ts': 1 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';

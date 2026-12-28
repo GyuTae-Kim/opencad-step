@@ -31,6 +31,9 @@ type File = Omit<FileNote, 'text'> & { text: string | Blob };
 type Say = (ko: string) => string;
 const nameOf = (x: { name: string }): string => flat(x.name) || '—';
 const kindOf = (x: { through: boolean; why: string }): string => (x.why === 'thread' || x.why === 'fit' ? (x.through ? '관통' : '막힘') : '');
+/** 비고: 장공이면 폭과 온 길이(지름 칸은 비운다) */
+const remarks = (x: Pick<MaskRow, 'told' | 'why' | 'long' | 'd' | 'rough'>, f: Fmt, mm: number, tr: Say): string =>
+  [...(x.told && x.why === 'thread' ? [tr('직접 정함')] : []), ...(x.long === undefined ? [] : [`${tr(`폭 ${longText(f, mm, x.d!)}`)} · ${tr(`길이 ${longText(f, mm, x.long)}`)}`]), ...(x.rough ? [tr('근삿값')] : [])].join(' ');
 const notesOf = (s: CoatSource, saved: string): string[] => [saved, ...(partial(s.d) ? [PARTIAL] : [])];
 /** 넣은 값들의 글 */
 const asked = (s: CoatSource, f: Fmt, tr: Say): string => {
@@ -48,7 +51,7 @@ export function coatCsv(s: CoatSource, f: Fmt): File {
   const n = (v: number | null, pow = 1): number | string => (v === null ? '' : Number((v * (f.factor / mm) ** pow).toPrecision(8)) + 0);
   const rows: (string | number)[][] = [
     ['No.', tr('까닭'), tr('번호'), tr('부품'), tr('맞닿는 부품'), `${tr('지름')}${unit()}`, `${tr('깊이')}${unit()}`, tr('관통이나 막힘'), `${tr('넓이')}${unit('²')}`, `${tr('둘레')}${unit()}`, ...'XYZ'.split('').map((c) => `${c}${unit()}`), tr('가리기'), tr('비고')],
-    ...s.masks.flatMap((x) => x.list.map((m): (string | number)[] => [x.no, tr(WHY[x.why]), x.part ?? '', nameOf(x), m.other === null ? '' : nameOf(s.side(m.other)), n(m.d), n(m.deep), tr(kindOf(x)), n(m.area, 2), n(m.edge), ...m.at.map((v) => n(v)), tr(x.on ? '예' : '아니요'), [...(m.told && x.why === 'thread' ? [tr('직접 정함')] : []), ...(m.rough ? [tr('근삿값')] : [])].join(' ')])),
+    ...s.masks.flatMap((x) => x.list.map((m): (string | number)[] => [x.no, tr(WHY[x.why]), x.part ?? '', nameOf(x), m.other === null ? '' : nameOf(s.side(m.other)), n(m.long === undefined ? m.d : null), n(m.deep), tr(kindOf(x)), n(m.area, 2), n(m.edge), ...m.at.map((v) => n(v)), tr(x.on ? '예' : '아니요'), remarks(m, f, mm, tr)])),
     ...s.plain.flatMap((x) => x.list.map((p): (string | number)[] => ['', tr('나사인지 모르는 구멍'), x.part ?? '', nameOf(x), '', n(p.d), n(p.deep), tr(p.through ? '관통' : '막힘'), '', '', ...p.at.map((v) => n(v)), tr('아니요'), x.tap ? tr(`${x.tap}의 밑구멍 지름과 맞음`) : ''])),
   ];
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-coating.csv', notes: notesOf(s, `가릴 데를 CSV로 저장했습니다: 자리마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`) };
@@ -71,9 +74,9 @@ export async function coatXlsx(s: CoatSource, f: Fmt): Promise<File> {
       ...s.rows.map((r): Cell[] => [r.no === null ? '' : count(r.no), nameOf(r), count(r.count), ...(r.none ? ['', '', '', ''] : [n(r.paint, 2), n(r.mask, 2), n(r.block, 2), n(r.paint + r.mask + r.block, 2)]), tr(r.none ? '아니요' : '예')]),
       [{ text: tr('합계'), bold: true }, '', '', n(sum.paint, 2), n(sum.mask, 2), n(sum.block, 2), n(sum.area, 2), ''],
     ] },
-    { name: tr('가릴 데'), head: 1, wide: [8, 20, 10, 36, 12, 12, 12, 14, 12, 8, 8], rows: [
-      head(['No.', tr('까닭'), tr('번호'), tr('부품'), `${tr('지름')}${unit()}`, `${tr('깊이')}${unit()}`, tr('관통이나 막힘'), `${tr('넓이')}${unit('²')}`, `${tr('둘레')}${unit()}`, tr('개수'), tr('가리기')]),
-      ...s.masks.map((x): Cell[] => [count(x.no), tr(WHY[x.why]), x.part === null ? '' : count(x.part), nameOf(x), n(x.d), n(x.deep), tr(kindOf(x)), n(x.area, 2), n(x.edge), count(x.list.length), tr(x.on ? '예' : '아니요')]),
+    { name: tr('가릴 데'), head: 1, wide: [8, 20, 10, 36, 12, 12, 12, 14, 12, 8, 8, 24], rows: [
+      head(['No.', tr('까닭'), tr('번호'), tr('부품'), `${tr('지름')}${unit()}`, `${tr('깊이')}${unit()}`, tr('관통이나 막힘'), `${tr('넓이')}${unit('²')}`, `${tr('둘레')}${unit()}`, tr('개수'), tr('가리기'), tr('비고')]),
+      ...s.masks.map((x): Cell[] => [count(x.no), tr(WHY[x.why]), x.part === null ? '' : count(x.part), nameOf(x), x.long === undefined ? n(x.d) : '', n(x.deep), tr(kindOf(x)), n(x.area, 2), n(x.edge), count(x.list.length), tr(x.on ? '예' : '아니요'), remarks(x, f, mm, tr)]),
     ] },
     { name: tr('마개'), head: 1, wide: [12, 12, 14, 8], rows: [head([`${tr('지름')}${unit()}`, `${tr('깊이')}${unit()}`, tr('관통이나 막힘'), tr('개수')]), ...plugs.map((x): Cell[] => [n(x.d), n(x.deep), tr(x.through ? '관통' : '막힘'), count(x.count)])] },
     ...(s.plain.length ? [{ name: tr('나사인지 모르는 구멍'), head: 1, wide: [8, 36, 12, 12, 14, 8, 30], rows: [head([tr('번호'), tr('부품'), `${tr('지름')}${unit()}`, `${tr('깊이')}${unit()}`, tr('관통이나 막힘'), tr('개수'), tr('비고')]), ...s.plain.map((x): Cell[] => [x.part === null ? '' : count(x.part), nameOf(x), n(x.d), n(x.deep), tr(x.through ? '관통' : '막힘'), count(x.list.length), x.tap ? tr(`${x.tap}의 밑구멍 지름과 맞음`) : ''])] }] : []),
@@ -284,7 +287,7 @@ export function coatPdf(s: CoatSource, f: Fmt, viewer: Viewer3d | null, photo: (
     }
   }
   if (drawn.length && missing.size) para(tr(`그림에 번호가 보이지 않는 가릴 데: ${[...missing].join(', ')}`));
-  const size = (x: MaskRow): string => (x.why === 'thread' || x.why === 'fit' ? `${dia(x.d!)} · ${tr(`깊이 ${long(x.deep!)}`)} · ${tr(kindOf(x))}` : [...(x.d === null ? [] : [dia(x.d), tr(`감쌀 길이 ${long(x.deep!)}`)]), ...(x.edge ? [tr(`둘레 ${long(x.edge)}`)] : [])].join(' · '));
+  const size = (x: MaskRow): string => (x.why === 'thread' || x.why === 'fit' ? `${dia(x.d!)} · ${tr(`깊이 ${long(x.deep!)}`)} · ${tr(kindOf(x))}` : [...(x.d === null ? [] : x.long === undefined ? [dia(x.d), tr(`감쌀 길이 ${long(x.deep!)}`)] : [tr(`폭 ${long(x.d)}`), tr(`길이 ${long(x.long)}`), tr(`깊이 ${long(x.deep!)}`)]), ...(x.edge ? [tr(`둘레 ${long(x.edge)}`)] : [])].join(' · '));
   const on = s.masks.filter((x) => x.on);
   if (on.length) table(tr('가릴 데'), [['No.', 9, true], [tr('까닭'), 26], [tr('부품'), 0], [tr('치수'), 50], [tr('넓이'), 30, true], [tr('개수'), 12, true]], on.map((x) => [String(x.no), tr(WHY[x.why]), `${x.part ?? '—'}. ${nameOf(x)}`, size(x), `${x.rough ? '≈ ' : ''}${wide(x.area)}`, fmtCount(x.list.length)]));
   const plugs = plugRows(s.masks);

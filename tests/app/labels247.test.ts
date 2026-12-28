@@ -896,6 +896,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 616차: 빼는 차례를 찾아야 나와 이 틀에는 그리지 않는다(pullview616이 그린다)
+  {
+    id: 'F96',
+    at: 'pullview.ts flip',
+    file: 'src/app/pullview.ts',
+    line: "const flip = h('input', { type: 'checkbox' }) as HTMLInputElement;",
+    kind: '확인 칸 input[checkbox](조립 차례로 보기)',
+    seen: '감싼 label.check 안의 글',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/pullview.ts input[checkbox]',
+    sel: '.lift .move-bar + label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/pullview.ts', "h('label', { class: 'check' }, flip, span('조립 차례로 보기')),"]],
+  },
   // 615차: 칠할 넓이를 열어야 나와 이 틀에는 그리지 않는다(coatview615가 그린다)
   {
     id: 'F95',
