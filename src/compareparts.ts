@@ -516,6 +516,44 @@ function unitOf(name: string, pid: string, path: string[], bodies: Body[], frame
   return { name, pid, def: 0, path, ids: bodies.map((b) => b.mesh.id), bodies, shape, pose, frame, bare: isIdentity(frame, 1e-9), box, ...(why ? { why } : {}), cls: -1, W: pose, C: center(box), at: -1 };
 }
 
+/** 한 파일에 든 부품 종류 하나(617차 — 전에 만든 부품 찾기). 바디가 여럿인 부품은 바디마다도 하나씩(body) */
+export interface PartKind {
+  name: string;
+  pid: string;
+  /** 놓인 자리마다의 그물 · 선 id와 놓은 행렬(모양 좌표 → 세계 mm) */
+  places: { ids: string[]; pose: M4 }[];
+  body?: true;
+  /** 처음 놓인 것. 닫힌 입체가 아니어서 모양을 셈할 수 없으면 null이고 why가 까닭 */
+  part: PartAt | null;
+  why?: Why;
+  half: Half;
+}
+export function partKinds(at: Side, onStep: () => void = () => {}): PartKind[] {
+  const { scene, jobs } = at;
+  const meta = scene.meta as unknown as StepMeta;
+  const mm = unitMm(scene.units);
+  const shapes: Shape[] = [];
+  const units = readUnits(at, shapes, onStep, { names: new Map(), hidden: new Set(), nodes: [] });
+  const out = new Map<string, PartKind>();
+  const put = (u: Unit, body: boolean): void => {
+    const key = `${u.shape < 0 ? `${u.def}/${u.bodies.map((b) => b.table).join()}` : u.shape}|${u.name}|${body}`;
+    const had = out.get(key);
+    if (had) {
+      had.places.push({ ids: u.ids, pose: u.pose });
+      return;
+    }
+    const known = u.bodies.filter((b) => b.shape >= 0);
+    const part = u.shape < 0 ? null : { shape: shapes[u.shape]!, solids: known.map((b): Solid => ({ mesh: b.mesh, faces: meta.faceTables![b.table]!, edges: meta.edgeTables?.[b.table], k: jobs.get(b.table)?.k ?? 1 })), mm, ids: known.map((b) => b.mesh.id), pose: u.pose, rep: identity() };
+    out.set(key, { name: u.name, pid: u.pid, places: [{ ids: u.ids, pose: u.pose }], ...(body ? { body: true as const } : {}), part, ...(u.why ? { why: u.why } : {}), half: { def: u.def, name: u.name, pid: u.pid, props: u.props, bodies: u.bodies } });
+  };
+  for (const u of units) {
+    put(u, false);
+    if (u.bodies.length < 2) continue;
+    for (const x of split(u, shapes)) put(Object.assign(x, { def: u.def, pid: u.pid, ...(u.props ? { props: u.props } : {}) }), true);
+  }
+  return [...out.values()];
+}
+
 /** 부품을 바디마다 나눈다 */
 const split = (u: Unit, shapes: Shape[]): Unit[] =>
   u.bodies.map((b, i) => unitOf(b.mesh.name?.startsWith(`${u.name} / `) ? b.mesh.name : u.name, '', [...u.path, `#${i}`], [b], identity(), b.box, shapes, new Map()));

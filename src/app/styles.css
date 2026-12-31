@@ -2118,6 +2118,12 @@ table.bend-table td:first-child {
 .mold-key.hook {
   --mold: rgb(209 31 41);
 }
+.mold-key.now {
+  --mold: rgb(143 56 209);
+}
+.mold-key.was {
+  --mold: rgb(235 102 5);
+}
 
 /* 깎기 표(604차): 방향의 색 견본(millview.ts WAYS와 같은 값) */
 .mill-more {

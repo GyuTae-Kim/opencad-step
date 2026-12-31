@@ -4,8 +4,8 @@ import { ballFlat, between, flatten, nearing, span, windows, work } from '../src
 import { sweep } from '../src/app/movesweep';
 import type { V3 } from '../src/math';
 import { shift, write } from './comparecheck';
-import { box, hexa } from './holeText';
-import { revolve } from './solids';
+import { box, drilled, hexa } from './holeText';
+import { pts, revolve } from './solids';
 import { readText, shapeOf, type Solid } from './wallcheck';
 
 const flat = flatten([[0, 0, 0], [4, 0, 0], [0, 4, 0]]);
@@ -48,4 +48,16 @@ it('600차: 둥글린 기둥과 고리 사이의 걸림과 틈이 손셈과 같�
   expect([r.up!.hits.map((h) => [h.b, Number(h.s.toFixed(3))]), r.up!.near!.b, Number(r.up!.near!.d.toFixed(3)), Number(r.up!.near!.s.toFixed(1))]).toEqual([[[1, 17]], 2, 2, 9]);
   const share = (work.looks - before) / (many[0]! * many[2]!);
   expect([share > 0, share < 0.02]).toEqual([true, true]);
+});
+
+it('617차: 구멍에 든 핀이 어긋난 축으로 돌 때의 가장 가까운 틈은 두 원의 식과 같고, 벽의 둘레와 길이를 모두 나눠 보지 않는다', () => {
+  // 반지름 3인 핀이 반지름 3.2인 구멍에 0.06 어긋나 있고, 핀의 가운데를 두고 잎이 돈다: 반 바퀴에 0.2 − 0.06로 처음과 같다. 축을 0.05 옆으로 두면 0.2 − 0.16까지
+  const leaf: Solid = (w) => drilled(w, [40, 20, 12], [[10, 10, pts([3.2, 12], [3.2, 0])]]);
+  const pin: Solid = (w) => revolve(w, pts([0, -5], [3, -5], [3, 20], [0, 20]));
+  const d = readText(write({ name: '조립', kids: [{ name: '잎', solid: leaf, at: shift(-10, -10, 0) }, { name: '핀', solid: pin, at: shift(0.06, 0, 0) }] }));
+  const shapes = d.scene.meshes.map((m, k) => ({ ...shapeOf(d, k), closed: !!m.closed }));
+  const turn = (x: number): ReturnType<typeof sweep> => sweep({ shapes, moving: 1, mm: 1, motion: { kind: 'turn', o: [x, 0, 0], a: [0, 0, 1] }, from: 0, to: 2 * Math.PI });
+  const before = work.looks;
+  const [same, near] = [turn(0.06).up!, turn(0.11).up!.near!];
+  expect([same.hits.length, same.near, Number(near.d.toFixed(3)), Number(((near.s * 180) / Math.PI).toFixed(0)), work.looks - before < 300_000]).toEqual([0, null, 0.04, 180, true]);
 });

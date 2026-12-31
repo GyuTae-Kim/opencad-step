@@ -113,6 +113,11 @@ const WAITS: Record<string, number> = {
   // 616차: 빼는 차례의 묶음과 저장, 부피 기다리기(그 문서의 같은 묶음일 때만 — C30)
   'src/app/pulltool.ts': 1,
   'src/app/pullview.ts': 2,
+  // 617차: 전에 만든 부품 찾기 — 묶음과 저장, 워커의 답(물은 번호의 것만), 요약의 수, 지금 문서 다시 읽기(그새 다시 찾았으면 버림 — C31). 파일을 하나씩 읽는 일은 워커 안에서 차례대로
+  'src/app/madejob.ts': 2,
+  'src/app/madekeep.ts': 2,
+  'src/app/madetool.ts': 1,
+  'src/app/madeview.ts': 11,
   // 612차: 고이는 데의 묶음과 저장(그 문서의 같은 묶음일 때만 — C27)
   'src/app/draintool.ts': 1,
   'src/app/drainview.ts': 1,
@@ -243,6 +248,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C28', ['살아 있음'], [['src/app/packtool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/packview.ts', /same && d\.pack === this && this\.weigh\(\)/], ['src/app/packview.ts', /if \(!m \|\| d\.pack !== this\) return;/]]],
   ['C29', ['살아 있음'], [['src/app/coattool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/coatview.ts', /same && d\.coat === this && go\(\)/], ['src/app/coatview.ts', /if \(!m \|\| d\.coat !== this\) return;/]]],
   ['C30', ['살아 있음'], [['src/app/pulltool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/pullview.ts', /same && d\.pull === this && go\(\)/], ['src/app/pullview.ts', /if \(!m \|\| d\.pull !== this\) return;/]]],
+  ['C31', ['살아 있음'], [['src/app/madetool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/madeview.ts', /if \(this\.worker === w\) this\.hear\(m\);/], ['src/app/madeview.ts', /if \(this\.turn !== turn \|\| this\.phase !== 'busy'\) return;/], ['src/app/madeview.ts', /if \(this\.asked !== id\) return;/], ['src/app/madeview.ts', /if \(!m \|\| d\.made !== this\) return;/]]],
   ['C27', ['살아 있음'], [['src/app/draintool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/drainview.ts', /if \(!m \|\| d\.drain !== this\) return;/]]],
   ['C25', ['살아 있음'], [['src/app/lifttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/liftview.ts', /same && d\.lift === this && this\.weigh\(\)/], ['src/app/liftview.ts', /if \(!m \|\| d\.lift !== this\) return;/]]],
   ['C22', ['살아 있음'], [['src/app/inspecttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/]]],

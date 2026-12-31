@@ -223,6 +223,17 @@ const SITES: Record<string, Site[]> = {
   // 614차: 상자에 담기 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
   // 615차: 칠할 넓이 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음)
   // 616차: 이 부품을 빼려면 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 부피 기다리기(measured는 던지지 않음), 시점 옮기기
+  // 617차: 전에 만든 부품 찾기 — 묶음과 저장의 조각(받지 못하면 알림과 다시 시도), 요약의 수 · 지우기 · 남기기(madekeep.ts는 던지지 않음), 찾기와 겹쳐 보기(제 안에서 잡음), 시점 옮기기
+  'src/app/madetool.ts': [["void import('./madeview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/madeview.ts': [
+    ["void import('./madepaper').catch(host.fail?.(", 1, 'P17'],
+    ['void countSums().then(', 1, 'P17'],
+    ['void clearSums().then(', 1, 'P17'],
+    ['void saveSum(sumKey(f.file), m.sum).then(countSums).then(', 1, 'P17'],
+    ['void this.find()', 1, 'P17'],
+    ['void this.show(r)', 1, 'P17'],
+    ['void v.flyTo(', 1, 'P17'],
+  ],
   'src/app/pulltool.ts': [["void import('./pullview').catch(host.fail?.(", 1, 'P17']],
   'src/app/pullview.ts': [
     ["void import('./pullpaper').catch(host.fail?.(", 1, 'P17'],

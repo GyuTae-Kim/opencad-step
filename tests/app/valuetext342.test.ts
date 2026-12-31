@@ -70,6 +70,7 @@ const WIDGETS: [id: string, file: string, what: string, kind: string, text: stri
   ['V11', 'src/app/flatview.ts', '판금 전개도의 K 값 · 펼친 길이 · 공제값', 'number step any', '감싼 라벨이나 aria-label이 이름, 단위는 열 머리(588차)'],
   ['V10', 'src/app/cutlist.ts', '이은 단면의 꺾는 자리', 'number step any', '감싼 라벨이 이름과 단위를 품음'],
   ['V9', 'src/app/compareview.ts', '차이 보고서를 만드는 진행', 'progress 0~줄 수(브라우저가 백분율로 읽음)', '이름 「차이 보고서를 만드는 중」 — 따로 둔 값 글 없음'],
+  ['V9a', 'src/app/madeview.ts', '전에 만든 부품을 찾는 진행', 'progress 0~1(브라우저가 백분율로 읽음)', '이름 「전에 만든 부품 찾기」 — 따로 둔 값 글 없음(617차)'],
 ];
 
 describe('342차 값 위젯 표(소스 글)', () => {

@@ -103,7 +103,7 @@ const SORT_LINES: Record<string, number> = {
   // 591차: 끼움 찾기 — 같은 축을 가리는 열쇠, 벽 조각의 높이, 마주 보는 반원 벽, 호의 각, 한 축이 지나는 구멍의 차례(모두 내부 — 수). 끼움 표의 줄은 부품표의 번호 · 지름 · 어긋남의 차례(수)
   'src/app/fits.ts': 5,
   // 593차: 체결 부품 — 축의 후보 · 머리의 면 · 볼트가 지나는 차례(모두 재는 셈), 호칭 후보의 차례
-  'src/app/fasten.ts': 6,
+  'src/app/fasten.ts': 7,
   'src/app/fastname.ts': 1,
   // 살 목록은 종류 · 머리 · 호칭 · 길이, 볼트의 줄은 부품 번호 · 조이는 두께, 번호의 나열(수로만 견준다)
   'src/app/fasttable.ts': 4,
@@ -166,7 +166,10 @@ const SORT_LINES: Record<string, number> = {
   'src/app/coatask.ts': 3,
   // 616차: 빼는 차례 — 부품 이름은 번호의 차례(수). 나머지는 방향 · 볼트를 고르는 셈의 차례(보이지 않음)
   'src/app/pullask.ts': 1,
-  'src/app/pullout.ts': 8,
+  'src/app/pullout.ts': 9,
+  // 617차: 전에 만든 부품 — 요약의 반지름과 넓이, 가장 가까운 반지름 찾기(보이지 않음). 고른 파일은 이름의 차례(nameOrder), 찾은 것은 부품표의 차례와 가까운 차례(수)
+  'src/app/made.ts': 3,
+  'src/app/madeview.ts': 2,
   'src/app/packpic.ts': 1,
   // 612차: 고이는 데 — 자른 높이 · 만나는 자리 · 짝 · 위아래 그림의 토막(보이지 않음), 닿는 부품의 번호. 보이는 고임은 많은 것부터(부피의 수), 본 자세는 적은 것부터(부피의 수 — 화면과 종이)
   // 613차: 셈을 drainflood.ts로 나눔(보이지 않음). 보이는 고임의 차례는 그대로 drain.ts에
@@ -191,7 +194,7 @@ const SORT_LINES: Record<string, number> = {
   'src/app/inspectfind.ts': 1,
   'src/app/moldpaper.ts': 3,
   // 597차: 걸리는 부품의 줄은 먼저 걸리는 것부터(수). 안에서는 나무를 나누는 차례, 먼저 닿을 수 있는 삼각형과 짝부터
-  'src/app/movesweep.ts': 4,
+  'src/app/movesweep.ts': 5,
   'src/app/wall.ts': 5,
   'src/app/wallbody.ts': 1,
   // 590차: 전개도의 번호가 막힌 구간들과, 번호를 놓을 차례(긴 굽힘선 토막부터 — 내부)

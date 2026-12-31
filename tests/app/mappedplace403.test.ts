@@ -134,6 +134,7 @@ const ALLOW: [file: string, line: string, why: string][] = [
   ['src/quadric.ts', 'const from = g.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 559차)'],
   ['src/app/comparejob.ts', 'const o = l.origin ?? [0, 0, 0];', '선 그리기 원점(셈 값 — 570차 종이에 그릴 형상)'],
   ['src/app/comparejob.ts', 'const o = m.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 566차 겹쳐 그릴 앞 판의 형상)'],
+  ['src/app/made.ts', 'const one = bodyShape(b.job, x.faces, x.mesh.origin ?? [0, 0, 0], b.s * s, (b.s * s) / x.k);', '그물 그리기 원점(셈 값 — 617차 늘린 크기에서 면을 다시 묶을 때)'],
   ['src/compareparts.ts', 'base.set(table, (b = src ? bodyShape(src.job, meta.faceTables![table]!, origins.get(table) ?? [0, 0, 0], src.k * mm, mm) : meshShape(m, meta.faceTables![table]!.triStart, mm)));', '그물 그리기 원점(셈 값 — 566차 같은 면 표의 그물들이 함께 쓰는 원점)'],
   ['src/compareparts.ts', '[xf[12], xf[13], xf[14]] = scale((m.origin as V3 | undefined) ?? [0, 0, 0], mm);', '그물 그리기 원점(셈 값 — 569차 삼각형으로만 적은 형상)'],
   ['src/attrdiff.ts', 'const o = mesh.origin ?? [0, 0, 0];', '그물 그리기 원점(셈 값 — 568차 PMI · 색이 붙은 면의 상자)'],

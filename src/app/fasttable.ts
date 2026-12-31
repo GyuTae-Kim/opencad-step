@@ -4,6 +4,7 @@
  *
  * - 형상이 먼저다. 이름은 형상만으로 가를 수 없는 것(공구 홈이 없는 둥근 머리 · 둥근 막대 · 고리)을 정할 때와, 잰 것과 다른지 견줄 때만 쓴다. 어느 쪽으로도 모르면 「모름」이고 살 목록에 넣지 않는다
  * - 공구 홈이 없는 둥근 머리와 막대는 너트가 끼워져 있거나 자루보다 가는 구멍(골지름으로 그린 나사 구멍)에 들었으면 볼트다. 고리는 볼트의 머리나 너트에 붙어 끼워졌거나 이름이 와셔일 때 와셔다
+ * - 턱이 진 축의 가는 데에 꼭 맞은 구멍은 굵은 데보다 가늘어도 나사 구멍이 아니다(617차 — 축에 끼운 베어링을 스터드의 나사 구멍이라 했다). 그 가는 데가 나사의 골지름과 같고 둥근 몸도 아니면 스터드인지 축인지 모른다고 한다
  * - 네모 토막으로 그린 너트처럼 꼴이 다른 것도, 이름이 너트이고 볼트가 꼭 맞게 물렸으면 너트다(와셔도 이름이 와셔이고 얇으면)
  * - 조이는 두께는 머리 밑(접시머리는 머리 위)에서 첫 너트나 나사 구멍의 입구까지. 거기 든 부품들의 두께를 더한 것보다 길면 그만큼 살이 없는 틈이다
  * - 살펴볼 것(flags)은 두 값을 견준 사실이고, 좋고 나쁨의 한계는 사용자가 넣은 것뿐이다
@@ -21,8 +22,8 @@ export interface Clash {
   name: string | number;
   got: number;
 }
-/** 모르는 까닭: head 둥근 머리에 공구 홈이 없음, slot 둥근 막대의 끝에 공구 홈이 있는데 나사 구멍에 들지 않음, rod 둥근 막대가 두 부품에 끼워짐, hex 구멍 난 육각 기둥인데 맞변과 구멍이 나사의 규격이 아니고 볼트에 끼워 있지도 않음, name 이름은 체결 부품인데 형상이 그 꼴이 아님 */
-export type Doubt = 'head' | 'slot' | 'rod' | 'hex' | 'name';
+/** 모르는 까닭: step 턱이 진 둥근 봉의 가는 데가 나사의 골지름이고 거기 꼭 맞은 구멍에 듦, head 둥근 머리에 공구 홈이 없음, slot 둥근 막대의 끝에 공구 홈이 있는데 나사 구멍에 들지 않음, rod 둥근 막대가 두 부품에 끼워짐, hex 구멍 난 육각 기둥인데 맞변과 구멍이 나사의 규격이 아니고 볼트에 끼워 있지도 않음, name 이름은 체결 부품인데 형상이 그 꼴이 아님 */
+export type Doubt = 'head' | 'slot' | 'rod' | 'step' | 'hex' | 'name';
 /** 체결 부품 하나 */
 export interface Item {
   seat: number;
@@ -78,7 +79,7 @@ export function fastenAsk(d: Pick<StepDoc, 'scene' | 'faces' | 'edges'>, shown: 
 }
 
 /** 구멍이 자루와 겹친다(골지름으로 그린 나사 구멍) · 같은 지름까지 */
-const cuts = (p: Pass, d: number): boolean => p.make !== 'nut' && p.make !== 'ring' && p.d <= 0.97 * d;
+const cuts = (p: Pass, d: number): boolean => p.make !== 'nut' && p.make !== 'ring' && p.d <= 0.97 * d && !p.on;
 const snug = (p: Pass, d: number): boolean => p.make !== 'nut' && p.make !== 'ring' && p.d <= 1.005 * d;
 
 /** 볼트 하나: 지나는 것들에서 물린 것과 조인 것을 가른다. d는 나사의 지름(골지름으로 그린 자루면 호칭) */
@@ -217,24 +218,40 @@ export function fastened(r: Pick<FastenResult, 'list'>, ids: readonly string[], 
   /** 나사의 지름: 골지름으로 그린 자루면 호칭으로 */
   const threadOf = (it: Item): number => (it.size && known ? Math.max(it.d, it.size.d / mm) : it.d);
 
-  for (const x of r.list) {
-    if (x.make === 'nut' || x.make === 'ring') continue;
+  for (const seen of r.list) {
+    if (seen.make === 'nut' || seen.make === 'ring') continue;
+    let x = seen;
     const named = read(ids[x.seat]!);
-    const passes = (x.passes ?? []).map((p): Pass => {
+    const passes = (x.passes ?? []).map((q): Pass => {
+      const p = { ...q };
       // 「너트 플레이트」처럼 다른 말로 끝나는 이름은 그 부품이 아니다
       const other = p.make ? {} : read(ids[p.seat]!);
       const says = other.sure && other.kind;
       return says === 'nut' && snug(p, x.d) ? { ...p, make: 'nut' } : says === 'washer' && p.d <= 1.45 * x.d && p.hi - p.lo <= 0.55 * x.d ? { ...p, make: 'ring' } : p;
     });
-    const held = passes.some((p) => p.make === 'nut' || cuts(p, x.d));
     const says = named.kind;
+    // 머리나 공구 홈 · 이름 · 그린 나사산이 있으면 나사이고, 가는 데는 골지름으로 그린 나사부다
+    const sure = (x.make !== 'rod' && x.make !== 'head') || x.thread || says === 'stud' || says === 'bolt';
+    const minor = (p: Pass): boolean => { const q = known ? sizeOf(p.on! * mm, { want: x.d * mm }) : null; return !!q?.minor && Math.abs(q.d - x.d * mm) <= 0.01 * q.d; };
+    const nut = passes.some((p) => p.make === 'nut');
+    let unsure = false;
+    // 멈춤 너트를 끼운 축: 나사는 너트가 물린 가는 데이고 굵은 데는 어깨다
+    const thin = sure ? undefined : passes.find((p) => p.make === 'nut' && p.on && !minor(p))?.on;
+    for (const p of passes) {
+      if (!p.on) continue;
+      const bare = !sure && p.make !== 'nut' && p.make !== 'ring' && (p.round || !minor(p) || !nut);
+      if (bare && !p.round && minor(p)) unsure = true;
+      if (!bare) delete p.on;
+    }
+    const held = nut || passes.some((p) => cuts(p, x.d));
+    if (thin) x = { ...x, d: thin, shoulder: x.d };
     const kind: Kind | null = x.make === 'bolt' ? 'bolt' : x.make === 'set' ? (held || says === 'bolt' || passes.some((p) => snug(p, x.d)) ? 'set' : null) : says === 'rivet' || says === 'pin' ? says : x.make === 'head' ? (held || says === 'bolt' ? 'bolt' : null) : held || says === 'stud' || says === 'bolt' ? 'stud' : null;
-    if (!kind && x.make === 'rod') {
+    if (!kind && x.make === 'rod' && !unsure) {
       // 두 부품의 구멍에 꼭 맞게 든 짧은 막대만 물어볼 거리다. 나머지는 축이나 봉이다
       const tight = new Set(passes.filter((p) => p.d <= 1.05 * x.d).map((p) => p.seat));
       if (tight.size < 2 || x.hi > 12 * x.d) continue;
     }
-    const it = make(x, kind, named, { ...(kind ? {} : { doubt: x.make === 'head' ? ('head' as const) : x.make === 'set' ? ('slot' as const) : ('rod' as const) }), ...(x.make === 'head' && kind === 'bolt' ? { plain: true as const } : {}) });
+    const it = make(x, kind, named, { ...(kind ? {} : { doubt: unsure && x.make === 'rod' ? ('step' as const) : x.make === 'head' ? ('head' as const) : x.make === 'set' ? ('slot' as const) : ('rod' as const) }), ...(x.make === 'head' && kind === 'bolt' ? { plain: true as const } : {}) });
     put(it);
     if (kind === 'bolt' || kind === 'set' || kind === 'stud') joints.push(jointOf(it, x, passes, threadOf(it)));
   }

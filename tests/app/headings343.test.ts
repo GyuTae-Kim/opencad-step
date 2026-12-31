@@ -157,6 +157,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     'coatview.ts': 'h2 2 · h3 1',
     // 616차: 이 부품을 빼려면(묶음의 h2)
     'pullview.ts': 'h2 1',
+    // 617차: 전에 만든 부품 찾기(묶음의 h2)
+    'madeview.ts': 'h2 1',
     // 612차: 액이 고이는 데(고인 것과 본 자세의 h3)
     'drainview.ts': 'h2 1 · h3 2',
     'findgroup.ts': 'h2 1',

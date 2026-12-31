@@ -64,7 +64,8 @@ const STOP = /terminate\(|AbortController|signal\.aborted|\.abort\(\)/;
 // 582차: 조립한 방향으로 떼는 셈의 워커를 끝내는 줄 하나(L23) 더해 36줄
 // 587차: 조립 차례를 고치는 동안 두는 워커를 끝내는 줄 하나(L24) 더해 37줄
 // 616차: 빼는 차례를 셈하려고 두는 워커를 끝내는 줄 하나 더해 — 묻는 동안의 멈추기는 askwork.ts, 묶음을 닫거나 다른 문서를 열면 pullview.ts drop()
-const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 7, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/askwork.ts': 1, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1, 'src/app/bendwas.ts': 4, 'src/app/weldwas.ts': 1, 'src/app/millwas.ts': 1, 'src/app/pullview.ts': 1 };
+// 617차: 전에 만든 부품 찾기 — 멈추기 · 닫기 · 다른 문서 열기는 워커를 끝낸다(madeview.ts end), 다시 찾으면 앞 워커를 끝내고 새로
+const STOPS: Record<string, number> = { [APP]: 13, [CLIENT]: 3, [ENTPICK]: 5, 'src/convert/tool.ts': 2, 'src/app/holesview.ts': 2, 'src/app/moldview.ts': 1, 'src/app/moveview.ts': 7, 'src/app/projectrun.ts': 1, 'src/app/compareview.ts': 9, 'src/app/unmakerun.ts': 1, 'src/app/steporder.ts': 1, 'src/app/flatview.ts': 3, 'src/app/askwork.ts': 1, 'src/app/stepsave.ts': 7, 'src/app/setjob.ts': 1, 'src/app/findgroup.ts': 4, 'src/app/quoteview.ts': 1, 'src/app/revise.ts': 2, 'src/app/revisefield.ts': 1, 'src/app/bendwas.ts': 4, 'src/app/weldwas.ts': 1, 'src/app/millwas.ts': 1, 'src/app/pullview.ts': 1, 'src/app/madeview.ts': 2 };
 
 /** 판정: 멈춤(일이 실제로 멈춤) · 결과만 버림(끊을 수단이 없거나 한도가 짧아 끝까지 가고 차례로 버림 — 둠) · 둠(멈추는 길 없음 — 짧음) */
 type Verdict = '멈춤' | '결과만 버림' | '둠';

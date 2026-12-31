@@ -17,6 +17,7 @@ import type { PrintMarks } from './printview';
 import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
 import type { LookInput } from './looks';
+import type { MadeMarks } from './madeask';
 import type { PullMarks } from './pullask';
 import type { MoveLink } from './viewlink';
 import type { CompareView } from './compareview';
@@ -211,6 +212,8 @@ export interface StepDoc {
   coat?: CoatMarks;
   /** 616차: 고른 부품을 빼는 차례의 걸음과 화살(제품 탭의 묶음 — pullview.ts) */
   pull?: PullMarks;
+  /** 617차: 전에 만든 부품을 겹쳐 놓은 것(제품 탭의 묶음 — madeview.ts) */
+  made?: MadeMarks;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

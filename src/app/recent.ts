@@ -67,7 +67,7 @@ export function canRemember(size: number): boolean {
 
 /** 화면 언어마다 하나(숫자는 수로 — 「T2」 < 「T10」). 모르는 언어 꼬리표는 'ko', DOM 없는 곳은 screenLanguage가 'ko' */
 const collators: Record<string, Intl.Collator> = {};
-function nameOrder(a: string, b: string): number {
+export function nameOrder(a: string, b: string): number {
   const lang = screenLanguage();
   let c = collators[lang];
   if (!c) {

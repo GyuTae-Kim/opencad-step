@@ -135,6 +135,17 @@ interface Piece {
   thin: { tol: number; flat: Flat } | null;
   kids: [Piece, Piece] | null;
 }
+/** z와 나란한 원기둥 하나(구멍이나 기둥) */
+interface Tube {
+  faces: number[];
+  r: number;
+  x: number;
+  y: number;
+  lo: number;
+  hi: number;
+  hole: boolean;
+  side: Uint8Array | null;
+}
 class Part {
   readonly P: Float64Array;
   readonly N: Float64Array;
@@ -418,6 +429,90 @@ class Part {
     const up = dot(w, n);
     return best < 1.5 * b.sag[f]! + ROUND && len([w[0] - n[0] * up, w[1] - n[1] * up, w[2] - n[2] * up]) < ROUND;
   }
+  private readonly tubes: Tube[] = [];
+  private tubed = false;
+  /** z와 나란한 원기둥들(같은 곡면은 하나로) */
+  uprights(): readonly Tube[] {
+    if (this.tubed) return this.tubes;
+    this.tubed = true;
+    const { b } = this;
+    const by = new Map<number, Tube>();
+    this.q.forEach((q, f) => {
+      if (q?.kind !== 'cylinder' || Math.hypot(q.a[0], q.a[1]) * (2 * b.size + q.r1) >= this.tol / 8) return;
+      const had = by.get(b.same[f]!);
+      if (had) {
+        had.faces.push(f);
+        return;
+      }
+      const h = (this.vertex(0)[2] - q.o[2]) / q.a[2];
+      const t: Tube = { faces: [f], r: q.r1, x: q.o[0] + q.a[0] * h, y: q.o[1] + q.a[1] * h, lo: Infinity, hi: -Infinity, hole: b.out[f]! < 0, side: null };
+      by.set(b.same[f]!, t);
+      this.tubes.push(t);
+    });
+    if (by.size) for (let t = 0; t < this.nt; t++) {
+      const own = b.A[t]! > 0 ? by.get(b.same[b.F[t]!]!) : undefined;
+      if (own?.faces.includes(b.F[t]!)) for (let i = 0; i < 3; i++) [own.lo, own.hi] = [Math.min(own.lo, this.P[b.I[t * 3 + i]! * 3 + 2]!), Math.max(own.hi, this.P[b.I[t * 3 + i]! * 3 + 2]!)];
+    }
+    return this.tubes;
+  }
+  /** 구멍이면 그 원기둥의 밖에만, 기둥이면 안에만 있는 면들. 굽은 면은 축이 같은 원기둥과 원뿔(모따기)만 본다 */
+  sideOf(c: Tube): Uint8Array {
+    if (c.side) return c.side;
+    const { b, P } = this;
+    const tiny = this.tol / 8;
+    /** 축이 같으면 축까지의 거리는 꼭짓점의 것 사이에 있다 */
+    const round = Uint8Array.from(this.q, (q) => {
+      if ((q?.kind !== 'cylinder' && q?.kind !== 'cone') || Math.hypot(q.a[0], q.a[1]) * (2 * b.size + q.r1) >= tiny) return 0;
+      const h = (this.vertex(0)[2] - q.o[2]) / q.a[2];
+      return Math.hypot(q.o[0] + q.a[0] * h - c.x, q.o[1] + q.a[1] * h - c.y) < tiny ? 1 : 0;
+    });
+    const side = Uint8Array.from(this.q, (q, f) => (q?.kind === 'plane' || round[f] ? 1 : 0));
+    // 구멍의 테두리를 자른 현과 원 사이는 삼각형으로는 면이지만 구멍 속이다: 면마다 그 가장 깊은 것까지
+    const chord = new Map<number, number>();
+    if (c.hole) this.beside().forEach((g, k) => {
+      const f = b.F[(k / 3) | 0]!;
+      if (g < 0 || !side[f] || !c.faces.includes(g)) return;
+      const [p, q] = [b.I[k]! * 3, b.I[k % 3 === 2 ? k - 2 : k + 1]! * 3];
+      chord.set(f, Math.max(chord.get(f) ?? 0, c.r - Math.hypot((P[p]! + P[q]!) / 2 - c.x, (P[p + 1]! + P[q + 1]!) / 2 - c.y)));
+    });
+    for (let t = 0; t < this.nt; t++) {
+      const f = b.F[t]!;
+      if (!side[f] || !(b.A[t]! > 0)) continue;
+      const p = [0, 1, 2].map((i) => { const v = b.I[t * 3 + i]! * 3; return [P[v]! - c.x, P[v + 1]! - c.y] as Flat2; });
+      const far = p.map((v) => Math.hypot(v[0], v[1]));
+      if (!c.hole) {
+        if (far.some((r) => r > c.r + tiny)) side[f] = 0;
+        continue;
+      }
+      if (round[f]) {
+        if (far.some((r) => r < c.r - tiny)) side[f] = 0;
+        continue;
+      }
+      const [v, w, u] = p as [Flat2, Flat2, Flat2];
+      const turn = [v[0] * w[1] - v[1] * w[0], w[0] * u[1] - w[1] * u[0], u[0] * v[1] - u[1] * v[0]];
+      if (far.some((r) => r < c.r - tiny) || turn.every((q) => q > 0) || turn.every((q) => q < 0) || Math.min(inward(v, w), inward(w, u), inward(u, v)) < c.r - (chord.get(f) ?? 0) - tiny) side[f] = 0;
+    }
+    return (c.side = side);
+  }
+  /** 점 x(그 곡면 위)를 덮은 조각을 거의 평평해질 때까지 나눈 것. 면들이 거기 없으면 null */
+  bit(faces: readonly number[], x: V3): Piece | null {
+    const off = (y: Piece): number => len(sub(x, closestPtTri(x, ...y.p)));
+    const list: { y: Piece; d: number }[] = [];
+    for (let t = 0; t < this.nt; t++) {
+      const y = faces.includes(this.b.F[t]!) ? this.piece(t, false) : null;
+      const d = y ? off(y) : Infinity;
+      if (y && d <= BULGE * y.dev + ROUND) list.push({ y, d });
+    }
+    // 현과 곡면 사이의 점은 가장 가까운 삼각형의 것이 아닐 수 있다
+    for (let { y } of list.sort((p, q) => p.d - q.d)) {
+      for (let i = 0; y.dev > ROUND && i < 60; i++) {
+        const [p, q] = this.halves(y);
+        y = off(p) <= off(q) ? p : q;
+      }
+      if (off(y) <= 2 * ROUND) return y;
+    }
+    return null;
+  }
   /** 움직이는 쪽을 보는(front) · 등진(back) 조각들의 나무. 움직여도 제자리인 면은 뺀다 */
   facing(name: 'front' | 'back'): Tree {
     const had = this.wood[name];
@@ -450,8 +545,18 @@ class Part {
         boxes[i * 6 + c * 2 + 1] = Math.max(P[p + c]!, P[q + c]!, P[r + c]!) + pad;
       }
     });
-    return (this.wood.all = new Tree(boxes, (i) => this.piece(ids[i]!, false)!, false));
+    const tree = new Tree(boxes, (i) => this.piece(ids[i]!, false)!, false);
+    tree.faces = Uint32Array.from(ids, (t) => b.F[t]!);
+    return (this.wood.all = tree);
   }
+}
+type Flat2 = readonly [number, number];
+/** 평면의 원점에서 선분까지 */
+function inward(v: Flat2, w: Flat2): number {
+  const e = [w[0] - v[0], w[1] - v[1]] as const;
+  const l = e[0] * e[0] + e[1] * e[1];
+  const k = l > 0 ? Math.min(1, Math.max(0, -(v[0] * e[0] + v[1] * e[1]) / l)) : 0;
+  return Math.hypot(v[0] + k * e[0], v[1] + k * e[1]);
 }
 const half = (p: V3, q: V3): V3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
 /** 선분 위에서 x와 가장 가까운 점 */
@@ -566,6 +671,22 @@ class Tree {
       build(k + 1, mid, hi);
     };
     if (n) build(0, 0, n);
+  }
+  /** 조각마다의 면(틈을 재는 나무에만) */
+  faces: Uint32Array | null = null;
+  /** 마디마다: 거기 든 조각의 면이 모두 ok인지 */
+  all(ok: Uint8Array): Uint8Array {
+    const out = new Uint8Array(this.kid.length / 2);
+    // 아래 마디의 번호가 늘 더 크다
+    for (let i = out.length - 1; i >= 0; i--) {
+      const [k, hi] = [this.kid[i * 2]!, this.kid[i * 2 + 1]!];
+      if (k > 0) out[i] = out[k]! & out[k + 1]!;
+      else if (k < 0) {
+        out[i] = 1;
+        for (let n = ~k; n < hi; n++) if (!ok[this.faces![this.order[n]!]!]) out[i] = 0;
+      }
+    }
+    return out;
   }
   /** 줄 세운 차례로 i번째 조각 */
   at(i: number): Piece {
@@ -914,6 +1035,50 @@ class Heap {
     return out;
   }
 }
+/** 구멍에 든 기둥 하나: 그 구멍 밖의 면과 그 기둥 안의 면은 움직이는 동안 least보다 가까울 수 없다. start는 처음 자리의 틈, best는 실제로 그만큼 가까워지는 자리(모르면 null) */
+interface Sleeve {
+  a: Uint8Array;
+  b: Uint8Array;
+  least: number;
+  start: number | null;
+  best: Close | null;
+}
+/**
+ * 축과 나란한 구멍에 든 축과 나란한 기둥들(617차). 구멍의 벽과 기둥은 온 길이가 한꺼번에 가까워져, 삼각형으로는 둘레와 길이를 모두 나눠 봐야 더 가까운 데가 없다는 것을 안다. 두 원의 식으로 바로 안다:
+ * 틈 = 두 반지름의 차 − 두 가운데 사이. 가운데 사이가 가장 먼 때도 식으로 나온다
+ */
+function sleeves(A: Part, B: Part, turn: boolean, from: number, end: number): Sleeve[] {
+  return A.uprights().flatMap((x) => B.uprights().flatMap((y): Sleeve[] => {
+    const wide = x.hole ? x.r - y.r : y.r - x.r;
+    const [h, k] = [Math.hypot(x.x, x.y), Math.hypot(y.x, y.y)];
+    if (x.hole === y.hole || !(wide > 0) || Math.abs(h - k) >= wide) return [];
+    /** s만큼 움직였을 때 두 가운데의 차 */
+    const apart = (s: number): V3 => { const c = moved(turn, [x.x, x.y, 0], s); return [c[0] - y.x, c[1] - y.y, 0]; };
+    let far = len(apart(from)) >= len(apart(end)) ? from : end;
+    if (turn && h * k > 0) {
+      const half = from + mod(Math.atan2(y.y, y.x) + Math.PI - Math.atan2(x.y, x.x) - from);
+      if (half <= end) far = half;
+    }
+    const least = wide - len(apart(far));
+    if (!(least > 0)) return [];
+    /** 그때 가장 가까운 두 점(두 가운데가 겹치면 아무 쪽이나) */
+    const spots = (s: number): Close | null => {
+      const e = apart(s);
+      const l = len(e);
+      const up = turn ? 0 : s;
+      const [lo, hi] = [Math.max(x.lo + up, y.lo), Math.min(x.hi + up, y.hi)];
+      if (!(hi > lo)) return null;
+      const c = moved(turn, [x.x, x.y, 0], s);
+      for (const t of l > 1e-9 ? [Math.atan2(e[1], e[0]) + (x.hole ? Math.PI : 0)] : [0.4, 1.97, 3.54, 5.11]) for (const w of [0.5, 0.23, 0.81]) {
+        const [p, q] = [[c[0] + x.r * Math.cos(t), c[1] + x.r * Math.sin(t), lo + w * (hi - lo)] as V3, [y.x + y.r * Math.cos(t), y.y + y.r * Math.sin(t), lo + w * (hi - lo)] as V3];
+        const [a, b] = [A.bit(x.faces, moved(turn, p, -s)), B.bit(y.faces, q)];
+        if (a && b) return { d: wide - l, p, q, a, b, s };
+      }
+      return null;
+    };
+    return [{ a: A.sideOf(x), b: B.sideOf(y), least, start: spots(from)?.d ?? null, best: spots(far) }];
+  }));
+}
 /**
  * from ~ end를 움직이는 동안 A와 B가 가장 가까워지는 자리와 때(top보다 가까울 때만). 때를 나눠 보지 않는다. 답보다 near만큼도 가까울 수 없는 것은 보지 않는다.
  * 둥근 면은 eps까지 다가가 본다. all이면 움직여도 제자리인 면끼리도. any면 top보다 가까운 것을 하나 찾는 대로 끝낸다
@@ -925,7 +1090,15 @@ function closest(A: Part, B: Part, turn: boolean, from: number, end: number, top
   let out: Close | null = null;
   // 나누지 않은 조각으로 잰 거리에 벌어진 만큼을 더한 것보다 참값이 클 수 없다: 끝까지 나눠 보기 전에도 먼 것을 버린다
   let cap = top;
-  const aim = (): number => Math.min(best < Infinity ? best - near(best) : best, cap);
+  const known = all || any ? [] : sleeves(A, B, turn, from, end);
+  for (const x of known) {
+    // 처음 자리의 틈보다 다가오지 않는 것은 답이 아니다
+    if (x.start !== null) best = Math.min(best, x.start - NEAR);
+    if (x.best && x.best.d < best) [best, out] = [x.best.d, x.best];
+  }
+  /** 이보다 가까울 수 없는 것은 보지 않는다. 식의 틈은 정확해 삼각형으로 어림한 cap과는 견주지 않고 이것과 견준다 */
+  const limit = (): number => (best < Infinity ? best - near(best) : best);
+  const aim = (): number => Math.min(limit(), cap);
   const heap = new Heap();
   /** 움직이는 동안 두 것 사이의 거리가 이보다 작을 수 없다(room 안으로 오지 않으면 Infinity). seen은 실제로 잰 가장 작은 것 */
   let seen: { d: number; s: number; p: V3; q: V3 } | null = null;
@@ -941,6 +1114,7 @@ function closest(A: Part, B: Part, turn: boolean, from: number, end: number, top
   };
   const weigh = (a: Piece, b: Piece): void => {
     if (!all && A.still[a.f] && B.still[b.f]) return;
+    for (const x of known) if (x.a[a.f] && x.b[b.f] && x.least >= limit()) return;
     const fine = eps(best);
     const [p, q] = [flatOf(a), flatOf(b)];
     if (a.dev <= fine && b.dev <= fine) {
@@ -974,8 +1148,11 @@ function closest(A: Part, B: Part, turn: boolean, from: number, end: number, top
     });
     return m;
   };
+  /** 통째로 볼 것이 없는 마디들: 움직여도 제자리인 면끼리와, 식으로 틈을 아는 구멍과 기둥의 면끼리 */
+  const idle = [...(all ? [] : [{ a: ta.all(A.still), b: tb.all(B.still), least: Infinity }]), ...known.map((x) => ({ a: ta.all(x.a), b: tb.all(x.b), least: x.least }))];
   /** 마디 둘이 이보다 가까울 수 없다 */
   const floor = (i: number, j: number): number => {
+    for (const x of idle) if (x.a[i] && x.b[j] && x.least >= limit()) return Infinity;
     const [p, q] = [ta.ball(i), tb.ball(j)];
     const g = nearing(turn, p, q, from, end);
     if (!(g < aim())) return g;

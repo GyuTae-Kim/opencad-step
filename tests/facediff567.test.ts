@@ -35,6 +35,8 @@ describe('567차: 달라진 면을 사람이 읽는 말로', () => {
   const five: [number, number, number, number] = [5, 5, 5, 5];
   const bot = (r: number): S => (w) => bottle(w, [[10, 0], [14, 10], [r, 30], [6, 40], [6, 60], [8, 70], [8, 80]]);
   const slotted = (n: number): S => (w) => extrude(w, [slot(n, 4)], 0, 5);
+  /** ㄱ자로 굽힌 판(안쪽 반지름 3) */
+  const bent = (t: number): S => (w) => extrude(w, [[...pts([0, 0], [40, 0], [40, t]), { p: [t + 3, t], arc: [t + 3, t + 3, false] }, ...pts([t, t + 3], [t, 30], [0, 30])]], 0, 25);
   // 손질 → 적는 말. 옮기고 돌려 좌표에 바로 적은 파일에서 달리 읽히는 것은 넷째에
   const cases: Record<string, [S, S, string[], string[]?]> = {
     '구멍 지름': [P(), P(at(1, [30, 25, blind(4.5, 8, 5)])), ['hole d9 d 8>9']],
@@ -60,6 +62,8 @@ describe('567차: 달라진 면을 사람이 읽는 말로', () => {
     '덮개의 한 곳': [cover(), cover([[7, 6, 0.5]]), ['free gap']],
     '덮개의 두 곳': [cover(), cover([[4, 4, 0.5], [11, 11, -0.2]]), ['free gap']],
     병: [bot(12), bot(12.5), ['free gap']],
+    // 617차: 안쪽 면들이 비스듬히 함께 옮겨져 거리로만 적던 것
+    '굽힌 판의 두께': [bent(2), bent(2.5), ['faces thick 2>2.5 move 0.70711']],
     '지붕 높이': [(w) => arched(w, 12), (w) => arched(w, 13), ['plane thick 12>13 move 1']],
     '장원 길이': [slotted(20), slotted(21), ['cylinder ×2 r4 move 0.5'], ['cylinder r4 move 1']],
   };

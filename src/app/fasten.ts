@@ -35,6 +35,8 @@ export interface Body {
   thread?: true;
   /** 어깨 볼트의 어깨 지름 */
   shoulder?: number;
+  /** 굵기가 바뀌는 자루의 토막들: 자리와 지름(617차) */
+  steps?: { lo: number; hi: number; d: number }[];
   /** 머리의 폭(육각이면 맞변 거리) · 고리의 바깥지름, 머리의 높이 */
   wide: number;
   high: number;
@@ -61,6 +63,9 @@ export interface Pass {
   faces: number[];
   /** 막힌 구멍 */
   blind?: true;
+  /** 턱이 진 자루의 가는 데에 끼워졌다(너트는 물렸다): 거기의 지름. round면 그 구멍과 같은 축의 둥근 몸(베어링 · 부시 · 풀리)이다 */
+  on?: number;
+  round?: true;
   /** 그 바디가 읽은 꼴 */
   make?: Make;
 }
@@ -379,7 +384,8 @@ export function readBody(s: HoleShape): Body | null {
       const last = list.reduce((m, t) => (Math.min(Math.abs(t.z0 - tip), Math.abs(t.z1 - tip)) < Math.min(Math.abs(m.z0 - tip), Math.abs(m.z1 - tip)) ? t : m));
       const stepped = make !== 'rod' && last.kind === 'cylinder' && last.r1 < 0.78 * fat && last.z1 - last.z0 >= 1.2 * last.r1;
       const d = stepped ? last.r1 : fat;
-      return made({ make, ...(head ? { head } : {}), d: 2 * d, ...(!stepped && least < 0.995 * d ? { thin: 2 * least } : {}), ...(ringed || list.some((t) => t.kind === 'free') ? { thread: true as const } : {}), ...(stepped ? { shoulder: 2 * fat } : {}), wide: wideHead, high, ...(drive ? { drive } : {}) }, from, tip);
+      const steps = list.flatMap((t) => { const [z0, z1] = [S * (t.z0 - from), S * (t.z1 - from)].sort((p, q) => p - q) as [number, number]; return [{ lo: z0, hi: z1, d: 2 * t.r1 }]; });
+      return made({ make, ...(head ? { head } : {}), ...(steps.some((q) => q.d < 0.995 * 2 * d) ? { steps } : {}), d: 2 * d, ...(!stepped && least < 0.995 * d ? { thin: 2 * least } : {}), ...(ringed || list.some((t) => t.kind === 'free') ? { thread: true as const } : {}), ...(stepped ? { shoulder: 2 * fat } : {}), wide: wideHead, high, ...(drive ? { drive } : {}) }, from, tip);
     }
   }
 }
@@ -393,9 +399,10 @@ interface Bore {
   mouths: { z: number; wide: number }[];
   slot?: V3;
   faces: number[];
+  round?: true;
 }
 /** 형상의 벽(fits.ts)을 구멍마다 모은다: 같은 구멍의 입구는 면 목록 하나를 나눠 가진다 */
-function boresOf(x: Shape): Omit<Bore, 'seat'>[] {
+function boresOf(x: Shape, reach: (o: V3, a: V3) => number): Omit<Bore, 'seat'>[] {
   const out: Omit<Bore, 'seat'>[] = [];
   const left = new Set(x.walls.filter((w) => w.hole));
   const holes = new Map<number[], typeof x.mouths>();
@@ -407,6 +414,12 @@ function boresOf(x: Shape): Omit<Bore, 'seat'>[] {
     const { o, a } = mine[0]!;
     const z = (w: (typeof mine)[number], h: number): number => dot(sub(along(w.o, w.a, h), o), a);
     out.push({ o, a, walls: mine.map((w) => ({ lo: Math.min(z(w, w.lo), z(w, w.hi)), hi: Math.max(z(w, w.lo), z(w, w.hi)), r: w.r })), mouths: mouths.map((m) => ({ z: dot(sub(m.at, o), a), wide: m.wide })), faces });
+  }
+  // 구멍과 같은 축의 바깥 원기둥이 몸의 가장 먼 데를 두르면 둥근 몸이다
+  const drums = x.walls.filter((w) => !w.hole && !w.slot);
+  for (const b of out) {
+    const d = drums.filter((w) => len(cross(w.a, b.a)) < 1e-3 && len(across(sub(w.o, b.o), b.a)) <= 1e-3 * w.r).reduce((m, w) => Math.max(m, w.r), 0);
+    if (d > 0 && reach(b.o, b.a) <= 1.1 * d) b.round = true;
   }
   for (const w of left) out.push({ o: w.o, a: w.a, walls: [{ lo: w.lo, hi: w.hi, r: w.r }], mouths: [], faces: w.faces, ...(w.slot ? { slot: w.slot } : {}) });
   return out;
@@ -422,7 +435,13 @@ export function findFasteners(shapes: readonly HoleShape[], seats: readonly FitS
       lo[i % 3] = Math.min(lo[i % 3]!, s.positions[i]!);
       hi[i % 3] = Math.max(hi[i % 3]!, s.positions[i]!);
     }
-    return { body: x.unread ? null : readBody(s), bores: boresOf(x), unread: x.unread, lo, hi };
+    /** 직선에서 가장 먼 꼭짓점까지 */
+    const reach = (o: V3, a: V3): number => {
+      let far = 0;
+      for (let i = 0; i < s.positions.length; i += 3) far = Math.max(far, len(across(sub([s.positions[i]!, s.positions[i + 1]!, s.positions[i + 2]!], o), a)));
+      return far;
+    };
+    return { body: x.unread ? null : readBody(s), bores: boresOf(x, reach), unread: x.unread, lo, hi };
   });
   onProgress(shapes.length, total);
   const out: FastenResult = { list: [], unread: 0 };
@@ -439,7 +458,7 @@ export function findFasteners(shapes: readonly HoleShape[], seats: readonly FitS
     }
     const b = x.body;
     if (b) {
-      own[seat] = { ...b, seat, o: point(b.o), a: unit(way(b.a)), lo: b.lo * s, hi: b.hi * s, d: b.d * s, wide: b.wide * s, high: b.high * s, ...(b.thin ? { thin: b.thin * s } : {}), ...(b.shoulder ? { shoulder: b.shoulder * s } : {}), ...(b.drive ? { drive: { ...b.drive, s: b.drive.s * s, lo: b.drive.lo * s, hi: b.drive.hi * s } } : {}) };
+      own[seat] = { ...b, seat, o: point(b.o), a: unit(way(b.a)), lo: b.lo * s, hi: b.hi * s, d: b.d * s, wide: b.wide * s, high: b.high * s, ...(b.thin ? { thin: b.thin * s } : {}), ...(b.steps ? { steps: b.steps.map((q) => ({ lo: q.lo * s, hi: q.hi * s, d: q.d * s })) } : {}), ...(b.shoulder ? { shoulder: b.shoulder * s } : {}), ...(b.drive ? { drive: { ...b.drive, s: b.drive.s * s, lo: b.drive.lo * s, hi: b.drive.hi * s } } : {}) };
       out.list.push(own[seat]!);
     }
     // 너트와 고리는 읽은 꼴 그대로 한 구멍이다(나사산이 곡면이어도)
@@ -501,7 +520,10 @@ export function findFasteners(shapes: readonly HoleShape[], seats: readonly FitS
       }
       const least = snug.reduce((m, w) => (w.r < m.r ? w : m));
       const make = own[b.seat]?.make;
-      passes.push({ seat: b.seat, lo, hi, d: 2 * least.r, off: Math.max(...snug.map((w) => w.off)), faces: b.faces, ...(b.mouths.length === 1 ? { blind: true as const } : {}), ...(make ? { make } : {}) });
+      // 단이 진 구멍은 단마다 거기의 자루와 견준다: 하나라도 자루보다 가늘면 나사 구멍이다
+      const local = (w: { lo: number; hi: number }): number => x.steps!.reduce((m, q) => (Math.min(q.hi, w.hi) - Math.max(q.lo, w.lo) > 1e-3 * x.d ? Math.max(m, q.d) : m), 0);
+      const on = x.steps && (own[b.seat]?.make === 'nut' || snug.every((w) => 2 * w.r >= 0.999 * local(w))) ? local(least) : 0;
+      passes.push({ seat: b.seat, lo, hi, d: 2 * least.r, off: Math.max(...snug.map((w) => w.off)), faces: b.faces, ...(b.mouths.length === 1 ? { blind: true as const } : {}), ...(on > 0 && on < 0.995 * x.d ? { on } : {}), ...(b.round ? { round: true as const } : {}), ...(make ? { make } : {}) });
     });
     passes.sort((p, q) => p.lo + p.hi - q.lo - q.hi);
     x.passes = passes;

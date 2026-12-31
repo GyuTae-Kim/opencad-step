@@ -12,7 +12,6 @@ import type { Fmt } from './display';
 import { meshById, type StepDoc } from './doc';
 import { waySolids } from './explode';
 import type { FastenResult } from './fasten';
-import { readName } from './fastname';
 import { fastened, type Fastened, type Item, type Joint } from './fasttable';
 import { itemName } from './fastwords';
 import type { Fit, FitResult, FitSeat } from './fits';
@@ -108,7 +107,7 @@ export function pullBase(d: StepDoc, shown: ReadonlySet<string>, ids: string[], 
   const make = new Map(found.bolts.list.map((x) => [ids[x.seat]!, x.make]));
   // 볼트 · 너트 · 와셔와, 볼트일 수 있는 것
   const doubt = fast.items.filter((x) => (x.doubt === 'head' ? boltLike(x, mm) : x.doubt === 'slot') && x.found?.passes?.length);
-  const tight = fast.joints.filter((j) => threaded(j));
+  const tight = fast.joints;
   const screws = new Set([...tight.flatMap((j) => [j.bolt.seat, ...j.into.flatMap((q) => (q.how === 'nut' ? [q.seat] : [])), ...j.washers.flat()]), ...doubt.map((x) => x.seat)].map((s) => ids[s]!));
   const meshes: string[][] = [];
   const atomOf = new Map<string, number>();
@@ -161,16 +160,6 @@ export function pullBase(d: StepDoc, shown: ReadonlySet<string>, ids: string[], 
 }
 /** 볼트로 볼 만한 둥근 머리인지: 턱이 진 축과 가르는 크기는 앱이 정한 것이다 */
 const boltLike = (x: Item, mm: number): boolean => x.d * mm <= 24 && x.wide >= 1.3 * x.d && x.wide <= 2.4 * x.d && x.high <= 1.2 * x.d && x.long <= 25 * x.d && (x.found?.passes?.length ?? 0) > 1;
-/**
- * 정말 나사로 물렸는지. 머리에 공구 홈이 없거나 머리가 없는 것은, 턱이 진 축을 가는 데에 끼운 베어링도 「자루보다 가는 구멍」이라 표가 볼트로 읽는다:
- * 너트가 있거나, 이름이 볼트이거나, 나사산을 그렸거나, 구멍이 자루의 가장 가는 데보다도 가늘어야 한다
- */
-function threaded(j: Joint): boolean {
-  const x = j.bolt.found!;
-  if (x.make === 'bolt' || x.make === 'set' || j.into.some((q) => q.how === 'nut') || x.thread || readName(j.bolt.side.name).kind) return true;
-  const taps = j.passes.filter((p) => j.into.some((q) => q.seat === p.seat));
-  return taps.length > 0 && taps.every((p) => p.d < 0.999 * (x.thin ?? x.d));
-}
 /** 볼트 하나 → 나오는 것들과 묶는 것들 */
 function jointOf(j: Joint, at: (seats: readonly number[]) => number[], ties: [number, number][]): PullJoint | null {
   const x = j.bolt.found!;
@@ -352,6 +341,8 @@ const sameTool = (p: PullTool | null, q: PullTool | null): boolean => {
 
 export const nameText = (x: PullName): string => `${x.no === null ? '' : `${x.no}. `}${x.name || '—'}${x.count > 1 ? ` ×${fmtCount(x.count)}` : ''}`;
 export const FALL_WORD: Record<FallHow, string> = { drop: '받치는 것이 없어 떨어짐', tip: '한쪽만 받쳐 기울어 떨어짐', slip: '끼움뿐이라 미끄러져 떨어질 수 있음' };
+export const LOOSE = '그린 대로는 처음부터 잡혀 있지 않은 부품:';
+export const LOOSE_HOW = '그리지 않은 볼트 · 용접 · 벽이 잡고 있으면 「서로 떼지 않을 것」이나 「움직이지 않을 것」에 넣고 다시 보십시오.';
 export const PULL_LIMITS = [
   '곧은 길만 봅니다. 돌리거나 기울여 빼는 것과, 나오다가 옆으로 꺾는 길은 모릅니다. 방향은 부품과 이웃의 면 · 축을 따라, 그것으로 모자라면 그 사이 45°로도 봅니다.',
   '접착 · 실런트 · 배선 · 배관과, 볼트가 얼마나 굳었는지는 모릅니다. 손이 들어가는지도 보지 않습니다.',
