@@ -194,7 +194,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/inspectfind.ts': 1,
   'src/app/moldpaper.ts': 3,
   // 597차: 걸리는 부품의 줄은 먼저 걸리는 것부터(수). 안에서는 나무를 나누는 차례, 먼저 닿을 수 있는 삼각형과 짝부터
-  'src/app/movesweep.ts': 5,
+  // 617차: 원호를 한 축을 따라 줄 세우기와, 나눌 변의 차례(보이지 않음)
+  'src/app/movesweep.ts': 7,
   'src/app/wall.ts': 5,
   'src/app/wallbody.ts': 1,
   // 590차: 전개도의 번호가 막힌 구간들과, 번호를 놓을 차례(긴 굽힘선 토막부터 — 내부)

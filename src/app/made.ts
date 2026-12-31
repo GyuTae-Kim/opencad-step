@@ -351,7 +351,19 @@ export function look(c: DiffSide, t: DiffSide, { gap, share }: Want, prints: { c
       if (x && x.kind !== 'doubt') return { ...x, kind: 'scaled', scale: s, ...(mirror ? { mirror: true as const } : {}) };
     }
   }
-  if (unsure) return unsure;
+  /** 거울에 비춰 놓은 자리를, 둘 가운데 하나가 스스로 대칭이면 그대로 돌려 놓은 자리로. 대칭이 아니면 null */
+  const plainly = (M: M4): M4 | null => {
+    const T = mul(M, MIRROR);
+    const own = twin(c.shape, gap);
+    if (own) return mul(T, invert(own)!);
+    const his = twin(t.shape, gap);
+    return his && mul(his, mul(MIRROR, mul(T, MIRROR)));
+  };
+  if (unsure) {
+    const { mirror, ...x } = unsure;
+    const T = mirror ? plainly(x.T) : null;
+    return T ? { ...x, T } : unsure;
+  }
   if (share >= 1 || may.share < share) return null;
   let best: Hit | null = null;
   let posed = false;
@@ -368,8 +380,25 @@ export function look(c: DiffSide, t: DiffSide, { gap, share }: Want, prints: { c
     const words = (h: Hit): number => h.lines.length + (h.skin?.spots.length ?? 0);
     if (!best || kept > best.share + 1e-3 || (kept > best.share - 1e-3 && (words(x) < words(best) || (words(x) === words(best) && moveOf(x) < 0.5 * moveOf(best))))) best = x;
   }
+  // 둘 가운데 하나가 스스로 대칭이면 거울에 비춘 것은 돌려 놓은 것과 같다: 거울이라고 하지 않고 그 자리에 그대로 놓아 말한다
+  if (best?.mirror) {
+    const seat = plainly(best.T);
+    const a = loose(c.shape, gap);
+    const got = seat && (a.skin || b.skin ? skins(a, b, span, seat) : faces({ ...c, shape: a }, { ...t, shape: b }, span, [seat]));
+    if (got) best = { kind: 'near', share: Math.min(may.share, 1 - (got.lost / (wholeOf(a) + wholeOf(b)) || 0)), ...plain, ...got.hit };
+  }
   // 요약은 거의 같은데 겹쳐 놓을 자리를 정하지 못한 것
   return best ?? (!posed && may.share >= Math.max(share, 0.9) ? { kind: 'near', share: may.share, T: identity(), ...plain, why: 'pose' } : null);
+}
+const twins = new WeakMap<Shape, { gap: number; T: M4 | null }>();
+/** 스스로 대칭인지: 거울에 비춘 것을 제 위에 겹치는 자리(대칭이 아니면 null). 둥근 면을 나눈 그물은 가릴 수 없어도 그 자리를 쓴다 */
+function twin(s: Shape, gap: number): M4 | null {
+  const had = twins.get(s);
+  if (had?.gap === gap) return had.T;
+  const p = findPose(loose(movedShape(s, MIRROR), gap), loose(s, gap));
+  const T = p.fit === SAME || p.fit === UNSURE ? p.T : null;
+  twins.set(s, { gap, T });
+  return T;
 }
 /** 얼마나 바뀌었는지: 옮긴 거리와 바뀐 치수의 합 */
 const moveOf = (h: Hit): number => h.lines.reduce((n, l) => n + (l.move ?? 0) + l.was.reduce((m, w) => m + Math.abs(w.a - w.b), 0), 0);
@@ -406,9 +435,9 @@ function axisPoses(a: Shape, b: Shape): M4[] {
   });
 }
 /** 달라진 면들과 그 넓이(바뀐 만큼만). 겹쳐 놓을 자리를 정하지 못하면 null */
-function faces(a: DiffSide, b: DiffSide, span: number): { hit: Pick<Hit, 'T' | 'lines' | 'trims' | 'many' | 'why' | 'links'>; lost: number } | null {
+function faces(a: DiffSide, b: DiffSide, span: number, seats: readonly M4[] = []): { hit: Pick<Hit, 'T' | 'lines' | 'trims' | 'many' | 'why' | 'links'>; lost: number } | null {
   if (a.shape.lost || b.shape.lost) return null;
-  let d: FaceDiff = diffFaces(a, b, []);
+  let d: FaceDiff = diffFaces(a, b, seats);
   // 지름만 다른 곧은 봉은 겹치는 면이 두 끝뿐이라 면으로는 자리를 정하지 못한다: 무게중심과 관성의 축을 맞춰 본다
   if (d.why === 'pose') d = diffFaces(a, b, axisPoses(a.shape, b.shape));
   if (d.why === 'pose') return null;
@@ -418,12 +447,12 @@ function faces(a: DiffSide, b: DiffSide, span: number): { hit: Pick<Hit, 'T' | '
   const lost = d.lines.reduce((n, l) => n + lossOf(l, span) * (areaOf(a.shape, l.old) + areaOf(b.shape, l.now)), 0);
   return { hit: { T: d.T, lines: d.lines, trims: d.trims, ...(d.links ? { links: d.links } : {}), ...(d.many ? { many: true as const } : {}), ...(d.why ? { why: d.why } : {}) }, lost };
 }
-function skins(a: Shape, b: Shape, span: number): { hit: Pick<Hit, 'T' | 'skin' | 'why'>; lost: number } | null {
+function skins(a: Shape, b: Shape, span: number, seat?: M4): { hit: Pick<Hit, 'T' | 'skin' | 'why'>; lost: number } | null {
   const [p, q] = [skinOf(a), skinOf(b)];
   if (!p || !q) return null;
   const T = identity();
   [T[12], T[13], T[14]] = sub(b.C, a.C);
-  const d = diffSkins(p, q, [T, ...skinPoses(a, b, T)]);
+  const d = diffSkins(p, q, [...(seat ? [seat] : []), T, ...skinPoses(a, b, T)]);
   if (d.why) return null;
   return { hit: { T: d.T, skin: d, ...(d.spots.length ? {} : { why: 'none' as const }) }, lost: d.spots.reduce((n, s) => n + (s.gap > 0 && span > 0 ? Math.min(1, s.gap / span) : 1) * (spotArea(s.old) + spotArea(s.now)), 0) };
 }

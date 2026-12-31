@@ -64,6 +64,13 @@ describe('617차 전에 만든 부품 찾기', () => {
     // 면만 달리 나눠 적은 것
     const split = await find([file('나눔.stp', doc(cut))], { now: { ...file('곧음.stp', doc(panel(flat).solid)), hidden: false } });
     expect(split.rows.map(say)).toEqual(['same']);
+    // 관통 구멍뿐인 판은 뒤집으면 곧 거울이라 좌우가 없다: 어느 쪽에서 막았든 거울이라고 하지 않고 구멍 하나가 막혔다고 한다. 거꾸로 찾아도 같다
+    const thru = { ...file('관통뿐.stp', doc(panel(flat).solid)), hidden: false };
+    const one = (p: Panel, i: number): Panel => ({ ...p, bores: p.bores.map((b, k) => (k === i ? { ...b, deep: 5 } : b)) });
+    const [plain, other] = [doc(panel(one(flat, 0)).solid), doc(panel(one({ ...mirrored, bores: mirrored.bores.filter((b) => !b.deep) }, 0)).solid)];
+    const notes = (r: MadeRow): string => `${say(r)} ${r.lines.map((l) => l.notes).join()}`;
+    expect((await find([file('위.stp', plain), file('밑.stp', other)], { now: thru })).rows.map(notes)).toEqual(['near hole opened', 'near hole opened']);
+    expect((await find([file('관통뿐.stp', doc(panel(flat).solid))], { now: { ...file('밑.stp', other), hidden: false } })).rows.map(notes)).toEqual(['near hole closed']);
     // 같다고 볼 거리를 넓히면 그만큼까지는 같은 것이고, 조금 다른 것을 보지 않기로 하면 나오지 않는다
     const wide = file('넓은 것.stp', list[3]![1]);
     expect([(await find([wide], { gap: 0.05 })).rows.map(say), (await find([wide], { share: 1 })).rows]).toEqual([['same'], []]);

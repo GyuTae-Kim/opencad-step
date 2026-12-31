@@ -37,12 +37,24 @@ describe('567차: 달라진 면을 사람이 읽는 말로', () => {
   const slotted = (n: number): S => (w) => extrude(w, [slot(n, 4)], 0, 5);
   /** ㄱ자로 굽힌 판(안쪽 반지름 3) */
   const bent = (t: number): S => (w) => extrude(w, [[...pts([0, 0], [40, 0], [40, t]), { p: [t + 3, t], arc: [t + 3, t + 3, false] }, ...pts([t, t + 3], [t, 30], [0, 30])]], 0, 25);
+  /** P를 가로축으로 뒤집어 같은 자리에 놓은 것: 막힌 구멍만 밑에서 열린다 */
+  const under: S = (w) => {
+    const outer = w.bake;
+    const turn = { R: [[1, 0, 0], [0, -1, 0], [0, 0, -1]], t: [0, 50, 8] } as M;
+    w.bake = outer ? mulMM(outer, turn) : turn;
+    const id = drilled(w, [80, 50, 8], HOLES.map(([x, y, prof]): Bore => [x, 50 - y, prof]));
+    w.bake = outer;
+    return id;
+  };
   // 손질 → 적는 말. 옮기고 돌려 좌표에 바로 적은 파일에서 달리 읽히는 것은 넷째에
   const cases: Record<string, [S, S, string[], string[]?]> = {
     '구멍 지름': [P(), P(at(1, [30, 25, blind(4.5, 8, 5)])), ['hole d9 d 8>9']],
     '구멍 자리': [P(), P(at(1, [32, 25, blind(4, 8, 5)])), ['hole d8 move 2']],
     '구멍 깊이': [P(), P(at(1, [30, 25, blind(4, 8, 6)])), ['hole d8 depth 5>6']],
     '막힌 구멍을 뚫음': [P(), P(at(1, [30, 25, through(4, 8)])), ['hole d8 opened']],
+    // 617차: 관통 구멍은 여는 쪽이 없다 — 밑에서 판 막힌 구멍(판을 뒤집어 놓음)을 뚫은 것과, 관통 구멍을 밑에서 막은 것
+    '밑에서 막힌 구멍을 뚫음': [under, P(at(1, [30, 25, through(4, 8)])), ['hole d8 opened']],
+    '밑에서 막음': [P(at(1, [30, 25, through(4, 8)])), under, ['hole d8 closed']],
     '구멍 더함': [P(), P([...HOLES, [50, 10, through(2, 8)]]), ['hole d4 new']],
     '구멍 뺌': [P(), P(HOLES.slice(0, 2)), ['hole d6 gone']],
     카운터보어: [P(), P(at(2, [70, 40, step(3, 8, 6, 3)])), ['hole d6 bore+']],

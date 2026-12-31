@@ -1019,7 +1019,9 @@ function holeLines(A: readonly HoleAt[], B: readonly HoleAt[], near: number, say
     const d = sub(y.mouth, x.mouth);
     return len(addScaled(d, y.out, -dot(d, y.out)));
   };
-  const facing = (x: HoleAt, y: HoleAt): boolean => parallel(x, y) && (dot(x.out, y.out) > 0 || (x.h.through && y.h.through));
+  /** 단이 없는 관통 구멍은 여는 쪽이 따로 없다: 밑에서 판 막힌 구멍을 뚫은 것도 같은 구멍이다(617차 — 없어짐과 새로 생김으로 적던 것) */
+  const either = (x: HoleAt): boolean => x.h.through && !x.steps.length;
+  const facing = (x: HoleAt, y: HoleAt): boolean => parallel(x, y) && (dot(x.out, y.out) > 0 || (x.h.through && y.h.through) || (x.h.through !== y.h.through && (either(x) || either(y))));
   const tell = (x: HoleAt, y: HoleAt): void => {
     oa.delete(x);
     ob.delete(y);

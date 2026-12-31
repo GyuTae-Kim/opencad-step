@@ -2,10 +2,12 @@
 import { expect, it } from 'vitest';
 import { ballFlat, between, flatten, nearing, span, windows, work } from '../src/app/movenear';
 import { sweep } from '../src/app/movesweep';
+import { createDoc } from '../src/app/docmake';
 import type { V3 } from '../src/math';
+import { stepToScene } from '../src/scene';
 import { shift, write } from './comparecheck';
 import { box, drilled, hexa } from './holeText';
-import { pts, revolve } from './solids';
+import { extrude, pts, revolve } from './solids';
 import { readText, shapeOf, type Solid } from './wallcheck';
 
 const flat = flatten([[0, 0, 0], [4, 0, 0], [0, 4, 0]]);
@@ -60,4 +62,23 @@ it('617차: 구멍에 든 핀이 어긋난 축으로 돌 때의 가장 가까운
   const before = work.looks;
   const [same, near] = [turn(0.06).up!, turn(0.11).up!.near!];
   expect([same.hits.length, same.near, Number(near.d.toFixed(3)), Number(((near.s * 180) / Math.PI).toFixed(0)), work.looks - before < 300_000]).toEqual([0, null, 0.04, 180, true]);
+});
+
+it('617차: 터진 고리가 어긋난 축으로 돌 때도 가장 가까운 틈이 두 원의 식과 같다. 끝면의 삼각형이 덮은 구멍 속을 처음부터 가까운 데로 보지 않는다', () => {
+  // 구멍 R4.652와 핀 R4.62(차 0.032). 도는 축에서 고리의 가운데까지 0.0091, 핀의 가운데까지 0.0081이라 두 쪽이 갈라설 때 0.032 − 0.0171
+  const [Rh, Ro, half] = [4.652, 8.624, (92.449 / 360) * Math.PI];
+  const ring = (at: number): Solid => (w) => {
+    const P = (r: number, a: number): [number, number] => [r * Math.cos(a), r * Math.sin(a)];
+    return extrude(w, [[{ p: P(Ro, at + half), arc: [0, 0, true] }, { p: P(Ro, at - half) }, { p: P(Rh, at - half), arc: [0, 0, false] }, { p: P(Rh, at + half) }]], 0, 6.994);
+  };
+  const pin: Solid = (w) => revolve(w, pts([0, -3], [4.62, -3], [4.62, 10], [0, 10]));
+  // 둥근 면을 10°마다 나눈 것(정밀한 화면)에서 드러났다
+  const got = [2.1318, 0.7, 5.6].map((at) => {
+    const text = new TextEncoder().encode(write({ name: '조립', kids: [{ name: '고리', solid: ring(at) }, { name: '핀', solid: pin, at: shift(0.003, -0.002, 0) }] }));
+    const d = createDoc('a.stp', 1, { scene: stepToScene(text, { angleTolerance: 10, chordTolerance: 0.1, props: false }), ms: 1 } as never);
+    const near = sweep({ shapes: d.scene.meshes.map((m, k) => ({ ...shapeOf(d, k), closed: !!m.closed })), moving: 1, mm: 1, motion: { kind: 'turn', o: [-0.001, -0.009, 0], a: [0, 0, 1] }, from: 0, to: 2 * Math.PI }).up!.near;
+    return near && Number(near.d.toFixed(4));
+  });
+  const want = Number((0.032 - Math.hypot(0.001, 0.009) - Math.hypot(0.004, 0.007)).toFixed(4));
+  expect(got).toEqual([want, want, want]);
 });

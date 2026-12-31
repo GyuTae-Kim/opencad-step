@@ -4584,5 +4584,6 @@
   "많이 다른 것까지: 같은 정도가 {0}% 넘게": "Auch stark abweichende: zu mehr als {0} % gleich",
   "앱이 정한 처음 값: 거리 {0} · 같은 정도 {1}%. 같은 정도는 겉넓이로 세고, 달라진 면은 바뀐 만큼만 뺍니다(부품 크기의 5%보다 더 바뀌었으면 모두).": "Anfangswerte der App: Abstand {0} · zu {1} % gleich. Die Gleichheit wird nach der Oberfläche gezählt; eine geänderte Fläche wird nur so weit abgezogen, wie sie sich geändert hat (ganz, wenn um mehr als 5 % der Teilegröße).",
   "같은 정도": "Gleichheit",
-  "같은 정도 (%)": "Gleichheit (%)"
+  "같은 정도 (%)": "Gleichheit (%)",
+  "거울 짝인지 가리지 못함": "Spiegelung nicht feststellbar"
 }

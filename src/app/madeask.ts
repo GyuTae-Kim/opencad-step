@@ -59,7 +59,7 @@ export function kindText(r: Pick<MadeRow, 'kind' | 'mirror'>): string {
     case 'scaled':
       return r.mirror ? '크기와 좌우가 다른 것' : '크기만 다른 것';
     case 'doubt':
-      return '같은지 가리지 못함';
+      return r.mirror ? '거울 짝인지 가리지 못함' : '같은지 가리지 못함';
     case 'near':
       return r.mirror ? '거울에 비추면 조금 다른 것' : '조금 다른 것';
   }

@@ -4584,5 +4584,6 @@
   "많이 다른 것까지: 같은 정도가 {0}% 넘게": "Very different too: over {0}% alike",
   "앱이 정한 처음 값: 거리 {0} · 같은 정도 {1}%. 같은 정도는 겉넓이로 세고, 달라진 면은 바뀐 만큼만 뺍니다(부품 크기의 5%보다 더 바뀌었으면 모두).": "Initial values set by the app: distance {0} · {1}% alike. Likeness is counted by surface area; a changed face is deducted only by how much it changed (fully if by more than 5% of the part size).",
   "같은 정도": "Likeness",
-  "같은 정도 (%)": "Likeness (%)"
+  "같은 정도 (%)": "Likeness (%)",
+  "거울 짝인지 가리지 못함": "Cannot tell whether mirrored"
 }
