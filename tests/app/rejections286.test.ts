@@ -368,11 +368,18 @@ const SITES: Record<string, Site[]> = {
     ['.then((m) => {', 1, 'P17'],
     ['void host.saveDxf?.(m.wrenchCsvFile(', 1, 'P17'],
   ],
+  'src/app/boltlenview.ts': [
+    ["void import('./boltlenpaper')", 1, 'P17'],
+    ['.catch(again)', 1, 'P17'],
+    ['.then(async (m) => {', 1, 'P17'],
+    ['void host.saveDxf?.(await m.lenFile(', 1, 'P17'],
+  ],
   'src/app/fastview.ts': [
     ["void import('./wrenchview')", 1, 'P17'],
+    ["void import('./boltlenview')", 1, 'P17'],
     ["void import('./fastpaper')", 1, 'P17'],
-    ['.catch(again)', 2, 'P17'],
-    ['.then((m) => {', 2, 'P17'],
+    ['.catch(again)', 3, 'P17'],
+    ['.then((m) => {', 3, 'P17'],
     ['void host.saveDxf?.(what', 1, 'P17'],
   ],
   // 590차: 부품마다의 실패는 부품표의 까닭으로, 그 밖의 거절은 둘째 인자(상자의 까닭 줄)로

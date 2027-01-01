@@ -11,7 +11,7 @@ import type { Joint as FastJoint } from './fasttable';
 import type { FitSeat, V3 } from './fits';
 import { holeShape } from './holetable';
 import { safeLocalStorage } from './theme';
-import { type Dim, type DriverSize, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Say, sizeKey, type ToolKind, type Tools, type Trial, type TrySay, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
+import { type Dim, type DriverSize, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Reach, type Room, type Say, sizeKey, type ToolKind, type Tools, type Trial, type TrySay, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
 
 export interface WrenchRequest extends WrenchAsk {
   id: number;
@@ -19,7 +19,13 @@ export interface WrenchRequest extends WrenchAsk {
   /** 있으면 이 공구들을 한 번에 대어 본다(613차) */
   trials?: readonly Trial[];
 }
-export type WrenchResponse = { id: number; type: 'wrench'; result: WrenchResult } | { id: number; type: 'tries'; says: TrySay[][] } | { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'error'; message: string };
+/** 길이를 바꿔 볼 볼트들의 앞뒤로 비어 있는 만큼(618차 — boltlenview.ts) */
+export interface RoomRequest extends Pick<WrenchAsk, 'shapes' | 'seats' | 'mm'> {
+  id: number;
+  type: 'rooms';
+  reaches: Reach[];
+}
+export type WrenchResponse = { id: number; type: 'rooms'; rooms: Room[] } | { id: number; type: 'wrench'; result: WrenchResult } | { id: number; type: 'tries'; says: TrySay[][] } | { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'error'; message: string };
 
 const round = (v: number, by: number): number => Math.round(v / by) * by;
 /**
@@ -75,7 +81,8 @@ export function keepTools(x: Tools | null): void {
 }
 
 /** 공구가 물 데가 있는 볼트들과, 부품들의 자리. seen은 표를 찾을 때 보이던 그물 모두(면의 표가 없거나 닫히지 않은 것도 막는 것으로 본다) */
-export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'ids'>, seen: readonly string[], mm: number, tools: Tools): { ask: WrenchAsk; ids: string[] } {
+/** 표의 바디들 뒤에 그때 보이던 나머지를 이은 형상과 자리 */
+export function aroundAsk(d: StepDoc, t: Pick<FastTable, 'ids'>, seen: readonly string[]): { shapes: WrenchShape[]; seats: FitSeat[]; ids: string[] } {
   const known = new Set(t.ids);
   const ids = [...t.ids, ...seen.filter((id) => !known.has(id))];
   const meshes = new Map(d.scene.meshes.map((m) => [m.id, m]));
@@ -91,6 +98,10 @@ export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'i
     }
     return { shape, ...(m.matrix ? { matrix: [...m.matrix] } : {}), ...(m.origin ? { origin: m.origin } : {}) };
   });
+  return { shapes, seats, ids };
+}
+export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'ids'>, seen: readonly string[], mm: number, tools: Tools): { ask: WrenchAsk; ids: string[] } {
+  const { shapes, seats, ids } = aroundAsk(d, t, seen);
   const joints = t.joints.map((j) => jointOf(j, t, mm));
   // 이 볼트들이 쓰는 크기만: 다른 파일에서 남긴 크기는 화면과 종이에 적지 않는다
   const full: Tools = { ...tools, out: {}, in: {}, rec: {} };

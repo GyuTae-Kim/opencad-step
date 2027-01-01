@@ -311,6 +311,8 @@ export interface Read {
   drums: Map<number, { o: V3; a: V3; r: number }>;
   mid: V3;
   r: number;
+  /** 삼각형마다 두른 공(가운데와 반지름): 멀리 있는 것을 귀마다 옮겨 보지 않고 버린다(618차) */
+  balls: Float64Array;
 }
 /** 매끈한 곡면에서 이웃한 두 삼각형이 꺾인 만큼 진짜 면은 현의 밖에 있다: 폭 b인 조각이 δ씩 꺾이면 (b/2)·tan(δ/4) */
 export function readForm(s: WrenchShape): Read {
@@ -370,7 +372,14 @@ export function readForm(s: WrenchShape): Read {
       pad[had] = Math.max(pad[had]!, by);
     }
   }
-  return { P, I, n, pad, face, drums, mid, r: Math.hypot(...sub(hi, mid)) };
+  const balls = new Float64Array(n * 4);
+  for (let t = 0; t < n; t++) {
+    const [a, b, c] = [vert(t, 0), vert(t, 1), vert(t, 2)];
+    const m: V3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    balls.set(m, t * 4);
+    balls[t * 4 + 3] = Math.max(Math.hypot(...sub(a, m)), Math.hypot(...sub(b, m)), Math.hypot(...sub(c, m)));
+  }
+  return { P, I, n, pad, face, drums, mid, r: Math.hypot(...sub(hi, mid)), balls };
 }
 
 /** 축의 틀로 옮긴 삼각형들: 가까운 것부터 */
@@ -440,7 +449,9 @@ class Around {
         if (Math.hypot(a[0]!, a[1]!) > 1e-4 * Math.hypot(...a)) continue;
         if (Math.hypot(go(d.o, 0, M[0]!), go(d.o, 0, M[1]!)) <= 1e-4 * d.r * k + 1e-6) round.set(g, d.r * k);
       }
+      const grow = Math.max(Math.hypot(...q.cols[0]!), Math.hypot(...q.cols[1]!), Math.hypot(...q.cols[2]!)) * mm;
       for (let t = 0; t < f.n; t++) {
+        if (Math.hypot(go(f.balls, t * 4, M[0]!), go(f.balls, t * 4, M[1]!)) - f.balls[t * 4 + 3]! * grow * 1.01 > to) continue;
         const z = [0, 0, 0];
         const xy = [0, 0, 0, 0, 0, 0];
         let [z0, z1] = [Infinity, -Infinity];
@@ -991,4 +1002,60 @@ export function findWrench(ask: WrenchAsk, onProgress: (done: number, total: num
   for (const i of knots) Object.assign(out[i]!, { knot: true, state: 'no' satisfies State });
   onProgress(total, total);
   return { joints: out, order: knots.size ? order.filter((i) => !knots.has(i)) : order };
+}
+
+// ───────────────────────── 길이를 바꿀 자리(618차) ─────────────────────────
+
+/** 길이를 바꿔 볼 볼트 하나. 길이는 mm이고, 높이는 볼트의 길이를 재는 자리(o)에서 끝(a) 쪽으로 잰다 */
+export interface Reach {
+  o: V3;
+  a: V3;
+  seat: number;
+  /** 볼트와 그 너트 · 와셔: 머리 쪽 길을 볼 때는 뺀다 */
+  own: number[];
+  /** 나사의 반지름, 머리의 반지름과 높이 */
+  r: number;
+  head: { r: number; hi: number };
+  /** 물리기 시작하는 자리 */
+  from: number;
+  /** 지나는 부품마다 그 살이 끝나는 자리. 막힌 구멍이 난 부품은 null(바닥은 구멍의 깊이로 안다) */
+  past: [seat: number, hi: number | null][];
+}
+/** 끝 쪽에서 처음 막는 것(ahead)과 머리를 곧게 물릴 수 있는 만큼(behind). 물리기 전에 이미 뚫고 있는 부품이 있으면 pierced */
+export interface Room {
+  ahead: { z: number; seat: number } | null;
+  behind: { z: number; seat: number } | null;
+  pierced: number | null;
+}
+/** 일의 양: 볼트마다 그 둘레에 상자가 걸치는 부품의 삼각형을 두 쪽으로 한 번씩 */
+export function roomsOf(ask: Pick<WrenchAsk, 'shapes' | 'seats' | 'mm'> & { reaches: readonly Reach[] }, onProgress: (done: number, total: number) => void = () => {}): Room[] {
+  const total = ask.shapes.length + ask.reaches.length;
+  let done = 0;
+  const world = worldOf(ask, () => onProgress(done++, total));
+  return ask.reaches.map((x) => {
+    onProgress(done++, total);
+    const look = (u: V3, own: readonly number[], r: number): Around => new Around(world, { o: x.o, u, drive: 'plain', body: { r, lo: 0, hi: 0, back: 0 }, tip: 0 }, new Set(own), r + world.pad + 1, 0, 0);
+    /** 반지름 r이 지날 때 from보다 위에서 처음 막는 것 */
+    const first = (view: Around, r: number, from: number, has: Has): { z: number; seat: number } | null => {
+      const z = view.roof(r, from, has);
+      if (!Number.isFinite(z)) return null;
+      const near = view.disc(r, Math.max(from, z - 1e-3), z + 1e-3, has);
+      return { z, seat: [...near].reduce((m, q) => (q[1] < m[1] ? q : m), [-1, Infinity])[0] };
+    };
+    const least = (l: readonly ({ z: number; seat: number } | null)[]): { z: number; seat: number } | null => l.reduce((m, q) => (q && (!m || q.z < m.z) ? q : m), null);
+    const on = look(x.a, [x.seat], x.r);
+    const met = new Map(x.past);
+    const other: Has = (s) => !met.has(s);
+    const through = first(on, 0.98 * x.r, EPS, other);
+    // 호칭대로 그린 다른 나사 구멍은 반지름이 볼트와 같다: 꼭 맞는 구멍도 막는 것으로 친다
+    const wide = 1.02 * x.r;
+    const ahead = least([
+      first(on, wide, Math.max(EPS, x.from), other),
+      // 지나온 부품도 그 구멍을 나온 뒤에 다른 데가 막을 수 있다(ㄷ자로 굽은 판의 건너편)
+      ...[...met].map(([seat, hi]) => (hi === null ? null : first(on, wide, hi + Math.max(0.05, 0.04 * x.r), (s) => s === seat))),
+    ]);
+    const off = look(x.a.map((c) => 0 - c) as V3, x.own, x.head.r);
+    const roof = first(off, 0.99 * x.head.r, x.head.hi + EPS, () => true);
+    return { ahead, behind: roof && { z: roof.z - x.head.hi, seat: roof.seat }, pierced: through && through.z < x.from - 0.05 ? through.seat : null };
+  });
 }

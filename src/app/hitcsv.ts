@@ -39,7 +39,7 @@ export function moveCsv(d: StepDoc, answer: MotionAnswer, turn: boolean, sent: r
       side
         ? [
             ...side.hits.map((x) => [tr(way), tr('걸림'), place(x.s), nameOf(d, sent[x.a]!), nameOf(d, sent[x.b]!), faceOf(x.a, x.fa), faceOf(x.b, x.fb), '', ...x.at.map(len), [...(x.held ? ['처음부터 겹쳐 있던 짝'] : []), ...(x.approx ? ['식이 없는 굽은 면이라 어림값'] : [])].map(tr).join('; ')]),
-            ...(side.near ? [[tr(way), tr('가장 가까워지는 틈'), place(side.near.s), nameOf(d, sent[side.near.a]!), nameOf(d, sent[side.near.b]!), '', '', len(side.near.d), ...side.near.q.map(len), side.near.approx ? tr('식이 없는 굽은 면이라 어림값') : '']] : []),
+            ...(side.near ? [[tr(way), tr('가장 가까워지는 틈'), place(side.near.s), nameOf(d, sent[side.near.a]!), nameOf(d, sent[side.near.b]!), '', '', len(side.near.d), ...side.near.q.map(len), side.near.approx ? tr(side.near.approx === 'rim' ? '곡선으로 끝나는 평면의 가장자리라 어림값' : '식이 없는 굽은 면이라 어림값') : '']] : []),
           ]
         : [],
     ),

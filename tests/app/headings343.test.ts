@@ -148,6 +148,8 @@ describe('343차 (가) 소스 글: 머리글 요소 자리', () => {
     // 593차: 두 표의 제목은 나눠 쓰는 틀(findgroup.ts)이, 그 안의 갈래 제목은 저마다
     'fastview.ts': 'h3 1',
     'wrenchview.ts': 'h3 1',
+    // 618차: 볼트 종류 줄이기(체결 부품 표 안의 h3)
+    'boltlenview.ts': 'h3 1',
     'torchview.ts': 'h3 1',
     // 610차: 들어 올릴 때(부피를 기다리는 동안과 다 그린 뒤의 h2는 한 번에 하나)
     'liftview.ts': 'h2 2 · h3 4',

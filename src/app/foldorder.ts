@@ -66,6 +66,8 @@ export interface Fold {
   /** 굽힘선에서 뒤쪽에 댄 변까지(접기 전). 댈 곧은 변이 없으면 null. low면 아래로 접은 날개라 손가락을 다이의 윗면보다 낮춰 댄다 */
   gauge: number | null;
   low: boolean;
+  /** 손가락이 닿아야 하는 데의 높이(다이의 윗면에서. low면 아래로). 기운 날개는 끝에만 닿아, 손가락이 그보다 짧으면 거리가 달라진다 */
+  high: number;
   /** 댄 변에서 접은 뒤의 바깥 모까지 */
   outer: number | null;
   /** 굽힘선의 두 끝(X)과, 펀치를 놓는 두 끝 */
@@ -493,6 +495,7 @@ const UP: Exit = { way: 'up', slide: 0, to: 1, at: [0, 0], part: -1 };
 interface Gauge {
   s: number;
   low: boolean;
+  high: number;
 }
 
 /** 이미 folded가 접힌 판에서 묶음 g를 접어 본다. front는 앞에 놓는 쪽 */
@@ -742,19 +745,19 @@ function span(l: readonly V3[], c: number): P2[] {
 }
 
 /** 백게이지의 손가락이 닿는 높이(판에서)와 폭 */
-const FINGER = 20;
+export const FINGER = 20;
 /** 백게이지에 댈 곧은 변까지의 거리: 손가락의 높이에서 가장 바깥인 데가 굽힘선과 나란해야 한다 */
 function gaugeOf(list: readonly Body[], t: number, V: number, die: number): Gauge | null {
   const up = flatEdge(list, 0, FINGER + t, V / 2);
-  if (up !== null) return { s: up, low: false };
+  if (up) return { ...up, low: false };
   // 아래로 접은 날개의 바깥 면: 다이 뒤에서 손가락을 낮춘다
   const down = flatEdge(list, -FINGER, t, die / 2 + 1);
-  return down === null ? null : { s: down, low: true };
+  return down && { s: down.s, low: true, high: -down.high };
 }
-/** 높이 low ~ top에서 가장 바깥인 데 가운데 굽힘선과 나란한 것(굽힘선에서 from보다 먼 것) */
-function flatEdge(list: readonly Body[], low: number, top: number, from: number): number | null {
-  /** 높이 lo ~ hi에 든 데의 (X, s) */
-  const zone = (lo: number, hi: number): P2[][] =>
+/** 높이 low ~ top에서 가장 바깥인 데 가운데 굽힘선과 나란한 것(굽힘선에서 from보다 먼 것)과, 거기서 다이의 윗면에 가장 가까운 높이 */
+function flatEdge(list: readonly Body[], low: number, top: number, from: number): { s: number; high: number } | null {
+  /** 높이 lo ~ hi에 든 데의 (X, s, 높이) */
+  const zone = (lo: number, hi: number): V3[][] =>
     list.flatMap(({ a, b }) => [a, b].flatMap((l) => {
       let q = l;
       for (const [z, s] of [[lo, 1], [hi, -1]] as const) {
@@ -767,17 +770,22 @@ function flatEdge(list: readonly Body[], low: number, top: number, from: number)
         });
         q = next;
       }
-      return q.length > 1 && most(q.map((p) => p[1])) > from - 0.01 ? [q.map((p): P2 => [p[0], p[1]])] : [];
+      return q.length > 1 && most(q.map((p) => p[1])) > from - 0.01 ? [q] : [];
     }));
   const [near, wide] = [zone(low - 1e-6, top), zone(low - 1, top + 1)];
-  const far = (l: readonly P2[][], x: number): number => {
-    let m = -Infinity;
+  /** x에서 자른 점들 */
+  const cut = (l: readonly V3[][], x: number, see: (s: number, z: number) => void): void => {
     for (const q of l)
       for (let i = 0; i < q.length; i++) {
         const [a, b] = [q[i]!, q[(i + 1) % q.length]!];
         if (a[0] < x === b[0] < x) continue;
-        m = Math.max(m, a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]));
+        const k = (x - a[0]) / (b[0] - a[0]);
+        see(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
       }
+  };
+  const far = (l: readonly V3[][], x: number): number => {
+    let m = -Infinity;
+    cut(l, x, (s) => (m = Math.max(m, s)));
     return m;
   };
   const xs = [...new Set(near.flat().map((p) => p[0]))].sort((a, b) => a - b);
@@ -797,7 +805,18 @@ function flatEdge(list: readonly Body[], low: number, top: number, from: number)
   // 가장 바깥 변은 짧아도 되지만, 들어간 변은 손가락이 들어갈 만큼 길어야 한다
   const good = runs.filter((r) => r.x[1] - r.x[0] >= (r.s > edge - 0.03 ? FLAT : FINGER));
   const total = (s: number): number => good.reduce((n, r) => n + (Math.abs(r.s - s) < 0.03 ? r.x[1] - r.x[0] : 0), 0);
-  return good.reduce<number | null>((m, r) => (m === null || total(r.s) > total(m) + 0.1 || (total(r.s) > total(m) - 0.1 && r.s > m) ? r.s : m), null);
+  const s = good.reduce<number | null>((m, r) => (m === null || total(r.s) > total(m) + 0.1 || (total(r.s) > total(m) - 0.1 && r.s > m) ? r.s : m), null);
+  if (s === null) return null;
+  // 기운 날개의 끝처럼 높은 데에만 닿으면, 그보다 짧은 손가락은 다른 데에 닿는다
+  let high = 0;
+  for (const r of good) {
+    if (Math.abs(r.s - s) >= 0.03) continue;
+    let z = Infinity;
+    // 옆으로 기운 날개의 끝은 굽힘선에 가까운 쪽이 낮다: 손가락은 그 낮은 데에 댄다
+    for (const k of [1e-6, 0.5, 1 - 1e-6]) cut(near, r.x[0] + (r.x[1] - r.x[0]) * k, (v, h) => v > r.s - 0.01 && Math.abs(h) < Math.abs(z) && (z = h));
+    if (Math.abs(z) > Math.abs(high)) high = z;
+  }
+  return { s, high };
 }
 
 // ───────────────────────── 차례 ─────────────────────────
@@ -848,7 +867,7 @@ function stepOf(b: Bench, n: Node): Fold {
   const right = (Math.sign(s.links[part]!.x1 - s.links[part]!.x0) * n.front * (G.up ? 1 : -1)) as 1 | -1;
   const path = (x: Exit): Path => ({ way: x.way, slide: x.slide, right: x.to === right, loose: x.at.some((v) => v !== 0) });
   return {
-    bends: G.bends, up: G.up, front: n.front, flip, turn, gauge: gauge?.s ?? null, low: !!gauge?.low,
+    bends: G.bends, up: G.up, front: n.front, flip, turn, gauge: gauge?.s ?? null, low: !!gauge?.low, high: gauge?.high ?? 0,
     outer: gauge === null ? null : gauge.s - G.wide / 2 + (G.r + s.t) * Math.tan(G.angle / 2),
     line: t.line, tool: t.tool, long: t.long, bare: t.bare, holes: near.length, hole: near[0] ?? 0, into: path(t.into), off: path(t.off), stuck: t.stuck,
   };

@@ -84,6 +84,14 @@ export const nut = (s: number, b: number, m: number, c = 0.06 * b) => (w: Moved)
   const hole = turned(w, pts([b / 2 + c, m], [b / 2, m - c], [b / 2, c], [b / 2 + c, 0]), [0, 0], true);
   return w.solid([...side.faces, ...hole.faces, w.face([w.bound(side.under), w.bound(w.loop([w.oe(hole.ring[3]!, true)]), false)], w.plane([0, 0, 0], [0, 0, -1])), w.face([w.bound(side.over), w.bound(w.loop([w.oe(hole.ring[0]!, false)]), false)], w.plane([0, 0, m]))], '');
 };
+/** 모자 너트(618차): 맞변 s · 구멍 지름 b · 육각의 높이 m, 막힌 구멍의 깊이 */
+export const acorn = (s: number, b: number, m: number, deep: number) => (w: Moved): number => {
+  const side = walls(w, hexagon(s), 0, m);
+  const R = 0.45 * s;
+  const dome = turned(w, [{ p: [R, m], arc: [0, m, true] }, { p: [0, m + R] }], [0, 0], true);
+  const hole = turned(w, pts([0, deep], [b / 2, deep], [b / 2, 0]), [0, 0], true);
+  return w.solid([...side.faces, ...dome.faces, ...hole.faces, w.face([w.bound(side.under), w.bound(w.loop([w.oe(hole.ring[hole.ring.length - 1]!, true)]), false)], w.plane([0, 0, 0], [0, 0, -1])), w.face([w.bound(side.over), w.bound(w.loop([w.oe(dome.ring[0]!, false)]), false)], w.plane([0, 0, m]))], '');
+};
 /** 한쪽이 트인 스프링 와셔(평평하게 그린 것)의 밑그림 */
 export const split = (r: number, R: number, gap = 0.12): Seg[][] => {
   const on = (q: number, a: number): P2 => [q * Math.cos(a), q * Math.sin(a)];

@@ -1,13 +1,14 @@
 /** 600차: 움직여 보기의 거리 셈(src/app/movenear.ts)과, 둥근 면이 든 조립에서 하는 일의 양(src/app/movesweep.ts). 답은 손셈이다. 무작위 견줌은 저장소 밖에서 한 번 */
 import { expect, it } from 'vitest';
 import { ballFlat, between, flatten, nearing, span, windows, work } from '../src/app/movenear';
-import { sweep } from '../src/app/movesweep';
+import { type MotionGap, sweep } from '../src/app/movesweep';
 import { createDoc } from '../src/app/docmake';
 import type { V3 } from '../src/math';
 import { stepToScene } from '../src/scene';
+import { carved, disc, slope } from './cellText';
 import { shift, write } from './comparecheck';
 import { box, drilled, hexa } from './holeText';
-import { extrude, pts, revolve } from './solids';
+import { arched, extrude, pts, revolve } from './solids';
 import { readText, shapeOf, type Solid } from './wallcheck';
 
 const flat = flatten([[0, 0, 0], [4, 0, 0], [0, 4, 0]]);
@@ -81,4 +82,25 @@ it('617차: 터진 고리가 어긋난 축으로 돌 때도 가장 가까운 틈
   });
   const want = Number((0.032 - Math.hypot(0.001, 0.009) - Math.hypot(0.004, 0.007)).toFixed(4));
   expect(got).toEqual([want, want, want]);
+});
+
+it('618차: 비스듬히 뚫은 구멍 속의 기둥이 다가갈 때도 두 원의 식과 같고, 그 밖의 곡선으로 끝나는 평면의 가장자리는 어림이라고 한다', () => {
+  const at = (solid: Solid, moving: Solid, p: [number, number, number], a: [number, number, number], to: number): MotionGap | null => {
+    const text = new TextEncoder().encode(write({ name: '조립', kids: [{ name: '움직임', solid: moving, at: shift(...p) }, { name: '판', solid }] }));
+    const d = createDoc('a.stp', 1, { scene: stepToScene(text, { angleTolerance: 30, chordTolerance: 0.1, props: false }), ms: 1 } as never);
+    return sweep({ shapes: d.scene.meshes.map((m, k) => ({ ...shapeOf(d, k), closed: !!m.closed })), moving: 1, mm: 1, motion: { kind: 'slide', o: [0, 0, 0], a }, from: 0, to }).up!.near;
+  };
+  /** 윗면이 기운 판의 곧은 구멍(윗면과는 타원으로 만난다)에 든 기둥: 두 반지름의 차 − 두 가운데 사이 */
+  const slant = (R: number, r: number, side: number, high: number, [kx, ky]: [number, number], x: number, a: [number, number, number], to: number): number[] => {
+    const near = at((w) => carved(w, [-side, -side, side, side], [disc(0, 0, R, [0, high])], [undefined, slope(high, kx, ky)], high), (w) => revolve(w, pts([0, -20], [r, -20], [r, 60], [0, 60])), [x, 0, 0], a, to)!;
+    return [Number(near.d.toFixed(2)), Number((R - r - Math.hypot(x + a[0] * to, a[1] * to)).toFixed(2))];
+  };
+  const [got, want] = slant(2.881, 1.542, 3.218, 19.521, [-0.249, 0.197], 0.277, [0.995551, -0.094223, 0], 0.851);
+  const [got2, want2] = slant(3.006, 2.59, 4.535, 22.216, [0.343, 0.219], 0.111, [0.789213, -0.614119, 0], 0.197);
+  expect([got, got2]).toEqual([want, want2]);
+  // 옆면이 자유 곡면(가운데가 y = 6까지 우묵함)인 판의 윗면 z = 8에 반지름 1인 공이 내려온다: 가운데에서는 그대로, 가장자리에서는 어림
+  const dent: Solid = (w) => arched(w, 8, { degree: 2, poles: [[20, 10], [10, 2], [0, 10]], knots: [[0, 3], [1, 3]] });
+  const ball: Solid = (w) => revolve(w, [{ p: [0, -1], arc: [0, 0, true] }, { p: [1, 0], arc: [0, 0, true] }, { p: [0, 1] }]);
+  const down = (x: number, y: number): unknown[] => { const g = at(dent, ball, [x, y, 12], [0, 0, -1], 2.5)!; return [Number(g.d.toFixed(3)), g.approx]; };
+  expect([down(3, 3), down(10, 5.95)]).toEqual([[0.5, undefined], [0.5, 'rim']]);
 });

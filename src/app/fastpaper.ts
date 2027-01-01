@@ -15,6 +15,8 @@ import type { FitSide } from './fittable';
 import { fmtCount } from './format';
 import { sizeKey } from './wrench';
 import { inker } from './nameink';
+import { lenSections } from './boltlenpaper';
+import type { LenTable } from './boltlenask';
 import type { P2 } from './outline';
 import { placeName } from './panelview';
 import { areaOf, PAPERS } from './paper';
@@ -128,7 +130,7 @@ const LESS = 3.4;
 const SMALL = 2;
 const AIR = 1.3;
 
-export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, w: WrenchTable | null = null): File {
+export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, w: WrenchTable | null = null, lens: LenTable | null = null): File {
   let pen: ReturnType<typeof inker> | null = null;
   try {
     pen = inker();
@@ -234,6 +236,8 @@ export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, w: Wren
     const into = j.into.length ? [`${tr(j.into.some((q) => q.how === 'nut') ? '너트' : '나사 구멍')} ${j.into.map((q) => sideNo(t.sideOf(q.seat))).join(', ')}`] : [];
     return { cells: [sideNo(j.bolt.side), tr(itemName(j.bolt, f)), j.parts.map((s) => sideNo(t.sideOf(s))).join(', ') || '—', v(j.grip), v(j.held), j.into.some((q) => q.how === 'nut') ? v(j.out) : '—', `${fmtCount(j.washers[0].length)} + ${fmtCount(j.washers[1].length)}`, fmtCount(list.length)], notes: [...into, ...(j.room === null || j.room < 0 ? [] : [tr(`구멍 바닥까지 ${f.len(j.room)}`)]), ...notes], off: notes.length > 0 };
   }));
+  // 618차: 볼트 종류 줄이기
+  if (lens?.plans.length) for (const x of lenSections(d, t, lens, f, tr)) table(x.name, x.cols, x.rows, x.said);
   if (w) {
     // 609차: 볼트마다 조일 공구. 번호는 화면과 CSV의 것(부품표의 번호와 몇째인지)
     const k = talkOf(f, w.ask.mm);

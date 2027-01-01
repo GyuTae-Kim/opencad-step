@@ -62,7 +62,9 @@ export interface Joint {
   /** 와셔: 머리 쪽 · 너트 쪽 */
   washers: [number[], number[]];
   /** 물린 것들 */
-  into: { seat: number; how: 'nut' | 'tap'; long: number }[];
+  into: { seat: number; how: 'nut' | 'tap'; long: number; /** passes의 몇째인지 */ at: number }[];
+  /** 그 가운데 모자 너트 */
+  caps: number[];
   grip: number | null;
   held: number | null;
   /** 끝이 나온 길이(음수면 덜 나왔다). 막힌 구멍이면 null이고 room이 끝에서 바닥까지 */
@@ -86,7 +88,7 @@ const snug = (p: Pass, d: number): boolean => p.make !== 'nut' && p.make !== 'ri
 function jointOf(bolt: Item, x: Found, passes: Pass[], d: number): Joint {
   const L = x.hi;
   const near = Math.max(0.01 * d, L * 1e-5);
-  const out: Joint = { bolt, thread: d, parts: [], washers: [[], []], into: [], grip: null, held: null, out: null, room: null, flags: [], passes };
+  const out: Joint = { bolt, thread: d, parts: [], washers: [[], []], into: [], caps: [], grip: null, held: null, out: null, room: null, flags: [], passes };
   const n = passes.length;
   const all = passes.map((_, i) => i);
   /** 너트와 골지름의 구멍, 그 밖의 조이는 살 */
@@ -109,7 +111,7 @@ function jointOf(bolt: Item, x: Found, passes: Pass[], d: number): Joint {
     for (let i = n - 2; i >= 0 && cuts(passes[i]!, d); i--) tail.unshift(i);
   }
   const over = (p: Pass): number => Math.max(0, Math.min(p.hi, L) - Math.max(p.lo, 0));
-  out.into = [...front, ...tail].map((i) => ({ seat: passes[i]!.seat, how: passes[i]!.make === 'nut' ? 'nut' : 'tap', long: over(passes[i]!) }));
+  out.into = [...front, ...tail].map((i) => ({ seat: passes[i]!.seat, how: passes[i]!.make === 'nut' ? 'nut' : 'tap', long: over(passes[i]!), at: i }));
   const [a, b] = [front.length ? passes[front[front.length - 1]!]!.hi : 0, tail.length ? passes[tail[0]!]!.lo : null];
   const rest = all.filter((i) => !front.includes(i) && !tail.includes(i));
   // 와셔: 머리(앞 너트)와 너트에서 차례로 붙어 있는 고리
@@ -280,6 +282,7 @@ export function fastened(r: Pick<FastenResult, 'list'>, ids: readonly string[], 
       const nut = items.get(q.seat);
       if (nut?.kind === 'nut' && !nut.size && j.bolt.size && nut.d <= 1.01 * j.thread && nut.d >= 0.72 * j.thread) nut.size = { label: j.bolt.size.label, d: j.bolt.size.d, ...(nut.d < 0.97 * j.thread ? { minor: true as const } : {}) };
     }
+  for (const j of joints) j.caps = j.into.flatMap((q) => (items.get(q.seat)?.found?.cap ? [q.seat] : []));
   const worn = new Set(joints.flatMap((j) => j.into.map((q) => q.seat)));
   for (const it of items.values()) if (it.kind === 'nut' && !it.size && !worn.has(it.seat) && read(ids[it.seat]!).kind !== 'nut') Object.assign(it, { kind: null, doubt: 'hex' });
   // 너트의 호칭이 볼트와 다른 것

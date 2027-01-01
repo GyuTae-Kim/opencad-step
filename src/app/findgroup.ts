@@ -28,6 +28,7 @@ export interface FindHost {
   isolateSelection(mode: 'hide'): boolean;
   /** 부피 적분이 끝나기를 기다린다: 부품의 번호가 부품표 CSV와 같게. 그사이 다른 문서를 열었으면 거짓 */
   measured(d: StepDoc, why: string): Promise<boolean>;
+  applyLooks(): void;
   saveDxf(x: Omit<FileNote, 'text'> & { text?: string | Blob }): Promise<void>;
   fail(msg: string, retry: () => unknown): (e: unknown) => undefined;
 }

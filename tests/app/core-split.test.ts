@@ -112,7 +112,7 @@ describe('코어 나눠 받기', () => {
     expect([...new Set(importsOf(readFileSync(kit, 'utf8')).values)].sort()).toEqual(['./addedto', './aim', './bom', './ctxmenu', './docmake', './edges', './entpick', './facepick', './faces', './filename', './gpucontext', './hipaint', './holesview', './imagedlg', './infoview', './keynav', './keysnap', './looks', './measure', './movetool', './opennotice', './panelview', './picklist', './placed', './pmiview', './projectmenu', './propsview', './sectionbar', './sectionview', './snap', './toolviews', './trackdir', './treeview', './upload', './viewhelp', 'opencad-viewer3d', 'opencad-viewer3d/camera', 'opencad-viewer3d/viewcube']);
     // 66차: 부품 겉모습 걸기(looks.ts LookSync)도 그 조각에만 — 앱은 뷰어를 만든 뒤 조각에서 만들고, 반투명 보기 판정(translucentView)은 doc.ts에서
     expect(files.has(join(ROOT, 'src/app/looks.ts'))).toBe(false);
-    expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, \[d\.compare, d\.mold, d\.move\]\.reduce\(\(x, y\) => y\?\.looks\(x\) \?\? x, inp\)\);/);
+    expect(readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8')).toMatch(/\(this\.lookSync \?\?= new this\.ent!\.LookSync\(\)\)\.apply\(v, \[d\.compare, d\.mold, d\.move, d\.lens\]\.reduce\(\(x, y\) => y\?\.looks\(x\) \?\? x, inp\)\);/);
     // 뷰 큐브 면 글(코어 viewcube — 0.44.0 손가락 큐브로 커짐)은 61차부터 이 조각에서 받아 앱이 바꾼다(첫 화면 번역층은 가져오지 않는다)
     expect(core).not.toContain('viewcube');
     const appText = readFileSync(join(ROOT, 'src/app/app.ts'), 'utf8');
