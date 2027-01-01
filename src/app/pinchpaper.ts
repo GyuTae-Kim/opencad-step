@@ -15,7 +15,7 @@ import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import type { Pinch } from './pinch';
-import { areaText, careTexts, colorOf, cureText, entryText, gapText, mild, NAMES, type Part, PINCH_LIMITS, poseK, ROUGH, sizeText, sumText, WAYS, whenText } from './pinchask';
+import { areaText, careTexts, colorOf, cureText, entryText, gapText, mild, NAMES, type Part, PINCH_LIMITS, poseK, rangeTexts, ROUGH, sizeText, sumText, WAYS, whenText } from './pinchask';
 import type { PinchSource } from './pinchview';
 import { PARTIAL, paperName, partial } from './placed';
 import { PLAIN, THIN } from './projectpdf';
@@ -43,7 +43,10 @@ const moveText = (s: PinchSource, tr: Say): string => {
 /** 넣은 굵기 한 줄씩 */
 const girthTexts = (s: PinchSource, tr: Say): string[] => s.table.girths.map((p) => [`${nameOf(p, tr)} ${sizeText(p, s.talk)}`.trim(), ...(p.open === null ? [] : [`${tr('늘 벌어져 있어야 할 틈')} ${s.talk.len(p.open / s.talk.mm)}`]), ...(p.shut === null ? [] : [`${tr('늘 막혀 있어야 할 틈')} ${s.talk.len(p.shut / s.talk.mm)}`])].join(' · '));
 
-/** 자리마다 한 줄(머리 줄 포함) */
+/** 답 밑에 이미 적은 것을 뺀 한계의 말 */
+const limitsOf = (care: readonly string[]): string[] => PINCH_LIMITS.filter((x) => !care.includes(x));
+
+/** 자리마다 한 줄(머리 줄 포함). 범위를 덜 넣었을지 모르면 비고에 그 말만 든 줄을 더한다: 머리 줄만 남은 표는 괜찮다는 말로 읽힌다 */
 export function pinchRows(s: PinchSource, f: Fmt, tr: Say): (string | number)[][] {
   const { table: t, talk: k } = s;
   const turn = t.move.kind === 'turn';
@@ -51,8 +54,9 @@ export function pinchRows(s: PinchSource, f: Fmt, tr: Say): (string | number)[][
   const n = (v: number): number => Number((v * f.factor).toPrecision(7)) + 0;
   const pose = (v: number): number => (turn ? Number((v / poseK(t.move)).toFixed(3)) + 0 : n(v));
   const at = (ko: string): string => (turn ? `${tr(ko)} (°)` : u(ko));
+  const head = [tr('번호'), tr('볼 몸'), u('몸의 굵기'), tr('움직이는 부품'), tr('가만히 있는 부품'), tr('언제'), at('처음 물리는 자세'), at('마지막으로 물리는 자세'), u('가장 좁은 틈'), at('가장 좁은 자세'), u('가장 벌어질 때'), u('닿는 넓이', '²'), tr('밖에서 들어올 길'), u('밖에서의 깊이'), u('더 벌릴 만큼'), u('X'), u('Y'), u('Z'), tr('비고')];
   return [
-    [tr('번호'), tr('볼 몸'), u('몸의 굵기'), tr('움직이는 부품'), tr('가만히 있는 부품'), tr('언제'), at('처음 물리는 자세'), at('마지막으로 물리는 자세'), u('가장 좁은 틈'), at('가장 좁은 자세'), u('가장 벌어질 때'), u('닿는 넓이', '²'), tr('밖에서 들어올 길'), u('밖에서의 깊이'), u('더 벌릴 만큼'), u('X'), u('Y'), u('Z'), tr('비고')],
+    head,
     ...t.list.map((x, i): (string | number)[] => {
       const p = t.girths[x.girth]!;
       return [
@@ -60,6 +64,7 @@ export function pinchRows(s: PinchSource, f: Fmt, tr: Say): (string | number)[][
         n(Math.max(0, (p.open ?? p.d!) / k.mm - x.gap)), ...x.ball.map(n), [...(mild(x, p, k.mm) ? ['넣은 틈보다 좁아짐'] : []), ...(x.area > 0 ? [] : ['모서리에서 물림']), ...(x.approx ? [ROUGH] : [])].map(tr).join('; '),
       ];
     }),
+    ...[...(t.list.length ? [] : [sumText(t)]), ...rangeTexts(t, k)].map((q) => [...head.slice(1).map(() => ''), tr(q)]),
   ];
 }
 
@@ -133,9 +138,10 @@ export function pinchPdf(s: PinchSource, f: Fmt, viewer: Viewer3d | null, photo:
   para(tr(sumText(t)), 3.5, 5.6);
   para(`${tr('움직임')}: ${moveText(s, tr)}`);
   for (const x of girthTexts(s, tr)) para(`${tr('볼 몸')}: ${x}`);
-  for (const x of careTexts(t, k)) para(tr(x));
+  const care = careTexts(t, k);
+  for (const x of care) para(tr(x));
   if (partial(d)) para(`! ${tr(PARTIAL)}`, 3, 5);
-  for (const x of PINCH_LIMITS) para(tr(x));
+  for (const x of limitsOf(care)) para(tr(x));
   y -= 4;
   // 자리마다: 왼쪽에 그림, 오른쪽에 글
   const shots = viewer ? pictures(s, viewer, photo) : [];
@@ -206,11 +212,13 @@ export async function pinchFile(what: 'pdf' | 'csv' | 'xlsx', s: PinchSource, f:
   if (what === 'pdf') return pinchPdf(s, f, viewer);
   const tr: Say = (ko) => translate(ko, screenLanguage());
   const rows = pinchRows(s, f, tr);
-  if (what === 'csv') return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-pinch.csv', notes: [`손이 끼일 데를 CSV로 저장했습니다: 자리마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`, ...(partial(s.d) ? [PARTIAL] : [])] };
+  const care = careTexts(s.table, s.talk);
+  const found = s.table.list.length;
+  if (what === 'csv') return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-pinch.csv', notes: [`손이 끼일 데를 CSV로 저장했습니다: 자리마다 한 줄, 모두 ${fmtCount(found)}줄.`, ...(partial(s.d) ? [PARTIAL] : [])] };
   const cell = (v: string | number): Cell => (typeof v === 'number' ? { num: String(v), places: Math.min(3, (String(v).split('.')[1] ?? '').length) } : v);
   const text = await writeXlsx([
     { name: tr('손이 끼일 데'), rows: [rows[0]!.map((q): Cell => ({ text: String(q), bold: true })), ...rows.slice(1).map((r) => r.map(cell))], wide: [7, 12, 12, 26, 26, 22, 16, 18, 14, 16, 16, 16, 18, 16, 14, 12, 12, 12, 34], head: 1 },
-    { name: tr('넣은 값'), rows: [[`${tr('움직임')}: ${moveText(s, tr)}`], ...girthTexts(s, tr).map((q): Cell[] => [`${tr('볼 몸')}: ${q}`]), [], ...[...careTexts(s.table, s.talk), ...PINCH_LIMITS].map((q): Cell[] => [tr(q)])], wide: [120] },
+    { name: tr('넣은 값'), rows: [[`${tr('움직임')}: ${moveText(s, tr)}`], ...girthTexts(s, tr).map((q): Cell[] => [`${tr('볼 몸')}: ${q}`]), [], ...[...care, ...limitsOf(care)].map((q): Cell[] => [tr(q)])], wide: [120] },
   ]);
-  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-pinch.xlsx', notes: [`손이 끼일 데를 엑셀로 저장했습니다: 자리와 넣은 값의 장, 자리 ${fmtCount(rows.length - 1)}곳.`, ...(partial(s.d) ? [PARTIAL] : [])] };
+  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-pinch.xlsx', notes: [`손이 끼일 데를 엑셀로 저장했습니다: 자리와 넣은 값의 장, 자리 ${fmtCount(found)}곳.`, ...(partial(s.d) ? [PARTIAL] : [])] };
 }

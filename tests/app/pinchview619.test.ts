@@ -43,6 +43,7 @@ describe('619차 손이 끼일 데의 칸', () => {
     x.value = v;
     x.dispatchEvent(new Event('change'));
   };
+  const choose = (label: string, v: string): void => put([...panel.querySelectorAll('.move .fit-field')].find((q) => text(q.firstElementChild).startsWith(label))!.querySelector<HTMLInputElement>('select, input')!, v);
   const rows = (): string[] => [...pane().querySelectorAll('[role=listitem]')].map((r) => [...r.children].map(text).join(' | '));
   const status = (): string => text(pane().querySelector('[role=status]'));
   const find = async (): Promise<void> => {
@@ -76,7 +77,11 @@ describe('619차 손이 끼일 데의 칸', () => {
         this.stopped = true;
       }
     });
-    d = readText(write({ name: 'Asm', kids: [{ name: 'Ram', solid: block(0, 0, 0, 20, 30, 30) }, { name: 'Wall', solid: block(50, -20, -20, 60, 50, 50) }] })) as StepDoc;
+    await open(0, '26');
+  });
+  /** 밀대의 앞면이 x + 20, 벽이 50에 있는 조립을 열고, X 쪽으로 end만큼 움직이며 볼 칸까지 연다 */
+  const open = async (x: number, end: string): Promise<void> => {
+    d = readText(write({ name: 'Asm', kids: [{ name: 'Ram', solid: block(x, 0, 0, x + 20, 30, 30) }, { name: 'Wall', solid: block(50, -20, -20, 60, 50, 50) }] })) as StepDoc;
     const viewer = {
       getCamera: () => ({ yaw: 0, pitch: 0, distance: 100, target: [0, 0, 0], fovY: 0.6, projection: 'perspective', near: 1, far: 1000 }), setCamera: () => {}, canvas: { clientWidth: 800, clientHeight: 600 }, flyTo: () => Promise.resolve(),
       project: () => ({ onScreen: true }), setMesh: (m: { id: string; positions: Float32Array }) => void meshes.set(m.id, m), removeMesh: (id: string) => void meshes.delete(id), setItemLooks: () => {},
@@ -94,21 +99,19 @@ describe('619차 손이 끼일 데의 칸', () => {
     moveTool(d, host as PanelHost, tools);
     button('움직여 보기').click();
     await vi.waitFor(() => expect(panel.querySelector('.move-say')).toBeTruthy());
-    // X 쪽으로 26
-    const choose = (label: string, v: string): void => {
-      const s = [...panel.querySelectorAll('.move .fit-field')].find((q) => text(q.firstElementChild).startsWith(label))!.querySelector<HTMLInputElement>('select, input')!;
-      put(s, v);
-    };
     choose('움직임', 'slide');
     choose('미는 방향', 'x');
-    choose('끝', '26');
+    choose('끝', end);
     await vi.waitFor(() => expect(button('손이 끼일 데 보기')).toBeTruthy());
     button('손이 끼일 데 보기').click();
     await vi.waitFor(() => expect(pane()).toBeTruthy());
-  });
-  afterAll(() => {
+  };
+  const shut = (): void => {
     (d.move as { close(): void } | undefined)?.close();
     panel.remove();
+  };
+  afterAll(() => {
+    shut();
     localStorage.clear();
     vi.unstubAllGlobals();
   });
@@ -169,5 +172,30 @@ describe('619차 손이 끼일 데의 칸', () => {
     const m = d.scene.meshes[1]!;
     const bare = skinOf({ scene: { ...d.scene, meshes: [{ ...m, closed: false }] }, faces: null } as never, m.id)!;
     expect([bare.faceNames, bare.triStart[1], skinOf(d, '없는 것')]).toEqual([['mesh'], 12, null]);
+  });
+
+  it('범위를 덜 넣어 물리는 데가 없으면, 그 범위에서의 답이고 굵기만큼 벌어진 적이 없다고 화면과 CSV · 엑셀 · PDF가 말한다', async () => {
+    // 조립된 자리에서 벽까지 5이고 1까지 가는 만큼만 넣는다
+    shut();
+    await open(25, '4');
+    put(field('몸의 굵기'), '12');
+    await find();
+    const said = ['넣은 범위에서는 이 굵기가 들어갔다가 물리는 데를 찾지 못했습니다.', '12 mm만큼은 한 번도 벌어지지 않아 적지 않은 데가 두 부품 1쌍에 있습니다(가장 벌어질 때 약 5 mm). 더 벌어지는 기구면 범위를 넓혀 다시 찾으십시오.', '넣은 범위 안에서 한 번도 그 굵기만큼 벌어지지 않는 데는 적지 않습니다. 기구가 실제로 벌어지는 끝까지 범위에 넣으십시오.'];
+    const status = pane().querySelector('.move-say')!;
+    expect([status, status.nextElementSibling, status.nextElementSibling!.nextElementSibling].map(text)).toEqual(said);
+    expect([...pane().querySelectorAll('p')].filter((p) => text(p) === said[2]).length).toBe(2);
+    saved.length = 0;
+    for (const [i, k] of ['CSV', '엑셀', 'PDF'].entries()) {
+      button(`끼일 데 ${k}로 저장`).click();
+      await vi.waitFor(() => expect(saved.length).toBe(i + 1));
+    }
+    const rows = plain(saved[0]!.text as string).split('\r\n').filter(Boolean).map((l) => l.split(','));
+    expect([rows.slice(1).map((r) => r.filter(Boolean)), rows.every((r) => r.length === rows[0]!.length), saved[0]!.notes[0], saved[1]!.notes[0]]).toEqual([said.map((s) => [s]), true, '손이 끼일 데를 CSV로 저장했습니다: 자리마다 한 줄, 모두 0줄.', '손이 끼일 데를 엑셀로 저장했습니다: 자리와 넣은 값의 장, 자리 0곳.']);
+    const sheets = (await readXlsx(await bytes(saved[1]!.text as Blob))).map((s) => JSON.stringify(s.rows));
+    expect(said.slice(1).map((s) => sheets.map((q) => q.split(s).length - 1))).toEqual([[1, 1], [1, 1]]);
+    const pdf = plain(readPdf(saved[2]!.text as never).pages.flatMap((p) => p.marks.filter(isText).map((x) => x.text)).join(' '));
+    expect(['Within the entered range, no place was found', 'never open to 12 mm and are not listed. Pairs of parts: 1 (widest opening about 5 mm)', 'Enter the range all the way'].map((s) => pdf.split(s).length - 1)).toEqual([1, 1, 1]);
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => said.map((s) => translate(s, l)).filter((s) => /[가-힣]/.test(s)));
+    expect(left).toEqual([]);
   });
 });

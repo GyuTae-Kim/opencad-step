@@ -133,7 +133,10 @@ export const COLORS: readonly Rgba[] = [[0.84, 0.12, 0.38, 1], [0.93, 0.55, 0.05
 export const colorOf = (girth: number): Rgba => COLORS[girth % COLORS.length]!;
 export const WAYS = { both: '갔다가 되돌아옴', up: '처음에서 끝으로만', down: '끝에서 처음으로만' } as const;
 /** 셈하지 않은 것: 화면과 종이에 */
+/** 물리는 데가 없다는 답이 괜찮다는 말로 읽히지 않게: 덜 연 범위에서는 아무 데도 없다고 나온다 */
+const RANGE = '넣은 범위 안에서 한 번도 그 굵기만큼 벌어지지 않는 데는 적지 않습니다. 기구가 실제로 벌어지는 끝까지 범위에 넣으십시오.';
 export const PINCH_LIMITS = [
+  RANGE,
   '굵기는 지름이 그만큼인 공으로 봅니다. 물리는 힘과 빠르기, 어느 안전 규격에 맞는지는 말하지 않습니다.',
   '보이는 부품만 봅니다. 숨긴 부품과 파일에 없는 것(덮개 · 배선 · 작업대)은 모릅니다. 함께 움직이는 부품끼리의 틈은 바뀌지 않아 보지 않습니다.',
   '두 면이 85°보다 벌어져 공을 옆으로 밀기만 하는 데는 적지 않습니다. 공이 들 여유가 굵기의 1/10보다 좁은 데는 놓칠 수 있습니다.',
@@ -175,11 +178,22 @@ export function cureText(x: Pinch, p: Part, k: Talk): string[] {
 /** 모자라게 말하지 않게 0.01 mm까지 올린다 */
 const up = (v: number, k: Talk): number => Math.ceil(v * k.mm * 100 - 1e-6) / 100 / k.mm;
 export const ROUGH = '식이 없는 굽은 면이나 그물이라 어림값';
-export const sumText = (t: PinchTable): string => (t.list.length ? `물리는 데 ${fmtCount(t.list.length)}곳` : t.hidden ? '밖에서 들어올 수 있는 데에는 물리는 곳이 없습니다.' : '넣은 굵기가 물리는 데를 찾지 못했습니다.');
+export const sumText = (t: PinchTable): string => (t.list.length ? `물리는 데 ${fmtCount(t.list.length)}곳` : t.hidden ? '넣은 범위에서는 밖에서 들어올 수 있는 데에 물리는 곳이 없습니다.' : '넣은 범위에서는 이 굵기가 들어갔다가 물리는 데를 찾지 못했습니다.');
+/** 범위를 덜 넣었을지 모른다는 말: 굵기마다 그만큼은 벌어지지 않는 짝, 물리는 데가 없으면 늘 */
+export function rangeTexts(t: PinchTable, k: Talk): string[] {
+  return [
+    ...t.girths.flatMap((p, g) => {
+      const own = t.answer.narrow.filter((x) => x.girth === g);
+      return own.length ? [`${k.len((p.shut ?? p.d!) / k.mm)}만큼은 한 번도 벌어지지 않아 적지 않은 데가 두 부품 ${fmtCount(own.length)}쌍에 있습니다(가장 벌어질 때 약 ${k.len(Math.max(...own.map((x) => x.gap)))}). 더 벌어지는 기구면 범위를 넓혀 다시 찾으십시오.`] : [];
+    }),
+    ...(t.list.length ? [] : [RANGE]),
+  ];
+}
 /** 답 밑에 적는 말들 */
 export function careTexts(t: PinchTable, k: Talk): string[] {
   const maybe = t.list.filter((x) => x.entry === 'maybe').length;
   return [
+    ...rangeTexts(t, k),
     ...(t.hidden ? [`밖에서 들어올 수 없어 뺀 데 ${fmtCount(t.hidden)}곳`] : []),
     ...(maybe ? [`밖에서 들어올 수 있는지 모르는 데 ${fmtCount(maybe)}곳도 적었습니다. 직접 보십시오.`] : []),
     ...(t.rough ? [`면의 식이 없는 부품 ${fmtCount(t.rough)}개는 삼각형으로 봐 그 둘레의 틈은 어림값입니다.`] : []),

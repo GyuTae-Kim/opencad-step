@@ -71,6 +71,8 @@ export interface PinchAnswer {
   cells: number[];
   /** 겉을 읽지 못한 것(shapes의 차례) */
   unread: number[];
+  /** 범위 안에서 벌어졌다 좁아졌다 하지만 굵기만큼은 한 번도 벌어지지 않아 물리는 데로 적지 않은 두 부품과, 가장 벌어질 때의 틈(물은 단위) */
+  narrow: { girth: number; a: number; b: number; gap: number }[];
 }
 
 /** 닿는 두 쪽이 이만큼은 마주 보아야 한다: cos 95° */
@@ -201,7 +203,7 @@ class Search {
     }
   }
   /** 겉에 대어 놓은 공이 들어 있다가 물리는 때들. short는 물리지 않았을 때 모자란 만큼(mm)과 그 자세: 들어 있는 동안 가장 좁아진 것이 굵기보다 넓은 만큼, 한 번도 들지 못했으면 거기에 가장 벌어진 것이 굵기에 모자란 만큼 */
-  events(q: V3, n: V3): { list: Event[]; short: number; s: number } {
+  events(q: V3, n: V3, ways = this.ways): { list: Event[]; short: number; s: number } {
     const { path, rIn, rOut, lo, hi } = this;
     const one = rIn === rOut;
     const [c, out] = [addScaled(q, n, rIn), addScaled(q, n, rOut)];
@@ -261,12 +263,12 @@ class Search {
         const up = win.find((x, k) => k > 0 && x.tight && !win[k - 1]!.tight);
         const down = win.findLast((x, k) => k + 1 < win.length && x.tight && !win[k + 1]!.tight);
         const put = (way: 1 | -1, s: number | null): void => {
-          if (s !== null && this.ways !== (way > 0 ? 'down' : 'up')) list.push({ way, s, always: false, from: a, to: b });
+          if (s !== null && ways !== (way > 0 ? 'down' : 'up')) list.push({ way, s, always: false, from: a, to: b });
         };
         put(1, up ? up.from : j + 1 < runs.length ? b : null);
         put(-1, down ? down.to : i > 0 ? a : null);
         // 들어 있는 동안 늘 넣은 틈보다 좁다
-        if (!list.some((e) => e.from === a) && win.some((x) => x.tight)) list.push({ way: this.ways === 'down' ? -1 : 1, s: when, always: true, from: a, to: b });
+        if (!list.some((e) => e.from === a) && win.some((x) => x.tight)) list.push({ way: ways === 'down' ? -1 : 1, s: when, always: true, from: a, to: b });
       }
       i = j;
     }
@@ -490,11 +492,48 @@ class Search {
       hit = true;
       out.push({ ...s, key, a: m.a, e: ev, loose: s.loose || m.loose, area: s.off <= (h / 2) * wide && s.flush ? (h * h) / wide : 0 });
     }
+    (short >= NEVER && !list.length ? this.never : this.some).push(s);
     const far = list.length ? this.aside(s, list) : short;
     if (hit || !(lacks(far) < 2 * e * (this.rOut / this.rIn))) return;
     // 한 번도 들지 못한 자리를 막은 쪽은 무는 쪽과 다를 수 있다(움직이는 창의 옆벽에 걸려 들지 못함)
     const a = far >= ASIDE ? -1 : this.facing(s.q, s.n, when)?.a;
     if (a !== undefined) close.push({ ...s, key, a, e: { ...all, s: when }, area: 0, short: far });
+  }
+  /** 공이 한 번도 들지 못한 자리와 그 밖의 자리(다른 겉이 막은 것은 뺀다) */
+  private readonly never: Seat[] = [];
+  private readonly some: Seat[] = [];
+  /**
+   * 범위 안에서 벌어졌다 좁아졌다 하지만 굵기만큼은 한 번도 벌어지지 않는 짝과, 가장 벌어질 때의 높이. 일곱 자세에서 겉의 위쪽으로 잰다.
+   * 늘 맞닿은 끼움과 축, 나란히 미끄러지는 것은 높이가 바뀌지 않아 들지 않는다
+   */
+  narrows(): { a: number; b: number; gap: number }[] {
+    const d = 2 * this.rIn;
+    const out = new Map<string, { a: number; b: number; gap: number }>();
+    for (const { q, n, b, flush } of this.never) {
+      if (!flush) continue;
+      let [least, most, a] = [Infinity, -Infinity, -1];
+      for (let i = 0; i <= 6; i++) {
+        const s = this.lo + ((this.hi - this.lo) * i) / 6;
+        const p = this.path.back(q, s);
+        const m = this.M.near(p[0], p[1], p[2], this.N);
+        const h = dot(this.path.lean([m.x - p[0], m.y - p[1], m.z - p[2]], s), n);
+        // 어느 자세에서 위가 비는 자리는 좁은 데가 아니다(옆으로 비켜나는 것)
+        if (m.t < 0 || (m.d > SKIM && h < m.d / 2)) {
+          most = Infinity;
+          break;
+        }
+        least = Math.min(least, h);
+        if (h > most) [most, a] = [h, this.M.body[m.t]!];
+      }
+      if (!(most < d && most - least > 0.1 * d)) continue;
+      const had = out.get(`${a}|${b}`);
+      if (!had || most > had.gap) out.set(`${a}|${b}`, { a, b, gap: most });
+    }
+    // 한쪽으로만 움직일 때, 거꾸로 가면 다른 데서 물리는 짝은 굵기보다 벌어지는 것이라 범위는 넉넉하다(경첩 바로 곁은 어느 자세에서도 좁다)
+    if (this.ways !== 'both') for (const s of out.size ? this.some : []) {
+      for (const e of this.events(s.q, s.n, 'both').list) out.delete(`${this.facing(s.q, s.n, e.s)?.a}|${s.b}`);
+    }
+    return [...out.values()];
   }
   /** 닿기는 하는데 마주 보지 않는 자리의 모자람: 공이 그만큼 굴러가면 마주 본다 */
   private aside(s: Seat, list: readonly Event[]): number {
@@ -626,7 +665,7 @@ export function findPinches(ask: PinchAsk, onProgress: (done: number, total: num
   // 좌표는 축의 점에서 잰다: 원점에서 먼 모형에서도 짧은 수의 나무가 무디지 않게
   const M = new Skin(shapes, all.slice(0, moving), mm, o);
   const F = new Skin(shapes, all.slice(moving), mm, o);
-  const answer: PinchAnswer = { list: [], cells: [], unread: all.filter((i) => !shapes[i]) };
+  const answer: PinchAnswer = { list: [], cells: [], unread: all.filter((i) => !shapes[i]), narrow: [] };
   if (!M.n || !F.n) return answer;
   const path = new Path(motion.kind, [0, 0, 0], motion.a);
   const [lo, hi] = [ask.from * unit, ask.to * unit];
@@ -644,6 +683,8 @@ export function findPinches(ask: PinchAsk, onProgress: (done: number, total: num
       tell(0.8 + (0.2 * i) / groups.length);
       answer.list.push(placeOf(S, doors, l, girth, unit, mm, world));
     });
+    const met = new Set(answer.list.flatMap((x) => (x.girth === girth ? [`${x.a}|${x.b}`] : [])));
+    for (const x of S.narrows()) if (!met.has(`${x.a}|${x.b}`)) answer.narrow.push({ girth, a: x.a, b: x.b, gap: x.gap / mm });
   });
   const rank: Record<Entry, number> = { yes: 0, maybe: 1, no: 2 };
   answer.list.sort((p, q) => p.girth - q.girth || rank[p.entry] - rank[q.entry] || q.area - p.area);

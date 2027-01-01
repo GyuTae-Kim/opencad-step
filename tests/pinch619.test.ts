@@ -70,6 +70,20 @@ describe('619차 손이 끼일 데', () => {
     }
   });
 
+  it('넣은 범위에서는 굵기만큼 벌어지지 않는 짝을 말한다. 충분히 벌리거나, 늘 맞닿거나, 틈이 바뀌지 않는 것은 말하지 않는다', () => {
+    const floor: Put = { name: '바닥', solid: block(-20, -20, -5, 50, 50, 0) };
+    const lid: Put[] = [{ name: '덮개', move: true, solid: block(6, 0, 2, 120, 80, 6) }, { name: '몸', solid: sheet([[[0, 0], [126, 0], [126, 80], [0, 80]], [[14, 12], [14, 68], [112, 68], [112, 12]]], -50, 0) }];
+    const turn = (to: number, more: Partial<Move> = {}): Move => ({ turn: [0, -1, 0], at: [0, 0, 2], to, ...more });
+    const slab: Put[] = [{ name: '판', move: true, solid: block(0, 0, 5, 60, 40, 15) }, { name: '바닥', solid: block(-50, -50, -5, 200, 90, 0) }];
+    const tell = (parts: Put[], m: Move, d: number): string => {
+      const g = pinches(parts, m, [girth(d)]);
+      return `${g.list.length ? '물림' : '없음'} ${g.narrow.map((x) => `${g.names[x.a]}-${g.names[x.b]} ${n1(x.gap)}`).join()}`.trim();
+    };
+    // 벽까지 5에서 1로 · 5°만 연 덮개의 끝은 2 + 120·sin 5° = 12.46
+    expect([tell([ram(25, 0, 0, 45, 30, 30), wall, floor], push(4), 12), tell(lid, turn(5), 40)]).toEqual(['없음 밀대-벽 5', '없음 덮개-몸 12.5']);
+    expect([tell([ram(0, 0, 0, 20, 30, 30), wall, floor], push(26), 12), tell(lid, turn(110), 40), tell(lid, turn(110, { way: 'up' }), 40), tell(slab, push(30), 12)]).toEqual(['물림', '물림', '없음', '없음']);
+  });
+
   it('닫히지 않은 그물뿐인 부품도 막는 것으로 보고, 어림값이라고 한다', () => {
     const { ask } = askOf([ram(0, 0, 0, 20, 30, 30), wall], push(26), [girth(12)]);
     const w = ask.shapes[1]!;
