@@ -129,6 +129,9 @@ const DYNAMIC: Record<string, string[]> = {
   // 610차: 들어 올릴 때의 묶음과 그 파일
   'src/app/lifttool.ts': ['./liftview'],
   'src/app/liftview.ts': ['./liftpaper'],
+  // 617차: 전에 만든 부품 찾기의 묶음과 그 파일
+  'src/app/madetool.ts': ['./madeview'],
+  'src/app/madeview.ts': ['./madepaper'],
   // 604차: 깎기 표의 PDF · 엑셀 · CSV
   // 605차: 깎기 표의 앞 판. 3D 프린트 표의 PDF · 엑셀 · CSV · STL(printview.ts)
   'src/app/millview.ts': ['./millwas', './millpaper'],
@@ -190,6 +193,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/inspectview.ts': ['../worker/project.worker.ts'],
   // 610차: 들어 올릴 때의 구멍 찾기 — 받지 못하면 그 묶음에 까닭
   'src/app/liftview.ts': ['../worker/check.worker.ts'],
+  // 617차: 전에 만든 부품을 찾는 셈 — 받지 못하면 그 묶음에 까닭
+  'src/app/madeview.ts': ['../worker/made.worker.ts'],
   // 604차: 깎기 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
   'src/app/millview.ts': ['../worker/mill.worker.ts'],
   // 605차: 앞 판의 깎는 방향 — 받지 못하면 그 칸에 까닭
@@ -268,6 +273,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/pulltool.ts', "void import('./pullview').catch(host.fail?.('빼는 차례를 셈하는 기능을 받지 못했습니다.', open))"],
   ['src/app/pullview.ts', "void import('./pullpaper').catch(host.fail?.('빼는 차례의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/pullview.ts', "'빼는 차례를 셈하는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/madetool.ts', "void import('./madeview').catch(host.fail?.('전에 만든 부품을 찾는 기능을 받지 못했습니다.', open))"],
+  ['src/app/madeview.ts', "void import('./madepaper').catch(host.fail?.('전에 만든 부품의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/madeview.ts', "'전에 만든 부품을 찾는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/draintool.ts', "void import('./drainview').catch(host.fail?.('액이 고이는 데를 보는 기능을 받지 못했습니다.', open))"],
   ['src/app/drainview.ts', "void import('./drainpaper').catch(host.fail?.('액이 고이는 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/drainview.ts', "'액이 고이는 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

@@ -547,6 +547,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N53',
+    what: '전에 만든 부품 찾기(617차) — 읽는 단계와 다 본 뒤의 합 · 겹쳐 놓을 파일을 읽는 중은 상태 줄(role=status — 누른 뒤), 받지 않은 수 · 고른 부품이 없음 · 워커 멈춤은 role=alert. 찾은 것의 목록과 지금 읽는 파일의 이름은 그 아래에 이어지는 글',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/madeview.ts children']: 5, ['src/app/madeview.ts role']: 5, ['src/app/madeview.ts text']: 2 },
+    proof: [
+      ['src/app/madeview.ts', /h\('span', \{ role: 'status' \}, this\.step\.stage\)/],
+      ['src/app/madeview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N52',
     what: '이 부품을 빼려면(616차) — 찾는 중과 답의 합 · 곧게 나오지 않음 · 지금 걸음은 상태 줄(role=status — 연 뒤 · 값이나 걸음을 바꾼 뒤), 받지 않은 수와 고른 부품이 없는 것은 role=alert. 걸음의 목록은 그 아래에 이어지는 글',
     kind: '안내',

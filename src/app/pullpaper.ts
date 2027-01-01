@@ -18,7 +18,7 @@ import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import { PARTIAL, paperName, partial } from './placed';
 import { PLAIN, THIN } from './projectpdf';
-import { boltText, dirText, FALL_WORD, kgText, nameText, PULL_LIMITS, type PullName, type PullRow, toolLines, workText } from './pullask';
+import { boltText, dirText, FALL_WORD, kgText, LOOSE, LOOSE_HOW, nameText, PULL_LIMITS, type PullName, type PullRow, toolLines, workText } from './pullask';
 import { eachPoint, FALLING, PULLED, type PullSource } from './pullview';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
 import { type Shot, shoot } from './shot';
@@ -142,7 +142,11 @@ export function pullPdf(s: PullSource, f: Fmt, viewer: Viewer3d | null, photo: (
   if (a.stuck?.atoms.length) para(`${tr('끝까지 막는 것:')} ${ids(a.stuck.atoms)}`);
   para(`${tr('움직이지 않을 것:')} ${a.fixed.length ? ids(a.fixed) : '—'} · ${tr('중력의 반대쪽')} ${dirText(s.use.up, f)} · ${tr('옆으로 남길 틈')} ${f.len(s.use.room / mmOf(d))}`);
   if (a.bound.length) para(`! ${tr('떼지 않는 것이라 함께 나옴:')} ${ids(a.bound)}`, 3, 5);
-  if (a.loose.length) para(`! ${tr('처음부터 잡은 것을 찾지 못한 부품:')} ${ids(a.loose)}`, 3, 5);
+  if (a.loose.length) {
+    para(`! ${tr(LOOSE)}`, 3, 5);
+    for (const x of a.loose) para(`${ids(x.atoms)} — ${tr(FALL_WORD[x.how])}${x.riders.length ? ` · ${tr('거기 딸린 것:')} ${ids(x.riders)}` : ''}`);
+    para(tr(LOOSE_HOW));
+  }
   if (partial(d)) para(`! ${tr(PARTIAL)}`, 3, 5);
   if (s.unread) para(`! ${tr(`면을 읽지 못한 부품 ${fmtCount(s.unread)}개에서는 볼트와 끼움을 찾지 못했습니다. 그 부품을 묶은 볼트가 있는지 직접 보십시오.`)}`, 3, 5);
   for (const x of PULL_LIMITS) para(tr(x));

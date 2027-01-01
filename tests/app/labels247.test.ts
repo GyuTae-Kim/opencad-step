@@ -896,6 +896,25 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 617차: 전에 만든 부품 찾기를 열어야 나와 이 틀에는 그리지 않는다(madeview617이 그린다)
+  {
+    id: 'F97',
+    at: 'madeview.ts keep',
+    file: 'src/app/madeview.ts',
+    line: "const keep = h('input', { type: 'checkbox' }) as HTMLInputElement;",
+    kind: '확인 칸 input[checkbox](읽은 요약을 이 브라우저에 남기기)',
+    seen: '감싼 label.check 안의 글',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/madeview.ts input[checkbox]',
+    sel: '.made label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/madeview.ts', "h('label', { class: 'check' }, keep, span('읽은 요약을 이 브라우저에 남기기(다음에 빨리 찾음)')),"]],
+  },
   // 616차: 빼는 차례를 찾아야 나와 이 틀에는 그리지 않는다(pullview616이 그린다)
   {
     id: 'F96',

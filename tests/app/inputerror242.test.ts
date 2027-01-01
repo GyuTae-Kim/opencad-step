@@ -56,6 +56,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/packview.ts input[checkbox]', 'none', '상자에 담기(614차): 눕혀도 되는지 · 위에 얹어도 되는지(켬·끔). 상자와 완충의 수 칸은 findgroup.ts의 것'],
   ['src/app/coatview.ts input[checkbox]', 'none', '칠할 넓이(615차): 가릴 것 · 가리기 · 칠하기 · 나사로 정하기 · 3D의 색 · 견적에 쓰기(켬·끔). 틈과 두께의 수 칸은 findgroup.ts의 것'],
   ['src/app/pullview.ts input[checkbox]', 'none', '이 부품을 빼려면(616차): 조립 차례로 보기(켬·끔). 옆으로 남길 틈의 수 칸은 findgroup.ts의 것'],
+  ['src/app/madeview.ts input[checkbox]', 'none', '전에 만든 부품 찾기(617차): 읽은 요약을 남길지(켬·끔). 거리의 수 칸은 findgroup.ts, 파일 칸은 infoview.ts의 것'],
   ['src/app/liftview.ts input[checkbox]', 'none', '들어 올릴 때(610차): 매달린 자세를 3D에 겹쳐 보기(켬·끔). 무게 · 길이 · 한도의 칸은 findgroup.ts의 것'],
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],

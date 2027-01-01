@@ -26,7 +26,7 @@ import type { LookInput } from './looks';
 import { growList, pairKeys, placeName } from './panelview';
 import { PARTIAL, partial } from './placed';
 import { errorText, failReason } from './protocol';
-import { boltText, dirText, FALL_WORD, FIRST_ROOM, keepPull, keptPull, kgText, nameText, PULL_LIMITS, pullAsk, type PullBase, pullBase, type PullMarks, type PullName, type PullPicks, type PullRow, type PullTable, pullTable, type PullUse, type PullWorkerRequest, type PullWorkerResponse, pullWrench, roomOk, toolLines, UPS, workText } from './pullask';
+import { boltText, dirText, FALL_WORD, FIRST_ROOM, LOOSE, LOOSE_HOW, keepPull, keptPull, kgText, nameText, PULL_LIMITS, pullAsk, type PullBase, pullBase, type PullMarks, type PullName, type PullPicks, type PullRow, type PullTable, pullTable, type PullUse, type PullWorkerRequest, type PullWorkerResponse, pullWrench, roomOk, toolLines, UPS, workText } from './pullask';
 import type { PullPlan, PullWrench } from './pullplan';
 import { seatsOf } from './seats';
 import { cameraBack, cameraLooking } from './viewhelp';
@@ -320,7 +320,7 @@ export class PullView implements PullMarks, Poser {
       ...(a.bound.length ? [h('div', { class: 'vol-line' }, span('떼지 않는 것이라 함께 나옴:'), ' ', fileSpan(list(a.bound)))] : []),
       ...(doubt ? [hintLine(`머리가 둥글고 공구 홈이 없어 볼트인지 모르는 것 ${fmtCount(doubt)}개는 풀어야 하는 것으로 봤습니다.`)] : []),
       ...(t.base.rivets.length ? [hintLine('리벳과, 나사 구멍에 박힌 스터드는 떼지 않는 것으로 봤습니다.')] : []),
-      ...(a.loose.length ? [h('div', { class: 'vol-line' }, span('처음부터 잡은 것을 찾지 못한 부품:'), ' ', fileSpan(list(a.loose)))] : []),
+      ...(a.loose.length ? [h('p', { class: 'dlg-error' }, LOOSE), h('div', { role: 'list', 'aria-label': '처음부터 잡혀 있지 않은 부품' }, ...a.loose.map((x) => h('div', { role: 'listitem', class: 'vol-line' }, fileSpan(list(x.atoms)), ' — ', span(FALL_WORD[x.how]), ...(x.riders.length ? [' · ', span('거기 딸린 것:'), ' ', fileSpan(list(x.riders))] : [])))), hintLine(LOOSE_HOW)] : []),
     ];
     if (!rows.length) return this.told.replaceChildren(...head, ...extra);
     const order = this.back ? [...rows].reverse() : rows;

@@ -1451,6 +1451,10 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       // 616차: 빼는 차례 — 틈 칸의 끝자리 자르기, CSV의 거리 · 방향 · 무게
       'pullpaper.ts': 3,
       'pullview.ts': 1,
+      // 617차: 전에 만든 부품 찾기 — 요약의 수를 아홉 자리로 · 부피의 비를 세 자리의 수로도 대어 보기(보이지 않음), CSV의 배율과 벌어진 거리, 거리 칸의 끝자리 자르기
+      'made.ts': 2,
+      'madepaper.ts': 2,
+      'madeview.ts': 1,
       // 612차: 고이는 데 — 부피의 유효 숫자 넷과 한 높이로 본 폭의 둘(Fmt에 넘기기 앞), CSV의 수(기계가 읽는 수), 값 칸의 수
       'drainask.ts': 2,
       'drainpaper.ts': 1,

@@ -53,6 +53,12 @@ export interface PullAsk {
 }
 /** 남은 것이 잡혀 있지 않게 된 까닭: drop 받치는 것이 없음, tip 얹힌 자리가 무게중심을 두르지 못함, slip 곧게 선 끼움뿐 */
 export type FallHow = 'slip' | 'tip' | 'drop';
+/** 처음부터 잡혀 있지 않은 것 하나: 뿌리가 되는 부품들과 까닭, 그것이 잡히면 함께 잡히는(거기 얹히거나 끼워진) 것들 */
+export interface Loose {
+  atoms: number[];
+  how: FallHow;
+  riders: number[];
+}
 export interface PullStep {
   kind: 'bolt' | 'part' | 'lump';
   /** 옮기는 것 모두. 볼트면 way로 나오는 것 */
@@ -78,8 +84,8 @@ export interface PullAnswer {
   /** 살핀 방향 안에서 이보다 적은 묶음이 없는지 */
   sure: boolean;
   fixed: number[];
-  /** 처음부터 잡은 것을 찾지 못한 부품들 */
-  loose: number[];
+  /** 그린 대로는 처음부터 잡혀 있지 않은 것들 */
+  loose: Loose[];
   /** 떼지 않는 것으로 묶여 고른 부품과 함께 나오는 것들 */
   bound: number[];
   /** 곧게 나오지 못할 때: 마지막까지 막는 것과 그 방향. 볼트를 물릴 데가 없는 것은 joints */
@@ -582,11 +588,11 @@ class Job {
   run(): PullAnswer {
     const picked = new Set(this.ask.target);
     const bound = this.goal < 0 ? [] : this.clusters[this.goal]!.filter((a) => !picked.has(a));
-    const blank = { steps: [] as PullStep[], sure: true, fixed: this.fixed, loose: [] as number[], bound };
-    if (!this.goals.length) return { ...blank, ok: false };
+    const blank = (): Omit<PullAnswer, 'ok'> => ({ steps: [], sure: true, fixed: this.fixed, loose: this.props().roots(this.props().look(new Set())), bound });
+    if (!this.goals.length) return { ...blank(), ok: false };
     // 움직이지 않는 것에 묶였거나, 남는 것이 없다
     const nailed = bound.filter((a) => this.ask.fixed.includes(a));
-    if (nailed.length || (bound.length && !this.fixed.length)) return { ...blank, ok: false, stuck: { atoms: nailed.length ? nailed : bound, way: this.ask.up, joints: [] } };
+    if (nailed.length || (bound.length && !this.fixed.length)) return { ...blank(), ok: false, stuck: { atoms: nailed.length ? nailed : bound, way: this.ask.up, joints: [] } };
     let order = this.fewest();
     let sure = !this.guess;
     const cost = (l: readonly Move[]): number => l.reduce((n, m) => n + m.cost, 0);
@@ -604,7 +610,7 @@ class Job {
     if (this.goal < 0) {
       const x = this.goals[0]!;
       const l = this.stops(this.joints[x - this.clusters.length]!.out, this.b.code(this.joints[x - this.clusters.length]!.way), this.goal) ?? [...this.solid];
-      return { ...blank, ok: false, stuck: { atoms: l.filter((y) => y !== x).flatMap((y) => this.atomsOf(y)), way: this.joints[x - this.clusters.length]!.way, joints: [x - this.clusters.length] } };
+      return { ...blank(), ok: false, stuck: { atoms: l.filter((y) => y !== x).flatMap((y) => this.atomsOf(y)), way: this.joints[x - this.clusters.length]!.way, joints: [x - this.clusters.length] } };
     }
     // 하나씩으로는 길이 없다: 서로 물려 함께만 나오는 것들을 하나로 보고 다시
     let free = this.clearable();
@@ -649,16 +655,20 @@ class Job {
         const y = this.itemOf[v]!;
         if (this.live[v] && y !== C + j && !free.has(y) && this.clash(u, v, this.b.code(this.joints[j]!.way))) by.add(v);
       }
-      return { ...blank, ok: false, sure: false, stuck: { atoms: [...by], way: this.joints[bolts[0]!]!.way, joints: bolts } };
+      return { ...blank(), ok: false, sure: false, stuck: { atoms: [...by], way: this.joints[bolts[0]!]!.way, joints: bolts } };
     }
     const top = left.reduce((m, x) => (x.by.length < m.by.length ? x : m));
-    return { ...blank, ok: false, sure: false, stuck: { atoms: top.by, way: this.b.way(top.k), joints: [] } };
+    return { ...blank(), ok: false, sure: false, stuck: { atoms: top.by, way: this.b.way(top.k), joints: [] } };
+  }
+  private prop: Props | null = null;
+  private props(): Props {
+    return (this.prop ??= new Props(this.b, this.ask, this.clusters, this.held, this.joints, this.solid, this.live));
   }
   private tell(order: readonly Move[], sure: boolean): PullAnswer {
     const { b } = this;
     const steps: PullStep[] = [];
     const gone = new Set<number>();
-    const prop = new Props(this.b, this.ask, this.clusters, this.held, this.joints, this.solid, this.live);
+    const prop = this.props();
     const start = prop.look(gone);
     const worst = new Map(start);
     for (const m of order) {
@@ -683,7 +693,7 @@ class Job {
       steps.push({ kind: j ? 'bolt' : m.lump ? 'lump' : 'part', atoms, ride: j ? [] : all.filter((a) => !own.has(a)), ...(m.joint === undefined ? {} : { joint: m.joint }), way: b.way(k), go: go > 0 ? go + this.ask.room : 0, spring: atoms.filter((a) => this.spring.has(`${a},${k}`)), falls, gone: before });
     }
     const picked = new Set(this.ask.target);
-    return { ok: true, steps, sure, fixed: this.fixed, bound: this.goal < 0 ? [] : this.clusters[this.goal]!.filter((a) => !picked.has(a)), loose: [...start].flatMap(([c, how]) => (how === 'drop' ? this.clusters[c]! : [])) };
+    return { ok: true, steps, sure, fixed: this.fixed, bound: this.goal < 0 ? [] : this.clusters[this.goal]!.filter((a) => !picked.has(a)), loose: prop.roots(start) };
   }
   /** 들여다본 갈래의 수(시험이 센다) */
   get looks(): number {
@@ -742,8 +752,41 @@ class Props {
     });
     this.fits = ask.fits.flatMap((f) => (live[f.a] && live[f.b] ? [{ a: f.a, b: f.b, stand: Math.abs(dot(f.dir, ask.up)) > 0.9 }] : []));
   }
-  /** 잡혀 있지 않은 덩이 → 까닭 */
-  look(gone: ReadonlySet<number>): Map<number, FallHow> {
+  /**
+   * 처음부터 잡혀 있지 않은 것들을 뿌리마다 모은다(617차): 나머지가 모두 잡혀 있다고 쳐도 서지 못하는 것이 뿌리이고, 그 뿌리를 잡으면 서는 것이 딸린 것이다. 서로 기대어 뿌리가 없으면 무거운 것부터.
+   * 끼움뿐이라 미끄러질 수 있는 것(slip)은 처음부터 그렇게 끼워 둔 것이라 말하지 않는다. 일의 양: 잡히지 않은 덩이마다 받침 보기 한 번
+   */
+  roots(start: ReadonlyMap<number, FallHow>): Loose[] {
+    // 움직이지 않는 것이 없으면(모두 한 덩이로 묶임) 잡혀 있는지도 말할 수 없다
+    if (!this.solid.size) return [];
+    const bad = new Set([...start].flatMap(([c, how]) => (how === 'slip' ? [] : [c])));
+    const none = new Set<number>();
+    const kg = (c: number): number => this.clusters[c]!.reduce((n, a) => n + this.weigh[a]!, 0);
+    const known = new Set<number>();
+    const out: Loose[] = [];
+    const put = (c: number, how: FallHow): void => {
+      const was = this.look(none, known);
+      const own = this.mates(c).filter((x) => bad.has(x));
+      own.forEach((x) => known.add(x));
+      const now = this.look(none, known);
+      const riders = [...bad].filter((x) => !known.has(x) && was.has(x) && !now.has(x));
+      riders.forEach((x) => known.add(x));
+      out.push({ atoms: own.flatMap((x) => this.clusters[x]!), how, riders: riders.flatMap((x) => this.clusters[x]!) });
+    };
+    const order = [...bad].sort((p, q) => kg(q) - kg(p));
+    const alone = order.flatMap((c) => { const mine = new Set(this.mates(c)); const how = this.look(none, new Set(order.filter((x) => !mine.has(x)))).get(c); return how ? [{ c, how }] : []; });
+    for (const { c, how } of alone) if (!known.has(c)) put(c, how);
+    for (const c of order) if (!known.has(c)) put(c, start.get(c)!);
+    return out;
+  }
+  /** 볼트로 한데 묶인 덩이들 */
+  private mates(c: number): number[] {
+    const seen = new Set([c]);
+    for (const x of seen) for (const l of this.held) if (l.includes(x)) for (const y of l) seen.add(y);
+    return [...seen];
+  }
+  /** 잡혀 있지 않은 덩이 → 까닭. sure는 잡혀 있다고 칠 덩이들 */
+  look(gone: ReadonlySet<number>, sure?: ReadonlySet<number>): Map<number, FallHow> {
     const C = this.clusters.length;
     const up = this.clusters.map((_, c) => c);
     const find = (i: number): number => {
@@ -764,7 +807,7 @@ class Props {
     const of = new Map<number, number>();
     groups.forEach((g, r) => g.atoms.forEach((a) => of.set(a, r)));
     const ok = new Map<number, FallHow | 'ok'>();
-    groups.forEach((g, r) => g.list.some((c) => this.solid.has(c)) && ok.set(r, 'ok'));
+    groups.forEach((g, r) => g.list.some((c) => this.solid.has(c) || sure?.has(c)) && ok.set(r, 'ok'));
     for (let more = true; more; ) {
       more = false;
       groups.forEach((g, r) => {

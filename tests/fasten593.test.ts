@@ -9,7 +9,7 @@ import { boltCsv, buyCsv } from '../src/app/fastpaper';
 import { boltFaults, buyRows, fastenAsk, jointRows } from '../src/app/fasttable';
 import type { HoleShape } from '../src/app/holes';
 import { cap, checkFast, hexagon, nut, pan, randomFast, ridged, screw, stem, tell } from './fastcheck';
-import { Kit, plate, rod, through, tube } from './fitcheck';
+import { Kit, plate, rod, round, through, tube } from './fitcheck';
 import { extrude, pts, rect, rev, type Seg, slot } from './solids';
 
 const hexB = (d: number, l: number, more = {}) => screw({ stem: stem(d, l, more), hex: { s: 13, k: 5.3 } });
@@ -98,6 +98,35 @@ describe('593차 체결 부품 찾기', () => {
       'bolt/pan(홈 없음) M8×20 ×1 ; nut M8(골)×6.8 ×1 || 머리봉: 판 | 와셔 0/0 | 너트(nut 6.8) | 조임 10 물림 6.8 나옴 3.2',
       // 「Washer plate」는 와셔가 아니라 조인 부품이다
       'bolt/cheese(홈 없음) M8×20 ×1 ; nut(이름) M8×5 ×1 ; washer(이름) M8×2 ×1 || bolt: Washer plate+판 | 와셔 0/1 | nut(nut 5) | 조임 14 물림 5 나옴 1 !side 0',
+    ]);
+  });
+
+  it('617차: 턱이 진 축에 끼운 베어링과 멈춤 너트는 스터드의 나사 구멍이 아니고, 가는 데가 나사의 골지름과 같은 구멍이면 모른다고 한다. 진짜 스터드는 그대로다', () => {
+    const one = (build: (k: Kit) => void): string => {
+      const k = new Kit();
+      build(k);
+      const t = tell(k);
+      return [t.buy.join(' ; ') || '-', ...t.bolts, ...t.doubts].join(' || ');
+    };
+    const bar = (...p: [number, number][]) => round([0, 0], ...p, [0, p[p.length - 1]![1]]);
+    const hole = (r: number, t: number, deep: number) => plate([40, 40, t], [0, 0, pts([r, t], [r, t - deep], [0, t - deep])]);
+    const both = (r: number, l: number, j: number) => bar([r, 0], [r, j], [5, j], [5, l - j], [r, l - j], [r, l]);
+    expect([
+      one((k) => k.add('축', bar([8.5, 0], [8.5, 14], [10, 14], [10, 80])).add('베어링', tube(8.5, 20, 12), [0, 0, 1])),
+      one((k) => k.add('축', bar([8, 0], [8, 16], [8.5, 16], [8.5, 30], [10, 30], [10, 90])).add('너트', nut(24, 13.835, 14.8), [0, 0, 1]).add('베어링', tube(8.5, 20, 12), [0, 0, 17])),
+      one((k) => k.add('축', bar([8.647, 0], [8.647, 14], [10, 14], [10, 80])).add('집', plate([40, 40, 12], [0, 0, through(8.647, 12)]))),
+      one((k) => k.add('봉', rod(5, 40)).add('집', hole(4.188, 20, 15), [0, 0, -8])),
+      one((k) => k.add('봉', both(4.3, 50, 15)).add('집', hole(4.188, 20, 16), [0, 0, -5])),
+      one((k) => k.add('Stud M20', bar([8.647, 0], [8.647, 14], [10, 14], [10, 80])).add('집', plate([40, 40, 12], [0, 0, through(8.647, 12)]))),
+      one((k) => k.add('봉', both(4.188, 50, 15)).add('집', hole(4.188, 20, 16), [0, 0, -5]).add('판', plate([40, 40, 14], [0, 0, through(5.5, 14)]), [0, 0, 21]).add('너트', nut(16, 8.376, 8.4), [0, 0, 36])),
+    ].map((x) => x.replace(/ \| 와셔.*?\| /g, ' | ').replace(/ \| 조임.*?(?= \|\| |$)/g, ''))).toEqual([
+      '-',
+      'stud M16×90 어깨 20 ×1 ; nut M16(골)×14.8 ×1 || 축: 베어링 | 너트(nut 14.8)',
+      '- || 축 step',
+      'stud M10×40 ×1 || 봉: - | 집(tap 12)',
+      'stud M10×50 ×1 || 봉: - | 집(tap 15)',
+      'stud M20×80 ×1 || Stud M20: - | 집(tap 12)',
+      'stud M10×50 ×1 ; nut M10(골)×8.4 ×1 || 봉: 판 | 집(tap 15)+너트(nut 8.4)',
     ]);
   });
 

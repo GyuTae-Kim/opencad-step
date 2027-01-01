@@ -577,6 +577,8 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
     return p && q && p.tag === q.tag && p.tag >= 0 && Math.abs(p.d - q.d) > near ? [{ name: 'thick', a: p.d, b: q.d }] : [];
   };
   const thick: [FaceLine, Item, Item][] = [];
+  /** 비스듬히 함께 옮겨진 평면들(굽힌 판의 안쪽 면들) */
+  const lean: [FaceLine, (readonly [Item, Item])[]][] = [];
 
   // 6.1 통째로 옮겨진 무리(보스 · 주머니 · 필렛을 두른 윗면): 어느 면이나 같은 거리로, 테두리까지 그대로
   const groupsOf = (l: readonly Item[]): Item[][] => {
@@ -617,6 +619,10 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
     // 옮겨진 쪽을 보는 평면이 하나면 그 두께
     const facing = l.filter(([x]) => x.g?.k === 0 && Math.abs(dot(x.g.a, normalize(t))) > 0.9999);
     if (facing.length === 1) thick.push([lines[lines.length - 1]!, ...facing[0]!]);
+    else if (!facing.length) {
+      const flats = l.filter(([x]) => x.g?.k === 0 && Math.abs(dot(x.g.a, normalize(t))) > 0.05);
+      if (flats.length > 1) lean.push([lines[lines.length - 1]!, flats]);
+    }
   };
   const moved = new Set<Item>();
   // 테두리까지 같은 것끼리만 짝이 된다: 면 수 · 종류가 같은 무리를 앞 판의 본 하나와 견주어 나눈다
@@ -717,6 +723,12 @@ function classify(a: Part, b: Part, T: M4, tol: number, slack: number, nowAt: Gr
       rest = rest.filter((p) => !used.has(p));
     }
   for (const [line, x, y] of thick) line.was.unshift(...thickOf(x, y));
+  // 모두 같은 두께에서 같은 두께로 바뀌었을 때만(617차 — 굽힌 판의 두께를 옮긴 거리로만 적었다)
+  for (const [line, l] of lean) {
+    const all = l.map(([x, y]) => thickOf(x, y)[0]);
+    const [one] = all;
+    if (one && all.every((w) => w && Math.abs(w.a - one.a) <= near && Math.abs(w.b - one.b) <= near)) line.was.unshift(one);
+  }
 
   // 6.3 짝이 없는 것: 필렛은 필렛으로, 나머지는 이어진 무리마다
   for (const [l, op, p] of [[ia, 'gone', a], [ib, 'new', b]] as const) for (const x of l) if (x.fillet) say({ ...named(p, x), op }, op === 'gone' ? x.faces : [], op === 'gone' ? [] : x.faces);
@@ -1007,7 +1019,9 @@ function holeLines(A: readonly HoleAt[], B: readonly HoleAt[], near: number, say
     const d = sub(y.mouth, x.mouth);
     return len(addScaled(d, y.out, -dot(d, y.out)));
   };
-  const facing = (x: HoleAt, y: HoleAt): boolean => parallel(x, y) && (dot(x.out, y.out) > 0 || (x.h.through && y.h.through));
+  /** 단이 없는 관통 구멍은 여는 쪽이 따로 없다: 밑에서 판 막힌 구멍을 뚫은 것도 같은 구멍이다(617차 — 없어짐과 새로 생김으로 적던 것) */
+  const either = (x: HoleAt): boolean => x.h.through && !x.steps.length;
+  const facing = (x: HoleAt, y: HoleAt): boolean => parallel(x, y) && (dot(x.out, y.out) > 0 || (x.h.through && y.h.through) || (x.h.through !== y.h.through && (either(x) || either(y))));
   const tell = (x: HoleAt, y: HoleAt): void => {
     oa.delete(x);
     ob.delete(y);

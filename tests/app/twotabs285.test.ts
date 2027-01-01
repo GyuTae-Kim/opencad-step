@@ -70,19 +70,20 @@ describe('285차 감사 표(소스 글): 두 탭이 함께 쓰는 저장 자리'
   it('저장소 이름 줄·쓰기 줄(열쇠 하나씩 — 묶음은 표시 설정 하나)·storage 듣개(앱 하나 — 테마)·IndexedDB 열기 길 둘(최근 문서·서비스 워커 공유 받기)의 막힘·닫기·거래, 고침 줄', () => {
     const off: string[] = [];
     const want: [name: string, re: RegExp, n: Record<string, number>][] = [
-      ['저장소 이름 줄(localStorage·sessionStorage·indexedDB·openDB)', /localStorage|sessionStorage|indexedDB|openDB/, { [DISPLAY]: 1, [RECENT]: 2, [THEME]: 3, [SW]: 1 }],
+      ['저장소 이름 줄(localStorage·sessionStorage·indexedDB·openDB)', /localStorage|sessionStorage|indexedDB|openDB/, { [DISPLAY]: 1, 'src/app/madekeep.ts': 1, [RECENT]: 2, [THEME]: 3, [SW]: 1 }],
       // (가) 쓰기는 열쇠 하나씩: 테마·한 글자 키·패널 폭/높이(값 하나), 표시 설정(묶음 — 쓰기 직전 다시 읽어 합침 266차)
-      ['setItem(', /\.setItem\(/, { 'src/app/coatask.ts': 1, [DISPLAY]: 1, 'src/app/drainask.ts': 1, 'src/app/foldask.ts': 1, 'src/app/inspectstore.ts': 2, [KEYS]: 1, 'src/app/liftask.ts': 1, 'src/app/packask.ts': 1, 'src/app/pullask.ts': 1, [RESIZE]: 1, 'src/app/stackkeep.ts': 1, [THEME]: 1, 'src/app/torchask.ts': 1, 'src/app/weldkeep.ts': 1, 'src/app/wrenchask.ts': 1, 'src/app/wrenchkinds.ts': 1 }],
+      ['setItem(', /\.setItem\(/, { 'src/app/coatask.ts': 1, [DISPLAY]: 1, 'src/app/drainask.ts': 1, 'src/app/foldask.ts': 1, 'src/app/inspectstore.ts': 2, [KEYS]: 1, 'src/app/liftask.ts': 1, 'src/app/madeask.ts': 1, 'src/app/packask.ts': 1, 'src/app/pullask.ts': 1, [RESIZE]: 1, 'src/app/stackkeep.ts': 1, [THEME]: 1, 'src/app/torchask.ts': 1, 'src/app/weldkeep.ts': 1, 'src/app/wrenchask.ts': 1, 'src/app/wrenchkinds.ts': 1 }],
       // 598차: 검사표는 부품마다 열쇠 하나(다른 부품의 것을 덮지 않는다). 같은 부품을 두 탭에서 고치면 나중에 적은 것
       ['removeItem(', /\.removeItem\(/, { 'src/app/inspectstore.ts': 1, [RESIZE]: 1, 'src/app/stackkeep.ts': 1, [THEME]: 1 }],
-      ['묶음(JSON)으로 쓰는 열쇠', /setItem\(.*JSON\.stringify\(/, { 'src/app/coatask.ts': 1, [DISPLAY]: 1, 'src/app/drainask.ts': 1, 'src/app/foldask.ts': 1, 'src/app/inspectstore.ts': 1, 'src/app/liftask.ts': 1, 'src/app/packask.ts': 1, 'src/app/pullask.ts': 1, 'src/app/stackkeep.ts': 1, 'src/app/torchask.ts': 1, 'src/app/weldkeep.ts': 1, 'src/app/wrenchask.ts': 1, 'src/app/wrenchkinds.ts': 1 }],
+      ['묶음(JSON)으로 쓰는 열쇠', /setItem\(.*JSON\.stringify\(/, { 'src/app/coatask.ts': 1, [DISPLAY]: 1, 'src/app/drainask.ts': 1, 'src/app/foldask.ts': 1, 'src/app/inspectstore.ts': 1, 'src/app/liftask.ts': 1, 'src/app/madeask.ts': 1, 'src/app/packask.ts': 1, 'src/app/pullask.ts': 1, 'src/app/stackkeep.ts': 1, 'src/app/torchask.ts': 1, 'src/app/weldkeep.ts': 1, 'src/app/wrenchask.ts': 1, 'src/app/wrenchkinds.ts': 1 }],
       // (나) 다른 탭을 따라가는 듣개: 테마 하나(285 G1). 그 밖(표시 설정·한 글자 키·패널 크기·최근 문서)은 다시 열 때·274 되살림·283 보임에 다시 읽음
       ["storage 듣개", /addEventListener\(\s*'storage'/, { [APP]: 1 }],
       ['BroadcastChannel·onversionchange', /BroadcastChannel|onversionchange/, {}],
       // (라) IndexedDB 열기 길: 앱 최근 문서·서비스 워커 공유 받기(같은 판 2)
       ['IndexedDB 열기', /\.open\(RECENT_DB, 2\)/, { [RECENT]: 1, [SW]: 1 }],
-      ['onblocked', /onblocked/, { [RECENT]: 1 }],
-      ['db.close()', /db\.close\(\)/, { [RECENT]: 1, [SW]: 2 }],
+      // 617차: 전에 만든 부품의 요약(제 저장소 하나 — 열지 못하면 남기지 않고, 거래가 끝나거나 못 하면 닫는다)
+      ['onblocked', /onblocked/, { 'src/app/madekeep.ts': 1, [RECENT]: 1 }],
+      ['db.close()', /db\.close\(\)/, { 'src/app/madekeep.ts': 2, [RECENT]: 1, [SW]: 2 }],
       // (다) 최근 문서는 쓰기 전 저장소를 다시 읽고(메모리 목록을 쓰지 않음) 쓰기는 거래로
       ['다시 읽기 cleanEntries(await this.backend.entries())', /cleanEntries\(await this\.backend\.entries\(\)\)/, { [RECENT]: 5 }],
       ["쓰기 거래 run(…, 'readwrite'", /run\((?:both|\[RECENT_STORE\]), 'readwrite'/, { [RECENT]: 4 }],

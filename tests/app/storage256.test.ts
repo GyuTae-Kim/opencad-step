@@ -88,6 +88,9 @@ const STORES: Record<string, number[]> = {
   'src/app/coatask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 616차: 부품을 뺄 때 옆으로 남길 틈
   'src/app/pullask.ts': [1, 1, 0, 2, 0, 0, 0],
+  // 617차: 전에 만든 부품을 찾을 때의 거리 · 몫 · 요약을 남길지, 켰을 때만 남기는 요약(IndexedDB — 수뿐)
+  'src/app/madeask.ts': [1, 1, 0, 2, 0, 0, 0],
+  'src/app/madekeep.ts': [0, 0, 0, 0, 1, 0, 1],
   // 612차: 고이는 데의 틈 · 양 · 각
   'src/app/drainask.ts': [1, 1, 0, 2, 0, 0, 0],
   'src/app/torchask.ts': [1, 1, 0, 2, 0, 0, 0],

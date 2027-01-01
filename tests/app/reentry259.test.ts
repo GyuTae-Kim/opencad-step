@@ -109,6 +109,8 @@ const CALLS: Record<string, Record<string, number>> = {
   'src/app/compareview.ts': { ask: 1, paper: 1, save: 1 },
   // 598차: 검사표 — 다시 열면 앞의 읽기를 끝내고(seq), 저장은 누른 때의 표를 떠 두고, 들이기는 고른 파일마다
   'src/app/inspectview.ts': { begin: 1, paper: 1, taken: 2 },
+  // 617차: 전에 만든 부품 찾기 — 찾는 중이면 돌려보내고(phase), 겹쳐 보기는 번호를 올려 앞 물음의 답을 버린다
+  'src/app/madeview.ts': { find: 1, show: 1 },
   // 587차: 조립 차례의 셈(V39 — 번호를 올려 앞 물음의 답은 버린다)
   'src/app/steporder.ts': { run: 3 },
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 파일을 넣거나 다시 변환할 때 차례 돌리기(Q1 — 돌고 있으면 돌려보냄)

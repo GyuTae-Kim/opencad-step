@@ -86,7 +86,8 @@ describe('332차 (A) 자료 자리 표·persist 부름·사전(소스 글)', () 
       caches: users(/\bcaches\./),
       item: users(/\.(?:get|set|remove)Item\(/),
     }).toEqual({
-      indexedDB: ['src/app/recent.ts'],
+      // 617차: 전에 만든 부품 찾기의 요약(사람이 켰을 때만 — 수뿐이고 이름은 없다. 「남긴 요약 지우기」로 지운다)
+      indexedDB: ['src/app/madekeep.ts', 'src/app/recent.ts'],
       localStorage: ['src/app/theme.ts'],
       sessionStorage: [],
       caches: [],
@@ -98,8 +99,8 @@ describe('332차 (A) 자료 자리 표·persist 부름·사전(소스 글)', () 
       // 611차: 걸이와 줄의 값, 용접 토치의 치수(열쇠 하나씩 — 수 열쯤). 파일의 내용은 남기지 않는다
       // 607차: 절곡기 공구의 값(열쇠 하나 — 수 열둘쯤). 파일의 내용은 남기지 않는다
       // 614차: 상자와 판 · 완충 · 팔레트의 값(열쇠 하나)
-      // 615차: 칠할 넓이의 틈 · 두께(열쇠 하나). 616차: 부품을 뺄 때 옆으로 남길 틈(열쇠 하나)
-      item: ['src/app/coatask.ts', 'src/app/display.ts', 'src/app/drainask.ts', 'src/app/foldask.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/liftask.ts', 'src/app/packask.ts', 'src/app/pullask.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts', 'src/app/torchask.ts', 'src/app/weldkeep.ts', 'src/app/wrenchask.ts', 'src/app/wrenchkinds.ts'],
+      // 615차: 칠할 넓이의 틈 · 두께(열쇠 하나). 616차: 부품을 뺄 때 옆으로 남길 틈(열쇠 하나). 617차: 전에 만든 부품을 찾을 때의 거리 · 몫 · 요약을 남길지(열쇠 하나)
+      item: ['src/app/coatask.ts', 'src/app/display.ts', 'src/app/drainask.ts', 'src/app/foldask.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/liftask.ts', 'src/app/madeask.ts', 'src/app/packask.ts', 'src/app/pullask.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts', 'src/app/torchask.ts', 'src/app/weldkeep.ts', 'src/app/wrenchask.ts', 'src/app/wrenchkinds.ts'],
     });
   });
 
