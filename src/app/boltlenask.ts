@@ -101,7 +101,7 @@ export function lenTable(t: FastTable, base: LenBase, limits: Limits, buys: numb
   out.rows = out.plans.map((p) => {
     const rows: LenRow[] = [];
     for (const s of p.says) {
-      const had = rows.find(({ first: q }) => place(q.bolt) === place(s.bolt) && q.to === s.to && q.stuck === s.stuck && q.fixed === s.fixed && q.bolt.skip === s.bolt.skip && sameRange(q.range, s.range) && q.range?.high === s.range?.high && roomSeat(q) === roomSeat(s));
+      const had = rows.find(({ first: q }) => place(q.bolt) === place(s.bolt) && q.to === s.to && q.stuck === s.stuck && q.fixed === s.fixed && q.bolt.skip === s.bolt.skip && sameRange(q.range, s.range) && q.range?.high === s.range?.high && roomSeat(q) === roomSeat(s) && (s.range?.high !== 'tool' || (q.bolt.tool!.at === s.bolt.tool!.at && q.bolt.tool!.by === s.bolt.tool!.by)));
       if (had) had.says.push(s);
       else rows.push({ says: [s], first: s, tags: '' });
     }
@@ -121,7 +121,7 @@ export const SKIP: Record<Skip, string> = {
   hole: '나사 구멍의 끝을 읽지 못해 셈하지 못함', pierced: '물리기 전에 다른 부품을 뚫고 있어 셈하지 않음', away: '끝이 닿지 않은 너트가 앞에 있어 셈하지 않음',
 };
 const LOW: Record<'held' | 'least', string> = { held: '짧으면 물릴 길이가 모자람', least: '짧으면 너트 밖으로 덜 나옴' };
-const HIGH: Record<Exclude<Edge, 'held' | 'least'>, string> = { most: '길면 너트 밖으로 너무 나옴', floor: '길면 구멍 바닥에 너무 가까움', ahead: '길면 다른 부품에 닿음:', behind: '길면 볼트 머리 쪽으로 곧게 빼지 못함:', shank: '길면 나사를 내지 않은 자루가 걸림', pair: '함께 늘리면 다른 볼트와 부딪힘' };
+const HIGH: Record<Exclude<Edge, 'held' | 'least' | 'tool'>, string> = { most: '길면 너트 밖으로 너무 나옴', floor: '길면 구멍 바닥에 너무 가까움', ahead: '길면 다른 부품에 닿음:', behind: '길면 볼트 머리 쪽으로 곧게 빼지 못함:', shank: '길면 나사를 내지 않은 자루가 걸림', pair: '함께 늘리면 다른 볼트와 부딪힘' };
 /** 화면과 종이에 함께 적는 것 */
 export const LEN_NOTES = [
   '죄는 힘과 강도가 충분한지는 말하지 않습니다. 물릴 길이와 띄울 거리는 넣은 값을 그대로 씁니다.',
@@ -146,12 +146,12 @@ export function rangeText(r: Range, n: Len): string {
   if (r.hi === Infinity) return `되는 길이 ${n(r.lo)} 이상`;
   return r.lo > r.hi + 1e-3 ? `되는 길이가 없음: ${n(r.lo)}부터인데 ${n(r.hi)}까지만 됨` : `되는 길이 ${n(r.lo)} ~ ${n(r.hi)}`;
 }
-/** 범위의 두 끝을 정한 까닭. 부품의 이름은 따로 */
-export function whyText(s: Say, part: (seat: number) => string): string[][] {
+/** 범위의 두 끝을 정한 까닭. 둘째는 부품의 이름(없으면 빈 글), 그 뒤는 이어지는 말 */
+export function whyText(s: Say, part: (seat: number) => string, f: Fmt): string[][] {
   const { range: r } = s;
   if (!r) return [];
   const seat = roomSeat(s);
-  return [...(r.short ? [] : [[LOW[r.low as keyof typeof LOW]]]), ...(r.high ? [[HIGH[r.high as keyof typeof HIGH], ...(seat === null || seat < 0 ? [] : [part(seat)])]] : [])];
+  return [...(r.short ? [] : [[LOW[r.low as keyof typeof LOW]]]), ...(r.high === 'tool' ? s.bolt.tool!.why(f).slice(0, 1).map((ko) => [ko, '', ...s.bolt.tool!.why(f).slice(1)]) : r.high ? [[HIGH[r.high as keyof typeof HIGH], ...(seat === null || seat < 0 ? [] : [part(seat)])]] : [])];
 }
 /** 그 줄의 답 */
 export function answerText(s: Say, n: Len): string {

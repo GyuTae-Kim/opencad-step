@@ -101,7 +101,8 @@ const WAITS: Record<string, number> = {
   'src/app/fastview.ts': 3,
   'src/app/wrenchview.ts': 1,
   // 618차: 볼트 종류 줄이기의 파일 — 그새 표를 다시 찾았으면 저장하지 않음
-  'src/app/boltlenview.ts': 1,
+  // 620차: 공구까지 본 마지막 답이 온 뒤 값을 고쳤으면(reads가 다름) 버림
+  'src/app/boltlenview.ts': 2,
   // 611차: 용접 토치의 저장(그 문서의 같은 칸일 때만)
   'src/app/torchview.ts': 1,
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)
@@ -136,7 +137,9 @@ const WAITS: Record<string, number> = {
   'src/app/movetool.ts': 2,
   // 603차: CSV 조각을 받은 뒤 그 묶음이 아직 열려 있는지
   // 619차: 손이 끼일 데의 묶음을 받는 사이 닫았거나 이미 열었으면 열지 않음, 그 파일은 그새 닫았으면 저장하지 않음
-  'src/app/moveview.ts': 11,
+  // 620차: 이어 움직이기의 묶음을 받는 사이 닫았거나 이미 열었으면 열지 않음, 그 파일은 그새 닫았으면 저장하지 않음
+  'src/app/moveview.ts': 12,
+  'src/app/linkview.ts': 1,
   'src/app/pinchview.ts': 1,
   // 598차: 검사표 — 묶음의 조각을 받은 뒤(C22), 읽고 저장하고 들이는 넷(C23)
   'src/app/inspecttool.ts': 1,

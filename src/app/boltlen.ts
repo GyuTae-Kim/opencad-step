@@ -11,6 +11,7 @@
 import type { Pass } from './fasten';
 import type { Fastened, Joint } from './fasttable';
 import { COARSE, readName } from './fastname';
+import type { Fmt } from './display';
 import type { Reach, Room } from './wrench';
 
 /** 사람이 넣는 것: 가장 적게 물릴 길이(지름의 배), 구멍의 바닥과 다른 부품에서 띄울 거리, 너트 밖으로 나올 가장 짧은 · 긴 길이(mm). 비었으면 null */
@@ -42,9 +43,11 @@ export interface Bolt {
   thread: number | null;
   room: Room | null;
   skip: Skip | null;
+  /** 길이 at이면 조일 공구가 나빠져 hi까지만 늘린다(620차 — boltswap.ts capTools). by는 공구를 막힌 다른 볼트(제 공구면 null), why는 그 까닭의 토막들 */
+  tool?: { hi: number; at: number; by: number | null; why: (f: Fmt) => string[] };
 }
-/** 범위의 끝을 정한 것. 아래: held 물릴 길이, least 너트 밖. 위: most 너트 밖, floor 구멍의 바닥, ahead 끝 쪽의 부품, behind 머리 쪽에 뺄 자리, shank 나사를 내지 않은 자루, pair 함께 늘리는 다른 볼트 */
-export type Edge = 'held' | 'least' | 'most' | 'floor' | 'ahead' | 'behind' | 'shank' | 'pair';
+/** 범위의 끝을 정한 것. 아래: held 물릴 길이, least 너트 밖. 위: most 너트 밖, floor 구멍의 바닥, ahead 끝 쪽의 부품, behind 머리 쪽에 뺄 자리, shank 나사를 내지 않은 자루, pair 함께 늘리는 다른 볼트, tool 조일 공구 */
+export type Edge = 'held' | 'least' | 'most' | 'floor' | 'ahead' | 'behind' | 'shank' | 'pair' | 'tool';
 export interface Range {
   lo: number;
   hi: number;
@@ -176,6 +179,7 @@ export function rangeOf(b: Bolt, l: Limits, deeper = 0): Range {
   // 지금 것도 곧게 뺄 수 없으면 다른 부품보다 먼저 끼우는 볼트다: 그보다 길게만 하지 않는다
   if (b.room?.behind) cap(Math.max(b.room.behind.z, b.now), 'behind');
   if (b.thread !== null) cap(walls[0]![0] + b.thread - b.gap, 'shank');
+  if (b.tool) cap(Math.max(b.tool.hi, b.now), 'tool');
   return { lo, hi, low, high, short };
 }
 export const fitsIn = (v: number, r: Range): boolean => v >= r.lo - HAIR && v <= r.hi + HAIR;

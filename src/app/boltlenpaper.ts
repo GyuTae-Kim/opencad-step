@@ -22,8 +22,10 @@ const limitsOf = (x: LenTable, f: Fmt, tr: Tr): string[] => (['held', 'clear', '
 /** 줄의 까닭: 지금 길이가 범위 밖인지, 범위의 두 끝, 낮춰 본 틈 */
 function notesOf(s: Say, x: LenTable, t: FastTable, d: StepDoc, f: Fmt, tr: Tr): string[] {
   const wrong = wrongText(s);
-  return [...(wrong ? [tr(wrong)] : []), ...whyText(s, partAt(t, x.base, d)).map(([ko, part]) => `${tr(ko!)}${part ? ` ${part}` : ''}`), ...(s.bolt.gap ? [tr(`조이면 없어질 수 있는 틈 ${f.len(s.bolt.gap / x.base.mm)}만큼 낮춰 봄`)] : [])];
+  return [...(wrong ? [tr(wrong)] : []), ...whyText(s, partAt(t, x.base, d), f).map((w) => whyLine(w, tr)), ...(s.bolt.gap ? [tr(`조이면 없어질 수 있는 틈 ${f.len(s.bolt.gap / x.base.mm)}만큼 낮춰 봄`)] : [])];
 }
+/** 까닭 한 줄: 둘째만 파일의 글이다 */
+const whyLine = (w: readonly string[], tr: Tr): string => w.map((v, i) => (i === 1 ? v : tr(v))).filter(Boolean).join(' ');
 /** 묶음의 이름 */
 const nameOf = (x: LenTable, i: number, f: Fmt, tr: Tr): string => { const { words, file } = groupWords(x.base.groups[i]!, f); return [tr(words), ...file].join(' · '); };
 
@@ -53,7 +55,7 @@ function saidOf(d: StepDoc, t: FastTable, x: LenTable, i: number, f: Fmt, tr: Tr
   const n = lenOf(f, x.base.mm);
   const part = partAt(t, x.base, d);
   const p = x.plans[i]!;
-  const why = (s: Say, k: number): string => `${x.base.tags[s.bolt.joint]!} ${s.fixed || s.stuck ? tr(answerText(s, n)) : (whyText(s, part)[k] ?? []).map((w, q) => (q ? w : tr(w))).join(' ')}`;
+  const why = (s: Say, k: number): string => `${x.base.tags[s.bolt.joint]!} ${s.fixed || s.stuck ? tr(answerText(s, n)) : whyLine(whyText(s, part, f)[k] ?? [], tr)}`;
   const many = unthreaded(p);
   return [
     ...blocksOf(p, n).map(({ a, b, text }) => `${tr('한 길이로 모으지 못하는 볼트')}: ${why(a, 1)} · ${why(b, 0)} · ${tr(text)}`),

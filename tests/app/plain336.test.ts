@@ -79,6 +79,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['moldview.ts', 'else end(() => this.tell(m.message ? failReason(m.message) : lost));', '보임', '두께와 구배 묶음의 오류 줄 — 워커 안 오류(596차)'],
   ['moldview.ts', "this.tell('message' in ev ? (ev.message ? failReason(ev.message) : lost)", '보임', '두께와 구배 묶음의 오류 줄 — 워커 멈춤 · 받지 못함'],
   ['moldview.ts', 'this.tell(failReason(errorText(e)));', '보임', '두께와 구배 묶음의 오류 줄 — 요청 복제 실패'],
+  ['boltlenview.ts', 'fail(failReason(errorText(e))));', '보임', '볼트 종류 줄이기의 상태 줄 — 공구까지 함께 고르는 셈이 던진 오류(620차)'],
   ['moveview.ts', 'else fail(m.message ? failReason(m.message) : lost);', '보임', '움직여 보기 묶음의 오류 줄 — 워커 안 오류(597차)'],
   ['moveview.ts', "fail('message' in ev ? (ev.message ? failReason(ev.message) : lost)", '보임', '움직여 보기 묶음의 오류 줄 — 워커 멈춤 · 받지 못함'],
   ['moveview.ts', 'this.tell(failReason(errorText(e)));', '보임', '움직여 보기 묶음의 오류 줄 — 요청 복제 실패'],

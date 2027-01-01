@@ -332,17 +332,31 @@ export function wrenchRows(r: WrenchResult, ask: WrenchAsk, t: FastTable, ids: r
     };
   });
 }
+const KNOT = '서로 먼저 조여야 하는 볼트가 있어 넣은 공구로는 차례를 정하지 못함';
 /** 답 한 줄: 무엇으로 조이는지, 아니면 왜 안 되는지 */
 export function stateLines(x: JointSay, ends: readonly string[], k: Talk, tag: (joint: number) => string, names: (l: readonly number[]) => string): string[][] {
   const way = wayOf(seenEnds(x));
   const how = way ? [[`${ends[way.end]!}:`, TOOL[way.tool.tool], sayText(way.tool, k)], ...way.hold.map((q) => [`${ends[q.end]!}:`, TOOL[q.tool.tool], '잡고 있음'])] : [];
   // 막는 것을 비키지 않아도 공구의 치수 하나를 바꾸면 되는 것. 다른 끝은 잡을 수 있어야 한다
   const change = x.knot || x.state === 'yes' || x.state === 'unknown' || x.ends.some((e) => !e.path.ok) ? [] : x.ends.flatMap((e, i) => (x.ends.every((q, n) => n === i || q.tools.some((s) => s.hold)) ? e.tools.flatMap((s) => (s.fix.length ? [['막는 것이 있어도:', ...(ends.length > 1 ? [`${ends[i]!}:`] : []), ...(s.tool === 'keyShort' || s.tool === 'keyLong' ? [TOOL[s.tool]] : []), ...fixText(s, s.fix[s.fix.length - 1]!, k)]] : [])) : [])).slice(0, 1);
-  const head: string[] = [x.knot ? '서로 먼저 조여야 하는 볼트가 있어 넣은 공구로는 차례를 정하지 못함' : STATE[x.state]];
+  const head: string[] = [x.knot ? KNOT : STATE[x.state]];
   const later = [...(x.later.length ? [['뒤에 끼울 볼트:', x.later.map(tag).join(', ')]] : []), ...(x.parts.length ? [['뒤에 놓을 부품:', names(x.parts)]] : [])];
   if (x.state === 'yes' || x.state === 'order' || x.state === 'before') return [head, ...later, ...how, ...change];
   if (x.knot) return [head, ...later];
   return [head, ...x.ends.flatMap((e, i) => [...(e.path.ok ? [] : [[`${ends[i]!}:`, pathText(e.path, ends[i] !== HEAD)]]), ...(e.unknown ? [[`${ends[i]!}:`, UNKNOWN[e.unknown]]] : []), ...(e.tools.length && !e.tools.some((s) => s.ok) ? [[`${ends[i]!}:`, e.tools.some((s) => s.hold) ? '잡을 수는 있지만 돌릴 수 없음' : '맞는 공구가 들어가지 않음']] : [])]), ...change];
+}
+/** 공구가 나빠진 까닭 한마디(620차): 모두 놓인 채로 막힌 첫 끝의 까닭과, 차례를 지키면 되는 것이면 그 차례 */
+export function shortWhy(x: JointSay, j: Pick<FastJoint, 'bolt'>, k: Talk): string[] {
+  const order = x.knot ? KNOT : x.state === 'order' || x.state === 'before' ? STATE[x.state] : '';
+  const ends = x.ends.map((e, i): string[] => {
+    const name = endName(j, i);
+    const bad = e.tools.some((s) => s.ok) ? undefined : e.tools[0];
+    return !e.path.ok ? [`${name}:`, pathText(e.path, name !== HEAD)] : bad ? [`${name}:`, TOOL[bad.tool], sayText(bad, k)] : [];
+  });
+  // 잡을 수는 있는 끝보다 아무것도 들지 않는 끝이 먼저다
+  const none = x.ends.findIndex((e) => !e.path.ok || (e.tools.length > 0 && !e.tools.some((s) => s.ok || s.hold)));
+  const why = (none >= 0 ? ends[none] : ends.find((l) => l.length)) ?? [];
+  return [...why, ...(why.length && order ? ['·'] : []), ...(order || !why.length ? [order || STATE[x.state]] : [])];
 }
 /** 끝 하나에 대해 공구 말고 말할 것 */
 export function endWords(w: Pick<WrenchTable, 'result' | 'ask'>, joint: number, end: number, name: string): string[] {

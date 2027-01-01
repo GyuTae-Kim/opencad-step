@@ -2112,6 +2112,79 @@ table.bend-table td:first-child {
 .pinch-5 {
   border-color: rgb(51 140 38);
 }
+/* 620차: 이어 움직이기 — 이음 줄과 그 종류, 더할 이음의 칸, 꺾은선 그래프(색은 .pinch-dot과 같은 차례) */
+.link-head {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.link-tie,
+.link-went {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.link-tie p {
+  margin: 0;
+}
+.link-went .pinch-dot {
+  flex: none;
+  align-self: center;
+}
+.link-went .btn {
+  justify-self: start;
+}
+.link-slot {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.link-more {
+  margin: 8px 0;
+}
+.link-care b {
+  color: var(--danger);
+}
+.link-fig {
+  margin: 8px 0;
+}
+.link-graph {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  fill: var(--text-dim);
+  font-size: 9px;
+}
+.link-grid {
+  stroke: var(--border);
+  stroke-width: 0.6;
+}
+.link-now {
+  stroke: var(--text);
+  stroke-width: 1;
+}
+.link-line {
+  fill: none;
+  stroke: rgb(214 31 97);
+  stroke-width: 1.8;
+}
+.link-1 {
+  stroke: rgb(237 140 13);
+}
+.link-2 {
+  stroke: rgb(107 64 209);
+}
+.link-3 {
+  stroke: rgb(0 128 140);
+}
+.link-4 {
+  stroke: rgb(140 89 26);
+}
+.link-5 {
+  stroke: rgb(51 140 38);
+}
 .mold-key {
   display: flex;
   align-items: center;

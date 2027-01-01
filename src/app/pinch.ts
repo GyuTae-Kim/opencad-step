@@ -131,6 +131,15 @@ interface Event {
   from: number;
   to: number;
 }
+/**
+ * 물리지 않았지만 바로 곁에서는 물릴 수 있는 때: 그쪽으로 움직일 때 · 그 자세 · 모자란 만큼(ASIDE · NEVER를 더한 수).
+ * 한 자리의 공은 어느 때에는 옆으로 밀리고 다른 때에는 물릴 뻔한다. 때마다 따로 적지 않으면 옆으로 밀리는 것 하나가 나머지를 가린다
+ */
+interface Miss {
+  way: 1 | -1;
+  s: number;
+  short: number;
+}
 /** 겉에 공을 댄 자리 */
 interface Seat {
   /** 겉의 점과 법선(공 쪽) · 공의 가운데(들어갈 때의 굵기) */
@@ -155,6 +164,44 @@ interface Spot extends Seat {
   e: Event;
   /** 이 칸이 차지하는 넓이 */
   area: number;
+}
+/** 물릴 뻔한 자리 하나(e의 쪽과 자세가 그때) */
+type Close = Spot & { short: number };
+
+/** 골 하나: 값과, 거의 그 값인 처음과 마지막 자세 */
+interface Dip {
+  v: number;
+  from: number;
+  to: number;
+}
+/**
+ * 본 값들에서 most보다 작은 골들. 첫 자세와 끝 자세는 범위의 끝일 때만 골이 될 수 있다(그 밖의 끝에서는 상태가 바뀐다). 걸음이 성기니 둘레를 좁혀 가장 낮은 데를 찾는다.
+ * 처음부터 끝까지 값이 그대로인 것은 골이 아니다: 제 축으로 도는 둥근 축의 곁에서는 아무것도 좁아지지 않는다
+ */
+function dips(l: readonly (readonly [s: number, v: number])[], first: boolean, last: boolean, most: number, at: (s: number) => number): Dip[] {
+  const out: Dip[] = [];
+  if (first && last && l.every((x) => Math.abs(x[1] - l[0]![1]) < SKIM / 2)) return out;
+  for (let i = 0; i < l.length; ) {
+    let j = i;
+    while (j + 1 < l.length && Math.abs(l[j + 1]![1] - l[i]![1]) < 1e-6) j++;
+    const v = l[i]![1];
+    // 걸음은 떨어진 만큼이라, 골의 바닥은 본 값의 반보다 낮지 않다
+    if (v < 2 * most && (i ? l[i - 1]![1] > v : first) && (j + 1 < l.length ? l[j + 1]![1] > v : last)) {
+      let [a, b] = [l[Math.max(0, i - 1)]![0], l[Math.min(l.length - 1, j + 1)]![0]];
+      let best: Dip = { v, from: l[i]![0], to: l[j]![0] };
+      for (let k = 0; i === j && k < 18; k++) {
+        const [p, q] = [b - 0.618034 * (b - a), a + 0.618034 * (b - a)];
+        const [x, y] = [at(p), at(q)];
+        if (x < best.v) best = { v: x, from: p, to: p };
+        if (y < best.v) best = { v: y, from: q, to: q };
+        if (x <= y) b = q;
+        else a = p;
+      }
+      if (best.v < most) out.push(best);
+    }
+    i = j + 1;
+  }
+  return out;
 }
 
 interface Touch {
@@ -202,28 +249,31 @@ class Search {
       s = Math.min(this.hi, s + (r - d - vague) / v);
     }
   }
-  /** 겉에 대어 놓은 공이 들어 있다가 물리는 때들. short는 물리지 않았을 때 모자란 만큼(mm)과 그 자세: 들어 있는 동안 가장 좁아진 것이 굵기보다 넓은 만큼, 한 번도 들지 못했으면 거기에 가장 벌어진 것이 굵기에 모자란 만큼 */
-  events(q: V3, n: V3, ways = this.ways): { list: Event[]; short: number; s: number } {
+  /**
+   * 겉에 대어 놓은 공이 들어 있다가 물리는 때들. fit은 한 번이라도 드는지.
+   * miss는 물리지 않았지만 모자란 만큼(mm)이 most보다 작은 때들: 들어 있는 동안 좁아졌다 벌어진 것이 굵기보다 넓은 만큼, 들지 못하는 동안 벌어졌다 좁아진 것이 굵기에 모자란 만큼(+NEVER)
+   */
+  events(q: V3, n: V3, ways = this.ways, most = 0): { list: Event[]; fit: boolean; miss: Miss[] } {
     const { path, rIn, rOut, lo, hi } = this;
     const one = rIn === rOut;
     const [c, out] = [addScaled(q, n, rIn), addScaled(q, n, rOut)];
     const v = Math.max(path.speed(c), path.speed(out));
     const step = Math.max(0.04 * rIn, 2 * SKIM);
     let [least, when] = [Infinity, lo];
-    let [most, at] = [-Infinity, lo];
+    let fit = false;
     /** 들 수 있는지 · 넣은 틈보다 좁은지, 어느 쪽이든 바뀔 때까지 갈 수 있는 길 */
-    const look = (s: number): { free: boolean; tight: boolean; room: number } => {
+    const look = (s: number): { free: boolean; tight: boolean; room: number; lack: number; over: number } => {
       const a = this.moved(c, s);
       const free = a.d + a.vague - rIn;
       const b = one ? a : this.moved(out, s);
       const tight = b.d - b.vague - rOut;
       if (free >= -SKIM && tight < least) [least, when] = [tight, s];
-      if (free > most) [most, at] = [free, s];
-      return { free: free >= -SKIM, tight: tight < -SKIM, room: Math.min(Math.abs(free + SKIM), Math.abs(tight + SKIM)) };
+      fit ||= free >= -SKIM;
+      return { free: free >= -SKIM, tight: tight < -SKIM, room: Math.min(Math.abs(free + SKIM), Math.abs(tight + SKIM)), lack: -free, over: tight };
     };
     /** 바뀐 자리를 좁힌다: 앞과 같은 마지막 자세와 바뀐 첫 자세 */
     const edge = (p: number, r: number, same: (x: ReturnType<typeof look>) => boolean): [number, number] => {
-      for (let i = 0; i < 40 && (r - p) * v > 1e-3; i++) {
+      for (let i = 0; i < 40 && Math.abs(r - p) * v > 1e-3; i++) {
         const m = (p + r) / 2;
         if (same(look(m))) p = m;
         else r = m;
@@ -231,28 +281,66 @@ class Search {
       return [p, r];
     };
     /** 같은 상태가 이어지는 토막들 */
-    const runs: { from: number; to: number; free: boolean; tight: boolean }[] = [];
+    const runs: { from: number; to: number; free: boolean; tight: boolean; dips: Dip[] }[] = [];
     let now = look(lo);
     let from = lo;
+    /** 이 토막에서 본 자세와 모자람: 들어 있으면 더 좁아질 것, 들지 못하면 더 벌어질 것 */
+    let seen: [s: number, v: number][] = [[lo, now.free ? now.over : now.lack]];
+    const stop = (to: number): void => {
+      const { free, tight } = now;
+      const l = free && tight ? [] : dips(seen, from === lo, to === hi, Math.max(most, step), (s) => (free ? look(s).over : look(s).lack));
+      const same = (x: ReturnType<typeof look>): boolean => x.free === free && x.tight === tight;
+      // 걸음보다 짧게 드는(또는 좁아지는) 동안은 걸음이 건너뛴다: 골의 바닥에서 상태가 다르면 그 동안을 따로 떼어 낸다(620차)
+      let at = from;
+      for (const d of l) {
+        const x = look(d.from);
+        if (same(x)) continue;
+        const before = seen.findLast((q) => q[0] < d.from)?.[0] ?? from;
+        const after = seen.find((q) => q[0] > d.from)?.[0] ?? to;
+        const [p, r] = edge(before, d.from, same);
+        const [p2, r2] = edge(after, d.from, same);
+        runs.push({ from: at, to: p, free, tight, dips: [] }, { from: r, to: r2, free: x.free, tight: x.tight, dips: [] });
+        at = p2;
+      }
+      runs.push({ from: at, to, free, tight, dips: l.filter((d) => d.v > SKIM && d.v < most) });
+    };
     for (let s = lo; s < hi; ) {
       const to = v > 0 ? Math.min(hi, s + Math.max(now.room, step) / v) : hi;
       const next = look(to);
       if (next.free !== now.free || next.tight !== now.tight) {
         const was = now;
         const [p, r] = edge(s, to, (x) => x.free === was.free && x.tight === was.tight);
-        runs.push({ from, to: p, free: was.free, tight: was.tight });
+        stop(p);
         from = r;
         now = look(r);
+        seen = [[r, now.free ? now.over : now.lack]];
         s = r;
         continue;
       }
       now = next;
       s = to;
+      seen.push([s, now.free ? now.over : now.lack]);
     }
-    runs.push({ from, to: hi, free: now.free, tight: now.tight });
+    stop(hi);
     const list: Event[] = [];
+    const miss: Miss[] = [];
+    const near = (l: readonly Dip[], kind: number): void => {
+      for (const d of l) for (const way of [1, -1] as const) {
+        // 들지 못하던 것이 들게 되면 그 자세의 앞뒤에서, 들어 있던 것이 닿게 되면 그 자세로 다가갈 때 물린다. 범위의 끝에서는 한쪽만
+        const late = way > 0 === kind > 0;
+        const s = late ? d.to : d.from;
+        if (s === (late ? hi : lo) || ways === (way > 0 ? 'down' : 'up')) continue;
+        miss.push({ way, s, short: kind + Math.max(0, d.v) });
+      }
+    };
     for (let i = 0; i < runs.length; i++) {
-      if (!runs[i]!.free) continue;
+      if (!runs[i]!.free) {
+        near(runs[i]!.dips.filter((d) => {
+          const p = path.back(c, d.from);
+          return !this.M.inside(p[0], p[1], p[2]);
+        }), NEVER);
+        continue;
+      }
       let j = i;
       while (j + 1 < runs.length && runs[j + 1]!.free) j++;
       const win = runs.slice(i, j + 1);
@@ -269,10 +357,11 @@ class Search {
         put(-1, down ? down.to : i > 0 ? a : null);
         // 들어 있는 동안 늘 넣은 틈보다 좁다
         if (!list.some((e) => e.from === a) && win.some((x) => x.tight)) list.push({ way: ways === 'down' ? -1 : 1, s: when, always: true, from: a, to: b });
+        near(win.flatMap((x) => x.dips), 0);
       }
       i = j;
     }
-    return most >= -SKIM ? { list, short: Math.max(0, least), s: when } : { list, short: NEVER - most, s: at };
+    return { list, fit, miss };
   }
   /** 그 자세에서 공에 닿는 두 쪽이 마주 보는지. 보면 움직이는 쪽의 바디 */
   facing(q: V3, n: V3, s: number): { a: number; loose: boolean } | null {
@@ -322,7 +411,7 @@ class Search {
     /** 공이 든 칸(과 댄 바디) */
     const fits = new Set<string>();
     /** 갈리지 않은 칸: 물리지는 않았지만 칸 안의 다른 데서는 물릴 수 있는 것 */
-    const close: (Spot & { short: number })[] = [];
+    const close: Close[] = [];
     // 움직이는 부품이 지나는 데를 두른 상자
     const [min, max]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     const put = (p: V3, by: number): void => {
@@ -365,20 +454,36 @@ class Search {
       for (const s of this.seats(x, rIn + e)) this.judge(s, i.join(), h, e, out, close, fits);
     }
     // 갈리지 않은 덩이마다 가장 아슬아슬한 데에서 더 좁은 데로 내려가 본다. 이웃에 물리는 칸이 있으면 그 자리의 것이라 그만두되, 잠깐만 들 수 있어 칸마다 놓친 것은 그래도 본다
-    const taken = new Set(out.map((x) => `${x.key}|${x.a}|${x.f}`));
-    const left = new Map(close.map((x) => [`${x.key}|${x.a}|${x.f}`, x]));
+    const name = (k: string, x: Spot): string => `${k}|${x.f}|${x.e.way}`;
+    const book = <T extends Spot>(l: readonly T[]): Map<string, T[]> => {
+      const m = new Map<string, T[]>();
+      for (const x of l) {
+        const key = name(x.key, x);
+        const had = m.get(key);
+        if (had) had.push(x);
+        else m.set(key, [x]);
+      }
+      return m;
+    };
+    const taken = book(out);
+    const left = book(close);
     for (const x of close) {
       const near = around(x.key);
-      const same = (k: string): string => `${k}|${x.a}|${x.f}`;
-      if ((x.short < NEVER && near.some((k) => taken.has(same(k)))) || (x.short >= 2 * NEVER && near.some((k) => fits.has(`${k}|${x.f}`))) || near.some((k) => {
-        const by = (left.get(same(k))?.short ?? Infinity) - x.short;
+      /** 그 무렵의 것. 무는 쪽을 모르면(a < 0) 어느 것이든 */
+      const soon = (y: Spot): boolean => (x.a < 0 || x.a === y.a) && this.soon(x, y.e.s);
+      if (near.some((k) => taken.get(name(k, x))?.some(soon)) || (x.short >= 2 * NEVER && near.some((k) => fits.has(`${k}|${x.f}`))) || near.some((k) => left.get(name(k, x))?.some((y) => {
+        const by = y.short - x.short;
         // 꼭 같으면(곧은 모서리를 따라) 하나만
-        return by < -1e-6 || (by < 1e-6 && k < x.key);
-      })) continue;
+        return y !== x && (by < -1e-6 || (by < 1e-6 && k < x.key)) && soon(y);
+      }))) continue;
       // 내려가서 찾은 자리는 떠난 칸이 아니라 닿은 데의 칸에: 먼 씨앗 둘이 한 데로 모이면 한 자리다
-      for (const y of this.descend(x) ?? []) out.push({ ...y, key: y.c.map((v, k) => Math.floor((v - o[k]!) / cell)).join() });
+      for (const y of this.descend(x)) out.push({ ...y, key: y.c.map((v, k) => Math.floor((v - o[k]!) / cell)).join() });
     }
     return out;
+  }
+  /** x의 그때와 같은 때인지: 그 사이에 공의 반지름만큼도 움직이지 않는다 */
+  private soon(x: Spot, s: number): boolean {
+    return Math.abs(s - x.e.s) * this.path.speed(x.c) <= 4 * this.cell;
   }
   /** x와 같은 두 부품에 같은 쪽으로 물리면 그 자리(넓이는 세지 않는다) */
   private alike(x: Spot, s: Seat): Spot[] {
@@ -392,18 +497,7 @@ class Search {
   /** 몇 칸뿐인 작은 데는 그 둘레를 칸의 1/4로 다시 훑는다: 끝이 좁은 귀라 한 점에서 더듬어서는 처음 자세와 가장 좁은 데에 닿지 못한다 */
   dense(l: readonly Spot[]): Spot[] {
     if (l.length > 8) return [...l];
-    const out = [...l];
-    const h = this.cell / 4;
-    for (const x of l) {
-      const u = normalize(cross(x.n, Math.abs(x.n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
-      const v = cross(x.n, u);
-      for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
-        if (!i && !j) continue;
-        const p = addScaled(addScaled(x.c, u, i * h), v, j * h);
-        out.push(...this.seats(p, this.rIn + 2 * this.cell).filter((s) => s.f === x.f).flatMap((s) => this.alike(x, s)));
-      }
-    }
-    return out;
+    return [...l, ...l.flatMap((x) => this.comb(x, this.cell / 4))];
   }
   /** x의 둘레에서 cost가 가장 작은, 같은 두 부품에 같은 쪽으로 물리는 자리를 겉을 따라 찾아간다 */
   private around<T extends { cost: number }>(x: Spot, cost: (y: Spot, best: number) => T | null): { y: Spot; got: T } | null {
@@ -443,8 +537,28 @@ class Search {
     return e.s;
   }
   /** 이 자리들의 둘레에서 가장 이른(k > 0) · 늦은(k < 0) 자세에 물리는 자리 */
-  sharpen(l: readonly Spot[], k: 1 | -1): Spot {
-    return starts(l, (x) => x.e.s * k, 2 * this.cell).map((x) => this.around(x, (y) => ({ cost: y.e.s * k }))!.y).reduce((p, x) => ((x.e.s - p.e.s) * k < 0 ? x : p));
+  sharpen(l: readonly Spot[], k: 1 | -1, small: boolean): Spot {
+    let best = starts(l, (x) => x.e.s * k, 2 * this.cell).map((x) => this.around(x, (y) => ({ cost: y.e.s * k }))!.y).reduce((p, x) => ((x.e.s - p.e.s) * k < 0 ? x : p));
+    // 좁은 띠에서는 가장 이른 데가 뾰족한 끝에 있고, 정한 방향으로 더듬으면 띠의 옆에 걸린다(620차). 둘레를 칸의 1/16로 훑어 더 나은 데로 옮기기를 더 나은 데가 없을 때까지
+    const hair = 1e-3 / Math.max(1e-9, this.path.speed(best.c));
+    for (let i = 0; small && i < 12; i++) {
+      const next = this.comb(best, this.cell / 16).reduce((p, x) => ((x.e.s - p.e.s) * k < 0 ? x : p), best);
+      if (Math.abs(next.e.s - best.e.s) < hair) break;
+      best = next;
+    }
+    return best;
+  }
+  /** x의 둘레 열셋 × 열셋 자리 가운데, 같은 두 부품에 같은 쪽으로 물리는 것. 모서리에 댄 공은 두 면 가운데 어느 쪽의 것으로도 나오므로, 면이 아니라 자리가 이어지는지로 본다 */
+  private comb(x: Spot, h: number): Spot[] {
+    const u = normalize(cross(x.n, Math.abs(x.n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+    const v = cross(x.n, u);
+    const out: Spot[] = [];
+    for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+      if (!i && !j) continue;
+      const p = addScaled(addScaled(x.c, u, i * h), v, j * h);
+      out.push(...this.seats(p, this.rIn + 2 * this.cell).filter((s) => Math.hypot(...sub(s.c, p)) < 2 * h).flatMap((s) => this.alike(x, s)));
+    }
+    return out;
   }
   /** 물린 뒤 그쪽으로 끝까지 가는 동안(들어 있는 동안부터) 그 자리의 가장 좁은 틈 */
   narrow(x: Spot, best: number, eps: number): { cost: number; d: number; s: number } | null {
@@ -474,30 +588,29 @@ class Search {
     }
     return out;
   }
-  /** 칸 하나의 자리 하나: 물리면 out에, 칸 안의 다른 데서 물릴 수 있으면 close에 */
-  private judge(s: Seat, key: string, h: number, e: number, out: Spot[], close: (Spot & { short: number })[], fits: Set<string>): void {
-    const all: Event = { way: 1, s: this.lo, always: false, from: this.lo, to: this.hi };
+  /** 칸 하나의 자리 하나: 물리면 out에, 물리지 않은 때마다 칸 안의 다른 데서는 물릴 수 있으면 close에 */
+  private judge(s: Seat, key: string, h: number, e: number, out: Spot[], close: Close[], fits: Set<string>): void {
+    const at = (way: 1 | -1, when: number): Event => ({ way, s: when, always: false, from: this.lo, to: this.hi });
     if (s.lack) {
       // 공보다 조금 넓은 통 속처럼, 공이 드는 데가 칸보다 좁으면 어느 칸에서도 들지 않는다
-      if (s.lack < 2 * e) close.push({ ...s, key, a: -1, e: all, area: 0, short: 2 * NEVER + s.lack });
+      if (s.lack < 2 * e) close.push({ ...s, key, a: -1, e: at(1, this.lo), area: 0, short: 2 * NEVER + s.lack });
       return;
     }
     fits.add(`${key}|${s.f}`);
     const wide = Math.abs(s.n[0]) + Math.abs(s.n[1]) + Math.abs(s.n[2]);
-    const { list, short, s: when } = this.events(s.q, s.n);
-    let hit = false;
+    const most = 2 * e * (this.rOut / this.rIn);
+    const { list, fit, miss } = this.events(s.q, s.n, this.ways, most);
     for (const ev of list) {
-      const m = this.facing(s.q, s.n, ev.s);
-      if (!m) continue;
-      hit = true;
-      out.push({ ...s, key, a: m.a, e: ev, loose: s.loose || m.loose, area: s.off <= (h / 2) * wide && s.flush ? (h * h) / wide : 0 });
+      const m = this.meets(s.q, s.n, ev.s);
+      if (m && m.face < FACING) out.push({ ...s, key, a: m.a, e: ev, loose: s.loose || m.loose, area: s.off <= (h / 2) * wide && s.flush ? (h * h) / wide : 0 });
+      else if (lacks(this.aside(m)) < most) close.push({ ...s, key, a: -1, e: ev, area: 0, short: this.aside(m) });
     }
-    (short >= NEVER && !list.length ? this.never : this.some).push(s);
-    const far = list.length ? this.aside(s, list) : short;
-    if (hit || !(lacks(far) < 2 * e * (this.rOut / this.rIn))) return;
-    // 한 번도 들지 못한 자리를 막은 쪽은 무는 쪽과 다를 수 있다(움직이는 창의 옆벽에 걸려 들지 못함)
-    const a = far >= ASIDE ? -1 : this.facing(s.q, s.n, when)?.a;
-    if (a !== undefined) close.push({ ...s, key, a, e: { ...all, s: when }, area: 0, short: far });
+    (fit ? this.some : this.never).push(s);
+    for (const m of miss) {
+      // 한 번도 들지 못한 자리를 막은 쪽은 무는 쪽과 다를 수 있다(움직이는 창의 옆벽에 걸려 들지 못함)
+      const a = m.short >= NEVER ? -1 : this.facing(s.q, s.n, m.s)?.a;
+      if (a !== undefined) close.push({ ...s, key, a, e: at(m.way, m.s), area: 0, short: m.short });
+    }
   }
   /** 공이 한 번도 들지 못한 자리와 그 밖의 자리(다른 겉이 막은 것은 뺀다) */
   private readonly never: Seat[] = [];
@@ -535,48 +648,67 @@ class Search {
     }
     return [...out.values()];
   }
-  /** 닿기는 하는데 마주 보지 않는 자리의 모자람: 공이 그만큼 굴러가면 마주 본다 */
-  private aside(s: Seat, list: readonly Event[]): number {
-    return ASIDE + this.rIn * Math.max(0, list.reduce((m, e) => Math.min(m, this.meets(s.q, s.n, e.s)?.face ?? 1), 1) - FACING);
+  /** 닿기는 하는데 마주 보지 않는 때의 모자람: 공이 그만큼 굴러가면 마주 본다 */
+  private aside(m: Touch | null): number {
+    return ASIDE + this.rIn * Math.max(0, (m?.face ?? 1) - FACING);
   }
-  /** 그 자리의 답: 물리면 자리들, 아니면 모자람 */
-  private short(x: Spot, s: Seat): Spot[] | number {
-    if (s.lack) return 2 * NEVER + s.lack;
-    const { list, short } = this.events(s.q, s.n);
-    const hits = list.flatMap((e): Spot[] => {
-      const m = this.facing(s.q, s.n, e.s);
-      return m ? [{ ...s, key: x.key, a: m.a, e, loose: s.loose || m.loose, area: 0 }] : [];
-    });
-    return hits.length ? hits : list.length ? this.aside(s, list) : short;
+  /** 그 자리에서 x의 때와 쪽에 물리면 그 자리, 아니면 모자람과 그 자세. 딴 때나 딴 쪽에 물리는 것은 also에 */
+  private short(x: Close, s: Seat, also: Spot[]): Spot | { short: number; s: number } {
+    if (s.lack) return { short: 2 * NEVER + s.lack, s: x.e.s };
+    const { list, miss } = this.events(s.q, s.n, this.ways, 3 * this.cell);
+    /** 쪽도 때도 모르는 것(다른 겉이 막아 셈하지 못한 자리)은 무엇이든 */
+    const any = x.short >= 2 * NEVER;
+    const mine = (way: number, t: number): boolean => any || (way === x.e.way && this.soon(x, t));
+    let best = { short: 3 * NEVER, s: x.e.s };
+    const put = (short: number, t: number): void => {
+      if (short < best.short) best = { short, s: t };
+    };
+    for (const e of list) {
+      const m = this.meets(s.q, s.n, e.s);
+      if (m && m.face < FACING) {
+        const y: Spot = { ...s, key: x.key, a: m.a, e, loose: s.loose || m.loose, area: 0 };
+        if (mine(e.way, e.s)) return y;
+        if (!also.length) also.push(y);
+      } else if (mine(e.way, e.s)) put(this.aside(m), e.s);
+    }
+    for (const m of miss) if (mine(m.way, m.s)) put(m.short, m.s);
+    return best;
   }
-  /** 겉을 따라 더 좁은 데로 내려가며 물리는 자리를 찾는다 */
-  private descend(x: Spot & { short: number }): Spot[] | null {
+  /** 겉을 따라 더 좁은 데로 내려가며, 물릴 뻔한 그때에 물리는 자리를 찾는다 */
+  private descend(seed: Close): Spot[] {
+    const also: Spot[] = [];
     // 먼저 씨앗에서: 더듬기는 스치기만 하는 데를 더 나은 데로 쳐, 그 반대쪽에 낀 띠를 지나친다
-    const got = this.squeeze(x);
-    if (got) return got;
-    let best: Seat & { short: number } = x;
+    const got = this.squeeze(seed, also) ?? this.grope(seed, also);
+    return got ? [got] : also;
+  }
+  /** 옮긴 자리의 것으로: 쪽은 그대로, 때는 그 자리의 것 */
+  private moveTo(x: Close, s: Seat, got: { short: number; s: number }): Close {
+    return { ...x, ...s, e: { ...x.e, s: got.s }, short: got.short };
+  }
+  private grope(seed: Close, also: Spot[]): Spot | null {
+    let best = seed;
     // 다른 겉이 막은 자리는 막은 쪽에서 모자란 만큼 물러나며 공이 드는 데로: 좁은 통 속에서는 더듬어서 닿지 못한다
     for (let i = 0; i < 60 && best.lack; i++) {
       const w = this.fixed(best.c);
       if (!(w.d > 1e-9)) break;
       const c = best.c;
       const away: V3 = [(c[0] - w.x) / w.d, (c[1] - w.y) / w.d, (c[2] - w.z) / w.d];
-      const next = this.seats(addScaled(c, away, 1.05 * best.lack), this.rIn + 2 * best.lack).find((s) => s.f === x.f);
+      const next = this.seats(addScaled(c, away, 1.05 * best.lack), this.rIn + 2 * best.lack).find((s) => s.f === seed.f);
       if (!next) break;
-      const got = this.short(x, next);
-      if (typeof got !== 'number') return got;
-      best = { ...next, short: got };
+      const got = this.short(best, next, also);
+      if ('key' in got) return got;
+      best = this.moveTo(best, next, got);
     }
-    if (best.short > x.short) best = x;
+    if (best.short > seed.short) best = seed;
     for (let step = this.cell; step > SKIM; ) {
-      let next: typeof best | null = null;
+      let next: Close | null = null;
       for (const s of this.ringed(best, step, 8)) {
         // 옆 부품의 겉으로 옮겨 가면 그 부품의 자리를 찾은 것이라, 이 부품의 것은 놓친다
-        if (s.b !== x.b) continue;
-        const got = this.short(x, s);
-        if (typeof got !== 'number') return got;
+        if (s.b !== seed.b) continue;
+        const got = this.short(best, s, also);
+        if ('key' in got) return got;
         // 걸음에 견줘 거의 나아지지 않는 것은 나아진 것으로 치지 않는다(평평한 데를 끝없이 기지 않게)
-        if (got < (next ?? best).short - (next ? 1e-6 : 0.05 * step)) next = { ...s, short: got };
+        if (got.short < (next ?? best).short - (next ? 1e-6 : 0.05 * step)) next = this.moveTo(best, s, got);
       }
       if (next) best = next;
       else if (lacks(best.short) > 8 * step) break; // 남은 걸음으로는 닿지 못한다
@@ -588,8 +720,8 @@ class Search {
    * 두 조건 사이에 낀 좁은 띠로: 한쪽은 공이 들지 못하고 다른 쪽은 마주 보지 않으면, 정한 방향으로 더듬는 것은 띠의 모서리에 걸린다.
    * 못 미치는 조건의 기울기를 재어 모자란 만큼만 옮기기를 번갈아 한다(볼록한 두 데의 겹친 데로 모인다)
    */
-  private squeeze(x: Spot & { short: number }): Spot[] | null {
-    let at: Seat & { short: number } = x;
+  private squeeze(x: Close, also: Spot[]): Spot | null {
+    let at = x;
     const small = this.cell / 40;
     for (let i = 0; i < 24; i++) {
       const lack = lacks(at.short);
@@ -600,11 +732,11 @@ class Search {
       for (const s of this.ringed(at, small, 8)) {
         // 모서리에 댄 공은 두 면 가운데 어느 쪽의 것으로도 나온다: 면이 아니라 자리가 이어지는지로 본다
         if (s.b !== x.b || Math.hypot(...sub(s.c, at.c)) > 3 * small) continue;
-        const got = this.short(x, s);
-        if (typeof got !== 'number') return got;
-        if (Math.floor(got / ASIDE) !== kind) continue;
+        const got = this.short(at, s, also);
+        if ('key' in got) return got;
+        if (Math.floor(got.short / ASIDE) !== kind) continue;
         const d = sub(s.c, at.c);
-        for (let k = 0; k < 3; k++) g[k] = g[k]! + (got - at.short) * d[k]!;
+        for (let k = 0; k < 3; k++) g[k] = g[k]! + (got.short - at.short) * d[k]!;
         wide += dot(d, d) / 2;
       }
       const steep = Math.hypot(...g) / (wide || 1);
@@ -614,9 +746,9 @@ class Search {
       const far = (s: Seat): number => Math.hypot(...sub(s.c, to));
       const next = this.seats(to, this.rIn + go).reduce<Seat | null>((m, s) => (s.b === x.b && far(s) <= (m ? far(m) : go) ? s : m), null);
       if (!next) return null;
-      const got = this.short(x, next);
-      if (typeof got !== 'number') return got;
-      at = { ...next, short: got };
+      const got = this.short(at, next, also);
+      if ('key' in got) return got;
+      at = this.moveTo(at, next, got);
     }
     return null;
   }
@@ -753,7 +885,8 @@ function gather(S: Search, spots: readonly Spot[]): Spot[][] {
 function placeOf(S: Search, doors: Doors, found: readonly Spot[], girth: number, unit: number, mm: number, world: (p: V3) => V3): Pinch {
   const l = S.dense(found);
   const { way, always } = l[0]!.e;
-  const [start, stop] = [S.sharpen(l, way), S.sharpen(l, way > 0 ? -1 : 1)];
+  const tiny = found.length <= 24;
+  const [start, stop] = [S.sharpen(l, way, tiny), S.sharpen(l, way > 0 ? -1 : 1, tiny)];
   const [first, last] = [S.exact(start), S.exact(stop)];
   // 가장 좁은 틈: 몇 자리를 먼저 보고 나머지는 더 좁을 수 있는 것만. 그 둘레는 칸보다 잘게
   const step = Math.max(1, Math.floor(l.length / 7));

@@ -152,6 +152,16 @@ describe('618차 볼트 종류 줄이기의 칸', () => {
     expect([both[0]!.includes('까닭,지금 길이로 공구,바꾼 길이로 공구,X (mm)'), both.find((l) => l.includes(',22,20,'))!.includes(',조일 수 있음,조일 수 있음,'), gone, off, status()]).toEqual([true, true, '', '22 mm → 30 mm ×2', '모두 3종류 → 2종류 · 바꿀 볼트 2개']);
   });
 
+  it('620차: 공구가 나빠지는 길이를 빼고 고르기를 켜면, 대어 보는 동안에는 공구를 보지 않은 답이라고 말하고 끝나면 덜 늘린 볼트를 센다', async () => {
+    const box = (): HTMLInputElement => pane.querySelector('[data-tooled]')!;
+    box().click();
+    const during = status();
+    await vi.waitFor(() => expect(status()).not.toContain('대어 보는 중'));
+    const done = [status(), [...pane.querySelectorAll('[role=status]')].map(text).some((s) => s.includes('가운데 2개를 바꾼 길이로'))];
+    box().click();
+    expect([during, done, status()]).toEqual(['모두 3종류 → 2종류 · 바꿀 볼트 2개 · 공구를 대어 보는 중… 아래는 공구를 보지 않은 답입니다. 멈추기', ['모두 3종류 → 2종류 · 바꿀 볼트 2개 · 공구가 나빠지는 볼트 없음', true], '모두 3종류 → 2종류 · 바꿀 볼트 2개']);
+  });
+
   it('CSV · 엑셀 · PDF가 화면과 같은 답을 적고, 네 언어의 화면에 한국어가 남지 않는다', async () => {
     button('볼트 길이 CSV로 저장').click();
     await vi.waitFor(() => expect(saved.length).toBe(1));

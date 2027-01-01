@@ -4,17 +4,18 @@
 import { describe, expect, it } from 'vitest';
 import { partAsk } from '../src/app/bom';
 import { alike, type Bolt, boltsOf, deeperOf, gradeOf, type Group, groupsOf, type Limits, markOf, missing, type Plan, planAll, reachOf, stab, unsure } from '../src/app/boltlen';
-import { readLengths } from '../src/app/boltlenask';
 import { findFasteners } from '../src/app/fasten';
 import { fastenAsk, fastened } from '../src/app/fasttable';
-import { roomsOf } from '../src/app/wrench';
-import { aroundAsk } from '../src/app/wrenchask';
+import { lenTable, readLengths } from '../src/app/boltlenask';
+import { pickTools } from '../src/app/boltswap';
+import { findWrench, roomsOf } from '../src/app/wrench';
+import { aroundAsk, startTools, wrenchAsk } from '../src/app/wrenchask';
 import { acorn, cap, nut, screw, stem, sunk } from './fastcheck';
 import { Kit, plate, through, tube } from './fitcheck';
 import { pts } from './solids';
 
 const SAID: Limits = { held: 1.5, clear: 1, least: 1, most: 6 };
-function read(k: Kit): { bolts: Bolt[]; groups: Group[]; name: (b: Bolt) => string; plan: (l: Limits, buy: (g: Group) => number[], keep?: string) => Plan[] } {
+function read(k: Kit): { bolts: Bolt[]; groups: Group[]; name: (b: Bolt) => string; tools: (l: Limits, buy: number[]) => Promise<{ says: string[]; runs: number }>; plan: (l: Limits, buy: (g: Group) => number[], keep?: string) => Plan[] } {
   const d = k.load();
   const { ask, ids } = fastenAsk(d, () => true);
   const at = d.scene.meshes.map((m) => m.id);
@@ -30,7 +31,8 @@ function read(k: Kit): { bolts: Bolt[]; groups: Group[]; name: (b: Bolt) => stri
   const part = (seat: number): string => k.names[at.indexOf(all[seat]!)]!;
   const name = (b: Bolt): string => part(t.joints[b.joint]!.bolt.seat);
   const groups = groupsOf(bolts, t.joints, (seat) => markOf(part(seat), ''));
-  return { bolts, groups, name, plan: (l, buy, keep = '') => planAll(groups, t.joints, mm, l, groups.map(buy), (b) => name(b) === keep).plans };
+  const tools = async (l: Limits, buy: number[]) => { const q = { ...t, bolts: t.joints.map((j) => ({ list: [j] })) } as never; const base = { bolts, groups, headless: 0, tags: bolts.map(name), ids: all, mm }; const table = () => lenTable(q, base, l, groups.map(() => buy), new Set()); let runs = 0; const { x } = await pickTools(table(), q, table, (to) => { runs++; const { ask: w } = wrenchAsk(d as never, q, at, mm, startTools(), to); return Promise.resolve({ then: findWrench(structuredClone(w)), ask: w }); }); return { says: x.plans.flatMap((p) => p.says).map((s) => `${name(s.bolt)} ${s.bolt.now}→${s.to}${s.range?.high === 'tool' ? ` ${s.bolt.tool!.why({ len: (v: number) => v.toFixed(1) } as never).join(' ')}` : ''}`), runs }; };
+  return { bolts, groups, name, tools, plan: (l, buy, keep = '') => planAll(groups, t.joints, mm, l, groups.map(buy), (b) => name(b) === keep).plans };
 }
 const hexB = (l: number, more = {}) => screw({ stem: stem(6, l, { tip: 0.5, ...more }), hex: { s: 10, k: 4 } });
 const M6 = nut(10, 4.917, 5.2);
@@ -134,4 +136,14 @@ it('618차: 살 수 있는 길이의 글 · 이름의 강도 등급과 피치를
   expect(['16, 20, 25', '25 16;20', '16,20,25', '12,5', '12.5,', '3/4 1-1/4', '15/16', '0 -5 a', ''].map(say)).toEqual(['16 20 25', '16 20 25', '16 20 25', ' ✗12,5', '12.5', '0.75 1.25', '0.9375', ' ✗0 -5 a', '']);
   expect(['M8x25 8.8', 'M8-10.9', 'ISO 4017 - M8 x 12.9', 'M8 x 25 A2-70', 'Hex bolt 1/4-20 x 1 Grade 5', 'M8x1x25', 'M8x1.25x25'].map((s) => [gradeOf(s), markOf(s, '').pitch].join('|'))).toEqual(['8.8|', '10.9|', '|', 'A2-70|', 'Grade 5|20 TPI', '|1', '|']);
   expect([alike(20, 20.01), alike(20, 20.1), alike(300, 300.05)]).toEqual([true, false, true]);
+});
+
+it('620차: 공구를 함께 보면, 늘렸을 때 소켓에 들지 않는 볼트는 그 길이를 빼고 고르고 까닭을 말한다', async () => {
+  // 너트가 폭 24의 깊은 주머니에 있어 스패너는 들지 않고 소켓만 든다. 소켓 속 깊이 22: 너트 밑면에서 끝까지 22를 넘으면 안 된다
+  const deep = plate([40, 40, 40], [0, 0, pts([3.3, 40], [3.3, 30], [10, 30], [10, 0])]);
+  const k = new Kit().add('주머니', deep, [0, 0, -30]).add('너트', M6, [0, 0, -5.2]).add('가', hexB(20), [0, 0, 10 - 20]);
+  k.add('판', clear(24), [80, 0, 0]).add('너트', M6, [80, 0, -5.2]).add('나', hexB(35), [80, 0, 24 - 35]);
+  const r = read(k);
+  const limits = { held: 1, clear: 1, least: 1, most: 40 };
+  expect([r.plan(limits, () => [20, 35])[0]!.after, await r.tools(limits, [20, 35])]).toEqual([[35], { says: ['가 20→20 길이 35.0에서 공구가 나빠짐: 너트 쪽: 소켓 볼트 끝이 길어 소켓 속에 들지 않음: 3.0 모자람', '나 35→35'], runs: 3 }]);
 });

@@ -93,6 +93,7 @@ const STORES: Record<string, number[]> = {
   'src/app/madekeep.ts': [0, 0, 0, 0, 1, 0, 1],
   // 612차: 고이는 데의 틈 · 양 · 각
   'src/app/drainask.ts': [1, 1, 0, 2, 0, 0, 0],
+  'src/app/linkask.ts': [1, 1, 0, 2, 0, 0, 0],
   'src/app/pinchask.ts': [1, 1, 0, 2, 0, 0, 0],
   'src/app/torchask.ts': [1, 1, 0, 2, 0, 0, 0],
   // 603차: 용접 표에 정한 것(파일 이름마다 열쇠 하나)

@@ -4,6 +4,7 @@
  * - 셈은 워커(move.worker.ts)가 처음부터 끝까지 한 번에 한다. 막대를 움직이는 동안에는 3D의 부품만 옮기고, 멈춘 자세에서 겹친 부품을 워커에 물어 칠한다
  * - 축은 고른 면(원기둥 · 원뿔의 축, 평면은 수직)이나 모서리, 끼움에서 찾은 축과 구멍, X · Y · Z다. 함께 움직일 부품(볼트 · 핀)은 닿아 있거나 끼워진 것을 보이기만 하고 사람이 고른다
  * - 619차: 「손이 끼일 데 보기」를 누르면 같은 움직임으로 넣은 굵기가 물리는 데를 찾는 칸(pinchview.ts)을 받아 끼운다
+ * - 620차: 「이어 움직이기」를 누르면 사람이 고른 이음으로 나머지 부품도 함께 움직이는 칸(linkview.ts)을 받아 끼운다. 그동안은 걸리는 데를 보지 않는다
  * - 움직인 자세는 3D와 측정 · 면 고르기 · 단면이 함께 쓴다(doc.ts sceneNow). 파일과 저장하는 것은 제자리 그대로다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -23,6 +24,7 @@ import { type MoveRequest, type MoveResponse, posed, poseMatrix, type V3 } from 
 import type { PanelHost } from './panel';
 import { growList, pairKeys, placeName } from './panelview';
 import type { PinchPane } from './pinchview';
+import type { LinkPane } from './linkview';
 import { errorText, failReason } from './protocol';
 import { seatsOf } from './seats';
 import { cameraBack, cameraLooking } from './viewhelp';
@@ -97,11 +99,15 @@ export class MoveView implements Poser {
   /** 손이 끼일 데의 칸(619차) */
   private readonly more = h('div', {});
   private pinch: PinchPane | null = null;
+  /** 이어 움직이기의 칸(620차)과, 끼움에서 찾은 짝들 모두 */
+  private readonly chain = h('div', {});
+  private links: LinkPane | null = null;
+  private pairs: { list: readonly Fit[]; ids: readonly string[] } | null = null;
   private readonly seats: Map<string, ProductNode>;
 
   constructor(private readonly d: StepDoc, private readonly host: MoveHost, private readonly gone: () => void) {
     this.seats = seatsOf(d.products);
-    this.el.append(h('h2', {}, '움직여 보기'), this.form, this.bar, this.out, this.more);
+    this.el.append(h('h2', {}, '움직여 보기'), this.form, this.bar, this.out, this.chain, this.more);
     this.el.addEventListener('keydown', pairKeys);
   }
 
@@ -115,8 +121,8 @@ export class MoveView implements Poser {
   get scene(): Scene3d | undefined {
     if (!this.posed) return undefined;
     if (this.posedScene?.s === this.now) return this.posedScene.scene;
-    const T = this.matrix();
-    const put = <X extends { id: string; matrix?: ArrayLike<number> }>(x: X): X => (this.ids.has(x.id) ? { ...x, matrix: times(T, x.matrix) } : x);
+    const poses = this.poses();
+    const put = <X extends { id: string; matrix?: ArrayLike<number> }>(x: X): X => (poses.has(x.id) ? { ...x, matrix: times(poses.get(x.id)!, x.matrix) } : x);
     const s = this.d.scene;
     this.posedScene = { s: this.now, scene: { ...s, meshes: s.meshes.map(put) } };
     return this.posedScene.scene;
@@ -125,8 +131,22 @@ export class MoveView implements Poser {
   looks(was: LookInput): LookInput {
     const inp = this.pinch?.looks(was) ?? was;
     if (!this.posed) return inp;
+    return { ...inp, poses: this.poses(), tint: new Map([...this.met].map((id) => [id, HIT])) };
+  }
+  /** 지금 자세에서 옮길 것들의 행렬: 끄는 부품과, 이음으로 따라가는 부품 */
+  private poses(): Map<string, number[]> {
     const T = this.matrix();
-    return { ...inp, poses: new Map([...this.ids].map((id) => [id, T])), tint: new Map([...this.met].map((id) => [id, HIT])) };
+    return new Map([...(this.links?.poses(this.angle(this.now)) ?? []), ...[...this.ids].map((id) => [id, T] as const)]);
+  }
+  /** 화면의 자세(도 · 장면 단위) → 셈의 자세(라디안 · 장면 단위) */
+  private angle(s: number): number {
+    return this.kind === 'turn' ? s * RAD : s;
+  }
+  /** 막대의 두 끝: 이어 움직일 때는 갈 수 있는 데까지 */
+  private ends(): [number, number] {
+    const r = this.links?.reach;
+    const k = this.kind === 'turn' ? RAD : 1;
+    return r ? [Math.max(this.lo, r[0] / k), Math.min(this.hi, r[1] / k)] : [this.lo, this.hi];
   }
   /** 제자리로(분해를 켤 때) */
   rest(): void {
@@ -135,7 +155,8 @@ export class MoveView implements Poser {
   }
   /** 보기 링크에 담을 것(부품은 id로 — 앱이 낱말로 바꾼다) */
   link(): MoveLink | null {
-    if (!this.posed) return null;
+    // 이어 움직인 자세는 이음까지 있어야 같다: 끄는 부품만 옮긴 링크를 만들지 않는다
+    if (!this.posed || this.links) return null;
     const { o, a } = this.axis!;
     return { kind: this.kind, o, a, from: this.lo, to: this.hi, s: this.now, ids: [...this.ids] };
   }
@@ -180,7 +201,9 @@ export class MoveView implements Poser {
   private reset(): void {
     this.stop();
     this.unpinch();
+    this.unlink();
     this.go(0);
+    this.pairs = null;
     this.ids = new Set();
     this.axis = null;
     this.fits = [];
@@ -202,6 +225,7 @@ export class MoveView implements Poser {
   close(): void {
     this.stop();
     this.unpinch();
+    this.unlink();
     this.go(0);
     this.host.paint?.({});
     this.gone();
@@ -274,7 +298,12 @@ export class MoveView implements Poser {
   private find(): void {
     this.finder?.terminate();
     const { ask, ids } = fitAsk(this.d, (id) => this.d.vis.on(id));
-    if (ids.length < 2) return;
+    /** 끼움을 하나도 얻지 못했다: 이어 움직이기가 끝없이 기다리지 않게 */
+    const none = (): void => {
+      this.pairs ??= { list: [], ids: [] };
+      this.links?.changed();
+    };
+    if (ids.length < 2) return none();
     try {
       const w = new Worker(new URL('../worker/check.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-fits' });
       this.finder = w;
@@ -286,21 +315,28 @@ export class MoveView implements Poser {
         if (this.finder !== w || ev.data.type === 'progress') return;
         end();
         if (ev.data.type === 'fits') this.found((ev.data as FitResponse).result.list, ids);
+        else none();
       };
       // 찾지 못해도 축은 면이나 모서리로 고를 수 있다: 목록에 끼움이 없을 뿐이다
       w.onerror = (ev) => {
         ev.preventDefault();
         end();
+        none();
       };
-      w.onmessageerror = end;
+      w.onmessageerror = () => {
+        end();
+        none();
+      };
       w.postMessage({ id: ++this.seq, ...ask });
     } catch {
       this.finder = null;
+      none();
     }
   }
   private found(list: readonly Fit[], ids: readonly string[]): void {
     const f = this.host.fmt;
     const seen: Axis[] = [];
+    this.pairs = { list, ids };
     this.fits = [];
     for (const x of list) {
       const [a, b] = [ids[x.a]!, ids[x.b]!];
@@ -321,6 +357,7 @@ export class MoveView implements Poser {
     }
     this.draw();
     if (this.answer) this.result(false);
+    this.links?.changed();
   }
 
   // ───────────────────────── 셈 ─────────────────────────
@@ -334,6 +371,10 @@ export class MoveView implements Poser {
     this.asking = 0;
     this.met = new Set();
     const { d, axis } = this;
+    if (this.links) {
+      this.out.replaceChildren();
+      return this.links.changed();
+    }
     if (!axis) return this.tell(this.kind === 'turn' ? '축이 있는 면(원기둥 · 원뿔)이나 원 · 곧은 모서리를 고른 뒤 축을 다시 고르십시오.' : '평평한 면이나 곧은 모서리를 고른 뒤 방향을 다시 고르십시오.', false);
     const shown = d.scene.meshes.filter((m) => this.ids.has(m.id) || d.vis.on(m.id));
     const own = shown.filter((m) => this.ids.has(m.id)).map((m) => m.id);
@@ -422,13 +463,18 @@ export class MoveView implements Poser {
   /** 그 자세로 옮긴다. still이 거짓이면(막대를 끄는 동안) 측정 · 붙잡기는 멈춘 뒤에 새로 */
   private go(s: number, still = true): void {
     const was = this.now;
-    this.now = Math.min(this.hi, Math.max(this.lo, s)) || 0;
+    const [lo, hi] = this.ends();
+    this.now = Math.min(hi, Math.max(lo, s)) || 0;
+    // 이음을 바꾸면 같은 자세라도 나머지 부품의 자리가 다르다
+    if (this.links) this.posedScene = null;
     if (this.now !== was) {
       // 고른 면과 모서리의 강조는 앞 자리에 그린 것이다
       if (was === 0 || this.d.face || this.d.edge) this.host.paint?.({});
       this.host.applyLooks?.();
+      if (this.links) this.host.drawMarks?.();
     }
     this.show();
+    this.links?.moved();
     if (still) this.settle();
   }
   private settle(): void {
@@ -480,16 +526,17 @@ export class MoveView implements Poser {
       this.halt();
       return this.settle();
     }
-    if (!this.host.viewer?.animate) return this.go(this.hi);
-    const from = this.now >= this.hi ? this.lo : this.now;
+    const [lo, hi] = this.ends();
+    if (!this.host.viewer?.animate) return this.go(hi);
+    const from = this.now >= hi ? lo : this.now;
     let t0 = 0;
     const step = (t: number): void => {
       if (!this.playing) return;
       t0 ||= t;
-      const s = from + ((this.hi - this.lo) * (t - t0)) / PLAY;
-      if (s >= this.hi) {
+      const s = from + ((hi - lo) * (t - t0)) / PLAY;
+      if (s >= hi) {
         this.halt();
-        return this.go(this.hi);
+        return this.go(hi);
       }
       this.go(s, false);
       this.playing = nextFrame(0, step);
@@ -517,6 +564,7 @@ export class MoveView implements Poser {
     if (!this.el.contains(document.activeElement)) this.draw();
     if (this.answer) this.result(false);
     if (!this.more.contains(document.activeElement)) this.pinch?.show();
+    if (!this.chain.contains(document.activeElement)) this.links?.show();
   }
   private closer(): HTMLElement {
     const b = h('button', { type: 'button', class: 'btn small', title: '부품을 제자리로 되돌리고 묶음을 닫습니다' }, '제자리로 하고 닫기');
@@ -615,7 +663,8 @@ export class MoveView implements Poser {
       this.bar.replaceChildren();
       return;
     }
-    const range = h('input', { type: 'range', class: 'move-slider', min: String(this.lo), max: String(this.hi), step: 'any', 'aria-label': turn ? '돌린 각' : '민 길이' }) as HTMLInputElement;
+    const [lo, hi] = this.ends();
+    const range = h('input', { type: 'range', class: 'move-slider', min: String(lo), max: String(hi), step: 'any', 'aria-label': turn ? '돌린 각' : '민 길이' }) as HTMLInputElement;
     range.addEventListener('input', () => {
       this.halt();
       this.go(Number(range.value), false);
@@ -627,7 +676,7 @@ export class MoveView implements Poser {
       if (!way || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
       this.halt();
-      this.go(this.now + (way * (this.hi - this.lo)) / 100);
+      this.go(this.now + (way * (hi - lo)) / 100);
     });
     const num = h('input', { type: 'number', class: 'dlg-input', step: 'any', autocomplete: 'off' }) as HTMLInputElement;
     num.addEventListener('change', () => {
@@ -723,7 +772,74 @@ export class MoveView implements Poser {
     const rows = (up?.hits.length ?? 0) + (down?.hits.length ?? 0) + (up?.near ? 1 : 0) + (down?.near ? 1 : 0);
     const csv = h('button', { type: 'button', class: 'btn small', title: '걸리는 자세와 두 부품, 닿는 자리를 한 줄씩 저장합니다' }, 'CSV로 저장');
     csv.addEventListener('click', once(() => this.save()));
-    this.out.replaceChildren(...kids, h('div', { class: 'tree-tools' }, ...(rows && !this.seeking ? [csv] : []), ...(this.pinch ? [] : [this.pincher()]), again, this.closer()));
+    this.out.replaceChildren(...kids, h('div', { class: 'tree-tools' }, ...(rows && !this.seeking ? [csv] : []), ...(this.pinch ? [] : [this.pincher()]), this.linker(), again, this.closer()));
+  }
+  /** 이어 움직이기(620차): 사람이 고른 이음으로 나머지 부품도 함께 */
+  private linker(): HTMLElement {
+    const b = h('button', { type: 'button', class: 'btn small', title: '핀과 미끄럼으로 이어진 부품을 함께 움직이고, 더 못 가는 데를 찾습니다' }, '이어 움직이기');
+    b.addEventListener('click', once(() => this.openLinks()));
+    return b;
+  }
+  private openLinks(): void {
+    const { d, host } = this;
+    void import('./linkview')
+      .catch(host.fail?.('이어 움직이기 기능을 받지 못했습니다.', () => this.openLinks()))
+      .then((m) => {
+        if (!m || d.move !== this || this.links) return;
+        // 걸리는 데와 손이 끼일 데는 끄는 부품만 움직일 때의 답이다
+        this.unpinch();
+        this.halt();
+        this.go(0);
+        this.worker?.terminate();
+        this.worker = this.answer = null;
+        this.met = new Set();
+        this.out.replaceChildren();
+        this.links = d.links = new m.LinkPane(d, host, {
+          motion: () => this.axis && { kind: this.kind, o: this.axis.o, a: this.axis.a, axis: this.axis.name, lo: this.angle(this.lo), hi: this.angle(this.hi) },
+          driver: () => [...this.ids],
+          whole: (id) => this.whole(id),
+          fits: () => this.pairs,
+          picked: (slide) => this.picked(slide ? 'slide' : 'turn'),
+          spot: () => this.spot(),
+          selected: () => this.selected(),
+          now: () => this.angle(this.now),
+          go: (s) => {
+            this.halt();
+            this.go(this.kind === 'turn' ? s / RAD : s);
+          },
+          ranged: () => {
+            if (!this.links) return;
+            const was = this.now;
+            this.go(was);
+            this.controls();
+          },
+          leave: () => {
+            this.go(0);
+            this.unlink();
+            this.controls();
+            this.run();
+          },
+        });
+        this.chain.replaceChildren(this.links.el);
+        this.controls();
+        const body = this.el.closest('.panel-body');
+        if (body) body.scrollTop += this.links.el.getBoundingClientRect().top - body.getBoundingClientRect().top;
+        this.links.el.querySelector<HTMLElement>('input, select, summary')?.focus({ preventScroll: true });
+      });
+  }
+  private unlink(): void {
+    if (!this.links) return;
+    this.links.drop();
+    this.links = null;
+    this.d.links = undefined;
+    this.chain.replaceChildren();
+    this.posedScene = null;
+  }
+  /** 고른 면이나 원의 가운데, 곧은 모서리의 첫 끝 */
+  private spot(): V3 | null {
+    const { face, edge } = this.d;
+    const p = face ? face.center : edge ? (edge.center ?? edge.ends[0]) : undefined;
+    return p ? ([...p] as V3) : null;
   }
   /** 손이 끼일 데(619차): 같은 부품을 같은 길로 움직이며 넣은 굵기가 물리는 데 */
   private pincher(): HTMLElement {
