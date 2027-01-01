@@ -2049,6 +2049,18 @@ table.bend-table td:first-child {
   margin: 6px 0;
   accent-color: var(--accent);
 }
+/* 621차: 걸리는 자세를 지난 데(이어 움직이기) */
+.move-track {
+  flex: 1 1 100%;
+  padding: 2px 0;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--danger) var(--from, 0%), var(--border) var(--from, 0%) var(--to, 100%), var(--danger) var(--to, 100%));
+}
+.move-past {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--danger);
+}
 .move-num {
   display: flex;
   flex: 1 1 100%;

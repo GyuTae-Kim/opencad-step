@@ -111,6 +111,8 @@ const SORT_LINES: Record<string, number> = {
   // 620차: 이음 후보는 끄는 부품에 이어진 것부터(나머지는 찾은 차례), 이음 안의 부품은 끄는 것 먼저 · 핀은 끝. 벌어지는 이음의 번호는 작은 것부터(수)
   'src/app/linkask.ts': 1,
   'src/app/linkview.ts': 2,
+  // 621차: 걸리는 줄은 그쪽으로 먼저 걸리는 것부터(수 — 앞쪽과 뒤쪽 한 줄에), 걸음의 금을 작은 것부터(내부)
+  'src/app/linksweep.ts': 2,
   'src/app/pinch.ts': 2,
   'src/app/pinchskin.ts': 1,
   'src/app/boltlenask.ts': 2,

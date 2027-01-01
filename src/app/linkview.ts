@@ -3,22 +3,26 @@
  *
  * - 끄는 부품 · 축 · 범위는 움직여 보기(moveview.ts)의 것 그대로다. 막대 · 재생 · 3D의 자리도 그쪽이 맡고, 이 칸은 그 자세에서 나머지 부품이 놓이는 행렬을 준다
  * - 이음과 가만히 있는 부품은 사람이 고른다. 고른 것은 이 브라우저에 파일 이름으로 남는다
- * - 더 못 가는 자세와 갈라지는 자세에서 막대가 멈춘다. 걸리는지는 보지 않으므로, 움직여 보기의 걸린 답도 이 동안에는 지운다
+ * - 더 못 가는 자세와 갈라지는 자세에서 막대가 멈춘다. 그때까지 부품끼리 걸리는 데는 이음이 정해질 때마다 워커(move.worker.ts → linksweep.ts)가 찾는다(621차).
+ *   걸리는 자세를 지나서도 막대는 간다: 그것을 빼면 다음은 무엇이 걸리는지 보아야 한다. 지난 데는 막대 밑의 줄과 글로 알린다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
 import type { StepDoc } from './doc';
 import { h, once } from './dom';
-import { hintLine } from './findgroup';
+import { hintLine, lasting } from './findgroup';
 import type { Fit } from './fits';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
-import { build, type Built, drawTrail, type Drawn, endWhy, goneBy, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, reachText, roundAbout, type Site, sitesOf, spread, type Tie, TIE, type TieKind, type Trail, type Went, wentOf, type Why } from './linkask';
+import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeText, goneBy, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, reachText, roundAbout, SIDE, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, type Trail, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
 import { follow, type Path, type Pose } from './linkage';
+import type { LinkHit } from './linksweep';
 import type { MoveHost } from './moveview';
-import { posed } from './moveask';
+import { type MoveRequest, type MoveResponse, posed } from './moveask';
 import { growList, placeName } from './panelview';
 import { COLORS, colorOf } from './pinchask';
+import { errorText, failReason } from './protocol';
+import { sceneMm } from './display';
 
 type V3 = [number, number, number];
 /** 움직여 보기가 건네는 것. 자세는 라디안이나 장면 단위 */
@@ -38,6 +42,11 @@ export interface LinkHost {
   go(s: number): void;
   /** 갈 수 있는 데가 바뀌었다 */
   ranged(): void;
+  /** 걸리는 자세나 지금 겹친 바디가 바뀌었다 */
+  bumped(): void;
+  /** 면의 이름(「면 #12」)과, 닿은 두 면을 강조하고 그 자리로 가기 */
+  faceName(mesh: string, face: number): string;
+  spotlight(at: V3, faces: readonly [mesh: string, face: number][]): void;
   /** 이음 없이 보기로 */
   leave(): void;
 }
@@ -50,11 +59,15 @@ export interface LinkTable {
   at: number[];
   went: Went[];
   drawn: Drawn[];
+  /** 걸리는 데(아직 답이 없으면 null) */
+  bumps: Bumps | null;
 }
 export interface LinkSource {
   d: StepDoc;
   table: LinkTable;
   name: (part: string) => string;
+  /** 바디의 이름(바디가 여럿인 부품이면 몇째인지까지) */
+  body: (mesh: string) => string;
   pose: PoseText;
   /** 그림을 찍는 동안 그 자세로(null이면 보던 자세로) */
   dress?: (s: number | null) => void;
@@ -106,6 +119,23 @@ export class LinkPane implements LinkMarks {
   private readonly pickBox = h('div', {});
   private readonly told = h('div', {});
   private live: (() => void)[] = [];
+  /** 걸리는 데를 찾는 워커와, 셈에 보낸 것 · 시작한 때 · 그치고 만 까닭 */
+  private worker: Worker | null = null;
+  private sent: Sweeping | null = null;
+  private began = 0;
+  /** 찾는 중(멈추거나 다 보면 거짓) */
+  private seeking = false;
+  private broke = '';
+  private seq = 0;
+  /** 자세의 겹침을 묻고 기다리는 중(2면 그 사이에 자세가 또 바뀌었다) */
+  private asking = 0;
+  /** 지금 자세에서 겹친 바디 */
+  readonly met = new Set<string>();
+  private sel = '';
+  /** 다시 찾게 한 단추: 찾는 동안은 「멈추기」로, 끝나면 「걸리는 데 다시 찾기」로 초점을 돌려준다 */
+  private want = '';
+  private readonly bumpBox = h('div', { class: 'link-bumps' });
+  private readonly rate = h('span', { class: 'num' });
 
   constructor(private readonly d: StepDoc, private host: MoveHost, private readonly move: LinkHost) {
     this.el.append(
@@ -119,8 +149,15 @@ export class LinkPane implements LinkMarks {
     this.host = host;
   }
   drop(): void {
+    this.halt();
     this.table = null;
     this.erase();
+  }
+  /** 워커를 끝낸다 */
+  halt(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.asking = 0;
   }
 
   // ───────────── 앱이 읽는 것 ─────────────
@@ -144,6 +181,35 @@ export class LinkPane implements LinkMarks {
   /** 자세가 바뀌었다 */
   moved(): void {
     for (const f of this.live) f();
+  }
+  /** 걸리기 시작하는 두 자세(끄는 값). 걸리지 않는 쪽은 null */
+  get bumps(): [number | null, number | null] {
+    const b = this.table?.bumps ?? null;
+    return [firstBump(b, 'down')?.s ?? null, firstBump(b, 'up')?.s ?? null];
+  }
+  /** 그 자세에서 멈췄다: 겹친 바디를 워커에 묻는다 */
+  rested(): void {
+    const b = this.table?.bumps;
+    const s = this.move.now();
+    const pairs = (b ? [...b.hits.up, ...b.hits.down] : []).filter((x) => x.s * s > 0 && Math.abs(x.s) <= Math.abs(s) * (1 + 1e-12)).map((x): [number, number] => [x.a, x.b]);
+    if (!pairs.length || !this.worker || this.seeking) return this.overlap([]);
+    if (this.asking) {
+      this.asking = 2;
+      return;
+    }
+    this.asking = 1;
+    this.worker.postMessage({ id: ++this.seq, type: 'pose', s, pairs } satisfies MoveRequest);
+  }
+  private overlap(pairs: readonly [number, number][]): void {
+    const again = this.asking === 2;
+    this.asking = 0;
+    const ids = new Set(pairs.flatMap((p) => p.map((k) => this.sent!.ids[k]!)));
+    if (ids.size !== this.met.size || [...ids].some((id) => !this.met.has(id))) {
+      this.met.clear();
+      for (const id of ids) this.met.add(id);
+      this.move.bumped();
+    }
+    if (again) this.rested();
   }
   /** 끼움 · 끄는 부품 · 축 · 범위가 바뀌었다 */
   changed(): void {
@@ -218,6 +284,7 @@ export class LinkPane implements LinkMarks {
   private solve(): void {
     const { move } = this;
     const motion = move.motion();
+    this.halt();
     this.table = null;
     this.why = null;
     const ties = this.ties();
@@ -233,14 +300,144 @@ export class LinkPane implements LinkMarks {
           const at = spread(path);
           const { built } = got;
           const trails = this.trails.flatMap(({ part, p }): Trail[] => (built.linkOf.get(part) ? [{ link: built.linkOf.get(part)!, p, name: this.name(part) }] : []));
-          this.table = { motion, ties, built, path, at, went: wentOf(built, path, (i) => this.middle(built.parts[i]!.filter((p) => !built.idle.some((x) => x.part === p))), at), drawn: trails.map((t) => drawTrail(built, path, t, at)) };
+          this.table = { motion, ties, built, path, at, went: wentOf(built, path, (i) => this.middle(built.parts[i]!.filter((p) => !built.idle.some((x) => x.part === p))), at), drawn: trails.map((t) => drawTrail(built, path, t, at)), bumps: null };
         } else this.why = { text: '조립된 자리가 죽는 점이거나 갈라지는 데라, 끌어도 어느 쪽으로 갈지 정해지지 않습니다. 다른 부품을 끌거나, 조금 움직인 자세로 저장한 파일로 보십시오.' };
       }
     }
+    this.look('links');
     this.show();
     this.move.ranged();
     this.host.drawMarks?.();
     this.host.applyLooks?.();
+  }
+
+  // ───────────── 걸리는 데 ─────────────
+  /** 지금 보이는 바디들로 워커를 띄운다. linkhold면 찾지 않고 자세마다 겹친 것만 답한다(멈춘 뒤) */
+  private look(type: 'links' | 'linkhold'): void {
+    const { d, table: t } = this;
+    this.halt();
+    this.met.clear();
+    this.seeking = !!t && type === 'links';
+    if (!t) return;
+    const unit = sceneMm(d.scene.units);
+    if (type === 'links') {
+      this.sent = sweepOf(d, t.built, t.motion, Number.isFinite(unit) ? unit : 1, this.partOf, (id) => d.vis.on(id));
+      this.began = performance.now();
+      this.broke = '';
+      this.sel = '';
+      t.bumps = null;
+      this.rate.replaceChildren();
+    }
+    const lost = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
+    const fail = (why: string): void => {
+      this.halt();
+      this.seeking = false;
+      this.broke = why;
+      this.showBumps();
+    };
+    try {
+      const w = new Worker(new URL('../worker/move.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-move' });
+      this.worker = w;
+      w.onmessage = (ev: MessageEvent<MoveResponse>) => {
+        const m = ev.data;
+        if (this.worker !== w || this.table !== t) return;
+        if (m.type === 'pose') this.overlap(m.pairs);
+        else if (m.type === 'linked') this.got(t, { sent: this.sent!, hits: m.answer, done: m.done });
+        else if (m.type === 'error') fail(m.message ? failReason(m.message) : lost);
+      };
+      w.onerror = (ev) => {
+        ev.preventDefault();
+        if (this.worker === w) fail('message' in ev ? (ev.message ? failReason(ev.message) : lost) : '움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.');
+      };
+      w.onmessageerror = () => fail(lost);
+      w.postMessage({ id: ++this.seq, type, ...this.sent!.ask } satisfies MoveRequest);
+    } catch (e) {
+      fail(failReason(errorText(e)));
+    }
+  }
+  private got(t: LinkTable, b: Bumps): void {
+    const was = t.bumps;
+    t.bumps = b;
+    if (b.done) this.seeking = false;
+    const part = b.hits.seen / Math.max(1, b.hits.pairs);
+    const spent = performance.now() - this.began;
+    this.rate.replaceChildren(`${Math.min(99, Math.floor(part * 100))}%`, ...(spent > 3000 && part > 0.05 ? [' · ', h('span', {}, '남은 시간'), ' ', h('span', {}, lasting((spent * (1 - part)) / part / 1000))] : []));
+    const many = (x: Bumps | null): number => (x ? x.hits.up.length + x.hits.down.length : -1);
+    // 새로 찾은 것이 없으면 나아간 만큼만 고친다: 누르려던 줄이 새로 그려지지 않게
+    if (!b.done && many(was) === many(b)) return;
+    this.showBumps();
+    this.move.bumped();
+    if (!b.done) return;
+    this.rested();
+    this.host.say?.(bumpSays(b, t.path, this.poseText(), [t.motion.lo, t.motion.hi]).map((x) => x.text).join(' · '));
+  }
+  private showBumps(): void {
+    const { table: t } = this;
+    if (!t) return this.bumpBox.replaceChildren();
+    const { bumps: b } = t;
+    const pose = this.poseText();
+    const range = [t.motion.lo, t.motion.hi] as const;
+    const again = this.button('걸리는 데 다시 찾기', once(() => {
+      this.want = 'again';
+      this.look('links');
+      this.showBumps();
+    }), '지금 보이는 부품으로 걸리는 데를 처음부터 다시 찾습니다', 'again');
+    const was = document.activeElement as HTMLElement | null;
+    const at = this.bumpBox.contains(was) ? (was!.dataset.link ?? '') : was === document.body || !was ? this.want : '';
+    const says = b ? bumpSays(b, t.path, pose, range) : [];
+    const free = b && freeText(b, t.path, pose);
+    const care = (x: { text: string; bad?: true }): HTMLElement => (x.bad ? h('p', { class: 'hint link-care' }, h('b', {}, span(x.text))) : hintLine(x.text));
+    const busy = this.seeking;
+    const stop = this.button('멈추기', once(() => {
+      // 걸린 줄을 눌러 그 자세로 가면 겹친 부품을 칠해야 한다
+      this.look('linkhold');
+      this.showBumps();
+    }), undefined, 'stop');
+    this.bumpBox.replaceChildren(
+      ...says.map((x) => h('p', { class: `move-say${x.hit ? ' bad' : ''}`, role: 'status' }, h('b', {}, span(x.text)), ...(x.hit ? [' · ', ...this.pair(x.hit)] : []))),
+      ...(free ? [h('p', { class: 'move-say' }, h('b', {}, span(free)))] : []),
+      ...(busy ? [h('p', { class: 'hint', role: 'status' }, span('걸리는 데를 찾는 중…'), ' ', this.rate), h('div', { class: 'tree-tools' }, stop)] : []),
+      ...(this.broke ? [h('p', { class: 'hint', role: 'alert' }, span('검사하지 못했습니다:'), ' ', span(this.broke))] : []),
+      ...(!b && !busy ? [h('p', { class: 'hint link-care' }, h('b', {}, span(LINK_LIMITS[0])))] : []),
+      ...(b ? waysOf(range).flatMap((way, _, all) => this.bumpList(b, way, all.length > 1, pose)) : []),
+      ...(b && !busy ? bumpCares(b, this.host.fmt).map(care) : []),
+      ...(busy ? [] : [h('div', { class: 'tree-tools' }, again)]),
+    );
+    if (at) [at, 'stop', 'again'].map((k) => this.bumpBox.querySelector<HTMLElement>(`[data-link="${k}"]`)).find((e) => e)?.focus({ preventScroll: true });
+    if (!busy) this.want = '';
+  }
+  private pair(x: LinkHit): HTMLElement[] {
+    return [x.a, x.b].flatMap((k, i) => [...(i ? [span(' ↔ ')] : []), fileSpan(placeName(this.d, this.sent!.ids[k]!))]);
+  }
+  private bumpList(b: Bumps, way: Way, both: boolean, pose: PoseText): HTMLElement[] {
+    const list = b.hits[way];
+    if (!list.length) return [];
+    const title = both ? `${SIDE[way]}에서 걸리는 부품` : '걸리는 부품';
+    const row = (x: LinkHit): HTMLElement => {
+      const key = `${way}${list.indexOf(x)}`;
+      const go = h('button', { type: 'button', class: `link-btn${this.sel === key ? ' sel' : ''}`, 'data-pair': key, 'data-link': key, title: '누르면 그 자세로 옮기고 그 자리로 갑니다.', ...(this.sel === key ? { 'aria-current': 'true' } : {}) }, h('b', { class: 'num' }, pose(x.s)), ' ', ...this.pair(x));
+      go.addEventListener('click', () => {
+        this.sel = key;
+        this.move.go(x.s);
+        this.move.spotlight(x.at, [[this.sent!.ids[x.a]!, x.fa], [this.sent!.ids[x.b]!, x.fb]]);
+        for (const q of this.bumpBox.querySelectorAll<HTMLElement>('[data-pair]')) {
+          q.classList.toggle('sel', q.dataset.pair === key);
+          if (q.dataset.pair === key) q.setAttribute('aria-current', 'true');
+          else q.removeAttribute('aria-current');
+        }
+      });
+      const faces = span(([[x.a, x.fa], [x.b, x.fb]] as const).map(([k, f]) => this.move.faceName(this.sent!.ids[k]!, f)).join(' ↔ '));
+      const notes = [faces, ...bumpNotes(b, x).map(span)];
+      const loose = [x.a, x.b].find((k) => b.sent.loose.has(k));
+      const other = loose === x.a ? x.b : x.a;
+      const join = loose === undefined ? [] : [this.button('이 둘을 붙여 함께 움직이기', () => {
+        this.own.push({ kind: 'weld', o: [0, 0, 0], a: [0, 0, 1], parts: [this.partOf(b.sent.ids[other]!), this.partOf(b.sent.ids[loose]!)], gap: 0 });
+        this.want = 'again';
+        this.turned();
+      }, '두 부품이 붙어 함께 움직이는 이음을 더하고 다시 찾습니다', `w${key}`)];
+      return h('div', { role: 'listitem', class: x.held ? 'link-went' : 'link-went fit-off' }, h('div', { class: 'prop-row' }, go), h('div', { class: 'vol-line' }, ...notes.flatMap((q, i) => (i ? [' · ', q] : [q]))), ...join);
+    };
+    return [h('h4', { class: 'link-head' }, title), ...growList(b.hits, this.grown, 40, list, h('div', { role: 'list', 'aria-label': title }), row, (n) => `그 밖 ${fmtCount(list.length - n)}줄은 목록에 넣지 않았습니다.`), hintLine(BUMP_LIST)];
   }
   /** 사람이 고르기 전: 끄는 축의 이음에 끄는 부품 말고 하나만 더 있으면(둥근 핀은 빼고) 그것이 가만히 있는 부품이다 */
   private guess(ties: readonly Tie[], driver: ReadonlySet<string>, motion: Motion): Set<string> {
@@ -419,7 +616,7 @@ export class LinkPane implements LinkMarks {
     const why2 = [...(t.motion.hi > 0 ? [[t.path.up, endWhy(t.path.up, t.built.from)] as const] : []), ...(t.motion.lo < 0 ? [[t.path.down, endWhy(t.path.down, t.built.from)] as const] : [])];
     this.told.replaceChildren(
       ...why2.flatMap(([side, w], i) => [h('p', { class: `move-say${w ? ' bad' : ''}`, role: 'status' }, h('b', {}, span(said[i]!))), ...(w ? [h('div', { class: 'vol-line' }, span(w)), h('div', { class: 'tree-tools' }, this.button(`${pose(side.end)} 자세로 가기`, () => this.move.go(side.end), '막히는 자세로 옮깁니다'))] : [])]),
-      h('p', { class: 'hint link-care' }, h('b', {}, span(LINK_LIMITS[0]))),
+      this.bumpBox,
       ...(t.built.idle.length ? [hintLine(span('제 축으로만 도는 핀은 끼워진 부품과 함께 움직이는 것으로 봅니다:'), ' ', ...t.built.idle.slice(0, 6).flatMap((x, i) => [...(i ? [' · '] : []), fileSpan(this.name(x.part)), ' → ', fileSpan(this.name(x.by))]), ...(t.built.idle.length > 6 ? [' …'] : []))] : []),
       ...(t.built.spare.length ? [hintLine(`이미 함께 움직이는 부품끼리라 쓰지 않은 이음: ${t.built.spare.map((i) => i + 1).join(' · ')}`)] : []),
       h('h4', { class: 'link-head' }, '부품마다 가는 만큼'),
@@ -431,6 +628,7 @@ export class LinkPane implements LinkMarks {
       hintLine('손이 끼일 데와 보기 링크의 자세는 이음 없이 움직일 때만 됩니다.'),
       h('div', { class: 'tree-tools' }, ...(['pdf', 'csv', 'xlsx'] as const).map((k) => this.button({ pdf: '이어 움직이기 PDF로 저장', csv: '이어 움직이기 CSV로 저장', xlsx: '이어 움직이기 엑셀로 저장' }[k], once(() => this.save(k)))), wipe, leave),
     );
+    this.showBumps();
     this.moved();
   }
   private poseText(): PoseText {
@@ -514,12 +712,21 @@ export class LinkPane implements LinkMarks {
     const { d, host, table } = this;
     if (!table) return;
     const was = this.move.now();
-    const source: LinkSource = { d, table, name: this.name, pose: this.poseText(), dress: (s) => this.move.go(s ?? was), bounds: (l) => this.bounds(table, l) };
+    const source: LinkSource = { d, table, name: this.name, body: (id) => placeName(d, id), pose: this.poseText(), dress: (s) => this.dress(table, s, was), bounds: (l) => this.bounds(table, l) };
     void import('./linkpaper').catch(host.fail?.('이어 움직이기의 저장 기능을 받지 못했습니다.', () => this.save(what))).then(async (m) => {
       if (m && d.links === this) void host.saveDxf?.(await m.linkFile(what, source, host.fmt, host.viewer));
     });
   }
 
+  /** 그림을 찍을 자세로. 걸리기 시작하는 자세면 그 두 부품만 붉게 하고, 보던 자세의 칠과 강조는 지운다 */
+  private dress(t: LinkTable, s: number | null, was: number): void {
+    this.move.go(s ?? was);
+    if (s === null) return;
+    this.met.clear();
+    for (const x of [firstBump(t.bumps, 'down'), firstBump(t.bumps, 'up')]) if (x?.s === s) for (const k of [x.a, x.b]) this.met.add(this.sent!.ids[k]!);
+    this.host.paint?.({});
+    this.move.bumped();
+  }
   private bounds(t: LinkTable, poses: readonly number[]): { min: V3; max: V3 } {
     const [min, max]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     for (const [i, parts] of t.built.parts.entries()) {

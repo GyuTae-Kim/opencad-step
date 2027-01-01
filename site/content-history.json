@@ -1,14 +1,14 @@
 {
-  "lastmod": "2027-01-01T13:08:18Z",
-  "fingerprint": "ae80add48f83d1b89c4b58dad1c04e3344def8c56804e25dbef9671903508437",
+  "lastmod": "2027-01-01T15:23:17Z",
+  "fingerprint": "8958f9760a2fcef0a99bbc8809cc149336b2f03f831b89e9f00ffca45d9f2dbd",
   "pages": {
     "step-stl-converter/": {
-      "lastmod": "2027-01-01T12:49:42Z",
-      "fingerprint": "4d44e3d757d8f6f38326e9e1309332578cc73b62e9319b021530e93ff820a0a2"
+      "lastmod": "2027-01-01T15:23:17Z",
+      "fingerprint": "ffbe0a31f924df31ae13f80a7f52225a686f8ab35e41cf6ca412b0d56405b459"
     },
     "standard-parts/": {
-      "lastmod": "2027-01-01T12:49:42Z",
-      "fingerprint": "1a6029d3728be868e5905877034e34a747425aae954c38e3ff92ac91ee19fc3d"
+      "lastmod": "2027-01-01T15:23:17Z",
+      "fingerprint": "252662cacceb9ac9659ef9b5591a86ce07b5eb51c13b388630dfb54a71b56835"
     }
   }
 }

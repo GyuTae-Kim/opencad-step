@@ -15,7 +15,7 @@ import { type Page, pdfFile } from './pdf';
 import { sheetAsk } from './pdfdlg';
 import { type Line, Type } from './pdftext';
 import type { Pinch } from './pinch';
-import { areaText, careTexts, colorOf, cureText, entryText, gapText, mild, NAMES, type Part, PINCH_LIMITS, poseK, rangeTexts, ROUGH, sizeText, sumText, WAYS, whenText } from './pinchask';
+import { areaText, besideText, careTexts, colorOf, cureText, entryText, gapText, mild, NAMES, type Part, PINCH_LIMITS, poseK, rangeTexts, ROUGH, sizeText, sumText, WAYS, whenText } from './pinchask';
 import type { PinchSource } from './pinchview';
 import { PARTIAL, paperName, partial } from './placed';
 import { PLAIN, THIN } from './projectpdf';
@@ -33,7 +33,9 @@ const ENTRY = { yes: '있음', no: '없음', maybe: '모름' } as const;
 /** 앱이 적어 둔 이름만 옮긴다 */
 const nameOf = (p: Part, tr: Say): string => (NAMES.includes(p.name) ? tr(p.name) : flat(p.name));
 const headOf = (s: PinchSource, x: Pinch, tr: Say): string => { const p = s.table.girths[x.girth]!; return [nameOf(p, tr), sizeText(p, s.talk)].filter(Boolean).join(' '); };
-const pairOf = (s: PinchSource, x: Pinch): string => [x.a, x.b].map((i) => flat(s.name(s.table.ids[i]!).replace(/[\u2066-\u2069]/g, '')) || '—').join(' ↔ ');
+const partName = (s: PinchSource, i: number): string => flat(s.name(s.table.ids[i]!).replace(/[\u2066-\u2069]/g, '')) || '—';
+const besideName = (s: PinchSource, x: Pinch): string => partName(s, x.beside!.a);
+const pairOf = (s: PinchSource, x: Pinch): string => [x.a, x.b].map((i) => partName(s, i)).join(' ↔ ');
 /** 움직임과 범위 */
 const moveText = (s: PinchSource, tr: Say): string => {
   const { move: m, use } = s.table;
@@ -61,7 +63,7 @@ export function pinchRows(s: PinchSource, f: Fmt, tr: Say): (string | number)[][
       const p = t.girths[x.girth]!;
       return [
         i + 1, nameOf(p, tr), n(p.d! / k.mm), ...pairOf(s, x).split(' ↔ '), tr(x.way > 0 ? '끝으로 갈 때' : '되돌아올 때'), pose(x.first), pose(x.last), n(x.gap), pose(x.at), n(x.wide), Number((x.area * f.factor ** 2).toPrecision(4)), tr(ENTRY[x.entry]), x.deep === null ? '' : Number((x.deep * f.factor).toPrecision(3)),
-        n(Math.max(0, (p.open ?? p.d!) / k.mm - x.gap)), ...x.ball.map(n), [...(mild(x, p, k.mm) ? ['넣은 틈보다 좁아짐'] : []), ...(x.area > 0 ? [] : ['모서리에서 물림']), ...(x.approx ? [ROUGH] : [])].map(tr).join('; '),
+        n(Math.max(0, (p.open ?? p.d!) / k.mm - x.gap)), ...x.ball.map(n), [...(mild(x, p, k.mm) ? ['넣은 틈보다 좁아짐'] : []), ...(x.area > 0 ? [] : ['모서리에서 물림']), ...(x.approx ? [ROUGH] : [])].map(tr).concat(x.beside ? [`${tr(besideText(x, k))} ${besideName(s, x)}`] : []).join('; '),
       ];
     }),
     ...[...(t.list.length ? [] : [sumText(t)]), ...rangeTexts(t, k)].map((q) => [...head.slice(1).map(() => ''), tr(q)]),
@@ -160,6 +162,7 @@ export function pinchPdf(s: PinchSource, f: Fmt, viewer: Viewer3d | null, photo:
     add(pairOf(s, x));
     add(tr(whenText(x, p, k)));
     add(`${tr(gapText(x, k))} · ${tr(areaText(x, k))}`);
+    if (x.beside) add(`${tr(besideText(x, k))} ${besideName(s, x)}`);
     add(tr(entryText(x, k)));
     for (const q of cureText(x, p, k)) add(tr(q));
     if (x.approx) add(`! ${tr(ROUGH)}`);

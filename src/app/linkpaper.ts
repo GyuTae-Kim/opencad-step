@@ -1,5 +1,5 @@
 /**
- * 이어 움직이기의 파일(620차 — 저장할 때 받는 조각): A4 세로의 PDF(답 · 고른 이음 · 처음과 끝의 그림 · 부품마다 가는 만큼 · 그래프 · 자세의 표), 자세마다 한 줄인 CSV, 자세 · 부품 · 이음의 장이 든 엑셀. 값과 글은 화면(linkview.ts)과 같고 화면 언어로 적는다
+ * 이어 움직이기의 파일(620차 — 저장할 때 받는 조각): A4 세로의 PDF(답 · 걸리는 부품 · 고른 이음 · 처음과 끝의 그림 · 부품마다 가는 만큼 · 그래프 · 자세의 표), 자세마다 한 줄인 CSV, 자세 · 부품 · 걸리는 데 · 이음의 장이 든 엑셀. 값과 글은 화면(linkview.ts)과 같고 화면 언어로 적는다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import { translate } from '../../site/i18n-core.mjs';
@@ -8,7 +8,7 @@ import { type Fmt, screenLanguage } from './display';
 import { toCsv } from './export';
 import type { FileNote } from './facedxf';
 import { fmtCount } from './format';
-import { type Drawn, endWhy, goneBy, LINK_LIMITS, matrixOf, plotOf, reachText, stepsOf, TIE } from './linkask';
+import { BUMP_LIST, bumpCares, bumpNotes, bumpSays, type Drawn, endWhy, freeOf, freeText, goneBy, LINK_LIMITS, matrixOf, plotOf, reachText, stepsOf, TIE } from './linkask';
 import type { LinkSource } from './linkview';
 import { posed } from './moveask';
 import { inker } from './nameink';
@@ -42,6 +42,28 @@ const moveText = (s: LinkSource, tr: Say): string => {
 };
 /** 고른 이음 한 줄씩 */
 const tieRows = (s: LinkSource, f: Fmt, tr: Say): { no: number; kind: string; parts: string; gap: number | null }[] => s.table.ties.map((t, i) => ({ no: i + 1, kind: tr(TIE[t.kind]), parts: t.parts.map((p) => nameOf(s, p)).join(' ↔ '), gap: t.gap > 0 ? Number((t.gap * f.factor).toPrecision(4)) : null }));
+/** 걸리는 데의 줄들: 어디서 무엇이 걸리는지와, 본 것 · 보지 않은 것. bad는 그대로 믿으면 안 되는 것 */
+const bumpLines = (s: LinkSource, f: Fmt, tr: Say): { says: string[]; cares: { text: string; bad?: true }[] } => {
+  const { bumps: b, path, motion } = s.table;
+  if (!b) return { says: [], cares: [{ text: tr(LINK_LIMITS[0]), bad: true }] };
+  const free = freeText(b, path, s.pose);
+  return {
+    says: [...bumpSays(b, path, s.pose, [motion.lo, motion.hi]).map((x) => `${tr(x.text)}${x.hit ? ` · ${pairName(s, x.hit.a)} ↔ ${pairName(s, x.hit.b)}` : ''}`), ...(free ? [tr(free)] : [])],
+    cares: bumpCares(b, f).map((x) => ({ ...x, text: tr(x.text) })),
+  };
+};
+const pairName = (s: LinkSource, k: number): string => clean(s.body(s.table.bumps!.sent.ids[k]!));
+/** 걸리는 것마다 한 줄(머리 줄 포함). 없으면 빈 목록 */
+function bumpRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] {
+  const b = s.table.bumps;
+  const list = b ? [...b.hits.down].reverse().concat(b.hits.up) : [];
+  if (!list.length) return [];
+  const u = f.unit ? ` (${f.unit})` : '';
+  return [
+    [`${tr('처음 걸리는 자세')}${s.table.motion.kind === 'turn' ? ' (°)' : u}`, tr('부품'), tr('맞닿는 부품'), `X${u}`, `Y${u}`, `Z${u}`, tr('비고')],
+    ...list.map((x) => [poseNum(s, f, x.s), pairName(s, x.a), pairName(s, x.b), ...x.at.map((v) => Number((v * f.factor).toPrecision(7)) + 0), bumpNotes(b!, x).map(tr).join('; ')]),
+  ];
+}
 /** 답의 줄들: 갈 수 있는 데와 까닭 */
 const answers = (s: LinkSource, tr: Say): string[] => {
   const { path, motion, built } = s.table;
@@ -144,14 +166,18 @@ export function linkPdf(s: LinkSource, f: Fmt, viewer: Viewer3d | null, photo: (
   turn();
   y -= 1;
   for (const x of answers(s, tr)) para(x, 3.3, 5.2);
+  const bumps = bumpLines(s, f, tr);
+  for (const x of bumps.says) para(x, 3.3, 5.2);
   para(`${tr('끄는 부품')}: ${moveText(s, tr)}`);
   para(`${tr('가만히 있는 부품')}: ${t.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`);
   for (const x of idleTexts(s, tr)) para(x);
   if (partial(d)) para(`! ${tr(PARTIAL)}`, 3, 5);
-  para(`! ${tr(LINK_LIMITS[0])}`, 3, 5);
+  for (const x of bumps.cares) para(x.bad ? `! ${x.text}` : x.text, ...(x.bad ? ([3, 5] as const) : []));
   for (const x of LINK_LIMITS.slice(1)) para(tr(x));
   // 처음 · 조립된 자리 · 끝의 모습
-  const poses = [...new Set([path.down.end, 0, path.up.end])];
+  // 걸리는 쪽은 걸리기 시작하는 자세까지다
+  const ends = freeOf(t.bumps, path);
+  const poses = [...new Set([ends[0], 0, ends[1]])];
   const drawn: Shot[] = [];
   if (viewer && s.dress) {
     try {
@@ -177,6 +203,13 @@ export function linkPdf(s: LinkSource, f: Fmt, viewer: Viewer3d | null, photo: (
     } finally {
       s.dress(null);
     }
+  }
+  const hits = bumpRows(s, f, tr);
+  if (hits.length) {
+    name('걸리는 부품');
+    table(hits.map((r, i) => [...r.slice(0, 3), r[6]!].map((v) => (typeof v === 'number' && i ? f.num(v, 3) : String(v)))), [30, 0, 0, 44], 4);
+    y -= 1;
+    para(tr(BUMP_LIST), 2.1, 3.8);
   }
   name('고른 이음');
   table([['No.', tr('종류'), tr('부품'), `${tr('지름의 틈')}${f.unit ? ` (${f.unit})` : ''}`], ...tieRows(s, f, tr).map((r) => [String(r.no), r.kind, r.parts, r.gap === null ? '—' : f.num(r.gap, 4)])], [9, 42, 0, 26], 3);
@@ -222,11 +255,13 @@ export async function linkFile(what: 'pdf' | 'csv' | 'xlsx', s: LinkSource, f: F
   if (what === 'pdf') return linkPdf(s, f, viewer);
   const tr: Say = (ko) => translate(ko, screenLanguage());
   const rows = linkRows(s, f, tr);
-  const notes = [...answers(s, tr), `${tr('끄는 부품')}: ${moveText(s, tr)}`, `${tr('가만히 있는 부품')}: ${s.table.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`, ...idleTexts(s, tr), ...LINK_LIMITS.map(tr)];
+  const bumps = bumpLines(s, f, tr);
+  const hits = bumpRows(s, f, tr);
+  const notes = [...answers(s, tr), ...bumps.says, ...bumps.cares.map((x) => x.text), ...(hits.length ? [tr(BUMP_LIST)] : []), `${tr('끄는 부품')}: ${moveText(s, tr)}`, `${tr('가만히 있는 부품')}: ${s.table.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`, ...idleTexts(s, tr), ...LINK_LIMITS.slice(1).map(tr)];
   const more = partial(s.d) ? [PARTIAL] : [];
   if (what === 'csv') {
     // 표만 남으면 걸리지 않는다는 말로 읽힌다: 답과 한계를 밑에 적는다
-    const text = toCsv([...rows, [], ...notes.map((q) => [q])]);
+    const text = toCsv([...rows, [], ...(hits.length ? [...hits, []] : []), ...notes.map((q) => [q])]);
     return { text: `\ufeff${text}`, type: 'text/csv', tail: '-linkage.csv', notes: [`이어 움직이기를 CSV로 저장했습니다: 자세마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`, ...more] };
   }
   const cell = (v: string | number): Cell => (typeof v === 'number' ? { num: String(v), places: Math.min(3, (String(v).split('.')[1] ?? '').length) } : v);
@@ -235,7 +270,8 @@ export async function linkFile(what: 'pdf' | 'csv' | 'xlsx', s: LinkSource, f: F
   const text = await writeXlsx([
     { name: tr('자세'), rows: [bold(rows[0]!), ...rows.slice(1).map((r) => r.map(cell))], wide: rows[0]!.map((_, i) => (i ? 22 : 14)), head: 1 },
     { name: tr('부품'), rows: [bold(went[0]!), ...went.slice(1).map((r) => r.map(cell))], wide: [36, 18, 16, 18, 16, 26, 16], head: 1 },
+    ...(hits.length ? [{ name: tr('걸리는 부품'), rows: [bold(hits[0]!), ...hits.slice(1).map((r) => r.map(cell))], wide: [22, 36, 36, 14, 14, 14, 44], head: 1 }] : []),
     { name: tr('이음과 답'), rows: [bold(['No.', tr('종류'), tr('부품'), `${tr('지름의 틈')}${f.unit ? ` (${f.unit})` : ''}`]), ...tieRows(s, f, tr).map((r): Cell[] => [{ num: String(r.no) }, r.kind, r.parts, r.gap === null ? '' : cell(r.gap)]), [], ...notes.map((q): Cell[] => [q])], wide: [8, 26, 60, 16], head: 1 },
   ]);
-  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-linkage.xlsx', notes: [`이어 움직이기를 엑셀로 저장했습니다: 자세 · 부품 · 이음과 답의 장, 자세 ${fmtCount(rows.length - 1)}줄.`, ...more] };
+  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-linkage.xlsx', notes: [`이어 움직이기를 엑셀로 저장했습니다: 자세 ${fmtCount(rows.length - 1)}줄과 부품 · 걸리는 부품 · 이음과 답의 장.`, ...more] };
 }

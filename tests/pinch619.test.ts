@@ -45,6 +45,13 @@ describe('619차 손이 끼일 데', () => {
     expect([lever.list[0]!.gap.toFixed(2), Math.abs(lever.list[0]!.at - 90) < 6, over(5), over(9)]).toEqual([(45 - Math.sqrt(1616)).toFixed(2), true, 0, 1]);
   });
 
+  it('가장 좁은 틈은 그 줄의 두 부품 사이이고, 곁에서 더 좁아지는 다른 부품은 따로 말한다(621차)', () => {
+    // 벽(x 50)까지 밀대는 10, 1 떨어져 나란히 가는 판은 6까지 다가간다. 밀대에 먼저 물리는 공은 판의 귀에서 √32보다 멀다. 전에는 밀대의 줄에도 판까지의 8.2를 적었다
+    const g = pinches([ram(0, 0, 0, 20, 30, 30), { name: '판', move: true, solid: block(0, 31, 0, 24, 61, 30) }, { name: '벽', solid: block(50, -10, -10, 55, 70, 40) }], push(20, { way: 'up' }), [girth(12)]);
+    const says = g.list.map((x) => `${g.names[x.a]} ${n1(x.gap)} ${x.beside ? `곁 ${g.names[x.beside.a]} ${n1(x.beside.gap)}` : ''}`).sort();
+    expect(says).toEqual([`밀대 10 곁 판 ${n1(Math.hypot(6, Math.sqrt(32)))}`, '판 6 ']);
+  });
+
   it('밖에서 들어올 수 있는지: 막힌 통은 없다, 굵기보다 넓은 창이 있으면 있다, 좁은 창이면 없다', () => {
     const of = (hole: [number, number, number, number] | null): string[] => pinches([ram(0, 2, 2, 20, 28, 28), ...tub(30, 30, hole)], push(36, { way: 'up' }), [girth(12)]).of('밀대', '통').map((x) => `${n1(x.first)} ${n1(x.gap)} ${x.entry}`);
     expect([of(null), of([38, 6, 56, 24]), of([42, 10, 52, 20])]).toEqual([['28 4 no'], ['28 4 yes'], ['28 4 no']]);
