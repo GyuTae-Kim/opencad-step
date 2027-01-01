@@ -4,25 +4,27 @@
  * - 끄는 부품 · 축 · 범위는 움직여 보기(moveview.ts)의 것 그대로다. 막대 · 재생 · 3D의 자리도 그쪽이 맡고, 이 칸은 그 자세에서 나머지 부품이 놓이는 행렬을 준다
  * - 이음과 가만히 있는 부품은 사람이 고른다. 고른 것은 이 브라우저에 파일 이름으로 남는다
  * - 더 못 가는 자세와 갈라지는 자세에서 막대가 멈춘다. 그때까지 부품끼리 걸리는 데는 이음이 정해질 때마다 워커(move.worker.ts → linksweep.ts)가 찾는다(621차).
+ *   이어서 걸리지 않는 부품이 얼마나 가까워지는지를 찾고(622차), 사람이 넣은 틈보다 좁은 데는 막대 밑에 빗금으로 긋는다
  *   걸리는 자세를 지나서도 막대는 간다: 그것을 빼면 다음은 무엇이 걸리는지 보아야 한다. 지난 데는 막대 밑의 줄과 글로 알린다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
 import type { StepDoc } from './doc';
 import { h, once } from './dom';
-import { hintLine, lasting } from './findgroup';
+import { hintLine, lasting, limitField } from './findgroup';
 import type { Fit } from './fits';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
-import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeText, goneBy, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, reachText, roundAbout, SIDE, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, type Trail, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
+import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
 import { follow, type Path, type Pose } from './linkage';
-import type { LinkHit } from './linksweep';
+import { type LinkGap, type LinkHit, MANY } from './linksweep';
 import type { MoveHost } from './moveview';
 import { type MoveRequest, type MoveResponse, posed } from './moveask';
 import { growList, placeName } from './panelview';
 import { COLORS, colorOf } from './pinchask';
 import { errorText, failReason } from './protocol';
-import { sceneMm } from './display';
+import { rackPitch, teethAbout } from './teeth';
+import { fieldNum, sceneMm } from './display';
 
 type V3 = [number, number, number];
 /** 움직여 보기가 건네는 것. 자세는 라디안이나 장면 단위 */
@@ -47,6 +49,8 @@ export interface LinkHost {
   /** 면의 이름(「면 #12」)과, 닿은 두 면을 강조하고 그 자리로 가기 */
   faceName(mesh: string, face: number): string;
   spotlight(at: V3, faces: readonly [mesh: string, face: number][]): void;
+  /** 가까워진 두 자리를 잇는 선을 긋고 그리로 가기 */
+  measure(p: V3, q: V3, faces: readonly [mesh: string, face: number][]): void;
   /** 이음 없이 보기로 */
   leave(): void;
 }
@@ -111,7 +115,9 @@ export class LinkPane implements LinkMarks {
   private lost = 0;
   private read = false;
   /** 직접 더할 이음에 고른 두 부품과 축 */
-  private draft: { kind: TieKind; parts: (string | null)[]; axis: { o: V3; a: V3; name: string } | null } = { kind: 'pin', parts: [null, null], axis: null };
+  private draft: { kind: TieKind; parts: (string | null)[]; axis: { o: V3; a: V3; name: string } | null; teeth: [string, string] } = { kind: 'pin', parts: [null, null], axis: null, teeth: ['', ''] };
+  /** 모형에서 센 잇수와 잰 이 간격 */
+  private readonly counts = new Map<string, number | null>();
   private readonly round = new Map<string, boolean>();
   private readonly boxes = new Map<string, [V3, V3]>();
   private drawn = '';
@@ -125,6 +131,8 @@ export class LinkPane implements LinkMarks {
   private began = 0;
   /** 찾는 중(멈추거나 다 보면 거짓) */
   private seeking = false;
+  /** 보려는 틈(mm). 비면 가장 가까워지는 것만 */
+  private gap: number | null = null;
   private broke = '';
   private seq = 0;
   /** 자세의 겹침을 묻고 기다리는 중(2면 그 사이에 자세가 또 바뀌었다) */
@@ -141,6 +149,7 @@ export class LinkPane implements LinkMarks {
     this.el.append(
       h('h3', { class: 'fit-kind' }, '이어 움직이기'),
       hintLine('핀과 미끄럼으로 이어진 부품을 함께 움직입니다. 끄는 부품과 축, 범위는 움직여 보기에 넣은 것 그대로입니다. 이음은 후보에서 고르십시오. 핀의 축이 모두 나란한 기구만 됩니다.'),
+      hintLine('맞물린 톱니와 랙은 축을 먼저 핀으로 고른 뒤 「이음 직접 더하기」에서 잇수나 지름을 넣어 더하십시오.'),
       this.pickBox, this.told,
     );
     this.find();
@@ -186,6 +195,10 @@ export class LinkPane implements LinkMarks {
   get bumps(): [number | null, number | null] {
     const b = this.table?.bumps ?? null;
     return [firstBump(b, 'down')?.s ?? null, firstBump(b, 'up')?.s ?? null];
+  }
+  /** 넣은 틈보다 좁은 범위들(끄는 값) */
+  get tights(): [number, number][] {
+    return tightOf(this.table?.bumps ?? null);
   }
   /** 그 자세에서 멈췄다: 겹친 바디를 워커에 묻는다 */
   rested(): void {
@@ -242,15 +255,16 @@ export class LinkPane implements LinkMarks {
     if (!kept) return;
     this.lost = kept.lost;
     for (const t of kept.ties) {
-      const row = this.rows.find((r) => same(r.site, { o: t.o, a: t.a, parts: t.parts, d: 0, gap: 0 }));
+      const row = isGear(t.kind) ? undefined : this.rows.find((r) => same(r.site, { o: t.o, a: t.a, parts: t.parts, d: 0, gap: 0 }));
       if (row) row.tie = { ...this.tieOf(row.site, t.kind) };
       else this.own.push(t);
     }
     this.still = new Set(kept.still);
     this.settled = kept.still.length > 0;
+    this.gap = kept.gap;
   }
   private keep(): void {
-    keepLink(this.d.name, this.ties(), this.settled ? this.still : new Set(), this.name);
+    keepLink(this.d.name, this.ties(), this.settled ? this.still : new Set(), this.name, this.gap);
   }
   private tieOf(s: Site, kind: TieKind): Tie {
     return { kind, o: s.o, a: s.a, parts: this.sorted(s), gap: s.gap };
@@ -279,6 +293,43 @@ export class LinkPane implements LinkMarks {
     if (r === undefined) this.round.set(key, (r = roundAbout(pointsOf(this.d, this.move.whole(part)), t.o, t.a)));
     return r;
   };
+  private readonly spanOf = (part: string, way: V3): [number, number] => {
+    let [lo, hi] = [Infinity, -Infinity];
+    for (const p of pointsOf(this.d, this.move.whole(part))) {
+      const v = p[0] * way[0] + p[1] * way[1] + p[2] * way[2];
+      [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
+    }
+    return [lo, hi];
+  };
+  /** 축이 없는 이음(붙음 · 맞물림)의 번호를 둘 자리: 두 부품의 가운데 사이 */
+  private amid(parts: readonly string[]): V3 {
+    const l = parts.map((p) => this.middle([p]));
+    return [0, 1, 2].map((k) => l.reduce((m, c) => m + c[k]!, 0) / l.length) as V3;
+  }
+  /** 모형에서 세거나 잰 이. 보일 뿐이고, 사람이 누르기 전에는 쓰지 않는다 */
+  private counted(kind: GearKind, [p, q]: readonly (string | null)[]): { teeth: [number, number]; text: string } | { why: string } | null {
+    if (!p || !q) return null;
+    const m = this.move.motion();
+    const driver = this.drivers();
+    const ways = (part: string, way: 'pin' | 'slide'): { o: V3; a: V3 }[] => [...this.ties().filter((t) => t.kind === way && t.parts.includes(part)), ...(m && driver.has(part) && m.kind === (way === 'pin' ? 'turn' : 'slide') ? [m] : [])];
+    const memo = (key: string, of: () => number | null): number | null => {
+      let had = this.counts.get(key);
+      if (had === undefined) this.counts.set(key, (had = of()));
+      return had;
+    };
+    const mesh = (part: string): Float64Array => trianglesOf(this.d, this.move.whole(part));
+    const teeth = (part: string, inner: boolean): number | null => ways(part, 'pin').reduce<number | null>((had, { o, a }) => had ?? memo([part, o, a, inner].join('|'), () => teethAbout(mesh(part), o, a, inner)), null);
+    if (!ways(p, 'pin').length || !ways(q, kind === 'rack' ? 'slide' : 'pin').length) return { why: '톱니의 축과 랙의 홈이 될 이음을 먼저 고르면 모형에서 이를 세어 보입니다.' };
+    const n = teeth(p, false);
+    const f = this.host.fmt;
+    if (kind === 'rack') {
+      const [{ o, a }, { a: dir }] = [ways(p, 'pin')[0]!, ways(q, 'slide')[0]!];
+      const gap = n && memo([p, q, o, a, dir].join('|'), () => rackPitch(mesh(q), mesh(p), o, dir, a));
+      return n && gap ? { teeth: [(n * gap) / Math.PI, 1], text: `모형에서 잰 톱니의 잇수 ${fmtCount(n)}, 랙의 이 간격 ${f.len(gap)}, 피치원 지름 ${f.len((n * gap) / Math.PI)}` } : { why: '모형에서 이를 세지 못했습니다. 도면의 값을 넣으십시오.' };
+    }
+    const k = teeth(q, kind === 'ring');
+    return n && k ? { teeth: [n, k], text: `모형에서 센 잇수 ${fmtCount(n)} · ${fmtCount(k)}` } : { why: '모형에서 이를 세지 못했습니다. 도면의 값을 넣으십시오.' };
+  }
 
   // ───────────── 셈 ─────────────
   private solve(): void {
@@ -292,7 +343,7 @@ export class LinkPane implements LinkMarks {
     else {
       const driver = this.drivers();
       if (!this.settled) this.still = this.guess(ties, driver, motion);
-      const got = build({ ties, still: this.still, driver, motion, round: this.isRound });
+      const got = build({ ties, still: this.still, driver, motion, round: this.isRound, span: this.spanOf });
       if ('why' in got) this.why = got.why;
       else {
         const path = follow(got.built.mech, motion.lo, motion.hi);
@@ -318,11 +369,12 @@ export class LinkPane implements LinkMarks {
     this.halt();
     this.met.clear();
     this.seeking = !!t && type === 'links';
+    this.gapping = false;
     if (!t) return;
     const unit = sceneMm(d.scene.units);
     if (type === 'links') {
       this.sent = sweepOf(d, t.built, t.motion, Number.isFinite(unit) ? unit : 1, this.partOf, (id) => d.vis.on(id));
-      this.began = performance.now();
+      this.clock();
       this.broke = '';
       this.sel = '';
       t.bumps = null;
@@ -342,7 +394,7 @@ export class LinkPane implements LinkMarks {
         const m = ev.data;
         if (this.worker !== w || this.table !== t) return;
         if (m.type === 'pose') this.overlap(m.pairs);
-        else if (m.type === 'linked') this.got(t, { sent: this.sent!, hits: m.answer, done: m.done });
+        else if (m.type === 'linked') this.got(t, { sent: this.sent!, hits: m.answer, done: m.done, all: m.all });
         else if (m.type === 'error') fail(m.message ? failReason(m.message) : lost);
       };
       w.onerror = (ev) => {
@@ -350,27 +402,65 @@ export class LinkPane implements LinkMarks {
         if (this.worker === w) fail('message' in ev ? (ev.message ? failReason(ev.message) : lost) : '움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.');
       };
       w.onmessageerror = () => fail(lost);
-      w.postMessage({ id: ++this.seq, type, ...this.sent!.ask } satisfies MoveRequest);
+      w.postMessage({ id: ++this.seq, type, gap: this.wanted(), ...this.sent!.ask } satisfies MoveRequest);
     } catch (e) {
       fail(failReason(errorText(e)));
     }
   }
+  private clock(): void {
+    this.began = performance.now();
+  }
+  /** 보려는 틈을 장면 단위로 */
+  private wanted(): number | null {
+    return this.gap === null ? null : this.gap / this.sent!.ask.mm;
+  }
+  /** 보려는 틈이 바뀌었다: 걸리는 데는 그대로 두고 틈만 다시 찾는다. 멈춘 뒤면 처음부터 */
+  private regap(mm: number | null): void {
+    if (mm === this.gap) return;
+    this.gap = mm;
+    this.keep();
+    const t = this.table;
+    if (!t) return;
+    if (!this.worker || this.broke || (t.bumps && !t.bumps.all && !this.seeking && !this.gapping)) this.look('links');
+    else {
+      if (t.bumps) {
+        t.bumps = { ...t.bumps, all: false };
+        this.clock();
+        this.gapping = t.bumps.done;
+      }
+      this.worker.postMessage({ id: ++this.seq, type: 'gap', gap: this.wanted() } satisfies MoveRequest);
+    }
+    this.showBumps();
+    this.move.bumped();
+  }
   private got(t: LinkTable, b: Bumps): void {
     const was = t.bumps;
+    // 틈을 바꾼 뒤에 온 앞 틈의 답
+    if (b.hits.near && b.hits.near.gap !== this.wanted()) return;
     t.bumps = b;
+    const first = b.done && !was?.done;
     if (b.done) this.seeking = false;
-    const part = b.hits.seen / Math.max(1, b.hits.pairs);
+    if (first) this.clock();
+    this.gapping = b.done && !b.all;
+    const { seen, pairs } = this.gapping ? (b.hits.near ?? { seen: 0, pairs: 1 }) : b.hits;
+    const part = seen / Math.max(1, pairs);
     const spent = performance.now() - this.began;
     this.rate.replaceChildren(`${Math.min(99, Math.floor(part * 100))}%`, ...(spent > 3000 && part > 0.05 ? [' · ', h('span', {}, '남은 시간'), ' ', h('span', {}, lasting((spent * (1 - part)) / part / 1000))] : []));
     const many = (x: Bumps | null): number => (x ? x.hits.up.length + x.hits.down.length : -1);
-    // 새로 찾은 것이 없으면 나아간 만큼만 고친다: 누르려던 줄이 새로 그려지지 않게
-    if (!b.done && many(was) === many(b)) return;
+    // 새로 찾은 것이 없으면 나아간 만큼만 고친다: 누르려던 줄이 새로 그려지지 않게. 틈의 줄은 다 찾은 뒤에 한 번에 보인다
+    if (!b.all && !first && many(was) === many(b)) return;
     this.showBumps();
     this.move.bumped();
-    if (!b.done) return;
-    this.rested();
-    this.host.say?.(bumpSays(b, t.path, this.poseText(), [t.motion.lo, t.motion.hi]).map((x) => x.text).join(' · '));
+    const pose = this.poseText();
+    const range = [t.motion.lo, t.motion.hi] as const;
+    if (first) {
+      this.rested();
+      this.host.say?.(bumpSays(b, t.path, pose, range).map((x) => x.text).join(' · '));
+    }
+    if (b.all) this.host.say?.([...nearSays(b, pose, this.host.fmt, range).map((x) => x.text), narrowText(b, this.host.fmt) ?? ''].filter(Boolean).join(' · '));
   }
+  /** 걸리는 데는 다 찾고 틈을 찾는 중 */
+  private gapping = false;
   private showBumps(): void {
     const { table: t } = this;
     if (!t) return this.bumpBox.replaceChildren();
@@ -386,8 +476,10 @@ export class LinkPane implements LinkMarks {
     const at = this.bumpBox.contains(was) ? (was!.dataset.link ?? '') : was === document.body || !was ? this.want : '';
     const says = b ? bumpSays(b, t.path, pose, range) : [];
     const free = b && freeText(b, t.path, pose);
+    const nears = b ? nearSays(b, pose, this.host.fmt, range) : [];
+    const narrow = b && narrowText(b, this.host.fmt);
     const care = (x: { text: string; bad?: true }): HTMLElement => (x.bad ? h('p', { class: 'hint link-care' }, h('b', {}, span(x.text))) : hintLine(x.text));
-    const busy = this.seeking;
+    const busy = this.seeking || this.gapping;
     const stop = this.button('멈추기', once(() => {
       // 걸린 줄을 눌러 그 자세로 가면 겹친 부품을 칠해야 한다
       this.look('linkhold');
@@ -396,17 +488,19 @@ export class LinkPane implements LinkMarks {
     this.bumpBox.replaceChildren(
       ...says.map((x) => h('p', { class: `move-say${x.hit ? ' bad' : ''}`, role: 'status' }, h('b', {}, span(x.text)), ...(x.hit ? [' · ', ...this.pair(x.hit)] : []))),
       ...(free ? [h('p', { class: 'move-say' }, h('b', {}, span(free)))] : []),
-      ...(busy ? [h('p', { class: 'hint', role: 'status' }, span('걸리는 데를 찾는 중…'), ' ', this.rate), h('div', { class: 'tree-tools' }, stop)] : []),
+      ...nears.map((x) => h('p', { class: 'move-say' }, h('b', {}, span(x.text)), ...(x.gap ? [' · ', ...this.pair(x.gap)] : []))),
+      ...(narrow ? [h('p', { class: 'move-say' }, h('b', {}, span(narrow))), ...(this.tights.length ? [hintLine('돌린 각이나 민 길이 밑에 빗금을 그은 범위가 넣은 틈보다 좁은 데입니다.')] : [])] : []),
+      ...(busy ? [h('p', { class: 'hint', role: 'status' }, span(this.gapping ? '가까워지는 틈을 찾는 중…' : '걸리는 데를 찾는 중…'), ' ', this.rate), h('div', { class: 'tree-tools' }, stop)] : []),
       ...(this.broke ? [h('p', { class: 'hint', role: 'alert' }, span('검사하지 못했습니다:'), ' ', span(this.broke))] : []),
       ...(!b && !busy ? [h('p', { class: 'hint link-care' }, h('b', {}, span(LINK_LIMITS[0])))] : []),
-      ...(b ? waysOf(range).flatMap((way, _, all) => this.bumpList(b, way, all.length > 1, pose)) : []),
-      ...(b && !busy ? bumpCares(b, this.host.fmt).map(care) : []),
+      ...(b ? waysOf(range).flatMap((way, _, all) => [...this.bumpList(b, way, all.length > 1, pose), ...this.gapList(b, way, all.length > 1, pose)]) : []),
+      ...(b && !busy ? [...bumpCares(b, this.host.fmt), ...nearCares(b, this.host.fmt, MANY)].map(care) : []),
       ...(busy ? [] : [h('div', { class: 'tree-tools' }, again)]),
     );
     if (at) [at, 'stop', 'again'].map((k) => this.bumpBox.querySelector<HTMLElement>(`[data-link="${k}"]`)).find((e) => e)?.focus({ preventScroll: true });
     if (!busy) this.want = '';
   }
-  private pair(x: LinkHit): HTMLElement[] {
+  private pair(x: Pick<LinkHit, 'a' | 'b'>): HTMLElement[] {
     return [x.a, x.b].flatMap((k, i) => [...(i ? [span(' ↔ ')] : []), fileSpan(placeName(this.d, this.sent!.ids[k]!))]);
   }
   private bumpList(b: Bumps, way: Way, both: boolean, pose: PoseText): HTMLElement[] {
@@ -415,29 +509,79 @@ export class LinkPane implements LinkMarks {
     const title = both ? `${SIDE[way]}에서 걸리는 부품` : '걸리는 부품';
     const row = (x: LinkHit): HTMLElement => {
       const key = `${way}${list.indexOf(x)}`;
-      const go = h('button', { type: 'button', class: `link-btn${this.sel === key ? ' sel' : ''}`, 'data-pair': key, 'data-link': key, title: '누르면 그 자세로 옮기고 그 자리로 갑니다.', ...(this.sel === key ? { 'aria-current': 'true' } : {}) }, h('b', { class: 'num' }, pose(x.s)), ' ', ...this.pair(x));
-      go.addEventListener('click', () => {
-        this.sel = key;
+      const go = this.chooser(key, [h('b', { class: 'num' }, pose(x.s)), ' ', ...this.pair(x)], () => {
         this.move.go(x.s);
-        this.move.spotlight(x.at, [[this.sent!.ids[x.a]!, x.fa], [this.sent!.ids[x.b]!, x.fb]]);
-        for (const q of this.bumpBox.querySelectorAll<HTMLElement>('[data-pair]')) {
-          q.classList.toggle('sel', q.dataset.pair === key);
-          if (q.dataset.pair === key) q.setAttribute('aria-current', 'true');
-          else q.removeAttribute('aria-current');
-        }
+        this.move.spotlight(x.at, this.facesOf(x));
       });
-      const faces = span(([[x.a, x.fa], [x.b, x.fb]] as const).map(([k, f]) => this.move.faceName(this.sent!.ids[k]!, f)).join(' ↔ '));
-      const notes = [faces, ...bumpNotes(b, x).map(span)];
+      const notes = [this.faceNames(x), ...bumpNotes(b, x).map(span)];
       const loose = [x.a, x.b].find((k) => b.sent.loose.has(k));
       const other = loose === x.a ? x.b : x.a;
       const join = loose === undefined ? [] : [this.button('이 둘을 붙여 함께 움직이기', () => {
-        this.own.push({ kind: 'weld', o: [0, 0, 0], a: [0, 0, 1], parts: [this.partOf(b.sent.ids[other]!), this.partOf(b.sent.ids[loose]!)], gap: 0 });
+        const two = [this.partOf(b.sent.ids[other]!), this.partOf(b.sent.ids[loose]!)];
+        this.own.push({ kind: 'weld', o: this.amid(two), a: [0, 0, 1], parts: two, gap: 0 });
         this.want = 'again';
         this.turned();
       }, '두 부품이 붙어 함께 움직이는 이음을 더하고 다시 찾습니다', `w${key}`)];
       return h('div', { role: 'listitem', class: x.held ? 'link-went' : 'link-went fit-off' }, h('div', { class: 'prop-row' }, go), h('div', { class: 'vol-line' }, ...notes.flatMap((q, i) => (i ? [' · ', q] : [q]))), ...join);
     };
     return [h('h4', { class: 'link-head' }, title), ...growList(b.hits, this.grown, 40, list, h('div', { role: 'list', 'aria-label': title }), row, (n) => `그 밖 ${fmtCount(list.length - n)}줄은 목록에 넣지 않았습니다.`), hintLine(BUMP_LIST)];
+  }
+  private facesOf(x: Pick<LinkHit, 'a' | 'b' | 'fa' | 'fb'>): [string, number][] {
+    return [[this.sent!.ids[x.a]!, x.fa], [this.sent!.ids[x.b]!, x.fb]];
+  }
+  private faceNames(x: Pick<LinkHit, 'a' | 'b' | 'fa' | 'fb'>): HTMLElement {
+    return span(this.facesOf(x).map(([id, f]) => this.move.faceName(id, f)).join(' ↔ '));
+  }
+  /** 누르면 그 자세로 가는 줄. 걸리는 줄과 가까워지는 줄에서 하나만 골라진다 */
+  private chooser(key: string, head: (Node | string)[], act: () => void): HTMLElement {
+    const go = h('button', { type: 'button', class: `link-btn${this.sel === key ? ' sel' : ''}`, 'data-pair': key, 'data-link': key, title: '누르면 그 자세로 옮기고 그 자리로 갑니다.', ...(this.sel === key ? { 'aria-current': 'true' } : {}) }, ...head);
+    go.addEventListener('click', () => {
+      this.sel = key;
+      act();
+      for (const q of this.bumpBox.querySelectorAll<HTMLElement>('[data-pair]')) {
+        q.classList.toggle('sel', q.dataset.pair === key);
+        if (q.dataset.pair === key) q.setAttribute('aria-current', 'true');
+        else q.removeAttribute('aria-current');
+      }
+    });
+    return go;
+  }
+  /** 가까워지는 부품: 걸리기 앞과, 걸린 뒤(접어 둔다) */
+  private gapList(b: Bumps, way: Way, both: boolean, pose: PoseText): HTMLElement[] {
+    if (!b.all) return [];
+    const f = this.host.fmt;
+    return [false, true].flatMap((past): HTMLElement[] => {
+      const part = nearOf(b, way, past);
+      if (!part?.list.length) return [];
+      const title = past ? NEAR_PAST : both ? `${SIDE[way]}에서 가까워지는 부품` : '가까워지는 부품';
+      const row = (x: LinkGap): HTMLElement => {
+        const key = `${way}${past ? 'past' : 'near'}${part.list.indexOf(x)}`;
+        const go = this.chooser(key, [h('b', { class: 'num' }, x.hit ? pose(x.s) : gapLen(f, x.d)), ' ', ...this.pair(x)], () => {
+          this.move.go(x.s);
+          if (x.hit) this.move.spotlight(x.p, this.facesOf(x));
+          else this.move.measure(x.p, x.q, this.facesOf(x));
+        });
+        const notes = [span(x.hit ? `${pose(x.s)}에서 걸립니다` : `${pose(x.s)}에서`), this.faceNames(x), ...gapNotes(x, pose, f).map(span)];
+        return h('div', { role: 'listitem', class: 'link-went' }, h('div', { class: 'prop-row' }, go), h('div', { class: 'vol-line' }, ...notes.flatMap((q, i) => (i ? [' · ', q] : [q]))));
+      };
+      const list = growList(part, this.grown, 40, part.list, h('div', { role: 'list', 'aria-label': title }), row, (n) => `그 밖 ${fmtCount(part.list.length - n)}줄은 목록에 넣지 않았습니다.`);
+      return past ? [h('details', { class: 'link-more' }, h('summary', {}, span(title)), ...list)] : [h('h4', { class: 'link-head' }, title), ...list];
+    });
+  }
+  /** 보려는 틈의 칸 */
+  private gapField(): HTMLElement[] {
+    const f = this.host.fmt;
+    const mm = sceneMm(this.d.scene.units);
+    const k = f.factor / (Number.isFinite(mm) ? mm : 1);
+    const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+    const el = limitField('보려는 틈', f.unit ? ` (${f.unit})` : '', this.gap === null ? '' : fieldNum(this.gap * k, 6), wrong, (v) => {
+      if (v !== null && !(v > 0)) return '틈은 0보다 큰 수입니다.';
+      this.regap(v === null ? null : v / k);
+      return null;
+    });
+    el.title = '움직이는 동안 이보다 가까워지는 부품과 그 범위를 찾습니다. 비우면 가장 가까워지는 것만 보입니다.';
+    el.querySelector('input')!.dataset.link = 'gap';
+    return [el, wrong];
   }
   /** 사람이 고르기 전: 끄는 축의 이음에 끄는 부품 말고 하나만 더 있으면(둥근 핀은 빼고) 그것이 가만히 있는 부품이다 */
   private guess(ties: readonly Tie[], driver: ReadonlySet<string>, motion: Motion): Set<string> {
@@ -492,8 +636,10 @@ export class LinkPane implements LinkMarks {
     return parts.flatMap((p, i) => [...(i ? [span(' ↔ ')] : []), fileSpan(this.name(p))]);
   }
   private kinds(t: Tie): (readonly [string, string])[] {
+    const all = Object.entries(TIE) as [TieKind, string][];
+    if (isGear(t.kind)) return all.filter(([k]) => (t.kind === 'rack' ? k === 'rack' : k === 'gear' || k === 'ring'));
     const lie = this.lie(t.a);
-    return (Object.entries(TIE) as [TieKind, string][]).filter(([k]) => k === 'weld' || k === t.kind || lie === null || lie === k);
+    return all.filter(([k]) => !isGear(k)).filter(([k]) => k === 'weld' || k === t.kind || lie === null || lie === k);
   }
   private showPick(): void {
     const f = this.host.fmt;
@@ -518,7 +664,7 @@ export class LinkPane implements LinkMarks {
     };
     const mine = (t: Tie, i: number): HTMLElement => {
       const key = `o${i}`;
-      return h('div', { role: 'listitem', class: 'link-tie' }, h('p', {}, no(t), ' ', ...this.names(t.parts)), picker(t, key, (k) => (this.own[i] = { ...t, kind: k })), this.button('이음 빼기', () => {
+      return h('div', { role: 'listitem', class: 'link-tie' }, h('p', {}, no(t), ' ', ...this.names(t.parts)), picker(t, key, (k) => (this.own[i] = { ...t, kind: k })), ...this.gearBox(t, i, key), this.button('이음 빼기', () => {
         this.own.splice(i, 1);
         this.turned('add');
       }, undefined, key));
@@ -541,9 +687,53 @@ export class LinkPane implements LinkMarks {
       }), fileSpan(this.name(p)))))] : []),
     );
   }
+  /** 맞물림 줄의 잇수 · 도는 쪽 */
+  private gearBox(t: Tie, i: number, key: string): HTMLElement[] {
+    const { kind } = t;
+    if (!isGear(kind)) return [];
+    const no = this.ties().indexOf(t);
+    const b = this.table?.built;
+    const said = b && gearText(b, no, this.host.fmt);
+    const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+    const at = `${key}-n`;
+    return [
+      ...this.teethFields(kind, t.teeth!.map((v, k) => this.teethText(kind, v, k)) as [string, string], wrong, at, (k, v) => {
+        const teeth: [number, number] = [...t.teeth!];
+        teeth[k] = v!;
+        this.own[i] = { ...t, teeth };
+        this.turned(`${at}${k}`);
+      }, true),
+      wrong,
+      ...(said ? [h('p', { class: 'hint' }, span(said))] : []),
+      ...(b?.gears.some((x) => x.tie === no && x.both) ? [h('p', { class: 'hint link-care' }, h('b', {}, span(RACK_BOTH)))] : []),
+      ...(kind === 'rack' ? [this.button('도는 쪽 뒤집기', () => {
+        const { flip, ...rest } = t;
+        this.own[i] = flip ? rest : { ...t, flip: true };
+        this.turned(`${key}-flip`);
+      }, '톱니가 도는 쪽은 그대로 두고 랙이 가는 쪽을 뒤집습니다', `${key}-flip`)] : []),
+    ];
+  }
+  private teethText(kind: GearKind, v: number, k: number): string {
+    return kind === 'rack' ? (k ? '' : fieldNum(v * this.host.fmt.factor, 6)) : fieldNum(v, 6);
+  }
+  /** 잇수나 지름의 칸. 랙이면 톱니의 지름 하나 */
+  private teethFields(kind: GearKind, now: readonly [string, string], wrong: HTMLElement, key: string, set: (k: 0 | 1, v: number | null) => void, must = false): HTMLElement[] {
+    const f = this.host.fmt;
+    const field = (k: 0 | 1, label: string, tail: string, by: number): HTMLElement => {
+      const el = limitField(label, tail, now[k], wrong, (v) => {
+        if (v === null ? must : !(v > 0)) return '잇수와 지름은 0보다 큰 수입니다.';
+        set(k, v === null ? null : v / by);
+        return null;
+      });
+      el.querySelector('input')!.dataset.link = `${key}${k}`;
+      return el;
+    };
+    return kind === 'rack' ? [field(0, '톱니의 피치원 지름', f.unit ? ` (${f.unit})` : '', f.factor)] : [field(0, '첫 부품의 잇수나 피치원 지름', '', 1), field(1, '둘째 부품의 잇수나 피치원 지름', '', 1)];
+  }
   /** 끼움에 없는 이음(네모난 가이드 · 떨어져 있는 축)을 고른 부품과 면으로 더한다 */
   private adder(): HTMLElement {
     const a = this.draft;
+    const { kind } = a;
     const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
     const say = (s: string): void => {
       wrong.textContent = s;
@@ -557,7 +747,7 @@ export class LinkPane implements LinkMarks {
         this.showPick();
         this.el.querySelector<HTMLElement>(`[data-link="p${i}"]`)?.focus({ preventScroll: true });
       }, undefined, `p${i}`);
-      return h('div', { class: 'link-slot' }, set, ' ', a.parts[i] ? fileSpan(this.name(a.parts[i]!)) : span('고르지 않음'));
+      return h('div', { class: 'link-slot' }, ...(isGear(kind) ? [h('span', { class: 'hint' }, GEAR_PARTS[kind][i]!), ' '] : []), set, ' ', a.parts[i] ? fileSpan(this.name(a.parts[i]!)) : span('고르지 않음'));
     };
     const axis = this.button(a.kind === 'slide' ? '방향: 고른 면이나 모서리' : '축: 고른 면이나 모서리', () => {
       const got = this.move.picked(a.kind === 'slide');
@@ -570,18 +760,39 @@ export class LinkPane implements LinkMarks {
       const [p, q] = a.parts;
       if (!p || !q) return say('이을 두 부품을 고르십시오.');
       if (p === q) return say('두 부품이 같습니다.');
+      if (isGear(kind)) {
+        const teeth = a.teeth.map(Number) as [number, number];
+        if (!(teeth[0] > 0) || (kind !== 'rack' && !(teeth[1] > 0))) return say(kind === 'rack' ? '톱니의 피치원 지름을 넣으십시오.' : '두 부품의 잇수나 피치원 지름을 넣으십시오.');
+        this.own.push({ kind, o: this.amid([p, q]), a: [0, 0, 1], parts: [p, q], gap: 0, teeth: kind === 'rack' ? [teeth[0], 1] : teeth });
+        this.draft = { kind, parts: [null, null], axis: null, teeth: ['', ''] };
+        return this.turned('add');
+      }
       if (a.kind !== 'weld' && !a.axis) return say(a.kind === 'slide' ? '미끄러질 방향을 고르십시오.' : '도는 축을 고르십시오.');
-      this.own.push({ kind: a.kind, o: a.axis?.o ?? [0, 0, 0], a: a.axis?.a ?? [0, 0, 1], parts: [p, q], gap: 0 });
-      this.draft = { kind: a.kind, parts: [null, null], axis: null };
+      this.own.push({ kind: a.kind, o: a.axis?.o ?? this.amid([p, q]), a: a.axis?.a ?? [0, 0, 1], parts: [p, q], gap: 0 });
+      this.draft = { kind: a.kind, parts: [null, null], axis: null, teeth: ['', ''] };
       this.turned('add');
     }, undefined, 'add');
-    const kind = this.select('kind', a.kind, Object.entries(TIE), '더할 이음의 종류', (v) => {
+    const picker = this.select('kind', a.kind, Object.entries(TIE), '더할 이음의 종류', (v) => {
       a.kind = v as TieKind;
       a.axis = null;
+      a.teeth = ['', ''];
       this.showPick();
       this.el.querySelector<HTMLElement>('[data-link="kind"]')?.focus({ preventScroll: true });
     });
-    const el = h('details', { class: 'link-more' }, h('summary', {}, '이음 직접 더하기'), h('label', { class: 'fit-field' }, span('이음의 종류'), kind), part(0), part(1), ...(a.kind === 'weld' ? [] : [h('div', { class: 'link-slot' }, axis, ' ', a.axis ? span(a.axis.name) : span('고르지 않음'))]), wrong, h('div', { class: 'tree-tools' }, add)) as HTMLDetailsElement;
+    const gear = (): HTMLElement[] => {
+      if (!isGear(kind)) return [];
+      const got = this.counted(kind, a.parts);
+      const shown = a.teeth.map((v, k) => (v ? this.teethText(kind, Number(v), k) : '')) as [string, string];
+      return [
+        ...this.teethFields(kind, shown, wrong, 'n', (k, v) => void (a.teeth[k] = v === null ? '' : String(v))),
+        ...(got ? [h('p', { class: 'hint' }, span('why' in got ? got.why : got.text)), ...('why' in got ? [] : [h('div', { class: 'tree-tools' }, this.button('센 값 넣기', () => {
+          a.teeth = got.teeth.map(String) as [string, string];
+          this.showPick();
+          this.el.querySelector<HTMLElement>('[data-link="add"]')?.focus({ preventScroll: true });
+        }, '모형에서 센 값이 도면과 같은지 보고 누르십시오', 'count'))])] : []),
+      ];
+    };
+    const el = h('details', { class: 'link-more' }, h('summary', {}, '이음 직접 더하기'), h('label', { class: 'fit-field' }, span('이음의 종류'), picker), part(0), part(1), ...gear(), ...(a.kind === 'weld' || isGear(kind) ? [] : [h('div', { class: 'link-slot' }, axis, ' ', a.axis ? span(a.axis.name) : span('고르지 않음'))]), wrong, h('div', { class: 'tree-tools' }, add)) as HTMLDetailsElement;
     el.open = this.opened;
     el.addEventListener('toggle', () => (this.opened = el.open));
     return el;
@@ -605,7 +816,7 @@ export class LinkPane implements LinkMarks {
     if (!t) {
       this.told.replaceChildren(
         h('p', { class: 'move-say', role: 'status' }, h('b', {}, span(this.ties().length ? '셈하지 않았습니다' : '이음을 고르지 않았습니다'))),
-        h('p', { class: 'hint' }, span(why!.text), ...(why!.ties ? [' ', span(`이음 ${why!.ties.map((i) => i + 1).join(' · ')}`)] : []), ...(why!.parts ? [' ', ...this.names(why!.parts)] : [])),
+        h('p', { class: 'hint' }, span(why!.text), ...(why!.ties ? [' ', span(`이음 번호 ${why!.ties.map((i) => i + 1).join(' · ')}`)] : []), ...(why!.parts ? [' ', ...this.names(why!.parts)] : [])),
         ...(this.ties().length ? [hintLine('끄는 부품만 움직입니다. 나머지는 제자리에 있습니다.')] : []),
         h('div', { class: 'tree-tools' }, ...(this.ties().length ? [wipe] : []), leave),
       );
@@ -616,8 +827,10 @@ export class LinkPane implements LinkMarks {
     const why2 = [...(t.motion.hi > 0 ? [[t.path.up, endWhy(t.path.up, t.built.from)] as const] : []), ...(t.motion.lo < 0 ? [[t.path.down, endWhy(t.path.down, t.built.from)] as const] : [])];
     this.told.replaceChildren(
       ...why2.flatMap(([side, w], i) => [h('p', { class: `move-say${w ? ' bad' : ''}`, role: 'status' }, h('b', {}, span(said[i]!))), ...(w ? [h('div', { class: 'vol-line' }, span(w)), h('div', { class: 'tree-tools' }, this.button(`${pose(side.end)} 자세로 가기`, () => this.move.go(side.end), '막히는 자세로 옮깁니다'))] : [])]),
+      ...this.gapField(),
       this.bumpBox,
       ...(t.built.idle.length ? [hintLine(span('제 축으로만 도는 핀은 끼워진 부품과 함께 움직이는 것으로 봅니다:'), ' ', ...t.built.idle.slice(0, 6).flatMap((x, i) => [...(i ? [' · '] : []), fileSpan(this.name(x.part)), ' → ', fileSpan(this.name(x.by))]), ...(t.built.idle.length > 6 ? [' …'] : []))] : []),
+      ...gearNotes(t.built, this.host.fmt).filter((x) => x.no === null && x.text !== RACK_BOTH).map((x) => hintLine(x.text)),
       ...(t.built.spare.length ? [hintLine(`이미 함께 움직이는 부품끼리라 쓰지 않은 이음: ${t.built.spare.map((i) => i + 1).join(' · ')}`)] : []),
       h('h4', { class: 'link-head' }, '부품마다 가는 만큼'),
       h('div', { role: 'list', 'aria-label': '부품마다 가는 만큼' }, ...t.went.map((w) => this.wentRow(t, w, pose))),
@@ -625,7 +838,7 @@ export class LinkPane implements LinkMarks {
       h('h4', { class: 'link-head' }, '점이 그리는 길'),
       ...this.paths(t, pose),
       ...LINK_LIMITS.slice(1).map((s) => hintLine(s)),
-      hintLine('손이 끼일 데와 보기 링크의 자세는 이음 없이 움직일 때만 됩니다.'),
+      hintLine('보기 링크의 자세는 이음 없이 움직일 때만 됩니다.'),
       h('div', { class: 'tree-tools' }, ...(['pdf', 'csv', 'xlsx'] as const).map((k) => this.button({ pdf: '이어 움직이기 PDF로 저장', csv: '이어 움직이기 CSV로 저장', xlsx: '이어 움직이기 엑셀로 저장' }[k], once(() => this.save(k)))), wipe, leave),
     );
     this.showBumps();
@@ -765,7 +978,7 @@ export class LinkPane implements LinkMarks {
     if (key !== this.drawn) {
       this.erase();
       this.drawn = key;
-      const lines = ties.flatMap((x, i) => (x.kind === 'weld' ? [] : [-1, 1].flatMap((s) => at[i]!.map((c, k) => c + s * 0.5 * size * this.leaned(t, pose, x)[k]!))));
+      const lines = ties.flatMap((x, i) => (x.kind !== 'pin' && x.kind !== 'slide' ? [] : [-1, 1].flatMap((s) => at[i]!.map((c, k) => c + s * 0.5 * size * this.leaned(t, pose, x)[k]!))));
       if (lines.length) this.line(v, LINES, lines, AXIS);
       t?.drawn.forEach((x, i) => this.line(v, PATHS[i % PATHS.length]!, x.line.flatMap((p, k) => (k ? [...x.line[k - 1]!, ...p] : [])), colorOf(i)));
     }

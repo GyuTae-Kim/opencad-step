@@ -49,6 +49,13 @@ export function flatten(p: readonly V3[]): Flat {
   return f;
 }
 
+/** 점 (x, y, z)에서 삼각형까지가 이보다 가까울 수 없다: 그 평면과 세 변의 바깥에서 잰다(한 줄로 누운 삼각형이면 0) */
+export function beyond(f: Flat, x: number, y: number, z: number): number {
+  let m = Math.abs(f[NORMAL]! * x + f[NORMAL + 1]! * y + f[NORMAL + 2]! * z - f[NORMAL + 3]!);
+  for (let o = SIDE; o < 29; o += 4) m = Math.max(m, f[o]! * x + f[o + 1]! * y + f[o + 2]! * z - f[o + 3]!);
+  return m;
+}
+
 // ───────────────────────── 거리 ─────────────────────────
 
 /** 마지막으로 잰 가장 가까운 두 점: 움직인 쪽 셋과 가만히 있는 쪽 셋 */

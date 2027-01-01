@@ -91,6 +91,8 @@ const SITES: Site[] = [
   { id: 'T14', file: 'src/app/resize.ts', kind: 'setTimeout', n: 1, start: '패널 손잡이 한 번·두 번 누르기 가르기', stop: '한 번·stopTap', idle: '한 번', proof: [/this\.tap = setTimeout\(\(\) => \{\s*this\.tap = null;/, /if \(t !== null\) clearTimeout\(t\);/] },
   { id: 'T15', file: 'src/worker/parse.worker.ts', kind: 'setTimeout', n: 1, start: '해석·질량 속성 적분 조각 사이 쉼(워커 안)', stop: '적분 끝(finished — props 비움)·새 해석', idle: '일 중 되풀이', proof: [/const pause = \(\) => new Promise<void>\(\(r\) => setTimeout\(r, 0\)\);/, /if \(finished\) \{\s*if \(props === entry\) props = null;/] },
   // STEP STL 변환 쪽(앱 밖 다른 쪽): 내려받기·ZIP 저장마다 임시 주소 거두기 한 번(앱 내려받기와 같은 꼴)
+  // 622차: 이어 움직이는 동안의 틈을 쉬어 가며 찾음
+  { id: 'T25', file: 'src/worker/move.worker.ts', kind: 'setTimeout', n: 1, start: '이어 움직이는 동안 가까워지는 틈 — 100 ms마다 쉼(워커 안)', stop: '다 찾음(r.done) · 틈이나 기구가 바뀜(turn)', idle: '일 중 되풀이', proof: [/await new Promise\(\(ok\) => setTimeout\(ok, 0\)\);\s*if \(mine !== turn\) return;/] },
   { id: 'T17', file: 'src/convert/tool.ts', kind: 'setTimeout', n: 1, start: 'STEP STL 변환 쪽 내려받기 임시 주소 거두기', stop: '한 번(4초 뒤 거둠)', idle: '한 번', proof: [/setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/] },
   // 규격 부품 CAD 쪽(앱 밖 다른 쪽): STEP·DXF 받기마다 임시 주소 거두기 한 번(STEP STL 변환 쪽 T17과 같은 꼴)
   { id: 'T20', file: 'src/parts/page.ts', kind: 'setTimeout', n: 1, start: '규격 부품 CAD 쪽 내려받기 임시 주소 거두기', stop: '한 번(4초 뒤 거둠)', idle: '한 번', proof: [/setTimeout\(\(\) => URL\.revokeObjectURL\(a\.href\), 4000\);/] },
@@ -127,7 +129,7 @@ describe('311차 감사 표(소스 글): 고리·시계 자리마다 멈춤 길'
     }
     for (const s of SITES) for (const re of s.proof) if (!re.test(codeAt(s.file))) off.push(`${s.id} ${s.file}: 멈춤 길 근거 없음 ${re}`);
     const again = SITES.filter((s) => s.idle === '일 중 되풀이').map((s) => s.id);
-    if (again.join() !== 'R1,T1,T10,T11,T15') off.push(`일 중 되풀이 자리: ${again.join()} — R1·T1(같은 줄)·T10·T11·T15여야`);
+    if (again.join() !== 'R1,T1,T10,T11,T15,T25') off.push(`일 중 되풀이 자리: ${again.join()} — R1·T1(같은 줄)·T10·T11·T15·T25여야`);
     // 374차: 하루 한 번 다시 거는 자리는 최근 문서 때 글 0시 시계 하나 — 문서를 연 뒤(시작 화면 숨김)에는 다시 걸지 않아 모델을 연 채 가만히 있을 때는 0(아래 2부)
     const daily = SITES.filter((s) => s.idle === '하루 한 번').map((s) => s.id);
     if (daily.join() !== 'T16') off.push(`하루 한 번 자리: ${daily.join()} — T16(최근 문서 0시)이어야`);

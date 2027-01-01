@@ -95,6 +95,9 @@ export class MoveView implements Poser {
   private player: HTMLElement | null = null;
   private readonly track = h('div', { class: 'move-track', 'aria-hidden': 'true', hidden: true });
   private readonly past = h('p', { class: 'move-past', role: 'status', hidden: true }, h('b', {}, '부품이 걸리는 자세를 지났습니다'));
+  /** 넣은 틈보다 좁은 데(622차): 막대 밑의 빗금과, 지금 자세가 거기인지 */
+  private readonly tights = h('div', { class: 'move-tights', 'aria-hidden': 'true', hidden: true });
+  private readonly tight = h('p', { class: 'move-past', role: 'status', hidden: true }, h('b', {}, '넣은 틈보다 좁은 자세입니다'));
   private readonly form = h('div', {});
   private readonly bar = h('div', { class: 'move-bar', role: 'group', 'aria-label': '움직임 조절' });
   private readonly out = h('div', {});
@@ -530,6 +533,17 @@ export class MoveView implements Poser {
     this.track.style.setProperty('--from', at(a, 0));
     this.track.style.setProperty('--to', at(b, 100));
     this.track.hidden = typeof a !== 'number' && typeof b !== 'number';
+    const narrow = (this.links?.tights ?? []).map(([p, q]): [number, number] => [p / k, q / k]);
+    this.tights.hidden = !narrow.length;
+    // 빗금은 통째로 그리고, 좁은 범위의 네모들만 남기고 오려 낸다. 아주 짧은 범위도 막대의 1/150은 되게
+    const edge = (s: number): number => (hi > lo ? Math.min(100, Math.max(0, ((s - lo) / (hi - lo)) * 100)) : 0);
+    const holes = narrow.flatMap(([p, q]) => {
+      const l = Math.min(edge(p), 99.3);
+      const r = Math.max(edge(q), l + 0.7);
+      return [`${l}% 0`, `${l}% 100%`, `${r}% 100%`, `${r}% 0`];
+    });
+    this.tights.style.setProperty('clip-path', `polygon(${['0 0', ...holes].join(', ')})`);
+    this.tight.hidden = !narrow.some(([p, q]) => this.now >= p - 1e-9 * Math.abs(p) && this.now <= q + 1e-9 * Math.abs(q));
     this.past.hidden = !((typeof a === 'number' && this.now < a - 1e-9 * Math.abs(a)) || (typeof b === 'number' && this.now > b + 1e-9 * Math.abs(b)));
   }
   private halt(): void {
@@ -710,7 +724,7 @@ export class MoveView implements Poser {
     });
     [this.slider, this.field] = [range, num];
     const label = `${turn ? '돌린 각 (°)' : `민 길이${f.unit ? ` (${f.unit})` : ''}`}`;
-    this.bar.replaceChildren(h('label', { class: 'move-num' }, h('span', {}, label), num), range, this.track, this.past, this.player, home);
+    this.bar.replaceChildren(h('label', { class: 'move-num' }, h('span', {}, label), num), range, this.track, this.tights, this.past, this.tight, this.player, home);
     this.show();
   }
 
@@ -837,6 +851,7 @@ export class MoveView implements Poser {
           },
           faceName: (id, f) => this.faceOf(id, f),
           spotlight: (at, faces) => this.spotlight(at, faces),
+          measure: (p, q, faces) => this.measure(p, q, faces),
           leave: () => {
             this.go(0);
             this.unlink();
@@ -950,18 +965,25 @@ export class MoveView implements Poser {
   }
   /** 닿은 두 면을 강조하고 그 자리로 간다 */
   private spotlight(at: V3, faces: readonly (readonly [string, number])[]): void {
+    this.host.paint?.({ ranges: this.rangesOf(faces) });
+    this.fly(at, 0.25 * this.size());
+  }
+  private rangesOf(faces: readonly (readonly [string, number])[]): Map<string, { start: number; count: number }[]> {
     const of = ([id, f]: readonly [string, number]): [string, { start: number; count: number }[]] => {
       const t = this.d.faces!.tables[this.d.faces!.tableOf.get(id)!]!;
       return [id, [{ start: t.triStart[f]!, count: t.triStart[f + 1]! - t.triStart[f]! }]];
     };
-    this.host.paint?.({ ranges: new Map(faces.map(of)) });
-    this.fly(at, 0.25 * this.size());
+    return new Map(faces.map(of));
   }
   private goGap(g: NonNullable<NonNullable<MotionAnswer['up']>['near']>): void {
     this.go(g.s);
-    const segs = Float32Array.from([0, 0, 0, ...g.p.map((c, k) => c - g.q[k]!)]);
-    this.host.paint?.({ old: { segs, origin: g.q, color: [0, 0.54, 0.66, 1], width: 4, hidden: 0.6 } });
-    this.fly(g.q, Math.max(2 * g.d, 0.2 * this.size()));
+    this.measure(g.p, g.q);
+  }
+  /** 두 자리를 잇는 선을 긋고(면이 있으면 강조하고) 그리로 간다 */
+  private measure(p: V3, q: V3, faces: readonly (readonly [string, number])[] = []): void {
+    const segs = Float32Array.from([0, 0, 0, ...p.map((c, k) => c - q[k]!)]);
+    this.host.paint?.({ ...(faces.length ? { ranges: this.rangesOf(faces) } : {}), old: { segs, origin: q, color: [0, 0.54, 0.66, 1], width: 4, hidden: 0.6 } });
+    this.fly(q, Math.max(2 * Math.hypot(...p.map((c, k) => c - q[k]!)), 0.2 * this.size()));
   }
 }
 

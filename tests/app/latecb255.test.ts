@@ -138,6 +138,8 @@ const CLOCKS: Record<string, number[]> = {
   'src/app/moveview.ts': [0, 0, 0, 0, 2, 8],
   // 621차: 이어 움직이는 동안 걸리는 데의 워커 — 이음을 바꾸거나, 멈추거나, 닫거나, 다른 문서를 열면 한곳에서 끝낸다(다 본 뒤에는 자세마다 겹친 것을 물으려고 둔다)
   'src/app/linkview.ts': [0, 0, 0, 0, 1, 1],
+  // 622차: 틈을 찾는 사이의 쉼 — 틈이나 기구가 바뀌었으면 깨어나 바로 그만둔다(turn). 화면이 워커를 끝내면 함께 사라진다
+  'src/worker/move.worker.ts': [1, 0, 0, 0, 0, 0],
   // 598차: 검사표의 투영도 워커(끝냄은 setjob.ts Desk가)
   'src/app/inspectview.ts': [0, 0, 0, 0, 1, 0],
   // 592차: 가공 견적의 검사 워커(대화 상자를 닫거나, 답을 받거나, 받지 못하면 한곳에서 끝낸다)
@@ -195,6 +197,7 @@ const SITES: Site[] = [
   { id: 'T13', file: PANEL, kind: 'setTimeout', n: 1, what: '거르기 칸 늦춤', guard: ['거둠', '해 없음'], proof: [[null, /clearTimeout\(this\.filterTimer\);\s*this\.filterTimer = window\.setTimeout\(\(\) => \{/], [null, /this\.doc === d && d\.panelTab === 'tree' && this\.filterNote/]] },
   { id: 'T14', file: RESIZE, kind: 'setTimeout', n: 1, what: '손잡이 한 번·두 번 누르기 가르기', guard: ['거둠', '해 없음'], proof: [[null, /if \(t !== null\) clearTimeout\(t\);/], [null, /this\.tap = setTimeout\(\(\) => \{/]] },
   { id: 'T15', file: TREE, kind: 'setTimeout', n: 1, what: '나무 줄 길게 누름', guard: ['거둠', '살아 있음', '고침'], proof: [[null, /p\.timer = setTimeout\(\(\) => \{/], [null, /clearTimeout\(hold\.timer\);/], [null, /const row = ev\.currentTarget as Element \| null;/], [null, /if \(hold !== p \|\| !f \|\| !row\?\.isConnected\) return;/]] },
+  { id: 'T27', file: 'src/worker/move.worker.ts', kind: 'setTimeout', n: 1, what: '워커 안 틈을 찾는 사이 쉼(622차) — 깨어나면 차례가 바뀌었는지 본다', guard: ['셈 밖'], proof: [[null, /await new Promise\(\(ok\) => setTimeout\(ok, 0\)\);\s*if \(mine !== turn\) return;/]] },
   { id: 'T16', file: WORKER, kind: 'setTimeout', n: 1, what: '워커 안 해석 쉼', guard: ['셈 밖'], proof: [[null, /const pause = \(\) => new Promise<void>\(\(r\) => setTimeout\(r, 0\)\);/]] },
   // 491차: 문맥을 잃을 때마다 10초 시계 — 되찾음·다음 잃음·듣기 풂이 지우고(거둠), 울릴 때 아직 잃은 채인지 본다(살아 있음)
   { id: 'T21', file: 'src/app/gpucontext.ts', kind: 'setTimeout', n: 1, what: '문맥 잃은 뒤 10초 할 일 안내', guard: ['거둠', '살아 있음'], proof: [[null, /const dropHint = \(\): void => \{\s*clearTimeout\(hintTimer\);/], [null, /hintTimer = undefined;\s*if \(lost\) closeHint = toast\(/]] },
@@ -320,7 +323,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 612차: 고이는 데의 워커(끝냄은 askwork.ts) — 31·43 → 32·43
     // 614차: 상자에 담기의 워커(끝냄은 askwork.ts) — 32·43 → 33·43. 615차: 칠할 넓이의 워커 — 34·43. 616차: 빼는 차례의 워커 — 35·44. 617차: 전에 만든 부품 찾기의 워커 — 36·45. 618차: 볼트의 앞뒤를 재는 워커 — 37·45. 619차: 손이 끼일 데의 워커(끝냄은 askwork.ts) — 38·45. 620차: 이어 움직이기를 열 때 걸리는 데를 찾던 워커를 끝냄 — 38·46
     // 621차: 이어 움직이는 동안 걸리는 데의 워커와 그 끝냄 — 38·46 → 39·47
-    expect(total).toEqual([23, 14, 12, 2, 39, 47]);
+    // 622차: 틈을 찾는 사이의 쉼(워커) — setTimeout 23 → 24
+    expect(total).toEqual([24, 14, 12, 2, 39, 47]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

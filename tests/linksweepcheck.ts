@@ -18,8 +18,8 @@ import { extrude, pts, rev, revolve, type Seg, turned } from './solids';
 import { readText } from './wallcheck';
 
 export type At = readonly [number, number];
-/** 기둥 하나: 네모난 것(구멍이 있을 수 있음)이나 둥근 것(r1이면 위의 반지름이 다른 원뿔, ball이면 공), 누운 둥근 봉(lie의 두 끝 사이) */
-export type Prism = { z: readonly [number, number] } & ({ poly: readonly At[]; holes?: readonly { at: At; r: number }[] } | { at: At; r: number; r1?: number; ball?: true } | { lie: readonly [At, At]; r: number });
+/** 기둥 하나: 네모난 것(구멍이 있을 수 있음)이나 둥근 것(r1이면 위의 반지름이 다른 원뿔, ball이면 공), 누운 둥근 봉(lie의 두 끝 사이), 원호가 섞인 둘레(path) */
+export type Prism = { z: readonly [number, number] } & ({ poly: readonly At[]; holes?: readonly { at: At; r: number }[] } | { at: At; r: number; r1?: number; ball?: true } | { lie: readonly [At, At]; r: number } | { path: Seg[] });
 export interface Member {
   name: string;
   body: Prism[];
@@ -27,6 +27,7 @@ export interface Member {
 const circle = (r: number, [x, y]: At): Seg[] => [{ p: [x + r, y], arc: [x, y, true] }, { p: [x - r, y], arc: [x, y, true] }];
 const solid = (p: Prism): NonNullable<Node['solid']> => (w) => {
   if ('poly' in p) return extrude(w, [pts(...p.poly.map(([x, y]): [number, number] => [x, y])), ...(p.holes ?? []).map((h) => rev(circle(h.r, h.at)))], p.z[0], p.z[1]);
+  if ('path' in p) return extrude(w, [p.path], p.z[0], p.z[1]);
   const mid = (p.z[0] + p.z[1]) / 2;
   const baked = (m: M, make: () => number): number => {
     w.bake = m;
@@ -57,6 +58,8 @@ export interface Joint {
   dir?: At;
   parts: string[];
   gap?: number;
+  /** 맞물림의 잇수 */
+  teeth?: [number, number];
 }
 export interface Rig {
   members: Member[];
@@ -101,7 +104,7 @@ export function rigAsk(rig: Rig, { form = {}, at = NONE, hide = [] }: { form?: F
   }
   const id = (n: string): string => firsts.get(n)!;
   const n = lean([0, 0], 1);
-  const ties = rig.ties.map((t): Tie => ({ kind: t.kind, o: put(t.at ?? [0, 0]), a: t.kind === 'slide' ? lean(t.dir!) : n, parts: t.parts.map(id), gap: (t.gap ?? 0) * k }));
+  const ties = rig.ties.map((t): Tie => ({ kind: t.kind, o: put(t.at ?? [0, 0]), a: t.kind === 'slide' ? lean(t.dir!) : n, parts: t.parts.map(id), gap: (t.gap ?? 0) * k, ...(t.teeth ? { teeth: t.teeth } : {}) }));
   const got = build({ ties, still: new Set(rig.still.map(id)), driver: new Set(rig.driver.map(id)), motion: rig.turn ? { kind: 'turn', o: put(rig.turn), a: n } : { kind: 'slide', o: put([0, 0]), a: lean(rig.slide!) }, round: () => false });
   if ('why' in got) throw new Error(got.why.text);
   const unit = rig.turn ? RAD : k;

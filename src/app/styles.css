@@ -2056,6 +2056,13 @@ table.bend-table td:first-child {
   border-radius: 2px;
   background: linear-gradient(to right, var(--danger) var(--from, 0%), var(--border) var(--from, 0%) var(--to, 100%), var(--danger) var(--to, 100%));
 }
+/* 622차: 넣은 틈보다 좁은 데. 붉게 채운 걸리는 데와 색이 아니라 꼴(빗금 · 높이)로 갈린다 */
+.move-tights {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  padding: 4px 0;
+  background: repeating-linear-gradient(115deg, var(--text) 0 1.5px, transparent 1.5px 5px);
+}
 .move-past {
   flex: 1 1 100%;
   margin: 0;
@@ -2154,6 +2161,10 @@ table.bend-table td:first-child {
 }
 .link-more {
   margin: 8px 0;
+}
+.link-more .fit-field,
+.link-tie .fit-field {
+  margin-top: 6px;
 }
 .link-care b {
   color: var(--danger);

@@ -45,11 +45,14 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
   const saved: File[] = [];
   const hidden = new Set<string>();
   const painted: Map<string, unknown>[] = [];
+  /** 두 자리를 이은 선 */
+  const drawn: { segs: Float32Array }[] = [];
   const button = (label: string): HTMLButtonElement => [...panel.querySelectorAll('button')].find((x) => text(x) === label)!;
   const pane = (): HTMLElement => panel.querySelector('.links')!;
   const bumps = (): HTMLElement => panel.querySelector('.link-bumps')!;
-  const says = (): string[] => [...bumps().querySelectorAll('.move-say')].map(text);
-  const rows = (): string[] => [...bumps().querySelectorAll('[role=listitem]')].map((x) => text(x.querySelector('.link-btn')));
+  /** 걸리는 데의 말과 줄. 가까워지는 틈(622차)의 것은 near가 */
+  const says = (near = false): string[] => [...bumps().querySelectorAll('.move-say')].map(text).filter((x) => /가까워/.test(x) === near);
+  const rows = (near = false): string[] => [...bumps().querySelectorAll<HTMLElement>('.link-btn')].filter((x) => /near|past/.test(x.dataset.pair!) === near).map(text);
   const done = (): Promise<void> => vi.waitFor(() => expect(text(bumps())).toContain('걸리는 데 다시 찾기'), { timeout: 10_000 });
   const tick = (pick: RegExp): void => [...pane().querySelectorAll<HTMLInputElement>('.link-tie input')].find((x) => pick.test(text(x.closest('label'))))!.click();
   const go = (v: string): void => {
@@ -63,6 +66,13 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
     x.dispatchEvent(new Event('change'));
   };
   const tinted = (): string[] => [...((d.move as unknown as { looks(x: object): { tint?: Map<string, unknown> } }).looks({}).tint ?? new Map()).keys()].map((id) => plain(d.scene.meshes.find((m) => m.id === id)!.name!)).sort();
+  // 크랭크에 붙인 볼트에서 링크(반폭 6)의 가운데 선까지의 거리에서 6과 볼트의 반지름 2를 뺀 것. 볼트는 링크 바로 밑의 층이다
+  const gap = (deg: number): number => {
+    const [b, bolt] = [spun(B, deg * RAD), spun([8, 15], deg * RAD)];
+    const c = meetOf(b, Math.hypot(90, 30), D, Math.hypot(10, 60), 1)!;
+    return Math.abs((bolt[0] - b[0]) * (c[1] - b[1]) - (bolt[1] - b[1]) * (c[0] - b[0])) / Math.hypot(c[0] - b[0], c[1] - b[1]) - 8;
+  };
+  const floor3 = (v: number): number => Math.floor(v * 1000) / 1000;
   /** 기둥에 닿는 각: 가운데 선까지의 거리가 반폭 6 + 반지름 3 */
   let want = 0;
 
@@ -102,7 +112,7 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
       project: () => ({ onScreen: true }), setMesh: () => {}, removeMesh: () => {}, setItemLooks: () => {},
     };
     host = {
-      fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), viewer, paint: (x: { ranges?: Map<string, unknown> }) => void (x.ranges && painted.push(x.ranges)), say: () => {}, saveDxf: (x: File) => Promise.resolve(void saved.push(x)), fail: () => () => undefined,
+      fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), viewer, paint: (x: { ranges?: Map<string, unknown>; old?: { segs: Float32Array } }) => void (x.ranges && painted.push(x.ranges), x.old && drawn.push(x.old)), say: () => {}, saveDxf: (x: File) => Promise.resolve(void saved.push(x)), fail: () => () => undefined,
     } as unknown as MoveHost;
     panel = document.body.appendChild(document.createElement('div'));
     const [tools, tree] = [document.createElement('div'), document.createElement('section')];
@@ -178,7 +188,29 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
     const row = csv.find((l) => l.includes('Link') && l.includes('Stop') && /^-/.test(l))!.split(',');
     const book = await readXlsx(await bytes(by('-linkage.xlsx').text as Blob));
     const pdf = readPdf(by('-linkage.pdf').text as never).pages.flatMap((p) => p.marks.filter(isText).map((q) => q.text)).join(' ');
-    expect([Math.abs(Number(row[0]) - want) < 1e-3, csv.some((l) => l.includes(`${at}에서 걸립니다`)), book.length, book[2]!.rows[1]!.slice(1, 3).map((v) => plain(String(v))), /Backward: collides at/.test(pdf), pdf.includes('were not checked')]).toEqual([true, true, 4, ['Link', 'Stop'], true, false]);
+    expect([Math.abs(Number(row[0]) - want) < 1e-3, csv.some((l) => l.includes(`${at}에서 걸립니다`)), book.length, book[2]!.rows[1]!.slice(1, 3).map((v) => plain(String(v))), /Backward: collides at/.test(pdf), pdf.includes('Collisions between parts were not checked')]).toEqual([true, true, 5, ['Link', 'Stop'], true, false]);
+    // 622차: 가까워지는 부품의 표와, 손이 끼일 데는 보지 않았다는 말
+    const at2 = csv.findIndex((l) => l.startsWith('가장 가까워지는 틈'));
+    expect([csv.slice(at2).some((l) => l.startsWith(`${floor3(gap(40))},40,`)), book[3]!.name, /Parts that come close/.test(pdf), /pinched were not checked/.test(pdf), csv.some((l) => l.includes('손이나 손가락이 끼일 데는 보지 않았습니다'))]).toEqual([true, '가까워지는 부품', true, true, true]);
+  });
+
+  it('622차: 걸리지 않는 부품이 얼마까지 가까워지는지를 이어서 찾고, 넣은 틈보다 좁은 범위를 막대 밑에 빗금으로 긋고, 줄을 누르면 그 자세로 가서 두 자리를 잇는다', async () => {
+    const near = rows(true).find((x) => /Link.*Bolt/.test(x))!;
+    const first = says(true);
+    const field = pane().querySelector<HTMLInputElement>('[data-link=gap]')!;
+    field.value = '5';
+    field.dispatchEvent(new Event('change'));
+    await done();
+    let [lo, hi] = [0, 40];
+    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (gap(m) > 5) lo = m; else hi = m; }
+    const row = [...bumps().querySelectorAll<HTMLButtonElement>('.link-btn')].find((x) => /^upnear/.test(x.dataset.pair!) && /Bolt/.test(text(x)))!;
+    const said = text(row.closest('[role=listitem]'));
+    row.click();
+    const line = drawn.at(-1)!.segs;
+    const strip = panel.querySelector<HTMLElement>('.move-tights')!;
+    expect([near.startsWith(`${floor3(gap(40))} mm`), first.length, Math.abs(Math.hypot(...[3, 4, 5].map((k) => line[k]!)) - gap(40)) < 1e-3, panel.querySelector<HTMLInputElement>('.move-num input')!.value, strip.hidden, /^polygon\(0 0, [\d.]+% 0/.test(strip.style.getPropertyValue('clip-path')), panel.querySelectorAll('.move-past')[1]!.hasAttribute('hidden')]).toEqual([true, 2, true, '40', false, true, false]);
+    expect(said).toContain(`넣은 틈보다 좁은 데: ${Number(lo.toFixed(2))}° ~ 40°`);
+    expect(text(bumps())).toMatch(/넣은 틈 5 mm보다 가까워지는 부품 \d쌍/);
   });
 
   it('다 보기 전에 멈추면 몇 쌍까지 보았는지 말하고, 숨긴 것은 보지 않았다고 한다. 네 언어에 한국어가 남지 않는다', async () => {
