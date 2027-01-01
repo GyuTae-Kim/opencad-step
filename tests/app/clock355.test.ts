@@ -100,6 +100,11 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C24', 'src/worker/compare.worker.ts', 'const t = performance.now();', 'mono', '견주기 진행 100 ms 거르기(워커 — 566차)'],
   ['C28', 'src/worker/mold.worker.ts', 'let last = performance.now();', 'mono', '두께와 구배 진행 100 ms 거르기의 처음(워커 — 596차)'],
   ['C28', 'src/worker/mold.worker.ts', 'const now = performance.now();', 'mono', '두께와 구배 진행 100 ms 거르기(워커 — 596차)'],
+  ['C56', 'src/worker/move.worker.ts', 'let told = performance.now();', 'mono', '이어 움직이는 동안 걸리는 데의 진행 100 ms 거르기의 처음(워커 — 621차)'],
+  ['C56', 'src/worker/move.worker.ts', 'if (performance.now() - told < 100) return;', 'mono', '이어 움직이는 동안 걸리는 데의 진행 100 ms 거르기(워커 — 621차)'],
+  ['C56', 'src/worker/move.worker.ts', 'told = performance.now();', 'mono', '그 진행을 마지막으로 보낸 때(워커 — 621차)'],
+  ['C57', 'src/app/linkview.ts', 'this.began = performance.now();', 'mono', '이어 움직이는 동안 걸리는 데를 찾기 시작한 때(621차 — 남은 시간의 어림)'],
+  ['C57', 'src/app/linkview.ts', 'const spent = performance.now() - this.began;', 'mono', '그때부터 지난 시간(621차)'],
   ['C29', 'src/worker/move.worker.ts', 'let last = performance.now();', 'mono', '움직여 보기 진행 100 ms 거르기의 처음(워커 — 597차)'],
   ['C29', 'src/worker/move.worker.ts', 'const now = performance.now();', 'mono', '움직여 보기 진행 100 ms 거르기(워커 — 597차)'],
   ['C30', 'src/app/inspectstore.ts', 'const at = Date.now();', 'wall', '검사표를 남긴 때(같은 부품의 표가 여럿이면 나중 것을 — 598차). 새 열쇠의 이름도 이 수'],
@@ -179,7 +184,8 @@ describe('355차 (A) 시계 표(소스 글)', () => {
     const kinds = (k: Kind): number => SITES.filter((s) => s[3] === k).length;
     // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12, 566차: 견주기 워커의 진행 거르기(C24) 12 → 13. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9. 570차: 차이 보고서의 견준 때(C25) 9 → 10. 590차: 부품 도면의 남은 시간(C27) 단조 13 → 15
     // 619차: 손이 끼일 데 워커의 진행 거르기(C45) 단조 32 → 33
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 33, 7, 14, 6]);
+    // 621차: 이어 움직이는 동안 걸리는 데의 진행 거르기(C56) 셋과 남은 시간(C57) 둘 — 단조 33 → 38
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 38, 7, 14, 6]);
     // 벽시계 자리는 모두 남기는 시각(최근 문서 남긴 때·시각 글·시각 글이 바뀌는 0시, ZIP 항목 만든 때, PDF 표제란의 날짜, 견준 때, 저장한 STEP의 머리) — 걸린 시간·한도·간격 자리에 벽시계 0
     expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C30', 'C31', 'C33', 'C23', 'C26', 'C25', 'C21']);
   });

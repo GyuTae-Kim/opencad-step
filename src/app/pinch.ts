@@ -47,12 +47,14 @@ export interface Pinch {
   last: number;
   /** 넣은 틈보다 처음부터 끝까지 좁다(그 안에서 더 좁아지기만 한다) */
   always?: true;
-  /** 가장 좁아지는 틈 · 그 자세 · 두 점(가만히 있는 쪽, 움직이는 쪽). wide는 이 데의 어느 자리든 가장 벌어질 때 움직이는 쪽까지의 거리 */
+  /** 두 부품 a와 b의 가장 좁아지는 틈 · 그 자세 · 두 점(가만히 있는 쪽, 움직이는 쪽). wide는 이 데의 어느 자리든 가장 벌어질 때 a까지의 거리 */
   gap: number;
   at: number;
   q: V3;
   p: V3;
   wide: number;
+  /** 곁에서 더 좁아지는 다른 움직이는 부품과 그 틈 · 자세 */
+  beside?: { a: number; gap: number; at: number };
   /** 공이 물리는 첫 자리의 가운데 */
   ball: V3;
   /** 공이 닿는 넓이(칸으로 어림) */
@@ -220,10 +222,10 @@ class Search {
     this.rOut = Math.max(this.rIn, (g.open ?? g.d) / 2);
     this.cell = Math.max(this.rIn / 4, Math.min(this.rIn / 2, most));
   }
-  /** s만큼 움직인 부품까지의 거리(식이 없는 면이면 벌어졌을 수 있는 만큼 N.vague) */
-  moved(p: V3, s: number, most = Infinity): Near {
+  /** s만큼 움직인 부품까지의 거리(식이 없는 면이면 벌어졌을 수 있는 만큼 N.vague). who는 볼 바디(pinchskin.ts near) */
+  moved(p: V3, s: number, most = Infinity, who = 0): Near {
     const w = this.path.back(p, s);
-    return this.M.near(w[0], w[1], w[2], this.N, most);
+    return this.M.near(w[0], w[1], w[2], this.N, most, who);
   }
   fixed(p: V3, most = Infinity): Near {
     return this.F.near(p[0], p[1], p[2], this.K, most);
@@ -560,18 +562,18 @@ class Search {
     }
     return out;
   }
-  /** 물린 뒤 그쪽으로 끝까지 가는 동안(들어 있는 동안부터) 그 자리의 가장 좁은 틈 */
-  narrow(x: Spot, best: number, eps: number): { cost: number; d: number; s: number } | null {
+  /** 물린 뒤 그쪽으로 끝까지 가는 동안(들어 있는 동안부터) 그 자리의 가장 좁은 틈. who는 어느 움직이는 바디까지인지 */
+  narrow(x: Spot, best: number, eps: number, who: number): { cost: number; d: number; s: number } | null {
     const { way, from, to } = x.e;
-    const got = this.least(x.q, way > 0 ? from : this.lo, way > 0 ? this.hi : to, best, eps);
+    const got = this.least(x.q, way > 0 ? from : this.lo, way > 0 ? this.hi : to, best, eps, who);
     return got && { ...got, cost: got.d };
   }
   /** 그 둘레에서 더 좁아지는 자리 */
-  tighten(x: Spot): { x: Spot; d: number; s: number } {
+  tighten(x: Spot, who: number): { x: Spot; d: number; s: number } {
     const fine = this.cell / 50;
-    const { y, got } = this.around(x, (z, best) => this.narrow(z, best - fine, fine))!;
+    const { y, got } = this.around(x, (z, best) => this.narrow(z, best - fine, fine, who))!;
     const by = (2 * fine) / Math.max(1e-9, this.path.speed(y.q));
-    const last = this.least(y.q, Math.max(this.lo, got.s - by), Math.min(this.hi, got.s + by), got.d, 1e-3) ?? got;
+    const last = this.least(y.q, Math.max(this.lo, got.s - by), Math.min(this.hi, got.s + by), got.d, 1e-3, who) ?? got;
     return { x: y, d: last.d, s: last.s };
   }
   /** 겉을 따라 step만큼 옮긴 자리들. 물리는 데의 끝은 두 금이 만나는 좁은 귀일 때가 많아 방향을 열여섯으로 본다 */
@@ -754,11 +756,11 @@ class Search {
   }
 
   /** 겉의 점 q에서 움직이는 부품까지의 가장 짧은 거리를 [a, b]에서 찾는다. best보다 eps 넘게 짧을 수 없는 데는 보지 않는다. 더 짧은 것이 없으면 null */
-  least(q: V3, a: number, b: number, best: number, eps: number): { d: number; s: number } | null {
+  least(q: V3, a: number, b: number, best: number, eps: number, who = 0): { d: number; s: number } | null {
     const v = this.path.speed(q);
     let got: { d: number; s: number } | null = null;
     const look = (s: number): number => {
-      const { d, vague } = this.moved(q, s);
+      const { d, vague } = this.moved(q, s, Infinity, who);
       if (d - vague < best - 1e-9) {
         best = Math.max(0, d - vague);
         got = { d: best, s };
@@ -891,28 +893,37 @@ function placeOf(S: Search, doors: Doors, found: readonly Spot[], girth: number,
   // 가장 좁은 틈: 몇 자리를 먼저 보고 나머지는 더 좁을 수 있는 것만. 그 둘레는 칸보다 잘게
   const step = Math.max(1, Math.floor(l.length / 7));
   const order = [start, stop, ...l.filter((_, i) => i % step === 0), ...l.filter((_, i) => i % step !== 0)];
-  const some: { x: Spot; d: number }[] = [];
-  let top = Infinity;
-  for (const x of order) {
-    // 칸 하나 안에서 더 좁아질 수 있는 것까지는 남겨 둔다
-    const got = S.narrow(x, top + S.cell, S.cell / 10);
-    if (!got) continue;
-    some.push({ x, d: got.d });
-    top = Math.min(top, got.d);
-  }
-  const { x: spot, d: gap, s: when } = starts(some.filter((x) => x.d <= top + S.cell).map((x) => ({ ...x.x, gap: x.d })), (x) => x.gap, S.cell, 6).map((x) => S.tighten(x)).reduce((p, x) => (x.d < p.d ? x : p));
+  /** who까지의 가장 좁은 틈과 그 자리. most보다 좁은 것이 없으면 null */
+  const tight = (who: number, most = Infinity): { x: Spot; d: number; s: number } | null => {
+    const some: { x: Spot; d: number }[] = [];
+    let top = most;
+    for (const x of order) {
+      // 칸 하나 안에서 더 좁아질 수 있는 것까지는 남겨 둔다
+      const got = S.narrow(x, top + S.cell, S.cell / 10, who);
+      if (!got) continue;
+      some.push({ x, d: got.d });
+      top = Math.min(top, got.d);
+    }
+    const best = starts(some.filter((x) => x.d <= top + S.cell).map((x) => ({ ...x.x, gap: x.d })), (x) => x.gap, S.cell, 6).map((x) => S.tighten(x, who)).reduce<{ x: Spot; d: number; s: number } | null>((p, x) => (p && p.d <= x.d ? p : x), null);
+    return best && best.d < most ? best : null;
+  };
+  // 이 줄의 두 부품 사이의 틈이다. 곁의 다른 움직이는 부품이 더 좁아지면 따로 말한다(621차 — 레버와 판의 10 mm를 곁의 부품까지의 6 mm로 적었다)
+  const mine = l[0]!.a + 1;
+  const { x: spot, d: gap, s: when } = tight(mine)!;
   const w = S.path.back(spot.q, when);
-  const m = S.M.near(w[0], w[1], w[2], fresh());
+  const m = S.M.near(w[0], w[1], w[2], fresh(), Infinity, mine);
+  const other = S.M.many > 1 && gap > SKIM ? tight(-mine, gap - SKIM) : null;
+  const by = other && ((c): number => S.M.body[S.M.near(c[0], c[1], c[2], fresh(), Infinity, -mine).t]!)(S.path.back(other.x.q, other.s));
   // 이 데의 어디든 가장 벌어질 때: 늘 막으려면 그때도 막혀 있어야 한다. 가장자리의 비스듬한 거리는 틈이 아니라, 가장 좁을 때 바로 마주 보던 자리들만(없으면 모두)
   const few = Math.max(1, Math.floor(l.length / 150));
   const all = [spot, start, stop, ...l.filter((_, i) => i % few === 0)];
   const core = all.filter((x) => {
     const c = S.path.back(x.q, when);
-    const k = S.M.near(c[0], c[1], c[2], fresh());
+    const k = S.M.near(c[0], c[1], c[2], fresh(), Infinity, mine);
     return k.d < 1e-6 || Math.abs(dot(S.path.lean([k.x - c[0], k.y - c[1], k.z - c[2]], when), x.n)) > 0.995 * k.d;
   });
   let wide = 0;
-  for (const x of core.length ? core : all) for (let i = 0; i <= 12; i++) wide = Math.max(wide, S.moved(x.q, S.lo + ((S.hi - S.lo) * i) / 12).d);
+  for (const x of core.length ? core : all) for (let i = 0; i <= 12; i++) wide = Math.max(wide, S.moved(x.q, S.lo + ((S.hi - S.lo) * i) / 12, Infinity, mine).d);
   const spots = new Float32Array(l.length * 7);
   l.forEach((x, i) => {
     spots.set(world(x.q), i * 7);
@@ -921,7 +932,7 @@ function placeOf(S: Search, doors: Doors, found: readonly Spot[], girth: number,
   });
   const { entry, deep, seen } = doors.of(l, spot);
   return {
-    girth, a: l[0]!.a, b: l[0]!.b, way, first: first / unit, last: last / unit, ...(always ? { always: true as const } : {}), gap: gap / mm, at: when / unit, q: world(spot.q), p: world(S.path.go([m.x, m.y, m.z], when)), wide: wide / mm,
+    girth, a: l[0]!.a, b: l[0]!.b, way, first: first / unit, last: last / unit, ...(always ? { always: true as const } : {}), gap: gap / mm, at: when / unit, q: world(spot.q), p: world(S.path.go([m.x, m.y, m.z], when)), wide: wide / mm, ...(other ? { beside: { a: by!, gap: other.d / mm, at: other.s / unit } } : {}),
     ball: world(start.c), area: l.reduce((n, x) => n + x.area, 0) / mm ** 2, entry, deep: deep === null ? null : deep / mm, seen: seen === null ? null : seen / unit, ...(l.some((x) => x.loose) ? { approx: true as const } : {}), spots,
   };
 }

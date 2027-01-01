@@ -19,7 +19,7 @@ import type { LookInput } from './looks';
 import type { MoveHost } from './moveview';
 import { growList, placeName } from './panelview';
 import type { Pinch } from './pinch';
-import { areaText, careTexts, COLORS, colorOf, cureText, entryText, gapText, keepUse, keptUse, type Moving, NAMES, type Part, partWrong, PINCH_LIMITS, pinchAsk, type PinchMarks, type PinchRequest, type PinchResponse, type PinchTable, type PinchUse, poseK, ROUGH, seenParts, sizeText, sumText, type Talk, talkOf, WAYS, whenText } from './pinchask';
+import { areaText, besideText, careTexts, COLORS, colorOf, cureText, entryText, gapText, keepUse, keptUse, type Moving, NAMES, type Part, partWrong, PINCH_LIMITS, pinchAsk, type PinchMarks, type PinchRequest, type PinchResponse, type PinchTable, type PinchUse, poseK, ROUGH, seenParts, sizeText, sumText, type Talk, talkOf, WAYS, whenText } from './pinchask';
 import { cameraBack, cameraLooking } from './viewhelp';
 
 type V3 = [number, number, number];
@@ -231,6 +231,7 @@ export class PinchPane implements PinchMarks {
         line(fileSpan(this.name(t, x.a)), ' ↔ ', fileSpan(this.name(t, x.b))),
         line(h('b', { class: 'fit-why' }, whenText(x, p, k))),
         line(span(gapText(x, k)), ' · ', span(areaText(x, k)), ...(x.approx ? [' · ', span(ROUGH)] : [])),
+        ...(x.beside ? [line(span(besideText(x, k)), ' ', fileSpan(this.name(t, x.beside.a)))] : []),
         line(span(entryText(x, k))),
         line(...cureText(x, p, k).flatMap((s, n) => [...(n ? [' · '] : []), span(s)])));
     };

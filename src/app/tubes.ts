@@ -403,6 +403,19 @@ export function readTube(s: SheetShape): TubeResult {
     return got;
   }
 
+  /** 다른 꼴(스플라인 · 회전면)로 적어 식을 맞춰 낸 면인지: 축이 파일의 값이 아니다 */
+  const fitted = (f: number): boolean => !!s.like?.[f];
+  /** 그 자리를 지나는 곧은 둥근 벽의 길이(없으면 0) */
+  const wallAt = ({ c, d }: Spot, r: number): number => {
+    let long = 0;
+    for (const g of rounds) {
+      if (len(cross(g.a, d)) >= SAME || len(cross(sub(c, g.o), g.a)) >= TWO * near) continue;
+      const h = dot(sub(c, g.o), g.a);
+      for (const w of g.walls) if (!w.tube && Math.abs(w.r - r) < near && w.lo < h + near && w.hi > h - near) long = Math.max(long, w.hi - w.lo);
+    }
+    return long;
+  };
+
   type Trace = { legs: Leg[]; end: TubeEnd; face: V3 } | 'ring';
   /** 한 자리에서 진행 방향으로 끝까지 */
   function trace(from: Spot, shape: Shape, r: number | null): Trace {
@@ -436,6 +449,11 @@ export function readTube(s: SheetShape): TubeResult {
       const fine = Math.atan2(dot(cross(now.d, next.d), bend.axis), dot(now.d, next.d));
       const exact = fine + TURN * Math.round((bend.angle - fine) / TURN);
       if (Math.abs(exact - bend.angle) < SAME) bend.angle = exact;
+      // 스플라인으로 적은 작은 굽힘은 활꼴이 얕아 좌표의 반올림이 도는 축을 크게 기울인다(621차 — r 13.79를 4.89° 굽힌 데에서 0.19°). 앞뒤 곧은 벽이 그 활꼴보다 길게 벌어지면 축은 두 벽의 방향에 수직인 쪽이다
+      if (r !== null && next !== bent && rounds[bend.group]!.walls.some((w) => w.tube && fitted(w.f))) {
+        const wide = Math.sin(bend.angle) * Math.min(wallAt(now, r), wallAt(next, r));
+        if (wide > bend.r * (1 - Math.cos(bend.angle))) bend.axis = along(unit(cross(now.d, next.d)), bend.axis);
+      }
       legs.push({ at: now, long: s, bend });
       if (legs.length > 1000) return 'ring';
       // 처음 자리로 돌아왔으면 끝이 없다

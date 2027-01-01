@@ -164,6 +164,8 @@ export function whenText(x: Pinch, p: Part, k: Talk): string {
   return x.way > 0 ? (a === b ? `끝으로 갈 때 ${a}에서 물림` : `끝으로 갈 때 ${a}부터 ${b}까지 물림`) : a === b ? `되돌아올 때 ${a}에서 물림` : `되돌아올 때 ${a}부터 ${b}까지 물림`;
 }
 export const gapText = (x: Pinch, k: Talk): string => (x.gap * k.mm < 0.01 ? `${k.pose(x.at)}에서 맞닿음` : `가장 좁은 틈 ${k.len(x.gap)}(${k.pose(x.at)}에서)`);
+/** 이 줄의 부품보다 더 좁아지는 다른 움직이는 부품(뒤에 그 이름을 붙인다) */
+export const besideText = (x: Pinch, k: Talk): string => `이 둘레에서 더 좁아지는 다른 움직이는 부품까지 ${k.len(x.beside!.gap)}(${k.pose(x.beside!.at)}에서):`;
 export const areaText = (x: Pinch, k: Talk): string => (x.area > 0 ? `닿는 넓이 약 ${k.area(x.area)}` : '모서리에서 물림');
 export function entryText(x: Pinch, k: Talk): string {
   if (x.entry === 'no') return '밖에서 들어올 수 없음';

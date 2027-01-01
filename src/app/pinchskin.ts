@@ -43,6 +43,8 @@ export class Skin {
   /** 둥근 면의 삼각형이 벌어진 가장 먼 거리와 나무의 상자가 무딘 만큼 */
   private readonly slack: number;
   readonly n: number;
+  /** 겉이 있는 바디의 수 */
+  readonly many: number;
   /** 두른 상자 */
   readonly lo: V3 = [Infinity, Infinity, Infinity];
   readonly hi: V3 = [-Infinity, -Infinity, -Infinity];
@@ -55,6 +57,7 @@ export class Skin {
       const b = shapes[i] && bodyOf(shapes[i]!, mm, false);
       return b ? [[i, b]] : [];
     });
+    this.many = bodies.length;
     this.n = bodies.reduce((n, [, b]) => n + b.F.length, 0);
     this.P = new Float64Array(this.n * 9);
     this.body = new Int32Array(this.n);
@@ -93,16 +96,17 @@ export class Skin {
     const c = z < box[k + 2]! ? box[k + 2]! - z : z > box[k + 5]! ? z - box[k + 5]! : 0;
     return a * a + b * b + c * c;
   }
-  /** (x, y, z)에서 가장 가까운 겉을 out에. most보다 멀면 거리만 most로 두고 t는 −1 */
-  near(x: number, y: number, z: number, out: Near, most = Infinity): Near {
+  /** (x, y, z)에서 가장 가까운 겉을 out에. most보다 멀면 거리만 most로 두고 t는 −1. who는 볼 바디: 0 모두, k + 1 바디 k만, −(k + 1) 바디 k 말고 모두 */
+  near(x: number, y: number, z: number, out: Near, most = Infinity, who = 0): Near {
     this.looks++;
     out.d = most;
     out.t = -1;
     out.vague = 0;
     if (!this.n) return out;
-    const { node, order, slack } = this;
+    const { node, order, slack, body } = this;
+    const ok = (t: number): boolean => !who || (who > 0 ? body[t] === who - 1 : body[t] !== -who - 1);
     // 앞에 물은 점의 것부터: 대개 그 둘레다
-    if (this.last >= 0) this.touch(this.last, x, y, z, out);
+    if (this.last >= 0 && ok(this.last)) this.touch(this.last, x, y, z, out);
     let top = 0;
     STACK[0] = 0;
     FAR[0] = 0;
@@ -112,8 +116,9 @@ export class Skin {
       if (far > (out.d + slack) ** 2) continue;
       const a = node[i * 2]!;
       const n = node[i * 2 + 1]!;
-      if (n) for (let j = a; j < a + n; j++) this.touch(order[j]!, x, y, z, out);
-      else if (a !== 0xffffffff) {
+      if (n) {
+        for (let j = a; j < a + n; j++) if (ok(order[j]!)) this.touch(order[j]!, x, y, z, out);
+      } else if (a !== 0xffffffff) {
         const [p, q] = [this.off(a, x, y, z), this.off(a + 1, x, y, z)];
         const first = p <= q ? 0 : 1;
         const lim = (out.d + slack) ** 2;

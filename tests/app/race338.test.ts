@@ -139,7 +139,8 @@ const WAITS: Record<string, number> = {
   // 619차: 손이 끼일 데의 묶음을 받는 사이 닫았거나 이미 열었으면 열지 않음, 그 파일은 그새 닫았으면 저장하지 않음
   // 620차: 이어 움직이기의 묶음을 받는 사이 닫았거나 이미 열었으면 열지 않음, 그 파일은 그새 닫았으면 저장하지 않음
   'src/app/moveview.ts': 12,
-  'src/app/linkview.ts': 1,
+  // 621차: 걸리는 데를 찾는 워커 — 이음이 바뀌었으면(그 표가 아니거나 그 워커가 아니면) 온 답을 버린다
+  'src/app/linkview.ts': 6,
   'src/app/pinchview.ts': 1,
   // 598차: 검사표 — 묶음의 조각을 받은 뒤(C22), 읽고 저장하고 들이는 넷(C23)
   'src/app/inspecttool.ts': 1,
@@ -260,7 +261,7 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['C25', ['살아 있음'], [['src/app/lifttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/liftview.ts', /same && d\.lift === this && this\.weigh\(\)/], ['src/app/liftview.ts', /if \(!m \|\| d\.lift !== this\) return;/]]],
   ['C22', ['살아 있음'], [['src/app/inspecttool.ts', /if \(!m \|\| !tools\.isConnected\) return;/]]],
   ['C23', ['차례', '살아 있음'], [['src/app/inspectview.ts', /if \(mine !== this\.seq\) return;/], ['src/app/inspectview.ts', /if \(!m \|\| d\.inspect !== this\) return;/], ['src/app/inspectview.ts', /if \(d\.inspect === this\) await host\.saveDxf/]]],
-  ['W18', ['차례', '살아 있음'], [['src/app/moveview.ts', /if \(this\.worker !== w\) return;/], ['src/app/moveview.ts', /if \(this\.finder !== w \|\| ev\.data\.type === 'progress'\) return;/]]],
+  ['W18', ['차례', '살아 있음'], [['src/app/linkview.ts', /if \(this\.worker !== w \|\| this\.table !== t\) return;/], ['src/app/moveview.ts', /if \(this\.worker !== w\) return;/], ['src/app/moveview.ts', /if \(this\.finder !== w \|\| ev\.data\.type === 'progress'\) return;/]]],
   ['W15', ['살아 있음'], [['src/app/quoteview.ts', /if \(off \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/quoteview.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   ['W16', ['차례', '살아 있음'], [['src/app/revise.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/revise.ts', /if \(off\) return null;/], ['src/app/revisefield.ts', /if \(cancel !== mine\) return;/]]],
   ['W20', ['차례'], [['src/app/bendwas.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\) \|\| m\.type === 'progress'\) return;/], ['src/app/weldwas.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\) \|\| m\.type === 'progress'\) return;/], ['src/app/millwas.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\) \|\| m\.type === 'progress'\) return;/]]],

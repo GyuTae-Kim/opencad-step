@@ -4,10 +4,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { alike, beyond, cutLength, level, planOf, reversed, seated, shorts, type Tube } from '../src/app/bendtable';
 import { fitAsk } from '../src/app/fittable';
+import { sheetShape } from '../src/app/flatpaper';
 import { bentTube, readTube, type TubeResult } from '../src/app/tubes';
+import { NONE, write } from './comparecheck';
 import { Kit, plate, rod, round } from './fitcheck';
 import type { P3 } from './stepText';
 import { centerline, tube, type TubeSpec } from './tubetext';
+import { readText } from './wallcheck';
 
 const DEG = 180 / Math.PI;
 const b = (angle: number, r: number, roll = 0): TubeSpec['bends'][number] => ({ angle, r, roll });
@@ -88,6 +91,14 @@ describe('602차 굽힌 관', () => {
       got.set(k.names[i]!, readTube({ ...s, mm: 1 }));
       if (bentTube({ ...s, mm: 1 })) bent.push(k.names[i]!);
     });
+  });
+
+  it('인치의 소수 다섯째 자리 B-스플라인으로 적은 4.89° 굽힘도 한 평면이다: 앞뒤 곧은 벽의 방향으로 돌림을 잰다(621차)', () => {
+    // 작은 굽힘은 활꼴이 얕아 그 면만 보면 좌표의 반올림이 도는 축을 0.08° 기울인다
+    const spec: TubeSpec = { d: 6.42, straights: [35.37, 13.06, 18.34, 20], bends: [b(45, 13.79, 304.32), b(4.89, 13.79), b(60, 13.79)], form: 'B-스플라인' };
+    const d = readText(write({ name: '조립', kids: [{ name: '봉', solid: (w) => tube(w, spec), at: NONE }] }, { unit: 'inch', digits: [5, 6] }));
+    const t = readTube(sheetShape(d, d.scene.meshes[0]!)!) as Tube;
+    expect(planOf(t).rows.slice(1).map((r) => Math.abs(r.roll! * DEG) < 2e-3)).toEqual([true, true]);
   });
 
   it('보냄 · 돌림 · 굽힘 · 반지름이 지은 값과 같고, 돌림의 부호로 거울상을 가른다', () => {

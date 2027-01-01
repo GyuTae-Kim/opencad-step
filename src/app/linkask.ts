@@ -12,6 +12,8 @@ import type { Fmt } from './display';
 import type { StepDoc } from './doc';
 import type { Fit } from './fits';
 import { fmtCount } from './format';
+import type { LinkAsk, LinkHit, LinkHits } from './linksweep';
+import { shapeOf } from './moldshape';
 import { countOf, type Drive, type Join, type Mech, type P2, type Path, type Pose, type Side } from './linkage';
 import { poseMatrix, type V3 } from './moveask';
 import { safeLocalStorage } from './theme';
@@ -116,6 +118,8 @@ export interface Built {
   parts: string[][];
   /** 식의 이음 → 고른 이음들(차례) */
   from: number[][];
+  /** 이음의 자리(식의 이음의 site)마다의 지름의 틈(장면 단위) */
+  gaps: number[];
   /** 제 축으로만 돌 수 있어 짝과 함께 움직이는 것으로 본 둥근 부품 */
   idle: { part: string; by: string }[];
   /** 이미 함께 움직이는 것끼리라 쓰지 않은 이음(차례) */
@@ -214,7 +218,37 @@ export function build({ ties, still, driver, motion, round }: Setup): { built: B
   const { free, over, loose } = countOf(mech);
   if (free) return no(over ? `이음이 모자란 데와 넘치는 데가 함께 있습니다: 자유가 ${fmtCount(free)}만큼 남고 이음이 ${fmtCount(over)}만큼 넘칩니다.` : `이음이 모자랍니다: 자유가 ${fmtCount(free)}만큼 남아 이 부품들이 어디로 갈지 정해지지 않습니다.`, { parts: loose.map((i) => parts[i]!.find((p) => !idle.some((x) => x.part === p)) ?? parts[i]![0]!) });
   if (over) return no(`이음이 ${fmtCount(over)}만큼 넘칩니다. 같은 일을 하는 이음이나 부품이 둘 있으면 하나를 끄거나 「붙음」으로 묶으십시오.`);
-  return { built: { mech, plane, linkOf, parts, from, idle, spare } };
+  return { built: { mech, plane, linkOf, parts, from, gaps: spots.map((s) => s.gap), idle, spare } };
+}
+/** 걸리는 데를 물을 것: 보이는 바디마다 형상과 링크(이음에 들지 않은 부품은 가만히 있는 것이다). closed가 거짓이라 보내지 못한 바디와 숨긴 바디의 수도 */
+export interface Sweeping {
+  ask: LinkAsk;
+  ids: string[];
+  /** 이음에 들지 않은 바디(ids의 차례) */
+  loose: ReadonlySet<number>;
+  open: number;
+  hidden: number;
+}
+export function sweepOf(d: Pick<StepDoc, 'scene' | 'faces'>, built: Built, range: { lo: number; hi: number }, mm: number, partOf: (mesh: string) => string, on: (mesh: string) => boolean): Sweeping {
+  const out: Sweeping & { loose: Set<number> } = { ask: { shapes: [], links: [], mm, plane: built.plane, mech: built.mech, gaps: built.gaps, from: range.lo, to: range.hi }, ids: [], loose: new Set(), open: 0, hidden: 0 };
+  const [shapes, links]: [LinkAsk['shapes'][number][], number[]] = [[], []];
+  for (const m of d.scene.meshes) {
+    if (!on(m.id)) {
+      out.hidden++;
+      continue;
+    }
+    const s = shapeOf(d, m.id);
+    if (!s) {
+      out.open++;
+      continue;
+    }
+    const link = built.linkOf.get(partOf(m.id));
+    if (link === undefined) out.loose.add(shapes.length);
+    shapes.push({ ...s, closed: true });
+    links.push(link ?? 0);
+    out.ids.push(m.id);
+  }
+  return { ...out, ask: { ...out.ask, shapes, links } };
 }
 /** 링크의 자세 → 열 우선 4×4 */
 export function matrixOf({ plane: { o, u, v, n } }: Pick<Built, 'plane'>, { x, y, t }: Pose): number[] {
@@ -342,7 +376,8 @@ export function endText(x: Side, pose: PoseText): string {
   const at = pose(x.end);
   if (x.stop === 'dead') return `${at}에서 더 갈 수 없습니다`;
   if (x.stop === 'fork') return `${at}에서 두 갈래로 갈라집니다`;
-  return x.stop ? `${at}까지만 셈했습니다` : `${at}까지 움직입니다`;
+  // 부딪히는지는 다음 줄이 말한다
+  return x.stop ? `${at}까지만 셈했습니다` : `이음만 보면 ${at}까지 움직입니다`;
 }
 /** 그 까닭. 이음의 번호는 고른 이음의 차례 + 1 */
 export function endWhy(x: Side, from: readonly (readonly number[])[]): string | null {
@@ -351,6 +386,46 @@ export function endWhy(x: Side, from: readonly (readonly number[])[]): string | 
   if (x.stop === 'fork') return `여기를 지나면 두 가지로 움직일 수 있고, 어느 쪽인지 이음만으로는 정해지지 않아 멈춥니다. 한 줄로 놓인 이음: ${nos}`;
   return x.stop ? '걸음이 너무 잘아져 그만두었습니다.' : null;
 }
+/** 걸리는 데(621차): 보낸 것과 그때까지의 답. done이 거짓이면 거기까지만 본 것이다 */
+export interface Bumps {
+  sent: Sweeping;
+  hits: LinkHits;
+  done: boolean;
+}
+export type Way = 'up' | 'down';
+/** 그쪽으로 갈 때 처음 걸리는 것(처음부터 겹쳐 있던 짝은 따로 센다) */
+export const firstBump = (b: Bumps | null, way: Way): LinkHit | null => b?.hits[way].find((x) => !x.held) ?? null;
+/** 부딪히지 않고 갈 수 있는 두 끝 */
+export const freeOf = (b: Bumps | null, p: Path): [number, number] => [firstBump(b, 'down')?.s ?? p.down.end, firstBump(b, 'up')?.s ?? p.up.end];
+/** 어느 쪽들을 보는지: 처음이 0이면 앞쪽만 */
+export const waysOf = ([lo, hi]: readonly [number, number]): Way[] => [...(hi > 0 ? (['up'] as const) : []), ...(lo < 0 ? (['down'] as const) : [])];
+export const SIDE: Record<Way, string> = { up: '앞쪽', down: '뒤쪽' };
+/** 쪽마다 한 줄: 어디서 걸리는지. 다 보지 못했고 걸린 것도 없으면 말하지 않는다 */
+export const bumpSays = (b: Bumps, p: Path, pose: PoseText, range: readonly [number, number]): { way: Way; hit: LinkHit | null; text: string }[] => waysOf(range).flatMap((way, _, all): { way: Way; hit: LinkHit | null; text: string }[] => {
+  const hit = firstBump(b, way);
+  const head = all.length > 1 ? `${SIDE[way]} ` : '';
+  return hit ? [{ way, hit, text: `${head}${pose(hit.s)}에서 걸립니다` }] : b.done ? [{ way, hit, text: `${head}${pose(p[way].end)}까지 걸리지 않습니다` }] : [];
+});
+/** 실제로 갈 수 있는 데. 다 보았고 걸리는 것이 있을 때만 */
+export const freeText = (b: Bumps, p: Path, pose: PoseText): string | null => (b.done && (firstBump(b, 'up') || firstBump(b, 'down')) ? `부딪히지 않고 움직이는 데: ${freeOf(b, p).map(pose).join(' ~ ')}` : null);
+/** 본 것과 보지 않은 것. bad는 그대로 믿으면 안 되는 것 */
+export function bumpCares(b: Bumps, f: Pick<Fmt, 'num' | 'unit' | 'factor'>): { text: string; bad?: true }[] {
+  const { hits, sent, done } = b;
+  const rough = [...hits.up, ...hits.down].some((x) => x.approx);
+  return [
+    ...(done ? [] : [{ text: `부품 ${fmtCount(hits.pairs)}쌍 가운데 ${fmtCount(hits.seen)}쌍까지만 보았습니다. 보지 않은 짝이 더 먼저 걸릴 수 있습니다.`, bad: true as const }]),
+    ...(hits.pairs ? [] : [{ text: '걸리는지 볼 수 있는 닫힌 입체가 움직이는 쪽과 그 상대에 없습니다.', bad: true as const }]),
+    ...(hits.held.length ? [{ text: `처음부터 겹쳐 있던 짝 ${fmtCount(hits.held.length)}개는 그 뒤에 새로 닿는 데만 적었고, 거기에는 빠진 것이 있을 수 있습니다.`, bad: true as const }] : []),
+    ...(sent.open ? [{ text: `닫힌 입체가 아닌 바디 ${fmtCount(sent.open)}개는 걸리는지 보지 않습니다.`, bad: true as const }] : []),
+    ...(sent.hidden ? [{ text: `숨긴 바디 ${fmtCount(sent.hidden)}개는 보지 않았습니다.`, bad: true as const }] : []),
+    ...(rough ? [{ text: '식이 없는 굽은 면이 닿는 자세는 삼각형으로 본 어림값입니다.' }] : []),
+    ...(sent.loose.size ? [{ text: `이음에 들지 않은 바디 ${fmtCount(sent.loose.size)}개는 제자리에 있는 것으로 보았습니다.` }] : []),
+    { text: `맞닿아 미끄러지는 면은 걸린 것이 아닙니다. ${f.num(hits.tol * f.factor, 4)}${f.unit ? ` ${f.unit}` : ''}보다 얕게 스치는 것도 치지 않습니다.` },
+  ];
+}
+export const BUMP_LIST = '목록은 막는 부품이 없다고 치고 끝까지 움직였을 때 저마다 처음 걸리는 데입니다.';
+/** 그 줄에 덧붙일 말 */
+export const bumpNotes = (b: Bumps, x: LinkHit): string[] => [...(x.approx ? ['식이 없는 굽은 면이라 어림값'] : []), ...(x.held ? ['처음부터 겹쳐 있던 짝'] : []), ...(b.sent.loose.has(x.a) || b.sent.loose.has(x.b) ? ['이음에 들지 않은 부품'] : [])];
 /** 읽어 줄 한 줄 */
 export const reachText = (p: Path, pose: PoseText, [lo, hi]: readonly [number, number]): string[] => [...(hi > 0 ? [endText(p.up, pose)] : []), ...(lo < 0 ? [endText(p.down, pose)] : [])];
 

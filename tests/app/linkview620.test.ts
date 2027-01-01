@@ -41,7 +41,8 @@ describe('620차 이어 움직이기의 칸', () => {
   const pane = (): HTMLElement => panel.querySelector('.links')!;
   const ties = (): string[] => [...pane().querySelectorAll('.link-tie')].map((x) => text(x.querySelector('label')) + (x.querySelector('select') ? ` [${text(x.querySelector('select')!.selectedOptions[0])}]` : ''));
   const tick = (label: string): void => [...pane().querySelectorAll('label')].find((x) => text(x).endsWith(label))!.querySelector('input')!.click();
-  const says = (): string[] => [...pane().querySelectorAll('.move-say')].map(text);
+  /** 이음의 답(걸리는 데의 줄은 tests/app/linkbump621.test.ts) */
+  const says = (): string[] => [...pane().querySelectorAll('.move-say')].filter((x) => !x.closest('.link-bumps')).map(text);
   const go = (v: string): void => {
     const x = panel.querySelector<HTMLInputElement>('.move-num input')!;
     x.value = v;
@@ -143,11 +144,11 @@ describe('620차 이어 움직이기의 칸', () => {
     ]);
   });
 
-  it('이음을 다 고르면 나머지가 함께 움직이고, 막히는 자세에서 막대가 멈추고 까닭을 말한다. 걸리는지는 보지 않았다고 말한다', () => {
+  it('이음을 다 고르면 나머지가 함께 움직이고, 막히는 자세에서 막대가 멈추고 까닭을 말한다. 걸리는지는 답이 오기 전에 말하지 않는다', () => {
     for (const k of [/Crank ↔ Link|Link ↔ Crank/, /Base/]) for (const x of ties().filter((q) => k.test(q) && !/\[/.test(q) && !/Arm/.test(q))) tick(x);
     const still = [...pane().querySelectorAll('fieldset label')].map((x) => `${text(x)}${x.querySelector('input')!.checked ? '*' : ''}`);
-    expect([still.filter((x) => x.endsWith('*')), says(), text(pane().querySelector('.link-care')), text(pane()).includes('죽는 점입니다')]).toEqual([
-      ['Base*'], [`${Number(dead[0]!.toFixed(2))}°에서 더 갈 수 없습니다`], '부품끼리 걸리는지는 보지 않았습니다. 이음만 보고 낸 자세라, 여기서 움직여도 실제로는 부품이 부딪혀 막힐 수 있습니다.', true,
+    expect([still.filter((x) => x.endsWith('*')), says(), text(pane().querySelector('.link-bumps')), text(pane()).includes('죽는 점입니다')]).toEqual([
+      ['Base*'], [`${Number(dead[0]!.toFixed(2))}°에서 더 갈 수 없습니다`], '걸리는 데를 찾는 중… 멈추기', true,
     ]);
     go('30');
     const mid = [where('Link', B), where('Link', C), where('Crank', B), where('Arm', C), where('Pin B', B), where('Pin C', C), where('Base', D)];
@@ -180,11 +181,11 @@ describe('620차 이어 움직이기의 칸', () => {
     const want = at(20)!;
     const crank = Math.atan2(want.B[1], want.B[0]) / RAD - 90;
     const x = (name: string): number => Number(row[head.findIndex((q) => q.startsWith(name))]);
-    expect([Math.abs(x('Crank') - crank) < 1e-3, Math.abs(x('P1 X') - want.C[0]) < 1e-4, csv.some((l) => l.join(',').includes('걸리는지는 보지 않았습니다'))]).toEqual([true, true, true]);
+    expect([Math.abs(x('Crank') - crank) < 1e-3, Math.abs(x('P1 X') - want.C[0]) < 1e-4, csv.some((l) => l.join(',').includes('걸리지 않습니다'))]).toEqual([true, true, true]);
     const [poses, parts, answers] = await readXlsx(await bytes(by('-linkage.xlsx').text as Blob));
     const pdf = readPdf(by('-linkage.pdf').text as never).pages.flatMap((p) => p.marks.filter(isText).map((q) => q.text)).join(' ');
     expect([poses!.rows.length > 20, parts!.rows.length, answers!.rows.slice(1, 4).map((r) => r[1])]).toEqual([true, 5, ['핀으로 돎', '핀으로 돎', '핀으로 돎']]);
-    expect(pdf).toContain('Collisions between parts were not checked');
+    expect(pdf).toContain('no collision up to');
   });
 
   it('네 언어의 화면에 한국어가 남지 않고, 고른 이음은 파일을 다시 열면 남아 있으며, 이음 없이 보기로 돌아간다', async () => {

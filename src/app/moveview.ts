@@ -4,7 +4,7 @@
  * - 셈은 워커(move.worker.ts)가 처음부터 끝까지 한 번에 한다. 막대를 움직이는 동안에는 3D의 부품만 옮기고, 멈춘 자세에서 겹친 부품을 워커에 물어 칠한다
  * - 축은 고른 면(원기둥 · 원뿔의 축, 평면은 수직)이나 모서리, 끼움에서 찾은 축과 구멍, X · Y · Z다. 함께 움직일 부품(볼트 · 핀)은 닿아 있거나 끼워진 것을 보이기만 하고 사람이 고른다
  * - 619차: 「손이 끼일 데 보기」를 누르면 같은 움직임으로 넣은 굵기가 물리는 데를 찾는 칸(pinchview.ts)을 받아 끼운다
- * - 620차: 「이어 움직이기」를 누르면 사람이 고른 이음으로 나머지 부품도 함께 움직이는 칸(linkview.ts)을 받아 끼운다. 그동안은 걸리는 데를 보지 않는다
+ * - 620차: 「이어 움직이기」를 누르면 사람이 고른 이음으로 나머지 부품도 함께 움직이는 칸(linkview.ts)을 받아 끼운다. 그동안 걸리는 데는 그 칸이 찾고(621차), 여기서는 막대 밑의 줄에 알린다
  * - 움직인 자세는 3D와 측정 · 면 고르기 · 단면이 함께 쓴다(doc.ts sceneNow). 파일과 저장하는 것은 제자리 그대로다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -93,6 +93,8 @@ export class MoveView implements Poser {
   private slider: HTMLInputElement | null = null;
   private field: HTMLInputElement | null = null;
   private player: HTMLElement | null = null;
+  private readonly track = h('div', { class: 'move-track', 'aria-hidden': 'true', hidden: true });
+  private readonly past = h('p', { class: 'move-past', role: 'status', hidden: true }, h('b', {}, '부품이 걸리는 자세를 지났습니다'));
   private readonly form = h('div', {});
   private readonly bar = h('div', { class: 'move-bar', role: 'group', 'aria-label': '움직임 조절' });
   private readonly out = h('div', {});
@@ -131,7 +133,7 @@ export class MoveView implements Poser {
   looks(was: LookInput): LookInput {
     const inp = this.pinch?.looks(was) ?? was;
     if (!this.posed) return inp;
-    return { ...inp, poses: this.poses(), tint: new Map([...this.met].map((id) => [id, HIT])) };
+    return { ...inp, poses: this.poses(), tint: new Map([...this.met, ...(this.links?.met ?? [])].map((id) => [id, HIT])) };
   }
   /** 지금 자세에서 옮길 것들의 행렬: 끄는 부품과, 이음으로 따라가는 부품 */
   private poses(): Map<string, number[]> {
@@ -217,6 +219,7 @@ export class MoveView implements Poser {
   stop(): void {
     this.halt();
     this.pinch?.halt();
+    this.links?.halt();
     this.worker?.terminate();
     this.finder?.terminate();
     this.worker = this.finder = null;
@@ -418,7 +421,7 @@ export class MoveView implements Poser {
           this.rate.replaceChildren(`${Math.min(99, Math.floor(part * 100))}%`, ...(spent > 3000 && part > 0.05 ? [' · ', h('span', {}, '남은 시간'), ' ', h('span', {}, lasting((spent * (1 - part)) / part / 1000))] : []));
         } else if (m.type === 'moved') this.done(m.answer, !!m.seeking);
         else if (m.type === 'pose') this.overlap(m.pairs);
-        else fail(m.message ? failReason(m.message) : lost);
+        else if (m.type === 'error') fail(m.message ? failReason(m.message) : lost);
       };
       w.onerror = (ev) => {
         ev.preventDefault();
@@ -480,6 +483,7 @@ export class MoveView implements Poser {
   private settle(): void {
     if (this.answer && this.worker && this.now !== 0) this.ask();
     else if (this.met.size) this.overlap([]);
+    this.links?.rested();
     this.host.reposed?.();
   }
   /** 지금 자세에서 겹친 짝을 묻는다. 답이 오기 전에 자세가 또 바뀌면 답을 받은 뒤 다시 */
@@ -515,6 +519,18 @@ export class MoveView implements Poser {
       this.slider.setAttribute('aria-valuetext', this.text(this.now));
     }
     if (this.field && document.activeElement !== this.field) this.field.value = this.entry(this.now);
+    this.trace();
+  }
+  /** 막대 밑의 줄: 걸리는 자세를 지난 데를 붉게, 지금 자세가 거기면 글로도 */
+  private trace(): void {
+    const k = this.kind === 'turn' ? RAD : 1;
+    const [a, b] = (this.links?.bumps ?? [null, null]).map((s) => (s === null ? null : s / k));
+    const [lo, hi] = this.ends();
+    const at = (s: number | null | undefined, none: number): string => `${Math.min(100, Math.max(0, s === null || s === undefined || !(hi > lo) ? none : ((s - lo) / (hi - lo)) * 100))}%`;
+    this.track.style.setProperty('--from', at(a, 0));
+    this.track.style.setProperty('--to', at(b, 100));
+    this.track.hidden = typeof a !== 'number' && typeof b !== 'number';
+    this.past.hidden = !((typeof a === 'number' && this.now < a - 1e-9 * Math.abs(a)) || (typeof b === 'number' && this.now > b + 1e-9 * Math.abs(b)));
   }
   private halt(): void {
     this.playing = 0;
@@ -694,7 +710,7 @@ export class MoveView implements Poser {
     });
     [this.slider, this.field] = [range, num];
     const label = `${turn ? '돌린 각 (°)' : `민 길이${f.unit ? ` (${f.unit})` : ''}`}`;
-    this.bar.replaceChildren(h('label', { class: 'move-num' }, h('span', {}, label), num), range, this.player, home);
+    this.bar.replaceChildren(h('label', { class: 'move-num' }, h('span', {}, label), num), range, this.track, this.past, this.player, home);
     this.show();
   }
 
@@ -721,7 +737,9 @@ export class MoveView implements Poser {
     return h('div', { role: 'listitem', class: bad && 'fit-off' }, h('div', { class: 'prop-row' }, b), h('div', { class: 'vol-line' }, ...under.flatMap((q, i) => (i ? [' · ', q] : [q]))));
   }
   private faceName(k: number, f: number): string {
-    const id = this.sent[k]!;
+    return this.faceOf(this.sent[k]!, f);
+  }
+  private faceOf(id: string, f: number): string {
     return `면 #${this.d.faces!.tables[this.d.faces!.tableOf.get(id)!]!.stepIds[f] ?? 0}`;
   }
 
@@ -813,6 +831,12 @@ export class MoveView implements Poser {
             this.go(was);
             this.controls();
           },
+          bumped: () => {
+            this.trace();
+            this.host.applyLooks?.();
+          },
+          faceName: (id, f) => this.faceOf(id, f),
+          spotlight: (at, faces) => this.spotlight(at, faces),
           leave: () => {
             this.go(0);
             this.unlink();
@@ -922,14 +946,16 @@ export class MoveView implements Poser {
   }
   private goHit(x: MotionHit): void {
     this.go(x.s);
-    // 닿은 두 면을 강조한다
-    const of = (k: number, f: number): [string, { start: number; count: number }[]] => {
-      const id = this.sent[k]!;
+    this.spotlight(x.at, [[this.sent[x.a]!, x.fa], [this.sent[x.b]!, x.fb]]);
+  }
+  /** 닿은 두 면을 강조하고 그 자리로 간다 */
+  private spotlight(at: V3, faces: readonly (readonly [string, number])[]): void {
+    const of = ([id, f]: readonly [string, number]): [string, { start: number; count: number }[]] => {
       const t = this.d.faces!.tables[this.d.faces!.tableOf.get(id)!]!;
       return [id, [{ start: t.triStart[f]!, count: t.triStart[f + 1]! - t.triStart[f]! }]];
     };
-    this.host.paint?.({ ranges: new Map([of(x.a, x.fa), of(x.b, x.fb)]) });
-    this.fly(x.at, 0.25 * this.size());
+    this.host.paint?.({ ranges: new Map(faces.map(of)) });
+    this.fly(at, 0.25 * this.size());
   }
   private goGap(g: NonNullable<NonNullable<MotionAnswer['up']>['near']>): void {
     this.go(g.s);

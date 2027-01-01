@@ -1,13 +1,20 @@
 /** 움직여 보기(597차): 화면과 워커가 주고받는 꼴과, 둘이 함께 쓰는 자세의 행렬 */
+import type { LinkAsk, LinkHits } from './linksweep';
 import type { MotionAnswer, MotionAsk } from './movesweep';
 
 export type V3 = [number, number, number];
 /** 물음: 셈(run)은 한 번, 그 뒤 자세마다 지금 겹친 것(pose). hold는 셈하지 않고 바디들만 맡긴다 */
-export type MoveRequest = ({ id: number; type: 'run' | 'hold' } & MotionAsk) | { id: number; type: 'pose'; s: number; pairs: [number, number][] };
+export type MoveRequest =
+  | ({ id: number; type: 'run' | 'hold' } & MotionAsk)
+  /** 이어 움직이기(621차): 기구와 바디들. linkhold는 셈하지 않고 자세마다 겹친 것만 답한다 */
+  | ({ id: number; type: 'links' | 'linkhold' } & LinkAsk)
+  | { id: number; type: 'pose'; s: number; pairs: [number, number][] };
 export type MoveResponse =
   | { id: number; type: 'progress'; done: number; total: number }
   /** seeking이면 걸리는 데까지의 답이다: 틈을 찾아 한 번 더 답한다 */
   | { id: number; type: 'moved'; answer: MotionAnswer; seeking?: true }
+  /** 이어 움직이는 동안 걸리는 데: 그때까지의 답과, 다 보았는지 */
+  | { id: number; type: 'linked'; answer: LinkHits; done: boolean }
   | { id: number; type: 'pose'; pairs: [number, number][] }
   | { id: number; type: 'error'; message: string };
 

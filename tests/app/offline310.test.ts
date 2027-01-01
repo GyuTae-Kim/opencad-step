@@ -202,6 +202,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/inspectview.ts': ['../worker/project.worker.ts'],
   // 610차: 들어 올릴 때의 구멍 찾기 — 받지 못하면 그 묶음에 까닭
   'src/app/liftview.ts': ['../worker/check.worker.ts'],
+  // 621차: 이어 움직이는 동안 걸리는 데 — 받지 못하면 그 칸의 오류 줄과 「걸리는 데 다시 찾기」
+  'src/app/linkview.ts': ['../worker/move.worker.ts'],
   // 617차: 전에 만든 부품을 찾는 셈 — 받지 못하면 그 묶음에 까닭
   'src/app/madeview.ts': ['../worker/made.worker.ts'],
   // 604차: 깎기 표 — 받지 못하면 묶음의 오류 줄(다시 누르면 처음부터)
@@ -304,6 +306,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/moveview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());"],
   ['src/app/moveview.ts', ".catch(host.fail?.('손이 끼일 데를 보는 기능을 받지 못했습니다.', () => this.openPinch()))"],
   ['src/app/moveview.ts', ".catch(host.fail?.('이어 움직이기 기능을 받지 못했습니다.', () => this.openLinks()))"],
+  ['src/app/linkview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/linkview.ts', "void import('./linkpaper').catch(host.fail?.('이어 움직이기의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/pinchview.ts', "void import('./pinchpaper').catch(host.fail?.('손이 끼일 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/pinchview.ts', "'손이 끼일 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
