@@ -6,7 +6,10 @@ import { DEFAULT_DISPLAY, Fmt } from '../../src/app/display';
 import type { StepDoc } from '../../src/app/doc';
 import type { FindHost } from '../../src/app/findgroup';
 import '../../src/app/linkpaper';
+import type { LinkPinchAsk } from '../../src/app/linkpinch';
 import '../../src/app/linkview';
+import '../../src/app/pinchpaper';
+import '../../src/app/pinchview';
 import { moveTool } from '../../src/app/movetool';
 import '../../src/app/moveview';
 import type { MoveHost } from '../../src/app/moveview';
@@ -44,6 +47,11 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
   let hold = false;
   const saved: File[] = [];
   const hidden = new Set<string>();
+  /** 손이 끼일 데의 물음들. 바디의 차례는 움직이는 것부터다 */
+  const hands: LinkPinchAsk[] = [];
+  const order = (ask: LinkPinchAsk): string[] => { const ids = d.scene.meshes.map((m) => m.id); const moves = (id: string): boolean => /Crank|Link|Arm|Pin [BC]|Bolt/.test(d.scene.meshes.find((m) => m.id === id)!.name!) && ask.links.some((l) => l > 0); return [...ids.filter(moves), ...ids.filter((id) => !moves(id))]; };
+  /** 3D에 그린 것과 그것을 옮긴 행렬 */
+  const meshes = new Map<string, { origin?: number[]; matrix?: number[] }>();
   const painted: Map<string, unknown>[] = [];
   /** 두 자리를 이은 선 */
   const drawn: { segs: Float32Array }[] = [];
@@ -85,6 +93,18 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
       await load();
       scopes.set(name, scope);
     }
+    // 손이 끼일 데의 셈은 tests/linkpinch623.test.ts가 본다: 여기서는 물음을 받아 두고 답 셋을 돌려준다(둘 다 움직이는 짝 · 가만히 있는 것과 · 걸린 뒤)
+    scopes.set('opencad-step-pinch', {
+      onmessage(this: { postMessage: (m: unknown) => void }, { data }: { data: unknown }) {
+        const { id, ask } = data as { id: number; ask: LinkPinchAsk };
+        hands.push(ask);
+        const at = (name: string): number => ask.links.findIndex((_, k) => plain(d.scene.meshes.filter((m) => m.id === order(ask)[k])[0]!.name!) === name);
+        const row = (a: string, b: string, first: number, last: number, more: object): object => ({ girth: 0, a: at(a), b: at(b), way: 1, first: first * RAD, last: last * RAD, tight: [first * RAD, last * RAD], gap: 4, at: last * RAD, q: [45, 30, 4], p: [45, 34, 4], wide: 40, ball: [45, 45, 4], area: 100, entry: 'yes', deep: 0, seen: 0, spots: new Float32Array([45, 30, 4, 0, 1, 0, 2]), ...more });
+        const [arm, link] = ['Arm', 'Link'].map((n) => ask.links[at(n)]!);
+        this.postMessage({ id, type: 'pinches', answer: { list: [row('Link', 'Arm', 10, 40, { link: arm, twin: [{ link, spots: new Float32Array([45, 30, 4, 0, 1, 0, 2]) }] }), row('Link', 'Base', 30, 35, {}), row('Link', 'Stop', -39, -38, { past: true })], cells: [3.75], unread: [], narrow: [] } });
+      },
+      postMessage: () => {},
+    } as never);
     vi.unstubAllGlobals();
     vi.stubGlobal('Worker', class {
       onmessage: ((e: { data: unknown }) => void) | null = null;
@@ -109,10 +129,10 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
     Object.assign(d, { vis: { on: (id: string) => !hidden.has(id) } });
     const viewer = {
       getCamera: () => ({ yaw: 0, pitch: 0, distance: 100, target: [0, 0, 0], fovY: 0.6, projection: 'perspective', near: 1, far: 1000 }), setCamera: () => {}, canvas: { clientWidth: 800, clientHeight: 600 }, flyTo: () => Promise.resolve(),
-      project: () => ({ onScreen: true }), setMesh: () => {}, removeMesh: () => {}, setItemLooks: () => {},
+      project: () => ({ onScreen: true }), setMesh: (m: { id: string; origin?: number[] }) => void meshes.set(m.id, m), removeMesh: (id: string) => void meshes.delete(id), setItemLooks: (l: [string, { matrix?: number[] }][]) => l.forEach(([id, x]) => x.matrix && meshes.has(id) && (meshes.get(id)!.matrix = x.matrix)),
     };
     host = {
-      fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), viewer, paint: (x: { ranges?: Map<string, unknown>; old?: { segs: Float32Array } }) => void (x.ranges && painted.push(x.ranges), x.old && drawn.push(x.old)), say: () => {}, saveDxf: (x: File) => Promise.resolve(void saved.push(x)), fail: () => () => undefined,
+      fmt: new Fmt('mm', DEFAULT_DISPLAY, 'ko-KR'), viewer, paint: (x: { ranges?: Map<string, unknown>; old?: { segs: Float32Array } }) => void (x.ranges && painted.push(x.ranges), x.old && drawn.push(x.old)), say: () => {}, saveDxf: (x: File) => Promise.resolve(void saved.push(x)), fail: () => () => undefined, drawMarks: () => void d.pinch?.marks(viewer as never),
     } as unknown as MoveHost;
     panel = document.body.appendChild(document.createElement('div'));
     const [tools, tree] = [document.createElement('div'), document.createElement('section')];
@@ -189,9 +209,9 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
     const book = await readXlsx(await bytes(by('-linkage.xlsx').text as Blob));
     const pdf = readPdf(by('-linkage.pdf').text as never).pages.flatMap((p) => p.marks.filter(isText).map((q) => q.text)).join(' ');
     expect([Math.abs(Number(row[0]) - want) < 1e-3, csv.some((l) => l.includes(`${at}에서 걸립니다`)), book.length, book[2]!.rows[1]!.slice(1, 3).map((v) => plain(String(v))), /Backward: collides at/.test(pdf), pdf.includes('Collisions between parts were not checked')]).toEqual([true, true, 5, ['Link', 'Stop'], true, false]);
-    // 622차: 가까워지는 부품의 표와, 손이 끼일 데는 보지 않았다는 말
+    // 622차: 가까워지는 부품의 표와, 손이 끼일 데는 따로 찾으라는 말(623차)
     const at2 = csv.findIndex((l) => l.startsWith('가장 가까워지는 틈'));
-    expect([csv.slice(at2).some((l) => l.startsWith(`${floor3(gap(40))},40,`)), book[3]!.name, /Parts that come close/.test(pdf), /pinched were not checked/.test(pdf), csv.some((l) => l.includes('손이나 손가락이 끼일 데는 보지 않았습니다'))]).toEqual([true, '가까워지는 부품', true, true, true]);
+    expect([csv.slice(at2).some((l) => l.startsWith(`${floor3(gap(40))},40,`)), book[3]!.name, /Parts that come close/.test(pdf), pdf.includes('The gaps given here are between parts'), csv.some((l) => l.includes('손이나 손가락이 끼일 데는 「손이 끼일 데 보기」에 굵기를 넣어'))]).toEqual([true, '가까워지는 부품', true, true, true]);
   });
 
   it('622차: 걸리지 않는 부품이 얼마까지 가까워지는지를 이어서 찾고, 넣은 틈보다 좁은 범위를 막대 밑에 빗금으로 긋고, 줄을 누르면 그 자세로 가서 두 자리를 잇는다', async () => {
@@ -211,6 +231,44 @@ describe('621차 이어 움직이기의 걸리는 데', () => {
     expect([near.startsWith(`${floor3(gap(40))} mm`), first.length, Math.abs(Math.hypot(...[3, 4, 5].map((k) => line[k]!)) - gap(40)) < 1e-3, panel.querySelector<HTMLInputElement>('.move-num input')!.value, strip.hidden, /^polygon\(0 0, [\d.]+% 0/.test(strip.style.getPropertyValue('clip-path')), panel.querySelectorAll('.move-past')[1]!.hasAttribute('hidden')]).toEqual([true, 2, true, '40', false, true, false]);
     expect(said).toContain(`넣은 틈보다 좁은 데: ${Number(lo.toFixed(2))}° ~ 40°`);
     expect(text(bumps())).toMatch(/넣은 틈 5 mm보다 가까워지는 부품 \d쌍/);
+  });
+
+  it('623차: 이어 움직이는 동안 손이 끼일 데를 갈 수 있는 데에서 찾고, 둘 다 움직이는 짝과 걸린 뒤의 것을 가르고, 좁은 동안을 막대 밑에 점으로 찍고, 공은 얹은 부품과 함께 간다. 움직임을 바꾸면 지운다', async () => {
+    button('손이 끼일 데 보기').click();
+    const hand = await vi.waitFor(() => { const x = panel.querySelector<HTMLElement>('.pinch'); expect(x).toBeTruthy(); return x!; }, { timeout: 10_000 });
+    const size = hand.querySelector<HTMLInputElement>('.pinch-size input[type=number]')!;
+    size.value = '30';
+    size.dispatchEvent(new Event('change'));
+    button('끼일 데 찾기').click();
+    await vi.waitFor(() => expect(button('끼일 데 CSV로 저장')).toBeTruthy(), { timeout: 20_000 });
+    const ask = hands.at(-1)!;
+    const list = [...hand.querySelectorAll<HTMLElement>('[role=listitem]')];
+    const fold = list.find((x) => /Link ↔ Arm/.test(text(x)))!;
+    const dots = panel.querySelector<HTMLElement>('.move-nips')!;
+    const past = hand.querySelector<HTMLElement>('details.link-more')!;
+    // 셈에는 기구와 갈 수 있는 두 끝을 보낸다. 이음에 들지 않은 것은 가만히 있는 것이다
+    expect([new Set(ask.links).size, ask.links.length, ask.free!.map((v) => Math.abs(v / RAD - (v < 0 ? want : 40)) < 1e-3), ask.girths]).toEqual([4, d.scene.meshes.length, [true, true], [{ d: 30, open: null, shut: null }]]);
+    expect([text(hand).includes(`물리는 데 2곳`), text(hand).includes(`부딪히지 않고 움직이는 ${Number(want.toFixed(1))}° ~ 40°에서 찾은 것입니다.`), text(fold).includes('둘 다 움직임'), text(fold).includes('좁은 동안 10° ~ 40°'), past.querySelectorAll('[role=listitem]').length, text(past.querySelector('summary')), dots.hidden, dots.style.getPropertyValue('clip-path').split('% 0').length]).toEqual([true, true, true, true, 1, '걸리는 자세를 지난 뒤 물리는 데', false, 5]);
+    // 줄을 누르면 처음 물리는 자세로 가고, 공은 얹은 부품의 행렬로 놓인다. 막대를 옮기면 따라간다
+    fold.querySelector('button')!.click();
+    const ball = meshes.get('pinch-ball')!;
+    const [s, was] = [Number(panel.querySelector<HTMLInputElement>('.move-num input')!.value), ball.matrix];
+    go('5');
+    d.pinch!.marks(host.viewer!);
+    // 줄을 고른 동안 막대 밑에는 그 데의 것만(10° ~ 40°)
+    expect([dots.style.getPropertyValue('clip-path').split('% 0').length, s, was?.length, ball.matrix!.some((v, k) => Math.abs(v - was![k]!) > 1e-3), [...meshes.keys()].filter((k) => /^pinch-0/.test(k)).length]).toEqual([3, 10, 16, true, 3]);
+    saved.length = 0;
+    for (const k of ['CSV로', '엑셀로', 'PDF로']) button(`끼일 데 ${k} 저장`).click();
+    await vi.waitFor(() => expect(saved.length).toBe(3), { timeout: 10_000 });
+    const csv = plain(saved.find((x) => x.tail === '-pinch.csv')!.text as string).split('\r\n').filter(Boolean).map((l) => l.split(','));
+    const pdf = plain(readPdf(saved.find((x) => x.tail === '-pinch.pdf')!.text as never).pages.flatMap((p) => p.marks.filter(isText).map((q) => q.text)).join(' '));
+    expect([csv.filter((r) => /^\d/.test(r[0]!)).length, csv[0]!.slice(-3), csv.filter((r) => /^\d/.test(r[0]!)).every((r) => r.length === csv[0]!.length && Number(r.at(-3)) <= Number(r.at(-2))), csv.some((r) => r.at(-1)!.includes('둘 다 움직임')), csv.some((r) => r.at(-1)!.includes('걸리는 자세를 지난 뒤')), ['both move', 'past the collision', 'not safe just because'].filter((x) => !pdf.includes(x))]).toEqual([list.length, ['좁은 동안의 처음 (°)', '좁은 동안의 끝 (°)', '비고'], true, true, true, []]);
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...panel.querySelectorAll('.pinch span, .pinch p, .pinch h3, .pinch b, .pinch button, .pinch option, .move-past b')].filter((e) => !e.children.length).map(text).filter((x) => /[가-힣]/.test(x)).map((x) => translate(x, l)).filter((x) => /[가-힣]/.test(x)).map((x) => `${l} ${x}`));
+    expect(left).toEqual([]);
+    choose('끝', '39');
+    expect([text(hand).includes('움직임이 바뀌었습니다'), dots.hidden, meshes.has('pinch-ball')]).toEqual([true, true, false]);
+    choose('끝', '40');
+    await done();
   });
 
   it('다 보기 전에 멈추면 몇 쌍까지 보았는지 말하고, 숨긴 것은 보지 않았다고 한다. 네 언어에 한국어가 남지 않는다', async () => {

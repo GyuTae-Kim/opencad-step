@@ -47,6 +47,8 @@ export interface MotionHit {
   approx?: true;
   /** 처음부터 겹쳐 있던 짝 */
   held?: true;
+  /** 처음부터 겹쳐 있던 짝에서만: 줄인 만큼을 되돌리기 앞의 닿는 자세. 스치며 닿으면 s는 이보다 몇 도씩 앞이라, 겹친 데가 자라는 것인지는 여기서 본다(623차 — linksweep.ts) */
+  raw?: number;
 }
 export interface MotionGap {
   a: number;
@@ -1568,7 +1570,7 @@ export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => 
               const h = isHeld.has(key);
               // 겹친 데가 바로 자라는 것은 새로 닿은 것이 아니다
               if (!(h && c.real * (turn ? Math.hypot(c.x[0], c.x[1]) : 1) < 20 * tol) && !(h && turn && c.real > TURN - 1e-3))
-                hits.push({ a, b, s: c.real / unit, at: world(c.x), fa: c.a.f, fb: c.b.f, ...(A.free[c.a.f] || B.free[c.b.f] ? { approx: true } : {}), ...(h ? { held: true } : {}) });
+                hits.push({ a, b, s: c.real / unit, at: world(c.x), fa: c.a.f, fb: c.b.f, ...(A.free[c.a.f] || B.free[c.b.f] ? { approx: true } : {}), ...(h ? { held: true, raw: c.s / unit } : {}) });
               continue;
             }
           }

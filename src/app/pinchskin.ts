@@ -52,12 +52,16 @@ export class Skin {
   looks = 0;
   private last = -1;
 
+  /** 겉이 있는 바디들 */
+  readonly ids: readonly number[];
+
   constructor(private readonly shapes: readonly (SkinShape | null)[], ids: readonly number[], mm: number, o: V3) {
     const bodies = ids.flatMap((i): [number, Body][] => {
       const b = shapes[i] && bodyOf(shapes[i]!, mm, false);
       return b ? [[i, b]] : [];
     });
     this.many = bodies.length;
+    this.ids = bodies.map(([i]) => i);
     this.n = bodies.reduce((n, [, b]) => n + b.F.length, 0);
     this.P = new Float64Array(this.n * 9);
     this.body = new Int32Array(this.n);
@@ -87,6 +91,9 @@ export class Skin {
     this.slack = this.forms.reduce((m, f) => Math.max(m, f.q ? f.sag : 0), 0) + 1e-6 * (size + Math.hypot(...this.lo.map((v) => (Number.isFinite(v) ? v : 0))));
   }
 
+  has(body: number): boolean {
+    return this.ids.includes(body);
+  }
   /** 상자까지의 거리의 제곱 */
   private off(i: number, x: number, y: number, z: number): number {
     const { box } = this;
@@ -252,12 +259,12 @@ export class Skin {
     const e = -1e-6 * l;
     return dot(cross(b, p), n) >= e * Math.sqrt(dot(b, b)) && dot(cross(sub(c, b), sub(p, b)), n) >= e * Math.sqrt(dot(sub(c, b), sub(c, b))) && dot(cross(p, c), n) >= e * Math.sqrt(dot(c, c));
   }
-  /** 어느 바디의 살 속인지: 빛 하나가 바디마다 드나든 수의 합. 두 방향이 다르면 셋째로 */
-  inside(x: number, y: number, z: number): boolean {
-    const a = this.wound(x, y, z, WAYS[0]!);
-    return a === this.wound(x, y, z, WAYS[1]!) ? a : this.wound(x, y, z, WAYS[2]!);
+  /** 어느 바디(own을 주면 그 바디)의 살 속인지: 빛 하나가 바디마다 드나든 수의 합. 두 방향이 다르면 셋째로 */
+  inside(x: number, y: number, z: number, own: number | null = null): boolean {
+    const a = this.wound(x, y, z, WAYS[0]!, own);
+    return a === this.wound(x, y, z, WAYS[1]!, own) ? a : this.wound(x, y, z, WAYS[2]!, own);
   }
-  private wound(x: number, y: number, z: number, d: V3): boolean {
+  private wound(x: number, y: number, z: number, d: V3, own: number | null): boolean {
     if (!this.n || [x, y, z].some((v, k) => v < this.lo[k]! || v > this.hi[k]!)) return false;
     const { box, node, order, P } = this;
     const sum = new Map<number, number>();
@@ -301,7 +308,7 @@ export class Skin {
         sum.set(this.body[t]!, (sum.get(this.body[t]!) ?? 0) + (det > 0 ? 1 : -1));
       }
     }
-    return [...sum.values()].some((v) => v !== 0);
+    return own === null ? [...sum.values()].some((v) => v !== 0) : !!sum.get(own);
   }
   /** q에서 n 쪽으로 댄 것이 그 면에 곧게 댄 것인지(모서리를 두른 것이 아니라) */
   flush(t: number, q: V3, n: V3): boolean {

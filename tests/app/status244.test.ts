@@ -516,7 +516,7 @@ const ROWS: Row[] = [
     what: '움직여 보기(597차) — 찾는 동안은 상태 줄(role=status), 끝나면 처음 걸리는 데를 say로, 찾지 못한 까닭과 받지 않은 범위는 role=alert. 줄과 칸은 다시 그린다. 지금 각 · 길이는 막대의 aria-valuetext가 읽힌다',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/moveview.ts children']: 18, ['src/app/moveview.ts role']: 5, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 1 },
+    sites: { ['src/app/moveview.ts children']: 18, ['src/app/moveview.ts role']: 6, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 1 },
     proof: [
       ['src/app/moveview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, h\('span', \{\}, '걸리는 데를 찾는 중…'\)/],
       ['src/app/moveview.ts', /role: bad \? 'alert' : 'status'/],
@@ -562,7 +562,7 @@ const ROWS: Row[] = [
     what: '손이 끼일 데(619차) — 찾는 중 · 비어 있는 값 · 물리는 데의 수는 상태 줄(role=status — 누른 뒤), 받지 않은 값의 까닭은 role=alert. 자리마다의 줄과 뺀 것의 수는 그 아래에 이어지는 글',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/pinchview.ts children']: 6, ['src/app/pinchview.ts role']: 4, ['src/app/pinchview.ts text']: 1 },
+    sites: { ['src/app/pinchview.ts children']: 7, ['src/app/pinchview.ts role']: 4, ['src/app/pinchview.ts text']: 1 },
     proof: [
       ['src/app/pinchview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, span\('물리는 데를 찾는 중…'\)/],
       ['src/app/pinchview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],

@@ -1,5 +1,5 @@
 /**
- * 손이 끼일 데의 물음과 말(619차 — 순수, DOM 없음): 넣은 굵기와 움직임(moveview.ts)을 워커의 물음으로 옮기고, 화면(pinchview.ts) · PDF · CSV · 엑셀(pinchpaper.ts)이 함께 쓰는 말을 둔다. 셈은 pinch.ts
+ * 손이 끼일 데의 물음과 말(619차 — 순수, DOM 없음): 넣은 굵기와 움직임(moveview.ts)을 워커의 물음으로 옮기고, 화면(pinchview.ts) · PDF · CSV · 엑셀(pinchpaper.ts)이 함께 쓰는 말을 둔다. 셈은 pinch.ts, 이어 움직일 때는 linkpinch.ts(623차)
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
@@ -7,7 +7,9 @@ import type { Rgba } from 'opencad-viewer3d/types';
 import type { Fmt } from './display';
 import { meshById, type StepDoc } from './doc';
 import { fmtCount } from './format';
+import type { LinkPinchAsk } from './linkpinch';
 import { shapeOf } from './moldshape';
+import { posed, type V3 } from './moveask';
 import type { Girth, Pinch, PinchAnswer, PinchAsk } from './pinch';
 import { safeLocalStorage } from './theme';
 import type { SkinShape } from './pinchskin';
@@ -15,7 +17,7 @@ import type { SkinShape } from './pinchskin';
 export interface PinchRequest {
   id: number;
   type: 'pinch';
-  ask: PinchAsk;
+  ask: PinchAsk | LinkPinchAsk;
 }
 export type PinchResponse = { id: number; type: 'pinches'; answer: PinchAnswer } | { id: number; type: 'progress'; done: number; total: number } | { id: number; type: 'error'; message: string };
 
@@ -88,21 +90,29 @@ export interface Moving {
   lo: number;
   hi: number;
   ids: readonly string[];
+  /** 이어 움직일 때(linkview.ts) */
+  link?: Linking;
+}
+/** 이음으로 이어진 기구: 셈에 보낼 것과, 그물마다의 링크(0은 가만히 있는 것) */
+export interface Linking extends Pick<LinkPinchAsk, 'plane' | 'mech' | 'free'> {
+  linkOf(mesh: string): number;
+  /** 그 자세(라디안이나 장면 단위)에서 링크가 놓이는 행렬 */
+  at(link: number, s: number): number[];
 }
 export const RAD = Math.PI / 180;
 export const poseK = (m: Pick<Moving, 'kind'>): number => (m.kind === 'turn' ? RAD : 1);
 /** 넣은 굵기 가운데 볼 것 */
 export const seenParts = (u: PinchUse): Part[] => u.parts.filter((p) => p.d !== null);
-export function pinchAsk(d: Pick<StepDoc, 'scene' | 'faces'>, m: Moving, shown: (id: string) => boolean, u: PinchUse, mm: number): { ask: PinchAsk; ids: string[]; girths: Part[] } {
-  const own = new Set(m.ids);
+export function pinchAsk(d: Pick<StepDoc, 'scene' | 'faces'>, m: Moving, shown: (id: string) => boolean, u: PinchUse, mm: number): { ask: PinchRequest['ask']; moving: number; ids: string[]; girths: Part[] } {
+  const { link } = m;
+  const own = new Set(link ? d.scene.meshes.flatMap((x) => (link.linkOf(x.id) ? [x.id] : [])) : m.ids);
   const all = d.scene.meshes.filter((x) => own.has(x.id) || shown(x.id)).map((x) => x.id);
   const ids = [...all.filter((id) => own.has(id)), ...all.filter((id) => !own.has(id))];
   const girths = seenParts(u);
   const k = poseK(m);
-  return {
-    ids, girths,
-    ask: { shapes: ids.map((id) => skinOf(d, id)), moving: all.filter((id) => own.has(id)).length, mm, motion: { kind: m.kind, o: m.o, a: m.a }, from: m.lo * k, to: m.hi * k, way: u.way, girths: girths.map((p): Girth => ({ d: p.d!, open: p.open, shut: p.shut })) },
-  };
+  const moving = all.filter((id) => own.has(id)).length;
+  const both = { shapes: ids.map((id) => skinOf(d, id)), mm, from: m.lo * k, to: m.hi * k, way: u.way, girths: girths.map((p): Girth => ({ d: p.d!, open: p.open, shut: p.shut })) };
+  return { ids, girths, moving, ask: link ? { ...both, links: ids.map((id) => link.linkOf(id)), plane: link.plane, mech: link.mech, free: link.free } : { ...both, moving, motion: { kind: m.kind, o: m.o, a: m.a } } };
 }
 
 /** 답 하나: 물은 값과 함께 둔다 */
@@ -119,6 +129,19 @@ export interface PinchTable {
   /** 면의 표 없이 삼각형으로만 본 것과, 아예 보지 못한 것의 수 */
   rough: number;
   unread: number;
+}
+/** 공을 댄 부품도 움직이면, 조립된 자리의 점이 s의 자세(라디안이나 장면 단위)에서 놓이는 데 */
+export const seatAt = (t: Pick<PinchTable, 'move'>, x: Pick<Pinch, 'link'>, p: V3, s: number): V3 => (x.link ? posed(t.move.link!.at(x.link, s), p) : p);
+/** 처음 물리는 자세에서 공의 가운데 */
+export const ballOf = (t: Pick<PinchTable, 'move'>, x: Pinch): V3 => seatAt(t, x, x.ball, x.first);
+/** 막대 밑에 그을, 그 굵기보다 좁은 자세들(라디안이나 장면 단위): 겹치는 것은 하나로 */
+export function pinchedOf(t: PinchTable | null): [number, number][] {
+  return (t?.list ?? []).map((x): [number, number] => [...x.tight]).sort((p, q) => p[0] - q[0]).reduce<[number, number][]>((out, x) => {
+    const last = out[out.length - 1];
+    if (last && x[0] <= last[1] + 1e-9 * (1 + Math.abs(last[1]))) last[1] = Math.max(last[1], x[1]);
+    else out.push(x);
+    return out;
+  }, []);
 }
 /** 3D에 칠한 자리(doc.ts StepDoc.pinch) */
 export interface PinchMarks {
@@ -140,8 +163,18 @@ export const PINCH_LIMITS = [
   '굵기는 지름이 그만큼인 공으로 봅니다. 물리는 힘과 빠르기, 어느 안전 규격에 맞는지는 말하지 않습니다.',
   '보이는 부품만 봅니다. 숨긴 부품과 파일에 없는 것(덮개 · 배선 · 작업대)은 모릅니다. 함께 움직이는 부품끼리의 틈은 바뀌지 않아 보지 않습니다.',
   '두 면이 85°보다 벌어져 공을 옆으로 밀기만 하는 데는 적지 않습니다. 공이 들 여유가 굵기의 1/10보다 좁은 데는 놓칠 수 있습니다.',
+  '가만히 있는 부품과의 사이는 손이 그 부품에 닿아 있을 때를 봅니다. 움직이는 부품에 얹혀 끌려 들어가다 끼는 데는 적지 않습니다.',
   '밖에서의 깊이는 그 자세의 부품들을 두른 볼록한 껍질의 밖에서 공의 가운데까지 지나온 가장 짧은 길입니다. 넓이와 깊이는 칸으로 어림한 값입니다.',
 ] as const;
+/** 이어 움직일 때 더하는 말(623차) */
+const LINKED = [
+  '이어 움직이는 부품끼리도 봅니다. 둘 다 움직이는 데에서는 공을 두 부품에 번갈아 대어 보고, 같은 데는 한 줄로 적습니다.',
+  '이음의 둘레처럼 넣은 굵기가 한 번도 들지 못하는 데는 적지 않습니다.',
+  '가드와 사람이 어디에 서는지는 보지 않습니다. 목록에 없다고 안전한 데가 아닙니다.',
+] as const;
+export const limitsFor = (m: Pick<Moving, 'link'>): readonly string[] => (m.link ? [...PINCH_LIMITS, ...LINKED] : PINCH_LIMITS);
+export const BOTH = '둘 다 움직임';
+export const PAST = '걸리는 자세를 지난 뒤 물리는 데';
 /** 줄 하나의 말들을 짓는 데 쓰는 것: 길이(장면 단위 → 글) · 자세 · 넓이 */
 export interface Talk {
   len(v: number): string;
@@ -163,6 +196,8 @@ export function whenText(x: Pinch, p: Part, k: Talk): string {
   if (mild(x, p, k.mm)) return x.way > 0 ? (a === b ? `끝으로 갈 때 ${a}에서 넣은 틈보다 좁아짐` : `끝으로 갈 때 ${a}부터 ${b}까지 넣은 틈보다 좁아짐`) : a === b ? `되돌아올 때 ${a}에서 넣은 틈보다 좁아짐` : `되돌아올 때 ${a}부터 ${b}까지 넣은 틈보다 좁아짐`;
   return x.way > 0 ? (a === b ? `끝으로 갈 때 ${a}에서 물림` : `끝으로 갈 때 ${a}부터 ${b}까지 물림`) : a === b ? `되돌아올 때 ${a}에서 물림` : `되돌아올 때 ${a}부터 ${b}까지 물림`;
 }
+/** 그 굵기보다 좁은 동안 */
+export const tightText = (x: Pinch, k: Talk): string | null => (x.always || x.tight[0] === x.tight[1] ? null : `좁은 동안 ${k.pose(x.tight[0])} ~ ${k.pose(x.tight[1])}`);
 export const gapText = (x: Pinch, k: Talk): string => (x.gap * k.mm < 0.01 ? `${k.pose(x.at)}에서 맞닿음` : `가장 좁은 틈 ${k.len(x.gap)}(${k.pose(x.at)}에서)`);
 /** 이 줄의 부품보다 더 좁아지는 다른 움직이는 부품(뒤에 그 이름을 붙인다) */
 export const besideText = (x: Pinch, k: Talk): string => `이 둘레에서 더 좁아지는 다른 움직이는 부품까지 ${k.len(x.beside!.gap)}(${k.pose(x.beside!.at)}에서):`;
@@ -180,7 +215,10 @@ export function cureText(x: Pinch, p: Part, k: Talk): string[] {
 /** 모자라게 말하지 않게 0.01 mm까지 올린다 */
 const up = (v: number, k: Talk): number => Math.ceil(v * k.mm * 100 - 1e-6) / 100 / k.mm;
 export const ROUGH = '식이 없는 굽은 면이나 그물이라 어림값';
-export const sumText = (t: PinchTable): string => (t.list.length ? `물리는 데 ${fmtCount(t.list.length)}곳` : t.hidden ? '넣은 범위에서는 밖에서 들어올 수 있는 데에 물리는 곳이 없습니다.' : '넣은 범위에서는 이 굵기가 들어갔다가 물리는 데를 찾지 못했습니다.');
+/** 갈 수 있는 데의 것과, 걸리는 자세를 지난 뒤의 것 */
+export const freeList = (t: PinchTable): Pinch[] => t.list.filter((x) => !x.past);
+export const pastList = (t: PinchTable): Pinch[] => t.list.filter((x) => x.past);
+export const sumText = (t: PinchTable): string => (freeList(t).length ? `물리는 데 ${fmtCount(freeList(t).length)}곳` : t.hidden ? '넣은 범위에서는 밖에서 들어올 수 있는 데에 물리는 곳이 없습니다.' : '넣은 범위에서는 이 굵기가 들어갔다가 물리는 데를 찾지 못했습니다.');
 /** 범위를 덜 넣었을지 모른다는 말: 굵기마다 그만큼은 벌어지지 않는 짝, 물리는 데가 없으면 늘 */
 export function rangeTexts(t: PinchTable, k: Talk): string[] {
   return [
@@ -188,13 +226,24 @@ export function rangeTexts(t: PinchTable, k: Talk): string[] {
       const own = t.answer.narrow.filter((x) => x.girth === g);
       return own.length ? [`${k.len((p.shut ?? p.d!) / k.mm)}만큼은 한 번도 벌어지지 않아 적지 않은 데가 두 부품 ${fmtCount(own.length)}쌍에 있습니다(가장 벌어질 때 약 ${k.len(Math.max(...own.map((x) => x.gap)))}). 더 벌어지는 기구면 범위를 넓혀 다시 찾으십시오.`] : [];
     }),
-    ...(t.list.length ? [] : [RANGE]),
+    ...(freeList(t).length ? [] : [RANGE]),
+  ];
+}
+/** 이어 움직일 때: 어디까지가 갈 수 있는 데인지 */
+function linkTexts(t: PinchTable, k: Talk): string[] {
+  const { link } = t.move;
+  if (!link) return [];
+  const past = pastList(t).length;
+  return [
+    link.free ? `부딪히지 않고 움직이는 ${k.pose(link.free[0])} ~ ${k.pose(link.free[1])}에서 찾은 것입니다.` : '걸리는 데를 다 찾기 전이라, 부품이 걸려 갈 수 없는 자세의 것이 섞여 있을 수 있습니다.',
+    ...(past ? [`걸리는 자세를 지난 뒤 물리는 데 ${fmtCount(past)}곳은 막는 부품이 없다고 치고 끝까지 움직였을 때의 것이라 따로 적습니다.`] : []),
   ];
 }
 /** 답 밑에 적는 말들 */
 export function careTexts(t: PinchTable, k: Talk): string[] {
   const maybe = t.list.filter((x) => x.entry === 'maybe').length;
   return [
+    ...linkTexts(t, k),
     ...rangeTexts(t, k),
     ...(t.hidden ? [`밖에서 들어올 수 없어 뺀 데 ${fmtCount(t.hidden)}곳`] : []),
     ...(maybe ? [`밖에서 들어올 수 있는지 모르는 데 ${fmtCount(maybe)}곳도 적었습니다. 직접 보십시오.`] : []),

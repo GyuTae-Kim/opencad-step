@@ -15,13 +15,13 @@ import { hintLine, lasting, limitField } from './findgroup';
 import type { Fit } from './fits';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
-import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
+import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeOf, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
 import { follow, type Path, type Pose } from './linkage';
 import { type LinkGap, type LinkHit, MANY } from './linksweep';
 import type { MoveHost } from './moveview';
 import { type MoveRequest, type MoveResponse, posed } from './moveask';
 import { growList, placeName } from './panelview';
-import { COLORS, colorOf } from './pinchask';
+import { COLORS, colorOf, type Linking } from './pinchask';
 import { errorText, failReason } from './protocol';
 import { rackPitch, teethAbout } from './teeth';
 import { fieldNum, sceneMm } from './display';
@@ -53,6 +53,8 @@ export interface LinkHost {
   measure(p: V3, q: V3, faces: readonly [mesh: string, face: number][]): void;
   /** 이음 없이 보기로 */
   leave(): void;
+  /** 손이 끼일 데의 칸을 연다(623차 — pinchview.ts) */
+  pinch(): void;
 }
 /** 다 셈한 것: 저장하는 조각도 이것을 읽는다 */
 export interface LinkTable {
@@ -199,6 +201,13 @@ export class LinkPane implements LinkMarks {
   /** 넣은 틈보다 좁은 범위들(끄는 값) */
   get tights(): [number, number][] {
     return tightOf(this.table?.bumps ?? null);
+  }
+  /** 손이 끼일 데를 볼 기구(623차). 이음이 정해지지 않았으면 까닭 */
+  linking(): Linking | string {
+    const t = this.table;
+    if (!t) return this.why?.text ?? '이음을 고르지 않았습니다';
+    const { built, path } = t;
+    return { plane: built.plane, mech: built.mech, free: t.bumps?.done ? freeOf(t.bumps, path) : null, linkOf: (id) => built.linkOf.get(this.partOf(id)) ?? 0, at: (link, s) => matrixOf(built, path.at(Math.min(path.up.end, Math.max(path.down.end, s)))[link]!) };
   }
   /** 그 자세에서 멈췄다: 겹친 바디를 워커에 묻는다 */
   rested(): void {
@@ -832,6 +841,7 @@ export class LinkPane implements LinkMarks {
       ...(t.built.idle.length ? [hintLine(span('제 축으로만 도는 핀은 끼워진 부품과 함께 움직이는 것으로 봅니다:'), ' ', ...t.built.idle.slice(0, 6).flatMap((x, i) => [...(i ? [' · '] : []), fileSpan(this.name(x.part)), ' → ', fileSpan(this.name(x.by))]), ...(t.built.idle.length > 6 ? [' …'] : []))] : []),
       ...gearNotes(t.built, this.host.fmt).filter((x) => x.no === null && x.text !== RACK_BOTH).map((x) => hintLine(x.text)),
       ...(t.built.spare.length ? [hintLine(`이미 함께 움직이는 부품끼리라 쓰지 않은 이음: ${t.built.spare.map((i) => i + 1).join(' · ')}`)] : []),
+      h('div', { class: 'tree-tools' }, this.button('손이 끼일 데 보기', once(() => this.move.pinch()), '이어 움직이는 동안 손가락이나 손이 들어갔다가 물리는 데를 찾습니다', 'pinch')),
       h('h4', { class: 'link-head' }, '부품마다 가는 만큼'),
       h('div', { role: 'list', 'aria-label': '부품마다 가는 만큼' }, ...t.went.map((w) => this.wentRow(t, w, pose))),
       this.graph(t, '도는 각', '°', t.went.map((w) => t.at.map((s) => (t.path.at(s)[w.link]!.t * 180) / Math.PI)), t.went.map((_, i) => i)),

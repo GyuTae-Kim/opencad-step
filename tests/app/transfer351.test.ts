@@ -78,7 +78,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/app/madeview.ts', "this.open().postMessage({ id: turn, type: 'find',", false, 'T43 지금 문서와 고른 파일들(617차) — File · Blob 참조와 수(버퍼 없음)'],
   ['src/app/madeview.ts', "this.open().postMessage({ id, type: 'show',", false, 'T43 겹쳐 볼 파일 하나(617차) — File · Blob 참조와 수(버퍼 없음)'],
   ['src/worker/drain.worker.ts', "const say = (m: DrainResponse): void => ctx.postMessage(m, m.type === 'drain' ? m.result.pools.map((p) => p.skin.buffer) : []);", true, 'T38 고임마다의 겉(612차) — 그 버퍼를 옮김'],
-  ['src/worker/pinch.worker.ts', "const say = (m: PinchResponse): void => ctx.postMessage(m, m.type === 'pinches' ? m.answer.list.map((p) => p.spots.buffer) : []);", true, 'T44 물리는 데마다의 칸(619차) — 그 버퍼를 옮김'],
+  ['src/worker/pinch.worker.ts', "const say = (m: PinchResponse): void => ctx.postMessage(m, m.type === 'pinches' ? m.answer.list.flatMap((p) => [p.spots.buffer, ...(p.twin ?? []).map((t) => t.spots.buffer)]) : []);", true, 'T44 물리는 데마다의 칸(619차. 둘 다 움직이면 상대 쪽의 칸까지 — 623차) — 그 버퍼를 옮김'],
   ['src/worker/torch.worker.ts', 'const say = (m: TorchResponse): void => ctx.postMessage(m);', false, 'T37 이음마다의 답과 진행(611차) — 수 몇 개씩의 객체라 옮길 버퍼가 없음'],
   ['src/worker/wrench.worker.ts', 'const say = (m: WrenchResponse): void => ctx.postMessage(m);', false, 'T36 볼트마다의 답과 진행(609차) — 수 몇 개씩의 객체라 옮길 버퍼가 없음'],
   ['src/worker/fold.worker.ts', 'const say = (m: FoldResponse): void => ctx.postMessage(m);', false, 'T35 접는 걸음과 진행(607차) — 수 몇 개씩의 객체라 옮길 버퍼가 없음'],
