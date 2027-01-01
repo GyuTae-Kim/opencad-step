@@ -4,11 +4,13 @@
 import { translate } from '../../site/i18n-core.mjs';
 import { answerText, blocksOf, deepText, groupWords, lenOf, LEN_NOTES, type LenTable, LIMIT, partAt, rangeText, sumText, tally, growText, unthreaded, whyText, wrongText } from './boltlenask';
 import { distinct, type Limits, type Say } from './boltlen';
+import { type Again, splitBuy, stateText } from './boltswap';
 import { type Fmt, screenLanguage } from './display';
 import type { StepDoc } from './doc';
 import { toCsv } from './export';
 import type { FileNote } from './facedxf';
 import type { FastTable } from './fastview';
+import { itemName } from './fastwords';
 import { fmtCount } from './format';
 import { type Cell, writeXlsx } from './xlsx';
 
@@ -25,16 +27,16 @@ function notesOf(s: Say, x: LenTable, t: FastTable, d: StepDoc, f: Fmt, tr: Tr):
 /** 묶음의 이름 */
 const nameOf = (x: LenTable, i: number, f: Fmt, tr: Tr): string => { const { words, file } = groupWords(x.base.groups[i]!, f); return [tr(words), ...file].join(' · '); };
 
-/** 볼트마다 한 줄 */
-export function lenRows(d: StepDoc, t: FastTable, x: LenTable, f: Fmt, tr: Tr = (s) => s): (string | number)[][] {
+/** 볼트마다 한 줄. again이 있으면 지금 길이와 바꾼 길이로 조일 수 있는지도(619차) */
+export function lenRows(d: StepDoc, t: FastTable, x: LenTable, f: Fmt, tr: Tr = (s) => s, again: Again | null = null): (string | number)[][] {
   const u = (ko: string): string => `${tr(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const n = (mm: number): string | number => (Number.isFinite(mm) ? Number(((mm / x.base.mm) * f.factor).toFixed(5)) + 0 : '');
   return [
-    [tr('번호'), tr('볼트'), u('지금 길이'), u('바꿀 길이'), u('되는 길이부터'), u('되는 길이까지'), tr('길이 바꿈'), tr('까닭'), u('X'), u('Y'), u('Z')],
+    [tr('번호'), tr('볼트'), u('지금 길이'), u('바꿀 길이'), u('되는 길이부터'), u('되는 길이까지'), tr('길이 바꿈'), tr('까닭'), ...(again ? [tr('지금 길이로 공구'), tr('바꾼 길이로 공구')] : []), u('X'), u('Y'), u('Z')],
     ...x.plans.flatMap((p, i) =>
       p.says.map((s) => {
         const at = t.joints[s.bolt.joint]!.bolt.found!.o.map((c) => Number((c * f.factor).toFixed(5)) + 0);
-        return [x.base.tags[s.bolt.joint]!, nameOf(x, i, f, tr), n(s.bolt.now), n(s.to), s.range ? n(s.range.lo) : '', s.range ? n(s.range.hi) : '', tr(answerText(s, lenOf(f, x.base.mm))), [...(s.range?.short ? [tr(rangeText(s.range, lenOf(f, x.base.mm)))] : []), ...notesOf(s, x, t, d, f, tr)].join('; '), ...at];
+        return [x.base.tags[s.bolt.joint]!, nameOf(x, i, f, tr), n(s.bolt.now), n(s.to), s.range ? n(s.range.lo) : '', s.range ? n(s.range.hi) : '', tr(answerText(s, lenOf(f, x.base.mm))), [...(s.range?.short ? [tr(rangeText(s.range, lenOf(f, x.base.mm)))] : []), ...notesOf(s, x, t, d, f, tr)].join('; '), ...(again ? [again.now, again.then].map((r) => tr(stateText(r, s.bolt.joint))) : []), ...at];
       }),
     ),
   ];
@@ -85,17 +87,24 @@ export function lenSections(d: StepDoc, t: FastTable, x: LenTable, f: Fmt, tr: T
   ];
 }
 
-export async function lenFile(what: 'csv' | 'xlsx', d: StepDoc, t: FastTable, x: LenTable, f: Fmt): Promise<File> {
+export async function lenFile(what: 'csv' | 'xlsx', d: StepDoc, t: FastTable, x: LenTable, f: Fmt, again: Again | null = null): Promise<File> {
   const tr: Tr = (ko) => translate(ko, screenLanguage());
-  const rows = lenRows(d, t, x, f, tr);
+  const rows = lenRows(d, t, x, f, tr, again);
   if (what === 'csv') return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: '-bolt-lengths.csv', notes: [`볼트마다 되는 길이와 바꿀 길이를 CSV로 저장했습니다: 모두 ${fmtCount(rows.length - 1)}줄.`] };
   const u = f.unit ? ` (${f.unit})` : '';
   const cell = (v: string | number): Cell => (typeof v === 'number' ? { num: String(v), places: Math.min(3, (String(v).split('.')[1] ?? '').length) } : v);
   const bold = (l: (string | number)[]): Cell[] => l.map((s) => ({ text: String(s), bold: true }));
   const counts: Cell[][] = x.plans.flatMap((_, i) => [...countsOf(x, i).map(({ long, was, now }): Cell[] => [nameOf(x, i, f, tr), cell(Number(((long / x.base.mm) * f.factor).toFixed(5))), { num: String(was) }, { num: String(now) }]), ...saidOf(d, t, x, i, f, tr).map((s): Cell[] => [s])]);
+  // 619차: 볼트 말고도 살 것 모두. 볼트는 살 길이마다 줄을 나눈다
+  const n = (v: number): Cell => cell(Number((v * f.factor).toFixed(5)));
+  const buys: Cell[][] = splitBuy(t, x).map(({ row: { first: q, items, nos, names }, to }) => {
+    const thin = q.kind === 'nut' || q.kind === 'washer';
+    return [tr(itemName(q, f)), thin ? '' : n(q.long), thin ? '' : n(to === null ? q.long : to / x.base.mm), { num: String(items.length) }, nos.join(', '), names.join(', ')];
+  });
   const text = await writeXlsx([
     { name: tr('살 개수'), rows: [bold([tr('볼트'), `${tr('길이')}${u}`, tr('지금 개수'), tr('바꾼 뒤 개수')]), ...counts, [], ...[...limitsOf(x, f, tr), ...LEN_NOTES.map(tr)].map((s): Cell[] => [s])], wide: [44, 14, 12, 14], head: 1 },
-    { name: tr('볼트마다'), rows: [bold(rows[0]!), ...rows.slice(1).map((r) => r.map(cell))], wide: [12, 34, 12, 12, 14, 14, 30, 60, 12, 12, 12], head: 1 },
+    { name: tr('볼트마다'), rows: [bold(rows[0]!), ...rows.slice(1).map((r) => r.map(cell))], wide: [12, 34, 12, 12, 14, 14, 30, 60, ...(again ? [24, 24] : []), 12, 12, 12], head: 1 },
+    { name: tr('살 목록'), rows: [bold([tr('종류와 규격'), `${tr('파일의 길이')}${u}`, `${tr('살 길이')}${u}`, tr('개수'), tr('번호'), tr('이름')]), ...buys], wide: [34, 14, 14, 10, 14, 40], head: 1 },
   ]);
-  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-bolt-lengths.xlsx', notes: [`볼트 종류 줄이기를 엑셀로 저장했습니다: 살 개수와 볼트마다의 장, 볼트 ${fmtCount(rows.length - 1)}개.`] };
+  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-bolt-lengths.xlsx', notes: [`볼트 종류 줄이기를 엑셀로 저장했습니다: 살 개수 · 볼트마다 · 살 목록의 장, 볼트 ${fmtCount(rows.length - 1)}개.`] };
 }

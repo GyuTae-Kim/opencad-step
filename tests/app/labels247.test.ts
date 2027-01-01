@@ -896,6 +896,43 @@ const ROWS: Row[] = [
     find: (el) => [el.parentElement?.querySelector(':scope > span')],
     proof: [['src/app/weldview.ts', "h('label', { class: 'fit-field' }, span('용접할 쪽'), select)"]],
   },
+  // 619차: 손이 끼일 데를 열어야 나와 이 틀에는 그리지 않는다(pinchview619가 그린다)
+  {
+    id: 'F100',
+    at: 'pinchview.ts name',
+    file: 'src/app/pinchview.ts',
+    line: "const name = h('input', { type: 'text', class: 'dlg-input', value: own ? '' : p.name, placeholder: own ? p.name : '', autocomplete: 'off', maxlength: '40' });",
+    kind: '글 칸 input[text](볼 몸의 이름)',
+    seen: '감싼 label.fit-field 안 「볼 몸」',
+    form: '아무 글이나 · 40자까지',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/pinchview.ts input.dlg-input[text]',
+    sel: '.pinch-size label.fit-field input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/pinchview.ts', "h('label', { class: 'fit-field' }, h('span', {}, '볼 몸'), name)"]],
+  },
+  {
+    id: 'F101',
+    at: 'pinchview.ts outer',
+    file: 'src/app/pinchview.ts',
+    line: "const outer = h('input', { type: 'checkbox' });",
+    kind: '확인 칸 input[checkbox](밖에서 들어올 수 있는 데만 보기)',
+    seen: '감싼 label.check 안 「밖에서 들어올 수 있는 데만 보기」',
+    form: '켬·끔',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/pinchview.ts input[checkbox]',
+    sel: '.pinch label.check input',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/pinchview.ts', "h('label', { class: 'check' }, outer, span('밖에서 들어올 수 있는 데만 보기'))"]],
+  },
   // 618차: 볼트 종류 줄이기를 열어야 나와 이 틀에는 그리지 않는다(boltlenview618이 그린다)
   {
     id: 'F98',
@@ -1502,6 +1539,7 @@ const PLACEHOLDERS: [file: string, line: string, what: string][] = [
   ['src/app/inspectview.ts', "{ placeholder: '±0.1',", 'F40 검사표의 공차 — 보이는 이름표가 따로(적는 꼴을 덧붙임)'],
   ['src/app/inspectview.ts', "placeholder: '0.5 6 0.1", 'F42 일반 공차의 표 — 접이 칸의 제목과 안내 줄이 따로(적는 꼴을 덧붙임)'],
   ['src/app/stackview.ts', '{ placeholder: hint }', 'F44 공차 쌓기의 공차 — 보이는 이름표가 따로(적는 꼴 ±0.1을 덧붙임)'],
+  ['src/app/pinchview.ts', "placeholder: own ? p.name : ''", 'F100 볼 몸의 이름 — 보이는 이름표가 따로(비우면 쓰는 이름을 덧붙임, 619차)'],
   ['src/app/quoteview.ts', "placeholder: tail ? '0' : NONE", 'F30 가공 견적의 값 — 보이는 이름표가 따로(비우면 무엇인지 덧붙임)'],
   ['src/app/styles.css', 'input::placeholder {', '자리 글 색(대비 — 칸 아님)'],
   ['src/app/styles.css', '.tree-filter::placeholder {', '542차: 이름 거르기 자리 글 크기(손가락 기기 — 칸 아님)'],
@@ -1764,7 +1802,7 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 11줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 12줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');

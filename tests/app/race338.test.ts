@@ -135,7 +135,9 @@ const WAITS: Record<string, number> = {
   // 597차: 움직여 보기 — 묶음의 조각을 받은 뒤(C21), 두 워커의 듣개 여섯과 요청 셋(W18)
   'src/app/movetool.ts': 2,
   // 603차: CSV 조각을 받은 뒤 그 묶음이 아직 열려 있는지
-  'src/app/moveview.ts': 10,
+  // 619차: 손이 끼일 데의 묶음을 받는 사이 닫았거나 이미 열었으면 열지 않음, 그 파일은 그새 닫았으면 저장하지 않음
+  'src/app/moveview.ts': 11,
+  'src/app/pinchview.ts': 1,
   // 598차: 검사표 — 묶음의 조각을 받은 뒤(C22), 읽고 저장하고 들이는 넷(C23)
   'src/app/inspecttool.ts': 1,
   // 599차: 공차 쌓기 — 묶음의 조각을 받은 뒤(C24)

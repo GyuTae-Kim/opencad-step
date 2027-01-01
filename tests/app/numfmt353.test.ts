@@ -235,6 +235,7 @@ const RAW_OK: Record<string, string> = {
   'src/app/drillview.ts steps.length': '프로그램의 주석(SETUP 1 OF 4 — 기계의 글, 609차)',
   'src/app/drillask.ts p': '나사의 호칭(M8×1.25 — 도면과 같은 꼴로, 608차)',
   'src/app/nestpaper.ts l.nos.length': 'DXF 맨 앞의 주석(아스키 — 묶음 부호 없이, 606차)',
+  'src/app/pinchview.ts girth % COLORS.length': '색의 class 이름(pinch-1 — 화면 글 아님, 619차)',
   'src/app/pdf.ts pages.length': 'PDF 파일 글(쪽 수 — 화면 아님)',
   'src/app/pdftext.ts set.length': 'PDF 파일 글(글꼴 하나에 담은 글자 수 — 화면 아님, 570차)',
   'src/app/pdf.ts body.length': 'PDF 파일 글(쪽 내용의 바이트 수 — 화면 아님)',

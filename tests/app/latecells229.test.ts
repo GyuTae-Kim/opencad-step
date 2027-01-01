@@ -1425,7 +1425,9 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'mill.ts': 1,
       'millpaper.ts': 3,
       // 618차: 볼트 종류 줄이기의 CSV · 엑셀에 적는 수(끝자리 자르기)
-      'boltlenpaper.ts': 3,
+      'boltlenpaper.ts': 4,
+      // 619차: 손이 끼일 데의 CSV · 엑셀에 적는 수(끝자리 자르기)
+      'pinchpaper.ts': 4,
       // 605차: 3D 프린트 표의 CSV · 엑셀에 적는 수
       'printpaper.ts': 2,
       // 606차: 묶음의 열쇠와 같은 배치를 가리는 열쇠, 엑셀과 CSV에 적는 수, 화면 칸에 넣는 수와 배치도의 좌표(svg — 화면 글이 아니다)

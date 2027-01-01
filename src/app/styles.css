@@ -2087,6 +2087,31 @@ table.bend-table td:first-child {
 .lift .fit-limits {
   grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
 }
+/* 619차: 손이 끼일 데 — 볼 몸마다 네 칸과 빼기 단추(좁으면 둘씩), 굵기마다의 색 */
+.pinch-size {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.pinch-dot {
+  display: inline-block;
+  border: 5px solid rgb(214 31 97);
+  border-radius: 50%;
+}
+.pinch-1 {
+  border-color: rgb(237 140 13);
+}
+.pinch-2 {
+  border-color: rgb(107 64 209);
+}
+.pinch-3 {
+  border-color: rgb(0 128 140);
+}
+.pinch-4 {
+  border-color: rgb(140 89 26);
+}
+.pinch-5 {
+  border-color: rgb(51 140 38);
+}
 .mold-key {
   display: flex;
   align-items: center;

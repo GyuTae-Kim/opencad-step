@@ -18,7 +18,7 @@ export interface Got extends WrenchResult {
   of(bolt: string): JointSay;
 }
 /** 공구의 치수를 주지 않으면 앱의 처음 값 */
-export function reach(kit: Kit, tools: Partial<Tools> = {}, { gone = [], mirror = false, step = () => {} }: { gone?: readonly string[]; mirror?: boolean; step?: (done: number, total: number) => void } = {}): Got {
+export function reach(kit: Kit, tools: Partial<Tools> = {}, { gone = [], mirror = false, step = () => {}, to = {} }: { gone?: readonly string[]; mirror?: boolean; step?: (done: number, total: number) => void; /** 619차: 길이를 바꿔 볼 볼트의 이름 → mm */ to?: Record<string, number> } = {}): Got {
   const d = kit.load() as unknown as StepDoc;
   const at = d.scene.meshes.map((m) => m.id);
   const mm = d.scene.units === 'inch' ? 25.4 : 1;
@@ -26,7 +26,7 @@ export function reach(kit: Kit, tools: Partial<Tools> = {}, { gone = [], mirror 
   if (mirror) for (const m of d.scene.meshes) m.matrix = Float64Array.from(m.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], (v, i) => (i % 4 ? v : 0 - v));
   const q = fastenAsk(d, () => true);
   const t = fastened(findFasteners(q.ask.shapes, q.ask.seats), q.ids, partAsk(d as never, () => true), (id) => d.scene.meshes.find((m) => m.id === id)?.name ?? id, mm);
-  const { ask, ids } = wrenchAsk(d, { ...t, ids: q.ids } as unknown as FastTable, at, mm, { ...startTools(), ...tools });
+  const { ask, ids } = wrenchAsk(d, { ...t, ids: q.ids } as unknown as FastTable, at, mm, { ...startTools(), ...tools }, new Map(t.joints.flatMap((j, i) => { const long = to[kit.names[at.indexOf(q.ids[j.bolt.seat]!)]!]; return long === undefined ? [] : [[i, long] as const]; })));
   const name = (seat: number): string => kit.names[at.indexOf(ids[seat]!)] ?? '?';
   ask.seats.forEach((q, i) => gone.includes(name(i)) && (q.origin = [1e7, 1e7, 1e7]));
   const r = structuredClone(findWrench(structuredClone(ask), step));

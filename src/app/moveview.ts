@@ -3,6 +3,7 @@
  *
  * - 셈은 워커(move.worker.ts)가 처음부터 끝까지 한 번에 한다. 막대를 움직이는 동안에는 3D의 부품만 옮기고, 멈춘 자세에서 겹친 부품을 워커에 물어 칠한다
  * - 축은 고른 면(원기둥 · 원뿔의 축, 평면은 수직)이나 모서리, 끼움에서 찾은 축과 구멍, X · Y · Z다. 함께 움직일 부품(볼트 · 핀)은 닿아 있거나 끼워진 것을 보이기만 하고 사람이 고른다
+ * - 619차: 「손이 끼일 데 보기」를 누르면 같은 움직임으로 넣은 굵기가 물리는 데를 찾는 칸(pinchview.ts)을 받아 끼운다
  * - 움직인 자세는 3D와 측정 · 면 고르기 · 단면이 함께 쓴다(doc.ts sceneNow). 파일과 저장하는 것은 제자리 그대로다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -21,6 +22,7 @@ import { shapeOf } from './moldshape';
 import { type MoveRequest, type MoveResponse, posed, poseMatrix, type V3 } from './moveask';
 import type { PanelHost } from './panel';
 import { growList, pairKeys, placeName } from './panelview';
+import type { PinchPane } from './pinchview';
 import { errorText, failReason } from './protocol';
 import { seatsOf } from './seats';
 import { cameraBack, cameraLooking } from './viewhelp';
@@ -29,6 +31,7 @@ import { warningNodes } from './warnparts';
 
 export type MoveHost = PanelHost &
   Partial<Pick<FindHost, 'fail' | 'saveDxf'>> & {
+    drawMarks?(): void;
     readonly viewer: Viewer3d | null;
     applyLooks?(): void;
     paint?(h: Hi): void;
@@ -91,11 +94,14 @@ export class MoveView implements Poser {
   private readonly form = h('div', {});
   private readonly bar = h('div', { class: 'move-bar', role: 'group', 'aria-label': '움직임 조절' });
   private readonly out = h('div', {});
+  /** 손이 끼일 데의 칸(619차) */
+  private readonly more = h('div', {});
+  private pinch: PinchPane | null = null;
   private readonly seats: Map<string, ProductNode>;
 
   constructor(private readonly d: StepDoc, private readonly host: MoveHost, private readonly gone: () => void) {
     this.seats = seatsOf(d.products);
-    this.el.append(h('h2', {}, '움직여 보기'), this.form, this.bar, this.out);
+    this.el.append(h('h2', {}, '움직여 보기'), this.form, this.bar, this.out, this.more);
     this.el.addEventListener('keydown', pairKeys);
   }
 
@@ -116,7 +122,8 @@ export class MoveView implements Poser {
     return this.posedScene.scene;
   }
   /** 겉모습(app.ts applyLooks): 움직인 자리와 걸린 부품의 색 */
-  looks(inp: LookInput): LookInput {
+  looks(was: LookInput): LookInput {
+    const inp = this.pinch?.looks(was) ?? was;
     if (!this.posed) return inp;
     const T = this.matrix();
     return { ...inp, poses: new Map([...this.ids].map((id) => [id, T])), tint: new Map([...this.met].map((id) => [id, HIT])) };
@@ -172,6 +179,7 @@ export class MoveView implements Poser {
   }
   private reset(): void {
     this.stop();
+    this.unpinch();
     this.go(0);
     this.ids = new Set();
     this.axis = null;
@@ -185,6 +193,7 @@ export class MoveView implements Poser {
   /** 워커를 끝낸다(문서를 바꾸거나 묶음을 닫을 때) */
   stop(): void {
     this.halt();
+    this.pinch?.halt();
     this.worker?.terminate();
     this.finder?.terminate();
     this.worker = this.finder = null;
@@ -192,6 +201,7 @@ export class MoveView implements Poser {
   /** 묶음을 닫는다(빼는 차례를 열 때도 — pulltool.ts) */
   close(): void {
     this.stop();
+    this.unpinch();
     this.go(0);
     this.host.paint?.({});
     this.gone();
@@ -317,6 +327,7 @@ export class MoveView implements Poser {
 
   private run(): void {
     this.halt();
+    this.pinch?.stale();
     this.worker?.terminate();
     this.worker = null;
     this.answer = null;
@@ -505,6 +516,7 @@ export class MoveView implements Poser {
     if (!this.ids.size) return;
     if (!this.el.contains(document.activeElement)) this.draw();
     if (this.answer) this.result(false);
+    if (!this.more.contains(document.activeElement)) this.pinch?.show();
   }
   private closer(): HTMLElement {
     const b = h('button', { type: 'button', class: 'btn small', title: '부품을 제자리로 되돌리고 묶음을 닫습니다' }, '제자리로 하고 닫기');
@@ -711,7 +723,40 @@ export class MoveView implements Poser {
     const rows = (up?.hits.length ?? 0) + (down?.hits.length ?? 0) + (up?.near ? 1 : 0) + (down?.near ? 1 : 0);
     const csv = h('button', { type: 'button', class: 'btn small', title: '걸리는 자세와 두 부품, 닿는 자리를 한 줄씩 저장합니다' }, 'CSV로 저장');
     csv.addEventListener('click', once(() => this.save()));
-    this.out.replaceChildren(...kids, h('div', { class: 'tree-tools' }, ...(rows && !this.seeking ? [csv] : []), again, this.closer()));
+    this.out.replaceChildren(...kids, h('div', { class: 'tree-tools' }, ...(rows && !this.seeking ? [csv] : []), ...(this.pinch ? [] : [this.pincher()]), again, this.closer()));
+  }
+  /** 손이 끼일 데(619차): 같은 부품을 같은 길로 움직이며 넣은 굵기가 물리는 데 */
+  private pincher(): HTMLElement {
+    const b = h('button', { type: 'button', class: 'btn small', title: '움직이는 동안 손가락이나 손이 들어갔다가 물리는 데를 찾습니다' }, '손이 끼일 데 보기');
+    b.addEventListener('click', once(() => this.openPinch()));
+    return b;
+  }
+  private openPinch(): void {
+    const { d, host } = this;
+    void import('./pinchview')
+      .catch(host.fail?.('손이 끼일 데를 보는 기능을 받지 못했습니다.', () => this.openPinch()))
+      .then((m) => {
+        if (!m || d.move !== this || this.pinch) return;
+        this.pinch = d.pinch = new m.PinchPane(d, host, {
+          moving: () => this.axis && { kind: this.kind, o: this.axis.o, a: this.axis.a, axis: this.axis.name, lo: this.lo, hi: this.hi, ids: [...this.ids] },
+          go: (s) => {
+            this.halt();
+            this.go(s);
+          },
+        });
+        this.more.replaceChildren(this.pinch.el);
+        if (this.answer) this.result(false);
+        const body = this.el.closest('.panel-body');
+        if (body) body.scrollTop += this.pinch.el.getBoundingClientRect().top - body.getBoundingClientRect().top;
+        this.pinch.el.querySelectorAll<HTMLElement>('input[type=number]')[0]?.focus({ preventScroll: true });
+      });
+  }
+  private unpinch(): void {
+    if (!this.pinch) return;
+    this.pinch.drop();
+    this.pinch = null;
+    this.d.pinch = undefined;
+    this.more.replaceChildren();
   }
   private save(): void {
     const { d, host, answer, sent } = this;

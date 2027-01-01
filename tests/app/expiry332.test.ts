@@ -100,7 +100,7 @@ describe('332차 (A) 자료 자리 표·persist 부름·사전(소스 글)', () 
       // 607차: 절곡기 공구의 값(열쇠 하나 — 수 열둘쯤). 파일의 내용은 남기지 않는다
       // 614차: 상자와 판 · 완충 · 팔레트의 값(열쇠 하나)
       // 615차: 칠할 넓이의 틈 · 두께(열쇠 하나). 616차: 부품을 뺄 때 옆으로 남길 틈(열쇠 하나). 617차: 전에 만든 부품을 찾을 때의 거리 · 몫 · 요약을 남길지(열쇠 하나)
-      item: ['src/app/coatask.ts', 'src/app/display.ts', 'src/app/drainask.ts', 'src/app/foldask.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/liftask.ts', 'src/app/madeask.ts', 'src/app/packask.ts', 'src/app/pullask.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts', 'src/app/torchask.ts', 'src/app/weldkeep.ts', 'src/app/wrenchask.ts', 'src/app/wrenchkinds.ts'],
+      item: ['src/app/coatask.ts', 'src/app/display.ts', 'src/app/drainask.ts', 'src/app/foldask.ts', 'src/app/inspectstore.ts', 'src/app/keys.ts', 'src/app/liftask.ts', 'src/app/madeask.ts', 'src/app/packask.ts', 'src/app/pinchask.ts', 'src/app/pullask.ts', 'src/app/resize.ts', 'src/app/stackkeep.ts', 'src/app/theme.ts', 'src/app/torchask.ts', 'src/app/weldkeep.ts', 'src/app/wrenchask.ts', 'src/app/wrenchkinds.ts'],
     });
   });
 

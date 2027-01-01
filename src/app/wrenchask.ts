@@ -8,7 +8,7 @@ import type { Fmt } from './display';
 import { meshById, type StepDoc } from './doc';
 import type { FastTable } from './fastview';
 import type { Joint as FastJoint } from './fasttable';
-import type { FitSeat, V3 } from './fits';
+import { dot, type FitSeat, placing, type V3 } from './fits';
 import { holeShape } from './holetable';
 import { safeLocalStorage } from './theme';
 import { type Dim, type DriverSize, type End, type EndSay, type InSize, type Joint, type JointSay, type OutSize, type Reach, type Room, type Say, sizeKey, type ToolKind, type Tools, type Trial, type TrySay, type WrenchAsk, type WrenchResult, type WrenchShape } from './wrench';
@@ -80,8 +80,7 @@ export function keepTools(x: Tools | null): void {
   }
 }
 
-/** 공구가 물 데가 있는 볼트들과, 부품들의 자리. seen은 표를 찾을 때 보이던 그물 모두(면의 표가 없거나 닫히지 않은 것도 막는 것으로 본다) */
-/** 표의 바디들 뒤에 그때 보이던 나머지를 이은 형상과 자리 */
+/** 표의 바디들 뒤에 그때 보이던 나머지를 이은 형상과 자리. seen은 표를 찾을 때 보이던 그물 모두(면의 표가 없거나 닫히지 않은 것도 막는 것으로 본다) */
 export function aroundAsk(d: StepDoc, t: Pick<FastTable, 'ids'>, seen: readonly string[]): { shapes: WrenchShape[]; seats: FitSeat[]; ids: string[] } {
   const known = new Set(t.ids);
   const ids = [...t.ids, ...seen.filter((id) => !known.has(id))];
@@ -100,9 +99,18 @@ export function aroundAsk(d: StepDoc, t: Pick<FastTable, 'ids'>, seen: readonly 
   });
   return { shapes, seats, ids };
 }
-export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'ids'>, seen: readonly string[], mm: number, tools: Tools): { ask: WrenchAsk; ids: string[] } {
+/** to는 길이를 바꿔 볼 볼트(joints의 번호)와 그 길이(mm — 619차): 꺼낼 자리와 소켓에 드는 끝을 그 길이로 보고, 다른 볼트를 막는 것으로도 그 길이로 놓는다 */
+export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'ids'>, seen: readonly string[], mm: number, tools: Tools, to: ReadonlyMap<number, number> = new Map()): { ask: WrenchAsk; ids: string[] } {
   const { shapes, seats, ids } = aroundAsk(d, t, seen);
-  const joints = t.joints.map((j) => jointOf(j, t, mm));
+  const joints = t.joints.map((j, i) => jointOf(j, t, mm, to.get(i)));
+  const made = new Map<string, number>();
+  for (const [i, long] of to) {
+    const { seat, found } = t.joints[i]!.bolt;
+    const own = seats[seat]!;
+    const key = `${own.shape}|${long}|${found!.hi}`;
+    if (!made.has(key)) made.set(key, shapes.push(stretched(shapes[own.shape]!, own, found!, long / mm)) - 1);
+    seats[seat] = { ...own, shape: made.get(key)! };
+  }
   // 이 볼트들이 쓰는 크기만: 다른 파일에서 남긴 크기는 화면과 종이에 적지 않는다
   const full: Tools = { ...tools, out: {}, in: {}, rec: {} };
   for (const e of joints.flatMap((j) => j.ends)) {
@@ -115,9 +123,24 @@ export function wrenchAsk(d: StepDoc, t: Pick<FastTable, 'joints' | 'items' | 'i
   return { ask: { shapes, seats, mm, joints, tools: full }, ids };
 }
 
-/** 볼트 하나의 끝들: 머리와 가장 바깥 너트. 길이는 mm로 */
-function jointOf(j: FastJoint, t: Pick<FastTable, 'items'>, mm: number): Joint {
-  const x = j.bolt.found!;
+/** 길이를 바꾼 볼트의 그물: 자루(접시머리면 머리 아래)의 꼭짓점을 축을 따라 늘리거나 줄인다. 굵기와 머리는 그대로다 */
+function stretched(s: WrenchShape, seat: FitSeat, { o, a, hi, head, high, point: point0 = 0 }: NonNullable<FastJoint['bolt']['found']>, to: number): WrenchShape {
+  const { point, way } = placing(seat);
+  const cols = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(way);
+  // 끝의 모따기는 통째로 옮기고, 그 앞은 고르게 늘린다
+  const [from, tip, more] = [head === 'sunk' ? high : 0, hi - point0, to - hi];
+  const P = Float32Array.from(s.positions);
+  for (let i = 0; i < P.length; i += 3) {
+    const p = point([P[i]!, P[i + 1]!, P[i + 2]!]);
+    const z = p.reduce((n, v, c) => n + (v - o[c]!) * a[c]!, 0);
+    const by = Math.min(1, Math.max(0, (z - from) / (tip - from))) * more;
+    if (by) cols.forEach((c, n) => (P[i + n] = P[i + n]! + (by * dot(c, a)) / dot(c, c)));
+  }
+  return { ...s, positions: P };
+}
+/** 볼트 하나의 끝들: 머리와 가장 바깥 너트. 길이는 mm로. to는 바꿔 볼 길이 */
+function jointOf(j: FastJoint, t: Pick<FastTable, 'items'>, mm: number, to?: number): Joint {
+  const x = to === undefined ? j.bolt.found! : { ...j.bolt.found!, hi: to / mm };
   const by = (p: readonly number[], a: readonly number[], h: number): V3 => p.map((c, k) => (c + a[k]! * h) * mm) as V3;
   const back = (v: readonly number[]): V3 => v.map((c) => 0 - c) as V3;
   const ends: End[] = [];

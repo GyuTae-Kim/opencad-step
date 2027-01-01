@@ -146,11 +146,13 @@ const DYNAMIC: Record<string, string[]> = {
   // 589차: 고른 부품의 STEP 저장도
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
   // 603차: 걸리는 부품의 CSV
-  'src/app/moveview.ts': ['./hitcsv'],
+  'src/app/moveview.ts': ['./pinchview', './hitcsv'],
   // 614차: 상자에 담기의 묶음과 그 파일
   'src/app/packtool.ts': ['./packview'],
   'src/app/packview.ts': ['./packpaper'],
   'src/app/panelview.ts': ['./hitcsv'],
+  // 619차: 손이 끼일 데의 파일
+  'src/app/pinchview.ts': ['./pinchpaper'],
   'src/app/printview.ts': ['./printpaper'],
   'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview', './foldview', './drillview'],
   // 616차: 이 부품을 빼려면의 묶음과 그 파일
@@ -212,6 +214,8 @@ const WORKERS: Record<string, string[]> = {
   // 605차: 3D 프린트 표 — 받지 못하면 틀(findgroup.ts)이 까닭을 적는다
   // 614차: 상자에 담기의 셈 — 받지 못하면 그 묶음에 까닭
   'src/app/packview.ts': ['../worker/pack.worker.ts'],
+  // 619차: 손이 끼일 데 — 받지 못하면 그 칸에 까닭
+  'src/app/pinchview.ts': ['../worker/pinch.worker.ts'],
   'src/app/printview.ts': ['../worker/print.worker.ts'],
   // 562차: 투영도 DXF — 받지 못하면 알림과 「다시 시도」
   'src/app/projectrun.ts': ['../worker/project.worker.ts'],
@@ -295,6 +299,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/bendview.ts', "'벤딩 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/bendview.ts', "const again = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
   ['src/app/moveview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());"],
+  ['src/app/moveview.ts', ".catch(host.fail?.('손이 끼일 데를 보는 기능을 받지 못했습니다.', () => this.openPinch()))"],
+  ['src/app/pinchview.ts', "void import('./pinchpaper').catch(host.fail?.('손이 끼일 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/pinchview.ts', "'손이 끼일 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/panelview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);"],
   ['src/app/weldview.ts', "const retry = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
   ['src/app/millview.ts', "const retry = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
