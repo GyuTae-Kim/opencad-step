@@ -3,6 +3,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { type Brake, followOrder, sideView, sizeAfter } from '../src/app/foldorder';
+import { gaugeText } from '../src/app/foldask';
+import { gapOf } from '../src/app/foldhull';
 import { paintOrder, solidPic } from '../src/app/foldpic';
 import { benchOf, flange, K, solve, stepOf, whyOf } from './foldcheck';
 import { line, type Panel, rectangle } from './sheetText';
@@ -66,6 +68,33 @@ describe('607차 접는 차례', () => {
     // 끝이 40 mm 비스듬히 깎인 날개: 어깨가 닿는 줄(5 mm 남짓)까지 깎인 만큼
     const cut = solve(benchOf(box(200, 100, flange(2, 200, 30, { panel: { ring: line([0, 0], [200, 0], [160, 30], [0, 30]) } })), 1.5)).steps[0]!;
     expect([cut.stuck, cut.bare, cut.gauge]).toEqual([null, expect.closeTo((40 / 30) * (6 * Math.SQRT2 - 3.5), 1), expect.closeTo(30 + HALF, 1)]);
+  });
+
+  it('618차: 옆에서 본 볼록한 그림의 귀가 반올림으로 겹쳐도, 거울에 비쳐도 사이를 같게 잰다', () => {
+    // 네모의 밑변에서 2 떨어진 마름모. 둘째 귀가 1e-13만큼 밖으로 겹쳤다
+    const box2 = [0, 0, 10, 0, 10, -1e-13, 10, 5, 0, 5];
+    const kite = Float64Array.of(5, -2, 2, -5, 5, -8, 8, -5);
+    const flip = (l: readonly number[]): Float64Array => Float64Array.from(l, (v, i) => (i % 2 ? v : -v));
+    expect([gapOf(Float64Array.from(box2), kite), gapOf(kite, Float64Array.from(box2)), gapOf(flip(box2), flip([...kite]))].map((v) => Number(v.toFixed(9)))).toEqual([2, 2, 2]);
+    // 8 mm 떨어진 램에 닿는다고 하던 판(무작위의 씨 700003): 높이 42.4인 날개는 90°에서도 램 밑면까지 8.8 mm가 남는다
+    const b = benchOf(box(205.4, 42.8, flange(0, 205.4, 42.4, { r: 4 }), flange(1, 42.8, 57.5, { r: 4, bends: [flange(2, 42.8, 12.7, { r: 4 })] }), flange(2, 205.4, 49.3, { r: 4, angle: Math.PI / 6, bends: [flange(2, 205.4, 20.2, { r: 4, up: false })] }), flange(3, 42.8, 12.8, { r: 4 })), 2, { punch: 'goose', tip: 60, high: 112.5, body: 12.9, back: 9.1, dieWide: 29.5, dieHigh: 97.9, beam: 79.7 });
+    expect(b.try(0b00101n, 4, 1).stuck).toBe(null);
+  });
+
+  it('618차: 기운 날개에 백게이지를 대면 그 끝까지의 거리이고, 손가락이 닿아야 하는 높이를 함께 말한다. 손가락보다 높은 날개에는 대지 않는다', () => {
+    /** 안쪽 각 120°(60°만 접은) 날개 h가 선 판에서 맞은편을 접을 때: 댄 거리 · 높이 · 말 */
+    const lean = (h: number, up: boolean): unknown => {
+      const b = benchOf(box(200, 100, flange(0, 200, h, { angle: Math.PI / 3, up }), flange(2, 200, 30)), 1.5);
+      const [a, g] = [0, 1].map((k) => b.sheet.groups.findIndex((q) => Math.abs(q.angle - (k ? Math.PI / 2 : Math.PI / 3)) < 1e-6)) as [number, number];
+      const x = b.try(1n << BigInt(a), g, 1).gauge.find((q) => q && q.s > 60);
+      if (!x) return null;
+      const said = gaugeText({ ...x, gauge: x.s } as never, { len: (v: number) => `${Number(v.toFixed(2))}` } as never);
+      return [Number(x.s.toFixed(2)), x.low, Number(x.high.toFixed(2)), said.length, said[said.length - 1]!.includes('닿아야 맞는 값')];
+    };
+    // 바깥 반지름 3.5: 밖으로 3.5·sin 60° + 15·cos 60°, 위로 3.5·(1 − cos 60°) + 15·sin 60°
+    const far = Number((HALF + 100 + 3.5 * Math.sin(Math.PI / 3) + 7.5).toFixed(2));
+    const rise = 1.75 + 15 * Math.sin(Math.PI / 3);
+    expect([lean(15, true), lean(15, false), lean(30, true)]).toEqual([[far, false, Number(rise.toFixed(2)), 2, true], [far, true, Number((rise - 1.5).toFixed(2)), 3, true], null]);
   });
 
   it('610차: 거위목 펀치를 감싸는 판을 빼는 길 — 옆으로만 빠지면 미는 거리와 쪽, 양옆이 막히면 접지 못함', () => {

@@ -43,14 +43,15 @@ export function gapOf(p: Hull, q: Hull): number {
   let best = -Infinity;
   for (const [a, b] of [[p, q], [q, p]] as const) {
     const n = a.length;
-    // 도는 쪽을 모르니(거울에 비친 쪽이 있다) 제 점으로 바깥을 정한다
+    // 도는 쪽을 모르니(거울에 비친 쪽이 있다) 넓이의 부호로 바깥을 정한다. 이웃한 한 점으로 정하면 반올림으로 겹친 귀에서 안과 밖이 뒤바뀐다(618차 — 8 mm 떨어진 램에 닿는다고 했다)
+    let area = 0;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2) area += (a[j]! - a[0]!) * (a[i + 1]! - a[1]!) - (a[j + 1]! - a[1]!) * (a[i]! - a[0]!);
     for (let i = 0; i < n; i += 2) {
       const j = i + 2 === n ? 0 : i + 2;
       let [x, y] = [a[j + 1]! - a[i + 1]!, a[i]! - a[j]!];
       const l = Math.sqrt(x * x + y * y);
       if (!(l > 1e-9)) continue;
-      const k = j + 2 === n ? 0 : j + 2;
-      if ((a[k]! - a[i]!) * x + (a[k + 1]! - a[i + 1]!) * y > 0) [x, y] = [-x, -y];
+      if (area < 0) [x, y] = [-x, -y];
       let m = Infinity;
       for (let u = 0; u < b.length; u += 2) m = Math.min(m, (b[u]! - a[i]!) * x + (b[u + 1]! - a[i + 1]!) * y);
       if (m / l > best) best = m / l;

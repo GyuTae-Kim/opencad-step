@@ -57,7 +57,8 @@ export interface MotionGap {
   /** 두 점(가만히 있는 쪽의 좌표 — p는 움직인 자리) */
   p: V3;
   q: V3;
-  approx?: true;
+  /** 식이 없는 굽은 면의 틈이면 true, 그런 면이나 비스듬한 원뿔 · 원환과 만나 원이 아닌 곡선으로 끝나는 평면의 둘레면 rim */
+  approx?: true | 'rim';
 }
 export interface Swept {
   hits: MotionHit[];
@@ -91,6 +92,8 @@ const LIFT = 1e-6;
 const BULGE = 1.4;
 /** 평면의 조각 하나를 원호와 만나는 자리에서 몇 번까지 나눌지. 현의 가운데로 나눌 때마다 깊이가 4분의 1이 되어 대여섯 번이면 충분하고, 끝없이 도는 것만 막는다 */
 const DIPS = 12;
+/** 구멍의 축이 평면의 법선에서 이보다 누우면(두 쪽의 안곱) 자른 데가 너무 길어 식으로 다듬지 않는다 */
+const SKEW = 0.02;
 
 const project = (q: Quadric, p: V3): V3 => {
   const o = offQuadric(q, p);
@@ -149,11 +152,16 @@ interface Rim {
   g: number;
   c: V3;
   r: number;
+  /** 비스듬히 뚫은 구멍이면 그 축(618차). 타원으로 잘리므로 축을 따라 본 자리에서 잰다: 거기서는 원이고, 곧은 변은 곧은 변이다 */
+  a: V3 | null;
+  /** 축을 따라 본 길이보다 평면에서의 길이가 많아야 몇 배인지 */
+  grow: number;
+  /** 평면의 점 하나와 법선(축을 따라 되돌릴 때) */
+  n: V3;
+  /** 현의 한 끝(축을 따라 본 자리) */
   p: V3;
-  q: V3;
   /** 가운데에서 현 쪽 */
   out: V3;
-  sag: number;
   /** 원호의 가운데와, 거기서 이만큼 안에 든 삼각형만 걸친다 */
   m: V3;
   wide: number;
@@ -163,8 +171,11 @@ interface Dip {
   d: number;
   at: V3;
   part: [number, number];
-  c: V3;
+  rim: Rim;
 }
+/** 그 원호의 축을 따라 본 자리와, 거기서 평면으로 되돌린 자리 */
+const seen = (x: Rim, v: V3): V3 => (x.a ? addScaled(v, x.a, -dot(sub(v, x.c), x.a)) : v);
+const back = (x: Rim, v: V3): V3 => (x.a ? addScaled(v, x.a, dot(sub(x.c, v), x.n) / dot(x.a, x.n)) : v);
 /** z와 나란한 원기둥 하나(구멍이나 기둥) */
 interface Tube {
   faces: number[];
@@ -354,8 +365,26 @@ class Part {
     }
     return m;
   }
+  /** 평면이 그 밖의 곡선으로 끝나는 데를 자른 현(면마다)과 벌어진 만큼 */
+  private readonly loose = new Map<number, { p: V3; q: V3; sag: number }[]>();
+  private loosen(f: number, g: number, p: V3, q: V3, w: V3): void {
+    let sag = this.free[g] ? this.b.sag[g]! : 0;
+    const m = sag ? null : this.snap(f, g, p, q);
+    if (m) {
+      // 밖으로 볼록한 데는 현이 면 밖을 덮지 않는다
+      const off = sub(m, half(p, q));
+      if (dot(off, sub(w, p)) > 0) sag = len(off);
+    }
+    if (sag > ROUND) (this.loose.get(f) ?? this.loose.set(f, []).get(f)!).push({ p, q, sag });
+  }
+  /** 평면 f의 점 x가 현과 곡선 사이라, 정말 그 면의 데인지 모르는지 */
+  vague(f: number, x: V3): boolean {
+    if (this.q[f]?.kind !== 'plane') return false;
+    this.arcsOf(f);
+    return (this.loose.get(f) ?? []).some(({ p, q, sag }) => len(sub(x, nearest(p, q, x))) <= 2 * sag + ROUND);
+  }
   private arcs: Map<number, { list: Rim[]; at: number[]; k: number; wide: number }> | null = null;
-  /** 평면마다 안으로 굽은 원호들(한 축을 따라 줄 세움). 축이 그 평면에 곧은 벽(원기둥 · 원뿔 · 구 · 원환)만 */
+  /** 평면마다 안으로 굽은 원호들(한 축을 따라 줄 세움). 축이 그 평면에 곧은 벽(원기둥 · 원뿔 · 구 · 원환)과 비스듬한 원기둥. 그 밖의 곡선은 loose에 */
   private arcsOf(f: number): { list: readonly Rim[]; at: readonly number[]; k: number; wide: number } | undefined {
     if (this.arcs) return this.arcs.get(f);
     this.arcs = new Map();
@@ -368,18 +397,31 @@ class Part {
       if (own?.kind === 'plane') for (let i = 0; i < 3; i++) {
         const g = nb[t * 3 + i]!;
         const wall = g < 0 ? null : this.q[g];
-        if (!curved(wall)) continue;
+        if (g < 0 || (!curved(wall) && !this.free[g])) continue;
         const n = own.a;
         const [p, q, w] = [at(t * 3 + i), at(t * 3 + ((i + 1) % 3)), at(t * 3 + ((i + 2) % 3))];
+        if (!curved(wall)) {
+          this.loosen(b.F[t]!, g, p, q, w);
+          continue;
+        }
         const up = wall.kind === 'sphere' ? n : wall.a;
-        if (len(cross(up, n)) * (2 * b.size + wall.r1) >= this.tol / 8) continue;
-        const c = addScaled(wall.o, up, dot(sub(p, wall.o), n) / dot(up, n));
-        const r = len(sub(p, c));
-        const m = sub(half(p, q), c);
+        const lean = len(cross(up, n)) * (2 * b.size + wall.r1) >= this.tol / 8;
+        const steep = Math.abs(dot(up, n));
+        if (lean && (wall.kind !== 'cylinder' || steep < SKEW)) {
+          this.loosen(b.F[t]!, g, p, q, w);
+          continue;
+        }
+        const x: Rim = { g, c: addScaled(wall.o, up, dot(sub(p, wall.o), n) / dot(up, n)), r: 0, a: lean ? up : null, grow: lean ? 1 / steep : 1, n, p, out: n, m: p, wide: 0 };
+        const [p1, q1, w1] = [seen(x, p), seen(x, q), seen(x, w)];
+        const r = len(sub(p1, x.c));
+        const m = sub(half(p1, q1), x.c);
         const deep = len(m);
-        if (Math.abs(len(sub(q, c)) - r) > this.tol / 8 || !(deep > 1e-9)) continue;
+        if (Math.abs(len(sub(q1, x.c)) - r) > this.tol / 8 || !(deep > 1e-9)) {
+          this.loosen(b.F[t]!, g, p, q, w);
+          continue;
+        }
         const out = scale(m, 1 / deep);
-        if (dot(sub(w, p), out) > 0) (by.get(b.F[t]!) ?? by.set(b.F[t]!, []).get(b.F[t]!)!).push({ g, c, r, p, q, out, sag: r - deep, m: addScaled(c, out, r), wide: len(sub(q, p)) / 2 + 3 * (r - deep) });
+        if (dot(sub(w1, p1), out) > 0) (by.get(b.F[t]!) ?? by.set(b.F[t]!, []).get(b.F[t]!)!).push({ ...x, r, p: p1, out, m: back(x, addScaled(x.c, out, r)), wide: (len(sub(q1, p1)) / 2 + 3 * (r - deep)) * x.grow });
       }
     }
     for (const [face, list] of by) {
@@ -412,29 +454,36 @@ class Part {
     const tiny = this.tol / 20;
     const l = len(sub(q, p));
     if (!(l > 0)) return null;
-    const go = scale(sub(q, p), 1 / l);
+    const real = scale(sub(q, p), 1 / l);
+    const ends = [p, q, w] as const;
     let best: Dip | null = null;
     for (const x of rims) {
+      // 축을 따라 본 자리에서
+      const [p, q, w] = x.a ? (ends.map((v) => seen(x, v)) as [V3, V3, V3]) : ends;
+      const long = x.a ? len(sub(q, p)) : l;
+      if (!(long > 0)) continue;
+      const go = x.a ? scale(sub(q, p), 1 / long) : real;
+      const spot = (t: number): V3 => addScaled(ends[0], real, (t * l) / long);
       const near = dot(sub(x.c, p), go);
       const off = len(sub(addScaled(p, go, near), x.c));
       if (off >= x.r - tiny) continue;
       const reach = Math.sqrt(x.r * x.r - off * off);
-      let [lo, hi] = [Math.max(0, near - reach), Math.min(l, near + reach)];
+      let [lo, hi] = [Math.max(0, near - reach), Math.min(long, near + reach)];
       // 현 너머(원호 쪽)만
       const [h, k] = [dot(sub(p, x.p), x.out), dot(go, x.out)];
       if (Math.abs(k) > 1e-12) { const t = -h / k; if (k > 0) lo = Math.max(lo, t); else hi = Math.min(hi, t); } else if (h < 0) continue;
       if (!(hi > lo)) continue;
-      const d = x.r - len(sub(addScaled(p, go, Math.min(hi, Math.max(lo, near))), x.c));
-      if (d <= tiny || (best && d <= best.d)) continue;
+      const d = (x.r - len(sub(addScaled(p, go, Math.min(hi, Math.max(lo, near))), x.c))) * x.grow;
+      if (d <= tiny * x.grow || (best && d <= best.d)) continue;
       const on = [p, q].map((v) => Math.abs(len(sub(v, x.c)) - x.r) <= tiny);
-      const [a, b] = [on[0]! && lo <= near && near - reach < tiny * 20, on[1]! && l - (near + reach) < tiny * 20];
+      const [a, b] = [on[0]! && lo <= near && near - reach < tiny * 20, on[1]! && long - (near + reach) < tiny * 20];
       if (a && b) {
         const m = sub(half(p, q), x.c);
         // 조각이 원의 속 쪽이면 자를 것이 없다
-        if (dot(sub(w, p), m) > 0) best = { d, at: addScaled(x.c, m, x.r / len(m)), part: [x.g, x.g], c: x.c };
-      } else if (a) best = { d, at: addScaled(p, go, near + reach), part: [x.g, -1], c: x.c };
-      else if (b) best = { d, at: addScaled(p, go, near - reach), part: [-1, x.g], c: x.c };
-      else if (near - reach > 0 && near - reach < l) best = { d, at: addScaled(p, go, near - reach), part: [-1, -1], c: x.c };
+        if (dot(sub(w, p), m) > 0) best = { d, at: back(x, addScaled(x.c, m, x.r / len(m))), part: [x.g, x.g], rim: x };
+      } else if (a) best = { d, at: spot(near + reach), part: [x.g, -1], rim: x };
+      else if (b) best = { d, at: spot(near - reach), part: [-1, x.g], rim: x };
+      else if (near - reach > 0 && near - reach < long) best = { d, at: spot(near - reach), part: [-1, -1], rim: x };
     }
     return best;
   }
@@ -465,7 +514,7 @@ class Part {
     // 안장처럼 굽은 원환 안쪽에서는 긴 변이 짧은 변보다 덜 벌어지기도 한다. 그 변을 두고 나머지만 나누면 새 변이 다시 길어져 끝없이 나뉜다: 긴 변도 나눠야 하거나 거의 한 줄로 누웠으면 긴 변부터
     // 뒤집힌 조각과 세 귀가 한 원 위인 조각은 온통 구멍 속이거나 다른 조각이 덮은 데다. 폭이 없는 실오라기도 곁의 조각이 덮는다(두면 나눈 것이 다시 처음 꼴이 되어 끝없이 나뉜다)
     let part: [number, number] | null = null;
-    const gone = !!rims && (dot(raw, flat) < 0 || l <= (this.tol / 20) * Math.max(...long) || rims.some((x) => p.every((v) => Math.abs(len(sub(v, x.c)) - x.r) <= this.tol / 20 && dot(sub(v, x.p), x.out) >= -this.tol / 20)));
+    const gone = !!rims && (dot(raw, flat) < 0 || l <= (this.tol / 20) * Math.max(...long) || rims.some((x) => p.every((o) => { const v = seen(x, o); return Math.abs(len(sub(v, x.c)) - x.r) <= this.tol / 20 && dot(sub(v, x.p), x.out) >= -this.tol / 20; })));
     if (rims && !gone && age < DIPS) {
       const list = [0, 1, 2].flatMap((i) => { const x = e[i] === -1 ? this.dip(rims, p[i]!, p[(i + 1) % 3]!, p[(i + 2) % 3]!) : null; return x ? [{ i, ...x }] : []; });
       const deep = list.reduce((m, x) => Math.max(m, x.d), 0);
@@ -478,7 +527,8 @@ class Part {
         const far = (x.i + (x.part[0] >= 0 ? 1 : 2)) % 3;
         const [b, a] = [p[far]!, p[(far + 1) % 3]!];
         const w = p[(x.i + 2) % 3]!;
-        const t = dot(sub(x.c, b), sub(a, b)) / (dot(sub(a, b), sub(a, b)) || 1);
+        const [b1, a1] = [seen(x.rim, b), seen(x.rim, a)];
+        const t = dot(sub(x.rim.c, b1), sub(a1, b1)) / (dot(sub(a1, b1), sub(a1, b1)) || 1);
         if (rank(x) === 1 && !mid[far] && t > 0.01 && t < 0.99 && this.dip(rims, x.at, w, x.part[0] >= 0 ? p[(x.i + 1) % 3]! : p[x.i]!)) [cut, part, mid[far]] = [far, [e[far]!, e[far]!], addScaled(b, sub(a, b), t)];
         else mid[x.i] = x.at;
       }
@@ -1502,7 +1552,7 @@ export function sweep(ask: MotionAsk, onStep?: (done: number, total: number) => 
       // 처음 자리보다 다가오지 않는 짝(구멍에 끼운 축 · 멀어지는 것)은 움직여서 생긴 틈이 아니다
       if (between(turn, flatOf(g.a), flatOf(g.b), 0) < d + NEAR || isNear(A, B, turn, 0, d + NEAR, ROUND)) continue;
       top = g.d;
-      near = { a, b, d: d > tol ? d / mm : 0, s: s / unit, p: world(p), q: world(q), ...(A.free[g.a.f] || B.free[g.b.f] ? { approx: true } : {}) };
+      near = { a, b, d: d > tol ? d / mm : 0, s: s / unit, p: world(p), q: world(q), ...(A.free[g.a.f] || B.free[g.b.f] ? { approx: true } : A.vague(g.a.f, moved(turn, g.p, -g.s)) || B.vague(g.b.f, g.q) ? { approx: 'rim' } : {}) };
     }
     return near;
   };

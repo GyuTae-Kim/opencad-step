@@ -15,6 +15,7 @@ import { findGroup, goTo, hintLine, type Host, limitField, placeRow } from './fi
 import { sideNodes, sideText } from './fitsview';
 import { fmtCount } from './format';
 import { growList } from './panelview';
+import type { LenTable } from './boltlenask';
 import type { WrenchTable } from './wrenchask';
 
 export interface FastTable extends Fastened {
@@ -25,16 +26,17 @@ export interface FastTable extends Fastened {
   shown: number;
   unread: number;
 }
-/** 조일 공구의 칸(609차 — 누를 때 받는 조각 wrenchview.ts) */
-interface Pane {
+/** 누를 때 받는 칸: 조일 공구(609차 — wrenchview.ts)와 볼트 종류 줄이기(618차 — boltlenview.ts) */
+interface Pane<T> {
   el: HTMLElement;
-  table: WrenchTable | null;
-  follow(host: Host): Pane;
+  table: T | null;
+  follow(host: Host): Pane<T>;
   drop(): void;
 }
 interface More {
-  wrench: Pane | null;
-  /** 그 칸을 끼울 자리(지금 그린 묶음의 것) */
+  wrench: Pane<WrenchTable> | null;
+  lens: Pane<LenTable> | null;
+  /** 그 칸들을 끼울 자리(지금 그린 묶음의 것) */
   place: HTMLElement;
   limits: FastLimits;
   only: boolean;
@@ -84,12 +86,12 @@ export const fastView = findGroup<FastTable, More, FastenResult>({
     const got = fastened(result, ids, parts, (x) => meshById(d.scene, x)?.name ?? x, sceneMm(d.scene.units));
     return { ...got, ids, buy: buyRows(got.items.filter((x) => x.kind)), bolts: jointRows(got.joints, got.sideOf), doubts: buyRows(got.items.filter((x) => !x.kind)), shown: ids.length + skipped, unread: skipped + result.unread };
   },
-  more: (was) => ({ wrench: null, place: h('div'), limits: was?.limits ?? { held: null, least: null, most: null }, only: false, at: new Map() }),
+  more: (was) => ({ wrench: null, lens: null, place: h('div'), limits: was?.limits ?? { held: null, least: null, most: null }, only: false, at: new Map() }),
   reset: (d) => Object.values(shown).forEach((m) => m.delete(d)),
   gone: (d, host) => {
-    if (!d.wrench) return;
-    (d.wrench as unknown as Pane).drop();
-    d.wrench = undefined;
+    if (!d.wrench && !d.lens) return;
+    for (const x of [d.wrench, d.lens]) (x as unknown as Pane<unknown> | undefined)?.drop();
+    d.wrench = d.lens = undefined;
     host?.drawMarks();
   },
   body: (d, host, { more }, t, fresh, open) => {
@@ -103,7 +105,7 @@ export const fastView = findGroup<FastTable, More, FastenResult>({
     kids.push(hintLine(say), hintLine(`누른 때 보이던 바디 ${fmtCount(t.shown)}개에서 찾았습니다.`));
     if (fresh) host.say?.(say);
     if (t.items.length) kids.push(...body(d, host, more, t));
-    more.place = h('div', {}, more.wrench?.follow(host).el);
+    more.place = h('div', {}, more.lens?.follow(host).el, more.wrench?.follow(host).el);
     kids.push(more.place);
     if (t.unread) kids.push(hintLine(`닫힌 입체가 아니거나 삼각형 면뿐인 바디 ${fmtCount(t.unread)}개는 보지 못했습니다.`));
     if (total) {
@@ -114,18 +116,18 @@ export const fastView = findGroup<FastTable, More, FastenResult>({
         void import('./fastpaper')
           .catch(again)
           .then((m) => {
-            if (m && open()) void host.saveDxf?.(what === 'pdf' ? m.fastPdf(d, t, more.limits, f, more.wrench?.table) : m.fastCsvFile(d, t, more.limits, f, what));
+            if (m && open()) void host.saveDxf?.(what === 'pdf' ? m.fastPdf(d, t, more.limits, f, more.wrench?.table, more.lens?.table) : m.fastCsvFile(d, t, more.limits, f, what));
           });
       };
       tools.push(['살 목록 CSV로 저장', save('buy')]);
       if (t.bolts.length) tools.push(['볼트마다 CSV로 저장', save('bolts')]);
       tools.push(['체결 부품 표 PDF로 저장', save('pdf')]);
+      const see = (el: HTMLElement): void => {
+        const box = el.closest('.panel-body');
+        if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      };
       const reach = (): void => {
-        const see = (): void => {
-          const box = more.place.closest('.panel-body');
-          if (box) box.scrollTop += more.place.getBoundingClientRect().top - box.getBoundingClientRect().top;
-        };
-        if (more.wrench) return see();
+        if (more.wrench) return see(more.wrench.el);
         const again = host.fail?.('조일 공구 기능을 받지 못했습니다.', reach);
         void import('./wrenchview')
           .catch(again)
@@ -135,10 +137,24 @@ export const fastView = findGroup<FastTable, More, FastenResult>({
             more.wrench = pane;
             d.wrench = pane;
             more.place.append(pane.el);
-            see();
+            see(pane.el);
           });
       };
-      if (t.joints.length) tools.unshift(['공구가 들어가는지 보기', reach]);
+      const fewer = (): void => {
+        if (more.lens) return see(more.lens.el);
+        const again = host.fail?.('볼트 종류 줄이기 기능을 받지 못했습니다.', fewer);
+        void import('./boltlenview')
+          .catch(again)
+          .then((m) => {
+            if (!m || !open() || more.lens) return;
+            const pane = new m.BoltLenPane(d, host, t, around.get(d) ?? t.ids, sceneMm(d.scene.units) || 1, more.limits);
+            more.lens = pane;
+            d.lens = pane;
+            more.place.prepend(pane.el);
+            see(pane.el);
+          });
+      };
+      if (t.joints.length) tools.unshift(['공구가 들어가는지 보기', reach], ['볼트 종류 줄이기', fewer]);
     }
     return { kids, tools };
   },

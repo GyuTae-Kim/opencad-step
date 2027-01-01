@@ -2542,7 +2542,7 @@ export class StepApp {
       ...(ui ? { moves: ui.moves(d, this.explodeMode, d.explode, this.explodeAxis, this.explodeView, d.tweaks) } : {}),
       fixed: d.vis.pmiIds,
     };
-    (this.lookSync ??= new this.ent!.LookSync()).apply(v, [d.compare, d.mold, d.move].reduce((x, y) => y?.looks(x) ?? x, inp));
+    (this.lookSync ??= new this.ent!.LookSync()).apply(v, [d.compare, d.mold, d.move, d.lens].reduce((x, y) => y?.looks(x) ?? x, inp));
     this.syncPickThrough();
   }
 

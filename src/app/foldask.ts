@@ -96,9 +96,11 @@ export function moveText(x: Fold, first: boolean, { f }: Talk, mirror: boolean):
   ];
   return [...(first ? ['처음 놓기'] : list.length ? list : ['놓은 그대로']), x.up ? '전개도에서 보이는 면이 위' : '전개도에서 보이는 면이 아래'];
 }
+/** 이보다 높은 데에만 닿으면 손가락의 높이를 말한다(mm): 이만큼은 어느 손가락이나 닿는다 */
+const TIP = 5;
 export function gaugeText(x: Fold, { len }: Talk): string[] {
   if (x.gauge === null) return ['백게이지에 댈 곧은 변이 없음: 금을 그어 맞춤'];
-  return [`백게이지 ${len(x.gauge)}`, ...(x.low ? ['아래로 접은 날개에 손가락을 낮춰 댐'] : [])];
+  return [`백게이지 ${len(x.gauge)}`, ...(x.low ? ['아래로 접은 날개에 손가락을 낮춰 댐'] : []), ...(x.high > TIP ? [x.low ? `손가락이 다이 윗면에서 ${len(x.high)} 아래까지 닿아야 맞는 값: 짧으면 기운 데에 닿아 판이 더 들어감` : `손가락이 다이 윗면에서 ${len(x.high)} 위까지 닿아야 맞는 값: 짧으면 기운 데에 닿아 판이 더 들어감`] : [])];
 }
 /** 공구의 길이 · 힘 · 재어 볼 치수 */
 export function factText(x: Fold, { f, len, bench, use }: Talk): string[] {

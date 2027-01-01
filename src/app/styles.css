@@ -4814,6 +4814,44 @@ tr.sel td {
 .wrench-reset {
   margin: 8px 0;
 }
+/* 618차: 볼트 종류 줄이기(boltlenview.ts) — 묶음마다 살 수 있는 길이와, 지금과 바꾼 뒤의 개수 */
+.len-group {
+  margin: 10px 0 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+.len-name,
+.len-sum {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.len-sum {
+  margin-top: 8px;
+}
+.len-table {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.len-table th,
+.len-table td {
+  padding: 2px 14px 2px 0;
+  font-weight: 400;
+  text-align: right;
+}
+.len-table thead th {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.len-table .len-gone {
+  color: var(--text-dim);
+}
+.len-care {
+  color: var(--text);
+}
+.len .prop-row {
+  overflow-wrap: anywhere;
+}
 /* 613차: 여러 공구를 한 번에 견주기(wrenchtries.ts) */
 .wrench-kinds {
   margin-bottom: 8px;

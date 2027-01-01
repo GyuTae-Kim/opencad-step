@@ -98,8 +98,10 @@ const WAITS: Record<string, number> = {
   'src/app/millwas.ts': 4,
   'src/app/printview.ts': 1,
   'src/app/fitsview.ts': 1,
-  'src/app/fastview.ts': 2,
+  'src/app/fastview.ts': 3,
   'src/app/wrenchview.ts': 1,
+  // 618차: 볼트 종류 줄이기의 파일 — 그새 표를 다시 찾았으면 저장하지 않음
+  'src/app/boltlenview.ts': 1,
   // 611차: 용접 토치의 저장(그 문서의 같은 칸일 때만)
   'src/app/torchview.ts': 1,
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)

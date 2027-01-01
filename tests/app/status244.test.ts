@@ -547,6 +547,17 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N54',
+    what: '볼트 종류 줄이기(618차) — 재는 중 · 비어 있는 값 · 종류의 수는 상태 줄(role=status — 연 뒤 · 값을 바꾼 뒤), 받지 않은 한계와 읽지 못한 길이는 role=alert. 묶음과 볼트마다의 줄은 그 아래에 이어지는 글',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/boltlenview.ts children']: 6, ['src/app/boltlenview.ts role']: 3, ['src/app/boltlenview.ts text']: 1 },
+    proof: [
+      ['src/app/boltlenview.ts', /private readonly told = h\('p', \{ class: 'hint', role: 'status' \}\);/],
+      ['src/app/boltlenview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
     id: 'N53',
     what: '전에 만든 부품 찾기(617차) — 읽는 단계와 다 본 뒤의 합 · 겹쳐 놓을 파일을 읽는 중은 상태 줄(role=status — 누른 뒤), 받지 않은 수 · 고른 부품이 없음 · 워커 멈춤은 role=alert. 찾은 것의 목록과 지금 읽는 파일의 이름은 그 아래에 이어지는 글',
     kind: '안내',

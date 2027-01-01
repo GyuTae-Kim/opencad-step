@@ -200,6 +200,8 @@ export interface StepDoc {
   print?: PrintMarks;
   /** 609차: 볼트에 겹친 공구와 도는 구간(체결 부품 표의 묶음 — wrenchview.ts) */
   wrench?: WrenchMarks;
+  /** 618차: 볼트에 겹친 바꿀 길이(체결 부품 표의 묶음 — boltlenview.ts) */
+  lens?: WrenchMarks & { looks(inp: LookInput): LookInput };
   /** 611차: 이음에 겹친 용접 토치와 댈 수 있는 데(용접 표의 묶음 — torchview.ts) */
   torch?: TorchMarks;
   /** 610차: 매달린 자세와 줄(제품 탭의 묶음 — liftview.ts) */

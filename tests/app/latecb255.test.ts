@@ -109,6 +109,8 @@ const CLOCKS: Record<string, number[]> = {
   'src/app/drillview.ts': [0, 0, 0, 0, 1, 0],
   // 609차: 조일 공구의 셈(끝냄은 askwork.ts)
   'src/app/wrenchview.ts': [0, 0, 0, 0, 1, 0],
+  // 618차: 볼트의 앞뒤로 비어 있는 데를 재는 셈(끝냄은 askwork.ts)
+  'src/app/boltlenview.ts': [0, 0, 0, 0, 1, 0],
   // 611차: 용접 토치의 셈(끝냄은 askwork.ts)
   'src/app/torchview.ts': [0, 0, 0, 0, 1, 0],
   // 612차: 고이는 데의 셈(끝냄은 askwork.ts)
@@ -311,8 +313,8 @@ describe('255차: 끝난 뒤 늦게 도는 콜백 감사 표', () => {
     // 610차: 들어 올릴 때의 구멍 찾기 — 29·43 → 30·43
     // 611차: 용접 토치의 워커(끝냄은 askwork.ts) — 30·43 → 31·43
     // 612차: 고이는 데의 워커(끝냄은 askwork.ts) — 31·43 → 32·43
-    // 614차: 상자에 담기의 워커(끝냄은 askwork.ts) — 32·43 → 33·43. 615차: 칠할 넓이의 워커 — 34·43. 616차: 빼는 차례의 워커 — 35·44. 617차: 전에 만든 부품 찾기의 워커 — 36·45
-    expect(total).toEqual([23, 14, 12, 2, 36, 45]);
+    // 614차: 상자에 담기의 워커(끝냄은 askwork.ts) — 32·43 → 33·43. 615차: 칠할 넓이의 워커 — 34·43. 616차: 빼는 차례의 워커 — 35·44. 617차: 전에 만든 부품 찾기의 워커 — 36·45. 618차: 볼트의 앞뒤를 재는 워커 — 37·45
+    expect(total).toEqual([23, 14, 12, 2, 37, 45]);
     const h239 = read('tests/app/hover239.test.ts');
     const at = h239.indexOf('const TIMERS');
     const timers = Object.fromEntries([...h239.slice(at, h239.indexOf('};', at)).matchAll(/'([^']+)': \[(\d+),/g)].map((m) => [m[1]!, Number(m[2])]));

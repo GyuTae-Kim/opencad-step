@@ -61,6 +61,9 @@ export interface Named {
   d?: number;
   label?: string;
   long?: number;
+  /** 적힌 피치(mm)나 1인치의 산 수(618차) */
+  pitch?: number;
+  tpi?: number;
   /** 단위 없는 수로 적은 것(핀의 「6x20」): 문서의 길이 단위로 본다 */
   bare?: true;
 }
@@ -103,15 +106,17 @@ export function readName(text: string): Named {
     if (d >= 1 && d <= 100) {
       Object.assign(out, { d, label: `M${d}` });
       // 둘째 수는 피치이거나 길이다: 어떤 호칭도 피치는 지름의 0.26배를 넘지 않는다
-      const long = b !== undefined && b <= 0.26 * d ? c : b;
+      const fine = b !== undefined && b <= 0.26 * d;
+      const long = fine ? c : b;
+      if (fine) out.pitch = b;
       if (long) out.long = long;
     }
     return out;
   }
-  const inch = /(?:^|[^\d./])(#\d{1,2}|(?:\d+[ -])?\d+\/\d+|0?\.\d+)["″]?\s*-\s*\d{1,2}(?:\s*UN[A-Z]*)?(?:\s*[xX×*]\s*((?:\d+[ -])?\d+\/\d+|\d*\.?\d+))?/.exec(t);
+  const inch = /(?:^|[^\d./])(#\d{1,2}|(?:\d+[ -])?\d+\/\d+|0?\.\d+)["″]?\s*-\s*(\d{1,2})(?:\s*UN[A-Z]*)?(?:\s*[xX×*]\s*((?:\d+[ -])?\d+\/\d+|\d*\.?\d+))?/.exec(t);
   if (inch) {
     const d = inch[1]!.startsWith('#') ? 0.06 + 0.013 * Number(inch[1]!.slice(1)) : num(inch[1]!);
-    if (d > 0 && d <= 4) Object.assign(out, { d: d * 25.4, label: inch[1]!.startsWith('#') ? inch[1]! : (FRACTION.find((x) => Math.abs(x.d - d * 25.4) < 0.01)?.label ?? `${d}″`), ...(inch[2] ? { long: num(inch[2]) * 25.4 } : {}) });
+    if (d > 0 && d <= 4) Object.assign(out, { d: d * 25.4, label: inch[1]!.startsWith('#') ? inch[1]! : (FRACTION.find((x) => Math.abs(x.d - d * 25.4) < 0.01)?.label ?? `${d}″`), tpi: Number(inch[2]), ...(inch[3] ? { long: num(inch[3]) * 25.4 } : {}) });
   }
   return out;
 }

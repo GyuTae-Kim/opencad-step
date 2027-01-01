@@ -695,7 +695,7 @@ export class MoveView implements Poser {
       if (side.near) {
         const g = side.near;
         kids.push(h('div', { role: 'list', 'aria-label': '가장 가까워지는 틈' }, this.row(`${label}틈`, [h('span', {}, both ? `${label}에서 가장 가까워지는 틈` : '가장 가까워지는 틈'), ' ', h('b', { class: 'num' }, f.len(g.d))], [
-          h('span', {}, `${this.text(g.s)}에서`), h('span', {}, pair(g.a, g.b)), ...(g.approx ? [h('span', {}, '식이 없는 굽은 면이라 어림값')] : []),
+          h('span', {}, `${this.text(g.s)}에서`), h('span', {}, pair(g.a, g.b)), ...(g.approx ? [h('span', {}, g.approx === 'rim' ? '곡선으로 끝나는 평면의 가장자리라 어림값' : '식이 없는 굽은 면이라 어림값')] : []),
         ], false, () => this.goGap(g))));
       }
     }

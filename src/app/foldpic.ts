@@ -4,7 +4,7 @@
  * 일의 양: 조각의 수의 제곱까지(판금 하나에 백 안팎)
  */
 import type { V3 } from './foldhull';
-import { type Bench, type Facet, type Fold, shapeAfter, sideView } from './foldorder';
+import { type Bench, type Facet, FINGER, type Fold, shapeAfter, sideView } from './foldorder';
 import type { P2 } from './outline';
 
 /** 칠하는 것: 공구 · 받침, 판의 자른 모습과 넓은 면, 접기 전의 테두리, 입체의 보이는 면과 뒷면 · 방금 접은 띠 · 가장자리, 백게이지, 닿은 걸음의 판 */
@@ -33,8 +33,8 @@ export function sidePic(b: Bench, steps: readonly Fold[], i: number): Pic {
   for (const q of now.sheet) if (q.face) items.push({ pts: q.pts, tone: 'face' });
   for (const q of now.sheet) if (!q.face) items.push({ pts: q.pts, tone: x.stuck ? 'bad' : 'sheet' });
   if (x.gauge !== null) {
-    const [y, z] = [-x.gauge, x.low ? -20 : 0];
-    items.push({ pts: [[y, z], [y, z + 20], [y - 12, z + 20], [y - 12, z]], tone: 'stop' });
+    const [y, z, top] = [-x.gauge, x.low ? -FINGER : 0, b.sheet.t + (x.low ? 0 : FINGER)];
+    items.push({ pts: [[y, z], [y, top], [y - 12, top], [y - 12, z]], tone: 'stop' });
   }
   // 공구가 모두 보이고, 판은 공구 높이의 한 배 반까지
   const far = 1.5 * m.high;
