@@ -537,10 +537,10 @@ const ROWS: Row[] = [
   },
   {
     id: 'N31',
-    what: '공차 쌓기(599차) — 기억하거나 연 사슬과 넣은 잰 값의 말은 상태 줄(600차), 값을 바꾼 뒤의 새 범위와 더한 면의 수는 앱의 알리는 칸(say)이 말하고, 사슬이 되지 않는 까닭은 상태 줄(role=status), 받지 않은 값의 까닭은 role=alert. 줄마다 고쳐 적는 공칭 · 흔드는 만큼은 그 범위와 함께 바뀌는 것',
+    what: '공차 쌓기(599차) — 기억하거나 연 사슬과 넣은 잰 값의 말은 상태 줄(600차), 값을 바꾼 뒤의 새 범위와 더한 면의 수는 앱의 알리는 칸(say)이 말하고, 사슬이 되지 않는 까닭은 상태 줄(role=status), 받지 않은 값의 까닭은 role=alert. 두 면 사이를 이은 답은 상태 줄과 say(624차). 줄마다 고쳐 적는 공칭 · 흔드는 만큼은 그 범위와 함께 바뀌는 것',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/stackview.ts children']: 3, ['src/app/stackview.ts role']: 3, ['src/app/stackview.ts say']: 3, ['src/app/stackview.ts text']: 6 },
+    sites: { ['src/app/stackview.ts children']: 3, ['src/app/stackview.ts role']: 3, ['src/app/stackview.ts say']: 4, ['src/app/stackview.ts text']: 6 },
     proof: [
       ['src/app/stackview.ts', /if \(tell\) this\.host\.say\?\.\(\[first\.text, /],
       ['src/app/stackview.ts', /role: 'alert', hidden: true/],

@@ -58,6 +58,8 @@ const RAD = Math.PI / 180;
 const HIT = [0.86, 0.2, 0.18, 1] as const;
 /** 끝까지 한 번 움직이는 시간(ms) */
 const PLAY = 4000;
+/** 이어 움직일 때 돌려 볼 수 있는 각: 나사는 여러 바퀴를 돈다 */
+const MANY_TURNS = 36000;
 
 export class MoveView implements Poser {
   readonly el = h('section', { class: 'prop-group move' });
@@ -145,7 +147,8 @@ export class MoveView implements Poser {
   /** 지금 자세에서 옮길 것들의 행렬: 끄는 부품과, 이음으로 따라가는 부품 */
   private poses(): Map<string, number[]> {
     const T = this.matrix();
-    return new Map([...(this.links?.poses(this.angle(this.now)) ?? []), ...[...this.ids].map((id) => [id, T] as const)]);
+    // 나사를 끌면 돌면서 나아가기도 한다: 이음이 정한 자세가 앞선다
+    return new Map([...[...this.ids].map((id) => [id, T] as const), ...(this.links?.poses(this.angle(this.now)) ?? [])]);
   }
   /** 화면의 자세(도 · 장면 단위) → 셈의 자세(라디안 · 장면 단위) */
   private angle(s: number): number {
@@ -655,7 +658,7 @@ export class MoveView implements Poser {
     const limit = (label: string, key: 'lo' | 'hi'): HTMLElement =>
       limitField(label, unit, this.entry(this[key]), wrong, (v) => {
         if (v === null || !Number.isFinite(v) || (key === 'lo' ? v > 0 : v < 0)) return key === 'lo' ? '처음은 0이거나 그보다 작은 수입니다. 0이 지금 조립된 자리입니다.' : '끝은 0이거나 그보다 큰 수입니다. 0이 지금 조립된 자리입니다.';
-        if (turn && Math.abs(v) > 360) return '한 바퀴(360°)까지 돌려 볼 수 있습니다.';
+        if (turn && Math.abs(v) > (this.links ? MANY_TURNS : 360)) return this.links ? '100바퀴(36000°)까지 돌려 볼 수 있습니다.' : '한 바퀴(360°)까지 돌려 볼 수 있습니다.';
         const [lo, hi] = key === 'lo' ? [v / k, this.hi] : [this.lo, v / k];
         if (hi === lo) return '처음과 끝이 같습니다.';
         if (v / k === this[key]) return null;
@@ -866,7 +869,9 @@ export class MoveView implements Poser {
             this.unpinch();
             this.go(0);
             this.unlink();
-            this.controls();
+            // 나사를 여러 바퀴 돌리던 범위: 부품 하나는 한 바퀴까지다
+            if (this.kind === 'turn') [this.lo, this.hi] = [Math.max(-360, this.lo), Math.min(360, this.hi)];
+            this.draw();
             this.run();
           },
         });

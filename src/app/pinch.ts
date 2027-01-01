@@ -781,10 +781,15 @@ export class Search {
     const r = Math.abs(off(this.rOut, e.s)) <= Math.abs(off(this.rIn, e.s)) ? this.rOut : this.rIn;
     for (let by = SKIM; by < 100 * SKIM; by *= 2) {
       // 공이 들기 전으로 넘어가지 않는다: 그때는 다른 부품이 그 자리를 막고 있었다
-      let a = e.way > 0 ? Math.max(e.from, this.after(far, e.s, by, -1)) : Math.min(e.to, this.after(far, e.s, by));
+      const edge = e.way > 0 ? e.from : e.to;
+      let a = e.way > 0 ? Math.max(edge, this.after(far, e.s, by, -1)) : Math.min(edge, this.after(far, e.s, by));
       if (off(r, a) < 0) {
-        if (a === (e.way > 0 ? e.from : e.to)) return a;
-        continue;
+        if (a !== edge) continue;
+        // 든 동안 내내 SKIM보다 얕게 눌려 있던 공(옆의 두 모서리가 0.007 mm 좁음)은 든 때부터 물린 것이 아니다: 정말 좁아지는 것은 셈이 찾은 때다(624차).
+        // 사이에 꼭 그만큼 벌어진 때가 있으면 거기서부터다
+        const free = Array.from({ length: 15 }, (_, i) => e.s + ((edge - e.s) * (i + 1)) / 16).find((s) => off(r, s) >= 0);
+        if (free === undefined) return e.s;
+        a = free;
       }
       let b = e.s;
       for (let i = 0; i < 40; i++) {

@@ -1,7 +1,8 @@
 /** 599차: 공차 쌓기의 셈(src/app/stack.ts). 답은 손셈이고, 손으로 더할 때 흔히 틀리는 일을 하나씩 둔다. 무작위로 지은 사슬을 부품을 다시 놓아 재는 다른 셈과 견주는 것은 저장소 밖에서 한 번 */
 import { expect, it } from 'vitest';
 import { type Dec, dec, readGeneral, readTol, show } from '../src/app/inspect';
-import { type Chain, chainOf, type Face, gotOf, lack, type Set1, shown, stackOf, tellLink, type Way } from '../src/app/stack';
+import { codeLimits } from '../src/app/itgrade';
+import { type Chain, chainOf, type Face, gotOf, lack, openOf, type Set1, shown, stackOf, tellLink, type Way } from '../src/app/stack';
 
 let seq = 0;
 /** x 방향의 틈: 평면과 z축의 둥근 면 */
@@ -79,4 +80,32 @@ it('599차: 맞지 않는 면은 까닭과 자리를 말하고, 맞닿지 않은
     '떨어진 면과 치우친 핀': [[['1,2', '0.250']], [['3,4', '0.100']], 60],
     '요구': ['0.05', '0.0000001'],
   });
+});
+
+it('624차: 끼움 기호와 IT 등급은 표의 허용차가 되고, 구간의 위 끝은 그 구간에 든다. 표에 없는 기호 · 인치 · 바뀐 구멍과 축은 까닭을 말한다', () => {
+  const of = (code: string, n: string, inner?: boolean, unit = 'mm'): string => { const x = codeLimits(code, dec(n)!, unit, inner); return 'fault' in x ? x.fault : `${x.high}/${x.low}`; };
+  // 도면에서 늘 보는 짝: 25 H7/g6, 30과 30.001 f7, 50 k6, 80 js10
+  expect([of('H7', '25', true), of('g6', '25', false), of('f7', '30', false), of('f7', '30.001', false), of('k6', '50'), of('js10', '80'), of('F8', '10', true), of('p6', '3')]).toEqual(['0.021/0', '-0.007/-0.02', '-0.02/-0.041', '-0.025/-0.05', '0.018/0.002', '0.06/-0.06', '0.035/0.013', '0.012/0.006']);
+  expect([of('K7', '25'), of('H4', '25'), of('Js7', '25'), of('H7', '25', false), of('h6', '25', true), of('H7', '1', true, 'in'), of('H7', '501'), of('H7', '0')]).toEqual(['code', 'code', 'code', 'side', 'side', 'unit', 'size', 'size']);
+  // 두 자리 등급은 기호 하나다. 전에는 h11을 h1 ±1로, js10을 js1 ±0으로 읽었다
+  expect(['h11', 'JS10', 'H7 +0.021/0', 'H11(+0.13/0)', 'h6'].map((v) => readTol(v, 'size'))).toEqual([{ fit: 'h11' }, { fit: 'JS10' }, { low: '0', high: '0.021', fit: 'H7' }, { low: '0', high: '0.13', fit: 'H11' }, { fit: 'h6' }]);
+  // 표의 폭은 등급의 식(i = 0.45·∛D + 0.001·D, D는 구간의 기하 평균)에서 반올림만큼만(6 mm까지는 16%, 그 위는 9%) 다르다: 한 칸을 잘못 옮기면 걸린다
+  const ends = [3, 6, 10, 18, 30, 50, 80, 120, 180, 250, 315, 400, 500];
+  const off = ends.flatMap((to, k) => ([[6, 10], [7, 16], [8, 25], [9, 40], [10, 64], [11, 100], [12, 160], [13, 250], [14, 400]] as const).flatMap(([grade, many]) => {
+    const D = Math.sqrt((k ? ends[k - 1]! : 1) * to);
+    const want = (many * (0.45 * Math.cbrt(D) + 0.001 * D)) / 1000;
+    const got = Number(of(`H${grade}`, String(to)).split('/')[0]);
+    return Math.abs(got / want - 1) < (k < 2 ? 0.16 : 0.09) ? [] : [`${to} IT${grade} ${got} ≠ ${want.toFixed(4)}`];
+  }));
+  expect(off).toEqual([]);
+});
+
+it('624차: 거꾸로 밟는 데에서도 떨어진 것과 겹친 것을 바로 말하고, 틈에 들지 않는 치수의 공차는 몰라도 답한다', () => {
+  // 오른쪽에서 왼쪽으로 밟아 온 두 면: 4.8은 떨어진 것, 5.1은 겹친 것이다
+  const gap = (x: number): string => (chainOf([flat('m', 10, 1), flat('m', 5, -1), flat('n', x, 1), flat('n', 20, -1)], 'auto', 4) as Chain).apart.map((q) => q.gap.toFixed(3)).join();
+  const a = flat('m', 0, 1);
+  const x = flat('m', 10, 1);
+  const c = chainOf([a, x, a, flat('m', 30, -1)], 'auto', 4) as Chain;
+  const open = (...own: (string | null)[]): number[] => openOf(c, c.links.map((l, i) => tellLink(l, own[i] === null ? {} : { own: readTol(own[i]!, 'size')! }))).unknown;
+  expect([gap(4.8), gap(5.1), gap(5), c.links.length, open(null, '±0.1'), open('±0.1', null), open('±0.1', '≤30')]).toEqual(['0.200', '-0.100', '', 2, [], [1], [1]]);
 });

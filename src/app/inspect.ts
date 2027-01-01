@@ -179,8 +179,8 @@ export function readTol(text: string, group: Group): Tol | null | undefined {
   if (!s) return null;
   if (/^(?:ref|reference|참고)$/i.test(s)) return { ref: 'ref' };
   if (/^(?:basic|ted|theoretical|이론)$/i.test(s)) return { ref: 'basic' };
-  // 끼움 기호 뒤에 한계까지 적은 것(H7 +0.021/0)
-  const both = group === 'geo' ? null : /^([a-z]{1,2}\d{1,2})\s*\(?\s*([+\-±\d.≤≥].*?)\)?$/i.exec(s);
+  // 끼움 기호 뒤에 한계까지 적은 것(H7 +0.021/0). 기호의 등급은 두 자리까지 모두 읽는다: h11은 h1과 ±1이 아니다(624차)
+  const both = group === 'geo' ? null : /^([a-z]{1,2}\d{1,2})(?!\d)\s*\(?\s*([+\-±\d.≤≥].*?)\)?$/i.exec(s);
   if (both) {
     const rest = readTol(both[2]!, group);
     return rest && !rest.ref && !rest.fit ? { ...rest, fit: both[1]! } : undefined;
@@ -218,7 +218,7 @@ export function tolText(t: Tol | null | undefined, places = 0): string {
   const fit = t.fit ? `${t.fit} ` : '';
   if (t.low !== undefined && t.high !== undefined) {
     const [a, b] = [dec(t.low)!, dec(t.high)!];
-    return `${fit}${a.n < 0n && !cmp({ n: -a.n, s: a.s }, b) ? `±${show(b, places)}` : `${b.n ? of(t.high, true) : '0'}/${a.n ? of(t.low, true) : '0'}`}`;
+    return `${fit}${a.n <= 0n && !cmp({ n: -a.n, s: a.s }, b) ? `±${show(b, places)}` : `${b.n ? of(t.high, true) : '0'}/${a.n ? of(t.low, true) : '0'}`}`;
   }
   if (t.min !== undefined && t.max !== undefined) return `${fit}${of(t.min)} ~ ${of(t.max)}`;
   if (t.max !== undefined) return `${fit}≤ ${of(t.max)}`;

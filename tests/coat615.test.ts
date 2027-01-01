@@ -61,6 +61,15 @@ describe('615차 칠할 넓이와 가릴 데의 셈', () => {
     expect(near(sums(findCoat(ask(new Kit().add('판', plate([100, 60, 20], [0, 0, [{ p: [8, 20] }, { p: [4, 16] }, { p: [4, 0] }]])).add('나사', round([0, 0], [4, 0], [4, 16], [8, 20], [0, 20])).load()))), [sink, sink])).toEqual([]);
   });
 
+  it('624차: 모서리가 원기둥에 살짝 파고든 블록 — 벽의 닿은 넓이는 그 호의 길이 × 높이다(칸의 가운데만 보아 절반쯤 크게 나오던 것)', () => {
+    const want = (r: number, a: number, b: number, h: number): number => (Math.acos(a / (r + 0.05)) - Math.asin(b / (r + 0.05))) * r * h;
+    const off = ([[20, 18, 6, 7], [20, 14, 2, 17], [6, 5.1, 1.5, 7]] as const).map(([r, a, b, h]) => {
+      const got = sums(findCoat(ask(new Kit().add('봉', rod(r, 20)).add('블록', plate([3 * r, 3 * r, h]), [a + 1.5 * r, b + 1.5 * r, 1.3]).load())))[0]![0];
+      return Math.abs(got / want(r, a, b, h) - 1);
+    });
+    expect(off.map((v) => v < 0.02)).toEqual([true, true, true]);
+  });
+
   it('두 발로 선 받침은 닿는 데가 둘이고, 장공에 끼운 핀은 함께 지나는 길이만 감싸고 장공의 벽은 평평한 데까지 가린다(616차). 같은 부품의 나사 구멍은 볼트가 없는 것도 나사다', () => {
     const table = (k: Kit, how: CoatUse['how'] = 'each'): ReturnType<typeof coatTable> => {
       const { ask: q, ids } = coatAsk(k.load(), () => true, 0.05);

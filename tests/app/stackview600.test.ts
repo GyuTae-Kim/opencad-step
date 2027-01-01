@@ -67,6 +67,7 @@ beforeAll(async () => {
   d.faceSel = [face('Block', 49.5, 1), face('Block', 20, -1), face('Spacer', 20, 1), face('Spacer', 0, -1), face('Housing', 0, 1), face('Housing', 50, -1)].map((f) => ({ face: f, pick: {} as never }));
   button('고른 면 더하기').click();
   type('치수 1 → 2 공차', '±0.1');
+  type('치수 3 → 4 공차', '0');
   type('치수 5 → 6 공차', '49.9 ~ 50.2');
   type('요구하는 틈 최소', '0.2');
 });
@@ -75,7 +76,7 @@ it('600차: 면의 번호와 치수의 화살표와 틈이 3D에 놓이고, 옮�
   const all = marks();
   const arrows = all.filter((m) => m[2].length);
   expect([holesTagged(d), all.filter((m) => !m[2].length).map((m) => m[0]), arrows.map((m) => m[0]), arrows.map((m) => m[2][0]! - m[1][0]!).map((v) => Math.round(v * 10) / 10), arrows.map((m) => m[1][2]! >= 100)]).toEqual([
-    true, ['1', '2', '3', '4', '5', '6'], ['1 → 2 29.5 ±0.1', '3 → 4 20', '5 → 6 50 (49.9 ~ 50.2)', '틈 0.3 mm ~ 0.8 mm'].map((t) => t.replace(/^(\d → \d) /, '$1  ')), [-29.5, -20, 50, -0.5], [true, false, false, false],
+    true, ['1', '2', '3', '4', '5', '6'], ['1 → 2 29.5 ±0.1', '3 → 4 20 ±0', '5 → 6 50 (49.9 ~ 50.2)', '틈 0.3 mm ~ 0.8 mm'].map((t) => t.replace(/^(\d → \d) /, '$1  ')), [-29.5, -20, 50, -0.5], [true, false, false, false],
   ]);
   const box1 = [...group().querySelectorAll('label.check')].find((l) => text(l) === '3D에 화살표 보이기')!.querySelector('input')!;
   box1.click();
@@ -135,6 +136,6 @@ it('600차: 이름을 붙여 기억한 사슬은 닫았다 열어도 면 · 공�
     need: '사슬의 이름을 적은 뒤 누르십시오.', kept: ['사슬을 이 브라우저에 기억했습니다.', ['토막의 틈열기지우기']],
     saved: ['-tolerance-stack.pdf', '공차 쌓기의 그림과 표를 PDF로 저장했습니다: 모두 2쪽.', '-tolerance-stack.xlsx', '공차 쌓기를 엑셀 파일로 저장했습니다: 치수 3개.', '-tolerance-stack.csv', '공차 쌓기를 CSV로 저장했습니다: 치수 3개.'],
     left: [], closed: false, empty: 0, again: ['기억한 사슬을 열었습니다.', 6, ...was, '±0.1', '0.2'],
-    moved: ['기억한 사슬을 열었습니다. · 기억할 때와 자리가 다른 면: 6 · 다른 판에서 잰 값은 넣지 않았습니다.', '가장 나쁠 때 0.3 mm ~ 0.8 mm · 요구하는 틈을 지킵니다', ''], rest: [],
+    moved: ['기억한 사슬을 열었습니다. · 기억할 때와 자리가 다른 면: 6 · 달라진 치수 5 → 6: 50 mm → 51 mm · 한계 치수로 넣은 공차를 비운 치수: 5 → 6 · 다른 판에서 잰 값은 넣지 않았습니다.', '가장 나쁠 때 모름', ''], rest: [],
   });
 });

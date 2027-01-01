@@ -649,20 +649,25 @@ const JOINS: Record<string, number> = {
   "app/moveview.ts tmpl ' · '": 1,
   // 599차: 공차 쌓기 — 지나는 두 면의 차례 「1 → 2」와 이어지는 두 면 「부품 #12 → 부품 #45」(수와 화살표), 줄 밑의 조각들, 범위와 그 밑의 말, 몫의 「0.2 mm · 50%」
   // 600차: 읽어 줄 범위와 그 밑의 말, 요구하는 틈의 두 한계, 새로 알릴 말들, 찾지 못한 면과 치수의 번호들(수), 화살표의 이름 「1 → 2  30 ±0.1」
-  "app/stackview.ts join ' · '": 3,
-  "app/stackview.ts join ' → '": 4,
+  // 624차: 두 면 사이의 길의 부품들 「A → B」, 이은 뒤에 읽어 줄 말들, 달라진 치수 「1 → 2: 50 mm → 51 mm」(온 글이 사전의 한 열쇠)
+  "app/stackview.ts join ' · '": 4,
+  "app/stackview.ts join ' → '": 5,
   "app/stackview.ts join ', '": 3,
   "app/stackview.ts piece ' · '": 5,
-  "app/stackview.ts piece ' → '": 1,
+  "app/stackview.ts piece ' → '": 2,
   "app/stackview.ts tmpl ' · '": 1,
-  "app/stackview.ts tmpl ' → '": 1,
+  "app/stackview.ts tmpl ' → '": 3,
+  "app/stackview.ts tmpl ': '": 2,
   // 600차: 공차 쌓기의 표와 그림 — 제목과 사슬의 이름, 부품 이름들, 면의 차례, 지나지 않는 면의 번호들, 범위와 그 밑의 말 · 한계가 온 데와 몫, 비스듬한 치수의 각, 한계 치수의 괄호
   "app/stackpaper.ts join ' · '": 1,
   "app/stackpaper.ts join ' — '": 1,
-  "app/stackpaper.ts join ' → '": 1,
   "app/stackpaper.ts join ', '": 2,
   "app/stackpaper.ts tmpl ' ('": 1,
-  "app/stackpaper.ts tmpl ' · '": 2,
+  // 624차: 막대 옆의 양 · 몫 · 조일 폭(2 → 4). 면의 차례는 화면과 함께 쓰는 stacksay로
+  "app/stackpaper.ts tmpl ' · '": 4,
+  "app/stacksay.ts join ' → '": 1,
+  "app/stacksay.ts join ', '": 2,
+  "app/stacksay.ts tmpl ' → '": 1,
   "app/stacksay.ts tmpl ' ('": 1,
   // 598차: 검사표 — 구멍의 꼬리표들과 데이텀 차례(기계 글자), PDF의 셈 · 머리 · 일반 공차의 줄, 줄 밑의 조각들, 비고(CSV는 쌍반점). 두께와 구배의 PDF — 머리의 줄과 견본의 뜻
   // 598차 검토: 시료마다 더한 여유의 수를 「0.02 0.05 / 0.1」로 가른다. 수만 잇는다

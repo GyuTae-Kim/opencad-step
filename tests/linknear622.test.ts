@@ -1,6 +1,6 @@
 /** 622차: 이어 움직이는 동안 가장 가까워지는 틈(src/app/linknear.ts)과 맞물림(linkage.ts · linkask.ts · teeth.ts)을 손셈한 답과 견준다(합성 기구 — 실제 CAD 파일 아님) */
 import { describe, expect, it } from 'vitest';
-import { build, gearText, matrixOf, type Tie } from '../src/app/linkask';
+import { build, bumpSays, gearText, matrixOf, nearSays, placeOf, type Tie } from '../src/app/linkask';
 import { follow } from '../src/app/linkage';
 import type { NearPart } from '../src/app/linksweep';
 import { posed, type V3 } from '../src/app/moveask';
@@ -114,7 +114,33 @@ describe('622차 맞물림', () => {
     const mate = (p: string, q: string, n: [number, number]): Tie => tie('gear', [p, q], [0, 0], { teeth: n });
     expect(why(rig([tie('pin', ['나', '몸'], [40, 0]), tie('pin', ['다', '몸'], [20, 35]), mate('가', '나', [20, 20]), mate('나', '다', [20, 20]), mate('다', '가', [20, 20])]))).toEqual(['맞물림의 비가 서로 맞지 않는 닫힌 고리라 톱니들이 어느 쪽으로도 돌지 못합니다. 잇수와 바깥 · 안쪽을 확인하십시오.', [2, 3, 4]]);
     expect(why(rig([tie('pin', ['나', '떠'], [40, 0]), tie('pin', ['떠', '몸'], [60, 0]), mate('가', '나', [20, 20])]))).toEqual(['두 톱니의 축을 함께 잡은 부품이 없어 맞물림을 셈하지 못합니다. 두 톱니를 저마다 핀으로 같은 부품에 이으십시오.', [2]]);
-    expect(why(rig([tie('pin', ['나', '몸'], [40, 0]), tie('gear', ['가', '나'])]))).toEqual(['맞물림의 잇수나 지름을 넣으십시오.', [1]]);
+    expect(why(rig([tie('pin', ['나', '몸'], [40, 0]), tie('gear', ['가', '나'])]))).toEqual(['맞물림의 잇수나 지름, 나사의 리드를 넣으십시오.', [1]]);
+  });
+
+  it('624차: 벨트는 같은 쪽으로, 엇걸면 반대쪽으로 돌고, 오른나사를 돌리면 잡힌 너트는 오른손의 반대쪽으로 리드만큼 간다. 너트가 몸에 붙었으면 나사가 스스로 나아간다', () => {
+    /** 한 바퀴의 s배를 돌린 자세에서 부품의 점이 놓이는 데 */
+    const went = (got: ReturnType<typeof rig>, part: string, p: V3, s: number): string => { if ('why' in got) return got.why.text; const b = got.built; return posed(placeOf(b, follow(b.mech, -40, 40)!.at(2 * Math.PI * s), b.linkOf.get(part)!), p).map((v) => Number(v.toFixed(3)) + 0).join(' '); };
+    const pulley = tie('pin', ['나', '몸'], [45, 0]);
+    expect([went(rig([pulley, tie('belt', ['가', '나'], [0, 0], { teeth: [20, 40] })]), '나', [55, 0, 0], 0.5), went(rig([pulley, tie('cross', ['가', '나'], [0, 0], { teeth: [20, 40] })]), '나', [55, 0, 0], 0.5)]).toEqual(['45 10 0', '45 -10 0']);
+    // 선 나사: 리드 3. 너트는 몸의 홈이 잡는다. 왼나사와, 축을 거꾸로 적은 것
+    const held = tie('slide', ['너트', '몸'], [30, 0], { a: Z });
+    const screw = (more: Partial<Tie> = {}): Tie => tie('screw', ['가', '너트'], [0, 0], { teeth: [3, 1], ...more });
+    expect([went(rig([held, screw()]), '너트', [5, 1, 2], 2), went(rig([held, screw({ flip: true })]), '너트', [5, 1, 2], 2), went(rig([held, screw({ a: [0, 0, -1] })]), '너트', [5, 1, 2], 2), went(rig([screw()]), '너트', [0, 0, 0], 1)]).toEqual(['5 1 -4', '5 1 8', '5 1 -4', '너트가 나사와 함께 돌지 않게 잡는 이음이 없어 얼마나 나아갈지 모릅니다. 나사의 축과 나란한 「축을 따라 미끄러짐」을 골라, 나사의 축을 잡은 부품에 이으십시오.']);
+    // 바이스: 너트가 몸이다. 나사가 돌면서 나아가고, 같은 축의 핀으로 물린 물림쇠가 함께 간다
+    const vise = rig([tie('screw', ['가', '몸'], [0, 0], { teeth: [3, 1] }), tie('pin', ['가', '물림쇠']), tie('slide', ['물림쇠', '몸'], [30, 0], { a: Z })]);
+    expect([went(vise, '가', [1, 0, 0], 1.25), went(vise, '물림쇠', [1, 0, 0], 1.25), 'built' in vise && gearText(vise.built, 0, num)]).toEqual(['0 1 3.75', '1 0 3.75', '도는 부품이 한 바퀴 돌 때 스스로 3 mm 나아감']);
+    // 누운 나사(x축): 너트가 평면에서 가며 막대를 민다
+    const X: V3 = [1, 0, 0];
+    const lying = rig([tie('screw', ['가', '너트'], [0, 0], { a: X, teeth: [3, 1] }), tie('pin', ['너트', '막대'], [20, 0]), tie('pin', ['막대', '봉'], [50, 40]), tie('slide', ['봉', '몸'], [50, 40], { a: [0, 1, 0] })], { motion: { kind: 'turn', o: [0, 0, 0], a: X } });
+    expect([went(lying, '너트', [20, 0, 0], 2), went(lying, '봉', [50, 40, 0], 2), went(lying, '가', [0, 1, 0], 0.25)]).toEqual(['14 0 0', `50 ${Number(Math.sqrt(2500 - 36 * 36).toFixed(3))} 0`, '0 0 1']);
+    // 오르내리는 부품은 걸리는지 보지 못했다: 걸린 것이 없어도 걸리지 않는다고 하지 않는다
+    const path = follow(('built' in vise && vise.built.mech) as never, 0, 7)!;
+    const bumps = (risen: number) => ({ sent: { risen, spun: 0 }, hits: { up: [], down: [], near: { up: [{ list: [], reach: 5, past: false }], down: [] } }, done: true, all: true }) as never;
+    const says = (risen: number): string[] => [...bumpSays(bumps(risen), path, (s) => `${s}`, [0, 7]), ...nearSays(bumps(risen), (s) => `${s}`, num, [0, 7])].map((x) => x.text);
+    expect([says(0).length, says(1)]).toEqual([2, []]);
+    // 리드가 다른 두 나사로 한 상을 올릴 수는 없다
+    const two = rig([tie('pin', ['나', '몸'], [45, 0]), tie('belt', ['가', '나'], [0, 0], { teeth: [20, 20] }), held, screw(), tie('screw', ['나', '너트'], [45, 0], { teeth: [4, 1] })]);
+    expect('why' in two && two.why.text).toBe('나사의 리드나 왼 · 오른이 서로 맞지 않아 어느 쪽으로도 돌지 못합니다. 리드와 왼나사인지를 확인하십시오.');
   });
 
   it('모형에서 잇수와 랙의 이 간격을 세고, 둥근 면을 자른 현 · 육각 · 둘레에서 떨어진 구멍은 이로 세지 않는다', () => {

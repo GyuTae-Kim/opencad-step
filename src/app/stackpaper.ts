@@ -26,10 +26,10 @@ import { boxOf, cutBodies, type CutLoop, sectionFrame } from './sectioncut';
 import { cutPart } from './sectiondxf';
 import type { SetFile } from './setjob';
 import { emptySheet, numberSheet, type SetWords } from './setpaper';
-import type { Chain, Set1, Stack, Told } from './stack';
+import type { Chain, Extra, Set1, Stack, Told } from './stack';
 import type { Body1, Seen } from './stackface';
 import { pickPlanes, rowsFor, spreadOut } from './stackpic';
-import { fromText, longText, type Report, sizeTol } from './stacksay';
+import { fromText, longText, noText, pairText, type Report, type Share, sizeTol, tightText } from './stacksay';
 import { stepWords } from './stepsay';
 import { ENGLISH } from './stepwords';
 import { type Cell, writeXlsx } from './xlsx';
@@ -44,8 +44,10 @@ export interface StackSource {
   parts: readonly string[];
   bodies: readonly Body1[];
   chain: Chain;
+  /** 사슬의 치수 뒤에 직접 넣은 줄이 이어진다 */
   told: readonly Told[];
   sets: readonly Set1[];
+  extras: readonly Extra[];
   stack: Stack;
   report: Report;
   unit: string;
@@ -58,8 +60,8 @@ const say = (ko: string): string => translate(ko, screenLanguage());
 const bare = (s: string): string => s.replace(/[\u2066-\u2069]/g, '');
 /** 무엇을 잰 치수인지(화면 글의 열쇠) */
 export const whatOf = (s: Pick<StackSource, 'picks'>, l: Chain['links'][number]): string => (l.what === 'length' ? '길이' : l.what === 'coaxial' ? '두 축의 어긋남' : s.picks[l.faces[0]!]!.use.inner ? '구멍 지름' : '바깥 지름');
-/** 치수의 번호: 면의 차례 */
-export const noOf = (l: { faces: readonly number[] }): string => l.faces.map((i) => i + 1).join(' → ');
+/** 몫 하나의 번호와 이름 */
+const shareName = (s: StackSource, x: Share, tr: (ko: string) => string): string => (x.loose !== undefined ? `${pairText(s.chain.loose[x.loose]!.faces)} ${tr('끼움이 떠 있는 만큼')}` : x.extra !== undefined ? `${noText(s.chain, s.chain.links.length + x.extra)} ${s.extras[x.extra]!.name}` : `${noText(s.chain, x.link!)} ${bare(s.parts[s.chain.links[x.link!]!.faces[0]!]!)} ${tr(whatOf(s, s.chain.links[x.link!]!))}`);
 const tolOf = (s: StackSource, i: number): string => { const x = s.sets[i]!; return tolText(x.own === undefined ? x.tol : x.own); };
 /** 틈에 드는 몫의 글: +1 · −0.5. 끼움에만 드는 지름은 0이다 */
 const shareText = (d: Dec): string => (d.n > 0n ? `+${show(d)}` : show(d));
@@ -72,20 +74,26 @@ function rowsOf(s: StackSource): Cell[][] {
   const num = (d: Dec | null | undefined, places = 0): Cell => (d ? { num: show(d), places: Math.max(places, d.s) } : '');
   const bold = (ko: string): Cell => ({ text: say(ko), bold: true });
   const all = minus(stack.worst.hi, stack.worst.lo);
-  const rate = (d: Dec): Cell => (all.n > 0n && d.n ? { num: ((Number(show(d)) / Number(show(all))) * 100).toFixed(1), places: 1 } : '');
+  // 범위를 내지 않았으면 몫도 적지 않는다: 모르는 치수가 빠진 몫이다
+  const sure = !report.blank.length;
+  const rate = (d: Dec): Cell => (sure && all.n > 0n && d.n ? { num: ((Number(show(d)) / Number(show(all))) * 100).toFixed(1), places: 1 } : '');
   const names = (l: { faces: readonly number[] }): string => bare(s.parts[l.faces[0]!]!);
+  const limits = (i: number): [Cell, Cell] => (told[i]!.from && told[i]!.from !== 'half' ? [num(told[i]!.lo), num(told[i]!.hi)] : ['', '']);
   return [
     [bold('공차 쌓기'), s.name],
     [bold('파일 이름'), s.d.name],
     ...(s.need ? [[bold('요구하는 틈'), s.need] as Cell[]] : []),
     [],
     ['면', '부품 이름', '항목', '공칭', '공차', '하한', '상한', '단위', '틈에 드는 몫', '틈을 흔드는 양', '몫 (%)', '잰 값', '한계가 온 데'].map(bold),
-    ...chain.links.map((l, i): Cell[] => [noOf(l), names(l), say(whatOf(s, l)), num(told[i]!.nominal), tolOf(s, i), num(told[i]!.lo), num(told[i]!.hi), s.unit, { num: show(told[i]!.share), places: told[i]!.share.s }, num(stack.spread[i]), rate(stack.spread[i]!), num(sets[i]!.got), say(fromText(told[i]!, sets[i]!))]),
+    ...chain.links.map((l, i): Cell[] => [noText(chain, i), names(l), say(whatOf(s, l)), num(told[i]!.nominal), tolOf(s, i), ...limits(i), s.unit, { num: show(told[i]!.share), places: told[i]!.share.s }, num(stack.spread[i]), rate(stack.spread[i]!), num(sets[i]!.got), say(fromText(told[i]!, sets[i]!))]),
+    ...s.extras.map((x, j): Cell[] => { const i = chain.links.length + j; return [noText(chain, i), '', x.name || say('직접 넣은 줄'), num(told[i]!.nominal), tolOf(s, i), ...limits(i), s.unit, { num: '1', places: 0 }, num(stack.spread[i]), rate(stack.spread[i]!), '', say(fromText(told[i]!, sets[i]!))]; }),
     ...chain.loose.map((x, j): Cell[] => [x.faces.map((i) => i + 1).join(' ↔ '), '', say('끼움이 떠 있는 만큼'), '', '', '', '', s.unit, '', num(stack.floats[j]), rate(stack.floats[j]!), '', '']),
     [],
     [bold('틈'), bold('최소'), bold('최대'), bold('단위'), bold('비고')],
     [say('공칭'), num(stack.nominal), num(stack.nominal), s.unit, ''],
-    ...report.lines.map((x): Cell[] => [say(x.label), num(x.lo), num(x.hi), s.unit, [...x.bad, ...x.fine, ...(x.hint ? [x.hint] : [])].map(say).join('; ')]),
+    ...report.lines.map((x): Cell[] => [say(x.label), x.lo ? num(x.lo) : say('모름'), x.hi ? num(x.hi) : say('모름'), s.unit, [...x.bad, ...x.fine, ...(x.hint ? [x.hint] : [])].map(say).join('; ')]),
+    ...report.blank.map((x): Cell[] => [x.nos ?? '', say(x.text)]),
+    ...(report.shares.some((x) => x.tight) ? [[], [bold('틈을 크게 흔드는 차례'), bold('틈을 흔드는 양'), bold('몫 (%)'), bold('조일 폭')] as Cell[], ...report.shares.map((x): Cell[] => [shareName(s, x, say), num(x.w), { num: (x.part * 100).toFixed(1), places: 1 }, x.tight ? say(tightText(x.tight, (v) => longText(v, s))) : ''])] : []),
     [],
     ...report.notes.map((n): Cell[] => [n.faces ?? '', say(n.text)]),
   ];
@@ -145,6 +153,7 @@ export function stackPdf(s: StackSource, surfaces: FaceSurfacePayload | null): S
   };
   const title = [tr('공차 쌓기'), flat(s.name)].filter(Boolean).join(' — ');
   const long = (v: Dec): string => longText(v, s);
+  const gapText = report.lines[0]!.lo ? report.lines[0]!.text : tr('모름');
   const turn = (scale?: number): void => {
     page = emptySheet(paper, { file, date, unit, ...(scale ? { scale } : {}) }, type, frame);
     pages.push({ page, paper });
@@ -162,7 +171,7 @@ export function stackPdf(s: StackSource, surfaces: FaceSurfacePayload | null): S
       put(line, [x, y], h, { tint });
     }
   };
-  const result = [`${tr('공칭')} ${long(stack.nominal)}`, ...report.lines.map((x) => `${tr(x.label)} ${x.text}${[...x.bad, ...x.fine].map((b) => ` · ${tr(b)}`).join('')}`), ...(s.need ? [`${tr('요구하는 틈')} ${s.need}`] : [])];
+  const result = [`${tr('공칭')} ${long(stack.nominal)}`, ...report.lines.map((x) => `${tr(x.label)} ${x.lo ? x.text : tr(x.text)}${[...x.bad, ...x.fine].map((b) => ` · ${tr(b)}`).join('')}`), ...report.blank.map((x) => `${tr(x.text)}${x.nos ? ` ${x.nos}` : ''}`), ...(s.need ? [`${tr('요구하는 틈')} ${s.need}`] : [])];
 
   // ── 자른 그림: 틈의 방향이 종이의 가로나 세로에 눕게 돌린다 ──
   const kinds = d.faces!.kinds;
@@ -213,7 +222,7 @@ export function stackPdf(s: StackSource, surfaces: FaceSurfacePayload | null): S
     if (l.what === 'coaxial') return [];
     return l.what === 'diameter' ? [{ from: pos(p) - p.use.r!, to: pos(p) + p.use.r!, text }] : [{ from: pos(p), to: pos(q), text, one: true }];
   });
-  arrows.push({ from: chain.ends[0] * sign, to: chain.ends[1] * sign, text: `${tr('틈')} ${report.lines[0]!.text}`, gap: true });
+  arrows.push({ from: chain.ends[0] * sign, to: chain.ends[1] * sign, text: `${tr('틈')} ${gapText}`, gap: true });
 
   // 축척: 그림과 화살표의 줄과 번호가 모두 드는 가장 큰 값
   const head = BIG + 1.6 + result.reduce((n, t) => n + type.fold(t, PLAIN, a.w).length, 0) * PLAIN * 1.8 + 3;
@@ -371,14 +380,42 @@ export function stackPdf(s: StackSource, surfaces: FaceSurfacePayload | null): S
     page.pen(THIN);
   };
   heads();
-  const total = Number(show(minus(stack.worst.hi, stack.worst.lo)));
+  const total = report.blank.length ? 0 : Number(show(minus(stack.worst.hi, stack.worst.lo)));
   const rate = (v: Dec): string => (total > 0 && v.n ? ((Number(show(v)) / total) * 100).toFixed(1) : '');
   chain.links.forEach((l, i) => {
     const t = told[i]!;
     const sure = t.from !== null && t.from !== 'half';
-    row([noOf(l), flat(bare(s.parts[l.faces[0]!]!)), tr(whatOf(s, l)), `${l.what === 'length' ? (l.share.n < 0n ? '−' : '+') : l.what === 'diameter' ? 'Ø' : ''}${show(t.nominal)}`, tolOf(s, i), sure ? show(t.lo) : '', sure ? show(t.hi) : '', stack.spread[i]!.n ? show(dec(Number(show(stack.spread[i]!)).toFixed(places + 1))!) : '', rate(stack.spread[i]!), s.sets[i]!.got ? show(s.sets[i]!.got!) : ''], PLAIN, 4.2, `${tr(fromText(t, s.sets[i]!))} · ${tr('틈에 드는 몫')} ${shareText(t.share)}`);
+    row([noText(chain, i), flat(bare(s.parts[l.faces[0]!]!)), tr(whatOf(s, l)), `${l.what === 'length' ? (l.share.n < 0n ? '−' : '+') : l.what === 'diameter' ? 'Ø' : ''}${show(t.nominal)}`, tolOf(s, i), sure ? show(t.lo) : '', sure ? show(t.hi) : '', stack.spread[i]!.n ? show(dec(Number(show(stack.spread[i]!)).toFixed(places + 1))!) : '', rate(stack.spread[i]!), s.sets[i]!.got ? show(s.sets[i]!.got!) : ''], PLAIN, 4.2, `${tr(fromText(t, s.sets[i]!))} · ${tr('틈에 드는 몫')} ${shareText(t.share)}`);
+  });
+  s.extras.forEach((x, j) => {
+    const i = chain.links.length + j;
+    const t = told[i]!;
+    const sure = t.from === 'own';
+    row([noText(chain, i), '', flat(x.name) || tr('직접 넣은 줄'), `${t.nominal.n > 0n ? '+' : ''}${show(t.nominal)}`, tolOf(s, i), sure ? show(t.lo) : '', sure ? show(t.hi) : '', stack.spread[i]!.n ? show(dec(Number(show(stack.spread[i]!)).toFixed(places + 1))!) : '', rate(stack.spread[i]!), ''], PLAIN, 4.2, tr(fromText(t, s.sets[i]!)));
   });
   chain.loose.forEach((x, j) => { if (stack.floats[j]!.n) row([x.faces.map((i) => i + 1).join(' ↔ '), '', tr('끼움이 떠 있는 만큼'), '', '', '', '', show(dec(Number(show(stack.floats[j]!)).toFixed(places + 1))!), rate(stack.floats[j]!), ''], PLAIN, 4.2); });
+  // ── 몫의 막대: 가장 큰 것이 반 너비 ──
+  if (report.shares.length) {
+    const [step, mark] = [5.4, a.w * 0.42];
+    const side1 = (x: Share): string => `${long(x.w)} · ${(x.part * 100).toFixed(1)}%${x.tight ? ` · ${tr(tightText(x.tight, long))}` : ''}`;
+    // 막대 옆의 글이 눌리지 않게 가장 긴 글의 자리를 먼저 뺀다
+    const beside = report.shares.reduce((m, x) => Math.max(m, type.wide(side1(x), x.tight ? SMALL : PLAIN)), 0);
+    const room1 = Math.max(a.w - mark - beside - 4, 25);
+    if (y - 4 - PLAIN * 1.8 - Math.min(report.shares.length, 3) * step < a.y) turn();
+    y -= 4;
+    write(tr('틈을 크게 흔드는 차례'));
+    y -= 1.5;
+    for (const x of report.shares) {
+      if (y - step < a.y) turn();
+      y -= step;
+      put(shareName(s, x, tr), [a.x, y + 1], PLAIN, { most: mark - 2 });
+      const w = room1 * (x.part / report.shares[0]!.part);
+      page.pen(THIN, [], 0, 0.45);
+      page.fill([[[a.x + mark, y + 0.6], [a.x + mark + Math.max(w, 0.2), y + 0.6], [a.x + mark + Math.max(w, 0.2), y + 3.6], [a.x + mark, y + 3.6]]]);
+      page.pen(THIN);
+      put(side1(x), [a.x + mark + Math.max(w, 0.2) + 2, y + 1], x.tight ? SMALL : PLAIN, { most: a.w - mark - w - 2 });
+    }
+  }
   y -= 2;
   for (const x of report.lines) if (x.hint) write(tr(x.hint), SMALL, a.x, a.w, 0.2);
   for (const n of report.notes) write(`${n.faces ? `${n.faces} ` : ''}${tr(n.text)}`, SMALL, a.x, a.w, 0.2);

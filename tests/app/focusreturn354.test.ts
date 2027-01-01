@@ -79,7 +79,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', () => {
-  it('src/app의 focus 부름 119줄 가운데 preventScroll 없는 15줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 104줄은 모두 { preventScroll: true }', () => {
+  it('src/app의 focus 부름 121줄 가운데 preventScroll 없는 15줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 106줄은 모두 { preventScroll: true }', () => {
     const got = new Map<string, number>();
     let all = 0;
     let kept = 0;
@@ -122,8 +122,9 @@ describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', ()
     // 609차: 조일 공구를 고르면 다시 그린 그 단추로(75 → 76, 60 → 61). 610차: 공구의 치수를 되돌리면 다시 그린 그 단추로, 들어 올릴 때를 닫으면 도구 단추로, 걸 자리를 빼거나 찾은 짝을 쓰면 걸 자리를 더하는 단추로(→ 80, 65)
     // 621차: 걸리는 데를 더 찾아 줄을 다시 그리면, 거기 있던 초점을 같은 줄로(→ 118, 103)
     // 622차: 센 잇수를 칸에 넣으면 「이음 더하기」로(→ 119, 104)
+    // 624차: 공차 쌓기 — 직접 넣는 줄을 더하면 그 줄의 이름 칸으로, 칸을 새로 그리면 누르던 이름의 단추로(→ 121, 106)
     // 620차: 이어 움직이기 — 칸을 열면 첫 이음 상자로, 이음 · 종류 · 부품을 고르면 다시 그린 그 칸으로, 길을 더하거나 빼면 더하는 단추로. 볼트 종류 줄이기는 공구까지 본 답으로 다시 그린 뒤 쓰던 칸으로(→ 117, 102)
-    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([119, 104, 0]);
+    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([121, 106, 0]);
   });
 
   it('354차 고침 줄이 있다(연 버튼 다시 누름·돌려줄 곳·preventScroll 셋)', () => {
