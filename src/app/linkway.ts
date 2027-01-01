@@ -142,6 +142,24 @@ export class Way {
     }
     return S[a]! + (want - gone(a)) / (this.V[a]! + rho * this.W[a]!);
   }
+  /** 처음에서 s까지 기준점에서 rho 떨어진 점이 가는 길보다 짧지 않은 것 */
+  gone(s: number, rho: number): number {
+    const k = this.seek(s);
+    return this.far[k]! + rho * this.spun[k]! + (s - this.S[k]!) * (this.V[k]! + rho * this.W[k]!);
+  }
+  /** 기준점에서 rho 떨어진 점이 s까지 room만큼 갈 수 없는 앞의 자세(처음부터도 그만큼 못 가면 −Infinity) */
+  since(s: number, room: number, rho: number): number {
+    const { S, far, spun } = this;
+    const want = this.gone(s, rho) - room;
+    if (want <= 0) return -Infinity;
+    let [a, b] = [0, this.seek(s)];
+    while (a < b) {
+      const m = (a + b + 1) >> 1;
+      if (far[m]! + rho * spun[m]! <= want) a = m;
+      else b = m - 1;
+    }
+    return S[a]! + (want - far[a]! - rho * spun[a]!) / (this.V[a]! + rho * this.W[a]!);
+  }
   /** s에서 기준점에서 rho 떨어진 점이 적어도 거의 by만큼 가는 앞뒤의 자세(way가 −1이면 뒤) */
   near(s: number, by: number, rho: number, way: 1 | -1): number {
     this.look(s);

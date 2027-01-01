@@ -116,8 +116,11 @@ const SORT_LINES: Record<string, number> = {
   // 622차: 가까운 줄부터(수) · 볼 차례(내부). 재는 조각의 차례와 잇수를 셀 각(내부)
   'src/app/linksweep.ts': 4,
   'src/app/linknear.ts': 1,
-  'src/app/teeth.ts': 1,
-  'src/app/pinch.ts': 2,
+  // 623차: 이의 둘레를 찾을 높이(내부) · 물리는 데는 갈 수 있는 데의 것부터, 굵기 · 넓이 차례(수) · 합칠 줄과 막대 밑에 찍을 범위(내부)
+  'src/app/teeth.ts': 3,
+  'src/app/linkpinch.ts': 3,
+  'src/app/pinchask.ts': 1,
+  'src/app/pinch.ts': 4,
   'src/app/pinchskin.ts': 1,
   'src/app/boltlenask.ts': 2,
   'src/app/fastname.ts': 1,

@@ -17,6 +17,7 @@ import type { LinkAsk, LinkGap, LinkHit, LinkHits, NearPart } from './linksweep'
 import { shapeOf } from './moldshape';
 import { countOf, type Drive, type Gear, type Join, type Mech, type P2, type Path, type Pose, type Side } from './linkage';
 import { poseMatrix, type V3 } from './moveask';
+import { type Band, bandsOf } from './teeth';
 import { safeLocalStorage } from './theme';
 
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
@@ -137,7 +138,13 @@ export interface Built {
   /** 다른 맞물림과 비가 맞아 식에 더하지 않은 맞물림(차례): 유성 톱니의 둘째부터 */
   agreed: number[];
   /** 맞물림마다: 이음의 차례와 두 부품, 축을 잡은 쪽에서 볼 때 첫 부품이 한 바퀴 돌 때 둘째가 도는 바퀴 수(랙이면 가는 길이 — 장면 단위, dir 쪽으로). both면 랙이 톱니의 축 양쪽에 걸쳐 있어 어느 쪽 이인지 모른다 */
-  gears: { tie: number; parts: [string, string]; by: number; rack?: true; both?: true }[];
+  gears: { tie: number; parts: [string, string]; by: number; rack?: true; both?: true; mesh: [Mate, Mate] }[];
+}
+/** 맞물린 한쪽의 축(움직이는 평면에서)과 피치원의 반지름. 랙이면 톱니의 축과, 거기서 dir의 왼쪽으로 잰 피치선까지의 거리 */
+export interface Mate {
+  at: P2;
+  r: number;
+  dir?: P2;
 }
 const no = (text: string, more: Omit<Why, 'text'> = {}): { why: Why } => ({ why: { text, ...more } });
 const upTo = <T>(l: readonly T[]): T[] => [...new Set(l)];
@@ -267,10 +274,13 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
       const [lo, hi] = setup.span?.(q, up).map((v) => v - dot(axis, up)) ?? [0, 0];
       const side = (lo! + hi! < 0 ? -1 : 1) * (t.flip ? -1 : 1);
       g = { a, b, c: seat.c, k: (-side * n1) / 2, rack: { at: seat.far.at, dir } };
-      told.push({ tie: i, parts: [p, q], by: 2 * Math.PI * g.k, rack: true, ...(lo! < 0 && hi! > 0 ? { both: true } : {}) });
+      told.push({ tie: i, parts: [p, q], by: 2 * Math.PI * g.k, rack: true, ...(lo! < 0 && hi! > 0 ? { both: true } : {}), mesh: [{ at: seat.at, r: n1 / 2 }, { at: seat.at, r: -g.k, dir }] });
     } else {
       g = { a, b, c: seat.c, k: ((t.kind === 'gear' ? -1 : 1) * n1) / n2 };
-      told.push({ tie: i, parts: [p, q], by: g.k });
+      // 피치원: 두 축 사이를 잇수의 비로 나눈 것
+      const apart = Math.hypot(seat.at[0] - seat.far.at[0], seat.at[1] - seat.far.at[1]);
+      const m = apart / (t.kind === 'gear' ? n1 + n2 : Math.abs(n2 - n1) || Infinity);
+      told.push({ tie: i, parts: [p, q], by: g.k, mesh: [{ at: seat.at, r: m * n1 }, { at: seat.far.at, r: m * n2 }] });
     }
     const row = ring.gear(g);
     const fits = ring.fits(row, g);
@@ -359,11 +369,24 @@ export interface Sweeping {
   loose: ReadonlySet<number>;
   open: number;
   hidden: number;
-  /** 맞물려 보지 않는 바디의 짝이 있는 맞물림의 부품들 */
+  /** 이의 둘레를 가르지 못해 통째로 보지 않는 맞물림의 부품들 */
   meshed: [string, string][];
+  /** 이의 둘레끼리만 빼고 본 맞물림의 부품들 */
+  toothed: [string, string][];
+}
+/** 맞물린 두 부품의 이의 둘레. 이음을 고칠 때마다 묻는 것이라 장면마다 둔다 */
+const bands = new WeakMap<object, Map<string, [Band, Band] | null>>();
+function bandOf(d: Pick<StepDoc, 'scene'>, { plane }: Built, { parts, mesh }: Built['gears'][number], partOf: (mesh: string) => string): [Band, Band] | null {
+  const had = bands.get(d.scene) ?? bands.set(d.scene, new Map()).get(d.scene)!;
+  const key = JSON.stringify([parts, mesh, plane]);
+  if (!had.has(key)) {
+    const P = parts.map((p) => trianglesOf(d, d.scene.meshes.filter((m) => partOf(m.id) === p).map((m) => m.id)));
+    had.set(key, bandsOf([{ P: P[0]!, ...mesh[0] }, { P: P[1]!, ...mesh[1] }], plane));
+  }
+  return had.get(key)!;
 }
 export function sweepOf(d: Pick<StepDoc, 'scene' | 'faces'>, built: Built, range: { lo: number; hi: number }, mm: number, partOf: (mesh: string) => string, on: (mesh: string) => boolean): Sweeping {
-  const out: Sweeping & { loose: Set<number> } = { ask: { shapes: [], links: [], mm, plane: built.plane, mech: built.mech, gaps: built.gaps, from: range.lo, to: range.hi }, ids: [], loose: new Set(), open: 0, hidden: 0, meshed: [] };
+  const out: Sweeping & { loose: Set<number> } = { ask: { shapes: [], links: [], mm, plane: built.plane, mech: built.mech, gaps: built.gaps, from: range.lo, to: range.hi }, ids: [], loose: new Set(), open: 0, hidden: 0, meshed: [], toothed: [] };
   const [shapes, links]: [LinkAsk['shapes'][number][], number[]] = [[], []];
   for (const m of d.scene.meshes) {
     if (!on(m.id)) {
@@ -381,14 +404,20 @@ export function sweepOf(d: Pick<StepDoc, 'scene' | 'faces'>, built: Built, range
     links.push(link ?? 0);
     out.ids.push(m.id);
   }
-  // 맞물린 두 부품은 이가 늘 닿아 있다: 그 둘 사이는 보지 않고, 그렇게 말한다
+  // 맞물린 두 부품은 이가 늘 닿아 있다: 이의 둘레끼리만 빼고, 그 둘레를 가르지 못하면 그 둘 사이를 보지 않고 그렇게 말한다
   const own = (p: string): number[] => out.ids.flatMap((id, k) => (partOf(id) === p ? [k] : []));
-  const skip = built.gears.flatMap(({ parts: [p, q] }) => {
+  const skip: [number, number][] = [];
+  const teeth: NonNullable<LinkAsk['teeth']>[number][] = [];
+  for (const g of built.gears) {
+    const [p, q] = g.parts;
     const l = own(p).flatMap((a) => own(q).map((b): [number, number] => [a, b]));
-    if (l.length) out.meshed.push([p, q]);
-    return l;
-  });
-  return { ...out, ask: { ...out.ask, shapes, links, ...(skip.length ? { skip } : {}) } };
+    if (!l.length) continue;
+    const two = bandOf(d, built, g, partOf);
+    (two ? out.toothed : out.meshed).push([p, q]);
+    if (two) teeth.push(...l.map(([a, b]) => ({ a, b, bands: two })));
+    else skip.push(...l);
+  }
+  return { ...out, ask: { ...out.ask, shapes, links, ...(skip.length ? { skip } : {}), ...(teeth.length ? { teeth } : {}) } };
 }
 /** 링크의 자세 → 열 우선 4×4 */
 export function matrixOf({ plane: { o, u, v, n } }: Pick<Built, 'plane'>, { x, y, t }: Pose): number[] {
@@ -527,7 +556,7 @@ export const LINK_LIMITS = [
   '부품끼리 걸리는지는 보지 않았습니다. 이음만 보고 낸 자세라, 여기서 움직여도 실제로는 부품이 부딪혀 막힐 수 있습니다.',
   '틈이 있는 끼움은 축이 맞은 것으로 봅니다. 미끄러지는 부품이 홈이나 구멍의 끝에서 빠지는지는 보지 않습니다.',
   '힘 · 무게 · 마찰 · 스프링은 보지 않습니다. 더 못 가는 자세의 가까이에서는 작은 마찰에도 먼저 멈출 수 있습니다.',
-  '손이나 손가락이 끼일 데는 보지 않았습니다. 여기서 말하는 틈은 부품끼리의 것입니다. 「손이 끼일 데 보기」는 이음 없이 한 축으로 움직일 때만 됩니다.',
+  '여기서 말하는 틈은 부품끼리의 것입니다. 손이나 손가락이 끼일 데는 「손이 끼일 데 보기」에 굵기를 넣어 따로 찾으십시오.',
 ] as const;
 /** 자세의 글: 도나 길이 */
 export type PoseText = (s: number) => string;
@@ -581,7 +610,8 @@ export function bumpCares(b: Bumps, f: Pick<Fmt, 'num' | 'unit' | 'factor'>): { 
     ...(sent.open ? [{ text: `닫힌 입체가 아닌 바디 ${fmtCount(sent.open)}개는 걸리는지 보지 않습니다.`, bad: true as const }] : []),
     ...(sent.hidden ? [{ text: `숨긴 바디 ${fmtCount(sent.hidden)}개는 보지 않았습니다.`, bad: true as const }] : []),
     ...(rough ? [{ text: '식이 없는 굽은 면이 닿는 자세는 삼각형으로 본 어림값입니다.' }] : []),
-    ...(sent.meshed.length ? [{ text: `맞물린 부품 ${fmtCount(sent.meshed.length)}쌍은 이가 늘 닿아 있어 그 둘끼리 걸리는지와 틈을 보지 않았습니다.`, bad: true as const }] : []),
+    ...(sent.meshed.length ? [{ text: `맞물린 부품 ${fmtCount(sent.meshed.length)}쌍은 모형에서 이의 둘레를 가르지 못해 그 둘끼리 걸리는지와 틈을 보지 않았습니다.`, bad: true as const }] : []),
+    ...(sent.toothed.length ? [{ text: `맞물린 부품 ${fmtCount(sent.toothed.length)}쌍은 이끼리 닿는 것만 빼고 보았습니다. 이가 서로 맞는지는 보지 않습니다.` }] : []),
     ...(sent.loose.size ? [{ text: `이음에 들지 않은 바디 ${fmtCount(sent.loose.size)}개는 제자리에 있는 것으로 보았습니다.` }] : []),
     { text: `맞닿아 미끄러지는 면은 걸린 것이 아닙니다. ${f.num(hits.tol * f.factor, 4)}${f.unit ? ` ${f.unit}` : ''}보다 얕게 스치는 것도 치지 않습니다.` },
   ];

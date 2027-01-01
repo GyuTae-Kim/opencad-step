@@ -4,6 +4,7 @@
  * - 움직이는 부품과 길은 움직여 보기(moveview.ts)의 것 그대로다. 그것을 바꾸면 답을 지우고 다시 누르게 한다
  * - 굵기는 사람이 넣는다. 비었으면 셈하지 않고 비었다고 말한다. 넣은 값은 이 브라우저에 남는다
  * - 줄을 누르면 처음 물리는 자세로 옮기고, 물린 자리에 그 굵기의 공을 둔다. 두 부품은 비쳐 보인다
+ * - 이어 움직일 때(623차)는 이음으로 함께 가는 부품끼리도 본다. 공과 칠은 그것을 댄 부품과 함께 움직인다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
@@ -19,14 +20,19 @@ import type { LookInput } from './looks';
 import type { MoveHost } from './moveview';
 import { growList, placeName } from './panelview';
 import type { Pinch } from './pinch';
-import { areaText, besideText, careTexts, COLORS, colorOf, cureText, entryText, gapText, keepUse, keptUse, type Moving, NAMES, type Part, partWrong, PINCH_LIMITS, pinchAsk, type PinchMarks, type PinchRequest, type PinchResponse, type PinchTable, type PinchUse, poseK, ROUGH, seenParts, sizeText, sumText, type Talk, talkOf, WAYS, whenText } from './pinchask';
+import { areaText, ballOf, besideText, BOTH, careTexts, COLORS, colorOf, cureText, entryText, freeList, gapText, keepUse, keptUse, limitsFor, type Moving, NAMES, type Part, partWrong, PAST, pastList, pinchAsk, pinchedOf, type PinchMarks, type PinchRequest, type PinchResponse, type PinchTable, type PinchUse, poseK, ROUGH, seatAt, seenParts, sizeText, sumText, type Talk, talkOf, tightText, WAYS, whenText } from './pinchask';
 import { cameraBack, cameraLooking } from './viewhelp';
 
 type V3 = [number, number, number];
 /** 움직여 보기가 건네는 것 */
 export interface PinchHost {
-  moving(): Moving | null;
+  /** 이어 움직이는데 이음이 정해지지 않았으면 까닭 */
+  moving(): Moving | string | null;
   go(s: number): void;
+  /** 지금 자세 */
+  now(): number;
+  /** 물리는 자세들이 바뀌었다 */
+  found(): void;
 }
 const span = (s: string): HTMLElement => h('span', {}, s);
 const BALL = 'pinch-ball';
@@ -53,18 +59,23 @@ export class PinchPane implements PinchMarks {
   private drawn: string[] = [];
   private key: PinchTable | null = null;
   private held: number | null = null;
+  /** 칠이 놓인 자세 */
+  private stood = NaN;
   private readonly grown = new WeakMap<object, number>();
   private readonly form = h('div', {});
   private readonly wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
   private readonly told = h('div', {});
+  private readonly limits = h('div', {});
 
   constructor(private readonly d: StepDoc, private host: MoveHost, private readonly move: PinchHost) {
     this.mm = sceneMm(d.scene.units) || 1;
     this.el.append(
       h('h3', { class: 'fit-kind' }, '손이 끼일 데'),
       hintLine('움직이는 동안 넣은 굵기가 들어갔다가 물리는 데를 찾습니다. 굵기는 지름이 그만큼인 공으로 봅니다. 몸의 굵기와 틈은 잰 값이나 쓰는 규격의 값을 넣으십시오.'),
-      this.form, this.wrong, this.told, ...PINCH_LIMITS.map((s) => hintLine(s)),
+      this.form, this.wrong, this.told, this.limits,
     );
+    const m = move.moving();
+    this.limits.replaceChildren(...limitsFor(m && typeof m === 'object' ? m : {}).map((s) => hintLine(s)));
     this.fill();
   }
   follow(host: MoveHost): void {
@@ -87,9 +98,15 @@ export class PinchPane implements PinchMarks {
     this.stop?.();
     this.stop = null;
   }
+  /** 그 굵기보다 좁은 자세들(라디안이나 장면 단위). 줄을 골라 두었으면 그 데의 것만 */
+  get pinched(): [number, number][] {
+    const x = this.at === null ? undefined : this.table?.list[this.at];
+    return x ? [[...x.tight]] : pinchedOf(this.table);
+  }
   private clear(): void {
     this.table = null;
     this.at = null;
+    this.move.found();
     this.host.drawMarks?.();
     this.host.applyLooks?.();
   }
@@ -179,9 +196,10 @@ export class PinchPane implements PinchMarks {
       this.told.replaceChildren(h('p', { class: 'hint', role: 'status' }, span(why), ...(what ? [' ', h('b', {}, span(what))] : [])));
     };
     if (!m) return say('움직일 축이나 방향을 먼저 고르십시오.');
+    if (typeof m === 'string') return say(m);
     if (!seenParts(this.use).length) return say('비어 있어 셈하지 않았습니다:', '몸의 굵기');
-    const { ask, ids, girths } = pinchAsk(this.d, m, (id) => this.d.vis.on(id), this.use, this.mm);
-    if (ask.moving === ids.length) return say('가만히 있을 부품이 보이지 않습니다.');
+    const { ask, moving, ids, girths } = pinchAsk(this.d, m, (id) => this.d.vis.on(id), this.use, this.mm);
+    if (moving === ids.length && !m.link) return say('가만히 있을 부품이 보이지 않습니다.');
     const use = { ...this.use };
     const rate = h('span', { class: 'num' });
     const quit = this.button('멈추기', () => {
@@ -208,12 +226,15 @@ export class PinchPane implements PinchMarks {
     const list = t.answer.list.filter((x) => !t.use.outer || x.entry !== 'no');
     this.table = { ...t, list, hidden: t.answer.list.length - list.length };
     this.at = null;
+    this.move.found();
     this.show();
     this.host.drawMarks?.();
     this.host.applyLooks?.();
   }
 
   // ───────────── 답 ─────────────
+  /** 걸린 뒤의 것을 펼쳐 두었는지 */
+  private opened = false;
   private name(x: PinchTable, k: number): string {
     return placeName(this.d, x.ids[k]!);
   }
@@ -228,17 +249,23 @@ export class PinchPane implements PinchMarks {
       b.addEventListener('click', () => this.go(i));
       const line = (...q: (Node | string)[]): HTMLElement => h('div', { class: 'vol-line' }, ...q);
       return h('div', { role: 'listitem', class: 'fit-off' }, h('div', { class: 'prop-row' }, b),
-        line(fileSpan(this.name(t, x.a)), ' ↔ ', fileSpan(this.name(t, x.b))),
-        line(h('b', { class: 'fit-why' }, whenText(x, p, k))),
+        line(fileSpan(this.name(t, x.a)), ' ↔ ', fileSpan(this.name(t, x.b)), ...(x.link ? [' · ', span(BOTH)] : [])),
+        line(h('b', { class: 'fit-why' }, whenText(x, p, k)), ...[tightText(x, k)].flatMap((q) => (q ? [' · ', span(q)] : []))),
         line(span(gapText(x, k)), ' · ', span(areaText(x, k)), ...(x.approx ? [' · ', span(ROUGH)] : [])),
         ...(x.beside ? [line(span(besideText(x, k)), ' ', fileSpan(this.name(t, x.beside.a)))] : []),
         line(span(entryText(x, k))),
         line(...cureText(x, p, k).flatMap((s, n) => [...(n ? [' · '] : []), span(s)])));
     };
+    const [free, past] = [freeList(t), pastList(t)];
+    const more = h('details', { class: 'link-more' }, h('summary', {}, span(PAST)), ...(past.length ? growList(t.answer, this.grown, 40, past, h('div', { role: 'list', 'aria-label': PAST }), row, (n) => `그 밖 ${fmtCount(past.length - n)}줄은 목록에 넣지 않았습니다.`) : [])) as HTMLDetailsElement;
+    more.open = this.opened;
+    more.addEventListener('toggle', () => (this.opened = more.open));
     this.told.replaceChildren(
-      h('p', { class: `move-say${t.list.length ? ' bad' : ''}`, role: 'status' }, h('b', {}, span(sumText(t)))),
+      h('p', { class: `move-say${free.length ? ' bad' : ''}`, role: 'status' }, h('b', {}, span(sumText(t)))),
+      ...(this.pinched.length ? [hintLine('돌린 각이나 민 길이 밑에 점을 찍은 범위가 손이 끼일 데가 넣은 굵기보다 좁은 데입니다. 줄을 고르면 그 데의 것만 찍습니다.')] : []),
       ...careTexts(t, k).map((s) => hintLine(s)),
-      ...(t.list.length ? growList(t, this.grown, 40, t.list, h('div', { role: 'list', 'aria-label': '손이 끼일 데' }), row, (n) => `그 밖 ${fmtCount(t.list.length - n)}줄은 목록에 넣지 않았습니다.`) : []),
+      ...(free.length ? growList(t, this.grown, 40, free, h('div', { role: 'list', 'aria-label': '손이 끼일 데' }), row, (n) => `그 밖 ${fmtCount(free.length - n)}줄은 목록에 넣지 않았습니다.`) : []),
+      ...(past.length ? [more] : []),
       h('div', { class: 'tree-tools' }, this.button('끼일 데 PDF로 저장', once(() => this.save('pdf'))), this.button('끼일 데 CSV로 저장', once(() => this.save('csv'))), this.button('끼일 데 엑셀로 저장', once(() => this.save('xlsx')))),
     );
   }
@@ -262,6 +289,7 @@ export class PinchPane implements PinchMarks {
   private go(i: number): void {
     const t = this.table!;
     this.at = i;
+    this.move.found();
     this.move.go(t.list[i]!.first / poseK(t.move));
     this.show();
     this.told.querySelector<HTMLElement>(`[data-pinch="${i}"]`)?.focus({ preventScroll: true });
@@ -272,7 +300,9 @@ export class PinchPane implements PinchMarks {
   }
   /** 그 자리의 공과 둘레가 화면에 차게 */
   camera(v: Viewer3d, i: number, cam = v.getCamera()): ReturnType<typeof cameraLooking> {
-    const { ball, girth } = this.table!.list[i]!;
+    const x = this.table!.list[i]!;
+    const { girth } = x;
+    const ball = ballOf(this.table!, x);
     const half = (2.2 * this.table!.girths[girth]!.d!) / this.mm;
     return cameraLooking(cam, cameraBack(cam), { min: ball.map((c) => c - half) as V3, max: ball.map((c) => c + half) as V3 }, v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight));
   }
@@ -293,6 +323,11 @@ export class PinchPane implements PinchMarks {
     this.drawn = [];
     this.key = null;
     this.held = null;
+    this.stood = NaN;
+  }
+  /** 지금 자세(라디안이나 장면 단위) */
+  private pose(t: PinchTable): number {
+    return this.move.now() * poseK(t.move);
   }
   marks(v: Viewer3d): Annotation3d[] {
     const live = this.table && !(this.d.explode > 0) ? this.table : null;
@@ -308,14 +343,25 @@ export class PinchPane implements PinchMarks {
       // 줄을 고르면 그 굵기의 것만 칠한다: 거의 같은 높이의 두 칠을 비치게 겹치면 얼룩진다
       if (live) this.paint(v, live, this.held === null ? null : live.list[this.held]!.girth);
     }
-    return live ? live.list.flatMap((x, i): Annotation3d[] => (v.project(x.ball)?.onScreen ? [{ kind: 'point', a: x.ball, label: String(i + 1) }] : [])) : [];
+    if (!live) return [];
+    const s = this.pose(live);
+    if (live.move.link && s !== this.stood) {
+      this.stood = s;
+      // 칠과 공은 그것을 댄 부품과 함께 간다
+      const own = this.held === null ? 0 : (live.list[this.held]!.link ?? 0);
+      const ride = this.drawn.map((id) => [id, id === BALL ? own : Number(id.split('@')[1] ?? 0)] as const).filter((x) => x[1]);
+      if (ride.length) v.setItemLooks?.(ride.map(([id, link]) => [id, { matrix: live.move.link!.at(link, s) }]));
+    }
+    return live.list.flatMap((x, i): Annotation3d[] => { const p = seatAt(live, x, x.ball, s); return (!x.past || i === this.held) && v.project(p)?.onScreen ? [{ kind: 'point', a: p, label: String(i + 1) }] : []; });
   }
-  /** 굵기마다 그물 하나(only면 그 굵기만): 가만히 있는 부품의 겉에 물리는 칸들 */
+  /** 굵기와 공을 댄 링크마다 그물 하나(only면 그 굵기만): 그 부품의 겉에 물리는 칸들. 걸린 뒤의 것은 줄을 고를 때만 공으로 보인다 */
   private paint(v: Viewer3d, t: PinchTable, only: number | null): void {
-    t.girths.forEach((_, g) => {
-      const own = t.list.filter((x) => x.girth === g);
+    this.stood = NaN;
+    const links = [...new Set(t.list.flatMap((x) => [x.link ?? 0, ...(x.twin ?? []).map((q) => q.link)]))];
+    t.girths.forEach((_, g) => links.forEach((link) => {
+      const own = t.list.filter((x) => x.girth === g && !x.past).flatMap((x) => [...((x.link ?? 0) === link ? [x.spots] : []), ...(x.twin ?? []).filter((q) => q.link === link).map((q) => q.spots)]);
       if (!own.length) return;
-      const id = `pinch-${g}`;
+      const id = link ? `pinch-${g}@${link}` : `pinch-${g}`;
       const has = this.drawn.includes(id);
       if (only !== null && only !== g) {
         if (has) v.removeMesh?.(id);
@@ -323,15 +369,16 @@ export class PinchPane implements PinchMarks {
         return;
       }
       if (has) return;
-      v.setMesh?.({ id, positions: patches(own.map((x) => x.spots), 0.05 * Math.min(...t.answer.cells) * (1 + 3 * t.girths.filter((q) => q.d! > t.girths[g]!.d!).length)), edges: new Float32Array(0), color: [...colorOf(g)], triangleEdges: false, fit: false });
+      v.setMesh?.({ id, positions: patches(own, 0.05 * Math.min(...t.answer.cells) * (1 + 3 * t.girths.filter((q) => q.d! > t.girths[g]!.d!).length)), edges: new Float32Array(0), color: [...colorOf(g)], triangleEdges: false, fit: false });
       v.setItemLooks?.([[id, { opacity: 1, pickable: false, edgeColor: [...colorOf(g)] }]]);
       this.drawn.push(id);
-    });
+    }));
   }
   private hold(v: Viewer3d, x: Pinch): void {
     const r = this.table!.girths[x.girth]!.d! / 2 / this.mm;
     v.setMesh?.({ id: BALL, positions: ballMesh(r), edges: new Float32Array(0), origin: x.ball, color: [...colorOf(x.girth)], triangleEdges: false, fit: false });
     v.setItemLooks?.([[BALL, { opacity: 0.75, pickable: false }]]);
+    this.stood = NaN;
     if (!this.drawn.includes(BALL)) this.drawn.push(BALL);
   }
   private readonly dress = (i: number | null): void => {

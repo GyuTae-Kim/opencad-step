@@ -2063,6 +2063,13 @@ table.bend-table td:first-child {
   padding: 4px 0;
   background: repeating-linear-gradient(115deg, var(--text) 0 1.5px, transparent 1.5px 5px);
 }
+/* 623차: 손이 끼일 데가 넣은 굵기보다 좁은 동안. 걸리는 데(채움) · 좁은 틈(빗금)과 꼴로 갈리게 점으로 */
+.move-nips {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  padding: 3px 0;
+  background: radial-gradient(circle at 3px 3px, var(--text) 2px, transparent 2.4px) 0 0 / 7px 6px repeat-x;
+}
 .move-past {
   flex: 1 1 100%;
   margin: 0;

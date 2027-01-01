@@ -497,6 +497,7 @@
   "tests/lift610.test.ts": 650,
   "tests/linkage620.test.ts": 650,
   "tests/linknear622.test.ts": 2850,
+  "tests/linkpinch623.test.ts": 9900,
   "tests/linksweep621.test.ts": 1300,
   "tests/made617.test.ts": 2000,
   "tests/manyholes577.test.ts": 700,

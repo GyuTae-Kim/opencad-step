@@ -4,6 +4,7 @@
  * - 셈은 워커(move.worker.ts)가 처음부터 끝까지 한 번에 한다. 막대를 움직이는 동안에는 3D의 부품만 옮기고, 멈춘 자세에서 겹친 부품을 워커에 물어 칠한다
  * - 축은 고른 면(원기둥 · 원뿔의 축, 평면은 수직)이나 모서리, 끼움에서 찾은 축과 구멍, X · Y · Z다. 함께 움직일 부품(볼트 · 핀)은 닿아 있거나 끼워진 것을 보이기만 하고 사람이 고른다
  * - 619차: 「손이 끼일 데 보기」를 누르면 같은 움직임으로 넣은 굵기가 물리는 데를 찾는 칸(pinchview.ts)을 받아 끼운다
+ * - 623차: 이어 움직이는 동안에도 같은 칸을 연다. 물리는 동안은 막대 밑에 점줄로 긋는다
  * - 620차: 「이어 움직이기」를 누르면 사람이 고른 이음으로 나머지 부품도 함께 움직이는 칸(linkview.ts)을 받아 끼운다. 그동안 걸리는 데는 그 칸이 찾고(621차), 여기서는 막대 밑의 줄에 알린다
  * - 움직인 자세는 3D와 측정 · 면 고르기 · 단면이 함께 쓴다(doc.ts sceneNow). 파일과 저장하는 것은 제자리 그대로다
  */
@@ -98,6 +99,9 @@ export class MoveView implements Poser {
   /** 넣은 틈보다 좁은 데(622차): 막대 밑의 빗금과, 지금 자세가 거기인지 */
   private readonly tights = h('div', { class: 'move-tights', 'aria-hidden': 'true', hidden: true });
   private readonly tight = h('p', { class: 'move-past', role: 'status', hidden: true }, h('b', {}, '넣은 틈보다 좁은 자세입니다'));
+  /** 손이 끼일 데가 넣은 굵기보다 좁은 동안(623차): 막대 밑의 점줄과, 지금 자세가 거기인지 */
+  private readonly nips = h('div', { class: 'move-nips', 'aria-hidden': 'true', hidden: true });
+  private readonly nip = h('p', { class: 'move-past', role: 'status', hidden: true }, h('b', {}, '손이 끼일 데가 넣은 굵기보다 좁은 자세입니다'));
   private readonly form = h('div', {});
   private readonly bar = h('div', { class: 'move-bar', role: 'group', 'aria-label': '움직임 조절' });
   private readonly out = h('div', {});
@@ -533,17 +537,21 @@ export class MoveView implements Poser {
     this.track.style.setProperty('--from', at(a, 0));
     this.track.style.setProperty('--to', at(b, 100));
     this.track.hidden = typeof a !== 'number' && typeof b !== 'number';
-    const narrow = (this.links?.tights ?? []).map(([p, q]): [number, number] => [p / k, q / k]);
-    this.tights.hidden = !narrow.length;
-    // 빗금은 통째로 그리고, 좁은 범위의 네모들만 남기고 오려 낸다. 아주 짧은 범위도 막대의 1/150은 되게
     const edge = (s: number): number => (hi > lo ? Math.min(100, Math.max(0, ((s - lo) / (hi - lo)) * 100)) : 0);
-    const holes = narrow.flatMap(([p, q]) => {
-      const l = Math.min(edge(p), 99.3);
-      const r = Math.max(edge(q), l + 0.7);
-      return [`${l}% 0`, `${l}% 100%`, `${r}% 100%`, `${r}% 0`];
-    });
-    this.tights.style.setProperty('clip-path', `polygon(${['0 0', ...holes].join(', ')})`);
-    this.tight.hidden = !narrow.some(([p, q]) => this.now >= p - 1e-9 * Math.abs(p) && this.now <= q + 1e-9 * Math.abs(q));
+    /** 줄은 통째로 그리고, 그 범위의 네모들만 남기고 오려 낸다. 아주 짧은 범위도 막대의 1/150은 되게 */
+    const mark = (band: HTMLElement, told: HTMLElement, list: readonly (readonly [number, number])[]): void => {
+      const own = list.map(([p, q]): [number, number] => [p / k, q / k]);
+      band.hidden = !own.length;
+      const holes = own.flatMap(([p, q]) => {
+        const l = Math.min(edge(p), 99.3);
+        const r = Math.max(edge(q), l + 0.7);
+        return [`${l}% 0`, `${l}% 100%`, `${r}% 100%`, `${r}% 0`];
+      });
+      band.style.setProperty('clip-path', `polygon(${['0 0', ...holes].join(', ')})`);
+      told.hidden = !own.some(([p, q]) => this.now >= p - 1e-9 * Math.abs(p) && this.now <= q + 1e-9 * Math.abs(q));
+    };
+    mark(this.tights, this.tight, this.links?.tights ?? []);
+    mark(this.nips, this.nip, this.pinch?.pinched ?? []);
     this.past.hidden = !((typeof a === 'number' && this.now < a - 1e-9 * Math.abs(a)) || (typeof b === 'number' && this.now > b + 1e-9 * Math.abs(b)));
   }
   private halt(): void {
@@ -724,7 +732,7 @@ export class MoveView implements Poser {
     });
     [this.slider, this.field] = [range, num];
     const label = `${turn ? '돌린 각 (°)' : `민 길이${f.unit ? ` (${f.unit})` : ''}`}`;
-    this.bar.replaceChildren(h('label', { class: 'move-num' }, h('span', {}, label), num), range, this.track, this.tights, this.past, this.tight, this.player, home);
+    this.bar.replaceChildren(h('label', { class: 'move-num' }, h('span', {}, label), num), range, this.track, this.tights, this.nips, this.past, this.tight, this.nip, this.player, home);
     this.show();
   }
 
@@ -840,6 +848,7 @@ export class MoveView implements Poser {
             this.go(this.kind === 'turn' ? s / RAD : s);
           },
           ranged: () => {
+            this.pinch?.stale();
             if (!this.links) return;
             const was = this.now;
             this.go(was);
@@ -852,7 +861,9 @@ export class MoveView implements Poser {
           faceName: (id, f) => this.faceOf(id, f),
           spotlight: (at, faces) => this.spotlight(at, faces),
           measure: (p, q, faces) => this.measure(p, q, faces),
+          pinch: () => this.openPinch(),
           leave: () => {
+            this.unpinch();
             this.go(0);
             this.unlink();
             this.controls();
@@ -888,22 +899,33 @@ export class MoveView implements Poser {
   }
   private openPinch(): void {
     const { d, host } = this;
+    const show = (): void => {
+      const body = this.el.closest('.panel-body');
+      if (body) body.scrollTop += this.pinch!.el.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      this.pinch!.el.querySelectorAll<HTMLElement>('input[type=number]')[0]?.focus({ preventScroll: true });
+    };
+    if (this.pinch) return show();
     void import('./pinchview')
       .catch(host.fail?.('손이 끼일 데를 보는 기능을 받지 못했습니다.', () => this.openPinch()))
       .then((m) => {
         if (!m || d.move !== this || this.pinch) return;
         this.pinch = d.pinch = new m.PinchPane(d, host, {
-          moving: () => this.axis && { kind: this.kind, o: this.axis.o, a: this.axis.a, axis: this.axis.name, lo: this.lo, hi: this.hi, ids: [...this.ids] },
+          moving: () => {
+            const link = this.links?.linking();
+            if (typeof link === 'string' || !this.axis) return link && typeof link === 'string' ? link : null;
+            const [lo, hi] = this.ends();
+            return { kind: this.kind, o: this.axis.o, a: this.axis.a, axis: this.axis.name, lo, hi, ids: [...this.ids], ...(link ? { link } : {}) };
+          },
           go: (s) => {
             this.halt();
             this.go(s);
           },
+          now: () => this.now,
+          found: () => this.trace(),
         });
         this.more.replaceChildren(this.pinch.el);
         if (this.answer) this.result(false);
-        const body = this.el.closest('.panel-body');
-        if (body) body.scrollTop += this.pinch.el.getBoundingClientRect().top - body.getBoundingClientRect().top;
-        this.pinch.el.querySelectorAll<HTMLElement>('input[type=number]')[0]?.focus({ preventScroll: true });
+        show();
       });
   }
   private unpinch(): void {
@@ -912,6 +934,7 @@ export class MoveView implements Poser {
     this.pinch = null;
     this.d.pinch = undefined;
     this.more.replaceChildren();
+    this.trace();
   }
   private save(): void {
     const { d, host, answer, sent } = this;

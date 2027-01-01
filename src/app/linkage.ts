@@ -578,3 +578,23 @@ export function follow(mech: Mech, lo: number, hi: number): Path | null {
     },
   };
 }
+
+/** 두 링크가 나눠 가진 이음: 핀이면 그 점, 미끄럼이면 그쪽 */
+export type Shared = { kind: 'turn'; at: readonly [number, number]; gap: number } | { kind: 'slide'; dir: readonly [number, number]; gap: number };
+/** 두 링크가 한 이음에서 만나는지. 끄는 축에 든 이음과 끄는 부품은 식에 없어도(늘 맞으므로) 만나는 것이다 */
+export function sharedBy({ joins, drive }: Mech, gaps: readonly number[], i: number, j: number): Shared | null {
+  const tiny = 1e-9 * (1 + joins.reduce((m, x) => Math.max(m, Math.hypot(x.at[0], x.at[1])), 0));
+  if (i + j === 1) return drive.kind === 'turn' ? { kind: 'turn', at: drive.at, gap: 0 } : { kind: 'slide', dir: drive.dir, gap: 0 };
+  /** 이음의 자리마다 거기 든 링크들 */
+  const sites = new Map<number, { links: Set<number>; one: Mech['joins'][number] }>();
+  for (const x of joins) {
+    const s = sites.get(x.site) ?? sites.set(x.site, { links: new Set(), one: x }).get(x.site)!;
+    s.links.add(x.a).add(x.b);
+  }
+  for (const [site, { links, one }] of sites) {
+    const driven = one.kind === 'pin' ? drive.kind === 'turn' && Math.hypot(one.at[0] - drive.at[0], one.at[1] - drive.at[1]) <= tiny : drive.kind === 'slide' && Math.abs(one.dir![0] * drive.dir[1] - one.dir![1] * drive.dir[0]) < 1e-9;
+    if (driven && (links.has(0) || links.has(1))) links.add(0).add(1);
+    if (links.has(i) && links.has(j)) return one.kind === 'pin' ? { kind: 'turn', at: one.at, gap: gaps[site] ?? 0 } : { kind: 'slide', dir: one.dir!, gap: gaps[site] ?? 0 };
+  }
+  return null;
+}

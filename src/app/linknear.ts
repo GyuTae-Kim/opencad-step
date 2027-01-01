@@ -145,8 +145,8 @@ export class Gap {
   /** 본 자세의 수 */
   private poses = 0;
 
-  /** still: 나눠 가진 축이나 홈에 대해 움직여도 제자리인 면들. reach: 기준점에서 움직이는 바디의 가장 먼 데까지 */
-  constructor(private readonly A: Part, private readonly B: Part, readonly w: Way, private readonly tol: number, private readonly reach: number, private readonly lo: number, private readonly hi: number, readonly still: readonly [Still, Still] | null) {
+  /** still: 나눠 가진 축이나 홈에 대해 움직여도 제자리인 면들. reach: 기준점에서 움직이는 바디의 가장 먼 데까지. teeth: 맞물린 이의 둘레인 면들(그것끼리는 보지 않는다 — 623차) */
+  constructor(private readonly A: Part, private readonly B: Part, readonly w: Way, private readonly tol: number, private readonly reach: number, private readonly lo: number, private readonly hi: number, readonly still: readonly [Still, Still] | null, private readonly teeth: readonly [Uint8Array, Uint8Array] | null = null) {
     [this.ta, this.tb] = [A.whole(), B.whole()];
     [this.da, this.db] = [discsOf(this.ta), discsOf(this.tb)];
     [this.za, this.zb] = [slabsOf(A), slabsOf(B)];
@@ -169,6 +169,7 @@ export class Gap {
   }
   /** 면의 짝의 이름. 위아래로 떨어진 것은 모두 −1, 보지 않을 짝은 −2 */
   private keyOf(f: number, g: number): number {
+    if (this.teeth?.[0][f] && this.teeth[1][g]) return -2;
     if (this.still) {
       const [m, n] = this.still;
       if ((m.still[f] && n.still[g]) || m.round[f] || n.round[g]) return -2;

@@ -16,12 +16,13 @@
 import { closestPtTri } from 'opencad-viewer3d/closest';
 import { cross, normalize, scale, type V3 } from '../math';
 import { findInterference } from './interference';
-import { follow, type Mech, type Path, type Pose } from './linkage';
+import { follow, type Mech, type Path, type Pose, type Shared, sharedBy } from './linkage';
 import { poseMatrix } from './moveask';
 import { Gap, LESS, type Near, type Still, within } from './linknear';
 import { aim, comes, EXACT, G, MEET, put, type Rel, ring, rings, steps, U, Way } from './linkway';
 import { between, type Flat, spot } from './movenear';
 import { bites, blend, BULGE, FINE, type MotionShape, Part, type Piece, shrunk, solidOf, sweep, thinOf, TOL, TOUCH } from './movesweep';
+import type { Band } from './teeth';
 import { type Body, bodyOf } from './wallbody';
 
 export interface LinkAsk {
@@ -37,8 +38,10 @@ export interface LinkAsk {
   /** 뒤쪽 끝과 앞쪽 끝. 라디안이나 장면 단위 */
   from: number;
   to: number;
-  /** 맞물려 있어 보지 않을 바디의 짝(shapes의 차례) */
+  /** 맞물려 있는데 이의 둘레를 가르지 못해 보지 않을 바디의 짝(shapes의 차례) */
   skip?: readonly (readonly [number, number])[];
+  /** 맞물려 있어 이의 둘레끼리는 보지 않을 바디의 짝과, 그 두 둘레(장면 단위 — 623차) */
+  teeth?: readonly { a: number; b: number; bands: readonly [Band, Band] }[];
 }
 export interface LinkHit {
   /** 두 바디(받은 차례. a의 링크 번호가 크다) */
@@ -157,8 +160,28 @@ function grows(A: Part, B: Part, w: Way, tol: number, x: V3, at: number, by: num
     return other.some((b) => !(between(false, mine, b, 0) > 1e-6));
   });
 }
+/** 바디에서 이의 둘레에 든 면들: 모든 꼭짓점이 이뿌리와 이끝, 그 높이 안에 있는 것과, 이의 옆면을 덮는 평평한 윗면과 밑면 */
+function teethOf({ b, P, q }: Part, { at, dir, r, z }: Band, mm: number): Uint8Array {
+  const n = b.q.length;
+  const [lo, hi] = [r[0] * mm, r[1] * mm];
+  const slack = 1e-3 + 1e-6 * b.size;
+  /** 면마다: 둘레 밖에 나온 꼭짓점이 있는지 · 높이 밖에 나온 꼭짓점이 있는지 · 둘레에 든 꼭짓점이 있는지 */
+  const [off, high, on] = [new Uint8Array(n), new Uint8Array(n), new Uint8Array(n)];
+  for (let t = 0; t < b.F.length; t++) for (let i = 0; i < 3; i++) {
+    const v = b.I[t * 3 + i]! * 3;
+    const [x, y] = [P[v]! - at[0] * mm, P[v + 1]! - at[1] * mm];
+    const d = dir ? dir[0] * y - dir[1] * x : Math.hypot(x, y);
+    const f = b.F[t]!;
+    if (d < lo - slack || d > hi + slack) off[f] = 1;
+    else if (d > lo + slack && d < hi - slack) on[f] = 1;
+    if (P[v + 2]! < z[0] * mm - slack || P[v + 2]! > z[1] * mm + slack) high[f] = 1;
+  }
+  return Uint8Array.from(off, (out, f) => (!high[f] && (!out || (on[f] && q[f]?.kind === 'plane' && Math.hypot(q[f]!.a[0], q[f]!.a[1]) < 1e-6)) ? 1 : 0));
+}
+/** 두 바디에서 저마다 이의 둘레인 면들: 그것끼리는 보지 않는다 */
+type Teeth = readonly [Uint8Array, Uint8Array];
 /** A가 B에 처음 닿는 때(lo 뒤 · top 앞). held면 처음부터 겹쳐 있던 짝이라 겹친 데와 떨어진 데에 새로 닿는 것만 */
-function first(A: Part, B: Part, w: Way, tol: number, eps: number, lo: number, top: number, held: boolean, fine = tol * FINE): Touch | null {
+function first(A: Part, B: Part, w: Way, tol: number, eps: number, lo: number, top: number, held: boolean, teeth: Teeth | null = null, fine = tol * FINE): Touch | null {
   const [ta, tb] = [A.facing('front'), B.facing('front')];
   if (!ta.count || !tb.count) return null;
   let best = top;
@@ -251,7 +274,10 @@ function first(A: Part, B: Part, w: Way, tol: number, eps: number, lo: number, t
     if (!(from < best)) return;
     const [ka, kb] = [ta.kid[i * 2]!, tb.kid[j * 2]!];
     if (ka < 0 && kb < 0) {
-      for (let m = ~ka; m < ta.kid[i * 2 + 1]!; m++) for (let n = ~kb; n < tb.kid[j * 2 + 1]!; n++) pair(ta.at(m), tb.at(n), from);
+      for (let m = ~ka; m < ta.kid[i * 2 + 1]!; m++) for (let n = ~kb; n < tb.kid[j * 2 + 1]!; n++) {
+        const [a, b] = [ta.at(m), tb.at(n)];
+        if (!teeth || !teeth[0][a.f] || !teeth[1][b.f]) pair(a, b, from);
+      }
       return;
     }
     // 큰 쪽을 나눠, 먼저 가까워지는 것부터
@@ -343,25 +369,6 @@ function roughOf({ positions: P, matrix: m, origin: at }: MotionShape, mm: numbe
   }, 0, 0.08);
 }
 const layered = (p: Hull, q: Hull): boolean => p.lo[2] < q.hi[2] - 1e-6 && q.lo[2] < p.hi[2] - 1e-6;
-/** 두 링크가 나눠 가진 이음: 핀이면 그 점, 미끄럼이면 그쪽 */
-type Shared = { kind: 'turn'; at: readonly [number, number]; gap: number } | { kind: 'slide'; dir: readonly [number, number]; gap: number };
-/** 두 링크가 한 이음에서 만나는지. 끄는 축에 든 이음과 끄는 부품은 식에 없어도(늘 맞으므로) 만나는 것이다 */
-export function sharedBy({ joins, drive }: Mech, gaps: readonly number[], i: number, j: number): Shared | null {
-  const tiny = 1e-9 * (1 + joins.reduce((m, x) => Math.max(m, Math.hypot(x.at[0], x.at[1])), 0));
-  if (i + j === 1) return drive.kind === 'turn' ? { kind: 'turn', at: drive.at, gap: 0 } : { kind: 'slide', dir: drive.dir, gap: 0 };
-  /** 이음의 자리마다 거기 든 링크들 */
-  const sites = new Map<number, { links: Set<number>; one: Mech['joins'][number] }>();
-  for (const x of joins) {
-    const s = sites.get(x.site) ?? sites.set(x.site, { links: new Set(), one: x }).get(x.site)!;
-    s.links.add(x.a).add(x.b);
-  }
-  for (const [site, { links, one }] of sites) {
-    const driven = one.kind === 'pin' ? drive.kind === 'turn' && Math.hypot(one.at[0] - drive.at[0], one.at[1] - drive.at[1]) <= tiny : drive.kind === 'slide' && Math.abs(one.dir![0] * drive.dir[1] - one.dir![1] * drive.dir[0]) < 1e-9;
-    if (driven && (links.has(0) || links.has(1))) links.add(0).add(1);
-    if (links.has(i) && links.has(j)) return one.kind === 'pin' ? { kind: 'turn', at: one.at, gap: gaps[site] ?? 0 } : { kind: 'slide', dir: one.dir!, gap: gaps[site] ?? 0 };
-  }
-  return null;
-}
 /** 링크의 자세(장면 단위) → 바디에 곱할 행렬(열 우선 4×4) */
 const matrixAt = ({ o, u, v, n }: LinkAsk['plane'], { x, y, t }: Pose): number[] => {
   const m = poseMatrix({ kind: 'turn', o, a: n }, t);
@@ -380,6 +387,8 @@ interface Stage {
   unit: number;
   ways: readonly (readonly [sign: 1 | -1, end: number])[];
   meshed: ReadonlySet<number>;
+  /** 맞물린 두 바디의 이의 둘레(맞물리지 않았으면 null) */
+  teethOf(a: number, b: number): Teeth | null;
   solve(k: number): { body: Body; hull: Hull } | null;
   wayOf(i: number, j: number, c: readonly [number, number], reach: number, sign: 1 | -1, end: number): Way;
   world(x: V3, j: number, s: number): V3;
@@ -466,6 +475,16 @@ export class LinkSweep {
     };
     const parts = new Map<number, Part>();
     const partOf = (k: number): Part => parts.get(k) ?? parts.set(k, new Part(solve(k)!.body, E, o, false, tol, 0, true)).get(k)!;
+    const gears = new Map<number, Teeth>();
+    const mates = new Map((this.ask.teeth ?? []).flatMap(({ a, b, bands: [p, q] }) => [[a * shapes.length + b, [p, q]], [b * shapes.length + a, [q, p]]] as const));
+    const teeth: Stage['teethOf'] = (a, b) => {
+      const key = a * shapes.length + b;
+      const two = mates.get(key);
+      if (!two) return null;
+      const had = gears.get(key) ?? ([teethOf(partOf(a), two[0], mm), teethOf(partOf(b), two[1], mm)] as const);
+      gears.set(key, had);
+      return had;
+    };
     const stills = new Map<string, Still>();
     const stillOf: Stage['stillOf'] = (k, shared) => {
       const turn = shared.kind === 'turn';
@@ -480,7 +499,7 @@ export class LinkSweep {
       }
       return had;
     };
-    return (this.stage = { hulls, own, tol, eps: tol * MEET, unit, ways, meshed, solve, wayOf, world, partOf, stillOf });
+    return (this.stage = { hulls, own, tol, eps: tol * MEET, unit, ways, meshed, teethOf: teeth, solve, wayOf, world, partOf, stillOf });
   }
   /** 짝마다 처음 걸리는 데. onPart는 짝 하나(나눠 가진 이음이 있는 것은 그 셈의 한 걸음)마다 부르고, 그때까지의 답은 부르는 쪽이 물을 때만 짓는다 */
   run(onPart?: (answer: () => LinkHits) => void): LinkHits {
@@ -488,7 +507,7 @@ export class LinkSweep {
     const { shapes, mm, plane, mech, gaps } = ask;
     const out: LinkHits = { up: [], down: [], tol: TOL / mm, held: [], seen: 0, pairs: 0 };
     if (!path) return out;
-    const { hulls, own, tol, eps, unit, ways, meshed, solve, wayOf, world, partOf } = this.set(path);
+    const { hulls, own, tol, eps, unit, ways, meshed, teethOf: teeth, solve, wayOf, world, partOf } = this.set(path);
     const o = scale(plane.o, mm);
     const E: [V3, V3, V3] = [plane.u, plane.v, plane.n];
     const many = mech.links;
@@ -547,7 +566,9 @@ export class LinkSweep {
           for (const x of got.up?.hits ?? []) both.set(`${x.a}|${x.b}`, { up: x });
           for (const x of got.down?.hits ?? []) both.set(`${x.a}|${x.b}`, { ...both.get(`${x.a}|${x.b}`), down: x });
           for (const { up, down } of both.values()) for (const { sign, w } of rel) {
-            if (meshed.has(name((up ?? down)!.a) * shapes.length + name((up ?? down)!.b))) continue;
+            const [one, two] = [name((up ?? down)!.a), name((up ?? down)!.b)];
+            // 축이나 홈을 나눠 가진 채 맞물렸다는 짝: 이 셈은 이의 둘레를 가르지 않으므로 통째로 뺀다
+            if (meshed.has(one * shapes.length + two) || teeth(one, two)) continue;
             // 처음부터 맞닿은 것은 그쪽으로 조금이라도 가야 걸린다
             const s1 = up ? w.past(row, up.s * k + still) : null;
             const s2 = down ? w.past(less, down.s * k + still) : null;
@@ -557,7 +578,9 @@ export class LinkSweep {
             const s = (sign * go) / unit;
             const at = hit.at.map((c, m) => c * mm - o[m]!) as V3;
             const x = E.map((e) => e[0] * at[0] + e[1] * at[1] + e[2] * at[2]) as V3;
-            if (hit.held && grows(partOf(name(hit.a)), partOf(name(hit.b)), w, tol / 1000, x, go, 2 * tol)) continue;
+            // 겹친 데가 자라거나 옮겨 가는 것인지는 줄인 조각이 정말 닿은 자세에서 본다(623차): 스치듯 닿으면 되돌린 자세는 몇 도씩 앞이라 그 자리가 아직 비어 보인다
+            const met = hit.held ? (hit === up ? w.past(row, (hit.raw ?? hit.s) * k + still) : w.past(less, (hit.raw ?? hit.s) * k + still)) : null;
+            if (hit.held && (grows(partOf(name(hit.a)), partOf(name(hit.b)), w, tol / 1000, x, go, 2 * tol) || (met !== null && met > go && grows(partOf(name(hit.a)), partOf(name(hit.b)), w, tol / 1000, x, met, 2 * tol)))) continue;
             list(sign).push({ a: name(hit.a), b: name(hit.b), s, at: world(x, j, s), fa: hit.fa, fb: hit.fb, ...(hit.approx ? { approx: true } : {}), ...(hit.held ? { held: true } : {}) });
           }
         }
@@ -575,26 +598,28 @@ export class LinkSweep {
           if (!near.length) continue;
           const [p, q] = [solve(a)?.hull, solve(b)?.hull];
           if (!p || !q || !layered(p, q)) continue;
-          const close = [0, 1, 2].every((c) => p.lo[c]! <= q.hi[c]! + TOUCH && p.hi[c]! >= q.lo[c]! - TOUCH);
+          const mesh = teeth(a, b);
+          const close = !mesh && [0, 1, 2].every((c) => p.lo[c]! <= q.hi[c]! + TOUCH && p.hi[c]! >= q.lo[c]! - TOUCH);
           const met = close ? findInterference([solidOf(shapes[a]!, 'a'), solidOf(shapes[b]!, 'b')]).pairs[0] : undefined;
           const [A, B] = [partOf(a), partOf(b)];
-          const inside = !!met && bites(A, B, tol);
-          const held = inside && !met!.snug;
+          // 맞물린 이는 모형에서 조금 겹쳐 있기도 하다: 그 둘레를 뺀 나머지가 처음부터 닿아 있는지만
+          const inside = mesh ? !!first(A, B, near[0]!.w, tol, eps, 0, near[0]!.w.near(0, tol / 10, H.r, 1), false, mesh) : !!met && bites(A, B, tol);
+          const held = inside && !met?.snug;
           if (held) out.held.push([a, b]);
           for (const { sign, w, from } of near) {
             const end = w.end;
             // 끝에서 TOL보다 얕게 겹친 것은 닿은 것으로 치지 않는다
             let c: Touch | null = null;
             if (!inside) {
-              const hit = first(A, B, w, tol, eps, from, end, false);
+              const hit = first(A, B, w, tol, eps, from, end, false, mesh);
               // 찾은 때 바로 앞만 덜 줄여 다시 본다
-              c = hit && (first(A, B, w, tol / 10, eps, Math.max(0, hit.real - 2 * (hit.s - hit.real)), hit.s * (1 + 1e-12) + 1e-15, false) ?? hit);
+              c = hit && (first(A, B, w, tol / 10, eps, Math.max(0, hit.real - 2 * (hit.s - hit.real)), hit.s * (1 + 1e-12) + 1e-15, false, mesh) ?? hit);
             }
             // 겹친 채로 가는 짝은 둥근 면을 지나온 데마다 나누게 되므로 거칠게 먼저 보고, 그 둘레만 잘게 본다(비스듬히 스치면 ROUGH보다 훨씬 늦게 나온다). 거기에 없으면 겹친 데가 자란 것이다
             for (let at = from, i = 0; inside && !c && at < end && i < 5; i++) {
-              const hit = first(A, B, w, tol, eps, at, end, true, ROUGH);
+              const hit = first(A, B, w, tol, eps, at, end, true, mesh, ROUGH);
               if (!hit) break;
-              c = first(A, B, w, tol / 10, eps, w.near(hit.s, 100 * ROUGH, H.r, -1), w.near(hit.s, 5 * ROUGH, H.r, 1), true);
+              c = first(A, B, w, tol / 10, eps, w.near(hit.s, 100 * ROUGH, H.r, -1), w.near(hit.s, 5 * ROUGH, H.r, 1), true, mesh);
               at = w.near(hit.s, 5 * ROUGH, H.r, 1);
             }
             if (!c) continue;
@@ -618,7 +643,7 @@ export class LinkSweep {
     const { shapes, mm, mech, gaps } = ask;
     const out: LinkNear = { gap, up: [], down: [], seen: 0, pairs: 0, tired: 0 };
     if (!path) return out;
-    const { hulls, own, tol, unit, ways, meshed, solve, wayOf, world, partOf, stillOf } = this.set(path);
+    const { hulls, own, tol, unit, ways, meshed, teethOf: teeth, solve, wayOf, world, partOf, stillOf } = this.set(path);
     /** 그친 셈들 */
     const spent = new Set<Gap>();
     const tire = (g: Gap): void => {
@@ -701,7 +726,7 @@ export class LinkSweep {
           const [p, q] = [solve(a), solve(b)];
           if (!p || !q) continue;
           const shared = x.g ? null : sharedBy(mech, gaps, i, j);
-          const g = (x.g ??= new Gap(partOf(a), partOf(b), w, tol, H.r, from * unit, to * unit, shared && [stillOf(a, shared), stillOf(b, shared)]));
+          const g = (x.g ??= new Gap(partOf(a), partOf(b), w, tol, H.r, from * unit, to * unit, shared && [stillOf(a, shared), stillOf(b, shared)], teeth(a, b)));
           const bump = hit.get(name(a, b));
           const at = bump && Math.abs(bump.s);
           if (bump && at! >= from && at! <= to * (1 + 1e-12)) {
