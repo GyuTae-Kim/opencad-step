@@ -62,12 +62,24 @@ describe('619차 손이 끼일 데', () => {
     for (const k of [0, 1, 4, 5]) {
       const at = mulMM(rot(2, 31 * k), mulMM(rot(0, 17 * k), rot(1, 53 * k)));
       const g = pinches(parts.map((p) => ({ ...p, at })), { slide: at.R.map((l) => l[0]) as V, to: 31.05, way: 'down' }, [girth(25)]);
-      expect(g.list.map((x) => `${x.way} ${x.entry}`), `놓은 쪽 ${k}`).toEqual(['-1 yes']);
+      // 620차: 위에서 칼판의 창에 꼭 앉는 공도 물린다(0.2 mm쯤의 자리 — 전에는 놓쳤다). 창의 윗모서리 (9.71, 3.75)와 칼판의 윗모서리 (22 + s, 8.11) 사이에서 두 쪽이 96.3°로 마주 본다
+      expect(g.list.map((x) => `${x.way} ${x.entry}`), `놓은 쪽 ${k}`).toEqual(['-1 yes', '-1 yes']);
       // 처음 물릴 때 공은 창의 모서리 (9.71, 0)와 칼판의 모서리 (22 + s, 5.67)에 함께 닿아 있다
-      const { ball: b, first } = g.list[0]!;
-      const [cx, , cz] = [0, 1, 2].map((i) => at.R[0]![i]! * b[0]! + at.R[1]![i]! * b[1]! + at.R[2]![i]! * b[2]!) as V;
-      expect([Math.hypot(cx - 9.71, cz), Math.hypot(22 + first - cx, 5.67 - cz)].map((v) => v.toFixed(1)), `놓은 쪽 ${k}`).toEqual(['12.5', '12.5']);
+      const [low, high] = [...g.list].sort((p, q) => q.first - p.first).map(({ ball: b, first }) => ({ first, c: [0, 1, 2].map((i) => at.R[0]![i]! * b[0]! + at.R[1]![i]! * b[1]! + at.R[2]![i]! * b[2]!) as V }));
+      const off = ({ first, c }: NonNullable<typeof low>, fixed: number, moving: number): number[] => [Math.hypot(c[0] - 9.71, c[2] - fixed), Math.hypot(22 + first - c[0], moving - c[2])];
+      expect([...off(low!, 0, 5.67), ...off(high!, 3.75, 8.11), Math.hypot(high!.c[1], 8.11 - high!.c[2]), Math.hypot(22 - high!.c[1], 8.11 - high!.c[2])].map((v) => v.toFixed(1)), `놓은 쪽 ${k}`).toEqual(['12.5', '12.5', '12.5', '12.5', '12.5', '12.5']);
     }
+  });
+
+  it('620차: 한 번은 옆으로 밀리기만 하는 자리라도, 다른 때에 벽에 물리는 좁은 띠를 놓치지 않는다', () => {
+    // 13 mm 창이 난 판이 벽 위 4에서 지나간다. 바닥에 놓인 Ø16 공(가운데가 −1)은 창에 1.6 × 0.34 mm의 띠에서만 들고, 되돌아올 때 창의 뒷모서리가 벽으로 민다
+    const g = pinches([
+      { name: '판', move: true, solid: sheet([[[-52, -12], [-4, -12], [-4, 12], [-52, 12]], [[-28, -6.5], [-28, 6.5], [-15, 6.5], [-15, -6.5]]], 4, 7) },
+      { name: '벽', solid: block(-12, -12, -14, 0, 12, 0) }, { name: '바닥', solid: block(0, -12, -14, 20, 12, -9) },
+    ], push(32), [girth(16)]);
+    // 공의 가운데가 x = 8, 창의 뒷모서리까지 6.5에서 6.24 사이: 29.5 ~ 29.24
+    const back = g.of('판', '벽').find((x) => x.way < 0);
+    expect([!!back, back!.first > 29.2 && back!.first < 29.51, back!.gap < 5.01]).toEqual([true, true, true]);
   });
 
   it('넣은 범위에서는 굵기만큼 벌어지지 않는 짝을 말한다. 충분히 벌리거나, 늘 맞닿거나, 틈이 바뀌지 않는 것은 말하지 않는다', () => {

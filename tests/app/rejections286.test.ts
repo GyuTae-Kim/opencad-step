@@ -217,7 +217,15 @@ const SITES: Record<string, Site[]> = {
     ['void host.saveDxf?.(m.moveCsv(', 1, 'P17'],
     ["void import('./pinchview')", 1, 'P17'],
     [".catch(host.fail?.('손이 끼일 데를 보는 기능을 받지 못했습니다.',", 1, 'P17'],
-    ['.then((m) => {', 1, 'P17'],
+    // 620차: 이어 움직이기의 칸
+    ["void import('./linkview')", 1, 'P17'],
+    [".catch(host.fail?.('이어 움직이기 기능을 받지 못했습니다.',", 1, 'P17'],
+    ['.then((m) => {', 2, 'P17'],
+  ],
+  // 620차: 이어 움직이기 — 저장의 조각(받지 못하면 알림과 다시 시도)
+  'src/app/linkview.ts': [
+    ["void import('./linkpaper').catch(host.fail?.(", 1, 'P17'],
+    ['void host.saveDxf?.(await m.linkFile(', 1, 'P17'],
   ],
   // 619차: 손이 끼일 데 — 저장의 조각(받지 못하면 알림과 다시 시도), 시점 옮기기
   'src/app/pinchview.ts': [
@@ -378,6 +386,9 @@ const SITES: Record<string, Site[]> = {
     ['void host.saveDxf?.(m.wrenchCsvFile(', 1, 'P17'],
   ],
   'src/app/boltlenview.ts': [
+    // 620차: 공구까지 함께 고르기 — 셈이 던지면 그 자리의 catch가 까닭을 상태 줄에 적고 공구를 보지 않은 답으로 둔다
+    ['void pickTools(this.table!, t,', 1, 'P17'],
+    ['}).catch((e: unknown) => this.reads === mine && fail(', 1, 'P17'],
     ["void import('./boltlenpaper')", 1, 'P17'],
     ['.catch(again)', 1, 'P17'],
     ['.then(async (m) => {', 1, 'P17'],

@@ -403,12 +403,27 @@ const JOINS: Record<string, number> = {
   "app/boltlenpaper.ts tmpl ' · '": 2,
   "app/boltlenpaper.ts tmpl ': '": 2,
   "app/boltlenview.ts join ', '": 2,
-  "app/boltlenview.ts piece ' · '": 5,
+  // 620차: 공구까지 본 답의 말 둘(5 → 7)
+  "app/boltlenview.ts piece ' · '": 7,
   // 619차: 지금의 답 → 바꾼 뒤의 답, 파일의 길이 → 살 길이
   "app/boltlenview.ts piece ' → '": 1,
   "app/boltswap.ts tmpl ' → '": 1,
   "app/fastpaper.ts tmpl ' → '": 1,
   // 619차: 손이 끼일 데 — 말 사이, 굵기마다의 칸, 단위의 괄호, 제목과 파일 이름, 이름 붙인 값
+  // 620차: 이어 움직이기 — 이음의 번호들, 단위의 괄호, 부품 이름과 값, 제목과 파일 이름, 핀 → 함께 움직이는 부품
+  "app/linkask.ts join ' · '": 1,
+  "app/linkpaper.ts join ' · '": 1,
+  "app/linkpaper.ts join ', '": 2,
+  "app/linkpaper.ts tmpl ' ('": 11,
+  "app/linkpaper.ts tmpl ' · '": 4,
+  "app/linkpaper.ts tmpl ' — '": 1,
+  "app/linkpaper.ts tmpl ' → '": 1,
+  "app/linkpaper.ts tmpl ': '": 7,
+  "app/linkview.ts join ' · '": 2,
+  "app/linkview.ts piece ' · '": 3,
+  "app/linkview.ts piece ' → '": 1,
+  "app/linkview.ts tmpl ' ('": 1,
+  "app/linkview.ts tmpl ', '": 2,
   "app/pinchask.ts join ' · '": 1,
   "app/pinchpaper.ts join ' · '": 1,
   "app/pinchpaper.ts tmpl ' ('": 2,

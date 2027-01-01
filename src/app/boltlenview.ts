@@ -5,6 +5,7 @@
  * - 볼트의 앞뒤로 비어 있는 만큼만 워커(wrench.worker.ts)에 한 번 묻고, 값을 바꿀 때는 화면에서 바로 다시 셈한다
  * - 쓰는 값이 비었으면 셈하지 않고 무엇이 비었는지 말한다. 앱이 채워 넣는 것은 지금 쓰인 길이들뿐이다
  * - 막는 것으로 보는 부품은 표를 찾을 때 보이던 것 모두다(조일 공구의 칸과 같다)
+ * - 620차: 「바꾸면 공구가 나빠지는 길이는 빼고 고르기」를 켜면 고른 길이로 공구를 대어 보고, 나빠지는 볼트가 없을 때까지 덜 늘린다
  * - 619차: 바꾼 길이로 조일 공구가 들어가는지 다시 본다. 바꾼 볼트는 다른 볼트의 공구를 막는 것으로도 그 길이다. 살 목록 · 부품표의 칸은 boltswap.ts
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -18,11 +19,12 @@ import type { FastTable } from './fastview';
 import { goTo, hintLine, type Host, limitField, placeRow } from './findgroup';
 import { fmtCount } from './format';
 import { growList } from './panelview';
+import { errorText, failReason } from './protocol';
 import { warningNodes } from './warnparts';
 import type { LookInput } from './looks';
 import { distinct, type Limits, type Say } from './boltlen';
 import { answerText, type Block, blocksOf, deepText, fieldOf, groupWords, lenAsk, type LenBase, lenOf, type LenRow, type Lengths, LEN_NOTES, lenTable, type LenTable, LIMIT, partAt, rangeText, readLengths, roomed, sumText, tally, growText, unthreaded, whyText, wrongText } from './boltlenask';
-import { type Again, againSum, boughtText, change, stateText, swapsOf } from './boltswap';
+import { type Again, againSum, boughtText, change, pickTools, stateText, swapsOf } from './boltswap';
 import { frameAt, type Tools, type WrenchResult } from './wrench';
 import { keptTools, type RoomRequest, wrenchAsk, type WrenchMarks, type WrenchRequest, type WrenchResponse, wrenchRows } from './wrenchask';
 
@@ -32,6 +34,8 @@ const NEW: Rgba = [0.13, 0.6, 0.33, 1];
 const MESH = 'bolt-length';
 /** 겹친 길이가 보이게, 볼트를 두른 부품은 비쳐 보인다 */
 const FAINT = 0.3;
+/** 까닭 한 줄: 둘째만 파일의 글이다 */
+const whyNodes = (w: readonly string[]): (Node | string)[] => w.flatMap((v, i) => (v ? [...(i ? [' '] : []), i === 1 ? h('bdi', {}, v) : span(v)] : []));
 /** 묶음마다 「더 보기」로 늘린 줄 수 */
 const SHOWN = new WeakMap<object, number>();
 
@@ -49,6 +53,9 @@ export class BoltLenPane implements WrenchMarks {
   again: Again | null = null;
   private halt: (() => void) | null = null;
   private readonly tool = h('div', {});
+  /** 공구가 나빠지는 길이를 빼고 고르는지. weighing은 아직 대어 보는 중이거나 그만둔 까닭 */
+  private tooled = false;
+  private weighing = '';
   private shown: { say: Say; label: string } | null = null;
   private key = '';
   private readonly at = new Map<LenRow, number>();
@@ -137,13 +144,73 @@ export class BoltLenPane implements WrenchMarks {
       r.list = r.list.map((v) => g.lengths.find((x) => Math.abs(x - v) <= Math.max(0.02, 2e-4 * v)) ?? v);
       return r;
     });
-    this.table = lenTable(this.t, base, this.limits, this.reads.map((r) => (r.bad.length ? [] : r.list)), this.keep);
+    for (const b of base.bolts) delete b.tool;
+    this.halt?.();
+    this.halt = null;
+    this.weighing = '';
+    this.take(this.plan(base));
+    if (this.tooled && swapsOf(this.table).size) this.weigh(base);
+    this.draw();
+    this.host.drawMarks();
+  }
+  private plan(base: LenBase): LenTable {
+    return lenTable(this.t, base, this.limits, this.reads.map((r) => (r.bad.length ? [] : r.list)), this.keep);
+  }
+  private take(x: LenTable, again: Again | null = null): void {
+    this.table = x;
+    this.again = again;
     this.at.clear();
     this.shown = null;
-    this.halt?.();
-    this.halt = this.again = null;
     this.tool.replaceChildren();
+  }
+  /** 고른 길이로 공구를 대어 보고, 나빠진 볼트가 있으면 덜 늘려 다시 고른다(620차) */
+  private weigh(base: LenBase): void {
+    const { d, t, seen, mm } = this;
+    const tools = this.toolsNow() ?? keptTools();
+    this.weighing = '공구를 대어 보는 중…';
+    const fail = (why: string): void => {
+      this.halt = null;
+      this.weighing = why;
+      for (const b of base.bolts) delete b.tool;
+      this.draw();
+    };
+    let ids: string[] = [];
+    // 화면의 답은 다 대어 볼 때까지 공구를 보지 않은 것 그대로다. 멈추면 기다리던 답이 오지 않는다
+    const run = (to: ReadonlyMap<number, number>): Promise<Pick<Again, 'then' | 'ask'>> =>
+      new Promise((ok) => {
+        const a = wrenchAsk(d, t, seen, mm, tools, to);
+        ids = a.ids;
+        this.halt = this.send(
+          (id) => ({ id, type: 'wrench', ...a.ask }) satisfies WrenchRequest,
+          (m, over) => {
+            if (m.type !== 'wrench') return;
+            over();
+            ok({ then: m.result, ask: a.ask });
+          },
+          fail,
+          '조일 공구 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.',
+        );
+      });
+    const mine = this.reads;
+    void pickTools(this.table!, t, () => this.plan(base), run).then(({ x, a }) => {
+      // 마지막 답이 온 바로 뒤에 값을 고쳤으면 버린다
+      if (this.reads !== mine || !this.tooled) return;
+      this.halt = null;
+      this.settle(x, a && { ...a, rows: wrenchRows(a.then, a.ask, t, ids, mm, d) });
+    }).catch((e: unknown) => this.reads === mine && fail(failReason(errorText(e))));
+  }
+  /** 다 대어 본 답으로 다시 그린다. 쓰던 칸에 그대로 있게 한다 */
+  private settle(x: LenTable, a: Again | null = null): void {
+    const held = document.activeElement;
+    const key = held && this.list.contains(held) ? ['data-buy', 'data-keep'].flatMap((k) => (held.hasAttribute(k) ? [`[${k}="${held.getAttribute(k)}"]`] : []))[0] : undefined;
+    const text = held instanceof HTMLInputElement && key?.startsWith('[data-buy') ? held.value : null;
+    this.weighing = '';
+    this.take(x, a);
     this.draw();
+    if (a) this.tells(x);
+    const now = key ? this.list.querySelector<HTMLInputElement>(key) : null;
+    if (now && text !== null) now.value = text;
+    now?.focus({ preventScroll: true });
     this.host.drawMarks();
   }
 
@@ -162,7 +229,16 @@ export class BoltLenPane implements WrenchMarks {
         return cross ? '나올 가장 짧은 길이가 가장 긴 길이보다 큽니다.' : null;
       });
     };
-    this.fields.replaceChildren(h('div', { class: 'fit-limits', role: 'group', 'aria-label': '볼트 길이의 한계' }, ...(['held', 'clear', 'least', 'most'] as const).map(field)));
+    this.fields.replaceChildren(h('div', { class: 'fit-limits', role: 'group', 'aria-label': '볼트 길이의 한계' }, ...(['held', 'clear', 'least', 'most'] as const).map(field)), this.toolBox());
+  }
+  private toolBox(): HTMLElement {
+    const box = h('input', { type: 'checkbox', 'data-tooled': '' });
+    box.checked = this.tooled;
+    box.addEventListener('change', () => {
+      this.tooled = box.checked;
+      this.solve();
+    });
+    return h('div', {}, h('label', { class: 'check' }, box, span('바꾸면 공구가 나빠지는 길이는 빼고 고르기')), hintLine('「공구가 들어가는지 보기」에 넣은 공구의 치수로 봅니다. 그 치수를 고쳤으면 껐다가 다시 켜십시오.'));
   }
   private buyField(i: number): HTMLElement {
     const f = this.host.fmt;
@@ -189,7 +265,7 @@ export class BoltLenPane implements WrenchMarks {
       this.told.replaceChildren(
         ...(!base.bolts.length || !some ? [span('길이를 셈할 수 있는 볼트가 없습니다.')]
           : need.length ? [span('비어 있어 셈하지 않았습니다:'), ' ', ...need.flatMap((s, i) => [...(i ? [' · '] : []), h('b', {}, span(s))])]
-            : [h('b', {}, `모두 ${fmtCount(was)}종류 → ${fmtCount(now)}종류 · 바꿀 볼트 ${fmtCount(moved)}개`)]),
+            : [h('b', {}, `모두 ${fmtCount(was)}종류 → ${fmtCount(now)}종류 · 바꿀 볼트 ${fmtCount(moved)}개`), ...this.toolWords(base)]),
       );
     }
     this.list.replaceChildren(
@@ -198,6 +274,24 @@ export class BoltLenPane implements WrenchMarks {
       ...(base.headless ? [hintLine(`머리가 없는 멈춤 나사와 스터드 볼트 ${fmtCount(base.headless)}개는 보지 않았습니다.`)] : []),
       ...(x.plans.length ? [...(swapsOf(x).size ? [h('div', { class: 'tree-tools' }, this.looker()), this.tool] : []), h('div', { class: 'tree-tools' }, this.saver('csv', '볼트 길이 CSV로 저장'), this.saver('xlsx', '볼트 길이 엑셀로 저장')), hintLine('체결 부품 표 PDF와 살 목록 CSV, 부품표 CSV에도 바꿀 길이를 적습니다. 파일의 길이도 그대로 남깁니다.')] : []),
     );
+  }
+  /** 공구를 보고 고른 것인지: 대어 보는 동안과 그만둔 뒤에는 공구를 보지 않은 답이라고 말한다 */
+  private toolWords(base: LenBase): (Node | string)[] {
+    if (!this.tooled) return [];
+    const { weighing } = this;
+    if (weighing) {
+      const quit = h('button', { type: 'button', class: 'btn small' }, '멈추기');
+      quit.addEventListener('click', () => {
+        this.halt?.();
+        this.halt = null;
+        this.weighing = '멈췄습니다.';
+        for (const b of base.bolts) delete b.tool;
+        this.draw();
+      });
+      return [' · ', span(weighing), ' ', span('아래는 공구를 보지 않은 답입니다.'), ...(this.halt ? [' ', quit] : [])];
+    }
+    const held = base.bolts.filter((b) => b.tool).length;
+    return [' · ', span(held ? `공구가 나빠져 덜 늘린 볼트 ${fmtCount(held)}개` : '공구가 나빠지는 볼트 없음')];
   }
   private saver(what: 'csv' | 'xlsx', label: string): HTMLElement {
     const b = h('button', { type: 'button', class: 'btn small' }, label);
@@ -299,8 +393,8 @@ export class BoltLenPane implements WrenchMarks {
   private block(x: LenTable, { a, b, text }: Block): HTMLElement {
     const part = partAt(this.t, x.base, this.d);
     const why = (s: Say, k: number): (Node | string)[] => {
-      const w = s.fixed || s.stuck ? [answerText(s, lenOf(this.host.fmt, this.mm))] : whyText(s, part)[k] ?? [];
-      return [h('b', { class: 'num' }, x.base.tags[s.bolt.joint]!), ' ', span(w[0] ?? ''), ...(w[1] ? [' ', h('bdi', {}, w[1])] : [])];
+      const w = s.fixed || s.stuck ? [answerText(s, lenOf(this.host.fmt, this.mm))] : whyText(s, part, this.host.fmt)[k] ?? [];
+      return [h('b', { class: 'num' }, x.base.tags[s.bolt.joint]!), ' ', ...whyNodes(w)];
     };
     return h('div', { role: 'listitem', class: 'vol-line' }, ...why(a, 1), ' · ', ...why(b, 0), ' · ', span(text));
   }
@@ -320,7 +414,7 @@ export class BoltLenPane implements WrenchMarks {
         ...(moved ? [] : [span(answerText(s, n))]),
         ...(wrong ? [h('b', { class: 'fit-why' }, wrong)] : []),
         ...(s.range ? [span(rangeText(s.range, n))] : []),
-        ...whyText(s, part).map((w) => h('span', {}, span(w[0]!), ...(w[1] ? [' ', h('bdi', {}, w[1])] : []))),
+        ...whyText(s, part, this.host.fmt).map((w) => h('span', {}, ...whyNodes(w))),
         ...(s.bolt.gap ? [span(`조이면 없어질 수 있는 틈 ${n(s.bolt.gap)}만큼 낮춰 봄`)] : []),
       ],
       go: (i) => this.show(says[i]!, label, `${this.t.joints[s.bolt.joint]!.bolt.size?.label ?? `Ø${n(s.bolt.d)}`} × ${n(says[i]!.to)}`),

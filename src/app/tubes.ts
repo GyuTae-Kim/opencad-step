@@ -569,19 +569,21 @@ export function readTube(s: SheetShape): TubeResult {
     const ends: [TubeEnd, TubeEnd] = [a.end, b.end];
 
     // ── 확인 ──
-    const pieces: { at: Spot; lo: number; hi: number; bend: Leg['bend'] }[] = [];
+    /** tip은 끝까지의 길이(끝이 아니면 hi). 거기서 hi까지는 모따기처럼 조금 더 나온 것을 받는 여유다 */
+    const pieces: { at: Spot; lo: number; tip: number; hi: number; bend: Leg['bend'] }[] = [];
     let way: V3 = d;
     [a, b].forEach((side) =>
       side.legs.forEach((l, i) => {
         const free = i === side.legs.length - 1;
         const more = free ? side.end.more + loose : near;
-        pieces.push({ at: l.at, lo: -near, hi: l.long + more, bend: null });
-        if (l.bend) pieces.push({ at: { ...l.at, c: go(l.at.c, l.at.d, l.long) }, lo: (-TWO * near) / l.bend.r, hi: l.bend.angle + (TWO * near) / l.bend.r, bend: l.bend });
+        pieces.push({ at: l.at, lo: -near, tip: l.long + (free ? side.end.more + TWO * near : more), hi: l.long + more, bend: null });
+        if (l.bend) pieces.push({ at: { ...l.at, c: go(l.at.c, l.at.d, l.long) }, lo: (-TWO * near) / l.bend.r, tip: Infinity, hi: l.bend.angle + (TWO * near) / l.bend.r, bend: l.bend });
       }),
     );
-    /** 점이 단면의 바깥벽에서 떨어진 거리(안이 음수). way에 그 자리의 진행 방향 */
+    /** 점이 단면의 바깥벽에서 떨어진 거리(안이 음수). way에 그 자리의 진행 방향. 끝 너머의 여유는 다른 데에 들지 않은 점만 쓴다: 큰 고리에서 두 끝이 그 여유보다 가까이 마주 보면 저쪽 끝의 점이 이 끝의 속으로 보인다(620차) */
     const offAt = (p0: V3): number => {
       let best = Infinity;
+      let past = true;
       for (const x of pieces) {
         let q = p0;
         let to = x.at.d;
@@ -598,10 +600,12 @@ export function readTube(s: SheetShape): TubeResult {
         const w = seen(q, x.at);
         if (!x.bend && (w[0] < x.lo || w[0] > x.hi)) continue;
         const v = shape.off(w[1], w[2]);
-        if (v < best) {
+        const over = w[0] > x.tip;
+        if (over ? past && v < best : past || v < best) {
           best = v;
           way = to;
         }
+        past &&= over;
       }
       return best;
     };

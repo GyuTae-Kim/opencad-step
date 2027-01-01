@@ -18,6 +18,7 @@ import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
 import type { LookInput } from './looks';
 import type { MadeMarks } from './madeask';
+import type { LinkMarks } from './linkask';
 import type { PinchMarks } from './pinchask';
 import type { PullMarks } from './pullask';
 import type { MoveLink } from './viewlink';
@@ -219,6 +220,8 @@ export interface StepDoc {
   made?: MadeMarks;
   /** 619차: 손이 끼일 데의 칠과 공(움직여 보기의 묶음 — pinchview.ts) */
   pinch?: PinchMarks | undefined;
+  /** 620차: 이어 움직이기의 축과 점이 그리는 길(움직여 보기의 묶음 — linkview.ts) */
+  links?: LinkMarks | undefined;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

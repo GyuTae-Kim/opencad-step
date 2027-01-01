@@ -108,6 +108,9 @@ const SORT_LINES: Record<string, number> = {
   'src/app/boltlen.ts': 4,
   // 619차: 살 목록의 번호(작은 것부터). 손이 끼일 데는 굵기의 차례 · 들어올 수 있는 것 · 넓은 것부터(수)이고, 나머지 둘은 셈 속(보이지 않음)
   'src/app/boltswap.ts': 1,
+  // 620차: 이음 후보는 끄는 부품에 이어진 것부터(나머지는 찾은 차례), 이음 안의 부품은 끄는 것 먼저 · 핀은 끝. 벌어지는 이음의 번호는 작은 것부터(수)
+  'src/app/linkask.ts': 1,
+  'src/app/linkview.ts': 2,
   'src/app/pinch.ts': 2,
   'src/app/pinchskin.ts': 1,
   'src/app/boltlenask.ts': 2,

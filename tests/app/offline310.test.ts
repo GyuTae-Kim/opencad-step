@@ -131,6 +131,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 610차: 들어 올릴 때의 묶음과 그 파일
   'src/app/lifttool.ts': ['./liftview'],
   'src/app/liftview.ts': ['./liftpaper'],
+  // 620차: 이어 움직이기의 파일
+  'src/app/linkview.ts': ['./linkpaper'],
   // 617차: 전에 만든 부품 찾기의 묶음과 그 파일
   'src/app/madetool.ts': ['./madeview'],
   'src/app/madeview.ts': ['./madepaper'],
@@ -146,7 +148,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 589차: 고른 부품의 STEP 저장도
   // 590차: 부품 도면 한 벌도. 592차: 가공 견적도
   // 603차: 걸리는 부품의 CSV
-  'src/app/moveview.ts': ['./pinchview', './hitcsv'],
+  'src/app/moveview.ts': ['./linkview', './pinchview', './hitcsv'],
+
   // 614차: 상자에 담기의 묶음과 그 파일
   'src/app/packtool.ts': ['./packview'],
   'src/app/packview.ts': ['./packpaper'],
@@ -300,6 +303,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/bendview.ts', "const again = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],
   ['src/app/moveview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', () => this.save());"],
   ['src/app/moveview.ts', ".catch(host.fail?.('손이 끼일 데를 보는 기능을 받지 못했습니다.', () => this.openPinch()))"],
+  ['src/app/moveview.ts', ".catch(host.fail?.('이어 움직이기 기능을 받지 못했습니다.', () => this.openLinks()))"],
+  ['src/app/linkview.ts', "void import('./linkpaper').catch(host.fail?.('이어 움직이기의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/pinchview.ts', "void import('./pinchpaper').catch(host.fail?.('손이 끼일 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/pinchview.ts', "'손이 끼일 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/panelview.ts', "const again = host.fail?.('CSV 저장 기능을 받지 못했습니다.', save);"],
