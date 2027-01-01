@@ -7,7 +7,8 @@
  * - 지름의 공차를 반지름에 그대로 더하지 않는다: 지름은 반만큼 틈에 든다
  * - 구멍에 끼운 축은 두 지름의 차의 반만큼 어느 쪽으로든 간다: 틈이 가장 클 때와 작을 때 모두에 넣는다. 그 지름이 사슬의 다른 데서도 쓰이면 같은 값으로 셈한다. 꼭 끼는 것(축이 더 굵음)은 가지 않는다
  * - 비스듬한 두 축의 곧은 거리에 붙은 공차는 틈의 방향의 몫만큼만 든다
- * - 공차를 지어내지 않는다: 없는 치수는 흔들리지 않는 것으로 셈하고 그 수를 말한다
+ * - 공차를 지어내지 않는다(624차): 공차를 모르는 치수가 하나라도 틈에 들면 범위를 내지 않는다(openOf). ±0으로 세면 모자라는 틈을 남는다고 한다. 흔들리지 않는 치수는 사람이 0이라고 넣는다
+ * - 사슬이 끊겼으면(맞닿지 않은 두 면, 합이 형상에서 바로 잰 틈과 다름) 범위를 내지 않는다
  * - 더하고 빼는 것은 적힌 십진수 그대로 한다(inspect.ts). 제곱합만 부동소수다
  */
 import type { V3 } from '../math';
@@ -55,11 +56,17 @@ export interface Chain {
   way: V3;
   links: Link[];
   loose: Loose[];
-  /** 형상에서 바로 잰 틈과, 맞닿지 않은 두 평면(면의 차례와 떨어진 만큼) */
+  /** 형상에서 바로 잰 틈과, 맞닿지 않은 두 평면(면의 차례 · 틈의 방향으로 잰 만큼 · 떨어진 만큼 — 겹쳤으면 음수) */
   measured: number;
   /** 틈의 두 끝(첫 면과 끝 면의 겉)을 방향으로 잰 자리 */
   ends: [number, number];
-  apart: { faces: [number, number]; off: number }[];
+  apart: { faces: [number, number]; off: number; gap: number }[];
+}
+/** 면에서 오지 않은 것을 사람이 한 줄로 넣은 것(기울기 · 흔들림 · 온도 · 도금 두께). 틈에 그대로 더한다 */
+export interface Extra {
+  name: string;
+  nominal: Dec;
+  tol: Tol | null;
 }
 /** 틈을 재는 방향: 평면에 수직(auto), 좌표축, 또는 등진 두 면의 바깥 길이(out — 평면에 수직이되 반대쪽으로) */
 export type Way = 'auto' | 'out' | 'x' | 'y' | 'z';
@@ -150,7 +157,7 @@ export function chainOf(faces: readonly Face[], pick: Way, places: number): Chai
     const off = pos(b) - pos(a);
     if (a.kind === 'plane' && b.kind === 'plane') {
       if (dot(a.dir!, b.dir!) > 0) return { fault: 'back', face: i + 1 };
-      if (Math.abs(off) > 2 * 10 ** -places) apart.push({ faces: [i, i + 1], off });
+      if (Math.abs(off) > 2 * 10 ** -places) apart.push({ faces: [i, i + 1], off, gap: off * Math.sign(dot(a.dir!, w)) });
     } else if (a.kind === 'round' && b.kind === 'round') {
       if (!a.inner === !b.inner) return { fault: 'round', face: i + 1 };
       const [x, y] = [round(i, ZERO), round(i + 1, ZERO)];
@@ -162,7 +169,7 @@ export function chainOf(faces: readonly Face[], pick: Way, places: number): Chai
       const side = dot(flatFace.dir!, w) * sign;
       round(at, half(side > 0));
       const rest = off - side * ball.r!;
-      if (Math.abs(rest) > 2 * 10 ** -places) apart.push({ faces: [i, i + 1], off: rest });
+      if (Math.abs(rest) > 2 * 10 ** -places) apart.push({ faces: [i, i + 1], off: rest, gap: rest * side });
     }
   }
   if (last.kind === 'round') round(faces.length - 1, half(!!last.inner === gap));
@@ -181,6 +188,10 @@ export interface Set1 {
   got?: Dec;
   /** 비스듬한 두 축에서 치수가 곧은 거리인지(아니면 틈의 방향을 따라 잰 거리) */
   straight?: boolean;
+  /** 파일의 공칭이 형상과 다를 때 사람이 고른 쪽 */
+  use?: 'file' | 'shape';
+  /** 파일의 공차가 끼움 기호뿐이라 표에서 푼 것(itgrade.ts) */
+  code?: true;
 }
 export interface Told {
   nominal: Dec;
@@ -189,15 +200,41 @@ export interface Told {
   hi: Dec;
   /** 한계가 온 데. 없으면 null, 한쪽 한계뿐이면 half */
   from: 'file' | 'own' | 'general' | 'half' | null;
+  /** 파일의 공칭과 형상의 값이 다른데 어느 쪽인지 고르지 않음 */
+  clash?: true;
 }
+/** 그 치수의 형상에서의 값(비스듬한 두 축이면 고른 거리) */
+export const shapeOf = (l: Link, s: Set1): Dec => (l.slant && s.straight ? l.slant.straight : l.nominal);
+/** 파일의 공칭이 형상과 다른지. places는 형상에서 읽은 길이의 소수 자리 */
+export const clashes = (l: Link, s: Set1, places: number): boolean => !!s.nominal && Math.abs(value(minus(s.nominal, shapeOf(l, s)))) > 1.5 * 10 ** -places;
 /** 치수 하나의 공칭 · 몫 · 한계 */
-export function tellLink(l: Link, s: Set1 = {}, unit = 'mm', general: readonly General[] = []): Told {
+export function tellLink(l: Link, s: Set1 = {}, unit = 'mm', general: readonly General[] = [], places = 0): Told {
   const slant = l.slant && s.straight ? l.slant : null;
-  const nominal = s.nominal ?? (slant ? slant.straight : l.nominal);
+  const nominal = s.use === 'shape' ? shapeOf(l, s) : (s.nominal ?? shapeOf(l, s));
   const share = slant ? times(l.share, slant.cos) : l.share;
+  const told = tellSize(l, s, unit, general, nominal, share);
+  return places && !s.use && clashes(l, s, places) ? { ...told, clash: true } : told;
+}
+function tellSize(l: Link, s: Set1, unit: string, general: readonly General[], nominal: Dec, share: Dec): Told {
   const x = limitsOf({ group: 'size', nominal: show(nominal), tol: s.tol ?? null, ...(s.own === undefined ? {} : { own: s.own }), unit }, l.what === 'coaxial' ? [] : general);
   if (x?.lo && x.hi) return { nominal, share, lo: x.lo, hi: x.hi, from: x.from };
   return { nominal, share, lo: nominal, hi: nominal, from: x ? 'half' : null };
+}
+
+/** 사람이 넣은 줄의 공칭 · 한계 */
+export function tellExtra(x: Extra, unit = 'mm'): Told {
+  const t = limitsOf({ group: 'size', nominal: show(x.nominal), tol: null, own: x.tol, unit });
+  return { nominal: x.nominal, share: { n: 1n, s: 0 }, ...(t?.lo && t.hi ? { lo: t.lo, hi: t.hi, from: 'own' } : { lo: x.nominal, hi: x.nominal, from: t ? 'half' : null }) };
+}
+/** 범위를 내지 못하게 하는 치수들(told의 차례): 공차를 모르면서 틈에 드는 것과, 공칭을 고르지 않은 것 */
+export function openOf(chain: Pick<Chain, 'loose'>, told: readonly Told[]): { unknown: number[]; clash: number[] } {
+  const counts = told.flatMap((t, i) => (t.share.n || chain.loose.some((x) => x.hole === i || x.pin === i) ? [i] : []));
+  return { unknown: counts.filter((i) => told[i]!.from === null || told[i]!.from === 'half'), clash: counts.filter((i) => told[i]!.clash) };
+}
+/** 치수를 모두 더한 것이 형상에서 바로 잰 틈과 다른 만큼(떨어진 두 면과 가운데에서 벗어난 축의 몫은 빼고). 사슬이 이어졌으면 0이다 */
+export function drift(c: Chain): number {
+  const all = c.links.reduce((n, l) => n + value(times(l.share, l.nominal)), 0);
+  return all + c.apart.reduce((n, a) => n + a.off, 0) + c.loose.reduce((n, a) => n + a.off, 0) - c.measured;
 }
 
 export interface Range {
@@ -302,6 +339,38 @@ export function gotOf(told: readonly Told[], sets: readonly Set1[]): Told[] | nu
 /** 요구에 모자란 만큼(맞으면 null) */
 export function lack(r: Range, need: { min: Dec | null; max: Dec | null }): { low: Dec | null; high: Dec | null } {
   return { low: need.min && cmp(r.lo, need.min) < 0 ? minus(need.min, r.lo) : null, high: need.max && cmp(r.hi, need.max) > 0 ? minus(r.hi, need.max) : null };
+}
+/**
+ * 치수 i의 공차 폭만 줄여(한계의 가운데는 그대로) 요구를 지키는 가장 넓은 폭. 그것만 조여서는 지키지 못하면 null.
+ * 폭이 좁아지면 틈의 범위는 앞의 범위 안에 든다: 반씩 좁혀 찾고, 답은 적을 자리까지 버린 폭으로 다시 셈해 본 것이다. 일의 양: 셈 스무 번쯤
+ */
+export function tighten(chain: Pick<Chain, 'links' | 'loose'>, told: readonly Told[], i: number, need: { min: Dec | null; max: Dec | null }, places: number): Dec | null {
+  const t = told[i]!;
+  const [mid, wide] = [times(plus(t.lo, t.hi), HALF), minus(t.hi, t.lo)];
+  const keeps = (w: Dec): boolean => {
+    const half = times(w, HALF);
+    const { low, high } = lack(stackOf(chain, told.map((x, k) => (k === i ? { ...x, lo: minus(mid, half), hi: plus(mid, half) } : x))).worst, need);
+    return !low && !high;
+  };
+  const step = (k: bigint): Dec => tidy({ n: k, s: places });
+  if (!keeps(ZERO)) return null;
+  const s = Math.max(wide.s, places);
+  let [lo, hi] = [0n, (wide.n * 10n ** BigInt(s - wide.s)) / 10n ** BigInt(s - places)];
+  while (lo < hi) {
+    const m = (lo + hi + 1n) / 2n;
+    if (keeps(step(m))) lo = m;
+    else hi = m - 1n;
+  }
+  return step(lo);
+}
+/** 공차는 그대로 두고 공칭 틈을 이만큼 옮기면(양수면 넓히면) 요구를 지킨다. 옮겨서 될 일이 아니면 null */
+export function shiftFor(r: Range, need: { min: Dec | null; max: Dec | null }): Dec | null {
+  const { low, high } = lack(r, need);
+  if (!low === !high) return null;
+  const by = low ?? neg(high!);
+  const after = { lo: plus(r.lo, by), hi: plus(r.hi, by) };
+  const left = lack(after, need);
+  return left.low || left.high ? null : by;
 }
 /** 화면에 적을 글: 소수 places 자리까지 반올림(끝의 0은 뺀다) */
 export function shown(d: Dec, places: number): string {

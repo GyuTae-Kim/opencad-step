@@ -27,7 +27,7 @@ export interface Seen {
   round: 'cylinder' | 'sphere' | null;
 }
 /** 틀(방향 셋)에서의 범위까지 */
-interface Spread extends Seen {
+export interface Spread extends Seen {
   lo: V3;
   hi: V3;
 }
@@ -106,9 +106,11 @@ export function readFace({ mesh, table: t, part }: Body1, f: number, names: read
 /** 틈의 방향 w에 맞는 면인지 */
 const fits = ({ use: f }: Seen, w: V3): boolean => !f.dir || (f.kind === 'plane' ? Math.abs(dot(f.dir, w)) > 1 - 1e-9 : Math.abs(dot(f.dir, w)) < 1e-5);
 /** 두 부품의 두 면이 맞닿았는지: 마주 보고 겹친 평면, 구멍에 끼운 축, 평면에 얹힌 축 */
-function touch(a: Spread, b: Spread, w: V3, tol: number): boolean {
-  for (const k of [0, 1, 2] as const) if (Math.min(a.hi[k], b.hi[k]) - Math.max(a.lo[k], b.lo[k]) < (k ? tol : -tol)) return false;
+export function touch(a: Spread, b: Spread, w: V3, tol: number): boolean {
   const [p, q] = [a.use, b.use];
+  // 둥근 면의 범위는 삼각형의 것이라 식의 원보다 안으로 처진다(20°로 나눈 호면 반지름의 1.5%): 얹힌 데는 아래에서 식으로 본다
+  const sag = 0.02 * Math.max(p.r ?? 0, q.r ?? 0);
+  for (const k of [0, 1, 2] as const) if (Math.min(a.hi[k], b.hi[k]) - Math.max(a.lo[k], b.lo[k]) < (k ? tol : -tol - sag)) return false;
   const off = dot(sub(q.at, p.at), w);
   if (p.kind === 'plane' && q.kind === 'plane') return dot(p.dir!, q.dir!) < 0 && Math.abs(off) <= tol;
   if (p.kind === 'round' && q.kind === 'round') {
@@ -123,12 +125,20 @@ function touch(a: Spread, b: Spread, w: V3, tol: number): boolean {
   return !ball.inner && Math.abs(way - Math.sign(dot(flat.dir!, w)) * ball.r!) <= tol;
 }
 
+/** 삼각형에서 얻은 두 상자가 얹힌 둥근 면에서 모자랄 수 있는 만큼(반지름은 상자의 반을 넘지 않는다) */
+export const sagOf = (...l: readonly [V3, V3][]): number => 0.01 * l.reduce((m, [p, q]) => Math.max(m, q[0] - p[0], q[1] - p[1], q[2] - p[2]), 0);
+/** 틈의 방향을 첫 축으로 하는 틀 */
+export function frameOf(w: V3): readonly [V3, V3, V3] {
+  const u = unit(cross(Math.abs(w[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0], w));
+  return [w, u, cross(w, u)];
+}
+/** 바디들의 면 가운데 틈의 방향에 맞는 것 */
+export const facing = (l: readonly Body1[], w: V3, names: readonly string[], E: readonly [V3, V3, V3]): Spread[] => l.flatMap((b) => Array.from({ length: b.table.triStart.length - 1 }, (_, f) => readFace(b, f, names, E)).filter((x): x is Spread => !!x && fits(x, w)));
 /** 사슬의 끝에서 이어질 수 있는 면들. chain은 지금까지의 면, tol은 맞닿은 것으로 볼 거리(장면 단위). outer면 바깥 길이라 끝 면도 바깥을 본다 */
 export function nextFaces(bodies: readonly Body1[], chain: readonly Seen[], w: V3, names: readonly string[], tol: number, outer = false): Next[] {
   const last = chain[chain.length - 1];
   if (!last) return [];
-  const u = unit(cross(Math.abs(w[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0], w));
-  const E = [w, u, cross(w, u)] as const;
+  const E = frameOf(w);
   const boxOf = ({ mesh: { positions: P, origin: o = [0, 0, 0], matrix: M } }: Body1): [V3, V3] => {
     const [lo, hi]: [V3, V3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
     for (let i = 0; i < P.length; i += 3) {
@@ -142,13 +152,13 @@ export function nextFaces(bodies: readonly Body1[], chain: readonly Seen[], w: V
     }
     return [lo, hi];
   };
-  const read = (l: readonly Body1[]): Spread[] => l.flatMap((b) => Array.from({ length: b.table.triStart.length - 1 }, (_, f) => readFace(b, f, names, E)).filter((x): x is Spread => !!x && fits(x, w)));
+  const read = (l: readonly Body1[]): Spread[] => facing(l, w, names, E);
   const mine = bodies.filter((b) => b.part === last.use.part);
   const near = mine.map(boxOf);
   const others = bodies.filter((b) => {
     if (b.part === last.use.part) return false;
     const [lo, hi] = boxOf(b);
-    return near.some(([p, q]) => [0, 1, 2].every((k) => lo[k]! <= q[k]! + tol && hi[k]! >= p[k]! - tol));
+    return near.some(([p, q]) => { const slack = tol + sagOf([lo, hi], [p, q]); return [0, 1, 2].every((k) => lo[k]! <= q[k]! + slack && hi[k]! >= p[k]! - slack); });
   });
   const own = read(mine);
   const theirs = read(others);

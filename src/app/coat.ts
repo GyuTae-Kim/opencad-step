@@ -618,13 +618,37 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
     if (x.kind === 'other' || (x.kind !== 'plane' && pierced.has(no))) guess(no, x);
   });
 
-  /** 자리마다 바깥쪽으로 짧게 보아, 마주 닿았거나 속에 든 만큼을 어림한다 */
+  /**
+   * 자리마다 바깥쪽으로 짧게 보아, 마주 닿았거나 속에 든 만큼을 어림한다. 덮인 데의 가장자리가 지나는 칸은 그 가장자리를 좁혀 찾아 나눈다(624차: 칸의 가운데만 보면 모서리가 살짝 파고든 벽의 닿은 넓이가 한두 칸씩 크게 나왔다).
+   * 일의 양: 면마다 칸 200개쯤, 덮인 데가 있는 면만 칸마다 두 번쯤과 가장자리 칸마다 백 번쯤 더
+   */
   function guess(no: number, x: Face): void {
     if (!tree.near(x.lo, x.hi, gap).some((i) => faces[i]!.seat !== x.seat)) return;
     const { s, id } = local[seats[x.seat]!.shape]!;
-    const covers = new Map<number, { area: number; at: V3; out: V3; deep: boolean }>();
-    const at: number[] = [];
-    const state: number[] = [];
+    const wall = x.kind === 'cylinder';
+    /** 삼각형 하나: 모서리 셋, 바깥쪽, 넓이, 한 변을 나눈 수, 칸마다의 상태 */
+    interface Tile { q: [V3, V3, V3]; u: V3; area: number; m: number; sag: number; mids: number[] }
+    const deepOf = new Map<number, boolean>();
+    /** 삼각형 위의 점 p를 덮은 자리(없으면 −1) */
+    const judge = ({ u, sag }: Pick<Tile, 'u' | 'sag'>, p: V3): number => {
+      const see = (from: number): { t: number; tri: number } | null => raycastTriangles(bvh, F, T, along(p, u, from), u, Infinity, 0, (z) => faces[faceOf[z]!]!.seat === x.seat);
+      // 바깥으로 나간 자리에서 처음 만나는 것이 뒷면이면 속이고, 바로 앞에 마주 보는 면이 있으면 닿은 것이다
+      // 원기둥은 식의 벽에서 꼭 틈만큼, 다른 굽은 면은 처진 만큼을 더해서
+      const from = along(x.o, x.a, dot(sub(p, x.o), x.a));
+      const e = wall ? unit(sub(p, from)) : u;
+      let hit = wall ? raycastTriangles(bvh, F, T, along(from, e, x.r + (x.bulge ? 1.01 : -1.01) * gap), u, Infinity, 0, (z) => faces[faceOf[z]!]!.seat === x.seat) : see(sag + gap);
+      const deep = !!hit && dot(normal(hit.tri), u) > 0;
+      if (!deep) {
+        hit = x.kind === 'other' ? see(-sag - gap) : null;
+        if (hit && !(hit.t <= 2 * (sag + gap) && dot(normal(hit.tri), u) < -0.95 * len(normal(hit.tri)))) hit = null;
+      }
+      if (!hit) return -1;
+      const got = faces[faceOf[hit.tri]!]!.seat;
+      if (!deepOf.has(got)) deepOf.set(got, deep);
+      return got;
+    };
+    const on = ({ q }: Tile, [a, b]: P2): V3 => along(along(q[0], sub(q[1], q[0]), a), sub(q[2], q[0]), b);
+    const tiles: Tile[] = [];
     let sum = 0;
     for (const f of x.fs) for (let t = s.triStart[f]!; t < s.triStart[f + 1]!; t++) {
       const q = [0, 1, 2].map((k) => vertex(x.seat, id[s.indices ? s.indices[t * 3 + k]! : t * 3 + k]!)) as [V3, V3, V3];
@@ -632,40 +656,74 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
       const l = len(n);
       if (!(l > 0)) continue;
       const m = Math.max(1, Math.min(12, Math.ceil(Math.sqrt((200 * l) / 2 / x.area))));
-      const u = n.map((v) => (v * spots[x.seat]!.flip) / l) as V3;
-      const wall = x.kind === 'cylinder';
       // 삼각형의 가운데는 굽은 면에서 폭의 1/20쯤 안으로 처진다(20°로 나눈 호)
       const sag = (l / Math.max(len(sub(q[1], q[0])), len(sub(q[2], q[0])), len(sub(q[2], q[1])))) * 0.05;
-      for (let i = 0; i < m; i++)
-        for (let j = 0; j < 2 * (m - i) - 1; j++) {
-          const k = j >> 1;
-          const odd = j & 1;
-          const w = odd ? [[i + 1, k], [i + 1, k + 1], [i, k + 1]] : [[i, k], [i + 1, k], [i, k + 1]];
-          const tri = w.map(([a, b]) => along(along(q[0], sub(q[1], q[0]), a! / m), sub(q[2], q[0]), b! / m)) as [V3, V3, V3];
-          const p = [0, 1, 2].map((c) => (tri[0][c]! + tri[1][c]! + tri[2][c]!) / 3) as V3;
-          const area = l / 2 / (m * m);
-          sum += area;
-          const see = (from: number): { t: number; tri: number } | null => raycastTriangles(bvh, F, T, along(p, u, from), u, Infinity, 0, (z) => faces[faceOf[z]!]!.seat === x.seat);
-          // 바깥으로 나간 자리에서 처음 만나는 것이 뒷면이면 속이고, 바로 앞에 마주 보는 면이 있으면 닿은 것이다
-          // 원기둥은 식의 벽에서 꼭 틈만큼, 다른 굽은 면은 처진 만큼을 더해서
-          const from = along(x.o, x.a, dot(sub(p, x.o), x.a));
-          const e = wall ? unit(sub(p, from)) : u;
-          let hit = wall ? raycastTriangles(bvh, F, T, along(from, e, x.r + (x.bulge ? 1.01 : -1.01) * gap), u, Infinity, 0, (z) => faces[faceOf[z]!]!.seat === x.seat) : see(sag + gap);
-          const deep = !!hit && dot(normal(hit.tri), u) > 0;
-          if (!deep) {
-            hit = x.kind === 'other' ? see(-sag - gap) : null;
-            if (hit && !(hit.t <= 2 * (sag + gap) && dot(normal(hit.tri), u) < -0.95 * len(normal(hit.tri)))) hit = null;
+      const tile: Tile = { q, u: n.map((v) => (v * spots[x.seat]!.flip) / l) as V3, area: l / 2, m, sag, mids: [] };
+      for (const w of grid(m)) tile.mids.push(judge(tile, on(tile, mean(w))));
+      sum += tile.area;
+      tiles.push(tile);
+    }
+    if (tiles.every((t) => t.mids.every((v) => v < 0))) return;
+    const covers = new Map<number, { area: number; at: V3; out: V3; deep: boolean }>();
+    const at: number[] = [];
+    const state: number[] = [];
+    for (const tile of tiles) {
+      const { m, u } = tile;
+      // 면의 가장자리에서는 살짝 안쪽을 본다: 꼭 맞춘 끝의 안팎은 끝자리에서 갈린다
+      const edge = 0.05 / m;
+      const ask1 = ([a, b]: P2): number => {
+        const [p, q, r] = [Math.max(a, edge), Math.max(b, edge), Math.max(1 - a - b, edge)];
+        return judge(tile, on(tile, [p / (p + q + r), q / (p + q + r)]));
+      };
+      const had = new Map<number, number>();
+      /** 칸의 모서리와 변의 가운데는 이웃한 칸과 나눠 쓴다 */
+      const corner = (w: P2): number => {
+        const key = Math.round(w[0] * 8 * m) * (8 * m + 1) + Math.round(w[1] * 8 * m);
+        let v = had.get(key);
+        if (v === undefined) had.set(key, (v = ask1(w)));
+        return v;
+      };
+      const put = (w: readonly P2[], got: number): void => {
+        const area = tile.area * Math.abs((w[1]![0] - w[0]![0]) * (w[2]![1] - w[0]![1]) - (w[2]![0] - w[0]![0]) * (w[1]![1] - w[0]![1]));
+        const tri = w.map((v) => on(tile, v));
+        at.push(...tri.flat());
+        state.push(got);
+        if (got < 0) return;
+        const c = covers.get(got);
+        if (c) c.area += area;
+        else covers.set(got, { area, at: [0, 1, 2].map((k) => (tri[0]![k]! + tri[1]![k]! + tri[2]![k]!) / 3) as V3, out: u, deep: deepOf.get(got)! });
+      };
+      const split = (w: [P2, P2, P2], mid: number, depth: number): void => {
+        const c = w.map(corner);
+        const half = [0, 1, 2].map((k) => mix(w[k]!, w[(k + 1) % 3]!, 0.5)) as [P2, P2, P2];
+        const h = half.map(corner);
+        if (c.every((v) => v === mid) && h.every((v) => v === mid)) return put(w, mid);
+        if (depth < 2) {
+          split(half, mid, depth + 1);
+          for (const k of [0, 1, 2]) {
+            const small: [P2, P2, P2] = [w[k]!, half[k]!, half[(k + 2) % 3]!];
+            split(small, ask1(mean(small)), depth + 1);
           }
-          let got = -1;
-          if (hit) {
-            got = faces[faceOf[hit.tri]!]!.seat;
-            const had = covers.get(got);
-            if (had) had.area += area;
-            else covers.set(got, { area, at: p, out: u, deep });
-          }
-          at.push(...tri.flat());
-          state.push(got);
+          return;
         }
+        // 모서리 하나만 다르면 그 모서리에서 나가는 두 변에서 바뀌는 데를 반씩 좁힌다
+        const odd = [0, 1, 2].find((k) => c[(k + 1) % 3] === c[(k + 2) % 3] && c[k] !== c[(k + 1) % 3]);
+        if (odd === undefined) return put(w, mid);
+        const [p, q, r] = [w[odd]!, w[(odd + 1) % 3]!, w[(odd + 2) % 3]!];
+        const [y, z] = [q, r].map((to): P2 => {
+          let [l, g] = [0, 1];
+          for (let i = 0; i < 5; i++) {
+            const k = (l + g) / 2;
+            if (ask1(mix(p, to, k)) === c[odd]) l = k;
+            else g = k;
+          }
+          return mix(p, to, (l + g) / 2);
+        }) as [P2, P2];
+        put([p, y, z], c[odd]!);
+        put([y, q, r], c[(odd + 1) % 3]!);
+        put([y, r, z], c[(odd + 1) % 3]!);
+      };
+      grid(m).forEach((w, i) => split(w, tile.mids[i]!, 0));
     }
     if (!covers.size) return;
     for (const c of covers.values()) c.area *= x.area / sum;
@@ -855,6 +913,13 @@ export function findCoat(ask: CoatAsk, onProgress: (done: number, total: number)
   return { bodies, rooms: rooms() };
 }
 
+/** 한 변을 m으로 나눈 삼각형의 칸들(두 변을 1로 잰 자리) */
+const grid = (m: number): [P2, P2, P2][] => Array.from({ length: m }, (_, i) => Array.from({ length: 2 * (m - i) - 1 }, (_, j): [P2, P2, P2] => {
+  const k = j >> 1;
+  return (j & 1 ? [[i + 1, k], [i + 1, k + 1], [i, k + 1]] : [[i, k], [i + 1, k], [i, k + 1]]).map(([a, b]) => [a! / m, b! / m]) as [P2, P2, P2];
+})).flat();
+const mean = ([a, b, c]: readonly [P2, P2, P2]): P2 => [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+const mix = (a: P2, b: P2, k: number): P2 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 /** 사다리꼴의 가운데 */
 const middle = (c: Cell): P2 => [(c.u[0] + c.u[1]) / 2, (c.lo[0] + c.lo[1] + c.hi[0] + c.hi[1]) / 4];
 /** 원 위의 두 점 사이를 잘게 나눈다. 새 점들은 넓이가 부채꼴과 같아지게 살짝 밖에 둔다 */

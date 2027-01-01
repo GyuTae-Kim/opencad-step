@@ -2,7 +2,8 @@
  * 공차 쌓기(599차 — 도구 단추를 처음 누를 때 받는 조각): 제품 탭의 묶음 하나. 틈을 이루는 한 면에서 시작해 부품을 하나씩 건너며 면을 차례로 고르면 치수의 사슬이 되고, 치수마다 넣은 공차로
  * 틈이 가장 작을 때와 클 때, 무엇이 가장 크게 흔드는지를 보인다. 셈은 stack.ts가 한다.
  *
- * - 공칭은 형상에서 재고, 공차는 사용자가 넣은 것 · 파일에 적힌 것(PMI) · 검사표에 넣어 둔 일반 공차의 차례로 쓴다. 없으면 비워 두고 그 수를 말한다
+ * - 공칭은 형상에서 재고, 공차는 사용자가 넣은 것 · 파일에 적힌 것(PMI) · 검사표에 넣어 둔 일반 공차의 차례로 쓴다. 모르는 치수가 하나라도 있으면 틈의 범위를 내지 않는다(624차)
+ * - 624차: 틈의 두 면만 고르면 맞닿은 면을 따라 사이를 이어 보인다(stackpath.ts). 길이 여럿이면 사람이 고른다. 형상에서 떨어진 데를 맞닿는 것으로 셈할지, 파일과 형상의 치수가 다르면 어느 쪽인지도 사람이 정한다
  * - 앱이 정하지 않는 것: 어느 면을 지날지, 공차의 값, 제곱합을 써도 되는지
  * - 600차: 사슬은 3D에 번호와 화살표로 보인다. 이름을 붙이면 이 브라우저에 남아(stackkeep.ts) 같은 파일이나 고친 파일에서 다시 연다. 잰 값은 검사표에서 가져올 수 있고(stackgot.ts), 저장은 그때 받는 조각(stackpaper.ts)이 한다
  */
@@ -12,6 +13,7 @@ import type { V3 } from '../math';
 import { kindRows } from './bom';
 import { meshById, type StepDoc } from './doc';
 import { h, once } from './dom';
+import { nextTask } from './entpick';
 import type { SetHost } from './drawset';
 import { faceKindLabel, type FacePick } from './faces';
 import { hintLine } from './findgroup';
@@ -28,13 +30,15 @@ import { growList, pairKeys, placeName } from './panelview';
 import { screenLanguage } from './display';
 import { seatsOf } from './seats';
 import { ownPoint } from './setjob';
-import { type Chain, chainOf, type Fault, type Link, type Set1, shown, type Stack, stackOf, tellLink, type Told, type Way, wayOf } from './stack';
+import { codeLimits } from './itgrade';
+import { type Chain, chainOf, clashes, type Extra, type Fault, type Link, type Set1, shapeOf, shown, type Stack, stackOf, tellExtra, tellLink, type Told, type Way, wayOf } from './stack';
 import { type Body1, corners, type Next, nextFaces, readFace, type Seen } from './stackface';
 import { type End, seatOf, valueAt } from './stackgot';
+import { findWays, type Way1 } from './stackpath';
 import { dropStack, findFaces, keepStack, keptFace, type KeptStack, keptStacks } from './stackkeep';
 import type { StackSource } from './stackpaper';
 import { middle } from './stackpic';
-import { fromText, longText, type Report, reportOf, sizeTol } from './stacksay';
+import { apartText, CODE_FAULT, fromText, longText, noText, pairText, type Report, reportOf, type Share, sizeTol, tightText } from './stacksay';
 
 export type StackHost = PanelHost & Partial<Pick<FindHost, 'fail' | 'saveDxf'>> & Partial<Pick<SetHost, 'surfacesOf'>>;
 
@@ -67,6 +71,16 @@ export class StackView {
   private sample = 0;
   private samples: string[] = [];
   private general: General[] = [];
+  /** 면에서 오지 않은 것을 직접 넣은 줄 */
+  private extras: Extra[] = [];
+  /** 조립하면 맞닿는다고 사람이 정한 데. 면의 글 둘로 적어 면을 빼고 더해도 남는다 */
+  private joined = new Set<string>();
+  /** 두 면 사이에서 찾은 길들과, 찾는 중인 것의 번호 */
+  private ways: Way1[] = [];
+  private seeking = 0;
+  /** 같은 부품의 같은 치수끼리 나눠 쓰는 공차의 칸 */
+  private readonly twins = new Map<string, HTMLInputElement[]>();
+  private readonly shapes = new Map<object, number>();
   /** 치수마다 셈이 바뀌면 고쳐 적을 줄 */
   private lines: ((t: Told, s: Stack) => void)[] = [];
   private readonly wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
@@ -137,7 +151,7 @@ export class StackView {
     });
     const last = picks.length - 1;
     // 틈은 끝 면에서 첫 면 쪽으로
-    if (Math.abs(c.measured) > 0) line(last, 0, dot(picks[0]!.use.at, w) - dot(picks[last]!.use.at, w), `${uiTranslate('틈', screenLanguage())} ${this.told.report.lines[0]!.text}`, picks[last]!.mesh, picks[0]!.mesh);
+    if (Math.abs(c.measured) > 0) line(last, 0, dot(picks[0]!.use.at, w) - dot(picks[last]!.use.at, w), `${uiTranslate('틈', screenLanguage())} ${this.told.report.lines[0]!.lo ? this.told.report.lines[0]!.text : uiTranslate('모름', screenLanguage())}`, picks[last]!.mesh, picks[0]!.mesh);
     return out;
   }
   /** 치수의 공칭과 공차의 글 */
@@ -175,7 +189,38 @@ export class StackView {
     if (!fresh.length) return this.complain('바로 앞에 더한 면입니다. 다음 면을 고르십시오.');
     this.push(fresh);
   }
+  /** 틈의 두 면 사이를 맞닿은 면을 따라 잇는다. 길이 여럿이면 첫 길로 두고 모두 보인다 */
+  private async join(): Promise<void> {
+    const { d } = this;
+    const list = d.faceSel.length === 2 ? d.faceSel.map((x) => this.read(x.face)) : this.picks.length === 2 ? this.picks : [];
+    if (list.length !== 2) return this.complain('틈을 이루는 두 면을 3D에서 차례로 고른 뒤 누르십시오.');
+    if (list.includes(null)) return this.complain('평면 · 원기둥 · 구만 사슬에 넣을 수 있습니다.');
+    const [a, b] = list as [Seen, Seen];
+    const way = wayOf([a.use, b.use], this.way);
+    if (!way) return this.complain(FAULTS.way);
+    const mine = ++this.seeking;
+    this.news = ['두 면 사이를 찾는 중…'];
+    this.ways = [];
+    this.picks = [a, b];
+    this.draw();
+    const bodies = d.scene.meshes.flatMap((m) => this.body(m.id) ?? []);
+    let n = 0;
+    // 서른둘마다 한 번씩 쉰다. 그 사이 면을 고치거나 묶음을 닫았으면 그만둔다
+    const got = a.use.part === b.use.part ? [{ faces: [a, b], parts: [a.use.part] }] : await findWays(bodies, a, b, way, d.faces!.kinds, 20 * 10 ** -this.places, async () => {
+      if (++n % 32 === 0) await nextTask();
+      return this.seeking === mine && d.stack === this;
+    });
+    if (!got || this.seeking !== mine || d.stack !== this) return;
+    const rounds = (x: Way1): number => x.faces.filter((f) => f.use.kind === 'round').length;
+    this.ways = got.length > 1 ? got.sort((p, q) => rounds(p) - rounds(q) || p.faces.length - q.faces.length) : [];
+    if (got.length) this.picks = [...got[0]!.faces];
+    this.news = got.length ? [`두 면 사이를 부품 ${fmtCount(got[0]!.parts.length)}개로 이었습니다. 차례가 맞는지 확인하십시오.`, ...(got.length > 1 ? [`부품의 수가 같은 길이 ${fmtCount(got.length)}개 있습니다. 목록에서 고르십시오.`] : [])] : ['맞닿은 면을 따라 두 면을 잇는 길이 없습니다. 형상에서 떨어져 놓인 부품이 있으면 면을 하나씩 더하십시오.'];
+    this.draw();
+    this.host.say?.(this.news.join(' · '));
+  }
   private push(list: readonly Seen[]): void {
+    this.seeking++;
+    this.ways = [];
     this.picks.push(...list);
     this.news = [];
     this.draw();
@@ -203,7 +248,7 @@ export class StackView {
   // ───────────────────────── 셈 ─────────────────────────
 
   /** 그 치수에 붙은 파일의 공차: 두 면(지름은 한 면)을 가리키고 공칭이 형상과 맞는 것만 */
-  private fromFile(l: Link): Pick<Set1, 'tol' | 'nominal'> {
+  private fromFile(l: Link): Pick<Set1, 'tol' | 'nominal' | 'code'> {
     const { d } = this;
     const ids = l.faces.map((i) => this.picks[i]!);
     for (const x of d.pmi.semantic) {
@@ -212,9 +257,32 @@ export class StackView {
       const n = dec(s.nominal);
       if (!n) continue;
       const near = (v: Dec): boolean => Math.abs(Number(show(v)) - Number(show(n))) <= Math.max(0.5 * 10 ** -n.s, 10 ** -this.places) * 1.0001;
-      if (l.what === 'length' ? near(l.nominal) || (l.slant && near(l.slant.straight)) : l.what === 'diameter' && near(l.nominal)) return { tol: tolOf(x), nominal: n };
+      if (l.what === 'length' ? near(l.nominal) || (l.slant && near(l.slant.straight)) : l.what === 'diameter' && near(l.nominal)) {
+        const tol = tolOf(x);
+        const code = tol?.fit && tol.low === undefined && tol.min === undefined && tol.max === undefined ? codeLimits(tol.fit, n, this.unit, this.innerOf(l)) : null;
+        return code && 'low' in code ? { tol: { fit: tol!.fit!, ...code }, nominal: n, code: true } : { tol, nominal: n };
+      }
     }
     return {};
+  }
+  /** 지름이면 구멍인지(아니면 undefined) */
+  private innerOf(l: Link): boolean | undefined {
+    return l.what === 'diameter' ? !!this.picks[l.faces[0]!]!.use.inner : undefined;
+  }
+  /** 같은 형상의 같은 면을 잰 치수면 같은 글: 같은 부품은 도면이 하나라 공차도 하나다 */
+  private twinOf(l: Link): string {
+    const at = l.faces.map((i) => {
+      const p = this.picks[i]!;
+      const P = meshById(this.d.scene, p.mesh)!.positions;
+      if (!this.shapes.has(P)) this.shapes.set(P, this.shapes.size);
+      return `${this.shapes.get(P)}.${p.face}`;
+    });
+    return `${l.what} ${at[1]! < at[0]! ? `${at[1]},${at[0]}` : at.join()}`;
+  }
+  /** 이 사슬에서 그 치수와 같은 부품의 같은 치수들 */
+  private kin(l: Link): Link[] {
+    const key = this.twinOf(l);
+    return this.chain!.links.filter((x) => x.what === l.what && this.twinOf(x) === key);
   }
   private setOf(l: Link): Set1 {
     let s = this.sets.get(l.key);
@@ -222,23 +290,32 @@ export class StackView {
       const file = this.fromFile(l);
       // 파일의 치수가 곧은 거리에 붙었으면 그렇게 잰다
       const straight = !!l.slant && !!file.nominal && Math.abs(Number(show(minus(file.nominal, l.slant.straight)))) < Math.abs(Number(show(minus(file.nominal, l.slant.along))));
-      this.sets.set(l.key, (s = { ...file, ...(straight ? { straight } : {}) }));
+      // 먼저 넣어 둔 같은 부품의 같은 치수
+      const twin = this.chain && this.kin(l).map((x) => this.sets.get(x.key)).find((x) => x?.own !== undefined);
+      this.sets.set(l.key, (s = { ...file, ...(straight ? { straight } : {}), ...(twin ? { own: twin.own } : {}) }));
     }
     return s;
   }
   /** 다시 셈한다. tell이면 사람이 값을 바꾼 것이라 새 범위를 읽어 준다 */
   private count(tell = false): void {
     const c = this.chain!;
-    const sets = c.links.map((l) => this.setOf(l));
-    const told = c.links.map((l, i) => tellLink(l, sets[i], this.unit, this.general));
+    const sets = this.setsNow();
+    const told = [...c.links.map((l, i) => tellLink(l, sets[i], this.unit, this.general, this.places)), ...this.extras.map((x) => tellExtra(x, this.unit))];
     const s = stackOf(c, told);
-    const report = reportOf(c, told, sets, s, { unit: this.unit, places: this.places, way: this.way, soft: this.soft, need: this.need });
+    const report = reportOf(c, told, sets, s, { unit: this.unit, places: this.places, way: this.way, soft: this.soft, need: this.need, joined: new Set(c.apart.filter((a) => this.joined.has(this.seam(a.faces))).map((a) => pairText(a.faces))) });
     this.told = { told, stack: s, report };
     this.lines.forEach((put, i) => put(told[i]!, s));
     this.result(c, s, report);
     this.host.drawMarks();
     const first = report.lines[0]!;
-    if (tell) this.host.say?.([first.text, ...first.bad, ...first.fine].join(' · '));
+    if (tell) this.host.say?.([first.text, ...first.bad, ...first.fine, ...report.blank.map((x) => x.text)].join(' · '));
+  }
+  /** 치수마다 넣은 것, 그 뒤에 직접 넣은 줄의 공차 */
+  private setsNow(): Set1[] {
+    return [...this.chain!.links.map((l) => this.setOf(l)), ...this.extras.map((x): Set1 => ({ own: x.tol }))];
+  }
+  private seam(faces: readonly number[]): string {
+    return faces.map((i) => this.picks[i]!.use.id).join('|');
   }
 
   // ───────────────────────── 그리기 ─────────────────────────
@@ -247,7 +324,8 @@ export class StackView {
     return longText(v, this);
   }
   private button(text: string, act: () => void, title?: string): HTMLButtonElement {
-    const b = h('button', { type: 'button', class: 'btn small', ...(title ? { title } : {}) }, text) as HTMLButtonElement;
+    // data-key: 다시 그린 뒤 같은 것을 찾을 이름(보이는 글은 화면 언어로 옮겨진다)
+    const b = h('button', { type: 'button', class: 'btn small', 'data-key': text, ...(title ? { title } : {}) }, text) as HTMLButtonElement;
     b.addEventListener('click', act);
     return b;
   }
@@ -267,14 +345,14 @@ export class StackView {
     });
     return h('label', { class: 'fit-field' }, h('span', {}, label), x);
   }
-  private check(on: boolean, text: string, set: (on: boolean) => void): HTMLElement {
+  private check(on: boolean, text: string, set: (on: boolean) => void, ...head: (Node | string)[]): HTMLElement {
     const box = h('input', { type: 'checkbox' }) as HTMLInputElement;
     box.checked = on;
     box.addEventListener('change', () => {
       set(box.checked);
       this.count(true);
     });
-    return h('label', { class: 'check' }, box, h('span', {}, text));
+    return h('label', { class: 'check' }, box, h('span', {}, ...head, h('span', {}, text)));
   }
   /** 그 면들로 간다 */
   private go(list: readonly Seen[], label: string): void {
@@ -289,39 +367,54 @@ export class StackView {
   }
   private draw(): void {
     const { picks } = this;
+    const was = document.activeElement as HTMLElement | null;
+    const held = was && this.el.contains(was) ? (was.dataset.key ?? '') : '';
     this.wrong.hidden = true;
     const got = chainOf(picks.map((p) => p.use), this.way, this.places);
     this.chain = 'fault' in got ? null : got;
     this.told = null;
     this.lines = [];
+    this.twins.clear();
+    const edit = (act: () => void): void => {
+      this.seeking++;
+      act();
+      this.ways = [];
+      this.news = [];
+      this.draw();
+    };
     const rows = picks.map((p, i) => {
       const f = p.use;
       const what = f.kind === 'plane' ? faceKindLabel('plane') : f.inner ? '구멍' : faceKindLabel(p.round!);
-      return h('div', { role: 'listitem' }, h('div', { class: 'prop-row' }, this.jump(`사슬의 면 ${i + 1}`, [p], h('b', { class: 'num insp-no' }, String(i + 1)), ' ', h('span', {}, this.name(i))), h('span', { class: 'chip dim-chip' }, h('span', {}, what), ` #${p.stepId}`)));
+      return h('div', { role: 'listitem' }, h('div', { class: 'prop-row' }, this.jump(`사슬의 면 ${i + 1}`, [p], h('b', { class: 'num insp-no' }, String(i + 1)), ' ', h('span', {}, this.name(i))), h('span', { class: 'chip dim-chip' }, h('span', {}, what), ` #${p.stepId}`), this.cross(`사슬의 면 ${i + 1} 빼기`, () => edit(() => this.picks.splice(i, 1)))));
     });
-    const drop = this.button('마지막 면 빼기', () => { this.picks.pop(); this.news = []; this.draw(); });
-    const clear = this.button('모두 지우기', () => { this.picks = []; this.news = []; this.draw(); });
+    const drop = this.button('마지막 면 빼기', () => edit(() => this.picks.pop()));
+    const clear = this.button('모두 지우기', () => edit(() => (this.picks = [])));
     drop.disabled = clear.disabled = !picks.length;
     const way = h('select', { class: 'dlg-select' }, ...([['auto', '평면에 수직'], ['out', '평면에 수직 · 바깥 길이'], ['x', 'X'], ['y', 'Y'], ['z', 'Z']] as const).map(([v, text]) => h('option', { value: v }, text))) as HTMLSelectElement;
     way.value = this.way;
     way.addEventListener('change', () => {
       this.way = way.value as Way;
+      // 찾던 길은 앞 방향의 것이다
+      this.seeking++;
+      this.ways = [];
+      this.news = [];
       this.draw();
       this.el.querySelector('select')?.focus({ preventScroll: true });
     });
     const kids: HTMLElement[] = [
       h('h2', {}, '공차 쌓기'),
-      hintLine('틈을 이루는 한 면에서 시작해, 그 부품의 맞닿은 면, 다음 부품의 맞닿은 면 … 틈의 건너편 면까지 차례로 고르고 더하십시오. 가려진 면은 앞의 부품을 숨기고 고르십시오.'),
+      hintLine('틈을 이루는 한 면에서 시작해, 그 부품의 맞닿은 면, 다음 부품의 맞닿은 면 … 틈의 건너편 면까지 차례로 고르고 더하십시오. 틈의 두 면만 고르고 「두 면 사이 잇기」를 눌러도 됩니다. 가려진 면은 앞의 부품을 숨기고 고르십시오.'),
       ...(this.news.length ? [h('p', { class: 'hint insp-news', role: 'status' }, ...this.news.flatMap((t, i) => [...(i ? [' · '] : []), h('span', {}, t)]))] : []),
       ...(rows.length ? [h('div', { role: 'list', 'aria-label': '지나는 면' }, ...rows)] : [this.shelf()]),
-      h('div', { class: 'tree-tools' }, this.button('고른 면 더하기', () => this.add(), '3D에서 고른 면을 사슬의 끝에 잇습니다'), drop, clear),
+      h('div', { class: 'tree-tools' }, this.button('고른 면 더하기', () => this.add(), '3D에서 고른 면을 사슬의 끝에 잇습니다'), this.button('두 면 사이 잇기', () => void this.join(), '틈을 이루는 두 면만 고르면, 맞닿은 면을 따라 그 사이의 부품을 차례로 이어 봅니다'), drop, clear),
+      ...this.choices(),
       ...(picks.length ? [h('div', { class: 'fit-limits' }, h('label', { class: 'fit-field' }, h('span', {}, '틈을 재는 방향'), way))] : []),
       this.wrong,
       ...this.offers(),
     ];
     if ('fault' in got) kids.push(h('p', { class: 'hint', role: 'status' }, h('span', {}, FAULTS[got.fault]), ...(got.face === undefined ? [] : [' ', h('b', { class: 'num' }, String(got.face + 1)), ' ', h('span', {}, this.name(got.face))])));
     else {
-      kids.push(h('h3', { class: 'fit-kind' }, '치수와 공차'), this.taker(), h('div', { role: 'list', 'aria-label': '치수와 공차' }, ...got.links.map((l) => this.row(l))));
+      kids.push(h('h3', { class: 'fit-kind' }, '치수와 공차'), this.taker(), h('div', { role: 'list', 'aria-label': '치수와 공차' }, ...got.links.map((l) => this.row(l))), ...this.seams(got), ...this.added());
       const need = (label: string, key: 'min' | 'max'): HTMLElement =>
         this.field(label, this.need[key] ? show(this.need[key]!) : '', (v) => {
           const n = one(v, this.unit);
@@ -335,8 +428,78 @@ export class StackView {
     }
     const close = this.button('닫기', () => this.gone(), '공차 쌓기를 닫습니다. 기억하지 않은 면과 공차는 지워집니다.');
     this.el.replaceChildren(...kids, h('div', { class: 'tree-tools' }, close));
+    // 칸을 새로 그리면 누르던 단추가 없어진다: 이름이 같은 것으로, 없으면 면을 더하는 단추로(624차)
+    if (held) {
+      const all = [...this.el.querySelectorAll<HTMLInputElement>('[data-key]')].filter((e) => !e.disabled);
+      (all.find((e) => e.dataset.key === held) ?? all.find((e) => e.dataset.key === '고른 면 더하기'))?.focus({ preventScroll: true });
+    }
     if (this.chain) this.count();
     else this.host.drawMarks();
+  }
+  /** 줄 끝의 빼기 단추 */
+  private cross(label: string, act: () => void): HTMLButtonElement {
+    const b = this.button('빼기', act);
+    b.dataset.key = label;
+    b.setAttribute('aria-label', label);
+    return b;
+  }
+  /** 부품의 수가 같은 길이 여럿일 때 */
+  private choices(): HTMLElement[] {
+    const { ways } = this;
+    if (ways.length < 2) return [];
+    const now = this.picks.map((p) => p.use.id).join();
+    const name = (x: Way1): (Node | string)[] => x.parts.flatMap((p, i) => [...(i ? [' → '] : []), h('span', {}, placeName(this.d, x.faces.find((f) => f.use.part === p)!.mesh))]);
+    const row = (x: Way1, i: number): HTMLElement => {
+      const on = x.faces.map((f) => f.use.id).join() === now;
+      const use = this.button(on ? '지금 이 길' : '이 길로', () => {
+        this.picks = [...x.faces];
+        this.news = [];
+        this.draw();
+      });
+      use.disabled = on;
+      return h('div', { role: 'listitem', class: 'prop-row', ...(on ? { 'aria-current': 'true' } : {}) }, this.jump(`두 면 사이의 길 ${i + 1}`, x.faces, h('b', { class: 'num' }, `${i + 1}.`), ' ', ...name(x)), use);
+    };
+    return [h('h3', { class: 'fit-kind' }, '두 면 사이의 길'), h('div', { role: 'list', 'aria-label': '두 면 사이의 길' }, ...ways.map(row))];
+  }
+  /** 형상에서 떨어져 있거나 겹친 데: 맞닿는 것으로 셈할지는 사람이 정한다 */
+  private seams(c: Chain): HTMLElement[] {
+    return c.apart.map((a) => {
+      const key = this.seam(a.faces);
+      return h('div', {}, this.check(this.joined.has(key), '조립하면 맞닿는 것으로 셈하기', (on) => void (on ? this.joined.add(key) : this.joined.delete(key)), h('b', { class: 'num' }, pairText(a.faces)), ' ', h('span', {}, apartText(a.gap, (v) => this.long(v), this.places)), ' '));
+    });
+  }
+  /** 면에서 오지 않은 것을 직접 넣는 줄들 */
+  private added(): HTMLElement[] {
+    const row = (x: Extra, i: number): HTMLElement => {
+      const no = `+${i + 1}`;
+      const name = h('input', { type: 'text', class: 'dlg-input', value: x.name, autocomplete: 'off', 'aria-label': `직접 넣은 줄 ${no} 이름` }) as HTMLInputElement;
+      name.addEventListener('change', () => {
+        x.name = name.value.trim();
+        this.count();
+      });
+      const size = this.field('틈에 더하는 값', show(x.nominal), (v) => {
+        const n = one(v, this.unit);
+        if (n === undefined) return '더하는 값은 수로 넣으십시오. 틈이 줄어들면 음수입니다.';
+        x.nominal = n ?? ZERO;
+        return null;
+      }, '', `직접 넣은 줄 ${no} 틈에 더하는 값`);
+      const tol = this.field('공차', tolText(x.tol), (v) => {
+        const t = readTol(v, 'size');
+        if (t === undefined || (t?.fit && t.low === undefined)) return '공차를 읽지 못했습니다. ±0.1 · +0.1/-0.05 · 24.9 ~ 25.1처럼 적으십시오.';
+        x.tol = t;
+        return null;
+      }, '±0.1', `직접 넣은 줄 ${no} 공차`);
+      return h('div', { role: 'listitem' }, h('div', { class: 'prop-row' }, h('label', { class: 'fit-field' }, h('span', {}, h('b', { class: 'num' }, no), ' ', h('span', {}, '이름')), name), this.cross(`직접 넣은 줄 ${no} 빼기`, () => {
+        this.extras.splice(i, 1);
+        this.draw();
+      })), h('div', { class: 'insp-in' }, size, tol));
+    };
+    const more = this.button('줄 더하기', () => {
+      this.extras.push({ name: '', nominal: ZERO, tol: null });
+      this.draw();
+      [...this.el.querySelectorAll<HTMLElement>('[data-extra] [role=listitem]')].at(-1)?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+    }, '기울기 · 흔들림 · 온도 · 도금 두께처럼 면에서 재지 않는 것을 한 줄로 넣습니다');
+    return [h('div', { 'data-extra': '1' }, ...(this.extras.length ? [h('h3', { class: 'fit-kind' }, '직접 넣은 줄'), h('div', { role: 'list', 'aria-label': '직접 넣은 줄' }, ...this.extras.map(row))] : []), h('div', { class: 'tree-tools' }, more))];
   }
   /** 이어질 수 있는 면들의 줄: 이름을 누르면 그 면들을 강조하고, 더하기를 누르면 사슬에 잇는다 */
   private offers(): HTMLElement[] {
@@ -354,6 +517,8 @@ export class StackView {
   private row(l: Link): HTMLElement {
     const s = this.setOf(l);
     const label = this.title(l);
+    const twin = this.twinOf(l);
+    const kin = this.kin(l);
     const chip = h('span', { class: 'chip dim-chip num' });
     const under = h('div', { class: 'vol-line' });
     const i = this.lines.length;
@@ -361,16 +526,26 @@ export class StackView {
       const sign = l.what === 'length' ? (l.share.n < 0n ? '−' : '+') : l.what === 'diameter' ? 'Ø' : '';
       chip.textContent = `${sign}${shown(t.nominal, this.places)}`;
       const moved = this.chain!.loose.some((j) => j.hole === i || j.pin === i);
-      const bits = [fromText(t, s), ...(x.spread[i]!.n ? [`틈을 ${this.long(x.spread[i]!)} 흔듦`] : []), ...(l.what === 'diameter' ? [moved && !l.share.n ? '떠 있는 끼움의 지름' : '지름의 반만큼 듦'] : []), ...(l.slant && s.straight ? [`비스듬한 ${this.host.fmt.num(l.slant.angle, 2)}°의 몫만큼 듦`] : [])];
+      const bits = [fromText(t, s), ...(kin.length > 1 ? [`같은 부품 ${fmtCount(kin.length)}곳에 같은 공차`] : []), ...(x.spread[i]!.n ? [`틈을 ${this.long(x.spread[i]!)} 흔듦`] : []), ...(l.what === 'diameter' ? [moved && !l.share.n ? '떠 있는 끼움의 지름' : '지름의 반만큼 듦'] : []), ...(l.slant && s.straight ? [`비스듬한 ${this.host.fmt.num(l.slant.angle, 2)}°의 몫만큼 듦`] : [])];
       under.replaceChildren(...bits.flatMap((b, k) => (k ? [' · ', h('span', {}, b)] : [h('span', {}, b)])));
     });
     const tol = this.field('공차', tolText(s.own === undefined ? s.tol : s.own), (v) => {
-      const t = readTol(v, 'size');
+      let t = readTol(v, 'size');
       if (t === undefined) return '공차를 읽지 못했습니다. ±0.1 · +0.1/-0.05 · 24.9 ~ 25.1처럼 적으십시오.';
-      if (t === null && !s.tol) delete s.own;
-      else s.own = t;
+      if (t?.fit && t.low === undefined && t.min === undefined && t.max === undefined) {
+        const code = codeLimits(t.fit, this.told!.told[i]!.nominal, this.unit, this.innerOf(l));
+        if ('fault' in code) return CODE_FAULT[code.fault];
+        t = { fit: t.fit, ...code };
+      }
+      for (const x of kin) {
+        const q = this.setOf(x);
+        if (t === null && !q.tol) delete q.own;
+        else q.own = t;
+      }
+      for (const el of this.twins.get(twin) ?? []) el.value = tolText(s.own === undefined ? s.tol : s.own);
       return null;
-    }, '±0.1', `치수 ${label.short} 공차`);
+    }, '±0.1 · H7', `치수 ${label.short} 공차`);
+    this.twins.set(twin, [...(this.twins.get(twin) ?? []), tol.querySelector('input')!]);
     const got = this.field('잰 값', s.got ? show(s.got) : '', (v) => {
       const n = one(v, this.unit);
       if (n === undefined) return `잰 값을 읽지 못했습니다: ${v.trim()}`;
@@ -379,7 +554,19 @@ export class StackView {
       return null;
     }, '', `치수 ${label.short} 잰 값`);
     const how = l.slant && this.check(!!s.straight, `두 축을 곧게 잰 ${this.long(l.slant.straight)}에 붙은 공차`, (on) => (s.straight = on));
-    return h('div', { role: 'listitem' }, h('div', { class: 'prop-row has-vol' }, this.jump(label.long, l.faces.map((i) => this.picks[i]!), ...label.nodes), chip), h('div', { class: 'insp-in' }, tol, got), ...(how ? [how] : []), under);
+    const which = clashes(l, s, this.places) && this.which(l, s, label.short);
+    return h('div', { role: 'listitem' }, h('div', { class: 'prop-row has-vol' }, this.jump(label.long, l.faces.map((i) => this.picks[i]!), ...label.nodes), chip), h('div', { class: 'insp-in' }, tol, got), ...(which ? [which] : []), ...(how ? [how] : []), under);
+  }
+  /** 파일의 치수와 형상이 다를 때 어느 값으로 셈할지 */
+  private which(l: Link, s: Set1, no: string): HTMLElement {
+    const pick = h('select', { class: 'dlg-select', 'aria-label': `치수 ${no}의 공칭` }, h('option', { value: '' }, '고르십시오'), h('option', { value: 'file' }, `파일의 값 ${this.long(s.nominal!)}`), h('option', { value: 'shape' }, `형상의 값 ${this.long(shapeOf(l, s))}`)) as HTMLSelectElement;
+    pick.value = s.use ?? '';
+    pick.addEventListener('change', () => {
+      if (pick.value) s.use = pick.value as 'file' | 'shape';
+      else delete s.use;
+      this.count(true);
+    });
+    return h('label', { class: 'fit-field' }, h('span', {}, '파일의 치수와 형상이 다릅니다. 셈할 값'), pick);
   }
   /** 치수의 이름: 부품과 면의 차례 */
   private title(l: Link): { short: string; long: string; nodes: (Node | string)[] } {
@@ -389,15 +576,17 @@ export class StackView {
     return { short: no, long: `사슬의 치수 ${no}`, nodes: [h('b', { class: 'num' }, no), ' ', h('span', {}, name), ...(what ? [' ', h('span', {}, what)] : [])] };
   }
 
-  private result(c: Chain, s: Stack, { lines, notes, shares }: Report): void {
+  private result(c: Chain, s: Stack, { lines, blank, notes, shares }: Report): void {
     const kids: HTMLElement[] = [h('p', { class: 'move-say' }, h('span', {}, '공칭'), ' ', h('b', { class: 'num' }, this.long(s.nominal)))];
     for (const { label, text, bad, fine, hint } of lines) {
       kids.push(h('p', { class: `move-say${bad.length ? ' bad' : ''}` }, h('span', {}, label), ' ', h('b', { class: 'num' }, text), ...[...bad, ...fine].flatMap((b) => [' · ', h('span', {}, b)])));
       if (hint) kids.push(hintLine(hint));
     }
+    kids.splice(2, 0, ...blank.map((x) => h('p', { class: 'hint link-care' }, h('b', {}, h('span', {}, x.text)), ...(x.nos ? [' ', h('b', { class: 'num' }, x.nos)] : []))));
     for (const n of notes) kids.push(n.faces ? hintLine(h('b', { class: 'num' }, n.faces), ' ', h('span', {}, n.text)) : hintLine(n.text));
-    const named = (x: Report['shares'][number]): (Node | string)[] => (x.link === undefined ? [h('b', { class: 'num' }, c.loose[x.loose!]!.faces.map((i) => i + 1).join(' ↔ ')), ' ', h('span', {}, '끼움이 떠 있는 만큼')] : this.title(c.links[x.link]!).nodes);
-    if (shares.length) kids.push(h('h3', { class: 'fit-kind' }, '틈을 크게 흔드는 차례'), h('div', { role: 'list', 'aria-label': '틈을 크게 흔드는 차례' }, ...shares.map((x) => h('div', { role: 'listitem', class: 'prop-row' }, h('span', {}, ...named(x)), h('span', { class: 'num' }, `${this.long(x.w)} · ${this.host.fmt.num(x.part * 100, 1)}%`)))));
+    const named = (x: Share): (Node | string)[] => (x.extra !== undefined ? [h('b', { class: 'num' }, noText(c, c.links.length + x.extra)), ' ', h('span', {}, this.extras[x.extra]!.name)] : x.link === undefined ? [h('b', { class: 'num' }, pairText(c.loose[x.loose!]!.faces)), ' ', h('span', {}, '끼움이 떠 있는 만큼')] : this.title(c.links[x.link]!).nodes);
+    const bar = (x: Share): HTMLElement => { const i = h('i', {}); i.style.cssText = `display:block;height:5px;border-radius:2px;background:var(--accent);width:${Math.max(1, Math.round((x.part / shares[0]!.part) * 100))}%`; i.setAttribute('aria-hidden', 'true'); return i; };
+    if (shares.length) kids.push(h('h3', { class: 'fit-kind' }, '틈을 크게 흔드는 차례'), h('div', { role: 'list', 'aria-label': '틈을 크게 흔드는 차례' }, ...shares.map((x) => h('div', { role: 'listitem' }, h('div', { class: 'prop-row' }, h('span', {}, ...named(x)), h('span', { class: 'num' }, `${this.long(x.w)} · ${this.host.fmt.num(x.part * 100, 1)}%`)), bar(x), ...(x.tight ? [h('div', { class: 'vol-line' }, h('span', {}, tightText(x.tight, (v) => this.long(v))))] : [])))));
     this.out.replaceChildren(...kids);
   }
 
@@ -424,7 +613,7 @@ export class StackView {
     // 셈하는 사이 고친 것이 섞이지 않게 지금의 것을 떠 둔다
     const s: StackSource = {
       d, name: this.name1, picks: [...this.picks], parts: this.picks.map((_, i) => this.name(i)), bodies: d.scene.meshes.flatMap((m) => this.body(m.id) ?? []), chain,
-      told: t.told, sets: chain.links.map((l) => ({ ...this.setOf(l) })), stack: t.stack, report: t.report, unit: this.unit, places: this.places, need,
+      told: t.told, sets: this.setsNow().map((x) => ({ ...x })), extras: this.extras.map((x) => ({ ...x })), stack: t.stack, report: t.report, unit: this.unit, places: this.places, need,
     };
     void import('./stackpaper').catch(host.fail?.('공차 쌓기 저장 기능을 받지 못했습니다.', () => this.save(what))).then(async (m) => {
       if (!m || d.stack !== this) return;
@@ -482,10 +671,12 @@ export class StackView {
   private keep(name: string): void {
     const { d, chain } = this;
     const sets = chain!.links.flatMap((l): KeptStack['sets'] => {
-      const { own, got, straight } = this.setOf(l);
-      return own === undefined && !got && straight === undefined ? [] : [{ what: l.what, faces: l.faces, ...(own === undefined ? {} : { own }), ...(got ? { got: show(got) } : {}), ...(straight === undefined ? {} : { straight }) }];
+      const { own, got, straight, use } = this.setOf(l);
+      return own === undefined && !got && straight === undefined && !use ? [] : [{ what: l.what, faces: l.faces, ...(own === undefined ? {} : { own }), ...(got ? { got: show(got) } : {}), ...(straight === undefined ? {} : { straight }), ...(use ? { use } : {}) }];
     });
-    const ok = keepStack({ name, file: d.name, way: this.way, soft: this.soft, need: [this.need.min ? show(this.need.min) : '', this.need.max ? show(this.need.max) : ''], faces: this.picks.map((p) => keptFace(p, placeName(d, p.mesh))), sets });
+    const sizes = chain!.links.map((l, i) => ({ what: l.what, faces: l.faces, nominal: show(this.told!.told[i]!.nominal), tol: tolText(this.setOf(l).tol) }));
+    const joined = chain!.apart.filter((a) => this.joined.has(this.seam(a.faces))).map((a) => pairText(a.faces));
+    const ok = keepStack({ name, file: d.name, way: this.way, soft: this.soft, need: [this.need.min ? show(this.need.min) : '', this.need.max ? show(this.need.max) : ''], faces: this.picks.map((p) => keptFace(p, placeName(d, p.mesh))), sets, sizes, ...(this.extras.length ? { extras: this.extras.map((x) => ({ name: x.name, nominal: show(x.nominal), tol: x.tol })) } : {}), ...(joined.length ? { joined } : {}) });
     this.name1 = name;
     this.news = [ok ? '사슬을 이 브라우저에 기억했습니다.' : '이 브라우저에 사슬을 남기지 못했습니다. 닫기 전에 엑셀이나 CSV로 저장하십시오.'];
     this.draw();
@@ -498,19 +689,48 @@ export class StackView {
       this.news = [`이 파일에 없는 면이 있어 열지 않았습니다: ${lost.map((i) => i + 1).join(', ')}`];
       return this.draw();
     }
+    this.seeking++;
+    this.ways = [];
     this.picks = faces as Seen[];
+    this.extras = (k.extras ?? []).map((x) => ({ name: x.name, nominal: dec(x.nominal) ?? ZERO, tol: x.tol }));
+    this.joined.clear();
     [this.way, this.soft, this.name1] = [k.way, k.soft, k.name];
     this.need = { min: dec(k.need[0]), max: dec(k.need[1]) };
     this.sets.clear();
     const c = chainOf(this.picks.map((p) => p.use), this.way, this.places);
     // 다른 판에서 잰 값은 그 판의 것이다
     const same = k.file === d.name && !moved.length;
-    if (!('fault' in c))
+    const changed: string[] = [];
+    if (!('fault' in c)) {
+      this.chain = c;
+      for (const a of c.apart) if (k.joined?.includes(pairText(a.faces))) this.joined.add(this.seam(a.faces));
       for (const l of c.links) {
-        const x = k.sets.find((q) => q.what === l.what && q.faces.join() === l.faces.join());
-        if (x) this.sets.set(l.key, { ...this.fromFile(l), ...(x.own === undefined ? {} : { own: x.own }), ...(x.got && same ? { got: dec(x.got)! } : {}), ...(x.straight === undefined ? {} : { straight: x.straight }) });
+        const at = (q: { what: string; faces: readonly number[] }): boolean => q.what === l.what && q.faces.join() === l.faces.join();
+        const x = k.sets.find(at);
+        const file = this.fromFile(l);
+        const was = k.sizes?.find(at);
+        const s: Set1 = { ...file, ...(x?.straight === undefined ? {} : { straight: x.straight }), ...(x?.got && same ? { got: dec(x.got)! } : {}), ...(x?.use && same ? { use: x.use } : {}) };
+        const now = tellLink(l, s, this.unit).nominal;
+        // 기호에서 온 공차는 치수가 달라지면 표에서 다시 푼다. 사람이 수로 넣은 것은 그대로 둔다
+        const old = was && x?.own?.fit ? codeLimits(x.own.fit, dec(was.nominal)!, this.unit, this.innerOf(l)) : null;
+        const fresh = old && 'low' in old && old.low === x!.own!.low && old.high === x!.own!.high ? codeLimits(x!.own!.fit!, now, this.unit, this.innerOf(l)) : null;
+        if (x?.own !== undefined) s.own = fresh && 'low' in fresh ? { fit: x.own!.fit!, ...fresh } : x.own;
+        this.sets.set(l.key, s);
+        if (!was) continue;
+        const tol = tolText(file.tol);
+        const no = l.faces.map((i) => i + 1).join(' → ');
+        if (Math.abs(Number(was.nominal) - Number(show(now))) > 1.5 * 10 ** -this.places) {
+          changed.push(`달라진 치수 ${no}: ${this.long(dec(was.nominal)!)} → ${this.long(now)}`);
+          // 한계 치수(49.9 ~ 50.2)는 앞 판의 크기를 적은 것이다: 그대로 두면 앞 판의 틈을 답한다
+          if (s.own && (s.own.min !== undefined || s.own.max !== undefined)) {
+            delete s.own;
+            changed.push(`한계 치수로 넣은 공차를 비운 치수: ${no}`);
+          }
+        }
+        if (was.tol !== tol) changed.push(`파일의 공차가 달라진 치수 ${no}: ${was.tol || '-'} → ${tol || '-'}`);
       }
-    this.news = ['기억한 사슬을 열었습니다.', ...(moved.length ? [`기억할 때와 자리가 다른 면: ${moved.map((i) => i + 1).join(', ')}`] : []), ...(!same && k.sets.some((x) => x.got) ? ['다른 판에서 잰 값은 넣지 않았습니다.'] : [])];
+    }
+    this.news = ['기억한 사슬을 열었습니다.', ...(moved.length ? [`기억할 때와 자리가 다른 면: ${moved.map((i) => i + 1).join(', ')}`] : []), ...changed, ...(!same && k.sets.some((x) => x.got) ? ['다른 판에서 잰 값은 넣지 않았습니다.'] : [])];
     this.draw();
   }
 

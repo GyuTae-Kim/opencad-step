@@ -207,7 +207,8 @@ const SORT_LINES: Record<string, number> = {
   // 599차: 공차 쌓기 — 틈을 크게 흔드는 치수부터(600차: 화면과 저장하는 표가 함께 쓰는 자리로). 기억한 사슬은 최근 것부터, 같은 이름의 검사표는 이 파일의 것 · 나중 것부터, 그림의 번호는 틈의 방향으로 놓인 차례, 자를 자리의 후보(내부 — 수)
   'src/app/stacksay.ts': 1,
   'src/app/stackkeep.ts': 1,
-  'src/app/stackview.ts': 1,
+  // 624차: 두 면 사이의 길은 둥근 면을 덜 지나는 것부터(1 → 2)
+  'src/app/stackview.ts': 2,
   'src/app/stackpaper.ts': 1,
   'src/app/stackpic.ts': 1,
   'src/app/inspectfind.ts': 1,

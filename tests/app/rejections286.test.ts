@@ -283,7 +283,8 @@ const SITES: Record<string, Site[]> = {
     ['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P17'],
   ],
   // 600차: 저장 — 조각을 받지 못하면 그 자리의 catch, 만들다 난 오류는 then 안의 try·catch가 알림으로
-  'src/app/stackview.ts': [["void import('./stackpaper').catch(host.fail?.(", 1, 'P17']],
+  // 624차: 「두 면 사이 잇기」는 받아 둔 그물만 읽는 셈이다(워커도 받기도 없다)
+  'src/app/stackview.ts': [["void import('./stackpaper').catch(host.fail?.(", 1, 'P17'], ['() => void this.join()', 1, 'P17']],
   'src/app/inspecttool.ts': [["void import('./inspectview').catch(host.fail?.(", 1, 'P17']],
   'src/app/inspectview.ts': [
     ['void this.begin().catch((e: unknown) => this.say(', 1, 'P17'],

@@ -106,4 +106,32 @@ describe('622차 맞물림의 칸', () => {
     const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...pane.el.querySelectorAll('span, p, h4, b, button, legend, option, summary')].filter((e) => !e.children.length).map(text).filter((s) => /[가-힣]/.test(s)).map((s) => translate(s, l)).filter((s) => /[가-힣]/.test(s)).map((s) => `${l} ${s}`));
     expect(left).toEqual([]);
   });
+
+  it('624차: 벨트로 이은 바퀴가 같은 쪽으로 돌고, 거기 달린 왼나사의 너트는 홈에 이어야 나아간다. 나사가 들면 손이 끼일 데는 찾지 않는다', () => {
+    [...pane.el.querySelectorAll('button')].find((x) => text(x) === '이음 모두 끄기')!.click();
+    put('pin', ['Wheel', 'Base'], [36, 0]);
+    $('add').click();
+    [...pane.el.querySelectorAll('fieldset label')].find((x) => text(x) === 'Base')!.querySelector('input')!.click();
+    put('belt', ['Pinion', 'Wheel']);
+    set('n0', '12');
+    set('n1', '24');
+    $('add').click();
+    now = Math.PI / 2;
+    const turned = [row(1).includes('첫 부품이 한 바퀴 돌 때 둘째 부품은 같은 쪽으로 0.5바퀴'), where('Wheel', [46, 0])];
+    put('screw', ['Wheel', 'Rack']);
+    $('add').click();
+    const wrong = text(pane.el.querySelector('.link-more .dlg-error'));
+    set('n0', '5');
+    $<HTMLInputElement>('left').click();
+    // 나사의 축은 그 부품을 이은 핀에서 온다
+    $('add').click();
+    const open = text(pane.el.querySelector('.link-tie ~ .hint')) + text([...pane.el.querySelectorAll('.hint')].find((e) => text(e).startsWith('너트가 나사와')));
+    put('slide', ['Rack', 'Base'], [0, -12]);
+    $('add').click();
+    const rackAt = posed(pane.poses(now).get(id('Rack'))!, [0, -15, 0]).map((v) => Number(v.toFixed(4)) + 0);
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...pane.el.querySelectorAll('span, p, h4, b, button, legend, option, summary')].filter((e) => !e.children.length).map(text).filter((s) => /[가-힣]/.test(s)).map((s) => translate(s, l)).filter((s) => /[가-힣]/.test(s)).map((s) => `${l} ${s}`));
+    expect([turned, wrong, open.includes('이음 번호 3'), rackAt, row(2).includes('도는 부품이 한 바퀴 돌 때 상대 부품이 5 mm 나아감'), typeof pane.linking(), left]).toEqual([[true, [36 + 10 * Math.SQRT1_2, 10 * Math.SQRT1_2].map((v) => Number(v.toFixed(3)))], '나사의 리드를 넣으십시오.', true, [0, -15, 0.625], true, 'string', []]);
+    $<HTMLInputElement>('o2-flip').click();
+    expect(posed(pane.poses(now).get(id('Rack'))!, [0, -15, 0])[2]!.toFixed(4)).toBe('-0.6250');
+  });
 });

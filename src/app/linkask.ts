@@ -5,6 +5,7 @@
  * - 축이 모두 나란하고 미끄럼이 그 축에 수직일 때만 셈한다. 아니면 어느 이음 때문인지 말하고 하지 않는다
  * - 자유가 남거나 이음이 넘치면 몇인지 말하고 셈하지 않는다. 한 축에 둘로 나뉜 이음(좌우의 핀)과 나란한 두 가이드는 하나로 센다
  * - 맞물림(622차)의 비는 사람이 넣은 잇수나 지름에서만 온다. 두 톱니의 축을 함께 잡은 부품은 이음에서 찾고, 비가 맞지 않는 닫힌 고리는 풀지 않고 어느 맞물림인지 말한다
+ * - 벨트 · 체인(624차)은 도는 쪽만 다른 같은 비고, 나사와 너트는 도는 쪽이 한 바퀴에 리드만큼 축을 따라 간다. 나사의 축이 기구의 평면에 누우면 도는 것을, 평면에 수직이면 가는 것을 가짜 링크로 셈하고 자리를 옮길 때 제 모양으로 되돌린다(Odd)
  * - 한 이음에서 제 축으로만 돌 수 있는 둥근 핀은 어느 쪽과 함께 돌아도 모양이 같다: 짝과 함께 움직이는 것으로 보고 그렇게 말한다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -16,7 +17,7 @@ import { fmtCount } from './format';
 import type { LinkAsk, LinkGap, LinkHit, LinkHits, NearPart } from './linksweep';
 import { shapeOf } from './moldshape';
 import { countOf, type Drive, type Gear, type Join, type Mech, type P2, type Path, type Pose, type Side } from './linkage';
-import { poseMatrix, type V3 } from './moveask';
+import { poseMatrix, posed, type V3 } from './moveask';
 import { type Band, bandsOf } from './teeth';
 import { safeLocalStorage } from './theme';
 
@@ -32,22 +33,24 @@ const LEAN = 2e-3;
 
 // ───────────────────────── 이음 ─────────────────────────
 
-/** gear 바깥 톱니끼리 · ring 첫 부품이 둘째 부품의 안쪽 톱니에 · rack 첫 부품이 톱니, 둘째 부품이 랙 */
-export type TieKind = 'pin' | 'slide' | 'weld' | 'gear' | 'ring' | 'rack';
-export type GearKind = 'gear' | 'ring' | 'rack';
-export const isGear = (k: TieKind): k is GearKind => k === 'gear' || k === 'ring' || k === 'rack';
+/** gear 바깥 톱니끼리 · ring 첫 부품이 둘째 부품의 안쪽 톱니에 · rack 첫 부품이 톱니, 둘째 부품이 랙 · belt 벨트나 체인(같은 쪽) · cross 엇건 벨트(반대쪽) · screw 첫 부품이 나사, 둘째 부품이 너트 */
+export type GearKind = 'gear' | 'ring' | 'rack' | 'belt' | 'cross' | 'screw';
+export type TieKind = 'pin' | 'slide' | 'weld' | GearKind;
+export const isGear = (k: TieKind): k is GearKind => k !== 'pin' && k !== 'slide' && k !== 'weld';
+/** 넣는 수가 하나인 것: 랙은 톱니의 지름, 나사는 리드 */
+export const isLone = (k: TieKind): k is 'rack' | 'screw' => k === 'rack' || k === 'screw';
 /** 이음 하나. 부품은 그 부품의 첫 그물의 id로 적는다 */
 export interface Tie {
   kind: TieKind;
-  /** 축 위의 점과 방향(붙음과 맞물림이면 쓰지 않는다) */
+  /** 축 위의 점과 방향(붙음과 나사가 아닌 맞물림이면 쓰지 않는다) */
   o: V3;
   a: V3;
   parts: string[];
   /** 지름의 틈(장면 단위). 끼움에서 온 것이 아니면 0 */
   gap: number;
-  /** 맞물림: 사람이 넣은 두 부품의 잇수나 피치원 지름. 랙이면 첫째가 톱니의 피치원 지름(장면 단위) */
+  /** 맞물림: 사람이 넣은 두 부품의 잇수나 피치원 지름. 랙이면 첫째가 톱니의 피치원 지름, 나사면 첫째가 리드(장면 단위) */
   teeth?: [number, number];
-  /** 랙: 앱이 본 것과 반대쪽 이가 맞물린다(사람이 뒤집었다) */
+  /** 랙: 앱이 본 것과 반대쪽 이가 맞물린다(사람이 뒤집었다). 나사: 왼나사 */
   flip?: true;
 }
 /** 끼움에서 찾은 축 하나: 그 축에 끼워졌거나 맞댄 부품들 */
@@ -137,8 +140,26 @@ export interface Built {
   spare: number[];
   /** 다른 맞물림과 비가 맞아 식에 더하지 않은 맞물림(차례): 유성 톱니의 둘째부터 */
   agreed: number[];
-  /** 맞물림마다: 이음의 차례와 두 부품, 축을 잡은 쪽에서 볼 때 첫 부품이 한 바퀴 돌 때 둘째가 도는 바퀴 수(랙이면 가는 길이 — 장면 단위, dir 쪽으로). both면 랙이 톱니의 축 양쪽에 걸쳐 있어 어느 쪽 이인지 모른다 */
-  gears: { tie: number; parts: [string, string]; by: number; rack?: true; both?: true; mesh: [Mate, Mate] }[];
+  /**
+   * 맞물림마다: 이음의 차례와 두 부품, 축을 잡은 쪽에서 볼 때 첫 부품이 한 바퀴 돌 때 둘째가 도는 바퀴 수(랙과 나사면 가는 길이 — 장면 단위, 랙은 dir 쪽, 나사는 도는 축의 쪽으로). both면 랙이 톱니의 축 양쪽에 걸쳐 있어 어느 쪽 이인지 모른다.
+   * 나사면 첫 부품이 도는 쪽이고, screw가 self면 도는 것이 스스로 나아간다. mesh는 이가 맞닿는 것에만 있다
+   */
+  gears: { tie: number; parts: [string, string]; by: number; rack?: true; both?: true; screw?: 'self' | 'other'; belt?: true; mesh?: [Mate, Mate] }[];
+  /** 자세가 평면의 셋이 아닌 링크들(나사 · 축을 따라 오르내리는 것) */
+  odd: Map<number, Odd>;
+}
+/**
+ * 평면의 기구에 가짜 링크로 넣은 것(624차). 제 자리는 링크 c에서 본 것이다: spin이면 축(o · a)으로 돌며 한 라디안에 by만큼 나아가고, 아니면 a를 따라 간다.
+ * as는 걸림을 볼 때 대신 쓸 링크(없으면 보지 못한다)
+ */
+export interface Odd {
+  c: number;
+  o: V3;
+  a: V3;
+  spin: boolean;
+  by: number;
+  at: P2;
+  as: number | null;
 }
 /** 맞물린 한쪽의 축(움직이는 평면에서)과 피치원의 반지름. 랙이면 톱니의 축과, 거기서 dir의 왼쪽으로 잰 피치선까지의 거리 */
 export interface Mate {
@@ -148,6 +169,14 @@ export interface Mate {
 }
 const no = (text: string, more: Omit<Why, 'text'> = {}): { why: Why } => ({ why: { text, ...more } });
 const upTo = <T>(l: readonly T[]): T[] => [...new Set(l)];
+const even = (a: V3, b: V3): boolean => len(cross(a, b)) < LEAN;
+/** 기구가 움직이는 평면의 수직. 나사가 있으면 그 축에 수직인 핀이, 없으면 끄는 것의 축이 정한다 */
+export function normalOf(ties: readonly Tie[], motion: Pick<Motion, 'kind' | 'a'>): V3 | null {
+  const pins = ties.filter((t) => t.kind === 'pin');
+  const screws = ties.filter((t) => t.kind === 'screw');
+  const cross1 = pins.find((p) => screws.some((s) => Math.abs(dot(p.a, s.a)) < LEAN));
+  return cross1?.a ?? (motion.kind === 'turn' || screws.some((s) => even(s.a, motion.a)) ? motion.a : (pins[0]?.a ?? null));
+}
 
 /** 고른 이음을 기구로 옮긴다. 셈할 수 없으면 까닭 */
 export function build(setup: Setup): { built: Built } | { why: Why } {
@@ -155,12 +184,22 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
   if (!ties.length) return no('이음을 고르십시오. 끄는 부품이 무엇에 이어져 있는지 골라야 나머지가 함께 움직입니다.');
   if (!still.size) return no('가만히 있는 부품을 하나 이상 고르십시오.');
   const pins = ties.flatMap((t, i) => (t.kind === 'pin' ? [i] : []));
-  const n = motion.kind === 'turn' ? motion.a : pins.length ? ties[pins[0]!]!.a : null;
+  const n = normalOf(ties, motion);
   if (!n) return no('핀으로 도는 이음이 하나는 있어야 어느 평면에서 움직이는지 압니다.');
-  if (motion.kind === 'slide' && Math.abs(dot(motion.a, n)) > LEAN) return no('미는 방향이 핀의 축에 수직이 아니라 한 평면에서 움직이지 않습니다.', { ties: [pins[0]!] });
-  const bare = ties.flatMap((t, i) => (isGear(t.kind) && !(t.teeth && t.teeth[0] > 0 && (t.kind === 'rack' || t.teeth[1] > 0)) ? [i] : []));
-  if (bare.length) return no('맞물림의 잇수나 지름을 넣으십시오.', { ties: bare });
-  const lean = ties.flatMap((t, i) => (t.kind !== 'pin' && t.kind !== 'slide' ? [] : (t.kind === 'pin' ? len(cross(t.a, n)) : Math.abs(dot(t.a, n))) > LEAN ? [i] : []));
+  const screws = ties.flatMap((t, i) => (t.kind === 'screw' ? [i] : []));
+  /** 나사들의 축. 평면에 수직이면 나사가 평면에서 돌고 너트가 오르내린다(tall). 누워 있으면 너트가 평면에서 가고 나사는 제 축으로 돈다 */
+  const long = screws.length ? (motion.kind === 'turn' && even(motion.a, ties[screws[0]!]!.a) ? motion.a : ties[screws[0]!]!.a) : null;
+  const tall = !!long && even(long, n);
+  const axle = tall ? n : long;
+  if (long && (screws.some((i) => !even(ties[i]!.a, long)) || !(tall || Math.abs(dot(long, n)) < LEAN))) return no('나사의 축이 서로 나란하지 않거나 기구의 평면에 비스듬해 셈하지 않습니다.', { ties: screws });
+  if (motion.kind === 'slide' && !(tall && even(motion.a, n)) && Math.abs(dot(motion.a, n)) > LEAN) return no('미는 방향이 핀의 축에 수직이 아니라 한 평면에서 움직이지 않습니다.', { ties: [pins[0]!] });
+  const bare = ties.flatMap((t, i) => (isGear(t.kind) && !(t.teeth && t.teeth[0] > 0 && (isLone(t.kind) || t.teeth[1] > 0)) ? [i] : []));
+  if (bare.length) return no('맞물림의 잇수나 지름, 나사의 리드를 넣으십시오.', { ties: bare });
+  /** 누운 나사와 나란한 축의 핀(나사의 받침 · 풀리), 선 나사를 따라 오르내리는 것을 잡는 홈 */
+  const spins = (t: Tie): boolean => t.kind === 'pin' && !!axle && !tall && even(t.a, axle);
+  const lifts = (t: Tie): boolean => t.kind === 'slide' && tall && even(t.a, n);
+  const lean = ties.flatMap((t, i) => (t.kind !== 'pin' && t.kind !== 'slide' || spins(t) || lifts(t) ? [] : (t.kind === 'pin' ? len(cross(t.a, n)) : Math.abs(dot(t.a, n))) > LEAN ? [i] : []));
+  if (motion.kind === 'turn' && !even(motion.a, n) && !(axle && even(motion.a, axle))) return no('끄는 축이 핀의 축과 나란하지 않아 한 평면에서 움직이지 않습니다.');
   if (lean.length) return no('축이 나란하지 않은 이음이 있어 셈하지 않습니다. 핀의 축은 모두 나란하고, 미끄럼은 그 축에 수직이어야 합니다.', { ties: lean });
 
   // 함께 움직이는 것끼리: 가만히 있는 것 · 끄는 것 · 붙은 것
@@ -193,25 +232,28 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
     parts[i]!.push(p);
   }
 
-  const plane = ((): Built['plane'] => { const u = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])); return { o: motion.kind === 'turn' ? motion.o : ties[pins[0]!]!.o, u, v: cross(n, u), n }; })();
+  const plane = ((): Built['plane'] => { const u = unit(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])); return { o: motion.kind === 'turn' ? motion.o : ties[pins[0] ?? screws[0]!]!.o, u, v: cross(n, u), n }; })();
   const flat = (p: V3): P2 => { const w = sub(p, plane.o); return [dot(w, plane.u), dot(w, plane.v)]; };
   const lean2 = (a: V3): P2 => { const [x, y] = [dot(a, plane.u), dot(a, plane.v)]; const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
 
   // 한 축의 핀은 부품을 나눠 가지면 한 자리, 같은 둘을 잇는 나란한 미끄럼은 하나
-  const spots: { kind: 'pin' | 'slide'; at: P2; dir?: P2; links: number[]; from: number[]; gap: number }[] = [];
+  const spots: Spot[] = [];
   const spare: number[] = [];
   const meshed: number[] = [];
+  const thread = threadsOf({ ties, screws, motion, n, axle, tall, linkOf, flat, lean2, origin: plane.o, spins, lifts });
+  if ('why' in thread) return thread;
   ties.forEach((t, i) => {
     if (t.kind === 'weld') return;
-    const links = upTo(t.parts.map((p) => linkOf.get(p)!));
+    const links = upTo(t.parts.map((p) => linkOf.get(p)!)).filter((l) => t.kind !== 'pin' || !thread.risen.has(l));
     if (links.length < 2) {
-      spare.push(i);
+      if (upTo(t.parts.map((p) => linkOf.get(p)!)).length < 2) spare.push(i);
       return;
     }
     if (isGear(t.kind)) {
       meshed.push(i);
       return;
     }
+    if (spins(t) || lifts(t)) return;
     const at = flat(t.o);
     if (t.kind === 'pin') {
       const one = { kind: 'pin' as const, at, links, from: [i], gap: t.gap };
@@ -222,12 +264,19 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
       spots.push(one);
       return;
     }
-    const dir = lean2(t.a);
-    const had = spots.find((q) => q.kind === 'slide' && q.links.length === links.length && q.links.every((l) => links.includes(l)) && Math.abs(q.dir![0] * dir[1] - q.dir![1] * dir[0]) < LEAN);
-    if (had) had.from.push(i);
-    else spots.push({ kind: 'slide', at, dir, links, from: [i], gap: t.gap });
+    ditch({ kind: 'slide', at, dir: lean2(t.a), links, from: [i], gap: t.gap });
   });
-  const drive: Drive = motion.kind === 'turn' ? { kind: 'turn', at: [0, 0] } : { kind: 'slide', dir: lean2(motion.a) };
+  /** 같은 둘을 잇는 나란한 미끄럼은 하나로 */
+  function ditch(x: Spot): void {
+    const had = spots.find((q) => q.kind === 'slide' && q.links.length === x.links.length && q.links.every((l) => x.links.includes(l)) && Math.abs(q.dir![0] * x.dir![1] - q.dir![1] * x.dir![0]) < LEAN);
+    if (had) had.from.push(...x.from);
+    else spots.push(x);
+  }
+  for (const x of thread.spots) {
+    if (x.kind === 'slide') ditch(x);
+    else if (!spots.some((q) => q.kind === 'pin' && x.links.every((l) => q.links.includes(l)))) spots.push(x);
+  }
+  const drive: Drive = motion.kind === 'turn' ? { kind: 'turn', at: [0, 0] } : { kind: 'slide', dir: tall && even(motion.a, n) ? [dot(motion.a, n) < 0 ? -1 : 1, 0] : lean2(motion.a) };
   const joins: Join[] = [];
   const from: number[][] = [];
   for (const [site, s] of spots.entries()) {
@@ -247,7 +296,9 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
   // 맞물림: 두 축을 함께 잡은 링크를 이음과 끄는 축에서 찾는다
   const tiny = 1e-6 * (1 + len(plane.o));
   const turns = drive.kind === 'turn';
-  const held: { kind: 'pin' | 'slide'; at: P2; dir?: P2; links: number[]; gap: number }[] = [...spots, ...(turns ? [] : [{ kind: 'slide' as const, at: [0, 0] as P2, dir: drive.dir, links: [0, 1], gap: 0 }])].map((s) => (turns && s.kind === 'pin' && s.links.some((l) => l < 2) && Math.hypot(s.at[0], s.at[1]) <= s.gap + tiny ? { ...s, at: [0, 0] as P2, links: upTo([...s.links, 0, 1]) } : s));
+  /** 끄는 축이 누운 나사의 축인지: 그 축들은 평면의 핀과 다른 자리표에 있다 */
+  const laid = !!axle && !tall && even(motion.a, axle);
+  const held: { kind: 'pin' | 'slide'; at: P2; dir?: P2; links: number[]; gap: number }[] = [...spots, ...(turns ? [] : [{ kind: 'slide' as const, at: [0, 0] as P2, dir: drive.dir, links: [0, 1], gap: 0 }])].map((s) => (turns && s.kind === 'pin' && !!s.lying === laid && s.links.some((l) => l < 2) && Math.hypot(s.at[0], s.at[1]) <= s.gap + tiny ? { ...s, at: [0, 0] as P2, links: upTo([...s.links, 0, 1]) } : s));
   if (turns && !held.some((s) => s.kind === 'pin' && s.links.includes(0) && s.links.includes(1))) held.push({ kind: 'pin', at: [0, 0], links: [0, 1], gap: 0 });
   /** 링크 l과 kind로 이어진 것들: 상대 링크와 그 자리 */
   const mates = (l: number, kind: 'pin' | 'slide'): { c: number; at: P2; dir?: P2 | undefined }[] => held.flatMap((s) => (s.kind === kind && s.links.includes(l) ? s.links.filter((c) => c !== l).map((c) => ({ c, at: s.at, dir: s.dir })) : []));
@@ -261,10 +312,28 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
     const [p, q] = t.parts as [string, string];
     const [a, b] = [linkOf.get(p)!, linkOf.get(q)!];
     const [n1, n2] = t.teeth!;
+    if (t.kind === 'screw') {
+      const x = thread.threads.find((y) => y.tie === i)!;
+      told.push({ tie: i, parts: x.r === a ? [p, q] : [q, p], by: 2 * Math.PI * x.by, screw: x.self ? 'self' : 'other' });
+      let fresh = !x.go.length;
+      for (const m of x.go) {
+        const g: Gear = { a: x.r, b: m, c: x.c, k: x.by, rack: { at: x.at, dir: x.dir } };
+        const row = ring.gear(g);
+        const fits = ring.fits(row, g);
+        if (fits === 'clash') return no('나사의 리드나 왼 · 오른이 서로 맞지 않아 어느 쪽으로도 돌지 못합니다. 리드와 왼나사인지를 확인하십시오.', { ties: [...told.filter((y) => y.screw).map((y) => y.tie)] });
+        if (fits === 'same') continue;
+        fresh = true;
+        ring.add(row);
+        gears.push(g);
+        from.push([i]);
+      }
+      if (!fresh) agreed.push(i);
+      continue;
+    }
     const seats = mates(a, 'pin').filter((x) => x.c !== b).flatMap((x) => mates(b, t.kind === 'rack' ? 'slide' : 'pin').filter((y) => y.c === x.c).map((y) => ({ c: x.c, at: x.at, far: y }))).sort((x, y) => x.c - y.c);
     const seat = seats.find((x) => t.kind === 'rack' || Math.hypot(x.at[0] - x.far.at[0], x.at[1] - x.far.at[1]) > tiny);
     if (!seat)
-      return no(seats.length ? '두 톱니의 축이 같아 맞물릴 수 없습니다. 이음을 확인하십시오.' : t.kind === 'rack' ? '톱니의 축과 랙이 미끄러지는 홈을 함께 잡은 부품이 없어 맞물림을 셈하지 못합니다. 톱니는 핀으로, 랙은 미끄럼으로 같은 부품에 이으십시오.' : '두 톱니의 축을 함께 잡은 부품이 없어 맞물림을 셈하지 못합니다. 두 톱니를 저마다 핀으로 같은 부품에 이으십시오.', { ties: [i] });
+      return no(seats.length ? '두 톱니의 축이 같아 맞물릴 수 없습니다. 이음을 확인하십시오.' : t.kind === 'rack' ? '톱니의 축과 랙이 미끄러지는 홈을 함께 잡은 부품이 없어 맞물림을 셈하지 못합니다. 톱니는 핀으로, 랙은 미끄럼으로 같은 부품에 이으십시오.' : t.kind === 'belt' || t.kind === 'cross' ? '두 풀리의 축을 함께 잡은 부품이 없어 벨트를 셈하지 못합니다. 두 풀리를 저마다 핀으로 같은 부품에 이으십시오.' : '두 톱니의 축을 함께 잡은 부품이 없어 맞물림을 셈하지 못합니다. 두 톱니를 저마다 핀으로 같은 부품에 이으십시오.', { ties: [i] });
     let g: Gear;
     if (t.kind === 'rack') {
       const dir = seat.far.dir!;
@@ -276,11 +345,11 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
       g = { a, b, c: seat.c, k: (-side * n1) / 2, rack: { at: seat.far.at, dir } };
       told.push({ tie: i, parts: [p, q], by: 2 * Math.PI * g.k, rack: true, ...(lo! < 0 && hi! > 0 ? { both: true } : {}), mesh: [{ at: seat.at, r: n1 / 2 }, { at: seat.at, r: -g.k, dir }] });
     } else {
-      g = { a, b, c: seat.c, k: ((t.kind === 'gear' ? -1 : 1) * n1) / n2 };
+      g = { a, b, c: seat.c, k: ((t.kind === 'gear' || t.kind === 'cross' ? -1 : 1) * n1) / n2 };
       // 피치원: 두 축 사이를 잇수의 비로 나눈 것
       const apart = Math.hypot(seat.at[0] - seat.far.at[0], seat.at[1] - seat.far.at[1]);
       const m = apart / (t.kind === 'gear' ? n1 + n2 : Math.abs(n2 - n1) || Infinity);
-      told.push({ tie: i, parts: [p, q], by: g.k, mesh: [{ at: seat.at, r: m * n1 }, { at: seat.far.at, r: m * n2 }] });
+      told.push({ tie: i, parts: [p, q], by: g.k, ...(t.kind === 'belt' || t.kind === 'cross' ? { belt: true } : thread.odd.has(a) ? {} : { mesh: [{ at: seat.at, r: m * n1 }, { at: seat.far.at, r: m * n2 }] }) });
     }
     const row = ring.gear(g);
     const fits = ring.fits(row, g);
@@ -296,7 +365,120 @@ export function build(setup: Setup): { built: Built } | { why: Why } {
   const { free, over, loose } = countOf(mech);
   if (free) return no(over ? `이음이 모자란 데와 넘치는 데가 함께 있습니다: 자유가 ${fmtCount(free)}만큼 남고 이음이 ${fmtCount(over)}만큼 넘칩니다.` : `이음이 모자랍니다: 자유가 ${fmtCount(free)}만큼 남아 이 부품들이 어디로 갈지 정해지지 않습니다.`, { parts: loose.map((i) => parts[i]!.find((p) => !idle.some((x) => x.part === p)) ?? parts[i]![0]!) });
   if (over) return no(`이음이 ${fmtCount(over)}만큼 넘칩니다. 같은 일을 하는 이음이나 부품이 둘 있으면 하나를 끄거나 「붙음」으로 묶으십시오.`);
-  return { built: { mech, plane, linkOf, parts, from, gaps: spots.map((s) => s.gap), idle, spare, agreed, gears: told } };
+  return { built: { mech, plane, linkOf, parts, from, gaps: spots.map((s) => s.gap), idle, spare, agreed, gears: told, odd: thread.odd } };
+}
+interface Spot {
+  kind: 'pin' | 'slide';
+  at: P2;
+  dir?: P2;
+  links: number[];
+  from: number[];
+  gap: number;
+  /** 평면에 누운 축(나사 · 풀리) */
+  lying?: true;
+}
+/** 나사 하나가 기구에서 하는 일: 링크 c에서 볼 때 r이 돌고, go들이(self면 r도) 한 라디안에 by만큼 축을 따라 간다 */
+interface Thread {
+  tie: number;
+  r: number;
+  c: number;
+  go: number[];
+  by: number;
+  self: boolean;
+  at: P2;
+  dir: P2;
+}
+interface ThreadAsk {
+  ties: readonly Tie[];
+  screws: readonly number[];
+  motion: Motion;
+  n: V3;
+  /** 나사들의 축과, 그것이 평면에 수직인지 */
+  axle: V3 | null;
+  tall: boolean;
+  linkOf: ReadonlyMap<string, number>;
+  flat: (p: V3) => P2;
+  lean2: (a: V3) => P2;
+  origin: V3;
+  spins: (t: Tie) => boolean;
+  lifts: (t: Tie) => boolean;
+}
+/**
+ * 나사와 너트(624차)를 평면의 기구로: 두 부품 사이에서는 어느 쪽이 나사인지가 셈을 바꾸지 않는다(한쪽이 도는 만큼 둘이 벌어진다). 그래서 도는 쪽 r과 그것의 축을 잡은 쪽 c를 먼저 찾는다.
+ * 축을 잡은 것이 상대 나사산뿐이면 도는 것이 스스로 나아가고, 거기에 같은 축의 핀으로 물린 것(바이스의 물림쇠)이 함께 간다
+ */
+function threadsOf({ ties, screws, motion, n, axle, tall, linkOf, flat, lean2, origin, spins, lifts }: ThreadAsk): { threads: Thread[]; spots: Spot[]; odd: Map<number, Odd>; risen: Set<number> } | { why: Why } {
+  const out = { threads: [] as Thread[], spots: [] as Spot[], odd: new Map<number, Odd>(), risen: new Set<number>() };
+  if (!axle) return out;
+  const linksOf = (t: Tie): number[] => upTo(t.parts.map((p) => linkOf.get(p)!));
+  /** 누운 축은 평면에 점으로 둔다: 그 축들에 수직인 평면에서 본 자리 */
+  const side = cross(n, axle);
+  const at = (o: V3): P2 => (tall ? flat(o) : [dot(sub(o, origin), side), dot(sub(o, origin), n)]);
+  const dir: P2 = tall ? [1, 0] : lean2(axle);
+  const geared = (l: number): boolean => ties.some((t) => isGear(t.kind) && t.kind !== 'rack' && t.kind !== 'screw' && linksOf(t).includes(l));
+  for (const i of screws) {
+    const t = ties[i]!;
+    const [s, k] = t.parts.map((p) => linkOf.get(p)!) as [number, number];
+    if (s === k) continue;
+    const near = (o: V3, a: V3, gap: number): boolean => even(a, t.a) && offAxis(o, t.o, t.a) <= gap + 1e-5 * (1 + t.teeth![0]);
+    const same = (q: Tie): boolean => q.kind === 'pin' && near(q.o, q.a, Math.max(q.gap, t.gap));
+    const turned = motion.kind === 'turn' && near(motion.o, motion.a, t.gap);
+    /** 그 축에서 도는 일만 하는 링크인지 */
+    const free = (l: number): boolean => ties.every((q) => q.kind === 'weld' || q.kind === 'screw' || same(q) || (isGear(q.kind) && q.kind !== 'rack') || linksOf(q).length < 2 || !linksOf(q).includes(l));
+    const score = (l: number): number => (!l ? -9 : l === 1 ? (turned ? 9 : -5) : 0) + (geared(l) ? 2 : 0) + (free(l) ? 1 : 0);
+    const r = score(k) > score(s) ? k : s;
+    const other = r === s ? k : s;
+    if (r < 2 && !(r && turned)) return no(r ? '끄는 부품이 나사나 너트이면 그 축으로 돌리거나, 돌지 않는 쪽을 끄십시오.' : '나사와 너트가 모두 가만히 있는 부품입니다.', { ties: [i] });
+    // 그 축을 함께 지나는 것들
+    const on = upTo([...(r === 1 ? [0] : []), ...ties.filter((q) => same(q) && linksOf(q).includes(r)).flatMap(linksOf)]).filter((l) => l !== r && l !== other);
+    const c = r === 1 || on.includes(0) || !other ? 0 : (on[0] ?? other);
+    const self = c === other;
+    const go = self ? on.filter((l) => l !== c) : [other];
+    if (!self && on.some((l) => l !== c) && !tall) return no('나사의 축을 잡은 부품이 둘 이상이고 따로 움직입니다. 하나만 남기거나 「붙음」으로 묶으십시오.', { ties: [i] });
+    const by = ((self ? 1 : -1) * (t.flip ? -1 : 1) * t.teeth![0]) / (2 * Math.PI);
+    for (const m of go) {
+      // 함께 돌지 않게 잡는 것이 없으면 얼마나 나아갈지 모른다
+      const held = m < 2 || ties.some((q) => (tall ? lifts(q) : (q.kind === 'pin' && !spins(q)) || q.kind === 'slide') && linksOf(q).includes(m) && (!tall || linksOf(q).includes(c)));
+      if (!held) return no('너트가 나사와 함께 돌지 않게 잡는 이음이 없어 얼마나 나아갈지 모릅니다. 나사의 축과 나란한 「축을 따라 미끄러짐」을 골라, 나사의 축을 잡은 부품에 이으십시오.', { ties: [i], parts: [t.parts.find((p) => linkOf.get(p) === m) ?? t.parts[1]!] });
+      const had = out.odd.get(m);
+      if (had && had.c !== c) return no('한 부품이 서로 다른 부품에 잡힌 두 나사를 따라 가야 해 셈하지 않습니다.', { ties: screws.slice() });
+      if (tall) {
+        out.odd.set(m, { c, o: t.o, a: axle, spin: false, by: 0, at: at(t.o), as: null });
+        out.risen.add(m);
+      }
+      out.spots.push({ kind: 'slide', at: flat(t.o), dir, links: [m, c], from: [i], gap: 0 });
+    }
+    if (self || !tall) {
+      // 나사 하나에 너트 둘(왼 · 오른)은 같은 축에서 도는 것 하나다
+      const was = out.odd.get(r);
+      if (was && (self || was.by || was.c !== c || !was.spin)) return no('나사 하나가 두 일을 함께 해 셈하지 않습니다. 「나사와 너트」 이음을 하나만 남기십시오.', { ties: screws.slice() });
+      if (!free(r)) return no('도는 나사에 다른 이음이 있어 셈하지 않습니다. 나사에는 그 축의 핀과 톱니 · 벨트만 이을 수 있습니다.', { ties: [i] });
+      out.odd.set(r, { c, o: t.o, a: axle, spin: true, by: self ? by : 0, at: at(t.o), as: tall ? null : self ? (go[0] ?? null) : c });
+    }
+    if (self || !tall) out.spots.push({ kind: 'pin', at: at(t.o), links: [r, c], from: [i], gap: t.gap, ...(tall ? {} : { lying: true as const }) });
+    out.threads.push({ tie: i, r, c, go, by, self, at: flat(t.o), dir });
+  }
+  // 나사와 나란한 축의 풀리와 톱니
+  for (const [i, t] of ties.entries()) {
+    if (!spins(t)) continue;
+    const links = linksOf(t);
+    if (links.length < 2 || links.some((l) => out.threads.some((x) => x.r === l))) continue;
+    const wheel = links.filter((l) => l > 0 && geared(l));
+    if (wheel.length !== 1 || links.length !== 2) return no('축이 나란하지 않은 이음이 있어 셈하지 않습니다. 핀의 축은 모두 나란하고, 미끄럼은 그 축에 수직이어야 합니다.', { ties: [i] });
+    const c = links.find((l) => l !== wheel[0])!;
+    if (!out.odd.has(wheel[0]!)) out.odd.set(wheel[0]!, { c, o: t.o, a: axle, spin: true, by: 0, at: at(t.o), as: c });
+    out.spots.push({ kind: 'pin', at: at(t.o), links: [wheel[0]!, c], from: [i], gap: t.gap, lying: true });
+  }
+  // 오르내리는 부품에 평면의 이음이 있으면 그 이음은 지켜지지 않는다
+  for (const [i, q] of ties.entries()) {
+    const l = linksOf(q);
+    if (l.length < 2 || q.kind === 'weld' || q.kind === 'screw') continue;
+    const up = l.filter((x) => out.risen.has(x));
+    const on = q.kind === 'pin' && screws.some((j) => even(q.a, ties[j]!.a) && offAxis(q.o, ties[j]!.o, ties[j]!.a) <= Math.max(q.gap, ties[j]!.gap) + 1e-5 * (1 + ties[j]!.teeth![0]));
+    if (lifts(q) && l.length > 2) return no('이 홈에는 따로 움직일 수 있는 부품이 셋 이상 있습니다. 봉처럼 한쪽에 고정된 부품은 「가만히 있는 부품」에서 고르거나 「붙음」으로 묶으십시오.', { ties: [i], parts: q.parts.slice() });
+    if (lifts(q) ? l.length !== 2 || up.length !== 1 || !l.includes(out.odd.get(up[0]!)!.c) : up.length && !on) return no('축을 따라 오르내리는 부품에는 그 축의 나사 · 핀과, 그 축을 따라 미끄러지는 이음만 쓸 수 있습니다. 함께 오르내리는 부품은 「붙음」으로 묶으십시오.', { ties: [i] });
+  }
+  return out;
 }
 /**
  * 맞물림의 비가 서로 맞는지 보는 일차식들. 모르는 수는 링크마다의 각과, 랙이 홈을 따라 간 길이(랙과 홈의 짝마다)다.
@@ -373,10 +555,16 @@ export interface Sweeping {
   meshed: [string, string][];
   /** 이의 둘레끼리만 빼고 본 맞물림의 부품들 */
   toothed: [string, string][];
+  /** 축을 따라 오르내려 보지 못한 바디와, 제 축으로 도는 것을 보지 않은 바디의 수(624차) */
+  risen: number;
+  spun: number;
+  /** 나사산이 물려 있어 서로 보지 않은 짝 */
+  threaded: number;
 }
 /** 맞물린 두 부품의 이의 둘레. 이음을 고칠 때마다 묻는 것이라 장면마다 둔다 */
 const bands = new WeakMap<object, Map<string, [Band, Band] | null>>();
 function bandOf(d: Pick<StepDoc, 'scene'>, { plane }: Built, { parts, mesh }: Built['gears'][number], partOf: (mesh: string) => string): [Band, Band] | null {
+  if (!mesh) return null;
   const had = bands.get(d.scene) ?? bands.set(d.scene, new Map()).get(d.scene)!;
   const key = JSON.stringify([parts, mesh, plane]);
   if (!had.has(key)) {
@@ -386,7 +574,7 @@ function bandOf(d: Pick<StepDoc, 'scene'>, { plane }: Built, { parts, mesh }: Bu
   return had.get(key)!;
 }
 export function sweepOf(d: Pick<StepDoc, 'scene' | 'faces'>, built: Built, range: { lo: number; hi: number }, mm: number, partOf: (mesh: string) => string, on: (mesh: string) => boolean): Sweeping {
-  const out: Sweeping & { loose: Set<number> } = { ask: { shapes: [], links: [], mm, plane: built.plane, mech: built.mech, gaps: built.gaps, from: range.lo, to: range.hi }, ids: [], loose: new Set(), open: 0, hidden: 0, meshed: [], toothed: [] };
+  const out: Sweeping & { loose: Set<number> } = { ask: { shapes: [], links: [], mm, plane: built.plane, mech: built.mech, gaps: built.gaps, from: range.lo, to: range.hi }, ids: [], loose: new Set(), open: 0, hidden: 0, meshed: [], toothed: [], risen: 0, spun: 0, threaded: 0 };
   const [shapes, links]: [LinkAsk['shapes'][number][], number[]] = [[], []];
   for (const m of d.scene.meshes) {
     if (!on(m.id)) {
@@ -398,7 +586,16 @@ export function sweepOf(d: Pick<StepDoc, 'scene' | 'faces'>, built: Built, range
       out.open++;
       continue;
     }
-    const link = built.linkOf.get(partOf(m.id));
+    let link = built.linkOf.get(partOf(m.id));
+    const odd = built.odd.get(link ?? 0);
+    if (odd) {
+      if (odd.as === null) {
+        out.risen++;
+        continue;
+      }
+      out.spun++;
+      link = odd.as;
+    }
     if (link === undefined) out.loose.add(shapes.length);
     shapes.push({ ...s, closed: true });
     links.push(link ?? 0);
@@ -409,9 +606,16 @@ export function sweepOf(d: Pick<StepDoc, 'scene' | 'faces'>, built: Built, range
   const skip: [number, number][] = [];
   const teeth: NonNullable<LinkAsk['teeth']>[number][] = [];
   for (const g of built.gears) {
+    // 벨트로 이은 두 풀리는 떨어져 있다. 나사와 너트는 나사산이 늘 물려 있다
+    if (g.belt) continue;
     const [p, q] = g.parts;
     const l = own(p).flatMap((a) => own(q).map((b): [number, number] => [a, b]));
     if (!l.length) continue;
+    if (g.screw) {
+      skip.push(...l);
+      out.threaded++;
+      continue;
+    }
     const two = bandOf(d, built, g, partOf);
     (two ? out.toothed : out.meshed).push([p, q]);
     if (two) teeth.push(...l.map(([a, b]) => ({ a, b, bands: two })));
@@ -424,6 +628,23 @@ export function matrixOf({ plane: { o, u, v, n } }: Pick<Built, 'plane'>, { x, y
   const m = poseMatrix({ kind: 'turn', o, a: n }, t);
   for (let k = 0; k < 3; k++) m[12 + k] = m[12 + k]! + x * u[k]! + y * v[k]!;
   return m;
+}
+
+/** 링크가 놓이는 행렬. 가짜 링크(나사 · 오르내리는 것)는 잡은 링크에서 본 제 움직임으로 되돌린다 */
+export function placeOf(b: Pick<Built, 'plane' | 'odd'>, poses: readonly Pose[], link: number): number[] {
+  const x = b.odd.get(link);
+  if (!x) return matrixOf(b, poses[link]!);
+  const [p, q] = [poses[link]!, poses[x.c]!];
+  const t = p.t - q.t;
+  const [c, k] = [Math.cos(p.t), Math.sin(p.t)];
+  const [d, e] = [Math.cos(q.t), Math.sin(q.t)];
+  // 잡은 링크의 홈을 따라 간 만큼
+  const [u, v] = [(c - d) * x.at[0] - (k - e) * x.at[1] + p.x - q.x, (k - e) * x.at[0] + (c - d) * x.at[1] + p.y - q.y];
+  const far = x.spin ? x.by * t : d * u + e * v;
+  const own = x.spin ? poseMatrix({ kind: 'turn', o: x.o, a: x.a }, t) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  for (let i = 0; i < 3; i++) own[12 + i] = own[12 + i]! + far * x.a[i]!;
+  const M = placeOf(b, poses, x.c);
+  return own.map((_, i) => [0, 1, 2, 3].reduce((m, j) => m + M[j * 4 + (i % 4)]! * own[(i >> 2) * 4 + j]!, 0));
 }
 
 // ───────────────────────── 답 ─────────────────────────
@@ -449,13 +670,7 @@ export interface Drawn {
   far: { v: number; s: number };
 }
 /** 점을 그 자세의 링크로 옮긴다 */
-const carry = ({ plane: { o, u, v } }: Pick<Built, 'plane'>, p: V3, q: Pose): V3 => {
-  const w = sub(p, o);
-  const [a, b] = [dot(w, u), dot(w, v)];
-  const [c, k] = [Math.cos(q.t), Math.sin(q.t)];
-  const [da, db] = [c * a - k * b + q.x - a, k * a + c * b + q.y - b];
-  return p.map((z, i) => z + u[i]! * da + v[i]! * db) as V3;
-};
+const carry = (b: Pick<Built, 'plane' | 'odd'>, p: V3, poses: readonly Pose[], link: number): V3 => posed(placeOf(b, poses, link), p);
 /** 재어 볼 자세들: 걸음의 자세와, 성긴 데는 사이를 채운 것 */
 export function spread(path: Path, least = 240): number[] {
   const l = path.knots;
@@ -502,20 +717,24 @@ export function wentOf(b: Built, path: Path, mid: (link: number) => V3, at = spr
     if (!link) return [];
     const turn = (s: number): number => path.at(s)[link]!.t;
     const c = mid(link);
-    const gone = (q: Pose): number => len(sub(carry(b, c, q), c));
+    const gone = (q: readonly Pose[]): number => len(sub(carry(b, c, q, link), c));
     const t = all.map((q) => q[link]!.t);
     const low = peak(at, t.map((v) => 0 - v), (s) => 0 - turn(s));
-    return [{ link, low: { v: 0 - low.v, s: low.s }, high: peak(at, t, turn), far: peak(at, all.map((q) => gone(q[link]!)), (s) => gone(path.at(s)[link]!)) }];
+    return [{ link, low: { v: 0 - low.v, s: low.s }, high: peak(at, t, turn), far: peak(at, all.map(gone), (s) => gone(path.at(s))) }];
   });
 }
 export function drawTrail(b: Built, path: Path, trail: Trail, at = spread(path)): Drawn {
-  const where = (s: number): V3 => carry(b, trail.p, path.at(s)[trail.link]!);
+  const where = (s: number): V3 => carry(b, trail.p, path.at(s), trail.link);
   const line = at.map(where);
   const away = (p: V3): number => len(sub(p, trail.p));
   return { trail, line, long: line.reduce((n, p, i) => (i ? n + len(sub(p, line[i - 1]!)) : 0), 0), far: peak(at, line.map(away), (s) => away(where(s))) };
 }
 /** 그 자세에서 점이 간 거리 */
-export const goneBy = (b: Built, path: Path, trail: Trail, s: number): number => len(sub(carry(b, trail.p, path.at(s)[trail.link]!), trail.p));
+export const goneBy = (b: Built, path: Path, trail: Trail, s: number): number => len(sub(carry(b, trail.p, path.at(s), trail.link), trail.p));
+/** 돌지 않고 나란히만 움직이는지(홈을 따라 가는 것 · 나사의 너트): 각은 늘 0이라 간 거리를 적는다 */
+export const slides = (w: Went): boolean => w.high.v - w.low.v < 1e-9;
+/** 나란히 움직이는 링크가 그 자세까지 간 거리. 어느 점으로 재어도 같다 */
+export const slidBy = (b: Built, path: Path, link: number, s: number): number => goneBy(b, path, { link, p: b.plane.o, name: '' }, s);
 /** 표에 적을 자세들: 보기 좋은 걸음(1 · 2 · 5)에 두 끝과 처음 자리. 값은 화면의 것(도 · 표시 단위)으로 고르게 k를 받는다 */
 export function stepsOf(path: Path, k: number, many = 36): number[] {
   const [a, b] = [path.down.end, path.up.end];
@@ -531,26 +750,31 @@ export function stepsOf(path: Path, k: number, many = 36): number[] {
 
 // ───────────────────────── 말 ─────────────────────────
 
-export const TIE: Record<TieKind, string> = { pin: '핀으로 돎', slide: '축을 따라 미끄러짐', weld: '붙어 함께 움직임', gear: '톱니끼리 맞물림', ring: '안쪽 톱니에 맞물림', rack: '톱니와 랙이 맞물림' };
+export const TIE: Record<TieKind, string> = { pin: '핀으로 돎', slide: '축을 따라 미끄러짐', weld: '붙어 함께 움직임', gear: '톱니끼리 맞물림', ring: '안쪽 톱니에 맞물림', rack: '톱니와 랙이 맞물림', belt: '벨트나 체인으로 이어짐', cross: '엇건 벨트로 이어짐', screw: '나사와 너트' };
 /** 맞물림의 두 부품이 무엇인지와, 넣을 수의 이름(랙의 둘째는 없다) */
-export const GEAR_PARTS: Record<GearKind, readonly [string, string]> = { gear: ['첫 톱니', '둘째 톱니'], ring: ['안에서 도는 톱니', '안쪽에 이가 난 톱니'], rack: ['톱니', '랙'] };
+export const GEAR_PARTS: Record<GearKind, readonly [string, string]> = { gear: ['첫 톱니', '둘째 톱니'], ring: ['안에서 도는 톱니', '안쪽에 이가 난 톱니'], rack: ['톱니', '랙'], belt: ['첫 풀리', '둘째 풀리'], cross: ['첫 풀리', '둘째 풀리'], screw: ['나사', '너트'] };
 /** 맞물림이 어떻게 도는지: 첫 부품이 한 바퀴 돌 때 */
 export function gearText(b: Pick<Built, 'gears' | 'mech'>, tie: number, f: Pick<Fmt, 'num' | 'len'>): string | null {
   const g = b.gears.find((x) => x.tie === tie);
   if (!g) return null;
   const by = Math.abs(g.by);
+  if (g.screw) return g.screw === 'self' ? `도는 부품이 한 바퀴 돌 때 스스로 ${f.len(by)} 나아감` : `도는 부품이 한 바퀴 돌 때 상대 부품이 ${f.len(by)} 나아감`;
   return g.rack ? `톱니가 한 바퀴 돌 때 랙이 ${f.len(by)} 감` : g.by > 0 ? `첫 부품이 한 바퀴 돌 때 둘째 부품은 같은 쪽으로 ${f.num(by, 4)}바퀴` : `첫 부품이 한 바퀴 돌 때 둘째 부품은 반대쪽으로 ${f.num(by, 4)}바퀴`;
 }
-/** 넣은 잇수나 지름: 「20 : 40」, 랙이면 「Ø40」 */
-export const teethText = (t: Tie, f: Pick<Fmt, 'num' | 'lenNum'>): string => (!t.teeth ? '' : t.kind === 'rack' ? `Ø${f.lenNum(t.teeth[0])}` : t.teeth.map((v) => f.num(v, 4)).join(' : '));
+/** 넣은 잇수나 지름: 「20 : 40」, 랙이면 「Ø40」, 나사면 「오른나사 2」(리드) */
+export const teethText = (t: Tie, f: Pick<Fmt, 'num' | 'lenNum'>): string => (!t.teeth ? '' : t.kind === 'screw' ? `${t.flip ? '왼나사' : '오른나사'} ${f.lenNum(t.teeth[0])}` : t.kind === 'rack' ? `Ø${f.lenNum(t.teeth[0])}` : t.teeth.map((v) => f.num(v, 4)).join(' : '));
 /** 맞물림에 덧붙일 말들: 도는 쪽은 이음의 번호를 달아 하나씩, 그다음은 한 번씩 */
 export const gearNotes = (b: Built, f: Pick<Fmt, 'num' | 'len'>): { no: number | null; text: string }[] => [
   ...b.gears.map((g) => ({ no: g.tie + 1, text: gearText(b, g.tie, f)! })),
-  ...(b.gears.length ? [{ no: null, text: GEAR_NOTE }] : []),
+  ...(b.gears.some((g) => !g.screw) ? [{ no: null, text: GEAR_NOTE }] : []),
+  ...(b.gears.some((g) => g.belt) ? [{ no: null, text: BELT_NOTE }] : []),
+  ...(b.gears.some((g) => g.screw) ? [{ no: null, text: SCREW_NOTE }] : []),
   ...(b.agreed.length ? [{ no: null, text: `다른 맞물림과 비가 맞아 따로 셈하지 않은 맞물림: ${b.agreed.map((i) => i + 1).join(' · ')}` }] : []),
   ...(b.gears.some((g) => g.both) ? [{ no: null, text: RACK_BOTH }] : []),
 ];
 export const GEAR_NOTE = '도는 쪽과 바퀴 수는 두 톱니의 축을 함께 잡은 부품에서 볼 때의 것입니다. 넣은 잇수나 지름으로만 셈하고, 모형의 이가 실제로 맞물리는지는 보지 않습니다.';
+export const BELT_NOTE = '벨트는 미끄러지거나 늘어나지 않는 것으로 봅니다. 모형에 든 벨트나 체인은 제자리에 있는 것으로 보니, 걸리는 데로 나오면 숨기고 다시 찾으십시오.';
+export const SCREW_NOTE = '나사와 너트의 헐거움은 보지 않고, 너트가 나사의 끝에서 빠지는지도 보지 않습니다. 여러 줄 나사의 리드는 피치에 줄 수를 곱한 것입니다.';
 export const RACK_BOTH = '랙이 톱니의 축 양쪽에 걸쳐 있어 어느 쪽 이가 맞물리는지 모릅니다. 움직여 보고 반대로 가면 「도는 쪽 뒤집기」를 누르십시오.';
 export const LINK_LIMITS = [
   '부품끼리 걸리는지는 보지 않았습니다. 이음만 보고 낸 자세라, 여기서 움직여도 실제로는 부품이 부딪혀 막힐 수 있습니다.',
@@ -591,14 +815,16 @@ export const freeOf = (b: Bumps | null, p: Path): [number, number] => [firstBump
 /** 어느 쪽들을 보는지: 처음이 0이면 앞쪽만 */
 export const waysOf = ([lo, hi]: readonly [number, number]): Way[] => [...(hi > 0 ? (['up'] as const) : []), ...(lo < 0 ? (['down'] as const) : [])];
 export const SIDE: Record<Way, string> = { up: '앞쪽', down: '뒤쪽' };
+/** 나사를 따라 나아가거나 제 축으로 도는 부품은 보지 못했다(624차): 그런 것이 있으면 「걸리지 않는다」고도 「부딪히지 않고 움직인다」고도 말하지 않는다. 보지 않은 것이 몇인지는 bumpCares가 말한다 */
+const blind = ({ sent }: Bumps): boolean => sent.risen + sent.spun > 0;
 /** 쪽마다 한 줄: 어디서 걸리는지. 다 보지 못했고 걸린 것도 없으면 말하지 않는다 */
 export const bumpSays = (b: Bumps, p: Path, pose: PoseText, range: readonly [number, number]): { way: Way; hit: LinkHit | null; text: string }[] => waysOf(range).flatMap((way, _, all): { way: Way; hit: LinkHit | null; text: string }[] => {
   const hit = firstBump(b, way);
   const head = all.length > 1 ? `${SIDE[way]} ` : '';
-  return hit ? [{ way, hit, text: `${head}${pose(hit.s)}에서 걸립니다` }] : b.done ? [{ way, hit, text: `${head}${pose(p[way].end)}까지 걸리지 않습니다` }] : [];
+  return hit ? [{ way, hit, text: `${head}${pose(hit.s)}에서 걸립니다` }] : b.done && !blind(b) ? [{ way, hit, text: `${head}${pose(p[way].end)}까지 걸리지 않습니다` }] : [];
 });
 /** 실제로 갈 수 있는 데. 다 보았고 걸리는 것이 있을 때만 */
-export const freeText = (b: Bumps, p: Path, pose: PoseText): string | null => (b.done && (firstBump(b, 'up') || firstBump(b, 'down')) ? `부딪히지 않고 움직이는 데: ${freeOf(b, p).map(pose).join(' ~ ')}` : null);
+export const freeText = (b: Bumps, p: Path, pose: PoseText): string | null => (b.done && !blind(b) && (firstBump(b, 'up') || firstBump(b, 'down')) ? `부딪히지 않고 움직이는 데: ${freeOf(b, p).map(pose).join(' ~ ')}` : null);
 /** 본 것과 보지 않은 것. bad는 그대로 믿으면 안 되는 것 */
 export function bumpCares(b: Bumps, f: Pick<Fmt, 'num' | 'unit' | 'factor'>): { text: string; bad?: true }[] {
   const { hits, sent, done } = b;
@@ -612,6 +838,9 @@ export function bumpCares(b: Bumps, f: Pick<Fmt, 'num' | 'unit' | 'factor'>): { 
     ...(rough ? [{ text: '식이 없는 굽은 면이 닿는 자세는 삼각형으로 본 어림값입니다.' }] : []),
     ...(sent.meshed.length ? [{ text: `맞물린 부품 ${fmtCount(sent.meshed.length)}쌍은 모형에서 이의 둘레를 가르지 못해 그 둘끼리 걸리는지와 틈을 보지 않았습니다.`, bad: true as const }] : []),
     ...(sent.toothed.length ? [{ text: `맞물린 부품 ${fmtCount(sent.toothed.length)}쌍은 이끼리 닿는 것만 빼고 보았습니다. 이가 서로 맞는지는 보지 않습니다.` }] : []),
+    ...(sent.threaded ? [{ text: `나사와 너트 ${fmtCount(sent.threaded)}쌍은 나사산이 물려 있어 그 둘끼리는 보지 않았습니다.` }] : []),
+    ...(sent.risen ? [{ text: `나사를 따라 나아가는 바디 ${fmtCount(sent.risen)}개는 걸리는지와 틈을 보지 않았습니다.`, bad: true as const }] : []),
+    ...(sent.spun ? [{ text: `제 축으로 도는 나사와 풀리 ${fmtCount(sent.spun)}개는 돌지 않는 것으로 두고 보았습니다. 손잡이처럼 둥글지 않은 데가 걸리는지는 보지 않습니다.`, bad: true as const }] : []),
     ...(sent.loose.size ? [{ text: `이음에 들지 않은 바디 ${fmtCount(sent.loose.size)}개는 제자리에 있는 것으로 보았습니다.` }] : []),
     { text: `맞닿아 미끄러지는 면은 걸린 것이 아닙니다. ${f.num(hits.tol * f.factor, 4)}${f.unit ? ` ${f.unit}` : ''}보다 얕게 스치는 것도 치지 않습니다.` },
   ];
@@ -629,6 +858,7 @@ export const nearSays = (b: Bumps, pose: PoseText, f: Pick<Fmt, 'len' | 'factor'
   const part = nearOf(b, way);
   if (!part) return [];
   const gap = closestOf(b, way);
+  if (!gap && blind(b)) return [];
   const head = all.length > 1 ? `${SIDE[way]}에서 ` : '';
   return [{ way, gap, text: gap ? `${head}걸리지 않는 부품은 모형의 치수로 ${gapLen(f, gap.d)}까지 가까워집니다(${pose(gap.s)}에서)` : `${head}걸리지 않는 부품 가운데 ${f.len(part.reach)}보다 가까워지는 것은 없습니다` }];
 });
@@ -638,7 +868,7 @@ export function narrowText(b: Bumps, f: Pick<Fmt, 'len'>): string | null {
   const parts = [...(near?.up ?? []), ...(near?.down ?? [])].filter((p) => !p.past);
   if (!b.all || !near || near.gap === null || !parts.length) return null;
   const n = new Set(parts.flatMap((p) => p.list.filter((x) => x.narrow.length).map((x) => `${x.a}|${x.b}`))).size;
-  return n ? `넣은 틈 ${f.len(near.gap)}보다 가까워지는 부품 ${fmtCount(n)}쌍` : `넣은 틈 ${f.len(near.gap)}보다 가까워지는 부품은 없습니다`;
+  return n ? `넣은 틈 ${f.len(near.gap)}보다 가까워지는 부품 ${fmtCount(n)}쌍` : blind(b) ? null : `넣은 틈 ${f.len(near.gap)}보다 가까워지는 부품은 없습니다`;
 }
 /** 줄 하나의 좁은 범위. 걸리는 짝이면 걸리기 앞과 뒤를 나눠 */
 export function narrowTexts(x: LinkGap, pose: PoseText): string[] {

@@ -43,7 +43,7 @@ const SRC: [file: string, code: string][] = tsFiles('src').map((f) => [f, codeOf
 const SITES: [name: string, re: RegExp, want: Record<string, number>][] = [
   ["type: 'number'", /type: 'number'/g, { 'src/app/cutlist.ts': 1, 'src/app/drillview.ts': 1, 'src/app/findgroup.ts': 1, 'src/app/flatview.ts': 1, 'src/app/foldview.ts': 1, 'src/app/moveview.ts': 1, 'src/app/nestview.ts': 2, 'src/app/propsview.ts': 1, 'src/app/quoteview.ts': 1, 'src/app/sectionbar.ts': 1 }],
   ["type: 'range'", /type: 'range'/g, { 'src/app/app.ts': 1, 'src/app/moveview.ts': 1, 'src/app/sectionbar.ts': 1 }],
-  ["type: 'text'", /type: 'text'/g, { 'src/app/boltlenview.ts': 1, 'src/app/explodebar.ts': 1, 'src/app/inspectview.ts': 1, 'src/app/pinchview.ts': 1, 'src/app/stackview.ts': 2, 'src/app/stepview.ts': 1, 'src/app/wrenchtries.ts': 1 }],
+  ["type: 'text'", /type: 'text'/g, { 'src/app/boltlenview.ts': 1, 'src/app/explodebar.ts': 1, 'src/app/inspectview.ts': 1, 'src/app/pinchview.ts': 1, 'src/app/stackview.ts': 3, 'src/app/stepview.ts': 1, 'src/app/wrenchtries.ts': 1 }],
   ['parseTypedLengths(', /parseTypedLengths\(/g, { 'src/app/explodetool.ts': 1, 'src/app/explodetweak.ts': 1 }],
 ];
 

@@ -89,6 +89,16 @@ describe('619차 손이 끼일 데', () => {
     expect([!!back, back!.first > 29.2 && back!.first < 29.51, back!.gap < 5.01]).toEqual([true, true, true]);
   });
 
+  it('624차: 창의 두 옆 모서리에 0.01 mm보다 얕게 눌린 채 든 공은, 든 때가 아니라 오른쪽 모서리가 정말 누르기 시작하는 때에 물린다', () => {
+    // 공 Ø16이 창(11.06 × 10.536)에 겨우 든다. 되돌아올 때 공을 벽에 누르는 자세 = 반지름 + 창의 반 높이 − 창의 오른쪽 끝
+    const [hx, hy, g, x0] = [5.53, 5.268, 1.35, -12];
+    const low = Number((g - Math.sqrt(64 - hy * hy) - 0.6).toFixed(4));
+    const plate = { name: '판', move: true as const, solid: sheet([[[x0 - 12, -8], [x0 + 8, -8], [x0 + 8, 8], [x0 - 12, 8]], [[x0 - hx, -hy], [x0 - hx, hy], [x0 + hx, hy], [x0 + hx, -hy]]], g, g + 2) };
+    const got = pinches([plate, { name: '벽', solid: block(-3, -8, -14, 0, 8, 0) }, { name: '바닥', solid: block(0, -8, low - 10, 16, 8, low - 8) }], { slide: [1, 0, 0], from: 14, to: 21 }, [girth(16)]);
+    const first = Math.max(...got.of('판', '벽').filter((x) => x.way < 0).map((x) => x.first));
+    expect(Math.abs(first - (8 + hy - hx - x0))).toBeLessThan(0.1);
+  });
+
   it('넣은 범위에서는 굵기만큼 벌어지지 않는 짝을 말한다. 충분히 벌리거나, 늘 맞닿거나, 틈이 바뀌지 않는 것은 말하지 않는다', () => {
     const floor: Put = { name: '바닥', solid: block(-20, -20, -5, 50, 50, 0) };
     const lid: Put[] = [{ name: '덮개', move: true, solid: block(6, 0, 2, 120, 80, 6) }, { name: '몸', solid: sheet([[[0, 0], [126, 0], [126, 80], [0, 80]], [[14, 12], [14, 68], [112, 68], [112, 12]]], -50, 0) }];

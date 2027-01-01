@@ -15,7 +15,7 @@ import { hintLine, lasting, limitField } from './findgroup';
 import type { Fit } from './fits';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
-import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeOf, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, keepLink, keptLink, LINK_LIMITS, type LinkMarks, matrixOf, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, type Plot, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
+import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeOf, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, isLone, keepLink, keptLink, LINK_LIMITS, type LinkMarks, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, normalOf, type Plot, placeOf, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, slidBy, slides, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
 import { follow, type Path, type Pose } from './linkage';
 import { type LinkGap, type LinkHit, MANY } from './linksweep';
 import type { MoveHost } from './moveview';
@@ -117,7 +117,7 @@ export class LinkPane implements LinkMarks {
   private lost = 0;
   private read = false;
   /** 직접 더할 이음에 고른 두 부품과 축 */
-  private draft: { kind: TieKind; parts: (string | null)[]; axis: { o: V3; a: V3; name: string } | null; teeth: [string, string] } = { kind: 'pin', parts: [null, null], axis: null, teeth: ['', ''] };
+  private draft: { kind: TieKind; parts: (string | null)[]; axis: { o: V3; a: V3; name: string } | null; teeth: [string, string]; left: boolean } = { kind: 'pin', parts: [null, null], axis: null, teeth: ['', ''], left: false };
   /** 모형에서 센 잇수와 잰 이 간격 */
   private readonly counts = new Map<string, number | null>();
   private readonly round = new Map<string, boolean>();
@@ -151,7 +151,7 @@ export class LinkPane implements LinkMarks {
     this.el.append(
       h('h3', { class: 'fit-kind' }, '이어 움직이기'),
       hintLine('핀과 미끄럼으로 이어진 부품을 함께 움직입니다. 끄는 부품과 축, 범위는 움직여 보기에 넣은 것 그대로입니다. 이음은 후보에서 고르십시오. 핀의 축이 모두 나란한 기구만 됩니다.'),
-      hintLine('맞물린 톱니와 랙은 축을 먼저 핀으로 고른 뒤 「이음 직접 더하기」에서 잇수나 지름을 넣어 더하십시오.'),
+      hintLine('맞물린 톱니와 랙, 벨트와 체인, 나사와 너트는 축을 먼저 핀으로 고른 뒤 「이음 직접 더하기」에서 잇수나 지름, 리드를 넣어 더하십시오.'),
       this.pickBox, this.told,
     );
     this.find();
@@ -182,9 +182,9 @@ export class LinkPane implements LinkMarks {
     const out = new Map<string, number[]>();
     const t = this.table;
     if (!t) return out;
-    t.path.at(s).forEach((q, i) => {
+    t.path.at(s).forEach((_, i, pose) => {
       if (!i) return;
-      const m = matrixOf(t.built, q);
+      const m = placeOf(t.built, pose, i);
       for (const p of t.built.parts[i]!) for (const id of this.move.whole(p)) out.set(id, m);
     });
     return out;
@@ -207,7 +207,8 @@ export class LinkPane implements LinkMarks {
     const t = this.table;
     if (!t) return this.why?.text ?? '이음을 고르지 않았습니다';
     const { built, path } = t;
-    return { plane: built.plane, mech: built.mech, free: t.bumps?.done ? freeOf(t.bumps, path) : null, linkOf: (id) => built.linkOf.get(this.partOf(id)) ?? 0, at: (link, s) => matrixOf(built, path.at(Math.min(path.up.end, Math.max(path.down.end, s)))[link]!) };
+    if (built.odd.size) return '나사가 든 기구에서는 손이 끼일 데를 찾지 못합니다. 나사를 빼고, 나아가는 부품을 밀어 움직이게 한 뒤 찾으십시오.';
+    return { plane: built.plane, mech: built.mech, free: t.bumps?.done ? freeOf(t.bumps, path) : null, linkOf: (id) => built.linkOf.get(this.partOf(id)) ?? 0, at: (link, s) => placeOf(built, path.at(Math.min(path.up.end, Math.max(path.down.end, s))), link) };
   }
   /** 그 자세에서 멈췄다: 겹친 바디를 워커에 묻는다 */
   rested(): void {
@@ -290,11 +291,19 @@ export class LinkPane implements LinkMarks {
   }
   /** 이 축이 움직이는 평면에 나란한지(미끄럼) 수직인지(핀). 아직 모르면 null */
   private lie(a: V3): 'pin' | 'slide' | 'lean' | null {
-    const m = this.move.motion();
-    const n = m?.kind === 'turn' ? m.a : this.ties().find((t) => t.kind === 'pin')?.a;
+    const n = this.normal();
     if (!n) return null;
     const c = Math.abs(a[0] * n[0] + a[1] * n[1] + a[2] * n[2]);
     return c > 1 - 2e-6 ? 'pin' : c < 2e-3 ? 'slide' : 'lean';
+  }
+  /** 나사를 돌려 끄는데 기구의 평면을 정할 핀이 아직 없는지: 나사에 수직인 축은 핀이다 */
+  private lying(): boolean {
+    const [m, n] = [this.move.motion(), this.normal()];
+    return m?.kind === 'turn' && n === m.a && this.ties().some((t) => t.kind === 'screw');
+  }
+  private normal(): V3 | null {
+    const m = this.move.motion();
+    return m ? normalOf(this.ties(), m) : (this.ties().find((t) => t.kind === 'pin')?.a ?? null);
   }
   private readonly isRound = (part: string, t: Pick<Tie, 'o' | 'a'>): boolean => {
     const key = `${part}|${t.o.join()}|${t.a.join()}`;
@@ -315,12 +324,15 @@ export class LinkPane implements LinkMarks {
     const l = parts.map((p) => this.middle([p]));
     return [0, 1, 2].map((k) => l.reduce((m, c) => m + c[k]!, 0) / l.length) as V3;
   }
+  /** 부품의 축이나 홈: 고른 이음과, 끄는 부품이면 끄는 축 */
+  private ways(part: string, way: 'pin' | 'slide'): { o: V3; a: V3 }[] {
+    const m = this.move.motion();
+    return [...this.ties().filter((t) => t.kind === way && t.parts.includes(part)), ...(m && this.drivers().has(part) && m.kind === (way === 'pin' ? 'turn' : 'slide') ? [m] : [])];
+  }
   /** 모형에서 세거나 잰 이. 보일 뿐이고, 사람이 누르기 전에는 쓰지 않는다 */
   private counted(kind: GearKind, [p, q]: readonly (string | null)[]): { teeth: [number, number]; text: string } | { why: string } | null {
-    if (!p || !q) return null;
-    const m = this.move.motion();
-    const driver = this.drivers();
-    const ways = (part: string, way: 'pin' | 'slide'): { o: V3; a: V3 }[] => [...this.ties().filter((t) => t.kind === way && t.parts.includes(part)), ...(m && driver.has(part) && m.kind === (way === 'pin' ? 'turn' : 'slide') ? [m] : [])];
+    if (!p || !q || kind === 'screw') return null;
+    const ways = (part: string, way: 'pin' | 'slide'): { o: V3; a: V3 }[] => this.ways(part, way);
     const memo = (key: string, of: () => number | null): number | null => {
       let had = this.counts.get(key);
       if (had === undefined) this.counts.set(key, (had = of()));
@@ -646,9 +658,11 @@ export class LinkPane implements LinkMarks {
   }
   private kinds(t: Tie): (readonly [string, string])[] {
     const all = Object.entries(TIE) as [TieKind, string][];
-    if (isGear(t.kind)) return all.filter(([k]) => (t.kind === 'rack' ? k === 'rack' : k === 'gear' || k === 'ring'));
+    if (isGear(t.kind)) return all.filter(([k]) => (isLone(t.kind) ? k === t.kind : isGear(k) && !isLone(k)));
     const lie = this.lie(t.a);
-    return all.filter(([k]) => !isGear(k)).filter(([k]) => k === 'weld' || k === t.kind || lie === null || lie === k);
+    // 나사의 축은 평면에 눕기도 하고(받침의 핀), 평면에 수직이기도 하다(너트를 잡는 홈)
+    const screwed = this.ties().some((x) => x.kind === 'screw');
+    return all.filter(([k]) => !isGear(k)).filter(([k]) => k === 'weld' || k === t.kind || lie === null || lie === k || (screwed && lie !== 'lean'));
   }
   private showPick(): void {
     const f = this.host.fmt;
@@ -663,7 +677,7 @@ export class LinkPane implements LinkMarks {
       const lie = this.lie(r.site.a);
       const bad = lie === 'lean' && !r.tie;
       const box = this.check(key, !!r.tie, (on) => {
-        r.tie = on ? this.tieOf(r.site, lie === 'slide' ? 'slide' : 'pin') : null;
+        r.tie = on ? this.tieOf(r.site, lie === 'slide' && !this.lying() ? 'slide' : 'pin') : null;
         this.turned(key);
       }, bad);
       return h('div', { role: 'listitem', class: 'link-tie' },
@@ -715,6 +729,11 @@ export class LinkPane implements LinkMarks {
       wrong,
       ...(said ? [h('p', { class: 'hint' }, span(said))] : []),
       ...(b?.gears.some((x) => x.tie === no && x.both) ? [h('p', { class: 'hint link-care' }, h('b', {}, span(RACK_BOTH)))] : []),
+      ...(kind === 'screw' ? [this.handBox(`${key}-flip`, !!t.flip, (on) => {
+        const { flip: _, ...rest } = t;
+        this.own[i] = on ? { ...rest, flip: true } : rest;
+        this.turned(`${key}-flip`);
+      })] : []),
       ...(kind === 'rack' ? [this.button('도는 쪽 뒤집기', () => {
         const { flip, ...rest } = t;
         this.own[i] = flip ? rest : { ...t, flip: true };
@@ -722,22 +741,25 @@ export class LinkPane implements LinkMarks {
       }, '톱니가 도는 쪽은 그대로 두고 랙이 가는 쪽을 뒤집습니다', `${key}-flip`)] : []),
     ];
   }
+  private handBox(key: string, on: boolean, run: (on: boolean) => void): HTMLElement {
+    return h('label', { class: 'check', title: '시계 방향으로 돌리면 보는 쪽으로 다가오는 나사입니다. 모형의 나사산에서는 읽지 않으니 도면을 보고 고르십시오.' }, this.check(key, on, run), span('왼나사'));
+  }
   private teethText(kind: GearKind, v: number, k: number): string {
-    return kind === 'rack' ? (k ? '' : fieldNum(v * this.host.fmt.factor, 6)) : fieldNum(v, 6);
+    return isLone(kind) ? (k ? '' : fieldNum(v * this.host.fmt.factor, 6)) : fieldNum(v, 6);
   }
   /** 잇수나 지름의 칸. 랙이면 톱니의 지름 하나 */
   private teethFields(kind: GearKind, now: readonly [string, string], wrong: HTMLElement, key: string, set: (k: 0 | 1, v: number | null) => void, must = false): HTMLElement[] {
     const f = this.host.fmt;
     const field = (k: 0 | 1, label: string, tail: string, by: number): HTMLElement => {
       const el = limitField(label, tail, now[k], wrong, (v) => {
-        if (v === null ? must : !(v > 0)) return '잇수와 지름은 0보다 큰 수입니다.';
+        if (v === null ? must : !(v > 0)) return kind === 'screw' ? '리드는 0보다 큰 수입니다.' : '잇수와 지름은 0보다 큰 수입니다.';
         set(k, v === null ? null : v / by);
         return null;
       });
       el.querySelector('input')!.dataset.link = `${key}${k}`;
       return el;
     };
-    return kind === 'rack' ? [field(0, '톱니의 피치원 지름', f.unit ? ` (${f.unit})` : '', f.factor)] : [field(0, '첫 부품의 잇수나 피치원 지름', '', 1), field(1, '둘째 부품의 잇수나 피치원 지름', '', 1)];
+    return isLone(kind) ? [field(0, kind === 'rack' ? '톱니의 피치원 지름' : '리드(한 바퀴에 나아가는 길이)', f.unit ? ` (${f.unit})` : '', f.factor)] : [field(0, '첫 부품의 잇수나 피치원 지름', '', 1), field(1, '둘째 부품의 잇수나 피치원 지름', '', 1)];
   }
   /** 끼움에 없는 이음(네모난 가이드 · 떨어져 있는 축)을 고른 부품과 면으로 더한다 */
   private adder(): HTMLElement {
@@ -771,14 +793,16 @@ export class LinkPane implements LinkMarks {
       if (p === q) return say('두 부품이 같습니다.');
       if (isGear(kind)) {
         const teeth = a.teeth.map(Number) as [number, number];
-        if (!(teeth[0] > 0) || (kind !== 'rack' && !(teeth[1] > 0))) return say(kind === 'rack' ? '톱니의 피치원 지름을 넣으십시오.' : '두 부품의 잇수나 피치원 지름을 넣으십시오.');
-        this.own.push({ kind, o: this.amid([p, q]), a: [0, 0, 1], parts: [p, q], gap: 0, teeth: kind === 'rack' ? [teeth[0], 1] : teeth });
-        this.draft = { kind, parts: [null, null], axis: null, teeth: ['', ''] };
+        if (!(teeth[0] > 0) || (!isLone(kind) && !(teeth[1] > 0))) return say(kind === 'rack' ? '톱니의 피치원 지름을 넣으십시오.' : kind === 'screw' ? '나사의 리드를 넣으십시오.' : '두 부품의 잇수나 피치원 지름을 넣으십시오.');
+        const on = kind === 'screw' ? (a.axis ?? this.ways(p, 'pin')[0] ?? this.ways(q, 'pin')[0]) : { o: this.amid([p, q]), a: [0, 0, 1] as V3 };
+        if (!on) return say('나사를 먼저 핀으로 이으거나, 나사의 축을 고르십시오.');
+        this.own.push({ kind, o: on.o, a: on.a, parts: [p, q], gap: 0, teeth: isLone(kind) ? [teeth[0], 1] : teeth, ...(kind === 'screw' && a.left ? { flip: true as const } : {}) });
+        this.draft = { kind, parts: [null, null], axis: null, teeth: ['', ''], left: false };
         return this.turned('add');
       }
       if (a.kind !== 'weld' && !a.axis) return say(a.kind === 'slide' ? '미끄러질 방향을 고르십시오.' : '도는 축을 고르십시오.');
       this.own.push({ kind: a.kind, o: a.axis?.o ?? this.amid([p, q]), a: a.axis?.a ?? [0, 0, 1], parts: [p, q], gap: 0 });
-      this.draft = { kind: a.kind, parts: [null, null], axis: null, teeth: ['', ''] };
+      this.draft = { kind: a.kind, parts: [null, null], axis: null, teeth: ['', ''], left: false };
       this.turned('add');
     }, undefined, 'add');
     const picker = this.select('kind', a.kind, Object.entries(TIE), '더할 이음의 종류', (v) => {
@@ -794,6 +818,7 @@ export class LinkPane implements LinkMarks {
       const shown = a.teeth.map((v, k) => (v ? this.teethText(kind, Number(v), k) : '')) as [string, string];
       return [
         ...this.teethFields(kind, shown, wrong, 'n', (k, v) => void (a.teeth[k] = v === null ? '' : String(v))),
+        ...(kind === 'screw' ? [this.handBox('left', a.left, (on) => (a.left = on))] : []),
         ...(got ? [h('p', { class: 'hint' }, span('why' in got ? got.why : got.text)), ...('why' in got ? [] : [h('div', { class: 'tree-tools' }, this.button('센 값 넣기', () => {
           a.teeth = got.teeth.map(String) as [string, string];
           this.showPick();
@@ -801,7 +826,7 @@ export class LinkPane implements LinkMarks {
         }, '모형에서 센 값이 도면과 같은지 보고 누르십시오', 'count'))])] : []),
       ];
     };
-    const el = h('details', { class: 'link-more' }, h('summary', {}, '이음 직접 더하기'), h('label', { class: 'fit-field' }, span('이음의 종류'), picker), part(0), part(1), ...gear(), ...(a.kind === 'weld' || isGear(kind) ? [] : [h('div', { class: 'link-slot' }, axis, ' ', a.axis ? span(a.axis.name) : span('고르지 않음'))]), wrong, h('div', { class: 'tree-tools' }, add)) as HTMLDetailsElement;
+    const el = h('details', { class: 'link-more' }, h('summary', {}, '이음 직접 더하기'), h('label', { class: 'fit-field' }, span('이음의 종류'), picker), part(0), part(1), ...gear(), ...(a.kind === 'weld' || (isGear(kind) && kind !== 'screw') ? [] : [h('div', { class: 'link-slot' }, axis, ' ', a.axis ? span(a.axis.name) : span(kind === 'screw' ? '고르지 않으면 나사를 이은 핀의 축' : '고르지 않음'))]), wrong, h('div', { class: 'tree-tools' }, add)) as HTMLDetailsElement;
     el.open = this.opened;
     el.addEventListener('toggle', () => (this.opened = el.open));
     return el;
@@ -868,8 +893,8 @@ export class LinkPane implements LinkMarks {
     const f = this.host.fmt;
     const deg = (v: number): string => `${f.num((v * 180) / Math.PI, 2)}°`;
     const now = h('b', { class: 'num' });
-    this.live.push(() => now.replaceChildren(deg(t.path.at(this.move.now())[w.link]!.t)));
-    const still = w.high.v - w.low.v < 1e-9;
+    const still = slides(w);
+    this.live.push(() => now.replaceChildren(still ? f.len(slidBy(t.built, t.path, w.link, this.move.now())) : deg(t.path.at(this.move.now())[w.link]!.t)));
     const line = (...q: (Node | string)[]): HTMLElement => h('div', { class: 'vol-line' }, ...q);
     return h('div', { role: 'listitem', class: 'link-went' },
       h('div', { class: 'prop-row' }, this.dot(w.link - 1), ' ', ...this.linkNames(t, w.link), ' ', now),
@@ -909,7 +934,7 @@ export class LinkPane implements LinkMarks {
     ];
   }
   private back(t: LinkTable, link: number, p: V3): V3 {
-    const m = matrixOf(t.built, t.path.at(this.move.now())[link]!);
+    const m = placeOf(t.built, t.path.at(this.move.now()), link);
     const w = p.map((c, k) => c - m[12 + k]!);
     return [0, 1, 2].map((c) => w[0]! * m[4 * c]! + w[1]! * m[4 * c + 1]! + w[2]! * m[4 * c + 2]!) as V3;
   }
@@ -955,7 +980,7 @@ export class LinkPane implements LinkMarks {
     for (const [i, parts] of t.built.parts.entries()) {
       const [lo, hi] = this.boxOf(parts);
       for (const s of i ? poses : [0]) {
-        const m = matrixOf(t.built, t.path.at(s)[i]!);
+        const m = placeOf(t.built, t.path.at(s), i);
         for (let c = 0; c < 8; c++) {
           const p = posed(m, [0, 1, 2].map((k) => (c & (1 << k) ? hi : lo)[k]!));
           for (let k = 0; k < 3; k++) [min[k], max[k]] = [Math.min(min[k]!, p[k]!), Math.max(max[k]!, p[k]!)];
@@ -995,7 +1020,7 @@ export class LinkPane implements LinkMarks {
     return [
       ...at.flatMap((p, i): Annotation3d[] => (v.project(p)?.onScreen ? [{ kind: 'point', a: p, label: String(i + 1) }] : [])),
       ...(t?.drawn ?? []).flatMap((x, i): Annotation3d[] => {
-        const p = posed(matrixOf(t!.built, pose![x.trail.link]!), x.trail.p);
+        const p = posed(placeOf(t!.built, pose!, x.trail.link), x.trail.p);
         return v.project(p)?.onScreen ? [{ kind: 'point', a: p, label: `P${i + 1}` }] : [];
       }),
     ];
@@ -1003,11 +1028,11 @@ export class LinkPane implements LinkMarks {
   /** 미끄럼의 방향은 바탕이 되는 부품과 함께 돈다 */
   private leaned(t: LinkTable | null, pose: readonly Pose[] | undefined, x: Tie): V3 {
     const link = t && pose ? Math.min(...x.parts.map((p) => t.built.linkOf.get(p) ?? 0)) : 0;
-    return link ? posed(matrixOf(t!.built, pose![link]!), x.a, true) : x.a;
+    return link ? posed(placeOf(t!.built, pose!, link), x.a, true) : x.a;
   }
   private carried(t: LinkTable, pose: readonly Pose[], x: Tie): V3 {
     const link = Math.max(...x.parts.map((p) => t.built.linkOf.get(p) ?? 0));
-    return link ? posed(matrixOf(t.built, pose[link]!), x.o) : x.o;
+    return link ? posed(placeOf(t.built, pose, link), x.o) : x.o;
   }
   private line(v: Viewer3d, id: string, pts: readonly number[], color: readonly [number, number, number, number]): void {
     const o = pts.slice(0, 3) as V3;

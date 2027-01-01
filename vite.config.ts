@@ -52,6 +52,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     testTimeout: 120_000,
+    // 624차: 준비 단계(beforeAll)도 시험과 같은 한도로. 기본 10초는 느린 CI에서 워커 조각을 처음 불러오는 것만으로 넘었다
+    hookTimeout: 120_000,
     // 562차: CI가 아니면 일꾼 하나만(tests/local-workers.ts)
     ...localWorkers,
     // CI 8차: --shard 조각을 파일 무게(tests/shard-weights.json)로 고르게 나눈다(tests/weighted-sequencer.ts)

@@ -8,7 +8,7 @@ import { type Fmt, screenLanguage } from './display';
 import { toCsv } from './export';
 import type { FileNote } from './facedxf';
 import { fmtCount } from './format';
-import { BUMP_LIST, bumpCares, bumpNotes, bumpSays, type Drawn, endWhy, freeOf, freeText, gapNotes, gapNum, gearNotes, goneBy, LINK_LIMITS, matrixOf, narrowText, NEAR_PAST, nearCares, nearSays, plotOf, reachText, stepsOf, teethText, TIE } from './linkask';
+import { BUMP_LIST, bumpCares, bumpNotes, bumpSays, type Drawn, endWhy, freeOf, freeText, gapNotes, gapNum, gearNotes, goneBy, LINK_LIMITS, narrowText, NEAR_PAST, nearCares, nearSays, placeOf, plotOf, reachText, slidBy, slides, stepsOf, teethText, TIE } from './linkask';
 import { type LinkGap, MANY } from './linksweep';
 import type { LinkSource } from './linkview';
 import { posed } from './moveask';
@@ -42,7 +42,7 @@ const moveText = (s: LinkSource, tr: Say): string => {
   return `${built.parts[1]!.map((p) => nameOf(s, p)).join(' + ')} · ${tr(m.kind === 'turn' ? '돌리기' : '밀기')} · ${clean(tr(m.axis))} · ${s.pose(m.lo)} ~ ${s.pose(m.hi)}`;
 };
 /** 고른 이음 한 줄씩 */
-const tieRows = (s: LinkSource, f: Fmt, tr: Say): { no: number; kind: string; parts: string; gap: number | null }[] => s.table.ties.map((t, i) => ({ no: i + 1, kind: `${tr(TIE[t.kind])}${t.teeth ? ` ${teethText(t, f)}` : ''}`, parts: t.parts.map((p) => nameOf(s, p)).join(' ↔ '), gap: t.gap > 0 ? Number((t.gap * f.factor).toPrecision(4)) : null }));
+const tieRows = (s: LinkSource, f: Fmt, tr: Say): { no: number; kind: string; parts: string; gap: number | null }[] => s.table.ties.map((t, i) => ({ no: i + 1, kind: `${tr(TIE[t.kind])}${t.teeth ? ` ${tr(teethText(t, f))}` : ''}`, parts: t.parts.map((p) => nameOf(s, p)).join(' ↔ '), gap: t.gap > 0 ? Number((t.gap * f.factor).toPrecision(4)) : null }));
 /** 걸리는 데의 줄들: 어디서 무엇이 걸리는지와, 본 것 · 보지 않은 것. bad는 그대로 믿으면 안 되는 것 */
 const bumpLines = (s: LinkSource, f: Fmt, tr: Say): { says: string[]; cares: { text: string; bad?: true }[] } => {
   const { bumps: b, path, motion } = s.table;
@@ -98,12 +98,13 @@ export function linkRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] 
   const u = f.unit ? ` (${f.unit})` : '';
   const n = (v: number): number => Number((v * f.factor).toPrecision(7)) + 0;
   const turn = t.motion.kind === 'turn';
-  const links = t.went.map((w) => w.link);
+  /** 돌지 않는 부품의 칸은 간 거리다 */
+  const links = t.went.map((w) => ({ i: w.link, flat: slides(w) }));
   const steps = stepsOf(path, turn ? 180 / Math.PI : f.factor);
-  const at = (x: Drawn, v: number): V3 => posed(matrixOf(built, path.at(v)[x.trail.link]!), x.trail.p);
+  const at = (x: Drawn, v: number): V3 => posed(placeOf(built, path.at(v), x.trail.link), x.trail.p);
   return [
-    [turn ? `${tr('끈 각')} (°)` : `${tr('끈 길이')}${u}`, ...links.map((i) => `${linkName(s, i)}: ${tr('돈 각')} (°)`), ...t.drawn.flatMap((x, i) => [`P${i + 1} ${clean(x.trail.name)}: ${tr('처음에서 간 거리')}${u}`, ...['X', 'Y', 'Z'].map((c) => `P${i + 1} ${c}${u}`)])],
-    ...steps.map((v) => [poseNum(s, f, v), ...links.map((i) => Number(((path.at(v)[i]!.t * 180) / Math.PI).toFixed(4)) + 0), ...t.drawn.flatMap((x) => [n(goneBy(built, path, x.trail, v)), ...at(x, v).map(n)])]),
+    [turn ? `${tr('끈 각')} (°)` : `${tr('끈 길이')}${u}`, ...links.map(({ i, flat }) => `${linkName(s, i)}: ${flat ? `${tr('처음에서 간 거리')}${u}` : `${tr('돈 각')} (°)`}`), ...t.drawn.flatMap((x, i) => [`P${i + 1} ${clean(x.trail.name)}: ${tr('처음에서 간 거리')}${u}`, ...['X', 'Y', 'Z'].map((c) => `P${i + 1} ${c}${u}`)])],
+    ...steps.map((v) => [poseNum(s, f, v), ...links.map(({ i, flat }) => (flat ? n(slidBy(built, path, i, v)) : Number(((path.at(v)[i]!.t * 180) / Math.PI).toFixed(4)) + 0)), ...t.drawn.flatMap((x) => [n(goneBy(built, path, x.trail, v)), ...at(x, v).map(n)])]),
   ];
 }
 /** 부품마다 가는 만큼(머리 줄 포함) */

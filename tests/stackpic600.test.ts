@@ -2,7 +2,8 @@
 import { expect, it } from 'vitest';
 import { dec, readTol, type Row } from '../src/app/inspect';
 import { chainOf, type Set1, stackOf, tellLink } from '../src/app/stack';
-import { type Body1, readFace, type Seen } from '../src/app/stackface';
+import { type Body1, nextFaces, readFace, type Seen } from '../src/app/stackface';
+import { laps } from '../src/app/stackpath';
 import { type End, seatOf, valueAt } from '../src/app/stackgot';
 import { findFaces, keptFace } from '../src/app/stackkeep';
 import { stackCsv, stackPdf, type StackSource } from '../src/app/stackpaper';
@@ -12,7 +13,7 @@ import type { V3 } from '../src/math';
 import { type M, mulMM, rot } from './sameForms';
 import { NONE, shift, write } from './comparecheck';
 import { box, hexa } from './holeText';
-import { extrude, pts } from './solids';
+import { extrude, pts, revolve } from './solids';
 import { readText, type Solid } from './wallcheck';
 
 const block = (...a: [number, number, number, number, number, number]): Solid => (w) => w.solid(hexa(w, box(...a)));
@@ -45,22 +46,27 @@ it('600차: 저장한 표와 도면은 화면과 같은 수를 적고, 화살표
   const x = house(50);
   const chain = chainOf(x.picks.map((p) => p.use), 'auto', 4);
   if ('fault' in chain) throw new Error(chain.fault);
-  const sets: Set1[] = [{ own: readTol('±0.1', 'size')!, got: dec('29.52')! }, { own: readTol('+0.1/0', 'size')! }, {}];
+  const sets: Set1[] = [{ own: readTol('±0.1', 'size')!, got: dec('29.52')! }, { own: readTol('+0.1/0', 'size')! }, { own: readTol('0', 'size')! }];
   const told = chain.links.map((l, i) => tellLink(l, sets[i], 'mm'));
   const stack = stackOf(chain, told);
   const need = { min: dec('0.45'), max: null };
   const report = reportOf(chain, told, sets, stack, { unit: 'mm', places: 4, way: 'auto', soft: false, need });
-  const s: StackSource = { d: x.d, name: 'A, 1', picks: x.picks, parts: x.parts, bodies: x.bodies, chain, told, sets, stack, report, unit: 'mm', places: 4, need: '≥ 0.45 mm' };
+  const s: StackSource = { d: x.d, name: 'A, 1', picks: x.picks, parts: x.parts, bodies: x.bodies, chain, told, sets, stack, report, unit: 'mm', places: 4, need: '≥ 0.45 mm', extras: [] };
   const rows = (stackCsv(s).text as string).replace('\ufeff', '').trim().split(/\r?\n/);
-  expect([rows[0], ...rows.filter((r) => /^[1-6] →|^가장|^잰/.test(r))]).toEqual([
+  expect([rows[0], ...rows.filter((r) => /^[1-6] → \d,|^가장|^잰/.test(r))]).toEqual([
     '공차 쌓기,"A, 1"',
     '1 → 2,Block,길이,29.5,±0.1,29.4,29.6,mm,-1,0.2,66.7,29.52,넣은 공차',
     // 더하기로 시작하는 글은 엑셀이 식으로 읽지 않게 작은따옴표를 단다
     "3 → 4,Spacer,길이,20,'+0.1/0,20,20.1,mm,-1,0.1,33.3,,넣은 공차",
-    '5 → 6,Housing,길이,50,,50,50,mm,1,0,,,공차가 없어 흔들리지 않는 것으로 셈함',
+    '5 → 6,Housing,길이,50,±0,50,50,mm,1,0,,,넣은 공차',
     '가장 나쁠 때,0.3,0.6,mm,가장 작을 때 요구보다 0.15 mm 작습니다',
     '잰 값으로,0.38,0.48,mm,가장 작을 때 요구보다 0.07 mm 작습니다; 재지 않은 치수 2개는 공차의 범위로 셈했습니다.',
   ]);
+  // 하나만 조여서는 모자란 것(624차). 공차를 모르는 치수가 있으면 답과 몫을 비운다
+  expect(rows.filter((r) => r.includes('조여서는'))).toEqual(['1 → 2 Block 길이,0.2,66.7,이것만 조여서는 모자랍니다', '3 → 4 Spacer 길이,0.1,33.3,이것만 조여서는 모자랍니다']);
+  const half = [told[0]!, told[1]!, tellLink(chain.links[2]!, {}, 'mm')];
+  const open = (stackCsv({ ...s, told: half, sets: [sets[0]!, sets[1]!, {}], report: reportOf(chain, half, [sets[0]!, sets[1]!, {}], stackOf(chain, half), { unit: 'mm', places: 4, way: 'auto', soft: true, need }) }).text as string).split(/\r?\n/);
+  expect(open.filter((r) => /^[15] → \d,|^가장|^잰|^제곱/.test(r))).toEqual(['1 → 2,Block,길이,29.5,±0.1,29.4,29.6,mm,-1,0.2,,29.52,넣은 공차', '5 → 6,Housing,길이,50,,,,mm,1,0,,,공차를 모름', '가장 나쁠 때,모름,모름,mm,', '5 → 6,공차를 모르는 치수가 있어 틈의 범위를 내지 않습니다. 공차를 넣으십시오. 흔들리지 않는 치수면 0을 넣으십시오.']);
   const file = stackPdf(s, null);
   const text = file.text as string;
   // 2:1이라 29.5 mm인 치수의 선은 59 mm에서 화살촉에 든 몫(2.4 × 0.8)을 뺀 것이다
@@ -103,4 +109,19 @@ it('600차: 검사표의 줄은 같은 면 · 같은 축 · 같은 두 끝을 �
   }).toEqual({ '두 면을 가리키는 PMI': 0, '다른 면의 PMI': -1, '전체 치수의 두 끝': 0, '길이가 같은 다른 전체 치수': -1, '둘째 구멍의 지름': 1, '축은 구멍의 줄이 아니다': -1, '왼쪽 끝에서 잰 자리': 0, '아래에서 잰 자리': -1, '다른 구멍의 자리': -1, '지금 잰 것': -1 });
   // 여럿인 줄은 모두 적었을 때만
   expect([valueAt(holes, 1, 0), valueAt({ ...holes, cells: ['8.02'] }, 0, 0), valueAt(holes, 0, 1)]).toEqual([dec('8.05'), null, null]);
+});
+
+it('624차: 평면에 얹힌 둥근 면은 삼각형의 꼭짓점이 꼭 맨 밑에 오지 않아도 닿은 것이고, 같은 높이의 어깨와 그보다 구멍이 큰 고리는 닿은 것이 아니다', () => {
+  const d = readText(write({ name: 'Asm', kids: [
+    { name: 'Base', solid: block(-30, -30, -5, 30, 30, 0) },
+    // y축의 굴림대를 제 축으로 7° 돌려 얹었다
+    { name: 'Roller', solid: (w) => revolve(w, pts([0, -10], [10, -10], [10, 10], [0, 10])), at: mulMM(shift(0, 0, 10), mulMM(rot(0, 90), rot(2, 7))) },
+  ] }));
+  const bodies = d.scene.meshes.map((mesh, i): Body1 => ({ mesh, table: d.faces!.tables[d.faces!.tableOf.get(mesh.id)!]!, part: String(i) }));
+  const wall = Array.from({ length: bodies[1]!.table.stepIds.length }, (_, f) => readFace(bodies[1]!, f, d.faces!.kinds)!).find((q) => q.use.kind === 'round')!;
+  expect(nextFaces(bodies, [wall], [0, 0, 1], d.faces!.kinds, 0.002).map((x) => x.faces.map((f) => f.mesh === bodies[0]!.mesh.id).join())).toEqual(['true']);
+  // 반지름 6 ~ 10의 어깨(서른여섯 모)와 10 ~ 15의 고리(스물네 모를 2° 돌린 것), 9 ~ 15의 고리
+  const ring = (a: number, b: number, n: number, turn: number): V3[] => Array.from({ length: n }, (_, i): V3[] => { const p = (r: number, k: number): V3 => [r * Math.cos((k * 2 * Math.PI) / n + turn), r * Math.sin((k * 2 * Math.PI) / n + turn), 0]; return [p(a, i), p(b, i), p(b, i + 1), p(a, i), p(b, i + 1), p(a, i + 1)]; }).flat();
+  const E: [V3, V3, V3] = [[0, 0, 1], [1, 0, 0], [0, 1, 0]];
+  expect([laps(ring(6, 10, 36, 0), ring(10, 15, 24, 0.035), E), laps(ring(6, 10, 36, 0), ring(9, 15, 24, 0.035), E), laps(ring(6, 10, 36, 0), ring(6, 10, 24, 0.035), E)]).toEqual([false, true, true]);
 });

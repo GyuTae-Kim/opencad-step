@@ -149,7 +149,7 @@ export type ClosestViewer = Pick<Viewer3d, 'closestPointsAsync'> & Partial<Pick<
 const NEAR_OPTS = { local: true, hidden: true };
 
 /** 나눠 돌리기 사이 쉬기(코어 closestPointsAsync와 같은 길 — MessageChannel: 브라우저 setTimeout 0은 다섯 번째부터 4 ms 넘게 미뤄진다. 없으면 setTimeout 0) */
-function nextTask(): Promise<void> {
+export function nextTask(): Promise<void> {
   return new Promise((res) => {
     if (typeof MessageChannel !== 'function') return void setTimeout(res, 0);
     const ch = new MessageChannel();

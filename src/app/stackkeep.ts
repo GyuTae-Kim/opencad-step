@@ -35,7 +35,13 @@ export interface KeptStack {
   need: [string, string];
   faces: KeptFace[];
   /** 치수마다 넣은 것. 치수는 무엇인지와 면의 차례로 가른다 */
-  sets: { what: Link['what']; faces: number[]; own?: Tol | null; got?: string; straight?: boolean }[];
+  sets: { what: Link['what']; faces: number[]; own?: Tol | null; got?: string; straight?: boolean; use?: 'file' | 'shape' }[];
+  /** 기억할 때의 공칭과 파일의 공차(624차): 고친 파일에서 달라진 치수를 말할 때 */
+  sizes?: { what: Link['what']; faces: number[]; nominal: string; tol: string }[];
+  /** 직접 넣은 줄 */
+  extras?: { name: string; nominal: string; tol: Tol | null }[];
+  /** 조립하면 맞닿는다고 표시한 데(「3 ↔ 4」) */
+  joined?: string[];
 }
 const HEAD = 'opencad-step.stack.';
 
