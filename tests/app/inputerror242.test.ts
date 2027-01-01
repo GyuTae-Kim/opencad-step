@@ -54,6 +54,8 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/wrenchview.ts input[checkbox]', 'none', '조일 공구(609차): 바로 조일 수 없는 것만 보기(켬·끔). 치수의 칸은 findgroup.ts의 것'],
   ['src/app/boltlenview.ts input.dlg-input[text]', 'error', '살 수 있는 길이들(618차) — 읽지 못한 토막을 칸 밑에 적고(role=alert) 셈하지 않음. 한계의 수 칸은 findgroup.ts의 것'],
   ['src/app/boltlenview.ts input[checkbox]', 'none', '볼트 종류 줄이기(618차): 이 줄의 볼트를 바꾸지 않음(켬·끔)'],
+  ['src/app/pinchview.ts input.dlg-input[text]', 'none', '손이 끼일 데(619차): 볼 몸의 이름(아무 글이나 · 40자까지). 굵기와 틈의 수 칸은 findgroup.ts의 것'],
+  ['src/app/pinchview.ts input[checkbox]', 'none', '손이 끼일 데(619차): 밖에서 들어올 수 있는 데만 보기(켬·끔)'],
   ['src/app/torchview.ts input[checkbox]', 'none', '용접 토치(611차): 끝까지 댈 수 없는 것만 보기 · 3D에 색으로 보이기(켬·끔). 치수와 각의 칸은 findgroup.ts의 것'],
   ['src/app/packview.ts input[checkbox]', 'none', '상자에 담기(614차): 눕혀도 되는지 · 위에 얹어도 되는지(켬·끔). 상자와 완충의 수 칸은 findgroup.ts의 것'],
   ['src/app/coatview.ts input[checkbox]', 'none', '칠할 넓이(615차): 가릴 것 · 가리기 · 칠하기 · 나사로 정하기 · 3D의 색 · 견적에 쓰기(켬·끔). 틈과 두께의 수 칸은 findgroup.ts의 것'],

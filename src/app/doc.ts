@@ -18,6 +18,7 @@ import type { StackView } from './stackview';
 import type { MoldView } from './moldview';
 import type { LookInput } from './looks';
 import type { MadeMarks } from './madeask';
+import type { PinchMarks } from './pinchask';
 import type { PullMarks } from './pullask';
 import type { MoveLink } from './viewlink';
 import type { CompareView } from './compareview';
@@ -201,7 +202,7 @@ export interface StepDoc {
   /** 609차: 볼트에 겹친 공구와 도는 구간(체결 부품 표의 묶음 — wrenchview.ts) */
   wrench?: WrenchMarks;
   /** 618차: 볼트에 겹친 바꿀 길이(체결 부품 표의 묶음 — boltlenview.ts) */
-  lens?: WrenchMarks & { looks(inp: LookInput): LookInput };
+  lens?: WrenchMarks & { looks(inp: LookInput): LookInput; /** 부품표의 칸(619차): 바꿀 것이 없으면 undefined */ bought(ids: readonly string[], tr: (ko: string) => string): string | undefined };
   /** 611차: 이음에 겹친 용접 토치와 댈 수 있는 데(용접 표의 묶음 — torchview.ts) */
   torch?: TorchMarks;
   /** 610차: 매달린 자세와 줄(제품 탭의 묶음 — liftview.ts) */
@@ -216,6 +217,8 @@ export interface StepDoc {
   pull?: PullMarks;
   /** 617차: 전에 만든 부품을 겹쳐 놓은 것(제품 탭의 묶음 — madeview.ts) */
   made?: MadeMarks;
+  /** 619차: 손이 끼일 데의 칠과 공(움직여 보기의 묶음 — pinchview.ts) */
+  pinch?: PinchMarks | undefined;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

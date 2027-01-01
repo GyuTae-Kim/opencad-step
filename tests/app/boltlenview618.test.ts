@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../site/i18n.mjs';
+import { bomRows } from '../../src/app/bom';
 import { DEFAULT_DISPLAY, Fmt } from '../../src/app/display';
 import type { StepDoc } from '../../src/app/doc';
 import { fastView } from '../../src/app/fastview';
@@ -127,6 +128,30 @@ describe('618차 볼트 종류 줄이기의 칸', () => {
     ]);
   });
 
+  it('619차: 살 목록과 부품표의 CSV는 바꿀 길이를 파일의 길이 곁에 적고, 바꾼 길이로 공구를 다시 본다', async () => {
+    button('살 목록 CSV로 저장').click();
+    await vi.waitFor(() => expect(saved.length).toBe(1));
+    const buy = (saved.pop()!.text as string).slice(1).split('\r\n').filter((l) => /^종류|볼트|너트/.test(l)).map((l) => l.split(',').filter((_, i) => [0, 1, 2, 6, 7, 8].includes(i)).join(','));
+    const bom = (): string[][] => { const { rows: l } = bomRows(d, host.fmt); const at = l[0]!.indexOf('바꿀 볼트 길이'); return l.filter((r) => /^M6/.test(String(r[1]))).map((r) => [String(r[1]), at < 0 ? '칸 없음' : String(r[at])]); };
+    expect([buy, bom()]).toEqual([
+      ['종류,호칭,개수,파일의 길이 (mm),살 길이 (mm),길이 바꿈', '육각 볼트,M6,1,20,20,그대로', '육각 볼트,M6,2,22,20,22 mm → 20 mm', '육각 볼트,M6,1,25,25,그대로', '육각 너트,M6,1,,,'],
+      [['M6x25', ''], ['M6x20', ''], ['M6x22', '22 mm → 20 mm ×2']],
+    ]);
+    button('바꾼 길이로 공구가 들어가는지 보기').click();
+    const tool = (): string => [...pane.querySelectorAll('[role=status]')].map(text).find((s) => s.includes('가운데')) ?? '';
+    await vi.waitFor(() => expect(tool()).toBe('바꿀 볼트 2개 가운데 2개를 바꾼 길이로 조일 수 있습니다'));
+    button('볼트 길이 CSV로 저장').click();
+    await vi.waitFor(() => expect(saved.length).toBe(1));
+    const both = (saved.pop()!.text as string).split('\r\n');
+    // 바꿀 것이 없으면 칸도 없고, 값을 고치면 본 공구의 답은 지워진다
+    put('살 수 있는 길이', '22 25 20 30');
+    const gone = tool();
+    put('살 수 있는 길이', '30');
+    const off = bom()[2]![1];
+    put('살 수 있는 길이', '20, 22, 25');
+    expect([both[0]!.includes('까닭,지금 길이로 공구,바꾼 길이로 공구,X (mm)'), both.find((l) => l.includes(',22,20,'))!.includes(',조일 수 있음,조일 수 있음,'), gone, off, status()]).toEqual([true, true, '', '22 mm → 30 mm ×2', '모두 3종류 → 2종류 · 바꿀 볼트 2개']);
+  });
+
   it('CSV · 엑셀 · PDF가 화면과 같은 답을 적고, 네 언어의 화면에 한국어가 남지 않는다', async () => {
     button('볼트 길이 CSV로 저장').click();
     await vi.waitFor(() => expect(saved.length).toBe(1));
@@ -135,11 +160,12 @@ describe('618차 볼트 종류 줄이기의 칸', () => {
     button('체결 부품 표 PDF로 저장').click();
     await vi.waitFor(() => expect(saved.length).toBe(3));
     const csv = (saved[0]!.text as string).split('\r\n').filter(Boolean);
-    const [counted, each] = await readXlsx(await bytes(saved[1]!.text as Blob));
+    const [counted, each, buys] = await readXlsx(await bytes(saved[1]!.text as Blob));
     const pdf = readPdf(saved[2]!.text as never).pages.flatMap((p) => p.marks.filter(isText).map((x) => x.text)).join(' ');
-    expect([saved.map((s) => s.tail), csv[0], csv.length, csv.find((l) => l.includes(',22,20,'))!.split(',').slice(1, 8), counted!.rows.slice(1, 4).map((r) => r.slice(1, 4)), each!.rows.length]).toEqual([
+    expect([saved.map((s) => s.tail), csv[0], csv.length, csv.find((l) => l.includes(',22,20,'))!.split(',').slice(1, 8), counted!.rows.slice(1, 4).map((r) => r.slice(1, 4)), each!.rows.length, buys!.rows.map((r) => r.slice(1, 4).join(' '))]).toEqual([
       ['-bolt-lengths.csv', '-bolt-lengths.xlsx', '-fasteners.pdf'], '\ufeff번호,볼트,지금 길이 (mm),바꿀 길이 (mm),되는 길이부터 (mm),되는 길이까지 (mm),길이 바꿈,까닭,X (mm),Y (mm),Z (mm)', 5,
       ['육각 볼트 M6', '22', '20', '15.5', '', '22 mm → 20 mm', '짧으면 물릴 길이가 모자람'], [['20', '1', '3'], ['22', '2', '0'], ['25', '1', '1']], 5,
+      ['파일의 길이 (mm) 살 길이 (mm) 개수', '20 20 1', '22 20 2', '25 25 1', '  1'],
     ]);
     // 글자를 그리지 못하는 시험 환경에서는 영어로 적힌다
     expect(['Reduce bolt lengths', 'Usable lengths per bolt', 'bolts to change: 2', 'drilling 4 mm deeper: number of lengths 1', '22.2 ~ 27.2'].filter((s) => !pdf.includes(s))).toEqual([]);

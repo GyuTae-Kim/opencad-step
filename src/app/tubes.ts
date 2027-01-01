@@ -778,8 +778,8 @@ export function readTube(s: SheetShape): TubeResult {
     }
   thick.sort((p, q) => q.n - p.n);
   for (const { r, n } of thick.slice(0, 4)) {
-    // 넓은 플랜지가 붙은 짧은 관은 벽이 온 겉의 여덟에 하나쯤이다(그런 것은 관이 아니어도 까닭으로 삼지 않는다)
-    if (n < 0.12 * total) break;
+    // 넓고 두꺼운 플랜지가 두 끝에 붙은 짧은 관은 벽이 온 겉의 열여섯에 하나쯤이다(619차 — 전에는 여덟에 하나). 관인지는 따라가 보아야 알고, 그런 것은 관이 아니어도 까닭으로 삼지 않는다
+    if (n < 0.06 * total) break;
     const straight = rounds.flatMap((g) => g.walls.filter((w) => !w.tube && Math.abs(w.r - r) < near).map((w) => ({ g, w }))).sort((p, q) => area[q.w.f]! - area[p.w.f]!)[0];
     let from: Spot;
     if (straight) {

@@ -45,6 +45,20 @@ describe('609차 조일 공구', () => {
     expect(left).toEqual([]);
   });
 
+  it('619차: 길이를 바꿔 본 답은 그 길이로 지은 조립의 답과 같다: 소켓 속에 들지 않는 끝, 볼트를 꺼낼 자리, 옆 볼트의 공구를 막는 끝', () => {
+    const [x, back]: [[number, number, number], [number, number, number]] = [[1, 0, 0], [-1, 0, 0]];
+    // 머리 밑 20에서 위로 50에 덮개(머리 5.3을 빼면 44.7까지 꺼냄). 옆에서 누워 들어오는 볼트의 끝은 −80 + 길이
+    const build = (long: number, side: number): Kit =>
+      pair(long).add('덮개', block(300, 300, 5), [0, 0, 70]).add('벽', plate([30, 30, 10], [0, 0, through(3.3235, 10)]), [-70, 0, 40], x, [0, 0, 1]).add('옆', hexB(side), [-80 + side, 0, 40], back, [0, 0, 1]);
+    const got = reach(build(30, 30), {}, { to: { 볼트: 60, 옆: 84 } });
+    const want = reach(build(60, 84));
+    const now = reach(build(30, 30));
+    const all = (g: ReturnType<typeof reach>): string[] => ['볼트', '옆'].map((n) => words(g, n));
+    expect(all(got)).toEqual(all(want));
+    expect([now.of('볼트').ends[0]!.path.ok, got.of('볼트').ends[0]!.path, got.of('볼트').ends[1]!.tools[0]!.why, Number(got.of('볼트').ends[1]!.tools[0]!.by!.toFixed(3))]).toEqual([true, { ok: false, why: 'lift', hits: got.of('볼트').ends[0]!.path.hits }, 'deep', 18]);
+    expect(got.of('볼트').ends[0]!.path.hits.map(got.name).sort()).toEqual(['덮개', '옆']);
+  });
+
   it('트인 데 · 벽 · 덮개 · 우물에서 되는 공구와, 안 되면 무엇에 얼마나 막히고 무엇을 얼마로 바꾸면 되는지', () => {
     const two = 'socket 됨 360, spanner 됨 360';
     expect([

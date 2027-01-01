@@ -5,6 +5,7 @@
  * - 볼트의 앞뒤로 비어 있는 만큼만 워커(wrench.worker.ts)에 한 번 묻고, 값을 바꿀 때는 화면에서 바로 다시 셈한다
  * - 쓰는 값이 비었으면 셈하지 않고 무엇이 비었는지 말한다. 앱이 채워 넣는 것은 지금 쓰인 길이들뿐이다
  * - 막는 것으로 보는 부품은 표를 찾을 때 보이던 것 모두다(조일 공구의 칸과 같다)
+ * - 619차: 바꾼 길이로 조일 공구가 들어가는지 다시 본다. 바꾼 볼트는 다른 볼트의 공구를 막는 것으로도 그 길이다. 살 목록 · 부품표의 칸은 boltswap.ts
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import type { Annotation3d } from 'opencad-viewer3d/annotate';
@@ -21,8 +22,9 @@ import { warningNodes } from './warnparts';
 import type { LookInput } from './looks';
 import { distinct, type Limits, type Say } from './boltlen';
 import { answerText, type Block, blocksOf, deepText, fieldOf, groupWords, lenAsk, type LenBase, lenOf, type LenRow, type Lengths, LEN_NOTES, lenTable, type LenTable, LIMIT, partAt, rangeText, readLengths, roomed, sumText, tally, growText, unthreaded, whyText, wrongText } from './boltlenask';
-import { frameAt } from './wrench';
-import type { RoomRequest, WrenchMarks, WrenchResponse } from './wrenchask';
+import { type Again, againSum, boughtText, change, stateText, swapsOf } from './boltswap';
+import { frameAt, type Tools, type WrenchResult } from './wrench';
+import { keptTools, type RoomRequest, wrenchAsk, type WrenchMarks, type WrenchRequest, type WrenchResponse, wrenchRows } from './wrenchask';
 
 type V3 = [number, number, number];
 const span = (s: string): HTMLElement => h('span', {}, s);
@@ -43,6 +45,10 @@ export class BoltLenPane implements WrenchMarks {
   private readonly keep = new Set<number>();
   private stop: (() => void) | null = null;
   private error = '';
+  /** 바꾼 길이로 다시 본 공구와 그 말(셈하는 동안 · 멈춘 까닭) */
+  again: Again | null = null;
+  private halt: (() => void) | null = null;
+  private readonly tool = h('div', {});
   private shown: { say: Say; label: string } | null = null;
   private key = '';
   private readonly at = new Map<LenRow, number>();
@@ -52,7 +58,7 @@ export class BoltLenPane implements WrenchMarks {
   private readonly wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
 
   /** seen은 표를 찾을 때 보이던 그물, mm은 장면 단위 하나의 mm, had는 체결 부품 표에 넣어 둔 한계(장면 단위) */
-  constructor(private readonly d: StepDoc, private host: Host, private readonly t: FastTable, private readonly seen: readonly string[], private readonly mm: number, had: { held: number | null; least: number | null; most: number | null }) {
+  constructor(private readonly d: StepDoc, private host: Host, private readonly t: FastTable, private readonly seen: readonly string[], private readonly mm: number, had: { held: number | null; least: number | null; most: number | null }, private readonly toolsNow: () => Tools | undefined = () => undefined) {
     const by = (v: number | null): number | null => (v === null ? null : v * mm);
     this.limits = { held: had.held, clear: null, least: by(had.least), most: by(had.most) };
     this.el.append(
@@ -68,9 +74,15 @@ export class BoltLenPane implements WrenchMarks {
     if (this.shown && !this.list.contains(document.activeElement)) this.host.drawMarks();
     return this;
   }
+  /** 부품표의 칸(bom.ts) */
+  bought(ids: readonly string[], tr: (ko: string) => string): string | undefined {
+    const { table: x } = this;
+    return x && swapsOf(x).size ? boughtText(this.t, x, ids, this.host.fmt, tr) : undefined;
+  }
   drop(): void {
     this.stop?.();
-    this.stop = null;
+    this.halt?.();
+    this.stop = this.halt = null;
     this.shown = null;
     if (this.key) this.host.viewer?.removeMesh?.(MESH);
     this.key = '';
@@ -94,8 +106,7 @@ export class BoltLenPane implements WrenchMarks {
       again('멈췄습니다.');
     });
     this.told.replaceChildren(span('볼트의 앞뒤로 비어 있는 데를 재는 중…'), count, ' ', quit);
-    this.stop = work<WrenchResponse & { id: number; type: string }>(
-      () => new Worker(new URL('../worker/wrench.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-wrench' }),
+    this.stop = this.send(
       (id) => ({ id, type: 'rooms', ...ask }) satisfies RoomRequest,
       (m, over) => {
         if (m.type === 'progress') count.textContent = ` ${fmtCount(m.done)} / ${fmtCount(m.total)}`;
@@ -112,6 +123,9 @@ export class BoltLenPane implements WrenchMarks {
       '볼트 종류 줄이기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.',
     );
   }
+  private send(ask: (id: number) => object, on: (m: WrenchResponse, over: () => void) => void, fail: (why: string) => void, missing: string): () => void {
+    return work<WrenchResponse & { id: number; type: string }>(() => new Worker(new URL('../worker/wrench.worker.ts', import.meta.url), { type: 'module', name: 'opencad-step-wrench' }), ask, on, fail, missing);
+  }
   /** 넣은 값으로 다시 셈해 그린다 */
   private solve(): void {
     const { base } = this;
@@ -126,6 +140,9 @@ export class BoltLenPane implements WrenchMarks {
     this.table = lenTable(this.t, base, this.limits, this.reads.map((r) => (r.bad.length ? [] : r.list)), this.keep);
     this.at.clear();
     this.shown = null;
+    this.halt?.();
+    this.halt = this.again = null;
+    this.tool.replaceChildren();
     this.draw();
     this.host.drawMarks();
   }
@@ -179,7 +196,7 @@ export class BoltLenPane implements WrenchMarks {
       ...base.groups.map((_, i) => this.group(x, i)),
       ...(x.pairs ? [hintLine(`함께 늘리면 서로 부딪히는 볼트 ${fmtCount(x.pairs)}쌍은 부딪히지 않는 데까지만 늘렸습니다.`)] : []),
       ...(base.headless ? [hintLine(`머리가 없는 멈춤 나사와 스터드 볼트 ${fmtCount(base.headless)}개는 보지 않았습니다.`)] : []),
-      ...(x.plans.length ? [h('div', { class: 'tree-tools' }, this.saver('csv', '볼트 길이 CSV로 저장'), this.saver('xlsx', '볼트 길이 엑셀로 저장')), hintLine('체결 부품 표 PDF에도 적습니다.')] : []),
+      ...(x.plans.length ? [...(swapsOf(x).size ? [h('div', { class: 'tree-tools' }, this.looker()), this.tool] : []), h('div', { class: 'tree-tools' }, this.saver('csv', '볼트 길이 CSV로 저장'), this.saver('xlsx', '볼트 길이 엑셀로 저장')), hintLine('체결 부품 표 PDF와 살 목록 CSV, 부품표 CSV에도 바꿀 길이를 적습니다. 파일의 길이도 그대로 남깁니다.')] : []),
     );
   }
   private saver(what: 'csv' | 'xlsx', label: string): HTMLElement {
@@ -190,11 +207,69 @@ export class BoltLenPane implements WrenchMarks {
       void import('./boltlenpaper')
         .catch(again)
         .then(async (m) => {
-          if (m && table && d.lens === this) void host.saveDxf?.(await m.lenFile(what, d, t, table, host.fmt));
+          if (m && table && d.lens === this) void host.saveDxf?.(await m.lenFile(what, d, t, table, host.fmt, this.again));
         });
     };
     b.addEventListener('click', once(save));
     return b;
+  }
+  // ───────────── 바꾼 길이로 공구 다시 보기(619차) ─────────────
+  private looker(): HTMLElement {
+    const b = h('button', { type: 'button', class: 'btn small' }, '바꾼 길이로 공구가 들어가는지 보기');
+    b.addEventListener('click', () => this.look());
+    return b;
+  }
+  /** 지금 길이로 한 번, 바꾼 길이로 한 번 대어 본다 */
+  private look(): void {
+    const { d, t, seen, mm, table: x } = this;
+    if (!x) return;
+    this.halt?.();
+    const tools = this.toolsNow() ?? keptTools();
+    const quit = h('button', { type: 'button', class: 'btn small' }, '멈추기');
+    const say = (why: string): void => {
+      this.halt = null;
+      this.tool.replaceChildren(h('p', { class: 'hint', role: 'status' }, span(why)));
+    };
+    quit.addEventListener('click', () => {
+      this.halt?.();
+      say('멈췄습니다.');
+    });
+    this.tool.replaceChildren(h('p', { class: 'hint', role: 'status' }, span('지금 길이와 바꾼 길이로 공구를 대어 보는 중…'), ' ', quit));
+    const swaps = swapsOf(x);
+    const run = (ask: ReturnType<typeof wrenchAsk>['ask'], on: (r: WrenchResult) => void): void => {
+      this.halt = this.send(
+        (id) => ({ id, type: 'wrench', ...ask }) satisfies WrenchRequest,
+        (m, over) => {
+          if (m.type !== 'wrench') return;
+          over();
+          this.halt = null;
+          on(m.result);
+        },
+        say,
+        '조일 공구 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.',
+      );
+    };
+    const { ask, ids } = wrenchAsk(d, t, seen, mm, tools, swaps);
+    run(wrenchAsk(d, t, seen, mm, tools).ask, (now) => run(ask, (then) => {
+      this.again = { now, then, ask, rows: wrenchRows(then, ask, t, ids, mm, d) };
+      this.tells(x);
+    }));
+  }
+  private tells(x: LenTable): void {
+    const a = this.again!;
+    const f = this.host.fmt;
+    const { moved, ok, worse, better } = againSum(a, x, swapsOf(x));
+    const row = (i: number): HTMLElement => {
+      const r = a.rows.find((q) => q.joints.includes(i))!;
+      return h('div', { role: 'listitem', class: `vol-line${change(a, i) < 0 ? ' fit-off' : ''}` }, h('b', { class: 'num' }, x.base.tags[i]!), ' ', span(stateText(a.now, i)), ' → ', ...r.lines(f).flatMap((l, k) => [...(k ? [' · '] : []), ...l.flatMap((s, q) => (q ? [' ', span(s)] : [span(s)]))]));
+    };
+    const list = (title: string, l: number[]): HTMLElement[] => (l.length ? [hintLine(title), ...growList(l, SHOWN, 50, l, h('div', { role: 'list', 'aria-label': title }), row, (n) => `그 밖 ${fmtCount(l.length - n)}줄은 목록에 넣지 않았습니다.`)] : []);
+    this.tool.replaceChildren(
+      h('p', { class: 'len-sum', role: 'status' }, h('b', {}, `바꿀 볼트 ${fmtCount(moved)}개 가운데 ${fmtCount(ok)}개를 바꾼 길이로 조일 수 있습니다`)),
+      ...list('바꾸면 공구가 나빠지는 볼트', worse), ...list('바꾸면 공구가 나아지는 볼트', better),
+      ...(worse.length + better.length ? [] : [hintLine('지금 길이일 때와 답이 같습니다.')]),
+      hintLine('「공구가 들어가는지 보기」에 넣은 공구의 치수로 봅니다. 치수나 길이를 고쳤으면 다시 누르십시오.'),
+    );
   }
   private group(x: LenTable, i: number): HTMLElement {
     const f = this.host.fmt;

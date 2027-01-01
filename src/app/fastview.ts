@@ -116,7 +116,7 @@ export const fastView = findGroup<FastTable, More, FastenResult>({
         void import('./fastpaper')
           .catch(again)
           .then((m) => {
-            if (m && open()) void host.saveDxf?.(what === 'pdf' ? m.fastPdf(d, t, more.limits, f, more.wrench?.table, more.lens?.table) : m.fastCsvFile(d, t, more.limits, f, what));
+            if (m && open()) void host.saveDxf?.(what === 'pdf' ? m.fastPdf(d, t, more.limits, f, more.wrench?.table, more.lens?.table) : m.fastCsvFile(d, t, more.limits, f, what, more.lens?.table));
           });
       };
       tools.push(['살 목록 CSV로 저장', save('buy')]);
@@ -147,7 +147,7 @@ export const fastView = findGroup<FastTable, More, FastenResult>({
           .catch(again)
           .then((m) => {
             if (!m || !open() || more.lens) return;
-            const pane = new m.BoltLenPane(d, host, t, around.get(d) ?? t.ids, sceneMm(d.scene.units) || 1, more.limits);
+            const pane = new m.BoltLenPane(d, host, t, around.get(d) ?? t.ids, sceneMm(d.scene.units) || 1, more.limits, () => more.wrench?.table?.ask.tools);
             more.lens = pane;
             d.lens = pane;
             more.place.prepend(pane.el);

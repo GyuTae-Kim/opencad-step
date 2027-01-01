@@ -16,6 +16,7 @@ import { fmtCount } from './format';
 import { sizeKey } from './wrench';
 import { inker } from './nameink';
 import { lenSections } from './boltlenpaper';
+import { splitBuy } from './boltswap';
 import type { LenTable } from './boltlenask';
 import type { P2 } from './outline';
 import { placeName } from './panelview';
@@ -39,15 +40,18 @@ const clashText = (x: Item, f: Fmt, tr: Say): string[] => x.clash.map((c) => tr(
 const boltNotes = (j: Joint, l: FastLimits, f: Fmt, tr: Say): string[] => [...j.flags.map((q) => tr(flagText(q, f))), ...boltFaults(j, l).map((q) => tr(FAULT[q]))];
 const sideNo = (s: FitSide): string => (s.no === null ? s.name : String(s.no));
 
-export function buyCsv(t: Pick<FastTable, 'buy' | 'doubts'>, f: Fmt, tr: Say = (x) => x): (string | number)[][] {
+/** 619차: 볼트 종류를 줄여 둔 것(lens)이 있으면 살 길이마다 줄을 나누고, 파일의 길이 곁에 살 길이를 적는다 */
+export function buyCsv(t: Pick<FastTable, 'buy' | 'doubts'> & Partial<Pick<FastTable, 'joints'>>, f: Fmt, tr: Say = (x) => x, lens: LenTable | null = null): (string | number)[][] {
   const u = (ko: string): string => `${tr(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const n = (v: number | null | undefined): string | number => (v ? Number((v * f.factor).toFixed(5)) + 0 : '');
+  const some = lens?.plans.length && t.joints ? { joints: t.joints, mm: lens.base.mm } : null;
+  const rows = [...(some ? splitBuy({ joints: some.joints, buy: t.buy }, lens!) : t.buy.map((row) => ({ row, to: null }))), ...t.doubts.map((row) => ({ row, to: null }))];
   return [
-    [tr('종류'), tr('호칭'), tr('개수'), tr('번호'), tr('이름'), u('잰 지름'), u('길이'), u('두께'), u('맞변이나 바깥지름'), u('머리 높이'), tr('비고')],
-    ...[...t.buy, ...t.doubts].map(({ first: x, items, nos, names }: BuyRow) => {
+    [tr('종류'), tr('호칭'), tr('개수'), tr('번호'), tr('이름'), u('잰 지름'), u(some ? '파일의 길이' : '길이'), ...(some ? [u('살 길이'), tr('길이 바꿈')] : []), u('두께'), u('맞변이나 바깥지름'), u('머리 높이'), tr('비고')],
+    ...rows.map(({ row: { first: x, items, nos, names }, to }) => {
       const thin = x.kind === 'nut' || x.kind === 'washer';
       const bits = x.kind ? itemBits(x, f).filter((s) => !/^(?:맞변|높이|머리 지름|머리 높이) /.test(s)) : [DOUBT[x.doubt!]];
-      return [tr(x.kind ? kindName(x) : '모름'), x.size?.label ?? '', items.length, nos.join('; '), names.join('; ') || tr('(이름 없음)'), n(x.d), n(thin ? 0 : x.long), n(thin ? x.long : 0), n(x.wide), n(x.high && !thin ? x.high : 0), [...bits.map(tr), ...clashText(x, f, tr)].join('; ')];
+      return [tr(x.kind ? kindName(x) : '모름'), x.size?.label ?? '', items.length, nos.join('; '), names.join('; ') || tr('(이름 없음)'), n(x.d), n(thin ? 0 : x.long), ...(some ? [n(thin ? 0 : to === null ? x.long : to / some.mm), to === null ? (x.kind === 'bolt' ? tr('그대로') : '') : `${f.len(x.long)} → ${f.len(to / some.mm)}`] : []), n(thin ? x.long : 0), n(x.wide), n(x.high && !thin ? x.high : 0), [...bits.map(tr), ...clashText(x, f, tr)].join('; ')];
     }),
   ];
 }
@@ -66,11 +70,11 @@ export function boltCsv(t: Pick<FastTable, 'bolts' | 'ids' | 'sideOf'>, l: FastL
     ),
   ];
 }
-export function fastCsvFile(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, what: 'buy' | 'bolts'): File {
+export function fastCsvFile(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, what: 'buy' | 'bolts', lens: LenTable | null = null): File {
   const tr: Say = (ko) => translate(ko, screenLanguage());
   const buy = what === 'buy';
   // 화면에 쓰는 이름에는 글의 방향을 가두는 보이지 않는 글자가 있다
-  const rows = buy ? buyCsv(t, f, tr) : boltCsv(t, l, f, (id) => tr(placeName(d, id)).replace(/[\u2066-\u2069]/g, ''), tr);
+  const rows = buy ? buyCsv(t, f, tr, lens) : boltCsv(t, l, f, (id) => tr(placeName(d, id)).replace(/[\u2066-\u2069]/g, ''), tr);
   return { text: `\ufeff${toCsv(rows)}`, type: 'text/csv', tail: buy ? '-fasteners.csv' : '-bolts.csv', notes: [buy ? `체결 부품의 살 목록을 CSV로 저장했습니다: 모두 ${fmtCount(rows.length - 1)}줄.` : `볼트마다의 표를 CSV로 저장했습니다: 볼트마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`] };
 }
 
@@ -230,7 +234,8 @@ export function fastPdf(d: StepDoc, t: FastTable, l: FastLimits, f: Fmt, w: Wren
   };
   const v = (x: number | null): string => (x === null ? '—' : f.lenNum(x));
   const names = (x: BuyRow): string => x.names.map((s) => flat(s) || tr('(이름 없음)')).join(', ');
-  table('살 목록', [['번호', 20], ['종류와 규격', 62], ['이름', 0], ['개수', 15, true]], t.buy.map((x) => ({ cells: [x.nos.join(', '), tr(itemName(x.first, f)), names(x), fmtCount(x.items.length)], notes: [...itemBits(x.first, f).map(tr), ...clashText(x.first, f, tr)], off: x.first.clash.length > 0 })));
+  const buys = lens?.plans.length ? splitBuy(t, lens) : t.buy.map((row) => ({ row, to: null }));
+  table('살 목록', [['번호', 20], ['종류와 규격', 62], ['이름', 0], ['개수', 15, true]], buys.map(({ row: x, to }) => ({ cells: [x.nos.join(', '), tr(itemName(x.first, f)), names(x), fmtCount(x.items.length)], notes: [...(to === null ? [] : [`${tr('살 길이')} ${f.len(to / lens!.base.mm)}`]), ...itemBits(x.first, f).map(tr), ...clashText(x.first, f, tr)], off: x.first.clash.length > 0 })));
   table('볼트마다', [['번호', 12], ['종류와 규격', 0], ['조인 부품', 22], ['조이는 두께', 19, 'len'], ['물린 길이', 23.5, 'len'], ['나온 길이', 18, 'len'], ['와셔', 14, true], ['개수', 16, true]], t.bolts.map(({ first: j, list }) => {
     const notes = boltNotes(j, l, f, tr);
     const into = j.into.length ? [`${tr(j.into.some((q) => q.how === 'nut') ? '너트' : '나사 구멍')} ${j.into.map((q) => sideNo(t.sideOf(q.seat))).join(', ')}`] : [];

@@ -106,6 +106,10 @@ const SORT_LINES: Record<string, number> = {
   // 618차: 구멍의 벽을 축을 따라 세움(7 → 8 — 보이지 않음). 볼트의 길이는 짧은 것부터, 규격은 가는 것부터, 줄은 지금 길이의 차례(수)
   'src/app/fasten.ts': 8,
   'src/app/boltlen.ts': 4,
+  // 619차: 살 목록의 번호(작은 것부터). 손이 끼일 데는 굵기의 차례 · 들어올 수 있는 것 · 넓은 것부터(수)이고, 나머지 둘은 셈 속(보이지 않음)
+  'src/app/boltswap.ts': 1,
+  'src/app/pinch.ts': 2,
+  'src/app/pinchskin.ts': 1,
   'src/app/boltlenask.ts': 2,
   'src/app/fastname.ts': 1,
   // 살 목록은 종류 · 머리 · 호칭 · 길이, 볼트의 줄은 부품 번호 · 조이는 두께, 번호의 나열(수로만 견준다)
