@@ -172,6 +172,8 @@ const TIMERS: Record<string, [count: number, what: string]> = {
   'src/app/resize.ts': [1, '한 번 누르기·두 번 누르기 가르기'],
   'src/app/treeview.ts': [1, '길게 누르기 셈'],
   'src/worker/parse.worker.ts': [1, '해석 쉼'],
+  // 622차: 이어 움직이는 동안의 틈을 찾는 사이 쉼 — 자세의 겹침과 바뀐 틈의 물음을 받는다(닫지 않음)
+  'src/worker/move.worker.ts': [1, '틈을 찾는 사이 쉼'],
   // STEP STL 변환 쪽: 내려받기 임시 주소 거두기(app.ts 내려받기와 같은 일 — 보이는 것을 닫지 않음)
   'src/convert/tool.ts': [1, '내려받기 주소 거두기(STEP STL 변환 쪽)'],
   // 규격 부품 CAD 쪽: STEP·DXF 내려받기 임시 주소 거두기(STEP STL 변환 쪽과 같은 일 — 보이는 것을 닫지 않음)

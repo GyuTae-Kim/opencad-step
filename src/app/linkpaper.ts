@@ -1,5 +1,5 @@
 /**
- * 이어 움직이기의 파일(620차 — 저장할 때 받는 조각): A4 세로의 PDF(답 · 걸리는 부품 · 고른 이음 · 처음과 끝의 그림 · 부품마다 가는 만큼 · 그래프 · 자세의 표), 자세마다 한 줄인 CSV, 자세 · 부품 · 걸리는 데 · 이음의 장이 든 엑셀. 값과 글은 화면(linkview.ts)과 같고 화면 언어로 적는다
+ * 이어 움직이기의 파일(620차 — 저장할 때 받는 조각): A4 세로의 PDF(답 · 걸리는 부품 · 가까워지는 부품 · 고른 이음 · 처음과 끝의 그림 · 부품마다 가는 만큼 · 그래프 · 자세의 표), 자세마다 한 줄인 CSV, 자세 · 부품 · 걸리는 데 · 가까워지는 데 · 이음의 장이 든 엑셀. 값과 글은 화면(linkview.ts)과 같고 화면 언어로 적는다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
 import { translate } from '../../site/i18n-core.mjs';
@@ -8,7 +8,8 @@ import { type Fmt, screenLanguage } from './display';
 import { toCsv } from './export';
 import type { FileNote } from './facedxf';
 import { fmtCount } from './format';
-import { BUMP_LIST, bumpCares, bumpNotes, bumpSays, type Drawn, endWhy, freeOf, freeText, goneBy, LINK_LIMITS, matrixOf, plotOf, reachText, stepsOf, TIE } from './linkask';
+import { BUMP_LIST, bumpCares, bumpNotes, bumpSays, type Drawn, endWhy, freeOf, freeText, gapNotes, gapNum, gearNotes, goneBy, LINK_LIMITS, matrixOf, narrowText, NEAR_PAST, nearCares, nearSays, plotOf, reachText, stepsOf, teethText, TIE } from './linkask';
+import { type LinkGap, MANY } from './linksweep';
 import type { LinkSource } from './linkview';
 import { posed } from './moveask';
 import { inker } from './nameink';
@@ -41,18 +42,35 @@ const moveText = (s: LinkSource, tr: Say): string => {
   return `${built.parts[1]!.map((p) => nameOf(s, p)).join(' + ')} · ${tr(m.kind === 'turn' ? '돌리기' : '밀기')} · ${clean(tr(m.axis))} · ${s.pose(m.lo)} ~ ${s.pose(m.hi)}`;
 };
 /** 고른 이음 한 줄씩 */
-const tieRows = (s: LinkSource, f: Fmt, tr: Say): { no: number; kind: string; parts: string; gap: number | null }[] => s.table.ties.map((t, i) => ({ no: i + 1, kind: tr(TIE[t.kind]), parts: t.parts.map((p) => nameOf(s, p)).join(' ↔ '), gap: t.gap > 0 ? Number((t.gap * f.factor).toPrecision(4)) : null }));
+const tieRows = (s: LinkSource, f: Fmt, tr: Say): { no: number; kind: string; parts: string; gap: number | null }[] => s.table.ties.map((t, i) => ({ no: i + 1, kind: `${tr(TIE[t.kind])}${t.teeth ? ` ${teethText(t, f)}` : ''}`, parts: t.parts.map((p) => nameOf(s, p)).join(' ↔ '), gap: t.gap > 0 ? Number((t.gap * f.factor).toPrecision(4)) : null }));
 /** 걸리는 데의 줄들: 어디서 무엇이 걸리는지와, 본 것 · 보지 않은 것. bad는 그대로 믿으면 안 되는 것 */
 const bumpLines = (s: LinkSource, f: Fmt, tr: Say): { says: string[]; cares: { text: string; bad?: true }[] } => {
   const { bumps: b, path, motion } = s.table;
   if (!b) return { says: [], cares: [{ text: tr(LINK_LIMITS[0]), bad: true }] };
   const free = freeText(b, path, s.pose);
+  const narrow = narrowText(b, f);
+  const range = [motion.lo, motion.hi] as const;
+  const pair = (x: { a: number; b: number } | null): string => (x ? ` · ${pairName(s, x.a)} ↔ ${pairName(s, x.b)}` : '');
   return {
-    says: [...bumpSays(b, path, s.pose, [motion.lo, motion.hi]).map((x) => `${tr(x.text)}${x.hit ? ` · ${pairName(s, x.hit.a)} ↔ ${pairName(s, x.hit.b)}` : ''}`), ...(free ? [tr(free)] : [])],
-    cares: bumpCares(b, f).map((x) => ({ ...x, text: tr(x.text) })),
+    says: [...bumpSays(b, path, s.pose, range).map((x) => `${tr(x.text)}${pair(x.hit)}`), ...(free ? [tr(free)] : []), ...nearSays(b, s.pose, f, range).map((x) => `${tr(x.text)}${pair(x.gap)}`), ...(narrow ? [tr(narrow)] : [])],
+    cares: [...bumpCares(b, f), ...nearCares(b, f, MANY)].map((x) => ({ ...x, text: tr(x.text) })),
   };
 };
+/** 가까워지는 것마다 한 줄(머리 줄 포함): 틈 · 자세 · 두 부품 · 두 자리 · 덧말. 걸린 뒤의 것은 덧말에 그렇게 적는다 */
+function gapRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] {
+  const near = s.table.bumps?.all ? s.table.bumps.hits.near : undefined;
+  // 실제로 갈 수 있는 데의 것부터
+  const list = near ? [false, true].flatMap((past) => [...near.down, ...near.up].filter((p) => p.past === past).flatMap((p) => p.list.map((x): { x: LinkGap; past: boolean } => ({ x, past })))) : [];
+  if (!list.length) return [];
+  const u = f.unit ? ` (${f.unit})` : '';
+  return [
+    [`${tr('가장 가까워지는 틈')}${u}`, `${tr('그 자세')}${s.table.motion.kind === 'turn' ? ' (°)' : u}`, tr('부품'), tr('가까워지는 상대'), ...[1, 2].flatMap((k) => ['X', 'Y', 'Z'].map((c) => `${c}${k}${u}`)), tr('비고')],
+    ...list.map(({ x, past }) => [x.hit ? 0 : gapNum(f, x.d), poseNum(s, f, x.s), pairName(s, x.a), pairName(s, x.b), ...x.p.map(coord(f)), ...x.q.map(coord(f)), [...(past ? [NEAR_PAST] : []), ...(x.hit ? [`${s.pose(x.s)}에서 걸립니다`] : []), ...gapNotes(x, s.pose, f)].map(tr).join('; ')]),
+  ];
+}
 const pairName = (s: LinkSource, k: number): string => clean(s.body(s.table.bumps!.sent.ids[k]!));
+/** 좌표 하나를 표시 단위로 */
+const coord = (f: Fmt) => (v: number): number => Number((v * f.factor).toPrecision(7)) + 0;
 /** 걸리는 것마다 한 줄(머리 줄 포함). 없으면 빈 목록 */
 function bumpRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] {
   const b = s.table.bumps;
@@ -61,7 +79,7 @@ function bumpRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] {
   const u = f.unit ? ` (${f.unit})` : '';
   return [
     [`${tr('처음 걸리는 자세')}${s.table.motion.kind === 'turn' ? ' (°)' : u}`, tr('부품'), tr('맞닿는 부품'), `X${u}`, `Y${u}`, `Z${u}`, tr('비고')],
-    ...list.map((x) => [poseNum(s, f, x.s), pairName(s, x.a), pairName(s, x.b), ...x.at.map((v) => Number((v * f.factor).toPrecision(7)) + 0), bumpNotes(b!, x).map(tr).join('; ')]),
+    ...list.map((x) => [poseNum(s, f, x.s), pairName(s, x.a), pairName(s, x.b), ...x.at.map(coord(f)), bumpNotes(b!, x).map(tr).join('; ')]),
   ];
 }
 /** 답의 줄들: 갈 수 있는 데와 까닭 */
@@ -70,6 +88,7 @@ const answers = (s: LinkSource, tr: Say): string[] => {
   const side = [...(motion.hi > 0 ? [path.up] : []), ...(motion.lo < 0 ? [path.down] : [])];
   return reachText(path, s.pose, [motion.lo, motion.hi]).map((q, i) => { const why = endWhy(side[i]!, built.from); return `${tr(q)}${why ? `. ${tr(why)}` : ''}`; });
 };
+const gearLines = (s: LinkSource, f: Fmt, tr: Say): string[] => gearNotes(s.table.built, f).map((x) => `${x.no === null ? '' : `${tr(`맞물림 ${x.no}`)}: `}${tr(x.text)}`);
 const idleTexts = (s: LinkSource, tr: Say): string[] => (s.table.built.idle.length ? [`${tr('제 축으로만 도는 핀은 끼워진 부품과 함께 움직이는 것으로 봅니다:')} ${s.table.built.idle.map((x) => `${nameOf(s, x.part)} → ${nameOf(s, x.by)}`).join(' · ')}`] : []);
 
 /** 자세마다 한 줄: 부품마다 돈 각과 가운데가 간 거리, 고른 점마다 간 거리와 자리 */
@@ -211,8 +230,16 @@ export function linkPdf(s: LinkSource, f: Fmt, viewer: Viewer3d | null, photo: (
     y -= 1;
     para(tr(BUMP_LIST), 2.1, 3.8);
   }
+  const gaps = gapRows(s, f, tr);
+  if (gaps.length) {
+    name('가까워지는 부품');
+    table(gaps.map((r, i) => [...r.slice(0, 4), r[10]!].map((v) => (typeof v === 'number' && i ? f.num(v, 3) : String(v)))), [24, 22, 0, 0, 62], 5);
+  }
   name('고른 이음');
   table([['No.', tr('종류'), tr('부품'), `${tr('지름의 틈')}${f.unit ? ` (${f.unit})` : ''}`], ...tieRows(s, f, tr).map((r) => [String(r.no), r.kind, r.parts, r.gap === null ? '—' : f.num(r.gap, 4)])], [9, 42, 0, 26], 3);
+  const gears = gearLines(s, f, tr);
+  if (gears.length) y -= 1;
+  for (const x of gears) para(x, 2.1, 3.8);
   name('부품마다 가는 만큼');
   const went = wentRows(s, f, tr);
   table(went.map((r, i) => r.map((v) => (typeof v === 'number' ? f.num(v, 3) : i && v === '' ? '' : v))), [0, 20, 20, 20, 20, 28, 20]);
@@ -257,11 +284,12 @@ export async function linkFile(what: 'pdf' | 'csv' | 'xlsx', s: LinkSource, f: F
   const rows = linkRows(s, f, tr);
   const bumps = bumpLines(s, f, tr);
   const hits = bumpRows(s, f, tr);
-  const notes = [...answers(s, tr), ...bumps.says, ...bumps.cares.map((x) => x.text), ...(hits.length ? [tr(BUMP_LIST)] : []), `${tr('끄는 부품')}: ${moveText(s, tr)}`, `${tr('가만히 있는 부품')}: ${s.table.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`, ...idleTexts(s, tr), ...LINK_LIMITS.slice(1).map(tr)];
+  const gaps = gapRows(s, f, tr);
+  const notes = [...answers(s, tr), ...bumps.says, ...bumps.cares.map((x) => x.text), ...(hits.length ? [tr(BUMP_LIST)] : []), `${tr('끄는 부품')}: ${moveText(s, tr)}`, `${tr('가만히 있는 부품')}: ${s.table.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`, ...idleTexts(s, tr), ...gearLines(s, f, tr), ...LINK_LIMITS.slice(1).map(tr)];
   const more = partial(s.d) ? [PARTIAL] : [];
   if (what === 'csv') {
     // 표만 남으면 걸리지 않는다는 말로 읽힌다: 답과 한계를 밑에 적는다
-    const text = toCsv([...rows, [], ...(hits.length ? [...hits, []] : []), ...notes.map((q) => [q])]);
+    const text = toCsv([...rows, [], ...(hits.length ? [...hits, []] : []), ...(gaps.length ? [...gaps, []] : []), ...notes.map((q) => [q])]);
     return { text: `\ufeff${text}`, type: 'text/csv', tail: '-linkage.csv', notes: [`이어 움직이기를 CSV로 저장했습니다: 자세마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`, ...more] };
   }
   const cell = (v: string | number): Cell => (typeof v === 'number' ? { num: String(v), places: Math.min(3, (String(v).split('.')[1] ?? '').length) } : v);
@@ -271,7 +299,8 @@ export async function linkFile(what: 'pdf' | 'csv' | 'xlsx', s: LinkSource, f: F
     { name: tr('자세'), rows: [bold(rows[0]!), ...rows.slice(1).map((r) => r.map(cell))], wide: rows[0]!.map((_, i) => (i ? 22 : 14)), head: 1 },
     { name: tr('부품'), rows: [bold(went[0]!), ...went.slice(1).map((r) => r.map(cell))], wide: [36, 18, 16, 18, 16, 26, 16], head: 1 },
     ...(hits.length ? [{ name: tr('걸리는 부품'), rows: [bold(hits[0]!), ...hits.slice(1).map((r) => r.map(cell))], wide: [22, 36, 36, 14, 14, 14, 44], head: 1 }] : []),
+    ...(gaps.length ? [{ name: tr('가까워지는 부품'), rows: [bold(gaps[0]!), ...gaps.slice(1).map((r) => r.map(cell))], wide: [24, 18, 36, 36, 14, 14, 14, 14, 14, 14, 60], head: 1 }] : []),
     { name: tr('이음과 답'), rows: [bold(['No.', tr('종류'), tr('부품'), `${tr('지름의 틈')}${f.unit ? ` (${f.unit})` : ''}`]), ...tieRows(s, f, tr).map((r): Cell[] => [{ num: String(r.no) }, r.kind, r.parts, r.gap === null ? '' : cell(r.gap)]), [], ...notes.map((q): Cell[] => [q])], wide: [8, 26, 60, 16], head: 1 },
   ]);
-  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-linkage.xlsx', notes: [`이어 움직이기를 엑셀로 저장했습니다: 자세 ${fmtCount(rows.length - 1)}줄과 부품 · 걸리는 부품 · 이음과 답의 장.`, ...more] };
+  return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-linkage.xlsx', notes: [`이어 움직이기를 엑셀로 저장했습니다: 자세 ${fmtCount(rows.length - 1)}줄과 부품 · 걸리는 부품 · 가까워지는 부품 · 이음과 답의 장.`, ...more] };
 }

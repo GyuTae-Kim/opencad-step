@@ -516,7 +516,7 @@ const ROWS: Row[] = [
     what: '움직여 보기(597차) — 찾는 동안은 상태 줄(role=status), 끝나면 처음 걸리는 데를 say로, 찾지 못한 까닭과 받지 않은 범위는 role=alert. 줄과 칸은 다시 그린다. 지금 각 · 길이는 막대의 aria-valuetext가 읽힌다',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/moveview.ts children']: 18, ['src/app/moveview.ts role']: 4, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 1 },
+    sites: { ['src/app/moveview.ts children']: 18, ['src/app/moveview.ts role']: 5, ['src/app/moveview.ts say']: 1, ['src/app/moveview.ts text']: 1 },
     proof: [
       ['src/app/moveview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, h\('span', \{\}, '걸리는 데를 찾는 중…'\)/],
       ['src/app/moveview.ts', /role: bad \? 'alert' : 'status'/],
@@ -548,10 +548,10 @@ const ROWS: Row[] = [
   },
   {
     id: 'N56',
-    what: '이어 움직이기(620차) — 끼움에서 축을 찾는 중 · 셈하지 않은 것 · 어디까지 움직이는지는 상태 줄(role=status — 이음을 고른 뒤), 더할 이음과 점을 고르지 않은 까닭은 role=alert. 부품마다의 줄과 그래프, 지금 자세의 각은 그 아래에 이어지는 글(막대의 값은 막대가 읽는다). 621차: 걸리는 데를 찾는 중은 상태 줄, 다 찾으면 어디서 걸리는지를 say로, 찾지 못한 까닭은 role=alert',
+    what: '이어 움직이기(620차) — 끼움에서 축을 찾는 중 · 셈하지 않은 것 · 어디까지 움직이는지는 상태 줄(role=status — 이음을 고른 뒤), 더할 이음과 점을 고르지 않은 까닭은 role=alert. 부품마다의 줄과 그래프, 지금 자세의 각은 그 아래에 이어지는 글(막대의 값은 막대가 읽는다). 621차: 걸리는 데를 찾는 중은 상태 줄, 다 찾으면 어디서 걸리는지를 say로, 찾지 못한 까닭은 role=alert. 622차: 가까워지는 틈도 다 찾으면 say로, 받지 않은 잇수와 틈의 까닭은 role=alert',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/linkview.ts children']: 9, ['src/app/linkview.ts role']: 8, ['src/app/linkview.ts say']: 1, ['src/app/linkview.ts text']: 2 },
+    sites: { ['src/app/linkview.ts children']: 9, ['src/app/linkview.ts role']: 10, ['src/app/linkview.ts say']: 2, ['src/app/linkview.ts text']: 2 },
     proof: [
       ['src/app/linkview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, '끼움에서 축을 찾는 중…'\)/],
       ['src/app/linkview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],

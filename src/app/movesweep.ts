@@ -254,6 +254,25 @@ export class Part {
     return (q.kind === 'cone' || q.kind === 'torus') && len(cross(sub(p, q.o), q.a)) < this.tol / 8;
   }
 
+  /**
+   * 도는 축 둘레로 온통 둥근 면(돌리기에서만 — 622차): 제자리인 면 가운데 테두리가 모두 그 축의 온 원인 것. 이 축으로 아무리 돌아도 어느 점까지의 거리도 바뀌지 않는다
+   */
+  rounds(): Uint8Array {
+    const { b, P, nt, tol } = this;
+    const nb = this.beside();
+    const out = Uint8Array.from(this.still);
+    const r = (v: number): number => Math.hypot(P[v * 3]!, P[v * 3 + 1]!);
+    for (let t = 0; t < nt; t++) for (let i = 0; i < 3; i++) {
+      const g = nb[t * 3 + i]!;
+      if (g === -1) continue;
+      const [p, q] = [b.I[t * 3 + i]!, b.I[t * 3 + ((i + 1) % 3)]!];
+      // 축이 네모의 한가운데면 네 귀까지의 거리가 모두 같다: 건너편이 그 축의 둥근 면인 변만 원이다
+      if (g < 0 || !this.still[g] || (!curved(this.q[g]) && !curved(this.q[b.F[t]!])) || Math.abs(r(p) - r(q)) > tol / 8 || Math.abs(P[p * 3 + 2]! - P[q * 3 + 2]!) > tol / 8) out[b.F[t]!] = 0;
+    }
+    // 나뉜 반쪽들은 곡면 하나로 본다
+    const bad = new Set(Array.from(b.same).filter((_, f) => !out[f]));
+    return out.map((v, f) => (v && !bad.has(b.same[f]!) ? 1 : 0));
+  }
   /** 변마다 건너편 삼각형의 면(같은 곡면이면 −1) */
   private beside(): Int32Array {
     if (this.nb) return this.nb;

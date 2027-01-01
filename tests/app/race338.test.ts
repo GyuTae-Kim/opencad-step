@@ -140,7 +140,8 @@ const WAITS: Record<string, number> = {
   // 620차: 이어 움직이기의 묶음을 받는 사이 닫았거나 이미 열었으면 열지 않음, 그 파일은 그새 닫았으면 저장하지 않음
   'src/app/moveview.ts': 12,
   // 621차: 걸리는 데를 찾는 워커 — 이음이 바뀌었으면(그 표가 아니거나 그 워커가 아니면) 온 답을 버린다
-  'src/app/linkview.ts': 6,
+  // 622차: 보려는 틈이 바뀌면 같은 워커에 다시 묻기(앞 틈의 답은 버린다 — 6 → 7)
+  'src/app/linkview.ts': 7,
   'src/app/pinchview.ts': 1,
   // 598차: 검사표 — 묶음의 조각을 받은 뒤(C22), 읽고 저장하고 들이는 넷(C23)
   'src/app/inspecttool.ts': 1,

@@ -5,6 +5,7 @@
  * - 조립된 자세에서 이어지는 답만 따라간다. 걸음마다 「그 걸음 동안 내내, 지금 답의 둘레에 답이 꼭 하나」인 만큼만 간다: 지금 기울기의 역으로 지은 되풀이가 그 둘레를 제 안으로 줄여 보내는 만큼(줄임 사상).
  *   그래서 걸음 사이에 다른 갈래로 건너뛰지 않는다. 죽는 점에 다가가면 역이 끝없이 커져 걸음이 저절로 줄고, 넘어가지 않는다
  * - 멈춘 데가 죽는 점인지 갈라지는 데인지는 못 도는 쪽의 힘(왼쪽 영벡터 ℓ)으로 가른다. ℓ·∂F/∂s가 0이 아니면 그 자세를 지나면 답이 없다(더 못 감). 0이면 답이 둘로 갈라진다. 이음의 틈만으로도 넘어갈 수 있는 것은 갈라지는 것으로 친다
+ * - 맞물림(622차)은 식 하나다: 두 톱니의 축을 함께 잡은 링크에서 볼 때 두 각이 넣은 비로 함께 돌고, 랙은 톱니가 돈 만큼 홈을 따라 간다. 각의 일차식이라 걸음을 줄이지 않는다
  * - 자유가 남는지(이음이 모자람) 넘치는지는 이음의 자리를 아무 데로나 흩어 놓고 센다: 지금 자세가 우연히 한 줄이어도 수는 달라지지 않는다
  *
  * 일의 양: 걸음마다 모르는 수(움직이는 부품의 세 배)의 세제곱. 걸음의 수는 범위 ÷ 걸음이고, 죽는 점 앞에서는 남은 거리의 로그만큼 더
@@ -20,11 +21,22 @@ export interface Join {
   /** 미끄럼의 방향(단위) */
   dir?: P2;
 }
+/** 맞물림 하나(622차). a · b 맞물린 두 링크(랙이면 a가 톱니, b가 랙), c 두 축(랙이면 톱니의 축과 랙의 홈)을 함께 잡은 링크 */
+export interface Gear {
+  a: number;
+  b: number;
+  c: number;
+  /** c에서 볼 때 a가 1라디안 돌면 b가 도는 각(바깥 물림은 음수). 랙이면 b가 dir 쪽으로 가는 길이 */
+  k: number;
+  rack?: { at: P2; dir: P2 };
+}
 export type Drive = { kind: 'turn'; at: P2 } | { kind: 'slide'; dir: P2 };
 export interface Mech {
   /** 링크의 수(0과 1까지) */
   links: number;
   joins: readonly Join[];
+  /** 맞물림들. 식과 open의 차례는 joins 뒤에 잇는다 */
+  gears?: readonly Gear[];
   drive: Drive;
 }
 /** 링크의 자세: p → R(t)·p + (x, y) */
@@ -41,7 +53,7 @@ export interface Count {
 }
 /**
  * 한쪽으로 끝까지 간 것. stop이 없으면 물은 데까지 갔다. dead 더 못 감(죽는 점), fork 두 갈래로 갈라짐, lost 걸음이 너무 많아 그만둠.
- * open은 그 자세를 넘기려면 벌어져야 하는 이음들(joins의 차례), run은 그때 저 혼자 움직이려 하는 링크들
+ * open은 그 자세를 넘기려면 벌어져야 하는 이음들(joins의 차례, 그 뒤에 gears의 차례), run은 그때 저 혼자 움직이려 하는 링크들
  */
 export interface Side {
   end: number;
@@ -118,14 +130,17 @@ class Frame {
   private readonly c: P2[];
   /** 이음마다 두 부품의 점(링크의 가운데에서) */
   private readonly p: { j: Join; a: P2; b: P2; d: P2 }[];
+  /** 맞물림마다: 랙이면 랙과 홈의 점, by는 식의 크기를 고르게 하는 몫 */
+  private readonly g: { g: Gear; a: P2; b: P2; by: number }[];
   private readonly o: P2;
   private readonly way: P2 | null;
   constructor(mech: Mech) {
-    const { joins, drive, links } = mech;
+    const { joins, drive, links, gears = [] } = mech;
     this.n = 3 * (links - 2);
-    this.m = 2 * joins.length;
+    this.m = 2 * joins.length + gears.length;
     const all = [...joins.map((j) => j.at), ...(drive.kind === 'turn' ? [drive.at] : [])];
-    const size = all.reduce((m, p) => all.reduce((w, q) => Math.max(w, Math.hypot(p[0] - q[0], p[1] - q[1])), m), 0);
+    // 핀 하나에 랙뿐인 기구(굴러가는 수레)의 크기는 톱니의 반지름이다
+    const size = all.reduce((m, p) => all.reduce((w, q) => Math.max(w, Math.hypot(p[0] - q[0], p[1] - q[1])), m), gears.reduce((m, g) => (g.rack ? Math.max(m, Math.abs(g.k)) : m), 0));
     this.L = size || 1;
     const by = (p: P2): P2 => [p[0] / this.L, p[1] / this.L];
     this.c = Array.from({ length: links }, (_, i): P2 => {
@@ -136,6 +151,11 @@ class Frame {
       const at = by(j.at);
       const [a, b] = [j.a, j.b].map((i): P2 => [at[0] - this.c[i]![0], at[1] - this.c[i]![1]]) as [P2, P2];
       return { j, a, b, d: j.dir ?? [1, 0] };
+    });
+    this.g = gears.map((g) => {
+      const at = g.rack ? by(g.rack.at) : ([0, 0] as const);
+      const [a, b] = [g.b, g.c].map((i): P2 => [at[0] - this.c[i]![0], at[1] - this.c[i]![1]]) as [P2, P2];
+      return { g, a, b, by: g.rack ? 1 : 1 / Math.max(1, Math.abs(g.k)) };
     });
     this.o = drive.kind === 'turn' ? by(drive.at) : [0, 0];
     this.way = drive.kind === 'slide' ? drive.dir : null;
@@ -162,19 +182,19 @@ class Frame {
     const F = new Float64Array(m);
     J?.fill(0);
     S?.fill(0);
+    const put = (row: number, link: number, x: number, y: number, t: number, own: P2): void => {
+      if (link > 1) {
+        if (!J) return;
+        const k = row * n + 3 * (link - 2);
+        J[k] = J[k]! + x;
+        J[k + 1] = J[k + 1]! + y;
+        J[k + 2] = J[k + 2]! + t;
+      } else if (link === 1 && S) S[row] = S[row]! + (this.way ? x * own[0] + y * own[1] : t);
+    };
     this.p.forEach(({ j, a, b, d }, i) => {
       const [A, B] = [this.point(j.a, a, q, s), this.point(j.b, b, q, s)];
       const r = 2 * i;
       const D: P2 = [A.w[0] - B.w[0], A.w[1] - B.w[1]];
-      const put = (row: number, link: number, x: number, y: number, t: number, own: P2): void => {
-        if (link > 1) {
-          if (!J) return;
-          const k = row * n + 3 * (link - 2);
-          J[k] = J[k]! + x;
-          J[k + 1] = J[k + 1]! + y;
-          J[k + 2] = J[k + 2]! + t;
-        } else if (link === 1 && S) S[row] = S[row]! + (this.way ? x * own[0] + y * own[1] : t);
-      };
       if (j.kind === 'pin') {
         [F[r], F[r + 1]] = [D[0], D[1]];
         put(r, j.a, 1, 0, A.r[0], A.r);
@@ -193,6 +213,26 @@ class Frame {
       put(r + 1, j.a, u[1], -u[0], A.r[0] * u[1] - A.r[1] * u[0], A.r);
       put(r + 1, j.b, -u[1], u[0], -(B.r[0] * u[1] - B.r[1] * u[0]) + D[0] * u[0] + D[1] * u[1], B.r);
     });
+    this.g.forEach(({ g, a, b, by }, i) => {
+      const r = 2 * this.p.length + i;
+      const [A, B] = [this.point(g.b, a, q, s), this.point(g.c, b, q, s)];
+      const t = this.point(g.a, [0, 0], q, s).t - B.t;
+      if (!g.rack) {
+        F[r] = by * (A.t - B.t - g.k * t);
+        put(r, g.b, 0, 0, by, [0, 0]);
+        put(r, g.a, 0, 0, -by * g.k, [0, 0]);
+        put(r, g.c, 0, 0, by * (g.k - 1), [0, 0]);
+        return;
+      }
+      const k = g.k / this.L;
+      const [c, z] = [Math.cos(B.t), Math.sin(B.t)];
+      const u: P2 = [c * g.rack.dir[0] - z * g.rack.dir[1], z * g.rack.dir[0] + c * g.rack.dir[1]];
+      const D: P2 = [A.w[0] - B.w[0], A.w[1] - B.w[1]];
+      F[r] = D[0] * u[0] + D[1] * u[1] - k * t;
+      put(r, g.b, u[0], u[1], A.r[0] * u[0] + A.r[1] * u[1], A.r);
+      put(r, g.c, -u[0], -u[1], -(B.r[0] * u[0] + B.r[1] * u[1]) + D[1] * u[0] - D[0] * u[1] + k, B.r);
+      put(r, g.a, 0, 0, -k, [0, 0]);
+    });
     return F;
   }
   /**
@@ -204,7 +244,10 @@ class Frame {
     const change = new Float64Array(m);
     const curl = new Float64Array(m);
     let long = LONG;
-    this.p.forEach(({ j, a, b }, i) => {
+    const spin = this.way ? 0 : 1;
+    // 미끄럼의 둘째 식과 랙의 식은 같은 꼴이다: 점 사이의 벡터와, b와 함께 도는 방향의 곱. 맞물린 톱니의 식은 곧아서 걸음을 줄이지 않는다
+    const list = [...this.p.map(({ j, a, b }, i) => ({ j, a, b, pin: j.kind === 'pin', r: 2 * i, r1: 2 * i + 1 })), ...this.g.flatMap(({ g, a, b }, i) => (g.rack ? [{ j: { a: g.b, b: g.c }, a, b, pin: false, r: 0, r1: 2 * this.p.length + i }] : []))];
+    list.forEach(({ j, a, b, pin, r, r1 }) => {
       const [A, B] = [this.point(j.a, a, q, s), this.point(j.b, b, q, s)];
       const arm = (link: number, p: P2): number => (link > 1 ? Math.hypot(p[0], p[1]) : 0);
       const turn = (link: number): number => (link > 1 ? w[3 * (link - 2) + 2]! : 0);
@@ -212,17 +255,16 @@ class Frame {
       const fast = (link: number, x: { r: P2 }): number => (link === 1 ? Math.hypot(x.r[0], x.r[1]) : 0);
       const [ta, tb] = [turn(j.a), turn(j.b)];
       const bow = arm(j.a, a) * ta * ta + arm(j.b, b) * tb * tb;
-      const spin = this.way ? 0 : 1;
-      if (j.kind === 'pin') {
-        change[2 * i] = change[2 * i + 1] = 2.1 * bow;
-        curl[2 * i] = curl[2 * i + 1] = spin * (fast(j.a, A) + fast(j.b, B));
+      if (pin) {
+        change[r] = change[r1] = 2.1 * bow;
+        curl[r] = curl[r1] = spin * (fast(j.a, A) + fast(j.b, B));
         return;
       }
       const wide = go(j.a, a) + go(j.b, b) + fast(j.a, A) + fast(j.b, B);
       const far = Math.hypot(A.w[0] - B.w[0], A.w[1] - B.w[1]) + 0.1;
       long = Math.min(long, 0.045 / (wide || 1));
-      change[2 * i + 1] = 2.1 * (2 * wide * tb + bow + far * tb * tb) + (j.b === 1 ? spin * go(j.a, a) : 0) + fast(j.a, A) * tb;
-      curl[2 * i + 1] = spin * (fast(j.a, A) + (j.b === 1 ? 3 * fast(j.b, B) + far : 0));
+      change[r1] = 2.1 * (2 * wide * tb + bow + far * tb * tb) + (j.b === 1 ? spin * go(j.a, a) : 0) + fast(j.a, A) * tb;
+      curl[r1] = spin * (fast(j.a, A) + (j.b === 1 ? 3 * fast(j.b, B) + far : 0));
     });
     let [near, bent] = [0, 0];
     for (let r = 0; r < n; r++) {
@@ -267,7 +309,7 @@ function nulls(M: number[][], n: number): { rank: number; free: number[][] } {
   return { rank: row, free };
 }
 /** 이음의 자리를 흩어 놓고 센 남은 자유와 넘친 식. 미끄럼으로 이은 것끼리는 각이 같다 */
-export function countOf({ links, joins, drive }: Mech): Count {
+export function countOf({ links, joins, gears = [], drive }: Mech): Count {
   let seed = 20620;
   const rnd = (): number => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
   const root = Array.from({ length: links }, (_, i) => i);
@@ -299,6 +341,16 @@ export function countOf({ links, joins, drive }: Mech): Count {
       line([j.a, 0, 0, 1], [j.b, 0, 0, -1]);
       line([j.a, u[1], -u[0], a[0] * u[1] - a[1] * u[0]], [j.b, -u[1], u[0], -(b[0] * u[1] - b[1] * u[0]) + rnd()]);
     }
+  }
+  for (const g of gears) {
+    if (!g.rack) {
+      line([g.b, 0, 0, 1], [g.a, 0, 0, -g.k], [g.c, 0, 0, g.k - 1]);
+      continue;
+    }
+    const t = 3 * rnd();
+    const u: P2 = [Math.cos(t), Math.sin(t)];
+    const [b, c] = [arm(g.b, -1), arm(g.c, -1)];
+    line([g.b, u[0], u[1], b[0] * u[0] + b[1] * u[1]], [g.c, -u[0], -u[1], -(c[0] * u[0] + c[1] * u[1]) + rnd() + g.k], [g.a, 0, 0, -g.k]);
   }
   void drive;
   const { rank, free } = nulls(rows, n);
@@ -416,7 +468,7 @@ export function follow(mech: Mech, lo: number, hi: number): Path | null {
       knots,
       side: {
         end: knots[knots.length - 1]!.s * scale, stop,
-        open: l ? mech.joins.flatMap((_, i) => (Math.hypot(l[2 * i]!, l[2 * i + 1]!) > 1e-3 ? [i] : [])) : [],
+        open: l ? [...mech.joins.flatMap((_, i) => (Math.hypot(l[2 * i]!, l[2 * i + 1]!) > 1e-3 ? [i] : [])), ...(mech.gears ?? []).flatMap((_, i) => (Math.abs(l[2 * mech.joins.length + i]!) > 1e-3 ? [mech.joins.length + i] : []))] : [],
         run: v ? Array.from({ length: n / 3 }, (_, i) => i + 2).filter((i) => Math.hypot(v[3 * i - 6]!, v[3 * i - 5]!, v[3 * i - 4]!) > 1e-3) : [],
       },
     });

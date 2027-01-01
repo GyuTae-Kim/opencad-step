@@ -227,6 +227,8 @@ const SITES: Record<string, Site[]> = {
     ["void import('./linkpaper').catch(host.fail?.(", 1, 'P17'],
     ['void host.saveDxf?.(await m.linkFile(', 1, 'P17'],
   ],
+  // 622차: 이어 움직이는 동안의 틈 — 쉬어 가며 찾는 일의 거절은 그 자리의 catch가 오류 답으로 보낸다
+  'src/worker/move.worker.ts': [['void gaps(sweep, hits, req.id, gap).catch(fail);', 1, 'P17']],
   // 619차: 손이 끼일 데 — 저장의 조각(받지 못하면 알림과 다시 시도), 시점 옮기기
   'src/app/pinchview.ts': [
     ["void import('./pinchpaper').catch(host.fail?.(", 1, 'P17'],

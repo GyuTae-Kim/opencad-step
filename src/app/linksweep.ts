@@ -8,17 +8,20 @@
  * - 맞닿아 나란히 가는 것에서 잔걸음을 걷지 않게, 가까워지는 쪽의 빠르기와 그 바뀜으로도 건너뛴다(가장 가까운 두 점을 잇는 쪽으로 두 볼록한 조각은 그만큼 갈라져 있다)
  * - 맞닿아 미끄러지는 것 · 얕게 스치는 것 · 둥근 면은 movesweep.ts와 같다: 한쪽을 TOL만큼 줄여 닿는 때를 찾고 줄인 만큼을 되돌린다
  * - 처음부터 겹쳐 있던 짝은 따로 세고, 겹친 데와 떨어진 다른 데에 새로 닿는 것만 적는다
+ * - 걸리지 않는 짝이 얼마까지 다가오는지(622차)는 걸리는 데를 다 찾은 뒤 near가 linknear.ts로 찾는다. 걸리기 앞과 걸린 뒤를 나눈다: 걸린 뒤의 자세는 막는 부품을 뺐을 때의 것이다
  * - 움직이는 평면에 수직인 면(판의 위아래)은 서로 높이가 바뀌지 않아 새로 닿지 않는다. 그 둘레는 옆면이 맡는다
  *
  * 하는 일의 양: 짝마다 두 나무에서 그동안 만날 수 있는 마디의 짝 × (움직인 길 ÷ 그때의 거리). 길이는 mm, 각은 라디안
  */
 import { closestPtTri } from 'opencad-viewer3d/closest';
-import { normalize, scale, type V3 } from '../math';
+import { cross, normalize, scale, type V3 } from '../math';
 import { findInterference } from './interference';
 import { follow, type Mech, type Path, type Pose } from './linkage';
 import { poseMatrix } from './moveask';
+import { Gap, LESS, type Near, type Still, within } from './linknear';
+import { aim, comes, EXACT, G, MEET, put, type Rel, ring, rings, steps, U, Way } from './linkway';
 import { between, type Flat, spot } from './movenear';
-import { bites, blend, BULGE, FINE, type MotionShape, Part, type Piece, shrunk, solidOf, sweep, thinOf, TOL, TOUCH, type Tree } from './movesweep';
+import { bites, blend, BULGE, FINE, type MotionShape, Part, type Piece, shrunk, solidOf, sweep, thinOf, TOL, TOUCH } from './movesweep';
 import { type Body, bodyOf } from './wallbody';
 
 export interface LinkAsk {
@@ -34,6 +37,8 @@ export interface LinkAsk {
   /** 뒤쪽 끝과 앞쪽 끝. 라디안이나 장면 단위 */
   from: number;
   to: number;
+  /** 맞물려 있어 보지 않을 바디의 짝(shapes의 차례) */
+  skip?: readonly (readonly [number, number])[];
 }
 export interface LinkHit {
   /** 두 바디(받은 차례. a의 링크 번호가 크다) */
@@ -57,275 +62,70 @@ export interface LinkHits {
   /** 본 짝과 볼 짝의 수. 다 보았으면 같다 */
   seen: number;
   pairs: number;
+  /** 가까워지는 데. 걸리는 데를 다 찾기 전에는 없다 */
+  near?: LinkNear;
 }
+/** 다가오는 짝 하나. 길이와 자리는 장면 단위 */
+export interface LinkGap {
+  /** 두 바디(받은 차례. a의 링크 번호가 크다) */
+  a: number;
+  b: number;
+  /** 가장 가까워지는 틈과 그 자세(걸리는 짝이면 0과 걸리는 자세) */
+  d: number;
+  s: number;
+  /** 그 자세의 두 자리와 두 면. p가 a 쪽 */
+  p: V3;
+  q: V3;
+  fa: number;
+  fb: number;
+  /** 위아래로 떨어진 면끼리의 틈 */
+  over?: true;
+  /** over일 때, 높이가 겹치는 면끼리는 이만큼 다가온다 */
+  side?: { d: number; s: number };
+  /** 처음 자리에 이미 이만큼 가까운 다른 데가 있다(거기는 더 다가오지 않는다) */
+  start?: number;
+  /** 넣은 틈보다 좁은 범위들(자세가 작은 쪽부터) */
+  narrow: [number, number][];
+  /** 여기서 걸리는 짝이다 */
+  hit?: true;
+  /** 식이 없는 굽은 면의 틈이면 true, 곡선으로 끝나는 평면의 가장자리면 rim */
+  approx?: true | 'rim';
+}
+/** 한쪽으로 가는 동안의 한 토막: 걸리기 앞(past가 거짓)과 걸린 뒤 */
+export interface NearPart {
+  from: number;
+  to: number;
+  past: boolean;
+  /** 이보다 멀리 지나가는 것은 찾지 않았다: 기구의 크기 ÷ WIDE나 넣은 틈 */
+  reach: number;
+  /** 가까운 것부터. 넣은 틈보다 좁아지는 짝은 모두, 나머지는 가장 가까운 MANY쌍까지 */
+  list: LinkGap[];
+  /** 처음 자리에서 이미 넣은 틈보다 가깝고 더 다가오지 않아 뺀 짝의 수 */
+  always: number;
+}
+export interface LinkNear {
+  /** 물은 틈(없으면 가장 가까운 것만 찾는다) */
+  gap: number | null;
+  up: NearPart[];
+  down: NearPart[];
+  seen: number;
+  pairs: number;
+  /** 셈이 너무 많아 끝까지 보지 못한 짝의 수 */
+  tired: number;
+}
+/** 짝 하나에서 거리를 재는 횟수의 한도. 면이 아주 많은 두 부품이 나란히 붙어 가면 끝이 없다: 그치고 몇 쌍인지 말한다 */
+const ENOUGH = 1.5e7;
+/** 넣은 틈이 없어도 보일 가장 가까운 짝의 수 */
+export const MANY = 5;
+/** 움직이는 부품들이 차지하는 크기의 이만큼의 1보다 멀리 지나가는 것은 가까워지는 것이 아니다. 더 먼 것은 틈을 넣어 본다 */
+const WIDE = 12;
 
-// ───────────────────────── 두 링크 사이의 움직임 ─────────────────────────
-
-/** 두 링크 사이의 자세: 돈 각과 기준점의 자리 */
-type Rel = readonly [t: number, x: number, y: number];
-/** 자세의 표를 TOL의 이만큼까지 맞춘다 */
-const EXACT = 1 / 200;
-/** 이만큼까지 다가가면 닿은 것이다(TOL의 몫) */
-const MEET = 1 / 100;
+// ───────────────────────── 처음 닿는 때 ─────────────────────────
 
 /** 처음부터 겹쳐 있던 짝에서 새로 닿는 데를 찾을 때 둥근 면을 먼저 이만큼까지만 다가가 본다(mm) */
 const ROUGH = 0.01;
 /** 그런 짝 하나에서 거리를 재는 횟수의 한도. 겹친 채로 둥근 면을 온통 훑고 지나가면 끝이 없다: 그치고, 빠진 것이 있을 수 있다고 말한다(bumpCares) */
 const PATIENCE = 1e6;
-
-/** 한쪽으로 가는 동안(끄는 값의 크기 0 ~ end) 링크 하나가 다른 링크에 대해 움직이는 길. 구간마다 이차식 셋 */
-export class Way {
-  /** 구간의 금 */
-  private readonly S: Float64Array;
-  /** 구간마다 가운데의 값과 일차 · 이차의 몫(각 · x · y) */
-  private readonly Q: Float64Array;
-  /** 구간마다 기준점과 각의 가장 큰 빠르기 */
-  private readonly V: Float64Array;
-  private readonly W: Float64Array;
-  /** 처음에서 그 금까지 기준점이 간 길과 돈 각의 합 */
-  private readonly far: Float64Array;
-  private readonly spun: Float64Array;
-  readonly n: number;
-  readonly end: number;
-  private k = 0;
-  /** 지금 보는 자세(look)와 그 빠르기(drift) */
-  cos = 1;
-  sin = 0;
-  x = 0;
-  y = 0;
-  t = 0;
-  vx = 0;
-  vy = 0;
-  vt = 0;
-  /**
-   * of: 그 자세. knots: 그 사이에서 길이 매끈한 금들(0에서 end까지). c: 움직이는 쪽의 기준점, reach: 거기서 가장 먼 데까지. fine: 표가 어긋나도 되는 거리
-   */
-  constructor(of: (s: number) => Rel, knots: readonly number[], readonly c: readonly [number, number], reach: number, fine: number) {
-    const S: number[] = [knots[0]!];
-    const Q: number[] = [];
-    const off = (p: Rel, q: Rel): number => Math.hypot(p[1] - q[1], p[2] - q[2]) + reach * Math.abs(p[0] - q[0]);
-    const cut = (a: number, b: number, fa: Rel, fb: Rel, deep: number): void => {
-      const m = (a + b) / 2;
-      const [f1, fm, f3] = [of((a + m) / 2), of(m), of((m + b) / 2)];
-      const q = [0, 1, 2].map((i) => [fm[i]!, (fb[i]! - fa[i]!) / 2, (fb[i]! + fa[i]!) / 2 - fm[i]!] as const);
-      const at = (t: number): Rel => q.map(([p, d, e]) => p + d * t + e * t * t) as unknown as Rel;
-      // 삼차식이면 1/4 자리의 어긋남이 가장 큰 어긋남의 97%다
-      if (deep < 60 && m > a && m < b && Math.max(off(at(-0.5), f1), off(at(0.5), f3)) > 0.7 * fine && Math.max(off(fa, fm), off(fa, fb), off(fa, f1)) > fine) {
-        cut(a, m, fa, fm, deep + 1);
-        cut(m, b, fm, fb, deep + 1);
-        return;
-      }
-      S.push(b);
-      const h = (b - a) / 2;
-      for (const [p, d, e] of q) Q.push(p, d / h, e / h / h);
-    };
-    for (let i = 1; i < knots.length; i++) if (knots[i]! > knots[i - 1]!) cut(knots[i - 1]!, knots[i]!, of(knots[i - 1]!), of(knots[i]!), 0);
-    this.S = Float64Array.from(S);
-    this.Q = Float64Array.from(Q);
-    const n = (this.n = S.length - 1);
-    this.end = S[n]!;
-    [this.V, this.W, this.far, this.spun] = [new Float64Array(n), new Float64Array(n), new Float64Array(n + 1), new Float64Array(n + 1)];
-    for (let k = 0; k < n; k++) {
-      const h = (S[k + 1]! - S[k]!) / 2;
-      const [t1, t2, x1, x2, y1, y2] = [Q[k * 9 + 1]!, Q[k * 9 + 2]!, Q[k * 9 + 4]!, Q[k * 9 + 5]!, Q[k * 9 + 7]!, Q[k * 9 + 8]!];
-      // 이차식의 빠르기는 두 끝에서 가장 크다
-      this.V[k] = Math.max(Math.hypot(x1 - 2 * h * x2, y1 - 2 * h * y2), Math.hypot(x1 + 2 * h * x2, y1 + 2 * h * y2));
-      this.W[k] = Math.max(Math.abs(t1 - 2 * h * t2), Math.abs(t1 + 2 * h * t2));
-      this.far[k + 1] = this.far[k]! + 2 * h * this.V[k]!;
-      this.spun[k + 1] = this.spun[k]! + 2 * h * this.W[k]!;
-    }
-  }
-  private seek(s: number): number {
-    const { S } = this;
-    let k = this.k;
-    if (s < S[k]! || s > S[k + 1]!) {
-      if (k + 1 < this.n && s >= S[k + 1]! && s <= S[k + 2]!) k++;
-      else {
-        let [a, b] = [0, this.n - 1];
-        while (a < b) {
-          const m = (a + b + 1) >> 1;
-          if (S[m]! <= s) a = m;
-          else b = m - 1;
-        }
-        k = a;
-      }
-      this.k = k;
-    }
-    return k;
-  }
-  look(s: number): void {
-    const o = this.seek(s) * 9;
-    const { Q } = this;
-    const d = s - (this.S[this.k]! + this.S[this.k + 1]!) / 2;
-    this.t = Q[o]! + d * (Q[o + 1]! + d * Q[o + 2]!);
-    this.x = Q[o + 3]! + d * (Q[o + 4]! + d * Q[o + 5]!);
-    this.y = Q[o + 6]! + d * (Q[o + 7]! + d * Q[o + 8]!);
-    this.cos = Math.cos(this.t);
-    this.sin = Math.sin(this.t);
-  }
-  /** 보고 있는 자세의 빠르기 */
-  drift(s: number): void {
-    const o = this.k * 9;
-    const { Q } = this;
-    const d = 2 * (s - (this.S[this.k]! + this.S[this.k + 1]!) / 2);
-    this.vt = Q[o + 1]! + d * Q[o + 2]!;
-    this.vx = Q[o + 4]! + d * Q[o + 5]!;
-    this.vy = Q[o + 7]! + d * Q[o + 8]!;
-  }
-  /** 보고 있는 구간의 끝과, 거기까지 기준점에서 rho 떨어진 점의 빠르기가 바뀌는 만큼 */
-  get edge(): number {
-    return this.S[this.k + 1]!;
-  }
-  bend(rho: number): number {
-    const o = this.k * 9;
-    const { Q } = this;
-    return 2 * Math.hypot(Q[o + 5]!, Q[o + 8]!) + rho * (2 * Math.abs(Q[o + 2]!) + this.W[this.k]! ** 2);
-  }
-  /** s에서 기준점에서 rho 떨어진 점이 room만큼 갈 수 없는 데까지(끝까지 못 가면 Infinity). s를 look으로 본 뒤에 부른다 */
-  reach(s: number, room: number, rho: number): number {
-    const { S, far, spun, n } = this;
-    const k = this.k;
-    const v = this.V[k]! + rho * this.W[k]!;
-    const left = (S[k + 1]! - s) * v;
-    if (room < left) return s + room / v;
-    const want = room - left;
-    const gone = (j: number): number => far[j]! - far[k + 1]! + rho * (spun[j]! - spun[k + 1]!);
-    let [a, b] = [k + 1, n];
-    if (gone(n) <= want) return Infinity;
-    while (b - a > 1) {
-      const m = (a + b) >> 1;
-      if (gone(m) <= want) a = m;
-      else b = m;
-    }
-    return S[a]! + (want - gone(a)) / (this.V[a]! + rho * this.W[a]!);
-  }
-  /** s에서 기준점에서 rho 떨어진 점이 적어도 거의 by만큼 가는 앞뒤의 자세(way가 −1이면 뒤) */
-  near(s: number, by: number, rho: number, way: 1 | -1): number {
-    this.look(s);
-    const v = this.V[this.k]! + rho * this.W[this.k]!;
-    const step = v > 0 ? by / v : this.edge - this.S[this.k]!;
-    return way < 0 ? Math.max(this.S[0]!, s - step) : Math.min(this.end, Math.max(s + step, s + 1e-15 * (1 + s)));
-  }
-  /** 값 f = t·p + x·q + y·r 이 처음 most를 넘는 자세(넘지 않으면 null) */
-  past([p, q, r]: Rel, most: number): number | null {
-    const { S, Q } = this;
-    for (let k = 0; k < this.n; k++) {
-      const m = (S[k]! + S[k + 1]!) / 2;
-      const h = (S[k + 1]! - S[k]!) / 2;
-      const [c, b, a] = [0, 1, 2].map((i) => Q[k * 9 + i]! * p + Q[k * 9 + 3 + i]! * q + Q[k * 9 + 6 + i]! * r) as [number, number, number];
-      const f = (d: number): number => c + d * (b + d * a);
-      const top = a < 0 ? Math.min(h, Math.max(-h, -b / (2 * a))) : f(-h) > f(h) ? -h : h;
-      if (f(-h) >= most) return S[k]!;
-      if (!(f(top) > most)) continue;
-      let [lo, hi] = [-h, top];
-      for (let i = 0; i < 60; i++) {
-        const d = (lo + hi) / 2;
-        if (f(d) > most) hi = d;
-        else lo = d;
-      }
-      return m + hi;
-    }
-    return null;
-  }
-  /** 그 값의 가장 작은 것과 큰 것 */
-  span([p, q, r]: Rel): [number, number] {
-    const { S, Q } = this;
-    let [lo, hi] = [Infinity, -Infinity];
-    for (let k = 0; k < this.n; k++) {
-      const h = (S[k + 1]! - S[k]!) / 2;
-      const [c, b, a] = [0, 1, 2].map((i) => Q[k * 9 + i]! * p + Q[k * 9 + 3 + i]! * q + Q[k * 9 + 6 + i]! * r) as [number, number, number];
-      for (const d of [-h, h, ...(Math.abs(b) < 2 * h * Math.abs(a) ? [-b / (2 * a)] : [])]) {
-        const v = c + d * (b + d * a);
-        [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
-      }
-    }
-    return [lo, hi];
-  }
-}
-
-// ───────────────────────── 처음 닿는 때 ─────────────────────────
-
-/** 움직인 조각(between이 읽는 꼴): 꼭짓점 아홉과 법선 */
-const G = new Float64Array(29);
-const STILL = 13;
-function put(w: Way, a: Flat, s: number): void {
-  w.look(s);
-  const { cos: c, sin: k, x, y } = w;
-  const [cx, cy] = w.c;
-  for (let i = 0; i < 9; i += 3) {
-    const [p, q] = [a[i]! - cx, a[i + 1]! - cy];
-    G[i] = x + c * p - k * q;
-    G[i + 1] = y + k * p + c * q;
-    G[i + 2] = a[i + 2]!;
-  }
-  G[STILL] = c * a[STILL]! - k * a[STILL + 1]!;
-  G[STILL + 1] = k * a[STILL]! + c * a[STILL + 1]!;
-  G[STILL + 2] = a[STILL + 2]!;
-}
-/** 거리를 잰 횟수(시험과 진행이 센다) */
-export const steps = { looks: 0 };
-/** 마지막으로 떨어져 있던 때 두 조각을 가르던 쪽(상대에서 움직이는 것 쪽). 그런 적이 없으면 U[3]이 0 */
-const U = new Float64Array(4);
-/** lo ~ hi를 가는 동안 a가 b에 room 안으로 들어오는 처음(그보다 앞에는 확실히 없다). 들어오지 않으면 Infinity. eps는 닿은 것으로 볼 거리 */
-function comes(w: Way, a: Flat, b: Flat, lo: number, hi: number, room: number, eps: number): number {
-  U[3] = 0;
-  // 높이는 움직여도 그대로다
-  if (Math.min(a[2]!, a[5]!, a[8]!) - Math.max(b[2]!, b[5]!, b[8]!) >= room - 1e-9 || Math.min(b[2]!, b[5]!, b[8]!) - Math.max(a[2]!, a[5]!, a[8]!) >= room - 1e-9) return Infinity;
-  const [cx, cy] = w.c;
-  const rho = Math.max(Math.hypot(a[0]! - cx, a[1]! - cy), Math.hypot(a[3]! - cx, a[4]! - cy), Math.hypot(a[6]! - cx, a[7]! - cy));
-  for (let s = lo; ; ) {
-    put(w, a, s);
-    steps.looks++;
-    const d = between(false, G, b, 0);
-    if (!(d > room + eps)) {
-      if (d > 0.1 * eps) aim(d);
-      return s;
-    }
-    aim(d);
-    // 표가 어긋날 수 있는 만큼(eps의 반)은 남긴다
-    const free = d - room - eps / 2;
-    let next = w.reach(s, free, rho);
-    const end = Math.min(hi, w.edge);
-    if (next < end) {
-      w.drift(s);
-      let least = Infinity;
-      for (let i = 0; i < 9; i += 3) least = Math.min(least, U[0]! * (w.vx - w.vt * (G[i + 1]! - w.y)) + U[1]! * (w.vy + w.vt * (G[i]! - w.x)));
-      // 갈라진 쪽으로 적어도 d + least·t − curve·t²/2 만큼은 떨어져 있다
-      const curve = w.bend(rho) * Math.hypot(U[0]!, U[1]!);
-      const root = Math.sqrt(least * least + 2 * curve * free);
-      const t = least >= 0 ? (curve > 0 ? (least + root) / curve : Infinity) : (2 * free) / (root - least);
-      next = Math.max(next, Math.min(end, s + t));
-    }
-    if (!(next < hi)) return Infinity;
-    s = next > s ? next : s + 1e-15 * (1 + s);
-  }
-}
-function aim(d: number): void {
-  U[0] = (spot[0]! - spot[3]!) / d;
-  U[1] = (spot[1]! - spot[4]!) / d;
-  U[2] = (spot[2]! - spot[5]!) / d;
-  U[3] = d;
-}
-/** 나무의 마디를 위에서 본 원 */
-const ring = (t: Tree, i: number): [x: number, y: number, r: number] => {
-  const o = i * 6;
-  const { box } = t;
-  const [p, q] = [box[o + 1]! - box[o]!, box[o + 3]! - box[o + 2]!];
-  return [box[o]! + p / 2, box[o + 2]! + q / 2, Math.hypot(p, q) / 2];
-};
-/** lo ~ hi를 가는 동안 두 원이 처음 가까워지는 때(거의 닿은 것은 닿은 것으로) */
-function rings(w: Way, [ax, ay, ar]: readonly [number, number, number], [bx, by, br]: readonly [number, number, number], lo: number, hi: number): number {
-  const [p, q] = [ax - w.c[0], ay - w.c[1]];
-  const rho = Math.hypot(p, q);
-  const both = ar + br;
-  for (let s = lo; ; ) {
-    w.look(s);
-    const d = Math.hypot(w.x + w.cos * p - w.sin * q - bx, w.y + w.sin * p + w.cos * q - by) - both;
-    if (!(d > 0.02 * both + 1e-9)) return s;
-    s = w.reach(s, d, rho);
-    if (!(s < hi)) return Infinity;
-  }
-}
 
 interface Touch {
   s: number;
@@ -570,6 +370,25 @@ const matrixAt = ({ o, u, v, n }: LinkAsk['plane'], { x, y, t }: Pose): number[]
 };
 const times = (T: readonly number[], m: ArrayLike<number> | undefined): number[] => (m ? Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((q, k) => q + T[(i % 4) + k * 4]! * m[k + (i >> 2) * 4]!, 0)) : [...T]);
 
+/** 걸리는 데와 틈이 함께 쓰는 것: 링크마다의 바디와 두른 것, 두 링크 사이의 길, 평면의 틀에서 본 바디 */
+interface Stage {
+  hulls: (Hull | null)[];
+  own: number[][];
+  tol: number;
+  eps: number;
+  /** 물은 자세 하나가 길의 단위로 얼마인지(라디안이면 1, 길이면 mm) */
+  unit: number;
+  ways: readonly (readonly [sign: 1 | -1, end: number])[];
+  meshed: ReadonlySet<number>;
+  solve(k: number): { body: Body; hull: Hull } | null;
+  wayOf(i: number, j: number, c: readonly [number, number], reach: number, sign: 1 | -1, end: number): Way;
+  world(x: V3, j: number, s: number): V3;
+  partOf(k: number): Part;
+  /** 나눠 가진 이음에 대해 움직여도 제자리인 면들 */
+  stillOf(k: number, shared: Shared): Still;
+}
+/** 거의 위아래로 떨어진 두 자리인지 */
+const upright = ({ over, d, x, y }: Near): boolean => over && Math.abs(x[2] - y[2]) >= 0.7 * d;
 /** 기구와 바디들을 두고, 걸리는 데와 자세마다의 겹침을 답한다 */
 export class LinkSweep {
   readonly path: Path | null;
@@ -595,12 +414,12 @@ export class LinkSweep {
       return !!met && !met.snug;
     });
   }
-  /** 짝마다 처음 걸리는 데. onPart는 짝 하나(나눠 가진 이음이 있는 것은 그 셈의 한 걸음)마다 부르고, 그때까지의 답은 부르는 쪽이 물을 때만 짓는다 */
-  run(onPart?: (answer: () => LinkHits) => void): LinkHits {
-    const { ask, path } = this;
-    const { shapes, links, mm, plane, mech, gaps } = ask;
-    const out: LinkHits = { up: [], down: [], tol: TOL / mm, held: [], seen: 0, pairs: 0 };
-    if (!path) return out;
+  private stage: Stage | null = null;
+  private set(path: Path): Stage {
+    if (this.stage) return this.stage;
+    const { shapes, links, mm, plane, mech, skip = [] } = this.ask;
+    /** 맞물려 있어 보지 않는 짝 */
+    const meshed = new Set(skip.flatMap(([a, b]) => [a * shapes.length + b, b * shapes.length + a]));
     const unit = mech.drive.kind === 'turn' ? 1 : mm;
     const o = scale(plane.o, mm);
     const E: [V3, V3, V3] = [plane.u, plane.v, plane.n];
@@ -616,21 +435,16 @@ export class LinkSweep {
       }
       return had;
     };
-    const many = mech.links;
-    const own = Array.from({ length: many }, (_, i) => links.flatMap((l, k) => (l === i && hulls[k] ? [k] : [])));
+    const own = Array.from({ length: mech.links }, (_, i) => links.flatMap((l, k) => (l === i && hulls[k] ? [k] : [])));
     const size = hulls.reduce((m, h) => (h ? Math.max(m, h.hi[0] - h.lo[0], h.hi[1] - h.lo[1], h.hi[2] - h.lo[2]) : m), 0);
     const tol = Math.max(TOL, 2e-6 * size);
-    const eps = tol * MEET;
-    out.tol = tol / mm;
     const ways = ([[1, path.up.end], [-1, 0 - path.down.end]] as const).filter(([, end]) => end > 0);
-    for (let i = 1; i < many; i++) for (let j = 0; j < i; j++) out.pairs += own[i]!.length * own[j]!.length;
-    const answer = (): LinkHits => ({ ...out, up: [...out.up].sort((p, q) => p.s - q.s), down: [...out.down].sort((p, q) => q.s - p.s), held: [...out.held] });
-    const step = (n: number): void => {
-      out.seen += n;
-      onPart?.(answer);
-    };
     /** 그 짝의 두 링크 사이의 길. c는 움직이는 쪽의 기준점(mm) */
-    const wayOf = (i: number, j: number, c: readonly [number, number], reach: number, sign: 1 | -1, end: number): Way => {
+    const routes = new Map<string, Way>();
+    const wayOf: Stage['wayOf'] = (i, j, c, reach, sign, end) => {
+      const key = `${i}|${j}|${c.join()}|${reach}|${sign}`;
+      const had = routes.get(key);
+      if (had) return had;
       const of = (s: number): Rel => {
         const q = this.pose((sign * s) / unit);
         const [a, b] = [q[i]!, q[j]!];
@@ -640,7 +454,9 @@ export class LinkSweep {
         return [a.t - b.t, cb * x + sb * y, cb * y - sb * x];
       };
       const knots = path.knots.map((k) => sign * k * unit).filter((k) => k > 0 && k < end * unit).sort((p, q) => p - q);
-      return new Way(of, [0, ...knots, end * unit], c, reach, tol * EXACT);
+      const made = new Way(of, [0, ...knots, end * unit], c, reach, tol * EXACT);
+      routes.set(key, made);
+      return made;
     };
     const world = (x: V3, j: number, s: number): V3 => {
       const q = this.pose(s)[j]!;
@@ -650,6 +466,39 @@ export class LinkSweep {
     };
     const parts = new Map<number, Part>();
     const partOf = (k: number): Part => parts.get(k) ?? parts.set(k, new Part(solve(k)!.body, E, o, false, tol, 0, true)).get(k)!;
+    const stills = new Map<string, Still>();
+    const stillOf: Stage['stillOf'] = (k, shared) => {
+      const turn = shared.kind === 'turn';
+      const key = `${k}|${turn ? `t${shared.at.join()}` : `s${shared.dir.join()}`}`;
+      let had = stills.get(key);
+      if (!had) {
+        const z = turn ? plane.n : normalize(plane.u.map((c, m) => c * shared.dir[0] + plane.v[m]! * shared.dir[1]) as V3);
+        const at = turn ? (o.map((c, m) => c + (plane.u[m]! * shared.at[0] + plane.v[m]! * shared.at[1]) * mm) as V3) : o;
+        const one = new Part(solve(k)!.body, turn ? E : [plane.n, cross(z, plane.n), z], at, turn, tol, shared.gap * mm);
+        had = { still: one.still, round: turn ? one.rounds() : new Uint8Array(one.still.length) };
+        stills.set(key, had);
+      }
+      return had;
+    };
+    return (this.stage = { hulls, own, tol, eps: tol * MEET, unit, ways, meshed, solve, wayOf, world, partOf, stillOf });
+  }
+  /** 짝마다 처음 걸리는 데. onPart는 짝 하나(나눠 가진 이음이 있는 것은 그 셈의 한 걸음)마다 부르고, 그때까지의 답은 부르는 쪽이 물을 때만 짓는다 */
+  run(onPart?: (answer: () => LinkHits) => void): LinkHits {
+    const { ask, path } = this;
+    const { shapes, mm, plane, mech, gaps } = ask;
+    const out: LinkHits = { up: [], down: [], tol: TOL / mm, held: [], seen: 0, pairs: 0 };
+    if (!path) return out;
+    const { hulls, own, tol, eps, unit, ways, meshed, solve, wayOf, world, partOf } = this.set(path);
+    const o = scale(plane.o, mm);
+    const E: [V3, V3, V3] = [plane.u, plane.v, plane.n];
+    const many = mech.links;
+    out.tol = tol / mm;
+    for (let i = 1; i < many; i++) for (let j = 0; j < i; j++) out.pairs += own[i]!.length * own[j]!.length;
+    const answer = (): LinkHits => ({ ...out, up: [...out.up].sort((p, q) => p.s - q.s), down: [...out.down].sort((p, q) => q.s - p.s), held: [...out.held] });
+    const step = (n: number): void => {
+      out.seen += n;
+      onPart?.(answer);
+    };
     const list = (sign: 1 | -1): LinkHit[] => (sign > 0 ? out.up : out.down);
 
     for (let i = 1; i < many; i++) for (let j = 0; j < i; j++) {
@@ -698,6 +547,7 @@ export class LinkSweep {
           for (const x of got.up?.hits ?? []) both.set(`${x.a}|${x.b}`, { up: x });
           for (const x of got.down?.hits ?? []) both.set(`${x.a}|${x.b}`, { ...both.get(`${x.a}|${x.b}`), down: x });
           for (const { up, down } of both.values()) for (const { sign, w } of rel) {
+            if (meshed.has(name((up ?? down)!.a) * shapes.length + name((up ?? down)!.b))) continue;
             // 처음부터 맞닿은 것은 그쪽으로 조금이라도 가야 걸린다
             const s1 = up ? w.past(row, up.s * k + still) : null;
             const s2 = down ? w.past(less, down.s * k + still) : null;
@@ -720,7 +570,7 @@ export class LinkSweep {
         for (const b of other) {
           const K = hulls[b]!;
           step(1);
-          if (!layered(H, K)) continue;
+          if (!layered(H, K) || meshed.has(a * shapes.length + b)) continue;
           const near = rel.map(({ sign, w }) => ({ sign, w, from: rings(w, [...H.c, H.r], [...K.c, K.r], 0, w.end * (1 + 1e-12)) })).filter((x) => x.from < Infinity);
           if (!near.length) continue;
           const [p, q] = [solve(a)?.hull, solve(b)?.hull];
@@ -757,5 +607,163 @@ export class LinkSweep {
     }
     out.seen = out.pairs;
     return answer();
+  }
+  /**
+   * 걸리지 않는 짝이 얼마까지 다가오는지(run의 답을 받아). gap(장면 단위)을 넣으면 그보다 좁아지는 짝을 모두, 넣지 않으면 가장 가까운 것만.
+   * 처음부터 겹쳐 있던 짝과 맞물린 짝은 보지 않는다. 가까울 만한 짝부터 보고, 더 가까워질 수 없는 짝은 두른 것만으로 버린다.
+   * 짝 하나마다 쉬어 간다(그때까지의 답을 짓는 함수를 낸다): 그사이 워커가 자세의 겹침을 답하고, 틈이 바뀌면 그만둔다
+   */
+  *seek(hits: LinkHits, gap: number | null): Generator<() => LinkNear, LinkNear> {
+    const { ask, path } = this;
+    const { shapes, mm, mech, gaps } = ask;
+    const out: LinkNear = { gap, up: [], down: [], seen: 0, pairs: 0, tired: 0 };
+    if (!path) return out;
+    const { hulls, own, tol, unit, ways, meshed, solve, wayOf, world, partOf, stillOf } = this.set(path);
+    /** 그친 셈들 */
+    const spent = new Set<Gap>();
+    const tire = (g: Gap): void => {
+      if (g.tired) spent.add(g);
+      out.tired = spent.size;
+    };
+    const name = (a: number, b: number): number => a * shapes.length + b;
+    const held = new Set(hits.held.flatMap(([a, b]) => [name(a, b), name(b, a)]));
+    const pairs: { a: number; b: number; i: number; j: number }[] = [];
+    for (let i = 1; i < mech.links; i++) for (let j = 0; j < i; j++) for (const a of own[i]!) for (const b of own[j]!) if (!held.has(name(a, b)) && !meshed.has(name(a, b))) pairs.push({ a, b, i, j });
+    const want = gap === null ? 0 : gap * mm;
+    // 기구의 크기: 움직이는 바디들이 조립된 자리에서 차지하는 것(온 조립이 아니라)
+    const box = own.slice(1).flat().reduce(([a, b, c, d], k) => { const { lo, hi } = hulls[k]!; return [Math.min(a, lo[0]), Math.max(b, hi[0]), Math.min(c, lo[1]), Math.max(d, hi[1])] as const; }, [Infinity, -Infinity, Infinity, -Infinity] as readonly [number, number, number, number]);
+    const size = Math.max(1, box[1] - box[0], box[3] - box[2]);
+    const stages = ways.flatMap(([sign, end]) => {
+      const list = (sign > 0 ? hits.up : hits.down).filter((x) => !x.held);
+      const stop = list.length ? Math.min(end, Math.abs(list[0]!.s)) : end;
+      // 처음부터 맞닿아 걸리는 쪽에는 걸리기 앞이 없다
+      return [[0, stop], [stop, end]].filter(([p, q]) => q! - p! > 1e-9 * end).map(([from, to]) => ({ sign, end, from: from!, to: to!, past: from! > 0 || to! > stop, hit: new Map(list.map((x) => [name(x.a, x.b), x])) }));
+    });
+    out.pairs = pairs.length * stages.length;
+    for (const { sign, end, from, to, past, hit } of stages) {
+      const part: NearPart = { from: sign * from, to: sign * to, past, reach: 0, list: [], always: 0 };
+      (sign > 0 ? out.up : out.down).push(part);
+      /** 줄 하나: 틈(mm)과 그 셈, 찾은 자리(걸리는 짝이면 없다) */
+      interface Row { a: number; b: number; j: number; d: number; g: Gap | null; got: Near | null; side: Near | null; gap: LinkGap | null }
+      const rows: Row[] = [];
+      const order = (): void => {
+        rows.sort((p, q) => p.d - q.d);
+      };
+      /** 더 가까운 것이 나와 줄에 들지 않게 된 것은 버린다 */
+      const trim = (): void => {
+        order();
+        while (rows.length > MANY && rows[rows.length - 1]!.d >= want) rows.pop();
+      };
+      const gapOf = ({ a, b, j, g, got, side, gap }: Row): LinkGap => {
+        if (gap || !g || !got) return gap!;
+        const [A, B] = [partOf(a), partOf(b)];
+        const s = (sign * got.s) / unit;
+        const approx: LinkGap['approx'] = A.free[got.a.f] || B.free[got.b.f] ? true : A.vague(got.a.f, this.undo(g.w, got)) || B.vague(got.b.f, got.y) ? 'rim' : undefined;
+        return { a, b, d: got.d > tol ? got.d / mm : 0, s, p: world(got.x, j, s), q: world(got.y, j, s), fa: got.a.f, fb: got.b.f, narrow: [], ...(upright(got) ? { over: true } : {}), ...(side ? { side: { d: side.d / mm, s: (sign * side.s) / unit } } : {}), ...(approx ? { approx } : {}) };
+      };
+      const tell = (): LinkNear => {
+        order();
+        part.list = rows.map(gapOf);
+        return { ...out, up: out.up.map((x) => ({ ...x, list: [...x.list] })), down: out.down.map((x) => ({ ...x, list: [...x.list] })) };
+      };
+      // 몇 자세에서 두른 것끼리의 거리로 줄 세운다
+      const lined = pairs.map((x) => {
+        const [H, K] = [hulls[x.a]!, hulls[x.b]!];
+        const w = wayOf(x.i, x.j, H.c, H.r, sign, end);
+        const h = Math.max(0, H.lo[2] - K.hi[2], K.lo[2] - H.hi[2]);
+        let m = Infinity;
+        for (let k = 0; k <= 8; k++) {
+          w.look((from + (k * (to - from)) / 8) * unit);
+          m = Math.min(m, Math.hypot(w.x - K.c[0], w.y - K.c[1]));
+        }
+        return { ...x, w, h, far: Math.hypot(Math.max(0, m - H.r - K.r), h) };
+      }).sort((p, q) => p.far - q.far);
+      const most = Math.max(want, size / WIDE);
+      part.reach = most / mm;
+      /** 걸리는 짝의 줄 */
+      const met: Row[] = [];
+      let todo: (typeof lined[number] & { g?: Gap })[] = lined;
+      // 가까운 데부터 찾고, 줄이 모자라면 넓혀 간다: 처음부터 먼 데까지 보면 다가오지 않는 짝마다 모든 조각을 재게 된다
+      for (const wide of [Math.max(want, size / 80), most]) {
+        const later: typeof todo = [];
+        for (const x of todo) {
+          const { a, b, i, j, w, h } = x;
+          if (todo === lined) out.seen++;
+          yield tell;
+          /** 이보다 먼 것은 적을 줄이 아니다 */
+          const kth = rows.length < MANY ? Infinity : rows[MANY - 1]!.d;
+          const limit = Math.min(wide, Math.max(want, kth));
+          const [H, K] = [hulls[a]!, hulls[b]!];
+          if (within(w, [...H.c, H.r], [...K.c, K.r], h, from * unit, to * unit, limit) === Infinity) {
+            if (limit < kth) later.push(x);
+            continue;
+          }
+          const [p, q] = [solve(a), solve(b)];
+          if (!p || !q) continue;
+          const shared = x.g ? null : sharedBy(mech, gaps, i, j);
+          const g = (x.g ??= new Gap(partOf(a), partOf(b), w, tol, H.r, from * unit, to * unit, shared && [stillOf(a, shared), stillOf(b, shared)]));
+          const bump = hit.get(name(a, b));
+          const at = bump && Math.abs(bump.s);
+          if (bump && at! >= from && at! <= to * (1 + 1e-12)) {
+            // 걸리는 짝: 틈은 0이고, 넣은 틈보다 좁아지는 것이 언제부터인지만 말한다
+            if (!want) continue;
+            const l = g.rest(ENOUGH).narrow(want, (s) => s > at! * unit && this.overlaps((sign * s) / unit, [[a, b]]).length > 0);
+            if (!l.some(([x, y]) => x <= at! * unit * (1 + 1e-9) + 1e-9 && y >= at! * unit * (1 - 1e-9) - 1e-9)) l.push([at! * unit, at! * unit]);
+            tire(g);
+            met.push({ a, b, j, d: 0, g: null, got: null, side: null, gap: { a, b, d: 0, s: bump.s, p: bump.at, q: bump.at, fa: bump.fa, fb: bump.fb, narrow: this.signed(l, sign, unit), hit: true, ...(bump.approx ? { approx: true } : {}) } });
+            continue;
+          }
+          const got = g.rest(ENOUGH).least(limit);
+          tire(g);
+          if (!got) {
+            if (limit < kth) later.push(x);
+            if (want && todo === lined && g.begin(want) !== null) part.always++;
+            continue;
+          }
+          rows.push({ a, b, j, d: got.d, g, got, side: null, gap: null });
+          trim();
+        }
+        if (rows.length >= MANY || !later.length || wide === most) break;
+        todo = later;
+      }
+      // 적을 줄만 끝까지 다듬는다
+      for (const x of [...rows]) {
+        const { g, got } = x;
+        if (!g || !got) continue;
+        yield tell;
+        g.rest(ENOUGH);
+        x.got = g.least(Infinity, { near: got })!;
+        x.d = x.got.d > tol ? x.got.d : 0;
+        const beside = upright(got) ? g.least(Math.max(want, rows[rows.length - 1]!.d, 4 * got.d), { side: true }) : null;
+        x.side = beside && g.least(Infinity, { near: beside, side: true });
+        // 이어진 짝에서만 나온다. 포개져 미끄러지는 판(위아래)은 말할 것이 아니다
+        const start = g.begin(x.d + LESS, true);
+        x.gap = { ...gapOf(x), ...(start === null ? {} : { start: start / mm }), ...(x.d < want ? { narrow: this.signed(g.narrow(want), sign, unit) } : {}) };
+        tire(g);
+      }
+      order();
+      part.list = [...met, ...rows].map(gapOf);
+    }
+    out.seen = out.pairs;
+    return out;
+  }
+  /** 쉬지 않고 끝까지 */
+  near(hits: LinkHits, gap: number | null): LinkNear {
+    const it = this.seek(hits, gap);
+    for (;;) {
+      const r = it.next();
+      if (r.done) return r.value;
+    }
+  }
+  /** 길의 값을 물은 자세로: 작은 쪽부터 */
+  private signed(l: readonly (readonly [number, number])[], sign: 1 | -1, unit: number): [number, number][] {
+    const out = l.map(([p, q]): [number, number] => (sign > 0 ? [p / unit, q / unit] : [0 - q / unit, 0 - p / unit]));
+    return sign > 0 ? out : out.reverse();
+  }
+  /** 움직이는 쪽의 자리를 제 좌표로 되돌린다 */
+  private undo(w: Way, { x, s }: Near): V3 {
+    w.look(s);
+    const [p, q] = [x[0] - w.x, x[1] - w.y];
+    return [w.c[0] + w.cos * p + w.sin * q, w.c[1] - w.sin * p + w.cos * q, x[2]];
   }
 }
