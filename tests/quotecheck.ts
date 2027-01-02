@@ -310,7 +310,8 @@ export function jobOf(unitName: 'mm' | 'inch', parts: Job['parts'], R: () => num
 }
 /** 연 문서처럼(부피까지 정확히) */
 export function opened(bytes: Uint8Array) {
-  const scene = stepToScene(bytes, { name: 'a.stp' });
+  // 적분의 시간 한도를 두지 않는다: 바쁜 기계에서는 한도를 넘겨 부피를 삼각형으로 재어 손셈한 무게와 어긋난다(625차)
+  const scene = stepToScene(bytes, { name: 'a.stp', propsBudget: { minMs: 1e9, share: 0 } });
   return { scene, products: stepProducts(scene), faces: stepFaceIndex(scene), edges: stepEdgeIndex(scene) } as unknown as Parameters<typeof quoteRows>[0];
 }
 /** 검사 워커가 하는 일(구조화 복제까지) */

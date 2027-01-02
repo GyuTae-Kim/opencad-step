@@ -74,7 +74,11 @@ export function leastRect(segs: readonly Seg[], first: P2): P2 {
       if (size(at(lo + w)) < size(at(hi - w))) hi -= w;
       else lo += w;
     }
-    for (const got of [at(turn), at((lo + hi) / 2)]) if (size(got) < size(best) * (1 - 1e-6)) best = got;
+    for (const got of [at(turn), at((lo + hi) / 2)]) {
+      const more = size(got) / size(best) - 1;
+      // 넓이가 같으면 긴 쪽이 짧은 것(직각삼각형 — stock.ts와 같다)
+      if (more < -1e-6 || (more <= 1e-6 && Math.max(...got) < Math.max(...best) * (1 - 1e-6))) best = got;
+    }
   }
   return best[0] >= best[1] ? best : [best[1], best[0]];
 }

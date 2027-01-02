@@ -4,8 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { findFits } from '../src/app/fits';
 import { fitAsk } from '../src/app/fittable';
-import { build, type Setup, sitesOf, stepsOf, type Tie } from '../src/app/linkask';
+import { build, drawTrail, type Setup, sitesOf, stepsOf, type Tie, wentOf } from '../src/app/linkask';
 import { countOf, follow, type Join, type Mech, type Pose } from '../src/app/linkage';
+import { type Pace, paceOf, perSecond } from '../src/app/linkpace';
 import { type At, fourBar, meetOf, readLinks, spun } from './linkcheck';
 
 const RAD = Math.PI / 180;
@@ -63,6 +64,37 @@ describe('620차 이어 움직이기의 셈', () => {
     const m = four(B, C, D);
     const more = (x: number): Mech => ({ links: 5, drive: m.drive, joins: [...m.joins, pin(4, 1, 3, [x, 15]), pin(4, 3, 4, [85, 30])] });
     expect([countOf(m), countOf({ ...m, joins: m.joins.slice(0, 2) }), countOf(more(5)), countOf(four([30, 0], [90, 0], [80, 0]))]).toEqual([{ free: 0, over: 0, loose: [] }, { free: 2, over: 0, loose: [2, 3] }, { free: 0, over: 1, loose: [] }, { free: 0, over: 0, loose: [] }]);
+  });
+});
+
+describe('625차 부품마다의 빠르기', () => {
+  // 슬라이더-크랭크: 크랭크 30(처음 90°), 막대 80, 봉은 x축의 홈을 따라
+  const X0 = Math.sqrt(80 * 80 - 30 * 30);
+  const tie = (kind: Tie['kind'], o: [number, number], parts: string[], a: [number, number, number] = [0, 0, 1]): Tie => ({ kind, o: [...o, 0], a, parts, gap: 0 });
+  const rig = (drive: 'turn' | 'slide', lo: number, hi: number, cut?: [number, number]): Pace => {
+    const ends = [tie('pin', [0, 30], ['크랭크', '막대']), tie('pin', [X0, 0], ['막대', '봉'])];
+    const got = build({ ties: [...ends, drive === 'turn' ? tie('slide', [X0, 0], ['봉', '몸'], [1, 0, 0]) : tie('pin', [0, 0], ['크랭크', '몸'])], still: new Set(['몸']), driver: new Set([drive === 'turn' ? '크랭크' : '봉']), motion: { kind: drive, o: [0, 0, 0], a: drive === 'turn' ? [0, 0, 1] : [1, 0, 0] }, round: () => false });
+    if ('why' in got) throw new Error(got.why.text);
+    const path = follow(got.built.mech, lo, hi)!;
+    const spot = drawTrail(got.built, path, { link: got.built.linkOf.get('막대')!, p: [X0, 0, 0], name: '' });
+    return paceOf(got.built, path, wentOf(got.built, path, () => [0, 0, 0]), [spot], perSecond(drive, drive === 'turn' ? 60 : 100), cut ?? [path.down.end, path.up.end])!;
+  };
+  const said = (p: Pace): string[] => p.rows.map((x) => `${x.kind} ${x.top ? `${x.top.v.toFixed(3)}@${x.top.s.toFixed(2)}` : `끝없이 ${x.blow.map((s) => s.toFixed(2))}`}${x.even ? ' 내내' : ''}`);
+
+  it('크랭크를 1분에 60바퀴 돌리면 봉과 막대가 가장 빠른 때가 기구학의 식과 같고, 걸리는 자세까지만 보면 거기까지의 것이다', () => {
+    const speed = (s: number): number => { const t = Math.PI / 2 + s; return Math.abs(2 * Math.PI * 30 * Math.sin(t) * (1 + (30 * Math.cos(t)) / Math.sqrt(6400 - 900 * Math.sin(t) ** 2))); };
+    const most = (lo: number, hi: number): number => Array.from({ length: 100001 }, (_, i) => speed(lo + ((hi - lo) * i) / 100000)).reduce((m, v) => Math.max(m, v), 0);
+    const all = rig('turn', 0, 2 * Math.PI);
+    const part = rig('turn', 0, 2 * Math.PI, [0, 1]);
+    // 막대는 크랭크가 x축을 지날 때 크랭크의 30/80로 돈다. 막대 위의 봉 핀은 봉과 같다
+    expect([said(all)[0], all.rows[1]!.top!.v.toFixed(4), all.rows[2]!.top!.v.toFixed(3), all.rows[3]!.top!.v.toFixed(3), all.cut]).toEqual(['turn 60.000@0.00 내내', '22.5000', most(0, 2 * Math.PI).toFixed(3), most(0, 2 * Math.PI).toFixed(3), false]);
+    expect([part.rows[2]!.top!.v.toFixed(3), part.cut]).toEqual([most(0, 1).toFixed(3), true]);
+  });
+
+  it('봉을 밀어 크랭크가 한 줄이 되는 데에 다가가면 크랭크와 막대는 끝없이 빨라지고, 봉과 함께 가는 점은 그대로다', () => {
+    const p = rig('slide', -5, 60);
+    const end = (110 - X0).toFixed(2);
+    expect(said(p).map((x, i) => (i === 0 || i === 3 ? x.replace(/@.*? /, ' ') : x))).toEqual(['line 100.000 내내', `turn 끝없이 ${end}`, `turn 끝없이 ${end}`, 'line 100.000 내내']);
   });
 });
 

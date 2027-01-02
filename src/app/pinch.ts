@@ -1146,11 +1146,10 @@ export interface Found {
   row: Pinch;
   spots: readonly Spot[];
 }
-/** 굵기 하나의 물리는 데 모두와, 그만큼은 벌어지지 않는 짝. unit: 자세 하나가 셈의 단위로 얼마인지, world: 셈의 좌표 → 물은 단위. home: 움직이는 것에 앉아 볼 때, 막혀 있는지를 대신 볼 가만히 있는 쪽 */
-export function placesOf(S: Search, girth: number, unit: number, mm: number, world: (p: V3) => V3, tell: (part: number) => void, home: Home | null = null): { list: Found[]; narrow: PinchAnswer['narrow'] } {
+/** 굵기 하나의 물리는 데 모두와, 그만큼은 벌어지지 않는 짝. unit: 자세 하나가 셈의 단위로 얼마인지, world: 셈의 좌표 → 물은 단위. doors: 밖에서 들어오는 길을 찾는 것(움직이는 것에 앉아 볼 때는 막혀 있는지를 가만히 있는 쪽에 묻는다) */
+export function placesOf(S: Search, girth: number, unit: number, mm: number, world: (p: V3) => V3, tell: (part: number) => void, doors = new Doors(S)): { list: Found[]; narrow: PinchAnswer['narrow'] } {
   const spots = S.spots((part) => tell(0.8 * part));
   const groups = gather(S, spots);
-  const doors = new Doors(S, home);
   const list = groups.map((l, i): Found => {
     tell(0.8 + (0.2 * i) / groups.length);
     return { row: placeOf(S, doors, l, girth, unit, mm, world), spots: l };
@@ -1422,8 +1421,11 @@ export class Doors {
   private readonly memo = new Map<string, { rooms: Rooms; out: (x: V3) => boolean }>();
   private readonly o: V3;
   private readonly size: number;
-  /** home: 움직이는 것에 앉아 보면 통도 함께 돈다. 늘 막혀 있는지는 가만히 있는 쪽에서 본다(623차) */
-  constructor(private readonly S: Search, private readonly home: Home | null = null) {
+  /**
+   * home: 움직이는 것에 앉아 보면 통도 함께 돈다. 늘 막혀 있는지는 가만히 있는 쪽에서 본다(623차)
+   * bag: 밖에 닿지 못한 채 칸이 모자라 그만둔 길들이 살펴본 칸의 합. 굵기 하나를 나눠 보는 것들이 함께 센다(625차)
+   */
+  constructor(private readonly S: Search, private readonly home: Home | null = null, private readonly bag = { spent: 0 }) {
     const { M, F, lo, hi } = S;
     const [min, max]: [V3, V3] = [[...F.lo], [...F.hi]];
     for (const { skin, path } of M) {
@@ -1505,17 +1507,20 @@ export class Doors {
     }
     const poses = [...new Set([open, (from + to) / 2, S.lo, S.hi, ...l.length > 1 ? [(l[0]!.e.from + l[0]!.e.to) / 2] : []])];
     // 굵은 칸부터: 있다는 것도 없다는 것도 어느 칸에서든 확실하면 그만이다
-    const { home } = this;
+    const { home, bag } = this;
     for (const fine of [0, 1, 2]) {
       // 통에 든 기구는 줄마다 온 통 속을 다시 헤매지 않게, 막혀 있는지부터 본다(살펴본 칸은 줄끼리 나눠 쓴다)
       if (home?.doors.sealed(some.map((x) => home.go(x.c, x.e.s)), fine - 1)) return { entry: 'no', deep: null, seen: null };
-      for (const s of poses) {
+      // 큰 통에 든 기구: 줄마다 온 속을 세 굵기로 헤매면 몇 분씩 걸린다. 이만큼 헛걸음했으면 남은 줄은 굵은 칸으로만 찾고, 못 찾으면 모른다고 한다(625차)
+      for (const s of fine > 0 && bag.spent > 40 * LOOKS ? [] : poses) {
         const own = some.filter((x) => s >= x.e.from && s <= x.e.to);
         if (!own.length) continue;
         const P = this.pose(s, fine);
         if (P.rooms.looks > 4 * LOOKS) continue;
         const starts = own.flatMap((x) => this.leave(P, x, s) ?? []);
+        const looked = P.rooms.looks;
         const way = starts.length ? P.rooms.way(starts, false, P.out) : null;
+        if (way === undefined) bag.spent += P.rooms.looks - looked;
         if (way) return { entry: 'yes', deep: this.long(way, s, P.out), seen: s };
       }
       if (!home && this.sealed(some.map((x) => x.c), fine - 1)) return { entry: 'no', deep: null, seen: null };
@@ -1562,6 +1567,8 @@ export class Doors {
       });
       this.memo.set(key, (all = { rooms, out: () => false }));
     }
+    // 큰 통의 속은 이만큼 살펴봐도 다 보지 못한다: 줄마다 이어 살펴보느라 몇 분씩 걸리지 않게 모른다고 한다(625차. 한 자세의 길도 같은 한도)
+    if (all.rooms.looks > 4 * LOOKS) return false;
     return all.rooms.way(l.map((p) => ({ p, trail: [], long: 0 })), true, () => false) === null;
   }
 }

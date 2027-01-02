@@ -1,6 +1,7 @@
 /** 623차: 이어 움직일 때 손이 끼일 데(src/app/linkpinch.ts)와, 맞물린 톱니에 붙은 것이 상대를 치는 데(teeth.ts bandsOf · linksweep.ts)를 손셈한 답과 견준다(합성 기구 — 실제 CAD 파일 아님) */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findLinkPinches } from '../src/app/linkpinch';
+import { Search } from '../src/app/pinch';
 import { type At, box, type Member, pinchRig, type Pinched, type Prism, type Rig, strip, sweepRig } from './linksweepcheck';
 import { girth } from './pinchcheck';
 import { mulMM, rot } from './sameForms';
@@ -43,6 +44,23 @@ describe('623차 이어 움직일 때 손이 끼일 데', () => {
     const tub = (hole: number): Member => ({ name: '통', body: [wall([-45, -25, 45, 56], [-26, -22]), wall([-45, -25, 45, 56], [30, 34]), wall([-45, -25, -41, 56], [-22, 30]), wall([41, -25, 45, 56], [-22, 30]), wall([-41, -25, 41, -21], [-22, 30]), wall([-41, 52, -hole / 2, 56], [-22, 30]), wall([hole / 2, 52, 41, 56], [-22, 30])] });
     const into = (hole: number): string[] => { const rig = jaws(-30, 0); return pinchRig({ ...rig, members: [...rig.members, tub(hole)] }, [girth(16)], { way: 'down', free: null }).of('왼/0', '오른/0').map((x) => x.entry); };
     expect([into(12), into(40)]).toEqual([['no'], ['yes']]);
+  });
+
+  it('625차: 막혀 있는지는 어느 링크에 앉아 보든 한 번 살펴본 칸을 나눠 쓴다(짝마다 온 통 속을 다시 헤매 몇 분씩 걸리던 것)', () => {
+    const tub: Member = { name: '통', body: [[-40, -25, 40, -21], [-40, 52, 40, 56], [-40, -21, -36, 52], [36, -21, 40, 52]].map((b) => ({ poly: box(...(b as [number, number, number, number])), z: [-26, 34] as [number, number] })).concat([[-26, -22], [30, 34]].map((z) => ({ poly: box(-36, -21, 36, 52), z: z as [number, number] }))) };
+    const asked = new Set<unknown>();
+    const was = Search.prototype.leaves;
+    const spy = vi.spyOn(Search.prototype, 'leaves').mockImplementation(function (this: Search, ...a: Parameters<typeof was>) { asked.add(this); return was.apply(this, a); });
+    const rig = jaws(-30, 0);
+    const list = ((): Pinched['answer2']['list'] => {
+      try {
+        return pinchRig({ ...rig, members: [...rig.members, tub] }, [girth(16)], { way: 'both', free: null }).answer2.list;
+      } finally {
+        spy.mockRestore();
+      }
+    })();
+    // 통에 대고 물리는 줄과 두 턱 사이의 줄이 함께 있고, 모두 밖에서 들어올 수 없다
+    expect([new Set(list.map((x) => !x.link)).size, list.every((x) => x.entry === 'no'), asked.size]).toEqual([2, true, 1]);
   });
 
   it('걸리는 자세까지와 그 뒤를 나눠 말하고, 맞물린 톱니와 랙의 입으로 빨려 드는 데를 찾는다', () => {

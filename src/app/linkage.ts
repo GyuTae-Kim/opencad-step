@@ -68,6 +68,8 @@ export interface Path {
   steps: number;
   /** 그 자세의 링크들(0부터). 간 데까지만 */
   at(s: number): Pose[];
+  /** 끄는 값이 1만큼 갈 때 그 자세에서 링크들의 자세가 바뀌는 만큼(625차). 죽는 점이나 갈라지는 데라 정해지지 않으면 null */
+  rate(s: number): Pose[] | null;
   /** 지나온 걸음의 자세들(작은 것부터) */
   knots: number[];
 }
@@ -285,6 +287,18 @@ class Frame {
       if (!i) return { x: 0, y: 0, t: 0 };
       const { w, t } = this.point(i, [-c[0], -c[1]], q, s);
       return { x: w[0] * this.L, y: w[1] * this.L, t };
+    });
+  }
+  /** 모르는 수가 dq만큼씩 바뀔 때 링크들의 자세가 바뀌는 만큼(poses의 기울기). 미는 값은 L로 나눈 것이라 길이의 L과 지워진다 */
+  rates(q: ArrayLike<number>, s: number, dq: ArrayLike<number>): Pose[] {
+    const by = this.way ? 1 : this.L;
+    return this.c.map((c, i): Pose => {
+      if (!i) return { x: 0, y: 0, t: 0 };
+      const { r } = this.point(i, [-c[0], -c[1]], q, s);
+      if (i === 1) return { x: r[0] * by, y: r[1] * by, t: this.way ? 0 : 1 };
+      const k = 3 * (i - 2);
+      const t = dq[k + 2]!;
+      return { x: (dq[k]! + r[0] * t) * by, y: (dq[k + 1]! + r[1] * t) * by, t: this.way ? t / this.L : t };
     });
   }
 }
@@ -556,25 +570,37 @@ export function follow(mech: Mech, lo: number, hi: number): Path | null {
   };
   const [up, down] = [walk(Math.max(0, to)), walk(Math.min(0, from))];
   const [least, last] = [down.knots[down.knots.length - 1]!.s, up.knots[up.knots.length - 1]!.s];
+  /** 그 자세의 모르는 수 */
+  const where = (v: number): { q: ArrayLike<number>; s: number } => {
+    const s = Math.min(last, Math.max(least, v / scale));
+    const list = (s < 0 ? down : up).knots;
+    let [a, b] = [0, list.length - 1];
+    while (b - a > 1) {
+      const m = (a + b) >> 1;
+      if (Math.abs(list[m]!.s) <= Math.abs(s)) a = m;
+      else b = m;
+    }
+    const [k, far] = [list[a]!, list[b]!];
+    if (!n || s === k.s) return { q: k.q, s };
+    if (s === far.s) return { q: far.q, s };
+    const by = Math.abs(s - k.s);
+    const line = k.q.map((c, i) => c + ((far.q[i]! - c) * by) / Math.abs(far.s - k.s));
+    if (far.flat) return { q: line, s };
+    const wide = 2 * most(far.q.map((c, i) => c - k.q[i]!)) + 1e-9;
+    return { q: settle(k.q, s, line, k.w?.map((v) => v * by) ?? k.q.map(() => wide)) ?? line, s };
+  };
   return {
     up: up.side, down: down.side, steps, knots: [...down.knots.slice(1).reverse(), ...up.knots].map((k) => k.s * scale),
     at: (v) => {
-      const s = Math.min(last, Math.max(least, v / scale));
-      const list = (s < 0 ? down : up).knots;
-      let [a, b] = [0, list.length - 1];
-      while (b - a > 1) {
-        const m = (a + b) >> 1;
-        if (Math.abs(list[m]!.s) <= Math.abs(s)) a = m;
-        else b = m;
-      }
-      const [k, far] = [list[a]!, list[b]!];
-      if (!n || s === k.s) return f.poses(k.q, s);
-      if (s === far.s) return f.poses(far.q, s);
-      const by = Math.abs(s - k.s);
-      const line = k.q.map((c, i) => c + ((far.q[i]! - c) * by) / Math.abs(far.s - k.s));
-      if (far.flat) return f.poses(line, s);
-      const wide = 2 * most(far.q.map((c, i) => c - k.q[i]!)) + 1e-9;
-      return f.poses(settle(k.q, s, line, k.w?.map((v) => v * by) ?? k.q.map(() => wide)) ?? line, s);
+      const { q, s } = where(v);
+      return f.poses(q, s);
+    },
+    rate: (v) => {
+      const { q, s } = where(v);
+      const x = n ? read(Float64Array.from(q), s) : null;
+      if (n && !x) return null;
+      const out = f.rates(q, s, x ? times(x.inv, n, x.S).map((c) => -c) : []);
+      return out.every((p) => Number.isFinite(p.x + p.y + p.t)) ? out : null;
     },
   };
 }

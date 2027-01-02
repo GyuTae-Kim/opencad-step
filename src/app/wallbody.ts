@@ -180,6 +180,7 @@ export function bodyOf(s: WallShape, mm: number, wood = true, air = false): Body
     }
     b.q[f] = fitted(b, s.triStart[f]!, s.triStart[f + 1]!, q);
     if (!q || q.kind !== 'plane') b.bent[f] = 1;
+    else level(b, s.triStart[f]!, s.triStart[f + 1]!);
     faceSag(b, f, s.triStart[f]!, s.triStart[f + 1]!);
     // 한 곡면을 나눈 면들(반원기둥 둘)은 한 면처럼 본다
     const e = b.q[f];
@@ -196,6 +197,13 @@ export function bodyOf(s: WallShape, mm: number, wood = true, air = false): Body
   Object.assign(b, boardsOf(b));
   if (b.boards.length) b.all.lean = leaner(b);
   return b;
+}
+/** 평면의 법선은 어느 삼각형에서나 같은 쪽이다: 귀가 거의 한 줄에 놓인 실오라기는 좌표의 반올림만으로 뒤집혀, 구멍의 어느 쪽이 살인지를 거꾸로 말한다(625차 — 꼭 맞는 구멍에 미는 핀이 걸린다고 했다) */
+function level({ N, A }: Pick<Body, 'N' | 'A'>, from: number, to: number): void {
+  const n: V3 = [0, 0, 0];
+  for (let t = from; t < to; t++) for (let c = 0; c < 3; c++) n[c] = n[c]! + N[t * 3 + c]! * A[t]!;
+  const l = len(n);
+  if (l > 0) for (let t = from; t < to; t++) if (N[t * 3]! * n[0] + N[t * 3 + 1]! * n[1] + N[t * 3 + 2]! * n[2] < 0) for (let c = 0; c < 3; c++) N[t * 3 + c] = n[c]! / l;
 }
 /** 바둑판을 두는 평면의 삼각형 수(그리고 모든 삼각형의 1/64) */
 const BOARD_LEAST = 64;

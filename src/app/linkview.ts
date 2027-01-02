@@ -17,6 +17,7 @@ import { fmtCount } from './format';
 import { fileSpan } from './ftext';
 import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeOf, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, isLone, keepLink, keptLink, LINK_LIMITS, type LinkMarks, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, normalOf, type Plot, placeOf, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, slidBy, slides, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
 import { follow, type Path, type Pose } from './linkage';
+import { type Pace, PACE_ASK, paceCares, paceNow, paceOf, paceRange, type PaceRow, paceSays, perSecond, speedText } from './linkpace';
 import { type LinkGap, type LinkHit, MANY } from './linksweep';
 import type { MoveHost } from './moveview';
 import { type MoveRequest, type MoveResponse, posed } from './moveask';
@@ -67,6 +68,8 @@ export interface LinkTable {
   drawn: Drawn[];
   /** 걸리는 데(아직 답이 없으면 null) */
   bumps: Bumps | null;
+  /** 부품마다의 빠르기(625차 — 끄는 빠르기를 넣었을 때만). per는 1초에 바뀌는 끄는 값 */
+  pace?: (Pace & { per: number }) | null;
 }
 export interface LinkSource {
   d: StepDoc;
@@ -146,6 +149,10 @@ export class LinkPane implements LinkMarks {
   private want = '';
   private readonly bumpBox = h('div', { class: 'link-bumps' });
   private readonly rate = h('span', { class: 'num' });
+  /** 끄는 빠르기: 돌릴 때는 바퀴/분, 밀 때는 mm/초 */
+  private pace: Record<Motion['kind'], number | null> = { turn: null, slide: null };
+  private readonly paceBox = h('div', { class: 'link-pace' });
+  private paceLive: (() => void)[] = [];
 
   constructor(private readonly d: StepDoc, private host: MoveHost, private readonly move: LinkHost) {
     this.el.append(
@@ -191,7 +198,7 @@ export class LinkPane implements LinkMarks {
   }
   /** 자세가 바뀌었다 */
   moved(): void {
-    for (const f of this.live) f();
+    for (const f of [...this.live, ...this.paceLive]) f();
   }
   /** 걸리기 시작하는 두 자세(끄는 값). 걸리지 않는 쪽은 null */
   get bumps(): [number | null, number | null] {
@@ -272,9 +279,10 @@ export class LinkPane implements LinkMarks {
     this.still = new Set(kept.still);
     this.settled = kept.still.length > 0;
     this.gap = kept.gap;
+    this.pace = kept.pace;
   }
   private keep(): void {
-    keepLink(this.d.name, this.ties(), this.settled ? this.still : new Set(), this.name, this.gap);
+    keepLink(this.d.name, this.ties(), this.settled ? this.still : new Set(), this.name, this.gap, this.pace);
   }
   private tieOf(s: Site, kind: TieKind): Tie {
     return { kind, o: s.o, a: s.a, parts: this.sorted(s), gap: s.gap };
@@ -471,6 +479,7 @@ export class LinkPane implements LinkMarks {
     // 새로 찾은 것이 없으면 나아간 만큼만 고친다: 누르려던 줄이 새로 그려지지 않게. 틈의 줄은 다 찾은 뒤에 한 번에 보인다
     if (!b.all && !first && many(was) === many(b)) return;
     this.showBumps();
+    if (first) this.showPace();
     this.move.bumped();
     const pose = this.poseText();
     const range = [t.motion.lo, t.motion.hi] as const;
@@ -592,8 +601,7 @@ export class LinkPane implements LinkMarks {
   /** 보려는 틈의 칸 */
   private gapField(): HTMLElement[] {
     const f = this.host.fmt;
-    const mm = sceneMm(this.d.scene.units);
-    const k = f.factor / (Number.isFinite(mm) ? mm : 1);
+    const k = f.factor / this.unitMm();
     const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
     const el = limitField('보려는 틈', f.unit ? ` (${f.unit})` : '', this.gap === null ? '' : fieldNum(this.gap * k, 6), wrong, (v) => {
       if (v !== null && !(v > 0)) return '틈은 0보다 큰 수입니다.';
@@ -872,12 +880,73 @@ export class LinkPane implements LinkMarks {
       this.graph(t, '도는 각', '°', t.went.map((w) => t.at.map((s) => (t.path.at(s)[w.link]!.t * 180) / Math.PI)), t.went.map((_, i) => i)),
       h('h4', { class: 'link-head' }, '점이 그리는 길'),
       ...this.paths(t, pose),
+      h('h4', { class: 'link-head' }, '부품마다의 빠르기'),
+      ...this.paceField(t),
+      this.paceBox,
       ...LINK_LIMITS.slice(1).map((s) => hintLine(s)),
       hintLine('보기 링크의 자세는 이음 없이 움직일 때만 됩니다.'),
       h('div', { class: 'tree-tools' }, ...(['pdf', 'csv', 'xlsx'] as const).map((k) => this.button({ pdf: '이어 움직이기 PDF로 저장', csv: '이어 움직이기 CSV로 저장', xlsx: '이어 움직이기 엑셀로 저장' }[k], once(() => this.save(k)))), wipe, leave),
     );
     this.showBumps();
+    this.showPace();
     this.moved();
+  }
+  /** 끄는 빠르기의 칸 */
+  private paceField(t: LinkTable): HTMLElement[] {
+    const { kind } = t.motion;
+    const f = this.host.fmt;
+    const k = kind === 'turn' ? 1 : f.factor / this.unitMm();
+    const now = this.pace[kind];
+    const wrong = h('p', { class: 'dlg-error', role: 'alert', hidden: true });
+    const el = limitField(PACE_ASK[kind], kind === 'slide' && f.unit ? ` (${f.unit})` : '', now === null ? '' : fieldNum(now * k, 6), wrong, (v) => {
+      if (v !== null && !(v > 0)) return '빠르기는 0보다 큰 수입니다.';
+      this.pace = { ...this.pace, [kind]: v === null ? null : v / k };
+      this.keep();
+      this.showPace();
+      for (const live of this.paceLive) live();
+      return null;
+    });
+    el.querySelector('input')!.dataset.link = 'pace';
+    return [el, wrong];
+  }
+  private unitMm(): number {
+    const mm = sceneMm(this.d.scene.units);
+    return Number.isFinite(mm) ? mm : 1;
+  }
+  private showPace(): void {
+    const { table: t } = this;
+    this.paceLive = [];
+    if (!t) return this.paceBox.replaceChildren();
+    const { kind } = t.motion;
+    const v = this.pace[kind];
+    const per = v === null ? 0 : perSecond(kind, kind === 'turn' ? v : v / this.unitMm());
+    const got = v === null ? null : paceOf(t.built, t.path, t.went, t.drawn, per, paceRange(t.bumps, t.path));
+    t.pace = got && { ...got, per };
+    if (!t.pace) return this.paceBox.replaceChildren(hintLine(v === null ? '넣으면 부품과 고른 점마다 가장 빠를 때의 빠르기와 그 자세를 보입니다.' : '움직일 수 있는 데가 없어 빠르기를 셈하지 않았습니다.'));
+    const f = this.host.fmt;
+    const pose = this.poseText();
+    const { pace } = t;
+    const color = (x: PaceRow): number => x.trail ?? x.link - 1;
+    const row = (x: PaceRow): HTMLElement => {
+      const now = h('b', { class: 'num' });
+      const spot = x.trail === undefined ? undefined : t.drawn[x.trail]!.trail;
+      this.paceLive.push(() => {
+        const v = paceNow(t.built, t.path, pace, x, spot?.p, per, this.move.now());
+        now.replaceChildren(v === null ? '—' : speedText(x.kind, v, f));
+      });
+      return h('div', { role: 'listitem', class: 'link-went' },
+        h('div', { class: 'prop-row' }, this.dot(color(x)), ' ', ...(spot ? [h('b', { class: 'num' }, `P${x.trail! + 1}`), ' ', fileSpan(spot.name)] : this.linkNames(t, x.link)), ' ', now),
+        ...paceSays(x, pose, f).map((s) => h('div', { class: 'vol-line' }, span(s))));
+    };
+    const plot = (title: string, unit: string, k: number, list: readonly PaceRow[]): HTMLElement[] => (list.length ? [this.graph(t, title, unit, list.map((x) => x.line.map((v) => v * k)), list.map(color), pace.at, this.paceLive)] : []);
+    this.paceBox.replaceChildren(
+      h('div', { role: 'list', 'aria-label': '부품마다의 빠르기' }, ...pace.rows.map(row)),
+      ...plot('도는 빠르기(바퀴/분)', '', 1, pace.rows.filter((x) => x.kind === 'turn')),
+      ...plot('나란히 움직이는 빠르기', f.unit ? `${f.unit}/s` : '', f.factor, pace.rows.filter((x) => x.kind === 'line' && x.trail === undefined)),
+      ...plot('고른 점의 빠르기', f.unit ? `${f.unit}/s` : '', f.factor, pace.rows.filter((x) => x.trail !== undefined)),
+      ...paceCares(pace).map((s) => hintLine(s)),
+    );
+    for (const live of this.paceLive) live();
   }
   private poseText(): PoseText {
     return poseTextOf(this.host.fmt, this.move.motion()?.kind ?? 'turn');
@@ -939,14 +1008,14 @@ export class LinkPane implements LinkMarks {
     return [0, 1, 2].map((c) => w[0]! * m[4 * c]! + w[1]! * m[4 * c + 1]! + w[2]! * m[4 * c + 2]!) as V3;
   }
   /** 끄는 값에 따른 값들의 꺾은선. 지금 자세에 세로줄이 선다 */
-  private graph(t: LinkTable, title: string, unit: string, rows: number[][], colors: number[]): HTMLElement {
+  private graph(t: LinkTable, title: string, unit: string, rows: number[][], colors: number[], at: readonly number[] = t.at, live = this.live): HTMLElement {
     const f = this.host.fmt;
     const k = t.motion.kind === 'turn' ? 180 / Math.PI : f.factor;
     const [W, H, L, B] = [248, 120, 40, 18];
-    const p: Plot = plotOf(t.at.map((s) => s * k), rows, W, H, (v) => f.num(v, 4));
+    const p: Plot = plotOf(at.map((s) => s * k), rows, W, H, (v) => f.num(v, 4));
     const cur = draw('line', { y1: 0, y2: H, class: 'link-now' });
-    this.live.push(() => {
-      const x = p.on(this.move.now() * k);
+    live.push(() => {
+      const x = Math.min(W, Math.max(0, p.on(this.move.now() * k)));
       cur.setAttribute('x1', String(x));
       cur.setAttribute('x2', String(x));
     });

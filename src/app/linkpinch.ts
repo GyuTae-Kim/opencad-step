@@ -157,6 +157,7 @@ export function findLinkPinches(ask: LinkPinchAsk, onProgress: (done: number, to
   const total = girths.length * parts.length * views.length;
   let done = 0;
   girths.forEach((g, girth) => {
+    const bag = { spent: 0 };
     const narrow = new Map<string, PinchAnswer['narrow'][number]>();
     const met = new Set<string>();
     const name = (a: number, b: number): string => `${Math.min(a, b)}|${Math.max(a, b)}`;
@@ -165,15 +166,16 @@ export function findLinkPinches(ask: LinkPinchAsk, onProgress: (done: number, to
       /** 제자리에서 본 길: 통에 든 기구면 밖에서 들어올 수 없다는 것을 여기서만 안다 */
       let still: Doors | null = null;
       const homeOf = (j: number): Home | null => {
-        const rides = views.find((v) => !v.j)?.rides;
-        if (!j || !rides) return null;
-        still ??= new Doors(new Search(rides, skins[0]!, from, to, ask.way, g, size / 600));
+        if (!still) return null;
         return { doors: still, go: ([x, y, z], s) => { const q = poseAt(s)[j]!; const [c, k] = [Math.cos(q.t), Math.sin(q.t)]; return [c * x - k * y + q.x * mm, k * x + c * y + q.y * mm, z]; } };
       };
       for (const { j, rides } of views) {
         const S = new Search(rides, skins[j]!, from, to, ask.way, g, size / 600, j ? (a) => links[a] !== 0 : undefined);
         if (answer.cells.length === girth) answer.cells.push(S.cell / mm);
-        const got = placesOf(S, girth, unit, mm, world, (part) => onProgress(done + part, total), homeOf(j));
+        const doors = new Doors(S, homeOf(j), bag);
+        // 가만히 있는 것에 앉아 본 것이 맨 앞이다: 살펴본 칸을 나머지가 나눠 쓴다
+        if (!j) still = doors;
+        const got = placesOf(S, girth, unit, mm, world, (part) => onProgress(done + part, total), doors);
         rows.push(...got.list.map((x) => ({ ...x, link: j })));
         if (!past) for (const x of got.narrow) {
           const had = narrow.get(name(x.a, x.b));

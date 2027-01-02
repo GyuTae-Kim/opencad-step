@@ -12,6 +12,7 @@ import type { MenuItem } from './menu';
 import type { DrawHow, DrawOptions } from './pdfdlg';
 import type { NestHost } from './nestview';
 import type { QuoteHost } from './quoteview';
+import type { ScrubHost } from './scrubview';
 import type { StepHost } from './stepsave';
 
 export function projectItems(o: DrawOptions, { cuts, sliced, apart }: { cuts: number; sliced: boolean; apart: boolean }, go: (how: Exclude<DrawHow, 'steps'>) => void, again: (focus: number) => void, list: () => void): MenuItem[] {
@@ -51,7 +52,16 @@ export async function showStepSave(app: SaveApp): Promise<void> {
   const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));
   if (m && d && app.doc === d) m.openStepSave(app, d);
 }
-export const stepItem = (app: SaveApp, on: boolean): MenuItem => ({ label: 'STEP — 고른 것…', title: '고른 부품이나 하위 조립만 담은 STEP 파일을 만듭니다. 원본의 형상을 그대로 옮겨 다른 CAD에서도 곡면으로 열립니다.', disabled: !on, run: () => void showStepSave(app) });
+/** 625차: 부품을 빼고 정보를 지운 STEP의 대화 상자(scrubview.ts)를 받아 연다 */
+export async function showScrub(app: SaveApp & ScrubHost): Promise<void> {
+  const d = app.doc;
+  const m = await import('./scrubview').catch(app.fail('정보를 지우는 기능을 받지 못했습니다.', () => void (app.doc === d && showScrub(app))));
+  if (m && d && app.doc === d) m.openScrub(app, d);
+}
+export const stepItems = (app: SaveApp & ScrubHost, on: boolean): MenuItem[] => [
+  { label: 'STEP — 고른 것…', title: '고른 부품이나 하위 조립만 담은 STEP 파일을 만듭니다. 원본의 형상을 그대로 옮겨 다른 CAD에서도 곡면으로 열립니다.', disabled: !on, run: () => void showStepSave(app) },
+  { label: 'STEP — 정보를 지워서…', title: '보내기 전에 숨기거나 고른 부품을 빼고, 부품 이름과 만든 사람, 속성, PMI를 지운 STEP 파일을 만듭니다. 남은 글자를 모두 보인 뒤 저장합니다.', disabled: !app.doc?.products.length, run: () => void showScrub(app) },
+];
 
 /** 부품 도면 한 벌을 여는 앱(590차) */
 type SetApp = SetHost & Pick<FlatApp, 'fail'>;

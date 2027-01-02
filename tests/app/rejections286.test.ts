@@ -190,7 +190,10 @@ const SITES: Record<string, Site[]> = {
     ['run: () => void showFlat(app) })', 1, 'P17'],
     // 589차: 고른 부품의 STEP 저장도 같은 길
     ["const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.'", 1, 'P17'],
-    ['run: () => void showStepSave(app) })', 1, 'P17'],
+    ['run: () => void showStepSave(app) },', 1, 'P17'],
+    // 625차: 정보를 지운 STEP도 같은 길
+    ["const m = await import('./scrubview').catch(app.fail('정보를 지우는 기능을 받지 못했습니다.'", 1, 'P17'],
+    ['run: () => void showScrub(app) },', 1, 'P17'],
     // 590차: 부품 도면 한 벌도 같은 길
     ["const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.'", 1, 'P17'],
     ['run: () => void showSet(app) })', 1, 'P17'],
@@ -414,6 +417,11 @@ const SITES: Record<string, Site[]> = {
   'src/app/stepsave.ts': [
     ['void host.saveDxf({', 1, 'P17'],
     ['void run().catch((e: unknown) => abort.signal.aborted ||', 1, 'P17'],
+  ],
+  // 625차: 정보를 지운 STEP — 같은 꼴(거절은 상자의 까닭 줄로, 건네기 둘은 saveText의 try·catch)
+  'src/app/scrubview.ts': [
+    ['void host.saveDxf({', 2, 'P17'],
+    ['void run().catch((e: unknown) => signal.aborted ||', 1, 'P17'],
   ],
   'src/app/steporder.ts': [
     ['void this.run();', 3, 'P18'],
