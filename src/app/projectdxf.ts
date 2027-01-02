@@ -427,7 +427,7 @@ export function gather(r: Job, progress: (done: number, total: number) => void =
   const hatch: Patterns = cuts.length ? pickPatterns(cuts.map((c) => c.bodies), (i) => parts[i]!.mesh.positions) : new Map();
   // 한 규격은 먼저 나온 단면에서만 잰다
   const told = new Set<number>();
-  const shows = inner && cuts.map((c) => showsOn(inner!.filter((x) => !told.has(x.kind)), { normal: c.n, offset: c.offset, ...(c.steps ? { bend: { k: c.bend!.k, turns: c.steps.turns } } : {}) }, 1e-6 * Math.hypot(...(views[0] ? [views[0].box[2] - views[0].box[0], views[0].box[3] - views[0].box[1]] : [1]))).filter((x) => told.add(x.kind)));
+  const shows = inner && cuts.map((c) => showsOn(inner!.filter((x) => !told.has(x.kind)), { normal: c.n, offset: c.offset, ...(c.steps ? { bend: { k: c.bend!.k, turns: c.steps.turns } } : {}) }, parts).filter((x) => told.add(x.kind)));
   const was = r.was && !lone ? revise(r.was, revived(r.was.surfaces), parts, frames.map((frame, i): Eyed => { const c = slices[i]; return { frame, list: views[i]?.list ?? [], edges: edges[i]!.flatMap((x) => x.segs), box: views[i]?.box ?? [0, 0, 0, 0], ...(c ? { cut: { offset: c.offset, ...(c.bend ? { bend: { k: c.bend.k, turns: c.steps!.turns } } : {}), ...(c.want ? { half: true } : {}) } } : {}) }; }), base, found || null, r.mm) : null;
   if (was && r.inside && !r.extra) {
     const extra = cutsFor(was, r.was!, revived(r.was!.surfaces), parts, r.names, r.mm);
@@ -785,6 +785,8 @@ function sameRounds({ g: { frames }, wheels, at, size }: Arranged): Wheel[][] {
 export interface Seat {
   at: (size: P2) => P2 | null;
   wide: (text: string) => number;
+  /** 지금까지 놓은 것과 more를 모두 두른 상자가 용지보다 커지지 않는 데까지(626차) */
+  slack: (more: readonly (readonly number[])[]) => number[];
 }
 /**
  * 놓기를 마친 도면을 마무리하는 것(한 번만 부른다): 다른 구멍을 지나는 지시선만 꺾어 다시 놓고(576차), 피치원의 지름 치수를 더하고(576차 — 이미 놓은 것은 옮기지 않는다), 그 뒤에 빗금(글 둘레를 비운다).
@@ -841,12 +843,12 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
   const { cuts, views, edges, base } = g;
   const put = (i: number) => (s: Seg): Seg => slide(s, at[i]![0], at[i]![1]);
   const boxes = views.map((v, i) => (v ? v.box.map((w, k) => w + at[i]![k % 2]!) : [Infinity, Infinity, -Infinity, -Infinity]));
-  const fresh = (but: readonly Words[] = []): Ground =>
+  const fresh = (but: readonly Words[] = [], within: readonly number[] = room): Ground =>
     groundOf(
       [...loops.filter((l) => !l.bold).flatMap((l) => l.segs), ...views.flatMap((v, i) => (v?.list ?? []).map((x) => put(i)(x.seg))), ...edges.flatMap((l, i) => l.flatMap((x) => x.segs).map(put(i)))],
       [...bars, ...(sheet?.lines ?? []), ...d.across.flatMap((x) => [...x.lines, ...sharp(x.tips)])],
       [...words, ...names.filter((w) => !but.includes(w)).map((w) => wordBox(w).flat()), ...(sheet?.words ?? []).map((w) => wordBox(w).flat()), ...d.across.map((x) => textBox(x, paper))],
-      { room, shun: [], paper, dec, ...(seat ? { broad: seat.wide } : {}) },
+      { room: within, shun: [], paper, dec, ...(seat ? { broad: seat.wide } : {}) },
     );
   type Spot = { k: number; x: Inner; wants: Want[]; tiny: boolean };
   const all = g.inner!.shows.flatMap((list, k) =>
@@ -951,7 +953,14 @@ function insideDims(d: Arranged, room: readonly number[], bars: readonly [P2, P2
   let last = ground;
   cuts.forEach((_, k) => {
     const own = d.heads.filter((w) => w.view === base + k);
-    const g2 = liftTitle(own, rings, boxes, base + k, () => fresh(own), seat?.wide);
+    const lift = (within?: readonly number[]): ReturnType<typeof liftTitle> => liftTitle(own, rings, boxes, base + k, () => fresh(own, within), seat?.wide);
+    let g2 = lift();
+    if (g2 === 'stuck' && seat) {
+      // 626차: room은 남은 자리의 반씩이다. 한쪽으로 더 나가도 모두가 용지에 들면 그리로 옮기고, 그만큼 맞은편의 자리를 줄인다
+      const round = rings.map(({ c, r }) => [c[0] - r, c[1] - r, c[0] + r, c[1] + r]);
+      const got = lift(seat.slack(round));
+      if (got && got !== 'stuck') g2 = { ...got, room: seat.slack(round).map((v, i) => (i < 2 ? Math.max(v, room[i]!) : Math.min(v, room[i]!))) };
+    }
     if (g2 === 'stuck') {
       // 601차: 이름 위가 용지의 끝이라 옮길 데가 없으면, 두른 것이 다 드는 데까지 원을 줄인다
       later.forEach((l, i) => {

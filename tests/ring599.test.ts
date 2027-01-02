@@ -65,3 +65,17 @@ it('601차: 단면도의 이름 위가 용지의 끝이라 이름을 옮길 데�
   // 두른 치수의 두 끝 사이가 1.84 in의 반(종이에서 23.4 mm)이라 원은 그 반보다 작아지지 않는다
   expect([names, rings.length, Math.min(...rings.map((c) => c.r)) > 23.4 / 2 - 1, crossed]).toEqual([['SECTION A-A'], 2, true, []]);
 });
+
+it('626차: 이름 위의 빈 데가 쪽의 반쪽 몫보다 커도 모두가 용지에 들면 이름을 원 위로 옮긴다', () => {
+  // 세로로 긴 판의 끝에 지나는 구멍이 있어, 그 단면을 두른 원의 꼭대기가 이름의 가운데를 지났다. 모두를 두른 높이는 용지보다 10 mm 작다
+  const T = 70.3;
+  const bore = pts([3.0511, T], [3.0511, T - 11.761], [1.5595, T - 11.761], [1.5595, 0]);
+  const blind = (r: number, deep: number): Bore[2] => pts([r, T], [r, T - deep], [0, T - deep - r * Math.tan((31 * Math.PI) / 180)]);
+  const w = new Moved();
+  w.m = [[0, 0, -1], [0, 1, 0], [1, 0, 0]];
+  const mm = w.context('mm');
+  w.product('p', [drilled(w, [573.2, 213.84, T], [[567.05, 87.933, bore], [49.63, 87.933, blind(3.4345, 17.816)], [391.15, 87.933, pts([1.24, T], [1.24, 0])], [122.5, 87.933, blind(2.9405, 22.987)], [151.14, 87.933, bore], [361.84, 87.933, blind(3.4345, 17.816)]])], mm);
+  const { rings, names, crossed } = drawn(w, 'third', 'A4P', 0.2, /^SECTION/);
+  // 구멍이 판을 지나므로(70.3 mm, 종이에서 14.06 mm) 원을 줄여서는 비킬 수 없다
+  expect([names, Math.max(...rings.map((c) => c.r)) > 14.06 / 2, crossed]).toEqual([['SECTION A-A'], true, []]);
+});

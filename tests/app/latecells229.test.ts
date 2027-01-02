@@ -1470,6 +1470,10 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'drainview.ts': 1,
       'liftpaper.ts': 2,
       'liftview.ts': 1,
+      // 626차: 호스와 케이블 — 기계가 읽는 CSV와 엑셀의 수, 수 칸의 값(type=number)
+      'hoseask.ts': 1,
+      'hosepaper.ts': 1,
+      'hoseview.ts': 1,
       // 609차: 놓는 차례 표의 원점(기계가 읽는 CSV)
       'drillsheet.ts': 1,
       'display.ts': 2,

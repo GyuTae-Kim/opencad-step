@@ -138,5 +138,11 @@ describe('604차 깎기 표의 셈', () => {
     // 615차: 관통 구멍 셋이 뒤집은 자세에서도 꼭 겹치지만, 깊어진 막힌 구멍 하나를 없어짐과 새로 생김으로 적지 않는다(지은 자세가 덜 달라졌다)
     const was = seen(true, hole(-80, -40, 6.6), hole(-80, 40, 6.6), hole(0, 40, 6.6), hole(80, 40, 13, 6.6));
     expect(say(seen(false, hole(-80, -40, 6.6), hole(0, -40, 6.6), hole(-80, 40, 6.6), hole(80, 40, 13, 8.1)), was)).toEqual(['13.0: 깊이 6.6 → 8.1', '6.6: ', '없어진 것 0']);
+    // 626차: 포켓이 깊어지고 전과 꼭 같은 포켓이 다른 데 새로 생겼다. 모든 것을 옮겨 간 것으로 잇는 뒤집은 자세가 아니라, 구멍들이 제자리인 자세로 잇는다
+    const pocket = (x: number, y: number, deep: number): Cut => ({ loop: boxed(x, y, 40, 30, 5), deep });
+    const holes = [hole(0, -40, 12.4), hole(80, -40, 8, 12), hole(80, 40, 7.7, 22.2)];
+    const [now, past] = [seen(false, pocket(-80, -40, 10.5), ...holes, pocket(0, 40, 9)), seen(true, pocket(-80, -40, 9), ...holes)];
+    const pairs = [...rowTurn(now, past, { k: 1, near: 5e-3, far: 72, mids }).of].flatMap(([g, l]) => (g.what === 'slot' ? l.map((x) => `${g.deep.toFixed(1)} ← ${x.old ? x.old.deep.toFixed(1) : '새'}`) : []));
+    expect(pairs.sort()).toEqual(['10.5 ← 9.0', '9.0 ← 새']);
   });
 });

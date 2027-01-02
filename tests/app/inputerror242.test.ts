@@ -64,6 +64,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/coatview.ts input[checkbox]', 'none', '칠할 넓이(615차): 가릴 것 · 가리기 · 칠하기 · 나사로 정하기 · 3D의 색 · 견적에 쓰기(켬·끔). 틈과 두께의 수 칸은 findgroup.ts의 것'],
   ['src/app/pullview.ts input[checkbox]', 'none', '이 부품을 빼려면(616차): 조립 차례로 보기(켬·끔). 옆으로 남길 틈의 수 칸은 findgroup.ts의 것'],
   ['src/app/madeview.ts input[checkbox]', 'none', '전에 만든 부품 찾기(617차): 읽은 요약을 남길지(켬·끔). 거리의 수 칸은 findgroup.ts, 파일 칸은 infoview.ts의 것'],
+  ['src/app/hoseview.ts input.dlg-input[text]', 'any', '호스와 케이블의 줄 이름 — 어떤 글도 받음(비우면 「줄 1」, 626차). 지름 · 길이 · 여유의 칸은 findgroup.ts의 것'],
   ['src/app/liftview.ts input[checkbox]', 'none', '들어 올릴 때(610차): 매달린 자세를 3D에 겹쳐 보기(켬·끔). 무게 · 길이 · 한도의 칸은 findgroup.ts의 것'],
   ['src/app/fastview.ts input[checkbox]', 'none', '살펴볼 것만 보기(켬·끔, 593차)'],
   ['src/app/findgroup.ts input.dlg-input[number]', 'error', '끼움 표와 체결 부품 표(593차)의 한계 셋씩 — 받지 않는 수는 까닭 글(role=alert)로 알리고 앞의 한계를 그대로 씀, 비우면 가리지 않음(591차)'],
@@ -98,6 +99,7 @@ const TABLE: [site: string, verdict: Verdict, what: string][] = [
   ['src/app/drawset.ts input[checkbox]', 'none', '부품 도면 한 벌에 넣을 부품(켬·끔, 590차)'],
   ['src/app/drawset.ts input.dlg-input[search]', 'any', '부품 도면 한 벌의 부품 찾기 — 어떤 글도 받음(맞는 것이 없으면 「찾는 이름의 부품이 없습니다.」, 590차)'],
   ['src/app/cutlist.ts select[select]', 'none', '단면마다 온단면 · 반단면(목록 안 값만 — 대칭이 아니라 그릴 수 없는 것을 고르면 앞의 값으로 되돌리고 까닭 글, 578차)'],
+  ['src/app/scrubview.ts input[checkbox]', 'none', '밖에서 보이지 않는 부품을 뺄지(켬·끔, 626차)'],
   ['src/app/scrubview.ts input.dlg-input[text]', 'any', '정보를 지운 STEP의 새 조립 이름 — 어떤 글도 받음(비우면 assembly. 원본에 있던 글이면 만든 뒤 그렇다고 말함, 625차)'],
   ['src/app/stepview.ts input[text]', 'any', '조립 차례의 「할 일」 — 어떤 글도 받음(그대로 PDF와 분해 막대에 적는다, 587차)'],
   ['src/app/panel.ts input.tree-filter[search]', 'any', '이름 거르기 — 어떤 글도 받음(맞는 마디가 없으면 결과 안내 「맞는 마디가 없습니다.」)'],
@@ -163,7 +165,7 @@ describe('242차: 값을 받는 칸 표(소스 글)', () => {
     expect(other).toEqual([]);
     expect(readFileSync(join(ROOT, 'index.html'), 'utf8')).not.toMatch(/<(?:input|select|textarea)\b/i);
     // 셈이 비지 않음: 쳐 넣는 칸 여섯(오류 글 둘 — 파일 주소로 열기 주소 칸 더함·맞춤 셋 — 575차 꺾는 자리 칸 더함·모두 받음 셋 — 587차 할 일 칸 · 590차 부품 찾기 칸 더함, 591차 오류 글에 끼움 표의 한계 칸, 592차 가공 견적의 값 칸, 607차 되돌리는 것에 접는 차례의 공구 칸, 608차 드릴 프로그램의 수 칸, 613차 오류 글에 제 공구의 이름, 624차 모두 받음에 공차 쌓기의 직접 넣은 줄의 이름)
-    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'error', 'error', 'any', 'error', 'error', 'error', 'any', 'error', 'error', 'error', 'any', 'any', 'any', 'any']);
+    expect(TABLE.filter(([, v]) => v === 'error' || v === 'revert' || v === 'any').map(([, v]) => v)).toEqual(['error', 'error', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'revert', 'error', 'any', 'error', 'any', 'error', 'error', 'error', 'any', 'error', 'error', 'error', 'any', 'any', 'any', 'any']);
   });
 
   it('오류 글·맞춤 칸의 처리 코드가 그대로다(분해 거리 칸 aria-invalid·설명, 단면·밀도 칸 되돌림 + 알림)', () => {

@@ -106,6 +106,8 @@ const WAITS: Record<string, number> = {
   // 611차: 용접 토치의 저장(그 문서의 같은 칸일 때만)
   'src/app/torchview.ts': 1,
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)
+  'src/app/hosetool.ts': 1,
+  'src/app/hoseview.ts': 5,
   'src/app/lifttool.ts': 1,
   // 614차: 상자에 담기의 묶음과 저장, 부피 기다리기(그 문서의 같은 묶음일 때만 — C28)
   'src/app/packtool.ts': 1,
@@ -272,7 +274,9 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['W14', ['살아 있음'], [['src/app/findgroup.ts', /if \(st\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/findgroup.ts', /if \(states\.get\(d\) !== st\) return;/], ['src/app/findgroup.ts', /\(\) => drawn\?\.d === d, /], ['src/app/fitsview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/fastview.ts', /if \(m && open\(\)\) void host\.saveDxf/], ['src/app/bendview.ts', /if \(m && open\(\)\) await host\.saveDxf/], ['src/app/bendview.ts', /if \(!m \|\| !open\(\)\) return;/], ['src/app/weldview.ts', /if \(m && open\(\)\) await host\.saveDxf/], ['src/app/weldview.ts', /if \(!m \|\| !open\(\)\) return;/], ['src/app/millview.ts', /if \(m && open\(\)\) await host\.saveDxf/], ['src/app/millview.ts', /if \(!m \|\| !open\(\)\) return;/], ['src/app/printview.ts', /if \(m && open\(\)\) await host\.saveDxf/], ['src/app/moveview.ts', /if \(m && answer && d\.move === this\) void host\.saveDxf/], ['src/app/panelview.ts', /if \(m && pairs && \(host as \{ doc\?: StepDoc \| null \}\)\.doc === d\) void host\.saveDxf/]]],
   ['W13', ['차례', '살아 있음'], [['src/app/setjob.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/drawset.ts', /if \(!file \|\| job !== mine \|\| !dlg\.el\.isConnected\) return;/]]],
   ['W12', ['살아 있음'], [['src/app/stepsave.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/stepsave.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
-  ['W62', ['차례', '살아 있음'], [['src/app/scrubview.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/scrubview.ts', /if \(dlg\.el\.isConnected && host\.doc === d\) ready\(/], ['src/app/scrubview.ts', /if \(signal\.aborted\) return;/]]],
+  // 626차: 호스와 케이블 — 답이 오기 전에 줄을 고치면 그 답은 버리고 마지막 것만 다시 묻는다. 닫거나 다른 문서를 열면 워커를 끝낸다
+  ['W63', ['차례', '살아 있음'], [['src/app/hoseview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== this\.id\)\) return;/], ['src/app/hoseview.ts', /if \(this\.again \|\| !this\.busy\) return void \(this\.again && this\.ask\(\)\);/], ['src/app/hosetool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/hoseview.ts', /if \(!m \|\| d\.hose !== this\) return;/]]],
+  ['W62', ['차례', '살아 있음'], [['src/app/scrubview.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== ask\.id\)\) return;/], ['src/app/scrubview.ts', /if \(dlg\.el\.isConnected && host\.doc === d\) take\(/], ['src/app/scrubview.ts', /if \(signal\.aborted\) return;/]]],
   ['W11', ['살아 있음'], [['src/app/flatview.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/flatview.ts', /if \(dlg\.el\.isConnected\) box\.replaceChildren\(\.\.\.drawn\(/]]],
   // 607차: 접는 차례 — 값이나 부품을 바꾸면 앞의 셈을 끝내고 새로 묻는다. 창을 닫거나 다른 문서를 열면 그리지 않는다
   ['W26', ['차례', '살아 있음'], [['src/app/foldview.ts', /halt\?\.\(\);\n {4}halt = null;/], ['src/app/foldview.ts', /if \(dlg\.el\.isConnected && host\.doc === d\) box\.replaceChildren\(/], ['src/app/foldview.ts', /closeDialog\(\);\n {6}if \(host\.doc !== d\) return;/]]],

@@ -505,6 +505,8 @@ const NAME_SITES: Record<string, number> = {
   'pullview.ts': 4,
   // 617차: 전에 만든 부품 찾기 — 진행 막대와 찾은 것의 목록
   'madeview.ts': 2,
+  // 626차: 두 끝 · 지나갈 데의 자리와 쪽 · 줄의 값 · 줄의 답의 무리, 번호만 다른 단추와 칸(보이는 글을 품는다)
+  'hoseview.ts': 14,
   'liftview.ts': 9,
   // 612차: 액이 고이는 데 — 틈과 양의 칸 묶음, 자리의 목록과 본 자세의 목록(보이는 머리글과 같은 글)
   'drainview.ts': 3,

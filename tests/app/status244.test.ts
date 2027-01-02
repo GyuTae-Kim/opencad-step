@@ -747,11 +747,22 @@ const ROWS: Row[] = [
     ],
   },
   {
-    id: 'N62',
-    what: '정보를 지운 STEP의 상자(625차) — 만드는 중과 확인한 답은 상태 줄(role=status), 만들지 못한 까닭은 role=alert. 담고 빼는 것의 글은 사용자가 바꾼 칸 바로 밑',
+    id: 'N63',
+    what: '호스와 케이블(626차) — 두 끝을 고르라는 말 · 셈하는 중 · 걸리는 데가 있는지는 상태 줄(role=status — 고르거나 값을 바꾼 뒤), 받지 않은 수와 고르지 않은 까닭은 role=alert. 줄의 목록과 답은 그 밑에 다시 그림',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/scrubview.ts children']: 5, ['src/app/scrubview.ts role']: 3, ['src/app/scrubview.ts text']: 1 },
+    sites: { ['src/app/hoseview.ts children']: 5, ['src/app/hoseview.ts role']: 6, ['src/app/hoseview.ts say']: 5 },
+    proof: [
+      ['src/app/hoseview.ts', /role: 'status' \}, h\('b', \{\}, headText\(v\)\)\)/],
+      ['src/app/hoseview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
+    id: 'N62',
+    what: '정보를 지운 STEP의 상자(625차) — 만드는 중과 확인한 답, 보이지 않는 부품을 찾은 수(626차)는 상태 줄(role=status), 만들지 못한 까닭은 role=alert. 담고 빼는 것의 글은 사용자가 바꾼 칸 바로 밑',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/scrubview.ts children']: 8, ['src/app/scrubview.ts role']: 4, ['src/app/scrubview.ts text']: 2 },
     proof: [
       ['src/app/scrubview.ts', /const state = h\('p', \{ class: 'dlg-text', role: 'status', hidden: true \}\);/],
       ['src/app/scrubview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],

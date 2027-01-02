@@ -279,6 +279,8 @@ const SITES: Record<string, Site[]> = {
     ["void import('./drainpaper').catch(host.fail?.(", 1, 'P17'],
     ['void v.flyTo(', 1, 'P4'],
   ],
+  'src/app/hosetool.ts': [["void import('./hoseview').catch(host.fail?.(", 1, 'P17']],
+  'src/app/hoseview.ts': [["void import('./hosepaper').catch(host.fail?.(", 1, 'P17'], ['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P17']],
   'src/app/lifttool.ts': [["void import('./liftview').catch(host.fail?.(", 1, 'P17']],
   'src/app/liftview.ts': [
     ["void import('./liftpaper').catch(host.fail?.(", 1, 'P17'],

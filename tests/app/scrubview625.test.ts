@@ -117,6 +117,41 @@ describe('625차 보내기 전에 정보를 지우는 창', () => {
     ]);
   });
 
+  it('626차: 밖에서 보이지 않는 부품을 찾아 까닭과 함께 보이고, 켠 것만 뺀다. 담을 것을 바꾸면 다시 찾게 비운다', async () => {
+    off.clear();
+    const w = new StepText();
+    const mm = w.context('mm');
+    const asm = w.product('Box', [], mm, 'SHAPE_REPRESENTATION');
+    const at = (p: ReturnType<StepText['product']>, x: [number, number, number], id: string): unknown => w.place(asm, p, w.ax2(x), id);
+    const core = w.product('Core', [cube(w, 3).solid], mm);
+    at(w.product('Block', [cube(w, 10).solid], mm), [0, 0, 0], 'a');
+    // 덩어리 속에 하나, 밖에 하나
+    at(core, [3, 3, 3], 'b');
+    at(core, [30, 0, 0], 'c');
+    const d2 = { ...load(w), name: 'box.step', original: new Blob([w.bytes() as BlobPart]), vis: { on: () => true } } as unknown as StepDoc;
+    openScrub({ ...host, doc: d2 }, d2);
+    button('밖에서 보이지 않는 부품 찾기')!.click();
+    await vi.waitFor(() => expect(box().querySelector('.scrub-seen ul')).toBeTruthy(), { timeout: 10_000 });
+    hear();
+    const row = (): string[] => [...box().querySelectorAll('.scrub-seen li')].map(text);
+    const seen: unknown[] = [[head()[0], row(), head()[1]]];
+    await make();
+    button('이름 표 저장')!.click();
+    seen.push((saved.pop()!.text as string).split('\r\n').slice(1, 3));
+    const cb = box().querySelector<HTMLInputElement>('.scrub-seen input')!;
+    cb.checked = false;
+    cb.dispatchEvent(new Event('change'));
+    seen.push([head()[0], button('STEP으로 저장')]);
+    choose(0, 'shown');
+    seen.push([row(), live]);
+    expect(seen).toEqual([
+      ['담는 부품 2종 2개, 빼는 부품 1개', ['×1Core 밖으로 난 틈을 찾지 못했습니다.'], '밖에서 보이지 않는 부품 1개, 거의 보이지 않는 부품 0개'],
+      ['Part 001,Block,Block,1,0', 'Part 002,Core,Core,1,1'],
+      ['담는 부품 2종 3개, 빼는 부품 0개', undefined],
+      [[], 0],
+    ]);
+  });
+
   it('메뉴의 글과 창의 글이 네 언어에 모두 있다', () => {
     const item = stepItems(host as never, true)[1]!;
     for (const s of [item.label as string, item.title!]) said.add(s);

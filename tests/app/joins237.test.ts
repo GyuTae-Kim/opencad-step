@@ -508,6 +508,16 @@ const JOINS: Record<string, number> = {
   "app/drainview.ts tmpl ' ('": 1,
   "app/drainview.ts tmpl ' · '": 2,
   // 610차: 들어 올릴 때 — 줄의 번호와 좌표의 나열, 나사 호칭의 갈래, 옮긴 조각들 사이, 단위와 진행
+  // 626차: 호스와 케이블 — 좌표 셋, 끝과 이름, 단위의 괄호
+  "app/hosepaper.ts join ' · '": 2,
+  "app/hosepaper.ts tmpl ' ('": 5,
+  "app/hosepaper.ts tmpl ' · '": 1,
+  "app/hosepaper.ts tmpl ' — '": 1,
+  "app/hosepaper.ts tmpl ', '": 1,
+  "app/hosepaper.ts tmpl ': '": 2,
+  "app/hoseview.ts join ', '": 1,
+  "app/hoseview.ts piece ' · '": 11,
+  "app/hoseview.ts tmpl ' ('": 1,
   "app/liftask.ts join ' / '": 1,
   "app/liftask.ts join ', '": 1,
   "app/liftask.ts tmpl ' · '": 2,

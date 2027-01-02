@@ -124,23 +124,27 @@ export function projectionPages(r: Job, ask: SheetAsk, pen: Lettering, progress?
     const [sx, sy] = [area.w, area.h].map((v, k) => Math.max(0, (v * d.paper - (own[k + 2]! - own[k]!)) / 2)) as P2;
     const field = [own[0] - sx, own[1] - sy, own[2] + sx, own[3] + sy];
     /** 상세 그림을 놓을 빈 데(594차): 그림 · 표와 이미 놓은 상세 그림(settle이 도면에 더해 둔다)을 피한다 */
+    const placed = (): number[][] => [...taken(d), ...d.across.map((x) => around(dimBox(x, d.paper, inkWide))), ...boxes];
+    /** 모두를 두른 상자가 용지에 들게, 더 놓을 수 있는 데까지 */
+    const slack = (list: readonly (readonly number[])[]): number[] => {
+      const all = around(list.flatMap((b): P2[] => [[b[0]!, b[1]!], [b[2]!, b[3]!]]));
+      return [all[2]! - area.w * d.paper, all[3]! - area.h * d.paper, all[0]! + area.w * d.paper, all[1]! + area.h * d.paper];
+    };
+    // 한쪽으로 치우쳐 놓았으면 맞은편에서 그만큼 덜 나간다
+    const hold = (list: readonly (readonly number[])[]): void => slack(list).forEach((v, i) => void (field[i] = i < 2 ? Math.max(field[i]!, v) : Math.min(field[i]!, v)));
     const seatOne = (size: P2): P2 | null => {
       const mm = (b: readonly number[]): number[] => b.slice(0, 4).map((v) => v / d.paper);
+      const busy = placed();
+      hold(busy);
       const [x0, y0, x1, y1] = mm(field) as [number, number, number, number];
       const [w, h] = size.map((v) => v / d.paper) as P2;
-      const busy = [...taken(d), ...d.across.map((x) => around(dimBox(x, d.paper, inkWide))), ...boxes];
       const got = tight ? null : roomFor({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, busy.map(mm), [w, h], 1);
       const at = got && got.k >= 1 ? ([got.at[0] - w / 2, got.at[1] - h / 2].map((v) => v * d.paper) as P2) : nook(own, busy, size, area, d.paper);
       if (!at) return null;
-      // 한쪽으로 치우쳐 놓았으면 맞은편에서 그만큼 덜 나간다: 모두를 두른 상자가 용지에 들어야 한다
-      const all = around([...busy, [at[0], at[1], at[0] + size[0], at[1] + size[1]]].flatMap((b): P2[] => [[b[0]!, b[1]!], [b[2]!, b[3]!]]));
-      [area.w, area.h].forEach((v, k) => {
-        field[k] = Math.max(field[k]!, all[k + 2]! - v * d.paper);
-        field[k + 2] = Math.min(field[k + 2]!, all[k]! + v * d.paper);
-      });
+      hold([...busy, [at[0], at[1], at[0] + size[0], at[1] + size[1]]]);
       return at;
     };
-    settle(d, field, boxes, scale * shrink, { at: seatOne, wide: inkWide });
+    settle(d, field, boxes, scale * shrink, { at: seatOne, wide: inkWide, slack: (more) => slack([...placed(), ...more]) });
     const off = list.filter((x) => !x.spot);
     const rest = off.flatMap(({ table, full }) => tablePages(full, area.w, table.add));
     // 다음 쪽에 부품표와 구멍 표가 함께 가면, 앞 표의 아래에 다 드는 것은 한 쪽에
