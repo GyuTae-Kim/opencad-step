@@ -13,6 +13,7 @@ import type { StepDoc } from './doc';
 import { h, once } from './dom';
 import { hintLine, lasting, limitField } from './findgroup';
 import type { Fit } from './fits';
+import type { Carrier } from './hosemoveask';
 import { fmtCount } from './format';
 import { fileSpan } from './ftext';
 import { build, type Built, BUMP_LIST, bumpCares, bumpNotes, type Bumps, bumpSays, drawTrail, type Drawn, endWhy, firstBump, freeOf, freeText, gapLen, gapNotes, gearNotes, GEAR_PARTS, type GearKind, gearText, goneBy, isGear, isLone, keepLink, keptLink, LINK_LIMITS, type LinkMarks, type Motion, narrowText, NEAR_PAST, nearCares, nearOf, nearSays, normalOf, type Plot, placeOf, plotOf, pointsOf, type PoseText, poseTextOf, RACK_BOTH, reachText, roundAbout, SIDE, slidBy, slides, type Site, sitesOf, spread, type Sweeping, sweepOf, type Tie, TIE, type TieKind, tightOf, type Trail, trianglesOf, waysOf, type Way, type Went, wentOf, type Why } from './linkask';
@@ -216,6 +217,18 @@ export class LinkPane implements LinkMarks {
     const { built, path } = t;
     if (built.odd.size) return '나사가 든 기구에서는 손이 끼일 데를 찾지 못합니다. 나사를 빼고, 나아가는 부품을 밀어 움직이게 한 뒤 찾으십시오.';
     return { plane: built.plane, mech: built.mech, free: t.bumps?.done ? freeOf(t.bumps, path) : null, linkOf: (id) => built.linkOf.get(this.partOf(id)) ?? 0, at: (link, s) => placeOf(built, path.at(Math.min(path.up.end, Math.max(path.down.end, s))), link) };
+  }
+  /** 움직일 때의 호스가 볼 기구(627차). 이음이 정해지지 않았으면 까닭 */
+  carrying(): Pick<Carrier, 'move' | 'links' | 'linkOf' | 'at'> | string {
+    const t = this.table;
+    if (!t) return this.why?.text ?? '이음을 고르지 않았습니다';
+    const { built, path } = t;
+    return {
+      move: { plane: built.plane, odd: built.odd, mech: built.mech },
+      links: built.parts.slice(1).map((l) => { const own = l.filter((p) => !built.idle.some((x) => x.part === p)); return { mesh: own[0] ?? l[0]!, more: Math.max(0, own.length - 1) }; }),
+      linkOf: (id) => built.linkOf.get(this.partOf(id)) ?? null,
+      at: (link, s) => placeOf(built, path.at(Math.min(path.up.end, Math.max(path.down.end, s))), link),
+    };
   }
   /** 그 자세에서 멈췄다: 겹친 바디를 워커에 묻는다 */
   rested(): void {

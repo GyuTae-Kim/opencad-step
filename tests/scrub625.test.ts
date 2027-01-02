@@ -1,12 +1,13 @@
 /**
  * 625차: 부품을 빼고 정보를 지운 STEP(scrub.ts · scrubjob.ts · scrubask.ts). 표에서 지은 작은 조립의 빈 글 칸마다 비밀을 넣고, 새 파일에 하나도 없는지 · 남긴 부품의 자리와 모양이 같은지 본다.
+ * 627차: 바디가 여럿인 부품에서 바디만 빼는 것도.
  * 무작위 조립과, 앱의 코드를 쓰지 않는 견줌은 저장소 밖의 자(r625/scrubrand · leakcheck.py)가 한다
  */
 import { describe, expect, it } from 'vitest';
 import { createDoc } from '../src/app/docmake';
 import { parseStepFile } from '../src/app/job';
 import { isStandard, textsOf } from '../src/app/scrub';
-import { partsOf, placesOf, seenOf, type Which } from '../src/app/scrubask';
+import { bodyMarks, partsOf, placesOf, seenOf, type Which } from '../src/app/scrubask';
 import { type ScrubAsk, type ScrubDone, scrubParts } from '../src/app/scrubjob';
 import { StepFile } from '../src/part21';
 import { asm, away, part } from './asmText';
@@ -110,6 +111,49 @@ describe('625차 정보를 지운 STEP', () => {
       return scrubParts({ file: { name: 'a.stp', data: new Blob([data as BlobPart]) }, parts: sent, title: 't', name: 't.step', named: false, colors: true, mm: 1, quality: {} }).then(() => '만듦', (e: Error) => e.message.split(': ')[1]!);
     };
     expect([await spoil(() => {}), await spoil((x) => (x.volume *= 1.001)), await spoil((x) => (x.box[3] += 0.01)), await spoil((x) => x.bodies++)]).toEqual(['만듦', 'Part 002', 'Part 002', 'Part 002']);
+  });
+
+  /** 세 자리에 놓인 부품 하나: 바디마다 다른 데 없는 한 변. 자리마다 off의 바디(차례)를 숨긴다 */
+  const bodies = async (make: (w: StepText, ctx: number) => number[], off: number[][], more: (w: StepText) => void = () => {}): Promise<{ text: string; rows: Got['rows']; bodies: number }> => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    const asm1 = w.product('A', [], mm, 'SHAPE_REPRESENTATION');
+    const p = w.product('P', make(w, mm), mm);
+    off.forEach((_, i) => w.place(asm1, p, w.ax2([0, 90 * i, 0]), `u${i}`));
+    more(w);
+    const data1 = w.bytes();
+    const d = createDoc('a.stp', 1, { scene: (await parseStepFile('a.stp', data1)).scene, ms: 1 } as never);
+    const all = placesOf({ products: d.products, vis: { on: () => true } } as never, []).list;
+    const hid = new Set(all.flatMap((x, i) => off[i]!.map((k) => x.ids[k]!)));
+    const { parts, rows } = partsOf(placesOf({ products: d.products, vis: { on: (id: string) => !hid.has(id) } } as never, []).list, 'shown', false);
+    const mesh = new Map(d.scene.meshes.map((m) => [m.id, m]));
+    const r = await scrubParts({ file: { name: 'a.stp', data: new Blob([data1 as BlobPart]) }, parts: parts.map((x) => ({ def: x.def, id: x.id, name: x.name, ...(x.whole ? { keep: bodyMarks(d, x)! } : {}), at: x.places.map((q) => q.node.matrix), seen: x.places.map((q) => seenOf(q.ids.map((id) => mesh.get(id)!))) })), title: 't', name: 't.step', named: false, colors: true, mm: 1, quality: {} });
+    return { text: await r.blob.text(), rows, bodies: r.bodies };
+  };
+  const mapped = (w: StepText, ctx: number, solids: number[], at: [number, number, number][]): number[] => {
+    const o = w.ax2([0, 0, 0]);
+    const m = w.add('REPRESENTATION_MAP', `#${o},#${w.add('ADVANCED_BREP_SHAPE_REPRESENTATION', `'',(${solids.map((s) => `#${s}`).join()},#${o}),#${ctx}`)}`);
+    return at.map((p) => w.add('MAPPED_ITEM', `'',#${m},#${w.ax2(p)}`));
+  };
+  const twin = (w: StepText, of: number, s: number): number => w.add('TESSELLATED_SOLID', `'',(#${w.add('TRIANGULATED_FACE', `'',#${w.add('COORDINATES_LIST', `'',4,((0.,0.,${s}),(${s},0.,0.),(0.,${s},0.),(0.,0.,0.))`)},4,(),$,(),((1,3,2),(1,2,4),(2,3,4),(3,1,4))`)}),#${of}`);
+
+  it('627차: 숨긴 바디만 빼고, 자리마다 뺀 바디가 다르면 다른 부품으로 적는다. 같은 입체를 두 번 놓은 것도 하나만, 함께 적힌 삼각형도 남기지 않는다', async () => {
+    const got = await bodies((w, ctx) => {
+      const a = cube(w, 4.44441).solid;
+      return [a, twin(w, a, 4.44441), cube(w, 3.33331, [10, 0, 0]).solid, ...mapped(w, ctx, [cube(w, 2.22221).solid], [[20, 0, 0], [30, 0, 0]])];
+    }, [[0], [0, 3], []]);
+    const only = await bodies((w) => { const a = cube(w, 4.44441).solid; return [a, twin(w, a, 4.44441), cube(w, 3.33331).solid]; }, [[0]]);
+    const has = (t: string): boolean[] => ['4.44441', '3.33331', '2.22221', 'TESSELLATED_SOLID'].map((s) => t.includes(s));
+    expect([got.bodies, got.rows.map((r) => [r.to, r.kept, r.cut, r.less ?? 0]), has(got.text), only.bodies, has(only.text)]).toEqual([3 + 2 + 4, [['Part 001', 1, 0, 1], ['Part 002', 1, 0, 2], ['Part 003', 1, 0, 0]], [true, true, true, true], 1, [false, true, false, false]]);
+  });
+
+  it('627차: 한 묶음으로 놓인 바디 둘 가운데 하나만은 빼지 않고 그렇게 말한다. 삼각형이 가리키는 숨긴 입체는 딸려 가지 않는다', async () => {
+    await expect(bodies((w, ctx) => mapped(w, ctx, [cube(w, 5).solid, cube(w, 6, [20, 0, 0]).solid], [[0, 0, 0]]), [[1]])).rejects.toThrow('한 묶음으로 놓인 바디라 하나만 뺄 수 없습니다. 부품째 빼거나 모두 담으십시오: Part 001');
+    let veil = 0;
+    const got = await bodies((w) => [twin(w, (veil = cube(w, 7.77771).solid), 5), cube(w, 3, [20, 0, 0]).solid], [[]], (w) => void w.add('INVISIBILITY', `(#${w.color(veil, [1, 0, 0])})`));
+    // 숨긴 입체와 함께 적힌 삼각형은 화면에도 없다: 담지 않는다
+    const lone = await bodies((w) => [twin(w, (veil = cube(w, 7.77771).solid), 5)], [[]], (w) => void w.add('INVISIBILITY', `(#${w.color(veil, [1, 0, 0])})`));
+    expect([got.bodies, got.text.includes('7.77771'), lone.bodies, lone.text.includes('7.77771')]).toEqual([1, false, 1, false]);
   });
 
   it('남은 글은 문장을 해석하지 않고 센다: 겹친 따옴표 · 주석 · 이진 글 · 구역', () => {

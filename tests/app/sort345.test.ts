@@ -156,9 +156,13 @@ const SORT_LINES: Record<string, number> = {
   // 626차: 호스와 케이블 — 지름마다의 합은 가는 것부터, 걸리는 부품과 줄은 가까운 것부터, 볼 부품은 상자가 가까운 것부터(보이지 않음)
   'src/app/hoseask.ts': 1,
   'src/app/hosenear.ts': 3,
+  // 627차: 움직일 때의 호스 — 볼 자세와 짐작의 차례(보이지 않음)
+  'src/app/hosemove.ts': 5,
+  'src/app/hosereach.ts': 1,
   // 626차: 밖에서 보이지 않는 부품은 막힌 것 · 보이지 않는 것 · 거의 보이지 않는 것의 차례, 겨눌 점은 틈의 가운데에 가까운 것부터(보이지 않음)
   'src/app/scrubview.ts': 1,
-  'src/app/unseen.ts': 1,
+  // 627차: 틈을 깊이 지난 줄부터 더듬는다(보이지 않음)
+  'src/app/unseen.ts': 2,
   'src/app/liftview.ts': 1,
   'src/app/foldpic.ts': 1,
   // 608차: 드릴 프로그램 — 방향은 구멍이 많은 쪽부터, 공구는 종류와 지름, 일은 공구의 차례, 번호는 A1 · A2 · A10(모두 코드의 비교). 나사는 밑구멍이 맞는 것부터. 되읽기의 벽은 높은 것부터. 화면의 규격 줄과 번호의 나열은 번호의 차례

@@ -17,6 +17,7 @@ import { type FindHost, hintLine, lasting, limitField } from './findgroup';
 import type { Fit, FitResponse } from './fits';
 import { fitAsk } from './fittable';
 import { fmtCount } from './format';
+import type { Carrier } from './hosemoveask';
 import type { Hi } from './hipaint';
 import type { LookInput } from './looks';
 import type { MotionAnswer, MotionHit, MotionShape } from './movesweep';
@@ -173,6 +174,27 @@ export class MoveView implements Poser {
     return { kind: this.kind, o, a, from: this.lo, to: this.hi, s: this.now, ids: [...this.ids] };
   }
 
+  /** 움직일 때의 호스가 볼 움직임(627차 — hosemoveview.ts) */
+  carrier(): Carrier | string | null {
+    const { axis, kind, ids } = this;
+    if (!axis || !ids.size) return null;
+    const own = this.links?.carrying();
+    if (typeof own === 'string') return own;
+    const [lo, hi] = this.ends();
+    const first = this.d.scene.meshes.find((m) => ids.has(m.id));
+    if (!(hi > lo) || !first) return null;
+    const many = new Set(this.d.scene.meshes.flatMap((m) => (ids.has(m.id) ? [this.whole(m.id)[0]!] : []))).size;
+    const one = { kind, o: axis.o, a: axis.a };
+    return {
+      kind, axis: axis.name, from: this.angle(lo), to: this.angle(hi), cut: lo > this.lo || hi < this.hi, now: () => this.angle(this.now),
+      go: (s) => {
+        this.halt();
+        this.go(kind === 'turn' ? s / RAD : s);
+      },
+      ...(own ?? { move: one, links: [{ mesh: first.id, more: many - 1 }], linkOf: (id: string) => (ids.has(id) ? 1 : 0), at: (link: number, s: number) => poseMatrix(one, link ? s : 0) }),
+    };
+  }
+
   // ───────────────────────── 열고 닫기 ─────────────────────────
 
   /** 지금 고른 부품으로 다시 시작한다 */
@@ -242,6 +264,7 @@ export class MoveView implements Poser {
     this.go(0);
     this.host.paint?.({});
     this.gone();
+    this.d.hose?.reposed();
   }
   /** 고른 것이 든 부품들의 모든 항목 */
   private selected(): string[] {
@@ -388,6 +411,7 @@ export class MoveView implements Poser {
       this.out.replaceChildren();
       return this.links.changed();
     }
+    d.hose?.reposed();
     if (!axis) return this.tell(this.kind === 'turn' ? '축이 있는 면(원기둥 · 원뿔)이나 원 · 곧은 모서리를 고른 뒤 축을 다시 고르십시오.' : '평평한 면이나 곧은 모서리를 고른 뒤 방향을 다시 고르십시오.', false);
     const shown = d.scene.meshes.filter((m) => this.ids.has(m.id) || d.vis.on(m.id));
     const own = shown.filter((m) => this.ids.has(m.id)).map((m) => m.id);
@@ -488,6 +512,7 @@ export class MoveView implements Poser {
     }
     this.show();
     this.links?.moved();
+    this.d.hose?.reposed();
     if (still) this.settle();
   }
   private settle(): void {
@@ -856,6 +881,7 @@ export class MoveView implements Poser {
             const was = this.now;
             this.go(was);
             this.controls();
+            this.d.hose?.reposed();
           },
           bumped: () => {
             this.trace();

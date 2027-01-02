@@ -108,6 +108,7 @@ const WAITS: Record<string, number> = {
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)
   'src/app/hosetool.ts': 1,
   'src/app/hoseview.ts': 5,
+  'src/app/hosemoveview.ts': 4,
   'src/app/lifttool.ts': 1,
   // 614차: 상자에 담기의 묶음과 저장, 부피 기다리기(그 문서의 같은 묶음일 때만 — C28)
   'src/app/packtool.ts': 1,
@@ -276,6 +277,8 @@ const SITES: [id: string, guard: Guard[], proof: [file: string, re: RegExp][]][]
   ['W12', ['살아 있음'], [['src/app/stepsave.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/stepsave.ts', /if \(!dlg\.el\.isConnected \|\| host\.doc !== d\) return;/]]],
   // 626차: 호스와 케이블 — 답이 오기 전에 줄을 고치면 그 답은 버리고 마지막 것만 다시 묻는다. 닫거나 다른 문서를 열면 워커를 끝낸다
   ['W63', ['차례', '살아 있음'], [['src/app/hoseview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== this\.id\)\) return;/], ['src/app/hoseview.ts', /if \(this\.again \|\| !this\.busy\) return void \(this\.again && this\.ask\(\)\);/], ['src/app/hosetool.ts', /if \(!m \|\| !tools\.isConnected\) return;/], ['src/app/hoseview.ts', /if \(!m \|\| d\.hose !== this\) return;/]]],
+  // 627차: 움직일 때의 호스 — 줄이나 움직임이 바뀌면 앞의 셈을 끝내고 새로 묻는다. 멈춰 있을 때의 답이 온 뒤에만 묻는다
+  ['W64', ['차례', '살아 있음'], [['src/app/hosemoveview.ts', /if \(this\.worker !== w \|\| \(m\.id && m\.id !== id\)\) return;/], ['src/app/hosemoveview.ts', /if \(this\.waiting\) return this\.show\(\);/], ['src/app/hoseview.ts', /this\.ride\.drop\(\);/]]],
   ['W62', ['차례', '살아 있음'], [['src/app/scrubview.ts', /if \(worker !== w \|\| \(m\.id && m\.id !== ask\.id\)\) return;/], ['src/app/scrubview.ts', /if \(dlg\.el\.isConnected && host\.doc === d\) take\(/], ['src/app/scrubview.ts', /if \(signal\.aborted\) return;/]]],
   ['W11', ['살아 있음'], [['src/app/flatview.ts', /if \(m\.id && m\.id !== id\) return;/], ['src/app/flatview.ts', /if \(dlg\.el\.isConnected\) box\.replaceChildren\(\.\.\.drawn\(/]]],
   // 607차: 접는 차례 — 값이나 부품을 바꾸면 앞의 셈을 끝내고 새로 묻는다. 창을 닫거나 다른 문서를 열면 그리지 않는다

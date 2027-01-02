@@ -17,7 +17,8 @@ export interface ScrubAsk {
   id: number;
   type: 'scrub';
   file: { name: string; data: Blob };
-  parts: { def: number; id: string; name: string; at: (number[] | undefined)[]; seen: Seen[] }[];
+  /** keep은 바디 일부만 담을 때 담을 바디들(scrubask.ts bodyMarks — 627차) */
+  parts: { def: number; id: string; name: string; at: (number[] | undefined)[]; seen: Seen[]; keep?: [face: number, nth: number][] }[];
   title: string;
   /** 새 파일의 이름 */
   name: string;
@@ -44,6 +45,8 @@ export interface ScrubDone {
   hidden: number;
   wires: number;
   styles: number;
+  /** 바디 일부만 담은 부품에서, 화면에 그리지 않아 함께 뺀 형상 */
+  unread: number;
 }
 export type ScrubAnswer = { id: number; type: 'progress'; fraction: number } | { id: number; type: 'scrubbed'; result: ScrubDone } | { id: number; type: 'error'; message: string };
 
@@ -54,7 +57,7 @@ const plain = (s: string): string => s.trim().toLowerCase();
 
 export async function scrubParts(ask: Omit<ScrubAsk, 'id' | 'type'>, onStep: (fraction: number) => void = () => {}, now = new Date()): Promise<ScrubDone> {
   const { st, sources, home, own } = await openSource(ask.file, onStep);
-  const parts = ask.parts.map((p): ScrubPart => ({ id: p.id, name: p.name, at: p.at, reps: st.repsOfPd(p.def).map((r) => { const [file, rep] = home(r); return { file, rep }; }) }));
+  const parts = ask.parts.map((p): ScrubPart => ({ id: p.id, name: p.name, at: p.at, reps: st.repsOfPd(p.def).map((r) => { const [file, rep] = home(r); return { file, rep }; }), ...(p.keep ? { keep: p.keep.map(([face, nth]) => { const [file, id] = home(face); return { file, id, nth }; }) } : {}) }));
   own();
   const stamp = stampOf(now);
   const got = scrub(sources.map((s) => ({ f: s.file, st: readStructure(s.file) })), { parts, title: ask.title, name: ask.name, stamp, mm: ask.mm, colors: ask.colors });
@@ -106,5 +109,5 @@ export async function scrubParts(ask: Omit<ScrubAsk, 'id' | 'type'>, onStep: (fr
     }
   if (at !== many || nodes.length !== many || scene.meshes.length !== bodies) fail(ask.title);
   onStep(1);
-  return { blob: new Blob([got.bytes as BlobPart], { type: 'model/step' }), texts: ORDER.flatMap((what) => texts.filter((t) => t.what === what)), parts: ask.parts.length, seats: many, bodies, hidden: got.hidden, wires: got.wires, styles: got.styles };
+  return { blob: new Blob([got.bytes as BlobPart], { type: 'model/step' }), texts: ORDER.flatMap((what) => texts.filter((t) => t.what === what)), parts: ask.parts.length, seats: many, bodies, hidden: got.hidden, wires: got.wires, styles: got.styles, unread: got.unread };
 }

@@ -10,9 +10,10 @@
  *
  * 일의 양: 옮기는 개체와 그 글의 길이에 비례
  */
-import { boundedSurfaces, isMeshableType } from '../brep';
+import { boundedSurfaces, isMeshableType, isTessellatedType } from '../brep';
 import { identity, type M4 } from '../math';
 import { decodeStepString, latin1, partOf, refId, type StepFile } from '../part21';
+import { hasGeometricLink } from '../scene';
 import { repItems, type Structure } from '../structure';
 import { readStyles } from '../styles';
 import { contextUnits } from '../units';
@@ -24,6 +25,8 @@ export interface ScrubPart {
   id: string;
   name: string;
   at: readonly (readonly number[] | undefined)[];
+  /** 바디 일부만 담을 때(627차): 담을 바디의 면 하나와, 그 면을 가진 바디 가운데 몇째인지 */
+  keep?: readonly { file: number; id: number; nth: number }[];
 }
 export interface ScrubSheet {
   f: StepFile;
@@ -41,11 +44,12 @@ export interface ScrubPlan {
 }
 export interface Scrubbed {
   bytes: Uint8Array;
-  /** 옮기지 않은 것: 파일이 숨긴 형상 · 선 형상과 글 · 다른 제품을 비춘 사상 · 담지 못한 색 */
+  /** 옮기지 않은 것: 파일이 숨긴 형상 · 선 형상과 글 · 다른 제품을 비춘 사상 · 담지 못한 색 · 바디 일부만 담은 부품에서 화면에 그리지 않은 형상 */
   hidden: number;
   wires: number;
   foreign: number;
   styles: number;
+  unread: number;
 }
 
 // ───────────────────────── 남겨도 되는 글 ─────────────────────────
@@ -80,6 +84,9 @@ const STYLES_OK: ReadonlySet<string> = new Set(
   'PRESENTATION_STYLE_ASSIGNMENT SURFACE_SIDE_STYLE FILL_AREA_STYLE FILL_AREA_STYLE_COLOUR CURVE_STYLE CURVE_STYLE_RENDERING CURVE_STYLE_FONT CURVE_STYLE_FONT_PATTERN POINT_STYLE COLOUR COLOUR_RGB COLOUR_SPECIFICATION PRE_DEFINED_COLOUR PRE_DEFINED_CURVE_FONT PRE_DEFINED_MARKER PRE_DEFINED_POINT_MARKER_SYMBOL DRAUGHTING_PRE_DEFINED_COLOUR DRAUGHTING_PRE_DEFINED_CURVE_FONT STYLED_ITEM OVER_RIDING_STYLED_ITEM'.split(' '),
 );
 const SHAPE_REP = /^(\w+_)?SHAPE_REPRESENTATION$/;
+/** 삼각형으로 적은 형상과, 그것을 이루는 것 */
+const MESHED = /TESSELLATED|TRIANGULATED/;
+const MESH_PARTS: ReadonlySet<string> = new Set(['COORDINATES_LIST', 'AXIS2_PLACEMENT_3D', 'CARTESIAN_POINT', 'DIRECTION']);
 /** 두 면의 곡선을 적는 2차원 표현(면의 PCURVE) */
 const FLAT = 'DEFINITIONAL_REPRESENTATION';
 
@@ -110,7 +117,7 @@ class Sheet {
   readonly styled: number[] = [];
   private readonly kinds = new Map<string, number>();
   private readonly hidden: ReadonlySet<number>;
-  constructor({ f, st }: ScrubSheet, private readonly lost: { hidden: number; wires: number; foreign: number; styles: number }) {
+  constructor({ f, st }: ScrubSheet, private readonly lost: Omit<Scrubbed, 'bytes'>) {
     [this.f, this.st, this.ids] = [f, st, f.allIds()];
     this.mark = new Uint8Array(this.ids.length);
     this.num = new Uint32Array(this.ids.length);
@@ -125,8 +132,19 @@ class Sheet {
     if (k === undefined) this.kinds.set(key, (k = kindOf(names)));
     return k;
   }
-  /** 표현에 든 것 가운데 담을 것: 숨기지 않은 입체 · 면 · 제 사상 */
+  /** 표현에 든 것 가운데 담을 것: 숨기지 않은 입체 · 면 · 제 사상. 입체와 함께 적힌 그 입체의 삼각형은 그 입체를 담을 때만(627차 — 숨긴 입체의 삼각형이 남지 않게) */
   bodies(rep: number, own: ReadonlySet<number>): number[] {
+    const items = this.solids(rep, own);
+    const shown = new Set(this.drawn(rep, items));
+    return items.filter((x) => shown.has(x) || items.some((y) => y !== x && this.pointsAt(x, y)));
+  }
+  private pointsAt(x: number, y: number): boolean {
+    let hit = false;
+    const to = this.f.indexOf(y);
+    this.each(this.f.indexOf(x), (q) => void (hit ||= q === to));
+    return hit;
+  }
+  private solids(rep: number, own: ReadonlySet<number>): number[] {
     const { f, st, lost } = this;
     const all = this.hidden.has(rep);
     return repItems(f, rep).filter((x) => {
@@ -147,6 +165,51 @@ class Sheet {
       }
       return true;
     });
+  }
+  /** 항목 하나가 화면에 그리는 바디들(그리는 차례 — scene.ts visitRep과 같게) */
+  private leaves(x: number, deep = 0): number[] {
+    const { f, st } = this;
+    if (f.typeOf(x) !== 'MAPPED_ITEM') return [x];
+    const rep = refId(f.get(refId(f.get(x)?.args[1]))?.args[1]);
+    return deep > 32 ? [] : st.linkedReps([rep], st.repOwner.get(rep)).flatMap((r) => this.drawn(r, repItems(f, r)).flatMap((y) => this.leaves(y, deep + 1)));
+  }
+  /** 표현의 항목 가운데 그리는 것: 입체와 함께 적힌 그 입체의 삼각형은 그리지 않는다 */
+  private drawn(rep: number, items: readonly number[]): number[] {
+    const { f } = this;
+    const solid = repItems(f, rep).some((x) => isMeshableType(f.typeOf(x)) && !isTessellatedType(f.typeOf(x)));
+    return items.filter((x) => { const t = f.typeOf(x); return !this.hidden.has(x) && (t === 'MAPPED_ITEM' || (isMeshableType(t) ? !(solid && isTessellatedType(t) && hasGeometricLink(f, x)) : boundedSurfaces(f, x).length > 0)); });
+  }
+  /**
+   * 담을 바디가 든 항목만(627차). 바디는 그 면 하나로 알아본다. 담을지 모르는 것(화면에 그리지 못한 것 · 입체와 함께 적힌 삼각형)은 뺀 바디의 모양일 수 있으므로 담지 않고 센다.
+   * 한 항목으로 함께 놓인 바디 가운데 일부만 담으라고 하면 null. counts는 표현들을 지나며 면마다 센 것. 일의 양은 항목들이 닿는 개체의 수
+   */
+  only(rep: number, items: readonly number[], keep: NonNullable<ScrubPart['keep']>, counts: Map<number, number>): number[] | null {
+    const { f } = this;
+    const want = new Map(keep.map((k) => [f.indexOf(k.id), k.id]));
+    const out: number[] = [];
+    const list = this.drawn(rep, items);
+    this.lost.unread += items.length - list.length;
+    for (const x of list) {
+      const all = this.leaves(x);
+      const on = all.filter((leaf) => {
+        const seen = new Set([f.indexOf(leaf)]);
+        for (const q of seen) {
+          const id = want.get(q);
+          if (id !== undefined) {
+            const nth = counts.get(id) ?? 0;
+            counts.set(id, nth + 1);
+            return keep.some((k) => k.id === id && k.nth === nth);
+          }
+          this.shape(q, (y) => {
+            seen.add(y);
+          });
+        }
+        return false;
+      }).length;
+      if (on && on < all.length) return null;
+      if (on) out.push(x);
+    }
+    return out;
   }
   /** 그 개체들과 거기서 앞으로 닿는 것 모두 */
   take(start: readonly number[], own: ReadonlySet<number>): void {
@@ -173,7 +236,7 @@ class Sheet {
         for (const x of items) stack.push(f.indexOf(x));
         continue;
       }
-      this.each(q, (x) => {
+      this.shape(q, (x) => {
         stack.push(x);
       });
       if (k === MAP) {
@@ -224,6 +287,12 @@ class Sheet {
     const all = new Set(this.styled);
     for (const t of ['STYLED_ITEM', 'OVER_RIDING_STYLED_ITEM']) for (const id of f.idsOfType(t)) if (mark[f.indexOf(id)]) all.add(f.indexOf(id));
     this.styled.splice(0, Infinity, ...all);
+  }
+  /** 그 개체의 모양을 이루는 개체들: 삼각형으로 적은 형상이 「이 입체를 나눈 것」이라고 가리키는 본래의 입체 · 면은 뺀다. 그 입체가 담는 것이 아니면 숨기거나 뺀 모양이 거기 딸려 간다(627차) */
+  private shape(q: number, put: (q: number) => void): void {
+    const mesh = (x: number): string[] => { const id = this.ids[x]!; const t = this.f.typeOf(id); return t === 'COMPLEX' ? this.f.partNames(id)! : [t]; };
+    if (!mesh(q).some((t) => MESHED.test(t))) return this.each(q, put);
+    this.each(q, (x) => mesh(x).some((t) => MESHED.test(t) || MESH_PARTS.has(t)) && put(x));
   }
   /** 문장이 가리키는 개체들(글과 주석 밖) */
   private each(q: number, put: (q: number) => void): void {
@@ -313,21 +382,24 @@ function copy(out: Out, s: Sheet, q: number): void {
 }
 
 export function scrub(files: readonly ScrubSheet[], { parts, title, name, stamp, mm, colors }: ScrubPlan): Scrubbed {
-  const lost = { hidden: 0, wires: 0, foreign: 0, styles: 0 };
+  const lost = { hidden: 0, wires: 0, foreign: 0, styles: 0, unread: 0 };
   const sheets = files.map((x) => new Sheet(x, lost));
   /** 부품마다 담을 표현들 */
-  const made = parts.map((p) =>
-    p.reps.flatMap(({ file, rep }) => {
+  const made = parts.map((p) => {
+    const counts = new Map<number, number>();
+    return p.reps.flatMap(({ file, rep }) => {
       const s = sheets[file]!;
       const own = new Set(p.reps.filter((x) => x.file === file).flatMap((x) => s.st.repOwner.get(x.rep) ?? []));
-      const items = s.bodies(rep, own);
+      const all = s.bodies(rep, own);
+      const items = p.keep ? s.only(rep, all, p.keep.filter((k) => k.file === file), counts) : all;
+      if (!items) throw new Error(`한 묶음으로 놓인 바디라 하나만 뺄 수 없습니다. 부품째 빼거나 모두 담으십시오: ${p.name}`);
       if (!items.length) return [];
       const e = s.f.get(rep);
       const ctx = refId((e?.parts ? partOf(e, 'REPRESENTATION') : e)?.args[2]);
       s.take([...items, ...(s.f.has(ctx) ? [ctx] : [])], own);
       return [{ s, type: s.repType(rep), items, ctx: s.f.has(ctx) ? ctx : 0 }];
-    }),
-  );
+    });
+  });
   let n = 0;
   const out = new Out();
   let managed = files.some(({ f }) => f.header.schemas.some((x) => /AP242|MANAGED_MODEL/i.test(x)));

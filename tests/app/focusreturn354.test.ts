@@ -79,7 +79,7 @@ const FIXES: [id: string, what: string, file: string, re: RegExp][] = [
 ];
 
 describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', () => {
-  it('src/app의 focus 부름 126줄 가운데 preventScroll 없는 15줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 111줄은 모두 { preventScroll: true }', () => {
+  it('src/app의 focus 부름 127줄 가운데 preventScroll 없는 15줄은 까닭 표(여는 자리·화살표)뿐 — 돌려주는 focus 112줄은 모두 { preventScroll: true }', () => {
     const got = new Map<string, number>();
     let all = 0;
     let kept = 0;
@@ -125,8 +125,9 @@ describe('354차 정적: 돌려주는 focus는 스크롤 없이, 고침 줄', ()
     // 624차: 공차 쌓기 — 직접 넣는 줄을 더하면 그 줄의 이름 칸으로, 칸을 새로 그리면 누르던 이름의 단추로(→ 121, 106)
     // 625차: 정보를 지운 STEP — 만드는 동안 꺼진 단추에서 초점이 나가 있으면 저장 단추로(→ 122, 107)
     // 626차: 호스와 케이블 — 끝이나 지나갈 데를 바꿔 칸을 새로 그리면 누르던 이름의 단추로, 목록을 다시 그리면 같은 줄로, 닫으면 도구 단추로. 보이지 않는 부품을 찾고 나면 첫 상자로(→ 126, 111)
+    // 627차: 움직일 때의 호스 — 붙잡은 데나 둔 길이의 칸을 새로 그리면 있던 칸으로(→ 127, 112)
     // 620차: 이어 움직이기 — 칸을 열면 첫 이음 상자로, 이음 · 종류 · 부품을 고르면 다시 그린 그 칸으로, 길을 더하거나 빼면 더하는 단추로. 볼트 종류 줄이기는 공구까지 본 답으로 다시 그린 뒤 쓰던 칸으로(→ 117, 102)
-    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([126, 111, 0]);
+    expect([all, kept, ALLOW.filter(([, , , why]) => why.length < 6).length]).toEqual([127, 112, 0]);
   });
 
   it('354차 고침 줄이 있다(연 버튼 다시 누름·돌려줄 곳·preventScroll 셋)', () => {
