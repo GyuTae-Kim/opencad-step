@@ -315,6 +315,10 @@ function screw({ go, turn, scale, cast }: Body, list: readonly Axle[], p: Floor)
   return [6, 4].some((n) => far.every((v, i) => Math.abs(v - far[(i + 72 / n) % 72]!) < 0.02 * v)) && Math.max(...far) > 1.05 * Math.min(...far);
 }
 
+/** 모형에서 꼭 같은 자리로 볼 차이(둘러싼 상자의 대각선의 몫) */
+const nearOf = (parts: readonly CutPart[]): number => 1e-6 * (Math.hypot(...AXES.map((w) => reachAlong(parts, w)).map(([p, q]) => q - p)) || 1);
+/** 축이 평면에 놓였다고 볼 차이(nearOf의 배). 평면을 고를 때와 그 평면에 보이는 것을 고를 때가 같아야 한다: 좁게 보면 한 평면에 묶어 둔 것이 그림에서 말없이 빠진다(626차) */
+const ON = 4;
 /** 자를 수 있는 평면 하나와, 거기 놓인 것들 */
 interface Plane {
   n: V3;
@@ -342,7 +346,7 @@ export function chooseCuts({ list, rest }: ReturnType<typeof findInner>, parts: 
   const all = [...list, ...rest];
   const sizes = AXES.map((w) => reachAlong(parts, w));
   const size = Math.hypot(...sizes.map(([p, q]) => q - p)) || 1;
-  const near = size * 1e-6;
+  const near = nearOf(parts);
   /** 그것의 축을 품는 평면의 방향들. 어느 그림의 방향과도 맞지 않으면 축을 품고 위에서 선으로 보이는 평면 */
   const ways = (x: Inner): V3[] => {
     const u = unit(x.b.map((v, k) => v - x.a[k]!));
@@ -365,7 +369,7 @@ export function chooseCuts({ list, rest }: ReturnType<typeof findInner>, parts: 
       if (x.half) loose.push({ x, n });
       const offset = (dot(x.a, n) + dot(x.b, n)) / 2;
       const key = (k: number): string => `${n.map((v) => Math.round(v * 1e5)).join()} ${Math.floor(offset / (near * 8)) + k}`;
-      let had = [0, -1, 1].flatMap((k) => table.get(key(k)) ?? []).find((p) => Math.abs(p.offset - offset) <= near * 4);
+      let had = [0, -1, 1].flatMap((k) => table.get(key(k)) ?? []).find((p) => Math.abs(p.offset - offset) <= near * ON);
       if (!had) {
         planes.push((had = { n, offset, on: [] }));
         table.set(key(0), [...(table.get(key(0)) ?? []), had]);
@@ -466,7 +470,8 @@ export function shaftsOf(parts: readonly CutPart[], axlesOf: (part: CutPart) => 
   });
 }
 /** 정해진 단면에서 보이는 것들(규격마다 하나): 축이 그 평면에 놓이고, 꺾었으면 그 평면이 맡은 구간 안에 온전히 드는 것 */
-export function showsOn(list: readonly Inner[], { normal, offset, bend }: Pick<AutoCut, 'normal' | 'offset' | 'bend'>, near: number): Inner[] {
+export function showsOn(list: readonly Inner[], { normal, offset, bend }: Pick<AutoCut, 'normal' | 'offset' | 'bend'>, parts: readonly CutPart[]): Inner[] {
+  const near = nearOf(parts);
   const l = len(normal);
   const n = normal.map((v) => v / l);
   const frame = sectionFrame(normal);
@@ -484,7 +489,7 @@ export function showsOn(list: readonly Inner[], { normal, offset, bend }: Pick<A
       }
     }
     const c = (dot(x.a, n) + dot(x.b, n)) / 2;
-    if (to > end + near || Math.abs(at / l - c) > (x.half ? 0.8 * sizeAlong(x, n) : near)) return false;
+    if (to > end + near || Math.abs(at / l - c) > (x.half ? 0.8 * sizeAlong(x, n) : near * ON)) return false;
     told.add(x.kind);
     return true;
   });

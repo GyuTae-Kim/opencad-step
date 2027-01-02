@@ -500,6 +500,16 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'I63',
+    what: '호스와 케이블(626차): 그림이나 표를 만들지 못한 까닭',
+    times: [['error', 8000]],
+    action: null,
+    elsewhere: '고른 끝과 넣은 값은 묶음에 그대로 남아 다시 누를 수 있다',
+    verdict: '나',
+    sites: { ['src/app/hoseview.ts host.toast']: 1 },
+    proof: [['src/app/hoseview.ts', /host\.toast\?\.\(\[`호스와 케이블을 저장하지 못했습니다: /]],
+  },
+  {
     id: 'I7',
     what: '들어 올릴 때(610차): 그림이나 표를 만들지 못한 까닭',
     times: [['error', 8000]],

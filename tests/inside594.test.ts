@@ -79,6 +79,9 @@ describe('594차 부품 도면의 단면과 상세', () => {
     // 깊이가 모두 다른 막힌 구멍 열여덟이 비스듬한 줄에: 단면 하나에 다섯(네 번 꺾음)씩 셋까지, 나머지 셋은 말한다
     const many = gather(jobOf(docOf((w) => [drilled(w, [190, 190, 30], Array.from({ length: 18 }, (_, i) => blind(10 + 10 * i, 10 + 10 * i, 2, 30, 5 + i)))])))!;
     expect([many.inner!.found, many.inner!.shows.map((x) => x.length), many.inner!.rest]).toEqual([18, [5, 5, 5], 3]);
+    // 626차: 반올림으로 줄이 0.0004 mm 어긋난 두 규격(묶는 차이 0.0006과 대각선의 백만분의 1 사이). 한 단면에 묶어 놓고 하나를 말없이 빠뜨렸다
+    const askew = gather(jobOf(docOf((w) => [drilled(w, [120, 80, 25], [blind(40, 40, 5, 25, 15), blind(80, 40.0004, 3, 25, 12)])])))!;
+    expect([askew.inner!.found, askew.inner!.shows.map((x) => x.length), askew.inner!.rest, askew.cuts.map((c) => !!c.steps)]).toEqual([2, [2], 0, [false]]);
     // 부탁하지 않으면 아무것도 더하지 않는다
     expect(gather({ ...jobOf(docOf(mixed)), inside: false })!.cuts).toEqual([]);
   });

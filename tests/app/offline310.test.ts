@@ -124,6 +124,9 @@ const DYNAMIC: Record<string, string[]> = {
   // 591차: 끼움 표의 CSV · PDF를 만드는 조각은 저장을 누를 때 받는다. 593차: 체결 부품 표도
   'src/app/fastview.ts': ['./fastpaper', './wrenchview', './boltlenview'],
   'src/app/fitsview.ts': ['./fitspaper'],
+  // 626차: 호스와 케이블의 묶음과 그 파일
+  'src/app/hosetool.ts': ['./hoseview'],
+  'src/app/hoseview.ts': ['./hosepaper'],
   'src/app/i18n.ts': ['../../site/locales/en.json', '../../site/locales/ja.json', '../../site/locales/zh-CN.json', '../../site/locales/de.json'],
   // 598차: 검사표는 도구 단추를 누를 때, 그 PDF · 엑셀 · CSV와 표 읽기는 저장하거나 들일 때 받는다
   'src/app/inspecttool.ts': ['./inspectview'],
@@ -198,6 +201,8 @@ const WORKERS: Record<string, string[]> = {
   // 607차: 접는 차례 — 받지 못하면 대화 상자에 까닭
   'src/app/foldview.ts': ['../worker/check.worker.ts', '../worker/fold.worker.ts'],
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
+  // 626차: 호스와 케이블 — 받지 못하면 그 묶음의 오류 줄
+  'src/app/hoseview.ts': ['../worker/hose.worker.ts'],
   // 598차: 검사표 — 부품을 읽는 투영도 워커를 받지 못하면 묶음의 오류 줄, 저장할 때면 알림
   'src/app/inspectview.ts': ['../worker/project.worker.ts'],
   // 610차: 들어 올릴 때의 구멍 찾기 — 받지 못하면 그 묶음에 까닭
@@ -271,7 +276,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/drillview.ts', "'드릴 프로그램 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'"],
   ['src/app/projectmenu.ts', "const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./scrubview').catch(app.fail('정보를 지우는 기능을 받지 못했습니다.', () => void (app.doc === d && showScrub(app))));"],
-  ['src/app/scrubview.ts', "gone) : '정보를 지우는 기능을 받지 못했습니다.');"],
+  ['src/app/scrubview.ts', "gone) : '정보를 지우는 기능을 받지 못했습니다.', what);"],
   ['src/app/projectmenu.ts', "const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));"],
   ['src/app/quoteview.ts', "else end(() => on.fail('가공 견적 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'));"],
@@ -296,6 +301,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/draintool.ts', "void import('./drainview').catch(host.fail?.('액이 고이는 데를 보는 기능을 받지 못했습니다.', open))"],
   ['src/app/drainview.ts', "void import('./drainpaper').catch(host.fail?.('액이 고이는 데의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/drainview.ts', "'액이 고이는 데를 보는 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/hosetool.ts', "void import('./hoseview').catch(host.fail?.('호스와 케이블 기능을 받지 못했습니다.', open))"],
+  ['src/app/hoseview.ts', "void import('./hosepaper').catch(host.fail?.('호스와 케이블의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
+  ['src/app/hoseview.ts', "'호스와 케이블 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/lifttool.ts', "void import('./liftview').catch(host.fail?.('들어 올릴 때의 기능을 받지 못했습니다.', open))"],
   ['src/app/liftview.ts', "void import('./liftpaper').catch(host.fail?.('들어 올릴 때의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/liftview.ts', "'들어 올릴 때의 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

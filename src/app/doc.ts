@@ -10,6 +10,7 @@ import type { MillMarks } from './millview';
 import type { CoatMarks } from './coatask';
 import type { DrainMarks } from './drainask';
 import type { PackMarks } from './packask';
+import type { HoseMarks } from './hoseask';
 import type { LiftMarks } from './liftask';
 import type { TorchMarks } from './torchask';
 import type { WrenchMarks } from './wrenchask';
@@ -222,6 +223,8 @@ export interface StepDoc {
   pinch?: PinchMarks | undefined;
   /** 620차: 이어 움직이기의 축과 점이 그리는 길(움직여 보기의 묶음 — linkview.ts) */
   links?: LinkMarks | undefined;
+  /** 626차: 호스와 케이블의 줄(제품 탭의 묶음 — hoseview.ts) */
+  hose?: HoseMarks | undefined;
   /** 레이어(없으면 빈 배열) */
   readonly layers: DocLayer[];
   readonly pmi: DocPmi;

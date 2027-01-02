@@ -23,6 +23,8 @@ import { warningNodes } from './warnparts';
 
 type V3 = [number, number, number];
 type Turn = readonly [V3, V3, V3];
+/** 다른 자리에서 이은 같은 치수 하나를 달라진 것 몇 개로 칠지. 반이면 모든 것이 옮겨 간 뒤집은 자세가, 제자리에서 깊어진 포켓과 새로 생긴 같은 포켓이 있는 바른 자세를 이긴다(626차) */
+const MOVED = 0.75;
 /** 치수의 자리 하나(지금 부품의 좌표) */
 interface Place {
   g: MillGroup;
@@ -89,7 +91,7 @@ export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: n
     }
     return { m, by, n, far: sum };
   };
-  // 같은 좌표 그대로 이어 보고, 달라진 것이 있으면 원점만 옮긴 것과 축을 다시 잡은 것(상자의 가운데를 맞춘 스물네 자세)으로도 이어 본다. 달라진 것이 가장 적은(다른 자리에서 이은 것은 반으로 쳐) 것이 답이다
+  // 같은 좌표 그대로 이어 보고, 달라진 것이 있으면 원점만 옮긴 것과 축을 다시 잡은 것(상자의 가운데를 맞춘 스물네 자세)으로도 이어 본다. 달라진 것이 가장 적은(다른 자리에서 이은 것은 MOVED로 쳐) 것이 답이다
   const still = pairUp(fit(TURNS[0]!, [0, 0, 0]));
   if (!still.odds) return still;
   const spots = (l: readonly MillGroup[]): number => l.reduce((v, g) => v + g.places.length, 0);
@@ -158,7 +160,7 @@ export function rowTurn(x: MillRow, old: MillRow, { k, near, far, mids }: { k: n
     const less = old.r.dirs.flatMap((q, i) => (ways[i]! < 0 ? [turned(turn, q.d)] : []));
     const odds = changed + left(theirs).length + more.length + less.length;
     return {
-      old, turn: (v) => turned(turn, v), more, less, odds, cost: odds + moved / 2,
+      old, turn: (v) => turned(turn, v), more, less, odds, cost: odds + MOVED * moved,
       of: new Map([...of].map(([g, m]) => [g, [...m].map(([q, n]): MillTurn => ({ old: q, n }))])), gone: [...gone].map(([g, n]) => ({ old: g, n })),
     };
   }

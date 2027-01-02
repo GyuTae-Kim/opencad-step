@@ -138,7 +138,8 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/findgroup.ts': [{ role: 1 }, 'L19 끼움 표와 체결 부품 표의 틀(593차): 찾지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/wrenchtries.ts': [{ role: 3 }, 'L40 여러 공구를 견주기(613차): 대어 보는 중(role=status — 사용자가 누른 뒤), 셈하지 못한 까닭과 빈 이름의 까닭(role=alert — 오류일 때만)'],
   'src/app/wrenchview.ts': [{ role: 2 }, 'L36 조일 공구(609차): 대어 보는 중과 답의 수(role=status — 사용자가 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수의 까닭(role=alert — 오류일 때만)'],
-  'src/app/scrubview.ts': [{ role: 3 }, 'L62 정보를 지운 STEP(625차): 만들어 확인하는 중과 확인한 답(role=status — 누른 뒤, 나아간 백분율은 숨김), 만들지 못한 까닭(role=alert — 오류일 때만)'],
+  'src/app/hoseview.ts': [{ role: 6 }, 'L63 호스와 케이블(626차): 두 끝을 고르라는 말 · 셈하는 중 · 걸리는 데가 있는지(role=status — 사용자가 고르거나 값을 바꾼 뒤), 다시 열 때 찾지 못한 끝(role=status), 받지 않은 수와 고르지 않은 까닭 · 셈하지 못함(role=alert — 오류일 때만)'],
+  'src/app/scrubview.ts': [{ role: 4 }, 'L62 정보를 지운 STEP(625차): 보이지 않는 부품을 찾은 수(role=status — 626차), 만들어 확인하는 중과 확인한 답(role=status — 누른 뒤, 나아간 백분율은 숨김), 만들지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/linkview.ts': [{ role: 11 }, 'L47 이어 움직이기(620차): 끼움에서 축을 찾는 중 · 셈하지 않은 것 · 어디까지 움직이는지(role=status — 이음을 고른 뒤), 더할 이음과 점을 고르지 않은 까닭(role=alert — 오류일 때만). 621차: 걸리는 데를 찾는 중과 어디서 무엇이 걸리는지(role=status), 찾지 못한 까닭(role=alert — 오류일 때만). 622차: 받지 않은 잇수 · 틈의 까닭(role=alert — 오류일 때만)'],
   'src/app/pinchview.ts': [{ role: 4 }, 'L46 손이 끼일 데(619차): 찾는 중 · 비어 있는 값과 멈춤 · 물리는 데의 수(role=status — 사용자가 누른 뒤), 받지 않은 값의 까닭(role=alert — 오류일 때만)'],
   'src/app/boltlenview.ts': [{ role: 6 }, 'L45 볼트 종류 줄이기(618차): 바꾼 길이로 공구를 대어 보는 중 · 멈춤 · 그 합(role=status — 누른 뒤, 619차), 재는 중 · 비어 있는 값 · 종류의 수(role=status — 사용자가 연 뒤 · 값을 바꾼 뒤), 받지 않은 한계와 읽지 못한 길이의 까닭(role=alert — 오류일 때만)'],
@@ -230,6 +231,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/foldview.ts', false],
         ['src/app/foldview.ts', true],
         ['src/app/holesview.ts', true],
+        ['src/app/hoseview.ts', true],
         ['src/app/inspectview.ts', true],
         ['src/app/inspectview.ts', true],
         ['src/app/inspectview.ts', true],
@@ -270,7 +272,7 @@ describe('288차 알림 칸(정적 글 — 판정표 바탕)', () => {
         ['src/app/wrenchview.ts', true],
       ],
       // 공유용 HTML로 저장(sharehtml): 빈 파일·200 MB 넘음·내보내기 실패 글(exportFailed) 한 줄 더(5 → 6) — 모두 실패 글. 553차 부품표 CSV를 건네지 못함(exportFailed) 6 → 7. 562차 투영도를 만들지 못함(exportFailed) 7 → 8. 566차 앞 판과 견주지 못함(탭을 보지 않을 때). 570차 차이 보고서를 만들지 못함
-      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/coatview.ts', 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/drainview.ts', 'src/app/explodetool.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', 'src/app/liftview.ts', 'src/app/madeview.ts', 'src/app/packview.ts', PANEL, 'src/app/pullview.ts', 'src/app/stackview.ts'],
+      errorToasts: [APP, APP, APP, APP, APP, APP, APP, APP, 'src/app/coatview.ts', 'src/app/compareview.ts', 'src/app/compareview.ts', 'src/app/drainview.ts', 'src/app/explodetool.ts', 'src/app/hoseview.ts', 'src/app/inspectview.ts', 'src/app/inspectview.ts', 'src/app/liftview.ts', 'src/app/madeview.ts', 'src/app/packview.ts', PANEL, 'src/app/pullview.ts', 'src/app/stackview.ts'],
       notFailure: [],
       showError: true,
     });

@@ -102,12 +102,12 @@ export interface Kept {
   places: Place[];
 }
 const nameOf = (n: ProductNode): string => n.name || n.productId;
-/** 담을 부품들(종류마다 한 번)과 이름 표. 번호는 담는 것에만 차례로 매긴다: 빠진 번호가 뺀 부품의 수를 말하지 않게 */
-export function partsOf(list: readonly Place[], which: Which, named: boolean): { parts: Kept[]; rows: NameRow[] } {
+/** 담을 부품들(종류마다 한 번)과 이름 표. 번호는 담는 것에만 차례로 매긴다: 빠진 번호가 뺀 부품의 수를 말하지 않게. drop은 따로 뺀 자리들(626차) */
+export function partsOf(list: readonly Place[], which: Which, named: boolean, drop: ReadonlySet<Place> = new Set()): { parts: Kept[]; rows: NameRow[] } {
   const by = new Map<number, { in: Place[]; out: Place[] }>();
   for (const x of list) {
     const had = by.get(x.node.def!) ?? by.set(x.node.def!, { in: [], out: [] }).get(x.node.def!)!;
-    (keeps(x, which) ? had.in : had.out).push(x);
+    (keeps(x, which) && !drop.has(x) ? had.in : had.out).push(x);
   }
   const many = [...by.values()].filter((x) => x.in.length).length;
   const wide = Math.max(3, String(many).length);
