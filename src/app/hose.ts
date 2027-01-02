@@ -207,6 +207,13 @@ export interface Line {
   on: number[];
   s: number[];
 }
+/** 줄을 따라 s만큼 간 점(줄 밖이면 그 끝) */
+export function alongLine(line: Line, s: number): V3 {
+  let k = 1;
+  while (k < line.s.length - 1 && line.s[k]! < s) k++;
+  const [u, w] = [line.s[k - 1]!, line.s[k]!];
+  return add(line.at[k - 1]!, sub(line.at[k]!, line.at[k - 1]!), Math.min(1, Math.max(0, (s - u) / (w - u || 1))));
+}
 /** 곡선에서 dev보다 멀지 않게 나눈다 */
 export function splitLine(route: readonly Cubic[], dev: number): Line {
   const out: Line = { at: [route[0]![0]], on: [0], s: [0] };

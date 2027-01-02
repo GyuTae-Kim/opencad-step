@@ -751,18 +751,26 @@ const ROWS: Row[] = [
     what: '호스와 케이블(626차) — 두 끝을 고르라는 말 · 셈하는 중 · 걸리는 데가 있는지는 상태 줄(role=status — 고르거나 값을 바꾼 뒤), 받지 않은 수와 고르지 않은 까닭은 role=alert. 줄의 목록과 답은 그 밑에 다시 그림',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/hoseview.ts children']: 5, ['src/app/hoseview.ts role']: 6, ['src/app/hoseview.ts say']: 5 },
+    sites: { ['src/app/hoseview.ts children']: 5, ['src/app/hoseview.ts role']: 7, ['src/app/hoseview.ts say']: 5 },
     proof: [
       ['src/app/hoseview.ts', /role: 'status' \}, h\('b', \{\}, headText\(v\)\)\)/],
       ['src/app/hoseview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
     ],
   },
   {
+    id: 'N65',
+    what: '여러 가닥의 배선(628차) — 셈하는 중 · 두 끝을 고르라는 말 · 길을 모르는 가닥이 있는지는 상태 줄(role=status — 표나 값을 바꾼 뒤), 읽지 못한 줄과 그 까닭은 role=alert. 가닥 · 토막 · 끝마다의 답은 그 밑에 다시 그림',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/wiresview.ts children']: 4, ['src/app/wiresview.ts role']: 4 },
+    proof: [['src/app/wiresview.ts', /role: 'status' \}, h\('b', \{\}, netHead\(s\)\)\)/], ['src/app/wiresview.ts', /private readonly wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/]],
+  },
+  {
     id: 'N64',
     what: '움직일 때의 호스(627차) — 움직임을 읽지 못한 까닭 · 셈하는 중 · 셈하지 않은 까닭 · 걸리는 데가 있는지는 상태 줄(role=status — 움직임이나 값을 바꾼 뒤). 구간마다의 답과 그래프는 그 밑에 다시 그림',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/hosemoveview.ts children']: 3, ['src/app/hosemoveview.ts role']: 5 },
+    sites: { ['src/app/hosemoveview.ts children']: 3, ['src/app/hosemoveview.ts role']: 6 },
     proof: [['src/app/hosemoveview.ts', /role: 'status' \}, h\('b', \{\}, rideHead\(v\)\)\)/]],
   },
   {

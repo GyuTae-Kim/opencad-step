@@ -5,13 +5,16 @@
  * - 드는 길이 = 쪽과 굽힘 반지름을 지키며 이을 수 있는 가장 짧은 길(hosereach.ts). 반지름을 모르면 두 자리의 곧은 거리
  * - 반지름 = 둔 길이의 줄이 그 자세에서 아무리 잘 놓여도 가장 급한 데에서 넘을 수 없는 값(bestBend). 둘로 막힌다: 팽팽할수록 두 끝에서 급하게 꺾이고(드는 길이가 둔 길이와 같아지는 반지름), 남을수록 크게 접힌다(leastBend).
  *   늘어진 줄이 실제로 놓이는 꼴은 지어내지 않는다: 실제는 이보다 급할 수 있고, 덜 급할 수는 없다
- *   멈춰 있는 줄(hose.ts)의 반지름은 앱이 그은 줄 하나의 것이라 이것과 다르다. 그 줄은 곡선 하나로 두 자리를 이어, 크게 되돌아 도는 자세에서는 실제보다 훨씬 급하게 꺾인다
+ *   멈춰 있는 줄(hoseroute.ts)의 반지름은 앱이 그은 줄 하나의 것이라 이것과 다르다
+ * - 628차: 끝 이음에서 곧게 나갈 길이(lead)가 있으면 그 뒤부터 굽는 것으로 본다. 두 자리는 굽기 시작하는 데이고, 드는 길이와 거리에는 그 곧은 길이를 더해 돌려준다. 꼬이는 각은 hosetwist.ts
  * - 가장 나쁜 자세를 걸음 사이에서 놓치지 않게: 두 자리가 서로 조금씩만(각 3°, 거리 2%) 움직이도록 걸음을 나누고, 값이 곧게 이어지지 않는 데를 더 나누고, 봉우리마다 둘레를 좁혀 집는다
  * 길이는 mm, 자세는 라디안이나 장면 단위. 일의 양: 구간의 수 × 걸음의 수(수백) × 줄 하나를 긋는 일
  */
 import type { V3 } from '../math';
-import { len, longOf, routeOf, splitLine, sub, unit } from './hose';
+import { len, longOf, splitLine, sub, unit } from './hose';
 import { type Hint, shortest, traceOf } from './hosereach';
+import { spansOf } from './hoseroute';
+import { anySide, carried, type Grip, type Twist, twistOf } from './hosetwist';
 import { follow, type Mech, type Path, type Pose } from './linkage';
 import { type Odd, type Placing, placeOf } from './linkplace';
 import { poseMatrix, posed } from './moveask';
@@ -39,6 +42,8 @@ export interface RideSpan {
   /** 가운데 줄의 가장 작은 굽힘 반지름과, 이 구간에 둔 길이. 모르면 null */
   R: number | null;
   long: number | null;
+  /** 두 끝에서 곧게 나갈 길이의 합. a와 b는 그만큼 나간 자리이고 long에는 들지 않는다 */
+  lead?: number;
 }
 export interface RideAsk {
   id: number;
@@ -72,6 +77,8 @@ export interface RideDone {
   /** 그래프: 자세와 드는 길이, 자세와 반지름(둔 길이를 모르면 빈 목록) */
   line: { s: number[]; need: number[] };
   bend: { s: number[]; r: number[] };
+  /** 두 자리가 줄 둘레로 서로 돈 각(함께 움직이면 0). 조립된 자리에서 잴 수 없으면 null */
+  twist: Twist | null;
   /** 본 자세의 수 */
   looked: number;
 }
@@ -110,9 +117,11 @@ export interface Rider {
   to: number;
   /** 꼭 볼 자세들(기구를 푼 걸음) */
   knots: number[];
+  /** 범위 밖의 자세도 낼 수 있는지(한 축의 움직임) */
+  free?: true;
 }
 export function riderOf(move: RideAsk['move'], from: number, to: number): Rider | null {
-  if (!('mech' in move)) return { from, to, knots: [from, to], at: (link, s) => poseMatrix(move, link ? s : 0), turned: (link, s) => (link && move.kind === 'turn' ? s : 0) };
+  if (!('mech' in move)) return { from, to, free: true, knots: [from, to], at: (link, s) => poseMatrix(move, link ? s : 0), turned: (link, s) => (link && move.kind === 'turn' ? s : 0) };
   const path: Path | null = follow(move.mech, from, to);
   if (!path) return null;
   let [was, held]: [number, Pose[]] = [NaN, []];
@@ -138,7 +147,7 @@ function needOf(a: Spot1, b: Spot1, R: number | null, hint?: Hint, quick = false
   if (R === null || !(chord > 0)) return chord;
   const way = shortest(a.p, a.dir, b.p, b.dir, R, hint, quick);
   // 길을 찾지 못하면 앱이 긋는 줄의 길이로
-  return Math.max(chord, way ? way.mm : (routeOf([a, b]) ?? []).reduce((n, q) => n + longOf(q), 0));
+  return Math.max(chord, way ? way.mm : (spansOf([a, b], null)?.flat() ?? []).reduce((n, q) => n + longOf(q), 0));
 }
 /** 그 반지름으로 long 안에 이을 수 있는지. 어림으로 안 되면 끝까지 찾는다 */
 const fits = (a: Spot1, b: Spot1, R: number, long: number, hint: Hint = {}, quick = false): boolean => { const most = long * (1 + 1e-9); return needOf(a, b, R, hint, true) <= most || (!quick && needOf(a, b, R, hint) <= most); };
@@ -186,7 +195,7 @@ export function bestBend(a: Spot1, b: Spot1, long: number, hint: Hint = {}, quic
  */
 export function shownLine(a: Spot1, b: Spot1, R: number | null, long: number | null, best = long === null ? 0 : bestBend(a, b, long)): V3[] {
   const r = long === null ? R : best;
-  if (r === null) return (routeOf([a, b]) ?? []).length ? splitLine(routeOf([a, b])!, 0.05).at : [a.p, b.p];
+  if (r === null) { const l = spansOf([a, b], null); return l ? splitLine(l.flat(), 0.05).at : [a.p, b.p]; }
   const way = r > 0 && Number.isFinite(r) ? shortest(a.p, a.dir, b.p, b.dir, r) : null;
   return way ? traceOf(a.p, a.dir, b.p, b.dir, r, way) : [a.p, b.p];
 }
@@ -372,13 +381,30 @@ export function rideSpan(r: Rider, x: RideSpan, mm: number): RideDone {
     return [...new Set([...list.filter((_, i) => i % every === 0 || i === list.length - 1).map((q) => q.s), ...own])].sort((a, b) => a - b);
   };
   const [at, arcs] = [pick(PLOT, [need.s]), long === null ? [] : pick(ARCS, [tight!.s])];
+  const lead = x.lead ?? 0;
+  const more1 = (w: When): When => ({ v: w.v + lead, s: w.s });
   return {
-    need, least, far: farAt, near, short, tight,
+    need: more1(need), least: more1(least), far: more1(farAt), near: more1(near), short, tight,
+    twist: same ? { v: 0, s: list[0]!.s, hidden: false } : twistIn(r, x, mm, list.map((q) => q.s)),
     loose: long === null ? null : leastBend(long, near.v), looseLeast: leastBend(need.v, near.v),
-    line: { s: at, need: at.map((s) => look(s).need) }, // 그래프의 것은 어림이라 실제보다 작을 수 있다. 어느 자세나 가장 급한 때보다는 덜 급한 것을 앞에서 보았다
+    line: { s: at, need: at.map((s) => look(s).need + lead) }, // 그래프의 것은 어림이라 실제보다 작을 수 있다. 어느 자세나 가장 급한 때보다는 덜 급한 것을 앞에서 보았다
     bend: { s: arcs, r: arcs.map((s) => Math.max(tight!.v, bestBend(...ends(s), long!, hint2, true, 1e-3))) },
     looked: seen.size,
   };
+}
+/** 그 구간의 꼬이는 각. poses는 두 자리가 서로 조금씩만 움직인 걸음들 */
+function twistIn(r: Rider, x: RideSpan, mm: number, poses: readonly number[]): Twist | null {
+  const side = anySide(x.a.dir);
+  const own = (h: Hold, n: V3) => (s: number): Grip => ({ ...heldAt(r, h, s, mm), side: posed(r.at(h.link, s), n, true) });
+  // 조립된 자리에서 줄을 따라 옮겨 온 쪽이 둘째 자리의 옆이다: 거기서 꼬임이 0이다
+  const other = carried({ ...x.a, side }, { ...x.b, side });
+  if (!other) return null;
+  const [a, b] = [own(x.a, side), own(x.b, other)];
+  const home = r.free ? 0 : Math.min(r.to, Math.max(r.from, 0));
+  // 조립된 자리가 범위 밖이면 거기서부터 따라간다
+  const to = home < r.from ? r.from : home > r.to ? r.to : home;
+  const way = Array.from({ length: to === home ? 0 : 200 }, (_, i) => home + ((to - home) * i) / 200);
+  return twistOf((s) => [a(s), b(s)], [...new Set([...way, home, ...poses])].sort((p, q) => p - q), home, r.from, r.to);
 }
 /** 물음의 구간들. 기구가 움직일 수 없으면 오류 */
 export function ride(ask: Omit<RideAsk, 'id' | 'type'>): RideDone[] {

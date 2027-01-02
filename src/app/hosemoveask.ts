@@ -8,10 +8,12 @@
  * - 짧게 끊게 하지 않는다: 드는 길이와 모자라는 길이는 올림하고, 둔 길이와 남는 길이는 내림한다
  */
 import type { V3 } from '../math';
+import type { Fmt } from './display';
 import { fmtCount } from './format';
-import { lineOf, type Rides, type Run, type Talk, type Verdict } from './hoseask';
+import { lineOf, midBend, type Rides, type Run, type Talk, type Verdict } from './hoseask';
 import { type Hold, leastBend, type ManyMove, type OneMove, type RideDone, type RideSpan } from './hosemove';
 import type { HoseDone } from './hosenear';
+import { bentFrom } from './hoseroute';
 
 /** 움직여 보기가 건네는 움직임(doc.ts Poser.carrier). 자세는 라디안이나 장면 단위 */
 export interface Carrier {
@@ -76,6 +78,9 @@ export interface SpanNow {
   rest: number;
   /** 둔 길이. 모르면 null */
   long: number | null;
+  /** 끝 이음에서 곧게 나갈 길이(628차. 이 구간에 든 것의 합)와, 줄을 붙잡은 두 자리 */
+  lead: number;
+  ends: [Hold, Hold];
   ask: RideSpan;
 }
 /** 줄 하나를 움직일 때 볼 것. why는 셈하지 못하는 까닭 */
@@ -90,13 +95,12 @@ export interface Riding {
   /** 가운데 줄의 가장 작은 굽힘 반지름. 모르면 null */
   R: number | null;
 }
-/** 가운데 줄에서 잰 굽힘 반지름: 굽은 안쪽에서 잰 값이면 지름의 반을 더한다. 지름을 모르면 null */
-export const midBend = (r: Pick<Run, 'bend' | 'by' | 'od'>): number | null => (r.bend === null ? null : r.by === 'mid' ? r.bend : r.od === null ? null : r.bend + r.od / 2);
 /** 클램프마다 첫 끝에서 줄을 따라 둔 길이: 넣은 것이 앞선다 */
 export const markOf = (r: Run, done: Pick<HoseDone, 'long'>, i: number): number => r.via[i]!.mark ?? done.long.slice(0, i + 1).reduce((n, v) => n + v, 0);
 
 export function ridingOf(r: Run, v: Pick<Verdict, 'cut'>, done: Pick<HoseDone, 'long'>, c: Pick<Carrier, 'linkOf'>, meshOf: (part: string) => string | undefined): Riding {
   const stops = lineOf(r)!.stops;
+  const bent = bentFrom(stops);
   const holders = holdersOf(r);
   const links = holders.map((x) => linkOf(x, c, meshOf(x.part)));
   const [a, b] = r.grips;
@@ -108,14 +112,16 @@ export function ridingOf(r: Run, v: Pick<Verdict, 'cut'>, done: Pick<HoseDone, '
     const x = holders[i]!;
     const [u, w] = [marks[i]!, marks[i + 1]!];
     const long = u === null || w === null ? null : w - u;
-    const hold = (h: Holder, k: number): Hold => ({ p: stops[h.stop]!.p, dir: stops[h.stop]!.dir! as V3, link: links[k] ?? 0 });
-    return { no: i + 1, a: x, b: y, fixed: links[i] === links[i + 1], through: y.stop - x.stop - 1, rest: done.long.slice(x.stop, y.stop).reduce((n, l) => n + l, 0), long, ask: { a: hold(x, i), b: hold(y, i + 1), R, long } };
+    const hold = (h: Holder, k: number, from: readonly { p: V3 }[] = bent): Hold => ({ p: from[h.stop]!.p, dir: stops[h.stop]!.dir! as V3, link: links[k] ?? 0 });
+    const lead = (stops[x.stop]!.lead ?? 0) + (stops[y.stop]!.lead ?? 0);
+    return { no: i + 1, a: x, b: y, fixed: links[i] === links[i + 1], through: y.stop - x.stop - 1, rest: done.long.slice(x.stop, y.stop).reduce((n, l) => n + l, 0), long, lead, ends: [hold(x, i, stops), hold(y, i + 1, stops)], ask: { a: hold(x, i), b: hold(y, i + 1), R, long: long === null ? null : long - lead, ...(lead ? { lead } : {}) } };
   });
   const short = spans.find((x) => x.long !== null && !(x.long > 0));
+  const stiff = spans.find((x) => x.long !== null && !(x.long > x.lead));
   return {
     spans, holders, cut, R,
     lost: holders.filter((_, i) => links[i] === null),
-    why: free !== null && !(free > 0) ? '자른 길이가 두 끝에 물리는 길이보다 길지 않습니다.' : short ? `구간 ${fmtCount(short.no)}에 둔 길이가 남지 않습니다. 자른 길이와 클램프의 자리를 확인하십시오.` : null,
+    why: free !== null && !(free > 0) ? '자른 길이가 두 끝에 물리는 길이보다 길지 않습니다.' : short ? `구간 ${fmtCount(short.no)}에 둔 길이가 남지 않습니다. 자른 길이와 클램프의 자리를 확인하십시오.` : stiff ? `구간 ${fmtCount(stiff.no)}에 둔 길이가 끝에서 곧게 나갈 길이보다 길지 않습니다.` : null,
   };
 }
 
@@ -156,7 +162,7 @@ export function judgeRide(r: Run, x: Riding, got: readonly RideDone[], t: Talk, 
     const range = q.fixed ? [] : g.short;
     if (long !== null) {
       const eps = TINY + 1e-9 * long;
-      if (g.far.v > long + eps) bad.push({ text: `구간 ${no}에서 줄이 닿지 못합니다: 두 자리의 곧은 거리가 둔 길이보다 ${t.up(g.far.v - long)} 깁니다`, s: g.far.s, range });
+      if (g.far.v > long + eps) bad.push({ text: q.lead ? `구간 ${no}에서 줄이 닿지 못합니다: 곧게 나갈 길이와 그 뒤의 곧은 거리를 더한 것이 둔 길이보다 ${t.up(g.far.v - long)} 깁니다` : `구간 ${no}에서 줄이 닿지 못합니다: 두 자리의 곧은 거리가 둔 길이보다 ${t.up(g.far.v - long)} 깁니다`, s: g.far.s, range });
       else if (R !== null && g.need.v > long + eps) bad.push({ text: `구간 ${no}에서 줄이 ${t.up(g.need.v - long)} 모자랍니다: 굽힘 반지름을 지키며 이을 때 드는 길이 ${t.up(g.need.v)}`, s: g.need.s, range });
       else if (R === null && r.od !== null && g.tight!.v <= r.od / 2) bad.push({ text: `구간 ${no}에서 꺾입니다: 가운데 줄의 반지름이 바깥 지름의 반보다 작습니다`, s: g.tight!.s });
       if (R !== null && g.loose! < R * (1 - 1e-9)) bad.push({ text: `구간 ${no}에서 남은 길이 때문에 굽힘 반지름을 지킬 수 없습니다: 어떻게 늘어져도 ${t.up(ownBend(r, g.loose!))}보다 완만하게 놓이지 않습니다`, s: g.near.s });
@@ -173,7 +179,7 @@ export function judgeRide(r: Run, x: Riding, got: readonly RideDone[], t: Talk, 
     const bare = run + spans[spans.length - 1]!.least! + a + b;
     cut = { bare, spare: r.spare === null ? null : bare * (1 + r.spare / 100), marks };
     for (const q of spans) {
-      const loose = leastBend(q.least!, q.got.near.v);
+      const loose = leastBend(q.least! - q.lead, q.got.near.v - q.lead);
       if (!q.fixed && loose < R * (1 - 1e-9)) care.push(`구간 ${fmtCount(q.no)}에 모자라지 않게 길이를 두면 두 자리가 가장 가까운 ${pose(q.got.near.s)}에서 굽힘 반지름을 지킬 수 없습니다. 길이로는 풀리지 않으니 끝이나 클램프의 자리를 옮기십시오.`);
     }
     if (x.spans.reduce((n, q) => n + q.rest, 0) > spans.reduce((n, q) => n + q.least!, 0) + TINY) care.push('이 길이는 처음 자리에 그린 줄보다 짧습니다. 그린 대로 놓이게 하려면 「자를 길이」와 이 길이 가운데 긴 것으로 끊으십시오.');
@@ -192,11 +198,20 @@ export const rideHead = (v: RideVerdict): string => (v.bad.length ? `움직일 �
 export const rangeText = (l: readonly (readonly [number, number])[], pose: (s: number) => string): string => l.map(([a, b]) => (b - a > 1e-9 * (1 + Math.abs(a)) ? `${pose(a)} ~ ${pose(b)}` : pose(a))).join(', ');
 /** 가장 많이 남는 길이(둔 길이와 굽힘 반지름을 알고 모자라지 않는 때가 있으면) */
 export const spareOf = (q: Pick<SpanSaid, 'long' | 'got' | 'least'>): number | null => (q.least !== null && q.long !== null && q.long > q.got.least.v ? q.long - q.got.least.v : null);
+/** 꼬이는 각과, 둔 길이를 알면 1 m에 몇 도인지(628차). 올림한다: 덜 꼬인다고 하지 않는다. 곧게 나가는 데는 이음이 붙잡고 있어 길이에서 뺀다 */
+export function twistText(q: Pick<SpanSaid, 'got' | 'ask'>, f: Pick<Fmt, 'num'>): { most: string; perM: string | null } {
+  const d = (q.got.twist!.v * 180) / Math.PI;
+  const up = (v: number): string => `${f.num(Math.ceil(v * 10 - 1e-4) / 10 + 0, 1)}°`;
+  return { most: up(d), perM: q.ask.long !== null && q.ask.long > 0 && d > 1e-4 ? up((d * 1000) / q.ask.long) : null };
+}
+export const TWIST_LOST = '꼬이는 각을 말하지 않습니다: 처음 자리에서 줄이 상대의 거의 반대편으로 나가, 어느 쪽으로 돌아가는지에 따라 답이 갈립니다.';
+export const TWIST_HIDDEN = '줄이 상대의 거의 반대편으로 나가는 자세에서는 꼬이는 각을 재지 못했습니다. 그 자세들을 뺀 것입니다.';
 export const RIDE_CUT_NOTE = '움직일 때 자를 길이 = (구간마다 모든 자세에서 드는 길이 가운데 가장 긴 것 + 두 끝에 물리는 길이) × (1 + 여유). 클램프를 적힌 자리에 물려야 구간마다 모자라지 않습니다.';
 export const RIDE_LIMITS = [
   '줄은 클램프에서 미끄러지지 않고, 구간에 둔 길이는 움직여도 달라지지 않는 것으로 봅니다.',
   '반지름은 둔 길이로 가장 덜 급하게 놓일 때의 것입니다. 길이가 남는 자세에서는 늘어져 이보다 급하게 굽을 수 있고, 그 꼴은 말하지 않습니다.',
-  '움직이는 동안 줄이 부품이나 다른 줄, 제 몸에 닿는지와 줄이 꼬이는지는 보지 않습니다.',
+  '움직이는 동안 줄이 부품이나 다른 줄, 제 몸에 닿는지는 보지 않습니다.',
+  '꼬이는 각은 처음 자리에서 꼬이지 않게 물린 줄의 두 자리가 줄 둘레로 서로 돈 만큼입니다. 두 자리를 곧게 잇는 쪽을 따라 잰 것이라 크게 늘어진 줄에서는 다를 수 있고, 줄이 견딜지는 말하지 않습니다.',
   '압력이 걸리면 호스가 짧아지기도 합니다. 그 몫은 셈에 없으니 여유에 넣으십시오. 무게로 처지는 꼴과 몇 번 움직이면 닳는지는 말하지 않습니다.',
   '움직여 보기에 넣은 범위를 모두 봅니다. 부품끼리 걸려 가지 못하는 자세도 들어 있습니다.',
 ] as const;

@@ -1476,6 +1476,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'hoseview.ts': 1,
       // 627차: 움직일 때의 그래프 — SVG의 자리
       'hosemoveview.ts': 4,
+      // 628차: 가닥의 표를 고칠 수 있는 글로 — 다시 읽는 수(늘 마침표)
+      'wiresask.ts': 1,
       // 609차: 놓는 차례 표의 원점(기계가 읽는 CSV)
       'drillsheet.ts': 1,
       'display.ts': 2,

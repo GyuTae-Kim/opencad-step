@@ -5,6 +5,7 @@
  * - 넣지 않은 값은 지어내지 않는다: 그것이 드는 답은 내지 않고 무엇이 비었는지 적는다
  * - 막는 것으로 보는 부품은 셈할 때 보이던 것이다. 숨긴 것이 있으면 몇 개를 보지 않았는지 적는다
  * - 627차: 움직여 보기에서 고른 움직임으로 구간마다 모자라는지와 급하게 굽는지는 「움직일 때」 칸(hosemoveview.ts)이 본다. 움직여 둔 동안 3D의 줄은 그 자세의 것이다
+ * - 628차: 줄의 끝을 다른 줄의 한 점에 붙일 수 있고, 여러 가닥의 표를 넣으면 「여러 가닥의 배선」 칸(wiresview.ts)이 가닥마다의 길이와 묶음의 지름을 낸다. 그런 줄은 묶음의 지름으로 그리고 잰다
  * - 넣은 것은 이 브라우저에 파일 이름으로 남고, 다시 열면 같은 면을 찾아 잇는다. 끝을 찾지 못하면 그렇게 말하고 그 줄의 답을 내지 않는다
  */
 import type { Viewer3d } from 'opencad-viewer3d';
@@ -18,10 +19,13 @@ import { type FindHost, hintLine, type Host, limitField } from './findgroup';
 import { fmtCount } from './format';
 import { fileSpan, isolateText } from './ftext';
 import { uiTranslate } from './i18n';
-import { curveAt, len, splitLine, sub } from './hose';
-import { BY, CUT_NOTE, type End, endOf, flipEnd, headText, HOSE_LIMITS, type HoseMarks, judge, keepRuns, keptRuns, lineOf, mmOf, NAME, newRun, placeOf, radiusText, type Run, sameSpot, STILL_NOTE, type Talk, talkOf, type Told, totals, type Verdict, type Via, viaOf } from './hoseask';
+import { alongLine, curveAt, len, type Line, splitLine, sub } from './hose';
+import { BENT_NOTE, BY, CUT_NOTE, type End, endOf, flipEnd, headText, HOSE_LIMITS, type HoseMarks, judge, keepRuns, keptRuns, LEAD_NOTE, lineOf, mmOf, NAME, newRun, placeOf, radiusText, type Run, sameSpot, STILL_NOTE, type Talk, talkOf, type Tie, type Told, totals, type Verdict, type Via, viaOf } from './hoseask';
 import { type RideLine, RidePane } from './hosemoveview';
-import type { HoseAnswer, HoseAsk, HoseBody, HoseDone } from './hosenear';
+import type { HoseAnswer, HoseAsk, HoseBody, HoseDone, HoseWhole, Stuck } from './hosenear';
+import { bundleOf, type Harness, nameEnds, netAsk, STUCK } from './wiresask';
+import type { NetDone } from './wires';
+import { WirePane } from './wiresview';
 import type { V3 } from '../math';
 import { PARTIAL, partial } from './placed';
 import { pairKeys, placeName } from './panelview';
@@ -32,9 +36,9 @@ import { cameraBack, cameraLooking } from './viewhelp';
 import { warningNodes } from './warnparts';
 
 export type HoseHost = Host & Partial<Pick<FindHost, 'saveDxf' | 'fail'>>;
-const IDS = { ok: 'hose-ok', tight: 'hose-tight', hit: 'hose-hit' } as const;
-/** 줄의 색: 걸리는 데가 없는 데, 급하게 굽은 데, 닿거나 둘 틈보다 가까운 데 */
-const COLORS: Record<keyof typeof IDS, Rgba> = { ok: [0.12, 0.42, 0.75, 1], tight: [0.93, 0.55, 0.05, 1], hit: [0.86, 0.2, 0.18, 1] };
+const IDS = { ok: 'hose-ok', tight: 'hose-tight', hit: 'hose-hit', lit: 'hose-lit' } as const;
+/** 줄의 색: 걸리는 데가 없는 데, 급하게 굽은 데, 닿거나 둘 틈보다 가까운 데, 누른 가닥이 지나는 데(628차) */
+const COLORS: Record<keyof typeof IDS, Rgba> = { ok: [0.12, 0.42, 0.75, 1], tight: [0.93, 0.55, 0.05, 1], hit: [0.86, 0.2, 0.18, 1], lit: [0.58, 0.22, 0.78, 1] };
 const GONE = '검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)';
 const span = (s: string): HTMLElement => h('span', {}, s);
 /** 클램프의 쪽을 고르는 말 */
@@ -43,7 +47,12 @@ let seq = 0;
 
 export class HoseView implements HoseMarks {
   readonly el = h('section', { class: 'prop-group lift', 'data-hose': '' });
-  private runs: Run[] = [newRun()];
+  private runs: Run[] = [{ ...newRun(), id: '1' }];
+  /** 여러 가닥의 배선(628차)과 그 답, 줄을 놓지 못한 까닭 */
+  private readonly harness: Harness = { wires: [], spare: null };
+  private net: NetDone | null = null;
+  private stuck: (Stuck | null)[] = [];
+  private readonly wires: WirePane;
   private now = 0;
   /** 줄마다의 답(끝이 비었거나 셈하지 못했으면 null)과, 그것을 셈할 때 본 부품들 */
   private done: (HoseDone | null)[] = [];
@@ -81,6 +90,22 @@ export class HoseView implements HoseMarks {
       field: (label, get, put) => this.field(label, 'len', get, put),
       meshOf: (part) => d.scene.meshes.find((m) => this.part(m.id) === part)?.id,
       changed: () => this.changed(), drawn: () => this.host.drawMarks?.(),
+      barred: (i) => (this.runs[i]!.ties?.some((t) => t) ? '다른 줄에 붙은 줄은 움직일 때를 아직 보지 않습니다.' : bundleOf(this.net, i) ? '여러 가닥이 지나는 줄은 움직일 때를 아직 보지 않습니다.' : null),
+    });
+    this.wires = new WirePane({
+      harness: this.harness,
+      get k() { return view.host.fmt.factor / view.mm; },
+      get unit() { return view.host.fmt.unit; },
+      get touch() { return !!view.host.touch; },
+      runs: () => this.runs, title: (i) => this.title(i), net: () => this.net, waiting: () => this.busy, talk: () => this.talk,
+      field: (label, kind, get, put) => this.field(label, kind, get, put),
+      changed: () => this.changed(),
+      drawn: (parts) => {
+        this.host.drawMarks();
+        if (parts?.length) this.lookAt(parts);
+      },
+      button: (label, run, title) => this.button(label, run, title),
+      save: () => this.save('wires'),
     });
   }
   reposed(): void {
@@ -98,6 +123,9 @@ export class HoseView implements HoseMarks {
       const kept = keptRuns(d.name, this.bodies(), d.faces!.kinds, (id) => placeName(d, id), this.mm, near);
       if (kept) {
         this.runs = kept.runs;
+        for (const r of this.runs) r.id ??= this.freshId();
+        this.harness.wires = kept.harness.wires;
+        this.harness.spare = kept.harness.spare;
         const say = (l: [number, 0 | 1][], text: string): HTMLElement[] => (l.length ? [h('p', { class: text === LOST ? 'dlg-error' : 'hint', role: 'status' }, ...l.flatMap(([i, k], n) => [n ? ' · ' : '', h('b', {}, this.title(i)), ' ', span(k ? '뒤 끝' : '첫 끝')]), ' ', span(text))] : []);
         this.news = [hintLine('지난번에 넣은 줄입니다. 값이 이번 것과 맞는지 보십시오.'), ...say(kept.lost, LOST), ...say(kept.moved, '고른 면의 자리가 달라져 지금 자리로 옮겼습니다.')];
       }
@@ -156,9 +184,13 @@ export class HoseView implements HoseMarks {
     if (!list) return;
     const r = this.run;
     // 둘을 골랐으면 차례대로 두 끝이다
-    if (list.length === 2 && !r.from && !r.to) [r.from, r.to] = [list[0]!, list[1]!];
+    if (list.length === 2 && !r.from && !r.to && !r.ties?.some((t) => t)) [r.from, r.to] = [list[0]!, list[1]!];
     else if (list.length > 1) return this.complain('면 하나만 고른 뒤 누르십시오. 두 끝이 모두 비었으면 둘을 차례로 골라 한꺼번에 넣을 수 있습니다.');
-    else r[key] = list[0]!;
+    else {
+      const was = r[key]?.tag;
+      r[key] = { ...list[0]!, ...(was && this.runs.every((x) => [x.from, x.to].every((e) => e === r[key] || e?.tag !== was)) ? { tag: was } : {}) };
+      this.tie(key === 'from' ? 0 : 1, null);
+    }
     this.changed(true);
   }
   private addVia(): void {
@@ -169,6 +201,37 @@ export class HoseView implements HoseMarks {
   }
   private get run(): Run {
     return this.runs[this.now]!;
+  }
+  private freshId(): string {
+    return String(this.runs.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1);
+  }
+  /** 고른 줄의 끝을 다른 줄에 붙이거나 뗀다 */
+  private tie(k: 0 | 1, t: Tie | null): void {
+    const r = this.run;
+    const l: [Tie | null, Tie | null] = [r.ties?.[0] ?? null, r.ties?.[1] ?? null];
+    l[k] = t;
+    if (l[0] || l[1]) r.ties = l;
+    else delete r.ties;
+    if (t) r[k ? 'to' : 'from'] = null;
+  }
+  /** 줄의 k쪽 끝 바로 다음 자리에서, 줄 i 위의 가장 가까운 데까지 줄을 따라간 길이(mm). 모르면 null */
+  private nearOn(i: number, k: 0 | 1, r = this.run): number | null {
+    const next = r.via.length ? placeOf(r.via[k ? r.via.length - 1 : 0]!, r) : (k ? r.from : r.to)?.p;
+    const on = this.done[i];
+    if (!next || !on) return null;
+    const line = splitLine(on.route, 0.01);
+    let best = { d: Infinity, s: 0 };
+    line.at.forEach((b, n) => {
+      if (!n) return;
+      const a = line.at[n - 1]!;
+      const w = sub(b, a);
+      const l2 = w[0] ** 2 + w[1] ** 2 + w[2] ** 2;
+      const p = sub(next, a);
+      const t = l2 > 0 ? Math.min(1, Math.max(0, (p[0] * w[0] + p[1] * w[1] + p[2] * w[2]) / l2)) : 0;
+      const d = len(sub(p, w.map((c) => c * t) as V3));
+      if (d < best.d) best = { d, s: line.s[n - 1]! + (line.s[n]! - line.s[n - 1]!) * t };
+    });
+    return Math.round(best.s * 1e3) / 1e3;
   }
   /** 줄의 이름(사람이 적은 글이면 방향을 가둔다) */
   private title(i: number): string {
@@ -181,26 +244,33 @@ export class HoseView implements HoseMarks {
   // ───────────────────────── 셈 ─────────────────────────
 
   private changed(redraw = false): void {
-    keepRuns(this.d.name, this.runs);
+    // 낡은 답은 줄의 차례가 달라졌을 수 있다: 그것으로 그리지 않는다
+    this.done = this.got = [];
+    this.net = null;
+    this.stuck = [];
+    nameEnds(this.runs);
+    keepRuns(this.d.name, this.runs, this.harness);
     if (redraw) this.draw();
     this.ask();
   }
   /** 지금 넣은 줄들을 묻는다. 앞의 물음이 끝나지 않았으면 그 답이 온 뒤에 마지막 것만 묻는다(칸을 잇달아 고치면 낡은 물음이 쌓인다) */
   private ask(): void {
     const { d, host } = this;
-    const lines = this.runs.map((r) => lineOf(r));
+    nameEnds(this.runs);
+    const lines = this.runs.map((r) => lineOf(r, this.runs));
     const known = lines.map((l) => (l && sameSpot(l) < 0 ? l : null));
     this.done = this.got = [];
+    this.net = null;
+    this.stuck = [];
     // 움직여 둔 동안에도 셈은 파일의 자리로 한다. 벌려 둔 것이나 빼는 차례를 보는 동안은 그린 줄이 부품과 어긋나 보인다
     if (this.apart()) return this.say();
     const shown = d.scene.meshes.map((m, i) => (host.isVisible(m.id) ? i : -1)).filter((i) => i >= 0);
     this.left = d.scene.meshes.length - shown.length;
     this.sent = d.scene.meshes.map((m) => m.id);
-    const list = known.flatMap((l, i) => (l ? [{ l, i }] : []));
-    this.busy = list.length > 0;
+    this.busy = known.some((l) => l);
     this.say();
     this.again = false;
-    if (!list.length) return;
+    if (!this.busy) return;
     if (this.flying) return void (this.again = true);
     this.flying = true;
     const id = (this.id = ++seq);
@@ -213,7 +283,7 @@ export class HoseView implements HoseMarks {
           if (m.type === 'error') return this.lose(m.message ? failReason(m.message) : GONE);
           this.flying = false;
           if (this.again || !this.busy) return void (this.again && this.ask());
-          this.take(m.lines);
+          this.take(m);
         };
         w.onerror = (ev) => {
           ev.preventDefault();
@@ -221,8 +291,8 @@ export class HoseView implements HoseMarks {
         };
         w.onmessageerror = () => this.lose(GONE);
       }
-      this.slots = list.map((x) => x.i);
-      this.worker.postMessage({ id, type: 'hose', ...(fresh ? { first: { bodies: this.sendable(), names: d.faces!.kinds, mm: this.mm } } : {}), on: shown, lines: list.map((x) => x.l) } satisfies HoseAsk);
+      const { harness } = this;
+      this.worker.postMessage({ id, type: 'hose', ...(fresh ? { first: { bodies: this.sendable(), names: d.faces!.kinds, mm: this.mm } } : {}), on: shown, lines: known, ...(harness.wires.length ? { net: netAsk(this.runs, harness) } : {}) } satisfies HoseAsk);
     } catch (e) {
       this.lose(failReason(errorText(e)));
     }
@@ -231,8 +301,6 @@ export class HoseView implements HoseMarks {
   private apart(): boolean {
     return !!spread(this.d) && !(this.d.explode === 0 && this.d.move?.carrier);
   }
-  /** 물은 줄들의 번호 */
-  private slots: number[] = [];
   private sendable(): HoseBody[] {
     const { d } = this;
     return d.scene.meshes.map((m): HoseBody => {
@@ -250,15 +318,19 @@ export class HoseView implements HoseMarks {
     this.complain(`줄을 셈하지 못했습니다: ${why}`);
     this.say();
   }
-  private take(lines: (HoseDone | null)[]): void {
+  private take({ lines, stuck, net }: HoseWhole): void {
     this.busy = false;
-    this.done = this.runs.map(() => null);
-    lines.forEach((x, k) => {
-      // 다른 줄의 번호는 물은 것의 차례다
-      this.done[this.slots[k]!] = x && { ...x, others: x.others.map((o) => ({ ...o, line: this.slots[o.line]! })) };
+    [this.done, this.stuck, this.net] = [lines, stuck, net];
+    // 가장 가까운 데에 붙이라고 한 끝: 그 줄이 놓였으니 이제 안다
+    let found = false;
+    for (const r of this.runs) r.ties?.forEach((t, k) => {
+      if (!t || t.at !== null) return;
+      t.at = this.nearOn(this.runs.findIndex((x) => x.id === t.run), k as 0 | 1, r);
+      found ||= t.at !== null;
     });
+    if (found) return this.changed(true);
     const titles = this.runs.map((_, i) => this.title(i));
-    this.got = this.runs.map((r, i) => (this.done[i] ? judge(r, this.done[i]!, this.talk, (b) => placeName(this.d, this.sent[b]!), titles) : null));
+    this.got = this.runs.map((r, i) => (this.done[i] ? judge(r, this.done[i]!, this.talk, (b) => placeName(this.d, this.sent[b]!), titles, bundleOf(net, i)) : null));
     this.say();
   }
 
@@ -296,6 +368,7 @@ export class HoseView implements HoseMarks {
       this.form,
       this.wrong,
       this.told,
+      this.wires.el,
       this.ride.el,
       hintLine(STILL_NOTE),
       ...HOSE_LIMITS.map((s) => hintLine(s)),
@@ -318,9 +391,46 @@ export class HoseView implements HoseMarks {
       this.changed(true);
     }, '구멍이나 원통의 맞은편 입으로 옮기고, 평평한 면은 나가는 쪽을 뒤집습니다');
     flip?.setAttribute('aria-label', key === 'from' ? '첫 끝 반대쪽으로' : '뒤 끝 반대쪽으로');
+    const tied = this.run.ties?.[key === 'from' ? 0 : 1] ?? null;
+    if (tied) return h('div', { role: 'group', 'aria-label': name }, h('p', { class: 'hint' }, h('b', {}, name), ' ', span('다른 줄에 붙임')), ...this.tieRow(key === 'from' ? 0 : 1, tied), h('div', { class: 'tree-tools' }, put));
     return h('div', { role: 'group', 'aria-label': name },
       h('p', { class: 'hint' }, h('b', {}, name), ' ', ...(e ? [span(KIND[e.kind]), ' · ', fileSpan(e.name), ' · ', h('span', { class: 'num' }, e.p.map((v) => t.n(v)).map((v) => this.host.fmt.num(v, this.host.fmt.places)).join(', ')), ' · ', span('나가는 쪽'), ' ', h('span', { class: 'num' }, this.host.fmt.dir(e.dir))] : [span('고르지 않음')])),
-      h('div', { class: 'tree-tools' }, put, ...(flip ? [flip] : [])));
+      h('div', { class: 'tree-tools' }, put, ...(flip ? [flip] : [])), ...this.tieRow(key === 'from' ? 0 : 1, null));
+  }
+  /** 이 끝을 다른 줄의 한 점에 붙이는 칸(628차): 어느 줄의, 첫 끝에서 얼마나 간 데인지 */
+  private tieRow(k: 0 | 1, t: Tie | null): HTMLElement[] {
+    const others = this.runs.flatMap((r, i) => (i === this.now ? [] : [{ r, i }]));
+    if (!others.length) return [];
+    const name = k ? '뒤 끝' : '첫 끝';
+    const box = selectRow('다른 줄에 붙이기', [['', '붙이지 않음'], ...others.map(({ r, i }): [string, string] => [r.id!, this.title(i)])], t?.run ?? '', (v) => {
+      const i = this.runs.findIndex((r) => r.id === v);
+      // 처음에는 다음 자리에서 가장 가까운 데에(칸에 보이고, 고칠 수 있다). 아직 모르면 그 줄의 답이 온 뒤에 정한다
+      this.tie(k, v ? { run: v, at: this.nearOn(i, k) } : null);
+      this.changed(true);
+    });
+    const el = box.querySelector('select')!;
+    el.dataset.key = `tie${k}`;
+    el.setAttribute('aria-label', `${name}: 다른 줄에 붙이기`);
+    if (!t) return [box];
+    const i = this.runs.findIndex((r) => r.id === t.run);
+    const at = this.field('그 줄의 첫 끝에서', 'zero', () => (typeof t.at === 'number' ? t.at : t.at === 'from' ? 0 : null), (v) => {
+      this.tie(k, { run: t.run, at: v ?? 0 });
+    });
+    at.querySelector('input')!.dataset.key = `tieAt${k}`;
+    const go = (label: string, to: () => Tie['at'] | null, title: string): HTMLButtonElement => {
+      const b = this.button(label, () => {
+        const v = to();
+        if (v === null) return this.complain('이 줄의 다른 쪽 끝이나 지나갈 데를 먼저 정하십시오.');
+        this.tie(k, { run: t.run, at: v });
+        this.changed(true);
+      }, title);
+      b.setAttribute('aria-label', `${name}: ${label}`);
+      b.dataset.key = `${label}${k}`;
+      return b;
+    };
+    if (t.at === null) return [box, hintLine(this.busy ? '계산 중…' : '가장 가까운 데에 붙입니다. 이 줄의 다른 쪽 끝이나 지나갈 데를 정하면 자리가 나옵니다.')];
+    return [box, h('div', { class: 'fit-limits' }, at), ...(t.at === 'to' ? [hintLine('그 줄의 뒤 끝에 붙어 있습니다. 그 줄의 길이가 바뀌어도 뒤 끝을 따라갑니다.')] : []),
+      h('div', { class: 'tree-tools' }, go('가장 가까운 데에', () => this.nearOn(i, k), '이 줄의 다음 자리에서 그 줄까지 가장 가까운 데에 붙입니다'), go('그 줄의 첫 끝에', () => 'from', '그 줄이 시작하는 데에 붙입니다'), go('그 줄의 뒤 끝에', () => 'to', '그 줄이 끝나는 데에 붙입니다'))];
   }
   private via(v: Via, i: number): HTMLElement {
     const r = this.run;
@@ -370,6 +480,11 @@ export class HoseView implements HoseMarks {
     });
     const size = (key: 'od' | 'bend' | 'room' | 'spare'): HTMLElement => this.field(NAME[key], key === 'room' ? 'zero' : key === 'spare' ? 'share' : 'len', () => r[key], (v) => void (r[key] = v));
     const grip = (k: 0 | 1): HTMLElement => this.field(k ? NAME.gripB : NAME.gripA, 'zero', () => r.grips[k], (v) => void (r.grips[k] = v));
+    const lead = (k: 0 | 1): HTMLElement => this.field(k ? NAME.leadB : NAME.leadA, 'zero', () => r.leads?.[k] ?? null, (v) => {
+      const l: [number | null, number | null] = [r.leads?.[0] ?? null, r.leads?.[1] ?? null];
+      l[k] = v;
+      r.leads = l;
+    });
     this.form.replaceChildren(
       h('div', { class: 'fit-limits' }, h('label', { class: 'fit-field' }, span('줄의 이름'), name), this.field(NAME.many, 'many', () => r.many, (v) => void (r.many = v!), false)),
       h('h3', { class: 'fit-kind' }, '두 끝'),
@@ -378,12 +493,14 @@ export class HoseView implements HoseMarks {
       ...(r.via.length ? [h('div', { role: 'list', 'aria-label': '지나갈 데' }, ...r.via.map((v, i) => this.via(v, i)))] : []),
       h('div', { class: 'tree-tools' }, this.button('고른 면을 지나갈 데로', () => this.addVia(), '구멍이나 원통의 벽을 고르면 그 축을 지나는 클램프로, 평평한 면을 고르면 거기서 띄운 점으로 더합니다')),
       h('h3', { class: 'fit-kind' }, '줄의 값'),
-      h('div', { class: 'fit-limits', role: 'group', 'aria-label': '줄의 값' }, size('od'), size('bend'), size('room'), grip(0), grip(1), size('spare')),
+      // 다른 줄에 붙인 끝에는 물리는 데가 없다
+      h('div', { class: 'fit-limits', role: 'group', 'aria-label': '줄의 값' }, size('od'), size('bend'), size('room'), ...([0, 1] as const).filter((k) => !r.ties?.[k]).map(grip), ...([0, 1] as const).filter((k) => !r.ties?.[k]).map(lead), size('spare')),
       selectRow('굽힘 반지름을 재는 데', Object.entries(BY), r.by, (v) => {
         r.by = v as Run['by'];
         this.changed();
       }, '만든 곳의 표가 어디서 잰 값인지 보십시오. 같은 수라도 안쪽에서 잰 값이 더 넉넉하게 굽으라는 뜻입니다.'),
       hintLine('비워 둔 값이 드는 답은 내지 않습니다. 지름과 굽힘 반지름은 만든 곳의 표에 있습니다.'),
+      hintLine(LEAD_NOTE),
     );
   }
   /** 걸리는 것 하나: 누르면 그 자리로 */
@@ -410,23 +527,27 @@ export class HoseView implements HoseMarks {
       });
       const cut = this.button('줄 빼기', () => {
         this.runs.splice(i, 1);
-        if (!this.runs.length) this.runs = [newRun()];
+        // 뺀 줄에 붙어 있던 끝은 고르지 않은 것이 된다
+        for (const x of this.runs) if (x.ties) { x.ties = x.ties.map((q) => (q?.run === r.id ? null : q)) as [Tie | null, Tie | null]; if (!x.ties[0] && !x.ties[1]) delete x.ties; }
+        if (!this.runs.length) this.runs = [{ ...newRun(), id: '1' }];
         this.now = Math.min(this.now - (i < this.now ? 1 : 0), this.runs.length - 1);
         this.changed(true);
       });
       cut.setAttribute('aria-label', `줄 ${fmtCount(i + 1)} 빼기`);
       cut.dataset.key = `cut${i}`;
-      const what = !r.from || !r.to ? '두 끝을 고르지 않음' : v ? (v.cut === null ? `가운데 줄 ${t.up(v.long)}` : `자를 길이 ${t.up(v.cut)}`) : this.busy ? '계산 중…' : '셈하지 못함';
+      const bundle = bundleOf(this.net, i);
+      const what = (!r.from && !r.ties?.[0]) || (!r.to && !r.ties?.[1]) ? '두 끝을 고르지 않음' : r.ties?.some((q) => q && q.at === null) ? '붙일 자리를 모름' : v?.shared ? (bundle ? (bundle.od === null ? `여러 가닥의 묶음 · 길이 ${t.up(v.long)}` : `여러 가닥의 묶음 Ø${t.up(bundle.od)} · 길이 ${t.up(v.long)}`) : `가지 · 길이 ${t.up(v.long)}`) : v ? (v.cut === null ? `가운데 줄 ${t.up(v.long)}` : `자를 길이 ${t.up(v.cut)}`) : this.busy ? '계산 중…' : '셈하지 못함';
       return h('div', { role: 'listitem', class: v?.bad.length ? 'fit-off' : '' }, h('div', { class: 'prop-row has-vol' }, b, cut), h('div', { class: 'vol-line' }, span(what), ...(r.many > 1 ? [` ×${fmtCount(r.many)}`] : []), ...(v?.bad.length ? [' · ', h('span', { class: 'fit-why' }, `고칠 데 ${fmtCount(v.bad.length)}곳`)] : [])));
     });
     const more = this.button('줄 더하기', () => {
-      this.runs.push(newRun(this.run));
+      this.runs.push({ ...newRun(this.run), id: this.freshId() });
       this.now = this.runs.length - 1;
       this.changed(true);
     }, '지름 · 굽힘 반지름 · 둘 틈 · 여유는 지금 줄의 것을 이어받습니다');
     this.list.replaceChildren(h('div', { role: 'list', 'aria-label': '줄' }, ...rows), h('div', { class: 'tree-tools' }, more));
     if (held) this.list.querySelector<HTMLElement>(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
     this.told.replaceChildren(...this.answer());
+    this.wires.update();
     this.ride.update();
     this.host.drawMarks();
   }
@@ -435,17 +556,19 @@ export class HoseView implements HoseMarks {
     const r = this.run;
     const v = this.got[this.now];
     const kids: HTMLElement[] = [h('h3', { class: 'fit-kind' }, '이 줄의 답')];
-    const line = lineOf(r);
+    const line = lineOf(r, this.runs);
     const same = line ? sameSpot(line) : -1;
     if (this.apart()) kids.push(h('p', { class: 'dlg-error' }, '벌리거나 움직여 둔 부품이 있어 셈하지 않았습니다. 제자리로 돌린 뒤 「다시 셈하기」를 누르십시오.'));
     else if (!line) kids.push(h('p', { class: 'hint', role: 'status' }, '두 끝을 고르면 셈합니다.'));
     else if (same > 0) kids.push(h('p', { class: 'dlg-error', role: 'status' }, same === line.stops.length - 1 ? '뒤 끝이 바로 앞의 자리와 겹칩니다. 지나갈 데를 빼거나 옮기십시오.' : `지나갈 데 ${fmtCount(same)}의 자리가 바로 앞과 겹칩니다. 빼거나 옮기십시오.`));
+    else if (!v && this.stuck[this.now]) kids.push(h('p', { class: 'dlg-error', role: 'status' }, STUCK[this.stuck[this.now]!]));
     else if (!v) kids.push(h('p', { class: 'hint', role: 'status' }, this.busy ? '계산 중…' : '셈하지 못했습니다.'));
     else {
       const row = (name: string, value: string | Node, under?: (Node | string)[]): HTMLElement => h('div', { role: 'listitem' }, h('div', { class: 'prop-row' }, span(name), typeof value === 'string' ? h('b', { class: 'num' }, value) : value), ...(under ? [h('div', { class: 'vol-line' }, ...under)] : []));
       const near = v.near;
       kids.push(
         h('p', { class: `move-say${v.bad.length ? ' bad' : ''}`, role: 'status' }, h('b', {}, headText(v))),
+        ...(v.shared ? [hintLine(bundleOf(this.net, this.now) ? '이 줄은 여러 가닥의 묶음입니다. 자를 길이는 「여러 가닥의 배선」에서 가닥마다 봅니다. 부품까지의 틈은 묶음의 지름으로 재고, 넣은 바깥 지름이 그보다 굵으면(튜브로 감쌌을 때) 그것으로 잽니다.' : '이 줄은 다른 줄에서 갈라져 나온 가지입니다. 자를 길이는 「여러 가닥의 배선」에 가닥을 적으면 가닥마다 나옵니다.')] : []),
         ...v.blank.map((s) => hintLine(s)),
         ...(v.bad.length ? [h('div', { role: 'list', 'aria-label': '고칠 데' }, ...v.bad.map((x) => this.issue(r, x)))] : []),
         h('div', { role: 'list', 'aria-label': '줄의 답' },
@@ -455,6 +578,7 @@ export class HoseView implements HoseMarks {
           ...(near ? [row('가장 가까운 부품', h('b', { class: 'num' }, near.within || near.gap <= 0 ? '닿음' : t.down(near.gap)), [h('b', {}, placeName(d, this.sent[near.body]!)), ' · ', span(`첫 끝에서 ${t.near(near.s)}`), ...(near.rough ? [' · ', span('자유 곡면이라 어림값(실제는 더 멀 수 있음)')] : [])])] : []),
           ...v.clamps.map((c) => row(`클램프 ${fmtCount(c.no)}`, t.near(c.s), [span('첫 끝에서 줄을 따라'), ' · ', fileSpan(c.via.name)]))),
         ...(v.cut === null ? [] : [hintLine(CUT_NOTE)]),
+        ...(v.bent ? [h('p', { class: 'dlg-error' }, BENT_NOTE)] : []),
       );
     }
     if (this.left) kids.push(hintLine(`숨긴 바디 ${fmtCount(this.left)}개에 닿는지는 보지 않았습니다.`));
@@ -472,13 +596,13 @@ export class HoseView implements HoseMarks {
     }, '숨기거나 다시 보인 부품을 지금대로 봅니다'), this.button('줄이 다 보이게', () => this.look(r)), save('그림과 표 PDF로 저장', 'pdf'), save('엑셀로 저장', 'xlsx'), save('CSV로 저장', 'csv')));
     return kids;
   }
-  private save(what: 'pdf' | 'csv' | 'xlsx'): void {
+  private save(what: 'pdf' | 'csv' | 'xlsx' | 'wires'): void {
     const { d, host } = this;
-    const source = { d, runs: this.runs.map((r) => ({ ...r })), got: [...this.got], done: [...this.done], left: this.left, ride: this.ride.source(), title: (i: number): string => this.title(i), name: (b: number): string => placeName(d, this.sent[b]!) };
+    const source = { d, runs: this.runs.map((r) => ({ ...r })), got: [...this.got], done: [...this.done], left: this.left, ride: this.ride.source(), stuck: [...this.stuck], net: this.net && this.wires.said ? { done: this.net, said: this.wires.said, spare: this.harness.spare } : null, title: (i: number): string => this.title(i), name: (b: number): string => placeName(d, this.sent[b]!) };
     void import('./hosepaper').catch(host.fail?.('호스와 케이블의 저장 기능을 받지 못했습니다.', () => this.save(what))).then(async (m) => {
       if (!m || d.hose !== this) return;
       try {
-        await host.saveDxf?.(what === 'csv' ? m.hoseCsv(source, host.fmt) : what === 'xlsx' ? await m.hoseXlsx(source, host.fmt) : m.hosePdf(source, host.fmt, host.viewer ?? null));
+        await host.saveDxf?.(what === 'csv' ? m.hoseCsv(source, host.fmt) : what === 'wires' ? m.wireCsv(source, host.fmt) : what === 'xlsx' ? await m.hoseXlsx(source, host.fmt) : m.hosePdf(source, host.fmt, host.viewer ?? null));
       } catch (e) {
         if (d.hose === this) host.toast?.([`호스와 케이블을 저장하지 못했습니다: ${failReason(errorText(e))}`], 'error', 8000);
       }
@@ -499,7 +623,7 @@ export class HoseView implements HoseMarks {
     const moved = spread(this.d) ? this.ride.lines() : null;
     const live = !spread(this.d);
     if (moved) return this.posed(v, moved);
-    const key = live && this.tagged ? JSON.stringify([this.now, this.runs.map((r) => [r.od, r.bend, r.by]), this.done.map((x) => x && [x.route, x.bad])]) : '';
+    const key = live && this.tagged ? JSON.stringify([this.now, this.runs.map((r) => [r.od, r.bend, r.by]), this.done.map((x) => x && [x.route, x.bad]), this.net?.parts.map((p) => [p.hi, p.lo]), [...this.wires.litParts()]]) : '';
     if (key !== this.drawn) {
       this.erase();
       if (key) this.paint(v);
@@ -507,13 +631,25 @@ export class HoseView implements HoseMarks {
     }
     if (!key) return [];
     const scene = (p: V3): V3 => p.map((c) => c / this.mm) as V3;
-    return this.done.flatMap((x, i): Annotation3d[] => {
+    // 가닥의 표가 가리키는 끝의 이름과 갈라지는 데(628차)
+    const said = this.wires.said;
+    const knots = said ? this.net!.knots.flatMap((k, i): Annotation3d[] => {
+      const a = k.at[0] && scene(this.onLine(k.at[0].line, k.at[0].s));
+      const text = said.knots[i]!;
+      return a && v.project(a)?.onScreen ? [{ kind: 'point', a, label: text.own ? isolateText(text.text) : uiTranslate(text.text, screenLanguage()) }] : [];
+    }) : [];
+    return [...knots, ...this.done.flatMap((x, i): Annotation3d[] => {
       if (!x) return [];
       const q = x.route[Math.floor(x.route.length / 2)]!;
       const r = this.runs[i]!;
       const a = scene(q[0]);
-      return v.project(a)?.onScreen ? [{ kind: 'point', a, label: `${r.name ? this.title(i) : uiTranslate(this.title(i), screenLanguage())}${r.od === null ? '' : ` Ø${this.host.fmt.num(this.talk.n(r.od), this.host.fmt.places)}`}` }] : [];
-    });
+      const bundle = bundleOf(this.net, i);
+      // 묶음의 굵기는 토막마다 달라, 그 줄의 이름만
+      const od = bundle ? null : r.od;
+      // 곡선이 하나뿐이면 첫 끝의 이름과 겹친다: 가운데에
+      const at = said ? scene(this.onLine(i, x.long.reduce((n, c) => n + c, 0) / 2)) : a;
+      return v.project(at)?.onScreen ? [{ kind: 'point', a: at, label: `${r.name ? this.title(i) : uiTranslate(this.title(i), screenLanguage())}${od === null ? '' : ` Ø${this.host.fmt.num(this.talk.n(od), this.host.fmt.places)}`}` }] : [];
+    })];
   }
   /** 그 자세의 줄들: 모자라는 구간은 빨강, 굽힘 반지름을 지킬 수 없는 구간은 주황 */
   private posed(v: Viewer3d, moved: readonly (readonly RideLine[])[]): Annotation3d[] {
@@ -523,7 +659,7 @@ export class HoseView implements HoseMarks {
     this.erase();
     this.drawn = key;
     if (!first) return [];
-    const out: Record<keyof typeof IDS, number[]> = { ok: [], tight: [], hit: [] };
+    const out: Record<keyof typeof IDS, number[]> = { ok: [], tight: [], hit: [], lit: [] };
     moved.forEach((l, i) => l.forEach(({ at, state }) => {
       const s = [0];
       for (let k = 1; k < at.length; k++) s.push(s[k - 1]! + len(sub(at[k]!, at[k - 1]!)));
@@ -536,24 +672,31 @@ export class HoseView implements HoseMarks {
   /** 줄마다 관으로: 급하게 굽은 데와 가까운 데는 다른 색 */
   private paint(v: Viewer3d): void {
     const first = this.done.find((x) => x)!.route[0]![0];
-    const out: Record<keyof typeof IDS, number[]> = { ok: [], tight: [], hit: [] };
+    const out: Record<keyof typeof IDS, number[]> = { ok: [], tight: [], hit: [], lit: [] };
+    const lit = this.wires.litParts();
     const size = Math.max(...this.done.flatMap((x) => (x ? x.route.map((q) => len(sub(q[3], q[0]))) : [])));
     this.done.forEach((x, i) => {
       if (!x) return;
       const r = this.runs[i]!;
-      const wide = (r.od ?? size / 100) / 2;
-      const least = r.bend === null ? wide : r.bend + (r.by === 'in' ? wide : 0);
-      const line = splitLine(x.route, Math.max(0.02 * wide, 1e-3));
-      const bad = (s: number): keyof typeof IDS => {
+      const parts = this.net?.parts.flatMap((p, k) => (p.line === i ? [{ p, k }] : [])) ?? [];
+      const used = parts.some(({ p }) => p.wires.length || p.maybe.length);
+      // 여러 가닥이 지나면 토막마다 묶음의 지름으로(모르면 적어도 이만한 굵기로)
+      const thin = (r.od ?? size / 100) / 2;
+      const bits = used ? parts.map(({ p, k }) => { const wide = Math.max(r.od ?? 0, p.hi ?? p.lo) / 2 || thin; const need = this.wires.said?.parts[k]?.need ?? null; return { a: p.a, b: p.b, wide, least: need === null ? wide : need + wide, lit: lit.has(k) }; }) : [{ a: 0, b: Infinity, wide: thin, least: r.bend === null ? thin : r.bend + (r.by === 'in' ? thin : 0), lit: false }];
+      const line = splitLine(x.route, Math.max(0.02 * bits.reduce((m, q) => Math.min(m, q.wide), Infinity), 1e-3));
+      const bad = (s: number, least: number, bright: boolean): keyof typeof IDS => {
         if (x.bad.some(([a, b]) => s >= a && s <= b)) return 'hit';
         let k = 1;
         while (k < line.s.length - 1 && line.s[k]! < s) k++;
         const [u, w] = [line.on[k - 1]!, line.on[k]!];
         const on = u + ((w - u) * (s - line.s[k - 1]!)) / (line.s[k]! - line.s[k - 1]! || 1);
         const seg = Math.min(x.route.length - 1, Math.floor(on));
-        return 1 / curveAt(x.route[seg]!, Math.min(1, on - seg)) < least * (1 - 1e-9) ? 'tight' : 'ok';
+        return 1 / curveAt(x.route[seg]!, Math.min(1, on - seg)) < least * (1 - 1e-9) ? 'tight' : bright ? 'lit' : 'ok';
       };
-      tube(out, line.at.map((p) => sub(p, first)), line.s, wide, Math.max(wide, line.s[line.s.length - 1]! / 200), bad);
+      for (const q of bits) {
+        const cut = between(line, q.a, q.b);
+        tube(out, cut.at.map((p) => sub(p, first)), cut.s, q.wide, Math.max(q.wide, line.s[line.s.length - 1]! / 200), (s) => bad(s, q.least, q.lit));
+      }
     });
     this.put(v, out, first);
   }
@@ -571,11 +714,33 @@ export class HoseView implements HoseMarks {
     if (!v || !done) return;
     const wide = (r.od ?? 10) * 5;
     const pts = x?.at ? [-1, 1].map((k) => x.at!.map((c) => c + k * wide) as V3) : done.route.flat().concat(r.via.map((q) => placeOf(q, r)));
+    this.fly(pts);
+  }
+  /** 그 점들(mm)이 다 보이게 다가간다 */
+  private fly(pts: readonly V3[]): void {
+    const { viewer: v } = this.host;
+    if (!v || !pts.length) return;
     const at = pts.map((p) => p.map((c) => c / this.mm) as V3);
     const box = { min: [0, 1, 2].map((k) => at.reduce((m, p) => Math.min(m, p[k]!), Infinity)) as V3, max: [0, 1, 2].map((k) => at.reduce((m, p) => Math.max(m, p[k]!), -Infinity)) as V3 };
     const cam = v.getCamera();
     void v.flyTo(cameraLooking(cam, cameraBack(cam), box, v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight)));
   }
+  /** 줄 i를 따라 s만큼 간 점(mm) */
+  private onLine(i: number, s: number): V3 {
+    const on = this.done[i];
+    return on ? alongLine(splitLine(on.route, 0.05), s) : [0, 0, 0];
+  }
+  /** 토막들이 보이게 */
+  private lookAt(parts: readonly number[]): void {
+    this.fly(parts.flatMap((k) => { const p = this.net?.parts[k]; const on = p && this.done[p.line]; return on ? between(splitLine(on.route, 1), p.a, p.b).at : []; }));
+  }
+}
+/** 곧은 토막들로 나눈 줄의 a ~ b만 */
+function between(line: Line, a: number, b: number): { at: V3[]; s: number[] } {
+  const end = line.s[line.s.length - 1]!;
+  const [lo, hi] = [Math.min(end, Math.max(0, a)), Math.min(end, b)];
+  const mid = line.s.flatMap((s, k) => (s > lo && s < hi ? [k] : []));
+  return { at: [alongLine(line, lo), ...mid.map((k) => line.at[k]!), alongLine(line, hi)], s: [lo, ...mid.map((k) => line.s[k]!), hi] };
 }
 const LOST = '이 파일에서 그 면을 찾지 못했습니다. 다시 고르십시오.';
 
