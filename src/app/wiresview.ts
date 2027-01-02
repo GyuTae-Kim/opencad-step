@@ -11,7 +11,7 @@ import type { Run, Talk } from './hoseask';
 import { pickFile } from './infoview';
 import { errorText, failReason } from './protocol';
 import type { NetDone } from './wires';
-import { BAD_ROW, type BadRow, byComma, type Harness, judgeNet, kinkText, NET_LIMITS, netHead, type NetSaid, readWires, sizeText, termsOf, WIRE_CUT_NOTE, type WireSaid, wiresText } from './wiresask';
+import { BAD_ROW, type BadRow, byComma, type Harness, judgeNet, kinkSaid, NET_LIMITS, netHead, type NetSaid, readWires, sizeText, termsOf, WIRE_CUT_NOTE, type WireSaid, wiresText } from './wiresask';
 import { readCsv, readTable } from './xlsx';
 
 /** 호스의 묶음이 건네는 것 */
@@ -223,7 +223,7 @@ export class WirePane {
     };
     const wire = (w: WireSaid, i: number): HTMLElement => {
       if (w.why) return h('div', { role: 'listitem', class: 'fit-off' }, h('div', { class: 'prop-row' }, this.name(w), h('b', { class: 'num' }, '—')), h('div', { class: 'vol-line' }, h('span', { class: 'fit-why' }, span(w.why), ...(w.tag ? [' ', own(w.tag)] : []))));
-      return row(!!lit && 'wire' in lit && lit.wire === i, `wire${i}`, [this.name(w)], w.cut === null ? '—' : t.up(w.cut), () => this.press({ wire: i }), [span('지나는 길'), ' ', num(t.up(w.long!)), ' · ', ...this.way(s, w.knots)], ...w.kinks.map((k) => [h('span', { class: k.more === null ? 'fit-why' : '' }, ...this.way(s, k.knots), ' · ', span(kinkText(k, t)))]));
+      return row(!!lit && 'wire' in lit && lit.wire === i, `wire${i}`, [this.name(w)], w.cut === null ? '—' : t.up(w.cut), () => this.press({ wire: i }), [span('지나는 길'), ' ', num(t.up(w.long!)), ' · ', ...this.way(s, w.knots)], ...w.kinks.flatMap((k) => kinkSaid(k, t).map((x) => [h('span', { class: x.bad ? 'fit-why' : '' }, ...this.way(s, k.knots), ' · ', span(x.text))])));
     };
     const part = (p: NetSaid['parts'][number], i: number): HTMLElement => {
       const { hi, lo } = sizeText(p.part, t);
@@ -235,7 +235,7 @@ export class WirePane {
     };
     const save = host.button('가닥의 표 CSV로 저장', () => host.save());
     return [
-      h('p', { class: `move-say${s.lost || s.bent ? ' bad' : ''}`, role: 'status' }, h('b', {}, netHead(s))),
+      h('p', { class: `move-say${s.lost || s.bent || s.cramped ? ' bad' : ''}`, role: 'status' }, h('b', {}, netHead(s))),
       ...s.blank.map((x) => hintLine(x)),
       ...s.twins.map((x) => h('p', { class: 'hint' }, span('이름이 같은 가닥이 있습니다. 따로 세었습니다:'), ' ', own(x.name), ` ×${fmtCount(x.many)}`)),
       h('h4', { class: 'fit-kind' }, '가닥마다 자를 길이'),

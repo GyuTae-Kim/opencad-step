@@ -456,6 +456,14 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N69',
+    what: 'O링 자리(629차) — 찾은 수는 say로, 펼친 줄의 답은 상태 줄(role=status), 받지 않은 수와 공차는 role=alert. 답은 고친 칸 바로 아래에 다시 그리고, 고른 것은 아래 띠가 읽힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/oringpane.ts children']: 4, ['src/app/oringpane.ts role']: 3, ['src/app/oringpane.ts say']: 1, ['src/app/oringpane.ts text']: 1, ['src/app/oringview.ts children']: 1, ['src/app/oringview.ts say']: 1 },
+    proof: [['src/app/oringview.ts', /if \(fresh\) host\.say\?\.\(say\);/], ['src/app/oringpane.ts', /role: 'status' \}, h\('b', \{\}, v\.head\)\)/]],
+  },
+  {
     id: 'N33',
     what: '벤딩 표(602차) — 찾은 수는 say로, 받지 않은 늘어남 · 스프링백 · 척이 무는 길이는 role=alert. 줄과 두 표는 켠 상자 바로 아래에서 다시 그리고, 고른 것은 아래 띠가 읽힌다',
     kind: '안내',

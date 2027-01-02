@@ -153,6 +153,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 603차: 걸리는 부품의 CSV
   'src/app/moveview.ts': ['./linkview', './pinchview', './hitcsv'],
 
+  // 629차: O링 자리 — 찾은 뒤에 받는 줄과 칸, 저장할 때 받는 파일
+  'src/app/oringview.ts': ['./oringpane', './oringpaper'],
   // 614차: 상자에 담기의 묶음과 그 파일
   'src/app/packtool.ts': ['./packview'],
   'src/app/packview.ts': ['./packpaper'],
@@ -315,6 +317,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/inspectview.ts', ".catch(this.host.fail?.('검사표 저장 기능을 받지 못했습니다.', again));"],
   ['src/app/inspectview.ts', "[e instanceof Event ? '검사표 저장 기능을 받지 못했습니다.'"],
   ['src/app/moveview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/oringview.ts', "void import('./oringpane').catch(host.fail?.('O링 자리 기능을 받지 못했습니다.', load))"],
+  ['src/app/oringview.ts', "const again = host.fail?.('O링 자리 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/oringview.ts', "'O링 자리 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/bendview.ts', "const again = host.fail?.('벤딩 표 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/bendview.ts', "'벤딩 표 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/bendview.ts', "const again = host.fail?.('견주기 기능을 받지 못했습니다.', past);"],

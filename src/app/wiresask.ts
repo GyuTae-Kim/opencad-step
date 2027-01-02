@@ -181,8 +181,8 @@ export interface WireSaid {
   /** 지나는 매듭들(knots의 번호)과 토막들 */
   knots: number[];
   parts: number[];
-  /** 갈라지는 데에서 되돌아 꺾이는 것(매듭들과 각(°)): 더한 길이. 굽힘 반지름을 몰라 자를 길이를 내지 않았으면 null */
-  kinks: { knots: number[]; deg: number; more: number | null }[];
+  /** 갈라지는 데에서 꺾이는 것(매듭들과 각(°)): 더한 길이(굽힘 반지름을 몰라 자를 길이를 내지 않았으면 null)와, 돌 자리가 모자라면 거기서 돌 수 있는 가장 큰 반지름과 넣은 굽힘 반지름(굽은 안쪽에서 — 629차) */
+  kinks: { knots: number[]; deg: number; more: number | null; room: { most: number; need: number } | null }[];
 }
 export interface PartSaid {
   no: number;
@@ -209,6 +209,8 @@ export interface NetSaid {
   /** 길을 모르는 가닥과, 굽힘 반지름을 지키지 못하는 토막의 수 */
   lost: number;
   bent: number;
+  /** 갈라지는 데에서 돌 자리가 모자란 가닥의 수(629차) */
+  cramped: number;
   /** 넣지 않아 답하지 않은 것 */
   blank: string[];
 }
@@ -218,7 +220,7 @@ export function judgeNet(runs: readonly Run[], h: Harness, net: NetDone): NetSai
     const wire = h.wires[i]!;
     const grips = x.ends?.map((e) => runs[e.line]!.grips[e.end]) ?? [null, null];
     const [a, b] = grips as [number | null, number | null];
-    const kinks = (x.kinks ?? []).map((k) => ({ knots: k.knots, deg: Math.round((k.turn * 180) / Math.PI), more: k.more }));
+    const kinks = (x.kinks ?? []).map((k) => ({ knots: k.knots, deg: Math.round((k.turn * 180) / Math.PI), more: k.more, room: k.room === undefined ? null : { most: Math.max(0, k.room - wire.od! / 2), need: wire.bend! } }));
     const more = kinks.some((k) => k.more === null) ? null : kinks.reduce((n, k) => n + k.more!, 0);
     const cut = x.long === null || more === null || a === null || b === null || h.spare === null ? null : (x.long + more + a + b) * (1 + h.spare / 100);
     const knots = x.path.map((p) => { const q = net.parts[p.part]!; return p.back ? q.v : q.u; });
@@ -244,16 +246,16 @@ export function judgeNet(runs: readonly Run[], h: Harness, net: NetDone): NetSai
     wires, parts, knots,
     ends: ends.map((term) => ({ term, wires: h.wires.flatMap((w, i) => (w.from === term.tag || w.to === term.tag ? [i] : [])) })),
     twins: [...names].filter(([, n]) => n > 1).map(([name, many]) => ({ name, many })),
-    lost: wires.filter((w) => w.why).length, bent: parts.filter((p) => p.tight).length,
+    lost: wires.filter((w) => w.why).length, bent: parts.filter((p) => p.tight).length, cramped: wires.filter((w) => w.kinks.some((k) => k.room)).length,
     blank: [
       ...(held.some((w) => w.cut === null && (h.spare === null || !w.kinks.some((k) => k.more === null))) ? [h.spare === null ? '자를 길이를 내려면 가닥이 나가는 두 끝에 물리는 길이와 가닥의 여유를 넣으십시오.' : '자를 길이를 내려면 가닥이 나가는 두 끝에 물리는 길이를 넣으십시오.'] : []),
-      ...(h.wires.some((w) => w.od === null) ? ['바깥 지름을 넣지 않은 가닥이 지나는 토막은 묶음의 지름을 말하지 않습니다.'] : []),
-      ...(h.wires.some((w) => w.bend === null) ? ['굽힘 반지름을 넣지 않은 가닥은 급하게 굽는지 말하지 않습니다.'] : []),
+      ...(h.wires.some((w) => w.od === null) ? ['바깥 지름을 넣지 않은 가닥이 지나는 토막은 묶음의 지름을 말하지 않습니다. 그 가닥이 갈라지는 데에서 돌 자리가 있는지도 말하지 않습니다.'] : []),
+      ...(h.wires.some((w) => w.bend === null) ? ['굽힘 반지름을 넣지 않은 가닥은 급하게 굽는지, 갈라지는 데에서 돌 자리가 있는지 말하지 않습니다.'] : []),
     ],
   };
 }
 /** 머리말 */
-export const netHead = (s: NetSaid): string => (s.lost ? `길을 모르는 가닥 ${fmtCount(s.lost)}개` : s.bent ? `묶음이 급하게 굽는 토막 ${fmtCount(s.bent)}곳` : s.blank.length ? '가닥마다 길은 하나씩이지만, 답하지 못한 것이 있습니다' : '가닥마다 길이 하나씩이고, 넣은 값으로 본 것에서는 걸리는 데가 없습니다');
+export const netHead = (s: NetSaid): string => (s.lost ? `길을 모르는 가닥 ${fmtCount(s.lost)}개` : s.bent ? `묶음이 급하게 굽는 토막 ${fmtCount(s.bent)}곳` : s.cramped ? `갈라지는 데에서 돌 자리가 모자란 가닥 ${fmtCount(s.cramped)}개` : s.blank.length ? '가닥마다 길은 하나씩이지만, 답하지 못한 것이 있습니다' : '가닥마다 길이 하나씩이고, 넣은 값으로 본 것에서는 걸리는 데가 없습니다');
 /** 이 줄을 지나는 묶음의 가장 굵은 데(hoseask.ts judge). 가닥이 지나지 않으면 null */
 export function bundleOf(net: NetDone | null, run: number): { od: number | null } | null {
   const own = net?.parts.filter((p) => p.line === run && (p.wires.length || p.maybe.length)) ?? [];
@@ -262,12 +264,17 @@ export function bundleOf(net: NetDone | null, run: number): { od: number | null 
 /** 적는 길이와 지름: 길이와 들어가는 지름은 올림, 작을 수 없는 지름은 내림 */
 export const sizeText = (p: Pick<Part, 'hi' | 'lo' | 'wires'>, t: Talk): { hi: string | null; lo: string | null } => ({ hi: p.hi === null ? null : t.up(p.hi), lo: p.lo > 0 ? t.down(p.lo) : null });
 
-/** 되돌아 꺾이는 데의 말. 매듭의 이름 뒤에 붙는다 */
-export const kinkText = (k: WireSaid['kinks'][number], t: Talk): string => (k.more === null ? `${k.deg}° 꺾입니다. 굽힘 반지름과 바깥 지름을 넣어야 자를 길이를 냅니다` : `${k.deg}° 꺾입니다. 굽힘 반지름을 지키며 돌도록 ${t.up(k.more)} 더했습니다`);
+/** 꺾이는 데의 말(하나나 둘). 매듭의 이름 뒤에 붙는다. bad는 고칠 데인지 */
+export function kinkSaid(k: WireSaid['kinks'][number], t: Talk): { text: string; bad: boolean }[] {
+  return [
+    ...(k.more === null ? [{ text: `${k.deg}° 꺾입니다. 굽힘 반지름과 바깥 지름을 넣어야 자를 길이를 냅니다`, bad: true }] : k.more > 0 ? [{ text: `${k.deg}° 꺾입니다. 굽힘 반지름을 지키며 돌도록 ${t.up(k.more)} 더했습니다`, bad: false }] : []),
+    ...(k.room ? [{ text: `${k.deg}° 꺾이는 데에 돌 자리가 모자랍니다. 줄을 따라 돌 수 있는 반지름 ${t.down(k.room.most)}, 굽힘 반지름 ${t.near(k.room.need)}, 모자람 ${t.up(k.room.need - k.room.most)}`, bad: true }] : []),
+  ];
+}
 export const WIRE_CUT_NOTE = '가닥을 자를 길이 = (지나는 토막의 길이의 합 + 갈라지는 데에서 도느라 더 드는 길이 + 두 끝에 물리는 길이) × (1 + 가닥의 여유). 마지막 자리는 올림합니다.';
 export const NET_LIMITS = [
   '「들어가는 지름」은 가닥을 겹치지 않게 실제로 놓아 본 원입니다. 묶는 사람이 달리 놓으면 이보다 굵어질 수 있고, 테이프나 튜브의 두께는 들어 있지 않습니다. 「이보다 작을 수는 없는 지름」보다 좁은 데에는 어떻게 놓아도 들어가지 않습니다.',
   '길이는 묶음의 가운데를 따라 잰 것입니다. 묶음의 바깥쪽으로 도는 가닥은 이보다 조금 더 깁니다. 그 몫은 여유에 넣으십시오.',
-  '갈라지는 데에서 가닥이 굽힘 반지름을 지키며 돌 자리가 있는지와, 부품이 움직일 때의 묶음은 아직 보지 않습니다.',
+  '갈라지는 데에서 돌 자리는 끝 · 클램프 · 지나갈 점까지의 줄을 따라서만 봅니다. 거기서 도는 가닥이 부품에 닿는지와, 부품이 움직일 때의 묶음은 아직 보지 않습니다.',
   '전류 · 전압 강하 · 온도 · 잡음 · 커넥터의 핀 번호 · 규격의 허용은 말하지 않습니다.',
 ] as const;

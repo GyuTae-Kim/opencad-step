@@ -281,6 +281,7 @@ const SITES: Record<string, Site[]> = {
   ],
   'src/app/hosetool.ts': [["void import('./hoseview').catch(host.fail?.(", 1, 'P17']],
   // 628차: 가닥의 표 파일 읽기 — load가 스스로 받아 표 밑에 까닭을 적는다
+  'src/app/oringview.ts': [["void import('./oringpane').catch(host.fail?.(", 1, 'P17'], ["void import('./oringpaper').catch(again)", 1, 'P17']],
   'src/app/wiresview.ts': [['(f) => void this.load(f)', 1, 'P17']],
   'src/app/hoseview.ts': [["void import('./hosepaper').catch(host.fail?.(", 1, 'P17'], ['void v.flyTo(cameraLooking(cam, cameraBack(cam), box,', 1, 'P17']],
   'src/app/lifttool.ts': [["void import('./liftview').catch(host.fail?.(", 1, 'P17']],
