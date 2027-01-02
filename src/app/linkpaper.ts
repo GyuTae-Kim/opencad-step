@@ -9,6 +9,7 @@ import { toCsv } from './export';
 import type { FileNote } from './facedxf';
 import { fmtCount } from './format';
 import { BUMP_LIST, bumpCares, bumpNotes, bumpSays, type Drawn, endWhy, freeOf, freeText, gapNotes, gapNum, gearNotes, goneBy, LINK_LIMITS, narrowText, NEAR_PAST, nearCares, nearSays, placeOf, plotOf, reachText, slidBy, slides, stepsOf, teethText, TIE } from './linkask';
+import { paceCares, paceNow, type PaceRow, paceSays, speedText } from './linkpace';
 import { type LinkGap, MANY } from './linksweep';
 import type { LinkSource } from './linkview';
 import { posed } from './moveask';
@@ -102,9 +103,32 @@ export function linkRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] 
   const links = t.went.map((w) => ({ i: w.link, flat: slides(w) }));
   const steps = stepsOf(path, turn ? 180 / Math.PI : f.factor);
   const at = (x: Drawn, v: number): V3 => posed(placeOf(built, path.at(v), x.trail.link), x.trail.p);
+  /** 빠르기의 칸: 걸리는 자세를 지난 데는 비운다 */
+  const fast = (x: PaceRow, v: number): string | number => {
+    const [lo, hi] = t.pace!.range;
+    if (v < lo - 1e-9 * (hi - lo) || v > hi + 1e-9 * (hi - lo)) return '';
+    const got = paceNow(built, path, t.pace!, x, x.trail === undefined ? undefined : t.drawn[x.trail]!.trail.p, t.pace!.per, v);
+    return got === null ? tr('끝없이 커짐') : speedNum(x, got, f);
+  };
   return [
-    [turn ? `${tr('끈 각')} (°)` : `${tr('끈 길이')}${u}`, ...links.map(({ i, flat }) => `${linkName(s, i)}: ${flat ? `${tr('처음에서 간 거리')}${u}` : `${tr('돈 각')} (°)`}`), ...t.drawn.flatMap((x, i) => [`P${i + 1} ${clean(x.trail.name)}: ${tr('처음에서 간 거리')}${u}`, ...['X', 'Y', 'Z'].map((c) => `P${i + 1} ${c}${u}`)])],
-    ...steps.map((v) => [poseNum(s, f, v), ...links.map(({ i, flat }) => (flat ? n(slidBy(built, path, i, v)) : Number(((path.at(v)[i]!.t * 180) / Math.PI).toFixed(4)) + 0)), ...t.drawn.flatMap((x) => [n(goneBy(built, path, x.trail, v)), ...at(x, v).map(n)])]),
+    [turn ? `${tr('끈 각')} (°)` : `${tr('끈 길이')}${u}`, ...links.map(({ i, flat }) => `${linkName(s, i)}: ${flat ? `${tr('처음에서 간 거리')}${u}` : `${tr('돈 각')} (°)`}`), ...t.drawn.flatMap((x, i) => [`P${i + 1} ${clean(x.trail.name)}: ${tr('처음에서 간 거리')}${u}`, ...['X', 'Y', 'Z'].map((c) => `P${i + 1} ${c}${u}`)]), ...(t.pace?.rows ?? []).map((x) => `${paceName(s, x)}: ${tr('빠르기')} (${speedUnit(x, f, tr)})`)],
+    ...steps.map((v) => [poseNum(s, f, v), ...links.map(({ i, flat }) => (flat ? n(slidBy(built, path, i, v)) : Number(((path.at(v)[i]!.t * 180) / Math.PI).toFixed(4)) + 0)), ...t.drawn.flatMap((x) => [n(goneBy(built, path, x.trail, v)), ...at(x, v).map(n)]), ...(t.pace?.rows ?? []).map((x) => fast(x, v))]),
+  ];
+}
+const paceName = (s: LinkSource, x: PaceRow): string => (x.trail === undefined ? linkName(s, x.link) : `P${x.trail + 1} ${clean(s.table.drawn[x.trail]!.trail.name)}`);
+const speedUnit = (x: PaceRow, f: Fmt, tr: Say): string => (x.kind === 'turn' ? tr('바퀴/분') : `${f.unit}/s`);
+const speedNum = (x: PaceRow, v: number, f: Fmt): number => Number((x.kind === 'turn' ? v : v * f.factor).toPrecision(6)) + 0;
+/** 끄는 빠르기의 한 줄과, 부품마다 가장 빠를 때(머리 줄 포함). 넣지 않았으면 빈 목록 */
+const paceHead = (s: LinkSource, f: Fmt, tr: Say): string => {
+  const { pace, motion: { kind } } = s.table;
+  return `${tr('끄는 빠르기')}: ${tr(speedText(kind === 'turn' ? 'turn' : 'line', kind === 'turn' ? (pace!.per * 60) / (2 * Math.PI) : pace!.per, f))}`;
+};
+function paceRows(s: LinkSource, f: Fmt, tr: Say): (string | number)[][] {
+  const { pace } = s.table;
+  if (!pace) return [];
+  return [
+    [tr('부품'), tr('가장 빠를 때의 빠르기'), tr('단위'), `${tr('그 자세')}${s.table.motion.kind === 'turn' ? ' (°)' : f.unit ? ` (${f.unit})` : ''}`, tr('비고')],
+    ...pace.rows.map((x) => [paceName(s, x), x.top ? speedNum(x, x.top.v, f) : '', speedUnit(x, f, tr), x.top && !x.even ? poseNum(s, f, x.top.s) : '', x.top && !x.even ? '' : paceSays(x, s.pose, f).map(tr).join('; ')]),
   ];
 }
 /** 부품마다 가는 만큼(머리 줄 포함) */
@@ -245,11 +269,11 @@ export function linkPdf(s: LinkSource, f: Fmt, viewer: Viewer3d | null, photo: (
   const went = wentRows(s, f, tr);
   table(went.map((r, i) => r.map((v) => (typeof v === 'number' ? f.num(v, 3) : i && v === '' ? '' : v))), [0, 20, 20, 20, 20, 28, 20]);
   /** 꺾은선 그래프: 줄마다 색과 끝의 이름 */
-  const graph = (ko: string, unit: string, rows: number[][], names: string[]): void => {
+  const graph = (ko: string, unit: string, rows: number[][], names: string[], at: readonly number[] = t.at): void => {
     const [W, H, L] = [area.w - 62, 44, 14];
     const k = t.motion.kind === 'turn' ? 180 / Math.PI : f.factor;
     name(ko, H + 22, unit);
-    const p = plotOf(t.at.map((v) => v * k), rows, W, H, (v) => f.num(v, 4), [14, 9]);
+    const p = plotOf(at.map((v) => v * k), rows, W, H, (v) => f.num(v, 4), [14, 9]);
     const [x0, top] = [area.x + L, y - 2];
     const to = ([x, q]: readonly [number, number]): P2 => [x0 + x, top - q];
     for (const q of p.y) { page.pen(THIN, [], 0, 0.82); page.line(to([0, q.at]), to([W, q.at])); page.pen(THIN); put(q.text, [x0 - 1.5, top - q.at - 0.8], 2, { right: true }); }
@@ -268,6 +292,20 @@ export function linkPdf(s: LinkSource, f: Fmt, viewer: Viewer3d | null, photo: (
   };
   graph('도는 각', '°', t.went.map((w) => t.at.map((v) => (path.at(v)[w.link]!.t * 180) / Math.PI)), t.went.map((w) => linkName(s, w.link)));
   if (t.drawn.length) graph('처음에서 간 거리', f.unit, t.drawn.map((x) => x.line.map((p) => Math.hypot(...p.map((c, k) => c - x.trail.p[k]!)) * f.factor)), t.drawn.map((x, i) => `P${i + 1} ${clean(x.trail.name)}`));
+  const paces = paceRows(s, f, tr);
+  if (t.pace) {
+    const { pace } = t;
+    name('부품마다의 빠르기', 34);
+    para(paceHead(s, f, tr), 3, 5);
+    y -= 1;
+    table(paces.map((r, i) => r.map((v) => (typeof v === 'number' && i ? f.num(v, 3) : String(v)))), [0, 34, 18, 22, 62], 1);
+    y -= 1;
+    for (const x of paceCares(pace)) para(tr(x), 2.1, 3.8);
+    for (const [title, kind, spots] of [['도는 빠르기(바퀴/분)', 'turn', false], ['나란히 움직이는 빠르기', 'line', false], ['고른 점의 빠르기', 'line', true]] as const) {
+      const list = pace.rows.filter((x) => x.kind === kind && (x.trail !== undefined) === spots);
+      if (list.length) graph(title, kind === 'turn' ? '' : `${f.unit}/s`, list.map((x) => x.line.map((v) => (kind === 'turn' ? v : v * f.factor))), list.map((x) => paceName(s, x)), pace.at);
+    }
+  }
   // 자세의 표: 칸이 많으면 나눠서
   const rows = linkRows(s, f, tr);
   const many = 7;
@@ -286,11 +324,12 @@ export async function linkFile(what: 'pdf' | 'csv' | 'xlsx', s: LinkSource, f: F
   const bumps = bumpLines(s, f, tr);
   const hits = bumpRows(s, f, tr);
   const gaps = gapRows(s, f, tr);
-  const notes = [...answers(s, tr), ...bumps.says, ...bumps.cares.map((x) => x.text), ...(hits.length ? [tr(BUMP_LIST)] : []), `${tr('끄는 부품')}: ${moveText(s, tr)}`, `${tr('가만히 있는 부품')}: ${s.table.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`, ...idleTexts(s, tr), ...gearLines(s, f, tr), ...LINK_LIMITS.slice(1).map(tr)];
+  const paces = paceRows(s, f, tr);
+  const notes = [...answers(s, tr), ...bumps.says, ...bumps.cares.map((x) => x.text), ...(hits.length ? [tr(BUMP_LIST)] : []), `${tr('끄는 부품')}: ${moveText(s, tr)}`, `${tr('가만히 있는 부품')}: ${s.table.built.parts[0]!.map((p) => nameOf(s, p)).join(', ')}`, ...idleTexts(s, tr), ...gearLines(s, f, tr), ...(s.table.pace ? [paceHead(s, f, tr), ...paceCares(s.table.pace).map(tr)] : []), ...LINK_LIMITS.slice(1).map(tr)];
   const more = partial(s.d) ? [PARTIAL] : [];
   if (what === 'csv') {
     // 표만 남으면 걸리지 않는다는 말로 읽힌다: 답과 한계를 밑에 적는다
-    const text = toCsv([...rows, [], ...(hits.length ? [...hits, []] : []), ...(gaps.length ? [...gaps, []] : []), ...notes.map((q) => [q])]);
+    const text = toCsv([...rows, [], ...(hits.length ? [...hits, []] : []), ...(gaps.length ? [...gaps, []] : []), ...(paces.length ? [...paces, []] : []), ...notes.map((q) => [q])]);
     return { text: `\ufeff${text}`, type: 'text/csv', tail: '-linkage.csv', notes: [`이어 움직이기를 CSV로 저장했습니다: 자세마다 한 줄, 모두 ${fmtCount(rows.length - 1)}줄.`, ...more] };
   }
   const cell = (v: string | number): Cell => (typeof v === 'number' ? { num: String(v), places: Math.min(3, (String(v).split('.')[1] ?? '').length) } : v);
@@ -301,6 +340,7 @@ export async function linkFile(what: 'pdf' | 'csv' | 'xlsx', s: LinkSource, f: F
     { name: tr('부품'), rows: [bold(went[0]!), ...went.slice(1).map((r) => r.map(cell))], wide: [36, 18, 16, 18, 16, 26, 16], head: 1 },
     ...(hits.length ? [{ name: tr('걸리는 부품'), rows: [bold(hits[0]!), ...hits.slice(1).map((r) => r.map(cell))], wide: [22, 36, 36, 14, 14, 14, 44], head: 1 }] : []),
     ...(gaps.length ? [{ name: tr('가까워지는 부품'), rows: [bold(gaps[0]!), ...gaps.slice(1).map((r) => r.map(cell))], wide: [24, 18, 36, 36, 14, 14, 14, 14, 14, 14, 60], head: 1 }] : []),
+    ...(paces.length ? [{ name: tr('부품마다의 빠르기'), rows: [bold(paces[0]!), ...paces.slice(1).map((r) => r.map(cell))], wide: [36, 26, 12, 16, 50], head: 1 }] : []),
     { name: tr('이음과 답'), rows: [bold(['No.', tr('종류'), tr('부품'), `${tr('지름의 틈')}${f.unit ? ` (${f.unit})` : ''}`]), ...tieRows(s, f, tr).map((r): Cell[] => [{ num: String(r.no) }, r.kind, r.parts, r.gap === null ? '' : cell(r.gap)]), [], ...notes.map((q): Cell[] => [q])], wide: [8, 26, 60, 16], head: 1 },
   ]);
   return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-linkage.xlsx', notes: [`이어 움직이기를 엑셀로 저장했습니다: 자세 ${fmtCount(rows.length - 1)}줄과 부품 · 걸리는 부품 · 가까워지는 부품 · 이음과 답의 장.`, ...more] };

@@ -683,7 +683,7 @@ export function spread(path: Path, least = 240): number[] {
   }).filter((s, i, a) => !i || i === a.length - 1 || s === 0 || s - a[i - 1]! > 1e-3 * wide);
 }
 /** 재어 본 값 가운데 가장 큰 것의 둘레를 좁혀 집는다 */
-function peak(at: readonly number[], v: readonly number[], of: (s: number) => number): { v: number; s: number } {
+export function peak(at: readonly number[], v: readonly number[], of: (s: number) => number): { v: number; s: number } {
   let i = 0;
   v.forEach((x, k) => { if (x > v[i]! + 1e-12) i = k; });
   let [a, b] = [at[Math.max(0, i - 1)]!, at[Math.min(at.length - 1, i + 1)]!];
@@ -816,7 +816,7 @@ export const freeOf = (b: Bumps | null, p: Path): [number, number] => [firstBump
 export const waysOf = ([lo, hi]: readonly [number, number]): Way[] => [...(hi > 0 ? (['up'] as const) : []), ...(lo < 0 ? (['down'] as const) : [])];
 export const SIDE: Record<Way, string> = { up: '앞쪽', down: '뒤쪽' };
 /** 나사를 따라 나아가거나 제 축으로 도는 부품은 보지 못했다(624차): 그런 것이 있으면 「걸리지 않는다」고도 「부딪히지 않고 움직인다」고도 말하지 않는다. 보지 않은 것이 몇인지는 bumpCares가 말한다 */
-const blind = ({ sent }: Bumps): boolean => sent.risen + sent.spun > 0;
+export const blind = ({ sent }: Bumps): boolean => sent.risen + sent.spun > 0;
 /** 쪽마다 한 줄: 어디서 걸리는지. 다 보지 못했고 걸린 것도 없으면 말하지 않는다 */
 export const bumpSays = (b: Bumps, p: Path, pose: PoseText, range: readonly [number, number]): { way: Way; hit: LinkHit | null; text: string }[] => waysOf(range).flatMap((way, _, all): { way: Way; hit: LinkHit | null; text: string }[] => {
   const hit = firstBump(b, way);
@@ -935,21 +935,23 @@ export interface KeptLink {
   v: 1;
   /** 보려는 틈(mm) */
   gap?: number;
+  /** 끄는 빠르기: 돌릴 때(바퀴/분)와 밀 때(mm/초) */
+  pace?: { turn?: number; slide?: number };
   ties: (Omit<Tie, 'parts'> & { parts: [id: string, name: string][] })[];
   still: [id: string, name: string][];
 }
 const HEAD = 'opencad-step.link.';
 const keyOf = (file: string): string => `${HEAD}${file}`;
-export function keepLink(file: string, ties: readonly Tie[], still: ReadonlySet<string>, nameOf: (part: string) => string, gap: number | null = null): void {
+export function keepLink(file: string, ties: readonly Tie[], still: ReadonlySet<string>, nameOf: (part: string) => string, gap: number | null = null, pace: Readonly<Record<Motion['kind'], number | null>> = { turn: null, slide: null }): void {
   const said = (p: string): [string, string] => [p, nameOf(p)];
   try {
-    safeLocalStorage()?.setItem(keyOf(file), JSON.stringify({ v: 1, ties: ties.map((t) => ({ ...t, parts: t.parts.map(said) })), still: [...still].map(said), ...(gap === null ? {} : { gap }) } satisfies KeptLink));
+    safeLocalStorage()?.setItem(keyOf(file), JSON.stringify({ v: 1, ties: ties.map((t) => ({ ...t, parts: t.parts.map(said) })), still: [...still].map(said), ...(gap === null ? {} : { gap }), ...(pace.turn === null && pace.slide === null ? {} : { pace: { ...(pace.turn === null ? {} : { turn: pace.turn }), ...(pace.slide === null ? {} : { slide: pace.slide }) } }) } satisfies KeptLink));
   } catch {
     // 저장소가 막혔거나 가득 차도 지금 창에서는 그대로 쓴다
   }
 }
 /** 남긴 이음을 지금 파일에서 찾는다: 같은 번호의 부품이 같은 이름일 때만. 찾지 못한 이음의 수도 */
-export function keptLink(file: string, nameOf: (part: string) => string | null): { ties: Tie[]; still: string[]; lost: number; gap: number | null } | null {
+export function keptLink(file: string, nameOf: (part: string) => string | null): { ties: Tie[]; still: string[]; lost: number; gap: number | null; pace: Record<Motion['kind'], number | null> } | null {
   try {
     const x = JSON.parse(safeLocalStorage()?.getItem(keyOf(file)) ?? 'null') as KeptLink | null;
     if (x?.v !== 1 || !Array.isArray(x.ties)) return null;
@@ -960,7 +962,8 @@ export function keptLink(file: string, nameOf: (part: string) => string | null):
       const teeth = Array.isArray(t?.teeth) && t.teeth.length === 2 && t.teeth.every((v) => Number.isFinite(v) && v > 0) ? t.teeth : undefined;
       return t && t.kind in TIE && vec(t.o) && vec(t.a) && parts.length === t.parts.length && parts.length > 1 && (teeth || !isGear(t.kind)) ? [{ kind: t.kind, o: t.o, a: t.a, parts, gap: Number(t.gap) || 0, ...(teeth ? { teeth: [teeth[0]!, teeth[1]!] as [number, number] } : {}), ...(t.flip === true ? { flip: true as const } : {}) }] : [];
     });
-    return { ties, still: here(x.still), lost: x.ties.length - ties.length, gap: typeof x.gap === 'number' && Number.isFinite(x.gap) && x.gap > 0 ? x.gap : null };
+    const size = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    return { ties, still: here(x.still), lost: x.ties.length - ties.length, gap: size(x.gap), pace: { turn: size(x.pace?.turn), slide: size(x.pace?.slide) } };
   } catch {
     return null;
   }

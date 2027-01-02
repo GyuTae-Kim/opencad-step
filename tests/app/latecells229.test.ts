@@ -1430,7 +1430,8 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'pinchpaper.ts': 4,
       // 620차: 이어 움직이기의 CSV · 엑셀에 적는 수(끝자리 자르기), 그래프의 점과 3D를 다시 그릴지 가르는 열쇠(글 아님)
       // 621차: 걸리는 자리의 X · Y · Z를 더함(7 → 8)
-      'linkpaper.ts': 8,
+      // 625차 +1: 자세마다의 빠르기(엑셀 · CSV의 수 칸)
+      'linkpaper.ts': 9,
       'linkview.ts': 3,
       // 605차: 3D 프린트 표의 CSV · 엑셀에 적는 수
       'printpaper.ts': 2,

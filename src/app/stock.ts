@@ -70,6 +70,8 @@ const TURN = 2 * Math.PI;
 const wrap = (v: number): number => v - TURN * Math.round(v / TURN);
 /** 같은 방향으로 볼 각(라디안) — 방향을 소수 셋째 자리로 적은 파일까지 */
 const SAME = 2e-3;
+/** 네모난 단면이 길이 쪽으로 이만큼(넓은 쪽의 배수) 길면 각재다. 꼭 두 배인 것이 놓인 자리의 반올림에 따라 갈리지 않게: 곧게 자른 것은 각재로, 비스듬히 자른 것(직각이등변 거싯)은 아닌 것으로(625차) */
+const LONG = [2 - 1e-6, 2 + 1e-6] as const;
 /** 파일 좌표의 반올림(mm) */
 const ROUNDING = 2e-3;
 /** 얇은 것(판): 두께의 네 배가 너비를 넘지 않는다 */
@@ -379,8 +381,10 @@ export function readStock(s: StockShape): Stock | null {
     u: V3;
     v: V3;
     bulk: number;
+    /** 가장 긴 쪽 */
+    long: number;
   }
-  /** n을 한 방향으로 놓은 네모들 가운데 가장 작은 것(was보다 작지 않으면 was) */
+  /** n을 한 방향으로 놓은 네모들 가운데 가장 작은 것(was보다 작지 않으면 was). 부피가 같으면 가장 긴 쪽이 짧은 것: 직각삼각형은 두 변에 맞춘 네모와 빗변에 맞춘 네모의 넓이가 늘 같아, 놓인 자리의 반올림에 따라 크기가 갈렸다(625차) */
   const around = (n: V3, was: Frame | null): Frame | null => {
     let frame = was;
     const [X, Y] = square(n);
@@ -395,12 +399,20 @@ export function readStock(s: StockShape): Stock | null {
     }
     for (const [turn, a] of turnsOf(hullOf(pts))) {
       const bulk = a * (hi - lo);
-      if (frame && bulk >= frame.bulk * (1 - 1e-6)) continue;
+      if (frame && bulk > frame.bulk * (1 + 1e-6)) continue;
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const [x, y] of pts) {
+        const [p, q] = [c * x + s * y, c * y - s * x];
+        [x0, x1, y0, y1] = [Math.min(x0, p), Math.max(x1, p), Math.min(y0, q), Math.max(y1, q)];
+      }
+      const long = Math.max(x1 - x0, y1 - y0, hi - lo);
+      if (frame && bulk >= frame.bulk * (1 - 1e-6) && !(long < frame.long * (1 - 1e-6))) continue;
       const u = X.map((x, k) => x * Math.cos(turn) + Y[k]! * Math.sin(turn)) as V3;
       // 껍질의 변이 옆면이면 그 면의 법선으로
       const wall = flats.map((a2): V3 => (Math.abs(dot(a2, u)) > 0.7 ? a2 : unit(cross(n, a2)))).find((a2) => dot(a2, a2) > 0.5 && Math.abs(dot(a2, n)) < SAME && len(cross(a2, u)) < SAME);
       const w = unit(sub(wall ?? u, n.map((x) => x * dot(wall ?? u, n)) as V3));
-      frame = { n, u: w, v: cross(n, w), bulk };
+      frame = { n, u: w, v: cross(n, w), bulk, long };
     }
     return frame;
   };
@@ -526,39 +538,61 @@ export function readStock(s: StockShape): Stock | null {
     const section = spread(end) + (end.length ? plugs.reduce((n, q) => n + Math.PI * q.r * q.r, 0) : 0);
     if (!(section > 0) || !within(end, X, Y, plugs)) continue;
     if (section >= 0.97 * a.l * b.l) {
-      if (c.l >= 2 * b.l) return { ...boxed, form: 'bar', ...ends(c.a) };
+      if (c.l >= LONG[0] * b.l) return { ...boxed, form: 'bar', ...ends(c.a) };
       break;
     }
     return { ...boxed, form: 'shape', section, least: true, rough: c.rough, ...ends(c.a) };
   }
   // ── 두 끝을 비스듬히 자른 것: 옆면들이 나란한 방향마다 ──
+  // 두 끝이 모두 평면 하나로 잘린 방향이 길이다. 많이 누운 끝 면은 넓어서, 그 면과 옆면 한 쌍에 나란한 방향이 나란한 면이 더 많기도 하다: 그쪽의 한 끝은 면 여럿이다(625차)
+  let half: Stock | null = null;
   for (const d of runs()) {
     const f = around(d, null)!;
     const [p, q] = [side(f.u), side(f.v)].sort((x, y) => x.l - y.l) as [typeof a, typeof a];
     const l = side(d);
     // 단면보다 짧은 쪽이면 볼 것도 없다(구멍이 많은 덩어리의 두께 쪽은 끝 면을 보는 셈이 크다)
     if (l.l < q.l) continue;
-    const end = endOf(d) ?? endOf(flip(d));
-    if (!end) continue;
+    const [low, high] = [endOf(flip(d)), endOf(d)];
+    const end = high ?? low;
+    if (!end || (half && !(low && high))) continue;
     const full = end.section >= 0.97 * p.l * q.l;
-    if (full && l.l < 2 * q.l) continue;
-    return { form: full ? 'bar' : 'shape', size: [p.l, q.l, l.l], ...(full ? {} : { section: end.section }), least: !full, rough: l.rough || (full && (p.rough || q.rough)), ...ends(d) };
+    if (full && l.l < LONG[1] * q.l) continue;
+    const got: Stock = { form: full ? 'bar' : 'shape', size: [p.l, q.l, l.l], ...(full ? {} : { section: end.section }), least: !full, rough: l.rough || (full && (p.rough || q.rough)), ...ends(d) };
+    if (low && high) return got;
+    half = got;
   }
+  if (half) return half;
   const walls = [a, b].flatMap((q) => [false, true].map((up) => spread(caps(q, up)) / ((q === a ? b.l : a.l) * c.l)));
-  if (c.l >= 2 * b.l && walls.every((v) => v >= 0.5)) return { ...boxed, form: 'bar' };
+  if (c.l >= LONG[0] * b.l && walls.every((v) => v >= 0.5)) return { ...boxed, form: 'bar' };
   return { ...boxed, why: boxed.least ? 'full' : share((f) => FREE.has(kinds[f]!)) > 0.3 * total ? 'free' : 'mixed' };
 
-  /** 겉넓이의 반 넘게가 나란한 방향들(길게 뻗은 것의 길이 쪽): 넓은 평면 둘의 교선과 둥근 면의 축 가운데, 나란한 면이 많은 차례 */
+  /**
+   * 겉넓이의 반 넘게가 나란한 방향들(길게 뻗은 것의 길이 쪽): 넓은 평면 둘의 교선과 둥근 면의 축 가운데, 나란한 면이 많은 차례.
+   * 나란하지 않은 면이 평면 둘뿐이면 두 평면으로 자른 것이 틀림없으니 반이 안 되어도 넣는다: 많이 누운 끝 면은 옆면만큼 넓다(625차)
+   */
   function runs(): V3[] {
     const out: V3[] = [];
     const wide = flats.slice(0, 8);
     for (const d of [...wide.flatMap((p, i) => wide.slice(i + 1).map((q) => cross(p, q)).filter((x) => len(x) > 0.02).map(unit)), ...roll.slice(0, 4)]) if (!out.some((x) => len(cross(x, d)) < SAME)) out.push(d);
     return out
       .map((d) => ({ d, n: share((f) => (kinds[f] === 'plane' ? Math.abs(dot(axis(f), d)) < SAME : kinds[f] === 'cylinder' && len(cross(axis(f), d)) < SAME)) }))
-      .filter((x) => x.n >= total / 2)
+      .filter((x) => x.n >= total / 2 || sawn(x.d))
       .sort((p, q) => q.n - p.n)
       .slice(0, 4)
       .map((x) => x.d);
+  }
+  /** 방향 d에 나란하지 않은 면이 두 끝에 평면 하나씩뿐인지 */
+  function sawn(d: V3): boolean {
+    const ends: [number | null, number | null] = [null, null];
+    for (const f of faces) {
+      if (!(area[f]! > 0) || (kinds[f] === 'plane' ? Math.abs(dot(axis(f), d)) < SAME : kinds[f] === 'cylinder' && len(cross(axis(f), d)) < SAME)) continue;
+      if (kinds[f] !== 'plane') return false;
+      const k = dot(axis(f), d) > 0 ? 1 : 0;
+      const had = ends[k]!;
+      if (had === null) ends[k] = f;
+      else if (len(cross(axis(had), axis(f))) >= SAME || Math.abs(dot(sub(base(f), base(had)), axis(had))) > near) return false;
+    }
+    return ends[0] !== null && ends[1] !== null;
   }
   /** 방향 d의 끝을 한 평면이 모두 덮으면(부품을 d로 비춘 것이 그 면의 그림 안에 든다) 그 평면이 직각에서 기운 각(도)과, d로 비춘 넓이. 85°보다 누운 면은 끝이 아니라 옆면으로 본다 */
   function endOf(d: V3): { tilt: number; section: number } | null {

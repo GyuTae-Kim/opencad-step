@@ -104,6 +104,9 @@ const SITES: Record<string, number[]> = {
   // 589차: 고른 부품의 STEP — 워커가 만든 파일(한 파일로 · 하나만 골랐을 때)과, 원본을 다시 읽은 바이트를 워커에 넘기는 Blob. 건네기는 saveDxf(app.ts)가 한다
   'src/app/stepjob.ts': [0, 0, 0, 0, 0, 0, 2, 0],
   'src/app/stepsave.ts': [0, 0, 0, 0, 0, 0, 1, 0],
+  // 625차: 정보를 지운 STEP — 같은 꼴(워커가 만든 파일 · 원본을 다시 읽은 바이트). 이름 표까지 건네기는 saveDxf(app.ts)
+  'src/app/scrubjob.ts': [0, 0, 0, 0, 0, 0, 1, 0],
+  'src/app/scrubview.ts': [0, 0, 0, 0, 0, 0, 1, 0],
   // 605차: 고른 자세의 STL — 건네기와 기록은 saveDxf(app.ts)
   'src/app/printpaper.ts': [0, 0, 0, 0, 0, 0, 1, 0],
   // 595차: 지금 문서를 다시 읽은 바이트를 견주기 워커에 넘기는 Blob(내보내기가 아니다)

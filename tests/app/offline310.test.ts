@@ -157,7 +157,7 @@ const DYNAMIC: Record<string, string[]> = {
   // 619차: 손이 끼일 데의 파일
   'src/app/pinchview.ts': ['./pinchpaper'],
   'src/app/printview.ts': ['./printpaper'],
-  'src/app/projectmenu.ts': ['./flatview', './stepsave', './drawset', './quoteview', './nestview', './foldview', './drillview'],
+  'src/app/projectmenu.ts': ['./flatview', './stepsave', './scrubview', './drawset', './quoteview', './nestview', './foldview', './drillview'],
   // 616차: 이 부품을 빼려면의 묶음과 그 파일
   'src/app/pulltool.ts': ['./pullview'],
   'src/app/pullview.ts': ['./pullpaper'],
@@ -230,6 +230,8 @@ const WORKERS: Record<string, string[]> = {
   'src/app/quoteview.ts': ['../worker/check.worker.ts'],
   // 595차: 앞 판과 견주기(부품 도면 · 견적의 창) — 받지 못하면 그 칸에 까닭(다시 고르면 처음부터)
   'src/app/revise.ts': ['../worker/compare.worker.ts'],
+  // 625차: 정보를 지운 STEP — 받지 못하면 대화 상자에 까닭(단추를 다시 누르면 처음부터)
+  'src/app/scrubview.ts': ['../worker/compare.worker.ts'],
   // 590차: 부품 도면 한 벌 — 받지 못하면 그리기를 그치고 대화 상자에 까닭(단추를 다시 누르면 처음부터)
   'src/app/setjob.ts': ['../worker/project.worker.ts', '../worker/check.worker.ts'],
   // 587차: 조립 차례 — 받지 못하면 목록에 까닭과 「다시 시도」, 알림에도
@@ -268,6 +270,8 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/projectmenu.ts', "const m = await import('./drillview').catch(app.fail('드릴 프로그램 기능을 받지 못했습니다.', () => void (app.doc === d && showDrill(app))));"],
   ['src/app/drillview.ts', "'드릴 프로그램 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'"],
   ['src/app/projectmenu.ts', "const m = await import('./stepsave').catch(app.fail('저장 기능을 받지 못했습니다.', () => void (app.doc === d && showStepSave(app))));"],
+  ['src/app/projectmenu.ts', "const m = await import('./scrubview').catch(app.fail('정보를 지우는 기능을 받지 못했습니다.', () => void (app.doc === d && showScrub(app))));"],
+  ['src/app/scrubview.ts', "gone) : '정보를 지우는 기능을 받지 못했습니다.');"],
   ['src/app/projectmenu.ts', "const m = await import('./drawset').catch(app.fail('부품 도면 기능을 받지 못했습니다.', () => void (app.doc === d && showSet(app))));"],
   ['src/app/projectmenu.ts', "const m = await import('./quoteview').catch(app.fail('가공 견적 기능을 받지 못했습니다.', () => void (app.doc === d && showQuote(app))));"],
   ['src/app/quoteview.ts', "else end(() => on.fail('가공 견적 기능을 받지 못했습니다. 새로 고친 뒤 다시 여십시오.'));"],

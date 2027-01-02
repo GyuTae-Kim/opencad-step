@@ -1,7 +1,10 @@
 /** 움직여 보기(src/app/movesweep.ts)의 닿는 때. 601차: 움직여 보기가 매끈한 자리에서 줄일 방향을 반올림에 묻힌 셈으로 구해, 닿는 때를 0.01 mm 가까이 틀리게 말하던 것(src/app/movesweep.ts LIFT) */
 import { expect, it } from 'vitest';
+import { createDoc } from '../src/app/docmake';
 import { sweep } from '../src/app/movesweep';
-import { NONE, shift, write } from './comparecheck';
+import { stepToScene } from '../src/index';
+import { NONE, shift, through, write } from './comparecheck';
+import { drilled } from './holeText';
 import type { M } from './sameForms';
 import { extrude, revolve } from './solids';
 import { readText, shapeOf, type Solid } from './wallcheck';
@@ -31,4 +34,18 @@ it('621차: 벽에 꼭 맞닿은 롤러를 벽 쪽으로 밀면 0에서 걸리�
   const d = readText(write({ name: '조립', kids: [roller, wall].map((solid, i) => ({ name: `부품${i}`, at: NONE, solid })) }));
   const g = sweep({ shapes: d.scene.meshes.map((m, k) => ({ ...shapeOf(d, k), closed: !!m.closed })), moving: 1, mm: 1, motion: { kind: 'slide', o: [0, 0, 0], a: [-1, 0, 0] }, from: -3, to: 3 });
   expect([g.held.length, g.up!.hits.map((h) => h.s < 1e-4), g.down!.hits.length]).toEqual([0, [true], 0]);
+});
+
+it('625차: 지름이 꼭 같은 구멍으로 핀을 밀면 지나간다. 구멍 둘레와 판의 귀가 거의 한 줄에 놓인 실오라기 삼각형이 반올림으로 뒤집혀, 살이 구멍 쪽에 있다고 보고 걸린다고 했다', () => {
+  const [r, t] = [4.449, 4.349];
+  const pin: Solid = (w) => extrude(w, [[{ p: [r, 0], arc: [0, 0, true] }, { p: [-r, 0], arc: [0, 0, true] }]], 0, 10);
+  const plate = (x: number): { solid: Solid; at: M } => ({ solid: (w) => drilled(w, [40, 40, t], [[20, 20, through(r, t)]]), at: shift(-20 + x, -20, 24.994) });
+  const hits = (x: number): number[] => {
+    // 원을 18조각으로 나눌 때 그 두 점이 한 줄에 놓인다
+    const text = write({ name: '조립', kids: [{ solid: pin, at: NONE }, plate(x)].map((p, i) => ({ name: `부품${i}`, ...p })) });
+    const d = createDoc('a.stp', 1, { scene: stepToScene(new TextEncoder().encode(text), { angleTolerance: 20, chordTolerance: 0.1 }), ms: 1 } as never);
+    return sweep({ shapes: d.scene.meshes.map((m, k) => ({ ...shapeOf(d, k), closed: !!m.closed })), moving: 1, mm: 1, motion: { kind: 'slide', o: [0, 0, 0], a: [0, 0, 1] }, from: 0, to: 80 }).up!.hits.map((h) => Number(h.s.toFixed(3)));
+  };
+  // 0.01 mm만 어긋나도 걸리는 것은 그대로 찾는다
+  expect([hits(0), hits(0.01)]).toEqual([[], [14.994]]);
 });

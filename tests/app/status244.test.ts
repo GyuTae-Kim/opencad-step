@@ -551,7 +551,7 @@ const ROWS: Row[] = [
     what: '이어 움직이기(620차) — 끼움에서 축을 찾는 중 · 셈하지 않은 것 · 어디까지 움직이는지는 상태 줄(role=status — 이음을 고른 뒤), 더할 이음과 점을 고르지 않은 까닭은 role=alert. 부품마다의 줄과 그래프, 지금 자세의 각은 그 아래에 이어지는 글(막대의 값은 막대가 읽는다). 621차: 걸리는 데를 찾는 중은 상태 줄, 다 찾으면 어디서 걸리는지를 say로, 찾지 못한 까닭은 role=alert. 622차: 가까워지는 틈도 다 찾으면 say로, 받지 않은 잇수와 틈의 까닭은 role=alert',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/linkview.ts children']: 9, ['src/app/linkview.ts role']: 10, ['src/app/linkview.ts say']: 2, ['src/app/linkview.ts text']: 2 },
+    sites: { ['src/app/linkview.ts children']: 13, ['src/app/linkview.ts role']: 11, ['src/app/linkview.ts say']: 2, ['src/app/linkview.ts text']: 2 },
     proof: [
       ['src/app/linkview.ts', /h\('p', \{ class: 'hint', role: 'status' \}, '끼움에서 축을 찾는 중…'\)/],
       ['src/app/linkview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
@@ -744,6 +744,17 @@ const ROWS: Row[] = [
     proof: [
       ['src/app/stepsave.ts', /const state = h\('p', \{ class: 'dlg-text', role: 'status', hidden: true \}\);/],
       ['src/app/stepsave.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
+    ],
+  },
+  {
+    id: 'N62',
+    what: '정보를 지운 STEP의 상자(625차) — 만드는 중과 확인한 답은 상태 줄(role=status), 만들지 못한 까닭은 role=alert. 담고 빼는 것의 글은 사용자가 바꾼 칸 바로 밑',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/scrubview.ts children']: 5, ['src/app/scrubview.ts role']: 3, ['src/app/scrubview.ts text']: 1 },
+    proof: [
+      ['src/app/scrubview.ts', /const state = h\('p', \{ class: 'dlg-text', role: 'status', hidden: true \}\);/],
+      ['src/app/scrubview.ts', /const wrong = h\('p', \{ class: 'dlg-error', role: 'alert', hidden: true \}\);/],
     ],
   },
   {

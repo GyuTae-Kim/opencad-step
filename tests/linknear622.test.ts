@@ -1,8 +1,9 @@
 /** 622차: 이어 움직이는 동안 가장 가까워지는 틈(src/app/linknear.ts)과 맞물림(linkage.ts · linkask.ts · teeth.ts)을 손셈한 답과 견준다(합성 기구 — 실제 CAD 파일 아님) */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { build, bumpSays, gearText, matrixOf, nearSays, placeOf, type Tie } from '../src/app/linkask';
 import { follow } from '../src/app/linkage';
 import type { NearPart } from '../src/app/linksweep';
+import { Way } from '../src/app/linkway';
 import { posed, type V3 } from '../src/app/moveask';
 import { rackPitch, teethAbout } from '../src/app/teeth';
 import { type At, box, type Member, type Prism, type Rig, strip, type Swept, sweepRig } from './linksweepcheck';
@@ -72,6 +73,29 @@ describe('622차 이어 움직이는 동안 가장 가까워지는 틈', () => {
     const row = near.list.find((g) => r.names[g.a] === '크랭크/0')!;
     expect([say(r, near).filter((x) => /크랭크.0 몸.1/.test(x)), row.start?.toFixed(3), near.always > 0]).toEqual([[`크랭크/0 몸/1 1.05 ${Number(when(5.95).toFixed(2))} ${two([side, when(5.95)])}`], '1.000', true]);
   });
+});
+
+it('625차: 넣은 틈과 꼭 같은 틈까지만 다가오는 짝에서 셈이 끝난다(같은 자세를 끝없이 다시 보았다)', () => {
+  // 막대의 윗면은 34까지 오른다. 날의 밑면을 36과 그 둘레(닿은 것으로 볼 여유 1e-5의 안팎)에 둔다
+  const look = Way.prototype.look;
+  let looks = 0;
+  const spy = vi.spyOn(Way.prototype, 'look').mockImplementation(function (this: Way, s: number) {
+    if (++looks > 2e6) throw new Error('끝나지 않음');
+    look.call(this, s);
+  });
+  const got: (number | string)[] = [];
+  try {
+    for (const more of [-1e-3, 0, 4e-6, 1e-3]) {
+      looks = 0;
+      const r = sweepRig(parallel([post('날', { poly: box(40, 36 + more, 40.05, 60), z: [5, 6] })]));
+      const g = r.sweep.near(r.answer, 2).up[0]!.list.find((x) => r.names[x.b] === '날/0');
+      got.push(g ? Number(g.d.toFixed(2)) : '끝남');
+    }
+  } finally {
+    spy.mockRestore();
+  }
+  expect(got[0]).toBe(2);
+  expect(got.every((x) => x === 2 || x === '끝남')).toBe(true);
 });
 
 /** 톱니의 삼각형(옆면만): 잇수 n, 모듈 m, inner면 안쪽으로 난 이. 이는 사다리꼴이고 끝과 뿌리는 두 점씩 */

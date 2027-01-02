@@ -128,6 +128,7 @@ const SITES: [id: string, file: string, has: string, kind: Kind, what: string][]
   ['C27', 'src/app/setjob.ts', 'const from = performance.now();', 'mono', '부품 도면 한 벌을 그리기 시작한 때(590차 — 남은 시간의 어림)'],
   ['C27', 'src/app/setjob.ts', 'const ran = performance.now() - from;', 'mono', '그때부터 지난 시간(590차)'],
   ['C26', 'src/app/stepjob.ts', 'now = new Date()', 'wall', '저장한 STEP의 머리에 적는 만든 때(589차)'],
+  ['C26', 'src/app/scrubjob.ts', 'now = new Date()', 'wall', '정보를 지운 STEP의 머리에 새로 적는 만든 때(625차)'],
   ['C25', 'src/app/compareview.ts', 'this.when = new Date();', 'wall', '차이 보고서에 적는 견준 때(570차)'],
   ['C18', PRS, 'const now = performance.now();', 'mono', '해석 진행 60 ms 거르기(워커)'],
   ['C19', EBAR, 'touched = e.timeStamp;', 'event', '분해 손질 단추를 손가락으로 누른 때'],
@@ -185,9 +186,9 @@ describe('355차 (A) 시계 표(소스 글)', () => {
     // 374차: 벽 둘 더함(C2 0시 뒤 다시 쓸 때의 지금·C6 다음 0시) 5 → 7. STEP STL 변환 쪽 ZIP 항목 시각(C21) 7 → 8. 562차: 투영도 워커의 진행 거르기(C22) 단조 11 → 12, 566차: 견주기 워커의 진행 거르기(C24) 12 → 13. 565차: PDF 표제란의 날짜(C23) 벽 8 → 9. 570차: 차이 보고서의 견준 때(C25) 9 → 10. 590차: 부품 도면의 남은 시간(C27) 단조 13 → 15
     // 619차: 손이 끼일 데 워커의 진행 거르기(C45) 단조 32 → 33
     // 621차: 이어 움직이는 동안 걸리는 데의 진행 거르기(C56) 셋과 남은 시간(C57) 둘 — 단조 33 → 38
-    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 38, 7, 14, 6]);
+    expect([bad, kinds('mono'), kinds('fallback'), kinds('wall'), kinds('event')]).toEqual([[], 38, 7, 15, 6]);
     // 벽시계 자리는 모두 남기는 시각(최근 문서 남긴 때·시각 글·시각 글이 바뀌는 0시, ZIP 항목 만든 때, PDF 표제란의 날짜, 견준 때, 저장한 STEP의 머리) — 걸린 시간·한도·간격 자리에 벽시계 0
-    expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C30', 'C31', 'C33', 'C23', 'C26', 'C25', 'C21']);
+    expect(SITES.filter((s) => s[3] === 'wall').map((s) => s[0])).toEqual(['C2', 'C2', 'C6', 'C6', 'C6', 'C7', 'C8', 'C30', 'C31', 'C33', 'C23', 'C26', 'C26', 'C25', 'C21']);
   });
 
   it('④ Date 대체 7줄은 빌드 목표 es2022(지원 브라우저·워커 모두 performance.now)에서 돌지 않는 길 — 한도 둘(C11·C12)은 workClock으로 뒤로 0·앞으로 1초', () => {

@@ -9,7 +9,7 @@ import { unpackStep } from '../archive';
 import { buildZip, type ZipEntry } from '../convert/zip';
 import { type JoinedFile, type StepSource } from '../join';
 import { StepFile } from '../part21';
-import { readStructure } from '../structure';
+import { readStructure, type Structure } from '../structure';
 import { type Extracted, type Seats, StepPicker } from './extract';
 import { safeFileName } from './filename';
 import { joinFiles } from './job';
@@ -47,7 +47,7 @@ export interface StepSaved {
 export type StepAnswer = { id: number; type: 'progress'; fraction: number } | { id: number; type: 'extracted'; result: StepSaved } | { id: number; type: 'error'; message: string };
 
 /** 색인한 파일들: 파일 하나면 그것뿐, 이은 문서면 조립 파일이 앞 */
-interface Source {
+export interface Source {
   name: string;
   file: StepFile;
   picker?: StepPicker;
@@ -59,20 +59,28 @@ interface Need {
   whole: Set<number>;
 }
 
-const stampOf = (d: Date): string => `${d.toISOString().slice(0, 19)}+00:00`;
+export const stampOf = (d: Date): string => `${d.toISOString().slice(0, 19)}+00:00`;
 
-export async function extractParts(ask: Omit<StepAsk, 'id' | 'type'>, onStep: (fraction: number) => void = () => {}, now = new Date()): Promise<StepSaved> {
+/** 원본을 「파일 열기」와 같은 길로 풀고 이은 것(625차에 뗌 — scrubjob.ts도 쓴다). 번호는 화면의 번호(이은 번호)이고, own을 부른 뒤부터 파일마다 적힌 번호다 */
+export interface Opened {
+  doc: StepFile;
+  st: Structure;
+  sources: Source[];
+  /** 화면의 번호 → 파일과 그 파일의 번호 */
+  home(id: number): [file: number, id: number];
+  own(): void;
+}
+export async function openSource(file: StepAsk['file'], onStep: (fraction: number) => void): Promise<Opened> {
   let names: StepSource[] = [];
-  const u = await unpackStep(new Uint8Array(await ask.file.data.arrayBuffer()), (f) => onStep(f * 0.3), (list, go) => {
+  const u = await unpackStep(new Uint8Array(await file.data.arrayBuffer()), (f) => onStep(f * 0.3), (list, go) => {
     names = list;
     return joinFiles(list, go);
   });
-  const base = (s: string): string => s.replace(/^.*[\\/]/, '');
   const joined = u.joined?.file as JoinedFile | undefined;
   const doc = joined ?? new StepFile(u.bytes);
   onStep(0.4);
   const st = readStructure(doc);
-  const sources: Source[] = joined ? joined.list.map((p, i) => ({ name: names[u.joined!.used[i]!]!.name, file: p.f })) : [{ name: u.entry ?? ask.file.name.replace(/\.stpz$|(\.(stp|step|p21))\.gz$/i, (_, x: string | undefined) => x ?? '.stp'), file: doc }];
+  const sources: Source[] = joined ? joined.list.map((p, i) => ({ name: names[u.joined!.used[i]!]!.name, file: p.f })) : [{ name: u.entry ?? file.name.replace(/\.stpz$|(\.(stp|step|p21))\.gz$/i, (_, x: string | undefined) => x ?? '.stp'), file: doc }];
   /** 이은 번호 → 파일과 그 파일의 번호 */
   const home = (id: number): [number, number] => {
     if (!joined) return [0, id];
@@ -81,6 +89,18 @@ export async function extractParts(ask: Omit<StepAsk, 'id' | 'type'>, onStep: (f
     const p = joined.list[i]!;
     return [i, p.ids ? p.ids[id - p.base]! : id - p.base];
   };
+  const own = (): void => {
+    for (const { f } of joined?.list ?? []) {
+      f.renumber = null;
+      f.clearCache();
+    }
+  };
+  return { doc, st, sources, home, own };
+}
+
+export async function extractParts(ask: Omit<StepAsk, 'id' | 'type'>, onStep: (fraction: number) => void = () => {}, now = new Date()): Promise<StepSaved> {
+  const base = (s: string): string => s.replace(/^.*[\\/]/, '');
+  const { doc, st, sources, home, own } = await openSource(ask.file, onStep);
   const stands = doc.joined?.stands;
   const needOf = (def: number): Need => {
     let top = def;
@@ -103,11 +123,7 @@ export async function extractParts(ask: Omit<StepAsk, 'id' | 'type'>, onStep: (f
   };
   const needs = ask.parts.map((p) => needOf(p.def));
   // 이은 번호로 볼 것은 끝났다: 이제 파일마다 적힌 번호 그대로 읽는다
-  if (joined)
-    for (const { f } of joined.list) {
-      f.renumber = null;
-      f.clearCache();
-    }
+  own();
   const pickerOf = (k: number): StepPicker => {
     const s = sources[k]!;
     return (s.picker ??= new StepPicker(s.file, readStructure(s.file)));

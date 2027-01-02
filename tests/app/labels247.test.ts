@@ -1600,6 +1600,25 @@ const ROWS: Row[] = [
     find: (el) => [el.closest('li')?.querySelector(':scope > b')],
     proof: [['src/app/cutlist.ts', "['full', '온단면', null],"]],
   },
+  // 625차: 대화 상자를 열어야 나와 이 틀에는 그리지 않는다(scrubview625가 그린다)
+  {
+    id: 'F102',
+    at: 'scrubview.ts title',
+    file: 'src/app/scrubview.ts',
+    line: "const title = h('input', { type: 'text', class: 'dlg-input', value: memory.title",
+    kind: '글 칸 input.dlg-input[text](새 조립의 이름)',
+    seen: '감싼 label.dlg-row 안 「새 조립의 이름」과 밑의 안내(aria-describedby)',
+    form: '어떤 글도 받음(비우면 assembly)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/scrubview.ts input.dlg-input[text]',
+    sel: 'label.dlg-row > input[aria-describedby=scrub-title-hint]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > .dlg-label')],
+    proof: [['src/app/scrubview.ts', "h('label', { class: 'dlg-row' }, h('span', { class: 'dlg-label' }, '새 조립의 이름'), title,"]],
+  },
   // 587차: 조립 차례의 목록을 열어야 나와 이 틀에는 그리지 않는다(order587이 그린다)
   {
     id: 'F24',

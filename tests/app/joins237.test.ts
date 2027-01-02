@@ -414,19 +414,26 @@ const JOINS: Record<string, number> = {
   "app/linkask.ts join ' · '": 2,
   // 622차: 좁은 범위들의 나열
   "app/linkask.ts join ', '": 1,
+  // 625차: 「가장 빠르게 돌 때 53바퀴/분, 246°에서」(온 글이 사전의 한 열쇠)
+  "app/linkpace.ts tmpl ', '": 1,
+  // 625차: 지우지 못한 글의 보기 셋(오류 글의 끝), 남은 글의 줄 끝에 덧붙는 말
+  "app/scrubjob.ts join ', '": 1,
+  "app/scrubview.ts piece ' · '": 1,
   "app/linkpaper.ts join ' · '": 1,
   "app/linkpaper.ts join ', '": 2,
-  "app/linkpaper.ts tmpl ' ('": 13,
+  // 625차: 부품마다의 빠르기 — 「빠르기 (단위)」와 「그 자세 (단위)」 둘, 「끄는 빠르기: 60바퀴/분」과 칸의 이름 둘
+  "app/linkpaper.ts tmpl ' ('": 15,
   "app/linkpaper.ts tmpl ' · '": 5,
   "app/linkpaper.ts tmpl ' — '": 1,
   "app/linkpaper.ts tmpl ' → '": 1,
-  "app/linkpaper.ts tmpl ': '": 8,
+  "app/linkpaper.ts tmpl ': '": 10,
   // 622차: 찾은 틈을 읽어 줄 글, 모형에서 센 두 잇수
   "app/linkview.ts join ' · '": 4,
   "app/linkview.ts tmpl ' · '": 1,
   "app/linkview.ts piece ' · '": 8,
   "app/linkview.ts piece ' → '": 1,
-  "app/linkview.ts tmpl ' ('": 3,
+  // 625차: 끄는 빠르기 칸의 단위 「 (mm)」
+  "app/linkview.ts tmpl ' ('": 4,
   "app/linkview.ts tmpl ', '": 2,
   "app/pinchask.ts join ' · '": 1,
   "app/pinchpaper.ts join ' · '": 3,

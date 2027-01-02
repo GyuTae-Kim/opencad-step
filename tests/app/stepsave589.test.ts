@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../site/i18n.mjs';
 import { closeDialog } from '../../src/app/dialog';
 import type { StepDoc } from '../../src/app/doc';
-import { stepItem } from '../../src/app/projectmenu';
+import { stepItems } from '../../src/app/projectmenu';
 import { chosenNodes, openStepSave, type StepHost } from '../../src/app/stepsave';
 import { StepFile } from '../../src/part21';
 import { load } from '../centercheck';
@@ -154,7 +154,7 @@ describe('589차 고른 부품의 STEP 저장 대화 상자', () => {
   it('메뉴 항목과 대화 상자의 글이 네 언어 사전에 있다', async () => {
     d.selKey = null;
     d.items = { ids: meshes('0/0', '0/2/0'), label: '' } as never;
-    const item = stepItem({ ...host, fail: () => () => undefined }, true);
+    const item = stepItems({ ...host, fail: () => () => undefined }, true)[0]!;
     item.run!();
     await vi.waitFor(() => expect(document.querySelector('dialog')).not.toBeNull());
     const said = new Set([item.label, item.title!]);
@@ -167,6 +167,6 @@ describe('589차 고른 부품의 STEP 저장 대화 상자', () => {
     openStepSave(host, { ...d, selKey: '0/3', items: null } as StepDoc);
     read();
     const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((lang) => [...said].filter((s) => /[가-힣]/.test(translate(s, lang))).map((s) => `${lang} ${s}`));
-    expect([said.size, left, stepItem(host as never, false).disabled]).toEqual([17, [], true]);
+    expect([said.size, left, stepItems(host as never, false)[0]!.disabled]).toEqual([17, [], true]);
   });
 });

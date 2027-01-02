@@ -374,8 +374,10 @@ export class Gap {
       const [p, q] = [thinOf(a, 0), thinOf(b, 0)];
       const rho = farOf(p, w);
       const rise = this.rise(a, b, p, q);
+      /** 한도에 꼭 걸친 것(넣은 틈과 꼭 같은 틈)은 닿았다고 나와도 더 가까운 것이 아니다: 그다음부터는 그 여유만큼 더 가까운 것만 묻는다. 그대로 두면 같은 자세를 끝없이 다시 본다(625차) */
+      let shy = 0;
       for (let s = from; ; ) {
-        const room = Math.min(aim(), this.cap(key));
+        const room = Math.min(aim(), this.cap(key)) - shy;
         if (!(room > rise)) return;
         const t = comes(w, p, q, s, hi, room + off, EPS);
         if (!(t < Infinity)) return;
@@ -387,7 +389,9 @@ export class Gap {
           if (!(s < hi)) return;
           continue;
         }
+        const was = best;
         take(this.dive(a, b, key, off, t, rho));
+        if (!(best < was)) shy = 2 * EPS;
         s = t;
       }
     };

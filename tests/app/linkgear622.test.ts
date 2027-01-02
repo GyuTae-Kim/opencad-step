@@ -134,4 +134,23 @@ describe('622차 맞물림의 칸', () => {
     $<HTMLInputElement>('o2-flip').click();
     expect(posed(pane.poses(now).get(id('Rack'))!, [0, -15, 0])[2]!.toFixed(4)).toBe('-0.6250');
   });
+
+  it('625차: 끄는 빠르기를 넣으면 부품마다의 빠르기를 말하고 남기며, 저장에도 적는다', async () => {
+    const box = (): string => text(pane.el.querySelector('.link-pace'));
+    const early = box();
+    set('pace', '-1');
+    const wrong = text([...pane.el.querySelectorAll('.dlg-error:not([hidden])')].at(-1));
+    set('pace', '60');
+    // 벨트 12 : 24로 절반, 왼나사의 리드 5
+    const rows = [...pane.el.querySelectorAll('.link-pace [role="listitem"]')].map(text);
+    saved.length = 0;
+    [...pane.el.querySelectorAll('button')].find((x) => /CSV/.test(text(x)))!.click();
+    await vi.waitFor(() => expect(saved.length).toBe(1));
+    const lines = saved[0]!.text.split('\r\n');
+    const left = ['en', 'de', 'ja', 'zh-CN'].flatMap((l) => [...pane.el.querySelectorAll('.link-pace span, .link-pace b, .link-pace p, .link-pace .vol-line, h4')].filter((e) => !e.children.length).map(text).map((s) => translate(s, l)).filter((s) => /[가-힣]/.test(s)).map((s) => `${l} ${s}`));
+    expect([early.startsWith('넣으면 부품과'), wrong, rows, pane.el.querySelectorAll('.link-pace figure').length, keptLink(d.name, (p) => plain(d.scene.meshes.find((m) => m.id === p)!.name!))?.pace, left]).toEqual([
+      true, '빠르기는 0보다 큰 수입니다.', ['Pinion 60바퀴/분내내 60바퀴/분으로 돎', 'Wheel 30바퀴/분내내 30바퀴/분으로 돎', 'Rack 2.5 mm/s내내 2.5 mm/s의 빠르기로 감'], 2, { turn: 60, slide: null }, [],
+    ]);
+    expect([/Rack: 빠르기 \(mm\/s\)/.test(lines[0]!), lines[1]!.endsWith(',60,30,2.5'), lines.includes('Rack,2.5,mm/s,,내내 2.5 mm/s의 빠르기로 감'), lines.includes('끄는 빠르기: 60바퀴/분')]).toEqual([true, true, true, true]);
+  });
 });
