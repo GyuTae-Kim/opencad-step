@@ -104,6 +104,7 @@ const SITES: [file: string, snippet: string, kind: Kind, where: string][] = [
   ['hoseview.ts', "this.lose('message' in ev ? (ev.message ? failReason(ev.message) : GONE)", '보임', '호스와 케이블의 오류 줄 — 워커 멈춤 · 받지 못함(626차)'],
   ['hoseview.ts', 'this.lose(failReason(errorText(e)))', '보임', '호스와 케이블의 오류 줄 — 요청 복제 실패(626차)'],
   ['hoseview.ts', '`호스와 케이블을 저장하지 못했습니다: ${failReason(errorText(e))}`', '보임', '호스와 케이블의 그림이나 표를 만들지 못한 알림(626차)'],
+  ['wiresview.ts', '`표를 읽지 못했습니다: ${failReason(errorText(e))}`', '보임', '가닥의 표 파일을 읽지 못한 까닭(628차)'],
   ['hosemoveview.ts', "if (m.type === 'error') return lose(m.message ? failReason(m.message) : GONE);", '보임', '움직일 때의 오류 줄 — 워커 안 오류(627차)'],
   ['hosemoveview.ts', "if (this.worker === w) lose('message' in ev ? (ev.message ? failReason(ev.message) : GONE)", '보임', '움직일 때의 오류 줄 — 워커 멈춤 · 받지 못함(627차)'],
   ['hosemoveview.ts', 'lose(failReason(errorText(e)));', '보임', '움직일 때의 오류 줄 — 요청 복제 실패(627차)'],

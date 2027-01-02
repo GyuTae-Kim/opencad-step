@@ -1600,6 +1600,61 @@ const ROWS: Row[] = [
     find: (el) => [el.closest('li')?.querySelector(':scope > b')],
     proof: [['src/app/cutlist.ts', "['full', '온단면', null],"]],
   },
+  // 628차: 여러 가닥의 배선을 열어야 나와 이 틀에는 그리지 않는다(wiresview628이 그린다)
+  {
+    id: 'F107',
+    at: 'wiresview.ts tag',
+    file: 'src/app/wiresview.ts',
+    line: "const input = h('input', { type: 'text', class: 'dlg-input', value: t.tag,",
+    kind: '글 칸 input.dlg-input[text](끝의 이름)',
+    seen: '감싼 label.fit-field 안 줄의 이름과 어느 끝인지, 부품의 이름',
+    form: '비우지 못함(어떤 글도 받음)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/wiresview.ts input.dlg-input[text]',
+    sel: '.hose-wires label.fit-field > input[type=text]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/wiresview.ts', "return h('label', { class: 'fit-field' }, h('span', {}, span(host.title(a.run))"]],
+  },
+  {
+    id: 'F108',
+    at: 'wiresview.ts adder',
+    file: 'src/app/wiresview.ts',
+    line: "const text = (label: string, more: Record<string, string> = {}): HTMLInputElement => h('input', { type: 'text', class: 'dlg-input',",
+    kind: '글 칸 input.dlg-input[text](더할 가닥의 이름 · 지름 · 굽힘 반지름)',
+    seen: '감싼 label.fit-field 안 「이름」 · 「바깥 지름」 · 「굽힘 반지름」',
+    form: '지름과 반지름은 0보다 큰 수(비워도 됨)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'label',
+    site242: 'src/app/wiresview.ts input.dlg-input[text]',
+    sel: '.hose-wires [role=group] label.fit-field > input[type=text]',
+    undrawn: true,
+    find: (el) => [el.parentElement?.querySelector(':scope > span')],
+    proof: [['src/app/wiresview.ts', "cell('이름', name), cell('바깥 지름', od), cell('굽힘 반지름', bend)"]],
+  },
+  {
+    id: 'F109',
+    at: 'wiresview.ts table',
+    file: 'src/app/wiresview.ts',
+    line: "const box = h('textarea', { class: 'dlg-input insp-general', rows: '5',",
+    kind: '글 칸 textarea(가닥의 표)',
+    seen: '바로 위의 제목 「가닥의 표」와 바로 밑의 안내 줄',
+    form: '한 줄에 한 가닥씩 이름; 첫 끝; 뒤 끝; 바깥 지름; 굽힘 반지름(안내 줄에)',
+    ga: 'pass',
+    na: 'none',
+    da: 'none',
+    basis: 'beside',
+    site242: 'src/app/wiresview.ts textarea[textarea]',
+    sel: '.hose-wires .insp-general',
+    undrawn: true,
+    find: (el) => [el.previousElementSibling],
+    proof: [['src/app/wiresview.ts', "한 줄에 한 가닥씩 이름; 첫 끝; 뒤 끝; 바깥 지름; 굽힘 반지름을 적습니다."]],
+  },
   // 626차: 호스와 케이블을 열어야 나와 이 틀에는 그리지 않는다(hoseview626이 그린다)
   {
     id: 'F105',
@@ -1687,6 +1742,7 @@ const PLACEHOLDERS: [file: string, line: string, what: string][] = [
   [APP, "placeholder: 'https://'", 'F17 파일 주소 — 보이는 이름표·안내 글이 따로(자리 글만이 아님)'],
   ['src/app/inspectview.ts', "{ placeholder: '±0.1',", 'F40 검사표의 공차 — 보이는 이름표가 따로(적는 꼴을 덧붙임)'],
   ['src/app/inspectview.ts', "placeholder: '0.5 6 0.1", 'F42 일반 공차의 표 — 접이 칸의 제목과 안내 줄이 따로(적는 꼴을 덧붙임)'],
+  ['src/app/wiresview.ts', "placeholder: 'W1; E1; E2; 1.8; 10", 'F109 가닥의 표 — 제목과 안내 줄이 따로(적는 꼴을 덧붙임, 628차)'],
   ['src/app/stackview.ts', '{ placeholder: hint }', 'F44 공차 쌓기의 공차 — 보이는 이름표가 따로(적는 꼴 ±0.1을 덧붙임)'],
   ['src/app/pinchview.ts', "placeholder: own ? p.name : ''", 'F100 볼 몸의 이름 — 보이는 이름표가 따로(비우면 쓰는 이름을 덧붙임, 619차)'],
   ['src/app/quoteview.ts', "placeholder: tail ? '0' : NONE", 'F30 가공 견적의 값 — 보이는 이름표가 따로(비우면 무엇인지 덧붙임)'],
@@ -1951,7 +2007,7 @@ describe('247차: 입력 칸 감사 표(소스 글)', () => {
     }
   });
 
-  it('242차 inputerror242 칸 표·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 12줄·required 0·라디오 묶음 4자리', () => {
+  it('242차 inputerror242 칸 표·241차 labelname241 옆 이름표·이름표 없음 갈래와 같고, placeholder 13줄·required 0·라디오 묶음 4자리', () => {
     // 242차 칸 표(그 시험 글을 읽어)
     const t242 = read('tests/app/inputerror242.test.ts');
     const at = t242.indexOf('const TABLE:');

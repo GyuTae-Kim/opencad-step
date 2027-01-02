@@ -5,7 +5,7 @@
  * - 막대를 끄는 동안 3D의 줄은 둔 길이로 가장 덜 급하게 놓일 때의 꼴로 따라가고, 모자라면 붉다. 늘어진 꼴이 아니라고 적는다
  */
 import { selectRow } from './dialog';
-import { type Carrier, type Holder, judgeRide, markOf, ownBend, rangeText, rideHead, RIDE_CUT_NOTE, RIDE_LIMITS, type RideVerdict, type Riding, ridingOf, type SpanSaid, spareOf } from './hosemoveask';
+import { type Carrier, type Holder, judgeRide, markOf, ownBend, rangeText, rideHead, RIDE_CUT_NOTE, RIDE_LIMITS, type RideVerdict, type Riding, ridingOf, type SpanSaid, spareOf, TWIST_HIDDEN, TWIST_LOST, twistText } from './hosemoveask';
 import type { StepDoc } from './doc';
 import { h } from './dom';
 import { hintLine } from './findgroup';
@@ -13,6 +13,7 @@ import { fmtCount } from './format';
 import { fileSpan } from './ftext';
 import { radiusText, type Rides, type Run, type Talk, type Verdict } from './hoseask';
 import { bestBend, heldAt, type ManyMove, type RideAnswer, type RideAsk, type RideDone, shownLine } from './hosemove';
+import type { Twist } from './hosetwist';
 import type { HoseDone } from './hosenear';
 import { plotOf, poseTextOf } from './linkask';
 import type { V3 } from '../math';
@@ -40,6 +41,8 @@ export interface RideHost {
   changed(): void;
   /** 3D를 다시 그린다 */
   drawn(): void;
+  /** 움직일 때를 보지 않는 줄이면 그 까닭(628차: 다른 줄에 붙었거나 여러 가닥이 지남) */
+  barred(i: number): string | null;
 }
 /** 자세마다 그릴 줄 하나 */
 export interface RideLine {
@@ -123,7 +126,7 @@ export class RidePane {
     const on = this.carrier;
     this.asked = host.runs().map((r, i) => {
       const [v, done] = [host.verdict(i), host.done(i)];
-      return on && v && done ? ridingOf(r, v, done, on, (p) => host.meshOf(p)) : null;
+      return on && v && done && !host.barred(i) ? ridingOf(r, v, done, on, (p) => host.meshOf(p)) : null;
     });
     const spans = this.asked.flatMap((x) => (x && !x.why && !x.lost.length ? x.spans.map((q) => q.ask) : []));
     const key = on && spans.length ? `${this.moveKey}|${JSON.stringify(spans)}` : '';
@@ -176,7 +179,7 @@ export class RidePane {
   source(): RideSource | null {
     const c = this.carrier;
     if (!c || this.waiting || !this.said.some((x) => x)) return null;
-    return { axis: c.axis, kind: c.kind, from: c.from, to: c.to, cut: c.cut, list: [...this.said], why: this.asked.map((x) => (x ? this.stuck(x) : null)), now: this.d.move?.posed ? { s: c.now(), starts: this.asked.map((x) => (x?.spans[0] ? heldAt(c, x.spans[0].ask.a, c.now(), this.host.mm).p : null)) } : null };
+    return { axis: c.axis, kind: c.kind, from: c.from, to: c.to, cut: c.cut, list: [...this.said], why: this.asked.map((x, i) => (x ? this.stuck(x) : this.host.barred(i))), now: this.d.move?.posed ? { s: c.now(), starts: this.asked.map((x) => (x?.spans[0] ? heldAt(c, x.spans[0].ends[0], c.now(), this.host.mm).p : null)) } : null };
   }
   private stuck(x: Riding): string | null {
     return x.why ?? (x.lost.length ? '함께 움직이는 것을 고르지 않은 데가 있어 셈하지 않았습니다.' : null);
@@ -197,6 +200,8 @@ export class RidePane {
         const { a, b, R, long } = q.ask;
         const over = this.at(q, s);
         const at = shownLine(heldAt(c, a, s, mm), heldAt(c, b, s, mm), R, long, over.best);
+        // 곧게 나간 만큼을 앞뒤에 잇는다
+        if (q.lead) { at.unshift(heldAt(c, q.ends[0], s, mm).p); at.push(heldAt(c, q.ends[1], s, mm).p); }
         return { at, state: over.short > 0 ? 'hit' : over.r !== null && R !== null && over.r < R * (1 - 2e-4) ? 'tight' : 'ok' };
       });
     });
@@ -242,7 +247,7 @@ export class RidePane {
     const i = host.now();
     const r = host.runs()[i]!;
     const x = this.asked[i];
-    const key = JSON.stringify([this.why, this.moveKey, i, host.fmt.unit, host.fmt.places, this.waiting ? null : (x?.holders ?? 0), r.cutNow ?? null, r.via.map((v) => v.mark ?? null)]);
+    const key = JSON.stringify([this.why, this.moveKey, i, host.barred(i), host.fmt.unit, host.fmt.places, this.waiting ? null : (x?.holders ?? 0), r.cutNow ?? null, r.via.map((v) => v.mark ?? null)]);
     // 멈춰 있을 때의 답을 기다리는 동안은 적던 칸을 그대로 둔다
     if (!(this.waiting && this.topKey && c) && key !== this.topKey) {
       this.topKey = key;
@@ -257,6 +262,8 @@ export class RidePane {
     if (this.why) return [h('p', { class: 'hint', role: 'status' }, span('움직여 보기의 움직임을 읽지 못했습니다:'), ' ', span(this.why))];
     if (!c) return [hintLine('부품이 움직일 때 줄이 모자라거나 급하게 굽는지 보려면, 부품을 고르고 「움직여 보기」에서 축과 범위를 정하십시오. 다른 부품도 따라 움직이면 거기서 「이어 움직이기」까지 고르십시오.')];
     const head = h('p', { class: 'hint' }, span('움직임'), ' ', ...this.linkName(c, 1), ' · ', span(c.axis), ' · ', h('span', { class: 'num' }, `${this.pose(c.from)} ~ ${this.pose(c.to)}`), ...(c.cut ? [' · ', span('이음이 가는 데까지')] : []));
+    const barred = this.host.barred(this.host.now());
+    if (!x && barred && !this.waiting) return [head, h('p', { class: 'hint', role: 'status' }, span(barred))];
     if (!x) return [head, ...(this.waiting ? [] : [hintLine('줄의 두 끝을 고르면 움직일 때도 봅니다.')])];
     const field = (key: string, label: string, get: () => number | null, put: (v: number | null) => void): HTMLElement => {
       const el = host.field(label, get, put);
@@ -331,6 +338,7 @@ export class RidePane {
         ...(q.fixed ? [] : [[span(blind ? '곧은 거리가 가장 먼 때' : '드는 길이가 가장 긴 때'), ' ', h('span', { class: 'num' }, t.up(g.need.v)), ...on(g.need.s)]]),
         ...(q.long === null ? [] : [[span('둔 길이'), ' ', h('span', { class: 'num' }, t.down(q.long)), ...(spare === null ? [] : [' · ', span('가장 많이 남는 길이'), ' ', h('span', { class: 'num' }, t.down(spare)), ...on(g.least.s)])]]),
         ...(g.tight ? [[span(r.by === 'mid' || r.od === null ? '가장 급한 때의 반지름(가운데 줄)' : '가장 급한 때의 반지름(굽은 안쪽)'), ' ', span('많아야'), ' ', h('span', { class: 'num' }, span(radiusText(ownBend(r, g.tight.v), t))), ...on(g.tight.s)]] : []),
+        ...this.twist(q, go),
         [span('지금 자세'), ' ', now]);
     };
     const cut = v.cut;
@@ -346,6 +354,14 @@ export class RidePane {
       ...this.graphs(r, v),
       ...RIDE_LIMITS.map((s) => hintLine(s)),
     ];
+  }
+  /** 꼬이는 각(628차): 가장 많이 꼬인 때와 길이 1 m에 몇 도인지 */
+  private twist(q: SpanSaid, go: (s: number, ...kids: (Node | string)[]) => HTMLElement): (Node | string)[][] {
+    const t: Twist | null = q.got.twist;
+    if (q.fixed) return [];
+    if (!t) return [[span(TWIST_LOST)]];
+    const w = twistText(q, this.host.fmt);
+    return [[span('가장 많이 꼬이는 각'), ' ', h('span', { class: 'num' }, w.most), ...(t.v > 1e-6 ? [' · ', go(t.s, this.pose(t.s))] : []), ...(w.perM ? [' · ', span('길이 1 m에'), ' ', h('span', { class: 'num' }, w.perM)] : [])], ...(t.hidden ? [[span(TWIST_HIDDEN)]] : [])];
   }
   private nowText(q: SpanSaid, r: Run, t: Talk): string {
     const s = Math.min(this.carrier!.to, Math.max(this.carrier!.from, this.carrier!.now()));

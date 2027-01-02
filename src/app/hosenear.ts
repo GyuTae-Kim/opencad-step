@@ -6,13 +6,18 @@
  * - 끝과 클램프가 붙은 부품은 거기서 닿아 있는 것이 맞다: 둘 틈만큼 떨어지는 데까지(많아야 바깥 지름의 REACH배)는 빼고 잰다. 그 뒤에 다시 가까워지는 것은 다른 부품과 똑같이 말한다
  * - 겉에 닿지 않고 부품의 속으로만 지나는 것은 안팎을 세어 닿는 것으로 친다
  * - 서로 다른 줄끼리와, 제 몸끼리(따라간 길이로 바깥 지름과 둘 틈을 더한 것의 네 배보다 먼 데)도 본다
+ * - 628차: 다른 줄의 한 점에 붙인 끝은 그 줄을 먼저 놓은 뒤 그 위에서 자리를 낸다. 여러 가닥이 지나는 줄은 토막마다 묶음의 지름으로 재고, 이어진 줄끼리는 갈라지는 데에서 처음 떨어질 때까지를 빼고 잰다
  * 좌표는 mm이고 heart를 뺀 것. 일의 양: 줄의 상자에 가까운 부품마다 나무를 한 번 훑고, 가장 가까운 삼각형 몇을 나눈다
  */
 import { type Bvh, buildBvh, countRayHits } from 'opencad-viewer3d/bvh';
 import { closestPtSeg, closestPtTri, closestSegSeg, closestSegTri } from 'opencad-viewer3d/closest';
 import { shapeKind } from '../facekind';
 import type { V3 } from '../math';
-import { add, type Cubic, dot, len, type Line, longOf, routeOf, splitLine, type Stop, sub, type Tight, tightest, unit } from './hose';
+import { add, alongLine, type Cubic, dot, len, type Line, longOf, pointAt, slopeAt, splitLine, sub, type Tight, tightest, unit } from './hose';
+import { type Seat, spansOf } from './hoseroute';
+import { shortest } from './hosereach';
+import { type Kink, netOf, type NetDone, type NetEnd, type WireAsk, type WireDone } from './wires';
+import type { Packed } from './wirepack';
 
 /** 놓인 그물 하나. kinds는 면 꼴의 이름 번호, names는 물음의 것 */
 export interface HoseBody {
@@ -27,18 +32,34 @@ export interface HoseBody {
 }
 export interface HoseLine {
   /** mm. part는 끝과 클램프가 붙은 부품 */
-  stops: (Stop & { part?: string })[];
+  stops: (Seat & { part?: string })[];
   /** 바깥 지름과 둘 틈(mm). 넣지 않았으면 null */
   od: number | null;
   room: number | null;
+  /** 가운데 줄의 가장 작은 굽힘 반지름(628차): 되돌아가야 하는 구간을 이것을 지키게 잇는다. 모르면 비운다 */
+  R?: number | null;
+  /** 다른 줄에 붙인 끝(628차): 그 줄의 번호와, 그 줄의 첫 끝에서 줄을 따라간 길이. 그 끝의 자리와 쪽은 stops의 것을 쓰지 않는다 */
+  ties?: readonly [HoseTie | null, HoseTie | null];
 }
+export interface HoseTie {
+  line: number;
+  at: number | 'from' | 'to';
+}
+/** 여러 가닥의 배선(628차): 줄마다 두 끝의 이름(붙인 끝은 null)과 가닥들 */
+export interface NetAsk {
+  tags: readonly (readonly [Tag | null, Tag | null])[];
+  wires: readonly WireAsk[];
+}
+export type Tag = { tag: string; twice?: true };
+/** 줄을 놓지 못한 까닭: 서로를 붙잡아 돎 · 붙은 자리가 그 줄보다 멂 · 붙은 줄을 놓지 못함 · 점이 겹침 */
+export type Stuck = 'loop' | 'past' | 'line' | 'same';
 export interface HoseBodies {
   bodies: HoseBody[];
   names: readonly string[];
   /** 장면 단위 하나가 몇 mm인지 */
   mm: number;
 }
-export type HoseAsk = { id: number; type: 'hose'; first?: HoseBodies; on: number[]; lines: HoseLine[] };
+export type HoseAsk = { id: number; type: 'hose'; first?: HoseBodies; on: number[]; lines: (HoseLine | null)[]; net?: NetAsk };
 /** 가까운 데 하나: 겉에서 겉까지(0보다 작으면 파고듦), 줄 위의 점과 상대의 점, 줄을 따라간 길이 */
 export interface Close {
   gap: number;
@@ -51,7 +72,9 @@ export interface Close {
   within?: true;
 }
 export interface HoseDone {
+  /** 곡선들과, 구간(잇달은 두 자리 사이)마다 그 첫 곡선의 번호. 길이와 가장 급한 데는 구간마다 */
   route: Cubic[];
+  seg: number[];
   long: number[];
   tight: Tight[];
   /** 가까운 부품들: 둘 틈보다 가깝거나(틈을 넣지 않았으면 닿는 것) 가장 가까운 것 하나. 가까운 차례. 바깥 지름이 없으면 null */
@@ -62,7 +85,12 @@ export interface HoseDone {
   /** 둘 틈보다 가까운 데들(줄을 따라간 길이 — 3D의 색) */
   bad: [number, number][];
 }
-export type HoseAnswer = { id: number; type: 'hose'; lines: (HoseDone | null)[] } | { id: number; type: 'error'; message: string };
+export interface HoseWhole {
+  lines: (HoseDone | null)[];
+  stuck: (Stuck | null)[];
+  net: NetDone | null;
+}
+export type HoseAnswer = ({ id: number; type: 'hose' } & HoseWhole) | { id: number; type: 'error'; message: string };
 
 /** 끝이 붙은 부품을 빼고 잴 가장 먼 데(바깥 지름의 몇 배)와, 제 몸끼리 볼 가장 가까운 데(바깥 지름과 둘 틈을 더한 것의 몇 배) */
 export const [REACH, LOOP] = [3, 4];
@@ -473,11 +501,123 @@ function down(l: Leaf[]): Leaf | undefined {
 
 // ───────────────────────── 답 ─────────────────────────
 
+/** 놓인 줄 하나: 토막들과, 자리마다 줄을 따라간 길이 */
+interface Laid {
+  spans: Cubic[][];
+  route: Cubic[];
+  seg: number[];
+  line: Line;
+  home: number[];
+  /** 곡선마다의 길이와 모두 */
+  longs: number[];
+  total: number;
+}
+/** 줄을 따라 s만큼 간 점: 곡선의 식에서 */
+const pointOn = (m: Pick<Laid, 'route' | 'longs'>, s: number): V3 => { const { i, t } = placeOn(m, s); return pointAt(m.route[i]!, t); };
+/** 줄을 따라 s만큼 간 데의 곡선 번호와 그 위의 자리 */
+function placeOn({ route, longs }: Pick<Laid, 'route' | 'longs'>, s: number): { i: number; t: number } {
+  let i = 0;
+  while (i < route.length - 1 && s > longs[i]!) s -= longs[i++]!;
+  const q = route[i]!;
+  if (!(s > 0)) return { i, t: 0 };
+  if (!(s < longs[i]!)) return { i, t: 1 };
+  let [lo, hi] = [0, 1];
+  let t = s / longs[i]!;
+  for (let k = 0; k < 60 && hi - lo > 1e-13; k++) {
+    const miss = longOf(q, 0, t) - s;
+    if (Math.abs(miss) < 1e-10 * longs[i]!) break;
+    if (miss > 0) hi = t;
+    else lo = t;
+    const next = t - miss / (len(slopeAt(q, t)) || 1);
+    t = next > lo && next < hi ? next : (lo + hi) / 2;
+  }
+  return { i, t };
+}
+const mix = (a: V3, b: V3, t: number): V3 => add(a, sub(b, a), t);
+/** 곡선을 t에서 둘로 */
+function halves(c: Cubic, t: number): [Cubic, Cubic] {
+  const [a, b, d] = [mix(c[0], c[1], t), mix(c[1], c[2], t), mix(c[2], c[3], t)];
+  const [e, f] = [mix(a, b, t), mix(b, d, t)];
+  const m = mix(e, f, t);
+  return [[c[0], a, e, m], [m, f, d, c[3]]];
+}
+/** 줄의 a ~ b에서 가장 급한 데 */
+function tightIn(m: Laid, a: number, b: number): Tight {
+  const [p, q] = [placeOn(m, a), placeOn(m, b)];
+  let best: Tight = { r: Infinity, t: 0, at: pointAt(m.route[p.i]!, p.t) };
+  for (let i = p.i; i <= q.i; i++) {
+    const [t0, t1] = [i === p.i ? p.t : 0, i === q.i ? q.t : 1];
+    if (!(t1 - t0 > 1e-9)) continue;
+    const head = t1 < 1 ? halves(m.route[i]!, t1)[0] : m.route[i]!;
+    const x = tightest(t0 > 0 ? halves(head, t0 / t1)[1] : head);
+    if (x.r < best.r) best = x;
+  }
+  return best;
+}
+/** 이보다 많이 꺾이면(라디안) 굽힘 반지름을 모르고는 길이를 말하지 않는다. 덜 꺾이면 둥글게 도는 것이 모난 것보다 짧다 */
+const SQUARE = Math.PI / 2 + 1e-3;
+/** 굽힘 반지름을 모를 때, 꺾이는 데 둘을 한 번에 도는 것으로 볼 사이(바깥 지름의 몇 배). 넉넉히 잡아 모르는 것을 안다고 하지 않는다 */
+const LOOSE = 20;
+/**
+ * 가닥이 다른 줄로 옮겨 가며 꺾이는 데마다: 꺾이는 각과, 반지름 R을 지키며 돌 때 토막의 합보다 더 드는 길이. 꺾이는 데의 앞뒤로 같은 줄을 따라가는 만큼(많아야 6R) 물러난 두 자리 사이의 가장 짧은 길과 견준다.
+ * 두 다리가 R·tan(각 ÷ 2)보다 길면 둥글게 도는 것이 더 짧아 더 들지 않는다. 꺾이는 데 둘의 사이가 2R보다 가까우면 한 번에 도는 것으로 본다(곧은 모퉁이 둘로도 되돌아선다)
+ */
+function kinksOf(net: NetDone, path: WireDone['path'], made: readonly (Laid | null)[], { R, od }: Pick<WireAsk, 'R' | 'od'>): Kink[] {
+  const legs: { line: number; back: boolean; from: number; to: number; long: number; knot: number }[] = [];
+  for (const { part, back } of path) {
+    const p = net.parts[part]!;
+    const last = legs[legs.length - 1];
+    const [from, to] = back ? [p.b, p.a] : [p.a, p.b];
+    // 줄기를 따라 곧장 지나는 갈림은 꺾이는 데가 아니다. 고리를 돌아 같은 줄을 거꾸로 타는 길은 하나뿐인 길이 될 수 없다
+    if (last && last.line === p.line && last.back === back) [last.to, last.long] = [to, last.long + p.b - p.a];
+    else legs.push({ line: p.line, back, from, to, long: p.b - p.a, knot: back ? p.v : p.u });
+  }
+  const spot = (q: (typeof legs)[number], s: number): { p: V3; d: V3 } => {
+    const m = made[q.line]!;
+    const { i, t } = placeOn(m, s);
+    const d = unit(slopeAt(m.route[i]!, t));
+    return { p: pointAt(m.route[i]!, t), d: q.back ? sub([0, 0, 0], d) : d };
+  };
+  const near = R ? 2 * R : od === null ? Infinity : LOOSE * od;
+  const out: Kink[] = [];
+  for (let i = 1; i < legs.length; ) {
+    let j = i;
+    while (j + 1 < legs.length && legs[j]!.long < near) j++;
+    // 모퉁이 i ~ j: 다리 i − 1에서 들어와 다리 j로 나간다
+    const turnOf = (a: number, b: number): number => Math.acos(Math.max(-1, Math.min(1, dot(spot(legs[a]!, legs[a]!.to).d, spot(legs[b]!, legs[b]!.from).d))));
+    const knots = [...new Set(legs.slice(i, j + 1).map((q) => q.knot))];
+    if (!R) {
+      let most = 0;
+      for (let a = i - 1; a < j; a++) for (let b = a + 1; b <= j; b++) most = Math.max(most, turnOf(a, b));
+      if (most > SQUARE) out.push({ knots, turn: most, more: null });
+    } else {
+      const [a, b] = [legs[i - 1]!, legs[j]!];
+      const [l1, l2] = [Math.min(6 * R, a.long), Math.min(6 * R, b.long)];
+      const [x, y] = [spot(a, a.to + (a.back ? l1 : -l1)), spot(b, b.from + (b.back ? -l2 : l2))];
+      const way = shortest(x.p, x.d, y.p, y.d, R);
+      const drawn = l1 + l2 + legs.slice(i, j).reduce((n, q) => n + q.long, 0);
+      // 온 길로 꼭 되돌아가 두 자리가 겹치면: 한자리에서 반대로 도는 데 드는 길이(원호 셋, 7π/3)
+      const more = (way ? way.mm : ((7 * Math.PI) / 3) * R) - drawn;
+      if (more > 1e-6) out.push({ knots, turn: turnOf(i - 1, j), more });
+    }
+    i = j + 1;
+  }
+  return out;
+}
+/** 굵기가 하나인 데: 줄을 따라 a ~ b */
+interface Piece {
+  l: HoseLine & { od: number };
+  a: number;
+  b: number;
+  poly: Poly;
+}
 /** 부품들을 쥐고 물음마다 답한다: 줄만 바뀌면 나무를 다시 짓지 않는다 */
 export class HoseNear {
   private readonly heart: V3;
   private readonly solids: (Solid | null)[];
   private readonly forms = new Map<Float32Array, Form>();
+  /** 담아 본 묶음들(굵기의 목록마다) */
+  private readonly packs = new Map<string, Packed>();
   private readonly balls: { c: V3; r: number }[] = [];
   constructor(private readonly all: HoseBodies) {
     const { bodies, mm } = all;
@@ -507,59 +647,169 @@ export class HoseNear {
     if (!form) this.forms.set(b.positions, (form = formOf(b, this.all.names)));
     return (this.solids[i] ??= new Solid(b, form, this.all.mm, this.heart));
   }
+  /** 줄을 놓는다: 다른 줄에 붙인 끝은 그 줄을 먼저 놓고 그 위의 점에서 시작한다 */
+  private lay(lines: readonly (HoseLine | null)[]): { made: (Laid | null)[]; stuck: (Stuck | null)[] } {
+    const { heart } = this;
+    const made: (Laid | null)[] = lines.map(() => null);
+    const stuck: (Stuck | null)[] = lines.map(() => null);
+    /** 0 아직 · 1 놓는 중 · 2 놓음 */
+    const state = lines.map(() => 0);
+    const one = (i: number): Laid | null => {
+      if (state[i] === 2) return made[i]!;
+      if (state[i] === 1) return (stuck[i] = 'loop'), null;
+      state[i] = 1;
+      const l = lines[i];
+      const fail = (why: Stuck | null): null => {
+        stuck[i] ??= why;
+        state[i] = 2;
+        return null;
+      };
+      // 끝을 고르지 않은 줄
+      if (!l) return fail(null);
+      const seats = l.stops.map((s): Seat => ({ ...s, p: sub(s.p, heart) }));
+      for (const k of [0, 1] as const) {
+        const tie = l.ties?.[k];
+        if (!tie) continue;
+        const on = lines[tie.line] && one(tie.line);
+        if (!on) return fail(stuck[tie.line] === 'loop' ? 'loop' : 'line');
+        const s = tie.at === 'from' ? 0 : tie.at === 'to' ? on.total : tie.at;
+        if (!(s <= on.total + 1e-6)) return fail('past');
+        seats[k ? seats.length - 1 : 0] = { p: pointOn(on, s) };
+      }
+      // 붙인 끝의 쪽: 다음 자리를 바라본다
+      for (const k of [0, 1] as const) if (l.ties?.[k]) {
+        const [at, to] = k ? [seats.length - 1, seats.length - 2] : [0, 1];
+        const w = sub(seats[to]!.p, seats[at]!.p);
+        if (!(len(w) > 1e-4)) return fail('same');
+        seats[at]!.dir = unit(k ? sub([0, 0, 0], w) : w);
+      }
+      // 클램프의 쪽은 앞뒤 자리를 보아 지나가는 쪽으로(붙인 끝이 없으면 hoseask.ts가 이미 돌렸다)
+      if (l.ties) seats.forEach((s, n) => { if (s.dir && n && n < seats.length - 1 && dot(s.dir, sub(seats[n + 1]!.p, seats[n - 1]!.p)) < 0) s.dir = sub([0, 0, 0], s.dir); });
+      const spans = spansOf(seats, l.R ?? null);
+      if (!spans) return fail('same');
+      const route = spans.flat();
+      const line = splitLine(route, DEV);
+      const seg = spans.map((_, n) => spans.slice(0, n).reduce((m, q) => m + q.length, 0));
+      const longs = route.map((q) => longOf(q));
+      state[i] = 2;
+      // home: 자리마다 줄을 따라간 길이
+      return (made[i] = { spans, route, line, seg, home: [...seg, route.length].map((k) => line.s[line.on.indexOf(k)]!), longs, total: longs.reduce((n, v) => n + v, 0) });
+    };
+    lines.forEach((_, i) => one(i));
+    return { made, stuck };
+  }
   /** 줄마다의 답. 줄을 지을 수 없으면 null */
   answer(lines: readonly HoseLine[], on: readonly number[]): (HoseDone | null)[] {
+    return this.whole(lines, on).lines;
+  }
+  whole(lines: readonly (HoseLine | null)[], on: readonly number[], ask?: NetAsk): HoseWhole {
     const { heart } = this;
     const real = (p: V3): V3 => add(p, heart);
-    const made = lines.map((l) => {
-      const route = routeOf(l.stops.map((s) => ({ ...s, p: sub(s.p, heart) })));
-      return route && { route, line: splitLine(route, DEV) };
+    const { made, stuck } = this.lay(lines);
+    const spot = (t: HoseTie): number => (t.at === 'from' ? 0 : t.at === 'to' ? made[t.line]!.total : t.at);
+    const net = ask ? netOf(made.map((m, i) => m && { long: m.total, ends: [0, 1].map((k): NetEnd => { const t = lines[i]!.ties?.[k]; return t ? { line: t.line, s: spot(t) } : (ask.tags[i]![k] ?? { tag: '' }); }) as [NetEnd, NetEnd] }), ask.wires, this.packs) : null;
+    // 묶음이 굽는 데의 가장 작은 반지름(가운데 줄)
+    for (const p of net?.parts ?? []) if (p.wires.length) { const t = tightIn(made[p.line]!, p.a, p.b); p.tight = { r: t.r, at: real(t.at) }; }
+    const turned = new Map<string, Kink[]>();
+    net?.wires.forEach((w, i) => {
+      if (w.path.length < 2) return;
+      const { R = null, od } = ask!.wires[i]!;
+      const key = JSON.stringify([w.path, R, R ? 0 : od]);
+      if (!turned.has(key)) turned.set(key, kinksOf(net, w.path, made, { R, od }));
+      w.kinks = turned.get(key)!;
     });
-    const polys = made.map((m) => m && new Poly(m.line, [[0, Infinity]]));
-    return lines.map((l, no): HoseDone | null => {
+    // ── 굵기가 하나인 데로 나눈다: 가닥이 지나는 토막은 묶음의 지름, 아니면 넣은 바깥 지름 ──
+    const pieces = made.map((m, i): Piece[] => {
+      if (!m) return [];
+      const l = lines[i]!;
+      const end = m.line.s[m.line.s.length - 1]!;
+      const own = net?.parts.filter((p) => p.line === i) ?? [];
+      const sizes: [number, number, number | null][] = own.some((p) => p.wires.length || p.maybe.length) ? own.map((p) => [p.a, p.b === m.total ? end : p.b, p.wires.length || p.maybe.length ? (p.hi === null ? null : Math.max(p.hi, l.od ?? 0)) : l.od]) : [[0, end, l.od]];
+      return sizes.flatMap(([a, b, od]) => (od === null ? [] : [{ l: { ...l, od }, a, b, poly: new Poly(m.line, [[a, sizes.length === 1 ? Infinity : b]]) }]));
+    });
+    // ── 이어진 줄의 무리와, 줄마다 갈라지는 데들 ──
+    const kin = lines.map((_, i) => i);
+    const head = (i: number): number => (kin[i] === i ? i : (kin[i] = head(kin[i]!)));
+    const forks: number[][] = lines.map(() => []);
+    lines.forEach((l, i) => l?.ties?.forEach((t, k) => {
+      if (!t || !made[i] || !made[t.line]) return;
+      kin[head(i)] = head(t.line);
+      forks[i]!.push(k ? made[i]!.total : 0);
+      forks[t.line]!.push(spot(t));
+    }));
+    /** 이어진 줄 k와 잴 때 줄 i에서 뺄 데: 갈라지는 데마다 앞뒤로, 상대에게서 둘 틈만큼 처음 떨어질 때까지 */
+    const widest = (i: number): number => pieces[i]!.reduce((n, x) => Math.max(n, x.l.od), 0);
+    const whole = made.map((m) => m && new Poly(m.line, [[0, Infinity]]));
+    const parted = (i: number, k: number): [number, number][] => {
+      const need = (widest(i) + widest(k)) / 2 + (lines[i]!.room ?? 0) + 0.02 * widest(i);
+      const { line, total } = made[i]!;
+      const step = Math.max(widest(i) / 4, total / 2000);
+      const close = (s: number): boolean => whole[k]!.toPoint(alongLine(line, s), need) < need;
+      return forks[i]!.map((s): [number, number] => {
+        let [lo, hi] = [s, s];
+        while (lo > 0 && close(lo)) lo -= step;
+        while (hi < total && close(hi)) hi += step;
+        return [lo, hi];
+      });
+    };
+    const done = lines.map((l, no): HoseDone | null => {
       const m = made[no];
-      if (!m) return null;
-      const long = m.route.map((q) => longOf(q));
+      if (!m || !l) return null;
+      const long = m.spans.map((x, i) => m.longs.slice(m.seg[i]!, m.seg[i]! + x.length).reduce((n, v) => n + v, 0));
       const out: HoseDone = {
-        route: m.route.map((q) => q.map(real) as unknown as Cubic), long, others: [], self: null, near: null, bad: [],
-        tight: m.route.map((q) => { const t = tightest(q); return { ...t, at: real(t.at) }; }),
+        route: m.route.map((q) => q.map(real) as unknown as Cubic), seg: m.seg, long, others: [], self: null, near: null, bad: [],
+        tight: m.spans.map((x) => { const t = x.map(tightest).reduce((a, b) => (b.r < a.r ? b : a)); return { ...t, at: real(t.at) }; }),
       };
-      const { od } = l;
-      if (od === null) return out;
-      const whole = polys[no]!;
+      const own = pieces[no]!;
+      if (!own.length) return out;
+      const room = l.room ?? 0;
+      const od = own.reduce((n, x) => Math.max(n, x.l.od), 0);
       const close = (h: { d: number; i: number; c1: V3; c2: V3; rough?: boolean }, p: Poly, r: number, more: number): Close => ({ gap: h.d - r - more, at: real(h.c1), to: real(h.c2), s: p.along(h.i, h.c1), ...(h.rough ? { rough: true as const } : {}) });
-      out.near = this.around(l, m.line, whole, on, close);
-      lines.forEach((o, k) => {
-        if (k === no || !polys[k] || o.od === null) return;
-        const h = whole.toPoly(polys[k]!);
-        if (h) out.others.push({ ...close(h, whole, (od + o.od) / 2, 2 * DEV), line: k });
+      const by = new Map<number, Close & { body: number }>();
+      for (const x of own) for (const h of this.around(x, m, on, close)) if (!(by.get(h.body)?.gap! <= h.gap)) by.set(h.body, h);
+      out.near = [...by.values()].sort((a, b) => a.gap - b.gap).filter((x, k) => k === 0 || x.gap < room);
+      lines.forEach((_, k) => {
+        if (k === no) return;
+        let best: (Close & { line: number }) | null = null;
+        // 이어진 줄끼리는 갈라지는 데에서 닿아 있는 것이 맞다
+        const cut = head(no) === head(k) && own.length && pieces[k]!.length ? parted(no, k) : [];
+        for (const x of own) for (const y of pieces[k]!) {
+          const p = cut.length ? new Poly(m.line, cut.reduce<[number, number][]>((l, [u, v]) => l.flatMap(([a, b]) => ([[a, Math.min(b, u)], [Math.max(a, v), b]] as [number, number][]).filter(([a, b]) => b - a > 1e-9)), [[x.a, x.b]])) : x.poly;
+          const h = p.size ? p.toPoly(y.poly) : null;
+          const got = h && { ...close(h, p, (x.l.od + y.l.od) / 2, 2 * DEV), line: k };
+          if (got && (!best || got.gap < best.gap)) best = got;
+        }
+        if (best) out.others.push(best);
       });
       out.others.sort((a, b) => a.gap - b.gap);
-      const wide = od + (l.room ?? 0);
+      const wide = od + room;
       // 토막이 길면 어디부터가 먼 데인지 흐려진다: 잘게 나눈 줄로
-      const own = new Poly(m.line, [[0, Infinity]], wide / 8).toSelf((LOOP - 0.25) * wide, wide);
-      if (own) out.self = close(own, whole, od, 2 * DEV);
+      const fine = new Poly(m.line, [[0, Infinity]], wide / 8);
+      const self = fine.toSelf((LOOP - 0.25) * wide, wide);
+      if (self) out.self = close(self, fine, od, 2 * DEV);
       // 둘 틈보다 가까운 데들을 줄을 따라
-      const need = od / 2 + (l.room ?? 0);
-      const near = out.near.filter((x) => x.gap < (l.room ?? 0)).map((x) => x.body);
-      const total = long.reduce((n, v) => n + v, 0);
+      const near = out.near.filter((x) => x.gap < room).map((x) => x.body);
+      const total = m.line.s[m.line.s.length - 1]!;
       const step = Math.max(od / 4, total / 300);
       if (near.length)
         for (let s = 0; s < total; s += step) {
+          const x = own.find((q) => s < q.b) ?? own[own.length - 1]!;
+          if (s + step < x.a) continue;
           const bit = new Poly(m.line, [[s, Math.min(total, s + step)]]);
-          if (!near.some((b) => !this.spared(l, m.line, b).some(([x, y]) => s + step > x && s < y) && this.solid(b).nearest(bit, need + DEV, true))) continue;
+          if (!near.some((b) => !this.spared(x.l, m, b).some(([a, z]) => s + step > a && s < z) && this.solid(b).nearest(bit, x.l.od / 2 + room + DEV, true))) continue;
           const last = out.bad[out.bad.length - 1];
           if (last && last[1] >= s - 1e-9) last[1] = Math.min(total, s + step);
           else out.bad.push([s, Math.min(total, s + step)]);
         }
       return out;
     });
+    return { lines: done, stuck, net };
   }
   /** 이 부품을 빼고 잴 데들(줄을 따라간 길이): 거기에 붙은 끝과 클램프에서 둘 틈만큼 떨어지는 데까지 */
-  private readonly known = new WeakMap<Line, Map<number, [number, number][]>>();
-  private spared(l: HoseLine, line: Line, body: number): [number, number][] {
-    let by = this.known.get(line);
-    if (!by) this.known.set(line, (by = new Map()));
+  private readonly known = new WeakMap<HoseLine, Map<number, [number, number][]>>();
+  private spared(l: HoseLine, { line, home: homes }: Laid, body: number): [number, number][] {
+    let by = this.known.get(l);
+    if (!by) this.known.set(l, (by = new Map()));
     const had = by.get(body);
     if (had) return had;
     const { part } = this.all.bodies[body]!;
@@ -568,7 +818,7 @@ export class HoseNear {
     const need = od / 2 + (l.room ?? 0) + 0.02 * od;
     const out = l.stops.flatMap((stop, i): [number, number][] => {
       if (stop.part !== part) return [];
-      const home = line.s[line.on.indexOf(i)]!;
+      const home = homes[i]!;
       return ([1, -1] as const).map((way): [number, number] => {
         let far = 0;
         const end = Math.min(REACH * od, way > 0 ? total - home : home);
@@ -584,14 +834,14 @@ export class HoseNear {
     by.set(body, out);
     return out;
   }
-  private around(l: HoseLine, line: Line, whole: Poly, on: readonly number[], close: (h: { d: number; i: number; c1: V3; c2: V3; rough?: boolean }, p: Poly, r: number, more: number) => Close): (Close & { body: number })[] {
-    const r = l.od! / 2;
+  private around({ l, a: from, b: to, poly: whole }: Piece, m: Laid, on: readonly number[], close: (h: { d: number; i: number; c1: V3; c2: V3; rough?: boolean }, p: Poly, r: number, more: number) => Close): (Close & { body: number })[] {
+    const { line } = m;
+    const r = l.od / 2;
     const need = r + (l.room ?? 0) + DEV;
-    const total = line.s[line.s.length - 1]!;
     const held = new Set(l.stops.flatMap((s) => s.part ?? []));
     /** 빠진 데를 뺀 나머지 */
     const rest = (cut: readonly (readonly [number, number])[]): [number, number][] => {
-      let left: [number, number][] = [[0, total]];
+      let left: [number, number][] = [[from, to]];
       for (const [x, y] of cut) left = left.flatMap(([a, b]) => [[a, Math.min(b, x)], [Math.max(a, y), b]] as [number, number][]).filter(([a, b]) => b - a > 1e-9);
       return left;
     };
@@ -603,7 +853,7 @@ export class HoseNear {
       const body = this.solid(i);
       const look = (ranges: [number, number][], cut: number): (Close & { body: number }) | null => {
         if (!ranges.length) return null;
-        const p = ranges.length === 1 && ranges[0]![0] === 0 && ranges[0]![1] === total ? whole : new Poly(line, ranges);
+        const p = ranges.length === 1 && ranges[0]![0] === from && ranges[0]![1] === to ? whole : new Poly(line, ranges);
         // 겉을 지나지 않아도 속에 들어 있을 수 있다: 이어진 데마다 첫 점 하나
         for (const [a] of ranges) {
           const k = p.s.findIndex(([x]) => x >= a - 1e-9);
@@ -614,13 +864,13 @@ export class HoseNear {
       };
       let got: (Close & { body: number }) | null;
       if (held.has(body.body.part)) {
-        got = look(rest(this.spared(l, line, i)), need);
+        got = look(rest(this.spared(l, m, i)), need);
         if (!got || got.gap >= (l.room ?? 0)) {
           // 닿은 데에서 막 떨어진 자리가 아니라, 바깥 지름의 REACH배보다 먼 데의 가장 가까운 것
-          const zones = l.stops.flatMap((s, k): [number, number][] => { if (s.part !== body.body.part) return []; const home = line.s[line.on.indexOf(k)]!; return [[home - REACH * l.od!, home + REACH * l.od!]]; });
+          const zones = l.stops.flatMap((s, k): [number, number][] => { if (s.part !== body.body.part) return []; const home = m.home[k]!; return [[home - REACH * l.od, home + REACH * l.od]]; });
           got = look(rest(zones), Math.max(best, need));
         }
-      } else got = look([[0, total]], Math.max(best, need));
+      } else got = look([[from, to]], Math.max(best, need));
       if (!got) continue;
       out.push(got);
       best = Math.min(best, got.gap + r + DEV);

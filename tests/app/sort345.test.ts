@@ -155,9 +155,12 @@ const SORT_LINES: Record<string, number> = {
   'src/app/lift.ts': 2,
   // 626차: 호스와 케이블 — 지름마다의 합은 가는 것부터, 걸리는 부품과 줄은 가까운 것부터, 볼 부품은 상자가 가까운 것부터(보이지 않음)
   'src/app/hoseask.ts': 1,
-  'src/app/hosenear.ts': 3,
+  // 628차: 토막마다 잰 가까운 것을 모아 다시 세움(hosenear — 가까운 차례), 자세의 차례(hosemove), 줄 위의 자리와 담을 가닥의 굵은 차례(보이지 않음)
+  'src/app/hosenear.ts': 4,
+  'src/app/wires.ts': 2,
+  'src/app/wirepack.ts': 3,
   // 627차: 움직일 때의 호스 — 볼 자세와 짐작의 차례(보이지 않음)
-  'src/app/hosemove.ts': 5,
+  'src/app/hosemove.ts': 6,
   'src/app/hosereach.ts': 1,
   // 626차: 밖에서 보이지 않는 부품은 막힌 것 · 보이지 않는 것 · 거의 보이지 않는 것의 차례, 겨눌 점은 틈의 가운데에 가까운 것부터(보이지 않음)
   'src/app/scrubview.ts': 1,

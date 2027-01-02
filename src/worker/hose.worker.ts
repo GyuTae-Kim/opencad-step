@@ -17,7 +17,7 @@ ctx.onmessage = ({ data: req }: MessageEvent<HoseAsk | RideAsk>) => {
   try {
     if (req.type === 'ride') return tell({ id, type: 'ride', spans: ride(req) });
     if (req.first) held = new HoseNear(req.first);
-    tell({ id, type: 'hose', lines: held!.answer(req.lines, req.on) });
+    tell({ id, type: 'hose', ...held!.whole(req.lines, req.on, req.net) });
   } catch (e) {
     tell({ id, type: 'error', message: errorText(e) });
   }
