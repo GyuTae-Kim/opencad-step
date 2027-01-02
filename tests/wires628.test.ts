@@ -10,7 +10,7 @@ import { type OneMove, ride } from '../src/app/hosemove';
 import { HoseNear } from '../src/app/hosenear';
 import { spansOf } from '../src/app/hoseroute';
 import { leastRound, packRound } from '../src/app/wirepack';
-import { bundleOf, type Harness, judgeNet, netAsk, readWires, type Wire, wiresText } from '../src/app/wiresask';
+import { bundleOf, type Harness, judgeNet, kinkSaid, netAsk, netHead, readWires, type Wire, wiresText } from '../src/app/wiresask';
 import type { V3 } from '../src/math';
 
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
@@ -123,6 +123,22 @@ describe('628차 가닥의 길과 길이', () => {
     const more = got.wires[1]!.kinks[0]!.more!;
     // 온 길을 거의 되돌아가는 데에서 반 바퀴를 넘게 돈다: 적어도 반 바퀴(60π)에서 두 다리를 뺀 것보다 길고, 두 바퀴보다 짧다
     expect([got.wires.map((w) => w.kinks.map((k) => [k.deg, k.more === null])), near(got.wires[0]!.cut!, (long + 15) * 1.1, 1e-6), more > 0 && more < 240 * Math.PI, near(got.wires[1]!.cut!, (long + more + 15) * 1.1, 1e-6), got.wires[2]!.cut, near(got.wires[3]!.cut!, (180 + Math.hypot(100, 30) + 10) * 1.1, 1e-6)]).toEqual([[[], [[163, false]], [[163, true]], []], true, true, true, null, true]);
+  });
+
+  it('629차: 90도까지 꺾여도 줄을 따라 돌 자리가 굽힘 반지름에 모자라면 얼마나 모자란지 말한다. 물러나는 것은 클램프 · 곧게 나갈 길이 · 옆의 꺾임까지다', () => {
+    const bent = (from: string, to: string, bend: number | null, od: number | null = 2): Wire => ({ ...wire(from, to, od), bend });
+    const room = (x: ReturnType<typeof answer>): (number | null)[] => x.wires.map((w) => { const k = w.kinks.find((q) => q.room); return k ? Number(k.room!.most.toFixed(6)) : null; });
+    // A → C는 120과 80 사이의 90도: 가운데 반지름 80까지. 굽은 안쪽에서는 1만큼 작다
+    const plainFork = answer([trunk, limb], [bent('A', 'C', 78), bent('A', 'C', 99), bent('A', 'C', null), bent('A', 'C', 99, null)]);
+    const held = answer([{ ...trunk, via: [{ p: [90, 0, 0], dir: [1, 0, 0], part: '', name: '' }] }, limb], [bent('A', 'C', 40), bent('B', 'C', 40)]);
+    const lead = answer([{ ...trunk, leads: [100, 0] }, limb], [bent('A', 'C', 40)]);
+    // 줄기의 120과 180에서 저마다 위로 갈라진 두 가지를 잇는 가닥: 90도 둘이 사이의 60을 나눠 쓴다(30씩)
+    const other = run('3', { ties: [{ run: '1', at: 180 }, null], to: end([180, 80, 0], [0, -1, 0], 'D') });
+    const two = answer([trunk, limb, other], [bent('C', 'D', 25), bent('C', 'D', 29.5)]);
+    // 지나온 갈림의 뒤에 있는 끝의 곧은 몫은 이 가닥을 붙잡지 않는다
+    const behind = answer([{ ...trunk, leads: [150, 0] }, limb, other], [bent('C', 'D', 25), bent('C', 'D', 29.5)]);
+    const said = kinkSaid(plainFork.wires[1]!.kinks[0]!, { ...plain, up: (v) => v.toFixed(3), down: (v) => v.toFixed(3) });
+    expect([room(plainFork), plainFork.wires[1]!.cut !== null, said.map((x) => [x.bad, x.text.includes('돌 수 있는 반지름 79.000'), x.text.includes('모자람 20.000')]), plainFork.cramped, netHead(plainFork), plainFork.blank.filter((x) => x.includes('돌 자리')).length, room(held), room(lead), room(two), room(behind)]).toEqual([[null, 79, null, null], true, [[false, false, false], [true, true, true]], 1, '갈라지는 데에서 돌 자리가 모자란 가닥 1개', 2, [29, null], [19], [null, 29], [null, 29]]);
   });
 
   it('서로에게 붙은 줄과 줄의 길이를 넘는 자리는 놓지 않고, 끝점에 붙인 가지는 줄기를 모두 지난다', () => {

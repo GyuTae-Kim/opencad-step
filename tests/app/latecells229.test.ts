@@ -1476,6 +1476,10 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'hoseview.ts': 1,
       // 627차: 움직일 때의 그래프 — SVG의 자리
       'hosemoveview.ts': 4,
+      // 629차: O링 자리 — 줄을 잇는 열쇠와 공칭의 글(십진수로 견줌), 수 칸의 값과 SVG의 자리, 엑셀 · CSV의 수
+      'oringask.ts': 2,
+      'oringpane.ts': 5,
+      'oringpaper.ts': 1,
       // 628차: 가닥의 표를 고칠 수 있는 글로 — 다시 읽는 수(늘 마침표)
       'wiresask.ts': 1,
       // 609차: 놓는 차례 표의 원점(기계가 읽는 CSV)

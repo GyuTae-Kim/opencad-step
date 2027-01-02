@@ -420,7 +420,7 @@ export class Join {
     return x;
   }
   /** 원호 · 곧은 토막 · 원호. hint는 앞 자세의 두 원호이고, quick이면 거의 되돌아서는 짐작은 하지 않는다 */
-  straight(hint?: readonly number[], quick = false): Way | null {
+  straight(hint?: readonly number[], quick = false, all?: Way[]): Way | null {
     const { A, B, D, d } = this;
     let best: Way | null = null;
     /** 그쪽으로 돌아설 짐작들: 가까운 쪽으로, 먼 쪽으로, 되돌아서는 편이면 여섯 쪽으로 반 바퀴쯤과 그보다 더 */
@@ -436,7 +436,8 @@ export class Join {
     const list = [...starts(A, w).flatMap((p) => ends.map((t) => [...p, ...t])), ...(hint ? [hint] : [])];
     // 가까운 쪽으로 도는 첫 짐작과 앞 자세의 것은 늘 본다
     if (hint) list.splice(1, 0, list.pop()!);
-    const found: Way[] = [];
+    // all을 주면 가장 짧은 것에서 그치지 않고 찾은 길을 모두 담는다(629차)
+    const found: Way[] = all ?? [];
     const look = (s: readonly number[]): Way | null => {
       const got = this.meet(s, quick ? 15 : 40);
       if (!got) return null;
@@ -449,7 +450,7 @@ export class Join {
       return way;
     };
     for (const [i, s] of list.entries()) {
-      if (i > (hint ? 1 : 0) && best && (best as Way).long <= d + HALF) return best;
+      if (!all && i > (hint ? 1 : 0) && best && (best as Way).long <= d + HALF) return best;
       look(s);
     }
     if (quick) return best;
@@ -548,6 +549,13 @@ export function shortest(p: V3, u: V3, q: V3, v: V3, R: number, hint: Hint = {},
   if (r) hint.x = r.x!;
   const w = s && r ? (r.long < s.long ? r : s) : (s ?? r);
   return w && { ...w, mm: w.long * R };
+}
+/** 원호 둘과 곧은 토막으로 잇는 길들이 도는 각의 합과 길이(629차): 가장 짧은 것이 덜 도는 것은 아니라 찾은 것을 모두 낸다. 나선처럼 비틀리며 도는 길은 보지 않는다 */
+export function bowsOf(p: V3, u: V3, q: V3, v: V3, R: number): { turn: number; mm: number }[] {
+  const j = new Join(p, u, q, v, R);
+  const all: Way[] = [];
+  if (j.d > 1e-9 && Number.isFinite(j.d)) j.straight(undefined, true, all);
+  return all.map((s) => ({ turn: Math.hypot(...s.a) + Math.hypot(...s.b), mm: s.long * R }));
 }
 /** 그 길의 점들(mm) */
 export function traceOf(p: V3, u: V3, q: V3, v: V3, R: number, w: Way, step = 0.1): V3[] {

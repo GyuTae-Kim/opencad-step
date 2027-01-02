@@ -12,7 +12,7 @@
  * 일의 양: 형상마다 삼각형 한 번(그리고 구멍 찾기), 벽마다 상자 나무에서 축이 걸치는 것만. 거르는 셈은 한 벽에 걸친 짝끼리만 견준다. 살이 있는지는 지름이 겹친 짝마다 축 부품의 삼각형 한 번
  */
 import { shapeKind } from '../facekind';
-import { findHoles, type HoleShape } from './holes';
+import { findHoles, type HoleResult, type HoleShape } from './holes';
 import { Boxes } from './project';
 
 export type V3 = [number, number, number];
@@ -111,6 +111,8 @@ export interface Wall {
   /** 장공이면 다른 끝의 축까지 */
   slot?: V3;
   half?: true;
+  /** 벽이 덮지 않은 가장 넓은 각(라디안). 온 바퀴면 0에 가깝다(629차 — gland.ts) */
+  gap?: number;
 }
 /** 구멍의 입구 하나 */
 export interface Mouth {
@@ -148,13 +150,14 @@ export function lines(list: readonly { o: V3; a: V3 }[], from: V3, near: number)
   return up.map((_, i) => rootOf(up, i));
 }
 
-export function readShape(s: HoleShape): Shape {
+/** 형상 하나의 벽과 입구. found를 주면 구멍을 찾지 않고 그것을 쓴다(벽만 볼 때 — gland.ts) */
+export function readShape(s: HoleShape, found: Pick<HoleResult, 'holes' | 'bent' | 'unread'> = findHoles(s)): Shape {
   const { positions: P, indices: I, triStart, params } = s;
   const vert = (t: number): V3 => {
     const v = (I ? I[t]! : t) * 3;
     return [P[v]!, P[v + 1]!, P[v + 2]!];
   };
-  const { holes: straight, bent = [], unread } = findHoles(s);
+  const { holes: straight, bent = [], unread } = found;
   // 굽힌 관의 끝에도 마개나 이음관을 끼운다(604차)
   const holes = [...straight, ...bent];
   const out: Shape = { walls: [], mouths: [], unread: !!unread };
@@ -221,7 +224,7 @@ export function readShape(s: HoleShape): Shape {
         top = Math.max(top, q.z1);
       }
       const { gap, mid } = widest(spans.slice(i, j).flatMap((q) => q.arcs));
-      const w: Wall = { o, a, lo: first.z0, hi: top, r: first.r, hole: first.hole, line: no, faces: spans.slice(i, j).map((q) => q.f) };
+      const w: Wall = { o, a, lo: first.z0, hi: top, r: first.r, hole: first.hole, line: no, faces: spans.slice(i, j).map((q) => q.f), gap };
       if (w.hole && Math.abs(gap - Math.PI) < 0.1) halves.push({ w, u: along(x.map((v) => -v * Math.cos(mid)) as V3, y, -Math.sin(mid)) });
       else if (gap <= (w.hole ? HOLE_GAP : PIN_GAP)) out.walls.push(w);
     }

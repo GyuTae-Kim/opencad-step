@@ -18,7 +18,7 @@ import { ownBend, rangeText, rideHead, RIDE_CUT_NOTE, RIDE_LIMITS, type SpanSaid
 import type { RideSource } from './hosemoveview';
 import type { HoseDone, Stuck } from './hosenear';
 import type { NetDone } from './wires';
-import { bundleOf, kinkText, NET_LIMITS, netHead, type NetSaid, STUCK, WIRE_CUT_NOTE, type WireSaid } from './wiresask';
+import { bundleOf, kinkSaid, NET_LIMITS, netHead, type NetSaid, STUCK, WIRE_CUT_NOTE, type WireSaid } from './wiresask';
 import { poseTextOf } from './linkask';
 import { inker } from './nameink';
 import type { P2 } from './outline';
@@ -146,7 +146,7 @@ function wireRows(s: HoseSource, f: Fmt, tr: Say): (string | number)[][] {
   const n = (v: number | null): number | string => (v === null ? '' : t.n(v));
   return [
     [tr('이름'), tr('첫 끝'), tr('뒤 끝'), `${tr(NAME.od)}${u}`, `${tr('굽힘 반지름')}${u}`, `${tr('자를 길이')}${u}`, `${tr('지나는 길의 길이')}${u}`, tr('지나는 길'), tr('비고')],
-    ...x.wires.map((w): (string | number)[] => [wireName(w, tr), clean(w.wire.from), clean(w.wire.to), n(w.wire.od), n(w.wire.bend), w.cut === null ? '' : t.upNum(w.cut), w.long === null ? '' : t.upNum(w.long), w.knots.map((k) => knotName(x, k, tr)).join(' → '), w.why ? [tr(w.why), ...(w.tag ? [clean(w.tag)] : [])].join(' ') : [...w.kinks.map((k) => `${k.knots.map((q) => knotName(x, q, tr)).join(' → ')} · ${tr(kinkText(k, t))}`), ...(w.cut === null && !w.kinks.some((k) => k.more === null) ? [tr('물리는 길이나 가닥의 여유를 넣지 않음')] : [])].join('; ')]),
+    ...x.wires.map((w): (string | number)[] => [wireName(w, tr), clean(w.wire.from), clean(w.wire.to), n(w.wire.od), n(w.wire.bend), w.cut === null ? '' : t.upNum(w.cut), w.long === null ? '' : t.upNum(w.long), w.knots.map((k) => knotName(x, k, tr)).join(' → '), w.why ? [tr(w.why), ...(w.tag ? [clean(w.tag)] : [])].join(' ') : [...w.kinks.flatMap((k) => kinkSaid(k, t).map((q) => `${k.knots.map((c) => knotName(x, c, tr)).join(' → ')} · ${tr(q.text)}`)), ...(w.cut === null && !w.kinks.some((k) => k.more === null) ? [tr('물리는 길이나 가닥의 여유를 넣지 않음')] : [])].join('; ')]),
   ];
 }
 /** 토막마다 한 줄 */
@@ -274,7 +274,7 @@ export function hosePdf(s: HoseSource, f: Fmt, viewer: Viewer3d | null, photo: (
   y -= 1;
   const bad = got.reduce((n, v) => n + (v?.bad.length ?? 0), 0);
   if (bad) para(`! ${tr(`고칠 데 ${fmtCount(bad)}곳`)}`, 3.5, 5.6);
-  const lost = s.net ? s.net.said.lost + s.net.said.bent : 0;
+  const lost = s.net ? s.net.said.lost + s.net.said.bent + s.net.said.cramped : 0;
   if (lost) para(`! ${tr(netHead(s.net!.said))}`, 3.5, 5.6);
   const torn = s.ride?.list.reduce((n, v) => n + (v?.bad.length ?? 0), 0) ?? 0;
   if (torn) para(`! ${tr(`움직일 때 고칠 데 ${fmtCount(torn)}곳`)}`, 3.5, 5.6);
@@ -348,14 +348,14 @@ export function hosePdf(s: HoseSource, f: Fmt, viewer: Viewer3d | null, photo: (
     if (y - 40 < area.y) turn();
     y -= 2;
     para(tr('여러 가닥의 배선'), 3.5, 5.8);
-    para(`${x.lost || x.bent ? '! ' : ''}${tr(netHead(x))}`);
+    para(`${x.lost || x.bent || x.cramped ? '! ' : ''}${tr(netHead(x))}`);
     for (const q of x.blank) para(tr(q));
     for (const q of x.twins) para(`${tr('이름이 같은 가닥이 있습니다. 따로 세었습니다:')} ${clean(q.name)} ×${fmtCount(q.many)}`);
     para(`${tr('가닥의 여유')} ${spare === null ? blank : `${f.num(spare, 3)}%`}`);
     y -= 2;
     table([[tr('가닥'), 24], [tr('첫 끝'), 18], [tr('뒤 끝'), 18], [`${tr(NAME.od)}${u}`, 15, true], [`${tr('자를 길이')}${u}`, 21, true], [`${tr('지나는 길의 길이')}${u}`, 21, true], [tr('지나는 길'), 0]], cells(wireRows(s, f, tr), [0, 1, 2, 3, 5, 6, 7]));
     for (const w of x.wires) if (w.why) para(`! ${wireName(w, tr)}: ${tr(w.why)}${w.tag ? ` ${clean(w.tag)}` : ''}`);
-    for (const w of x.wires) for (const k of w.kinks) para(`${k.more === null ? '! ' : ''}${wireName(w, tr)}: ${k.knots.map((q) => knotName(x, q, tr)).join(' → ')} · ${tr(kinkText(k, t))}`);
+    for (const w of x.wires) for (const k of w.kinks) for (const q of kinkSaid(k, t)) para(`${q.bad ? '! ' : ''}${wireName(w, tr)}: ${k.knots.map((c) => knotName(x, c, tr)).join(' → ')} · ${tr(q.text)}`);
     if (x.wires.some((w) => w.cut !== null)) para(tr(WIRE_CUT_NOTE));
     y -= 2;
     table([['No.', 8, true], [tr('줄'), 20], [tr('묶음의 토막'), 30], [`${tr('길이')}${u}`, 15, true], [tr('가닥 수'), 12, true], [`${tr('들어가는 지름')}${u}`, 18, true], [`${tr('이보다 작을 수는 없는 지름')}${u}`, 22, true], [tr('지나는 가닥'), 0]], cells(partRows(s, f, tr), [0, 1, 2, 3, 4, 5, 6, 8], [0, 4]));

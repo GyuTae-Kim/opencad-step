@@ -107,6 +107,8 @@ const WAITS: Record<string, number> = {
   'src/app/torchview.ts': 1,
   // 610차: 들어 올릴 때의 묶음(C25) · 부피를 기다림과 저장(그 문서의 같은 묶음일 때만)
   'src/app/hosetool.ts': 1,
+  // 629차: O링 자리 — 줄과 칸의 조각(문서가 그대로이고 그 자리가 붙어 있을 때만), 저장하는 조각(문서가 그대로일 때만)
+  'src/app/oringview.ts': 2,
   'src/app/hoseview.ts': 5,
   'src/app/hosemoveview.ts': 4,
   'src/app/lifttool.ts': 1,

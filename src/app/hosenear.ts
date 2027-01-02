@@ -13,9 +13,9 @@ import { type Bvh, buildBvh, countRayHits } from 'opencad-viewer3d/bvh';
 import { closestPtSeg, closestPtTri, closestSegSeg, closestSegTri } from 'opencad-viewer3d/closest';
 import { shapeKind } from '../facekind';
 import type { V3 } from '../math';
-import { add, alongLine, type Cubic, dot, len, type Line, longOf, pointAt, slopeAt, splitLine, sub, type Tight, tightest, unit } from './hose';
+import { add, alongLine, type Cubic, cross, dot, len, type Line, longOf, pointAt, slopeAt, splitLine, sub, type Tight, tightest, unit } from './hose';
 import { type Seat, spansOf } from './hoseroute';
-import { shortest } from './hosereach';
+import { bowsOf, shortest } from './hosereach';
 import { type Kink, netOf, type NetDone, type NetEnd, type WireAsk, type WireDone } from './wires';
 import type { Packed } from './wirepack';
 
@@ -558,11 +558,50 @@ function tightIn(m: Laid, a: number, b: number): Tight {
 const SQUARE = Math.PI / 2 + 1e-3;
 /** 굽힘 반지름을 모를 때, 꺾이는 데 둘을 한 번에 도는 것으로 볼 사이(바깥 지름의 몇 배). 넉넉히 잡아 모르는 것을 안다고 하지 않는다 */
 const LOOSE = 20;
+/** 꺾이는 데의 한쪽 다리: 꺾이는 데에서 물러난 만큼(0 ~ long)의 점과 가는 쪽, 거기까지 줄이 굽은 각의 합 */
+export interface Leg {
+  long: number;
+  at: (s: number) => { p: V3; d: V3 };
+  turned: (s: number) => number;
+}
+const angle = (u: V3, v: V3): number => Math.atan2(len(cross(u, v)), dot(u, v));
+/** 물러나 볼 데: 곧은 두 다리에서 드는 만큼의 몇 배와, 다리의 끝 */
+const [BACK_OFF, NEAR_OFF, PART_OFF] = [[1.02, 1.25, 1.6, 2.2, 3.5], [0.85, 1, 1.15, 1.4], [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1]];
+/**
+ * 두 줄을 따라가다 이 자리에서 둥글게 옮겨 탈 수 있는 가장 큰 반지름(629차). 놓인 줄보다 더 돌지 않는 길만 본다: 바깥으로 벌렸다 드는 길이나 한 바퀴를 도는 길은 줄을 따라간 것이 아니다.
+ * 두 다리가 곧으면 짧은 다리 ÷ tan(각 ÷ 2)이다. 굽은 다리와 꺾이는 데가 둘인 데는 물러날 자리를 몇 대어 보고, 못 찾으면 모자란다고 한다. need까지 되면 need를 낸다. mid는 사이의 짧은 다리들까지 도는 각의 합과 그 다리들의 길이
+ */
+export function widestTurn(a: Leg, b: Leg, need: number, mid: { turn: number; long: number } | null = null): number {
+  const turn = angle(a.at(0).d, b.at(0).d);
+  const [ca, cb] = [a.turned(a.long), b.turned(b.long)];
+  const t = Math.tan(Math.min(turn, Math.PI) / 2);
+  if (!mid && ca + cb < 1e-7) return turn > Math.PI - 1e-9 ? 0 : Math.min(need, t > 1e-12 ? Math.min(a.long, b.long) / t : need);
+  const fits = (r: number): boolean => {
+    // 곧은 다리는 끝까지와, 상대가 굽은 데에서 거의 다 돌아 온 때를 위해 가까운 데. 굽은 다리는 드는 만큼의 둘레와, 다른 다리가 짧으면 그 길이의 둘레, 다리를 고르게 나눈 데
+    const off = (l: Leg, bent: number, other: Leg): number[] => (bent < 1e-7 ? [l.long, 0.25 * l.long] : [...new Set([...BACK_OFF.map((k) => k * r * Math.min(t, 50)), ...NEAR_OFF.map((k) => k * other.long), ...PART_OFF.map((k) => k * l.long)].map((v) => Math.min(l.long, v)))]);
+    for (const x of off(a, ca, b)) for (const y of off(b, cb, a)) {
+      const [p, q] = [a.at(x), b.at(y)];
+      // 안쪽으로 둥글린 길은 놓인 줄보다 더 돌지도, 더 길지도 않다
+      const [turned, long] = [a.turned(x) + b.turned(y) + (mid?.turn ?? turn) + 2e-6, (x + y + (mid?.long ?? 0)) * (1 + 1e-9)];
+      if (bowsOf(p.p, p.d, q.p, q.d, r).some((w) => w.turn <= turned && w.mm <= long)) return true;
+    }
+    return false;
+  };
+  if (fits(need)) return need;
+  let [lo, hi] = [0, need];
+  for (let i = 0; i < 12; i++) {
+    const m = (lo + hi) / 2;
+    if (fits(m)) lo = m;
+    else hi = m;
+  }
+  return lo;
+}
 /**
  * 가닥이 다른 줄로 옮겨 가며 꺾이는 데마다: 꺾이는 각과, 반지름 R을 지키며 돌 때 토막의 합보다 더 드는 길이. 꺾이는 데의 앞뒤로 같은 줄을 따라가는 만큼(많아야 6R) 물러난 두 자리 사이의 가장 짧은 길과 견준다.
  * 두 다리가 R·tan(각 ÷ 2)보다 길면 둥글게 도는 것이 더 짧아 더 들지 않는다. 꺾이는 데 둘의 사이가 2R보다 가까우면 한 번에 도는 것으로 본다(곧은 모퉁이 둘로도 되돌아선다)
+ * 629차: 줄을 따라 돌 수 있는 가장 큰 반지름이 R보다 작으면 room에 적는다. 그때 물러나는 것은 클램프와 지나갈 점, 곧게 나갈 길이의 앞까지다(거기서는 묶음과 함께 간다). 꺾이는 데 둘이 한 다리를 나눠 쓰면 드는 만큼의 몫으로 나눈다
  */
-function kinksOf(net: NetDone, path: WireDone['path'], made: readonly (Laid | null)[], { R, od }: Pick<WireAsk, 'R' | 'od'>): Kink[] {
+function kinksOf(net: NetDone, path: WireDone['path'], made: readonly (Laid | null)[], { R, od }: Pick<WireAsk, 'R' | 'od'>, lines: readonly (HoseLine | null)[]): Kink[] {
   const legs: { line: number; back: boolean; from: number; to: number; long: number; knot: number }[] = [];
   for (const { part, back } of path) {
     const p = net.parts[part]!;
@@ -572,36 +611,91 @@ function kinksOf(net: NetDone, path: WireDone['path'], made: readonly (Laid | nu
     if (last && last.line === p.line && last.back === back) [last.to, last.long] = [to, last.long + p.b - p.a];
     else legs.push({ line: p.line, back, from, to, long: p.b - p.a, knot: back ? p.v : p.u });
   }
-  const spot = (q: (typeof legs)[number], s: number): { p: V3; d: V3 } => {
+  type L = (typeof legs)[number];
+  const spot = (q: L, s: number): { p: V3; d: V3 } => {
     const m = made[q.line]!;
     const { i, t } = placeOn(m, s);
     const d = unit(slopeAt(m.route[i]!, t));
     return { p: pointAt(m.route[i]!, t), d: q.back ? sub([0, 0, 0], d) : d };
   };
+  /** 꺾이는 데에서 다리를 따라 처음 붙잡힌 데까지(들어온 다리면 거꾸로) */
+  const free = (q: L, coming: boolean): number => {
+    const [at, way] = coming ? [q.to, q.back ? 1 : -1] : [q.from, q.back ? -1 : 1];
+    const { home, total } = made[q.line]!;
+    const { stops } = lines[q.line]!;
+    return home.reduce((n, s, k) => {
+      const far = (s - at) * way;
+      // 줄의 끝은 곧게 나갈 길이의 앞까지
+      const end = k === 0 || k === home.length - 1;
+      // 이 다리 안에 있는 것만: 지나온 갈림의 뒤에 있는 끝과 클램프는 이 가닥을 붙잡지 않는다
+      return far > 1e-6 * total && far <= q.long * (1 + 1e-9) ? Math.min(n, Math.max(0, far - ((end && stops[k]!.lead) || 0))) : n;
+    }, q.long);
+  };
+  const legOf = (q: L, coming: boolean, long: number): Leg => {
+    const [at, way] = coming ? [q.to, q.back ? 1 : -1] : [q.from, q.back ? -1 : 1];
+    const go = (s: number): { p: V3; d: V3 } => spot(q, at + way * s);
+    // 다리가 굽은 각: 서른둘로 나눠 더하고, 나눈 데의 사이는 그 자리의 쪽으로 잰다
+    const N = 32;
+    const ways = [go(0).d];
+    const sum = [0];
+    for (let i = 1; i <= N; i++) {
+      ways.push(go((long * i) / N).d);
+      sum.push(sum[i - 1]! + angle(ways[i - 1]!, ways[i]!));
+    }
+    return { long, at: go, turned: (s) => { const k = long > 0 ? Math.min(N, Math.floor((s / long) * N)) : 0; return sum[k]! + angle(ways[k]!, go(Math.min(s, long)).d); } };
+  };
   const near = R ? 2 * R : od === null ? Infinity : LOOSE * od;
-  const out: Kink[] = [];
+  const turnOf = (a: number, b: number): number => Math.acos(Math.max(-1, Math.min(1, dot(spot(legs[a]!, legs[a]!.to).d, spot(legs[b]!, legs[b]!.from).d))));
+  // 모퉁이 i ~ j: 다리 i − 1에서 들어와 다리 j로 나간다
+  const groups: [number, number][] = [];
   for (let i = 1; i < legs.length; ) {
     let j = i;
     while (j + 1 < legs.length && legs[j]!.long < near) j++;
-    // 모퉁이 i ~ j: 다리 i − 1에서 들어와 다리 j로 나간다
-    const turnOf = (a: number, b: number): number => Math.acos(Math.max(-1, Math.min(1, dot(spot(legs[a]!, legs[a]!.to).d, spot(legs[b]!, legs[b]!.from).d))));
+    groups.push([i, j]);
+    i = j + 1;
+  }
+  /** 꺾임 k에서 물러날 수 있는 만큼. 옆의 꺾임과 나눠 쓰는 다리는 곧은 다리에서 드는 만큼의 몫이다. 옆이 혼자서도 돌 수 없으면 거기서 말하므로 나누지 않는다 */
+  const share = (k: number, coming: boolean): number => {
+    const q = legs[coming ? k - 1 : k]!;
+    const own = free(q, coming);
+    const other = coming ? k - 1 : k + 1;
+    if (other < 1 || other >= legs.length || own < q.long) return own;
+    const [m, o] = [k, other].map((n) => Math.tan(Math.min(turnOf(n - 1, n), Math.PI - 1e-6) / 2)) as [number, number];
+    return m * R! > own || o * R! > own ? own : (own * m) / (m + o || 1);
+  };
+  const out: Kink[] = [];
+  groups.forEach(([i, j]) => {
     const knots = [...new Set(legs.slice(i, j + 1).map((q) => q.knot))];
     if (!R) {
       let most = 0;
       for (let a = i - 1; a < j; a++) for (let b = a + 1; b <= j; b++) most = Math.max(most, turnOf(a, b));
       if (most > SQUARE) out.push({ knots, turn: most, more: null });
-    } else {
-      const [a, b] = [legs[i - 1]!, legs[j]!];
-      const [l1, l2] = [Math.min(6 * R, a.long), Math.min(6 * R, b.long)];
-      const [x, y] = [spot(a, a.to + (a.back ? l1 : -l1)), spot(b, b.from + (b.back ? -l2 : l2))];
-      const way = shortest(x.p, x.d, y.p, y.d, R);
-      const drawn = l1 + l2 + legs.slice(i, j).reduce((n, q) => n + q.long, 0);
-      // 온 길로 꼭 되돌아가 두 자리가 겹치면: 한자리에서 반대로 도는 데 드는 길이(원호 셋, 7π/3)
-      const more = (way ? way.mm : ((7 * Math.PI) / 3) * R) - drawn;
-      if (more > 1e-6) out.push({ knots, turn: turnOf(i - 1, j), more });
+      return;
     }
-    i = j + 1;
-  }
+    const [a, b] = [legs[i - 1]!, legs[j]!];
+    const [l1, l2] = [Math.min(6 * R, a.long), Math.min(6 * R, b.long)];
+    const [x, y] = [spot(a, a.to + (a.back ? l1 : -l1)), spot(b, b.from + (b.back ? -l2 : l2))];
+    const way = shortest(x.p, x.d, y.p, y.d, R);
+    const drawn = l1 + l2 + legs.slice(i, j).reduce((n, q) => n + q.long, 0);
+    // 온 길로 꼭 되돌아가 두 자리가 겹치면: 한자리에서 반대로 도는 데 드는 길이(원호 셋, 7π/3)
+    const more = Math.max(0, (way ? way.mm : ((7 * Math.PI) / 3) * R) - drawn);
+    // 저마다 따로 돌거나, 가까운 둘이면 사이의 다리를 비껴 한 번에 돌거나
+    let room = Infinity;
+    for (let k = i; k <= j; k++) room = Math.min(room, widestTurn(legOf(legs[k - 1]!, true, share(k, true)), legOf(legs[k]!, false, share(k, false)), R));
+    if (j > i && room < R) {
+      const mids = { turn: 0, long: 0 };
+      for (let k = i; k <= j; k++) {
+        mids.turn += turnOf(k - 1, k);
+        if (k === j) continue;
+        const { long } = legs[k]!;
+        mids.turn += legOf(legs[k]!, false, long).turned(long);
+        mids.long += long;
+      }
+      room = Math.max(room, widestTurn(legOf(a, true, share(i, true)), legOf(b, false, share(j, false)), R, mids));
+    }
+    const tight = room < R * (1 - 1e-6);
+    if (more > 1e-6 || tight) out.push({ knots, turn: turnOf(i - 1, j), more: more > 1e-6 ? more : 0, ...(tight ? { room } : {}) });
+  });
   return out;
 }
 /** 굵기가 하나인 데: 줄을 따라 a ~ b */
@@ -715,7 +809,7 @@ export class HoseNear {
       if (w.path.length < 2) return;
       const { R = null, od } = ask!.wires[i]!;
       const key = JSON.stringify([w.path, R, R ? 0 : od]);
-      if (!turned.has(key)) turned.set(key, kinksOf(net, w.path, made, { R, od }));
+      if (!turned.has(key)) turned.set(key, kinksOf(net, w.path, made, { R, od }, lines));
       w.kinks = turned.get(key)!;
     });
     // ── 굵기가 하나인 데로 나눈다: 가닥이 지나는 토막은 묶음의 지름, 아니면 넣은 바깥 지름 ──

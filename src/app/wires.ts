@@ -30,6 +30,8 @@ export interface Kink {
   knots: number[];
   turn: number;
   more: number | null;
+  /** 629차: 두 줄을 따라 돌 수 있는 가장 큰 반지름(가운데에서). 굽힘 반지름을 지킬 수 있으면 비운다 */
+  room?: number;
 }
 /** 갈라지는 데나 끝 */
 export interface Knot {
@@ -69,7 +71,7 @@ export interface WireDone {
   why: Lost | null;
   /** 까닭의 끝 이름 */
   tag?: string;
-  /** 더 드는 길이가 있거나 모르는 꺾임(hosenear.ts가 채운다) */
+  /** 더 드는 길이가 있거나 모르는 꺾임과, 돌 자리가 모자란 꺾임(hosenear.ts가 채운다) */
   kinks?: Kink[];
 }
 export interface NetDone {

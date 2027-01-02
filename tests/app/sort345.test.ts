@@ -126,6 +126,8 @@ const SORT_LINES: Record<string, number> = {
   'src/app/fastname.ts': 1,
   // 살 목록은 종류 · 머리 · 호칭 · 길이, 볼트의 줄은 부품 번호 · 조이는 두께, 번호의 나열(수로만 견준다)
   'src/app/fasttable.ts': 4,
+  // 629차: O링 자리의 줄은 O링이 그려진 것이 먼저, 그 안에서 부품 번호 · 지름 · 너비의 차례(수). gland.ts의 것이 있으면 재는 셈
+  'src/app/oringask.ts': 1,
   // 602차: 벤딩 표의 줄은 굽힌 것이 먼저, 그 안에서 부품 번호의 차례(수)이고 까닭은 많은 것부터. 반지름은 작은 것부터. 관 찾기 안의 여덟은 재는 셈(덮는 각 · 이어지는 벽 · 끝 평면 · 넓은 벽 · 긴 모서리)
   'src/app/bendtable.ts': 1,
   'src/app/bendview.ts': 2,
