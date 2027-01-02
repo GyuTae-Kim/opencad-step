@@ -4,6 +4,7 @@
  * 워커는 실제 코드를 구조화 복제로 부른다(실제 CAD 파일 아님)
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { translate } from '../../site/i18n.mjs';
 import { DEFAULT_DISPLAY, Fmt } from '../../src/app/display';
 import type { StepDoc } from '../../src/app/doc';
 import type { FitsHost } from '../../src/app/fitsview';
@@ -89,6 +90,8 @@ describe('629차 O링 자리의 묶음', () => {
     items()[0]!.querySelector('button')!.click();
     // 굵기: x²(25 + x) = 3.1²·27.1에서 3.047. 눌린 몫 1 − 2.5 ÷ 3.047 = 17.96%, 쏠리면 깊이가 ±0.05
     expect([done, group().querySelectorAll('.bend-open svg path').length > 4, table(), said()]).toEqual([['0,2', '이것만', '감'], true, ['눌린 몫 | 18% | —', '한쪽으로 쏠릴 때 | 16.3% ~ 19.6% | —', '늘어난 몫 | 4.2% | —', '홈을 채운 몫 | 74.4% | —', '눌리기 전의 굵기 | 3.047 mm | —', '한쪽에 모인 틈 | 0.1 mm | —'], ['수만 냅니다']]);
+    // 고른 것의 이름(아래 띠 · 「이것만 보기」 띠)도 옮겨진다(630차)
+    expect([d.items!.label, ['en', 'de', 'ja', 'zh-CN'].filter((l) => /[가-힣]/.test(translate(d.items!.label, l)))]).toEqual(['O링 자리 1 ↔ 2 · Ø25 / Ø30 × 4', []]);
     for (const q of ['홈 바닥의 지름', '구멍 지름', '홈 밖 축의 지름', '홈의 너비', 'O링의 안지름 (mm)', 'O링의 굵기 (mm)']) {
       const box = [...group().querySelectorAll('[aria-label="공차"] .fit-field')].find((x) => text(x).startsWith(q.replace(' (mm)', '')))!.querySelector('input')!;
       box.value = '±0.05';
@@ -117,9 +120,24 @@ describe('629차 O링 자리의 묶음', () => {
     put('O링의 굵기', '1.9');
     expect(said()).toEqual(['걸리는 것 1개', '눌리지 않습니다. 굵기 1.9 mm, 홈의 깊이 2 mm']);
     const csv = String((await save('O링 자리 CSV로 저장')).text).trim().split('\r\n');
-    expect([csv.length, csv[1], csv[2]]).toEqual([3, expect.stringMatching(/^1,1,축에 판 홈,1 Shaft,2 Housing,3 Ring,25,30,29\.9,2\.5,4,24,3\.1,3\.047,18,/), expect.stringContaining('눌리지 않습니다. 굵기 1.9 mm, 홈의 깊이 2 mm')]);
+    expect([csv.length, csv[1], csv[2]]).toEqual([3, expect.stringMatching(/^1,1,축에 판 홈,1 Shaft,2 Housing,3 Ring,25,30,29\.9,,2\.5,4,24,3\.1,3\.047,18,/), expect.stringContaining('눌리지 않습니다. 굵기 1.9 mm, 홈의 깊이 2 mm')]);
     const pdf = await save('O링 자리 PDF로 저장');
     const words = readPdf(String(pdf.text)).pages.flatMap((p) => p.marks.filter(isText).map((t) => t.text)).join(' ');
     expect([words.length > 300, pdf.tail, (await save('O링 자리 엑셀로 저장')).text instanceof Blob]).toEqual([true, '-orings.pdf', true]);
+  });
+
+  it('넣은 값은 파일 이름으로 남아, 결과를 지우고 다시 찾으면 그 자리에 이어진다. 「넣은 값 지우기」를 누르면 없어진다(630차)', async () => {
+    const again = async (): Promise<void> => {
+      button('결과 지우기').click();
+      button('O링 자리').click();
+      await vi.waitFor(() => expect(group()?.querySelector('[role=listitem]')).toBeTruthy(), { timeout: 10_000 });
+    };
+    expect(text(group())).toContain('넣은 값은 이 브라우저에 파일 이름으로 남습니다.');
+    await again();
+    expect([field('눌린 몫 최소').value, text(group()).includes('지난번에 넣은 값입니다.'), text(items()[1]!.querySelector('.vol-line'))]).toEqual(['15', true, expect.stringMatching(/눌린 몫 -?−?5\.3% · 걸리는 것 1개$/)]);
+    button('넣은 값 지우기').click();
+    expect([field('눌린 몫 최소').value, localStorage.getItem('opencad-step.oring.valve.step'), button('넣은 값 지우기') === document.activeElement]).toEqual(['', null, true]);
+    await again();
+    expect([field('눌린 몫 최소').value, text(group()).includes('지난번에 넣은 값입니다.')]).toEqual(['', false]);
   });
 });

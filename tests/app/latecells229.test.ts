@@ -1476,9 +1476,16 @@ describe('233차: 수를 바로 글로 만드는 자리(toFixed(·toPrecision()�
       'hoseview.ts': 1,
       // 627차: 움직일 때의 그래프 — SVG의 자리
       'hosemoveview.ts': 4,
+      // 630차: 기어의 이 — 줄을 잇는 열쇠와 떨어지는 값, 엑셀 · CSV의 수, 자르는 높이의 열쇠. O링 자리에 남긴 공차의 글(십진수)과, 그림의 자리(SVG — O링 자리에서 옮김)
+      'gearask.ts': 6,
+      'gearpane.ts': 1,
+      'gearpaper.ts': 2,
+      'gearread.ts': 1,
+      'oringkeep.ts': 2,
+      'picsvg.ts': 4,
       // 629차: O링 자리 — 줄을 잇는 열쇠와 공칭의 글(십진수로 견줌), 수 칸의 값과 SVG의 자리, 엑셀 · CSV의 수
       'oringask.ts': 2,
-      'oringpane.ts': 5,
+      'oringpane.ts': 1,
       'oringpaper.ts': 1,
       // 628차: 가닥의 표를 고칠 수 있는 글로 — 다시 읽는 수(늘 마침표)
       'wiresask.ts': 1,

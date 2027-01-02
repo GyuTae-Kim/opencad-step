@@ -66,6 +66,7 @@ const SITES: [file: string, at: string, transfer: boolean, why: string][] = [
   ['src/worker/check.worker.ts', "type: 'sheets', sheets }", false, 'T19 펼칠 조각과 윤곽 — 수 배열(옮길 버퍼 없음)'],
   ['src/app/findgroup.ts', 'w.postMessage({ id, ...ask });', false, 'T22 끼움 · 체결 부품을 찾을 형상과 자리(591 · 593차) — 문서가 계속 쓰는 정점 · 면 표라 복제(T7과 같음)'],
   ['src/worker/check.worker.ts', "type: 'fits', result }", false, 'T22 찾은 짝 — 수(옮길 버퍼 없음)'],
+  ['src/worker/check.worker.ts', "type: 'gears', result }", false, 'T22 읽은 기어와 맞물림(630차) — 수와 이 하나의 반쪽 점들(작아 복제)'],
   ['src/worker/check.worker.ts', "type: 'glands', result }", false, 'T22 찾은 홈과 O링(629차) — 수(옮길 버퍼 없음)'],
   ['src/worker/check.worker.ts', "type: 'fasteners', result }", false, 'T22 찾은 꼴과 볼트가 지나는 것(593차) — 수(옮길 버퍼 없음)'],
   ['src/app/millwas.ts', 'w.postMessage({ id, ...ask });', false, 'T30 앞 판의 깎는 방향을 잴 형상(605차) — 견준 뒤에도 앞 판의 장면이 쓰는 정점 · 면 표라 복제(T28과 같음)'],
@@ -174,7 +175,7 @@ describe('351차 1부 소스 글: 보내기 자리마다 옮김 목록 유무가
     SITES.forEach((s, k) => {
       if (!used.has(k)) bad.push(`낡은 표 줄: ${s[0]} ${s[1]}`);
     });
-    if (calls !== 77) bad.push(`postMessage( 줄 ${calls} — 77이어야(629차 하나 + 627차 하나 + 626차 둘 + 625차 하나 + 622차 하나 + 621차 둘 + 619차 하나 + 617차 셋 + 616차 하나 + 615차 하나 + 614차 하나 + 612차 하나 + 611차 하나 + 리드 셈 48 + 598차 하나 + 602차 하나 + 603차 둘 + 604차 둘 + 605차 둘 + 606차 둘 + 607차 하나 + 609차 하나)`);
+    if (calls !== 78) bad.push(`postMessage( 줄 ${calls} — 78이어야(630차 하나 + 629차 하나 + 627차 하나 + 626차 둘 + 625차 하나 + 622차 하나 + 621차 둘 + 619차 하나 + 617차 셋 + 616차 하나 + 615차 하나 + 614차 하나 + 612차 하나 + 611차 하나 + 리드 셈 48 + 598차 하나 + 602차 하나 + 603차 둘 + 604차 둘 + 605차 둘 + 606차 둘 + 607차 하나 + 609차 하나)`);
     const workers = src.filter((f) => read(f).includes('new Worker('));
     if (workers.join(' ') !== 'src/app/app.ts src/app/bendwas.ts src/app/boltlenview.ts src/app/client.ts src/app/coatview.ts src/app/compareview.ts src/app/drainview.ts src/app/drillview.ts src/app/findgroup.ts src/app/flatview.ts src/app/foldview.ts src/app/holesview.ts src/app/hosemoveview.ts src/app/hoseview.ts src/app/inspectview.ts src/app/liftview.ts src/app/linkview.ts src/app/madeview.ts src/app/millview.ts src/app/millwas.ts src/app/moldview.ts src/app/moveview.ts src/app/nestview.ts src/app/packview.ts src/app/pinchview.ts src/app/printview.ts src/app/projectrun.ts src/app/pullview.ts src/app/quoteview.ts src/app/revise.ts src/app/scrubview.ts src/app/setjob.ts src/app/steporder.ts src/app/stepsave.ts src/app/torchview.ts src/app/unmakerun.ts src/app/weldwas.ts src/app/wrenchview.ts') bad.push(`new Worker 파일: ${workers.join(' ')}`);
     // 옮김 목록을 만드는 판정(instanceof ArrayBuffer·isView)은 워커가 만든 것만 본다 — 다른 창(영역)이 없다

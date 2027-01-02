@@ -511,7 +511,10 @@ const NAME_SITES: Record<string, number> = {
   // 627차: 붙잡은 데 · 둔 길이 · 고칠 데 · 구간마다 · 자를 길이의 무리와 그래프, 끝마다의 고르기(보이는 이름을 품는다)
   'hosemoveview.ts': 7,
   // 628차: 끝의 이름 · 더할 가닥의 무리, 가닥의 표(제목과 같은 이름), 더할 가닥의 칸(보이는 이름을 품는다), 답의 목록 셋
-  'oringpane.ts': 6,
+  // 630차: 기어의 이 — 묶음 셋과 표. 그림의 이름은 picsvg.ts가 단다
+  'gearpane.ts': 4,
+  'picsvg.ts': 1,
+  'oringpane.ts': 5,
   'wiresview.ts': 8,
   'liftview.ts': 9,
   // 612차: 액이 고이는 데 — 틈과 양의 칸 묶음, 자리의 목록과 본 자세의 목록(보이는 머리글과 같은 글)

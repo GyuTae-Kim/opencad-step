@@ -25,6 +25,9 @@ import { type MoveRequest, type MoveResponse, posed } from './moveask';
 import { growList, placeName } from './panelview';
 import { COLORS, colorOf, type Linking } from './pinchask';
 import { errorText, failReason } from './protocol';
+import { across, cross, dot, len, placing, sub, unit } from './fits';
+import { readGears } from './gearread';
+import { holeShape } from './holetable';
 import { rackPitch, teethAbout } from './teeth';
 import { fieldNum, sceneMm } from './display';
 
@@ -360,7 +363,7 @@ export class LinkPane implements LinkMarks {
       return had;
     };
     const mesh = (part: string): Float64Array => trianglesOf(this.d, this.move.whole(part));
-    const teeth = (part: string, inner: boolean): number | null => ways(part, 'pin').reduce<number | null>((had, { o, a }) => had ?? memo([part, o, a, inner].join('|'), () => teethAbout(mesh(part), o, a, inner)), null);
+    const teeth = (part: string, inner: boolean): number | null => ways(part, 'pin').reduce<number | null>((had, { o, a }) => had ?? memo([part, o, a, inner].join('|'), () => teethAbout(mesh(part), o, a, inner) ?? (inner ? null : this.sector(part, o, a))), null);
     if (!ways(p, 'pin').length || !ways(q, kind === 'rack' ? 'slide' : 'pin').length) return { why: '톱니의 축과 랙의 홈이 될 이음을 먼저 고르면 모형에서 이를 세어 보입니다.' };
     const n = teeth(p, false);
     const f = this.host.fmt;
@@ -371,6 +374,19 @@ export class LinkPane implements LinkMarks {
     }
     const k = teeth(q, kind === 'ring');
     return n && k ? { teeth: [n, k], text: `모형에서 센 잇수 ${fmtCount(n)} · ${fmtCount(k)}` } : { why: '모형에서 이를 세지 못했습니다. 도면의 값을 넣으십시오.' };
+  }
+
+  /** 이가 몇 개 빠진 부채꼴 기어: 이의 간격으로 낸 온 바퀴의 잇수(630차 — gearread.ts). 둘레를 세면 빠진 이만큼 모자란다 */
+  private sector(part: string, o: V3, a: V3): number | null {
+    const own = this.move.whole(part);
+    for (const m of this.d.scene.meshes) {
+      const s = own.includes(m.id) ? holeShape(m, this.d.faces, this.d.edges) : null;
+      if (!s) continue;
+      const { s: scale, point, way } = placing({ shape: 0, ...(m.matrix ? { matrix: Array.from(m.matrix) } : {}), ...(m.origin ? { origin: [...m.origin] } : {}) });
+      const got = scale ? readGears(s).gears.find((g) => len(cross(unit(way(g.a)), a)) < 1e-4 && len(across(sub(point(g.o), o), a)) < 1e-3 * g.ra * scale && Math.abs(dot(a, a) - 1) < 1e-3) : null;
+      if (got && Number.isInteger(got.n)) return got.n;
+    }
+    return null;
   }
 
   // ───────────── 셈 ─────────────

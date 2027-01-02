@@ -82,6 +82,7 @@ const WIPES: Record<string, [number, string]> = {
   'src/app/resize.ts': [1, 'S10 손잡이 두 번 누름(기본 크기 — 사용자)'],
   'src/app/inspectstore.ts': [1, 'S11 검사표의 「번호와 잰 값 모두 지우기」를 두 번 누름(사용자 — 598차)'],
   'src/app/stackkeep.ts': [1, 'S12 기억한 사슬의 「지우기」를 두 번 누름(사용자 — 600차)'],
+  'src/app/oringkeep.ts': [1, 'S13 O링 자리의 「넣은 값 지우기」를 누르거나 넣은 것을 모두 비움(사용자 — 630차)'],
   'src/app/theme.ts': [1, 'S2 「시스템 설정 따름」 고름(사용자)'],
   [SW]: [2, 'C4 새 판 활성 때 옛 판 캐시 · I10 공유 받기 판 1 → 2 올림'],
 };

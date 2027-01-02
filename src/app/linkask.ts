@@ -737,7 +737,7 @@ export const gearNotes = (b: Built, f: Pick<Fmt, 'num' | 'len'>): { no: number |
   ...(b.agreed.length ? [{ no: null, text: `다른 맞물림과 비가 맞아 따로 셈하지 않은 맞물림: ${b.agreed.map((i) => i + 1).join(' · ')}` }] : []),
   ...(b.gears.some((g) => g.both) ? [{ no: null, text: RACK_BOTH }] : []),
 ];
-export const GEAR_NOTE = '도는 쪽과 바퀴 수는 두 톱니의 축을 함께 잡은 부품에서 볼 때의 것입니다. 넣은 잇수나 지름으로만 셈하고, 모형의 이가 실제로 맞물리는지는 보지 않습니다.';
+export const GEAR_NOTE = '도는 쪽과 바퀴 수는 두 톱니의 축을 함께 잡은 부품에서 볼 때의 것입니다. 넣은 잇수나 지름으로만 셈합니다. 모형의 이가 실제로 맞물리는지와 이 사이의 틈은 제품 탭의 「기어의 이」에서 봅니다.';
 export const BELT_NOTE = '벨트는 미끄러지거나 늘어나지 않는 것으로 봅니다. 모형에 든 벨트나 체인은 제자리에 있는 것으로 보니, 걸리는 데로 나오면 숨기고 다시 찾으십시오.';
 export const SCREW_NOTE = '나사와 너트의 헐거움은 보지 않고, 너트가 나사의 끝에서 빠지는지도 보지 않습니다. 여러 줄 나사의 리드는 피치에 줄 수를 곱한 것입니다.';
 export const RACK_BOTH = '랙이 톱니의 축 양쪽에 걸쳐 있어 어느 쪽 이가 맞물리는지 모릅니다. 움직여 보고 반대로 가면 「도는 쪽 뒤집기」를 누르십시오.';

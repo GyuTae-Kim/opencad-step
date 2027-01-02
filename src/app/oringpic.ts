@@ -4,13 +4,39 @@
  */
 import type { Pic } from './foldpic';
 import type { Gland } from './gland';
-import type { Pressed } from './oring';
+import type { Pressed, Side } from './oring';
 import type { P2 } from './outline';
 
 const arcOf = (c: P2, r: number, from: number, to: number, n = 20): P2[] => Array.from({ length: n + 1 }, (_, i): P2 => { const w = from + ((to - from) * i) / n; return [c[0] + r * Math.cos(w), c[1] + r * Math.sin(w)]; });
 
+/** 평면에 판 고리 홈(630차): 가로는 축에서 잰 반지름(왼쪽이 안쪽), 세로는 축을 따라간 높이. O링은 압력에 밀리는 벽에 붙인다(쪽을 모르면 가운데) */
+function facePic(g: Gland, at: Pressed | null, press: Side | null): Pic {
+  const [w, D] = [g.width, g.floor];
+  const deep = D + g.mate;
+  const thin = at?.thin ?? 0;
+  const over = Math.max(0.45 * Math.max(deep, w), 0.3 * thin);
+  const t = (g.draft / 2) * D;
+  const fil = Math.min(g.round, D / 2, w / 2);
+  const corner = (side: 1 | -1): P2[] => (fil > 0 ? arcOf([side * (w / 2 - fil), fil], fil, side < 0 ? -Math.PI : 0, -Math.PI / 2, 8) : [[(side * w) / 2, 0]]);
+  const items: Pic['items'] = [
+    { pts: [[-w / 2 - over, D], [-w / 2 - t, D], ...corner(-1), ...corner(1).reverse(), [w / 2 + t, D], [w / 2 + over, D], [w / 2 + over, -over], [-w / 2 - over, -over]], tone: 'punch' },
+    { pts: [[-w / 2 - over, deep], [w / 2 + over, deep], [w / 2 + over, deep + over], [-w / 2 - over, deep + over]], tone: 'die' },
+  ];
+  if (at && thin > 0) {
+    const flat = at.squeeze > 0 && deep > 0;
+    const H = flat ? deep : thin;
+    const half = flat ? Math.min(((Math.PI / 4) * (thin * thin - H * H)) / H, Math.max(0, w - H)) / 2 : 0;
+    const room = Math.max(0, w / 2 - H / 2 - half);
+    const mid = press === 'in' ? room : press === 'out' ? 0 - room : 0;
+    const ring = [...arcOf([mid + half, H / 2], H / 2, -Math.PI / 2, Math.PI / 2), ...arcOf([mid - half, H / 2], H / 2, Math.PI / 2, (3 * Math.PI) / 2)];
+    items.push({ pts: ring, tone: flat ? 'face' : 'bad' }, { pts: ring, tone: 'stop' });
+    if (flat) arcOf([mid, thin / 2], thin / 2, 0, 2 * Math.PI, 40).forEach((q, i, l) => { if (i) items.push({ pts: [l[i - 1]!, q], tone: 'was' }); });
+  }
+  return { items, box: [-w / 2 - over, -over, w / 2 + over, deep + over] };
+}
 /** backs는 백업 링들의 너비. at이 없으면 O링 없이 홈만. thin은 눌리기 전의 굵기 */
-export function sectionPic(g: Gland, at: Pressed | null, backs: readonly number[]): Pic {
+export function sectionPic(g: Gland, at: Pressed | null, backs: readonly number[], press: Side | null = null): Pic {
+  if (g.kind === 'face') return facePic(g, at, press);
   const shaft = g.kind === 'shaft';
   const s = shaft ? 1 : -1;
   const [r0, r1] = [g.floor / 2, g.mate / 2];

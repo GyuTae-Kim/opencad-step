@@ -126,6 +126,12 @@ const SORT_LINES: Record<string, number> = {
   'src/app/fastname.ts': 1,
   // 살 목록은 종류 · 머리 · 호칭 · 길이, 볼트의 줄은 부품 번호 · 조이는 두께, 번호의 나열(수로만 견준다)
   'src/app/fasttable.ts': 4,
+  // 630차: 기어의 줄과 맞물림의 줄은 부품 번호 · 잇수 · 축 사이의 차례(수), 읽지 못한 것은 부품 번호의 차례이고 낮은 이는 맨 뒤. 모듈의 짝은 우연일 확률이 낮은 것부터. gearread · gearmesh · gland의 것은 재는 셈, oringkeep은 가까운 자리부터 잇는 셈
+  'src/app/gearask.ts': 5,
+  'src/app/gearmesh.ts': 3,
+  'src/app/gearread.ts': 9,
+  'src/app/gland.ts': 1,
+  'src/app/oringkeep.ts': 1,
   // 629차: O링 자리의 줄은 O링이 그려진 것이 먼저, 그 안에서 부품 번호 · 지름 · 너비의 차례(수). gland.ts의 것이 있으면 재는 셈
   'src/app/oringask.ts': 1,
   // 602차: 벤딩 표의 줄은 굽힌 것이 먼저, 그 안에서 부품 번호의 차례(수)이고 까닭은 많은 것부터. 반지름은 작은 것부터. 관 찾기 안의 여덟은 재는 셈(덮는 각 · 이어지는 벽 · 끝 평면 · 넓은 벽 · 긴 모서리)

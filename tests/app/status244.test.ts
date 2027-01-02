@@ -456,11 +456,19 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N70',
+    what: '기어의 이(630차) — 찾은 수는 say로, 펼친 맞물림의 답은 상태 줄(role=status), 받지 않은 압력각과 모듈은 role=alert. 짝을 고르면 그 칸과 펼친 줄의 답만 다시 그리고, 고른 것은 아래 띠가 읽힌다',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/gearpane.ts children']: 5, ['src/app/gearpane.ts role']: 2, ['src/app/gearview.ts children']: 1, ['src/app/gearview.ts say']: 1 },
+    proof: [['src/app/gearview.ts', /if \(fresh\) host\.say\?\.\(say\);/], ['src/app/gearpane.ts', /role: 'status' \}, h\('b', \{\}, v\.head\)\)/]],
+  },
+  {
     id: 'N69',
     what: 'O링 자리(629차) — 찾은 수는 say로, 펼친 줄의 답은 상태 줄(role=status), 받지 않은 수와 공차는 role=alert. 답은 고친 칸 바로 아래에 다시 그리고, 고른 것은 아래 띠가 읽힌다',
     kind: '안내',
     heard: 'out',
-    sites: { ['src/app/oringpane.ts children']: 4, ['src/app/oringpane.ts role']: 3, ['src/app/oringpane.ts say']: 1, ['src/app/oringpane.ts text']: 1, ['src/app/oringview.ts children']: 1, ['src/app/oringview.ts say']: 1 },
+    sites: { ['src/app/oringpane.ts children']: 5, ['src/app/oringpane.ts role']: 5, ['src/app/oringpane.ts say']: 2, ['src/app/oringpane.ts text']: 2, ['src/app/oringview.ts children']: 1, ['src/app/oringview.ts say']: 1 },
     proof: [['src/app/oringview.ts', /if \(fresh\) host\.say\?\.\(say\);/], ['src/app/oringpane.ts', /role: 'status' \}, h\('b', \{\}, v\.head\)\)/]],
   },
   {
