@@ -1,0 +1,2 @@
+function u({kind:i,o:s,a:r},t){if(i==="slide")return[1,0,0,0,0,1,0,0,0,0,1,0,r[0]*t,r[1]*t,r[2]*t,1];const[p,f]=[Math.cos(t),Math.sin(t)],[c,e,o]=r,n=1-p,l=[p+c*c*n,o*f+c*e*n,-e*f+c*o*n,0,-o*f+c*e*n,p+e*e*n,c*f+e*o*n,0,e*f+c*o*n,-c*f+e*o*n,p+o*o*n,0,0,0,0,1];for(let a=0;a<3;a++)l[12+a]=s[a]-(l[a]*s[0]+l[4+a]*s[1]+l[8+a]*s[2]);return l}const x=(i,s,r=!1)=>[0,1,2].map(t=>i[t]*s[0]+i[4+t]*s[1]+i[8+t]*s[2]+(r?0:i[12+t]));export{x as a,u as p};
+//# sourceMappingURL=moveask-B3QinVu0.js.map

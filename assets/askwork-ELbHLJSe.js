@@ -1,0 +1,2 @@
+import{M as n,r as m}from"./warnparts-jyJHX9S4.js";const a="검사 워커가 멈췄습니다(메모리가 모자랄 수 있습니다)";let p=0;function x(l,c,u,g,d){const i=++p;let r=null,s=!1;const o=()=>{s||(s=!0,r?.terminate())},t=e=>{s||(o(),g(e))};try{r=l(),r.onmessage=({data:e})=>{if(s||e.id&&e.id!==i)return;const{message:f}=e;e.type==="error"?t(f?n(f):a):u(e,o)},r.onerror=e=>{e.preventDefault(),t("message"in e?e.message?n(e.message):a:d)},r.onmessageerror=()=>t(a),r.postMessage(c(i))}catch(e){t(n(m(e)))}return o}export{x as w};
+//# sourceMappingURL=askwork-ELbHLJSe.js.map
