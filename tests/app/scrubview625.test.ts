@@ -113,7 +113,8 @@ describe('625차 보내기 전에 정보를 지우는 창', () => {
       [['담는 부품 2종 3개, 빼는 부품 0개', '화면에서 숨긴 부품 1개도 담깁니다.'], undefined],
       [['새 파일을 다시 열어 확인했습니다.', '새로 적은 이름 가운데 원본에도 있는 글이 있습니다. 「새 파일에 남은 글」에서 확인하십시오.'], ['acme v2.step 새로 적음 · 원본에도 있는 글입니다', 'acme v2 ×2 새로 적음 · 원본에도 있는 글입니다', 'Crate ×2 원본의 이름', 'Gear ×2 원본의 이름']],
       undefined,
-      ['담는 부품 2종 3개, 빼는 부품 0개', '바디 일부만 숨긴 부품 1개는 숨긴 바디까지 담깁니다.'],
+      // 627차: 숨긴 바디만 뺀다
+      ['담는 부품 2종 3개, 빼는 부품 0개', '바디 일부만 빼는 부품 1개: 바디 1개를 뺍니다.'],
     ]);
   });
 
@@ -149,6 +150,35 @@ describe('625차 보내기 전에 정보를 지우는 창', () => {
       ['Part 001,Block,Block,1,0', 'Part 002,Core,Core,1,1'],
       ['담는 부품 2종 3개, 빼는 부품 0개', undefined],
       [[], 0],
+    ]);
+  });
+
+  it('627차: 바디가 여럿인 부품은 속의 바디만 찾아 빼고, 3D에서 바디로 고른 것도 그 바디만 뺀다', async () => {
+    const w = new StepText();
+    const mm = w.context('mm');
+    const asm = w.product('Box', [], mm, 'SHAPE_REPRESENTATION');
+    w.place(asm, w.product('Tank', [cube(w, 10).solid, cube(w, 3, [3, 3, 3]).solid], mm), w.ax2([0, 0, 0]), 'a');
+    w.place(asm, w.product('Foot', [cube(w, 2).solid], mm), w.ax2([40, 0, 0]), 'b');
+    const d3 = { ...load(w), name: 'tank.step', original: new Blob([w.bytes() as BlobPart]), vis: { on: () => true } } as unknown as StepDoc;
+    openScrub({ ...host, doc: d3 }, d3);
+    button('밖에서 보이지 않는 부품 찾기')!.click();
+    await vi.waitFor(() => expect(box().querySelector('.scrub-seen ul')).toBeTruthy(), { timeout: 10_000 });
+    hear();
+    const seen: unknown[] = [[head(), [...box().querySelectorAll('.scrub-seen li')].map(text)]];
+    await make();
+    button('이름 표 저장')!.click();
+    seen.push((saved.pop()!.text as string).replace('\ufeff', '').split('\r\n'));
+    d3.pick = { kind: 'mesh', id: d3.products[0]!.children[0]!.meshIds[0]! } as never;
+    openScrub({ ...host, doc: d3 }, d3);
+    hear();
+    seen.push([box().querySelector('select')!.value, head(), text(box().querySelector('.flat-rest li'))]);
+    choose(0, 'picked');
+    seen.push(head());
+    expect(seen).toEqual([
+      [['담는 부품 2종 2개, 빼는 부품 0개', '바디 일부만 빼는 부품 1개: 바디 1개를 뺍니다.', '밖에서 보이지 않는 부품 0개, 거의 보이지 않는 부품 0개', '다른 바디는 보이는 부품에서, 보이지 않는 바디 1개, 거의 보이지 않는 바디 0개'], ['×1Tank 바디 2 밖으로 난 틈을 찾지 못했습니다.']],
+      ['새 이름,원래 이름,제품 번호,담은 자리,뺀 자리,자리마다 뺀 바디', 'Part 001,Tank,Tank,1,0,1', 'Part 002,Foot,Foot,1,0,0', ''],
+      ['rest', ['담는 부품 2종 2개, 빼는 부품 0개', '바디 일부만 빼는 부품 1개: 바디 1개를 뺍니다.'], 'Tank / cube · a (1)'],
+      ['담는 부품 1종 1개, 빼는 부품 1개', '바디 일부만 빼는 부품 1개: 바디 1개를 뺍니다.'],
     ]);
   });
 

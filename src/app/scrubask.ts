@@ -56,6 +56,9 @@ export interface Place {
   part: boolean;
   /** 고른 것이거나 고른 하위 조립의 아래 */
   picked: boolean;
+  /** 화면에서 숨긴 그물들과, 바디만 골랐을 때의 그 바디들(부품째 골랐으면 비어 있다 — 627차) */
+  hid: string[];
+  chose: string[];
 }
 export interface Places {
   list: Place[];
@@ -64,18 +67,20 @@ export interface Places {
   wires: number;
   outside: number;
 }
-/** 문서의 자리들. chosen은 고른 마디들 */
-export function placesOf(d: Pick<StepDoc, 'products' | 'vis'>, chosen: readonly ProductNode[]): Places {
+/** 문서의 자리들. chosen은 고른 마디들, bodies는 마디가 아니라 바디로 고른 그물들 */
+export function placesOf(d: Pick<StepDoc, 'products' | 'vis'>, chosen: readonly ProductNode[], bodies: readonly string[] = []): Places {
   const out: Places = { list: [], loose: 0, wires: 0, outside: 0 };
   const top = new Set(chosen);
+  const own = new Set(bodies);
   const walk = (n: ProductNode, picked: boolean): void => {
     const on = picked || top.has(n);
     const ids = n.meshIds.filter((id) => !/^step-h\d/.test(id));
     if (n.files) out.outside++;
     else if (n.def === undefined) out.loose += ids.length;
     else if (ids.length) {
-      const shown = ids.filter((id) => d.vis.on(id)).length;
-      out.list.push({ node: n, ids, off: !shown, part: shown > 0 && shown < ids.length, picked: on });
+      const hid = ids.filter((id) => !d.vis.on(id));
+      const chose = top.has(n) ? ids.filter((id) => own.has(id)) : [];
+      out.list.push({ node: n, ids, off: hid.length === ids.length, part: hid.length > 0 && hid.length < ids.length, picked: on, hid, chose: chose.length < ids.length ? chose : [] });
     } else if (n.lineIds?.length) out.wires++;
     for (const k of n.children) walk(k, on);
   };
@@ -85,7 +90,12 @@ export function placesOf(d: Pick<StepDoc, 'products' | 'vis'>, chosen: readonly 
 
 /** 무엇을 담을지: 보이는 것 · 고른 것을 뺀 나머지 · 고른 것만 · 모두 */
 export type Which = 'shown' | 'rest' | 'picked' | 'all';
-export const keeps = (x: Place, which: Which): boolean => (which === 'all' ? true : which === 'shown' ? !x.off : which === 'picked' ? x.picked : !x.picked);
+/** 그 자리에서 담을 바디들(627차 — 전에는 부품째였다). drop은 따로 뺀 바디들 */
+export function keptIds(x: Place, which: Which, drop: ReadonlySet<string> = new Set()): string[] {
+  const own = new Set(which === 'shown' ? x.hid : x.chose);
+  const all = which === 'all' ? x.ids : which === 'shown' ? x.ids.filter((id) => !own.has(id)) : which === 'picked' ? (x.picked ? (own.size ? x.chose : x.ids) : []) : x.picked ? (own.size ? x.ids.filter((id) => !own.has(id)) : []) : x.ids;
+  return all.filter((id) => !drop.has(id));
+}
 
 /** 이름 표의 한 줄. to가 비면 뺀 부품이다 */
 export interface NameRow {
@@ -94,30 +104,63 @@ export interface NameRow {
   id: string;
   kept: number;
   cut: number;
+  /** 그 자리마다 뺀 바디의 수 */
+  less?: number;
 }
 export interface Kept {
   def: number;
   id: string;
   name: string;
+  /** ids는 담는 바디들 */
   places: Place[];
+  /** 바디 일부만 담을 때: 그 부품의 모든 바디(첫 자리의 것) */
+  whole?: string[];
 }
 const nameOf = (n: ProductNode): string => n.name || n.productId;
-/** 담을 부품들(종류마다 한 번)과 이름 표. 번호는 담는 것에만 차례로 매긴다: 빠진 번호가 뺀 부품의 수를 말하지 않게. drop은 따로 뺀 자리들(626차) */
-export function partsOf(list: readonly Place[], which: Which, named: boolean, drop: ReadonlySet<Place> = new Set()): { parts: Kept[]; rows: NameRow[] } {
-  const by = new Map<number, { in: Place[]; out: Place[] }>();
+/**
+ * 담을 부품들(종류와 담는 바디가 같은 것끼리 한 번)과 이름 표. 번호는 담는 것에만 차례로 매긴다: 빠진 번호가 뺀 부품의 수를 말하지 않게. drop은 따로 뺀 바디들(626차는 자리들).
+ * 같은 부품이라도 자리마다 담는 바디가 다르면 다른 부품으로 적는다
+ */
+export function partsOf(list: readonly Place[], which: Which, named: boolean, drop: ReadonlySet<string> = new Set()): { parts: Kept[]; rows: NameRow[] } {
+  const by = new Map<number, { first: Place; in: Map<string, Place[]>; out: number }>();
   for (const x of list) {
-    const had = by.get(x.node.def!) ?? by.set(x.node.def!, { in: [], out: [] }).get(x.node.def!)!;
-    (keeps(x, which) && !drop.has(x) ? had.in : had.out).push(x);
+    const had = by.get(x.node.def!) ?? by.set(x.node.def!, { first: x, in: new Map(), out: 0 }).get(x.node.def!)!;
+    const ids = keptIds(x, which, drop);
+    const all = ids.length === x.ids.length;
+    const key = all ? '' : x.ids.flatMap((id, i) => (ids.includes(id) ? [i] : [])).join();
+    if (!ids.length) had.out++;
+    else (had.in.get(key) ?? had.in.set(key, []).get(key)!).push(all ? x : { ...x, ids });
   }
-  const many = [...by.values()].filter((x) => x.in.length).length;
+  const many = [...by.values()].reduce((n, x) => n + x.in.size, 0);
   const wide = Math.max(3, String(many).length);
   const parts: Kept[] = [];
   const rows: NameRow[] = [];
   for (const [def, x] of by) {
-    const n = (x.in[0] ?? x.out[0])!.node;
-    const no = `Part ${String(parts.length + 1).padStart(wide, '0')}`;
-    if (x.in.length) parts.push({ def, id: named ? n.productId || nameOf(n) : no, name: named ? nameOf(n) || no : no, places: x.in });
-    rows.push({ to: x.in.length ? parts[parts.length - 1]!.name : '', from: nameOf(n), id: n.productId, kept: x.in.length, cut: x.out.length });
+    const n = x.first.node;
+    const said = { from: nameOf(n), id: n.productId };
+    if (!x.in.size) rows.push({ to: '', ...said, kept: 0, cut: x.out });
+    [...x.in.values()].forEach((places, i) => {
+      const no = `Part ${String(parts.length + 1).padStart(wide, '0')}`;
+      const less = list.find((q) => q.node === places[0]!.node)!.ids.length - places[0]!.ids.length;
+      const name = named ? `${nameOf(n) || no}${i ? ` (${i + 1})` : ''}` : no;
+      parts.push({ def, id: named ? `${n.productId || nameOf(n) || no}${i ? ` (${i + 1})` : ''}` : no, name, places, ...(less ? { whole: list.find((q) => q.node === places[0]!.node)!.ids } : {}) });
+      rows.push({ to: name, ...said, kept: places.length, cut: i ? 0 : x.out, ...(less ? { less } : {}) });
+    });
   }
   return { parts, rows };
+}
+/**
+ * 담을 바디들을 파일에서 알아볼 표(627차): 그 바디의 첫 면의 STEP 번호와, 그 면을 가진 바디 가운데 몇째인지(사상 항목으로 같은 입체를 여러 번 놓으면 면의 번호가 같다). 면의 번호가 없는 바디가 있으면 null: 가를 수 없다
+ */
+export function bodyMarks(d: Pick<StepDoc, 'faces'>, { whole, places }: Pick<Kept, 'whole' | 'places'>): [face: number, nth: number][] | null {
+  const seen = new Map<number, number>();
+  const out: [number, number][] = [];
+  for (const id of whole ?? []) {
+    const face = d.faces?.tables[d.faces.tableOf.get(id) ?? -1]?.stepIds.find((v) => v > 0);
+    if (!face) return null;
+    const nth = seen.get(face) ?? 0;
+    seen.set(face, nth + 1);
+    if (places[0]!.ids.includes(id)) out.push([face, nth]);
+  }
+  return out;
 }

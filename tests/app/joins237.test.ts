@@ -417,6 +417,8 @@ const JOINS: Record<string, number> = {
   // 625차: 「가장 빠르게 돌 때 53바퀴/분, 246°에서」(온 글이 사전의 한 열쇠)
   "app/linkpace.ts tmpl ', '": 1,
   // 625차: 지우지 못한 글의 보기 셋(오류 글의 끝), 남은 글의 줄 끝에 덧붙는 말
+  // 627차: 자리마다 담는 바디가 다른 같은 부품의 둘째 이름부터 「 (2)」
+  "app/scrubask.ts tmpl ' ('": 2,
   "app/scrubjob.ts join ', '": 1,
   "app/scrubview.ts piece ' · '": 1,
   "app/linkpaper.ts join ' · '": 1,
@@ -509,12 +511,19 @@ const JOINS: Record<string, number> = {
   "app/drainview.ts tmpl ' · '": 2,
   // 610차: 들어 올릴 때 — 줄의 번호와 좌표의 나열, 나사 호칭의 갈래, 옮긴 조각들 사이, 단위와 진행
   // 626차: 호스와 케이블 — 좌표 셋, 끝과 이름, 단위의 괄호
-  "app/hosepaper.ts join ' · '": 2,
-  "app/hosepaper.ts tmpl ' ('": 5,
-  "app/hosepaper.ts tmpl ' · '": 1,
+  // 627차: 움직일 때의 호스 — 모자라는 자세들, 붙잡은 데와 이름, 자세와 길이, 단위의 괄호
+  "app/hosemoveask.ts join ', '": 1,
+  "app/hosemoveview.ts piece ' · '": 13,
+  "app/hosemoveview.ts piece ' → '": 1,
+  "app/hosemoveview.ts tmpl ' ('": 1,
+  "app/hosemoveview.ts tmpl ' · '": 2,
+  "app/hosepaper.ts join ' · '": 4,
+  "app/hosepaper.ts tmpl ' → '": 1,
+  "app/hosepaper.ts tmpl ' ('": 7,
+  "app/hosepaper.ts tmpl ' · '": 2,
   "app/hosepaper.ts tmpl ' — '": 1,
   "app/hosepaper.ts tmpl ', '": 1,
-  "app/hosepaper.ts tmpl ': '": 2,
+  "app/hosepaper.ts tmpl ': '": 4,
   "app/hoseview.ts join ', '": 1,
   "app/hoseview.ts piece ' · '": 11,
   "app/hoseview.ts tmpl ' ('": 1,

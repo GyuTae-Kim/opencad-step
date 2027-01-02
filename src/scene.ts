@@ -1745,7 +1745,8 @@ function scaleEdgeTable(t: EdgeTableData, k: number): EdgeTableData {
   return packTable(out);
 }
 
-function hasGeometricLink(f: StepFile, id: number): boolean {
+/** 입체와 함께 적힌 그 입체의 삼각형인지 */
+export function hasGeometricLink(f: StepFile, id: number): boolean {
   const e = f.get(id);
   if (!e) return false;
   if (e.type === 'TESSELLATED_SOLID' || e.type === 'TESSELLATED_SHELL') return e.args[2] instanceof StepRef;

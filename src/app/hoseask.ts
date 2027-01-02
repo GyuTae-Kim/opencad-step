@@ -32,7 +32,11 @@ export interface End {
   kind: 'hole' | 'shaft' | 'flat';
   /** 구멍과 원통: 맞은편 끝 */
   other?: { p: V3; dir: V3 };
+  /** 움직일 때 함께 가는 것(627차). 붙은 부품에서 알 수 없을 때 사람이 고른 것 */
+  rides?: Rides;
 }
+/** 가만히 있거나, 그 부품(그물의 id와 이름)과 함께 */
+export type Rides = 'still' | readonly [mesh: string, name: string];
 /** 지나갈 점이나 클램프 */
 export interface Via {
   p: V3;
@@ -44,6 +48,10 @@ export interface Via {
   /** 평평한 면에서 고른 것: 면의 쪽과, 면에서 띄울 만큼(넣지 않았으면 바깥 지름의 반과 둘 틈을 더한 만큼) */
   off?: V3;
   lift?: number | null;
+  /** 클램프(627차): 움직일 때 함께 가는 것, 첫 끝에서 이 클램프까지 둔 줄의 길이(넣지 않았으면 그린 줄의 자리), 다시 열 때 이름이 같은 부품이 여럿이라 어느 것인지 모르는지 */
+  rides?: Rides;
+  mark?: number | null;
+  unsure?: true;
 }
 /** 줄 하나에 넣은 것 */
 export interface Run {
@@ -60,6 +68,8 @@ export interface Run {
   grips: [number | null, number | null];
   /** 여유의 몫(%) */
   spare: number | null;
+  /** 이미 자른 길이(627차 — 움직일 때 본다). 넣지 않았으면 셈한 자를 길이 */
+  cutNow?: number | null;
   /** 똑같은 것을 몇 개 만드는지 */
   many: number;
 }
@@ -203,10 +213,12 @@ export function totals(runs: readonly Run[], got: readonly (Verdict | null)[], t
 export const HOSE_LIMITS = [
   '두 끝과 지나갈 데를 잇는 매끈한 줄을 그려 잰 것입니다. 실제로 그 꼴로 놓이는지는 말하지 않습니다.',
   '부품을 돌아가는 길을 찾지 않습니다. 걸리면 지나갈 점이나 클램프를 더하십시오.',
-  '부품이 움직일 때 줄이 모자라거나 처지는지는 보지 않습니다. 지금 놓인 자리에서만 잰 길이입니다.',
   '끝과 클램프가 붙은 부품은 거기서 둘 틈만큼 떨어지는 데까지(많아야 바깥 지름의 세 배)는 닿아 있는 것으로 보고 빼고 잽니다.',
   '꼬임 · 압력 · 전류 · 온도는 보지 않습니다.',
 ] as const;
+/** 지금 놓인 자리만 본 것이라는 말: 화면과, 움직일 때를 보지 않고 저장한 파일 */
+export const STILL_NOTE = '「이 줄의 답」은 지금 놓인 자리에서만 잰 것입니다. 부품이 움직일 때는 「움직일 때」에서 따로 봅니다.';
+export const STILL_ONLY = '지금 놓인 자리에서만 잰 길이입니다. 부품이 움직일 때 줄이 모자라거나 급하게 굽는지는 보지 않았습니다.';
 /** 자를 길이의 셈 */
 export const CUT_NOTE = '자를 길이 = (가운데 줄의 길이 + 두 끝에 물리는 길이) × (1 + 여유). 마지막 자리는 올림합니다.';
 
@@ -214,18 +226,20 @@ export const CUT_NOTE = '자를 길이 = (가운데 줄의 길이 + 두 끝에 �
 export interface HoseMarks {
   readonly tagged: boolean;
   marks(v: Viewer3d): Annotation3d[];
+  /** 627차: 움직여 보기의 자세나 기구가 바뀌었다 */
+  reposed(): void;
 }
 
 // ───────────────────────── 남겨 두기 ─────────────────────────
 
-type KeptEnd = { face: KeptFace; far: boolean; at: V3 };
+type KeptEnd = { face: KeptFace; far: boolean; at: V3; rides?: Rides };
 type KeptRun = Omit<Run, 'from' | 'to'> & { from: KeptEnd | null; to: KeptEnd | null };
 const keyOf = (file: string): string => `opencad-step.hose.${file}`;
 /** 구멍과 원통은 축을 따라 먼 쪽 끝인지, 평면은 나가는 쪽을 뒤집었는지 */
 const farOf = (e: End): boolean => (e.other ? dot(sub(e.p, e.other.p), e.face.dir!) > 0 : dot(e.dir, e.face.dir!) < 0);
 /** 이 브라우저에 남긴다. 넣은 것이 없으면 빈 목록으로. 남기지 못했으면 false */
 export function keepRuns(file: string, runs: readonly Run[]): boolean {
-  const end = (e: End | null): KeptEnd | null => e && { face: e.face, far: farOf(e), at: e.p };
+  const end = (e: End | null): KeptEnd | null => e && { face: e.face, far: farOf(e), at: e.p, ...(e.rides ? { rides: e.rides } : {}) };
   try {
     const store = safeLocalStorage();
     const used = runs.some((r) => r.from || r.to || r.via.length || r.od !== null);
@@ -237,6 +251,8 @@ export function keepRuns(file: string, runs: readonly Run[]): boolean {
 }
 const num = (v: unknown, least = 0): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= least ? v : null);
 const vec = (v: unknown): v is V3 => Array.isArray(v) && v.length === 3 && v.every((c) => typeof c === 'number' && Number.isFinite(c));
+/** 남긴 「함께 가는 것」: 그 이름의 그물이 그대로 있을 때만 */
+const ridesOf = (v: unknown, bodies: readonly Body1[], nameOf: (mesh: string) => string): { rides?: Rides } => (v === 'still' ? { rides: v } : Array.isArray(v) && bodies.some((b) => b.mesh.id === v[0]) && nameOf(v[0] as string) === v[1] ? { rides: [v[0], v[1]] as Rides } : {});
 /** 남긴 줄들을 지금 파일에서 다시 잇는다. 찾지 못한 끝은 비우고(lost) 자리나 크기가 달라진 끝은 그 자리로 옮긴다(moved): 「줄 번호, 첫째 · 둘째」 */
 export function keptRuns(file: string, bodies: readonly Body1[], kinds: readonly string[], nameOf: (mesh: string) => string, mm: number, near: number): { runs: Run[]; lost: [number, 0 | 1][]; moved: [number, 0 | 1][] } | null {
   try {
@@ -259,12 +275,16 @@ export function keptRuns(file: string, bodies: readonly Body1[], kinds: readonly
       // 평면은 누른 점 그대로라, 면이 옮겨 갔으면 그만큼 따라간다
       if (end.kind === 'flat') end.p = add(e.at, end.dir, dot(sub(seen!.use.at.map((v) => v * mm) as V3, e.at), end.dir));
       if (len(sub(end.p, e.at)) > near * mm) moved.push([i, k]);
-      found.set(`${i} ${k}`, end);
+      found.set(`${i} ${k}`, { ...end, ...ridesOf(e.rides, bodies, nameOf) });
     });
     const runs = x.runs.map((r, i): Run => ({
       name: typeof r.name === 'string' ? r.name : '', from: found.get(`${i} 0`) ?? null, to: found.get(`${i} 1`) ?? null,
-      via: (Array.isArray(r.via) ? r.via : []).flatMap((v): Via[] => (v && vec(v.p) ? [{ p: v.p, dir: vec(v.dir) ? v.dir : null, part: bodies.find((b) => nameOf(b.mesh.id) === v.name)?.part ?? '', name: String(v.name ?? ''), ...(vec(v.off) ? { off: v.off, lift: num(v.lift) } : {}) }] : [])),
-      od: num(r.od, 1e-9), bend: num(r.bend, 1e-9), by: r.by === 'mid' ? 'mid' : 'in', room: num(r.room), grips: [num(r.grips?.[0]), num(r.grips?.[1])], spare: num(r.spare), many: Math.max(1, Math.round(num(r.many, 1) ?? 1)),
+      via: (Array.isArray(r.via) ? r.via : []).flatMap((v): Via[] => {
+        if (!v || !vec(v.p)) return [];
+        const same = [...new Set(bodies.filter((b) => nameOf(b.mesh.id) === v.name).map((b) => b.part))];
+        return [{ p: v.p, dir: vec(v.dir) ? v.dir : null, part: same[0] ?? '', name: String(v.name ?? ''), ...(vec(v.off) ? { off: v.off, lift: num(v.lift) } : {}), ...(same.length === 1 ? {} : { unsure: true as const }), ...ridesOf(v.rides, bodies, nameOf), ...(num(v.mark) === null ? {} : { mark: num(v.mark) }) }];
+      }),
+      od: num(r.od, 1e-9), bend: num(r.bend, 1e-9), by: r.by === 'mid' ? 'mid' : 'in', room: num(r.room), grips: [num(r.grips?.[0]), num(r.grips?.[1])], spare: num(r.spare), ...(num(r.cutNow, 1e-9) === null ? {} : { cutNow: num(r.cutNow, 1e-9) }), many: Math.max(1, Math.round(num(r.many, 1) ?? 1)),
     }));
     return { runs, lost, moved };
   } catch {

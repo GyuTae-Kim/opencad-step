@@ -758,6 +758,14 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'N64',
+    what: '움직일 때의 호스(627차) — 움직임을 읽지 못한 까닭 · 셈하는 중 · 셈하지 않은 까닭 · 걸리는 데가 있는지는 상태 줄(role=status — 움직임이나 값을 바꾼 뒤). 구간마다의 답과 그래프는 그 밑에 다시 그림',
+    kind: '안내',
+    heard: 'out',
+    sites: { ['src/app/hosemoveview.ts children']: 3, ['src/app/hosemoveview.ts role']: 5 },
+    proof: [['src/app/hosemoveview.ts', /role: 'status' \}, h\('b', \{\}, rideHead\(v\)\)\)/]],
+  },
+  {
     id: 'N62',
     what: '정보를 지운 STEP의 상자(625차) — 만드는 중과 확인한 답, 보이지 않는 부품을 찾은 수(626차)는 상태 줄(role=status), 만들지 못한 까닭은 role=alert. 담고 빼는 것의 글은 사용자가 바꾼 칸 바로 밑',
     kind: '안내',

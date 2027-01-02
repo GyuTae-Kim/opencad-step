@@ -5,6 +5,7 @@
  * - 부품의 겉에 점을 뿌려(넓이대로 256개, 면마다 몇 개씩) 정한 방향 206쪽으로 광선을 쏜다. 아무것에도 걸리지 않고 나가면 그쪽에서 그 점이 보인다
  * - 그래도 보이지 않으면 담을 부품들의 면마다 그 곁의 빈 데(구멍의 속 · 벽 사이의 틈)에 점을 놓고, 한쪽이 밖으로 나가는 줄을 찾아 조금씩 흔들며 반대쪽이 무엇에 닿는지 본다. 그 틈으로 보일 만한 쪽에 놓인 부품은 그 점들을 겨눠 본다: 좁은 구멍으로만 보이는 것은 정한 방향에서는 놓친다
  * - 비쳐 보이는 부품은 아무것도 가리지 않는 것으로 친다
+ * - 그래도 보이지 않으면, 찾은 틈으로 온 겉에서 수천 개를 더 쏘고, 틈을 가장 깊이 지난 줄들을 조금씩 흔들어 나가 본다(627차): 겉의 아주 적은 데만 보이는 것도 「거의 보이지 않음」으로 가른다
  * 보이지 않는 것은 다시, 벽에서 튀기며 밖이나 밖으로 난 틈에 닿는 길이 있는지(none — 틈으로 이어져 있다) 없는지(shut)로 가른다.
  * 일의 양: 보이는 부품은 점 32개의 광선, 거의 보이지 않는 부품은 5만 개 남짓, 보이지 않는 부품은 5만 개까지. 틈은 면마다 광선 수백 개와, 그 틈의 쪽에 놓인 보이지 않는 부품마다 200개까지(점을 고르는 일은 면의 수 × 보이지 않는 부품의 점의 수)
  */
@@ -50,6 +51,8 @@ const MORE = 800;
 const [FIRST, ENOUGH] = [32, 6];
 /** 틈을 찾을 자리(면마다), 찾은 틈에서 줄을 흔들어 볼 수, 가까운 점마다 겨눌 수, 한 번씩 겨눌 아무 점 */
 const [SPOTS, SHAKES, AIMS, ANY] = [12, 60, 8, 64];
+/** 마지막에 더 쏠 줄(627차): 부품마다 온 겉에서, 그 가운데 틈을 가장 깊이 지난 줄의 수와 그 줄마다 더듬을 수. 모두 LAST개쯤까지로 줄인다 */
+const [DIVES, CLIMBS, STEPS, LAST] = [6000, 24, 250, 600_000];
 /** 정한 방향: 여섯 축과, 고르게 흩은 것 */
 export const WAYS: readonly V3[] = [
   ...([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as V3[]),
@@ -323,21 +326,30 @@ export function findUnseen(ask: Pick<UnseenAsk, 'meshes' | 'seats'>, progress: (
   const free = (p: V3, d: V3): boolean => !stage.blocked(go(p, d, lift), d);
 
   /** 그 자리의 겉에 뿌린 점들: 넓이대로 POINTS개, 그 뒤에 면마다 몇 개씩(모두 MORE개쯤까지) */
-  const spread = (spots: readonly Spot[]): V3[] => {
+  const areas = (spots: readonly Spot[]): { scale: number[]; total: number } => {
     const scale = spots.map(({ m, form }) => {
       const k = Math.cbrt(Math.abs(m[0]! * (m[4]! * m[8]! - m[5]! * m[7]!) - m[1]! * (m[3]! * m[8]! - m[5]! * m[6]!) + m[2]! * (m[3]! * m[7]! - m[4]! * m[6]!)));
       return form.sum.length ? form.sum[form.sum.length - 1]! * k * k : 0;
     });
-    const total = scale.reduce((n, v) => n + v, 0);
+    return { scale, total: scale.reduce((n, v) => n + v, 0) };
+  };
+  /** 온 겉에서 part(0 ~ 1)만큼 간 삼각형 */
+  const triAt = (spots: readonly Spot[], { scale, total }: ReturnType<typeof areas>, part: number): { spot: Spot; tri: number } => {
+    let v = part * total;
+    let k = 0;
+    while (k < spots.length - 1 && v >= scale[k]!) v -= scale[k++]!;
+    const { sum } = spots[k]!.form;
+    return { spot: spots[k]!, tri: indexOf(sum, (v / (scale[k]! || 1)) * (sum[sum.length - 1] ?? 0)) };
+  };
+  const spread = (spots: readonly Spot[]): V3[] => {
+    const area = areas(spots);
+    const { total } = area;
     const out: V3[] = [];
     if (!(total > 0)) return out;
+    // 앞의 32개도 온 겉에 고르게: 황금비로 건너뛰며 고른다
     for (let i = 0; i < POINTS; i++) {
-      // 앞의 32개도 온 겉에 고르게: 황금비로 건너뛰며 고른다
-      let v = ((i * 0.6180339887498949 + 0.31) % 1) * total;
-      let k = 0;
-      while (k < spots.length - 1 && v >= scale[k]!) v -= scale[k++]!;
-      const { sum } = spots[k]!.form;
-      out.push(stage.point(spots[k]!, indexOf(sum, (v / (scale[k]! || 1)) * (sum[sum.length - 1] ?? 0)), rand(), rand()).p);
+      const { spot, tri } = triAt(spots, area, (i * 0.6180339887498949 + 0.31) % 1);
+      out.push(stage.point(spot, tri, rand(), rand()).p);
     }
     const faces = spots.reduce((n, s) => n + s.form.start.length - 1, 0);
     const each = Math.min(6, MORE / faces);
@@ -480,6 +492,44 @@ export function findUnseen(ask: Pick<UnseenAsk, 'meshes' | 'seats'>, progress: (
       }
     }
   });
+
+  // ── 찾은 틈마다 온 겉에서 더 쏘고, 틈을 가장 깊이 지난 줄을 더듬는다(627차) ──
+  // 앞에서는 틈마다 점 몇을 겨눴다. 겉의 아주 적은 데가 아주 좁은 쪽으로만 보이는 것은 그것으로 놓친다
+  const open = doors.filter((q) => q);
+  if (open.length)
+    for (const i of [...left]) {
+      const area = areas(own[i]!);
+      const share = Math.min(1, LAST / (DIVES * left.size));
+      /** 그 점에서 틈의 점 q로 쏜 줄이 q를 얼마나 지나 막히는지(나가면 Infinity). q에 닿기 전에 막히면 음수 */
+      const past = (p: V3, q: V3): number => {
+        const d = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
+        const h = stage.first(go(p, d, lift), d);
+        return h ? h.t - Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) : Infinity;
+      };
+      type Line = { on: { spot: Spot; tri: number }; u: number; v: number; q: V3; far: number };
+      let best: Line[] = [];
+      for (let k = 0; k < DIVES * share; k++) {
+        const on = triAt(own[i]!, area, rand());
+        // 모서리에서만 보이는 것이 많다: 셋에 하나는 삼각형의 변 위
+        const x = { on, u: k % 3 ? rand() : 1, v: rand(), q: open[Math.floor(rand() * open.length)]! };
+        const far = past(stage.point(on.spot, on.tri, x.u, x.v).p, x.q);
+        if (best.length < CLIMBS || far > best[CLIMBS - 1]!.far) best = [...best, { ...x, far }].sort((a, b) => b.far - a.far).slice(0, CLIMBS);
+        if (far === Infinity) break;
+      }
+      for (const x of best) {
+        const wide = Math.max(x.far, 1e-3 * stage.size);
+        for (let k = 0; k < STEPS * share && x.far < Infinity; k++) {
+          const by = 10 ** (-3 * rand());
+          const near = (v: number): number => Math.min(1, Math.max(0, v + by * (2 * rand() - 1)));
+          const [u, v, q] = [near(x.u), near(x.v), k % 2 ? jog(x.q, wide * by) : x.q];
+          const far = past(stage.point(x.on.spot, x.on.tri, u, v).p, q);
+          if (far > x.far) Object.assign(x, { u, v, q, far });
+        }
+        if (x.far < Infinity) continue;
+        found(i);
+        break;
+      }
+    }
 
   // ── 벽에서 튀기며 밖으로 나가 본다 ──
   let done = 0;

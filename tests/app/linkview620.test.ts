@@ -5,6 +5,8 @@ import { translate } from '../../site/i18n.mjs';
 import { DEFAULT_DISPLAY, Fmt } from '../../src/app/display';
 import { sceneNow, type StepDoc } from '../../src/app/doc';
 import type { FindHost } from '../../src/app/findgroup';
+import { heldAt, riderOf } from '../../src/app/hosemove';
+import type { Carrier } from '../../src/app/hosemoveask';
 import { keptLink } from '../../src/app/linkask';
 import '../../src/app/linkpaper';
 import '../../src/app/linkview';
@@ -136,7 +138,10 @@ describe('620차 이어 움직이기의 칸', () => {
   it('후보를 보일 뿐 이음을 정하지 않고, 이음이 모자라면 몇이 남는지와 그 부품을 말한다', () => {
     const first = [says(), ties().length, pane().querySelectorAll('input:checked').length];
     const all = ties();
+    // 627차: 이음이 정해지기 전에는 호스에 움직임을 건네지 않고 까닭을 건넨다
+    const before = d.move!.carrier!();
     tick(all.find((x) => /Arm/.test(x) && /Link/.test(x))!);
+    expect([before, typeof d.move!.carrier!()]).toEqual(['이음을 고르십시오. 끄는 부품이 무엇에 이어져 있는지 골라야 나머지가 함께 움직입니다.', 'string']);
     const some = [says(), text(pane().querySelector('.move-say')!.nextElementSibling), labels];
     expect([first, all.map((x) => x.split(' · ')[1]!.split(' ↔ ').sort().join(' ')).sort(), some]).toEqual([
       [['이음을 고르지 않았습니다'], 4, 0], ['Arm Base Pin D', 'Arm Link Pin C', 'Base Crank Pin O', 'Crank Link Pin B'],
@@ -157,6 +162,12 @@ describe('620차 이어 움직이기의 칸', () => {
     go('80');
     const last = Number(panel.querySelector<HTMLInputElement>('.move-num input')!.value);
     expect([mid, Math.abs(last - dead[0]!) < 1e-3, d.move!.link()]).toEqual([[near(want.B), near(want.C), near(want.B), near(want.C), near(want.B), near(want.C), [80, 0]], true, null]);
+    // 627차: 움직일 때의 호스에 건네는 기구는 화면과 같은 자리로 가고, 범위는 막힌 데까지이며, 이음에 들지 않은 부품은 모른다고 한다
+    const on = d.move!.carrier!() as Carrier;
+    const id = (name: string): string => d.scene.meshes.find((m) => plain(m.name!) === name)!.id;
+    const rider = riderOf(on.move, on.from, on.to)!;
+    const held = (name: string, p: At): number[] => near(heldAt(rider, { p: [...p, 0], dir: [0, 0, 1], link: on.linkOf(id(name))! }, 30 * RAD, 1).p as unknown as At).slice(0, 2);
+    expect([held('Link', B), held('Arm', C), held('Base', D), on.linkOf('x'), on.cut, Math.abs(on.to / RAD - dead[0]!) < 1e-3, on.links.length]).toEqual([near(want.B), near(want.C), [80, 0], null, true, true, 3]);
     choose('처음', '-60');
     expect(says()).toEqual([`${Number(dead[0]!.toFixed(2))}°에서 더 갈 수 없습니다`, `${Number(dead[1]!.toFixed(2))}°에서 더 갈 수 없습니다`]);
   });

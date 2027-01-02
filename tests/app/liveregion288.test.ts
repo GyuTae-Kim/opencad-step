@@ -139,6 +139,7 @@ const SITES: Record<string, [Partial<Record<keyof typeof SITE, number>>, string]
   'src/app/wrenchtries.ts': [{ role: 3 }, 'L40 여러 공구를 견주기(613차): 대어 보는 중(role=status — 사용자가 누른 뒤), 셈하지 못한 까닭과 빈 이름의 까닭(role=alert — 오류일 때만)'],
   'src/app/wrenchview.ts': [{ role: 2 }, 'L36 조일 공구(609차): 대어 보는 중과 답의 수(role=status — 사용자가 연 뒤 · 치수를 바꾼 뒤), 받지 않은 치수의 까닭(role=alert — 오류일 때만)'],
   'src/app/hoseview.ts': [{ role: 6 }, 'L63 호스와 케이블(626차): 두 끝을 고르라는 말 · 셈하는 중 · 걸리는 데가 있는지(role=status — 사용자가 고르거나 값을 바꾼 뒤), 다시 열 때 찾지 못한 끝(role=status), 받지 않은 수와 고르지 않은 까닭 · 셈하지 못함(role=alert — 오류일 때만)'],
+  'src/app/hosemoveview.ts': [{ role: 5 }, 'L64 움직일 때의 호스(627차): 움직임을 읽지 못한 까닭 · 셈하는 중 · 셈하지 않은 까닭 · 걸리는 데가 있는지(role=status — 사용자가 움직임이나 값을 바꾼 뒤)'],
   'src/app/scrubview.ts': [{ role: 4 }, 'L62 정보를 지운 STEP(625차): 보이지 않는 부품을 찾은 수(role=status — 626차), 만들어 확인하는 중과 확인한 답(role=status — 누른 뒤, 나아간 백분율은 숨김), 만들지 못한 까닭(role=alert — 오류일 때만)'],
   'src/app/linkview.ts': [{ role: 11 }, 'L47 이어 움직이기(620차): 끼움에서 축을 찾는 중 · 셈하지 않은 것 · 어디까지 움직이는지(role=status — 이음을 고른 뒤), 더할 이음과 점을 고르지 않은 까닭(role=alert — 오류일 때만). 621차: 걸리는 데를 찾는 중과 어디서 무엇이 걸리는지(role=status), 찾지 못한 까닭(role=alert — 오류일 때만). 622차: 받지 않은 잇수 · 틈의 까닭(role=alert — 오류일 때만)'],
   'src/app/pinchview.ts': [{ role: 4 }, 'L46 손이 끼일 데(619차): 찾는 중 · 비어 있는 값과 멈춤 · 물리는 데의 수(role=status — 사용자가 누른 뒤), 받지 않은 값의 까닭(role=alert — 오류일 때만)'],

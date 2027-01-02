@@ -11,6 +11,7 @@ import type { CoatMarks } from './coatask';
 import type { DrainMarks } from './drainask';
 import type { PackMarks } from './packask';
 import type { HoseMarks } from './hoseask';
+import type { Carrier } from './hosemoveask';
 import type { LiftMarks } from './liftask';
 import type { TorchMarks } from './torchask';
 import type { WrenchMarks } from './wrenchask';
@@ -457,6 +458,8 @@ export interface Poser {
   rest(): void;
   link(): MoveLink | null;
   close(): void;
+  /** 627차: 지금 고른 움직임(움직일 때의 호스가 읽는다). 셈할 수 없으면 까닭 */
+  carrier?(): Carrier | string | null;
 }
 /** 597차: 지금 보이는 자세의 장면. 움직여 본 부품은 옮긴 자리의 행렬을 단다(측정 · 면 고르기 · 단면 성질이 읽는다. 저장하는 것은 제자리의 d.scene) */
 export const sceneNow = (d: Pick<StepDoc, 'scene' | 'move'>): Scene3d => d.move?.scene ?? d.scene;

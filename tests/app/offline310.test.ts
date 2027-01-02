@@ -201,6 +201,8 @@ const WORKERS: Record<string, string[]> = {
   // 607차: 접는 차례 — 받지 못하면 대화 상자에 까닭
   'src/app/foldview.ts': ['../worker/check.worker.ts', '../worker/fold.worker.ts'],
   'src/app/holesview.ts': ['../worker/check.worker.ts'],
+  // 627차: 움직일 때의 호스 — 받지 못하면 그 칸의 오류 줄
+  'src/app/hosemoveview.ts': ['../worker/hose.worker.ts'],
   // 626차: 호스와 케이블 — 받지 못하면 그 묶음의 오류 줄
   'src/app/hoseview.ts': ['../worker/hose.worker.ts'],
   // 598차: 검사표 — 부품을 읽는 투영도 워커를 받지 못하면 묶음의 오류 줄, 저장할 때면 알림
@@ -304,6 +306,7 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/hosetool.ts', "void import('./hoseview').catch(host.fail?.('호스와 케이블 기능을 받지 못했습니다.', open))"],
   ['src/app/hoseview.ts', "void import('./hosepaper').catch(host.fail?.('호스와 케이블의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/hoseview.ts', "'호스와 케이블 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/hosemoveview.ts', "'호스와 케이블 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/lifttool.ts', "void import('./liftview').catch(host.fail?.('들어 올릴 때의 기능을 받지 못했습니다.', open))"],
   ['src/app/liftview.ts', "void import('./liftpaper').catch(host.fail?.('들어 올릴 때의 저장 기능을 받지 못했습니다.', () => this.save(what)))"],
   ['src/app/liftview.ts', "'들어 올릴 때의 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
