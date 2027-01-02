@@ -14,9 +14,9 @@ import { fmtCount } from './format';
 import { mmOf, talkOf } from './hoseask';
 import { tolText } from './inspect';
 import { inker } from './nameink';
-import { freshGood, judge, KIND_NAME, LIMITS, LOST, type ORow, type Said, saidText, share, SIZE_NAME, type Verdict, whyNot } from './oringask';
+import { depthOf, freshGood, judge, KIND_NAME, LIMITS, LOST, type ORow, PRESS, type Said, saidText, share, SIZE_NAME, sizeBits, type Verdict, whyNot } from './oringask';
 import { SIZES } from './oring';
-import { rowsOf, setOf } from './oringpane';
+import { inUnit, rowsOf, setOf } from './oringpane';
 import { sectionPic } from './oringpic';
 import type { GlandMore, GlandTable } from './oringview';
 import type { P2 } from './outline';
@@ -58,17 +58,17 @@ function table(s: Source, tr: Say): (string | number)[][] {
   const u = (ko: string): string => `${tr(ko)}${f.unit ? ` (${f.unit})` : ''}`;
   const p = (ko: string): string => `${tr(ko)} (%)`;
   const n = (v: number): number => Number((v * k).toPrecision(9)) + 0;
-  const pct = (v: number, way: 1 | -1 | 0): number | string => (Number.isFinite(v) ? (way > 0 ? Math.ceil(v * 1000 - 1e-7) : way < 0 ? Math.floor(v * 1000 + 1e-7) : Math.round(v * 1000)) / 10 + 0 : '∞');
+  const pct = (v: number, way: 1 | -1 | 0): number | string => (Number.isNaN(v) ? '' : Number.isFinite(v) ? (way > 0 ? Math.ceil(v * 1000 - 1e-7) : way < 0 ? Math.floor(v * 1000 + 1e-7) : Math.round(v * 1000)) / 10 + 0 : '∞');
   const say = (l: readonly Said[]): string[] => l.map((q) => saidText(q, tr));
   return [
-    ['No.', tr('개수'), tr('홈'), tr('홈이 있는 부품'), tr('맞은편 부품'), tr('O링의 부품'), u('홈 바닥의 지름'), u('맞은편의 지름'), u('홈 밖의 지름'), u('홈의 깊이'), u('홈의 너비'), u('O링의 안지름'), u('O링의 굵기'), u('눌리기 전의 굵기'), p('눌린 몫'), `${tr('가장 덜 눌리는 때')} (%)`, `${tr('가장 많이 눌리는 때')} (%)`, p('늘어난 몫'), p('홈을 채운 몫'), `${tr('가장 차는 때')} (%)`, u('한쪽에 모인 틈'), tr('판정'), tr('비고')],
+    ['No.', tr('개수'), tr('홈'), tr('홈이 있는 부품'), tr('맞은편 부품'), tr('O링의 부품'), u('홈 바닥의 지름'), u('맞은편의 지름'), u('홈 밖의 지름'), u('홈의 안쪽 지름'), u('홈의 깊이'), u('홈의 너비'), u('O링의 안지름'), u('O링의 굵기'), u('눌리기 전의 굵기'), p('눌린 몫'), `${tr('가장 덜 눌리는 때')} (%)`, `${tr('가장 많이 눌리는 때')} (%)`, p('늘어난 몫'), p('홈을 채운 몫'), `${tr('가장 차는 때')} (%)`, u('한쪽에 모인 틈'), tr('판정'), tr('비고')],
     ...s.rows.map((x, i): (string | number)[] => {
       const v = s.got[i];
       const { g } = x;
-      const head = [i + 1, x.places.length, tr(KIND_NAME[g.kind]), sideName(x.a, tr), sideName(x.b, tr), x.o ? sideName(x.o, tr) : '', n(g.floor), n(g.mate), n(v?.seat.land ?? g.lands[0]), n(Math.abs(g.mate - g.floor) / 2), n(g.width)];
+      const head = [i + 1, x.places.length, tr(KIND_NAME[g.kind]), sideName(x.a, tr), sideName(x.b, tr), x.o ? sideName(x.o, tr) : '', ...(g.kind === 'face' ? ['', '', ''] : [n(g.floor), n(g.mate), n(v?.seat.land ?? g.lands[0])]), g.kind === 'face' ? n(g.lands[0]) : '', n(depthOf(g)), n(g.width)];
       if (!v) return [...head, ...Array.from({ length: 10 }, () => ''), '', tr(whyNot(x, setOf(s.more, x)))];
       const w = v.worst;
-      return [...head, n(v.seat.id), n(v.seat.cs), t.nearNum(v.seen.mid.thin), pct(v.seen.mid.squeeze, 0), w ? pct((good.slip ? w.least.slip : w.least.mid).squeeze, -1) : '', w ? pct((good.slip ? w.most.slip : w.most.mid).squeeze, 1) : '', pct(v.seen.stretch, 0), pct(v.seen.fill, 1), w ? pct(w.fill[1], 1) : '', w ? t.upNum(w.gapSide) : t.nearNum(v.seen.gapSide), tr(v.head), [...say(v.bad), ...say(v.open), ...say(v.notes)].join('; ')];
+      return [...head, n(v.seat.id), n(v.seat.cs), t.nearNum(v.seen.mid.thin), pct(v.seen.mid.squeeze, 0), w ? pct((good.slip ? w.least.slip : w.least.mid).squeeze, -1) : '', w ? pct((good.slip ? w.most.slip : w.most.mid).squeeze, 1) : '', pct(v.seen.stretch, 0), pct(v.seen.fill, 1), w ? pct(w.fill[1], 1) : '', w ? t.upNum(w.gapSide) : t.nearNum(v.seen.gapSide), tr(v.head), [...(g.kind === 'face' ? [`${tr('압력이 오는 쪽')}: ${tr(PRESS[v.seat.press ?? 'none'])}`] : []), ...say(v.bad), ...say(v.open), ...say(v.notes)].join('; ')];
     }),
   ];
 }
@@ -142,7 +142,7 @@ function pdf(s: Source): File {
     const v = got[i] ?? null;
     const { g } = x;
     const set = setOf(s.more, x);
-    const pic = sectionPic(g, v?.seen.mid ?? null, g.backs.length ? g.backs.map((b) => b.wide) : set.backs && v ? [set.backs] : []);
+    const pic = sectionPic(g, v?.seen.mid ?? null, g.backs.length ? g.backs.map((b) => b.wide) : set.backs && v ? [set.backs] : [], set.press ?? null);
     const [x0, y0, x1, y1] = pic.box;
     const by = Math.min(WIDE / (x1 - x0), TALL / (y1 - y0));
     const high = (y1 - y0) * by;
@@ -151,16 +151,18 @@ function pdf(s: Source): File {
       for (const l of type.fold(q, h, area.w - WIDE - 5)) text.push({ l, h });
     };
     add(`${i + 1}. ${sideName(x.a, tr)} ↔ ${sideName(x.b, tr)}${x.places.length > 1 ? ` ×${fmtCount(x.places.length)}` : ''}`, 3.2);
-    add(`${tr(KIND_NAME[g.kind])} · Ø${f.num(t.nearNum(g.floor), f.places)} / Ø${f.num(t.nearNum(g.mate), f.places)} × ${t.near(g.width)}`);
+    add(`${tr(KIND_NAME[g.kind])} · ${sizeBits(g, (q) => f.num(t.nearNum(q), f.places), (q) => t.near(q)).map(tr).join(' · ')}`);
     if (!v) add(tr(whyNot(x, set)));
     else {
       const w = v.worst;
+      const slips = good.slip && g.kind !== 'face';
+      if (g.kind === 'face') add(`${tr('압력이 오는 쪽')}: ${tr(PRESS[v.seat.press ?? 'none'])}`);
       add(`${v.state === 'bad' ? '! ' : ''}${tr(v.head)}`);
       add(`${tr('O링의 안지름')} ${t.near(v.seat.id)} · ${tr('O링의 굵기')} ${t.near(v.seat.cs)} → ${t.near(v.seen.mid.thin)} · ${tr('홈의 깊이')} ${t.near(v.seen.mid.deep)}`);
       const two = (a: number, b: number): string => `${pct(a, -1)} ~ ${pct(b, 1)}`;
-      add(`${tr('눌린 몫')} ${pct(v.seen.mid.squeeze, 0)}${good.slip ? ` · ${tr('한쪽으로 쏠릴 때')} ${two(v.seen.slip.loose.squeeze, v.seen.slip.tight.squeeze)}` : ''}`);
-      if (w) add(`${tr('공차로 가장 나쁜 때')}: ${two(w.least.mid.squeeze, w.most.mid.squeeze)}${good.slip ? ` · ${tr('한쪽으로 쏠릴 때')} ${two(w.least.slip.squeeze, w.most.slip.squeeze)}` : ''}`);
-      add(`${tr('늘어난 몫')} ${w ? two(w.stretch[0], w.stretch[1]) : pct(v.seen.stretch, 0)} · ${tr('홈을 채운 몫')} ${w ? two(w.fill[0], w.fill[1]) : pct(v.seen.fill, 1)} · ${tr('한쪽에 모인 틈')} ${w ? t.up(w.gapSide) : t.near(v.seen.gapSide)}`);
+      add(`${tr('눌린 몫')} ${pct(v.seen.mid.squeeze, 0)}${slips ? ` · ${tr('한쪽으로 쏠릴 때')} ${two(v.seen.slip.loose.squeeze, v.seen.slip.tight.squeeze)}` : ''}`);
+      if (w) add(`${tr('공차로 가장 나쁜 때')}: ${two(w.least.mid.squeeze, w.most.mid.squeeze)}${slips ? ` · ${tr('한쪽으로 쏠릴 때')} ${two(w.least.slip.squeeze, w.most.slip.squeeze)}` : ''}`);
+      add(`${tr('늘어난 몫')} ${w ? two(w.stretch[0], w.stretch[1]) : pct(v.seen.stretch, 0)} · ${tr('홈을 채운 몫')} ${w ? two(w.fill[0], w.fill[1]) : pct(v.seen.fill, 1)} · ${tr(g.kind === 'face' ? '두 평면의 틈' : '한쪽에 모인 틈')} ${w ? t.up(w.gapSide) : t.near(v.seen.gapSide)}`);
       const tols = SIZES.flatMap((q) => (set.tol[q] ? [`${tr(SIZE_NAME[g.kind][q])} ${limitOf(q, s, i)}`] : []));
       if (tols.length) add(`${tr('공차')}: ${tols.join(' · ')}`);
       for (const q of v.bad) add(`! ${saidText(q, tr)}`);
@@ -201,6 +203,7 @@ function pdf(s: Source): File {
 
 export async function glandFile(what: 'pdf' | 'xlsx' | 'csv', d: StepDoc, t: GlandTable, more: GlandMore, f: Fmt): Promise<File> {
   const rows = rowsOf(d, t);
+  inUnit(more, f.factor / mmOf(d));
   const talk = talkOf(d, f);
   const s: Source = { d, t, more, f, rows, got: rows.map((x) => judge(x, setOf(more, x), more.good ?? freshGood(), talk, (v, p) => f.num(v, p), f.factor / mmOf(d))) };
   if (what === 'pdf') return pdf(s);
@@ -210,9 +213,9 @@ export async function glandFile(what: 'pdf' | 'xlsx' | 'csv', d: StepDoc, t: Gla
   if (what === 'csv') return { text: `\ufeff${toCsv(list)}`, type: 'text/csv', tail: '-orings.csv', notes: [`O링 자리를 CSV로 저장했습니다: 모두 ${fmtCount(rows.length)}줄.`, ...note] };
   const cell = (v: string | number): Cell => (typeof v === 'number' ? { num: String(v), places: Math.min(4, (String(v).split('.')[1] ?? '').length) } : v);
   const bold = (r: readonly (string | number)[]): Cell[] => r.map((q): Cell => ({ text: String(q), bold: true }));
-  const tols = [['No.', ...SIZES.map((q) => tr(SIZE_NAME.shaft[q] === SIZE_NAME.bore[q] ? SIZE_NAME.shaft[q] : q === 'mate' ? '맞은편의 지름' : '홈 밖의 지름'))], ...rows.map((_, i) => [i + 1, ...SIZES.map((q) => limitOf(q, s, i))])];
+  const tols = [['No.', ...SIZES.map((q) => tr(SIZE_NAME.shaft[q] === SIZE_NAME.bore[q] ? SIZE_NAME.shaft[q] : q === 'mate' ? '맞은편의 지름' : '홈 밖의 지름'))], ...rows.map(({ g }, i) => [i + 1, ...SIZES.map((q) => (g.kind === 'face' && ['floor', 'mate', 'land'].includes(q) && limitOf(q, s, i) ? `${tr(SIZE_NAME.face[q])} ${limitOf(q, s, i)}` : limitOf(q, s, i)))])];
   const text = await writeXlsx([
-    { name: tr('O링 자리'), rows: [bold(list[0]!), ...list.slice(1).map((r) => r.map(cell))], wide: [6, 8, 14, 26, 26, 22, 14, 14, 14, 12, 12, 14, 12, 14, 10, 14, 14, 12, 10, 12, 16, 26, 80], head: 1 },
+    { name: tr('O링 자리'), rows: [bold(list[0]!), ...list.slice(1).map((r) => r.map(cell))], wide: [6, 8, 14, 26, 26, 22, 14, 14, 14, 14, 12, 12, 14, 12, 14, 10, 14, 14, 12, 10, 12, 16, 26, 80], head: 1 },
     { name: tr('넣은 값'), rows: [bold([tr('넣은 범위')]), ...goodLines(s, tr).map((q): Cell[] => [q]), [], bold([tr('공차')]), bold(tols[0]!), ...tols.slice(1).map((r) => r.map(cell)), [], ...[...lostLines(s, tr), ...LIMITS.map(tr)].map((q): Cell[] => [q])], wide: [34, 16, 16, 16, 16, 16, 16] },
   ]);
   return { text, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', tail: '-orings.xlsx', notes: [`O링 자리를 엑셀로 저장했습니다: 모두 ${fmtCount(rows.length)}줄.`, ...note] };

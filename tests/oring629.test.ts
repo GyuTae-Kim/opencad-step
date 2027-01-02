@@ -6,8 +6,9 @@ import { findGlands, type Gland } from '../src/app/gland';
 import type { Talk } from '../src/app/hoseask';
 import { nominalOf, type Seat, thinned, worstOf } from '../src/app/oring';
 import { freshGood, freshSet, glandAsk, glandRows, judge, type OGood, type ORow, type OSet, saidText, seatOf } from '../src/app/oringask';
+import { packRings, placeRings, scaleSet } from '../src/app/oringkeep';
 import { Kit, round } from './fitcheck';
-import { pts, revolve, type Seg } from './solids';
+import { extrude, pts, revolve, type Seg } from './solids';
 
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
 const plain: Talk = { up: (v) => v.toFixed(3), down: (v) => v.toFixed(3), near: (v) => v.toFixed(3), n: (v) => v, nearNum: (v) => v, upNum: (v) => v, downNum: (v) => v, unit: 'mm' };
@@ -63,7 +64,7 @@ describe('629차 O링 자리 찾기와 판정', () => {
     expect(list.map(say)).toEqual(['shaft 25 30 29.9 29.9 4 0.00 24.000×3.000', 'shaft 26 30 29.9 29.9 3 0.00 없음', 'shaft 25 30 29.9 29.9 4 0.40 25.000×3.000', 'bore 35 29.9 30 30 4 0.00 29.000×3.000'].map((s) => expect.stringContaining(s)));
     // 둥글린 모서리 하나가 차지한 부피: 2π(r·ρ²(1 − π/4) + ρ³(5/6 − π/4))
     const cut = 2 * 2 * Math.PI * (12.5 * e * e * (1 - Math.PI / 4) + e ** 3 * (5 / 6 - Math.PI / 4));
-    expect([near(list[2]!.cut, cut, 1e-3 * cut), got.skips, got.lost.map((x) => [ids.indexOf(ids[x.seat]!), x.why])]).toEqual([true, { bare: 1 }, [[6, 'groove']]]);
+    expect([near(list[2]!.cut, cut, 1e-3 * cut), got.skips, got.lost.map((x) => [ids.indexOf(ids[x.seat]!), x.why])]).toEqual([true, { bare: 2 }, [[6, 'mate']]]);
   });
 
   it('비운 것이 있으면 괜찮다고 하지 않는다: 공차 · 범위 · O링의 크기 · 홈을 베껴 그린 안지름', () => {
@@ -104,6 +105,48 @@ describe('629차 O링 자리 찾기와 판정', () => {
     const lean = look(new Kit().add('Shaft', shaft, [0, 0, 0], z, [Math.cos(t), 0, -Math.sin(t)]).add('Housing', housing).add('Ring', (w) => revolve(w, ring(23.5, 2.9)), along(13), z, [Math.cos(t), 0, -Math.sin(t)]));
     const twin = look(new Kit().add('Shaft', shaft).add('Housing', housing).add('Ring', (w) => revolve(w, ring(23.5, 2.6)), [0, 0, 11.5]).add('Ring 2', (w) => revolve(w, ring(23.5, 2.6)), [0, 0, 14.5]));
     expect([lean.said.some((n) => n.startsWith('축과 구멍이 0.286')), near(lean.list[0]!.off, 13 * Math.tan(t), 1e-3), twin.list.map((g) => g.odd), twin.lost]).toEqual([true, true, ['twin'], 0]);
+  });
+
+  it('평면에 판 고리 홈은 깊이와 두 평면의 틈에서 눌린 몫을, 압력이 미는 벽에서 늘어난 몫을 낸다. 쪽을 고르지 않으면 늘어난 몫을 말하지 않는다(630차)', () => {
+    // 안쪽 Ø50 · 너비 4 · 깊이 2의 홈 위에 덮개가 0.1 떠 있고, O링은 안지름 51 · 굵기 2.6
+    const look = (hole: number): ReturnType<typeof findGlands> & { rows: ORow[] } => {
+      const k = new Kit().add('Flange', round([10, 0], [45, 0], [45, 9], [29, 9], [29, 7], [25, 7], [25, 9], [10, 9])).add('Cover', (w) => extrude(w, [[{ p: [45, 0], arc: [0, 0, true] }, { p: [-45, 0], arc: [0, 0, true] }], [{ p: [hole + 1, 0], arc: [hole, 0, false] }, { p: [hole - 1, 0], arc: [hole, 0, false] }]], 0, 5), [0, 0, 9.1]).add('Seal', (w) => revolve(w, ring(51, 2.6)), [0, 0, 8.3]);
+      const q = glandAsk(k.load(), () => true, 1);
+      const r = findGlands(q.ask.shapes, q.ask.seats, 1);
+      return { ...r, rows: glandRows(r, q.ids, { list: [] }, (id) => id) };
+    };
+    const x = look(36).rows[0]!;
+    const at = (press: 'in' | 'out' | null): NonNullable<ReturnType<typeof judge>> => ask1(x, { ...freshSet(), press })!;
+    const [none, out, inside] = [at(null), at('out'), at('in')];
+    // 안에서 밀면 바깥지름이 58까지 커진다: 굵기 t는 t²(58 − t) = 2.6²·53.6
+    const thin = inside.seen.mid.thin;
+    expect([x.g.kind, near(x.g.floor, 2, 1e-4), near(x.g.mate, 0.1, 1e-4), near(x.g.lands[0], 50, 1e-4), near(x.g.width, 4, 1e-4), x.g.ring && near(x.g.ring.id, 51, 1e-3)]).toEqual(['face', true, true, true, true, true]);
+    expect([near(none.seen.mid.squeeze, 1 - 2.1 / 2.6, 1e-4), none.seen.stretch, near(out.seen.stretch, 50 / 51 - 1, 1e-4), near(thin * thin * (58 - thin), 2.6 ** 2 * 53.6, 0.05), near(inside.seen.stretch, (58 - 2 * thin) / 51 - 1, 1e-4), inside.seen.stretch > 0.03]).toEqual([true, NaN, true, true, true, true]);
+    // 두 평면의 틈은 한쪽으로 몰리지 않는다. 칠하는 것은 바닥과 두 벽뿐이다(홈이 난 평면은 부품의 겉)
+    expect([near(none.seen.gapSide, 0.1, 1e-4), x.g.fa.length]).toEqual([true, 3]);
+    expect([none.open.some((q) => saidText(q).startsWith('압력이 오는 쪽을 고르지 않아')), none.notes.map((q) => saidText(q))]).toEqual([true, ['두 평면이 0.100 떨어져 그려져 있습니다. 그만큼 깊은 것으로 셈했습니다']]);
+    // 덮개의 볼트 구멍이 홈에 걸치면 덮인 것이 아니다
+    const torn = look(28.5);
+    expect([torn.list, torn.skips, torn.lost.map((q) => q.why)]).toEqual([[], { part: 1 }, ['mate']]);
+  });
+
+  it('남긴 값은 부품의 이름과 홈의 쪽 · 치수로 잇고, 달라진 치수를 말하고, 없어진 자리의 값은 버리지 않는다(630차)', () => {
+    const set: OSet = { ...freshSet(), cs: 2.9, tol: { floor: { low: '-0.05', high: '0' } } };
+    const sets = new Map([[at(12).key, set], [at(42).key, { ...freshSet(), id: 28 }]]);
+    const kept = packRings(rows, sets, freshGood(), [], 1)!;
+    // 바닥의 지름만 24.6으로 고친 홈: 같은 부품의 다른 홈(Ø26 × 3)은 더 멀다
+    const moved = rows.map((x) => (x === at(12) ? { ...x, key: 'new', g: { ...x.g, floor: 24.6 } } : x));
+    const [same, next, gone] = [placeRings(kept.seats, rows), placeRings(kept.seats, moved), placeRings(kept.seats, rows.filter((x) => x.g.kind === 'shaft'))];
+    expect([same.sets.get(at(12).key), same.moved.length, same.rest.length]).toEqual([set, 0, 0]);
+    expect([next.sets.get('new')!.cs, next.moved.map((m) => m.sizes)]).toEqual([2.9, [[['floor', 25, 24.6]]]]);
+    expect([gone.rest.map((s) => s.kind), packRings(rows.filter((x) => x.g.kind === 'shaft'), gone.sets, freshGood(), gone.rest, 1)!.seats.length, packRings(rows, new Map(), freshGood(), [], 1)]).toEqual([['bore'], 2, null]);
+    // 바닥이 다섯에 하나 넘게 다르면 다른 홈이다
+    expect(placeRings(kept.seats, [{ ...at(12), g: { ...at(12).g, floor: 19 } }]).sets.size).toBe(0);
+  });
+
+  it('공차의 글은 화면의 단위를 바꾸면 함께 바뀐다: 0.05 mm를 0.05 in로 읽지 않는다(630차)', () => {
+    const inch = scaleSet({ ...freshSet(), tol: { floor: { low: '-0.05', high: '0.05' }, mate: { fit: 'H7' } } }, 1 / 25.4);
+    expect([Number(inch.tol.floor!.high).toFixed(7), inch.tol.mate, scaleSet(inch, 25.4).tol.floor]).toEqual(['0.0019685', { fit: 'H7' }, { low: '-0.05', high: '0.05' }]);
   });
 
   it('넣은 범위를 지키는 바닥의 지름을 내고, 그 두 끝에서 눌린 몫이 꼭 그 범위의 끝이다', () => {

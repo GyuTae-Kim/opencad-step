@@ -11,6 +11,7 @@ import type { MoveHost } from '../../src/app/moveview';
 import { posed } from '../../src/app/moveask';
 import type { Node } from '../comparecheck';
 import { type At, bar, readLinks } from '../linkcheck';
+import { gearSolid } from '../gearcheck';
 import { extrude, pts } from '../solids';
 
 const plain = (s: string): string => s.replace(/[\u2066-\u2069]/g, '').replace(/ \/ body/g, '');
@@ -51,7 +52,7 @@ describe('622차 맞물림의 칸', () => {
 
   beforeAll(() => {
     localStorage.clear();
-    d = { ...readLinks([bar('Base', [[0, 0], [36, 0]], -6, 0), gear('Pinion', 12, [0, 0]), gear('Wheel', 24, [36, 0]), rack('Rack', -12)]), name: 'gear.step', vis: { on: () => true }, explode: 0 } as unknown as StepDoc;
+    d = { ...readLinks([bar('Base', [[0, 0], [36, 0]], -6, 0), gear('Pinion', 12, [0, 0]), gear('Wheel', 24, [36, 0]), rack('Rack', -12), { name: 'Sector', solid: gearSolid({ n: 40, m: 2, a: 20, fil: 0.2, k: 5, have: 9 }, 6) }]), name: 'gear.step', vis: { on: () => true }, explode: 0 } as unknown as StepDoc;
     const host = { fmt, viewer: null, say: () => {}, fail: () => () => undefined, saveDxf: (x: { text: string }) => Promise.resolve(void saved.push(x)) } as unknown as MoveHost;
     const move = {
       motion: () => ({ kind: 'turn', o: [0, 0, 0], a: [0, 0, 1], lo: -Math.PI, hi: Math.PI, axis: 'Z' }), driver: () => [id('Pinion')], whole: (x: string) => [x], fits: () => ({ list: [], ids: [] }),
@@ -152,5 +153,12 @@ describe('622차 맞물림의 칸', () => {
       true, '빠르기는 0보다 큰 수입니다.', ['Pinion 60바퀴/분내내 60바퀴/분으로 돎', 'Wheel 30바퀴/분내내 30바퀴/분으로 돎', 'Rack 2.5 mm/s내내 2.5 mm/s의 빠르기로 감'], 2, { turn: 60, slide: null }, [],
     ]);
     expect([/Rack: 빠르기 \(mm\/s\)/.test(lines[0]!), lines[1]!.endsWith(',60,30,2.5'), lines.includes('Rack,2.5,mm/s,,내내 2.5 mm/s의 빠르기로 감'), lines.includes('끄는 빠르기: 60바퀴/분')]).toEqual([true, true, true, true]);
+  });
+
+  it('630차: 이가 아홉 개만 있는 부채꼴은 이의 간격으로 온 바퀴의 잇수 40을 센다. 둘레만 세면 세지 못한다', () => {
+    put('pin', ['Sector', 'Base'], [0, 0]);
+    $('add').click();
+    put('gear', ['Sector', 'Wheel']);
+    expect(text(pane.el.querySelector('.link-more'))).toContain('모형에서 센 잇수 40 · 24');
   });
 });

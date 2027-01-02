@@ -124,6 +124,8 @@ const DYNAMIC: Record<string, string[]> = {
   // 591차: 끼움 표의 CSV · PDF를 만드는 조각은 저장을 누를 때 받는다. 593차: 체결 부품 표도
   'src/app/fastview.ts': ['./fastpaper', './wrenchview', './boltlenview'],
   'src/app/fitsview.ts': ['./fitspaper'],
+  // 630차: 기어의 이 — 찾은 뒤에 받는 줄과 칸, 저장할 때 받는 파일
+  'src/app/gearview.ts': ['./gearpane', './gearpaper'],
   // 626차: 호스와 케이블의 묶음과 그 파일
   'src/app/hosetool.ts': ['./hoseview'],
   'src/app/hoseview.ts': ['./hosepaper'],
@@ -317,6 +319,9 @@ const FAIL_PATHS: [file: string, text: string][] = [
   ['src/app/inspectview.ts', ".catch(this.host.fail?.('검사표 저장 기능을 받지 못했습니다.', again));"],
   ['src/app/inspectview.ts', "[e instanceof Event ? '검사표 저장 기능을 받지 못했습니다.'"],
   ['src/app/moveview.ts', "'움직여 보기 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
+  ['src/app/gearview.ts', "void import('./gearpane').catch(host.fail?.('기어의 이 기능을 받지 못했습니다.', load))"],
+  ['src/app/gearview.ts', "const again = host.fail?.('기어의 이 저장 기능을 받지 못했습니다.', save(what));"],
+  ['src/app/gearview.ts', "'기어의 이 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],
   ['src/app/oringview.ts', "void import('./oringpane').catch(host.fail?.('O링 자리 기능을 받지 못했습니다.', load))"],
   ['src/app/oringview.ts', "const again = host.fail?.('O링 자리 저장 기능을 받지 못했습니다.', save(what));"],
   ['src/app/oringview.ts', "'O링 자리 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.'"],

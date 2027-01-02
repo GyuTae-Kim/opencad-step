@@ -11,6 +11,7 @@ import type { GlandRequest, GlandResult } from './gland';
 import { mmOf } from './millview';
 import type * as Pane from './oringpane';
 import type { OGood, OSet } from './oringask';
+import type { KeptRings, KeptSeat, Moved } from './oringkeep';
 
 export interface GlandTable {
   result: GlandResult;
@@ -23,6 +24,14 @@ export interface GlandMore {
   /** 넣은 것(다시 찾아도 이어 쓴다). 조각이 처음 채운다 */
   good: OGood | null;
   sets: Map<string, OSet>;
+  /** 남길 꼴로 묶은 것(630차). 값을 이은 표와, 그때 달라졌거나(moved) 잇지 못한(rest) 것, 공차의 글이 적힌 단위 */
+  kept: KeptRings | null;
+  of: GlandTable | null;
+  moved: Moved[];
+  rest: KeptSeat[];
+  k: number;
+  /** 지난번에 남긴 것에서 이었다 */
+  again: boolean;
   /** 펼친 줄의 열쇠와, 줄마다 지금 보는 자리 */
   open: string | null;
   at: Map<string, number>;
@@ -31,7 +40,7 @@ let pane: typeof Pane | null = null;
 
 export const oringView = findGroup<GlandTable, GlandMore, GlandResult>({
   title: 'O링 자리',
-  about: '축과 구멍에 판 홈에서 O링이 얼마나 눌리고 늘어나고 차는지, 공차로 가장 나쁜 때까지 셈합니다',
+  about: '축과 구멍, 평면에 판 홈에서 O링이 얼마나 눌리고 늘어나고 차는지, 공차로 가장 나쁜 때까지 셈합니다',
   finding: 'O링 자리를 찾는 중…',
   failed: 'O링 자리를 찾지 못했습니다:',
   missing: 'O링 자리 기능을 받지 못했습니다. 새로 고친 뒤 다시 누르십시오.',
@@ -43,7 +52,7 @@ export const oringView = findGroup<GlandTable, GlandMore, GlandResult>({
     return { ask: { ...ask, type: 'glands', mm: mmOf(d) } satisfies Omit<GlandRequest, 'id'>, ...rest };
   },
   table: (_, result, { ids, skipped }, parts) => ({ result, ids, parts, shown: ids.length + skipped, unread: skipped + result.unread }),
-  more: (was) => ({ good: was?.good ?? null, sets: was?.sets ?? new Map(), open: null, at: new Map() }),
+  more: (was) => ({ good: null, sets: new Map(), kept: was?.kept ?? null, of: null, moved: [], rest: [], k: 0, again: false, open: null, at: new Map() }),
   reset: () => {},
   body: (d, host, { more }, t, fresh, open) => {
     const f = host.fmt;
